@@ -582,6 +582,9 @@ export function createSchema(session: RendererSession, actions: {
     visibleWhen:()=>true, read:()=>!!obs.unlockOptics,
     write:v=>session.setObs({unlockOptics:!!v}),
     help:'Modify the focal length and entrance pupil beyond the fitted hardware. Relock to restore hardware limits.'});
+  o('directRadiance','Light bent by gravity', {
+    visibleWhen:()=>true, read:()=>!obs.directRadiance,
+    write:v=>{ obs.directRadiance=v ? undefined : true; if (!v) obs.enableLensing=false; }});
   o('zoomLens','Fit 70–200 mm zoom', {
     visibleWhen:()=>!!instrument().lens && !onFilm(), read:()=>!!obs.zoomLens,
     write:v=>session.setObs({zoomLens:!!v})});
@@ -610,7 +613,7 @@ export function createSchema(session: RendererSession, actions: {
     },read:()=>camera.fovYDeg??55});
   c('freeZeroGFly', 'Free roll', {read: () => !!camera.freeZeroGFly});
   o('motionBlurStrength', 'Motion blur', {range: [0, 1, .05], kind: 'artistic'});
-  add('lock', 'Lock pointer', {transient: true, action: actions.togglePointerLock, caption: () => document.pointerLockElement ? 'Release pointer' : 'Lock pointer'});
+  add('lock', 'Lock pointer', {transient: true, action: actions.togglePointerLock, caption: () => globalThis.document?.pointerLockElement ? 'Release pointer' : 'Lock pointer'});
   section = 'Viewpoints';
   defaults = {};
   const views = viewpoints(session, actions.switchCameraMode);
@@ -625,7 +628,7 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Rendering';
   p('qualityTier', 'Quality', {options: {'Balanced · 32k': 'laptop_32k', 'High · 96k': 'desktop_96k', 'Ultra · 180k': 'ultra_180k'},
     write: value => session.applyQualityTier(value as typeof session.qualityTier)});
-  let developer = new URLSearchParams(location.search).get('dev') === '1';
+  let developer = new URLSearchParams(globalThis.location?.search).get('dev') === '1';
   add('developer', 'Developer tools', {transient: true, kind: 'diagnostic', read: () => developer, write: value => { developer = !!value; }});
   section = 'Diagnostics';
   defaults = {kind: 'diagnostic', visibleWhen: () => developer, requires: 'developer'};

@@ -1,15 +1,15 @@
-// Benchmark dialog: pick a suite, see the estimate, run with the GUI hidden,
-// cancel at any time, then read a short summary and download the JSON
-// report. Everything stays on this device: the report is a local download.
+// The benchmark: started from the settings, runs with nothing of the
+// interface but its bar, can be stopped at any time and hands over its
+// report as a file. Everything stays on this device.
 
-import { estimateDurationMs, resumeFrom, runBenchmark, type BenchCheckpoint } from '../bench/runner';
+import { resumeFrom, runBenchmark, type BenchCheckpoint } from '../bench/runner';
 import { BrowserHost } from '../bench/browser-host';
 import { SessionEngine } from '../bench/session-engine';
-import { SUITES, findSuite, planRuns, restrictSuite } from '../bench/scenarios';
+import { SUITES, findSuite, restrictSuite } from '../bench/scenarios';
 import { BENCH_SCHEMA_VERSION, type BenchmarkReport } from '../bench/schema';
 import type { RendererSession } from '../session/renderer-session';
-import { downloadBlob } from './capture';
-import { element } from './fields';
+import { downloadBlob } from './download';
+import type { Digicam } from './digicam';
 
 declare global {
   interface Window {
@@ -91,145 +91,23 @@ function suiteFor(id: string) {
 }
 
 const minutes = (ms: number) => ms < 90000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60000)} min`;
-const fixed = (x: number | null | undefined, digits = 1) => x === null || x === undefined ? '—' : x.toFixed(digits);
 
-export function installBenchmark(session: RendererSession, canvas: HTMLCanvasElement, viewportRoot: HTMLElement,
-                                 setAllGuiVisible: (visible: boolean) => void, keepView: () => void = () => {}) {
+export function installBenchmark(session: RendererSession, canvas: HTMLCanvasElement, ui: Digicam, draw: () => void, keepView: () => void = () => {}) {
   const engine = new SessionEngine(session, canvas);
   const state: {report: BenchmarkReport | null; running: boolean; engine: SessionEngine} = {report: null, running: false, engine};
   window.__galaxyBenchmark = state;
-
-  const dialog = element('dialog', 'benchmark-dialog');
-  dialog.id = 'benchmark-dialog';
-  dialog.setAttribute('aria-labelledby', 'benchmark-title');
-  const header = element('div', 'help-header');
-  const title = element('h2', '', 'Benchmark');
-  title.id = 'benchmark-title';
-  const close = element('button', 'icon-btn', '×');
-  close.type = 'button';
-  close.ariaLabel = 'Close benchmark';
-  close.onclick = () => dialog.close();
-  header.append(title, close);
-  const body = element('div', 'benchmark-body');
-  dialog.append(header, body);
-  viewportRoot.after(dialog);
-
-  // Shown over the scene while the GUI is hidden. It also absorbs pointer
-  // input so a stray drag cannot move the scripted camera.
-  const veil = element('div', 'benchmark-veil');
-  veil.hidden = true;
-  const pill = element('div', 'benchmark-progress');
-  pill.setAttribute('role', 'status');
-  const label = element('span', '', '');
-  const bar = element('progress', '');
-  bar.max = 1;
-  const cancel = element('button', 'benchmark-button', 'Cancel');
-  cancel.type = 'button';
-  cancel.id = 'benchmark-cancel';
-  pill.append(label, bar, cancel);
-  veil.append(pill);
-  viewportRoot.after(veil);
-
   let cancelled = false;
-  cancel.onclick = () => { cancelled = true; label.textContent = 'Cancelling…'; };
-  const keys = (e: KeyboardEvent) => {
-    if (!state.running) return;
-    // The scripted camera owns the scene; no shortcut may change it.
-    e.stopImmediatePropagation();
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      cancel.click();
-    }
-  };
-  window.addEventListener('keydown', keys, true);
-
-  function button(text: string, action: () => void, id?: string) {
-    const b = element('button', 'benchmark-button', text);
-    b.type = 'button';
-    if (id) b.id = id;
-    b.onclick = action;
-    return b;
-  }
-
-  function setup(preselect?: string) {
-    body.replaceChildren();
-    const intro = element('p', 'benchmark-note',
-      'Renders a fixed set of scenes, flights and optics with full GPU profiling, then offers the results as a JSON file. ' +
-      'Nothing is uploaded. Keep this window in front and leave the device alone while it runs.');
-    const pick = element('select', '');
-    pick.id = 'benchmark-suite';
-    for (const suite of SUITES) {
-      const option = element('option', '', suite.label);
-      option.value = suite.id;
-      pick.append(option);
-    }
-    if (preselect && SUITES.some(s => s.id === preselect)) pick.value = preselect;
-    const estimate = element('p', 'benchmark-note', '');
-    const update = () => {
-      const suite = suiteFor(pick.value);
-      const runs = planRuns(suite).length;
-      estimate.textContent = `${runs} runs · about ${minutes(estimateDurationMs(suite, s => engine.poseCounts(s)))} ` +
-        'at 60 fps; slower devices take longer.';
-    };
-    pick.onchange = update;
-    update();
-    const row = element('label', 'benchmark-row', 'Suite ');
-    row.append(pick);
-    const start = button('Start', () => void begin(pick.value), 'benchmark-start');
-    body.append(intro, row, estimate, start);
-    if (!session.renderer.ready || session.backend !== 'webgpu') {
-      body.append(element('p', 'benchmark-note', 'WebGPU is unavailable, so only CPU timings will be recorded.'));
-    }
-  }
-
-  function summary(report: BenchmarkReport) {
-    body.replaceChildren();
-    const d = report.device;
-    const adapter = d.adapter ? [d.adapter.vendor, d.adapter.architecture, d.adapter.description].filter(Boolean).join(' · ') : d.backend;
-    const status = report.cancelled ? 'Cancelled' : report.completed ? 'Complete' : report.aborted ? 'Stopped early' : 'Incomplete';
-    const dl = element('dl', 'kv-grid');
-    const add = (k: string, v: string) => dl.append(element('dt', '', k), element('dd', '', v));
-    add('Status', `${status} · ${report.summary.ok} of ${report.summary.runs} runs in ${minutes(report.durationMs)}`);
-    add('Device', adapter || 'Unknown');
-    if (report.aborted) add('Stopped', report.aborted);
-    const lost = report.deviceEvents.filter(e => e.kind === 'lost').length;
-    if (lost || report.reloads) add('Graphics device', `lost ${lost}× · page reloaded ${report.reloads}×`);
-    const limited = report.runs.filter(r => r.limit && r.status === 'skipped').length;
-    if (limited) add('Skipped for this device', `${limited} runs (memory, GPU time or an earlier loss)`);
-    add('Display', `${fixed(d.refreshHz, 0)} Hz · ${d.cssWidth}×${d.cssHeight} at ${d.devicePixelRatio}×`);
-    for (const [group, fps] of Object.entries(report.summary.flightFpsByGroup)) add(`Flight fps, ${group}`, fixed(fps));
-    const verdict = (pass: boolean | null) => pass === null ? 'not measured' : pass ? 'pass' : 'fail';
-    for (const gate of [report.summary.gate, report.summary.gateDpr1]) {
-      add(`60 fps gate (${gate.optics}, ${gate.canvas})`, verdict(gate.pass));
-      for (const [group, g] of Object.entries(gate.groups)) {
-        add(`Gate ${gate.canvas}, ${group}`, `${verdict(g.pass)} · p50 ${fixed(g.intervalP50Ms, 1)} ms · p95 ${fixed(g.intervalP95Ms, 1)} ms`);
-      }
-    }
-    add('Heaviest GPU stage', report.summary.heaviestPass ?? '—');
-    const o = report.profilingOverhead;
-    if (o) add('Profiling cost', `${fixed(o.delta.cpuP50Ms, 2)} ms CPU · ${fixed(o.delta.submitToDoneP50Ms, 2)} ms to completion`);
-    if (report.interrupted) add('Note', 'The page was hidden during the run; timings are not representative.');
-    if (report.errors.length) add('Errors', String(report.errors.length));
-    const name = `almagest-benchmark-${report.suite}-${report.createdAt.slice(0, 19).replace(/[:T]/g, '-')}.json`;
-    const download = button('Download JSON', () =>
-      downloadBlob(JSON.stringify(report, null, 1), name, 'application/json'), 'benchmark-download');
-    body.append(dl, download, button('Run again', () => setup(report.suite)));
-  }
+  const show = (text: string, share: number, stage?: string) => { ui.running = {text, share, stage, stop: () => { cancelled = true; ui.running!.text = 'Stopping'; ui.touch(); }}; ui.touch(); draw(); };
 
   async function begin(suiteId: string, resume?: BenchCheckpoint, abortReason?: string) {
     if (state.running) return;
     const suite = suiteFor(suiteId);
     let checkpoint = resume;
-    dialog.close();
-    const wasHidden = viewportRoot.classList.contains('ui-cinema-hidden');
-    setAllGuiVisible(false);
     cancelled = false;
     state.running = true;
-    label.textContent = resume ? 'Resuming after a reload…' : 'Starting…';
+    show(resume ? 'Going on after a reload' : 'Benchmark', 0);
     if (!resume) clearCheckpoint();
     const screen = await holdScreen();
-    bar.value = 0;
-    veil.hidden = false;
     try {
       state.report = await runBenchmark(new BrowserHost(session.renderer, session.backend), engine, {
         suite,
@@ -242,15 +120,15 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
         },
         cancelled: () => cancelled,
         onProgress: p => {
-          bar.value = p.fraction;
-          label.textContent = `${Math.min(p.run + 1, p.runs)}/${p.runs} · ${p.stage} · ${minutes(p.remainingMs)} left`;
+          if (!cancelled) show(`${Math.min(p.run + 1, p.runs)} of ${p.runs}, ${minutes(p.remainingMs)} left`, p.fraction, p.stage);
         },
       });
     } finally {
       screen.release();
       state.running = false;
-      veil.hidden = true;
-      setAllGuiVisible(!wasHidden);
+      ui.running = null;
+      ui.touch();
+      draw();
     }
     const next = resumeFrom(state.report, checkpoint);
     if (next && next.reloads <= MAX_RELOADS && !abortReason) {
@@ -258,26 +136,17 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
       next.deviceEvents.push({t: state.report.durationMs, at: new Date().toISOString(), run: null, kind: 'reload',
         reason: state.report.aborted});
       saveCheckpoint(next);
-      label.textContent = 'Reloading to recover the graphics device…';
-      veil.hidden = false;
       keepView();
       location.reload();
       return;
     }
     clearCheckpoint();
-    summary(state.report);
-    dialog.showModal();
+    const report = state.report;
+    downloadBlob(JSON.stringify(report, null, 1), `almagest-benchmark-${report.suite}-${report.createdAt.slice(0, 19).replace(/[:T]/g, '-')}.json`, 'application/json');
+    ui.wake();
+    ui.tell(`${report.cancelled ? 'Stopped' : 'Done'}: ${report.summary.ok} of ${report.summary.runs}, file saved`, report.completed ? 'green' : 'amber', 8000);
+    draw();
   }
-
-  function open(preselect?: string) {
-    if (state.running) return;
-    if (state.report && !preselect) summary(state.report);
-    else setup(preselect);
-    dialog.showModal();
-  }
-
-  const launcher = button('Run benchmark…', () => open(), 'btn-benchmark');
-  document.querySelector('#performance-panel')?.append(launcher);
 
   // A checkpoint means this tab reloaded mid-suite, on purpose or because the
   // page was ended. Continue it rather than opening the dialog.
@@ -302,6 +171,6 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
       else requestAnimationFrame(ready);
     };
     requestAnimationFrame(ready);
-  } else if (flag) open(flag === '1' ? undefined : flag);
-  return {open};
+  } else if (flag && SUITES.some(x => x.id === flag)) requestAnimationFrame(() => void begin(flag));
+  return {suites: SUITES.map(x => [x.id, x.label] as [string, string]), run: (id: string) => void begin(id)};
 }

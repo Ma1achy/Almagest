@@ -2,7 +2,7 @@ import { GpuContext, Refused, viewport } from './gpu/context';
 import { LastPicture } from './gpu/last-picture';
 import type { BodyScene } from './body/scene';
 import type { RenderResources } from './renderer';
-import { graphicsStatus, showStatus } from '../status-banner';
+import { showStatus } from '../status-banner';
 import { makeDefaultObs } from '../session/defaults';
 import { SURVEY_PRESETS } from './spectra';
 import { channelBand } from './physics/spectrum/passband';
@@ -38,7 +38,7 @@ export class RendererOwner {
       this.resources?.dispose();
       this.resources = undefined;
       this.picture.forget();
-    }, graphicsStatus, message => showStatus(message, 'notice'));
+    }, () => { /* The interface hears the event. */ }, message => showStatus(message, 'notice'));
     const source = typeof __ROSSE_BUILD_SOURCE__ === 'object' ? __ROSSE_BUILD_SOURCE__ : null;
     this.gpu.buildId = [typeof __ROSSE_VERSION__ === 'string' ? __ROSSE_VERSION__ : '', source?.mode === 'build' ? source.commit : 'dev'].join(' ');
     this.gpu.picture = this.picture = new LastPicture(canvas);

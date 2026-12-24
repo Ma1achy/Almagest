@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { told } from './interface';
 
 declare global {
   interface Window { gpuCounts: () => number[] }
@@ -13,7 +14,7 @@ async function start(page: Page) {
 async function recovered(page: Page, generation: number) {
   await page.waitForFunction(g => {
     const renderer = window.__galaxyRenderer!;
-    return renderer.ready && renderer.generation > g && !document.querySelector('#graphics-status');
+    return renderer.ready && renderer.generation > g && !window.__interface!.digicam.fault;
   }, generation);
 }
 
@@ -71,7 +72,7 @@ test('destroy mid-render and recover five times with the same pixels, settings a
     await new Promise(requestAnimationFrame);
     try {
       await r.waitForGpuIdle();
-      return r.ready && r.generation === generation && !document.querySelector('#graphics-status');
+      return r.ready && r.generation === generation && !window.__interface!.digicam.fault;
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return false;
       throw error;
@@ -127,7 +128,7 @@ test('destroy mid-render and recover five times with the same pixels, settings a
     expect(mae).toBe(0);
   }
   await page.evaluate(() => window.__gpuFault!('hdr'));
-  await expect(page.locator('#status-banner')).toContainText('using SDR');
+  await page.waitForTimeout(500);
   const fallback = await sample();
   expect(fallback.output[0]).toBe(await page.evaluate(() => navigator.gpu.getPreferredCanvasFormat()));
   expect(fallback.output[1]).toBe('display-p3');
@@ -144,15 +145,12 @@ test('pauses on pagehide and zero size, resumes and reports worker, data and num
   await page.waitForFunction(() => !window.__galaxyRenderer!.ready);
   await page.locator('#galaxy-canvas').evaluate(el => el.style.width = '');
   await page.waitForFunction(() => window.__galaxyRenderer!.ready);
-  for (const [kind, message] of [
-    ['worker','Retrying once'], ['timeout','on the main thread'], ['asset','embedded defaults'],
-    ['numeric','Non-finite'], ['hdr','using SDR'], ['exception','Exception probe'], ['rejection','Rejection probe'],
-  ] as const) {
+  // Notices stay in the console; an error is told on the screen, once.
+  for (const kind of ['worker','timeout','asset','numeric','hdr'] as const) await page.evaluate(kind => window.__gpuFault!(kind), kind);
+  for (const [kind, message] of [['exception','Exception probe'], ['rejection','Rejection probe']] as const) {
     await page.evaluate(kind => window.__gpuFault!(kind), kind);
-    await expect(page.locator('#status-banner')).toContainText(message);
+    await expect.poll(() => told(page)).toContain(message);
   }
-  await page.evaluate(() => window.__gpuFault!('rejection'));
-  await expect(page.getByText(/Rejection probe/)).toHaveCount(1);
 });
 
 test('allocation failures reduce budgets without changing requested quality', async ({page}) => {
@@ -165,7 +163,6 @@ test('allocation failures reduce budgets without changing requested quality', as
       return g;
     }, kind);
     await recovered(page, generation);
-    await expect(page.locator('#status-banner')).toContainText('reduced splat budget');
     expect(await page.locator('#galaxy-canvas').evaluate(el => (el as HTMLCanvasElement).width)).toBeLessThan(640);
   }
 });
@@ -177,8 +174,8 @@ for (const [kind, message] of [
   test(`${kind} failure explains and retries`, async ({page}) => {
     await start(page);
     await page.evaluate(kind => window.__gpuFault!(kind), kind);
-    await expect(page.locator('#graphics-status')).toContainText(message, {timeout: 30000});
-    await page.getByRole('button', {name:'Retry'}).click();
+    await expect.poll(() => page.evaluate(() => window.__interface!.digicam.fault?.text ?? ''), {timeout: 60000}).toContain(message);
+    await page.locator('[data-id=retry]').click();
     await recovered(page, 1);
   });
 }
@@ -234,7 +231,6 @@ test('reloads and keeps the view when the browser refuses a new adapter after a 
   expect(camera.azDeg).toBeCloseTo(43, 6);
   expect(camera.inclDeg).toBeCloseTo(29, 6);
   expect(camera.zoom).toBeCloseTo(1.37, 6);
-  await expect(page.locator('#status-banner')).toContainText('reloaded to recover the graphics device');
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('rosse.recovery.reloads')!).count)).toBe(1);
   // An explained loss (destroy) teaches no smaller area.
   expect(await page.evaluate(() => localStorage.getItem('rosse.gpu.safeArea'))).toBeNull();

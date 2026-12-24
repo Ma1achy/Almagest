@@ -11,17 +11,11 @@ test('benchmark short suite downloads a valid report',async({page})=>{
   // The GPU-time guard would skip native on the iPhone profile; the memory budget still applies.
   await page.goto('./?benchmark=short&benchMaxGpuMs=0');
   await page.waitForFunction(ready,null,{timeout:90000});
-  await expect(page.locator('#benchmark-dialog')).toBeVisible();
-  await expect(page.locator('#benchmark-suite')).toHaveValue('short');
-  await page.locator('#benchmark-start').click();
-  // The GUI is hidden while the runs draw, and only the progress pill shows.
-  await expect(page.locator('#viewport-root')).toHaveClass(/ui-cinema-hidden/);
-  await expect(page.locator('#benchmark-cancel')).toBeVisible();
-  const finish=page.locator('#benchmark-download');
-  await finish.waitFor({timeout:270000});
-  await expect(page.locator('#viewport-root')).not.toHaveClass(/ui-cinema-hidden/);
-  const [download]=await Promise.all([page.waitForEvent('download'),finish.click()]);
-  expect(download.suggestedFilename()).toMatch(/^rosse-benchmark-short-.*\.json$/);
+  // While it runs only its bar and Stop are on the screen.
+  await expect(page.locator('[data-id=stop]')).toBeVisible();
+  expect(await page.locator('#hands button').count()).toBe(1);
+  const download=await page.waitForEvent('download',{timeout:270000});
+  expect(download.suggestedFilename()).toMatch(/^almagest-benchmark-short-.*\.json$/);
   const report=JSON.parse(readFileSync(await download.path(),'utf8')) as BenchmarkReport;
   expect(validateReport(report)).toEqual([]);
   expect(report.completed).toBe(true);
@@ -72,13 +66,9 @@ test('benchmark short suite survives a device the page cannot get back',async({p
   // does after a loss. The page reloads and resumes from the next run.
   await page.goto('./?benchmark=short&gpuDebug&benchRecoveryMs=3000');
   await page.waitForFunction(ready,null,{timeout:90000});
-  await page.locator('#benchmark-start').click();
-  await page.waitForFunction(()=>document.querySelector('.benchmark-progress span')?.textContent?.includes('dpr1 · flight'),
-    null,{timeout:120000});
+  await page.waitForFunction(()=>window.__interface?.digicam.running?.stage?.includes('dpr1 · flight'),null,{timeout:120000});
   await page.evaluate(()=>window.__gpuFault!('adapter'));
-  const finish=page.locator('#benchmark-download');
-  await finish.waitFor({timeout:360000});
-  const [download]=await Promise.all([page.waitForEvent('download'),finish.click()]);
+  const download=await page.waitForEvent('download',{timeout:360000});
   const report=JSON.parse(readFileSync(await download.path(),'utf8')) as BenchmarkReport;
   expect(validateReport(report)).toEqual([]);
   expect(report.reloads).toBe(1);
@@ -101,17 +91,13 @@ test('benchmark resumes after a real loss when no adapter comes back',async({pag
   // with the suite's checkpoint and continues. The stub does not survive the reload.
   await page.goto('./?benchmark=short&benchScenes=i60&benchOptics=survey');
   await page.waitForFunction(ready,null,{timeout:90000});
-  await page.locator('#benchmark-start').click();
-  await page.waitForFunction(()=>document.querySelector('.benchmark-progress span')?.textContent?.includes('dpr1 · flight'),
-    null,{timeout:120000});
+  await page.waitForFunction(()=>window.__interface?.digicam.running?.stage?.includes('dpr1 · flight'),null,{timeout:120000});
   const lostAt=Date.now();
   await page.evaluate(()=>{
     navigator.gpu.requestAdapter=()=>Promise.resolve(null);
     window.__galaxyRenderer!.device!.destroy();
   });
-  const finish=page.locator('#benchmark-download');
-  await finish.waitFor({timeout:360000});
-  const [download]=await Promise.all([page.waitForEvent('download'),finish.click()]);
+  const download=await page.waitForEvent('download',{timeout:360000});
   const report=JSON.parse(readFileSync(await download.path(),'utf8')) as BenchmarkReport;
   expect(validateReport(report)).toEqual([]);
   expect(report.reloads).toBe(1);
@@ -134,25 +120,14 @@ test('benchmark resumes after a real loss when no adapter comes back',async({pag
   console.log(JSON.stringify({ms:Date.now()-lostAt,events:report.deviceEvents,runs:report.runs.map(r=>[r.id,r.status,r.reason,r.limit?.kind])}));
 });
 
-test('timestamps run only while the Performance panel is visible',async({page})=>{
+test('timestamps run only while their numbers are on screen',async({page})=>{
   test.setTimeout(120000);
   await page.goto('./');
-  await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames,null,{timeout:90000});
-  const state=()=>page.evaluate(()=>({profiling:window.__galaxyRenderer!.profiling,
-    timings:window.__galaxyRenderer!.lastGpuPassTimings ?? null,
-    feature:Boolean(window.__galaxyRenderer!.device?.features.has('timestamp-query'))}));
-  const before=await state();
-  expect(before.profiling).toBe(false);
-  expect(before.timings).toBeNull();
-  await page.locator('[data-panel="analysis"]').click();
-  await expect(page.locator('#performance-panel')).toBeVisible();
-  await expect(page.locator('#btn-benchmark')).toBeVisible();
-  expect((await state()).profiling).toBe(true);
-  if (before.feature) {
-    await page.evaluate(()=>window.__galaxyViewer!.setContinuousRender(true));
-    await page.waitForFunction(()=>window.__galaxyRenderer!.lastGpuPassTimings,null,{timeout:30000});
-    await page.evaluate(()=>window.__galaxyViewer!.setContinuousRender(false));
-  }
-  await page.locator('[data-panel="galaxy"]').click();
-  expect((await state()).profiling).toBe(false);
+  await page.waitForFunction(()=>window.__galaxyRenderer?.gpu.frames && window.__interface?.digicam.engine,null,{timeout:90000});
+  const profiling=()=>page.evaluate(()=>window.__galaxyRenderer!.profiling);
+  expect(await profiling()).toBe(false);
+  await page.evaluate(()=>{ const {digicam}=window.__interface!; digicam.act('settings'); digicam.tab(0,4); });
+  await expect.poll(profiling).toBe(true);
+  await page.evaluate(()=>window.__interface!.digicam.tab(0,0));
+  await expect.poll(profiling).toBe(false);
 });

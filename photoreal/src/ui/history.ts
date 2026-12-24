@@ -4,7 +4,7 @@ import type { RendererSession } from '../session/renderer-session';
 import { MERGER_DEFAULT_MTIME } from '../photometric/sim/merger-sim';
 import type { Control, Value } from './schema';
 
-type Link = PersistentGalaxyState & { controls?: Record<string, Value> };
+type Link = PersistentGalaxyState & { controls?: Record<string, Value>; extra?: unknown };
 
 // Former UI ids. Preserve the underlying v4 fields, including the simulation's
 // reference stage and the survey metadata needed by legacy scenes.
@@ -15,7 +15,15 @@ export const migration = {
   spikeMode: null, spikeStrength: null, starRings: null, displayPsfSigmaPx: null,
 } as const;
 
+const AT = '&at=';
+/** What a link says beside the scene: the star system, its time and the place in it. */
+export function besideLink(hash: string): unknown {
+  const at = hash.indexOf(AT);
+  if (at < 0) return undefined;
+  try { return JSON.parse(atob(hash.slice(at + AT.length).replace(/-/g, '+').replace(/_/g, '/'))); } catch { return undefined; }
+}
 export function readLink(hash: string, notice?: (message: string) => void): Link | null {
+  if (hash.includes(AT)) hash = hash.slice(0, hash.indexOf(AT));
   if (!hash.startsWith('#state=')) return null;
   const state = hash.length <= 1024 * 1024 ? decodeStateFromHash(hash) : null;
   if (!state?.params || !state.camera || !state.obs ||
@@ -32,7 +40,8 @@ export function readLink(hash: string, notice?: (message: string) => void): Link
 
 export type ViewerHistory = ReturnType<typeof createHistory>;
 
-export function createHistory(session: RendererSession, schema: Control[], refresh: () => void, link: Link | null) {
+export function createHistory(session: RendererSession, schema: Control[], refresh: () => void, link: Link | null,
+  more: { save(): unknown; load(extra: unknown): void } = { save: () => undefined, load: () => {} }) {
   const {params, camera, obs, debug} = session;
   const undo: Link[] = [], redo: Link[] = [];
   const bindings = schema.filter(c => c.scope);
@@ -64,10 +73,17 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     debug.shaderDebugMode = obs.shaderDebugMode ?? 0;
   }
   if (link) restoreExtras(link);
+  const held = () => ({...snapshot(), extra: more.save()});
   function move(from: Link[], to: Link[]) {
     const state = from.pop();
-    if (!state) return;
-    to.push(snapshot());
+    if (!state) return false;
+    to.push(held());
+    put(state);
+    more.load(state.extra);
+    refresh();
+    return true;
+  }
+  function put(state: Link) {
     session.timelinePlaying = false;
     const {width, height} = camera;
     // Replacement must clear absent optional overrides without breaking bindings.
@@ -77,22 +93,37 @@ export function createHistory(session: RendererSession, schema: Control[], refre
       Object.assign(target, state[key]);
     }
     Object.assign(camera, {width, height});
-    if (camera.mode !== 'fly' && document.pointerLockElement) document.exitPointerLock();
+    if (camera.mode !== 'fly' && globalThis.document?.pointerLockElement) document.exitPointerLock();
     session.customBands = [...obs.bandIds];
     session.qualityTier = params.qualityTier ?? 'desktop_96k';
     restoreExtras(state);
     session.markModelDirty();
-    refresh();
   }
   return {
     edit(change: () => void) {
-      undo.push(snapshot());
+      undo.push(held());
       if (undo.length > 50) undo.shift();
       redo.length = 0;
       change();
     },
     undo: () => move(undo, redo),
     redo: () => move(redo, undo),
-    hash: () => encodeStateToHash(snapshot(), true),
+    /** Open a link as one step that can be undone. */
+    open(hash: string): boolean {
+      const state = readLink(hash);
+      if (!state) return false;
+      undo.push(held());
+      if (undo.length > 50) undo.shift();
+      redo.length = 0;
+      put(state);
+      more.load(besideLink(hash));
+      refresh();
+      return true;
+    },
+    get steps() { return undo.length; },
+    hash: () => {
+      const beside = more.save(), there = !!beside && typeof beside === 'object' && 'system' in beside;
+      return encodeStateToHash(snapshot(), true) + (there ? AT + btoa(JSON.stringify(beside)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : '');
+    },
   };
 }

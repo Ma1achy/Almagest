@@ -8,25 +8,19 @@ export async function displayFrame(target: string | number) {
   }
   const renderer = window.__galaxyRenderer;
   const viewer = window.__galaxyViewer;
-  const button = (name: string) => {
-    const b = [...document.querySelectorAll('button')].find(b => b.textContent === name);
-    if (!b) throw Error('Missing ' + name);
-    b.click();
-  };
   let label = String(target);
   if (target === 'Navigate') {
     viewer.setCameraMode('fly');
     const eye = viewer.getState().camera.flyPos!;
     viewer.setCamera({flyPos: eye.map(x => .12 * x / Math.hypot(...eye)) as [number,number,number]});
   } else if (target !== 'default') {
-    button('Observe');
-    button('Browse library');
-    const rows = [...document.querySelectorAll<HTMLButtonElement>('.og-table button')];
-    if (target === 'library') return {devices: rows.map(row => row.querySelector('b')!.textContent!)};
-    const row = typeof target === 'number' ? rows[target] : rows.find(r => r.querySelector('b')?.textContent === target);
+    const {digicam} = window.__interface!;
+    const rows = [0, 1, 2, 3].flatMap(tab => digicam.rows({id: 'devices', tab, row: 0, top: 0}));
+    if (target === 'library') return {devices: rows.map(row => row.name)};
+    const row = typeof target === 'number' ? rows[target] : rows.find(r => r.name === target);
     if (!row) throw Error('Missing device ' + target);
-    label = row.querySelector('b')!.textContent!;
-    row.click();
+    label = row.name;
+    row.run!();
   }
   // Let the session rebind the camera and settle the meter before sampling.
   for (let i=0; i<6; i++) await tick();
