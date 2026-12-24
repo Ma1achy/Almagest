@@ -9,7 +9,7 @@ import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw'
 import { DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_ROWS, DUST_ANCHOR_SET, DUST_ANCHOR_TURN, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../src/photometric/physics/dust/anchor';
 import { defaultDustFieldParams, dustFieldUniform, dustFrame } from '../../src/photometric/physics/dust/field';
 import { GAMER_K, GAMER_OFFSETS, GAMER_DEFAULTS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies, gamerNoise, gamerSum, type Drawn } from '../../src/photometric/physics/dust/gamer';
-import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
+import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSysRows, VtSystemFloat } from '../../src/photometric/volume/layout';
 import { CELL_BIAS, originIn, placedFrame, splitCell, systemAnchor, VT_ANCHOR_LEVEL, viewSystems } from '../../src/photometric/volume/origin';
 import { sceneFrame } from '../../src/photometric/scene/frames';
 import { VtTree } from '../../src/photometric/volume/tree';
@@ -89,7 +89,7 @@ describe('noise anchor', () => {
         const code = `${field.replace(/^\/\/\s*#import.*$/gm, '')}
           @group(0) @binding(0) var<storage, read_write> result: array<f32>;
           @group(0) @binding(1) var<storage, read> vt_tables: array<vec4f>;
-          const VT_SYS_ANCHOR: u32 = ${VtSysRow.anchor}u;
+          ${VtSysRows.wgsl()}
           var<private> vt_sys_row: u32 = 0u;
           var<private> u_dust_field: DustFieldParams;
           fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
@@ -152,7 +152,7 @@ describe('noise anchor', () => {
         @group(0) @binding(1) var<storage, read> vt_tables: array<vec4f>;
         @group(0) @binding(2) var<storage, read_write> asked: array<f32>;
         @group(0) @binding(3) var<storage, read> given: array<f32>;
-        const VT_SYS_ANCHOR: u32 = ${VtSysRow.anchor}u;
+        ${VtSysRows.wgsl()}
         var<private> vt_sys_row: u32 = 0u;
         var<private> count: u32 = 0u;
         var<private> octave: u32 = 0u;

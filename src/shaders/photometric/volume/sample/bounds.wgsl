@@ -10,7 +10,7 @@ fn vt_phi1(x: f32) -> f32 {
 // whose minimum local footprint is fpl_min. Reads vt_tables[VT_FRAME_GAMER] ([all4, 1, 2, 3] bands).
 fn vt_phi_max(sys: u32, fpl_min: f32) -> f32 {
   let r = vt_systems[sys].tables.x;
-  if (vt_tables[r + 1u].x == 0.0) { return 1.0; }
+  if (vt_tables[r + VT_SYS_FIELD_SHAPE].x == 0.0) { return 1.0; }
   let scale = vt_tables[r];
   let hi = vt_tables[VT_FRAME_GAMER];
   if (scale.y < 1.04) { return hi.x; }

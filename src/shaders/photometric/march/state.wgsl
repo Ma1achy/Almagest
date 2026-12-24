@@ -118,17 +118,17 @@ const DV_STEP_V: f32 = 0.35;
 // #wraps sheet_step
 fn m_sheet_step(sys: u32, pl: vec3f, dl: vec3f, fpl: f32) -> f32 {
   let r0 = vt_systems[sys].tables.x + VT_SYS_COMP;
-  let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
+  let nc = min(bitcast<u32>(vt_tables[r0 + VT_PART_INFO].w), VT_MAX_COMP);
   let hs = vt_heights(pl);
   let h = min(hs.h.x, min(hs.h.y, hs.h.z));
   var step = 1e30;
   for (var c = 0u; c < nc; c++) {
-    let cr = r0 + c * VT_COMP_ROWS_SYS;
+    let cr = r0 + c * VT_PART_ROWS;
     let m = mat4x3f(vt_tables[cr].xyz, vt_tables[cr + 1u].xyz, vt_tables[cr + 2u].xyz, vt_tables[cr + 3u].xyz);
     let q = m * vec4f(pl, 1.0);
     let dq = m * vec4f(dl, 0.0);
-    let info = bitcast<vec4u>(vt_tables[cr + 4u]);
-    let geo = vt_tables[cr + 5u];
+    let info = bitcast<vec4u>(vt_tables[cr + VT_PART_INFO]);
+    let geo = vt_tables[cr + VT_PART_GEOM];
     let geom = vt_tables[info.z];
     let r = max(length(q.xy), 1e-9);
     let u = log(r / geom.x) / geom.y;

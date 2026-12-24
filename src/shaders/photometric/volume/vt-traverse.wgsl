@@ -90,7 +90,6 @@ const VT_EYE_AXIS: u32 = 0u;  // x, y, packing, far
 const VT_EYE_TOWARD: u32 = 1u;  // x, y, packing, gasMass
 const VT_EYE_EYE: u32 = 2u;  // x, y, z
 // end of the rows of VT_EYE
-const VT_COMP_ROWS_SYS: u32 = VT_PART_ROWS;
 const VT_MAX_COMP: u32 = 4u;
 const VT_GAS_TABLE: i32 = 64;   // radial rows of a galaxy's heights and variances
 const VT_ANCHOR_LEVEL: i32 = 20;   // of the lattice cell at VT_SYS_CELL
