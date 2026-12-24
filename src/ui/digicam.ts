@@ -94,6 +94,7 @@ export class Digicam {
   starting: string | null = 'Starting';
   /** `kind`: the tab, one of `MEASURES`. An angle has its corner at the second point. */ measure: { points: V3[]; at: [number, number]; kind: number } | null = null;
   /** Name and facts of what is looked at. */ looking = false; /** All of them. */ further = false;
+  /** Id of the ball chosen in the scene by a click. */ aim: string | null = null;
   corners = false;
   mapPick: { id?: string; at?: V3; name: string; distance: number } | null = null;
   pictures: Picture[] = [];
@@ -176,7 +177,7 @@ export class Digicam {
   private get busy() { return !!(this.typing || this.listen || this.page || this.measure || this.engine?.mapped || this.engine?.trip); }
   ringUp() { if (!this.ring) this.touch(); this.ring = true; this.later('ring', 2600 * (this.settings.fade || 1), () => { this.ring = false; }); }
   wake() { if (this.opening) return; this.stirred(); if (this.hidden) this.hidden = false; if (!this.awake) { this.awake = true; this.ringUp(); } this.touch(); }
-  rest() { this.awake = false; this.ring = false; this.page = null; this.back = []; this.typing = null; this.listen = null; this.hands.grab = undefined; this.measure = null; this.looking = false; this.touch(); }
+  rest() { this.awake = false; this.aim = null; this.ring = false; this.page = null; this.back = []; this.typing = null; this.listen = null; this.hands.grab = undefined; this.measure = null; this.looking = false; this.touch(); }
   tell(text: string, colour: 'white' | 'green' | 'amber' = 'white', ms = 2600) { this.told = { text, colour }; this.later('told', ms, () => { this.told = null; }); this.touch(); }
   sound(id: SoundId) { this.out.sound(id); }
   /** Work that goes on by itself: when it fails, the visitor is told in these words. */
@@ -204,6 +205,7 @@ export class Digicam {
     else if (this.measure) this.measure = null;
     else if (this.engine?.mapped) { this.engine.closeMap(); this.mapPick = null; }
     else if (this.engine?.trip) this.engine.halt();
+    else if (this.aimed()) this.aim = null;
     else if (this.looking) this.looking = false;
     else if (this.awake) { this.rest(); this.sound('back'); return true; }
     else return false;
@@ -734,6 +736,7 @@ export class Digicam {
     }
     if (e.trip) return { ...all, set: ['Stop', () => e.halt(), 'detent'] };
     const m = this.mode;
+    if ((m === 'orbit' || m === 'fly') && this.aimed()) { const own = m === 'orbit' ? this.neighbours() : null; return { ...all, ...(own ? { left: ['', own.next && (() => own.next!(-1))] as Duty, right: ['Next', own.next && (() => own.next!(1))] as Duty, up: own.in, down: own.out } : {}), set: ['Go', () => this.goAim(), 'ok'] }; }
     if (m === 'orbit') {
       const near = this.neighbours(), set: Duty = this.looking && e.further().length ? [this.further ? 'Less' : 'More', () => { this.further = !this.further; }, 'detent'] : [this.looking ? 'Close' : 'Look', () => this.look()];
       return { left: ['', near.next && (() => near.next!(-1))], right: ['Next', near.next && (() => near.next!(1))], up: near.in, down: near.out, set };
@@ -798,8 +801,20 @@ export class Digicam {
   /** A plain click or tap on the scene: chooses in the map and when measuring, wakes, or closes what is open. */
   pick(at: [number, number]) {
     if (this.running || this.fault || this.opening) return;
-    if (this.measure || this.engine?.mapped) this.point(at); else if (!this.awake || this.hidden) this.wake(); else if (this.page || this.looking) this.esc(); else { const far = this.engine?.skyAt(...at); if (far) this.tell(far); this.stirred(); }
+    if (this.measure || this.engine?.mapped) this.point(at); else if (!this.awake || this.hidden) this.wake(); else if (this.page || this.looking) this.esc(); else if (this.aimAt(at)) return; else { const far = this.engine?.skyAt(...at); if (far) this.tell(far); this.stirred(); }
   }
+  /** Chooses the ball under the pointer; once more goes there. A click beside all of them lets it go. */
+  private aimAt(at: [number, number]): boolean {
+    const e = this.engine; if (!e?.system || e.trip || this.mode === 'walk') return false;
+    const reach = (id: string) => Math.max(16, e.size(id) * e.session.camera.height), off = (p: [number, number]) => Math.hypot(p[0] - at[0], p[1] - at[1]);
+    const t = e.targets().filter(x => x.at && off(x.at) < reach(x.id)).sort((a, b) => off(a.at!) / reach(a.id) - off(b.at!) / reach(b.id))[0];
+    if (!t) { if (!this.aim) return false; this.aim = null; this.sound('back'); this.touch(); return true; }
+    if (this.aim === t.id) this.goAim(); else { this.aim = t.id; this.sound('move'); this.stirred(); this.touch(); }
+    return true;
+  }
+  goAim() { const t = this.aimed(); this.aim = null; if (t) this.goTo(t.id, t.name); }
+  /** The chosen ball while it is in the picture and nothing lies over the scene. */
+  aimed() { const e = this.engine; return this.aim && e?.system && !e.trip && !this.page && !this.measure && !e.mapped && this.mode !== 'walk' ? e.targets().find(t => t.id === this.aim && t.at) ?? null : null; }
   /** Digits go into the number that is lit. */
   digit(d: string): boolean { const r = this.page && this.rows()[this.page.row]; if (!r?.type || this.typing) return false; this.typing = { id: r.id, text: d }; this.stirred(); this.touch(); return true; }
   /** The question put to a controller that has its own order. */
