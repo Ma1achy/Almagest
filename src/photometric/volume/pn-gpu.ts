@@ -3,6 +3,7 @@
  * of their own from here, how the rest keep their light, and the maps of
  * those near enough to show a shape (built in a worker).
  */
+import { spawn } from '../../core/spawn';
 import { nebulaUnit } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { planetaryNebulae, PN_FLOATS } from '../physics/planetary/population';
@@ -286,7 +287,10 @@ export class VtPn {
 
   private thread(tables: GPUBuffer) {
     if (this.worker) return this.worker;
-    this.worker = new Worker(new URL('./pn-worker.ts', import.meta.url), { type: 'module' });
+    this.worker = spawn('planetary nebulae', () => new Worker(new URL('./pn-worker.ts', import.meta.url), { type: 'module' }), () => {
+      for (const s of this.waiting.values()) s.map = null;
+      this.waiting.clear(); this.tell();
+    });
     this.worker.onmessage = (e: MessageEvent<PnTexels & { job: number }>) => {
       const t = e.data, s = this.waiting.get(t.job);
       if (!s) { this.tell(); return; }
@@ -296,7 +300,6 @@ export class VtPn {
       this.device.queue.writeTexture({ texture: this.tiles.texture, origin: [cx, NEBULAE_AT + cy, cz] }, t.coarse, { bytesPerRow: 8 * w, rowsPerImage: w }, [w, w, c.m]);
       s.map = t; this.link(tables, s); this.built++; this.tell();
     };
-    this.worker.onerror = e => { console.error('planetary nebula worker failed', e.message); for (const s of this.waiting.values()) s.map = null; this.waiting.clear(); this.tell(); };
     return this.worker;
   }
   destroy() { this.worker?.terminate(); }

@@ -10,6 +10,7 @@
  * fills and the starlight on the dust (starlight.ts). Everything is encoded before
  * the march that reads it, so a content miss is a bug (gate 0).
  */
+import { heard } from '../../core/spawn';
 import { retire } from '../gpu/retired';
 import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VtStatsWord } from './bindings';
 import { DIR_BLOCKS, DIR_ROWS } from './dust-ir';
@@ -263,7 +264,7 @@ export class VtHost {
     this.refused = bad;
     this.device.queue.writeBuffer(this.frame, 0, f);
     if (bad) return;
-    if (this.frameIndex % 120 === 119) void this.watch();
+    if (this.frameIndex % 120 === 119) heard(this.watch(), 'The counters of the volume could not be read');
     if (!sc) { (globalThis as { __vtReady?: boolean }).__vtReady = this.settled; return; }
     const frame = ++this.frameIndex;
     const eyes: VtEye[] = [{ eye, pix }];
@@ -412,7 +413,7 @@ export class VtHost {
       const { walkCut, singleCut, stepCut } = await this.readStats(), cut = walkCut + singleCut;
       if (cut > this.cut) console.error(`vt: ${cut} rays were cut short: their walk through the tree did not end (${stepCut} more by their steps)`);
       this.cut = cut;
-    } catch { /* The device is gone. */ } finally { this.watching = false; }
+    } finally { this.watching = false; }
   }
 
   /** Telemetry: the GPU counters (bindings.ts VtStatsWord). */

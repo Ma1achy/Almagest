@@ -3,6 +3,7 @@
  * build of their front maps (hii-build.wgsl) into one atlas. A region gets a
  * map when it is big enough on screen; the biggest get the finest maps.
  */
+import { heard } from '../../core/spawn';
 import { computePipeline } from '../gpu/pipelines';
 import { atOnce } from '../slices';
 import { DIG_HEIGHT_KPC, DIG_REACH_KPC, digKernel, TAU_PER_H } from '../physics/dust/gas-maps';
@@ -393,14 +394,14 @@ export class VtHii {
     const sc = this.scene!, d = this.device, n = sc.rows.byteLength, on = new Map(sc.regions.map(r => [r, [r.map, r.row]]));
     const b = d.createBuffer({ size: n, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), e = d.createCommandEncoder();
     // After this frame's work, which makes the maps.
-    void d.queue.onSubmittedWorkDone().then(() => {
+    heard(d.queue.onSubmittedWorkDone().then(() => {
       e.copyBufferToBuffer(tables, sc.firstRow * 16, b, 0, n); d.queue.submit([e.finish()]);
       return b.mapAsync(GPUMapMode.READ);
     }).then(() => {
       const f = new Float32Array(b.getMappedRange());
       sc.regions.forEach(r => { const [map, i] = on.get(r)!; if (r.slot && map === r.map && i === r.row) { const at = 4 * VT_HII_ROWS * i!; r.front = f[at + HiiRows.float('front', 'radius')]!; r.far = f[at + HiiRows.float('front', 'widest')]!; r.known = r.map; } });
-      this.measured = true; b.destroy();
-    }, () => b.destroy());
+      this.measured = true;
+    }).finally(() => b.destroy()), 'The fronts of the glowing regions could not be read');
   }
   /** Set when fronts have come back since the last look. */
   measured = false;

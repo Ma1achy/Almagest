@@ -22,9 +22,5 @@
  {
   "file": "src/photometric/renderer.ts",
   "text": "void Promise.all([linear, id && FilmPass.warmup(device, format, true), id && FilmPass.loadFilm(id)]).then(() => { this.gaveUp = undefined; }, () => { this.gaveUp = wants; }).then(() => { if (this.device !== device) return; if (this.asked === wants) this.asked = undefined; this.opticalFrame = null; this.owner.onOpticsReady?.(); });"
- },
- {
-  "file": "src/photometric/volume/host.ts",
-  "text": "void this.watch();"
  }
 ]
