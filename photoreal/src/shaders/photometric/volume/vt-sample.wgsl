@@ -766,6 +766,11 @@ fn vt_sum_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, sum: vec4f, stars: f
   vt_glow_add(hits, s, ts, dd, sum.x + soft, sqrt(vv), sum.w * lw * lw, VT_GLOW_SUM + at);
 }
 
+// A cluster under a texel would be hit by one ray and missed by the next: it is widened by half a footprint (its
+// distance squared times this) and dimmed as much, so its light is the same.
+fn vt_glow_soft(m: mat3x3f, fp: f32) -> f32 {
+  return 1.0 / (1.0 + 0.25 / 3.0 * fp * fp * (dot(m[0], m[0]) + dot(m[1], m[1]) + dot(m[2], m[2])));
+}
 // The span's clouds (t-ordered) and the clusters whose light it crosses.
 fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   (*hits).n = 0u;
@@ -797,7 +802,9 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let vv = max(dot(v, v), 1e-30);
       let ts = -dot(u0, v) / vv;
       let wq = u0 + ts * v;
-      let qq = dot(wq, wq);
+      let soft = select(1.0, vt_glow_soft(m, (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw), kind == VT_PRIM_CLUSTER);
+      let side2 = dot(wq, wq);
+      let qq = side2 * soft;
       if (qq > 30.0) { continue; }
       if (kind == VT_PRIM_CLUSTER) {
         // Large complexes span many nodes and can surround the camera: each
@@ -808,8 +815,8 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
         let g = lw * lw * pow(abs(determinant(m)), 0.6666666667) / 12.566370614;   // 1 / (4 pi sigma^2), world units
         let end = q.params2.y;
         (*hits).glow[(*hits).glows] = VtMarchGlow(ts, rate,
-          q.params.x * length(dl) * exp(-0.5 * qq) / rate * lw * lw, u32(q.params.y), vt_gauss_cdf(s.t0 - ts, 1.0 / rate),
-          s.t0, q.params.z * length(dl) / rate, sqrt(qq + 1.0), sqrt(max(end - qq, 0.0)), 1.0 / (end + 1.0), g, q.params.w * g);
+          q.params.x * soft * length(dl) * exp(-0.5 * qq) / rate * lw * lw, u32(q.params.y), vt_gauss_cdf(s.t0 - ts, 1.0 / rate),
+          s.t0, q.params.z * length(dl) / rate, sqrt(side2 + 1.0), sqrt(max(end - side2, 0.0)), 1.0 / (end + 1.0), g, q.params.w * g);
         (*hits).glows += 1u;
         continue;
       }
@@ -1307,7 +1314,8 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       let ts = -dot(u0, v) / vv;
       // Distance at closest approach from the perpendicular part (no cancellation).
       let wq = u0 + ts * v;
-      let qq = dot(wq, wq);
+      let soft = select(1.0, vt_glow_soft(m, (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw), kind == VT_PRIM_CLUSTER);
+      let qq = dot(wq, wq) * soft;
       let at = select(ts, max(ts, ray.t0), kind == VT_PRIM_CLOUD);
       if (qq > 30.0 || at < s.t0 || at >= s.t1) { continue; }
       let pl = ol + at * dl;
@@ -1340,7 +1348,7 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
         j -= 1u;
       }
       (*hits).hit[j] = VtPrimHit(at, select(0.0, col, kind == VT_PRIM_CLOUD),
-        select(0.0, col * lw * lw, kind == VT_PRIM_CLUSTER), kind, pr.x + i);
+        select(0.0, col * soft * lw * lw, kind == VT_PRIM_CLUSTER), kind, pr.x + i);
       (*hits).n += 1u;
     }
   }

@@ -1299,7 +1299,7 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
     let ts = -dot(u0, v) / vv;
     let wq = u0 + ts * v;
     // A cloud is a screen at closest approach; a cluster shines along its chord.
-    let qq = dot(wq, wq);
+    let qq = dot(wq, wq) * select(1.0, vt_glow_soft(m, (fp0 + fp_rate * max(ts, 0.0)) * lw), kind == VT_PRIM_CLUSTER);
     if (qq > 30.0) { continue; }
     let reach = select(0.0, sqrt(30.0 - qq) / sqrt(vv), kind == VT_PRIM_CLUSTER);
     if (ts + reach >= t0 && ts - reach < t1) { return true; }

@@ -7,7 +7,8 @@ Object.assign(globalThis, { GPUTextureUsage: { STORAGE_BINDING: 8, TEXTURE_BINDI
 const gpu: any = new Proxy(function () {}, { get: (_, k) => k === 'width' ? 95 : k === 'height' ? 60 : k === 'depthOrArrayLayers' ? 128 : k === Symbol.toPrimitive ? () => 0 : gpu, apply: () => gpu });
 
 const make = () => {
-  const host = { code: '', readCode: '', marchLayout: gpu, vtLayout: gpu, froxelLayout: gpu, froxelPipe: gpu, halton: () => .5 } as ClosureHost;
+  const host = { code: '', readCode: '', marchLayout: gpu, vtLayout: gpu, light() {},
+    regions: { grid: () => ({ texture: gpu, tile: 16 }), group: gpu, fill() {} }, halton: () => .5 } as ClosureHost;
   const pages = new ClosurePages(gpu, 1512, 945, host, { ...gpu, clip: gpu, nearPlanes: [gpu, gpu], oldPlanes: [gpu, gpu, gpu], froxelTile: 16, froxelSlices: 128, starMap: gpu } as ClosureScene, closurePipes(gpu, host), CLOSURE_DEFAULTS);
   pages.discs = [{ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, centre: [0, 0, 0] }]; return pages;
 };

@@ -50,3 +50,17 @@ it('invalidates cached weights when a device changes focal length at fixed zoom'
   h.update(camera, weights);
   expect(weights).toEqual(initial);
 });
+
+it('keeps the light of packets out of view, so a turn does not dim the smooth starlight', () => {
+  const h = new FourArySplatHierarchy({maxLevel: 2, childPoolCapacity: 64, rSplitPx: 2, rFadePx: 4});
+  const base = new Float32Array(stride);
+  base.fill(.01, Word.scale, Word.scale + 3);
+  base[Word.quat + 3] = 1;
+  base[Word.log_amp] = 2;
+  base[0] = 1e4; // far off the side of the frame
+  h.setBaseScene(base, 1, 17);
+  const weights = new Float32Array(65);
+  h.update(defaultCamera(1024, 1024), weights);
+  expect(weights[0]).toBe(1);
+  expect(weights.reduce((a, b) => a + b, 0)).toBe(1);
+});

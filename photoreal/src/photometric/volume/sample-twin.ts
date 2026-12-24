@@ -575,7 +575,9 @@ export class VtTwin {
         const u0 = mul([ol[0] - q.centre[0], ol[1] - q.centre[1], ol[2] - q.centre[2]]), v = mul(dl);
         const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         const vv = Math.max(dot(v, v), 1e-30), ts = -dot(u0, v) / vv;
-        const wq = [u0[0] + ts * v[0], u0[1] + ts * v[1], u0[2] + ts * v[2]] as V3, qq = dot(wq, wq);
+        const wq = [u0[0] + ts * v[0], u0[1] + ts * v[1], u0[2] + ts * v[2]] as V3;
+        const wide = (ray.fp0 + ray.fpRate * Math.max(ts, 0)) * lw, soft = q.kind === VtPrimKind.CLUSTER ? 1 / (1 + 0.25 / 3 * wide * wide * q.rows.reduce((a, r) => a + dot(r as V3, r as V3), 0)) : 1; // vt_glow_soft
+        const qq = dot(wq, wq) * soft;
         const cloud = q.kind === VtPrimKind.CLOUD, at = cloud ? Math.max(ts, ray.t0) : ts;
         if (qq > 30 || at < s.t0 || at >= s.t1) continue;
         const mean = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * (.5 - VtTwin.gaussCdf((ray.t0 - ts) * Math.sqrt(vv), 1));
@@ -584,7 +586,7 @@ export class VtTwin {
         if (full && !cloud) continue;
         const pl = ol.map((x, c) => x + at * dl[c]!) as V3;
         if (q.kind === VtPrimKind.CLUSTER) {
-          const jRec = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * lw * lw;
+          const jRec = q.params[0] * soft * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * lw * lw;
           hits.push({ t: ts, tauV: 0, jRec, kind: q.kind, prim: first + i });
           continue;
         }
