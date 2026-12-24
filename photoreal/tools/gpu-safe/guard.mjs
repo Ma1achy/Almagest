@@ -86,7 +86,7 @@ export async function guardPage(page, { pace = true, limit = 100, stop = 400, la
   if (piece) await page.exposeFunction('gpuPiece', piece)
   // The page says it on its console too, which arrives first; the browser or the app may be the only ones left to say it.
   page.on('console', m => { const s = m.text()
-    if (/^GPU (LOST|PING|CLOCK)/.test(s)) console.log(s); else if (s.startsWith('GPU STOP ')) told(s.slice(9)); else if (LOST.test(s)) halt({ kind: 'lost', why: s }) })
+    if (/^GPU (LOST|PING|STALL|CLOCK)/.test(s)) console.log(s); else if (s.startsWith('GPU STOP ')) told(s.slice(9)); else if (LOST.test(s)) halt({ kind: 'lost', why: s }) })
   page.on('crash', () => halt({ kind: 'lost', why: 'the page crashed' }))
   await page.addInitScript({ content: `globalThis.GPU_PACED = ${JSON.stringify({ pace, limit, stop, job, allow, log: !!piece })};\n${code}` })
   return state

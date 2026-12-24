@@ -12,7 +12,7 @@
 // made for anything but the losses, or the engine is not running at the end.
 //
 // It draws with the processor. --chip takes the graphics chip through the guard, paced, at a quarter of 3024 x 1890 and for at most 5
-// minutes with the start: every piece of work goes alone, and one over 400 ms or a lost device ends the run (tools/gpu-safe/guard.mjs).
+// minutes with the start: every piece of work goes alone, and one of over 400 ms of its own or a lost device ends the run (tools/gpu-safe/guard.mjs).
 // Needs GPU_STOP_FILE and GPU_LANE. A paced page replays its commands later, outside the engine's error scopes, so a refused pass is
 // not among the errors there. NOT YET RUN, neither way.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
@@ -37,7 +37,7 @@ await server.listen(); const browser = await (chip ? chipBrowser : softBrowser)(
 const close = async () => { await browser.close().catch(() => {}); await server.close(); }; const began = Date.now(); if (chip) outerLimit(5, { close }); for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => void close().finally(() => process.exit(143)));
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H } }), said = []; page.setDefaultTimeout(0);
-  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) said.push(m.text().slice(0, 1500)); }); page.on('pageerror', e => said.push(`page: ${e.stack ?? e.message}`.slice(0, 1500)));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|^GPU (PING|STALL|CLOCK) /.test(m.text())) said.push(m.text().slice(0, 1500)); }); page.on('pageerror', e => said.push(`page: ${e.stack ?? e.message}`.slice(0, 1500)));
   const guard = chip ? await guardPage(page, { job: `soak ${W}x${H} seed ${seed}${errors ? ' errors' : ''}`, build: buildId(join(root, 'src')), probing: .25, end: () => { void close().finally(() => process.exit(STOPPED)); } }) : null;
   if (!chip) {
     // Without a chip the first frame shown on a canvas loses the device, and starting takes minutes.

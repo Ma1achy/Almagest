@@ -530,15 +530,15 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
       let ol = vt_to_local(sys, (*c).ray.o);
       let dl = vt_dir_to_local(sys, (*c).ray.d);
       if ((*c).node[k] == VT_NONE || t >= (*c).t_exit[k]) {
-        let pl = ol + dl * tq;
         let lev = i32(floor(vt_level(fp * vt_local_per_world(sys), sys)));
-        let n = vt_locate(sys, (*c).node[k], pl, lev);
+        let at = vt_enter(sys, (*c).node[k], ol, dl, tq, lev);
+        let n = at.node;
         (*c).node[k] = n;
         if (n == VT_NONE) {
           // Inside the AABB but outside the root grid: step a root cell.
           (*c).t_exit[k] = min((*c).t_out[k], tq + vt_edge(vt_systems[sys].root_lo.w) / max(length(dl), 1e-30));
         } else {
-          (*c).t_exit[k] = min(vt_exit(vt_nodes[n], ol, dl), (*c).t_out[k]);
+          (*c).t_exit[k] = min(at.t_exit, (*c).t_out[k]);
         }
       }
       t1 = min(t1, (*c).t_exit[k]);
