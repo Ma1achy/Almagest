@@ -21,7 +21,7 @@ import type { VtPlace } from './placement';
 
 /** Texels of a brick a side, and with one more each way so that a filtered read stays inside. */
 export const CARRY_CELLS = 8, CARRY_STORED = CARRY_CELLS + 2;
-/** The one setting that bounds the cost: bricks a scene may hold. Past it the texels are twice as wide. 32 KB a brick. */
+/** The one setting that bounds the cost: bricks a scene may hold. Past it the texels are twice as wide. 16 KB a brick. */
 export const CARRY_MOST = 2048;
 /** Bricks along x and y of the tile texture; each is two blocks side by side in x (origin, then density). */
 export const CARRY_GRID = [8, 16] as const;

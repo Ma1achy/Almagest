@@ -236,7 +236,8 @@ export function emissionSettings(params: ProceduralGalaxyParams,
   return {
     exactBudgetMode: Math.max(0, Math.round(params.nStellar)) <= 1800,
     starburstGain: scene.starburstGain,
-    carried: Math.floor(CARRY_MOST / Math.max(1, scene.galaxies.filter(g => g.map?.kind === 'tidal').length)),
+    // While a control or the timeline moves, the scene comes small (camera-starfield.ts isScrub): so do the bricks, and in a fifth of the time.
+    carried: Math.floor((params.nStellar <= 3500 ? CARRY_MOST / 6 : CARRY_MOST) / Math.max(1, scene.galaxies.filter(g => g.map?.kind === 'tidal').length)),
     foregroundLum1e6LsunR: params.intrinsicLum1e6LsunR,
     // Interacting specs already carry their share of the scene dust floor.
     dustBudget: scene.dynamics || params.placements?.length || scene.galaxies.length > 1 || scene.galaxies[0]!.map ? child.nDustEmit : undefined,
