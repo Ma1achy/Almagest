@@ -259,7 +259,8 @@ export class Universe implements SkySource {
   private fold() { if (this.empty && !this.hidden.size) return; this.empty = true; this.hidden = new Set(); this.version++; this.host.markDirty(); }
   private show() {
     if (!this.empty && this.hidden.has(this.stage.key)) return;
-    if (this.host.renderer.sceneState(this.host.params) !== 'shown') { this.host.markDirty(); return; }
+    // The frame loop looks again; drawing meanwhile would only hold the building up (docs/start.md).
+    if (this.host.renderer.sceneState(this.host.params) !== 'shown') return;
     this.empty = false; this.hidden = new Set([this.stage.key]); this.version++; this.host.markDirty();
   }
   private fetch(key: string) {

@@ -25,6 +25,7 @@ import { subjectOf } from './meter-subject';
 import { PC_PER_KM } from '../core/frames';
 import { VT_IDENTITY } from './volume/placement';
 import { VT_MARCH_WGSL } from './volume/fill';
+import { vtSceneVolume } from './volume/host';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
@@ -1736,6 +1737,7 @@ export class RenderResources {
       this.localKey = localKey;
     }
     if (universe) {
+      this.sky = { at: null, travel: 0, share: 1 };
       const sky = universe.sky({ width: camera.width, height: camera.height, focal: focalPx, rotation: rCam, position, unitKpc: scale * (1 + obs.redshiftZ) }, fieldWaves, (fieldBytes + localBytes) / 16);
       if (this.fieldMeans.set !== sky.mean.join()) {
         this.device.queue.writeBuffer(this.fieldBuffer, 48, Float32Array.from(sky.mean));
@@ -1822,12 +1824,13 @@ export class RenderResources {
       // The brick tree's scene: what its build reads (gas per galaxy, the
       // halo floats, the ISM), not the lighting sliders.
       const data = this.currentData;
-      const halo = [3, 24, 25, 26, 27, 35, 36, 37, 38, 39].map(i => volBytes[i]);
+      const vol = vtSceneVolume(volBytes, params.dust);
+      const halo = [3, 24, 25, 26, 27, 35, 36, 37, 38, 39].map(i => vol[i]);
       this.dustVolume.setScene({
         key: `${this.lastModelKey}|${halo}|${params.alfvenMach},${params.drivingB},${params.localIsm},${params.localBubble},${params.softHaloEdge}`,
         catalogue: data,
         galaxies: data.galaxies ?? [{ ctx: data.structureCtx, place: VT_IDENTITY }],
-        kpcPerUnit: galaxyScale(params), vol: volBytes, ism: params,
+        kpcPerUnit: galaxyScale(params), vol, ism: params,
       });
       this.dustVolume.writeUniforms(this.device.queue, effCamera,
         new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, this.currentData.structureCtx);
@@ -3120,22 +3123,25 @@ export class RenderResources {
 
   /** This frame draws nothing new: shaders it needs are being made. */
   private holding = false;
-  private asked = false;
+  /** The film, or the layers, whose shaders are being made. */
+  private asked?: string;
   /** What could not be made: tried again when something else is wanted. */
   private gaveUp?: string;
   private waitsForShaders(film: ObsState['filmDevice'], layers: boolean): boolean {
     if (!film && this.telescope!.hold()) return true;
-    if (this.asked) return true;
     const device = this.device!, { format } = this;
     const id = film && film !== 'telescope' ? film : undefined, wants = id ?? 'layers';
+    // Another view does not wait for what this one no longer needs: a film's table may never come.
+    if (this.asked === wants && (id || layers)) return true;
     if (this.gaveUp === wants || !(id ? !FilmPass.ready(device, format, id) || !this.skyLinearPipe : layers && !this.skyLinearPipe)) return false;
-    this.asked = true;
+    this.asked = wants;
     const linear = renderPipeline(device, 'fs_main', { layout: 'auto', vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' },
       fragment: { module: this.skyShaderMod, entryPoint: 'fs_main', targets: [{ format: 'rgba32float' }] } }, true).then(p => { this.skyLinearPipe ??= p; });
     // What cannot be made is left to the frame, which says what is wrong with it.
     void Promise.all([linear, id && FilmPass.warmup(device, format, true), id && FilmPass.loadFilm(id)]).then(() => { this.gaveUp = undefined; }, () => { this.gaveUp = wants; }).then(() => {
       if (this.device !== device) return;
-      this.asked = false; this.opticalFrame = null;
+      if (this.asked === wants) this.asked = undefined;
+      this.opticalFrame = null;
       this.owner.onOpticsReady?.();
     });
     return true;

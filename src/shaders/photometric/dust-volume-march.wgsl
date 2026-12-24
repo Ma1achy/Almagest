@@ -1877,6 +1877,15 @@ fn ks_classify_multi(g: KsGeom, k_hi: f32, dust_on: f32) -> u32 {
   return select(1u, 3u, any_dense);
 }
 
+// A tile runs the kernel of its most demanding pixel. ks_dense1 walks one
+// system a ray, so a light pixel that crosses several moves a dense tile to
+// ks_denseN. Bits 0..4: the pixels' classes; bit 5: a ray crosses several.
+fn ks_pixel_bits(cls: u32, n_hit: u32) -> u32 { return (1u << cls) | select(0u, 32u, n_hit > 1u); }
+fn ks_tile_class(bits: u32) -> u32 {
+  let m = firstLeadingBit(bits & 31u);
+  return select(m, 3u, m == 2u && (bits & 32u) != 0u);
+}
+
 // Single tile classification pass (16x2 tiles, zero atomics).
 @compute @workgroup_size(16, 2, 1)
 fn ks_classify(
@@ -1894,6 +1903,7 @@ fn ks_classify(
   let dims = textureDimensions(out_t);
   let valid = local_gid.x < band.w && local_gid.y < band.y && gid.x < dims.x && gid.y < dims.y;
   var cls = 0u;
+  var n_hit = 0u;
   if (valid) {
     let n = u32(clips[0].cfg.x);
     if (clips[0].cfg.y <= 0.5 || n == 0u || ks_hidden(gid)) {
@@ -1913,7 +1923,6 @@ fn ks_classify(
       if (!walk) {
         if (c_cur < c_far) { cls = 1u; } else { ks_write_empty(gid); }
       } else {
-        var n_hit = 0u;
         var hit_sys = 0u;
         var hit_a = 0.0;
         var hit_b = 0.0;
@@ -1990,12 +1999,12 @@ fn ks_classify(
       }
     }
   }
-  ks_wg_cls[li] = cls;
+  ks_wg_cls[li] = ks_pixel_bits(cls, n_hit);
   workgroupBarrier();
   if (li == 0u) {
-    var m = 0u;
-    for (var i = 0u; i < 32u; i++) { m = max(m, ks_wg_cls[i]); }
-    ks.data[wg_id.y * gx + wg_id.x] = m;
+    var bits = 0u;
+    for (var i = 0u; i < 32u; i++) { bits |= ks_wg_cls[i]; }
+    ks.data[wg_id.y * gx + wg_id.x] = ks_tile_class(bits);
   }
 }
 

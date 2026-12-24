@@ -23,7 +23,7 @@ describe('the bar of the first visit', () => {
     vi.useFakeTimers();
     try {
       const w = new Wait(() => performance.now(), store()), seen: number[] = [], words = new Set<string>(); w.begin();
-      expect(w.bar).toMatchObject({ word: 'Loading', share: 0, small: false });
+      expect(w.bar).toMatchObject({ word: 'Loading', share: 0 });
       const look = () => { const b = w.bar; if (b) { seen.push(b.share); words.add(b.word); } }, said: Progress[] = [];
       const files = new Files(list, '/', p => { said.push(p); w.hear(p); look(); }, slow(300, 100).get), here = files.first();
       await vi.advanceTimersByTimeAsync(1050);
@@ -67,15 +67,31 @@ describe('a second visit', () => {
   });
 });
 
-it('is small for later waits, and only for those over half a second', () => {
-  const { m, engine, clock, draw } = rig(); m.attach(engine);
-  m.hear({ step: 'make', done: 0, of: 1 }); clock.now += 400; m.tick(); expect(m.wait.bar).toBe(null); m.hear({ step: 'make', done: 1, of: 1 });
-  clock.now += 2000; m.tick(); expect(m.wait.bar).toBe(null);
-  m.hear({ step: 'load', done: 0, of: 1, megabytes: [0, .4] }); const rev = m.rev; clock.now += 501; m.tick();
-  expect(m.rev).toBeGreaterThan(rev); expect(m.wait.bar).toMatchObject({ small: true, word: 'Loading', amount: '0.0 of 0.4 MB' });
-  let tried = 0; m.hear({ step: 'load', done: 0, of: 1, failed: { file: 'cinestill.js', retry: () => { tried++; } } });
-  const z = draw(); z.zones.find(x => x.id === 'retry-file')!.act(); expect(tried).toBe(1); expect(z.said).toContain('cinestill.js did not load');
-  // Everything else goes on working meanwhile.
-  m.wake(); expect(draw().zones.some(x => x.id === 'mode-fly')).toBe(true);
-  m.hear({ step: 'load', done: 1, of: 1 }); clock.now += 401; m.tick(); expect(m.wait.bar).toBe(null);
+describe('after the first true picture', () => {
+  it('opens no bar for anything, however long it takes', () => {
+    const { m, engine, clock, draw } = rig(), stop = vi.spyOn(m.wait, 'hear');
+    m.wait.begin(); clock.now += 100; m.wait.stands(); m.attach(engine); clock.now += 1000; m.tick();
+    const still = () => { m.tick(); const z = draw(); expect(m.wait.bar).toBe(null); expect(z.said).not.toMatch(/Loading|Making|Preparing/); expect(m.wait.next).toBe(Infinity); };
+    // Every step there is, alone and together, begun, half done, never finished.
+    for (const step of ['load', 'make', 'prepare'] as const) for (const done of [0, .1, .5, .99]) {
+      m.hear({ step, done, of: 1, ...(step === 'load' ? { megabytes: [done, 1] as [number, number] } : {}) });
+      for (const ms of [0, 499, 2, 9000, 60_000]) { clock.now += ms; still(); }
+    }
+    for (const awake of [false, true]) { if (awake) m.wake(); engine.loadScene('barred'); m.hear({ step: 'make', done: 0, of: 1 }); clock.now += 700; still(); engine.loadScene('two-suns'); clock.now += 700; still(); }
+    expect(stop).toHaveBeenCalled();
+  });
+  it('lets a failed file speak once, with Retry, and be quiet when it is not needed any more', async () => {
+    vi.useFakeTimers();
+    try {
+      const { m, engine, draw } = rig(), url = '/assets/cinestill-CCCCCCCC.js', bad = { [url]: 3 }, s = slow(300, 10, bad); m.attach(engine);
+      let said = 0; const files = new Files(list, '/', p => { if (p.failed) said++; m.hear(p); }, s.get); let here = 0;
+      void files.named('halation/cinestill').then(() => { here++; }); await vi.advanceTimersByTimeAsync(60_000);
+      expect(said).toBe(1); expect(draw().said).toContain('cinestill.js did not load'); expect(draw().zones.some(z => z.id === 'retry-file')).toBe(true);
+      m.wake(); expect(draw().zones.some(z => z.id === 'mode-fly')).toBe(true);
+      // Another film is in the camera; then this one again, which is asked for anew without a word.
+      expect(m.wait.forget()).toBe(true); expect(m.wait.bar).toBe(null);
+      void files.named('halation/cinestill').then(() => { here++; }); await vi.advanceTimersByTimeAsync(1000);
+      expect(here).toBe(2); expect(m.wait.bar).toBe(null); expect(said).toBe(1);
+    } finally { vi.useRealTimers(); }
+  });
 });

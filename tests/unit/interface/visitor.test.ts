@@ -60,7 +60,7 @@ it.runIf(!!process.env.SHEETS)('draws its states', () => {
   for (const [w, h, name] of [[720, 450, 'wide'], [234, 506, 'phone'], [378, 236, 'low'], [506, 234, 'flat']] as const) {
     const g = rig(w, h), { m, engine } = g, shot = (id: string) => { g.draw(); writeFileSync(join(dir, `${name}-${id}.png`), png(g.dots)); };
     m.wait.begin(); g.clock.now += 1; m.hear({ step: 'load', done: 1.3e6, of: 3.9e6, megabytes: [1.3, 3.9] }); shot('bar-rest'); m.wake(); shot('bar-awake'); m.hear({ step: 'load', done: 1.3e6, of: 3.9e6, failed: { file: 'renderer-session.js', retry() {} } }); shot('bar-failed'); m.wait.stop(); m.rest();
-    m.attach(engine); m.hear({ step: 'make', done: .4, of: 1 }); g.clock.now += 600; shot('bar-later'); m.wait.stop(); shot('rest'); m.wake(); shot('orbit');
+    m.attach(engine); shot('rest'); m.wake(); shot('orbit');
     for (const a of ['fly', 'light', 'camera', 'make', 'settings', 'places', 'find', 'keys', 'look', 'measure'] as const) { m.act(a); g.run(.2); shot(a); }
     m.esc(); m.act('make'); m.tab(9); shot('seeds'); m.act('settings'); m.tab(1); m.move(3); shot('bindings'); m.act('camera'); m.open('path'); m.move(1); shot('path'); m.erase(); shot('path-past'); m.erase(); m.open('stage', { slot: 'Exposure' }); shot('stage'); m.open('devices', { tab: 2 }); m.move(1); shot('films'); engine.session.obs.drawn = { mode: 'ink' }; m.open('gear'); shot('paper'); engine.session.obs.drawn = undefined; m.act('fly'); m.settings.marks = 2; shot('ball');
     m.act('map'); g.run(20); shot('map-galaxy'); m.act('map'); g.run(20);

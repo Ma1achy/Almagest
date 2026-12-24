@@ -5,7 +5,7 @@
 import { cameraEye, cameraPlace, cameraRotationMatrix, computeAdaptiveNearClipHr, cameraFocalPx } from '../core/camera';
 import { convert, type Frame } from '../core/frames';
 import { pcg4d } from '../core/rng';
-import { flip, MOST, MOST_EVER, placed, systemFrame } from '../photometric/body/system';
+import { MOST, MOST_EVER, outward, placed, systemFrame } from '../photometric/body/system';
 import type { BodyScene, Sphere } from '../photometric/body/scene';
 import { sceneFrame } from '../photometric/scene/frames';
 import { galaxyScale } from '../photometric/scene/units';
@@ -17,7 +17,7 @@ import { bodyOf, gravity, massOf, periodOf, type Spec, type StarSystem, type V3 
 import type { RendererSession } from './renderer-session';
 
 /** What a link keeps of a system: the seed's numbers, where it stands (scene units), and what was changed. */
-export interface SavedSystem extends Spec { at: V3; edits?: Edits; /** Its star is one of the galaxy's own points, seen until one is near. */ star?: boolean }
+export interface SavedSystem extends Spec { at: V3; edits?: Edits; /** Most bodies in a picture of it, where a person chose. */ most?: number; /** Its star is one of the galaxy's own points, seen until one is near. */ star?: boolean }
 export interface HeldStar { at: V3; /** of the Sun's red light */ light: number; /** Gyr */ age: number; metals: number; word: number; pixels: number; distance: number }
 
 const half = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15)); };
@@ -28,7 +28,7 @@ export function readSystem(x: unknown): SavedSystem | null {
   const s = x as SavedSystem | null;
   if (!s || typeof s !== 'object' || !finite(s.seed) || s.seed < 0 || s.seed > Number.MAX_SAFE_INTEGER || !finite(s.mass) || s.mass < .05 || s.mass > 150 || !finite(s.age) || s.age <= 0 || s.age > 14 || !finite(s.metals) || Math.abs(s.metals) > 4) return null;
   if (!Array.isArray(s.at) || s.at.length !== 3 || !s.at.every(v => finite(v) && Math.abs(v) < 1e3)) return null;
-  return { seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), edits: readEdits(s.edits) };
+  return { seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}), edits: readEdits(s.edits) };
 }
 /** Every star's own seed: from the galaxy's, the star's number and its place. */
 export function seedOf(galaxy: number, word: number, at: V3): number {
@@ -47,7 +47,7 @@ export class StarSystemHost {
   constructor(private readonly session: RendererSession) {}
 
   open(saved: SavedSystem): void {
-    this.made = makeSystem(saved); this.saved = { ...saved, edits: { ...saved.edits } }; this.key = ''; this.all.balls = [];
+    this.made = makeSystem(saved); this.most = saved.most ?? MOST; this.saved = { ...saved, edits: { ...saved.edits } }; this.key = ''; this.all.balls = [];
     this.build();
     this.session.renderer.prepareBodies?.();
   }
@@ -72,7 +72,7 @@ export class StarSystemHost {
   /** A body the next pictures must hold, faint or not: the camera is about to be put beside it. */
   keep(id: string | undefined): void { this.kept = id; this.key = ''; this.update(); this.kept = undefined; }
   private kept?: string;
-  setMost(n: number): void { this.most = Math.min(MOST_EVER, Math.max(2, Math.round(n))); this.key = ''; this.update(); }
+  setMost(n: number): void { this.most = Math.min(MOST_EVER, Math.max(2, Math.round(n))); if (this.saved) this.saved.most = this.most; this.key = ''; this.update(); }
 
   /** Before each picture: the system as this moment and this eye have it. Costs a comparison while nothing moves. */
   update(): void {
@@ -103,7 +103,7 @@ export class StarSystemHost {
   balls(): Sphere[] | undefined {
     if (!this.system) return undefined;
     const key = `${this.session.clock.now}/${JSON.stringify(this.saved!.edits)}`;
-    if (this.all.key !== key || !this.all.balls.length) { const where = places(this.system, this.session.clock.now); this.all = { key, balls: this.system.bodies.map(b => ({ id: b.id, position: flip(where.get(b.id)!), radiusM: b.radius, temperatureK: b.temperature, ...(b.kind === 'star' ? {} : { albedo: .2 }), spin: { pole: [0, 0, 1], periodS: Math.abs(b.day) }, gravity: gravity(b) })) }; }
+    if (this.all.key !== key || !this.all.balls.length) { const where = places(this.system, this.session.clock.now), flip = outward(this.system); this.all = { key, balls: this.system.bodies.map(b => ({ id: b.id, position: flip(where.get(b.id)!), radiusM: b.radius, temperatureK: b.temperature, ...(b.kind === 'star' ? {} : { albedo: .2 }), spin: { pole: [0, 0, 1], periodS: Math.abs(b.day) }, gravity: gravity(b) })) }; }
     return this.all.balls;
   }
   ball(id: string): Sphere | undefined { return this.balls()?.find(b => b.id === id); }
@@ -128,11 +128,22 @@ export class StarSystemHost {
   /** What a system of a star seen in the galaxy is made from. */
   ofStar(s: HeldStar): SavedSystem { return { seed: seedOf(this.session.params.seed, s.word, s.at), mass: 1, light: s.light, age: Number(s.age.toPrecision(6)), metals: Number(s.metals.toPrecision(4)), at: s.at, star: true }; }
 
+  /** The way square to the system's plane, on its frame's axes. */
+  get pole(): V3 { return this.system ? outward(this.system)([0, 0, 1]) : [0, 0, 1]; }
+  /** What a body's planets circle, a star or a close pair: its place, and how far the planets go. */
+  around(id: string): { at: V3; reach: number } | null {
+    const s = this.system;
+    if (!s) return null;
+    let up = id;
+    for (let k = 0; k < 8 && bodyOf(s, up)?.about; k++) up = bodyOf(s, up)!.about!;
+    const reach = Math.max(...s.bodies.filter(b => b.about === up && b.orbit && b.kind === 'planet').map(b => b.orbit!.a * (1 + b.orbit!.e)), 0) || Math.max(...s.bodies.map(b => b.orbit?.a ?? 0), 1e11);
+    return { at: outward(s)(places(s, this.session.clock.now).get(up)!), reach };
+  }
   /** For the map: orbits as places in m on the system's axes, with names, and the belts as pairs of circles. Data only; the interface draws. */
   map(): SystemMap | null {
     const s = this.system;
     if (!s) return null;
-    const where = places(s, this.session.clock.now), at = (id: string) => flip(where.get(id)!), from = (id: string | null, p: V3[]) => { const c = id ? at(id) : [0, 0, 0]; return p.map(q => { const v = flip(q); return [v[0] + c[0]!, v[1] + c[1]!, v[2] + c[2]!] as V3; }); };
+    const flip = outward(s), where = places(s, this.session.clock.now), at = (id: string) => flip(where.get(id)!), from = (id: string | null, p: V3[]) => { const c = id ? at(id) : [0, 0, 0]; return p.map(q => { const v = flip(q); return [v[0] + c[0]!, v[1] + c[1]!, v[2] + c[2]!] as V3; }); };
     const orbits: OrbitLine[] = s.bodies.filter(b => b.orbit).map(b => ({ id: b.id, name: b.name, kind: b.kind, about: b.about!, points: from(b.about, path(s, b.about, b.orbit!, b.orbit!.e > .7 ? 192 : 96)), days: periodOf(s, b.id) / 86400 }));
     for (const p of s.pairs) for (const [k, m] of p.members.entries()) {
       const whole = p.members.map(x => massOf(s, x)), part = (k ? whole[0]! : -whole[1]!) / (whole[0]! + whole[1]!);

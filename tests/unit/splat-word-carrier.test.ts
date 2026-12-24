@@ -60,11 +60,13 @@ describe('64-byte splat integer carriers', () => {
       expect(cpu.cpuChildPoolU32[off + 3]).toBe((writer.words[3]! | (1 << 17) | (2 << 12)) >>> 0);
       expect(cpu.cpuChildPoolU32[off + 13]).toBe(writer.words[13]);
       expect(cpu.cpuChildPoolU32[off + 14]).toBe(writer.words[14]);
-      expect(cpu.cpuChildPoolU32[off + 15]).toBe((task!.key32 ^ Math.imul(j, 2654435761)) >>> 0);
+      // The seed names the population and the galaxy, so children inherit it.
+      expect(cpu.cpuChildPoolU32[off + 15]).toBe(writer.words[15]);
     }
-    for (const key of [0x7f800123, 0xff802342]) {
-      cpu.synthesizeCpuMirror(writer.buf, writer.words, 0, 4, key, 1);
-      expect(cpu.cpuChildPoolU32[4 * stride + 15]).toBe(key);
+    for (const seed of [0x7f800123, 0xff802342]) {
+      writer.words[15] = seed;
+      cpu.synthesizeCpuMirror(writer.buf, writer.words, 0, 4, 7, 1);
+      expect(cpu.cpuChildPoolU32[4 * stride + 15]).toBe(seed);
     }
   });
 

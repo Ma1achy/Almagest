@@ -1,6 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import { freeRetired } from '../../src/photometric/gpu/retired';
-import { VtHost } from '../../src/photometric/volume/host';
+import { defaultParams } from '../../src/photometric/procedural';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { VolumetricLightingCompiler } from '../../src/photometric/volumetric-lighting';
+import { makeDefaultObs } from '../../src/session/defaults';
+import type { CameraState } from '../../src/core/camera';
+import { VtHost, vtSceneVolume } from '../../src/photometric/volume/host';
 import { VtPrimKind } from '../../src/photometric/volume/layout';
 import { VtTree } from '../../src/photometric/volume/tree';
 import type { VtPrimSource } from '../../src/photometric/volume/prims';
@@ -55,4 +60,36 @@ it('a list of prims that grows within a frame leaves the buffer that the frame a
   expect(buffers.filter(b => !b.gone)).toEqual([host.prims, host.nodes].sort((a, b) => buffers.indexOf(a) - buffers.indexOf(b)));
   freeRetired(host.device);
   expect(host.prims.gone).toBe(false);
+});
+
+// A cluster prim names a catalogue record; the march looks its light up in
+// the current catalogue, which changes before the new tree is ready.
+it('hides cluster prims while a tree of another catalogue is still building', () => {
+  const records = new Float32Array(1), kinds = [VtPrimKind.CAVITY, VtPrimKind.CLUSTER, VtPrimKind.CLOUD];
+  const all = [kinds.map(kind => ({ kind }))], scene = { key: 'a', records, prims: all, fixed: all, primsAt: 9 };
+  const host = Object.assign(Object.create(VtHost.prototype), {
+    scene, building: 'a', build: () => new Promise(() => {}),
+  }) as VtHost;
+  const set = (key: string, splats: Float32Array) =>
+    host.setScene({ key, catalogue: { splats, count: 1 } } as Parameters<VtHost['setScene']>[0]);
+  set('ism edit', records);
+  expect(scene.prims[0]!.map(p => p.kind)).toEqual(kinds);
+  expect(scene.primsAt).toBe(9);
+  set('new galaxy', new Float32Array(1));
+  expect(scene.prims[0]!.map(p => p.kind)).toEqual([VtPrimKind.CAVITY, VtPrimKind.CLOUD]);
+  expect(scene.fixed).toEqual(scene.prims);   // planetary nebulae join these again
+  expect(scene.primsAt).toBe(-1);   // rebuilt and uploaded with the next frame
+});
+
+it('builds the tree from the same volume whether the dust is shown or not', () => {
+  const params = defaultParams({ dust: .7 }), ctx = buildGalaxyStructureContext(params);
+  const camera = { inclDeg: 40, azDeg: 0, paDeg: 0, zoom: 1, width: 640, height: 480, baseScale256: 58, panGal: [0, 0, 0], flyPos: [0, 0, 0] } as unknown as CameraState;
+  const compiler = new VolumetricLightingCompiler();
+  const shown = compiler.compile(params, ctx, camera, { ...makeDefaultObs(), enableDust: true });
+  const on = vtSceneVolume(shown, params.dust);
+  const hidden = compiler.compile(params, ctx, camera, { ...makeDefaultObs(), enableDust: false });
+  expect(hidden[3]).toBe(0);
+  // The compiler reuses its array; a build reads its input after an await.
+  expect(on[3]).toBeCloseTo(.7);
+  expect(vtSceneVolume(hidden, params.dust)).toEqual(on);
 });
