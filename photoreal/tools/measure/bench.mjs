@@ -7,7 +7,7 @@
 //
 // --size 3024x1890  --frames N  --groups 8  --rest 400  --seed 1  --out DIR  --subject engine|toy  --root DIR (the build under test)
 //
-// It draws with the processor unless --chip is given: that says nothing about speed, and all about whether this works. On the chip
+// It draws with the processor unless --chip is given (tools/soft-browser.mjs): that says nothing about speed, and all about whether this works. On the chip
 // each run is a stage of the order in src/measure/chip.ts: --stage quarter, half, full, first-ten, run, with --lane NAME; whole
 // frames need GPU_WHOLE_FRAMES set to the key the refusal prints, and --seen records that somebody looked at the first ten.
 // --rehearse goes through the same order and the same guard with the processor in place of the chip.
@@ -24,6 +24,7 @@ import { buildId, guardPage, judge, STOPPED } from '../gpu-safe/guard.mjs';
 import { handMarch } from '../gpu-safe/hook.mjs';
 import { heatHook } from './heat-hook.mjs';
 import { html, text } from './report.mjs';
+import { findShell, softBrowser } from '../soft-browser.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), PKG = resolve(HERE, '../..'), LAB = process.env.LAB ? join(process.env.LAB, 'measure') : join(os.tmpdir(), 'measure'), t0 = Date.now();
 const args = process.argv.slice(2), command = args.shift(), flag = n => { const i = args.indexOf(n); return i >= 0 && !!args.splice(i, 1); }, opt = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.splice(i, 2)[1]; };
@@ -75,8 +76,9 @@ for (const s of ['SIGINT', 'SIGTERM', 'SIGALRM']) process.on(s, () => { void clo
 
 try {
   const before = real ? await useBefore() : null, load0 = os.loadavg()[0];
+  if (!real) findShell(); // refused before the build, not after it
   say(`build ${subject}`); const builds = [await make(rootA, 'a')]; if (rootB !== rootA) builds.push(await make(rootB, 'b'));
-  browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...quiet, ...(real ? ['--ignore-gpu-blocklist'] : ['--disable-gpu', '--use-webgpu-adapter=swiftshader', '--disable-gpu-watchdog'])] });
+  browser = real ? await chromium.launch({ channel: 'chrome', headless: true, args: [...quiet, '--ignore-gpu-blocklist'] }) : await softBrowser(chromium, { args: quiet });
 
   // Before anything else is sent: which adapter is this? A run meant for the processor never touches the chip.
   { const p = await browser.newPage(); await p.route('http://localhost/', r => r.fulfill({ contentType: 'text/html', body: '<body/>' })); await p.goto('http://localhost/');

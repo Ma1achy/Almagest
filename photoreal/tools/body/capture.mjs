@@ -19,6 +19,7 @@ import { STOPPED, buildId, guardPage, judge, mayStart } from '../gpu-safe/guard.
 import { handMarch } from '../gpu-safe/hook.mjs';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '../free-port.mjs';
+import { softBrowser } from '../soft-browser.mjs';
 
 const [out, jobFile] = process.argv.slice(2);
 if (!jobFile) throw Error('usage: capture.mjs OUTPUT_DIR jobs.json');
@@ -56,9 +57,8 @@ async function shot(page, path, jpeg) {
 }
 process.on('SIGTERM', () => { void browser?.close(); process.exit(1); });
 try {
-  browser = await chromium.launch({ channel: 'chrome', args: software
-    ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist', '--disable-crash-reporter']
-    : ['--use-angle=metal', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
+  browser = software ? await softBrowser(chromium)
+    : await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
   const jobs = JSON.parse(readFileSync(jobFile, 'utf8')).flatMap((job) => (job.time || software ? [1] : [0.25, 0.5, 1]).map((size) => ({ job, size })));
   for (const { job, size } of jobs) {
     const root = job.root ? resolve(job.root) : here, [width, height] = [job.width ?? 3024, job.height ?? 1890].map((x) => 2 * Math.round(x * size / 2));

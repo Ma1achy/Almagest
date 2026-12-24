@@ -1,4 +1,4 @@
-// Compile every shader the way the renderer assembles it, in Chrome's software WebGPU (no graphics card needed):
+// Compile every shader the way the renderer assembles it, in a browser's software WebGPU (no graphics card needed):
 //   npm run compile:wgsl
 // Every module is compiled whole. Pipelines, bind groups and passes are made and run as the app does, so a layout that does not fit
 // its shader fails here too.
@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { softBrowser } from './soft-browser.mjs';
 import { createServer } from 'vite';
 import { freePort } from './free-port.mjs';
 import { wgslSkeleton } from './wgsl-skeleton.mjs';
@@ -16,8 +17,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const server = await createServer({ root, configFile: join(root, 'vite.config.ts'), envFile: false, logLevel: 'error', cacheDir: join(process.env.TMPDIR ?? tmpdir(), `vite-compile-${process.pid}`),
   server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false } });
 await server.listen();
-const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? 'chrome',
-  args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
+const browser = await softBrowser(chromium);
 let failed = 0;
 // The nebula build is on another branch until that lands.
 const regions = existsSync(join(root, 'src/shaders/photometric/volume/hii-build.wgsl'));
