@@ -66,9 +66,8 @@ struct DvAcc {
   cell: vec4<f32>,
 }
 @group(0) @binding(26) var<uniform> u_acc: DvAcc;
-@group(0) @binding(27) var prev_a: texture_2d<f32>;
-@group(0) @binding(28) var prev_b: texture_2d<f32>;
-@group(0) @binding(29) var prev_t: texture_2d<f32>;
+// The frame before: a, b and t as its layers.
+@group(0) @binding(27) var last_frame: texture_2d_array<f32>;
 // 64 x 64 tiled blue-noise ranks, two u16 per word, row-major
 // (tools/bake-blue-noise.py).
 @group(0) @binding(31) var<uniform> u_blue: array<vec4<u32>, 512>;
@@ -1085,13 +1084,13 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   if (w < 1.0) {
     // Running mean of tau and emission; the depths are column-weighted, as
     // the raster blends neighbouring texels (an empty frame has no depths).
-    let pt = textureLoad(prev_t, vec2<i32>(gid.xy), 0);
+    let pt = textureLoad(last_frame, vec2<i32>(gid.xy), 2, 0);
     let wp = (1.0 - w) * pt.x;
     let wc = w * m_tau;
     let wk = wc / max(wp + wc, 1e-30);
     if (wp + wc > 0.0) {
-      ka = mix(textureLoad(prev_a, vec2<i32>(gid.xy), 0), ka, wk);
-      kb = mix(textureLoad(prev_b, vec2<i32>(gid.xy), 0), kb, wk);
+      ka = mix(textureLoad(last_frame, vec2<i32>(gid.xy), 0, 0), ka, wk);
+      kb = mix(textureLoad(last_frame, vec2<i32>(gid.xy), 1, 0), kb, wk);
     }
     ot = mix(pt, ot, w);
   }
@@ -1381,10 +1380,10 @@ fn ks_write_empty(gid: vec2<u32>) {
   var ot = vec4f(0.0);
   let w = u_acc.jit.w;
   if (w < 1.0) {
-    let pt = textureLoad(prev_t, vec2<i32>(gid), 0);
+    let pt = textureLoad(last_frame, vec2<i32>(gid), 2, 0);
     if ((1.0 - w) * pt.x > 0.0) {
-      ka = textureLoad(prev_a, vec2<i32>(gid), 0);
-      kb = textureLoad(prev_b, vec2<i32>(gid), 0);
+      ka = textureLoad(last_frame, vec2<i32>(gid), 0, 0);
+      kb = textureLoad(last_frame, vec2<i32>(gid), 1, 0);
     }
     ot = pt * (1.0 - w);
   }
@@ -1450,13 +1449,13 @@ fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom)
   }
   let w = u_acc.jit.w;
   if (w < 1.0) {
-    let pt = textureLoad(prev_t, vec2<i32>(gid), 0);
+    let pt = textureLoad(last_frame, vec2<i32>(gid), 2, 0);
     let wp = (1.0 - w) * pt.x;
     let wc = w * tau;
     let wk = wc / max(wp + wc, 1e-30);
     if (wp + wc > 0.0) {
-      ka = mix(textureLoad(prev_a, vec2<i32>(gid), 0), ka, wk);
-      kb = mix(textureLoad(prev_b, vec2<i32>(gid), 0), kb, wk);
+      ka = mix(textureLoad(last_frame, vec2<i32>(gid), 0, 0), ka, wk);
+      kb = mix(textureLoad(last_frame, vec2<i32>(gid), 1, 0), kb, wk);
     }
     ot = mix(pt, ot, w);
   }

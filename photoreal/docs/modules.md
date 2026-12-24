@@ -63,7 +63,7 @@ export interface GpuPart<R> {
 
 A kind writes functions with its own id in front. **Hard rule: a kind binds nothing in a host's loop.** The portable limit is 8 storage buffers, 16 textures and 4 storage textures a stage; the body trace has one buffer and one storage texture left (COUNTED), and the march is about as full. So a kind reads **shared heaps**: `rows` (records), page atlases by format, one brick atlas. In the march `rows` *is* today's `vt_tables`: nine storage buffers are declared there and an entry may use eight, so a new one does not fit. If it needs more, it gets its own pass. In its own build passes it may bind what it likes. The check at start-up refuses a kind that breaks this.
 
-**Texture budget of the march.** The portable limit is 16 sampled textures for everything a pipeline's layout names, used or not. Group 0 names 7: two star maps, three of last frame's results, the eye's starlight, the regions' light. Group 1 names 8: halo bricks, the noise table, gas maps, front maps of regions, shell maps, small 3d tiles, and two of the stored flows (bricks, their index). That is 15, and the aim is 13: last frame's three can become one array.
+**Texture budget of the march.** The portable limit is 16 sampled textures for everything a pipeline's layout names, used or not. Group 0 names 5: two star maps, the frame before (one array of three), the eye's starlight, the regions' light. Group 1 names 8: halo bricks, the noise table, gas maps, front maps of regions, shell maps, small 3d tiles, and two of the stored flows (bricks, their index). That is 13, which leaves three for the hosts to come.
 
 | Kind | Textures | What it shares |
 |---|---|---|
