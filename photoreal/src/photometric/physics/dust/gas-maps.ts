@@ -9,6 +9,7 @@ import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas
 import { HOLE_TWIST, STRUCTURE_TWIST } from '../gas/disc-structure';
 import { KAPPA_D } from '../gas/metallicity';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../spectrum/domain';
+import { leakedPhotons } from '../nebular/leaks';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
 import { cloudComponents, nearClouds, measuredShare, NEAR_WARM, type Complex } from '../../subsystems/local-ism';
 import { namedClouds } from './named-clouds';
@@ -115,8 +116,24 @@ function digNorms(rMinKpc: number, lnSpan: number, m: number) {
   });
 }
 
+/**
+ * What the mapped regions leak, on the layer's grid, each photon at its own cluster; share: how much of the
+ * layer that feeds. The rest follows the young-star weight. Same units as a cell of spreadDig's source.
+ */
+function leakGrid(ctx: GalaxyStructureContext, layer: number, rMinKpc: number, lnSpan: number, m: number, k: number, norm: readonly number[]) {
+  const grid = new Float32Array(m * m), clusters = ctx.hii?.clusters ?? [], total = clusters.reduce((a, c) => a + leakedPhotons(c), 0);
+  const share = layer > 0 ? Math.min(1, total / layer) : 0;
+  if (share > 0) for (const c of clusters) {
+    const x = Math.log(Math.max(Math.hypot(c.centre[0], c.centre[1]) * k, rMinKpc) / rMinKpc) / lnSpan * m - .5, i = Math.min(Math.max(Math.floor(x), 0), m - 2);
+    const y = Math.atan2(c.centre[1], c.centre[0]) / (2 * Math.PI) * m - .5, j = Math.floor(y), f = Math.min(Math.max(x - i, 0), 1), g = y - j;
+    for (const [a, u] of [[i, 1 - f], [i + 1, f]] as const) for (const [b, v] of [[j, 1 - g], [j + 1, g]] as const)
+      grid[a * m + ((b % m) + m) % m]! += share * k * k * leakedPhotons(c) / total * u * v * norm[a]!;
+  }
+  return { grid, share };
+}
+
 /** Spread the young-star weight (map frame, [r][phi - arm phase]) over the layer. CPU twin of gas-maps.wgsl digGather, digSpread, finish. */
-function spreadDig(aux: Float32Array, offsets: readonly number[], nPhi: number, rMinKpc: number, lnSpan: number) {
+function spreadDig(aux: Float32Array, leaks: { grid: Float32Array; share: number }, offsets: readonly number[], nPhi: number, rMinKpc: number, lnSpan: number) {
   const nR = offsets.length, m = Math.min(DIG_GRID, nR, nPhi), block = nR / m, sub = Math.max(1, nPhi / m), turn = 2 * Math.PI;
   const norm = digNorms(rMinKpc, lnSpan, m), src = new Float64Array(m * m), out = new Float64Array(m * m);
   const at = (i: number, phi: number) => {
@@ -130,7 +147,7 @@ function spreadDig(aux: Float32Array, offsets: readonly number[], nPhi: number, 
       const w = Math.exp(2 * lnSpan * (i + .5) / nR);
       for (let q = 0; q < sub; q++) { s += w * at(i, turn * (J + (q + .5) / sub) / m); a += w; }
     }
-    src[I * m + J] = s / a * cell(I) * norm[I]!;
+    src[I * m + J] = s / a * cell(I) * norm[I]! * (1 - leaks.share) + leaks.grid[I * m + J]!;
   }
   for (let I = 0; I < m; I++) for (let J = 0; J < m; J++) {
     let s = 0;
@@ -150,6 +167,9 @@ function spreadDig(aux: Float32Array, offsets: readonly number[], nPhi: number, 
 
 /** Log-density variance of supersonic isothermal turbulence. */
 export const logVariance = (mach: number) => Math.log(1 + p.drivingB ** 2 * mach * mach);
+
+/** V optical depth per pc of 1 H per cm^3 at solar dust (4.88e-22 cm^2 per H). */
+export const TAU_PER_H = 4.88e-22 * 3.085677581e18;
 
 // Both rasterisers share the radial solve. Each azimuthal response has
 // unit mean, so the SFR integral and the mass available to named clouds
@@ -207,18 +227,28 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     const sum = w.reduce((a, b) => a + b, 0);
     if (sum > 0) for (let i = 0; i < nR; i++) taken[i]! += c.mass * w[i]! / sum;
   }
+  // The giant clouds and clumps round young clusters (volume/hii-clusters.ts) take theirs the same way,
+  // over a wider ring [A]: a complex gathers its gas over about a kiloparsec.
+  for (const c of named ? ctx.hii?.clusters ?? [] : []) if (c.cloudGas) {
+    const at = Math.hypot(c.cloudAt[0], c.cloudAt[1]) * k;
+    const w = Array.from(rowMass, (m, i) => m * Math.exp(-.5 * ((rows[i]!.r - at) / .6) ** 2));
+    const sum = w.reduce((a, b) => a + b, 0), mass = c.cloudGas * TAU_PER_H * 10 ** c.logZ / (1000 * k) ** 2;
+    if (sum > 0) for (let i = 0; i < nR; i++) taken[i]! += mass * w[i]! / sum;
+  }
   let removed = 0, wanted = 0;
   const norms = digNorms(rMinKpc, lnSpan, Math.min(DIG_GRID, nR, nPhi));
+  const leaks = leakGrid(ctx, gas.ionised?.diffuse ?? 0, rMinKpc, lnSpan, norms.length, k, norms);
   for (let i = 0; i < nR; i++) {
     const cut = Math.min(taken[i]!, rowMass[i]!);
     removed += cut;
     wanted += taken[i]!;
     rows[i]!.clumped *= rowMass[i]! > 0 ? 1 - cut / rowMass[i]! : 1;
     if (sfrTotal > 0) rows[i]!.young /= sfrTotal;
-    rows[i]!.digNorm = norms[Math.min(norms.length - 1, Math.floor(i * norms.length / nR))]!;
+    rows[i]!.digNorm = norms[Math.min(norms.length - 1, Math.floor(i * norms.length / nR))]! * (1 - leaks.share);
   }
   // Where a row had less clumped dust than its clouds, shrink them all.
-  if (wanted > removed) for (const c of clouds) c.mass *= removed / wanted;
+  const kept = wanted > removed ? removed / wanted : 1;
+  for (const c of clouds) c.mass *= kept;
   const params = new Float32Array(4 * GAS_PARAM_VEC4);
   // The clouds measured round the Sun hold what the map leaves out there (rasterRows), so they take nothing from the rings.
   const near = named && (ctx.params.localBubble ?? 0) > 0 ? nearClouds(k) : [];
@@ -244,7 +274,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     params.set([logVariance(mach(dispersionH2(u25, g), SOUND.H2)), logVariance(mach(p.sigmaCold, SOUND.HIcold)),
       logVariance(mach(dispersionHI(u25), SOUND.HIwarm)), logVariance(1)], o + 4);
   }
-  return { rows, params, clouds: packClouds(components), rMin: rMinKpc / k, lnSpan };
+  return { rows, params, clouds: packClouds(components), rMin: rMinKpc / k, lnSpan, kept, leaks };
 }
 
 /**
@@ -256,7 +286,7 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
   named = true): GasMaps {
   const { rows, ...header } = prepareGasMaps(gas, ctx, nR, nPhi, named);
   const maps = rasterRows(gas, ctx, rows, header, nPhi);
-  spreadDig(maps.aux, rows.map((q) => q.offset), nPhi, header.rMin * gas.kpcPerUnit, header.lnSpan);
+  spreadDig(maps.aux, header.leaks, rows.map((q) => q.offset), nPhi, header.rMin * gas.kpcPerUnit, header.lnSpan);
   return maps;
 }
 

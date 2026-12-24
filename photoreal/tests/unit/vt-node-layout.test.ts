@@ -9,7 +9,7 @@ import dustIr from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
 import { CLIPMAP_CELL } from '../../src/photometric/generated/config';
 import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_GROUP, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VT_BINDINGS } from '../../src/photometric/volume/bindings';
 import { GAS_PARAM_VEC4, GAS_TABLE } from '../../src/photometric/physics/dust/gas-maps';
-import { VT_ANCHOR_ROWS, VT_BAND_ROWS, VT_FRAME_ROWS, VT_SYSTEM_ROWS, VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
+import { VT_ANCHOR_ROWS, VT_BAND_ROWS, VT_FRAME_ROWS, VT_FRAME_SIZES, VT_SYS_SIZES, VtFrameRow, VT_SYSTEM_ROWS, VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
 import { VT_LEVEL_BIAS } from '../../src/photometric/volume/lattice';
 
 const code = [field, traverse, neb, dustIr, sample].map(s => s.replace(/^\/\/\s*#import.*$/gm, '')).join('\n');
@@ -19,7 +19,7 @@ const struct = (n: string) => reflect.structs.find(s => s.name === n)!;
 describe('VolumeSampler v1 layout', () => {
   test('struct sizes', () => {
     expect(struct('VtNode').size).toBe(VT_NODE_BYTES);
-    expect(VT_NODE_BYTES).toBe(64);
+    expect(VT_NODE_BYTES).toBe(80);
     expect(struct('VtSystem').size).toBe(VT_SYSTEM_BYTES);
     expect(struct('VtPrim').size).toBe(VT_PRIM_BYTES);
     expect(VT_PRIM_BYTES).toBe(96);
@@ -36,6 +36,7 @@ describe('VolumeSampler v1 layout', () => {
     expect(off(node, 'prims') / 4).toBe(VtNodeWord.prims);
     expect(off(node, 'scale_dust') / 4).toBe(VtNodeWord.scaleDust);
     expect(off(node, 'stars') / 4).toBe(VtNodeWord.stars);
+    expect(off(node, 'sum') / 4).toBe(VtNodeWord.sum);
     const sys = struct('VtSystem').members;
     for (const [n, k] of [['local_from_view', 'localFromView'], ['view_from_local', 'viewFromLocal'], ['aabb_lo', 'aabbLo'],
       ['aabb_hi', 'aabbHi'], ['root', 'root'], ['root_lo', 'rootLo'], ['tables', 'tables'], ['key', 'key']] as const) {
@@ -48,13 +49,19 @@ describe('VolumeSampler v1 layout', () => {
   });
   test('every row of the system block has one owner', () => {
     // Rows each part takes. Two branches once both took row 169, and git merged them without a conflict.
-    const size: Record<keyof typeof VtSysRow, number> = { field: 8, shear: 4, misc: 1, gas: 1, misc2: 1, halo: 1, neb: 1, gasRows: 128,
-      comps: VT_COMP_ROWS_SYS * VT_MAX_COMP, bands: VT_BAND_ROWS, anchor: VT_ANCHOR_ROWS };
-    const owner = Array.from({ length: VT_SYSTEM_ROWS }, () => [] as string[]);
-    for (const [name, first] of Object.entries(VtSysRow)) for (let i = 0; i < size[name as keyof typeof VtSysRow]; i++) owner[first + i]!.push(name);
-    expect(owner.flatMap((names, row) => names.length === 1 ? [] : [`${row}: ${names.join(' and ') || 'nobody'}`])).toEqual([]);
+    const owners = (first: Record<string, number>, size: Record<string, number>, rows: number) => {
+      const owner = Array.from({ length: rows }, () => [] as string[]);
+      for (const [name, at] of Object.entries(first)) for (let i = 0; i < size[name]!; i++) owner[at + i]!.push(name);
+      expect(owner.flatMap((names, row) => names.length === 1 ? [] : [`${row}: ${names.join(' and ') || 'nobody'}`])).toEqual([]);
+      return owner;
+    };
+    const owner = owners(VtSysRow, VT_SYS_SIZES, VT_SYSTEM_ROWS), frame = owners(VtFrameRow, VT_FRAME_SIZES, VT_FRAME_ROWS);
+    expect(frame[Number(/const VT_FRAME_REGIONS: u32 = (\d+)u;/.exec(traverse)![1])]).toEqual(['regions']);
+    // Each constant names the first row of its part, but the cell, which lies inside the anchor.
+    for (const [name, part] of [['NEB', 'neb'], ['GAS', 'gasRows'], ['COMP', 'comps'], ['BANDS', 'bands'], ['COLOUR', 'colours'], ['HII', 'hii'], ['ANCHOR', 'anchor']] as const)
+      expect(Number(new RegExp(`const VT_SYS_${name}: u32 = (\\d+)u;`).exec(traverse)![1]), name).toBe(VtSysRow[part]);
     // The shader's constants for the same rows lie in the same parts.
-    const parts = { NEB: 'neb', GAS: 'gasRows', COMP: 'comps', BANDS: 'bands', ANCHOR: 'anchor', CELL: 'anchor' };
+    const parts = { NEB: 'neb', GAS: 'gasRows', COMP: 'comps', BANDS: 'bands', COLOUR: 'colours', HII: 'hii', ANCHOR: 'anchor', CELL: 'anchor' };
     const rows = [...traverse.matchAll(/const VT_SYS_(\w+): u32 = (\d+)u;/g)].map(m => [m[1]!, owner[Number(m[2])]![0]]);
     expect(Object.fromEntries(rows)).toEqual(parts);
   });
@@ -64,7 +71,7 @@ describe('VolumeSampler v1 layout', () => {
       expect(v.group).toBe(VT_GROUP);
       bound.set(v.name, v.binding);
     }
-    const names: Record<keyof typeof VT_BINDINGS, string> = {
+    const names: Record<Exclude<keyof typeof VT_BINDINGS, 'hii' | 'stir' | 'sum'>, string> = {
       systems: 'vt_systems', nodes: 'vt_nodes', prims: 'vt_prims_buf', tables: 'vt_tables', ssp: 'vt_ssp',
       frame: 'vt_frame', c1: 't_c1', s0: 't_s0', s1: 't_s1', s2: 't_s2',
       sampler: 's_vt', gamerLut: 't_gamer_lut', stats: 'vt_stats', s3: 't_s3',
@@ -80,7 +87,7 @@ describe('VolumeSampler v1 layout', () => {
     expect(Number(/const VT_SYS_COMP: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.comps);
     expect(Number(/const VT_SYS_BANDS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.bands);
     expect(VtSysRow.bands).toBe(VtSysRow.comps + VT_COMP_ROWS_SYS * VT_MAX_COMP);
-    expect(VtSysRow.anchor).toBe(VtSysRow.bands + VT_BAND_ROWS);
+    expect(VtSysRow.colours).toBe(VtSysRow.bands + VT_BAND_ROWS);
     expect(VT_SYSTEM_ROWS).toBe(VtSysRow.anchor + VT_ANCHOR_ROWS);
     expect(Number(/const VT_FRAME_ROWS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_FRAME_ROWS);
     expect(Number(/const VT_COMP_ROWS_SYS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_COMP_ROWS_SYS);

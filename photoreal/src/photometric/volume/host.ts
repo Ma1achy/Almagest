@@ -16,7 +16,7 @@ import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vt
 import { VtFill } from './fill';
 import { VtGasMaps } from './gas';
 import { vtCellSize, vtLevel, vtRootLevel } from './lattice';
-import { VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS, VtNodeWord, VtSysRow } from './layout';
+import { VT_COLOUR_ROWS, VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS, VtFrameRow, VtNodeWord, VtSysRow } from './layout';
 import { VtPool, type VtPoolBudget } from './pool';
 import { attachPrims, cavityPrim, cloudPrims, type VtPrimSource } from './prims';
 import { VtResidency, discContent, type V3, type VtContent, type VtEye } from './residency';
@@ -33,7 +33,9 @@ import { sceneFrame } from '../scene/frames';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { clusterPrims } from './cluster';
 import { VtPrimKind } from './layout';
-import { Starlight, type StarlightRegion, type StarlightScene, eyeRows, starlightBudget } from './starlight';
+import { Starlight, type StarlightRegion, type StarlightScene, eyeRows, mappedStars, starlightBudget } from './starlight';
+import { hiiFrameRow, hiiScene, HII_TABLE_ROWS, VtHii, type HiiScene } from './hii-gpu';
+import { sumOn, VtSum, type SumRegion } from './hii-sum';
 import { reviveGas } from './revive';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 
@@ -59,6 +61,8 @@ export interface GalaxyBands {
   hydrogenLine: readonly number[];
   /** The compiled band tables: the display's, then each supplementary filter's. */
   tables: readonly Float32Array[];
+  /** For each of those, the colours of the nebular line groups and of young stars (spectra.ts nebularGroupLight). */
+  nebula: readonly Float32Array[];
 }
 /** Galaxies one scene holds. */
 export const MAX_SYSTEMS = 4;
@@ -82,11 +86,12 @@ export function vtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
   const t3 = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, texture: { viewDimension: '3d' } });
   return device.createBindGroupLayout({ label: 'vt group', entries: [
     ro(B.systems), ro(B.nodes), ro(B.prims), ro(B.tables), un(B.comp), un(B.frame),
-    t3(B.c1), t3(B.gamerLut),
+    t3(B.c1), t3(B.gamerLut), t3(B.stir), t3(B.sum),
     { binding: B.sampler, visibility: C, sampler: { type: 'filtering' } },
     { binding: B.stats, visibility: C, buffer: { type: 'storage' } },
     un(B.neb), un(B.nebFrame), un(B.dustIr),
     { binding: B.gas, visibility: C, texture: { viewDimension: '2d-array' } },
+    { binding: B.hii, visibility: C, texture: { viewDimension: '2d-array' } },
     { binding: B.gasSampler, visibility: C, sampler: { type: 'filtering' } },
   ] });
 }
@@ -124,7 +129,7 @@ function gasMass(gas: AnalyticDiscGas): number {
 }
 
 interface VtScene {
-  key: string;
+  key: string; hii: HiiScene;
   tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
   content: VtContent[]; prims: VtPrimSource[][]; fillData: GPUBuffer; kpcPerUnit: number; light: StarlightScene;
   /** Gas mass of each galaxy, relative (its share of the dust where galaxies overlap). */
@@ -145,6 +150,11 @@ export class VtHost {
   private dustIr: GPUBuffer; private dustIrAll: GPUBuffer;
   private sampler: GPUSampler; private gasSampler: GPUSampler;
   private starlight: Starlight;
+  private readonly hii: VtHii;
+  private readonly sum: VtSum;
+  private sumRegions: SumRegion[] = [];
+  /** Colours of the regions' lines and stars (VtSysRow.colours): 4 band tables of each galaxy. */
+  private coloursAll: GPUBuffer;
   private scene: VtScene | null = null;
   /** A scene with no gas-bearing galaxy: no tree (the march walks nothing). */
   private emptyKey = '';
@@ -177,7 +187,9 @@ export class VtHost {
     this.viewSystems = buf('vt systems (view)', 256 * 4, S | CD);
     this.nodes = buf('vt nodes', MAX_NODES * VT_NODE_WORDS * 4, S | CD | CS);
     this.prims = buf('vt prims', 96 * 4096, S | CD);
-    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + MAX_SYSTEMS * (VT_SYSTEM_ROWS + VT_EYE_ROWS + VT_GAS_BLOCK_ROWS)), S | CD);
+    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + MAX_SYSTEMS * (VT_SYSTEM_ROWS + VT_EYE_ROWS + VT_GAS_BLOCK_ROWS) + HII_TABLE_ROWS), S | CD | CS);
+    this.hii = new VtHii(device, this.layout);
+    this.sum = new VtSum(device, this.layout);
     this.comp = buf('vt comp', 16 * VT_COMP_ROWS, U | CD);
     this.frame = buf('vt frame', VT_FRAME_BYTES, U | CD);
     this.stats = buf('vt stats', VT_STATS_BYTES, S | CD | CS);
@@ -185,12 +197,13 @@ export class VtHost {
     this.nebFrame = buf('vt neb frame', VT_NEB_FRAME_BYTES, U | CD);
     this.dustIr = buf('vt dust ir', MAX_SYSTEMS * DIR_BLOCKS * 16 * DIR_ROWS, U | CD);
     this.dustIrAll = buf('vt dust ir blocks', MAX_SYSTEMS * 4 * 16 * DIR_ROWS, CS | CD);
+    this.coloursAll = buf('vt nebula colours', MAX_SYSTEMS * 4 * 16 * VT_COLOUR_ROWS, CS | CD);
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.gasSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'repeat' });
     this.flatMaps = device.createTexture({ size: [1, 1, 2], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
     this.flatAtlas = device.createTexture({ size: [1, 1, 1], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     this.starlight = new Starlight(device, this.layout);
-    this.ready = this.starlight.ready;
+    this.ready = Promise.all([this.starlight.ready, this.hii.ready, this.sum.ready]).then(() => undefined);
   }
 
   private built: Promise<void> = Promise.resolve();
@@ -207,7 +220,7 @@ export class VtHost {
   get active(): boolean { return this.scene !== null || this.emptyKey !== ''; }
   get sceneKey(): string { return this.scene?.key ?? this.emptyKey; }
   /** Built and lit: what a converged capture waits for. */
-  get settled(): boolean { return this.active && this.building === this.sceneKey; }
+  get settled(): boolean { return this.active && this.building === this.sceneKey && !this.sum.busy && !this.hii.waiting; }
   /** Changes whenever what the march reads changes (scene, filled bricks). */
   get version(): string { return `${this.sceneKey}|${this.fills}`; }
 
@@ -266,7 +279,10 @@ export class VtHost {
     const tree = new VtTree(), maxLevel = 10;
     const eyeRow = VT_FRAME_ROWS + VT_SYSTEM_ROWS * gals.length;
     const gasRow = eyeRow + VT_EYE_ROWS * gals.length;
-    const tables = new Float32Array(4 * (gasRow + VT_GAS_BLOCK_ROWS * gals.length));
+    const hiiRow = gasRow + VT_GAS_BLOCK_ROWS * gals.length;
+    const hii = hiiScene(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), hiiRow);
+    const tables = new Float32Array(4 * hiiRow + hii.rows.length);
+    tables.set(hii.rows, 4 * hiiRow);
     const prims: VtPrimSource[][] = [];
     const content: VtContent[] = [];
     const clusters = inp.catalogue ? clusterPrims(inp.catalogue.splats, inp.catalogue.count) : [];
@@ -289,6 +305,8 @@ export class VtHost {
       const sysRows = vtSystemRows({ctx,ism:inp.ism,lutReady:true,gasParams:layer.params,localPerWorld:1/scale,
         rootLevel,maxLevel,halo:{z:hc[2],height:.78,r:hr,zExt:haloZ}});
       vtSystemComps(sysRows,comp,l=>gasRow+VT_GAS_BLOCK_ROWS*l);
+      const own=hii.light[i]!;
+      sysRows.set([own.near, own.reach/(1000*ctx.gas!.kpcPerUnit), own.light], 4*VtSysRow.hii);
       tables.set(sysRows,4*tableRow);
       tables.set(vtGasBlock(layer.params,layer.hydrogen),4*(gasRow+VT_GAS_BLOCK_ROWS*i));
       tree.addSystem({rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height],
@@ -308,6 +326,7 @@ export class VtHost {
         list.push({...q,centre:c,rows:q.rows!.map(r=>rotate(r).map(x=>x*scale)),params:[q.params![0]!*scale*scale,q.params![1]!,0,0],
           lo:c.map(x=>x-e) as V3,hi:c.map(x=>x+e) as V3});
       }
+      list.push(...hii.prims[i]!);
       prims.push(list);
       const rows=vtFillRows({ctx,ism:inp.ism,halo:{strength:vol[3]??0,centre:hc,agn:vol[39]??0,
         cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:hr},wisp:{frequency:.34,on:true}});
@@ -326,20 +345,22 @@ export class VtHost {
       lit.push(q);
       regions.push({ row: q.params![1]!, system, centre: q.centre, sigma: q.rows!.reduce((t, r) => t * Math.hypot(...r), 1) ** (-1 / 3) });
     } });
-    const budget = starlightBudget(inp.catalogue?.splats ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length);
+    const budget = starlightBudget(inp.catalogue?.splats ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length, gals.map(g => mappedStars(g.ctx)));
     const light = await this.starlight.fill(gals, inp.catalogue, gas, budget, regions, () => this.building !== inp.key, !this.scene);
     if (!light) { pool.destroy(); fill.destroy(); gas.destroy(); fillData.destroy(); return null; }
     // The march's region_glow reads the dust and the heating light from the prim.
     light.glow.forEach((g, i) => { lit[i]!.params!.splice(2, 2, g.kappa, g.heat); lit[i]!.params2 = [regions[i]!.system, g.reach2, 0, 0]; });
     const commit = () => {
       Q.writeBuffer(this.tables, 0, tables);
+      this.hii.setScene(hii);
+      this.sum.reset(); this.sumRegions = this.hii.sumRegions();
       Q.writeBuffer(this.systems, 0, tree.systemBuffer() as Float32Array<ArrayBuffer>);
       Q.writeBuffer(this.stats, 0, new Uint32Array(VT_STATS_BYTES / 4));
       this.writeOrigin(scene);
     };
     const frame = sceneFrame(k);
     const places = gals.map(g => g.place);
-    const scene: VtScene = { key: inp.key, frame, places, tables, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, light,
+    const scene: VtScene = { key: inp.key, frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, light,
       gasMass: gals.map(g => gasMass(g.ctx.gas!)), eyeRow, bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit };
     return scene;
   }
@@ -385,6 +406,7 @@ export class VtHost {
     r.set([stepK, seen.some((g) => g.hydrogenLine.some((x) => x > 0)) ? 1 : 0], 4);
     r.set(over(Math.min), 8);
     r.set(over(Math.max), 12);
+    if (sc?.hii.regions.length) r.set(hiiFrameRow(sc.hii), 4 * VtFrameRow.regions);
     Q.writeBuffer(this.tables, 0, r as Float32Array<ArrayBuffer>);
     if (!sc) return;
     // Line light per hydrogen atom, times the atoms of one unit of dust depth over a world unit squared.
@@ -396,6 +418,7 @@ export class VtHost {
         ...g.g, 0,
         0, dustIrFluxScale(sc.kpcPerUnit), DUST_Q_PAH_DEFAULT, dustOn > 0 ? 1 : 0,
         light.boost, ...g.hydrogenLine.map((x) => x * atoms)));
+      Q.writeBuffer(this.tables, 16 * (VT_FRAME_ROWS + VT_SYSTEM_ROWS * i + VtSysRow.colours), g.nebula[0] as Float32Array<ArrayBuffer>);
     });
   }
 
@@ -406,6 +429,8 @@ export class VtHost {
     this.irBlocks = Math.min(galaxies[0]!.tables.length, 4);
     this.irSystems = Math.min(galaxies.length, MAX_SYSTEMS);
     const row = 16 * DIR_ROWS;
+    galaxies.slice(0, MAX_SYSTEMS).forEach((g, s) => g.nebula.slice(0, 4).forEach((c, i) =>
+      this.device.queue.writeBuffer(this.coloursAll, (4 * s + i) * 16 * VT_COLOUR_ROWS, c as Float32Array<ArrayBuffer>)));
     galaxies.slice(0, MAX_SYSTEMS).forEach((g, s) => g.tables.slice(0, 4).forEach((t, i) => {
       const rows = dustIrTable(t) as Float32Array<ArrayBuffer>, at = DIR_BLOCKS * s * row;
       // The single-filter case never changes blocks inside a submission.
@@ -415,12 +440,21 @@ export class VtHost {
     }));
   }
 
+  /** The rows l_nebula reads, for a march that carries several layers: those of every galaxy, one after another. */
+  copyNebula(enc: GPUCommandEncoder, block: number, to: GPUBuffer, at: number) {
+    const bytes = 16 * VT_COLOUR_ROWS;
+    for (let s = 0; s < MAX_SYSTEMS; s++) enc.copyBufferToBuffer(this.coloursAll, (4 * s + Math.min(block, Math.max(this.irBlocks, 1) - 1)) * bytes, to, at + s * bytes, bytes);
+  }
+
   /** Select the dust IR rows of band table `block` for the marches encoded next. */
   selectIr(enc: GPUCommandEncoder, block: number) {
     if (this.irBlocks <= 1) return;
     const row = 16 * DIR_ROWS;
     for (let s = 0; s < this.irSystems; s++)
       enc.copyBufferToBuffer(this.dustIrAll, (4 * s + Math.min(block, this.irBlocks - 1)) * row, this.dustIr, DIR_BLOCKS * s * row, row);
+    const colours = 16 * VT_COLOUR_ROWS;
+    for (let s = 0; s < this.irSystems; s++)
+      enc.copyBufferToBuffer(this.coloursAll, (4 * s + Math.min(block, this.irBlocks - 1)) * colours, this.tables, 16 * (VT_FRAME_ROWS + VT_SYSTEM_ROWS * s + VtSysRow.colours), colours);
   }
 
   /**
@@ -451,6 +485,16 @@ export class VtHost {
       return sc.res.select(i,c,local,{frame});
     });
     this.upload(sc);
+    const at = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
+    const maps = this.hii.encode(enc, this.bindGroup()!, this.tables, at, pix);
+    this.fills += maps;
+    if (this.hii.measured) { this.hii.measured = false; this.sumRegions = this.hii.sumRegions(); }
+    if (this.sum.encode(enc, this.bindGroup()!, sc.tree, this.tables, sumOn() ? this.sumRegions : [],
+      (centre, system) => pix * Math.hypot(...at[system]!.map((x, a) => x - centre[a]!)),
+      r => r.front / r.pc / Math.max(pix * Math.hypot(...at[r.system]!.map((x, a) => x - r.centre[a]!)), 1e-12), performance.now())) this.fills++;
+    this.upload(sc);
+    ff[6] = this.sum.fade;
+    this.device.queue.writeBuffer(this.frame, 0, f);
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     if (dust.length) {
@@ -512,6 +556,8 @@ export class VtHost {
     }
     this.starlight.encodeEye(p, sc.light, peak, this.bindGroup()!);
   }
+  /** Whether any galaxy has H II regions of its own (region_froxel). */
+  get regions(): boolean { return !!this.scene?.hii.regions.length && !this.refused; }
   /** The table the march reads the dust's own light from. */
   get eyeLight(): GPUTexture { return this.scene?.light.eye ?? this.flatAtlas; }
   /** The last fill of the starlight tables and its memory. */
@@ -534,6 +580,8 @@ export class VtHost {
       { binding: B.dustIr, resource: { buffer: this.dustIr } },
       { binding: B.gas, resource: (sc?.gas.maps ?? this.flatMaps).createView({ dimension: '2d-array' }) },
       { binding: B.gasSampler, resource: this.gasSampler },
+      { binding: B.hii, resource: this.hii.atlas.createView({ dimension: '2d-array' }) }, { binding: B.stir, resource: this.hii.stir.createView({ dimension: '3d' }) },
+      { binding: B.sum, resource: v3(this.sum.atlas) },
     ] });
     if (sc) sc[fill ? 'fillBg' : 'bg'] = bg;
     return bg;
@@ -657,11 +705,12 @@ export class VtHost {
   }
 
   /** Pool use (slots) and residency for telemetry. */
-  poolStats() { return this.scene ? { ...this.scene.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats, starlight: this.starlightStats } : null; }
+  poolStats() { return this.scene ? { sum: this.sum.bricks(), ...this.scene.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats, starlight: this.starlightStats } : null; }
 
   destroy() {
     if (this.scene) this.destroyScene(this.scene);
-    for (const b of [this.systems, this.viewSystems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll]) b.destroy();
+    this.hii.destroy(); this.sum.destroy();
+    for (const b of [this.coloursAll, this.systems, this.viewSystems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll]) b.destroy();
   }
 }
 

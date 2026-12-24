@@ -177,6 +177,14 @@ export interface ProceduralGalaxyParams {
   enableDiffuseStellar?: boolean;
   enableFractalDust?: boolean;
   enableHiiNebulae?: boolean;
+  /** Crafted pillars, globules and lanes in star-forming regions, on top of what the dust gives by itself (physics/nebular/crafted.ts). */
+  craftedGas?: boolean;
+  /** Star-forming clouds drawn together from the disc's own gas (physics/gas/gather.ts); off: smooth birth clouds added to it. */
+  gatheredClouds?: boolean;
+  /** Regions shaped by their past light, outside pressure, venting, supernovae and momentum (physics/nebular/front.ts, FrontPast); off: by today's light alone. */
+  regionHistory?: boolean;
+  /** Fronts frayed by eddies of the gas's own speed against the front's (physics/nebular/stir.ts); off: the same share everywhere. */
+  liveEddies?: boolean;
   enableStarClusters?: boolean;
   enableCameraStars?: boolean;
   /** Sample the local faint-star luminosity function in camera cells. */

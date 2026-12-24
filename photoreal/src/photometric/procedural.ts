@@ -1,3 +1,5 @@
+import { clusterStarLum, hiiClusters } from './volume/hii-clusters';
+import { sceneDust } from './physics/gas/birthplace';
 import { VolumeKind } from './types';
 import { emitFractalDustSubsystem as emitS0Dust } from './subsystems/s0-dust';
 import { absorbedLuminosity } from './physics/dust-budget';
@@ -77,6 +79,9 @@ export interface GeneratedSplatBuffers {
   /** A composed scene's galaxies and where each sits (the brick tree's components). */
   galaxies?: { ctx: GalaxyStructureContext; place: VtPlace }[];
   resolvedStarLum1e6LsunR: number;
+  /** Line light and starlight handed from packets to the regions that have front maps (structureCtx.hii). */
+  mappedLineLum1e6LsunR: number;
+  mappedStarLum1e6LsunR: number;
   absorbedBol1e6Lsun: number;
   emittedIr1e6Lsun: number;
   /** Pre-redistribution integral of τ_V in canonical scene units squared. */
@@ -104,6 +109,21 @@ function heightMoment(z: number, sigma: number) {
   const i = Math.floor(t);
   return sigma * (absMoment[i]! + (t - i) * (absMoment[i + 1]! - absMoment[i]!));
 }
+
+/** Adds one splat's light times height, and its light, if it is of the thin disc: G0's light-weighted aperture and thick-disc IDs. */
+function thinDisc(writer: SplatBufferWriter, i: number, lr: number, sum: [number, number]) {
+  const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = writer.words[o + Word.meta]!;
+  if (Math.abs(writer.buf[o]!) > 2.5 * SCENE_RD || metaArchetype(meta) !== VolumeKind.STELLAR ||
+      metaComponent(meta) !== SplatComponent.DISC || writer.words[o + Word.seed_id]! % 5 === 0) return;
+  const q = o + Word.quat, k = o + Word.scale;
+  const [a, b, c, d] = [writer.buf[q]!, writer.buf[q + 1]!, writer.buf[q + 2]!, writer.buf[q + 3]!];
+  const sigma = Math.hypot(2 * (a*c-b*d) * writer.buf[k]!, 2 * (b*c+a*d) * writer.buf[k+1]!,
+    (1 - 2 * (a*a+b*b)) * writer.buf[k+2]!);
+  sum[0] += lr * heightMoment(writer.buf[o + 2]!, sigma);
+  sum[1] += lr;
+}
+/** Disc stars drawn ahead of everything else to find the disc's height. */
+const HEIGHT_STARS = 8192;
 
 // Exponents are exact powers of two. Avoid two pow calls per
 // heating source when unpacking the catalogue.
@@ -201,6 +221,7 @@ export function assembleScene(
   const smp = newMapSample();
   let offset = 0;
   let resolved = 0;
+  let mapped = 0, mappedStars = 0;
   let absorbed = 0;
   let emittedIr = 0;
   scene.galaxies.forEach((g, gi) => {
@@ -229,6 +250,8 @@ export function assembleScene(
       donors.push({ ...d, macroIndex: d.macroIndex + offset, positionHr: [x[0]!, x[1]!, x[2]!] });
     }
     resolved += part.resolvedStarLum1e6LsunR;
+    mapped += part.mappedLineLum1e6LsunR;
+    mappedStars += part.mappedStarLum1e6LsunR;
     absorbed += part.absorbedBol1e6Lsun;
     emittedIr += part.emittedIr1e6Lsun;
     offset += part.count;
@@ -251,6 +274,8 @@ export function assembleScene(
       return { ctx: withLight(own.gas ? own : buildGalaxyStructureContext(g.spec.params, true)), place: vtPlace(g.map) };
     }),
     resolvedStarLum1e6LsunR: resolved,
+    mappedLineLum1e6LsunR: mapped,
+    mappedStarLum1e6LsunR: mappedStars,
     absorbedBol1e6Lsun: absorbed,
     emittedIr1e6Lsun: emittedIr,
     dustColumnBudget: parts.reduce((sum, part) => sum + part.dustColumnBudget, 0),
@@ -353,6 +378,8 @@ export function generateGalaxySplats(
       count: cnt,
       structureCtx: ctx,
       resolvedStarLum1e6LsunR: 0,
+      mappedLineLum1e6LsunR: 0,
+      mappedStarLum1e6LsunR: 0,
       absorbedBol1e6Lsun: 0,
       emittedIr1e6Lsun: 0,
       dustColumnBudget: 0,
@@ -447,6 +474,17 @@ export function generateGalaxySplats(
     }
     return fieldSlot;
   }
+  // The stars' measured height sets the gas layer's, and with it the size of the dust's eddies. It must stand before anything
+  // is born in them: found from a few of the disc's stars first, or clusters look for dense gas in another pattern than the one drawn.
+  if (ctx.gas && nDiffPool > 0) {
+    const few = new SplatBufferWriter(2 * HEIGHT_STARS), sum: [number, number] = [0, 0];
+    emitDiffuseStellarSubsystem(few, ctx, HEIGHT_STARS, luminosity * light.diffuse, exactBudgetMode, light);
+    for (let i = 0; i < few.count; i++) { const x = few.buf[i * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] ?? -20; if (x >= -16) thinDisc(few, i, x > 20 ? x : Math.log1p(Math.exp(x)), sum); }
+    if (sum[0] && sum[1]) {
+      ctx.gas.tables.vertical = solveVertical(ctx.gas.model, ctx.gas.tables.profiles, sum[0] / sum[1] * ctx.gas.kpcPerUnit * 1000);
+      ctx.gas.referenceDensity = ctx.gas.dustRho(SCENE_RD, 0, 0);
+    }
+  }
   let fieldSlot = early ? undefined : emitDisc();
   function emitRegions(target: SplatBufferWriter, donors?: readonly ObRootDonor[]) {
     if (!nHiiMax || sfActivity <= 1e-4) return;
@@ -485,6 +523,8 @@ export function generateGalaxySplats(
   }
   withLight(ctx);
 
+  if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false });
+
   if (early) {
     early(ctx, resolvedStarLum);
     fieldSlot = emitDisc();
@@ -503,7 +543,6 @@ export function generateGalaxySplats(
   // Compute global absorbed UV-NIR bolometric luminosity -> DL07 IR thermal dust re-emission
   const gas = ctx.gas;
   const annuli = new Float64Array(gas ? bins : 0);
-  let moment = 0, thinLight = 0;
   // Restore the resolved fraction at its parent field slots. The
   // radial population gradient also applies to the heating sources.
   const restoreField = fieldSlot && light.field > 0 ? light.resolved / light.field : 0;
@@ -518,7 +557,7 @@ export function generateGalaxySplats(
     const bol = lr * bolometricUvNirPerLr(u0Age, u1LogZ, writer.buf[o + Word.dust_or_neb] ?? 0);
     totalBolStellar += bol;
     if (gas) {
-      const x = writer.buf[o]!, y = writer.buf[o + 1]!, z = writer.buf[o + 2]!;
+      const x = writer.buf[o]!, y = writer.buf[o + 1]!;
       // Cloud-in-cell deposition keeps the absorbed luminosity continuous
       // when an association crosses the boundary of a heating annulus.
       const r = Math.hypot(x, y) * gas.kpcPerUnit;
@@ -526,17 +565,6 @@ export function generateGalaxySplats(
       const index = a.index;
       annuli[index]! += (1 - f) * bol;
       annuli[index + 1]! += f * bol;
-      const meta = writer.words[o + Word.meta]!;
-      // Match G0's light-weighted thin-disc aperture and thick-disc IDs.
-      if (Math.abs(x) <= 2.5 * SCENE_RD && metaArchetype(meta) === VolumeKind.STELLAR &&
-          metaComponent(meta) === SplatComponent.DISC && writer.words[o + Word.seed_id]! % 5 !== 0) {
-        const q = o + Word.quat, k = o + Word.scale;
-        const [a, b, c, d] = [writer.buf[q]!, writer.buf[q + 1]!, writer.buf[q + 2]!, writer.buf[q + 3]!];
-        const sigma = Math.hypot(2 * (a*c-b*d) * writer.buf[k]!, 2 * (b*c+a*d) * writer.buf[k+1]!,
-          (1 - 2 * (a*a+b*b)) * writer.buf[k+2]!);
-        moment += lr * heightMoment(z, sigma);
-        thinLight += lr;
-      }
     }
   }
   const reserved = restoreField ? 0 : resolvedStarLum * bolometricUvNirPerLr(light.fieldAge, 0, 0);
@@ -546,10 +574,6 @@ export function generateGalaxySplats(
     nDustMaxPool > 0 ? 1.0 - Math.exp(-0.82 * Math.min(Math.max(params.dust, 0), 1.6)) : 0.0;
   if (gas) {
     const t = gas.tables;
-    if (thinLight && moment) {
-      t.vertical = solveVertical(gas.model, t.profiles, moment / thinLight * gas.kpcPerUnit * 1000);
-      gas.referenceDensity = gas.dustRho(SCENE_RD, 0, 0);
-    }
     // Tiny budgets can lack field slots for the reserved stars.
     // Integrate its exponential disc prior instead of putting it at R=0.
     const tail = (r: number) => (1 + r / gas.model.rd) * Math.exp(-r / gas.model.rd);
@@ -617,7 +641,9 @@ export function generateGalaxySplats(
     residuals,
     count: finalCount,
     structureCtx: ctx,
-    resolvedStarLum1e6LsunR: resolvedStarLum,
+    resolvedStarLum1e6LsunR: resolvedStarLum + clusterStarLum(ctx),
+    mappedLineLum1e6LsunR: ctx.gas?.ionised?.mapped ?? 0,
+    mappedStarLum1e6LsunR: (ctx.gas?.ionised?.mappedStars ?? 0) - clusterStarLum(ctx),
     absorbedBol1e6Lsun: absorbedBol,
     emittedIr1e6Lsun: nDustMaxPool > 0 ? absorbedBol : 0,
     hRDust: balance?.hR ?? DUST_RD_RATIO * SCENE_RD,

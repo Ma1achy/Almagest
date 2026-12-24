@@ -10,10 +10,24 @@
 import { MILKY_WAY } from '../milky-way';
 import { CLOUD_ROWS } from '../physics/dust/gas-maps';
 import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind } from './layout';
+import { vtCellSize, vtVoxel } from './lattice';
 import { packPrim, type VtTree } from './tree';
 
 type V3 = [number, number, number];
-export interface VtPrimSource { kind: number; centre: V3; rows?: number[][]; params?: number[]; params2?: number[]; lo: V3; hi: V3 }
+export interface VtPrimSource { kind: number; centre: V3; rows?: number[][]; params?: number[]; params2?: number[]; lo: V3; hi: V3;
+  /** An H II region as the merged light of a node counts it. */
+  sum?: RegionLight }
+export interface RegionLight {
+  at: V3;
+  /** Line light by group (high-ion, hydrogen + continuum, [N II], [S II] and [O I]), then starlight, 1e6 Lsun r. */
+  light: [number, number, number, number, number];
+  /** Radius of its front, and that of its stars per axis, local units. */
+  radius: number; core: number;
+  /** Smallest footprint (local units) at which nothing but its light shows: no front of its own, no gas drawn into its cloud. */
+  from: number;
+  /** Whether it has rows of its own, so that it can be more than light. */
+  own: boolean;
+}
 
 /** Local Bubble from the live clip rows (local-ism.ts localCavity, 8 floats). Null when off. */
 // The solar layer (live clip.solar; density.ts solarLayer) rides on the cavity prim: rows[0].xyz,
@@ -66,10 +80,49 @@ export function cloudPrims(rows: Float32Array, count: number, sun: V3 | null, ne
   return out;
 }
 
+/** Squared width per axis of a region's line light: a uniform ball's. */
+const BALL = 0.2;
+/** The light of these regions in one record, for footprints up to `wide` (layout.ts, SUM). */
+export function sumRecord(g: readonly RegionLight[], wide: number): VtPrimSource {
+  const total = [0, 1, 2, 3, 4].map(k => g.reduce((a, r) => a + r.light[k]!, 0)), all = total[1]! || 1;
+  const centre = [0, 1, 2].map(a => g.reduce((s, r) => s + r.light[1]! * r.at[a]!, 0) / all) as V3;
+  const spread = (own: (r: RegionLight) => number, k: number) => g.reduce((s, r) => s + r.light[k]! * (own(r) + r.at.reduce((d, x, a) => d + (x - centre[a]!) ** 2, 0) / 3), 0) / (total[k]! || 1);
+  const lines = spread(r => BALL * r.radius ** 2, 1), stars = spread(r => r.core ** 2, 4), e = Math.sqrt(30 * (Math.max(lines, stars) + 0.25 * wide ** 2));
+  return { kind: VtPrimKind.SUM, centre, rows: [[total[0]! / all, 1, total[2]! / all], [total[3]! / all, total[4]!, 0], [0, 0, 0]], params: [lines, stars, e, all],
+    lo: centre.map(x => x - e) as V3, hi: centre.map(x => x + e) as V3 };
+}
+/**
+ * The light of regions that a node at this level cannot tell apart. A node is read at footprints from half its voxel up
+ * (lattice.ts vtLevel), so regions in one cell of that size share a pixel. Their light adds up, line group by line group; it
+ * sits at its own centre, as wide as it is spread. leaf: the node may be read at any finer footprint, so nothing is merged.
+ */
+export function regionSums(regions: readonly RegionLight[], level: number, leaf: boolean): { sums: VtPrimSource[]; kept: Set<RegionLight> } {
+  const voxel = vtVoxel(level), cell = voxel / 2, kept = new Set<RegionLight>(), groups = new Map<string, RegionLight[]>();
+  for (const r of regions) {
+    if (r.own && (leaf || r.from > cell)) { kept.add(r); continue; }
+    const key = leaf || r.radius > 3 * cell ? `one ${groups.size}` : r.at.map(x => Math.floor(x / cell)).join();
+    const g = groups.get(key); if (g) g.push(r); else groups.set(key, [r]);
+  }
+  const sums = [...groups.values()].map(g => sumRecord(g, voxel));
+  return { sums, kept };
+}
+
 /** Attach prims to every node of a system's tree; returns the vt_prims buffer. */
 export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[], base = 0): Float32Array {
-  const sorted = [...prims].sort((a, b) => (a.kind === VtPrimKind.CAVITY ? 0 : 1) - (b.kind === VtPrimKind.CAVITY ? 0 : 1));
-  const lists: number[][] = [];
+  const own = prims.filter(p => p.sum?.own !== false), regions = prims.flatMap(p => p.sum ? [p.sum] : []);
+  const sorted = [...own].sort((a, b) => (a.kind === VtPrimKind.CAVITY ? 0 : 1) - (b.kind === VtPrimKind.CAVITY ? 0 : 1));
+  const lists: number[][] = [], sums: VtPrimSource[] = [];
+  // Merged light by level: the regions left whole, and which sums meet each cell of the lattice.
+  const merged = new Map<string, { kept: Set<RegionLight>; cells: Map<string, number[]> }>();
+  const mergedAt = (level: number, leaf: boolean) => {
+    const key = `${level} ${leaf}`, had = merged.get(key); if (had) return had;
+    const { sums: add, kept } = regionSums(regions, level, leaf), cells = new Map<string, number[]>(), edge = vtCellSize(level);
+    for (const p of add) {
+      const i = -sums.push(p), a = p.lo.map(x => Math.floor(x / edge)), b = p.hi.map(x => Math.floor(x / edge));
+      for (let z = a[2]!; z <= b[2]!; z++) for (let y = a[1]!; y <= b[1]!; y++) for (let x = a[0]!; x <= b[0]!; x++) { const c = `${x},${y},${z}`, l = cells.get(c); if (l) l.push(i); else cells.set(c, [i]); }
+    }
+    const made = { kept, cells }; merged.set(key, made); return made;
+  };
   const { first, dims } = tree.roots[system]!;
   const visit = (n: number, cand: number[]) => {
     const { lo, edge } = tree.box(n);
@@ -77,9 +130,10 @@ export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[],
       const p = sorted[i]!;
       return p.lo[0] < lo[0] + edge && p.hi[0] > lo[0] && p.lo[1] < lo[1] + edge && p.hi[1] > lo[1] && p.lo[2] < lo[2] + edge && p.hi[2] > lo[2];
     });
-    lists[n] = here;
-    const c = tree.word(n, VtNodeWord.child);
-    if (c && here.length) for (let o = 0; o < 8; o++) visit(c + o, here);
+    const c = tree.word(n, VtNodeWord.child), m = regions.length ? mergedAt(tree.level(n), !c) : null;
+    // The sums after the rest: a node's cavities come first. They count from -1 down.
+    lists[n] = m ? [...here.filter(i => { const s = sorted[i]!.sum; return !s || m.kept.has(s); }), ...(m.cells.get(tree.cell(n).join()) ?? [])] : here;
+    if (c && (here.length || regions.length)) for (let o = 0; o < 8; o++) visit(c + o, here);
     else if (c) for (let o = 0; o < 8; o++) clear(c + o);
   };
   const clear = (n: number) => {
@@ -97,7 +151,7 @@ export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[],
     const l = lists[n]; if (!l) continue;
     if (l.length > 0xfff) throw new RangeError('vt prims: more than 4095 on one node');
     tree.setWord(n, VtNodeWord.prims, l.length ? (((at + base) & 0xfffff) | (l.length << 20)) >>> 0 : 0);
-    for (const i of l) { const p = sorted[i]!; packPrim(out, at++, p); }
+    for (const i of l) { const p = i < 0 ? sums[-1 - i]! : sorted[i]!; packPrim(out, at++, p); }
   }
   return out;
 }

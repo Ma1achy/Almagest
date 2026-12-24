@@ -37,6 +37,7 @@ import {
   type ProceduralGalaxyParams,
 } from '../types';
 import { associationClock } from './star-clusters';
+import { clusterStarLum, clusterStars } from '../volume/hii-clusters';
 import {
   barTipRadius,
   boxMullerF32,
@@ -876,18 +877,35 @@ export function generateBaseStars(
 export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | null, budget: number) {
   const part = generateBaseStars(ctx, resolvedStarLumOf(ctx.params, ctx),
     budget, ctx.params.nStellar / Math.max(budget, 1));
+  if (ctx.hii) part.buf = joinStars([part, regionStars(ctx)], false);
+  part.count = part.buf.length / RADIATIVE_SPLAT_3D_FLOATS;
   if (map) placeBaseCatalogue(part.buf, part.count, map);
   return part;
 }
 
-export function joinStars(parts: ReturnType<typeof placedStars>[]) {
+/** The brightest stars of the clusters that light nebulae, in the galaxy's own frame. */
+export function regionStars(ctx: GalaxyStructureContext): { buf: Float32Array<ArrayBuffer>; count: number } {
+  const seed = ctx.params.seed >>> 0, hii = ctx.hii, gas = ctx.gas;
+  if (!hii || !gas || ctx.params.enableCameraStars === false) return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
+  const pc = 1000 * gas.kpcPerUnit, all = hii.clusters.map(c => clusterStars(c, seed, pc).stars);
+  const writer = new SplatBufferWriter(all.reduce((a, s) => a + s.length, 0));
+  hii.clusters.forEach((c, i) => {
+    const light = gas.ionised.mappedStars * c.massMsun / hii.mass;
+    for (const s of all[i]!) writePoint(writer, c.centre[0] + s.at[0] / pc, c.centre[1] + s.at[1] / pc, c.centre[2] + s.at[2] / pc,
+      light * s.light, 6 + Math.log10(Math.max(c.ageMyr, 1)), c.logZ, .0005, pointMeta[2 * SplatComponent.DISC + 1]!, 500000 + writer.count);
+  });
+  return { buf: writer.buf.subarray(0, writer.count * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>, count: writer.count };
+}
+
+/** galaxies: each part is a galaxy of its own, whose seeds must stay apart. */
+export function joinStars(parts: { buf: Float32Array<ArrayBuffer>; count: number }[], galaxies = true) {
   const total = parts.reduce((n, part) => n + part.count, 0);
   const buf = new Float32Array(total * RADIATIVE_SPLAT_3D_FLOATS);
   const words = new Uint32Array(buf.buffer);
   let offset = 0;
   parts.forEach((part, gi) => {
     copySplatRecords(buf, offset, part.buf, part.count);
-    if (gi > 0) {
+    if (galaxies && gi > 0) {
       for (let i = offset; i < offset + part.count; i++) {
         const o = i * RADIATIVE_SPLAT_3D_FLOATS + Word.seed_id;
         words[o] = (words[o]! + (gi << 24)) >>> 0;
@@ -1212,10 +1230,9 @@ export class CameraStarfieldRefiner {
     }
 
     this.volume = this.buildVolume = null;
-    const gen = generateBaseStars(ctx, resolvedStarLum1e6LsunR, p.nStellar, 1);
-    this.stars.put(key, gen.buf, gen.buf.byteLength);
-    this.baseStarsBuf = gen.buf;
-    this.baseStarCount = gen.count;
+    this.baseStarsBuf = joinStars([generateBaseStars(ctx, resolvedStarLum1e6LsunR - clusterStarLum(ctx), p.nStellar, 1), regionStars(ctx)], false);
+    this.stars.put(key, this.baseStarsBuf, this.baseStarsBuf.byteLength);
+    this.baseStarCount = this.baseStarsBuf.length / RADIATIVE_SPLAT_3D_FLOATS;
     return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
   }
 

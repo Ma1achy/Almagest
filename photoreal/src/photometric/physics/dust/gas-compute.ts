@@ -142,10 +142,12 @@ export async function createGasMapBuilder(device: GPUDevice) {
   const [rings, digGather, digSpread, finish] = await Promise.all([pipeline('rings'), pipeline('digGather'), pipeline('digSpread'), pipeline('finish')]);
   return (gas: AnalyticDiscGas, ctx = gas.frame, n = GAS_MAP_R): GasTextures => {
     if (!Number.isInteger(n) || n < 2 || n > 512 || (n & (n - 1))) throw new RangeError('Expected power of two, 2..512');
-    const { data, list, params, clouds, count } = descriptors(gas, ctx, n);
+    const { data, list, params, clouds, count, leaks } = descriptors(gas, ctx, n);
     const rows = upload(device, data), sparse = upload(device, list);
     const weights = device.createBuffer({ size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE });
-    const grid = Math.min(DIG_GRID, n), dig = device.createBuffer({ size: 8 * grid * grid, usage: GPUBufferUsage.STORAGE });
+    const grid = Math.min(DIG_GRID, n), dig = device.createBuffer({ size: 8 * grid * grid, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    // The regions' leaks wait in the second half, which digSpread then fills with the result.
+    device.queue.writeBuffer(dig, 4 * grid * grid, leaks.grid);
     const result = outputs(device, n, params, clouds);
     const encoder = device.createCommandEncoder();
     const dispatch = (pipe: GPUComputePipeline, entries: GPUBindGroupEntry[], x: number, y: number) => {

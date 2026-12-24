@@ -1,0 +1,41 @@
+--- a/photoreal/src/photometric/physics/gas/birthplace.ts
++++ b/photoreal/src/photometric/physics/gas/birthplace.ts
+@@ -9,7 +9,8 @@
+  */
+ import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+ import { vtDustField } from '../../volume/fill-tables';
+-import { dustField, type DustFieldParams } from '../dust/field';
++import { sceneShear } from '../dust/scene-shear';
++import { dustField, type DustFieldParams, type ShearFn } from '../dust/field';
+ import type { AnalyticDiscGas } from './gas-field';
+ import { random } from './clouds';
+ import { verticalAt } from './vertical';
+@@ -23,7 +24,7 @@
+ export function sceneDust(ctx: GalaxyStructureContext): DustFieldParams {
+   const f = vtDustField(ctx, ctx.params, true);
+   return { topPeriod: f[0]!, ratio: f[1]!, shear: f[2]!, vertical: f[3]!, strength: f[4]!, core: f[5]!, regime: f[6]!,
+-    phase: [f[8]!, f[9]!, f[10]!] } as unknown as DustFieldParams;
++    phase: [f[8]!, f[9]!, f[10]!], turn: sceneShear(ctx) } as unknown as DustFieldParams;
+ }
+ 
+ /** Draw a dense place near `from`. The candidates already follow the mean gas; the field's own mean is one. */
+@@ -37,7 +38,7 @@
+       const t = 2 * Math.PI * u(1);
+       const h = Math.sqrt(-2 * Math.log(Math.max(1e-9, u(2)))) * Math.cos(2 * Math.PI * u(3)) * height * pc;
+       const c: V3 = [o[0] + g * Math.cos(t), o[1] + g * Math.sin(t), o[2] + h];
+-      const w = dustField(dust, null, c, width * pc) ** 1.5;
++      const w = dustField(dust, null, c, width * pc, (dust as { turn?: ShearFn }).turn) ** 1.5;
+       sum += w;
+       if (u(4) * sum < w) p = c;
+     }
+--- a/photoreal/src/photometric/volume/hii-gpu.ts
++++ b/photoreal/src/photometric/volume/hii-gpu.ts
+@@ -41,7 +41,7 @@
+     if (!ctx.hii || !ctx.gas) return;
+     const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), turn = sceneShear(ctx), mean = discMean(ctx, ctx.gas);
+     for (const c of ctx.hii.clusters) if (regions.length < VT_HII_MAX)
+-      regions.push({ c, cloud: birthCloud(c, pc, (p, w) => dustField(dust, null, p, w), mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, kept, system, rMax: rMaxOf(c), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null,
++      regions.push({ c, cloud: birthCloud(c, pc, (p, w) => dustField(dust, null, p, w, turn), mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, kept, system, rMax: rMaxOf(c), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null,
+         gas: () => birthGas(c, pc, (p, w) => dustField(dust, null, p, w, turn), mean, kept).density, seed: ctx.params.seed >>> 0 });
+   });
+   const rows = new Float32Array(4 * VT_HII_ROWS * regions.length);

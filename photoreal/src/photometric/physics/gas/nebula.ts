@@ -28,6 +28,9 @@ const HYDROGEN: Partial<Record<GridLine, 'Ha' | 'Hb' | 'Hg' | 'Hd' | 'Paa' | 'Pa
 };
 // The grid's solar O/H on the renderer's scale (log Z = 0 at 12 + log O/H = 8.69).
 const GRID_SOLAR_OH = 8.69;
+/** The grid's sulphur is an old solar value with none in grains, 12 + log(S/H) = 7.21 (Byler+2017, table 1). Regions of
+ * the Milky Way have 6.96 (M16), 6.88 (M20) and 7.03 (NGC 3603) (Garcia-Rojas+2006 [M]); their mean over the grid's. */
+const SULPHUR = 10 ** (6.96 - 7.21);
 
 /** Vacuum rest wavelength, um. */
 export const nebularRestUm = (line: GridLine) => grid.vacuumAngstrom[line] * 1e-4;
@@ -35,13 +38,15 @@ export const nebularRestUm = (line: GridLine) => grid.vacuumAngstrom[line] * 1e-
 export interface NebularState {
   /** Ionising photons per second absorbed by hydrogen. */
   q: number;
-  /** log10 of the volume-averaged ionisation parameter Q / (4 pi R^2 n_H c). */
+  /** log10 of the grid's ionisation parameter: at the inner face of a shell 1e19 cm from the star (gridLogU). */
   log10U: number;
   /** Total 12 + log(O/H) on the renderer's scale (gas/metallicity.ts oh12). */
   oh: number;
   /** Age of the ionising population, yr. */
   ageYr: number;
   neCm3: number;
+  /** Temperature of the hottest ionising star, K; 45 kK if not given. */
+  starK?: number;
   phase?: Phase;
 }
 
@@ -60,11 +65,38 @@ export function nebularTemperature(oh: number, neCm3 = 10, phase: Phase = 'ionis
   return electronTemperature(gasPhase(oh, 0, phase, neCm3).O - (totalAbundances(oh, 0).O - oh));
 }
 
-/** Ionisation parameter of a Strömgren sphere of rate q in gas of density n (cm^-3). */
+/** Ionisation parameter at the edge of a Strömgren sphere of rate q in gas of density n (cm^-3). */
 export function stromgrenLogU(q: number, nCm3: number, alphaB = 2.585e-13) {
   // U = Q / (4 pi R_S^2 n c), R_S^3 = 3 Q / (4 pi alpha_B n^2).
   const r = Math.cbrt(3 * q / (4 * Math.PI * alphaB * nCm3 * nCm3));
   return Math.log10(q / (4 * Math.PI * r * r * nCm3 * C_CM_S));
+}
+
+/**
+ * The grid's ionisation parameter for a filled region whose value at its edge is logEdge. The grid's is that at the inner
+ * face of a shell: 1e19 cm from the star, 100 cm^-3 (Byler+2017, section 2 [R]). Both stand for the same light per atom,
+ * averaged over the gas: 9/4 of the edge's in a filled sphere, less than the inner face's in a shell [D].
+ */
+export function gridLogU(logEdge: number) {
+  const mean = 2.25 * 10 ** logEdge;
+  let lo = -5, hi = 0;
+  for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (shellMeanU(10 ** m) < mean) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+/** Mean light per atom over the grid's shell; X: its outer radius over the inner. Integral of (X^3 - x^3) / (X^3 - 1) dx over the volume. */
+function shellMeanU(u0: number) {
+  const X3 = 1 + 3 * u0 * C_CM_S / (2.585e-13 * 100 * 1e19), X = Math.cbrt(X3);
+  return u0 * 3 * (X3 * (X - 1) - (X3 * X - 1) / 4) / (X3 - 1) ** 2;
+}
+
+/**
+ * [O III] 5007 of gas of density n over that of the grid's 100 cm^-3, at one ionisation parameter. Dense gas cannot cool
+ * through its far-infrared lines ([O III] 88 um above all), so it is warmer and 5007 stronger. Fit [D] to twelve balances
+ * of ionisation and heat (cloud/nebula-physics, tables/zones.json: 32 to 45 kK, 30 to 5000 cm^-3), rms 2.5 %.
+ */
+export function denseO3(n: number, starK = 45000) {
+  const g = (x: number) => x / (x + 350), T = Math.min(45000, Math.max(32000, starK));
+  return Math.exp((1.61 + 0.82 * (45000 - T) / 13000) * (g(n) - g(100)));
 }
 
 function trilinear(table: number[][][], z: number, a: number, u: number) {
@@ -95,7 +127,7 @@ export function nebularLines(state: NebularState): Record<GridLine, number> {
       out[line] = state.q * caseBPerPhoton(h, te, state.neCm3);
       continue;
     }
-    out[line] = state.q * trilinear(grid.log10LperQ[line], logZ, state.ageYr, state.log10U) * LSUN_ERG_S;
+    out[line] = state.q * trilinear(grid.log10LperQ[line], logZ, state.ageYr, state.log10U) * LSUN_ERG_S * (line.startsWith('SI') ? SULPHUR : line.startsWith('OIII') ? denseO3(state.neCm3, state.starK) : 1);
   }
   return out;
 }

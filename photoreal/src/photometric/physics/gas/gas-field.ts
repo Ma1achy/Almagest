@@ -553,6 +553,12 @@ function laneGeometryWithWeights(field: AnalyticDiscGas) {
   return armPatterns(field.frame).map(({ ctx, weight }) => ({ ...laneGeometry(ctx, field), weight }));
 }
 
+/**
+ * Star-forming clouds scatter across an arm by about 0.2 kpc rms (Sagittarius arm, BeSSeL parallaxes; widths grow by 42 pc per
+ * kpc of radius, Reid+2014 [R, abstracts]). Capture reaches 1.2 kpc across the arm, 0.48 kpc rms, so moving clouds 0.6 of the
+ * way to the front leaves 0.19. At 0.99 all of them stood on one line, which drew a hair-thin straight lane.
+ */
+const ARM_GATHER = 0.6;
 export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feather: boolean, upstreamMyr = 0, stream = 0) {
   let patterns = geometry.get(field);
   if (!patterns) geometry.set(field, patterns = laneGeometryWithWeights(field));
@@ -569,10 +575,11 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
     const activity = weight * (1 - barred) * (.94 + .06 * kin.shockGate) *
       smoothstep01(0, .78, c.params.armStrength) * (1 - .9 * c.wFlocc);
     const base = -c.winding * pitch;
-    function attract(d: number, reach: number, strength: number, tangent: number) {
+    // gather: share of the way to the front that captured material moves; the rest is the lane's own width.
+    function attract(d: number, reach: number, strength: number, tangent: number, gather = 1) {
       if (Math.abs(d) >= reach) return;
       const w = strength * (1 - smoothstep01(.68, 1, Math.abs(d) / reach));
-      delta += w * d;
+      delta += w * gather * d;
       ridge += w;
       bend += w * (tangent - base);
     }
@@ -636,7 +643,7 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
         const d = offset(angle);
         if (Math.abs(d) >= reach) continue;
         const slope = (front(c, k, r + .02, next.dustPhaseRad + lead) - angle) / .02;
-        attract(d, reach, .99 * activity, -c.winding * Math.atan2(1, c.winding * r * slope));
+        attract(d, reach, .99 * activity, -c.winding * Math.atan2(1, c.winding * r * slope), ARM_GATHER);
       }
     }
   }
@@ -910,7 +917,7 @@ export class AnalyticDiscGas implements GasField {
   referenceDensity = 0;
   // Unattenuated, pre-template ionisation ledger. The emitting regions
   // are sub-resolution tracers, not additional gravitating mass.
-  ionised = { photons: 0, diffuse: 0, ha: 0, hb: 0, hydrogen: 0 };
+  ionised = { photons: 0, diffuse: 0, ha: 0, hb: 0, hydrogen: 0, mapped: 0, mappedStars: 0 };
   catalogue?: ReturnType<typeof import('../../subsystems/gas-dust').emitGasFieldDust>['diagnostics'];
   readonly tables: GasFieldTables;
   readonly kpcPerUnit: number;
