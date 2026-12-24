@@ -703,6 +703,8 @@ export class RenderResources {
   }
   /** The frame's compiled volumetric uniform (dust volume cache key). */
   private dustVolumeVol: Float32Array | null = null;
+  /** For frames that cannot wait on screen for it: what the page must fetch for this film is here. */
+  async filmFetched(obs: ObsState): Promise<void> { if (obs.filmDevice && obs.filmDevice !== 'telescope') await FilmPass.loadFilm(obs.filmDevice); }
   // The first also builds star lists. Together they share the cell lattice.
   private readonly workers: Prefetch[] = [];
   get prefetch(): Prefetch | undefined { return this.workers[0]; }
@@ -2142,6 +2144,8 @@ export class RenderResources {
     obs = seenObs(params, camera, obs);
     const dev = this.device;
     if (!dev || !obs.filmDevice || obs.filmDevice === 'telescope') throw Error('No film preview');
+    await this.filmFetched(obs);
+    this.lease!.check();
     const width = Math.max(64, Math.floor(camera.width)), height = Math.max(64, Math.floor(camera.height));
     const row = Math.ceil(width*4/256)*256;
     const texture = dev.createTexture({size:[width,height], format:'rgba8unorm',
@@ -2914,7 +2918,7 @@ export class RenderResources {
     this.setPlaneFormat();
     this.ensureEmission(!film && !supplements.length);
     this.ensureBindGroups();
-    this.holding = this.deferOptics && this.waitsForShaders(!!film, supplements.length > 0);
+    this.holding = this.deferOptics && this.waitsForShaders(film, supplements.length > 0);
     // Dust march groups over the submit budget go to the queue as they are encoded.
     const clock = this.dustVolume.clock;
     const lease = this.lease!, { faults } = this.owner, pieces = this.pieces = new FramePieces((label, run) => lease.scope(label, run), () => faults.careful > 0 || !!this.previewFormat);
@@ -3073,17 +3077,20 @@ export class RenderResources {
 
   /** This frame draws nothing new: shaders it needs are being made. */
   private holding = false;
-  private asked = false; private gaveUp = false;
-  private waitsForShaders(film: boolean, layers: boolean): boolean {
+  private asked = false;
+  /** What could not be made: tried again when something else is wanted. */
+  private gaveUp?: string;
+  private waitsForShaders(film: ObsState['filmDevice'], layers: boolean): boolean {
     if (!film && this.telescope!.hold()) return true;
     if (this.asked) return true;
     const device = this.device!, { format } = this;
-    if (this.gaveUp || !(film ? !FilmPass.ready(device, format) || !this.skyLinearPipe : layers && !this.skyLinearPipe)) return false;
+    const id = film && film !== 'telescope' ? film : undefined, wants = id ?? 'layers';
+    if (this.gaveUp === wants || !(id ? !FilmPass.ready(device, format, id) || !this.skyLinearPipe : layers && !this.skyLinearPipe)) return false;
     this.asked = true;
     const linear = renderPipeline(device, 'fs_main', { layout: 'auto', vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' },
       fragment: { module: this.skyShaderMod, entryPoint: 'fs_main', targets: [{ format: 'rgba32float' }] } }, true).then(p => { this.skyLinearPipe ??= p; });
     // What cannot be made is left to the frame, which says what is wrong with it.
-    void Promise.all([linear, film && FilmPass.warmup(device, format, true)]).catch(() => { this.gaveUp = true; }).then(() => {
+    void Promise.all([linear, id && FilmPass.warmup(device, format, true), id && FilmPass.loadFilm(id)]).then(() => { this.gaveUp = undefined; }, () => { this.gaveUp = wants; }).then(() => {
       if (this.device !== device) return;
       this.asked = false; this.opticalFrame = null;
       this.owner.onOpticsReady?.();
@@ -3452,6 +3459,8 @@ export class RenderResources {
       throw new Error('benchmarkCameraSequence requires at least 1 CameraState');
     }
 
+    await this.filmFetched(obs);
+    this.lease!.check();
     const dev = this.device;
     if (cameras.length > Math.min(100000, dev.limits.maxBufferSize / TIMESTAMP_STRIDE_BYTES)) {
       throw new RangeError('Camera sequence exceeds the benchmark readback budget');
@@ -3840,6 +3849,8 @@ export class RenderResources {
     }
 
     if (this.bodiesAsked) { await this.bodiesAsked; this.lease!.check(); }
+    await this.filmFetched(obs);
+    this.lease!.check();
     const w = Math.max(32, Math.floor(camera.width));
     const h = Math.max(32, Math.floor(camera.height));
     const linearSceneObs: ObsState = {

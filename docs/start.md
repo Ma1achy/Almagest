@@ -13,6 +13,8 @@ Pipelines are made in the background, two at a time (`gpu/pipelines.ts`), in thi
 
 A galaxy takes 6 to 9 s of processor time, all of it in a worker. The page's own thread makes one only when there is no worker, or when the worker has failed or not answered for 60 s. What the page has to work out itself when the galaxy arrives (regions of ionised gas, the map of young stars) is cut into slices of 8 ms (`slices.ts`), so input and drawing go on between them.
 
+The script itself is part of the wait. Two tables were most of it: the gas response of spiral arms (11 MB of text, in the page and in three workers) is packed to 2.8 MB (`physics/gas/arm-table.ts`), and the scattering tables of the films (4.8 MB) are fetched one by one when a film is chosen. The page's largest script went from 8.9 to 2.0 MB as sent. Look at the sizes `vite build` prints before adding data to `src`.
+
 Shaders belong to the device, not to the scene: a new galaxy uses those of the one before.
 
 A still, finished view is looked at once a second. While a scene is being built and nothing else changes, the picture is not drawn again; the end of the build asks for it.

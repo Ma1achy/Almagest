@@ -1,9 +1,9 @@
 import { computePipeline, renderPipeline } from '../gpu/pipelines';
 import {deviceMemoryBudget} from '../gpu/memory-budget';
 import {HalationPass} from './halation-pass';
-import {controlOptics} from './halation';
+import {controlOptics,hasTable,loadTable} from './halation';
 import type { Lease } from '../gpu/context';
-import { filmDevice, grainTexture } from './device';
+import { filmDevice, grainTexture, type FilmId } from './device';
 import source from '../../shaders/photometric/film.wgsl?raw';
 import leakSource from '../../shaders/photometric/leak.wgsl?raw';
 import instantSource from '../../shaders/photometric/instant.wgsl?raw';
@@ -129,10 +129,15 @@ export class FilmPass {
   }
 
   /** Whether a frame can be developed without compiling anything on the spot. */
-  static ready(device: GPUDevice, format: GPUTextureFormat): boolean {
+  static ready(device: GPUDevice, format: GPUTextureFormat, id?: FilmId): boolean {
     const cache = pipelineCache.get(device);
+    if (id && !FilmPass.hasFilm(id)) return false;
     return !!cache && cache.displays.has(format) && cache.compute.size >= cache.descriptors.size && HalationPass.ready(device);
   }
+
+  /** What the page has to fetch before this film can be developed. A print scatters no light of its own. */
+  static hasFilm(id: FilmId): boolean { const {stock,reflection} = filmDevice(id); return !!reflection || hasTable(stock.id); }
+  static async loadFilm(id: FilmId): Promise<void> { if (!FilmPass.hasFilm(id)) await loadTable(filmDevice(id).stock.id); }
 
   static async warmup(device: GPUDevice, format: GPUTextureFormat, urgent = false) {
     const cache = filmPipelines(device);

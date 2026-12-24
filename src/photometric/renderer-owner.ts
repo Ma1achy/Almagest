@@ -108,6 +108,7 @@ export class RendererOwner {
   marchReport(draw?: () => Promise<unknown>) { return this.current.marchReport(draw); }
   /** The next snapshot frame is the converged image (the brick tree's scene is built). */
   async complete() { await this.current.complete(); }
+  async filmFetched(obs: ObsState) { await this.current.filmFetched(obs); }
   /** The dust march is still adding frames to its running mean. */
   get dustAccumulating() { return !!this.resources?.dustAccumulating; }
   private async read<T>(run: (resources: RenderResources) => Promise<T>) {
