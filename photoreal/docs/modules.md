@@ -403,6 +403,17 @@ function pose(tree: Node, at: Address, tick: bigint, part: number): Pose;       
 - **Tests kept:** published rates, the known-answer test (`test_hash_known_words`), the budget of solids; `nbody.py` stays an outside check of the rules. **New:** same bits after 10^9 years and back; a full turn returns to its start; places equal the Python and Rust ones; no system in 10,000 breaks a rule.
 - An edit may still place a body by hand; the panel says so if such an orbit would not last in nature.
 
+### 4.4 Room for steering by a small network (owner asked, 24 December). Not built, not planned yet
+
+Content is made by rules; that stays. But one place is kept where a small network (an MLP of a few thousand weights) may later nudge the rules: between the causes and the records, inside `place`.
+
+- **What it may do:** take the causes (mass, age, surroundings, climate, seed) and give back a few numbers with names and ranges that the rules already read, such as arm winding, clumping or the shares of a body plan. It never makes pixels, geometry or textures.
+- **Where:** a function `steer(causes) -> partial causes`, default "change nothing". It runs once a record, on the processor, never per pixel or per step.
+- **Same everywhere:** fixed weights with a version in the saved scene, whole-number arithmetic, so that a seed gives the same world on every machine.
+- **Visible:** its output is an ordinary change on the record, so the inspector shows it and a person can overrule it or turn it off.
+- **Learns offline** from measured data or from a person's choices on sheets, under the rules on held-out galaxies.
+- **Candidates:** taste in the creature generator, the joint spread of galaxy shapes, joint climate and life. Only where a plain table or fitted law has been tried and is worse.
+
 ## 5. Settings
 
 **One tree,** built from the kinds' own specs: `universe`, `galaxy`, `system`, `planet`, `life`, `imagined`, `people`, `camera`, `look`, `quality`, `debug`.
