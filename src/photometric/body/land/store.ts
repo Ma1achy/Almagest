@@ -5,11 +5,12 @@ import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from 
 import { viewAxes, type Bands, type BodyFrame } from '../frame';
 import { AU_M, radiance, type BodyScene, type Sphere } from '../scene';
 import type { V3 } from '../light';
-import { glowMap, shadeS } from '../warm';
+import { glowMap, shadeS, type Day } from '../warm';
 import { TEXEL_PX, fitted, patchOf, type GroundView } from './ask';
 import { boundsKm, choose, onward, type Read } from './choose';
 import { DEEPEST, STORE, faceOf, finestLevel } from './cube';
-import { COLUMNS, LOOSE, ROCK, ROWS, STEFAN, groundHeat, type Soil } from './heat';
+import { COLUMNS, LOOSE, ROCK, ROWS, STEFAN, groundHeatSteps, sendsOf, type Soil } from './heat';
+import { Kept } from '../kept';
 import { unit } from './noise';
 import { shareOf, type Page } from './page';
 import { BOTTOM_M, DRY, TOP_M } from './relief';
@@ -374,12 +375,11 @@ export class LandStore {
     suns.slice(0, SUNS).forEach((x, q) => { d[WATTS + 4 * q] = STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[8 * q + 1]!, 1e-30); });
     cellsOf(n, d.subarray(FACES, HEAT_AT));
     // Heat moves with the suns' heights and distances only: the columns count from the first one.
-    const key = JSON.stringify([day.suns, day.spin, suns.map(x => x.temperatureK)]), warmed = key !== g.heatKey;
+    const key = heatKey(day, suns), warmed = key !== g.heatKey;
     if (warmed) {
       g.heatKey = key;
-      const soils = DRY.map((name): Soil => ({ inertia: SUBSTANCES[name].rock ? ROCK : LOOSE, takes: suns.map(x => 1 - sentBack(name, x.temperatureK)), emits: T => 1 - sentBack(name, T) }));
-      const heat = g.heat = groundHeat(day.suns, day.spin, soils);
-      for (let at = 0; at < ROWS * COLUMNS; at++) for (let n = 0; n < soils.length; n++) d[HEAT_AT + at * SOILS + n] = heat[at * soils.length + n]!;
+      const heat = g.heat = HEATS.get(key, () => heatOf(day, suns)), kinds = DRY.length;
+      for (let at = 0; at < ROWS * COLUMNS; at++) for (let n = 0; n < kinds; n++) d[HEAT_AT + at * SOILS + n] = heat[at * kinds + n]!;
     }
     this.device.queue.writeBuffer(this.data, 4 * (SHARED + g.row * BODY), d, 0, warmed ? BODY : HEAT_AT);
   }
@@ -390,6 +390,22 @@ export class LandStore {
     this.data.destroy(); this.heads.destroy();
   }
 }
+
+// The heat of every dry soil under these suns: the same for all grounds that have them.
+const HEATS = new Kept<Float32Array>(), SENDS = new Map<string, Float64Array>();
+const heatKey = (day: Day, suns: readonly Sphere[]) => JSON.stringify([day.suns, day.spin, suns.map(x => x.temperatureK)]);
+function* heatOf(day: Day, suns: readonly Sphere[]): Generator<void, Float32Array> {
+  const soils: Soil[] = [];
+  for (const name of DRY) {
+    const emits = (T: number) => 1 - sentBack(name, T);
+    let sends = SENDS.get(name);
+    if (!sends) { SENDS.set(name, sends = sendsOf(emits)); yield; }
+    soils.push({ inertia: SUBSTANCES[name].rock ? ROCK : LOOSE, takes: suns.map(x => 1 - sentBack(name, x.temperatureK)), emits, sends });
+  }
+  return yield* groundHeatSteps(day.suns, day.spin, soils);
+}
+/** Ahead of the first picture of a ground, in slices. */
+export const heatSoon = (day: Day, suns: readonly Sphere[]) => HEATS.soon(heatKey(day, suns), () => heatOf(day, suns));
 
 /** Mean over a channel's wavelengths, where the ground is: before the shift to the red. */
 const inBand = (b: Bands, c: number, f: (um: number) => number) => {

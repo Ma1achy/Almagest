@@ -2526,10 +2526,10 @@ export class RenderResources {
   }
 
   private bodiesAsked?: Promise<void>;
-  /** A first system shows once its shader is compiled; until then the galaxy is drawn without it. */
+  /** A first system shows once its shader and tables are made; until then the galaxy is drawn without it. */
   showBodies(scene: BodyScene | null): void {
     if (scene && !this.body.compiled) {
-      this.bodiesAsked = this.body.compile().then(() => {
+      this.bodiesAsked = this.body.prepare(scene).then(() => {
         if (!this.device || this.owner.bodies !== scene) return;
         this.showBodies(scene);
         this.owner.onOpticsReady?.();
