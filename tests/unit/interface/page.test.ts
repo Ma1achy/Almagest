@@ -43,9 +43,9 @@ it('is there before the engine, tells of faults, and takes keys, clicks and typi
   const { digicam: m, glass } = startInterface(), hands = () => (ids['viewport-root']!.children.find(c => c.id === 'hands')!).children;
   expect(painted).toBe(1); expect(m.state()[0]).toBe('Starting');
   let tried = 0;
-  win.dispatchEvent(new CustomEvent('rosse:engine', { detail: { state: 'stopped', text: 'No graphics adapter available', act: () => { tried++; }, label: 'Try again' } })); frame();
+  win.dispatchEvent(new CustomEvent('almagest:engine', { detail: { state: 'stopped', text: 'No graphics adapter available', act: () => { tried++; }, label: 'Try again' } })); frame();
   const again = hands().find(b => b.dataset.id === 'retry')!; again.click(); expect(tried).toBe(1); expect(m.fault!.text).toContain('WebGPU');
-  win.dispatchEvent(new CustomEvent('rosse:engine', { detail: { state: 'running', text: '' } })); frame(); expect(m.fault?.text).toBe(undefined);
+  win.dispatchEvent(new CustomEvent('almagest:engine', { detail: { state: 'running', text: '' } })); frame(); expect(m.fault?.text).toBe(undefined);
 
   const { engine, session } = rig(); m.attach(engine); glass.ask(); frame(200); frame();
   key('Enter'); expect(m.awake).toBe(true); expect(hands().map(b => b.dataset.id)).toEqual(expect.arrayContaining(['mode-fly', 'pad-set', 'tool-map', 'tool-find']));

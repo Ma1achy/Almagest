@@ -36,7 +36,7 @@ async function serve(root, patch) {
   if (servers.has(key)) return servers.get(key).resolvedUrls.local[0];
   const server = await createServer({
     root, configFile: false, envFile: false, plugins: patch ? [patched(patch)] : [], cacheDir: join(out, '.vite', String(servers.size)),
-    define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
+    define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
     server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, fs: { strict: false } }, logLevel: 'error',
   });
   servers.set(key, server);

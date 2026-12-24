@@ -54,7 +54,7 @@ for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
   const groups = [first, ...wanted.filter(p => !first.includes(p)).map(p => [p])].filter(g => g.length);
   for (const group of groups) {
     const server = await createServer({ root: job.root, configFile: false, envFile: false, plugins: [patched(rulesOf(group[0], Object.values(job.cameras)[0].flyPos), job.faintest)], cacheDir: join(out, '.vite', String(n++)),
-      define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) }, server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, fs: { strict: false } }, logLevel: 'error' });
+      define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) }, server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, fs: { strict: false } }, logLevel: 'error' });
     await server.listen();
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
     page.on('pageerror', (e) => console.error(job.id, group[0], e.message));

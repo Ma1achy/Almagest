@@ -2,7 +2,7 @@
 
 export const ABI_DIGEST = "dd397ec47f3f9a9debc33864fb6078707e1b9d03cec7b444a1d03fdb4ecf75f7";
 export const Word = {"pos": 0, "meta": 3, "scale": 4, "dust_or_neb": 7, "quat": 8, "log_amp": 12, "spec01": 13, "spec23": 14, "seed_id": 15} as const;
-export const ROSSE_RESERVED_STREAM_LIMIT = 64;
+export const RESERVED_STREAM_LIMIT = 64;
 export const STREAM_PHOTO_STELLAR = 64;
 export const STREAM_PHOTO_DUST = 65;
 export const STREAM_PHOTO_KNOTS = 66;

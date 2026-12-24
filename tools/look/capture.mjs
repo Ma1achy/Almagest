@@ -20,7 +20,7 @@ async function serve(root) {
   if (servers.has(root)) return servers.get(root).resolvedUrls.local[0];
   const server = await createServer({
     root, configFile: false, envFile: false, cacheDir: join(process.env.TMPDIR ?? out, 'vite-colour-' + process.pid + '-' + servers.size),
-    define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
+    define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
     server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error',
   });
   servers.set(root, server);

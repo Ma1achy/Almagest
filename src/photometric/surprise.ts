@@ -1,5 +1,5 @@
 import { lightOfMass, absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
-import { ALL_SCENARIOS, ROSSE_45_SCENARIOS, type GalaxyScenarioSpec } from './presets';
+import { ALL_SCENARIOS, ORIGIN_SCENARIOS, type GalaxyScenarioSpec } from './presets';
 import { drawnParams } from './census/drawn';
 import type { Galaxy } from './census/galaxy';
 import { showcase, trueDraw, type Wish } from './census/population';
@@ -80,7 +80,7 @@ export function generateSurpriseGalaxy(
   // Exclude pure calibration-only artefact exposures from base draw so Surprise always produces a rich scene.
   // An in-situ observer (the Milky Way from the Sun) or a real galaxy at its
   // measured distance is one measured galaxy, not a population draw.
-  const pool = (ROSSE_45_SCENARIOS.length > 0 ? ALL_SCENARIOS : ALL_SCENARIOS).filter(
+  const pool = (ORIGIN_SCENARIOS.length > 0 ? ALL_SCENARIOS : ALL_SCENARIOS).filter(
     (s) => s.params.subjectMode !== 'artefact' && !s.camera.pose && s.obsPatch?.distanceMpc === undefined,
   );
   const base = pool[Math.floor(r() * pool.length)] ?? pool[0]!;

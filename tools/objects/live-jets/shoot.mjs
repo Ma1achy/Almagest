@@ -11,18 +11,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { chipBrowser, softBrowser } from '../../soft-browser.mjs';
 
-// ROSSE_PKG: another checkout of the package to shoot, for comparison.
-const PKG = process.env.ROSSE_PKG ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+// ALMAGEST_PKG: another checkout of the package to shoot, for comparison.
+const PKG = process.env.ALMAGEST_PKG ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export async function open({ gpu = false, page: file = 'headless.html', width = 256, height = 256 } = {}) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'live-jets-'));
   for (const f of fs.readdirSync(PKG)) if (f !== 'node_modules' && f !== 'dist') fs.cpSync(path.join(PKG, f), path.join(work, f), { recursive: true });
   fs.symlinkSync(path.join(PKG, 'node_modules'), path.join(work, 'node_modules'));
   const ctx = path.join(work, 'src/photometric/gpu/context.ts');
   fs.writeFileSync(ctx, fs.readFileSync(ctx, 'utf8').replace('resolve(); }, 15000)', 'resolve(); }, 900000)'));
-  // ROSSE_PHASES: samples in the still picture's mean, 16 in the engine. Four are enough to judge a shape on a CPU.
-  if (process.env.ROSSE_PHASES) {
+  // ALMAGEST_PHASES: samples in the still picture's mean, 16 in the engine. Four are enough to judge a shape on a CPU.
+  if (process.env.ALMAGEST_PHASES) {
     const dv = path.join(work, 'src/photometric/dust-volume.ts');
-    fs.writeFileSync(dv, fs.readFileSync(dv, 'utf8').replace('DV_ACC_FRAMES = 16', `DV_ACC_FRAMES = ${Number(process.env.ROSSE_PHASES)}`));
+    fs.writeFileSync(dv, fs.readFileSync(dv, 'utf8').replace('DV_ACC_FRAMES = 16', `DV_ACC_FRAMES = ${Number(process.env.ALMAGEST_PHASES)}`));
   }
   const { buildAndServe } = await import(pathToFileURL(path.join(work, 'tools/perf/lib.mjs')));
   const server = await buildAndServe();

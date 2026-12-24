@@ -4,7 +4,7 @@
  * Taken when the view has settled, else every few seconds; the copy goes with the frame's own commands and is read back later, so
  * nothing waits for it.
  */
-const LONG_SIDE = 1600, EVERY_MS = 8000, KEY = 'rosse.recovery.picture';
+const LONG_SIDE = 1600, EVERY_MS = 8000, KEY = 'almagest.recovery.picture';
 const WGSL = /* wgsl */`
 @group(0) @binding(0) var source: texture_2d<f32>;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.); }

@@ -23,9 +23,9 @@ declare global {
 // continue is kept for this tab. A device the page cannot get back (Safari
 // refuses a new adapter after a loss) reloads the page and resumes from the
 // next run, at most MAX_RELOADS times; after that the partial report is kept.
-const CHECKPOINT_KEY = 'rosse.benchmark.checkpoint';
+const CHECKPOINT_KEY = 'almagest.benchmark.checkpoint';
 // The run that is drawing now. Found next on reload, it means the system ended the page during it.
-const STARTED_KEY = 'rosse.benchmark.started';
+const STARTED_KEY = 'almagest.benchmark.started';
 // One per optics mode lost, plus a second chance for the survey gate runs.
 const MAX_RELOADS = 6;
 

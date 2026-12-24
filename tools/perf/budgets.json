@@ -172,7 +172,7 @@
     "deep_field": {
       "label": "Deep field with cirrus",
       "scene": {
-        "preset": "rosse_deep_field",
+        "preset": "deep_field",
         "params": {
           "seed": 10000
         }

@@ -598,7 +598,7 @@ export function realGalaxyScenarios(
 ): GalaxyScenarioSpec[] {
   return REAL_GALAXIES.map(g => ({
     id: g.id,
-    family: 'rosse_galaxies',
+    family: 'galaxies',
     label: g.label,
     params: withMeasuredMass(base(realGalaxyStructure(g)), g.stellarMassMsun),
     camera: realGalaxyCamera(g),

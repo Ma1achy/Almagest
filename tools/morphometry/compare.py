@@ -1,4 +1,4 @@
-"""Measure paired Rosse readbacks and optionally compare with native SDSS cutouts."""
+"""Measure paired Almagest readbacks and optionally compare with native SDSS cutouts."""
 
 import argparse
 import json

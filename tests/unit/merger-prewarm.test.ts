@@ -18,7 +18,7 @@ function digest(state: ReturnType<Sim['evaluateDynamicalMerger']>) {
 
 describe('idle-time prewarm of the merger timeline', () => {
   it('resumes the integration exactly: prewarmed slices give the same timeline as one pass', async () => {
-    const params = { ...structuredClone(findScenario('rosse_merger_coalescing').params) };
+    const params = { ...structuredClone(findScenario('merger_coalescing').params) };
     const late = { ...params, mTime: 23 };
     const reference = digest((await freshSim()).evaluateDynamicalMerger(late));
     const sim = await freshSim();

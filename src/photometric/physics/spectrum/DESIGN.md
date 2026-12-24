@@ -525,7 +525,7 @@ or curve ours. C: our rule. Rows marked * are new; the rest exist.
 order; each layer normalised by its own meter; add; asinh. One band alone is
 neutral grey until a colour map is chosen. It follows the chromatic order of
 Rector et al. 2007 sec. 3.2.1, extended beyond visible light, and is labelled
-"Rosse default".
+"Almagest default".
 
 ## 13. Starlight on dust
 

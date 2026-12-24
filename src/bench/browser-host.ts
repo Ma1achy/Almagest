@@ -67,9 +67,9 @@ export class BrowserHost implements BenchHost {
   }
 
   build(): BuildRecord {
-    const src = __ROSSE_BUILD_SOURCE__;
+    const src = __ALMAGEST_BUILD_SOURCE__;
     return {
-      app: 'rosse-photoreal', version: __ROSSE_VERSION__,
+      app: 'almagest', version: __ALMAGEST_VERSION__,
       commit: src.mode === 'build' ? src.commit : null,
       dirty: src.mode === 'build' ? src.dirty : null,
       mode: src.mode, platform: 'web',

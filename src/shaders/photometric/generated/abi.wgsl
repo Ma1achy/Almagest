@@ -11,7 +11,7 @@ struct RadiativeSplat3D {
   spec23: u32,
   seed_id: u32,
 }
-const ROSSE_RESERVED_STREAM_LIMIT: u32 = 64u;
+const RESERVED_STREAM_LIMIT: u32 = 64u;
 const STREAM_PHOTO_STELLAR: u32 = 64u;
 const STREAM_PHOTO_DUST: u32 = 65u;
 const STREAM_PHOTO_KNOTS: u32 = 66u;

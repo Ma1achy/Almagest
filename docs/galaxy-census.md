@@ -10,7 +10,7 @@
 - Numbers by mass: within 0.2 dex (a factor 1.6) from 3·10⁸ to 2·10¹¹ Suns, from today to 12 billion years back.
 - Share of quiet galaxies, sizes, gas, metals, colours, bulges, bars, clumps, dust: inside the measured spread, or the gap is listed in §5 with its cause.
 - The largest gaps: small galaxies form stars too slowly 8 to 12 billion years ago (a factor 2.5 to 3.5); there are too many giants above 3·10¹¹ Suns; the smallest quiet early galaxies are twice too large.
-- The Milky Way, M31, M33, the LMC, M51 and M106 all fall inside the cloud of census galaxies of their own mass. Rosse's own real galaxies and presets are untouched.
+- The Milky Way, M31, M33, the LMC, M51 and M106 all fall inside the cloud of census galaxies of their own mass. Almagest's own real galaxies and presets are untouched.
 
 **What you will see** (branch `cloud/galaxy-census-images`). 48 random galaxies today are mostly small, blue and shapeless, with a handful of real spirals and a few smooth red ones. Ten billion years back they are smaller, brighter, clumpy and rarely red. A cluster is red and smooth, an empty region blue and spiral. One galaxy is followed from two small clumps to a gas-poor spiral.
 

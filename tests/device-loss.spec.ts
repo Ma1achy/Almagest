@@ -231,9 +231,9 @@ test('reloads and keeps the view when the browser refuses a new adapter after a 
   expect(camera.azDeg).toBeCloseTo(43, 6);
   expect(camera.inclDeg).toBeCloseTo(29, 6);
   expect(camera.zoom).toBeCloseTo(1.37, 6);
-  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('rosse.recovery.reloads')!).count)).toBe(1);
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('almagest.recovery.reloads')!).count)).toBe(1);
   // An explained loss (destroy) teaches no smaller area.
-  expect(await page.evaluate(() => localStorage.getItem('rosse.gpu.safeArea'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('almagest.gpu.safeArea'))).toBeNull();
 });
 
 test('rebuild a tracked film exposure and meter after device loss', async ({page}) => {

@@ -297,7 +297,7 @@ export function generateGalaxySplats(
   const subj = params.subjectMode ?? 'galaxy';
   const seed = params.seed >>> 0;
 
-  // Special non-galaxy Rosse calibration / star subjects ('Lone bright star' & 'Artefacts only')
+  // Special non-galaxy calibration / star subjects ('Lone bright star' & 'Artefacts only')
   if (subj === 'star' || subj === 'artefact') {
     const nStars = subj === 'star' ? 9 : 4;
     const writer = new SplatBufferWriter(nStars);

@@ -47,7 +47,7 @@ export function startInterface(): Interface {
   addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); if (digicam.told?.text !== 'Drop it here') { digicam.wake(); digicam.tell('Drop it here', 'green'); glass.ask(); } } });
   addEventListener('drop', e => { if (e.dataTransfer?.files.length) { e.preventDefault(); void take(e.dataTransfer.files[0]); } });
   void album.all().then(list => { digicam.pictures = [...digicam.pictures, ...list]; digicam.touch(); glass.ask(); }, () => {});
-  addEventListener('rosse:engine', e => {
+  addEventListener('almagest:engine', e => {
     const { state, text, act, label } = (e as CustomEvent<EngineNews>).detail;
     // While it starts or recovers there may be nothing to do but wait; a button is there when only a click can help.
     digicam.fault = act || state === 'stopped' ? { text: faultWords(text), ...(act ? { retry: act, label } : {}) } : null;

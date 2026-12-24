@@ -31,7 +31,7 @@ export const SCENES: readonly BenchScene[] = [
   {id: 'i60', group: 'outside', preset: 'milky_way', path: 'i60'},
   {id: 'face', group: 'outside', preset: 'milky_way', path: 'face'},
   {id: 'antennae', group: 'multi', preset: 'antennae_merger', path: 'antennae_merger'},
-  {id: 'minor', group: 'multi', preset: 'rosse_merger_minor', path: 'rosse_merger_minor'},
+  {id: 'minor', group: 'multi', preset: 'merger_minor', path: 'merger_minor'},
   {id: 'triple', group: 'multi', preset: 'spiral', path: 'triple', placements: true},
 ];
 

@@ -229,7 +229,7 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
   });
 
   it('zero companion force: every flow map is the identity to round-off (J = I, D = 0)', () => {
-    for (const id of ['antennae_merger', 'rosse_merger_parallel_tails', 'rosse_merger_minor']) {
+    for (const id of ['antennae_merger', 'merger_parallel_tails', 'merger_minor']) {
       const p = findScenario(id).params;
       for (const mTime of [4, 10, 18]) {
         const st = evaluateDynamicalMerger({ ...p, mTime }, { isolate: true });

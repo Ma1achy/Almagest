@@ -372,10 +372,10 @@ test('keeps the lane edge toward the centre as continuous as its column', async 
       await window.__galaxyRenderer!.waitForGpuIdle();
     });
     const png = await page.locator('#galaxy-canvas').screenshot();
-    if (process.env.ROSSE_CLIFF_DUMP) {
+    if (process.env.ALMAGEST_CLIFF_DUMP) {
       const { writeFileSync } = await import('node:fs');
-      writeFileSync(`${process.env.ROSSE_CLIFF_DUMP}/${name}.png`, png);
-      writeFileSync(`${process.env.ROSSE_CLIFF_DUMP}/${name}.tau.json`, JSON.stringify(tau));
+      writeFileSync(`${process.env.ALMAGEST_CLIFF_DUMP}/${name}.png`, png);
+      writeFileSync(`${process.env.ALMAGEST_CLIFF_DUMP}/${name}.tau.json`, JSON.stringify(tau));
     }
     views[name] = await page.evaluate(async ({ data, tau, width, height }) => {
       const image = new Image();

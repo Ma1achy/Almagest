@@ -17,5 +17,5 @@ export function installErrorReporting(): void {
   });
 }
 /** The build, so that a report can name it. */
-export const buildName = () => __ROSSE_BUILD_SOURCE__.mode === 'build'
-  ? (__ROSSE_BUILD_SOURCE__.commit?.slice(0, 7) ?? 'unknown') + (__ROSSE_BUILD_SOURCE__.dirty ? ' and changes' : '') : 'Development';
+export const buildName = () => __ALMAGEST_BUILD_SOURCE__.mode === 'build'
+  ? (__ALMAGEST_BUILD_SOURCE__.commit?.slice(0, 7) ?? 'unknown') + (__ALMAGEST_BUILD_SOURCE__.dirty ? ' and changes' : '') : 'Development';

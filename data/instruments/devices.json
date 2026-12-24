@@ -1,6 +1,6 @@
 {
   "status": "unverified",
-  "note": "Rosse fallback settings and representative choices. Registry fields override base values. See registry.existing_registry_checks for cited ranges and derived estimates.",
+  "note": "Almagest fallback settings and representative choices. Registry fields override base values. See registry.existing_registry_checks for cited ranges and derived estimates.",
   "bases": {
     "alexa65": {
       "source": "ARRI Rental ALEXA 65, A3X, 6560 × 3100. Prime 65 50 mm. UNVERIFIED f/2.8, QE, gain, dark and dual-gain equivalent well/read pair (~14.3 stops).",

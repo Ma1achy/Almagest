@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); I = ctypes.c_int64; F = ctype
 
 
 def build(name='flow'):
-    src = os.path.join(HERE, name + '.cpp'); h = hashlib.sha1(pathlib.Path(src).read_bytes()).hexdigest()[:12]; d = os.path.join(tempfile.gettempdir(), 'rosse-jets-%d' % os.getuid()); os.makedirs(d, mode=0o700, exist_ok=True); so = os.path.join(d, name + h + '.so')
+    src = os.path.join(HERE, name + '.cpp'); h = hashlib.sha1(pathlib.Path(src).read_bytes()).hexdigest()[:12]; d = os.path.join(tempfile.gettempdir(), 'almagest-jets-%d' % os.getuid()); os.makedirs(d, mode=0o700, exist_ok=True); so = os.path.join(d, name + h + '.so')
     if not os.path.exists(so):
         t = so + str(os.getpid()); subprocess.run([os.environ.get('CXX', 'c++'), '-O3', '-march=native', '-ffast-math', '-fopenmp-simd', *(['-mprefer-vector-width=512'] if platform.machine() == 'x86_64' else []), '-std=c++17', '-shared', '-fPIC', '-pthread', src, '-o', t], check=True); os.replace(t, so)
     return ctypes.CDLL(so)

@@ -1,4 +1,4 @@
-# Rosse photoreal
+# The engine
 
 A procedural, physically based galaxy renderer for the browser (WebGPU). It is built to match real observational data and images: what a survey, a telescope, a film camera or an eye would record of a galaxy seen from outside, edge-on or from inside its disc.
 
@@ -7,9 +7,7 @@ A procedural, physically based galaxy renderer for the browser (WebGPU). It is b
 - A physical camera, telescope, detector and film model turns the linear scene into an image.
 - The architecture leaves room for optional neural components later. None exist yet.
 
-The repository root (`src/`, `docs/adr/`, `README.md`) is the original hand-drawn ink-and-chalk Rosse engine. This directory is a separate engine with its own package and build.
-
-**Historical names.** The engine started as a Gaussian-splat renderer for Galaxy-JEPA's Stage S0. The branch `feat/photoreal-splats`, the package name `@galaxy-jepa/splat-web`, the `test:parity` script, and `splat-*` file and symbol names date from then. They are identifiers and are kept as they are.
+**Historical names.** The engine started as a Gaussian-splat renderer for Galaxy-JEPA's Stage S0. The `test:parity` script and the `splat-*` file and symbol names date from then.
 
 ## Pipeline
 
@@ -66,13 +64,9 @@ npm run perf:gate                       # same, gated against tools/perf/baselin
 npm run perf:observe                    # frame budget for the launch view and flight
 ```
 
-The perf tools need `GALAXY_GPU_LOCK` (or `--gpu-lock DIR`; `--no-lock` is stamped into the results). See [tools/perf/observe.md](../tools/perf/observe.md). A motion harness (`tests/motion.spec.ts`) is on branch `perf/interactive` and an in-app benchmark is in progress on `feat/benchmark`; neither is on `feat/photoreal-splats` yet.
+The perf tools need `GALAXY_GPU_LOCK` (or `--gpu-lock DIR`; `--no-lock` is stamped into the results). See [tools/perf/observe.md](../tools/perf/observe.md).
 
-Deploy: [.github/workflows/photoreal.yml](.github/workflows/photoreal.yml) runs on every push to `feat/photoreal-splats` that touches `photoreal/`. It runs `typecheck`, `validate:wgsl` and `test:unit`, builds with `PHOTOREAL_BASE=/Rosse/` and publishes to GitHub Pages. Playwright suites do not run in CI; run them locally first. Before pushing, run Galaxy-JEPA's credential check over the outgoing commits from this checkout (`$JEPA` is a Galaxy-JEPA checkout):
-
-```sh
-"$JEPA/.venv/bin/python" "$JEPA/tools/credential_check.py" --env "$JEPA/.env" origin/feat/photoreal-splats..HEAD
-```
+Checks and page: [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs `typecheck` and `validate:wgsl` on every push to `main` and on pull requests. A push to `main` also builds the engine and publishes it with the front page. The unit tests and the Playwright suites do not run there; run them first.
 
 Galaxy-JEPA's realism tools render this package: `tools/realism_loop/golden.py check --web-root <this directory>` for the golden scenes, and `GALAXY_WEB_ROOT=<this directory>` for `loop.py render` batches.
 

@@ -334,8 +334,8 @@ export class RendererSession {
     this.markDirty();
   }
 
-  applyPreset(idOrRosseName: string | CorePresetId): void {
-    const sc = findScenario(idOrRosseName);
+  applyPreset(idOrName: string | CorePresetId): void {
+    const sc = findScenario(idOrName);
     this.applyScenarioSpec(sc.params, sc.camera, sc.obsPatch, sc.id);
   }
 

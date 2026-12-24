@@ -9,7 +9,7 @@ import { mayStart } from './gpu-safe/guard.mjs';
 
 export default async function startPreview() {
   mayStart(); // these tests draw on the graphics chip
-  const outDir = await mkdtemp(join(tmpdir(), 'rosse-preview-'));
+  const outDir = await mkdtemp(join(tmpdir(), 'almagest-preview-'));
   const config = {
     configLoader: 'runner',
     logLevel: 'error',
@@ -34,7 +34,7 @@ export default async function startPreview() {
   try {
     await build(config);
     server = await preview({ ...config, preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } });
-    process.env.ROSSE_TEST_URL = server.resolvedUrls.local[0];
+    process.env.ALMAGEST_TEST_URL = server.resolvedUrls.local[0];
     return cleanup;
   } catch (error) {
     await cleanup();

@@ -9,7 +9,7 @@ const [root, tmp] = process.argv.slice(2);
 const jobs = JSON.parse(readFileSync(join(tmp, 'jobs.json')));
 const server = await createServer({
   root, configFile: false, envFile: false, cacheDir: join(tmp, 'vite'),
-  define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({mode:'development'}) },
+  define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({mode:'development'}) },
   server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false },
 });
 let browser;

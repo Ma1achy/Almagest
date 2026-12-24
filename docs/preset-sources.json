@@ -6,7 +6,7 @@
   },
   "settings": ["nStellar", "nDustEmit", "nFgStars", "photometricLit", "scaffoldOnly", "unrestricted", "qualityTier", "seed"],
   "heldOutNumbers": [628, 891, 1300, 2403, 3031, 3034, 3351, 4321, 4594, 4676, 4736, 5055, 5236, 5457, 5474, 5907],
-  "seedsOfHeldOutNumbers": {"presets": ["barred", "edge_on", "spiral"], "scenarios": ["barred", "edge_on", "rosse_hand_drawn_arms", "rosse_layered_ring_ghost", "rosse_merger_parallel_tails", "rosse_stellar_populations", "rosse_stellar_streams", "spiral"]},
+  "seedsOfHeldOutNumbers": {"presets": ["barred", "edge_on", "spiral"], "scenarios": ["barred", "edge_on", "hand_drawn_arms", "layered_ring_ghost", "merger_parallel_tails", "spiral", "stellar_populations", "stellar_streams"]},
   "presets": {
     "spiral": {
       "bulge": [0.13, "S4G NGC 4254"],
@@ -440,7 +440,7 @@
       "armStrength": [0.58, "unknown"],
       "bulge": [0.14, "unknown"]
     },
-    "rosse_hand_drawn_arms": {
+    "hand_drawn_arms": {
       "arms": [3, "unknown"],
       "pitchDeg": [14, "unknown"],
       "armStrength": [0.9, "unknown"],
@@ -450,7 +450,7 @@
       "dust": [0.78, "unknown"],
       "knots": [0.58, "unknown"]
     },
-    "rosse_tightly_wound": {
+    "tightly_wound": {
       "arms": [3, "unknown"],
       "pitchDeg": [9, "unknown"],
       "armWidth": [0.24, "unknown"],
@@ -461,7 +461,7 @@
       "dust": [0.58, "unknown"],
       "knots": [0.48, "unknown"]
     },
-    "rosse_loose_open_arms": {
+    "loose_open_arms": {
       "arms": [2, "unknown"],
       "pitchDeg": [36, "unknown"],
       "armWidth": [0.3, "unknown"],
@@ -472,7 +472,7 @@
       "dust": [0.66, "unknown"],
       "knots": [0.88, "unknown"]
     },
-    "rosse_ringed": {
+    "ringed": {
       "arms": [0, "unknown"],
       "armStrength": [0, "unknown"],
       "ring": [0.92, "unknown"],
@@ -485,7 +485,7 @@
       "dust": [0.38, "unknown"],
       "knots": [0.52, "unknown"]
     },
-    "rosse_disc_no_arms": {
+    "disc_no_arms": {
       "arms": [0, "unknown"],
       "armStrength": [0, "unknown"],
       "bulge": [0.44, "unknown"],
@@ -504,7 +504,7 @@
       "halo": [0, "unknown"],
       "gcSwarm": [0.85, "unknown"]
     },
-    "rosse_cigar_shaped": {
+    "cigar_shaped": {
       "bulgeFlat": [0.36, "unknown"],
       "prolate": [true, "unknown"],
       "boxyA4": [0.035, "unknown"],
@@ -519,7 +519,7 @@
       "bpPseudobulge": [0.72, "unknown"],
       "warpStrength": [0.38, "unknown"]
     },
-    "rosse_merger_parallel_tails": {
+    "merger_parallel_tails": {
       "mergerMassRatio": [0.92, "unknown"],
       "mPeri": [1.05, "unknown"],
       "mStage": [2.35, "unknown"],
@@ -543,7 +543,7 @@
       "mEcc": [0.98, "unknown"],
       "mFriction": [0.36, "unknown"]
     },
-    "rosse_merger_minor": {
+    "merger_minor": {
       "mergerMassRatio": [0.18, "unknown"],
       "mPeri": [1.02, "unknown"],
       "mStage": [2.15, "unknown"],
@@ -555,7 +555,7 @@
       "mEcc": [0.64, "unknown"],
       "mFriction": [0.42, "unknown"]
     },
-    "rosse_merger_spiral_elliptical": {
+    "merger_spiral_elliptical": {
       "mergerMassRatio": [0.72, "unknown"],
       "mPeri": [1.02, "unknown"],
       "mStage": [2.25, "unknown"],
@@ -570,7 +570,7 @@
       "mEcc": [0.94, "unknown"],
       "mFriction": [0.38, "unknown"]
     },
-    "rosse_merger_dry": {
+    "merger_dry": {
       "mergerMassRatio": [0.82, "unknown"],
       "mPeri": [0.92, "unknown"],
       "mStage": [2.45, "unknown"],
@@ -584,7 +584,7 @@
       "bulge": [0.9, "unknown"],
       "gcSwarm": [0.75, "unknown"]
     },
-    "rosse_merger_polar": {
+    "merger_polar": {
       "mergerMassRatio": [0.55, "unknown"],
       "mPeri": [0.96, "unknown"],
       "mStage": [2.05, "unknown"],
@@ -597,7 +597,7 @@
       "mEcc": [0.94, "unknown"],
       "mFriction": [0.36, "unknown"]
     },
-    "rosse_merger_three_arm": {
+    "merger_three_arm": {
       "mergerMassRatio": [0.9, "unknown"],
       "mPeri": [1.15, "unknown"],
       "mStage": [2, "unknown"],
@@ -611,7 +611,7 @@
       "mEcc": [0.96, "unknown"],
       "mFriction": [0.34, "unknown"]
     },
-    "rosse_merger_coalescing": {
+    "merger_coalescing": {
       "mergerMassRatio": [0.84, "unknown"],
       "mPeri": [0.95, "unknown"],
       "mStage": [5.65, "unknown"],
@@ -623,7 +623,7 @@
       "mEcc": [0.94, "unknown"],
       "mFriction": [0.68, "unknown"]
     },
-    "rosse_sketches_torn_apart": {
+    "sketches_torn_apart": {
       "mergerMassRatio": [0.92, "unknown"],
       "mPeri": [0.92, "unknown"],
       "mStage": [3.15, "unknown"],
@@ -641,13 +641,13 @@
       "sersicN": [4, "unknown"],
       "bulgeSize": [0.58, "unknown"]
     },
-    "rosse_lens_einstein_cross": {
+    "lens_einstein_cross": {
       "bulgeFlat": [0.72, "unknown"],
       "sersicN": [4, "unknown"],
       "bulgeSize": [0.54, "unknown"],
       "mTime": [10, "unknown"]
     },
-    "rosse_lens_cluster": {
+    "lens_cluster": {
       "bulgeFlat": [0.74, "unknown"],
       "sersicN": [5, "unknown"],
       "bulgeSize": [0.72, "unknown"],
@@ -655,83 +655,83 @@
       "halo": [0.3, "unknown"],
       "gcSwarm": [0.95, "unknown"]
     },
-    "rosse_lens_double_ring": {
+    "lens_double_ring": {
       "bulgeFlat": [0.9, "unknown"],
       "sersicN": [4, "unknown"],
       "bulgeSize": [0.56, "unknown"]
     },
-    "rosse_lens_giant_arc": {
+    "lens_giant_arc": {
       "bulgeFlat": [0.75, "unknown"],
       "sersicN": [4.1, "unknown"],
       "bulgeSize": [0.58, "unknown"]
     },
-    "rosse_lens_quad": {
+    "lens_quad": {
       "bulgeFlat": [0.68, "unknown"],
       "sersicN": [4, "unknown"],
       "bulgeSize": [0.52, "unknown"]
     },
-    "rosse_sketch_lensed": {
+    "sketch_lensed": {
       "bulgeFlat": [0.8, "unknown"],
       "sersicN": [4, "unknown"],
       "bulgeSize": [0.54, "unknown"]
     },
-    "rosse_layered_star_beside": {
+    "layered_star_beside": {
       "arms": [2, "unknown"],
       "pitchDeg": [16, "unknown"],
       "armStrength": [0.82, "unknown"],
       "bar": [0, "unknown"]
     },
-    "rosse_layered_barred_trail": {
+    "layered_barred_trail": {
       "arms": [2, "unknown"],
       "pitchDeg": [20, "unknown"],
       "bar": [0.84, "unknown"],
       "barLen": [1.12, "unknown"],
       "bpPseudobulge": [0.55, "unknown"]
     },
-    "rosse_layered_edge_star": {
+    "layered_edge_star": {
       "arms": [2, "unknown"],
       "bulge": [0.28, "unknown"],
       "thick": [0.09, "unknown"],
       "dust": [0.96, "unknown"]
     },
-    "rosse_layered_lensed_merger": {
+    "layered_lensed_merger": {
       "mType1": ["spiral", "unknown"],
       "mType2": ["elliptical", "unknown"],
       "mergerMassRatio": [0.75, "unknown"],
       "mStage": [1.5, "unknown"],
       "mPeri": [1.05, "unknown"]
     },
-    "rosse_layered_ring_ghost": {
+    "layered_ring_ghost": {
       "arms": [2, "unknown"],
       "ring": [0.76, "unknown"],
       "ringR": [1.38, "unknown"],
       "bar": [0.42, "unknown"],
       "barLen": [0.95, "unknown"]
     },
-    "rosse_star_bright": {
+    "star_bright": {
       "subjectMode": ["star", "unknown"],
       "starSubjectBright": [1.05, "unknown"]
     },
-    "rosse_star_faint": {
+    "star_faint": {
       "subjectMode": ["star", "unknown"],
       "starSubjectBright": [0.24, "unknown"]
     },
-    "rosse_artefact_trail": {
+    "artefact_trail": {
       "subjectMode": ["artefact", "unknown"]
     },
-    "rosse_artefact_ghost": {
+    "artefact_ghost": {
       "subjectMode": ["artefact", "unknown"]
     },
-    "rosse_artefact_cosmic": {
+    "artefact_cosmic": {
       "subjectMode": ["artefact", "unknown"]
     },
-    "rosse_deep_field": {
+    "deep_field": {
       "bulgeFlat": [0.82, "unknown"],
       "sersicN": [4.2, "unknown"],
       "bulgeSize": [0.48, "unknown"],
       "halo": [0.24, "unknown"]
     },
-    "rosse_radio_jet": {
+    "radio_jet": {
       "bulgeFlat": [0.9, "unknown"],
       "sersicN": [4.3, "unknown"],
       "bulgeSize": [0.62, "unknown"],
@@ -741,7 +741,7 @@
       "agnStrength": [0.42, "unknown"],
       "gcSwarm": [0.92, "unknown"]
     },
-    "rosse_stellar_streams": {
+    "stellar_streams": {
       "bulgeFlat": [0.84, "unknown"],
       "sersicN": [3.6, "unknown"],
       "bulgeSize": [0.52, "unknown"],
@@ -749,7 +749,7 @@
       "streamCount": [2, "unknown"],
       "gcSwarm": [0.6, "unknown"]
     },
-    "rosse_dusty_spiral": {
+    "dusty_spiral": {
       "arms": [2, "unknown"],
       "pitchDeg": [20, "unknown"],
       "armStrength": [0.85, "unknown"],
@@ -757,7 +757,7 @@
       "knots": [0.88, "unknown"],
       "bulge": [0.24, "unknown"]
     },
-    "rosse_hand_wobble": {
+    "hand_wobble": {
       "arms": [3, "unknown"],
       "pitchDeg": [22, "unknown"],
       "vary": [1.15, "unknown"],
@@ -777,7 +777,7 @@
       "streamCount": [1, "unknown"],
       "gcSwarm": [0.55, "unknown"]
     },
-    "rosse_plates_slipped": {
+    "plates_slipped": {
       "arms": [2, "unknown"],
       "pitchDeg": [20, "unknown"],
       "outerTail": [0.85, "unknown"],
@@ -785,7 +785,7 @@
       "lopsidedM1": [0.3, "unknown"],
       "warpStrength": [0.35, "unknown"]
     },
-    "rosse_stellar_populations": {
+    "stellar_populations": {
       "arms": [2, "unknown"],
       "pitchDeg": [22, "unknown"],
       "bulge": [0.28, "unknown"],

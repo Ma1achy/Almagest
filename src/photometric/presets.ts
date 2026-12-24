@@ -14,19 +14,19 @@ import {
 } from './milky-way';
 
 export type ScenarioFamilyId =
-  | 'rosse_galaxies'
-  | 'rosse_mergers'
-  | 'rosse_lenses'
-  | 'rosse_layered'
-  | 'rosse_stars_artefacts'
-  | 'rosse_creative'
+  | 'galaxies'
+  | 'mergers'
+  | 'lenses'
+  | 'layered'
+  | 'stars_artefacts'
+  | 'creative'
   | 'tng50_benchmarks'
   | 'gz2_archetypes';
 
 export interface GalaxyScenarioSpec {
   id: string;
-  /** Exact canonical Rosse preset name (for all 45 Ma1achy/Rosse scenarios) or TNG50/GZ2 title. */
-  rosseName?: string;
+  /** The name of the scenario in Ma1achy/Rosse, for the 45 that come from there, or its TNG50/GZ2 title. */
+  originName?: string;
   family: ScenarioFamilyId;
   label: string;
   params: ProceduralGalaxyParams;
@@ -114,7 +114,7 @@ function milkyWayParams(): ProceduralGalaxyParams {
 
 const MILKY_WAY_SCENARIO: GalaxyScenarioSpec = {
   id: MILKY_WAY_SCENARIO_ID,
-  family: 'rosse_galaxies',
+  family: 'galaxies',
   label: 'Milky Way · from the Sun',
   params: milkyWayParams(),
   camera: { ...MILKY_WAY_OUTSIDE, pose: sunPose(0, 0) },
@@ -132,16 +132,16 @@ export const SCENARIO_BY_ID: ReadonlyMap<string, GalaxyScenarioSpec> = new Map(
   ALL_SCENARIOS.map((s) => [s.id, s]),
 );
 
-export const ROSSE_45_SCENARIOS: readonly GalaxyScenarioSpec[] = ALL_SCENARIOS.filter(
-  (s) => s.rosseName !== undefined,
+export const ORIGIN_SCENARIOS: readonly GalaxyScenarioSpec[] = ALL_SCENARIOS.filter(
+  (s) => s.originName !== undefined,
 );
 
-export function findScenario(idOrRosseName: string | CorePresetId): GalaxyScenarioSpec {
-  const byId = SCENARIO_BY_ID.get(idOrRosseName);
+export function findScenario(idOrName: string | CorePresetId): GalaxyScenarioSpec {
+  const byId = SCENARIO_BY_ID.get(idOrName);
   if (byId) return byId;
-  const byRosse = ALL_SCENARIOS.find((s) => s.rosseName === idOrRosseName);
-  if (byRosse) return byRosse;
-  const norm = idOrRosseName.trim().toLowerCase();
+  const byName = ALL_SCENARIOS.find((s) => s.originName === idOrName);
+  if (byName) return byName;
+  const norm = idOrName.trim().toLowerCase();
   const aliasId = SCENARIO_ALIASES[norm];
   if (aliasId) {
     const byAlias = SCENARIO_BY_ID.get(aliasId);
@@ -150,8 +150,8 @@ export function findScenario(idOrRosseName: string | CorePresetId): GalaxyScenar
   const byCaseInsensitive = ALL_SCENARIOS.find(
     (s) =>
       s.id.toLowerCase() === norm ||
-      s.rosseName?.toLowerCase() === norm ||
-      s.rosseName?.toLowerCase().startsWith(norm) ||
+      s.originName?.toLowerCase() === norm ||
+      s.originName?.toLowerCase().startsWith(norm) ||
       LEGACY_SCENARIO_NAMES[s.id]?.startsWith(norm),
   );
   if (byCaseInsensitive) return byCaseInsensitive;

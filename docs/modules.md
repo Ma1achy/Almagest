@@ -1,4 +1,4 @@
-# One module shape for everything in Rosse
+# One module shape for everything in Almagest
 
 Status: 24 December 2026, design, no code changed. It fits `universe-architecture.md` (one scene, addresses, one error knob, steps U0 to U12) and `planet-architecture.md`. COUNTED = from code; TARGET and ESTIMATE are not measured.
 

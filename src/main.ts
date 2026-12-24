@@ -10,5 +10,5 @@ const ui = startInterface();
 import('./app/boot').then(({ boot }) => boot(ui)).catch((error: unknown) => {
   console.error('The engine did not start', error);
   const detail: EngineNews = { state: 'stopped', text: error instanceof Error ? error.message : String(error), act: () => location.reload(), label: 'Reload' };
-  dispatchEvent(new CustomEvent('rosse:engine', { detail }));
+  dispatchEvent(new CustomEvent('almagest:engine', { detail }));
 });

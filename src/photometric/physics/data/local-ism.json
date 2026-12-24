@@ -1,5 +1,5 @@
 {
-  "schema": "rosse-physics-v1",
+  "schema": "almagest-physics-v1",
   "about": "The Sun's neighbourhood: the Local Bubble cavity the dust march carves around the Sun, and the nearby cloud complexes that dominate the sky's dust above |b| ~ 5 deg (subsystems/local-ism.ts).",
   "cavity": {
     "radiusPc": 110,

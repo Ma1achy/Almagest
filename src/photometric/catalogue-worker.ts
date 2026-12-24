@@ -128,7 +128,7 @@ function prewarm(params: ProceduralGalaxyParams) {
 
 // Reuse the same module URL so the browser only downloads one copy of
 // the emitter tables. A named child never creates another worker.
-const childName = 'rosse-companion';
+const childName = 'almagest-companion';
 if (self.name === childName) {
   self.onmessage = ({ data }: MessageEvent<CompanionJob | StarJob>) => {
     if ('ctx' in data) {

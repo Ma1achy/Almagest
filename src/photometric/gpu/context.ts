@@ -8,12 +8,12 @@ import { deviceMemoryBudget } from './memory-budget';
 
 export type Status = (message: string, act?: () => void, label?: string) => void;
 /**
- * For an interface: what the engine is doing, in one word and one short sentence. Sent as the window event `rosse:engine` whenever either
+ * For an interface: what the engine is doing, in one word and one short sentence. Sent as the window event `almagest:engine` whenever either
  * changes, and kept in `GpuContext.engine` for who comes later. `act` is there when only a click can help; `label` names it.
  */
 export type EngineState = 'starting' | 'running' | 'recovering' | 'stopped';
 export interface EngineNews { state: EngineState; text: string; act?: () => void; label?: string }
-export const ENGINE_EVENT = 'rosse:engine';
+export const ENGINE_EVENT = 'almagest:engine';
 export type Phase = 'starting' | 'ready' | 'reconnecting' | 'failed' | 'closed';
 export type Fault = 'unknown' | 'destroy' | 'adapter' | 'fallback' | 'limits' | 'pipeline' |
   'canvas' | 'hdr' | 'oom' | 'heap' | 'map' | 'slow';
@@ -266,7 +266,7 @@ export class GpuContext {
     private readonly status: Status,
     readonly notice: (message: string) => void,
     // Set by the golden harness at build time, before the first app or headless frame.
-    readonly captureMode = import.meta.env.VITE_ROSSE_CAPTURE === '1',
+    readonly captureMode = import.meta.env.VITE_ALMAGEST_CAPTURE === '1',
   ) {}
 
   get telemetry() {

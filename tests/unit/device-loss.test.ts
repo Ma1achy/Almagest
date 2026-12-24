@@ -310,7 +310,7 @@ it('preserves packed integer fields when suppressing a non-finite splat', () => 
 });
 
 it('waits for consecutive slow capture frames but reports real device loss across recovery', async () => {
-  vi.stubEnv('VITE_ROSSE_CAPTURE', '1');
+  vi.stubEnv('VITE_ALMAGEST_CAPTURE', '1');
   expect(defaultSessionState(512, 512, 'spiral').obs.freezeDetectorNoise).toBe(true);
   const {owner, adapters} = harness();
   await owner.connect();
@@ -372,7 +372,7 @@ it('reports the catalogue sent to readback and warns about caps even at tier zer
 });
 
 it.each([false,true])('responds to sustained batched fences without losing the device (capture=%s)', async capture => {
-  vi.stubEnv('VITE_ROSSE_CAPTURE', capture ? '1' : '0');
+  vi.stubEnv('VITE_ALMAGEST_CAPTURE', capture ? '1' : '0');
   const {owner} = harness();
   await owner.connect();
   const lease = owner.lease;

@@ -436,7 +436,7 @@ export class DustVolume {
   private pagesReady(): boolean {
     if (this.closurePipes) return true;
     if (this.ksPipes && this.vt) this.pagesAsked ??= closurePipes(this.device!, { code: this.closureCode.march, readCode: this.closureCode.read, marchLayout: this.marchLayout!, vtLayout: this.vt.layout })
-      .then(p => { this.closurePipes = p; globalThis.dispatchEvent?.(new Event('rosse:vt-ready')); this.onReady?.(); }, (e: unknown) => console.error('The pages of the dust march did not compile; every camera marches.', e));
+      .then(p => { this.closurePipes = p; globalThis.dispatchEvent?.(new Event('almagest:vt-ready')); this.onReady?.(); }, (e: unknown) => console.error('The pages of the dust march did not compile; every camera marches.', e));
     return false;
   }
   private pagesAsked?: Promise<void>;
@@ -580,7 +580,7 @@ export class DustVolume {
       this.tileReady = true;
       // Redraw on arrival: an idle on-demand view would otherwise keep the flat field.
       (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady = true;
-      globalThis.dispatchEvent?.(new Event('rosse:dust-field-ready'));
+      globalThis.dispatchEvent?.(new Event('almagest:dust-field-ready'));
       this.onReady?.();
     }).catch(e => console.error('Dust noise table not loaded, dust stays flat:', e));
     return made;
@@ -599,7 +599,7 @@ export class DustVolume {
       const [classify, prim, main] = await Promise.all([pipe('ks_classify', this.ksBandLayout!), pipe('ks_prim', this.ksBandLayout!), pipe('main', this.bandLayout!)]);
       this.flowPipes = { classify, prim, main };
       this.flows.marchReady = true;
-      globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
+      globalThis.dispatchEvent?.(new Event('almagest:vt-ready'));
     })().catch((e: unknown) => console.error('The march for stored flows did not compile; they stay points.', e));
   }
 
@@ -797,7 +797,7 @@ export class DustVolume {
     if (!this.vt) {
       this.vt = new VtHost(dev, this.tile!, turbulence, repeat, this.flows, layout => this.makeMarch(layout));
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
-      this.vt.onReady = () => { globalThis.dispatchEvent?.(new Event('rosse:vt-ready')); this.onReady?.(); };
+      this.vt.onReady = () => { globalThis.dispatchEvent?.(new Event('almagest:vt-ready')); this.onReady?.(); };
       this.vt.setOrigin(this.origin);
       if (this.pendingScene) this.vt.setScene(this.pendingScene);
     }
@@ -881,7 +881,7 @@ export class DustVolume {
     const dev = this.device!, layouts = [this.marchLayout!, this.vt!.layout, this.bandLayout!];
     return this.frontAsked ??= computePipeline(dev, 'layer front', { label: 'layer front', layout: dev.createPipelineLayout({ bindGroupLayouts: layouts }),
       compute: { module: dev.createShaderModule({ code: `${this.marchCode}\n${this.frontCode}`, label: 'layer front' }), entryPoint: 'layer_front' } })
-      .then(p => { this.frontPipe = p; globalThis.dispatchEvent?.(new Event('rosse:vt-ready')); this.onReady?.(); }, (e: unknown) => console.error('The layer in front of the star system did not compile.', e));
+      .then(p => { this.frontPipe = p; globalThis.dispatchEvent?.(new Event('almagest:vt-ready')); this.onReady?.(); }, (e: unknown) => console.error('The layer in front of the star system did not compile.', e));
   }
 
   private marchBindGroup(layout: GPUBindGroupLayout, acc: GPUBuffer, out: GPUTextureView[], prev: Plane[],

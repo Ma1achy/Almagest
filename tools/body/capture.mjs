@@ -32,7 +32,7 @@ const here = fileURLToPath(new URL('../..', import.meta.url)), servers = new Map
 async function serve(root) {
   if (!servers.has(root)) {
     const server = await createServer({ root, configFile: false, envFile: false, plugins: [handMarch()], cacheDir: join(out, `vite-${process.pid}-${servers.size}`),
-      define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
+      define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
       server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
     await server.listen();
     servers.set(root, server);

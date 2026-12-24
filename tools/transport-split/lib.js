@@ -20,7 +20,7 @@ function grab() {
   return ctx2.getImageData(0, 0, copy.width, copy.height).data;
 }
 async function scene(id, survey) {
-  const s = scen.SCENES.find(s => s.id === id) ?? { id, preset: id.startsWith('antennae') ? 'antennae_merger' : id.startsWith('rosse_') ? id.replace(/-[AB]$/, '') : 'milky_way', path: id };
+  const s = scen.SCENES.find(s => s.id === id) ?? { id, preset: id.startsWith('antennae') ? 'antennae_merger' : /^merger_|-[AB]$/.test(id) ? id.replace(/-[AB]$/, '') : 'milky_way', path: id };
   v.setPreset(s.preset);
   if (s.placements) v.setParams({ placements: mp.placements });
   if (survey) v.setSurveyPreset(survey);

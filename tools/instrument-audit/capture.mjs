@@ -17,7 +17,7 @@ mkdirSync(out, { recursive: true });
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const server = await createServer({
   root, configFile: false, envFile: false, cacheDir: join(out, 'vite'),
-  define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
+  define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
   server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false },
 });
 let browser;

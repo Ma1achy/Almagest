@@ -6,7 +6,7 @@ import { starLayerFace } from '../../src/photometric/physics/stellar-layers';
 import { NearGroups } from '../../src/photometric/subsystems/near-groups';
 
 // The frame works on contexts a worker sent: plain data, no methods. One throw there drops the graphics device.
-it.each(['rosse_star_bright', 'rosse_artefact_trail', 'gz2_merger', 'rosse_layered_lensed_merger', 'rosse_deep_field', 'jellyfish_rps'])('draws %s from the worker\'s copy', (id) => {
+it.each(['star_bright', 'artefact_trail', 'gz2_merger', 'layered_lensed_merger', 'deep_field', 'jellyfish_rps'])('draws %s from the worker\'s copy', (id) => {
   const scene = generateProceduralSplats(ALL_SCENARIOS.find(s => s.id === id)!.params);
   for (const ctx of [scene.structureCtx, ...(scene.galaxies ?? []).map(g => g.ctx)]) {
     const copy = structuredClone(ctx);

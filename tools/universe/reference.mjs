@@ -30,7 +30,7 @@ export const POSES = {
   'outside-triple': { preset: 'spiral', path: 'triple', placements: true },
   'edge-on': { preset: 'milky_way', path: 'edge' },
   'merger-major': { preset: 'antennae_merger', path: 'antennae_merger' },
-  'merger-inside': { preset: 'rosse_merger_minor', path: 'rosse_merger_minor-A' },
+  'merger-inside': { preset: 'merger_minor', path: 'merger_minor-A' },
   m31: { preset: 'real_m31' },
   m33: { preset: 'real_m33' },
   lmc: { preset: 'real_lmc' },
@@ -55,7 +55,7 @@ const noise = (seed) => ({ name: 'noise-seed', enforce: 'pre', transform(code, i
 const servers = [];
 async function serve(seed) {
   const server = await createServer({ root, configFile: false, envFile: false, plugins: [noise(seed)], cacheDir: join(process.env.TMPDIR ?? tmpdir(), `vite-reference-${process.pid}-${seed}`),
-    define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
+    define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
     server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
   servers.push(server); await server.listen();
   return server.resolvedUrls.local[0];

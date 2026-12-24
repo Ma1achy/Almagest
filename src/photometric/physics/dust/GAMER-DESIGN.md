@@ -1,4 +1,4 @@
-# GAMER dust in Rosse: design (2026-12-16)
+# GAMER dust in Almagest: design (2026-12-16)
 
 **Superseded in part.** Each band now has two sums and peaks on lines, T = (floor² + z1² + z2²)^(-α/2); finer bands are read at a shifted place. See gamer.ts and section 14 of physics/spectrum/DESIGN.md. The text below describes the earlier single sum.
 

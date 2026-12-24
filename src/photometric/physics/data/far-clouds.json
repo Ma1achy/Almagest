@@ -1,4 +1,4 @@
-{"schema": "rosse-physics-v1", "about": "Dust clouds 430-1250 pc from the Sun that are not named complexes; rows as in near-clouds.json. They stand for the cold gas and most of the warm gas of the model there.", "source": "Bayestar19 3D dust map, best fit (Green+2019, doi:10.7910/DVN/2EJ9TX, CC0), fitted by tools/milky-way/far-clouds.py.", "fadePc": [1000.0, 1250.0], "sectorDeg": [0.0, 240.0],
+{"schema": "almagest-physics-v1", "about": "Dust clouds 430-1250 pc from the Sun that are not named complexes; rows as in near-clouds.json. They stand for the cold gas and most of the warm gas of the model there.", "source": "Bayestar19 3D dust map, best fit (Green+2019, doi:10.7910/DVN/2EJ9TX, CC0), fitted by tools/milky-way/far-clouds.py.", "fadePc": [1000.0, 1250.0], "sectorDeg": [0.0, 240.0],
  "parts": [
   [7064.0, -785.8, 606.0, 22.0, 55.7, 36.3, 19.8, -0.9268, -0.0823, -0.3665, 0.2276, -0.8993, -0.3735],
   [6736.3, -657.5, 542.5, 57.7, 67.2, 52.4, 33.6, -0.6452, 0.7038, -0.2973, 0.1025, -0.3059, -0.9465],

@@ -75,7 +75,7 @@ for q in np.argsort(-m):
     out.append([round(float(m[q]), 1), *np.round(c[q], 1).tolist(), *np.round(np.sqrt(v), 1).tolist(), *np.round(e[:, 0], 4).tolist(), *np.round(e[:, 1], 4).tolist()])
 print('shortened along the line of sight:', squeezed, 'of', PARTS, file=sys.stderr)
 print(json.dumps(dict(
-    schema='rosse-physics-v1',
+    schema='almagest-physics-v1',
     about='Dust clouds 430-1250 pc from the Sun that are not named complexes; rows as in near-clouds.json. They stand for the cold gas and most of the warm gas of the model there.',
     source='Bayestar19 3D dust map, best fit (Green+2019, doi:10.7910/DVN/2EJ9TX, CC0), fitted by tools/milky-way/far-clouds.py.',
     fadePc=list(FADE), sectorDeg=list(SECTOR))).rstrip('}') + ',\n "parts": [\n  ' + ',\n  '.join(map(json.dumps, out)) + '\n]}')

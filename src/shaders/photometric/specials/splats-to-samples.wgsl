@@ -5,7 +5,7 @@
 // RadiativeSplat3D + SplatResidual straight into Ma1achy/Rosse's unmodified 32-byte Sample
 // buffer so Rosse's hand-drawn Paper & Chalkboard ink shaders render the exact same 3D galaxy!
 
-struct RosseSample {
+struct InkSample {
   pos: vec3<f32>,
   cls: u32,
   tile: u32,
@@ -24,7 +24,7 @@ struct PortUniform {
 @group(0) @binding(0) var<uniform> u_port: PortUniform;
 @group(0) @binding(1) var<storage, read> base_splats: array<RadiativeSplat3D>;
 @group(0) @binding(2) var<storage, read> residuals: array<SplatResidual>;
-@group(0) @binding(3) var<storage, read_write> rosse_samples: array<RosseSample>;
+@group(0) @binding(3) var<storage, read_write> ink_samples: array<InkSample>;
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -47,7 +47,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let u2 = rand_f32(u_port.seed, 2u, i, 2u);
   let sz = u_port.dot_base * clamp(length(sp.scale) * 4.5, 0.45, 2.8);
 
-  rosse_samples[i] = RosseSample(
+  ink_samples[i] = InkSample(
     pos,
     packed_cls,
     u32(u0 * 16.0),

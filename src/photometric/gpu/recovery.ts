@@ -6,9 +6,9 @@
 // and a few days, and forgotten after ten minutes of good running.
 
 // Another name than before: areas stored under the old one also came from errors of ours, and had no build or date.
-const AREA_KEY = 'rosse.gpu.heldArea';
-const STATE_KEY = 'rosse.recovery.state';
-const RELOADS_KEY = 'rosse.recovery.reloads';
+const AREA_KEY = 'almagest.gpu.heldArea';
+const STATE_KEY = 'almagest.recovery.state';
+const RELOADS_KEY = 'almagest.recovery.reloads';
 /** Reloads allowed within RELOAD_WINDOW_MS before the page gives up and asks. */
 export const MAX_RECOVERY_RELOADS = 1;
 export const RELOAD_WINDOW_MS = 10 * 60_000;

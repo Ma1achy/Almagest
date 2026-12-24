@@ -10,14 +10,14 @@ const browser = await openBrowser(chromium);
 const rows = [], servers = [];
 try {
   for (const k of ['old', 'new']) {
-    const s = await createServer({ root: roots[k], configFile: false, envFile: false, cacheDir: D + 'stage4/.vite-' + k, define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) }, server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, fs: { strict: false } }, logLevel: 'error' });
+    const s = await createServer({ root: roots[k], configFile: false, envFile: false, cacheDir: D + 'stage4/.vite-' + k, define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) }, server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, fs: { strict: false } }, logLevel: 'error' });
     await s.listen(); servers.push(s);
     const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
     page.on('pageerror', e => console.error(k, e.message));
     await page.addInitScript(() => { const o = GPUQueue.prototype.submit; globalThis.__sub = []; GPUQueue.prototype.submit = function (x) { const fill = [...x].some(c => c.label === 'starlight fill'); if (fill) globalThis.__sub.push(performance.now()); return o.call(this, x); }; });
     await page.goto(s.resolvedUrls.local[0] + 'headless.html');
     await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
-    for (const preset of ['milky_way', 'rosse_merger_three_arm']) for (const again of [false, true]) {
+    for (const preset of ['milky_way', 'merger_three_arm']) for (const again of [false, true]) {
       const r = await page.evaluate(async ({ preset, again }) => {
         const s = window.__galaxySession; globalThis.__sub = []; const gaps = []; let run = true, last = performance.now();
         const tick = t => { const n = performance.now(); gaps.push([n, n - last]); last = n; const c = s.state().camera; s.setCamera({ azDeg: (c.azDeg ?? 0) + .02 }); if (run) requestAnimationFrame(tick); }; requestAnimationFrame(tick);

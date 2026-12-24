@@ -15,7 +15,7 @@ export const placements = [-1,0,1].map(x=>({
 }));
 export const paths = [
   ...Object.keys(poses).map(name=>({name,preset:''})),
-  ...['antennae_merger','rosse_merger_minor','rosse_merger_dry','rosse_merger_spiral_elliptical']
+  ...['antennae_merger','merger_minor','merger_dry','merger_spiral_elliptical']
     .flatMap(preset=>['','-A','-B'].map(tag=>({name:preset+tag,preset}))),
   {name:'triple',preset:'spiral'},{name:'triple-flight',preset:'spiral'},
 ];
