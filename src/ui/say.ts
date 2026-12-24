@@ -46,3 +46,8 @@ export function value(v: number): string {
   if (a !== 0 && (a < .001 || a >= 1e7)) return v.toExponential(2).replace('e+', 'e');
   return a >= 1000 ? grouped(v) : String(Number(v.toPrecision(a >= 100 ? 4 : 3)));
 }
+/** What to do when the browser gives a page no graphics device. */
+export function gaveUp(agent: string): string {
+  const name = /Edg\//.test(agent) ? 'Edge' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'the browser';
+  return `${name === 'the browser' ? 'The browser' : name} has given up the graphics card. Close ${name} fully, all windows, and open it again.`;
+}

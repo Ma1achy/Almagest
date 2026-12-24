@@ -2,6 +2,7 @@
 // interface but its bar, can be stopped at any time and hands over its
 // report as a file. Everything stays on this device.
 
+import { gaveUp } from './say';
 import { ASK_AGAIN_MS, BenchmarkRunner, CONSOLE_LINES, resumeFrom, type BenchCheckpoint } from '../bench/runner';
 import { BrowserHost } from '../bench/browser-host';
 import { SessionEngine } from '../bench/session-engine';
@@ -32,12 +33,6 @@ const MAX_RELOADS = 6;
 const DEVICE_MS = 20000;
 // A stop waits this long for the runner to end by itself: a lost device may never answer.
 const STOP_MS = 6000;
-
-/** What to do when the browser gives a fresh page no graphics device either. */
-export function gaveUp(agent: string): string {
-  const name = /Edg\//.test(agent) ? 'Edge' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'the browser';
-  return `${name === 'the browser' ? 'The browser' : name} has given up the graphics card. Close ${name} fully, all windows, and open it again.`;
-}
 
 function saveCheckpoint(checkpoint: BenchCheckpoint) {
   const store = (c: BenchCheckpoint) => sessionStorage.setItem(CHECKPOINT_KEY, JSON.stringify(c));
