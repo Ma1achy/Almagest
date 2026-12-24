@@ -58,8 +58,8 @@ describe('the core of a place', () => {
 describe('a kept view, there and back', () => {
   const now = state('barred');
   it('whole: the very same view, settings and all', () => {
-    const s = star(), v = saved(state('spiral', {}, 42), { moment: '-123456789012345678901', system: { ...s, edits: { 'A1.radius': 2 } }, place: { frame: `system-${s.seed}/A1`, offset: [1.23456789e7, -5, .1] }, walking: true });
-    const r = fromSaved(v, 'spiral', { about: 'A1' })!, got = readPlace(writePlace(r, 'whole'))!; expect(got.missing).toEqual([]); expect(toSaved(got.record, now)).toEqual(v);
+    const s = star(), v = saved(state('spiral', {}, 42), { moment: '-123456789012345678901', system: { ...s, edits: { 'A1.radius': 2 } }, place: { frame: `system-${s.seed}/A1`, offset: [1.23456789e7, -5, .1] }, walking: true, about: 'A1' });
+    const r = fromSaved(v, 'spiral')!, got = readPlace(writePlace(r, 'whole'))!; expect(got.missing).toEqual([]); expect(toSaved(got.record, now)).toEqual(v);
   });
   it('core, flying: the same pose, lens and scene, with the visitor\'s own settings', () => {
     for (let i = 0; i < 60; i++) {
@@ -79,6 +79,25 @@ describe('a kept view, there and back', () => {
   });
   it('carries no name, date or path', () => { const v = { ...saved(state('spiral')), name: 'My secret spot', when: 1766600000000 }, text = JSON.stringify(readPlace(writePlace(fromSaved(v, 'spiral')!, 'whole')), (_, x: unknown) => typeof x === 'bigint' ? String(x) : x); expect(text).not.toMatch(/secret|17666/); expect(Object.keys(toSaved(fromSaved(v, 'spiral')!, now)).sort()).toEqual(['hash', 'moment']); });
   it('a hash that is none gives nothing', () => { for (const hash of ['', '#state=', '#state=%%%', '#other=1']) expect(fromSaved({ hash, moment: '0' }, 'spiral')).toBeNull(); });
+});
+
+/** Kept albums, sent links and marked pictures hold these bytes: they must not change. Written by the code of 76ad8c710. */
+describe('the bytes are frozen', () => {
+  const orbit: PlaceRecord = { world: 1, scene: { id: 'spiral', seed: 7 }, moment: (12345n << 32n) + 99n, camera: { offset: [1, 2, 3], turn: [.5, .5, .5, .5], fov: 12, mode: 'orbit', pivot: [0, 0, 0] } };
+  const foot: PlaceRecord = { world: 1, scene: { id: 'spiral', seed: 7 }, system: { seed: 12, mass: 1.25, age: 4.5, metals: -.02, at: [1.5, 0, .25] }, moment: -5n, state: '#state=abc', camera: { frame: 'system-12/A3/ground', offset: [3123456.5, -5212345.25, 1987654.125], turn: [.5, -.5, .5, .5], fov: 40, mode: 'fly', walking: true } };
+  it.each([
+    ['orbit', 'core', orbit, 'QTwAAAAAEBOfsE4EPh2hAAAAAACAAAAAADAAAAAACi1BOWoJy1BOgdgcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQUAAAAAAAGOAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOwiveQ'],
+    ['orbit', 'whole', orbit, 'QTwAAAAwEBOfsE4EPh2hAAAAAACAAAAAADAAAAAACi1BOWoJy1BOgdgcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQUAAAAAAAGOAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAW251bGwsbnVsbCxbMSwyLDNdLFswLjUsMC41LDAuNSwwLjVdLFswLDAsMF0sMTJdtw1ZqA'],
+    ['on foot', 'core', foot, 'QVQAAAAAEBOfsE4EPwmIQAABbpR9EAAAfQ_wAAAAAAAAD6AAAAigs73i-pAIAAbB3RsAAB5URiAADKV9q1BNagmkGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQiAAAP____sAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAqSKOA'],
+    ['on foot', 'whole', foot, 'QVQAAACQEBOfsE4EPwmIQAABbpR9EAAAfQ_wAAAAAAAAD6AAAAigs73i-pAIAAbB3RsAAB5URiAADKV9q1BNagmkGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQiAAAP____sAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWyIjc3RhdGU9YWJjIix7InNlZWQiOjEyLCJtYXNzIjoxLjI1LCJhZ2UiOjQuNSwibWV0YWxzIjotMC4wMiwiYXQiOlsxLjUsMCwwLjI1XX0sWzMxMjM0NTYuNSwtNTIxMjM0NS4yNSwxOTg3NjU0LjEyNV0sWzAuNSwtMC41LDAuNSwwLjVdLG51bGwsNDBdDzUJ_g'],
+  ] as const)('%s, %s', (_, size, r, text) => { expect(toText(writePlace(r, size))).toBe(text); expect(readPlace(fromText(text)!)!.record.camera.about).toBeUndefined(); });
+  it('the ball turned about comes back in both sizes, and is absent where there is none', () => {
+    const now = state('barred');
+    for (const size of ['whole', 'core'] as const) {
+      expect(toSaved(readPlace(writePlace({ ...foot, camera: { ...foot.camera, walking: false, about: 'A3-c' } }, size))!.record, now).about).toBe('A3-c');
+      expect(toSaved(readPlace(writePlace(foot, size))!.record, now)).not.toHaveProperty('about');
+    }
+  });
 });
 
 describe('links and bytes from strangers', () => {

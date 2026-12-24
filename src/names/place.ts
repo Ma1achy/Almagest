@@ -36,7 +36,7 @@ export interface PlaceRecord {
   /** Every setting, as the interface's history writes it. */ state?: string;
 }
 /** What a kept view is to the interface (ui/engine.ts SavedView), without the album's own name and date. */
-export interface SavedPlace { hash: string; system?: 'two-suns' | SavedSystem; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean }
+export interface SavedPlace { hash: string; system?: 'two-suns' | SavedSystem; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; /** Id of the ball turned about. */ about?: string }
 export type Missing = 'settings' | 'edits' | 'lens' | 'fraction' | 'world';
 export interface ReadPlace { record: PlaceRecord; /** What could not be brought along; a page says so. */ missing: Missing[] }
 
@@ -227,17 +227,18 @@ const galaxyKey = (a: Address) => [a.level, ...a.cell, ...a.path].join('/');
 function addressOf(key: string): Address | null { const n = key.split('/').map(Number); return n.length > 4 && n.length < 10 && n.every(Number.isSafeInteger) && n[0]! > 5 && n[0]! < 13 ? { level: n[0]!, cell: [n[1]!, n[2]!, n[3]!], path: n.slice(4) } : null; }
 /** `scene`: id of the scene that is open (session.activeScenario.id). `fov`: degrees across the height as drawn, where a film crops. `about`: id of the body turned about. Null for a hash that is none. */
 export function fromSaved(v: SavedPlace, scene: string, o: { fov?: number; about?: string } = {}): PlaceRecord | null {
+  const about = o.about ?? v.about;
   const s = stateOf(v.hash); if (!s?.camera || !s.params) return null;
   const c = s.camera, r = cameraRotationMatrix(c), mirror = c.winding < 0, orbit = (c.mode ?? 'orbit') === 'orbit', at = s.obs.universeSky && s.obs.universeAt ? addressOf(s.obs.universeAt) : null, was = paramsOf(scene);
   if (mirror) for (const i of [0, 3, 6]) r[i] = -r[i]!;
   const system = v.system === 'two-suns' ? v.system : readSystem(v.system) ?? undefined, edits = !!system && system !== 'two-suns' && Object.keys(system.edits ?? {}).length > 0;
   return { world: WORLD, scene: at ? { galaxy: at } : { id: scene, seed: s.params.seed }, ...system ? { system } : {}, ...!at && (!was || plain({ ...was, ...s.params }) !== plain(was)) || edits ? { changed: true } : {}, moment: BigInt(v.moment), state: v.hash,
     camera: { ...system && v.place ? { frame: v.place.frame, offset: [...v.place.offset] as V3 } : { offset: [...cameraEye(c)] as V3 }, turn: mat3ToQuat(r), fov: o.fov ?? heightOf(c), mode: orbit ? 'orbit' : 'fly',
-      ...v.walking ? { walking: true } : {}, ...c.freeZeroGFly ? { level: true } : {}, ...mirror ? { mirror } : {}, ...o.about !== undefined ? { about: o.about } : {}, ...orbit && !system ? { pivot: [...c.panGal] as V3 } : {} } };
+      ...v.walking ? { walking: true } : {}, ...c.freeZeroGFly ? { level: true } : {}, ...mirror ? { mirror } : {}, ...about !== undefined ? { about } : {}, ...orbit && !system ? { pivot: [...c.panGal] as V3 } : {} } };
 }
 /** `now`: the visitor's present state, whose settings stay where the record brings none. */
 export function toSaved(r: PlaceRecord, now: PersistentGalaxyState): SavedPlace {
-  const c = r.camera, rest = { ...r.system ? { system: r.system } : {}, moment: String(r.moment), ...c.frame !== undefined ? { place: { frame: c.frame, offset: c.offset } } : {}, ...c.walking ? { walking: true } : {} };
+  const c = r.camera, rest = { ...r.system ? { system: r.system } : {}, moment: String(r.moment), ...c.frame !== undefined ? { place: { frame: c.frame, offset: c.offset } } : {}, ...c.walking ? { walking: true } : {}, ...c.about !== undefined ? { about: c.about } : {} };
   if (r.state && stateOf(r.state)) return { hash: r.state, ...rest };
   const s = structuredClone(now), { width, height } = now.camera, focal = height / 2 / Math.tan(c.fov * Math.PI / 360), cam: CameraState = { ...defaultCamera(width, height), freeZeroGFly: !!c.level, winding: c.mirror ? -1 : 1 };
   const obs = s.obs as PersistentGalaxyState['obs'];
