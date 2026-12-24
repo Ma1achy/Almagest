@@ -16,8 +16,14 @@ export const MOST = 16, MOST_EVER = 32;
 /** Seen from nearer than this many radii a rocky world gets its land, and one world its air. */
 const LAND_RADII = 700, LANDS = 2;
 
-/** Right-handed axes of the record to the scene's left-handed ones: orbits and turning then run the same way round. */
-export const flip = (v: readonly number[]): V3 => [v[0]!, -v[1]!, v[2]!];
+/**
+ * From the record's axes to the scene's, which the system's frame shares: the scene's are left-handed, so one axis turns about, and orbits and turning
+ * then run the same way round. The system's plane lies as its seed says: stars' planes do not follow the galaxy's.
+ */
+export function outward(s: StarSystem): (v: readonly number[]) => V3 {
+  const c = new Chance(s.spec.seed >>> 0, 0x5afe), tip = acos(1 - 2 * c.u(0, 0, 0)), n = 2 * Math.PI * c.u(0, 0, 1), st = Math.sin(tip), ct = Math.cos(tip), sn = Math.sin(n), cn = Math.cos(n);
+  return v => { const x = v[0]!, y = -v[1]!, z = v[2]!; return [cn * x - sn * ct * y + sn * st * z, sn * x + cn * ct * y - cn * st * z, st * y + ct * z]; };
+}
 
 type Table = NonNullable<Sphere['reflects']>;
 /** Share of light sent back by wavelength: shapes of the spectra of Jupiter, Neptune, Venus, icy moons and dark carbon ground in round numbers (PRIOR, typed from memory); beyond 5 um all glow nearly as black bodies. */
@@ -59,16 +65,15 @@ function airOf(b: Body): Air | undefined {
   return a;
 }
 
-/** The frame of a system that stands at a place of the scene (its units), its plane turned as the seed says. */
+/** The frame of a system that stands at a place of the scene (its units), on the scene's axes. */
 export function systemFrame(s: StarSystem, scene: Frame, offset: V3, id = `system-${s.spec.seed}`): Frame {
-  const c = new Chance(s.spec.seed >>> 0, 0x5afe), tip = acos(1 - 2 * c.u(0, 0, 0)), n = 2 * Math.PI * c.u(0, 0, 1), [st, ct, sn, cn] = [Math.sin(tip), Math.cos(tip), Math.sin(n), Math.cos(n)];
-  return childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0))), rotation: [cn, sn, 0, -sn * ct, cn * ct, st, sn * st, -cn * st, ct] });
+  return childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0))) });
 }
 
 const len = (v: readonly number[]) => Math.sqrt(v[0]! * v[0]! + v[1]! * v[1]! + v[2]! * v[2]!);
 /** What is in the picture at `time` for an eye at `eye` (m on the system's axes; none: by their own light alone). */
 export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null, most = MOST, kept?: string): BodyScene {
-  const where = places(s, time), suns = s.bodies.filter(b => b.kind === 'star'), pos = (id: string) => flip(where.get(id)!);
+  const flip = outward(s), where = places(s, time), suns = s.bodies.filter(b => b.kind === 'star'), pos = (id: string) => flip(where.get(id)!);
   const far = (b: Body) => { const p = pos(b.id); return eye ? len([p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]]) : AU_M; };
   const all = s.bodies.filter(b => b.kind !== 'star').map(b => {
     const p = where.get(b.id)!, d = far(b), lit = suns.reduce((a, x) => { const q = where.get(x.id)!; return a + luminosity(x) / Math.max(1, (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2); }, 0);
