@@ -41,7 +41,6 @@
   "sky_cells_pass": "only while the tiled field of stars and knots is on; NOT run whole yet: owed on the chip",
   "splitReflection": "not asked for by the views here; ran whole in software on 24 December 2026 in a tour of camera settings",
   "spread": "only with a film camera; NOT run whole yet: owed on the chip",
-  "starlight dust_at dust_at": "only where compact star regions stand in the starlight field; NOT run whole yet: owed on the chip",
   "up2": "telescope with a split spread function of two or more coarser grids; NOT run whole yet: owed on the chip",
   "upsample": "telescope wing on a coarser grid, by the size of picture and spread function; NOT run whole yet: owed on the chip",
   "white_x": "only with a film camera; NOT run whole yet: owed on the chip",
