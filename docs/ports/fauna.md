@@ -26,3 +26,23 @@
 - One clip a form: animals of one form do the same things at other times. Running, lying down, drinking and looking at one another are not there.
 - Feet stand on a plane laid through the ground under the round, not on each bump. That, and a way across the land, wait for joints and places given by the clock.
 - How much pigment a coat shows, where herds live and how many there are, are our numbers.
+
+## Between the levels (measured, 8 sides)
+
+How far the outline moves from one skin to the next, mm: half / 95 % / 99 % of its points / most; then the share of the outline's area that changes.
+
+| Skins | Hind | Stag |
+| --- | --- | --- |
+| 1 to 2 | 2.0 / 7.7 / 10.0 / 53, 3.2 % | 2.0 / 6.0 / 14.0 / 64, 3.3 % |
+| 2 to 3 | 0 / 4.0 / 7.7 / 36, 1.1 % | 2.0 / 6.0 / 15.3 / 67, 2.8 % |
+| 3 to 4 | 0 / 2.0 / 4.0 / 59, .6 % | 0 / 2.8 / 7.7 / 72, 1.3 % |
+
+Stated errors are 45, 20 and 9 mm. The few largest moves lie at gaps and small parts; their cause was not looked for.
+
+## Size and age
+
+A body is grown at the size of its record and leaves the builder `size` times as large; the walk is worked out under a pull `size` times weaker, so its stride takes its true time (hind .89 s, stag .95 s, calf .74 s at a walk). A stag is 1.14 times a hind. The young have proportions of their own (longer legs, larger and shorter head, narrow trunk); those shares are estimates. The maker's rules scaled bone lengths but not the places of the muscles, and moved limbs along their bones: its young had lumps and lost their shanks.
+
+A coarse net is cast slightly too thick and pulled tight, so a shank thinner than its cells is not lost (`no_leg_is_lost_in_a_coarse_skin`).
+
+Not there yet beside the old pictures: a calf's spots, iris and lids, whiskers, a close smooth coat (tufts are few and broad), light throat and muzzle.

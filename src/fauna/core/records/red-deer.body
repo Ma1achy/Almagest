@@ -1,5 +1,5 @@
 # Red deer, Cervus elaphus. The plain record is a grown hind, 1.05 m at the withers; `male` makes the stag. Sources: docs/objects/animals-2.md.
-body red-deer cell=.0045
+body red-deer cell=.0045 size=1
 use hoofed
 # ---- middle line. Root: between the last rib and the loins.
 bone root - from=0,0,.965 len=.02 dir=0
@@ -160,11 +160,7 @@ vein face~ jaw .30 -.026 .026 : head .60 -.024 .036 : head .52 .006 .036 r=.0018
 vein arm~ radius .20 .020 -.006 : radius .55 .018 -.012 : radius .92 .010 -.018 r=.0022 show=.5
 vein thigh~ mtars .10 .010 .016 : tibia .80 .014 .014 : tibia .35 -.012 .022 : femur .75 -.055 .040 r=.0024 show=.5
 # ---- stag, season, age
-mod male * len 1.14
-mod male * from 1.14
-mod male * girth 1.15
-mod male * w 1.15
-mod male * t 1.16
+mod male red-deer size 1.14
 mod male neckflesh girth 1.12
 mod rut neckflesh girth 1.24
 mod rut windpipe girth 1.2
@@ -172,8 +168,14 @@ mod male arm-head,breast-head,nape,trapezius-neck t 1.35
 mod rut arm-head,breast-head,nape t 1.4
 mod rut chest dn .97
 mod female antler on 0
-mod young * len .56
-mod young * girth .52
-mod young * from .56
-mod young * w .54
-mod young * t .50
+# young: small, high on its legs, short and narrow in the trunk, with a large short head. Newborn .6 m at the withers. The shares are estimates.
+mod young red-deer size .50
+mod young humerus,radius,mcarp len 1.20
+mod young femur,tibia,mtars len 1.16
+mod young head,jaw,ear part 1.22
+mod young head,jaw len .90
+mod young eye r 1.12
+mod young thorax,lumbar len .92
+mod young neck len .92
+mod young chest girth .90
+mod young neckflesh girth .82

@@ -1,0 +1,2 @@
+use fauna::{*, body::*, clip::rig};
+fn main(){ for (n,w) in [("hind",Who{seed:7,..Who::default()}),("stag",Who{seed:8,male:1.0,rut:0.6,..Who::default()}),("calf",Who{seed:5,age:0.35,..Who::default()})] { let b=grow(0,w); let r=rig(&b,9.81); let v=0.75*r.stroll(); let k=r.gaits.at(v); let z = b.size as f64; println!("{n}: size {z:.3}, hip {:.2} m, speed {:.3} m/s stride {:.3} m = {:.2} s, on the ground {:.2}",r.hip*z,v*z,k.stride*z,1.0/k.hz,k.duty); } }

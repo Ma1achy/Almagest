@@ -31,13 +31,24 @@ fn mul(v: &mut String, k: f32) { if let Ok(x) = v.parse::<f32>() { *v = format!(
 fn grow(l: &mut Line, k: f32) { for (o, v) in l.opt.iter_mut() { if ["w", "t", "r", "k", "amp", "len", "gap", "thick"].contains(&o.as_str()) { for x in v { mul(x, k); } } }
     if ["muscle", "sheet", "groove", "vein", "strap"].contains(&l.kind.as_str()) { let mut at = 0; for i in 0..l.words.len() { if l.words[i] == ":" { at = 0; continue; } if at >= 2 && at <= 4 { mul(&mut l.words[i], k); } at += 1; } } else if ["knob", "dent", "pad", "eye", "ear", "mark", "ball"].contains(&l.kind.as_str()) { for i in 2..l.words.len().min(4) { mul(&mut l.words[i], k); } }
     for s in &mut l.sub { for i in 1..s.words.len().min(6) { mul(&mut s.words[i], k); } } }
+/// Makes the part of the body that hangs on the bones of `glob` k times as large: the bones, and all flesh by the place where it holds on to them.
+fn swell(out: &mut [Line], glob: &str, k: f32) {
+    let on = |n: &str| matches(glob, n.trim_end_matches('~'));
+    for l in out {
+        if l.kind == "bone" || l.kind == "chain" { if on(l.base()) { for o in ["len", "r", "k"] { for x in l.opt.get_mut(o).into_iter().flatten() { mul(x, k); } } } if l.words.first().is_some_and(|p| on(p)) { for x in l.opt.get_mut("from").into_iter().flatten().skip(1) { mul(x, k); } } continue; }
+        if !l.sub.is_empty() { let n = l.sub.iter().filter(|s| on(&s.name)).count(); if n == l.sub.len() { for x in l.opt.get_mut("k").into_iter().flatten() { mul(x, k); } } for s in l.sub.iter_mut().filter(|s| on(&s.name)) { for i in 1..s.words.len().min(4) { mul(&mut s.words[i], k); } for o in ["f", "o"] { for x in s.opt.get_mut(o).into_iter().flatten() { mul(x, k); } } } continue; }
+        if matches!(l.kind.as_str(), "mod" | "vary" | "skin" | "fat" | "body") { continue; }
+        let (mut at, mut here, mut all) = (0, false, true); for w in l.words.iter_mut() { if w == ":" { at = 0; continue; } if at == 0 { here = on(w); all &= here; } else if here && (at == 2 || at == 3) { mul(w, k); } at += 1; }
+        if all { for o in ["w", "t", "r", "k", "amp", "len", "wide", "high", "lid"] { for x in l.opt.get_mut(o).into_iter().flatten() { mul(x, k); } } }
+    }
+}
 /// Applies who this animal is: `mod VAR GLOB FIELD FACTOR` lines and seeded `vary GLOB FIELD SD` lines.
 pub fn fit(lines: &[Line], who: &Who) -> Vec<Line> {
     let mut out: Vec<Line> = lines.iter().filter(|l| l.kind != "mod" && l.kind != "vary").cloned().collect(); let vars = who.vars();
     let hit = |out: &mut Vec<Line>, glob: &str, field: &str, f: &dyn Fn(usize) -> f32, add: bool| { for (i, l) in out.iter_mut().enumerate() { if !matches(glob, l.base()) { continue; } let k = f(i); let ap = |x: &mut String| { if add { if let Ok(v) = x.parse::<f32>() { *x = format!("{}", v + k); } } else { mul(x, k); } }; if let Some(v) = l.opt.get_mut(field) { for x in v { ap(x); } } for s in &mut l.sub { let c: &[usize] = match field { "up" => &[1], "dn" => &[2], "w" => &[3], "girth" => &[1, 2, 3], _ => &[] }; for &c in c { if let Some(x) = s.words.get_mut(c) { ap(x); } } } } };
     for m in lines.iter().filter(|l| l.kind == "mod" || l.kind == "vary") {
         let (field, val) = (m.words[1].as_str(), m.words[2].as_str());
-        if m.kind == "mod" { let x = *vars.get(m.name.as_str()).unwrap_or_else(|| panic!("line {}: no such state '{}'", m.no, m.name)); if x == 0.0 { continue; } let add = val.starts_with('+') || val.starts_with('-'); let v: f32 = val.trim_start_matches("+").parse().unwrap(); hit(&mut out, &m.words[0], field, &|_| if add { v * x } else { (1.0 + x * (v - 1.0)).max(0.05) }, add); }
+        if m.kind == "mod" { let x = *vars.get(m.name.as_str()).unwrap_or_else(|| panic!("line {}: no such state '{}'", m.no, m.name)); if x == 0.0 { continue; } let add = val.starts_with('+') || val.starts_with('-'); let v: f32 = val.trim_start_matches("+").parse().unwrap(); if field == "part" { swell(&mut out, &m.words[0], 1.0 + x * (v - 1.0)); continue; } hit(&mut out, &m.words[0], field, &|_| if add { v * x } else { (1.0 + x * (v - 1.0)).max(0.05) }, add); }
         else { let (glob, field, sd): (&str, &str, f32) = (&m.name, &m.words[0], m.words[1].parse().unwrap()); let no = m.no as u64; let add = m.words.len() > 2; hit(&mut out, glob, field, &|_| { let mut r = Rng::new(who.seed, no); let g = (r.u() + r.u() + r.u() + r.u() + r.u() + r.u() - 3.0) * 1.414 * sd; if add { g } else { 1.0 + g } }, add); } }
     out
 }
