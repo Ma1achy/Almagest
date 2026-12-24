@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { defaultCamera, mat3ToQuat } from '../../src/core/camera';
+import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';
+import { FULL_PX, HOME, Universe, firstDepth, type Host } from '../../src/session/universe';
+import { PRESETS } from '../../src/photometric/generated/config';
+import type { ProceduralGalaxyParams } from '../../src/photometric/types';
+import { fake, KEPT, record } from './universe-fake';
+import { between, keyOf } from '../../src/universe/sky';
+import type { Place } from '../../src/universe/interface';
+
+function host(): Host & { made: string[] } {
+  const params = ensureParamDefaults(structuredClone(PRESETS.spiral) as ProceduralGalaxyParams), camera = { ...defaultCamera(640, 400), mode: 'fly' as const, flyPos: [0, -12, 5] as [number, number, number], flyQuat: mat3ToQuat([-1, 0, 0, 0, -5 / 13, -12 / 13, 0, -12 / 13, 5 / 13]), fovYDeg: 50 };
+  const made: string[] = [];
+  return { params, camera, obs: { ...makeDefaultObs(), redshiftZ: 0 }, qualityTier: 'desktop_96k', made, markDirty() {}, markModelDirty() { made.push(String(params.seed)); }, setCameraMode() {},
+    renderer: { universe: null, canPrepare: false, sceneState: () => 'shown' } } as never;
+}
+const until = async (u: Universe, done: () => boolean, most = 400) => { for (let i = 0; i < most && !done(); i++) { u.tick(0.05); await new Promise(r => setTimeout(r, 5)); } expect(done()).toBe(true); };
+const apart = (a: Place, b: Place) => Math.hypot(...between(a, b));
+
+describe('the scene among the galaxies of the catalogue', () => {
+  it.each([1, 2, 3].map(i => [KEPT[i]!.what, KEPT[i]!] as const))('flies to the %s, makes it the scene, and folds the old one back', async (_, goal) => {
+    const h = host(), u = new Universe(h, () => fake(), 1), key = keyOf(goal.at);
+    await u.open();
+    expect(h.renderer.universe).toBe(u); expect(u.stage.key).toBe(keyOf(HOME));
+    await until(u, () => u.last.count > 0);
+    const before = structuredClone(h.params), start = u.eye(), there = record(goal.at).place;
+    await u.flyTo({ galaxy: goal.at });
+    expect(u.travelling).toBe(true);
+    let frames = 0, worst = 0, last = u.eye(), was = apart(last, there), stages = [u.stage.key];
+    while (u.travelling && frames++ < 3000) {
+      u.tick(0.05); await new Promise(r => setTimeout(r, 0));
+      const now = u.eye(), left = apart(now, there);
+      // Never back, and no step longer than the way still to go allows: a change of frame does not move the eye.
+      expect(left).toBeLessThan(was + 1e-9); worst = Math.max(worst, apart(last, now) / Math.min(was, apart(start, last) + 0.05));
+      if (stages.at(-1) !== u.stage.key) stages.push(u.stage.key);
+      last = now; was = left;
+    }
+    expect(u.travelling).toBe(false); expect(worst).toBeLessThan(0.45);
+    await until(u, () => u.stage.key === key && !u.empty);
+    // What it passes close by may be drawn in full on the way.
+    expect(stages[0]).toBe(keyOf(HOME)); expect(stages.at(-1)).toBe(key); expect(new Set(stages).size).toBe(stages.length);
+    expect(h.params.ages).toBeDefined(); expect(h.obs.universeAt).toBe(key); expect(u.trouble).toBe('');
+    const at = u.targets(1)[0]!;
+    expect(at.key).toBe(key); expect(Math.abs(at.x - 320)).toBeLessThan(1); expect(Math.abs(at.y - 200)).toBeLessThan(1); expect(at.size).toBeGreaterThan(FULL_PX * 0.4);
+    // Home is a row of the sky again, and coming back brings the very scene that was left.
+    await u.flyTo({ galaxy: HOME });
+    for (let i = 0; i < 3000 && u.travelling; i++) { u.tick(0.05); await new Promise(r => setTimeout(r, 0)); }
+    await until(u, () => u.stage.key === keyOf(HOME) && !u.empty);
+    expect(h.params).toEqual(before); expect(h.obs.universeAt).toBeUndefined();
+    u.close(); expect(h.renderer.universe).toBeNull();
+  });
+  it('picks a galaxy of the sky by its picture, never the one drawn in full', async () => {
+    const h = host(), u = new Universe(h, () => fake(), 1);
+    await u.open(); await until(u, () => u.last.count > 0);
+    // Far back, with a wide lens, so that others stand in the picture too.
+    h.camera.flyPos = [0, -1200 * 12 / 13, 1200 * 5 / 13]; h.camera.fovYDeg = 100;
+    const all = u.targets(9), t = all.find(q => q.key !== keyOf(HOME))!;
+    h.camera.flyPos = [0, -120 * 12 / 13, 120 * 5 / 13]; const own = u.targets(9).find(q => q.key === keyOf(HOME))!;
+    expect(u.pick(own.x, own.y)?.key).not.toBe(own.key);
+    h.camera.flyPos = [0, -1200 * 12 / 13, 1200 * 5 / 13];
+    expect(u.pick(t.x, t.y)!.key).toBe(t.key); expect(u.pick(t.x, t.y)!.where).toEqual({ galaxy: KEPT.find(k => keyOf(k.at) === t.key)!.at });
+    u.close();
+  });
+  it('draws nothing of a scene from far away, and shows it again near by', async () => {
+    const h = host(), u = new Universe(h, () => fake(), 1);
+    await u.open(); await until(u, () => u.last.count > 0);
+    const near = h.camera.flyPos!; expect(u.empty).toBe(false);
+    h.camera.flyPos = [0, -1500, 0]; h.camera.flyQuat = mat3ToQuat([-1, 0, 0, 0, 0, -1, 0, -1, 0]); u.tick(0.05);
+    expect(u.empty).toBe(true); expect(u.targets(9).some(t => t.key === keyOf(HOME))).toBe(true);
+    h.camera.flyPos = near; u.tick(0.05); expect(u.empty).toBe(false);
+    u.close();
+  });
+  it('asks less of a wide field than of a narrow one', () => {
+    expect(firstDepth(0.9)).toBe(11); expect(firstDepth(0.01)).toBeGreaterThan(firstDepth(0.1)); expect(firstDepth(1e-5)).toBe(20);
+  });
+  it('opens a link at the galaxy it names, in its own axes', async () => {
+    const h = host(), u = new Universe(h, () => fake(), 1);
+    await u.open(keyOf(HOME));
+    expect(u.stage.own).toBe(false); expect(u.stage.axes[2]).not.toEqual([0, 0, 1]);
+    await expect(new Universe(host(), () => fake(), 1).open('9/1/2')).rejects.toThrow(RangeError);
+    u.close();
+  }, 60000);
+});

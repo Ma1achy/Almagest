@@ -509,8 +509,9 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Sky';
   defaults = {};
   o('enableDeepField', 'Background galaxies',{help:'Include distant galaxies behind the target.'});
-  o('compactBackground', 'Arcminute field', {read:()=>!!obs.compactBackground, visibleWhen:()=>!!obs.enableDeepField});
-  o('deepFieldDensity', 'Galaxy density', {requires: 'enableDeepField', range: [0, 2.5, .01], visibleWhen: () => !!obs.enableDeepField});
+  o('universeSky', 'Real places', {read:()=>!!obs.universeSky, visibleWhen:()=>!!obs.enableDeepField, help:'The galaxies behind are those of one seeded universe. Choose one, fly to it. The first sky takes a minute.'});
+  o('compactBackground', 'Arcminute field', {read:()=>!!obs.compactBackground, visibleWhen:()=>!!obs.enableDeepField && !obs.universeSky});
+  o('deepFieldDensity', 'Galaxy density', {requires: 'enableDeepField', range: [0, 2.5, .01], visibleWhen: () => !!obs.enableDeepField && !obs.universeSky});
   o('enableForegroundStars', 'Foreground stars', {read:()=>!!obs.enableForegroundStars, help:'Include Milky Way stars in front of the target.'});
   o('cirrusStrength', 'Foreground dust', {range: [0, 1, .02], help: 'Galactic cirrus (IFN) in the foreground sky.'});
   let savedSky = {enableDeepField:true,deepFieldDensity:.35,enableForegroundStars:false,cirrusStrength:.14};

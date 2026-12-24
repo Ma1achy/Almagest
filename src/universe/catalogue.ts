@@ -90,7 +90,7 @@ const STEPS = 180, D0 = 0.01, LN_RATIO = Math.log(1.5e6) / STEPS, RATIO = Math.e
 /** Nothing is listed beyond this redshift: the census's history begins at 20. */
 const Z_STOP = 19.9;
 /** How far (Mpc) and how much (radians) a camera may move before the tree is walked again. */
-const SLACK = 0.25, TURN = 0.05;
+const SLACK = 0.25, TURN = 0.05;    // a narrow view gets no more room than its own width, or its cone would be mostly room
 /** Weight of an entry near the cut: from 0 to 1 over a factor 2 in light. The mean light uses the same. */
 const fadeOf = (rank: number, cut: number) => { const f = Math.max(0, Math.min(1, (10 ** (0.4 * (cut - rank)) - 1))); return f * f * (3 - 2 * f); };
 
@@ -324,7 +324,7 @@ export class Sky implements Catalogue {
     const near = old && old.key === key && Math.hypot(...g.from.map((v, i) => v - old.from[i]!)) <= SLACK && Math.abs(old.aCam / g.aCam - 1) < 4e-4
       && (old.cos <= -1 || Math.acos(g.cos) + turned(g.axis, old.axis) <= Math.acos(old.cos));
     if (!near || old.missing) {
-      const cos = g.cos <= -1 ? -1 : Math.cos(Math.min(Math.PI, Math.acos(g.cos) + TURN)), all = this.candidates({ ...g, cos }, judge, c.cut, 0, !c.heldOnly, SLACK);
+      const open = Math.acos(g.cos), cos = g.cos <= -1 ? -1 : Math.cos(Math.min(Math.PI, open + Math.min(TURN, Math.max(0.002, open)))), all = this.candidates({ ...g, cos }, judge, c.cut, 0, !c.heldOnly, SLACK);
       this.last = { key, from: g.from, axis: g.axis, cos, aCam: g.aCam, all, missing: this.missing };
     }
     this.missing = this.last!.missing;

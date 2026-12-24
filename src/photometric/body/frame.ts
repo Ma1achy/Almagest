@@ -2,7 +2,7 @@
 import { cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../core/camera';
 import { commonFrame, convert, convertVector, sameFrame, type Frame } from '../../core/frames';
 import { dayOf, type Day } from './warm';
-import { AU_M, limbDarkening, radiance, type BodyScene, type Sphere } from './scene';
+import { AU_M, limbDarkening, radiance, sentAt, type BodyScene, type Sphere } from './scene';
 import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from './light';
 
 export const BALL_FLOATS = 32, SOURCE_FLOATS = 8;
@@ -21,6 +21,11 @@ export interface BodyFrame {
   /** Eye to the middle of the system and the radius holding all of it, m. */
   distanceM: number; extentM: number;
 }
+
+const sentIn = (table: NonNullable<Sphere['reflects']>, bands: Bands): V3 => each(c => {
+  const all = bands.channels[c]!.reduce((a, [, w]) => a + w, 0);
+  return all ? bands.channels[c]!.reduce((a, [um, w]) => a + w * sentAt(table, um / (1 + bands.z)), 0) / all : 0;
+});
 
 /** Can `cover` stand between a point of `body` and a point of `star`? A tube from one sphere to the other. */
 function between(body: Sphere, star: Sphere, cover: Sphere): boolean {
@@ -67,7 +72,7 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
     id[o + 11] = i;
     if (star) balls.set(each(c => own[c]! / (1 - u[c]! / 3)), o + 12);
     balls[o + 15] = Number(star);
-    balls.set(star ? u : mean?.mean ?? [sphere.albedo!, sphere.albedo!, sphere.albedo!], o + 16);
+    balls.set(star ? u : mean?.mean ?? (sphere.reflects ? sentIn(sphere.reflects, bands) : [sphere.albedo!, sphere.albedo!, sphere.albedo!]), o + 16);
     balls[o + 19] = mean ? mean.row + 1 : 0;
   });
 
