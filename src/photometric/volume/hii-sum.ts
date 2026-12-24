@@ -114,6 +114,19 @@ export class VtSum {
     this.now = new Map(); this.next = null; this.set = []; this.coming = []; this.queue = []; this.below = new Set(); this.planned = ''; this.fade = 0; this.made = 0;
   }
 
+  /** Let go of one galaxy, before the tree takes it out: its bricks are free again, and those of the others stay as they are, also in the middle of a hand-over. */
+  leave(tree: VtTree, system: number): void {
+    const gone = new Set<Brick>();
+    for (const n of tree.nodesOf(system)) {
+      for (const m of [this.now, this.next]) { const b = m?.get(n); if (b) { gone.add(b); m!.delete(n); } }
+      this.below.delete(n);
+    }
+    for (const b of gone) this.free.push(b.slot);
+    this.queue = this.queue.filter(([, b]) => !gone.has(b));
+    this.set = this.set.filter(r => r.system !== system); this.coming = this.coming.filter(r => r.system !== system);
+    this.planned = '';
+  }
+
   private wanted(regions: readonly SumRegion[], px: (r: SumRegion) => number) {
     const held = new Set(this.set.map(r => r.row));
     const set = regions.map(r => ({ r, p: px(r) })).filter(x => x.r.map && x.p > (held.has(x.r.row) ? LEAVE_PX : JOIN_PX)).sort((a, b) => b.p - a.p);
