@@ -8,7 +8,7 @@ export interface Settings { block: number; quality: number; lightSide: number; l
 export const REFERENCE: Settings = { block: 1, quality: 2, lightSide: 512, lightSlices: 32, lightPerFrame: 32, shadowSteps: 24, farSteps: 160, farFrom: 1.2, count: false, solid: false, top: 19, footprint: 1 };
 export const DEFAULT: Settings = { block: 4, quality: 1, lightSide: 256, lightSlices: 24, lightPerFrame: 6, shadowSteps: 12, farSteps: 48, farFrom: 0.7, count: false, solid: false, top: 19, footprint: 1 };
 export const CHEAP: Settings = { block: 4, quality: 0.6, lightSide: 192, lightSlices: 16, lightPerFrame: 2, shadowSteps: 8, farSteps: 24, farFrom: 0.45, count: false, solid: false, top: 19, footprint: 1 };
-export type Sources = Record<'air-view' | 'cloud-light' | 'cloud-march' | 'cloud-resolve' | 'planet-frame', string>;
+export type Sources = Record<'air-view' | 'cloud-light' | 'cloud-march' | 'cloud-resolve' | 'planet-frame', string> & { /** With `part`: mixes two states of the weather. */ 'cloud-blend'?: string };
 
 const BYTES = 1568, AIR = [64, 128, 32] as const;
 /** Order in which a 4 x 4 block is filled: every four frames cover it evenly. */
@@ -28,15 +28,17 @@ export class Planet {
     this.u = dev.createBuffer({ label: 'planet', size: BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.tally = dev.createBuffer({ label: 'planet counts', size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
     const t = { sun: make('sun', 'rgba16float', SUN, S | D), mean: make('mean', 'rgba16float', MEAN, S | D), phase: make('phase', 'rgba16float', [PHASE, 2], S | D), as: make('air light', 'rgba16float', AIR, S | W, '3d'), ap: make('air peak', 'rgba16float', AIR, S | W, '3d'), at: make('air through', 'rgba16float', AIR, S | W, '3d'),
-      heights: make('cloud heights', 'rgba16float', [z, z, n], S | D), ext: make('cloud extinction', 'rgba16float', [z, z, n], S | D), kind: make('cloud kind', 'rgba8unorm', [z, z, n], S | D), span: make('cloud span', 'rgba16float', [z / 16, z / 16, n], S | D, '2d', pages[0]?.span.length ?? 1), land: make('land', 'rgba16float', [g, g, 2 * n], S | D),
+      heights: make('cloud heights', 'rgba16float', [z, z, n], S | W | D), ext: make('cloud extinction', 'rgba16float', [z, z, n], S | W | D), kind: make('cloud kind', 'rgba8unorm', [z, z, n], S | W | D),
+      ...s.part ? { heights2: make('cloud heights of two states', 'rgba16float', [z, z, 2 * n], S | D), ext2: make('cloud extinction of two states', 'rgba16float', [z, z, 2 * n], S | D), kind2: make('cloud kind of two states', 'rgba8unorm', [z, z, 2 * n], S | D) } : {}, span: make('cloud span', 'rgba16float', [z / 16, z / 16, n], S | D, '2d', pages[0]?.span.length ?? 1), land: make('land', 'rgba16float', [g, g, 2 * n], S | D),
       block: make('billows', 'rgba8snorm', [BLOCK, BLOCK, BLOCK], S | D, '3d'), shade: make('star depth', 'rgba8unorm', [s.lightSide, s.lightSide, s.lightSlices * 4], S | W, '3d'), cloud: make('cloud rays', 'rgba16float', [this.cw, this.ch], S | W), where: make('cloud place', 'r32float', [this.cw, this.ch], S | W) };
     this.t = t; this.hist = [0, 1].map(() => make('cloud full', 'rgba16float', [w, h], S | W)); this.age = [0, 1].map(() => make('cloud age', 'r32uint', [w, h], S | W)); const full: [number, number] = s.part ? [1, 1] : [w, h]; this.out = make('planet light', 'rgba16float', full, S | W | GPUTextureUsage.COPY_SRC); this.distance = make('solid distance', 'r32float', full, S | W | D); const g2: [number, number] = s.solid ? [w, h] : [1, 1]; this.ground = make('ground light', 'rgba16float', g2, S | W | GPUTextureUsage.COPY_SRC); this.colour = make('ground colour seen', 'rgba8unorm', g2, S | W);
     fill(t.sun, air.sun); fill(t.mean, air.mean); fill(t.phase, air.phase); fill(t.block, block, 0, BLOCK);
     pages.forEach((p, i) => { fill(t.heights, p.heights, i); fill(t.ext, p.ext, i); fill(t.kind, p.kind, i); p.span.forEach((x, m) => fill(t.span, x, i, 1, m)); fill(t.land, p.land, 2 * i, 2); });
     const ro = (d: Float32Array | Uint32Array, usage: number) => { const b = dev.createBuffer({ size: Math.ceil(d.byteLength / 16) * 16, usage: usage | GPUBufferUsage.COPY_DST }); dev.queue.writeBuffer(b, 0, d as Float32Array<ArrayBuffer>); this.bytes += d.byteLength; return b; };
+    this.mix = dev.createBuffer({ label: 'cloud share', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.raw = ro(air.raw, GPUBufferUsage.STORAGE); this.off = ro(air.offsets, GPUBufferUsage.UNIFORM); this.look = ro(air.look, GPUBufferUsage.UNIFORM);
   }
-  private t: Record<string, GPUTexture>; private raw: GPUBuffer; private off: GPUBuffer; private look: GPUBuffer;
+  private t: Record<string, GPUTexture>; private mix: GPUBuffer; private raw: GPUBuffer; private off: GPUBuffer; private look: GPUBuffer;
   private async build(src: Sources) {
     const d = this.dev, t = this.t, C = GPUShaderStage.COMPUTE, clamp = d.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear' }), rep = d.createSampler({ minFilter: 'linear', magFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' });
     type E = GPUBindGroupLayoutEntry; const T = (binding: number, viewDimension: GPUTextureViewDimension = '2d', sampleType: GPUTextureSampleType = 'float'): E => ({ binding, visibility: C, texture: { viewDimension, sampleType } }), O = (binding: number, format: GPUTextureFormat, viewDimension: GPUTextureViewDimension = '2d'): E => ({ binding, visibility: C, storageTexture: { access: 'write-only', format, viewDimension } }), U = (binding: number, type: GPUBufferBindingType = 'uniform'): E => ({ binding, visibility: C, buffer: { type } });
@@ -46,9 +48,11 @@ export class Planet {
     this.layout0 = l0; this.group0 = g0;
     const field: E[] = [T(0, A), T(1, A), T(2, A), T(3, A), T(4, '3d')], fr = [v(t.heights!, A), v(t.ext!, A), v(t.kind!, A), v(t.span!, A), v(t.block!)];
     const lField = L([...field]), lShade = L([...field, T(5, '3d')]), lLook = L([T(5, '3d'), T(6, A), U(7)]);
+    const lBlend = L([U(0), T(1, A), T(2, A), T(3, A), O(4, 'rgba16float', A), O(5, 'rgba16float', A), O(6, 'rgba8unorm', A)]);
     const lAir = L([U(0, 'read-only-storage'), O(1, 'rgba16float', '3d'), O(2, 'rgba16float', '3d'), O(3, 'rgba16float', '3d'), U(4)]), lLight = L([O(0, 'rgba8unorm', '3d')]), lMarch = L([O(0, 'rgba16float'), O(1, 'r32float'), T(2, '2d', 'unfilterable-float'), U(3, 'storage')]), lRes = L([T(0), T(1, '2d', 'unfilterable-float'), T(2), T(3, '2d', 'uint'), O(4, 'rgba16float'), O(5, 'r32uint')]), lOut = L([T(0), T(1, '2d', 'uint'), O(2, 'rgba16float'), T(3, '2d', 'unfilterable-float'), T(4), T(5)]);
-    const pipe = async (name: keyof Sources, entryPoint: string, bgl: GPUBindGroupLayout[], constants?: Record<string, number>) => { const module = d.createShaderModule({ label: name, code: src[name] }); this.pipes[name] = await computePipeline(d, name, { label: name, layout: d.createPipelineLayout({ bindGroupLayouts: bgl }), compute: { module, entryPoint, ...(constants ? { constants } : {}) } }); };
-    await Promise.all([...this.s.part ? [] : [pipe('air-view', 'fill', [l0, lAir]), pipe('planet-frame', 'compose', [l0r, lLook, lOut], { SOLID: +this.s.solid })], pipe('cloud-light', 'light', [l0, lField, lLight]), pipe('cloud-march', 'march', [l0, lShade, lMarch], { COUNT: +this.s.count }), pipe('cloud-resolve', 'resolve', [l0, lRes])]);
+    const pipe = async (name: Exclude<keyof Sources, 'cloud-blend'> | 'cloud-blend', entryPoint: string, bgl: GPUBindGroupLayout[], constants?: Record<string, number>) => { const module = d.createShaderModule({ label: name, code: src[name]! }); this.pipes[name] = await computePipeline(d, name, { label: name, layout: d.createPipelineLayout({ bindGroupLayouts: bgl }), compute: { module, entryPoint, ...(constants ? { constants } : {}) } }); };
+    await Promise.all([...this.s.part ? [] : [pipe('air-view', 'fill', [l0, lAir]), pipe('planet-frame', 'compose', [l0r, lLook, lOut], { SOLID: +this.s.solid })], pipe('cloud-light', 'light', [l0, lField, lLight]), pipe('cloud-march', 'march', [l0, lShade, lMarch], { COUNT: +this.s.count }), pipe('cloud-resolve', 'resolve', [l0, lRes]), ...this.s.part ? [pipe('cloud-blend', 'blend', [lBlend])] : []]);
+    if (this.s.part) this.bind['cloud-blend'] = [G(lBlend, [b(this.mix), v(t.heights2!, A), v(t.ext2!, A), v(t.kind2!, A), v(t.heights!, A), v(t.ext!, A), v(t.kind!, A)])];
     const [h0, h1] = this.hist as [GPUTexture, GPUTexture], [a0, a1] = this.age as [GPUTexture, GPUTexture];
     this.bind = { 'air-view': [g0, G(lAir, [b(this.raw), v(t.as!), v(t.ap!), v(t.at!), b(this.off)])], 'cloud-light': [g0, G(lField, fr), G(lLight, [v(t.shade!)])], 'cloud-march': [g0, G(lShade, [...fr, v(t.shade!)]), G(lMarch, [v(t.cloud!), v(t.where!), v(this.distance), b(this.tally)])],
       'cloud-resolve0': [g0, G(lRes, [v(t.cloud!), v(t.where!), v(h1), v(a1), v(h0), v(a0)])], 'cloud-resolve1': [g0, G(lRes, [v(t.cloud!), v(t.where!), v(h0), v(a0), v(h1), v(a1)])], 'planet-frame0': [g0r, G(lLook, [v(t.shade!), v(t.land!, A), b(this.look)], [5, 6, 7]), G(lOut, [v(h0), v(a0), v(this.out), v(this.distance), v(this.ground), v(this.colour)])], 'planet-frame1': [g0r, G(lLook, [v(t.shade!), v(t.land!, A), b(this.look)], [5, 6, 7]), G(lOut, [v(h1), v(a1), v(this.out), v(this.distance), v(this.ground), v(this.colour)])] };
@@ -75,20 +79,24 @@ export class Planet {
   passes(enc: GPUCommandEncoder, n: number, show = true, stamps?: (pass: string) => GPUComputePassTimestampWrites | undefined) {
     if (!this.pages.length) return; const s = this.s, now = this.lights; this.lit = true; this.slice = this.next;
     const go = (name: string, bind: string, x: number, y: number, z = 1) => { const p = enc.beginComputePass({ label: name, timestampWrites: stamps?.(name) } as GPUComputePassDescriptor); p.setPipeline(this.pipes[name]!); this.bind[bind]!.forEach((g, i) => p.setBindGroup(i, g)); p.dispatchWorkgroups(x, y, z); p.end(); }, q = n & 1;
+    // The passes read the pages of the moment: mixed anew when the clock or the states have changed.
+    if (s.part && this.mixed !== this.share) { this.mixed = this.share; const z = Math.ceil(this.pages[0]!.size / 8); go('cloud-blend', 'cloud-blend', z, z, this.pages.length); }
     if (!s.part) go('air-view', 'air-view', AIR[0] / 8, AIR[1] / 8); go('cloud-light', 'cloud-light', s.lightSide / 8, s.lightSide / 8, now); go('cloud-march', 'cloud-march', Math.ceil(this.cw / 8), Math.ceil(this.ch / 8)); go('cloud-resolve', `cloud-resolve${q}`, Math.ceil(this.w / 8), Math.ceil(this.h / 8)); if (show) go('planet-frame', `planet-frame${q}`, Math.ceil(this.w / 8), Math.ceil(this.h / 8));
   }
   /** What the last frame `n` left: light and share passing, place and age, a full-size plane each. */
   history(n: number) { return { cloud: this.hist[n & 1]!, place: this.age[n & 1]! }; }
   /** Depth of cloud towards the star, a stack of slices a page. */
   get sunDepth() { return this.t.shade!; }
-  /** Other pages in the places of the old ones; all shadows are made again, a few slices a frame. */
-  setPages(pages: (PageData | null)[]) {
+  private share = 0; private mixed = NaN;
+  /** Two states of the weather half an hour apart, in the same places; `pages`: those places, with skip maps that hold for both. All shadows are made again, a few slices a frame. */
+  setStates(pages: PageData[], states: readonly [PageData[], PageData[]]) {
     const put = (t: GPUTexture, data: ArrayBufferView, layer: number, bytes: number, mipLevel = 0) => this.dev.queue.writeTexture({ texture: t, origin: [0, 0, layer], mipLevel }, data as GPUAllowSharedBufferSource, { bytesPerRow: (t.width >> mipLevel) * bytes }, [t.width >> mipLevel, t.height >> mipLevel]);
-    pages.forEach((p, i) => { if (!p) return; this.pages[i] = p; put(this.t.heights!, p.heights, i, 8); put(this.t.ext!, p.ext, i, 8); put(this.t.kind!, p.kind, i, 4); });
-    // The spans of a page hold what the finer ones over it know: all of them again.
-    this.pages.forEach((p, i) => p.span.forEach((x, m) => put(this.t.span!, x, i, 8, m)));
-    this.lit = false; this.slice = 0;
+    states.flat().forEach((p, i) => { put(this.t.heights2!, p.heights, i, 8); put(this.t.ext2!, p.ext, i, 8); put(this.t.kind2!, p.kind, i, 4); });
+    pages.forEach((p, i) => p.span.forEach((x, m) => put(this.t.span!, x, i, 8, m)));
+    this.pages = pages; this.mixed = NaN; this.lit = false; this.slice = 0;
   }
+  /** Where between the two states the clock stands, 0 to 1. */
+  setShare(share: number) { this.share = share; if (share !== this.mixed) this.dev.queue.writeBuffer(this.mix, 0, new Uint32Array([new Uint32Array(new Float32Array([share]).buffer)[0]!, this.pages.length, 0, 0])); }
   /** Other light and air in the same tables. */
   setAir(a: AirData) {
     const put = (t: GPUTexture, data: Uint16Array) => this.dev.queue.writeTexture({ texture: t }, data as Uint16Array<ArrayBuffer>, { bytesPerRow: t.width * 8 }, [t.width, t.height]);
@@ -97,6 +105,8 @@ export class Planet {
   get width() { return this.w; }
   get height() { return this.h; }
   get radius() { return this.air.radius; }
+  /** Texels along a side of the pages it was made for. */
+  get pageSide() { return this.t.heights!.width; }
   cut() { this.last = null; }
-  destroy() { for (const t of this.tex) t.destroy(); for (const b of [this.u, this.tally, this.raw, this.off, this.look]) b.destroy(); }
+  destroy() { for (const t of this.tex) t.destroy(); for (const b of [this.mix, this.u, this.tally, this.raw, this.off, this.look]) b.destroy(); }
 }

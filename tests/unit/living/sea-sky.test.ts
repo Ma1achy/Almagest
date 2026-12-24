@@ -39,7 +39,8 @@ describe('weather', () => {
   });
   it('has pages from what the eye can part to half the globe', () => {
     for (const alt of [0.002, 10, 2000, 40000]) { const f = finestKm(alt, 6200, 384); for (let i = 1; i < CLOUD_PAGES; i++) expect(widthKm(i, 6200, 384, f)).toBeGreaterThanOrEqual(widthKm(i - 1, 6200, 384, f) * 0.999); expect(widthKm(CLOUD_PAGES - 1, 6200, 384, f) * 384).toBeCloseTo(12400, 3); }
-    const pages = cloudPages(P, g, R, { hours: 0, side: 64, finest: 1, at: [null, null, null, [1, 0, 0]] }); expect(pages[0]).toBeNull(); expect(pages[3]!.span.length).toBeGreaterThan(0);
+    const at: [number, number, number][] = [[1, 0, 0], [1, 0, 0], [1, 0, 0], [1, 0, 0]], job = { side: 64, finest: 1, at }, one = cloudPages(P, g, R, { ...job, cells: [{ step: 3, page: 3 }] }), two = cloudPages(P, g, R, { ...job, cells: [{ step: 2, page: 0 }, { step: 3, page: 3 }] });
+    expect(two).toHaveLength(2); expect(two[1]).toEqual(one[0]); expect(two[0]!.texel).toBeLessThan(two[1]!.texel);
   });
 });
 

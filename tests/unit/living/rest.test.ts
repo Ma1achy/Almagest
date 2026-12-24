@@ -1,29 +1,52 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { COSTS, LivingClouds, type CloudView } from '../../../src/photometric/body/living/clouds';
 import { WORLDS } from '../../../src/photometric/body/living/record';
-import type { CloudJob } from '../../../src/photometric/body/living/weather';
+import { WEATHER_STEP_H, type CloudJob } from '../../../src/photometric/body/living/weather';
 import { AIR_FLOATS } from '../../../src/photometric/body/air';
 import { Planet as Passes } from '../../../src/photometric/planet/planet';
 
 afterEach(() => vi.restoreAllMocks());
 const P = { ...WORLDS.wet, clouds: 'cheap' as const }, R = 6.2e6, unit = (v: number[]) => v.map(x => x / Math.hypot(...v)) as [number, number, number];
 const view = (lon: number, altKm: number, hours: number): CloudView => { const a = lon * Math.PI / 180, at = unit([Math.cos(a), Math.sin(a), .3]); return { at, altKm, right: unit([-at[1], at[0], 0]), up: [0, 0, 1], fwd: at.map(x => -x) as [number, number, number], focalPx: 500, width: 320, height: 200, sun: unit([1, hours / 24, 0]), hours }; };
-/** The passes after they last began from nothing: pages and light they stand on, and every frame since, in order. This decides the picture. */
-async function walk(way: [CloudView, number][]): Promise<unknown> {
-  let pages: unknown[] = [], air: unknown, since: unknown[] = [];
-  vi.spyOn(Passes, 'create').mockImplementation((_d, _s, light, first) => { pages = [...first]; air = light; return Promise.resolve({ radius: R / 1e3, setPages: (p: (object | null)[]) => p.forEach((x, i) => { if (x) pages[i] = x; }), setAir: (a: unknown) => { air = a; }, cut: () => { since = ['from nothing']; }, frame: (_e: unknown, cam: unknown, sun: unknown, n: number, still: boolean) => { since.push([cam, sun, n, still]); }, destroy() {} } as unknown as Passes); });
-  const store = { ask: async (job: { pages?: CloudJob }) => { await new Promise(r => setTimeout(r, 2)); const q = job.pages; return q ? { pages: q.at.map((c, i) => c && { c, e: [1, 0, 0], n: [0, 1, 0], texel: 1, size: 2, name: [i, c, q.hours, q.side, q.finest] }) } : { lumps: new Int8Array(1) }; } };
+interface Seen { places: unknown; states: unknown[][]; share: number; air: unknown; since: unknown[] }
+type Page = { c: unknown; lo: Float32Array; hi: Float32Array; name: { step: number } };
+/** The clouds over passes that only write down what they are given, and a worker that takes its time. */
+function stand(wait = 2) {
+  const seen: Seen = { places: null, states: [], share: 0, air: null, since: [] }, asked: number[][] = [];
+  vi.spyOn(Passes, 'create').mockImplementation((_d, _s, light) => { seen.air = light; return Promise.resolve({ radius: R / 1e3, pageSide: COSTS.cheap.side, setStates: (p: Page[], s: Page[][]) => { seen.places = p.map(x => [x.c, [...x.lo], [...x.hi]]); seen.states = s.map(q => q.map(x => x.name)); }, setShare: (x: number) => { seen.share = x; }, setAir: (a: unknown) => { seen.air = a; }, cut: () => { seen.since = ['from nothing']; }, frame: (_e: unknown, cam: unknown, sun: unknown, n: number, still: boolean) => { seen.since.push([cam, sun, seen.share, n, still]); }, destroy() {} } as unknown as Passes); });
+  const page = (q: CloudJob, c: { step: number; page: number }) => { const m = (q.side / 16) ** 2 * 2, lo = new Float32Array(m).fill(c.step % 3 + c.page); return { c: q.at[c.page], e: [1, 0, 0], n: [0, 1, 0], texel: q.finest * 4 ** c.page, size: q.side, lo, hi: lo.map(x => x + 2), span: [], name: { ...c, at: q.at[c.page], side: q.side, finest: q.finest } }; };
+  const store = { ask: async (job: { pages?: CloudJob }) => { await new Promise(r => setTimeout(r, wait)); const q = job.pages; if (q) asked.push(q.cells.map(c => c.step)); return q ? { pages: q.cells.map(c => page(q, c)) } : { lumps: new Int8Array(1) }; } };
   const clouds = new LivingClouds({} as GPUDevice, store as never, () => {}), globe = {} as never, tables = new Float32Array(AIR_FLOATS); tables[1] = 60; tables[2] = 8; tables[3] = -9;
-  const frame = () => { if (clouds.update(P, globe, R, v, () => tables, 'air', [.1, .1, .1])) clouds.encode({} as GPUCommandEncoder); }; let v = way[0]![0];
-  for (const [at, frames] of way) { v = at; for (let i = 0; i < frames; i++) { frame(); await new Promise(r => setTimeout(r, i % 7 ? 0 : 3)); } }
-  for (let i = 0; i < 600 && clouds.settling; i++) { frame(); await new Promise(r => setTimeout(r, 0)); }
+  const frame = async (v: CloudView, pause = 0) => { if (clouds.update(P, globe, R, v, () => tables, 'air', [.1, .1, .1])) clouds.encode({} as GPUCommandEncoder); await new Promise(r => setTimeout(r, pause)); };
+  return { seen, asked, clouds, frame };
+}
+/** What decides the picture: pages, light, the clock's share, and every frame since the clouds last began from nothing. */
+async function walk(way: [CloudView, number][]): Promise<Seen> {
+  const { seen, clouds, frame } = stand(); let v = way[0]![0];
+  for (const [at, frames] of way) { v = at; for (let i = 0; i < frames; i++) await frame(v, i % 7 ? 0 : 3); }
+  for (let i = 0; i < 900 && clouds.settling; i++) await frame(v);
   expect(clouds.settling).toBe(false);
-  return { pages, air, since: since.slice(0, COSTS.cheap.settle - 1) };
+  return { ...seen, since: seen.since.slice(0, COSTS.cheap.settle - 1) };
 }
 it('clouds at rest are one picture for one place and moment, however one came there', async () => {
   const end = view(40, 900, 7.2), straight = await walk([[end, 1]]);
-  expect((straight as { since: unknown[] }).since[0]).toBe('from nothing');
+  expect(straight.since[0]).toBe('from nothing'); expect(straight.share).toBeCloseTo(.4, 9); expect(straight.states.map(s => (s[0] as { step: number }).step)).toEqual([14, 15]);
   expect(await walk([[view(10, 20, 2), 9], [view(100, 4000, 30), 25], [end, 1]])).toEqual(straight);
   expect(await walk([[view(39, 880, 7.1), 80], [view(41, 900, 7.2), 1], [end, 1]])).toEqual(straight);
-  expect(await walk([[view(40, 900, 8.2), 1]])).not.toEqual(straight);
+  // With the clock running up to it, and running back.
+  expect(await walk([...Array.from({ length: 60 }, (_, i): [CloudView, number] => [view(40, 900, 6.4 + i / 75), 1]), [end, 1]])).toEqual(straight);
+  expect(await walk([...Array.from({ length: 60 }, (_, i): [CloudView, number] => [view(40, 900, 8.1 - i / 75), 1]), [end, 1]])).toEqual(straight);
+  expect(await walk([[view(40, 900, 7.3), 1]])).not.toEqual(straight);
+}, 60000);
+it('the weather passes from one state to the next without a jump: at the step the later state has all the weight, and is there before it', async () => {
+  const { seen, asked, clouds, frame } = stand(20);
+  for (let i = 0; i < 200 && !clouds.ready; i++) await frame(view(40, 900, 6.9), 2);
+  let last = NaN, crossed = 0;
+  for (let i = 0; i <= 120; i++) {
+    const hours = 6.9 + i / 200; await frame(view(40, 900, hours), 2);
+    const [a, b] = seen.states.map(s => (s[0] as { step: number }).step) as [number, number], moment = a + seen.share;
+    expect(b).toBe(a + 1); expect(moment).toBeCloseTo(hours / WEATHER_STEP_H, 9);
+    if (last < 14 && moment >= 14) crossed++; last = moment;
+  }
+  expect(crossed).toBe(1); expect(asked.flat().filter(s => s === 13)).toHaveLength(4); expect(asked.flat().filter(s => s === 15)).toHaveLength(4);
 }, 30000);

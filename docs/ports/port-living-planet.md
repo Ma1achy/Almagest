@@ -12,7 +12,7 @@ A planet with sea, weather, air and rivers, or a ball of gas with belts, drawn b
 |---|---|---|
 | Slow map: sea share, ranges, warmth, wind, rain, cloud cover, rivers, lakes | `globe.ts` | On the processor, once, 1.4 s here. Vapour is carried with the wind for 60 half days; rain after Bretherton 2004; a flood from the sea inward finds every river's way (Barnes 2014) |
 | Pages of ground | `relief.ts` | Same sheets, pages and store as the dry world. Valleys, rivers, lakes, beaches, snow line, leaves by warmth and rain |
-| Weather map and cloud columns | `weather.ts` | In a worker, every half hour of the clock. Shaders only read it |
+| Weather map and cloud columns | `weather.ts` | In a worker, a state for every half hour of the clock. A moment is the mix of the two states about it by the clock's share (`planet/cloud-blend.wgsl`): nothing of an earlier picture is needed |
 | Cloud passes | `clouds.ts` | `planet/cloud-light`, `cloud-march`, `cloud-resolve` |
 | Waves | `sea.ts`, `waves.ts` | Spectrum of Elfouhaily 1997 into `planet/sea-fft`, `sea-mips`, `sea-patch` |
 | Gas, water, drops by band | `gas.ts` | Tables from UV to radio |
@@ -81,7 +81,7 @@ Small tables of parts share one texture with the heat of spheres (`body/tables.t
 **A picture at rest** hangs on place and time only: cloud pages and the plane of the waves lie on lattices, and a view that stands is gathered anew in a fixed order. The price: the clouds soften for a quarter of a second when the eye stops.
 
 
-**Memory** at that size with `usual`, from the sizes in the code: cloud history 34 MB, cloud shadow 25 MB, cloud pages 12 MB, lumps 8 MB, waves 7 MB, weather map 1 MB: some 87 MB. Ground pages use the store that was there.
+**Memory** at that size with `usual`, from the sizes in the code: cloud history 34 MB, cloud shadow 25 MB, cloud pages 35 MB (two states and their mix), lumps 8 MB, waves 7 MB, weather map 1 MB: some 110 MB. Ground pages use the store that was there.
 
 ## Checks
 
@@ -114,7 +114,7 @@ Small tables of parts share one texture with the heat of spheres (`body/tables.t
 ## Faults still seen
 
 - **The air is dear.** Up to 58 steps of some 14 reads on every pixel. The fast table of `planet/air-view.wgsl` is not joined; it should be, before anyone times this.
-- **Clouds:** the sides of a heap are flat where a page's texel ends, and small heaps at the horizon stand in rows. Weather goes on in half-hour steps and jumps from one to the next. Only the first sun lights them; others add by a factor.
+- **Clouds:** the sides of a heap are flat where a page's texel ends, and small heaps at the horizon stand in rows. Between two states of the weather the mix is 6 to 8 % off the true one half way (rms of what clouds hide). A clock so fast that the worker cannot follow (four pages of a state take some 1.4 s) still shows steps. The winds of the sea and the weather map are means and do not change with the hour. Only the first sun lights them; others add by a factor.
 - **Climate has no seasons:** the tilt turns the light, not the warmth.
 - **Thick air** is worked out with one scattering and an even rest, which is too dark and too clear. Pressing of gases on each other is missing, so its heat view beyond 5 um is wrong.
 - **Sea:** surf also breaks in sheltered shallows. An eye under water sees nothing right.
@@ -127,7 +127,7 @@ Small tables of parts share one texture with the heat of spheres (`body/tables.t
 ## Next
 
 1. Air from a table; then the first timing on a card.
-2. `cloud/whole-weather` into `column()`; blend two moments of weather; rain shafts and wet ground after rain.
+2. `cloud/whole-weather` into `column()`; rain shafts and wet ground after rain.
 3. `cloud/living-coast` into `waves.wgsl`; deltas.
 4. Gas, water and sand into the shared substances (`src/engine/matter`).
 5. Seasons in `globe.ts`.
