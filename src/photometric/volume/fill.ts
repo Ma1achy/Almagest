@@ -6,7 +6,7 @@
  */
 import { computePipeline, perDevice } from '../gpu/pipelines';
 import fillSrc from '../../shaders/photometric/volume/vt-fill.wgsl?raw';
-import sampleSrc from '../../shaders/photometric/volume/vt-sample.wgsl?raw';
+import { SAMPLE_WGSL as sampleSrc } from './sample-wgsl';
 import frontSrc from '../../shaders/photometric/volume/hii-front.wgsl?raw';
 import gatherSrc from '../../shaders/photometric/volume/gather.wgsl?raw';
 import hiiSrc from '../../shaders/photometric/volume/hii-march.wgsl?raw';

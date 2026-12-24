@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import sample from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
+import { SAMPLE_WGSL as sample } from '../../src/photometric/volume/sample-wgsl';
 import flow from '../../src/shaders/photometric/volume/flow.wgsl?raw';
 import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import neb from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
