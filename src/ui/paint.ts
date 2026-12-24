@@ -37,7 +37,7 @@ export function paint(d: Dots, m: Digicam): Laid {
   if (m.fault) { fault(d, m, f, laid); d.finish(); return laid; }
   if (m.hidden) { if (m.said) { const k = m.sign('hide'); cap(d, k, f.W - 34 - measure(k) + 5, f.H - 20); d.text('Show', f.W - 22, f.H - 18); } laid.zones.push({ id: 'show', label: 'Show the interface', x: f.W - 40, y: f.H - 28, w: 40, h: 28, act: () => m.act('hide') }); d.finish(); return laid; }
   if (e) {
-    if (e.mapped) chart(d, m, e, f);
+    if (e.mapped) e.chart(d, m, e, f);
     else { if (m.settings.marks && (e.trip || m.mode === 'fly' || m.mode === 'walk' || m.mode === 'orbit' && e.system) && !m.page) marks(d, m, e, f); if (m.corners && !m.page) corners(d, e); }
     if (m.measure) ruler(d, m, e, f, laid);
     if (m.awake && m.mode === 'camera' && !m.page && !m.measure && !e.mapped) finder(d, m, f, laid);
@@ -440,9 +440,9 @@ function facts(d: Dots, e: Engine, f: Frame, further: boolean) {
   const lines = [e.name(), ...e.facts(), ...(further ? e.further() : [])].map(t => fit(t, f.edge - 10)), x = Math.min(f.edge - Math.max(...lines.map(t => measure(t))), f.W - 165);
   lines.forEach((t, i) => d.text(t, Math.max(6, x), f.top + i * 12, i ? WHITE : GREEN));
 }
-const toDots = (d: Dots, e: Engine, p: readonly number[]): [number, number] => { const c = e.session.camera; return [p[0]! * d.w / c.width, p[1]! * d.h / c.height]; };
+export const toDots = (d: Dots, e: Engine, p: readonly number[]): [number, number] => { const c = e.session.camera; return [p[0]! * d.w / c.width, p[1]! * d.h / c.height]; };
 /** Green corners round what is meant. */
-function brackets(d: Dots, x: number, y: number, w: number, h: number, arm: number) {
+export function brackets(d: Dots, x: number, y: number, w: number, h: number, arm: number) {
   for (const a of [-1, 1]) for (const b of [-1, 1]) { d.line(x + a * w, y + b * h, x + a * (w - arm), y + b * h, GREEN); d.line(x + a * w, y + b * h, x + a * w, y + b * (h - arm), GREEN); }
 }
 /**
@@ -499,6 +499,9 @@ function chosen(d: Dots, m: Digicam, e: Engine, laid: Laid) {
   const t = m.aimed(); if (!t) return;
   const [x, y] = toDots(d, e, t.at!), s = Math.min(d.h * .4, Math.max(11, e.size(t.id) * d.h + 5)), far = say.length(t.distance), w = Math.max(measure(t.name), measure(far)) + 4;
   brackets(d, x, y, s, s * .8, Math.min(7, s * .5));
+  // Its way round, where the engine knows one.
+  const way = e.systemMap()?.orbits.find(o => o.id === t.id)?.points ?? [];
+  if (way.length) dotted(d, [...way, way[0]!].map(q => { const p = e.project(q); return p && toDots(d, e, p); }), GREY);
   // Beside it, on the side where there is room.
   const X = Math.round(x + s + 6 + w < d.w - 4 ? x + s + 6 : Math.max(4, x - s - 6 - w)), Y = Math.round(Math.min(d.h - 40, Math.max(4, y - s * .8)));
   d.text(t.name, X, Y, GREEN); d.text(far, X, Y + 11); d.icon('tri-set', X, Y + 25, GREEN); d.text('Go', X + 8, Y + 23, GREEN);
@@ -554,7 +557,7 @@ function ruler(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
 }
 const NICE = [1, 2, 5];
 /** A round length no longer than `most` dots at the distance looked at. */
-function scaleBar(d: Dots, e: Engine, x: number, y: number) {
+export function scaleBar(d: Dots, e: Engine, x: number, y: number) {
   const each = e.perPixel() * e.session.camera.height / d.h;
   if (!(each > 0) || !Number.isFinite(each)) return;
   const LY = 9.4607304725808e15, u = each * 80 > .5 * LY ? LY : each * 80 > 3e10 ? 149597870700 : each * 80 > 1000 ? 1000 : 1, most = each * 80 / u, ten = 10 ** Math.floor(Math.log10(most)), n = [...NICE].reverse().find(k => k * ten <= most)! * ten, w = Math.round(n * u / each);
@@ -562,37 +565,17 @@ function scaleBar(d: Dots, e: Engine, x: number, y: number) {
   d.text(say.length(n * u), x + w + 6, y - 1);
 }
 
-// ---------------------------------------------------------------- the map
+// ---------------------------------------------------------------- ways
 
-function chart(d: Dots, m: Digicam, e: Engine, f: Frame) {
-  const shown = e.trip ? 0 : 1, at = (p: V3) => { const s = e.project(p); return s && toDots(d, e, s); };
-  const taken: Box[] = [], name = (text: string, x: number, y: number, c = WHITE) => { const w = measure(text), b = { x: x + 7, y: y - 4, w, h: 10 }; if (b.x + w > d.w - 4) b.x = x - 7 - w; if (b.x < 2 || b.y < 2 || b.y > d.h - 12 || taken.some(t => t.x < b.x + b.w + 3 && b.x < t.x + t.w + 3 && t.y < b.y + b.h && b.y < t.y + t.h)) return; taken.push(b); d.text(text, b.x, b.y, c); };
-  const loop = (p: (a: number) => V3, c: number, gap = 2) => { let last: [number, number] | null = null; for (let i = 0; i <= 96; i++) { const s = at(p(i / 96 * 2 * Math.PI)); if (s && last && Math.hypot(s[0] - last[0], s[1] - last[1]) < d.w) d.line(...last, ...s, c, gap); last = s; } };
-  if (shown) {
-    const you = e.you(), mark = you && at(you);
-    if (mark) { d.icon('cross', Math.round(mark[0]) - 2, Math.round(mark[1]) - 2, GREEN); name('You', ...mark, GREEN); }
-    for (const [label, r] of e.rings()) { loop(a => r(a), FAINT, 3); const s = at(r(.6)); if (s) name(label, ...s, GREY); }
-    if (e.system) {
-      const b = e.mapStep === 0 ? e.globe() : null;
-      if (b) for (const line of b.lines) { let last: [number, number] | null = null; for (const p of line.points) { const s = b.sees(p) ? at(p) : null; if (s && last) d.line(...last, ...s, line.main ? GREY : FAINT, line.main ? 0 : 2); last = s; } if (line.name) { const q = line.points.find(p => b.sees(p)), s = q && at(q); if (s) name(line.name, ...s, GREY); } }
-      for (const t of e.targets()) {
-        const s = t.at && toDots(d, e, t.at);
-        if (!s) continue;
-        const on = m.mapPick?.id === t.id, c = on ? GREEN : WHITE;
-        if (e.size(t.id) * d.h < 10) { if (t.kind === 'Star') { d.rect(s[0] - 1, s[1] - 1, 3, 3, c); d.line(s[0] - 4, s[1], s[0] + 4, s[1], c); d.line(s[0], s[1] - 4, s[0], s[1] + 4, c); } else d.ring(s[0], s[1], t.kind === 'Moon' ? 2 : 4, c); }
-        name(t.name, ...s, c);
-      }
-    } else {
-      const s = at([0, 0, 0]);
-      if (s) { d.ring(s[0], s[1], 4, WHITE); name(e.name(), ...s); }
-      if (e.sun) { const q = at(e.sun); if (q) { d.rect(q[0] - 1, q[1] - 1, 3, 3, WHITE); name('Sun', ...q); } }
-    }
-    for (const p of m.pictures.slice(0, 12)) { const q = e.whereWas(p), s = q && at(q); if (s) { d.frame(Math.round(s[0]) - 3, Math.round(s[1]) - 2, 7, 5, WHITE); name(p.name, ...s, GREY); } }
-    if (m.mapPick?.at) { const s = at(m.mapPick.at); if (s) { d.ring(s[0], s[1], 5, GREEN); d.dot(s[0], s[1], GREEN); } }
-    scaleBar(d, e, 10, d.h - 24);
+/** A dotted way through these places. The dots are counted along the whole of it, so that short pieces do not run together. Null: not in the picture. */
+export function dotted(d: Dots, way: readonly ([number, number] | null)[], c: number, every = 4) {
+  let left = 0;
+  for (let i = 1; i < way.length; i++) {
+    const a = way[i - 1], b = way[i]; if (!a || !b) { left = 0; continue; }
+    const n = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(n < 8 * d.w)) { left = 0; continue; }
+    for (; left < n; left += every) { const x = a[0] + (b[0] - a[0]) * left / n, y = a[1] + (b[1] - a[1]) * left / n; if (x >= 0 && y >= 0 && x < d.w && y < d.h) d.dot(x, y, c); }
+    left -= n;
   }
-  const p = m.mapPick;
-  if (p) { d.textEnd(p.name, f.edge, f.top); d.textEnd(p.id && p.distance < .01 * e.sphere(p.id)!.radiusM ? 'Here' : say.length(p.distance) + ' from you', f.edge, f.top + 13, GREY); }
 }
 
 // ---------------------------------------------------------------- faults and long runs

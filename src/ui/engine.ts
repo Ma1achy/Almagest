@@ -24,6 +24,7 @@ import { FIRST, STARTING, Universes, fromFile, randomSeed, toFile } from './univ
 import { UniversePage } from './universe-page';
 import { DatePage } from './date-page';
 import { ChangesPage } from './changes-page';
+import { chart } from './chart';
 import type { Digicam } from './digicam';
 import type { Start } from '../session/universe';
 import * as film from './film-parts';
@@ -728,6 +729,7 @@ export class Engine {
   shelf = new Universes();
   readonly universes = { first: FIRST, starting: STARTING, seedOf: universeOf, random: randomSeed, toFile, fromFile };
   datePage(m: Digicam) { return new DatePage(m); }
+  /** Draws the map (chart.ts). */ readonly chart = chart;
   changesPage(m: Digicam) { return new ChangesPage(m); }
   universePage(m: Digicam, store?: Pick<Storage, 'getItem' | 'setItem'>) { this.shelf = new Universes(store); return new UniversePage(m); }
   /** Seed of the universe one is in. */
