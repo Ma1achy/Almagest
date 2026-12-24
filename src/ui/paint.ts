@@ -109,7 +109,7 @@ function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   });
   const duty = m.duty();
   for (const [dir, x, y, name] of [['left', -19, 0, 'Left'], ['right', 19, 0, 'Right'], ['up', 0, -19, 'Up'], ['down', 0, 19, 'Down'], ['set', 0, 0, 'Middle']] as const) {
-    const can = !!duty[dir][1], c = m.lit === dir ? GREEN : can ? WHITE : FAINT;
+    const can = !!duty[dir][1], c = m.lit === dir || dir === 'set' && can && /^(Go|Turn|Find|Make|Retry)$/.test(duty.set[0]) ? GREEN : can ? WHITE : FAINT;
     if (dir === 'set') d.icon('tri-set', cx - 2, cy - 2, c); else d.icon(('arm-' + dir) as Icon, cx + x - 4, cy + y - 4, c);
     z.push({ id: 'pad-' + dir, label: duty[dir][0] || name, x: cx + x - 9, y: cy + y - 9, w: 18, h: 18, act: () => m.press(dir) });
   }
@@ -558,7 +558,7 @@ function ruler(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
 }
 const NICE = [1, 2, 5];
 /** A round length no longer than `most` dots at the distance looked at. */
-export function scaleBar(d: Dots, e: Engine, x: number, y: number) {
+function scaleBar(d: Dots, e: Engine, x: number, y: number) {
   const each = e.perPixel() * e.session.camera.height / d.h;
   if (!(each > 0) || !Number.isFinite(each)) return;
   const LY = 9.4607304725808e15, u = each * 80 > .5 * LY ? LY : each * 80 > 3e10 ? 149597870700 : each * 80 > 1000 ? 1000 : 1, most = each * 80 / u, ten = 10 ** Math.floor(Math.log10(most)), n = [...NICE].reverse().find(k => k * ten <= most)! * ten, w = Math.round(n * u / each);

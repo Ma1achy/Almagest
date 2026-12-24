@@ -4,8 +4,11 @@ import { cameraEye } from '../../../src/core/camera';
 import { SUN_POSITION, galacticDirection } from '../../../src/photometric/milky-way';
 import { RADIATIVE_SPLAT_3D_FLOATS as N, Word, packHalf2x16AsU32 } from '../../../src/photometric/types';
 import { serveSearch, type FromSearch, type Port, type ToSearch } from '../../../src/search/worker';
-import { SearchPage } from '../../../src/ui/search-page';
-import { GREEN } from '../../../src/ui/screen';
+import { Universe } from '../../../src/session/universe';
+import { keyOf } from '../../../src/universe/sky';
+import { SearchPage, draw } from '../../../src/ui/search-page';
+import { fake, HOME_AT, KEPT } from '../universe-fake';
+import { Dots, GREEN } from '../../../src/ui/screen';
 import { png, rig } from './rig';
 
 /** The worker's side in the same thread, its answers a moment later. */
@@ -27,7 +30,13 @@ it('says how far before the name, with a small picture after it, the nearest fir
   const r = begun('system:1719'), rows = r.m.rows(); expect(r.m.tabs()).toEqual(['Near', 'Galaxies', 'Planets', 'Visited']);
   expect(rows.length).toBe(r.engine.record!.bodies.length); expect(rows.every(x => x.lead && x.sign && !x.text)).toBe(true); expect(rows.some(x => /^Planet \d|^Star/.test(x.name))).toBe(false); expect(new Set(rows.map(x => x.name)).size).toBe(rows.length);
   shot(r, 'near'); r.m.press('right'); expect(r.m.page!.tab).toBe(1); r.m.press('left'); expect(r.m.page!.tab).toBe(0); expect(r.m.page!.row).toBe(0);
-  r.m.tab(2); r.m.wake(); r.m.page!.row = 0; expect(r.m.rows().some(x => x.id === 'kind-ringed planet')).toBe(true); shot(r, 'planets'); r.m.tab(-1); shot(r, 'galaxies'); expect(r.m.rows().some(x => x.id === 'scene-milky_way')).toBe(true);
+  r.m.tab(2); r.m.wake(); r.m.page!.row = 0; expect(r.m.rows().some(x => x.id === 'kind-ringed planet')).toBe(true); shot(r, 'planets'); r.m.tab(-1); shot(r, 'galaxies'); expect(r.m.rows().some(x => x.id === 'scene-milky_way')).toBe(true); expect(r.m.rows().every(x => !x.lead)).toBe(true);
+  // Every galaxy has its own small picture.
+  const face = (id: string) => { const i = r.m.rows().findIndex(x => x.id === 'scene-' + id); expect(i, id).toBeGreaterThan(-1); r.dots.clear(); draw(r.dots, r.m.rows()[i]!.sign!, 0, 0); return [...r.dots.data.slice(0, 720 * 15)].join(); };
+  expect(new Set(['spiral', 'barred', 'flocculent', 'ringed', 'elliptical', 'cigar_shaped', 'edge_on', 'disc_no_arms', 'antennae_merger', 'milky_way'].map(face)).size).toBe(10);
+  if (process.env.SHEETS) { const all = r.m.rows().filter(x => x.sign?.form), D = new Dots(300, 17 * Math.ceil(all.length / 2)); all.forEach((x, k) => { const X = k % 2 * 150, Y = Math.floor(k / 2) * 17; draw(D, x.sign!, X, Y); D.text(x.name.slice(0, 18), X + 46, Y + 4); }); D.finish(); writeFileSync(`${process.env.SHEETS}/find-forms.png`, png(D, [11, 16, 19], 4)); }
+  r.m.typed('barred spiral'); expect(r.m.rows().filter(x => x.id.startsWith('scene-')).length).toBeGreaterThan(2);
+
 });
 it('brackets what is lit, and points to it from the edge where it is out of the picture', () => {
   const r = begun('system:1719'), green = () => { r.draw(); let n = 0; for (let y = 60; y < 340; y++) for (let x = 0; x < 400; x++) if (r.dots.data[y * 720 + x] === GREEN) n++; return n; };
@@ -42,6 +51,26 @@ it('finds stars and worlds by what they are, and goes there from the galaxy and 
   one.run!(); expect(r.m.page).toBeNull(); r.run(30); expect(r.engine.record).not.toBeNull(); expect(r.engine.name()).toBe(one.name); expect(r.engine.kind()).toBe('Gas giant');
   const first = r.engine.record!.spec.seed; r.m.act('find'); r.m.typed('nearest star'); await until(() => r.m.rows().length > 5); expect(r.m.rows()[0]!.goal).toBeTruthy();
   const far = r.m.rows().find(x => x.id.startsWith('hit-'))!; far.run!(); r.run(30); expect(r.engine.record!.spec.seed).not.toBe(first); expect(r.engine.name()).toBe(far.name);
+});
+it.each(['spiral', 'system:1719'])('flies to a galaxy of the catalogue that was found, from %s', async scene => {
+  const r = begun(scene), goal = KEPT[1]!;
+  // The search answers with a galaxy that the small universe of the tests has.
+  r.m.search = new SearchPage(r.m, () => { const p: Port = { postMessage: m => { const q = m as ToSearch; if (q.do === 'ask') setTimeout(() => p.onmessage?.({ data: { id: q.id, done: true, hits: [{ name: 'Loronot', full: 'Loronot, Kepea', number: null, kind: 'edge galaxy', distance: 8e5, where: { galaxy: goal.at } }] } }), 0); }, onmessage: null }; return p; });
+  const u = new Universe(r.session as never, () => fake(), 1); await u.open(); Object.assign(r.session, { universe: u }); Object.assign(r.session.renderer, { sceneState: () => 'shown', canPrepare: false });
+  r.m.act('find'); if (r.m.page?.id !== 'find') r.m.act('find'); r.m.typed('spiral galaxy'); await until(() => r.m.rows().some(x => x.id === 'hit-0'));
+  const row = r.m.rows().find(x => x.id === 'hit-0')!; expect(row.name).toBe('Loronot'); expect(row.lead).toContain('light year'); expect(u.stage.key).toBe(keyOf(HOME_AT));
+  if (scene === 'spiral') {
+    // Through the telescope of the start it is large enough from here: one turns to it.
+    row.run!(); await until(() => !!r.engine.trip); r.run(20); expect(u.travelling).toBe(false); const way = (await u.flyTo({ galaxy: goal.at }))!, n = Math.hypot(...way), back = r.engine.axes()[2]; expect(-way.reduce((s, x, i) => s + x / n * back[i]!, 0)).toBeGreaterThan(.99999); u.close(); return;
+  }
+  row.run!(); expect(r.engine.system).toBeNull(); await until(() => u.travelling); for (let i = 0; i < 3000 && u.travelling; i++) { u.tick(.05); await rest(0); }
+  expect(u.travelling).toBe(false); expect(u.stage.key).toBe(keyOf(goal.at)); u.close();
+}, 60000);
+it('says when the search did not start, and starts it again', async () => {
+  const r = begun('milky_way'); let fail = () => {}, starts = 0;
+  r.m.search = new SearchPage(r.m, failed => { fail = failed; return starts++ ? port() : { postMessage() {}, onmessage: null }; }); r.m.touch(); r.m.typed('gas giant'); r.m.rows(); expect(starts).toBe(1);
+  fail(); const row = r.m.rows().find(x => x.id === 'search-retry')!; expect(row.name).toBe('Search did not start'); expect(row.does).toBe('Retry'); r.m.page!.row = 0; shot(r, 'fault');
+  row.run!(); await until(() => r.m.rows().some(x => x.id.startsWith('hit-'))); expect(starts).toBe(2); expect(r.m.rows().some(x => x.id === 'search-retry')).toBe(false);
 });
 it('turns to a place of the sky, in the Milky Way alone', () => {
   const r = begun('milky_way');

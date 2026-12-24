@@ -1,7 +1,7 @@
 /** The map: the world's net of degrees, the orbits, the things in it, and you. It is drawn once the engine is there, and comes with it. */
 import type { Digicam } from './digicam';
 import type { Engine } from './engine';
-import { brackets, dotted, scaleBar, toDots, type Frame } from './paint';
+import { brackets, dotted, toDots, type Frame } from './paint';
 import * as say from './say';
 import { FAINT, GREEN, GREY, WHITE, measure, type Box, type Dots } from './screen';
 import type { V3 } from './travel';
@@ -58,7 +58,6 @@ export function chart(d: Dots, m: Digicam, e: Engine, f: Frame) {
     for (const p of m.pictures.slice(0, 12)) { const q = e.whereWas(p), s = q && at(q); if (s) { d.frame(Math.round(s[0]) - 3, Math.round(s[1]) - 2, 7, 5, WHITE); name(p.name, ...s, GREY); } }
     if (m.mapPick?.at) { const s = at(m.mapPick.at); if (s) { d.ring(s[0], s[1], 5, GREEN); d.dot(s[0], s[1], GREEN); } }
     names(d, said, taken);
-    scaleBar(d, e, 10, d.h - 24);
   }
   const p = m.mapPick;
   if (p) { d.textEnd(p.name, f.edge, f.top); d.textEnd(p.id && p.distance < .01 * e.sphere(p.id)!.radiusM ? 'Here' : say.length(p.distance) + ' from you', f.edge, f.top + 13, GREY); }

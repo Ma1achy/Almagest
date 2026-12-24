@@ -3,8 +3,10 @@ import type { Control, Value } from './schema';
 import type { SavedView } from './engine';
 import * as say from './say';
 
+/** A galaxy as its scene has it (photometric/types.ts), lengths in scale lengths of the disc; `tilt`: degrees from face-on. */
+export interface Form { arms: number; armStrength: number; pitchDeg: number; flocc: number; bulge: number; bulgeFlat: number; bar: number; barLen: number; ring: number; ringR: number; dust: number; tilt: number; merging?: boolean }
 /** `sun`: where the light comes from in the picture: right, down, towards the eye. */
-export interface Sign { kind: 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'lava' | 'moon' | 'comet' | 'hole' | 'star' | 'spiral' | 'elliptical' | 'lens' | 'irregular' | 'picture'; ring?: boolean; heat?: string; sun?: [number, number, number]; image?: CanvasImageSource }
+export interface Sign { kind: 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'lava' | 'moon' | 'comet' | 'hole' | 'star' | 'galaxy' | 'picture'; ring?: boolean; heat?: string; /** Of a galaxy: its own form. */ form?: Form; sun?: [number, number, number]; image?: CanvasImageSource }
 export interface Row {
   id: string; name: string; text?: string;
   /** Where it stands in its range, 0 to 1. */ share?: number;

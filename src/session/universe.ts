@@ -351,16 +351,18 @@ export class Universe implements SkySource {
   record(where: Where): Promise<GalaxyRecord> { return this.pool.to(0).record(where.galaxy, ETA_NOW); }
   get travelling() { return !!this.voyage; }
   halt() { this.voyage = null; }
-  /** Flies to a galaxy, wherever it is, and stops before it. `share`: how much of the way is behind already; 1 is there at once. */
-  async flyTo(where: Where, share = 0): Promise<void> {
+  /** Flies to a galaxy, wherever it is, and stops before it. `share`: how much of the way is behind already; 1 is there at once.
+   *  Where the lens shows it large enough from here there is no way to go: then the direction to it, on the scene's axes. */
+  async flyTo(where: Where, share = 0): Promise<Vec3 | null> {
     const r = await this.record(where);
-    if (this.stopped) return;
+    if (this.stopped) return null;
     const g = r.galaxy as Galaxy, from = this.eye(), c = this.host.camera, d = Math.hypot(...between(from, r.place)), size = Math.max(1.678 * g.discScale * (1 - g.bulge), g.bulgeRadius) / 1000;
     // Its half-light radius then fills a seventh of the picture's height.
     const stop = Math.max(5 * size, size * cameraFocalPx(c) / (0.15 * c.height)), near = Math.max(0.005, Math.min(d, Math.hypot(...between(this.stage.place, from))));
-    if (!(d > stop)) return;
+    if (!(d > stop)) { const way = between(from, r.place); return this.stage.axes.map(a => dot(way, a)) as Vec3; }
     this.voyage = { from, to: r.place, near, stop, rows: this.rows(), u: share, seconds: Math.min(24, 4 + 1.6 * Math.log10(1 + (d / near) * (d / stop))), key: keyOf(where.galaxy) };
     this.host.markDirty();
+    return null;
   }
   private sail(dt: number) {
     const v = this.voyage!;

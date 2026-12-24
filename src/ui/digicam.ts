@@ -516,7 +516,7 @@ export class Digicam {
   }
   private onFilm(id: Parameters<Engine['previews']['film']>[0]) { return () => this.engine!.previews.film(id); }
   private passBy(past: boolean) { const e = this.engine!; e.history.edit(() => e.film.passBy(e.session, past)); e.changed(); this.sound('ok'); }
-  private pathRow(): Row { return { id: 'path', name: 'Signal path', run: () => this.open('path', {}, true), does: 'Open' }; }
+  pathRow(): Row { return { id: 'path', name: 'Signal path', run: () => this.open('path', {}, true), does: 'Open' }; }
   private from(ids: string[]): Row[] { const e = this.engine; return e ? ids.map(i => e.control(i)).filter((c): c is Control => !!c && (c.visibleWhen?.() ?? true)).map(c => rowOf(c, this.edits)) : []; }
   private section(test: (c: Control) => boolean, all = false): Row[] { return this.engine!.controls.filter(c => test(c) && (all || !NOT_HERE.has(c.id)) && (c.visibleWhen?.() ?? true)).map(c => rowOf(c, this.edits)); }
   private deviceRow(): Row { const S = this.engine!.session; return { id: 'device', name: 'Camera', text: this.engine!.film.deviceInUse(S), run: () => this.open('devices', { tab: Math.max(0, ['Looks', 'Telescopes', 'Film', 'Other'].indexOf(this.engine!.film.devices(S).find(d => d.inUse)?.group ?? 'Looks')) }, true), does: 'List', step: d => this.nextDevice(d) }; }
@@ -548,7 +548,7 @@ export class Digicam {
   }
   private targetRow(t: { id: string; name: string; kind: string; distance: number }): Row { return { id: 'go-' + t.id, name: t.name, text: say.length(t.distance), run: () => this.goTo(t.id, t.name), does: 'Go' }; }
   goTo(id: string, name: string) { this.page = null; this.back = []; this.sound('ok'); this.engine!.go(id); this.tell(name); if (this.settings.marks === 0 && !this.settings.marksSet) this.change({ marks: 1, marksSet: true }); }
-  private sceneRows(): Row[] {
+  sceneRows(): Row[] {
     const e = this.engine!, now = e.record ? 'system' : e.system ? 'two-suns' : e.session.activeScenario.id, open = (id: string, name: string) => { this.sound('ok'); e.loadScene(id); this.mode = e.mode; this.page = null; this.back = []; this.tell(name, 'green'); };
     const star: Row = { id: 'scene-two-suns', name: 'Two suns', text: 'Star system', lit: now === 'two-suns', run: () => open('two-suns', 'Two suns'), does: 'Go' };
     const n = e.record?.spec.seed ?? e.session.params.seed, own: Row = { id: 'scene-system', name: 'Star system', text: 'Seed ' + n, lit: now === 'system', run: () => open('system:' + n, 'Star system'), does: 'Go', step: d => open('system:' + Math.max(1, (e.record ? n : 0) + d), 'Star system') };
@@ -556,38 +556,7 @@ export class Digicam {
     return [...(this.universe ? [this.universe.entry()] : []), star, own, ...places, ...e.scenes.map((s, i): Row => ({ id: 'scene-' + s.id, name: e.nameOf(s), text: FAMILY[s.family], lit: now === s.id, run: () => open(s.id, e.nameOf(s)), does: 'Go', apart: !i }))];
   }
   /** Where a name, a word or a place on the ground leads. */
-  found(q: string): Row[] {
-    const e = this.engine!, text = q.trim().toLowerCase().replace(/^(?:go to|fly to|take me to) +/, ''), search = this.search!;
-    if (!text) return search.start(this.page?.tab ?? 0, () => this.sceneRows());
-    const near = search.near();
-    const out: Row[] = [], spot = /^(-?\d+(?:\.\d+)?)\s*°?\s*([ns])?[ ,]+(-?\d+(?:\.\d+)?)\s*°?\s*([ew])?(?:[ ,]+(\d+(?:\.\d+)?)\s*(k?m)?)?$/.exec(text);
-    if (spot && e.system) {
-      const lat = Number(spot[1]) * (spot[2] === 's' ? -1 : 1), lon = Number(spot[3]) * (spot[4] === 'w' ? -1 : 1), up = Math.max(1.7, Number(spot[5] ?? 0) * (spot[6] === 'km' ? 1000 : 1));
-      if (Math.abs(lat) <= 90 && Math.abs(lon) <= 360) out.push({ id: 'spot', name: `${say.value(Math.abs(lat))}° ${lat < 0 ? 'S' : 'N'}, ${say.value(Math.abs(lon))}° ${lon < 0 ? 'W' : 'E'}`, text: say.length(up) + ' up', lead: e.netAt(lat, lon)?.name, spot: [lat, lon], run: () => { this.page = null; this.sound('ok'); e.land(lat, lon, up); }, does: 'Go' });
-    }
-    const sky = e.hasSky && /^(\d{1,2})\s*h\s*(?:(\d{1,2})\s*m?\s*)?(?:(\d{1,2}(?:\.\d+)?)\s*s?\s*)?[ ,]*([+-]?\d{1,2}(?:\.\d+)?)\s*[°d]?\s*(?:(\d{1,2})\s*['′m]?)?$/.exec(text);
-    if (sky && Number(sky[1]) < 24 && Math.abs(Number(sky[4])) <= 90 && Number(sky[2] ?? 0) < 60 && Number(sky[5] ?? 0) < 60) {
-      const south = sky[4]!.startsWith('-'), dec = (Math.abs(Number(sky[4])) + Number(sky[5] ?? 0) / 60) * (south ? -1 : 1), ra = 15 * (Number(sky[1]) + Number(sky[2] ?? 0) / 60 + Number(sky[3] ?? 0) / 3600), name = `${sky[1]}h ${sky[2] ?? 0}m ${south ? '-' : '+'}${sky[4]!.replace(/^[+-]/, '')}° ${sky[5] ?? 0}′`;
-      out.push({ id: 'sky', name, lead: 'Sky', sign: { kind: 'star' }, run: () => { this.page = null; this.sound('ok'); e.turnTo(ra, dec, name); }, does: 'Turn' });
-    }
-    const when = Date.parse(q.trim() + ' UTC');
-    if (e.system && /\d{4}/.test(text) && Number.isFinite(when)) out.push({ id: 'date', name: say.date(when), text: 'Time', run: () => { this.page = null; this.sound('ok'); this.dates?.leave(); e.toDate(when); }, does: 'Go' });
-    const seed = /^(?:seed |galaxy )?(\d{1,6})$/.exec(text);
-    if (seed && Number(seed[1]) > 0) out.push({ id: 'seed-found', name: 'Galaxy ' + Number(seed[1]), text: 'Seed', run: () => { this.page = null; this.sound('ok'); e.setSeed(Number(seed[1])); }, does: 'Go' });
-    const score = (r: string) => { const n = r.toLowerCase(); return n.startsWith(text) ? 0 : n.split(/[\s·,(]+/).some(w => w.startsWith(text)) ? 1 : text.split(/\s+/).every(w => n.includes(w)) ? 2 : 9; };
-    const pool: Row[] = [...near, ...(e.system ? [] : [{ id: 'go-world', name: 'World', lead: 'Star system', sign: { kind: 'sea' } as const, run: () => this.goTo('world', 'World'), does: 'Go' }]),
-      ...this.sceneRows().map(r => search.scene({ ...r, apart: false })), ...this.pictures.map(x => search.visited(x)),
-      ...ACTIONS.filter(a => NAMED.has(a.id)).map((a): Row => ({ id: 'do-' + a.id, name: a.label, text: this.sign(a.id), run: () => { this.page = null; this.act(a.id); }, does: 'Do' })),
-      this.pathRow(),
-      ...this.engine!.film.devices(e.session).map((d): Row => ({ id: 'device-' + d.name, name: d.name, text: 'Camera', run: () => { this.sound('ok'); e.history.edit(() => this.engine!.film.useDevice(e.session, d.device)); e.changed(); this.page = null; }, does: 'Use' })),
-      ...e.controls.filter(c => c.visibleWhen?.() ?? true)
-        // What only a developer needs stays behind its own keys.
-        .filter(c => c.id !== 'scenarioId' && (c.tab !== 'analysis' || ['qualityTier', 'systemBodies'].includes(c.id))).map((c): Row => ({ ...rowOf(c, this.edits) }))];
-    // First what is a place, here and then in the catalogue and among the stars at hand; then what can be done and set.
-    const seen = new Set(out.map(r => r.id)), fits = pool.map(r => ({ r, s: Math.min(score(r.name), score(r.text ?? '') + 3) })).filter(x => x.s < 9).sort((a, b) => a.s - b.s).map(x => x.r);
-    for (const r of [...fits.filter(r => r.sign), ...search.found(text), ...fits.filter(r => !r.sign)]) if (!seen.has(r.id) && out.length < 60) { seen.add(r.id); out.push(r); }
-    return out;
-  }
+  found(q: string): Row[] { return this.search?.typed(q) ?? []; }
   /** One kind of hand: what holds for all of them, how it feels, what each action answers to. */
   private handRows(device: 'keys' | 'pad' | 'touch', head: (name: string) => Row): Row[] {
     const P = this.profile, F = P.feel, sign = (b?: Binding) => b ? words(b, this.layout, this.family) : 'None', name = (s: Slot) => s.end === 'whole' ? s.action.label : s.label;
@@ -855,7 +824,6 @@ const about = (version: () => void): Row[] => [
   { id: 'about-1', name: 'Almagest', text: buildName(), run: version, does: '' }, { id: 'about-2', name: 'Star spectra: MaStar', text: 'Maraston et al. 2025', apart: true }, { id: 'about-3', name: 'Licence', text: 'CC BY 4.0' },
   { id: 'about-link', name: 'Authors and changes', run: () => { globalThis.open?.('./mastar.txt', '_blank', 'noopener'); }, does: 'Open' },
 ];
-const NAMED = new Set<ActionId>(['orbit', 'fly', 'walk', 'time', 'light', 'make', 'camera', 'settings', 'shutter', 'places', 'look', 'measure', 'map', 'marks', 'keys', 'bookmark', 'save', 'new', 'link', 'hide', 'undo', 'redo', 'stop', 'level']);
 const NOT_HERE = new Set(['scenarioId', 'surprise', 'seed', 'reroll', 'mode', 'lock', 'freeZeroGFly', 'preferHdrDisplay', 'displayGamut']);
 export const EDIT_TABS: readonly [string, (c: Control) => boolean][] = [
   ['Shape', c => c.section === 'Structure'], ['Stars', c => c.section === 'Stars & populations' || ['gcSwarm', 'companions'].includes(c.id)], ['Gas', c => c.section === 'Dust & gas'],

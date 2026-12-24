@@ -28,6 +28,7 @@ import { Namer } from '../names/name';
 import { isAddress, type GalaxyAt, type Where } from '../names/where';
 import { addressOf } from '../session/universe';
 import type { Look } from '../search/find';
+import type { Address } from '../universe/interface';
 import type { Sign } from './rows';
 import { ChangesPage } from './changes-page';
 import { chart } from './chart';
@@ -431,7 +432,7 @@ export class Engine {
       if (!isAddress(w.galaxy)) { this.loadScene(w.galaxy.scene); return true; }
       const u = this.session.universe; if (!u?.ready) return false;
       if (this.system) { const at = this.scenePose(); this.history.edit(() => { this.leaveAll(); this.noSystem(); this.session.camera.freeZeroGFly = false; this.put(at, this.frames.scene); }); }
-      u.flyTo({ galaxy: w.galaxy }).catch((e: unknown) => { console.error(e); showStatus('That galaxy did not open'); }); this.changed(); return true;
+      this.sail(w.galaxy); return true;
     }
     if (this.host?.saved?.star && this.host.saved.seed === s.seed) { this.go(w.body ?? this.record!.bodies[0]!.id); return true; }
     this.history.edit(() => {
@@ -442,6 +443,8 @@ export class Engine {
     });
     this.go(w.body && this.sphere(w.body) ? w.body : stars(this.record!).reduce((a, b) => luminosity(b) > luminosity(a) ? b : a).id); return true;
   }
+  /** Flies to a galaxy of the catalogue, or, where the lens shows it large enough from here, turns to it. */
+  private sail(galaxy: Address) { this.session.universe!.flyTo({ galaxy }).then(way => { if (way) this.turnAlong(unit(way), 'Galaxy'); }).catch((e: unknown) => { console.error(e); showStatus('That galaxy did not open'); }); this.changed(); }
   /** The small picture of a ball: what it is made of, lit as it is seen from here. */
   signOf(id: string): Sign {
     const b = this.record && bodyOf(this.record, id), s = this.sphere(id)!, r = this.rows();
@@ -454,6 +457,9 @@ export class Engine {
   turnTo(ra: number, dec: number, name: string) {
     const D = Math.PI / 180, a = (ra - 192.85948) * D, d = dec * D, p = 27.12825 * D, sb = Math.sin(d) * Math.sin(p) + Math.cos(d) * Math.cos(p) * Math.cos(a);
     const l = 122.93192 * D - Math.atan2(Math.cos(d) * Math.sin(a), Math.sin(d) * Math.cos(p) - Math.cos(d) * Math.sin(p) * Math.cos(a)), look = galacticDirection(l / D, Math.asin(Math.min(1, Math.max(-1, sb))) / D);
+    this.turnAlong(look, name);
+  }
+  private turnAlong(look: V3, name: string) {
     if (this.session.camera.mode !== 'fly') this.session.setCameraMode('fly');
     const at = this.pose().at; this.fly({ at, rows: facing(look, Math.abs(look[2]) > .999 ? [0, 1, 0] : [0, 0, 1]) }, { centre: add(at, look), radius: 0 }, name);
   }
@@ -565,7 +571,7 @@ export class Engine {
     if (star) return this.goStar(star);
     // A galaxy of the sky, when the sky is the catalogue: the flight is the universe's own (session/universe.ts).
     const far = this.session.universe?.pick(px, py);
-    if (far) { this.session.universe!.flyTo(far.where).catch((e: unknown) => { console.error(e); showStatus('That galaxy did not open'); }); this.changed(); return; }
+    if (far) { this.sail(far.where.galaxy); return; }
     startGoToPoint3D(this.session.camera, screenPointToGalaxyTarget3D(this.view(), px, py, this.session.renderer.getStructureAnchors()));
     this.changed();
   }
