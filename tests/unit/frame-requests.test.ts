@@ -55,3 +55,34 @@ it('lets no change of the meter alone swallow a request for new light', () => {
 it('goes on while the dust gathers, and no longer', () => {
   expect(session((_, n) => ({ dustAccumulating: n < 10 })).turns(1000)).toBe(10);
 });
+
+/** What the shutter does each turn until the picture is there. `full`: a frame that gathers light anew; `again`: developed once more from what is there. */
+function shutter(s: RendererSession, r: { drawn: number; reused: boolean[] }, now: number, each: () => void = () => {}) {
+  const from = r.drawn, asked = now; s.showAgain();
+  for (let k = 0; k < 2000; k++, now += 16) { each(); if (s.pictureFrame(now, asked).keep) return { now, frames: r.reused.slice(from) }; }
+  throw Error('No picture');
+}
+it('keeps the settled picture: one frame from the light that is there, and nothing is changed by it', () => {
+  const { s, r, turns } = session((_, n) => ({ dustAccumulating: n < 10 })); turns(100); expect(s.atRest(1e6)).toBe(true); const before = r.drawn;
+  const one = shutter(s, r, 1e6), two = shutter(s, r, one.now + 16);
+  expect(one.frames).toEqual([true]); expect(two.frames).toEqual([true]); expect(r.drawn).toBe(before + 2);
+  expect(s.dirty).toBe(false); expect(s.isRefining).toBe(false); expect(s.atRest(two.now + 16)).toBe(true); expect(turns(1000)).toBe(0);
+});
+it('waits for a standing view that still gathers, and keeps its last frame', () => {
+  const { s, r, turns } = session((_, n) => ({ dustAccumulating: n < 40 })); turns(5); const { now } = shutter(s, r, 2000);
+  expect(r.drawn).toBe(40); expect(s.atRest(now + 16)).toBe(true); expect(turns(1000)).toBe(0);
+});
+it('takes a view that moves at once with all its light, leaves that frame standing, and settles again after the next movement', () => {
+  let left = 0; const { s, r, turns } = session(() => ({ dustAccumulating: left-- > 0 })); turns(5); left = 12;
+  const shots: boolean[] = [], render = (r as unknown as { render: (...a: unknown[]) => unknown }).render; Object.assign(r, { render: (...a: unknown[]) => { shots.push(!!a[8]); return render(...a); } });
+  s.markDirty(); const { frames } = shutter(s, r, 2000, () => s.markDirty()); expect(frames).toEqual([false]); expect(s.dirty).toBe(false); expect(shots).toEqual([true]);
+  left = 0; turns(1000); expect(s.atRest(1e6)).toBe(true); expect(turns(1000)).toBe(0); left = 12; s.markDirty(); expect(turns(1000)).toBeGreaterThan(10); expect(shots.slice(1).some(Boolean)).toBe(false); expect(s.atRest(1e6)).toBe(true);
+});
+it('does not wait for ever for a view that never settles', () => {
+  const { s, r, turns } = session(() => ({ dustAccumulating: true })); turns(5); const from = 2000, { now } = shutter(s, r, from); expect(now - from).toBeGreaterThanOrEqual(4000); expect(now - from).toBeLessThan(4100);
+});
+it('keeps the wish for the settled picture when a frame is given up early', () => {
+  const { s, r, turns } = session(); turns(3); r.full = true; const was = r.drawn; for (let k = 0; k < 20; k++) expect(s.pictureFrame(1e6 + 16 * k, 1e6).keep).toBe(false); expect(r.drawn).toBe(was);
+  r.full = false; expect(s.pictureFrame(1e6 + 400, 1e6).keep).toBe(true); expect(r.reused.at(-1)).toBe(true);
+});
+it('holds no picture back when the page only wants the canvas drawn once more', () => { const { s, r, turns } = session(); turns(3); s.showAgain(); expect(turns(1000)).toBe(1); expect(r.reused.at(-1)).toBe(true); });
