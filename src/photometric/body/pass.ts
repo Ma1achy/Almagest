@@ -15,17 +15,22 @@ import type { PageName } from './land/table';
 import type { V3 } from './light';
 import type { BodyScene } from './scene';
 import { greyGlow } from './warm';
-import { RingLayer, withRings } from './ring';
+import { partsKey, withParts, type PartLayer, type TracePart } from './parts';
+import { RingLayer } from './ring';
 import { COLUMNS, ROWS } from './land/heat';
 
-export const bodyTraceCode = () => resolveWgslModule('body/trace.wgsl', {
+export const bodyTraceCode = (parts: readonly TracePart[] = []) => withParts(resolveWgslModule('body/trace.wgsl', {
   'body/trace.wgsl': traceWgsl, 'body/light.wgsl': lightWgsl, 'body/air.wgsl': airWgsl, 'body/land.wgsl': landWgsl, 'packed-light.wgsl': packedLightWgsl,
-});
+}), parts);
 const M_PER_PC = 3.0856775814913673e16, SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 /** Strips the picture is traced in, a pass each, so that no single one holds the graphics card for long. */
 const STRIPS = 8;
 /** Pixels kept round a covered disc where the march still runs: the raster and the tent read that far. */
 const MARGIN_PX = 8;
+
+const PARTS: { wanted(scene: BodyScene): boolean; make(device: GPUDevice): PartLayer }[] = [
+  { wanted: s => s.spheres.some(x => x.ring), make: d => new RingLayer(d) },
+];
 
 export class BodyPass {
   /** The system in the scene. Without one no pass runs, and every other pass draws as if this did not exist. */
@@ -50,8 +55,8 @@ export class BodyPass {
   /** Layers of the store of ground pages: read when the first ground comes. */
   landLayers?: number;
   private made?: GPUComputePipeline;
-  /** The trace with rings in it, made in the background at the first ring; until then planets are drawn without theirs. */
-  private ringed?: GPUComputePipeline | null; private rings?: RingLayer; private drawsRings = false;
+  /** Optional parts (parts.ts), made with the first scene that has any; the trace with a set of them is made in the background, and until then all is drawn without. */
+  private layers: PartLayer[] = []; private readonly sets = new Map<string, GPUComputePipeline | null>(); private drawn: PartLayer[] = [];
   private readonly view: GPUBuffer;
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
   private warm!: GPUTexture; private warmOf: string[] = [];
@@ -75,7 +80,7 @@ export class BodyPass {
     return { label: 'body trace', layout: 'auto', compute: { module: this.device.createShaderModule({ code: bodyTraceCode(), label: 'body trace' }), entryPoint: 'body_trace' } };
   }
   /** Compiled at the first system, not before. compile() does it in the background; who draws without having waited pays for it there. */
-  private get pipe(): GPUComputePipeline { return this.drawsRings ? this.ringed! : this.made ??= this.device.createComputePipeline(this.plan); }
+  private get pipe(): GPUComputePipeline { return this.drawn.length ? this.sets.get(partsKey(this.drawn.map(l => l.part)))! : this.made ??= this.device.createComputePipeline(this.plan); }
   get compiled(): boolean { return !!this.made; }
   private making?: Promise<void>;
   compile(): Promise<void> {
@@ -83,19 +88,22 @@ export class BodyPass {
     return this.making ??= computePipeline(this.device, 'body trace', this.plan).then(p => { this.made ??= p; }).finally(() => { this.making = undefined; });
   }
 
-  /** Are there rings to draw, and is their shader here? A shader that is refused is said once, and rings stay away. */
-  private withRings(scene: BodyScene): boolean {
-    if (!scene.spheres.some(s => s.ring)) return false;
-    if (this.ringed === undefined) {
-      this.ringed = null;
-      void computePipeline(this.device, 'body trace, rings', { ...this.plan, label: 'body trace, rings', compute: { module: this.device.createShaderModule({ code: withRings(bodyTraceCode()), label: 'body trace, rings' }), entryPoint: 'body_trace' } })
-        .then(p => { this.ringed = p; this.ringsWaited = false; this.onLand(); }, (e: unknown) => { this.ringsWaited = false; console.error('Rings cannot be drawn.', e); });
-      this.ringsWaited = true;
+  /** The parts this scene has, if the trace with all of them is here. A shader that is refused is said once, and its parts stay away. */
+  private choose(scene: BodyScene): void {
+    if (!this.layers.length && PARTS.some(P => P.wanted(scene))) this.layers = PARTS.map(P => P.make(this.device));
+    const wanted = this.layers.filter(l => l.wanted(scene)), parts = wanted.map(l => l.part), key = partsKey(parts), label = `body trace, ${key}`;
+    if (key && !this.sets.has(key)) {
+      this.sets.set(key, null); this.waiting++;
+      void computePipeline(this.device, label, { ...this.plan, label, compute: { module: this.device.createShaderModule({ code: bodyTraceCode(parts), label }), entryPoint: 'body_trace' } })
+        .then(p => { this.sets.set(key, p); }, (e: unknown) => { console.error(`Cannot be drawn: ${key}.`, e); }).finally(() => { this.waiting--; this.onLand(); });
     }
-    return !!this.ringed;
+    const drawn = this.sets.get(key) ? wanted : [];
+    if (partsKey(drawn.map(l => l.part)) === partsKey(this.drawn.map(l => l.part))) return;
+    this.drawn = drawn; this.bg = null; for (const s of this.strips) s.bg = undefined;
   }
-  /** The rings' shader is still being made: a tool that waits for a finished picture waits for it. */
-  ringsWaited = false;
+  /** Shaders of parts still being made: a tool that waits for a finished picture waits for them. */
+  private waiting = 0;
+  get partsWaited(): boolean { return this.waiting > 0; }
 
   /** True when the planes were made again: every pass that reads them must bind again. */
   size(width: number, height: number): boolean {
@@ -146,8 +154,7 @@ export class BodyPass {
     this.cfg.fill(0); this.at.fill(0); this.hidden.fill(0);
     this.frame = null;
     if (!this.scene) return;
-    const drawsRings = this.withRings(this.scene);
-    if (drawsRings !== this.drawsRings) { this.drawsRings = drawsRings; this.bg = null; for (const s of this.strips) s.bg = undefined; }
+    this.choose(this.scene);
     this.grounds();
     this.land.update(this.scene, camera, frames, seconds);
     const means = new Map(this.scene.spheres.flatMap(x => { const mean = this.land.mean(x.id, bands); return mean ? [[x.id, { mean, row: this.land.row(x.id)! }] as const] : []; }));
@@ -165,7 +172,7 @@ export class BodyPass {
     this.writeAir(f, bands);
     this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     this.writeWarm(f, bands);
-    if (drawsRings) (this.rings ??= new RingLayer(dev)).write(f, bands);
+    for (const l of this.drawn) l.write(f, bands, this.scene);
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
     this.bg ??= dev.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: this.view } },
@@ -174,7 +181,7 @@ export class BodyPass {
       ...[this.light, this.through, this.dist].map((t, i) => ({ binding: 5 + i, resource: t.createView() })),
       { binding: 8, resource: { buffer: this.land.data } }, { binding: 9, resource: { buffer: this.land.heads } }, { binding: 10, resource: this.land.sampler }, { binding: 15, resource: { buffer: this.air } },
       ...[this.land.tiles.height, this.land.tiles.share, this.land.tiles.state, this.land.tiles.cover].map((t, i) => ({ binding: 11 + i, resource: t.createView({ dimension: '2d-array' }) })),
-      ...drawsRings ? [{ binding: 17, resource: { buffer: this.rings!.data } }, { binding: 18, resource: this.rings!.texture.createView() }] : [],
+      ...this.drawn.flatMap(l => l.entries()),
     ] });
     this.cfg.set([1, 1e3 / unitM, starsFrom(f, near * unitM) / unitM]);
     const depth = -f.eyeKm[0]![2] * 1e3 / unitM;
@@ -229,7 +236,7 @@ export class BodyPass {
   }
 
   destroy(): void {
-    this.land.destroy(); this.rings?.destroy();
+    this.land.destroy(); for (const l of this.layers) l.destroy();
     for (const t of [this.light, this.through, this.dist, this.front, this.warm]) t?.destroy();
     for (const b of [this.view, this.air, ...this.strips.map(x => x.rows), ...this.buffers]) b.destroy();
   }

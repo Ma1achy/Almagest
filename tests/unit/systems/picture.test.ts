@@ -4,7 +4,7 @@ import { briskHeat } from '../../../src/photometric/body/brisk';
 import { groundHeat } from '../../../src/photometric/body/land/heat';
 import { dayOf } from '../../../src/photometric/body/warm';
 import { bodyTraceCode } from '../../../src/photometric/body/pass';
-import { profile, withRings } from '../../../src/photometric/body/ring';
+import { profile } from '../../../src/photometric/body/ring';
 import { MOST_EVER, outward, placed, systemFrame } from '../../../src/photometric/body/system';
 import { bodyFrame, lightAtPoint, type Bands } from '../../../src/photometric/body/frame';
 import { AU_M, systemFrames, twoSuns, type BodyScene } from '../../../src/photometric/body/scene';
@@ -28,7 +28,6 @@ describe('without rings or a system of its own', () => {
     const read = (f: string) => readFileSync(new URL(`../../../src/shaders/photometric/${f}`, import.meta.url), 'utf8'), code = bodyTraceCode();
     expect(code).not.toMatch(/ring/i); expect(code).toContain(read('body/light.wgsl').trim().slice(0, 4000)); expect(twoSuns().spheres.some(s => s.ring || s.reflects || s.spin?.axes)).toBe(false); expect(twoSuns().calm).toBeUndefined();
   });
-  it('the ring code goes in at four places, and refuses a trace that has changed', () => { const c = withRings(bodyTraceCode()); expect(c.match(/fn light_at\(/g)!.length).toBe(1); expect(c).toContain('fn light_bare('); expect(c).toContain('rings_meet(d, p, len, pixel)'); expect(() => withRings('fn body_trace() {}')).toThrow(); });
 });
 describe('a system in the picture', () => {
   it('holds all suns and what is brightest, never more than asked, and always the ball one is at', () => {

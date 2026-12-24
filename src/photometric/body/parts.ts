@@ -1,0 +1,71 @@
+import type { Bands, BodyFrame } from './frame';
+import type { BodyScene } from './scene';
+
+/**
+ * Optional parts of the body trace (rings, star surfaces, living worlds). The trace and its light name fixed places, each a line `// #place NAME`; a part
+ * says what stands there. Without parts those lines are taken out and the text is what it was before there were any. No part may replace other text of the trace.
+ *
+ * What is drawn first along a ray, from the eye outward, for each ball from the nearest on:
+ *   1. `ball`     what lies in front of the ball and belongs to no ball's own outline: rings
+ *   2. `surface`  a ball drawn whole by a part, its air and clouds with it: a living world. It ends with `continue`
+ *   3. `over`     what lies over a plain ball and past its edge, after the trace's own air: a corona
+ *   4. `leaving`  light of a plain ball's surface: a star's
+ * then `end`: what lies past the last ball, still rings. `begin` is once a ray, before the first ball.
+ * Light of the suns: `light_at` changes a sun's light before anything reads it (the shade of rings); `beam` may dim the direct light on ground, and only that:
+ * the sky's light is added apart. There view_share goes in (docs/ports/port-living-planet.md). A star's surface gives light off and takes neither.
+ */
+export const PLACES = {
+  begin: 'd, p, len, pixel; light, through, dist may be changed',
+  ball: 'as begin, and b, i',
+  surface: 'as ball, and id, cos_t, sin_t, r_px, narrow, inside; may continue',
+  over: 'as surface, and airy, eye',
+  leaving: 'in leaving(b, normal, mu): may return the radiance',
+  end: 'as begin',
+  light_at: 'in light_at(p, src): l, the light so far, may be changed',
+  beam: 'in land_light(hit, body, d), for source k: beam may be dimmed',
+} as const;
+export type Place = keyof typeof PLACES;
+
+export interface TracePart {
+  id: string;
+  /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19 to 21. Living worlds have groups 2 and 3. */
+  module: string;
+  /** Lines for a place. Where two parts stand in one place, they do so in the order of ORDER. */
+  at: Partial<Record<Place, string>>;
+}
+/** A part's own buffers and textures. */
+export interface PartLayer {
+  readonly part: TracePart;
+  wanted(scene: BodyScene): boolean;
+  /** Before each picture that draws it. */
+  write(f: BodyFrame, bands: Bands, scene: BodyScene): void;
+  /** The same objects for as long as the layer lives: bound once. */
+  entries(): GPUBindGroupEntry[];
+  destroy(): void;
+}
+/** The one order of parts, whatever the order they are asked in. */
+export const ORDER = ['living', 'star', 'rings'] as const;
+const rank = (p: TracePart) => { const i = (ORDER as readonly string[]).indexOf(p.id); if (i < 0) throw new Error(`The body trace knows no part "${p.id}"`); return i; };
+/** The name of a set of parts. */
+export const partsKey = (parts: readonly TracePart[]) => [...parts].sort((a, b) => rank(a) - rank(b)).map(p => p.id).join('+');
+
+const MARK = /^([ \t]*)\/\/ #place (\w+)\n/gm;
+/** The trace with these parts in it. */
+export function withParts(marked: string, parts: readonly TracePart[] = []): string {
+  parts.forEach(rank);
+  const sorted = [...parts].sort((a, b) => rank(a) - rank(b)), found = [...marked.matchAll(MARK)].map(m => m[2]!);
+  if (new Set(sorted.map(p => p.id)).size !== sorted.length) throw new Error('A part stands in the body trace twice');
+  for (const p of Object.keys(PLACES)) if (found.filter(f => f === p).length !== 1) throw new Error(`The body trace has ${found.filter(f => f === p).length} places "${p}"`);
+  for (const f of found) if (!(f in PLACES)) throw new Error(`The body trace names a place "${f}" that nobody knows`);
+  for (const p of sorted) for (const place of Object.keys(p.at)) if (!(place in PLACES)) throw new Error(`"${p.id}" asks for a place "${place}"`);
+  const lines = (place: Place, indent: string) => sorted.flatMap(p => p.at[place]?.split('\n') ?? []).map(l => `${indent}${l}\n`).join('');
+  let shaded = '';
+  // The function after the place `light_at` gives a sun's light by itself; the one that all others call puts the parts on it.
+  const out = marked.replace(MARK, (_, indent: string, place: Place) => {
+    if (place !== 'light_at') return lines(place, indent);
+    return (shaded = lines(place, '  ')) && '// #bare\n';
+  }).replace(/\/\/ #bare\nfn light_at\(/, 'fn light_bare(');
+  if (shaded && !out.includes('fn light_bare(')) throw new Error('The place "light_at" does not stand before that function');
+  const all = [...shaded ? [`fn light_at(p: BodyPoint, src: u32) -> Lit {\n  var l = light_bare(p, src);\n${shaded}  return l;\n}`] : [], ...sorted.map(p => p.module)];
+  return all.length ? `${out}\n${all.join('\n')}` : out;
+}

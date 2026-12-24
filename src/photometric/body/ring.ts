@@ -6,20 +6,19 @@ import ringWgsl from '../../shaders/photometric/body/ring.wgsl?raw';
 import type { Ring } from '../../universe/systems/record';
 import { BALL_FLOATS, type Bands, type BodyFrame } from './frame';
 import type { V3 } from './light';
-import { radiance, sentAt } from './scene';
+import type { PartLayer, TracePart } from './parts';
+import { radiance, sentAt, type BodyScene } from './scene';
 
 /** Ringed planets drawn at once; texels across a ring, and rows of halved ones for smaller pictures of it. */
 export const RINGS = 3, ACROSS = 1024, LEVELS = 6;
 const FLOATS = 20;
 
-/** The trace with rings in it. Each place it changes must be there once, or it refuses. */
-export function withRings(trace: string): string {
-  const once = (code: string, from: string, to: string) => { if (code.split(from).length !== 2) throw new Error(`The body trace has not one "${from}"`); return code.replace(from, () => to); };
-  let code = once(trace, 'fn light_at(', 'fn light_bare(');
-  code = once(code, 'let b = balls[i];', 'let b = balls[i];\n    if (rings_left > 0u) { rings_upto(ring_limit(b, d, p, len), &light, &through, &dist); }');
-  code = once(code, 'var dist = 0.0;', 'var dist = 0.0;\n  rings_meet(d, p, len, pixel);');
-  return once(code, 'if (dist == 0.0 && any(through', 'if (rings_left > 0u) { rings_upto(1e37, &light, &through, &dist); }\n  if (dist == 0.0 && any(through') + '\n' + ringWgsl;
-}
+export const ringPart: TracePart = { id: 'rings', module: ringWgsl, at: {
+  begin: 'rings_meet(d, p, len, pixel);',
+  ball: 'if (rings_left > 0u) { rings_upto(ring_limit(b, d, p, len), &light, &through, &dist); }',
+  end: 'if (rings_left > 0u) { rings_upto(1e37, &light, &through, &dist); }',
+  light_at: 'l = rings_shade(p, l);',
+} };
 
 const hash = (n: number, seed: number) => { let x = Math.imul(n, 374761393) + Math.imul(seed, 668265263) >>> 0; x = Math.imul(x ^ x >>> 13, 1274126177) >>> 0; return ((x ^ x >>> 16) >>> 0) / 4294967295; };
 function noise(x: number, seed: number, octaves: number): number {
@@ -44,12 +43,15 @@ export function profile(r: Ring, n = ACROSS): Float32Array {
 const ICE = [[.35, .5], [.4, .6], [.48, .78], [.55, .88], [.65, .94], [.9, .95], [1.2, .9], [1.5, .35], [2, .2], [3, .05], [5, .05]] as const, DIRT = [[.35, .06], [.45, .1], [.55, .14], [.65, .18], [.9, .22], [2.2, .25], [5, .08]] as const, STONE = [[.35, .12], [.45, .2], [.55, .29], [.65, .37], [.9, .43], [2.2, .45], [5, .08]] as const;
 const mean = (bands: Bands, c: number, f: (um: number) => number) => { let s = 0, a = 0; for (const [um, w] of bands.channels[c]!) { s += w * f(um / (1 + bands.z)); a += w; } return a ? s / a : 0; };
 
-export class RingLayer {
+export class RingLayer implements PartLayer {
+  readonly part = ringPart;
   readonly data: GPUBuffer; texture: GPUTexture; private of: string[] = [];
   constructor(private readonly device: GPUDevice) {
     this.data = device.createBuffer({ label: 'rings', size: 16 + RINGS * FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.texture = device.createTexture({ label: 'ring depths', format: 'rgba32float', size: [ACROSS, RINGS * LEVELS], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   }
+  wanted(scene: BodyScene) { return scene.spheres.some(s => s.ring); }
+  entries(): GPUBindGroupEntry[] { return [{ binding: 17, resource: { buffer: this.data } }, { binding: 18, resource: this.texture.createView() }]; }
   get bytes() { return this.data.size + ACROSS * RINGS * LEVELS * 16; }
   /** The rings of this frame, widest in the picture first. */
   write(f: BodyFrame, bands: Bands): void {

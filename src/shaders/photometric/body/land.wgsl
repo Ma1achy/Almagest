@@ -407,6 +407,7 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
       // The sky: the part of it that a slope faces, dimmer under a moon's shadow but not under a hill's.
       lit += light_at(BodyPoint(body, hit.at, -1.0, hit.h), k).light * air_sky(hit.h, dot(p, sun)) * 0.5 * (1.0 + dot(n, p));
     }
+    // #place beam
     lit += l.light * beam * land_law(n_view, l.dir, -d, spread);
     let whole = l.whole.y * lands.bodies[ground].watts[k].x;
     watts[k] = whole * vec2f(max(dot(n_view, l.dir), 0.0) * l.share.y, max(dot(n, sun), 0.0));
