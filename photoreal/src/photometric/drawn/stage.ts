@@ -12,7 +12,7 @@ import type { ProceduralGalaxyParams } from '../types';
 import type { DrawnScene } from './anchors';
 import { dryFor } from './dry';
 import { Hand, type HandData } from './grow';
-import { OilPart, oilRecords } from './oil';
+import { OilPart, oilRecords, skyRecords } from './oil';
 import { MODES, toothOf, type ModeId } from './paper';
 import type { AnchorRequest } from './worker';
 
@@ -95,7 +95,7 @@ export class DrawnStage {
     const d = this.device, art = this.art!, w = this.seen!.width, h = this.seen!.height;
     if (this.page?.format !== format) { const module = d.createShaderModule({ code: drawnShader('page'), label: 'drawn page' }); this.page = { format, pipe: d.createRenderPipeline({ label: 'drawn page', layout: 'auto', vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format }] } }) }; this.groups = undefined; }
     const u = drawnUniform(camera, s, w, h, this.count, this.rows, art.paper.width), n = new Uint32Array(u.buffer, 80, 3), nx = n[0]!, ny = n[1]!; d.queue.writeBuffer(this.uniform, 0, u);
-    if (s.mode === 'oil') { if (!this.oil) { this.oil = new OilPart(d, this.uniform); this.oil.take(this.scene!.oil ?? oilRecords(this.scene!.anchors, 51)); } this.oil.encode(enc, this.seen!, target, format, nx, ny); return; }
+    if (s.mode === 'oil') { if (!this.oil) { this.oil = new OilPart(d, this.uniform); this.oil.take(this.scene!.oil ?? oilRecords(this.scene!.anchors)); } this.oil.encode(enc, this.seen!, target, format, nx, ny, skyRecords([...u.subarray(0, 3), ...u.subarray(4, 7), ...u.subarray(8, 11)], u[15]!, u[3]!, u[7]!, w, h, u[45]!)); return; }
     this.bind(nx * ny); const g = this.groups!, c = enc.beginComputePass({ label: 'drawn cells' });
     [this.pipes.wanted, this.pipes.offered, this.pipes.cutoff].forEach((p, i) => { c.setPipeline(p); c.setBindGroup(0, g.cells[i]!); if (i === 1) c.dispatchWorkgroups(Math.ceil(this.count / 64)); else c.dispatchWorkgroups(Math.ceil(nx / 8), Math.ceil(ny / 8)); }); c.end();
     const m = enc.beginRenderPass({ label: 'drawn marks', colorAttachments: [{ view: this.ink!.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }); if (this.segments) { m.setPipeline(this.line); m.setBindGroup(0, g.line); m.draw(4, this.segments); } m.setPipeline(this.dot); m.setBindGroup(0, g.dot); m.draw(4, this.count); m.end();

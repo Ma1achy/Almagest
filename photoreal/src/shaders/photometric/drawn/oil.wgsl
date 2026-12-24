@@ -12,6 +12,12 @@ struct Tone { mean: vec3f, light: f32, busy: vec4f }
 @group(0) @binding(7) var<storage, read> cut_in: array<vec4f>;
 @group(0) @binding(8) var paint: texture_2d<f32>;
 @group(0) @binding(9) var height: texture_2d<f32>;
+struct Part { start: u32, count: u32 }
+struct Counted { start: vec4u, count: vec4u, first: vec4u }
+@group(0) @binding(10) var<uniform> part: Part;
+@group(0) @binding(11) var<uniform> counted: Counted;  // of each coat only the first ranks are counted
+@group(0) @binding(12) var<storage, read_write> most: array<atomic<u32>, 4>;  // highest rank any cell still wants
+@group(0) @binding(13) var<storage, read_write> draws: array<vec4u, 4>;
 const LONG = vec4f(58.0, 27.0, 14.0, 18.0); const WIDE = vec4f(18.0, 8.0, 4.4, 5.6); const TIMES = vec4f(2.6, 1.35, 0.7, 0.3); const LEANS = vec4f(0.035, 0.07, 0.09, 0.05); const THICK = vec4f(0.06, 0.3, 0.45, 1.2);
 fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.59, 0.11)); }
 // Darks lifted a little: a painter's darkest dark is not black. Space is deeper than land.
@@ -35,23 +41,30 @@ fn place(s: Stroke) -> Placed {
 fn coat_of(s: Stroke) -> u32 { return s.bits & 3u; }
 @compute @workgroup_size(64)
 fn offered(@builtin(global_invocation_id) id: vec3u) {
-  if (id.x >= arrayLength(&strokes)) { return; } let s = strokes[id.x]; if (s.rank < 0.0) { return; } let p = place(s); if (!p.ok) { return; }
+  var at = id.x; var n = 0u; for (; n < 4u; n++) { if (at < counted.first[n]) { break; } at -= counted.first[n]; } if (n == 4u) { return; } let s = strokes[counted.start[n] + at]; let p = place(s); if (!p.ok) { return; }
   let g = p.xy / d.page.z; let c = vec2i(floor(g)); if (any(c < vec2i(0)) || any(c + 1 >= vec2i(d.grid.xy))) { return; }
-  let f = g - vec2f(c); let k = coat_of(s); let u = d.touch.y * s.size; let area = LONG[k] * WIDE[k] * u * u * 0.8; let o = 4u * (u32(c.y) * d.grid.x + u32(c.x)) + k; let w = 4u * d.grid.x;
+  let f = g - vec2f(c); let k = coat_of(s); let u = d.touch.y * s.size; let area = LONG[k] * WIDE[k] * u * u * 0.8 * f32(counted.count[k]) / f32(max(1u, counted.first[k])); let o = 4u * (u32(c.y) * d.grid.x + u32(c.x)) + k; let w = 4u * d.grid.x;
   atomicAdd(&have[o], u32(area * (1.0 - f.x) * (1.0 - f.y) * 16.0)); atomicAdd(&have[o + 4u], u32(area * f.x * (1.0 - f.y) * 16.0)); atomicAdd(&have[o + w], u32(area * (1.0 - f.x) * f.y * 16.0)); atomicAdd(&have[o + w + 4u], u32(area * f.x * f.y * 16.0));
 }
 @compute @workgroup_size(8, 8)
 fn cutoff(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= d.grid.xy)) { return; } var w = vec4f(0.0); var h = vec4f(0.0);
   for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) { let p = vec2i(id.xy) + vec2i(i, j); if (any(p < vec2i(0)) || any(p >= vec2i(d.grid.xy))) { continue; } let o = u32(p.y) * d.grid.x + u32(p.x); let k = f32((2 - abs(i)) * (2 - abs(j))); w += k * TIMES * tone[o].busy; h += k * vec4f(f32(atomicLoad(&have[4u * o])), f32(atomicLoad(&have[4u * o + 1u])), f32(atomicLoad(&have[4u * o + 2u])), f32(atomicLoad(&have[4u * o + 3u]))) / 16.0; } }
-  cut[id.y * d.grid.x + id.x] = w * d.page.z * d.page.z / max(h, vec4f(1e-6 * d.page.z * d.page.z));
+  w *= d.page.z * d.page.z; let c = w / max(h, vec4f(1e-6 * d.page.z * d.page.z)); cut[id.y * d.grid.x + id.x] = c;
+  // A cell with hardly any strokes of its own would ask for every rank and still stay bare: it has no say.
+  for (var k = 0u; k < 4u; k++) { if (h[k] > 0.08 * w[k]) { atomicMax(&most[k], u32(clamp(c[k] * 1.125, 0.0, 1.0) * 65535.0)); } }
+}
+// Each coat is drawn up to that rank and no further.
+@compute @workgroup_size(1)
+fn limits() {
+  for (var k = 0u; k < 4u; k++) { let top = f32(atomicExchange(&most[k], 0u)) / 65535.0; var lo = 0u; var hi = counted.count[k]; loop { if (lo >= hi) { break; } let c = (lo + hi) / 2u; if (strokes[counted.start[k] + c].rank <= top) { lo = c + 1u; } else { hi = c; } } draws[k] = vec4u(4u, lo, 0u, 0u); }
 }
 struct Near { o: u32, f: vec2f }
 fn cell_at(p: vec2f) -> Near { let g = clamp(p / d.page.z, vec2f(0.0), vec2f(d.grid.xy) - 1.001); let c = vec2u(floor(g)); return Near(c.y * d.grid.x + c.x, g - vec2f(c)); }
 
 struct Dab { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) c: vec3f, @location(2) @interpolate(flat) half: vec2f, @location(3) @interpolate(flat) id: u32, @location(4) @interpolate(flat) hold: vec3f }
 @vertex fn vs_dab(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Dab {
-  var o: Dab; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); let s = strokes[i]; let p = place(s); if (!p.ok || any(p.xy < vec2f(-40.0)) || any(p.xy > d.page.xy + 40.0)) { return o; }
+  var o: Dab; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); let s = strokes[part.start + i]; let p = place(s); if (!p.ok || any(p.xy < vec2f(-40.0)) || any(p.xy > d.page.xy + 40.0)) { return o; }
   let k = coat_of(s); let n = cell_at(p.xy); let w = d.grid.x; let cuts = mix(mix(cut_in[n.o], cut_in[n.o + 1u], n.f.x), mix(cut_in[n.o + w], cut_in[n.o + w + 1u], n.f.x), n.f.y);
   let light = mix(mix(tones_in[n.o].light, tones_in[n.o + 1u].light, n.f.x), mix(tones_in[n.o + w].light, tones_in[n.o + w + 1u].light, n.f.x), n.f.y); if ((s.bits & 4u) != 0u && k > 0u && light > 0.13 + 0.06 * unit(s.id, 42u)) { return o; }
   let g = select(grown(s.rank, cuts[k], 0.25), -s.rank, s.rank < 0.0); if (g < 0.02) { return o; } let u = sqrt(g) * s.size * d.touch.y;

@@ -4,7 +4,7 @@ import { drawnScene, type DrawnScene } from '../../src/photometric/drawn/anchors
 import { drawPoints, toneError, type Ask, type Drawings, type Placed, type See } from '../../src/photometric/drawn/draw';
 import { Hand, edgeOf, type HandData } from '../../src/photometric/drawn/grow';
 import { seats } from '../../src/photometric/drawn/ground';
-import { COATS, WORDS, coatOf, oilRecords, oilShader } from '../../src/photometric/drawn/oil';
+import { COATS, COUNTED, WORDS, oilRecords, oilShader, skyRecords } from '../../src/photometric/drawn/oil';
 import { LEAN, clean } from '../../src/photometric/drawn/paint';
 import { seated, type SeatView } from '../../src/photometric/drawn/seated';
 import { evenness, evenOrder, faces } from '../../src/photometric/drawn/order';
@@ -65,7 +65,9 @@ describe('off', () => {
 });
 
 describe('oil', () => {
-  it('keeps who lies on whom, coat by coat, the same every time', () => { const a = oilRecords(scene.anchors, 51, 5000), u = new Uint32Array(a.buffer); expect(oilRecords(scene.anchors, 51, 5000)).toEqual(a); let last = 0; for (let i = 0; i < a.length; i += WORDS) { const c = u[i + 9]! & 3; expect(c).toBeGreaterThanOrEqual(last); expect(c).toBe(coatOf(u[i + 8]!)); last = c; } });
+  it('sorts strokes by coat and rank, so that a frame can stop early', () => { const a = oilRecords(scene.anchors), u = new Uint32Array(a.data.buffer); expect(oilRecords(scene.anchors)).toEqual(a); expect(a.count.reduce((x, y) => x + y)).toBe(scene.anchors.n); for (let k = 0; k < 4; k++) for (let i = 0, last = -1; i < a.count[k]!; i++) { const o = WORDS * (a.start[k]! + i); if ((u[o + 9]! & 3) !== k || a.data[o + 3]! < last) throw new Error(`stroke ${i} of coat ${k}`); last = a.data[o + 3]!; } });
+  it('counts a third of the strokes and finds the whole', () => { const a = oilRecords(scene.anchors); for (let k = 0; k < 4; k++) { const n = Math.ceil(a.count[k]! * COUNTED); expect(a.data[WORDS * (a.start[k]! + n) + 3]!).toBeGreaterThan(COUNTED - .03); expect(a.data[WORDS * (a.start[k]! + n) + 3]!).toBeLessThan(COUNTED + .03); } });
+  it('lays the sky for the view only, and keeps it while the eye turns', () => { const at = (t: number) => skyRecords([Math.cos(t), Math.sin(t), 0, 0, 0, 1, Math.sin(t), -Math.cos(t), 0], 1500, 960, 540, 1920, 1080, 1.93), a = at(0), b = at(.004), ids = (r: typeof a) => { const u = new Uint32Array(r.data.buffer), m = new Map<number, number>(); for (let i = 0; i < r.data.length; i += WORDS) m.set(u[i + 8]!, -r.data[i + 3]!); return m; }, A = ids(a), B = ids(b); expect(A.size).toBeGreaterThan(1200); expect(A.size).toBeLessThan(9000); let same = 0; for (const [id, g] of A) if (Math.abs((B.get(id) ?? 0) - g) < .05) same++; expect(same / A.size).toBeGreaterThan(.95); });
   it('leans colours without moving their mean or lightness', () => { for (const c of [[.5, .5, .5], [.9, .7, .2], [.05, .1, .3], [1, 1, 1]]) { const four = [0, 1, 2, 3].map(l => clean(c, l, .09)); for (let k = 0; k < 3; k++) expect(four.reduce((s, v) => s + v[k]!, 0) / 4).toBeCloseTo(c[k]!, 6); } for (const l of LEAN) expect(.3 * l[0]! + .59 * l[1]! + .11 * l[2]!).toBeCloseTo(0, 6); });
   it('gives the card the numbers of the study', () => { const code = oilShader(), row = (k: string) => new RegExp(`${k} = vec4f\\(([^)]*)\\)`).exec(code)![1]!.split(',').map(Number); expect(row('LONG')).toEqual(COATS.map(c => c.long)); expect(row('WIDE')).toEqual(COATS.map(c => c.wide)); expect(row('TIMES')).toEqual(COATS.map(c => c.times)); });
   it('seats strokes on a ball by their size on the screen, and keeps them there', () => {
