@@ -25,8 +25,9 @@ for f in sorted(glob.glob(os.path.join(O, 'records', 'sheet-*.json'))):
         clean = []
         for p, ls in parts.items():
             if len(ls) != 1: continue
-            l = ls[0]; x, y, w, d = back(l, k); s = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]; L = s[-1]; core = np.median(w[len(w) // 6:-max(1, len(w) // 6)]) if len(w) > 8 else np.median(w)
-            if L < 4 * core or len(x) < 12: continue
+            l = ls[0]; x, y, w, d = back(l, k); w = w + .5 / k  # distances are counted from pixel to pixel: half a pixel is missing
+            s = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]; L = s[-1]; core = np.median(w[len(w) // 6:-max(1, len(w) // 6)]) if len(w) > 8 else np.median(w)
+            if L < 4 * core or len(x) < 12 or core < .8: continue  # thinner than the pen: print
             closed = np.hypot(x[0] - x[-1], y[0] - y[-1]) < 1.6 * core and L > 12 * core
             u = np.linspace(0, L, N); xs, ys = resample(s, x, u), resample(s, y, u); ws = resample(s, nd.gaussian_filter1d(w, 2), u) / core; ds = resample(s, nd.gaussian_filter1d(d, 2), u)
             # The smooth way of the line, and what the hand adds to it: a curve of few bends is fitted, the rest is shake, sideways, in widths.
@@ -34,7 +35,7 @@ for f in sorted(glob.glob(os.path.join(O, 'records', 'sheet-*.json'))):
             ang = np.unwrap(np.arctan2(ty, tx)); bend = (ang[-1] - ang[0]); path = L / core; step = np.arange(0, L, core / 2); q = np.interp(step, s, side); spec = [0.] * 5
             if len(q) >= 16:
                 F = np.abs(np.fft.rfft((q - q.mean()) * np.hanning(len(q)))) ** 2 / (np.hanning(len(q)) ** 2).sum() / len(q) * 2 * 1; fr = np.fft.rfftfreq(len(q), .5); spec = [float(np.sqrt(F[(fr >= a) & (fr < b)].sum())) for a, b in ((.02, .05), (.05, .1), (.1, .2), (.2, .4), (.4, 1.01))]
-            row = dict(id=m['id'], at=[round(float(x[len(x) // 2] * k), 1), round(float(y[len(y) // 2] * k), 1)], family=fam, way=np.round((np.c_[X, Y][np.linspace(0, len(X) - 1, N).astype(int)] - [X[0], Y[0]]) / core, 2).ravel().tolist(), w=round(float(core), 3), long=round(float(path), 2), bend=round(float(bend), 3), turns=round(float(np.abs(np.diff(ang)).sum()), 3), width=np.round(ws, 3).tolist(), deep=np.round(ds, 3).tolist(), shake=round(float(side.std()), 4), spec=np.round(spec, 4).tolist(), closed=bool(closed), sure=l['start_sure'])
+            row = dict(id=m['id'], at=[round(float(x[len(x) // 2] * k), 1), round(float(y[len(y) // 2] * k), 1)], family=fam, way=np.round((np.c_[X, Y][np.linspace(0, len(X) - 1, N).astype(int)] - [X[0], Y[0]]) / core, 2).ravel().tolist(), w=round(float(core), 3), long=round(float(path), 2), bend=round(float(bend), 3), turns=round(float(np.abs(np.diff(ang)).sum()), 3), width=np.round(ws, 3).tolist(), deep=np.round(ds, 3).tolist(), rough=round(float(np.std((w / core - np.interp(s, u, ws))[2:-2])), 4), shake=round(float(side.std()), 4), spec=np.round(spec, 4).tolist(), closed=bool(closed), sure=l['start_sure'])
             (rings if closed else strokes).append(row); clean.append((x, y, core, L, ang))
         if len(clean) >= 4:  # neighbours in one patch: gap and turn between lines that run side by side
             mid = np.array([[c[0][len(c[0]) // 2], c[1][len(c[1]) // 2]] for c in clean]); a = np.array([np.arctan2(c[1][-1] - c[1][0], c[0][-1] - c[0][0]) for c in clean]); w = np.median([c[2] for c in clean]); t = cKDTree(mid); dist, who = t.query(mid, 2); da = np.angle(np.exp(2j * (a - a[who[:, 1]]))) / 2
@@ -50,9 +51,14 @@ for f in sorted(glob.glob(os.path.join(O, 'records', 'sheet-*.json'))):
                 # Outline as distance from the middle by angle, after the long axis is turned level: eight waves say how unround it is.
                 b = np.linspace(0, 2 * np.pi, 49)[:-1]; turn = np.arctan2(v[1, 1], v[0, 1]); z = np.pad(cut[o] * nd.binary_dilation(q), 6); rr = np.arange(0, D * k * 1.4 + 3, .2); py = cy + 6 + rr[None] * np.sin(b + turn)[:, None]; px = cx + 6 + rr[None] * np.cos(b + turn)[:, None]; val = nd.map_coordinates(z, [py, px], order=1) > .45; edge = np.where(val.any(1), rr[len(rr) - 1 - val[:, ::-1].argmax(1)], 0) / (D * k / 2)
                 if edge.min() <= 0: continue
-                W = np.fft.rfft(edge) / len(edge); here.append((cx + o[1].start, cy + o[0].start, D)); dots.append(dict(id=m['id'], at=[int(cx + o[1].start), int(cy + o[0].start)], size=round(D, 3), aspect=round(aspect, 3), lean=round(float(np.degrees(turn) % 180), 1), waves=[[round(float(2 * w_.real), 4), round(float(2 * w_.imag), 4)] for w_ in W[1:7]], mean=round(float(W[0].real), 4), deep=round(float(np.percentile(cut[o][q], 60)), 3)))
+                W = np.fft.rfft(edge) / len(edge); W[2] *= 1.12  # six waves cut the tips of a long dot: the second gives them back
+                here.append((cx + o[1].start, cy + o[0].start, D)); dots.append(dict(id=m['id'], at=[int(cx + o[1].start), int(cy + o[0].start)], size=round(D, 3), aspect=round(aspect, 3), lean=round(float(np.degrees(turn) % 180), 1), waves=[[round(float(2 * w_.real), 4), round(float(2 * w_.imag), 4)] for w_ in W[1:7]], mean=round(float(W[0].real), 4), deep=round(float(np.percentile(cut[o][q], 60)), 3)))
             if len(here) >= 12:
                 h = np.array(here); t = cKDTree(h[:, :2]); g = t.query(h[:, :2], 2)[0][:, 1] / k; hull = np.ptp(h[:, 0]) * np.ptp(h[:, 1]) / k / k; patches.append(dict(id=m['id'], n=len(h), size=round(float(np.median(h[:, 2])), 3), spread=round(float(np.std(np.log(h[:, 2]))), 3), gap=round(float(g.mean()), 3), gap_spread=round(float(g.std() / g.mean()), 3), even=round(float(g.mean() / (.5 * np.sqrt(hull / len(h)))), 3), size_with_neighbour=round(float(np.corrcoef(np.log(h[:, 2]), np.log(h[t.query(h[:, :2], 2)[1][:, 1], 2]))[0, 1]), 3)))
+# The page needs less than is learned: the rows without their paths, evenly chosen when there are very many.
+if len(sys.argv) > 3:
+    few = lambda v, n, key: v if len(v) <= n else [sorted(v, key=key)[i] for i in np.linspace(0, len(v) - 1, n).astype(int)]
+    json.dump(dict(unit='points of the sheet; along a stroke, widths', what="numbers learned from the owner's strokes and dots; marks grown from them are GROWN, not the owner's", strokes=[{k: (np.round(r[k], 2).tolist() if k == 'width' else r[k]) for k in ('id', 'family', 'w', 'long', 'bend', 'width', 'rough', 'shake', 'spec')} for r in few([r for r in strokes if r['shake'] < .5], 700, lambda r: r['long'])], dots=[{k: (np.round(r[k], 3).tolist() if k == 'waves' else r[k]) for k in ('id', 'size', 'aspect', 'waves', 'mean')} for r in few(dots, 900, lambda r: r['size'])]), open(sys.argv[3], 'w'), separators=(',', ':'))
 json.dump(dict(unit='points of the sheet; along a stroke, widths', made_by='tools/drawn/intake/learn.py', strokes=strokes, rings=rings, dots=dots, patches=patches, side_by_side=families), open(target, 'w'), separators=(',', ':'))
 P = lambda v: ' '.join('%.2f' % x for x in np.percentile(v, [10, 50, 90])); S = strokes
 print('strokes', len(S), 'rings', len(rings), 'dots', len(dots), 'patches', len(patches))

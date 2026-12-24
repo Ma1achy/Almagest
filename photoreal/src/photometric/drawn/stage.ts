@@ -34,7 +34,7 @@ export function lineRows(scene: DrawnScene, hand: Hand, scale: number): Float32A
   return Float32Array.from(out);
 }
 /** Rows of grown dots, small to large; the first ones also say how much of its cell each of the owner's dots fills. */
-export function blotRows(data: HandData, fill: number[]): Float32Array<ArrayBuffer> { const d = [...data.dots].sort((a, b) => a.size - b.size), n = Math.max(d.length, fill.length), out = new Float32Array(16 * n); for (let i = 0; i < n; i++) { const r = d[Math.min(i, d.length - 1)]!; out.set([...r.waves.flat(), r.mean, 0, r.size, fill[i] ?? 1], 16 * i); } return out; }
+export function blotRows(data: HandData, fill: number[]): Float32Array<ArrayBuffer> { const d = [...data.dots].sort((a, b) => a.size - b.size), n = Math.max(d.length, fill.length), out = new Float32Array(16 * n + 12); for (let i = 0; i < n; i++) { const r = d[Math.min(i, d.length - 1)]!; out.set([...r.waves.flat(), r.mean, 0, r.size, fill[i] ?? 1], 16 * i); } for (let i = 0; i < 12; i++) out[16 * n + i] = d.reduce((s, r) => s + r.waves[i >> 1]![i & 1]!, 0) / d.length; return out; }
 
 async function picture(url: string): Promise<ImageData> { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(b.width, b.height).getContext('2d', { willReadFrequently: true })!; c.drawImage(b, 0, 0); return c.getImageData(0, 0, b.width, b.height); }
 

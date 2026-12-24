@@ -26,19 +26,20 @@ struct Dot { @builtin(position) pos: vec4f, @location(0) at: vec2f, @location(1)
   let t = unit(a.id, 22u) * 6.283185;
   if (unit(a.id, 40u) > d.hold.y) {
     let rows = u32(d.hold.w); let pt = select(3.2 + 2.0 * unit(a.id, 41u), 8.0, m.form == 1u); var lo = 0u; var hi = rows; loop { if (lo >= hi) { break; } let c = (lo + hi) / 2u; if (blots[4u * c + 3u].z < pt) { lo = c + 1u; } else { hi = c; } }
-    let wide = min(80.0, f32(rows) / 3.0); let one = u32(clamp(f32(lo) + round((unit(a.id, 51u) - 0.5) * wide), 0.0, f32(rows - 1u))); let two = u32(clamp(f32(lo) + round((unit(a.id, 52u) - 0.5) * wide), 0.0, f32(rows - 1u))); let b = 0.5 * unit(a.id, 53u);
+    let wide = min(80.0, f32(rows) / 3.0); let one = u32(clamp(f32(lo) + round((unit(a.id, 51u) - 0.5) * wide), 0.0, f32(rows - 1u))); let two = u32(clamp(f32(lo) + round((unit(a.id, 52u) - 0.5) * wide), 0.0, f32(rows - 1u))); let b = 0.3 * unit(a.id, 53u);
     let size = mix(blots[4u * one + 3u].z, blots[4u * two + 3u].z, b); let radius = side * 0.5 * size / pt; let reach = radius * 1.9 + 1.0;
     o.form = 1u; o.pair = vec2u(one, two); o.shape = vec3f(b, radius, t); o.at = q * reach; o.pos = on_page(s.xy + o.at); return o;
   }
   let face = (a.bits >> 8u) & 1023u; let k = side / blots[4u * face + 3u].w / 2.0; o.form = 0u; o.layer = face; o.at = q * (1.0 + 1.0 / k) * 0.5 + 0.5; let e = q * (k + 1.0); o.pos = on_page(s.xy + vec2f(e.x * cos(t) - e.y * sin(t), e.x * sin(t) + e.y * cos(t))); return o;
 }
-fn wave(row: u32, b: f32, other: u32, k: u32) -> vec2f { let x = blots[4u * row + k / 2u]; let y = blots[4u * other + k / 2u]; return mix(select(x.xy, x.zw, (k & 1u) == 1u), select(y.xy, y.zw, (k & 1u) == 1u), b); }
+fn wave(row: u32, other: u32, k: u32) -> vec2f { let x = blots[4u * row + k / 2u]; let y = blots[4u * other + k / 2u]; let u = usual_wave(k); return u + 0.94 * (select(x.xy, x.zw, (k & 1u) == 1u) - u) + 0.34 * (select(y.xy, y.zw, (k & 1u) == 1u) - u); }
+fn usual_wave(k: u32) -> vec2f { let last = arrayLength(&blots) - 3u + k / 2u; let v = blots[last]; return select(v.xy, v.zw, (k & 1u) == 1u); }  // the usual dot stands after the rows
 @fragment fn fs_dot(o: Dot) -> @location(0) vec4f {
   let gx = dpdx(o.at); let gy = dpdy(o.at); let inside = all(o.at >= vec2f(0.0)) && all(o.at <= vec2f(1.0));
   let drawn_dot = textureSampleGrad(dots, smooth_read, o.at, o.layer, gx, gy).r; let drawn_star = textureSampleGrad(stars, smooth_read, o.at, o.layer, gx, gy).r; var a = 0.0;
   if (o.form == 1u) {
     let r = length(o.at); var edge = r + 1.0;
-    if (r > 0.3 * o.shape.y) { let t = atan2(o.at.y, o.at.x) - o.shape.z; edge = mix(blots[4u * o.pair.x + 3u].x, blots[4u * o.pair.y + 3u].x, o.shape.x); for (var k = 0u; k < 6u; k++) { let w = wave(o.pair.x, o.shape.x, o.pair.y, k); let u = f32(k + 1u) * t; edge += w.x * cos(u) - w.y * sin(u); } edge = max(0.2, edge) * o.shape.y; }
+    if (r > 0.3 * o.shape.y) { let t = atan2(o.at.y, o.at.x) - o.shape.z; edge = mix(blots[4u * o.pair.x + 3u].x, blots[4u * o.pair.y + 3u].x, o.shape.x); for (var k = 0u; k < 6u; k++) { let w = wave(o.pair.x, o.pair.y, k); let u = f32(k + 1u) * t; edge += w.x * cos(u) - w.y * sin(u); } edge = max(0.2, edge) * o.shape.y; }
     a = clamp(edge - r + 0.5, 0.0, 1.0) * min(1.0, o.shape.y * 1.6);
   } else if (inside) { a = smoothstep(0.12, 0.55, select(drawn_dot, drawn_star, o.form == 2u)); }
   if (a <= 0.002) { discard; }
