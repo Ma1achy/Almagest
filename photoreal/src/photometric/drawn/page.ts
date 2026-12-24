@@ -60,7 +60,7 @@ export class InkPage {
       for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) {
         const px = i + .5 - ax, py = j + .5 - ay, t = (px * dx + py * dy) / (l * l); if (t < -.02 || t > 1.02) continue;
         const q = (px * -dy + py * dx) / l, half = (r.w[k]! + (r.w[k + 1]! - r.w[k]!) * t) / 2, v = q / (2 * half) + .5; if (v < .02 || v > .98) continue;
-        const u = u0 + (u1 - u0) * (at + t * l) / len, tx = Math.min(Math.max(u * w - .5, 0), w - 1.001), ty = Math.min(Math.max(v * h - .5, 0), h - 1.001), ix = Math.floor(tx), iy = Math.floor(ty), fx = tx - ix, fy = ty - iy, o = o0 + iy * w + ix;
+        const turns = u0 + (u1 - u0) * (at + t * l) / len, u = turns - Math.floor(turns - 1e-6), tx = Math.min(Math.max(u * w - .5, 0), w - 1.001), ty = Math.min(Math.max(v * h - .5, 0), h - 1.001), ix = Math.floor(tx), iy = Math.floor(ty), fx = tx - ix, fy = ty - iy, o = o0 + iy * w + ix;
         const g = smooth(edge[0], edge[1], ((data[o]! * (1 - fx) + data[o + 1]! * fx) * (1 - fy) + (data[o + w]! * (1 - fx) + data[o + w + 1]! * fx) * fy) / 255);
         if (g > part[j * W + i]!) part[j * W + i] = g;
       }

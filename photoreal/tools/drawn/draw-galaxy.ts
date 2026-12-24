@@ -13,7 +13,7 @@ export function kit(): Kit { const dots = sheet('dots'), size = dots.meta.size a
 
 export interface Ask { lines?: boolean; pen?: number; gain?: number; colour?: boolean; dotsOnly?: boolean }
 export function drawGalaxy(g: Galaxy, e: Eye, mode: Mode, K: Kit, ask: Ask = {}) {
-  const pen = ask.pen ?? 1, dust = dustPlane(g, e), L = shown(g, e, dust, ask.gain ?? 1), page = new InkPage(e.w, e.h), cells = new Cells(e.w, e.h, 12), A = g.anchors, cover = L.map(v => coverOf(v, true));
+  const pen = ask.pen ?? 1, dust = dustPlane(g, e), L = shown(g, e, dust, ask.gain ?? 2.4), page = new InkPage(e.w, e.h), cells = new Cells(e.w, e.h, 12), A = g.anchors, cover = L.map(v => coverOf(v, true));
   const bite = mode.tooth ? biteOf(K.tooth, 512, mode.tooth) : undefined, col = (h: number): Rgb => mode.colour || ask.colour ? mode.inks[h]! : mode.ink;
   cells.wantFrom(cover);
   const X = new Float32Array(A.n), Y = new Float32Array(A.n), T = new Float32Array(A.n), S = new Float32Array(A.n), F = new Uint8Array(A.n);
@@ -26,7 +26,7 @@ export function drawGalaxy(g: Galaxy, e: Eye, mode: Mode, K: Kit, ask: Ask = {})
   cells.finish();
   let kept = 0; const set = K.dots.meta.size as number[];
   const line = (at: (s: number) => [number, number, number] | null, n: number, draw: (q: number[], cut: number, d: number) => void) => { let q: number[] = [], c = 0, d = 0, m = 0; const go = () => { if (q.length > 7) draw(q, c / m, d / m); q = []; c = d = m = 0; };
-    for (let i = 0; i <= n; i++) { const p = at(i / n); if (!p) { go(); continue; } const [x, y, z] = project(e, p[0], p[1], p[2]); if (z < 0) { go(); continue; } q.push(x, y); c += x > 0 && y > 0 && x < e.w && y < e.h ? L[Math.floor(y) * e.w + Math.floor(x)]! : 0; d += z; m++; } go(); };
+    for (let i = 0; i <= n; i++) { const p = at(i / n); if (!p) { go(); continue; } const [x, y, z] = project(e, p[0], p[1], p[2]); if (z < 0) { go(); continue; } q.push(x, y); c += x > 0 && y > 0 && x < e.w && y < e.h ? L[Math.floor(y) * e.w + Math.floor(x)]! * dust.at(x, y, z) ** .5 : 0; d += z; m++; } go(); };
   if (ask.lines !== false && !ask.dotsOnly) {
     const kinds = K.strokes.meta.kind as string[], pool = (k: string[]) => kinds.map((q, i) => ({ q, i })).filter(a => k.includes(a.q)).map(a => a.i), long = pool(['plain', 'spurred', 'broken']), faint = pool(['faint', 'broken']);
     for (let k = 0; k < g.arms; k++) { const r0 = g.rTip, r1 = Math.min(g.rEnd[k % g.rEnd.length]!, 2.7), W = .035 + .05 * .5;
@@ -35,11 +35,13 @@ export function drawGalaxy(g: Galaxy, e: Eye, mode: Mode, K: Kit, ask: Ask = {})
         const at = (s: number): [number, number, number] => { const q = a + (b - a) * s, r = r0 * (r1 / r0) ** q, th = g.arm(k, r) + (side * W * (1 + .6 * q) + .02 * noise1(id, 5 * q)) / Math.max(r, .2) ; return [r * Math.cos(th), r * Math.sin(th), g.dustZ(r * Math.cos(th), r * Math.sin(th))]; };
         line(at, 90, (q, c, d) => { const amp = grown(f / 11 * .6, c, .5); if (!amp) return; kept++; const near = Math.min(1.3, e.dist / d);
           if (f % 2 === 1) { const h = pen * near * (26 + 16 * unit(id, 5)), n = q.length / 2, w = new Float32Array(n).fill(h), x = new Float32Array(n), y = new Float32Array(n); for (let i = 0; i < n; i++) { x[i] = q[2 * i]!; y[i] = q[2 * i + 1]!; }
-            const set = f % 4 === 1 ? long : faint, row = set[Math.floor(unit(id, 6) * set.length)]!; page.ribbon(K.strokes, row, { x, y, w, n }, 0, 1, mode.ink, amp, bite); }
+            const set = f % 4 === 1 ? long : faint, row = set[Math.floor(unit(id, 6) * set.length)]!; let len = 0; for (let i = 1; i < n; i++) len += Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!); page.ribbon(K.strokes, row, { x, y, w, n }, 0, Math.max(1, Math.round(len / (h * 11))), mode.ink, amp, bite); }
           else page.stroke(byHand(q, pen * near * (f ? 1.1 + unit(id, 7) : 1.9) * Math.sqrt(amp), id, 1.6), mode.ink, 1, bite); }); } } }
   for (let i = 0; i < A.n; i++) { if (!S[i]) continue; const id = A.id[i]!, s = grown(A.rank[i]! / T[i]!, cells.at(X[i]!, Y[i]!)); if (!s) continue; kept++; const side = S[i]! * Math.sqrt(s);
     if (F[i] === 2) { const a = (unit(id, 22) - .5) * .7, k = side * 1.15; page.stamp(K.stars, Math.floor(unit(id, 23) * K.stars.count), X[i]!, Y[i]!, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), col(A.heat[i]!), 1, bite); }
     else { const pool = F[i] ? K.large : K.small, c = pool[Math.floor(unit(id, 21) * pool.length)]!, a = unit(id, 22) * 6.283, k = side * 32 / set[c]!; page.stamp(K.dots, c, X[i]!, Y[i]!, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), col(A.heat[i]!), 1, bite); } }
+  // The heart: one of the owner's core drawings, as large as the place where dots would run together anyway. It lies in the plane and turns with it.
+  if (!ask.dotsOnly) { const [x, y, d] = project(e, 0, 0, 0); if (d > 0 && x > 0 && y > 0 && x < e.w && y < e.h) { const k = Math.min(3.4 * (g.bar ? .13 : .1) * e.focal / d, 150 * pen), ci = Math.max(.7, Math.abs(Math.cos(e.incl))), a = -e.az, q = K.cores.meta.style as string[], solid = [0, 7, 2, 11, 12, 16]; void q; const i = solid[name(g.anchors.id[0]!, 5) % solid.length]!, ca = Math.cos(a), sa = Math.sin(a); page.stamp(K.cores, i, x, y, k * ca, k * sa * ci, -k * sa, k * ca * ci, mode.colour || ask.colour ? mode.inks[1]! : mode.ink, 1, bite); } }
   return { page, L, cover, kept, X, Y };
 }
 export function toneError(page: InkPage, cover: Float32Array, box = 24) { let se = 0, n = 0; for (let y = 0; y + box <= page.h; y += box) for (let x = 0; x + box <= page.w; x += box) { let d = 0; for (let v = 0; v < box; v++) for (let u = 0; u < box; u++) { const o = (y + v) * page.w + x + u; d += page.ink[4 * o + 3]! - cover[o]!; } se += (d / box ** 2) ** 2; n++; } return Math.sqrt(se / n); }
