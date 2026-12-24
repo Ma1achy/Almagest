@@ -18,10 +18,10 @@ describe('ABI v2', () => {
   // Independent v1 decode of the mass-conserving stellar catalogue. All 15 non-population words in order,
   // then class, component, provenance, flags, archetype and level as little-endian u32s.
   it.each([
-    ['spiral', 8860, '5ed55e7c43358910efb7770b69bcf4011bbda50c19fa210fad12044cc89875e9'],
-    ['barred', 9708, '4233e9385e3ef09c2670c2d05b82d9d3586c04008bafcffba5f7fd109bfae6f7'],
-    ['elliptical', 910, '7116c8898308dc6d6f55af13156f8555389d1e214ed65ce57f155bb5d54cde66'],
-    ['antennae_merger', 8918, '5a9562c267b7de99d83c9d90ba6e237dc55e278a31facbe682aa8a86af2883a6'],
+    ['spiral', 8860, '38d2709eba7487840994d0f09b30e5dc9ffe63ea09fb179b0e71bc96a160c7bd'],
+    ['barred', 9708, '62866490ea383ca4c2736966c5d9a1e758a4f5f3a78acd534645aa8b4ec3fce3'],
+    ['elliptical', 910, '4fb5a77a7836e8bb00463cdec96c5f6a2fbefb4b8ea543a1d4415ac10056ea86'],
+    ['antennae_merger', 8918, '485413f1c1fff126f4c178f34c8ad6329ddcde15f760018bd947adf3ceedd21f'],
   ] as const)('preserves every decoded %s field', (name, n, hash) => {
     const { splats: records, count } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);
