@@ -12,7 +12,8 @@ import { writeObsCamera } from '../src/photometric/volume/closure';
 import { aimCamera, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, type CameraState } from '../src/core/camera';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const read = (f: string) => fs.readFileSync(path.resolve(here, '../src/shaders/photometric', f), 'utf8').replace(/^\/\/\s*#import.*$/gm, '');
+const read = (f: string): string => fs.readFileSync(path.resolve(here, '../src/shaders/photometric', f), 'utf8')
+  .replace(/^\/\/ #import \.\/((sample|march)\/\w+\.wgsl)$/gm, (_, part: string, of: string) => read(of === 'march' ? part : `volume/${part}`)).replace(/^\/\/\s*#import.*$/gm, '');
 const cut = (s: string, from: string) => { const a = s.indexOf(from), b = s.indexOf('\n}\n', a); if (a < 0 || b < 0) throw new Error(`no ${from}`); return s.slice(a, b + 3); };
 const march = read('dust-volume-march.wgsl');
 const CODE = ['dust-field.wgsl', 'volume/vt-traverse.wgsl', 'volume/vt-neb.wgsl', 'volume/dust-ir.wgsl', 'volume/vt-sample.wgsl'].map(read).join('\n') + `

@@ -2,7 +2,8 @@
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../core/camera';
 import { commonFrame, convert, convertVector, sameFrame, type Frame } from '../../core/frames';
 import { dayOf, type Day } from './warm';
-import { AU_M, limbDarkening, radiance, sentAt, type BodyScene, type Sphere } from './scene';
+import { radiance } from './planck';
+import { AU_M, limbDarkening, sentAt, type BodyScene, type Sphere } from './scene';
 import { farAt } from './hole/far';
 import { gravityM } from './hole/index';
 import { leaves } from './star';

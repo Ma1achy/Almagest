@@ -1,6 +1,6 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { describe, expect, it } from 'vitest';
-import march from '../../src/shaders/photometric/dust-volume-march.wgsl?raw';
+import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
 import field from '../../src/shaders/photometric/stellar-field.wgsl?raw';
 import { compileBandLut, galaxyRedshifts, observationAt } from '../../src/photometric/spectra';
 import { VT_FRAME_ROWS, VT_SYSTEM_ROWS, VtSysRow } from '../../src/photometric/volume/layout';

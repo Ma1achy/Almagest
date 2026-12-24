@@ -26,10 +26,11 @@ const cfg = { root, envDir: false, cacheDir: join(T, 'vite'), configLoader: 'run
     const src = () => read(id.split('?')[0], 'utf8')
     // Mean detector flux: shot noise would be counted as error.
     if (id.endsWith('/photometric/sky-and-lensing.wgsl?raw')) return 'export default ' + JSON.stringify(hook(src(), 'observed = detector_image(p_px,filtered.xyz);', 'observed = filtered.xyz;'))
-    if (id.endsWith('/photometric/dust-volume-march.wgsl?raw')) {
+    if (id.endsWith('/photometric/march/stars.wgsl?raw')) {
       // Room for marches at 1/16 step. FR_STEPS: steps per ray in the depth plane's fourth channel (whole rays only: layers pass their opacity there).
-      const deep = hook(src(), 'const DV_MAX_STEPS: u32 = 1024u;', 'const DV_MAX_STEPS: u32 = 131072u;')
-      return 'export default ' + JSON.stringify(process.env.FR_STEPS ? hook(deep, 'dv_mom.x > 0.0), m_front + m_tau)', 'dv_mom.x > 0.0), f32(steps))') : deep)
+      const deep = hook(src(), 'const DV_MAX_STEPS: u32 = 8192u;', 'const DV_MAX_STEPS: u32 = 131072u;')
+      if (process.env.FR_STEPS) throw Error('FR_STEPS: the march no longer has the line that this replaced')
+      return 'export default ' + JSON.stringify(deep)
     }
   } }] }
 let server, browser, bad = 0

@@ -7,7 +7,8 @@ import { briskHeat } from './brisk';
 import { Kept } from './kept';
 import { cross, dot, unit } from './land/noise';
 import type { V3 } from './light';
-import { radiance, sentAt, systemFrames, type BodyScene, type Sphere } from './scene';
+import { radiance } from './planck';
+import { sentAt, systemFrames, type BodyScene, type Sphere } from './scene';
 
 /** Axes on the system's: the pole, the first sun's meridian on the equator, and the way from it to growing longitudes. `spin`: land/heat.ts. */
 export interface Day { pole: V3; noon: V3; side: V3; suns: Heater[]; spin: number }

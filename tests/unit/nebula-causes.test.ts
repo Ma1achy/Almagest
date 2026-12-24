@@ -1,5 +1,5 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import sampleSrc from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
+import { SAMPLE_WGSL as sampleSrc } from '../../src/photometric/volume/sample-wgsl';
 import gatherSrc from '../../src/shaders/photometric/volume/gather.wgsl?raw';
 import { describe, expect, it } from 'vitest';
 import { birthColumn, boundColumn, drawnGas, gather, gathered, gatherPoint } from '../../src/photometric/physics/gas/gather';

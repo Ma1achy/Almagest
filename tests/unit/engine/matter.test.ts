@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import type { Bands } from '../../../src/photometric/body/frame';
-import { radiance } from '../../../src/photometric/body/scene';
+import { radiance } from '../../../src/photometric/body/planck';
 import { matterAt, matterCode } from '../../../src/engine/matter/compose';
 import { FAMILIES } from '../../../src/engine/matter/families/index';
 import { matterOver } from '../../../src/engine/matter/bare';

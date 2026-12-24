@@ -30,4 +30,9 @@ describe('ready scenes at a star or a hole', () => {
     r.engine.loadScene('red-dwarf-flare'); const s = r.engine.system!.spheres.find(x => x.id === 'A')!, t = r.session.clock.now, f = flaresAt(s.star!, s.temperatureK, spotsSeen(s.star!, s.temperatureK, t).spots, t)[0]!; expect(f.share).toBeGreaterThan(.5);
     const at = [0, 1, 2].map(i => f.at[0] * s.star!.axes[i]! + f.at[1] * s.star!.axes[3 + i]! + f.at[2] * s.star!.axes[6 + i]!), e = unit(eyeOf(r).map((x, i) => x - s.position[i]!) as V3); expect(at[0]! * e[0] + at[1]! * e[1] + at[2]! * e[2]).toBeGreaterThan(.9);
   });
+  it('comes to a jet of a young star once the clusters are known, and the slider takes them all away', () => {
+    const r = rig(), young = [{ x: 1, y: .5, z: .01, radius: .002, kind: 1, logAge: 6.2 }]; r.engine.loadScene('young-star-jets'); expect(r.session.params.jets).toBe(8); r.run(.2); expect(r.session.camera.mode).toBe('orbit');
+    Object.assign(r.session.renderer, { getStructureAnchors: () => young }); r.run(.2); const p = r.session.camera.flyPos as V3; expect(r.session.camera.mode).toBe('fly'); expect(Math.hypot(p[0] - 1, p[1] - .5, p[2] - .01)).toBeLessThan(.01);
+    const slider = r.engine.control('jets')!; expect(slider.read!()).toBe(8); r.engine.loadScene('spiral'); expect(r.session.params.jets ?? 0).toBe(0);
+  });
 });

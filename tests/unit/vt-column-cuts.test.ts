@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { buildFixture } from './vt-fixture';
 import { samplerSource } from './vt-sampler-source';
-import march from '../../src/shaders/photometric/dust-volume-march.wgsl?raw';
+import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
 
 const fx = buildFixture();
 const at = fx.twin.atlas;

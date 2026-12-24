@@ -13,7 +13,8 @@ import { steps, window, words, type Moment } from '../../universe/clock';
 import type { Bands, BodyFrame } from './frame';
 import type { V3 } from './light';
 import type { PartLayer, TracePart } from './parts';
-import { radiance, type BodyScene, type Sphere } from './scene';
+import { radiance } from './planck';
+import { type BodyScene, type Sphere } from './scene';
 
 export interface StarLook {
   seed: number;

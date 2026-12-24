@@ -10,6 +10,8 @@ export interface Place { id: string; name: string; kind: string; system: SavedSy
 const beside: V3 = [SUN_POSITION[0] + 4e-4, SUN_POSITION[1] - 3e-4, SUN_POSITION[2] + 1e-4];
 // So heavy a hole has no place beside the Sun: above the disc, with the whole galaxy behind it.
 const over: V3 = [8 / K, 0, 5 / K], hole = (id: string, name: string, above: number, far: number): Place => ({ id, name, kind: 'Black hole', above, radii: far / Math.sqrt(27), system: { seed: 1, mass: 4.5e10, age: 10, metals: 0, fed: FEEDING, at: over } });
+/** In a galaxy, beside the first of its young stars' jets: how many there are (0 is the switch: none), how far one stands, pc. */
+export const JETS = { id: 'young-star-jets', name: 'Jets of a young star', kind: 'Jets', galaxy: 'spiral', count: 8, farPc: 1.6 } as const;
 export const PLACES: readonly Place[] = [
   { id: 'sun-like-star', name: 'Sun-like star', kind: 'Star', above: 10, radii: 3.2, system: { seed: 7, mass: 1, age: 4.6, metals: 0, stars: 1, at: beside } },
   { id: 'red-dwarf-flare', name: 'Red dwarf with a flare', kind: 'Star', above: 10, radii: 3.2, flare: true, system: { seed: 15, mass: .2, age: .02, metals: 0, stars: 1, at: beside } },

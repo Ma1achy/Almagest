@@ -1,4 +1,4 @@
-import vtSampleSrc from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
+import { SAMPLE_WGSL as vtSampleSrc } from '../../src/photometric/volume/sample-wgsl';
 import { VT_CALM } from '../../src/photometric/volume/sample-twin';
 import { CALM } from '../../src/photometric/physics/dust/gas-maps';
 import { describe, expect, it } from 'vitest';

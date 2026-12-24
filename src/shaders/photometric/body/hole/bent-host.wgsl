@@ -26,6 +26,7 @@ fn one(id: vec2u, d: vec3f) -> Ray1 {
       let add = T * (select(ca, cb, was.ext.x <= 0.0) * (z - E) + select(cb, ca, m.ext.x <= 0.0) * (1.0 - z)); I += add; T *= E; if (add.y > most) { most = add.y; at = next.delay + path.r0; } }
     if (was.ext.x <= 0.0 && m.ext.x <= 0.0 && hole_disc_most(view.row, next.p, vec3f(0.02 * r)).x <= 0.0) { inside = false; len = 0.01; } phi = to; was = m; here = next;
   }
+  // #sky
   if (path.falls) { T = 0.0; }                                            // nothing shines through the hole
   return Ray1(I, T, reads, looks, at, cap, need, path.row);
 }

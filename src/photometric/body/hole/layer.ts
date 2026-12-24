@@ -12,11 +12,13 @@ import fillWgsl from '../../../shaders/photometric/body/hole/fill.wgsl?raw';
 import hostWgsl from '../../../shaders/photometric/body/hole/bent-host.wgsl?raw';
 import kindWgsl from '../../../shaders/photometric/body/hole/kind.wgsl?raw';
 import lensWgsl from '../../../shaders/photometric/body/hole/lens.wgsl?raw';
+import skyWgsl from '../../../shaders/photometric/body/hole/sky.wgsl?raw';
 import lookWgsl from '../../../shaders/photometric/body/hole/look.wgsl?raw';
 import type { Bands, BodyFrame } from '../frame';
 import type { V3 } from '../light';
 import type { PartLayer, TracePart } from '../parts';
-import { radiance, type BodyScene } from '../scene';
+import { radiance } from '../planck';
+import { type BodyScene } from '../scene';
 import type { DiscTables } from './core';
 import { gravityM, hottest, makeTables, reachRg, type HoleDisc } from './index';
 import { paths } from './paths';
@@ -32,7 +34,13 @@ export const CELLS = [512, 1024, 32] as const, SLICES = 32;
 export const rowsFor = (side: number) => Math.floor(16384 / side / 4) * 4;
 const HEATS = 2048, HEAT_FROM = 300, HEAT_SPAN = 1e6, PATHS = 256;
 export const fillCode = () => `${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n${fillWgsl}`;
-export const marchCode = () => `${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n${lensWgsl}\n${hostWgsl}`;
+/** The march; with a sky to read by direction, also what the bent rays bring from behind. Light of the sky takes the place of what is drawn straight: the ray lets nothing more through. */
+export const marchCode = (sky = '') => `${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n${lensWgsl}\n${hostWgsl.replace('  // #sky\n', sky && '  if (!path.falls && T > 1e-3) { let s = sky_seen(path, d); I += T * s.xyz; T *= s.w; }\n')}${sky && `\n${skyWgsl}\n${sky}`}`;
+/** A sky that can be read by direction (volume/far-sky.ts). `code` declares its bindings, group 0 from SKY_FROM on, in the order of `bindings`, and `far_light(d)`. */
+export interface SkyReader { code: string; bindings: () => GPUBindingResource[]; /** Changes with what is in it. */ stamp: () => string | number; /** Directions wanted, scene axes, and the width of a pixel, radians. None: no more. */ ask: (who: string, directions: V3[], radians: number) => void }
+export const SKY_FROM = 14;
+/** Beyond this angle from the hole its bend, 4 GM/c^2 over the distance passed at, is under a pixel. */
+export const bentTo = (distanceRg: number, pixel: number) => 4 / (distanceRg * pixel);
 export const holePart: TracePart = { id: 'hole', module: lookWgsl, at: { ball: `if (hole.ready > 0.5 && f32(b.id) == hole.ball) {
   let seen = hole_look(id.xy);
   light += through * seen.light;
@@ -49,12 +57,13 @@ export function eyeOf(centreKm: readonly number[], axes: readonly V3[], rgKm: nu
 }
 /** The distance the table of paths is made for, in steps of 2 %. Angles from the hole are changed by the rest, so that the disc grows without steps. */
 export const tableDistance = (r: number) => Math.exp(Math.round(Math.log(r) / .02) * .02);
-/** The part of the picture that can hold gas, pixels: a square about the hole, cut by the picture. Null: none of it. */
-export function window(centreKm: readonly number[], reachKm: number, focal: number, width: number, height: number): { x: number; y: number; w: number; h: number } | null {
+/** The part of the picture that can hold gas, pixels: a square about the hole, cut by the picture; `bent`: and out to that angle. Null: none of it. */
+export function window(centreKm: readonly number[], reachKm: number, focal: number, width: number, height: number, bent = 0): { x: number; y: number; w: number; h: number } | null {
   const [x, y, z] = centreKm as V3, d = Math.hypot(x, y, z), all = { x: 0, y: 0, w: width, h: height };
   // Beside or inside the gas: the whole picture. Else a tenth more than its size, for the far side that bent light lifts.
-  const half = d > 1.05 * reachKm ? 1.1 * reachKm / Math.sqrt(d * d - reachKm * reachKm) : Infinity;
-  if (half > 2) return all;
+  const half = Math.max(bent, d > 1.05 * reachKm ? 1.1 * reachKm / Math.sqrt(d * d - reachKm * reachKm) : Infinity);
+  // A sky bent that widely is bent in every direction.
+  if (half > 2 || bent > .5) return all;
   if (z > -.05 * d) return z > half * d ? null : all;
   // Off the middle of the flat picture things are drawn out.
   const r = half * focal * (d / -z) ** 2, cx = width / 2 - x / z * focal, cy = height / 2 - y / z * focal, x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r)), x1 = Math.min(width, Math.ceil(cx + r)), y1 = Math.min(height, Math.ceil(cy + r));
@@ -77,14 +86,30 @@ export function planckRows(bands: Bands): Float32Array<ArrayBuffer> {
 /** Bytes of a row of cells in the buffer a slice is made in. */
 const stride = (level: number) => Math.ceil((CELLS[0] >> level) * 2 / 256) * 256;
 
+/** Twin of sky.wgsl, for the directions to ask for: where a ray from the angle `turn` from the hole comes from, as the angle from the eye's own place round the hole. Null: it falls in. */
+export function leaves(all: Float32Array, distance: number, turn: number): number | null {
+  const u = 1 / distance, edge = Math.asin(Math.min(5.196152 * u * Math.sqrt(1 - 2 * u), 1)), H = PATHS / 2;
+  if (turn < edge) return null;
+  const E = Math.exp(12) - 1, k = Math.min(Math.log(1 + (turn - edge) / (Math.PI - edge) * E) / 12 * (H - 1), H - 1.001), i = Math.floor(k), at = (j: number) => all[H + j]! + edge + (Math.PI - edge) * (Math.exp(12 * j / (H - 1)) - 1) / E;
+  return at(i) + (at(i + 1) - at(i)) * (k - i) - turn;
+}
+
 interface Made { key: string; tables: DiscTables; rows: GPUBuffer; /** When each slice was made; null: never. */ at: (Moment | null)[] }
-type Bound = GPUBuffer | GPUTextureView | GPUSampler;
+type Bound = GPUBuffer | GPUBindingResource;
 export class HoleLayer implements PartLayer {
   readonly part = holePart;
   private readonly head: GPUBuffer; private readonly ages: GPUBuffer; private readonly heats: GPUBuffer; private readonly table: GPUBuffer; private readonly swept: GPUBuffer;
   private seen!: GPUTexture; private at!: GPUTexture; private side = 0; private readonly strips: GPUBuffer[] = [];
   private store?: GPUTexture[]; private staging?: GPUBuffer[]; private sampler?: GPUSampler;
+  /** What stands behind the hole, or null: it is then drawn straight, as without a hole. */
+  sky: SkyReader | null = null;
+  private readonly bent: GPUBuffer; private withSky?: GPUComputePipeline | null; private all = new Float32Array(PATHS); private asking = false; private skyMaking = false;
   private fill?: GPUComputePipeline; private march?: GPUComputePipeline; private asked = false; private failed = false;
+  /** Slices of another moment are still in the picture, and the clock stands. */
+  private uneven = false; private last: Moment | null = null;
+  /** When each slice of the gas was made: for tests. */
+  get moments(): readonly (Moment | null)[] { return this.made?.at ?? []; }
+  private tries = 0;
   private made: Made | null = null; private making = ''; private bandsOf = ''; private tableOf = 0; private next = 0; private shown = '';
   /** What encode() is to do for this picture. `rows` 0: the layer is still right. */
   private jobs: { slices: number[]; rows: number; width: number; view: Float32Array<ArrayBuffer> } | null = null;
@@ -92,6 +117,7 @@ export class HoleLayer implements PartLayer {
   constructor(private readonly device: GPUDevice, private readonly ready: () => void) {
     const S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, buf = (label: string, size: number, usage = S) => device.createBuffer({ label, size, usage });
     this.head = buf('hole', 48, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST); this.ages = buf('hole slice ages', 4 * SLICES); this.heats = buf('hole heats', 16 * HEATS); this.table = buf('hole paths', 16 * PATHS * PATHS); this.swept = buf('hole path lengths', 4 * PATHS);
+    this.bent = buf('hole sky', 48, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.layer(SIDES[0]);
   }
   /** The old one lives until the picture in the making is sent, and the new one is marched whole in that same picture, before the trace reads it. */
@@ -105,7 +131,7 @@ export class HoleLayer implements PartLayer {
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.hole); }
   wanted(scene: BodyScene) { return HoleLayer.wanted(scene); }
   /** Still being made. */
-  get waits() { return !this.failed && (!!this.making || this.asked && !this.march); }
+  get waits() { return !this.failed && (this.uneven || this.skyMaking || !!this.making || this.asked && !this.march); }
   entries(): GPUBindGroupEntry[] { return [{ binding: 20, resource: { buffer: this.head } }, { binding: 21, resource: this.seen.createView() }, { binding: 22, resource: this.at.createView() }]; }
 
   private fail(what: string, e: unknown): void { this.failed = true; console.error(`The black hole's disc cannot be drawn: ${what}.`, e); this.ready(); }
@@ -114,6 +140,25 @@ export class HoleLayer implements PartLayer {
     this.asked = true;
     const d = this.device, make = (label: string, code: string, entryPoint: string) => computePipeline(d, label, { label, layout: 'auto', compute: { module: d.createShaderModule({ label, code }), entryPoint } });
     void Promise.all([make('hole gas', fillCode(), 'store_fill'), make('hole march', marchCode(), 'bent')]).then(([f, m]) => { this.fill = f; this.march = m; this.ready(); }, (e: unknown) => this.fail('its shaders', e));
+  }
+  /** The march with this sky in it, once it is made; the one without goes on until then. */
+  private skyReady(): boolean {
+    if (!this.sky) return false;
+    if (this.withSky === undefined) {
+      this.withSky = null; this.skyMaking = true; const label = 'hole march with sky', code = marchCode(this.sky.code);
+      void computePipeline(this.device, label, { label, layout: 'auto', compute: { module: this.device.createShaderModule({ label, code }), entryPoint: 'bent' } }).then(p => { this.withSky = p; }, (e: unknown) => console.error('The sky behind the hole stays straight.', e)).finally(() => { this.skyMaking = false; this.ready(); });
+    }
+    return !!this.withSky;
+  }
+  /** Says which directions the picture will read: a coarse net over it, bent as the rays are. */
+  private askFor(f: BodyFrame, axes: number[], e: ReturnType<typeof eyeOf>, r0: number, k: number): void {
+    const out: V3[] = [], l = Math.hypot(...e.eye), e1 = e.eye.map(x => x / l) as V3;
+    for (let j = 0; j <= 9; j++) for (let i = 0; i <= 16; i++) {
+      const X = (i / 16 - .5) * f.width / f.focal, Y = (.5 - j / 9) * f.height / f.focal, v = e.fwd.map((x, q) => x + X * e.right[q]! + Y * e.up[q]!) as V3, n = Math.hypot(...v), d = v.map(x => x / n) as V3, c = d[0] * e1[0] + d[1] * e1[1] + d[2] * e1[2], side = d.map((x, q) => x - c * e1[q]!) as V3, s = Math.max(Math.hypot(...side), 1e-9), turn = Math.atan2(s, -c), phi = leaves(this.all, r0, Math.min(turn / k, Math.PI));
+      if (phi === null) continue;
+      const a = phi + turn / k - turn, w = e1.map((x, q) => x * Math.cos(a) + side[q]! / s * Math.sin(a)); out.push([0, 1, 2].map(q => w[0]! * axes[q]! + w[1]! * axes[3 + q]! + w[2]! * axes[6 + q]!) as V3);
+    }
+    this.sky!.ask('hole', out, 1 / f.focal); this.asking = true;
   }
   private tables(disc: HoleDisc): string {
     const key = JSON.stringify(disc);
@@ -126,7 +171,12 @@ export class HoleLayer implements PartLayer {
       o[HEAD.indexOf('contrast')] = 1; this.device.queue.writeBuffer(rows, 0, o as Float32Array<ArrayBuffer>);
       if (this.made) { this.made.tables.free(); retire(this.device, this.made.rows); }
       this.made = { key, tables, rows, at: Array.from({ length: SLICES }, () => null) }; this.ready();
-    }, (e: unknown) => { this.making = ''; this.fail('its numbers', e); });
+      this.tries = 0;
+    }, (e: unknown) => {
+      // The core may not have come over the net: again after 1, 4 and 16 seconds.
+      if (this.tries < 3) setTimeout(() => { if (this.making === key && !this.gone) { this.making = ''; this.ready(); } }, 1000 * 4 ** this.tries++);
+      else if (this.making === key) { this.making = ''; this.fail('its numbers', e); }
+    });
     return key;
   }
   private room(): void {
@@ -139,27 +189,32 @@ export class HoleLayer implements PartLayer {
 
   write(f: BodyFrame, bands: Bands, scene: BodyScene): boolean {
     this.jobs = null;
-    const q = this.device.queue, row = f.order.findIndex(s => s.hole), hole = f.order[row]?.hole, out = new Float32Array(12), none = () => { q.writeBuffer(this.head, 0, out); return false; };
+    const q = this.device.queue, row = f.order.findIndex(s => s.hole), hole = f.order[row]?.hole, out = new Float32Array(12), none = () => { q.writeBuffer(this.head, 0, out); if (this.asking) { this.asking = false; this.sky?.ask('hole', [], 0); } return false; };
     if (!hole) return none();
     this.ask();
-    const disc = hole.disc, key = this.tables(disc), made = this.made;
+    const bend = this.skyReady(), disc = hole.disc, key = this.tables(disc), made = this.made;
     if (made?.key !== key || !this.fill || !this.march) return none();
-    const rgKm = gravityM(disc.massSun) / 1e3, centre = f.eyeKm[row]!, r = Math.hypot(...centre) / rgKm, w = window(centre, reachRg(disc) * rgKm, f.focal, f.width, f.height);
+    const rgKm = gravityM(disc.massSun) / 1e3, centre = f.eyeKm[row]!, r = Math.hypot(...centre) / rgKm, w = window(centre, reachRg(disc) * rgKm, f.focal, f.width, f.height, bend ? bentTo(r, 1 / f.focal) : 0);
     // Smaller than this it is a point with the disc's far light. The table of paths does not hold for an eye as near the horizon as 3.
     if (!w || r < 3 || reachRg(disc) / r * f.focal < 2) return none();
     this.room();
     const bandKey = JSON.stringify(bands);
     if (bandKey !== this.bandsOf) { this.bandsOf = bandKey; q.writeBuffer(this.heats, 0, planckRows(bands)); }
     const r0 = tableDistance(r), k = r0 / r;
-    if (r0 !== this.tableOf) { this.tableOf = r0; const p = paths(r0, PATHS, PATHS / 2); q.writeBuffer(this.table, 0, p.table as Float32Array<ArrayBuffer>); q.writeBuffer(this.swept, 0, p.all as Float32Array<ArrayBuffer>); }
+    if (r0 !== this.tableOf) { this.tableOf = r0; const p = paths(r0, PATHS, PATHS / 2); this.all = Float32Array.from(p.all); q.writeBuffer(this.table, 0, p.table as Float32Array<ArrayBuffer>); q.writeBuffer(this.swept, 0, p.all as Float32Array<ArrayBuffer>); }
     q.writeBuffer(made.rows, 16 * ROW.clocks, made.tables.clocks(scene.time) as Float32Array<ArrayBuffer>);
     // Slices farther from this moment than the shortest life of a patch near the inner edge are all made now; else one a picture, in turn.
     const age = (i: number) => made.at[i] === null ? Infinity : seconds(scene.time - made.at[i]!) / made.tables.unitS, slices = Array.from({ length: SLICES }, (_, i) => i).filter(i => Math.abs(age(i)) > 21);
-    if (!slices.length && age(this.next) !== 0) { slices.push(this.next); this.next = (this.next + 1) % SLICES; }
+    if (!slices.length) { const old = Array.from({ length: SLICES }, (_, i) => (this.next + i) % SLICES).find(i => age(i) !== 0); if (old !== undefined) { slices.push(old); this.next = (old + 1) % SLICES; } }
     for (const i of slices) made.at[i] = scene.time;
+    // With the clock stopped it draws on until all gas is of this moment: one moment is one picture, however it was reached.
+    const mixed = made.at.some(t => t !== scene.time); this.uneven = mixed && scene.time === this.last; this.last = scene.time;
+    // After this picture, not in the middle of it.
+    if (mixed) queueMicrotask(this.ready);
     q.writeBuffer(this.ages, 0, Float32Array.from({ length: SLICES }, (_, i) => age(i)));
 
     const fresh = this.layer(sideFor(Math.max(w.w, w.h), this.side)), side = this.side, texel = Math.max(1, w.w / side, w.h / side), wide = Math.min(side, Math.ceil(w.w / texel)), high = Math.min(side, Math.ceil(w.h / texel)), e = eyeOf(centre, [0, 1, 2].map(i => f.view(hole.axes.slice(3 * i, 3 * i + 3))), rgKm);
+    if (bend) { const a = hole.axes; q.writeBuffer(this.bent, 0, new Float32Array([a[0]!, a[1]!, a[2]!, k, a[3]!, a[4]!, a[5]!, 0, a[6]!, a[7]!, a[8]!, 0])); this.askFor(f, a, e, r0, k); }
     // The unit of the light in memory: a power of two over the hottest it can send.
     const units = [0, 1, 2].map(c => 2 ** (Math.ceil(Math.log2(Math.max(sum(bands, c, hottest(disc)), 1e-30))) - 15)), v = new Float32Array(28), u = new Uint32Array(v.buffer);
     v.set([...e.eye.map(x => x * k), wide, ...e.right, high, ...e.up, texel / f.focal / k, ...turned(e.fwd, e.eye, k), reachRg(disc), .35, .15]);
@@ -167,7 +222,7 @@ export class HoleLayer implements PartLayer {
     v.set([...units, 0], 20); v[25] = .25; v[26] = (w.x + wide * texel / 2 - f.width / 2) / texel; v[27] = -(w.y + high * texel / 2 - f.height / 2) / texel; u[18] = 0; u[24] = 0;
     out.set([...units, row, w.x, w.y, texel, rgKm / k, wide, high, 1]); q.writeBuffer(this.head, 0, out);
     // Nothing moved: the layer is still right.
-    const now = `${key} ${bandKey} ${scene.time} ${v.join()}`;
+    const now = `${key} ${bandKey} ${scene.time} ${v.join()} ${bend ? this.sky!.stamp() : ''}`;
     this.jobs = { slices, rows: now === this.shown && !slices.length ? 0 : high, width: wide, view: v }; this.shown = now;
     return fresh;
   }
@@ -192,13 +247,17 @@ export class HoleLayer implements PartLayer {
     for (let y = 0; y < j.rows; y += ROWS) {
       const strip = this.strips[y / ROWS] ??= d.createBuffer({ label: 'hole strip', size: j.view.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), v = j.view.slice();
       new Uint32Array(v.buffer)[19] = y; d.queue.writeBuffer(strip, 0, v);
-      run(this.march, 'hole march', { 0: made.rows, 1: this.store![0]!.createView(), 2: this.store![1]!.createView(), 3: this.sampler!, 4: this.table, 5: this.swept, 6: strip, 7: this.seen.createView(), 10: this.heats, 11: this.ages, 12: this.at.createView() },
+      const sky = this.sky && this.withSky;
+      const behind: Record<number, Bound> = sky ? { 13: this.bent, ...Object.fromEntries(this.sky!.bindings().map((b, i) => [SKY_FROM + i, b])) } : {};
+      run(sky || this.march, 'hole march', { ...behind, 0: made.rows, 1: this.store![0]!.createView(), 2: this.store![1]!.createView(), 3: this.sampler!, 4: this.table, 5: this.swept, 6: strip, 7: this.seen.createView(), 10: this.heats, 11: this.ages, 12: this.at.createView() },
         [Math.ceil(j.width / 8), Math.ceil(Math.min(ROWS, j.rows - y) / 4), 1]);
       between?.();
     }
   }
+  private gone = false;
   destroy(): void {
+    this.gone = true;
     this.made?.tables.free();
-    for (const x of [this.head, this.ages, this.heats, this.table, this.swept, this.seen, this.at, ...this.strips, ...this.store ?? [], ...this.staging ?? [], ...this.made ? [this.made.rows] : []]) x.destroy();
+    for (const x of [this.bent, this.head, this.ages, this.heats, this.table, this.swept, this.seen, this.at, ...this.strips, ...this.store ?? [], ...this.staging ?? [], ...this.made ? [this.made.rows] : []]) x.destroy();
   }
 }

@@ -3,13 +3,15 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
 import { bodyFrame, type Bands } from '../../src/photometric/body/frame';
-import { fedHole, radiance, systemFrames, twoSuns } from '../../src/photometric/body/scene';
+import { radiance } from '../../src/photometric/body/planck';
+import { fedHole, systemFrames, twoSuns } from '../../src/photometric/body/scene';
 import { flightFrames } from '../../src/photometric/scene/frames';
 import { BodyPass } from '../../src/photometric/body/pass';
 import { gravityM, hottest, makeTables, reachRg, SHADOW_RG, thinDisc, useCore } from '../../src/photometric/body/hole/index';
 import type { DiscTables } from '../../src/photometric/body/hole/core';
 import { farAt } from '../../src/photometric/body/hole/far';
-import { eyeOf, HoleLayer, MOST, planckRows, rowsFor, SIDES, sideFor, tableDistance, turned, window as part } from '../../src/photometric/body/hole/layer';
+import { paths } from '../../src/photometric/body/hole/paths';
+import { bentTo, eyeOf, HoleLayer, leaves, MOST, planckRows, rowsFor, SIDES, sideFor, tableDistance, turned, window as part } from '../../src/photometric/body/hole/layer';
 import { HEAD, ROW } from '../../src/photometric/body/hole/rows';
 import type { V3 } from '../../src/photometric/body/light';
 import { place, unit } from '../body/poses';
@@ -75,6 +77,25 @@ describe('a black hole with a disc', () => {
     for (let k = 0; k < n; k++) { const o = made.far(angles, 48, 3e5 + 4e4 * k); angles.forEach((_, i) => { sum[i]! += o[3 * i + 1]! / n / 3.631e-32; }); }
     angles.forEach((a, i) => { const q = face(a) / wide / sum[i]!; expect(q, `${a}`).toBeGreaterThan(.75); expect(q).toBeLessThan(1.33); expect(face(-a) / face(a)).toBeCloseTo(1, 6); });
     expect(face(89) / wide / farAt(hole.disc, bands, 1)[1]).toBeCloseTo(1, 1); expect(reachRg(thinDisc(1e8, 1e-4, 26, 1))).toBe(39);
+  });
+  it('says where a bent ray comes from: straight on far from the hole, 4 GM/c^2 over the distance aside nearer, and nothing for one that falls in', () => {
+    const r = 1000, all = Float32Array.from(paths(r, 256, 128).all); expect(leaves(all, r, .001)).toBeNull();
+    // From the eye's place round the hole to where the ray goes: a straight one goes to pi less its angle.
+    const bend = (turn: number) => leaves(all, r, turn)! - (Math.PI - turn);
+    for (const turn of [.05, .1, .3, 1, 2]) { const b = r * Math.sin(turn), weak = 2 * (1 + Math.cos(turn)) / b; expect(bend(turn) / weak, `${turn}`).toBeGreaterThan(.93); expect(bend(turn) / weak).toBeLessThan(1.2); }
+    // Between rows of the table it stays smooth to a tenth of a pixel of 3e-4.
+    for (let t = .3; t < 2.5; t += .013) { const m = bend(t), h = .004; expect(Math.abs(m - (bend(t - h) + bend(t + h)) / 2)).toBeLessThan(3e-5 + 3 * h * h * m); }
+    expect(bentTo(1e6, 4e-4)).toBeCloseTo(.01, 6);
+  });
+  it('shows one moment as one picture: with the clock stopped it draws on until all gas is of that moment', async () => {
+    const lay = async (way: bigint[]) => {
+      Object.assign(globalThis, { GPUBufferUsage: {}, GPUTextureUsage: {} }); let asked = 0; const thing = () => ({ destroy() {}, createView: () => ({}), getBindGroupLayout: () => ({}), getCompilationInfo: async () => ({ messages: [] }) });
+      const device = { queue: { writeBuffer() {} }, createBuffer: thing, createTexture: thing, createSampler: thing, createShaderModule: thing, createComputePipelineAsync: async () => thing() } as unknown as GPUDevice, layer = new HoleLayer(device, () => { asked++; }), f = seen(30, 75), at = (t: bigint) => layer.write(f, bands, { ...scene, time: t });
+      at(way[0]!); for (let i = 0; i < 200 && layer.waits; i++) await new Promise(r => setTimeout(r, 10));
+      for (const t of way) at(t); const end = way.at(-1)!; let more = 0; for (; more < 100; more++) { asked = 0; at(end); await Promise.resolve(); if (!asked) break; expect(layer.waits).toBe(true); }
+      expect(layer.waits).toBe(false); layer.destroy(); return { at: layer.moments, more };
+    };
+    const hour = 3600n * SECOND, a = await lay([0n, hour, 2n * hour, 50n * hour]), b = await lay([50n * hour]); expect(a.at.every(t => t === 50n * hour)).toBe(true); expect(a.at).toEqual(b.at); expect(a.more).toBeLessThanOrEqual(33); expect(a.more).toBeGreaterThan(3);
   });
 });
 it('ships a core without the path of anyone\'s home folder', () => { expect(readFileSync(new URL('../../src/photometric/body/hole/hole-disc.wasm', import.meta.url), 'latin1')).not.toMatch(/\/(Users|home)\/|[A-Z]:\\Users/); });

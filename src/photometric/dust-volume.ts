@@ -655,8 +655,9 @@ export class DustVolume {
       for (const k of this.kept.values()) k.key = '';
       globalThis.dispatchEvent?.(new Event('almagest:vt-ready'));
       this.onReady?.();
-    })().catch((e: unknown) => console.error('The march for carried gas did not compile; discs stay at rest.', e));
+    })().catch(this.carriedFailed);
   }
+  private readonly carriedFailed = (e: unknown) => noteFault('The march for carried gas did not compile; discs stay at rest.', e instanceof Error ? e.stack ?? e.message : String(e));
 
   /** Resolves once the tree's current scene is built (its gas maps, and the maps of the nebulae in view), so the next frame marches it. */
   async whenBuilt(front = false): Promise<void> {
@@ -676,7 +677,7 @@ export class DustVolume {
     }
     this.pendingScene = inp;
     this.vt?.setScene(inp);
-    void this.prepareCarried();
+    this.prepareCarried().catch(this.carriedFailed);
   }
 
   /** What the display's bands and the supplementary filters see of each galaxy of the scene, in its order. */
@@ -860,7 +861,7 @@ export class DustVolume {
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
       this.vt.onReady = () => { globalThis.dispatchEvent?.(new Event('almagest:vt-ready')); this.onReady?.(); };
       this.vt.setOrigin(this.origin);
-      if (this.pendingScene) { this.vt.setScene(this.pendingScene); void this.prepareCarried(); }
+      if (this.pendingScene) { this.vt.setScene(this.pendingScene); this.prepareCarried().catch(this.carriedFailed); }
     }
     if (this.closure.on && this.wantPages && this.clipBuf && this.closurePipes) {
       this.pages?.destroy();

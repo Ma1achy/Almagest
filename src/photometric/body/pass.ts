@@ -1,4 +1,5 @@
 /** The star system's layer on the graphics card: what the galaxy's passes read of it (docs/planet-architecture.md 2.11, 3.3). */
+import { noteFault } from '../../core/spawn';
 import { computePipeline } from '../gpu/pipelines';
 import { retire } from '../gpu/retired';
 import traceWgsl from '../../shaders/photometric/body/trace.wgsl?raw';
@@ -19,7 +20,7 @@ import { Kept } from './kept';
 import { partsKey, readyFor, withParts, type PartLayer, type TracePart } from './parts';
 import { RingLayer } from './ring';
 import { StarLayer } from './star';
-import { HoleLayer } from './hole/layer';
+import { HoleLayer, type SkyReader } from './hole/layer';
 import { COLUMNS, ROWS } from './land/heat';
 
 export const bodyTraceCode = (parts: readonly TracePart[] = []) => withParts(resolveWgslModule('body/trace.wgsl', {
@@ -41,7 +42,7 @@ const PARTS: { wanted(scene: BodyScene): boolean; make(device: GPUDevice, ready:
 /** The tables of a sphere's air for whoever else lights things in it. Null while they are not there: they are then made in slices, never here at once. */
 export function airFor(s: Sphere, bands: Bands, ground: V3): Float32Array<ArrayBuffer> | null {
   const kept = AIRS.peek(airKey(s, bands));
-  if (!kept) void AIRS.soon(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands));
+  if (!kept) AIRS.soon(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands)).catch((e: unknown) => noteFault(`The air of ${s.id} could not be laid out.`, e instanceof Error ? e.stack ?? e.message : String(e)));
   return kept ? airOver(kept, ground) : null;
 }
 
@@ -49,6 +50,8 @@ export class BodyPass {
   /** The system in the scene. Without one no pass runs, and every other pass draws as if this did not exist. */
   scene: BodyScene | null = null;
   frame: BodyFrame | null = null;
+  /** The galaxy by direction (volume/far-sky.ts), where it is kept: what bent rays read. */
+  sky: SkyReader | null = null;
   light!: GPUTexture; through!: GPUTexture; dist!: GPUTexture;
   /** One texel: dust column and light in front of the system (front.wgsl). */
   readonly front: GPUTexture;
@@ -197,7 +200,7 @@ export class BodyPass {
     this.writeAir(f, bands);
     this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     this.writeWarm(f, bands);
-    for (const l of this.drawn) if (l.write(f, bands, this.scene)) this.bg = null;
+    for (const l of this.drawn) { if ('sky' in l) l.sky = this.sky; if (l.write(f, bands, this.scene)) this.bg = null; }
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
     this.bg ??= dev.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: this.view } },
