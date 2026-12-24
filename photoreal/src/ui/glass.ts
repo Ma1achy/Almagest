@@ -54,9 +54,10 @@ export class Glass {
   ask() { if (!this.asked) this.asked = requestAnimationFrame(now => {
     this.asked = 0;
     // The engine asks for the hands with each of its pictures; without it they are read here.
-    if (now - this.pumped > 100) this.pump(now);
+    const alone = now - this.led > 100;
+    if (alone) this.pump(now);
     this.draw();
-    if (!this.m.hands.idle && !this.m.engine?.session.renderer.ready) this.ask();
+    if (alone && !this.m.hands.idle) this.ask();
   }); }
   /** Called with every picture of the engine. `moved`: the eye did. */
   follow(moved: boolean) {
@@ -228,14 +229,13 @@ export class Glass {
     requestAnimationFrame(this.padTurn);
   };
 
-  private pumped = -1e9;
+  /** When the engine last asked. */ private led = -1e9;
   private level = { move: [0, 0] as [number, number], rise: 0, roll: 0, fast: false };
   private turned = [0, 0]; private slid = [0, 0]; private aim: number | null = null;
   private lastArrow = { id: '' as string, step: -99 };
   /** What the hands have asked for since the last picture, handed to the interface and kept for the eye. */
   pump(now: number) {
-    const m = this.m, h = m.hands; this.pumped = now;
-    h.frame(now, s => this.said(s));
+    this.m.hands.frame(now, s => this.said(s));
   }
   private said(s: Said) {
     const m = this.m, e = m.engine, at = s.at ? [...s.at] as [number, number] : null, sign = m.context() === 'orbit' ? -1 : 1;
@@ -268,7 +268,7 @@ export class Glass {
   }
   /** What moves the eye in this picture. The engine asks once for each. */
   read(now: number): FlyInputState & { fast: boolean } {
-    this.pump(now);
+    this.led = now; this.pump(now);
     const e = this.m.engine!, l = this.level;
     if (!this.m.running) { const [x, y] = this.turned, [u, v] = this.slid; if (x || y) e.look(x!, y!); if (u || v) e.look(u!, v!, true); if ((x || y || u || v) && this.m.awake) this.m.touch(); }
     this.turned = [0, 0]; this.slid = [0, 0];
