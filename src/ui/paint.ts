@@ -163,6 +163,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     }
     if (m.listen?.clash || m.typing || m.page && (!['find', 'strip', 'when'].includes(m.page.id) || m.hand === 'touch') || m.photos?.dropped && m.hand === 'touch' || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
     if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length || m.page?.id === 'picture') { const c = m.page.chosen; bits.push(key('save', 'Save')); if (m.page.id === 'places') bits.push(key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
+    if (m.page?.id === 'when') bits.push(key('jump', 'Jump'));
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !alone && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
     if (e && !alone && !m.page && !m.measure && !e.mapped && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));

@@ -33,6 +33,8 @@ it('asks then or now where the clock has gone on, flies there with the picture a
   for (let i = 0; i < 100 && r.engine.trip; i++) r.run(.5); r.m.wake(); r.m.ring = false; expect(r.m.photos!.arrived).not.toBeNull(); shot(r, 'there'); expect(r.draw().zones.filter(z => z.id.startsWith('line-')).map(z => z.label)).toEqual(['Now']); expect(r.m.duty().right[0]).toBe('Now');
   r.m.press('right'); expect(r.engine.unix()).toBeCloseTo(r.now, -4); expect(r.m.duty().right[0]).not.toBe('Now');
   r.m.view(p); r.m.press('set'); r.m.press('down'); r.m.press('set'); expect(r.engine.unix()).toBeCloseTo(r.now, -4); for (let i = 0; i < 100 && r.engine.trip; i++) r.run(.5); expect(r.m.photos!.arrived).toBeNull();
+  // Its key goes there at once.
+  r.engine.go(r.engine.targets().at(-1)!.id); r.run(30); r.m.wake(); r.m.view(p); r.m.press('set'); expect(r.draw().zones.some(z => z.id === 'line-jump')).toBe(true); r.hold('Shift&KeyJ'); expect(r.engine.trip).toBeNull(); expect(r.m.page).toBeNull(); expect(r.engine.unix()).toBeCloseTo(r.now - 730 * DAY, -4);
 });
 it('shows a dropped picture with what was read, what was found and what is lost, and goes only when told to', async () => {
   const r = begun(), kept = r.m.pictures[3]!, place = readPlace(writePlace(fromSaved(kept, r.session.activeScenario.id)!, 'core'))!; let tell: Reader['onmessage'] = null, ended = 0;
