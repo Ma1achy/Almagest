@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
 import { bodyFrame, type Bands } from '../../src/photometric/body/frame';
@@ -25,8 +25,8 @@ const seen = (above: number, far: number, fov = 45) => {
   return bodyFrame(scene, Object.assign(defaultCamera(800, 500), place(scene, K, eye, to.map(x => -x) as V3, [0, 0, 1], fov)) as CameraState, flightFrames(K, systemFrames(scene)), bands);
 };
 const axesOf = (f: ReturnType<typeof seen>) => [0, 1, 2].map(i => f.view(hole.axes.slice(3 * i, 3 * i + 3)));
-let made: DiscTables;
-beforeAll(async () => { const b = readFileSync(new URL('../../src/photometric/body/hole/hole-disc.wasm', import.meta.url)); useCore(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); made = await makeTables(hole.disc); }, 60_000);
+let made: DiscTables, core: ArrayBuffer;
+beforeAll(async () => { const b = readFileSync(new URL('../../src/photometric/body/hole/hole-disc.wasm', import.meta.url)); core = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; useCore(core); made = await makeTables(hole.disc); }, 60_000);
 
 describe('a black hole with a disc', () => {
   it('makes nothing where there is none: no layer, buffer, texture or shader', () => {
@@ -86,6 +86,18 @@ describe('a black hole with a disc', () => {
     // Between rows of the table it stays smooth to a tenth of a pixel of 3e-4.
     for (let t = .3; t < 2.5; t += .013) { const m = bend(t), h = .004; expect(Math.abs(m - (bend(t - h) + bend(t + h)) / 2)).toBeLessThan(3e-5 + 3 * h * h * m); }
     expect(bentTo(1e6, 4e-4)).toBeCloseTo(.01, 6);
+  });
+  it('asks for its core again after 1, 4 and 16 seconds, and then gives up', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {}); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    // The broken core is refused in real time, off the clock that is moved by hand.
+    const move = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r)); };
+    try {
+      Object.assign(globalThis, { GPUBufferUsage: {}, GPUTextureUsage: {} }); const thing = () => ({ destroy() {}, createView: () => ({}), getBindGroupLayout: () => ({}), getCompilationInfo: async () => ({ messages: [] }) }), f = seen(30, 75); let asked = 0;
+      const device = { queue: { writeBuffer() {} }, createBuffer: thing, createTexture: thing, createSampler: thing, createShaderModule: thing, createComputePipelineAsync: async () => thing() } as unknown as GPUDevice, layer: HoleLayer = new HoleLayer(device, () => { asked++; layer.write(f, bands, scene); });
+      useCore(new ArrayBuffer(4)); layer.write(f, bands, scene); await move(10); expect(layer.waits).toBe(true); expect(said).not.toHaveBeenCalled();
+      for (const s of [1, 4]) { const was = asked; await move(1000 * s - 100); expect(asked).toBe(was); await move(200); expect(asked).toBeGreaterThan(was); expect(said).not.toHaveBeenCalled(); }
+      await move(16100); expect(said).toHaveBeenCalledTimes(1); expect(layer.waits).toBe(false); layer.destroy();
+    } finally { vi.useRealTimers(); said.mockRestore(); useCore(core); }
   });
   it('shows one moment as one picture: with the clock stopped it draws on until all gas is of that moment', async () => {
     const lay = async (way: bigint[]) => {

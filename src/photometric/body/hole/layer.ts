@@ -103,7 +103,7 @@ export class HoleLayer implements PartLayer {
   private store?: GPUTexture[]; private staging?: GPUBuffer[]; private sampler?: GPUSampler;
   /** What stands behind the hole, or null: it is then drawn straight, as without a hole. */
   sky: SkyReader | null = null;
-  private readonly bent: GPUBuffer; private withSky?: GPUComputePipeline | null; private all = new Float32Array(PATHS); private asking = false; private skyMaking = false;
+  private readonly bent: GPUBuffer; private withSky: GPUComputePipeline | null = null; /** What `withSky` was made from: another sky makes another march. */ private skyCode = ''; private all = new Float32Array(PATHS); private asking = false; private skyMaking = false;
   private fill?: GPUComputePipeline; private march?: GPUComputePipeline; private asked = false; private failed = false;
   /** Slices of another moment are still in the picture, and the clock stands. */
   private uneven = false; private last: Moment | null = null;
@@ -144,9 +144,9 @@ export class HoleLayer implements PartLayer {
   /** The march with this sky in it, once it is made; the one without goes on until then. */
   private skyReady(): boolean {
     if (!this.sky) return false;
-    if (this.withSky === undefined) {
-      this.withSky = null; this.skyMaking = true; const label = 'hole march with sky', code = marchCode(this.sky.code);
-      void computePipeline(this.device, label, { label, layout: 'auto', compute: { module: this.device.createShaderModule({ label, code }), entryPoint: 'bent' } }).then(p => { this.withSky = p; }, (e: unknown) => console.error('The sky behind the hole stays straight.', e)).finally(() => { this.skyMaking = false; this.ready(); });
+    if (this.skyCode !== this.sky.code) {
+      const mine = this.skyCode = this.sky.code; this.withSky = null; this.skyMaking = true; const label = 'hole march with sky', code = marchCode(this.sky.code);
+      void computePipeline(this.device, label, { label, layout: 'auto', compute: { module: this.device.createShaderModule({ label, code }), entryPoint: 'bent' } }).then(p => { if (this.skyCode === mine) this.withSky = p; }, (e: unknown) => console.error('The sky behind the hole stays straight.', e)).finally(() => { if (this.skyCode === mine) this.skyMaking = false; this.ready(); });
     }
     return !!this.withSky;
   }
