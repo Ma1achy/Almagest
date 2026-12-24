@@ -65,8 +65,8 @@ const ANGLE = Float64Array.from({ length: ANGLES }, (_, i) => Math.PI * (i / (AN
 const RING = ANGLE.map((_, i) => 2 * Math.PI * (Math.cos((ANGLE[Math.max(i - 1, 0)]! + ANGLE[i]!) / 2) - Math.cos((ANGLE[i]! + ANGLE[Math.min(i + 1, ANGLES - 1)]!) / 2)));
 
 /** Of grains of one gamma distribution: extinction and scattering for each unit of cross-section, and the share of the scattered light sent to each angle, per steradian. */
-export function grains(d: Air['dust'], um: number): { extinction: number; scatter: number; phase: Float64Array } {
-  const k = mixed(d.absorbs, um), phase = new Float64Array(ANGLES), a = d.radiusUm, b = d.variance, N = 28;
+export function grains(d: Air['dust'], um: number, sizes = 28): { extinction: number; scatter: number; phase: Float64Array } {
+  const k = mixed(d.absorbs, um), phase = new Float64Array(ANGLES), a = d.radiusUm, b = d.variance, N = sizes;
   let ext = 0, sca = 0, area = 0;
   for (let i = 0; i < N; i++) {
     const r = a * 0.04 * 125 ** (i / (N - 1)), w = r ** ((1 - 3 * b) / b + 3) * Math.exp(-r / (a * b)), one = mie(2 * Math.PI * r / um, d.index, k, COS);
@@ -84,7 +84,8 @@ export const gasScaleM = (a: Air, gravity: number) => 8.314462618 * a.temperatur
 export const dustAt = (h: number, scale: number) => Math.exp(-h / scale + 0.03 * (1 - Math.exp(Math.max(h, 0) / scale)));
 
 export function channelsOf(a: Air, gravity: number, bands: Bands, longest = LONGEST_UM): Channel[] {
-  const H = gasScaleM(a, gravity), base = grains(a.dust, 0.55).extinction, n = a.pressurePa / (1.380649e-23 * a.temperatureK);
+  // Few sizes leave coloured rings about the sun where a channel is one wavelength.
+  const sizes = longest > LONGEST_UM ? 110 : undefined, H = gasScaleM(a, gravity), base = grains(a.dust, 0.55, sizes).extinction, n = a.pressurePa / (1.380649e-23 * a.temperatureK);
   let column = 0;
   for (let h = 50; h < 12 * H; h += 100) column += 100 * dustAt(h, H);
   return bands.channels.map(list => {
@@ -94,7 +95,7 @@ export function channelsOf(a: Air, gravity: number, bands: Bands, longest = LONG
       const um = seen / (1 + bands.z);
       all += w;
       if (um > longest || !(w > 0)) continue;
-      const g = grains(a.dust, um), e = a.dust.depth / column / base;
+      const g = grains(a.dust, um, sizes), e = a.dust.depth / column / base;
       out.gas += w * n * a.rayleighM2 * (0.55 / um) ** 4.08; out.dust += w * e * g.extinction; out.scatter += w * e * g.scatter;
       g.phase.forEach((v, q) => { out.phase[q]! += w * e * g.scatter * v; });
     }

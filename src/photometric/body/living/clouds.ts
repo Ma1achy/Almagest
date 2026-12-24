@@ -57,7 +57,7 @@ export function cloudAir(t: Float32Array, radiusKm: number, ground: V3): AirData
 }
 let phase: Float64Array | null = null;
 /** Of drops of 9 um, times 4 pi: rainbow and glory follow by themselves (Mie). */
-const dropPhase = () => phase ??= grains({ depth: 1, radiusUm: 9, variance: 0.12, index: 1.333, absorbs: [[0.3, 1e-8], [1, 1e-8]] }, 0.55).phase.map(x => 4 * Math.PI * x);
+const dropPhase = () => phase ??= grains({ depth: 1, radiusUm: 9, variance: 0.12, index: 1.333, absorbs: [[0.3, 1e-8], [1, 1e-8]] }, 0.55, 160).phase.map(x => 4 * Math.PI * x);
 
 export interface CloudView { at: V3; altKm: number; right: V3; up: V3; fwd: V3; focalPx: number; width: number; height: number; /** Ground axes, unit. */ sun: V3; hours: number }
 export class LivingClouds {

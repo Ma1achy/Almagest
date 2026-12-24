@@ -1,5 +1,6 @@
 // The planet's passes: air table, star depth, thin cloud march, full-size resolve, and the picture. One camera, one frame, no state on the CPU
 // but the last camera. Every size and pass is listed in docs/objects/planet-speed.md.
+import { computePipeline } from '../gpu/pipelines';
 import { BLOCK, MEAN, PHASE, SUN, type AirData, type PageData, type V3, cross, dot, eastNorth, lin } from './data';
 
 export interface Camera { at: V3; alt: number; fwd: V3; up: V3; fov: number; /** the picture's right and up, where the axes are not right-handed */ axes?: readonly [V3, V3] }     // at: unit direction from the planet's centre, km, body axes; fov across, rad
@@ -46,7 +47,7 @@ export class Planet {
     const field: E[] = [T(0, A), T(1, A), T(2, A), T(3, A), T(4, '3d')], fr = [v(t.heights!, A), v(t.ext!, A), v(t.kind!, A), v(t.span!, A), v(t.block!)];
     const lField = L([...field]), lShade = L([...field, T(5, '3d')]), lLook = L([T(5, '3d'), T(6, A), U(7)]);
     const lAir = L([U(0, 'read-only-storage'), O(1, 'rgba16float', '3d'), O(2, 'rgba16float', '3d'), O(3, 'rgba16float', '3d'), U(4)]), lLight = L([O(0, 'rgba8unorm', '3d')]), lMarch = L([O(0, 'rgba16float'), O(1, 'r32float'), T(2, '2d', 'unfilterable-float'), U(3, 'storage')]), lRes = L([T(0), T(1, '2d', 'unfilterable-float'), T(2), T(3, '2d', 'uint'), O(4, 'rgba16float'), O(5, 'r32uint')]), lOut = L([T(0), T(1, '2d', 'uint'), O(2, 'rgba16float'), T(3, '2d', 'unfilterable-float'), T(4), T(5)]);
-    const pipe = async (name: keyof Sources, entryPoint: string, bgl: GPUBindGroupLayout[], constants?: Record<string, number>) => { const module = d.createShaderModule({ label: name, code: src[name] }); this.pipes[name] = await d.createComputePipelineAsync({ label: name, layout: d.createPipelineLayout({ bindGroupLayouts: bgl }), compute: { module, entryPoint, ...(constants ? { constants } : {}) } }); };
+    const pipe = async (name: keyof Sources, entryPoint: string, bgl: GPUBindGroupLayout[], constants?: Record<string, number>) => { const module = d.createShaderModule({ label: name, code: src[name] }); this.pipes[name] = await computePipeline(d, name, { label: name, layout: d.createPipelineLayout({ bindGroupLayouts: bgl }), compute: { module, entryPoint, ...(constants ? { constants } : {}) } }); };
     await Promise.all([...this.s.part ? [] : [pipe('air-view', 'fill', [l0, lAir]), pipe('planet-frame', 'compose', [l0r, lLook, lOut], { SOLID: +this.s.solid })], pipe('cloud-light', 'light', [l0, lField, lLight]), pipe('cloud-march', 'march', [l0, lShade, lMarch], { COUNT: +this.s.count }), pipe('cloud-resolve', 'resolve', [l0, lRes])]);
     const [h0, h1] = this.hist as [GPUTexture, GPUTexture], [a0, a1] = this.age as [GPUTexture, GPUTexture];
     this.bind = { 'air-view': [g0, G(lAir, [b(this.raw), v(t.as!), v(t.ap!), v(t.at!), b(this.off)])], 'cloud-light': [g0, G(lField, fr), G(lLight, [v(t.shade!)])], 'cloud-march': [g0, G(lShade, [...fr, v(t.shade!)]), G(lMarch, [v(t.cloud!), v(t.where!), v(this.distance), b(this.tally)])],

@@ -15,7 +15,7 @@ import { flightFrames } from '../../src/photometric/scene/frames';
 import { steps } from '../../src/universe/clock';
 import { cross, place, unit } from '../body/poses';
 
-export interface View { world: WorldName | 'two-suns'; change?: Partial<Planet>; /** degrees of the sun over the horizon below the eye, and towards the pole */ sun?: number; north?: number; west?: boolean; /** longitude, latitude instead */ place?: [number, number]; height: number; turn?: number; pitch?: number; fov?: number; hours?: number; um?: V3; stops?: number; fine?: boolean; width?: number; height_px?: number }
+export interface View { world: WorldName | 'two-suns'; change?: Partial<Planet>; /** degrees of the sun over the horizon below the eye, and towards the pole */ sun?: number; north?: number; west?: boolean; /** longitude, latitude instead */ place?: [number, number]; height: number; turn?: number; pitch?: number; fov?: number; hours?: number; um?: V3; stops?: number; fine?: boolean; /** Views looked at before this one, by the same pass. */ after?: View[]; width?: number; height_px?: number }
 const add = (a: V3, b: V3, t = 1): V3 => [a[0] + t * b[0], a[1] + t * b[1], a[2] + t * b[2]], dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The scene and camera of a view; `sized`: the picture. */
@@ -36,8 +36,10 @@ export function viewOf(v: View, k: number, width: number, height: number): { sce
 
 let device: GPUDevice | null = null; const errors: string[] = [], lands = new Map<string, World>();
 let pass: BodyPass | null = null;
+interface Drawn { rgb: Float32Array; w: number; h: number; hash: string; ground: number; at: [number, number]; kelvin?: number[]; frames: number; pages: number; levels: string; compiled: number; settled: number; traced: number; bad: number; bytes: object; errors: string[]; au: number }
 /** Linear light of the picture over that of a white wall in the first sun, three channels a pixel, row by row; and what it took. */
-export async function draw(v: View) {
+export async function draw(v: View): Promise<Drawn> {
+  for (const x of v.after ?? []) await draw({ ...x, width: v.width, height_px: v.height_px });
   const t0 = performance.now(), w = v.width ?? 320, h = v.height_px ?? 200, k = MILKY_WAY_KPC_PER_UNIT;
   if (!device) { device = await (await navigator.gpu.requestAdapter())!.requestDevice(); device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message.slice(0, 600))); }
   const dev = device, { scene, camera, ground, at } = viewOf(v, k, w, h);
@@ -69,7 +71,8 @@ export async function draw(v: View) {
   // Where a picture is heat: the warmth of a black body as bright as each pixel of the middle channel, K, at the 2nd, 25th, 50th, 75th and 98th hundredth of the pixels with light.
   const T = um[1]! > 3 ? Array.from({ length: w * h }, (_, i) => rgb[3 * i + 1]! * white[1]! / sr).filter(x => x > 0).map(L => { let a = 3, b = 2000; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (radiance(m, um[1]!) < L) a = m; else b = m; } return a; }).sort((a, b) => a - b) : [];
   const kelvin = T.length ? [0.02, 0.25, 0.5, 0.75, 0.98].map(q => Math.round(T[Math.floor(q * T.length)]!)) : undefined;
-  return { rgb, w, h, ground, at, kelvin, frames: n, pages: pass.land.made.pages, levels: [...pass.land.table.byLevel].join(' '), compiled: Math.round(compiled), settled: Math.round(settled - compiled), traced: Math.round(traced - settled), bad, bytes: { clouds: pass.livingPass?.clouds.passes?.bytes, waves: pass.livingPass?.waves.bytes }, errors: errors.splice(0), au: AU_M };
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', rgb.buffer as ArrayBuffer))].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join('');
+  return { rgb, w, h, hash, ground, at, kelvin, frames: n, pages: pass.land.made.pages, levels: [...pass.land.table.byLevel].join(' '), compiled: Math.round(compiled), settled: Math.round(settled - compiled), traced: Math.round(traced - settled), bad, bytes: { clouds: pass.livingPass?.clouds.passes?.bytes, waves: pass.livingPass?.waves.bytes }, errors: errors.splice(0), au: AU_M };
 }
 /** As a picture: exposed on its brighter parts, or by `stops` over a white wall in the sun; a plain film curve. */
 export async function png(v: View): Promise<{ b64: string; info: object }> {

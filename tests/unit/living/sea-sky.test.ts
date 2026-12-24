@@ -66,3 +66,10 @@ describe('the systems of the scene list', () => {
     expect(livingScene('wet', { water: 0.2 }).spheres[1]!.planet!.water).toBe(0.2); expect(wet(WORLDS.giant)).toBe(false); expect(BodyPass).toBeDefined();
   });
 });
+
+describe('haze', () => {
+  it('has no rings of its own making: the light thrown by its grains falls evenly from 3 to 60 degrees', async () => {
+    const { grains, ANGLES } = await import('../../../src/photometric/body/air'), dust = airOf(WORLDS.dry)!.dust, bumps = (n?: number) => { const p = grains(dust, 0.547, n).phase; let up = 0; for (let i = 1; i < ANGLES; i++) { const a = 180 * (i / (ANGLES - 1)) ** 2; if (a > 3 && a < 60) up = Math.max(up, p[i]! / p[i - 1]!); } return up; };
+    expect(bumps(110)).toBeLessThan(1.02); expect(bumps()).toBeGreaterThan(bumps(110));
+  });
+});
