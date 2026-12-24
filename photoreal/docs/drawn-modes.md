@@ -57,7 +57,7 @@ The owner's drawings put **ink where there is light**: a star is a black dot. Th
 - On black card and chalkboard the mark is light for both. There is no conflict there.
 - **Flying from sky to ground nothing flips.** Each thing keeps its rule. Stars go out one by one as the sky brightens, because the sky's light lowers their cutoff.
 - The open case is a **night sky over land** on paper: black star dots on white, or a hatched sky with stars left bare. Both will be drawn.
-- **This needs your or the owner's eye.** Until told otherwise I follow the proposal and keep `polarity` a setting (`by thing`, `ink is light`, `paper is light`).
+- **Accepted (24 December):** `by thing` is the default. `polarity` stays a setting (`by thing`, `ink is light`, `paper is light`).
 
 **What "tone is right" means.** Wanted cover = 0.92 x L for `ink is light`, 0.92 x (1 - L) for `paper is light`, with L the engine's displayed luminance as a share of white, sRGB-coded. Measured on the finished page as cover averaged over 24 px squares at 1080 lines; the error is the RMS of drawn minus wanted. Target 0.05 (ESTIMATE). Outlines are not counted, and are listed.
 
@@ -118,6 +118,26 @@ A thing with no form yet uses the volume or surface carrier on the engine's pict
 | Memory | 8 MB anchors, 6 MB drawings (counted from the sheets), 16 MB ink page |
 | March steps | none added. The engine may even march coarser, since the page reads cell means |
 
+## 4a. What step H7 must give
+
+Sizes are of the full picture. "Planned" means the module design already has it as wanted here.
+
+| Buffer | Format | Holds | Written by | |
+|---|---|---|---|---|
+| `seen_dist` | `r32float` | metres along the ray, 0 = nothing (`dist_hard`) | See | planned |
+| `seen_what` | `rg32uint` | item 24 bits, cover 8, uv 2 x 16 | See | planned |
+| `seen_shape` | `rg16snorm` | direction of the surface, folded to an octahedron, on the **eye's axes**, and **averaged over about 8 pixels of ground**. The finest bumps would make hatching shake | Matter | **new** |
+| `seen_shares` | `rg8unorm` | r: share of the pixel's light that is the thing's **own** (lava, star, lamp, hot ground), before any light is lost on the way. g: share of the **direct** light that arrives (shadow and slope to the sun together) | Matter with Light | **new** |
+| soft distance word | `r32uint`, `dist.wgsl` | place of the light, of its dust, nebula bit; with its `DistScale` a tile | far and near volumes | planned |
+| light on the page | as today | after the telescope, before display | telescope | exists |
+
+- **Cost of the two new ones:** 6 bytes a pixel, 12 MB at 1080 lines (counted). Matter with Light then writes 4 storage textures, which is the portable limit. If one is taken by then, `seen_shares` can go into the spare half of a `rgba16float` light plane. They are made **only while a drawn mode is on**; otherwise one texel.
+- **All need `TEXTURE_BINDING`**, read by `textureLoad`. No filtering is asked for.
+- **Why `own`:** the ink rule belongs to the thing, but a lava lake is lit rock and glowing rock at once. A share a pixel settles it: ink = own part drawn as light, the rest as shade.
+- **Why `direct`:** the picture alone cannot tell dark rock in sun from pale rock in shadow, and only the second is hatched as shadow.
+- **From the records, by item:** the row must lead to its kind, its frame, its seed, and, if the kind has them, anchor curves (`marks`). `item` must stay the same number for the same thing from frame to frame, or be paired with the address.
+- **Not asked for:** motion vectors, past frames, curvature (worked out from `seen_shape`), or anchors from `uv`. 16 bits over the face of an Earth is about 150 m, so ground anchors are found from the body's own pages.
+
 ## 5. The studies
 
 Three scenes from one contract: **G** a galaxy with dust, **P** a planet with a day side, **L** land with water and trees under a low sun. The scenes are stand-ins for the engine's data, for the study only.
@@ -132,6 +152,8 @@ Three scenes from one contract: **G** a galaxy with dust, **P** a planet with a 
 | S6 | Coming and going | grow, fade, draw along |
 | S7 | Ink direction | the three settings of 2.4, on G and P, and night over L |
 | S8 | Medium | ink, chalk, sepia wash, white ink, coloured pencil, engraved line; grain fixed to the page or to the mark |
+
+**Crossing cases,** where both ink rules meet, drawn in S7: a crescent planet on a star field; a nebula behind a dark horizon; a lit moon in a glowing gas cloud; a black hole's disc; a lava lake at night. The nebula in S2 shows its three layers one by one: anchor stars, lines of equal brightness, tone.
 
 **Judged by:** a full-size still (would you believe a person drew it); an orbit and a zoom as frames in a row; tone error; share of ink that appears or vanishes between frames beyond what the anchors' own motion explains; marks drawn. One sheet with my ranking comes to you before the stage is built.
 
