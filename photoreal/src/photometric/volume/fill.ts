@@ -15,12 +15,16 @@ import buildSrc from '../../shaders/photometric/volume/hii-build.wgsl?raw';
 import craftGasSrc from '../../shaders/photometric/volume/crafted-gas.wgsl?raw';
 import craftBuildSrc from '../../shaders/photometric/volume/crafted-build.wgsl?raw';
 import craftMarchSrc from '../../shaders/photometric/volume/crafted-march.wgsl?raw';
+import pnSrc from '../../shaders/photometric/volume/pn-march.wgsl?raw';
+import shellSrc from '../../shaders/photometric/volume/remnant-march.wgsl?raw';
+import shellBuildSrc from '../../shaders/photometric/volume/remnant-build.wgsl?raw';
 import traverseSrc from '../../shaders/photometric/volume/vt-traverse.wgsl?raw';
 import nebSrc from '../../shaders/photometric/volume/vt-neb.wgsl?raw';
 import starlightViewSrc from '../../shaders/photometric/volume/starlight-view.wgsl?raw';
 import dustIrSrc from '../../shaders/photometric/volume/dust-ir.wgsl?raw';
 import fieldSrc from '../../shaders/photometric/dust-field.wgsl?raw';
 import densitySrc from '../../shaders/photometric/dust-density.wgsl?raw';
+import { SHOCK_WGSL } from '../physics/nebular/shock';
 import { VT_FLAT_STORED_Z, VT_STORED } from './lattice';
 import { VT_FLAT, VT_SLOT_MASK, VT_SUB_SHIFT } from './layout';
 import type { VtPool } from './pool';
@@ -28,12 +32,16 @@ import type { VtFillJob } from './residency';
 
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 /** vt-fill.wgsl source with its imports inlined (dependency order). */
-export const VT_FILL_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, densitySrc, fillSrc].map(strip).join('\n');
-export const VT_HII_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, buildSrc, craftGasSrc, craftBuildSrc].map(strip).join('\n');
+/** Light of small nebulae, which the sampler's prims call: every module that holds the sampler needs it. */
+const small = [pnSrc, shellSrc];
+export const VT_FILL_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, ...small, densitySrc, fillSrc].map(strip).join('\n');
+export const VT_HII_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, ...small, buildSrc, craftGasSrc, craftBuildSrc].map(strip).join('\n');
 /** The maker of the stored sum of regions (hii-sum.ts). */
-export const VT_HII_SUM_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, frontSrc, sumFillSrc].map(strip).join('\n');
+export const VT_HII_SUM_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, ...small, frontSrc, sumFillSrc].map(strip).join('\n');
+/** The build of a shell's maps (remnant-gpu.ts). */
+export const VT_SHELL_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, ...small, SHOCK_WGSL, shellBuildSrc].map(strip).join('\n');
 /** The VolumeSampler library without dust-field.wgsl (for hosts whose resolver supplies it). */
-export const VT_SAMPLER_WGSL = [traverseSrc, nebSrc, dustIrSrc, gatherSrc, starlightViewSrc, sampleSrc].map(strip).join('\n');
+export const VT_SAMPLER_WGSL = [traverseSrc, nebSrc, dustIrSrc, gatherSrc, starlightViewSrc, sampleSrc, ...small].map(strip).join('\n');
 /** ... and the regions' own march. It counts in the march's Light and l_ functions, so only the march takes it. */
 export const VT_MARCH_WGSL = `${VT_SAMPLER_WGSL}\n${[frontSrc, sumSrc, hiiSrc, craftGasSrc, craftMarchSrc].map(strip).join('\n')}`;
 

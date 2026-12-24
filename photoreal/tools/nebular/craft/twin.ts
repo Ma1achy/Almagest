@@ -44,6 +44,7 @@ const probe = `@group(0) @binding(0) var<storage, read> vt_tables: array<vec4f>;
 @group(0) @binding(2) var s_vt: sampler;
 @group(0) @binding(3) var<storage, read> pts: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> res: array<vec4f>;
+fn vt_stir(u: vec3f, layer: f32) -> vec4f { return textureSampleLevel(t_stir, s_vt, (fract(u) * 64.0 + 0.5) / 65.0, 0.0); }
 ${craftGasSrc}
 ${bodies}
 @compute @workgroup_size(64) fn gas(@builtin(global_invocation_id) id: vec3u) { let q = pts[id.x]; let s = crf_density(0u, ${2 ** craft.pieces.length - 1}u, q.xyz, q.w); res[id.x] = vec4f(s.n, s.radius, s.gap, 0.0); }

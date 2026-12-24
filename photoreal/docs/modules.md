@@ -63,6 +63,19 @@ export interface GpuPart<R> {
 
 A kind writes functions with its own id in front. **Hard rule: a kind binds nothing in a host's loop.** The portable limit is 8 storage buffers, 16 textures and 4 storage textures a stage; the body trace has one buffer and one storage texture left (COUNTED), and the march is about as full. So a kind reads **shared heaps**: `rows` (records), page atlases by format, one brick atlas. In the march `rows` *is* today's `vt_tables`: nine storage buffers are declared there and an entry may use eight, so a new one does not fit. If it needs more, it gets its own pass. In its own build passes it may bind what it likes. The check at start-up refuses a kind that breaks this.
 
+**Texture budget of the march.** The portable limit is 16 sampled textures for everything a pipeline's layout names, used or not. Group 0 names 5: two star maps, the frame before (one array of three), the eye's starlight, the regions' light. Group 1 names 8: halo bricks, the noise table, gas maps, front maps of regions, shell maps, small 3d tiles, and two of the stored flows (bricks, their index). That is 13, which leaves three for the hosts to come.
+
+| Kind | Textures | What it shares |
+|---|---|---|
+| Disc and halo | 3 | gas maps, halo bricks, noise table |
+| H II regions | 1 | front maps; stirring and the stored sum are among the tiles |
+| Remnants, wind shells | 1 | shapes and light in one atlas |
+| Planetary nebulae | 0 | their maps are among the tiles (`volume/tiles.ts`) |
+| Stored flows | 2 | the index holds whole numbers, so it cannot share with half floats |
+| Dark matter, crafted gas, clouds, clusters | 0 | rows, or a layer of the front maps |
+
+A new kind gets **no texture of its own**: it asks for room among the tiles (3d, rgba16float), adds a layer to the front maps (2d array, rgba16float) or keeps to rows. An atlas that grows is made only for a scene that needs it. What a volume stores ([volumes.md](volumes.md), `K_fill`) goes among the tiles too, so that volumes that overlap can share one loop without a binding each.
+
 ```wgsl
 // Given to every kind (engine/kind.wgsl). Lengths in the kind's frame; Light is one value a channel.
 struct Ray    { o: vec3f, d: vec3f, width: f32, spread: f32 }          // footprint = width + spread * t
@@ -402,6 +415,17 @@ function pose(tree: Node, at: Address, tick: bigint, part: number): Pose;       
 - **Read by:** light list, day and season, tides, air, climate, heat. The record's own mean temperature is a check on these, not a source.
 - **Tests kept:** published rates, the known-answer test (`test_hash_known_words`), the budget of solids; `nbody.py` stays an outside check of the rules. **New:** same bits after 10^9 years and back; a full turn returns to its start; places equal the Python and Rust ones; no system in 10,000 breaks a rule.
 - An edit may still place a body by hand; the panel says so if such an orbit would not last in nature.
+
+### 4.4 Room for steering by a small network (owner asked, 24 December). Not built, not planned yet
+
+Content is made by rules; that stays. But one place is kept where a small network (an MLP of a few thousand weights) may later nudge the rules: between the causes and the records, inside `place`.
+
+- **What it may do:** take the causes (mass, age, surroundings, climate, seed) and give back a few numbers with names and ranges that the rules already read, such as arm winding, clumping or the shares of a body plan. It never makes pixels, geometry or textures.
+- **Where:** a function `steer(causes) -> partial causes`, default "change nothing". It runs once a record, on the processor, never per pixel or per step.
+- **Same everywhere:** fixed weights with a version in the saved scene, whole-number arithmetic, so that a seed gives the same world on every machine.
+- **Visible:** its output is an ordinary change on the record, so the inspector shows it and a person can overrule it or turn it off.
+- **Learns offline** from measured data or from a person's choices on sheets, under the rules on held-out galaxies.
+- **Candidates:** taste in the creature generator, the joint spread of galaxy shapes, joint climate and life. Only where a plain table or fitted law has been tried and is worse.
 
 ## 5. Settings
 

@@ -6,7 +6,7 @@
  * version (stellar-source.wgsl). One march integrates both and records
  * transmittance for point stars.
  */
-import { cameraEye, cameraFrame, type CameraState } from '../rosse-core/camera';
+import { cameraEye, cameraFrame, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
@@ -158,6 +158,9 @@ export interface DustVolumeShaders {
   flow: string;
 }
 
+/** A layer of the march's results. As it stands it is one end of a copy. */
+interface Plane { texture: GPUTexture; origin: [number, number, number]; view: GPUTextureView }
+
 export class DustVolume {
   private device: GPUDevice | null = null;
   /**
@@ -299,8 +302,8 @@ export class DustVolume {
    * there directly. Phase one consumes it and writes `mean`. Later phases
    * read `mean` and write `half` before saving the updated mean.
    */
-  private half: GPUTexture[] = [];
-  private mean: GPUTexture[] = [];
+  private half: Plane[] = [];
+  private mean: Plane[] = [];
   /**
    * With supplementary filters every layer publishes into `half` over levels
    * deposited with its own emission. Each layer (the display pass is -1)
@@ -328,6 +331,9 @@ export class DustVolume {
   /** A per-filter (uncached) march ran since the last cached one. */
   private filtered = false;
   private halfW = 0;
+  private ahead: [number, number, number] = [0, 0, -1];
+  /** Angle from the middle of the frame to its corners, for `pix` between two march pixels. */
+  private corner(pix: number) { return Math.atan(0.5 * pix * Math.hypot(this.halfW, this.halfH)); }
   private halfH = 0;
   dustEmit: GPUBuffer | null = null;
   private emitCap = 0;
@@ -505,7 +511,7 @@ export class DustVolume {
       store(12), store(13), store(14),
       tex(20, 'float', '2d-array'), tex(33, 'float', '2d-array'), { binding: 21, visibility: C, sampler: { type: 'filtering' } },
       buf(26, 'uniform'),
-      tex(27, 'unfilterable-float', '2d'), tex(28, 'unfilterable-float', '2d'), tex(29, 'unfilterable-float', '2d'),
+      tex(27, 'unfilterable-float', '2d-array'),
       store(30), buf(31, 'uniform'),
       tex(32, 'float', '3d'), tex(34, 'float', '3d'),
     ];
@@ -586,9 +592,11 @@ export class DustVolume {
     })().catch((e: unknown) => console.error('The march for stored flows did not compile; they stay points.', e));
   }
 
-  /** Resolves once the tree's current scene is built (its gas maps), so the next frame marches it. */
+  /** Resolves once the tree's current scene is built (its gas maps, and the maps of the nebulae in view), so the next frame marches it. */
   async whenBuilt(): Promise<void> {
     await this.vt?.whenBuilt();
+    const pix = 2 / Math.max(this.obsNow?.[49] ?? 1000, 1e-6);
+    await this.vt?.whenMapped(this.eye, this.ahead, this.corner(pix), pix);
   }
 
   /** The scene the tree is built for (asynchronous; the march reads the previous one until it is ready). */
@@ -625,14 +633,15 @@ export class DustVolume {
   /** Half-resolution march outputs. Returns true when reallocated. */
   ensureHalf(w: number, h: number): boolean {
     if (this.half.length && this.halfW === w && this.halfH === h) return false;
-    for (const t of [...this.half, ...this.mean]) t.destroy();
+    this.half[0]?.texture.destroy(); this.mean[0]?.texture.destroy();
     for (const k of this.kept.values()) for (const t of k.tex) t.destroy();
     this.kept.clear();
-    const make = () => [0, 1, 2].map(() => this.device!.createTexture({
-      size: [w, h, 1],
-      format: 'rgba32float',
-      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
-    }));
+    // One array of three layers: the march reads the frame before as one of its textures (docs/modules.md, texture budget).
+    const make = (): Plane[] => {
+      const texture = this.device!.createTexture({ size: [w, h, 3], format: 'rgba32float',
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
+      return [0, 1, 2].map(z => ({ texture, origin: [0, 0, z], view: texture.createView({ dimension: '2d', baseArrayLayer: z, arrayLayerCount: 1 }) }));
+    };
     this.pages?.destroy();
     this.pages = null;
     this.wantPages = false;
@@ -713,7 +722,7 @@ export class DustVolume {
 
   /** Raster bindings 19..21. */
   rasterEntries(): GPUBindGroupEntry[] {
-    return (this.pages?.shown ?? this.half).map((t, i) => ({ binding: 19 + i, resource: t.createView() }));
+    return (this.pages?.shown.map(t => t.createView()) ?? this.half.map(p => p.view)).map((resource, i) => ({ binding: 19 + i, resource }));
   }
 
   bind(obs: GPUBuffer, _vol: GPUBuffer, splats: GPUBuffer, _residuals: GPUBuffer, lodWeights: GPUBuffer,
@@ -759,7 +768,7 @@ export class DustVolume {
         regions: { grid: (w: number, h: number) => this.regionGrid(w, h), group: (obs: GPUBuffer, acc: GPUBuffer, table: GPUTexture, cells: GPUTexture) => this.regionGroup(obs, acc, table, cells),
           fill: (p: GPUComputePassEncoder, group?: GPUBindGroup, cells?: GPUTexture) => this.fillRegions(p, group ?? this.regionBg!, cells ?? this.regionTex!) } };
       this.pages = new ClosurePages(dev, this.halfW, this.halfH, host,
-        { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, starLayers: this.starLayers!, mapSampler: this.mapSampler!, blue: this.blue!, nearPlanes: this.mean, oldPlanes: this.half }, this.closurePipes ??= closurePipes(dev, host), this.closure);
+        { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, starLayers: this.starLayers!, mapSampler: this.mapSampler!, blue: this.blue!, nearPlanes: this.mean.map(p => p.view), oldPlanes: this.half.map(p => p.view) }, this.closurePipes ??= closurePipes(dev, host), this.closure);
     }
     this.spectraBg = dev.createBindGroup({ layout: this.spectraLayout!, entries: [
       { binding: 0, resource: { buffer: obs } }, { binding: 1, resource: { buffer: this.clipBuf! } },
@@ -772,8 +781,8 @@ export class DustVolume {
     this.tentBg = dev.createBindGroup({
       layout: this.spatialPipe!.getBindGroupLayout(0),
       entries: [
-        ...this.mean.map((t, i) => ({ binding: i, resource: t.createView() })),
-        ...this.half.map((t, i) => ({ binding: 3 + i, resource: t.createView() })),
+        ...this.mean.map((p, i) => ({ binding: i, resource: p.view })),
+        ...this.half.map((p, i) => ({ binding: 3 + i, resource: p.view })),
       ],
     });
     this.bindMarch();
@@ -788,11 +797,11 @@ export class DustVolume {
     this.front = null;
     this.marchBgs = this.accBufs.map((acc, phase) => {
       const [out, prev] = phase < 2 ? [this.mean, this.half] : [this.half, this.mean];
-      return this.marchBindGroup(this.marchLayout!, acc, out.map(t => t.createView()), prev, this.dustEmit!, this.starPeak!, table);
+      return this.marchBindGroup(this.marchLayout!, acc, out.map(p => p.view), prev, this.dustEmit!, this.starPeak!, table);
     });
-    const pageBg = (out: GPUTexture[]) => this.marchBindGroup(this.marchLayout!, this.accBufs[0]!, out.map(t => t.createView()), this.half, this.dustEmit!, this.starPeak!, table);
-    this.closureNearBg = this.pages ? pageBg(this.mean) : null;
-    this.closureFillBg = this.pages ? pageBg(this.pages.shown) : null;
+    const pageBg = (out: GPUTextureView[]) => this.marchBindGroup(this.marchLayout!, this.accBufs[0]!, out, this.half, this.dustEmit!, this.starPeak!, table);
+    this.closureNearBg = this.pages ? pageBg(this.mean.map(p => p.view)) : null;
+    this.closureFillBg = this.pages ? pageBg(this.pages.shown.map(t => t.createView())) : null;
     this.pages?.bindTable(table);
   }
 
@@ -827,7 +836,7 @@ export class DustVolume {
     p.end();
   }
 
-  private marchBindGroup(layout: GPUBindGroupLayout, acc: GPUBuffer, out: GPUTextureView[], prev: GPUTexture[],
+  private marchBindGroup(layout: GPUBindGroupLayout, acc: GPUBuffer, out: GPUTextureView[], prev: Plane[],
     emit: GPUBuffer, peak: GPUBuffer, table: GPUTexture): GPUBindGroup {
     return this.device!.createBindGroup({ layout, entries: [
       { binding: 0, resource: { buffer: this.obsBuffer! } },
@@ -840,7 +849,7 @@ export class DustVolume {
       { binding: 33, resource: this.starLayers!.createView() },
       { binding: 21, resource: this.mapSampler! },
       { binding: 26, resource: { buffer: acc } },
-      ...prev.map((t, i) => ({ binding: 27 + i, resource: t.createView() })),
+      { binding: 27, resource: prev[0]!.texture.createView({ dimension: '2d-array' }) },
       { binding: 31, resource: { buffer: this.blue! } },
       { binding: 30, resource: this.depth!.createView() },
       { binding: 32, resource: table.createView() },
@@ -913,7 +922,7 @@ export class DustVolume {
     }
     const set = this.layerSet!;
     set.bg ??= this.marchBindGroup(this.layersLayout!, this.accBufs[0]!,
-      [this.mean[0]!.createView(), this.mean[1]!.createView(), set.out.createView({ dimension: '2d-array' })],
+      [this.mean[0]!.view, this.mean[1]!.view, set.out.createView({ dimension: '2d-array' })],
       this.half, set.emit, set.peak, set.table);
     return { set, pipes };
   }
@@ -968,7 +977,7 @@ export class DustVolume {
     this.stillFrames = 0;
     this.encodeMarches(enc, marchGroups(0, 1, plan), marchTimestamps, true, cut, false, { pipes, bg: set.bg! });
     layers.forEach((layer, i) => {
-      enc.copyTextureToTexture({ texture: set.out, origin: [0, 0, i] }, { texture: this.mean[2]! }, size);
+      enc.copyTextureToTexture({ texture: set.out, origin: [0, 0, i] }, this.mean[2]!, size);
       const t = enc.beginComputePass();
       this.tent(t);
       t.end();
@@ -995,6 +1004,8 @@ export class DustVolume {
       this.velocity = [0, 1, 2].map(k => (eye[k]! - this.eye[k]!) / dt) as [number, number, number];
     }
     this.eye = [eye[0], eye[1], eye[2]];
+    const r = cameraRotationMatrix(camera);
+    this.ahead = [-r[6]!, -r[7]!, -r[8]!];
     this.eyeAt = now;
     const u = this.clipF32;
     const galE = 1 / Math.max(vol[15] ?? 0.2, 1e-6);
@@ -1087,7 +1098,8 @@ export class DustVolume {
         this.vt.writeFrame(bands.galaxies, obs[31]! > 0 || mode === 2 ? 1 : 0, { fMs: vol?.[0] ?? 0, boost: vol?.[2] ?? 0 }, bands.stepK);
       }
       const focal = obs?.[49] ?? 1000;
-      this.vt.encode(enc, this.eye, this.velocity, 2 / Math.max(focal, 1e-6), this.vtCount, obs);
+      const pix = 2 / Math.max(focal, 1e-6);
+      this.vt.encode(enc, this.eye, this.ahead, this.corner(pix), this.velocity, pix, this.vtCount, obs);
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
       this.bindTable();
     }
@@ -1180,8 +1192,8 @@ export class DustVolume {
     const need = layer < 0 && this.converge ? DV_ACC_FRAMES : 1;
     if (kept && (this.fresh.delete(layer) || kept.key === marchKey) && kept.frames >= need) {
       for (let i = 0; i < 3; i++) {
-        enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.mean[i]! }, [this.halfW, this.halfH, 1]);
-        enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]);
+        enc.copyTextureToTexture({ texture: kept.tex[i]! }, this.mean[i]!, [this.halfW, this.halfH, 1]);
+        enc.copyTextureToTexture({ texture: kept.tex[i]! }, this.half[i]!, [this.halfW, this.halfH, 1]);
       }
       // A partial mean reaches the raster through the tent (encodeUnits);
       // a one-frame mean is frame 0's tent already.
@@ -1271,7 +1283,7 @@ export class DustVolume {
     }
     const source = frames === 1 ? this.half : this.mean;
     for (let i = 0; i < 3; i++) {
-      enc.copyTextureToTexture({ texture: source[i]! }, { texture: k.tex[i]! }, [this.halfW, this.halfH, 1]);
+      enc.copyTextureToTexture(source[i]!, { texture: k.tex[i]! }, [this.halfW, this.halfH, 1]);
     }
     k.key = key;
     k.frames = frames;
@@ -1434,12 +1446,12 @@ export class DustVolume {
       }
       if (j > 1) {
         for (let i = 0; i < 3; i++) {
-          enc.copyTextureToTexture({ texture: this.half[i]! }, { texture: this.mean[i]! }, [this.halfW, this.halfH, 1]);
+          enc.copyTextureToTexture(this.half[i]!, this.mean[i]!, [this.halfW, this.halfH, 1]);
         }
       }
       if (settle) {
         // Mixed with the page, the partial mean errs less raw than through the tent.
-        if (j === 1) this.mean.forEach((t, i) => enc.copyTextureToTexture({ texture: t }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]));
+        if (j === 1) this.mean.forEach((p, i) => enc.copyTextureToTexture(p, this.half[i]!, [this.halfW, this.halfH, 1]));
         this.pages!.settle(enc, this.camera!, this.obsNow!, this.settle[j]!);
       } else if (j === this.lastFrame && j < DV_ACC_FRAMES - 1) {
         const t = enc.beginComputePass();
@@ -1452,7 +1464,7 @@ export class DustVolume {
 
   /** With pages the raster reads their planes: bring the march's there. */
   private publish(enc: GPUCommandEncoder): void {
-    this.pages?.shown.forEach((t, i) => enc.copyTextureToTexture({ texture: this.half[i]! }, { texture: t }, [this.halfW, this.halfH, 1]));
+    this.pages?.shown.forEach((t, i) => enc.copyTextureToTexture(this.half[i]!, { texture: t }, [this.halfW, this.halfH, 1]));
     this.paged = false;
   }
 

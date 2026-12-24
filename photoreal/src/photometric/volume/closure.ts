@@ -257,9 +257,9 @@ export interface ClosureHost {
 export interface ClosureScene {
   clip: GPUBuffer; emit: GPUBuffer; sampler: GPUSampler; peak: GPUBuffer; starMap: GPUTexture; starLayers: GPUTexture; mapSampler: GPUSampler; blue: GPUBuffer;
   /** Scratch planes for the part marched every frame. */
-  nearPlanes: GPUTexture[];
+  nearPlanes: GPUTextureView[];
   /** Scratch planes for the page shown before, while the new one fades in. */
-  oldPlanes: GPUTexture[];
+  oldPlanes: GPUTextureView[];
 }
 
 export type ClosurePipes = ReturnType<typeof closurePipes>;
@@ -332,9 +332,10 @@ export class ClosurePages {
       const seg = dev.createTexture({ label: 'closure light', size: [this.pw, this.ph, PLANES], format: 'rgba16float', usage: usage | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
       const dist = dev.createTexture({ label: 'closure depth', size: [this.pw, this.ph, PLANES], format: 'r32float', usage: usage | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
       const bg = (l: GPUBindGroupLayout, e: [number, GPUBindingResource][]) => dev.createBindGroup({ layout: l, entries: e.map(([binding, resource]) => ({ binding, resource })) });
-      const read = (out: GPUTexture[], old: GPUTexture[]) => bg(this.readPipe.getBindGroupLayout(0), [[0, { buffer: u }], [1, seg.createView(arr)], [2, dist.createView(arr)], [3, linear],
-        [7, scene.nearPlanes[0]!.createView()], [8, scene.nearPlanes[1]!.createView()],
-        ...out.map((t, i): [number, GPUBindingResource] => [4 + i, t.createView()]), ...old.map((t, i): [number, GPUBindingResource] => [9 + i, t.createView()])]);
+      const shown = this.shown.map(t => t.createView());
+      const read = (out: GPUTextureView[], old: GPUTextureView[]) => bg(this.readPipe.getBindGroupLayout(0), [[0, { buffer: u }], [1, seg.createView(arr)], [2, dist.createView(arr)], [3, linear],
+        [7, scene.nearPlanes[0]!], [8, scene.nearPlanes[1]!],
+        ...out.map((v, i): [number, GPUBindingResource] => [4 + i, v]), ...old.map((v, i): [number, GPUBindingResource] => [9 + i, v])]);
       const group2 = bg(uL, [[2, { buffer: u }]]);
       const build = (table: GPUTexture, d: GPUTexture, s: GPUTexture) => bg(buildL, [[0, { buffer: obs }], [1, { buffer: scene.clip }], [6, { buffer: scene.emit }], [9, scene.sampler], [10, { buffer: scene.peak }],
         [12, d.createView(arr)], [30, s.createView(arr)], [20, scene.starMap.createView()], [33, scene.starLayers.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, table.createView()], [34, cells.texture.createView()]]);
@@ -342,7 +343,7 @@ export class ClosurePages {
         camera: null, key: '', points: 0, tent: false, rows: [], pairs: 1, done: 0, lead: 0, need: [0, 0, 0, 0], plane: [0, 0, 1], cuts: CUTS, scale: 1, obs, acc, u, seg, dist, cells: cells.texture, regions: null,
         buildBg: null, stripBg: null, bind: (table) => { p.regions = host.regions.group(obs, acc, table, cells.texture); p.buildBg = build(table, dist, seg); p.stripBg = build(table, this.strip.dist, this.strip.seg); },
         buildU: group2, fillU: group2,
-        readBg: read(this.shown, scene.oldPlanes), oldBg: read(scene.oldPlanes, this.shown),
+        readBg: read(shown, scene.oldPlanes), oldBg: read(scene.oldPlanes, shown),
       };
       return p;
     };

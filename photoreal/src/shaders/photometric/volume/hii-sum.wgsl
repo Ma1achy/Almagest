@@ -2,10 +2,10 @@
 // the channels are). A step reads one place however many regions meet there. What is finer than a cell is live: the
 // clumps of the dust fold the front (vt_lag) and stay neutral inside it, and the edge is integrated over the step.
 // A node carries two slots, the set in use and the next one; vt_frame.pix.z fades from one to the other, all at once.
-@group(1) @binding(26) var t_sum: texture_3d<f32>;
-
-// Layers of fine cells (hii-sum.ts, GRID[2] * STORED).
+// Layers of fine cells (hii-sum.ts, GRID[2] * STORED), bricks a row and a column of them, and of the half-size ones (GRID2).
 const HS_DEEP: u32 = 432u;
+const HS_GRID: vec2u = vec2u(16u, 8u);
+const HS_GRID2: vec2u = vec2u(28u, 14u);
 struct SumKnot { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, ok: bool }
 struct SumCell { slot: u32, lo: vec3f, edge: f32 }
 var<private> hs_on: bool = false;
@@ -65,19 +65,18 @@ fn hs_find(p: vec3f) {
 }
 fn hs_read(c: SumCell, p: vec3f) -> SumKnot {
   if (c.slot == 0u) { return SumKnot(vec4f(-1e4, -32.0, -20.0, -20.0), vec4f(0.0), vec4f(0.0, 0.0, 0.0, -32.0), vec4f(0.0), vec4f(0.0), false); }
-  let size = textureDimensions(t_sum);
-  let dims = vec3f(size);
+  let dims = vec3f(textureDimensions(t_tiles));
   let s = c.slot - 1u;
   let x = clamp((p - c.lo) / c.edge, vec3f(0.0), vec3f(1.0)) * VT_INTERIOR;
-  let g = size.xy / 18u;
-  let q = vec3f(vec3u(s % g.x, (s / g.x) % g.y, s / (g.x * g.y)) * 18u) + 1.0 + x;
+  let g = HS_GRID;
+  let q = vec3f(vec3u(s % g.x, (s / g.x) % g.y, s / (g.x * g.y)) * 18u + vec3u(0u, 0u, VT_TILES_SUM)) + 1.0 + x;
   // The half-size cells lie behind all the fine ones.
-  let g2 = size.xy / 10u;
-  let r = vec3f(vec3u(s % g2.x, (s / g2.x) % g2.y, s / (g2.x * g2.y)) * vec3u(10u, 10u, 40u) + vec3u(0u, 0u, HS_DEEP)) + 1.0 + 0.5 * x;
+  let g2 = HS_GRID2;
+  let r = vec3f(vec3u(s % g2.x, (s / g2.x) % g2.y, s / (g2.x * g2.y)) * vec3u(10u, 10u, 40u) + vec3u(0u, 0u, VT_TILES_SUM + HS_DEEP)) + 1.0 + 0.5 * x;
   let z = vec3f(0.0, 0.0, 10.0);
-  return SumKnot(textureSampleLevel(t_sum, s_vt, q / dims, 0.0), textureSampleLevel(t_sum, s_vt, r / dims, 0.0),
-    textureSampleLevel(t_sum, s_vt, (r + z) / dims, 0.0), textureSampleLevel(t_sum, s_vt, (r + 2.0 * z) / dims, 0.0),
-    textureSampleLevel(t_sum, s_vt, (r + 3.0 * z) / dims, 0.0), true);
+  return SumKnot(textureSampleLevel(t_tiles, s_vt, q / dims, 0.0), textureSampleLevel(t_tiles, s_vt, r / dims, 0.0),
+    textureSampleLevel(t_tiles, s_vt, (r + z) / dims, 0.0), textureSampleLevel(t_tiles, s_vt, (r + 2.0 * z) / dims, 0.0),
+    textureSampleLevel(t_tiles, s_vt, (r + 3.0 * z) / dims, 0.0), true);
 }
 fn hs_edge_int(d: f32, a: f32) -> f32 { return select(d + 0.5 * a * exp(-min(d / a, 80.0)), 0.5 * a * exp(max(d / a, -80.0)), d < 0.0); }
 fn hs_edge_mean(d0: f32, d1: f32, a: f32) -> f32 {

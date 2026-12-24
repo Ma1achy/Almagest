@@ -77,6 +77,8 @@ fn vt_hii_share(seat: u32) -> f32 {
   return select(vt_tables[u32(all.w) + seat / 4u][seat % 4u], 1.0, all.z <= 0.0);
 }
 const VT_PRIM_CLUSTER: u32 = 4u;
+const VT_PRIM_SHELL: u32 = 7u;
+const VT_PRIM_PN: u32 = 8u;
 
 // ------------------------------------------------------------ per-system GAMER host
 var<private> vt_loaded: u32 = 0xFFFFFFFFu;
@@ -639,7 +641,32 @@ const VT_GLOW_YOUNG: u32 = 0xFFFFFFFDu;
 const VT_YOUNG_PC: f32 = 1.0;
 // Past this many of a kind the light goes to the nearest one held.
 const VT_SHARED: u32 = 5u;
-struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16>, glows: u32, glow: array<VtMarchGlow, 16> }
+// Light of nebulae, laid out the same way. val: high ions, hydrogen, [N II], [S II] with [O I]; young: stars (l_nebula, l_rim).
+struct VtNebGlow { val: vec4f, t: f32, rate: f32, young: f32, at: f32 }
+const VT_NEBS: u32 = 8u;
+struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16>, glows: u32, glow: array<VtMarchGlow, 16>, nebs: u32, neb: array<VtNebGlow, 8> }
+// Light on this ray round ts, over a width of 1 / rate. A full list gives it to the nearest entry: none is lost.
+fn vt_neb_put(hits: ptr<function, VtMarchHits>, s: VtSpan, ts: f32, rate: f32, val: vec4f, young: f32) {
+  let n = (*hits).nebs;
+  if (n < VT_NEBS) {
+    (*hits).neb[n] = VtNebGlow(val, ts, rate, young, vt_gauss_cdf(s.t0 - ts, 1.0 / rate));
+    (*hits).nebs = n + 1u;
+    return;
+  }
+  var at = 0u;
+  for (var j = 1u; j < n; j++) { if (abs((*hits).neb[j].t - ts) < abs((*hits).neb[at].t - ts)) { at = j; } }
+  (*hits).neb[at].val += val;
+  (*hits).neb[at].young += young;
+}
+// A Gaussian of columns val and young (1e6 Lsun r) and squared width s2 (local units), dd off the ray at ts.
+fn vt_neb_add(hits: ptr<function, VtMarchHits>, s: VtSpan, ts: f32, dd: f32, s2: f32, speed: f32, val: vec4f, young: f32) {
+  if (dd > 30.0 * s2) { return; }
+  let rate = speed / sqrt(s2);
+  let reach = sqrt(30.0 - dd / s2) / rate;
+  if (ts + reach <= s.t0 || ts - reach >= s.t1) { return; }
+  let f = exp(-0.5 * dd / s2) / (6.283185307 * s2);
+  vt_neb_put(hits, s, ts, rate, f * val, f * young);
+}
 
 fn vt_make_page_cache(sys: u32, page: VtNode) -> VtPageCache {
   let w = page.dust;
@@ -771,10 +798,17 @@ fn vt_sum_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, sum: vec4f, stars: f
 fn vt_glow_soft(m: mat3x3f, fp: f32) -> f32 {
   return 1.0 / (1.0 + 0.25 / 3.0 * fp * fp * (dot(m[0], m[0]) + dot(m[1], m[1]) + dot(m[2], m[2])));
 }
+// The ray's origin from a prim's centre. The camera origin and the centre are both known in two parts (host.ts writeOrigin,
+// prims.ts fineCentre), and the ray starts near the origin, so nothing is lost beside a galaxy's size.
+fn vt_from_centre(sys: u32, ray_o: vec3f, q: VtPrim) -> vec3f {
+  let at = VT_FRAME_PLACES + 2u * sys;
+  return (vt_tables[at].xyz - q.centre) + (vt_tables[at + 1u].xyz - q.rows[0]) + vt_dir_to_local(sys, ray_o);
+}
 // The span's clouds (t-ordered) and the clusters whose light it crosses.
 fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   (*hits).n = 0u;
   (*hits).glows = 0u;
+  (*hits).nebs = 0u;
   for (var k = 0u; k < s.n; k++) {
     let pr = vt_prim_range(s.node[k]);
     if (pr.y == 0u) { continue; }
@@ -794,6 +828,8 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
         vt_sum_glow(hits, s, q.params, q.rows[1].y, pr.x + i, ol - q.centre, dl, ray, lw);
         continue;
       }
+      if (kind == VT_PRIM_PN) { pn_glow(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); continue; }
+      if (kind == VT_PRIM_SHELL) { rm_shell(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); continue; }
       if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
       let m = q.rows;
       let oc = ol - q.centre;

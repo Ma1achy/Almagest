@@ -1,5 +1,9 @@
 import { clusterStarLum, hiiClusters } from './volume/hii-clusters';
 import { sceneDust } from './physics/gas/birthplace';
+import { f16BitsToF32 } from './procedural-half';
+export { f16BitsToF32 };
+import { remnants } from './volume/remnants';
+import { discMean } from './physics/gas/scene-gas';
 import { VolumeKind } from './types';
 import { emitFractalDustSubsystem as emitS0Dust } from './subsystems/s0-dust';
 import { absorbedLuminosity } from './physics/dust-budget';
@@ -124,21 +128,6 @@ function thinDisc(writer: SplatBufferWriter, i: number, lr: number, sum: [number
 }
 /** Disc stars drawn ahead of everything else to find the disc's height. */
 const HEIGHT_STARS = 8192;
-
-// Exponents are exact powers of two. Avoid two pow calls per
-// heating source when unpacking the catalogue.
-const halfScale = Float32Array.from({ length: 32 }, (_, i) => 2 ** (i - 15));
-
-export function f16BitsToF32(h: number): number {
-  const s = (h & 0x8000) !== 0 ? -1 : 1;
-  const e = (h >>> 10) & 0x1f;
-  const m = h & 0x03ff;
-  if (e === 0) {
-    return m === 0 ? 0 : s * Math.pow(2, -14) * (m / 1024);
-  }
-  if (e === 31) return m === 0 ? s * Infinity : NaN;
-  return s * halfScale[e]! * (1 + m / 1024);
-}
 
 function unpackHalf2x16Bits(bits: number): [number, number] {
   return [f16BitsToF32(bits & 0xffff), f16BitsToF32((bits >>> 16) & 0xffff)];
@@ -524,6 +513,8 @@ export function generateGalaxySplats(
   withLight(ctx);
 
   if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false });
+
+  if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.remnants = remnants(ctx.gas, sceneDust(ctx), capture.records, discMean(ctx, ctx.gas));
 
   if (early) {
     early(ctx, resolvedStarLum);
