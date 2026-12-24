@@ -18,6 +18,8 @@ import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { seenObs, galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { MAX_SYSTEMS, type VtDebugNode } from './volume/host';
+import { subjectOf } from './meter-subject';
+import { PC_PER_KM } from '../rosse-core/frames';
 import { VT_IDENTITY } from './volume/placement';
 import { VT_MARCH_WGSL } from './volume/fill';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
@@ -404,6 +406,8 @@ export interface FrameTelemetry {
   gpuPasses?: GpuPassTimingsMs | null;
   /** The dust march is still adding frames to its running mean. */
   dustAccumulating?: boolean;
+  /** The picture has the temporary optics; the exact ones are being computed. */
+  opticsPending?: boolean;
   /** The frame reused the previous optical samples and redrew only detector and display. */
   detectorOnly?: boolean;
 }
@@ -620,6 +624,8 @@ export class RenderResources {
   private readonly camOpticsF32 = new Float32Array(64);
   private readonly autoExpUniF32 = new Float32Array(52);
   private lastAutoExpEnabled = false;
+  /** The share of the way that exposure and display levels go to this frame's reading. */
+  lightShare = 1;
   private prevSpotPx: [number, number] | null = null;
   private readonly lodUniBytes = new ArrayBuffer(32);
   private readonly lodUniU32 = new Uint32Array(this.lodUniBytes, 0, 4);
@@ -897,7 +903,11 @@ export class RenderResources {
       closureRead: resolveShaderImports(dustClosureReadWgsl),
       front: layerFrontWgsl,
     }));
-    this.body = this.lease!.scope('Bodies', () => new BodyPass(device));
+    this.body = this.lease!.scope('Bodies', () => new BodyPass(device, () => {
+      // New ground: the same view must be drawn again.
+      this.opticalFrame = null;
+      this.owner.onOpticsReady?.();
+    }));
     this.body.scene = this.owner.bodies;
     const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
       layout: 'auto',
@@ -1051,7 +1061,8 @@ export class RenderResources {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     });
     this.autoExpStateBuf = device.createBuffer({
-      size: 32,
+      // In use, last reading, and that reading's bins: see auto-exposure-hist.wgsl.
+      size: 4 * (16 + 2 * AUTO_EXPOSURE_HIST_BINS),
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     device.queue.writeBuffer(this.autoExpStateBuf, 0, new Float32Array([1.0, 1.0, 0.24, 0.0]));
@@ -1927,6 +1938,8 @@ export class RenderResources {
     const ae = this.autoExpUniF32;
     ae[0] = aeOn ? 1.0 : 0.0;
     ae[1] = meterIdx;
+    ae[4] = this.lightShare;
+    ae[5] = renderGrid(params,camera,obs).solidAngleArcsec2;
     ae[2] = 0.48; // lowPercentile (clips void sky)
     ae[3] = 0.985; // highPercentile (clips individual bright foreground stars -> zero star-entry flicker!)
 
@@ -1938,9 +1951,8 @@ export class RenderResources {
     ae[10] = Math.max(obs.displayGainMult ?? 1.0, 0.05);
     ae[11] = baseDisplayGain * co[7]!;
 
-    ae[12] = spotCx;
-    ae[13] = spotCy;
-    ae[14] = Math.max(Math.min(camera.width, camera.height) * 0.22, 48.0);
+    const seen = this.body.frame, kmPerUnit = galaxyScale(params)*1e3/PC_PER_KM;
+    ae.set(subjectOf(camera, seen ? seen.order.map((s,i)=>({eyeKm: seen.eyeKm[i]!, radiusKm: s.radiusM/1e3, shines: s.albedo === undefined})) : [], kmPerUnit),12);
     if (program && aeOn) {
       ae[0] = {Auto:2, P:3, Av:4, Tv:5, M:6}[program];
       // A tracked ACS-length visit. Meter the sky-subtracted subject
@@ -1954,7 +1966,6 @@ export class RenderResources {
       ae[8] = fNumber;
       ae[9] = effCamCfg.exposureTimeSec;
       ae[10] = visit ? 0 : co[21]! / co[17]! / renderGrid(params,camera,obs).solidAngleArcsec2;
-      ae[14] = Math.sqrt(.03*camera.width*camera.height/Math.PI);
       // Charge per unit surface brightness, in one detector sample.
       const area = renderGrid(params,camera,obs).solidAngleArcsec2;
       ae[16] = co[17]! * area * co[25]! / co[41]!;
@@ -1980,11 +1991,12 @@ export class RenderResources {
     // Display black and white levels: quantiles of the frame and the
     // white margin above the upper one (one rule for every device).
     ae.set(displayLevels(obs),36);
+    ae[39] = 4 * Math.ceil((camera.width - 1) / 4) * Math.ceil((camera.height - 1) / 4);
     ae.set(lookLevel(obs),40);
     ae.set(meterWeights(obs),44);
     // A sun's face is 2^41 times the usual meter's scale. The ideal camera then has no shortest exposure either.
     ae[47] = Number(!!this.body.scene && !obs.exposeForGalaxy);
-    if (ae[47] && ae[0] === 2 && !lens) ae[11] = 1e-12;
+    if (ae[47] && ae[0] === 2 && !lens) ae[11] = 1e-12*Math.min(1, fNumber**2);
     dev.queue.writeBuffer(this.autoExpUniformBuf, 0, ae);
   }
 
@@ -2084,21 +2096,22 @@ export class RenderResources {
     return [t,n,l,iso];
   }
 
-  async readExposurePlan(): Promise<[number,number,number,number,number]> {
+  /** Those four, the frames added up, and the black, white and stretch of the picture. */
+  async readExposurePlan(): Promise<[number, number, number, number, number, number, number, number]> {
     if (!this.device || !this.autoExpStateBuf) {
-      return [1,1,.24,0,1];
+      return [1, 1, .24, 0, 1, 0, 1, 0];
     }
     const rb = this.device.createBuffer({
-      size: 20,
+      size: 32,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
     const enc = this.device.createCommandEncoder();
-    enc.copyBufferToBuffer(this.autoExpStateBuf, 0, rb, 0, 20);
+    enc.copyBufferToBuffer(this.autoExpStateBuf, 0, rb, 0, 32);
     this.device.queue.submit([enc.finish()]);
     await this.lease!.map(rb);
     this.lease!.check();
     const f = this.owner.sanitise(new Float32Array(rb.getMappedRange()));
-    const out: [number, number, number, number, number] = [f[0] ?? 1, f[1] ?? 1, f[2] ?? 0, f[3] ?? 0, f[4] ?? 1];
+    const out: [number, number, number, number, number, number, number, number] = [f[0]!, f[1]!, f[2]!, f[3]!, f[4]!, f[5]!, f[6]!, f[7]!];
     rb.unmap();
     rb.destroy();
     return out;
@@ -2943,6 +2956,7 @@ export class RenderResources {
         points,
         snapshot,
       );
+    this.lightShare = 1;
     this.dustVolume.converge = false;
     this.deferOptics = false;
 
@@ -3003,6 +3017,7 @@ export class RenderResources {
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustAccumulating,
+      opticsPending: this.telescope?.pending,
       detectorOnly: Boolean(idle),
     };
     this.opticalView = view;
@@ -3022,17 +3037,26 @@ export class RenderResources {
         metering: obs.meteringMode, developmentMin: obs.filmDevelopmentMin, temperatureC: obs.filmTemperatureC,
       }, this.filmTimestamps(timed));
     } else {
-      // The reduction consumes its histogram. Reuse the reading until a
-      // new pattern requires both passes on the retained optical image.
+      // The reduction consumes its histogram. Go on towards that reading until
+      // a new pattern requires both passes on the retained optical image.
       const ae = this.autoExpUniF32;
       const pattern = meterPattern(obs, ae[0]! >= 7);
-      if (this.lastAutoExpEnabled && pattern !== ae[1]) {
-        reweighted = true;
+      reweighted = this.lastAutoExpEnabled;
+      if (reweighted) {
+        const again = pattern !== ae[1];
         ae[1] = pattern;
+        ae[4] = this.lightShare;
         this.device!.queue.writeBuffer(this.autoExpUniformBuf!, 0, ae);
-        autoExposurePass.encode(enc, ctx);
+        if (again) autoExposurePass.encode(enc, ctx);
+        else {
+          const pass = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(18, timed) });
+          pass.setPipeline(this.autoExpAdaptPipe!);
+          pass.setBindGroup(0, this.autoExpAdaptBg!);
+          pass.dispatchWorkgroups(1);
+          pass.end();
+        }
+        lookPass.encode(enc, ctx);
       }
-      if (reweighted) lookPass.encode(enc, ctx);
       composeDisplayPass.encode(enc, ctx);
     }
     const totalMs = performance.now() - start;

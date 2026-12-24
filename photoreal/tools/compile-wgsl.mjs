@@ -84,10 +84,10 @@ try {
   states.splice(2, 0, { built: 'cb_store', params: { craftedGas: true } });
   states[3].params = { craftedGas: false };
   // Near a planet under two suns: the layer in front of the galaxy.
-  states.splice(3, 0, { system: 'near', camera: { nearClip: undefined } });
+  states.splice(3, 0, { system: 'near', camera: { nearClip: undefined } }, { system: 'suns', obs: { cameraPreset: 'human_eye' } }, { obs: { cameraPreset: undefined } });
   // From outside again, with everything loaded: only a distant camera asks for the pages.
   states.push({ preset: 'milky_way', path: 'face' });
-  const NEEDED = ['body trace', 'layer front', 'dust march', 'hii-build', 'vt-fill', 'starlight fill', 'starlight', 'stellar source', 'look', 'closure march', 'closure read'];
+  const NEEDED = ['body trace', 'layer front', 'telescope wings', 'dust march', 'hii-build', 'vt-fill', 'starlight fill', 'starlight', 'stellar source', 'look', 'closure march', 'closure read'];
   // Files no pipeline asks for. Any other that is missing is a fault: a clean result must mean every shader was read.
   const ABSENT = ['photometric/dust-composition.wgsl', 'photometric/dust-field-probe.wgsl', 'photometric/body/ground.wgsl', 'photometric/specials/splats-to-samples.wgsl',
     'photometric/volume/neb-fields.wgsl', 'photometric/volume/neb-fields-probe.wgsl'];

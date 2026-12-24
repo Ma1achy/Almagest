@@ -108,6 +108,15 @@ describe('frame graphs', () => {
     expect(displayGraph.plan(c)).toEqual(RADIATIVE.flatMap(p => p === 'dust-volume' ? ['body-trace', p, 'layer-front'] : [p]).concat('compose-display'));
   });
 
+  it('add the far wings after the meter for an instrument that has them', () => {
+    const c = ctx(ALL_ON);
+    c.telescope = { hasWings: true } as never;
+    c.b.brightExtractArgs = {} as never;
+    const plan = displayGraph.plan(c);
+    expect(plan.slice(plan.indexOf('auto-exposure'), -1)).toEqual(['auto-exposure', 'telescope-wings']);
+    expect(linearGraph.plan(c)).not.toContain('telescope-wings');
+  });
+
   it('skip passes by the same switches as before', () => {
     // Fixture readback: everything optional off.
     expect(fixtureGraph.plan(ctx())).toEqual([

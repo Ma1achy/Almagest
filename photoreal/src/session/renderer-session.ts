@@ -20,7 +20,9 @@ import { INITIAL_SCENARIO } from '../photometric/generated/config';
 import {
   defaultCamera,
   enterFlyFromOrbit,
+  cameraViewKey,
   enterOrbitFromFly,
+  jumped,
   ride,
   stepFlyCamera,
   type CameraControlMode,
@@ -126,6 +128,11 @@ export function defaultSessionState(width: number, height: number, scenarioId: s
     obs,
   };
 }
+
+/** Exposure and display levels go two thirds of the way to a new light in this time, or slower where the picture would step (auto-exposure-hist.wgsl). */
+const LIGHT_SECONDS = .45;
+/** All of the display's range at that pace. */
+const LIGHT_ARRIVES = 9;
 
 export class RendererSession {
   readonly params: ProceduralGalaxyParams;
@@ -559,11 +566,36 @@ export class RendererSession {
    * Render one display frame if anything changed. Returns its telemetry, or null when nothing was
    * drawn (clean, or the GPU queue is saturated and the frame is coalesced onto the next one).
    */
+  /** Seconds a changed frame stands for, instead of the clock's: a film whose frames take longer to draw. */
+  frameSeconds?: number;
+  private lastDrawn = 0;
+  private lightLeft = 0;
+  private lightKey = '';
+  private lightCut = false;
+  private lightCamera?: CameraState;
+
+  /**
+   * How far this frame's exposure and display levels go towards its light. All the way at rest and after a cut: a new place, instrument or
+   * scene, and as long as its content still refines unless the camera flies on.
+   */
+  private lightShare(now: number, snapshot: boolean): number {
+    const seconds = this.frameSeconds === undefined ? Math.min(.1, Math.max(0, now - this.lastDrawn) / 1000) : this.dirty ? this.frameSeconds : 0;
+    this.lastDrawn = now;
+    const key = JSON.stringify([this.obs, this.activeScenario?.id, !!this.renderer.bodies]), from = this.lightCamera;
+    const cut = snapshot || key !== this.lightKey || !from || jumped(from, this.camera, this.flightFrames()) ||
+      (this.lightCut && this.refining && cameraViewKey(from) === cameraViewKey(this.camera));
+    this.lightKey = key;
+    this.lightCut = cut;
+    this.lightCamera = structuredClone(this.camera);
+    this.lightLeft = cut || this.frameSeconds !== undefined ? 0 : this.dirty || this.refining ? LIGHT_ARRIVES : this.lightLeft - seconds;
+    return cut || (this.frameSeconds === undefined && this.lightLeft <= 0) ? 1 : 1 - Math.exp(-seconds / LIGHT_SECONDS);
+  }
+
   /** frame(now) would draw: something changed, content is still refining, or exposure is adapting. */
   wantsFrame(now: number): boolean {
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const adapting = film && this.obs.filmAutomatic && this.obs.presentMode===1 && now<this.adaptUntil;
-    return Boolean(this.dirty || this.refining || this.continuousRender || adapting);
+    return Boolean(this.dirty || this.refining || this.continuousRender || adapting || this.lightLeft > 0);
   }
 
   frame(now: number, snapshot = false): FrameTelemetry | null {
@@ -605,6 +637,7 @@ export class RendererSession {
       this.lastDevelopment = filmDevelopmentMin;
       this.lastTemperature = filmTemperatureC;
     }
+    this.renderer.lightShare = this.lightShare(now, snapshot);
     const tel = this.renderer.render(
       scene,
       this.camera,

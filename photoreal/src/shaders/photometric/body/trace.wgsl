@@ -1,5 +1,7 @@
 // #import ../packed-light.wgsl
 // #import ./light.wgsl
+// #import ./air.wgsl
+// #import ./land.wgsl
 
 // The spheres of a star system, suns included, as one layer in front of the galaxy: its light, the share of what is
 // behind that passes, and its distance (docs/planet-architecture.md 2.11).
@@ -9,6 +11,7 @@ struct View {
   balls: u32, sources: u32, pad0: u32, pad1: u32,
 }
 @group(0) @binding(0) var<uniform> view: View;
+@group(1) @binding(0) var<uniform> strip: vec4u;   // y: the first row of this part of the picture
 @group(0) @binding(5) var layer_light: texture_storage_2d<r32uint, write>;      // packed, nMgy a pixel
 @group(0) @binding(6) var layer_through: texture_storage_2d<rgba8unorm, write>; // rgb = share passing, a = coverage
 @group(0) @binding(7) var layer_dist: texture_storage_2d<r32float, write>;      // km along the ray, 0 = none
@@ -16,6 +19,7 @@ struct View {
 const EDGE_PX = 2.5;
 const EDGE_STEPS = 8u;
 const POINT_PX = 0.6;   // a smaller disc is drawn as a point with its light
+const LAND_PX = 6.0;    // and one with a smaller radius as a plain sphere of its mean
 
 fn spline(offset: f32) -> f32 {
   let x = abs(offset);
@@ -23,15 +27,28 @@ fn spline(offset: f32) -> f32 {
   return select(tail * tail * tail, 4.0 - x * x * (6.0 - 3.0 * x), x < 1.0) / 6.0;
 }
 
+@group(0) @binding(16) var ball_warm: texture_2d_array<f32>;   // radiance by heat, 73 longitudes from noon by 37 latitudes from pole to pole: warm.ts
+fn warm(b: Ball, normal: vec3f) -> vec3f {
+  let y = clamp((asin(clamp(dot(normal, b.pole), -1.0, 1.0)) / 3.14159265 + 0.5) * 36.0, 0.0, 35.999);
+  let x = clamp(fract(atan2(dot(normal, b.side), dot(normal, b.noon)) / 6.2831853) * 72.0, 0.0, 71.999);
+  let o = vec2i(vec2f(x, y));
+  let f = fract(vec2f(x, y));
+  let k = i32(b.warm);
+  let low = mix(textureLoad(ball_warm, o, k, 0).rgb, textureLoad(ball_warm, o + vec2i(1, 0), k, 0).rgb, f.x);
+  return mix(low, mix(textureLoad(ball_warm, o + vec2i(0, 1), k, 0).rgb, textureLoad(ball_warm, o + vec2i(1, 1), k, 0).rgb, f.x), f.y);
+}
+
 // Radiance leaving the sphere at this normal, seen at cosine mu.
 fn leaving(b: Ball, normal: vec3f, mu: f32) -> vec3f {
   if (b.star > 0.5) { return b.glow * (1.0 - b.albedo * (1.0 - mu)); }
   var sum = vec3f(0.0);
   for (var k = 0u; k < view.sources; k++) {
-    let l = light_at(BodyPoint(b.id, normal), k);
-    sum += l.light * max(dot(normal, l.dir), 0.0);
+    let l = light_at(BodyPoint(b.id, normal, 0.0, 0.0), k);
+    let up = max(dot(normal, l.dir), 0.0);
+    if (has_air(b.id)) { sum += l.light * air_beam(0.0, up, b.radius) * up + l.whole * air_sky(0.0, dot(normal, l.dir)); }
+    else { sum += l.light * up; }
   }
-  return b.glow + b.albedo * sum / 3.14159265;
+  return warm(b, normal) + b.albedo * sum / 3.14159265;
 }
 
 // The mean over the face of a sphere too small to have a shape.
@@ -63,7 +80,8 @@ fn edge(b: Ball, side: vec3f, d: vec3f, inside: f32, pixel: f32) -> vec3f {
 }
 
 @compute @workgroup_size(8, 8)
-fn body_trace(@builtin(global_invocation_id) id: vec3u) {
+fn body_trace(@builtin(global_invocation_id) place: vec3u) {
+  let id = place + vec3u(0u, strip.y, 0u);
   if (any(vec2f(id.xy) >= view.size)) { return; }
   let p = (vec2f(id.xy) + 0.5 - 0.5 * view.size) / view.focal;
   let q = vec3f(p, -1.0);
@@ -71,9 +89,9 @@ fn body_trace(@builtin(global_invocation_id) id: vec3u) {
   let d = q / len;
   let pixel = 1.0 / (view.focal * len * sqrt(len));   // root of the pixel's solid angle
   var light = vec3f(0.0);
-  var through = 1.0;
+  var through = vec3f(1.0);
   var dist = 0.0;
-  for (var i = 0u; i < view.balls && through > 0.0; i++) {
+  for (var i = 0u; i < view.balls && any(through > vec3f(0.0)); i++) {
     let b = balls[i];
     // The angle from the centre comes from the offset on the image plane, which holds in the narrowest field.
     var m = cross(d, b.dir);
@@ -96,8 +114,45 @@ fn body_trace(@builtin(global_invocation_id) id: vec3u) {
     }
     let narrow = b.sin_a < 0.7;
     if (narrow && cos_t <= 0.0) { continue; }
+    // Air lies in front of the ground it covers, and about it.
+    let airy = has_air(b.id) && r_px > LAND_PX;
+    let eye = -b.dir * b.dist;
     // Angle inside the edge, in pixels.
     let inside = select((cos_t - b.cos_a) / b.sin_a, (b.sin_a - sin_t) / b.cos_a, narrow) / pixel;
+    if (b.land > 0.5 && r_px > LAND_PX) {
+      let half2 = select((cos_t - b.cos_a) * (cos_t + b.cos_a), (b.sin_a - sin_t) * (b.sin_a + sin_t), narrow);
+      let hit = land_hit(d * (b.dist * cos_t) - b.dir * b.dist, d, b.dist * cos_t, b.power, half2 * b.dist * b.dist, 1.0 / (24.0 * r_px));
+      if (airy && hit.cover < 1.0) {
+        // The part of the pixel past the ground looks through all of the air.
+        let haze = air_on(b, eye, d, 0.0, 1e30);
+        light += through * (1.0 - hit.cover) * haze.light;
+        if (hit.cover <= 0.0) { through *= haze.sharp; }
+      }
+      if (hit.cover <= 0.0) { continue; }
+      var seen = land_light(hit, b.id, d);
+      if (inside < EDGE_PX && land.top < b.dist * pixel) {
+        // Seen from far off, where the hills are under a pixel: the mean over the pixel at the edge, as a plain sphere has it.
+        let mu = sqrt(clamp(half2, 0.0, 1.0)) * b.dist / b.radius;
+        let away = normalize(cross(b.dir, m) / max(sin_t, 1e-30) * cos_t - b.dir * sin_t);
+        let whole = edge(b, away, d, inside, pixel);
+        let point = leaving(b, hit.at, mu);
+        seen *= clamp(whole / max(point, vec3f(1e-30)), vec3f(0.0), vec3f(4.0));
+      }
+      let far = length(hit.at * (b.radius + hit.h) - eye);
+      if (airy) { let haze = air_on(b, eye, d, 0.0, far); seen = seen * haze.soft + haze.light; }
+      light += through * hit.cover * seen;
+      if (dist == 0.0) { dist = far; }
+      through *= 1.0 - hit.cover;
+      continue;
+    }
+    if (airy) {
+      // No ground of its own: the plain sphere behind its air.
+      let half2 = select((cos_t - b.cos_a) * (cos_t + b.cos_a), (b.sin_a - sin_t) * (b.sin_a + sin_t), narrow);
+      let hits = half2 > 0.0 && cos_t > 0.0;
+      let haze = air_on(b, eye, d, 0.0, select(1e30, b.dist * (cos_t - sqrt(max(half2, 0.0))), hits));
+      light += through * haze.light;
+      through *= select(haze.sharp, haze.soft, hits);
+    }
     // The ramp's own width adds pi / 12 to a disc's area: take it off small ones.
     let c = clamp(0.5 + inside - 1.0 / (24.0 * max(r_px, 0.5)), 0.0, 1.0);
     if (c <= 0.0) { continue; }
@@ -113,7 +168,8 @@ fn body_trace(@builtin(global_invocation_id) id: vec3u) {
     if (dist == 0.0) { dist = b.power / (b.dist * ct + half); }
     through *= 1.0 - c;
   }
+  if (dist == 0.0 && any(through < vec3f(1.0))) { dist = balls[0].dist; }   // air alone
   textureStore(layer_light, id.xy, vec4u(pack_light(light * view.omega / (len * len * len)), 0u, 0u, 0u));
-  textureStore(layer_through, id.xy, vec4f(vec3f(through), 1.0 - through));
+  textureStore(layer_through, id.xy, vec4f(through, 1.0 - dot(through, vec3f(1.0 / 3.0))));
   textureStore(layer_dist, id.xy, vec4f(dist, 0.0, 0.0, 0.0));
 }

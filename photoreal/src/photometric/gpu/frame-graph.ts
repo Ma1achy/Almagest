@@ -455,6 +455,15 @@ export const autoExposurePass: FramePass = {
   },
 };
 
+/** Far wings of light much brighter than white. The meter comes first: it does not see them, so they cannot make it swing. */
+export const wingsPass: FramePass = {
+  name: 'telescope-wings',
+  reads: ['obs', 'telescopeFlux', 'autoExpState'],
+  writes: ['telescopeFlux'],
+  enabled: (ctx) => !!ctx.telescope?.hasWings && !!ctx.b.brightExtractArgs && !ctx.filterRaster,
+  encode: (enc, ctx) => ctx.telescope!.encodeWings(enc, ctx.b.brightExtractArgs!.autoExpStateBuf, ctx.b.brightExtractArgs!.obsBuf),
+};
+
 /** Glare and local contrast of a developed look (timestamp slot 15). */
 export const lookPass: FramePass = {
   name: 'look',
@@ -680,7 +689,7 @@ export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.displa
     // The scene already sits in the telescope input: no copy.
     { ...telescopePass, encode: (enc, ctx) => ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn),
       ctx.filterLayer, ctx.filterRaster, true, ctx.runAutoExposure) },
-    autoExposurePass, lookPass, composeDisplayPass],
+    autoExposurePass, wingsPass, lookPass, composeDisplayPass],
   { display: { resource: 'displayTarget' } },
 );
 

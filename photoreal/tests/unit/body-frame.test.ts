@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cameraPlace, cameraRotationMatrix, defaultCamera, flyBy, ride, stepFlyCamera, type CameraState } from '../../src/rosse-core/camera';
+import { cameraPlace, cameraRotationMatrix, defaultCamera, flyBy, jumped, ride, stepFlyCamera, type CameraState } from '../../src/rosse-core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
 import { BALL_FLOATS, bodyFrame, lightAtPoint, starsFrom, type Bands, type BodyFrame } from '../../src/photometric/body/frame';
 import { AU_M, limbDarkening, radiance, systemFrames, twoSuns, type BodyScene } from '../../src/photometric/body/scene';
 import type { V3 } from '../../src/photometric/body/light';
 import { flightFrames } from '../../src/photometric/scene/frames';
-import { convertVector } from '../../src/rosse-core/frames';
-import { distant, place, poses, sphere } from '../body/poses';
+import { convert, convertVector } from '../../src/rosse-core/frames';
+import { distant, place, poses, sphere, unit } from '../body/poses';
 
 const of = (...um: number[]): Bands => ({ channels: um.map(x => [[x, 1]]), z: 0 });
 const bands = of(0.63, 0.53, 0.45);
@@ -51,8 +51,10 @@ describe('a star system in a frame', () => {
   });
   it('adds the bands a channel mixes', () => {
     const c = camera(poses(s, K).near!), one = bodyFrame(s, c, F(s), of(10, 5, 2)), other = bodyFrame(s, c, F(s), of(20, 8, 3));
-    const mix = bodyFrame(s, c, F(s), { channels: [[[10, 0.5], [20, 0.25]], [[5, 1]], [[2, 1]]], z: 0 }), o = row(mix, 'world') * BALL_FLOATS + 12;
-    expect(mix.balls[o]! / (0.5 * one.balls[o]! + 0.25 * other.balls[o]!)).toBeCloseTo(1, 5);
+    const mix = bodyFrame(s, c, F(s), { channels: [[[10, 0.5], [20, 0.25]], [[5, 1]], [[2, 1]]], z: 0 }), o = row(mix, 'sun a') * BALL_FLOATS + 12;
+    // Of its whole face: the darker edge is another in each band.
+    const all = (g: BodyFrame) => g.balls[o]! * (1 - g.balls[o + 4]! / 3);
+    expect(all(mix) / (0.5 * all(one) + 0.25 * all(other))).toBeCloseTo(1, 5);
   });
   it('ranks its suns in the bands in use', () => {
     const lead = (um: number[], small: number) => {
@@ -85,7 +87,9 @@ describe('a star system in a frame', () => {
     lift.place!.at.offset[2] += 0.01;
     const b = bodyFrame(s, camera(lift), F(s), bands), power = 7;
     expect(a.order[0]!.id).toBe('world');
-    const height = (g: BodyFrame) => g.balls[power]! / (2 * 6371) * 1e3;
+    // Over the ground, whose own height the frame does not know.
+    const stands = F(s).solid!.find(x => x.height)!, eye = cameraPlace(camera(ground), F(s)), land = stands.height!(unit([...convert(eye, stands.ground).offset] as V3));
+    const height = (g: BodyFrame) => { const k = g.balls[power]!; return k / (3389.5 + Math.sqrt(3389.5 ** 2 + k)) * 1e3 - land; };
     expect(height(a)).toBeCloseTo(10, 2);
     expect(height(b)).not.toBe(height(a));
     expect(Math.abs(height(b) - height(a))).toBeLessThan(0.0101);
@@ -151,4 +155,31 @@ describe('light from a temperature', () => {
     expect(limbDarkening(5772, 0.55)).toBeCloseTo(0.67, 2);
     expect(limbDarkening(5772, 10)).toBeCloseTo(0.23, 1);
   });
+});
+
+it('does not fly into a hill, and slows down before the ground and not before the sphere', () => {
+  const s = twoSuns(), c = camera(poses(s, K).ground!), frames = F(s), solid = frames.solid!.find(x => x.height)!;
+  const over = () => { const o = convert(cameraPlace(c, frames), solid.ground).offset, d = Math.hypot(...o); return d - solid.radius - solid.height!(o.map(x => x / d) as V3); };
+  expect(over()).toBeCloseTo(10, 3);
+  const down = unit([...convert(cameraPlace(c, frames), solid.ground).offset] as V3).map(x => -x) as V3, step = (m: number) => flyBy(c, convertVector(down.map(x => x * m) as V3, solid.ground, frames.scene), frames);
+  step(4); expect(over()).toBeCloseTo(6, 3);
+  step(50); expect(over()).toBeCloseTo(0.005, 4);
+  // Sideways, over land that rises and falls by hundreds of metres.
+  const side = unit([-down[1], down[0], 0]);
+  let least = Infinity;
+  for (let i = 0; i < 100; i++) { flyBy(c, convertVector(side.map(x => x * 100) as V3, solid.ground, frames.scene), frames); least = Math.min(least, over()); }
+  expect(least).toBeGreaterThan(0.0049);
+});
+it('tells a flight from a jump, on the ground and far out', () => {
+  const s = twoSuns(), frames = F(s), w = sphere(s, 'world'), up = unit([0.4, 0.8, 0.1]);
+  // Metres over the world, looking across it.
+  const land = frames.solid!.find(x => x.height)!.height!;
+  const over = (h: number, dir: V3 = up, fov = 40) => camera(place(s, K, w.position.map((x, k) => x + dir[k]! * (w.radiusM + land(dir) + h)) as V3, unit([-0.8, 0.4, 0]), up, fov));
+  for (const h of [10, 1e3, 1e6, 1e8]) {
+    expect(jumped(over(h), over(h), frames)).toBe(false);
+    expect(jumped(over(h), over(1.15 * h), frames)).toBe(false);
+    expect(jumped(over(h), over(3 * h), frames)).toBe(true);
+    expect(jumped(over(h), over(h, up, 100), frames)).toBe(true);
+    expect(jumped(over(h), over(h, unit([-0.4, 0.8, 0.1])), frames)).toBe(true);
+  }
 });

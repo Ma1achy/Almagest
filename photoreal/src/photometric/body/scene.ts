@@ -2,19 +2,30 @@
  * A star system: spheres that shine and spheres that are lit (docs/planet-architecture.md, step 1). Positions are metres in
  * the system's own frame, on scene axes, in double precision. Colours are not stored: every band's light comes from a temperature.
  */
+import type { PageName } from './land/store';
 import { PC_PER_KM, childFrame, type Frame } from '../../rosse-core/frames';
 import type { FlightFrames } from '../../rosse-core/camera';
 import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milky-way';
 import { sceneFrame } from '../scene/frames';
+import { thinAir, type Air } from './air';
 import type { V3 } from './light';
+import { FINEST } from './land/cube';
+import { groundHeight, world, type Land } from './land/relief';
 
 export interface Sphere {
   id: string;
   position: V3;
   radiusM: number;
+  /** Of a star. A lit sphere has a temperature at every place, from the light it takes (warm.ts). */
   temperatureK: number;
   /** Share of light a lit sphere sends back, the same in all directions and bands. A sphere without it is a star. */
   albedo?: number;
+  /** Thermal inertia of a lit sphere without ground, J m-2 K-1 s-1/2; as the Moon's soil when absent. */
+  inertia?: number;
+  /** Its ground: made of real substances, whose light and heat replace `albedo`. */
+  land?: Land;
+  /** Its air, held by this gravity (m s-2). */
+  air?: Air; gravity?: number;
   /** Turning about `pole` (system axes) once in `periodS`. */
   spin?: { pole: V3; periodS: number };
 }
@@ -25,6 +36,8 @@ export interface BodyScene {
   spheres: Sphere[];
   /** Sources whose disc is cut finely: the strongest in the bands in use. The others get few strips. */
   detailed: number;
+  /** Pages of ground finer than those held for the whole sphere. The tree is to choose them; until then whoever makes the scene does. */
+  pages?: readonly PageName[];
 }
 
 export const AU_M = 149597870700;
@@ -63,17 +76,20 @@ function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
     rotation: [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z] });
 }
 
+const heights = new WeakMap<Land, (d: V3) => number>();
+const heightOf = (land: Land, radiusM: number) => heights.get(land) ?? heights.set(land, groundHeight(world(land, radiusM), FINEST)).get(land)!;
+
 /** Every frame a camera may enter in this system now, and its solid spheres. */
 export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> {
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
-    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM };
+    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, height: s.land && heightOf(s.land, s.radiusM) };
   });
   return { known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground])], solid };
 }
 
 /**
- * One plain world with a moon under two suns. The suns are invented; they stand where alpha Centauri is.
+ * One dry, cratered world like Mars, with its thin and dusty air, and a moon under two suns. The suns are invented; they stand where alpha Centauri is.
  */
 export function twoSuns(): BodyScene {
   const pc = 1.3459, dir = galacticDirection(315.734, -0.681), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT);
@@ -85,7 +101,10 @@ export function twoSuns(): BodyScene {
   return { frame, detailed: 2, timeS: 0, spheres: [
     { id: 'sun a', position: a, radiusM: 1.2 * SUN_RADIUS_M, temperatureK: 6500 },
     { id: 'sun b', position: b, radiusM: 1.9 * SUN_RADIUS_M, temperatureK: 4300 },
-    { id: 'world', position: world, radiusM: 6.371e6, temperatureK: 290, albedo: 0.3, spin: { pole: [0, 0.4, 0.917], periodS: 86164 } },
-    { id: 'moon', position: world.map((x, i) => x + to[i]! / d * 4e8 + (i === 2 ? 1.5e6 : 0)) as V3, radiusM: 1.7374e6, temperatureK: 290, albedo: 0.12 },
+    { id: 'world', position: world, radiusM: 3.3895e6, temperatureK: 0, albedo: 0.2, air: thinAir, gravity: 3.71,
+      land: { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, spin: { pole: [0, 0.4, 0.917], periodS: 86164 } },
+    { id: 'moon', position: world.map((x, i) => x + to[i]! / d * 4e8 + (i === 2 ? 1.5e6 : 0)) as V3, radiusM: 1.7374e6, temperatureK: 0, albedo: 0.12,
+      // One face always towards the world.
+      spin: { pole: [0, 0, 1], periodS: 7.7e6 } },
   ] };
 }

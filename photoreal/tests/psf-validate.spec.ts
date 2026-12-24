@@ -143,7 +143,7 @@ for (const scale of [30,1,.4]) test('metering last pass at '+scale+' arcsec',asy
   },scale);
   expect(result.fused).toEqual([false,true]);
   expect(result.error).toBeLessThan(2e-6);
-  expect(result.blocks).toBe(75*51);
+  expect(result.blocks).toBe(4*75*51);
   // Rounding may move a block or two to the next bin.
   result.moved.forEach((v,i)=>expect(v,String(i)).toBeLessThanOrEqual(1e-3*result.total[i]!));
 });

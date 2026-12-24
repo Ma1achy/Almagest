@@ -17,6 +17,7 @@ import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
 import { computeCameraPixelScaleArcsec } from '../camera-optics';
 import type { OpticalGrid } from '../observe/psf';
+import { TelescopeWings } from './telescope-wings';
 import { buildTransferPlan, type TransferPlan } from './telescope-plan';
 import type { PyramidTransfer } from './telescope-pyramid';
 import { deviceMemoryBudget } from './memory-budget';
@@ -134,6 +135,8 @@ export class TelescopePass {
   private raster?: GPUBuffer;
   private rasterGroup?: GPUBindGroup;
   private count = 0;
+  /** Far wings of the brightest light, when the instrument has them. */
+  private wings?: TelescopeWings;
   /** Core taps of the prepared split PSF. */
   private reach = 0;
   private layers = 0;
@@ -143,7 +146,9 @@ export class TelescopePass {
   private planBytes = 0;
   private worker?: Worker | null;
   private inflight?: string;
-  private queued?: { key: string; grid: OpticalGrid };
+  private queued?: { key: string; grid: OpticalGrid; first: boolean };
+  /** Plans on the way from Gaussians to the finished one: one a frame. */
+  private steps?: { key: string; plans: TransferPlan[] };
   private wanted?: string;
   private next?: Prefetch;
   private grid?: OpticalGrid;
@@ -349,6 +354,7 @@ export class TelescopePass {
     this.pointParams.destroy();
     this.brightBuf.destroy();
     this.brightExtractParams.destroy();
+    this.wings?.destroy();
     this.deposits?.destroy();
     this.releaseScene();
     this.input.destroy();
@@ -457,8 +463,16 @@ export class TelescopePass {
     const at = 0;
     const family = JSON.stringify(optics);
     const kernelGrid = { ...grid, pixelScaleArcsec: kernelScale };
-    let plan = this.plans.get(key), draft = false;
-    if (plan) {
+    // Gaussians, or one of the steps from them to the finished plan, are in use.
+    const drafted = this.key.startsWith('draft ');
+    const next = drafted && deferred && this.steps?.key === key ? this.steps.plans.shift() : undefined;
+    let plan = this.plans.get(key), draft = !!next;
+    if (next) {
+      plan = next;
+      this.wanted = key;
+      // The next step belongs to the next frame.
+      queueMicrotask(() => { if (this.wanted === key && (this.steps?.plans.length || this.plans.has(key))) this.onPlan?.(); });
+    } else if (plan) {
       this.plans.delete(key);
       this.plans.set(key, plan);
     } else {
@@ -471,7 +485,7 @@ export class TelescopePass {
       // Real optics take seconds. Meanwhile draw Gaussians of the delivered width.
       if (deferred && (near || !camera.virtualCamera)) {
         const step = near ? Math.sign(kernelScale - this.kernelScale) : 0;
-        if (this.request(key, kernelGrid, { parts, at, step })) {
+        if (this.request(key, kernelGrid, { parts, at, step }, !near || drafted)) {
           if (near) return this.preparePoints(points);
           draft = true;
         }
@@ -481,6 +495,14 @@ export class TelescopePass {
     }
     if (!draft) this.wanted = undefined;
     this.key = '';
+    // A virtual camera has no wings by design, and supplementary filters leave no plane with all the light.
+    if (grid.bypass || camera.virtualCamera || grid.supplements?.length) {
+      this.wings?.destroy();
+      this.wings = undefined;
+    } else {
+      this.wings ??= new TelescopeWings(device, width, height, this.stride);
+      this.wings.prepare(camera, wavelengths, kernelScale, plan.pyramid?.fullRadius ?? plan.wing?.fullRadius ?? Math.max(1, plan.r * 2 ** (plan.split?.levels ?? 0)));
+    }
     for (const buffer of this.buffers) buffer.destroy();
     this.buffers = [];
     this.jobs = [];
@@ -786,7 +808,7 @@ export class TelescopePass {
     }
   }
 
-  private request(key: string, grid: OpticalGrid, next: Prefetch): boolean {
+  private request(key: string, grid: OpticalGrid, next: Prefetch, first: boolean): boolean {
     if (this.worker === null || typeof Worker === 'undefined') return false;
     if (!this.worker) {
       try {
@@ -795,12 +817,18 @@ export class TelescopePass {
         this.worker = null;
         return false;
       }
-      this.worker.onmessage = ({ data }: MessageEvent<{ key: string; plan: TransferPlan }>) => {
+      this.worker.onmessage = ({ data }: MessageEvent<{ key: string; plan: TransferPlan; first?: boolean }>) => {
+        if (data.first) {
+          if (this.steps?.key !== data.key) this.steps = { key: data.key, plans: [] };
+          this.steps.plans.push(data.plan);
+          if (data.key === this.wanted) this.onPlan?.();
+          return;
+        }
         this.inflight = undefined;
         this.store(data.key, data.plan);
         const queued = this.queued;
         this.queued = undefined;
-        if (queued && !this.plans.has(queued.key)) this.post(queued.key, queued.grid);
+        if (queued && !this.plans.has(queued.key)) this.post(queued.key, queued.grid, queued.first);
         else this.prefetch();
         if (data.key === this.wanted) this.onPlan?.();
       };
@@ -820,17 +848,17 @@ export class TelescopePass {
     this.grid = grid;
     if (this.inflight === key) return true;
     if (this.inflight) {
-      this.queued = { key, grid };
+      this.queued = { key, grid, first };
       return true;
     }
-    return this.post(key, grid);
+    return this.post(key, grid, first);
   }
 
-  private post(key: string, grid: OpticalGrid) {
+  private post(key: string, grid: OpticalGrid, first = false) {
     const { maxStorageBufferBindingSize, maxBufferSize } = this.device.limits;
     try {
       this.worker!.postMessage({ key, grid, width: this.width, height: this.height,
-        limits: { maxStorageBufferBindingSize, maxBufferSize }, approximate: true });
+        limits: { maxStorageBufferBindingSize, maxBufferSize }, approximate: true, first });
     } catch {
       return false;
     }
@@ -1229,6 +1257,15 @@ export class TelescopePass {
       });
     }
     return uSep;
+  }
+
+  get hasWings() {
+    return Boolean(this.wings);
+  }
+
+  /** After encode, with the light meter's state of the same picture. */
+  encodeWings(enc: GPUCommandEncoder, exposure: GPUBuffer, obs: GPUBuffer) {
+    this.wings?.encode(enc, this.packed, this.input, this.result, exposure, obs);
   }
 
   encode(

@@ -1,10 +1,11 @@
 /** What the body pass needs for one picture, from the system and the camera in double precision. Layouts: body/light.wgsl. */
 import { cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../rosse-core/camera';
 import { commonFrame, convert, convertVector, sameFrame, type Frame } from '../../rosse-core/frames';
+import { dayOf, type Day } from './warm';
 import { AU_M, limbDarkening, radiance, type BodyScene, type Sphere } from './scene';
 import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from './light';
 
-export const BALL_FLOATS = 20, SOURCE_FLOATS = 8;
+export const BALL_FLOATS = 32, SOURCE_FLOATS = 8;
 const each = (f: (i: number) => number): V3 => [f(0), f(1), f(2)];
 
 /** Per channel, the observed wavelengths (um) it adds up and their weights (spectra.ts channelBands). */
@@ -15,6 +16,8 @@ export interface BodyFrame {
   eyeKm: V3[];
   balls: Float32Array; sources: Float32Array; pairs: Float32Array; cover: Uint32Array;
   sourceRow: number[];
+  /** The lit spheres and their days, by name: the layers of their heat in the shader's maps (`Ball.warm`). */
+  days: { sphere: Sphere; day: Day }[];
   /** Eye to the middle of the system and the radius holding all of it, m. */
   distanceM: number; extentM: number;
 }
@@ -37,7 +40,8 @@ export function viewAxes(camera: CameraState, frames: FlightFrames, to: Frame): 
   });
 }
 
-export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightFrames, bands: Bands): BodyFrame {
+/** `means`: for spheres with ground, the share of light the whole of it sends back in each channel. */
+export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightFrames, bands: Bands, means: ReadonlyMap<string, V3> = new Map()): BodyFrame {
   // In the camera's own frame near a sphere: the system's metres are too coarse there (0.03 mm at 2 AU).
   const at = cameraPlace(camera, frames), home = sameFrame(commonFrame(at.frame, scene.frame), scene.frame) ? at.frame : scene.frame;
   const eye = convert(at, home).offset, turned = viewAxes(camera, frames, home), axes = viewAxes(camera, frames, scene.frame);
@@ -57,13 +61,14 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
   const balls = new Float32Array(n * BALL_FLOATS), id = new Uint32Array(balls.buffer);
   seen.forEach(({ sphere, rel, dist, power }, i) => {
     const o = i * BALL_FLOATS, sin = Math.min(sphere.radiusM / dist, 1), star = sphere.albedo === undefined;
-    const ahead = rel[2] < -0.05 * dist, u = limb(sphere), own = light(sphere);
+    const ahead = rel[2] < -0.05 * dist, u = limb(sphere), own = light(sphere), mean = means.get(sphere.id);
     balls.set([rel[0] / dist, rel[1] / dist, rel[2] / dist, dist / 1e3, sin, Math.sqrt(Math.max(power, 0)) / dist,
       sphere.radiusM / 1e3, power / 1e6, ahead ? -rel[0] / rel[2] : 0, ahead ? -rel[1] / rel[2] : 0, Number(ahead)], o);
     id[o + 11] = i;
-    balls.set(star ? each(c => own[c]! / (1 - u[c]! / 3)) : each(c => own[c]! * (1 - sphere.albedo!)), o + 12);
+    if (star) balls.set(each(c => own[c]! / (1 - u[c]! / 3)), o + 12);
     balls[o + 15] = Number(star);
-    balls.set(star ? u : [sphere.albedo!, sphere.albedo!, sphere.albedo!], o + 16);
+    balls.set(star ? u : mean ?? [sphere.albedo!, sphere.albedo!, sphere.albedo!], o + 16);
+    balls[o + 19] = Number(!!mean);
   });
 
   // Rank by the light in these bands at the middle of what is lit, then by name: the order of the list never matters.
@@ -86,8 +91,10 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
       if (c !== body && c !== s.sphere && between(body, s.sphere, c)) cover[i * stars.length + k]! |= 1 << j;
     }));
   });
+  const suns = stars.map(s => s.sphere), days = [...lit].sort((a, b) => a.id < b.id ? -1 : 1).map(sphere => ({ sphere, day: dayOf(scene, sphere, suns) }));
+  days.forEach(({ sphere, day }, k) => balls.set([...view(day.pole), k, ...view(day.noon), 0, ...view(day.side), 0], order.indexOf(sphere) * BALL_FLOATS + 20));
   const centre = each(i => order.reduce((a, s) => a + s.position[i]! / n, 0));
-  return { order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover, sourceRow: stars.map(s => s.row),
+  return { order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover, days, sourceRow: stars.map(s => s.row),
     distanceM: Math.hypot(...fromEye(centre)),
     extentM: Math.max(...order.map(s => Math.hypot(...each(i => s.position[i]! - centre[i]!)) + s.radiusM)) };
 }

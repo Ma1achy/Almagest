@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as psf from '../../src/photometric/observe/psf';
 import { cellKernel, seeingLevels, splitSharpKernel } from '../../src/photometric/gpu/telescope-split';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/generated/config';
+import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/photometric/generated/config';
 import * as plans from '../../src/photometric/gpu/telescope-plan';
 import { type Kernel } from '../../src/photometric/observe/psf';
 import { TELESCOPE_PRESETS } from '../../src/photometric/observe/telescope';
@@ -204,3 +204,29 @@ describe('approximate live telescope plans', () => {
     expect(sharp.cores[0]).toHaveLength(6);
   });
 });
+
+const numbers = (p: plans.TransferPlan) => [...p.entries.flatMap(e => [e.sums, ...e.groups.map(g => g.packed)]), ...p.wing ? [p.wing.transfer] : [], p.pinhole.flat(), p.split?.cores.flat(2) ?? []];
+const finite = (p: plans.TransferPlan) => numbers(p).every(a => Array.prototype.every.call(a, Number.isFinite));
+
+it('holds only finite numbers in the plan drawn while the optics are computed, for every camera and scale', () => {
+  for (const camera of Object.values(PHYSICAL_CAMERA_PRESETS)) for (const pixelScaleArcsec of [0.05, 1, 5, 20, 54.7, 200])
+    expect(finite(plans.buildTransferPlan({ camera, survey: SURVEY_PRESETS.alexa65_rgb, pixelScaleArcsec }, 400, 256, {}, undefined, true, true)), `${camera.presetId} ${pixelScaleArcsec}`).toBe(true);
+}, 60_000);
+
+// A lens of a few cm in front of a wide field: diffraction and seeing are lost inside a pixel.
+it('keeps the light of a PSF inside one pixel', () => {
+  for (const id of ['alexa65', 'amateur_cmos', 'hst_acs'] as const) for (const draft of [true, false]) {
+    const p = plans.buildTransferPlan({ camera: PHYSICAL_CAMERA_PRESETS[id], survey: SURVEY_PRESETS.alexa65_rgb, pixelScaleArcsec: 54.7 }, 400, 256, {}, undefined, true, draft);
+    expect(finite(p)).toBe(true);
+    const centre = p.split ? p.split.cores[0]![0]! : [0, 1, 2].map(c => 1 - 4 * (p.pinhole[0]![2 * c]! + p.pinhole[0]![2 * c + 1]!));
+    for (const v of centre) expect(v).toBeGreaterThan(0.94);
+  }
+}, 60_000);
+
+it('sends as much light past every distance when only the middle of a wide kernel has fine cells for the seeing', () => {
+  // At 30" a pixel the whole kernel has fine cells, at 10" only its middle, 24 pixels wide each way. Three pixels of one are one of the other.
+  const past = (px: number, m: number[]) => { const k = psf.bandKernel(PHYSICAL_CAMERA_PRESETS.alexa65, 0.55, px, 3023, 0.45, false, 0.63), n = 2 * k.radius + 1;
+    return m.map(m => k.flux.reduce((a, v, i) => a + (Math.max(Math.abs(i % n - k.radius), Math.abs(Math.floor(i / n) - k.radius)) > m ? v : 0), 0)); };
+  const at = [1, 3, 5, 7, 8, 10, 14], fine = past(10, at.map(m => 3 * m + 1));
+  past(30, at).forEach((x, i) => expect(Math.abs(fine[i]! / x - 1), `past ${at[i]} pixels of 30"`).toBeLessThan(0.02));
+}, 60000);
