@@ -9,7 +9,7 @@
 // The chip's own begin and end of each piece are written beside its time where the browser has timestamp-query. They are there to be read by
 // people: only the time on the wall decides, whatever they say. Between them may lie what others drew, so the piece's own time is at most what they span.
 //
-// GPU_PACED = { pace: true, limit: 100 ms a submission, stop: 400 ms ends the job, job: its name } before this script, all optional.
+// GPU_PACED = { pace: true, limit: 100 ms a submission, stop: 400 ms ends the job, job: its name, log: true tells gpuPiece(what, ms, pipelines compiled meanwhile) of each piece } before this script, all optional.
 (() => {
   const set = Object.assign({ pace: true, limit: 100, stop: 400, least: 2, most: 128, job: '',
     // Pipelines that march a picture, as module label / entry point: only paced.march may draw with them.
@@ -171,6 +171,22 @@
   const nameOf = u => u.pass?.label || u.key?.label || made.get(u.pipe) || (typeof u.key === 'string' ? u.key : 'unnamed')
   /** Waits until what was compiled before is over, so that it is not counted as time on the chip. */
   async function settle(q, dev) { for (let now; (now = [...compiles].filter(([, c]) => !c.background)).length;) { await ping(q, dev, true, false); for (const [id] of now) compiles.delete(id); alive() } }
+  // Log only (set.log): the march's own counters (buffer 'vt stats') after a dear piece, as they grew since they were last read.
+  const books = new Map(); if (set.log) wrap(GPUDevice, 'createBuffer', function (old, d) { const b = old.call(this, d); if (d.label === 'vt stats') books.set(this, { b, size: d.size, was: null, to: null }); return b })
+  /** Said of the tree as it is written: how many prims of each kind lie in its lists, and how long the longest lists are. */
+  const NODE = 20, lists = new Map(); let longest = ''
+  function heardWrite(b, at, copy) {
+    if (b.label === 'vt prims' && copy.byteLength >= 96) { const u = new Uint32Array(copy), n = {}; for (let i = 3; i < u.length; i += 24) n[u[i] & 255] = (n[u[i] & 255] ?? 0) + 1; globalThis.gpuPiece?.(`prims in lists by kind: ${JSON.stringify(n)}`, 0, 0) }
+    if (b.label !== 'vt nodes') return
+    const u = new Uint32Array(copy), first = at / 4; for (let i = 0; i < u.length; i++) if ((first + i) % NODE === 8) lists.set((first + i - 8) / NODE, u[i] >>> 20)
+  }
+  async function counters(q, dev, what) {
+    const k = books.get(dev); if (!k) return
+    k.to ??= call(GPUDevice, 'createBuffer', dev, { size: k.size, usage: 9 }); const e = call(GPUDevice, 'createCommandEncoder', dev); e.copyBufferToBuffer(k.b, 0, k.to, 0, k.size); call(GPUQueue, 'submit', q, [e.finish()])
+    await Promise.race([call(GPUBuffer, 'mapAsync', k.to, 1), halted]); const now = [...new Uint32Array(k.to.getMappedRange())]; k.to.unmap()
+    const top = [...lists.values()].sort((x, y) => y - x).slice(0, 12).join(); if (top !== longest) globalThis.gpuPiece?.(`longest lists: ${longest = top}, of ${lists.size} nodes`, 0, 0)
+    globalThis.gpuPiece?.(`counters ${what}: ${now.map((x, i) => x - (k.was?.[i] ?? 0)).join()}`, 0, 0); k.was = now
+  }
   /** One submission: its own time, less the waiting for others. `what` is said should it be the last. */
   async function run(q, dev, units, what) {
     await settle(q, dev); await ping(q, dev); await settle(q, dev); alive()
@@ -181,6 +197,7 @@
     const all = rec.wall = performance.now() - t0
     stats.sent++; stats.units += units.length; stats.longest = Math.max(stats.longest, all)
     alive()
+    if (set.log && all > set.stop) globalThis.gpuPiece?.(flying, +all.toFixed(2), beside.size)
     if (all > set.stop) { // The waiting for others is in it. Theirs or ours? An empty submission, asked at once, tells what they take now.
       const usual = wait, now = await soon(ping(q, dev, true)); await soon(readClock(q, dev))
       stop(`a submission took ${all.toFixed(0)} ms, waiting for others included; an empty one took ${Number.isFinite(now) ? now.toFixed(0) + ' ms' : 'over a second'} just after it, ${usual.toFixed(0)} ms as a rule${beside.size ? `; ${beside.size} pipelines compiled meanwhile: ${[...beside].join(', ')}` : ''}`, 'limit')
@@ -188,6 +205,8 @@
     alive()
     // Over the limit: was it the others' work that took the time? Asked again at once.
     const ms = Math.max(0.05, all - (all > set.limit ? Math.max(wait, await ping(q, dev, true)) : wait))
+    if (set.log) globalThis.gpuPiece?.(flying, +ms.toFixed(2), beside.size)
+    if (set.log && (ms > 15 || lists.size > 1 && / rows (6[4-9]|7\d) to .*ks_(prim|classify)$/.test(flying))) await counters(q, dev, flying)
     if (ms > set.limit) stats.over++
     if (ms > set.limit / 5 || clocks.get(dev).list.length === PIECES) await readClock(q, dev) // the piece is over and has its time
     alive(); return ms
@@ -237,7 +256,7 @@
       let ms = 0, most = 0
       if (timed) noteMarch(m, list, ms = most = await run(q, dev, list, what), `rows ${y} to ${y + n} with ${list.length} kernels`, false)
       else for (const x of list) {
-        const t = await run(q, dev, [x], `${what}, ${pipeName(x.pipe)}`); ms += t; most = Math.max(most, t)
+        const t = await run(q, dev, [x], `${what}, ${pipeName(x.pipe)}`); if (set.log && t > 15 && t <= set.limit) await run(q, dev, [x], `${what} again, ${pipeName(x.pipe)}`); ms += t; most = Math.max(most, t)
         noteMarch(m, [x], t, `rows ${y} to ${y + n} alone`, n === L) // a last strip of one row is half of one
       }
       if (ms / n > m.row) { m.row = ms / n; m.at = y }
@@ -301,6 +320,7 @@
   wrap(GPUQueue, 'writeBuffer', function (_, b, at, data, from, n) {
     const view = ArrayBuffer.isView(data), size = view ? data.BYTES_PER_ELEMENT ?? 1 : 1, o = (from ?? 0) * size, all = data.byteLength - o
     const start = (view ? data.byteOffset : 0) + o, copy = (view ? data.buffer : data).slice(start, start + (n === undefined ? all : n * size))
+    if (set.log) heardWrite(b, at, copy)
     if (cutting) call(GPUQueue, 'writeBuffer', this, b, at, copy) // a march being cut: all that came before it is done
     else add({ f: () => call(GPUQueue, 'writeBuffer', this, b, at, copy) })
   })

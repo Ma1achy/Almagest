@@ -712,8 +712,9 @@ export class RenderResources {
     const volume = this.dustVolume;
     if (draw) {
       volume.vt?.resetStats();
+      const counted = volume.vtCount;
       volume.vtCount = true;
-      try { await draw(); await this.waitForGpuIdle(); } finally { volume.vtCount = false; }
+      try { await draw(); await this.waitForGpuIdle(); } finally { volume.vtCount = counted; }
     }
     return volume.vt ? { ...await volume.vt.readStats(), trouble: volume.vt.trouble, galaxies: volume.vt.galaxies } : null;
   }
