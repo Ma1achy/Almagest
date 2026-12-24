@@ -391,9 +391,8 @@ export class TelescopePass {
     for (const buffer of this.pool.values()) buffer.destroy();
   }
 
-  // Choose the planes' format. Film needs full floats. The result first
-  // holds the raster's light: a packed word and a dust
-  // column per pixel on live frames (scene-tiles.wgsl).
+  // Choose the planes' format. Film needs full floats. Nothing but an image
+  // is ever in the result: the display takes what is there for the picture.
   sizePlanes(packed: boolean) {
     const pixels = this.stride * this.height;
     if (this.input && this.packed === packed) return;
@@ -401,7 +400,7 @@ export class TelescopePass {
     this.input?.destroy();
     this.result?.destroy();
     this.input = this.device.createBuffer({ size: pixels * (packed ? 4 : 16), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE });
-    this.result = this.device.createBuffer({ size: pixels * (packed ? 8 : 16), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.result = this.device.createBuffer({ size: pixels * (packed ? 4 : 16), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     this.points = this.pointGroup = undefined;
   }
 
