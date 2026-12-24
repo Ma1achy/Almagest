@@ -1027,7 +1027,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     dv_ref = near;
     let steps = m_march(xp, near, 1e20);
     if (steps >= DV_MAX_STEPS) { atomicAdd(&vt_stats.step_cut, 1u); }
-  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.rays, 1u); }
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.rays, 1u); atomicAdd(&vt_stats.steps, steps); }
     // The deposit and the light rows are per unit source area.
     emis_scale = obs.flux_cfg.y / (m_dlen * m_dlen * m_dlen);
     m_emis *= emis_scale;
@@ -1383,7 +1383,7 @@ fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom)
     m_tau = deep;
   }
   if (steps >= DV_MAX_STEPS) { atomicAdd(&vt_stats.step_cut, 1u); }
-  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.rays, 1u); }
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.rays, 1u); atomicAdd(&vt_stats.steps, steps); }
   let emis_scale = obs.flux_cfg.y / (g.d_len * g.d_len * g.d_len);
   m_emis *= emis_scale;
   let last_cx = select(m_start, ks_cross_r(tile_wg, li, max(m_k, 1u) - 1u), m_k > 0u);

@@ -32,8 +32,8 @@ export const VT_NEB_ROWS = 11 * 10 * 7;
 export const VT_NEB_FRAME_BYTES = 16;
 /** VtFrame uniform: 3 x vec4 (48 B). */
 export const VT_FRAME_BYTES = 48;
-/** VtStats: 11 atomic u32. */
-export const VT_STATS_BYTES = 44;
-export const VtStatsWord = { contentMiss: 0, overlapDrop: 1, spans: 2, samples: 3, walkCut: 4, stepCut: 5, mostSpans: 6, mostIdle: 7, mostSingle: 8, singleCut: 9, rays: 10 } as const;
+/** VtStats: 12 atomic u32. */
+export const VT_STATS_BYTES = 48;
+export const VtStatsWord = { contentMiss: 0, overlapDrop: 1, spans: 2, samples: 3, walkCut: 4, stepCut: 5, mostSpans: 6, mostIdle: 7, mostSingle: 8, singleCut: 9, rays: 10, steps: 11 } as const;
 /** vt_frame.epoch.w flags. */
 export const VT_FLAG_COUNT = 0x80000000;
