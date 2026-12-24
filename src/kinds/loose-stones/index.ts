@@ -44,8 +44,8 @@ export function patch(n: number, place: Item<Patch>['place'], widthM: number, ma
   return { n, place, data: { widthM, material, seenM: SEEN * widthM, reachM: body + Math.max(...pieces.map(s => Math.hypot(...s.at))) }, pieces, groups };
 }
 
-/** Shares of the width that a level is off by at worst; tests/unit/kinds/loose-stones.test.ts measures them. */
-export const OFF = [0.2, 0.1, 0.03, 0.012] as const;
+/** Shares of the width that a level is off by in 98 of 100 places (tests/unit/kinds/loose-stones.test.ts measures them); sharp corners are cut by up to three times that. */
+export const OFF = [0.1, 0.06, 0.012, 0.002] as const;
 const level = (i: 0 | 1 | 2 | 3) => ({ error: (p: Patch) => ({ lengthM: OFF[i] * p.widthM, light: 0.01 }) });
 /** The library is the same for every patch. */
 const LIBRARY_KEY = {};
@@ -87,7 +87,7 @@ export const looseStones = kind({
   },
   reachM: item => item.data.reachM,
   levels: [
-    { ...level(0), corners: 60, bytes: () => 0 },
+    { ...level(0), corners: 240, bytes: () => 0 },
     { ...level(1), corners: 960, bytes: () => 0 },
     { ...level(2), needs: { job: 'cut' }, bytes: () => 0.3 * 2 ** 20 },
     { ...level(3), needs: { job: 'fine' }, bytes: () => 1.9 * 2 ** 20 },

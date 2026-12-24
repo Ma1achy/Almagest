@@ -7,7 +7,7 @@ import { randF32 } from '../../core/rng';
 import type { V3 } from '../../engine/matter/types';
 import { ballMesh, packNormal } from '../../engine/surface/ball';
 
-export const SHAPES = 8, PLANES = 12;
+export const SHAPES = 8, PLANES = 12, BITES = 6;
 /** Mean of the middle and the short axis, shares of the long one, as counts of broken stone show. */
 const AXES = [0.72, 0.52] as const;
 /** How much corners and edges are rounded, how much is knocked off as grain by grain, shares of the long axis. */
@@ -28,10 +28,11 @@ function shape(seed: number): Shape {
 }
 export const LIBRARY: readonly Shape[] = Array.from({ length: SHAPES }, (_, i) => shape(i));
 
-/** Its planes alone, sharp: what the shader does at the coarse levels (stones.wgsl stone_way). Length, and the outward side there. */
+/** Its planes and bites, sharp and without its skin: what the shader does at the coarse levels (stones.wgsl stone_way). Length, and the outward side there. */
 export function plainWay(s: Shape, d: V3): { r: number; n: V3 } {
   let r = 9, n: V3 = d;
   for (const p of s.planes) { const c = dot(p.n, d); if (c > 1e-3 && p.d / c < r) { r = p.d / c; n = p.n; } }
+  for (const b of s.bites) { const m = dot(b.c, d), q = m * m - dot(b.c, b.c) + b.r * b.r, l = m - Math.sqrt(Math.max(q, 0)); if (m > 0 && q > 0 && l < r) { r = l; n = unit([b.c[0] - d[0] * l, b.c[1] - d[1] * l, b.c[2] - d[2] * l]); } }
   return { r, n };
 }
 const softer = (a: number, b: number, k: number) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
@@ -63,10 +64,11 @@ export function cut(n: number): { index: Uint32Array<ArrayBuffer>; words: Uint32
   return { index, words };
 }
 /** A flat-faced body lies inside its round one; the coarsest level is made this much larger, so that it is as wide from afar. */
-export const SWELL = 1.08;
+export const SWELL = 1.06;
 
 /** The farthest that any body reaches from its middle, at any level. */
 export const REACH = Math.max(...LIBRARY.flatMap(s => ballMesh(4).points.map(d => plainWay(s, d).r))) * SWELL + GRAIN;
 
-/** The planes for the shader: normal, distance. */
-export const planesWgsl = (): string => `const STONE_PLANES = array<vec4f, ${SHAPES * PLANES}>(${LIBRARY.flatMap(s => s.planes.map(p => `vec4f(${[...p.n, p.d].map(x => x.toFixed(6)).join(', ')})`)).join(',\n  ')});`;
+/** For the shader: normal and distance of each plane, middle and radius of each bite (0: none). */
+export const planesWgsl = (): string => `const STONE_PLANES = array<vec4f, ${SHAPES * PLANES}>(${LIBRARY.flatMap(s => s.planes.map(p => `vec4f(${[...p.n, p.d].map(x => x.toFixed(6)).join(', ')})`)).join(',\n  ')});
+const STONE_BITES = array<vec4f, ${SHAPES * BITES}>(${LIBRARY.flatMap(s => Array.from({ length: BITES }, (_, i) => s.bites[i] ? `vec4f(${[...s.bites[i]!.c, s.bites[i]!.r].map(x => x.toFixed(6)).join(', ')})` : 'vec4f(0.0)')).join(',\n  ')});`;

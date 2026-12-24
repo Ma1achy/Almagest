@@ -1,14 +1,24 @@
-// Broken stones, many to a thing. STONE_PLANES comes from shape.ts.
+// Broken stones, many to a thing. STONE_PLANES and STONE_BITES come from shape.ts.
 const STONE_FACES = 12u;
+const STONE_HOLLOWS = 6u;
 
 struct StoneWay { r: f32, n: vec3f }
-// How far the body of a shape reaches in a direction, by its planes alone. Twin: plainWay.
+// How far the body of a shape reaches in a direction, by its planes and the bites out of it. Twin: plainWay.
 fn stone_way(shape: u32, d: vec3f) -> StoneWay {
   var o = StoneWay(9.0, d);
   for (var i = 0u; i < STONE_FACES; i++) {
     let p = STONE_PLANES[shape * STONE_FACES + i];
     let c = dot(p.xyz, d);
     if (c > 1e-3 && p.w / c < o.r) { o = StoneWay(p.w / c, p.xyz); }
+  }
+  for (var i = 0u; i < STONE_HOLLOWS; i++) {
+    let b = STONE_BITES[shape * STONE_HOLLOWS + i];
+    let m = dot(b.xyz, d);
+    let q = m * m - dot(b.xyz, b.xyz) + b.w * b.w;
+    if (b.w > 0.0 && m > 0.0 && q > 0.0) {
+      let l = m - sqrt(q);
+      if (l < o.r) { o = StoneWay(l, normalize(b.xyz - d * l)); }
+    }
   }
   return o;
 }
@@ -26,9 +36,9 @@ fn loose_stones_pose(it: Head, piece: u32, v: u32) -> Vertex {
   var n: vec3f;
   var edge = 0.0;
   if (it.level < 2u) {
-    let d = ball_corner(v, select(4u, 1u, it.level == 0u));
+    let d = ball_corner(v, select(4u, 2u, it.level == 0u));
     let way = stone_way(shape, d);
-    p = d * way.r * select(1.0, 1.08, it.level == 0u);
+    p = d * way.r * select(1.0, 1.06, it.level == 0u);
     n = way.n;
   } else {
     let points = select(10242u, 1442u, it.level == 2u);
