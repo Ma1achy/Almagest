@@ -136,6 +136,30 @@ it('an error in our own frame costs that frame, the second one that pass', async
   expect(vi.mocked(console.error).mock.calls.filter(c => /pass 'look'.*sigma/s.test(String(c[1])))).toHaveLength(1);
 });
 
+it('a setting changed right after the failure brings the pass back, before any frame without it', async () => {
+  const { frame, gpu, session, device } = await start();
+  await frame(2);
+  Small.throwing.add('look'); session.markDirty();
+  for (let i = 0; i < 20 && !gpu.faults.passesOut.length; i++) await frame();
+  expect(gpu.faults.passesOut).toEqual(['look']);
+  Small.throwing.clear(); session.setObs({ exposureScale: 3 });
+  await frame(3);
+  expect(gpu.faults.passesOut).toEqual([]);
+  expect(last(device())).toContain('look');
+});
+
+it('a view changed right after the drawing stopped is drawn', async () => {
+  const { frame, gpu, session } = await start();
+  await frame(2);
+  Small.outside = 'no such galaxy'; session.markDirty();
+  for (let i = 0; i < 20 && !gpu.faults.stopped; i++) await frame();
+  expect(gpu.faults.stopped).not.toBe('');
+  Small.outside = ''; session.setCamera({ azDeg: 40 });
+  await frame(60);
+  expect(gpu.faults.stopped).toBe('');
+  expect(gpu.engine.state).toBe('running');
+});
+
 it('an error outside every pass stops the drawing for that view only, without spinning', async () => {
   const { frame, gpu, session, device } = await start();
   await frame(2);
