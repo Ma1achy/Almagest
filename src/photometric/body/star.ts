@@ -135,11 +135,29 @@ export function hotGas(kelvin: number, cover: number, radiusM: number, bands: Ba
   return [0, 1, 2].map(c => bands.channels[c]!.reduce((a, [um, w]) => { const nu = 299792458 / (um * 1e-6) * (1 + bands.z), y = 4.799243e-11 * nu / T; return a + w * each * y / nu * Math.exp(-Math.min(y, 700)) / 3.631e-32 / (1 + bands.z) ** 3; }, 0)) as V3;
 }
 
+/** The last few of what does not change from picture to picture, by all that it follows from: a star's own objects are new in each picture. */
+function kept<T>(most: number) {
+  const all = new Map<string, T>();
+  return (key: string, make: () => T): T => {
+    let v = all.get(key);
+    if (v === undefined) { v = make(); if (all.size >= most) all.delete(all.keys().next().value!); all.set(key, v); }
+    return v;
+  };
+}
+const spotsKept = kept<ReturnType<typeof spotsAt>>(8), heatsKept = kept<Float32Array>(16);
+/** Spots move and grow in steps of a three thousandth of a group's shortest life, some minutes: a hundredth of their size at most. The steps are those of the clock, so a moment looks the same however it was reached. */
+export function spotsSeen(look: StarLook, kelvin: number, t: Moment): ReturnType<typeof spotsAt> {
+  const cover = spotted(kelvin, look.day), step = steps(DAY * .6 * (12 + 60 * Math.min(1, cover * 10)) / 3000), n = window(t, step).number;
+  return spotsKept(`${look.seed} ${look.gravity} ${look.day} ${kelvin} ${n}`, () => spotsAt(look, kelvin, n * step));
+}
+/** Heats of a star by row, four numbers each. */
+const heatsOf = (kelvin: number, bands: Bands) => heatsKept(`${kelvin} ${JSON.stringify(bands)}`, () => Float32Array.from(Array.from({ length: HEATS }, (_, i) => [...heatRow(kelvin, bands, i), 0]).flat()));
+
 /** Rows of one star in the shader: head, poles, flares (2 each), heats. */
 export const STAR_ROWS = 7 + POLES + 2 * FLARES + HEATS;
 export function starRows(s: Sphere, look: StarLook, row: number, view: (v: readonly number[]) => V3, bands: Bands, t: Moment, out = new Float32Array(STAR_ROWS * 4)): Float32Array {
   out.fill(0);
-  const T = s.temperatureK, g = granule(T, look.gravity, s.radiusM), { spots, poles, size } = spotsAt(look, T, t), flares = flaresAt(look, T, spots, t), [umbra, penumbra] = spotLight(T), clock = window(t, steps(2 * boilS(T, look.gravity)));
+  const T = s.temperatureK, g = granule(T, look.gravity, s.radiusM), { spots, poles, size } = spotsSeen(look, T, t), flares = flaresAt(look, T, spots, t), [umbra, penumbra] = spotLight(T), clock = window(t, steps(2 * boilS(T, look.gravity)));
   // About a fifth of a spot is umbra; what the spots keep back the quiet surface gives.
   const dark = spots.reduce((a, p) => a + (1 - Math.cos(p.radius)) / 2 * (.22 * (1 - umbra) + .78 * (1 - penumbra)), 0);
   for (let i = 0; i < 3; i++) out.set(view(look.axes.slice(3 * i, 3 * i + 3)), 4 * i);
@@ -150,7 +168,7 @@ export function starRows(s: Sphere, look: StarLook, row: number, view: (v: reado
   out.set([...hotGas(T, spotted(T, look.day), s.radiusM, bands), .1 * Math.min(4, T / SUN_K * SUN_G / look.gravity * SUN_M / s.radiusM)], 24);
   poles.forEach((p, i) => out.set([...p.at, p.strength], 4 * (7 + i)));
   flares.forEach((f, i) => { out.set([...f.at, f.size], 4 * (7 + POLES + 2 * i)); out.set([...f.along, f.share], 4 * (7 + POLES + 2 * i + 1)); });
-  for (let i = 0; i < HEATS; i++) out.set([...heatRow(T, bands, i), 0], 4 * (7 + POLES + 2 * FLARES + i));
+  out.set(heatsOf(T, bands), 4 * (7 + POLES + 2 * FLARES));
   return out;
 }
 
