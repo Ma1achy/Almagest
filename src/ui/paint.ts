@@ -341,38 +341,63 @@ function gauge(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
 
 // ---------------------------------------------------------------- camera
 
+/** What stands for each value beside the viewfinder. */
+const SMALL: Record<string, Icon> = { device: 'small-body', program: 'small-exposure', displayGainMult: 'small-exposure', exposureTimeSec: 'small-clock', filmSeconds: 'small-clock', apertureDiameterM: 'small-lens', filmAperture: 'small-lens', focalLength_mm: 'small-lens', digitalZoom: 'small-lens', iso: 'small-film' };
+/** The viewfinder of D02: values in a column at the left, corners at the edge of the picture, brackets in the middle with what the exposure is. */
 function finder(d: Dots, m: Digicam, f: Frame, laid: Laid) {
-  const x = Math.round(f.W * .12), y = Math.round(f.H * .14), w = f.W - 2 * x, h = f.H - 2 * y, c = m.taking ? GREEN : WHITE;
-  // A low window has no room for its corners beside the words.
-  if (!f.narrow && f.right === f.edge) for (const [X, Y, a, b] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1]] as const) { d.line(X, Y, X + 14 * a, Y, c); d.line(X, Y, X, Y + 14 * b, c); }
-  const rows = m.quick(), top = f.top, meters = rows.some(r => r.share !== undefined), end = meters ? f.right - METER - 8 : f.right, left = Math.max(8, f.right - 230);
+  const c = m.taking ? GREEN : WHITE, X1 = f.W - 13, Y1 = f.H - 13;
+  for (const [x, y, a, b] of [[X1, 12, -1, 1], [12, Y1, 1, -1], [X1, Y1, -1, -1]] as const) { d.line(x, y, x + 10 * a, y, c); d.line(x, y, x, y + 10 * b, c); }
+  const mx = Math.round(f.W / 2), my = Math.round(f.H / 2);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { d.line(mx + a * 24, my + b * 17, mx + a * 17, my + b * 17, c); d.line(mx + a * 24, my + b * 17, mx + a * 24, my + b * 10, c); }
+  if (m.exposure) d.textMid(fit(m.exposure, f.W - 20), mx, my + 24, c);
+  const rows = m.quick(), left = f.narrow ? 8 : 25, foot = f.narrow ? f.bottom : f.H - 44, high = rows.length * ROW, top = Math.max(26, Math.min(f.narrow ? my + 40 : my - 5, foot - high)), most = Math.min(150, f.W - left - 26);
   rows.forEach((r, i) => {
-    const Y = top + i * ROW, on = i === m.quickRow;
-    if (Y > f.bottom - 12) return;
-    let X = end;
-    if (r.text) { const t = fit(r.text, 120); d.textEnd(t, end, Y); X = end - measure(t) - 6; }
-    const name = fit(r.name, X - left), nw = measure(name);
-    if (on) { d.rect(X - nw - 3, Y - 2, nw + 6, 12, WHITE); d.text(name, X - nw, Y, BLACK); } else d.text(name, X - nw, Y);
-    laid.zones.push({ id: 'quick-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x: X - nw - 4, y: Y - 5, w: end - X + nw + 8, h: ROW - 1, act: () => { const again = m.quickRow === i; m.chooseQuick(i); if (r.id === 'all' || again && r.run) r.run!(); } });
-    if (r.share !== undefined) {
-      const Z = f.right - METER;
-      meter(d, Z, Y, r.share, false);
-      if (r.set) laid.zones.push({ id: 'meter-' + r.id, label: r.name + ' from least to most', x: Z - 2, y: Y - 5, w: METER + 4, h: ROW - 1, act: () => {}, slide: (sx, _y, again) => { m.chooseQuick(i); r.set!(Math.min(1, Math.max(0, (sx * (METER + 4) - 4) / (METER - 4))), again); m.stirred(); } });
+    const y = top + i * ROW, on = i === m.quickRow, icon = SMALL[r.id], x = left + 19;
+    if (y > foot - 9) return;
+    if (icon) d.icon(icon, left, y - 2);
+    const text = fit(icon ? r.text ?? r.name : r.name + (r.text ? ' ' + r.text : ''), most - (r.share !== undefined ? METER + 10 : 0)), w = measure(text);
+    if (on) { d.rect(x - 3, y - 2, w + 6, 12, WHITE); d.text(text, x, y, BLACK); } else d.text(text, x, y);
+    laid.zones.push({ id: 'quick-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x: left - 3, y: y - 5, w: w + 26, h: ROW - 1, on, act: () => { const again = m.quickRow === i; m.chooseQuick(i); if (r.id === 'all' || again && r.run) r.run!(); } });
+    // The slider stands beside the lit value only: the others are read, not turned.
+    if (on && r.share !== undefined) {
+      const at = x + w + 10;
+      meter(d, at, y, r.share, false);
+      if (r.set) laid.zones.push({ id: 'meter-' + r.id, label: r.name + ' from least to most', x: at - 2, y: y - 5, w: METER + 4, h: ROW - 1, act: () => {}, slide: (sx, _y, again) => { r.set!(Math.min(1, Math.max(0, (sx * (METER + 4) - 4) / (METER - 4))), again); m.stirred(); } });
     }
   });
-  if (m.exposure && !f.narrow) d.text(m.exposure, x + 6, y + h - 14, m.taking ? GREEN : WHITE);
 }
 
 // ---------------------------------------------------------------- look and marks
 
+/** Name and the few facts, all beginning at one line. */
 function facts(d: Dots, e: Engine, f: Frame) {
-  const lines = [e.name(), ...e.facts()];
-  lines.forEach((t, i) => d.textEnd(fit(t, f.edge - 10), f.edge, f.top + i * 13, i ? GREY : WHITE));
+  const lines = [e.name(), ...e.facts()].map(t => fit(t, f.edge - 10)), x = Math.min(f.edge - Math.max(...lines.map(t => measure(t))), f.W - 165);
+  lines.forEach((t, i) => d.text(t, Math.max(6, x), f.top + i * 12, i ? WHITE : GREEN));
 }
 const toDots = (d: Dots, e: Engine, p: readonly number[]): [number, number] => { const c = e.session.camera; return [p[0]! * d.w / c.width, p[1]! * d.h / c.height]; };
+/** Green corners round what is meant. */
+function brackets(d: Dots, x: number, y: number, w: number, h: number, arm: number) {
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { d.line(x + a * w, y + b * h, x + a * (w - arm), y + b * h, GREEN); d.line(x + a * w, y + b * h, x + a * w, y + b * (h - arm), GREEN); }
+}
+/**
+ * The horizon as the ball below draws it: two pieces beside the middle, their ends pointing to the ground. Every point is looked for by
+ * itself, so it is right however low it lies and however wide the lens.
+ */
+function horizon(d: Dots, e: Engine, r: readonly V3[], up: V3, dip: number) {
+  const k = e.focal() / e.session.camera.height * d.h, a = dot(r[0]!, up), b = dot(r[1]!, up), c = -dot(r[2]!, up), n = Math.hypot(a, b), mx = d.w / 2, my = d.h / 2;
+  if (n < .05) return;
+  const [nx, ny] = [a / n, b / n], at = (q: number): [number, number] | null => {
+    let t = -k * c / n; for (let i = 0; i < 12; i++) t = (dip * Math.sqrt(t * t + q * q + k * k) - k * c) / n;
+    return Number.isFinite(t) ? [mx + t * nx - q * ny, my + t * ny + q * nx] : null;
+  };
+  for (const side of [-1, 1]) {
+    for (let q = 42; q <= 105; q++) { const p = at(side * q); if (p) d.dot(p[0], p[1], WHITE); }
+    const end = at(side * 105); if (end) d.line(end[0], end[1], end[0] - 4 * nx, end[1] - 4 * ny, WHITE);
+  }
+}
 function corners(d: Dots, e: Engine) {
   const n = e.nearest(), named = n && e.name() !== 'Two suns' ? e.project(n.position) : null, s = named ? Math.min(d.h * .42, e.size(n!.id) * d.h + 6) : d.h * .3, [x, y] = named ? toDots(d, e, named) : [d.w / 2, d.h / 2];
-  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) { d.line(x + a * s, y + b * s, x + a * (s - 8), y + b * s, WHITE); d.line(x + a * s, y + b * s, x + a * s, y + b * (s - 8), WHITE); }
+  brackets(d, x, y, s, s, 8);
 }
 function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
   const c = e.session.camera, r = e.axes(), x = Math.round(d.w / 2), y = Math.round(d.h / 2), n = e.system && e.nearest(), high = n && n.albedo !== undefined ? e.over(n).height : null;
@@ -382,8 +407,26 @@ function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
     d.text(fit(e.trip ? e.trip.name : say.length(high !== null && high < 1e8 ? high : e.distance()), x - 30), x + 25, y - 3);
   }
   const v = (c.flyVel ?? [0, 0, 0]) as V3;
+  if (n && high !== null && m.mode !== 'orbit') {
+    // The ground falls away from a height: the horizon lies lower than level.
+    const ratio = n.radiusM / (n.radiusM + Math.max(0, high)); if (ratio > .3) horizon(d, e, r, e.up(), -Math.sqrt(1 - ratio * ratio));
+    const climb = e.trip || !len(v) ? 0 : e.speed() * dot(unit(v), e.up());
+    if (Math.abs(climb) > Math.max(1, .02 * e.speed())) { d.icon(climb < 0 ? 'tri-down' : 'tri-up', x + 25, y + 10); d.text(say.speed(Math.abs(climb)), x + 33, y + 9); }
+  }
+  if (m.mode !== 'orbit' || e.trip) aimed(d, m, e);
   if (!e.trip && len(v) > 0 && !e.walking) { const u = unit(v), z = -dot(r[2], u); if (z > .2) { const k = e.focal() / c.height * d.h, px = x + dot(r[0], u) / z * k, py = y + dot(r[1], u) / z * k; d.ring(px, py, 3, GREEN); d.dot(px, py - 5, GREEN); d.dot(px - 5, py, GREEN); d.dot(px + 5, py, GREEN); } }
   if (m.settings.marks >= 2) ball(d, m, e, f, r, v);
+}
+/** The goal of a flight, or what lies ahead of the middle: green brackets, name, distance and how long at this pace. */
+function aimed(d: Dots, m: Digicam, e: Engine) {
+  if (!e.system || m.mode === 'walk') return;
+  const near = e.targets().filter(t => t.at).map(t => ({ t, p: toDots(d, e, t.at!) })), goal = e.trip ? near.find(x => x.t.name === e.trip!.name) : near.filter(x => Math.hypot(x.p[0] - d.w / 2, x.p[1] - d.h / 2) < 40).sort((a, b) => Math.hypot(a.p[0] - d.w / 2, a.p[1] - d.h / 2) - Math.hypot(b.p[0] - d.w / 2, b.p[1] - d.h / 2))[0];
+  if (!goal) return;
+  const { t, p } = goal, s = Math.min(d.h * .4, Math.max(11, e.size(t.id) * d.h + 5)), pace = e.speed(), time = pace > 0 && !e.trip ? t.distance / pace : 0;
+  // So near that its brackets would frame the whole picture: then it needs none.
+  if (s >= d.h * .4) return;
+  brackets(d, p[0], p[1], s, s * .8, Math.min(7, s * .5));
+  const y = p[1] + s * .8 + 6; d.text(t.name, p[0] - s, y, GREEN); d.text(say.length(t.distance) + (time > 0 && time < 1e7 ? '  ' + say.duration(time) : ''), p[0] - s, y + 12);
 }
 /** [sky, sky at the rim, lines in it, ground, ground at the rim, lines in it]. The second set is the brighter ball. */
 const BALLS = [['#1b2730', '#131c23', '#8fa3ad', '#6b5442', '#4c3b2e', '#c9b39d'], ['#2c7bc8', '#1f5896', '#a1ccfa', '#865735', '#5e3b22', '#d2ad92']].map(s => s.map(c => ink(c)));

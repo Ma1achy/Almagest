@@ -188,7 +188,7 @@ export class Engine {
     if (n && this.name() === this.called(n.id)) { out.push(say.length(this.over(n).height) + (n.albedo === undefined ? ' away' : ' up')); return out; }
     if (p.arms >= .5 && !p.mergerActive && p.subjectMode === undefined && this.kind().includes('piral')) out[0] += `, ${Math.round(p.arms)} arms`;
     out.push(say.length(this.distance()) + ' away');
-    if (this.kind() !== 'Star system') out.push('Seed ' + p.seed);
+    if (this.kind() !== 'Star system') out.unshift('Seed ' + p.seed);
     return out;
   }
   /** m/s. */

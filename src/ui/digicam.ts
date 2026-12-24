@@ -720,12 +720,13 @@ export class Digicam {
     if (e.mapped) return ['Map', e.mapSteps()[e.mapStep]!];
     if (this.measure) return ['Measure', ''];
     if (this.page) return [this.page.chosen ? this.page.chosen.size + ' chosen' : '', ''];
-    if (this.mode === 'fly') return ['Fly', e.moving ? say.speed(e.speed()) : say.value(e.session.camera.flySpeed ?? 1.8) + '×'];
+    // Speed and height stand beside the reticle where there is one.
+    if (this.mode === 'fly') return [e.moving ? this.settings.marks ? 'Fly' : say.speed(e.speed()) : 'Fly ' + say.value(e.session.camera.flySpeed ?? 1.8) + '×', this.settings.marks ? '' : say.length(e.distance())];
     if (this.mode === 'walk') return ['Walk', ''];
     if (this.mode === 'time') { const t = e.time(); return ['Time', t.kind === 'none' ? 'Nothing moves here' : t.kind === 'system' ? t.rate : t.text]; }
     if (this.mode === 'light') return ['Light', this.engine!.film.deviceInUse(e.session)];
-    if (this.mode === 'camera') return ['Camera', ''];
-    return [MODES.find(m => m[0] === this.mode)![1], this.mode === 'orbit' ? say.length(e.distance()) : ''];
+    if (this.mode === 'camera') return [this.quick()[this.quickRow]?.name ?? 'Camera', ''];
+    return this.mode === 'orbit' ? [e.name(), say.length(e.distance())] : [MODES.find(m => m[0] === this.mode)![1], ''];
   }
 }
 
