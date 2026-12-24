@@ -73,7 +73,7 @@ node tools/measure/bench.mjs report RESULT.json                                 
 One small commit each, "Hook 1" to "Hook 5" on `exp/bench-2`; the instrument works without them.
 
 1. `app/boot.ts`: loads `measure/live` when the address asks for it.
-2. `dust-volume.ts`: the streaming velocity reads a clock that can be handed in.
+2. Dropped: the session now takes `frameSeconds`, and the runs hand in 1/60 s.
 3. `submit-budget.ts`: passes keep their names after a submission is cut.
 4. Labels on the shader modules that had none.
 5. `VtStats` counts march steps.

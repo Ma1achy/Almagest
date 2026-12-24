@@ -5,7 +5,7 @@ import { galaxyScale } from '@engine/photometric/scene/units';
 import { cameraRotationMatrix, flyBy, mat3ToQuat, type CameraState } from '@engine/rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '@engine/photometric/types';
 import { poses } from '../../tests/body/poses';
-import { cameraAt, editAt, type Move, type Pose, type Scene } from './scenes';
+import { RATE, cameraAt, editAt, type Move, type Pose, type Scene } from './scenes';
 import { pixels, type Drawn, type Subject, type Switch } from './subject';
 
 type V3 = [number, number, number];
@@ -23,8 +23,8 @@ const SWITCHES: Record<string, { what: string; off: Patch }> = {
   'near stars': { what: 'Stars made round the camera', off: { params: { enableCameraStars: false } } },
   planets: { what: 'The star system', off: { bodies: false } },
 };
-/** Every run: noise that stands still, and a screen of usual range, so a picture is 8 bits and the same each time. */
-const FIXED: Partial<ObsState> = { freezeDetectorNoise: true, preferHdrDisplay: false };
+/** Every run: noise that stands still, exposure without a glide (a frame is set against its settled one), and a screen of usual range, so a picture is 8 bits and the same each time. */
+const FIXED: Partial<ObsState> = { freezeDetectorNoise: true, preferHdrDisplay: false, exposureGlide: false };
 const norm = (v: V3): V3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const PC_M = 3.0856775814913673e16;
 
@@ -76,7 +76,12 @@ export class Engine implements Subject {
     }
     throw Error('the scene has no camera');
   }
+  /** The engine takes its speeds from the time between frames. Counted frames are 1/60 s apart however long they take; while a picture settles, time runs. */
+  private step(seconds: number | undefined) { (this.session as { frameSeconds?: number }).frameSeconds = seconds; }
+  /** Settling needs time to pass, also under a stopped clock. */
+  private extraMs = 0; private time() { return performance.now() + this.extraMs; }
   pose(move: Move, i: number, frames: number) {
+    this.step(1 / RATE);
     const s = this.session, { width, height } = s.camera, c = cameraAt(move, i, this.from as never, this.to as never, this.cut as never, frames, this.between as never) as unknown as CameraState;
     const edit = editAt(move, i); if (edit) this.edit(edit === 'there'); else if (move !== 'edit' && this.edited) this.edit(false);
     const key = JSON.stringify(c); if (key === this.posed) return; this.posed = key; // a camera at rest is no edit: the engine may stop drawing
@@ -84,17 +89,17 @@ export class Engine implements Subject {
   }
   private edit(there: boolean) { const e = this.scene.edit, back = (keys: object | undefined, from: object) => Object.fromEntries(Object.keys(keys ?? {}).map(k => [k, (from as Record<string, unknown>)[k]])); this.edited = there;
     if (e.params) this.session.setParams((there ? e.params : back(e.params, this.base!.params)) as never); if (e.obs) this.session.setObs((there ? e.obs : back(e.obs, this.base!.obs)) as never); }
-  draw(): Drawn { const s = this.session; if (!s.renderer.ready) throw Error(`the renderer stopped: ${s.renderer.gpu.lastError}`); const wanted = s.wantsFrame(performance.now()); return s.frame(performance.now()) ? 'drawn' : wanted ? 'busy' : 'nothing to draw'; }
+  draw(): Drawn { const s = this.session; if (!s.renderer.ready) throw Error(`the renderer stopped: ${s.renderer.gpu.lastError}`); const wanted = s.wantsFrame(this.time()); return s.frame(this.time()) ? 'drawn' : wanted ? 'busy' : 'nothing to draw'; }
   picture() { return pixels(this.canvas); }
   async settle(maxMs: number): Promise<number | null> {
-    const s = this.session, real = Date.now(), ready = () => (globalThis as { __vtReady?: boolean }).__vtReady !== false && (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady !== false && s.telemetry?.dustAccumulating !== true && !s.wantsFrame(performance.now()); let quiet = 0; s.markDirty();
-    while (Date.now() - real < maxMs) { this.draw(); await this.device.queue.onSubmittedWorkDone(); await new Promise(r => setTimeout(r, 0)); if (!ready()) quiet = 0; else if (++quiet > 5) return Date.now() - real; }
+    const s = this.session, real = Date.now(), ready = () => (globalThis as { __vtReady?: boolean }).__vtReady !== false && (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady !== false && s.telemetry?.dustAccumulating !== true && !s.wantsFrame(this.time()); let quiet = 0; this.step(undefined); s.markDirty();
+    while (Date.now() - real < maxMs) { this.extraMs += 1000 / RATE; this.draw(); await this.device.queue.onSubmittedWorkDone(); await new Promise(r => setTimeout(r, 0)); if (!ready()) quiet = 0; else if (++quiet > 5) return Date.now() - real; }
     return null;
   }
   async reference() {
     await this.settle(120000); const s = this.session;
     // One frame of all samples: it does not depend on what was drawn before.
-    for (let k = 0; k < 500; k++) { if (s.frame(performance.now(), true)) { const p = await pixels(this.canvas); await this.device.queue.onSubmittedWorkDone(); return p; } await this.device.queue.onSubmittedWorkDone(); await new Promise(r => setTimeout(r, 10)); }
+    for (let k = 0; k < 500; k++) { if (s.frame(this.time(), true)) { const p = await pixels(this.canvas); await this.device.queue.onSubmittedWorkDone(); return p; } await this.device.queue.onSubmittedWorkDone(); await new Promise(r => setTimeout(r, 10)); }
     throw Error('no settled frame: the queue stayed busy');
   }
   switches(): Switch[] { return Object.entries(SWITCHES).filter(([n]) => n !== 'planets' || this.scene?.bodies).map(([name, { what }]) => ({ name, what })); }
