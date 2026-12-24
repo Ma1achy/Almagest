@@ -31,7 +31,7 @@ const engine = {
   setPose: () => { done.push('pose'); asked = true; }, edit: () => { asked = true; }, setProfiling: () => {}, memory: () => null, resetPeak: () => {},
   frame: () => { drawing = `${scene}/${optics}/${area > 640 * 400 ? 'native' : 'dpr1'}`; if (drawing === card.dies && !card.late) card.ok = false; const rendered = asked && card.ok; if (rendered) asked = false;
     return {wanted: rendered, rendered, detectorOnly: false, cpuMs: 1, renderCpuMs: 1, activeSplats: null, refining: false, ...rendered && {done: Promise.resolve()}}; },
-  askAgain: () => { card.asked.push(performance.now()); if (card.asked.length >= card.comesBackAfter) { card.ok = true; card.dies = ''; } },
+  askAgain: () => { card.asked.push(performance.now()); if (card.asked.length >= card.comesBackAfter) { card.ok = true; card.dies = ''; } return true; },
   quality: () => ({qualityTier: null, settings: {}}), boot: () => ({firstFrameMs: null, settledMs: null}),
 } as BenchEngine<number>;
 
@@ -90,6 +90,8 @@ describe('the benchmark on a page', () => {
     // The new page gets no card either.
     await install();
     expect(ui.running.text).toBe('Going on after a reload');
+    // The page's own reload asks for this (app/boot.ts): the wait counts as running.
+    expect((globalThis as any).__galaxyBenchmark.running).toBe(true); // eslint-disable-line @typescript-eslint/no-explicit-any
     await wait(() => ui.fault);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(ui.fault.text).toBe('Chrome has given up the graphics card. Close Chrome fully, all windows, and open it again.');

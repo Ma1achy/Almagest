@@ -353,12 +353,13 @@ export class GpuContext {
     await Promise.race([run, patience]);
   }
 
-  /** Asks once more for a device after this page has given up asking. Without a device only. */
-  askAgain() {
-    if (this.phase !== 'failed' || this.lease) return;
+  /** Asks once more for a device after this page has given up asking. Whether it does: not while it still asks or has one. */
+  askAgain(): boolean {
+    if (this.phase !== 'failed' || this.lease) return false;
     this.failures = 0;
     this.phase = 'reconnecting';
     if (!this.paused) void this.connect();
+    return true;
   }
 
   private reload() { if (!this.onAdapterGone?.(true)) globalThis.location?.reload(); }

@@ -99,8 +99,8 @@ export interface BenchEngine<Pose = unknown> {
   edit(kind: 'model' | 'detector', apply: boolean): void;
   frame(now: number): EngineFrame;
   setProfiling(on: boolean): void;
-  /** Ask the browser for a graphics device once more, after the app itself has given up asking. */
-  askAgain?(): void;
+  /** Ask the browser for a graphics device once more. False while the app itself still asks: that is no new try. */
+  askAgain?(): boolean;
   readonly timestampQuery: boolean;
   memory(): {liveBytes: number; peakBytes: number} | null;
   resetPeak(): void;
@@ -328,7 +328,7 @@ export class BenchmarkRunner {
       // Refused: ask again after ever longer waits. Only then does a new page help (WebKit never answers this one again).
       if (gone && this.engine.askAgain && asked < ASK_AGAIN_MS.length) {
         gone = false;
-        if (this.host.now() - since > ASK_AGAIN_MS[asked]!) { asked++; since = this.host.now(); this.engine.askAgain(); }
+        if (this.host.now() - since > ASK_AGAIN_MS[asked]!) { if (this.engine.askAgain()) { asked++; since = this.host.now(); } }
       } else if (gone && asked && this.host.now() - since < ASK_AGAIN_MS[0]!) gone = false;
       if (gone || this.host.now() - start > wait) {
         const reason = gone ? 'the browser refuses a new graphics adapter on this page'

@@ -211,14 +211,17 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     const reason = saved.reloads > MAX_RELOADS ? `stopped after ${saved.reloads} page reloads` : undefined;
     // Let the fresh page connect its device first, so startup is not logged as a loss.
     const start = performance.now();
+    // It counts as running from here on: until it has ended, the page reloads only when the benchmark says so (app/boot.ts).
+    state.running = true;
+    const go = (reason?: string) => { state.running = false; void begin(saved.suite, saved, reason); };
     show('Going on after a reload', 0);
     let asked = 0, since = start;
     const ready = () => {
       const now = performance.now();
-      if (session.renderer.gpu.phase === 'failed' && asked < ASK_AGAIN_MS.length && now - since > ASK_AGAIN_MS[asked]!) { asked++; since = now; engine.askAgain(); }
-      if (session.renderer.ready || cancelled) void begin(saved.suite, saved, reason);
+      if (!session.renderer.ready && asked < ASK_AGAIN_MS.length && now - since > ASK_AGAIN_MS[asked]! && engine.askAgain()) { asked++; since = now; }
+      if (session.renderer.ready || cancelled) go(reason);
       // Drawing on without a device would only end in the next reload.
-      else if (now - start > DEVICE_MS) void begin(saved.suite, saved, gaveUp(navigator.userAgent));
+      else if (now - start > DEVICE_MS) go(gaveUp(navigator.userAgent));
       else requestAnimationFrame(ready);
     };
     requestAnimationFrame(ready);
