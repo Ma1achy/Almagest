@@ -1,3 +1,4 @@
+import { heard } from '../../core/spawn';
 import type { Progress } from '../../progress';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../generated/abi';
 import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../generated/config';
@@ -413,10 +414,10 @@ export class GpuContext {
       if (mine()) this.fail(event.error instanceof GPUOutOfMemoryError ? new MemoryPressure('GPU allocation') : new Refused('', event.error.message));
     });
     const lease = this.take(device);
-    void device.lost.then(info => {
+    heard(device.lost.then(info => {
       // Ours is let go first (release), so only a loss from outside arrives here.
       if (mine()) this.fail(new DeviceLoss(info.reason, info.message));
-    });
+    }), 'A lost graphics device could not be dealt with');
     return lease;
   }
 
@@ -455,8 +456,8 @@ export class GpuContext {
     console.warn('[Almagest GPU]', `Set up again on the same device: ${why}`);
     const lease = this.take(device), wait = 250 * 2 ** Math.max(0, this.failures - 1);
     this.onChange();
-    if (!this.failures) void this.buildOn(lease);
-    else this.timer = setTimeout(() => { this.timer = undefined; if (this.lease === lease) void this.buildOn(lease); }, wait);
+    if (!this.failures) heard(this.buildOn(lease), 'Setting the graphics up ended in an error');
+    else this.timer = setTimeout(() => { this.timer = undefined; if (this.lease === lease) heard(this.buildOn(lease), 'Setting the graphics up ended in an error'); }, wait);
   }
 
   // ---------------------------------------------------------------- what went wrong
@@ -596,7 +597,7 @@ export class GpuContext {
       if (this.phase !== 'failed') return;
       this.fault = undefined;
       this.failures = 0;
-      if (device) { this.phase = 'starting'; this.tell('recovering', 'Setting the graphics up again.'); void this.buildOn(this.take(device)); return; }
+      if (device) { this.phase = 'starting'; this.tell('recovering', 'Setting the graphics up again.'); heard(this.buildOn(this.take(device)), 'Setting the graphics up ended in an error'); return; }
       this.phase = 'reconnecting';
       this.tell('recovering', 'Asking for a graphics device.');
       if (!this.paused) this.ask();

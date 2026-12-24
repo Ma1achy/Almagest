@@ -2,6 +2,7 @@
  * The drawn stage: takes the finished picture and puts the same scene on paper by hand (docs/drawn-modes.md). It is made when a drawn mode is first chosen.
  * Without one nothing here runs, and the picture goes straight to the canvas as before.
  */
+import { spawn } from '../../core/spawn';
 import common from '../../shaders/photometric/drawn/common.wgsl?raw';
 import cellsWgsl from '../../shaders/photometric/drawn/cells.wgsl?raw';
 import marksWgsl from '../../shaders/photometric/drawn/marks.wgsl?raw';
@@ -97,9 +98,8 @@ export class DrawnStage {
   /** Asks for this galaxy's anchors if they are not here. True when there is something to draw with; an old galaxy's marks serve until the new ones come. */
   prepare(key: string, params: ProceduralGalaxyParams, s: DrawnSettings, format: GPUTextureFormat): boolean { this.want(key, params); return this.ready(s, format); }
   private want(key: string, params: ProceduralGalaxyParams) {
-    if (key === this.asked || !this.art) return; this.asked = key; this.worker?.terminate(); const w = this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    if (key === this.asked || !this.art) return; this.asked = key; this.worker?.terminate(); const w: Worker = this.worker = spawn('drawn anchors', () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), () => { this.failed = true; w.terminate(); });
     w.onmessage = ({ data }: MessageEvent<{ key: string; scene: DrawnScene }>) => { if (data.key !== this.asked || this.gone) return; w.terminate(); this.worker = undefined; this.take(data.key, data.scene); };
-    w.onerror = e => { e.preventDefault(); console.warn('Drawn modes: anchors failed.', e.message); this.failed = true; w.terminate(); };
     w.postMessage({ key, params: structuredClone(params), count: DRAWN.anchors, dots: this.art.count[0], stars: this.art.count[1] } satisfies AnchorRequest);
   }
   /** Anchors onto the card. */

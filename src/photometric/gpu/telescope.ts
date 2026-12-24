@@ -1,3 +1,4 @@
+import { heard, noteFault } from '../../core/spawn';
 import type { Lease } from './context';
 import { computePipeline } from './pipelines';
 import { ghostPupil } from '../observe/artefacts';
@@ -839,7 +840,9 @@ export class TelescopePass {
     }), wings = wingsPipes(this.device), wanted = this.wings && !this.layers && !wings.has(this.packed);
     if (!list.length && !wanted || this.failed) return false;
     this.making = true;
-    void Promise.all([pipes.make(list), wanted && wings.make(this.packed)]).catch(() => { this.failed = true; }).then(() => { this.making = false; this.onPlan?.(); });
+    // Refused, they are made on the spot by the frame that draws with them.
+    heard(Promise.all([pipes.make(list), wanted && wings.make(this.packed)]).catch((e: unknown) => { this.failed = true; noteFault('Shaders of the telescope could not be made ahead', String(e)); })
+      .then(() => { this.making = false; this.onPlan?.(); }), 'The picture could not go on once the telescope\'s shaders were made');
     return true;
   }
   private failed = false;

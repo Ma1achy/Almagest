@@ -1,6 +1,6 @@
 // A failure off the page's thread: the work comes back, is tried again a few times, and the reason is kept.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { answering, spawn, workerFaults } from '../../src/core/spawn';
+import { answering, heard, spawn, workerFaults } from '../../src/core/spawn';
 import { defaultCamera } from '../../src/core/camera';
 import { STORE } from '../../src/photometric/body/land/cube';
 import type { Page } from '../../src/photometric/body/land/page';
@@ -21,6 +21,12 @@ it('hands every failure of a worker to its owner, with the reason kept', () => {
   w.onerror!({ type: 'error', message: 'no memory', preventDefault: stop } as never); w.onmessageerror!({ type: 'messageerror', preventDefault: stop } as never); w.onerror!({ type: 'error', preventDefault: stop } as never);
   expect(heard).toEqual(['no memory', 'an answer that cannot be read', 'the script did not start']); expect(stop).toHaveBeenCalledTimes(3);
   expect(workerFaults).toEqual(heard.map(h => `Worker 'test': ${h}`));
+});
+it('says the failure of work that nobody waits for, once, and nothing of work that was called off', async () => {
+  heard(Promise.reject(new Error('no room')), 'The test\'s work failed'); heard(Promise.reject(new Error('no room')), 'The test\'s work failed');
+  heard(Promise.reject(new DOMException('Graphics device changed', 'AbortError')), 'Called off'); heard(Promise.resolve(1), 'Fine');
+  await Promise.resolve(); await Promise.resolve();
+  expect(workerFaults).toHaveLength(1); expect(workerFaults[0]).toContain('The test\'s work failed\nError: no room');
 });
 it('lets an error after a wait inside a worker out as an error', async () => {
   vi.useFakeTimers();

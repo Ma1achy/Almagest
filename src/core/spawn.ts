@@ -22,3 +22,10 @@ export function spawn(name: string, make: () => Worker, failed: (why: string) =>
 }
 /** On the worker's side, for work that waits: what it throws reaches the page's handler, which a rejected promise does not. */
 export const answering = <E>(work: (event: E) => Promise<void>) => (event: E): void => { work(event).catch((error: unknown) => { setTimeout(() => { throw error; }); }); };
+/** For work that nobody waits for: its failure is said by name, once. Work that was called off is no failure. */
+export function heard(work: Promise<unknown>, what: string): void {
+  work.catch((error: unknown) => {
+    if (error instanceof Error && error.name === 'AbortError') return;
+    noteFault(what, error instanceof Error ? error.stack ?? error.message : String(error));
+  });
+}

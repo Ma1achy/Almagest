@@ -62,7 +62,7 @@ export class Files {
       const r = await this.get(url, { signal: stop.signal, credentials: 'same-origin' });
       if (!r.ok || /html/.test(r.headers.get('content-type') ?? '')) throw new Error(`Answer ${r.status}`);
       // The browser would not keep it: it comes once, when the module is asked for.
-      if (/no-store/.test(r.headers.get('cache-control') ?? '') || !r.body) { void r.body?.cancel(); return; }
+      if (/no-store/.test(r.headers.get('cache-control') ?? '') || !r.body) { r.body?.cancel().catch(() => { /* It is not wanted in any case. */ }); return; }
       const from = r.body.getReader();
       for (let n = 0; ;) { const { done, value } = await from.read(); if (done) return; alive(); count(n += value.length); }
     } finally { clearTimeout(timer); }
