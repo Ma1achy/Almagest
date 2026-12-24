@@ -95,7 +95,11 @@ Until somebody owns a field it answers for a flat, dry, mild, grey world (`src/e
 
 ## 7. Scenes and tests
 
-`scenes.ts`: at least one near, one at the distance where the levels change, one far. They stand on a level `site`, z up. With them your kind gets for nothing: its row is whole and the same twice; levels get better; every corner at every level is a number, inside `reachM`, with a normal of length 1; jobs give the same twice; placing does not depend on order.
+`scenes.ts`: at least one near, one at the distance where the levels change, one far. They stand on a level `site`, z up.
+
+Before you write them, choose the pictures your kind is to match: the best that exist of it, still or film, from the earlier makers. Name them in the scene (`like: ['name in the list']`) and repeat their view: the same eye, opening and height of the sun, so that both can lie side by side. A thing that moves is held beside a film. If there is no earlier picture of your kind, say so in your report and name a photograph of the real thing.
+
+With the scenes your kind gets for nothing: its row is whole and the same twice; levels get better; every corner at every level is a number, inside `reachM`, with a normal of length 1; jobs give the same twice; placing does not depend on order.
 
 ```sh
 npm run typecheck
@@ -107,7 +111,7 @@ Add your own tests for your own laws beside them (`tests/unit/kinds/<id>.test.ts
 
 ## 8. When it is finished
 
-The free tests pass. It draws at level 0 with nothing ready. Off leaves the picture identical. No colour, light, sky or noise of its own. A picture OLD (the offline maker) left and NEW (engine) right for each scene, and three bands shown or named as missing.
+The free tests pass. The engine's own picture of each scene, from the graphics chip, holds beside the picture it names in `like`: at the same kind of view nothing that was there is missing or worse. It draws at level 0 with nothing ready. Off leaves the picture identical. No colour, light, sky or noise of its own. That is judged by eye on a pair for each scene, OLD (the earlier picture) left and NEW (the engine) right, written on the picture, and three bands shown or named as missing.
 
 ## What the plants showed
 
