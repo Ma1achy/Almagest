@@ -1,5 +1,8 @@
 import { UniverseClock } from '../universe/clock';
-import { MergerTimeline, STAGE_SECONDS } from '../photometric/sim/merger-time';
+import { isDisplaced, RING_LAST_MYR, RING_MYR } from '../photometric/scene/displaced';
+import { GROUP_MYR, isGroup } from '../photometric/scene/galaxy-spec';
+import { GROUP_LAST_MYR } from '../photometric/sim/group-sim';
+import { MergerTimeline, MyrTimeline, STAGE_SECONDS } from '../photometric/sim/merger-time';
 import { filmDevice } from '../photometric/film/device';
 import { setFocalLength, optics } from '../core/optical-zoom';
 import { installIdeal, installLook } from '../graph/observe';
@@ -168,6 +171,7 @@ export class RendererSession {
   /** The universe's time (docs/clock.md). Only a playing timeline moves it yet. */
   readonly clock = new UniverseClock();
   readonly merger = new MergerTimeline();
+  private readonly myr = new MyrTimeline();
   lastTelemetry: FrameTelemetry | null = null;
   private bootTimes?: {firstFrameMs: number | null; settledMs: number | null};
   private adaptUntil = 0;
@@ -400,10 +404,10 @@ export class RendererSession {
     return true;
   }
 
-  /** Has a merger or a time-delay lens, so the dynamical epoch slider means something. */
+  /** Has a merger, a group, a ring on its way out or a time-delay lens, so that time can be played. */
   hasTimeline(): boolean {
     return (
-      isDynamicalMergerEnabled(this.params) ||
+      isDynamicalMergerEnabled(this.params) || isGroup(this.params) || (isDisplaced(this.params) && (this.params.collisionalRing ?? 0) > 0) ||
       (Boolean(this.obs.enableLensing) && this.obs.lensMode === 'quasar_cross')
     );
   }
@@ -590,9 +594,12 @@ export class RendererSession {
     if (this.timelinePlaying) {
       const from = this.clock.now;
       this.clock.pass(dtSec, TIMELINE_PACE * STAGE_SECONDS);
-      params.mTime = this.merger.play(from, this.clock.now, params.mTime ?? MERGER_DEFAULT_MTIME);
+      const group = isGroup(params), ring = !group && isDisplaced(params) && (params.collisionalRing ?? 0) > 0;
+      if (group) params.groupTimeMyr = this.myr.play(from, this.clock.now, params.groupTimeMyr ?? GROUP_MYR, GROUP_LAST_MYR);
+      else if (ring) params.encounterMyr = this.myr.play(from, this.clock.now, params.encounterMyr ?? RING_MYR, RING_LAST_MYR);
+      else params.mTime = this.merger.play(from, this.clock.now, params.mTime ?? MERGER_DEFAULT_MTIME);
       timelineMoved = true;
-      if (isDynamicalMergerEnabled(params)) {
+      if (group || ring || isDynamicalMergerEnabled(params)) {
         this.markScrubDirty();
       } else {
         this.dirty = true;

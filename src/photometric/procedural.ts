@@ -17,6 +17,8 @@ import { STREAM_PHOTO_FGSTARS } from '../core/streams';
 import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-photometric';
 import { collideDust, deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
 import { buildGalaxyScene, sceneDustBudget } from './scene/galaxy-spec';
+import { galaxyScale } from './scene/units';
+import { unevenAt } from './physics/gas/uneven';
 import { impliedPhotons } from './physics/gas/ionisation';
 import { smoothstep01 } from './subsystems/galaxy-field';
 import { stellarLight, sfActivityOf } from './scene/populations';
@@ -24,7 +26,9 @@ import { youngGroups } from './physics/young-stars';
 import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
-import { vtPlace, type VtPlace } from './volume/placement';
+import { VT_IDENTITY, vtPlace, type VtPlace } from './volume/placement';
+import { CARRY_MOST, carriedGas, type CarriedField } from './volume/carried';
+import { youngSources } from './volume/young-map';
 import { lightByAge } from './physics/stellar-ages';
 import {
   buildGalaxyStructureContext,
@@ -85,7 +89,9 @@ export interface GeneratedSplatBuffers {
   count: number;
   structureCtx: GalaxyStructureContext;
   /** A composed scene's galaxies and where each sits (the brick tree's components). */
-  galaxies?: { ctx: GalaxyStructureContext; place: VtPlace }[];
+  galaxies?: { ctx: GalaxyStructureContext; place: VtPlace; carried?: CarriedField }[];
+  /** Placed parts a tide has torn: that gas and those stars, laid down where they are now (volume/carried.ts). */
+  carried?: { ctx: GalaxyStructureContext; field: CarriedField };
   resolvedStarLum1e6LsunR: number;
   /** Line light and starlight handed from packets to the regions that have front maps (structureCtx.hii). */
   mappedLineLum1e6LsunR: number;
@@ -147,12 +153,61 @@ export interface GalaxyEmitOverrides {
   readonly foregroundLum1e6LsunR?: number;
   /** Galaxy-wide SFR enhancement for the young (H II + OB) populations; 1 = isolated. */
   readonly starburstGain?: number;
+  /** Bricks of carried gas (volume/carried.ts) this galaxy may take: its share of the scene's. */
+  readonly carried?: number;
 }
 
 /** The stars' rows by age go with every context: one that comes back from a worker has lost its gas profiles' methods. */
 function withLight(ctx: GalaxyStructureContext): GalaxyStructureContext {
   ctx.lightAges ??= lightByAge(ctx);
   return ctx;
+}
+
+/**
+ * An uneven disc's births and points: moved with their disc's centre and layer, brighter or fainter with the gas they are born from,
+ * their light in all unchanged. The arms they lie on have their own pitch already.
+ */
+function unevenPoints(ctx: GalaxyStructureContext, writer: SplatBufferWriter): void {
+  const t = ctx.uneven!, place = (c: { x: number; y: number; z: number }) => { const u = unevenAt(t, c.x, c.y); return { ...u, x: c.x + u.shift[0], y: c.y + u.shift[1], z: c.z + u.height }; };
+  const before = new Map<number, [number, number]>(), moved: [number, number, number][] = [];
+  for (let i = 0; i < writer.count; i++) {
+    const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = writer.words[o + Word.meta]!, part = metaComponent(meta), kind = metaArchetype(meta);
+    if (part === SplatComponent.BULGE || part === SplatComponent.HALO || part === SplatComponent.FOREGROUND_STAR) continue;
+    const u = place({ x: writer.buf[o]!, y: writer.buf[o + 1]!, z: writer.buf[o + 2]! });
+    writer.buf[o] = u.x; writer.buf[o + 1] = u.y;
+    if (part !== SplatComponent.CLUMP || kind === VolumeKind.STELLAR) continue;
+    writer.buf[o + 2] = u.z;
+    const x = writer.buf[o + Word.log_amp]!, light = x > 20 ? x : Math.log1p(Math.exp(x)), sum = before.get(kind) ?? [0, 0];
+    sum[0] += light; sum[1] += light * u.births; before.set(kind, sum); moved.push([o, kind, light * u.births]);
+  }
+  for (const [o, kind, light] of moved) { const [was, now] = before.get(kind)!, l = light * (now ? was / now : 1); writer.buf[o + Word.log_amp] = l > 20 ? l : Math.log(Math.expm1(Math.max(l, 1e-9))); }
+  for (const rows of [ctx.young]) if (rows) {
+    const sum = [0, 0];
+    for (let i = 0; i < rows.length; i += 5) { const u = place({ x: rows[i]!, y: rows[i + 1]!, z: 0 }); rows[i] = u.x; rows[i + 1] = u.y; for (const c of [0, 1]) sum[c]! += rows[i + 3 + c]! *= u.births; }
+    for (let i = 0; i < rows.length; i += 5) for (const c of [0, 1]) rows[i + 3 + c]! /= sum[c] || 1;
+  }
+  const all = ctx.hii?.clusters ?? [], q = all.reduce((s, c) => s + c.q, 0), kept = all.map(c => { const u = place({ x: c.centre[0], y: c.centre[1], z: c.centre[2] }); return u; }), sumQ = all.reduce((s, c, i) => s + c.q * kept[i]!.births, 0);
+  const mass = all.reduce((s, c) => s + c.massMsun, 0), sumM = all.reduce((s, c, i) => s + c.massMsun * kept[i]!.births, 0), gathers = new Set<object>();
+  all.forEach((c, i) => {
+    const u = kept[i]!, k = u.births * (sumQ ? q / sumQ : 1), m = u.births * (sumM ? mass / sumM : 1), d = [u.x - c.centre[0], u.y - c.centre[1], u.z - c.centre[2]] as const;
+    c.centre = [u.x, u.y, u.z]; c.cloudAt = [c.cloudAt[0] + d[0], c.cloudAt[1] + d[1], c.cloudAt[2] + d[2]];
+    c.q *= k; c.massMsun *= m;
+    for (const other of c.others) { other.centre = [other.centre[0] + d[0], other.centre[1] + d[1], other.centre[2] + d[2]]; other.massMsun *= m; }
+    if (c.gather && !gathers.has(c.gather)) { gathers.add(c.gather); c.gather.at = [c.gather.at[0] + d[0], c.gather.at[1] + d[1], c.gather.at[2] + d[2]]; }
+  });
+  for (const s of ctx.remnants?.shells ?? []) { const u = place({ x: s.centre[0], y: s.centre[1], z: s.centre[2] }); s.centre = [u.x, u.y, u.z]; }
+  for (const a of ctx.anchors) if (a.kind) Object.assign(a, (({ x, y, z }) => ({ x, y, z }))(place(a)));
+}
+
+/**
+ * A galaxy as the octree takes it. One without gas gets the tables of a trace of gas, for the frame, the heights and the
+ * starlight table that hang on them, and is marked: the tree then holds no gas for it, and its stars are drawn like any other's.
+ */
+export function withFrame(ctx: GalaxyStructureContext): GalaxyStructureContext {
+  if (ctx.gas) return withLight(ctx);
+  const params = { ...ctx.params, gasFraction: 1e-7, collisionalRing: 0, polarRing: 0, ramPressure: 0, kpcPerUnit: galaxyScale(ctx.params) };
+  const { gas } = buildGalaxyStructureContext(params, true);
+  return { ...withLight(ctx), params, gas, gasFree: true };
 }
 
 /**
@@ -168,7 +223,8 @@ export function generateProceduralSplats(
 ): GeneratedSplatBuffers {
   const scene = buildGalaxyScene(params);
   if (scene.galaxies.length === 1 && scene.galaxies[0]!.map === null) {
-    return generateGalaxySplats(params, options);
+    const only = generateGalaxySplats(params, options), ctx = only.structureCtx;
+    return ctx.gas || (params.subjectMode ?? 'galaxy') !== 'galaxy' ? only : { ...only, galaxies: [{ ctx: withFrame(ctx), place: VT_IDENTITY }] };
   }
   const parts = scene.galaxies.map(({ spec, map }) =>
     emitPlacedGalaxy(spec.params, map, emissionSettings(params, scene, spec.params), options));
@@ -180,9 +236,11 @@ export function emissionSettings(params: ProceduralGalaxyParams,
   return {
     exactBudgetMode: Math.max(0, Math.round(params.nStellar)) <= 1800,
     starburstGain: scene.starburstGain,
+    // While a control or the timeline moves, the scene comes small (camera-starfield.ts isScrub): so do the bricks, and in a fifth of the time.
+    carried: Math.floor((params.nStellar <= 3500 ? CARRY_MOST / 6 : CARRY_MOST) / Math.max(1, scene.galaxies.filter(g => g.map?.kind === 'tidal').length)),
     foregroundLum1e6LsunR: params.intrinsicLum1e6LsunR,
     // Interacting specs already carry their share of the scene dust floor.
-    dustBudget: scene.dynamics || params.placements?.length ? child.nDustEmit : undefined,
+    dustBudget: scene.dynamics || params.placements?.length || scene.galaxies.length > 1 || scene.galaxies[0]!.map ? child.nDustEmit : undefined,
   };
 }
 
@@ -193,9 +251,14 @@ export function emitPlacedGalaxy(params: ProceduralGalaxyParams,
   settings: GalaxyEmitOverrides, options?: ProceduralGenerationOptions) {
   const part = generateGalaxySplats(params, options, settings);
   if (!map) return part;
+  // Interacting specs emit without an equilibrium; the tree gets the progenitor's own disc, and what the tide made of it.
+  const place = vtPlace(map), own = map.kind === 'tidal' ? withLight(part.structureCtx.gas ? part.structureCtx : buildGalaxyStructureContext(params, true)) : undefined;
+  const field = own && carriedGas(own, map, place, settings.carried);
+  // The young stars' map goes with the disc, so it is made before they are moved.
+  if (own && field) own.young ??= youngSources(part.splats, part.count, 0, 1, VT_IDENTITY);
   const flowDisturbance = new Float32Array(part.count);
   deformSplatRange(part.splats, new Uint32Array(part.splats.buffer), 0, part.count, map, flowDisturbance);
-  return { ...part, flowDisturbance };
+  return { ...part, flowDisturbance, ...own && field && { carried: { ctx: own, field } } };
 }
 
 export function assembleScene(
@@ -263,8 +326,9 @@ export function assembleScene(
     // placement. Interacting specs emit without an equilibrium (their packets
     // carried the scene's dust); the tree gets the progenitor's own disc.
     galaxies: scene.galaxies.map((g, i) => {
-      const own = parts[i]!.structureCtx;
-      return { ctx: withLight(own.gas ? own : buildGalaxyStructureContext(g.spec.params, true)), place: vtPlace(g.map) };
+      const own = parts[i]!.structureCtx, torn = parts[i]!.carried;
+      if (torn) return { ctx: torn.ctx, place: vtPlace(g.map), carried: torn.field };
+      return { ctx: withFrame(own.gas ? own : buildGalaxyStructureContext(g.spec.params, true)), place: vtPlace(g.map) };
     }),
     resolvedStarLum1e6LsunR: resolved,
     mappedLineLum1e6LsunR: mapped,
@@ -634,6 +698,7 @@ export function generateGalaxySplats(
     }
   }
 
+  if (ctx.uneven) unevenPoints(ctx, writer);
   const finalCount = writer.count;
   const splats = writer.buf.subarray(
     0,

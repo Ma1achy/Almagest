@@ -329,7 +329,7 @@ function discFrameInOrbitBasis(
  * Evaluate exact 3-component analytical gravitational acceleration `-grad Phi_g(x - c_g)`
  * (Plummer-Hernquist bulge + 3D flattened Miyamoto-Nagai disc + truncated finite-mass Hernquist DM halo).
  */
-function accelFromGalaxy3D(
+export function accelFromGalaxy3D(
   g: MergerGalFrame,
   dx: number,
   dy: number,
@@ -381,7 +381,7 @@ function accelFromGalaxy3D(
 }
 
 /** Exact midplane circular speed `v_c(R) = sqrt(R * |a_R(R, z'=0)|)` matching `accelFromGalaxy3D` to machine precision. */
-function circularSpeed3D(g: MergerGalFrame, r: number, haloShare = 1.0): number {
+export function circularSpeed3D(g: MergerGalFrame, r: number, haloShare = 1.0): number {
   const rSafe = Math.max(r, 0.015);
   const dx = rSafe * g.e1[0];
   const dy = rSafe * g.e1[1];

@@ -8,6 +8,8 @@ import { computePipeline, perDevice } from '../gpu/pipelines';
 import { createGasMapBuilder } from '../physics/dust/gas-compute';
 import { GAS_MAP_R, GAS_PARAM_VEC4, hydrogenPerDust, prepareGasMaps } from '../physics/dust/gas-maps';
 import { evalYoungMidplaneZ } from '../subsystems/galaxy-field';
+import { unevenBounds } from '../physics/gas/uneven';
+import { unevenGasPipe, unevenRows } from './uneven-gpu';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 
@@ -124,8 +126,20 @@ export class VtGasMaps {
       out.layers.push({ kept: prep.kept, params: prep.params, hydrogen: hydrogenPerDust(c.gas, prep.rMin, prep.lnSpan), clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane });
       device.queue.writeBuffer(params, layer * GAS_PARAM_VEC4 * 16, prep.params);
       const g = build(c.gas, c.ctx, n);
+      const uneven = c.ctx.uneven && { pipe: await unevenGasPipe(device), made: [unevenRows(c.ctx.uneven), Float32Array.from(prep.rows.flatMap(q => [q.r / c.gas.tables.kpcPerUnit, q.offset, 0, 0]))].map(data => {
+        const b = device.createBuffer({ label: 'uneven', size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        device.queue.writeBuffer(b, 0, data);
+        return b;
+      }) };
       const enc = device.createCommandEncoder();
-      for (const [a, src] of [[2 * layer, g.map], [2 * layer + 1, g.aux]] as const) {
+      if (uneven) {
+        const p = enc.beginComputePass();
+        p.setPipeline(uneven.pipe);
+        p.setBindGroup(0, device.createBindGroup({ layout: uneven.pipe.getBindGroupLayout(0), entries: [g.map.createView(), g.aux.createView(), view(0, 2 * layer), view(0, 2 * layer + 1),
+          ...uneven.made.map(buffer => ({ buffer }))].map((resource, binding) => ({ binding, resource })) }));
+        p.dispatchWorkgroups(n);
+        p.end();
+      } else for (const [a, src] of [[2 * layer, g.map], [2 * layer + 1, g.aux]] as const) {
         const p = enc.beginComputePass();
         p.setPipeline(copy);
         p.setBindGroup(0, device.createBindGroup({ layout: copy.getBindGroupLayout(0), entries: [
@@ -145,6 +159,7 @@ export class VtGasMaps {
       }
       device.queue.submit([enc.finish()]);
       g.destroy();
+      uneven?.made.forEach(b => b.destroy());
     }
     if (spanBounds) {
       out.bounds = device.createBuffer({ label: 'vt gas bounds', size: layers * 1024 * 32, usage: GPUBufferUsage.STORAGE });
@@ -182,6 +197,7 @@ export function vtMidplaneRows(gas: { tables: { kpcPerUnit: number } }, ctx: Par
       const z = evalYoungMidplaneZ(ctx, row.r / gas.tables.kpcPerUnit, 2 * Math.PI * (j + .5) / nPhi + row.offset);
       lo = Math.min(lo, z); hi = Math.max(hi, z);
     }
+    if (ctx.uneven) { const r = row.r / gas.tables.kpcPerUnit, [a, b] = unevenBounds(ctx.uneven, r, r); lo += a; hi += b; }
     out[2 * i] = lo; out[2 * i + 1] = hi;
   }
   return out;

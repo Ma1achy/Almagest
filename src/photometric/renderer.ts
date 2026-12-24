@@ -78,6 +78,7 @@ import { KINDS } from '../kinds/index';
 import { systemFrames, type BodyScene } from './body/scene';
 import { flightFrames } from './scene/frames';
 import flowWgsl from '../shaders/photometric/volume/flow.wgsl?raw';
+import carriedWgsl from '../shaders/photometric/volume/carried.wgsl?raw';
 import { FLOW_SLOTS, seededJets, type FlowSpec } from './volume/flow';
 import { withFlow } from './volume/flow-wgsl';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
@@ -1024,7 +1025,7 @@ export class RenderResources {
       closureMarch: resolveShaderImports(dustClosureMarchWgsl),
       closureRead: resolveShaderImports(dustClosureReadWgsl),
       front: layerFrontWgsl,
-      flow: flowWgsl,
+      flow: flowWgsl, carried: carriedWgsl,
     })));
     this.body = this.lease!.scope('Bodies', () => new BodyPass(device, () => {
       // New ground: the same view must be drawn again.
@@ -3930,6 +3931,7 @@ export class RenderResources {
       await Promise.all([this.dustVolume.flows.ready(), this.dustVolume.prepareFlows()]);
       this.lease!.check();
     }
+    await this.dustVolume.prepareCarried();
     const camLocal = this.nearFlows(resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors));
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;

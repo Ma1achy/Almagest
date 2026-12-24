@@ -26,6 +26,8 @@ import { VtHost, type GalaxyBands, type VtSceneInput } from './volume/host';
 import { deviceMemoryBudget } from './gpu/memory-budget';
 import { FlowLibrary, FlowScene } from './volume/flow';
 import { withFlow } from './volume/flow-wgsl';
+import { withCarried } from './volume/carried-wgsl';
+import { unevenRows, UNEVEN_FLOATS, withUneven } from './volume/uneven-gpu';
 import { CLOSURE_DEFAULTS, closureOptions, ClosurePages, closurePipes, usable, type ClosurePipes, type Pieces } from './volume/closure';
 import { DV_HII_READS, DV_READS } from './volume/reads';
 
@@ -158,6 +160,8 @@ export interface DustVolumeShaders {
   closureRead: string;
   /** The rays that stop at a star system (body/front.wgsl), appended to the march. */
   front: string;
+  /** Carried gas (volume/carried.wgsl), for the march of a scene that holds some. */
+  carried: string;
   /** The stored flow (volume/flow.wgsl), spliced into the march of a scene that holds one. */
   flow: string;
 }
@@ -184,7 +188,24 @@ export class DustVolume {
   private partialSums: GPUBuffer | null = null;
   private spectraMergePipe: GPUComputePipeline | null = null;
   private sourcePipes: { map: GPUComputePipeline; mip: GPUComputePipeline } | null = null;
-  private sourceBgs: { map: () => GPUBindGroup; mips: GPUBindGroup[] } | null = null;
+  /** The star map of uneven discs (volume/uneven-gpu.ts): made when a scene first holds one. */
+  private unevenPipe: GPUComputePipeline | null = null;
+  private unevenBuild: Promise<void> | null = null;
+  private unevenBuf: GPUBuffer | null = null;
+  private sourceCode = '';
+  private get unevenDiscs() {
+    const all = this.pendingScene?.galaxies.filter(g => g.ctx.gas).slice(0, 4) ?? [];
+    return all.some(g => g.ctx.uneven) ? all.map(g => g.ctx.uneven) : null;
+  }
+  /** False while an uneven disc's star map waits for its shader: the even one is not shown in its place. */
+  private unevenReady(): boolean {
+    if (!this.unevenDiscs || this.unevenPipe) return true;
+    const dev = this.device!;
+    this.unevenBuild ??= computePipeline(dev, 'uneven star_map', { layout: 'auto', compute: { module: dev.createShaderModule({ code: withUneven(this.sourceCode), label: 'uneven stellar source' }), entryPoint: 'star_map' } })
+      .then(p => { this.unevenPipe = p; this.markInputsChanged(); this.onReady?.(); }, (e: unknown) => console.error('The star map of uneven discs did not compile.', e));
+    return false;
+  }
+  private sourceBgs: { map: (uneven?: GPUComputePipeline) => GPUBindGroup; mips: GPUBindGroup[] } | null = null;
   private spectraLayout: GPUBindGroupLayout | null = null;
   private spectraBg: GPUBindGroup | null = null;
   private clipBuf: GPUBuffer | null = null;
@@ -252,6 +273,11 @@ export class DustVolume {
   /** Kernels that read stored flows: compiled when a scene first holds one. */
   private flowPipes: { classify: GPUComputePipeline; prim: GPUComputePipeline; main: GPUComputePipeline } | null = null;
   private flowBuild: Promise<void> | null = null;
+  /** Kernels for carried gas (volume/carried.ts): compiled when a scene first holds some. */
+  private carriedPipes: { classify: GPUComputePipeline; prim: GPUComputePipeline; main: GPUComputePipeline; region: GPUComputePipeline } | null = null;
+  private carriedBuild: Promise<void> | null = null;
+  private get carries(): boolean { return this.carriedPipes !== null && !!this.vt?.carries; }
+  private carriedCode = '';
   private marchCode = '';
   private marchLayout: GPUBindGroupLayout | null = null;
   private bandLayout: GPUBindGroupLayout | null = null;
@@ -477,7 +503,7 @@ export class DustVolume {
     const sp = (entryPoint: string) => computePipeline(device, entryPoint, { layout: 'auto', compute: { module: src, entryPoint } });
     const level = (m: number) => this.starMap!.createView({ baseMipLevel: m, mipLevelCount: 1 });
     const sourceBgs = (pipes: NonNullable<typeof this.sourcePipes>): typeof this.sourceBgs => ({
-      map: () => {
+      map: (uneven) => {
         const size = this.starCount * SS_MAP * SS_MAP * 8;
         if (this.youngBuf?.size !== size) {
           retire(device, this.youngBuf);
@@ -494,8 +520,15 @@ export class DustVolume {
         }
         const systems = this.pendingScene?.galaxies.filter(g => g.ctx.gas) ?? [];
         for (let i = 0; i < this.starCount; i++) device.queue.writeTexture({ texture: this.starLayers!, origin: [0, 0, i] },
-          starLayerFace(systems[i]?.ctx ?? this.armContext, this.starCount > 1 ? 8 : this.mapHalf), { bytesPerRow: LAYER_MAP * 8 }, [LAYER_MAP, LAYER_MAP]);
-        return device.createBindGroup({ layout: pipes.map.getBindGroupLayout(0), entries: [
+          starLayerFace(systems[i]?.ctx ?? this.armContext, this.ownBoxes ? 8 : this.mapHalf), { bytesPerRow: LAYER_MAP * 8 }, [LAYER_MAP, LAYER_MAP]);
+        const rows: GPUBindGroupEntry[] = [];
+        if (uneven) {
+          const discs = this.unevenDiscs!;
+          this.unevenBuf ??= device.createBuffer({ label: 'uneven discs', size: 4 * 4 * UNEVEN_FLOATS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+          discs.forEach((t, i) => device.queue.writeBuffer(this.unevenBuf!, i * 4 * UNEVEN_FLOATS, unevenRows(t)));
+          rows.push({ binding: 6, resource: { buffer: this.unevenBuf } });
+        }
+        return device.createBindGroup({ layout: (uneven ?? pipes.map).getBindGroupLayout(0), entries: [...rows,
           { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 2, resource: { buffer: this.youngBuf } }, { binding: 5, resource: { buffer: this.tallBuf } }, { binding: 3, resource: level(0) }] });
       },
       mips: Array.from({ length: mips - 1 }, (_, m) => device.createBindGroup({ layout: pipes.mip.getBindGroupLayout(0), entries: [
@@ -507,8 +540,10 @@ export class DustVolume {
       computePipeline(device, 'dust tent', { layout: 'auto', compute: { module: device.createShaderModule({ code: shaders.spatial, label: 'dust tent' }), entryPoint: 'main' } }).then(p => { this.spatialPipe = p; }),
     ];
     this.marchCode = shaders.march;
+    this.sourceCode = shaders.source;
     this.frontCode = shaders.front;
     this.flowCode = shaders.flow;
+    this.carriedCode = shaders.carried;
     this.flows = new FlowScene(new FlowLibrary(device, deviceMemoryBudget().mobile ? 1 : 0));
     this.closureCode = { march: `${shaders.march}\n${shaders.closureMarch}`, read: shaders.closureRead };
     const tex = (binding: number, sampleType: GPUTextureSampleType, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry =>
@@ -605,6 +640,24 @@ export class DustVolume {
     })().catch((e: unknown) => console.error('The march for stored flows did not compile; they stay points.', e));
   }
 
+  /** The same for scenes whose galaxies carry gas off their discs. Until they are there such a galaxy is drawn with its disc at rest. */
+  prepareCarried(): Promise<void> {
+    if (!this.vt || !this.pendingScene?.galaxies.some(g => g.carried)) return this.carriedBuild ?? Promise.resolve();
+    return this.carriedBuild ??= (async () => {
+      const dev = this.device!, module = dev.createShaderModule({ code: withCarried(this.marchCode, this.carriedCode), label: 'dust march, carried gas' });
+      const pipe = (entryPoint: string, first: GPUBindGroupLayout, last?: GPUBindGroupLayout) => computePipeline(dev, entryPoint, {
+        layout: dev.createPipelineLayout({ bindGroupLayouts: [first, this.vt!.layout, ...last ? [last] : []] }), compute: { module, entryPoint } });
+      const [classify, prim, main, region] = await Promise.all([pipe('ks_classify', this.marchLayout!, this.ksBandLayout!), pipe('ks_prim', this.marchLayout!, this.ksBandLayout!),
+        pipe('main', this.marchLayout!, this.bandLayout!), pipe('region_froxel', this.regionLayout!)]);
+      this.carriedPipes = { classify, prim, main, region };
+      // The same groups serve them: only what was marched without them is out of date.
+      this.lastMarch = ''; this.accFrames = 0;
+      for (const k of this.kept.values()) k.key = '';
+      globalThis.dispatchEvent?.(new Event('almagest:vt-ready'));
+      this.onReady?.();
+    })().catch((e: unknown) => console.error('The march for carried gas did not compile; discs stay at rest.', e));
+  }
+
   /** Resolves once the tree's current scene is built (its gas maps, and the maps of the nebulae in view), so the next frame marches it. */
   async whenBuilt(front = false): Promise<void> {
     await this.vt?.whenBuilt();
@@ -623,6 +676,7 @@ export class DustVolume {
     }
     this.pendingScene = inp;
     this.vt?.setScene(inp);
+    void this.prepareCarried();
   }
 
   /** What the display's bands and the supplementary filters see of each galaxy of the scene, in its order. */
@@ -761,10 +815,13 @@ export class DustVolume {
 
   /** The march is still accumulating frames: keep drawing until it holds. */
   get accumulating(): boolean {
-    return this.enabled && (this.flows?.pending || (this.flows?.active && !this.flows.marchReady) || (this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
-      || (!!this.pages && !this.drawsFlows && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey)));
+    return this.enabled && (this.awaitsCarried || this.flows?.pending || (this.flows?.active && !this.flows.marchReady) || (this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
+      || (!!this.pages && !this.drawsFlows && !this.vt?.carries && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey)));
   }
 
+  /** Each galaxy's stars in a box of its own: a scene of several, or of one that was carried off its place. */
+  private get ownBoxes(): boolean { return this.starCount > 1 || !!this.pendingScene?.galaxies.some(g => g.carried); }
+  private get awaitsCarried(): boolean { return this.carriedPipes === null && !!this.vt?.carries; }
   /** Something that was waited for is there. */
   onReady?: () => void;
   /** Not settled, but another frame would look like this one: the march has all its samples (or cannot run yet) and a scene is being built. */
@@ -803,7 +860,7 @@ export class DustVolume {
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
       this.vt.onReady = () => { globalThis.dispatchEvent?.(new Event('almagest:vt-ready')); this.onReady?.(); };
       this.vt.setOrigin(this.origin);
-      if (this.pendingScene) this.vt.setScene(this.pendingScene);
+      if (this.pendingScene) { this.vt.setScene(this.pendingScene); void this.prepareCarried(); }
     }
     if (this.closure.on && this.wantPages && this.clipBuf && this.closurePipes) {
       this.pages?.destroy();
@@ -923,7 +980,7 @@ export class DustVolume {
   /** Fill the cells, once a camera and set of bands, after the starlight table of the same eye. Nothing where no galaxy has regions. */
   private fillRegions(p: GPUComputePassEncoder, group: GPUBindGroup, cells: GPUTexture): void {
     if (!this.regionPipe || !this.vt!.regions) return;
-    p.setPipeline(this.regionPipe);
+    p.setPipeline(this.carries ? this.carriedPipes!.region : this.regionPipe);
     p.setBindGroup(0, group);
     p.setBindGroup(1, this.vt!.bindGroup()!);
     p.dispatchWorkgroups(Math.ceil(cells.width / 8), Math.ceil(cells.height / 8), cells.depthOrArrayLayers);
@@ -942,13 +999,13 @@ export class DustVolume {
     if (n > MAX_LIGHT_LAYERS || n * this.emitCap * 32 > dev.limits.maxStorageBufferBindingSize
       || n * eye.depthOrArrayLayers > dev.limits.maxTextureDimension3D) return null;
     // With a stored flow in view the shared march carries it too.
-    const flow = this.drawsFlows, kind = flow ? n + MAX_LIGHT_LAYERS : n;
+    const flow = this.drawsFlows, carried = !!this.vt!.carries, kind = n + (carried ? 2 : flow ? 1 : 0) * MAX_LIGHT_LAYERS;
     const pipes = this.layerPipes.get(kind);
     if (!pipes) {
       this.layerPipes.set(kind, 'wait');
       // A shader this device refuses must not take the frame down: the layers can march alone.
       dev.pushErrorScope('validation');
-      const module = dev.createShaderModule({ code: lightLayers(flow ? withFlow(this.marchCode, this.flowCode) : this.marchCode, n), label: `dust march, ${n} layers` });
+      const module = dev.createShaderModule({ code: lightLayers(carried ? withCarried(this.marchCode, this.carriedCode) : flow ? withFlow(this.marchCode, this.flowCode) : this.marchCode, n), label: `dust march, ${n} layers` });
       void dev.popErrorScope();
       const layout = dev.createPipelineLayout({ bindGroupLayouts: [this.layersLayout!, this.vt!.layout, this.ksBandLayout!] });
       void Promise.all(Object.entries(KERNELS).map(async ([k, entryPoint]) =>
@@ -1087,7 +1144,7 @@ export class DustVolume {
       const r=c?.rotation??[1,0,0,0,1,0,0,0,1];
       for(let j=0;j<3;j++)u.set(r.slice(j*3,j*3+3).map(x=>x/(c?.scale??1)),4*j);
       u.set(c?.centre??[0,0,0],12);
-      if(g && systems.length>1){
+      if(g && this.ownBoxes){
         u[27]=8;
         for(let l=0;l<DV_LEVELS;l++)u[4*l+3]=16/DV_N/2**(DV_LEVELS-1-l);
         u.set(this.stellarModels[i]??=stellarPattern(g.ctx,u[27]),28);
@@ -1123,10 +1180,11 @@ export class DustVolume {
       d.setPipeline(this.spectraMergePipe!);
       d.dispatchWorkgroups(1,this.starCount);
       const P = this.sourcePipes!, B = this.sourceBgs!;
-      if (this.mapDirty && this.facesReady()) {
+      if (this.mapDirty && this.unevenReady() && this.facesReady()) {
         this.mapDirty = false;
-        d.setPipeline(P.map);
-        d.setBindGroup(0, B.map());
+        const uneven = this.unevenDiscs ? this.unevenPipe! : undefined;
+        d.setPipeline(uneven ?? P.map);
+        d.setBindGroup(0, B.map(uneven));
         d.dispatchWorkgroups(SS_MAP / 8, SS_MAP / 8,this.starCount);
         d.setPipeline(P.mip);
         B.mips.forEach((bg, m) => {
@@ -1159,7 +1217,7 @@ export class DustVolume {
   private faces: { of: string; young: unknown; list: YoungFace[] } | null = null;
   private facesAsked: { of: string; young: unknown } | null = null; private facesFailed = 0;
   private facesReady(): boolean {
-    const { young, youngStand, starCount } = this, half = starCount > 1 ? 8 : this.mapHalf, of = `${starCount}|${half}`;
+    const { young, youngStand, starCount } = this, half = this.ownBoxes ? 8 : this.mapHalf, of = `${starCount}|${half}`;
     const same = (x: { of: string; young: unknown } | null) => x?.of === of && x.young === young;
     if (same(this.faces)) return true;
     const steps = (i: number) => youngFaceSteps(young[i] ?? new Float32Array(0), SS_MAP, half, youngStand[i]), all = Array.from({ length: starCount }, (_, i) => i);
@@ -1296,7 +1354,7 @@ export class DustVolume {
     this.lastMarch = cacheable ? marchKey : '';
     const deposited = this.prepare(enc, layer, deposit, depositTimestamps, cut);
     // A page holds light by direction and four depths, too coarse for a stored flow near the eye.
-    if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge && !this.drawsFlows) {
+    if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge && !this.drawsFlows && !this.vt!.carries) {
       this.pages.discs = this.pendingScene?.galaxies.map(g => g.place) ?? [];
       const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}`;
       if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.closureFillBg!, this.closureNearBg!, this.pagePieces(cut))) {
@@ -1308,7 +1366,7 @@ export class DustVolume {
       }
     }
     if (march) this.paged = false;
-    else if (this.pages && !this.drawsFlows && this.camera && this.enabled && cacheable && layer < 0 && this.accFrames >= DV_ACC_FRAMES && !this.deferred.length)
+    else if (this.pages && !this.drawsFlows && !this.vt!.carries && this.camera && this.enabled && cacheable && layer < 0 && this.accFrames >= DV_ACC_FRAMES && !this.deferred.length)
       this.pages.still(enc, this.camera, this.obsNow!, this.closureKey, this.vt!.bindGroup()!, this.pagePieces(cut));
     // A change restarts the running mean; once it holds every frame, the
     // march stops and the result stays bit-identical.
@@ -1508,9 +1566,9 @@ export class DustVolume {
         this.lightTable(p);
       }
       if (this.useKernels()) {
-        this.ksMarch(p, layers?.bg ?? this.marchBgs[j]!, y0, rows, this.halfW, layers?.pipes ?? (this.drawsFlows ? this.flowPipes! : undefined));
+        this.ksMarch(p, layers?.bg ?? this.marchBgs[j]!, y0, rows, this.halfW, layers?.pipes ?? (this.carries ? this.carriedPipes! : this.drawsFlows ? this.flowPipes! : undefined));
       } else {
-        this.mainMarch(p, this.marchBgs[j]!, y0, rows, this.halfW, { main: this.drawsFlows ? this.flowPipes!.main : this.marchPipe! });
+        this.mainMarch(p, this.marchBgs[j]!, y0, rows, this.halfW, { main: this.carries ? this.carriedPipes!.main : this.drawsFlows ? this.flowPipes!.main : this.marchPipe! });
       }
       // Several layers go through the tent one at a time (encodeLayers).
       if (j === 0 && last && !layers) {

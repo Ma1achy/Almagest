@@ -10,8 +10,9 @@ import { dustToGas, KAPPA_D, oh12 } from './metallicity';
 import { leroyPressure } from './pressure';
 import { atomicColumn, molecularColumn, type GasProfiles } from './profiles';
 import { dispersionHI, solveVertical, verticalPair } from './vertical';
-import { complexesAt, discStructure, holesAt, holeSetting, LANE_SIGMA, laneWidth, LOG_SIGMA, patchGain, STRUCTURE_RMS, SUN_COLUMN, structureAt, wanderWidth } from './disc-structure';
+import { complexesAt, discStructure, holesAt, holeSetting, LANE_SIGMA, laneWidth, logSigma, patchGain, STRUCTURE_RMS, SUN_COLUMN, structureAt, wanderWidth } from './disc-structure';
 import { featherSum, feathersAt, type Crossing } from './feathers';
+import { unevenScale } from './uneven';
 import { gamerNoise } from '../dust/gamer';
 import {
   buildGalaxyStructureContext, evalYoungMidplaneZ, evalSpiralKinematics,
@@ -169,13 +170,15 @@ export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, scen
   const f = (at - r[k - 1]!) / (r[k]! - r[k - 1]!), angle = theta[k - 1]! + f * (theta[k]! - theta[k - 1]!);
   const slope = (theta[k]! - theta[k - 1]!) / (r[k]! - r[k - 1]!);
   const { offset } = discStructure(ctx), u = at / flow.length;
+  // Past .7 of an uneven disc's bar the lane turns back round its end to the arm that feeds it, .6 rad at 1.1 of the bar (cloud/galaxy-real; assumed).
+  const back = .6 * Math.min(1, unevenScale(ctx.params)) * smoothstep01(.7, 1.1, u) ** 1.5;
   // The two lanes are fed apart, so each has its own gaps and bulges.
   return [0, 1].map(side => {
     const rough = (lane: number) => (gamerNoise(at / BAR_PATCH + offset[0], 9.5 * side + 3.5, lane + .5) + .5 * gamerNoise(2 * at / BAR_PATCH + offset[1], 9.5 * side + 3.5, lane + 1.5)) / (STRUCTURE_RMS * Math.sqrt(1.25));
     // The width is across the lane; the ring crosses it at a slant. Lanes thicken outwards, where the gas joins them.
     const thick = BAR_LANE.width * (.7 + .9 * u) * patchGain(BAR_WIDTH_SIGMA, rough(100), 1);
     const wander = .5 * BAR_LANE.width * rough(110) / at;
-    return { centre: ctx.barAngleRad + side * Math.PI + barSense(ctx) * (angle + wander), width: Math.min(.5 * at, thick * Math.hypot(1, at * slope)),
+    return { centre: ctx.barAngleRad + side * Math.PI + barSense(ctx) * (angle + wander - back), width: Math.min(.5 * at, thick * Math.hypot(1, at * slope)),
       front: .5 * BAR_LANE.share * ctx.wBar * Math.min(1.8, patchGain(BAR_LANE_SIGMA, rough(120), 1)) * smoothstep01(r[0]!, 1.5 * r[0]!, at) * (1 - smoothstep01(.5, 1.05, u)) };
   }) as [BarCrossing, BarCrossing];
 }
@@ -402,12 +405,13 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
       cold[i] = (ambient * cold[i]! + shocked) / HI[i]!;
     }
   }
+  const spread = logSigma(ctx);
   // Patches and gaps between the arm spacing and the turbulent field, ring by
   // ring, so the measured radial profiles stay as they are.
   for (let i = 0; i < n; i++) {
     // Round the Sun the arm rules give way too, to the measured columns.
-    HI[i] = SUN_COLUMN[0] + near[i]! * (HI[i]! * hole[i]! * patchGain(LOG_SIGMA.HI, patch[i]!, gates[i]!) - SUN_COLUMN[0]);
-    H2[i] = SUN_COLUMN[1] + near[i]! * (H2[i]! * hole[i]! * patchGain(LOG_SIGMA.H2, patch[i]!, gates[i]!) - SUN_COLUMN[1]);
+    HI[i] = SUN_COLUMN[0] + near[i]! * (HI[i]! * hole[i]! * patchGain(spread.HI, patch[i]!, gates[i]!) - SUN_COLUMN[0]);
+    H2[i] = SUN_COLUMN[1] + near[i]! * (H2[i]! * hole[i]! * patchGain(spread.H2, patch[i]!, gates[i]!) - SUN_COLUMN[1]);
   }
   normalise(HI);
   normalise(H2);

@@ -98,6 +98,8 @@ export interface DeformationMap {
    * by the map, so a splat's straightness is judged over at least this distance.
    */
   cellSize?(px: number, py: number): number;
+  /** Old stars are not moved: only gas, and what is born in it. */
+  readonly starsStay?: boolean;
   /** Dust left after the starburst consumed its share of the gas (1 = all; see `gasFraction`). */
   readonly dustRemaining?: number;
 }
