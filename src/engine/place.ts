@@ -1,6 +1,5 @@
 /** Fills the ground round the eye: which cells of which kind are wanted, and the kinds' `place` for those that are new, in the workers. */
 import type { Vec3 } from '../core/frames';
-import { randF32 } from '../core/rng';
 import { direction, faceOf } from '../photometric/body/land/cube';
 import type { Land } from '../photometric/body/land/relief';
 import type { Fields } from './fields/index';
@@ -9,12 +8,12 @@ import type { ItemIndex } from './items';
 import { jobKey, type JobSource, type Jobs } from './jobs';
 import { cellKey, type AnyKind, type Cell, type Item, type PlaceContext, type SettingsSpec } from './kind';
 import type { V3 } from './matter/types';
+import { cellLevel, chanceIn } from './strewn';
 
 /** A world whose ground the eye is near. `eyeM`: from its middle, on the axes that turn with the ground. */
 export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; /** What its relief is made from; none: level ground. */ land?: Land }
 
-/** Cells are so many to a side of a face that one is about as wide as asked in the middle of a face. */
-export const cellLevel = (radiusM: number, cellM: number): number => Math.min(24, Math.max(0, Math.round(Math.log2(2 * radiusM / cellM))));
+export { cellLevel };
 /** The middle of a cell, a unit vector, and how far its corners are from it, m. */
 export function cellMiddle(c: Cell, radiusM: number): { dir: V3; reachM: number } {
   const n = 2 ** c.level, at = (i: number) => 2 * i / n - 1, dir = direction(c.at[0], at(c.at[1] + 0.5), at(c.at[2] + 0.5));
@@ -47,13 +46,9 @@ export const settingsOf = (k: AnyKind, chosen: Readonly<Record<string, unknown>>
 
 /** What a kind is told about a cell. */
 export function placeContext(k: AnyKind, cell: Cell, g: NearGround, fields: Fields, settings: Readonly<Record<string, unknown>>): PlaceContext<any> {
-  const name = [...k.id].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261), [face, i, j] = cell.at;
-  // Cell, thing and question each have their own word; the kind's name goes into the seed.
-  const seed = (Math.imul(g.seed, 2654435761) ^ name) >>> 0, where = randWord(seed, (cell.layer ?? 0) * 256 + face * 32 + cell.level, i, j);
-  return { seed, settings, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity }, fields, chance: (n, question) => randF32(where, 4096 + question, n, face) };
+  const { seed, chance } = chanceIn(k.id, g.seed, cell);
+  return { seed, settings, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity }, fields, chance };
 }
-const randWord = (a: number, b: number, c: number, d: number) => Math.floor(randF32(a, b, c, d) * 2 ** 24);
-
 /** One cell to be filled: all that a worker must know. */
 export interface PlaceAsk { kind: string; cell: Cell; ground: NearGround; settings: Readonly<Record<string, unknown>>; /** Ids of the kinds switched on, whose fields count. */ on: readonly string[] }
 export interface Placed { items: Item<any, any>[] }
