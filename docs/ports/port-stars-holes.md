@@ -27,23 +27,26 @@ While a larger set of parts is being made, the largest ready set that holds noth
 
 ## Star surfaces
 
-`src/photometric/body/star.ts` and `star.wgsl`, in place `leaving`. A star of a system from a seed gets a `star` look: seed, pull, turning. A sphere without it is an even disc as before (`twoSuns`).
+`src/photometric/body/star.ts` and `star.wgsl`, in places `leaving` and `over`. A star of a system from a seed gets a `star` look: seed, pull, turning. A sphere without it is an even disc as before (`twoSuns`).
 
-- **Granules** as cells between dark lanes, as wide as the height over which the gas thins (1.34 Mm on the Sun, a tenth of the radius on a giant), moving on three clocks. None above about 8000 K.
-- **Spots** in groups with a leader and followers, umbra and penumbra with threads. Their share of the star follows from the time it turns in: .1 % for the Sun, up to 30 %. Groups come and go in windows of the clock; the equator gains on the poles.
-- **Faculae** round the groups, bright toward the edge of the disc.
-- **Flares**: two ribbons at 9500 K over a large spot, up in a minute and down in some ten. Often on fast red dwarfs, hardly ever on the Sun.
-- Every share of light goes through a temperature and the bands in use, so the picture is right in any band the black body law holds for. The quiet surface makes up for what spots hold back; flares come on top.
+Taken over rule by rule from `cloud/stars-look-3` (`base.h`, `more.h`, `others.h`, `spots.h`, `spots.py`):
 
-Cost: one uniform buffer of 4.4 kB, no texture. The two stars that look widest get a surface, from a radius of 6 pixels. A pixel where granules show costs 27 cells and up to 7 noises, and a spot 2 to 3 noises where it is met. At the edge of a disc a pixel is the mean of 8 such reads. COUNTED from the text, not timed.
+- **Cells**: each has its own clock, is born, swells, is squeezed out and replaced; unequal sizes, curved walls. Granules are even bright hills with thin lanes that open and close, brighter rims, some old ones splitting. 1.34 Mm on the Sun, growing with T / g, longer lived where they are wide. None above about 8000 K.
+- **Huge cells** of supergiants: a few upwellings with broad soft lanes, smaller ones riding inside, no outlines.
+- **Spots** from magnetic poles buried under the surface: strong field is umbra with a darker heart, dots and bridges of light; round it threads combed along the level field; weak field is faculae, bright toward the edge. Pores have no penumbra. Leader, broken follower, tilt, belts, opposite signs across the equator.
+- **Colour of cool stars**: the hue of a cooler body, as molecules leave it. All light together stays sigma T^4.
 
-`python3 tools/stars/draw.py OUT` draws the shader's own text on the processor, one thread.
+Added here: how many spots a star has follows from the time it turns in (.1 % for the Sun, up to 30 %); groups come and go in windows of the clock; **flares**, two ribbons at 9500 K, often on fast red dwarfs; **corona**, scattered light by Baumbach's law (a millionth of the disc) and thin hot gas by the free-free law, in rays that are noise by direction, not field lines.
 
-Laws and where they come from: granule width and spread on the Sun are measured; growth with T / g, the spread on other stars, the law of spots by turning, belts, lives and the rate of flares are assumed, after cloud/stars-look-3, which had most numbers from memory. Limb darkening is the engine's own for a grey atmosphere.
+Cost, COUNTED from the text, not timed: one uniform buffer of 7.7 kB, no texture. The two stars that look widest, from 6 pixels radius. A pixel reads up to 192 poles; where granules show 27 cells and about 13 noises; where threads show two combings of at most 29 noises each; round the disc up to 8 radii 3 noises. At the edge of a disc a pixel is the mean of 8 reads.
+
+`python3 tools/stars/draw.py OUT` draws the shader's own text on the processor, one thread, developed with the study's film (`tools/stars/develop.py`, its file unchanged); `compare.py` sets the study's pictures beside them.
+
+Limb darkening is the engine's own for a grey atmosphere, linear, deeper in blue. Numbers: granules of the Sun are measured; the rest is assumed or from memory, as the study says.
 
 Missing or wrong:
-- Never drawn in the engine yet: only by the tool above.
-- No molecules: a red dwarf's hue is that of a black body.
-- Light of a flare does not reach planets or the star seen as a point. The mean over a disc with many spots differs from the star's light in that moment, as it should, but the light on planets does not follow it.
-- Umbrae are flat. The cells of a giant still look somewhat like cracked mud.
-- No corona, prominences or spicules yet.
+- Never drawn in the engine yet. Whether the camera's glare reaches a star of the body layer has not been looked at.
+- No prominences, spicules, loops: the study lays them down as thousands of threads, which needs a pass of their own. An H-alpha picture is therefore wrong.
+- Supergiants have a sharp edge; the study marches a deep soft one. No molecules' lines, only their hue.
+- The same star has a black body's hue as a point in the galaxy, so its colour changes a little where the point becomes a disc.
+- Light of flares and the loss by spots do not reach planets.

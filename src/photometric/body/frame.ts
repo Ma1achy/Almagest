@@ -3,6 +3,7 @@ import { cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames 
 import { commonFrame, convert, convertVector, sameFrame, type Frame } from '../../core/frames';
 import { dayOf, type Day } from './warm';
 import { AU_M, limbDarkening, radiance, sentAt, type BodyScene, type Sphere } from './scene';
+import { leaves } from './star';
 import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from './light';
 
 export const BALL_FLOATS = 32, SOURCE_FLOATS = 8;
@@ -61,9 +62,9 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
   }).sort((a, b) => a.power - b.power || (a.sphere.id < b.sphere.id ? -1 : 1));
   const order = seen.map(s => s.sphere), n = order.length;
   if (n > 32) throw new RangeError('A star system holds at most 32 spheres');
-  const light = (s: Sphere) => each(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(s.temperatureK, um, bands.z), 0));
+  const light = (s: Sphere) => each(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * (s.star ? leaves : radiance)(s.temperatureK, um, bands.z), 0));
   const limb = (s: Sphere) => each(c => bands.channels[c]!.reduce((a, [um, w]) =>
-    a + w * radiance(s.temperatureK, um, bands.z) * limbDarkening(s.temperatureK, um, bands.z), 0) / Math.max(light(s)[c]!, 1e-30));
+    a + w * (s.star ? leaves : radiance)(s.temperatureK, um, bands.z) * limbDarkening(s.temperatureK, um, bands.z), 0) / Math.max(light(s)[c]!, 1e-30));
 
   const balls = new Float32Array(n * BALL_FLOATS), id = new Uint32Array(balls.buffer);
   seen.forEach(({ sphere, rel, dist, power }, i) => {
