@@ -71,7 +71,7 @@ declare global {
   }
 }
 
-export function installViewerApi(session: RendererSession, viewportRoot: HTMLElement, actions: {
+export function installViewerApi(session: RendererSession, ui: { hidden: boolean }, actions: {
   syncModeUi(): void;
   applyPreset(id: string): void;
   runSurprise(): void;
@@ -94,7 +94,7 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
       debug: debugCfg,
       lastTelemetry: session.telemetry,
       perfSnapshot: perfMonitor.getSnapshot(),
-      guiHidden: viewportRoot.classList.contains('ui-cinema-hidden'),
+      guiHidden: ui.hidden,
     }),
     getPerfSnapshot: () => perfMonitor.getSnapshot(),
     resetPerfMonitor: () => perfMonitor.reset(),

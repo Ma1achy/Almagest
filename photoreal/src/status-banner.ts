@@ -1,62 +1,31 @@
-// On-screen status for phones, where there is no console to read: a fatal-error
-// banner and a build stamp so a report can name the exact commit it saw.
-
-function banner(): HTMLDivElement {
-  let el = document.getElementById('status-banner') as HTMLDivElement | null;
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'status-banner';
-    el.setAttribute('role', 'alert');
-    document.body.appendChild(el);
-  }
-  return el;
-}
+/**
+ * What the program has to say about itself, for whatever shows it. Said before anyone listens, it waits; the engine's state (`graphics`)
+ * stands until it is cleared, notes pass.
+ */
+export interface Said { graphics: { text: string; retry?: () => void } | null; notes: { text: string; kind: 'error' | 'notice' }[] }
+const said: Said = { graphics: null, notes: [] };
+let hear: ((s: Said) => void) | null = null;
+export function onStatus(listener: (s: Said) => void) { hear = listener; if (said.graphics || said.notes.length) listener(said); }
 
 export function showStatus(message: string, kind: 'error' | 'notice' = 'error'): void {
-  const el = banner();
-  const lines = [...el.querySelectorAll('.status-line:not(#graphics-status)')];
-  if (lines.some(line => line.textContent === message)) return;
-  if (lines.length >= 5) lines[0]?.remove();
-  const line = document.createElement('div');
-  line.className = `status-line status-${kind}`;
-  line.textContent = message;
-  el.appendChild(line);
+  if (said.notes.some(n => n.text === message)) return;
+  said.notes.push({ text: message, kind });
+  if (said.notes.length > 5) said.notes.shift();
+  hear?.(said);
 }
-
-export function installErrorReporting(): void {
-  window.addEventListener('error', (e) => {
-    showStatus(`Error: ${e.message}${e.filename ? ` (${e.filename.split('/').pop()}:${e.lineno})` : ''}`);
-  });
-  window.addEventListener('unhandledrejection', (e) => {
-    const reason = e.reason instanceof Error ? e.reason.message : String(e.reason);
-    showStatus(`Error: ${reason}`);
-  });
-}
-
-export function installBuildStamp(): void {
-  const src = __ROSSE_BUILD_SOURCE__;
-  const el = document.createElement('div');
-  el.id = 'build-stamp';
-  el.textContent =
-    src.mode === 'build'
-      ? `build ${src.commit ? src.commit.slice(0, 7) : 'unknown'}${src.dirty ? '+dirty' : ''}`
-      : 'dev';
-  document.body.appendChild(el);
-}
-
 export function graphicsStatus(message: string, retry?: () => void): void {
-  const existing = document.getElementById('graphics-status');
-  if (!message) { existing?.remove(); return; }
-  const line = existing ?? document.createElement('div');
-  line.id = 'graphics-status';
-  line.className = 'status-line';
-  line.textContent = message;
-  if (retry) {
-    const button = document.createElement('button');
-    button.textContent = 'Retry';
-    button.style.pointerEvents = 'auto';
-    button.onclick = retry;
-    line.append(' ', button);
-  }
-  banner().prepend(line);
+  if (!message && !said.graphics) return;
+  said.graphics = message ? { text: message, ...(retry ? { retry } : {}) } : null;
+  hear?.(said);
 }
+export function installErrorReporting(): void {
+  window.addEventListener('error', e => {
+    if (e.message) showStatus(`Error: ${e.message}${e.filename ? ` (${e.filename.split('/').pop()}:${e.lineno})` : ''}`);
+  });
+  window.addEventListener('unhandledrejection', e => {
+    showStatus(`Error: ${e.reason instanceof Error ? e.reason.message : String(e.reason)}`);
+  });
+}
+/** The build, so that a report can name it. */
+export const buildName = () => __ROSSE_BUILD_SOURCE__.mode === 'build'
+  ? (__ROSSE_BUILD_SOURCE__.commit?.slice(0, 7) ?? 'unknown') + (__ROSSE_BUILD_SOURCE__.dirty ? ' and changes' : '') : 'Development';

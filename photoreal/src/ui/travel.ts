@@ -1,0 +1,67 @@
+/** Flights of the eye from one place to another, as functions of how far along they are, and turning about a thing. */
+export type V3 = [number, number, number];
+export const add = (a: V3, b: V3, k = 1): V3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
+export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+export const unit = (a: V3): V3 => { const n = len(a) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** `v` turned about the unit axis `k`. */
+export function turned(v: V3, k: V3, angle: number): V3 {
+  const c = Math.cos(angle), s = Math.sin(angle), x = cross(k, v), d = dot(k, v) * (1 - c);
+  return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d];
+}
+/** The picture's right, its down and the way back, as the camera's matrix has them. */
+export type Rows = [V3, V3, V3];
+export interface Pose { at: V3; rows: Rows }
+/** Towards `look`, upright by `up` as far as that goes. */
+export function facing(look: V3, up: V3): Rows {
+  const back = unit(add([0, 0, 0], unit(look), -1));
+  let right = cross(back, up);
+  if (len(right) < 1e-6 * (len(up) || 1)) right = cross(back, Math.abs(back[2]) < .9 ? [0, 0, 1] : [1, 0, 0]);
+  right = unit(right);
+  return [right, cross(back, right), back];
+}
+/** From one set of axes to another by the shortest turn. */
+export function between(a: Rows, b: Rows, t: number): Rows {
+  // R = Bt A takes b's axes to a's; its axis and angle, taken by the share still to go.
+  const m = [0, 1, 2].map(i => [0, 1, 2].map(j => a[0][i]! * b[0][j]! + a[1][i]! * b[1][j]! + a[2][i]! * b[2][j]!));
+  const trace = m[0]![0]! + m[1]![1]! + m[2]![2]!, angle = Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2)));
+  if (angle < 1e-9) return b;
+  let axis: V3 = [m[2]![1]! - m[1]![2]!, m[0]![2]! - m[2]![0]!, m[1]![0]! - m[0]![1]!];
+  if (len(axis) < 1e-7) {
+    // Half a turn: any axis the matrix leaves alone.
+    const d = [0, 1, 2].map(i => Math.sqrt(Math.max(0, (m[i]![i]! + 1) / 2))), k = d.indexOf(Math.max(...d));
+    axis = [0, 1, 2].map(i => i === k ? d[k]! : (m[i]![k]! + m[k]![i]!) / 4 / (d[k]! || 1)) as V3;
+  }
+  axis = unit(axis);
+  const rest = angle * (1 - t);
+  return b.map(r => turned(r, axis, rest)) as Rows;
+}
+export const smooth = (u: number) => { const t = Math.min(1, Math.max(0, u)); return t * t * t * (10 - 15 * t + 6 * t * t); };
+
+export interface Flight { seconds: number; at(u: number): Pose }
+/**
+ * About one ball: the height over it changes by equal ratios, so a flight from a galaxy's edge to the ground takes no longer than its
+ * number of zeros. It looks at the ball on the way and lets go of that look at both ends.
+ */
+export function flight(from: Pose, to: Pose, ball: { centre: V3; radius: number }, least = 0): Flight {
+  const a = add(from.at, ball.centre, -1), b = add(to.at, ball.centre, -1), ra = len(a), rb = len(b), tiny = Math.max(least, 1e-12 * Math.max(ra, rb, ball.radius)) || 1e-30;
+  const ha = Math.max(tiny, ra - ball.radius), hb = Math.max(tiny, rb - ball.radius), ua = ra ? unit(a) : unit(b), ub = rb ? unit(b) : ua;
+  const angle = Math.acos(Math.min(1, Math.max(-1, dot(ua, ub)))), side = cross(ua, ub), axis = len(side) > 1e-9 ? unit(side) : unit(cross(ua, Math.abs(ua[2]) < .9 ? [0, 0, 1] : [1, 0, 0]));
+  const seconds = Math.min(16, Math.max(1.6, 1.2 + .95 * Math.abs(Math.log10(hb / ha)) + 1.6 * angle / Math.PI));
+  const up = (rows: Rows): V3 => [-rows[1][0], -rows[1][1], -rows[1][2]];
+  return { seconds, at(u) {
+    if (u <= 0) return from;
+    if (u >= 1) return to;
+    const s = smooth(u), h = ha * (hb / ha) ** s, d = turned(ua, axis, angle * s), rel: V3 = [d[0] * (ball.radius + h), d[1] * (ball.radius + h), d[2] * (ball.radius + h)];
+    const lean = add(up(from.rows), add(up(to.rows), up(from.rows), -1), s), mid = facing([-rel[0], -rel[1], -rel[2]], lean);
+    const rows = u < .35 ? between(from.rows, mid, smooth(u / .35)) : u > .6 ? between(mid, to.rows, smooth((u - .6) / .4)) : mid;
+    return { at: add(ball.centre, rel), rows };
+  } };
+}
+/** Round `centre` by a drag: `yaw` about the picture's upright, `pitch` about its right. The rows turn along. */
+export function round(p: Pose, centre: V3, yaw: number, pitch: number, zoom = 1, radius = 0, least = 0): Pose {
+  const go = (v: V3) => turned(turned(v, p.rows[1], yaw), p.rows[0], pitch), rel = go(add(p.at, centre, -1)), d = len(rel) || 1;
+  const h = Math.max(least, (d - radius) * zoom), k = (radius + h) / d;
+  return { at: add(centre, [rel[0] * k, rel[1] * k, rel[2] * k]), rows: p.rows.map(r => unit(go(r))) as Rows };
+}
