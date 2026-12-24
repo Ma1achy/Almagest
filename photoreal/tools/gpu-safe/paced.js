@@ -127,7 +127,7 @@
   // ---- the chip's own clock. Stamps are read back between pieces, in a submission of their own that no time counts: at once after a dear piece,
   // else when there are many or the queue is empty and somebody waits for that.
   const clocks = new Map(), PIECES = 32; let toldClock = false, origin
-  const soon = p => Promise.race([p, new Promise(r => globalThis.setTimeout?.(r, 1000, Infinity))])
+  const soon = (p, ms = 1000) => { let id; return Promise.race([p, new Promise(r => { id = globalThis.setTimeout?.(r, ms, Infinity) })]).finally(() => globalThis.clearTimeout?.(id)) }
   const noClock = why => { if (!toldClock) { toldClock = true; console.error(`GPU CLOCK ${set.job}: ${why}; pieces have only their time on the wall`) } }
   function clockOf(dev) {
     let c = clocks.get(dev); if (c) return c; clocks.set(dev, c = { list: [], off: '', end: 0n })
@@ -154,14 +154,14 @@
       rec.says = `chip began ${rec.begin.toFixed(1)}, ended ${rec.end.toFixed(1)}: ${rec.ms.toFixed(1)} ms of ${rec.wall.toFixed(1)} on the wall`
     }
   }
-  /** Never throws, and never stops a job. */
-  async function readClock(q, dev) {
+  /** Never throws, and never stops a job. patience: ms until the stamps are given up. */
+  async function readClock(q, dev, patience = 1000) {
     const c = clocks.get(dev), list = c?.list; if (!list?.length || dead) return
     c.list = []
     try {
       const e = call(GPUDevice, 'createCommandEncoder', dev), n = list.length; e.resolveQuerySet(c.set, 0, 2 * n, c.from, 0); e.copyBufferToBuffer(c.from, 0, c.to, 0, 16 * n)
       call(GPUQueue, 'submit', q, [e.finish()]); await Promise.race([call(GPUQueue, 'onSubmittedWorkDone', q), halted])
-      if (await soon(Promise.race([call(GPUBuffer, 'mapAsync', c.to, 1), halted])) === Infinity) throw Error('no answer in a second')
+      if (await soon(Promise.race([call(GPUBuffer, 'mapAsync', c.to, 1), halted]), patience) === Infinity) throw Error(`no answer in ${patience} ms`)
       const t = new BigUint64Array(c.to.getMappedRange().slice(0)); c.to.unmap()
       list.forEach((rec, i) => stamped(c, rec, t[2 * i], t[2 * i + 1]))
     } catch (e) { if (dead) return; c.off = 'stamps not read: ' + e.message; for (const rec of list) if (rec.begin === undefined) rec.says = c.off; noClock(c.off) }
@@ -207,7 +207,7 @@
     alive()
     let ms = Math.max(0.05, all - wait)
     if (all > set.limit) {
-      await soon(readClock(q, dev)); alive()
+      await readClock(q, dev, set.stall); alive() // what held up the piece may hold up its stamps too
       if (rec.end > rec.begin) {
         ms = rec.ms
         if (all - ms > set.limit) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${rec.says}${meanwhile}`) }
