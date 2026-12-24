@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { softBrowser } from './soft-browser.mjs';
-import { createServer } from 'vite';
+import { createServer, transformWithEsbuild } from 'vite';
 import { freePort } from './free-port.mjs';
 import { wgslSkeleton } from './wgsl-skeleton.mjs';
 
@@ -24,6 +24,9 @@ const regions = existsSync(join(root, 'src/shaders/photometric/volume/hii-build.
 try {
   const page = await browser.newPage({ viewport: { width: 96, height: 64 } });
   await page.addInitScript(`globalThis.__skeleton = ${wgslSkeleton.toString()};`);
+  // Without a chip the first frame shown on a canvas loses the device: the frame goes into a texture of its own, as in bench runs.
+  const own = 'src/measure/offscreen.ts', { code } = await transformWithEsbuild(readFileSync(join(root, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
+  await page.addInitScript(`${code}\n__offscreen.drawOffscreen();`);
   await page.addInitScript((full) => {
     const skeleton = globalThis.__skeleton;
     // Software start-up outlasts the app's 15 s connection deadline.
@@ -118,6 +121,8 @@ try {
     });
     if (s.system) await page.waitForFunction(() => globalThis.__gpuRan.layer, null, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error('The star system never ran.'); });
     for (let quiet = 0; quiet < 6;) { await page.waitForTimeout(500); const n = await page.evaluate(() => globalThis.__wgsl.size); quiet = n === last ? quiet + 1 : 0; last = n; }
+    const gone = await page.evaluate(() => globalThis.__gpuErrors.find(e => e.startsWith('device lost')));
+    if (gone) throw Error(`NO VERDICT: the device went before the shaders were read. ${gone}`);
     for (const e of [...await page.evaluate(() => globalThis.__gpuErrors), ...said]) if (!told.has(e)) { told.add(e); console.log(`so far: ${e.slice(0, 600)}`); }
     console.log(`${Math.round((Date.now() - began) / 1000)} s: ${JSON.stringify({ ...s, camera: undefined })}`);
   }
