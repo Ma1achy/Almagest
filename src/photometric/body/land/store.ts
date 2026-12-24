@@ -1,4 +1,6 @@
 /** The grounds of all spheres on the graphics card: one store of pages, made by workers, and what turns substances into light. Layouts: body/land.wgsl. */
+import { Table } from '../../../engine/table';
+import { SOURCE_FLOATS, SourceRows } from '../frame';
 import { retire } from '../../gpu/retired';
 import { noteFault, spawn } from '../../../core/spawn';
 import { PC_PER_KM, convert, convertVector } from '../../../core/frames';
@@ -24,7 +26,7 @@ import { BALLS, PageTable, type PageName } from './table';
 import type { PageJob } from './worker';
 
 /** Pages a side of an atlas layer, and layers: 66 MB each. */
-const SIDE = 30, PER_LAYER = SIDE * SIDE, LAYERS = 4, HEAD_FLOATS = 16, GLOWS = 64, COLDEST = 20, HOTTEST = 2500;
+const SIDE = 30, PER_LAYER = SIDE * SIDE, LAYERS = 4, GLOWS = 64, COLDEST = 20, HOTTEST = 2500;
 /** Seconds looked ahead: LOOK times what a page takes to come, within these bounds. */
 const LOOK = 2, SOONEST = 0.5, FARTHEST = 3;
 /** Slots kept empty ahead of need, pages put on the graphics card a frame, and pages a worker is given before it answers. */
@@ -35,9 +37,21 @@ const NOW = 0.7;
 const PACE = 1.5, LATE = 0.01, SLOWEST = 16, WIDER = 3;
 /** Times a page is asked for that fails. After that the coarser one stands for good. */
 const TRIES = 3;
-/** Floats of the shader's Lands: what all grounds share, then a LandBody for each. */
-const SUNS = 8, SOILS = 8, SOIL = 12, GLOW_AT = 4 + SOILS * SOIL, SHARED = GLOW_AT + SOILS * GLOWS * 4;
-const WATTS = 32, FACES = WATTS + SUNS * 4, CELLS_AT = FACES + 12, HEAT_AT = CELLS_AT + 3 * (DEEPEST + 1) * 4, BODY = HEAT_AT + ROWS * COLUMNS * SOILS;
+const SUNS = 8, SOILS = 8;
+/** Struct Soil of body/land.wgsl. */
+export const SoilRows = new Table('SOIL', { sent: ['r', 'g', 'b', 'inertia'], takes: SUNS / 4 } as const);
+/** Struct Lands: what all grounds share; a LandBody for each follows on it. */
+export const LandsRows = new Table('LANDS', { head: ['now', 'mask:u32'], soils: SOILS * SoilRows.rows, glow: SOILS * GLOWS } as const);
+/** Struct LandBody. */
+export const LandBodyRows = new Table('LAND', {
+  axes: 3, pole: ['x', 'y', 'z', 'radius'], noon: ['x', 'y', 'z', 'top'], measure: ['bottom', 'pixel', 'levels:u32', 'shade'], under: ['x', 'y', 'z', 'above'], texel: ['px'],
+  watts: SUNS, on: 3, cells: 3 * (DEEPEST + 1), heat: ROWS * COLUMNS * SOILS / 4,
+} as const);
+/** Struct Head: a page's. */
+export const HeadRows = new Table('HEAD', { page: ['mid', 'names:u32', 'high', 'steep'], rest: 2, name: ['name:u32', 'i:u32', 'j:u32', 'since'] } as const);
+const GLOW_AT = LandsRows.float('glow'), SHARED = 4 * LandsRows.rows, HEAT_AT = LandBodyRows.float('heat'), BODY = 4 * LandBodyRows.rows, HEAD_FLOATS = 4 * HeadRows.rows;
+const HIGH = HeadRows.float('page', 'high'), STEEP = HeadRows.float('page', 'steep'), SINCE = HeadRows.float('name', 'since');
+const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! });
 const TILES = ['height', 'share', 'state', 'cover'] as const;
 const text = (n: PageName) => `${n.ball}/${n.face}/${n.level}/${n.i}/${n.j}`;
 
@@ -368,15 +382,15 @@ export class LandStore {
     const { low, high } = boundsKm(page), o = slot * HEAD_FLOATS, patch = patchOf(g.sphere.radiusM / 1e3, name.face, name.level, name.i, name.j);
     this.mid.set(patch.mid, 3 * slot); this.reach[slot] = patch.reach;
     this.low[slot] = low; this.high[slot] = high + 1e-6 * Math.abs(high); this.steep[slot] = page.steepest;
-    this.head.set([page.midM / 1e3, 0, this.high[slot]!, page.steepest, ...page.rest], o);
-    this.bits[o + 1] = page.names.slice(0, 4).reduce((a, n, c) => a | (n + 1) << 8 * c, 0);
-    this.bits.set([this.table.names[3 * slot]! | page.names[4] << 16, name.i, name.j], o + 12);
+    HeadRows.writeSome({ page: { mid: page.midM / 1e3, names: page.names.slice(0, 4).reduce((a, n, c) => a | (n + 1) << 8 * c, 0), high: this.high[slot]!, steep: page.steepest } }, this.head, slot * HeadRows.rows);
+    this.head.set(page.rest, o + HeadRows.float('rest'));
+    this.bits.set([this.table.names[3 * slot]! | page.names[4] << 16, name.i, name.j], o + HeadRows.float('name'));
     this.table.turned.add(slot);
     for (let up = this.table.above(slot); up >= 0; up = this.table.above(up)) {
       if (this.high[up]! >= this.high[slot]! && this.steep[up]! >= page.steepest && this.low[up]! <= low) break;
       this.low[up] = Math.min(this.low[up]!, low);
-      this.head[up * HEAD_FLOATS + 2] = this.high[up] = Math.max(this.high[up]!, this.high[slot]!);
-      this.head[up * HEAD_FLOATS + 3] = this.steep[up] = Math.max(this.steep[up]!, page.steepest);
+      this.head[up * HEAD_FLOATS + HIGH] = this.high[up] = Math.max(this.high[up]!, this.high[slot]!);
+      this.head[up * HEAD_FLOATS + STEEP] = this.steep[up] = Math.max(this.steep[up]!, page.steepest);
       this.table.turned.add(up);
     }
     if (name.level === 0) {
@@ -393,7 +407,7 @@ export class LandStore {
   private send(): void {
     const { entries, dirty, turned, since } = this.table, q = this.device.queue;
     for (const at of dirty) q.writeBuffer(this.heads, 4 * at, entries, at, 1);
-    for (const s of turned) { this.head[s * HEAD_FLOATS + 15] = since[s]!; q.writeBuffer(this.heads, entries.byteLength + 4 * s * HEAD_FLOATS, this.head, s * HEAD_FLOATS, HEAD_FLOATS); }
+    for (const s of turned) { this.head[s * HEAD_FLOATS + SINCE] = since[s]!; q.writeBuffer(this.heads, entries.byteLength + 4 * s * HEAD_FLOATS, this.head, s * HEAD_FLOATS, HEAD_FLOATS); }
     dirty.clear(); turned.clear();
   }
 
@@ -419,13 +433,13 @@ export class LandStore {
   write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, pixelAngle: number): void {
     if (!this.grounds.length) return;
     const suns = f.sourceRow.map(r => f.order[r]!), d = this.shared;
-    d[0] = this.table.now;
-    new Uint32Array(d.buffer)[1] = this.table.entries.length - 1;
+    LandsRows.writeSome({ head: { now: this.table.now, mask: this.table.entries.length - 1 } }, d);
     // Living ground has two rows more, after the dry world's.
     const list = this.grounds.map(g => listOf(g.sphere.land!)).reduce((a, b) => b.length > a.length ? b : a, DRY as ReturnType<typeof listOf>);
     list.forEach((name, n) => {
-      const sent = [0, 1, 2].map(c => inBand(bands, c, um => reflectance(name, um)));
-      d.set([...sent, SUBSTANCES[name].rock ? ROCK : LOOSE, ...suns.slice(0, SUNS).map(x => 1 - sentBack(name, x.temperatureK))], 4 + SOIL * n);
+      const [r, green, b] = [0, 1, 2].map(c => inBand(bands, c, um => reflectance(name, um))) as [number, number, number], row = LandsRows.at.soils + n * SoilRows.rows;
+      SoilRows.writeSome({ sent: { r, g: green, b, inertia: SUBSTANCES[name].rock ? ROCK : LOOSE } }, d, row);
+      d.set(suns.slice(0, SUNS).map(x => 1 - sentBack(name, x.temperatureK)), 4 * row + SoilRows.float('takes'));
     });
     const colours = JSON.stringify(bands) + (list.length > DRY.length ? list.length : ''), fresh = this.glowKey !== colours;
     if (fresh) {
@@ -444,16 +458,17 @@ export class LandStore {
 
   private body(g: Ground, scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, suns: Sphere[], pixelAngle: number): void {
     const s = g.sphere, d = g.f32, ground = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${s.id}`)!.ground, on = (v: V3) => unit(convertVector(v, scene.frame, ground) as V3);
-    viewAxes(camera, frames, ground).forEach((a, k) => d.set([...a, 0], 4 * k));
+    viewAxes(camera, frames, ground).forEach((a, k) => d.set([...a, 0], LandBodyRows.float('axes') + 4 * k));
     const day = f.days.find(x => x.sphere === s)!.day, k = ground.unitPc / PC_PER_KM, eye = convert(cameraPlace(camera, frames), ground).offset.map(x => x * k) as V3, far = Math.hypot(...eye);
-    d.set([...on(day.pole), s.radiusM / 1e3], 12);
-    d.set([...on(day.noon), TOP_M / 1e3], 16);
-    d.set([BOTTOM_M / 1e3, pixelAngle, 0, shadeS(s)], 20);
-    new Uint32Array(d.buffer)[22] = Math.min(finestLevel(s.radiusM), Math.max(0, this.made.deepest));
     const n = eye.map(x => x / far) as V3;
-    d.set([...n, far - s.radiusM / 1e3, this.texelPx], 24);
-    suns.slice(0, SUNS).forEach((x, q) => { d[WATTS + 4 * q] = STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[8 * q + 1]!, 1e-30); });
-    cellsOf(n, d.subarray(FACES, HEAT_AT));
+    LandBodyRows.writeSome({
+      pole: { ...xyz(on(day.pole)), radius: s.radiusM / 1e3 }, noon: { ...xyz(on(day.noon)), top: TOP_M / 1e3 },
+      measure: { bottom: BOTTOM_M / 1e3, pixel: pixelAngle, levels: Math.min(finestLevel(s.radiusM), Math.max(0, this.made.deepest)), shade: shadeS(s) },
+      under: { ...xyz(n), above: far - s.radiusM / 1e3 }, texel: { px: this.texelPx },
+    }, d);
+    const green = SourceRows.float('flux', 'g'), watts = LandBodyRows.float('watts');
+    suns.slice(0, SUNS).forEach((x, q) => { d[watts + 4 * q] = STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[q * SOURCE_FLOATS + green]!, 1e-30); });
+    cellsOf(n, d.subarray(LandBodyRows.float('on'), HEAT_AT));
     // Heat moves with the suns' heights and distances only: the columns count from the first one.
     const planet = s.land!.planet, key = heatKey(day, suns, planet), warmed = key !== g.heatKey;
     if (warmed) {
