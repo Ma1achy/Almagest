@@ -172,7 +172,7 @@ Three scenes from one contract: **G** a galaxy with dust, **P** a planet with a 
 
 ### 5.2 Land on an ink budget
 
-Hatching every surface made nothing the subject. Now light is bare paper, and ink goes in this order: the one dark mass, shade near by, edges, shade far off. Shade stops with distance, strokes get shorter and thinner, far hills are outline only, water is a few level lines near its edge, the sky has cloud undersides only. The share of the page that is ink is solved for the frame (sparse 6 %, middle 8 %, full 10 % by a low sun; edges cost what they cost and shade gives way).
+Hatching every surface made nothing the subject. Now light is bare paper, and ink goes in this order: the one dark mass, shade near by, edges, shade far off. Shade stops with distance, strokes get shorter and thinner, far hills are outline only, water is a few level lines near its edge, the sky has cloud undersides only. The share of the page that is ink is solved for the frame (one setting from sparse to full, 6 to 10.5 % by a low sun, middle by default; edges cost what they cost and shade gives way).
 
 ## 6. The modes
 
@@ -212,6 +212,10 @@ Sizes and colours are measured on eight paintings by Claude Monet (National Gall
 | Within 25 degrees of level | 49 to 77 % of the marked grain, but 11 % on the cathedral front, where 66 % stands upright |
 | Spread inside a hand's breadth, Lab | lightness 3.6 to 9.6, green to rose 2.4 to 9.3, blue to yellow 3.1 to 10.4 |
 | Darkest eighth of the paint | L 28 to 58; the very darkest L 20 to 48: never black |
+| Colours one stroke width apart (details 7 cm wide) | difference 1.5 to 2.6 in calm water and sky, 5 to 12 elsewhere (Lab); lightness is about half of it. Of coloured pairs, 2 to 35 % lie on opposite sides of the mean hue: neighbours are mostly kin, and true opposites are the accent |
+| Layer below showing through | 0.5 to 1 % in calm water, 12 to 39 % elsewhere: upper strokes are half dry and catch only the raised threads (0.4 to 0.7 mm apart) |
+
+So a dab leans less where nothing happens, and in busy places a third or more of the upper dabs are dry and broken towards their end. The threads are finer than a pixel on most screens; what is seen is the raggedness.
 
 ## 7. The hand, measured
 

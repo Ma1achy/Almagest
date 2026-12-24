@@ -1,20 +1,18 @@
 /** The nebula in its three layers, and the cases where both ink rules meet: node tools/drawn/run.mjs tools/drawn/cross.ts <out> [names] */
 import { MODES, type Mode, type ModeId } from '../../src/photometric/drawn/paper';
-import { Cells, areaFor, coverOf, grown } from '../../src/photometric/drawn/tone';
+import { areaFor, coverOf } from '../../src/photometric/drawn/tone';
 import { fbm3, name, noise3, unit } from '../../src/photometric/drawn/chance';
-import { wovenOrder } from '../../src/photometric/drawn/order';
 import { byHand } from '../../src/photometric/drawn/hand';
 import { hatch, outline, type P3, type Skin } from '../../src/photometric/drawn/hatch';
-import { levels } from '../../src/photometric/drawn/levels';
 import { add, blank, camera, cross, dot, enc, hitBall, land, len, mul, norm, smooth, type Ball, type Cam, type Eye3, type Look, type V } from './solid';
 import { ballSkin, along, slanted, lookPlanet, planet, POLE } from './scenes';
-import { calm, drawPlanet, limb, setup, stars, type Setup } from './draw-solid';
+import { drawPlanet, dryOf, finish, limb, setup, stars, stick, type Setup } from './draw-solid';
 import { compose, kit, toneError } from './draw-galaxy';
-import { cloud, glow, glowPlane, nebula, soft } from './nebula';
+import { cloud, glowPlane, nebula } from './nebula';
 import { writePng } from './files';
 
 const [out, names = 'neb,crescent,horizon,moon,hole,lava', modes = 'ink', w0 = '900', h0 = '680'] = process.argv.slice(2) as string[], W = +w0!, H = +h0!, K = kit();
-const save = (n: string, s: Setup) => writePng(`${out}/${n}.png`, W, H, compose(s.page, s.mode, K.tex));
+const save = (n: string, s: Setup) => { finish(s); writePng(`${out}/${n}.png`, W, H, compose(s.page, s.mode, K.tex)); };
 const pick = names!.split(',');
 for (const id of modes!.split(',') as ModeId[]) { const m: Mode = MODES[id]; 
   if (pick.includes('neb')) { const e = camera({ eye: [0, -4, 0], at: [0, 0, 0], focal: W * 1.25, w: W, h: H }), look = blank(W, H), L = glowPlane(e, [0, 0, 0], 1), c = cloud(60000, [0, 0, 0], 1, 5); for (const [n, w] of [['1-stars', 1], ['2-lines', 2], ['3-tone', 4], ['4-all', 7]] as const) { const s = setup(look, e, m, K); if (w === 7 || w === 1) stars(s, 1400, 44, (x, y) => 1 - .8 * L[Math.floor(y) * W + Math.floor(x)]!); const cover = nebula(s, c, L, w === 2 ? 2 : w); save(`neb-${id}-${n}`, s); if (w === 4) console.log('nebula tone', toneError(s.page, cover).toFixed(3)); } }
@@ -40,6 +38,8 @@ function hole(m: Mode, id: string) { const e = camera({ eye: [0, -1, 0], at: [0,
   const n = 260, tone = (v: number) => Math.min(1, Math.asinh(v * 60) / 5.3), rank = (k: number) => { let f = .5, r = 0; for (let i = k + 1; i; i >>= 1, f /= 2) if (i & 1) r += f; return r; }, rad = (k: number) => 6.15 + 19 * (k / n) ** 1.25;
   for (const ghost of [true, false]) for (let k = 0; k < n; k++) { const r = rad(k + .5 * unit(k, 1)); if (ghost && r > 19) continue; const o2 = rank(k); for (let part = 0; part < 7; part++) { const h = name(k, part, ghost ? 1 : 0), a0 = (part + unit(h, 1)) / 7 * 2 * Math.PI, wide = .4 + .7 * unit(h, 2); let q: number[] = [], lit = 0; const go = () => { if (q.length > 11) s.page.stroke(byHand(q, 1.0 + 1.0 * Math.min(1, lit / (q.length / 2)), h, 1.2), s.ink, 1, s.bite); q = []; lit = 0; };
     for (let i = 0; i <= 60; i++) { const a = a0 + wide * i / 60, p = image(r, a, ghost), p2 = image(rad(k + 1.5), a, ghost), p3 = image(r, a + .01, ghost); if (!p || !p2 || !p3 || ghost && hidden(p[0], p[1])) { go(); continue; } const tx = p3[0] - p[0], ty = p3[1] - p[1], l = Math.hypot(tx, ty) || 1, pitch = Math.abs((p2[0] - p[0]) * ty - (p2[1] - p[1]) * tx) / l / 1.5, t = tone(p[2] * (ghost ? 1.25 : 1)); if (o2 > 1.5 * t ** 1.9 * pitch / 1.75 + .014 || t < .05) { go(); continue; } q.push(p[0], p[1]); lit += t; } go(); } }
+  // Chalk: the side of the stick first, along the same paths, as wide as the disc lets it be there.
+  if (dryOf(s)) for (const ghost of [true, false]) for (let k = 0; k < 34; k++) { const r = 6.3 + 17 * ((k + .5) / 34) ** 1.3; if (ghost && r > 15) continue; for (let part = 0; part < 6; part++) { const h = name(k, part, ghost ? 21 : 20), a0 = (part + unit(h, 1)) / 6 * 2 * Math.PI, wide = .5 + .6 * unit(h, 2); let q: number[] = [], lit = 0; const go = () => { const n = q.length / 2; if (n > 5) stick(s, .2 + .75 * lit / n)(q, 5 + 7 * unit(h, 3), h, 1); q = []; lit = 0; }; for (let i = 0; i <= 50; i++) { const p = image(r, a0 + wide * i / 50, ghost), t = p ? tone(p[2]) : 0; if (!p || ghost && hidden(p[0], p[1]) || t < .22 + .35 * unit(h, 4)) { go(); continue; } q.push(p[0], p[1]); lit += t; } go(); } }
   function hidden(x: number, y: number) { return y < H / 2 + 5.6 * scale && Math.hypot(x - W / 2, y - H / 2) > 5.35 * scale; }
   // the thin bright ring of light that went round: one careful line, heavier on the side that comes on
   for (let k = 0; k < 9; k++) { const h = name(77, k), a0 = k / 9 * 6.283 + .3 * unit(h, 1), wide = .55 + .5 * unit(h, 2), B = 5.196 * (1.004 + .012 * (k % 3)), q: number[] = [], m = a0 + wide / 2, on = .5 - .5 * Math.cos(m); if (on < .2 && k % 3) continue; for (let i = 0; i <= 40; i++) { const a = a0 + wide * i / 40, x = W / 2 + B * scale * Math.cos(a), y = H / 2 - B * scale * Math.sin(a); if (y > H / 2 + .55 * scale && y < H / 2 + 3.6 * scale) { if (q.length > 11) break; q.length = 0; continue; } q.push(x, y); } if (q.length > 11) s.page.stroke(byHand(q, .95 + .7 * on, h, .8), s.ink, 1, s.bite); }

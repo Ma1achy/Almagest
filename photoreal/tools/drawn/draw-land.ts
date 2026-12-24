@@ -9,14 +9,14 @@ import { add, cross, dot, norm, smooth, clumpNormal, type Clump, type Tree, type
 import { calm, clumpSkin, dryOf, finish, ridges, stick, type Setup } from './draw-solid';
 import type { LandScene } from './scenes';
 
-export const AMOUNT = { sparse: .06, middle: .08, full: .1 } as const;
-export type Amount = keyof typeof AMOUNT;
-const GRADE: Record<Amount, number> = { sparse: 0, middle: .5, full: 1 };
+/** How much ink: 0 sparse, 0.5 as usual, 1 full; and the share of the page it may cover by a low sun. */
+export const AMOUNT = { sparse: 0, middle: .5, full: 1 } as const;
+export const shareOf = (ink: number) => .06 + .045 * ink;
 export const inkOf = (s: Setup) => { let a = 0; const q = s.page.ink; for (let i = 3; i < q.length; i += 4) a += q[i]!; return a / (q.length / 4); };
 
 /** Draws until the ink on the page is what was asked for. Edges cost what they cost; shade is what gives way. */
-export function drawLand(make: () => Setup, S: LandScene, amount: Amount = 'middle'): Setup & { spent: number } {
-  let gain = 1, s = make(); for (let k = 0; k < 4; k++) { s = make(); once(s, S, gain, GRADE[amount]); const spent = inkOf(s); if (Math.abs(spent / AMOUNT[amount] - 1) < .08 || k === 3) return { ...finish(s), spent }; gain = Math.min(2.5, Math.max(.15, gain * (AMOUNT[amount] / spent) ** 1.3)); } return { ...s, spent: inkOf(s) };
+export function drawLand(make: () => Setup, S: LandScene, ink: number = AMOUNT.middle): Setup & { spent: number } {
+  const goal = shareOf(ink); let gain = 1, s = make(); for (let k = 0; k < 4; k++) { s = make(); once(s, S, gain, ink); const spent = inkOf(s); if (Math.abs(spent / goal - 1) < .08 || k === 3) return { ...finish(s), spent }; gain = Math.min(2.5, Math.max(.15, gain * (goal / spent) ** 1.3)); } return { ...s, spent: inkOf(s) };
 }
 
 function once(s: Setup, S: LandScene, gain: number, grade: number) {
@@ -24,10 +24,11 @@ function once(s: Setup, S: LandScene, gain: number, grade: number) {
   const seen = S.trees.map(t => { const c: V = [t.at[0], t.at[1], t.at[2] + t.tall * .64], [x, y, z] = eye.see(c); return { t, c, x, y, z, px: z > 1 ? t.tall * eye.focal / z : 0 }; }).filter(q => q.px > 5 && q.x > -q.px && q.x < w + q.px), first = seen.reduce((a, b) => b.px > a.px ? b : a, seen[0]!), subject = (p: V) => Math.exp(-(((p[0] - first.c[0]) ** 2 + (p[1] - first.c[1]) ** 2) / (2.2 * first.t.tall) ** 2));
   // Shade and shadow, softened over a few pixels: the only tone there is.
   const lit = calm(L.direct.map(v => v > .03 ? 1 : 0) as Float32Array, w, h, L.item, 2), want = new Float32Array(w * h), up = norm(add(S.sun, [0, 0, .5]));
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, it = L.item[i]!, d = L.dist[i]!; if (it < 0 || it === 6) continue; const p = add(eye.eye, eye.ray(x + .5, y + .5), d), shade = light ? lit[i]! * .75 : 1 - lit[i]!; let c = 0;
-    if (it === 2) c = shade * ((.4 + .2 * grade) * far(d) * smooth(1400 + 1000 * grade, 600 + 500 * grade, d) + .3 * subject(p));
+  const top = new Float32Array(w * h), below = new Float32Array(w * h); for (let x = 0; x < w; x++) { let r = 0, y0 = 0, last = 0; for (let y = 0; y < h; y++) { const i = y * w + x; if (L.item[i] !== 2) { last = 0; continue; } const d = L.dist[i]!; if (!last || last > 1.06 * d) { r = d; y0 = y; } last = d; top[i] = r; below[i] = (y - y0) / h; } } const ridge = calm(top, w, h, L.item, 5), under = calm(below, w, h, L.item, 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, it = L.item[i]!, d = L.dist[i]!; if (it < 0 || it === 6) continue; const p = add(eye.eye, eye.ray(x + .5, y + .5), d), rag = .7 * noise3(33, p[0] / (.012 * d), p[1] / (.03 * d), 0), shade = light ? lit[i]! * .75 : it === 3 ? 1 - lit[i]! : smooth(.3, .7, 1 - lit[i]! + rag * smooth(0, .4, lit[i]!) * smooth(1, .6, lit[i]!)); let c = 0;
+    if (it === 2) { const hill = smooth(250, 420, ridge[i]!), hang = 1 - hill * (1 - (.3 + .7 * Math.exp(-under[i]! / .045))); c = shade * ((.4 + .2 * grade) * far(d) * (1 - hill) + hill * hang * (.3 + .12 * grade) * smooth(1900 + 1100 * grade, 1500 + 1000 * grade, ridge[i]!) * Math.exp(-d / 3200) + .3 * subject(p)); }
     else if (it === 1) { const deep = -l.at(p[0], p[1]), edge = 1 - smooth(.1, 1.4 + 2 * grade, deep), dark = smooth(.62, .4, L.light[i]!); c = (light ? .1 : 1) * Math.max(.4 * edge, (.1 + .32 * grade) * dark * (noise3(31, p[0] / 60, p[1] / 14, 0) > .1 - .5 * grade ? 1 : 0)); }
-    else if (it === 3) { let q = seen[0]!, best = 1e9; for (const t of seen) { const e = (t.c[0] - p[0]) ** 2 + (t.c[1] - p[1]) ** 2 + (t.c[2] - p[2]) ** 2; if (e < best) { best = e; q = t; } } const m = norm(add(p, q.c, -1)), away = smooth(-.35, .75, -dot(m, up)), own = clumpish(p, q.t), under = smooth(-.2, .8, -dot(own, up)); c = light ? smooth(.1, .9, dot(m, up)) * .7 : (.62 * away + .38 * away * under) * (.36 + .16 * grade + .34 * subject(p)); }
+    else if (it === 3) { let q = seen[0]!, best = 1e9; for (const t of seen) { const e = (t.c[0] - p[0]) ** 2 + (t.c[1] - p[1]) ** 2 + (t.c[2] - p[2]) ** 2; if (e < best) { best = e; q = t; } } const m = norm(add(p, q.c, -1)), away = smooth(-.35, .75, -dot(m, up)), own = clumpish(p, q.t), under = smooth(-.2, .8, -dot(own, up)); c = light ? smooth(.1, .9, dot(m, up)) * .7 : (.62 * away + .38 * away * under) * (.36 + .16 * grade + .34 * subject(p)); if (!light && q.px > 60 && noise3(35, p[0] / 2.2, p[1] / 2.2, p[2] / 2.2) > -.1) c = Math.max(c, .085 / gain); }
     want[i] = Math.min(it === 3 ? .8 : .72, c * gain); }
   const see = (item: number) => (x: number, y: number, f: number) => { const i = Math.floor(y) * w + Math.floor(x), d = L.dist[i]!; return L.item[i] === item && Math.abs(d - f) < (item === 3 ? .004 * f + .15 : .03 * f + .02) ? want[i]! : -1; };
   // Shade lies across the shadow on flat ground and runs down where the ground is steep.
@@ -56,6 +57,12 @@ function edge(s: Setup, heap: Clump[], id: number, item: number, bow: number, wi
 }
 function one(s: Setup, t: Tree, px: number, want: Skin['want'], sun: V, first: boolean) {
   const P = s.pen, id = t.id, k = px / t.tall, W = .034 * px, crown = (x: number, y: number) => t.clumps.some(c => { const [X, Y, z] = s.eye.see(c.at), a = c.r * s.eye.focal / z; return ((x - X) / a) ** 2 + ((y - Y) / (a * c.flat)) ** 2 < .8; }), [bx, by] = s.eye.see(t.at), clear = (x: number, y: number) => { const i = Math.floor(y) * s.look.w + Math.floor(x); return x > 1 && y > 1 && x < s.look.w - 1 && y < s.look.h - 1 && !(s.look.dist[i]! > 0 && s.look.dist[i]! < s.eye.see(t.at)[3] * .9); }; void k;
+  if (px < 34) { // far off: a few forms, made of the owner's own blots and one or two strokes
+    const kind = Math.floor(unit(id, 80) * 4), X = bx, dark = s.mode.light ? .5 : 1, stamp = (x: number, y: number, size: number, k: number) => { if (!clear(Math.floor(x), Math.floor(y))) return; const n = Math.floor(unit(id, 81 + k) * s.K.knots.count), t = 6.283 * unit(id, 91 + k); s.page.stamp(s.K.knots, n, x, y, size * Math.cos(t), size * Math.sin(t), -size * Math.sin(t), size * Math.cos(t), s.ink, dark, s.bite); }, out = dot(sun, s.eye.r) > 0 ? -1 : 1;
+    if (kind === 1) { for (let k = 0; k < 4; k++) line((k - 1.5) * 2.2, .8 + .25 * k * P, 20 + k); for (let k = 0; k < 3; k++) stamp(X + (unit(id, 60 + k) - .5) * .12 * px, by - px * (.35 + .25 * k), px * (.5 - .1 * k) * 2, k); } // a tall narrow one
+    else if (kind === 2) for (let k = 0; k < 3; k++) stamp(X + (k - 1) * .3 * px, by - px * (.16 + .1 * unit(id, 60 + k)), px * .75, k); // a bush
+    else { line(0, Math.max(.8, W * .7) * P, 1); for (let k = 0; k < 3 + kind; k++) stamp(X + out * px * (.1 + .16 * unit(id, 60 + k)), by - px * (.42 + .3 * unit(id, 65 + k)), px * (.5 + .4 * unit(id, 70 + k)), k); edge(s, t.clumps, id % 1e6, 3, 4.5 * P, .9 * P, sun, .7); }
+    return; }
   // The trunk is two edges and a few strokes on its shaded side; it goes up into the leaves and is lost there.
   const top = by - .56 * px, line = (off: number, wide: number, key: number) => { let q: number[] = []; const go = () => { if (q.length > 5) s.page.stroke(byHand(q, wide, id + key, 1.2), s.ink, 1, s.bite); q = []; }; for (let i = 0; i <= 16; i++) { const f = i / 16, y = by + (top - by) * f, x = bx + off * W * (1 + .9 * (1 - f) ** 5 - .35 * f) + .02 * px * noise3(id % 997, f * 2.2, 0, 0); if (crown(x, y) && f > .15 || !clear(x, y)) { go(); continue; } q.push(x, y); } go(); }, side = dot(sun, s.eye.r) > 0 ? -1 : 1;
   if (px < 26) line(0, Math.max(.9, W * .8) * P, 1); else { line(side * .5, 1.7 * P, 1); line(-side * .5, .95 * P, 2); if (px > 70) for (let i = 1; i < 4; i++) line(side * (.5 - .16 * i), 1.1 * P, 2 + i); }
@@ -63,10 +70,11 @@ function one(s: Setup, t: Tree, px: number, want: Skin['want'], sun: V, first: b
   // Leaves in shade: short bows that lie level and hang over the round of each mass.
   const hang = (a: number) => (_: P3, n: P3): P3 => { const d = norm([s.eye.r[0], s.eye.r[1], -.5 + a]); return norm(add(d, n, -dot(d, n))); }; t.clumps.forEach((c, i) => hatch(s.page, s.eye, clumpSkin(c, id % 1e6 * 16 + i, first ? [hang(0), hang(1.1)] : [hang(0)], want), { length: Math.max(5, bow * 1.35), width: Math.max(.95, Math.min(1.7, px / 105)) * P, ink: s.ink, bite: s.bite, step: 1.6, wobble: 1.6, most: first ? .8 : .62, bend: 1.4 }));
 }
-function clouds(s: Setup, S: LandScene, grade: number) { const P = s.pen, heap = S.clouds as Clump[], cx = heap.reduce((a, c) => a + c.at[0], 0) / heap.length; void cx;
-  // Undersides only; the tops are a broken line, and only when there is ink to spare.
-  edge(s, heap, 9100, 6, 24 * P, 1.05 * P, [0, 0, 1], .2, (_x, ny) => ny > .25 ? .8 : grade > .3 && ny < -.1 ? .55 + .4 * grade : 0);
-  if (grade < .3) return; for (let k = 0; k < 9 * grade; k++) { const h = name(9200, k), q: number[] = [], a0 = -.42 + .5 * unit(h, 1), alt = .185 + .018 * k * unit(h, 3), wide = .05 + .13 * unit(h, 2); for (let i = 0; i <= 30; i++) { const a = a0 + wide * i / 30, d: V = [Math.sin(a) * Math.cos(alt), Math.cos(a) * Math.cos(alt), Math.sin(alt)], [x, y, z] = s.eye.see(add(s.eye.eye, d, 1e5)); if (z <= 0 || x < 1 || y < 1 || x >= s.look.w - 1 || y >= s.look.h - 1 || s.look.item[Math.floor(y) * s.look.w + Math.floor(x)] !== 6) { if (q.length > 11) break; q.length = 0; continue; } q.push(x, y); } if (q.length > 11) s.page.stroke(byHand(q, .95 * P, h, 1.2), s.ink, 1, s.bite); } }
+function clouds(s: Setup, S: LandScene, grade: number) { const P = s.pen, heap = S.clouds as Clump[];
+  // Closed almost all round, broken where the light falls.
+  edge(s, heap, 9100, 6, 34 * P, 1.15 * P, norm(add(S.sun, [0, 0, .6])), .3);
+  // The underside: a few flat strokes, longest at the bottom.
+  for (const [n, c] of heap.entries()) for (let k = 0; k < 2 + Math.round(2 * grade); k++) { const h = name(9200, n * 8 + k), q: number[] = [], z0 = c.at[2] - c.r * c.flat * (.72 - .17 * k - .08 * unit(h, 3)), half = c.r * (.75 - .1 * k) * (.5 + .5 * unit(h, 2)), mid = c.at[0] + c.r * .5 * (unit(h, 1) - .5); for (let i = 0; i <= 30; i++) { const [x, y, z] = s.eye.see([mid + half * (i / 15 - 1), c.at[1], z0]); if (z <= 0 || x < 1 || y < 1 || x >= s.look.w - 1 || y >= s.look.h - 1 || s.look.item[Math.floor(y) * s.look.w + Math.floor(x)] !== 6) { if (q.length > 11) break; q.length = 0; continue; } q.push(x, y); } if (q.length > 11) s.page.stroke(byHand(q, .95 * P, h, 1.2), s.ink, 1, s.bite); } }
 /** Grass in a few bunches at the feet, and along the foot of the subject. */
 function grass(s: Setup, S: LandScene, grade: number) { const l = S.land, P = s.pen; for (let i = 0; i < 900 * (.35 + .65 * grade); i++) { const b = name(830, Math.floor(i / 9)), h = name(831, i), a = (unit(b, 1) - .5) * 1.2, d = 16 + 90 * unit(b, 2) ** 1.8, x0 = 6 + d * Math.sin(a) + (unit(h, 1) - .5) * 1.5, y0 = -20 + d * Math.cos(a) + (unit(h, 2) - .5) * .8, z0 = l.at(x0, y0); if (z0 < .5 || noise3(832, x0 / 22, y0 / 22, 0) < .12) continue; const [x, y, z, f] = s.eye.see([x0, y0, z0]); if (z <= 0 || x < 4 || y < 14 || x > s.look.w - 4 || y > s.look.h - 2) continue; const j = Math.floor(y) * s.look.w + Math.floor(x); if (s.look.item[j] !== 2 || Math.abs(s.look.dist[j]! - f) > .06 * f + .3) continue;
   const t = Math.min(24, Math.max(3.5, .5 * s.eye.focal / z)) * (.5 + .7 * unit(h, 4)), lean = ((unit(h, 1) - .5) * 1.1 + .15) * t; s.page.stroke(byHand([x, y, x + lean * .25, y - t * .55, x + lean, y - t], 1.15 * P, h, .6), s.ink, 1, s.bite); } }
