@@ -13,7 +13,7 @@ vi.mock('../../src/bench/session-engine', () => ({SessionEngine: class { constru
 
 const name = {vendor: 'nvidia', architecture: 'turing', device: null, description: null, isFallbackAdapter: false};
 const host = {
-  now: () => performance.now(), nextFrame: () => new Promise<number>(r => { if (!card.hangs) requestAnimationFrame(r); }), hidden: () => false,
+  now: () => performance.now(), nextFrame: () => new Promise<number>(r => { if (card.hangs) held.push(r); else requestAnimationFrame(r); }), hidden: () => false,
   device: () => ({backend: 'webgpu', adapter: card.ok ? {...name} : null, adapterFeatures: [], deviceFeatures: [], limits: {}, deviceLimits: {}, shaderF16: null,
     subgroups: null, timestampQuery: null, gpuTier: 0, reducedFeatures: false, devicePixelRatio: 2, cssWidth: 640, cssHeight: 400, refreshHz: null,
     userAgent: 'test', platform: 'test', hardwareConcurrency: 8, deviceMemoryGb: null, safeAreaPx: null}),
@@ -22,12 +22,13 @@ const host = {
   memoryBudget: () => ({budgetBytes: null, source: 'test', mobile: false, jsHeapLimitBytes: null, frameGpuBudgetMs: null}),
 } as BenchHost;
 let scene = '', optics = '', area = 0, asked = true;
+/** Everything the runner does to the page. */ const done: string[] = []; let held: ((t: number) => void)[] = [];
 const engine = {
   backend: 'webgpu', timestampQuery: false, ok: () => card.ok,
   gpuStatus: () => ({ok: card.ok, recoveries: 0, reason: card.ok ? null : 'Graphics device lost', unavailable: !card.ok}),
-  begin: () => 0, end: () => {}, loadScene: s => { scene = s.id; asked = true; return null; }, setOptics: o => { optics = o.id; asked = true; }, setCanvas: (w, h) => { area = w * h; asked = true; },
+  begin: () => 0, end: () => { done.push('end'); }, loadScene: s => { done.push('scene'); scene = s.id; asked = true; return null; }, setOptics: o => { optics = o.id; asked = true; }, setCanvas: (w, h) => { done.push('canvas'); area = w * h; asked = true; },
   actualSize: () => ({width: 640, height: 400}), path: () => [{pose: 0, phase: 'flight'}, {pose: 1, phase: 'hold'}], poseCounts: () => ({flight: 1, hold: 1, reverse: 0}),
-  setPose: () => { asked = true; }, edit: () => { asked = true; }, setProfiling: () => {}, memory: () => null, resetPeak: () => {},
+  setPose: () => { done.push('pose'); asked = true; }, edit: () => { asked = true; }, setProfiling: () => {}, memory: () => null, resetPeak: () => {},
   frame: () => { drawing = `${scene}/${optics}/${area > 640 * 400 ? 'native' : 'dpr1'}`; if (drawing === card.dies) card.ok = false; const rendered = asked && card.ok; if (rendered) asked = false;
     return {wanted: rendered, rendered, detectorOnly: false, cpuMs: 1, renderCpuMs: 1, activeSplats: null, refining: false, ...rendered && {done: Promise.resolve()}}; },
   quality: () => ({qualityTier: null, settings: {}}), boot: () => ({firstFrameMs: null, settledMs: null}),
@@ -67,7 +68,7 @@ describe('the benchmark on a page', () => {
     return installBenchmark({renderer: page, backend: 'webgpu'} as never, {} as never, ui, () => {});
   };
   beforeEach(() => {
-    vi.useFakeTimers(); files.length = 0; Object.assign(card, {ok: true, dies: '', hangs: false}); store = new Map(); reload = vi.fn(); hears = {};
+    vi.useFakeTimers(); files.length = 0; done.length = 0; held = []; Object.assign(card, {ok: true, dies: '', hangs: false}); store = new Map(); reload = vi.fn(); hears = {};
     page = {get ready() { return card.ok; }, gpu: {get phase() { return card.ok ? 'ready' : 'starting'; }}};
     vi.stubGlobal('window', globalThis); vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => setTimeout(() => f(performance.now()), 16));
     vi.stubGlobal('sessionStorage', {getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k)});
@@ -122,5 +123,12 @@ describe('the benchmark on a page', () => {
     expect(ui.running.text).toBe('Stopping');
     await wait(() => !ui.running, 7000);
     expect(files).toHaveLength(1); expect(validateReport(files[0])).toEqual([]); expect(files[0]!.runs).toHaveLength(38); expect(store.size).toBe(0);
+    // The page is given back without waiting for an answer that may never come.
+    expect(done.filter(x => x === 'end')).toHaveLength(1);
+    // It comes after all, ten seconds late: nothing in the page changes any more.
+    await vi.advanceTimersByTimeAsync(10000); const before = [...done], told = ui.told; card.hangs = false;
+    for (const answer of held.splice(0)) answer(performance.now());
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(done).toEqual(before); expect(ui.told).toBe(told); expect(ui.running).toBeNull(); expect(ui.fault).toBeNull(); expect(files).toHaveLength(1); expect(store.size).toBe(0);
   });
 });

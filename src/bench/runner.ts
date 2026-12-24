@@ -274,7 +274,7 @@ export class BenchmarkRunner {
   private get suite() { return this.options.suite; }
 
   private check() {
-    if (this.options.cancelled?.()) throw new Cancelled('Cancelled');
+    if (this.abandoned || this.options.cancelled?.()) throw new Cancelled('Cancelled');
   }
 
   private async tick(): Promise<number> {
@@ -714,6 +714,20 @@ export class BenchmarkRunner {
   private device: DeviceRecord | null = null;
   private quality: QualityRecord | null = null;
   private overheadRecord: OverheadRecord | null = null;
+  /** What gives the page back as it was; null before the start and once that is done. */
+  private restore: (() => void) | null = null;
+  private abandoned = false;
+
+  /** Gives the page back, once. */
+  private giveBack() {
+    const restore = this.restore;
+    this.restore = null;
+    try {
+      restore?.();
+    } catch (error) {
+      this.errors.push(`restore: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
 
   private consoleErrors() {
     return [...this.options.resume?.consoleErrors ?? [], ...this.options.consoleErrors?.() ?? []].slice(-CONSOLE_LINES);
@@ -743,6 +757,7 @@ export class BenchmarkRunner {
       this.event('resumed', 'continued after a page reload');
     }
     const state = engine.begin();
+    this.restore = () => { engine.setProfiling(false); engine.end(state); };
     this.quality = engine.quality();
     // Read the device now: after a loss there may be no adapter to describe, and after a reload without one the record of before stands.
     const seen = host.device();
@@ -943,18 +958,20 @@ export class BenchmarkRunner {
     } finally {
       this.inRun = false;
       await this.drain();
-      try {
-        engine.setProfiling(false);
-        engine.end(state);
-      } catch (error) {
-        this.errors.push(`restore: ${error instanceof Error ? error.message : String(error)}`);
-      }
+      this.giveBack();
     }
     return this.report(cancelled, aborted);
   }
 
-  /** What there is so far, for a stop that cannot wait for the runner: a graphics device may never answer again. */
-  partial(): BenchmarkReport { return this.report(true, null); }
+  /**
+   * Ends now with what there is, for a stop that cannot wait: a graphics device may never answer again. The page is given
+   * back at once. Should the device answer later, the runner finds itself abandoned and changes nothing more.
+   */
+  abandon(): BenchmarkReport {
+    this.abandoned = true;
+    this.giveBack();
+    return this.report(true, null);
+  }
 
   private report(cancelled: boolean, aborted: string | null): BenchmarkReport {
     const {host, engine, suite} = this;

@@ -160,7 +160,7 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
           if (!cancelled) show(`${Math.min(p.run + 1, p.runs)} of ${p.runs}, ${minutes(p.remainingMs)} left`, p.fraction, p.stage);
         },
       });
-      const forced = new Promise<BenchmarkReport>(resolve => { stopped = () => resolve(runner.partial()); });
+      const forced = new Promise<BenchmarkReport>(resolve => { stopped = () => resolve(runner.abandon()); });
       report = state.report = await Promise.race([runner.run(), forced]);
     } finally {
       screen.release();
