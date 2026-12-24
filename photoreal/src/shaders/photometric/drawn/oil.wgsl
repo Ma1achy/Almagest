@@ -1,7 +1,7 @@
 // #import common.wgsl
 // Broken colour in oil: src/photometric/drawn/oil.ts. d.touch.y: size of a stroke's unit in pixels; d.touch.z: 1 for a night scene.
 struct Stroke { at: vec3f, rank: f32, along: vec3f, size: f32, id: u32, bits: u32, pad0: u32, pad1: u32 }
-struct Tone { mean: vec3f, light: f32, busy: vec4f }
+struct Tone { mean: vec3f, light: f32, busy: vec4f, way: vec4f }  // way: twice the angle along which light runs, times how surely; z: how much form there is, 0 to 1
 @group(0) @binding(0) var<uniform> d: Drawn;
 @group(0) @binding(1) var picture: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read> strokes: array<Stroke>;
@@ -26,10 +26,13 @@ fn raised(c: vec3f) -> vec3f { let k = mix(vec3f(0.1, 0.105, 0.14), vec3f(0.05, 
 @compute @workgroup_size(8, 8)
 fn tones(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= d.grid.xy)) { return; }
-  let c = d.page.z; let mid = vec2f(id.xy) * c; let last = vec2i(d.page.xy) - 1; var near = vec3f(0.0); var far = vec3f(0.0); var sq = 0.0; var top = 0.0;
-  for (var j = -3; j <= 3; j++) { for (var i = -3; i <= 3; i++) { let s = textureLoad(picture, clamp(vec2i(mid + vec2f(f32(i), f32(j)) * c / 3.5), vec2i(0), last), 0).rgb; near += s; let l = luma(s); sq += l * l; top = max(top, l); far += textureLoad(picture, clamp(vec2i(mid + vec2f(f32(i), f32(j)) * c), vec2i(0), last), 0).rgb; } }
+  let c = d.page.z; let mid = vec2f(id.xy) * c; let last = vec2i(d.page.xy) - 1; var near = vec3f(0.0); var far = vec3f(0.0); var sq = 0.0; var top = 0.0; var grid: array<f32, 49>;
+  for (var j = -3; j <= 3; j++) { for (var i = -3; i <= 3; i++) { let s = textureLoad(picture, clamp(vec2i(mid + vec2f(f32(i), f32(j)) * c / 3.5), vec2i(0), last), 0).rgb; near += s; let l = luma(s); grid[(j + 3) * 7 + i + 3] = l; sq += l * l; top = max(top, l); far += textureLoad(picture, clamp(vec2i(mid + vec2f(f32(i), f32(j)) * c), vec2i(0), last), 0).rgb; } }
   near /= 49.0; far /= 49.0; let l = luma(near); let stir = sqrt(max(0.0, sq / 49.0 - l * l)) * 0.5 + 0.5 * abs(l - luma(far)); var t: Tone; t.mean = near; t.light = l;
   t.busy = min(vec4f(1.6), vec4f(1.0, 0.22 + 16.0 * stir, 24.0 * max(0.0, stir - 0.012), 9.0 * max(0.0, top - luma(far) - 0.06) * smoothstep(0.3, 0.7, top) + select(0.0, 0.25, l > 0.8)));
+  // Which way light runs here: across it changes most.
+  var xx = 0.0; var yy = 0.0; var xy = 0.0; for (var j = 1; j < 6; j++) { for (var i = 1; i < 6; i++) { let k = j * 7 + i; let gx = grid[k + 1] - grid[k - 1]; let gy = grid[k + 7] - grid[k - 7]; xx += gx * gx; yy += gy * gy; xy += gx * gy; } }
+  let all = xx + yy; t.way = vec4f(vec2f(yy - xx, -2.0 * xy) / (all + 1e-4 + 0.02 * l * l), smoothstep(0.03, 0.16, stir / (l + 0.08)), 0.0);
   let o = id.y * d.grid.x + id.x; tone[o] = t; for (var k = 0u; k < 4u; k++) { atomicStore(&have[4u * o + k], 0u); }
 }
 struct Placed { xy: vec2f, along: vec2f, ok: bool }
@@ -46,10 +49,12 @@ fn offered(@builtin(global_invocation_id) id: vec3u) {
   let f = g - vec2f(c); let k = coat_of(s); let u = d.touch.y * s.size; let area = LONG[k] * WIDE[k] * u * u * 0.8 * f32(counted.count[k]) / f32(max(1u, counted.first[k])); let o = 4u * (u32(c.y) * d.grid.x + u32(c.x)) + k; let w = 4u * d.grid.x;
   atomicAdd(&have[o], u32(area * (1.0 - f.x) * (1.0 - f.y) * 16.0)); atomicAdd(&have[o + 4u], u32(area * f.x * (1.0 - f.y) * 16.0)); atomicAdd(&have[o + w], u32(area * (1.0 - f.x) * f.y * 16.0)); atomicAdd(&have[o + w + 4u], u32(area * f.x * f.y * 16.0));
 }
+// Where there is form the strokes are smaller, and more of them.
+fn shrunk(form: f32) -> vec4f { return mix(vec4f(1.0), vec4f(0.42, 0.55, 0.8, 0.8), form); }
 @compute @workgroup_size(8, 8)
 fn cutoff(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= d.grid.xy)) { return; } var w = vec4f(0.0); var h = vec4f(0.0);
-  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) { let p = vec2i(id.xy) + vec2i(i, j); if (any(p < vec2i(0)) || any(p >= vec2i(d.grid.xy))) { continue; } let o = u32(p.y) * d.grid.x + u32(p.x); let k = f32((2 - abs(i)) * (2 - abs(j))); w += k * TIMES * tone[o].busy; h += k * vec4f(f32(atomicLoad(&have[4u * o])), f32(atomicLoad(&have[4u * o + 1u])), f32(atomicLoad(&have[4u * o + 2u])), f32(atomicLoad(&have[4u * o + 3u]))) / 16.0; } }
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) { let p = vec2i(id.xy) + vec2i(i, j); if (any(p < vec2i(0)) || any(p >= vec2i(d.grid.xy))) { continue; } let o = u32(p.y) * d.grid.x + u32(p.x); let k = f32((2 - abs(i)) * (2 - abs(j))); let f = shrunk(tone[o].way.z); w += k * TIMES * tone[o].busy / (f * f); h += k * vec4f(f32(atomicLoad(&have[4u * o])), f32(atomicLoad(&have[4u * o + 1u])), f32(atomicLoad(&have[4u * o + 2u])), f32(atomicLoad(&have[4u * o + 3u]))) / 16.0; } }
   w *= d.page.z * d.page.z; let c = w / max(h, vec4f(1e-6 * d.page.z * d.page.z)); cut[id.y * d.grid.x + id.x] = c;
   // A cell with hardly any strokes of its own would ask for every rank and still stay bare: it has no say.
   for (var k = 0u; k < 4u; k++) { if (h[k] > 0.08 * w[k]) { atomicMax(&most[k], u32(clamp(c[k] * 1.125, 0.0, 1.0) * 65535.0)); } }
@@ -67,13 +72,16 @@ struct Dab { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1)
   var o: Dab; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); let s = strokes[part.start + i]; let p = place(s); if (!p.ok || any(p.xy < vec2f(-40.0)) || any(p.xy > d.page.xy + 40.0)) { return o; }
   let k = coat_of(s); let n = cell_at(p.xy); let w = d.grid.x; let cuts = mix(mix(cut_in[n.o], cut_in[n.o + 1u], n.f.x), mix(cut_in[n.o + w], cut_in[n.o + w + 1u], n.f.x), n.f.y);
   let light = mix(mix(tones_in[n.o].light, tones_in[n.o + 1u].light, n.f.x), mix(tones_in[n.o + w].light, tones_in[n.o + w + 1u].light, n.f.x), n.f.y); if ((s.bits & 4u) != 0u && k > 0u && light > 0.13 + 0.06 * unit(s.id, 42u)) { return o; }
-  let g = select(grown(s.rank, cuts[k], 0.25), -s.rank, s.rank < 0.0); if (g < 0.02) { return o; } let u = sqrt(g) * s.size * d.touch.y;
+  let g = select(grown(s.rank, cuts[k], 0.25), -s.rank, s.rank < 0.0); if (g < 0.02) { return o; } let way = mix(mix(tones_in[n.o].way, tones_in[n.o + 1u].way, n.f.x), mix(tones_in[n.o + w].way, tones_in[n.o + w + 1u].way, n.f.x), n.f.y).xyz; let u = sqrt(g) * s.size * d.touch.y * shrunk(way.z)[k];
   let long = LONG[k] * u * pow(select(2.2, 5.0, k == 3u), unit(s.id, 33u) - 0.5) * 0.5; let wide = WIDE[k] * u * pow(2.0, unit(s.id, 34u) - 0.5) * 0.5; if (wide < 0.4) { return o; }
-  // Its colour: the picture under it, softened by its own width, then leaned. The four leanings add up to nothing.
-  let last = vec2i(d.page.xy) - 1; let reach = select(3.0, 8.0, k == 0u) * d.touch.y; var c = textureLoad(picture, clamp(vec2i(p.xy), vec2i(0), last), 0).rgb; for (var q = 0; q < 8; q++) { let t = f32(q) * 2.4; c += textureLoad(picture, clamp(vec2i(p.xy + reach * sqrt((f32(q) + 0.5) / 8.0) * vec2f(cos(t), sin(t))), vec2i(0), last), 0).rgb; } c = raised(c / 9.0) * (1.0 + 0.16 * (unit(s.id, 37u) - 0.5));
+  // It runs with its thing, and turns to follow light where light has a clear way: along an arm, along a lane, never across.
+  let own = normalize(p.along + vec2f(1e-9, 0.0)); let sure = smoothstep(0.2, 0.6, length(way.xy)); let two = mix(vec2f(own.x * own.x - own.y * own.y, 2.0 * own.x * own.y), normalize(way.xy + vec2f(1e-6, 0.0)), sure); let half_ = 0.5 * atan2(two.y, two.x); var run = vec2f(cos(half_), sin(half_)); if (dot(run, own) < 0.0) { run = -run; }
+  let a = atan2(run.y, run.x) + 0.35 * (1.0 - 0.6 * sure) * (unit(s.id, 32u) - 0.5); let e = vec2f(cos(a), sin(a));
+  // Its colour: the picture under it, along its own length and inside its width, then leaned. The four leanings add up to nothing.
+  let last = vec2i(d.page.xy) - 1; var c = vec3f(0.0); for (var q = 0; q < 9; q++) { let t = f32(q - 4) / 4.0; c += textureLoad(picture, clamp(vec2i(p.xy + e * t * 0.55 * long + vec2f(-e.y, e.x) * (f32(q % 3) - 1.0) * 0.5 * wide), vec2i(0), last), 0).rgb; } c = raised(c / 9.0) * (1.0 + 0.16 * (unit(s.id, 37u) - 0.5));
   let warm = vec3f(0.6, 0.1, -0.75) - luma(vec3f(0.6, 0.1, -0.75)); let rose = vec3f(0.5, -0.32, 0.4) - luma(vec3f(0.5, -0.32, 0.4)); let which = u32(unit(s.id, 35u) * 4.0); let lean = select(warm, rose, (which & 1u) == 1u) * select(1.0, -1.0, which >= 2u) * LEANS[k];
   let room = min(min(min((1.0 - c.x) / max(abs(warm.x), abs(rose.x)), (1.0 - c.y) / max(abs(warm.y), abs(rose.y))), min((1.0 - c.z) / max(abs(warm.z), abs(rose.z)), c.x / max(abs(warm.x), abs(rose.x)))), min(c.y / max(abs(warm.y), abs(rose.y)), c.z / max(abs(warm.z), abs(rose.z)))) / LEANS[k]; o.c = clamp(c + lean * clamp(room, 0.0, 1.0), vec3f(0.0), vec3f(1.0));
-  let a = atan2(p.along.y, p.along.x) + 0.35 * (unit(s.id, 32u) - 0.5); let e = vec2f(cos(a), sin(a)); let q = (vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0) * (vec2f(long, wide) + 1.5); let xy = p.xy + e * q.x + vec2f(-e.y, e.x) * q.y;
+  let q = (vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0) * (vec2f(long, wide) + 1.5); let xy = p.xy + e * q.x + vec2f(-e.y, e.x) * q.y;
   o.uv = q; o.half = vec2f(long, wide); o.id = s.id; let dry = select(0.0, 0.3 + 0.3 * unit(s.id, 39u), k > 0u && unit(s.id, 38u) < 0.4); o.hold = vec3f(dry, THICK[k] * select(0.7 + 0.6 * unit(s.id, 41u), 0.35 + 1.1 * unit(s.id, 41u), k == 3u), (unit(s.id, 36u) - 0.5) * 0.5 / long);
   let z = xy / d.page.xy * 2.0 - 1.0; o.pos = vec4f(z.x, -z.y, 0.0, 1.0); return o;
 }

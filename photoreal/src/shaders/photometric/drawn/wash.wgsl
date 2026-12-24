@@ -1,11 +1,8 @@
 // #import common.wgsl
 // Watercolour: the recipe of wash() in src/photometric/drawn/paint.ts. Transparent layers over bare paper, light to dark; the edge of a layer is a line of equal
 // darkness of the picture, shaken by noise that lies on the galaxy's plane, or on the sky where a ray misses it. d.touch.y: pixels a unit; d.touch.w: 1 with pencil lines.
-struct Soften { step: vec2i, reach: i32, shrink: i32 }
 @group(0) @binding(0) var<uniform> d: Drawn;
 @group(0) @binding(1) var source: texture_2d<f32>;
-@group(0) @binding(2) var into: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(3) var<uniform> soften: Soften;
 @group(0) @binding(4) var soft: texture_2d<f32>;
 @group(0) @binding(5) var wide: texture_2d<f32>;
 @group(0) @binding(6) var<storage, read_write> dark_out: array<vec2f>;
@@ -15,11 +12,6 @@ struct Soften { step: vec2i, reach: i32, shrink: i32 }
 @group(0) @binding(10) var lines: texture_2d<f32>;
 @group(0) @binding(11) var smooth_read: sampler;
 const PAPER = vec3f(0.965, 0.955, 0.93);
-
-@compute @workgroup_size(8, 8)
-fn shrink(@builtin(global_invocation_id) id: vec3u) { let size = textureDimensions(into); if (any(id.xy >= size)) { return; } let last = vec2i(textureDimensions(source)) - 1; let n = soften.shrink; var s = vec3f(0.0); for (var j = 0; j < n; j++) { for (var i = 0; i < n; i++) { s += textureLoad(source, min(vec2i(id.xy) * n + vec2i(i, j), last), 0).rgb; } } textureStore(into, id.xy, vec4f(s / f32(n * n), 1.0)); }
-@compute @workgroup_size(8, 8)
-fn blur(@builtin(global_invocation_id) id: vec3u) { let size = textureDimensions(into); if (any(id.xy >= size)) { return; } let last = vec2i(size) - 1; var s = vec3f(0.0); for (var i = -soften.reach; i <= soften.reach; i++) { s += textureLoad(source, clamp(vec2i(id.xy) + i * soften.step, vec2i(0), last), 0).rgb; } textureStore(into, id.xy, vec4f(s / f32(2 * soften.reach + 1), 1.0)); }
 
 fn mix4(a: u32, b: u32, c: u32, e: u32) -> u32 { return mix32(mix32(mix32(mix32(a) + b + 0x9e3779b9u) + c + 0x7f4a7c15u) + e + 0x94d049bbu); }
 fn corner_at(s: u32, p: vec3i) -> f32 { return (f32(mix32(mix4(s, bitcast<u32>(p.x), bitcast<u32>(p.y), bitcast<u32>(p.z)))) + 0.5) / 4294967296.0; }
@@ -37,9 +29,7 @@ fn on(s: u32, q: vec4f, k: f32) -> f32 { return mix(noise3(s, q.xyz * k), noise3
 fn on4(q: vec4f, k: f32, layer: f32) -> vec4f { let o = vec3f(7.3, 13.1, 3.7) * layer; return mix(quick(q.xyz * k + o), quick(q.xyz * k * 0.5 + o), q.w); }
 // The wash was laid by eye beside the pencil line, not into it.
 fn beside(p: vec2f) -> vec2f { return p + d.touch.w * d.touch.y * (vec2f(3.0, -2.0) + 5.0 * vec2f(noise3(61u, vec3f(p / (120.0 * d.touch.y), 0.0)), noise3(62u, vec3f(p / (120.0 * d.touch.y), 0.0)))); }
-// Black has no hue: where there is no light the painter takes indigo.
-const NIGHT = vec3f(0.02, 0.032, 0.1);
-fn dark(c: vec3f) -> vec3f { return max(vec3f(0.0), -log(max(vec3f(0.018, 0.025, 0.03), NIGHT + (1.0 - NIGHT) * c) / PAPER)); }
+fn dark(c: vec3f) -> vec3f { return max(vec3f(0.0), -log(max(vec3f(0.018, 0.025, 0.03), c) / PAPER)); }
 fn weigh(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.55, 0.15)); }
 
 @compute @workgroup_size(8, 8)
@@ -54,7 +44,7 @@ fn tooth_at(p: vec2i) -> f32 { let n = vec2i(textureDimensions(paper)); return t
 @fragment fn fs_wash(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let p = vec2i(pos.xy); let here = at(p); let e = vec2f(at(p + vec2i(1, 0)).x - at(p - vec2i(1, 0)).x, at(p + vec2i(0, 1)).x - at(p - vec2i(0, 1)).x); let g = length(e) * 0.5 * d.touch.y;
   let far = i32(max(2.0, 2.0 * d.touch.y)); let g0 = length(vec2f(at(p + vec2i(far, 0)).y - at(p - vec2i(far, 0)).y, at(p + vec2i(0, far)).y - at(p - vec2i(0, far)).y)) * d.touch.y / (2.0 * f32(far)); let flat_ = 1.0 - clamp((g0 - 0.0008) / 0.0035, 0.0, 1.0);
-  let pencil = d.touch.w > 0.5; var steps = array<f32, 6>(0.1, 0.34, 0.72, 1.25, 1.95, 2.85); var count = 5; if (pencil) { steps = array<f32, 6>(0.12, 0.5, 1.05, 1.7, 2.6, 9.0); count = 4; }
+  let pencil = d.touch.w > 0.5; var steps = array<f32, 8>(0.1, 0.25, 0.45, 0.72, 1.1, 1.6, 2.2, 3.1); var count = 7; if (pencil) { steps = array<f32, 8>(0.12, 0.5, 1.05, 1.7, 2.6, 9.0, 9.0, 9.0); count = 4; }
   let q = place(pos.xy); let grit = tooth_at(p); let rim_on = select(0.5, 0.6, pencil); let wetness = select(0.55, 0.45, pencil); var deep = 0.0;
   for (var k = 0; k < count; k++) {
     let t = steps[k]; if (here.x < t * 0.55) { break; } var amount = (steps[1] + t) * 0.5; if (k > 0) { amount = (steps[k + 1] - t) * 0.62 + (t - steps[k - 1]) * 0.38; }
@@ -62,7 +52,7 @@ fn tooth_at(p: vec2i) -> f32 { let n = vec2i(textureDimensions(paper)); return t
     let px = (here.x - t) / max(g, (0.0035 + 0.3 * flat_) * t + 0.0008); let dry = (1.0 - flat_) * select((grit - 0.5) * 1.2, (grit - 0.5) * 5.0, m.x > 0.5 + flat_); let a = clamp((px + dry) / (1.4 + 22.0 * wet) + 0.5, 0.0, 1.0); if (a <= 0.0) { continue; }
     let rim = rim_on * (1.0 - wet) * (1.0 - flat_) * exp(-max(0.0, px) / 3.2); deep += amount * a * (1.0 + rim + 0.3 * m.y + 0.14 * on4(q, 9.0, f32(k) + 4.0).z);
   }
-  let uv = beside(pos.xy) / d.page.xy; let near = dark(textureSampleLevel(soft, smooth_read, uv, 0.0).rgb); let run = dark(textureSampleLevel(wide, smooth_read, uv, 0.0).rgb); let v = 0.55 * run + 0.45 * near; let s = weigh(v); var hue = vec3f(1.0); if (s > 0.02) { hue = max(vec3f(0.0), 1.0 + (v / s - 1.0) * 1.25); }
+  let uv = beside(pos.xy) / d.page.xy; let near = dark(textureSampleLevel(soft, smooth_read, uv, 0.0).rgb); let run = dark(textureSampleLevel(wide, smooth_read, uv, 0.0).rgb); let v = 0.55 * run + 0.45 * near; let s = weigh(v); var hue = vec3f(1.0); if (s > 0.02) { hue = max(vec3f(0.0), 1.0 + (v / s - 1.0) * 1.5); }
   // Tape keeps the rim of the paper clean. Points much brighter than their surroundings are stars: paper left bare.
   let rim_at = min(min(pos.x, pos.y), min(d.page.x - pos.x, d.page.y - pos.y)); let margin = select(0.035, 0.06, pencil) * d.page.y; let mask = clamp((rim_at - margin * (1.0 + 0.012 * noise3(70u, vec3f(pos.xy / (9.0 * d.touch.y), 0.0)))) / 2.4 + 0.5 + 0.3 * (grit - 0.5), 0.0, 1.0);
   let bright = weigh(textureLoad(source, p, 0).rgb) - weigh(textureSampleLevel(soft, smooth_read, pos.xy / d.page.xy, 0.0).rgb); let bare = smoothstep(0.16, 0.34, bright);

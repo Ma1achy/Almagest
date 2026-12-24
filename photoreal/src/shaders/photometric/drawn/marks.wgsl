@@ -20,6 +20,8 @@ struct Dot { @builtin(position) pos: vec4f, @location(0) at: vec2f, @location(1)
   var o: Dot; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); let a = anchors[i]; let s = see(d, a.at); if (!s.ok || any(s.xy < vec2f(-20.0)) || any(s.xy > d.page.xy + 20.0)) { return o; }
   let m = mark_of(d, a.id, (a.bits & 16u) != 0u, s.depth, a.at.xy); let g = grown(a.rank, cut_at(s.xy), 0.25); if (g <= 0.0) { return o; }
   let side = m.size * sqrt(g); o.c = select(d.ink.rgb, d.inks[a.bits & 15u].rgb, d.grid.w == 1u); let q = corner(v);
+  // Three pencils: ochre in the warm middle, blue in shade and far out, rose for a few clouds of gas. Between two the colour turns softly.
+  if (d.grid.w == 1u && d.touch.z > 1.5) { var c = vec3f(0.0); for (var k = 0; k < 9; k++) { c += textureLoad(picture, clamp(vec2i(s.xy + vec2f(f32(k % 3) - 1.0, f32(k / 3) - 1.0) * 4.0 * d.page.w), vec2i(0), vec2i(d.page.xy) - 1), 0).rgb / 9.0; } let warm = keyed_light(c) + 0.8 * (c.r - c.b) + 0.1 * (unit(a.id, 45u) - 0.5); o.c = mix(d.inks[7].rgb, d.inks[0].rgb, smoothstep(0.42, 0.56, warm)); if ((a.bits & 15u) >= 11u && unit(a.id, 46u) < 0.3) { o.c = d.inks[11].rgb; } }
   if (m.form == 2u) {
     let t = (unit(a.id, 22u) - 0.5) * 0.7; let k = side * 1.15 / 2.0; o.form = 2u; o.layer = (a.bits >> 18u) & 511u; o.at = q * (1.0 + 1.0 / k) * 0.5 + 0.5; let e = q * (k + 1.0); o.pos = on_page(s.xy + vec2f(e.x * cos(t) - e.y * sin(t), e.x * sin(t) + e.y * cos(t))); return o;
   }
@@ -52,10 +54,10 @@ struct Band { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1
 @vertex fn vs_band(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Band {
   var o: Band; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); let s = lines[i]; let a = see(d, s.a.xyz); let b = see(d, s.b.xyz); let p = see(d, s.before.xyz); let n = see(d, s.after.xyz); if (!a.ok || !b.ok || !p.ok || !n.ok) { return o; }
   // Neighbouring pieces share their edge, so that a stroke never lies on itself. Its pressure follows the light at its middle.
-  let mid = see(d, s.whole.xyz); if (!mid.ok) { return o; } var light = 0.0; for (var k = 0; k < 9; k++) { let q = vec2i(mid.xy + vec2f(f32(k % 3) - 1.0, f32(k / 3) - 1.0) * 5.0 * d.page.w); light += dot(textureLoad(picture, clamp(q, vec2i(0), vec2i(d.page.xy) - 1), 0).rgb, vec3f(0.2126, 0.7152, 0.0722)) / 9.0; }
-  let amp = clamp((pow(light, 0.8) * 1.15 - 0.12 - 0.75 * s.before.w) / 0.25, 0.0, 1.0); if (amp <= 0.0) { return o; } let end = (v >> 1u) == 1u; let sidewise = f32(v & 1u) * 2.0 - 1.0;
+  let mid = see(d, s.whole.xyz); if (!mid.ok) { return o; } var light = 0.0; for (var k = 0; k < 9; k++) { let q = vec2i(mid.xy + vec2f(f32(k % 3) - 1.0, f32(k / 3) - 1.0) * 5.0 * d.page.w); light += keyed_light(textureLoad(picture, clamp(q, vec2i(0), vec2i(d.page.xy) - 1), 0).rgb) / 9.0; }
+  let amp = clamp((light * 1.15 - 0.12 - 0.75 * s.before.w) / 0.25, 0.0, 1.0); if (amp <= 0.0) { return o; } let end = (v >> 1u) == 1u; let sidewise = f32(v & 1u) * 2.0 - 1.0;
   let ta = b.xy - p.xy; let tb = n.xy - a.xy; let t = select(ta, tb, end); let l = max(length(t), 1e-4); let half = 0.5 * d.page.w * min(1.3, d.hold.x / a.depth) * s.after.w * select(s.a.w, s.b.w, end); let xy = select(a.xy, b.xy, end) + vec2f(-t.y, t.x) / l * half * sidewise;
-  o.pos = on_page(xy); o.uv = vec2f(select(s.off.x, s.off.y, end), sidewise); o.id = bitcast<u32>(s.off.z); o.press = s.off.w * sqrt(amp); o.c = select(d.ink.rgb, d.inks[3].rgb, d.grid.w == 1u && s.whole.w > 0.5); return o;
+  o.pos = on_page(xy); o.uv = vec2f(select(s.off.x, s.off.y, end), sidewise); o.id = bitcast<u32>(s.off.z); o.press = s.off.w * sqrt(amp); o.c = select(d.ink.rgb, d.inks[select(3u, 7u, d.touch.z > 1.5)].rgb, d.grid.w == 1u && (s.whole.w > 0.5 || d.touch.z > 1.5)); return o;
 }
 @fragment fn fs_band(o: Band) -> @location(0) vec4f {
   let k = u32(clamp(floor((o.uv.y * 0.5 + 0.5) * 5.0), 0.0, 4.0)); let f = (f32(k) + 0.5) / 5.0 * 2.0 - 1.0; let edge = select(1.0, -1.0, unit(o.id, 71u) < 0.5); let a = min(1.0, o.press * (0.62 + 0.3 * f * edge + 0.55 * (unit(o.id, 72u + k) - 0.5))); if (a <= 0.03 || o.uv.x < unit(o.id, 80u + k) * 0.12 || o.uv.x > 1.0 - unit(o.id, 90u + k) * 0.14) { discard; } return vec4f(o.c * a, a);

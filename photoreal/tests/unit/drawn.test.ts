@@ -5,7 +5,8 @@ import { drawPoints, toneError, type Ask, type Drawings, type Placed, type See }
 import { Hand, edgeOf, type HandData } from '../../src/photometric/drawn/grow';
 import { seats } from '../../src/photometric/drawn/ground';
 import { COATS, COUNTED, WORDS, oilRecords, oilShader, skyRecords } from '../../src/photometric/drawn/oil';
-import { LEAN, clean } from '../../src/photometric/drawn/paint';
+import { LEAN, clean, keyed, type Picture } from '../../src/photometric/drawn/paint';
+import { AROUND, NEAR, keyShader } from '../../src/photometric/drawn/key';
 import { seated, type SeatView } from '../../src/photometric/drawn/seated';
 import { evenness, evenOrder, faces } from '../../src/photometric/drawn/order';
 import { InkPage } from '../../src/photometric/drawn/page';
@@ -77,4 +78,11 @@ describe('oil', () => {
     expect(far.size).toBeGreaterThan(150); expect(near.size / far.size).toBeGreaterThan(2.5); expect(near.size / far.size).toBeLessThan(6);
     let change = 0, all = 0; for (const id of new Set([...far.keys(), ...next.keys()])) { const a = far.get(id), b = next.get(id); if (a && b) expect(b.at).toEqual(a.at); change += Math.abs((a?.grown ?? 0) - (b?.grown ?? 0)); all += b?.grown ?? 0; } expect(change / all).toBeLessThan(.03); // a quarter of a degree
   });
+});
+
+describe('the key before the first layer', () => {
+  /** A disc of light with one ring a tenth brighter, on black. */
+  const w = 280, h = 280, light = (x: number, y: number) => { const r = Math.hypot(x - 140, y - 140); return r > 110 ? 0 : .5 * (1 + .1 * Math.exp(-(((r - 60) / 4) ** 2))); }, plain: Picture = { w, h, rgb: Float32Array.from({ length: 3 * w * h }, (_, k) => { const i = Math.floor(k / 3); return light(i % w, Math.floor(i / w)); }) }, out = keyed(plain), at = (x: number) => out.rgb[3 * (140 * w + x)]!;
+  it('turns black into indigo and sets an arm off against its surroundings', () => { expect([0, 1, 2].map(c => out.rgb[c])).toEqual([.02, .032, .1].map(Math.fround)); expect(at(200) / at(182)).toBeGreaterThan(1.2); });
+  it('has the numbers of its shader', () => { const code = keyShader(), of = (k: string) => Number(new RegExp(`const ${k} = ([\\d.]+);`).exec(code)![1]); expect(['LIFT', 'DIM', 'SET_OFF', 'MOST'].map(of)).toEqual([.8, .83, 4.5, 4]); expect([NEAR, AROUND]).toEqual([3, 14]); });
 });

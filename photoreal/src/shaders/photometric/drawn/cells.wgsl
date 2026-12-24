@@ -15,8 +15,8 @@ fn wanted(@builtin(global_invocation_id) id: vec3u) {
   for (var j = -n; j < n; j++) { for (var i = -n; i < n; i++) {
     let p = vec2i(mid) + vec2i(i, j); if (any(p < vec2i(0)) || any(p >= vec2i(d.page.xy))) { continue; }
     let k = 1.0 - abs(vec2f(p) + 0.5 - mid) / c; if (any(k <= vec2f(0.0))) { continue; }
-    let light = clamp(dot(textureLoad(picture, p, 0).rgb, vec3f(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-    sum += k.x * k.y * -log(1.0 - min(0.92 * pow(light, 0.8), 0.985));
+    let light = keyed_light(textureLoad(picture, p, 0).rgb);
+    sum += k.x * k.y * -log(1.0 - select(0.92, 0.66, d.ink.w > 0.0) * light);
   } }
   let o = id.y * d.grid.x + id.x; want[o] = sum; atomicStore(&have[o], 0u);
 }
