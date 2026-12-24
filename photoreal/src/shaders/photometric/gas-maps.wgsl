@@ -212,23 +212,23 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
   return vec4f(w, lane * q.spiral.y * patchy, 1. + q.fleece.w * fl * fl, field.y);
 }
 
-var<workgroup> partial: array<vec4f, 128>;
+var<workgroup> subtotal: array<vec4f, 128>;
 var<workgroup> raw: array<vec2f, 512>;
 var<workgroup> kernel: array<f32, 257>;
 var<workgroup> hole: array<vec2f, 512>;  // how far the random field counts here, gas left by the holes
 
 // The final component can reduce the maximum instead of the sum.
 fn reduce(t: u32, v: vec4f, peak: bool) -> vec4f {
-  partial[t] = v;
+  subtotal[t] = v;
   workgroupBarrier();
   for (var d = 64u; d > 0u; d >>= 1u) {
     if (t < d) {
-      let a = partial[t]; let b = partial[t+d];
-      partial[t] = vec4f(a.xyz + b.xyz, select(a.w + b.w, max(a.w, b.w), peak));
+      let a = subtotal[t]; let b = subtotal[t+d];
+      subtotal[t] = vec4f(a.xyz + b.xyz, select(a.w + b.w, max(a.w, b.w), peak));
     }
     workgroupBarrier();
   }
-  let s = partial[0];
+  let s = subtotal[0];
   workgroupBarrier();
   return s;
 }

@@ -96,6 +96,8 @@ try {
   // From outside again, with everything loaded: only a distant camera asks for the pages.
   // Jets of young stars: the march and the point pass with stored flows in them.
   states.push({ obs: { darkMatter: true }, asks: ['dark matter'] }, { obs: { darkMatter: undefined }, params: { jets: 2 }, asks: ['dust march, stored flows'] }, { preset: 'milky_way', params: { jets: 0 }, path: 'face', asks: ['closure march', 'closure read'] });
+  // The drawn modes, each until its last pass was drawn: their marks come from a worker and their pipelines are made when a mode is chosen.
+  for (const [mode, last] of [['ink', 'drawn page fs'], ['chalk', 'drawn vs_band fs_band'], ['oil', 'oil light fs_page'], ['watercolour', 'wash fs_wash'], ['graphite', 'pencil sheet pencil fs_pencil'], ['wash', 'pencil sheet both fs_both']]) states.push({ obs: { drawn: { mode } }, runs: last });
   const NEEDED = ['body trace', 'layer front', 'telescope wings', 'dust march', 'hii-build', 'remnant-build', 'vt-fill', 'starlight fill', 'starlight', 'stellar source', 'look', 'closure march', 'closure read', 'dark matter', 'dust march, stored flows'];
   await page.evaluate(() => { globalThis.__besideRegion = async (params) => {
     const [{ generateProceduralSplats }, { frontAge, CLOUD_N }, { hasCrafted }, { spitzer }] = await Promise.all(['procedural', 'volume/hii-clusters', 'physics/nebular/crafted', 'physics/nebular/front'].map(f => import(`/src/photometric/${f}.ts`)));
@@ -123,7 +125,7 @@ try {
     if (s.system) await page.waitForFunction(() => globalThis.__gpuRan.layer, null, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error('The star system never ran.'); });
     // A view counts once it was drawn (twice: the first picture may still be of the view before) and has asked for its own shaders.
     // A settled view stands still, so the engine is told to draw again.
-    await page.waitForFunction(({ before, asks }) => { const g = window.__galaxySession, n = g.renderer.gpu.frames, open = n < before + 2 || asks.some(a => !globalThis.__asked.has(a)); if (open) g.renderer.gpu.onOpticsReady(); return !open && !globalThis.__gpuRan.pending; }, { before, asks: s.asks ?? [] }, { timeout: 800000, polling: 1000 }).catch(async () => {
+    await page.waitForFunction(({ before, asks, runs }) => { const g = window.__galaxySession, n = g.renderer.gpu.frames, open = n < before + 2 || asks.some(a => !globalThis.__asked.has(a)) || runs && !globalThis.__gpuReal.has(runs); if (open) g.renderer.gpu.onOpticsReady(); return !open && !globalThis.__gpuRan.pending; }, { before, asks: s.asks ?? [], runs: s.runs }, { timeout: 800000, polling: 1000 }).catch(async () => {
       failed++; const [n, pending, left] = await page.evaluate(asks => [window.__galaxySession.renderer.gpu.frames, globalThis.__gpuRan.pending, asks.filter(a => !globalThis.__asked.has(a))], s.asks ?? []);
       console.error(`NOT SHOWN ${JSON.stringify({ ...s, camera: undefined })}: ${n - before} pictures, ${pending} pipelines still being made, never asked for: ${left.join(', ') || 'none'}`); });
     for (let quiet = 0; quiet < 6;) { await page.waitForTimeout(500); const n = await page.evaluate(() => globalThis.__wgsl.size); quiet = n === last ? quiet + 1 : 0; last = n; }

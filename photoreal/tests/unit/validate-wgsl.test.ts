@@ -30,6 +30,13 @@ it('keeps WebKit-incompatible compare-and-swap out of all shader modules', () =>
     expect(source, path).not.toContain('atomicCompareExchangeWeak');
 });
 
+it('finds no reserved word in the shaders written inside code files', () => {
+  const files = import.meta.glob<string>('../../src/**/*.ts', { query: '?raw', import: 'default', eager: true });
+  const texts = Object.entries(files).flatMap(([path, text]) => [...text.matchAll(/\/\* wgsl \*\/\s*`([^`]*)`/g)].map(m => [path, m[1]!.replace(/\$\{[^}]*\}/g, '0')] as const));
+  expect(texts.length).toBeGreaterThan(0);
+  for (const [path, text] of texts) expect(validate(text).stderr, path).not.toContain('Reserved WGSL identifier');
+});
+
 describe('offline WGSL identifier validation', () => {
   it.each([
     ['meta', 'struct S { meta: u32, }'],

@@ -6,16 +6,16 @@
  */
 const LONG_SIDE = 1600, EVERY_MS = 8000, KEY = 'rosse.recovery.picture';
 const WGSL = /* wgsl */`
-@group(0) @binding(0) var from: texture_2d<f32>;
+@group(0) @binding(0) var source: texture_2d<f32>;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.); }
 struct Size { to: vec2f }
 @group(0) @binding(1) var<uniform> size: Size;
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
-  let all = vec2f(textureDimensions(from)); let step = all / size.to; let n = i32(clamp(ceil(max(step.x, step.y)), 1., 4.));
+  let all = vec2f(textureDimensions(source)); let step = all / size.to; let n = i32(clamp(ceil(max(step.x, step.y)), 1., 4.));
   var sum = vec3f(0.);
   for (var y = 0; y < n; y++) { for (var x = 0; x < n; x++) {
     let at = (floor(p.xy) + (vec2f(f32(x), f32(y)) + .5) / f32(n)) * step;
-    sum += clamp(textureLoad(from, vec2i(min(at, all - 1.)), 0).rgb, vec3f(0.), vec3f(1.));
+    sum += clamp(textureLoad(source, vec2i(min(at, all - 1.)), 0).rgb, vec3f(0.), vec3f(1.));
   } }
   return vec4f(sum / f32(n * n), 1.);
 }`;
