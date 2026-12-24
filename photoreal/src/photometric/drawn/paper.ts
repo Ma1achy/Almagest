@@ -8,7 +8,7 @@ const PENCILS: Rgb[] = [[.5, .18, .14], [.62, .26, .12], [.68, .38, .1], [.66, .
 const AGES: Rgb[] = Array.from({ length: 15 }, (_, i) => i >= 11 ? [.72, .26, .38] : i >= 7 ? [.17, .33, .58] : [.66, .43, .16]);
 const PASTELS: Rgb[] = [[.8, .45, .4], [.9, .55, .4], [.94, .66, .4], [.94, .76, .45], [.93, .84, .55], [.93, .9, .7], [.92, .91, .84], [.84, .9, .95], [.7, .83, .96], [.6, .76, .97], [.66, .68, .95], [.95, .62, .74], [.93, .52, .66], [.8, .66, .92], [.6, .86, .82]];
 
-export type ModeId = 'ink' | 'chalk' | 'observer' | 'white-ink' | 'pencil' | 'graphite' | 'oil';
+export type ModeId = 'ink' | 'chalk' | 'observer' | 'white-ink' | 'pencil' | 'graphite' | 'oil' | 'watercolour' | 'wash';
 export interface Mode {
   id: ModeId; field: Rgb; blend: 'multiply' | 'soft-light'; grain: number; vignette: number;
   ink: Rgb; inks: readonly Rgb[]; colour: boolean;
@@ -25,6 +25,8 @@ export const MODES: Record<ModeId, Mode> = {
   observer: { id: 'observer', field: hex('#e9dcc0'), blend: 'multiply', grain: 1, vignette: .12, ink: hex('#3b2a1c'), inks: PENCILS, colour: false, light: false, tooth: 0, washes: 3 },
   'white-ink': { id: 'white-ink', field: hex('#17171a'), blend: 'multiply', grain: .5, vignette: 0, ink: [.95, .95, .93], inks: PASTELS, colour: false, light: true, tooth: 0, washes: 0 },
   pencil: { id: 'pencil', field: hex('#efe8d9'), blend: 'multiply', grain: .8, vignette: 0, ink: hex('#3a3734'), inks: AGES, colour: true, light: false, tooth: .5, washes: 0 },
+  watercolour: { id: 'watercolour', field: hex('#f6f3ed'), blend: 'multiply', grain: 0, vignette: 0, ink: hex('#34353a'), inks: AGES, colour: false, light: false, tooth: 0, washes: 5 },
+  wash: { id: 'wash', field: hex('#f6f3ed'), blend: 'multiply', grain: 0, vignette: 0, ink: hex('#34353a'), inks: AGES, colour: false, light: false, tooth: 0, washes: 4 },
   oil: { id: 'oil', field: hex('#1a1a2e'), blend: 'multiply', grain: 0, vignette: 0, ink: hex('#1a1a2e'), inks: PENCILS, colour: true, light: true, tooth: 0, washes: 0 },
   graphite: { id: 'graphite', field: hex('#f3f0e8'), blend: 'multiply', grain: .5, vignette: 0, ink: hex('#34353a'), inks: AGES, colour: false, light: false, tooth: .8, washes: 0 },
 };

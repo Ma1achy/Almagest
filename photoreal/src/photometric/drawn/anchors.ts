@@ -33,8 +33,8 @@ export function points(p: ProceduralGalaxyParams, g: ReturnType<typeof generateP
 
 
 /** One line of the pen in space: m points, its place in the order (0 is always there), its weight, and whether it is an arm's ridge or its dust lane. */
-export interface Strand { at: Float32Array; id: number; order: number; weight: number; lane: boolean }
-export interface DrawnScene { anchors: Anchors; face: Uint16Array; star: Uint16Array; strands: Strand[]; /** Strokes of oil, ready for the card (oil.ts). */ oil?: import('./oil').OilRecords }
+export interface Strand { at: Float32Array; id: number; order: number; weight: number; lane: boolean; /** Fills the heart or the bar: left out where lines stand for light. */ mass?: boolean }
+export interface DrawnScene { anchors: Anchors; face: Uint16Array; star: Uint16Array; strands: Strand[]; /** The side of the stick, for dry media: `weight` is its width in pixels. */ sides: Strand[]; /** Strokes of oil, ready for the card (oil.ts). */ oil?: import('./oil').OilRecords }
 
 /** Arms as a hand puts them down: one long line that is always there, others beside it that come where the arm is bright, and short ones along the dust lane. */
 export function strands(ctx: ReturnType<typeof generateProceduralSplats>['structureCtx']): Strand[] {
@@ -48,15 +48,24 @@ export function strands(ctx: ReturnType<typeof generateProceduralSplats>['struct
     for (let f = 0; f < 9; f++) { const id = name(950 + k, f, 4), a = (f + .6 * unit(id, 3)) / 9 * .9; lay(id, a, Math.min(1, a + .05 + .06 * unit(id, 4)), (unit(id, 1) - .5) * .9, .25 + .4 * unit(id, 5), .8 + .4 * unit(id, 7), true); } }
   if (ctx.placedPopulations || p.irregularMode) return out;
   // The heart: one scribble round and round until it is black, wandering a little, as the owner fills a core.
-  if (p.bulge > .05) { const n = 420, R = .16 + .2 * Math.min(1.2, p.bulgeSize ?? .5), at = new Float32Array(3 * n); for (let i = 0; i < n; i++) { const f = i / (n - 1), a = 6.283185 * 17 * f, r = R * Math.sqrt(f) * (1 + .16 * noise1(77, a / 1.9)); at.set([r * Math.cos(a), r * Math.sin(a) * .92, 0], 3 * i); } out.push({ at, id: name(990, 1), order: 0, weight: 2.6, lane: false }); }
+  if (p.bulge > .05) { const n = 420, R = .16 + .2 * Math.min(1.2, p.bulgeSize ?? .5), at = new Float32Array(3 * n); for (let i = 0; i < n; i++) { const f = i / (n - 1), a = 6.283185 * 17 * f, r = R * Math.sqrt(f) * (1 + .16 * noise1(77, a / 1.9)); at.set([r * Math.cos(a), r * Math.sin(a) * .92, 0], 3 * i); } out.push({ at, id: name(990, 1), order: 0, weight: 2.6, lane: false, mass: true }); }
   // The bar: short dashes along it, thicker towards the middle, bending into the arms.
   if (p.bar > .3) for (let k = 0; k < 420; k++) { const id = name(991, k), g = gauss(id, 1), a = (2 * unit(id, 3) - 1) * (1.02 - .12 * unit(id, 6)), run = .05 + .11 * unit(id, 4), tilt = .5 * (unit(id, 7) - .5), t = p.barAngleDeg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), at = new Float32Array(18);
-    for (let i = 0; i < 6; i++) { const f = i / 5 - .5, q = a + run * f, u = q * p.barLen, v = p.barLen * (.075 * g * (1.15 - .35 * Math.abs(a)) + run * f * tilt); at.set([c * u - s * v, s * u + c * v, 0], 3 * i); } out.push({ at, id, order: .02 + .5 * k / 420, weight: .7 + 1.3 * unit(id, 5) * (1 - .5 * Math.abs(a)), lane: false }); }
+    for (let i = 0; i < 6; i++) { const f = i / 5 - .5, q = a + run * f, u = q * p.barLen, v = p.barLen * (.075 * g * (1.15 - .35 * Math.abs(a)) + run * f * tilt); at.set([c * u - s * v, s * u + c * v, 0], 3 * i); } out.push({ at, id, order: .02 + .5 * k / 420, weight: .7 + 1.3 * unit(id, 5) * (1 - .5 * Math.abs(a)), lane: false, mass: true }); }
+  return out;
+}
+
+/** Broad side strokes: arcs round the disc, along the way things turn, and some along each arm. */
+export function sides(ctx: ReturnType<typeof generateProceduralSplats>['structureCtx'], lines: Strand[]): Strand[] {
+  const out: Strand[] = [], M = 24; if (ctx.placedPopulations) return out;
+  for (let k = 0; k < 130; k++) { const id = name(1300, k), r = .12 + 2.1 * unit(id, 1) ** 1.35, a0 = 6.283185 * unit(id, 2), wide = .45 + .7 * unit(id, 3), at = new Float32Array(3 * M); for (let i = 0; i < M; i++) { const a = a0 + wide * i / (M - 1); at.set([r * Math.cos(a), r * Math.sin(a), 0], 3 * i); } out.push({ at, id, order: unit(id, 4), weight: 12 + 14 * unit(id, 5), lane: true }); }
+  for (const s of lines) if (!s.mass && !s.lane && s.order > 0) { const n = s.at.length / 3, at = new Float32Array(3 * M); for (let i = 0; i < M; i++) { const j = Math.round(i / (M - 1) * (n - 1)); at.set(s.at.subarray(3 * j, 3 * j + 3), 3 * i); } out.push({ at, id: name(s.id, 13), order: s.order, weight: 13 + 12 * unit(s.id, 5), lane: false }); }
   return out;
 }
 
 export function drawnScene(g: ReturnType<typeof generateProceduralSplats>, n: number, small: number, starDrawings: number): DrawnScene {
   const p = g.structureCtx.params, P = points(p, g, n, p.seed); let far = 1; for (let i = 0; i < P.n; i += 7) far = Math.max(far, Math.min(24, Math.hypot(P.x[i]!, P.y[i]!)));
   const rank = evenOrder(P.x, P.y, reachOf(P.x, P.y, far, 400), p.seed), anchors = { ...P, rank };
-  return { anchors, face: faces(P.x, P.y, rank, .32, small, 9), star: faces(P.x, P.y, rank, .9, starDrawings, 10), strands: strands(g.structureCtx) };
+  const lines = strands(g.structureCtx).sort((a, b) => Number(a.mass ?? false) - Number(b.mass ?? false));
+  return { anchors, sides: sides(g.structureCtx, lines), face: faces(P.x, P.y, rank, .32, small, 9), star: faces(P.x, P.y, rank, .9, starDrawings, 10), strands: lines };
 }

@@ -46,8 +46,23 @@ fn usual_wave(k: u32) -> vec2f { let last = arrayLength(&blots) - 3u + k / 2u; l
   return vec4f(o.c * a, a);
 }
 
+// The side of the stick: a ribbon laid along a path in space, five streaks that run with it, pressed harder on one edge. off: share of the way at a and b; its number; pressure.
+@group(0) @binding(8) var picture: texture_2d<f32>;
+struct Band { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) id: u32, @location(2) @interpolate(flat) c: vec3f, @location(3) @interpolate(flat) press: f32 }
+@vertex fn vs_band(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Band {
+  var o: Band; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); let s = lines[i]; let a = see(d, s.a.xyz); let b = see(d, s.b.xyz); let p = see(d, s.before.xyz); let n = see(d, s.after.xyz); if (!a.ok || !b.ok || !p.ok || !n.ok) { return o; }
+  // Neighbouring pieces share their edge, so that a stroke never lies on itself. Its pressure follows the light at its middle.
+  let mid = see(d, s.whole.xyz); if (!mid.ok) { return o; } var light = 0.0; for (var k = 0; k < 9; k++) { let q = vec2i(mid.xy + vec2f(f32(k % 3) - 1.0, f32(k / 3) - 1.0) * 5.0 * d.page.w); light += dot(textureLoad(picture, clamp(q, vec2i(0), vec2i(d.page.xy) - 1), 0).rgb, vec3f(0.2126, 0.7152, 0.0722)) / 9.0; }
+  let amp = clamp((pow(light, 0.8) * 1.15 - 0.12 - 0.75 * s.before.w) / 0.25, 0.0, 1.0); if (amp <= 0.0) { return o; } let end = (v >> 1u) == 1u; let sidewise = f32(v & 1u) * 2.0 - 1.0;
+  let ta = b.xy - p.xy; let tb = n.xy - a.xy; let t = select(ta, tb, end); let l = max(length(t), 1e-4); let half = 0.5 * d.page.w * min(1.3, d.hold.x / a.depth) * s.after.w * select(s.a.w, s.b.w, end); let xy = select(a.xy, b.xy, end) + vec2f(-t.y, t.x) / l * half * sidewise;
+  o.pos = on_page(xy); o.uv = vec2f(select(s.off.x, s.off.y, end), sidewise); o.id = bitcast<u32>(s.off.z); o.press = s.off.w * sqrt(amp); o.c = select(d.ink.rgb, d.inks[3].rgb, d.grid.w == 1u && s.whole.w > 0.5); return o;
+}
+@fragment fn fs_band(o: Band) -> @location(0) vec4f {
+  let k = u32(clamp(floor((o.uv.y * 0.5 + 0.5) * 5.0), 0.0, 4.0)); let f = (f32(k) + 0.5) / 5.0 * 2.0 - 1.0; let edge = select(1.0, -1.0, unit(o.id, 71u) < 0.5); let a = min(1.0, o.press * (0.62 + 0.3 * f * edge + 0.55 * (unit(o.id, 72u + k) - 0.5))); if (a <= 0.03 || o.uv.x < unit(o.id, 80u + k) * 0.12 || o.uv.x > 1.0 - unit(o.id, 90u + k) * 0.14) { discard; } return vec4f(o.c * a, a);
+}
+
 // Lines of the pen: pieces of a path in space, each end with its own weight and sidestep in line widths.
-struct Seg { a: vec4f, b: vec4f, before: vec4f, after: vec4f, off: vec4f }  // w of a, b: weight; before.w: order; after.w: plain width; off: sidestep at a, b
+struct Seg { a: vec4f, b: vec4f, before: vec4f, after: vec4f, off: vec4f, whole: vec4f }  // w of a, b: weight; before.w: order; after.w: plain width; off: sidestep at a, b
 struct Line { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) ab: vec4f, @location(1) @interpolate(flat) half: vec2f }
 @vertex fn vs_line(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Line {
   var o: Line; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); let s = lines[i]; let a = see(d, s.a.xyz); let b = see(d, s.b.xyz); let p = see(d, s.before.xyz); let n = see(d, s.after.xyz); if (!a.ok || !b.ok || !p.ok || !n.ok) { return o; }

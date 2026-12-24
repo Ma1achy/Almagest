@@ -1,7 +1,7 @@
 /** The drawn stage on the processor: the twin of stage.ts and its shaders, step for step. Tests and offline pictures use it. */
 import type { DrawnScene } from './anchors';
 import { unit } from './chance';
-import { dryFor, settle } from './dry';
+import { broad, dryFor, settle, side as stick } from './dry';
 import type { Hand } from './grow';
 import { byHand } from './hand';
 import { InkPage, type Rgb, type Sheet } from './page';
@@ -32,6 +32,8 @@ export function drawPoints(page: InkPage, see: See, home: number, scene: DrawnSc
   page.press = dryFor(ask.mode.id)?.press ?? 1; cells.wantFrom(cover);
   for (let i = 0; i < A.n; i++) { const p = see(A.x[i]!, A.y[i]!, A.z[i]!); if (!p || p[0] < -20 || p[1] < -20 || p[0] > w + 20 || p[1] > h + 20) { at.push(null); continue; } const m = markOf(A.id[i]!, A.big[i]!, nearness(home, p[2]), ask.pen, outer(Math.hypot(A.x[i]!, A.y[i]!))); at.push([p[0], p[1], m]); cells.offer(p[0], p[1], m.ink); }
   cells.finish(); const ink = (heat: number): Rgb => ask.colour ? ask.mode.inks[heat]! : ask.mode.ink;
+  if (dryFor(ask.mode.id)) for (const s of scene.sides) { const q: number[] = [], m = s.at.length / 3, mid = see(s.at[3 * (m >> 1)]!, s.at[3 * (m >> 1) + 1]!, s.at[3 * (m >> 1) + 2]!); if (!mid) continue; let light = 0; for (let k = 0; k < 9; k++) { const x = Math.floor(mid[0] + (k % 3 - 1) * 5 * ask.pen), y = Math.floor(mid[1] + (Math.floor(k / 3) - 1) * 5 * ask.pen); light += shown[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))]! / 9; } const amp = Math.min(1, Math.max(0, (faint(light) * 1.15 - .12 - .75 * s.order) / .25)); if (!amp) continue;
+    for (let i = 0; i < m; i++) { const p = see(s.at[3 * i]!, s.at[3 * i + 1]!, s.at[3 * i + 2]!); if (!p) { q.length = 0; break; } q.push(p[0], p[1]); } if (q.length > 5) stick(page, broad(null, q, ask.pen * Math.min(1.3, home / mid[2]) * s.weight, s.id), (s.lane ? .34 : .42) * Math.sqrt(amp), ask.colour && s.lane ? ask.mode.inks[3]! : ask.mode.ink, s.id); }
   for (const s of scene.strands) { const q: number[] = []; let light = 0, n = 0, depth = 0; const go = () => { if (n > 3) { const amp = grown(s.order, light / n, .5); if (amp) page.stroke(byHand(q, ask.pen * Math.min(1.3, nearness(home, depth / n)) * s.weight * Math.sqrt(amp), s.id, 1.3 * ask.wobble), ask.mode.ink); } q.length = 0; light = n = depth = 0; };
     for (let i = 0; i < s.at.length; i += 3) { const p = see(s.at[i]!, s.at[i + 1]!, s.at[i + 2]!); if (!p) { go(); continue; } q.push(p[0], p[1]); depth += p[2]; n++; if (p[0] >= 0 && p[1] >= 0 && p[0] < w && p[1] < h) light += shown[Math.floor(p[1]) * w + Math.floor(p[0])]!; } go(); }
   for (let i = 0; i < A.n; i++) { const p = at[i]; if (!p) continue; const [x, y, m] = p, g = grown(A.rank[i]!, cells.at(x, y)); if (!g) continue; const id = A.id[i]!, side = m.size * Math.sqrt(g), c = ink(A.heat[i]!), made = m.form !== 2 && !!D.hand && unit(id, 40) > ask.own; placed.push({ index: i, x, y, size: side, form: (['dot', 'knot', 'star'] as const)[m.form], made });

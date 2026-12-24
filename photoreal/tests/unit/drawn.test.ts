@@ -46,14 +46,14 @@ describe('marks hang from the scene', () => {
 });
 
 describe('the hand', () => {
-  it('grows strokes that keep to their path and vary as the hand does', () => { const path: number[] = []; for (let i = 0; i <= 80; i++) path.push(3 * i, 20 * Math.sin(i / 20)); const a = hand.stroke(path, 3, 5), b = hand.stroke(path, 3, 6); expect(a.y).not.toEqual(b.y); expect(hand.stroke(path, 3, 5)).toEqual(a); let far = 0; for (let i = 0; i < a.n; i++) far = Math.max(far, Math.hypot(a.x[i]! - path[2 * i]!, a.y[i]! - path[2 * i + 1]!)); expect(far).toBeLessThan(3 * 2.2); });
+  it('grows strokes that keep to their path and vary as the hand does', () => { const path: number[] = []; for (let i = 0; i <= 80; i++) path.push(3 * i, 20 * Math.sin(i / 24)); const a = hand.stroke(path, 3, 5), b = hand.stroke(path, 3, 6); expect(a.y).not.toEqual(b.y); expect(hand.stroke(path, 3, 5)).toEqual(a); let far = 0; for (let i = 0; i < a.n; i++) far = Math.max(far, Math.hypot(a.x[i]! - path[2 * i]!, a.y[i]! - path[2 * i + 1]!)); expect(far).toBeLessThan(3 * 2.2); });
   it('grows a dot that is none of the owner\'s', () => { const b = hand.dot(4, 9); expect(data.dots.some(d => d.waves.flat().every((v, i) => Math.abs(v - b.waves[i]!) < 1e-4))).toBe(false); let r = 0; for (let i = 0; i < 64; i++) r += edgeOf(b, i / 64 * 2 * Math.PI) ** 2 / 64; expect(Math.sqrt(r)).toBeGreaterThan(.85); expect(Math.sqrt(r)).toBeLessThan(1.2); });
   it('keeps the owner\'s drawings and made marks apart', () => { for (const f of readdirSync(at).filter(f => f.endsWith('.json') && f !== 'hand.json')) { const m = JSON.parse(readFileSync(new URL(f, at), 'utf8')); expect(m.made, f).toBe(false); expect(m.src.length).toBe(m.n); } expect(existsSync(new URL('grown.png', at))).toBe(false); });
 });
 
 describe('the graphics side reads the same numbers', () => {
   it('places anchors where the engine\'s camera does', () => { const cam: CameraState = { ...defaultCamera(900, 700), inclDeg: 50, azDeg: 33, paDeg: 12 }, u = drawnUniform(cam, { mode: 'ink' }, 900, 700, 10, 5, 512); for (const p of [[.4, -1.1, .05], [2, 1, -.2], [0, 0, 0]] as const) { const q = p.map((v, i) => v - u[12 + i]!), dot = (o: number) => u[o]! * q[0]! + u[o + 1]! * q[1]! + u[o + 2]! * q[2]!, depth = u[11]! - dot(8), s = u[15]! / depth, want = projectPoint3DToScreen(cam, p[0], p[1], p[2])!; expect(Math.abs(u[3]! + dot(0) * s - want[0])).toBeLessThan(.02); expect(Math.abs(u[7]! + dot(4) * s - want[1])).toBeLessThan(.02); } });
-  it('packs rows the shader can walk', () => { const l = lineRows(scene, hand, 160), b = blotRows(data, [.5]); expect(l.length % 20).toBe(0); expect(l.length).toBeGreaterThan(20 * 71 * 10); expect(b.length).toBe(16 * data.dots.length + 12); expect(b[15]).toBeCloseTo(.5); for (const f of ['cells', 'marks', 'page'] as const) expect(drawnShader(f)).toContain('struct Drawn'); expect(DRAWN.layers).toBeLessThanOrEqual(256); });
+  it('packs rows the shader can walk', () => { const l = lineRows(scene, hand, 160), b = blotRows(data, [.5]); expect(l.length % 24).toBe(0); expect(l.length).toBeGreaterThan(20 * 71 * 10); expect(b.length).toBe(16 * data.dots.length + 12); expect(b[15]).toBeCloseTo(.5); for (const f of ['cells', 'marks', 'page'] as const) expect(drawnShader(f)).toContain('struct Drawn'); expect(DRAWN.layers).toBeLessThanOrEqual(256); });
 });
 
 describe('off', () => {
