@@ -3457,9 +3457,20 @@ export class RenderResources {
     return telemetry;
   }
 
+  /**
+   * The encoder of a frame that is one submit: kept light developed again, or dark matter alone. What the frame before left in the context would cut and
+   * send that frame's encoder, which is finished: whoever draws after it, as a drawn mode does, was then refused.
+   */
+  private shortFrame(): GPUCommandEncoder {
+    const device = this.device!, { enc, send } = splitEncoder(device, commands => device.queue.submit([commands])), ctx = this.frameCtx;
+    ctx.cut = ctx.between = undefined;
+    ctx.guard = this.owner.faults.guard((label, run) => this.lease!.scope(label, run), send);
+    return enc;
+  }
+
   /** Dark matter alone: it neither shines nor blocks, so no other pass runs. */
   private encodeDarkFrame(): ReturnType<RenderResources['encodeSingleDisplayFrame']> {
-    const enc = this.device!.createCommandEncoder();
+    const enc = this.shortFrame();
     return { enc, tsMask: 0, activeSplatCount: 0,
       stats: { activeL0: 0, activeL1: 0, activeL2: 0, residentBlocks: 0, maxBlocks: this.hierarchy.maxBlocks, cacheHits: 0,
         cacheMisses: 0, spawnsThisFrame: 0, visibleBricks: 0, culledBricks: 0 },
@@ -3483,7 +3494,7 @@ export class RenderResources {
   private encodeDetectorFrame(previous: FrameTelemetry, target: () => GPUTextureView, timed: boolean, obs: ObsState) {
     const start = performance.now();
     let reweighted = false;
-    const enc = this.device!.createCommandEncoder();
+    const enc = this.shortFrame();
     const ctx = this.frameCtx;
     ctx.displayTarget = target;
     ctx.tsOn = timed;
