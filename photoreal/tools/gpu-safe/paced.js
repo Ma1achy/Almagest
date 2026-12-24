@@ -6,6 +6,8 @@
 // A march is cut when it is sent, not when it is recorded: `paced.march` is told how to draw some rows of it. Rows never
 // timed go two at a time, one kernel a submission.
 // The first lost device ends the job for good, and so does a piece over the limit that cannot be made smaller.
+// The chip's own begin and end of each piece are written beside its time where the browser has timestamp-query. They are there to be read by
+// people: only the time on the wall decides, whatever they say. Between them may lie what others drew, so the piece's own time is at most what they span.
 //
 // GPU_PACED = { pace: true, limit: 100 ms a submission, stop: 400 ms ends the job, job: its name } before this script, all optional.
 (() => {
@@ -16,7 +18,7 @@
   const MARCH = new RegExp(set.marches)
   const GOAL = set.limit * 0.1 // of what is put together: it may become ten times dearer from one frame to the next and still keep to the limit
   const stats = { sent: 0, units: 0, longest: 0, over: 0, again: 0, marches: 0 }
-  let dead = '', flying = ''
+  let dead = '', flying = '', last = null // last: the clock record of the piece in `flying`
   const real = {}, wrap = (C, name, f) => { const old = C.prototype[name]; real[C.name + '.' + name] = old; C.prototype[name] = function (...a) { return f.call(this, old, ...a) } }
   const call = (C, name, on, ...a) => real[C.name + '.' + name].apply(on, a)
 
@@ -25,7 +27,7 @@
   function stop(why, kind = 'fault') {
     if (dead) return
     dead = `${set.job ? set.job + ': ' : ''}${why}`; queue.length = 0; stopped(Error('GPU stopped: ' + dead))
-    const told = JSON.stringify({ kind, why: String(why), pass: flying || (set.pace ? 'none in flight' : 'not known: not paced') })
+    const told = JSON.stringify({ kind, why: String(why), pass: flying || (set.pace ? 'none in flight' : 'not known: not paced'), chip: last?.says })
     console.error('GPU STOP ' + told); globalThis.gpuStop?.(told)
   }
   const alive = () => { if (dead) throw Error('GPU stopped: ' + dead) }
@@ -55,8 +57,9 @@
     /**
      * What each piece of work cost at most since the last reset, for judge() in guard.mjs: [name, ms], and for each kernel of a march also
      * { at: the rows of that piece, small: ms of the dearest of its smallest pieces, smallAt }. small is there only if one was timed.
+     * chip, and smallChip for small: { wall, says, and if it was stamped begin, end, ms }: the whole time on the wall and the chip's own clock, in ms.
      */
-    costs: (reset = false) => { const out = [...dearest].concat([...marched.values()].flatMap(k => [...k.values()]).map(({ name, ms, ...how }) => [name, ms, how])).sort((a, b) => b[1] - a[1]); if (reset) { dearest.clear(); marched.clear(); anew() } return out },
+    costs: (reset = false) => { const out = [...dearest].map(([name, { ms, chip }]) => [name, ms, { chip }]).concat([...marched.values()].flatMap(k => [...k.values()]).map(({ name, ms, ...how }) => [name, ms, how])).sort((a, b) => b[1] - a[1]); if (reset) { dearest.clear(); marched.clear(); anew() } return out },
   }
   if (!set.pace) return
 
@@ -121,6 +124,48 @@
     pings.push(ms); if (pings.length > 9) pings.shift(); wait = [...pings].sort((a, b) => a - b)[pings.length >> 1]
     return ms
   }
+  // ---- the chip's own clock. Stamps are read back between pieces, in a submission of their own that no time counts: at once after a dear piece,
+  // else when there are many or the queue is empty and somebody waits for that.
+  const clocks = new Map(), PIECES = 32; let toldClock = false, origin
+  const soon = p => Promise.race([p, new Promise(r => globalThis.setTimeout?.(r, 1000, Infinity))])
+  const noClock = why => { if (!toldClock) { toldClock = true; console.error(`GPU CLOCK ${set.job}: ${why}; pieces have only their time on the wall`) } }
+  function clockOf(dev) {
+    let c = clocks.get(dev); if (c) return c; clocks.set(dev, c = { list: [], off: '', end: 0n })
+    if (!dev.features?.has('timestamp-query')) { c.off = 'no timestamp-query here'; noClock(c.off); return c }
+    try {
+      c.set = dev.createQuerySet({ type: 'timestamp', count: 2 * PIECES }); c.from = dev.createBuffer({ size: 16 * PIECES, usage: 0x200 | 4 }); c.to = dev.createBuffer({ size: 16 * PIECES, usage: 8 | 1 })
+    } catch (e) { c.off = 'no clock: ' + e.message; noClock(c.off) }
+    return c
+  }
+  /** Where the stamps of a piece go, or why it has none: they lie on its first and last pass, and a pass has room for one clock. */
+  function stamps(dev, units, rec) {
+    const c = clockOf(dev), a = units[0], b = units[units.length - 1], own = u => u.kind === 'copy' || (u.pass?.desc ?? u.desc)?.timestampWrites
+    if (c.off) { rec.says = c.off; return null }
+    if (own(a) || own(b)) { rec.says = 'not stamped: a copy, or a pass with a clock of the page'; return null }
+    c.list.push(rec); return { querySet: c.set, at: 2 * (c.list.length - 1) }
+  }
+  function stamped(c, rec, begin, end) {
+    const before = c.end; if (end) c.end = end
+    if (!begin || !end) rec.says = 'stamp missing (zero)'
+    else if (end < begin || begin < before) rec.says = 'stamps run backwards'
+    else {
+      origin ??= begin; const ms = x => Number(x) / 1e6
+      Object.assign(rec, { begin: ms(begin - origin), end: ms(end - origin), ms: ms(end - begin) })
+      rec.says = `chip began ${rec.begin.toFixed(1)}, ended ${rec.end.toFixed(1)}: ${rec.ms.toFixed(1)} ms of ${rec.wall.toFixed(1)} on the wall`
+    }
+  }
+  /** Never throws, and never stops a job. */
+  async function readClock(q, dev) {
+    const c = clocks.get(dev), list = c?.list; if (!list?.length || dead) return
+    c.list = []
+    try {
+      const e = call(GPUDevice, 'createCommandEncoder', dev), n = list.length; e.resolveQuerySet(c.set, 0, 2 * n, c.from, 0); e.copyBufferToBuffer(c.from, 0, c.to, 0, 16 * n)
+      call(GPUQueue, 'submit', q, [e.finish()]); await Promise.race([call(GPUQueue, 'onSubmittedWorkDone', q), halted])
+      if (await soon(Promise.race([call(GPUBuffer, 'mapAsync', c.to, 1), halted])) === Infinity) throw Error('no answer in a second')
+      const t = new BigUint64Array(c.to.getMappedRange().slice(0)); c.to.unmap()
+      list.forEach((rec, i) => stamped(c, rec, t[2 * i], t[2 * i + 1]))
+    } catch (e) { if (dead) return; c.off = 'stamps not read: ' + e.message; for (const rec of list) if (rec.begin === undefined) rec.says = c.off; noClock(c.off) }
+  }
   const pipeName = p => made.get(p) || p?.label || 'unnamed'
   const costName = u => u.pipe ? pipeName(u.pipe) : typeof u.key === 'string' ? u.key : 'unnamed' // never by its pass, which it may share with a march
   const nameOf = u => u.pass?.label || u.key?.label || made.get(u.pipe) || (typeof u.key === 'string' ? u.key : 'unnamed')
@@ -130,24 +175,25 @@
   async function run(q, dev, units, what) {
     await settle(q, dev); await ping(q, dev); await settle(q, dev); alive()
     flying = what ?? [...new Set(units.map(nameOf))].slice(0, 4).join(', ')
-    const beside = during = [...compiles.values()].reduce((s, c) => s.add(c.name), new Set()), t0 = performance.now()
-    call(GPUQueue, 'submit', q, [encode(dev, units)])
+    const beside = during = [...compiles.values()].reduce((s, c) => s.add(c.name), new Set()), rec = last = { wall: 0, says: 'stamps not read' }, clock = stamps(dev, units, rec), t0 = performance.now()
+    call(GPUQueue, 'submit', q, [encode(dev, units, clock)])
     try { await Promise.race([call(GPUQueue, 'onSubmittedWorkDone', q), halted]) } finally { during = null }
-    const all = performance.now() - t0
+    const all = rec.wall = performance.now() - t0
     stats.sent++; stats.units += units.length; stats.longest = Math.max(stats.longest, all)
     alive()
     if (all > set.stop) { // The waiting for others is in it. Theirs or ours? An empty submission, asked at once, tells what they take now.
-      const usual = wait, now = await Promise.race([ping(q, dev, true), new Promise(r => globalThis.setTimeout?.(r, 1000, Infinity))])
+      const usual = wait, now = await soon(ping(q, dev, true)); await soon(readClock(q, dev))
       stop(`a submission took ${all.toFixed(0)} ms, waiting for others included; an empty one took ${Number.isFinite(now) ? now.toFixed(0) + ' ms' : 'over a second'} just after it, ${usual.toFixed(0)} ms as a rule${beside.size ? `; ${beside.size} pipelines compiled meanwhile: ${[...beside].join(', ')}` : ''}`, 'limit')
     }
     alive()
     // Over the limit: was it the others' work that took the time? Asked again at once.
     const ms = Math.max(0.05, all - (all > set.limit ? Math.max(wait, await ping(q, dev, true)) : wait))
     if (ms > set.limit) stats.over++
+    if (ms > set.limit / 5 || clocks.get(dev).list.length === PIECES) await readClock(q, dev) // the piece is over and has its time
     alive(); return ms
   }
   const tooLong = ms => { stop(`a piece of work that cannot be cut took ${ms.toFixed(0)} ms of its own, limit ${set.limit}; an empty submission takes ${wait.toFixed(0)} ms here`, 'limit'); alive() }
-  const note = (name, ms) => dearest.set(name, Math.max(dearest.get(name) ?? 0, ms))
+  const note = (name, ms) => { if (!(ms <= dearest.get(name)?.ms)) dearest.set(name, { ms, chip: last }) }
 
   // ---- work other than marches: a piece is known by its pipeline or name and by its place among the same in one command buffer
   const times = new Map() // key -> { own: Map(place -> ms), worst }
@@ -171,13 +217,13 @@
   // ---- marches
   const marches = new Map() // key -> weight -> { row: the dearest row ever, at: where, seen: the row pairs that have been timed }
   let marchCount = 0
-  /** The time of a piece of a march, for each kernel in it. small: the least number of rows and one kernel alone, as sent; no smaller piece can be made. */
+  /** The time of a piece of a march, for each kernel in it. small: exactly the least number of rows and one kernel alone, as sent; no smaller piece can be made. */
   function noteMarch(m, list, ms, at, small) {
     let k = marched.get(m); if (!k) marched.set(m, k = new Map())
     for (const { pipe } of list) {
       let c = k.get(pipe); if (!c) k.set(pipe, c = { name: `${m.name}, ${pipeName(pipe)}`, ms: 0, at: '' })
-      if (ms > c.ms) { c.ms = ms; c.at = at }
-      if (small && !(ms <= c.small)) { c.small = ms; c.smallAt = at }
+      if (ms > c.ms) { c.ms = ms; c.at = at; c.chip = last }
+      if (small && !(ms <= c.small)) { c.small = ms; c.smallAt = at; c.smallChip = last }
     }
   }
   const memory = (key, weight) => { let a = marches.get(key); if (!a) marches.set(key, a = new Map()); let m = a.get(weight); if (!m) a.set(weight, m = { name: `march ${++marchCount}${weight === 1 ? '' : `, steps 1/${weight}`}`, row: 0, at: -1, seen: new Set() }); return m }
@@ -192,7 +238,7 @@
       if (timed) noteMarch(m, list, ms = most = await run(q, dev, list, what), `rows ${y} to ${y + n} with ${list.length} kernels`, false)
       else for (const x of list) {
         const t = await run(q, dev, [x], `${what}, ${pipeName(x.pipe)}`); ms += t; most = Math.max(most, t)
-        noteMarch(m, [x], t, `rows ${y} to ${y + n} alone`, n <= L)
+        noteMarch(m, [x], t, `rows ${y} to ${y + n} alone`, n === L) // a last strip of one row is half of one
       }
       if (ms / n > m.row) { m.row = ms / n; m.at = y }
       // Dearer than it ever was, or too long: the rest goes in the smallest pieces again. The smallest, one kernel of it alone, cannot be cut.
@@ -215,8 +261,9 @@
     }
     m.row *= 0.98 // a time that others made long is forgotten in the end
   }
-  function encode(dev, units) {
-    const enc = call(GPUDevice, 'createCommandEncoder', dev)
+  function encode(dev, units, clock) {
+    const enc = call(GPUDevice, 'createCommandEncoder', dev), final = units[units.length - 1]
+    const stamp = (first, end) => clock && (first || end) ? { querySet: clock.querySet, ...first && { beginningOfPassWriteIndex: clock.at }, ...end && { endOfPassWriteIndex: clock.at + 1 } } : undefined
     let pass = null, of = null
     const close = () => { pass?.end(); pass = of = null }
     for (const u of units) {
@@ -226,22 +273,30 @@
           const end = units.findLast(x => x.pass === of), t = of.desc?.timestampWrites, w = t && { querySet: t.querySet }
           if (t && u.first && t.beginningOfPassWriteIndex !== undefined) w.beginningOfPassWriteIndex = t.beginningOfPassWriteIndex
           if (t && end.last && t.endOfPassWriteIndex !== undefined) w.endOfPassWriteIndex = t.endOfPassWriteIndex
-          pass = enc.beginComputePass({ ...of.desc, timestampWrites: w && Object.keys(w).length > 1 ? w : undefined })
+          pass = enc.beginComputePass({ ...of.desc, timestampWrites: w ? Object.keys(w).length > 1 ? w : undefined : stamp(u === units[0], of === final.pass) })
         }
         if (!u.name) continue
         pass.setPipeline(u.pipe); for (const [i, a] of u.groups) pass.setBindGroup(i, ...a)
         pass[u.name](...u.a)
-      } else if (u.kind === 'render') { close(); const r = enc.beginRenderPass(u.desc); for (const [n, a] of u.ops) r[n](...a); r.end() }
+      } else if (u.kind === 'render') { close(); const s = stamp(u === units[0], u === final), r = enc.beginRenderPass(s ? { ...u.desc, timestampWrites: s } : u.desc); for (const [n, a] of u.ops) r[n](...a); r.end() }
       else { close(); enc[u.name](...u.a) }
     }
     close(); return enc.finish()
   }
   async function pump() {
-    try { while (queue.length) { await null; const j = queue.shift(); if (j) await j.f() } } catch (e) { if (!dead) stop(e.message) }
+    try {
+      do {
+        while (queue.length) { await null; const j = queue.shift(); if (j) await j.f() }
+        if (waiting.length) for (const dev of clocks.keys()) await readClock(dev.queue, dev)
+      } while (queue.length)
+    } catch (e) { if (!dead) stop(e.message) }
     running = null; const w = waiting; waiting = []; for (const r of w) r()
   }
   const owner = new WeakMap() // queue -> device
-  wrap(GPUAdapter, 'requestDevice', async function (old, ...a) { const d = await old.apply(this, a); owner.set(d.queue, d); return d })
+  wrap(GPUAdapter, 'requestDevice', async function (old, desc, ...a) {
+    if (!desc?.requiredFeatures && this.features?.has('timestamp-query')) desc = { ...desc, requiredFeatures: ['timestamp-query'] } // a page with a list of its own keeps it
+    const d = await old.call(this, desc, ...a); owner.set(d.queue, d); return d
+  })
   wrap(GPUQueue, 'submit', function (_, list) { for (const c of list) add({ f: () => send(this, owner.get(this), c.units) }) })
   wrap(GPUQueue, 'writeBuffer', function (_, b, at, data, from, n) {
     const view = ArrayBuffer.isView(data), size = view ? data.BYTES_PER_ELEMENT ?? 1 : 1, o = (from ?? 0) * size, all = data.byteLength - o

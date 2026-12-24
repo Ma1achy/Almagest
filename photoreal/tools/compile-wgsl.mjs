@@ -72,8 +72,11 @@ try {
   // An error thrown inside a frame leaves the scene unbuilt with no word on the console.
   page.on('pageerror', e => said.add(`page: ${e.stack ?? e.message}`.slice(0, 900)));
   if (process.env.VERBOSE) { page.on('console', m => console.log('[page]', m.type(), m.text().slice(0, 300))); page.on('pageerror', e => console.log('[error]', e.message.slice(0, 300))); }
-  await page.goto(`${server.resolvedUrls.local[0]}headless.html?closure=1`);
-  await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
+  await page.goto(`${server.resolvedUrls.local[0]}headless.html?closure=1`, { timeout: 300000 });
+  // The first start makes the whole scene and most pipelines: minutes on a busy machine without a graphics chip.
+  await page.waitForFunction(() => window.__galaxySession, null, { timeout: 900000 }).catch(async (e) => {
+    throw Error(`The engine did not start: ${JSON.stringify(await page.evaluate(() => ({ modules: globalThis.__wgsl?.size, pipelines: globalThis.__gpuRan, errors: globalThis.__gpuErrors })))} ${e.message}`);
+  });
   // Views that ask for further modules: a developed look, film, more bands, a merger, the raw camera.
   const states = [{}, { obs: { presentMode: 1, look: 'signature' } }, { obs: { look: undefined, filmDevice: 'portra_lab' } }, { obs: { filmDevice: 'telescope' }, survey: 'hst_true_halpha' }, { preset: 'antennae_merger' }];
   // Inside the disc, beside a young region: the front maps and everything else that waits for a built scene. The region is the
