@@ -218,7 +218,7 @@ export interface ProceduralGalaxyParams {
   starFormationRate?: number;
   /** Measured gas-phase 12 + log(O/H) profile: [centre, dex/kpc] (direct method); overrides the mass-metallicity relation. */
   gasOH?: readonly [number, number];
-  /** Starlight by age, from a known history (physics/star-ages.ts gives the layout). Carried, not yet read: the scene's stars come from star-history.ts. */
+  /** Starlight by age, from a known history (physics/star-ages.ts gives the layout). Sets the scene's mass, and the shares of its bulge and of stars under a billion years; where they stand comes from star-history.ts. */
   ages?: readonly number[];
   /** Outer disc 3D integral-sign S-warp amplitude in [0, 1.5] h_R. */
   warpStrength?: number;
@@ -368,6 +368,10 @@ export interface ObsState extends DarkObs, NumbersObs {
   // --- Stage S0 v3 Cosmological Deep Field & Keeton (2001) Lensing ---
   enableDeepField?: boolean;
   deepFieldDensity?: number;
+  /** The seeded catalogue instead of the painted deep field: its galaxies can be flown to (session/universe.ts). */
+  universeSky?: boolean;
+  /** Address of the catalogue's galaxy that the scene is, as text; absent for a scene that is no record. */
+  universeAt?: string;
   /** Milky Way foreground stars, independent of the extragalactic field (default on). */
   enableForegroundStars?: boolean;
   spikeMode?: DiffractionSpikeMode;

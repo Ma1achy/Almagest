@@ -10,7 +10,7 @@ function chance(seed: number) { let s = seed; return () => { s = (Math.imul(s, 1
 const words = (m: Digicam) => [...m.rows().flatMap(r => [r.name, r.text ?? '']), ...m.state(), m.told?.text ?? '', ...(m.engine ? [m.engine.name(), ...m.engine.facts(), ...m.engine.sizes().flat(), m.engine.time().text] : [])].join('|');
 
 describe('a visitor who presses anything', () => {
-  for (const [w, h, seed] of [[720, 450, 1], [756, 473, 2], [234, 506, 3], [506, 234, 4], [960, 600, 5]] as const) it(`never breaks it at ${w} by ${h}`, () => {
+  for (const [w, h, seed] of [[720, 450, 1], [756, 473, 2], [234, 506, 3], [506, 234, 4], [960, 600, 5], [378, 236, 6]] as const) it(`never breaks it at ${w} by ${h}`, () => {
     const r = chance(seed), g = rig(w, h), { m, engine } = g, trail: string[] = [];
     const pick = <T>(a: readonly T[]): T => a[Math.floor(r() * a.length)]!;
     m.attach(engine);
@@ -36,14 +36,33 @@ describe('a visitor who presses anything', () => {
   }, 300000);
 });
 
+it('keeps every list clear of the wheel, its signs and the bottom line', () => {
+  for (const [w, h] of [[720, 450], [960, 600], [234, 506], [378, 236], [506, 234], [640, 340], [400, 330]] as const) {
+    const g = rig(w, h), { m } = g;
+    m.attach(g.engine); m.wake(); g.engine.film.useFilm(g.session, 'portra');
+    const clear = (what: string) => {
+      const z = g.draw().zones, fixed = z.filter(x => /^(mode|tool|pad|line)-/.test(x.id)), lists = z.filter(x => /^(row|meter|quick|tab|pass|gauge)/.test(x.id));
+      expect(lists.length, what).toBeGreaterThan(0);
+      // The room to press may touch; what is drawn may not.
+      for (const a of lists) for (const b of fixed) expect(a.x + 3 < b.x + b.w - 3 && b.x + 3 < a.x + a.w - 3 && a.y + 4 < b.y + b.h - 4 && b.y + 4 < a.y + a.h - 4, `${what} at ${w} by ${h}: ${a.id} over ${b.id}`).toBe(false);
+    };
+    for (const id of ['edit', 'gear', 'settings', 'colours', 'path', 'keys', 'find', 'places'] as const) { m.open(id, id === 'places' ? { tab: 1 } : {}); clear(id); m.page!.row = m.rows().length - 1; clear(id + ', last'); }
+    m.open('devices', { tab: 2 }); clear('films');
+    // Nothing is cut by the edge.
+    expect([...g.dots.data.subarray(0, 2 * w)].every(c => c === 0), `the top row at ${w} by ${h}`).toBe(true);
+    m.act('light'); clear('light'); m.act('camera'); clear('camera');
+  }
+});
+
 // SHEETS=<folder>: every state as a picture, to be looked at.
 it.runIf(!!process.env.SHEETS)('draws its states', () => {
   const dir = process.env.SHEETS!; mkdirSync(dir, { recursive: true });
-  for (const [w, h, name] of [[720, 450, 'wide'], [234, 506, 'phone']] as const) {
+  for (const [w, h, name] of [[720, 450, 'wide'], [234, 506, 'phone'], [378, 236, 'low'], [506, 234, 'flat']] as const) {
     const g = rig(w, h), { m, engine } = g, shot = (id: string) => { g.draw(); writeFileSync(join(dir, `${name}-${id}.png`), png(g.dots)); };
+    m.wait.begin(); g.clock.now += 1; m.hear({ step: 'load', done: 1.3e6, of: 3.9e6, megabytes: [1.3, 3.9] }); shot('bar-rest'); m.wake(); shot('bar-awake'); m.hear({ step: 'load', done: 1.3e6, of: 3.9e6, failed: { file: 'renderer-session.js', retry() {} } }); shot('bar-failed'); m.wait.stop(); m.rest();
     m.attach(engine); shot('rest'); m.wake(); shot('orbit');
     for (const a of ['fly', 'light', 'camera', 'make', 'settings', 'places', 'find', 'keys', 'look', 'measure'] as const) { m.act(a); g.run(.2); shot(a); }
-    m.esc(); m.act('make'); m.tab(9); shot('seeds'); m.act('settings'); m.tab(1); m.move(3); shot('bindings'); m.act('camera'); m.open('path'); m.move(1); shot('path'); m.erase(); shot('path-past'); m.erase(); m.open('stage', { slot: 'Exposure' }); shot('stage'); m.open('devices', { tab: 2 }); m.move(1); shot('films'); m.act('fly'); m.settings.marks = 2; shot('ball');
+    m.esc(); m.act('make'); m.tab(9); shot('seeds'); m.act('settings'); m.tab(1); m.move(3); shot('bindings'); m.act('camera'); m.open('path'); m.move(1); shot('path'); m.erase(); shot('path-past'); m.erase(); m.open('stage', { slot: 'Exposure' }); shot('stage'); m.open('devices', { tab: 2 }); m.move(1); shot('films'); engine.session.obs.drawn = { mode: 'ink' }; m.open('gear'); shot('paper'); engine.session.obs.drawn = undefined; m.act('fly'); m.settings.marks = 2; shot('ball');
     m.act('map'); g.run(20); shot('map-galaxy'); m.act('map'); g.run(20);
     engine.loadScene('two-suns'); m.mode = 'orbit'; shot('suns'); m.act('look'); shot('suns-look'); m.esc(); engine.land(); g.run(20); m.mode = 'walk'; shot('ground');
     m.act('map'); g.run(20); shot('map-world'); engine.toStep(1); g.run(20); shot('map-system'); m.press('right'); shot('map-pick'); m.fault = { text: 'This browser has no WebGPU. Safari 26, Chrome or Edge can show this.', retry() {} }; shot('fault');

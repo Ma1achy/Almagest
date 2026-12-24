@@ -4,7 +4,7 @@
  * (gas-compute.ts, 512^2), with a box-filtered mip chain so a voxel reads
  * the maps at its own footprint (vt-fill.wgsl vt_gas_fp). Fill-only.
  */
-import { computePipeline } from '../gpu/pipelines';
+import { computePipeline, perDevice } from '../gpu/pipelines';
 import { createGasMapBuilder } from '../physics/dust/gas-compute';
 import { GAS_MAP_R, GAS_PARAM_VEC4, hydrogenPerDust, prepareGasMaps } from '../physics/dust/gas-maps';
 import { evalYoungMidplaneZ } from '../subsystems/galaxy-field';
@@ -88,6 +88,12 @@ fn main(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) lane: 
 
 export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext }
 
+const levelPipes = perDevice(async (device: GPUDevice) => {
+  const pipe = (code: string, label: string) => computePipeline(device, label, { layout: 'auto', compute: { module: device.createShaderModule({ code, label }), entryPoint: 'main' } });
+  const [mip, copy, bounds] = await Promise.all([pipe(MIP_WGSL, 'vt gas mip'), pipe(COPY_WGSL, 'vt gas copy'), pipe(BOUNDS_WGSL, 'vt gas bounds')]);
+  return { mip, copy, bounds };
+});
+
 export class VtGasMaps {
   /** Array layer 2k: face-on columns of layer k; 2k + 1: its aux (vt_gas_direct, vt-fill). */
   maps: GPUTexture;
@@ -110,8 +116,7 @@ export class VtGasMaps {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const out = new VtGasMaps(maps, params);
     const build = await createGasMapBuilder(device);
-    const mip = await computePipeline(device, 'gas mip', { layout: 'auto', compute: { module: device.createShaderModule({ code: MIP_WGSL, label: 'vt gas mip' }), entryPoint: 'main' } });
-    const copy = await computePipeline(device, 'gas copy', { layout: 'auto', compute: { module: device.createShaderModule({ code: COPY_WGSL, label: 'vt gas copy' }), entryPoint: 'main' } });
+    const { mip, copy } = await levelPipes(device);
     const view = (l: number, a: number) => maps.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 });
     for (const [layer, c] of comps.entries()) {
       const prep = prepareGasMaps(c.gas, c.ctx, n, n, true);
@@ -143,8 +148,7 @@ export class VtGasMaps {
     }
     if (spanBounds) {
       out.bounds = device.createBuffer({ label: 'vt gas bounds', size: layers * 1024 * 32, usage: GPUBufferUsage.STORAGE });
-      const pipe = await computePipeline(device, 'gas bounds', { layout: 'auto',
-        compute: { module: device.createShaderModule({ code: BOUNDS_WGSL, label: 'vt gas bounds' }), entryPoint: 'main' } });
+      const { bounds: pipe } = await levelPipes(device);
       const enc = device.createCommandEncoder();
       const pass = enc.beginComputePass({ label: 'vt gas bounds' });
       pass.setPipeline(pipe);

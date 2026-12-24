@@ -1,3 +1,4 @@
+import type { Progress } from '../../progress';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../generated/abi';
 import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../generated/config';
 import type { BodyScene } from '../body/scene';
@@ -12,7 +13,7 @@ export type Status = (message: string, act?: () => void, label?: string) => void
  * changes, and kept in `GpuContext.engine` for who comes later. `act` is there when only a click can help; `label` names it.
  */
 export type EngineState = 'starting' | 'running' | 'recovering' | 'stopped';
-export interface EngineNews { state: EngineState; text: string; act?: () => void; label?: string }
+export interface EngineNews { state: EngineState; text: string; act?: () => void; label?: string; /** Only how far something is; the state is as it was. */ progress?: Progress }
 export const ENGINE_EVENT = 'almagest:engine';
 export type Phase = 'starting' | 'ready' | 'reconnecting' | 'failed' | 'closed';
 export type Fault = 'unknown' | 'destroy' | 'adapter' | 'fallback' | 'limits' | 'pipeline' |
@@ -170,6 +171,9 @@ export class Lease {
   }
 }
 
+/** Where the start's time goes, for ?record, tools and the browser's own timeline. */
+const mark = (what: string) => { try { performance.mark(`engine: ${what}`); } catch { /* No timeline here. */ } };
+
 /** Clean drawing after which a loss is forgotten: the smaller area it taught, and the count of attempts. */
 export const GOOD_MS = 10 * 60_000;
 /** A loss this soon after an error of our own says nothing about the machine. */
@@ -189,6 +193,8 @@ const ANSWER_MS = 15_000, GIVE_UP_MS = 60_000;
 export class GpuContext {
   generation = 0;
   bodies: BodyScene | null = null;
+  /** What stands in for the painted deep field, or nothing (universe/sky.ts). */
+  universe: import('../../universe/sky').SkySource | null = null;
   /** Layers of the store of ground pages, 1 to 4, 66 MB each; read when the first ground comes. */
   landLayers?: number;
   /** A deferred telescope plan is ready. The session draws again. */
@@ -363,6 +369,7 @@ export class GpuContext {
     }
     if (!adapter) throw new Error('No graphics adapter available');
     if (this.fault === 'limits') throw new Error('Graphics limit maxComputeWorkgroupStorageSize');
+    mark('adapter');
     const {descriptor} = devicePlan(adapter, this.pressure);
     if (this.reducedFeatures) descriptor.requiredFeatures = [];
     const device = await adapter.requestDevice(descriptor).catch(error => {
@@ -370,6 +377,7 @@ export class GpuContext {
       throw error;
     });
     if (!current()) { device.destroy(); return; }
+    mark('device');
     this.devices++;
     this.memory = new GpuMemoryTracker(device);
     this.adapter = adapter;
@@ -406,6 +414,7 @@ export class GpuContext {
       await lease.settled();
       if (this.lease !== lease) return;
       this.phase = 'ready';
+      mark('built');
       if (this.reducedFeatures) this.downgrade('Optional GPU features disabled after device request failed.');
       if (lease.tier) this.downgrade(`${this.reason || 'Graphics limits'} — reduced splat budget, tile cache and resolution (level ${lease.tier}).`);
       this.onChange();
@@ -574,11 +583,12 @@ export class GpuContext {
     this.onChange();
   }
 
-  submitted(done: Promise<void>) {
+  /** `shown` false: the frame drew no picture (it waits for shaders), so it does not count as one. */
+  submitted(done: Promise<void>, shown = true) {
     const lease = this.lease!, refusals = lease.refusals;
     void done.then(() => lease.settled()).then(() => {
-      if (!lease.active) return;
-      this.frames++;
+      if (!lease.active || !shown) return;
+      if (!this.frames++) mark('first picture');
       this.failures = 0;
       if (lease.refusals !== refusals) return;
       this.faults.clean();

@@ -89,3 +89,7 @@ Hooks: `body/trace.wgsl` (marked lines), `body/pass.ts`, `body/frame.ts`, `body/
 Heights of the gas were solved again from the emitted stars whenever thickness or warp changed, and that moved the draw of the places. Places are now drawn in the disc the galaxy was made with and carried to the edited one: same angle and radius, height by the ratio of the layers, turned with the warp. `placeThick` and `placeWarp` keep the disc of the draw and are stored with the scene; a new seed or preset draws anew.
 
 Without such an edit nothing changes. No cost on the graphics card. Weak points: remnants are still drawn in the shown disc and can jump; galaxies placed in a merger do not keep their places yet.
+
+## From the join (24 December 2026)
+
+Part 1 is joined at 350165e85, nothing changed. The next parts can come one by one as they are ready; each is read by itself.

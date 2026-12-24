@@ -212,7 +212,7 @@ describe('real galaxies', () => {
 
   it('returns the default distance when another scenario follows a real galaxy', () => {
     const session: RendererSession = Object.assign(Object.create(RendererSession.prototype),
-      defaultSessionState(640, 480, 'spiral'), { activeScenario: findScenario('spiral'), scenarioSky: {}, qualityTier: 'desktop_96k' });
+      defaultSessionState(640, 480, 'spiral'), { activeScenario: findScenario('spiral'), scenarioSky: {}, qualityTier: 'desktop_96k', renderer: { freshScene() {} } });
     const initial = { ...defaultSessionState(640, 480, 'spiral').obs };
     session.applyPreset('real_m31');
     expect(session.obs.distanceMpc).toBe(M31.distanceMpc);

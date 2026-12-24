@@ -72,6 +72,8 @@ export function fromVotesPhotometric(
 
 export interface ProceduralGenerationOptions {
   /** Snapshot synchronously. Emission continues appending nebulae after return. */
+  /** How far the work is, 0 to 1, by the time its parts take (measured on spirals: clusters a quarter, regions of glowing gas most of the rest). */
+  readonly onShare?: (share: number) => void;
   readonly onBirthsReady?: (ctx: GalaxyStructureContext, resolved: number) => void;
   /** Opt-in for canonical, camera-independent source catalogue generation. */
   readonly obRootDonorSceneRevision?: string;
@@ -299,6 +301,7 @@ export function generateGalaxySplats(
   if (params.gasFraction === 0 && overrides.dustBudget === undefined)
     params = { ...params, enableFractalDust: false, enableHiiNebulae: false };
   const ctx = buildGalaxyStructureContext(params, overrides.dustBudget === undefined);
+  options?.onShare?.(.02);
   const subj = params.subjectMode ?? 'galaxy';
   const seed = params.seed >>> 0;
 
@@ -491,6 +494,7 @@ export function generateGalaxySplats(
     setPlaceContext(ctx, placeDisc.ctx);
   }
   let fieldSlot = early ? undefined : emitDisc();
+  options?.onShare?.(.03);
   function emitRegions(target: SplatBufferWriter, donors?: readonly ObRootDonor[]) {
     if (!nHiiMax || sfActivity <= 1e-4) return;
     emitHiiNebulaeSubsystem(
@@ -527,9 +531,10 @@ export function generateGalaxySplats(
     ctx.youngStand = young?.stand;
   }
   withLight(ctx);
+  options?.onShare?.(.28);
 
   if (ctx.gas?.tables?.mH2 && nHiiMax && capture) {
-    const how = { fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false }, total = impliedPhotons(ctx.gas, smoothstep01(0, .05, sfActivity)), places = placeContext(ctx);
+    const how = { ...(options?.onShare ? { onShare: (s: number) => options.onShare!(.28 + .44 * s) } : {}), fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false }, total = impliedPhotons(ctx.gas, smoothstep01(0, .05, sfActivity)), places = placeContext(ctx);
     if (places === ctx) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { ...how, total });
     else {
       const budget = { nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0, nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0, nObMax, obLum1e6LsunR: luminosity * light.ob * burstGain, sfActivity, exactBudgetMode };
@@ -544,11 +549,12 @@ export function generateGalaxySplats(
   }
 
   if (ctx.gas?.tables?.mH2 && nHiiMax && capture && ctx.params.smallNebulae !== false) {
-    ctx.remnants = remnants(ctx.gas, sceneDust(ctx), capture.records, discMean(ctx, ctx.gas));
+    ctx.remnants = remnants(ctx.gas, sceneDust(ctx), capture.records, discMean(ctx, ctx.gas), options?.onShare && (s => options.onShare!(.72 + .24 * s)));
     // A thin shell stops light that would have gone on into the diffuse gas: each photon is spent once.
     if (ctx.hii) ctx.hii.diffuseQ = Math.max(0, ctx.hii.diffuseQ - ctx.remnants.photons);
   }
 
+  options?.onShare?.(.96);
   if (early) {
     early(ctx, resolvedStarLum);
     fieldSlot = emitDisc();
@@ -563,6 +569,8 @@ export function generateGalaxySplats(
     });
   }
   if (ctx.gas) emitRegions(writer, nObMax ? capture?.records : undefined);
+
+  options?.onShare?.(.97);
 
   // Compute global absorbed UV-NIR bolometric luminosity -> DL07 IR thermal dust re-emission
   const gas = ctx.gas;

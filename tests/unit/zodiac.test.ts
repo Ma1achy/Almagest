@@ -49,11 +49,11 @@ it('is the same in the shader', () => {
   const run = new WgslExec(new WgslParser().parse(`const KM_PER_AU = 149597870.7;
     struct Ball { dir: vec3f, dist: f32, id: u32, p0: u32, p1: u32, p2: u32 } struct Source { flux: vec3f, body: u32 } struct View { balls: u32, a: u32, b: u32, c: u32 }
     @group(0) @binding(0) var<uniform> view: View; @group(0) @binding(1) var<storage, read> balls: array<Ball>; @group(0) @binding(2) var<storage, read> sources: array<Source>; @group(0) @binding(3) var<storage, read> pairs: array<vec4f>;
-    @group(0) @binding(17) var<storage, read> zodi: array<vec4f>; @group(1) @binding(0) var<storage, read_write> io: array<vec4f>;
+    @group(0) @binding(19) var<storage, read> zodi: array<vec4f>; @group(1) @binding(0) var<storage, read_write> io: array<vec4f>;
     ${light}
     @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) g: vec3u) { let r = io[g.x]; io[g.x] = vec4f(zodi_light(r.xyz, r.w), 0.0); }`));
   const io = new Float32Array(rays.flatMap((d, i) => [...d, i === 3 ? 1.2e8 : 1e30])), ball = new Float32Array([-1, 0, 0, AU_M / 1e3, 0, 0, 0, 0]), source = new Float32Array([...s.sources[0]!.flux, 0]);
-  run.dispatchWorkgroups('main', rays.length, { 0: { 0: new Uint32Array([1, 0, 0, 0]), 1: ball, 2: source, 3: new Float32Array(4), 17: s.table }, 1: [io] });
+  run.dispatchWorkgroups('main', rays.length, { 0: { 0: new Uint32Array([1, 0, 0, 0]), 1: ball, 2: source, 3: new Float32Array(4), 19: s.table }, 1: [io] });
   rays.forEach((d, i) => expect(io[4 * i]! / s.see(d, i === 3 ? 1.2e8 / 149597870.7 : 1e30), String(d)).toBeCloseTo(1, 2));
 });
 it('is not in the text of the trace without a record', () => {

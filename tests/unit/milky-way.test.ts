@@ -101,7 +101,7 @@ describe('Milky Way scenario', () => {
   it('returns the foreground sky layers when another scenario follows it, but not after a link', () => {
     const open = (scenarioId?: string, state = defaultSessionState(640, 480)) => {
       const session = Object.assign(Object.create(RendererSession.prototype), state,
-        {activeScenario: mw, scenarioSky: {}, qualityTier: 'desktop_96k'}) as RendererSession;
+        {activeScenario: mw, scenarioSky: {}, qualityTier: 'desktop_96k', renderer: {freshScene() {}}}) as RendererSession;
       if (scenarioId) (session as unknown as {useScenario(s: unknown): void}).useScenario(findScenario(scenarioId));
       return session;
     };

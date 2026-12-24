@@ -1,6 +1,7 @@
 /** The whole interface with a real session, real controls and real history, and no graphics, page or canvas. */
 import { deflateSync } from 'node:zlib';
 import { RendererSession, defaultSessionState } from '../../../src/session/renderer-session';
+import { StarSystemHost } from '../../../src/session/star-system';
 import { FramePerformanceMonitor } from '../../../src/photometric/perf-monitor';
 import { makeDefaultDebugConfig } from '../../../src/session/defaults';
 import { UniverseClock } from '../../../src/universe/clock';
@@ -16,10 +17,11 @@ import { paint } from '../../../src/ui/paint';
 import { stepFlyCamera, type FlyInputState } from '../../../src/core/camera';
 
 export function fakeSession(id = 'spiral', w = 1440, h = 900): RendererSession {
-  const renderer = { bodies: null, ready: true, getStructureAnchors: () => [], getHierarchy: () => ({ maxLevel: 4, setRuntimeConfig() {} }), complete: async () => {}, isGpuQueueSaturated: () => true, telemetry: {}, filmReading: '', splatBuffers: null, gpu: {} };
+  const renderer = { bodies: null, ready: true, getStructureAnchors: () => [], getHierarchy: () => ({ maxLevel: 4, setRuntimeConfig() {} }), complete: async () => {}, filmFetched: async () => {}, isGpuQueueSaturated: () => true, telemetry: {}, filmReading: '', splatBuffers: null, gpu: {} };
   const s = Object.assign(Object.create(RendererSession.prototype), defaultSessionState(w, h, id), {
     renderer, debug: makeDefaultDebugConfig(), perfMonitor: new FramePerformanceMonitor(60), clock: new UniverseClock(), merger: new MergerTimeline(), activeScenario: findScenario(id), scenarioSky: {}, qualityTier: 'desktop_96k',
     paramsEpoch: 1, dirty: true, timelinePlaying: false, interactiveScrub: false, scrubSettleTimer: null, lastTelemetry: null }) as RendererSession;
+  Object.assign(s, { starSystem: new StarSystemHost(s) });
   s.customBands = [...s.obs.bandIds];
   if (!s.camera.deviceId) bindCamera(s.camera, s.params, s.obs);
   return s;

@@ -513,8 +513,9 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Sky';
   defaults = {};
   o('enableDeepField', 'Background galaxies',{help:'Include distant galaxies behind the target.'});
-  o('compactBackground', 'Arcminute field', {read:()=>!!obs.compactBackground, visibleWhen:()=>!!obs.enableDeepField});
-  o('deepFieldDensity', 'Galaxy density', {requires: 'enableDeepField', range: [0, 2.5, .01], visibleWhen: () => !!obs.enableDeepField});
+  o('universeSky', 'Real places', {read:()=>!!obs.universeSky, visibleWhen:()=>!!obs.enableDeepField, help:'The galaxies behind are those of one seeded universe. Choose one, fly to it. The first sky takes a minute.'});
+  o('compactBackground', 'Arcminute field', {read:()=>!!obs.compactBackground, visibleWhen:()=>!!obs.enableDeepField && !obs.universeSky});
+  o('deepFieldDensity', 'Galaxy density', {requires: 'enableDeepField', range: [0, 2.5, .01], visibleWhen: () => !!obs.enableDeepField && !obs.universeSky});
   o('enableForegroundStars', 'Foreground stars', {read:()=>!!obs.enableForegroundStars, help:'Include Milky Way stars in front of the target.'});
   o('cirrusStrength', 'Foreground dust', {range: [0, 1, .02], help: 'Galactic cirrus (IFN) in the foreground sky.'});
   let savedSky = {enableDeepField:true,deepFieldDensity:.35,enableForegroundStars:false,cirrusStrength:.14};
@@ -657,6 +658,8 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Rendering';
   p('qualityTier', 'Quality', {options: {'Balanced · 32k': 'laptop_32k', 'High · 96k': 'desktop_96k', 'Ultra · 180k': 'ultra_180k'},
     write: value => session.applyQualityTier(value as typeof session.qualityTier)});
+  add('systemBodies', 'Bodies of a star system', {range: [4, 32, 1], visibleWhen: () => !!session.starSystem?.system,
+    read: () => session.starSystem.most, write: value => session.starSystem.setMost(Number(value))});
   let developer = new URLSearchParams(globalThis.location?.search).get('dev') === '1';
   add('developer', 'Developer tools', {transient: true, kind: 'diagnostic', read: () => developer, write: value => { developer = !!value; }});
   section = 'Diagnostics';

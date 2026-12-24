@@ -1,0 +1,65 @@
+// Tests every kind gets for nothing, from its record and its scenes (docs/adding-a-kind.md). The shader is run by the wgsl_reflect interpreter.
+import { describe, expect, it } from 'vitest';
+import { KINDS } from '../../../src/kinds/index';
+import { SCENES } from '../../../src/kinds/scenes';
+import { layoutsOf, rowValues } from '../../../src/engine/compose';
+import { newFields } from '../../../src/engine/fields/stubs';
+import type { Cell, PlaceContext, SettingsSpec } from '../../../src/engine/kind';
+import { randF32 } from '../../../src/core/rng';
+import { posed } from '../engine/pose';
+
+const BANDS = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]] as [number, number][][], z: 0 }, plain = (x: unknown) => JSON.stringify(x, (_, v) => typeof v === 'bigint' ? String(v) : v);
+
+it('no two kinds share an id', () => expect(new Set(KINDS.map(k => k.id)).size).toBe(KINDS.length));
+
+describe.each(KINDS.map(k => [k.id, k] as const))('%s', (id, k) => {
+  const scenes = SCENES[id] ?? [], items = scenes.flatMap(s => s.items);
+  it('has scenes', () => expect(items.length).toBeGreaterThan(0));
+
+  it('writes a whole row, the same twice', () => {
+    const { row } = layoutsOf(k);
+    for (const { data } of items.slice(0, 20)) {
+      const make = () => { const w = new Uint32Array(row.words); row.write(rowValues(k, data, 5n << 32n, BANDS), w, 0, () => 1); return w; }, a = make();
+      expect([...make()]).toEqual([...a]);
+      const bad = row.fields.filter(f => { const v = row.read(a, 0)[f.name]!; return !(Array.isArray(v) ? v : [v]).every(Number.isFinite); });
+      expect(bad.map(f => f.name)).toEqual([]);
+    }
+  });
+
+  it('gets better level by level', () => {
+    for (const { data } of items) k.levels.forEach((l, i) => {
+      const e = l.error(data); expect(e.lengthM).toBeGreaterThan(0); expect(e.light).toBeGreaterThanOrEqual(0); expect(Number.isFinite(l.bytes(data))).toBe(true);
+      if (i) expect(e.lengthM).toBeLessThan(k.levels[i - 1]!.error(data).lengthM);
+    });
+  });
+
+  it('draws at every level, inside its bounds, with corners that are numbers', () => {
+    const tried = new Set<string>();
+    for (const item of items) {
+      const key = plain(item.data); if (tried.has(key) || tried.size > 4) continue; tried.add(key);
+      const reach = k.reachM(item) * 1.00001;
+      k.levels.forEach((_, level) => {
+        let far = 0, bad = 0, short = 0, parts = 0;
+        for (const c of posed(k, item, level).flat()) { const r = Math.hypot(...c.p); if (!Number.isFinite(r + c.n[0] + c.uv[0] + c.edge)) bad++; far = Math.max(far, r); if (Math.abs(Math.hypot(...c.n) - 1) > .01) short++; parts = Math.max(parts, c.part); }
+        expect({ level, bad, short }).toEqual({ level, bad: 0, short: 0 }); expect(far).toBeLessThanOrEqual(reach); expect(far).toBeGreaterThan(0); expect(parts).toBeLessThan(65536);
+      });
+    }
+  });
+
+  it('gives the same work back from its jobs', () => {
+    for (const [name, job] of Object.entries(k.jobs ?? {})) for (const { data } of items.slice(0, 2)) {
+      const a = job.run(structuredClone(data)), b = job.run(data);
+      expect(a.words.length === b.words.length && a.words.every((x, i) => x === b.words[i]) && a.index.every((x, i) => x === b.index[i]), name).toBe(true);
+      expect(a.index.length % 3).toBe(0); expect(a.index.length).toBeGreaterThan(0);
+    }
+  });
+
+  if (k.place) it('places the same things in any order of cells', () => {
+    const settings = Object.fromEntries(Object.entries((k.settings ?? {}) as SettingsSpec).map(([n, s]) => [n, s.default])), cells: Cell[] = Array.from({ length: 12 }, (_, i) => ({ frame: 'a/ground', level: 14, at: [i % 6, 5000 + i, 7000 - i] }));
+    const all = (list: Cell[]) => new Map(list.map(c => {
+      const ctx: PlaceContext<any> = { seed: 3, settings, body: { id: 'a', radiusM: 6e6, gravity: 9.8 }, fields: newFields().seal(), chance: (n, q) => randF32(c.at[0] * 7 + c.at[1], c.at[2], n, q) };
+      return [c.at.join(), plain([...k.place!.items(ctx, c)])];
+    }));
+    const a = all(cells), b = all([...cells].reverse()); for (const [c, x] of a) expect(b.get(c)).toBe(x);
+  });
+});

@@ -10,6 +10,7 @@ import { sceneFrame } from '../scene/frames';
 import { thinAir, type Air } from './air';
 import type { V3 } from './light';
 import type { SystemDust } from './zodiac';
+import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
 import { groundHeight, world, type Land } from './land/relief';
 
@@ -23,12 +24,16 @@ export interface Sphere {
   albedo?: number;
   /** Thermal inertia of a lit sphere without ground, J m-2 K-1 s-1/2; as the Moon's soil when absent. */
   inertia?: number;
+  /** Share of light sent back by wavelength (um), straight lines between; `albedo` then counts for its warmth only. */
+  reflects?: readonly (readonly [um: number, share: number])[];
   /** Its ground: made of real substances, whose light and heat replace `albedo`. */
   land?: Land;
   /** Its air, held by this gravity (m s-2). */
   air?: Air; gravity?: number;
+  /** Flat rings about its equator, with the temperature of their grains (ring.ts). */
+  ring?: Ring & { kelvin: number };
   /** Turning about `pole` (system axes) once in `periodS`. */
-  spin?: { pole: V3; periodS: number };
+  spin?: { pole: V3; periodS: number; /** Its own axes now, as rows on the system's: given where the clock alone does not say them (system.ts). */ axes?: number[]; /** Which way it turns about them: the sign of `Day.spin`. */ way?: 1 | -1 };
 }
 export interface BodyScene {
   frame: Frame;
@@ -39,6 +44,8 @@ export interface BodyScene {
   detailed: number;
   /** Dust between the planets, a record for each star that has any (zodiac.ts). */
   dust?: SystemDust[];
+  /** Heat maps are made again only when a sun's light has changed by more than this share (warm.ts). Absent: at every watt. */
+  calm?: number;
 }
 
 export const AU_M = 149597870700;
@@ -59,6 +66,14 @@ export function radiance(temperatureK: number, um: number, z = 0): number {
 export const limbDarkening = (teffK: number, um: number, z = 0): number =>
   1 - radiance(teffK * 0.5 ** 0.25, um, z) / radiance(teffK * 1.25 ** 0.25, um, z);
 
+/** Share sent back at a wavelength, um, by a table of a sphere. */
+export function sentAt(table: NonNullable<Sphere['reflects']>, um: number): number {
+  const i = table.findIndex(p => p[0] >= um);
+  if (i <= 0) return table[i < 0 ? table.length - 1 : 0]![1];
+  const [a, b] = [table[i - 1]!, table[i]!];
+  return a[1] + (b[1] - a[1]) * (um - a[0]) / (b[0] - a[0]);
+}
+
 /** Within this many radii of a sphere's centre a camera turns with its ground. */
 const GROUND = 1.05;
 
@@ -72,6 +87,7 @@ function sphereFrame(scene: BodyScene, s: Sphere): Frame {
  * left-handed, so a turn that runs anticlockwise seen from above the pole has a negative angle in them. */
 function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
   const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = -2 * Math.PI * phase(scene.time, rate(periodS));
+  if (s.spin?.axes) return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.spin.axes });
   const [x, y, z] = pole.map(v => v / Math.hypot(...pole)) as V3, c = Math.cos(t), n = Math.sin(t), k = 1 - c;
   return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius),
     rotation: [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z] });

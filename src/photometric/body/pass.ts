@@ -16,6 +16,7 @@ import type { PageName } from './land/table';
 import type { V3 } from './light';
 import type { BodyScene } from './scene';
 import { greyGlow } from './warm';
+import { RingLayer, withRings } from './ring';
 import { COLUMNS, ROWS } from './land/heat';
 
 /** `dust`: with the light of dust between the planets (zodiac.ts). Without it the text is as if that did not exist. */
@@ -51,10 +52,13 @@ export class BodyPass {
   makePage?: LandOptions['make'];
   /** Layers of the store of ground pages: read when the first ground comes. */
   landLayers?: number;
-  private made?: GPUComputePipeline;
-  /** The trace with dust, made when a system with a record comes, and that dust's table. */
-  private madeDust?: GPUComputePipeline; private dust?: GPUBuffer;
+  /** The trace without and with dust between the planets. */
+  private made: (GPUComputePipeline | undefined)[] = [];
+  /** That dust's table (zodiac.ts). */
+  private dust?: GPUBuffer;
   private get dusty(): boolean { return !!this.scene?.dust?.some(d => d.level > 0); }
+  /** The trace with rings in it, made in the background at the first ring; until then planets are drawn without theirs. */
+  private ringed: (GPUComputePipeline | null | undefined)[] = []; private rings?: RingLayer; private drawsRings = false;
   private readonly view: GPUBuffer;
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
   private warm!: GPUTexture; private warmOf: string[] = [];
@@ -78,14 +82,31 @@ export class BodyPass {
     return { label: 'body trace', layout: 'auto', compute: { module: this.device.createShaderModule({ code: bodyTraceCode(dust), label: 'body trace' }), entryPoint: 'body_trace' } };
   }
   /** Compiled at the first system, not before. compile() does it in the background; who draws without having waited pays for it there. */
-  private get pipe(): GPUComputePipeline { return this.dusty ? this.madeDust ??= this.device.createComputePipeline(this.plan(true)) : this.made ??= this.device.createComputePipeline(this.plan(false)); }
-  get compiled(): boolean { return !!(this.dusty ? this.madeDust : this.made); }
-  async compile(): Promise<void> {
-    if (this.compiled) return;
-    const dust = this.dusty, p = await computePipeline(this.device, 'body trace', this.plan(dust));
-    if (dust) this.madeDust ??= p; else this.made ??= p;
+  /** With dust another shader, made when a system with a record comes. */
+  private get pipe(): GPUComputePipeline { const d = Number(this.dusty); return this.drawsRings ? this.ringed[d]! : this.made[d] ??= this.device.createComputePipeline(this.plan(!!d)); }
+  get compiled(): boolean { return !!this.made[Number(this.dusty)]; }
+  private making: (Promise<void> | undefined)[] = [];
+  compile(): Promise<void> {
+    const d = Number(this.dusty);
+    if (this.made[d]) return Promise.resolve();
+    return this.making[d] ??= computePipeline(this.device, 'body trace', this.plan(!!d)).then(p => { this.made[d] ??= p; }).finally(() => { this.making[d] = undefined; });
   }
   private boundTo?: GPUComputePipeline;
+
+  /** Are there rings to draw, and is their shader here? A shader that is refused is said once, and rings stay away. */
+  private withRings(scene: BodyScene): boolean {
+    if (!scene.spheres.some(s => s.ring)) return false;
+    const d = Number(this.dusty);
+    if (this.ringed[d] === undefined) {
+      this.ringed[d] = null;
+      void computePipeline(this.device, 'body trace, rings', { ...this.plan(!!d), label: 'body trace, rings', compute: { module: this.device.createShaderModule({ code: withRings(bodyTraceCode(!!d)), label: 'body trace, rings' }), entryPoint: 'body_trace' } })
+        .then(p => { this.ringed[d] = p; this.ringsWaited = false; this.onLand(); }, (e: unknown) => { this.ringsWaited = false; console.error('Rings cannot be drawn.', e); });
+      this.ringsWaited = true;
+    }
+    return !!this.ringed[d];
+  }
+  /** The rings' shader is still being made: a tool that waits for a finished picture waits for it. */
+  ringsWaited = false;
 
   /** True when the planes were made again: every pass that reads them must bind again. */
   size(width: number, height: number): boolean {
@@ -136,6 +157,8 @@ export class BodyPass {
     this.cfg.fill(0); this.at.fill(0); this.hidden.fill(0);
     this.frame = null;
     if (!this.scene) return;
+    const drawsRings = this.withRings(this.scene);
+    if (drawsRings !== this.drawsRings) { this.drawsRings = drawsRings; this.bg = null; for (const s of this.strips) s.bg = undefined; }
     this.grounds();
     this.land.update(this.scene, camera, frames, seconds);
     const means = new Map(this.scene.spheres.flatMap(x => { const mean = this.land.mean(x.id, bands); return mean ? [[x.id, { mean, row: this.land.row(x.id)! }] as const] : []; }));
@@ -153,6 +176,7 @@ export class BodyPass {
     this.writeAir(f, bands);
     this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     this.writeWarm(f, bands);
+    if (drawsRings) (this.rings ??= new RingLayer(dev)).write(f, bands);
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
     if (this.dusty) {
       const axes = viewAxes(camera, frames, this.scene.frame), table = zodiTable(this.scene, f, bands, v => [0, 1, 2].map(k => axes[k]![0] * v[0] + axes[k]![1] * v[1] + axes[k]![2] * v[2]) as V3, fromEye(this.scene, camera, frames));
@@ -165,8 +189,9 @@ export class BodyPass {
       { binding: 16, resource: this.warm.createView({ dimension: '2d-array' }) },
       ...this.buffers.map((buffer, i) => ({ binding: 1 + i, resource: { buffer } })),
       ...[this.light, this.through, this.dist].map((t, i) => ({ binding: 5 + i, resource: t.createView() })),
-      { binding: 8, resource: { buffer: this.land.data } }, { binding: 9, resource: { buffer: this.land.heads } }, { binding: 10, resource: this.land.sampler }, { binding: 15, resource: { buffer: this.air } }, ...this.dusty ? [{ binding: 17, resource: { buffer: this.dust! } }] : [],
+      { binding: 8, resource: { buffer: this.land.data } }, { binding: 9, resource: { buffer: this.land.heads } }, { binding: 10, resource: this.land.sampler }, { binding: 15, resource: { buffer: this.air } }, ...this.dusty ? [{ binding: 19, resource: { buffer: this.dust! } }] : [],
       ...[this.land.tiles.height, this.land.tiles.share, this.land.tiles.state, this.land.tiles.cover].map((t, i) => ({ binding: 11 + i, resource: t.createView({ dimension: '2d-array' }) })),
+      ...drawsRings ? [{ binding: 17, resource: { buffer: this.rings!.data } }, { binding: 18, resource: this.rings!.texture.createView() }] : [],
     ] });
     this.cfg.set([1, 1e3 / unitM, starsFrom(f, near * unitM) / unitM]);
     const depth = -f.eyeKm[0]![2] * 1e3 / unitM;
@@ -191,7 +216,7 @@ export class BodyPass {
       const own = sphere.land ? this.land.glow(sphere.id, bands) : null, key = JSON.stringify([sphere.id, bands, own?.name ?? [day.suns, day.spin, sphere.albedo, sphere.inertia]]);
       if (key === this.warmOf[z]) return;
       this.warmOf[z] = key;
-      this.device.queue.writeTexture({ texture: this.warm, origin: [0, 0, z] }, own?.map() ?? greyGlow(sphere, day, suns, bands), { bytesPerRow: COLUMNS * 16 }, [COLUMNS, ROWS]);
+      this.device.queue.writeTexture({ texture: this.warm, origin: [0, 0, z] }, own?.map() ?? greyGlow(sphere, day, suns, bands, !!this.scene!.calm), { bytesPerRow: COLUMNS * 16 }, [COLUMNS, ROWS]);
     });
   }
 
@@ -221,7 +246,7 @@ export class BodyPass {
   }
 
   destroy(): void {
-    this.land.destroy();
+    this.land.destroy(); this.rings?.destroy();
     for (const t of [this.light, this.through, this.dist, this.front, this.warm]) t?.destroy();
     this.dust?.destroy();
     for (const b of [this.view, this.air, ...this.strips.map(x => x.rows), ...this.buffers]) b.destroy();

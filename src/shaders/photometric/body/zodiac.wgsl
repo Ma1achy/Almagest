@@ -1,5 +1,5 @@
 // Dust between the planets: body/zodiac.ts for the graphics card, which explains it. In the trace only where the system has a record.
-@group(0) @binding(17) var<storage, read> zodi: array<vec4f>;
+@group(0) @binding(19) var<storage, read> zodi: array<vec4f>;
 const ZODI_HEAT = 32u;
 const ZODI_STEPS = 24u;
 const ZODI_HEAD = 5u;

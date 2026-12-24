@@ -132,7 +132,7 @@ export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | '
   // 30, 300 and 5000 cm^-3: 0.65, 0.54, 0.18 of [N II], this times the grid's 0.6, 0.55 and 0.18 [D].
   const s2 = thin * 0.72 / (1 + n / 2100);
   const edge = o3Edge(starTeff(hot), edgeU + Math.log10(2.25));
-  return { high: o3 / ref[0], low: n2 / ref[1], rim: s2 / ref[2], edge, ...meanShares(edge), log10U: u, n, unseen: Math.max(1, 1 / Math.sqrt(2.25 * filling(R))), o3, n2, s2, hot };
+  return { high: o3 / ref[0], low: n2 / ref[1], rim: s2 / ref[2], edge, ...meanShares(edge), log10U: u, n, o3, n2, s2, hot };
 }
 /**
  * Share of the gas's doubly ionised oxygen where a share s of the star's photons is left, at rho of the front's radius,
@@ -152,13 +152,6 @@ export const highShare = (s: number, rho: number, x: number, edge: number) => {
 export const lowShare = (s: number, high: number) => (1 - high) / (1 + s / LOW_DEPTH);
 export const rimShare = (s: number) => 1 / (1 + s / RIM_DEPTH);
 const LOW_DEPTH = 0.15, RIM_DEPTH = 0.028;
-/**
- * The same lines where the ionised gas is n dense, over those at the region's own density: denseO3 for a 40 kK star, and
- * [S II] put out by collisions. n is the march's rms density times `unseen`, for clumps finer than the dust field's own
- * (whose n^2 is 2.25 times its mean's [M, ln rms 0.9]), so that a region's filling is counted once.
- */
-export const denseHigh = (n: number, region: number) => Math.exp(1.87 * (n / (n + 350) - region / (region + 350)));
-export const denseRim = (n: number, region: number) => (1 + region / 2100) / (1 + n / 2100);
 /** Mean of rimShare over a region's photons. */
 export const RIM_MEAN = RIM_DEPTH * Math.log(1 + 1 / RIM_DEPTH);
 /** Means of highShare and lowShare over a region's photons (even gas, clumped like the dust field: ln x of rms 0.9 [M, field at 0.35 of a step]). */
@@ -250,6 +243,9 @@ const hardShare = (teff: number) => {
   return n(35.1) / n(13.6);
 };
 
+/** Part of the time that goes into gathering the clouds, before the clusters are placed in them. */
+const GATHERING = .1;
+
 /** usedQ: photons/s the mapped regions turn into lines. smoothQ: ionising light of clusters too faint for a nebula of their own; smoothUsed: what they turn into lines. diffuseQ: what the disc's thin gas turns into lines. massShare: the others' share of the young stars' mass. */
 export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number; smoothUsed: number; /** What leaves the others' regions; diffuseQ holds it too. */ smoothLeaked: number; usedQ: number; diffuseQ: number; mass: number; massShare: number }
 /**
@@ -330,7 +326,7 @@ export const undrawnShares = (() => {
  * clusters fall short of it is light of unresolved regions, spread as the young stars are; what they have too much comes off that light. fromDisc: their clouds are drawn from the disc's own gas; false: smooth
  * birth clouds on top of it, debited from the disc's ring.
  */
-export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], { fromDisc = true, history = true, total }: { fromDisc?: boolean; history?: boolean; total?: number } = {}): HiiPopulation {
+export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], { fromDisc = true, history = true, total, onShare }: { fromDisc?: boolean; history?: boolean; total?: number; /** How far it is, 0 to 1. */ onShare?: (share: number) => void } = {}): HiiPopulation {
   const layers = discLayers(gas, dust.plane), fast = fastField(dust), field: SceneField = (p, width, drawn) => fast(p[0], p[1], p[2], width, undefined, drawn), pcs = 1000 * gas.kpcPerUnit;
   const scene = (p: readonly number[], width: number) => layers.mean(p) * field(p as V3, width);
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
@@ -340,7 +336,9 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
   // Every cloud first: neighbours overlap, and a cluster must find its place in the gas as all of them leave it.
   const placeOf = (d: ObRootDonor) => d.positionHr.map((x, a) => x - d.movedHr[a]!) as V3, keyOf = (d: ObRootDonor) => 7919 * d.id.candidateIndex + 104729 * (d.id.generation ?? 0);
   const clouds = new Map<ObRootDonor, Gather>();
+  let done = 0;
   if (fromDisc) for (const d of donors) {
+    onShare?.(GATHERING * done++ / donors.length);
     if (d.ageMyr > 12 || clusterQ(clusterMass(d.birthMsun, 0), 1) < HII_MIN_Q) continue;
     // One with no cluster bright enough for a region of its own is not drawn.
     let lit = false, left = d.birthMsun;
@@ -354,7 +352,9 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     if (g.pull > 0) clouds.set(d, g);
   }
   const drawnBy = [...clouds.values()], moves = new Map(drawnBy.map(g => [g, farthest(g)]));
+  done = 0;
   for (const d of donors) {
+    onShare?.(GATHERING + (1 - GATHERING) * done++ / donors.length);
     if (d.ageMyr > 12) continue;
     born += d.birthMsun;
     const slot = d.id.candidateIndex, key = keyOf(d), site = placeOf(d);
