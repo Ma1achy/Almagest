@@ -189,6 +189,8 @@ const ANSWER_MS = 15_000, GIVE_UP_MS = 60_000;
 export class GpuContext {
   generation = 0;
   bodies: BodyScene | null = null;
+  /** What stands in for the painted deep field, or nothing (universe/sky.ts). */
+  universe: import('../../universe/sky').SkySource | null = null;
   /** Layers of the store of ground pages, 1 to 4, 66 MB each; read when the first ground comes. */
   landLayers?: number;
   /** A deferred telescope plan is ready. The session draws again. */

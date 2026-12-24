@@ -361,6 +361,10 @@ export interface ObsState extends DarkObs {
   // --- Stage S0 v3 Cosmological Deep Field & Keeton (2001) Lensing ---
   enableDeepField?: boolean;
   deepFieldDensity?: number;
+  /** The seeded catalogue instead of the painted deep field: its galaxies can be flown to (session/universe.ts). */
+  universeSky?: boolean;
+  /** Address of the catalogue's galaxy that the scene is, as text; absent for a scene that is no record. */
+  universeAt?: string;
   /** Milky Way foreground stars, independent of the extragalactic field (default on). */
   enableForegroundStars?: boolean;
   spikeMode?: DiffractionSpikeMode;

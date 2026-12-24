@@ -204,6 +204,23 @@ export class RendererSession {
     return new RendererSession(renderer, backend, initial(renderer), scenarioId);
   }
 
+  /** The scene's place among the galaxies of the catalogue (session/universe.ts), while `obs.universeSky` is on. */
+  universe: import('./universe').Universe | null = null;
+  private universeAsked = false;
+  /** Follows the switch. The code and its workers load with the first use. */
+  private followUniverse(dt: number, fly: FlyInputState): void {
+    const on = !!this.obs.universeSky && typeof Worker !== 'undefined';
+    if (on !== this.universeAsked) {
+      this.universeAsked = on;
+      if (!on) { this.universe?.close(); this.universe = null; delete this.obs.universeAt; }
+      else void import('./universe').then(async ({ openUniverse }) => {
+        const u = await openUniverse(this, this.obs.universeAt);
+        if (this.universeAsked && !this.universe) this.universe = u; else u.close();
+      }).catch((e: unknown) => console.error('The catalogue cannot be opened; the painted sky stays.', e));
+    }
+    this.universe?.tick(dt, fly);
+  }
+
   /** Put a star system in the scene, or take it out. */
   setBodies(scene: BodyScene | null): void {
     this.renderer.bodies = scene;
@@ -331,6 +348,7 @@ export class RendererSession {
       this.setObs(specObsPatch);
     }
     bindCamera(camera,params,obs);
+    this.universe?.edited();
     this.markDirty();
   }
 
@@ -570,6 +588,7 @@ export class RendererSession {
         this.flightFrames());
       if (moved) this.dirty = true;
     }
+    this.followUniverse(dtSec, fly);
     return timelineMoved;
   }
 
