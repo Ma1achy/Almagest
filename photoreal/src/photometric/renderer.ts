@@ -66,6 +66,9 @@ import layerFrontWgsl from '../shaders/photometric/body/front.wgsl?raw';
 import { BodyPass } from './body/pass';
 import { systemFrames, type BodyScene } from './body/scene';
 import { flightFrames } from './scene/frames';
+import flowWgsl from '../shaders/photometric/volume/flow.wgsl?raw';
+import { FLOW_SLOTS, seededJets, type FlowSpec } from './volume/flow';
+import { withFlow } from './volume/flow-wgsl';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
 import { DustVolume } from './dust-volume';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
@@ -78,8 +81,9 @@ import tileRadiativeRasterWgsl from '../shaders/photometric/tile-radiative-raste
 import lookPassWgsl from '../shaders/photometric/look.wgsl?raw';
 import tileSortWgsl from '../shaders/photometric/tile-sort.wgsl?raw';
 import defaultsRaw from './procedural_defaults.json';
-import { cameraEye,
+import {
   cameraAhead,
+  cameraEye,
   cameraFocalPx,
   cameraViewKey,
   cameraFrame,
@@ -139,6 +143,8 @@ import {
   observationAt,
   idealSpectralView,
   compileLineTapLut, nebularGroupLight, youngLight,
+  flowLineRows,
+  FLOW_LINE_VEC4S,
   displayStretch,
   transportKey,
   lineTapWavelengthsUm,
@@ -202,6 +208,8 @@ export function resolveShaderImports(src: string): string {
 const IDEAL_VIEW_UM: [number, number, number] = [0.55, 0.55, 0.55];
 /** Range of the background galaxy and foreground star spectra, um. */
 const SKY_MODEL_UM = [0.0912, 1000] as const;
+/** Byte offset of the stored flows' line rows in the band table buffer (tile-cull-count.wgsl line_flux). */
+const FLOW_LINES_AT = MAX_SYSTEMS * 4 * BAND_LUT_TOTAL_VEC4S * 16 + 16;
 const TILE_ENTRY_BYTES = Uint32Array.BYTES_PER_ELEMENT;
 // Four pairs per supplementary layer leave the primary graph's slots intact.
 const FILTER_SLOTS = [20, 24];
@@ -477,7 +485,9 @@ function orderedFields<T extends object>(params: T) {
 }
 
 export function catalogueKey(params: ProceduralGalaxyParams) {
-  return JSON.stringify(orderedFields(params));
+  // Stored flows are placed over the finished galaxy.
+  const { flows: _flows, jets: _jets, ...galaxy } = params;
+  return JSON.stringify(orderedFields(galaxy));
 }
 
 export class RenderResources {
@@ -912,6 +922,7 @@ export class RenderResources {
       closureMarch: resolveShaderImports(dustClosureMarchWgsl),
       closureRead: resolveShaderImports(dustClosureReadWgsl),
       front: layerFrontWgsl,
+      flow: flowWgsl,
     }));
     this.body = this.lease!.scope('Bodies', () => new BodyPass(device, () => {
       // New ground: the same view must be drawn again.
@@ -957,6 +968,8 @@ export class RenderResources {
         entryPoint: 'main',
       },
     }));
+    this.cullPipes = [this.cullCountPipe];
+    this.cullReadsLines = false;
 
     const prefixScatterMod = device.createShaderModule({
       code: resolveShaderImports(tilePrefixScatterWgsl),
@@ -1078,7 +1091,8 @@ export class RenderResources {
     device.queue.writeBuffer(this.autoExpStateBuf, 0, new Float32Array([1.0, 1.0, 0.24, 0.0]));
     this.bandLutBuf = device.createBuffer({
       // Up to three survey terms plus the optional Balmer line.
-      size: MAX_SYSTEMS * 4 * BAND_LUT_TOTAL_VEC4S * 16 + 16, // [galaxy][filter layer], then the layer numbers
+      // [galaxy][filter layer], the layer numbers, then the line rows of stored flows.
+      size: FLOW_LINES_AT + FLOW_LINE_VEC4S * 16,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.lodUniformBuf = device.createBuffer({
@@ -1587,7 +1601,12 @@ export class RenderResources {
         MAX_SYSTEMS * 4 * BAND_LUT_TOTAL_VEC4S * 16,
         Float32Array.of(0, 1, 2, 3),
       );
+      this.flowRowsFor = '';
       this.lastLutKey = lutKey;
+    }
+    if (this.flowSpecs.length && !fixture && this.flowRowsFor !== lutKey) {
+      this.device.queue.writeBuffer(this.bandLutBuf, FLOW_LINES_AT, flowLineRows(obs, lineOnly));
+      this.flowRowsFor = lutKey;
     }
     // The stretch is read from the observation every frame.
     const compiledLut = { ...this.cachedLut, ...displayStretch(obs) };
@@ -1596,7 +1615,7 @@ export class RenderResources {
     const focalPx = cameraFocalPx(camera);
     const {origin:refOrig,eye:position,shift} = cameraFrame(camera);
     const scalePx = focalPx/Math.max(shift,1e-6);
-    const nearClip = Math.max(camera.nearClip ?? 0.012, 1.5e-4);
+    const nearClip = Math.max(camera.nearClip ?? 0.012, this.flowSpecs.length ? 1e-7 : 1.5e-4);
 
     const effCamera = camera;
 
@@ -1777,6 +1796,13 @@ export class RenderResources {
         activeSlots += n;
       }
       f32[71] = 1 - this.stellarField.residual;
+    }
+    // Stored flows: their line packets and far points follow every other source.
+    const flows = this.dustVolume.flows;
+    flows.set(this.currentData && !fixture ? this.flowSpecs : [], galaxyScale(params));
+    if (flows.active) {
+      void this.dustVolume.prepareFlows();
+      activeSlots += flows.upload(this.device.queue, this.splatsBuf!, this.lodWeightsBuf!, this.lodWeightsCpu, activeSlots, effCamera);
     }
     u32[60] = activeSlots >>> 0;
     u32[61] = params.seed >>> 0;
@@ -2203,7 +2229,40 @@ export class RenderResources {
     this.prepared = undefined;
   }
 
-  private rebuildModelIfNeeded(
+  /** The stored flows the parameters ask for, resolved against the current galaxy. */
+  private flowSpecs: readonly FlowSpec[] = [];
+  private flowSlots = 0;
+  private flowRowsFor = '';
+  private resolveFlows(params: ProceduralGalaxyParams): void {
+    this.flowSpecs = [...(params.flows ?? []), ...(params.jets ? seededJets(this.currentData!.structureCtx.anchors, params.seed, params.jets) : [])];
+    // Without a flow the catalogue compiles as it always did.
+    const lines = this.flowSpecs.length > 0;
+    if (lines === this.cullReadsLines || !this.device) return;
+    this.cullReadsLines = lines;
+    const code = resolveShaderImports(tileCullCountWgsl);
+    this.cullCountPipe = this.cullPipes[Number(lines)] ??= this.lease!.scope('Pipeline cullCountPipe', () => this.device!.createComputePipeline({
+      layout: 'auto', compute: { module: this.device!.createShaderModule({ code: lines ? withFlow(code) : code }), entryPoint: 'main' } }));
+    this.invalidateBindGroups();
+    this.dustVolume.markInputsChanged();
+  }
+  /** The camera with a near plane that does not cut the stored flow in front of it. */
+  private nearFlows(camera: CameraState): CameraState {
+    if (!this.flowSpecs.length) return camera;
+    const near = camera.nearClip ?? 0.012, nearClip = this.dustVolume.flows.nearClip(cameraEye(camera), near);
+    return nearClip === near ? camera : { ...camera, nearClip };
+  }
+  private cullReadsLines = false;
+  private cullPipes: (GPUComputePipeline | undefined)[] = [];
+
+  private rebuildModelIfNeeded(params: ProceduralGalaxyParams, paramsEpoch?: number): void {
+    const slots = FLOW_SLOTS * ((params.flows?.length ?? 0) + (params.jets ?? 0));
+    // More room for packets means new buffers, which the catalogue must fill again.
+    if (slots > this.flowSlots) { this.flowSlots = slots; this.lastModelKey = ''; this.lastParamsEpoch = -1; }
+    this.rebuildCatalogue(params, paramsEpoch);
+    this.resolveFlows(params);
+  }
+
+  private rebuildCatalogue(
     params: ProceduralGalaxyParams,
     paramsEpoch?: number,
   ): void {
@@ -2265,7 +2324,7 @@ export class RenderResources {
     this.nearGroups = new NearGroups(own ? data.structureCtx : undefined, data.splats, data.count);
     this.clusters = new ClusterFrame(data.splats, data.structureCtx, own);
     const totalSlots = macroAndLodSlots + baseCount + this.currentDynamicCap + this.clusters.members.capacity;
-    this.ensureSplatBuffers(totalSlots + (USE_GAS_FIELD ? FIELD_CAP + NEAR_CAP : 0));
+    this.ensureSplatBuffers(totalSlots + (USE_GAS_FIELD ? FIELD_CAP + NEAR_CAP : 0) + this.flowSlots);
 
     // Bound the temporary copy made by writeBuffer for a large catalogue.
     sanitiseSplats(data.splats, data.count, this.owner.notice);
@@ -2563,7 +2622,7 @@ export class RenderResources {
       this.film = undefined;
     }
     const geometryPolicy = obs.presentMode === 1 ? 'native' : 'literal';
-    const effCam = resolveCameraGeometry(camera, geometryPolicy, data.structureCtx.anchors);
+    const effCam = this.nearFlows(resolveCameraGeometry(camera, geometryPolicy, data.structureCtx.anchors));
 
     const tCpu0 = performance.now();
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
@@ -3546,7 +3605,15 @@ export class RenderResources {
     // Warm-up hierarchy spawns (up to 3 passes) so L0..L2 children are fully resident
     this.rebuildModelIfNeeded(params);
     const data = this.currentData!;
-    const camLocal = resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors);
+    if (this.flowSpecs.length) {
+      // A capture holds the flows it was asked for: their pieces and kernels first.
+      this.ensureViewportBuffers(w, h);
+      this.ensureBindGroups();
+      this.dustVolume.flows.set(this.flowSpecs, galaxyScale(params));
+      await Promise.all([this.dustVolume.flows.ready(), this.dustVolume.prepareFlows()]);
+      this.lease!.check();
+    }
+    const camLocal = this.nearFlows(resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors));
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
     let activeTotalSlots = macroAndLodSlots;
@@ -3595,6 +3662,9 @@ export class RenderResources {
     // capture marches the scene it was asked for.
     await this.dustVolume.whenBuilt();
     this.lease!.check();
+    // Only now is it known which stored flows the tree can hold.
+    const flows = this.dustVolume.flows;
+    if (flows.active) flows.upload(this.device.queue, this.splatsBuf!, this.lodWeightsBuf!, this.lodWeightsCpu, activeTotalSlots - flows.slots, camLocal);
 
     const linTex = isTauStage(stage) ? null : this.device.createTexture({
       size: [w, h, 1],

@@ -13,6 +13,7 @@ import { DIR_BLOCKS, DIR_ROWS } from '../../src/photometric/volume/dust-ir';
 import type { VtGasMaps } from '../../src/photometric/volume/gas';
 import { sceneFrame } from '../../src/photometric/scene/frames';
 import { placedFrame } from '../../src/photometric/volume/origin';
+import { FlowLibrary, FlowScene } from '../../src/photometric/volume/flow';
 import { VtHost, type GalaxyBands } from '../../src/photometric/volume/host';
 import { VT_GAS_BLOCK_ROWS, VT_FRAME_ROWS, VT_SYSTEM_ROWS } from '../../src/photometric/volume/layout';
 import { VT_IDENTITY } from '../../src/photometric/volume/placement';
@@ -36,7 +37,7 @@ async function show(order: Name[], built = 0) {
   const gpu = madeUpGpu(), dev = gpu.device;
   vi.spyOn(performance, 'now').mockImplementation(gpu.now);
   const flat = dev.createTexture({ size: [1, 1, 1], format: 'rgba16float', usage: 0 });
-  const host = new VtHost(dev, flat, flat.createView(), dev.createSampler());
+  const host = new VtHost(dev, flat, flat.createView(), dev.createSampler(), new FlowScene(new FlowLibrary(dev)));
   const own = host as unknown as { scene: unknown; tables: GPUBuffer; dustIr: GPUBuffer; starlight: Starlight };
   const vt = host.bindGroup();
   const peak = dev.createBuffer({ label: 'spectra', size: 1024, usage: 0 });
