@@ -251,7 +251,7 @@ export class Engine {
   private fit(radius: number, share = .74) { const c = this.view(), half = Math.atan(Math.min(c.width, c.height) / 2 / this.focal()); return Math.max(1.15 * radius, radius / Math.sin(share * half)); }
   /** m covered by a pixel at the distance of what is looked at. */
   perPixel(): number {
-    const n = this.nearest(), about = this.mapped && this.system && this.mapStep ? len(this.here().offset as V3) : n && this.kind() !== 'Star system' && this.name() === this.called(n.id) ? Math.max(this.over(n).height, this.mapped ? n.radiusM : 0) : 0;
+    const n = this.nearest(), about = this.mapped && this.system && this.mapStep ? len(add(this.here().offset as V3, this.mapMiddle(), -1)) : n && this.kind() !== 'Star system' && this.name() === this.called(n.id) ? Math.max(this.over(n).height, this.mapped ? n.radiusM : 0) : 0;
     return (about || this.distance()) / this.focal();
   }
   /** What there is to read off, by name. */
@@ -594,6 +594,8 @@ export class Engine {
   /** The steps of the map: [name, distance over the ball or from the middle]. */
   mapSteps(): string[] { return this.system ? ['World', 'Star system'] : ['Galaxy']; }
   mapStep = 0;
+  /** What the map is of: the world, or the galaxy. The star system has its names in it. */
+  mapName(): string { if (!this.system) return this.name(); const id = this.mapStep ? '' : this.standsBy().id; return this.targets().find(t => t.id === id)?.name ?? ''; }
   openMap() {
     if (this.mapped) return;
     this.home = { camera: structuredClone(this.session.camera), walking: this.walking, about: this.about };
@@ -615,12 +617,14 @@ export class Engine {
       this.fly({ at: add(b.position, dir, this.fit(this.wide(b))), rows: facing([-dir[0], -dir[1], -dir[2]], [0, 0, 1]) }, { centre: b.position, radius: b.radiusM }, 'Map', () => { this.about = { id: b.id }; });
       return;
     }
-    const w = this.standsBy(), own = this.record && this.host.around(w.id), mid = own ? own.at : add([0, 0, 0], w.position, .5), up: V3 = own ? this.host.pole : [0, 0, 1];
+    const w = this.standsBy(), own = this.record && this.host.around(w.id), mid = this.mapMiddle(), up: V3 = own ? this.host.pole : [0, 0, 1];
     // From above the plane that the planets keep to, or over the built-in suns as before.
     const dir = own ? unit(add(up, unit(cross(up, Math.abs(up[0]) < .8 ? [1, 0, 0] : [0, 1, 0])), .7)) : unit([.25, -.55, .8] as V3), at = add(mid, dir, this.fit(own ? own.reach : 1.1 * len(w.position), .9));
     this.fly({ at, rows: facing(add(mid, at, -1), up) }, { centre: w.position, radius: w.radiusM }, 'Map', () => { this.about = null; });
   }
   private homeAt(): V3 { return convert(cameraPlace(this.home!.camera, this.frames), this.stage).offset as V3; }
+  /** What the map of a star system is centred on: the star of the world stood by, or halfway to it in the built-in system. */
+  private mapMiddle(): V3 { const w = this.standsBy(); return (this.record && this.host.around(w.id)?.at) || add([0, 0, 0], w.position, .5); }
   private standsBy(): Sphere {
     const p = this.home ? this.homeAt() : this.here().offset as V3, worlds = this.system!.spheres.filter(s => s.albedo !== undefined);
     return (worlds.length ? worlds : this.system!.spheres).reduce((a, b) => len(add(p, a.position, -1)) < len(add(p, b.position, -1)) ? a : b);
