@@ -722,6 +722,8 @@ export class RenderResources {
     await this.bodiesAsked;
     await this.dustVolume.whenBuilt(!!this.body?.scene);
   }
+  /** After a frame that gathered all its light at once: the next ones settle the view as they do after a movement. */
+  settleAnew(): void { this.dustVolume.restartMean(); }
   /** The frame's compiled volumetric uniform (dust volume cache key). */
   private dustVolumeVol: Float32Array | null = null;
   /** For frames that cannot wait on screen for it: what the page must fetch for this film is here. */

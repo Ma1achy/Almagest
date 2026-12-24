@@ -717,7 +717,7 @@ export class RendererSession {
    * A frame for the shutter. `keep`: the canvas holds the picture to be kept, in this very turn. At rest that is the settled picture, developed
    * once more from the light that is there. A view that stands but still refines is waited for. One that moves, or takes longer than
    * PICTURE_WAITS, gets a frame that gathers all its light at once. That frame
-   * stays on the canvas: an ordinary one after it would show less, and the next movement asks for its own.
+   * is softer than a settled one and would be taken for finished, so the view settles anew after it.
    */
   pictureFrame(now: number, askedAt: number): { tel: FrameTelemetry | null; keep: boolean } {
     if (this.lastTelemetry && !this.lastTelemetry.held && !this.dirty && !this.continuousRender && !this.timelinePlaying && now - askedAt < PICTURE_WAITS) {
@@ -726,6 +726,7 @@ export class RendererSession {
       return { tel, keep: !!tel && this.atRest(now) };
     }
     const tel = this.frame(now, true);
+    if (tel) { this.renderer.settleAnew?.(); this.markDirty(); }
     return { tel, keep: !!tel && !tel.held };
   }
 

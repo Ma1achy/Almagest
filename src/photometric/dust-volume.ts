@@ -798,6 +798,13 @@ export class DustVolume {
   private gone = false;
   destroy(): void { this.gone = true; this.pages?.destroy(); this.vt?.destroy(); }
 
+  /** The view is to settle anew: its running mean begins again. What was filled and sorted stays. */
+  restartMean(): void {
+    this.lastMarch = '';
+    for (const k of this.kept.values()) k.key = '';
+    this.fresh.clear();
+    this.accFrames = this.stillFrames = 0;
+  }
   invalidate(): void {
     this.lastDeposit = '';
     this.lastMarch = '';
