@@ -1,6 +1,8 @@
 import type { Bands, BodyFrame } from './frame';
 import type { CameraState, FlightFrames } from '../../core/camera';
+import tablesWgsl from '../../shaders/photometric/body/tables.wgsl?raw';
 import type { V3 } from './light';
+import type { TableRoom } from './tables';
 import type { BodyScene } from './scene';
 import type { SkyReader } from './hole/layer';
 
@@ -33,6 +35,8 @@ export interface TracePart {
   id: string;
   /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19, holes 20 to 22. Living worlds have groups 2 and 3. */
   module: string;
+  /** Layers it takes among the shared tables (tables.ts). A part has no sampled texture of its own for a table. */
+  tables?: number;
   /** Lines for a place. Where two parts stand in one place, they do so in the order of ORDER. */
   at: Partial<Record<Place, string>>;
 }
@@ -43,7 +47,7 @@ export interface PartLayer {
   readonly part: TracePart;
   wanted(scene: BodyScene): boolean;
   /** Before each picture that draws it. True: its entries are others than before and must be bound again. */
-  write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { camera: CameraState; frames: FlightFrames }, air: AirNow): boolean | void;
+  write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { camera: CameraState; frames: FlightFrames }, air: AirNow, room?: TableRoom): boolean | void;
   entries(): GPUBindGroupEntry[];
   /** Passes of its own before the trace; `between` lets the work sent so far go. */
   encode?(enc: GPUCommandEncoder, between?: () => void): void;
@@ -93,6 +97,6 @@ export function withParts(marked: string, parts: readonly TracePart[] = []): str
     return (shaded = lines(place, '  ')) && '// #bare\n';
   }).replace(/\/\/ #bare\nfn light_at\(/, 'fn light_bare(');
   if (shaded && !out.includes('fn light_bare(')) throw new Error('The place "light_at" does not stand before that function');
-  const all = [...shaded ? [`fn light_at(p: BodyPoint, src: u32) -> Lit {\n  var l = light_bare(p, src);\n${shaded}  return l;\n}`] : [], ...sorted.map(p => p.module)];
+  const all = [...shaded ? [`fn light_at(p: BodyPoint, src: u32) -> Lit {\n  var l = light_bare(p, src);\n${shaded}  return l;\n}`] : [], ...sorted.some(p => p.tables) ? [tablesWgsl] : [], ...sorted.map(p => p.module)];
   return all.length ? `${out}\n${all.join('\n')}` : out;
 }

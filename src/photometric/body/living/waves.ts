@@ -69,7 +69,7 @@ export class LivingWaves {
   }
   /** As sea-common.wgsl and sea-read.wgsl have them, in the trace's fourth group; the wind's texture and its sampler are not read there (compose.ts). */
   entries(): GPUBindGroupEntry[] {
-    const t = this.render?.tiles, b = this.blank, view = (x: GPUTexture) => x.createView({ dimension: '2d-array' }), a = [t?.patch, t?.move, t?.slope, t?.spread].map(x => view(x ?? b.one));
+    const t = this.render?.tiles, b = this.blank, view = (x: GPUTexture) => x.createView({ dimension: '2d-array' }), a = [t?.patch, t?.tiles].map(x => view(x ?? b.one));
     return [{ binding: 0, resource: { buffer: t?.uniform ?? b.buffer } }, { binding: 2, resource: b.tile }, { binding: 4, resource: { buffer: this.table } }, ...a.map((resource, i) => ({ binding: 5 + i, resource }))];
   }
   destroy(): void { this.gone = true; this.render?.destroy(); this.render = null; this.table.destroy(); this.blank.buffer.destroy(); this.blank.one.destroy(); }

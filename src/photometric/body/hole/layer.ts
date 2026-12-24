@@ -99,7 +99,7 @@ type Bound = GPUBuffer | GPUBindingResource;
 export class HoleLayer implements PartLayer {
   readonly part = holePart;
   private readonly head: GPUBuffer; private readonly ages: GPUBuffer; private readonly heats: GPUBuffer; private readonly table: GPUBuffer; private readonly swept: GPUBuffer;
-  private seen!: GPUTexture; private at!: GPUTexture; private side = 0; private readonly strips: GPUBuffer[] = [];
+  private seen!: GPUTexture; private side = 0; private readonly strips: GPUBuffer[] = [];
   private store?: GPUTexture[]; private staging?: GPUBuffer[]; private sampler?: GPUSampler;
   /** What stands behind the hole, or null: it is then drawn straight, as without a hole. */
   sky: SkyReader | null = null;
@@ -123,16 +123,16 @@ export class HoleLayer implements PartLayer {
   /** The old one lives until the picture in the making is sent, and the new one is marched whole in that same picture, before the trace reads it. */
   private layer(side: number): boolean {
     if (side === this.side) return false;
-    retire(this.device, this.seen, this.at); this.side = side; this.shown = '';
+    retire(this.device, this.seen); this.side = side; this.shown = '';
     const make = (label: string, format: GPUTextureFormat) => this.device.createTexture({ label, format, size: [side, side], usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
-    this.seen = make('hole light', 'rgba16float'); this.at = make('hole distance', 'r32float');
+    this.seen = make('hole light', 'rgba32uint');
     return true;
   }
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.hole); }
   wanted(scene: BodyScene) { return HoleLayer.wanted(scene); }
   /** Still being made. */
   get waits() { return !this.failed && (this.uneven || this.skyMaking || !!this.making || this.asked && !this.march); }
-  entries(): GPUBindGroupEntry[] { return [{ binding: 20, resource: { buffer: this.head } }, { binding: 21, resource: this.seen.createView() }, { binding: 22, resource: this.at.createView() }]; }
+  entries(): GPUBindGroupEntry[] { return [{ binding: 20, resource: { buffer: this.head } }, { binding: 21, resource: this.seen.createView() }]; }
 
   private fail(what: string, e: unknown): void { this.failed = true; console.error(`The black hole's disc cannot be drawn: ${what}.`, e); this.ready(); }
   private ask(): void {
@@ -249,7 +249,7 @@ export class HoleLayer implements PartLayer {
       new Uint32Array(v.buffer)[19] = y; d.queue.writeBuffer(strip, 0, v);
       const sky = this.sky && this.withSky;
       const behind: Record<number, Bound> = sky ? { 13: this.bent, ...Object.fromEntries(this.sky!.bindings().map((b, i) => [SKY_FROM + i, b])) } : {};
-      run(sky || this.march, 'hole march', { ...behind, 0: made.rows, 1: this.store![0]!.createView(), 2: this.store![1]!.createView(), 3: this.sampler!, 4: this.table, 5: this.swept, 6: strip, 7: this.seen.createView(), 10: this.heats, 11: this.ages, 12: this.at.createView() },
+      run(sky || this.march, 'hole march', { ...behind, 0: made.rows, 1: this.store![0]!.createView(), 2: this.store![1]!.createView(), 3: this.sampler!, 4: this.table, 5: this.swept, 6: strip, 7: this.seen.createView(), 10: this.heats, 11: this.ages },
         [Math.ceil(j.width / 8), Math.ceil(Math.min(ROWS, j.rows - y) / 4), 1]);
       between?.();
     }
@@ -258,6 +258,6 @@ export class HoleLayer implements PartLayer {
   destroy(): void {
     this.gone = true;
     this.made?.tables.free();
-    for (const x of [this.bent, this.head, this.ages, this.heats, this.table, this.swept, this.seen, this.at, ...this.strips, ...this.store ?? [], ...this.staging ?? [], ...this.made ? [this.made.rows] : []]) x.destroy();
+    for (const x of [this.bent, this.head, this.ages, this.heats, this.table, this.swept, this.seen, ...this.strips, ...this.store ?? [], ...this.staging ?? [], ...this.made ? [this.made.rows] : []]) x.destroy();
   }
 }

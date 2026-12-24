@@ -19,7 +19,11 @@ function seaText(): string {
   c = put(c, 'mix(tab[o], tab[o + 1u], x - f32(i))', 'mix(tab[o >> 2u][o & 3u], tab[(o + 1u) >> 2u][(o + 1u) & 3u], x - f32(i))');
   // One wind for the plane below the eye: it comes in the planet's own numbers, and the wind's texture is not bound.
   c = put(c, 'fn wind_at(', 'fn wind_of_pages(') + '\nfn wind_at(x: vec2f) -> Wind { return Wind(living.gusts.x, living.gusts.y, 0.0, living.gusts.zw); }';
-  for (let k = 3; k >= 0; k--) r = put(r, `@group(1) @binding(${k})`, `@group(3) @binding(${5 + k})`);
+  // The three planes of a band lie in one array: movement, slopes, spreads, each for all bands. One texture of the trace instead of three.
+  r = put(r, '@group(1) @binding(0)', '@group(3) @binding(5)'); r = put(r, '@group(1) @binding(1) var t_move:', '@group(3) @binding(6) var t_waves:');
+  r = put(r, '@group(1) @binding(2) var t_slope: texture_2d_array<f32>;\n', ''); r = put(r, '@group(1) @binding(3) var t_spread: texture_2d_array<f32>;\n', '');
+  r = put(r, 'textureSampleLevel(t_move,', 'textureSampleLevel(t_waves,');
+  r = put(r, 'textureSampleGrad(t_slope, s_tile, uv, i,', 'textureSampleGrad(t_waves, s_tile, uv, i + u32(W.num.x),'); r = put(r, 'textureSampleGrad(t_spread, s_tile, uv, i,', 'textureSampleGrad(t_waves, s_tile, uv, i + 2u * u32(W.num.x),');
   return `${c}\n${r}`;
 }
 /** A living ball drawn whole, its air and clouds with it, in place of the trace's own ground, air and plain sphere. */

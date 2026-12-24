@@ -59,7 +59,22 @@ COUNTED from the code, not timed.
 | Trace, over the plain one | Air: up to 48 steps, 24 without cloud before it. Sea: 10 more for the mirrored sky, 24 reads of slopes, and nearer than 1.5 km a walk of 10 steps |
 | Submissions | Trace in 32 strips |
 
-Bindings of the trace with rings, over all groups: 7 storage buffers, 14 textures of the portable 16, 8 uniform buffers of 12, 3 storage textures of 4. The two textures left are for the maps of shadows. **With a black hole in the same system it is 16 textures: no room for those maps.**
+### Textures of the body trace
+
+The portable limit is 16 sampled textures a stage. A star's surface takes none, so each row holds with and without it. COUNTED by `tests/unit/body-budget.test.ts`, which names every texture and fails for a new one.
+
+| Parts | Before | Now |
+|---|---|---|
+| none | 5 | 5 |
+| rings | 6 | 5 |
+| hole | 7 | 6 |
+| rings, hole | 8 | 6 |
+| living | 13 | 11 |
+| living, rings | 14 | 11 |
+| living, hole | 15 | 12 |
+| living, rings, hole | 16 | 12 |
+
+Small tables of parts share one texture with the heat of spheres (`body/tables.ts`): a part names how many layers it takes (`TracePart.tables`) and reads texels by number (`table_texel`). The hole's light and distance lie in one texel. The waves' movement, slopes and spreads lie in one array. With all parts four textures stay free. In reserve: share, state and cover of the ground are alike in size and format and could be one array, which frees two more.
 
 **Shadows of things.** `view_share(p, n, src)` in `world.wgsl` returns 1 until `src/engine/light/view.wgsl` takes its place. It darkens `o.beams[k]` in `falls()` and nothing else; the sky's light is added after.
 
