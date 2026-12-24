@@ -34,7 +34,7 @@ export class Lead {
   /** Rubs tone in with a finger or a stump: uneven, and a little past the line. */
   rub(tone: Float32Array, amount: number) { for (let i = 0; i < tone.length; i++) { const x = i % this.w, y = Math.floor(i / this.w); this.rubbed[i]! += tone[i]! * amount * (1 + .35 * noise1(901, (x + .6 * y) / 23) + .2 * noise1(902, (x - .8 * y) / 9)); } }
   /** Darkness on the page, 0 to 1. */
-  dark(tooth: Float32Array, size: number): Float32Array { return this.lead.map((a, i) => { const x = i % this.w, y = Math.floor(i / this.w), t = tooth[(y % size) * size + x % size]!, caught = a * smooth(0, .75, t - .3 + 1.1 * Math.min(1, a)), under = this.rubbed[i]! * (.86 + .26 * t); return .87 * (1 - Math.exp(-1.35 * caught - under)); }); }
+  dark(tooth: Float32Array, size: number): Float32Array { return this.lead.map((a, i) => { const x = i % this.w, y = Math.floor(i / this.w), t = tooth[(y % size) * size + x % size]!, caught = a * smooth(-.3, .62, t - .34 + 1.1 * Math.min(1, a)), under = this.rubbed[i]! * (.86 + .26 * t); return .87 * (1 - Math.exp(-1.35 * caught - under)); }); }
 }
 /** Lead over a coloured or bare sheet. */
 export const onPaper = (sheet: Float32Array, dark: Float32Array): Uint8Array => Uint8Array.from(sheet, (v, k) => { const d = dark[Math.floor(k / 3)]!, lead = [.2, .2, .225][k % 3]!; return Math.round(255 * Math.min(1, Math.max(0, v * (1 - d) + lead * v * d))); });
