@@ -6,7 +6,7 @@
   },
   "settings": ["nStellar", "nDustEmit", "nFgStars", "photometricLit", "scaffoldOnly", "unrestricted", "qualityTier", "seed"],
   "heldOutNumbers": [628, 891, 1300, 2403, 3031, 3034, 3351, 4321, 4594, 4676, 4736, 5055, 5236, 5457, 5474, 5907],
-  "seedsOfHeldOutNumbers": {"presets": ["barred", "edge_on", "spiral"], "scenarios": ["barred", "edge_on", "hand_drawn_arms", "layered_ring_ghost", "merger_parallel_tails", "stellar_populations", "stellar_streams", "spiral"]},
+  "seedsOfHeldOutNumbers": {"presets": ["barred", "edge_on", "spiral"], "scenarios": ["barred", "edge_on", "hand_drawn_arms", "layered_ring_ghost", "merger_parallel_tails", "spiral", "stellar_populations", "stellar_streams"]},
   "presets": {
     "spiral": {
       "bulge": [0.13, "S4G NGC 4254"],
