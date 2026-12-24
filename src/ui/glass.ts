@@ -66,6 +66,9 @@ export class Glass {
     const m = this.m, e = m.engine;
     if (m.rev !== this.drawn || moved && (m.awake || e?.moving || e?.mapped || m.measure || m.settings.marks && !m.hidden && m.mode === 'fly')) this.draw();
   }
+  /** The engine's picture in dots of its own: the window's size by the resolution chosen. */
+  pictureSize(): [number, number] { const k = this.m.settings.resolution || devicePixelRatio || 1; return [Math.max(256, Math.round(innerWidth * k)), Math.max(256, Math.round(innerHeight * k))]; }
+  private fitPicture() { const s = this.m.engine?.session; if (!s) return; [s.camera.width, s.camera.height] = this.pictureSize(); s.markDirty(); }
   resize() {
     const w = innerWidth, h = innerHeight, ratio = devicePixelRatio || 1, px = dotSize(w, h, ratio, this.m.settings.size);
     this.each = px / ratio;
@@ -193,8 +196,9 @@ export class Glass {
     let settling: ReturnType<typeof setTimeout> | undefined;
     addEventListener('resize', () => {
       this.resize(); clearTimeout(settling);
-      settling = setTimeout(() => { const c = m.engine?.session.camera; if (c) { c.width = Math.max(256, innerWidth); c.height = Math.max(256, innerHeight); m.engine!.session.markDirty(); } }, 120);
+      settling = setTimeout(() => this.fitPicture(), 120);
     });
+    m.out.resized = () => this.fitPicture();
     scene.addEventListener('pointerdown', () => { if (document.activeElement instanceof HTMLElement && document.activeElement !== scene) document.activeElement.blur(); });
     scene.addEventListener('pointermove', e => { if (m.measure && !e.buttons) { m.measure.at = this.point(e.clientX, e.clientY); m.touch(); this.ask(); } });
     // Over a list the wheel walks it, over the gauge it moves the needle; anywhere else it is the scene's.
@@ -202,7 +206,9 @@ export class Glass {
     this.root.addEventListener('wheel', e => {
       const l = this.laid.list, x = e.clientX / this.each, y = e.clientY / this.each, delta = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1), inside = (b: { x: number; y: number; w: number; h: number }) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h, bar = this.zone('gauge');
       m.stirred(); this.ask();
-      if (m.page && l && inside(l)) {
+      const over = m.page && this.laid.bars?.find(inside);
+      if (over) { rolled += delta; const n = Math.trunc(rolled / 40); rolled -= n * 40; if (n) over.walk(Math.sign(n)); }
+      else if (m.page && l && inside(l)) {
         rolled += delta; const n = Math.trunc(rolled / 28); rolled -= n * 28;
         for (let i = 0; i < Math.min(12, Math.abs(n)); i++) m.scroll(Math.sign(n));
       } else if (bar && inside({ ...bar, x: bar.x - 60, w: bar.w + 60 })) m.engine?.sweep(-delta * .0008);
@@ -245,6 +251,7 @@ export class Glass {
     this.m.hands.frame(now, s => this.said(s));
   }
   private said(s: Said) {
+    if (this.m.opening) { this.level = { move: [0, 0], rise: 0, roll: 0, fast: false }; return; }
     const m = this.m, e = m.engine, at = s.at ? [...s.at] as [number, number] : null, sign = m.context() === 'orbit' ? -1 : 1;
     this.level = { move: [...pair(s, 'move')], rise: s.axes.rise ?? 0, roll: s.axes.roll ?? 0, fast: s.held.includes('fast') };
     if (this.level.move[0] || this.level.move[1]) m.cruise = false;

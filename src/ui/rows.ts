@@ -8,6 +8,7 @@ export interface Row {
   /** Where it stands in its range, 0 to 1. */ share?: number;
   /** Chosen, in use. */ lit?: boolean;
   /** Cannot be changed now. */ held?: boolean;
+  /** Only a word over the lines below it. */ head?: boolean;
   /** Stands apart from the line before. */ apart?: boolean;
   step?: (d: number, again?: boolean) => void;
   set?: (share: number, again?: boolean) => void;

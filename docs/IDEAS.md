@@ -11,7 +11,8 @@
 - [x] Clean letters in one colour. Screen effect: Off, Light (as it comes), Strong
 - [x] No prose: names, values, units, actions
 - [x] Costs nothing while nothing changes
-- [x] Sounds of a small camera, made in code, off at first: Off, Buttons, All, volume
+- [x] Sounds of a small camera, made in code, off at first: on or off, beeps, volume for all and for each kind, output in mono, stereo or for headphones
+- [ ] Sounds of the engine and ship, wind and water, animals, data, voices. Nothing makes them yet; each gets its lines in Settings when it does
 - [ ] Motion of the wheel as it turns. First pass jumps
 
 ## Hands
@@ -88,6 +89,6 @@
 
 ## When things go wrong
 
-- [x] One bar for the start alone, true amounts only; later waits are not shown, the picture before stays; a file that fails is named and asked for again
+- [x] One dark screen with the mark and the bar until the first whole picture stands, true amounts only; later waits are not shown, the picture before stays; a file that fails is named and asked for again
 - [x] The interface is there before the engine and stays without it; one sentence and one button
 - [x] Starting, starting again, stopped: from the engine's own event

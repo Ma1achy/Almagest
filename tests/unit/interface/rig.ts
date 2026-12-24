@@ -29,7 +29,7 @@ export function fakeSession(id = 'spiral', w = 1440, h = 900): RendererSession {
 export const NONE: FlyInputState = { forward: 0, right: 0, up: 0, roll: 0, yawDeltaRad: 0, pitchDeltaRad: 0 };
 export function rig(w = 720, h = 450, id = 'spiral') {
   const kept = new Map<string, string>(), session = fakeSession(id), engine = new Engine(session), changed = () => engine.changed();
-  const controls = createSchema(session, { syncModeUi: changed, applyPreset: x => session.applyPreset(x), runSurprise: () => engine.surprise(), togglePointerLock() {}, switchCameraMode: m => engine.setMode(m), setExperiment() {} } as Parameters<typeof createSchema>[1]);
+  const controls = createSchema(session, { syncModeUi: changed, applyPreset: x => session.applyPreset(x), runSurprise: () => engine.surprise(), togglePointerLock() {}, switchCameraMode: m => engine.setMode(m) } as Parameters<typeof createSchema>[1]);
   const history = createHistory(session, controls, changed, null, { save: () => engine.extra(), load: x => engine.putExtra(x as ReturnType<Engine['extra']>) });
   engine.connect(controls, history);
   const clock = { now: 0 }, sounds: string[] = []; let next = 1;

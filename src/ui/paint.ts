@@ -16,7 +16,8 @@ export interface Zone extends Box {
   /** A field to type in. */ field?: { text: string; hint: string };
   /** Turned by the wheel of a mouse. */ list?: boolean;
 }
-export interface Laid { zones: Zone[]; list: Box | null; /** What a screen reader is told. */ said: string }
+interface Walked extends Box { walk: (by: number) => void }
+export interface Laid { /** Rows of tabs. */ bars?: Walked[]; zones: Zone[]; list: Box | null; /** What a screen reader is told. */ said: string }
 const RED = ink('#ff5a4a'), LEAF = ink('#4fe06a'), BLUE = ink('#5a9cff');
 
 const RING = 40;
@@ -31,6 +32,7 @@ export function frameOf(W: number, H: number): Frame {
 export function paint(d: Dots, m: Digicam): Laid {
   d.clear(); d.pale = !!m.engine?.pale;
   const laid: Laid = { zones: [], list: null, said: '' }, f = frameOf(d.w, d.h), e = m.engine;
+  if (m.opening && !m.fault) { opens(d, m, laid); d.finish(); return laid; }
   if (m.running) { running(d, m, f, laid); d.finish(); return laid; }
   if (m.fault) { fault(d, m, f, laid); d.finish(); return laid; }
   if (m.hidden) { if (m.said) { const k = m.sign('hide'); cap(d, k, f.W - 34 - measure(k) + 5, f.H - 20); d.text('Show', f.W - 22, f.H - 18); } laid.zones.push({ id: 'show', label: 'Show the interface', x: f.W - 40, y: f.H - 28, w: 40, h: 28, act: () => m.act('hide') }); d.finish(); return laid; }
@@ -45,8 +47,8 @@ export function paint(d: Dots, m: Digicam): Laid {
   }
   if (m.page && !e?.mapped) list(d, m, f, laid);
   wheel(d, m, f, laid);
-  bottom(d, m, f, laid); const bar = m.wait.bar; if (bar) waiting(d, m, bar, f, laid);
-  laid.said = [m.told?.text, bar?.failed ? bar.failed.file + ' did not load' : bar?.word, ...m.state()].filter(Boolean).join(', ');
+  bottom(d, m, f, laid); const bar = m.wait.bar; if (bar?.failed) missed(d, m, bar.failed, f, laid);
+  laid.said = [m.told?.text, bar?.failed && bar.failed.file + ' did not load', ...m.state()].filter(Boolean).join(', ');
   d.finish();
   return laid;
 }
@@ -63,7 +65,7 @@ function cap(d: Dots, name: string, x: number, y: number, c = WHITE): number {
 
 function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy } = f, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)), z = laid.zones;
-  if (!m.awake) { d.icon(m.mode, cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
+  if (!m.awake) { d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
   const lit = m.ring || !m.quiet, e = m.engine;
   MODES.forEach(([id, name], i) => {
     const k = (i - at + 8) % 8, a = (k / 8) * 2 * Math.PI, x = Math.round(cx + RING * Math.sin(a)), y = Math.round(cy - RING * Math.cos(a)), on = !k;
@@ -142,8 +144,10 @@ const ROW = 18, METER = 42;
 function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const p = m.page!, rows = m.rows(), tabs = m.tabs(), z = laid.zones, most = Math.min(f.narrow ? f.W - 20 : 250, f.right - 8), left = f.right - most;
   d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
-  if (tabs.length) tabRow(d, m, tabs, f, most, z);
+  const subs = m.subs(), bars: Walked[] = laid.bars = [];
+  if (tabs.length) bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), f.top - 20, 'tab', f, most, z, (by, to) => m.tab(by, to)));
   let top = f.top;
+  if (subs.length) { bars.push(tabRow(d, subs, p.sub ?? 0, p.row === -1, top, 'sub', f, most, z, (by, to) => m.sub(by, to))); top += 20; }
   if (p.id === 'find') { field(d, f, top, most, p.q ?? '', 'Name, place, seed or setting', z, 'find-field', () => {}); top += 24; }
   const foot = f.bottom;
   laid.list = { x: left - 4, y: top - 6, w: most + 8, h: foot - top };
@@ -158,20 +162,22 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   if (p.top + fits < n) d.icon('tri-down', f.right + 5, top + (fits - 1) * ROW + 2, GREY);
   for (let i = p.top; i < Math.min(n, p.top + fits); i++) row(d, m, rows[i]!, i, top + (i - p.top) * ROW, end, left, f.right, z);
 }
-function tabRow(d: Dots, m: Digicam, tabs: string[], f: Frame, most: number, z: Zone[]) {
-  const p = m.page!, y = f.top - 20, gap = 11, w = tabs.map(t => measure(t));
+/** One row of tabs. Where it stands, and how a wheel over it walks it. */
+function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, id: string, f: Frame, most: number, z: Zone[], go: (by: number, to?: number) => void): Walked {
+  const gap = 11, w = tabs.map(t => measure(t));
   // As many as fit, the present one among them.
-  let a = p.tab, b = p.tab, total = w[a]!;
+  let a = now, b = now, total = w[a]!;
   for (;;) { const r = b + 1 < tabs.length ? w[b + 1]! + gap : Infinity, l = a > 0 ? w[a - 1]! + gap : Infinity; if (r <= l && total + r <= most - 20) { b++; total += r; } else if (l < Infinity && total + l <= most - 20) { a--; total += l; } else if (r < Infinity && total + r <= most - 20) { b++; total += r; } else break; }
   let x = f.right - total - (b < tabs.length - 1 ? 8 : 0);
-  if (b < tabs.length - 1) { d.icon('tri-right', f.right - 4, y + 1, GREY); z.push({ id: 'tabs-on', label: 'Next tab', x: f.right - 8, y: y - 5, w: 16, h: 17, act: () => m.tab(1) }); }
-  if (a > 0) { d.icon('tri-left', x - 10, y + 1, GREY); z.push({ id: 'tabs-back', label: 'Tab before', x: x - 18, y: y - 5, w: 14, h: 17, act: () => m.tab(-1) }); }
+  if (b < tabs.length - 1) { d.icon('tri-right', f.right - 4, y + 1, GREY); z.push({ id: id + 's-on', label: 'Next tab', x: f.right - 8, y: y - 5, w: 16, h: 17, act: () => go(1) }); }
+  if (a > 0) { d.icon('tri-left', x - 10, y + 1, GREY); z.push({ id: id + 's-back', label: 'Tab before', x: x - 18, y: y - 5, w: 14, h: 17, act: () => go(-1) }); }
   for (let i = a; i <= b; i++) {
-    const on = i === p.tab;
-    if (on && p.row < 0) { d.rect(x - 3, y - 2, w[i]! + 6, 12, WHITE); d.text(tabs[i]!, x, y, BLACK); } else { d.text(tabs[i]!, x, y); if (on) d.rect(x - 1, y + 10, w[i]! + 2, 1, WHITE); }
-    z.push({ id: 'tab-' + tabs[i], label: tabs[i]!, x: x - 4, y: y - 5, w: w[i]! + 8, h: 17, on, act: () => m.tab(0, i) });
+    const on = i === now;
+    if (on && lit) { d.rect(x - 3, y - 2, w[i]! + 6, 12, WHITE); d.text(tabs[i]!, x, y, BLACK); } else { d.text(tabs[i]!, x, y); if (on) d.rect(x - 1, y + 10, w[i]! + 2, 1, WHITE); }
+    z.push({ id: id + '-' + tabs[i], label: tabs[i]!, x: x - 4, y: y - 5, w: w[i]! + 8, h: 17, on, act: () => go(0, i) });
     x += w[i]! + gap;
   }
+  return { x: f.right - most, y: y - 6, w: most + 8, h: 18, walk: by => { if (now + by >= 0 && now + by < tabs.length) go(by); } };
 }
 function field(d: Dots, f: Frame, y: number, most: number, text: string, hint: string, z: Zone[], id: string, act: () => void) {
   const w = Math.min(most, 170), x = f.right - w;
@@ -184,6 +190,7 @@ function field(d: Dots, f: Frame, y: number, most: number, text: string, hint: s
   z.push({ id, label: 'Find', x, y: y - 5, w, h: 18, act, field: { text, hint } });
 }
 function row(d: Dots, m: Digicam, r: Row, i: number, y: number, end: number, left: number, right: number, z: Zone[]) {
+  if (r.head) { d.textEnd(fit(r.name, end - left), end, y + 2, DIM); return; }
   const p = m.page!, on = i === p.row, typing = m.typing?.id === r.id ? m.typing : null, colour = r.held ? DIM : r.lit ? GREEN : WHITE;
   const room = end - left, value = typing ? '' : r.text ? fit(r.text, Math.round(room * .62)) : '', vw = value ? measure(value) + 6 : 0;
   let x = end;
@@ -418,18 +425,23 @@ function fault(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   if (m.fault!.retry) { const again = m.fault!.label ?? 'Try again', w = measure(again); d.rect(x - w - 4, f.H - 26, w + 8, 13, WHITE); d.text(again, x - w, f.H - 23, BLACK); laid.zones.push({ id: 'retry', label: again, x: x - w - 6, y: f.H - 30, w: w + 12, h: 20, act: () => m.fault?.retry?.() }); }
   laid.said = m.fault!.text;
 }
-/** How far the start is, or the file that failed: beside the sign at rest, under the bottom line otherwise. */
-function waiting(d: Dots, m: Digicam, b: Bar, f: Frame, laid: Laid) {
-  const rest = !m.awake, left = !rest && f.narrow, w = f.narrow ? 64 : 90, right = rest ? f.cx - 16 : f.cx - 66, y = rest ? f.cy - 3 + (m.told ? 14 : 0) : f.H - 14, x = left ? 8 : right - w;
-  if (b.failed) {
-    const again = measure('Retry'), most = left ? f.cx - 66 : right - again - 14, full = b.failed.file + ' did not load', text = measure(full) > most ? 'A file did not load' : full, at = left ? 8 : right - again - 10 - measure(text), X = left ? 12 : right - again;
-    d.text(text, at, left ? y - 15 : y, AMBER); d.rect(X - 4, y - 3, again + 8, 13, WHITE); d.text('Retry', X, y, BLACK);
-    laid.zones.push({ id: 'retry-file', label: 'Retry', x: X - 6, y: y - 6, w: again + 12, h: 19, act: b.failed.retry }); return;
-  }
-  d.frame(x, y + 1, w, 6, WHITE);
-  d.rect(x + 2, y + 3, Math.round((w - 4) * b.share), 2, GREEN);
-  const said = b.word + (b.amount ? ' ' + b.amount : '');
-  if (left) d.text(fit(said, f.cx - 66), x, y - 11); else d.textEnd(fit(said, x - 12), x - 6, y);
+/** The first screen: the mark and the bar, nothing else. A file that fails has a word and a button under them. */
+function opens(d: Dots, m: Digicam, laid: Laid) {
+  const b = m.wait.bar, w = 90, x = Math.round((d.w - w) / 2), y = Math.round(d.h / 2);
+  d.icon('orbit', Math.round(d.w / 2) - 7, y - 22);
+  d.frame(x, y + 4, w, 6, WHITE); d.rect(x + 2, y + 6, Math.round((w - 4) * (b?.share ?? 0)), 2, GREEN);
+  laid.said = b?.failed ? b.failed.file + ' did not load' : b?.word ?? '';
+  if (!b?.failed) return;
+  const full = b.failed.file + ' did not load', text = measure(full) > d.w - 16 ? 'A file did not load' : full, again = measure('Retry'), X = Math.round((d.w - again) / 2);
+  d.textMid(text, d.w / 2, y + 22, AMBER); d.rect(X - 4, y + 35, again + 8, 13, WHITE); d.text('Retry', X, y + 38, BLACK);
+  laid.zones.push({ id: 'retry-file', label: 'Retry', x: X - 6, y: y + 32, w: again + 12, h: 19, act: b.failed.retry });
+}
+/** A file that failed after the start: beside the sign at rest, under the bottom line otherwise. */
+function missed(d: Dots, m: Digicam, failed: NonNullable<Bar['failed']>, f: Frame, laid: Laid) {
+  const rest = !m.awake, left = !rest && f.narrow, right = rest ? f.cx - 16 : f.cx - 66, y = rest ? f.cy - 3 + (m.told ? 14 : 0) : f.H - 14, again = measure('Retry');
+  const full = failed.file + ' did not load', text = measure(full) > (left ? f.cx - 66 : right - again - 14) ? 'A file did not load' : full, at = left ? 8 : right - again - 10 - measure(text), X = left ? 12 : right - again;
+  d.text(text, at, left ? y - 15 : y, AMBER); d.rect(X - 4, y - 3, again + 8, 13, WHITE); d.text('Retry', X, y, BLACK);
+  laid.zones.push({ id: 'retry-file', label: 'Retry', x: X - 6, y: y - 6, w: again + 12, h: 19, act: failed.retry });
 }
 function running(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const r = m.running!, w = Math.min(200, f.W - 20), x = f.W - 10 - w, y = f.H - 34;
