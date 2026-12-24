@@ -47,8 +47,8 @@ function attributesEnd(t) {
 }
 
 /** What differs between two modules, one line each; empty when one is the other with its declarations in another order. */
-export function differences(before, after) {
-  const a = declarations(before), b = declarations(after), out = [];
+export function differences(before, after, read = declarations) {
+  const a = read(before), b = read(after), out = [];
   const group = list => { const m = new Map(); for (const d of list) m.set(`${d.kind} ${d.name}`, [...m.get(`${d.kind} ${d.name}`) ?? [], d.text]); return m; };
   const was = group(a), is = group(b);
   for (const [name, texts] of was) {

@@ -2,6 +2,8 @@
 //   node tools/moves/check.mjs <before> [after]     two commits, or trees on disk; `after` is this tree if it is left out
 // Free: comments, spaces, the order of declarations, which file a line stands in. Not free: names, code, layouts, constants, labels of pipelines.
 // And for TypeScript: what each file of src gives out (exports.mjs).
+//   --values            for a number that became a name, or the other way round: names of numbers are read as the numbers (values.mjs).
+//                       New and changed exports are then only listed.
 //   --tests [files]     also run these test files on both sides, or, without names, those that read a changed file; the results must agree.
 //                       This is slow: send it through the queue of the processor.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -9,13 +11,15 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { differences } from './text.mjs';
+import { declarations, differences } from './text.mjs';
+import { valued } from './values.mjs';
 import { exportsMoved, exportsOf } from './exports.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '../..'), work = realpathSync(mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'moves-')));
-const args = process.argv.slice(2), cut = args.indexOf('--tests'), testing = cut >= 0;
+const values = process.argv.includes('--values'), read = values ? valued : declarations;
+const args = process.argv.slice(2).filter(a => a !== '--values'), cut = args.indexOf('--tests'), testing = cut >= 0;
 const named = testing ? args.slice(cut + 1) : [], [first, second] = testing ? args.slice(0, cut) : args;
-if (!first) { console.error('node tools/moves/check.mjs <before> [after]'); process.exit(2); }
+if (!first) { console.error('node tools/moves/check.mjs <before> [after] [--values] [--tests [files]]'); process.exit(2); }
 /** A commit's files, without a branch or a worktree of their own. */
 function tree(what, name) {
   if (existsSync(what) && statSync(what).isDirectory()) return resolve(what);
@@ -45,10 +49,10 @@ try {
   const was = record(a, 'before'), is = record(b, 'after');
   QUERIES.forEach((query, q) => compare(was[q], is[q], query));
   const moved = exportsMoved(exportsOf(a), exportsOf(b));
-  moved.forEach(l => say(`exports: ${l}`));
+  moved.forEach(l => values ? console.log(`exports, not counted: ${l}`) : say(`exports: ${l}`));
   if (testing) results(a, b).forEach(l => say(`test: ${l}`));
 } finally { rmSync(work, { recursive: true, force: true }); }
-if (bad) { console.log(`NOT a pure move: ${bad} differences.`); process.exitCode ||= 1; } else if (!process.exitCode) console.log('A pure move.');
+if (bad) { console.log(`NOT ${values ? 'the same values' : 'a pure move'}: ${bad} differences.`); process.exitCode ||= 1; } else if (!process.exitCode) console.log(values ? 'The same code with the same values.' : 'A pure move.');
 
 /** Each test by its name: passed, failed or left out, on both sides. A test file that the commit itself moved is read where it is. */
 function results(a, b) {
@@ -84,7 +88,7 @@ function compare(was, is, query) {
   for (const [pair, k] of pairs) {
     const [x, y] = pair.split(' ');
     if (x === y) continue;
-    for (const d of differences(was.modules[x].code, is.modules[y].code)) once(`text of ${was.modules[x].labels.filter(Boolean).join(', ') || k}: ${d}`);
+    for (const d of differences(was.modules[x].code, is.modules[y].code, read)) once(`text of ${was.modules[x].labels.filter(Boolean).join(', ') || k}: ${d}`);
   }
   console.log(`${query || 'as it is'}: ${pairs.size} texts under ${is.pipelines.length} pipelines compared; ${[...pairs.keys()].filter(p => p.split(' ')[0] !== p.split(' ')[1]).length} texts are not letter for letter the same; ${is.unreached.length} calls that no setting reaches`);
 }
