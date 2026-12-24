@@ -17,6 +17,7 @@ import { fromUnixMs, moment, seconds, steps, ZERO_UNIX_MS } from '../universe/cl
 import { missingLight } from '../session/missing-light';
 import * as film from './film-parts';
 import { Previews } from './previews';
+import { MODES } from '../photometric/drawn/paper';
 import type { Control, Value } from './schema';
 import type { ViewerHistory } from './history';
 import * as say from './say';
@@ -63,6 +64,8 @@ export class Engine {
   /** What the present bands leave out, in words. */
   missing() { return missingLight(this.session); }
 
+  /** The scene is put down on paper: what is written over it must be dark. */
+  get pale() { const d = this.session.obs.drawn; return !!d && !MODES[d.mode].light; }
   readonly previews: Previews;
   constructor(readonly session: RendererSession) { this.previews = new Previews(session, () => this.onChange()); }
   connect(controls: Control[], history: ViewerHistory) {

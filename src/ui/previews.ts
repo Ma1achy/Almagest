@@ -7,6 +7,7 @@ import { automaticSeconds, filmDevice, type FilmId } from '../photometric/film/d
 import type { Tap } from '../graph/observe';
 import type { RendererSession } from '../session/renderer-session';
 
+const SHOWN = 'tap display';
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** Everything a picture depends on. */
 const view = (s: RendererSession) => JSON.stringify([s.camera, s.obs, s.params.seed, s.paramsEpoch, String(s.clock.now)]);
@@ -44,13 +45,14 @@ export class Previews {
       while (this.live() && this.asked.size) {
         if (!this.idle()) { await wait(120); continue; }
         // What scrolled out of the list since is not made.
-        const last = Math.max(...this.asked.values()), [name, at] = [...this.asked][0]!, key = view(this.session);
+        const last = Math.max(...this.asked.values()), all = [...this.asked], [name, at] = all.find(a => a[0] !== SHOWN) ?? all[0]!, key = view(this.session);
         this.asked.delete(name);
         const [kind, id] = name.split(' ') as ['film' | 'tap', string], store: Map<string, { key: string; image: HTMLCanvasElement }> = kind === 'film' ? this.films : this.taps;
         if (at < last - 50 || store.get(id)?.key === key || this.failed.has(name + key)) continue;
         try {
           const image = kind === 'film' ? await this.onFilm(id as FilmId) : await this.after(id as Tap);
-          drew = true;
+          // The finished view is drawn as always, and comes last: it puts right what the reads before it used.
+          drew = name !== SHOWN;
           // Changed meanwhile: the next drawing asks again.
           if (image && key === view(this.session)) { store.set(id, { key, image }); this.made(); } else if (!image) this.failed.add(name + key);
         } catch (error) {
@@ -75,19 +77,19 @@ export class Previews {
     c.getContext('2d')!.putImageData(new ImageData(shot.pixels, shot.width, shot.height), 0, 0);
     return c;
   }
-  /** A read of the light takes over the viewer's targets: nothing else draws meanwhile. */
+  /** A read of the light takes over the viewer's targets: nothing else draws meanwhile. The viewer draws again once, after the last of them. */
   private async alone<T>(job: () => Promise<T>): Promise<T> {
     const s = this.session;
     s.scriptedRafActive = true;
-    try { return await job(); } finally { s.scriptedRafActive = false; s.markDirty(); }
+    try { return await job(); } finally { s.scriptedRafActive = false; }
   }
   private async after(tap: Tap) {
     const s = this.session, { camera, obs } = s, height = 90, width = Math.max(48, Math.min(200, Math.round(height * camera.width / camera.height))), c = canvas(width, height), x = c.getContext('2d')!;
     if (tap === 'display') return this.alone(async () => {
       await s.renderer.waitForGpuIdle();
       // The drawable is gone once it is shown: copied in the same frame.
-      return new Promise<HTMLCanvasElement | null>(done => requestAnimationFrame(now => {
-        try { s.markDirty(); if (!s.frame(now)) return done(null); x.drawImage(document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!, 0, 0, width, height); done(c); } catch { done(null); }
+      return new Promise<HTMLCanvasElement | null>(done => requestAnimationFrame(function draw(now: number, left = 30) {
+        try { s.markDirty(); if (!s.frame(now)) return left ? void requestAnimationFrame(n => draw(n, left - 1)) : done(null); x.drawImage(document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!, 0, 0, width, height); done(c); } catch { done(null); }
       }));
     });
     const img = x.createImageData(width, height), stock = obs.filmDevice && obs.filmDevice !== 'telescope' ? obs.filmDevice : null;
@@ -102,9 +104,9 @@ export class Previews {
       // Film fits its own gate when it is drawn: the same field here.
       const seen = { ...camera, width, height }, framed = stock ? filmCamera(seen, stock, obs.filmCrop, obs.filmPresentation) : seen;
       const light = await this.alone(() => s.renderer.renderSceneLinearReadback(s.params, framed, { ...obs }, tap));
-      let peak = 0;
-      for (const v of light) peak = Math.max(peak, v);
-      for (let i = 0; i < width * height; i++) for (let k = 0; k < 3; k++) img.data[i * 4 + k] = 30 * Math.asinh(Math.max(0, light[i + k * width * height]!) * 5000 / (peak || 1));
+      // Bright stars may go white: the light between them is what is looked at.
+      const some = light.filter((_, i) => i % 7 === 0).sort(), white = some[Math.floor(.995 * (some.length - 1))] || some.at(-1) || 1;
+      for (let i = 0; i < width * height; i++) for (let k = 0; k < 3; k++) img.data[i * 4 + k] = 255 * Math.asinh(8 * Math.max(0, light[i + k * width * height]!) / white) / Math.asinh(8);
     }
     for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255;
     x.putImageData(img, 0, 0);
