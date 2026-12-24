@@ -14,7 +14,7 @@ export function calm(a: Float32Array, w: number, h: number, item: Int32Array, r 
 export interface Setup { page: InkPage; mode: Mode; K: Kit; look: Look; eye: Eye3; cover: Float32Array; bite?: Bite; ink: Rgb; pen: number }
 /** Wanted cover for a lit thing: shade is ink on paper; on dark paper the light is. */
 export function setup(look: Look, eye: Eye3, mode: Mode, K: Kit, pen = 1, inkIsLight = mode.light): Setup {
-  const s = calm(look.light, look.w, look.h, look.item); return { page: new InkPage(look.w, look.h), mode, K, look, eye, pen, ink: mode.ink, bite: mode.tooth && !dryFor(mode.id) ? biteOf(K.tooth, 512, mode.tooth) : undefined, cover: s.map(v => { const c = coverOf(v, inkIsLight) / MOST; return MOST * smooth(0, 1, c) * .35 + .65 * MOST * c; }) }; }
+  const s = calm(look.light, look.w, look.h, look.item); const page = new InkPage(look.w, look.h); page.press = dryFor(mode.id)?.press ?? 1; return { page, mode, K, look, eye, pen, ink: mode.ink, bite: mode.tooth && !dryFor(mode.id) ? biteOf(K.tooth, 512, mode.tooth) : undefined, cover: s.map(v => { const c = coverOf(v, inkIsLight) / MOST; return MOST * smooth(0, 1, c) * .35 + .65 * MOST * c; }) }; }
 const visible = (s: Setup, items: number[]) => (x: number, y: number, far: number) => { const i = Math.floor(y) * s.look.w + Math.floor(x), d = s.look.dist[i]!; return items.includes(s.look.item[i]!) && Math.abs(d - far) < .03 * far + .02 ? s.cover[i]! : -1; };
 
 export function limb(s: Setup, b: Ball, sun: V, width = 1.7, eats = true) {

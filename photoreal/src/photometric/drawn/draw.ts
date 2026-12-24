@@ -23,7 +23,7 @@ export const nearness = (home: number, depth: number) => Math.min(1.35, Math.max
 /** `shown`: the engine's picture, light 0 to 1 as encoded for the screen. `home`: distance at which marks have their plain size. */
 export function drawPoints(page: InkPage, see: See, home: number, scene: DrawnScene, shown: Float32Array, D: Drawings, ask: Ask, tooth?: Float32Array): { placed: Placed[]; cover: Float32Array } {
   const { w, h } = page, A = scene.anchors, cells = new Cells(w, h, 12), cover = shown.map(v => coverOf(v, true)), placed: Placed[] = [], at: ([number, number, ReturnType<typeof markOf>] | null)[] = [];
-  cells.wantFrom(cover);
+  page.press = dryFor(ask.mode.id)?.press ?? 1; cells.wantFrom(cover);
   for (let i = 0; i < A.n; i++) { const p = see(A.x[i]!, A.y[i]!, A.z[i]!); if (!p || p[0] < -20 || p[1] < -20 || p[0] > w + 20 || p[1] > h + 20) { at.push(null); continue; } const m = markOf(A.id[i]!, A.big[i]!, nearness(home, p[2]), ask.pen); at.push([p[0], p[1], m]); cells.offer(p[0], p[1], m.ink); }
   cells.finish(); const ink = (heat: number): Rgb => ask.colour ? ask.mode.inks[heat]! : ask.mode.ink;
   for (const s of scene.strands) { const q: number[] = []; let light = 0, n = 0, depth = 0; const go = () => { if (n > 3) { const amp = grown(s.order, light / n, .5); if (amp) page.stroke(byHand(q, ask.pen * Math.min(1.3, nearness(home, depth / n)) * s.weight * Math.sqrt(amp), s.id, 1.3 * ask.wobble), ask.mode.ink); } q.length = 0; light = n = depth = 0; };

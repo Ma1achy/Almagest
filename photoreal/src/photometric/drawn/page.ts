@@ -16,10 +16,12 @@ export class InkPage {
   readonly ink: Float32Array;
   private readonly part: Float32Array;
   marks = 0;
+  /** How hard the hand presses: every mark's strength is multiplied by it, and layers add up. */
+  press = 1;
   constructor(readonly w: number, readonly h: number) { this.ink = new Float32Array(4 * w * h); this.part = new Float32Array(w * h); }
 
   private put(i: number, a: number, c: Rgb) {
-    const p = 4 * i, k = 1 - a, q = this.ink;
+    a *= this.press; const p = 4 * i, k = 1 - a, q = this.ink;
     q[p] = q[p]! * k + c[0] * a; q[p + 1] = q[p + 1]! * k + c[1] * a; q[p + 2] = q[p + 2]! * k + c[2] * a; q[p + 3] = q[p + 3]! * k + a;
   }
 

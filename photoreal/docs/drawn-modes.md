@@ -155,20 +155,63 @@ Three scenes from one contract: **G** a galaxy with dust, **P** a planet with a 
 
 **Crossing cases,** where both ink rules meet, drawn in S7: a crescent planet on a star field; a nebula behind a dark horizon; a lit moon in a glowing gas cloud; a black hole's disc; a lava lake at night. The nebula in S2 shows its three layers one by one: anchor stars, lines of equal brightness, tone.
 
-**Judged by:** a full-size still (would you believe a person drew it); an orbit and a zoom as frames in a row; tone error; share of ink that appears or vanishes between frames beyond what the anchors' own motion explains; marks drawn. One sheet with my ranking comes to you before the stage is built.
+**Judged by:** a full-size still (would you believe a person drew it); an orbit and a zoom as frames in a row; tone error; share of ink that appears or vanishes between frames beyond what the anchors' own motion explains; marks drawn.
+
+### 5.1 What they showed
+
+| | Chosen | Figures |
+|---|---|---|
+| S1 | Seats on the thing itself | Ink that comes or goes, 1 degree of orbit / 3 % of zoom: seats 0.044 / 0.076; solid pattern 0.080 / 0.098; page 0.245 / 0.343; whole shift 0.293 / 0.343 |
+| S2 | Even order | Tone error is alike (chance 0.050, woven 0.045, even 0.051), but only the even order has the spacing of the hand (1.6 to 1.8; hand 1.5 to 2.0 in open patches; chance 1.0) |
+| S3 | Parallels on a ball, run of the slope on land | Tone error 0.032 to 0.036 for all; chosen by eye |
+| S4 | Outline and ridges | By eye; suggestive contours are fussy on rough ground |
+| S5 | **Not compared** | Built one way only: the wobble belongs to the body |
+| S6 | Grow | 0.076; fade 0.072; draw along 0.083. Fading leaves grey ghosts, so growing wins at almost the same figure |
+| S7 | By thing | What shines by itself in space is ink; what is lit is bare in light. A solid thing's own glow (lava) stays bare or takes the one colour |
+| S8 | All kept | Chalk needed its own hand: 6 |
+
+### 5.2 Land on an ink budget
+
+Hatching every surface made nothing the subject. Now light is bare paper, and ink goes in this order: the one dark mass, shade near by, edges, shade far off. Shade stops with distance, strokes get shorter and thinner, far hills are outline only, water is a few level lines near its edge, the sky has cloud undersides only. The share of the page that is ink is solved for the frame (sparse 7 %, middle 12.5 %, full 20 %; edges cost what they cost and shade gives way).
 
 ## 6. The modes
 
 | Mode | Paper | Marks |
 |---|---|---|
 | **Ink** | cream | black fineliner; the owner's scans |
-| **Chalk** | board | pastel; broken by the board's tooth, dusty edge |
+| **Chalk** | board | the side of the stick over what is lit, the point for edges, dust rubbed into the hollows; shadow is the bare board |
 | **Observer** (sepia) | warm rag paper | stipple and pen over two or three flat washes with darker rims; inspired by nineteenth-century plates |
 | **White ink** | black card | gel pen: solid, few sizes, no wash; also what observers use today (30) |
-| **Coloured pencil** | cream | grain, layered strokes in one main direction, the fifteen inks |
+| **Pencil** | white | graphite: half pressure, layers add up, never black, soft grain, a little rubbed dust |
+| **Coloured pencil** | cream | three colours that mean something: ochre for old stars and sunlit ground, blue for young stars and shade, rose for glowing gas |
+| **Watercolour** (study) | white, bare at the rim | 6.2 |
+| **Pencil and watercolour** (study) | white | 6.2 |
+| **Dabs** (study) | primed cloth | 6.3 |
 | Engraved (trial) | white | parallel lines that swell with tone |
 
-The colour plate of fifteen inks on both surfaces is taken over from the first engine. In other bands the inks are the nearest to the band's own legend.
+Ink, sepia and chalk keep the first engine's colour plate of fifteen inks. In other bands the inks are the nearest to the band's own legend.
+
+### 6.1 Dry media
+
+A mark is pressure, not colour. Pressures add up on the page, and at the end the tooth of the paper decides what sticks. So one pass of the side leaves a grain, a second closes it, and a rub fills the hollows (`dry.ts`; the same sum in `page.wgsl`).
+
+### 6.2 Washes
+
+Transparent layers over bare paper, light to dark, at most five. The edge of a layer is a line of equal darkness of the scene, shaken by noise that belongs to the thing, so it moves with the thing. Rims darken where dry, vanish where wet; pigment settles in the hollows; stars are paper left bare. With pencil, the wash is laid a few pixels beside the line, and at night the pencil draws lines only: its stipple stands for light in ink, and would darken what the wash leaves light.
+
+### 6.3 Dabs
+
+Opaque strokes on the same ranked anchors, three sizes, large first. Each is one clean colour: the picture's colour under it, leaned warm, rose, cool or green. The four leanings add up to nothing and none changes lightness, so any wavelength view keeps its colours on average. Light keeps its order but starts at a dark violet blue instead of black.
+
+Sizes and colours are measured on eight paintings by Claude Monet (National Gallery of Art, Washington, open access, 1873 to 1903). The pictures were for study only and are not in this repository. The size meter was tried on strokes of known size: it reads 0.5 to 0.67 of the true size, corrected by the middle factor (1.56 wide, 1.94 long), so single sizes may be off by a quarter.
+
+| | Range over the eight |
+|---|---|
+| Width of a dab | 4.5 to 8.1 mm; 0.5 to 1.1 % of the picture's height |
+| Length to width | 2.7 to 5.0 |
+| Within 25 degrees of level | 49 to 77 % of the marked grain, but 11 % on the cathedral front, where 66 % stands upright |
+| Spread inside a hand's breadth, Lab | lightness 3.6 to 9.6, green to rose 2.4 to 9.3, blue to yellow 3.1 to 10.4 |
+| Darkest eighth of the paint | L 28 to 58; the very darkest L 20 to 48: never black |
 
 ## 7. The hand, measured
 
@@ -185,6 +228,26 @@ From the present sheets (MEASURED, 499 dots and 54 clean single strokes):
 | Wander off a smooth curve, in line widths | 0.06 / 0.12 / 0.45 | small: the hand is steady |
 
 **Weak:** the cut-outs are small. Lines are 2 to 4 px wide, so speed, pressure and tremor cannot be read; some strokes were cut and straightened, which also touches the start and end figures. At least 9 dots touch their cell edge, and several knots and stroke ends are cut flat. Page scans fix this.
+
+### 7.1 The hand, learned from the full scans
+
+27 sheets and two doodle pages, photographed at about 2.9 pixels a point: 1021 strokes, 43 rings, 1689 dots, 58 patches (MEASURED). Sheet 18 is left out: the owner struck it out.
+
+| Habit | 10 % / middle / 90 % |
+|---|---|
+| Pen width, points (pixels) | 1.00 / 1.85 / 2.98 (2.9 / 5.4 / 8.6) |
+| Length in widths | 4.6 / 10.2 / 39 |
+| Shake off a smooth curve, in widths | 0.02 / 0.06 / 0.30 |
+| Width change along a line | 0.07 / 0.16 / 0.33 |
+| Start, end against middle | 0.76 / 1.05 / 1.43; 0.47 / 0.72 / 1.03 |
+| Dot size, points; long to wide | 2.2 / 4.0 / 7.5; 1.10 / 1.33 / 2.13 |
+| Evenness of dots | 1.5 to 2.0 in open patches, 1.2 to 1.5 in graded and dense ones |
+
+They go together: longer and more bent strokes shake more (0.41, 0.57); a heavy start goes with a heavy end (0.36).
+
+**Grown marks** begin from one real row of this table, moved part of the way toward a second one like it, so the habits stay together. They are never the same twice, are seeded by the thing they belong to, and are labelled as grown in the data. About a third of the dots are the owner's own (setting `own`, 0.35), dealt so that none comes back near itself.
+
+**Blind test:** a judge that sees only the outline is right in 69 % of strokes and 66 % of dots (500 each; guessing is 50 %). With camera grain and ink depth left in, it tells nearly all apart, but by the camera and not by the hand.
 
 **New marks** (water, rock, leaf, cloud, limb, flame, letters) are made from these figures, live in their own folder with `made: true` and a note of how, and never enter the owner's sheets.
 

@@ -42,7 +42,7 @@ fn usual_wave(k: u32) -> vec2f { let last = arrayLength(&blots) - 3u + k / 2u; l
     if (r > 0.3 * o.shape.y) { let t = atan2(o.at.y, o.at.x) - o.shape.z; edge = mix(blots[4u * o.pair.x + 3u].x, blots[4u * o.pair.y + 3u].x, o.shape.x); for (var k = 0u; k < 6u; k++) { let w = wave(o.pair.x, o.pair.y, k); let u = f32(k + 1u) * t; edge += w.x * cos(u) - w.y * sin(u); } edge = max(0.2, edge) * o.shape.y; }
     a = clamp(edge - r + 0.5, 0.0, 1.0) * min(1.0, o.shape.y * 1.6);
   } else if (inside) { a = smoothstep(0.12, 0.55, select(drawn_dot, drawn_star, o.form == 2u)); }
-  if (a <= 0.002) { discard; }
+  a *= d.touch.x; if (a <= 0.002) { discard; }
   return vec4f(o.c * a, a);
 }
 
@@ -58,6 +58,6 @@ struct Line { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) ab:
 }
 @fragment fn fs_line(o: Line) -> @location(0) vec4f {
   let t = o.ab.zw - o.ab.xy; let p = o.pos.xy - o.ab.xy; let f = clamp(dot(p, t) / max(dot(t, t), 1e-9), 0.0, 1.0); let half = mix(o.half.x, o.half.y, f);
-  let a = clamp(max(half, 0.5) + 0.5 - length(p - f * t), 0.0, 1.0) * min(2.0 * half, 1.0); if (a <= 0.002) { discard; }
+  let a = clamp(max(half, 0.5) + 0.5 - length(p - f * t), 0.0, 1.0) * min(2.0 * half, 1.0) * d.touch.x; if (a <= 0.002) { discard; }
   return vec4f(d.ink.rgb * a, a);
 }

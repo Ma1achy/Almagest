@@ -8,7 +8,8 @@ struct Drawn {
   ink: vec4f,                        // key ink; w: tooth of the paper, 0 for ink
   field: vec4f,                      // paper; w: 0 multiply, 1 soft light
   look: vec4f,                       // grain, vignette, texels of paper a pixel, wobble
-  dry: vec4f,                        // most a dry medium covers, loose dust, how far it is rubbed
+  dry: vec4f,                        // most a dry medium covers, loose dust, how far it is rubbed; w: how gradually the tooth takes it
+  touch: vec4f,                      // pressure of one mark
   inks: array<vec4f, 15>,
 }
 fn mix32(v: u32) -> u32 { var h = v; h = (h ^ (h >> 16u)) * 0x45d9f3bu; h = (h ^ (h >> 16u)) * 0x45d9f3bu; return h ^ (h >> 16u); }

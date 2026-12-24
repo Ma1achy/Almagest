@@ -15,7 +15,7 @@ fn soft(b: f32, s: f32) -> f32 { if (s <= 0.5) { return b - (1.0 - 2.0 * s) * b 
   if (d.ink.w > 0.0) {
     let n = vec2i(textureDimensions(paper)); let h = textureLoad(paper, wrap(vec2i(p), n), 0).a; let last = vec2i(d.page.xy) - 1; let reach = d.dry.z; var near = vec4f(0.0);
     for (var k = 0; k < 12; k++) { let r = reach * select(0.45, 1.0, k > 4); let t = f32(k) * 2.4; near += textureLoad(ink_page, clamp(vec2i(p + r * vec2f(cos(t), sin(t))), vec2i(0), last), 0) / 12.0; }
-    let press = i.a; let stick = clamp((h - 1.0 + press * 1.1) / 0.16 + 0.5 * min(1.0, press / 0.3), 0.0, 1.0); let a = press * (1.0 - d.ink.w) + d.ink.w * stick * min(1.0, 0.5 + 0.62 * press);
+    let press = i.a; let stick = clamp((h - 1.0 + press * 1.1) / d.dry.w + 0.5 * min(1.0, press / 0.3), 0.0, 1.0); let a = press * (1.0 - d.ink.w) + d.ink.w * stick * min(1.0, 0.5 + 0.62 * press);
     let dust = near.a * d.dry.y * (0.55 + 0.45 * (1.0 - h)); let all = min(d.dry.x, 1.0 - (1.0 - a) * (1.0 - dust)); var c = vec3f(0.0); if (press > 0.002) { c += i.rgb / press * a; } if (near.a > 0.002) { c += near.rgb / near.a * dust; } i = vec4f(c / max(a + dust, 1e-5) * all, all);
   }
   return vec4f(clamp(b * (1.0 - i.a) + i.rgb, vec3f(0.0), vec3f(1.0)), 1.0);
