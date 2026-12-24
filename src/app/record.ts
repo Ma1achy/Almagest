@@ -2,6 +2,7 @@
  * `?record` (or `?record=90`, in seconds): writes down a minute of ordinary use and offers it as a file. Nothing is sent anywhere, and
  * nothing of the person, the address or the scene goes into it: only what the machine is, how long frames took and what went wrong.
  */
+import { workerFaults } from '../core/spawn';
 import { ENGINE_EVENT, type EngineNews } from '../photometric/gpu/context';
 import type { PhotometricGalaxyRenderer } from '../photometric/renderer';
 
@@ -40,7 +41,7 @@ export function record(renderer: PhotometricGalaxyRenderer, seconds: number, off
     end = true; clearInterval(clock); console.error = real.error; console.warn = real.warn;
     removeEventListener(ENGINE_EVENT, news); removeEventListener('error', error); removeEventListener('unhandledrejection', refused);
     const source = typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : null;
-    offer(JSON.stringify({ kind: 'engine recording', version: 1, build: source, seconds, machine: machine(), start: startTimes(), frameMs: spread(between), events, eventsLeftOut: left, faults: gpu.faults.log, every: [...every, look()] }, null, 1), 'engine-recording.json');
+    offer(JSON.stringify({ kind: 'engine recording', version: 1, build: source, seconds, machine: machine(), start: startTimes(), frameMs: spread(between), events, eventsLeftOut: left, faults: gpu.faults.log, workers: workerFaults, every: [...every, look()] }, null, 1), 'engine-recording.json');
   }, seconds * 1000);
 }
 

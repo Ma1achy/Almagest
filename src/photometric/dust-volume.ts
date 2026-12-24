@@ -6,6 +6,7 @@
  * version (stellar-source.wgsl). One march integrates both and records
  * transmittance for point stars.
  */
+import { noteFault } from '../core/spawn';
 import { computePipeline } from './gpu/pipelines';
 import { retire } from './gpu/retired';
 import { cameraEye, cameraFrame, cameraRotationMatrix, type CameraState } from '../core/camera';
@@ -1156,7 +1157,7 @@ export class DustVolume {
 
   /** The young stars laid on the star map: a quarter of a second of work, in slices. Until it is done the map before stays; a capture has it at once. */
   private faces: { of: string; young: unknown; list: YoungFace[] } | null = null;
-  private facesAsked: { of: string; young: unknown } | null = null;
+  private facesAsked: { of: string; young: unknown } | null = null; private facesFailed = 0;
   private facesReady(): boolean {
     const { young, youngStand, starCount } = this, half = starCount > 1 ? 8 : this.mapHalf, of = `${starCount}|${half}`;
     const same = (x: { of: string; young: unknown } | null) => x?.of === of && x.young === young;
@@ -1165,13 +1166,17 @@ export class DustVolume {
     if (this.converge) { this.faces = { of, young, list: all.map(i => atOnce(steps(i))) }; return true; }
     if (same(this.facesAsked)) return false;
     const mine = this.facesAsked = { of, young };
-    void (async () => {
+    (async () => {
       const list: YoungFace[] = [];
       for (const i of all) { list.push(await inSlices(steps(i))); if (this.facesAsked !== mine || this.gone) return; }
-      this.faces = { ...mine, list }; this.facesAsked = null;
+      this.faces = { ...mine, list }; this.facesAsked = null; this.facesFailed = 0;
       this.markInputsChanged();
       this.onReady?.();
-    })();
+    })().catch((error: unknown) => {
+      noteFault(`The light of the young stars could not be laid out: ${error instanceof Error ? error.message : String(error)}`, error instanceof Error ? error.stack : '');
+      // Asked for again a few times, then only for other stars: the map before stays.
+      if (this.facesAsked === mine && ++this.facesFailed < 3) { this.facesAsked = null; this.onReady?.(); }
+    });
     return false;
   }
 

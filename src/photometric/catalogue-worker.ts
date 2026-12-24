@@ -1,3 +1,4 @@
+import { answering } from '../core/spawn';
 import { TidalMap, type TidalMapInputs } from './scene/deformation';
 import { buildGalaxyScene } from './scene/galaxy-spec';
 import { assembleScene, emissionSettings, emitPlacedGalaxy, generateProceduralSplats, type GalaxyEmitOverrides, type GeneratedSplatBuffers } from './procedural';
@@ -153,5 +154,5 @@ if (self.name === childName) {
       companion.onerror = e => { e.preventDefault(); companion?.terminate(); companion = undefined; };
     } catch { /* Serial path. */ }
   }
-  self.onmessage = prepare;
+  self.onmessage = answering(prepare);
 }

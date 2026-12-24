@@ -19,6 +19,7 @@ import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { tellProgress } from '../progress';
+import { spawn } from '../core/spawn';
 import { seenObs, galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { MAX_SYSTEMS, type VtDebugNode } from './volume/host';
 import { subjectOf } from './meter-subject';
@@ -2315,7 +2316,7 @@ export class RenderResources {
   private tellMade(done: number) { if (this.awaited) tellProgress({ step: 'make', done, of: 1 }); if (done >= 1) this.awaited = false; }
   private startBuilder() {
     try {
-      this.builder = new Worker(new URL('./catalogue-worker.ts', import.meta.url), {type:'module'});
+      this.builder = spawn('catalogue', () => new Worker(new URL('./catalogue-worker.ts', import.meta.url), {type:'module'}), () => this.stopBuilder());
       this.builder.onmessage = (event: MessageEvent<PreparedScene | { share: number }>) => {
         if ('share' in event.data) { if (this.awaited) this.tellMade(event.data.share); return; }
         this.pendingSince = 0;
@@ -2325,8 +2326,6 @@ export class RenderResources {
         this.editReady = undefined;
         ready?.();
       };
-      this.builder.onerror = event => { event.preventDefault(); this.stopBuilder(); };
-      this.builder.onmessageerror = () => this.stopBuilder();
     } catch { this.stopBuilder(); }
   }
 
@@ -2342,7 +2341,7 @@ export class RenderResources {
     if ((navigator.hardwareConcurrency ?? 4) < 4 || !params.enableHiiNebulae && params.enableHiiNebulae !== undefined) return;
     const quick = { ...params, enableHiiNebulae: false, smallNebulae: false };
     try {
-      const worker = this.sketcher = new Worker(new URL('./catalogue-worker.ts', import.meta.url), { type: 'module', name: SKETCH_WORKER });
+      const worker = this.sketcher = spawn('quick catalogue', () => new Worker(new URL('./catalogue-worker.ts', import.meta.url), { type: 'module', name: SKETCH_WORKER }), () => worker.terminate());
       worker.onmessage = (event: MessageEvent<PreparedScene>) => {
         worker.terminate();
         if (this.sketcher !== worker) return;
@@ -2351,7 +2350,6 @@ export class RenderResources {
         this.sketch = { ...event.data, of };
         this.owner.onOpticsReady?.();
       };
-      worker.onerror = event => { event.preventDefault(); worker.terminate(); };
       worker.postMessage({ key: catalogueKey(quick), params: quick, reuseStars: false });
     } catch { /* The whole scene comes all the same. */ }
   }
