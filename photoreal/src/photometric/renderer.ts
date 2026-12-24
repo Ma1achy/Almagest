@@ -51,6 +51,7 @@ import dustKnotsWgsl from '../shaders/photometric/dust-knots.wgsl?raw';
 import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl?raw';
 import dustVolumeJitterWgsl from '../shaders/photometric/dust-volume-jitter.wgsl?raw';
 import dustVolumeIntegrateWgsl from '../shaders/photometric/dust-volume-integrate.wgsl?raw';
+import dustReadsWgsl from '../shaders/photometric/dust-reads.wgsl?raw';
 import stellarFieldWgsl from '../shaders/photometric/stellar-field.wgsl?raw';
 import stellarSpectraWgsl from '../shaders/photometric/stellar-spectra.wgsl?raw';
 import stellarSourceWgsl from '../shaders/photometric/stellar-source.wgsl?raw';
@@ -169,7 +170,7 @@ import {
   VolumetricLightingCompiler,
 } from './volumetric-lighting';
 
-function resolveShaderImports(src: string): string {
+export function resolveShaderImports(src: string): string {
   return resolveWgslModule('entry.wgsl', {
     ...SKY_AND_LENSING_SOURCES,
     'entry.wgsl': gasShader(src, USE_GAS_FIELD),
@@ -181,6 +182,7 @@ function resolveShaderImports(src: string): string {
     'dust-knots.wgsl': dustKnotsWgsl,
     'dust-closure.wgsl': dustClosureWgsl,
     'dust-volume-integrate.wgsl': dustVolumeIntegrateWgsl,
+    'dust-reads.wgsl': dustReadsWgsl,
     'stellar-field.wgsl': stellarFieldWgsl,
     'dust-field.wgsl': dustFieldWgsl,
     '../../rosse-core/rng.wgsl': rngWgsl,

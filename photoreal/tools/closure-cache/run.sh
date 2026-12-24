@@ -1,6 +1,8 @@
 #!/bin/zsh
 # run.sh <script.js> '<json>' ... from photoreal/. One lock hold, at most 15 minutes.
 # A waiter whose ticket has vanished never gets the lock (seen three times): start that one again.
+# LAB: the folder that holds tmp/ with the locks and results.
+: "${LAB:?set LAB to the folder that holds tmp/}"
 export CC_OUT="${CC_OUT:-$LAB/tmp/bakeoff/closure-cache}"
 export TMPDIR="$CC_OUT/tmp"; mkdir -p "$TMPDIR"
 MARK="$TMPDIR/acquired-$$"; rm -f "$MARK"

@@ -33,7 +33,7 @@ const sceneOnly = arg('--scenes')?.split(',');
 const scales = arg('--scales')?.split(',').map(Number) ?? [.25,.5,1];
 const stops = arg('--stops')?.split(',').map(Number) ?? [-6,-3,0,3,6];
 const nightPx = Number(arg('--night-px') ?? 768);
-const chart = JSON.parse(readFileSync(arg('--chart') ?? '$LAB/refs/film/chart/babel.json', 'utf8'));
+const chart = JSON.parse(readFileSync(arg('--chart') ?? `${process.env.LAB}/refs/film/chart/babel.json`, 'utf8'));
 // --spd <dir>: measured source spectra (CSV nm,value on 360-900 nm), kept
 // outside the repo (CIE 15:2018, LICA-UCM, NIST CQS; see NOTES).
 const SPD_FILES = {screen: 'cie_LED_B5', tungsten: 'cie_A', neon_pink: 'lica_neon_pink_tube', sodium_hps: 'lica_HPS_2005K', sodium_lps: 'lica_LPS_1701K', led_3000: 'lica_LED_street_3045K_Madrid',
