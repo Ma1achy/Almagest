@@ -582,7 +582,7 @@ export function withMeasuredMass(p: ProceduralGalaxyParams, stellarMassMsun: num
 
 /** The observer is on Earth at the measured distance, with no redshift. */
 export function realGalaxyObs(g: MeasuredGalaxy): Partial<ObsState> {
-  return { distanceMpc: g.distanceMpc, redshiftZ: 0 };
+  return { distanceMpc: g.distanceMpc, redshiftZ: 0, enableForegroundStars: true };
 }
 
 export function realGalaxyCamera(g: MeasuredGalaxy) {

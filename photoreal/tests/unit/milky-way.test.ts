@@ -107,8 +107,13 @@ describe('Milky Way scenario', () => {
     };
     const session = open('milky_way');
     expect(session.obs.enableForegroundStars).toBe(false);
+    // Only a galaxy seen from Earth has the Milky Way's stars before it.
     session.applyPreset('spiral');
+    expect(session.obs.enableForegroundStars).toBe(false);
+    session.applyPreset('real_m31');
     expect(session.obs.enableForegroundStars).toBe(true);
+    session.applyPreset('spiral');
+    expect(session.obs.enableForegroundStars).toBe(false);
     expect(session.obs.cirrusStrength).toBe(defaultSessionState(640, 480, 'spiral').obs.cirrusStrength);
     expect(session.camera.mode).toBe('orbit');
     session.applyPreset('milky_way');
@@ -116,10 +121,10 @@ describe('Milky Way scenario', () => {
     expect(session.camera.flyPos).toEqual(SUN_POSITION);
     // A saved link carries the user's own sky toggles; a preset change keeps them.
     const link = open(undefined, defaultSessionState(640, 480, 'barred'));
-    link.obs.enableForegroundStars = false;
+    link.obs.enableForegroundStars = true;
     link.obs.cirrusStrength = .5;
     link.applyPreset('spiral');
-    expect(link.obs.enableForegroundStars).toBe(false);
+    expect(link.obs.enableForegroundStars).toBe(true);
     expect(link.obs.cirrusStrength).toBe(.5);
   });
 });

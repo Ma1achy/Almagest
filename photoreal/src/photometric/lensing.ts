@@ -303,7 +303,7 @@ export function compileLensAndSkyUniforms(
   );
   // vec4 8 (indices 32..35): Galactic foreground stars. They are not part of
   // the extragalactic deep field, so its switch and density leave them alone.
-  extra.set([obs.enableForegroundStars !== false ? 1 : 0, 0, 0, 0], 32);
+  extra.set([obs.enableForegroundStars ? 1 : 0, 0, 0, 0], 32);
 
   const isModeA = (obs.viewSurveyMode ?? 'mode_a') === 'mode_a';
   let effSpikeIdx = spikeModeToIndex(obs.spikeMode);
