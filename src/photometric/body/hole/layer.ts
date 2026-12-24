@@ -16,7 +16,7 @@ import skyWgsl from '../../../shaders/photometric/lens/sky.wgsl?raw';
 import lookWgsl from '../../../shaders/photometric/body/hole/look.wgsl?raw';
 import type { Bands, BodyFrame } from '../frame';
 import type { V3 } from '../light';
-import type { PartLayer, TracePart } from '../parts';
+import type { PartLayer, StarBend, TracePart } from '../parts';
 import { radiance } from '../planck';
 import { type BodyScene } from '../scene';
 import type { DiscTables } from './core';
@@ -69,6 +69,15 @@ export function window(centreKm: readonly number[], reachKm: number, focal: numb
   // Off the middle of the flat picture things are drawn out.
   const r = half * focal * (d / -z) ** 2, cx = width / 2 - x / z * focal, cy = height / 2 - y / z * focal, x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r)), x1 = Math.min(width, Math.ceil(cx + r)), y1 = Math.min(height, Math.ceil(cy + r));
   return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+/** What a hole at `centre` (km, view axes) does to single stars; null where it moves none in the picture by a pixel. */
+export function starsMoved(centre: readonly number[], r: number, rays: RayTable, f: { focal: number; width: number; height: number }): StarBend | null {
+  const [x, y, z] = centre as V3, d = Math.hypot(x, y, z), corner = Math.atan(Math.hypot(f.width, f.height) / 2 / f.focal), from = Math.acos(Math.max(-1, Math.min(1, -z / d)));
+  const reach = Math.min(Math.PI, bentTo(r, 1 / f.focal)), aside = Math.max(0, from - corner);
+  if (aside >= reach) return null;
+  const inside = z < 0 && Math.abs(x / z) * f.focal <= f.width / 2 && Math.abs(y / z) * f.focal <= f.height / 2;
+  // Every star moves away from the hole. With the hole in the picture none can come in over the edge; beside it, those can that stand between.
+  return { holeKm: centre, rays, least: Math.cos(reach), past: inside ? 0 : Math.min(1.2, rays.moved(Math.max(aside, rays.edge), r)) };
 }
 /** The way forward when the eye stands `k` times as far: its angle from the hole shrinks as the hole does. */
 export function turned(fwd: V3, eye: V3, k: number): V3 {
@@ -180,20 +189,22 @@ export class HoleLayer implements PartLayer {
   }
 
   write(f: BodyFrame, bands: Bands, scene: BodyScene): boolean {
-    this.jobs = null;
+    this.jobs = null; this.starBend = null;
     const q = this.device.queue, row = f.order.findIndex(s => s.hole), hole = f.order[row]?.hole, out = new Float32Array(12), none = () => { q.writeBuffer(this.head, 0, out); if (this.asking) { this.asking = false; this.sky?.ask('hole', [], 0); } return false; };
     if (!hole) return none();
     this.ask();
     const bend = this.skyReady(), disc = hole.disc, key = this.tables(disc), made = this.made;
     if (made?.key !== key || !this.fill || !this.march) return none();
     const rgKm = gravityM(disc.massSun) / 1e3, centre = f.eyeKm[row]!, r = Math.hypot(...centre) / rgKm, w = window(centre, reachRg(disc) * rgKm, f.focal, f.width, f.height, bend ? bentTo(r, 1 / f.focal) : 0);
+    if (r < 3) return none();
+    const r0 = tableDistance(r), k = r0 / r;
+    if (r0 !== this.tableOf) { this.tableOf = r0; const p = paths(r0, PATHS, PATHS / 2); this.rays = new RayTable(Float32Array.from(p.all), r0); q.writeBuffer(this.table, 0, p.table as Float32Array<ArrayBuffer>); q.writeBuffer(this.swept, 0, p.all as Float32Array<ArrayBuffer>); }
+    this.starBend = starsMoved(centre, r, this.rays!, f);
     // Smaller than this it is a point with the disc's far light. The table of paths does not hold for an eye as near the horizon as 3.
-    if (!w || r < 3 || reachRg(disc) / r * f.focal < 2) return none();
+    if (!w || reachRg(disc) / r * f.focal < 2) return none();
     this.room();
     const bandKey = JSON.stringify(bands);
     if (bandKey !== this.bandsOf) { this.bandsOf = bandKey; q.writeBuffer(this.heats, 0, planckRows(bands)); }
-    const r0 = tableDistance(r), k = r0 / r;
-    if (r0 !== this.tableOf) { this.tableOf = r0; const p = paths(r0, PATHS, PATHS / 2); this.rays = new RayTable(Float32Array.from(p.all), r0); q.writeBuffer(this.table, 0, p.table as Float32Array<ArrayBuffer>); q.writeBuffer(this.swept, 0, p.all as Float32Array<ArrayBuffer>); }
     q.writeBuffer(made.rows, 16 * ROW.clocks, made.tables.clocks(scene.time) as Float32Array<ArrayBuffer>);
     // Slices farther from this moment than the shortest life of a patch near the inner edge are all made now; else one a picture, in turn.
     const age = (i: number) => made.at[i] === null ? Infinity : seconds(scene.time - made.at[i]!) / made.tables.unitS, slices = Array.from({ length: SLICES }, (_, i) => i).filter(i => Math.abs(age(i)) > 21);
@@ -246,6 +257,7 @@ export class HoleLayer implements PartLayer {
       between?.();
     }
   }
+  starBend: StarBend | null = null;
   private gone = false;
   destroy(): void {
     this.gone = true;

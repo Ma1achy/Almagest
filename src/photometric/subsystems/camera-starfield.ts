@@ -935,6 +935,8 @@ export function starInputs(p: ProceduralGalaxyParams, gasColumn = false) {
 }
 
 export class CameraStarfieldRefiner {
+  /** How far beyond the picture's edge a star can stand and still be seen in it, radians: a hole beside the picture bends its light (body/parts.ts StarBend). */
+  past = 0;
   private modelKey = '';
   private ctx: GalaxyStructureContext | null = null;
   // The global view draws the mapped base catalogue without querying
@@ -1490,7 +1492,7 @@ export class CameraStarfieldRefiner {
     }
 
     const poseKey = !collectDebug
-      ? `${cameraViewKey(camera)}:${weightStartIdx}:${maxDynamicSlots}:${projected}`
+      ? `${cameraViewKey(camera)}:${weightStartIdx}:${maxDynamicSlots}:${projected}:${this.past}`
       : '';
     if (
       poseKey !== '' &&
@@ -1533,6 +1535,9 @@ export class CameraStarfieldRefiner {
     const scrCy = 0.5 * camera.height;
     const scrW = camera.width;
     const scrH = camera.height;
+    // Pixels more on each side for stars whose light comes in bent.
+    const more = (half: number) => this.past ? focalPx * Math.tan(Math.min(1.5, Math.atan(half / focalPx) + this.past)) - half : 0;
+    const moreX = more(scrCx), moreY = more(scrCy);
 
     const [eyeX,eyeY,eyeZ] = cameraFrame(camera).eye;
     const nearClip = Math.max(camera.nearClip ?? .012,1.5e-4);
@@ -1657,7 +1662,7 @@ export class CameraStarfieldRefiner {
             const sCellC = focalPx / (shift-zvC);
             const sxC = scrCx + xvC * sCellC;
             const syC = scrCy + yvC * sCellC;
-            if (sxC + padPx < 0 || sxC - padPx > scrW || syC + padPx < 0 || syC - padPx > scrH) {
+            if (sxC + padPx < -moreX || sxC - padPx > scrW + moreX || syC + padPx < -moreY || syC - padPx > scrH + moreY) {
               continue;
             }
           }
