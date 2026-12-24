@@ -4,14 +4,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { freePort } from './free-port.mjs';
+import { openBrowser } from './soft-browser.mjs';
 
 const [, , folder, label = 'after'] = process.argv;
 mkdirSync(folder, {recursive:true});
 const server = await createServer({server:{port: await freePort(), strictPort: true}, envFile:false});
 await server.listen();
-const browser = await chromium.launch({channel:'chrome', args:[
-  '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist',
-]});
+const browser = await openBrowser(chromium);
 try {
   for (const mobile of [false,true]) {
     const name = (mobile ? 'mobile-' : 'desktop-') + label;

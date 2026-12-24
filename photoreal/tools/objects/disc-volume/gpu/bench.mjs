@@ -5,11 +5,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openBrowser } from '../../../soft-browser.mjs';
 const here = dirname(fileURLToPath(import.meta.url)); const [data, what = 'match', view = 'hero'] = process.argv.slice(2);
 const { chromium } = createRequire(join(process.env.PLAYWRIGHT ?? here, 'x.js'))('playwright');
 const server = createServer((q, r) => { const p = q.url.split('?')[0]; try { r.setHeader('content-type', p === '/' ? 'text/html' : p.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'); r.end(p === '/' ? '<!doctype html>' : readFileSync(p.startsWith('/os/') ? join(process.env.LAYERS, p.slice(4)) : p.endsWith('.wgsl') ? join(here, p.slice(1)) : join(data, view, p.slice(1)))); } catch { r.statusCode = 404; r.end(); } });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const browser = await chromium.launch({ channel: process.env.CHANNEL ?? 'chromium', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--enable-dawn-features=allow_unsafe_apis', '--disable-dawn-features=timestamp_quantization'] });
+const browser = await openBrowser(chromium, { args: ['--enable-dawn-features=allow_unsafe_apis', '--disable-dawn-features=timestamp_quantization'] });
 try {
   const page = await browser.newPage(); page.on('console', m => console.log(m.text())); page.on('pageerror', e => console.error(e.message));
   await page.exposeFunction('save', (n, b) => writeFileSync(join(data, view, n), Buffer.from(b, 'base64')));

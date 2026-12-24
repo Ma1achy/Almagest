@@ -1,20 +1,13 @@
 // Default launch view. Pass --webkit for the iPhone WebKit project on the host GPU.
 import { chromium, webkit, devices } from '@playwright/test';
 import { acquireLock, buildAndServe } from './lib.mjs';
+import { chipBrowser, openBrowser } from '../soft-browser.mjs';
 const safari = process.argv.includes('--webkit');
 const server = await buildAndServe();
 let browser, lock;
 try {
   if (process.env.GALAXY_GPU_LOCK) lock = await acquireLock(process.env.GALAXY_GPU_LOCK);
-  browser = safari ? await webkit.launch() : await chromium.launch({
-    channel: 'chrome',
-    args: [
-      '--enable-unsafe-webgpu',
-      '--enable-webgpu-developer-features',
-      '--use-angle=metal',
-      '--ignore-gpu-blocklist',
-    ],
-  });
+  browser = safari ? await chipBrowser(webkit) : await openBrowser(chromium, { args: ['--enable-webgpu-developer-features'] });
   for (const mobile of safari ? [true] : [false, true]) {
     const page = await browser.newPage(safari ? devices['iPhone 13'] : {
       viewport: mobile ? { width: 390, height: 844 } : { width: 1920, height: 1080 },

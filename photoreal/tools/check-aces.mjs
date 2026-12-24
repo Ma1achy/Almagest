@@ -5,12 +5,11 @@ import { createServer } from 'vite';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { freePort } from './free-port.mjs';
+import { openBrowser } from './soft-browser.mjs';
 
 const server = await createServer({server: {host: '127.0.0.1', port: await freePort(), strictPort: true}});
 await server.listen();
-const browser = await chromium.launch({channel: 'chrome', args: [
-  '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist',
-]});
+const browser = await openBrowser(chromium);
 try {
   const page = await browser.newPage();
   await page.route('**/gate', route => route.fulfill({contentType: 'text/html', body: '<title>G7</title>'}));

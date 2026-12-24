@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build, preview } from 'vite';
 import { freePort } from './free-port.mjs';
+import { mayStart } from './gpu-safe/guard.mjs';
 
 export default async function startPreview() {
+  mayStart(); // these tests draw on the graphics chip
   const outDir = await mkdtemp(join(tmpdir(), 'rosse-preview-'));
   const config = {
     configLoader: 'runner',

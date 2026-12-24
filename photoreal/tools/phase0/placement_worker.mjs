@@ -4,6 +4,7 @@ import { chromium } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { openBrowser } from '../soft-browser.mjs';
 
 const [root, control, controlWorker, current, currentWorker] = process.argv.slice(2);
 // --serial compares a single production bundle with and without the
@@ -11,7 +12,7 @@ const [root, control, controlWorker, current, currentWorker] = process.argv.slic
 const serial = root === '--serial';
 const sample = serial ? [] : [1, 4, 6, 10, 18, 22, 32, 35].map(i =>
   JSON.parse(readFileSync(join(root, 'before', i + '-1.json'))).spec);
-const browser = await chromium.launch({channel: 'chrome', args: ['--disable-crash-reporter', '--enable-unsafe-webgpu']});
+const browser = await openBrowser(chromium);
 try {
   if (serial) {
     const page = await browser.newPage();

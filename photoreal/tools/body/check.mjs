@@ -5,14 +5,14 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '../free-port.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 
 const server = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), configFile: false, envFile: false, logLevel: 'error',
   cacheDir: join(tmpdir(), `vite-body-${process.pid}`), server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, watch: null, fs: { strict: false } } });
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist',
-    ...process.env.SOFTWARE === '1' ? ['--use-webgpu-adapter=swiftshader'] : ['--use-angle=metal']] });
+  browser = await openBrowser(chromium);
   const page = await browser.newPage(); page.on('console', (m) => { if (m.text().startsWith('COUNT')) console.log(m.text()); });
   const url = server.resolvedUrls.local[0];
   await page.route('**/blank', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));

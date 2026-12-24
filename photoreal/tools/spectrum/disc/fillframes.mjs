@@ -1,11 +1,12 @@
 // node fillframes.mjs OUT.json: screen frame gaps while a scene's light is filled, old tree against new.
 import { createRequire } from 'node:module'; import { writeFileSync } from 'node:fs'; import { pathToFileURL } from 'node:url';
 import { freePort } from '../../free-port.mjs';
+import { openBrowser } from '../../soft-browser.mjs';
 const N = new URL('../../../', import.meta.url).pathname.replaceAll('%20', ' '), req = createRequire(N + 'package.json');
 const { chromium } = await import(pathToFileURL(req.resolve('@playwright/test')).href).then(m => m.default ?? m);
 const { createServer } = await import(pathToFileURL(req.resolve('vite').replace('index.cjs', 'dist/node/index.js')).href);
 const D = process.env.SPECTRUM_OUT + '/', roots = { old: D + 'stage3/fixed/photoreal', new: D + 'stage4/v2/photoreal' };
-const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
+const browser = await openBrowser(chromium);
 const rows = [], servers = [];
 try {
   for (const k of ['old', 'new']) {

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, webkit, devices } from '@playwright/test';
 import { acquireLock, buildAndServe } from '../perf/lib.mjs';
+import { chipBrowser, openBrowser } from '../soft-browser.mjs';
 const FIELDS = JSON.parse(fs.readFileSync(new URL('./fields.json', import.meta.url), 'utf8'));
 
 const arg = (name, fallback) => {
@@ -33,8 +34,8 @@ const lock = process.env.GALAXY_GPU_LOCK ? await acquireLock(path.resolve(proces
 const server = await buildAndServe();
 const mobile = browserName === 'webkit';
 const browser = mobile
-  ? await webkit.launch()
-  : await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] });
+  ? await chipBrowser(webkit)
+  : await openBrowser(chromium);
 const timings = [];
 try {
   const context = mobile ? await browser.newContext({ ...devices['iPhone 13'] })

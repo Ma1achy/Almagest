@@ -16,6 +16,7 @@ import {basename, extname, join, normalize} from 'node:path';
 import {createServer} from 'node:http';
 import {buildId, guardPage, judge, mayStart} from '../gpu-safe/guard.mjs';
 import {wgslSkeleton} from '../wgsl-skeleton.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 
 const args = process.argv.slice(2);
 
@@ -131,8 +132,7 @@ async function draw([dist, list, dir, seconds, patchFile]) {
   // The probe's name holds the plan and its changes, so other settings need a probe of their own.
   const build = buildId(dist), job = `${basename(dir)} ${createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 8)}`;
   const server = await serve(dist), url = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-breakpad',
-    ...(software ? ['--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal'])]});
+  const browser = await openBrowser(chromium);
   process.on('SIGALRM', () => browser.close().finally(() => process.exit(142)));
   const open = async probing => {
     const page = await browser.newPage({viewport: {width: 512, height: 512}});

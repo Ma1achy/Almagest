@@ -9,6 +9,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
+import { chipBrowser, softBrowser } from '../../soft-browser.mjs';
 
 // ROSSE_PKG: another checkout of the package to shoot, for comparison.
 const PKG = process.env.ROSSE_PKG ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -26,10 +27,7 @@ export async function open({ gpu = false, page: file = 'headless.html', width = 
   const { buildAndServe } = await import(pathToFileURL(path.join(work, 'tools/perf/lib.mjs')));
   const server = await buildAndServe();
   const { chromium } = createRequire(path.join(PKG, 'package.json'))('playwright');
-  const args = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-gpu-watchdog'];
-  if (!gpu) args.push('--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--use-vulkan=swiftshader');
-  const own = '/opt/pw-browsers/chromium';
-  const browser = await chromium.launch({ headless: !gpu, args, ...(fs.existsSync(own) ? { executablePath: own } : {}) });
+  const browser = await (gpu ? chipBrowser : softBrowser)(chromium);
   const page = await browser.newPage({ viewport: { width, height } });
   const log = [];
   page.on('console', m => { if (['error', 'warning'].includes(m.type())) log.push(m.text()); });

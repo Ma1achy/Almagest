@@ -1,6 +1,7 @@
 // Start npm run dev, then node tests/film-numerics.mjs [chromium webkit metal].
 // Compile the production functions and exercise the complete FilmPass separately.
 import {chromium,webkit,devices} from 'playwright';
+import { chipBrowser, openBrowser } from '../tools/soft-browser.mjs';
 
 async function probe() {
   const {default:code}=await import('/src/shaders/photometric/film.wgsl?raw');
@@ -91,9 +92,7 @@ async function probe() {
 }
 for(const name of process.argv.length>2?process.argv.slice(2):['chromium','webkit','metal']){
   const phone=name==='webkit';
-  const browser=await (phone?webkit:chromium).launch(phone?{}:{
-    ...(name==='metal'?{channel:'chrome'}:{executablePath:process.env.CHROMIUM_PATH}),
-    args:['--enable-unsafe-webgpu','--ignore-gpu-blocklist','--use-angle=metal']});
+  const browser=await (phone?chipBrowser(webkit):openBrowser(chromium));
   try {
     const page=await browser.newPage(phone?devices['iPhone 13']:{});
     await page.goto(new URL('/data/devices/film.json',process.env.FILM_URL??'http://127.0.0.1:5178').href);

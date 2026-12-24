@@ -2,9 +2,13 @@
 // adapter WebGPU is given (its on-device AI library does it), so software runs take Playwright's headless shell. Refuses any other
 // adapter, any build with that library, and on macOS has the system refuse the chip to the whole browser. A real adapter named in the
 // browser's log later on ends the process with code 86: do not try again.
+//
+// This file is the only place that starts a browser (tests/unit/soft-browser.test.ts): softBrowser for the processor, chipBrowser for
+// the real chip, which is the same headless shell, and is refused unless the guard's stop file is named and absent (gpu-safe/guard.mjs).
 import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { mayStart } from './gpu-safe/guard.mjs';
 
 export const STOPPED = 86;
 const PROFILE = '(version 1)(allow default)(deny iokit-open (iokit-user-client-class "AGXDeviceUserClient") (iokit-user-client-class "IOGPUDeviceUserClient") (iokit-user-client-class "IOAccelDevice2"))';
@@ -18,9 +22,12 @@ export function realAdapter(line) {
 export function findShell(env = process.env, platform = process.platform) {
   const store = env.PLAYWRIGHT_BROWSERS_PATH || (platform === 'darwin' ? join(homedir(), 'Library/Caches/ms-playwright')
     : platform === 'win32' ? join(env.LOCALAPPDATA ?? join(homedir(), 'AppData/Local'), 'ms-playwright') : join(env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'ms-playwright'));
+  const cloud = '/opt/pw-browsers/chromium';
   let shell = env.SOFT_CHROME;
   const builds = shell || !existsSync(store) ? [] : readdirSync(store).filter(d => /^chromium_headless_shell-\d+$/.test(d)).sort((a, b) => +b.split('-')[1] - +a.split('-')[1]);
   for (const b of builds) if ((shell = files(join(store, b)).find(f => /^(headless_shell|chrome-headless-shell)(\.exe)?$/.test(basename(f)) && statSync(f).isFile()))) break;
+  // Playwright's own Chromium on the cloud machines, which have no graphics chip.
+  if (!shell && platform === 'linux' && existsSync(cloud)) shell = cloud;
   if (!shell || !existsSync(shell)) throw Error(`No headless shell ${shell ? `at ${shell}` : `in ${store}`} (set SOFT_CHROME); installed Chrome is not used, it opens the graphics chip`);
   // An app bundle keeps its libraries beside the program's folder.
   const bad = files(/^(.*?\.app)\//.exec(shell)?.[1] ?? dirname(shell)).find(f => /optimization_guide_internal/.test(f));
@@ -55,17 +62,38 @@ export async function softBrowser(chromium, { args = [], log = () => {} } = {}) 
     void Promise.resolve(browser?.close()).catch(() => {}).finally(() => process.exit(STOPPED));
   });
   browser = await chromium.launch({ executablePath: g.run, args: ['--disable-gpu', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader',
-    '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--disable-crash-reporter', '--enable-logging=stderr', ...args] });
+    '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--disable-crash-reporter', '--enable-logging=stderr',
+    ...(process.platform === 'linux' ? ['--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader'] : []), ...args] });
   browser.on('disconnected', () => ear.end());
   if (!ear.heard()) { await browser.close(); throw Error('Nothing is heard of the browser\'s log'); }
   try {
-    const page = await browser.newPage(), url = 'http://localhost/adapter';
-    await page.route(url, r => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
-    await page.goto(url);
-    const found = await page.evaluate(async () => { const a = await navigator.gpu?.requestAdapter(); return a ? `${a.info.vendor} ${a.info.architecture} ${a.info.device} ${a.info.description}` : 'none'; });
-    await page.close();
+    const found = await adapterOf(browser);
     if (!/swiftshader/i.test(found)) throw Error(`The adapter is not SwiftShader: ${found}`);
     console.log(`software adapter: ${found.trim()}`);
   } catch (e) { await browser.close(); throw e; }
   return browser;
 }
+async function adapterOf(browser) {
+  const page = await browser.newPage(), url = 'http://localhost/adapter';
+  await page.route(url, r => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+  await page.goto(url);
+  const found = await page.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }); return a ? `${a.info.vendor} ${a.info.architecture} ${a.info.device} ${a.info.description}` : 'none'; });
+  await page.close();
+  return found;
+}
+/** Launch options for the real chip. NOT YET TRIED on it: whether this build takes the chip shows at the first start. */
+export const chipOptions = (args = []) => ({ executablePath: findShell(), args: [...new Set(['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter',
+  ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), ...args])] });
+/** A browser on the real chip. `type`: chromium, or webkit for a look at Safari's engine. Anything but a real adapter is refused. */
+export async function chipBrowser(type, { args = [] } = {}) {
+  mayStart();
+  if (type.name() === 'webkit') return type.launch();
+  const browser = await type.launch(chipOptions(args));
+  try {
+    const found = await adapterOf(browser);
+    if (/^none$|swiftshader|llvmpipe|warp|basic render/i.test(found)) throw Error(`Asked for the graphics chip, got ${found}`);
+  } catch (e) { await browser.close(); throw e; }
+  return browser;
+}
+/** By what is asked: SOFT=1 or SOFTWARE=1 for the processor, else the chip. */
+export const openBrowser = (type, options) => (['SOFT', 'SOFTWARE'].some(k => process.env[k] && process.env[k] !== '0') ? softBrowser : chipBrowser)(type, options);

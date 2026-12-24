@@ -1,6 +1,7 @@
 // Start a production preview first. Pass the base URL as argument one.
 // Set TMPDIR and HOME on the external volume before launching Playwright.
 import { chromium } from '@playwright/test';
+import { openBrowser } from '../soft-browser.mjs';
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:4173';
 const edits = {
@@ -17,10 +18,7 @@ const edits = {
   merger: { preset: 'antennae_merger', params: { mTime: 6 } },
   time: { params: { mTime: 6.1 } },
 };
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM,
-  args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter'],
-});
+const browser = await openBrowser(chromium);
 try {
   console.log('mobile,iteration,edit,firstMs,settledMs,frames,stellarBudget');
   for (const mobile of [false, true]) {

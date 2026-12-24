@@ -10,6 +10,7 @@ import { createServer } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { freePort } from '../free-port.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 
 const [out, jobFile] = process.argv.slice(2);
 if (!jobFile) throw Error('usage: parts.mjs OUTPUT_DIR jobs.json');
@@ -44,7 +45,7 @@ const patched = (rules, faintest) => ({ name: 'parts', enforce: 'pre', load(id) 
   for (const [from, to] of rules) text = text.replace(new RegExp(from, 'g'), to);
   return `export default ${JSON.stringify(text)}`;
 } });
-const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
+const browser = await openBrowser(chromium);
 let n = 0;
 for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
   const width = job.width ?? 1512, height = job.height ?? 945;

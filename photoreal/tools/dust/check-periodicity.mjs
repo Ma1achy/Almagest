@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { openBrowser } from '../soft-browser.mjs';
 
 const url = new URL('/headless.html', process.argv[2] ?? 'http://127.0.0.1:4173');
 const dir = mkdtempSync(join(tmpdir(), 'dust-spectra-'));
 try {
-  const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu'] });
+  const browser = await openBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 1000 } });
     await page.goto(url.href);

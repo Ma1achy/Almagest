@@ -9,6 +9,7 @@ import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '../free-port.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 
 const [out, jobFile] = process.argv.slice(2);
 if (!jobFile) throw Error('usage: capture.mjs OUTPUT_DIR jobs.json');
@@ -44,7 +45,7 @@ async function serve(root, patch) {
 }
 let browser, held;
 try {
-  browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
+  browser = await openBrowser(chromium);
   for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) { try {
     // Jobs of one scene and window share a page, and so its trees and tables.
     const key = JSON.stringify([job.root, job.preset, job.params, job.width, job.height, job.dpr, job.query, job.patch]);

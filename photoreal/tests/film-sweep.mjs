@@ -3,6 +3,7 @@
 import {chromium,webkit,devices} from 'playwright';
 import {PNG} from 'playwright-core/lib/utilsBundle';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import { chipBrowser, openBrowser } from '../tools/soft-browser.mjs';
 
 const data=async path=>JSON.parse(await readFile(new URL('../data/'+path,import.meta.url),'utf8'));
 const imax=await data('parts/imax.json');
@@ -46,9 +47,7 @@ function measure(bytes) {
 
 async function sweep(name){
   const phone=name==='webkit';
-  const browser=await (phone?webkit:chromium).launch(phone?{}:{
-    ...(name==='metal'?{channel:'chrome'}:{executablePath:process.env.CHROMIUM_PATH}),
-    args:['--enable-unsafe-webgpu','--ignore-gpu-blocklist','--use-angle=metal']});
+  const browser=await (phone?chipBrowser(webkit):openBrowser(chromium));
   try{
     const page=await browser.newPage(phone?devices['iPhone 13']:{viewport:{width:800,height:600}});
     page.on('pageerror',e=>{console.error(e);process.exitCode=1});
