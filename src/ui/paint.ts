@@ -97,8 +97,8 @@ const room = (b: Box): Box => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 1
 function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy } = f, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)), z = laid.zones;
   if (!m.awake) { d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
-  // Over an opened picture only the present mode stays.
-  const opened = !m.ring && (m.page?.id === 'picture' || m.page?.id === 'share'), lit = m.ring || !m.quiet && !opened, e = m.engine;
+  // Over an opened picture and in the map only the present mode stays.
+  const opened = !m.ring && (m.page?.id === 'picture' || m.page?.id === 'share' || !!m.engine?.mapped && !m.page), lit = m.ring || !m.quiet && !opened, e = m.engine;
   MODES.forEach(([id, name], i) => {
     const k = (i - at + 8) % 8, a = (k / 8) * 2 * Math.PI, x = Math.round(cx + RING * Math.sin(a)), y = Math.round(cy - RING * Math.cos(a)), on = !k;
     const off = !e && id !== 'settings' || id === 'walk' && !!e && !e.system || id === 'time' && !!e && e.time().kind === 'none';
@@ -112,17 +112,17 @@ function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     if (dir === 'set') d.icon('tri-set', cx - 2, cy - 2, c); else d.icon(('arm-' + dir) as Icon, cx + x - 4, cy + y - 4, c);
     z.push({ id: 'pad-' + dir, label: duty[dir][0] || name, x: cx + x - 9, y: cy + y - 9, w: 18, h: 18, act: () => m.press(dir) });
   }
-  if (!e || opened) return;
+  if (!e || opened && !e.mapped) return;
   // Measure and Map stand outside the wheel.
   const out: [ActionId, Icon, string, boolean][] = [['map', 'map', 'Map', e.mapped], ['measure', 'measure', 'Measure', !!m.measure], ['find', 'find', 'Find', m.page?.id === 'find'], ['places', 'places', 'Places', m.page?.id === 'places']];
   const x = cx - 58;
-  if (m.ring || !m.quiet || e.mapped || m.measure) out.slice(0, 2).forEach(([id, icon, name, on], i) => {
+  if (m.ring || !m.quiet || e.mapped || m.measure) out.slice(0, opened ? 1 : 2).forEach(([id, icon, name, on], i) => {
     const y = cy - 48 + i * 24;
     if (on) { d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], x - 7, y - 7, BLACK); } else d.icon(icon, x - 7, y - 7);
     z.push({ id: 'tool-' + id, label: name, x: x - 10, y: y - 10, w: 20, h: 20, on, act: () => m.act(id) });
   });
   // Find and Places stand on the bottom line, which has no room for them on a phone.
-  if (f.narrow) for (const [i, [id, icon, name, on]] of out.slice(2).entries()) {
+  if (f.narrow && !opened) for (const [i, [id, icon, name, on]] of out.slice(2).entries()) {
     const y = cy - 48 + i * 24, X = x - 24;
     if (on) { d.rect(X - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], X - 7, y - 7, BLACK); } else if (lit) d.icon(icon, X - 7, y - 7);
     z.push({ id: 'tool-' + id, label: name, x: X - 10, y: y - 10, w: 20, h: 20, on, act: () => m.act(id) });
@@ -161,8 +161,8 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length || m.page?.id === 'picture') { const c = m.page.chosen; bits.push(key('save', 'Save')); if (m.page.id === 'places') bits.push(key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
-    if (e && !m.page && !m.measure && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));
-    if (e && !m.page && !m.measure && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
+    if (e && !m.page && !m.measure && !e.mapped && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));
+    if (e && !m.page && !m.measure && !e.mapped && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
   }
   const gap = 9, most = edge - 6;
   let total = bits.reduce((w, b) => w + b.w + gap, -gap);
@@ -572,7 +572,7 @@ export function dotted(d: Dots, way: readonly ([number, number] | null)[], c: nu
   let left = 0;
   for (let i = 1; i < way.length; i++) {
     const a = way[i - 1], b = way[i]; if (!a || !b) { left = 0; continue; }
-    const n = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(n < 8 * d.w)) { left = 0; continue; }
+    const n = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(n < d.w)) { left = 0; continue; }
     for (; left < n; left += every) { const x = a[0] + (b[0] - a[0]) * left / n, y = a[1] + (b[1] - a[1]) * left / n; if (x >= 0 && y >= 0 && x < d.w && y < d.h) d.dot(x, y, c); }
     left -= n;
   }

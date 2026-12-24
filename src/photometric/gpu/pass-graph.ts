@@ -58,6 +58,15 @@ export interface PassDecl<C> {
    * than whatever an earlier frame left in the query set.
    */
   readonly encode: (enc: GPUCommandEncoder, ctx: C) => number | PassTimestamps | void;
+  /**
+   * What the picture is when this pass is left out (faults.ts): 'less': true still, without what the pass adds; 'none': no true picture,
+   * since later passes would read what an earlier frame left; or a stand-in that writes the same resources truly, where `when` allows it.
+   */
+  readonly without?: 'less' | 'none' | { readonly when?: (ctx: C) => boolean; readonly encode: (enc: GPUCommandEncoder, ctx: C) => void };
+  /** Why the pass cannot run at all, known before it is tried, such as a shader that the compiler refused. Then it is left out. */
+  readonly unable?: (ctx: C) => string;
+  /** Puts the picture on the screen: not drawn when there is no true one. */
+  readonly shows?: boolean;
 }
 
 export interface PassTimestamps {
@@ -76,6 +85,8 @@ export interface TimedContext {
   readonly tsOn: boolean;
   /** Leaves out passes that failed, and names the one that fails (faults.ts). */
   readonly guard?: PassGuard;
+  /** Shared by all graphs of one frame: `none` names the pass without which there is no true picture. */
+  lack?: { none: string };
   /** Called between two passes: the caller may submit what is encoded so far (gpu/submit-budget.ts splitEncoder). */
   readonly between?: () => void;
 }
@@ -115,7 +126,20 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
         continue;
       }
       const off = pass.enabled && !pass.enabled(ctx);
-      if (!off && (ctx.guard?.skips(pass.name) || pass.needs?.some(n => absent.has(n)))) absent.add(pass.name);
+      if (!off && pass.shows && ctx.lack?.none) absent.add(pass.name);
+      const orphan = !off && pass.needs?.some(n => absent.has(n));
+      if (!off && !absent.has(pass.name) && (orphan || ctx.guard?.skips(pass.name) || pass.unable?.(ctx))) {
+        const { without } = pass, plain = `${pass.name}, plain`;
+        if (!orphan && typeof without === 'object' && (without.when?.(ctx) ?? true) && !ctx.guard?.skips(plain)) {
+          naming.set(enc, plain);
+          if (ctx.guard) ctx.guard.run(plain, () => without.encode(enc, ctx)); else without.encode(enc, ctx);
+          encoded = true;
+          if (pass.name === range?.through) break;
+          continue;
+        }
+        absent.add(pass.name);
+        if (without !== 'less' && ctx.lack) ctx.lack.none ||= pass.name;
+      }
       if (off || absent.has(pass.name)) {
         if (pass.name === range?.through) break;
         continue;

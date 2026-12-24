@@ -19,7 +19,8 @@ Reference: lensing-system 01-hole-in-front-of-galaxy, 04-two-holes, 05-cluster-a
 
 **Not yet**
 - The finished picture's lens (`sky-and-lensing/lens-model.wgsl`, `lensing.ts`) still has its own law and a strength set by hand. After H6 it goes. Then lens scenes get what makes lensing strong in nature: a massive elliptical or a cluster at a real distance, a source far behind it nearly in line, a field of arcseconds to a minute; a slider changes the mass or the distances and says so.
-- Single stars, after H1's star step. Galaxies behind galaxies, when the march is a service that is asked for tiles: a bent direction enters in `pixel_ray` (`march/ray.wgsl`) and nowhere else.
+- The second image of a single star behind a hole, inside the ring and mostly fainter: each star has one record, which goes to the image on its own side (`src/photometric/lens/stars.ts`). The picture on the chip and the time of the bent pass are owed.
+- Galaxies behind galaxies, when the march is a service that is asked for tiles: a bent direction enters in `pixel_ray` (`march/ray.wgsl`) and nowhere else.
 - Turning and charged holes have a place in the record and are refused. Masses stand still: one that moves is out by about its speed over that of light.
 - Delays only for compact things. A wide mass is a thin sheet: wrong for an eye inside it.
 - `images` starts on both sides of each mass; a wide uneven lens may have images that it does not find.

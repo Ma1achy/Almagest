@@ -1,0 +1,214 @@
+/** Thin on top of something: a coat that is put on and comes off, bare metal, a leaf. */
+import { add, bend, bumps, cells2, cells3, flatOf, lineOf, lose, matterOf, mh, mix, mix4, mixRough, mr, mul, own, patches, patchesOf, seen, slot, sum4, wave3 } from '../laws';
+import type { Family, V3 } from '../types';
+
+const sat = (x: number) => Math.min(Math.max(x, 0), 1);
+
+/** Plaster, lime wash, paint. Substances: coat, coat below, base, what the base turns to in the wet. It comes off by age and at touched edges. Form 1: on plates (piece). */
+export const coat: Family = {
+  id: 'coat',
+  numbers: ['share lost at the end', 'flake m', 'longest stroke m', 'distance of cracks m', 'width of cracks m', 'spread of shade of plates', 'tilt of plates', 'distance of rivets m', 'rivet m'],
+  wgsl: /* wgsl */`
+fn mat_coat(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
+  var m = matter_of(r, n);
+  let at = flat_of(p, n);
+  let age = clamp(c.age, 0.0, 1.0);
+  var worn = clamp(c.edge, 0.0, 1.0);
+  var gap = 0.0;
+  var grey = 1.0;
+  var g = vec3f(0.0);
+  var lost = 0.0;
+  if (r.form == 1u) {
+    let l = max(r.piece.x, 1e-2);
+    let h = max(r.piece.y, 1e-2);
+    let joint = clamp(r.piece.w, 0.0, 0.2 * min(l, h));
+    let f = shows(min(l, h), fp);
+    gap = 1.0 - (1.0 - joint / l) * (1.0 - joint / h);
+    if (f > 0.0) {
+      let j = floor(at.q.y / h);
+      let x = at.q.x / l + mr(mh(i32(j), 5, 0, r.seed), 0);
+      let i = floor(x);
+      let id = mh(i32(i), i32(j), 2, r.seed);
+      let y = at.q.y - j * h;
+      let dx = min(x - i, 1.0 - x + i) * l;
+      let dy = min(y, h - y);
+      gap = mix(gap, max(line_of(dx, joint, fp), line_of(dy, joint, fp)), f);
+      worn = max(worn, 0.6 * exp(-min(dx, dy) / 0.02) * f);
+      grey += r.own[5] * (2.0 * mr(id, 0) - 1.0) * f;
+      g += (at.u * (mr(id, 1) - 0.5) + at.v * (mr(id, 2) - 0.5)) * (2.0 * r.own[6] * f);
+      let fr = shows(r.own[8], fp);
+      if (fr > 0.0 && r.own[7] > 0.0) {
+        // One row of rivets along every seam.
+        let along = select(at.q.x, y, dx < dy) / r.own[7];
+        let u = (along - floor(along) - 0.5) * r.own[7];
+        let v = min(dx, dy) - 1.6 * r.own[8];
+        let d = length(vec2f(u, v)) / (0.5 * r.own[8]);
+        if (d < 1.0) { let e = select(vec2f(u, v * sign(0.5 * h - y)), vec2f(v * sign(0.5 - x + i), u), dx < dy) / (0.5 * r.own[8]); g -= (at.u * e.x + at.v * e.y) * (0.9 * fr); }
+      }
+    }
+    lost += (1.0 - f * f) * 0.667 * r.own[6] * r.own[6];
+  }
+  let gone = clamp(r.own[0] * age * (0.5 + c.own) + r.ages.x * worn * age, 0.0, 1.0);
+  let flake = max(r.own[1], 1e-3);
+  // Where a coat ends it has an edge, and shade under it.
+  let rim = patches_of(p, flake, gone, 0.03, fp, r.seed);
+  let off = rim.w;
+  let bare = patches(p, flake, 0.88 * gone, fp, r.seed);
+  g -= rim.xyz * 1.4;
+  let edge = length(rim.xyz);
+  let turned = slot(r, 2u) + (slot(r, 3u) - slot(r, 2u)) * clamp(r.answers.y * age * 1.5, 0.0, 1.0);
+  m.share = slot(r, 0u) * (1.0 - off) + slot(r, 1u) * (off - min(bare, off)) + turned * min(bare, off);
+  let far = r.own[3];
+  var crack = 0.0;
+  if (far > 0.0 && age > 0.0) {
+    let wide = r.own[4] * sqrt(age);
+    let f = shows(far, fp);
+    crack = min(1.0, 2.8 * wide / far);
+    if (f > 0.0) { let k = cells3(p / far + 0.05 * wave3(p * (2.0 / far), r.seed + 8u).xyz, r.seed + 7u); crack = mix(crack, line_of(k.edge * far, wide * 2.0 * mr(k.id, 1), fp), f); }
+  }
+  let b = bumps(p, r.relief, max(r.own[2], 1e-3), fp, r.seed + 9u);
+  m.n = bend(n, b.xyz + g * (1.0 - gap));
+  m.rough = lose(mix_rough(r.rough, 0.75, off), b.w + lost);
+  m.shade = grey;
+  m.open = (1.0 - 0.7 * gap) * (1.0 - 0.8 * crack) * (1.0 - 0.35 * edge);
+  return m;
+}
+`,
+  twin(r, p, n, fp, c) {
+    const m = matterOf(r, n), at = flatOf(p, n), age = sat(c.age);
+    let worn = sat(c.edge), gap = 0, shade = 1, g: V3 = [0, 0, 0], lost = 0, crack = 0;
+    if (r.form === 1) {
+      const l = Math.max(r.piece.length, 1e-2), h = Math.max(r.piece.height, 1e-2), joint = Math.min(Math.max(r.piece.joint, 0), 0.2 * Math.min(l, h)), f = seen(Math.min(l, h), fp);
+      gap = 1 - (1 - joint / l) * (1 - joint / h);
+      if (f > 0) {
+        const j = Math.floor(at.q[1] / h), x = at.q[0] / l + mr(mh(j, 5, 0, r.seed), 0), i = Math.floor(x), id = mh(i, j, 2, r.seed), y = at.q[1] - j * h, dx = Math.min(x - i, 1 - x + i) * l, dy = Math.min(y, h - y), size = own(r, 8), fr = seen(size, fp);
+        gap = mix(gap, Math.max(lineOf(dx, joint, fp), lineOf(dy, joint, fp)), f); worn = Math.max(worn, 0.6 * Math.exp(-Math.min(dx, dy) / 0.02) * f); shade += own(r, 5) * (2 * mr(id, 0) - 1) * f;
+        g = add(mul(at.u, (mr(id, 1) - 0.5) * 2 * own(r, 6) * f), at.v, (mr(id, 2) - 0.5) * 2 * own(r, 6) * f);
+        if (fr > 0 && own(r, 7) > 0) {
+          const side = dx < dy, t = (side ? y : at.q[0]) / own(r, 7), u = (t - Math.floor(t) - 0.5) * own(r, 7), v = Math.min(dx, dy) - 1.6 * size, d = Math.hypot(u, v) / (0.5 * size);
+          if (d < 1) { const e = side ? [v * Math.sign(0.5 - x + i), u] : [u, v * Math.sign(0.5 * h - y)]; g = add(add(g, at.u, -e[0]! / (0.5 * size) * 0.9 * fr), at.v, -e[1]! / (0.5 * size) * 0.9 * fr); }
+        }
+      }
+      lost += (1 - f * f) * 0.667 * own(r, 6) ** 2;
+    }
+    const gone = sat(own(r, 0) * age * (0.5 + c.own) + r.answers.touch * worn * age), flake = Math.max(own(r, 1), 1e-3), rim = patchesOf(p, flake, gone, 0.03, fp, r.seed), off = rim[3], bare = Math.min(patches(p, flake, 0.88 * gone, fp, r.seed), off), far = own(r, 3);
+    if (far > 0 && age > 0) {
+      const wide = own(r, 4) * Math.sqrt(age), f = seen(far, fp); crack = Math.min(1, 2.8 * wide / far);
+      if (f > 0) { const w = wave3(mul(p, 2 / far), r.seed + 8), k = cells3(p.map((x, i) => x / far + 0.05 * w[i]!) as unknown as V3, r.seed + 7); crack = mix(crack, lineOf(k.edge * far, wide * 2 * mr(k.id, 1), fp), f); }
+    }
+    const b = bumps(p, r.reliefM, Math.max(own(r, 2), 1e-3), fp, r.seed + 9);
+    return { ...m, share: sum4(sum4(mul4(slot(r, 0), 1 - off), slot(r, 1), off - bare), mix4(slot(r, 2), slot(r, 3), sat(r.answers.water * age * 1.5)), bare), n: bend(n, add([b[0], b[1], b[2]], add(g, [rim[0], rim[1], rim[2]], -1.4), 1 - gap)), rough: lose(mixRough(r.rough, 0.75, off), b[3] + lost), shade, open: (1 - 0.7 * gap) * (1 - 0.8 * crack) * (1 - 0.35 * Math.hypot(rim[0], rim[1], rim[2])) };
+  },
+};
+const mul4 = (a: [number, number, number, number], k: number) => a.map(x => x * k) as typeof a;
+
+/** Rolled, beaten or brushed metal. Substances: metal, the scale or tarnish it left the mill with. Rust comes as its film, by the ageing law. */
+export const metal: Family = {
+  id: 'metal',
+  numbers: ['scratch m', 'width of a scratch m', 'slope of a scratch', 'longest dent m', 'share of scale', 'patch of scale m', 'slope of brushing', 'width of brushing m'],
+  wgsl: /* wgsl */`
+fn mat_metal(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
+  var m = matter_of(r, n);
+  let at = flat_of(p, n);
+  let scale = patches(p, max(r.own[5], 1e-3), r.own[4], fp, r.seed);
+  m.share = mix(slot(r, 0u), slot(r, 1u), scale);
+  var g = vec3f(0.0);
+  var lost = 0.0;
+  // Use puts scratches on: none when new.
+  let used = clamp(0.15 + c.age * r.ages.x, 0.0, 1.0);
+  var s = max(r.own[0], 1e-3);
+  let steep = r.own[2];
+  for (var i = 0u; i < 2u; i++) {
+    let wide = min(r.own[1], 0.1 * s);
+    let f = shows(s, fp);
+    let part = 0.75 * wide / s * used;
+    if (f > 0.0 && steep > 0.0) {
+      let k = cells2(at.q / s + f32(i) * 3.3, r.seed + 11u + i);
+      let a = 6.2831853 * mr(k.id, 0);
+      let t = vec2f(cos(a), sin(a));
+      let d = dot(k.to.xy, vec2f(-t.y, t.x));
+      let there = select(0.0, 1.0, mr(k.id, 1) < used) * line_of(abs(d) * s, wide, fp) * (1.0 - smoothstep(0.3, 0.45, abs(dot(k.to.xy, t))));
+      let e = vec2f(-t.y, t.x) * (steep * (2.0 * mr(k.id, 2) - 1.0) * there * f);
+      g += at.u * e.x + at.v * e.y;
+    }
+    lost += (1.0 - shows(wide, fp) * f) * part * 0.333 * steep * steep;
+    s *= 0.37;
+  }
+  let hair = max(r.own[7], 1e-5);
+  let fh = shows(hair, fp);
+  if (fh > 0.0 && r.own[6] > 0.0) { g += at.v * (wave3(vec3f(at.q.x / (150.0 * hair), at.q.y / hair, 0.0), r.seed + 15u).y * r.own[6] * fh); }
+  lost += (1.0 - fh * fh) * 0.59 * r.own[6] * r.own[6];
+  let b = bumps(p, r.relief, max(r.own[3], 1e-3), fp, r.seed + 9u);
+  m.n = bend(n, g + b.xyz);
+  m.rough = lose(mix_rough(r.rough, 0.6, scale), lost + b.w);
+  return m;
+}
+`,
+  twin(r, p, n, fp, c) {
+    const m = matterOf(r, n), at = flatOf(p, n), scale = patches(p, Math.max(own(r, 5), 1e-3), own(r, 4), fp, r.seed), used = sat(0.15 + c.age * r.answers.touch), steep = own(r, 2), hair = Math.max(own(r, 7), 1e-5), fh = seen(hair, fp);
+    let g: V3 = [0, 0, 0], lost = 0, s = Math.max(own(r, 0), 1e-3);
+    for (let i = 0; i < 2; i++, s *= 0.37) {
+      const wide = Math.min(own(r, 1), 0.1 * s), f = seen(s, fp);
+      if (f > 0 && steep > 0) {
+        const k = cells2(at.q[0] / s + i * 3.3, at.q[1] / s + i * 3.3, r.seed + 11 + i), a = 6.2831853 * mr(k.id, 0), t = [Math.cos(a), Math.sin(a)] as const, d = k.to[1] * t[0] - k.to[0] * t[1], along = Math.abs(k.to[0] * t[0] + k.to[1] * t[1]), q = sat((along - 0.3) / 0.15);
+        const e = steep * (2 * mr(k.id, 2) - 1) * +(mr(k.id, 1) < used) * lineOf(Math.abs(d) * s, wide, fp) * (1 - q * q * (3 - 2 * q)) * f;
+        g = add(add(g, at.u, -t[1] * e), at.v, t[0] * e);
+      }
+      lost += (1 - seen(wide, fp) * f) * 0.75 * wide / s * used * 0.333 * steep * steep;
+    }
+    if (fh > 0 && own(r, 6) > 0) g = add(g, at.v, wave3([at.q[0] / (150 * hair), at.q[1] / hair, 0], r.seed + 15)[1] * own(r, 6) * fh);
+    lost += (1 - fh * fh) * 0.59 * own(r, 6) ** 2;
+    const b = bumps(p, r.reliefM, Math.max(own(r, 3), 1e-3), fp, r.seed + 9);
+    return { ...m, share: mix4(slot(r, 0), slot(r, 1), scale), n: bend(n, add(g, [b[0], b[1], b[2]])), rough: lose(mixRough(r.rough, 0.6, scale), lost + b[3]) };
+  },
+};
+
+/** A leaf from its foot along x, its middle rib at y = 0. Substances: tissue, vein, dead tissue. Dying begins between the veins. */
+export const leaf: Family = {
+  id: 'leaf',
+  numbers: ['distance of side veins m', 'width of the rib m', 'rise of the tissue between veins', 'smallest field m', 'thickness m', 'share dead at the end'],
+  wgsl: /* wgsl */`
+fn mat_leaf(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
+  var m = matter_of(r, n);
+  let at = flat_of(p, n);
+  let l = max(r.piece.x, 1e-3);
+  let far = max(r.own[0], 1e-4);
+  let rib = max(r.own[1], 0.0);
+  let y = abs(at.q.y);
+  let f = shows(far, fp);
+  // Side veins leave the rib at a slant and bend forward.
+  let t = (at.q.x - 0.75 * y - 1.5 * y * y / l) / far;
+  let d = abs(t - floor(t) - 0.5) * far * 0.8;
+  let side = 0.4 * rib;
+  var vein = min(1.0, 1.25 * side / far);
+  var g = vec3f(0.0);
+  if (f > 0.0) {
+    vein = mix(vein, line_of(d, side, fp), f);
+    let between = d / (0.4 * far);
+    g = (at.u * 0.8 - at.v * (0.6 * sign(at.q.y))) * (r.own[2] * (1.0 - between) * sign(t - floor(t) - 0.5) * f);
+  }
+  vein = max(vein, line_of(y, rib * clamp(1.0 - at.q.x / l, 0.15, 1.0), fp));
+  let field = max(r.own[3], 1e-5);
+  let ff = shows(field, fp);
+  var net = 0.23;
+  if (ff > 0.0) { let k = cells2(at.q / field, r.seed); net = mix(net, 1.0 - smoothstep(0.0, 0.12, k.edge), ff); g += (at.u * k.to.x + at.v * k.to.y) * (r.own[2] * ff); }
+  let dead = patches(p, 3.0 * far, clamp(r.own[5] * c.age * (0.5 + c.own), 0.0, 1.0), fp, r.seed + 1u) * (1.0 - vein);
+  m.share = mix(mix(slot(r, 0u), slot(r, 1u), clamp(vein + 0.35 * net * (1.0 - vein), 0.0, 1.0)), slot(r, 2u), dead);
+  let b = bumps(p, r.relief, 2.0 * far, fp, r.seed + 9u);
+  m.n = bend(n, g + b.xyz);
+  m.rough = lose(mix_rough(r.rough, 0.7, dead), b.w + (2.0 - f * f - ff * ff) * 0.2 * r.own[2] * r.own[2]);
+  m.thick_m = r.own[4];
+  return m;
+}
+`,
+  twin(r, p, n, fp, c) {
+    const m = matterOf(r, n), at = flatOf(p, n), l = Math.max(r.piece.length, 1e-3), far = Math.max(own(r, 0), 1e-4), rib = Math.max(own(r, 1), 0), [x, w] = at.q, y = Math.abs(w), f = seen(far, fp), t = (x - 0.75 * y - 1.5 * y * y / l) / far, off = t - Math.floor(t) - 0.5, d = Math.abs(off) * far * 0.8, side = 0.4 * rib, high = own(r, 2);
+    let vein = Math.min(1, 1.25 * side / far), g: V3 = [0, 0, 0], net = 0.23;
+    if (f > 0) { vein = mix(vein, lineOf(d, side, fp), f); const by = high * (1 - d / (0.4 * far)) * Math.sign(off) * f; g = add(mul(at.u, 0.8 * by), at.v, -0.6 * Math.sign(w) * by); }
+    vein = Math.max(vein, lineOf(y, rib * Math.min(Math.max(1 - x / l, 0.15), 1), fp));
+    const field = Math.max(own(r, 3), 1e-5), ff = seen(field, fp);
+    if (ff > 0) { const k = cells2(x / field, w / field, r.seed), q = sat(k.edge / 0.12); net = mix(net, 1 - q * q * (3 - 2 * q), ff); g = add(add(g, at.u, k.to[0] * high * ff), at.v, k.to[1] * high * ff); }
+    const dead = patches(p, 3 * far, sat(own(r, 5) * c.age * (0.5 + c.own)), fp, r.seed + 1) * (1 - vein), b = bumps(p, r.reliefM, 2 * far, fp, r.seed + 9);
+    return { ...m, share: mix4(mix4(slot(r, 0), slot(r, 1), sat(vein + 0.35 * net * (1 - vein))), slot(r, 2), dead), n: bend(n, add(g, [b[0], b[1], b[2]])), rough: lose(mixRough(r.rough, 0.7, dead), b[3] + (2 - f * f - ff * ff) * 0.2 * high * high), thickM: own(r, 4) };
+  },
+};

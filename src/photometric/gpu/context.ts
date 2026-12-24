@@ -230,7 +230,7 @@ export class GpuContext {
   /** Commands that were already counted as done were not: whatever they were to make must be made again. */
   onForget?: () => void;
   /** The last good picture, to stand in while there is none. */
-  picture?: { show(): void };
+  picture?: { show(cover?: boolean): void };
   /** A frame came back without errors. */
   onGood?: () => void;
   /** Build identity for learned limits; a new build relearns them. */
@@ -510,14 +510,18 @@ export class GpuContext {
     // Refused whole or in one of its pieces, the frame counts as missing: also what later frames count on, such as bricks and maps
     // marked as made. A pass sent alone may have marked some too.
     if (/^(Display frame|Readback|pass ')/.test(where)) this.onForget?.();
-    if (where.startsWith('Display frame')) this.picture?.show();
+    // Also after a pass that was sent alone: those behind it have drawn already, from what an earlier frame left.
+    if (/^(Display frame|pass ')/.test(where)) this.picture?.show(true);
     this.sayStopped();
     if (again) this.onChange();
   }
 
   private sayStopped() {
-    if (this.faults.stopped) this.tell('stopped', `This view cannot be drawn: ${this.faults.stopped.slice(0, 200)}`, () => this.rebuild('asked for'), 'Try again');
+    if (this.faults.stopped) this.tell('stopped', `This view cannot be drawn in full: ${this.faults.stopped.length > 300 ? `${this.faults.stopped.slice(0, 90)} ... ${this.faults.stopped.slice(-200)}` : this.faults.stopped}`, () => this.rebuild('asked for'), 'Try again');
   }
+
+  /** A frame drew nothing, for want of a pass that is left out. */
+  noPicture(pass: string) { this.faults.blank(pass); this.picture?.show(true); this.sayStopped(); }
 
   /** Free memory, first what is only kept to save time, at last quality. */
   private relieve(message: string) {

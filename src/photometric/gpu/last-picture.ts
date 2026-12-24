@@ -95,7 +95,12 @@ export class LastPicture {
     el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';
     this.canvas.after?.(el); this.over = el; this.goodAt = 0;
   }
-  show(): void { this.takenView = ''; if (this.over) return; const c = this.paint(); if (c) this.lay(c); }
+  /** `cover`: what is on the screen is wrong, so without a kept picture it goes dark rather than stay. */
+  show(cover = false): void {
+    this.takenView = ''; if (this.over) return;
+    const c = this.paint(); if (c) return this.lay(c);
+    if (cover && typeof document !== 'undefined') { const dark = document.createElement('div'); this.lay(dark); dark.style.background = '#000'; }
+  }
   hide(): void { this.over?.remove(); this.over = undefined; }
 
   /** A good frame of `view` came back. The stand-in goes once the frame is whole, or shows another view, or after a while. */
