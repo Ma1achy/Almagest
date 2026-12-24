@@ -3,6 +3,8 @@ import type { Control, Value } from './schema';
 import type { SavedView } from './engine';
 import * as say from './say';
 
+/** `sun`: where the light comes from in the picture: right, down, towards the eye. */
+export interface Sign { kind: 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'lava' | 'moon' | 'comet' | 'hole' | 'star' | 'spiral' | 'elliptical' | 'lens' | 'irregular' | 'picture'; ring?: boolean; heat?: string; sun?: [number, number, number]; image?: CanvasImageSource }
 export interface Row {
   id: string; name: string; text?: string;
   /** Where it stands in its range, 0 to 1. */ share?: number;
@@ -18,6 +20,9 @@ export interface Row {
   type?: (text: string) => boolean; typed?: string;
   remove?: () => void;
   picture?: Picture;
+  /** In Find: a word before the name (how far, what it is), and the small picture after it. */ lead?: string; sign?: Sign;
+  /** Said to those who hear the page. */ says?: string;
+  /** The ball of this system that is meant, or a place on the ground: shown in the scene while the line is lit. */ goal?: string; spot?: [lat: number, lon: number];
   /** While several are chosen: whether this one is. */ chosen?: boolean;
   /** A small picture, asked for each time the line is drawn. */ image?: () => CanvasImageSource | undefined;
 }

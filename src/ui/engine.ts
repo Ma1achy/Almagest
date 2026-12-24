@@ -9,7 +9,7 @@ import { setFocalLength, optics } from '../core/optical-zoom';
 import { filmCamera } from '../photometric/film/camera';
 import { galaxyScale } from '../photometric/scene/units';
 import { twoSuns, type BodyScene, type Sphere } from '../photometric/body/scene';
-import { MILKY_WAY_SCENARIO_ID, SUN_POSITION } from '../photometric/milky-way';
+import { MILKY_WAY_SCENARIO_ID, SUN_POSITION, galacticDirection } from '../photometric/milky-way';
 import { ALL_SCENARIOS, type GalaxyScenarioSpec } from '../photometric/presets';
 import { generateSurpriseGalaxy } from '../photometric/surprise';
 import { NO_FLY_INPUT, type RendererSession } from '../session/renderer-session';
@@ -23,6 +23,12 @@ import { USUAL_UNIVERSE, isUniverse, seedOf, universeOf } from '../names/univers
 import { FIRST, STARTING, Universes, fromFile, randomSeed, toFile } from './universes';
 import { UniversePage } from './universe-page';
 import { DatePage } from './date-page';
+import { SearchPage } from './search-page';
+import { Namer } from '../names/name';
+import { isAddress, type GalaxyAt, type Where } from '../names/where';
+import { addressOf } from '../session/universe';
+import type { Look } from '../search/find';
+import type { Sign } from './rows';
 import { ChangesPage } from './changes-page';
 import { chart } from './chart';
 import type { Digicam } from './digicam';
@@ -110,8 +116,13 @@ export class Engine {
   get record(): StarSystem | null { return this.host?.system ?? null; }
   /** Radius of all there is to see of a body, m: a hole's disc is wider than the hole. */
   private wide(b: Sphere) { return this.record && bodyOf(this.record, b.id)?.fed ? b.radiusM * DISC_RG / SHADOW_RG : b.radiusM; }
-  private called(id: string) { return this.record ? bodyOf(this.record, id)?.name ?? id : NAMES[id] ?? id; }
-  private sysName() { const r = this.record; return r ? r.spec.fed ? 'Black hole' : r.bodies[0]!.name === 'Star' || r.bodies[0]!.name === 'Star A' ? 'Star system' : r.bodies[0]!.name + "'s system" : 'Two suns'; }
+  private called(id: string): string { const r = this.record; return !r ? NAMES[id] ?? id : r.spec.fed || `${id}.name` in this.edits ? bodyOf(r, id)?.name ?? id : this.names(r).get(id) ?? bodyOf(r, id)?.name ?? id; }
+  private named: { of: StarSystem | null; seed: number; names: Map<string, string> } = { of: null, seed: -1, names: new Map() };
+  /** The words for every body of the system (names/name.ts), made once. */
+  private names(r: StarSystem) { if (this.named.of !== r || this.named.seed !== this.universe) this.named = { of: r, seed: this.universe, names: new Namer(null, this.universe).bodyNames(this.galaxy(), r.spec, r) }; return this.named.names; }
+  /** The galaxy one is in: its address in the catalogue, or the scene. */
+  private galaxy(): GalaxyAt { const { obs, params, activeScenario } = this.session; return obs.universeSky && obs.universeAt ? addressOf(obs.universeAt) : { scene: activeScenario.id, seed: params.seed }; }
+  private sysName() { const r = this.record; return r ? r.spec.fed ? 'Black hole' : this.called(r.bodies[0]!.id).replace(/ A$/, '') + "'s system" : 'Two suns'; }
   /** The sun that gives a place most light. */
   private sunOf(at: V3): Sphere { const all = this.system!.spheres.filter(s => s.albedo === undefined), light = (s: Sphere) => { const d = add(s.position, at, -1); return s.radiusM ** 2 * s.temperatureK ** 4 / (dot(d, d) || 1); }; return this.sphere('sun a') ?? all.reduce((a, b) => light(b) > light(a) ? b : a); }
   /** The world to go to when none is named: one with a sea, else ground to stand on, else the first. */
@@ -405,6 +416,54 @@ export class Engine {
     if (this.system || this.session.params.mergerActive) return null;
     const c = this.session.camera;
     return this.host?.starAt(c.width / 2, c.height / 2, Math.min(c.width, c.height) / 3) ?? null;
+  }
+  /** Where one is and which stars are at hand, for the search. */
+  surroundings(): Look {
+    const u = this.session.universe, at = [...convert(cameraPlace(this.session.camera, this.frames), this.frames.scene).offset] as V3, v = this.host?.saved, star = v?.star && v.light ? { seed: v.seed, at: v.at, light: v.light, age: v.age, metals: v.metals } : undefined;
+    return { galaxy: this.galaxy(), ...(u?.ready ? { place: u.eye() } : {}), at, unitPc: this.unitM / M_PER_PC, stars: this.held(at), ...(star ? { star } : {}) };
+  }
+  private near4: { key: string; stars: Look['stars'] } = { key: '', stars: [] };
+  private held(at: V3) { const key = at.map(x => x.toPrecision(5)).join() + this.session.paramsEpoch; if (this.near4.key !== key || !this.near4.stars.length) this.near4 = { key, stars: this.host?.stars(at) ?? [] }; return this.near4.stars; }
+  /** Sets out for what the search found. False where there is no way. */
+  goWhere(w: Where): boolean {
+    const s = w.star;
+    if (!s) {
+      if (!isAddress(w.galaxy)) { this.loadScene(w.galaxy.scene); return true; }
+      const u = this.session.universe; if (!u?.ready) return false;
+      if (this.system) { const at = this.scenePose(); this.history.edit(() => { this.leaveAll(); this.noSystem(); this.session.camera.freeZeroGFly = false; this.put(at, this.frames.scene); }); }
+      u.flyTo({ galaxy: w.galaxy }).catch((e: unknown) => { console.error(e); showStatus('That galaxy did not open'); }); this.changed(); return true;
+    }
+    if (this.host?.saved?.star && this.host.saved.seed === s.seed) { this.go(w.body ?? this.record!.bodies[0]!.id); return true; }
+    this.history.edit(() => {
+      const at = this.scenePose(); this.about = null; this.walking = false; this.trip = null;
+      if (this.system) this.noSystem();
+      this.host.open({ seed: s.seed, mass: 1, light: s.light, age: s.age, metals: s.metals, at: s.at, star: true });
+      this.session.camera.freeZeroGFly = true; this.put(at, this.frames.scene);
+    });
+    this.go(w.body && this.sphere(w.body) ? w.body : stars(this.record!).reduce((a, b) => luminosity(b) > luminosity(a) ? b : a).id); return true;
+  }
+  /** The small picture of a ball: what it is made of, lit as it is seen from here. */
+  signOf(id: string): Sign {
+    const b = this.record && bodyOf(this.record, id), s = this.sphere(id)!, r = this.rows();
+    if (b?.kind === 'star' || !b && s.albedo === undefined) return b?.fed ? { kind: 'hole' } : { kind: 'star', heat: s.temperatureK < 3900 ? 'red dwarf' : s.temperatureK > 10000 ? 'blue star' : s.temperatureK > 7300 ? 'white star' : '' };
+    const to = unit(add(this.sunOf(s.position).position, s.position, -1)), back = unit(add(this.here().offset as V3, s.position, -1)), side = unit(cross(r[1], back)), down = cross(back, side);
+    return { kind: !b ? id === 'moon' ? 'moon' : 'sea' : b.kind === 'comet' ? 'comet' : b.make === 'rock' && b.warmth > 1000 ? 'lava' : b.make === 'rock' && b.kind === 'moon' ? 'moon' : b.make as Sign['kind'], ring: !!(b?.ring ?? s.ring), sun: [dot(to, side), dot(to, down), dot(to, back)] };
+  }
+  /** Turns to a place of the sky, degrees of the equator's coordinates of 2000. Only the Milky Way has them. */
+  get hasSky() { return this.session.activeScenario.id === MILKY_WAY_SCENARIO_ID; }
+  turnTo(ra: number, dec: number, name: string) {
+    const D = Math.PI / 180, a = (ra - 192.85948) * D, d = dec * D, p = 27.12825 * D, sb = Math.sin(d) * Math.sin(p) + Math.cos(d) * Math.cos(p) * Math.cos(a);
+    const l = 122.93192 * D - Math.atan2(Math.cos(d) * Math.sin(a), Math.sin(d) * Math.cos(p) - Math.cos(d) * Math.sin(p) * Math.cos(a)), look = galacticDirection(l / D, Math.asin(Math.min(1, Math.max(-1, sb))) / D);
+    if (this.session.camera.mode !== 'fly') this.session.setCameraMode('fly');
+    const at = this.pose().at; this.fly({ at, rows: facing(look, Math.abs(look[2]) > .999 ? [0, 1, 0] : [0, 0, 1]) }, { centre: add(at, look), radius: 0 }, name);
+  }
+  /** Which way a place lies from the eye: right, down, back. */
+  towards(at: V3): V3 { const d = unit(add(at, this.here().offset as V3, -1)), r = this.rows(); return [dot(r[0], d), dot(r[1], d), dot(r[2], d)]; }
+  /** The two lines of the net through a place on the world stood by. */
+  netAt(lat: number, lon: number) {
+    const b = this.system && this.standsBy(), solid = b && this.solid(b.id); if (!b || !solid) return null;
+    const eye = this.here().offset as V3, p = (la: number, lo: number): V3 => { const a = la * Math.PI / 180, o = lo * Math.PI / 180; return add(b.position, convertVector([Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)], solid.ground, this.stage) as V3, b.radiusM); };
+    return { name: this.called(b.id), at: p(lat, lon), lines: [[...Array(121).keys()].map(i => p(lat, i * 3 - 180)), [...Array(61).keys()].map(i => p(i * 3 - 90, lon))], sees: (q: V3) => dot(add(q, b.position, -1), add(eye, q, -1)) > 0 };
   }
   // ---------------------------------------------------------------- the record's numbers
 
@@ -732,6 +791,7 @@ export class Engine {
   /** The universes made on this device. They come with the engine, so that the first screen stays small. */
   shelf = new Universes();
   readonly universes = { first: FIRST, starting: STARTING, seedOf: universeOf, random: randomSeed, toFile, fromFile };
+  searchPage(m: Digicam) { return new SearchPage(m); }
   datePage(m: Digicam) { return new DatePage(m); }
   /** Draws the map (chart.ts). */ readonly chart = chart;
   changesPage(m: Digicam) { return new ChangesPage(m); }

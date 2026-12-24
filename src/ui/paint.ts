@@ -46,6 +46,7 @@ export function paint(d: Dots, m: Digicam): Laid {
       const t = e.time(), w = measure(t.text); d.textEnd(t.text, f.edge, f.top, t.playing ? GREEN : WHITE);
       if (t.kind === 'system') { const z: Zone = { id: 'date', label: 'Date', x: f.edge - w - 4, y: f.top - 5, w: w + 8, h: 17, act: () => m.open('date') }; laid.zones.push(z); laid.areas.push(room(z)); }
     }
+    if (m.page?.id === 'find' && !e.mapped) m.search!.mark(d, e, f);
     if (m.looking) facts(d, e, f, m.further);
   }
   if (e && m.awake) chosen(d, m, e, laid);
@@ -97,8 +98,8 @@ const room = (b: Box): Box => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 1
 function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy } = f, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)), z = laid.zones;
   if (!m.awake) { d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
-  // Over an opened picture and in the map only the present mode stays.
-  const opened = !m.ring && (m.page?.id === 'picture' || m.page?.id === 'share' || !!m.engine?.mapped && !m.page), lit = m.ring || !m.quiet && !opened, e = m.engine;
+  // Over an opened picture, in the map and in Find only the present mode stays.
+  const opened = !m.ring && (m.page?.id === 'picture' || m.page?.id === 'share' || !!m.engine?.mapped && !m.page || m.page?.id === 'find'), lit = m.ring || !m.quiet && !opened, e = m.engine;
   MODES.forEach(([id, name], i) => {
     const k = (i - at + 8) % 8, a = (k / 8) * 2 * Math.PI, x = Math.round(cx + RING * Math.sin(a)), y = Math.round(cy - RING * Math.cos(a)), on = !k;
     const off = !e && id !== 'settings' || id === 'walk' && !!e && !e.system || id === 'time' && !!e && e.time().kind === 'none';
@@ -157,7 +158,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
       const [text, deed] = duty[dir];
       if (text && deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, m.lit === dir ? GREEN : WHITE); d.text(text, x + 8, y, m.lit === dir ? GREEN : WHITE); }, zone: { id: 'line-' + dir, label: text, act: () => m.press(dir) } });
     }
-    if (m.listen?.clash || m.typing || m.page || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
+    if (m.listen?.clash || m.typing || m.page && (m.page.id !== 'find' || m.hand === 'touch') || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
     if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length || m.page?.id === 'picture') { const c = m.page.chosen; bits.push(key('save', 'Save')); if (m.page.id === 'places') bits.push(key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
@@ -181,7 +182,7 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   // The settings, places and Find say what they are by themselves; a thing that is changed is named.
   if (!['settings', 'places', 'find', 'picture', 'share', 'date'].includes(p.id)) d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
   const subs = m.subs(), bars: Walked[] = laid.bars = [];
-  if (tabs.length) bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), f.top - 20, 'tab', f, most, z, (by, to) => m.tab(by, to)));
+  if (tabs.length) bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), f.top - 20, 'tab', f, most, z, (by, to) => m.tab(by, to), p.id === 'find' && !!p.q));
   let top = f.top;
   if (subs.length) { bars.push(tabRow(d, subs, p.sub ?? 0, p.row === -1, top, 'sub', f, most, z, (by, to) => m.sub(by, to))); top += 20; }
   if (p.id === 'find') { field(d, f, top, most, p.q ?? '', 'Name, place, seed or setting', z, 'find-field', () => {}); top += 24; }
@@ -202,13 +203,14 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const column = p.id === 'edit' || p.id === 'body' ? null : f.right - Math.min(Math.max(0, ...rows.map(wide)), Math.max(most - names - 10, Math.round(most * .4)));
   for (let i = p.top; i < Math.min(n, p.top + fits); i++) {
     const r = rows[i]!, y = top + (i - p.top) * ROW;
+    if (r.sign || r.spot) { m.search!.line(d, r, i, y, left, f, z); continue; }
     row(d, m, r, i, y, r.chosen === undefined ? end : end - 15, left, f.right, z, column);
     // A box to switch it.
     if (r.chosen !== undefined) { const c = r.chosen ? GREEN : WHITE, x = f.right - 9; d.frame(x, y - 1, 9, 9, c); if (r.chosen) { d.line(x + 2, y + 3, x + 3, y + 5, c); d.line(x + 4, y + 4, x + 6, y + 1, c); } z.push({ id: 'box-' + r.id, label: r.name + (r.chosen ? ', off' : ', on'), x: x - 3, y: y - 5, w: 15, h: ROW - 1, on: r.chosen, act: () => { m.choose(i); m.press('set'); } }); }
   }
 }
 /** One row of tabs. Where it stands, and how a wheel over it walks it. */
-function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, id: string, f: Frame, most: number, z: Zone[], go: (by: number, to?: number) => void): Walked {
+function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, id: string, f: Frame, most: number, z: Zone[], go: (by: number, to?: number) => void, none = false): Walked {
   const gap = 11, w = tabs.map(t => measure(t));
   // As many as fit, the present one among them.
   let a = now, b = now, total = w[a]!;
@@ -218,20 +220,19 @@ function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, i
   if (a > 0) { d.icon('tri-left', x - 10, y + 1, GREY); z.push({ id: id + 's-back', label: 'Tab before', x: x - 18, y: y - 5, w: 14, h: 17, act: () => go(-1) }); }
   for (let i = a; i <= b; i++) {
     const on = i === now;
-    if (on && lit) { d.rect(x - 3, y - 2, w[i]! + 6, 12, WHITE); d.text(tabs[i]!, x, y, BLACK); } else { d.text(tabs[i]!, x, y); if (on) d.rect(x - 1, y + 10, w[i]! + 2, 1, WHITE); }
+    if (on && lit) { d.rect(x - 3, y - 2, w[i]! + 6, 12, WHITE); d.text(tabs[i]!, x, y, BLACK); } else { d.text(tabs[i]!, x, y); if (on && !none) d.rect(x - 1, y + 10, w[i]! + 2, 1, WHITE); }
     z.push({ id: id + '-' + tabs[i], label: tabs[i]!, x: x - 4, y: y - 5, w: w[i]! + 8, h: 17, on, act: () => go(0, i) });
     x += w[i]! + gap;
   }
   return { x: f.right - most, y: y - 6, w: most + 8, h: 18, walk: by => { if (now + by >= 0 && now + by < tabs.length) go(by); } };
 }
 function field(d: Dots, f: Frame, y: number, most: number, text: string, hint: string, z: Zone[], id: string, act: () => void) {
-  const w = Math.min(most, 170), x = f.right - w;
+  const w = Math.min(most, 170, Math.max(112, measure(text) + 12)), x = f.right - w;
   d.rect(x, y + 11, w, 1, WHITE);
   let shown = text;
   while (measure(shown) > w - 14) shown = shown.slice(1);
   const end = text ? d.text(shown, x + 2, y) : x + 2;
-  d.rect(end + 1, y - 1, 1, 10, GREEN);
-  if (!text) d.text(fit(hint, w - 10), x + 7, y, DIM);
+  d.rect(end + 2, y - 1, 4, 9, GREEN);
   z.push({ id, label: 'Find', x, y: y - 5, w, h: 18, act, field: { text, hint } });
 }
 function row(d: Dots, m: Digicam, r: Row, i: number, y: number, end: number, left: number, right: number, z: Zone[], column: number | null) {
