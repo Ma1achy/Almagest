@@ -193,7 +193,9 @@ try {
     const reached = n => drawn.has(n) || !passes.made.includes(n) && entries.has(entry(n));
     const unmade = Object.keys(known).filter(n => !file(n) && !passes.made.includes(n) && !reached(n));
     list('Never made by the views here', unmade);
-    for (const n of Object.keys(known)) if (file(n) ? !never.some(x => x === n || (n.endsWith('/') && x.startsWith(n))) : reached(n)) { failed++; console.log(`  FAULT ${n} is reached now: take it off compile-wgsl-known.json`); }
+    // With whole bodies (FULL=1) the slow ones do run: their reasons are for the ordinary check and stay.
+    const slow = n => process.env.FULL === '1' && known[n].startsWith('too slow here');
+    for (const n of Object.keys(known)) if (slow(n)) continue; else if (file(n) ? !never.some(x => x === n || (n.endsWith('/') && x.startsWith(n))) : reached(n)) { failed++; console.log(`  FAULT ${n} is reached now: take it off compile-wgsl-known.json`); }
   }
   if (whole) console.log(`${mods.length} modules compiled, ${failed} faults.`);
 } finally { await browser.close(); await server.close(); }
