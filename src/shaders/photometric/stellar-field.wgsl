@@ -23,7 +23,7 @@ fn arms(xy: vec2f, depths: vec2f) -> vec2f {
   return mix(vec2f(1.), vec2f(ridge/ARM_MEAN), min(1., n) * depths * smoothstep(.7*start, start+.22, r));
 }
 
-// #light-layers begin
+// #light-layers begin amounts
 // The light one ray carries: three bands per filter layer. One layer here;
 // light-layers.ts writes this block for a march that carries several.
 alias Light = vec3f;

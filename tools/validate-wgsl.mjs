@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslReflect, WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { transformSync } from 'esbuild';
+import { buildSync } from 'esbuild';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// Not every Node loads TypeScript by itself. This file imports nothing, so it can be translated alone.
-const { withCarried } = await import('data:text/javascript,' + encodeURIComponent(transformSync(
-  fs.readFileSync(path.resolve(__dirname, '../src/photometric/volume/carried-wgsl.ts'), 'utf8'), { loader: 'ts' }).code));
+// Not every Node loads TypeScript by itself: this one is translated first, with what it imports.
+const { withCarried } = await import('data:text/javascript,' + encodeURIComponent(buildSync({
+  entryPoints: [path.resolve(__dirname, '../src/photometric/volume/carried-wgsl.ts')], bundle: true, write: false, format: 'esm' }).outputFiles[0].text));
 const shadersRoot = path.resolve(__dirname, '../src/shaders');
 const words = JSON.parse(fs.readFileSync(new URL('./wgsl-words.json', import.meta.url), 'utf8'));
 const reserved = new Set([...words.reserved, ...words.legacy]);

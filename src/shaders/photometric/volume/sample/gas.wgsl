@@ -113,6 +113,7 @@ fn vt_heights(pl: vec3f) -> VtHeights {
 }
 
 struct VtGasAndHeights { gd: VtGasDirect, hs: VtHeights }
+// #wraps gas
 fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights {
   var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0, 0.0);
   let r0 = vt_sys_row + VT_SYS_COMP;
