@@ -21,3 +21,7 @@ it('leads back to where and when one was', () => {
   const { m, row, now, run, engine } = begun(), was = now(); row('year').step!(100); expect(now()).not.toBe(was); m.tab(0, 1); expect(m.rows()[0]).toMatchObject({ name: 'Now', text: '31 Jan 2126 16:17' }); expect(m.rows()[1]!.text).toBe('31 Jan 2026 16:17'); expect(m.rows()).toHaveLength(2);
   m.rows()[1]!.run!(); run(5); expect(now()).toBe(was); expect(engine.system).toBeTruthy(); expect(m.dates!.been).toHaveLength(2);
 });
+it('takes the last day for a typed one that the month does not have, and carries on when it is stepped past', () => {
+  const { row, now } = begun(Date.UTC(2026, 3, 12, 8)); expect(row('day').type!('31')).toBe(true); expect(now()).toBe('2026-04-30T08:00:00'); row('day').step!(1); expect(now()).toBe('2026-05-01T08:00:00');
+  const leap = begun(Date.UTC(2028, 1, 3)); leap.row('day').type!('30'); expect(leap.now()).toBe('2028-02-29T00:00:00');
+});
