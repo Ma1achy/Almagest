@@ -17,6 +17,8 @@ export const MATTER: Readonly<Record<typeof STUFF[number], MaterialRow>> = {
   cell: of(0.06, ['solar cell', 1]), amber: of(0.3, ['amber film', 1]), cooler: of(0.35, ['zinc paint', 1]), hot: of(0.6, ['carbon', 1]), dark: of(0.5, ['carbon', 1]), rubber: of(0.6, ['grey rubber', 1]),
   glass: of(0.02, ['window glass', 1]), yellow: of(0.4, ['yellow paint', 1]), bell: of(0.3, ['steel', 0.7], ['carbon', 0.3]), niobium: of(0.42, ['steel', 0.2], ['carbon', 0.8]),
 };
+/** Lamps in rooms where people live, K. */
+export const ROOM_K = 2700;
 /** For a kind's row: a field for each material, and what goes into them. */
 export const STUFF_ROW = Object.fromEntries(STUFF.map(s => [s, 'material'])) as Record<typeof STUFF[number], 'material'>;
 /** `K_stuff(row, number)`: the material of a number. `name`: the kind's name in the shader. */
