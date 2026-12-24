@@ -5,7 +5,8 @@ import { ORDER, PLACES, partsKey, readyFor, withParts, type Place } from '../../
 import { holePart } from '../../src/photometric/body/hole/layer';
 import { ringPart } from '../../src/photometric/body/ring';
 import { starPart } from '../../src/photometric/body/star';
-import { livingStandIn, mixes, parts } from './engine/trace-parts';
+import { livingPart } from '../../src/photometric/body/living/compose';
+import { mixes, parts } from './engine/trace-parts';
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 describe('optional parts of the body trace', () => {
@@ -15,10 +16,10 @@ describe('optional parts of the body trace', () => {
     for (const code of Object.values(mixes())) expect(code).not.toContain('#place');
   });
   it('stand in one written order, however they are asked', () => {
-    const a = bodyTraceCode([ringPart, starPart, holePart, livingStandIn]), b = bodyTraceCode([livingStandIn, starPart, ringPart, holePart]);
+    const a = bodyTraceCode([ringPart, starPart, holePart, livingPart]), b = bodyTraceCode([livingPart, starPart, ringPart, holePart]);
     expect(a).toBe(b); expect(partsKey(parts)).toBe(ORDER.join('+'));
     const body = a.slice(a.indexOf('fn body_trace(')), at = (s: string) => { const i = body.indexOf(s); expect(i, s).toBeGreaterThan(0); return i; };
-    const order = ['rings_meet(', 'rings_upto(ring_limit', 'hole_look(', 'living_stand_in.x', 'b.land > 0.5 && r_px', "The ramp's own width", 'rings_upto(1e37'].map(at);
+    const order = ['rings_meet(', 'rings_upto(ring_limit', 'hole_look(', 'let alive = life(', 'b.land > 0.5 && r_px', "The ramp's own width", 'rings_upto(1e37'].map(at);
     expect(order).toEqual([...order].sort((x, y) => x - y));
   });
   it('have one light: the bare one is called by it alone, and once for each mix', () => {

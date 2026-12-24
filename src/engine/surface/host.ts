@@ -17,7 +17,6 @@ import { FramesNow, seen, type Seen } from '../items';
 import type { JobSource, Jobs } from '../jobs';
 import type { AnyKind, Made } from '../kind';
 import { MatterTable } from '../matter/table';
-import type { V3 } from '../matter/types';
 import { cellLevel, placing, settingsOf, type NearGround } from '../place';
 import type { Things } from '../things';
 import { carriedWords } from '../light/carried';
@@ -226,8 +225,7 @@ export class ItemHost {
 
   /** The air's tables as the spheres have them (body/pass.ts): that buffer is not lent out. */
   private writeAir(f: BodyFrame, bands: Bands, bandsKey: string): void {
-    const d = this.device, row = f.order.findIndex(s => s.air), s = f.order[row], mean = s && this.body.land.mean(s.id, bands);
-    const ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as unknown as V3, key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, ground]) + bandsKey : 'none';
+    const d = this.device, { row, s, ground } = this.body.airy(f, bands), key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, ground]) + bandsKey : 'none';
     this.air ??= d.createBuffer({ label: 'items, air', size: AIR_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     if (key !== this.airOf) {
       // The spheres were written before, in the same picture: their tables are there. If ever not, the last ones stay until they are.

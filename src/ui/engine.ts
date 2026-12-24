@@ -26,6 +26,7 @@ import type { ViewerHistory } from './history';
 import * as say from './say';
 import { JETS, PLACES, type Place } from './places';
 import { seededJets } from '../photometric/volume/flow';
+import { SYSTEMS, systemOf } from '../photometric/body/living/scenes';
 import { nextFlare } from '../photometric/body/star';
 import { DISC_RG, SHADOW_RG } from '../universe/systems/hole';
 import { add, cross, dot, facing, flight, len, round, turned, unit, type Flight, type Pose, type Rows, type V3 } from './travel';
@@ -38,7 +39,7 @@ export const RATES = [1, 60, 600, 3600, 21600, 86400] as const;
 
 export interface Target { id: string; name: string; kind: string; /** m */ distance: number; /** Dots of the camera's picture, or null out of sight. */ at: [number, number] | null }
 export interface Taken { file: Blob; view: SavedView; eye: V3 }
-export interface SavedView { hash: string; system?: 'two-suns' | SavedSystem; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; /** Id of the ball turned about. */ about?: string; name: string; when: number }
+export interface SavedView { hash: string; system?: string | SavedSystem; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; /** Id of the ball turned about. */ about?: string; name: string; when: number }
 export interface Time { kind: 'none' | 'system' | 'merger'; text: string; playing: boolean; rate: string }
 
 const NAMES: Record<string, string> = { 'sun a': 'Sun A', 'sun b': 'Sun B', world: 'World', moon: 'Moon' };
@@ -73,6 +74,8 @@ export class Engine {
   readonly places: readonly { id: string; name: string; kind: string }[] = [...PLACES, JETS];
   /** Set out as soon as the galaxy's young clusters are known. */
   private toJet = false;
+  /** Star systems that can be opened by name. */
+  readonly systems = SYSTEMS;
   readonly nameOf = sceneName;
   /** What the present bands leave out, in words. */
   missing() { return missingLight(this.session); }
@@ -110,10 +113,10 @@ export class Engine {
   private noSystem() { if (this.host?.system) this.host.close(); else this.session.setBodies(null); }
   /** Puts a system from a link or a list in the scene, at the clock's time. */
   private openSystem(x: unknown) {
-    const own = x === 'two-suns' ? null : readSystem(x);
+    const named = systemOf(x), own = named ? null : readSystem(x);
     if (own) { this.host.open(own); return; }
     if (this.host?.system) this.host.close();
-    this.session.setBodies(x === 'two-suns' ? { ...twoSuns(), time: this.session.clock.now } : null);
+    this.session.setBodies(named && { ...named, time: this.session.clock.now });
   }
   /** m in a unit of the scene. */
   get unitM() { return galaxyScale(this.session.params) * 1000 * M_PER_PC; }
@@ -250,13 +253,13 @@ export class Engine {
 
   private leaveAll() { this.toJet = false; this.glide = this.yaw = this.pitch = 0; this.trip = null; this.walking = false; this.about = null; this.playing = false; this.mapped = false; this.home = null; }
   loadScene(id: string) {
-    const own = /^system:(\d{1,15})$/.exec(id), place = PLACES.find(p => p.id === id), now = id === JETS.id ? JETS.galaxy : id === 'two-suns' || own || place ? MILKY_WAY_SCENARIO_ID : id;
+    const own = /^system:(\d{1,15})$/.exec(id), place = PLACES.find(p => p.id === id), now = id === JETS.id ? JETS.galaxy : systemOf(id) || own || place ? MILKY_WAY_SCENARIO_ID : id;
     this.history.edit(() => {
       this.leaveAll();
       this.noSystem();
       this.session.applyPreset(now);
       this.made = null;
-      if (id === 'two-suns') this.enterSystem();
+      if (systemOf(id)) this.enterSystem(id);
       if (place) this.enterPlace(place);
       if (id === JETS.id) { this.session.setParams({ jets: JETS.count }); this.toJet = true; }
       if (own) this.enterSystem({ seed: Number(own[1]), mass: 1, age: 4.6, metals: 0, at: this.besideSun() });
@@ -266,8 +269,8 @@ export class Engine {
   }
   /** A place some parsecs from the Sun, where the galaxy's night sky is known. */
   private besideSun(): V3 { return [SUN_POSITION[0] + 4e-4, SUN_POSITION[1] - 3e-4, SUN_POSITION[2] + 1e-4]; }
-  private enterSystem(own?: SavedSystem) {
-    this.openSystem(own ?? 'two-suns');
+  private enterSystem(own: string | SavedSystem) {
+    this.openSystem(own);
     this.session.camera.freeZeroGFly = true;
     const w = this.sphere(this.world)!;
     this.put(this.near2(w, 3.2, 40));
@@ -681,7 +684,7 @@ export class Engine {
 
   // ---------------------------------------------------------------- pictures
 
-  private savedSystem(): 'two-suns' | SavedSystem { return this.host?.saved ?? 'two-suns'; }
+  private savedSystem(): string | SavedSystem { return this.host?.saved ?? this.system?.frame.id ?? 'two-suns'; }
   saved(name = this.name()): SavedView {
     const p = this.system ? cameraPlace(this.session.camera, this.frames) : null;
     return { hash: this.history.hash(), moment: String(this.session.clock.now), name, when: Date.now(), ...(this.system ? { system: this.savedSystem(), place: { frame: p!.frame.id, offset: [...p!.offset] as V3 }, walking: this.walking, ...(this.about ? { about: this.about.id } : {}) } : {}) };

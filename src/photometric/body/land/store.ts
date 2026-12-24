@@ -15,7 +15,9 @@ import { COLUMNS, LOOSE, ROCK, ROWS, STEFAN, groundHeatSteps, sendsOf, type Soil
 import { Kept } from '../kept';
 import { unit } from './noise';
 import { shareOf, type Page } from './page';
-import { BOTTOM_M, DRY, TOP_M } from './relief';
+import { livingHeat } from '../living/heat';
+import { DROWNED_KM, wetGround, type Planet } from '../living/record';
+import { BOTTOM_M, DRY, TOP_M, listOf } from './relief';
 import { SUBSTANCES, reflectance, sentBack } from './spectra';
 import { BALLS, PageTable, type PageName } from './table';
 import type { PageJob } from './worker';
@@ -159,7 +161,7 @@ export class LandStore {
       if (old) { old.sphere = sphere; return; }
       let row = 0;
       while (this.grounds.some(g => g.row === row)) row++;
-      this.grounds.push({ sphere, key: keys[n]!, row, faces: 0, sum: new Float64Array(DRY.length), heat: null, heatKey: '', f32: new Float32Array(BODY), before: null });
+      this.grounds.push({ sphere, key: keys[n]!, row, faces: 0, sum: new Float64Array(listOf(sphere.land!).length), heat: null, heatKey: '', f32: new Float32Array(BODY), before: null });
     });
     // Asked for by a sphere that is gone, whose row another may have now.
     this.queue = []; this.early = []; this.asked.clear(); this.failed.clear();
@@ -276,7 +278,7 @@ export class LandStore {
     this.queue = missing.filter(r => !early.has(text(r.name)) && !this.asked.has(text(r.name))).sort((a, b) => a.when - b.when || a.name.level - b.name.level).map(r => r.name);
   }
   /** What says which pages of a ground are read, besides the view: the same for the picture and for the width at rest. */
-  private heightsOf(_: Ground): Heights { return this.heights; }
+  private heightsOf(g: Ground): Heights { return wetGround(g.sphere.land!) ? { ...this.heights, drowned: DROWNED_KM } : this.heights; }
   private readonly heights: Heights;
   /**
    * The narrowest texels of a fixed row of widths whose pages fit: the same whatever was drawn before. It goes on from the width it had, a step
@@ -391,15 +393,15 @@ export class LandStore {
     const g = this.of(id);
     if (!g || g.faces < 6) return null;
     const all = g.sum.reduce((a, b) => a + b, 0);
-    return [0, 1, 2].map(c => DRY.reduce((a, name, n) => a + g.sum[n]! / all * inBand(bands, c, um => reflectance(name, um)), 0)) as V3;
+    return [0, 1, 2].map(c => listOf(g.sphere.land!).reduce((a, name, n) => a + g.sum[n]! / all * inBand(bands, c, um => reflectance(name, um)), 0)) as V3;
   }
 
   /** What a whole sphere sends out by its heat at every place, its soils mixed as on all of it; `name` says when it is another. */
   glow(id: string, bands: Bands): { name: string; map: () => Float32Array<ArrayBuffer> } | null {
     const g = this.of(id), heat = g?.heat;
     if (!g || g.faces < 6 || !heat) return null;
-    const all = g.sum.reduce((a, b) => a + b, 0), share = DRY.map((_, n) => Math.round(g.sum[n]! / all * 50) / 50);
-    return { name: g.heatKey + share, map: () => glowMap(heat, DRY.map((n, k) => ({ share: share[k]!, sent: um => reflectance(n, um) })), bands) };
+    const all = g.sum.reduce((a, b) => a + b, 0), rows = listOf(g.sphere.land!), share = rows.map((_, n) => Math.round(g.sum[n]! / all * 50) / 50);
+    return { name: g.heatKey + share, map: () => glowMap(heat, rows.map((n, k) => ({ share: share[k]!, sent: um => reflectance(n, um) })), bands) };
   }
 
   /** Before the frame's spheres are laid out: which grounds are there is known after it. */
@@ -410,14 +412,16 @@ export class LandStore {
     const suns = f.sourceRow.map(r => f.order[r]!), d = this.shared;
     d[0] = this.table.now;
     new Uint32Array(d.buffer)[1] = this.table.entries.length - 1;
-    DRY.forEach((name, n) => {
+    // Living ground has two rows more, after the dry world's.
+    const list = this.grounds.map(g => listOf(g.sphere.land!)).reduce((a, b) => b.length > a.length ? b : a, DRY as ReturnType<typeof listOf>);
+    list.forEach((name, n) => {
       const sent = [0, 1, 2].map(c => inBand(bands, c, um => reflectance(name, um)));
       d.set([...sent, SUBSTANCES[name].rock ? ROCK : LOOSE, ...suns.slice(0, SUNS).map(x => 1 - sentBack(name, x.temperatureK))], 4 + SOIL * n);
     });
-    const colours = JSON.stringify(bands), fresh = this.glowKey !== colours;
+    const colours = JSON.stringify(bands) + (list.length > DRY.length ? list.length : ''), fresh = this.glowKey !== colours;
     if (fresh) {
       this.glowKey = colours;
-      DRY.forEach((name, n) => { for (let k = 0; k < GLOWS; k++) {
+      list.forEach((name, n) => { for (let k = 0; k < GLOWS; k++) {
         const T = COLDEST * (HOTTEST / COLDEST) ** (k / (GLOWS - 1)), o = GLOW_AT + 4 * (n * GLOWS + k);
         // The share sent out goes with each wavelength's own light, and only then is the mean of the band taken.
         for (let c = 0; c < 3; c++) d[o + c] = Math.max(-80, Math.log(bands.channels[c]!.reduce((a, [um, w]) => a + w * (1 - reflectance(name, um / (1 + bands.z))) * radiance(T, um, bands.z), 0)));
@@ -442,10 +446,10 @@ export class LandStore {
     suns.slice(0, SUNS).forEach((x, q) => { d[WATTS + 4 * q] = STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[8 * q + 1]!, 1e-30); });
     cellsOf(n, d.subarray(FACES, HEAT_AT));
     // Heat moves with the suns' heights and distances only: the columns count from the first one.
-    const key = heatKey(day, suns), warmed = key !== g.heatKey;
+    const planet = s.land!.planet, key = heatKey(day, suns, planet), warmed = key !== g.heatKey;
     if (warmed) {
       g.heatKey = key;
-      const heat = g.heat = HEATS.get(key, () => heatOf(day, suns)), kinds = DRY.length;
+      const heat = g.heat = HEATS.get(key, () => heatOf(day, suns, planet)), kinds = listOf(s.land!).length;
       for (let at = 0; at < ROWS * COLUMNS; at++) for (let n = 0; n < kinds; n++) d[HEAT_AT + at * SOILS + n] = heat[at * kinds + n]!;
     }
     this.device.queue.writeBuffer(this.data, 4 * (SHARED + g.row * BODY), d, 0, warmed ? BODY : HEAT_AT);
@@ -458,21 +462,22 @@ export class LandStore {
   }
 }
 
-// The heat of every dry soil under these suns: the same for all grounds that have them.
+// The heat of every soil under these suns: the same for all dry grounds that have them, and one for each living planet, whose air decides.
 const HEATS = new Kept<Float32Array>(), SENDS = new Map<string, Float64Array>();
-const heatKey = (day: Day, suns: readonly Sphere[]) => JSON.stringify([day.suns, day.spin, suns.map(x => x.temperatureK)]);
-function* heatOf(day: Day, suns: readonly Sphere[]): Generator<void, Float32Array> {
+const heatKey = (day: Day, suns: readonly Sphere[], planet?: Planet) => JSON.stringify([day.suns, day.spin, suns.map(x => x.temperatureK), ...planet ? [planet] : []]);
+function* heatOf(day: Day, suns: readonly Sphere[], planet?: Planet): Generator<void, Float32Array> {
   const soils: Soil[] = [];
-  for (const name of DRY) {
+  for (const name of listOf({ planet })) {
     const emits = (T: number) => 1 - sentBack(name, T);
     let sends = SENDS.get(name);
     if (!sends) { SENDS.set(name, sends = sendsOf(emits)); yield; }
     soils.push({ inertia: SUBSTANCES[name].rock ? ROCK : LOOSE, takes: suns.map(x => 1 - sentBack(name, x.temperatureK)), emits, sends });
   }
+  if (planet) return livingHeat(planet, day.spin, soils);
   return yield* groundHeatSteps(day.suns, day.spin, soils);
 }
 /** Ahead of the first picture of a ground, in slices. */
-export const heatSoon = (day: Day, suns: readonly Sphere[]) => HEATS.soon(heatKey(day, suns), () => heatOf(day, suns));
+export const heatSoon = (day: Day, suns: readonly Sphere[], planet?: Planet) => HEATS.soon(heatKey(day, suns, planet), () => heatOf(day, suns, planet));
 
 /** Mean over a channel's wavelengths, where the ground is: before the shift to the red. */
 const inBand = (b: Bands, c: number, f: (um: number) => number) => {

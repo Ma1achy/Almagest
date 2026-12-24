@@ -1,4 +1,6 @@
 import type { Bands, BodyFrame } from './frame';
+import type { CameraState, FlightFrames } from '../../core/camera';
+import type { V3 } from './light';
 import type { BodyScene } from './scene';
 import type { SkyReader } from './hole/layer';
 
@@ -34,15 +36,21 @@ export interface TracePart {
   /** Lines for a place. Where two parts stand in one place, they do so in the order of ORDER. */
   at: Partial<Record<Place, string>>;
 }
+/** The tables of the air in the picture (air.ts, airOver), what they were made from, and the ground's colour in them. */
+export interface AirNow { tables: Float32Array; key: string; ground: V3 }
 /** A part's own buffers and textures. */
 export interface PartLayer {
   readonly part: TracePart;
   wanted(scene: BodyScene): boolean;
   /** Before each picture that draws it. True: its entries are others than before and must be bound again. */
-  write(f: BodyFrame, bands: Bands, scene: BodyScene): boolean | void;
+  write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { camera: CameraState; frames: FlightFrames }, air: AirNow): boolean | void;
   entries(): GPUBindGroupEntry[];
   /** Passes of its own before the trace; `between` lets the work sent so far go. */
   encode?(enc: GPUCommandEncoder, between?: () => void): void;
+  /** Bind groups 2 and on, for a trace that holds it; one part at most has them. */
+  groups?(pipe: GPUComputePipeline): GPUBindGroup[];
+  /** Strips the picture is cut into while it is drawn, where the usual ones would be too much work each. */
+  readonly cutInto?: number;
   /** Something it draws with is still being made. */
   readonly waits?: boolean;
   /** A sky to read by direction, for a part that bends rays. */

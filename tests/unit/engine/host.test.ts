@@ -42,7 +42,7 @@ function stage(dist: number, size: [number, number] = [640, 400]) {
 }
 const own = { width: 640, height: 400, createView: () => ({}) };
 function host(s: ReturnType<typeof stage>, crew?: Crew) {
-  const g = device(), things = new Things(), body = { scene: s.scene, frame: s.frame, light: { ...own }, through: { ...own }, dist: { ...own }, land: { mean: () => null } } as any;
+  const g = device(), things = new Things(), body = { scene: s.scene, frame: s.frame, light: { ...own }, through: { ...own }, dist: { ...own }, land: { mean: () => null }, airy: (f: any) => { const row = f.order.findIndex((x: any) => x.air), b = f.order[row]; return { row, s: b, ground: [0, 1, 2].map(() => b?.albedo ?? 0) }; } } as any;
   let calls = 0;
   const h = new ItemHost(g.dev, body, things, { kinds: KINDS, jobs: () => { calls++; return new Jobs(crew ?? { size: 1, run: async (_k, _j, d) => template.jobs!.fine!.run(d as never) as Made, stop() {} }); }, onReady: () => {}, leftOut: () => left });
   let left = false;
