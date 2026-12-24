@@ -11,7 +11,8 @@
     "noUnusedParameters": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": { "@engine/*": ["./src/*"] }
   },
   "include": ["src", "tests", "tools/export-splat-scene.ts"]
 }

@@ -218,6 +218,7 @@ export async function boot(): Promise<void> {
   for (const node of [performancePanel, panel]) watch.observe(node, {attributes: true, attributeFilter: ['hidden']});
   watch.observe(viewportRoot, {attributes: true, attributeFilter: ['class']});
   syncProfiling();
+  if (new URLSearchParams(location.search).get('measure') === 'live') void import('../measure/live').then(({startLive}) => startLive(() => renderer.device));
 
   let lastFrameTime = performance.now();
   const tick = (now: number): void => {
