@@ -42,6 +42,7 @@ const KS_FAR_W: f32 = 1.1512925;
 // would be exp(KS_FAR_W), 3.2 times that). Continuous in the column. Read once
 // a node: a stale value only keeps noise longer.
 fn ks_fade(tile_id: u32) -> vec2f {
+  // #place noise_fade
   let l = min(occ_k * m_tau / KS_FAR_W, f32(KS_FADE - 1u));
   let i = u32(l);
   let b = 773u * band.z + tile_id * KS_FADE;
@@ -81,25 +82,18 @@ struct KsGeom {
 }
 
 fn ks_ray_geom_basic(gid: vec2<u32>) -> KsGeom {
-  let focal = obs.reserved0.y;
   let jit = dv_jitter(gid);
-  let xp = f32(gid.x) * 2.0 + 2.0 * jit.y;
-  let yp = f32(gid.y) * 2.0 + 2.0 * jit.z;
-  let d_v = vec3f((xp - obs.cam_r0.w) / focal, (yp - obs.cam_r1.w) / focal, -1.0);
-  let d_len = length(d_v);
-  // #flow fl_d = d_v.xy;
-  let dir = vec3f(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
+  let ray = pixel_ray(vec2f(gid) * 2.0 + 2.0 * jit.yz);
+  // #flow fl_d = ray.slope;
   let shift = obs.screen_cfg.z;
-  let o_v = vec3f(d_v.xy * shift, 0.0);
-  let eye = vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
   let near = obs.reserved0.z - shift;
   let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
   let k_term = dv_termination_rate(l_ext_least(), column);
   let term_tau = dv_termination_tau();
   let stars_on = !(column || clips[0].spheroid.w > 0. || (obs.counts_pad.z == 1u && obs.counts_pad.w == 6u));
-  let pix = 2.0 / focal;
-  let fp_rate = d_len * pix;
-  return KsGeom(eye, dir, d_len, jit.x, near, shift * fp_rate, fp_rate, stars_on, k_term, term_tau);
+  let pix = 2.0 / obs.reserved0.y;
+  let fp_rate = ray.d_len * pix;
+  return KsGeom(ray.eye, ray.dir, ray.d_len, jit.x, near, shift * fp_rate, fp_rate, stars_on, k_term, term_tau);
 }
 
 fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
@@ -254,8 +248,7 @@ fn ks_interval(tile_wg: u32, li: u32, a: f32, b: f32, dtau: f32, add: Light, tm:
 
 fn ks_hidden(gid: vec2<u32>) -> bool {
   if (u_acc.hidden[0].w <= 0.0) { return false; }
-  let v = vec3f((f32(gid.x) * 2.0 + 1.0 - obs.cam_r0.w) / obs.reserved0.y, (f32(gid.y) * 2.0 + 1.0 - obs.cam_r1.w) / obs.reserved0.y, -1.0);
-  let d = normalize(vec3f(dot(obs.inv_cam_r0.xyz, v), dot(obs.inv_cam_r1.xyz, v), dot(obs.inv_cam_r2.xyz, v)));
+  let d = normalize(pixel_ray(vec2f(gid) * 2.0 + 1.0).dir);
   let b = u_acc.hidden[1];
   return dot(d, u_acc.hidden[0].xyz) > u_acc.hidden[0].w || (b.w > 0.0 && dot(d, b.xyz) > b.w);
 }

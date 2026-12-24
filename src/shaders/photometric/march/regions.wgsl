@@ -55,12 +55,10 @@ fn dv_region(t: f32) {
 const DV_NEAR: u32 = 256u;
 var<workgroup> dv_near_n: atomic<u32>;
 var<workgroup> dv_near_row: array<u32, 256>;
-struct DvRay { eye: vec3f, dir: vec3f, d_len: f32 }
-fn dv_cell_ray(xy: vec2f) -> DvRay {
-  let d_v = vec3f((2.0 * xy * u_acc.cell.x - vec2f(obs.cam_r0.w, obs.cam_r1.w)) / obs.reserved0.y, -1.0);
-  let o_v = vec3f(d_v.xy * obs.screen_cfg.z, 0.0);
-  return DvRay(u_acc.at.xyz + vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v)),
-    vec3f(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v)), length(d_v));
+fn dv_cell_ray(xy: vec2f) -> PixelRay {
+  var ray = pixel_ray(2.0 * xy * u_acc.cell.x);
+  ray.eye = u_acc.at.xyz + ray.eye;
+  return ray;
 }
 @compute @workgroup_size(8, 8, 1)
 fn region_froxel(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) li: u32) {

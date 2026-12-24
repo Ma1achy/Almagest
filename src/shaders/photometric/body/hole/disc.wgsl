@@ -98,6 +98,6 @@ fn hole_disc_most(row: u32, mid: vec3f, half: vec3f) -> vec2f {
 // azimuth + shear ln r; four times that along them. Longer ones step over whole strands, and the picture turns sandy
 const HD_FLAT = 0.017;   // strands lie .015 to .03 apart in ln r; at .05 they showed as stripes from a low angle
 fn hole_disc_stride(row: u32, w: Way, fp: f32) -> f32 {
-  let h = hole_disc_head(row); let r = length(w.p); let lr = log(max(length(w.p.xy), h.edge)); let H = exp(hd_row(row, h, lr).h); let slant = abs(w.d.z) + abs(dot(w.d, w.p)) / r * H / r; let Rc = max(length(w.p.xy), h.edge); let out = dot(w.p.xy, w.d.xy) / (Rc * Rc); let round = (w.p.x * w.d.y - w.p.y * w.d.x) / (Rc * Rc);   // of ln r and azimuth, for each s
-  return min(H / max(slant, 1e-4), HD_FLAT / max(abs(out + round / h.shear), 0.25 / r));
+  let h = hole_disc_head(row); let r = length(w.p); let lr = log(max(length(w.p.xy), h.edge)); let H = exp(hd_row(row, h, lr).h); let slant = abs(w.d.z) + abs(dot(w.d, w.p)) / r * H / r; let Rc = max(length(w.p.xy), h.edge); let away = dot(w.p.xy, w.d.xy) / (Rc * Rc); let round = (w.p.x * w.d.y - w.p.y * w.d.x) / (Rc * Rc);   // of ln r and azimuth, for each s
+  return min(H / max(slant, 1e-4), HD_FLAT / max(abs(away + round / h.shear), 0.25 / r));
 }

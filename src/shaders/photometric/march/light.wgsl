@@ -94,7 +94,7 @@ fn l_ext() -> Light { return l_each(m_ext); }
 fn l_ext_least() -> Light { return l_each(vt_tables[VT_FRAME_EXT_LEAST].xyz); }
 fn l_ext_most() -> Light { return l_each(vt_tables[VT_FRAME_EXT_MOST].xyz); }
 
-// #light-layers begin
+// #light-layers begin reads
 fn l_each(a: vec3f) -> Light { return a; } // the same in every layer
 fn l_table(uvw: vec3f) -> Light { let t = textureSampleLevel(t_eye_light, s_lv, uvw, 0.0); m_deep = t.w; return t.xyz; }
 fn l_froxel(uvw: vec3f) -> Light { let f = textureSampleLevel(t_froxel, s_lv, uvw, 0.0); dv_ion = f.w; return f.xyz; }
