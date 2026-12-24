@@ -16,7 +16,8 @@
 // It draws with the processor. --chip takes the graphics chip through the guard, paced, at a quarter of 3024 x 1890 and for at most 5
 // minutes with the start: every piece of work goes alone, and one of over 400 ms of its own or a lost device ends the run (tools/gpu-safe/guard.mjs).
 // Needs GPU_STOP_FILE and GPU_LANE. A paced page replays its commands later, outside the engine's error scopes, so a refused pass is
-// not among the errors there. NOT YET RUN, neither way.
+// not among the errors there, nor is an exception in a pass: the guard ends the run at any. Run on the chip without --errors; --errors
+// and --trace have not yet run to their end.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -98,7 +99,7 @@ try {
     memory: () => page.evaluate(() => window.__galaxySession.renderer.gpu.inject('oom')),
     lose: async () => { losses++; await page.evaluate(async () => { await globalThis.paced?.idle?.(); window.__galaxySession.renderer.gpu.inject('destroy'); }); await page.waitForTimeout(1000); await page.waitForFunction(() => window.__galaxySession.renderer.gpu.phase === 'ready'); },
   };
-  const kinds = [...Object.entries(steps), ...(errors ? Object.entries(spoilt).filter(([n]) => !chip || n !== 'refuse') : [])], end = Math.min(Date.now() + minutes * 60000, chip ? began + 4.2 * 60000 : Infinity); let round = [], before = await read();
+  const kinds = [...Object.entries(steps), ...(errors ? Object.entries(spoilt).filter(([n]) => !chip || !['refuse', 'throw'].includes(n)) : [])], end = Math.min(Date.now() + minutes * 60000, chip ? began + 4.2 * 60000 : Infinity); let round = [], before = await read();
   while (Date.now() < end) {
     if (trace && Date.now() - t0 > 90000) await endTrace();
     if (!round.length) round = [...kinds].sort(() => random() - .5); const [name, go] = round.pop(); await go(); const moved = await frames(3, slow), r = await note(name);
