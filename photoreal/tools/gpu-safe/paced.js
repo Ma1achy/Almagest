@@ -9,7 +9,7 @@
 // The chip's own begin and end of each piece are written beside its time where the browser has timestamp-query. They are there to be read by
 // people: only the time on the wall decides, whatever they say. Between them may lie what others drew, so the piece's own time is at most what they span.
 //
-// GPU_PACED = { pace: true, limit: 100 ms a submission, stop: 400 ms ends the job, job: its name } before this script, all optional.
+// GPU_PACED = { pace: true, limit: 100 ms a submission, stop: 400 ms ends the job, job: its name, log: true tells gpuPiece(what, ms, pipelines compiled meanwhile) of each piece } before this script, all optional.
 (() => {
   const set = Object.assign({ pace: true, limit: 100, stop: 400, least: 2, most: 128, job: '',
     // Pipelines that march a picture, as module label / entry point: only paced.march may draw with them.
@@ -181,6 +181,7 @@
     const all = rec.wall = performance.now() - t0
     stats.sent++; stats.units += units.length; stats.longest = Math.max(stats.longest, all)
     alive()
+    if (set.log && all > set.stop) globalThis.gpuPiece?.(flying, +all.toFixed(2), beside.size)
     if (all > set.stop) { // The waiting for others is in it. Theirs or ours? An empty submission, asked at once, tells what they take now.
       const usual = wait, now = await soon(ping(q, dev, true)); await soon(readClock(q, dev))
       stop(`a submission took ${all.toFixed(0)} ms, waiting for others included; an empty one took ${Number.isFinite(now) ? now.toFixed(0) + ' ms' : 'over a second'} just after it, ${usual.toFixed(0)} ms as a rule${beside.size ? `; ${beside.size} pipelines compiled meanwhile: ${[...beside].join(', ')}` : ''}`, 'limit')
@@ -188,6 +189,7 @@
     alive()
     // Over the limit: was it the others' work that took the time? Asked again at once.
     const ms = Math.max(0.05, all - (all > set.limit ? Math.max(wait, await ping(q, dev, true)) : wait))
+    if (set.log) globalThis.gpuPiece?.(flying, +ms.toFixed(2), beside.size)
     if (ms > set.limit) stats.over++
     if (ms > set.limit / 5 || clocks.get(dev).list.length === PIECES) await readClock(q, dev) // the piece is over and has its time
     alive(); return ms

@@ -54,9 +54,10 @@ export async function probe(draw, costs, options = {}) { for (const scale of [0.
  * both sizes on record the job is refused, unless it is that probe: probing 0.25, 0.5, or true for both in one page.
  * allow: pipelines that march and are not cut, by their exact names, that this job may use all the same ('closure march/cl_near'); each needs to have run in the probes at both sizes.
  * march: the scene has a dust march; a job that ends without one having gone through paced.march has failed. Call state.finish() at the end. end: what to do instead, for clean-up of one's own; it must end the process, with STOPPED.
+ * piece(what, ms, compiled): called for each piece of work that was sent, before a stop it causes.
  * pace: false sends the page's work whole, as a script that times frames needs it: refused unless GPU_WHOLE_FRAMES says that this has been agreed.
  */
-export async function guardPage(page, { pace = true, limit = 100, stop = 400, lane = process.env.GPU_LANE ?? '', job = '', build = '', probing = false, march = true, allow = [], end: leave = () => process.exit(STOPPED) } = {}) {
+export async function guardPage(page, { pace = true, limit = 100, stop = 400, lane = process.env.GPU_LANE ?? '', job = '', build = '', probing = false, march = true, allow = [], piece = null, end: leave = () => process.exit(STOPPED) } = {}) {
   mayStart()
   if (!pace && !process.env.GPU_WHOLE_FRAMES) throw Error('GPU REFUSED: whole frames may hold the chip too long; GPU_WHOLE_FRAMES=1 once agreed')
   if (!lane) throw Error('GPU REFUSED: whose job is it? Set lane, or GPU_LANE')
@@ -82,10 +83,11 @@ export async function guardPage(page, { pace = true, limit = 100, stop = 400, la
   }
   const told = s => { let x; try { x = JSON.parse(s) } catch { x = { kind: 'fault', why: s } } halt(x) }
   await page.exposeFunction('gpuStop', told)
+  if (piece) await page.exposeFunction('gpuPiece', piece)
   // The page says it on its console too, which arrives first; the browser or the app may be the only ones left to say it.
   page.on('console', m => { const s = m.text()
     if (/^GPU (LOST|PING|CLOCK)/.test(s)) console.log(s); else if (s.startsWith('GPU STOP ')) told(s.slice(9)); else if (LOST.test(s)) halt({ kind: 'lost', why: s }) })
   page.on('crash', () => halt({ kind: 'lost', why: 'the page crashed' }))
-  await page.addInitScript({ content: `globalThis.GPU_PACED = ${JSON.stringify({ pace, limit, stop, job, allow })};\n${code}` })
+  await page.addInitScript({ content: `globalThis.GPU_PACED = ${JSON.stringify({ pace, limit, stop, job, allow, log: !!piece })};\n${code}` })
   return state
 }
