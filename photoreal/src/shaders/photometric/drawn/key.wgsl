@@ -7,7 +7,7 @@ struct Soften { step: vec2i, reach: i32, shrink: i32 }
 @group(0) @binding(4) var near: texture_2d<f32>;
 @group(0) @binding(5) var far: texture_2d<f32>;
 @group(0) @binding(6) var smooth_read: sampler;
-const NIGHT = vec3f(0.02, 0.032, 0.1); const LIFT = 0.8; const DIM = 0.83; const SET_OFF = 4.5; const MOST = 4.0;
+const NIGHT = vec3f(0.02, 0.032, 0.1); const LIFT = 0.8; const DIM = 0.83; const SET_OFF = 4.5; const MOST = 2.6;
 
 @compute @workgroup_size(8, 8)
 fn shrink(@builtin(global_invocation_id) id: vec3u) { let size = textureDimensions(into); if (any(id.xy >= size)) { return; } let last = vec2i(textureDimensions(source)) - 1; let n = soften.shrink; var s = vec3f(0.0); for (var j = 0; j < n; j++) { for (var i = 0; i < n; i++) { s += textureLoad(source, min(vec2i(id.xy) * n + vec2i(i, j), last), 0).rgb; } } textureStore(into, id.xy, vec4f(s / f32(n * n), 1.0)); }

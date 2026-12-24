@@ -22,7 +22,8 @@ fn quick(p: vec3f) -> vec4f { let q = p - 0.5; let f = q - floor(q); return text
 // Where this place of the page lies on its thing. w blends into the next coarser size, so that the pattern keeps its size on the page however near the eye comes.
 fn place(p: vec2f) -> vec4f {
   let v = (p - vec2f(d.r0.w, d.r1.w)) / d.orig.w; let dir = d.r0.xyz * v.x + d.r1.xyz * v.y - d.r2.xyz; let eye = d.orig.xyz + d.r2.xyz * d.r2.w; let t = -eye.z / select(dir.z, 1e-9, abs(dir.z) < 1e-9);
-  if (t <= 1e-4 || t > 60.0) { return vec4f(normalize(dir) * 4.0, 0.0); }
+  // Seen through a telescope the galaxy is far off: what counts is how much farther than its middle a ray meets the plane.
+  if (t <= 1e-4 || t > 4.0 * d.hold.x) { let k = log2(d.orig.w / (1650.0 * d.touch.y)); let o = ceil(k); return vec4f(normalize(dir) * 16.0 * exp2(o), o - k); }
   let k = log2(t * 1650.0 * d.touch.y / d.orig.w / 14.0); let o = floor(k); return vec4f((eye + dir * t) * 0.9 * exp2(-o), k - o);
 }
 fn on(s: u32, q: vec4f, k: f32) -> f32 { return mix(noise3(s, q.xyz * k), noise3(s, q.xyz * k * 0.5), q.w); }
@@ -45,17 +46,17 @@ fn tooth_at(p: vec2i) -> f32 { let n = vec2i(textureDimensions(paper)); return t
   let p = vec2i(pos.xy); let here = at(p); let e = vec2f(at(p + vec2i(1, 0)).x - at(p - vec2i(1, 0)).x, at(p + vec2i(0, 1)).x - at(p - vec2i(0, 1)).x); let g = length(e) * 0.5 * d.touch.y;
   let far = i32(max(2.0, 2.0 * d.touch.y)); let g0 = length(vec2f(at(p + vec2i(far, 0)).y - at(p - vec2i(far, 0)).y, at(p + vec2i(0, far)).y - at(p - vec2i(0, far)).y)) * d.touch.y / (2.0 * f32(far)); let flat_ = 1.0 - clamp((g0 - 0.0008) / 0.0035, 0.0, 1.0);
   let pencil = d.touch.w > 0.5; var steps = array<f32, 8>(0.1, 0.25, 0.45, 0.72, 1.1, 1.6, 2.2, 3.1); var count = 7; if (pencil) { steps = array<f32, 8>(0.12, 0.5, 1.05, 1.7, 2.6, 9.0, 9.0, 9.0); count = 4; }
-  let q = place(pos.xy); let grit = tooth_at(p); let rim_on = select(0.5, 0.6, pencil); let wetness = select(0.55, 0.45, pencil); var deep = 0.0;
+  let q = place(pos.xy); let grit = tooth_at(p); let rim_on = select(0.45, 0.5, pencil); let wetness = select(0.66, 0.6, pencil); var deep = 0.0;
   for (var k = 0; k < count; k++) {
     let t = steps[k]; if (here.x < t * 0.55) { break; } var amount = (steps[1] + t) * 0.5; if (k > 0) { amount = (steps[k + 1] - t) * 0.62 + (t - steps[k - 1]) * 0.38; }
     let n = on4(q, 1.6, f32(k)); let m = on4(q, 3.1, f32(k) + 9.0); let wet = clamp((n.x + 2.0 * wetness - 0.8) * 3.0, 0.0, 1.0);
     let px = (here.x - t) / max(g, (0.0035 + 0.3 * flat_) * t + 0.0008); let dry = (1.0 - flat_) * select((grit - 0.5) * 1.2, (grit - 0.5) * 5.0, m.x > 0.5 + flat_); let a = clamp((px + dry) / (1.4 + 22.0 * wet) + 0.5, 0.0, 1.0); if (a <= 0.0) { continue; }
     let rim = rim_on * (1.0 - wet) * (1.0 - flat_) * exp(-max(0.0, px) / 3.2); deep += amount * a * (1.0 + rim + 0.3 * m.y + 0.14 * on4(q, 9.0, f32(k) + 4.0).z);
   }
-  let uv = beside(pos.xy) / d.page.xy; let near = dark(textureSampleLevel(soft, smooth_read, uv, 0.0).rgb); let run = dark(textureSampleLevel(wide, smooth_read, uv, 0.0).rgb); let v = 0.55 * run + 0.45 * near; let s = weigh(v); var hue = vec3f(1.0); if (s > 0.02) { hue = max(vec3f(0.0), 1.0 + (v / s - 1.0) * 1.5); }
+  let uv = beside(pos.xy) / d.page.xy; let near = dark(textureSampleLevel(soft, smooth_read, uv, 0.0).rgb); let run = dark(textureSampleLevel(wide, smooth_read, uv, 0.0).rgb); let v = 0.55 * run + 0.45 * near; let s = weigh(v); var hue = vec3f(1.0); if (s > 0.02) { hue = max(vec3f(0.0), 1.0 + (v / s - 1.0) * 1.35); }
   // Tape keeps the rim of the paper clean. Points much brighter than their surroundings are stars: paper left bare.
   let rim_at = min(min(pos.x, pos.y), min(d.page.x - pos.x, d.page.y - pos.y)); let margin = select(0.035, 0.06, pencil) * d.page.y; let mask = clamp((rim_at - margin * (1.0 + 0.012 * noise3(70u, vec3f(pos.xy / (9.0 * d.touch.y), 0.0)))) / 2.4 + 0.5 + 0.3 * (grit - 0.5), 0.0, 1.0);
-  let bright = weigh(textureLoad(source, p, 0).rgb) - weigh(textureSampleLevel(soft, smooth_read, pos.xy / d.page.xy, 0.0).rgb); let bare = smoothstep(0.16, 0.34, bright);
+  let bright = weigh(textureLoad(source, p, 0).rgb) - weigh(textureSampleLevel(soft, smooth_read, pos.xy / d.page.xy, 0.0).rgb); let bare = smoothstep(0.3, 0.6, bright);
   let fine = tooth_at(2 * p); let load = min(3.1, deep) * mask * (1.0 + 0.13 * (1.0 - 2.0 * fine) * clamp((deep - 0.45) * 0.9, 0.0, 1.0)); var c = PAPER * (1.0 - 0.018 * fine) * exp(-load * hue * (1.0 - bare));
   if (pencil) { let i = textureLoad(lines, p, 0); let l = dot(c, vec3f(0.3, 0.59, 0.11)); let white = clamp((0.46 - l) / 0.14, 0.0, 1.0); c = c * (1.0 - i.a) + mix(i.rgb, vec3f(0.86) * i.a, white); } // on dark washes the line is a white pencil's
   return vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
