@@ -42,6 +42,15 @@ export const settings = {
     Object.defineProperty(v, 'drawsFlows', { value: flow });
     if (v.layersReady(n) || !v.layerPipes.size) throw Error('Not asked for');
   }]))),
+  'the march, carried gas': async t => { const { v } = await marched(t); v.pendingScene = { galaxies: [{ carried: {} }] }; await v.prepareCarried(); },
+  ...Object.fromEntries([2, 3, 4].map(n => [`the march, ${n} filter layers, carried gas`, async t => {
+    const { v } = await marched(t); Object.defineProperty(v.vt, 'carries', { value: true });
+    if (v.layersReady(n) || !v.layerPipes.size) throw Error('Not asked for');
+  }])),
+  'uneven discs': async t => {
+    const { v, d } = await marched(t); Object.defineProperty(v, 'unevenDiscs', { value: [{}] }); if (v.unevenReady()) throw Error('Not asked for');
+    const { unevenGasPipe } = await t.load('photometric/volume/uneven-gpu.ts'); await unevenGasPipe(d);
+  },
   'packets of stored flows': async t => { const { r } = await built(t); r.resolveFlows({ flows: [{}] }); },
   'gas maps': async t => {
     const gas = await t.load('photometric/physics/dust/gas-compute.ts'); await gas.createGasMapProducer(t.device()).ready;
@@ -71,7 +80,12 @@ export const settings = {
 for (const f of [F, HDR]) p.pipelines(f);
   },
   'the last picture': async t => { const { LastPicture } = await t.load('photometric/gpu/last-picture.ts'), p = new LastPicture({}); for (const format of [F, HDR]) p.copy(t.device(), t.thing(), { format, width: 64, height: 64 }, 'srgb', 'x', true); },
-  'worlds, plain and ringed': async t => { const { BodyPass } = await t.load('photometric/body/pass.ts'), p = new BodyPass(t.device()); await p.compile(); p.made = undefined; void p.pipe; p.withRings({ spheres: [{ ring: {} }] }); },
+  'worlds, plain': async t => { const { BodyPass } = await t.load('photometric/body/pass.ts'), p = new BodyPass(t.device()); await p.compile(); p.made = undefined; void p.pipe; },
+  // Rings, a star's surface, a black hole: alone and together.
+  ...Object.fromEntries([['ring'], ['star'], ['hole'], ['ring', 'star'], ['ring', 'star', 'hole']].map(parts => [`worlds with ${parts.join(', ')}`, async t => {
+    const { BodyPass } = await t.load('photometric/body/pass.ts'), p = new BodyPass(t.device());
+    p.choose({ spheres: [Object.fromEntries(parts.map(k => [k, {}]))] }); if (!p.sets.size) throw Error('No part was asked for');
+  }])),
   'things on worlds': async t => {
     const { Pipes } = await t.load('engine/surface/pipes.ts'), { KINDS } = await t.load('kinds/index.ts'), p = new Pipes(t.device(), () => {});
     for (const k of KINDS) p.of(k);
