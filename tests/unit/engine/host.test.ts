@@ -48,6 +48,13 @@ describe('a ball', () => {
     // Every piece in the picture is in one draw of a strip, and no draw is over a quarter of a submission.
     for (const l of drawn) { const [n, count] = l.replace(/^\w+ /, '').split(',').map(Number) as [number, number]; expect(n * count).toBeLessThan(5e5 + 1); } expect(t.h.state.cut).toBe(0);
   });
+  it('puts into each square of the sun view only the groups that reach it', async () => {
+    const s = stage(6), t = host(s), side = Array.from({ length: 9 }, (_, i) => (i - 4) * 40), row = { ...template, point: undefined, piece: { row: { fixed: { a: 'f32' } }, values: () => ({ a: 0 }) }, reachM: () => 300 } as never;
+    t.things.put(s.cell, row, [{ ...s.ball(0), pieces: side.map(() => greyBall(1)), groups: side.map(x => ({ count: 1, at: [x, 0, 0] as const, reachM: 1.2 })) }]); for (let i = 0; i < 4; i++) { t.write(); await later(); } t.log.length = 0; t.h.encodeSun(t.enc);
+    const squares: number[] = []; for (const l of t.log) if (l === 'see sun view') squares.push(0); else { const m = /^(?:draw|indexed) \d+,(\d+)/.exec(l); if (m) squares[squares.length - 1]! += Number(m[1]); }
+    // Every 40 m one: by the sun's height more than one may lie in a line with the smallest.
+    expect(squares).toHaveLength(3); expect(squares[0]).toBeLessThan(5); expect(squares[0]).toBeGreaterThan(0); expect(squares[1]).toBeGreaterThan(squares[0]!); expect(squares[2]).toBe(9);
+  });
   it('lets what is put there late come in over some pictures, and is not finished before', async () => {
     const s = stage(30), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); for (let i = 0; i < 40; i++) t.write(1 / 60); await later(); t.write(1 / 60); expect(t.h.ready).toBe(true);
     // As the placer does it: with the host's clock, which stands at some 0.8 s now.

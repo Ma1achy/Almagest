@@ -22,7 +22,7 @@ import { cellLevel, placing, settingsOf, type NearGround } from '../place';
 import type { Things } from '../things';
 import { carriedWords } from '../light/carried';
 import { inLight, sunNow, SunView, type SunNow } from '../light/sun';
-import { SQUARES, TEXELS, inSquare } from '../light/view';
+import { SQUARES, TEXELS, inSquare, reaches } from '../light/view';
 import { Chooser, NEAR_M, PART_CORNERS, cornersOf, levelKey, within, type Draw } from './draws';
 import { around, boxOf, cut, groundOf, headOf, worldOf, type Box } from './frame';
 import { HEAD } from './head';
@@ -37,6 +37,8 @@ const TAKE_BYTES = 2 ** 22, BUILD_MS = 4;
 const ERROR_PX = 1;
 const PART_BYTES = 256;
 const ARRIVE_S = 0.8;
+/** Of a part that is in a square of the sun view; where in it nobody asks. */
+const HERE: Box = { x0: 0, y0: 0, x1: 1, y1: 1 };
 export interface HostOptions {
   kinds: readonly AnyKind[];
   /** The engine's one queue; asked for when the first thing needs work. */
@@ -138,8 +140,9 @@ export class ItemHost {
     const chooser = new Chooser(R, () => this.jobs, this.builds, this.noRoom), served = new Map<Seen, Resident>(), cutOne = () => { this.state.cut++; };
     for (const s of [...picked.items, ...beside]) { const r = serve(s); if (r) served.set(s, r); }
     this.draws = within(picked.items.flatMap(s => { const r = served.get(s); return r ? chooser.of(s, r, d => inPixels(d, focal, ERROR_PX), p => boxOf(p, camera, focal, NEAR_M)) : []; }).filter(d => d.box), cutOne);
+    // Of a thing only the groups that reach the square: a crown over the eye is not drawn whole for the 32 m about it.
     // In the sun view a thing need be no better than a texel shows, however near it is.
-    this.casters = SQUARES.map((w, k) => sun && !this.o.leftOut('sun-view') ? within([...served].flatMap(([s, r]) => inSquare(inLight(s, sun, k), s.entry.reachM, w) ? chooser.of(s, r, () => ({ lengthM: w / TEXELS, light: 1 }), () => null) : []), cutOne) : []);
+    this.casters = SQUARES.map((w, k) => sun && !this.o.leftOut('sun-view') ? within([...served].flatMap(([s, r]) => inSquare(inLight(s, sun, k), s.entry.reachM, w) ? chooser.of(s, r, () => ({ lengthM: w / TEXELS, light: 1 }), p => reaches(inLight(p, sun, k), p.entry.reachM, w) ? HERE : null) : []).filter(d => d.box), cutOne) : []);
     this.pointsOf(points, s => headOf(s, row(s), f, fields, flight), new Map(this.draws.map(x => [x.seen, x.resident.slot + 1])), there, f, solidAngle);
     this.waiting = chooser.waiting;
     this.jobsMade?.begin(...this.o.kinds);
