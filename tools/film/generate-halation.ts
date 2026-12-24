@@ -47,7 +47,8 @@ function pack(a:Float64Array,smooth=true) {
 // Second invocation, after Vite has read the new tables. Pre-integrate
 // the continuum used on the ordinary renderer's first frame.
 if (process.argv.includes('--reference')) {
-  const {projectKernels}=await import('../../src/photometric/film/halation');
+  const {loadTable,projectKernels}=await import('../../src/photometric/film/halation');
+  await loadTable('cinestill');
   const stock=library.find(s=>s.id==='cinestill') as Medium;
   const reference=[0,1,2].map(speed=>projectKernels(stock,undefined,undefined,speed).out.map(
     aperture=>[0,5,10,3].map(i=>pack(aperture[i]!,false))));

@@ -3,7 +3,18 @@ import {layerBasis,type Medium} from './device';
 import {bins,vision,tableId,type Plate,type SupportEra} from './halation-mc';
 
 type Cache = {bands:number[];data:string[][][]};
-const tables=import.meta.glob<Cache>('../../../data/halation/*.json',{eager:true,import:'default'});
+// One table a film, 60 to 450 kB, fetched when that film is first used: together they are 4.8 MB, a quarter of the page's script.
+const files=import.meta.glob<Cache>('../../../data/halation/*.json',{import:'default'});
+const file=(id:string)=>'../../../data/halation/'+id+'.json';
+const tables=new Map<string,Cache>();
+export const tableIds=Object.keys(files).map(f=>f.slice(file('').length-5,-5));
+export const hasTable=(id:string)=>tables.has(id);
+export async function loadTable(id:string) {
+  if (tables.has(id)) return;
+  const get=files[file(id)];
+  if (!get) throw Error('There is no scattering table of the film '+id);
+  tables.set(id,await get());
+}
 const decoded=new Map<string,Float64Array[][][]>();
 
 const empty=new Float64Array(bins);
@@ -39,7 +50,8 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,s
     throw Error('Invalid spectral basis');
   }
   const id=tableId(stock,options.plate,options.supportEra);
-  const table=tables['../../../data/halation/'+id+'.json']!;
+  const table=tables.get(id);
+  if (!table) throw Error('The scattering table of the film '+id+' is not loaded');
   let data=decoded.get(id);
   if (!data) {
     // A monochromatic correction only touches the adjacent bands.

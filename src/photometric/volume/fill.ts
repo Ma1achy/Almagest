@@ -4,7 +4,7 @@
  * rgba16float bricks into their atlas slots. The tree's bind group (group 1)
  * is the sampler's own, so the fill reads the same system tables.
  */
-import { computePipeline } from '../gpu/pipelines';
+import { computePipeline, perDevice } from '../gpu/pipelines';
 import fillSrc from '../../shaders/photometric/volume/vt-fill.wgsl?raw';
 import sampleSrc from '../../shaders/photometric/volume/vt-sample.wgsl?raw';
 import frontSrc from '../../shaders/photometric/volume/hii-front.wgsl?raw';
@@ -63,6 +63,26 @@ export interface VtFillInputs {
   nodes: GPUBuffer;
 }
 
+/** Layouts and shaders outlive the scene: a new one only brings buffers. */
+const fillPipes = perDevice((device: GPUDevice) => {
+  const module = device.createShaderModule({ code: VT_FILL_WGSL, label: 'vt-fill' });
+  const C = GPUShaderStage.COMPUTE;
+  const ro = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'read-only-storage' } });
+  const rw = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'storage' } });
+  const gas = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, texture: { sampleType: 'float', viewDimension: '2d-array' } });
+  const bgl0 = device.createBindGroupLayout({ label: 'vt fill g0', entries: [ro(0), rw(1), ro(3), gas(5), ro(6),
+    { binding: 8, visibility: C, texture: { viewDimension: '3d' } }, { binding: 9, visibility: C, sampler: {} }, rw(10)] });
+  const bgl1 = device.createBindGroupLayout({ label: 'vt fill g1', entries: [ro(0), ro(1), ro(3)] });
+  const bglApply = device.createBindGroupLayout({ label: 'vt apply g0', entries: [ro(0), rw(10), rw(11)] });
+  const made = Promise.all([
+    computePipeline(device, 'brick fill', { layout: device.createPipelineLayout({ bindGroupLayouts: [bgl0, bgl1] }),
+      compute: { module, entryPoint: 'fill_dust' }, label: 'vt fill_dust' }),
+    computePipeline(device, 'brick fill', { layout: device.createPipelineLayout({ bindGroupLayouts: [bglApply] }),
+      compute: { module, entryPoint: 'vt_node_apply' }, label: 'vt node_apply' }),
+  ]);
+  return { bgl0, bgl1, bglApply, made };
+});
+
 export class VtFill {
   private fillPipe!: GPUComputePipeline;
   private applyPipe!: GPUComputePipeline;
@@ -78,21 +98,9 @@ export class VtFill {
     this.jobs = device.createBuffer({ label: 'vt fill jobs', size: 16 * VT_FILL_BATCH, usage: S | GPUBufferUsage.COPY_DST });
     this.staging = device.createBuffer({ label: 'vt fill staging', size: STAGE_BRICK_BYTES * VT_FILL_BATCH, usage: S | GPUBufferUsage.COPY_SRC });
     this.acc = device.createBuffer({ label: 'vt fill acc', size: (ACC_JOB_BYTES + 16) * VT_FILL_BATCH, usage: S });
-    const module = device.createShaderModule({ code: VT_FILL_WGSL, label: 'vt-fill' });
-    const C = GPUShaderStage.COMPUTE;
-    const ro = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'read-only-storage' } });
-    const rw = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'storage' } });
-    const gas = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, texture: { sampleType: 'float', viewDimension: '2d-array' } });
-    this.bgl0 = device.createBindGroupLayout({ label: 'vt fill g0', entries: [ro(0), rw(1), ro(3), gas(5), ro(6),
-      { binding: 8, visibility: C, texture: { viewDimension: '3d' } }, { binding: 9, visibility: C, sampler: {} }, rw(10)] });
-    this.bgl1 = device.createBindGroupLayout({ label: 'vt fill g1', entries: [ro(0), ro(1), ro(3)] });
-    this.bglApply = device.createBindGroupLayout({ label: 'vt apply g0', entries: [ro(0), rw(10), rw(11)] });
-    this.ready = Promise.all([
-      computePipeline(device, 'brick fill', { layout: device.createPipelineLayout({ bindGroupLayouts: [this.bgl0, this.bgl1] }),
-        compute: { module, entryPoint: 'fill_dust' }, label: 'vt fill_dust' }),
-      computePipeline(device, 'brick fill', { layout: device.createPipelineLayout({ bindGroupLayouts: [this.bglApply] }),
-        compute: { module, entryPoint: 'vt_node_apply' }, label: 'vt node_apply' }),
-    ]).then(([f, a]) => { this.fillPipe = f; this.applyPipe = a; });
+    const shared = fillPipes(device);
+    this.bgl0 = shared.bgl0; this.bgl1 = shared.bgl1; this.bglApply = shared.bglApply;
+    this.ready = shared.made.then(([f, a]) => { this.fillPipe = f; this.applyPipe = a; });
   }
 
   /** Encode fills for all jobs (batched). Jobs must be in queue order before any march that reads them. */
