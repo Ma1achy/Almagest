@@ -519,7 +519,7 @@ export class DustVolume {
         }
         const systems = this.pendingScene?.galaxies.filter(g => g.ctx.gas) ?? [];
         for (let i = 0; i < this.starCount; i++) device.queue.writeTexture({ texture: this.starLayers!, origin: [0, 0, i] },
-          starLayerFace(systems[i]?.ctx ?? this.armContext, this.starCount > 1 ? 8 : this.mapHalf), { bytesPerRow: LAYER_MAP * 8 }, [LAYER_MAP, LAYER_MAP]);
+          starLayerFace(systems[i]?.ctx ?? this.armContext, this.ownBoxes ? 8 : this.mapHalf), { bytesPerRow: LAYER_MAP * 8 }, [LAYER_MAP, LAYER_MAP]);
         const rows: GPUBindGroupEntry[] = [];
         if (uneven) {
           const discs = this.unevenDiscs!;
@@ -649,7 +649,9 @@ export class DustVolume {
       const [classify, prim, main, region] = await Promise.all([pipe('ks_classify', this.marchLayout!, this.ksBandLayout!), pipe('ks_prim', this.marchLayout!, this.ksBandLayout!),
         pipe('main', this.marchLayout!, this.bandLayout!), pipe('region_froxel', this.regionLayout!)]);
       this.carriedPipes = { classify, prim, main, region };
-      this.invalidate(); this.bindMarch();
+      // The same groups serve them: only what was marched without them is out of date.
+      this.lastMarch = ''; this.accFrames = 0;
+      for (const k of this.kept.values()) k.key = '';
       globalThis.dispatchEvent?.(new Event('almagest:vt-ready'));
       this.onReady?.();
     })().catch((e: unknown) => console.error('The march for carried gas did not compile; discs stay at rest.', e));
@@ -816,6 +818,8 @@ export class DustVolume {
       || (!!this.pages && !this.drawsFlows && !this.vt?.carries && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey)));
   }
 
+  /** Each galaxy's stars in a box of its own: a scene of several, or of one that was carried off its place. */
+  private get ownBoxes(): boolean { return this.starCount > 1 || !!this.pendingScene?.galaxies.some(g => g.carried); }
   private get awaitsCarried(): boolean { return this.carriedPipes === null && !!this.vt?.carries; }
   /** Something that was waited for is there. */
   onReady?: () => void;
@@ -1139,7 +1143,7 @@ export class DustVolume {
       const r=c?.rotation??[1,0,0,0,1,0,0,0,1];
       for(let j=0;j<3;j++)u.set(r.slice(j*3,j*3+3).map(x=>x/(c?.scale??1)),4*j);
       u.set(c?.centre??[0,0,0],12);
-      if(g && systems.length>1){
+      if(g && this.ownBoxes){
         u[27]=8;
         for(let l=0;l<DV_LEVELS;l++)u[4*l+3]=16/DV_N/2**(DV_LEVELS-1-l);
         u.set(this.stellarModels[i]??=stellarPattern(g.ctx,u[27]),28);
@@ -1212,7 +1216,7 @@ export class DustVolume {
   private faces: { of: string; young: unknown; list: YoungFace[] } | null = null;
   private facesAsked: { of: string; young: unknown } | null = null;
   private facesReady(): boolean {
-    const { young, youngStand, starCount } = this, half = starCount > 1 ? 8 : this.mapHalf, of = `${starCount}|${half}`;
+    const { young, youngStand, starCount } = this, half = this.ownBoxes ? 8 : this.mapHalf, of = `${starCount}|${half}`;
     const same = (x: { of: string; young: unknown } | null) => x?.of === of && x.young === young;
     if (same(this.faces)) return true;
     const steps = (i: number) => youngFaceSteps(young[i] ?? new Float32Array(0), SS_MAP, half, youngStand[i]), all = Array.from({ length: starCount }, (_, i) => i);
