@@ -481,10 +481,10 @@ export const INEXPRESSIBLE: Record<string, string[]> = {
  * pitch request on the engine's 8.7 deg floor (requests below 4.5 deg all
  * give the floor). */
 export const SOLVED: Record<string, { pitchRequestDeg: number; gasFraction: number; dust: number }> = {
-  real_m31: { pitchRequestDeg: 4.5, gasFraction: 0.02249, dust: 0.9318 },
+  real_m31: { pitchRequestDeg: 4.5, gasFraction: 0.02249, dust: 0.4674 },
   real_m33: { pitchRequestDeg: 29.787, gasFraction: 0.44506, dust: 0.72 },
   real_lmc: { pitchRequestDeg: 23.685, gasFraction: 0.49042, dust: 0.72 },
-  real_ngc4565: { pitchRequestDeg: 12.353, gasFraction: 0.04996, dust: 1.6300 },
+  real_ngc4565: { pitchRequestDeg: 12.353, gasFraction: 0.04996, dust: 1.168 },
   real_m106: { pitchRequestDeg: 9.64, gasFraction: 0.08959, dust: 1.377 },
   real_m51: { pitchRequestDeg: 18.211, gasFraction: 0.2928, dust: 0.72 },
 };
