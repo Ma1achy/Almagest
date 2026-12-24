@@ -1,6 +1,7 @@
 import { GpuContext, Refused, viewport } from './gpu/context';
 import { LastPicture } from './gpu/last-picture';
 import type { BodyScene } from './body/scene';
+import type { SkySource } from '../universe/sky';
 import type { RenderResources } from './renderer';
 import { showStatus } from '../status-banner';
 import { makeDefaultObs } from '../session/defaults';
@@ -90,6 +91,11 @@ export class RendererOwner {
     this.gpu.bodies = scene;
     this.resources?.showBodies(scene);
   }
+  /** The catalogue as the sky behind the scene, or null: the painted deep field. It outlives the device. */
+  get universe() { return this.gpu.universe; }
+  set universe(sky: SkySource | null) { this.gpu.universe = sky; }
+  sceneState(params: ProceduralGalaxyParams) { return this.resources?.sceneState(params) ?? 'none'; }
+  get canPrepare() { return !!this.resources?.canPrepare; }
   /** Layers of the store of ground pages, 1 to 4, 66 MB each: with fewer the ground is coarser where more is seen than fits. */
   get landLayers(): number | undefined { return this.gpu.landLayers; }
   set landLayers(layers: number | undefined) { this.gpu.landLayers = layers; }
