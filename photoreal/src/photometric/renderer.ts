@@ -97,6 +97,7 @@ import {
 
   type CameraGeometryPolicy,
   type CameraState,
+  onTurningGround,
 } from '../rosse-core/camera';
 import {
   AUTO_EXPOSURE_HIST_BINS,
@@ -2933,7 +2934,7 @@ export class RenderResources {
         skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
         program: obs.filmProgram, index: obs.filmIndex, metering: obs.meteringMode,
-        automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false,
+        automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false, still: !onTurningGround(camera),
         temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
         leak: obs.filmLeak, leakStyle: obs.filmLeakStyle, ageYears: obs.filmAgeYears, storageC: obs.filmStorageC, defects: obs.filmDefects, pullSpeed: obs.filmPullSpeed, shield: obs.filmShield, pocket: obs.filmPocket,
         spread: obs.filmSpread, presentation: obs.filmPresentation, frameEdition: obs.filmFrameEdition,

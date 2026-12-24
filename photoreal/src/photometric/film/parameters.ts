@@ -26,6 +26,7 @@ export interface FilmFrame {
   index?: number;
   metering?: 'matrix'|'centre'|'spot'|'highlight';
   tracking: boolean;
+  /** In space nothing turns: the stars stay where they are, tracked or not. */ still?: boolean;
   stackCount?: number;
   crop: number;
   frame: number;
@@ -353,7 +354,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   const bulb = body.bulb && seconds > body.shutterS![1]!;
   const program = frame.program;
   const priority = program === 'Av' ? 2 : program === 'P' ? 3 : program === 'Auto' ? 4 : 1;
-  put(2,f,seconds,frame.automatic && (!bulb || priority > 1) ? priority : 0,+frame.tracking);
+  put(2,f,seconds,frame.automatic && (!bulb || priority > 1) ? priority : 0,+(frame.tracking || !!frame.still));
   // The GPU determines t after these uniforms are uploaded. Tabulate
   // reciprocity in log time so Auto never uses a stale manual duration.
   // Diffusion-transfer temperature: each layer's curve moves along log H

@@ -318,7 +318,7 @@ export class FilmPass {
       if (compare) run('compare_scene',this.rows,this.sceneInput);
       run('meter_tiles',this.sceneInput,this.rows);
       run('meter',this.rows);
-      if (!frame.tracking) run('prefix_flux',this.sceneInput,this.rows);
+      if (!frame.tracking && !frame.still) run('prefix_flux',this.sceneInput,this.rows);
       run('project',this.sceneInput,reflection ? b : a);
       if (!reflection) this.transport.encode(pass,this.meter,this.dispatch);
       const lens = (image: GPUBuffer) => {

@@ -13,7 +13,7 @@ import { grainPerExposure, rigOf, swap } from '../photometric/film/rig';
 import ageing from '../../data/parts/ageing.json';
 import { defects, type Defect } from '../photometric/film/parameters';
 import type { RendererSession } from '../session/renderer-session';
-import type { CameraControlMode } from '../rosse-core/camera';
+import { onTurningGround, type CameraControlMode } from '../rosse-core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
 import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../photometric/presets';
 import { REGISTERED_BANDS } from '../photometric/spectra';
@@ -239,6 +239,9 @@ export function createSchema(session: RendererSession, actions: {
   const device = () => filmDevice(obs.filmDevice as FilmId);
   const instant = () => onFilm() && device().reflection;
   const automatic = () => obs.filmAutomatic ?? true;
+  // In space nothing turns under the camera.
+  const turning = () => onTurningGround(camera);
+  const steady = () => !!obs.filmTracking || !turning();
   const priority = () => obs.filmProgram ?? (instant() ? 'Auto' : 'Tv');
   defaults = {visibleWhen:onFilm};
   o('filmIndex','Exposure index',{visibleWhen:()=>onFilm() && automatic(), range:[6,12800,1],help:'Meter sensitivity only. Film speed stays fixed.',
@@ -278,7 +281,7 @@ export function createSchema(session: RendererSession, actions: {
     if (imax()) Object.assign(obs,{filmSeconds:cineSeconds,filmTracking:false,filmAutomatic:false});
     else Object.assign(obs,{exposureProgram:'M',iso:800,exposureTimeSec:cineSeconds,stackCount:1});
   }});
-  add('alexaLong','Try a tracked stack',{visibleWhen:alexa,action:()=>{
+  add('alexaLong','Try a tracked stack',{visibleWhen:alexa,caption:()=>turning() ? 'Try a tracked stack' : 'Try a long stack',action:()=>{
     Object.assign(obs,{exposureProgram:'M',iso:800,exposureTimeSec:cineSeconds,stackCount:1440,apertureDiameterM:undefined});
   },help:'30 s total at 24 fps with a 180° shutter, aligned on a tracking mount.'});
   o('filmAperture','Aperture',{range:[1.8,22,.1],logarithmic:true,openRange:()=>!!obs.unlockOptics,
@@ -294,18 +297,18 @@ export function createSchema(session: RendererSession, actions: {
   o('filmSeconds','Shutter time',{range:[.001,360000,.001],logarithmic:true,unit:'s',
     deviceRange:()=>{
       const {body}=filmDevice(onFilm()?obs.filmDevice as FilmId:'portra');
-      return [body.shutterS![0]!,body.bulb || obs.filmTracking ? 360000 : body.shutterS![1]!,.001];
+      return [body.shutterS![0]!,body.bulb || steady() ? 360000 : body.shutterS![1]!,.001];
     },
     write:value=>{
       if (!obs.filmDevice || obs.filmDevice==='telescope') return;
       const {body}=filmDevice(obs.filmDevice);
-      obs.filmSeconds=Math.max(body.shutterS![0]!,Math.min(Number(value),body.bulb || obs.filmTracking ? 360000 : body.shutterS![1]!));
+      obs.filmSeconds=Math.max(body.shutterS![0]!,Math.min(Number(value),body.bulb || steady() ? 360000 : body.shutterS![1]!));
     },visibleWhen:()=>onFilm() && !obs.surveyReplay && (!automatic() || priority()==='Tv'),read:()=>obs.filmSeconds ?? 1/60,
     caption:()=> (obs.filmDevice && obs.filmDevice!=='telescope' &&
       reciprocityWarning(filmDevice(obs.filmDevice).stock,obs.filmSeconds ?? 1/60)) ||
       (automatic() ? session.renderer.filmReading ?? 'Metering…' :
       instant() ? 'Modified SX-70 · f/8' : lensOf() === 'prime1000' ? 'Prime focus · f/10' : (obs.filmSeconds ?? 0)>2 ? 'Bulb' : 'Seconds')});
-  o('filmTracking','Track the stars',{lockedWhen:()=>!!obs.surveyReplay,read:()=>obs.filmTracking ?? false,
+  o('filmTracking','Track the stars',{visibleWhen:()=>onFilm() && turning(),lockedWhen:()=>!!obs.surveyReplay,read:()=>obs.filmTracking ?? false,
     help:'Compensates for Earth’s rotation. Without tracking, stars drift at 15 arcseconds per second at the equator.'});
   add('filmLong','Try a tracked exposure',{action:()=>{
     delete obs.surveyReplay;
@@ -313,7 +316,7 @@ export function createSchema(session: RendererSession, actions: {
     obs.filmAutomatic = false;
     if (obs.filmDevice && obs.filmDevice !== 'telescope') obs.filmAperture = filmDevice(obs.filmDevice).lens.fRange![0];
     if (obs.filmDevice && obs.filmDevice !== 'telescope') obs.filmSeconds = trackedSeconds(obs.filmDevice);
-  },caption:()=> 'Try a tracked exposure' + (instant() ? ' · modified' : ''),
+  },caption:()=> (turning() ? 'Try a tracked exposure' : 'Try a long exposure') + (instant() ? ' · modified' : ''),
     help:'Estimated dark-sky exposures. The SX-70 needs a modified shutter.'});
   const leakNames: Record<LeakFamily,string> = {
     door_seal:'Door seal', advance:'Advance side', end_of_roll:'Roll end', red_window:'Red window',

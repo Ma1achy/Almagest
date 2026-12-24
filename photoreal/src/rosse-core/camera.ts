@@ -487,6 +487,9 @@ export function ride(cam: CameraState, frames: FlightFrames): void {
   cam.place = { at: to, flyPos: [...flyPos] };
 }
 
+/** Does the camera stand on, or fly just above, ground that turns? Only there do the stars drift past a camera that is not driven. */
+export const onTurningGround = (cam: CameraState) => cam.mode === 'fly' && !!cam.place?.at.frame.id.endsWith('/ground');
+
 type Solid = NonNullable<FlightFrames['solid']>[number];
 /** Height above the ground of a solid ball, in its units. Higher up than a twentieth of its radius the land no longer counts. */
 function above(s: Solid, p: FramePosition): number {
