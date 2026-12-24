@@ -197,7 +197,7 @@
     globalThis.gpuPiece?.(`counters ${what}: ${now.map((x, i) => x - (k.was?.[i] ?? 0)).join()}`, 0, 0); k.was = now
   }
   /**
-   * One submission: its own time in ms. Under the limit that is the time on the wall less the waiting for others. Over it the chip's own
+   * One submission: its own time in ms. Up to a fifth of the limit that is the time on the wall less the waiting for others. Over it the chip's own
    * stamps decide where they can be read and end after they begin; what the wall shows beyond them is a stall, which is said and ends the
    * job only over set.stall. Without stamps the wall decides, but a piece of a march or a single copy (`repeats`: sent twice it writes the same; of two copies the first may read what the second wrote) that shared
    * its time with a compile is sent once more first. Other work is not sent twice: it may add to what it has written.
@@ -231,11 +231,13 @@
         ms = Math.max(0.05, all - Math.max(wait, Number.isFinite(now) ? now : 0))
       }
     }
-    if (set.log) globalThis.gpuPiece?.(flying, +ms.toFixed(2), beside.size)
     alive()
+    if (ms > set.limit / 5 || clocks.get(dev).list.length === PIECES) await readClock(q, dev)
+    // Under the limit too a dear piece counts at its own stamps: a wait taken for work would hold every later piece of its march to the least number of rows.
+    if (ms > set.limit / 5 && rec.end > rec.begin) ms = Math.min(ms, Math.max(0.05, rec.ms))
+    if (set.log) globalThis.gpuPiece?.(flying, +ms.toFixed(2), beside.size)
     if (set.log && (ms > 15 || lists.size > 1 && / rows (6[4-9]|7\d) to .*ks_(prim|classify)$/.test(flying))) await counters(q, dev, flying)
     if (ms > set.limit) stats.over++
-    if (ms > set.limit / 5 || clocks.get(dev).list.length === PIECES) await readClock(q, dev) // the piece is over and has its time
     alive(); return ms
   }
   const tooLong = ms => { stop(`a piece of work that cannot be cut took ${ms.toFixed(0)} ms of its own, limit ${set.limit}; an empty submission takes ${wait.toFixed(0)} ms here`, 'limit'); alive() }
