@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Almagest</title>
+<meta name="description" content="A procedural, physically based universe in the browser.">
+<meta property="og:title" content="Almagest">
+<meta property="og:description" content="A procedural universe in the browser.">
+<meta property="og:image" content="https://ma1achy.github.io/Almagest/readme/hero.jpg">
+<link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Heros;font-weight:400;src:url(fonts/Heros-400.otf);font-display:swap}
+@font-face{font-family:Heros;font-weight:700;src:url(fonts/Heros-700.otf);font-display:swap}
+:root{color-scheme:dark;--ink:#ece7da;--dim:#aeaaa0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#07080b;color:var(--ink);font:17px/1.6 Heros,Helvetica,Arial,sans-serif}
+a{color:inherit;text-underline-offset:4px}
+a:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
+.sky{position:relative;height:100svh;min-height:540px;overflow:hidden;background:#000}
+.sky img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s}
+.sky img.on{opacity:1}
+.name{position:absolute;left:max(5vw,20px);top:max(4vw,20px);text-shadow:0 1px 14px #000a}
+h1{margin:0;font-size:clamp(40px,6vw,76px);line-height:1;letter-spacing:-.02em}
+.name p{margin:12px 0 0;max-width:19em}
+.foot{position:absolute;left:max(5vw,20px);right:max(5vw,20px);bottom:max(3.4vw,20px);display:flex;flex-wrap:wrap;gap:18px 48px;align-items:end;justify-content:space-between;text-shadow:0 1px 12px #000c}
+.gauge{flex:1 1 320px;max-width:620px}
+.gauge label{display:flex;justify-content:space-between;gap:16px;margin-bottom:6px}
+.bar{position:relative;height:36px;border:1px solid #fff9;background:#0009;overflow:hidden}
+.bar svg{position:absolute;inset:0;width:100%;height:100%}
+.bar input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.bar:focus-within{outline:2px solid var(--ink);outline-offset:3px}
+#needle{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px #0008;pointer-events:none}
+.go{display:inline-block;padding:11px 20px;border:1px solid var(--ink);background:#000a;text-decoration:none;white-space:nowrap}
+.go:hover{background:var(--ink);color:#0b0c10;text-shadow:none}
+main{max-width:1160px;margin:auto;padding:clamp(48px,8vw,110px) max(5vw,20px)}
+main>p{max-width:36em;font-size:19px}
+.plates{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;margin:clamp(36px,5vw,64px) 0}
+.plates img{width:100%;height:100%;object-fit:cover;display:block;grid-column:span 3}
+.plates .w{grid-column:span 4}
+.note{color:var(--dim);font-size:16px}
+footer{padding:0 max(5vw,20px) 40px;display:flex;justify-content:space-between;align-items:end;max-width:1160px;margin:auto}
+@media(max-width:640px){.plates img{grid-column:span 6}.plates .w{grid-column:span 12}}
+@media(prefers-reduced-motion:reduce){.sky img{transition:none}}
+</style>
+</head>
+<body>
+<div class="sky">
+<img src="light/radio.jpg" alt="The galaxy in radio light: streams of cold hydrogen"><img src="light/fir.jpg" alt="The galaxy in far infrared: rings of warm dust"><img src="light/nir.jpg" alt="The galaxy in infrared: a smooth bar of old stars"><img class="on" src="light/visible.jpg" alt="A barred spiral galaxy in visible light"><img src="light/uv.jpg" alt="The galaxy in ultraviolet: young stars along the arms">
+<div class="name"><h1>Almagest</h1><p>A procedural universe in the browser.</p></div>
+<div class="foot">
+<div class="gauge"><label for="light"><span id="what">Visible</span></label>
+<div class="bar"><svg viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="r"><stop offset="0" stop-color="#e8261b"/><stop offset=".25" stop-color="#ff8a1a"/><stop offset=".42" stop-color="#f7e01e"/><stop offset=".6" stop-color="#3fc53f"/><stop offset=".8" stop-color="#3560ff"/><stop offset="1" stop-color="#6a2be0"/></linearGradient></defs><rect x="378" width="126" height="36" fill="url(#r)"/><path id="wave" fill="none" stroke="#fff" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg><span id="needle"></span><input id="light" type="range" min="0" max="100" step="1" value="73" aria-valuetext="Visible"></div></div>
+<a class="go" href="engine/">Open the engine</a>
+</div>
+</div>
+<main>
+<p>Galaxies, nebulae, stars, black holes and planets, from radio to gamma rays. Everything is procedural and physically based.</p>
+<div class="plates"><img src="readme/plate-hole.jpg" alt="A black hole behind its glowing disc" loading="lazy"><img src="readme/plate-rings.jpg" alt="A ringed giant planet" loading="lazy"><img src="readme/plate-nebula.jpg" alt="The shell of a dying star" loading="lazy"><img src="readme/plate-spiral.jpg" alt="A spiral galaxy from above" loading="lazy"><img class="w" src="readme/plate-lake.jpg" alt="A mountain lake under limestone walls" loading="lazy"><img class="w" src="readme/plate-mangrove.jpg" alt="Mangroves in still water" loading="lazy"><img class="w" src="readme/plate-reef.jpg" alt="A coral reef" loading="lazy"></div>
+<p class="note">Images are from the offline reference renderers. The live engine is pre-alpha: many of these features are not in it yet. It needs WebGPU and a fast GPU.</p>
+<p class="note"><a href="https://github.com/Ma1achy/Almagest">GitHub</a></p>
+</main>
+<footer><span></span><img src="readme/signature-dark.svg" alt="-M '26" height="34"></footer>
+<script>
+{
+const V=['Radio','Far infrared','Infrared','Visible','Ultraviolet'],E=[22,42,62,84,101],im=[...document.querySelectorAll('.sky img')],s=document.getElementById('light'),n=document.getElementById('needle'),w=document.getElementById('what');
+let d='',p=0;for(let x=0;x<=600;x++){p+=2*Math.PI/(74*Math.pow(.085,x/600));d+=(x?'L':'M')+x+' '+(18+Math.sin(p)*10).toFixed(1)}document.getElementById('wave').setAttribute('d',d);
+const set=()=>{const v=+s.value,i=E.findIndex(e=>v<e);n.style.left=v+'%';im.forEach((m,k)=>m.classList.toggle('on',k===i));w.textContent=V[i];s.setAttribute('aria-valuetext',V[i])};s.addEventListener('input',set);set();
+}
+</script>
+</body>
+</html>

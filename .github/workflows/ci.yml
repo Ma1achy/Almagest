@@ -1,4 +1,4 @@
-name: Checks
+name: Checks and page
 
 on:
   push:
@@ -31,3 +31,43 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npm run typecheck
       - run: npm run validate:wgsl
+
+  page:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: photoreal/package-lock.json
+      - run: npm ci
+        working-directory: photoreal
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - run: npx vite build
+        working-directory: photoreal
+        env:
+          PHOTOREAL_BASE: /Almagest/engine/
+      # The front page at the top; the engine beside it, started only by a press.
+      - run: |
+          cp -r site page
+          mkdir page/fonts
+          cp assets/fonts/Heros-400.otf assets/fonts/Heros-700.otf page/fonts/
+          cp -r docs/readme page/readme
+          cp -r photoreal/dist page/engine
+          find page/engine -name '*.map' -delete
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: page
+      - id: deployment
+        uses: actions/deploy-pages@v4

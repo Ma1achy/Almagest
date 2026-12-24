@@ -1,27 +1,74 @@
-# Almagest
+<p>
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/readme/title-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/title-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/title-dark.webp">
+  <img src="docs/readme/title-light.webp" alt="Almagest. Procedural Universe. Beside the name a planet runs along a looping path, a small circle carried round a large one, and leaves a trail in the colours of the rainbow." width="100%">
+</picture>
+</p>
+<p align="center">
+<img src="docs/readme/hero.jpg" alt="One barred spiral galaxy cut into five wedges, each in a different light: blue young stars in ultraviolet, streaming hydrogen in radio, glowing rings of warm dust in far infrared, the smooth bar of old stars in infrared, and pink nebulae along the arms in visible light." width="100%">
+</p>
 
-A universe you can explore in the browser: from clusters of galaxies down to a galaxy, a nebula, a star and its planets, and the ground under your feet, in every kind of light from radio to gamma rays. Everything is generated from numbers and physics. No imported models, scans or photo textures.
+---
 
-The name is Ptolemy's: his Almagest was the book of the whole known sky.
+Almagest is a procedural, physically based universe that runs in the browser. It covers clusters of galaxies, single galaxies, nebulae, stars, black holes, planets and their surfaces, in every wavelength from radio to gamma rays. It uses no imported models or photo textures.
+
+**Page: [ma1achy.github.io/Almagest](https://ma1achy.github.io/Almagest/)** (the engine needs WebGPU and a fast GPU)
+
+The image above is one barred spiral in five bands.
+
+<p>
+<img src="docs/readme/plate-hole.jpg" alt="A black hole behind its glowing disc, the far side of the disc bent up and over the shadow." width="24.3%">
+<img src="docs/readme/plate-rings.jpg" alt="A ringed giant planet, its shadow lying across the rings." width="24.3%">
+<img src="docs/readme/plate-nebula.jpg" alt="The shell of a dying star." width="24.3%">
+<img src="docs/readme/plate-spiral.jpg" alt="A spiral galaxy seen from above, blue clusters strung along its arms." width="24.3%">
+</p>
+<p>
+<img src="docs/readme/plate-lake.jpg" alt="A clear mountain lake under limestone walls." width="32.6%">
+<img src="docs/readme/plate-mangrove.jpg" alt="Mangroves standing on arched roots in still water." width="32.6%">
+<img src="docs/readme/plate-reef.jpg" alt="A coral reef falling away into blue water." width="32.6%">
+</p>
+
+*These images are from the offline reference renderers, not the live engine. See [Status](#status).*
+
+## How it works
+
+**One scene.** Galaxies, nebulae, stars and planets share one universe, built from nested frames that each keep their own origin, so centimetres and billions of light years keep their precision in the same scene. A single octree picks the level of detail from size on screen.
+
+**Spectra.** Objects have physical properties, not colours: stars have temperatures, gas has emission lines and opacity, warm surfaces emit as black bodies. Wavelengths are mapped to red, green and blue at the end, using a survey's recipe or your own.
+
+**Volumes.** Gas, dust and unresolved starlight are integrated along each ray in one front-to-back march, with absorption, scattering and emission. Resolved stars are drawn as points and dimmed by the dust in front of them.
+
+**Camera.** The light then passes through a model of a telescope, detector, lens or film: point spread, noise, grain and response curve.
+
+**Procedural generation.** Features come from the conditions that produce them. Star clusters form in dense gas and ionise it, rivers erode the land, and plants grow where the climate allows. Where a full simulation is too expensive, a fit to measurements or published simulations is used.
+
+## Features
+
+<table>
+<tr><td><b>Galaxies</b></td><td><i>Spirals, barred spirals, ellipticals and mergers, many in one scene, with volumetric dust.</i></td></tr>
+<tr><td><b>Wavelengths</b></td><td><i>Radio to gamma rays, with real instruments and surveys, and custom filters.</i></td></tr>
+<tr><td><b>Nebulae</b></td><td><i>Gas ionised and shaped by its stars, with hydrogen, oxygen and sulphur emission lines.</i></td></tr>
+<tr><td><b>Black holes</b></td><td><i>Volumetric accretion discs with black-body colours, Doppler shift and gravitational lensing.</i></td></tr>
+<tr><td><b>Planets</b></td><td><i>Star systems on Kepler orbits, with terrain, water, atmospheres, weather and life, from orbit to the ground.</i></td></tr>
+<tr><td><b>Camera</b></td><td><i>Telescope, detector, lens and film models.</i></td></tr>
+<tr><td><b>Ink and chalk</b></td><td><i>The same scene drawn with scanned pen marks.</i></td></tr>
+</table>
+
+*Not all of these are in the live engine yet.*
+
+## Status
+
+Pre-alpha. Separate pieces of work are being merged into one engine. Expect bugs, missing features and low frame rates.
 
 | | |
-|---|---|
-| ![A barred spiral galaxy](docs/almagest/galaxy.jpg) | ![A black hole with a glowing disc](docs/almagest/black-hole.jpg) |
-| ![A mountain lake](docs/almagest/lake.jpg) | ![A mangrove](docs/almagest/mangrove.jpg) |
+| --- | --- |
+| **In the engine** | many galaxies in one scene; stars, dust and gas; light from radio to gamma rays; telescopes, detectors and film |
+| **Being merged** | nebulae; a first planet with a moon and two suns; black hole discs |
+| **Next** | water, air and clouds; plants and animals; star systems; ink and chalk; a new interface |
 
-These pictures were drawn by the project's own generators and slow reference renderers. They are what the live engine is being built to show, not screenshots of it.
-
-## Where it stands
-
-Pre-alpha. Many separate pieces of work are being joined into one engine, one at a time.
-
-- **In the engine:** many galaxies in one scene, stars, dust and gas marched as volumes, light from radio to gamma rays, telescope, camera and film models.
-- **Being joined now:** nebulae shaped by their stars, a first planet with a moon and two suns, black hole discs.
-- **Next:** water, air and clouds, plants and animals, star systems with real orbits, and hand-drawn ink and chalk as a way of drawing the same scene.
-
-Expect faults, missing pieces and slow frames. How the pieces fit together is described in `photoreal/README.md`.
-
-## Run it
+## Building
 
 You need Node 22 and a browser with WebGPU.
 
@@ -31,10 +78,25 @@ npm ci
 npm run dev
 ```
 
+The engine is documented in [`photoreal/README.md`](photoreal/README.md).
+
 ## History
 
-Almagest grew out of [Rosse](https://github.com/Ma1achy/Rosse), a galaxy engine drawn entirely with real pen marks. The commit history comes from there. The files of that first engine are still in the root of this repository until its drawing style has been carried over; the finished first engine and its picture tests stay in Rosse.
+Almagest started inside [Rosse](https://github.com/Ma1achy/Rosse), an engine that draws galaxies from scanned pen marks, and keeps its commit history. Rosse's files are still in the root of this repository until its drawing modes are ported.
 
-## Licence and credits
+The name comes from Ptolemy's *Almagest*. The path in the title is one of his epicycles.
 
-No licence has been chosen yet, so all rights are reserved (see `LICENSE`). Third-party data keeps its own terms: stellar spectra use a modified subset of the [MaStar population models](https://doi.org/10.5281/zenodo.14807332) by Claudia Maraston et al. (2025), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); galaxy votes come from Galaxy Zoo 2, and reference images from SDSS. Other sources are named beside the data that uses them.
+## Credits
+
+Built by Malachy. No licence has been chosen yet, so all rights are reserved ([`LICENSE`](LICENSE)). Third-party data keeps its own terms: stellar spectra use a modified subset of the [MaStar population models](https://doi.org/10.5281/zenodo.14807332) by Claudia Maraston et al. (2025), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Galaxy votes come from [Galaxy Zoo 2](https://data.galaxyzoo.org/), and reference images from SDSS. Other sources are named beside the data that uses them.
+
+<p>
+<img src="docs/readme/footer.jpg" alt="A galaxy seen edge-on, a dark lane of dust across its bright centre." width="100%">
+</p>
+
+<p align="right">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/signature-dark.svg">
+  <img src="docs/readme/signature-light.svg" alt="-M '26" height="34">
+</picture>
+</p>
