@@ -4,9 +4,9 @@
  */
 import ringWgsl from '../../shaders/photometric/body/ring.wgsl?raw';
 import type { Ring } from '../../universe/systems/record';
-import { BALL_FLOATS, sentAt, type Bands, type BodyFrame } from './frame';
+import { BALL_FLOATS, type Bands, type BodyFrame } from './frame';
 import type { V3 } from './light';
-import { radiance, type Sphere } from './scene';
+import { radiance, sentAt } from './scene';
 
 /** Ringed planets drawn at once; texels across a ring, and rows of halved ones for smaller pictures of it. */
 export const RINGS = 3, ACROSS = 1024, LEVELS = 6;
@@ -56,7 +56,7 @@ export class RingLayer {
     const ringed = f.order.map((s, row) => ({ s, row, size: s.ring ? s.ring.outer / Math.hypot(...f.eyeKm[row]!) : 0 })).filter(x => x.s.ring).sort((a, b) => b.size - a.size || (a.s.id < b.s.id ? -1 : 1)).slice(0, RINGS), out = new Float32Array(this.data.size / 4);
     new Uint32Array(out.buffer)[0] = ringed.length;
     ringed.forEach(({ s, row }, k) => {
-      const r = s.ring!, key = JSON.stringify([r]), o = 4 + k * FLOATS, B = row * BALL_FLOATS, T = this.warmth(s);
+      const r = s.ring!, key = JSON.stringify([r]), o = 4 + k * FLOATS, B = row * BALL_FLOATS, T = s.ring!.kelvin;
       if (this.of[k] !== key) { this.of[k] = key; this.put(k, r); }
       out.set([f.balls[B + 20]!, f.balls[B + 21]!, f.balls[B + 22]!, r.inner / 1e3, r.outer / 1e3], o);
       new Uint32Array(out.buffer)[o + 5] = row;
@@ -66,8 +66,6 @@ export class RingLayer {
     });
     this.device.queue.writeBuffer(this.data, 0, out);
   }
-  /** Grains take light on one side and send heat out on all. */
-  private warmth(s: Sphere): number { return s.ring!.kelvin; }
   private put(k: number, r: Ring): void {
     let row = profile(r), n = ACROSS;
     for (let l = 0; l < LEVELS; l++) {

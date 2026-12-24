@@ -9,7 +9,7 @@ import { gravity, luminosity, type Body, type StarSystem, type V3 } from '../../
 import { acos, Chance } from '../../universe/systems/chance';
 import { thinAir, type Air } from './air';
 import type { Land } from './land/relief';
-import { AU_M, type BodyScene, type Sphere } from './scene';
+import { AU_M, sentAt, type BodyScene, type Sphere } from './scene';
 
 /** Bodies drawn at once: the one setting that bounds what a star system costs a picture. */
 export const MOST = 16, MOST_EVER = 32;
@@ -46,8 +46,7 @@ const REFLECT: Record<string, Table> = {
 const colour = (b: Body): Table => REFLECT[b.make === 'giant' ? b.warmth < 170 ? 'cream' : b.warmth < 350 ? 'white' : 'clear' : b.make === 'neptune' ? b.warmth < 110 ? 'blue' : b.warmth < 350 ? 'white' : 'clear'
   : b.make === 'cloud' ? 'sulphur' : b.make === 'ice' ? b.kind === 'dwarf' || b.id.length % 2 ? 'stained' : 'ice' : b.make as 'rock' | 'sea' | 'soot'] ?? REFLECT.rock!;
 /** Of all of a sun's light; between .3 and 3 um, weighted roughly as sunlight. */
-const bond = (t: Table) => { const w = [[.35, .1], [.45, .18], [.55, .18], [.65, .15], [.8, .18], [1.1, .12], [1.6, .06], [2.2, .03]] as const; return w.reduce((a, [um, k]) => a + k * at(t, um), 0); };
-const at = (t: Table, um: number) => { const i = t.findIndex(p => p[0] >= um); if (i <= 0) return t[i < 0 ? t.length - 1 : 0]![1]; const a = t[i - 1]!, b = t[i]!; return a[1] + (b[1] - a[1]) * (um - a[0]) / (b[0] - a[0]); };
+const bond = (t: Table) => { const w = [[.35, .1], [.45, .18], [.55, .18], [.65, .15], [.8, .18], [1.1, .12], [1.6, .06], [2.2, .03]] as const; return w.reduce((a, [um, k]) => a + k * sentAt(t, um), 0); };
 
 /** Kept for as long as the body's record is: the pages of a ground go by the land's own object. */
 const lands = new WeakMap<Body, Land>(), airs = new WeakMap<Body, Air>();
