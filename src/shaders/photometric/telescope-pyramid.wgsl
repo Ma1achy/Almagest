@@ -207,7 +207,7 @@ fn dft8(v: C8, inverse: bool) -> C8 {
   let tw2 = mulI(o2, s);
   let tw3 = INV_SQRT2 * vec2<f32>(-o3.x - s * o3.y, -o3.y + s * o3.x);
 
-  return C8(e0 + o0, e1 + tw1, e2 + tw2, e3 + tw3, e0 - o0, e1 - tw1, e2 - tw2, e3 - tw3);
+  return array<vec2<f32>, 8>(e0 + o0, e1 + tw1, e2 + tw2, e3 + tw3, e0 - o0, e1 - tw1, e2 - tw2, e3 - tw3);
 }
 
 fn fft64x32Fwd(tid: u32, wStepFwd: vec2<f32>) {
@@ -387,7 +387,7 @@ fn convolve64Band(tid: u32, band: u32, wStepFwd: vec2<f32>) -> C4 {
   }
   let bh = dft8(uh, true);
   workgroupBarrier();
-  return C4(bh[2], bh[3], bh[4], bh[5]);
+  return array<vec2<f32>, 4>(bh[2], bh[3], bh[4], bh[5]);
 }
 
 fn loadCoarseCached(lx: i32, ly: i32, coarseW: u32) -> vec3<f32> {
