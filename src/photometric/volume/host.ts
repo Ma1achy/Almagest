@@ -17,13 +17,13 @@ import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vt
 import { VtFill, type FillPieces } from './fill';
 import { VtGasMaps } from './gas';
 import { vtCellSize, vtLevel, vtRootLevel } from './lattice';
-import { VT_COLOUR_ROWS, VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SHELL_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtFrameRow, VtNodeWord, VtSysRow, VtSystemFloat } from './layout';
+import { VT_COLOUR_ROWS, VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SHELL_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtBandRows, VtFrameRow, VtFrameRows, VtNodeWord, VtPartRows, VtSysRows, VtSystemFloat } from './layout';
 import type { FlowScene } from './flow';
 import { VtPool, type VtPoolBudget } from './pool';
 import { attachPrims, cavityPrim, cloudPrims, fineCentre, type VtPrimSource } from './prims';
 import { VtResidency, discContent, type V3, type VtContent, type VtEye } from './residency';
 import { VtTree } from './tree';
-import { GAS_PARAM_VEC4 } from '../physics/dust/gas-maps';
+import { GasParams } from '../physics/dust/gas-rows';
 import { KPC, TAU_V_PER_H } from '../physics/spectrum/domain';
 import { localCavity } from '../subsystems/local-ism';
 import { SUN_POSITION } from '../milky-way';
@@ -47,6 +47,11 @@ import { shellScene, VtShells } from './remnant-gpu';
 import { SHELLS_MAX } from './remnants';
 import { reviveGas } from './revive';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
+
+/** Where the numbers of a galaxy's gas parameters stand; warm: rms height of warm HI in the first radial row. */
+const AT = { rMin: GasParams.float('geom', 'rMin'), lnSpan: GasParams.float('geom', 'lnSpan'), lifted: GasParams.float('misc', 'lifted'), warm: GasParams.float('profile') + 2,
+  count: GasParams.float('clouds', 'count'), near: GasParams.float('clouds', 'near') } as const;
+const rgb = (c: ArrayLike<number>) => ({ r: c[0]!, g: c[1]!, b: c[2]! });
 
 /**
  * Content levels. The sampler reads the gas maps directly (ruling 2), so the
@@ -187,7 +192,7 @@ export class VtHost {
   private readonly pn: VtPn;
   private readonly tiles: VtTiles;
   private tilesAt = -1;
-  /** Colours of the regions' lines and stars (VtSysRow.colours): 4 band tables of each galaxy. */
+  /** Colours of the regions' lines and stars (VtSysRow.colour): 4 band tables of each galaxy. */
   private coloursAll: GPUBuffer;
   private scene: VtScene | null = null;
   /** A scene with no gas-bearing galaxy: no tree (the march walks nothing). */
@@ -335,13 +340,13 @@ export class VtHost {
       vtFillComp(comps, i, { rotation: c.rotation, scale: c.scale, centre: c.centre, layer: i, primary: i === 0 });
       const P = gas.layers[i]!.params, rMax = g.ctx.gas!.tables.maxR / g.ctx.gas!.tables.kpcPerUnit;
       const rowAt = (r: number) => {
-        const u = Math.log(Math.max(r, 1e-9) / P[0]!) / P[1]!, x = Math.min(Math.max(u * 64 - .5, 0), 63);
+        const u = Math.log(Math.max(r, 1e-9) / P[AT.rMin]!) / P[AT.lnSpan]!, x = Math.min(Math.max(u * 64 - .5, 0), 63);
         const j = Math.min(Math.floor(x), 62), f = x - j;
-        return P[16 + 8 * j + 2]! + f * (P[16 + 8 * (j + 1) + 2]! - P[16 + 8 * j + 2]!);
+        return P[AT.warm + 8 * j]! + f * (P[AT.warm + 8 * (j + 1)]! - P[AT.warm + 8 * j]!);
       };
       parts.push({ R: c.rotation, s: c.scale, c: c.centre, content: discContent({
-        rMin: P[0]!, lnSpan: P[1]!, nR: 512, nPhi: 512, rMax, heights: r => ({ warm: rowAt(r), lifted: P[12]! }),
-        haloZ: Math.max(8 * P[12]!, 0.05), haloR: 0, midplane: (r0, r1) => gas.midplaneRange(i, r0, r1), coarse: -64 }) });
+        rMin: P[AT.rMin]!, lnSpan: P[AT.lnSpan]!, nR: 512, nPhi: 512, rMax, heights: r => ({ warm: rowAt(r), lifted: P[AT.lifted]! }),
+        haloZ: Math.max(8 * P[AT.lifted]!, 0.05), haloR: 0, midplane: (r0, r1) => gas.midplaneRange(i, r0, r1), coarse: -64 }) });
       half = Math.max(half, Math.hypot(c.centre[0], c.centre[1]) + rMax * c.scale);
     });
     half = Math.max(half, haloR + Math.hypot(haloC[0], haloC[1]));
@@ -382,11 +387,11 @@ export class VtHost {
       vtFillComp(comp,0,{rotation:identity, scale:1, centre:[0,0,0], layer:i, primary:true});
       const sysRows = vtSystemRows({ctx,ism:inp.ism,lutReady:true,gasParams:layer.params,localPerWorld:1/scale,
         rootLevel,maxLevel,halo:{z:hc[2],height:.78,r:hr,zExt:inp.ism.softHaloEdge===false?-haloZ:haloZ}});
-      if (own) comp[21] = own.left;
-      if (ctx.gasFree) comp[21] = 0;
+      if (own) comp[VtPartRows.float('geom', 'amplitude')] = own.left;
+      if (ctx.gasFree) comp[VtPartRows.float('geom', 'amplitude')] = 0;
       vtSystemComps(sysRows,comp,l=>gasRow+VT_GAS_BLOCK_ROWS*l);
       const lit=hii.light[i]!;
-      sysRows.set([lit.near, lit.reach/(1000*ctx.gas!.kpcPerUnit), lit.light], 4*VtSysRow.hii);
+      VtSysRows.writeSome({ hii: { near: lit.near, reach: lit.reach/(1000*ctx.gas!.kpcPerUnit), light: lit.light } }, sysRows);
       tables.set(sysRows,4*tableRow);
       tables.set(vtGasBlock(layer.params,layer.hydrogen),4*(gasRow+VT_GAS_BLOCK_ROWS*i));
       tree.addSystem({rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height],
@@ -398,7 +403,7 @@ export class VtHost {
       if (solar && single) {
         const cav=cavityPrim(localCavity(k,inp.ism.localIsm??0,inp.ism.localBubble),solar);
         if(cav)list.push(cav);
-        list.push(...cloudPrims(layer.clouds,layer.params[4*(GAS_PARAM_VEC4-1)]!,cav?[...SUN_POSITION] as V3:null,layer.params[4*GAS_PARAM_VEC4-1]!));
+        list.push(...cloudPrims(layer.clouds,layer.params[AT.count]!,cav?[...SUN_POSITION] as V3:null,layer.params[AT.near]!));
       }
       for(const q of clusters){
         if(Math.min(gals.length-1,q.params![2]!)===i)list.push(placeCluster(q,place));
@@ -463,10 +468,10 @@ export class VtHost {
     if (this.misplaced) return;
     Q.writeBuffer(this.viewSystems, 0, viewSystems(sc.tree.systemBuffer().subarray(0, sc.places.length * VT_SYSTEM_FLOATS), sc.places, local, this.origin) as Float32Array<ArrayBuffer>);
     local.forEach((l, i) => {
-      Q.writeBuffer(this.tables, 16 * (VtFrameRow.places + 2 * i), Float32Array.of(...l, 0, ...fineCentre(l)[0]!, 0));
+      Q.writeBuffer(this.tables, VtFrameRows.byte(2 * i, 'places'), Float32Array.of(...l, 0, ...fineCentre(l)[0]!, 0));
       const row = VT_FRAME_ROWS + VT_SYSTEM_ROWS * i;
       const anchor = systemAnchor(sc.tables.subarray(4 * row, 4 * (row + VT_SYSTEM_ROWS)), l);
-      Q.writeBuffer(this.tables, 16 * (row + VtSysRow.anchor), anchor as Float32Array<ArrayBuffer>);
+      Q.writeBuffer(this.tables, VtSysRows.byte(row, 'anchor'), anchor as Float32Array<ArrayBuffer>);
     });
   }
 
@@ -483,23 +488,20 @@ export class VtHost {
     const seen = Array.from({ length: Math.max(n, 1) }, (_, i) => galaxies[Math.min(i, galaxies.length - 1)]!);
     const r = this.tableRows, over = (f: (...x: number[]) => number) => [0, 1, 2].map((c) => f(...seen.map((g) => g.k[c]!)));
     r.fill(0);
-    r.set(this.gamerBounds, 0);
-    r.set([stepK, seen.some((g) => g.hydrogenLine.some((x) => x > 0)) ? 1 : 0], 4);
-    r.set(over(Math.min), 8);
-    r.set(over(Math.max), 12);
-    if (sc?.hii.regions.length) r.set(hiiFrameRow(sc.hii), 4 * VtFrameRow.regions);
+    const [all, one, two, three] = this.gamerBounds;
+    VtFrameRows.writeSome({ gamer: { all, one, two, three }, steps: { least: stepK, hydrogen: seen.some((g) => g.hydrogenLine.some((x) => x > 0)) ? 1 : 0 },
+      extLeast: rgb(over(Math.min)), extMost: rgb(over(Math.max)), ...sc?.hii.regions.length ? { regions: hiiFrameRow(sc.hii) } : {} }, r);
     Q.writeBuffer(this.tables, 0, r as Float32Array<ArrayBuffer>, 0, 4 * VtFrameRow.places);
     if (!sc) return;
     // Line light per hydrogen atom, times the atoms of one unit of dust depth over a world unit squared.
     const atoms = (KPC * sc.kpcPerUnit) ** 2 / TAU_V_PER_H;
     seen.forEach((g, i) => {
-      Q.writeBuffer(this.tables, 16 * (VT_FRAME_ROWS + VT_SYSTEM_ROWS * i + VtSysRow.bands), Float32Array.of(
-        ...g.k, dustOn,
-        ...g.albedo, light.fMs,
-        ...g.g, 0,
-        0, dustIrFluxScale(sc.kpcPerUnit), DUST_Q_PAH_DEFAULT, dustOn > 0 ? 1 : 0,
-        light.boost, ...g.hydrogenLine.map((x) => x * atoms)));
-      Q.writeBuffer(this.tables, 16 * (VT_FRAME_ROWS + VT_SYSTEM_ROWS * i + VtSysRow.colours), g.nebula[0] as Float32Array<ArrayBuffer>);
+      const row = VT_FRAME_ROWS + VT_SYSTEM_ROWS * i;
+      Q.writeBuffer(this.tables, VtSysRows.byte(row, 'bands'), VtBandRows.patch({
+        ext: { ...rgb(g.k), dust: dustOn }, albedo: { ...rgb(g.albedo), more: light.fMs }, phase: rgb(g.g),
+        warm: { none: 0, power: dustIrFluxScale(sc.kpcPerUnit), pah: DUST_Q_PAH_DEFAULT, on: dustOn > 0 ? 1 : 0 },
+        line: { boost: light.boost, ...rgb(g.hydrogenLine.map((x) => x * atoms)) } }).data);
+      Q.writeBuffer(this.tables, VtSysRows.byte(row, 'colour'), g.nebula[0] as Float32Array<ArrayBuffer>);
     });
   }
 
@@ -535,7 +537,7 @@ export class VtHost {
       enc.copyBufferToBuffer(this.dustIrAll, (4 * s + Math.min(block, this.irBlocks - 1)) * row, this.dustIr, DIR_BLOCKS * s * row, row);
     const colours = 16 * VT_COLOUR_ROWS;
     for (let s = 0; s < this.irSystems; s++)
-      enc.copyBufferToBuffer(this.coloursAll, (4 * s + Math.min(block, this.irBlocks - 1)) * colours, this.tables, 16 * (VT_FRAME_ROWS + VT_SYSTEM_ROWS * s + VtSysRow.colours), colours);
+      enc.copyBufferToBuffer(this.coloursAll, (4 * s + Math.min(block, this.irBlocks - 1)) * colours, this.tables, VtSysRows.byte(VT_FRAME_ROWS + VT_SYSTEM_ROWS * s, 'colour'), colours);
   }
 
   /**
@@ -604,7 +606,7 @@ export class VtHost {
     this.upload(sc);
     const shells = this.shells.encode(enc, this.bindGroup()!, this.tables, looks, pix);
     this.fills += shells.built;
-    this.device.queue.writeBuffer(this.tables, 16 * VtFrameRow.shells, Float32Array.of(shells.least));
+    this.device.queue.writeBuffer(this.tables, VtFrameRows.byte(0, 'shells'), Float32Array.of(shells.least));
   }
   /** Every map this view asks for, built now: a capture does not wait for the next frames to bring them. */
   async whenMapped(eye: V3, ahead: V3, half: number, pix: number): Promise<void> {

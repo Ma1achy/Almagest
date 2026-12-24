@@ -7,12 +7,12 @@ fn vt_phi1(x: f32) -> f32 {
 }
 
 // Footprint-banded conservative upper bound on GAMER multiplier Phi over a span
-// whose minimum local footprint is fpl_min. Reads vt_tables[0] ([all4, 1, 2, 3] bands).
+// whose minimum local footprint is fpl_min. Reads vt_tables[VT_FRAME_GAMER] ([all4, 1, 2, 3] bands).
 fn vt_phi_max(sys: u32, fpl_min: f32) -> f32 {
   let r = vt_systems[sys].tables.x;
   if (vt_tables[r + 1u].x == 0.0) { return 1.0; }
   let scale = vt_tables[r];
-  let hi = vt_tables[0];
+  let hi = vt_tables[VT_FRAME_GAMER];
   if (scale.y < 1.04) { return hi.x; }
   let base = (max(fpl_min, 0.0) / scale.x) * max(1.0, scale.w);
   if (base >= 0.5) { return 1.0; }
@@ -28,7 +28,7 @@ fn vt_phi_max(sys: u32, fpl_min: f32) -> f32 {
 
 // Exact average of vt_halo_profile(sys, z) = exp(-|z - halo.y| / halo.z) over [za, zb].
 fn vt_halo_mean_exp(sys: u32, za_loc: f32, zb_loc: f32) -> f32 {
-  let halo = vt_tables[vt_systems[sys].tables.x + 15u];
+  let halo = vt_tables[vt_systems[sys].tables.x + VT_SYS_HALO];
   if (halo.z <= 0.0) { return 1.0; }
   let h = max(halo.z, 1e-6);
   let a = (za_loc - halo.y) / h;

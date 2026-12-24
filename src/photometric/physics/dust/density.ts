@@ -18,7 +18,29 @@
 // E[F] = 1, so the residual is unbiased about rho_smooth.
 import { CHANNEL_SIGMA, DUST_OCTAVES, OCTAVE_OFFSETS, OCTAVE_ROTATIONS, DUST_TILE, TILE_SPAN, dustFrame, type DustFieldParams,
   type ShearFn, type TileSampler } from './field';
-import { solarRows, CLOUD_ROWS, GAS_PARAM_VEC4, GAS_TABLE, type GasMaps } from './gas-maps';
+import { solarRows, CLOUD_ROWS, GAS_TABLE, type GasMaps } from './gas-maps';
+import { GasParams } from './gas-rows';
+
+/** Where the numbers of a galaxy's gas parameters stand (gas-rows.ts). */
+const Q = {
+  count: GasParams.float('clouds', 'count'),
+  digHeight: GasParams.float('misc', 'digHeight'),
+  digShare: GasParams.float('misc', 'digShare'),
+  halpha: GasParams.float('clouds', 'halpha'),
+  lifted: GasParams.float('misc', 'lifted'),
+  lnSpan: GasParams.float('geom', 'lnSpan'),
+  nPhi: GasParams.float('geom', 'nPhi'),
+  nR: GasParams.float('geom', 'nR'),
+  north: GasParams.float('bubble1', 'north'),
+  on: GasParams.float('bubble1', 'on'),
+  rMin: GasParams.float('geom', 'rMin'),
+  radius: GasParams.float('bubble0', 'radius'),
+  shell: GasParams.float('bubble1', 'shell'),
+  south: GasParams.float('bubble1', 'south'),
+  x: GasParams.float('bubble0', 'x'),
+  y: GasParams.float('bubble0', 'y'),
+  z: GasParams.float('bubble0', 'z'),
+} as const;
 
 /** Total log-density variance of the calibrated field at unit strength. */
 export const FIELD_VARIANCE = DUST_OCTAVES.reduce((s, o) => s + o.sigma * o.sigma, 0);
@@ -27,7 +49,7 @@ export const GAIN_MAX = CHANNEL_SIGMA[3] / Math.max(...DUST_OCTAVES.map(o => o.s
 
 function bilinear(m: GasMaps, data: Float32Array, u: number, v: number, c: number) {
   // u radial (clamped), v azimuth (wrapped); texel centres at i + .5.
-  const nR = m.params[2]!, nPhi = m.params[3]!;
+  const nR = m.params[Q.nR]!, nPhi = m.params[Q.nPhi]!;
   const x = Math.min(Math.max(u * nR - .5, 0), nR - 1);
   const y = v * nPhi - .5;
   const i = Math.min(Math.floor(x), nR - 2), j = Math.floor(y);
@@ -51,7 +73,7 @@ export function solarLayer(gas: Parameters<typeof solarRows>[0]) {
   const { maps, u, localU } = solarRows(gas);
   const h = row(maps, u, 0);
   const v = -h[3]! / (2 * Math.PI);
-  h[3] = maps.params[12]!;
+  h[3] = maps.params[Q.lifted]!;
   const rho = h.map((s, i) => bilinear(maps, maps.map, localU, v, i) /
     (s * (i === 3 ? 2 : 4 * Math.sqrt(3) / Math.PI)));
   return Float32Array.of(...rho, ...h.map(s => 1 / s), bilinear(maps, maps.aux, localU, v, 0), 1, 0, 0);
@@ -61,14 +83,14 @@ export function solarLayer(gas: Parameters<typeof solarRows>[0]) {
 export function dustPhases(m: GasMaps, world: readonly [number, number, number]) {
   const [x, y, z] = world, q = m.params;
   const r = Math.hypot(x, y);
-  const u = Math.log(Math.max(r, 1e-9) / q[0]!) / q[1]!;
+  const u = Math.log(Math.max(r, 1e-9) / q[Q.rMin]!) / q[Q.lnSpan]!;
   // Rows are stored in the arm's frame (gas-maps.ts): h[3] is the arm phase.
   const h = row(m, u, 0), variance = row(m, u, 1);
   const turns = (Math.atan2(y, x) - h[3]!) / (2 * Math.PI);
   const v = turns - Math.floor(turns);
   const dz = z - bilinear(m, m.aux, u, v, 0);
   // Nothing beyond the outermost row.
-  const edge = Math.min(1, Math.max(0, (1 - u) * m.params[2]!));
+  const edge = Math.min(1, Math.max(0, (1 - u) * m.params[Q.nR]!));
   const layer = (c: number) => {
     const s = Math.max(h[c]!, 1e-9);
     // Normalised logistic derivative, rms s. Evaluate with a negative
@@ -77,13 +99,13 @@ export function dustPhases(m: GasMaps, world: readonly [number, number, number])
     const e = Math.exp(-Math.abs(dz) * rate);
     return rate * e / (1 + e) ** 2;
   };
-  const he = q[12]!;
+  const he = q[Q.lifted]!;
   const b = bubble(m, x, y, z) * edge;
   const rho = [0, 1, 2].map(c => bilinear(m, m.map, u, v, c) * layer(c) * b);
   rho.push(bilinear(m, m.map, u, v, 3) * Math.exp(-Math.abs(dz) / he) / (2 * he) * b);
-  const hd = q[14]!, dig = q[15]!;
+  const hd = q[Q.digHeight]!, dig = q[Q.digShare]!;
   const s = Math.max(h[0]!, 1e-9);
-  const thin = Math.exp(-.5 * (dz / s) ** 2) / (Math.sqrt(2 * Math.PI) * s) * edge, ha = q[4 * (GAS_PARAM_VEC4 - 1) + 1]!, young = bilinear(m, m.aux, u, v, 2);
+  const thin = Math.exp(-.5 * (dz / s) ** 2) / (Math.sqrt(2 * Math.PI) * s) * edge, ha = q[Q.halpha]!, young = bilinear(m, m.aux, u, v, 2);
   return {
     rho, variance,
     clumped: bilinear(m, m.aux, u, v, 3) * layer(0) * b,
@@ -95,16 +117,16 @@ export function dustPhases(m: GasMaps, world: readonly [number, number, number])
 
 /** Face-on tau_V of all dust, diffuse and clumped, at a point of the plane (no bubble). */
 export function mapColumn(m: GasMaps, x: number, y: number) {
-  const q = m.params, u = Math.log(Math.max(Math.hypot(x, y), 1e-9) / q[0]!) / q[1]!;
+  const q = m.params, u = Math.log(Math.max(Math.hypot(x, y), 1e-9) / q[Q.rMin]!) / q[Q.lnSpan]!;
   const turns = (Math.atan2(y, x) - row(m, u, 0)[3]!) / (2 * Math.PI), v = turns - Math.floor(turns);
-  const edge = Math.min(1, Math.max(0, (1 - u) * m.params[2]!));
+  const edge = Math.min(1, Math.max(0, (1 - u) * m.params[Q.nR]!));
   return ([0, 1, 2, 3].reduce((s, c) => s + bilinear(m, m.map, u, v, c), 0) + bilinear(m, m.aux, u, v, 3)) * edge
     + cloudColumn(m, x, y);
 }
 
 /** Number of named clouds in the maps. */
 export function cloudCount(m: GasMaps) {
-  return m.params[4 * (GAS_PARAM_VEC4 - 1)]!;
+  return m.params[Q.count]!;
 }
 
 /**
@@ -153,14 +175,14 @@ export function cloudColumn(m: GasMaps, x: number, y: number) {
 /** Local Bubble multiplier: empty inside, full beyond the shell. */
 export function bubble(m: GasMaps, x: number, y: number, z: number) {
   const q = m.params;
-  if (!(q[11]! > 0)) return 1;
-  const dz = z - q[6]!;
-  const d = Math.hypot(Math.hypot(x - q[4]!, y - q[5]!) / q[7]!, dz / (dz > 0 ? q[8]! : q[9]!));
+  if (!(q[Q.on]! > 0)) return 1;
+  const dz = z - q[Q.z]!;
+  const d = Math.hypot(Math.hypot(x - q[Q.x]!, y - q[Q.y]!) / q[Q.radius]!, dz / (dz > 0 ? q[Q.north]! : q[Q.south]!));
   // The measured wall is the centre of a shell of fixed physical
   // thickness. Convert the fractional ellipsoid radius to radial offset.
   if (!d) return 0;
-  const offset = Math.hypot(x - q[4]!, y - q[5]!, dz) * (1 - 1 / d);
-  const t = Math.min(1, Math.max(0, .5 + offset / q[10]!));
+  const offset = Math.hypot(x - q[Q.x]!, y - q[Q.y]!, dz) * (1 - 1 / d);
+  const t = Math.min(1, Math.max(0, .5 + offset / q[Q.shell]!));
   return t * t * (3 - 2 * t);
 }
 

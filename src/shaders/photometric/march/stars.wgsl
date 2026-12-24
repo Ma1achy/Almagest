@@ -93,9 +93,9 @@ fn dv_band_depth(k: Light) -> DvBandDepth {
 // span nearly clear in every band is read as one smooth column, without the
 // gas's structure. That is sound where dust only absorbs, not where a clear band
 // draws the gas itself (21 cm, free-free, far-infrared dust). A view with such
-// a custom band (vt_tables[1].x = 1, host.ts writeFrame) is judged no clearer
+// a custom band (vt_tables[VT_FRAME_STEPS].x = 1, host.ts writeFrame) is judged no clearer
 // than V.
-fn dv_step_k(k: Light) -> f32 { return max(l_hi(k), vt_tables[1].x); }
+fn dv_step_k(k: Light) -> f32 { return max(l_hi(k), vt_tables[VT_FRAME_STEPS].x); }
 
 // Crossing levels recorded during the march, in tau_V: 24 from 0.002 to 22
 // (0.002 * 1.5^j). When a band is more opaque than dust makes it the first

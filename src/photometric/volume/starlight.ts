@@ -21,7 +21,8 @@ import commonSrc from '../../shaders/photometric/dust-volume-common.wgsl?raw';
 import stellarSrc from '../../shaders/photometric/stellar-field.wgsl?raw';
 import fieldSrc from '../../shaders/photometric/dust-field.wgsl?raw';
 import { VT_SAMPLER_WGSL } from './fill';
-import { GAS_PARAM_VEC4 } from '../physics/dust/gas-maps';
+import { GasParams } from '../physics/dust/gas-rows';
+import { VtEyeRows } from './layout';
 import type { VtGasMaps } from './gas';
 import type { VtPlace } from './placement';
 import { starLayers } from '../physics/stellar-layers';
@@ -341,7 +342,7 @@ export class Starlight {
       const b = dev.createBuffer({ label: 'starlight clouds', size: Math.max(64, l.clouds.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       dev.queue.writeBuffer(b, 0, l.clouds as Float32Array<ArrayBuffer>);
       jobs.push(b);
-      return { buffer: b, count: l.params[4 * (GAS_PARAM_VEC4 - 1)]! };
+      return { buffer: b, count: l.params[GasParams.float('clouds', 'count')]! };
     });
     // Whole rows of tiles, or a part of one row where a row is too much.
     const row = BAKE[0] / TILE, tiles = row * BAKE[1] / TILE;
@@ -470,7 +471,7 @@ export function eyeRows(eye: readonly [number, number, number], gasMass = 1): Fl
   // In the disc, or within a few kpc of it: the axis goes through the eye.
   if (Math.hypot(Math.max(d - R, 0), z) < .6) {
     const c = d > 1e-4 ? [-x / d, -y / d] : [1, 0], far = d + R;
-    return Float32Array.of(x, y, .5, far, c[0]!, c[1]!, 1 / far, gasMass, x, y, z, 0);
+    return VtEyeRows.write({ axis: { x, y, packing: .5, far }, toward: { x: c[0]!, y: c[1]!, packing: 1 / far, gasMass }, eye: { x, y, z } });
   }
-  return Float32Array.of(0, 0, 1e3, R, 1, 0, .06, gasMass, x, y, z, 0);
+  return VtEyeRows.write({ axis: { x: 0, y: 0, packing: 1e3, far: R }, toward: { x: 1, y: 0, packing: .06, gasMass }, eye: { x, y, z } });
 }

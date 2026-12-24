@@ -48,7 +48,7 @@ fn sfe_turn_at(t: f32) -> vec2f {
 fn sfe_uvw(sys: u32, pl: vec3f) -> vec3f {
   let row = vt_systems[sys].tables.y;
   let r0 = vt_tables[row];
-  let r1 = vt_tables[row + 1u];
+  let r1 = vt_tables[row + VT_EYE_TOWARD];
   let v = pl.xy - r0.xy;
   let t = sfe_turn(vec2f(dot(v, r1.xy), r1.x * v.y - r1.y * v.x));
   let u = 0.5 + 0.5 * sign(t) * sfe_pack(abs(t), r0.z);
@@ -60,7 +60,7 @@ fn sfe_uvw(sys: u32, pl: vec3f) -> vec3f {
 // broad disc. Only weighs tables that hold the same light.
 fn sfe_share(sys: u32, pl: vec3f) -> f32 {
   let r = 1.0 + dot(pl.xy, pl.xy) / 0.36;
-  return vt_tables[vt_systems[sys].tables.y + 1u].w / (r * r * (1.0 + pl.z * pl.z / 0.01));
+  return vt_tables[vt_systems[sys].tables.y + VT_EYE_TOWARD].w / (r * r * (1.0 + pl.z * pl.z / 0.01));
 }
 fn sfe_flatten(pl: vec3f) -> f32 {
   let r2 = dot(pl.xy, pl.xy);

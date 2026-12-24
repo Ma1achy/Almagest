@@ -13,7 +13,7 @@ export type TableOf<S extends TableShape> = { readonly [K in keyof S]: RowOf<S[K
 const rowsOf = (r: RowShape) => typeof r === 'number' ? r : 1;
 const plain = (n: string) => n.replace(/:u32$/, '');
 const constant = (n: string) => n.replace(/[A-Z]/g, c => `_${c}`).toUpperCase();
-const told = new Set<string>();
+const told = new Set<string>(), tell = (lost: string) => { if (!told.has(lost)) { told.add(lost); console.error(lost); } };
 
 export class Table<S extends TableShape = TableShape> {
   /** First row of each part, from the table's own first. */
@@ -44,8 +44,16 @@ export class Table<S extends TableShape = TableShape> {
   byte<K extends keyof S>(row: number, name: K, number?: keyof RowOf<S[K]> & string): number { return 16 * row + 4 * this.float(name, number); }
 
   /** The whole table, when it is made. A missing value is an error here. */
-  write(values: TableOf<S>, out: Float32Array = new Float32Array(4 * this.rows), row = 0): Float32Array {
+  write<B extends ArrayBufferLike = ArrayBuffer>(values: TableOf<S>, out: Float32Array<B> = new Float32Array(4 * this.rows) as Float32Array<B>, row = 0): Float32Array<B> {
     for (const name of Object.keys(this.shape)) this.put(name, values[name], out, 4 * (row + this.at[name]!), lost => { throw new Error(lost); });
+    return out;
+  }
+  /** Some rows of a table, into `out`: for one that is put together piece by piece, or in every frame. A missing value is told once, as in `patch`. */
+  writeSome(values: { readonly [K in keyof S]?: RowOf<S[K]> }, out: Float32Array, row = 0): Float32Array {
+    for (const name of Object.keys(values)) {
+      if (!(name in this.shape)) throw new Error(`${this.prefix}: there is no row '${name}'`);
+      this.put(name, values[name], out, 4 * (row + this.at[name]!), tell);
+    }
     return out;
   }
   /** Rows that follow one another, for a patch while frames are drawn: a missing value is told once and written as 0, for a frame must not fail on it. */
@@ -53,7 +61,7 @@ export class Table<S extends TableShape = TableShape> {
     const names = Object.keys(this.shape).filter(n => n in values) as K[], first = names[0]!, last = names.at(-1)!;
     const from = this.at[first], data = new Float32Array(4 * (this.at[last] + rowsOf(this.shape[last]!) - from));
     if (names.reduce((a, n) => a + 4 * rowsOf(this.shape[n]!), 0) !== data.length) throw new Error(`${this.prefix}: ${names.join(', ')} do not follow one another`);
-    for (const n of names) this.put(n, values[n], data, 4 * (this.at[n] - from), lost => { if (!told.has(lost)) { told.add(lost); console.error(lost); } });
+    for (const n of names) this.put(n, values[n], data, 4 * (this.at[n] - from), tell);
     return { first, data };
   }
   /** Some numbers of one row, in their order there, for a patch that must leave the others: where it goes and what. */
@@ -84,7 +92,7 @@ export class Table<S extends TableShape = TableShape> {
   /** The shader's constants: the first row of each part, with what it holds, and how many rows there are. */
   wgsl(): string {
     return [`const ${this.prefix}_ROWS: u32 = ${this.rows}u;`, ...Object.entries(this.shape).map(([name, r]) =>
-      `const ${this.prefix}_${constant(name)}: u32 = ${this.at[name]}u;  // ${typeof r === 'number' ? `${r} rows` : r.map(plain).join(', ')}`)].join('\n');
+      `const ${this.prefix}_${constant(name)}: u32 = ${this.at[name]}u;  // ${typeof r === 'number' ? `${r} row${r > 1 ? 's' : ''}` : r.map(plain).join(', ')}`)].join('\n');
   }
 }
 

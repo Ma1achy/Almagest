@@ -34,7 +34,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
       var ray = VtRay(eye, r0, dir, r1, shift * fp_rate, fp_rate, m_jit, 0.0);
       var cur = vt_begin(ray);
       let k_hi = dv_step_k(l_ext_most());
-      let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on) | select(0u, VT_HI, stars_on && vt_tables[1].y > 0.0);
+      let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on) | select(0u, VT_HI, stars_on && vt_tables[VT_FRAME_STEPS].y > 0.0);
       var mhits: VtMarchHits;
       var way: VtWalk;
       loop {

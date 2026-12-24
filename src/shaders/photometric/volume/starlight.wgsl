@@ -66,7 +66,7 @@ fn to_bands(@builtin(global_invocation_id) id: vec3u) {
   let z = id.z % dim.z;
   cell_base = ((((sys * dim.z + z) * dim.y) + id.y) * dim.x + id.x) * SF_WORDS;
   let total = sf_band_flux();
-  let k = vt_band(sys, 0u).xyz;
+  let k = vt_band(sys, VT_BAND_EXT).xyz;
   var node: array<SfNode, 3>;
   for (var c = 0u; c < 3u; c++) { node[c] = sf_node(k[c]); }
   var m: array<vec3f, 9>;
@@ -106,7 +106,7 @@ fn to_bands(@builtin(global_invocation_id) id: vec3u) {
     }
   }
   vt_load(sys);
-  let geom = vt_tables[vt_sys_row + 13u];
+  let geom = vt_tables[vt_sys_row + VT_SYS_GEOM];
   let r = SF_R0 * exp(SF_LN * (f32(id.y) + 0.5) / SF_DIM.y);
   let h = SF_HEIGHTS * vt_gas_row(log(r / geom.x) / geom.y, 0u).x;
   let fall = sf_fall(r * r, sf_height_at(2.0 * (f32(z) + 0.5) / SF_DIM.z - 1.0, h));
@@ -128,8 +128,8 @@ fn toward_eye(@builtin(global_invocation_id) id: vec3u) {
   let sys = id.z / dim.z;
   let row = vt_systems[sys].tables.y;
   let r0 = vt_tables[row];
-  let r1 = vt_tables[row + 1u];
-  let r2 = vt_tables[row + 2u];
+  let r1 = vt_tables[row + VT_EYE_TOWARD];
+  let r2 = vt_tables[row + VT_EYE_EYE];
   let t = 2.0 * f32(id.x) / (SFE_DIM.x - 1.0) - 1.0;
   let a = sfe_turn_at(sign(t) * sfe_unpack(abs(t), r0.z));
   let away = r1.xy * a.x + vec2f(-r1.y, r1.x) * a.y;
@@ -137,12 +137,12 @@ fn toward_eye(@builtin(global_invocation_id) id: vec3u) {
   let q = 2.0 * (f32(id.z % dim.z) + 0.5) / SFE_DIM.z - 1.0;
   let pl = vec3f(r0.xy + away * d, sfe_height_at(q));
   vt_load(sys);
-  let geom = vt_tables[vt_sys_row + 13u];
+  let geom = vt_tables[vt_sys_row + VT_SYS_GEOM];
   let radius = max(length(pl.xy), 1e-9);
   let u = log(radius / geom.x) / geom.y;
   let rows = vt_gas_row(u, 0u);
   let turns = (atan2(pl.y, pl.x) - rows.w) / 6.283185307;
-  let layer = bitcast<vec4u>(vt_tables[vt_sys_row + VT_SYS_COMP + 4u]).x;
+  let layer = bitcast<vec4u>(vt_tables[vt_sys_row + VT_SYS_COMP + VT_PART_INFO]).x;
   let aux = vt_gas_sample(2u * layer + 1u, u, turns - floor(turns), 1.0);
   let z0 = aux.x;
   // The layer's mean depth face-on, for the shade of its strands (dv_step_light).
@@ -161,7 +161,7 @@ fn toward_eye(@builtin(global_invocation_id) id: vec3u) {
   // the way out to the eye is that of the direction from the eye.
   let o = normalize(pl - r2.xyz);
   let y = sf_moments(o);
-  let g = vt_band(sys, 2u).xyz;
+  let g = vt_band(sys, VT_BAND_PHASE).xyz;
   var first = vec3f(0.0);
   var second = vec3f(0.0);
   for (var m = 0u; m < 8u; m++) {
@@ -179,9 +179,9 @@ fn toward_eye(@builtin(global_invocation_id) id: vec3u) {
   let seen = max(s[0].xyz + 3.0 * g * first + 5.0 * g * g * second + s[7].xyz * beam, vec3f(0.0));
   let lw = vt_local_per_world(sys);
   let total = sf_band_flux();
-  let fr = vt_band(sys, 0u);
-  let alb = vt_band(sys, 1u);
-  let ir = vt_band(sys, 3u);
+  let fr = vt_band(sys, VT_BAND_EXT);
+  let alb = vt_band(sys, VT_BAND_ALBEDO);
+  let ir = vt_band(sys, VT_BAND_WARM);
   let per = lw * lw / 12.566370614;
   // The power given back in the red leaves the infrared.
   var j = fr.xyz * alb.xyz * alb.w * seen * total * per + dust_red_glow(sys) * red * per;

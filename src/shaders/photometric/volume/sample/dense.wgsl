@@ -25,10 +25,10 @@ var<private> vt_noise: f32 = 1.0;
 fn vt_dust_field(sys_row: u32, rel: vec3f, footprint: f32) -> vec2f { return vt_dust_drawn(sys_row, rel, footprint, rel, 0.0, 1.0); }
 // dust_pair_drawn for one footprint.
 fn vt_dust_drawn(sys_row: u32, rel: vec3f, footprint: f32, now: vec3f, inner: f32, stretch: f32) -> vec2f {
-  let shape = vt_tables[sys_row + 1u];
+  let shape = vt_tables[sys_row + VT_SYS_FIELD_SHAPE];
   if (shape.x == 0.0) { return vec2f(1.0); }
   let scale = vt_tables[sys_row];
-  let gamer_y = vt_tables[sys_row + 7u].y;
+  let gamer_y = vt_tables[sys_row + VT_SYS_FIELD_GAMER].y;
   let p = dust_place(rel, scale);
   let fp = max(footprint, 0.0);
   var here = GamerHere(p.q.xyz, inner, stretch);

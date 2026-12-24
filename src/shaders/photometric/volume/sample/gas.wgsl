@@ -13,7 +13,7 @@ fn vt_gas_levels() -> u32 { return textureNumLevels(t_gas); }
 fn vt_gas_block_row(gb: u32, u: f32, k: u32) -> vec4f {
   let x = clamp(u * f32(VT_GAS_TABLE) - 0.5, 0.0, f32(VT_GAS_TABLE - 1));
   let i = min(u32(floor(x)), u32(VT_GAS_TABLE - 2));
-  return mix(vt_tables[gb + 4u + 2u * i + k], vt_tables[gb + 4u + 2u * (i + 1u) + k], x - f32(i));
+  return mix(vt_tables[gb + GAS_PARAM_PROFILE + 2u * i + k], vt_tables[gb + GAS_PARAM_PROFILE + 2u * (i + 1u) + k], x - f32(i));
 }
 // young: star-forming weight; dig: the same light spread over the diffuse ionised layer (gas-maps.ts spreadDig).
 struct VtGasDirect { a: vec4f, clumped: f32, d: f32, young: f32, dig: f32, calm: f32 }
@@ -33,12 +33,12 @@ var<private> vt_ahead: f32 = 0.0;
 fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
   var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0, 0.0);
   let r0 = vt_systems[sys].tables.x + VT_SYS_COMP;
-  let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
+  let nc = min(bitcast<u32>(vt_tables[r0 + VT_PART_INFO].w), VT_MAX_COMP);
   for (var c = 0u; c < nc; c++) {
-    let cr = r0 + c * VT_COMP_ROWS_SYS;
+    let cr = r0 + c * VT_PART_ROWS;
     let q = mat4x3f(vt_tables[cr].xyz, vt_tables[cr + 1u].xyz, vt_tables[cr + 2u].xyz, vt_tables[cr + 3u].xyz) * vec4f(pl, 1.0);
-    let info = bitcast<vec4u>(vt_tables[cr + 4u]);
-    let geo = vt_tables[cr + 5u];
+    let info = bitcast<vec4u>(vt_tables[cr + VT_PART_INFO]);
+    let geo = vt_tables[cr + VT_PART_GEOM];
     let gb = info.z;
     let geom = vt_tables[gb];
     let r = max(length(q.xy), 1e-9);
@@ -106,29 +106,29 @@ fn vt_cloud_detail(rel: vec3f, along: vec3f, z: f32, fp: vec2f, mean: f32) -> f3
 
 struct VtHeights { h: vec4f, dig: f32 }
 fn vt_heights(pl: vec3f) -> VtHeights {
-  let g = vt_tables[vt_sys_row + 13u];
+  let g = vt_tables[vt_sys_row + VT_SYS_GEOM];
   let u = log(max(length(pl.xy), 1e-9) / g.x) / g.y;
   let row = vt_gas_row(u, 0u);
-  return VtHeights(vec4f(max(row.xyz, vec3f(1e-9)), g.w), vt_tables[vt_sys_row + 14u].x);
+  return VtHeights(vec4f(max(row.xyz, vec3f(1e-9)), g.w), vt_tables[vt_sys_row + VT_SYS_DIG].x);
 }
 
 struct VtGasAndHeights { gd: VtGasDirect, hs: VtHeights }
 fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights {
   var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0, 0.0);
   let r0 = vt_sys_row + VT_SYS_COMP;
-  let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
-  let g_sys = vt_tables[vt_sys_row + 13u];
+  let nc = min(bitcast<u32>(vt_tables[r0 + VT_PART_INFO].w), VT_MAX_COMP);
+  let g_sys = vt_tables[vt_sys_row + VT_SYS_GEOM];
   let levels = f32(vt_gas_levels() - 1u);
-  let own = vt_tables[vt_sys_row + 14u];
+  let own = vt_tables[vt_sys_row + VT_SYS_DIG];
   var hs = VtHeights(vec4f(1e-9, 1e-9, 1e-9, g_sys.w), own.x);
   var got_h = false;
   var hx = 1e30;
   var hy = 1e30;
   for (var c = 0u; c < nc; c++) {
-    let cr = r0 + c * VT_COMP_ROWS_SYS;
+    let cr = r0 + c * VT_PART_ROWS;
     let q = mat4x3f(vt_tables[cr].xyz, vt_tables[cr + 1u].xyz, vt_tables[cr + 2u].xyz, vt_tables[cr + 3u].xyz) * vec4f(pl, 1.0);
-    let info = bitcast<vec4u>(vt_tables[cr + 4u]);
-    let geo = vt_tables[cr + 5u];
+    let info = bitcast<vec4u>(vt_tables[cr + VT_PART_INFO]);
+    let geo = vt_tables[cr + VT_PART_GEOM];
     let gb = info.z;
     let geom = vt_tables[gb];
     let r = max(length(q.xy), 1e-9);
