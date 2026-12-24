@@ -26,6 +26,8 @@ export function madeUpGpu(cost: (s: Slice) => number = () => 0) {
     const t = r.thing;
     return sha(t.label, t.bytes ? t.bytes.subarray(from, Math.min(to, t.size)) : '', ...[...t.made].sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => x.join()));
   };
+  /** What is mapped are the buffer's own bytes. */
+  const buffer = (d: any) => { const t = thing(d.label, d.size); return { thing: t, size: d.size, destroy() {}, mapAsync: async () => {}, getMappedRange: () => (t.bytes ??= new Uint8Array(t.size)).buffer, unmap() {} }; };
   const texture = (d: any) => { const t = { thing: thing(d.label), width: d.size[0], destroy() {}, createView: () => ({ thing: t.thing }) }; return t; };
   /** For each entry point: what it reads and writes, helpers included. */
   const uses = (code: string) => Object.fromEntries((new WgslReflect(code) as any).entry.compute.map((e: any) => [e.name, e.resources.map((r: any) => ({
@@ -71,7 +73,7 @@ export function madeUpGpu(cost: (s: Slice) => number = () => 0) {
     createBindGroup: (d: any) => ({ entries: d.entries }),
     createShaderModule: (d: any) => ({ uses: () => { if (!modules.has(d.code)) modules.set(d.code, uses(d.code)); return modules.get(d.code); } }),
     createComputePipeline: pipeline, createComputePipelineAsync: async (d: any) => pipeline(d),
-    createBuffer: (d: any) => ({ thing: thing(d.label, d.size), size: d.size, destroy() {} }), createTexture: texture,
+    createBuffer: buffer, createTexture: texture,
     createCommandEncoder: () => {
       const from = work.length;
       return { beginComputePass: pass, finish: () => { const mine = work.splice(from); return { run: () => mine.forEach(f => f()) }; },
