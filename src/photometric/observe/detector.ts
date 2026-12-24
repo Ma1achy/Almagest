@@ -100,7 +100,8 @@ export function exposureSeed(c: CameraState, cam: PhysicalCameraConfig, bands: r
   for (const ch of cam.presetId) mix(ch.charCodeAt(0));
   for (const angle of [c.inclDeg,c.azDeg,c.paDeg]) mix(angle / 5);
   for (const x of (c.mode === 'fly' ? [...c.flyPos ?? [], ...c.flyQuat ?? []] : c.panGal)) mix(x * 10);
-  for (const x of [c.zoom,cam.exposureTimeSec,cam.apertureDiameterM,cam.focalLengthM]) mix(Math.log2(x)*4);
+  // `zoom` belongs to the orbit: an eye that flies keeps an old one, and a view opened from a picture has none.
+  for (const x of [c.mode === 'fly' ? c.fovYDeg ?? 55 : c.zoom,cam.exposureTimeSec,cam.apertureDiameterM,cam.focalLengthM]) mix(Math.log2(x)*4);
   for (const wavelength of bands) mix(wavelength*1000);
   return seed >>> 0;
 }
