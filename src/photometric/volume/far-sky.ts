@@ -24,6 +24,8 @@ const FINEST = 12;
 const CUTS = [0.02, 0.2, 1.2] as const, NEAR = 1e-5, FAR = 40;
 /** Dust and stars nearer than this are few enough to be judged by it, scene units (1.3 pc where a unit is 4.7 kpc): what one may move before a tile is renewed. */
 const NEAREST = 2.8e-4;
+/** Most tiles kept for directions outside the view. */
+const ASKED = 64;
 const DRIFT = 0.5;       // texels something at NEAREST may slide before its tile is made again
 /** Something this far, scene units (300 pc), may slide a texel at most: past that the store is not read. */
 const HELD_AT = 0.0635;
@@ -107,8 +109,8 @@ export function tileObs(obs: Float32Array, camera: CameraState, name: number): {
 interface Kept { slot: number; eye: readonly number[]; version: number; used: number }
 interface Builder { obs: GPUBuffer; acc: GPUBuffer; u: GPUBuffer; seg: GPUTexture; dist: GPUTexture; cells: GPUTexture; regions: GPUBindGroup | null; bg: GPUBindGroup | null; group2: GPUBindGroup }
 
-/** What to march next, most needed first: what is seen and missing, the floor, what is seen and worn or older than the tree, then the ring. */
-export function wanted(kept: ReadonlyMap<number, Pick<Kept, 'eye' | 'version'>>, view: { seen: readonly number[]; round: readonly number[] }, eye: readonly number[], version: number): number[] {
+/** What to march next, most needed first: what is seen and missing, the floor, what bent rays and mirrors miss, what is seen and worn or older than the tree, theirs, then the ring. */
+export function wanted(kept: ReadonlyMap<number, Pick<Kept, 'eye' | 'version'>>, view: { seen: readonly number[]; round: readonly number[]; asked?: readonly number[] }, eye: readonly number[], version: number): number[] {
   const wear = (name: number) => {
     const t = kept.get(name);
     if (!t) return Infinity;
@@ -116,8 +118,8 @@ export function wanted(kept: ReadonlyMap<number, Pick<Kept, 'eye' | 'version'>>,
     return Math.max(slid, t.version === version ? 0 : 1);
   };
   const worn = (list: readonly number[]) => list.map(name => [name, wear(name)] as const).filter(([, w]) => w >= 1).sort((a, b) => a[1] === b[1] ? 0 : b[1] - a[1]);
-  const seen = worn(view.seen), floor = worn(floorTiles), missing = (l: typeof seen) => l.filter(([, w]) => w === Infinity), old = (l: typeof seen) => l.filter(([, w]) => w < Infinity);
-  return [...new Set([...missing(seen), ...missing(floor), ...old(seen), ...worn(view.round), ...old(floor)].map(([name]) => name))];
+  const seen = worn(view.seen), asked = worn(view.asked ?? []), floor = worn(floorTiles), missing = (l: typeof seen) => l.filter(([, w]) => w === Infinity), old = (l: typeof seen) => l.filter(([, w]) => w < Infinity);
+  return [...new Set([...missing(seen), ...missing(floor), ...missing(asked), ...old(seen), ...old(asked), ...worn(view.round), ...old(floor)].map(([name]) => name))];
 }
 
 export class FarSky {
@@ -129,6 +131,9 @@ export class FarSky {
   /** Something in view is still to be marched: draw on. */
   pending = false;
   private readonly tiles = new Map<number, Kept>();
+  private readonly asks = new Map<string, number[]>();
+  private readonly viewU: GPUBuffer;
+  private told = '';
   private readonly free: number[];
   private readonly builders: Builder[];
   private readonly u: GPUBuffer;
@@ -147,6 +152,7 @@ export class FarSky {
     const buffer = (label: string, size: number, usage: number) => dev.createBuffer({ label, size, usage: usage | GPUBufferUsage.COPY_DST });
     this.map = buffer('far sky map', 8 * MAP, GPUBufferUsage.STORAGE); this.eyes = buffer('far sky eyes', 16 * slots, GPUBufferUsage.STORAGE);
     this.u = buffer('far sky', 4 * U_FLOATS, GPUBufferUsage.UNIFORM);
+    this.viewU = buffer('far sky view', 48, GPUBufferUsage.UNIFORM);
     const first = new Uint32Array(SLOT / 2 * PIECE_SLOT / 4);
     for (let k = 0; k < SLOT / 2; k++) first[k * PIECE_SLOT / 4] = k;
     this.pieceU = buffer('far sky rows', first.byteLength, GPUBufferUsage.UNIFORM); dev.queue.writeBuffer(this.pieceU, 0, first);
@@ -178,7 +184,23 @@ export class FarSky {
   }
   destroy(): void {
     for (const t of [this.light, this.dist, ...this.builders.flatMap(b => [b.seg, b.dist, b.cells])]) t.destroy();
-    for (const b of [this.map, this.eyes, this.u, this.pieceU, ...this.builders.flatMap(b => [b.obs, b.acc, b.u])]) b.destroy();
+    for (const b of [this.map, this.eyes, this.u, this.viewU, this.pieceU, ...this.builders.flatMap(b => [b.obs, b.acc, b.u])]) b.destroy();
+  }
+  /**
+   * Directions, scene axes, that `who` reads outside the view (a hole's bent rays, a mirror), and how wide one of its pixels is there, radians. Tiles for
+   * them are made within the same budget; until then the coarse floor answers. They hold until `who` asks again; an empty list ends it.
+   */
+  ask(who: string, directions: readonly (readonly number[])[], radians: number): void {
+    // As in the view: a tile is TILE texels of two march pixels. No more than the view may use of the store.
+    const level = Math.min(FINEST, Math.max(FLOOR, Math.ceil(Math.log2(1 / Math.max(radians, 1e-9) / TILE) - 0.25))), names = new Set<number>();
+    for (const d of directions) { if (names.size >= ASKED) break; names.add(tileOf(d, level)); }
+    if (names.size) this.asks.set(who, [...names]); else this.asks.delete(who);
+  }
+  private asked(): number[] { return [...new Set([...this.asks.values()].flat())].slice(0, ASKED); }
+  /** What far-sky-light.wgsl reads, in its order: the view, light, distances, the table, the eyes. */
+  reader(): GPUBindingResource[] {
+    const arr = { dimension: '2d-array' as const };
+    return [{ buffer: this.viewU }, this.light.createView(arr), this.dist.createView(arr), { buffer: this.map }, { buffer: this.eyes }];
   }
   /** Nothing kept describes the scene any more. */
   private clear(): void { for (const t of this.tiles.values()) this.free.push(t.slot); this.tiles.clear(); }
@@ -197,16 +219,32 @@ export class FarSky {
     let level = levelOf(camera), view = tilesInView(camera, level);
     // More in view than half of what may be kept: coarser, so that the cost stays bounded.
     while (level > FLOOR && view.seen.length + floorTiles.length > this.options.slots / 2) view = tilesInView(camera, --level);
-    const list = settled ? wanted(this.tiles, view, eye, now) : [], todo = list.slice(0, this.builders.length);
-    for (const name of [...view.seen, ...floorTiles, ...view.round]) { const t = this.tiles.get(name); if (t) t.used = this.clock; }
+    const asked = this.asked(), list = settled ? wanted(this.tiles, { ...view, asked }, eye, now) : [], todo = list.slice(0, this.builders.length);
+    for (const name of [...view.seen, ...floorTiles, ...asked, ...view.round]) { const t = this.tiles.get(name); if (t) t.used = this.clock; }
     this.march(enc, camera, obs, todo, eye, now, vt, by);
     this.pending = list.length > todo.length || !settled;
     const far = (name: number) => { const t = this.tiles.get(name); return !t || Math.hypot(...eye.map((x, i) => x - t.eye[i]!)) * TILE / 2 * 2 ** level > HELD_AT; };
-    if (view.seen.some(far) || floorTiles.some(name => !this.tiles.has(name))) return false;
+    const whole = !view.seen.some(far) && !floorTiles.some(name => !this.tiles.has(name));
+    this.tell(obs, whole, Math.max(level, ...asked.map(name => partsOf(name).level)));
+    if (!whole) return false;
     this.show(enc, camera, obs, eye, level);
     this.stats.fromStore++;
     return true;
   }
+
+  /**
+   * For readers by direction: whether the store may be read, and how. The march's light is per unit of source area, and a middle pixel covers obs[29] of it
+   * and 1 / focal^2 steradians (renderGrid): so times both it is per steradian, the same through every lens.
+   */
+  private tell(obs: Float32Array, whole: boolean, fine: number): void {
+    const u = new Float32Array(12), sr = obs[29]! * obs[49]! ** 2 / LIGHT, now = `${whole}|${fine}|${sr},${obs[36]},${obs[37]},${obs[38]}`;
+    if (now === this.told) return;
+    this.told = now;
+    u.set([...CUTS, FAR, obs[36]!, obs[37]!, obs[38]!, sr]); new Uint32Array(u.buffer).set([fine, FLOOR, +whole, 0], 8);
+    this.dev.queue.writeBuffer(this.viewU, 0, u);
+  }
+  /** The camera has left what the store is for: its readers show what they did without it. */
+  rest(): void { this.pending = false; if (this.told) this.tell(new Float32Array(80), false, FLOOR); }
 
   private readonly versions = new Map<string | number, number>();
   private versionOf(v: string | number): number { let n = this.versions.get(v); if (n === undefined) { this.versions.clear(); this.versions.set(v, n = this.clock); } return n; }

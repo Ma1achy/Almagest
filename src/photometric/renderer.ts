@@ -69,6 +69,7 @@ import dustClosureWgsl from '../shaders/photometric/dust-closure.wgsl?raw';
 import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl?raw';
 import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
 import farSkyWgsl from '../shaders/photometric/far-sky.wgsl?raw';
+import farSkyLightWgsl from '../shaders/photometric/far-sky-light.wgsl?raw';
 import farSkyReadWgsl from '../shaders/photometric/far-sky-read.wgsl?raw';
 import layerFrontWgsl from '../shaders/photometric/body/front.wgsl?raw';
 import { BodyPass } from './body/pass';
@@ -207,6 +208,7 @@ export function resolveShaderImports(src: string): string {
     'dust-knots.wgsl': dustKnotsWgsl,
     'dust-closure.wgsl': dustClosureWgsl,
     'far-sky.wgsl': farSkyWgsl,
+    'far-sky-light.wgsl': farSkyLightWgsl,
     'dust-volume-integrate.wgsl': dustVolumeIntegrateWgsl,
     'stellar-field.wgsl': stellarFieldWgsl,
     'dust-field.wgsl': dustFieldWgsl,

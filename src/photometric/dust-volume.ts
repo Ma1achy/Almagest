@@ -1364,12 +1364,15 @@ export class DustVolume {
 
   /** The one place that says whether this frame may read the far sky. Captures march, as they do with pages; stored flows and a moving disc are not in cl_build. */
   private usesSky(): boolean {
-    return this.farSky.on && this.enabled && !this.converge && !this.drawsFlows && !!this.camera && FarSky.fits(this.camera);
+    // `carries`: gas carried off a disc, which comes with port-galaxies; a tree without the word carries none.
+    return this.farSky.on && this.enabled && !this.converge && !this.drawsFlows && !(this.vt as { carries?: boolean } | null)?.carries && !!this.camera && FarSky.fits(this.camera);
   }
   /** The planes from the far sky. False: the frame is marched, because the store is off, does not hold this view yet, or its shaders are being made. */
   private fromSky(enc: GPUCommandEncoder, cut?: SubmitCut): boolean {
     if (!this.farSky.on) { this.dropSky(); return false; }
-    if (!this.usesSky() || !this.pagesReady() || !this.obsNow || !this.clipBuf || !this.tentBg) return false;
+    // A capture of the view marches, but its bent rays and mirrors still read what is kept.
+    if (!this.usesSky()) { if (!this.converge) this.sky?.rest(); return false; }
+    if (!this.pagesReady() || !this.obsNow || !this.clipBuf || !this.tentBg) return false;
     if (!this.skyPipe) {
       this.skyAsked ??= farSkyPipe(this.device!, this.skyCode).then(p => { this.skyPipe = p; this.onReady?.(); }, (e: unknown) => console.error('The reader of the far sky did not compile; every camera marches.', e));
       return false;

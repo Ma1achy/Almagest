@@ -1,9 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../src/core/camera';
 import { EDGE, faceAxes, FAR_SKY, FarSky, floorTiles, levelOf, nameOf, partsOf, placeOf, SLOT, TILE, tileMap, tileObs, tilesInView, wanted } from '../../src/photometric/volume/far-sky';
 import { sunPose } from '../../src/photometric/milky-way';
 import { resolveShaderImports } from '../../src/photometric/renderer';
+import { DustVolume } from '../../src/photometric/dust-volume';
+import { defaultParams } from '../../src/photometric/procedural';
+import { renderGrid } from '../../src/photometric/scene/units';
+import type { ObsState } from '../../src/photometric/types';
+import { LIGHT } from '../../src/photometric/volume/closure';
 
 const g = globalThis as Record<string, unknown>;
 beforeAll(() => { g.GPUBufferUsage ??= { UNIFORM: 64, COPY_DST: 8, COPY_SRC: 4, STORAGE: 128 }; g.GPUTextureUsage ??= { STORAGE_BINDING: 8, TEXTURE_BINDING: 4, COPY_DST: 2, COPY_SRC: 1 }; });
@@ -69,12 +74,13 @@ describe('the far sky: what is marched, and when', () => {
   function world(options = {}) {
     const log: string[] = [], pass = { setPipeline() { }, setBindGroup() { }, dispatchWorkgroups() { }, end() { log.push('end'); } };
     const texture = (d: GPUTextureDescriptor) => { const s = d.size as number[]; return { label: d.label, width: s[0], height: s[1], depthOrArrayLayers: s[2], createView: () => ({}), destroy() { } }; };
-    const dev = { createTexture: texture, createBuffer: (d: GPUBufferDescriptor) => ({ size: d.size, destroy() { } }), createBindGroup: () => ({}), queue: { writeBuffer() { } } };
+    const views: Uint32Array[] = [], dev = { createTexture: texture, createBuffer: (d: GPUBufferDescriptor) => ({ label: d.label, size: d.size, destroy() { } }), createBindGroup: () => ({}),
+      queue: { writeBuffer(b: { label: string }, _at: number, x: Float32Array) { if (b.label === 'far sky view') views.push(new Uint32Array(x.buffer.slice(0))); } } };
     const host = { halton: () => .5, light: () => log.push('light'), regions: { grid: () => ({ texture: texture({ size: [1, 1, 1] } as unknown as GPUTextureDescriptor), tile: 1 }), group: () => ({}), fill() { } } };
     const thing = { createView: () => ({}) }, sky = new FarSky(dev as never, host as never, { starMap: thing, starLayers: thing } as never, {} as never, { getBindGroupLayout: () => ({}) } as never, { ...FAR_SKY, on: true, ...options });
     sky.bind(thing as never, {} as never, [{}, {}, {}] as never);
     const enc = { beginComputePass: (d: GPUComputePassDescriptor) => { log.push(d.label!); return pass; }, copyTextureToTexture: (a: { texture: { label: string } }, _b: object, n: number[]) => log.push(`copy ${a.texture.label} ${n}`) };
-    return { sky, log, frame: (c = camera, key = 'k', version = 'v', settled = true, by?: object) => { log.length = 0; return sky.frame(enc as never, c, new Float32Array(80), key, version, settled, {} as never, by as never); } };
+    return { sky, log, views, frame: (c = camera, key = 'k', version = 'v', settled = true, by?: object) => { log.length = 0; return sky.frame(enc as never, c, new Float32Array(80), key, version, settled, {} as never, by as never); } };
   }
   it('marches a few tiles a frame, shows nothing before the view is whole, then stands still at no cost', () => {
     const w = world(); let n = 0, most = 0;
@@ -98,6 +104,31 @@ describe('the far sky: what is marched, and when', () => {
     while (!w.frame() || w.sky.pending);
     expect(w.frame(moved(.01))).toBe(false); while (!w.frame() || w.sky.pending); expect(w.frame(camera, 'other')).toBe(false);
   });
+  it('makes tiles for directions asked for outside the view, within the same budget, and at their own level', () => {
+    const w = world(); while (!w.frame() || w.sky.pending);
+    const r = cameraRotationMatrix(camera), behind = [r[6]!, r[7]!, r[8]!], p = placeOf(behind), before = w.sky.stats.tiles;
+    w.sky.ask('hole', [behind, behind.map((x, i) => x + .001 * r[i]!)], 1 / 2000); expect(w.frame()).toBe(true); // 2000 pixels a radian: 2^5 tiles a side
+    expect(w.sky.stats.tiles - before).toBeGreaterThan(0); expect(w.sky.stats.tiles - before).toBeLessThanOrEqual(2);
+    expect((w.sky as unknown as { tiles: Map<number, unknown> }).tiles.has(nameOf(5, p.face, Math.min(31, Math.floor(p.u * 32)), Math.min(31, Math.floor(p.v * 32))))).toBe(true);
+    expect([...w.views.at(-1)!.slice(8, 11)]).toEqual([5, 1, 1]);
+    const many = Array.from({ length: 3000 }, anywhere); w.sky.ask('hole', many, 1e-4); const n = w.sky.stats.tiles; w.frame(); expect(w.sky.stats.tiles - n).toBe(FAR_SKY.tiles);
+    let k = 0; while (w.sky.pending && k++ < 200) expect(w.frame()).toBe(true); expect(k).toBeLessThan(40);
+    w.sky.ask('hole', [], 1); w.frame(); expect(w.views.at(-1)![8]).toBe(levelOf(camera));
+  });
+  it('tells readers by direction when there is nothing to read', () => {
+    const w = world(); w.frame(); expect(w.views.at(-1)![10]).toBe(0); while (!w.frame() || w.sky.pending); expect(w.views.at(-1)![10]).toBe(1);
+    w.sky.rest(); expect(w.views.at(-1)![10]).toBe(0); expect(w.frame()).toBe(true); expect(w.views.at(-1)![10]).toBe(1);
+    expect(w.sky.reader().length).toBe(5);
+  });
+  it('gives light a steradian: the pixel of the march by the middle pixel\'s solid angle, through any lens', () => {
+    const params = defaultParams(), observed = { distanceMpc: 12, redshiftZ: .003 } as ObsState, seen = [40, 8].map(fovYDeg => {
+      const c = { ...camera, fovYDeg }, grid = renderGrid(params, c, observed), focal = cameraFocalPx(c), obs = new Float32Array(80); obs[29] = grid.sourceArea; obs[49] = focal;
+      const w = world(), told: number[] = []; (w.sky as unknown as { dev: { queue: { writeBuffer: unknown } } }).dev.queue.writeBuffer = (b: { label: string }, _: number, x: Float32Array) => { if (b.label === 'far sky view') told.push(new Float32Array(x.buffer.slice(0))[7]!); };
+      (w.sky as unknown as { tell: (o: Float32Array, whole: boolean, fine: number) => void }).tell(obs, true, 4);
+      const omega = grid.solidAngleArcsec2 * (Math.PI / 648000) ** 2; expect(told[0]! * omega / (grid.sourceArea / LIGHT)).toBeCloseTo(1, 5); return told[0]!;
+    });
+    expect(seen[0]! / seen[1]!).toBeCloseTo(1, 5);
+  });
   it('takes the slot used longest ago when it is full', () => {
     const w = world(); let c = camera;
     for (let turn = 0; turn < 8; turn++) { const [x, y, z, s] = c.flyQuat!, a = .35; c = { ...c, flyQuat: [x * Math.cos(a) + z * Math.sin(a), y * Math.cos(a) + s * Math.sin(a), z * Math.cos(a) - x * Math.sin(a), s * Math.cos(a) - y * Math.sin(a)] }; let n = 0; while ((!w.frame(c) || w.sky.pending) && n++ < 200); expect(w.frame(c)).toBe(true); }
@@ -105,10 +136,30 @@ describe('the far sky: what is marched, and when', () => {
 });
 
 describe('the far sky switched off', () => {
-  it('is off, and its shader stands alone', () => {
-    expect(FAR_SKY.on).toBe(false);
-    const read = (f: string) => readFileSync(new URL(`../../src/shaders/photometric/${f}`, import.meta.url), 'utf8');
-    for (const f of ['dust-volume-march.wgsl', 'dust-closure.wgsl', 'dust-closure-march.wgsl', 'dust-closure-read.wgsl', 'volume/vt-sample.wgsl']) expect(read(f)).not.toMatch(/\bfs_|far-sky/);
-    expect(resolveShaderImports(read('far-sky-read.wgsl'))).toContain('fn fs_read(');
+  const read = (f: string) => readFileSync(new URL(`../../src/shaders/photometric/${f}`, import.meta.url), 'utf8');
+  /** A volume of which every word that is asked for is noted. */
+  const off = (more: object = {}) => {
+    const asked: string[] = [], own: Record<string, unknown> = { farSky: { ...FAR_SKY }, sky: null, ...more }, proto = DustVolume.prototype as unknown as Record<string, unknown>;
+    const self: unknown = new Proxy(own, { get: (t, k) => { asked.push(String(k)); if (k in t) return t[k as string]; if (typeof k === 'string' && ['usesSky', 'dropSky'].includes(k)) return proto[k]; throw Error(`off, and yet it wants ${String(k)}`); }, set: (t, k, v) => { t[k as string] = v; return true; } });
+    return { asked, own, call: (name: string, ...a: unknown[]) => (proto[name] as (...x: unknown[]) => unknown).apply(self, a) };
+  };
+  it('is off unless asked for', () => { expect(FAR_SKY.on).toBe(false); });
+  it('touches no device, buffer, pass or pipeline, and lets the march go on', () => {
+    const v = off(); expect(v.call('fromSky', {})).toBe(false); expect(new Set(v.asked)).toEqual(new Set(['farSky', 'dropSky', 'sky'])); expect(v.call('usesSky')).toBe(false);
+  });
+  it('gives back its memory when it is switched off', () => {
+    let gone = 0; const v = off({ sky: { destroy: () => gone++ } }); expect(v.call('fromSky', {})).toBe(false); expect(gone).toBe(1); expect(v.own.sky).toBe(null);
+  });
+  it('is not used for captures, stored flows, gas carried off a disc or a distant camera', () => {
+    const on = { farSky: { ...FAR_SKY, on: true }, enabled: true, converge: false, drawsFlows: false, vt: {}, camera };
+    expect(off(on).call('usesSky')).toBe(true);
+    for (const no of [{ converge: true }, { drawsFlows: true }, { vt: { carries: true } }, { enabled: false }, { camera: null }, { camera: { ...camera, mode: 'orbit', flyPos: undefined, flyQuat: undefined, orbitDistance: 1e5 } }]) expect(off({ ...on, ...no }).call('usesSky')).toBe(false);
+  });
+  it('leaves every other shader without a word of it', () => {
+    const own = ['far-sky.wgsl', 'far-sky-read.wgsl', 'far-sky-light.wgsl'];
+    for (const f of readdirSync(new URL('../../src/shaders/photometric/', import.meta.url), { recursive: true, encoding: 'utf8' })) if (f.endsWith('.wgsl') && !own.includes(f)) expect(read(f), f).not.toMatch(/\bfs_(read|find|map|light|dist|eye|view)\b|far-sky/);
+  });
+  it('has readers that stand alone', () => {
+    expect(resolveShaderImports(read('far-sky-read.wgsl'))).toContain('fn fs_read('); expect(resolveShaderImports(read('far-sky-light.wgsl'))).toContain('fn far_light(');
   });
 });

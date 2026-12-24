@@ -15,6 +15,7 @@
 | Faces, tiles in view, what to renew, the store | `src/photometric/volume/far-sky.ts` |
 | The one layout and the one reader by direction (`fs_read`) | `src/shaders/photometric/far-sky.wgsl` |
 | Reader for the dust planes | `src/shaders/photometric/far-sky-read.wgsl` |
+| Light and dust from one direction, for bent rays and mirrors (`far_light`) | `src/shaders/photometric/far-sky-light.wgsl` |
 | March of a tile | `cl_build` of `dust-closure-march.wgsl`, unchanged |
 
 1. **Tile:** 64 x 64 texels with a border of 2, for one level of detail, with the eye it was made for. Its texels are a page's: light, column and distance for each of four layers.
@@ -23,6 +24,12 @@
 4. **Renewal,** 4 tiles a frame: missing in view first, then a floor of 24 coarse tiles over all directions, then the most shifted, then a ring round the view. A tile is due when something 2.8e-4 units away (1.3 pc) has shifted by half a texel, or when the octree has gained detail since.
 5. **No flash:** a tile is marched whole into a scratch texture and copied to its slot afterwards. Until every tile in view is there the frame is marched as without the store. After a jump, or for other bands or another scene, the same.
 6. **Reading:** the tile the ray points at gives the distance of the content; its direction from that tile's eye is then looked up. So tiles with different eyes meet at the right place.
+
+## Reading by direction
+
+`far_light(d)` gives the light of one ray in nMgy a steradian, the share let through for what lies behind, and whether there is anything to read. It knows no law of bending or reflection: whoever calls it has the direction already, in the scene's axes. `FarSky.reader()` gives the five bindings, always in the same order. `FarSky.ask(who, directions, radians)` has tiles made outside the view, at most 64, within the same 4 a frame; until they are there the coarse floor answers. Single stars are not in it.
+
+The rays bent by a hole, and with them the one lensing law, belong to `port-stars-holes` (agreed 24 December). **Nothing calls `far_light` yet.** A capture marches its own view, but bent rays in it would read the store as the last live frame left it.
 
 Kept depth shells (`exp/recon`) can join: same texel, same reader, other radii, and tiles that last less long. That is not built.
 
@@ -53,9 +60,9 @@ How far one can go before a renewal: half a texel at 1.3 pc is about 260 au in t
 ## Missing
 
 1. **Pictures, error against the full march, march steps with and without.** The bench gives them: `--set '{"farSky":true}'`, scenes `inside` and `planet`.
-2. **Bent rays and mirrors** do not read it yet. `fs_read` takes any direction, but tiles outside the view are only the coarse floor.
+2. **Callers of `far_light`:** the hole's bent rays, then water.
 3. **Nearer than the first layer** nothing is marched live: all of a ray is kept. Fast flight inside the disc therefore marches as before.
 4. **Captures** march, as they do with pages.
-5. **Galaxies with gas carried off a disc** (`port-galaxies`): `cl_build` is made without that gas. When both meet, `usesSky()` needs `!this.vt.carries`. Stored flows are already left to the march.
+5. **Galaxies with gas carried off a disc** (`port-galaxies`) and stored flows are left to the march, because `cl_build` is made without them. `usesSky()` asks for `vt.carries`, which exists once that port has joined.
 6. An opaque body does not spare the tiles behind it.
 7. Extra filters (supplementary layers) march.
