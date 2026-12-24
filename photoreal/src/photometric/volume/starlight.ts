@@ -52,6 +52,36 @@ const CELLS = SF_DIM[0] * SF_DIM[1] * SF_DIM[2];
  * there is none to hold up.
  */
 const SLICE_MS = 5, LOADING_SLICE_MS = 12;
+/**
+ * The most work in one slice, in points of dust and stars looked up, whatever
+ * the clock says: a chip whose first slices looked quick never gets more.
+ */
+export const SLICE_POINTS = 2 ** 25;
+/** Points one cell of the table looks up in each galaxy: rays x steps (starlight-fill.wgsl gather), for the stars and for scattered light. */
+export const CELL_POINTS = [16 * 12 * 65, 8 * 8 * 17] as const;
+/** The bake runs in tiles of 8 x 8 columns; a column's cells each cost about this many points, and one more a cloud. */
+const TILE = 8, BAKE_POINTS = 16;
+
+/**
+ * How much work the next slice takes: as much as fits the time aimed for at
+ * the pace of the last few slices, never more than twice the last one or than
+ * `most`. The quickest of those few stands for the work itself, since any one
+ * can be held up; a chip that slows down is believed after four. A slice that
+ * takes far too long halves the next one at once.
+ */
+export class SlicePace {
+  private size = 1;
+  private pace: number[] = [];
+  constructor(private most: number, private aim: number) { this.most = Math.max(1, Math.floor(most)); }
+  next(left: number): number { return Math.min(this.size, left); }
+  /** `units` took `ms` of their own, after a wait of `waited` for the frames drawn before them. */
+  took(units: number, ms: number, waited = 0): void {
+    this.pace = [...this.pace.slice(-3), ms / units];
+    const goal = Math.max(this.aim, Math.min(waited, 60) / 3);
+    const fits = Math.min(goal / Math.min(...this.pace), 2 * this.size, this.most);
+    this.size = Math.max(1, Math.floor(ms > 4 * goal ? Math.min(fits, units / 2) : fits));
+  }
+}
 
 /** Age groups: young clusters, thin disc over 100 Myr, thick disc, bulge with bar and halo. */
 export const SF_GROUPS = 4;
@@ -201,8 +231,12 @@ export class Starlight {
   private wrapU: GPUSampler;
   private wrapV: GPUSampler;
   readonly ready: Promise<void>;
+  /** Why the device went, once it has. */
+  private gone = '';
+  private lost: Promise<void>;
 
   constructor(private device: GPUDevice, vtLayout: GPUBindGroupLayout) {
+    this.lost = device.lost.then(i => { this.gone = i.message || i.reason || 'no reason given'; });
     const linear = { magFilter: 'linear', minFilter: 'linear' } as const;
     this.wrapU = device.createSampler({ ...linear, addressModeU: 'repeat' });
     this.wrapV = device.createSampler({ ...linear, mipmapFilter: 'linear', addressModeV: 'repeat' });
@@ -225,11 +259,17 @@ export class Starlight {
     ]).then(([a, b, r, c, d]) => { this.bake = a; this.gather = b; this.dustAt = r; this.toBands = c; this.towardEye = d; });
   }
 
-  /** Fill the tables of a scene version. Null when `stale` turns true: a newer version is wanted. */
+  /** Wait for the device, or for its loss, after which nothing more may be sent: some browsers never answer then. */
+  private async answer(work: Promise<unknown>): Promise<void> {
+    await Promise.race([work, this.lost]);
+    if (this.gone) throw new Error(`the starlight fill stopped, the graphics device was lost: ${this.gone}`);
+  }
+
+  /** Fill the tables of a scene version. Null when `stale` turns true: a newer version is wanted. Throws when the device is lost. */
   async fill(galaxies: { ctx: GalaxyStructureContext; place: VtPlace }[], catalogue: { splats: Float32Array; count: number } | undefined, gas: VtGasMaps, budget: StarlightBudget,
     regions: StarlightRegion[], stale: () => boolean, loading = false): Promise<StarlightScene | null> {
     const target = loading ? LOADING_SLICE_MS : SLICE_MS;
-    await this.ready;
+    await this.answer(this.ready);
     const dev = this.device, n = galaxies.length, U = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
     const uniform = (label: string, data: Float32Array | Uint32Array) => {
       const b = dev.createBuffer({ label, size: data.byteLength, usage: U });
@@ -279,61 +319,60 @@ export class Starlight {
     })));
     const temporary = () => { for (const x of [clips, young, layers, sf, dust, stars, ...source, ...jobs]) x.destroy(); };
     const began = performance.now(), stats = { ms: 0, slices: 0, longest: 0 };
-    const run = async (pipe: GPUComputePipeline, bg: GPUBindGroup, count: [number, number, number]) => {
+    const run = async (pace: SlicePace, units: number, pipe: GPUComputePipeline, bg: GPUBindGroup, count: [number, number, number]) => {
+      // What was sent before goes first, so the time below is the slice's own.
+      const asked = performance.now();
+      await this.answer(dev.queue.onSubmittedWorkDone());
       const enc = dev.createCommandEncoder({ label: 'starlight fill' });
       const p = enc.beginComputePass({ label: 'starlight fill' });
       p.setPipeline(pipe); p.setBindGroup(0, bg); p.dispatchWorkgroups(...count); p.end();
       const t = performance.now();
       dev.queue.submit([enc.finish()]);
-      await dev.queue.onSubmittedWorkDone();
-      const ms = performance.now() - t;
+      await this.answer(dev.queue.onSubmittedWorkDone());
+      const end = performance.now();
       stats.slices++;
-      stats.longest = Math.max(stats.longest, ms);
-      return ms;
+      stats.longest = Math.max(stats.longest, end - t);
+      pace.took(units, end - t, t - asked);
     };
     const job = (...x: [number, number, number, number]) => { const b = uniform('starlight job', Uint32Array.of(...x)); jobs.push(b); return { buffer: b }; };
-    // Slices grow or shrink to the time one of them takes on this device.
-    // The best rate seen stands for the work itself: a slice also waits for the frames drawn meanwhile.
-    const slicer = (unit: number) => {
-      let rate = Infinity, size = unit;
-      return { next: (left: number) => Math.min(size, left), took: (cells: number, ms: number) => {
-        rate = Math.min(rate, ms / cells);
-        size = unit * Math.max(1, Math.min(2 * size / unit, Math.floor(Math.max(target, Math.min(ms, 60) / 3) / rate / unit)));
-      } };
-    };
     const abandon = () => { temporary(); moments.destroy(); return null; };
-    const rings = slicer(8);
     const clouds = gas.layers.slice(0, n).map(l => {
       const b = dev.createBuffer({ label: 'starlight clouds', size: Math.max(64, l.clouds.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       dev.queue.writeBuffer(b, 0, l.clouds as Float32Array<ArrayBuffer>);
       jobs.push(b);
       return { buffer: b, count: l.params[4 * (GAS_PARAM_VEC4 - 1)]! };
     });
-    for (let s = 0; s < n; s++) for (let first = 0; first < BAKE[1];) {
-      if (stale()) return abandon();
-      const count = rings.next(BAKE[1] - first);
-      const bakeBg = dev.createBindGroup({ layout: this.bake.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: clips } }, { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: job(first, s, 0, clouds[s]!.count) }, { binding: 17, resource: { buffer: clouds[s]!.buffer } }, { binding: 4, resource: { buffer: gas.params } },
-        { binding: 5, resource: gas.maps.createView({ dimension: '2d-array' }) }, { binding: 6, resource: this.wrapV },
-        { binding: 7, resource: dust.createView() }, { binding: 8, resource: stars.createView() }, { binding: 15, resource: { buffer: young } }, { binding: 16, resource: { buffer: layers } }] });
-      rings.took(count, await run(this.bake, bakeBg, [BAKE[0] / 8, Math.ceil(count / 8), 1]));
-      first += count;
+    // Whole rows of tiles, or a part of one row where a row is too much.
+    const row = BAKE[0] / TILE, tiles = row * BAKE[1] / TILE;
+    for (let s = 0; s < n; s++) {
+      const pace = new SlicePace(SLICE_POINTS / (TILE * TILE * BAKE[2] * (BAKE_POINTS + clouds[s]!.count)), target);
+      for (let first = 0; first < tiles;) {
+        if (stale()) return abandon();
+        const left = pace.next(tiles - first), along = first % row;
+        const count = along || left < row ? Math.min(left, row - along) : left - left % row;
+        const bakeBg = dev.createBindGroup({ layout: this.bake.getBindGroupLayout(0), entries: [
+          { binding: 0, resource: { buffer: clips } }, { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: job((first - along) / row * TILE, s, along * TILE, clouds[s]!.count) }, { binding: 17, resource: { buffer: clouds[s]!.buffer } }, { binding: 4, resource: { buffer: gas.params } },
+          { binding: 5, resource: gas.maps.createView({ dimension: '2d-array' }) }, { binding: 6, resource: this.wrapV },
+          { binding: 7, resource: dust.createView() }, { binding: 8, resource: stars.createView() }, { binding: 15, resource: { buffer: young } }, { binding: 16, resource: { buffer: layers } }] });
+        await run(pace, count, this.bake, bakeBg, count < row ? [count, 1, 1] : [row, count / row, 1]);
+        first += count;
+      }
     }
     const glow = await this.surroundings(regions, budget, sf, dust, gas);
-    const cellsOf = [slicer(64), slicer(64)];
+    // Cells go by workgroups of 64.
+    const paces = CELL_POINTS.map(points => new SlicePace(SLICE_POINTS / (64 * points * n), target)), groups = CELLS / 64;
     for (let order = 0; order < 3; order++) for (let s = 0; s < n; s++) {
-      for (let first = 0; first < CELLS;) {
+      for (let first = 0; first < groups;) {
         if (stale()) return abandon();
-        const slice = cellsOf[Math.min(order, 1)]!, cells = slice.next(CELLS - first);
+        const pace = paces[Math.min(order, 1)]!, count = pace.next(groups - first);
         const bg = dev.createBindGroup({ layout: this.gather.getBindGroupLayout(0), entries: [
-          { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: job(first, s, order, 0) }, { binding: 4, resource: { buffer: gas.params } },
+          { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: job(64 * first, s, order, 0) }, { binding: 4, resource: { buffer: gas.params } },
           { binding: 5, resource: gas.maps.createView({ dimension: '2d-array' }) }, { binding: 6, resource: this.wrapV },
           { binding: 9, resource: dust.createView() }, { binding: 10, resource: stars.createView() }, { binding: 11, resource: this.wrapU },
           { binding: 12, resource: { buffer: moments } }, { binding: 13, resource: source[order % 2]!.createView() },
           { binding: 14, resource: source[(order + 1) % 2]!.createView() }] });
-        const ms = await run(this.gather, bg, [Math.ceil(cells / 64), 1, 1]);
-        first += cells;
-        slice.took(cells, ms);
+        await run(pace, count, this.gather, bg, [count, 1, 1]);
+        first += count;
       }
     }
     stats.ms = performance.now() - began;
@@ -380,7 +419,7 @@ export class Starlight {
     p.end();
     enc.copyBufferToBuffer(found, 0, read, 0, size);
     dev.queue.submit([enc.finish()]);
-    await read.mapAsync(GPUMapMode.READ);
+    await this.answer(read.mapAsync(GPUMapMode.READ));
     const near = new Float32Array(read.getMappedRange().slice(0));
     for (const b of [list, found, read]) b.destroy();
     const kept = budget.compact.map(() => 0);
