@@ -25,7 +25,7 @@ export function wash(p: Picture, place: Place, tooth: Float32Array, size: number
   steps.forEach((t, k) => { const next = steps[k + 1] ?? t + .9, amount = k ? (next - t) * .62 + (t - steps[k - 1]!) * .38 : (steps[1]! + t) / 2;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (D[i]! < t * .55) continue; const gx = D[y * w + Math.min(w - 1, x + 1)]! - D[y * w + Math.max(0, x - 1)]!, gy = D[Math.min(h - 1, y + 1) * w + x]! - D[Math.max(0, y - 1) * w + x]!, g = Math.hypot(gx, gy) / 2, q = place(x, y), wet = Math.min(1, Math.max(0, (on(75 + k, q, 1.6) + 2 * (ask.wet ?? .35) - .8) * 3));
       const g0 = Math.hypot(plain[y * w + Math.min(w - 1, x + 2)]! - plain[y * w + Math.max(0, x - 2)]!, plain[Math.min(h - 1, y + 2) * w + x]! - plain[Math.max(0, y - 2) * w + x]!) / 4, flat = 1 - Math.min(1, Math.max(0, g0 - .0008) / .0035); // nothing changes there: laid wet in wet, without an edge
-      const px = (D[i]! - t) / Math.max(g, (.0035 + .3 * flat) * t + .0008), grit = tooth[(y % size) * size + x % size]!, dry = on(85 + k, q, 3.1) > .32 ? (grit - .5) * 9 : (grit - .5) * 1.2, a = Math.min(1, Math.max(0, (px + dry) / (1.4 + 22 * wet) + .5)); if (!a) continue;
+      const px = (D[i]! - t) / Math.max(g, (.0035 + .3 * flat) * t + .0008), grit = tooth[(y % size) * size + x % size]!, dry = on(85 + k, q, 3.1) > .32 + flat ? (grit - .5) * 9 : (grit - .5) * 1.2, a = Math.min(1, Math.max(0, (px + dry) / (1.4 + 22 * wet) + .5)); if (!a) continue;
       const rim = (ask.rim ?? .5) * (1 - wet) * (1 - flat) * Math.exp(-Math.max(0, px) / 3.2), bloom = .3 * on(95 + k, q, 2.6) + .14 * on(96 + k, q, 9); deep[i]! += amount * a * (1 + rim + bloom); } });
   for (let i = 0; i < n; i++) { const x = i % w, y = Math.floor(i / w), grit = tooth[(y % size) * size + x % size]!, v = Math.min(3.1, deep[i]!) * mask[i]! * (1 + (ask.grain ?? .13) * (1 - 2 * grit) * Math.min(1, deep[i]! * 1.4) * Math.exp(-.25 * deep[i]!)), b = ask.bare?.[i] ?? 0; for (let c = 0; c < 3; c++) out[3 * i + c] = PAPER[c]! * (1 - .018 * grit) * Math.exp(-v * Math.max(0, hue[3 * i + c]!) * (1 - b)); }
   return out;
@@ -40,7 +40,9 @@ export const LEAN = [WARM, ROSE, WARM.map(v => -v), ROSE.map(v => -v)] as readon
  * varies as much as lightness, rose to green as much as warm to cool; the darkest paint has L 20 to 48, never black, and is cool only where the light is. So light keeps its order, and starts higher.
  */
 export const DARKEST = [.19, .2, .26] as const;
-export const raised = (c: number, k: number) => DARKEST[k]! + (1 - DARKEST[k]!) * c;
+/** Space is darker than any day he painted: a deep blue, still not black. */
+export const DARKEST_SPACE = [.05, .065, .15] as const;
+export const raised = (c: number, k: number, space = false) => { const d = (space ? DARKEST_SPACE : DARKEST)[k]!; return d + (1 - d) * c; };
 export interface Canvas { w: number; h: number; rgb: Float32Array; high: Float32Array; put: number }
 export const canvas = (w: number, h: number, ground: readonly [number, number, number]): Canvas => { const rgb = new Float32Array(3 * w * h); for (let i = 0; i < 3 * w * h; i++) rgb[i] = ground[i % 3]!; return { w, h, rgb, high: new Float32Array(w * h), put: 0 }; };
 /** The finished colour of a dab: mean of the picture under it, leaned. The lean is cut to the room the colour has, equally for all four, so that the mean stays. */
