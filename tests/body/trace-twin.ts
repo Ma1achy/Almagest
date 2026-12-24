@@ -10,7 +10,9 @@ import type { PageName } from '../../src/photometric/body/land/table';
 import type { V3 } from '../../src/photometric/body/light';
 
 const constant = (name: string) => { const m = new RegExp(`const ${name} = ([0-9.]+)u?;`).exec(landWgsl); if (!m) throw Error(`no ${name} in land.wgsl`); return Number(m[1]); };
-const STEPS = constant('LAND_STEPS'), UNDER = constant('LAND_UNDER'), EVEN = constant('LAND_EVEN');
+const UNDER = constant('LAND_UNDER');
+/** Of a ray: its steps at most, and those before they grow. A test may try others. */
+export const LIMITS = { steps: constant('LAND_STEPS'), even: constant('LAND_EVEN') };
 export const named = (n: PageName) => `${n.ball}/${n.face}/${n.level}/${n.i}/${n.j}`;
 
 interface Place { face: number; u: number; v: number; front: number }
@@ -86,8 +88,8 @@ export class DrawnGround {
     if (q.last <= 0) return { cover: 0, far: Infinity, steps: 0, lookups: 0 };
     let v = q.first, pageLevel = 0, before: [number, number] = [v, 0], found = false, far = Infinity, close = 1e9, deep = 0, i = 0;
     const onto = (on: number) => { v = v < q.lowest && on > q.lowest ? q.lowest : on; };
-    for (; i < STEPS && v <= q.last; i++) {
-      const longer = 2 ** (Math.max(i - EVEN, 0) / 16), a = q.height(v), f = this.place(q.at(v)), px = Math.max(v * this.pixel, 1e-7);
+    for (; i < LIMITS.steps && v <= q.last; i++) {
+      const longer = 2 ** (Math.max(i - LIMITS.even, 0) / 16), a = q.height(v), f = this.place(q.at(v)), px = Math.max(v * this.pixel, 1e-7);
       const level = this.levelOf(this.texel * px, f.front), s = this.spot(f, pageLevel);
       const high = this.head[16 * s.slot + 2]!, steep = this.head[16 * s.slot + 3]!, end = v + this.pageEnd(f, s, this.R + a, d) + 0.25 * px;
       if (a > high + px) {
@@ -114,10 +116,9 @@ export class DrawnGround {
       const falls = Math.max(-(v - q.lowest) / (this.R + a), 0);
       onto(Math.min(v + Math.max(Math.abs(gap) / (steep + falls + 1e-6), (found ? 1 : 0.5) * longer * px), Math.max(end, v + 0.25 * longer * px)));
     }
-    if (!found && i >= STEPS && v <= q.last) {
+    if (!found && i >= LIMITS.steps && v <= q.last) {
       const px = Math.max(v * this.pixel, 1e-7), f = this.place(q.at(v)), h = this.landH(f, this.levelOf(this.texel * px, f.front)), down = q.cross(h, -1, 1e30);
-      if (down < 1e30) { found = true; deep = 0.5; far = Math.max(down, v); }
-      else close = Math.min(close, Math.max(q.height(Math.max(q.lowest, v)) - h, 0) / px);
+      found = true; deep = 0.5; far = Math.max(down < 1e30 ? down : q.lowest, v);
     }
     return { cover: Math.min(Math.max(found ? 0.5 + deep : 0.5 - close, 0), 1), far, steps: i, lookups: this.lookups - began };
   }

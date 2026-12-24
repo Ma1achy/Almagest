@@ -38,8 +38,8 @@ const LAND_PROBES = 16u;
 const LAND_FADE = 0.4;    // s
 const LAND_CELLS = 64.0;
 var<private> ground: u32;   // the row of the ground the ray is at
-const LAND_STEPS = 160u;
-const LAND_EVEN = 64u;    // steps after which a ray that still grazes the ground takes longer ones: twice as long every 16
+const LAND_STEPS = 192u;  // the longest of 1260 rays about the skyline, seen from 2 m, took 170
+const LAND_EVEN = 32u;    // steps after which a ray that still grazes the ground takes longer ones: twice as long every 16
 
 fn to_ground(v: vec3f) -> vec3f { return lands.bodies[ground].axes[0].xyz * v.x + lands.bodies[ground].axes[1].xyz * v.y + lands.bodies[ground].axes[2].xyz * v.z; }
 fn to_view(v: vec3f) -> vec3f { return vec3f(dot(lands.bodies[ground].axes[0].xyz, v), dot(lands.bodies[ground].axes[1].xyz, v), dot(lands.bodies[ground].axes[2].xyz, v)); }
@@ -245,15 +245,17 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
     let on = min(v + max(abs(gap) / (pages.heads[s.page].steep + falls + 1e-6), select(0.5, 1.0, found) * longer * px), max(end, v + 0.25 * longer * px));
     v = select(on, lowest, v < lowest && on > lowest);
   }
-  // Steps ran out over the ground: the ray ends on level ground as high as here, or passes it where it is lowest.
+  // Steps ran out over the ground: the ray ends on level ground as high as here, or where it is lowest. On the ground in any case: the sky must not show through.
   if (!found && i >= LAND_STEPS && v <= q.last) {
     let px = max((q.far + v) * lands.bodies[ground].pixel, 1e-7);
     let off = ray_off(near_by, base, way, v, path_height(q, v));
     let level = land_level(lands.bodies[ground].texel * px, face_spot(off).front);
     let h = land_h(off, level);
     let down = path_at(q, h, -1.0, 1e30);
-    if (down < 1e30) { found = true; deep = 0.5 + thin; let y = max(down, v); hit = LandHit(0.0, q.base + d * y, h, level, ray_off(near_by, base, way, y, h), q.far + y); }
-    else { let gap = max(path_height(q, max(lowest, v)) - h, 0.0) / px; if (gap < close) { close = gap; let y = max(lowest, v); hit = LandHit(0.0, q.base + d * y, h, level, ray_off(near_by, base, way, y, path_height(q, y)), q.far + y); } }
+    let y = max(select(lowest, down, down < 1e30), v);
+    found = true;
+    deep = 0.5 + thin;
+    hit = LandHit(0.0, q.base + d * y, h, level, ray_off(near_by, base, way, y, h), q.far + y);
   }
   hit.at = normalize(hit.at);
   hit.cover = clamp(select(0.5 - close, 0.5 + deep, found) - thin, 0.0, 1.0);
