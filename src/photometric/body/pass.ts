@@ -1,4 +1,5 @@
 /** The star system's layer on the graphics card: what the galaxy's passes read of it (docs/planet-architecture.md 2.11, 3.3). */
+import { Table } from '../../engine/table';
 import { noteFault } from '../../core/spawn';
 import { computePipeline } from '../gpu/pipelines';
 import { retire } from '../gpu/retired';
@@ -23,6 +24,9 @@ import { partsKey, readyFor, withParts, type AirNow, type PartLayer, type TraceP
 import { RingLayer } from './ring';
 import { StarLayer } from './star';
 import { HoleLayer, type SkyReader } from './hole/layer';
+
+/** Struct View of body/trace.wgsl. */
+export const ViewRows = new Table('VIEW', { size: ['width', 'height', 'focal', 'omega'], count: ['balls:u32', 'sources:u32'] } as const);
 
 export const bodyTraceCode = (parts: readonly TracePart[] = []) => withParts(resolveWgslModule('body/trace.wgsl', {
   'body/trace.wgsl': traceWgsl, 'body/light.wgsl': lightWgsl, 'body/air.wgsl': airWgsl, 'body/land.wgsl': landWgsl, 'packed-light.wgsl': packedLightWgsl,
@@ -212,8 +216,7 @@ export class BodyPass {
     const means = new Map(this.scene.spheres.flatMap(x => { const mean = this.land.mean(x.id, bands); return mean ? [[x.id, { mean: LivingPass.mean(x, mean), row: this.land.row(x.id)! }] as const] : []; }));
     const dev = this.device, f = this.frame = bodyFrame(this.scene, camera, frames, bands, means);
     const focal = cameraFocalPx(camera), unitM = frames.scene.unitPc * M_PER_PC, w = camera.width, h = camera.height;
-    const view = new Float32Array([w, h, focal, solidAngleArcsec2 * SR_PER_ARCSEC2, 0, 0, 0, 0]);
-    new Uint32Array(view.buffer).set([f.order.length, f.sourceRow.length], 4);
+    const view = ViewRows.patch({ size: { width: w, height: h, focal, omega: solidAngleArcsec2 * SR_PER_ARCSEC2 }, count: { balls: f.order.length, sources: f.sourceRow.length } }).data;
     dev.queue.writeBuffer(this.view, 0, view);
     const data = [f.balls, f.sources, f.pairs, f.cover];
     if (data.some((d, i) => this.buffers[i]?.size !== d.byteLength)) {
