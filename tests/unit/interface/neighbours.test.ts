@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { rig } from './rig';
 
-const begun = (scene?: string) => { const r = rig(720, 450); r.m.attach(r.engine); if (scene) r.engine.loadScene(scene); r.m.wake(); r.m.mode = 'orbit'; return r; };
+const begun = (scene?: string) => { const r = rig(720, 450); r.m.attach(r.engine); r.m.settings.first = false; if (scene) r.engine.loadScene(scene); r.m.wake(); r.m.mode = 'orbit'; return r; };
 it('goes to the next galaxy and back with the arrows', () => {
   const { m, engine } = begun(), was = engine.session.activeScenario.id; expect(m.state()).toEqual([engine.name(), '']);
   m.press('right'); expect(engine.session.activeScenario.id).not.toBe(was); m.press('left'); expect(engine.session.activeScenario.id).toBe(was);

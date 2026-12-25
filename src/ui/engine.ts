@@ -232,7 +232,7 @@ export class Engine {
       const b = r && bodyOf(r, n.id);
       out.push(say.length(2 * n.radiusM) + ' across');
       if (n.gravity && n.albedo !== undefined) out.push(say.value(n.gravity / 9.80665) + ' g');
-      if (n.albedo === undefined && n.temperatureK) out.push(say.grouped(Math.round(n.temperatureK)) + ' K');
+      if (n.albedo === undefined && n.temperatureK) out.push(say.heat(n.temperatureK));
       if (!b || !r) return out;
       if (b.kind === 'star') out.push(say.value(b.mass / SUN_KG) + ' suns');
       else {
@@ -286,7 +286,7 @@ export class Engine {
     if (n && this.name() === this.called(n.id)) {
       const o = this.over(n);
       out.push(['Height', say.length(o.height)], ['Radius', say.length(n.radiusM)]);
-      if (n.albedo === undefined) out.push(['Surface', say.grouped(n.temperatureK) + ' K']);
+      if (n.albedo === undefined) out.push(['Surface', say.heat(n.temperatureK)]);
       else out.push(['Latitude', say.value(Math.abs(o.lat)) + '° ' + (o.lat < 0 ? 'S' : 'N')], ['Longitude', say.value(Math.abs(o.lon)) + '° ' + (o.lon < 0 ? 'W' : 'E')]);
       if (n.gravity) out.push(['Gravity', say.value(n.gravity) + ' m/s²']);
       if (n.spin) out.push(['Turns in', say.duration(n.spin.periodS)]);
@@ -497,8 +497,8 @@ export class Engine {
   /** The same system as its seed gives it. */
   private first: { of: SavedSystem | null; made: StarSystem | null } = { of: null, made: null };
   get unedited(): StarSystem | null { const s = this.host?.saved ?? null; if (!s) return null; if (!this.first.made || this.first.of?.seed !== s.seed || this.first.of.mass !== s.mass || this.first.of.light !== s.light) this.first = { of: s, made: makeSystem(s) }; return this.first.made; }
-  /** Warmth in the shade of air, degrees Celsius, and length of the year, days, as the seed has them and as they are. */
-  followsOf(id: string) { const of = (s: StarSystem | null) => { const b = s && bodyOf(s, id); return s && b?.orbit ? { warmth: b.warmth - 273.15, year: periodOf(s, id) / 86400 } : null; }, was = of(this.unedited), now = of(this.record); return was && now ? { was, now } : null; }
+  /** Warmth in the shade of air, K, and length of the year, days, as the seed has them and as they are. */
+  followsOf(id: string) { const of = (s: StarSystem | null) => { const b = s && bodyOf(s, id); return s && b?.orbit ? { warmth: b.warmth, year: periodOf(s, id) / 86400 } : null; }, was = of(this.unedited), now = of(this.record); return was && now ? { was, now } : null; }
   /** Where water would neither freeze nor boil on this planet: the inner and the outer edge, and its way round, as places. */
   mild(id: string): { way: V3[]; edges: V3[][] } | null {
     const b = this.record && bodyOf(this.record, id), o = this.systemMap()?.orbits.find(x => x.id === id), c = b?.about && this.host.ball(b.about); if (!b || b.kind !== 'planet' || !o || !c || !(b.warmth > 0)) return null;
