@@ -3,10 +3,18 @@
  * what they want: warmth, light under the trees, and wetness from the rain and the nearness of water. The law of sowing is living-ground/place.ts `floor`.
  */
 import { kind, type Cell, type Item, type PieceGroup, type PlaceContext, type Quat } from '../../engine/kind';
+import { tuftsIn } from '../../ground/core';
+import { ISLE_CELL, islesOver } from '../../engine/isles-over';
+import { hanging } from '../floating-isle/strands';
+import { isLiving } from '../../ground/makers';
+import { HILL, HILL_HIGH } from '../../flora/herbs/hill';
+import { livingPlace } from '../../flora/sites/all';
+import { BANDS, type Sprout } from '../../flora/sites/floor';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
 import { LEAF_M, substance } from '../../engine/matter/substances';
+import { madeCell, madeShare } from '../../engine/made-land';
 import { cellMiddle, inCell } from '../../engine/place';
-import { inFrame, standing } from '../../engine/stand';
+import { inFrame, standing, turnTo } from '../../engine/stand';
 import floraWgsl from '../../flora/flora.wgsl?raw';
 import { FAR, FORMS } from '../../flora/herbs/slots';
 import { APART, RIVER, SALT, WANTS } from '../../flora/herbs/wants';
@@ -16,19 +24,24 @@ import { library } from './library';
 import { PLANT, type PlantId } from './plants';
 import herbWgsl from './herb.wgsl?raw';
 
-export interface Bed { plant: PlantId; reachM: number; /** Seen from `fromM` (0: from the eye on) to `seenM`. */ seenM: number; fromM: number }
+export interface Bed { plant: PlantId; /** Its leaves have turned. */ autumn?: boolean; reachM: number; /** Seen from `fromM` (0: from the eye on) to `seenM`. */ seenM: number; fromM: number }
 /** `at`: its foot, m on the patch's axes. */
 export interface Herb { at: V3; turn: Quat; size: number; form: number; own: number }
 
 const NEAR = { cellM: 6, reachM: 16 }, WIDE = { cellM: 24, reachM: 60 }, BLOCKS = 3, MOST = 14;
 /** The outer band has fewer plants, each this much larger: as much ground covered. */
 const WIDER = 2.1;
+/** The sowing of a place made by hand has bands of its own: the layers from this one on. */
+const MADE = 2, LITTER = 500, MADE_CELL = [4, 10, 24] as const;
+/** The strands of floating land come after those. */
+const HUNG = MADE + BANDS.length;
 const bell = (x: number) => Math.exp(-0.5 * x * x);
 const row = (id: string, rough: number, thin: boolean): MaterialRow => ({ ...materialRow({ sub: [substance(id), NONE, NONE, NONE], rough }), ...thin && { thickM: LEAF_M } });
-const slots = new Map<PlantId, Record<string, MaterialRow>>();
-function matterOf(id: PlantId): Record<string, MaterialRow> {
-  let m = slots.get(id);
-  if (!m) slots.set(id, m = Object.fromEntries(['a', 'b', 'c', 'd'].flatMap((k, i) => { const s = PLANT[id].slots[i] ?? PLANT[id].slots[0]!; return [[k, row(s.of, s.rough, s.thin)], [`${k}2`, row(s.gone ?? s.of, s.rough, s.thin)]]; })));
+const slots = new Map<string, Record<string, MaterialRow>>();
+function matterOf(id: PlantId, late = false): Record<string, MaterialRow> {
+  const key = `${id},${late}`;
+  let m = slots.get(key);
+  if (!m) slots.set(key, m = Object.fromEntries(['a', 'b', 'c', 'd'].flatMap((k, i) => { const s = PLANT[id].slots[i] ?? PLANT[id].slots[0]!; const of = late && s.autumn || s.of; return [[k, row(of, s.rough, s.thin)], [`${k}2`, row(late && s.autumnGone || s.gone || of, s.rough, s.thin)]]; })));
   return m;
 }
 /** The material that stands highest and is not the leaves': what one sees of its flowers from afar; 0: none. */
@@ -37,14 +50,14 @@ const KEYS = new Map<PlantId, { plant: PlantId }>();
 const keyOf = (b: Bed) => { let k = KEYS.get(b.plant); if (!k) KEYS.set(b.plant, k = { plant: b.plant }); return k; };
 
 /** One bed from its plants, in blocks of neighbours. */
-export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks: readonly (readonly Herb[])[], seenM: number = NEAR.reachM, fromM = 0): Item<Bed, Herb> | null {
+export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks: readonly (readonly Herb[])[], seenM: number = NEAR.reachM, fromM = 0, autumn = false): Item<Bed, Herb> | null {
   const full = blocks.filter(b => b.length), pieces = full.flat(), reach = PLANT[plant].reach;
   if (!pieces.length) return null;
   const groups = full.map((b): PieceGroup => {
     const at = [0, 1, 2].map(i => { const v = b.map(f => f.at[i]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as V3;
     return { count: b.length, at, reachM: Math.max(...b.map(f => reach * f.size + Math.hypot(f.at[0] - at[0], f.at[1] - at[1], f.at[2] - at[2]))) };
   });
-  return { n, place, data: { plant, seenM, fromM, reachM: Math.max(...pieces.map(f => reach * f.size + Math.hypot(...f.at))) }, pieces, groups };
+  return { n, place, data: { plant, ...autumn && { autumn }, seenM, fromM, reachM: Math.max(...pieces.map(f => reach * f.size + Math.hypot(...f.at))) }, pieces, groups };
 }
 
 /** How well a place suits a plant, 0 to 1. */
@@ -54,6 +67,13 @@ const NAMES = Object.keys(WANTS).filter(id => id in PLANT && !APART.has(id)).sor
 function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell): Iterable<Item<Bed, Herb>> {
   const body = ctx.body;
   if (!body || ctx.settings.amount <= 0) return;
+  if (cell.layer! === HUNG) {
+    const over = islesOver(ctx, cell);
+    if (over) { let n = 0; for (const i of over.isles) for (const h of hanging(i)) { const item = bed(n++, h.plant as PlantId, { frame: cell.frame, offset: over.put(h.mid), turn: over.turn }, [h.all], h.seenM); if (item) yield item; } }
+    return;
+  }
+  if (cell.layer! >= MADE) { yield* sown(ctx, cell, cell.layer! - MADE); return; }
+  const made = madeShare(body);
   const R = body.radiusM, wide = cell.layer === 1, side = wide ? WIDE.cellM : NEAR.cellM, middle = cellMiddle(cell, R).dir, here = (dir: V3) => ({ body: body.id, dir, radiusM: R }), high = (dir: V3) => ctx.fields.at('land.height', here(dir));
   const year = ctx.fields.at('climate', here(middle)), kelvin = year.reduce((a, m) => a + m.kelvin, 0) / year.length, rain = year.reduce((a, m) => a + m.rainMm, 0) / year.length, C = kelvin - 273.15;
   if (C < -9) return;
@@ -73,7 +93,9 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
       // One to a square of a lattice, in an order that leaves no row half filled.
       const a = q * 4096 + k, s = count < g * g ? Math.floor((k + ctx.chance(a, 0)) * g * g / count) : k, u = (s % g + ctx.chance(a, 1)) / g, v = (Math.floor(s / g) + ctx.chance(a, 2)) / g;
       if (v >= 1) continue;
-      const dir = inCell(cell, u, v); let z = high(dir);
+      const dir = inCell(cell, u, v);
+      if (made(dir) >= 0.5) continue;
+      let z = high(dir);
       // Over fresh water `land.height` is the water: the ground lies its depth lower.
       const own = water === null ? null : ctx.fields.at('water.level', here(dir)), deep = own === null ? 0 : ctx.fields.at('water.depth', here(dir)), up = water === null ? 1e9 : own === null ? Math.max(z - water, 0) : -deep;
       const lily = id === 'water-lily';
@@ -89,8 +111,40 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
   }
 }
 
+/** The tufts of a stony place, by its own maker, each in the shade nearest its colour: which of two, by its own number. */
+function* tufts(maker: Parameters<typeof tuftsIn>[0], box: readonly [number, number, number, number], thin: number, amount: number): Iterable<Sprout & { shade: number }> {
+  for (const t of tuftsIn(maker, box, thin)) {
+    const u = t.own * 997 % 1; if (t.own * 89 % 1 >= amount) continue;
+    yield { x: t.x, y: t.y, z: t.z, up: [0, 0, 1], turn: t.turn, size: t.high / HILL_HIGH, form: Math.floor(t.own * 31 % 1 * FORMS), own: Math.min(1, Math.max(0, (t.tone - 0.86) / 0.28)), shade: Math.min(HILL.length - 1, Math.floor(t.green * (HILL.length - 1) + u)) };
+  }
+}
+/** The own plants of a place made by hand, where its maker puts them (flora/sites/floor.ts). */
+function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell, band: number): Iterable<Item<Bed, Herb>> {
+  const body = ctx.body!, made = madeCell(body, cell);
+  if (!made) return;
+  const maker = made.place.maker, share = madeShare(body), { from, to, thin } = BANDS[band]!;
+  function* put(q: number, id: PlantId, all: Iterable<Sprout>, late = false): Iterable<Item<Bed, Herb>> {
+    const blocks: Herb[][] = Array.from({ length: BLOCKS * BLOCKS }, () => []);
+    for (const s of all) {
+      let p = made!.there(s.x, s.y, s.z); const at = made!.uv(p);
+      if (!at) continue;
+      if (Math.hypot(s.x, s.y) > made!.wholeM) { const l = Math.hypot(...p), dir = p.map(x => x / l) as unknown as V3; if (share(dir) < 0.5) continue; const k = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }); p = [dir[0] * k, dir[1] * k, dir[2] * k]; }
+      blocks[Math.floor(at[1] * BLOCKS) * BLOCKS + Math.floor(at[0] * BLOCKS)]!.push({ at: made!.own(p), turn: turnTo(s.up, s.turn), size: s.size, form: s.form % FORMS, own: s.own });
+    }
+    const item = bed(q, id, { frame: cell.frame, offset: [...made!.origin], turn: made!.turn }, blocks, to, from, late);
+    if (item) yield item;
+  }
+  if (!isLiving(maker)) { const all = [...tufts(maker, made.box, thin, ctx.settings.amount)]; for (const [q, id] of HILL.entries()) yield* put(q, id, all.filter(t => t.shade === q)); return; }
+  const place = livingPlace(maker), late = place.autumn > 0.2;
+  for (const [q, id] of place.herbs.entries()) yield* put(q, id as PlantId, place.plants(q, band, ...made.box, ctx.settings.amount), late);
+  const fallen = [...place.litter(...made.box)];
+  for (const [q, tree] of place.sheds.entries()) yield* put(LITTER + q, `${place.autumn > 0.3 ? 'fallen' : 'litter'}-${tree}` as PlantId, fallen.filter(s => s.tree === tree), late);
+}
+
 /** Off by, m, from far to near: chosen like the fern's, not measured. */
 const OFF = [0.04, 0.015, 0.006, 0.0025, 0.0007];
+/** A strand hangs: it is as long as a tree is high, and may be off by as much more. */
+const hangs = (id: PlantId) => PLANT[id].low < -1, large = (id: PlantId) => hangs(id) ? Math.max(1, PLANT[id].reach / 2) : 1;
 export const herb = kind({
   id: 'herb',
   under: ['body'],
@@ -98,11 +152,11 @@ export const herb = kind({
     amount: { default: 0, range: [0, 2], help: 'Small plants where they can grow, times what the place would bear.' },
     river: { default: 0, range: [0, 1], help: 'Share of the river bank\'s own company: reeds, iris, loosestrife.' },
   },
-  place: { layers: [NEAR, WIDE], items: sow },
+  place: { layers: [NEAR, WIDE, ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to })), { ...ISLE_CELL, reachM: 3500 }], items: sow },
   reachM: item => item.data.reachM,
-  levels: OFF.map((lengthM, l) => ({ error: () => ({ lengthM, light: 0.01 }), bytes: (b: Bed) => l ? FORMS * 90 * PLANT[b.plant].tris[l - 1]! : 0, ...l ? { needs: { job: `mesh${l}` } } : { corners: 24 } })),
+  levels: OFF.map((lengthM, l) => ({ error: (b: Bed) => ({ lengthM: lengthM * large(b.plant), light: 0.01 }), bytes: (b: Bed) => l ? FORMS * 90 * PLANT[b.plant].tris[l - 1]! : 0, ...l ? { needs: { job: `mesh${l}` } } : { corners: 24 } })),
   row: { fixed: { seen: 'f32', begins: 'f32', high: 'f32', across: 'f32', flower: 'u32', a: 'material', b: 'material', c: 'material', d: 'material', a2: 'material', b2: 'material', c2: 'material', d2: 'material' } },
-  fixed: (b: Bed) => { const p = PLANT[b.plant], high = Math.max(p.high, 0.02); return { seen: b.seenM, begins: b.fromM, high, across: Math.min(0.5 * p.reach, 0.35, 1.9 * Math.sqrt(Math.max(0, p.reach ** 2 - 0.96 * high ** 2))), flower: flowerOf(b.plant), ...matterOf(b.plant) } as never; },
+  fixed: (b: Bed) => { const p = PLANT[b.plant], high = hangs(b.plant) ? p.low : Math.max(p.high, 0.02); return { seen: b.seenM, begins: b.fromM, high, across: high < 0 ? Math.min(0.03 * -high, 0.5) : Math.min(0.5 * p.reach, 0.35, 1.9 * Math.sqrt(Math.max(0, p.reach ** 2 - 0.96 * high ** 2))), flower: flowerOf(b.plant), ...matterOf(b.plant, b.autumn) } as never; },
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Herb) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 }) },
   jobs: Object.fromEntries(FAR.map((far, i) => [`mesh${i + 1}`, { estimateMs: [10, 20, 60, 200][i]!, of: keyOf, run: (b: { plant: PlantId }) => library(b.plant, far) }])),
   fields: { reads: ['land.height', 'water.level', 'water.depth', 'climate', 'cover'] },

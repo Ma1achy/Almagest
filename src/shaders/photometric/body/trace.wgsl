@@ -1,6 +1,7 @@
 // #import ../packed-light.wgsl
 // #import ./light.wgsl
 // #import ./air.wgsl
+// #import ./mist.wgsl
 // #import ./land.wgsl
 
 // The spheres of a star system, suns included, as one layer in front of the galaxy: its light, the share of what is

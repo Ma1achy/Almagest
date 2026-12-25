@@ -32,7 +32,7 @@ export const shareOf = (p: Page, k: number, c: number) => (c < 4 ? p.share[4 * k
 
 export function makePage(w: World, face: number, level: number, i: number, j: number): Page {
   const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
-  const by = w.placed && texel < WIDEST_PAINT_M ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, k => direction(face, nodeAt(level, x0 + k % W), nodeAt(level, y0 + Math.floor(k / W)))) : null;
+  const by = w.placed && texel < WIDEST_PAINT_M ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, k => direction(face, nodeAt(level, x0 + k % W), nodeAt(level, y0 + Math.floor(k / W))), !!w.living) : null;
   // On the way out of the place its height goes over into the land's, broad and fine together.
   if (by?.share.some(x => x > 0)) return painted(w, face, level, i, j, s, by);
   const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
@@ -70,11 +70,13 @@ function painted(w: World, face: number, level: number, i: number, j: number, s:
   const one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] }, key = list.join(), soils = SOILS.get(key) ?? SOILS.set(key, list.map(n => PAINT_UM.map(um => reflectance(n, um)))).get(key)!;
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * W + x + 1, k = y * STORE + x, p = by.share[o]!;
-    if (p < 1) matter(w, direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1)), s, o, steep(w, face, level, s, x + 1, y + 1), texel, one);
+    // On a living planet the soil of a place is as wet as the land's own there; its colours are the maker's.
+    if (p < 1 || w.living) matter(w, direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1)), s, o, steep(w, face, level, s, x + 1, y + 1), texel, one);
     page.height[2 * k] = h[o]! - page.midM; page.height[2 * k + 1] = mix(s.lost[o]!, ROUGH, p);
     for (let c = 0; c < 3; c++) { let sent = 0; if (p < 1) one.share.forEach((v, q) => { sent += v * soils[q]![c]!; }); page.share[4 * k + c] = Math.round(255 * Math.sqrt(Math.min(mix(sent, by.sent[3 * o + c]!, p), 1))); }
     page.share[4 * k + 3] = by.way[o]! * 16;
     page.state[4 * k] = 255;
+    if (w.living) { page.state[4 * k + 1] = Math.round(255 * (one.wet ?? 0)); page.state[4 * k + 2] = Math.round(255 * (by.water[o]! + (one.water ?? 0) * (1 - p))); }
     one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v * (1 - p))); });
   }
   return page;

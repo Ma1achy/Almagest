@@ -28,7 +28,7 @@ export interface BodyFrame {
   order: Sphere[];
   eyeKm: V3[];
   balls: Float32Array; sources: Float32Array; pairs: Float32Array; cover: Uint32Array;
-  sourceRow: number[];
+  /** What lights the rest: the suns, and by night a moon (`moonOver`), which leads them once their dusk is weak. */ sourceRow: number[];
   /** The lit spheres and their days, by name: the layers of their heat in the shader's maps (`Ball.warm`). */
   days: { sphere: Sphere; day: Day }[];
   /** Eye to the middle of the system and the radius holding all of it, m. */
@@ -79,6 +79,31 @@ export function lighting(scene: BodyScene, bands: Bands) {
   return { stars, suns, days: lit.map(sphere => ({ sphere, day: dayOf(scene, sphere, suns) })) };
 }
 
+/** By night near the ground the brightest moon in the sky lights it. `from`: sine of a sun's height under which a moon counts, where its light is a thousandth of the dusk's; `leads`: where the dusk is weaker than a full moon, and shadows and clouds go by the moon. `high`: up to this part of the radius. */
+export const MOONLIT = { from: -0.02, leads: -0.15, high: 0.05 } as const;
+/** What a dull ball (Lambert) sends to a far eye, by the cosine of the angle at the ball between sun and eye: times its albedo, the light on it and (radius / distance)^2. */
+export const ballPhase = (cos: number): number => { const c = Math.min(1, Math.max(-1, cos)), a = Math.acos(c); return 2 / (3 * Math.PI) * (Math.sin(a) + (Math.PI - a) * c); };
+type Lamp = { sphere: Sphere; flux: V3 };
+/** The moon that lights the ground under the eye; `flux` as a star has it: what falls on a face 1 AU away. */
+function moonOver(order: readonly Sphere[], eyeKm: readonly V3[], stars: readonly Lamp[], albedo: (s: Sphere) => V3): Lamp & { leads: boolean } | null {
+  const ground = order[0], at = eyeKm[0]!, far = Math.hypot(...at);
+  if (!ground || ground.albedo === undefined || !stars.length || far * 1e3 > ground.radiusM * (1 + MOONLIT.high)) return null;
+  const sine = (p: V3) => -(p[0] * at[0] + p[1] * at[1] + p[2] * at[2]) / (Math.hypot(...p) * far), day = Math.max(...stars.map(s => sine(eyeKm[order.indexOf(s.sphere)]!)));
+  if (day > MOONLIT.from) return null;
+  let best: Lamp & { leads: boolean } | null = null, most = 0;
+  for (const [i, moon] of order.entries()) {
+    if (moon === ground || moon.albedo === undefined || sine(eyeKm[i]!) < -0.02) continue;
+    const back = each(k => ground.position[k]! - moon.position[k]!), d = Math.hypot(...back), sent = albedo(moon), flux: V3 = [0, 0, 0];
+    for (const s of stars) {
+      const to = each(k => s.sphere.position[k]! - moon.position[k]!), l = Math.hypot(...to), k = ballPhase((to[0] * back[0] + to[1] * back[1] + to[2] * back[2]) / (l * d)) * (moon.radiusM / l) ** 2;
+      for (let c = 0; c < 3; c++) flux[c]! += s.flux[c]! * sent[c]! * k;
+    }
+    const here = Math.max(...flux) / d ** 2;
+    if (here > most) { most = here; best = { sphere: moon, flux, leads: day < MOONLIT.leads }; }
+  }
+  return best;
+}
+
 /** `means`: for spheres with ground, the share of light the whole of it sends back in each channel, and its row among the grounds (land/store.ts). */
 export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightFrames, bands: Bands, means: ReadonlyMap<string, { mean: V3; row: number }> = new Map()): BodyFrame {
   // In the camera's own frame near a sphere: the system's metres are too coarse there (0.03 mm at 2 AU).
@@ -115,10 +140,12 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
     }, balls, i * BallRows.rows);
   });
 
-  const { stars: ranked, days } = lighting(scene, bands), stars = ranked.map(s => ({ ...s, row: order.indexOf(s.sphere) }));
+  const { stars: ranked, days } = lighting(scene, bands), back = (s: Sphere): V3 => means.get(s.id)?.mean ?? (s.reflects ? sentIn(s.reflects, bands) : [s.albedo!, s.albedo!, s.albedo!]);
+  const moon = moonOver(order, seen.map(s => each(i => s.rel[i]! / 1e3)), ranked, back);
+  const stars = (moon ? moon.leads ? [moon, ...ranked] : [...ranked, moon] : ranked).map(s => ({ sphere: s.sphere, flux: s.flux, row: order.indexOf(s.sphere) }));
   const sources = new Float32Array(Math.max(stars.length, 1) * SOURCE_FLOATS);
   stars.forEach((s, i) => {
-    SourceRows.writeSome({ flux: { ...rgb(s.flux), ball: s.row }, limb: { ...rgb(limb(s.sphere)), strips: i < scene.detailed ? STRIPS : COARSE_STRIPS } }, sources, i * SourceRows.rows);
+    SourceRows.writeSome({ flux: { ...rgb(s.flux), ball: s.row }, limb: { ...rgb(s.sphere.albedo === undefined ? limb(s.sphere) : [0, 0, 0]), strips: i < scene.detailed ? STRIPS : COARSE_STRIPS } }, sources, i * SourceRows.rows);
   });
   const pairs = new Float32Array(n * n * 4), cover = new Uint32Array(Math.max(n * stars.length, 1));
   order.forEach((body, i) => {
