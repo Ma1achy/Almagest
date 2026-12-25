@@ -4,16 +4,23 @@ import { GOLD, Mesh, Rand, type V3, dot, mad, sat, unit } from '../../flora/kit'
 import { type Shoot, drawShoot, shoot } from '../../flora/leaf';
 import { type Put, bunches, corners, triangles } from '../../flora/pack';
 import type { Skin } from '../../flora/bark';
-import { SPECIES, type SpeciesId } from '../../flora/species';
+import { SPECIES } from '../../flora/species';
+import { TREES } from '../../flora/trees/all';
+import { skinOf } from '../../flora/trees/bark';
+import { bearing } from '../../flora/trees/tips';
 import type { Made } from '../../engine/kind';
 
 /** How the tree stood: share of its age, and 0 in the open to 1 in a closed wood. */
 export const STANDS = [{ age: 1, crowd: 0.15 }, { age: 0.85, crowd: 0.55 }, { age: 0.6, crowd: 0.55 }, { age: 0.35, crowd: 0.4 }] as const;
 /** Which tree: everything its shape depends on. `g`: gravity over the Earth's, in tenths. */
-export interface FormKey { species: SpeciesId; stand: number; g: number }
+export interface FormKey { species: string; stand: number; g: number }
 /** Shoots in a bunch at the fine levels. */
 export const EACH = 64;
-const WOOD = 0, LEAF = 1, VARIANTS = 4;
+const WOOD = 0, LEAF = 1, TIP = 2, VARIANTS = 4;
+/** The oak has bark of its own (flora/bark.ts); all others bring the bark of their kind. */
+export const speciesOf = (id: string): Species => { const own = (SPECIES as Record<string, Species>)[id], S = TREES[id]; if (own) return own; if (!S) throw new Error(`No tree '${id}'`); return { ...S, bark: { deep: S.bark.depth / 0.028, moss: S.bark.moss ?? 0 } }; };
+const barkOf = (id: string, seed: number) => id in SPECIES ? undefined : skinOf(TREES[id]!.bark, seed);
+const tipOf = (S: Species) => (S.shoot as { extra?: { size: number } }).extra;
 
 export interface Bunch { at: V3; reachM: number }
 export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunch[]; /** Radius round the foot that holds all of it, m. */ reachM: number; shoots: Shoot[]; /** For each of `puts`: how open it lies, and the clearest way out. */ sky: { open: number; out: V3 }[] }
@@ -21,14 +28,14 @@ const held = new Map<string, Form>();
 export function formOf(k: FormKey): Form {
   const name = JSON.stringify([k.species, k.stand, k.g]), had = held.get(name);
   if (had) return had;
-  const S: Species = SPECIES[k.species], stand = STANDS[k.stand]!, K = grow(S, { ...stand, seed: 17 + 31 * k.stand, g: k.g / 10 }), made = { S, K, shoots: Array.from({ length: VARIANTS }, (_, i) => shoot(S.shoot, S.leaf, 31 * i + 7)), ...gather(S, K) }, sky = openings(made), f: Form = { ...made, sky, puts: made.puts.map((p, i) => p && { ...p, lit: litBy(sky[i]!.open) }) };
+  const S = speciesOf(k.species), stand = STANDS[k.stand]!, K = grow(S, { ...stand, seed: 17 + 31 * k.stand, g: k.g / 10 }), made = { S, K, shoots: Array.from({ length: VARIANTS }, (_, i) => shoot(S.shoot, S.leaf, 31 * i + 7)), ...gather(S, K) }, sky = openings(made), f: Form = { ...made, sky, puts: made.puts.map((p, i) => p && { ...p, lit: litBy(sky[i]!.open) }) };
   held.set(name, f);
   return f;
 }
 
 /** The crown halved along its longest side until each part is one bunch: neighbours lie together. Within a bunch in any order, so that the first few stand for all. */
 function gather(S: Species, K: Skel): Pick<Form, 'puts' | 'bunches' | 'reachM'> {
-  const parts: ShootAt[][] = [], out: (Put | null)[] = [], list: Bunch[] = [], long = 1.35 * S.shoot.len + S.leaf.L;
+  const parts: ShootAt[][] = [], out: (Put | null)[] = [], list: Bunch[] = [], long = 1.35 * S.shoot.len + S.leaf.L + 4 * (tipOf(S)?.size ?? 0);
   const halve = (all: ShootAt[]): void => {
     if (all.length <= EACH) { if (all.length) parts.push(all); return; }
     const wide = [3, 7, 11].map(q => { const v = all.map(a => a.m[q]!); return v.reduce((a, b) => Math.max(a, b)) - v.reduce((a, b) => Math.min(a, b)); }), q = 3 + 4 * wide.indexOf(Math.max(...wide));
@@ -58,9 +65,9 @@ function gather(S: Species, K: Skel): Pick<Form, 'puts' | 'bunches' | 'reachM'> 
 const DRAWN = [3, 2, 1, 0] as const;
 export function leaves(k: FormKey, level: number): Made {
   const f = formOf(k), forms = f.shoots.map(s => {
-    const mesh = drawShoot(s, { leaf: LEAF, wood: WOOD }, DRAWN[level - 4]!), wooden = new Uint8Array(mesh.nv);
-    for (let i = 0; i < mesh.nt; i++) if (mesh.m[i] === WOOD) for (let q = 0; q < 3; q++) wooden[mesh.f.a[3 * i + q]!] = 1;
-    return { mesh, four: (i: number) => [wooden[i] ? 1 : 0, sat(mesh.c.a[3 * i + 1]! / 2), sat(0.5 + 0.5 * mesh.t.a[3 * i]!), sat(mesh.t.a[3 * i + 1]!)] as const };
+    const mat = { leaf: LEAF, wood: WOOD, extra: TIP }, mesh = tipOf(f.S) ? bearing(s, mat, DRAWN[level - 4]!) : drawShoot(s, mat, DRAWN[level - 4]!), wooden = new Uint8Array(mesh.nv);
+    for (let i = 0; i < mesh.nt; i++) if (mesh.m[i] !== LEAF) for (let q = 0; q < 3; q++) wooden[mesh.f.a[3 * i + q]!] = mesh.m[i] === WOOD ? 1 : 2;
+    return { mesh, four: (i: number) => [[0, 1, 0.25][wooden[i]!]!, sat(mesh.c.a[3 * i + 1]! / 2), sat(0.5 + 0.5 * mesh.t.a[3 * i]!), sat(mesh.t.a[3 * i + 1]!)] as const };
   });
   return bunches(forms, f.puts, EACH);
 }
@@ -112,6 +119,6 @@ export function crown(k: FormKey, level: number): Made {
 /** Wood at a level, 1 to 7: `wood` in grow.ts, the thinnest drawn, and the size of a face on the trunk; all m. */
 const WOODS = [{ level: 3, cut: 0.05, fine: 0 }, { level: 3, cut: 0.05, fine: 0 }, { level: 2, cut: 0.02, fine: 0 }, { level: 2, cut: 0.012, fine: 0 }, { level: 1, cut: 0.006, fine: 0.08 }, { level: 1, cut: 0.0035, fine: 0.03 }, { level: 1, cut: 0.0025, fine: 0.011 }] as const;
 export function timber(k: FormKey, level: number): Made {
-  const f = formOf(k), o = WOODS[level - 1]!, skins = new Map<number, Skin>(), M = wood(f.S, f.K, WOOD, o.level, { fine: o.fine, top: 3.2, cut: o.cut, seed: 40 + k.stand, note: (i, s) => skins.set(i, s) }, new Mesh());
+  const f = formOf(k), o = WOODS[level - 1]!, skins = new Map<number, Skin>(), M = wood(f.S, f.K, WOOD, o.level, { fine: o.fine, top: 3.2, cut: o.cut, seed: 40 + k.stand, skin: barkOf(k.species, 40 + k.stand), note: (i, s) => skins.set(i, s) }, new Mesh());
   return { index: triangles(M), words: corners(M, i => { const s = skins.get(i); return s ? [s.furrow, s.crust, s.moss, 1] : [0, 0.25, 0, 0]; }) };
 }

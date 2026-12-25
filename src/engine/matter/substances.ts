@@ -7,6 +7,7 @@
 import { SUBSTANCES as LAND, reflectance } from '../../photometric/body/land/spectra';
 import { absorb, type Pigment } from './pigment';
 import { hairSubstance } from './hair';
+import { growing, treeMatter } from './growing';
 import type { Substance } from './types';
 import { PAINT_UM, paintIn } from '../../photometric/body/land/placed';
 
@@ -130,6 +131,9 @@ export const SUBSTANCES: readonly Substance[] = [
   // The three colours a maker brought its picture in, and none: together any colour it gave (ground/core.ts). Not things of nature; to give way to the substances of its rocks.
   ...PAINT_UM.map((_, k): Substance => ({ id: `maker colour ${k + 1}`, um: MAKER_UM, sent: MAKER_UM.map(um => um > 5 ? 0.05 : paintIn(um)[k]!), index: 1.5, inertia: 1500, source: MAKERS, measured: false })),
   { id: 'maker dark', um: MAKER_UM, sent: MAKER_UM.map(() => 0), index: 1.5, inertia: 1500, source: MAKERS, measured: false },
+  // Leaves and petals of small plants.
+  ...growing(LEAF_M),
+  ...treeMatter(LEAF_M, leaf),
 ];
 
 const rows = new Map(SUBSTANCES.map((s, i) => [s.id, i]));

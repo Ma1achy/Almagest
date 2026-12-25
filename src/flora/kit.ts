@@ -48,3 +48,8 @@ export function tube(M: Mesh, pts: V3[], rad: number[], sides: number, mat: numb
     const w = sides + 1, b0 = M.nv - n * w; for (let i = 0; i < n; i++) for (let k = 0; k <= sides; k++) { const j = k % sides, P = (a: number, b: number) => M.at(b0 + Math.min(n - 1, Math.max(0, a)) * w + (b + sides) % sides), q = b0 + i * w + k, m = cross(sub(P(i, j + 1), P(i, j - 1)), sub(P(i + 1, j), P(i - 1, j))), l = Math.hypot(m[0], m[1], m[2]); if (l > 1e-12) { const f = m[0] * M.q.a[3 * q]! + m[1] * M.q.a[3 * q + 1]! + m[2] * M.q.a[3 * q + 2]! < 0 ? -l : l; M.q.a[3 * q] = m[0] / f; M.q.a[3 * q + 1] = m[1] / f; M.q.a[3 * q + 2] = m[2] / f; } } }
   if (o.cap) { const d = unit(sub(pts[n - 1]!, pts[n - 2]!)), c = M.vert(mad(pts[n - 1]!, d, rad[n - 1]! * 0.5), d, 0.5, v, o.tone ? o.tone(n - 1) : o.col, o.open ?? 1); for (let k = 0; k < sides; k++) M.tri(prev + k, prev + k + 1, c, mat); } return v;
 }
+
+/** Normals again from the triangles, weighted by area; vertices at one place share theirs. */
+export function resmooth(M: Mesh): void { const key = new Map<string, number>(), id = new Int32Array(M.nv); let n = 0; for (let i = 0; i < M.nv; i++) { const k = `${Math.round(M.p.a[3 * i]! * 2e4)},${Math.round(M.p.a[3 * i + 1]! * 2e4)},${Math.round(M.p.a[3 * i + 2]! * 2e4)}`; let j = key.get(k); if (j === undefined) { j = n++; key.set(k, j); } id[i] = j; }
+  const N = new Float64Array(3 * n); for (let i = 0; i < M.nt; i++) { const [a, b, c] = [M.f.a[3 * i]!, M.f.a[3 * i + 1]!, M.f.a[3 * i + 2]!], k = cross(sub(M.at(b), M.at(a)), sub(M.at(c), M.at(a))); for (const q of [a, b, c]) for (let z = 0; z < 3; z++) N[3 * id[q]! + z]! += k[z]!; }
+  for (let i = 0; i < M.nv; i++) { const j = 3 * id[i]!, u = unit([N[j]!, N[j + 1]!, N[j + 2]!]); M.q.a.set(u, 3 * i); } }
