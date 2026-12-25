@@ -18,6 +18,8 @@ export interface WasmCore<E extends Exports> {
   soon(): Promise<void>;
   /** Asks it. What `f` gives back must be a copy: its memory is the next question's. */
   ask<T>(f: (c: E) => T): T;
+  /** Lets go of its memory: the next question starts a new one. For makers that hold a whole world at a time. */
+  drop(): void;
 }
 /** A page may not stand still for a file, a worker may. */
 const waits = () => typeof document !== 'undefined';
@@ -42,7 +44,7 @@ export function wasmCore<E extends Exports>(name: string, url: () => URL, versio
     coming.then(onHere, (e: unknown) => console.error(e));
     return false;
   };
-  return { version, here, soon: async () => { if (!here()) await coming; },
+  return { version, here, soon: async () => { if (!here()) await coming; }, drop: () => { core = undefined; },
     ask: f => {
       // If it breaks on a question its memory is not to be trusted: the next one starts a new one.
       const c = core ?? new WebAssembly.Instance(new WebAssembly.Module(bytes()), {}).exports as unknown as E; core = undefined;

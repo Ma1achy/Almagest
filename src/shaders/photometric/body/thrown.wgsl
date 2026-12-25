@@ -1,15 +1,10 @@
 // What a hot world has thrown up: plumes of its vents, and the disc of droplets and rocks after a giant impact. The laws of the old picture maker (planet-lava/scene-globe.ts,
 // plume and ring; noise of planet-lava/fast.ts), line by line, on the world's own old axes, in units of its radius. body/thrown.ts writes the table.
-struct Thrown {
-  ball: u32, count: u32, disc: u32, radius: f32,    // radius: km
-  axes: array<vec4f, 3>,                            // the picture's axes on the world's
-  eye: vec4f,                                       // over the radius
-  plumes: array<array<vec4f, 3>, 4>,                // the way to its vent and height over the radius; density, colour; shade
-  order: array<vec4u, 64>,                          // the noise's shuffled numbers
-}
-@group(0) @binding(26) var<uniform> thrown: Thrown;
-
-fn thrown_p(i: i32) -> i32 { let k = u32(i) & 255u; return i32(thrown.order[k / 4u][k % 4u]); }
+// Its rows (ThrownRows) are the last layer of the shared tables (tables.wgsl), which its number of layers finds: no buffer of its own. Every number there is a plain float.
+fn thrown_row(i: u32) -> vec4f { return table_texel(textureNumLayers(ball_warm) - 1u, i); }
+fn thrown_axis(d: vec3f) -> vec3f { return thrown_row(THROWN_AXES).xyz * d.x + thrown_row(THROWN_AXES + 1u).xyz * d.y + thrown_row(THROWN_AXES + 2u).xyz * d.z; }
+// The noise's shuffled numbers.
+fn thrown_p(i: i32) -> i32 { let k = u32(i) & 255u; return i32(thrown_row(THROWN_ORDER + k / 4u)[k % 4u]); }
 fn thrown_g(h: i32, a: f32, b: f32, c: f32) -> f32 {
   let i = f32(thrown_p(h));
   let z = 1.0 - (2.0 * i + 1.0) / 256.0;
@@ -57,11 +52,14 @@ fn thrown_chance(x: u32, y: u32, z: u32) -> f32 {
 struct ThrownHaze { light: vec3f, through: vec3f }
 // Gas thrown up at steady speed and falling back: a column, and a canopy where paths turn over (envelope z = H - r2 / 4H). `t`: to the ground; `sun`: the way to the star, `L` its light.
 fn thrown_plume(k: u32, X: vec3f, t: f32, sun: vec3f, L: vec3f, id: vec2u) -> ThrownHaze {
-  let way = thrown.plumes[k][0].xyz;
-  let H = thrown.plumes[k][0].w;
-  let dense = thrown.plumes[k][1].x;
-  let colour = thrown.plumes[k][1].yzw;
-  let E = thrown.eye.xyz;
+  // The way to its vent and height over the radius; density, colour; shade.
+  let vent = thrown_row(THROWN_PLUMES + 3u * k);
+  let cloud = thrown_row(THROWN_PLUMES + 3u * k + 1u);
+  let way = vent.xyz;
+  let H = vent.w;
+  let dense = cloud.x;
+  let colour = cloud.yzw;
+  let E = thrown_row(THROWN_EYE).xyz;
   let rad = H * 2.3;
   let o = E - way;
   let b = dot(o, X);
@@ -93,12 +91,12 @@ fn thrown_plume(k: u32, X: vec3f, t: f32, sun: vec3f, L: vec3f, id: vec2u) -> Th
     let lit = clamp(dot(at, sun) * 6.0 + sqrt(2.0 * alt) * 6.0, 0.0, 1.0);
     tau += dense * dt / H * (can + select(0.0, 0.13, e < 0.0) + jet) * fil * lit;
   }
-  return ThrownHaze((1.0 - exp(-tau)) * colour * L * ph, exp(-tau * thrown.plumes[k][2].xyz));
+  return ThrownHaze((1.0 - exp(-tau)) * colour * L * ph, exp(-tau * thrown_row(THROWN_PLUMES + 3u * k + 2u).xyz));
 }
 // Debris disc after the impact: droplets and rocks, hot near the planet, in streaks drawn out by orbital shear. `ang`: width of the pixel, radians; the world's own glow is of 1720 K.
 fn thrown_disc(X: vec3f, t: f32, sun: vec3f, L: vec3f, ang: f32) -> ThrownHaze {
   let N = normalize(vec3f(0.05, 0.30, 0.95));
-  let E = thrown.eye.xyz;
+  let E = thrown_row(THROWN_EYE).xyz;
   let d = dot(X, N);
   let e = -dot(E, N) / select(d, 1e-4, abs(d) < 1e-4);
   if (e <= 0.0 || e > t) { return ThrownHaze(vec3f(0.0), vec3f(1.0)); }
@@ -126,15 +124,16 @@ fn thrown_disc(X: vec3f, t: f32, sun: vec3f, L: vec3f, ang: f32) -> ThrownHaze {
 }
 // All of it before the ball or the sky behind it.
 fn thrown_over(b: Ball, d: vec3f, id: vec2u, ang: f32) -> ThrownHaze {
-  let X = normalize(thrown.axes[0].xyz * d.x + thrown.axes[1].xyz * d.y + thrown.axes[2].xyz * d.z);
-  let E = thrown.eye.xyz;
+  let head = thrown_row(THROWN_HEAD);
+  let X = normalize(thrown_axis(d));
+  let E = thrown_row(THROWN_EYE).xyz;
   let B = dot(E, X);
   let D = B * B - dot(E, E) + 1.0;
   let t = select(1e9, -B - sqrt(max(D, 0.0)), D > 0.0 && B < 0.0);
   let l = light_at(BodyPoint(b.id, -b.dir, -1.0, 0.0), 0u);
-  let sun = normalize(thrown.axes[0].xyz * l.dir.x + thrown.axes[1].xyz * l.dir.y + thrown.axes[2].xyz * l.dir.z);
+  let sun = normalize(thrown_axis(l.dir));
   var o = ThrownHaze(vec3f(0.0), vec3f(1.0));
-  if (thrown.disc != 0u) { ground = u32(max(b.land, 1.0)) - 1u; o = thrown_disc(X, t, sun, l.whole, ang); }
-  for (var k = 0u; k < min(thrown.count, 4u); k++) { let h = thrown_plume(k, X, t, sun, l.whole, id); o.light += o.through * h.light; o.through *= h.through; }
+  if (head.z > 0.0) { ground = u32(max(b.land, 1.0)) - 1u; o = thrown_disc(X, t, sun, l.whole, ang); }
+  for (var k = 0u; k < min(u32(head.y), 4u); k++) { let h = thrown_plume(k, X, t, sun, l.whole, id); o.light += o.through * h.light; o.through *= h.through; }
   return o;
 }

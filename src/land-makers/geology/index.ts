@@ -1,5 +1,6 @@
 /** The maker of cloud/planet-geology, whole, in Rust (core/), run as wasm in the workers that make pages of ground. Build: see core/Cargo.toml, then copy geology.wasm here. */
-import { giveMaker, madeBy, startMaker, type Maker } from '../core';
+import { wasmCore } from '../../engine/wasm';
+import { giveMaker, madeBy, type Maker } from '../core';
 
 export const GEOLOGIES = ['terra', 'rust', 'forge', 'rime', 'anvil', 'ember'] as const;
 export type Geology = (typeof GEOLOGIES)[number];
@@ -12,19 +13,24 @@ export interface GeoWorld { geology: Geology; /** Cells a side of a cube's face.
 export const GEO = { h: 0, sent: 1, warm: 4, melt: 5, water: 6, deep: 7, crack: 8, all: 10 } as const;
 
 interface Core extends Maker { open(which: number, n: number): void; site(halves: number, cells: number, steps: number, arch: number, spring: number): void; heights(n: number, fp: number): void; sheet(nx: number, ny: number, fp: number): void }
-let core: Core | null = null, of = '';
+const core = wasmCore<Core>('geology', () => new URL('./geology.wasm', import.meta.url), '9cb8a49a60ab');
+let of = '';
 /** One world is held; a world of 512 cells takes some 200 MB and ten to forty seconds, a site up to a minute. */
-function open(w: GeoWorld): Core {
-  const key = JSON.stringify(w);
-  if (core && of === key) return core;
-  core = null; of = '';
-  const c = startMaker<Core>(new URL('./geology.wasm', import.meta.url));
-  c.open(GEOLOGIES.indexOf(w.geology), w.cells);
-  const s = w.site;
-  if (s) { giveMaker(c, [...s.at, ...s.halves, ...s.arch ?? [], ...s.spring ?? []]); c.site(s.halves.length, s.cells, s.steps, s.arch ? 1 : 0, s.spring ? 1 : 0); }
-  core = c; of = key;
-  return c;
+function ask<T>(w: GeoWorld, f: (c: Core) => T): T {
+  const key = JSON.stringify(w), had = of === key;
+  if (!had && of) core.drop();
+  of = '';
+  const made = core.ask(c => {
+    if (!had) {
+      c.open(GEOLOGIES.indexOf(w.geology), w.cells);
+      const s = w.site;
+      if (s) { giveMaker(c, [...s.at, ...s.halves, ...s.arch ?? [], ...s.spring ?? []]); c.site(s.halves.length, s.cells, s.steps, s.arch ? 1 : 0, s.spring ? 1 : 0); }
+    }
+    return f(c);
+  });
+  of = key;
+  return made;
 }
 /** Heights, m, at directions (three numbers each) for a pixel `fp` m wide. */
-export function geoHeights(w: GeoWorld, dirs: ArrayLike<number>, fp: number): Float32Array { const c = open(w); giveMaker(c, dirs); c.heights(dirs.length / 3, fp); return madeBy(c); }
-export function geoSheet(w: GeoWorld, dirs: ArrayLike<number>, nx: number, ny: number, fp: number): Float32Array { const c = open(w); giveMaker(c, dirs); c.sheet(nx, ny, fp); return madeBy(c); }
+export const geoHeights = (w: GeoWorld, dirs: ArrayLike<number>, fp: number): Float32Array => ask(w, c => { giveMaker(c, dirs); c.heights(dirs.length / 3, fp); return madeBy(c); });
+export const geoSheet = (w: GeoWorld, dirs: ArrayLike<number>, nx: number, ny: number, fp: number): Float32Array => ask(w, c => { giveMaker(c, dirs); c.sheet(nx, ny, fp); return madeBy(c); });

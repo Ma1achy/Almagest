@@ -32,6 +32,8 @@ const isGeo = (k: MadeKind): k is GeoWorld => typeof k === 'object' && 'geology'
 export const painted = (m: MadeKind | MadeWorld): boolean => { const k = kindOf(m); return typeof k === 'object' || k === 'first-earth' || k in LAVA_WORLDS; };
 export const geologyOf = (m: MadeKind | MadeWorld): GeoWorld | null => { const k = kindOf(m); return isGeo(k) ? k : null; };
 export const siteOf = (m: MadeKind | MadeWorld): SiteWorld | null => { const k = kindOf(m); return isSite(k) ? k : null; };
+/** Only a worker can say its heights: a core or a solve that takes seconds. The page reads them from the pages that came (held.ts). */
+export const inWorker = (land: { made?: MadeKind }): boolean => !!land.made && (isGeo(land.made) || isSite(land.made));
 /** Rows of its materials and the soils they are here; the last is what dims them. */
 const LISTS: Record<SoilKind, readonly (readonly [Material, Substance])[]> = {
   mars: [['marsRock', 'grey-red rock'], ['marsDust', 'dust'], ['marsSand', 'dark sand'], ['shale', 'shale'], ['redRock', 'sandstone'], ['co2Ice', 'dry ice']],

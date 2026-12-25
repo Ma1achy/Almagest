@@ -38,10 +38,12 @@ export type Place = keyof typeof PLACES;
 export interface StarBend { holeKm: readonly number[]; rays: RayTable; least: number; past: number }
 export interface TracePart {
   id: string;
-  /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19, holes 20 to 22, the ground close by 23, dust between the planets 24, the water's mirror of living worlds 25, what a world has thrown up 26. Those have groups 2 and 3 too. */
+  /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19, holes 20 to 22, the ground close by 23, dust between the planets 24, the water's mirror of living worlds 25. Those have groups 2 and 3 too. */
   module: string;
   /** Layers it takes among the shared tables (tables.ts). A part has no sampled texture of its own for a table. */
   tables?: number;
+  /** Its run is the last of them, which its shader finds by the number of layers: for a part with no buffer that could say where it begins. One part at most. */
+  last?: true;
   /** Lines for a place. Where two parts stand in one place, they do so in the order of ORDER. */
   at: Partial<Record<Place, string>>;
 }

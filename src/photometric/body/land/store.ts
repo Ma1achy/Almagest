@@ -22,7 +22,8 @@ import { mapNote, waitsForMap } from '../living/relief';
 import { PAINT_UM, paintIn } from './placed';
 import { DROWNED_KM, wetGround } from '../living/record';
 import { BOTTOM_M, TOP_M, listOf, type Land } from './relief';
-import { brightOf, geologyOf, lawOf, siteOf } from './made';
+import { brightOf, geologyOf, inWorker, lawOf, siteOf } from './made';
+import { holdPage } from './held';
 import { SUBSTANCES, reflectance, sentBack, type Substance } from './spectra';
 import { BALLS, PageTable, type PageName } from './table';
 import type { PageJob } from './worker';
@@ -396,6 +397,7 @@ export class LandStore {
     const at = [slot % SIDE * STORE, Math.floor(slot / SIDE) % SIDE * STORE, Math.floor(slot / PER_LAYER)] as const, q = this.device.queue;
     const texels = { height: halves(page.height), share: page.share, state: page.state, cover: page.cover };
     for (const tile of TILES) q.writeTexture({ texture: this.tiles[tile], origin: at }, texels[tile] as Uint8Array<ArrayBuffer>, { bytesPerRow: STORE * 4 }, [STORE, STORE]);
+    if (inWorker(g.sphere.land!)) holdPage(g.sphere.land!, g.sphere.radiusM, name, page);
     const { low, high } = boundsKm(page), o = slot * HEAD_FLOATS, patch = patchOf(g.sphere.radiusM / 1e3, name.face, name.level, name.i, name.j);
     this.mid.set(patch.mid, 3 * slot); this.reach[slot] = patch.reach;
     this.low[slot] = low; this.high[slot] = high + 1e-6 * Math.abs(high); this.steep[slot] = page.steepest;

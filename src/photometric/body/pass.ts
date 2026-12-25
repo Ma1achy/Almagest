@@ -49,7 +49,7 @@ const PARTS: { id: string; wanted(scene: BodyScene): boolean; make(device: GPUDe
   { id: 'hole', wanted: HoleLayer.wanted, make: (d, ready) => new HoleLayer(d, ready) },
   { id: 'living', wanted: LivingPass.wanted, make: (d, ready) => new LivingPass(d, ready) },
   { id: 'close', wanted: CloseGround.wanted, make: d => new CloseGround(d) },
-  { id: 'thrown', wanted: ThrownLayer.wanted, make: d => new ThrownLayer(d) },
+  { id: 'thrown', wanted: ThrownLayer.wanted, make: () => new ThrownLayer() },
   { id: 'zodiac', wanted: ZodiacLayer.wanted, make: d => new ZodiacLayer(d) },
 ];
 
@@ -271,7 +271,7 @@ export class BodyPass {
   }
 
   private writeWarm(f: BodyFrame, bands: Bands): void {
-    if (this.tables.lay([['heat', Math.max(f.days.length, 1)], ...this.drawn.flatMap(l => l.part.tables ? [[l.part.id, l.part.tables] as const] : [])])) { this.warmOf = []; this.bg = null; }
+    if (this.tables.lay([['heat', Math.max(f.days.length, 1)], ...[...this.drawn].sort((a, b) => Number(!!a.part.last) - Number(!!b.part.last)).flatMap(l => l.part.tables ? [[l.part.id, l.part.tables] as const] : [])])) { this.warmOf = []; this.bg = null; }
     const room = this.tables.room('heat');
     const suns = f.sourceRow.map(r => f.order[r]!);
     f.days.forEach(({ sphere, day }, z) => {

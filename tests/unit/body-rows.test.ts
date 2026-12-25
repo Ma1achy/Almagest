@@ -12,7 +12,6 @@ import { LivingRows } from '../../src/photometric/body/living/living';
 import { WORLDS } from '../../src/photometric/body/living/record';
 import { ViewRows } from '../../src/photometric/body/pass';
 import { RingRows, RingsRows } from '../../src/photometric/body/ring';
-import { ThrownRows } from '../../src/photometric/body/thrown';
 import { FlareRows, StarRows } from '../../src/photometric/body/star';
 
 const read = (f: string) => readFileSync(new URL(`../../src/shaders/photometric/body/${f}.wgsl`, import.meta.url), 'utf8');
@@ -50,7 +49,6 @@ it('rings and stars', () => {
   lies(s.get('StarFlare')!, FlareRows, { at: 'at', along: 'along' });
   lies(s.get('Star')!, StarRows, { x: 'x', y: 'y', z: 'z', grain: 'grain', boil: 'grain.boil', quiet: 'grain.quiet', seed: 'grain.seed', clock: 'clock', dark: 'dark', hot: 'hot', spot: 'spot', flare: 'flare', heat: 'heat' });
 });
-it('what a world has thrown up', () => lies(structs('thrown').get('Thrown')!, ThrownRows, { ball: 'head', count: 'head.count', disc: 'head.disc', radius: 'head.radius', axes: 'axes', eye: 'eye', plumes: 'plumes', order: 'order' }));
 it('ground', () => {
   const s = structs('land');
   lies(s.get('Soil')!, SoilRows, { sent: 'sent', inertia: 'sent.inertia', takes: 'takes' });
