@@ -262,7 +262,7 @@ export class BodyPass {
   private writeWarm(f: BodyFrame, bands: Bands): void {
     if (this.tables.lay([['heat', Math.max(f.days.length, 1)], ...this.drawn.flatMap(l => l.part.tables ? [[l.part.id, l.part.tables] as const] : [])])) { this.warmOf = []; this.bg = null; }
     const room = this.tables.room('heat');
-    const suns = f.sourceRow.map(r => f.order[r]!);
+    const suns = f.sourceRow.map(r => f.order[r]!).filter(s => s.albedo === undefined);
     f.days.forEach(({ sphere, day }, z) => {
       const own = sphere.land ? this.land.glow(sphere.id, bands) : null, key = JSON.stringify([sphere.id, bands, own?.name ?? [day.suns, day.spin, sphere.albedo, sphere.inertia]]);
       if (key === this.warmOf[z]) return;

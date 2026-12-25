@@ -116,6 +116,8 @@ fn sun_way(p: BodyPoint, src: u32) -> vec3f {
 // #place light_at
 fn light_at(p: BodyPoint, src: u32) -> Lit {
   let S = sources[src];
+  // A moon that lights others does not light itself.
+  if (S.body == p.body) { return Lit(p.normal, 1.0, vec3f(0.0), vec3f(0.0), vec3f(0.0)); }
   let n = u32(sqrt(f32(arrayLength(&pairs))) + 0.5);
   let row = p.body * n;
   let own = pairs[row + p.body].w + p.rise;
