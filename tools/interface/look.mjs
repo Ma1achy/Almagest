@@ -5,6 +5,7 @@
 // `beside`: the drawing it is judged against, in ui-ideas/D02-pages, A or B, final. tests/unit/interface/look.test.ts runs all of them without graphics.
 const SYSTEM = ['scene', 'system:1719'], CLOSE = ['close'];
 export const STEPS = [
+  { name: '00-first', beside: 'A/P06-Start-c-First-keys', do: [], see: 'On a browser that was never here: five keys at the lower left and nothing else' },
   { name: '01-date', beside: 'A/P04-Time-d-Date', do: [SYSTEM, ['trip'], ['act', 'time'], ['act', 'time']], see: 'Year to minute, each on its line; Left and Right change it, the light on the world follows' },
   { name: '02-map-world', beside: 'A/P09-Pull-back-c-Globe', do: [CLOSE, ['act', 'orbit'], ['act', 'map'], ['trip']], see: 'The net lies on the ball, not beside it; You is where one was' },
   { name: '03-map-system', beside: 'A/P09-Pull-back-e-Between-planets', do: [['press', 'down'], ['trip'], ['press', 'right'], ['press', 'right']], see: 'Dots pass through every world; no straight lines; brackets round the chosen one' },
@@ -29,6 +30,7 @@ export const STEPS = [
   { name: '22-worlds', beside: 'B/P72-Measure-system', do: [['act', 'measure'], SYSTEM, ['trip'], ['act', 'map'], ['trip'], ['press', 'down'], ['trip'], ['press', 'right'], ['press', 'right'], ['press', 'set'], ['trip'], ['act', 'measure'], ['kind', 0]], see: 'The line is as long as the ball is wide' },
   { name: '23-ground', beside: 'B/P71-Measure-ground-2-profile', do: [['act', 'measure'], ['scene', 'two-suns'], ['land', [20, 30, 1500]], ['trip'], ['settled'], ['act', 'measure'], ['kind', 3], ['point', [.35, .95]], ['point', [.7, .72]]], see: 'Both points on the ground; the heights are those of the hills between them' },
   { name: '24-world', beside: 'B/P40-Edit-planet-distance-1-out', do: [['act', 'measure'], SYSTEM, ['trip'], ['act', 'make'], ['press', 'set'], ['press', 'right'], ['press', 'right'], ['press', 'right']], see: 'Warmth and Year follow; the light on the ball grows weaker' },
+  { name: '25-films', beside: 'A/P03-Settings-j-Films', do: [CLOSE, ['scene', 'spiral'], ['settled'], ['page', ['devices', 2]], ['settled']], see: 'Each film shows the present view; they come one by one, so allow them a minute' },
 ];
 /** Does the deeds of one step. It stands alone, so that it can be sent to the page as text. `pause` lets the frame loop go on; a test gives its own. */
 export async function perform(m, deeds, pause = ms => new Promise(done => setTimeout(done, ms))) {
@@ -51,6 +53,7 @@ export async function perform(m, deeds, pause = ms => new Promise(done => setTim
     else if (what === 'view') m.view(m.pictures[x], false);
     else if (what === 'drop') await m.photos.drop(m.pictures[x].file);
     else if (what === 'value') { const r = m.rows().find(q => q.id === x[0]); if (!r?.type?.(x[1])) throw Error('No value ' + x[0]); m.touch(); }
+    else if (what === 'page') m.open(x[0], { tab: x[1] });
     else if (what === 'kind') m.measureBy(x);
     else if (what === 'land') e.land(...x);
     else if (what === 'point') { const n = m.measure.points.length, c = e.session.camera; m.point([x[0] * c.width, x[1] * c.height]); if (m.measure.points.length === n) throw Error('Nothing under that point'); }

@@ -47,7 +47,7 @@ export class ChangesPage {
         step: (d, again) => put(v.log ? n * 1.05 ** d : n + d * (hi - lo) / 100, again), set: (s, again) => put(v.log ? lo * (hi / lo) ** s : lo + s * (hi - lo), again) };
     }), f = Object.keys(e.edits).length ? e.followsOf(id) : null;
     const line = (name: string, was: number, now: number, unit: string, apart: boolean): Row[] => Math.abs(now - was) > .005 * Math.max(1, Math.abs(was)) ? [{ id: 'result-' + name.toLowerCase(), name, text: say.value(now) + unit, was: { text: say.value(was) }, result: true, apart }] : [];
-    const warmth = f ? line('Warmth', Math.round(f.was.warmth), Math.round(f.now.warmth), ' °C', true) : [];
+    const warmth: Row[] = f && Math.abs(f.now.warmth - f.was.warmth) >= 1 ? [{ id: 'result-warmth', name: 'Warmth', text: say.heat(f.now.warmth), was: { text: say.heat(f.was.warmth).replace(/ \S+$/, '') }, result: true, apart: true }] : [];
     return [...rows, ...warmth, ...(f ? line('Year', f.was.year, f.now.year, ' days', !warmth.length) : [])];
   }
   /** Another seed of the same kind of galaxy, or of a star system. */

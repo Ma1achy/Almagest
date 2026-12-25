@@ -1,12 +1,22 @@
 /** Numbers and units as people read them. */
 export const LY_PC = 0.30660139378555;
 const LY_M = 9.4607304725808e15, AU_M = 149597870700;
-export const grouped = (n: number, digits = 0) => n.toLocaleString('en-GB', {maximumFractionDigits: digits});
+/** How lengths, heat and numbers are written: km or miles, °C, °F or K, and 1,000.5 or 1.000,5. */
+export const LENGTHS = ['km', 'miles'], HEATS = ['°C', '°F', 'K'], NUMBERS = ['1,000.5', '1.000,5'];
+export type Units = [length: number, heat: number, numbers: number];
+let units: Units = [0, 0, 0];
+export const use = (u: Units) => { units = u; };
+/** Points and commas change places. */
+const local = (t: string) => units[2] ? t.replace(/[.,]/g, c => c === '.' ? ',' : '.') : t;
+export const grouped = (n: number, digits = 0) => local(n.toLocaleString('en-GB', {maximumFractionDigits: digits}));
+/** Kelvin in the unit in use, whole. */
+export const heat = (k: number) => { const v = [k - 273.15, k * 1.8 - 459.67, k][units[1]]!; return grouped(Math.round(v)) + ' ' + HEATS[units[1]]; };
 const three = (n: number) => { const a = Math.abs(n); return grouped(Number(n.toPrecision(3)), a >= 100 ? 0 : a >= 10 ? 1 : 2); };
 const large = (n: number) => n >= 1e12 ? three(n / 1e12) + ' trillion' : n >= 1e9 ? three(n / 1e9) + ' billion' : n >= 1e6 ? three(n / 1e6) + ' million' : three(n);
 export function length(m: number): string {
   if (!Number.isFinite(m)) return '';
   const a = Math.abs(m);
+  if (units[0] && a < 3e10) return a < .3048 ? three(m / .0254) + ' in' : a < 400 ? three(m / .3048) + ' ft' : large(m / 1609.344) + ' miles';
   if (a < 1) return three(m * 100) + ' cm';
   if (a < 1000) return three(m) + ' m';
   if (a < 3e10) return large(m / 1000) + ' km';
@@ -15,7 +25,7 @@ export function length(m: number): string {
 }
 export const speed = (ms: number) => {
   const c = Math.abs(ms) / 299792458;
-  return c > 2 ? large(c) + ' c' : c > .01 ? three(c) + ' c' : Math.abs(ms) >= 1000 ? three(ms / 1000) + ' km/s' : three(ms) + ' m/s';
+  return c > 2 ? large(c) + ' c' : c > .01 ? three(c) + ' c' : units[0] ? Math.abs(ms) >= 1609.344 ? three(ms / 1609.344) + ' miles/s' : three(ms * 2.236936) + ' mph' : Math.abs(ms) >= 1000 ? three(ms / 1000) + ' km/s' : three(ms) + ' m/s';
 };
 export function duration(s: number): string {
   const a = Math.abs(s);
@@ -47,8 +57,8 @@ export function date(ms: number, clock = true): string {
 /** A value of a control, as short as its size allows. */
 export function value(v: number): string {
   const a = Math.abs(v);
-  if (a !== 0 && (a < .001 || a >= 1e7)) return v.toExponential(2).replace('e+', 'e');
-  return a >= 1000 ? grouped(v) : String(Number(v.toPrecision(a >= 100 ? 4 : 3)));
+  if (a !== 0 && (a < .001 || a >= 1e7)) return local(v.toExponential(2).replace('e+', 'e'));
+  return a >= 1000 ? grouped(v) : local(String(Number(v.toPrecision(a >= 100 ? 4 : 3))));
 }
 /** What to do when the browser gives a page no graphics device. */
 export function gaveUp(agent: string): string {

@@ -49,6 +49,7 @@ export function paint(d: Dots, m: Digicam): Laid {
     }
     if (m.page?.id === 'find' && !e.mapped) m.search!.mark(d, e, f);
     if (m.looking) facts(d, e, f, m.further);
+    if (m.beginning) firstKeys(d, m, f);
   }
   if (e && m.awake) chosen(d, m, e, laid);
   const begun = laid.zones.length;
@@ -101,11 +102,11 @@ function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy } = f, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)), z = laid.zones;
   if (!m.awake) { d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
   // Over an opened picture, in the map and in Find only the present mode stays.
-  const opened = !m.ring && (['picture', 'share', 'when', 'strip', 'find', 'edit', 'body'].includes(m.page?.id ?? '') || !!m.measure || !!m.photos?.alone || !!m.engine?.mapped && !m.page), lit = m.ring || !m.quiet && !opened, e = m.engine;
+  const opened = !m.ring && (['picture', 'share', 'when', 'strip', 'find', 'edit', 'body', 'settings', 'devices', 'parts', 'gear', 'places', 'colours', 'keys', 'date'].includes(m.page?.id ?? '') || !!m.measure || !!m.photos?.alone || m.beginning && !m.quiet && f.W >= 330 && f.H >= 330 || !!m.engine?.mapped && !m.page), lit = m.ring || !m.quiet && !opened, e = m.engine;
   MODES.forEach(([id, name], i) => {
     const k = (i - at + 8) % 8, a = (k / 8) * 2 * Math.PI, x = Math.round(cx + RING * Math.sin(a)), y = Math.round(cy - RING * Math.cos(a)), on = !k;
     const off = !e && id !== 'settings' || id === 'walk' && !!e && !e.system || id === 'time' && !!e && e.time().kind === 'none';
-    if (on) { const shown: Icon = m.page?.id === 'find' ? 'find' : m.measure ? 'measure' : m.page?.id === 'edit' || m.page?.id === 'body' ? 'make' : id; d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[shown], x - 7, y - 7, BLACK); d.icon('tri-down', x - 2, y - 14); }
+    if (on) { const shown: Icon = m.page?.id === 'find' ? 'find' : m.measure ? 'measure' : { edit: 'make', body: 'make', settings: 'settings', keys: 'settings', gear: 'camera', devices: 'camera', parts: 'camera', colours: 'light', date: 'time' }[m.page?.id as 'edit'] as Icon | undefined ?? id; d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[shown], x - 7, y - 7, BLACK); d.icon('tri-down', x - 2, y - 14); }
     else if (lit) d.icon(id, x - 7, y - 7, off ? FAINT : WHITE);
     if (on || !opened) z.push({ id: 'mode-' + id, label: name, x: x - 11, y: y - 11, w: 22, h: 22, on, act: () => m.turn(id) });
   });
@@ -155,7 +156,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     if (b) bits.push(words(b, e?.trip || e?.mapped ? WHITE : GREY));
   }
   const alone = !!m.photos?.alone;
-  if (!m.quiet && !m.told) {
+  if (!m.quiet && !m.told && !(m.beginning && f.W >= 330 && f.H >= 330)) {
     const duty = m.duty();
     // What was dropped has its Go beside it, and on the way there is only the moment one goes to.
     if (!(alone && (m.photos!.dropped || m.photos!.going))) for (const dir of ['left', 'right', 'up', 'down', 'set'] as Dir[]) {
@@ -196,7 +197,6 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   laid.list = { x: left - 4, y: top - 6, w: most + 8, h: foot - top };
   if (!rows.length) { const say = { places: 'No pictures yet', find: 'Nothing found', edit: 'No changes' }[p.id as 'find']; if (say) d.textEnd(say, f.right, top, GREY); return; }
   if (m.pictured && p.id === 'places') return album(d, m, rows, f, top, foot, z);
-  if (m.pictured) return gallery(d, m, rows, f, top, foot, z);
   if (p.id === 'path') return path(d, m, rows, f, top, foot, z);
   const fits = Math.max(1, Math.floor((foot - top - 4) / ROW)), n = rows.length;
   if (p.row >= 0) { if (p.row < p.top) p.top = p.row; if (p.row >= p.top + fits) p.top = p.row - fits + 1; }
@@ -318,23 +318,6 @@ function fresh(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const z: Zone = { id: 'fresh', label: 'Open the picture just taken', x, y, w, h, act: () => m.view(p, false) };
   laid.zones.push(z); laid.areas.push(room(z));
 }
-function gallery(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: number, z: Zone[]) {
-  const p = m.page!, cols = 3, w = f.narrow ? 60 : 66, h = 42, gap = 6, fits = Math.max(1, Math.floor((foot - top - 18) / (h + gap))), first = Math.max(0, Math.floor(Math.max(0, p.row) / cols));
-  if (first < p.top) p.top = first; if (first >= p.top + fits) p.top = first - fits + 1;
-  rows.slice(p.top * cols, (p.top + fits) * cols).forEach((r, k) => {
-    const i = p.top * cols + k, x = f.right - (cols - k % cols) * (w + gap) + gap, y = top + Math.floor(k / cols) * (h + gap), on = i === p.row;
-    const image = r.image ? r.image() : r.picture?.small;
-    if (image) d.insets.push({ image, x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
-    d.frame(x, y, w, h, r.lit ? GREEN : on ? WHITE : FAINT);
-    if (on) d.frame(x - 2, y - 2, w + 4, h + 4, WHITE);
-    if (r.chosen !== undefined) { d.rect(x + 3, y + 3, 9, 9, BLACK); d.frame(x + 3, y + 3, 9, 9, WHITE); if (r.chosen) d.rect(x + 5, y + 5, 5, 5, WHITE); }
-    if (r.picture?.bookmark) d.rect(x + w - 9, y + 3, 5, 5, GREEN);
-    z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x, y, w, h, on: r.chosen ?? on, act: () => { const again = m.page!.row === i; m.choose(i); if (again || r.chosen !== undefined) m.press('set'); } });
-  });
-  const r = rows[p.row];
-  if (r) d.textEnd(fit(r.name + (r.text ? ' ' + r.text : ''), f.right - 8), f.right, Math.min(foot - 10, top + Math.min(fits, Math.ceil(rows.length / cols) - p.top) * (h + gap) + 2));
-}
-
 // ---------------------------------------------------------------- the way of the light
 
 /** The stages one under the other, a picture of the light after each, and the line it goes along. */
@@ -445,6 +428,13 @@ function finder(d: Dots, m: Digicam, f: Frame, laid: Laid) {
 // ---------------------------------------------------------------- look and marks
 
 /** Name and the few facts, all beginning at one line. */
+/** The five keys to begin with, lower left, until something is pressed. */
+function firstKeys(d: Dots, m: Digicam, f: Frame) {
+  if (f.narrow || f.H < 330) return;
+  const go = m.hand === 'keys' ? ['up', 'left', 'down', 'right'].map(id => m.sign('move:' + id)).filter(Boolean) : [];
+  const lines: [string[], string][] = [[go, 'Move'], ...([['shutter', 'Picture'], ['find', 'Find'], ['hide', 'Hide'], ['keys', 'Keys']] as const).map(([id, text]): [string[], string] => [[m.sign(id)].filter(Boolean), text])];
+  lines.filter(l => l[0].length).forEach(([caps, text], i, all) => { let x = 24; const y = f.H - 31 - (all.length - 1 - i) * 17; for (const c of caps) x += cap(d, c, x, y - 2) + 2; d.text(text, x + 3, y); });
+}
 function facts(d: Dots, e: Engine, f: Frame, further: boolean) {
   const lines = [e.name(), ...e.facts(), ...(further ? e.further() : [])].map(t => fit(t, f.edge - 10)), x = Math.min(f.edge - Math.max(...lines.map(t => measure(t))), f.W - 165);
   lines.forEach((t, i) => d.text(t, Math.max(6, x), f.top + i * 12, i ? WHITE : GREEN));

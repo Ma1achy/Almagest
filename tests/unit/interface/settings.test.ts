@@ -1,0 +1,28 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { afterEach, expect, it } from 'vitest';
+import * as say from '../../../src/ui/say';
+import { png, rig } from './rig';
+
+afterEach(() => say.use([0, 0, 0]));
+const shot = (r: ReturnType<typeof rig>, name: string) => { r.draw(); if (process.env.SHEETS) { mkdirSync(process.env.SHEETS, { recursive: true }); writeFileSync(`${process.env.SHEETS}/set-${name}.png`, png(r.dots)); } };
+const begun = () => { const r = rig(720, 450); r.m.attach(r.engine); r.m.wake(); r.m.ring = false; return r; };
+it('has the tabs and nothing of the engine room', () => {
+  const r = begun(); r.m.open('settings'); expect(r.m.tabs()).toEqual(['Controls', 'Video', 'Audio', 'About']); expect(r.m.subs()).toEqual(['Keyboard', 'Gamepad', 'Touch']); shot(r, 'controls');
+  for (let i = 0; i < 4; i++) { r.m.tab(0, i); expect(r.m.rows().map(x => x.name).join('|')).not.toMatch(/enchmark|rofiler|Graph|splat|octree/i); }
+});
+it('writes lengths, heat and numbers as chosen, and keeps the choice', () => {
+  const r = begun(); r.m.open('settings', { tab: 1 }); const set = (id: string) => r.m.rows().find(x => x.id === id)!; expect(set('unit-length').text).toBe('km');
+  expect([say.length(12742e3), say.heat(288.15), say.value(1234.5)]).toEqual(['12,700 km', '15 °C', '1,235']);
+  set('unit-length').step!(1); r.m.touch(); set('unit-heat').step!(1); r.m.touch(); expect([say.length(12742e3), say.length(100), say.heat(288.15), say.speed(5000)]).toEqual(['7,920 miles', '328 ft', '59 °F', '3.11 miles/s']);
+  set('unit-numbers').step!(1); r.m.touch(); expect([say.length(12742e3), say.value(1.5)]).toEqual(['7.920 miles', '1,5']); r.m.page!.row = r.m.rows().findIndex(x => x.id === 'unit-heat'); shot(r, 'units');
+  expect(JSON.parse(r.kept.get('almagest.settings')!).units).toEqual([1, 1, 1]);
+});
+it('shows the first five keys until something is pressed, and never again', () => {
+  const r = begun(); shot(r, 'first'); const lit = () => { r.draw(); let n = 0; for (let y = 330; y < 430; y++) for (let x = 0; x < 150; x++) if (r.dots.data[y * 720 + x]) n++; return n; }; expect(lit()).toBeGreaterThan(200);
+  expect(r.draw().zones.filter(z => /^(line|mode)-/.test(z.id))).toHaveLength(1); r.m.act('look'); r.m.act('look'); expect(r.m.settings.first).toBe(false); expect(lit()).toBeLessThan(20); expect(JSON.parse(r.kept.get('almagest.settings')!).first).toBe(false);
+});
+it('lists the films by name, each with a strip of the present view', () => {
+  const r = begun(); r.m.open('devices', { tab: 2 }); const rows = r.m.rows(); expect(rows.length).toBeGreaterThan(5); expect(rows.every(x => x.sign?.kind === 'picture' && x.image)).toBe(true); shot(r, 'films');
+  const image = { width: 42, height: 15 } as unknown as HTMLCanvasElement; r.engine.previews.film = () => image; r.draw(); expect(r.dots.insets.length).toBeGreaterThan(4); expect(r.dots.insets.every(i => i.image === image)).toBe(true);
+  r.m.choose(1); r.m.press('set'); expect(r.engine.film.onFilm(r.session)).toBe(true);
+});
