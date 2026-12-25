@@ -336,8 +336,11 @@ export class Engine {
 
   // ---------------------------------------------------------------- scenes
 
+  /** Somebody chose a place: what was left out of the picture there after losses (gpu/losses.ts) comes back. */
+  private wants() { this.session.renderer.askFor?.('living planet', 'black hole'); }
   private leaveAll() { this.toJet = false; this.landing = null; this.glide = this.yaw = this.pitch = 0; this.trip = null; this.walking = false; this.about = null; this.playing = false; this.mapped = false; this.home = null; }
   loadScene(id: string) {
+    this.wants();
     const own = /^system:(\d{1,15})$/.exec(id), place = PLACES.find(p => p.id === id), now = id === JETS.id ? JETS.galaxy : systemOf(id) || own || place ? MILKY_WAY_SCENARIO_ID : id;
     this.history.edit(() => {
       this.leaveAll();
@@ -913,7 +916,7 @@ export class Engine {
     if (typeof v?.hash !== 'string' || !/^-?\d{1,30}$/.test(String(v.moment ?? '0'))) return false;
     if (this.home) { Object.assign(this.session.camera, structuredClone(this.home.camera)); fly = false; }
     const here = fly && !this.trip ? { stand: this.stand(), pose: this.pose() } : null;
-    this.leaveAll();
+    this.leaveAll(); this.wants();
     if (!this.history.open(v.hash)) return false;
     if (isUniverse(v.universe) && v.universe !== USUAL_UNIVERSE) this.session.obs.universeSeed = v.universe;
     this.session.clock.now = moment(BigInt(v.moment ?? '0'));

@@ -24,6 +24,7 @@ export const onFilm = (s: RendererSession) => !!s.obs.filmDevice && s.obs.filmDe
 
 /** A new body is a new camera. A lens, film or print keeps the exposure, held to what the lens can do. */
 export function useFilm(s: RendererSession, id: FilmId) {
+  s.renderer.askFor?.('film');
   const o = s.obs, before = onFilm(s) ? rigOf(current(s)) : undefined, next = rigOf(id);
   if (!before || before.body !== next.body) { compile(graph({ name: deviceName(id), film: id })).install(s); return; }
   o.filmDevice = id;

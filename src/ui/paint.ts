@@ -506,8 +506,12 @@ function fault(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   for (const w of words) { const t = (lines.at(-1) + ' ' + w).trim(); if (measure(t) > Math.min(230, f.W - 20) && lines.length < 6) lines.push(w); else lines[lines.length - 1] = t; }
   const y = f.H - 34 - lines.length * 12;
   lines.forEach((t, i) => d.textEnd(fit(t, f.W - 20), x, y + i * 12, AMBER));
-  if (m.fault!.retry) { const again = m.fault!.label ?? 'Try again', w = measure(again); d.rect(x - w - 4, f.H - 26, w + 8, 13, WHITE); d.text(again, x - w, f.H - 23, BLACK); laid.zones.push({ id: 'retry', label: again, x: x - w - 6, y: f.H - 30, w: w + 12, h: 20, act: () => m.fault?.retry?.() }); }
-  laid.said = m.fault!.text;
+  let to = x;
+  const button = (id: string, text: string, act: () => void) => { const w = measure(text); d.rect(to - w - 4, f.H - 26, w + 8, 13, WHITE); d.text(text, to - w, f.H - 23, BLACK); laid.zones.push({ id, label: text, x: to - w - 6, y: f.H - 30, w: w + 12, h: 20, act }); to -= w + 20; };
+  if (m.fault!.retry) button('retry', m.fault!.label ?? 'Try again', () => m.fault?.retry?.());
+  // What came of it stands on the key itself: nothing else is told while a fault is up.
+  if (m.out.report) button('copy-report', m.told && /^(Report|Not) copied$/.test(m.told.text) ? m.told.text : 'Copy report', () => m.copyReport());
+  laid.said = m.fault!.said ?? m.fault!.text;
 }
 /** The first screen: the mark and the bar, nothing else. A file that fails has a word and a button under them. */
 function opens(d: Dots, m: Digicam, laid: Laid) {
