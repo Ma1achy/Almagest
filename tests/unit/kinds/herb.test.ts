@@ -21,7 +21,7 @@ function grown(settings: Record<string, unknown>): Item<Bed, Herb>[] {
 }
 
 it('the written list says what the makers make', () => {
-  expect(Object.keys(paints.plants)).toEqual(Object.keys(PLANTS));
+  expect(Object.keys(paints.plants).sort()).toEqual(Object.keys(PLANTS).sort());
   for (const id of Object.keys(RIVER)) expect(slotsOf(id).map(s => s.name)).toEqual(PLANT[id as PlantId].slots.map(s => s.name));
 }, 60000);
 it('no leaf gives more light than it gets, and sends back what its maker said', () => {

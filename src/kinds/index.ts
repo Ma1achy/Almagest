@@ -6,9 +6,10 @@ import { herb } from './herb/index';
 import { laidBuilding } from './laid-building/index';
 import { looseStones } from './loose-stones/index';
 import { redDeer } from './red-deer/index';
+import { rockWall } from './rock-wall/index';
 import { spaceShip } from './space-ship/index';
 import { spaceStation } from './space-station/index';
 import { tree } from './tree/index';
 import { template } from './template/index';
 
-export const KINDS: readonly AnyKind[] = [template, looseStones, groundPieces, laidBuilding, tree, fern, spaceStation, spaceShip, redDeer, herb];
+export const KINDS: readonly AnyKind[] = [template, looseStones, groundPieces, laidBuilding, tree, fern, spaceStation, spaceShip, redDeer, herb, rockWall];
