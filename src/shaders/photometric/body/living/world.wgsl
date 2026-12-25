@@ -244,19 +244,33 @@ fn land_wet(off: vec3f, level: f32) -> vec2f {
   return o;
 }
 
-// Smooth noise over the ground, about -1 to 1: where a skin of water gathers.
-fn wet_hash(p: vec2i, s: i32) -> f32 { var h = u32(p.x) * 374761393u + u32(p.y) * 668265263u + u32(s) * 1274126177u; h = (h ^ (h >> 13u)) * 1274126177u; return f32((h ^ (h >> 16u)) & 0xffffu) / 32767.5 - 1.0; }
-fn wet_noise(p: vec2f, s: i32) -> f32 { let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); let a = vec2i(i); return mix(mix(wet_hash(a, s), wet_hash(a + vec2i(1, 0), s), u.x), mix(wet_hash(a + vec2i(0, 1), s), wet_hash(a + vec2i(1, 1), s), u.x), u.y); }
+// Smooth noise over the ground, about -1 to 1: where a skin of water gathers. Its cells are those of the pages of one level: whole numbers and the place in one, so
+// that it lies still and is exact to the millimetre wherever the eye is.
+fn wet_hash(p: vec2i, s: u32) -> f32 { var h = (bitcast<u32>(p.x) * 374761393u) ^ (bitcast<u32>(p.y) * 668265263u) ^ (s * 1274126177u); h = (h ^ (h >> 13u)) * 1274126177u; return f32((h ^ (h >> 16u)) & 0xffffu) / 32767.5 - 1.0; }
+fn wet_noise(spot: FaceSpot, level: u32) -> f32 {
+  let cell = lands.bodies[ground].cells[3u * level + (spot.face >> 1u)];
+  let g = bitcast<vec2f>(cell.zw) + spot.du * (0.5 * f32(1u << level));
+  let k = floor(g);
+  let a = bitcast<vec2i>(cell.xy) + vec2i(k);
+  let f = g - k;
+  let u = f * f * (3.0 - 2.0 * f);
+  let s = 64u * spot.face + level;
+  return mix(mix(wet_hash(a, s), wet_hash(a + vec2i(1, 0), s), u.x), mix(wet_hash(a + vec2i(0, 1), s), wet_hash(a + vec2i(1, 1), s), u.x), u.y);
+}
 // Water on soaked soil (photo-real/src/draw.rs, after rain): x how whole its skin is, thickest on what lies level; y the share that stands in shallow pools.
 fn wet_skin(off: vec3f, soaked: f32, up: f32, far: f32) -> vec2f {
   let film = smoothstep(0.12, 0.33, soaked);
   if (film <= 0.0) { return vec2f(0.0); }
   let level = smoothstep(0.965, 0.99, up);
-  // Metres along the cube's face; pools are some 2 m wide: past where a pixel shows one, their mean share.
+  // Pools are some 2 m wide. Past where a pixel shows one, or where the eye is too high for the cells to be told, their mean share.
   let f = face_spot(off);
-  let q = f.uv * 1e3 * lands.bodies[ground].radius;
-  let seen = smoothstep(1.5, 0.4, 1e3 * far * lands.bodies[ground].pixel);
-  let hold = 0.5 + 0.55 * wet_noise(q * 0.55, 951) + 0.25 * wet_noise(q * 2.1, 952);
+  let wide = u32(clamp(floor(log2(2e3 * lands.bodies[ground].radius / 1.5)), 0.0, f32(lands.bodies[ground].levels)));
+  var seen = 0.0;
+  var hold = 0.0;
+  if (f.near) {
+    seen = smoothstep(1.5, 0.4, 1e3 * far * lands.bodies[ground].pixel);
+    if (seen > 0.0) { hold = 0.5 + 0.55 * wet_noise(f, wide) + 0.25 * wet_noise(f, min(wide + 2u, lands.bodies[ground].levels)); }
+  }
   let pool = film * level * mix(0.3, smoothstep(0.55, 0.75, hold), seen);
   return vec2f(film * max(0.45 + 0.55 * smoothstep(0.2, 0.9, up), pool), pool);
 }
