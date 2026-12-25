@@ -17,7 +17,7 @@ import type { SystemDust } from './zodiac';
 import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
 import { waitsForPlace } from './land/placed';
-import { geologyOf } from './land/made';
+import { geologyOf, siteOf } from './land/made';
 import { groundHeight, world, type Land } from './land/relief';
 import type { Planet } from './living/record';
 import { waitsForMap } from './living/relief';
@@ -123,8 +123,8 @@ function onPole(p: V3, turned: readonly number[]): number[] {
 }
 
 const heights = new WeakMap<Land, (d: V3) => number>();
-/** None where only a worker can say it: such ground is made by a core that takes seconds (land-makers/geology). */
-const heightOf = (land: Land, radiusM: number): ((d: V3) => number) | undefined => land.made && geologyOf(land.made) ? undefined : heights.get(land) ?? heights.set(land, groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
+/** None where only a worker can say it: such ground is made by a core or a solve that takes seconds (land-makers). */
+const heightOf = (land: Land, radiusM: number): ((d: V3) => number) | undefined => land.made && (geologyOf(land.made) || siteOf(land.made)) ? undefined : heights.get(land) ?? heights.set(land, groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
 
 /** Every frame a camera may enter in this system now, and its solid spheres. */
 export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> {

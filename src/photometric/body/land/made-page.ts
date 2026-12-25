@@ -6,10 +6,11 @@
 import { C, CHANNELS } from '../../../land-makers/planet-surfaces/height.ts';
 import { crustT } from '../../../land-makers/planet-surfaces/heat.ts';
 import { lavaGlobe, lavaPlace, nearBy, type WorldKind } from '../../../land-makers/planet-lava/globe.ts';
+import { siteMaker, type Painting as Painting1 } from '../../../land-makers/site.ts';
 import { GEO, geoHeights, geoSheet } from '../../../land-makers/geology';
 import { CELLS, STORE, direction, nodeAt, texelM } from './cube';
 import { coastal, grains, groundSent } from '../../../land-makers/cloud-land.ts';
-import { BRIGHT, geologyOf, lawOf, madeList, madeSheet, onOld, painted, type MadeWorld } from './made';
+import { BRIGHT, geologyOf, lawOf, madeList, madeSheet, onOld, painted, siteOf, type MadeWorld } from './made';
 import { PAINTED, PAINT_UM } from './paint';
 import { add, clamp, cross, len, sat, scale, unit } from './noise';
 import { HALF, DIRECTIONS, bounds, packShares, type Page } from './pack';
@@ -82,11 +83,27 @@ const lava: Painter = (m, face, level, x0, y0, nx, ny) => {
 };
 /** Deepest rock cloud a page can say. */
 const CLOUD_DEEP = 2.5;
-const painterOf = (m: MadeWorld): Painter => geologyOf(m) ? geology : m.kind === 'first-earth' ? clouded : lava;
+/** An old landform (land-makers/site.ts): its heights as seen from above, and its colours by how steep it stands there. Beyond the horizon of its middle the world is level. */
+const site: Painter = (m, face, level, x0, y0, nx, ny) => {
+  const s = siteHeights(m, face, level, x0, y0, nx, ny), n = nx * ny, R = m.old.R, fp = texelM(R, level), q = siteMaker(siteOf(m)!.site, PAINT_UM), sent = new Float32Array(3 * n), at = (x: number, y: number) => direction(face, nodeAt(level, x0 + x), nodeAt(level, y0 + y)), one: Painting1 = { sent: new Float64Array(3), rough: 0, soil: false };
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    const o = y * nx + x, [X, Y, here] = q.flat(onOld(at(x, y)));
+    if (!here) { sent.fill(0.2, 3 * o, 3 * o + 3); continue; }
+    q.paint(X, Y, s.h[o]!, len(tangent(s, at, R, Math.min(Math.max(x, 1), nx - 2), Math.min(Math.max(y, 1), ny - 2))), fp, one); sent.set(one.sent, 3 * o); s.lost[o] = one.rough;
+  }
+  return { ...s, sent };
+};
+function siteHeights(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
+  const s = plain(x0, y0, nx, ny), q = siteMaker(siteOf(m)!.site, PAINT_UM), fp = texelM(m.old.R, level);
+  for (let o = 0; o < nx * ny; o++) { const [x, y, here] = q.flat(each(face, level, x0, y0, nx, o)); s.h[o] = here ? q.height(x, y, fp) : 0; }
+  return s;
+}
+const painterOf = (m: MadeWorld): Painter => siteOf(m) ? site : geologyOf(m) ? geology : m.kind === 'first-earth' ? clouded : lava;
 /** Heights alone, of any made world. */
 export function madeHeights(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
   if (!painted(m)) return madeSheet(m, face, level, x0, y0, nx, ny);
   if (geologyOf(m)) return { ...plain(x0, y0, nx, ny), h: Float64Array.from(geoHeights(geologyOf(m)!, ways(face, level, x0, y0, nx, ny), texelM(m.old.R, level))) };
+  if (siteOf(m)) return siteHeights(m, face, level, x0, y0, nx, ny);
   return painterOf(m)(m, face, level, x0, y0, nx, ny);
 }
 function paintedPage(m: MadeWorld, face: number, level: number, i: number, j: number): Page {

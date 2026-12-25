@@ -21,12 +21,17 @@ import type { Substance } from './spectra';
 export type SoilKind = Exclude<Kind, 'earth' | 'ocean'>;
 export type PaintKind = 'first-earth' | WorldKind;
 /** `GeoWorld`: a world of cloud/planet-geology (land-makers/geology). */
-export type MadeKind = SoilKind | PaintKind | GeoWorld;
+export type MadeKind = SoilKind | PaintKind | GeoWorld | SiteWorld;
+/** An old landform laid on a world of this size (land-makers/site.ts). `soil`: its ground sends light back as loose soil does. */
+export interface SiteWorld { site: string; radiusM: number; gravity: number; star?: { T: number; radius: number; flux: number }; soil?: true }
 /** What a maker has for a round piece of ground: its height, m, and channels at a direction on its own axes, from the broad fields there. */
 interface Piece { focus(d: V3, rad: number): void; at(d: V3, fields: Float64Array, out: { h: number; c: Float64Array }): void; broad?(d: V3, fields: Float64Array, ask?: boolean): number | null; known?: number | null }
 export interface MadeWorld { kind: MadeKind; old: { R: number; kind: Kind }; channels: number; broad: (d: V3, out: Float64Array, at?: number) => void; piece: (mid: V3, rad: number, texel: number) => Piece; /** Of a mix of soils. */ colour?: Colour }
+const isSite = (k: MadeKind): k is SiteWorld => typeof k === 'object' && 'site' in k && !('geology' in k);
+const isGeo = (k: MadeKind): k is GeoWorld => typeof k === 'object' && 'geology' in k;
 export const painted = (m: MadeKind | MadeWorld): boolean => { const k = kindOf(m); return typeof k === 'object' || k === 'first-earth' || k in LAVA_WORLDS; };
-export const geologyOf = (m: MadeKind | MadeWorld): GeoWorld | null => { const k = kindOf(m); return typeof k === 'object' ? k : null; };
+export const geologyOf = (m: MadeKind | MadeWorld): GeoWorld | null => { const k = kindOf(m); return isGeo(k) ? k : null; };
+export const siteOf = (m: MadeKind | MadeWorld): SiteWorld | null => { const k = kindOf(m); return isSite(k) ? k : null; };
 /** Rows of its materials and the soils they are here; the last is what dims them. */
 const LISTS: Record<SoilKind, readonly (readonly [Material, Substance])[]> = {
   mars: [['marsRock', 'grey-red rock'], ['marsDust', 'dust'], ['marsSand', 'dark sand'], ['shale', 'shale'], ['redRock', 'sandstone'], ['co2Ice', 'dry ice']],
@@ -37,7 +42,7 @@ const LISTS: Record<SoilKind, readonly (readonly [Material, Substance])[]> = {
 };
 /** The makers raise some ground over its soils' own brightness, by 1.55 at most: shares are kept over this, and the soils sent back as much more (store.ts). */
 export const BRIGHT = 1.6;
-const kindOf = (m: MadeKind | MadeWorld): MadeKind => typeof m === 'string' || 'geology' in m ? m : m.kind;
+const kindOf = (m: MadeKind | MadeWorld): MadeKind => typeof m === 'string' || 'geology' in m || 'site' in m ? m : m.kind;
 export const madeList = (m: MadeKind | MadeWorld): readonly Substance[] => [...LISTS[kindOf(m) as SoilKind].map(x => x[1]), 'shade'];
 export const brightOf = (land: { made?: MadeKind }) => land.made && !painted(land.made) ? BRIGHT : 1;
 /** The light law of its ground (planet-surfaces/render.ts, ground): surge and width of Hapke's; a width below 0: plain matte facets. `hot`: K where the sun stands overhead. */
@@ -48,14 +53,15 @@ export function lawOf(land: { made?: MadeKind }): { surge: number; width: number
   // planet-lava/scene-globe.ts, strip: matte ground, its glow, and rock cloud whose tops have this share of the warmth below.
   if (typeof k === 'string' && k in LAVA_WORLDS) return { surge: 0, width: -1, hot: -2 - LAVA_WORLDS[k as WorldKind].dims };
   // planet-geology/src/view.rs, lit: rough matte ground, `surge` its spread; where there is no air the plains keep their light to the rim. A `hot` of -1: warmth stands in the page alone.
-  if (typeof k === 'object') return { surge: k.geology === 'terra' ? 0.16 : 0.30, width: -2, hot: k.geology === 'ember' || k.geology === 'forge' ? -1 : 0 };
+  if (isSite(k)) return k.soil ? { surge: 0.8, width: 0.06, hot: 0 } : { surge: 0, width: -1, hot: 0 };
+  if (isGeo(k)) return { surge: k.geology === 'terra' ? 0.16 : 0.30, width: -2, hot: k.geology === 'ember' || k.geology === 'forge' ? -1 : 0 };
   if (k === 'lava') { const s = WORLDS.lava.star; return { surge: 0, width: -1, hot: 0.985 * s.T * Math.sqrt(s.radius) }; }
   return { ...k === 'mars' ? { surge: 0.9, width: 0.07 } : k === 'ice' ? { surge: 0.5, width: 0.02 } : { surge: 1.6, width: 0.06 }, hot: 0 };
 }
 const worlds = new Map<string, MadeWorld>();
 /** Its size, seed and star in the old program. */
 const isLava = (k: MadeKind): k is WorldKind => typeof k === 'string' && k in LAVA_WORLDS;
-export const oldWorld = (kind: MadeKind) => kind === 'first-earth' ? FIRST.earth : typeof kind === 'object' ? { ...WORLDS.moon, R: GEOLOGY[kind.geology].radiusM, g: GEOLOGY[kind.geology].gravity } : isLava(kind) ? { ...WORLDS.moon, R: LAVA_WORLDS[kind].radiusM, star: LAVA_WORLDS[kind].star } : WORLDS[kind];
+export const oldWorld = (kind: MadeKind) => kind === 'first-earth' ? FIRST.earth : isSite(kind) ? { ...WORLDS.earth, R: kind.radiusM, g: kind.gravity, ...(kind.star ? { star: kind.star } : {}) } : isGeo(kind) ? { ...WORLDS.moon, R: GEOLOGY[kind.geology].radiusM, g: GEOLOGY[kind.geology].gravity } : isLava(kind) ? { ...WORLDS.moon, R: LAVA_WORLDS[kind].radiusM, star: LAVA_WORLDS[kind].star } : WORLDS[kind];
 export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind).seed): MadeWorld {
   const key = `${typeof kind === 'object' ? JSON.stringify(kind) : kind} ${radiusM} ${seed}`, had = worlds.get(key);
   if (had) return had;

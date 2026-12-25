@@ -22,7 +22,7 @@ import { mapNote, waitsForMap } from '../living/relief';
 import { PAINT_UM, paintIn } from './placed';
 import { DROWNED_KM, wetGround } from '../living/record';
 import { BOTTOM_M, TOP_M, listOf, type Land } from './relief';
-import { brightOf, geologyOf, lawOf } from './made';
+import { brightOf, geologyOf, lawOf, siteOf } from './made';
 import { SUBSTANCES, reflectance, sentBack, type Substance } from './spectra';
 import { BALLS, PageTable, type PageName } from './table';
 import type { PageJob } from './worker';
@@ -340,8 +340,8 @@ export class LandStore {
   }
   private next(): void {
     if (this.options.make) return;
-    // A world of planet-geology takes a core of its own in each worker, some hundreds of MB and up to a minute.
-    const heavy = this.grounds.some(g => g.sphere.land!.made && geologyOf(g.sphere.land!.made)), count = this.options.makers ?? (heavy ? 1 : Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3)));
+    // A landform solves its own ground first, once in each worker. A world of planet-geology takes a core of its own in each worker, some hundreds of MB and up to a minute.
+    const heavy = this.grounds.some(g => g.sphere.land!.made && (geologyOf(g.sphere.land!.made) || siteOf(g.sphere.land!.made))), count = this.options.makers ?? (heavy ? 1 : Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3)));
     while (this.queue.length) {
       let w = this.makers.find(x => x.given === 0) ?? this.makers.find(x => x.given < AHEAD);
       if (this.makers.length < count && w?.given !== 0) this.makers.push(w = { maker: (this.options.maker ?? workerMaker)(), given: 0 });
