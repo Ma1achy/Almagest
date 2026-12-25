@@ -22,6 +22,8 @@ export interface Planet {
   haze: number; hazeKind: 'salt' | 'dust' | 'tar';
   /** Seconds a turn, and the pole's tilt, rad. */
   day: number; tilt: number;
+  /** One face always to its star: the sun stands in its sky. */
+  still?: boolean;
   /** Direction of that tilt, rad: 0 square to the line to the sun when its year begins (even days and nights), a quarter turn: a pole towards the sun. */
   lean?: number;
   /** A ball of gas without ground: bands and storms are its surface. */
@@ -60,13 +62,13 @@ export const wetGround = (l: Land) => !!l.planet && wet(l.planet);
 export const landOf = (p: Planet): Land | undefined => p.giant ? undefined : { seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), ...(wet(p) || p.pressure > 2e4 ? { planet: p } : {}) };
 
 /** Fields of a star system's body that a planet is read from. */
-export interface BodyLike { make: string; mass: number; radius: number; warmth: number; air: number; day: number; tilt: number }
+export interface BodyLike { make: string; mass: number; radius: number; warmth: number; air: number; day: number; tilt: number; /** One face always to its star. */ still?: boolean }
 /** What a body of a star system's record is as a planet. The gases follow from how much air there is and how warm it is (OURS: the solar system's planets put in order). */
 export function fromBody(b: BodyLike, seed: number, ageGyr: number): Planet {
   const gravity = 6.6743e-11 * b.mass / (b.radius * b.radius), giant = b.make === 'giant' || b.make === 'neptune', cold = b.warmth < 150, sea = b.make === 'sea';
   const gases: Gases = giant ? { h2: 0.86, he: 0.136, ch4: 0.003 } : cold ? { ch4: 0.03 } : sea ? { o2: 0.2, co2: 0.0004 } : { co2: 0.95 };
   return { seed, gravity, age: ageGyr, water: sea ? 0.5 + 0.42 * ((seed * 0.61803398875) % 1) : 0, warmth: b.warmth, pressure: b.air, gases, haze: giant ? 0 : cold ? 3 : sea ? 0.12 : 0.4 * Math.min(1, b.air / 700),
-    hazeKind: cold ? 'tar' : sea ? 'salt' : 'dust', day: Math.abs(b.day), tilt: b.tilt, ...(giant ? { giant: true } : {}) };
+    hazeKind: cold ? 'tar' : sea ? 'salt' : 'dust', day: Math.abs(b.day), tilt: b.tilt, ...(giant ? { giant: true } : {}), ...(b.still ? { still: true } : {}) };
 }
 
 /** The first four, on which everything is tried. */

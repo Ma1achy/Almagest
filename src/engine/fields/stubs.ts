@@ -10,6 +10,7 @@ export const STUBS: { readonly [F in FieldId]: Owner<F> } = {
   'land.height': { id: 'stub', field: 'land.height', value: () => 0 },
   'land.matter': { id: 'stub', field: 'land.matter', value: () => GREY },
   'water.level': { id: 'stub', field: 'water.level', value: () => null },
+  'water.depth': { id: 'stub', field: 'water.depth', value: () => 0 },
   'water.flow': { id: 'stub', field: 'water.flow', value: () => STILL },
   'climate': { id: 'stub', field: 'climate', value: () => YEAR },
   'medium': { id: 'stub', field: 'medium', value: () => ({ density: 1.2, velocity: STILL, kelvin: 288 }) },

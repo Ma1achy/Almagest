@@ -12,7 +12,9 @@ import { livingPart } from './compose';
 import { LivingClouds } from './clouds';
 import { LivingWaves } from './waves';
 import { LivingStore, isAlive } from './living';
+import { dayOf } from '../warm';
 import { wet } from './record';
+import { retire } from '../../gpu/retired';
 
 export class LivingPass implements PartLayer {
   readonly part = livingPart;
@@ -37,7 +39,7 @@ export class LivingPass implements PartLayer {
     return ground.map(g => (1 - cloud) * ((1 - sea) * g + sea * 0.06) + cloud * 0.55) as V3;
   }
 
-  write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { camera: CameraState; frames: FlightFrames; seconds?: number }, { tables, key: airKey, ground }: AirNow): void {
+  write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { camera: CameraState; frames: FlightFrames; seconds?: number }, { tables, key: airKey, ground }: AirNow): boolean {
     const { camera, frames } = from, air = () => tables, s = this.store, ball = s.ball, p = ball?.planet, was = this.showing;
     this.showing = false;
     if (ball && p && s.globe && wet(p) && p.clouds !== 'off' && ball.air) {
@@ -45,7 +47,7 @@ export class LivingPass implements PartLayer {
       const star = f.order[f.sourceRow[0]!]!, to = convertVector(star.position.map((x, i) => x - ball.position[i]!) as V3, scene.frame, solid), l = Math.hypot(...to), minus = (v: V3) => v.map(x => -x) as V3;
       // Clouds count for nothing where the planet is a few pixels wide.
       if (ball.radiusM / 1e3 / far * cameraFocalPx(camera) > 6) {
-        if (this.clouds.update(p, s.globe, ball.radiusM, { at: eye.map(x => x / far) as V3, altKm: far - ball.radiusM / 1e3, right: axes[0]!, up: minus(axes[1]!), fwd: minus(axes[2]!), focalPx: cameraFocalPx(camera), width: camera.width, height: camera.height, sun: to.map(x => x / l) as V3, hours: seconds(scene.time) / 3600, seconds: from.seconds }, air, airKey, ground)) this.showing = true;
+        if (this.clouds.update(p, s.globe, ball.radiusM, { at: eye.map(x => x / far) as V3, altKm: far - ball.radiusM / 1e3, right: axes[0]!, up: minus(axes[1]!), fwd: minus(axes[2]!), focalPx: cameraFocalPx(camera), width: camera.width, height: camera.height, sun: to.map(x => x / l) as V3, turn: p.still ? 0 : -3600 * dayOf(scene, ball, [star]).spin, hours: seconds(scene.time) / 3600, seconds: from.seconds }, air, airKey, ground)) this.showing = true;
         this.showing = this.clouds.ready && !!this.clouds.passes;
         if (this.showing) this.device.queue.writeBuffer(s.suns, 0, this.clouds.suns(axes));
       }
@@ -54,6 +56,7 @@ export class LivingPass implements PartLayer {
     s.write(scene, camera, frames, f, bands, this.showing, ball && p && s.globe && wet(p) && p.waves !== 'off' ? this.waves.update(p, s.globe, ball, scene, camera, frames) : null);
     if (this.waves.changed) { this.waves.changed = false; this.sea = undefined; }
     Object.assign(globalThis, { __livingReady: !(this.waits = !(!this.waves.building && (!ball || !s.waiting && !(this.showing || p && wet(p) && p.clouds !== 'off' && ball.air) || !this.clouds.settling))), __livingSeen: this.clouds.seen && !this.waves.building });
+    return this.sized(camera.width, camera.height);
   }
   private drawn: unknown = null;
   /** Bound with the trace as its third and fourth group. */
@@ -61,7 +64,18 @@ export class LivingPass implements PartLayer {
     if (pipe !== this.pipe) { this.pipe = pipe; this.bgs = []; this.sea = undefined; }
     return [this.group(pipe), this.sea ??= this.device.createBindGroup({ label: 'living sea', layout: pipe.getBindGroupLayout(3), entries: this.waves.entries() })];
   }
-  entries(): GPUBindGroupEntry[] { return []; }
+  /** What each pixel of water mirrors (world.wgsl `mirrored`), for the pass that puts things into it. One texel until `mirrors` is set. */
+  mirror!: GPUTexture;
+  /** Somebody will read `mirror`: from the next picture on it has the picture's size. */
+  mirrors = false;
+  private sized(width: number, height: number): boolean {
+    const [w, h] = this.mirrors ? [width, height] : [1, 1];
+    if (this.mirror?.width === w && this.mirror.height === h) return false;
+    retire(this.device, this.mirror);
+    this.mirror = this.device.createTexture({ label: 'water mirror', format: 'rg32uint', size: [w, h], usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    return true;
+  }
+  entries(): GPUBindGroupEntry[] { return [{ binding: 25, resource: this.mirror.createView() }]; }
   private group(pipe: GPUComputePipeline): GPUBindGroup {
     const s = this.store, k = this.showing ? this.clouds.number & 1 : 0, planes = this.showing ? this.clouds.passes!.history(this.clouds.number) : s.blank, sun = this.showing ? this.clouds.passes!.sunDepth : s.blank.sun;
     return this.bgs[k] ??= this.device.createBindGroup({ label: 'living', layout: pipe.getBindGroupLayout(2), entries: [
@@ -70,5 +84,5 @@ export class LivingPass implements PartLayer {
     ] });
   }
   encode(enc: GPUCommandEncoder, between?: () => void): void { this.waves.encode(enc); if (this.showing) { this.clouds.encode(enc); between?.(); } }
-  destroy(): void { this.waves.destroy(); this.clouds.destroy(); this.store.destroy(); }
+  destroy(): void { this.mirror?.destroy(); this.waves.destroy(); this.clouds.destroy(); this.store.destroy(); }
 }

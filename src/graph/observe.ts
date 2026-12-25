@@ -211,7 +211,8 @@ export function compile(g:Graph) {
     o.autoExposure=false;
     o.meteringMode='matrix';
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
-    for (const k of ['darkMatter','darkMatterMix','darkMatterRange','darkMatterQuantity','darkMatterPlace','darkMatterClumps','darkMatterGas','darkMatterLegend','darkMatterExposure'] as const) delete o[k];
+    for (const k of ['darkMatter','darkMatterMix','darkMatterRange','darkMatterQuantity','darkMatterPlace','darkMatterClumps','darkMatterGas','darkMatterLegend','darkMatterExposure',
+      'numbers','numbersElement','numbersPhase','numbersForm','numbersMix','numbersRamp','numbersLow','numbersHigh','numbersLight','numbersLegend','numbersDetail'] as const) delete o[k];
     delete o.pressProcessing;
     delete o.look;
     delete o.showAtRest;

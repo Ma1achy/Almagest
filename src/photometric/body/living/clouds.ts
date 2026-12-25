@@ -16,6 +16,7 @@ import { MEAN, PHASE, SUN, airless, half, skipMaps, type AirData, type PageData 
 import { DEPTH, DEPTHS, LATER, LATERS, SKIES, SKY, grains, ANGLES } from '../air';
 import type { V3 } from '../light';
 import { unit } from '../land/noise';
+import type { SunWay } from './fog';
 import type { Globe } from './globe';
 import type { LivingStore } from './living';
 import type { Planet } from './record';
@@ -61,8 +62,8 @@ let phase: Float64Array | null = null;
 /** Of drops of 9 um, times 4 pi: rainbow and glory follow by themselves (Mie). */
 const dropPhase = () => phase ??= grains({ depth: 1, radiusUm: 9, variance: 0.12, index: 1.333, absorbs: [[0.3, 1e-8], [1, 1e-8]] }, 0.55).phase.map(x => 4 * Math.PI * x);
 
-const cellKey = (place: { at: readonly V3[]; finest: number; side: number }, step: number, page: number) => JSON.stringify([step, page, page < 0 ? place.at : place.at[page], place.finest, place.side]);
-export interface CloudView { at: V3; altKm: number; right: V3; up: V3; fwd: V3; focalPx: number; width: number; height: number; /** Ground axes, unit. */ sun: V3; hours: number; /** Seconds since the last picture: with the hours, the clock's speed. */ seconds?: number }
+const cellKey = (place: { at: readonly V3[]; finest: number; side: number; way: SunWay }, step: number, page: number) => JSON.stringify([step, page, page < 0 ? place.at : place.at[page], place.finest, place.side, place.way]);
+export interface CloudView { at: V3; altKm: number; right: V3; up: V3; fwd: V3; focalPx: number; width: number; height: number; /** Ground axes, unit. */ sun: V3; /** Radians an hour that it moves to growing longitudes. */ turn?: number; hours: number; /** Seconds since the last picture: with the hours, the clock's speed. */ seconds?: number }
 export class LivingClouds {
   passes: CloudPasses | null = null;
   private building = false; private key = ''; private airKey = ''; private pages: PageData[] = []; private job = false; private n = 0; private stood = 0; private last = ''; private asked = '';
@@ -117,9 +118,11 @@ export class LivingClouds {
   /** Pages by what they are of: state of the weather, page, place. Two states side by side make a moment. */
   private cells = new Map<string, PageData>(); private shown: { key: string; step: number; stride: number } | null = null; private steps = NaN; private stride = 1; private speed = 0;
   /** Where the pages lie for an eye: the nearest points of lattices of their own, so that they hang on where it is and not on how it came there. */
-  private lie(R: number, v: CloudView, side: number): { at: V3[]; finest: number; side: number } {
-    const finest = finestKm(v.altKm, R, side);
-    return { finest, side, at: Array.from({ length: CLOUD_PAGES }, (_, i) => { const step = i === CLOUD_PAGES - 1 ? 0.08 : 0.25 * widthKm(i, R, side, finest) * side / 2 / R; return unit(v.at.map(x => Math.round(x / step) * step) as V3); }) };
+  private lie(R: number, v: CloudView, side: number): { at: V3[]; finest: number; side: number; way: SunWay } {
+    const finest = finestKm(v.altKm, R, side), turn = 2 * Math.PI, rate = v.turn ?? 0, noon = Math.atan2(v.sun[1], v.sun[0]) - rate * v.hours;
+    // The sun's course as the clock's hour 0 has it, in steps of a few minutes: a year moves it, a frame does not.
+    const way = { noon: Math.round((noon - turn * Math.floor(noon / turn)) * 100) / 100, high: Math.round(Math.asin(Math.min(Math.max(v.sun[2], -1), 1)) * 100) / 100, turn: rate };
+    return { finest, side, way, at: Array.from({ length: CLOUD_PAGES }, (_, i) => { const step = i === CLOUD_PAGES - 1 ? 0.08 : 0.25 * widthKm(i, R, side, finest) * side / 2 / R; return unit(v.at.map(x => Math.round(x / step) * step) as V3); }) };
   }
   /** The two states about a moment, once all their pages are there. */
   private show(place: ReturnType<LivingClouds['lie']>, step: number, stride: number, R: number): boolean {

@@ -8,6 +8,8 @@ import { add, clamp, cross, dot, hash4, mix, noise, sat, scale, smooth, unit } f
 import type { V3 } from '../light';
 import { A, N, broad, eastOf, large, lapse, meanWind, readAt, cellEdge, type Globe } from './globe';
 import { wet, type Planet } from './record';
+import { fogAt, type Fog, type SunWay } from './fog';
+import { LandUnder } from './under';
 void N; void meanWind;
 
 export const MAP = [512, 256] as const;
@@ -94,7 +96,13 @@ export const CLOUD_PAGES = 4;
 /** Texel of the finest page, km, for an eye this high: in steps of two, so that it changes seldom. */
 export const finestKm = (altKm: number, radiusKm: number, side: number) => Math.min(0.3 * 2 ** Math.max(0, Math.floor(Math.log2(Math.max(altKm, 1e-3) * 6e-4 / 0.3) + 0.5)), radiusKm / side);
 /** `cells`: which pages of which states of the weather, a whole number of steps (WEATHER_STEP_H); at: the middle of each page on the ground's axes. */
-export interface CloudJob { cells: { step: number; page: number }[]; at: V3[]; side: number; finest: number }
+/** `way`: the sun's course by the clock; without it no fog is laid, which hangs on night and day. */
+export interface CloudJob { cells: { step: number; page: number }[]; at: V3[]; side: number; finest: number; way?: SunWay }
+/** Pages of coarser texels have no fog: its hollows are smaller than they are. */
+export const FOG_TEXEL_KM = 2;
+let land: { of: Globe; under: LandUnder } | null = null;
+/** The land under the clouds of the planet at hand, kept from page to page. */
+export const underOf = (p: Planet, radiusM: number, g: Globe) => (land?.of === g ? land : land = { of: g, under: new LandUnder({ planet: p, radiusM, globe: g }) }).under;
 export const WEATHER_STEP_H = 0.5;
 /** How many steps apart the two states lie that a running clock mixes: half an hour, an hour, three, twelve, a day, four days. */
 export const STRIDES = [1, 2, 6, 24, 48, 192] as const;
@@ -103,17 +111,25 @@ const STATE_S = 2.5;
 /** By the clock's speed alone, hours a second: so far apart that the next state is made before it is needed. At rest and at the usual speeds the half hours. */
 export const strideFor = (speed: number) => STRIDES.find(n => n * WEATHER_STEP_H >= Math.abs(speed) * STATE_S) ?? STRIDES.at(-1)!;
 export const widthKm = (i: number, radiusKm: number, side: number, finest: number) => { const last = 2 * radiusKm / side; return i === CLOUD_PAGES - 1 ? last : finest * (last / finest) ** (i / (CLOUD_PAGES - 1)); };
+/** Fog takes the place of the heaps' layer, by the depth each has: a column holds three layers, and heaps seldom stand over fog. */
+export function layFog(f: Fog, o: Float32Array, at: number): void {
+  if (f.thick <= 0) return;
+  const heap = o[at + 2]!, w = f.thick ** 2 / (f.thick ** 2 + heap ** 2);
+  o[at] = mix(o[at]!, f.base, w); o[at + 1] = mix(o[at + 1]!, f.top, w); o[at + 2] = mix(heap, f.thick, w); o[at + 10] = mix(o[at + 10]!, 0, w);
+}
 /** Without skip maps: they hang on all pages of a moment (skipMaps in planet/data.ts). */
 export function cloudPages(p: Planet, g: Globe, radiusM: number, job: CloudJob): PageData[] {
   const R = radiusM / 1e3, n = job.side, LAND = 2, storms = new Map<number, Whirl[]>();
   return job.cells.map(({ step, page: i }) => {
     const hours = step * WEATHER_STEP_H, W = storms.get(step) ?? whirls(p, g, hours), c = job.at[i]!; storms.set(step, W);
     const texel = widthKm(i, R, n, job.finest), e = eastOf(c), m = cross(c, e), file = new ArrayBuffer(96 + n * n * 48 + LAND * LAND * 32), h = new Float64Array(file, 0, 12), a = new Float32Array(file, 96, n * n * 12);
+    const under = job.way && wet(p) && texel <= FOG_TEXEL_KM ? underOf(p, radiusM, g) : null;
     h.set([...c, ...e, ...m, texel, n, LAND]);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
       const u = ((x + 0.5) / n - 0.5) * texel * n / R, v = ((y + 0.5) / n - 0.5) * texel * n / R, w = 1 - u * u - v * v;
       if (w <= 1e-4) continue;
-      column(p, g, W, add(add(scale(e, u), scale(m, v)), scale(c, Math.sqrt(w))), texel, R, hours, a, (y * n + x) * 12);
+      const d = add(add(scale(e, u), scale(m, v)), scale(c, Math.sqrt(w))), o = (y * n + x) * 12; column(p, g, W, d, texel, R, hours, a, o);
+      if (job.way && under) layFog(fogAt(g, under, job.way, hours, d, texel), a, o);
     }
     return readPage(file);
   });

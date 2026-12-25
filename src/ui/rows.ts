@@ -15,6 +15,7 @@ export interface Row {
   /** Chosen, in use. */ lit?: boolean;
   /** Cannot be changed now. */ held?: boolean;
   /** Only a word over the lines below it. */ head?: boolean;
+  /** Follows from the values above it: read, never lit. */ result?: boolean;
   /** Stands apart from the line before. */ apart?: boolean;
   step?: (d: number, again?: boolean) => void;
   set?: (share: number, again?: boolean) => void;

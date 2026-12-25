@@ -33,4 +33,4 @@ export const livingPart: TracePart = { id: 'living', module: `${resolveWgslModul
   if (dist == 0.0) { dist = alive.dist; }
   through *= alive.through;
   continue;
-}` } };
+}`, end: `textureStore(water_mirror, id.xy, vec4u(mirrored_word(), pack_light(mirrored.sky * view.omega / (len * len * len)), 0u, 0u));` } };

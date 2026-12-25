@@ -190,6 +190,7 @@ import { LookPass } from './gpu/look';
 import { VtTree } from './volume/tree';
 import { surroundingGalaxies } from './scene/dark-surroundings';
 import { DarkMatterPass } from './gpu/dark-matter';
+import { NumbersPass } from './gpu/numbers';
 import { darkOnly, darkSettings, darkShutter } from './observe/dark-matter-look';
 import { buildDarkScene, type DarkScene } from './scene/dark-matter-scene';
 import {
@@ -671,6 +672,9 @@ export class RenderResources {
   private skyDisplayBg: GPUBindGroup | null = null;
   private lookPass!: LookPass;
   private darkPass?: DarkMatterPass;
+  /** The views of the numbers (observe/numbers.ts), made when one is first asked for. */
+  private numbersPass?: NumbersPass;
+  get numbers() { return this.numbersPass; }
   private darkScene?: { key: string; tree: VtTree; scene: DarkScene };
   /** Stands in until the march has built the scene's tree, or for a scene without gas. */
   private darkTree?: { model: string; tree: VtTree };
@@ -914,6 +918,7 @@ export class RenderResources {
         if (this.dustVolume.shed()) gone.push('pages and copies of the dust march');
         if (this.previewFilm) { this.previewFilm.destroy(); this.previewFilm = undefined; gone.push('film preview'); }
         if (this.darkPass) { this.darkPass.destroy(); this.darkPass = undefined; gone.push('dark matter view'); }
+        if (this.numbersPass) { this.numbersPass.destroy(); this.numbersPass = undefined; gone.push('views of the numbers'); }
         this.history.clear();
         gone.push('earlier scenes', 'transfer plans');
       } else if (step === 1) {
@@ -960,6 +965,7 @@ export class RenderResources {
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
     this.darkPass?.destroy();
+    this.numbersPass?.destroy();
     this.device = null;
   }
 
@@ -2884,6 +2890,7 @@ export class RenderResources {
     const data = this.currentData!;
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
+    this.dustVolume.setShafts(obs.dustShafts ?? 0);
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h, obs.shaderDebugMode === 5, true);
     const look = lookFor(obs);
     if (this.lookPass.prepare(look, w, h)) this.invalidateBindGroups();
@@ -3382,12 +3389,27 @@ export class RenderResources {
     this.frameSeconds = Infinity;
     this.dustVolume.converge = false;
     this.deferOptics = false;
+    // What is laid over the finished picture goes under a drawing by hand, which draws from it, unless the camera's graph has it behind (graph/chain.ts).
+    const over = (id: 'DarkMatter' | 'Numbers') => { if (byHand) { const o = obs.overlays ?? []; return o.includes('Drawing') && o.indexOf(id) > o.indexOf('Drawing'); } return false; };
+    const hand = () => { if (byHand && !this.lack.none) { const guard = this.frameCtx.guard, draw = () => byHand.encode(enc, canvas(), camera, obs.drawn!, { balls: this.body.frame?.balls, between: this.frameCtx.between }); if (guard) guard.run('drawn', draw); else draw(); } };
+    const handFirst = (dark && over('DarkMatter')) || (!dark && over('Numbers'));
+    if (handFirst) hand();
     if (dark && !this.holding && !this.lack.none) {
-      const guard = this.frameCtx.guard, draw = () => this.encodeDarkMatter(enc, target(), params, camera, obs);
+      const guard = this.frameCtx.guard, draw = () => this.encodeDarkMatter(enc, handFirst ? canvas() : target(), params, camera, obs);
       if (darkOnly(obs) || !guard) draw();
       else if (!guard.skips('dark matter')) guard.run('dark matter', draw);
     }
-    if (byHand && !this.lack.none) { const guard = this.frameCtx.guard, draw = () => byHand.encode(enc, canvas(), camera, obs.drawn!, { balls: this.body.frame?.balls, between: this.frameCtx.between }); if (guard) guard.run('drawn', draw); else draw(); }
+    const counted = !this.holding && !this.lack.none && !dark && obs.numbers && !obs.shaderDebugMode && !scan;
+    if (counted) {
+      const { guard, cut } = this.frameCtx;
+      const draw = () => {
+        this.numbersPass ??= this.lease!.scope('Views of the numbers', () => new NumbersPass(this.device!, () => this.dustVolume.onReady?.()));
+        this.numbersPass.encode(enc, handFirst ? canvas : target, this.format, this.dustVolume, { camera, obs, model: this.lastModelKey!, catalogue: data, kpcPerUnit: galaxyScale(params),
+          whole: snapshot, cut: idle || !cut ? undefined : ms => cut('rest', ms, 0) });
+      };
+      if (!guard || idle) draw(); else if (!guard.skips('numbers')) guard.run('numbers', draw);
+    }
+    if (!handFirst) hand();
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
@@ -3463,7 +3485,7 @@ export class RenderResources {
       hasTimestampQuery: this.hasTimestampQuery,
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
-      dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)) || Boolean(obs.drawn && this.drawn?.waiting),
+      dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)) || Boolean(counted && this.numbersPass?.pending) || Boolean(obs.drawn && this.drawn?.waiting),
       held: this.holding,
       stands: !this.holding && !(this.sketch && this.lastModelKey === this.sketch.key) && !this.dustVolume.making,
       // Marks being made by hand ask for the next frame themselves.
@@ -3594,6 +3616,7 @@ export class RenderResources {
     const warmupFrames = Math.max(2, opts?.warmupFrames ?? 8);
 
     this.rebuildModelIfNeeded(params);
+    this.dustVolume.setShafts(obs.dustShafts ?? 0);
     this.ensureViewportBuffers(w, h);
 
     const benchTargetTex = dev.createTexture({
@@ -3994,6 +4017,7 @@ export class RenderResources {
     const data = this.currentData!;
     if (this.flowSpecs.length) {
       // A capture holds the flows it was asked for: their pieces and kernels first.
+      this.dustVolume.setShafts(obs.dustShafts ?? 0);
       this.ensureViewportBuffers(w, h);
       this.ensureBindGroups();
       this.dustVolume.flows.set(this.flowSpecs, galaxyScale(params));
@@ -4002,6 +4026,7 @@ export class RenderResources {
     }
     await this.dustVolume.prepareCarried();
     const camLocal = this.nearFlows(resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors));
+    this.dustVolume.setShafts(obs.dustShafts ?? 0);
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
     let activeTotalSlots = macroAndLodSlots;

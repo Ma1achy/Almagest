@@ -40,6 +40,8 @@ struct SfFill {
   // Length of galaxy s per length of galaxy r, by r.
   ratio: array<vec4f, 4>,
   systems: vec4u,
+  // Where each galaxy's gas lies: its layer of the maps and of gas_rows.
+  gas_at: vec4u,
 }
 // One galaxy's gas parameters (physics/dust/gas-rows.ts).
 // rows of GAS_PARAM: written by tools/rows/write.mjs, do not edit
@@ -62,7 +64,7 @@ fn sfb_height(k: f32) -> f32 { let q = 2.0 * (k + 0.5) / SFB.z - 1.0; return SFB
 fn sf_gas_row(sys: u32, u: f32, k: u32) -> vec4f {
   let x = clamp(u * 64.0 - 0.5, 0.0, 63.0);
   let i = min(u32(x), 62u);
-  let r = sys * GAS_PARAM_ROWS + GAS_PARAM_PROFILE + k;
+  let r = sf.gas_at[sys] * GAS_PARAM_ROWS + GAS_PARAM_PROFILE + k;
   return mix(gas_rows[r + 2u * i], gas_rows[r + 2u * i + 2u], x - f32(i));
 }
 fn sf_layer(d: f32, h: f32) -> f32 {
@@ -106,7 +108,7 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
   let a = (f32(g.x) + 0.5) * 6.283185307 / SFB.x;
   let xy = r * vec2f(cos(a), sin(a));
   let voxel = r * max(SFB_LN / SFB.y, 6.283185307 / SFB.x);
-  let q = sys * GAS_PARAM_ROWS;
+  let q = sf.gas_at[sys] * GAS_PARAM_ROWS;
   let geom = gas_rows[q];
   let u = log(r / geom.x) / geom.y;
   let row = sf_gas_row(sys, u, 0u);
@@ -114,8 +116,8 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
   let uv = vec2f(u, turns - floor(turns));
   let n = f32(textureDimensions(t_gas).x);
   let lod = max(log2(n * 6.283185307 / SFB.x / 6.283185307), 0.0);
-  let map = textureSampleLevel(t_gas, s_wrap_v, uv, i32(2u * sys), lod);
-  let aux = textureSampleLevel(t_gas, s_wrap_v, uv, i32(2u * sys + 1u), lod);
+  let map = textureSampleLevel(t_gas, s_wrap_v, uv, i32(2u * sf.gas_at[sys]), lod);
+  let aux = textureSampleLevel(t_gas, s_wrap_v, uv, i32(2u * sf.gas_at[sys] + 1u), lod);
   let edge = clamp((1.0 - u) * geom.z, 0.0, 1.0);
   let lifted = gas_rows[q + GAS_PARAM_MISC].x;
   let bc = gas_rows[q + GAS_PARAM_BUBBLE0];
@@ -185,13 +187,13 @@ fn sf_dir(i: u32, j: u32, n: vec2u, toward: vec2f) -> SfDir {
 fn sf_self(x: vec4f) -> vec4f { return select((vec4f(1.0) - exp(-x)) / max(x, vec4f(1e-4)), vec4f(1.0) - 0.5 * x, x < vec4f(1e-3)); }
 
 fn sf_position(c: vec3u, sys: u32) -> vec3f {
-  let geom = gas_rows[sys * GAS_PARAM_ROWS];
+  let geom = gas_rows[sf.gas_at[sys] * GAS_PARAM_ROWS];
   let r = SF_R0 * exp(SF_LN * (f32(c.y) + 0.5) / SF_DIM.y);
   let u = log(r / geom.x) / geom.y;
   let row = sf_gas_row(sys, u, 0u);
   let v = (f32(c.x) + 0.5) / SF_DIM.x;
   let a = row.w + v * 6.283185307;
-  let z0 = textureSampleLevel(t_gas, s_wrap_v, vec2f(u, v), i32(2u * sys + 1u), 1.0).x;
+  let z0 = textureSampleLevel(t_gas, s_wrap_v, vec2f(u, v), i32(2u * sf.gas_at[sys] + 1u), 1.0).x;
   let q = 2.0 * (f32(c.z) + 0.5) / SF_DIM.z - 1.0;
   return vec3f(r * cos(a), r * sin(a), z0 + sf_height_at(q, SF_HEIGHTS * row.x));
 }
@@ -322,7 +324,7 @@ fn dust_at(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= arrayLength(&regions)) { return; }
   let q = regions[id.x];
   let sys = u32(q.w);
-  let geom = gas_rows[sys * GAS_PARAM_ROWS];
+  let geom = gas_rows[sf.gas_at[sys] * GAS_PARAM_ROWS];
   let h = sf_gas_row(sys, log(max(length(q.xy), 1e-9) / geom.x) / geom.y, 0u).x;
   surroundings[id.x] = vec2f(textureSampleLevel(t_dust, s_wrap_u, sf_grid(sys, q.xyz), 0.0).x, h);
 }

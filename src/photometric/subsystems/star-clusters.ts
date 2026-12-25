@@ -3,6 +3,7 @@ import { galaxyScale } from '../scene/units';
 import * as clouds from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { birthplace, sceneDust } from '../physics/gas/birthplace';
+import { carried, placeContext } from '../physics/gas/place-disc';
 import { ASSOCIATION_LIFE, lightPerFormed, youngPlace } from '../physics/galaxy-model';
 import { oh12 } from '../physics/gas/metallicity';
 import { freeMyr, T_ASSEMBLE } from '../physics/nebular/front';
@@ -373,7 +374,8 @@ export function emitStarClustersSubsystem(
     // The gas sets it; the slider only hides young stars near 0, as in hii-nebulae.ts.
     const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * smoothstep01(0, .05, sfStr) * ASSOCIATION_LIFE * 1e6 : 0;
 
-    const dust = ctx.gas && typeof ctx.gas.sigma === 'function' ? sceneDust(ctx) : undefined;
+    // Places are drawn in a disc of fixed thickness and carried to this one, so that they never jump (place-disc.ts).
+    const placed = placeContext(ctx), dust = ctx.gas && typeof ctx.gas.sigma === 'function' ? sceneDust(placed) : undefined;
     for (let i = 0; i < budgets.nObMax; i++) {
       const id = 40000 + i;
       const u0 = randF32(seed, STREAM_PHOTO_KNOTS, id, 0);
@@ -416,7 +418,7 @@ export function emitStarClustersSubsystem(
         // stand in a dense clump of the gas where they are now. Only the stars' own motion parts them, once the cloud is
         // being cleared (Corbelli+2017, M33).
         const free = freeMyr(clock.ageMyr), downstream = phi + kin.driftPerUnitTime * (clock.ageMyr / 20);
-        const born = birthplace(gas, dust!, i, clock.generation, r, downstream);
+        const born = carried(placed, ctx, birthplace(placed.gas!, dust!, i, clock.generation, r, downstream));
         const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
         moved = [g1 * dispersion, g2 * dispersion, g3 * dispersion * .32];
         x = born[0] + moved[0]!;

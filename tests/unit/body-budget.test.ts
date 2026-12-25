@@ -10,9 +10,12 @@ afterEach(() => vi.unstubAllGlobals());
 const TEXTURES: Record<string, readonly string[]> = {
   trace: ['ball_warm', 'land_height', 'land_share', 'land_state', 'land_cover'],
   living: ['t_weather', 't_cloud', 't_cloud_place', 't_cloud_sun', 't_patch', 't_waves'],
-  star: [], rings: [], hole: ['hole_seen'], close: [],
+  star: [], rings: [], hole: ['hole_seen'], close: [], zodiac: [],
 };
-const MOST = { textures: 12, storage: 7, uniforms: 10, written: 3, samplers: 6 };
+/** Of the portable 8 storage and 12 uniform buffers a stage. */
+const MOST = { textures: 12, storage: 7, uniforms: 11, written: 3, samplers: 6 };
+/** Four written textures a stage is the portable limit. The living part has the last one, `water_mirror`, for engine/surface/mirror.wgsl; without it the trace writes three. */
+const most = (k: keyof typeof MOST, on: readonly string[]) => MOST[k] + Number(k === 'written' && on.includes('living'));
 /** Bindings a layout made from this text has: those that some function reads. */
 function bound(code: string) {
   const text = code.replace(/\/\/.*$/gm, '').replace(/fn wind_of_pages\([\s\S]*?\n}/, ''), all = [...text.matchAll(/@group\(\d+\)\s*@binding\(\d+\)\s*var(<[^>]*>)?\s+(\w+)\s*:\s*([\w]+)/g)].filter(m => text.split(new RegExp(`\\b${m[2]}\\b`)).length > 2);
@@ -23,7 +26,7 @@ it('no mix of parts binds more than its budget, and no part a texture that is no
   for (const [name, code] of Object.entries(mixes())) {
     const b = bound(code), on = name.split('-');
     expect(b.textures.sort(), name).toEqual(on.flatMap(p => TEXTURES[p]!).sort());
-    for (const k of ['textures', 'storage', 'uniforms', 'written', 'samplers'] as const) expect(b[k].length, `${name}: ${k} ${b[k].join(' ')}`).toBeLessThanOrEqual(MOST[k]);
+    for (const k of ['textures', 'storage', 'uniforms', 'written', 'samplers'] as const) expect(b[k].length, `${name}: ${k} ${b[k].join(' ')}`).toBeLessThanOrEqual(most(k, on));
   }
   expect(Object.keys(TEXTURES).sort()).toEqual(['trace', ...parts.map(p => p.id)].sort());
   expect(16 - bound(bodyTraceCode(parts)).textures.length).toBeGreaterThanOrEqual(4);
