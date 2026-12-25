@@ -26,6 +26,26 @@ export function installIdeal(o:ObsState) {
   });
 }
 
+/**
+ * What stands in where a film is left out (gpu/losses.ts): the ideal camera, as if it had been chosen. A film takes the meter, the look and
+ * the stack of the camera before it away, so without them the light of a scene meets an exposure that nobody measured.
+ */
+export function withoutFilm(film:ObsState):ObsState {
+  const o:ObsState={...film}, s=SURVEY_PRESETS.hst_true_halpha;
+  Object.assign(o,{filmDevice:undefined, surveyPreset:s.id, viewSurveyMode:'mode_a', telescopeOptics:undefined, bandPalette:undefined, surveyReplay:undefined,
+    luptonQ:s.luptonQ ?? 6.2, gainEPerAdu:undefined, focalLengthM:undefined, fullWellElectrons:undefined, readNoiseElectrons:undefined, skyMagArcsec2:undefined});
+  installIdeal(o);
+  return o;
+}
+
+/** The same for dark matter, whose own shutter (`darkMatterExposure`) hid what the camera was set to: a fixed time chosen for something else, or none. */
+export function withoutDark(dark:ObsState):ObsState {
+  const o:ObsState={...dark, darkMatter:undefined, darkMatterExposure:undefined};
+  if (dark.darkMatterExposure && !dark.surveyReplay && (!dark.exposureProgram || dark.exposureProgram==='M') && (!dark.filmDevice || dark.filmDevice==='telescope'))
+    Object.assign(o,{exposureProgram:'Auto', autoExposure:false, exposureTimeSec:undefined, stackCount:undefined, iso:undefined});
+  return o;
+}
+
 // A look develops the ideal camera's light, received by the eye's cones
 // instead of red, green and blue filters.
 export function installLook(o:ObsState, look:LookId) {

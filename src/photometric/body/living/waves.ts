@@ -63,9 +63,11 @@ export class LivingWaves {
     this.time = seconds((scene.time % HOUR + HOUR) % HOUR); this.on = true;
     return { east: view(flat(e)), north: view(flat(n)), at: [dot(to, e), dot(to, n)], wind: [w[0], 1.15 * w[0], w[1] / (Math.hypot(w[1], w[2]) || 1), w[2] / (Math.hypot(w[1], w[2]) || 1)] };
   }
-  encode(enc: GPUCommandEncoder): void {
-    if (!this.on || !this.render || this.time === this.last && !this.wind) return;
+  /** Whether there was anything to do. */
+  encode(enc: GPUCommandEncoder): boolean {
+    if (!this.on || !this.render || this.time === this.last && !this.wind) return false;
     this.render.waves(enc, this.time, this.wind); this.wind = undefined; this.last = this.time;
+    return true;
   }
   /** As sea-common.wgsl and sea-read.wgsl have them, in the trace's fourth group; the wind's texture and its sampler are not read there (compose.ts). */
   entries(): GPUBindGroupEntry[] {

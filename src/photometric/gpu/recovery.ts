@@ -2,10 +2,10 @@
 // request for the rest of a page's life once its device is lost, so the
 // only way back is a reload: the view is kept for this tab and restored on
 // the next boot. A loss the browser does not explain (iOS ending long GPU
-// work) also teaches this device a smaller safe render area, kept for this build
-// and a few days, and forgotten after ten minutes of good running.
+// work) also teaches this device a smaller safe render area, kept for a few days
+// and for every build in them, and forgotten after ten minutes of good running.
 
-// Another name than before: areas stored under the old one also came from errors of ours, and had no build or date.
+// Another name than before: areas stored under the old one also came from errors of ours, and had no date.
 const AREA_KEY = 'almagest.gpu.heldArea';
 const STATE_KEY = 'almagest.recovery.state';
 const RELOADS_KEY = 'almagest.recovery.reloads';
@@ -19,11 +19,11 @@ export const LEAST_AREA = 960 * 600;
 /** One quality tier of area (the 1/1.5 viewport scale, squared). */
 export const AREA_STEP = 1.5 ** 2;
 
-type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const local = (): Store | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export const local = (): Store | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 const session = (): Store | null => { try { return globalThis.sessionStorage ?? null; } catch { return null; } };
 
-function read<T>(store: Store | null, key: string): T | null {
+export function read<T>(store: Store | null, key: string): T | null {
   try {
     const text = store?.getItem(key);
     return text ? JSON.parse(text) as T : null;
@@ -32,15 +32,15 @@ function read<T>(store: Store | null, key: string): T | null {
   }
 }
 
-function write(store: Store | null, key: string, value: unknown) {
+export function write(store: Store | null, key: string, value: unknown) {
   try { store?.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable or full */ }
 }
 
-/** Adapter, screen, pixel ratio and build: the device a learned area belongs to. */
+/** Adapter, screen and pixel ratio: the device a learned area belongs to. Not the build: a new one draws on the same card. */
 export function deviceSignature(info: Partial<GPUAdapterInfo> | undefined, screen: {width: number; height: number},
-  dpr: number, build: string): string {
+  dpr: number): string {
   return [info?.vendor, info?.architecture, info?.device, info?.description,
-    `${screen.width}x${screen.height}`, dpr, build].map(v => String(v ?? '')).join('|');
+    `${screen.width}x${screen.height}`, dpr].map(v => String(v ?? '')).join('|');
 }
 
 interface Learned { area: number; t: number }
@@ -54,7 +54,7 @@ export function safeArea(signature: string, store = local(), now = Date.now()): 
   return learned(store, signature, now)?.area ?? null;
 }
 
-/** An unexplained loss at this area: for a while render one step smaller. Returns the new safe area. What other builds learned goes. */
+/** An unexplained loss at this area: for a while render one step smaller. Returns the new safe area. */
 export function markUnsafe(signature: string, area: number, store = local(), now = Date.now()): number {
   const safe = Math.max(Math.min(area, LEAST_AREA), Math.floor(Math.min(learned(store, signature, now)?.area ?? Infinity, area / AREA_STEP)));
   write(store, AREA_KEY, {[signature]: {area: safe, t: now}});

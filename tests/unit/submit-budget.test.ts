@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GpuClock, MARCH_MS_PER_PIXEL, SUBMIT_BUDGET_MS, bandRows, marchGroups, marchPlan } from '../../src/photometric/gpu/submit-budget';
+import { GpuClock, MARCH_MS_PER_PIXEL, SUBMIT_BUDGET_MS, bandRows, carefulSubmits, marchGroups, marchPlan } from '../../src/photometric/gpu/submit-budget';
 
 describe('submit budget', () => {
   it('fits marches per submit to the budget and bands a march that alone exceeds it', () => {
@@ -175,5 +175,53 @@ describe('submit budget', () => {
     await submit('march', 220, pixels);
     expect(clock.probe).toBe(false);
     expect(marchPlan(clock.marchMs(pixels)).bands).toBe(2);
+  });
+
+  // Frames of these passes, each `ms` in all, sent as the renderer sends them.
+  function display(ms: (passes: string[]) => number) {
+    let t = 0; const clock = new GpuClock(() => t), sent: string[][] = [];
+    const send = async (kind: 'rest' | 'frame', cost: number) => { let done!: () => void; clock.track(new Promise<void>(r => { done = r; }), kind, 0); t += cost; done(); await null; await null; };
+    return { clock, frame: async (view: string, passes: string[], counts = true) => {
+      clock.expects(view, passes, counts); const all = ms(passes), split = clock.splitRest; sent.length = 0;
+      if (split) { for (const p of passes.slice(0, -1)) { sent.push([p]); await send('rest', all / passes.length); } sent.push([passes.at(-1)!]); await send('frame', all / passes.length); }
+      else { sent.push(passes); await send('frame', all); }
+      return sent.length;
+    } };
+  }
+  const GALAXY = ['cull', 'dust', 'look'], PLANET = ['cull', 'bodies: living', 'dust', 'look'];
+
+  it('never puts a pass of unknown length into one submit with all others', async () => {
+    const { clock, frame } = display(p => p.includes('bodies: living') ? 1900 : 10);
+    for (let i = 0; i < 8; i++) expect(await frame('a', GALAXY)).toBe(3);
+    expect(await frame('a', GALAXY)).toBe(1);
+    // A planet comes into the picture: from its first frame on, and for as long as it is slow, every pass goes alone.
+    for (let i = 0; i < 20; i++) expect(await frame('a', PLANET)).toBe(4);
+    expect(clock.splitRest).toBe(true);
+    // Without it the frame is known.
+    expect(await frame('a', GALAXY)).toBe(1);
+  });
+
+  it('cuts anew for another scene or size, and joins again after eight calm frames', async () => {
+    const { frame } = display(() => 10);
+    for (const view of ['a', 'b', 'a']) { for (let i = 0; i < 8; i++) expect(await frame(view, PLANET)).toBe(4); expect(await frame(view, PLANET)).toBe(1); }
+    // A pass that comes only now and then is counted by its own frames; fewer passes than were calm together are calm.
+    for (let i = 0; i < 8; i++) { expect(await frame('a', [...PLANET, 'spawn'])).toBe(5); expect(await frame('a', PLANET)).toBe(1); }
+    expect(await frame('a', [...PLANET, 'spawn'])).toBe(1); expect(await frame('a', GALAXY)).toBe(1);
+  });
+
+  it('learns nothing from frames whose passes are not timed, and cuts again after a long one', async () => {
+    let ms = 10; const { clock, frame } = display(() => ms);
+    for (let i = 0; i < 20; i++) expect(await frame('a', PLANET, false)).toBe(4);
+    for (let i = 0; i < 8; i++) expect(await frame('a', PLANET)).toBe(4);
+    expect(await frame('a', PLANET)).toBe(1); ms = 300; await frame('a', PLANET); ms = 10; expect(await frame('a', PLANET)).toBe(4);
+    // Kept light developed again is quick, and says nothing of the passes.
+    clock.expects('b', PLANET); for (let i = 0; i < 20; i++) { clock.apart(); clock.track(Promise.resolve(), 'frame', 0); await null; await null; }
+    expect(await frame('b', PLANET)).toBe(4);
+  });
+
+  it('asks for a third of the time a submit after a loss', () => {
+    expect(marchPlan(100).bands).toBe(1); carefulSubmits(true);
+    try { expect(SUBMIT_BUDGET_MS).toBe(40); expect(marchPlan(100).bands).toBe(3); } finally { carefulSubmits(false); }
+    expect(SUBMIT_BUDGET_MS).toBe(120);
   });
 });

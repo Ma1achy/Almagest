@@ -116,8 +116,7 @@ const evenCuts = (generator: 'accepted' | 'measured') => () => {
   }
 };
 it('sums regions into the nodes of the octree with the same light at every cut, and no step from one level to the next', evenCuts('measured'));
-// Known shortfall of the accepted look: from one level to the next 6.1 % of a region map's light moves, where 5 % is allowed.
-it.fails('sums regions into the nodes of the octree with the same light at every cut, and no step from one level to the next (accepted look)', evenCuts('accepted'));
+it('sums regions into the nodes of the octree with the same light at every cut, and no step from one level to the next (accepted look)', evenCuts('accepted'));
 
 it('gives a region the same lines summed from afar as marched from near, so it keeps its colour as it comes closer', () => {
   const scene = pair(), all = scene.regions.filter(r => r.row >= 0).sort((a, b) => a.radius - b.radius), S = 24,

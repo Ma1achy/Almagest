@@ -216,7 +216,13 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
   // Leaves stand up and shade one another: rougher than bare ground.
   let rough = min(spread + 0.35 * lie.soils[SOIL_LEAVES], 0.8);
   var on = f.sky * 0.5 * (1.0 + dot(n, p));
-  for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * land_law(n_view, f.ways[k], -d, rough); }
+  if (lands.bodies[ground].width != 0.0) {
+    // Ground of an old maker (land/made.ts): its own law, its own sky over each slope, and light from the ground round it, as land_light has them.
+    let level = falls(b, hit.at, hit.h, vec4f(-1.0), hit.at);
+    let near = select(vec2f(0.6, 0.5), vec2f(0.55, 1.0), lands.bodies[ground].width < -1.5);
+    on = f.sky * (1.0 - lie.closed) + lie.closed * lie.sent * near.y * f.sky;
+    for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * made_law(n_view, f.ways[k], -d, min(lie.spread, 0.5), vec3f(1.0), lands.bodies[ground].surge, lands.bodies[ground].width) + lie.closed * lie.sent * near.x * level.beams[k] * max(dot(hit.at, level.ways[k]), 0.0); }
+  } else { for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * land_law(n_view, f.ways[k], -d, rough); } }
   // Soaked soil is darker: light goes round in the water between its grains (Lekner and Dorf 1988). Leaves and snow are not soil.
   let soil = clamp(1.0 - lie.soils[SOIL_LEAVES] - lie.soils[SOIL_SNOW], 0.0, 1.0);
   let sent = max(lie.sent + lie.soils[SOIL_SANDSTONE] * lie.sand * living.sand.rgb, vec3f(0.0)) * mix(vec3f(1.0), vec3f(0.45) + 0.5 * lie.sent, state.x * soil * 0.8);
@@ -231,7 +237,7 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
     let cold = level_heat(place, SOIL_STAINED) - cool;
     let ice = smoothstep(living.murk.w - 2.0, living.murk.w - 9.0, cold);
     var w = water_light(b, hit.at, hit.at, d, f, hit.h, 60.0 * q * q + 0.6, lie.sent, 0.004, cold, 0.55, 0.0);
-    if (ice > 0.0) { w = mix(w, lands.soils[SOIL_SNOW].sent * 0.8 * on / PI_L + glow_at(SOIL_SNOW, cold).rgb, ice); }
+    if (ice > 0.0) { w = mix(w, lands.bodies[ground].soils[SOIL_SNOW].sent * 0.8 * on / PI_L + glow_at(SOIL_SNOW, cold).rgb, ice); }
     mirrored_less(share * (1.0 - ice));
     o = mix(o, w, share);
   }
@@ -262,7 +268,7 @@ fn life_sea(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> vec3f {
     // Floes: snow on top, dark water in the leads between.
     var on = f.sky;
     for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * max(dot(at, f.ways[k]), 0.0); }
-    let snow = select(vec3f(0.7), lands.soils[SOIL_SNOW].sent, b.land > 0.5);
+    let snow = select(vec3f(0.7), lands.bodies[ground].soils[SOIL_SNOW].sent, b.land > 0.5);
     mirrored_less(1.0 - ice);
     o = mix(o, snow * 0.85 * on / PI_L + (1.0 - snow) * black(kelvin - 4.0), ice);
   }

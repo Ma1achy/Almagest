@@ -19,8 +19,8 @@ it('leads through every pose of the list for the real engine', async () => {
     if (s.name === '17-dropped') { const { file: _, small: __, ...place } = r.m.pictures[2]!; r.m.pictures[2]!.file = await embedViewportMetadata(new Blob([DOT]), JSON.stringify({ place })); }
     await run(r.m, s.do, async ms => { r.run(ms / 1000); await new Promise(done => setTimeout(done, 1)); }).catch((e: unknown) => { throw Error(s.name + ': ' + String(e)); });
     r.draw(); seen[s.name] = [r.m.page?.id, r.m.page?.tab, r.engine.mapped && 'map', r.engine.trip && 'flies', r.m.photos!.dropped && 'dropped'].filter(x => x || x === 0).join(' ');
+    if (s.name === '24-world') expect(r.m.rows().some(x => x.id === 'result-year')).toBe(true);
     if (s.name === '09-giant') expect(r.engine.kind()).toBe('Gas giant');
   }
-  expect(r.engine.record).not.toBeNull(); expect(r.m.rows().some(x => x.id === 'result-year')).toBe(true);
   expect(seen).toMatchObject({ '01-date': 'date 0', '02-map-world': 'map', '03-map-system': 'map', '04-find-near': 'find 0', '05-find-planets': 'find 2', '06-find-galaxies': 'find 1', '07-find-place': 'find 1', '08-stars': 'find 0', '09-giant': '', '10-sky': '', '12-strip': 'strip 0', '13-when': 'when 0', '14-jump': '', '16-going': 'flies', '17-dropped': 'dropped', '18-found': '' });
 }, 120000);

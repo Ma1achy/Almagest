@@ -6,8 +6,8 @@ import type { Things } from '../../src/engine/things';
 import { mat3ToQuat, type CameraState } from '../../src/core/camera';
 import { convert, convertVector, PC_PER_KM } from '../../src/core/frames';
 import { groundOf } from '../../src/engine/surface/frame';
-import type { Maker } from '../../src/ground/core';
-import { direction } from '../../src/photometric/body/land/cube';
+import type { Maker } from '../../src/ground/makers';
+import { direction, faceOf } from '../../src/photometric/body/land/cube';
 import { systemFrames, type BodyScene } from '../../src/photometric/body/scene';
 import { flightFrames } from '../../src/photometric/scene/frames';
 import { onOrbit } from '../../src/craft/orbit';
@@ -24,14 +24,14 @@ const mul = (a: readonly number[], b: readonly number[]) => [a[3]! * b[0]! + a[0
 export function onWorld(scene: BodyScene, kpcPerUnit: number, k: AnyKind, s: KindScene & { site?: [number, number, number]; maker?: Maker }, things: Pick<Things, 'put'>, world = 'world', lift = 0): Partial<CameraState> {
   let solid = systemFrames(scene).solid; const frames = flightFrames(kpcPerUnit, systemFrames(scene)), g0 = solid.find(x => x.ground.id === groundOf(scene, world))!, ball = scene.spheres.find(x => x.id === world)!, sun = scene.spheres[0]!;
   const to = unit(convertVector(unit(sun.position.map((x, i) => x - ball.position[i]!)), scene.frame, g0.ground)), side = unit(cross(Math.abs(to[2]) < .9 ? [0, 0, 1] : [1, 0, 0], to)), h = s.sun.heightDeg * Math.PI / 180;
-  // The sun stands as high all round the place it is overhead: the flattest of 32 such sites, by the heights of a cross 16 m wide.
+  // The sun stands as high all round the place it is overhead: the flattest of 32 such sites, by the heights of a cross 16 m wide. On a living planet dry land, away from the ice.
   const other = cross(to, side), site = (k: number) => { const a = 2 * Math.PI * k / 32; return to.map((x, i) => x * Math.sin(h) + (side[i]! * Math.cos(a) + other[i]! * Math.sin(a)) * Math.cos(h)) as V3; };
-  const uneven = (u: V3) => { const q = standing(u), e = [inFrame(q, [1, 0, 0]), inFrame(q, [0, 1, 0])], at = (x: number, y: number) => g0.height?.(unit(u.map((v, i) => v + (e[0]![i]! * x + e[1]![i]! * y) / ball.radiusM))) ?? 0, all = [at(0, 0), at(8, 0), at(-8, 0), at(0, 8), at(0, -8)]; return Math.max(...all) - Math.min(...all); };
+  const uneven = (u: V3) => { const q = standing(u), e = [inFrame(q, [1, 0, 0]), inFrame(q, [0, 1, 0])], at = (x: number, y: number) => g0.height?.(unit(u.map((v, i) => v + (e[0]![i]! * x + e[1]![i]! * y) / ball.radiusM))) ?? 0, all = [at(0, 0), at(8, 0), at(-8, 0), at(0, 8), at(0, -8)]; return Math.max(...all) - Math.min(...all) + (ball.planet && (Math.min(...all) < 20 || Math.abs(u[2]) > .75) ? 1e6 : 0); };
   const up = s.site ? direction(...s.site) : Array.from({ length: 32 }, (_, k) => site(k)).map(u => ({ u, r: uneven(u) })).reduce((a, b) => b.r < a.r ? b : a).u;
   // Heading so that the sun stands at its azimuth, counted from north (y) over east (x).
   const flat = (q: ReturnType<typeof standing>) => { const e = inFrame(q, [1, 0, 0]), n = inFrame(q, [0, 1, 0]); return Math.atan2(to.reduce((a, x, i) => a + x * e[i]!, 0), to.reduce((a, x, i) => a + x * n[i]!, 0)); };
   const heading = s.sun.azimuthDeg * Math.PI / 180 - flat(standing(up, 0));
-  if (s.maker && s.site) { ball.land = { ...ball.land!, place: { maker: s.maker, at: s.site, heading } }; solid = systemFrames(scene).solid; }
+  if (s.maker) { const a = faceOf(up), at = s.site ?? [a.face, a.u, a.v]; ball.land = { ...ball.land!, place: { maker: s.maker, at, heading } }; solid = systemFrames(scene).solid; }
   const g = solid.find(x => x.ground.id === g0.ground.id)!, turn = standing(up, heading), foot = ball.radiusM + (g.height?.(up) ?? 0) + lift;
   const put = (v: readonly number[]): V3 => { const d = inFrame(turn, v as V3); return d.map((x, i) => x + up[i]! * foot) as V3; };
   things.put({ frame: g.ground.id, level: 0, at: [0, 0, 0] }, k, s.items.map(i => ({ ...i, place: { frame: g.ground.id, offset: put(i.place.offset), turn: mul(turn, i.place.turn) } })));

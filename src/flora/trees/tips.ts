@@ -19,8 +19,8 @@ export function tip(M: Mesh, kind: string, p: V3, d: V3, size: number, mat: numb
   else { const pts: V3[] = [], r: number[] = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push(mad(p, down, len * t)); r.push(w * Math.sqrt(Math.max(0.01, 1 - (2 * t - 1) ** 2)) * (kind === 'catkin' ? 0.8 + 0.4 * (i % 2) : 1)); } tube(M, pts, r, level ? 4 : 8, mat, {}); } void green;
 }
 /** `extra`: material of the tips. Far shoots bear none. */
-export function bearing(s: Shoot, mat: { leaf: number; wood: number; extra: number }, level: number): Mesh {
-  const M = drawShoot(s, mat, level), e = (s.spec as TreeShoot).extra;
+export function bearing(s: Shoot, mat: { leaf: number; wood: number; extra: number }, level: number, bare = 0): Mesh {
+  const M = drawShoot(s, mat, level, bare), e = (s.spec as TreeShoot).extra;
   if (e && level < 3) { const R = new Rand(99); for (const t of s.ends) { if (R.u() > e.share) continue; tip(M, e.kind, t.p, t.d, e.size, mat.extra, mat.leaf, level, R); } }
   return M;
 }
