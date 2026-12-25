@@ -8,7 +8,7 @@ import type { V3 } from '../../engine/matter/types';
 import { madeCell } from '../../engine/made-land';
 import { ballMesh, packNormal } from '../../engine/surface/ball';
 import { mat3ToQuat } from '../../core/camera';
-import { EACH, GROUND_MAKER, MAKERS, PIECE, SKIN, USED, VARIANTS, aboutPlace, classM, piecesIn, skinOf, type Maker } from '../../ground/core';
+import { EACH, GROUND_MAKER, MAKERS, PIECE, SKIN, USED, VALLEY_MAKER, VARIANTS, aboutPlace, classM, piecesIn, skinOf, type Maker } from '../../ground/core';
 import { isLiving } from '../../ground/makers';
 import wgsl from './pieces.wgsl?raw';
 
@@ -59,7 +59,7 @@ export function bodies(maker: Maker, size: number, n: number): { index: Uint32Ar
   return { index, words };
 }
 const keys = new Map<string, object>(), libraryOf = (p: Patch) => { const k = `${p.maker},${p.size}`; return keys.get(k) ?? keys.set(k, { maker: p.maker, size: p.size }).get(k)!; };
-const job = (n: number, estimateMs: number) => ({ estimateMs, keep: `${GROUND_MAKER}|${n}`, of: libraryOf, run: (q: { maker: Maker; size: number }) => bodies(q.maker, q.size, n) });
+const job = (n: number, estimateMs: number) => ({ estimateMs, keep: `${GROUND_MAKER}.${VALLEY_MAKER}|${n}`, of: libraryOf, run: (q: { maker: Maker; size: number }) => bodies(q.maker, q.size, n) });
 const level = (off: number) => ({ error: (p: Patch) => ({ lengthM: off * p.widthM, light: 0.01 }) });
 
 export const groundPieces = kind({

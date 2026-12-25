@@ -7,7 +7,7 @@ export const MAKERS: readonly Maker[] = [...STONY, ...LIVING];
 export const isLiving = (m: Maker): m is LivingId => (LIVING as readonly string[]).includes(m);
 export const reachOf = (m: Maker): number => isLiving(m) ? LIVING_REACH : REACH[m];
 /** Whether it can be asked now; if not it is sent for. */
-export const makerHere = (m: Maker, onHere?: () => void): boolean => isLiving(m) || groundHere(onHere);
+export const makerHere = (m: Maker, onHere?: () => void): boolean => isLiving(m) || groundHere(onHere, m);
 export const viewOf = (m: Maker): { eye: readonly number[]; look: readonly number[]; fov: number } => isLiving(m) ? livingPlace(m).view : aboutPlace(m);
 /** Of the water over points x, y, m; null: the place has none anywhere. */
 export function deepAt(m: Maker, points: ArrayLike<number>): Float32Array | null {

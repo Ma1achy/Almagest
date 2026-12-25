@@ -94,7 +94,7 @@ try {
           if (j.bodies !== false) s.setBodies(scene);
           if (j.thing) {
             const [t, l, c] = await Promise.all(['/tools/kinds/site.ts', '/src/kinds/index.ts', '/src/kinds/scenes.ts'].map((x) => import(x))), kind = l.KINDS.find((x) => x.id === j.thing.kind);
-            if (['mars', 'moon'].includes(j.thing.over?.maker)) await (await import('/src/ground/core.ts')).groundSoon();
+            if (['mars', 'moon', 'valley'].includes(j.thing.over?.maker)) await (await import('/src/ground/core.ts')).groundSoon(j.thing.over.maker);
             const shown = { ...c.SCENES[j.thing.kind].find((x) => x.name === j.thing.scene), ...j.thing.over };
             s.setCamera(j.thing.round ? t.onRound(scene, k, kind, shown, s.renderer.things, j.thing.round) : t.onWorld(scene, k, kind, shown, s.renderer.things, 'world', j.thing.lift));
             // Others on the same site, moved by `at`; and kinds that fill the ground by themselves.
