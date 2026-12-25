@@ -13,7 +13,8 @@ import { AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '.
 import { flightFrames, sceneFrame } from '../photometric/scene/frames';
 import { broadAt } from '../ground/makers';
 import { inFrame, standing } from '../engine/stand';
-import { type AlienId, type AlienView, type StudioId, isStudio, oldView, stageOf, isWild, homeWorld, sameWorld } from './places';
+import { type AlienId, type AlienView, type LifeId, type StudioId, LIFE_RADIUS_M, isLife, isStudio, oldView, stageOf, isWild, homeWorld, sameWorld } from './places';
+import { readPlace } from './old/studio-life/place.ts';
 import studio from './studio.json';
 import { WILD } from './old/wild-worlds/record.ts';
 import { WORLDS } from './old/alien-lands/world.ts';
@@ -46,6 +47,7 @@ function lightsOf(v: AlienView): SkyLight[] {
   const id = v.id;
   if (isStudio(id)) return stageOf(id).suns.filter(l => l.seen !== false).map(({ az, el, teff, flux }) => ({ az, el, teff, flux }));
   if (isWild(id)) return WILD[id]!.lights.filter(l => l.seen !== false).map(({ az, el, teff, flux }) => ({ az, el, teff, flux }));
+  if (isLife(id)) { const { sky, cams } = readPlace(id), [az, el] = (v.cam && cams[v.cam]?.sun) || sky.sun, [teff, omega] = sky.star; return [{ az, el, teff, flux: omega * SIGMA * teff ** 4 / Math.PI / SOLAR }]; }
   // Those views carry their sun with them.
   const view = oldView(v), [az, el] = view.sun as [number, number], w = WORLDS[homeWorld(id)]!;
   // By night a moon stands for the star (alien-lands/forest.ts `night`): its light on the old scale, where a full sun is 19.6.
@@ -58,15 +60,22 @@ function studioPlanet(id: StudioId): Planet {
   const s = stageOf(id), a = s.air, all = Object.values(a.mix).reduce((x, y) => x + y, 0), of = (...k: string[]) => k.reduce((x, y) => x + (a.mix[y] ?? 0), 0) / all, most = [...a.haze].sort((x, y) => y[1] - x[1])[0], r = studio[id];
   return { seed: s.seed, gravity: s.g, age: r.age, water: s.water ? 0.4 : 0, warmth: a.T, pressure: 1e5 * a.p, gases: { co2: of('CO2'), o2: of('O2'), ch4: of('CH4'), h2: of('H2'), he: of('He', 'Ne'), so2: of('SO2') }, haze: a.haze.reduce((x, y) => x + y[1], 0), hazeKind: HAZES[most?.[0] ?? 'clear']!, day: 3600 * r.dayH, tilt: 0, ...r.locked && { still: true }, clouds: 'off' };
 }
+/** From the sky of a place of studio-life: depth of its gas and haze straight up at 0.55 um, and how fast the haze loses strength with wavelength. */
+function lifePlanet(id: LifeId): Planet {
+  const { sky } = readPlace(id), [haze, falls] = sky.haze;
+  // One bar of our air over a square metre is 0.097 deep.
+  return { seed: 7, gravity: 9.81, age: 4.2, water: readPlace(id).liquid ? 0.6 : 0, warmth: sky.warm ?? 285, pressure: 1.013e5 * sky.gas / 0.097, gases: SEA, haze, hazeKind: falls > 1.4 ? 'clear' : sky.white === undefined ? 'damp' : falls > 0.7 ? 'fine' : 'dust', day: 86400, tilt: 0, clouds: 'off' };
+}
 export function planetOf(id: AlienId): Planet {
   if (isStudio(id)) return studioPlanet(id);
+  if (isLife(id)) return lifePlanet(id);
   const w = isWild(id) ? WILD[id]! : WORLDS[homeWorld(id)]!, a: Air = AIRS[id] ?? { pressure: w.p0, gases: SEA, warmth: w.T + 273.15, haze: HAZE[sameWorld(id)] ?? 0.1, hazeKind: 'salt' };
   return { seed: w.seed, gravity: w.g, age: 4.2, water: WATER[sameWorld(id)] ?? 0, day: w.day, tilt: 0, ...a, ...w.locked && { still: true }, ...id === 'aloft' && { giant: true } };
 }
 const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!], unit = (v: readonly number[]): V3 => { const l = Math.hypot(...v); return v.map(x => x / l) as V3; };
 
 export function alienWorld(view: AlienView): BodyScene {
-  const { id } = view, radius = isStudio(id) ? stageOf(id).R : (isWild(id) ? WILD[id]! : WORLDS[homeWorld(id)]!).radius, site = siteOf(id), pc = 5.1, dir = galacticDirection(118, 24), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT), at: V3 = [AU_M, 0, 0];
+  const { id } = view, radius = isStudio(id) ? stageOf(id).R : isLife(id) ? LIFE_RADIUS_M : (isWild(id) ? WILD[id]! : WORLDS[homeWorld(id)]!).radius, site = siteOf(id), pc = 5.1, dir = galacticDirection(118, 24), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT), at: V3 = [AU_M, 0, 0];
   const world: Sphere = livingSphere(planetOf(id), 'world', at, radius);
   if (world.land) world.land = { ...world.land, close: true, place: { maker: id, ...site, alien: view } };
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: `alien-${id}`, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: SUN_POSITION.map((x, i) => x + dir[i]! * k) as V3, radius: 40 * AU_M }), scene: BodyScene = { frame, detailed: 1, time: 0n, spheres: [world] };
@@ -83,7 +92,7 @@ export function alienWorld(view: AlienView): BodyScene {
     const pole = unit([0, 1, 2].map(i => (s * c[i]! * Math.cos(roll) + right[i]! * Math.sin(roll)) * Math.cos(open) - d[i]! * Math.sin(open)));
     scene.spheres.push({ id: 'giant', position: far(d, 4.3e8), radiusM, temperatureK: 0, albedo: 0.45, reflects: [[0.3, 0.2], [0.4, 0.30], [0.5, 0.46], [0.6, 0.56], [0.7, 0.55], [1, 0.35], [2.2, 0.05], [5, 0.05]], spin: { pole, periodS: 3.9e4 }, ring: { inner: 1.24 * radiusM, outer: 2.27 * radiusM, depth: 1.1, ice: 0.95, seed: 5, kelvin: 95 } });
   }
-  if (isStudio(id)) for (const t of stageOf(id).sky ?? []) hang(t as Hung);
+  if (isStudio(id)) for (const t of stageOf(id).sky ?? []) hang(t as unknown as Hung);
   return scene;
   /** What else hangs in the sky of a place of studio-worlds (its sky.ts): a ring of its own, a hot one about its star, another globe. */
   function hang(t: Hung): void {

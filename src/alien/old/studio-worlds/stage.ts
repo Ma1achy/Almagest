@@ -69,5 +69,5 @@ export function build(name: string, s: Stage, o: { size: [number, number]; q: nu
   if (o.host && s.guests) o.host(sc, s, s.guests, L.h, stood, eye, pix, seen, marks);
   if (o.found) for (const t of s.towns ?? []) o.found(sc, t, s.seed, L.h, eye, s.R);
   if (s.lampCell) sc.lampCell = s.lampCell;
-  return { scene: sc, eye, view: { size: o.size, eye, look: [eye[0] + Math.cos(a) * Math.cos(e), eye[1] + Math.sin(a) * Math.cos(e), eye[2] + Math.sin(e)], fov: c.fov, cloud: 0, even: 1, airfile: o.air, suns: s.suns.flatMap(l => [l.az, l.el, l.teff, l.half, l.flux, l.seen === false ? 0 : 1]), ...(s.covers ? { covers: s.covers } : {}), ...(c.lens ? { lens: c.lens, focus: c.focus ?? 10 } : {}), ...(s.sky?.length ? { disc: s.sky.map(o.disc) as never } : {}), ...(s.decks ? { deck: s.decks as never } : {}), ...s.view } };
+  return { scene: sc, eye, view: { size: o.size, eye, look: [eye[0] + Math.cos(a) * Math.cos(e), eye[1] + Math.sin(a) * Math.cos(e), eye[2] + Math.sin(e)], fov: c.fov, cloud: 0, even: 1, airfile: o.air, suns: s.suns.flatMap(l => [l.az, l.el, l.teff, l.half, l.flux, l.seen === false ? 0 : 1]), ...(s.covers ? { covers: s.covers } : {}), ...(c.lens ? { lens: c.lens, focus: c.focus ?? 10 } : {}), ...(s.sky?.length ? { disc: s.sky.map(o.disc) as never } : {}), ...(s.decks ? { deck: s.decks as never } : {}), ...s.view } as Built['view'] };
 }

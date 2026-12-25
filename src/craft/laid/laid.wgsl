@@ -37,6 +37,7 @@ fn KIND_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let g = 2.0 * h.edge;
   let col = g * vec3f(2.0 * f32((h.part >> 3u) & 63u) / 63.0, 1.0, 2.0 * f32((h.part >> 9u) & 63u) / 63.0);
   let n = normalize(h.n);
+  if (m.kind >= 10u) { return stuff_matter(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u), m.kind, col, h.own, h.uv, h.p, n, fp); }
   let d = old_dress(m, col, h.own, h.uv, h.p, n, fp);
   return old_matter(m, d, m.emit * col * (h.own * select(1.0, old_alive(h.p, 0.7, fp), old_f(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u) + 3u) > 0.0)));
 }

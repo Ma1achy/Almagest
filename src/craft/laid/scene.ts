@@ -11,6 +11,7 @@ export interface LaidMesh { corners: number; triangles: number; p: ArrayLike<num
 /**
  * By the fields of living-ground/kit.ts, whose tracer's laws dress.wgsl has. Colours: shares at 610, 550 and 465 nm.
  * kind: 0 leaf, 2 ground and stone, 4 plain, 5 rock asked in space (refl and tran are its two kinds of bed, nv the bed thickness, m, bump the relief, moss green, lichen crusts, spot stains),
+ * 10 to 14 substances of other life, by the words of src/alien/stuff.ts and stuff.wgsl: dull, clear, metal under a film, cloud (never drawn as a surface), film;
  * 6 clear crystal (tran: loss per metre, spot: cloudy share), 7 melt glass (tran: its dust, nv: width of its plates, m, moss: how dusty), 8 soft tissue (nv: its size, m, vein 1 for stems, spot: how scaly).
  */
 export interface LaidMaterial { kind: number; refl: V3; /** Light let through. */ tran?: V3; rough?: number; f0?: number; /** 1 feather veins, 2 parallel, 3 fan, 4 petal. */ vein?: number; nv?: number; tex?: number; bump?: number; moss?: number; spot?: number; lichen?: number;
