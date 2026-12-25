@@ -18,7 +18,8 @@ import { type Spot, bell } from './site';
 import { Stems, grownFor } from './wood';
 
 /** The records themselves (`l-`): climate, water, soil and past, and who could reach the place. The hills far behind some of them were solved by planet-climate and are not there. */
-export const CAUSED: Readonly<Record<string, () => Placed>> = { mangrove: OLD.mangrove!, ...Object.fromEntries(Object.entries(OLD).map(([k, f]) => [`l-${k}`, f])) };
+/** `bog` is seen as in cinematic-light/shots.ts `moon-bog`. */
+export const CAUSED: Readonly<Record<string, () => Placed>> = { mangrove: OLD.mangrove!, bog: () => { const { open: _, ...r } = OLD.bog!(); return { ...r, high: 1.3, to: [66, -3], fov: 60.3 }; }, ...Object.fromEntries(Object.entries(OLD).map(([k, f]) => [`l-${k}`, f])) };
 
 const lerp = (a: V3, b: V3, t: number): V3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
 /** Extra room before the first look for kinds that stand as high as it, m. */

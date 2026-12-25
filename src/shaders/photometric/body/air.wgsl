@@ -7,6 +7,9 @@ struct AirData {
   depth: array<vec4f, 3072>,                   // 32 heights x 96
   later: array<vec4f, 384>,                    // 12 x 32
   sky: array<vec4f, 288>,                      // 6 x 48
+  mist: vec4f,                                 // bodies of mist in the list; seconds within the hour (mist.wgsl)
+  mists: array<vec4f, 384>,                    // 64, six rows each
+  water: array<vec4f, 3828>,                   // light in a sea, for an eye under it; its fourth number is 0 without one
 }
 @group(0) @binding(15) var<storage, read> air: AirData;
 
@@ -66,6 +69,7 @@ fn air_on(b: Ball, eye: vec3f, d: vec3f, start: f32, end: f32) -> Haze {
   let t0 = max(start, -along - sqrt(half2));
   let t1 = min(end, -along + sqrt(half2));
   if (t1 <= t0) { return o; }
+  mist_gather(b, eye, d, end, 0.5, vec4f(1.0));
   // In the air the steps grow with the distance; from outside they are even.
   let inside = length(eye) < top;
   var before = t0;
@@ -74,6 +78,7 @@ fn air_on(b: Ball, eye: vec3f, d: vec3f, start: f32, end: f32) -> Haze {
     let t = mix(t0, t1, select(x, x * x, inside));
     let dt = t - before;
     let p = side + d * (along + 0.5 * (t + before));
+    let last = before;
     before = t;
     let r = length(p);
     let h = r - b.radius;
@@ -96,6 +101,7 @@ fn air_on(b: Ball, eye: vec3f, d: vec3f, start: f32, end: f32) -> Haze {
     o.light += o.soft * source * select((1.0 - left) / max(soft, vec3f(1e-12)), vec3f(dt), soft * dt < vec3f(1e-4));
     o.soft *= left;
     o.sharp *= exp(-(g + m * air.dust.rgb) * dt);
+    if (mist_hits > 0u) { o = mist_met(o, last, t); }
   }
   return o;
 }

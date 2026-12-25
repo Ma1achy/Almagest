@@ -442,7 +442,7 @@ export class LandStore {
     list.forEach((name, n) => {
       const [r, green, b] = [0, 1, 2].map(c => inBand(bands, c, um => reflectance(name, um))) as [number, number, number], row = LandsRows.at.soils + n * SoilRows.rows;
       SoilRows.writeSome({ sent: { r, g: green, b, inertia: SUBSTANCES[name].rock ? ROCK : LOOSE } }, d, row);
-      d.set(suns.slice(0, SUNS).map(x => 1 - sentBack(name, x.temperatureK)), 4 * row + SoilRows.float('takes'));
+      d.set(suns.slice(0, SUNS).map(x => x.albedo === undefined ? 1 - sentBack(name, x.temperatureK) : 0), 4 * row + SoilRows.float('takes'));
     });
     PAINT_UM.forEach((_, k) => d.set([0, 1, 2].map(c => inBand(bands, c, um => paintIn(um)[k]!)), 4 * (LandsRows.at.paint + k)));
     const colours = JSON.stringify(bands) + (list.length > DRY.length ? list.length : ''), fresh = this.glowKey !== colours;
@@ -477,13 +477,13 @@ export class LandStore {
       under: { ...xyz(n), above: far - s.radiusM / 1e3 }, texel: { px: this.texelPx },
     }, d);
     const green = SourceRows.float('flux', 'g'), watts = LandBodyRows.float('watts');
-    suns.slice(0, SUNS).forEach((x, q) => { d[watts + 4 * q] = STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[q * SOURCE_FLOATS + green]!, 1e-30); });
+    suns.slice(0, SUNS).forEach((x, q) => { d[watts + 4 * q] = x.albedo !== undefined ? 0 : STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[q * SOURCE_FLOATS + green]!, 1e-30); });
     cellsOf(n, d.subarray(LandBodyRows.float('on'), HEAT_AT));
     // Heat moves with the suns' heights and distances only: the columns count from the first one.
-    const planet = s.land!.planet, key = heatKey(day, suns, planet), warmed = key !== g.heatKey;
+    const planet = s.land!.planet, stars = suns.filter(x => x.albedo === undefined), key = heatKey(day, stars, planet), warmed = key !== g.heatKey;
     if (warmed) {
       g.heatKey = key;
-      const heat = g.heat = HEATS.get(key, () => heatOf(day, suns, planet)), kinds = listOf(s.land!).length;
+      const heat = g.heat = HEATS.get(key, () => heatOf(day, stars, planet)), kinds = listOf(s.land!).length;
       for (let at = 0; at < ROWS * COLUMNS; at++) for (let n = 0; n < kinds; n++) d[HEAT_AT + at * SOILS + n] = heat[at * kinds + n]!;
     }
     this.device.queue.writeBuffer(this.data, 4 * (SHARED + g.row * BODY), d, 0, warmed ? BODY : HEAT_AT);

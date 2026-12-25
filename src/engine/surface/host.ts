@@ -4,7 +4,8 @@
  * and `layer` is the spheres' own.
  */
 import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera';
-import { AIR_FLOATS } from '../../photometric/body/air';
+import { AIR_BYTES, AIR_FLOATS } from '../../photometric/body/air';
+import { mistRows, mistsOf } from './mist';
 import { rayRows, rayThings } from './rays';
 import type { Bands, BodyFrame } from '../../photometric/body/frame';
 import { airFor, type BodyPass } from '../../photometric/body/pass';
@@ -24,6 +25,7 @@ import type { Things } from '../things';
 import { carriedWords } from '../light/carried';
 import { inLight, sunNow, SunView, type SunNow } from '../light/sun';
 import { SQUARES, TEXELS, inSquare, reaches } from '../light/view';
+import { SECOND } from '../../universe/clock';
 import { Closing, soon } from '../ahead';
 import { Chooser, Detail, NEAR_M, PART_CORNERS, cornersOf, each, levelKey, within, type Draw } from './draws';
 import { around, boxOf, cut, groundOf, headOf, worldOf, type Box } from './frame';
@@ -100,7 +102,7 @@ export class ItemHost {
     this.mirrors = false;
     this.on = wants && this.prepare(camera, flight, bands, solidAngle);
     if (!this.on) { this.sun.off(); this.sun.carry(null); }
-    if (!wants) { this.state.why = ''; this.settled(true); }
+    if (!wants) { this.body.mist(null); this.state.why = ''; this.settled(true); }
     return this.layer.light !== was;
   }
 
@@ -122,7 +124,9 @@ export class ItemHost {
     const now = new FramesNow(camera, flight, scene.time), focal = cameraFocalPx(camera);
     const fields = this.fieldsNow();
     const near = this.fill(scene, now);
-    const all = [...this.around(now)], picked = pick(all, camera, focal), far = farOnes(all, camera, focal), sun = this.sunLast = sunNow(scene, f, now, this.sunLast);
+    const all = [...this.around(now)];
+    this.layMist(scene, all, f, bands);
+    const picked = pick(all, camera, focal), far = farOnes(all, camera, focal), sun = this.sunLast = sunNow(scene, f, now, this.sunLast);
     // What stands beside the picture or behind the eye may still throw its shadow into it.
     const inPicture = new Set(picked.items), beside = sun ? all.filter(s => !inPicture.has(s) && !outOfRange(s) && SQUARES.some((w, k) => inSquare(inLight(s, sun, k), s.entry.reachM, w))).slice(0, MOST_ITEMS - picked.items.length) : [];
     Object.assign(this.state, { small: picked.small, over: picked.over });
@@ -259,16 +263,25 @@ export class ItemHost {
     this.points.upload(this.pipes!, { eyes: this.eyes, view: this.view, bodies: this.bodies, matter: this.matter, air: this.air!, pool: R.pool.buffer!, sun: this.sun, light: this.body.light, through: this.body.through, dist: this.body.dist, planes, join: (more, i) => d.createBindGroup({ layout: this.pipes!.layout.joinPoints, entries: [...this.joinEntries(i), ...more] }) });
   }
 
+  /** Falling water and cloud of things go into the air of the world they are on, for the spheres' march and for the light of things alike. */
+  private layMist(scene: BodyScene, all: readonly Seen[], f: BodyFrame, bands: Bands): void {
+    const air = this.body.airy(f, bands).row, there = (s: Seen) => Math.min(1, (this.clock - s.entry.came) / ARRIVE_S), list = air < 0 ? [] : mistsOf(all.filter(s => s.entry.kind.mist && worldOf(s, scene, f) === air));
+    this.mist = list.length ? mistRows(list, there, Number(scene.time % (3600n * SECOND)) / Number(SECOND)) : null;
+    this.body.mist(this.mist);
+  }
+  private mist: Float32Array<ArrayBuffer> | null = null; private misted = false;
   /** The air's tables as the spheres have them (body/pass.ts): that buffer is not lent out. */
   private writeAir(f: BodyFrame, bands: Bands, bandsKey: string): void {
     const d = this.device, { row, s, ground } = this.body.airy(f, bands), key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, ground]) + bandsKey : 'none';
-    this.air ??= d.createBuffer({ label: 'items, air', size: AIR_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.air ??= d.createBuffer({ label: 'items, air', size: AIR_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     if (key !== this.airOf) {
       // The spheres were written before, in the same picture: their tables are there. If ever not, the last ones stay until they are.
       const tables = s ? airFor(s, bands, [...ground], this.o.onReady) : new Float32Array(4);
       if (tables) { this.airOf = key; d.queue.writeBuffer(this.air, 0, tables); }
     }
     d.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
+    if (this.mist || this.misted) d.queue.writeBuffer(this.air, 4 * AIR_FLOATS, this.mist ?? new Float32Array(4));
+    this.misted = !!this.mist;
   }
 
   private bind(): void {

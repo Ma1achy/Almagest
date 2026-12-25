@@ -20,8 +20,8 @@ const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 const mul = (a: readonly number[], b: readonly number[]) => [a[3]! * b[0]! + a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]!, a[3]! * b[1]! - a[0]! * b[2]! + a[1]! * b[3]! + a[2]! * b[0]!,
   a[3]! * b[2]! + a[0]! * b[1]! - a[1]! * b[0]! + a[2]! * b[3]!, a[3]! * b[3]! - a[0]! * b[0]! - a[1]! * b[1]! - a[2]! * b[2]!] as unknown as Item<any>['place']['turn'];
 
-/** `airless`: the world loses its air. Returns the camera; the things are put into `things`. `lift`: m above the ground at the site. `s.site`: a place chosen by hand, [face, u, v] of the ground's cube; the sun then stands as the hour has it. `s.maker`: a place made by hand (src/ground) is laid there, turned as the sun asks. */
-export function onWorld(scene: BodyScene, kpcPerUnit: number, k: AnyKind, s: KindScene & { site?: [number, number, number]; maker?: Maker }, things: Pick<Things, 'put'>, world = 'world', lift = 0): Partial<CameraState> {
+/** `airless`: the world loses its air. Returns the camera; the things are put into `things`. `lift`: m above the ground at the site. `s.site`: a place chosen by hand, [face, u, v] of the ground's cube; the sun then stands as the hour has it. `s.maker`: a place made by hand (src/ground) is laid there, turned as the sun asks. `s.moon`: where in the sky the scene's moon is set, at the distance it has; for a night the sun's height is below zero. */
+export function onWorld(scene: BodyScene, kpcPerUnit: number, k: AnyKind, s: KindScene & { site?: [number, number, number]; maker?: Maker; moon?: { heightDeg: number; azimuthDeg: number } }, things: Pick<Things, 'put'>, world = 'world', lift = 0): Partial<CameraState> {
   let solid = systemFrames(scene).solid; const frames = flightFrames(kpcPerUnit, systemFrames(scene)), g0 = solid.find(x => x.ground.id === groundOf(scene, world))!, ball = scene.spheres.find(x => x.id === world)!, sun = scene.spheres[0]!;
   const to = unit(convertVector(unit(sun.position.map((x, i) => x - ball.position[i]!)), scene.frame, g0.ground)), side = unit(cross(Math.abs(to[2]) < .9 ? [0, 0, 1] : [1, 0, 0], to)), h = s.sun.heightDeg * Math.PI / 180;
   // The sun stands as high all round the place it is overhead: the flattest of 32 such sites, by the heights of a cross 16 m wide. On a living planet dry land, away from the ice.
@@ -34,6 +34,13 @@ export function onWorld(scene: BodyScene, kpcPerUnit: number, k: AnyKind, s: Kin
   if (s.maker) { const a = faceOf(up), at = s.site ?? [a.face, a.u, a.v]; ball.land = { ...ball.land!, place: { maker: s.maker, at, heading } }; solid = systemFrames(scene).solid; }
   const g = solid.find(x => x.ground.id === g0.ground.id)!, turn = standing(up, heading), foot = ball.radiusM + (g.height?.(up) ?? 0) + lift;
   const put = (v: readonly number[]): V3 => { const d = inFrame(turn, v as V3); return d.map((x, i) => x + up[i]! * foot) as V3; };
+  const moon = s.moon && scene.spheres.find(x => x.id === 'moon');
+  if (s.moon && moon) {
+    const e = s.moon.heightDeg * Math.PI / 180, a = s.moon.azimuthDeg * Math.PI / 180, way = unit(convertVector(inFrame(turn, [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)]), g.ground, scene.frame)), far = Math.hypot(...moon.position.map((x, i) => x - ball.position[i]!));
+    // From the eye, not from the middle of the world.
+    const eyeM = unit(convertVector(up, g.ground, scene.frame)).map(x => x * foot), b = way.reduce((q, x, i) => q + x * eyeM[i]!, 0), l = -b + Math.sqrt(b * b + far * far - foot * foot);
+    moon.position = ball.position.map((x, i) => x + eyeM[i]! + way[i]! * l) as V3;
+  }
   things.put({ frame: g.ground.id, level: 0, at: [0, 0, 0] }, k, s.items.map(i => ({ ...i, place: { frame: g.ground.id, offset: put(i.place.offset), turn: mul(turn, i.place.turn) } })));
   const eye = put(s.eye), back = unit(convertVector(eye.map((x, i) => x - put(s.to)[i]!) as V3, g.ground, frames.scene)), upS = unit(convertVector(up, g.ground, frames.scene)), right = unit(cross(back, upS)), at = { frame: g.ground, cell: [0, 0, 0] as V3, offset: eye };
   const flyPos = [...convert(at, frames.scene).offset] as V3;

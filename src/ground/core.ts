@@ -3,6 +3,8 @@
  * Both answer the same questions. This file only asks them.
  * Places are level pieces of land of their own, in metres: x and y along the ground from their middle, z up. Build: see core/Cargo.toml, then copy ground.wasm here.
  */
+import { wasmCore } from '../engine/wasm';
+
 /** The places it knows, in the order of core/src/door.rs, and how far each goes, m (`rings_on` in core/src/places2.rs). */
 /** Those of cloud/ground-close from number 4 of its door on. */
 const OTHERS = { titan: 4000, europa: 4000, io: 9000, 'river-bed': 300, shingle: 500, pavement: 3000, clay: 900, salt: 6000, karst: 700, honeycomb: 400, columns: 3000, tor: 900, glacier: 900, snow: 1200, obsidian: 320, slate: 280, cinder: 120, 'scree-middle': 260, 'kinds-a': 40, 'kinds-b': 40, minerals: 10 } as const;
@@ -27,11 +29,6 @@ export const classM = (l: number) => 8 * 0.5 ** l, EACH = 48;
 /** Bodies are made in four sizes, by width: over 1.2 m, 0.25 m, 5 cm, and finer (core/src/lay.rs). A kind has 12 numbers for each; so many of them are used. */
 export const VARIANTS = 12, USED = [6, 8, 12, 12] as const;
 
-/** Version of what makes a body: hash of ground.wasm. Work kept between visits goes by it; a test fails when the file changes and this does not. */
-export const GROUND_MAKER = '690e73469322';
-/** The same of valley.wasm. */
-export const VALLEY_MAKER = '0833d48a51f5';
-
 interface Core {
   memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number;
   about(maker: number): void; base(maker: number, n: number): void; ground(maker: number, n: number, sample: number): void;
@@ -39,43 +36,24 @@ interface Core {
   pieces(maker: number, l: number, x0: number, y0: number, x1: number, y1: number): void; skin(maker: number, shape: number, n: number, across: number): void;
   /** Of Mars and the Moon alone. */ cast?(maker: number, shape: number, cells: number): void;
   /** Of the wood alone. */ things?(): void; bunches?(what: number, shape: number): void; made?(what: number, number: number, level: number): void;
-  /** Of the valley alone. */ walls?(): void; wall?(k: number, s0: number, z0: number, ds: number, dz: number, ns: number, nz: number, sample: number): void;
+  /** Of the valley alone. */ walls?(): void; wall?(k: number, s0: number, z0: number, ds: number, dz: number, ns: number, nz: number, sample: number): void; tufts?(x0: number, y0: number, x1: number, y1: number, thin: number): void;
 }
-type File = 'ground' | 'valley';
-const fileOf = (m: Maker): File => m === 'valley' || m === 'beech wood' ? 'valley' : 'ground', url = (f: File) => f === 'valley' ? new URL('./valley.wasm', import.meta.url) : new URL('./ground.wasm', import.meta.url);
-const held: Record<File, { core?: Core; code?: ArrayBuffer; coming?: Promise<void> }> = { ground: {}, valley: {} };
-/** A page may not stand still for a file, a worker may (fauna/core.ts). */
-const waits = () => typeof document !== 'undefined';
+const CORES = {
+  ground: wasmCore<Core>('ground', () => new URL('./ground.wasm', import.meta.url), '690e73469322'),
+  valley: wasmCore<Core>('valley', () => new URL('./valley.wasm', import.meta.url), 'a52684474318'),
+};
+/** Versions of what makes a body. Work kept between visits goes by them. */
+export const GROUND_MAKER = CORES.ground.version, VALLEY_MAKER = CORES.valley.version;
+const coreOf = (m: Maker) => m === 'valley' || m === 'beech wood' ? CORES.valley : CORES.ground;
 /** Whether that maker can be asked now. On the page the first question sends for it. */
-export function groundHere(onHere: () => void = () => {}, m: Maker = 'mars'): boolean {
-  const f = fileOf(m), h = held[f];
-  if (h.code || !waits()) return true;
-  h.coming ??= fetch(url(f)).then(r => { if (!r.ok) throw new Error(`The maker of the ground did not come: ${r.status}`); return r.arrayBuffer(); }).then(b => { h.code = b; }, e => { h.coming = undefined; throw e; });
-  h.coming.then(onHere, (e: unknown) => console.error(e));
-  return false;
-}
+export const groundHere = (onHere: () => void = () => {}, m: Maker = 'mars'): boolean => coreOf(m).here(onHere);
 /** Until it is here. */
-export async function groundSoon(m: Maker = 'mars'): Promise<void> { if (!groundHere(undefined, m)) await held[fileOf(m)].coming; }
-function bytes(f: File): ArrayBuffer {
-  const h = held[f];
-  if (h.code) return h.code;
-  if (waits()) throw new Error('The maker of the ground is not here yet');
-  if (typeof XMLHttpRequest === 'undefined') {
-    const fs = (globalThis as unknown as { process: { getBuiltinModule(n: string): { readFileSync(u: URL): Uint8Array } } }).process.getBuiltinModule('fs'), b = fs.readFileSync(url(f));
-    return h.code = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
-  }
-  const ask = new XMLHttpRequest(); ask.open('GET', url(f), false); ask.responseType = 'arraybuffer'; ask.send();
-  if (ask.status !== 200) throw new Error(`The maker of the ground did not come: ${ask.status}`);
-  return h.code = ask.response as ArrayBuffer;
-}
-/** If it breaks its memory is not to be trusted: the next question starts a new one. */
-function asked(m: Maker, points: ArrayLike<number> | null, f: (c: Core) => void): ArrayBuffer {
-  const file = fileOf(m), h = held[file], c = h.core ?? new WebAssembly.Instance(new WebAssembly.Module(bytes(file)), {}).exports as unknown as Core; h.core = undefined;
+export const groundSoon = (m: Maker = 'mars'): Promise<void> => coreOf(m).soon();
+const asked = (m: Maker, points: ArrayLike<number> | null, f: (c: Core) => void): ArrayBuffer => coreOf(m).ask(c => {
   if (points) { const at = c.room(points.length); new Float32Array(c.memory.buffer, at, points.length).set(points); }
   f(c);
-  const at = c.at(), made = c.memory.buffer.slice(at, at + 4 * c.size()); h.core = c;
-  return made;
-}
+  const at = c.at(); return c.memory.buffer.slice(at, at + 4 * c.size());
+});
 /** Its number in its own file. */
 const of = (m: Maker) => m === 'valley' ? 0 : m === 'beech wood' ? 1 : m === 'wide mars' || m === 'wide moon' ? 2 + WIDE.indexOf(m) : m in OTHERS ? 4 + Object.keys(OTHERS).indexOf(m) : MAKERS.indexOf(m as Named), known = new Map<Maker, About>();
 export function aboutPlace(m: Maker): About {
@@ -95,7 +73,7 @@ export const handLaid = (m: Maker): Uint32Array => aboutPlace(m).hand ? new Uint
 export const skinOf = (m: Maker, shape: number, ways: ArrayLike<number>, across: number): Float32Array => new Float32Array(asked(m, ways, c => c.skin(of(m), shape, ways.length / 3, across)));
 /** The maker's own mesh of a shape, `cells` along its long axis; null: this maker has only bodies met along ways. */
 export function castOf(m: Maker, shape: number, cells: number): { corners: Float32Array; index: Uint32Array } | null {
-  if (fileOf(m) !== 'ground') return null;
+  if (coreOf(m) !== CORES.ground) return null;
   const b = asked(m, null, c => c.cast!(of(m), shape, cells)), [nv, nt] = new Uint32Array(b, 0, 2) as unknown as [number, number];
   return { corners: new Float32Array(b, 8, SKIN * nv), index: new Uint32Array(b, 8 + 4 * SKIN * nv, 3 * nt) };
 }
@@ -117,3 +95,11 @@ export const ROW = 16;
 export const woodThings = (): Float32Array => new Float32Array(asked('beech wood', null, c => c.things!()));
 export const woodBunches = (what: number, shape: number): Float32Array => new Float32Array(asked('beech wood', null, c => c.bunches!(what, shape)));
 export function woodMesh(what: number, number: number, level: number): { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> } { const w = new Uint32Array(asked('beech wood', null, c => c.made!(what, number, level))), n = w[0]!; return { index: w.slice(1, 1 + n), words: w.slice(1 + n) }; }
+/** A tuft of grass: its foot, m; radians about the upright; its height, m; 0 old straw to 1 new grass; its tone, about 1; a number of its own, 0 to 1. */
+export interface Tuft { x: number; y: number; z: number; turn: number; high: number; green: number; tone: number; own: number }
+/** The tufts whose foot is in the box, one in `thin` and larger for it. */
+export function tuftsIn(m: Maker, box: readonly [number, number, number, number], thin: number): Tuft[] {
+  if (m !== 'valley') return [];
+  const v = new Float32Array(asked(m, null, c => c.tufts!(...box, thin)));
+  return Array.from({ length: v.length / 8 }, (_, i) => { const o = 8 * i; return { x: v[o]!, y: v[o + 1]!, z: v[o + 2]!, turn: v[o + 3]!, high: v[o + 4]!, green: v[o + 5]!, tone: v[o + 6]!, own: v[o + 7]! }; });
+}

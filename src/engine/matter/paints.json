@@ -227,7 +227,14 @@
 {"id":"plant old willow leaf","refl":[0.1609,0.09361,0.03813],"tran":[0.1334,0.02644,0.002]},
 {"id":"plant turned willow leaf","refl":[0.266,0.1786,0.05718],"tran":[0.3672,0.1794,0.002]},
 {"id":"plant stone","refl":[0.165,0.155,0.14]},
-{"id":"plant skinpeg","refl":[0.105,0.085,0.062]}
+{"id":"plant skinpeg","refl":[0.105,0.085,0.062]},
+{"id":"plant isle vine","refl":[0.1583,0.2012,0.03576],"tran":[0.04293,0.09072,0.002]},
+{"id":"plant skinisle vinewood","refl":[0.105,0.082,0.056]},
+{"id":"plant skinisle root","refl":[0.125,0.092,0.062]},
+{"id":"plant hill tuft 0","refl":[0.215,0.165,0.082],"tran":[0.07525,0.05775,0.0287]},
+{"id":"plant hill tuft 1","refl":[0.1717,0.1427,0.06467],"tran":[0.09156,0.07609,0.03449]},
+{"id":"plant hill tuft 2","refl":[0.1283,0.1203,0.04733],"tran":[0.09197,0.08624,0.03392]},
+{"id":"plant hill tuft 3","refl":[0.085,0.098,0.03],"tran":[0.0765,0.0882,0.027]}
 ],"trees":[
 {"id":"oak","pigment":{"chl":46,"car":11,"ant":1,"brown":0.02},"red":0.12,"top":[0.2,0.175,0.14],"low":[0.0915,0.0777,0.0616],"odd":[0.25,0.25,0.2],"twig":[0.1703,0.1694,0.1127]},
 {"id":"birch","pigment":{"chl":33,"car":9,"ant":0,"brown":0.01},"top":[0.66,0.64,0.58],"low":[0.045,0.038,0.033],"odd":[0.6,0.5,0.4],"twig":[0.4545,0.4611,0.3783]},
@@ -331,7 +338,14 @@
 {"id":"lavender","pigment":{"chl":24,"car":10,"ant":0,"brown":0.02},"evergreen":true,"felt":0.4,"top":[0.245,0.215,0.18],"low":[0.1435,0.124,0.103],"odd":[0.32,0.31,0.27],"twig":[0.2151,0.214,0.1392],"tip":{"refl":[0.2,0.15,0.4],"tran":[0.1,0.075,0.2]}},
 {"id":"rosemary","pigment":{"chl":50,"car":10,"ant":0,"brown":0.02},"evergreen":true,"felt":0.15,"top":[0.245,0.215,0.18],"low":[0.1435,0.124,0.103],"odd":[0.32,0.31,0.27],"twig":[0.1953,0.1932,0.1365],"tip":{"refl":[0.3,0.31,0.55],"tran":[0.15,0.155,0.275]}},
 {"id":"sea-buckthorn","pigment":{"chl":30,"car":10,"ant":0,"brown":0.02},"felt":0.45,"top":[0.245,0.215,0.18],"low":[0.1435,0.124,0.103],"odd":[0.32,0.31,0.27],"twig":[0.2082,0.2076,0.1383],"tip":{"refl":[0.62,0.25,0.012],"tran":[0.155,0.0625,0.003]}},
-{"id":"laurel-understory","pigment":{"chl":66,"car":10,"ant":0,"brown":0.02},"evergreen":true,"top":[0.245,0.215,0.18],"low":[0.1435,0.124,0.103],"odd":[0.32,0.31,0.27],"twig":[0.19,0.186,0.1357]}
+{"id":"laurel-understory","pigment":{"chl":66,"car":10,"ant":0,"brown":0.02},"evergreen":true,"top":[0.245,0.215,0.18],"low":[0.1435,0.124,0.103],"odd":[0.32,0.31,0.27],"twig":[0.19,0.186,0.1357]},
+{"id":"holm-1","pigment":{"chl":39.65265258215368,"car":13.431965268682688,"ant":1.817342424299568,"brown":0.02,"body":0.95},"evergreen":true,"top":[0.3628,0.3112,0.2409],"low":[0.2054,0.1718,0.1296],"odd":[0.4536,0.3734,0.277],"twig":[0.2852,0.2703,0.1764]},
+{"id":"holm-2","pigment":{"chl":63.05896052252501,"car":13.036441344767809,"ant":1.8079552901908755,"brown":0.02,"body":0.95},"evergreen":true,"top":[0.3329,0.2984,0.2459],"low":[0.1884,0.1647,0.1323],"odd":[0.4161,0.358,0.2828],"twig":[0.2535,0.2488,0.1775]},
+{"id":"holm-3","pigment":{"chl":36.04866272583604,"car":9.338123966939747,"ant":0.6499276682734489,"brown":0.02,"body":0.95},"evergreen":true,"top":[0.2676,0.2319,0.1823],"low":[0.1515,0.128,0.09806],"odd":[0.3345,0.2783,0.2096],"twig":[0.2307,0.2298,0.1432],"tip":{"refl":[0.6,0.5,0.53],"tran":[0.33,0.25,0.28]}},
+{"id":"holm-4","pigment":{"chl":49.176908338442445,"car":9.413605530746281,"ant":0.24715494643896818,"brown":0.02,"body":0.95},"evergreen":true,"top":[0.3077,0.2675,0.2114],"low":[0.1741,0.1477,0.1137],"odd":[0.3846,0.3211,0.2431],"twig":[0.2448,0.2415,0.1586],"tip":{"refl":[0.42,0.36,0.28]}},
+{"id":"holm-5","pigment":{"chl":46.643504340201616,"car":11.287535237148404,"ant":1.1993786385282874,"brown":0.02,"body":0.6},"red":0.5757399807955682,"top":[0.3082,0.3119,0.2969],"low":[0.1745,0.1722,0.1597],"odd":[0.3853,0.3743,0.3414],"twig":[0.235,0.2509,0.2068]},
+{"id":"holm-6","pigment":{"chl":44.90953995566815,"car":9.048211770132184,"ant":1.6432303190231323,"brown":0.02,"body":0.95},"evergreen":true,"top":[0.1984,0.19,0.1701],"low":[0.1123,0.1049,0.0915],"odd":[0.2481,0.228,0.1956],"twig":[0.182,0.1948,0.1348]},
+{"id":"holm-giant","pigment":{"chl":39.65265258215368,"car":13.431965268682688,"ant":1.817342424299568,"brown":0.02,"body":0.95},"evergreen":true,"top":[0.185,0.155,0.125],"low":[0.0975,0.0801,0.0641],"odd":[0.235,0.215,0.18],"twig":[0.1785,0.1766,0.1069]}
 ],"plants":{
 "fescue":{"high":0.2026,"low":-0.005,"reach":0.26619,"tris":[54,108,210,700],"slots":[{"of":"plant grass","gone":"plant grass of fescue, tinted","autumn":"plant grass, autumn","autumnGone":"plant grass of fescue, tinted, autumn","name":"grass","rough":0.42,"thin":true,"tint":[1.269,1.017,0.7139],"area":0.0537,"high":0.0359},{"of":"plant straw","gone":"plant straw of fescue, tinted","name":"straw","rough":0.6,"thin":true,"tint":[1.261,1.016,0.7222],"area":0.0123,"high":0.0341}]},
 "lawn":{"high":0.09774,"low":-0.005,"reach":0.17993,"tris":[48,90,180,600],"slots":[{"of":"plant grass","gone":"plant grass of lawn, tinted","autumn":"plant grass, autumn","autumnGone":"plant grass of lawn, tinted, autumn","name":"grass","rough":0.42,"thin":true,"tint":[1.269,1.017,0.7137],"area":0.0326,"high":0.0151},{"of":"plant straw","gone":"plant straw of lawn, tinted","name":"straw","rough":0.6,"thin":true,"tint":[1.232,1.015,0.7527],"area":0.00251,"high":0.014}]},
@@ -461,5 +475,23 @@
 "fallen-willow":{"high":0.1989,"low":-0.2642,"reach":1.2894,"tris":[904,1800,3600,23400],"slots":[{"of":"plant dry leaf","name":"dry leaf","rough":0.8,"thin":true,"tint":null,"area":1.24,"high":0.0118},{"of":"plant old willow leaf","name":"old willow leaf","rough":0.45,"thin":true,"tint":null,"area":0.625,"high":0.0104},{"of":"plant turned willow leaf","name":"turned willow leaf","rough":0.45,"thin":true,"tint":null,"area":0.582,"high":0.0117}]},
 "stone":{"high":0.3881,"low":-0.3779,"reach":0.65336,"tris":[64,196,784,3136],"slots":[{"of":"plant stone","name":"stone","rough":0.85,"thin":false,"tint":null,"area":6.8,"high":0.00968}]},
 "peg":{"high":0.191,"low":-0.03196,"reach":0.19125,"tris":[44,44,44,77],"slots":[{"of":"plant skinpeg","name":"skinpeg","rough":0.85,"thin":false,"tint":null,"area":0.0192,"high":0.0342}]},
+"vine-2":{"high":0.01772,"low":-1.698,"reach":1.7665,"tris":[6,6,130,684],"slots":[{"of":"plant isle vine","name":"isle vine","rough":0.4,"thin":true,"tint":null,"area":0.582,"high":-0.375},{"of":"plant skinisle vinewood","name":"skinisle vinewood","rough":0.85,"thin":false,"tint":null,"area":0.435,"high":-0.4}]},
+"root-2":{"high":0.01866,"low":-1.595,"reach":1.7414,"tris":[216,216,216,6490],"slots":[{"of":"plant skinisle root","name":"skinisle root","rough":0.9,"thin":false,"tint":null,"area":0.964,"high":-0.545}]},
+"vine-4":{"high":0.01743,"low":-3.691,"reach":3.7644,"tris":[12,12,274,1838],"slots":[{"of":"plant isle vine","name":"isle vine","rough":0.4,"thin":true,"tint":null,"area":1.55,"high":-1.5},{"of":"plant skinisle vinewood","name":"skinisle vinewood","rough":0.85,"thin":false,"tint":null,"area":0.919,"high":-1.17}]},
+"root-4":{"high":0.03975,"low":-2.1,"reach":3.328,"tris":[192,192,192,4880],"slots":[{"of":"plant skinisle root","name":"skinisle root","rough":0.9,"thin":false,"tint":null,"area":3.64,"high":-0.656}]},
+"vine-7":{"high":0.01751,"low":-6.756,"reach":6.7862,"tris":[10,10,272,2990],"slots":[{"of":"plant isle vine","name":"isle vine","rough":0.4,"thin":true,"tint":null,"area":2.29,"high":-2.97},{"of":"plant skinisle vinewood","name":"skinisle vinewood","rough":0.85,"thin":false,"tint":null,"area":1.7,"high":-2.27}]},
+"root-7":{"high":2.27,"low":-3.278,"reach":6.4157,"tris":[180,180,180,5324],"slots":[{"of":"plant skinisle root","name":"skinisle root","rough":0.9,"thin":false,"tint":null,"area":8.91,"high":-0.179}]},
+"vine-12":{"high":0.01153,"low":-11.97,"reach":12.006,"tris":[52,52,908,908],"slots":[{"of":"plant isle vine","name":"isle vine","rough":0.4,"thin":true,"tint":null,"area":5.86,"high":-5.02},{"of":"plant skinisle vinewood","name":"skinisle vinewood","rough":0.85,"thin":false,"tint":null,"area":2.98,"high":-4.44}]},
+"root-12":{"high":1.712,"low":-8.068,"reach":10.586,"tris":[276,276,276,9210],"slots":[{"of":"plant skinisle root","name":"skinisle root","rough":0.9,"thin":false,"tint":null,"area":26.8,"high":-2.24}]},
+"vine-20":{"high":0.01266,"low":-21.76,"reach":21.804,"tris":[106,106,1608,1608],"slots":[{"of":"plant isle vine","name":"isle vine","rough":0.4,"thin":true,"tint":null,"area":10.4,"high":-8.55},{"of":"plant skinisle vinewood","name":"skinisle vinewood","rough":0.85,"thin":false,"tint":null,"area":5.79,"high":-7.87}]},
+"root-20":{"high":1.815,"low":-13.7,"reach":16.431,"tris":[294,294,294,7710],"slots":[{"of":"plant skinisle root","name":"skinisle root","rough":0.9,"thin":false,"tint":null,"area":65.4,"high":-2.28}]},
+"vine-34":{"high":0.01362,"low":-38.4,"reach":38.467,"tris":[234,234,4062,4062],"slots":[{"of":"plant isle vine","name":"isle vine","rough":0.4,"thin":true,"tint":null,"area":31.7,"high":-16.4},{"of":"plant skinisle vinewood","name":"skinisle vinewood","rough":0.85,"thin":false,"tint":null,"area":13,"high":-15.2}]},
+"root-34":{"high":1.798,"low":-28.21,"reach":31.518,"tris":[528,528,528,12760],"slots":[{"of":"plant skinisle root","name":"skinisle root","rough":0.9,"thin":false,"tint":null,"area":162,"high":-7.83}]},
+"vine-55":{"high":0.0119,"low":-63.96,"reach":64.049,"tris":[508,508,7892,7892],"slots":[{"of":"plant isle vine","name":"isle vine","rough":0.4,"thin":true,"tint":null,"area":58.8,"high":-28.2},{"of":"plant skinisle vinewood","name":"skinisle vinewood","rough":0.85,"thin":false,"tint":null,"area":29.2,"high":-25.5}]},
+"root-55":{"high":1.972,"low":-63.22,"reach":63.393,"tris":[864,864,864,14414],"slots":[{"of":"plant skinisle root","name":"skinisle root","rough":0.9,"thin":false,"tint":null,"area":321,"high":-12.8}]},
+"hill-tuft-0":{"high":0.1642,"low":0,"reach":0.25272,"tris":[36,72,230,460],"slots":[{"of":"plant hill tuft 0","name":"hill tuft 0","rough":0.6,"thin":true,"tint":null,"area":0.0602,"high":0.0325}]},
+"hill-tuft-1":{"high":0.1642,"low":0,"reach":0.25272,"tris":[36,72,230,460],"slots":[{"of":"plant hill tuft 1","name":"hill tuft 1","rough":0.6,"thin":true,"tint":null,"area":0.0602,"high":0.0325}]},
+"hill-tuft-2":{"high":0.1642,"low":0,"reach":0.25272,"tris":[36,72,230,460],"slots":[{"of":"plant hill tuft 2","name":"hill tuft 2","rough":0.6,"thin":true,"tint":null,"area":0.0602,"high":0.0325}]},
+"hill-tuft-3":{"high":0.1642,"low":0,"reach":0.25272,"tris":[36,72,230,460],"slots":[{"of":"plant hill tuft 3","name":"hill tuft 3","rough":0.6,"thin":true,"tint":null,"area":0.0602,"high":0.0325}]},
 "fireweed":{"high":1.101,"low":-0.001006,"reach":1.161,"tris":[714,2580,7038,19288],"slots":[{"of":"plant stalk","autumn":"plant stalk, autumn","name":"stalk","rough":0.5,"thin":true,"tint":null,"area":0.182,"high":0.387},{"of":"plant petalloosestrife","name":"petalloosestrife","rough":0.55,"thin":true,"tint":null,"area":0.138,"high":0.747},{"of":"plant grass","autumn":"plant grass, autumn","name":"grass","rough":0.42,"thin":true,"tint":null,"area":0.0591,"high":0.351}]}
 }}

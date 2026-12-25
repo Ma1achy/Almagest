@@ -3,6 +3,7 @@ import type { AnyKind } from '../engine/kind';
 import { beechWood } from './beech-wood/index';
 import { farWood } from './far-wood/index';
 import { fern } from './fern/index';
+import { floatingIsle } from './floating-isle/index';
 import { groundPieces } from './ground-pieces/index';
 import { herb } from './herb/index';
 import { laidBuilding } from './laid-building/index';
@@ -13,4 +14,4 @@ import { spaceStation } from './space-station/index';
 import { tree } from './tree/index';
 import { template } from './template/index';
 
-export const KINDS: readonly AnyKind[] = [template, looseStones, groundPieces, laidBuilding, tree, farWood, fern, spaceStation, spaceShip, herb, rockWall, beechWood];
+export const KINDS: readonly AnyKind[] = [template, looseStones, groundPieces, laidBuilding, tree, farWood, fern, spaceStation, spaceShip, herb, rockWall, beechWood, floatingIsle];

@@ -10,7 +10,7 @@ import { noise, smooth } from '../../flora/kit';
 import { livingPlace } from '../../flora/sites/all';
 import { sharedForms } from '../../flora/sites/wood';
 import { SPECIES, suits, type SpeciesId } from '../../flora/species';
-import { TREES } from '../../flora/trees/all';
+import { INVENTED, TREES } from '../../flora/trees/all';
 import { wetness } from '../../flora/wet';
 import { isLiving } from '../../ground/makers';
 import { faceOf } from '../../photometric/body/land/cube';
@@ -37,7 +37,7 @@ export const formsOf = (s: FarSet): FormKey[] => s.style === 'own' ? STANDS.map(
 export interface Standing { at: V3; up: V3; turn: number; form: FormKey; size: number; own: number; turned: number; bare: number; tallM: number; set: FarSet; far: number }
 
 /** The trees that a wood may be made of: those whose leaves sit on shoots. Palms, forked and ribbed ones need a crown of another make. */
-const WHOLE = Object.values(TREES).filter(S => (S.form === 'crown' || S.form === 'whorl') && !S.name.startsWith('dusk') && !S.name.startsWith('heavy')).map(S => S.name).sort();
+const WHOLE = Object.values(TREES).filter(S => (S.form === 'crown' || S.form === 'whorl') && !S.name.startsWith('dusk') && !S.name.startsWith('heavy') && !INVENTED.has(S.name)).map(S => S.name).sort();
 /** Trees and bushes of the living-places river, by their shares. */
 const RIVER: Readonly<Record<string, number>> = { willow: 0.45, alder: 0.35, ash: 0.2, elder: 0.15, hawthorn: 0.15 };
 const bell = (x: number) => Math.exp(-0.5 * x * x);

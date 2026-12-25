@@ -1,5 +1,6 @@
 /** The host's shaders: two that serve everybody, and three for each kind, made in the background when the kind is first near. */
-import airWgsl from '../../shaders/photometric/body/air.wgsl?raw';
+import airTablesWgsl from '../../shaders/photometric/body/air.wgsl?raw';
+import mistWgsl from '../../shaders/photometric/body/mist.wgsl?raw';
 import bodyLightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
 import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
 import { computePipeline, renderPipeline } from '../../photometric/gpu/pipelines';
@@ -26,6 +27,8 @@ import pointsJoinWgsl from './points-join.wgsl?raw';
 import pointsWgsl from './points.wgsl?raw';
 import seeWgsl from './see.wgsl?raw';
 
+/** The air with the mist in it. */
+const airWgsl = `${airTablesWgsl}\n${mistWgsl}`;
 const named = (k: AnyKind, text: string) => text.replace(/\bK_(pose|matter)\b/g, `${wgslName(k.id)}_$1`);
 const HEAD_WORDS = `const HEAD_WORDS = ${HEAD.words}u;`;
 /** A kind's text for corners alone: matter's table is named, and may not be read. */
