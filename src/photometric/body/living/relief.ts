@@ -81,7 +81,10 @@ export function livingSheet(w: Living, face: number, level: number, x0: number, 
       // Ground and water may rise from the lowest water near by as a mountainside does, and no steeper. The water of a river or lake that would stand over that is not there, and its bank ends in that side: two
       // waters of unlike level side by side, each with a bank of its own, made a wall between them.
       let cap = Infinity; const nR = reaches.length, nL = lakes.length;
-      for (let k = 0; k < nR; k++) { const e = reaches[k]!, v = add(b, scale(e.a, -1)), t = sat(dot(v, e.ab) / e.l2), W = half(e.qa + (e.qb - e.qa) * t); at_[3 * k] = t; at_[3 * k + 1] = len(add(v, scale(e.ab, -t))); at_[3 * k + 2] = W; cap = Math.min(cap, e.za + (e.zb - e.za) * t + 1.6 + SLOPE * Math.max(at_[3 * k + 1]! - W, 0)); }
+      // Back onto the sphere: the bends lift and sink the place too, and a river some 20 m wide was then hundreds of metres off, so that only its valley was left.
+      b = scale(unit(b), R);
+      // A reach runs over the ground, not straight through it: 77 km long, its middle would lie 118 m deep.
+      for (let k = 0; k < nR; k++) { const e = reaches[k]!, t = sat(dot(add(b, scale(e.a, -1)), e.ab) / e.l2), W = half(e.qa + (e.qb - e.qa) * t); at_[3 * k] = t; at_[3 * k + 1] = len(add(b, scale(unit(add(e.a, scale(e.ab, t))), -R))); at_[3 * k + 2] = W; cap = Math.min(cap, e.za + (e.zb - e.za) * t + 1.6 + SLOPE * Math.max(at_[3 * k + 1]! - W, 0)); }
       // The ragged edge is read at the place itself: at the bent one, bends and edge stretched one another and the shore leapt 400 m in a texel.
       for (let k = 0; k < nL; k++) { const e = lakes[k]!, far = len(add(b, scale(e.c, -1))), edge = e.r * (1 + 0.22 * noise(q[0] / e.r / 0.8, q[1] / e.r / 0.8, q[2] / e.r / 0.8, e.seed)), o = 3 * (nR + k); at_[o] = far; at_[o + 1] = edge; cap = Math.min(cap, e.z + 1.6 + SLOPE * Math.max(far - edge, 0)); }
       // Where two waters cover a place the lower one has it: nothing hangs over it.
