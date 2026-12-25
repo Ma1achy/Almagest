@@ -63,6 +63,10 @@ const CALM = 8;
 /** Exact march samples the estimate keeps; it is their maximum. */
 const MARCH_SAMPLES = 4;
 
+interface PassSet { readonly passes: ReadonlySet<string>; calm: number }
+/** What a submit belonged to when it was sent: a frame's end comes when later ones are on their way. */
+interface Expected { set: PassSet | null; sets: ReadonlyMap<string, PassSet>; split: boolean }
+
 /**
  * Submitted GPU work and its measured cost. Completion callbacks run in queue
  * order, so a submit's GPU time is at most the time from its own submission
@@ -111,16 +115,34 @@ export class GpuClock {
 
   /**
    * The passes of a frame around the march (tiles, raster, sky, telescope, film) go one to a submit: from the start, when nobody knows what
-   * they take, and again once a frame's own submit was over the budget. They share one after `CALM` frames in half of it.
+   * they take, and again once a frame's own submit was over the budget. They share one after `CALM` frames in half of it. That holds for
+   * these passes in this view: with another scene, size or set of passes nobody knows again (`expects`).
    */
   splitRest = true;
   private restMs = 0;
-  private calm = 0;
-  private frameDone(ms: number): void {
+  /** Sets of passes seen in this view, and their calm frames in a row. A view has its own map: what comes late from an earlier one counts there. */
+  private sets = new Map<string, PassSet>();
+  private view = '';
+  /** The set of the frame being recorded; null: it is another kind of frame, whose time says nothing of these. */
+  private set: PassSet | null = { passes: new Set(), calm: 0 };
+  /** What the next frame draws. `counts` false: its passes are not timed one by one, so nothing is learned from it. */
+  expects(view: string, passes: readonly string[], counts = true): void {
+    if (view !== this.view) { this.view = view; this.sets = new Map(); }
+    const key = passes.join();
+    let set = this.sets.get(key);
+    if (!set) this.sets.set(key, set = { passes: new Set(passes), calm: 0 });
+    // Fewer passes than were calm together are calm too.
+    this.splitRest = ![...this.sets.values()].some(s => s.calm >= CALM && passes.every(p => s.passes.has(p)));
+    this.set = counts ? set : null;
+  }
+  /** The next frame is one that is never cut: kept light, dark matter alone, a readback. */
+  apart(): void { this.set = null; }
+  private frameDone(ms: number, { set, sets, split }: Expected): void {
     const all = this.restMs + ms; this.restMs = 0;
-    if (!this.splitRest) { if (ms > SUBMIT_BUDGET_MS) { this.splitRest = true; this.calm = 0; } return; }
-    this.calm = all < .5 * SUBMIT_BUDGET_MS ? this.calm + 1 : 0;
-    if (this.calm >= CALM) this.splitRest = false;
+    if (!set) return;
+    if (!split) { if (ms > SUBMIT_BUDGET_MS) { for (const s of sets.values()) s.calm = 0; set.calm = 0; if (sets === this.sets) this.splitRest = true; } return; }
+    set.calm = all < .5 * SUBMIT_BUDGET_MS ? set.calm + 1 : 0;
+    if (set === this.set && set.calm >= CALM) this.splitRest = false;
   }
 
   /** Last measured GPU ms of a submit of this kind (0 before a measurement). */
@@ -145,26 +167,27 @@ export class GpuClock {
     const submitted = this.now();
     const estimate = Math.max(0, estimateMs);
     this.inFlightMs += estimate;
+    const expected = { set: this.set, sets: this.sets, split: this.splitRest };
     void done.then(() => {
       const t = this.now();
       const start = Math.max(submitted, this.lastDone);
       this.lastDone = t;
       this.inFlightMs = Math.max(0, this.inFlightMs - estimate);
-      if (!sound) return this.account(kind, submitted, start, t, estimate, marchPixels, band);
+      if (!sound) return this.account(kind, submitted, start, t, estimate, marchPixels, band, expected);
       return sound().then(ok => {
-        if (ok) return this.account(kind, submitted, start, t, estimate, marchPixels, band);
-        this.span = null; this.calm = 0;
+        if (ok) return this.account(kind, submitted, start, t, estimate, marchPixels, band, expected);
+        this.span = null; if (expected.split && expected.set) expected.set.calm = 0;
         if (kind === 'frame') this.restMs = 0;
       });
     }, () => { this.inFlightMs = Math.max(0, this.inFlightMs - estimate); });
   }
 
   /** What a submit that the device took says about costs. */
-  private account(kind: SubmitKind, submitted: number, start: number, t: number, estimate: number, marchPixels: number, band?: BandPart): void {
+  private account(kind: SubmitKind, submitted: number, start: number, t: number, estimate: number, marchPixels: number, band: BandPart | undefined, expected: Expected): void {
     if (kind === 'page') this.pageRays = this.learn(this.pageRays, 1, t - start, estimate);
     else if (kind === 'fill') this.brickMs = this.learn(this.brickMs, .01, t - start, estimate);
     else if (kind === 'rest') this.restMs += t - start;
-    else if (kind === 'frame') this.frameDone(t - start);
+    else if (kind === 'frame') this.frameDone(t - start, expected);
     // A mixed submit bounds a whole march by its whole time since
     // submission. One band's rows may cost less than the march's mean.
     if (kind !== 'march') return this.sample(kind, t - start, band ? 0 : marchPixels, t - submitted);

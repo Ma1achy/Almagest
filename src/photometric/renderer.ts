@@ -2732,7 +2732,7 @@ export class RenderResources {
     ctx.linearTarget = null;
     ctx.linearReadback = null;
     ctx.fixtureReadback = null;
-    ctx.guard = ctx.cut = ctx.between = undefined;
+    ctx.guard = ctx.cut = ctx.between = ctx.within = undefined;
     ctx.deferDust = false;
     return ctx;
   }
@@ -3059,8 +3059,9 @@ export class RenderResources {
     ctx.cut = cut;
     const guard = ctx.guard = pieces.noting(faults.guard((label, run) => lease.scope(label, run), send));
     // A careful frame sends each pass alone already, inside the pass's scope.
-    ctx.between = () => {
-      if (!clock.splitRest || faults.careful) return;
+    ctx.between = () => { if (!faults.careful) ctx.within!(); };
+    ctx.within = () => {
+      if (!clock.splitRest) return;
       const march = this.dustVolume.takeFrameMarch();
       cut('rest', clock.estimate('rest'), march.pixels, march.band);
     };
@@ -3078,9 +3079,12 @@ export class RenderResources {
     }
     ctx.displayTarget = targetView;
     ctx.lack = this.lack = { none: '' };
+    // Passes share a submit only where these, in this scene and size, are known to be short together.
+    const { scene: system } = this.body, view = [this.modelRebuilds, `${w}x${h}`, system?.frame.id, ...system?.spheres.map(s => s.id) ?? []].join('|');
+    const expects = (...passes: string[]) => clock.expects(view, [...passes, ...system ? [`bodies: ${this.body.parts}`] : [], ...obs.drawn ? [`drawn: ${obs.drawn.mode}`] : [], ...obs.darkMatter ? ['dark matter'] : [], ...obs.numbers ? ['numbers'] : []], !faults.careful);
     let tsMask = 0;
     // The stars that came are kept, all else waits, and the canvas is not touched: the picture before stays on it.
-    if (this.holding) tsMask = lodWarmupGraph.execute(enc, ctx);
+    if (this.holding) { expects(...lodWarmupGraph.plan(ctx)); tsMask = lodWarmupGraph.execute(enc, ctx); }
     else if (film) {
       ctx.runAutoExposure = false;
       // The spectral basis uses the device. Framing and shutter are
@@ -3090,6 +3094,7 @@ export class RenderResources {
         (key,value) => key.startsWith('film') && key !== 'filmDevice' ? undefined : value);
       const sceneChanged = this.dustVolume.accumulating || previousFilmScene !== sceneKey || !hierRes.weightsUnchanged || !sfStats.weightsUnchanged ||
           tasks.length || sfStats.splatsChanged || !!points || collectDebug || reference;
+      expects(...sceneChanged ? filmSceneGraph.plan(ctx) : [], 'film');
       if (sceneChanged) {
         tsMask = filmSceneGraph.execute(enc,ctx);
       }
@@ -3128,6 +3133,7 @@ export class RenderResources {
     } else if (supplements.length) {
       // Queue writes happen before submission. Encode the layer selector
       // between draws so each sees its own LUT and the same spawned stars.
+      expects(...lodWarmupGraph.plan(ctx), `filters: ${supplements.length}`, ...displayGraph.plan({ ...ctx, lodDispatches: [] }));
       tsMask = lodWarmupGraph.execute(enc, ctx);
       const selectLayer = (index: number) =>
         enc.copyBufferToBuffer(
@@ -3170,7 +3176,7 @@ export class RenderResources {
       }
       selectLayer(0);
       tsMask |= displayGraph.execute(enc, { ...ctx, lodDispatches: [] });
-    } else tsMask = displayGraph.execute(enc, ctx);
+    } else { expects(...displayGraph.plan(ctx)); tsMask = displayGraph.execute(enc, ctx); }
 
     const cpuStages: CpuStageTimingsMs = {
       hierarchyMs: tAfterHier - tCpu0,
@@ -3433,6 +3439,7 @@ export class RenderResources {
     const kept = viewNow && picture!.wants(viewNow, whole) ? picture!.copy(this.device, enc, shown!, this.gamut, viewNow, whole) : null;
 
     this.inFlightGpuFrames++;
+    if (!this.pieces) this.dustVolume.clock.apart();
     const { queue } = this.device, sound = this.frameSound(this.lease!), send = () => queue.submit([enc.finish()]);
     const pieces = this.pieces as FramePieces | null;
     if (pieces) pieces.send(send); else send();
@@ -3516,7 +3523,7 @@ export class RenderResources {
    */
   private shortFrame(): GPUCommandEncoder {
     const device = this.device!, { enc, send } = splitEncoder(device, commands => device.queue.submit([commands])), ctx = this.frameCtx;
-    ctx.cut = ctx.between = undefined;
+    ctx.cut = ctx.between = ctx.within = undefined;
     ctx.lack = this.lack = { none: '' };
     ctx.guard = this.owner.faults.guard((label, run) => this.lease!.scope(label, run), send);
     return enc;
@@ -4168,6 +4175,7 @@ export class RenderResources {
       if (lack.none) throw new Error(`No measurement: pass '${lack.none}' is left out after an error`);
       dev.queue.submit([enc.finish()]);
       freeRetired(dev);
+      clock.apart();
       clock.track(dev.queue.onSubmittedWorkDone(), 'frame', clock.estimate('frame'), group.pixels, group.band);
     } catch (error) {
       readBuf.destroy();
