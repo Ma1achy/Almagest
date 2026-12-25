@@ -3,10 +3,14 @@
  * what they want: warmth, light under the trees, and wetness from the rain and the nearness of water. The law of sowing is living-ground/place.ts `floor`.
  */
 import { kind, type Cell, type Item, type PieceGroup, type PlaceContext, type Quat } from '../../engine/kind';
+import { isLiving } from '../../ground/makers';
+import { livingPlace } from '../../flora/sites/places';
+import { BANDS } from '../../flora/sites/floor';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
 import { LEAF_M, substance } from '../../engine/matter/substances';
+import { madeCell, madeShare } from '../../engine/made-land';
 import { cellMiddle, inCell } from '../../engine/place';
-import { inFrame, standing } from '../../engine/stand';
+import { inFrame, standing, turnTo } from '../../engine/stand';
 import floraWgsl from '../../flora/flora.wgsl?raw';
 import { FAR, FORMS } from '../../flora/herbs/slots';
 import { APART, RIVER, SALT, WANTS } from '../../flora/herbs/wants';
@@ -23,6 +27,8 @@ export interface Herb { at: V3; turn: Quat; size: number; form: number; own: num
 const NEAR = { cellM: 6, reachM: 16 }, WIDE = { cellM: 24, reachM: 60 }, BLOCKS = 3, MOST = 14;
 /** The outer band has fewer plants, each this much larger: as much ground covered. */
 const WIDER = 2.1;
+/** The sowing of a place made by hand has bands of its own: the layers from this one on. */
+const MADE = 2, MADE_CELL = [4, 10, 24] as const;
 const bell = (x: number) => Math.exp(-0.5 * x * x);
 const row = (id: string, rough: number, thin: boolean): MaterialRow => ({ ...materialRow({ sub: [substance(id), NONE, NONE, NONE], rough }), ...thin && { thickM: LEAF_M } });
 const slots = new Map<PlantId, Record<string, MaterialRow>>();
@@ -54,6 +60,8 @@ const NAMES = Object.keys(WANTS).filter(id => id in PLANT && !APART.has(id)).sor
 function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell): Iterable<Item<Bed, Herb>> {
   const body = ctx.body;
   if (!body || ctx.settings.amount <= 0) return;
+  if (cell.layer! >= MADE) { yield* sown(ctx, cell, cell.layer! - MADE); return; }
+  const made = madeShare(body);
   const R = body.radiusM, wide = cell.layer === 1, side = wide ? WIDE.cellM : NEAR.cellM, middle = cellMiddle(cell, R).dir, here = (dir: V3) => ({ body: body.id, dir, radiusM: R }), high = (dir: V3) => ctx.fields.at('land.height', here(dir));
   const year = ctx.fields.at('climate', here(middle)), kelvin = year.reduce((a, m) => a + m.kelvin, 0) / year.length, rain = year.reduce((a, m) => a + m.rainMm, 0) / year.length, C = kelvin - 273.15;
   if (C < -9) return;
@@ -73,7 +81,9 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
       // One to a square of a lattice, in an order that leaves no row half filled.
       const a = q * 4096 + k, s = count < g * g ? Math.floor((k + ctx.chance(a, 0)) * g * g / count) : k, u = (s % g + ctx.chance(a, 1)) / g, v = (Math.floor(s / g) + ctx.chance(a, 2)) / g;
       if (v >= 1) continue;
-      const dir = inCell(cell, u, v); let z = high(dir); const up = water === null ? 1e9 : z - water;
+      const dir = inCell(cell, u, v);
+      if (made(dir) >= 0.5) continue;
+      let z = high(dir); const up = water === null ? 1e9 : z - water;
       const lily = id === 'water-lily';
       if (lily ? up > -0.12 || up < -1.3 : up < -0.7 || (up < -0.02 && W.wet[0] < 0.97)) continue;
       const fit = fits(id, C, wetness(kelvin, rain, up), light), lumps = smooth(-0.25, 0.4, by(dir, W.patch, 6000 + q) + 0.5 * by(dir, W.patch / 3.1, 7000 + q));
@@ -87,6 +97,24 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
   }
 }
 
+/** The own plants of a place made by hand, where its maker puts them (flora/sites/floor.ts). */
+function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell, band: number): Iterable<Item<Bed, Herb>> {
+  const body = ctx.body!, made = madeCell(body, cell);
+  if (!made || !isLiving(made.place.maker)) return;
+  const place = livingPlace(made.place.maker), share = madeShare(body), { from, to } = BANDS[band]!;
+  for (const [q, id] of place.herbs.entries()) {
+    const blocks: Herb[][] = Array.from({ length: BLOCKS * BLOCKS }, () => []);
+    for (const s of place.plants(q, band, ...made.box, ctx.settings.amount)) {
+      const p = made.there(s.x, s.y, s.z), at = made.uv(p);
+      if (!at) continue;
+      if (Math.hypot(s.x, s.y) > made.wholeM) { const l = Math.hypot(...p), dir = p.map(x => x / l) as unknown as V3; if (share(dir) < 0.5) continue; const k = (body.radiusM + ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM })) / l; p.forEach((x, i) => { (p as unknown as number[])[i] = x * k; }); }
+      blocks[Math.floor(at[1] * BLOCKS) * BLOCKS + Math.floor(at[0] * BLOCKS)]!.push({ at: made.own(p), turn: turnTo(s.up, s.turn), size: s.size, form: s.form % FORMS, own: s.own });
+    }
+    const item = bed(q, id as PlantId, { frame: cell.frame, offset: [...made.origin], turn: made.turn }, blocks, to, from);
+    if (item) yield item;
+  }
+}
+
 /** Off by, m, from far to near: chosen like the fern's, not measured. */
 const OFF = [0.04, 0.015, 0.006, 0.0025, 0.0007];
 export const herb = kind({
@@ -96,7 +124,7 @@ export const herb = kind({
     amount: { default: 0, range: [0, 2], help: 'Small plants where they can grow, times what the place would bear.' },
     river: { default: 0, range: [0, 1], help: 'Share of the river bank\'s own company: reeds, iris, loosestrife.' },
   },
-  place: { layers: [NEAR, WIDE], items: sow },
+  place: { layers: [NEAR, WIDE, ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to }))], items: sow },
   reachM: item => item.data.reachM,
   levels: OFF.map((lengthM, l) => ({ error: () => ({ lengthM, light: 0.01 }), bytes: (b: Bed) => l ? FORMS * 90 * PLANT[b.plant].tris[l - 1]! : 0, ...l ? { needs: { job: `mesh${l}` } } : { corners: 24 } })),
   row: { fixed: { seen: 'f32', begins: 'f32', high: 'f32', across: 'f32', flower: 'u32', a: 'material', b: 'material', c: 'material', d: 'material', a2: 'material', b2: 'material', c2: 'material', d2: 'material' } },

@@ -1,5 +1,5 @@
 /** A few grown trees of each species, shared by all that stand anywhere: skeleton, and its shoots in bunches that lie close together. Growing one takes some 0.3 s: workers only. */
-import { type ShootAt, type Skel, type Species, grow, leafArea, wood } from '../../flora/grow';
+import { type Place, type ShootAt, type Skel, type Species, grow, leafArea, wood } from '../../flora/grow';
 import { GOLD, Mesh, Rand, type V3, dot, mad, sat, unit } from '../../flora/kit';
 import { type Shoot, drawShoot, shoot } from '../../flora/leaf';
 import { type Put, bunches, corners, triangles } from '../../flora/pack';
@@ -13,7 +13,8 @@ import type { Made } from '../../engine/kind';
 /** How the tree stood: share of its age, and 0 in the open to 1 in a closed wood. */
 export const STANDS = [{ age: 1, crowd: 0.15 }, { age: 0.85, crowd: 0.55 }, { age: 0.6, crowd: 0.55 }, { age: 0.35, crowd: 0.4 }] as const;
 /** Which tree: everything its shape depends on. `g`: gravity over the Earth's, in tenths. */
-export interface FormKey { species: string; stand: number; g: number }
+export interface FormKey { species: string; stand: number; g: number; /** Grown so, and not as one of STANDS; `stand` then only tells the bark of one from the next. */ as?: Place }
+export const nameOf = (k: FormKey): string => JSON.stringify([k.species, k.stand, k.g, ...k.as ? [k.as] : []]);
 /** Shoots in a bunch at the fine levels. */
 export const EACH = 64;
 const WOOD = 0, LEAF = 1, TIP = 2, VARIANTS = 4;
@@ -24,12 +25,12 @@ const tipOf = (S: Species) => (S.shoot as { extra?: { size: number } }).extra;
 
 export interface Bunch { at: V3; reachM: number }
 export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunch[]; /** Radius round the foot that holds all of it, m. */ reachM: number; shoots: Shoot[]; /** For each of `puts`: how open it lies, and the clearest way out. */ sky: { open: number; out: V3 }[] }
-const held = new Map<string, Form>();
+const held = new Map<string, Form>(), HELD = 24;
 export function formOf(k: FormKey): Form {
-  const name = JSON.stringify([k.species, k.stand, k.g]), had = held.get(name);
-  if (had) return had;
-  const S = speciesOf(k.species), stand = STANDS[k.stand]!, K = grow(S, { ...stand, seed: 17 + 31 * k.stand, g: k.g / 10 }), made = { S, K, shoots: Array.from({ length: VARIANTS }, (_, i) => shoot(S.shoot, S.leaf, 31 * i + 7)), ...gather(S, K) }, sky = openings(made), f: Form = { ...made, sky, puts: made.puts.map((p, i) => p && { ...p, lit: litBy(sky[i]!.open) }) };
-  held.set(name, f);
+  const name = nameOf(k), had = held.get(name);
+  if (had) { held.delete(name); held.set(name, had); return had; }
+  const S = speciesOf(k.species), K = grow(S, k.as ? { ...k.as, g: k.g / 10 } : { ...STANDS[k.stand]!, seed: 17 + 31 * k.stand, g: k.g / 10 }), made = { S, K, shoots: Array.from({ length: VARIANTS }, (_, i) => shoot(S.shoot, S.leaf, 31 * i + 7)), ...gather(S, K) }, sky = openings(made), f: Form = { ...made, sky, puts: made.puts.map((p, i) => p && { ...p, lit: litBy(sky[i]!.open) }) };
+  held.set(name, f); if (held.size > HELD) held.delete(held.keys().next().value!);
   return f;
 }
 
@@ -102,7 +103,8 @@ export function crown(k: FormKey, level: number): Made {
   const f = formOf(k), area = leafArea(f.S), { sky } = f, weight = f.puts.map((p, i) => p ? area * p.size ** 2 * Math.min(1, SEEN[level - 1]! * sky[i]!.open) : 0), all = weight.reduce((a, b) => a + b, 0);
   const n = FAR[level - 1]!, side = Math.sqrt(all / n), spread = 0.5 * f.S.shoot.len, R = new Rand(71 + k.stand), puts: Put[] = [];
   // Evenly along the bunches, which lie by place: every part of the crown gets its share.
-  for (let i = 0, j = 0, sum = weight[0]!; i < n; i++) {
+  if (!(all > 0)) for (let i = 0; i < n; i++) puts.push({ at: [0, 0, 1], along: [0, 0, 1], up: [1, 0, 0], size: 0, tone: 0.5, lit: 0.5, variant: 0 });   // dead: no leaves
+  else for (let i = 0, j = 0, sum = weight[0]!; i < n; i++) {
     const to = (i + R.u()) / n * all;
     while (sum < to && j < weight.length - 1) sum += weight[++j]!;
     const p = f.puts[j]!, { open, out } = sky[j]!, x = unit(mad(out, R.dir(), 0.9)), way = R.dir(), z = unit(mad(way, x, -dot(way, x)));

@@ -5,13 +5,11 @@
 import { kind, type PieceGroup, type Quat } from '../../engine/kind';
 import { substance } from '../../engine/matter/substances';
 import type { V3 } from '../../engine/matter/types';
-import { worldFor } from '../../engine/fields/near';
-import { cellMiddle, inCell } from '../../engine/place';
-import { inFrame, standing } from '../../engine/stand';
+import { madeCell } from '../../engine/made-land';
 import { ballMesh, packNormal } from '../../engine/surface/ball';
 import { mat3ToQuat } from '../../core/camera';
 import { EACH, GROUND_MAKER, MAKERS, PIECE, SKIN, USED, VARIANTS, aboutPlace, classM, piecesIn, skinOf, type Maker } from '../../ground/core';
-import { faceOf } from '../../photometric/body/land/cube';
+import { isLiving } from '../../ground/makers';
 import wgsl from './pieces.wgsl?raw';
 
 /** `size`: 0 to 3, of the bodies (ground/core.ts USED). `seenM`: how far from the eye pieces of this patch are drawn. */
@@ -70,26 +68,17 @@ export const groundPieces = kind({
   place: {
     layers: CLASSES.map(l => ({ cellM: CELL * classM(l), reachM: SEEN * classM(l) })),
     *items(ctx, cell) {
-      const body = ctx.body, place = body?.land?.place, l = CLASSES[cell.layer ?? 0]!, d = classM(l);
-      if (!body || !place) return;
-      const { lie, level: zero } = worldFor(body.land!, body.radiusM).placed!, R = body.radiusM, middle = cellMiddle(cell, R), on = (v: V3) => [dot(v, lie.x) * R, dot(v, lie.y) * R] as const, [mx, my] = on(middle.dir);
-      if (dot(middle.dir, lie.mid) <= 0 || Math.hypot(mx, my) > 0.8 * lie.reachM + middle.reachM) return;
-      const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => on(inCell(cell, u!, v!))), xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
-      const w = piecesIn(place.maker, l, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]), f = new Float32Array(w.buffer);
-      // All patches have the axes of the place itself: over its few kilometres the ground turns by a thousandth.
-      const turn = standing(lie.mid, place.heading), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const;
-      const there = (x: number, y: number, z: number): V3 => { const up = Math.sqrt(1 - (x * x + y * y) / (R * R)), k = R + zero + z; return [0, 1, 2].map(i => (lie.mid[i]! * up + lie.x[i]! * x / R + lie.y[i]! * y / R) * k) as unknown as V3; }, origin = there(mx, my, 0);
-      const n = 2 ** cell.level, blocks: Lump[][][] = USED.map(() => Array.from({ length: BLOCKS * BLOCKS }, () => []));
+      const l = CLASSES[cell.layer ?? 0]!, d = classM(l), made = ctx.body && madeCell(ctx.body, cell), maker = made?.place.maker;
+      if (!made || !maker || isLiving(maker)) return;
+      const w = piecesIn(maker, l, made.box), f = new Float32Array(w.buffer), blocks: Lump[][][] = USED.map(() => Array.from({ length: BLOCKS * BLOCKS }, () => []));
       for (let o = 0; o < w.length; o += PIECE) {
         const [x, y, z] = [f[o]!, f[o + 1]!, f[o + 2]!];
-        if (Math.hypot(x, y) > 0.8 * lie.reachM) continue;
-        const p = there(x, y, z), a = faceOf([...p]), u = (a.u + 1) / 2 * n - cell.at[1], v = (a.v + 1) / 2 * n - cell.at[2];
-        if (a.face !== cell.at[0] || u < 0 || u >= 1 || v < 0 || v >= 1) continue;
-        const q = minus(p, origin);
-        blocks[sizeOf(w[o + 13]!)]![Math.floor(v * BLOCKS) * BLOCKS + Math.floor(u * BLOCKS)]!.push(lumpOf(place.maker, w, f, o, [dot(q, axes[0]), dot(q, axes[1]), dot(q, axes[2])]));
+        if (Math.hypot(x, y) > made.wholeM) continue;
+        const p = made.there(x, y, z), at = made.uv(p);
+        if (at) blocks[sizeOf(w[o + 13]!)]![Math.floor(at[1] * BLOCKS) * BLOCKS + Math.floor(at[0] * BLOCKS)]!.push(lumpOf(maker, w, f, o, made.own(p)));
       }
-      const { dust, dustSent } = aboutPlace(place.maker);
-      for (let size = 0; size < blocks.length; size++) { const item = patch(size, { frame: cell.frame, offset: [...origin], turn }, { maker: place.maker, size, widthM: d, seenM: SEEN * d, dust: [...dustSent, dust] }, blocks[size]!); if (item) yield item; }
+      const { dust, dustSent } = aboutPlace(maker);
+      for (let size = 0; size < blocks.length; size++) { const item = patch(size, { frame: cell.frame, offset: [...made.origin] as [number, number, number], turn: made.turn }, { maker, size, widthM: d, seenM: SEEN * d, dust: [...dustSent, dust] }, blocks[size]!); if (item) yield item; }
     },
   },
   reachM: item => item.data.reachM,

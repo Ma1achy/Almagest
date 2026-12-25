@@ -2,6 +2,7 @@
 import { kind, type Item, type PieceGroup, type Quat } from '../../engine/kind';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
 import { LEAF_M, substance } from '../../engine/matter/substances';
+import { madeShare } from '../../engine/made-land';
 import { cellMiddle, inCell } from '../../engine/place';
 import { inFrame, standing } from '../../engine/stand';
 import floraWgsl from '../../flora/flora.wgsl?raw';
@@ -39,7 +40,7 @@ export const fern = kind({
     *items(ctx, cell) {
       const body = ctx.body;
       if (!body) return;
-      const middle = cellMiddle(cell, body.radiusM).dir, height = (dir: V3) => ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }), here = { body: body.id, dir: middle, radiusM: body.radiusM };
+      const made = madeShare(body), middle = cellMiddle(cell, body.radiusM).dir, height = (dir: V3) => ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }), here = { body: body.id, dir: middle, radiusM: body.radiusM };
       // They keep to the shade of trees, and stand thinly in the open.
       const fit = suits(NICHE, ctx.fields.at('climate', here)) * ctx.settings.amount * (0.15 + 0.85 * smooth(1, 0.55, ctx.fields.at('cover', here).light));
       if (fit < 0.02) return;
@@ -51,6 +52,7 @@ export const fern = kind({
         const k = j * n + i, u = (i + ctx.chance(k, 1)) / n, v = (j + ctx.chance(k, 2)) / n;
         if (ctx.chance(k, 0) >= fit * Math.min(1, Math.max(0, 3 * lumps(u, v) - 1.3))) continue;
         const dir = inCell(cell, u, v);
+        if (made(dir) >= 0.5) continue;
         if (ctx.fields.at('water.level', { body: body.id, dir, radiusM: body.radiusM }) !== null) continue;
         const r = body.radiusM + height(dir) - 0.02, d: V3 = [dir[0] * r - origin[0], dir[1] * r - origin[1], dir[2] * r - origin[2]], a = Math.PI * ctx.chance(k, 3);
         blocks[Math.floor(j / side) * BLOCKS + Math.floor(i / side)]!.push({ at: axes.map(x => d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) as unknown as V3, turn: [0, 0, Math.sin(a), Math.cos(a)], size: 0.6 + 0.6 * ctx.chance(k, 4), form: Math.floor(FERNS * ctx.chance(k, 5)), own: ctx.chance(k, 6) });

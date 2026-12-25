@@ -6,14 +6,17 @@ import { kind, type Item, type Made, type PieceGroup } from '../../engine/kind';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
 import type { OwnerOf } from '../../engine/fields/index';
 import { LEAF_M, substance } from '../../engine/matter/substances';
+import { madeCell, madeShare } from '../../engine/made-land';
 import { inCell } from '../../engine/place';
 import { standing } from '../../engine/stand';
+import { livingPlace } from '../../flora/sites/places';
+import { isLiving } from '../../ground/makers';
 import { noise, smooth } from '../../flora/kit';
 import floraWgsl from '../../flora/flora.wgsl?raw';
 import { SPECIES, suits, type SpeciesId } from '../../flora/species';
 import { TREES, tipPaint } from '../../flora/trees/all';
 import { wetness } from '../../flora/wet';
-import { STANDS, crown, formOf, leaves, timber, type FormKey } from './form';
+import { STANDS, crown, formOf, leaves, nameOf, timber, type FormKey } from './form';
 import treeWgsl from './tree.wgsl?raw';
 
 /** `size`: over the grown form's; `own`: 0 to 1. `crown`: of the form, its radius and the heights where it begins and ends; `thickM`: half the trunk; for the farthest level. */
@@ -24,6 +27,8 @@ const WOOD = 0, LEAVES = 1, CROWN = 2;
 
 /** Farthest a tree is drawn, m, and the room one has in a closed wood, m. */
 const REACH = 450, ROOM = 13, CELL = 130;
+/** Trees of a made place are numbered from here on, past the lattice's. */
+const LATTICE = 1000;
 /** Where a cell asks for water: rivers are narrow. */
 const ROUND = Array.from({ length: 81 }, (_, i) => [(i % 9 + 0.5) / 9, (Math.floor(i / 9) + 0.5) / 9] as const);
 const of = (id: string, rough: number): MaterialRow => materialRow({ sub: [substance(id), NONE, NONE, NONE], rough });
@@ -50,11 +55,13 @@ function sortAt(sorts: string, at: (m: number, seed: number) => number, kelvin: 
 }
 
 /** What all trees of one form have in common, once a thread: a message between threads then carries it once too. */
-const shared = new Map<string, { pieces: Part[]; groups: PieceGroup[] }>();
-function partsOf(key: FormKey): { pieces: Part[]; groups: PieceGroup[] } {
-  const name = JSON.stringify([key.species, key.stand, key.g]), had = shared.get(name);
+interface Common { form: FormKey; pieces: Part[]; groups: PieceGroup[]; reachM: number; crown: V3; thickM: number }
+const shared = new Map<string, Common>();
+function partsOf(key: FormKey): Common {
+  const name = nameOf(key), had = shared.get(name);
   if (had) return had;
-  const f = formOf(key), all = { at: [0, 0, 0] as const, reachM: f.reachM * 1.02, count: 1 }, made = {
+  const f = formOf(key), all = { at: [0, 0, 0] as const, reachM: f.reachM * 1.02, count: 1 }, made: Common = {
+    form: key, reachM: f.reachM, crown: f.bunches.length ? [f.K.R, f.K.base, f.K.H] : [0, 0.95 * f.K.H, f.K.H], thickM: f.K.D / 2,
     pieces: [{ number: 0 }, ...f.bunches.map((_, number) => ({ number })), { number: 0 }],
     groups: [{ ...all, mesh: WOOD }, ...f.bunches.map(b => ({ count: 1, at: b.at, reachM: b.reachM * 1.02, mesh: LEAVES })), { ...all, mesh: CROWN }],
   };
@@ -62,8 +69,8 @@ function partsOf(key: FormKey): { pieces: Part[]; groups: PieceGroup[] } {
   return made;
 }
 export function treeAt(n: number, place: Item<Tree>['place'], form: FormKey, size: number, own: number): Item<Tree, Part> {
-  const { K, reachM } = formOf(form);
-  return { n, place, data: { form, size, own, reachM: reachM * size * 1.02, seenM: REACH, crown: [K.R, K.base, K.H], thickM: K.D / 2 }, ...partsOf(form), size };
+  const { form: same, pieces, groups, reachM, crown, thickM } = partsOf(form);
+  return { n, place, data: { form: same, size, own, reachM: reachM * size * 1.02, seenM: REACH, crown, thickM }, pieces, groups, size };
 }
 
 /** The species that suits a year best, and how well. */
@@ -87,11 +94,23 @@ export const tree = kind({
     *items(ctx, cell) {
       const body = ctx.body;
       if (!body) return;
+      // A place made by hand has its own trees, each grown as its maker says.
+      const made = madeCell(body, cell), madeShareAt = madeShare(body);
+      if (made && isLiving(made.place.maker)) {
+        let k = LATTICE;
+        for (const t of livingPlace(made.place.maker).trees(...made.box)) {
+          const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), dir = p.map(x => x / l) as unknown as V3;
+          if (!made.uv(p) || madeShareAt(dir) < 0.5) continue;
+          const r = Math.hypot(t.x, t.y) > made.wholeM ? body.radiusM + ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }) - 0.05 : l, own = (t.stem.id >>> 7 & 255) / 255;
+          yield treeAt(k++, { frame: cell.frame, offset: [dir[0] * r, dir[1] * r, dir[2] * r], turn: standing(dir, made.place.heading + t.turn) }, { species: t.stem.S.name, stand: t.variant, g: 10, as: t.E }, t.size, own);
+        }
+      }
       // A lattice with room for one tree a cell of a closed wood.
       let water: number | null | undefined;
       const n = Math.max(1, Math.round(CELL / ROOM)), g = Math.max(1, Math.round(body.gravity / 9.81 * 10));
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const k = j * n + i, dir = inCell(cell, (i + 0.15 + 0.7 * ctx.chance(k, 1)) / n, (j + 0.15 + 0.7 * ctx.chance(k, 2)) / n), here = { body: body.id, dir, radiusM: body.radiusM }, { share } = ctx.fields.at('cover', here);
+        if (made && madeShareAt(dir) >= 0.5) continue;
         if (ctx.chance(k, 0) >= share * ctx.settings.amount || ctx.fields.at('water.level', here) !== null) continue;
         let species: string = best(ctx.fields.at('climate', here)).id;
         if (ctx.settings.sorts !== 'oak') {
