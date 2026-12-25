@@ -20,6 +20,14 @@ fn cloud_over(p: vec3f, l: vec3f, k: u32) -> vec2f {
   let slant = living.veil.g * cloud_depth(p);
   return vec2f(exp(-min(0.5 * slant, 60.0)), 1.0 / (1.0 + 0.11 * slant * mu));
 }
+// Where the march gives a ray up (planet/cloud-march.wgsl: 5.5 / Q2). Its planes hold what is left as halves, which end near a depth of 17: a ray that kept
+// nothing is at least this deep. Bands that cloud hardly weakens need that depth; the disc of a sun, a million times brighter than the cloud, needs its nothing.
+const CLOUD_ENDS = 34.6;
+// What passes the cloud in each band, from what the planes hold.
+fn cloud_veil(kept: f32) -> vec3f {
+  let depth = mix(CLOUD_ENDS, -log(clamp(kept, 6e-8, 1.0)), smoothstep(6e-8, 2e-6, kept));
+  return exp(-depth * living.veil.rgb);
+}
 // The clouds that water mirrors: their light, what passes them, and how far they are. In the picture they are the ones that are drawn; beside it the map's
 // mean, lit as it is over there and not as it is here: a dark cloud over the eye does not darken the whole sky.
 struct Mirrored { light: vec3f, veil: vec3f, place: f32 }
@@ -49,7 +57,7 @@ fn cloud_mirror(b: Ball, p: vec3f, r: vec3f, spread: f32, f: Fall) -> Mirrored {
         let much = max(1.0 - one.a, 0.0);
         place += much * vec2f(cloud_place(textureLoad(t_cloud_place, vec2u(at * across), 0).x), 1.0);
       }
-      o.veil = pow(vec3f(clamp(v.a, 1e-5, 1.0)), living.veil.rgb);
+      o.veil = cloud_veil(v.a);
       if (place.y > 1e-4) { o.place = place.x / place.y; o.light = v.rgb * cloud_suns(b, p + r * o.place) * (1.0 - o.veil) / max(1.0 - v.a, 1e-4) * living.spent.rgb; }
     }
   }
