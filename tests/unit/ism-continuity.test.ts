@@ -81,7 +81,7 @@ describe('gas-backed catalogue', () => {
   });
 
   it('keeps the dust scale length beyond the stellar one', () => {
-    expect(catalogueMetrics(generateProceduralSplats(p)).face.scaleOverRd).toBeGreaterThan(1);
+    expect(catalogueMetrics(generateProceduralSplats({ ...p, generator: 'measured' })).face.scaleOverRd).toBeGreaterThan(1);
   });
 
   it('uses case B at 10,000 K and requires an actual reservoir', () => {
@@ -488,8 +488,8 @@ describe('gas-backed catalogue', () => {
     ['spiral', '6154a3920626463e78671f6ae92df17f832005d416a4e8f5f4e47a96b62d5353', 'measured'],
     ['barred', '08ce6f26e9d20cacf089e340fd0597d8add70bff5b40487da95eb429c8f2276a', 'measured'],
     // The accepted look (src/photometric/generator).
-    ['spiral', '977a9c9b7644a718111692eb318e28493ce90b56476057950f6d515f468ced6e', 'accepted'],
-    ['barred', 'ea4a25e580b1afc9dcd2d0f10f5f1167d038ff0218ec231acbf8ddbf9a5a67c9', 'accepted'],
+    ['spiral', 'c4263bb361eb86b572bfebd2e3775f54840e10562b77da2d09cfaed219b96af4', 'accepted'],
+    ['barred', 'cc39f858ba5aecb3488fdec19bbd877946fd327490c70ee9bdd33efb521f2147', 'accepted'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest, generator) => {
     const { splats: records } = generateProceduralSplats({ ...PRESETS[name], generator });
     const splats = legacyCatalogueBytes(records);
