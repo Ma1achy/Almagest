@@ -22,7 +22,7 @@ export const VARIANTS = 12, USED = [6, 8, 12, 12] as const;
 /** Version of what makes a body: hash of ground.wasm. Work kept between visits goes by it; a test fails when the file changes and this does not. */
 export const GROUND_MAKER = '444d3b88c50e';
 /** The same of valley.wasm. */
-export const VALLEY_MAKER = 'fb2644990284';
+export const VALLEY_MAKER = '1758dd5068c7';
 
 interface Core {
   memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number;
