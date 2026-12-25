@@ -92,7 +92,7 @@ describe('N galaxies, one system: GalaxySpec progenitors placed by deformation m
     ['spiral', '03d1970771f681c1e1061a410643d4e926fff79ae0582e36316ee4abb5cd76cf'],
     ['barred', '1329cd258b8b7a360e69c468f2e0d9f6cf67fd8e073aff2a5a220ff802c8c2fc'],
   ] as const)('preserves isolated %s splats byte for byte', (preset, hash) => {
-    const { splats: records } = generateProceduralSplats({ ...PRESETS[preset], seed: 7319, nFgStars: 2 });
+    const { splats: records } = generateProceduralSplats({ ...PRESETS[preset], generator: 'measured', seed: 7319, nFgStars: 2 });
     const splats = legacyCatalogueBytes(records);
     // Reconstruct the original wire image, including the pre-J4 layout conversion.
     const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);

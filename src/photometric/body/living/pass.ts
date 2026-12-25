@@ -41,7 +41,7 @@ export class LivingPass implements PartLayer {
 
   write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { camera: CameraState; frames: FlightFrames; seconds?: number }, { tables, key: airKey, ground }: AirNow): boolean {
     const { camera, frames } = from, air = () => tables, s = this.store, ball = s.ball, p = ball?.planet, was = this.showing;
-    this.showing = false;
+    this.showing = false; let looked = false;
     if (ball && p && s.globe && wet(p) && p.clouds !== 'off' && ball.air) {
       const solid = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${ball.id}`)!.ground, k = solid.unitPc / PC_PER_KM, eye = convert(cameraPlace(camera, frames), solid).offset.map(x => x * k) as V3, far = Math.hypot(...eye), axes = viewAxes(camera, frames, solid);
       const star = f.order[f.sourceRow[0]!]!, to = convertVector(star.position.map((x, i) => x - ball.position[i]!) as V3, scene.frame, solid), l = Math.hypot(...to), minus = (v: V3) => v.map(x => -x) as V3;
@@ -55,7 +55,9 @@ export class LivingPass implements PartLayer {
     if (was !== this.showing || this.drawn !== this.clouds.passes) { this.bgs = []; this.drawn = this.clouds.passes; }
     s.write(scene, camera, frames, f, bands, this.showing, ball && p && s.globe && wet(p) && p.waves !== 'off' ? this.waves.update(p, s.globe, ball, scene, camera, frames) : null);
     if (this.waves.changed) { this.waves.changed = false; this.sea = undefined; }
-    Object.assign(globalThis, { __livingReady: !(this.waits = !(!this.waves.building && (!ball || !s.waiting && !(this.showing || p && wet(p) && p.clouds !== 'off' && ball.air) || !this.clouds.settling))), __livingSeen: this.clouds.seen && !this.waves.building });
+    // Its map, its waves, or clouds that are looked at: a planet of a few pixels has none, and those of the planet before do not count for it.
+    this.waits = this.waves.building || !!ball && (s.waiting || looked && this.clouds.settling);
+    Object.assign(globalThis, { __livingReady: !this.waits, __livingSeen: this.clouds.seen && !this.waves.building });
     return this.sized(camera.width, camera.height);
   }
   private drawn: unknown = null;

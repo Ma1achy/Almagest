@@ -52,7 +52,7 @@ export class LivingWaves {
       SeaRender.create(this.device, { 'sea-fft': code('sea-fft.wgsl'), 'sea-mips': code('sea-mips.wgsl'), 'sea-patch': code('sea-patch.wgsl'), 'sea-foam': '', 'sea-mesh': '', 'sea-light': '' }, plan, sky, 1, 1, 3, true).then(r => {
         if (this.gone || this.key !== key) { r.destroy(); return; }
         this.render = r; this.changed = true; this.windOf = ''; this.last = NaN; this.again();
-      }, e => { this.failed = true; console.error('The waves cannot be drawn.', e); });
+      }, e => { this.failed = true; console.error('The waves cannot be drawn.', e); this.again(); });
     }
     if (!this.render || this.failed) return null;
     // The plane touches the sea at the nearest point of a lattice, so waves keep their places, and the same place always has the same ones.
