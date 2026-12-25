@@ -1,11 +1,14 @@
 /** A place of cloud/ground-close put into a world's pages: the maker is asked, whole; nothing of it is worked out again here. */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it } from 'vitest';
-import { aboutPlace, baseAt, classM, EACH, GROUND, groundAt, PIECE, piecesIn, SKIN, skinOf } from '../../src/ground/core';
+import { aboutPlace, baseAt, classM, EACH, GROUND, GROUND_MAKER, groundAt, PIECE, piecesIn, SKIN, skinOf } from '../../src/ground/core';
 import { groundOfCell, fieldsWith } from '../../src/engine/fields/near';
 import { cellLevel, placeContext, settingsOf } from '../../src/engine/place';
 import type { AnyKind } from '../../src/engine/kind';
 import { inFrame } from '../../src/engine/stand';
-import { groundPieces, CLASSES } from '../../src/kinds/ground-pieces/index';
+import { ballMesh } from '../../src/engine/surface/ball';
+import { groundPieces, CLASSES, lumpOf } from '../../src/kinds/ground-pieces/index';
 import { looseStones } from '../../src/kinds/loose-stones/index';
 import { CELLS, STORE, faceOf, direction, nodeAt, texelM } from '../../src/photometric/body/land/cube';
 import { makePage, type Page } from '../../src/photometric/body/land/page';
@@ -79,3 +82,17 @@ it('puts every piece of the maker down once, where the maker has it, and no loos
   for (let o = 0; o < w.length; o += PIECE) if ([-0.01, 0, 0.01].some(a => [-0.01, 0, 0.01].some(b => seen.has(`${(f[o]! + a).toFixed(2)},${(f[o + 1]! + b).toFixed(2)}`)))) found++;
   expect(found / (w.length / PIECE)).toBeGreaterThan(0.97);
 }, 100000);
+it('says which maker made what is kept between visits', () => {
+  const made = createHash('sha256').update(readFileSync(new URL('../../src/ground/ground.wasm', import.meta.url))).digest('hex').slice(0, 12);
+  expect(GROUND_MAKER, 'ground.wasm has changed: write this into GROUND_MAKER (src/ground/core.ts)').toBe(made);
+  expect(Object.values(groundPieces.jobs!).every(j => j.keep?.startsWith(GROUND_MAKER))).toBe(true); expect(new Set(Object.values(groundPieces.jobs!).map(j => j.keep)).size).toBe(3);
+});
+it('has a rough body of the right shape with every piece, before any is made', () => {
+  const ball = ballMesh(2).points;
+  for (const id of [0, 48 + 14, 96 + 30]) {
+    const w = piecesIn('mars', 3, [-60, -60, 60, 60]); let o = 0; while (o < w.length && Math.floor(w[o + 13]! / EACH) !== Math.floor(id / EACH)) o += PIECE;
+    const s = lumpOf('mars', w, new Float32Array(w.buffer), o, [0, 0, 0]), own = skinOf('mars', w[o + 13]!, ball.flat(), 0.05); let off = 0;
+    ball.forEach((_, i) => { off += Math.abs((s.rough[i >> 2]! >>> 8 * (i & 3) & 255) / 255 * 0.8 - Math.hypot(own[i * SKIN]!, own[i * SKIN + 1]!, own[i * SKIN + 2]!)) / 42; });
+    expect(off).toBeLessThan(0.02);
+  }
+});
