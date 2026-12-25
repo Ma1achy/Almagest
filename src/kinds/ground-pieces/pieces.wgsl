@@ -10,10 +10,17 @@ fn ground_pieces_pose(it: Head, piece: u32, v: u32) -> Vertex {
   var n: vec3f;
   var c: vec4f;
   if (it.level == 0u) {
-    // An egg of its axes until its body is made.
-    let d = ball_corner(v, 2u);
-    p = d * one.half * 1.06;
-    n = normalize(d / one.half);
+    // Its flat faces, as rough as they come with the piece, until a finer body is made.
+    var far = array<u32, 11>(one.far0, one.far1, one.far2, one.far3, one.far4, one.far5, one.far6, one.far7, one.far8, one.far9, one.far10);
+    var q: array<vec3f, 3>;
+    let first = v - v % 3u;
+    for (var k = 0u; k < 3u; k++) {
+      let at = ROUGH_AT[first + k];
+      q[k] = normalize(ball_corner(first + k, 2u) * one.half) * (f32((far[at >> 2u] >> (8u * (at & 3u))) & 255u) / 255.0 * ROUGH_FAR);
+    }
+    p = q[v % 3u] * 1.04;
+    n = cross(q[1] - q[0], q[2] - q[0]);
+    n = normalize(n * select(-1.0, 1.0, dot(n, q[0]) > 0.0));
     c = unpack4x8unorm(one.sent);
   } else {
     let o = it.made + (shape * GROUND_POINTS[it.level - 1u] + v) * 5u;

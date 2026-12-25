@@ -14,7 +14,7 @@ The maker of `cloud/ground-close` (its document: `photoreal/docs/objects/ground-
 - Light: the engine's sun, air and shadow, not the maker's sky, bounces and light inside ice. Airless soil has the ground's one law, not the maker's (Hapke), so the Moon will lack its bright spot opposite the sun.
 - A body is a length in each direction from its middle: deep pits and overhangs are filled.
 - Bodies and paint are as fine as 24 triangles along an edge of the ball. A stone that fills the picture will look soft.
-- Until a body is made (seconds, once for each size) a piece is an egg.
+- Every piece comes with a rough body of 80 flat faces. The finer ones (up to half a minute for a size) are made once in a worker and kept in the browser between visits.
 - Glints are not drawn.
 
 Only `mars` and `moon` have a number in `door.rs`. The other places need water, plants, or blocks set by hand.

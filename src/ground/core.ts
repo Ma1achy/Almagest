@@ -18,6 +18,9 @@ export const classM = (l: number) => 8 * 0.5 ** l, EACH = 48;
 /** Bodies are made in four sizes, by width: over 1.2 m, 0.25 m, 5 cm, and finer (core/src/lay.rs). A kind has 12 numbers for each; so many of them are used. */
 export const VARIANTS = 12, USED = [6, 8, 12, 12] as const;
 
+/** Version of what makes a body: hash of ground.wasm. Work kept between visits goes by it; a test fails when the file changes and this does not. */
+export const GROUND_MAKER = '444d3b88c50e';
+
 interface Core {
   memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number;
   about(maker: number): void; base(maker: number, n: number): void; ground(maker: number, n: number, sample: number): void;
