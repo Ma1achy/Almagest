@@ -34,9 +34,9 @@ describe('white balance', () => {
     // Sunlit ground, cloud, dusk and full daylight, 8 stops and up.
     expect(starlit([8, 12, 20, 27, 40], true)).toEqual([0, 0, 0, 0, 0]);
     const c = [.31830987, .1, 12.75].map(Math.fround);
-    expect(balanced(c, 0, lookUniform(LOOKS.gallery, 500, 1, whiteFor(view('gallery'))))).toEqual(c);
+    expect(balanced(c, 0, lookUniform(LOOKS.gallery, 500, 1, whiteFor({ ...view('gallery'), whiteBalance: 'starlight' })))).toEqual(c);
     const before = lookUniform(LOOKS.gallery, 500, 1).slice(0, 20);
-    expect(lookUniform(LOOKS.gallery, 500, 1, whiteFor(view('gallery'))).slice(0, 20)).toEqual(before);
+    expect(lookUniform(LOOKS.gallery, 500, 1, whiteFor({ ...view('gallery'), whiteBalance: 'starlight' })).slice(0, 20)).toEqual(before);
   });
 
   it('goes from starlight to sunlight without a step on the way down to a world', () => {
@@ -66,7 +66,9 @@ describe('white balance', () => {
   });
 
   it('belongs to the ideal camera and its looks only', () => {
-    for (const o of [view(), view('gallery'), view('signature')]) expect(whiteFor(o)).toMatchObject({ to: STARLIGHT, auto: true });
+    expect(whiteFor(view())).toMatchObject({ to: STARLIGHT, auto: true });
+    // A look keeps the white it was accepted with, unless another is asked for.
+    for (const id of ['gallery', 'signature'] as const) { expect(whiteFor(view(id))).toBeUndefined(); expect(whiteFor({ ...view(id), whiteBalance: 'starlight' })).toMatchObject({ to: STARLIGHT, auto: false }); }
     expect(whiteFor({ ...view('signature'), whiteBalance: 'sunlight' })).toBeUndefined();
     expect(whiteFor({ ...view('gallery'), whiteBalance: 'kelvin', whiteKelvin: 6500 })).toMatchObject({ to: 6500, auto: false });
     expect(whiteFor({ ...view(), filmDevice: 'portra' })).toBeUndefined();

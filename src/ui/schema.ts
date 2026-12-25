@@ -493,7 +493,7 @@ export function createSchema(session: RendererSession, actions: {
     read:()=>obs.meteringMode??'matrix',
     options: {Matrix: 'matrix', 'Centre weighted': 'centre', Spot: 'spot', 'Highlight weighted': 'highlight'}});
   const balances = () => !!whiteFor({ ...obs, whiteBalance: 'kelvin', whiteKelvin: 1700 });
-  o('whiteBalance', 'White balance', {help: 'The light shown as white.', visibleWhen: balances, read: () => obs.whiteBalance ?? 'auto',
+  o('whiteBalance', 'White balance', {help: 'The light shown as white. Auto follows the light in the frame; a look keeps its own white.', visibleWhen: balances, read: () => obs.whiteBalance ?? 'auto',
     options: {Auto: 'auto', Sunlight: 'sunlight', 'Starlight (4400 K)': 'starlight', Temperature: 'kelvin'}});
   o('whiteKelvin', 'White at', {help: 'Colour temperature shown as white.', visibleWhen: () => balances() && obs.whiteBalance === 'kelvin', range: [2000, 12000, 50], unit: 'K',
     read: () => obs.whiteKelvin ?? SUNLIGHT});
