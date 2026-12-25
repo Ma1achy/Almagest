@@ -607,7 +607,8 @@ fn pupil(p: vec2i, f: f32) -> vec3f {
 }
 
 fn hash(v: vec3u) -> vec3u {
-  var h = v*1664525u+1013904223u;
+  // A constant each: with one for all, places where two numbers of the key agree (x = y) kept a zero through every round, a line in the grain.
+  var h = v*1664525u+vec3u(1013904223u,2654435769u,1779033703u);
   h = (h^h.yzx)*2246822519u;
   h = (h^(h>>vec3u(16)))*3266489917u;
   return h^(h>>vec3u(16));

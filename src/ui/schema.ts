@@ -24,6 +24,8 @@ import { CENTRE_UM, DEFAULT_BAND_SIGMA } from '../photometric/physics/spectrum/p
 import type { ChannelChoice } from '../session/renderer-session';
 import { regimeLabelForWavelength } from '../session/defaults';
 import { viewpoints } from './viewpoints';
+import { CHANGES_DISC, keepPlaces } from '../photometric/physics/gas/place-disc';
+import { ELEMENT_NAMES, NUMBERS, NUMBER_ELEMENTS } from '../photometric/observe/numbers';
 
 export type Value = string | number | boolean;
 type Scope = 'params' | 'obs' | 'camera' | 'debug';
@@ -100,6 +102,7 @@ export function createSchema(session: RendererSession, actions: {
             session.setParams({pitchDeg: Number(value)});
             return;
           }
+          if (scope === 'params' && CHANGES_DISC.includes(id)) keepPlaces(params);
           Reflect.set(target, id, value);
           if (scope === 'params') {
             if (id === 'arms' && Number(value) > 6) params.unrestricted = true;
@@ -168,6 +171,7 @@ export function createSchema(session: RendererSession, actions: {
   p('liveEddies', 'Eddies by speed and density', {help: 'Dense walls, which the light crosses slowly, are torn further than thin sides.'});
   p('gatheredClouds', 'Clouds gathered from the disc', {help: 'Star-forming clouds are drawn together from the gas around them. Off, smooth clouds are added instead.'});
   o('enableDust', 'Dust extinction');
+  o('dustShafts', 'Shafts of light in the dust', {range: [0, 32, 1], read: () => obs.dustShafts ?? 0, help: 'The brightest star-forming regions, this many, light the dust round them past the dust in between. Bounds the cost; 0 is off.'});
   p('softHaloEdge', 'Thin dust fades out', {help: 'The thin dust around the disc fades towards its outer edge. Off, it ends at a sharp rim.'});
   p('dust', 'Dust optical depth', {range: [0, 1.6, .02]});
   p('knots', 'Star formation', {range: fraction});
@@ -548,6 +552,25 @@ export function createSchema(session: RendererSession, actions: {
   o('darkMatterExposure', 'Exposure follows distance', {...dark, read: () => !!obs.darkMatterExposure, help: 'Longer from afar, shorter from inside. Turn off to set the exposure yourself.'});
   o('darkMatterLegend', 'Scale on the picture', {...dark, read: () => obs.darkMatterLegend !== false});
 
+  // What the fields hold, in place of the light (observe/numbers.ts).
+  section = 'Numbers';
+  const shows = (...ids: string[]) => ({visibleWhen: () => !!obs.numbers && (!ids.length || ids.includes(obs.numbers))});
+  const ofGas = ['gas', 'element', 'abundance', 'metallicity', 'density', 'temperature', 'dust', 'mass'];
+  o('numbers', 'Show', {read: () => obs.numbers ?? 'light', write: v => { obs.numbers = v === 'light' ? undefined : v as typeof obs.numbers; obs.numbersLow = obs.numbersHigh = undefined; },
+    options: {'The light': 'light', ...Object.fromEntries(Object.entries(NUMBERS).map(([id, q]) => [q.label, id])), 'Three at once': 'mix'},
+    help: 'Sums along each line of sight of what the model holds, in units. The scale never follows the camera.'});
+  o('numbersElement', 'Element', {...shows('element', 'abundance'), read: () => obs.numbersElement ?? (obs.numbers === 'element' ? 'H' : 'O'),
+    options: Object.fromEntries(NUMBER_ELEMENTS.map(e => [ELEMENT_NAMES[e], e]))});
+  o('numbersForm', 'Atoms', {...shows('element', 'abundance'), read: () => obs.numbersForm ?? 'all', options: {All: 'all', 'In the gas': 'gas', 'In dust grains': 'dust'}});
+  o('numbersPhase', 'Only this gas', {...shows(...ofGas), read: () => obs.numbersPhase ?? 'all',
+    options: {All: 'all', Molecular: 'molecular', Atomic: 'atomic', 'Cold atomic': 'cold', 'Warm atomic': 'warm'}});
+  o('numbersRamp', 'Colours', {visibleWhen: () => !!obs.numbers && obs.numbers !== 'mix', read: () => obs.numbersRamp ?? 'embers',
+    options: {Embers: 'embers', Sea: 'sea', Violet: 'violet', Grey: 'grey', Rainbow: 'rainbow', 'Two-sided': 'two-sided'}});
+  o('numbersLight', 'Light under it', {...shows(), range: [0, 1, .01], read: () => obs.numbersLight ?? 0});
+  o('numbersDetail', 'Pixels a ray', {...shows(), tier: 'advanced', range: [1, 8, 1], read: () => obs.numbersDetail ?? 2, help: 'Bounds the cost: 2 takes a quarter of the rays of 1.'});
+  o('numbersLegend', 'Scale on the picture', {...shows(), read: () => obs.numbersLegend !== false});
+
+  section = 'Dark matter';
   p('haloModel', 'Halo behind the rotation curve', {tier: 'advanced', read: () => params.haloModel ?? 'hernquist',
     options: {'As before': 'hernquist', 'Corrected (same as this view)': 'contracted'},
     help: 'The corrected halo keeps its outer mass and is drawn in by stars and gas. It changes orbits and disc heights.'});

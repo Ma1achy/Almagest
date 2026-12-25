@@ -67,6 +67,7 @@ export function vtSceneVolume(vol: Float32Array, dust: number): Float32Array {
 /** A scene in the tree: its galaxies, with all that the march and the fills read of them. */
 export interface VtScene {
   key: string; hii: HiiScene;
+  ctxs: GalaxyStructureContext[];
   tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
   content: VtContent[]; prims: VtPrimSource[][];
   /** The prims that do not depend on the view; planetary nebulae join them (pn-gpu.ts). */

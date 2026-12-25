@@ -24,7 +24,8 @@ import { VtTree } from './tree';
 import { rayParts, unsound } from './sound';
 import { originIn, systemAnchor, viewSystems } from './origin';
 import { Starlight, eyeRows } from './starlight';
-import { VtHii } from './hii-gpu';
+import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
+import { regionScore, VtHii } from './hii-gpu';
 import { sumOn, VtSum, type SumRegion } from './hii-sum';
 import { VtPn } from './pn-gpu';
 import { VtTiles } from './tiles';
@@ -374,6 +375,13 @@ export class VtHost {
   }
   /** Whether any galaxy has H II regions of its own (region_froxel). */
   get regions(): boolean { return !!this.scene?.hii.regions.length && !this.refused; }
+  /** The regions drawn from rows of their own and how much each shows from this eye (gpu/dust-shafts.ts). */
+  brightRegions(eye: V3): { of: object; seat: number; score: number }[] {
+    const sc = this.scene;
+    if (!sc || this.refused) return [];
+    const at = sc.tree.systems.map(m => m && [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3 | null);
+    return sc.hii.regions.flatMap(r => at[r.system] && r.row >= 0 && r.share > 0 && r.stars > 0 ? [{ of: r, seat: r.row, score: r.share * regionScore(r, at[r.system]!) }] : []);
+  }
   /** The table the march reads the dust's own light from. */
   get eyeLight(): GPUTexture { return this.scene?.light.eye ?? this.flatAtlas; }
   /** The last fill of the starlight tables and its memory. */
@@ -435,6 +443,11 @@ export class VtHost {
 
   /** For the diagnostics cursor (scene-look.ts). */
   probe(o: V3, d: V3, pix: number) { return this.scene ? probe(this.scene, o, d, pix) : null; }
+
+  /** The gas model and its tables, of each galaxy whose gas is in the tree (gpu/numbers.ts). */
+  get gasLayers(): { ctx: GalaxyStructureContext; params: Float32Array; hydrogen: Float32Array }[] {
+    return this.scene?.gas.layers.map((l, i) => ({ ctx: this.scene!.ctxs[i]!, params: l.params, hydrogen: l.hydrogen })) ?? [];
+  }
 
   /** Pool use (slots) and residency for telemetry. */
   poolStats() { return this.scene ? { sum: this.sum.bricks(), ...this.scene.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats, starlight: this.starlightStats } : null; }
