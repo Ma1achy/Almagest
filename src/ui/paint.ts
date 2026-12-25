@@ -48,10 +48,10 @@ export function paint(d: Dots, m: Digicam): Laid {
       if (t.kind === 'system') { const z: Zone = { id: 'date', label: 'Date', x: f.edge - w - 4, y: f.top - 5, w: w + 8, h: 17, act: () => m.open('date') }; laid.zones.push(z); laid.areas.push(room(z)); }
     }
     if (m.page?.id === 'find' && !e.mapped) m.search!.mark(d, e, f);
-    if (m.looking) facts(d, e, f, m.further);
+    if (m.looking) m.facts!.draw(d, e, f, laid);
     if (m.beginning) firstKeys(d, m, f);
   }
-  if (e && m.awake) chosen(d, m, e, laid);
+  if (e && m.awake) m.facts!.chosen(d, e, laid);
   const begun = laid.zones.length;
   if (m.fresh && m.awake && (!m.page || m.page.id === 'edit') && !e?.mapped) fresh(d, m, f, laid);
   const shown = !e?.mapped && m.awake ? m.universe?.shown() : null; if (shown && f.H >= 330 && !f.narrow) universe(d, f, shown);
@@ -97,12 +97,12 @@ function meter(d: Dots, x: number, y: number, share: number, held: boolean, was?
 /** Round all of these. */
 function round(l: readonly Box[]): Box { const x = Math.min(...l.map(b => b.x)), y = Math.min(...l.map(b => b.y)); return { x, y, w: Math.max(...l.map(b => b.x + b.w)) - x, h: Math.max(...l.map(b => b.y + b.h)) - y }; }
 /** With the margin a hand needs. */
-const room = (b: Box): Box => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 });
+export const room = (b: Box): Box => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 });
 function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy } = f, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)), z = laid.zones;
   if (!m.awake) { d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
   // Over an opened picture, in the map and in Find only the present mode stays.
-  const opened = !m.ring && (['picture', 'share', 'when', 'strip', 'find', 'edit', 'body', 'settings', 'devices', 'parts', 'gear', 'places', 'colours', 'keys', 'date'].includes(m.page?.id ?? '') || !!m.measure || !!m.photos?.alone || m.beginning && !m.quiet && f.W >= 330 && f.H >= 330 || !!m.engine?.mapped && !m.page), lit = m.ring || !m.quiet && !opened, e = m.engine;
+  const opened = !m.ring && (['picture', 'share', 'when', 'strip', 'find', 'edit', 'body', 'settings', 'devices', 'parts', 'gear', 'places', 'colours', 'keys', 'date'].includes(m.page?.id ?? '') || !!m.measure || m.looking || !!m.photos?.alone || m.beginning && !m.quiet && f.W >= 330 && f.H >= 330 || !!m.engine?.mapped && !m.page), lit = m.ring || !m.quiet && !opened, e = m.engine;
   MODES.forEach(([id, name], i) => {
     const k = (i - at + 8) % 8, a = (k / 8) * 2 * Math.PI, x = Math.round(cx + RING * Math.sin(a)), y = Math.round(cy - RING * Math.cos(a)), on = !k;
     const off = !e && id !== 'settings' || id === 'walk' && !!e && !e.system || id === 'time' && !!e && e.time().kind === 'none';
@@ -161,16 +161,17 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     // What was dropped has its Go beside it, and on the way there is only the moment one goes to.
     if (!(alone && (m.photos!.dropped || m.photos!.going))) for (const dir of ['left', 'right', 'up', 'down', 'set'] as Dir[]) {
       const [text, deed] = duty[dir];
+      if (text && !deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, FAINT); d.text(text, x + 8, y, FAINT); } });
       if (text && deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, m.lit === dir ? GREEN : WHITE); d.text(text, x + 8, y, m.lit === dir ? GREEN : WHITE); }, zone: { id: 'line-' + dir, label: text, act: () => m.press(dir) } });
     }
-    if (m.listen?.clash || m.typing || m.page && (!['find', 'strip', 'when', 'edit', 'body'].includes(m.page.id) || m.hand === 'touch') || m.photos?.dropped && m.hand === 'touch' || m.measure && m.hand === 'touch' || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
+    if (m.listen?.clash || m.typing || m.page && (!['find', 'strip', 'when', 'edit', 'body'].includes(m.page.id) || m.hand === 'touch') || m.photos?.dropped && m.hand === 'touch' || (m.measure || m.looking) && m.hand === 'touch') bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
     if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length || m.page?.id === 'picture') { const c = m.page.chosen; bits.push(key('save', 'Save')); if (m.page.id === 'places') bits.push(key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
     if (m.page?.id === 'when') bits.push(key('jump', 'Jump'));
     if (m.measure?.points.length) bits.push(key('erase', 'Undo')); else if ((m.page?.id === 'edit' || m.page?.id === 'body') && !m.typing && m.changes?.count()) bits.push(key('undo', 'Undo'));
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !alone && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
-    if (e && !alone && !m.page && !m.measure && !e.mapped && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));
-    if (e && !alone && !m.page && !m.measure && !e.mapped && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
+    if (e && !alone && m.looking && !m.page && !m.typing) bits.push(key('make', 'Edit')); else if (e && !alone && !m.page && !m.measure && !m.looking && !e.mapped && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));
+    if (e && !alone && !m.page && !m.measure && !m.looking && !e.mapped && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
   }
   const gap = 9, most = edge - 6;
   let total = bits.reduce((w, b) => w + b.w + gap, -gap);
@@ -435,10 +436,6 @@ function firstKeys(d: Dots, m: Digicam, f: Frame) {
   const lines: [string[], string][] = [[go, 'Move'], ...([['shutter', 'Picture'], ['find', 'Find'], ['hide', 'Hide'], ['keys', 'Keys']] as const).map(([id, text]): [string[], string] => [[m.sign(id)].filter(Boolean), text])];
   lines.filter(l => l[0].length).forEach(([caps, text], i, all) => { let x = 24; const y = f.H - 31 - (all.length - 1 - i) * 17; for (const c of caps) x += cap(d, c, x, y - 2) + 2; d.text(text, x + 3, y); });
 }
-function facts(d: Dots, e: Engine, f: Frame, further: boolean) {
-  const lines = [e.name(), ...e.facts(), ...(further ? e.further() : [])].map(t => fit(t, f.edge - 10)), x = Math.min(f.edge - Math.max(...lines.map(t => measure(t))), f.W - 165);
-  lines.forEach((t, i) => d.text(t, Math.max(6, x), f.top + i * 12, i ? WHITE : GREEN));
-}
 export const toDots = (d: Dots, e: Engine, p: readonly number[]): [number, number] => { const c = e.session.camera; return [p[0]! * d.w / c.width, p[1]! * d.h / c.height]; };
 /** Green corners round what is meant. */
 export function brackets(d: Dots, x: number, y: number, w: number, h: number, arm: number) {
@@ -492,19 +489,6 @@ function aimed(d: Dots, m: Digicam, e: Engine) {
   if (s >= d.h * .4) return;
   brackets(d, p[0], p[1], s, s * .8, Math.min(7, s * .5));
   const y = p[1] + s * .8 + 6; d.text(t.name, p[0] - s, y, GREEN); d.text(say.length(t.distance) + (time > 0 && time < 1e7 ? '  ' + say.duration(time) : ''), p[0] - s, y + 12);
-}
-/** The ball chosen by a click: its brackets, name, distance, and Go. */
-function chosen(d: Dots, m: Digicam, e: Engine, laid: Laid) {
-  const t = m.aimed(); if (!t) return;
-  const [x, y] = toDots(d, e, t.at!), s = Math.min(d.h * .4, Math.max(11, e.size(t.id) * d.h + 5)), far = say.length(t.distance), w = Math.max(measure(t.name), measure(far)) + 4;
-  brackets(d, x, y, s, s * .8, Math.min(7, s * .5));
-  // Its way round, where the engine knows one.
-  const way = e.systemMap()?.orbits.find(o => o.id === t.id)?.points ?? [];
-  if (way.length) dotted(d, [...way, way[0]!].map(q => { const p = e.project(q); return p && toDots(d, e, p); }), GREY);
-  // Beside it, on the side where there is room.
-  const X = Math.round(x + s + 6 + w < d.w - 4 ? x + s + 6 : Math.max(4, x - s - 6 - w)), Y = Math.round(Math.min(d.h - 40, Math.max(4, y - s * .8)));
-  d.text(t.name, X, Y, GREEN); d.text(far, X, Y + 11); d.icon('tri-set', X, Y + 25, GREEN); d.text('Go', X + 8, Y + 23, GREEN);
-  const z: Zone = { id: 'aim-go', label: 'Go to ' + t.name, x: X - 3, y: Y + 18, w: measure('Go') + 14, h: 17, act: () => m.goAim() }; laid.zones.push(z); laid.areas.push(room(z));
 }
 /** [sky, sky at the rim, lines in it, ground, ground at the rim, lines in it]. The second set is the brighter ball. */
 const BALLS = [['#1b2730', '#131c23', '#8fa3ad', '#6b5442', '#4c3b2e', '#c9b39d'], ['#2c7bc8', '#1f5896', '#a1ccfa', '#865735', '#5e3b22', '#d2ad92']].map(s => s.map(c => ink(c)));

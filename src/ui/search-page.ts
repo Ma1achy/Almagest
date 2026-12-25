@@ -81,7 +81,7 @@ export class SearchPage {
     const e = this.m.engine!, near = e.targets();
     if (tab === 3) { this.ask('', 0); return this.m.pictures.map(p => this.visited(p)); }
     if (tab === 1) { this.ask('', 0); return [...this.kinds(GALAXIES), ...scenes().filter(r => this.formOf(r.id)).map((r, i) => this.scene({ ...r, apart: !i }))]; }
-    if (tab === 2) { this.ask('', 0); return [...near.filter(t => t.kind !== 'Star' && t.kind !== 'Black hole').map(t => this.ball(t)), ...this.kinds(WORLDS)]; }
+    if (tab === 2) { this.ask('', 0); return [...near.filter(t => !t.sun).map(t => this.ball(t)), ...this.kinds(WORLDS)]; }
     if (near.length) { this.ask('', 0); return near.map(t => this.ball(t)); }
     this.ask('nearest star', 12); return [...this.hits.map((h, i) => this.hit(h, i)), ...this.again()];
   }

@@ -24,12 +24,12 @@ export const STEPS = [
   { name: '16-going', beside: 'A/P05-Pictures-h-Going', do: [['away'], ['trip'], ['view', 2], ['press', 'set'], ['press', 'set'], ['part', .4]], see: 'Taken on the way: do not wait for rest. The small picture stands where it was taken' },
   { name: '17-dropped', beside: 'A/P05-Pictures-k-Found', do: [['trip'], CLOSE, ['scene', 'spiral'], ['settled'], ['drop', 2]], see: 'The file itself, with name, place and date; still in the galaxy' },
   { name: '18-found', beside: '', do: [['press', 'set'], ['trip']], see: 'The same picture as 13' },
-  { name: '19-edit', beside: 'B/P30-Edit-galaxy-1-open', do: [CLOSE, ['scene', 'barred'], ['settled'], ['act', 'make'], ['press', 'set']], see: '' },
+  { name: '19-edit', beside: 'B/P30-Edit-galaxy-1-open', do: [CLOSE, ['scene', 'barred'], ['settled'], ['act', 'make']], see: '' },
   { name: '20-gas', beside: 'B/P30-Edit-galaxy-2-more-gas', do: [['value', ['gasFraction', '0.28']], ['settled']], see: 'More blue and pink in the arms; New stars under the values' },
   { name: '21-sizes', beside: 'B/P70-Measure-galaxy-1-sizes', do: [['act', 'undo'], CLOSE, ['settled'], ['act', 'measure'], ['kind', 0]], see: 'The bar line lies along the bar and is as long; the other is as wide as the light' },
   { name: '22-worlds', beside: 'B/P72-Measure-system', do: [['act', 'measure'], SYSTEM, ['trip'], ['act', 'map'], ['trip'], ['press', 'down'], ['trip'], ['press', 'right'], ['press', 'right'], ['press', 'set'], ['trip'], ['act', 'measure'], ['kind', 0]], see: 'The line is as long as the ball is wide' },
   { name: '23-ground', beside: 'B/P71-Measure-ground-2-profile', do: [['act', 'measure'], ['scene', 'two-suns'], ['land', [20, 30, 1500]], ['trip'], ['settled'], ['act', 'measure'], ['kind', 3], ['point', [.35, .95]], ['point', [.7, .72]]], see: 'Both points on the ground; the heights are those of the hills between them' },
-  { name: '24-world', beside: 'B/P40-Edit-planet-distance-1-out', do: [['act', 'measure'], SYSTEM, ['trip'], ['act', 'make'], ['press', 'set'], ['press', 'right'], ['press', 'right'], ['press', 'right']], see: 'Warmth and Year follow; the light on the ball grows weaker' },
+  { name: '24-world', beside: 'B/P40-Edit-planet-distance-1-out', do: [['act', 'measure'], SYSTEM, ['trip'], ['act', 'make'], ['press', 'right'], ['press', 'right'], ['press', 'right']], see: 'Warmth and Year follow; the light on the ball grows weaker' },
   { name: '25-films', beside: 'A/P03-Settings-j-Films', do: [CLOSE, ['scene', 'spiral'], ['settled'], ['page', ['devices', 2]], ['settled']], see: 'Each film shows the present view; they come one by one, so allow them a minute' },
 ];
 /** Does the deeds of one step. It stands alone, so that it can be sent to the page as text. `pause` lets the frame loop go on; a test gives its own. */
@@ -43,7 +43,7 @@ export async function perform(m, deeds, pause = ms => new Promise(done => setTim
     else if (what === 'type') { if (m.page?.id !== 'find') throw Error('Find is not open'); m.typed(x); }
     else if (what === 'scene') e.loadScene(x);
     else if (what === 'close') { m.closePage(); if (e.mapped) m.act('map'); }
-    else if (what === 'away') e.go(e.targets().filter(t => t.kind !== 'Star').at(-1).id);
+    else if (what === 'away') e.go(e.targets().filter(t => !t.sun).at(-1).id);
     else if (what === 'trip') { await until(() => !e.trip, 'the end of the flight'); await pause(200); }
     else if (what === 'part') { if (!e.trip) throw Error('No flight'); await until(() => !e.trip || e.trip.u >= x, 'the way'); }
     else if (what === 'settled') await pause(1500);
