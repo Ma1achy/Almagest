@@ -110,8 +110,12 @@ fn mirror_thing(h: ThingHit, p: vec3f, way: vec3f) -> vec3f {
       hidden = seen.share;
     }
     if (hidden < 1.0 && ray_count() > 0u) {
-      let b = balls[ray_read(0u).body];
-      let h = things_hit(p * 1000.0, way, normalize(p - b.dir * b.dist), 20000.0);
+      // The world whose surface this pixel is on.
+      var world = 0u;
+      var least = 1e30;
+      for (var i = 0u; i < arrayLength(&balls); i++) { let off = abs(length(p - balls[i].dir * balls[i].dist) - balls[i].radius); if (off < least) { least = off; world = i; } }
+      let b = balls[world];
+      let h = things_hit(p * 1000.0, way, normalize(p - b.dir * b.dist), world, 20000.0);
       if (h.t >= 0.0) { let w = (1.0 - hidden) * h.share; light += w * mirror_thing(h, p * 1000.0, way) * unit_; hidden += w; }
     }
     if (hidden > 0.0) { out = pack_light(max(unpack_light(word) - hidden * unpack_light(water.y), vec3f(0.0)) + share * light); }

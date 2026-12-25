@@ -1,14 +1,16 @@
 // One answer to what a ray meets among the things (rays.ts). The rows lie in `pool`, read by `ray_read`; whoever takes this in says `ray_count`. Lengths in metres on the view's axes.
-// t: way to the nearest that counts, m, below 0: none; row: which; share: of the ray that is stopped by all of them; n: outward there.
+// t: way to the one that stops most of the ray, m, below 0: none; row: which; share: of the ray that is stopped by all of them; n: outward there.
 struct ThingHit { t: f32, row: u32, share: f32, n: vec3f }
 
-// up: straight up there, a unit vector. A ray that begins inside a body has already left it: what stands in the water does not mirror itself.
-fn things_hit(origin: vec3f, dir: vec3f, up: vec3f, far: f32) -> ThingHit {
+// up: straight up there, a unit vector; body: the world the ray is on, whose things alone are asked: on another one they stand another way.
+// A ray that begins inside a body has already left it: what stands in the water does not mirror itself.
+fn things_hit(origin: vec3f, dir: vec3f, up: vec3f, body: u32, far: f32) -> ThingHit {
   var o = ThingHit(-1.0, 0u, 0.0, up);
   var open = 1.0;
-  var first = far;
+  var most = 0.02;
   for (var i = 0u; i < ray_count(); i++) {
     let one = ray_read(i * RAY_WORDS);
+    if (one.body != body) { continue; }
     // Drawn along `up` until it is a ball of radius `across`.
     let k = one.across / max(one.along, 1e-6) - 1.0;
     let from0 = origin - one.at;
@@ -25,8 +27,9 @@ fn things_hit(origin: vec3f, dir: vec3f, up: vec3f, far: f32) -> ThingHit {
     if (t >= far) { continue; }
     let share = one.filled * smoothstep(1.0, 0.7, near2);
     open *= 1.0 - share;
-    if (share > 0.02 && t < first) {
-      first = t;
+    // The larger share wins, and of two alike the nearer.
+    if (share > most * 1.001 || (share > most * 0.999 && t < o.t)) {
+      most = share;
       let s = (p + v * t) / one.across;
       o.t = t; o.row = i; o.n = normalize(s + up * (dot(s, up) * k));
     }

@@ -72,7 +72,7 @@ describe('the list for rays', () => {
 fn ray_count() -> u32 { return ${count}u; }
 ${rayRowCode()}
 ${raysWgsl}
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let h = things_hit(given[2u * id.x].xyz, given[2u * id.x + 1u].xyz, vec3f(0.0, -1.0, 0.0), 1000.0); out[id.x] = vec4f(h.t, f32(h.row), h.share, h.n.z); }`))
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let h = things_hit(given[2u * id.x].xyz, given[2u * id.x + 1u].xyz, vec3f(0.0, -1.0, 0.0), 0u, 1000.0); out[id.x] = vec4f(h.t, f32(h.row), h.share, h.n.z); }`))
       .dispatchWorkgroups('main', [rays.length, 1, 1], { 0: { 0: rows, 1: given, 2: out } });
     return rays.map((_, i) => [...out.subarray(4 * i, 4 * i + 4)] as [number, number, number, number]);
   };
@@ -80,10 +80,22 @@ ${raysWgsl}
     const rows = new Uint32Array(RAY_THINGS * RAY_ROW.words), put = (i: number, at: V, across: number, along: number, filled: number) => RAY_ROW.write({ at, across, along, filled, mat: 0, body: 0 }, rows, i * RAY_ROW.words, () => 0);
     put(0, [0, 0, -50], 2, 10, 1); put(1, [0, 0, -30], 1, 1, 0.5);
     const [ahead, high, over, beside, inside, back] = ask(rows, 2, [[[0, 0, 0], [0, 0, -1]], [[0, -8, 0], [0, 0, -1]], [[0, -10.5, 0], [0, 0, -1]], [[2.1, 0, 0], [0, 0, -1]], [[0, 0, -50], [0, 0, -1]], [[0, 0, -60], [0, 0, 1]]]) as [number, number, number, number][];
-    expect(ahead![0]).toBeCloseTo(29, 3); expect(ahead![1]).toBe(1); expect(ahead![2]).toBeCloseTo(1, 5); expect(ahead![3]).toBeCloseTo(1, 3);
+    // Half of the ray gets past the small one, and the solid one behind it stops all: its colour counts.
+    expect(ahead![0]).toBeCloseTo(48, 3); expect(ahead![1]).toBe(0); expect(ahead![2]).toBeCloseTo(1, 5); expect(ahead![3]).toBeCloseTo(1, 3);
     expect(high![1]).toBe(0); expect(high![0]).toBeCloseTo(50 - 2 * Math.sqrt(1 - 0.64), 2);
     for (const x of [over, beside, inside]) expect([x![0], x![2]]).toEqual([-1, 0]);
     expect(back![0]).toBeCloseTo(8, 3);
+  });
+  it('takes the colour of what stops most of the ray, not of a grazed edge before it, and passes what stands on another world', () => {
+    const rows = new Uint32Array(RAY_THINGS * RAY_ROW.words), put = (i: number, at: V, body: number) => RAY_ROW.write({ at, across: 2, along: 2, filled: 1, mat: 0, body }, rows, i * RAY_ROW.words, () => 0);
+    put(0, [1.95, 0, -20], 0); put(1, [0, 0, -40], 0); put(2, [0, 0, -10], 1);
+    const [h] = ask(rows, 3, [[[0, 0, 0], [0, 0, -1]]]); expect(h![1]).toBe(1); expect(h![0]).toBeCloseTo(38, 3); expect(h![2]).toBeCloseTo(1, 5);
+  });
+  it('lets nobody enter or leave a full list at once while the eye moves', () => {
+    const s = stage(20), x = new Things(); x.index.put(s.cell, template, Array.from({ length: RAY_THINGS + 12 }, (_, i) => s.ball(i, (i - 70) * 2.3)));
+    const all = [...x.index.all()].map(e => seen(e, new FramesNow(s.camera, s.frames))!), ends = [all[0]!.at, all[all.length - 1]!.at], long = Math.hypot(...ends[1]!.map((q, k) => q - ends[0]![k]!)), way = ends[1]!.map((q, k) => (q - ends[0]![k]!) / long), after = (m: number) => new Map(rayThings(all.map(v => ({ ...v, at: v.at.map((q, k) => q - m * way[k]!) as unknown as V }))).map(r => [r.seen.entry.key, r.held]));
+    let was = after(0), changes = 0, most = 0; for (let m = 0.05; m < 12; m += 0.05) { const now = after(m); for (const k of new Set([...was.keys(), ...now.keys()])) { most = Math.max(most, Math.abs((now.get(k) ?? 0) - (was.get(k) ?? 0))); changes += +(was.has(k) !== now.has(k)); } was = now; }
+    expect(changes).toBeGreaterThan(4); expect(most).toBeLessThan(0.02);
   });
   it('holds what looks largest from the eye, the same whichever way it looks, and lets a new thing come in slowly', () => {
     const s = stage(20), x = new Things(); x.index.put(s.cell, template, Array.from({ length: 200 }, (_, i) => s.ball(i, (i % 20) * 3)));
