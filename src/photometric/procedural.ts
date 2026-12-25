@@ -260,7 +260,9 @@ export function emitPlacedGalaxy(params: ProceduralGalaxyParams,
   if (!map) return part;
   // Interacting specs emit without an equilibrium; the tree gets the progenitor's own disc, and what the tide made of it.
   const place = vtPlace(map), own = map.kind === 'tidal' ? withLight(part.structureCtx.gas ? part.structureCtx : buildGalaxyStructureContext(params, true)) : undefined;
-  const field = own && carriedGas(own, map, place, settings.carried);
+  // In the accepted pictures a tide leaves each disc whole, tilted and set in its place, and carries only clusters and regions out along the tails.
+  const whole = isAccepted(params) && !map.starsStay;
+  const field = own && !whole ? carriedGas(own, map, place, settings.carried) : undefined;
   // The young stars' map goes with the disc, so it is made before they are moved.
   if (own && field) own.young ??= youngSources(part.splats, part.count, 0, 1, VT_IDENTITY);
   const flowDisturbance = new Float32Array(part.count);
