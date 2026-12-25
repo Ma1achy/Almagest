@@ -247,7 +247,7 @@ const hardShare = (teff: number) => {
 const GATHERING = .1;
 
 /** usedQ: photons/s the mapped regions turn into lines. smoothQ: ionising light of clusters too faint for a nebula of their own; smoothUsed: what they turn into lines. diffuseQ: what the disc's thin gas turns into lines. massShare: the others' share of the young stars' mass. */
-export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number; smoothUsed: number; usedQ: number; diffuseQ: number; mass: number; massShare: number }
+export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number; smoothUsed: number; /** What leaves the others' regions; diffuseQ holds it too. */ smoothLeaked: number; usedQ: number; diffuseQ: number; mass: number; massShare: number }
 /**
  * Mean front radius expected, pc: the law for even gas times 2.6 Q49^-0.27 [M: 100 front maps; medians 2.3, 1.5, 1.3 and
  * 1.0 at Q49 2, 5, 17 and 50, single regions 0.5 to 4]. Bright clusters are born in the densest gas, faint ones leak out of it.
@@ -401,20 +401,44 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     // Many small clusters: each as bright as the faintest region with a nebula of its own.
     if (rest > 0) { const n = Math.max(1, rest / HII_MIN_Q), one = { q: rest / n, ageMyr: d.ageMyr }; smoothQ += rest; smoothUsed += n * regionPhotons(one); smoothLeaked += n * leakedPhotons(one); }
   }
-  // A cloud can move a point into the next one: each knows how far.
-  if (fromDisc) {
-    const there = (g?: Gather) => g && g.pull > 0 ? [g] : [], all = clusters.flatMap(c => there(c.gather)), far = all.map(g => moves.get(g) ?? farthest(g));
-    all.forEach((g, i) => { g.pad = Math.max(0, ...all.map((o, j) => i !== j && apart(g.at, o.at) * pcs < g.reach + o.reach + far[i]! + far[j]! ? far[j]! : 0)); });
-    for (const c of clusters) { const far = frontReach(c); c.gathers = nearest(all.filter(g => apart(g.at, c.centre) * pcs < g.reach + g.pad! + far), c.centre, pcs); }
-  }
-  const owed = total === undefined ? 0 : total - q;
+  if (fromDisc) knowNeighbours(clusters, pcs, moves);
+  const mass = clusters.reduce((a, c) => a + c.massMsun, 0);
+  const drawn = { clusters, q, smoothQ, smoothUsed, smoothLeaked, diffuseQ: leaked + smoothLeaked, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
+  return total === undefined ? drawn : balanced(drawn, total, leaked);
+}
+/** A cloud can move a point into the next one: each knows how far. */
+function knowNeighbours(clusters: readonly HiiCluster[], pcs: number, moves: ReadonlyMap<Gather, number>) {
+  const there = (g?: Gather) => g && g.pull > 0 ? [g] : [], all = clusters.flatMap(c => there(c.gather)), far = all.map(g => moves.get(g) ?? farthest(g));
+  all.forEach((g, i) => { g.pad = Math.max(0, ...all.map((o, j) => i !== j && apart(g.at, o.at) * pcs < g.reach + o.reach + far[i]! + far[j]! ? far[j]! : 0)); });
+  for (const c of clusters) { const far = frontReach(c); c.gathers = nearest(all.filter(g => apart(g.at, c.centre) * pcs < g.reach + g.pad! + far), c.centre, pcs); }
+}
+/** With the ionising light the star formation rate implies: the unresolved regions take what is owed or too much. */
+function balanced(h: HiiPopulation, total: number, leaked = h.diffuseQ - h.smoothLeaked): HiiPopulation {
+  let { q, smoothQ, smoothUsed, smoothLeaked } = h;
+  const owed = total - q;
   if (owed > 0) { smoothQ += owed; smoothUsed += owed * undrawnShares.used; smoothLeaked += owed * undrawnShares.leaked; q += owed; }
   else if (owed < 0 && smoothQ > 0) {
     const kept = Math.max(0, 1 + owed / smoothQ);
     q -= (1 - kept) * smoothQ; smoothQ *= kept; smoothUsed *= kept; smoothLeaked *= kept;
   }
-  const mass = clusters.reduce((a, c) => a + c.massMsun, 0);
-  return { clusters, q, smoothQ, smoothUsed, diffuseQ: leaked + smoothLeaked, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
+  return { ...h, q, smoothQ, smoothUsed, smoothLeaked, diffuseQ: leaked + smoothLeaked };
+}
+/**
+ * The same clusters in a disc of another thickness or warp than they were drawn in (gas/place-disc.ts): each complex goes as a whole with
+ * its place there (`donors`), so that nothing in it is drawn anew. `drawn` is left as it is.
+ */
+export function carriedClusters(drawn: HiiPopulation, at: readonly ObRootDonor[], donors: readonly ObRootDonor[], kpcPerUnit: number, total: number): HiiPopulation {
+  const h = structuredClone(drawn), slot = (d: ObRootDonor) => `${d.id.candidateIndex}.${d.id.generation ?? 0}`, was = new Map(at.map(d => [slot(d), d]));
+  const by = new Map(donors.map(d => { const o = was.get(slot(d)); return [slot(d), o ? d.positionHr.map((x, a) => x - o.positionHr[a]!) : [0, 0, 0]] as const; })), done = new Set<object>();
+  const move = (o: object, key: 'centre' | 'at' | 'cloudAt', v: readonly number[]) => { const p = o as Record<string, V3>; p[key] = p[key]!.map((x, a) => x + v[a]!) as V3; };
+  for (const c of h.clusters) {
+    const v = by.get(c.id.split('.').slice(0, 2).join('.')) ?? [0, 0, 0];
+    move(c, 'centre', v); move(c, 'cloudAt', v);
+    for (const o of c.others) if (!done.has(o)) { done.add(o); move(o, 'centre', v); }
+    if (c.gather && !done.has(c.gather)) { done.add(c.gather); move(c.gather, 'at', v); }
+  }
+  if (h.clusters.some(c => c.gathers)) knowNeighbours(h.clusters, 1000 * kpcPerUnit, new Map());
+  return balanced(h, total);
 }
 
 /** Rms size of a young cluster per axis, pc: they are 1-3 pc across (Portegies Zwart+2010 [M, recalled]). */

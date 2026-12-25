@@ -47,7 +47,7 @@ export const settingsOf = (k: AnyKind, chosen: Readonly<Record<string, unknown>>
 /** What a kind is told about a cell. */
 export function placeContext(k: AnyKind, cell: Cell, g: NearGround, fields: Fields, settings: Readonly<Record<string, unknown>>): PlaceContext<any> {
   const { seed, chance } = chanceIn(k.id, g.seed, cell);
-  return { seed, settings, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity }, fields, chance };
+  return { seed, settings, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land }, fields, chance };
 }
 /** One cell to be filled: all that a worker must know. */
 export interface PlaceAsk { kind: string; cell: Cell; ground: NearGround; settings: Readonly<Record<string, unknown>>; /** Ids of the kinds switched on, whose fields count. */ on: readonly string[] }

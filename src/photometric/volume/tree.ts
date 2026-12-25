@@ -87,6 +87,14 @@ export class VtTree {
     for (let z = 0; z < dims[2]; z++) for (let y = 0; y < dims[1]; y++) for (let x = 0; x < dims[0]; x++) {
       this.init(at++, d.rootLevel, lo[0] + x, lo[1] + y, lo[2] + z, VT_NO_PARENT);
     }
+    this.roots[number] = { first, dims, lo, level: d.rootLevel };
+    this.place(number, d);
+    return number;
+  }
+
+  /** Where a galaxy stands and which rows it reads. Its box is the one it came with: its nodes stay as they are. */
+  place(number: number, d: VtSystemDesc): void {
+    const { first, dims, lo, level } = this.roots[number]!, e = vtCellSize(level);
     const s = new Float32Array(VT_SYSTEM_FLOATS);
     const R = d.rotation, k = 1 / d.scale;
     // local_from_view columns: R^T rows... local = (R p) / scale + t, so column c = R[:, c] / scale.
@@ -109,8 +117,14 @@ export class VtTree {
     su.set([d.tableRow, d.eyeRow, 0, d.maxLevel + VT_LEVEL_BIAS], VtSystemFloat.tables);
     su.set(d.key ?? [number, 0, 0, 0], VtSystemFloat.key);
     this.systems[number] = s;
-    this.roots[number] = { first, dims, lo, level: d.rootLevel };
-    return number;
+  }
+
+  /** New numbers: `from[i]` had been the number of what is now i. A number without one is a hole, for addSystem. No node knows its galaxy's number. */
+  arrange(from: readonly (number | undefined)[]): void {
+    const { systems, roots } = this, of = <T>(l: (T | null)[]) => from.map(n => n === undefined ? null : l[n] ?? null);
+    const lost = systems.findIndex((s, i) => s && !from.includes(i));
+    if (lost >= 0) throw new Error(`vt: galaxy ${lost} is in the tree and has no number any more`);
+    this.systems = of(systems); this.roots = of(roots);
   }
 
   /** The runs of nodes a system holds: its root grid, and eight for each divided node, whether the dust or only the stored sum reads them. */

@@ -33,6 +33,12 @@ import type { Look } from '../search/find';
 import type { Address } from '../universe/interface';
 import type { Sign } from './rows';
 import { ChangesPage } from './changes-page';
+import { MeasurePage } from './measure-page';
+import { makeSystem } from '../universe/systems/make';
+import { gasAndBirths, galaxyInput, stellarBudget } from '../photometric/physics/galaxy-model';
+import { GalaxyPotential } from '../photometric/physics/potential';
+import { SCENE_RD } from '../photometric/physics/units';
+import type { ProceduralGalaxyParams } from '../photometric/types';
 import { chart } from './chart';
 import type { Digicam } from './digicam';
 import type { Start } from '../session/universe';
@@ -79,7 +85,7 @@ export class Engine {
   /** Values of the scene as it was loaded, for the list of changes. */
   private base = new Map<string, Value>();
   private made: string | null = null;
-  private wanted: { done: (b: Taken) => void; fail: (e: unknown) => void } | null = null;
+  private wanted: { done: (b: Taken) => void; fail: (e: unknown) => void; since?: number } | null = null;
   /** The view a map was opened from. */
   private home: { camera: CameraState; walking: boolean; about: { id: string } | null } | null = null;
   mapped = false;
@@ -108,7 +114,7 @@ export class Engine {
     this.keepBase();
   }
   private keepBase() {
-    this.base.clear();
+    this.base.clear(); this.gasGiven = this.session.params.gasFraction !== undefined;
     for (const c of this.controls) if (c.scope === 'params' && c.read) this.base.set(c.id, c.read());
   }
   changed() { this.session.markDirty(); this.onChange(); }
@@ -207,6 +213,8 @@ export class Engine {
   distance(): number {
     const n = this.nearest(), c = this.session.camera;
     if (n && this.kind() !== 'Star system') { const h = this.over(n).height; if (this.name() === this.called(n.id)) return h; }
+    // Between the worlds: from the star that they go round.
+    if (this.system && this.kind() === 'Star system') return len(add(this.here().offset as V3, this.mapMiddle(), -1));
     return (c.mode === 'fly' ? len(cameraEye(c) as V3) : c.orbitDistance ?? 0) * galaxyScale(this.session.params) * 1000 * M_PER_PC;
   }
   facts(): string[] {
@@ -268,7 +276,7 @@ export class Engine {
   private fit(radius: number, share = .74) { const c = this.view(), half = Math.atan(Math.min(c.width, c.height) / 2 / this.focal()); return Math.max(1.15 * radius, radius / Math.sin(share * half)); }
   /** m covered by a pixel at the distance of what is looked at. */
   perPixel(): number {
-    const n = this.nearest(), about = this.mapped && this.system && this.mapStep ? len(add(this.here().offset as V3, this.mapMiddle(), -1)) : n && this.kind() !== 'Star system' && this.name() === this.called(n.id) ? Math.max(this.over(n).height, this.mapped ? n.radiusM : 0) : 0;
+    const n = this.nearest(), about = this.system && (this.mapped ? this.mapStep : this.kind() === 'Star system') ? len(add(this.here().offset as V3, this.mapMiddle(), -1)) : n && this.kind() !== 'Star system' && this.name() === this.called(n.id) ? Math.max(this.over(n).height, this.mapped ? n.radiusM : 0) : 0;
     return (about || this.distance()) / this.focal();
   }
   /** What there is to read off, by name. */
@@ -369,8 +377,14 @@ export class Engine {
   seeds() { const n = this.session.params.seed; return [1, 2, 3, 4, 5].map(i => (Math.imul(n + i * 7919, 1664525) >>> 0) % 99999 + 1); }
   /** The value a changed one had. */
   was(c: Control): Value | undefined { return c.scope === 'params' ? this.base.get(c.id) : undefined; }
+  /** What follows from a galaxy's values, as it was loaded and as it is: mass of its stars and what is born, Suns and Suns a year. */
+  follows() {
+    const now = this.session.params, was = { ...now } as unknown as Record<string, unknown>; for (const x of this.changes()) was[x.control.id] = x.control.id === 'gasFraction' && !this.gasGiven ? undefined : x.was;
+    const of = (p: ProceduralGalaxyParams) => ({ mass: stellarBudget(p).stellarMass, births: gasAndBirths(p).births }); return { was: of(was as unknown as ProceduralGalaxyParams), now: of(now) };
+  }
+  private gasGiven = false;
   changes(): { control: Control; was: Value; is: Value }[] {
-    return this.controls.filter(c => c.scope === 'params' && c.read && this.base.has(c.id)).map(c => ({ control: c, was: this.base.get(c.id)!, is: c.read!() })).filter(x => x.was !== x.is);
+    return this.controls.filter(c => c.scope === 'params' && c.read && this.base.has(c.id) && c.given?.() !== false).map(c => ({ control: c, was: this.base.get(c.id)!, is: c.read!() })).filter(x => x.was !== x.is);
   }
 
   // ---------------------------------------------------------------- moving
@@ -480,6 +494,19 @@ export class Engine {
   // ---------------------------------------------------------------- the record's numbers
 
   /** What can be changed of a body, as the person reads it. */
+  /** The same system as its seed gives it. */
+  private first: { of: SavedSystem | null; made: StarSystem | null } = { of: null, made: null };
+  get unedited(): StarSystem | null { const s = this.host?.saved ?? null; if (!s) return null; if (!this.first.made || this.first.of?.seed !== s.seed || this.first.of.mass !== s.mass || this.first.of.light !== s.light) this.first = { of: s, made: makeSystem(s) }; return this.first.made; }
+  /** Warmth in the shade of air, degrees Celsius, and length of the year, days, as the seed has them and as they are. */
+  followsOf(id: string) { const of = (s: StarSystem | null) => { const b = s && bodyOf(s, id); return s && b?.orbit ? { warmth: b.warmth - 273.15, year: periodOf(s, id) / 86400 } : null; }, was = of(this.unedited), now = of(this.record); return was && now ? { was, now } : null; }
+  /** Where water would neither freeze nor boil on this planet: the inner and the outer edge, and its way round, as places. */
+  mild(id: string): { way: V3[]; edges: V3[][] } | null {
+    const b = this.record && bodyOf(this.record, id), o = this.systemMap()?.orbits.find(x => x.id === id), c = b?.about && this.host.ball(b.about); if (!b || b.kind !== 'planet' || !o || !c || !(b.warmth > 0)) return null;
+    const at = (k: number) => o.points.map(p => add(c.position, add(p, c.position, -1), k)); return { way: o.points, edges: [(b.warmth / 373.15) ** 2, (b.warmth / 273.15) ** 2].map(at) };
+  }
+  valuesBefore(id: string): BodyValue[] { const s = this.unedited; return s ? values(s, id) : []; }
+  /** Puts the whole system back as its seed gave it. */
+  undoEdits() { this.history.edit(() => this.host.edit(Object.fromEntries(Object.keys(this.edits).map(k => [k, undefined])))); this.changed(); }
   valuesOf(id: string): BodyValue[] { return this.record ? values(this.record, id) : []; }
   /** Sets one of them, in the unit shown; undefined puts back what the seed gave. */
   setValue(v: BodyValue, to: number | string | undefined, again = false) {
@@ -812,6 +839,7 @@ export class Engine {
   searchPage(m: Digicam) { return new SearchPage(m); }
   datePage(m: Digicam) { return new DatePage(m); }
   /** Draws the map (chart.ts). */ readonly chart = chart;
+  measurePage(m: Digicam) { return new MeasurePage(m); }
   changesPage(m: Digicam) { return new ChangesPage(m); }
   universePage(m: Digicam, store?: Pick<Storage, 'getItem' | 'setItem'>) { this.shelf = new Universes(store); return new UniversePage(m); }
   /** Seed of the universe one is in. */
@@ -895,24 +923,59 @@ export class Engine {
     this.place(x);
     this.about = x.about ?? null;
   }
-  /** The next finished frame as a PNG with its place inside. The frame loop calls `captured`. */
+  /** The settled picture as a PNG with its place inside; of a view that moves, a finished frame. The frame loop calls `captured`. */
   take(): Promise<Taken> {
     if (this.wanted) return Promise.reject(new Error('Busy'));
     return new Promise((done, fail) => {
       const { renderer, obs } = this.session;
-      void Promise.all([renderer.complete(), renderer.filmFetched(obs)]).then(() => { this.wanted = { done, fail }; this.session.markDirty(); }, fail);
+      void Promise.all([renderer.complete(), renderer.filmFetched(obs)]).then(() => { this.wanted = { done, fail }; this.session.showAgain(); }, fail);
     });
   }
   get wantsPicture() { return !!this.wanted; }
+  /** When the frame loop first saw the wish, on its own clock. */
+  askedAt(now: number) { return this.wanted ? this.wanted.since ??= now : now; }
   /** `view`: the place this very frame was drawn from, not where the button was pressed. */
   captured(png: () => Promise<Blob>, view: SavedView) { const w = this.wanted, eye = [...cameraEye(this.session.camera)] as V3; this.wanted = null; if (w) void png().then(file => w.done({ file, view, eye }), w.fail); }
   /** Distance between two points of the picture, m; null when one meets nothing. */
   span(a: V3, b: V3) { return len(add(b, a, -1)) * (this.system ? 1 : this.metres(this.frames.scene)); }
+  /** Is the ground below one with heights? */
+  get hasHeights() { const n = this.near(); return !!n && !!this.solid(n.s.id)?.height; }
+  /** Heights of the ground between two places, m over its ball, evenly along the way. */
+  heights(a: V3, b: V3, n: number): number[] {
+    const s = this.near()?.s, solid = s && this.solid(s.id); if (!s || !solid?.height) return [];
+    const u = unit(add(a, s.position, -1)), v = unit(add(b, s.position, -1)); return Array.from({ length: n }, (_, i) => solid.height!(unit(convertVector(add(add([0, 0, 0], u, 1 - i / (n - 1)), v, i / (n - 1)), this.stage, solid.ground) as V3)));
+  }
+  /** Small balls that a measured place lies on, by name. */
+  ballAt(p: V3) { const t = this.system?.spheres.find(s => len(add(p, s.position, -1)) < 1.05 * s.radiusM); return t ? { id: t.id, name: this.called(t.id), at: t.position } : null; }
+  farFrom(p: V3) { return len(add(p, this.here().offset as V3, -1)); }
+  private wheel: { key: string; kms: number } = { key: '', kms: 0 };
+  /** Lengths of what is before the eye, each as a line in space: the galaxy's light and bar, or a ball's width; and how fast a galaxy turns. */
+  extents(): { name: string; ends: [V3, V3]; metres: number }[] {
+    const n = this.nearest(), r = this.rows();
+    if (this.system) { if (!n || this.kind() === 'Star system') return []; const up = add([0, 0, 0], r[1], n.radiusM); return [{ name: '', ends: [add(n.position, up, -1), add(n.position, up)], metres: 2 * n.radiusM }]; }
+    const p = this.session.params; if (p.mergerActive || p.subjectMode !== undefined || !(p.intrinsicLum1e6LsunR > 0)) return [];
+    // Across the disc where it is not foreshortened. Its light ends where a disc of usual brightness reaches 25 magnitudes a square arcsecond, 3.2 scale lengths.
+    const m = this.metres(this.frames.scene), flat = cross(r[2], [0, 0, 1]), across = len(flat) > .02 ? unit(flat) : r[0], line = (name: string, dir: V3, half: number) => ({ name, ends: [add([0, 0, 0], dir, -half), add([0, 0, 0], dir, half)] as [V3, V3], metres: 2 * half * m }), a = p.barAngleDeg * Math.PI / 180;
+    return [line('', across, 3.2 * SCENE_RD), ...(p.bar > .35 && p.bulge < .8 ? [line('Bar', [Math.cos(a), Math.sin(a), 0], p.barLen)] : [])];
+  }
+  /** Speed of the disc at 2.2 scale lengths, km/s, and a piece of the way it goes there. */
+  turning(): { kms: number; way: V3[] } | null {
+    const p = this.session.params; if (this.system || p.mergerActive || p.subjectMode !== undefined || p.bulge > .8 || !(p.intrinsicLum1e6LsunR > 0)) return null;
+    const key = [this.session.paramsEpoch, p.intrinsicLum1e6LsunR, p.bulge, p.gasFraction, p.seed].join(); if (this.wheel.key !== key) { const g = new GalaxyPotential(galaxyInput(p)); this.wheel = { key, kms: g.circularSpeed(2.2 * g.rd) }; }
+    const r = this.rows(), x = Math.atan2(r[0][1], r[0][0]); return { kms: this.wheel.kms, way: Array.from({ length: 13 }, (_, i) => { const a = x + (i - 6) * .06; return [2.2 * SCENE_RD * Math.cos(a), 2.2 * SCENE_RD * Math.sin(a), 0] as V3; }) };
+  }
   pick(px: number, py: number): V3 | null {
     if (!this.system) return screenPointToGalaxyTarget3D(this.view(), px, py, this.session.renderer.getStructureAnchors()) as V3;
     const c = this.view(), f = cameraFocalPx(c) * (c.digitalZoom ?? 1), r = this.rows(), d = unit(add(add(add([0, 0, 0], r[2], -1), r[0], (px - c.width / 2) / f), r[1], (py - c.height / 2) / f)), eye = this.here().offset as V3;
     let best = Infinity;
     for (const s of this.system.spheres) { const o = add(eye, s.position, -1), b = dot(o, d), q = b * b - dot(o, o) + s.radiusM ** 2; if (q >= 0) { const t = -b - Math.sqrt(q); if (t > 0 && t < best) best = t; } }
+    // Near the ground: the ground itself, or the sea over it, not the smooth ball beneath.
+    const near = this.near(), solid = near && this.solid(near.s.id);
+    if (near && solid?.height) for (let i = 0, t = 0; i < 240 && t < Math.min(best, .2 * near.s.radiusM); i++) {
+      const o = add(add(eye, d, t), near.s.position, -1), gap = len(o) - near.s.radiusM - Math.max(0, solid.height(unit(convertVector(o, this.stage, solid.ground) as V3)));
+      if (gap < Math.max(.02, 1e-4 * t)) return add(eye, d, t);
+      t += Math.max(.02, .5 * gap);
+    }
     return Number.isFinite(best) ? add(eye, d, best) : null;
   }
 }

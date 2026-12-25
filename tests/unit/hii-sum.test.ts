@@ -48,3 +48,12 @@ it('lets a galaxy go while a new set is being made or handed over', async () => 
     expect(sum.busy).toBe(false); expect(bricks(words(1), 1)).toBeGreaterThan(0); expect(sum.bricks().held).toBe(bricks(words(1), 1));
   }
 });
+
+it('leaves no node that names a sum when another scene comes into the tree, also in the middle of a hand-over', async () => {
+  for (const frames of [1, 40, 200]) {
+    const { sum, tree, regions, frame, words } = await scene();
+    for (let i = 0; i < frames; i++) frame(regions, .01);
+    sum.release(tree);
+    expect([...words(0), ...words(1)].filter(w => w[1] || w[2] || w[3])).toEqual([]); expect(sum.bricks().held).toBe(0); expect(sum.busy).toBe(false);
+  }
+});

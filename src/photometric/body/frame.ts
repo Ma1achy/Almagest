@@ -62,6 +62,11 @@ export function viewAxes(camera: CameraState, frames: FlightFrames, to: Frame): 
   });
 }
 
+/** Eye to a point of the system, km on the picture's axes, as bodyFrame works it out. */
+export function fromEye(scene: BodyScene, camera: CameraState, frames: FlightFrames): (p: V3) => V3 {
+  const at = cameraPlace(camera, frames), home = sameFrame(commonFrame(at.frame, scene.frame), scene.frame) ? at.frame : scene.frame, eye = convert(at, home).offset, axes = viewAxes(camera, frames, home);
+  return p => { const q = convert({ frame: scene.frame, cell: [0, 0, 0], offset: p }, home).offset, v = each(i => (q[i]! - eye[i]!) / 1e3); return each(k => axes[k]![0] * v[0] + axes[k]![1] * v[1] + axes[k]![2] * v[2]); };
+}
 /** The suns by the light in these bands at the middle of what is lit, then by name, and the lit spheres with their days, by name: the order of the list never matters. */
 export function lighting(scene: BodyScene, bands: Bands) {
   const light = (s: Sphere) => each(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(s.temperatureK, um, bands.z), 0));

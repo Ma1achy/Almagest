@@ -13,6 +13,8 @@ const constant = (name: string) => { const m = new RegExp(`const ${name} = ([0-9
 const UNDER = constant('LAND_UNDER');
 /** Of a ray: its steps at most, and those before they grow. A test may try others. */
 export const LIMITS = { steps: constant('LAND_STEPS'), even: constant('LAND_EVEN') };
+/** `single`: heights along the ray in 32 bits, every step of the sum, as the card has them. */
+export const NUMBERS = { single: false };
 export const named = (n: PageName) => `${n.ball}/${n.face}/${n.level}/${n.i}/${n.j}`;
 
 interface Place { face: number; u: number; v: number; front: number }
@@ -59,7 +61,9 @@ export class DrawnGround {
   /** The ray from `eye` (km from the middle, on the ground's axes) along the unit vector `d`. */
   private ray(eye: V3, d: V3) {
     const R = this.R, b = 2 * (eye[0] * d[0] + eye[1] * d[1] + eye[2] * d[2]), power = eye[0] ** 2 + eye[1] ** 2 + eye[2] ** 2 - R * R, lowest = -b / 2;
-    const at = (v: number) => eye.map((x, k) => x + d[k]! * v) as V3, height = (v: number) => { const e = power + v * (b + v); return e / (Math.sqrt(R * R + e) + R); };
+    const at = (v: number) => eye.map((x, k) => x + d[k]! * v) as V3, height = (v: number) => {
+      if (NUMBERS.single) { const f = Math.fround, w = f(v), r = f(R), e = f(f(power) + f(w * f(f(b) + w))); return f(e / f(f(Math.sqrt(f(f(r * r) + e))) + r)); }
+      const e = power + v * (b + v); return e / (Math.sqrt(R * R + e) + R); };
     const cross = (h: number, side: number, none: number) => { const e = b * b / 4 - power + h * (2 * R + h); return e < 0 ? none : lowest + side * Math.sqrt(e); };
     const top = Math.max(this.top, Math.max(lowest, 0) * this.pixel);
     return { at, height, cross, lowest, first: Math.max(cross(top, -1, 0), 0), last: cross(top, 1, -1e30) };
@@ -94,7 +98,8 @@ export class DrawnGround {
       const high = this.head[16 * s.slot + 2]!, steep = this.head[16 * s.slot + 3]!, end = v + this.pageEnd(f, s, this.R + a, d) + 0.25 * px;
       if (a > high + px) {
         const down = q.cross(high + 0.99 * px, -1, 1e30);
-        onto(Math.max(down > v ? Math.min(end, down) : end, v + 0.25 * longer * px));
+        const there = down <= v && v < q.lowest;
+        onto(Math.max(there ? v : down > v ? Math.min(end, down) : end, v + 0.25 * longer * px));
         pageLevel = Math.max(pageLevel - 1, 0);
         continue;
       }

@@ -8,7 +8,7 @@ import type { SkyReader } from './hole/layer';
 import type { RayTable } from '../lens/table';
 
 /**
- * Optional parts of the body trace (rings, star surfaces, living worlds). The trace and its light name fixed places, each a line `// #place NAME`; a part
+ * Optional parts of the body trace (rings, star surfaces, living worlds, dust between planets). The trace and its light name fixed places, each a line `// #place NAME`; a part
  * says what stands there. Without parts those lines are taken out and the text is what it was before there were any. No part may replace other text of the trace.
  *
  * What is drawn first along a ray, from the eye outward, for each ball from the nearest on:
@@ -16,7 +16,7 @@ import type { RayTable } from '../lens/table';
  *   2. `surface`  a ball drawn whole by a part, its air and clouds with it: a living world. It ends with `continue`
  *   3. `over`     what lies over a plain ball and past its edge, after the trace's own air: a corona
  *   4. `leaving`  light of a plain ball's surface: a star's
- * then `end`: what lies past the last ball, still rings. `begin` is once a ray, before the first ball.
+ * then `end`: what lies past the last ball, still rings, and last the light of dust between the planets, all along the ray. `begin` is once a ray, before the first ball.
  * Light of the suns: `light_at` changes a sun's light before anything reads it (the shade of rings); `beam` may dim the direct light on ground, and only that:
  * the sky's light is added apart. There view_share goes in (docs/ports/port-living-planet.md). A star's surface gives light off and takes neither.
  */
@@ -38,7 +38,7 @@ export type Place = keyof typeof PLACES;
 export interface StarBend { holeKm: readonly number[]; rays: RayTable; least: number; past: number }
 export interface TracePart {
   id: string;
-  /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19, holes 20 to 22, the ground close by 23. Living worlds have groups 2 and 3, and 24. */
+  /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19, holes 20 to 22, the ground close by 23, dust between the planets 24, the water's mirror of living worlds 25. Those have groups 2 and 3 too. */
   module: string;
   /** Layers it takes among the shared tables (tables.ts). A part has no sampled texture of its own for a table. */
   tables?: number;
@@ -69,7 +69,7 @@ export interface PartLayer {
   destroy(): void;
 }
 /** The one order of parts, whatever the order they are asked in. */
-export const ORDER = ['living', 'star', 'rings', 'hole', 'close'] as const;
+export const ORDER = ['living', 'star', 'rings', 'hole', 'close', 'zodiac'] as const;
 const rank = (p: TracePart) => { const i = (ORDER as readonly string[]).indexOf(p.id); if (i < 0) throw new Error(`The body trace knows no part "${p.id}"`); return i; };
 /** The name of a set of parts. */
 export const partsKey = (parts: readonly TracePart[]) => [...parts].sort((a, b) => rank(a) - rank(b)).map(p => p.id).join('+');

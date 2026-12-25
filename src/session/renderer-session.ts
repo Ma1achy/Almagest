@@ -1,5 +1,7 @@
 import { heard } from '../core/spawn';
 import { seedOf } from '../names/universe';
+import { CHANGES_DISC, keepPlaces } from '../photometric/physics/gas/place-disc';
+import { leadBands, paletteProblems, type BandColour } from '../photometric/observe/band-colours';
 import { UniverseClock } from '../universe/clock';
 import { isDisplaced, RING_LAST_MYR, RING_MYR } from '../photometric/scene/displaced';
 import { GROUP_MYR, isGroup } from '../photometric/scene/galaxy-spec';
@@ -144,6 +146,8 @@ const LIGHT_ARRIVES = 9;
 /** Stages of a merger that pass in a second of play. */
 const TIMELINE_PACE = 2.1;
 
+/** Milliseconds that the shutter waits for a standing view to settle. */
+const PICTURE_WAITS = 4000;
 /** Why an opening ended that a later one took the place of. */
 const CALLED_OFF = 'Another universe was asked for';
 
@@ -428,6 +432,7 @@ export class RendererSession {
 
   setParams(patch: Partial<ProceduralGalaxyParams>): void {
     const before = galaxyScale(this.params);
+    if (CHANGES_DISC.some(k => k in patch) && patch.placeThick === undefined) keepPlaces(this.params);
     Object.assign(this.params, patch);
     if (USE_GALAXY_POTENTIAL && patch.pitchDeg !== undefined && patch.pitchOffsetDeg === undefined) {
       this.params.pitchOffsetDeg = absolutePitchOffset(this.params);
@@ -523,6 +528,7 @@ export class RendererSession {
     delete obs.look;
     delete obs.showAtRest;
     obs.surveyPreset = pid;
+    delete obs.bandPalette;
     delete obs.gainEPerAdu;
     delete obs.surveyReplay;
     if (pid !== 'custom_lambda' && pid !== 'custom_bands') {
@@ -578,6 +584,20 @@ export class RendererSession {
     this.markDirty();
   }
 
+  /**
+   * Any number of registered bands at once, each in its own colour (observe/band-colours.ts: PALETTES, paletteOfSurvey, gradientPalette).
+   * Returns what is wrong with them; then nothing has changed.
+   */
+  applyBandPalette(bands: readonly BandColour[]): string[] {
+    const wrong = paletteProblems(bands);
+    if (wrong.length) return wrong;
+    this.customBands = leadBands(bands);
+    this.applySurveyPreset('custom_bands');
+    this.obs.bandPalette = bands.map((b) => ({ ...b }));
+    this.markDirty();
+    return [];
+  }
+
   /** Observe three neighbouring bands about `centerUm`, held inside the spectrum's physical ends (`CENTRE_UM`); returns the centre used. */
   applyContinuousWavelength(centerUm: number): number {
     const centre = Math.min(Math.max(centerUm, CENTRE_UM[0]), CENTRE_UM[1]);
@@ -594,6 +614,7 @@ export class RendererSession {
     for (const { um, width } of channels) channelBand(um, width);
     const obs = this.obs;
     obs.surveyPreset = 'custom_lambda';
+    delete obs.bandPalette;
     obs.halphaNarrowbandWeight = 0;
     obs.bandIds = ['custom_r', 'custom_g', 'custom_b'];
     obs.bandWavelengthsUm = channels.map((c) => c.um) as [number, number, number];
@@ -711,11 +732,33 @@ export class RendererSession {
     return Boolean(this.dirty || this.moreToCome || this.continuousRender || adapting || this.lightLeft > 0);
   }
 
+  private again = false;
+  /** The settled picture is wanted on the canvas once more. Nothing has changed: no light is gathered anew, and the exposure stays. */
+  showAgain(): void { this.again = true; this.onWake?.(); }
+  /** Nothing changes and nothing is still on its way: what the canvas shows is the finished picture. */
+  atRest(now: number): boolean { return !!this.lastTelemetry && !this.lastTelemetry.held && !this.dirty && !this.refining && !this.wantsFrame(now); }
+  /**
+   * A frame for the shutter. `keep`: the canvas holds the picture to be kept, in this very turn. At rest that is the settled picture, developed
+   * once more from the light that is there. A view that stands but still refines is waited for. One that moves, or takes longer than
+   * PICTURE_WAITS, gets a frame that gathers all its light at once. That frame
+   * is softer than a settled one and would be taken for finished, so the view settles anew after it.
+   */
+  pictureFrame(now: number, askedAt: number): { tel: FrameTelemetry | null; keep: boolean } {
+    if (this.lastTelemetry && !this.lastTelemetry.held && !this.dirty && !this.continuousRender && !this.timelinePlaying && now - askedAt < PICTURE_WAITS) {
+      if (this.atRest(now)) this.again = true;
+      const tel = this.frame(now);
+      return { tel, keep: !!tel && this.atRest(now) };
+    }
+    const tel = this.frame(now, true);
+    if (tel) { this.renderer.settleAnew?.(); this.markDirty(); }
+    return { tel, keep: !!tel && !tel.held };
+  }
+
   frame(now: number, snapshot = false): FrameTelemetry | null {
     if (this.starSystem?.system && (this.dirty || snapshot)) this.starSystem.update();
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
-    if (!(this.wantsFrame(now) || snapshot)) {
+    if (!(this.wantsFrame(now) || this.again || snapshot)) {
       this.perfMonitor.notifyIdleTick();
       return null;
     }
@@ -726,7 +769,7 @@ export class RendererSession {
     this.syncInstrument();
     const wantOverlay = anyVectorOverlayActive(this.debug);
     // From here on this frame uses the state: whoever asks later asks for the next one.
-    this.asked = false;
+    this.asked = this.again = false;
     const scene = !snapshot && this.dirty && this.renderer.prepareEdit
       ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
       : this.params;

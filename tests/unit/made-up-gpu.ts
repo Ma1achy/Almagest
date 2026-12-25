@@ -77,6 +77,7 @@ export function madeUpGpu(cost: (s: Slice) => number = () => 0) {
     createCommandEncoder: () => {
       const from = work.length;
       return { beginComputePass: pass, finish: () => { const mine = work.splice(from); return { run: () => mine.forEach(f => f()) }; },
+        copyTextureToTexture(a: any, b: any, size: any) { work.push(() => { b.texture.thing.made.set(`copy ${JSON.stringify([b.mipLevel ?? 0, b.origin ?? 0, size])}`, sha(JSON.stringify([a.mipLevel ?? 0, a.origin ?? 0]), digest(a.texture))); }); },
         copyBufferToBuffer(a: any, x: number, b: any, y: number, n: number) { work.push(() => { if (a.thing.bytes) queue.writeBuffer(b, y, a.thing.bytes.slice(x, x + n)); }); } };
     },
   } as unknown as GPUDevice;

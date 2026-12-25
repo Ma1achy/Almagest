@@ -13,8 +13,10 @@ import type { V3 } from './light';
 import type { StarLook } from './star';
 import { DISC_RG, FEEDING } from '../../universe/systems/hole';
 import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from './hole/index';
+import type { SystemDust } from './zodiac';
 import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
+import { waitsForPlace } from './land/placed';
 import { groundHeight, world, type Land } from './land/relief';
 import type { Planet } from './living/record';
 import { waitsForMap } from './living/relief';
@@ -53,6 +55,8 @@ export interface BodyScene {
   spheres: Sphere[];
   /** Sources whose disc is cut finely: the strongest in the bands in use. The others get few strips. */
   detailed: number;
+  /** Dust between the planets, a record for each star that has any (zodiac.ts). */
+  dust?: SystemDust[];
   /** Heat maps are made again only when a sun's light has changed by more than this share (warm.ts). Absent: at every watt. */
   calm?: number;
 }
@@ -118,7 +122,7 @@ const heightOf = (land: Land, radiusM: number): (d: V3) => number => heights.get
 export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> {
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
-    const waits = !!s.land && waitsForMap(s.land, s.radiusM);
+    const waits = !!s.land && (waitsForMap(s.land, s.radiusM) || waitsForPlace(s.land));
     return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
   });
   return { known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground])], solid };

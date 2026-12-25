@@ -101,7 +101,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     const source = id==='Optics' && direct ? 'Scene' : nodes.at(-1)?.id ?? null;
     nodes.push({id,source,input,output,tap,controls});
   }
-  add('Scene',null,'Radiance','raster','enableDeepField','universeSky','compactBackground','deepFieldDensity','enableForegroundStars','cirrusStrength','toggleIsolated',
+  add('Scene',null,'Radiance','raster','enableDeepField','universeSky','farSky','compactBackground','deepFieldDensity','enableForegroundStars','cirrusStrength','toggleIsolated',
     film?'filmSkyMag':'observerLocation');
   add('Propagation','Radiance','Radiance','scene','enableLensing','lensMode','einsteinRadius','lensAxisRatioQ',
     'lensCoreRadius','lensPaDeg','shearGamma','enableLensedSource','sourceScale','lensLock','sourceOffsetX',
@@ -211,7 +211,8 @@ export function compile(g:Graph) {
     o.autoExposure=false;
     o.meteringMode='matrix';
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
-    for (const k of ['darkMatter','darkMatterMix','darkMatterRange','darkMatterQuantity','darkMatterPlace','darkMatterClumps','darkMatterGas','darkMatterLegend','darkMatterExposure'] as const) delete o[k];
+    for (const k of ['darkMatter','darkMatterMix','darkMatterRange','darkMatterQuantity','darkMatterPlace','darkMatterClumps','darkMatterGas','darkMatterLegend','darkMatterExposure',
+      'numbers','numbersElement','numbersPhase','numbersForm','numbersMix','numbersRamp','numbersLow','numbersHigh','numbersLight','numbersLegend','numbersDetail'] as const) delete o[k];
     delete o.pressProcessing;
     delete o.look;
     delete o.showAtRest;

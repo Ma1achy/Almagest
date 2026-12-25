@@ -30,7 +30,7 @@ export function fieldsWith(on: readonly AnyKind[], ground: GroundNow): Fields {
 
 /** The last few worlds of this thread: making one takes a while. */
 const worlds = new Map<string, World>();
-function worldFor(land: Land, radiusM: number): World {
+export function worldFor(land: Land, radiusM: number): World {
   const key = JSON.stringify([land, radiusM]), w = worlds.get(key) ?? world(land, radiusM);
   worlds.delete(key); worlds.set(key, w);
   if (worlds.size > 4) worlds.delete(worlds.keys().next().value!);

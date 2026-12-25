@@ -158,12 +158,13 @@ export async function boot(ui: Interface): Promise<void> {
     lastFrameTime = now;
     const {fast, ...keys} = glass.read(now);
     if (session.advance(dtSec, digicam.running || digicam.opening ? NO_FLY_INPUT : engine.tick(dtSec, keys, fast))) digicam.touch();
-    const tel = engine.previews.busy && !session.dirty && !engine.wantsPicture ? null : session.frame(now, engine.wantsPicture);
+    const picture = engine.wantsPicture ? session.pictureFrame(now, engine.askedAt(now)) : null;
+    const tel = picture ? picture.tel : engine.previews.busy && !session.dirty ? null : session.frame(now);
     if (tel) {
       heard(tel);
       if (!tel.held) engine.previews.drawn(canvas);
       renderDebugOverlay(overlayCanvas, camera, debugCfg, 4.5, 0.6, octreeDebug());
-      if (engine.wantsPicture) { const view = engine.saved(); engine.captured(capture(session, canvas, tel, view), view); }
+      if (picture?.keep) { const view = engine.saved(); engine.captured(capture(session, canvas, tel, view), view); }
       if (!tel.held) fade.drawn();
     }
     // At rest with nothing on its way: this is the picture, whatever the engine calls it.

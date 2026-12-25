@@ -19,6 +19,7 @@ import { unit } from './noise';
 import { shareOf, type Page } from './page';
 import { livingHeat } from '../living/heat';
 import { mapNote, waitsForMap } from '../living/relief';
+import { PAINT_UM, paintIn } from './placed';
 import { DROWNED_KM, wetGround, type Planet } from '../living/record';
 import { BOTTOM_M, DRY, TOP_M, listOf } from './relief';
 import { SUBSTANCES, reflectance, sentBack } from './spectra';
@@ -41,7 +42,7 @@ const SUNS = 8, SOILS = 8;
 /** Struct Soil of body/land.wgsl. */
 export const SoilRows = new Table('SOIL', { sent: ['r', 'g', 'b', 'inertia'], takes: SUNS / 4 } as const);
 /** Struct Lands: what all grounds share; a LandBody for each follows on it. */
-export const LandsRows = new Table('LANDS', { head: ['now', 'mask:u32'], soils: SOILS * SoilRows.rows, glow: SOILS * GLOWS } as const);
+export const LandsRows = new Table('LANDS', { head: ['now', 'mask:u32'], /** Of painted pages (placed.ts): what each colour gives to the bands. */ paint: 3, soils: SOILS * SoilRows.rows, glow: SOILS * GLOWS } as const);
 /** Struct LandBody. */
 export const LandBodyRows = new Table('LAND', {
   axes: 3, pole: ['x', 'y', 'z', 'radius'], noon: ['x', 'y', 'z', 'top'], measure: ['bottom', 'pixel', 'levels:u32', 'shade'], under: ['x', 'y', 'z', 'above'], texel: ['px'],
@@ -443,6 +444,7 @@ export class LandStore {
       SoilRows.writeSome({ sent: { r, g: green, b, inertia: SUBSTANCES[name].rock ? ROCK : LOOSE } }, d, row);
       d.set(suns.slice(0, SUNS).map(x => 1 - sentBack(name, x.temperatureK)), 4 * row + SoilRows.float('takes'));
     });
+    PAINT_UM.forEach((_, k) => d.set([0, 1, 2].map(c => inBand(bands, c, um => paintIn(um)[k]!)), 4 * (LandsRows.at.paint + k)));
     const colours = JSON.stringify(bands) + (list.length > DRY.length ? list.length : ''), fresh = this.glowKey !== colours;
     if (fresh) {
       this.glowKey = colours;

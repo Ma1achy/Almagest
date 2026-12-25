@@ -15,7 +15,7 @@ struct Living {
   tabs: array<vec4f, 192>,
 }
 @group(2) @binding(0) var<uniform> living: Living;
-@group(0) @binding(24) var water_mirror: texture_storage_2d<rg32uint, write>;   // for engine/surface/mirror.wgsl; one texel where nobody asks
+@group(0) @binding(25) var water_mirror: texture_storage_2d<rg32uint, write>;   // for engine/surface/mirror.wgsl; one texel where nobody asks
 @group(2) @binding(1) var smooth_wrap: sampler;               // round the globe, not over the poles
 @group(2) @binding(2) var t_weather: texture_2d_array<f32>;   // longitude by sine of latitude. 0: heaped, layered, high cloud, sea ice. 1: warmth over 400 K, rain over 8 m, wind over 40 m/s, -
 @group(2) @binding(4) var t_cloud: texture_2d<f32>;           // cloud of this pixel for a sun of one unit, without the air before it; w: what passes

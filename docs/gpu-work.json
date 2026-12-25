@@ -12,6 +12,9 @@
   },
   "work": [
     {"file": "src/photometric/dust-volume.ts", "sites": 1, "pass": "layer front", "grows": "fixed: 4 rays", "worst": "4 rays", "bound": "fixed"},
+    {"file": "src/photometric/gpu/dust-shafts.ts", "sites": 1, "pass": "dust shaft depths, when shafts are on", "grows": "regions with shadows (0 to 32)", "worst": "66 x 66 x 46 samples a region, once a scene and region", "bound": "budget"},
+    {"file": "src/photometric/gpu/numbers.ts", "sites": 1, "pass": "views of the numbers, when one is on", "grows": "pixels x steps", "worst": "1512 x 945 rays, once a view", "bound": "budget"},
+    {"file": "src/photometric/gpu/numbers.ts", "sites": 1, "pass": "numbers over the picture, legend", "grows": "pixels", "worst": "3024 x 1890", "bound": "alone"},
     {"file": "src/photometric/dust-volume.ts", "sites": 1, "pass": "region froxel", "grows": "cells x galaxies with regions", "worst": "one table of cells a camera", "bound": "cap"},
     {"file": "src/photometric/dust-volume.ts", "sites": 2, "pass": "stellar spectra, merge", "grows": "galaxies (4)", "worst": "32 x 4 groups", "bound": "fixed"},
     {"file": "src/photometric/dust-volume.ts", "sites": 2, "pass": "stellar source: star map and its levels", "grows": "galaxies (4)", "worst": "1024 x 1024 x 4 texels, when the pattern changes", "bound": "fixed"},
@@ -20,6 +23,8 @@
     {"file": "src/photometric/dust-volume.ts", "sites": 1, "pass": "dust march, one kernel", "grows": "pixels x steps", "worst": "1512 x 945 rays; until the split kernels are there", "bound": "budget"},
     {"file": "src/photometric/volume/closure.ts", "sites": 1, "pass": "closure march: build, near, fill", "grows": "pixels x steps x points", "worst": "a page of 1512 x 945 and its margin; near and fill 1512 x 945", "bound": "budget"},
     {"file": "src/photometric/volume/closure.ts", "sites": 3, "pass": "closure read: settle, old, new", "grows": "pixels", "worst": "2 x 1512 x 945", "bound": "alone"},
+    {"file": "src/photometric/volume/far-sky.ts", "sites": 1, "pass": "closure march: tiles of the far sky", "grows": "tiles a frame x points x steps", "worst": "4 tiles of 68 x 68, 4 rays a texel: 74 000 rays", "bound": "budget"},
+    {"file": "src/photometric/volume/far-sky.ts", "sites": 1, "pass": "far sky read", "grows": "pixels", "worst": "1512 x 945, 4 layers, at most 68 loads and 3 searches of 32 a layer", "bound": "alone"},
     {"file": "src/photometric/renderer.ts", "sites": 1, "pass": "bake turbulence", "grows": "fixed", "worst": "128 x 128 x 128", "bound": "load"},
     {"file": "src/photometric/renderer.ts", "sites": 1, "pass": "display (bundle)", "grows": "pixels", "worst": "3024 x 1890", "bound": "alone"},
     {"file": "src/photometric/renderer.ts", "sites": 1, "pass": "exposure alone", "grows": "fixed", "worst": "1 group", "bound": "fixed"},
