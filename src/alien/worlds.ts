@@ -51,6 +51,11 @@ function lightsOf(v: AlienView): SkyLight[] {
   // Those views carry their sun with them.
   const view = oldView(v), [az, el] = view.sun as [number, number], w = WORLDS[homeWorld(id)]!;
   // By night a moon stands for the star (alien-lands/forest.ts `night`): its light on the old scale, where a full sun is 19.6.
+  if (view.orb) {
+    // The star is behind the giant; its light stands at the brightest place of the ring.
+    const [oa, oe, r] = view.orb as [number, number, number], x = (az - oa) * Math.cos(oe * RAD), y = el - oe, l = Math.hypot(x, y) || 1;
+    return [{ az: oa + 1.01 * r * x / l / Math.cos(oe * RAD), el: oe + 1.01 * r * y / l, teff: 3300, flux: (view.star as number[])[1]! / 19.6 }];
+  }
   if (view.night) return [{ az, el, teff: 4700, flux: (view.star as number[])[1]! / 19.6 }];
   return [{ az, el, teff: w.stars[0]!.teff, flux: w.stars[0]!.flux / SOLAR }];
 }
@@ -92,20 +97,18 @@ export function alienWorld(view: AlienView): BodyScene {
     const pole = unit([0, 1, 2].map(i => (s * c[i]! * Math.cos(roll) + right[i]! * Math.sin(roll)) * Math.cos(open) - d[i]! * Math.sin(open)));
     scene.spheres.push({ id: 'giant', position: far(d, 4.3e8), radiusM, temperatureK: 0, albedo: 0.45, reflects: [[0.3, 0.2], [0.4, 0.30], [0.5, 0.46], [0.6, 0.56], [0.7, 0.55], [1, 0.35], [2.2, 0.05], [5, 0.05]], spin: { pole, periodS: 3.9e4 }, ring: { inner: 1.24 * radiusM, outer: 2.27 * radiusM, depth: 1.1, ice: 0.95, seed: 5, kelvin: 95 } });
   }
+  // A dark giant stands before its star: what little light comes, comes round its rim, from where that shines most (umbra).
+  const orb = isStudio(id) || isLife(id) || isWild(id) ? undefined : oldView(view).orb as number[] | undefined;
+  if (orb) { const d = 4e8; scene.spheres.push({ id: 'giant', position: far(way(orb[0]!, orb[1]!), d), radiusM: d * Math.sin(orb[2]! * RAD), temperatureK: 0, albedo: 0.3, reflects: [[0.465, 0.24], [0.55, 0.28], [0.61, 0.32]] }); }
   if (isStudio(id)) for (const t of stageOf(id).sky ?? []) hang(t as unknown as Hung);
   return scene;
-  /** What else hangs in the sky of a place of studio-worlds (its sky.ts): a ring of its own, a hot one about its star, another globe. */
+  /** What else hangs in the sky of a place of studio-worlds (its sky.ts): a ring of its own, another globe. What shines there is a thing far off (hung.ts). */
   function hang(t: Hung): void {
     if (t.of === 'ring') { world.ring = { inner: t.in! * radius, outer: t.out! * radius, depth: 1.6, ice: 0.95, seed: t.seed ?? 3, kelvin: 120 }; return; }
     if (t.of === 'globe') { const d = 4e8; scene.spheres.push({ id: 'globe', position: far(way(t.az!, t.el!), d), radiusM: d * Math.sin(t.half! * RAD), temperatureK: 0, albedo: 0.3, reflects: [[0.465, (t.c[2] + t.c2[2]) / 2], [0.55, (t.c[1] + t.c2[1]) / 2], [0.61, (t.c[0] + t.c2[0]) / 2]] }); return; }
-    if (t.of !== 'hoop') return;
-    // Seen `open` degrees from its edge, turned by `tilt`; in and out as degrees from the star.
-    const sun = suns[0]!, s = stageOf(id as StudioId).suns[0]!, C = way(s.az, s.el), right = unit(cross(C, foot)), up2 = cross(right, C), T = t.tilt! * RAD, o = t.open! * RAD, reach = Math.hypot(...sun.position.map((x, i) => x - eye[i]!));
-    const pole = unit([0, 1, 2].map(i => (up2[i]! * Math.cos(T) - right[i]! * Math.sin(T)) * Math.cos(o) - C[i]! * Math.sin(o)));
-    sun.ring = { inner: reach * Math.tan(t.in! * RAD), outer: reach * Math.tan(t.out! * RAD), depth: 1, ice: 0, seed: t.seed ?? 3, kelvin: 1250 }; sun.spin = { pole, periodS: 1.8e4 };
   }
 }
-interface Hung { of: string; c: V3; c2: V3; in?: number; out?: number; seed?: number; az?: number; el?: number; half?: number; tilt?: number; open?: number }
+interface Hung { of: string; c: V3; c2: V3; in?: number; out?: number; seed?: number; az?: number; el?: number; half?: number }
 /** The camera of the old picture, in a scene of `alienWorld`; `kpcPerUnit`: of the galaxy round it. */
 export function alienCamera(scene: BodyScene, view: AlienView, kpcPerUnit = MILKY_WAY_KPC_PER_UNIT): Partial<CameraState> {
   const old = oldView(view), known = systemFrames(scene), frames = flightFrames(kpcPerUnit, known), g = known.solid.find(s => s.ground.id.endsWith('/world/ground'))!, ball = scene.spheres.find(s => s.id === 'world')!, place = ball.land?.place, { at: mid, heading } = place ?? siteOf(view.id), up = direction(...mid), turn = standing(up, heading);

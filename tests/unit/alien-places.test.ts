@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { convertVector } from '../../src/core/frames';
 import { alienGround } from '../../src/alien/ground';
 import { alienLaid, alienMaker, laidScene } from '../../src/alien/maker';
-import { type AlienId, alienScene } from '../../src/alien/places';
+import { type AlienId, LIFE, STUDIO, alienScene, stageOf } from '../../src/alien/places';
+import { build, height, landOf } from '../../src/alien/old/studio-worlds/stage.ts';
+import { field, readPlace, shot } from '../../src/alien/old/studio-life/place.ts';
+import type { Scene } from '../../src/alien/old/living-ground/kit.ts';
 import { rockColour } from '../../src/alien/rock';
 import { alienWorld, planetOf } from '../../src/alien/worlds';
 import { WILD, wild } from '../../src/alien/old/wild-worlds/record.ts';
@@ -17,7 +20,7 @@ import { direction } from '../../src/photometric/body/land/cube';
 import { systemFrames } from '../../src/photometric/body/scene';
 
 /** Of an old scene: heights (and colours) at points; how many copies, the sum of their places, the eye. */
-interface OldPlace { land: number[][]; n: number; at: number[]; eye: number[] }
+interface OldPlace { land: number[][]; n: number; at: number[]; eye: number[]; lamps?: number; fog?: number; lays?: number }
 const old = JSON.parse(readFileSync(new URL('./alien-places.old.json', import.meta.url), 'utf8')) as { belt: number[][]; studio?: Record<string, OldPlace>; life?: Record<string, OldPlace>; land: Record<string, number[][]>; scenes: Record<string, { count: number; at: number[]; eye: number[] }> };
 describe('ground', () => {
   for (const [id, points] of Object.entries(old.land)) it(`${id} has its old heights and colours`, () => {
@@ -47,7 +50,29 @@ describe('things', () => {
     expect(item(0, { frame: 'x', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, l).pieces!.length).toBe(l.copies.length);
   });
 });
+/** Copies of a scene, their number and the sum of their places. */
+const sumOf = (sc: Scene): { n: number; at: number[] } => { const at = [0, 0, 0]; let n = 0; const add = (x: number, y: number, z: number) => { n++; at[0]! += x; at[1]! += y; at[2]! += z; }; sc.instances((_o, m) => add(m[3]!, m[7]!, m[11]!)); for (const r of sc.rocks) add(r.stand.x, r.stand.y, r.stand.z); return { n, at }; };
+/** Numbers were kept to seven figures. */
+const near = (a: number, b: number, off = 2e-6) => expect(Math.abs(a - b)).toBeLessThan(Math.max(1e-3, off * Math.abs(b)));
+describe('places of studio-worlds', () => {
+  for (const id of STUDIO) it(`${id}: land, colours and things of the old maker`, () => {
+    const s = stageOf(id), was = old.studio![id]!, h = height(s); let L: ReturnType<typeof landOf> | null = null; try { L = landOf(id, s); } catch { /* its colours need what stands there */ }
+    for (const [x, y, z, ...c] of was.land as [number, number, number, ...number[]][]) { const v = h(x, y, 0.3); expect(Math.abs(v - z)).toBeLessThan(0.02 + 1e-5 * Math.abs(z)); if (L && c.length) L.tone(x, y, v, 0.2, 0.3).forEach((t, i) => expect(Math.abs(t - c[i]!)).toBeLessThan(0.02)); }
+    const { scene, eye } = build(id, s, { size: [320, 180], q: 0.05, air: '', disc: t => t.of }), { n, at } = sumOf(scene); eye.forEach((x, i) => near(x, was.eye[i]!));
+    // Ground, water and what is dammed are the engine's own here: those are the copies that lay at nothing.
+    expect(was.n - n).toBeGreaterThanOrEqual(0); expect(was.n - n).toBeLessThanOrEqual(8); at.forEach((x, i) => near(x, was.at[i]!)); expect(scene.lamps.length).toBe(was.lamps); expect(scene.fog.length).toBe(was.fog);
+  }, 60000);
+});
+describe('places of studio-life', () => {
+  for (const id of LIFE) it(`${id}: land and who stands where`, () => {
+    const p = readPlace(id), was = old.life![id]!; for (const [x, y, z] of was.land as [number, number, number][]) near(field(p.land.layers, x, y, 0), z);
+    const { w, view } = shot(p, { level: 0.15, size: [160, 100] }), { n, at } = sumOf(w); (view.eye as number[]).forEach((x, i) => near(x, was.eye[i]!)); expect(was.n - n).toBe(was.lays); at.forEach((x, i) => near(x, was.at[i]!));
+  }, 120000);
+});
 describe('worlds', () => {
+  it('every place is a world with ground, light and a camera', () => {
+    for (const id of [...STUDIO, ...LIFE]) { const s = alienWorld({ id }), g = alienGround(id); expect(s.spheres.some(x => x.id === 'world' && x.land?.place?.maker === id), id).toBe(true); expect(Number.isFinite(g.bed(20, 30, 0.5)) && g.colour(20, 30, g.bed(20, 30, 0.5), 0, 0, 0.5).every(Number.isFinite), id).toBe(true); if (id !== 'rimesun') expect(s.spheres.some(x => x.temperatureK > 0), id).toBe(true); }
+  }, 60000);
   it('the suns stand where the old sky has them, with its light', () => {
     for (const id of ['limn', 'tethra', 'dyad'] as const) {
       const s = alienWorld({ id }), w = s.spheres.find(x => x.id === 'world')!, { ground } = systemFrames(s).solid.find(x => x.ground.id.endsWith('/world/ground'))!, up = direction(...w.land!.place!.at), turn = standing(up, 0), foot = convertVector([...up] as [number, number, number], ground, s.frame), l = Math.hypot(...foot);

@@ -15,6 +15,7 @@ import { wild } from './old/wild-worlds/record.ts';
 import { world } from './old/alien-lands/world.ts';
 import { siteHere, siteSoon } from './old/living-ground/sites.ts';
 import type { Bare } from './old/living-ground/place.ts';
+import { rim, shine } from './hung';
 import kept from './views.json';
 import { VIEWS as DESIGNED } from './old/aliens-2/places.ts';
 import { VIEWS as VESPER } from './old/aliens-vesper/places.ts';
@@ -79,6 +80,8 @@ export function alienScene(v: AlienView): AlienScene {
     LOOK.around = !!v.around;
     const words = { ...v.words }, old = hasAnimals(v.id) ? animalView(v.id, v.cam, words) : isStudio(v.id) ? built(v.id) : isLife(v.id) ? lifeShot(v.id, v.cam) : isWild(v.id) ? view(`${v.id}-${v.cam ?? 'wide'}`, words) : v.id in OF_HOLM ? VIEWS[v.cam ?? OF_HOLM[v.id]![0]!]!(words) : WORLDVIEWS[v.id]!(words), radiusM = isStudio(v.id) ? stageOf(v.id).R : isLife(v.id) ? LIFE_RADIUS_M : isWild(v.id) ? wild(PLACES[v.id]!.world).radius : world(homeWorld(v.id)).radius;
     const s: AlienScene = { scene: old.scene, view: old.view as unknown as OldView, radiusM };
+    if (s.view.orb && s.view.star) rim(s.scene, s.view as unknown as Parameters<typeof rim>[1]);
+    if (isStudio(v.id)) shine(s.scene, stageOf(v.id), s.view.eye);
     if (made.size >= MOST) made.delete(made.keys().next().value!);
     made.set(key, s);
     return s;
