@@ -1,5 +1,6 @@
 // The scene tool's site (tools/kinds/site.ts): the first sun stands where a scene asks, and the eye looks where it asks.
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { hold } from '../../../src/photometric/body/living/relief';
 import { defaultCamera, type CameraState } from '../../../src/core/camera';
 import { bodyFrame } from '../../../src/photometric/body/frame';
 import { systemFrames, twoSuns } from '../../../src/photometric/body/scene';
@@ -27,3 +28,11 @@ it('a scene says where its moon stands, and by night it lights the ground there'
   expect(Math.asin(on[2]!) * 180 / Math.PI).toBeCloseTo(12.5, 2); expect(Math.atan2(on[0]!, on[1]!) * 180 / Math.PI).toBeCloseTo(38, 2);
   expect(f.sourceRow.map(r => f.order[r]!.id)).toEqual(['moon', 'sun a']);
 });
+afterEach(() => { vi.unstubAllGlobals(); });
+it('puts the eye at the same height whether the planet\'s map has come or not', () => {
+  const s = { name: 'x', items: [], eye: [0, 0, 1.148], to: [20.3, 45.6, -1.5], fovDeg: 39.9, sun: { heightDeg: -20, azimuthDeg: 218 }, maker: 'bog', site: [4, 0.815677, -0.731512] } as unknown as KindScene;
+  const far = () => Math.hypot(...onWorld(livingScene('wet'), 10, template, s, new Things()).place!.at.offset), there = far();
+  // As in a browser, where a worker makes the map: two other planets push it out of what is held.
+  for (const k of ['other', 'another']) hold(k, null as never); vi.stubGlobal('Worker', class {}); const waits = systemFrames(livingScene('wet')).solid.find(x => x.ground.id.endsWith('/world/ground'))!; expect(waits.height).toBeUndefined();
+  const late = far(); console.log('eye over the globe', (there - waits.radius).toFixed(3), 'and without its map', (late - waits.radius).toFixed(3)); expect(late).toBe(there); expect(there - waits.radius).toBeGreaterThan(300);
+}, 120000);
