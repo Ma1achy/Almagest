@@ -46,6 +46,11 @@ it('is there before the engine, tells of faults, and takes keys, clicks and typi
   win.dispatchEvent(new CustomEvent('almagest:engine', { detail: { state: 'stopped', text: 'No graphics adapter available', act: () => { tried++; }, label: 'Try again' } })); frame();
   const again = hands().find(b => b.dataset.id === 'retry')!; again.click(); expect(tried).toBe(1); expect(m.fault!.text).toContain('WebGPU');
   win.dispatchEvent(new CustomEvent('almagest:engine', { detail: { state: 'running', text: '' } })); frame(); expect(m.fault?.text).toBe(undefined);
+  // While the browser gives nothing: a line that counts, no button to press in vain, and the report.
+  const waits = (seconds: number) => { win.dispatchEvent(new CustomEvent('almagest:engine', { detail: { state: 'recovering', text: 'The graphics card stopped twice in two minutes.', seconds } })); frame(); };
+  waits(90); waits(89); expect(m.fault!.text).toBe('The graphics card stopped twice in two minutes. Next try in 89 s.'); expect(m.fault!.said).not.toContain('89'); expect(hands().map(b => b.dataset.id)).toContain('copy-report'); expect(hands().map(b => b.dataset.id)).not.toContain('retry');
+  let copied = 0; m.out.report = async () => { copied++; return true; }; hands().find(b => b.dataset.id === 'copy-report')!.click(); expect(copied).toBe(1);
+  win.dispatchEvent(new CustomEvent('almagest:engine', { detail: { state: 'running', text: '' } })); win.dispatchEvent(new CustomEvent('almagest:engine', { detail: { state: 'running', text: '', note: 'Film is left out.' } })); frame(); expect(m.fault).toBeNull(); expect(m.told?.text).toBe('Film is left out.'); m.told = null;
 
   const { engine, session } = rig(); m.attach(engine); glass.ask(); frame(200); frame();
   key('Enter'); expect(m.awake).toBe(true); expect(hands().map(b => b.dataset.id)).toEqual(expect.arrayContaining(['mode-fly', 'pad-set', 'tool-map', 'line-find', 'line-places']));

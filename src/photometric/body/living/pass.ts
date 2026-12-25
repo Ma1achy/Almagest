@@ -85,6 +85,6 @@ export class LivingPass implements PartLayer {
       { binding: 4, resource: planes.cloud.createView() }, { binding: 5, resource: planes.place.createView() }, { binding: 6, resource: sun.createView() }, { binding: 7, resource: { buffer: s.suns } },
     ] });
   }
-  encode(enc: GPUCommandEncoder, between?: () => void): void { this.waves.encode(enc); if (this.showing) { this.clouds.encode(enc); between?.(); } }
+  encode(enc: GPUCommandEncoder, between?: () => void): void { if (this.waves.encode(enc)) between?.(); if (this.showing) { this.clouds.encode(enc); between?.(); } }
   destroy(): void { this.mirror?.destroy(); this.waves.destroy(); this.clouds.destroy(); this.store.destroy(); }
 }

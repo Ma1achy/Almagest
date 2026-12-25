@@ -112,7 +112,8 @@ it('names the file of a picture that no album could keep without its date', asyn
 });
 it('tells a browser that lost the graphics card from one that never had WebGPU', () => {
   vi.stubGlobal('navigator', {}); expect(faultWords('Graphics unavailable. No graphics adapter available')).toMatch(/has no WebGPU/);
-  vi.stubGlobal('navigator', { gpu: {} }); expect(faultWords('Graphics unavailable. No graphics adapter available')).toMatch(/given up the graphics card.*open it again/);
+  vi.stubGlobal('navigator', { gpu: {} }); expect(faultWords('Graphics unavailable. No graphics adapter available')).toBe('The browser gives this page no graphics card. Reload the page. If it comes back, restart the browser.');
+  vi.stubGlobal('navigator', { gpu: {}, userAgent: 'X AppleWebKit/537.36 Chrome/148.0.0.0 Safari/537.36 Edg/148.0' }); expect(faultWords('Graphics unavailable. No graphics adapter available')).toBe("Edge is resting the graphics card. Reload with Edge's own reload button, or wait two minutes. If it comes back, restart Edge.");
 });
 it('opens a picture from the album over the scene, leafs, and goes there only when asked', () => {
   const { m, press, engine } = gallery(), shown: (Blob | null)[] = [], was = engine.saved().hash; m.out.show = f => { shown.push(f); };

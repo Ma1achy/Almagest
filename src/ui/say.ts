@@ -1,4 +1,6 @@
 /** Numbers and units as people read them. */
+import { browserOf } from '../core/browser';
+
 export const LY_PC = 0.30660139378555;
 const LY_M = 9.4607304725808e15, AU_M = 149597870700;
 export const grouped = (n: number, digits = 0) => n.toLocaleString('en-GB', {maximumFractionDigits: digits});
@@ -50,8 +52,9 @@ export function value(v: number): string {
   if (a !== 0 && (a < .001 || a >= 1e7)) return v.toExponential(2).replace('e+', 'e');
   return a >= 1000 ? grouped(v) : String(Number(v.toPrecision(a >= 100 ? 4 : 3)));
 }
-/** What to do when the browser gives a page no graphics device. */
+/** What to do when the browser gives a page no graphics device. Only Chromium turns hosts away for two minutes, and only its own reload lifts that. */
 export function gaveUp(agent: string): string {
-  const name = /Edg\//.test(agent) ? 'Edge' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'the browser';
-  return `${name === 'the browser' ? 'The browser' : name} has given up the graphics card. Close ${name} fully, all windows, and open it again.`;
+  const { name, chromium } = browserOf(agent);
+  return chromium ? `${name} is resting the graphics card. Reload with ${name}'s own reload button, or wait two minutes. If it comes back, restart ${name}.`
+    : `${name || 'The browser'} gives this page no graphics card. Reload the page. If it comes back, restart ${name || 'the browser'}.`;
 }

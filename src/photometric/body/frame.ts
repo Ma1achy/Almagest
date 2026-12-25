@@ -135,6 +135,14 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
     extentM: Math.max(...order.map(s => Math.hypot(...each(i => s.position[i]! - centre[i]!)) + s.radiusM)) };
 }
 
+/** Radius of sphere `row` in the picture, pixels, at most the picture's height; 0 where it is outside or under a pixel. A hole with all of its disc. */
+export function pixelsOf(f: BodyFrame, row: number): number {
+  const s = f.order[row]!, at = f.eyeKm[row]!, d = Math.hypot(...at), r = (s.hole ? s.hole.disc.outerRg * gravityM(s.hole.disc.massSun) : s.radiusM) / 1e3;
+  if (r >= d) return f.height;
+  const wide = Math.asin(r / d), off = Math.acos(Math.max(-1, Math.min(1, -at[2] / d)));
+  return wide * f.focal > 1 && off < wide + Math.atan(Math.hypot(f.width, f.height) / 2 / f.focal) ? Math.min(wide * f.focal, f.height) : 0;
+}
+
 /** light_at of the shader on the same numbers: source `k` at the point of sphere `row` with this outward normal (view axes). */
 export function lightAtPoint(f: BodyFrame, row: number, normal: V3, k: number): Lit {
   const n = f.order.length, P = (j: number): CoverSeen => {

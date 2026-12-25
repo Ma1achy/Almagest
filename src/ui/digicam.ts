@@ -75,7 +75,7 @@ export interface Outside {
   lockPointer(): void;
   learnPad?(): void;
 }
-export interface Fault { text: string; retry?: () => void; label?: string }
+export interface Fault { text: string; /** For a screen reader, where the text counts seconds. */ said?: string; retry?: () => void; label?: string }
 
 export class Digicam {
   mode: Mode = 'orbit';
@@ -284,6 +284,7 @@ export class Digicam {
     else if (id === 'erase') this.erase();
     this.touch();
   }
+  copyReport() { this.heard(this.out.report?.().then(ok => { this.sound(ok ? 'ok' : 'no'); this.tell(ok ? 'Report copied' : 'Not copied', ok ? 'green' : 'amber'); }), 'Not copied'); }
   /** What the developer's keys ask for. None of it can be reached by a click that was meant for something else. */
   instrument(id: 'numbers' | 'engine' | 'graph' | 'stages' | 'bench' | 'views' | 'report' | 'record') {
     if (!this.out.numbers) return this.sound('no');
@@ -293,7 +294,7 @@ export class Digicam {
     else if (id === 'engine') { if (this.page?.id === 'engine') this.toggle('engine'); else menu('tool-numbers'); }
     else if (id === 'bench') menu('bench-' + this.out.benchmark?.suites[0]?.[0]);
     else if (id === 'views') menu(this.rows({ id: 'engine', tab: 0, row: 0, top: 0 }).find((_, i, all) => all[i - 1]?.id === 'head-views')?.id ?? '');
-    else if (id === 'report') this.heard(this.out.report?.().then(ok => { this.sound(ok ? 'ok' : 'no'); this.tell(ok ? 'Report copied' : 'Not copied', ok ? 'green' : 'amber'); }), 'Not copied');
+    else if (id === 'report') this.copyReport();
     else { const ok = this.out.record?.() ?? false; this.sound(ok ? 'ok' : 'no'); this.tell(ok ? 'Recording a minute' : 'Already recording', ok ? 'green' : 'amber'); }
   }
   /** Seven presses within four seconds on the version open the engine's menu, for hands without keys. */
@@ -676,7 +677,7 @@ export class Digicam {
   }
   private deeds(): Record<Dir, Duty> {
     const none: Duty = ['', null], e = this.engine, all = { left: none, right: none, up: none, down: none, set: none } as Record<Dir, Duty>;
-    if (this.fault) return this.fault.retry ? { ...all, set: [this.fault.label ?? 'Try again', () => this.fault!.retry!(), 'ok'] } : all;
+    if (this.fault) return { ...all, down: ['Copy report', () => this.copyReport()], ...(this.fault.retry ? { set: [this.fault.label ?? 'Try again', () => this.fault!.retry!(), 'ok'] } : {}) };
     if (this.photos?.dropped) return { ...all, set: this.photos.dropped.found ? ['Go', () => this.photos!.go(), 'ok'] : none };
     const p = this.page;
     if (p) {

@@ -328,11 +328,11 @@ it('waits for consecutive slow capture frames but reports real device loss acros
   expect(owner.telemetry).toEqual({captureMode: true, gpuTier: 0, reducedFeatures: false, recoveryCount: 0});
   expect(console.warn).not.toHaveBeenCalled();
   adapters[0]!.lost.resolve({reason: 'unknown'} as GPUDeviceLostInfo);
-  await vi.advanceTimersByTimeAsync(251);
+  await vi.advanceTimersByTimeAsync(3001);
   expect(owner.phase).toBe('ready');
   owner.submitted(Promise.resolve());
   await vi.advanceTimersByTimeAsync(1);
-  // One loss does not lower the quality tier.
+  // Nothing was drawn yet (no render area): the quality tier stays.
   expect(owner.telemetry).toMatchObject({gpuTier: 0, recoveryCount: 1});
   expect(console.warn).toHaveBeenCalledWith('[Almagest GPU]', expect.stringContaining('Graphics device lost (unknown)'));
 });
