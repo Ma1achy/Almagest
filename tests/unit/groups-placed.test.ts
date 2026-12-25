@@ -62,8 +62,8 @@ describe('the groups of young stars of an accepted galaxy', () => {
 
   it('are the accepted noise in a merger and in the Milky Way, unless it asks for them, and placed in every other galaxy', () => {
     const home = findScenario('milky_way')!.params;
-    expect(groupsPlaced(home)).toBe(false); expect(groupsPlaced({ ...home, starGroups: 'placed' })).toBe(true);
-    for (const s of ALL_SCENARIOS) if (!s.params.localBubble) expect(groupsPlaced(s.params), s.id).toBe(!s.params.mergerActive);
+    expect([groupsPlaced(home), showcaseRegions(home)]).toEqual([true, true]); expect(groupsPlaced({ ...home, starGroups: 'pattern' })).toBe(false);
+    for (const s of ALL_SCENARIOS) expect(groupsPlaced(s.params), s.id).toBe(!s.params.mergerActive);
     const merging = ALL_SCENARIOS.find(s => s.params.mergerActive)!.params, one = { mass: 1, type: 'spiral' } as never;
     expect(groupsPlaced(mergerProgenitorParams(merging, 0, [one, one]))).toBe(false);
     expect(discAt(stellarPattern(undefined).fill(1), [[1, 0]], [[1, 1]])).toEqual([0]);
