@@ -16,4 +16,4 @@ import { spaceStation } from './space-station/index';
 import { tree } from './tree/index';
 import { template } from './template/index';
 
-export const KINDS: readonly AnyKind[] = [template, looseStones, groundPieces, laidBuilding, tree, farWood, fern, spaceStation, spaceShip, redDeer, herb, rockWall, beechWood, floatingIsle, alienThings, alienAnimal];
+export const KINDS: readonly AnyKind[] = [template, looseStones, groundPieces, laidBuilding, tree, farWood, fern, spaceStation, spaceShip, herb, rockWall, beechWood, floatingIsle, alienThings, alienAnimal];

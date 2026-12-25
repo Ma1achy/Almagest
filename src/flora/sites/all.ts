@@ -2,7 +2,7 @@
 import { CAUSED, CausedPlace } from './caused';
 import { LivingPlace, PLACES, type Living } from './places';
 
-export type LivingId = `${'p' | 'c' | 's' | 'l'}-${string}` | 'meadow' | 'autumn wood' | 'mangrove';
+export type LivingId = `${'p' | 'c' | 's' | 'l'}-${string}` | 'meadow' | 'autumn wood' | 'mangrove' | 'bog';
 export const LIVING = [...new Set([...Object.keys(PLACES), ...Object.keys(CAUSED)])] as readonly LivingId[];
 /** How far such a place goes, m. */
 export const LIVING_REACH = 1200;
