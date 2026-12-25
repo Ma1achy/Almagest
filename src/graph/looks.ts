@@ -1,5 +1,6 @@
 import type { ObsState } from '../photometric/types';
 import { CONE_XYZ } from '../photometric/physics/cones';
+import { hardware } from './hardware';
 
 // Developed looks: one display stage, driven only by these numbers. The
 // input is the telescope's linear image through the eye's three cone
@@ -88,6 +89,40 @@ export function lookMatrix(kelvin: number): number[][] {
   const xyz = times(inverse(BRADFORD), times(gain, times(BRADFORD, CONE_XYZ)));
   const m = times(inverse(RGB_XYZ), xyz);
   const y = m.reduce((s, r, i) => s + LUMA[i]!*r.reduce((a, b) => a+b, 0), 0);
+  return m.map(r => r.map(v => v/y));
+}
+
+/** White balance (ObsState.whiteBalance): what the light of a sun and that of a whole galaxy's stars are taken as, K. The pictures the look
+ *  of galaxies was accepted from had their white at the second [measured on them: 1.53 times less red over blue than sunlight white]. */
+export const SUNLIGHT = 5772, STARLIGHT = 4400;
+/** The white of the ideal camera's own filters (spectra.ts VISIBLE_WEIGHTS). */
+const CAMERA_WHITE = 5900;
+
+/** The white asked for, what takes the picture's linear colours to it, and whether the meter says how far (auto-exposure-hist.wgsl starlit).
+ *  Only the ideal camera and its looks have one: films, instruments, published pictures and the dark matter view keep theirs, and so do bands no eye sees. */
+export function whiteFor(o: ObsState): { to: number; auto: boolean; matrix: number[][] } | undefined {
+  const look = lookFor(o);
+  if (o.darkMatter) return undefined;
+  if (!look && !(o.presentMode === 1 && o.cameraPreset === 'ideal_space' && !o.pressProcessing && !o.bandPalette?.length && (!o.filmDevice || o.filmDevice === 'telescope')
+    && o.bandIds.join() === hardware.human_eye.join())) return undefined;
+  const from = look?.white ?? CAMERA_WHITE, set = o.whiteBalance ?? 'auto', auto = set === 'auto';
+  const to = set === 'sunlight' ? SUNLIGHT : auto || set === 'starlight' ? STARLIGHT : Math.min(25000, Math.max(1700, o.whiteKelvin ?? SUNLIGHT));
+  return to === from ? undefined : { to, auto, matrix: look ? rebalance(from, to) : filterBalance(o.bandWavelengthsUm, from, to) };
+}
+
+/** The same for the ideal camera, whose channels are its filters and not display primaries: a gain for each, as its own white is set. */
+function filterBalance(um: readonly number[], from: number, to: number): number[][] {
+  const planck = (k: number) => um.map(w => 1/(w**3*Math.expm1(14387.769/(w*k)))), a = planck(from), b = planck(to), g = a.map((v, i) => v/b[i]!);
+  const y = g.reduce((s, v, i) => s + v*LUMA[i]!, 0);
+  return g.map((v, i) => [0, 1, 2].map(j => i === j ? v/y : 0));
+}
+
+/** Linear display colours balanced for a white at `from` K to those for one at `to` K (Bradford). White keeps its luminance. */
+export function rebalance(from: number, to: number): number[][] {
+  const a = apply(BRADFORD, planckXyz(from)), b = apply(BRADFORD, planckXyz(to));
+  const gain = [0, 1, 2].map(i => [0, 1, 2].map(j => i === j ? a[i]!/b[i]! : 0));
+  const m = times(inverse(RGB_XYZ), times(inverse(BRADFORD), times(gain, times(BRADFORD, RGB_XYZ))));
+  const y = m.reduce((s, r, i) => s + LUMA[i]!*r.reduce((p, q) => p+q, 0), 0);
   return m.map(r => r.map(v => v/y));
 }
 

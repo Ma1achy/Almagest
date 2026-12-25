@@ -1,3 +1,4 @@
+import { SUNLIGHT, whiteFor } from '../graph/looks';
 import { optics } from '../core/optical-zoom';
 import { exposureLimits, shutter } from '../photometric/observe/exposure';
 import { incidentStop } from '../photometric/imax-meter';
@@ -491,6 +492,11 @@ export function createSchema(session: RendererSession, actions: {
   o('meteringMode', 'Metering', {help:'Choose the region used to measure brightness.',visibleWhen: () => onFilm() ? automatic() : stretched() && (obs.exposureProgram ? obs.exposureProgram!=='M' : !!obs.autoExposure),
     read:()=>obs.meteringMode??'matrix',
     options: {Matrix: 'matrix', 'Centre weighted': 'centre', Spot: 'spot', 'Highlight weighted': 'highlight'}});
+  const balances = () => !!whiteFor({ ...obs, whiteBalance: 'kelvin', whiteKelvin: 1700 });
+  o('whiteBalance', 'White balance', {help: 'The light shown as white.', visibleWhen: balances, read: () => obs.whiteBalance ?? 'auto',
+    options: {Auto: 'auto', Sunlight: 'sunlight', 'Starlight (4400 K)': 'starlight', Temperature: 'kelvin'}});
+  o('whiteKelvin', 'White at', {help: 'Colour temperature shown as white.', visibleWhen: () => balances() && obs.whiteBalance === 'kelvin', range: [2000, 12000, 50], unit: 'K',
+    read: () => obs.whiteKelvin ?? SUNLIGHT});
   o('displayGainMult', 'Brightness', {help:'Multiply display brightness before tone mapping.',visibleWhen: () => finished() && (!!obs.pressProcessing || !obs.exposureProgram && !obs.autoExposure), range: [.15, 4, .05], unit: '×'});
   o('displayGamut', 'Colour space', {help:'Request sRGB or wider Display P3 colour.',visibleWhen: finished, options: {sRGB: 'srgb', 'Display P3': 'display-p3'}});
   const press = {kind:'artistic' as const, visibleWhen:()=>!!presentationSettings(obs)};

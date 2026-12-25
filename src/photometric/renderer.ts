@@ -185,7 +185,7 @@ import { SUBMIT_BUDGET_MS, splitEncoder, type SubmitCut } from './gpu/submit-bud
 import { deviceMemoryBudget, heapPressured } from './gpu/memory-budget';
 import { observingSite } from './observe/budget';
 import { displayLevels, lookLevel, meterWeights, PRESS_STRETCH } from './observe/tone';
-import { lookFor } from '../graph/looks';
+import { lookFor, whiteFor } from '../graph/looks';
 import { LookPass } from './gpu/look';
 import { VtTree } from './volume/tree';
 import { surroundingGalaxies } from './scene/dark-surroundings';
@@ -1201,8 +1201,8 @@ export class RenderResources {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     });
     this.autoExpStateBuf = device.createBuffer({
-      // In use, last reading, and that reading's bins: see auto-exposure-hist.wgsl.
-      size: 4 * (16 + 2 * AUTO_EXPOSURE_HIST_BINS),
+      // In use, last reading, that reading's bins, and the share of starlight, in use and read: see auto-exposure-hist.wgsl.
+      size: 4 * (18 + 2 * AUTO_EXPOSURE_HIST_BINS),
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     device.queue.writeBuffer(this.autoExpStateBuf, 0, new Float32Array([1.0, 1.0, 0.24, 0.0]));
@@ -2897,7 +2897,7 @@ export class RenderResources {
     const look = lookFor(obs);
     if (this.lookPass.prepare(look, w, h)) this.invalidateBindGroups();
     // Without a stated headroom assume two stops, as most HDR screens give.
-    this.lookPass.write(look, h, this.encoding === 'sdr' ? 1 : Math.min(8, Math.max(1, obs.displayHeadroom ?? 4)));
+    this.lookPass.write(look, h, this.encoding === 'sdr' ? 1 : Math.min(8, Math.max(1, obs.displayHeadroom ?? 4)), whiteFor(obs));
     const film = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode
       ? obs.filmDevice : undefined;
     if (film) {

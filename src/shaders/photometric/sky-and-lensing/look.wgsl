@@ -8,6 +8,13 @@
 @group(0) @binding(25) var look_blur: texture_2d<f32>;
 @group(0) @binding(26) var look_sampler: sampler;
 
+// The camera's white balance, in linear light. Nothing is touched where the picture keeps its own white.
+fn white_balance(c: vec3f) -> vec3f {
+  let share = select(look.w0.w,auto_exp_ro[144],look.w0.w>1.5);
+  if (share <= 0.) { return c; }
+  return mix(c,vec3f(dot(look.w0.xyz,c),dot(look.w1.xyz,c),dot(look.w2.xyz,c)),share);
+}
+
 // Oklab (Ottosson 2020): hue holds while chroma changes, so a boosted blue
 // arm does not turn violet and a fading highlight keeps its warmth.
 fn look_colour(rgb: vec3f, t: f32) -> vec3f {
@@ -57,7 +64,7 @@ fn look_output(flux: vec3f, p: vec2f) -> vec4f {
   let t4 = t*t*t*t;
   t *= 1.+.5*(peak-1.)*t4/(1.+t4);
   t = .99*t*pow(1.+pow(t/peak,look.tone.y),-1./look.tone.y);
-  let colour = display_primaries(look_colour(vec3f(dot(look.m0.xyz,c),dot(look.m1.xyz,c),dot(look.m2.xyz,c)),t),u_cam_opt.p3>.5);
+  let colour = display_primaries(look_colour(white_balance(vec3f(dot(look.m0.xyz,c),dot(look.m1.xyz,c),dot(look.m2.xyz,c))),t),u_cam_opt.p3>.5);
   // Approach the gamut boundary smoothly, at constant luminance.
   let delta = (colour-vec3f(1))*t;
   let high = max(1e-6,max(delta.r,max(delta.g,delta.b)))/max(peak-t,1e-4);

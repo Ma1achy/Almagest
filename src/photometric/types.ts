@@ -525,6 +525,9 @@ export interface ObsState extends DarkObs, NumbersObs {
   displayGamut?: 'srgb' | 'display-p3';
   /** Developed look (src/graph/looks.ts) that replaces the camera's own tone curve. */
   look?: LookId;
+  /** White of the ideal camera and its looks: by the light in the frame (unset or 'auto'), a sun's, a galaxy's stars', or `whiteKelvin`. */
+  whiteBalance?: 'auto' | 'sunlight' | 'starlight' | 'kelvin';
+  whiteKelvin?: number;
   /** Put the picture down by hand, on paper or a board (drawn/stage.ts). Off when unset. */
   drawn?: import('./drawn/stage').DrawnSettings;
   /** Order of what is laid over the finished picture; unset: dark matter, numbers, then the drawing (graph/chain.ts). */

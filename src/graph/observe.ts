@@ -128,7 +128,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     }
     add('Processing',recorded,'Colour',detector,'halphaNarrowbandWeight');
     add('Display','Colour','Encoded','display','presentMode','autoExposure',
-      'displayGainMult','showAtRest','tonemapMode','luptonQ','displayGamut','preferHdrDisplay');
+      'whiteBalance','whiteKelvin','displayGainMult','showAtRest','tonemapMode','luptonQ','displayGamut','preferHdrDisplay');
   }
   return nodes;
 }
