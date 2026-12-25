@@ -15,6 +15,7 @@ struct Living {
   tabs: array<vec4f, 192>,
 }
 @group(2) @binding(0) var<uniform> living: Living;
+@group(0) @binding(24) var water_mirror: texture_storage_2d<rg32uint, write>;   // for engine/surface/mirror.wgsl; one texel where nobody asks
 @group(2) @binding(1) var smooth_wrap: sampler;               // round the globe, not over the poles
 @group(2) @binding(2) var t_weather: texture_2d_array<f32>;   // longitude by sine of latitude. 0: heaped, layered, high cloud, sea ice. 1: warmth over 400 K, rain over 8 m, wind over 40 m/s, -
 @group(2) @binding(4) var t_cloud: texture_2d<f32>;           // cloud of this pixel for a sun of one unit, without the air before it; w: what passes
@@ -125,6 +126,20 @@ fn fresnel_(c0: f32, n: f32) -> f32 {
   let c = clamp(c0, 0.0, 1.0); let g = sqrt(max(n * n - 1.0 + c * c, 0.0)); let a = (g - c) / (g + c);
   let e = (c * (g + c) - 1.0) / (c * (g - c) + 1.0); return 0.5 * a * a * (1.0 + e * e);
 }
+// What the water of this pixel mirrors, for the pass that puts things and land into it (engine/surface/mirror.wgsl): the way the ray goes on, how much of
+// what comes from there reaches the eye, and the sky's light that is in the picture for it.
+struct StillWater { way: vec3f, share: f32, sky: vec3f }
+var<private> mirrored: StillWater;
+fn mirrored_less(w: f32) { mirrored.share *= w; mirrored.sky *= w; }
+// 12 bits for each of the two numbers of the way, 8 for the root of the share; 0: no water.
+fn mirrored_word() -> u32 {
+  let s = u32(clamp(sqrt(mirrored.share), 0.0, 1.0) * 255.0 + 0.5);
+  if (s == 0u) { return 0u; }
+  let n = mirrored.way / (abs(mirrored.way.x) + abs(mirrored.way.y) + abs(mirrored.way.z));
+  let q = select(n.xy, (1.0 - abs(n.yx)) * select(vec2f(-1.0), vec2f(1.0), n.xy >= vec2f(0.0)), n.z < 0.0);
+  let i = vec2u(clamp(q * 0.5 + 0.5, vec2f(0.0), vec2f(1.0)) * 4095.0 + 0.5);
+  return i.x | i.y << 12u | s << 24u;
+}
 // Light a water surface sends to the eye. up: unit, view axes; n: its mean normal here; rough: spread of the slopes not drawn (both ways together);
 // deep: m of water; bed: share of light the ground under it sends back; warm: K; near: how much air the mirrored sky needs (0: a table will do).
 fn water_light(b: Ball, up: vec3f, n: vec3f, d: vec3f, f: Fall, h: f32, deep: f32, bed: vec3f, rough: f32, warm: f32, silt: f32, foam: f32) -> vec3f {
@@ -145,6 +160,7 @@ fn water_light(b: Ball, up: vec3f, n: vec3f, d: vec3f, f: Fall, h: f32, deep: f3
     let ahead = life_air(b, eye, r, 0.0, cloud.place, 6u);
     o = fr * (ahead.light + ahead.soft * cloud.light + cloud.veil * max(sky.light - ahead.light, vec3f(0.0)));
   }
+  mirrored = StillWater(r, fr * (1.0 - foam), o * (1.0 - foam));
   // Water sends back what its body scatters, and what of the ground shows through it.
   let a = living.soak.rgb + silt * vec3f(0.06, 0.18, 0.5) * select(0.0, 1.0, living.soak.g < 2.0);
   let s = living.murk.rgb + silt * vec3f(0.16, 0.12, 0.07) * select(0.0, 1.0, living.soak.g < 2.0);
@@ -216,6 +232,7 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
     let ice = smoothstep(living.murk.w - 2.0, living.murk.w - 9.0, cold);
     var w = water_light(b, hit.at, hit.at, d, f, hit.h, 60.0 * q * q + 0.6, lie.sent, 0.004, cold, 0.55, 0.0);
     if (ice > 0.0) { w = mix(w, lands.soils[SOIL_SNOW].sent * 0.8 * on / PI_L + glow_at(SOIL_SNOW, cold).rgb, ice); }
+    mirrored_less(share * (1.0 - ice));
     o = mix(o, w, share);
   }
   return o;
@@ -246,6 +263,7 @@ fn life_sea(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> vec3f {
     var on = f.sky;
     for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * max(dot(at, f.ways[k]), 0.0); }
     let snow = select(vec3f(0.7), lands.soils[SOIL_SNOW].sent, b.land > 0.5);
+    mirrored_less(1.0 - ice);
     o = mix(o, snow * 0.85 * on / PI_L + (1.0 - snow) * black(kelvin - 4.0), ice);
   }
   return o;
@@ -309,6 +327,11 @@ fn puffs_before(far: f32) -> Puffs {
   return Puffs(sum / all, place.x / place.y);
 }
 
+// Of two waters in one pixel the one that shows more is kept. pass_: what air and cloud before it let through.
+fn mirrored_seen(m: StillWater, pass_: vec3f) {
+  let share = m.share * dot(pass_, vec3f(1.0 / 3.0));
+  if (share > mirrored.share) { mirrored = StillWater(m.way, share, m.sky * pass_); }
+}
 struct Alive { light: vec3f, through: vec3f, dist: f32 }
 // The whole of a living ball on one ray.
 fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px: f32, pixel: f32) -> Alive {
@@ -323,6 +346,8 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
   var dist = 0.0;
   if (living.clouds != 0u) { puffs_read(b, eye, d, id); }
   var parts: array<vec4f, 2>;      // light and cover of what is met, near first
+  var wets: array<StillWater, 3>;    // what the water in each mirrors; the last has none
+  mirrored = StillWater();
   var fars = vec2f(1e30);
   if (living.kind == 1u) {
     if (c > 0.0) { let at = normalize(eye + d * select(b.dist * cos_t, round, half2 > 0.0)); parts[0] = vec4f(giant_light(b, at, d, pixel * b.dist / b.radius), c); fars.x = select(b.dist * cos_t, round, half2 > 0.0); }
@@ -336,13 +361,14 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
     let sea_far = select(b.dist * cos_t, round, half2 > 0.0);
     var first = 0u;
     // Land above the sea comes first; the sea covers what lies lower.
-    if (land.cover > 0.0 && (!sea || land.h > 0.0 || c <= 0.0)) { parts[0] = vec4f(life_land(b, land, d), land.cover); fars[0] = land.far; first = 1u; }
-    if (sea && c > 0.0 && (first == 0u || land.cover < 1.0)) { parts[first] = vec4f(life_sea(b, normalize(eye + d * sea_far), d, sea_far, pixel), c); fars[first] = sea_far; }
+    if (land.cover > 0.0 && (!sea || land.h > 0.0 || c <= 0.0)) { parts[0] = vec4f(life_land(b, land, d), land.cover); fars[0] = land.far; first = 1u; wets[0] = mirrored; mirrored = StillWater(); }
+    if (sea && c > 0.0 && (first == 0u || land.cover < 1.0)) { parts[first] = vec4f(life_sea(b, normalize(eye + d * sea_far), d, sea_far, pixel), c); fars[first] = sea_far; wets[first] = mirrored; }
     if (b.land < 0.5 && !sea && c > 0.0) { parts[0] = vec4f(leaving(b, normalize(eye + d * sea_far), 1.0), c); fars[0] = sea_far; }
   }
   // Air and cloud before each part, and past the ball.
   var shut = 1.0;
   var through = vec3f(0.0);
+  mirrored = StillWater();
   for (var i = 0u; i < 3u; i++) {
     let last = i == 2u;
     let part = select(parts[min(i, 1u)], vec4f(0.0, 0.0, 0.0, 1.0), last);
@@ -363,10 +389,12 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
       // The air behind is what the whole way has less what lies before: a cloud that thins to nothing leaves the clear sky, with no line where it ends.
       let haze = life_air(b, eye, d, 0.0, far, LIFE_STEPS);
       light += w * (ahead.light + ahead.soft * puff + veil * (max(haze.light - ahead.light, vec3f(0.0)) + haze.soft * part.rgb));
+      mirrored_seen(wets[i], w * veil * haze.soft);
       if (last) { through += w * veil * haze.sharp; if (dist == 0.0) { dist = place; } }
     } else {
       let haze = life_air(b, eye, d, 0.0, far, LIFE_STEPS);
       light += w * (haze.light + haze.soft * part.rgb);
+      mirrored_seen(wets[i], w * haze.soft);
       if (last) { through += w * haze.sharp; }
     }
     if (dist == 0.0 && !last) { dist = far; }

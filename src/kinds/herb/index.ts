@@ -73,12 +73,14 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
       // One to a square of a lattice, in an order that leaves no row half filled.
       const a = q * 4096 + k, s = count < g * g ? Math.floor((k + ctx.chance(a, 0)) * g * g / count) : k, u = (s % g + ctx.chance(a, 1)) / g, v = (Math.floor(s / g) + ctx.chance(a, 2)) / g;
       if (v >= 1) continue;
-      const dir = inCell(cell, u, v); let z = high(dir); const up = water === null ? 1e9 : z - water;
+      const dir = inCell(cell, u, v); let z = high(dir);
+      // Over fresh water `land.height` is the water: the ground lies its depth lower.
+      const own = water === null ? null : ctx.fields.at('water.level', here(dir)), deep = own === null ? 0 : ctx.fields.at('water.depth', here(dir)), up = water === null ? 1e9 : own === null ? Math.max(z - water, 0) : -deep;
       const lily = id === 'water-lily';
       if (lily ? up > -0.12 || up < -1.3 : up < -0.7 || (up < -0.02 && W.wet[0] < 0.97)) continue;
       const fit = fits(id, C, wetness(kelvin, rain, up), light), lumps = smooth(-0.25, 0.4, by(dir, W.patch, 6000 + q) + 0.5 * by(dir, W.patch / 3.1, 7000 + q));
       if (ctx.chance(a, 3) >= fit * (0.12 + 0.88 * lumps)) continue;
-      if (lily) z = water!;
+      if (lily) z = own!; else if (own !== null) z = own - deep;
       const r = R + z - 0.004, d: V3 = [dir[0] * r - origin[0], dir[1] * r - origin[1], dir[2] * r - origin[2]], h = Math.PI * ctx.chance(a, 4);
       blocks[Math.min(BLOCKS - 1, Math.floor(v * BLOCKS)) * BLOCKS + Math.min(BLOCKS - 1, Math.floor(u * BLOCKS))]!.push({ at: axes.map(x => d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) as unknown as V3, turn: [0, 0, Math.sin(h), Math.cos(h)], size: size * (0.7 + 0.6 * ctx.chance(a, 5)) * (0.6 + 0.4 * smooth(0.05, 0.5, fit)), form: Math.min(FORMS - 1, Math.floor(FORMS * ctx.chance(a, 6))), own: ctx.chance(a, 7) });
     }
@@ -103,6 +105,6 @@ export const herb = kind({
   fixed: (b: Bed) => { const p = PLANT[b.plant], high = Math.max(p.high, 0.02); return { seen: b.seenM, begins: b.fromM, high, across: Math.min(0.5 * p.reach, 0.35, 1.9 * Math.sqrt(Math.max(0, p.reach ** 2 - 0.96 * high ** 2))), flower: flowerOf(b.plant), ...matterOf(b.plant) } as never; },
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Herb) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 }) },
   jobs: Object.fromEntries(FAR.map((far, i) => [`mesh${i + 1}`, { estimateMs: [10, 20, 60, 200][i]!, of: keyOf, run: (b: { plant: PlantId }) => library(b.plant, far) }])),
-  fields: { reads: ['land.height', 'water.level', 'climate', 'cover'] },
+  fields: { reads: ['land.height', 'water.level', 'water.depth', 'climate', 'cover'] },
   gpu: { wgsl: `${floraWgsl}\n${herbWgsl}` },
 });
