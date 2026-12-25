@@ -59,6 +59,7 @@ export function chart(d: Dots, m: Digicam, e: Engine, f: Frame) {
     if (m.mapPick?.at) { const s = at(m.mapPick.at); if (s) { d.ring(s[0], s[1], 5, GREEN); d.dot(s[0], s[1], GREEN); } }
     names(d, said, taken);
   }
+  if (m.journey!.draw(d, e, f)) return;
   const p = m.mapPick;
   if (p) { d.textEnd(p.name, f.edge, f.top); d.textEnd(p.id && p.distance < .01 * e.sphere(p.id)!.radiusM ? 'Here' : say.length(p.distance) + ' from you', f.edge, f.top + 13, GREY); }
 }
