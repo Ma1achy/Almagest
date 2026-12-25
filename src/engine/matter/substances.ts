@@ -8,6 +8,7 @@ import { SUBSTANCES as LAND, reflectance } from '../../photometric/body/land/spe
 import { absorb, type Pigment } from './pigment';
 import { hairSubstance } from './hair';
 import type { Substance } from './types';
+import { PAINT_UM, paintIn } from '../../photometric/body/land/placed';
 
 const UM = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2, 5];
 /** Three numbers in the visible, as the building tools had them, the red one held on to 2.2 um; beyond 8 um few such things send anything back. */
@@ -27,6 +28,7 @@ const leaf = (p: Pigment) => {
 const LEAVES = 'engine/matter/pigment.ts up to 0.75 um; beyond it the water in it, typed from memory.', PLANTS = 'living-ground/species.ts (cloud/living-places adea8756b): typed in as a likely value, not measured.';
 const HAIR = 'engine/matter/hair.ts: absorption by pigment typed from memory, its strength in a coat ours.', BEASTS = 'animals-2/coats/red-deer.coat (cloud/animals-2 540087f4c): typed in as a likely value in the visible, beyond it from memory of wet tissue.';
 const CRAFT_UM = [0.35, 0.47, 0.55, 0.64, 0.85, 1.65, 2.2, 10.6], CRAFT = 'space-builders/src/mats.rs (cloud/space-stations 1352827d9): round values typed from memory.';
+const MAKER_UM = [0.35, ...[...PAINT_UM].reverse(), 5, 8], MAKERS = 'cloud/ground-close bf3e85e17 (tools/objects/ground-close/src/kinds.rs): its minerals, typed from memory, at three wavelengths.';
 const METAL_UM = [0.35, 0.45, 0.55, 0.65, 0.85, 1.65, 2.2, 10.6], METALS = 'Complex index, typed from memory of the usual tables.';
 // Of rock, earth, ice and what people lay and paint.
 const ROCK_UM = [0.35, 0.45, 0.55, 0.65, 0.86, 1.25, 1.65, 2.2, 10.6];
@@ -125,6 +127,9 @@ export const SUBSTANCES: readonly Substance[] = [
   { id: 'dark hide', um: [0.46, 0.55, 0.64, 1.2, 1.9, 8], sent: [0.02, 0.021, 0.024, 0.25, 0.05, 0.04], index: 1.42, inertia: 1100, source: BEASTS, measured: false },
   { id: 'horn', um: [0.46, 0.55, 0.64, 1.2, 1.9, 8], sent: [0.032, 0.038, 0.045, 0.3, 0.1, 0.05], index: 1.54, inertia: 700, source: BEASTS, measured: false },
   { id: 'antler', um: [0.46, 0.55, 0.64, 1.2, 1.9, 8], sent: [0.058, 0.105, 0.17, 0.4, 0.15, 0.05], index: 1.55, inertia: 900, source: BEASTS, measured: false },
+  // The three colours a maker brought its picture in, and none: together any colour it gave (ground/core.ts). Not things of nature; to give way to the substances of its rocks.
+  ...PAINT_UM.map((_, k): Substance => ({ id: `maker colour ${k + 1}`, um: MAKER_UM, sent: MAKER_UM.map(um => um > 5 ? 0.05 : paintIn(um)[k]!), index: 1.5, inertia: 1500, source: MAKERS, measured: false })),
+  { id: 'maker dark', um: MAKER_UM, sent: MAKER_UM.map(() => 0), index: 1.5, inertia: 1500, source: MAKERS, measured: false },
 ];
 
 const rows = new Map(SUBSTANCES.map((s, i) => [s.id, i]));

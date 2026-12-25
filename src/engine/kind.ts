@@ -3,6 +3,7 @@
  * wrong each of its levels is, and gives a few shader functions. The engine chooses the level, asks for the work, draws, lights and joins.
  * docs/adding-a-kind.md walks through one; docs/modules.md has the reasons.
  */
+import type { Land } from '../photometric/body/land/relief';
 import type { FrameKind, Vec3 } from '../core/frames';
 import type { Bands } from '../photometric/body/frame';
 import type { Moment } from '../universe/clock';
@@ -55,7 +56,7 @@ export interface PlaceContext<S = unknown> {
   seed: number;
   settings: S;
   /** The world whose ground this is; absent between worlds. */
-  body?: { id: string; radiusM: number; gravity: number };
+  body?: { id: string; radiusM: number; gravity: number; /** What its relief is made from. */ land?: Land };
   fields: Fields;
   /** 0 to 1, for this cell, this thing and this question, always the same. */
   chance(n: number, question: number): number;

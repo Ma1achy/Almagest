@@ -16,6 +16,7 @@ import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from './hole/index';
 import type { SystemDust } from './zodiac';
 import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
+import { waitsForPlace } from './land/placed';
 import { groundHeight, world, type Land } from './land/relief';
 import type { Planet } from './living/record';
 import { waitsForMap } from './living/relief';
@@ -121,7 +122,7 @@ const heightOf = (land: Land, radiusM: number): (d: V3) => number => heights.get
 export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> {
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
-    const waits = !!s.land && waitsForMap(s.land, s.radiusM);
+    const waits = !!s.land && (waitsForMap(s.land, s.radiusM) || waitsForPlace(s.land));
     return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
   });
   return { known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground])], solid };
