@@ -8,8 +8,8 @@ import type { Painting, SiteMaker } from '../site.ts';
 const known = new Map<string, SiteMaker>();
 export const isLandform = (id: string) => id in SITES;
 export function landform(id: string, mats: Record<string, Float64Array>, n: number): SiteMaker {
-  let m = known.get(id);
-  if (!m) { const s = SITES[id]!, g = s.ground(); known.set(id, m = maker(g, WORLDS[s.world].R, mats, n)); }
+  const key = `${id} ${n}`; let m = known.get(key);
+  if (!m) { const s = SITES[id]!, g = s.ground(); known.set(key, m = maker(g, WORLDS[s.world].R, mats, n)); }
   return m;
 }
 /** Height of the first ground met from above: the clearance is followed down, as the old rays did; rock that hangs over is taken with what lies under it. */

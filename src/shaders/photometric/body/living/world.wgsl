@@ -343,7 +343,9 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
     let q = max(2.0 * state.y - 1.0, 0.0);
     let cold = level_heat(place, SOIL_STAINED) - cool;
     let ice = smoothstep(living.murk.w - 2.0, living.murk.w - 9.0, cold);
-    var w = water_light(b, hit.at, hit.at, d, f, hit.h, select(0.03, 60.0 * q * q + 0.6, stands >= skin.y), lie.sent, 0.004, cold, 0.55, 0.0);
+    // An old landform with water (land/made.ts, `wet`) has painted what is seen down through it: its light comes back whole, as from no depth.
+    let shown = lands.bodies[ground].width == -1.0 && lands.bodies[ground].surge > 0.5;
+    var w = water_light(b, hit.at, hit.at, d, f, hit.h, select(select(0.03, 60.0 * q * q + 0.6, stands >= skin.y), 0.0, shown), select(lie.sent, lie.sent / 0.55, shown), 0.004, cold, 0.55, 0.0);
     if (ice > 0.0) { w = mix(w, lands.bodies[ground].soils[SOIL_SNOW].sent * 0.8 * on / PI_L + glow_at(SOIL_SNOW, cold).rgb, ice); }
     mirrored_less(share * (1.0 - ice));
     o = mix(o, w, share);

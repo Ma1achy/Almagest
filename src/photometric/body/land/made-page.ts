@@ -85,13 +85,13 @@ const lava: Painter = (m, face, level, x0, y0, nx, ny) => {
 const CLOUD_DEEP = 2.5;
 /** An old landform (land-makers/site.ts): its heights as seen from above, and its colours by how steep it stands there. Beyond the horizon of its middle the world is level. */
 const site: Painter = (m, face, level, x0, y0, nx, ny) => {
-  const s = siteHeights(m, face, level, x0, y0, nx, ny), n = nx * ny, R = m.old.R, fp = texelM(R, level), q = siteMaker(siteOf(m)!.site, PAINT_UM), sent = new Float32Array(3 * n), at = (x: number, y: number) => direction(face, nodeAt(level, x0 + x), nodeAt(level, y0 + y)), one: Painting1 = { sent: new Float64Array(3), rough: 0, soil: false };
+  const s = siteHeights(m, face, level, x0, y0, nx, ny), n = nx * ny, R = m.old.R, fp = texelM(R, level), q = siteMaker(siteOf(m)!.site, PAINT_UM), sent = new Float32Array(3 * n), second = new Float32Array(n), crack = new Float32Array(n), warm = new Float32Array(n), at = (x: number, y: number) => direction(face, nodeAt(level, x0 + x), nodeAt(level, y0 + y)), one: Painting1 = { sent: new Float64Array(3), rough: 0, soil: false };
   for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const o = y * nx + x, [X, Y, here] = q.flat(onOld(at(x, y)));
     if (!here) { sent.fill(0.2, 3 * o, 3 * o + 3); continue; }
-    q.paint(X, Y, s.h[o]!, len(tangent(s, at, R, Math.min(Math.max(x, 1), nx - 2), Math.min(Math.max(y, 1), ny - 2))), fp, one); sent.set(one.sent, 3 * o); s.lost[o] = one.rough;
+    q.paint(X, Y, s.h[o]!, len(tangent(s, at, R, Math.min(Math.max(x, 1), nx - 2), Math.min(Math.max(y, 1), ny - 2))), fp, one); sent.set(one.sent, 3 * o); s.lost[o] = one.rough; warm[o] = one.warm ?? 0; second[o] = siteOf(m)!.hot ? Number(warm[o]! > 500) : 0.5 * sat(one.water ?? 0); crack[o] = sat(one.closed ?? 0);
   }
-  return { ...s, sent };
+  return { ...s, sent, second, crack, warm };
 };
 function siteHeights(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
   const s = plain(x0, y0, nx, ny), q = siteMaker(siteOf(m)!.site, PAINT_UM), fp = texelM(m.old.R, level);
