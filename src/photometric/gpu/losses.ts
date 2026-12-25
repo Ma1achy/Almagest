@@ -70,7 +70,7 @@ export class Losses {
 
 const PLAIN: Record<Part, string> = {
   'living planet': 'The planet is drawn plain. Choose the place again for its sea and clouds.',
-  'black hole': 'The black hole is drawn plain. Choose the place again for its disc.',
+  'black hole': 'The black hole is drawn without its disc. Choose the place again to bring it back.',
   film: 'Film is left out. Choose the film again to use it.',
   'dark matter': 'Dark matter is left out. Turn it off and on to show it.',
 };

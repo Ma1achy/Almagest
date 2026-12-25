@@ -6,7 +6,7 @@ import { dayOf, type Day } from './warm';
 import { radiance } from './planck';
 import { AU_M, limbDarkening, sentAt, type BodyScene, type Sphere } from './scene';
 import { farAt } from './hole/far';
-import { gravityM } from './hole/index';
+import { gravityM, reachRg } from './hole/index';
 import { leaves } from './star';
 import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from './light';
 
@@ -160,6 +160,19 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
   return { width: camera.width, height: camera.height, focal: cameraFocalPx(camera), view: v => view(v as V3), order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover, days, sourceRow: stars.map(s => s.row),
     distanceM: Math.hypot(...fromEye(centre)),
     extentM: Math.max(...order.map(s => Math.hypot(...each(i => s.position[i]! - centre[i]!)) + s.radiusM)) };
+}
+
+/** A disc narrower than this, pixels, is a point. */
+export const LEAST_DISC_PX = 2;
+/**
+ * A hole gives and returns no light: without its disc its ball is black. What the disc lights stays lit. `drawn`: the row whose disc is in the picture (hole/layer.ts), -1
+ * for none. `points`: from so far that a disc is a point, the ball goes on standing for it, with its light.
+ */
+export function withoutDiscs(f: BodyFrame, drawn: number, points: boolean): void {
+  f.order.forEach((s, i) => {
+    if (!s.hole || i === drawn || points && reachRg(s.hole.disc) * gravityM(s.hole.disc.massSun) / 1e3 / Math.hypot(...f.eyeKm[i]!) * f.focal < LEAST_DISC_PX) return;
+    BallRows.writeSome({ glow: { ...rgb([0, 0, 0]), star: 1 } }, f.balls, i * BallRows.rows);
+  });
 }
 
 /** Radius of sphere `row` in the picture, pixels, at most the picture's height; 0 where it is outside or under a pixel. A hole with all of its disc. */
