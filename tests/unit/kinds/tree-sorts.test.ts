@@ -10,7 +10,8 @@ const bank = { height: (d: readonly number[]) => 90 + 0.02 * (Math.abs(across(d)
 const climate = { id: 'mild', under: ['body'], fields: { owns: [{ id: 'mild', field: 'climate', value: () => Array.from({ length: 12 }, () => ({ kelvin: 283, rainMm: 1.9, wind: [0, 0, 0] })) }] } } as unknown as AnyKind;
 function sorts(settings: Record<string, unknown>): Map<string, number[]> {
   const g = { body: 'a', frame: 'ground', radiusM: R, gravity: 9.8, seed: 3, eyeM: [R + 1.6, 0, 0] as [number, number, number] }, f = fieldsWith([climate, tree], bank as never), s = settingsOf(tree, settings), out = new Map<string, number[]>();
-  for (const c of cellsRound(g, 130, 450)) for (const i of tree.place!.items(placeContext(tree, c, g, f, s), c)) out.set(i.data.form.species, [...out.get(i.data.form.species) ?? [], Math.abs(across(i.place.offset))]);
+  // The bands of height have cells of their own (kinds/tree, BANDS).
+  for (const [layer, l] of tree.place!.layers.entries()) for (const c of cellsRound(g, l.cellM, Math.min(l.reachM, 450)).map(c => ({ ...c, layer }))) for (const i of tree.place!.items(placeContext(tree, c, g, f, s), c)) out.set(i.data.form.species, [...out.get(i.data.form.species) ?? [], Math.abs(across(i.place.offset))]);
   return out;
 }
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;

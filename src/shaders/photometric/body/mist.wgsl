@@ -74,9 +74,9 @@ fn mist_fall(m: MistBody, q: vec3f, fine: u32) -> f32 {
   let born = air.mist.y - took;
   let sway = 0.05 * h * (0.35 + mist);
   let mid = m.wind * mist * 0.55 * took + sway * vec2f(mist_noise(vec3f(born * 0.33, m.seed, 1.0)), mist_noise(vec3f(born * 0.33, m.seed, 7.0)));
-  let out = m.size * min(took, 1.5 + 0.2 * took);
+  let away = m.size * min(took, 1.5 + 0.2 * took);
   let wide = vec2f(0.10 + 0.018 * h + 0.085 * mist * h, m.half.x * (1.0 - 0.35 * clamp(part / 3.0, 0.0, 1.0) * (1.0 - mist)) + (0.018 + 0.085 * mist) * h);
-  let a = vec2f(q.x - out, q.y) - mid;
+  let a = vec2f(q.x - away, q.y) - mid;
   let r = a / wide;
   let b2 = r.y * r.y;
   // It thins to nothing at the foot of what is followed.
@@ -190,7 +190,7 @@ fn mist_walk(b: Ball, m: MistBody, eye: vec3f, d: vec3f, from_: f32, to: f32, ow
   let even = m.sort == 3u;
   let lump = select(select(m.size, 1.0, even), 0.55 + 0.025 * m.half.z, m.sort == 1u);
   let fine = u32(clamp(log2(lump / max(2.0 * (from_ + length(eye)) / view.focal, 1e-3)) + 2.0, 2.0, 5.0));
-  var out = MistHit(vec3f(0.0), 1.0, 0.0);
+  var got = MistHit(vec3f(0.0), 1.0, 0.0);
   var seen = 0.0;
   // The suns and the sky at its middle: it is small beside the air.
   let mid = (eye + d * 0.5 * (from_ + to)) / 1000.0 - b.dir * b.dist;
@@ -212,7 +212,7 @@ fn mist_walk(b: Ball, m: MistBody, eye: vec3f, d: vec3f, from_: f32, to: f32, ow
     ways[k] = mist_own(m, l.dir);
     turns[k] = dot(d, l.dir);
   }
-  for (var i = 0u; i < steps && out.left > 0.005; i++) {
+  for (var i = 0u; i < steps && got.left > 0.005; i++) {
     let t = from_ + (f32(i) + own) * dt;
     let q = o + w * t;
     let loss = mist_loss(m, q, fine) * m.there;
@@ -221,7 +221,7 @@ fn mist_walk(b: Ball, m: MistBody, eye: vec3f, d: vec3f, from_: f32, to: f32, ow
     for (var k = 0u; k < suns; k++) {
       if (all(beams[k] <= vec3f(0.0))) { continue; }
       if (even) {
-        // Three quarters thrown ahead, one all ways (living-ground/draw main.rs `beam`).
+        // Three quarters thrown ahead, one all ways (the plant maker's own light, draw/main.rs `beam`).
         let g = m.size;
         light += beams[k] * 0.0795775 * (0.75 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * turns[k], 1.5) + 0.25);
         continue;
@@ -233,14 +233,14 @@ fn mist_walk(b: Ball, m: MistBody, eye: vec3f, d: vec3f, from_: f32, to: f32, ow
       for (var j = 0u; j < 3u; j++) { deep += s * mist_loss(m, q + ways[k] * (gone + 0.5 * s), 2u) * m.there; gone += s; s *= 2.2; }
       light += beams[k] * mist_thrown(turns[k], deep);
     }
-    let stop = out.left * (1.0 - exp(-loss * dt));
-    out.light += stop * light;
-    out.at += stop * t;
+    let stop = got.left * (1.0 - exp(-loss * dt));
+    got.light += stop * light;
+    got.at += stop * t;
     seen += stop;
-    out.left -= stop;
+    got.left -= stop;
   }
-  out.at /= max(seen, 1e-9) * 1000.0;
-  return out;
+  got.at /= max(seen, 1e-9) * 1000.0;
+  return got;
 }
 // The march of the air has gone from `before` to `t`, km: what mist it met there.
 fn mist_met(o: Haze, before: f32, t: f32) -> Haze {
