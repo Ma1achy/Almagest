@@ -9,7 +9,8 @@ import { tierBudgets } from './subsystems/galaxy-field';
 import type { ObsState, ProceduralGalaxyParams, QualityTierId } from './types';
 import type { CameraState } from '../core/camera';
 import { lightFor, stellarBudget } from './physics/galaxy-model';
-import type { Generator } from './generator';
+import { isAccepted, type Generator } from './generator';
+import { acceptedLightPerMass } from './generator/accepted/budget';
 import { ACCEPTED_MILKY_WAY } from './generator/accepted/milky-way';
 import {
   MILKY_WAY, MILKY_WAY_FREE, MILKY_WAY_OBS, MILKY_WAY_OUTSIDE, MILKY_WAY_SCENARIO_ID, MILKY_WAY_STRUCTURE, sunPose,
@@ -82,11 +83,15 @@ function cleanObsPatch(overrides: Partial<ObsState> = {}): Partial<ObsState> {
   };
 }
 
+/** A preset's light is that of the galaxy its look was accepted with. Its mass stays; the light of the stars it forms now comes on top (galaxy-model.ts acceptedLight). */
+const withItsYoung = (p: ProceduralGalaxyParams): ProceduralGalaxyParams =>
+  isAccepted(p) && !p.ages && p.intrinsicLum1e6LsunR > 0 ? { ...p, intrinsicLum1e6LsunR: lightFor(p, 1e6 * p.intrinsicLum1e6LsunR / acceptedLightPerMass(p)) / 1e6 } : p;
+
 const bases = { galaxy: baseGal, elliptical: baseEllip, merger: baseMerger };
 const BUILTIN_SCENARIOS: readonly GalaxyScenarioSpec[] = SCENARIO_RECIPES.map(
   ({ base, preset, params, obsPatch, camera, ...scenario }) => ({
     ...scenario,
-    params: bases[base]({ ...(preset && structuredClone(CORE_PRESETS[preset])), ...params }),
+    params: withItsYoung(bases[base]({ ...(preset && structuredClone(CORE_PRESETS[preset])), ...params })),
     camera,
     obsPatch: cleanObsPatch(obsPatch),
   }),
@@ -99,7 +104,7 @@ const GZ2_SCENARIOS: readonly GalaxyScenarioSpec[] = GZ2_PEAK_VOTE_ARCHETYPES.ma
     id: rec.id,
     family: 'gz2_archetypes',
     label: rec.label,
-    params: mapped.params,
+    params: withItsYoung(mapped.params),
     camera: mapped.cameraPatch,
     obsPatch: cleanObsPatch(mapped.obsPatch),
   };
