@@ -19,13 +19,16 @@ export interface Land { seed: number; gravity: number; oldestGyr: number; /** Dr
 export interface World extends Omit<Land, 'made'> { made?: MadeWorld; /** Where `place` lies, and its level, m. */ placed?: { lie: Lie; level: number }; radiusM: number; law: CraterLaw; low: V3; basins: Crater[]; weathered: Weathered; living?: Living }
 export function world(land: Land, radiusM: number): World {
   if (land.made) return { ...land, radiusM, made: madeWorld(land.made, radiusM, land.seed) } as unknown as World;
-  if (land.planet) return { ...land, radiusM, living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM) } } as unknown as World;
+  if (land.planet) return settled({ ...land, radiusM, living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM) } } as unknown as World);
   const law: CraterLaw = { g: land.gravity, mars: true, wear: 2, dmin: 6, wet: [exposure(3.55), exposure(3.75)] };
   // What digs the widest basins ran out early, on every body we know: none is younger than 3.7 billion years.
   const wide = basins(radiusM, exposure(land.oldestGyr), law, land.seed + 900).filter(k => k.R < 2e5 || k.n1 > exposure(3.7));
-  const w: World = { ...land, made: undefined, radiusM, law, low: unit([0.25, -0.1, 0.95]), basins: wide, weathered: weathered(climateOf(land)) };
+  return settled({ ...land, made: undefined, radiusM, law, low: unit([0.25, -0.1, 0.95]), basins: wide, weathered: weathered(climateOf(land)) });
+}
+/** With the place made by hand, if there is one. */
+function settled(w: World): World {
   // The place stands as high as the land round its middle, taken over some hundred metres.
-  if (land.place) { const lie = lieOf(land.place, direction); w.placed = { lie, level: groundHeight(w, Math.max(0, Math.round(Math.log2(texelM(radiusM, 0) / 100))))(lie.mid) }; }
+  if (w.place) { const lie = lieOf(w.place, direction), { radiusM } = w; w.placed = { lie, level: groundHeight(w, Math.max(0, Math.round(Math.log2(texelM(radiusM, 0) / 100))))(lie.mid) }; }
   return w;
 }
 /** Bounds of the height, m: the shell in which a ray looks for the ground. */
@@ -114,7 +117,7 @@ const WAKE = 9, WAKES = 8000;
 const BLOCK = 9, COARSE = 8;
 export function sheet(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
   const s = wild(w, face, level, x0, y0, nx, ny);
-  if (w.placed) broaden(w.place!, w.placed.lie, w.placed.level, w.radiusM, nx * ny, i => direction(face, nodeAt(level, x0 + i % nx), nodeAt(level, y0 + Math.floor(i / nx))), s.h);
+  if (w.placed) broaden(w.place!, w.placed.lie, w.placed.level, w.radiusM, nx * ny, i => direction(face, nodeAt(level, x0 + i % nx), nodeAt(level, y0 + Math.floor(i / nx))), s.h, (s as Partial<LivingSheet>).water);
   return s;
 }
 /** Without what was put there by hand. */

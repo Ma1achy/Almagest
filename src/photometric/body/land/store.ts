@@ -124,7 +124,7 @@ export class LandStore {
     /** Of the last picture: pages it read that were not all there, and by how many levels the ground was too coarse at worst. */
     late: 0, coarser: 0 };
   /** In flight, how much wider texels are than fits the store, so that the makers keep up: an even, slowly changing width in place of late patches. */
-  private hurry = 1; private fits = TEXEL_PX;
+  private hurry = 1; private fits = TEXEL_PX; /** `fits` was counted and has room; and it is the narrowest that does. */ private narrower = false; private found = false;
   data!: GPUBuffer; readonly heads: GPUBuffer; readonly sampler: GPUSampler;
   readonly tiles: Record<typeof TILES[number], GPUTexture>;
   readonly table: PageTable;
@@ -265,7 +265,7 @@ export class LandStore {
     this.changed = false;
     const pace = Math.exp(PACE * seconds);
     if (rest) {
-      this.hurry = 1; this.fits = this.widthAtRest(views, NOW * room);
+      this.hurry = 1; this.fits = this.widthAtRest(views, NOW * room, seconds === Infinity ? 2 + WIDER : 1);
       // After a cut at once; where the eye has come to rest at the same pace as in flight.
       this.texelPx = Math.min(Math.max(this.fits, this.texelPx / pace), this.texelPx * pace);
       if (this.texelPx !== this.fits) this.changed = true;
@@ -291,6 +291,7 @@ export class LandStore {
     Object.assign(this.made, { read, late, coarser });
     // More is read than fits, or there is room again: another width of texels, and one more picture.
     if (!rest) {
+      this.narrower = this.found = false;
       const before = this.texelPx, short = missing.some(r => r.when === 0);
       // While texels are wider for the makers' sake, few are read, which says nothing of what fits. Counted from the width that was read, not from
       // the one aimed for: that would widen again every frame until the first has caught up.
@@ -309,18 +310,28 @@ export class LandStore {
   private heightsOf(g: Ground): Heights { return wetGround(g.sphere.land!) ? { ...this.heights, drowned: DROWNED_KM } : this.heights; }
   private readonly heights: Heights;
   /**
-   * The narrowest texels of a fixed row of widths whose pages fit: the same whatever was drawn before. It goes on from the width it had, a step
-   * narrower or a few wider a picture, so a picture costs at most 1 + WIDER counts of each ground, and two once it stands.
+   * The narrowest texels of a fixed row of widths whose pages fit: the same whatever was drawn before. It goes on from the width it had, one
+   * count of each ground a picture, so that no picture is late for it: the width may only change slowly anyway. After a cut, a few at once.
    */
-  private widthAtRest(views: { g: Ground; views: GroundView[] }[], room: number): number {
+  private widthAtRest(views: { g: Ground; views: GroundView[] }[], room: number, counts: number): number {
     const fits = (step: number) => {
       let read = 0;
-      for (const { g, views: [view] } of views) read += choose(this.table, this.heightsOf(g), g.row, g.sphere.radiusM / 1e3, [view!], TEXEL_PX * 1.1 ** step, Infinity, finestLevel(g.sphere.radiusM)).length;
-      return read <= room;
+      // Only whether they fit is asked: a width far too narrow reads tens of thousands, and the count ends with the first one too many.
+      for (const { g, views: [view] } of views) { read += choose(this.table, this.heightsOf(g), g.row, g.sphere.radiusM / 1e3, [view!], TEXEL_PX * 1.1 ** step, Infinity, finestLevel(g.sphere.radiusM), room - read).length; if (read > room) return false; }
+      return true;
     };
-    let step = Math.max(0, Math.round(Math.log(this.fits / TEXEL_PX) / Math.log(1.1)));
-    if (fits(step)) { if (step > 0 && fits(step - 1)) { step--; this.changed = true; } }
-    else { let more = 0; do step++; while (++more < WIDER && !fits(step)); if (more === WIDER) this.changed = true; }
+    let step = Math.max(0, Math.round(Math.log(this.fits / TEXEL_PX) / Math.log(1.1))), more = true;
+    // Each page that comes may change which are read by a few. The width found stands until the last one is here, and is counted again then.
+    if (this.found && (this.given || this.queue.length || this.early.length)) return TEXEL_PX * 1.1 ** step;
+    for (let k = 0; k < counts && more; k++) {
+      // This width is known to fit: does the next narrower one? If not, this is it.
+      if (this.narrower) { if (step > 0 && fits(step - 1)) step--; else more = this.narrower = false; }
+      else if (fits(step)) this.narrower = true;
+      else step++;
+    }
+    this.found = !more;
+    // Another picture goes on from here.
+    if (more) this.changed = true;
     return TEXEL_PX * 1.1 ** step;
   }
   private job(name: PageName): PageJob | undefined {
