@@ -1,0 +1,35 @@
+import { expect, it } from 'vitest';
+import paints from '../../../src/engine/matter/paints.json';
+import { back, slabOf } from '../../../src/engine/matter/growing';
+import { fieldsWith } from '../../../src/engine/fields/near';
+import { cellsRound, placeContext, settingsOf } from '../../../src/engine/place';
+import { PLANTS } from '../../../src/flora/herbs/plants';
+import { slotsOf } from '../../../src/flora/herbs/slots';
+import { RIVER, WANTS } from '../../../src/flora/herbs/wants';
+import { herb, wetness, type Bed, type Herb } from '../../../src/kinds/herb/index';
+import { PLANT, type PlantId } from '../../../src/kinds/herb/plants';
+import type { AnyKind, Item } from '../../../src/engine/kind';
+
+const R = 6e6;
+/** A bank along y = 0: water on one side, ground that rises one in ten on the other. */
+const across = (d: readonly number[]) => Math.atan2(d[1]!, d[0]!) * R, bank = { height: (d: readonly number[]) => 90 + 0.1 * across(d), broken: () => 0, water: (d: readonly number[]) => across(d) < 0 ? 90 : null };
+const climate = { id: 'mild', under: ['body'], fields: { owns: [{ id: 'mild', field: 'climate', value: () => Array.from({ length: 12 }, () => ({ kelvin: 283, rainMm: 2.2, wind: [0, 0, 0] })) }] } } as unknown as AnyKind;
+function grown(settings: Record<string, unknown>): Item<Bed, Herb>[] {
+  const g = { body: 'a', frame: 'ground', radiusM: R, gravity: 9.8, seed: 3, eyeM: [R + 91.6, 0, 0] as [number, number, number] }, f = fieldsWith([climate, herb], bank as never), s = settingsOf(herb, settings);
+  return cellsRound({ ...g, eyeM: [R + 1.6, 0, 0] }, 6, 16).flatMap(c => [...herb.place!.items(placeContext(herb, { ...c, layer: 0 }, g, f, s), { ...c, layer: 0 })]);
+}
+
+it('the written list says what the makers make', () => {
+  expect(Object.keys(paints.plants)).toEqual(Object.keys(PLANTS));
+  for (const id of Object.keys(RIVER)) expect(slotsOf(id).map(s => s.name)).toEqual(PLANT[id as PlantId].slots.map(s => s.name));
+}, 60000);
+it('no leaf gives more light than it gets, and sends back what its maker said', () => {
+  for (const s of paints.substances as { refl: number[]; tran?: number[] }[]) if (s.tran) { const { S, K } = slabOf(s.refl, s.tran); s.refl.forEach((r, i) => { expect(K[i]).toBeGreaterThanOrEqual(0); expect(back(S, K[i]!)).toBeCloseTo(r, 3); }); }
+});
+it('is off until asked for', () => { expect(grown({})).toEqual([]); });
+it('wet ground is by the water', () => { expect(wetness(283, 2.2, -1)).toBe(1); expect(wetness(283, 2.2, 0.1)).toBeGreaterThan(wetness(283, 2.2, 2)); expect(wetness(283, 2.2, 1e9)).toBeCloseTo(0.67, 1); });
+it('a river bank bears reeds in the shallows and flowers on the bank', () => {
+  const items = grown({ amount: 1, river: 1 }), count = (id: string) => items.filter(i => i.data.plant === id).reduce((a, i) => a + i.pieces!.length, 0);
+  const said = Object.keys(WANTS).map(id => [id, count(id)] as const).filter(x => x[1]); console.log(said.map(x => x.join(' ')).join(', '));
+  expect(count('reed')).toBeGreaterThan(20); expect(count('iris') + count('loosestrife')).toBeGreaterThan(20); expect(count('sward') + count('meadow')).toBeGreaterThan(200); expect(count('barrel') + count('agave') + count('samphire')).toBe(0);
+});
