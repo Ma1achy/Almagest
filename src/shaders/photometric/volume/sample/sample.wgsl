@@ -155,7 +155,7 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
         if (mean < VT_CLOUD_LEAST) { continue; }
         let fine = max(fp, 0.02 * s_big);
         let coarse = max(fine, min(2.0 * s_big, q.params.y));
-        detail = vt_cloud_detail(vt_dir_to_local(sys, ray.o) + at * dl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean);
+        detail = vt_cloud_detail(vt_dir_to_local(sys, ray.o) + at * dl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean, q.params.w);
       }
       let col = mean * detail;
       if ((*hits).n >= 16u) {   // as in vt_prims_march

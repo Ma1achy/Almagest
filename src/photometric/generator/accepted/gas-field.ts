@@ -141,6 +141,9 @@ function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: numb
   return { front, lanes };
 }
 
+/** Half width (sigma) of the gas that cools in an arm's shock, across the arm, kpc: dust lanes are some 100 pc wide [assumed]. */
+const LANE_KPC = .04;
+
 export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, n: number) {
   const sceneR = r / m.kpcPerUnit, arms = Math.max(1, ctx.armsEff);
   const sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch);
@@ -171,7 +174,8 @@ export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, 
   // adding its top-hat variance to the equal-area Gaussian width.
   const capture = g.ring ? .14 * smoothstep01(0, .05, activity * barGate * qs)
     * smoothstep01(1, 2, Math.abs(mach) * p.cEff / .8) : 0;
-  const sheetWidth = Math.hypot(.01 * turn / arms / Math.sqrt(turn), turn / n / Math.sqrt(12));
+  // Across the arm it is no thinner than LANE_KPC: a line of some 10 pc fell between the cells of the maps, and the noise broke it into dashes.
+  const sheetWidth = Math.hypot(.01 * turn / arms / Math.sqrt(turn), turn / n / Math.sqrt(12), LANE_KPC / (r * Math.max(sin, .1)));
   const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
   return { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, sheetWidth, direction };
 }

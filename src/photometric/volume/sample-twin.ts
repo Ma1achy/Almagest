@@ -255,16 +255,18 @@ export class VtTwin {
     return sum / (1 + 2 * each);
   }
   /** vt_cloud_detail: structure of a cloud's column over its smooth mean tau_V; none in the faintest, one read in the thin, three in the thick. */
-  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number], mean: number): number {
+  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number], mean: number, threads = 0): number {
     const faint = 5e-3, least = .03;  // VT_CLOUD_FAINT, VT_CLOUD_THICK
     if (mean <= faint) return 1;
     const step = (a: number, b: number) => { const t = clamp((mean - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    let cut = 0;
+    if (threads > 0) { const pair = this.dustPair(dustPoint(pl, pl[2] - z), fp); cut = threads * pair[0] / Math.max(pair[1], 1e-3); }
     const shear = this.field!.shear, thick = step(least, 1.5 * least);
     this.field!.shear = shear * .4;  // VT_CLOUD_SHEAR
     const detail = (thick < 1 ? (1 - thick) * this.cloudPlaces(pl, along, z, fp, 0) : 0) + (thick > 0 ? thick * this.cloudPlaces(pl, along, z, fp, 1) : 0);
     this.field!.shear = shear;
     this.field!.depth = 0;
-    return mix(1, detail, step(faint, 2 * faint));
+    return mix(1, (1 - threads) * detail + cut, step(faint, 2 * faint));
   }
   /** dust_pair: GAMER filtered at two footprints (local units); all bands, then the first alone. */
   dustPair(pl: V3, fp: [number, number]): V4 {
@@ -613,7 +615,7 @@ export class VtTwin {
         const sBig = 1 / Math.sqrt(Math.min(...q.rows.map(r => dot(r as V3, r as V3))));
         const fp = (ray.fp0 + ray.fpRate * Math.max(at, 0)) * lw;
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
-        const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse], mean);
+        const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse], mean, q.params![3] ?? 0);
         const col = mean * detail;
         if (full) {   // the nearest cloud takes this one's gas too
           let near: VtPrimHit | undefined;

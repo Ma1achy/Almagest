@@ -208,6 +208,10 @@ export interface ProceduralGalaxyParams {
   molecularRing?: number;
   /** Measured molecular share of the gas mass (H2 / (HI + H2), both with helium); overrides the scaling relation. */
   molecularFraction?: number;
+  /** How far the clouds near the Sun are drawn as thin branching threads, 0 to 1; left out: generator/index.ts cloudThreads. */
+  cloudThreads?: number;
+  /** Share of the starlight scattered by its dust that is shown, 0 to 1; left out: generator/index.ts scatteredLight. */
+  scatteredLight?: number;
   /** Which laws make it (generator/index.ts); 'accepted' when left out. */
   generator?: import('./generator').Generator;
   /** Measured star-formation rate, Msun/yr; sets the depletion time mH2 / SFR. */
