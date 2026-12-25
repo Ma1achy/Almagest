@@ -1,13 +1,12 @@
 import { expect, it } from 'vitest';
 import { HOLM, body, isles, thickest } from '../../../src/ground/isles/isles';
-import { boxesOf, colourAt, floatingIsle, mesh } from '../../../src/kinds/floating-isle/index';
+import { boxesOf, colourAt, mesh } from '../../../src/kinds/floating-isle/index';
 import { scenes } from '../../../src/kinds/floating-isle/scenes';
 
 const all = isles(HOLM, -6000, -6000, 6000, 6000, 8), large = all[0]!, small = all.find(i => i.R < 30)!;
 it('hangs the old maker\'s pieces, and none where a world does not ask for them or has no field', () => {
   expect(all.length).toBe(114); expect([large.R, large.T, large.c[2]].map(Math.round)).toEqual([629, 686, 763]); expect(large.T).toBeLessThanOrEqual(thickest(HOLM));
   expect(isles({ ...HOLM, imaginedLand: false }, -6000, -6000, 6000, 6000)).toEqual([]); expect(isles({ ...HOLM, field: 0 }, -6000, -6000, 6000, 6000)).toEqual([]);
-  expect(floatingIsle.place).toBeUndefined();
 });
 it('its boxes hold the whole skin, meet with no gap, and lie within their reach', () => {
   for (const i of [large, small]) {

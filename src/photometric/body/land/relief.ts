@@ -13,7 +13,7 @@ import type { Planet } from '../living/record';
 import { LIVE, globeOf, livingMatter, livingSheet, type Living, type LivingSheet } from '../living/relief';
 
 /** What a sphere's land is made from; everything else follows. */
-export interface Land { seed: number; gravity: number; oldestGyr: number; /** Drawn with the grain of its soils close by (close.ts). Off when left out: then neither shader nor pages know of it. */ close?: boolean; /** Wet or under thick air: living/relief.ts makes the ground. */ planet?: Planet; /** A piece of land made by hand, somewhere on it. */ place?: PlacedLand }
+export interface Land { seed: number; gravity: number; oldestGyr: number; /** Drawn with the grain of its soils close by (close.ts). Off when left out: then neither shader nor pages know of it. */ close?: boolean; /** Wet or under thick air: living/relief.ts makes the ground. */ planet?: Planet; /** A piece of land made by hand, somewhere on it. */ place?: PlacedLand; /** An imagined thing: a magnetic field, over the Earth's, that holds up pieces of ore-bearing land (src/ground/isles). Left out: none floats. */ floats?: number }
 export interface World extends Land { /** Where `place` lies, and its level, m. */ placed?: { lie: Lie; level: number }; radiusM: number; law: CraterLaw; low: V3; basins: Crater[]; weathered: Weathered; living?: Living }
 export function world(land: Land, radiusM: number): World {
   if (land.planet) return settled({ ...land, radiusM, living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM) } } as unknown as World);

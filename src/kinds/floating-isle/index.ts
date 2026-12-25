@@ -3,11 +3,13 @@
  * A large piece is cut into boxes, each with a skin of its own, so that only what is near is made fine. Here: rock, its beds, and turf on its upper side.
  */
 import { kind, type Made, type Quat } from '../../engine/kind';
+import { islesOver, ISLE_CELL } from '../../engine/isles-over';
 import { substance } from '../../engine/matter/substances';
 import type { Mist } from '../../engine/surface/mist';
 import { packNormal } from '../../engine/surface/ball';
 import { hash4 } from '../../photometric/body/land/noise';
 import { type V3, mix, noise, sat, smooth } from '../../flora/kit';
+import { fallsOf, puffsOf } from '../../ground/isles/growth';
 import { bedOf, body, frameOf, type Body, type Isle } from '../../ground/isles/isles';
 import { net } from '../../ground/isles/net';
 import wgsl from './isle.wgsl?raw';
@@ -63,6 +65,16 @@ export function item(n: number, place: { frame: string; offset: [number, number,
 export const floatingIsle = kind({
   id: 'floating-isle',
   under: ['body'],
+  place: {
+    layers: [ISLE_CELL],
+    *items(ctx, cell) {
+      const over = islesOver(ctx, cell);
+      if (!over) return;
+      let n = 0;
+      // The largest have cloud about them, as in the scene of `holm`.
+      for (const [k, i] of over.isles.entries()) for (const b of dressed(boxesOf(i), [...fallsOf(over.world, i, over.wind), ...i.R > 90 && k < 8 ? puffsOf(i, 3, over.wind, 0.8) : []])) yield item(n++, { frame: cell.frame, offset: over.put(b.mid), turn: over.turn }, b);
+    },
+  },
   reachM: i => i.data.reachM,
   mist: b => b.mists ?? [],
   levels: [

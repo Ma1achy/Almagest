@@ -4,6 +4,7 @@ import { Palette, type Look, type Paint } from './palette';
 import { PLANTS, mats } from './plants';
 import './herbs';
 import './litter';
+import './hang';
 import './hill';
 
 export const FORMS = 3, FAR = [8, 4, 2, 1] as const;
