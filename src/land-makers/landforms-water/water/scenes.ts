@@ -68,7 +68,7 @@ export const WATER: Record<string, Scene> = {
     views: [{ name: 'orbit', eye: [13500, 8800, 9000], at: [13500, 12300, 0], fov: 70, sun: [140, 48] }, { name: 'air', eye: [9000, 7000, 1500], at: [12500, 12500, 0], fov: 60, sun: [130, 36] }],
   },
   arch: {
-    build() { const r = WATER.coast!.build(); r.name = 'arch'; const a = timed(r, 'arch', () => arch(r, 900, 640, 0)); console.log('  arch at', a.x.toFixed(0), a.y.toFixed(0), 'through', a.ax.toFixed(2), a.ay.toFixed(2)); return r; },
+    build() { const r = WATER.coast!.build(); r.name = 'arch'; const a = timed(r, 'arch', () => arch(r, 900, 640, 0)); void a; return r; },
     look: () => WATER.coast!.look(null as never), views: [{ name: 'low', eye: [928, 625, 9], at: [977, 703, 24], fov: 60, sun: [240, 34], wind: 6 }],
   },
   terraces: {
@@ -100,7 +100,7 @@ export const WATER: Record<string, Scene> = {
       timed(r, 'mountains', () => relief(r, { uplift: (x, y) => (175 - 95 * smooth(0.45, 1, x / S)) * (0.35 + 0.65 * smooth(200, 2600, Math.abs(y - ax(x)))) * (1 + 0.35 * n2(x / 2300, y / 2300, 5)), fix: (x, y, d) => Math.abs(y - ax(x)) < Math.max(wide(x) * 0.5, d) ? bed(x) : null, limit: 1.0, steps: [100, 40, 16, 6] }));
       const GL = { ela: 1290, grad: 0.007, cap: 2.6, melt: 10, carve: 170, rounds: 3, now: 560 }, g = timed(r, 'ice and carving', () => glaciers(r, GL));
       timed(r, 'cover', () => skin(r, { grass: cover(r, 'grass'), forest: cover(r, 'forest'), snow: cover(r, 'snow'), debris: cover(r, 'debris'), treeline: 860, snowline: 1750, seed: 3, hold: 1.15 }));
-      timed(r, 'surface', () => dress(r, GL, g, null)); let foot = 0; for (let i = 0; i < n * n; i++) if (r.ice[i]! > 35 && Math.abs((((i / n) | 0) + 0.5) * dx - ax((i % n) * dx)) < 40) foot = Math.max(foot, (i % n) * dx); console.log('  ice ends at', foot);
+      timed(r, 'surface', () => dress(r, GL, g, null)); let foot = 0; for (let i = 0; i < n * n; i++) if (r.ice[i]! > 35 && Math.abs((((i / n) | 0) + 0.5) * dx - ax((i % n) * dx)) < 40) foot = Math.max(foot, (i % n) * dx); void foot;
       timed(r, 'river', () => { // the melt river fills the trough with gravel to its own slope
         for (let i = 0; i < n * n; i++) { const x = (i % n) * dx, y = ((i / n) | 0) * dx, d = Math.abs(y - ax(x)), z = bed(x) + 1.5 + 0.022 * Math.max(0, d - 380) + 1.2 * n2(x / 160, y / 160, 9); const arc = foot + 130 - (y - ax(x)) ** 2 / 1500 + 45 * n2(y / 170, x / 900, 14), ridge = (26 + 9 * n2(y / 120, x / 300, 15)) * Math.exp(-(((x - arc) / 62) ** 2)) * smooth(45, 130, Math.abs(y - ax(x) - 60)); if (x > arc - 150 && d < 1500 && r.rock[i]! < z + ridge && r.ice[i]! < 30) { const h = z + ridge - 60 * smooth(arc + 0, arc - 150, x); if (h <= r.rock[i]!) continue; r.soil[i] = h - r.rock[i]!; r.ice[i] = 0; for (const c of ['debris', 'ice', 'snow', 'gravel'] as const) if (r.cover[c]) r.cover[c]![i] = 0; r.cover.grass![i] = 1; r.cover.forest![i] = z > 3 ? smooth(-0.2, 0.5, n2(x / 210, y / 210, 11) + 0.25 + (d - 500) / 900) * smooth(foot + 300, foot + 1500, x) : 0; r.cover.gravel![i] = smooth(foot + 1300, foot + 200, x); if (ridge > 5) r.cover.debris![i] = 0.7 * smooth(5, 14, ridge); } }
         const lake = bed(foot) - 0.4; // the lake stands behind the end moraine at the height of its outlet

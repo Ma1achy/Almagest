@@ -1,5 +1,5 @@
 /**
- * Writes the old pictures' cameras of the water landforms (src/land-makers/landforms-water/water/scenes.ts) into src/land-makers/views.json, where each stands on its made ground.
+ * Writes the old pictures' cameras of the water landforms (src/land-makers/landforms-water/water/scenes.ts) into src/land-makers/views-water.json, where each stands on its made ground.
  * The rules for standing on a cover and at a brink are the old picture maker's (landforms-water/draw.ts). Makes every map: some minutes. node --experimental-strip-types tools/land-makers/water-views.ts [names]
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { waterPlace } from '../../src/land-makers/landforms-water/place.ts';
 import { WATER } from '../../src/land-makers/landforms-water/water/scenes.ts';
 import type { View } from '../../src/land-makers/landforms-water/view.ts';
 
-const file = new URL('../../src/land-makers/views.json', import.meta.url), only = process.argv.slice(2);
+const file = new URL('../../src/land-makers/views-water.json', import.meta.url), only = process.argv.slice(2);
 let views = JSON.parse(readFileSync(file, 'utf8')) as { id: string }[];
 const NAMES: Record<string, string> = { meander: 'Winding river', braid: 'Braided river', glacier: 'Glacier', fjord: 'Fjord', snout: 'Glacier snout', karst: 'Karst towers', coast: 'Cliff coast', delta: 'Delta', arch: 'Sea arch', terraces: 'River terraces', incised: 'Cut-in river bends', travertine: 'Travertine pools', calving: 'Calving ice front', shelf: 'Ice shelf', joined: 'Joined valleys', badlands: 'Badlands', scabland: 'Flood-scoured land', marspolar: 'Layered polar ice, thin air', pluto: 'Nitrogen ice plain', frozen: 'Frozen ground', atoll: 'Atoll', barrier: 'Barrier reef', fan: 'Alluvial fans', lagoon: 'Lagoon', falls: 'Waterfall', till: 'Glacial hills', titan: 'Methane rivers', marspits: 'Pits in dry ice', canyon: 'Layered canyon' };
 const round = (v: V3, n: number) => v.map(x => +x.toFixed(n));

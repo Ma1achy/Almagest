@@ -6,6 +6,8 @@ export const hash = (x: number, y: number, z: number) => { let h = Math.imul(x, 
 export const rnd = (x: number, y: number, z: number) => hash(x, y, z) / 4294967296;
 const G = new Float32Array(256 * 3); for (let i = 0; i < 256; i++) { const z = 1 - (2 * i + 1) / 256, a = i * 2.399963229728653, r = Math.sqrt(1 - z * z); G[i * 3] = r * Math.cos(a); G[i * 3 + 1] = r * Math.sin(a); G[i * 3 + 2] = z; }
 const P = new Uint8Array(1024); { let s = 12345; const p = Array.from({ length: 256 }, (_, i) => i); for (let i = 255; i > 0; i--) { s = Math.imul(s, 1103515245) + 12345 | 0; const j = (s >>> 8) % (i + 1), t = p[i]!; p[i] = p[j]!; p[j] = t; } for (let i = 0; i < 1024; i++) P[i] = p[i & 255]!; }
+/** A plane of numbers; the old picture maker shared these among its threads. */
+export const shared = (n: number) => new Float32Array(n);
 /** The shuffled numbers of `n3`, for the graphics card. */
 export const NOISE_ORDER: ArrayLike<number> = P.subarray(0, 256);
 /** Gradient noise, about -1..1 (rms 0.33). Repeats after 256 cells: use for detail only. */
