@@ -8,7 +8,12 @@ import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, metaArchetype } from '../../src/p
 import { VolumeKind } from '../../src/photometric/types';
 
 const base = findScenario('spiral')!.params;
-const scene = (p: object) => { const d = generateProceduralSplats({ ...base, ...p }), pc = 1000 * d.structureCtx.gas!.kpcPerUnit, w = new Uint32Array(d.splats.buffer, d.splats.byteOffset, d.splats.length);
+it.each([
+  ['accepted look, as an ordinary galaxy opens', { generator: 'accepted' }],
+  ['accepted look with the regions of its pictures', { generator: 'accepted', starGroups: 'pattern', regionMaker: 'showcase' }],
+  ['measured laws', { generator: 'measured' }],
+] as const)('moves young clusters steadily with thickness and warp (%s)', (_, laws) => {
+const scene = (p: object) => { const d = generateProceduralSplats({ ...base, ...laws, ...p }), pc = 1000 * d.structureCtx.gas!.kpcPerUnit, w = new Uint32Array(d.splats.buffer, d.splats.byteOffset, d.splats.length);
   const packets = new Map<number, number[]>();
   for (let i = 0; i < d.count; i++) if (metaArchetype(w[i * F + Word.meta]!) === VolumeKind.CLUSTER) packets.set(w[i * F + Word.seed_id]!, [...d.splats.subarray(i * F, i * F + 3)]);
   return { ctx: d.structureCtx, pc, packets, clusters: new Map(d.structureCtx.hii!.clusters.map(c => [c.id, c])) }; };
@@ -21,7 +26,6 @@ const moves = (a: Map<unknown, number[]>, b: Map<unknown, number[]>, pc: number)
 };
 const centres = (s: ReturnType<typeof scene>) => new Map([...s.clusters].map(([k, c]) => [k, [...c.centre]]));
 
-it('moves young clusters steadily with thickness and warp', () => {
   const home = { ...base }; expect(placeParams(home)).toBeNull(); keepPlaces(home); expect(placeParams(home)).toBeNull();
   const at = (p: object) => scene({ ...home, ...p }), usual = scene({});
   expect(placeContext(usual.ctx)).toBe(usual.ctx);
@@ -30,7 +34,8 @@ it('moves young clusters steadily with thickness and warp', () => {
   }
   // Every cloud goes with its clusters, and its list holds the clouds as they stand now.
   const thick = at({ thick: .2 }), own = [...thick.clusters.values()].filter(c => c.gather);
-  expect(own.length).toBeGreaterThan(10);
+  // Only the maker of the accepted pictures' regions gathers no gas for its clouds.
+  if ('regionMaker' in laws) expect(own).toHaveLength(0); else expect(own.length).toBeGreaterThan(10);
   for (const c of own) { expect(c.gathers!.length).toBeGreaterThan(0); const o = usual.clusters.get(c.id)!; c.centre.forEach((x, i) => expect(x - c.gather!.at[i]!).toBeCloseTo(o.centre[i]! - o.gather!.at[i]!, 9)); }
   const spread = (s: typeof usual) => Math.sqrt([...s.clusters.values()].reduce((t, c) => t + c.centre[2] ** 2, 0) / s.clusters.size);
   expect(spread(thick)).toBeGreaterThan(1.05 * spread(usual));

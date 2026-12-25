@@ -38,11 +38,14 @@ export function inView(s: Seen, camera: Pick<CameraState, 'width' | 'height'>, f
   return (Math.abs(x) + w * z) / Math.hypot(1, w) < r && (Math.abs(y) + h * z) / Math.hypot(1, h) < r;
 }
 
+/** Not where the kind shows it at all. */
+export const outOfRange = (s: Seen): boolean => { const r = s.entry.kind.rangeM?.(s.entry.item.data); return !!r && (s.originM + s.entry.reachM < r[0] || s.distM > r[1]); };
 /** What goes into the picture: large enough, in view, the nearest first up to the cap. Same outcome for any order of `all`. */
 export function pick(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, most = MOST_ITEMS): { items: Seen[]; small: number; over: number } {
   let small = 0;
   const kept: Seen[] = [];
   for (const s of all) {
+    if (outOfRange(s)) continue;
     // From there on it is a point of light (surface/points.ts).
     if (s.entry.kind.point && s.entry.reachM * focalPx < POINT_PX.mesh * s.originM) continue;
     if (s.entry.reachM * focalPx < LEAST_PX * s.originM) { small++; continue; }

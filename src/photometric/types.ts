@@ -208,6 +208,14 @@ export interface ProceduralGalaxyParams {
   molecularRing?: number;
   /** Measured molecular share of the gas mass (H2 / (HI + H2), both with helium); overrides the scaling relation. */
   molecularFraction?: number;
+  /** Single clouds as thin branching threads; left out: generator/index.ts cloudThreads. */
+  cloudThreads?: boolean;
+  /** Share of the starlight scattered by its dust that is shown, 0 to 1; left out: generator/index.ts scatteredLight. */
+  scatteredLight?: number;
+  /** Young stars of the accepted look at their places or as noise; left out: generator/index.ts groupsPlaced. */
+  starGroups?: 'placed' | 'pattern';
+  /** Maker of the births and glowing regions of the accepted look; left out: generator/index.ts showcaseRegions. */
+  regionMaker?: 'today' | 'showcase';
   /** Which laws make it (generator/index.ts); 'accepted' when left out. */
   generator?: import('./generator').Generator;
   /** Measured star-formation rate, Msun/yr; sets the depletion time mH2 / SFR. */
@@ -525,6 +533,9 @@ export interface ObsState extends DarkObs, NumbersObs {
   displayGamut?: 'srgb' | 'display-p3';
   /** Developed look (src/graph/looks.ts) that replaces the camera's own tone curve. */
   look?: LookId;
+  /** White of the ideal camera and its looks: by the light in the frame (unset or 'auto'), a sun's, a galaxy's stars', or `whiteKelvin`. */
+  whiteBalance?: 'auto' | 'sunlight' | 'starlight' | 'kelvin';
+  whiteKelvin?: number;
   /** Put the picture down by hand, on paper or a board (drawn/stage.ts). Off when unset. */
   drawn?: import('./drawn/stage').DrawnSettings;
   /** Order of what is laid over the finished picture; unset: dark matter, numbers, then the drawing (graph/chain.ts). */

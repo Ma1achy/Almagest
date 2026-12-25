@@ -1,11 +1,13 @@
 import { computePipeline } from './pipelines';
-import { lookLevels, lookMatrix, lookWeights, type Look } from '../../graph/looks';
+import { lookLevels, lookMatrix, lookWeights, type Look, type whiteFor } from '../../graph/looks';
 
 /** Floats of LookUniform (look-common.wgsl). */
-export const LOOK_FLOATS = 20;
+export const LOOK_FLOATS = 32;
+type White = ReturnType<typeof whiteFor>;
 
-export function lookUniform(look: Look | undefined, height: number, peak: number): Float32Array<ArrayBuffer> {
+export function lookUniform(look: Look | undefined, height: number, peak: number, white?: White): Float32Array<ArrayBuffer> {
   const out = new Float32Array(LOOK_FLOATS);
+  if (white) { white.matrix.forEach((row, i) => out.set(row, 20 + 4*i)); out[23] = white.auto ? 2 : 1; }
   if (!look) return out;
   const m = lookMatrix(look.white);
   m.forEach((row, i) => out.set(row, 4*i));
@@ -106,8 +108,8 @@ export class LookPass {
       { binding: 26, resource: this.sampler }];
   }
 
-  write(look: Look | undefined, height: number, peak: number) {
-    const data = lookUniform(look, height, peak), key = data.join();
+  write(look: Look | undefined, height: number, peak: number, white?: White) {
+    const data = lookUniform(look, height, peak, white), key = data.join();
     if (key !== this.last) this.device.queue.writeBuffer(this.uniform, 0, data);
     this.last = key;
   }

@@ -41,16 +41,18 @@ export function paint(d: Dots, m: Digicam): Laid {
     else { if (m.settings.marks && (e.trip || m.mode === 'fly' || m.mode === 'walk' || m.mode === 'orbit' && e.system) && !m.page) marks(d, m, e, f); if (m.corners && !m.page) corners(d, e); }
     if (m.measure) m.rule!.draw(d, e, f, laid);
     if (m.page?.id === 'body' || m.page?.id === 'edit' && e.record) m.changes!.draw(d, e);
-    if (m.awake && m.mode === 'camera' && !m.page && !m.measure && !e.mapped) finder(d, m, f, laid);
+    if (m.awake && m.mode === 'camera' && (!m.page || m.page.beside) && !m.measure && !e.mapped) m.camera!.draw(d, f, laid);
     if (m.awake && m.mode === 'light' && !m.page && !m.measure && !e.mapped) gauge(d, m, e, f, laid);
     if (m.awake && m.mode === 'time' && !m.page && !m.measure && !e.mapped && e.time().kind !== 'none') {
       const t = e.time(), w = measure(t.text); d.textEnd(t.text, f.edge, f.top, t.playing ? GREEN : WHITE);
       if (t.kind === 'system') { const z: Zone = { id: 'date', label: 'Date', x: f.edge - w - 4, y: f.top - 5, w: w + 8, h: 17, act: () => m.open('date') }; laid.zones.push(z); laid.areas.push(room(z)); }
     }
     if (m.page?.id === 'find' && !e.mapped) m.search!.mark(d, e, f);
-    if (m.looking) facts(d, e, f, m.further);
+    if (m.awake && e.riden && !m.page) m.journey!.riding(d, e, f);
+    if (m.looking) m.facts!.draw(d, e, f, laid);
+    if (m.beginning) firstKeys(d, m, f);
   }
-  if (e && m.awake) chosen(d, m, e, laid);
+  if (e && m.awake) m.facts!.chosen(d, e, laid);
   const begun = laid.zones.length;
   if (m.fresh && m.awake && (!m.page || m.page.id === 'edit') && !e?.mapped) fresh(d, m, f, laid);
   const shown = !e?.mapped && m.awake ? m.universe?.shown() : null; if (shown && f.H >= 330 && !f.narrow) universe(d, f, shown);
@@ -60,7 +62,7 @@ export function paint(d: Dots, m: Digicam): Laid {
     // The sign that the place is inside.
     if (m.placeInside && m.page.id !== 'when') { d.frame(25, 23, 13, 13, GREEN); d.rect(30, 25, 3, 1, GREEN); d.rect(29, 26, 5, 3, GREEN); d.rect(31, 27, 1, 1, BLACK); d.rect(30, 29, 3, 2, GREEN); d.rect(31, 31, 1, 2, GREEN); }
   }
-  if (m.page && m.page.id !== 'strip' && !e?.mapped) {
+  if (m.page && m.page.id !== 'strip' && !e?.mapped && !m.camera?.open) {
     list(d, m, f, laid);
     // From the title to the last line, as wide as the lines may get.
     const own = laid.zones.slice(listed), { x, w } = laid.list!, end = Math.max(f.top + 12, ...own.map(z => z.y + z.h));
@@ -84,7 +86,7 @@ function cap(d: Dots, name: string, x: number, y: number, c = GREEN): number {
 /** How wide a line's value is drawn. */
 const valueWidth = (r: Row) => r.caps?.length ? r.caps.reduce((w, k) => w + measure(k) + 8, -2) : measure(r.text ?? '');
 /** Ten squares and a mark; hollow where the value stood before it was changed. */
-function meter(d: Dots, x: number, y: number, share: number, held: boolean, was?: number) {
+export function meter(d: Dots, x: number, y: number, share: number, held: boolean, was?: number) {
   const at = (s: number) => x + Math.round(s * (METER - 4));
   for (let k = 0; k < METER; k += 4) d.rect(x + k, y + 5, 2, 2, held ? DIM : WHITE);
   if (was !== undefined) { d.rect(at(was) - 1, y, 5, 7, BLACK); d.frame(at(was), y, 4, 7, WHITE); }
@@ -96,16 +98,16 @@ function meter(d: Dots, x: number, y: number, share: number, held: boolean, was?
 /** Round all of these. */
 function round(l: readonly Box[]): Box { const x = Math.min(...l.map(b => b.x)), y = Math.min(...l.map(b => b.y)); return { x, y, w: Math.max(...l.map(b => b.x + b.w)) - x, h: Math.max(...l.map(b => b.y + b.h)) - y }; }
 /** With the margin a hand needs. */
-const room = (b: Box): Box => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 });
+export const room = (b: Box): Box => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 });
 function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy } = f, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)), z = laid.zones;
   if (!m.awake) { d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
   // Over an opened picture, in the map and in Find only the present mode stays.
-  const opened = !m.ring && (['picture', 'share', 'when', 'strip', 'find', 'edit', 'body'].includes(m.page?.id ?? '') || !!m.measure || !!m.photos?.alone || !!m.engine?.mapped && !m.page), lit = m.ring || !m.quiet && !opened, e = m.engine;
+  const opened = !m.ring && (['picture', 'share', 'when', 'strip', 'find', 'edit', 'body', 'settings', 'devices', 'parts', 'gear', 'places', 'colours', 'keys', 'date'].includes(m.page?.id ?? '') || !!m.measure || m.looking || !!m.photos?.alone || m.beginning && !m.quiet && f.W >= 330 && f.H >= 330 || !!m.engine?.mapped && !m.page), lit = m.ring || !m.quiet && !opened, e = m.engine;
   MODES.forEach(([id, name], i) => {
     const k = (i - at + 8) % 8, a = (k / 8) * 2 * Math.PI, x = Math.round(cx + RING * Math.sin(a)), y = Math.round(cy - RING * Math.cos(a)), on = !k;
     const off = !e && id !== 'settings' || id === 'walk' && !!e && !e.system || id === 'time' && !!e && e.time().kind === 'none';
-    if (on) { const shown: Icon = m.page?.id === 'find' ? 'find' : m.measure ? 'measure' : m.page?.id === 'edit' || m.page?.id === 'body' ? 'make' : id; d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[shown], x - 7, y - 7, BLACK); d.icon('tri-down', x - 2, y - 14); }
+    if (on) { const shown: Icon = m.page?.id === 'find' ? 'find' : m.measure ? 'measure' : { edit: 'make', body: 'make', settings: 'settings', keys: 'settings', gear: 'camera', devices: 'camera', parts: 'camera', colours: 'light', date: 'time' }[m.page?.id as 'edit'] as Icon | undefined ?? id; d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[shown], x - 7, y - 7, BLACK); d.icon('tri-down', x - 2, y - 14); }
     else if (lit) d.icon(id, x - 7, y - 7, off ? FAINT : WHITE);
     if (on || !opened) z.push({ id: 'mode-' + id, label: name, x: x - 11, y: y - 11, w: 22, h: 22, on, act: () => m.turn(id) });
   });
@@ -155,21 +157,21 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     if (b) bits.push(words(b, e?.trip || e?.mapped ? WHITE : GREY));
   }
   const alone = !!m.photos?.alone;
-  if (!m.quiet && !m.told) {
+  if (!m.quiet && !m.told && !(m.beginning && f.W >= 330 && f.H >= 330)) {
     const duty = m.duty();
     // What was dropped has its Go beside it, and on the way there is only the moment one goes to.
     if (!(alone && (m.photos!.dropped || m.photos!.going))) for (const dir of ['left', 'right', 'up', 'down', 'set'] as Dir[]) {
       const [text, deed] = duty[dir];
       if (text && deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, m.lit === dir ? GREEN : WHITE); d.text(text, x + 8, y, m.lit === dir ? GREEN : WHITE); }, zone: { id: 'line-' + dir, label: text, act: () => m.press(dir) } });
     }
-    if (m.listen?.clash || m.typing || m.page && (!['find', 'strip', 'when', 'edit', 'body'].includes(m.page.id) || m.hand === 'touch') || m.photos?.dropped && m.hand === 'touch' || m.measure && m.hand === 'touch' || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
+    if (m.listen?.clash || m.typing || m.page && (!['find', 'strip', 'when', 'edit', 'body'].includes(m.page.id) || m.hand === 'touch') || m.photos?.dropped && m.hand === 'touch' || (m.measure || m.looking) && m.hand === 'touch') bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
     if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length || m.page?.id === 'picture') { const c = m.page.chosen; bits.push(key('save', 'Save')); if (m.page.id === 'places') bits.push(key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
     if (m.page?.id === 'when') bits.push(key('jump', 'Jump'));
     if (m.measure?.points.length) bits.push(key('erase', 'Undo')); else if ((m.page?.id === 'edit' || m.page?.id === 'body') && !m.typing && m.changes?.count()) bits.push(key('undo', 'Undo'));
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !alone && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
-    if (e && !alone && !m.page && !m.measure && !e.mapped && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));
-    if (e && !alone && !m.page && !m.measure && !e.mapped && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
+    if (e && !alone && m.looking && !m.page && !m.typing) bits.push(key('make', 'Edit')); else if (e && !alone && !m.page && !m.measure && !m.looking && !e.mapped && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));
+    if (e && !alone && !m.page && !m.measure && !m.looking && !e.mapped && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
   }
   const gap = 9, most = edge - 6;
   let total = bits.reduce((w, b) => w + b.w + gap, -gap);
@@ -182,7 +184,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
 
 // ---------------------------------------------------------------- lists
 
-const ROW = 18, METER = 38;
+export const ROW = 18, METER = 38;
 function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const p = m.page!, rows = m.rows(), tabs = m.tabs(), z = laid.zones, most = Math.min(f.narrow ? f.W - 20 : 250, f.right - 8), left = f.right - most;
   // The settings, places and Find say what they are by themselves; a thing that is changed is named.
@@ -196,7 +198,6 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   laid.list = { x: left - 4, y: top - 6, w: most + 8, h: foot - top };
   if (!rows.length) { const say = { places: 'No pictures yet', find: 'Nothing found', edit: 'No changes' }[p.id as 'find']; if (say) d.textEnd(say, f.right, top, GREY); return; }
   if (m.pictured && p.id === 'places') return album(d, m, rows, f, top, foot, z);
-  if (m.pictured) return gallery(d, m, rows, f, top, foot, z);
   if (p.id === 'path') return path(d, m, rows, f, top, foot, z);
   const fits = Math.max(1, Math.floor((foot - top - 4) / ROW)), n = rows.length;
   if (p.row >= 0) { if (p.row < p.top) p.top = p.row; if (p.row >= p.top + fits) p.top = p.row - fits + 1; }
@@ -318,23 +319,6 @@ function fresh(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const z: Zone = { id: 'fresh', label: 'Open the picture just taken', x, y, w, h, act: () => m.view(p, false) };
   laid.zones.push(z); laid.areas.push(room(z));
 }
-function gallery(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: number, z: Zone[]) {
-  const p = m.page!, cols = 3, w = f.narrow ? 60 : 66, h = 42, gap = 6, fits = Math.max(1, Math.floor((foot - top - 18) / (h + gap))), first = Math.max(0, Math.floor(Math.max(0, p.row) / cols));
-  if (first < p.top) p.top = first; if (first >= p.top + fits) p.top = first - fits + 1;
-  rows.slice(p.top * cols, (p.top + fits) * cols).forEach((r, k) => {
-    const i = p.top * cols + k, x = f.right - (cols - k % cols) * (w + gap) + gap, y = top + Math.floor(k / cols) * (h + gap), on = i === p.row;
-    const image = r.image ? r.image() : r.picture?.small;
-    if (image) d.insets.push({ image, x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
-    d.frame(x, y, w, h, r.lit ? GREEN : on ? WHITE : FAINT);
-    if (on) d.frame(x - 2, y - 2, w + 4, h + 4, WHITE);
-    if (r.chosen !== undefined) { d.rect(x + 3, y + 3, 9, 9, BLACK); d.frame(x + 3, y + 3, 9, 9, WHITE); if (r.chosen) d.rect(x + 5, y + 5, 5, 5, WHITE); }
-    if (r.picture?.bookmark) d.rect(x + w - 9, y + 3, 5, 5, GREEN);
-    z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x, y, w, h, on: r.chosen ?? on, act: () => { const again = m.page!.row === i; m.choose(i); if (again || r.chosen !== undefined) m.press('set'); } });
-  });
-  const r = rows[p.row];
-  if (r) d.textEnd(fit(r.name + (r.text ? ' ' + r.text : ''), f.right - 8), f.right, Math.min(foot - 10, top + Math.min(fits, Math.ceil(rows.length / cols) - p.top) * (h + gap) + 2));
-}
-
 // ---------------------------------------------------------------- the way of the light
 
 /** The stages one under the other, a picture of the light after each, and the line it goes along. */
@@ -414,40 +398,15 @@ function gauge(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
   e.missing().slice(0, 2).forEach((t, i) => d.textEnd(fit(t, f.right - 12), f.right, y + h + 6 + i * 11, AMBER));
 }
 
-// ---------------------------------------------------------------- camera
-
-/** What stands for each value beside the viewfinder. */
-const SMALL: Record<string, Icon> = { device: 'small-body', program: 'small-exposure', displayGainMult: 'small-exposure', exposureTimeSec: 'small-clock', filmSeconds: 'small-clock', apertureDiameterM: 'small-lens', filmAperture: 'small-lens', focalLength_mm: 'small-lens', digitalZoom: 'small-lens', iso: 'small-film' };
-/** The viewfinder of D02: values in a column at the left, corners at the edge of the picture, brackets in the middle with what the exposure is. */
-function finder(d: Dots, m: Digicam, f: Frame, laid: Laid) {
-  const c = m.taking ? GREEN : WHITE, X1 = f.W - 13, Y1 = f.H - 13;
-  for (const [x, y, a, b] of [[X1, 12, -1, 1], [12, Y1, 1, -1], [X1, Y1, -1, -1]] as const) { d.line(x, y, x + 10 * a, y, c); d.line(x, y, x, y + 10 * b, c); }
-  const mx = Math.round(f.W / 2), my = Math.round(f.H / 2);
-  for (const a of [-1, 1]) for (const b of [-1, 1]) { d.line(mx + a * 24, my + b * 17, mx + a * 17, my + b * 17, c); d.line(mx + a * 24, my + b * 17, mx + a * 24, my + b * 10, c); }
-  if (m.exposure) d.textMid(fit(m.exposure, f.W - 20), mx, my + 24, c);
-  const rows = m.quick(), left = f.narrow ? 8 : 25, foot = f.narrow ? f.bottom : f.H - 44, high = rows.length * ROW, top = Math.max(26, Math.min(f.narrow ? my + 40 : my - 5, foot - high)), most = Math.min(150, f.W - left - 26);
-  rows.forEach((r, i) => {
-    const y = top + i * ROW, on = i === m.quickRow, icon = SMALL[r.id], x = left + 19;
-    if (y > foot - 9) return;
-    if (icon) d.icon(icon, left, y - 2);
-    const text = fit(icon ? r.text ?? r.name : r.name + (r.text ? ' ' + r.text : ''), most - (r.share !== undefined ? METER + 10 : 0)), w = measure(text);
-    if (on) { d.rect(x - 3, y - 2, w + 6, 12, WHITE); d.text(text, x, y, BLACK); } else d.text(text, x, y);
-    laid.zones.push({ id: 'quick-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x: left - 3, y: y - 5, w: w + 26, h: ROW - 1, on, act: () => { const again = m.quickRow === i; m.chooseQuick(i); if (r.id === 'all' || again && r.run) r.run!(); } });
-    // The slider stands beside the lit value only: the others are read, not turned.
-    if (on && r.share !== undefined) {
-      const at = x + w + 10;
-      meter(d, at, y, r.share, false);
-      if (r.set) laid.zones.push({ id: 'meter-' + r.id, label: r.name + ' from least to most', x: at - 2, y: y - 5, w: METER + 4, h: ROW - 1, act: () => {}, slide: (sx, _y, again) => { r.set!(Math.min(1, Math.max(0, (sx * (METER + 4) - 4) / (METER - 4))), again); m.stirred(); } });
-    }
-  });
-}
-
 // ---------------------------------------------------------------- look and marks
 
 /** Name and the few facts, all beginning at one line. */
-function facts(d: Dots, e: Engine, f: Frame, further: boolean) {
-  const lines = [e.name(), ...e.facts(), ...(further ? e.further() : [])].map(t => fit(t, f.edge - 10)), x = Math.min(f.edge - Math.max(...lines.map(t => measure(t))), f.W - 165);
-  lines.forEach((t, i) => d.text(t, Math.max(6, x), f.top + i * 12, i ? WHITE : GREEN));
+/** The five keys to begin with, lower left, until something is pressed. */
+function firstKeys(d: Dots, m: Digicam, f: Frame) {
+  if (f.narrow || f.H < 330) return;
+  const go = m.hand === 'keys' ? ['up', 'left', 'down', 'right'].map(id => m.sign('move:' + id)).filter(Boolean) : [];
+  const lines: [string[], string][] = [[go, 'Move'], ...([['shutter', 'Picture'], ['find', 'Find'], ['hide', 'Hide'], ['keys', 'Keys']] as const).map(([id, text]): [string[], string] => [[m.sign(id)].filter(Boolean), text])];
+  lines.filter(l => l[0].length).forEach(([caps, text], i, all) => { let x = 24; const y = f.H - 31 - (all.length - 1 - i) * 17; for (const c of caps) x += cap(d, c, x, y - 2) + 2; d.text(text, x + 3, y); });
 }
 export const toDots = (d: Dots, e: Engine, p: readonly number[]): [number, number] => { const c = e.session.camera; return [p[0]! * d.w / c.width, p[1]! * d.h / c.height]; };
 /** Green corners round what is meant. */
@@ -502,19 +461,6 @@ function aimed(d: Dots, m: Digicam, e: Engine) {
   if (s >= d.h * .4) return;
   brackets(d, p[0], p[1], s, s * .8, Math.min(7, s * .5));
   const y = p[1] + s * .8 + 6; d.text(t.name, p[0] - s, y, GREEN); d.text(say.length(t.distance) + (time > 0 && time < 1e7 ? '  ' + say.duration(time) : ''), p[0] - s, y + 12);
-}
-/** The ball chosen by a click: its brackets, name, distance, and Go. */
-function chosen(d: Dots, m: Digicam, e: Engine, laid: Laid) {
-  const t = m.aimed(); if (!t) return;
-  const [x, y] = toDots(d, e, t.at!), s = Math.min(d.h * .4, Math.max(11, e.size(t.id) * d.h + 5)), far = say.length(t.distance), w = Math.max(measure(t.name), measure(far)) + 4;
-  brackets(d, x, y, s, s * .8, Math.min(7, s * .5));
-  // Its way round, where the engine knows one.
-  const way = e.systemMap()?.orbits.find(o => o.id === t.id)?.points ?? [];
-  if (way.length) dotted(d, [...way, way[0]!].map(q => { const p = e.project(q); return p && toDots(d, e, p); }), GREY);
-  // Beside it, on the side where there is room.
-  const X = Math.round(x + s + 6 + w < d.w - 4 ? x + s + 6 : Math.max(4, x - s - 6 - w)), Y = Math.round(Math.min(d.h - 40, Math.max(4, y - s * .8)));
-  d.text(t.name, X, Y, GREEN); d.text(far, X, Y + 11); d.icon('tri-set', X, Y + 25, GREEN); d.text('Go', X + 8, Y + 23, GREEN);
-  const z: Zone = { id: 'aim-go', label: 'Go to ' + t.name, x: X - 3, y: Y + 18, w: measure('Go') + 14, h: 17, act: () => m.goAim() }; laid.zones.push(z); laid.areas.push(room(z));
 }
 /** [sky, sky at the rim, lines in it, ground, ground at the rim, lines in it]. The second set is the brighter ball. */
 const BALLS = [['#1b2730', '#131c23', '#8fa3ad', '#6b5442', '#4c3b2e', '#c9b39d'], ['#2c7bc8', '#1f5896', '#a1ccfa', '#865735', '#5e3b22', '#d2ad92']].map(s => s.map(c => ink(c)));

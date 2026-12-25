@@ -1,0 +1,15 @@
+// Lowland left by an ice sheet: drumlins, an esker, kettle ponds, end moraine.
+// Cause: a vanished ice sheet over soft ground. Drumlins: a wave in the sliding bed, 250 to 1000 m long, 120 to 300 m wide, 0.5 to 40 m high
+// (Clark et al. 2009, PRIOR), blunt end up the flow. Esker: gravel of a tunnel river, winding, keeping its way over hills. Kettles: buried ice melted.
+import { type Region, clamp, cover, f2, h2, n2, smooth, spread } from '../region.ts';
+import { along, lazy } from './meander.ts';
+
+export function till(r: Region, q: { flow: number; esker: boolean; kettles: number; end: number }): void {
+  const { n, dx } = r, N = n * n, S = n * dx, cs = Math.cos(q.flow), sn = Math.sin(q.flow), grass = cover(r, 'grass'), forest = cover(r, 'forest'), reed = cover(r, 'reed'), gravel = cover(r, 'gravel'), CX = 620, CY = 250, z = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const X = (i % n + 0.5) * dx, Y = (((i / n) | 0) + 0.5) * dx, u = X * cs + Y * sn, v = Y * cs - X * sn + 60 * n2(u0(X, S), Y / 2600, 3), a = Math.floor(u / CX), b = Math.floor(v / CY); let h = 0; for (let k = b - 1; k <= b + 1; k++) for (let j = a - 1; j <= a + 1; j++) { const g = h2(j, k, r.seed), g2 = h2(k, j, r.seed + 1); if ((g & 255) < 40) continue; const x0 = (j + 0.5 + 0.7 * (((g >>> 8) & 255) / 255 - 0.5) + (k & 1) * 0.5) * CX, y0 = (k + 0.5 + 0.6 * (((g >>> 16) & 255) / 255 - 0.5)) * CY, L = 260 + 330 * ((g2 & 255) / 255), W = L * (0.24 + 0.10 * ((g2 >>> 8) & 255) / 255), H = 6 + 24 * ((g2 >>> 16) & 255) / 255, t = (u - x0) / L, w = (v - y0) / W, blunt = t < 0 ? 0.62 : 1.0, p = Math.abs(t / blunt); if (p >= 1 || Math.abs(w) >= 1.6) continue; const wid = Math.sqrt(1 - p * p) * (t > 0 ? 1 - 0.35 * t : 1) + 1e-3, c = 1 - (w / wid) ** 2; if (c > 0) h = Math.max(h, H * c * c * (0.35 + 0.65 * c) * (1 - p * p) ** 0.6 * 1.1 + 0); }
+    const pond = smooth(0.75, 1.5, n2(X / 240, Y / 240, r.seed + 5) + 0.35 * n2(X / 70, Y / 70, r.seed + 6)) * q.kettles * (h > 2 ? 0.2 : 1); z[i] = 20 + 5 * n2(X / 1900, Y / 1900, 7) + h + 1.2 * f2(X, Y, 260, 0.5, 0.6, 20, 8) - 8 * pond; grass[i] = 1; }
+  if (q.esker) { const best = new Float32Array(N), st = new Int32Array(N).fill(-1); along(r, lazy(r, S * 0.47, 330, 1500), 60, (i, o, s) => { const w = 26 * (1 + 0.3 * n2(s * 0.09, 0.5, 9)), e = Math.abs(o) / w, H = 15 * (1 + 0.45 * n2(s * 0.06, 2.5, 9)) * smooth(-1.2, -0.8, n2(s * 0.025, 4.5, 9)); if (e < 1) { z[i] = Math.max(z[i]!, 22 + 3 * n2(s * 0.03, 1, 7) - 3 + H * (1 - e * e) ** 0.8); gravel[i] = 0.5 * smooth(0.8, 0.2, e); } }, best, st, 0); }
+  for (let i = 0; i < N; i++) { const X = (i % n + 0.5) * dx, Y = (((i / n) | 0) + 0.5) * dx, lv = 16.6 + 3.2 * n2(X / 1900, Y / 1900, 7) * 1.4; r.rock[i] = z[i]! - 4; r.soil[i] = 4; if (z[i]! < lv + 1.5) r.water[i] = lv; r.silt[i] = 0.005; reed[i] = smooth(lv + 1.0, lv + 0.2, z[i]!); const wood = f2(X, Y, 700, 0.75, 0.5, 40, 12); forest[i] = clamp(smooth(0.25, 0.6, wood) + (gravel[i]! > 0.05 ? 0.8 : 0), 0, 0.95) * smooth(lv + 0.4, lv + 1.2, z[i]!); }
+  spread(r, 2);
+}
+const u0 = (x: number, S: number) => x / S * 2;

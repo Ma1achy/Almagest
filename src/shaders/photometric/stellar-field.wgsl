@@ -66,7 +66,7 @@ fn sheet(z: f32, h: f32, dz: f32) -> f32 {
 // of unit integral too.
 // The accepted look's older stars are one group, filtered to `voxel`.
 fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
-  if (accepted_look()) { return vec2f(al_surface(p, voxel), 0.); }
+  if (accepted_look()) { return al_surface(p, voxel); }
   let r = length(p);
   let u = clamp(r * 64. - .5, 0., 254.999);
   let i = u32(u);
@@ -164,6 +164,7 @@ fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
 
 // Profile and numbers: physics/stellar-bar.ts.
 fn bar_density(p: vec3f, dz: f32) -> f32 {
+  if (accepted_look() && !(al_placed() && clips[stellar_sys].disc.y < 16.)) { return al_bar(p, dz); }
   let bar = clips[stellar_sys].bar;
   let bulge = clips[stellar_sys].bulge;
   let major = max(.04,bar.z);
@@ -208,9 +209,11 @@ fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f, lay: vec4f, ow
 
 // ---------------------------------------------------------------- the accepted look
 // The disc's older stars and the bulge as the pictures accepted on 22 December had them (generator/index.ts): arms and patches of
-// the stars themselves, layers of sech^2. A galaxy made so has 1 + its arms' strength in disc.y, the
+// the stars themselves, layers of sech^2. A galaxy made so has its mark (1, 8 or 16) + its arms' strength in disc.y, the
 // others 0 (stellar-volume.ts stellarPattern).
 fn accepted_look() -> bool { return clips[stellar_sys].disc.y > 0.; }
+// Its groups of young stars stand at their places and not in the noise: the mark is 8 there, 16 with the slender bar (generator/index.ts acceptedMark).
+fn al_placed() -> bool { return clips[stellar_sys].disc.y >= 8.; }
 // GAMER eq. 11. Divide by the angular mean for equally spaced arms.
 fn al_arms(xy: vec2f) -> vec2f {
   let r = length(xy);
@@ -232,7 +235,7 @@ fn al_arms(xy: vec2f) -> vec2f {
   let m = max(n, 1.);
   let mean = m * (1.-pow(1.-1./m, aw+1.))/(aw+1.);
   let start = mix(.12, clips[stellar_sys].bar.z, clips[stellar_sys].shape.x);
-  let strength = min(1., n) * (clips[stellar_sys].disc.y - 1.) * smoothstep(.7*start, start+.22, r);
+  let strength = min(1., n) * (clips[stellar_sys].disc.y - select(1., select(8., 16., clips[stellar_sys].disc.y >= 16.), al_placed())) * smoothstep(.7*start, start+.22, r);
   return vec2f(mix(1., ridge/mean, strength * .90), twirl);
 }
 
@@ -255,33 +258,43 @@ fn al_lattice(q: vec3f) -> f32 {
 
 // Eq. 5 and 6. Regularise the inverse at zero. Filter each octave
 // across a voxel, then fade unresolved contrast back to the mean.
-fn al_patterns(p: vec3f, phase: f32, voxel: f32) -> f32 {
+fn al_patterns(p: vec3f, phase: f32, voxel: f32) -> vec2f {
   let a = .48*phase;
   let q = vec3f(mat2x2f(cos(a), -sin(a), sin(a), cos(a))*p.xy, p.z) + clips[stellar_sys].shape.y;
   var disc = 0.;
+  var young = 0.;
   for (var k = 1.; k <= 7.; k += 1.) {
     let fd = k / 1.15;
+    let fs = (20.+3.*k) / 4.;
     let wd = 1.-smoothstep(.25, 1., voxel*fd);
+    let ws = 1.-smoothstep(.25, 1., voxel*fs);
     if (wd > 0.) { disc += wd*al_lattice(q*fd + k*13.)/k; }
+    if (ws > 0.) { young += ws*al_lattice(q*fs - k*23.)/k; }
   }
   // The nonlinear transforms change the mean as high octaves fade.
-  // Reciprocal mean of the inverse,
+  // Reciprocal mean of the inverse and mean of the eighth power,
   // sampled over 600k uniform lattice positions at the voxel sizes below.
   // Restore unit mean before blending to preserve population luminosity.
   let oldNorm = array<f32, 11>(.16566,.16458,.16016,.15561,.14963,.14116,.13064,.11854,.10645,.09656,.09);
+  let youngNorm = array<f32, 13>(3.007,2.975,2.856,2.603,2.283,1.961,1.675,1.443,1.269,1.148,1.071,1.028,1.008);
   let d = clamp(voxel * 10., 0., 9.999);
+  let y = clamp(voxel * 100. - 3., 0., 11.999);
   let inv = mix(oldNorm[u32(d)], oldNorm[u32(d)+1u], fract(d)) / sqrt(.0081 + disc*disc);
-  return mix(1., inv, .38*(1.-smoothstep(.25, 1., voxel)));
+  let clusters = pow(max(0., 1.+young), 8.) / mix(youngNorm[u32(y)], youngNorm[u32(y)+1u], fract(y));
+  return vec2f(mix(1., inv, .38*(1.-smoothstep(.25, 1., voxel))),
+    mix(1., clusters, 1.-smoothstep(.04, .15, voxel)));
 }
 
 // Surface density of the disc's older stars, filtered to `voxel`.
-fn al_surface(p: vec2f, voxel: f32) -> f32 {
+fn al_surface(p: vec2f, voxel: f32) -> vec2f {
   let rd = .55;
   let arm = al_arms(p);
-  return exp(-length(p)/rd)*arm.x*al_patterns(vec3f(p, 0.), arm.y, voxel)/(6.283185*rd*rd);
+  let phi = al_patterns(vec3f(p, 0.), arm.y, voxel);
+  let surface = exp(-length(p)/rd)*arm.x*phi.x/(6.283185*rd*rd);
+  return vec2f(surface, surface*phi.y);
 }
 // Its disc: spectra 3 and 6 are the older stars' outer and inner ones. Under exp(-r/rd) the radial mean of exp(-r/rd) is
-// 1/4, so each part integrates to one. The young stars stand as in every galaxy (disc_density).
+// 1/4, so each part integrates to one. Its star clusters (spectra 5 and 7, split the same way) follow the same arms with a sharper pattern, in a thinner layer.
 fn al_disc(p: vec3f, dz: f32, surf: vec4f, lay: vec4f, own: vec4f) -> DiscLight {
   let r = length(p.xy);
   let h = max(.01, clips[stellar_sys].disc.w);
@@ -292,10 +305,28 @@ fn al_disc(p: vec3f, dz: f32, surf: vec4f, lay: vec4f, own: vec4f) -> DiscLight 
   if (min(abs(z), abs(p.z - lay.x)) >= 8.*h+dz) { return DiscLight(old, 0., vec3f(0.)); }
   let inner = exp(-r/rd);
   let field = surf.x*sheet(z,.68*h,dz);
-  var young = vec2f(0.);
-  if (surf.y > 0.) { young.x = surf.y*sheet(p.z - own.x, own.y, dz); }
-  if (surf.z > 0.) { young.y = surf.z*sheet(p.z - own.z, own.w, dz); }
-  return DiscLight(old, field*(1.-inner)/.75, vec3f(young, 4.*field*inner));
+  if (al_placed()) {
+    var groups = vec2f(0.);
+    if (surf.y > 0.) { groups.x = surf.y*sheet(p.z - own.x, own.y, dz); }
+    if (surf.z > 0.) { groups.y = surf.z*sheet(p.z - own.z, own.w, dz); }
+    return DiscLight(old, field*(1.-inner)/.75, vec3f(groups, 4.*field*inner));
+  }
+  let young = surf.w*sheet(z,.25*h,dz);
+  return DiscLight(old, field*(1.-inner)/.75, vec3f(young*(1.-inner)/.75, 4.*young*inner, 4.*field*inner));
+}
+fn al_bar(p: vec3f, dz: f32) -> f32 {
+  let bar = clips[stellar_sys].bar;
+  let bulge = clips[stellar_sys].bulge;
+  let major = max(.04,bar.z);
+  let u = abs(dot(p.xy, bar.xy))/major;
+  if (u >= 1.0) { return 0.; }
+  let y = dot(p.xy, vec2f(-bar.y, bar.x));
+  let s = bulge_scale();
+  let minor = max(.025,bar.w);
+  let hz = mix(.72,.4,bulge.w)*max(.01, clips[stellar_sys].disc.w);
+  let lobe = .25*major*bulge.w*tanh(min(10.,dot(p.xy,p.xy)/(s*s)))*exp(-4.*u*u);
+  let wings = sheet(p.z, hz + .5*lobe, dz);
+  return (1.-u*u)*exp(-abs(y)/minor)*wings / (2.666667*major*minor);
 }
 // Boxy exponential with the measured geometric mean in-plane scale.
 // Displace the two vertical profiles symmetrically to conserve column.

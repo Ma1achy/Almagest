@@ -10,8 +10,10 @@
 @group(0) @binding(4) var<storage, read_write> auto_exp_state: array<f32>;
 
 // Words 0-7: exposure and display levels in use. 8-15: those of the last reading, which the former follow. 16-143: that reading's bins.
+// 144: how far the light in the frame is starlight, for the white balance; 145: the same of the last reading.
 var<workgroup> sh_counts: array<u32, 192>;
 var<private> aim: array<f32, 8>;
+var<private> aim_starlit: f32;
 
 fn optical_pixel(i: u32) -> vec3f {
   if (packs_light(obs)) { return unpack_light(bitcast<u32>(optical_flux[i>>2u][i&3u])); }
@@ -98,12 +100,20 @@ fn display_levels() {
   let b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
   aim[5] = select(exp2(b),0.,b<=AUTO_EXPOSURE_MIN_LOG2+.01);
   aim[6] = white;
+  aim_starlit = starlit(white/max(u_ae.tone.z,1e-3));
   if (u_ae.look.y <= 0.) { return; }
   let floor_ = aim[5]*u_ae.look.x;
   let white_ = white*exp2(-patch_excess(total));
   aim[5] = floor_;
   aim[6] = white_;
   aim[7] = look_stretch(lit_log_mean(total,floor_,white_-floor_));
+}
+
+// How far the light that fills the frame is that of a galaxy's stars (1) or of a sun, on ground, cloud, air or its own face (0), by the
+// frame's white level: a sunlit world is some twenty stops above any starlight. In mags a square arcsecond: all starlight fainter than 18.7
+// (the Milky Way's band is 20 to 21), all sunlight brighter than 16.5 (ground under a full moon is 17: nearly). Without a sun near it is starlight, however bright.
+fn starlit(white: f32) -> f32 {
+  return select(1.,1.-smoothstep(5.,8.,log2(max(white,1e-30))),wide_meter());
 }
 
 // Stops by which one bright patch, such as a gas cloud close to the camera,
@@ -149,6 +159,9 @@ fn look_stretch(mean: f32) -> f32 {
   return exp(.5*(lo+hi));
 }
 
+// Neither infinite nor no number at all: by its bits, for fast maths may take a comparison as true.
+fn sound(x: f32) -> bool { return ((bitcast<u32>(x)>>23u)&255u) != 255u; }
+
 @compute @workgroup_size(64)
 fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   if (tid < AUTO_EXPOSURE_HIST_BINS) {
@@ -164,12 +177,16 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     return;
   }
   for (var i=0u; i<8u; i++) { aim[i] = auto_exp_state[8u+i]; }
+  aim_starlit = auto_exp_state[145];
   // Every block of a metered picture is in some bin. Without any, the picture is the last one again.
   var blocks = 0u;
-  for (var i=0u; i<128u; i++) { blocks += sh_counts[i]; }
-  if (blocks > 0u) {
+  var lit = 0u;
+  for (var i=0u; i<128u; i++) { blocks += sh_counts[i]; if (i%64u > 0u) { lit += sh_counts[i]; } }
+  // A picture with no light in it says nothing about light: the last reading stays, once there is one.
+  if (blocks > 0u && (lit > 0u || !(auto_exp_state[14] > 0.))) {
     read_light();
-    for (var i=0u; i<8u; i++) { auto_exp_state[8u+i] = aim[i]; }
+    for (var i=0u; i<8u; i++) { if (!sound(aim[i])) { aim[i] = auto_exp_state[8u+i]; } auto_exp_state[8u+i] = aim[i]; }
+    auto_exp_state[145] = aim_starlit;
     for (var i=0u; i<128u; i++) { auto_exp_state[16u+i] = f32(sh_counts[i]); }
   }
   follow_light(u_ae.cfg1.x);
@@ -215,6 +232,13 @@ fn paced(family: u32, from_: f32, to: f32, share: f32) -> f32 {
 
 // A share of the way, by ratios, from the light in use to the light just read. All of an exposure moves together.
 fn follow_light(share: f32) {
+  // What is no number is not followed from: the light just read takes its place at once.
+  for (var i=0u; i<8u; i++) { if (!sound(auto_exp_state[i])) { auto_exp_state[i] = aim[i]; } }
+  if (!sound(auto_exp_state[144])) { auto_exp_state[144] = aim_starlit; }
+  // The white goes over with the levels, and arrives.
+  let white_from = auto_exp_state[144];
+  let white_to = mix(white_from,aim_starlit,share);
+  auto_exp_state[144] = select(white_to,aim_starlit,share >= 1. || !(auto_exp_state[6] > 0.) || abs(white_to-aim_starlit) < .004);
   let exposes = u_ae.cfg0.x < 6.;   // the menus of real instruments and a fixed exposure do not glide
   let black = auto_exp_state[5]/max(auto_exp_state[6],1e-30);
   var part = vec2f(share);

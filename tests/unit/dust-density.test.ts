@@ -10,7 +10,8 @@ import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/ga
 import { findScenario } from '../../src/photometric/presets';
 
 // A smooth periodic tile stands in for the bake on both sides.
-const TILE = `fn dust_tile(uvw: vec3f, lod: f32) -> vec4f {
+const TILE = `fn dust_mid(mid: f32) -> f32 { return mid; }
+fn dust_tile(uvw: vec3f, lod: f32) -> vec4f {
   let s = sin(6.2831853 * uvw);
   return vec4f(1.0 + 0.3 * s.x * s.y, 1.0 + 0.5 * s.y * s.z, 1.0 + 0.7 * s.z * s.x, 1.0 + 0.7 * s.x * s.z) * (1.0 / (1.0 + 0.1 * lod));
 }`;

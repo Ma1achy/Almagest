@@ -4,12 +4,13 @@ import type { TracePart } from '../parts';
 import worldWgsl from '../../../shaders/photometric/body/living/world.wgsl?raw';
 import shadeWgsl from '../../../shaders/photometric/body/living/shade.wgsl?raw';
 import cloudReadWgsl from '../../../shaders/photometric/body/living/cloud-read.wgsl?raw';
+import waterWgsl from '../../../shaders/photometric/body/living/water.wgsl?raw';
 import wavesWgsl from '../../../shaders/photometric/body/living/waves.wgsl?raw';
 import seaCommonWgsl from '../../../shaders/photometric/planet/sea-common.wgsl?raw';
 import seaReadWgsl from '../../../shaders/photometric/planet/sea-read.wgsl?raw';
 import giantWgsl from '../../../shaders/photometric/body/living/giant.wgsl?raw';
 
-export const LIVING_SOURCES = { 'body/living/world.wgsl': worldWgsl, 'body/living/shade.wgsl': shadeWgsl, 'body/living/cloud-read.wgsl': cloudReadWgsl, 'body/living/waves.wgsl': wavesWgsl, 'body/living/giant.wgsl': giantWgsl };
+export const LIVING_SOURCES = { 'body/living/world.wgsl': worldWgsl, 'body/living/shade.wgsl': shadeWgsl, 'body/living/cloud-read.wgsl': cloudReadWgsl, 'body/living/waves.wgsl': wavesWgsl, 'body/living/water.wgsl': waterWgsl, 'body/living/giant.wgsl': giantWgsl };
 /** The wave passes' own readers, with their bindings as the trace's fourth group, and their table as a uniform: the trace has no storage buffer to spare. */
 export const WIND_ROWS = 400;
 function seaText(): string {

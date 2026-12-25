@@ -41,7 +41,7 @@ it('spheres, suns and the picture', () => {
   lies(s.get('Source')!, SourceRows, { flux: 'flux', body: 'flux.ball', limb: 'limb', strips: 'limb.strips' });
   lies(s.get('View')!, ViewRows, { size: 'size', focal: 'size.focal', omega: 'size.omega', balls: 'count', sources: 'count.sources' });
 });
-it('air', () => lies(structs('air').get('AirData')!, AirRows, { body: 'head', top: 'head.top', scale: 'head.scale', low: 'head.low', gas: 'gas', dust: 'dust', scatter: 'scatter', taken: 'taken', ground: 'ground', phase: 'phase', depth: 'depth', later: 'later', sky: 'sky' }));
+it('air', () => lies(structs('air').get('AirData')!, AirRows, { body: 'head', top: 'head.top', scale: 'head.scale', low: 'head.low', gas: 'gas', dust: 'dust', scatter: 'scatter', taken: 'taken', ground: 'ground', phase: 'phase', depth: 'depth', later: 'later', sky: 'sky', mist: 'mist', mists: 'mists', lamps: 'lamps', water: 'water' }));
 it('rings and stars', () => {
   const r = structs('ring'), s = structs('star');
   lies(r.get('Ring')!, RingRows, { pole: 'plane', inner: 'plane.inner', outer: 'edge', ball: 'edge.ball', bright: 'bright', dark: 'dark', glow: 'glow' });
@@ -53,13 +53,13 @@ it('ground', () => {
   const s = structs('land');
   lies(s.get('Soil')!, SoilRows, { sent: 'sent', inertia: 'sent.inertia', takes: 'takes' });
   lies(s.get('LandBody')!, LandBodyRows, { axes: 'axes', pole: 'pole', radius: 'pole.radius', noon: 'noon', top: 'noon.top', bottom: 'measure', pixel: 'measure.pixel', levels: 'measure.levels', shade: 'measure.shade',
-    under: 'under', above: 'under.above', texel: 'texel', watts: 'watts', on: 'on', cells: 'cells', heat: 'heat' });
-  lies(s.get('Lands')!, LandsRows, { now: 'head', mask: 'head.mask', paint: 'paint', soils: 'soils', glow: 'glow' }, 'bodies');
+    under: 'under', above: 'under.above', texel: 'texel', surge: 'texel.surge', width: 'texel.width', hot: 'texel.hot', watts: 'watts', on: 'on', cells: 'cells', soils: 'soils', heat: 'heat', glow: 'glow' });
+  lies(s.get('Lands')!, LandsRows, { now: 'head', mask: 'head.mask', paint: 'paint' }, 'bodies');
   lies(s.get('Head')!, HeadRows, { mid: 'page', names: 'page.names', high: 'page.high', steep: 'page.steep', rest: 'rest', name: 'name', i: 'name.i', j: 'name.j', since: 'name.since' });
 });
 it('a living planet, and its soils by name', () => {
   lies(structs('living/world').get('Living')!, LivingRows, { body: 'head', kind: 'head.giant', clouds: 'head.clouds', waves: 'head.waves',
-    ...Object.fromEntries(['axes', 'soak', 'murk', 'veil', 'spent', 'wind', 'seconds', 'band', 'pale', 'dark', 'red', 'gusts', 'spare', 'east', 'north', 'sand'].map(x => [x, x])) }, 'tabs');
+    ...Object.fromEntries(['axes', 'soak', 'murk', 'veil', 'spent', 'wind', 'seconds', 'band', 'pale', 'dark', 'red', 'gusts', 'eye', 'east', 'north', 'sand'].map(x => [x, x])) }, 'tabs');
   const world = read('living/world'), rows = listOf({ planet: WORLDS.wet });
   for (const [name, soil] of [['SANDSTONE', 'sandstone'], ['STAINED', 'stained soil'], ['LEAVES', 'leaves'], ['SNOW', 'snow']] as const) expect(world, name).toContain(`const SOIL_${name} = ${rows.indexOf(soil)}u;`);
 });

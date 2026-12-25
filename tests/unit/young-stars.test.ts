@@ -18,7 +18,7 @@ it('follows an epicycle as its equations of motion do', () => {
 });
 
 it('leaves the skirt of older stars downstream of the knots', () => {
-  const ctx = generateProceduralSplats(PRESETS.spiral!).structureCtx, rows = ctx.young!;
+  const ctx = generateProceduralSplats({ ...PRESETS.spiral!, generator: 'measured' }).structureCtx, rows = ctx.young!;
   const light = [0, 0], turn: number[][] = [[], []];
   // Phase of the two-armed part of each age's light inside corotation (1.0-1.5 scene units).
   for (const c of [0, 1]) {

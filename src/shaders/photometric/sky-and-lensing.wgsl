@@ -198,7 +198,7 @@ fn develop_display(input: VsOut, p_px: vec2f, filtered: vec4f, i_total: vec3f) -
     // Release processing also starts from a sky-subtracted frame.
     return survey_dither(press_output(black_point(i_total,display_levels().x)+extra_disp_rgb,p_px),input.pos.xy);
   }
-  let c_lin = display_exposure(i_total, extra_disp_rgb, filtered.xyz);
+  let c_lin = max(white_balance(display_exposure(i_total, extra_disp_rgb, filtered.xyz)),vec3f(0));
   let rgba = display_tonemap(c_lin,p_px);
   if (u_cam_opt.opt0.w <= 0.5) { return survey_dither(rgba,input.pos.xy); }
   return rgba;

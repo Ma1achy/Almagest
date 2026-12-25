@@ -46,15 +46,15 @@ export const settingsOf = (k: AnyKind, chosen: Readonly<Record<string, unknown>>
 
 /** What a kind is told about a cell. */
 export function placeContext(k: AnyKind, cell: Cell, g: NearGround, fields: Fields, settings: Readonly<Record<string, unknown>>): PlaceContext<any> {
-  const { seed, chance } = chanceIn(k.id, g.seed, cell);
-  return { seed, settings, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land }, fields, chance };
+  const id = k.with ?? k.id, { seed, chance } = chanceIn(id, g.seed, cell);
+  return { seed, settings, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity, land: g.land }, fields, chance, chanceIn: c => chanceIn(id, g.seed, c).chance };
 }
 /** One cell to be filled: all that a worker must know. */
 export interface PlaceAsk { kind: string; cell: Cell; ground: NearGround; settings: Readonly<Record<string, unknown>>; /** Ids of the kinds switched on, whose fields count. */ on: readonly string[] }
 export interface Placed { items: Item<any, any>[] }
 
 /** The work of placing, as a source of the one queue. The list of kinds is handed in: the engine names none. */
-export const placing = (kinds: readonly AnyKind[]): JobSource => ({ id: 'place', jobs: { cell: { estimateMs: 100, run: (a: PlaceAsk): Placed => {
+export const placing = (kinds: readonly AnyKind[]): JobSource => ({ id: 'place', jobs: { /** One cell can ask for a whole place of an old maker, a minute's work on a busy machine: the crew gives up only at twenty times this. */ cell: { estimateMs: 15000, run: (a: PlaceAsk): Placed => {
   const kind = kinds.find(k => k.id === a.kind)!, fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), groundOfCell(a.ground.land, a.ground.radiusM, a.cell));
   return { items: [...kind.place!.items(placeContext(kind, a.cell, a.ground, fields, a.settings), a.cell)] };
 } } } });

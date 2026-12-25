@@ -20,7 +20,7 @@ export function fastField(p: SceneDust) {
   };
   const came = new Float64Array(GAMER_BANDS);
   const one = (wx: number, wy: number, up: number, footprint: number, ln?: Float64Array, drawn?: Drawn) => {
-    const wz = up - p.plane(wx, wy), radius = Math.sqrt(wx * wx + wy * wy), a = turn(radius, 0), g = turn(radius, 1), ca = Math.cos(a), sa = Math.sin(a);
+    const wz = up - (p.flat ? 0 : p.plane(wx, wy)), radius = Math.sqrt(wx * wx + wy * wy), a = turn(radius, 0), g = turn(radius, 1), ca = Math.cos(a), sa = Math.sin(a);
     const x = ca * wx - sa * wy, y = sa * wx + ca * wy, z = wz * p.vertical, stretch = Math.max(0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)), p.vertical);
     const here = drawn && drawn.inner > 0 ? drawn : undefined;
     let hx = x, hy = y, hz = z, apart = 0;

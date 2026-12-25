@@ -107,8 +107,8 @@ export class VtGasMaps {
   bounds?: GPUBuffer;
   /** Per layer: the CPU params (fill tables copy the primary's rows into the system table). */
   /** Per layer: params, named clouds, radial grid, and the mid-plane's z range per radial row (min, max; local units). */
-  /** kept: share of the drawn clouds' gas that the disc could give. */
-  layers: { kept: number; params: Float32Array; hydrogen: Float32Array; clouds: Float32Array; rMin: number; lnSpan: number; midplane: Float32Array }[] = [];
+  /** kept: share of the drawn clouds' gas that the disc could give; lent: what the regions' clouds took over what the map's dense clouds have left, where it goes back from afar. */
+  layers: { kept: number; lent: number; params: Float32Array; hydrogen: Float32Array; clouds: Float32Array; rMin: number; lnSpan: number; midplane: Float32Array }[] = [];
   private constructor(private device: GPUDevice, private n: number, cap: number, spanBounds: boolean) {
     // rgba16float: one hardware trilinear sample per map in the sampler (ruling 1).
     this.maps = device.createTexture({ label: 'vt gas maps', size: [n, n, 2 * cap], format: 'rgba16float', mipLevelCount: Math.log2(n) + 1,
@@ -150,7 +150,7 @@ export class VtGasMaps {
     const view = (l: number, a: number) => maps.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 });
     const prep = prepareGasMaps(c.gas, c.ctx, n, n, true);
     const midplane = vtMidplaneRows(c.gas, c.ctx, prep.rows, n);
-    this.layers[layer] = { kept: prep.kept, params: prep.params, hydrogen: hydrogenPerDust(c.gas, prep.rMin, prep.lnSpan), clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane };
+    this.layers[layer] = { kept: prep.kept, lent: (prep as { lent?: number }).lent ?? 0, params: prep.params, hydrogen: hydrogenPerDust(c.gas, prep.rMin, prep.lnSpan), clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane };
     device.queue.writeBuffer(params, layer * GAS_PARAM_VEC4 * 16, prep.params);
     const g = build(c.gas, c.ctx, n);
     const uneven = c.ctx.uneven && { pipe: await unevenGasPipe(device), made: [unevenRows(c.ctx.uneven), Float32Array.from(prep.rows.flatMap(q => [q.r / c.gas.tables.kpcPerUnit, q.offset, 0, 0]))].map(data => {

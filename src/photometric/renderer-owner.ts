@@ -261,7 +261,7 @@ export class RendererOwner {
       args[1] = filmCamera(args[1], args[2].filmDevice as FilmId, args[2].filmCrop, args[2].filmPresentation);
       args[2] = withoutFilm(args[2]);
     }
-    if (leftOut.has('dark matter')) args[2] = withoutDark(args[2]);
+    if (leftOut.has('dark matter') && gpu.parts.has('dark matter')) args[2] = withoutDark(args[2]);
     const camera = args[1];
     const size = viewport(camera.width, camera.height, lease.device.limits, lease.tier,
       gpu.probeArea ? undefined : gpu.safeArea ?? undefined);

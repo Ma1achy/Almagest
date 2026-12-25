@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
-import { bodyFrame, type Bands } from '../../src/photometric/body/frame';
+import { BallRows, bodyFrame, type Bands } from '../../src/photometric/body/frame';
 import { radiance } from '../../src/photometric/body/planck';
 import { fedHole, systemFrames, twoSuns } from '../../src/photometric/body/scene';
 import { flightFrames } from '../../src/photometric/scene/frames';
@@ -41,6 +41,20 @@ describe('a black hole with a disc', () => {
     choose(scene); expect(names.some(n => n.startsWith('hole'))).toBe(true);
     // Left out after losses: nothing of it is made either.
     names.length = 0; const plain = new BodyPass(device); plain.without = id => id === 'hole'; (plain as unknown as { choose(s: unknown): void }).choose(scene); expect(names.filter(n => n.includes('hole'))).toEqual([]);
+  });
+  it('is a black ball wherever its disc is not drawn: left out, or still being made', () => {
+    /** The light of the ball in what goes to the device. Its shaders are never ready here; `row`: a layer that has the disc of that sphere. */
+    const glow = (o: { out?: boolean; row?: number; far?: number }) => {
+      const sent: ArrayBufferLike[] = [], thing = () => ({ destroy() {}, createView: () => ({}), getBindGroupLayout: () => ({}) }), queue = { writeBuffer: (_: unknown, __: number, d: ArrayBuffer | ArrayBufferView) => { sent.push(ArrayBuffer.isView(d) ? d.buffer : d); }, writeTexture() {} };
+      const pass = new BodyPass(new Proxy({}, { get: (_, k) => k === 'queue' ? queue : k === 'limits' ? { maxTextureArrayLayers: 256, maxBufferSize: 2 ** 28, maxStorageBufferBindingSize: 2 ** 27 } : String(k).endsWith('Async') ? () => new Promise(() => {}) : thing }) as unknown as GPUDevice);
+      pass.scene = scene; pass.without = id => !!o.out && id === 'hole'; pass.size(800, 500);
+      if (o.row !== undefined) Object.assign(pass, { choose() {}, drawn: [{ part: { id: 'hole' }, row: o.row, write() {}, entries: () => [] }], sets: new Map([['hole', thing()]]) });
+      const far = o.far ?? 75; pass.write(Object.assign(defaultCamera(800, 500), place(scene, K, [far * rg, 0, .3 * far * rg], unit([-1, 0, -.3]), [0, 0, 1], 45)) as CameraState, flightFrames(K, systemFrames(scene)), 1, 1, bands);
+      const at = BallRows.float('glow', 'r'), { balls } = pass.frame!; expect(sent).toContain(balls.buffer); return [...balls.subarray(at, at + 3)];
+    };
+    expect(glow({ out: true })).toEqual([0, 0, 0]); expect(glow({})).toEqual([0, 0, 0]); expect(glow({ row: -1 })).toEqual([0, 0, 0]);
+    // As a point far off it has its disc's light, also while that is being made; and where the layer draws the disc over it nothing has changed.
+    expect(Math.min(...glow({ far: 1e7 }))).toBeGreaterThan(0); expect(glow({ far: 1e7, out: true })).toEqual([0, 0, 0]); expect(Math.min(...glow({ row: 0 }))).toBeGreaterThan(0);
   });
   it('is seen from where the eye is, on right-handed axes, and its gas comes toward the eye on one side', () => {
     for (const above of [5, 30, 80, -20]) {

@@ -19,7 +19,7 @@ export interface Planet {
   /** Pa at sea level; 0: no air. */
   pressure: number; gases: Gases;
   /** Depth of its haze or dust at 0.55 um over level ground, and what it is. */
-  haze: number; hazeKind: 'salt' | 'dust' | 'tar';
+  haze: number; hazeKind: 'salt' | 'dust' | 'tar' | 'damp' | 'fine' | 'clear' | 'spray' | 'ice' | 'red' | 'soot' | 'sulphur';
   /** Seconds a turn, and the pole's tilt, rad. */
   day: number; tilt: number;
   /** One face always to its star: the sun stands in its sky. */
@@ -45,11 +45,15 @@ export function rayleigh(g: Gases): number {
   const n2 = 1 - (g.co2 ?? 0) - (g.o2 ?? 0) - (g.ch4 ?? 0) - (g.h2 ?? 0) - (g.he ?? 0) - (g.so2 ?? 0);
   return 1e-31 * (4.55 * n2 + 11.5 * (g.co2 ?? 0) + 3.9 * (g.o2 ?? 0) + 10 * (g.ch4 ?? 0) + 0.9 * (g.h2 ?? 0) + 0.066 * (g.he ?? 0) + 25 * (g.so2 ?? 0));
 }
+/** The old makers of alien places gave a grain its middle radius, um, and its spread as a log-normal has them (studio-worlds/airs.py `MIE`): here as effective radius and variance (Hansen and Travis 1974). */
+const spread = (um: number, wide: number, index: number, absorbs: readonly (readonly [number, number])[] | number): Omit<Air['dust'], 'depth'> => ({ radiusUm: um * Math.exp(2.5 * wide * wide), variance: Math.exp(wide * wide) - 1, index, absorbs: typeof absorbs === 'number' ? [[0.3, absorbs], [3, absorbs]] : absorbs });
 /** Grains of haze: sea salt and sulphate drops, desert dust, and the tar of a methane air. Imaginary index by wavelength: shapes in round numbers (PRIOR). */
 const HAZE: Record<Planet['hazeKind'], Omit<Air['dust'], 'depth'>> = {
   salt: { radiusUm: 0.35, variance: 0.25, index: 1.42, absorbs: [[0.3, 0.002], [0.55, 0.001], [1, 0.002], [2.5, 0.01], [3, 0.15], [3.5, 0.02], [6, 0.06], [9, 0.25], [12, 0.1], [20, 0.2]] },
   dust: { radiusUm: 1.5, variance: 0.3, index: 1.5, absorbs: [[0.38, 0.0145], [0.44, 0.0095], [0.5, 0.006], [0.55, 0.004], [0.6, 0.0024], [0.67, 0.0014], [0.75, 0.0011], [1, 0.001], [2.5, 0.002], [3, 0.03], [6, 0.05], [8, 0.2], [9.5, 0.9], [12, 0.3], [20, 0.6], [30, 0.4]] },
   tar: { radiusUm: 0.45, variance: 0.2, index: 1.65, absorbs: [[0.3, 0.2], [0.4, 0.11], [0.5, 0.045], [0.6, 0.017], [0.7, 0.009], [0.9, 0.005], [2, 0.004], [3, 0.08], [3.4, 0.12], [5, 0.02], [7, 0.06], [12, 0.04]] },
+  damp: spread(0.32, 0.4, 1.38, 0.0004), fine: spread(0.17, 0.35, 1.45, 0.004), clear: spread(0.15, 0.3, 1.44, 0.003), spray: spread(1.1, 0.5, 1.5, 0.0004), ice: spread(3, 0.2, 1.31, 0),
+  red: spread(1, 0.5, 1.6, [[0.38, 0.05], [0.45, 0.035], [0.55, 0.012], [0.65, 0.003], [0.72, 0.002]]), soot: spread(0.12, 0.3, 1.7, [[0.38, 0.1], [0.55, 0.08], [0.7, 0.07]]), sulphur: spread(0.7, 0.4, 1.9, [[0.38, 0.02], [0.43, 0.006], [0.48, 0.0008], [0.55, 0.0001], [0.72, 0.0001]]),
 };
 export function airOf(p: Planet): Air | undefined {
   if (p.giant || p.pressure < 50) return undefined;

@@ -36,7 +36,7 @@ Chromium gives a host no adapter for two minutes after two deaths of its graphic
 - After two losses within two minutes nothing is asked for until 125 s after the first. A line on the screen counts down (`EngineNews.seconds`).
 - The count of attempts begins anew after 30 s of drawing with the march in the picture, or when the last loss is ten minutes old. The fourth loss, or refusal, in one count stops with a button.
 - Each loss is kept (`gpu/losses.ts`, local storage, the last five): time, reason, message, build, canvas, tier, memory held, the last submission with its passes, what kind of scene, whether the passes were joined. The report has them, also after a reload, and there is a "Copy report" key while a fault is on the screen.
-- A living planet, a black hole, a film or dark matter that was on the screen at two losses within ten minutes is left out, on the next page too. The planet and the hole are then drawn as they are while their shader is still being made. Choosing the place or the film again, or switching the part off and on, brings it back.
+- A living planet, a black hole, a film or dark matter that was on the screen at two losses within ten minutes is left out, on the next page too. Both are then drawn as they are while their shader is still being made: the planet plain, the hole as a black ball without its disc. Choosing the place or the film again, or switching the part off and on, brings it back.
 
 ### A pass that is left out
 

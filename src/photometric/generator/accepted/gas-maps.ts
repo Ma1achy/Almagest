@@ -14,7 +14,8 @@ import { armPatterns, localBubble, radialPair, ringWeights } from './gas-field';
 import { KAPPA_D } from '../../physics/gas/metallicity';
 import { atomicColumn, molecularColumn } from '../../physics/gas/profiles';
 import { cloudComponents } from '../../subsystems/local-ism';
-import { namedClouds } from '../../physics/dust/named-clouds';
+import { cloudsGoBack } from '../index';
+import { namedClouds } from './named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../../physics/gas/vertical';
 import { evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
@@ -54,7 +55,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   // radial Gaussian of 0.3 kpc or three cloud
   // sigmas, in proportion to the clumped mass there, so the mean is kept.
   const clouds = named ? namedClouds(gas, ctx) : [];
-  const rowMass = new Float64Array(nR), taken = new Float64Array(nR);
+  const rowMass = new Float64Array(nR), taken = new Float64Array(nR), regions = new Float64Array(nR);
   let sfrTotal = 0;
   const rows = Array.from({ length: nR }, (_, i) => {
     const r = rMinKpc * Math.exp(lnSpan * (i + .5) / nR);
@@ -84,13 +85,15 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     const at = Math.hypot(c.cloudAt[0], c.cloudAt[1]) * k;
     const w = Array.from(rowMass, (m, i) => m * Math.exp(-.5 * ((rows[i]!.r - at) / .6) ** 2));
     const sum = w.reduce((a, b) => a + b, 0), mass = c.cloudGas * TAU_PER_H * 10 ** c.logZ / (1000 * k) ** 2;
-    if (sum > 0) for (let i = 0; i < nR; i++) taken[i]! += mass * w[i]! / sum;
+    if (sum > 0) for (let i = 0; i < nR; i++) { const m = mass * w[i]! / sum; taken[i]! += m; regions[i]! += m; }
   }
-  let removed = 0, wanted = 0;
+  let removed = 0, wanted = 0, lent = 0, left = 0;
   for (let i = 0; i < nR; i++) {
     const cut = Math.min(taken[i]!, rowMass[i]!);
     removed += cut;
     wanted += taken[i]!;
+    left += rowMass[i]! - cut;
+    if (taken[i]! > 0) lent += cut * regions[i]! / taken[i]!;
     rows[i]!.clumped *= rowMass[i]! > 0 ? 1 - cut / rowMass[i]! : 1;
     if (sfrTotal > 0) rows[i]!.young /= sfrTotal;
   }
@@ -119,7 +122,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     clouds: { count: components.length, halpha: HALPHA_PER_SFR / HALPHA_UNIT * sfrTotal, warm: 1 / p.warmDust, near: 0 },
   });
   // The diffuse ionised layer lies over its own stars here, not spread by their light's reach.
-  return { rows, params, clouds: packClouds(components), rMin: rMinKpc / k, lnSpan, kept, leaks: { grid: new Float32Array(DIG_GRID * DIG_GRID), share: 0 } };
+  return { rows, params, clouds: packClouds(components), rMin: rMinKpc / k, lnSpan, kept, lent: cloudsGoBack(ctx.params) ? lent / Math.max(left, 1e-30) : 0, leaks: { grid: new Float32Array(DIG_GRID * DIG_GRID), share: 0 } };
 }
 
 /**

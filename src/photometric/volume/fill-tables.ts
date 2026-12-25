@@ -10,6 +10,7 @@ import { CALM_LOSS, GAS_PARAM_VEC4, HALPHA_PER_SFR, HALPHA_UNIT, GAS_TABLE } fro
 import { SFR_SUN } from '../physics/gas/disc-structure';
 import { params as gasPriors } from '../physics/data/params';
 import { columnSigma, fieldStretch } from '../physics/gas/turbulence';
+import { isAccepted } from '../generator';
 import { localCavity } from '../subsystems/local-ism';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_MAX_COMP, VT_SYSTEM_ROWS, VtGasBlock, VtPartRows, VtSysRow, VtSysRows } from './layout';
@@ -78,6 +79,7 @@ export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: b
   fp.strength *= columnSigma(10, b) / columnSigma(10, gasPriors.drivingB);
   if (gasParams && !lutReady) fp.drive = eddyDrive(gasParams, fp.topPeriod);
   if (!lutReady) fp.strength = 0;
+  fp.flat = isAccepted(ctx.params);
   return dustFieldUniform(fp);
 }
 

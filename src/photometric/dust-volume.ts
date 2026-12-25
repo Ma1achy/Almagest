@@ -889,7 +889,7 @@ export class DustVolume {
       this.vt = new VtHost(dev, this.tile!, turbulence, repeat, this.flows, layout => this.makeMarch(layout));
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
       this.vt.onReady = () => { globalThis.dispatchEvent?.(new Event('almagest:vt-ready')); this.onReady?.(); };
-      this.vt.setOrigin(this.origin);
+      this.vt.setOrigin(this.origin, this.eye);
       if (this.pendingScene) { this.vt.setScene(this.pendingScene); this.prepareCarried().catch(this.carriedFailed); }
     }
     if (this.closure.on && this.wantPages && this.clipBuf && this.closurePipes) {
@@ -1165,7 +1165,7 @@ export class DustVolume {
   writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, ctx?: GalaxyStructureContext): void {
     const {eye,origin} = cameraFrame(camera);
     this.origin = origin;
-    this.vt?.setOrigin(origin);
+    this.vt?.setOrigin(origin, [eye[0], eye[1], eye[2]]);
     // Residency prefetches along the camera's velocity (BRICKS 6.2).
     const dt = Math.max(this.frameSeconds, 1 / 240);
     this.velocity = this.seen ? [0, 1, 2].map(k => (eye[k]! - this.eye[k]!) / dt) as [number, number, number] : [0, 0, 0];

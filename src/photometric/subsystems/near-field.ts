@@ -76,6 +76,8 @@ export interface FieldInput {
   pattern: Float32Array;
   /** r light of the stars over 1 Gyr and of .1-1 Gyr, 1e6 Lsun, and what makes it up: log age and log metals of equal parts. */
   light: [number, number]; kinds: [Float32Array, Float32Array];
+  /** The accepted look: share of the older stars' light in its inner spectrum (stellar-spectra.wgsl). */
+  inner?: number;
   /** sech^2 height of the younger group at radii i / 64. */
   height: Float32Array;
   warp: Pick<GalaxyStructureContext, 'warpStart' | 'warpLimit' | 'warpAngleRad'> & { params: { warpStrength?: number } };
@@ -84,14 +86,16 @@ export interface FieldInput {
 
 /** What the field's stars are drawn from: the same rows the march's light comes from. */
 export function fieldInput(ctx: GalaxyStructureContext, splats: Float32Array, count: number): FieldInput {
-  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length), rows: [number[], number[]] = [[], []], light: [number, number] = [0, 0];
+  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length), rows: [number[], number[]] = [[], []], light: [number, number] = [0, 0], accepted = isAccepted(ctx.params);
+  let inner = 0;
   for (let o = 0; o < count * STRIDE; o += STRIDE) {
     const amp = splats[o + Word.log_amp]!, meta = words[o + Word.meta]!, id = words[o + Word.seed_id]! & 0xffffff;
     if (amp < -16 || metaArchetype(meta) !== VolumeKind.STELLAR || metaComponent(meta) !== SplatComponent.DISC || id >= 500000 || id % 5 === 0) continue;
-    const spec = words[o + Word.spec01]!, age = half(spec & 0xffff), p = isAccepted(ctx.params) || youngClass(3, id, age) === 3 ? 0 : youngClass(3, id, age) === 6 ? 1 : -1;
+    const spec = words[o + Word.spec01]!, age = half(spec & 0xffff), p = accepted || youngClass(3, id, age) === 3 ? 0 : youngClass(3, id, age) === 6 ? 1 : -1;
     if (p < 0) continue;
     const l = amp > 20 ? amp : Math.log1p(Math.exp(amp));
     light[p as 0 | 1] += l;
+    if (accepted) inner += l * (1 - smoothstep01(.33, .73, Math.hypot(splats[o]!, splats[o + 1]!)));
     rows[p as 0 | 1].push(age, half(spec >>> 16), l);
   }
   // By age, then metals: every KINDS-th of the light picks the row it falls in.
@@ -105,7 +109,7 @@ export function fieldInput(ctx: GalaxyStructureContext, splats: Float32Array, co
     return out;
   }) as [Float32Array, Float32Array];
   const h = youngHeight(ctx);
-  return { pattern: stellarPattern(ctx).slice(0, 20 + 256 * 12), light, kinds, height: Float32Array.from({ length: 257 }, (_, i) => h(i / 64)[1]),
+  return { pattern: stellarPattern(ctx).slice(0, 20 + 256 * 12), light, kinds, ...accepted && { inner: inner / (light[0] || 1) }, height: Float32Array.from({ length: 257 }, (_, i) => h(i / 64)[1]),
     warp: { warpStart: ctx.warpStart, warpLimit: ctx.warpLimit, warpAngleRad: ctx.warpAngleRad, params: { warpStrength: ctx.params.warpStrength } }, seed: ctx.params.seed };
 }
 
@@ -187,6 +191,7 @@ export class NearField {
     out[0] = out[1] = 0;
     if (r >= 3.98) return;
     const v = r * 64, j = Math.floor(v), g = v - j, q = 20 + 12 * j, n = t[8]!, angle = Math.atan2(y, x);
+    if (this.n.inner !== undefined) { out[0] = this.accepted(r, angle, z); return; }
     let ridge = 0;
     for (let a = 0; a < Math.ceil(n); a++) {
       const w = (t[q + a]! * (1 - g) + t[q + 12 + a]! * g - angle) / (2 * Math.PI) + .5, s = Math.min(Math.abs(w - Math.floor(w) - .5) * Math.max(n, 1), .5);
@@ -199,6 +204,19 @@ export class NearField {
       const row = (k: number) => t[o + k + p]! * (1 - f) + t[o + 12 + k + p]! * f;
       out[p] = light[p]! * e * row(0) * (1 + row(2) * on) / (2 * h) * (p ? 1 / Math.cosh(lift) ** 2 : Math.exp(-lift));
     }
+  }
+
+  /** The accepted look's older stars, all one population: stellar-field.wgsl al_surface and al_disc, its patches at their mean. */
+  private accepted(r: number, angle: number, z: number): number {
+    const { pattern: t, light, inner = 0 } = this.n, v = Math.min(254.999, r * 64), i = Math.floor(v), f = v - i, q = 20 + 12 * i, n = t[8]!, power = 1.6 / Math.max(t[10]!, .06);
+    let ridge = 0;
+    for (let a = 0; a < Math.ceil(n); a++) {
+      const w = (t[q + a]! * (1 - f) + t[q + 12 + a]! * f - angle) / (2 * Math.PI) + .5;
+      ridge = Math.max(ridge, Math.max(0, 1 - 2 * Math.abs(w - Math.floor(w) - .5)) ** power * smoothstep01(a, a + 1, n));
+    }
+    const m = Math.max(n, 1), mean = m * (1 - (1 - 1 / m) ** (power + 1)) / (power + 1), start = .12 + (t[2]! - .12) * t[12]!;
+    const on = Math.min(1, n) * (t[9]! - (t[9]! < 8 ? 1 : t[9]! < 16 ? 8 : 16)) * smoothstep01(.7 * start, start + .22, r) * .9, e = Math.exp(-r / SCENE_RD), h = OLD_HEIGHT * Math.max(.01, t[11]!);
+    return light[0] * e / (2 * Math.PI * SCENE_RD * SCENE_RD) * (1 + on * (ridge / mean - 1)) * (inner * 4 * e + (1 - inner) * (1 - e) / .75) / (2 * h * Math.cosh(Math.min(30, z / h)) ** 2);
   }
 
   density(x: number, y: number, z: number): [number, number] {

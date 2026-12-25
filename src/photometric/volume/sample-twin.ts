@@ -234,7 +234,7 @@ export class VtTwin {
     this.sysRow = r;
     const [r0, r1, r2, r7] = [this.row(r + VtSysRow.fieldScale), this.row(r + VtSysRow.fieldShape), this.row(r + VtSysRow.fieldPhase), this.row(r + VtSysRow.fieldGamer)];
     this.field = { topPeriod: r0[0], ratio: r0[1], shear: r0[2], vertical: r0[3], strength: r1[0], core: r1[1],
-      regime: 1, phase: [r2[0], r2[1], r2[2]], drive: [r1[2], r1[3]] };
+      regime: 1, phase: [r2[0], r2[1], r2[2]], drive: [r1[2], r1[3]], flat: r2[3] > .5 };
     this.gamer = this.tree.gamer?.[s] ?? { ...GAMER_DEFAULTS, alpha: r7[0], decay: r7[2] };
     const cfg = this.row(r + VtSysRow.misc);
     const node = (i: number) => this.row(r + VtSysRow.shear + (i >> 2))[i & 3]!;
@@ -255,7 +255,8 @@ export class VtTwin {
     return sum / (1 + 2 * each);
   }
   /** vt_cloud_detail: structure of a cloud's column over its smooth mean tau_V; none in the faintest, one read in the thin, three in the thick. */
-  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number], mean: number): number {
+  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number], mean: number, threads = 0): number {
+    if (threads > .5) { const pair = this.dustPair(dustPoint(pl, pl[2]), fp); return pair[0] / Math.max(pair[1], 1e-3); }
     const faint = 5e-3, least = .03;  // VT_CLOUD_FAINT, VT_CLOUD_THICK
     if (mean <= faint) return 1;
     const step = (a: number, b: number) => { const t = clamp((mean - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -347,7 +348,7 @@ export class VtTwin {
       }
       const edge = clamp((1 - u) * geom[2], 0, 1) * geo[1];
       for (let ch = 0; ch < 4; ch++) g.a[ch] = g.a[ch]! + map[ch]! * edge;
-      g.clumped += aux[3] * edge;
+      g.clumped += aux[3] * edge * (1 + this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.afar)[0]);
       g.young += aux[2] * edge * geo[0] ** 2;
       g.dig += aux[1] * edge * geo[0] ** 2;
       if (info[1]! & 1) g.d = (q[2] - aux[0]) / geo[0];
@@ -502,7 +503,7 @@ export class VtTwin {
       if (span.n === 0 || (allEmpty && !seeEmpty)) continue;
       const s0 = span.sys[0]!, n0 = span.node[0]!, lw = this.localPerWorld(s0);
       const kb = f16Unpack(this.nodeW(n0, VtNodeWord.kappa)), cv = f16Unpack(this.nodeW(n0, VtNodeWord.curv));
-      span.kappaMin = kb[0] * lw; span.kappaMax = kb[1] * lw;
+      span.kappaMin = kb[0] * lw; span.kappaMax = kb[1] * lw * (1 + this.row(this.sysU(s0, VtSystemFloat.tables) + VtSysRow.afar)[0]);
       span.emisMax = f16Unpack(this.nodeW(n0, VtNodeWord.emis))[0];
       span.stepDust = cv[0] / lw; span.stepStar = cv[1] / lw;
       span.level = this.vtLevel(fp * lw, s0);
@@ -537,7 +538,7 @@ export class VtTwin {
         const cav = this.cavity(s.node[k]!, pl);
         let phi = [1, 1], detail = [1, 1];
         if ((mask & VT_GAMER) && (mask & VT_DUST)) {
-          const pair = this.dustPair(dustPoint(pl, d), [fpl, Math.max(fpl, cav.wall)]);
+          const pair = this.dustPair(dustPoint(pl, this.field!.flat ? pl[2] : d), [fpl, Math.max(fpl, cav.wall)]);
           phi = [pair[0], pair[2]]; detail = [pair[0] / Math.max(1e-3, pair[1]), pair[2] / Math.max(1e-3, pair[3])];
         }
         if (k === 0) x.phi = [mix(phi[0]!, detail[0]!, cav.blend), phi[0]!];
@@ -613,7 +614,7 @@ export class VtTwin {
         const sBig = 1 / Math.sqrt(Math.min(...q.rows.map(r => dot(r as V3, r as V3))));
         const fp = (ray.fp0 + ray.fpRate * Math.max(at, 0)) * lw;
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
-        const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse], mean);
+        const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse], mean, q.params![3] ?? 0);
         const col = mean * detail;
         if (full) {   // the nearest cloud takes this one's gas too
           let near: VtPrimHit | undefined;

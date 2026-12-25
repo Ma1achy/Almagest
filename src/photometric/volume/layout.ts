@@ -189,6 +189,9 @@ export const VtSysRows = new Table('VT_SYS', {
   /** The camera origin, rewritten when it moves (origin.ts): the noise anchor (physics/dust/anchor.ts), then the origin's lattice cell at
    *  VT_ANCHOR_LEVEL (biased integers) and its remainder. Last, so that its length moves nothing else. */
   anchor: DUST_ANCHOR_ROWS, cell: ['x:u32', 'y:u32', 'z:u32'], cellRest: ['x', 'y', 'z'],
+  /** The regions' giant clouds seen from afar: their gas over the dense clouds' in the map, and how much of them is there and no body. In the tables that the
+   *  scene is built with `back` is the whole; with the origin it is what is back now (origin.ts). */
+  afar: ['back', 'gone'],
 } as const);
 export const VtSysRow = VtSysRows.at;
 export const VT_SYSTEM_ROWS = VtSysRows.rows;

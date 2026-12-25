@@ -4,6 +4,7 @@
  * taken as even in all directions and summed as a series (Hillaire 2020). Dust throws half its light forward in a narrow
  * peak: for all but the glow about a sun that part counts as never scattered (delta scaling, Wiscombe 1977).
  */
+import { WATER_ROWS } from './living/water';
 import { Table } from '../../engine/table';
 import type { Bands } from './frame';
 import type { V3 } from './light';
@@ -116,12 +117,20 @@ function* channelSteps(a: Air, gravity: number, bands: Bands, longest = LONGEST_
 /** Tables over height and the sun's height; sizes as in body/air.wgsl. */
 export const DEPTH = [32, 96] as const, LATER = [12, 32] as const, SKY = [6, 48] as const;
 const TOP_SCALES = 8;
+/** Most bodies of mist at once, and rows of each. */
+export const MOST_MIST = 64, MIST_BODY = 6;
+/** Most small lamps of things at once: a place and width, a light in the bands (surface/lamps.ts). */
+export const MOST_LAMPS = 256;
 /** Struct AirData of body/air.wgsl. */
 export const AirRows = new Table('AIR', {
   head: ['body:u32', 'top', 'scale', 'low'], gas: ['r', 'g', 'b'], dust: ['r', 'g', 'b'], scatter: ['r', 'g', 'b'], taken: ['r', 'g', 'b'], ground: ['r', 'g', 'b'],
   phase: ANGLES, depth: DEPTH[0] * DEPTH[1], later: LATER[0] * LATER[1], sky: SKY[0] * SKY[1],
+  // Falling water and cloud of things, written apart from the tables (body/mist.wgsl, src/engine/surface/mist.ts).
+  mist: ['count', 'seconds', 'lamps'], mists: MOST_MIST * MIST_BODY, lamps: 2 * MOST_LAMPS,
+  // The light in the sea for an eye under it (living/water.ts); all 0 until one is.
+  water: WATER_ROWS,
 } as const);
-export const DEPTHS = AirRows.float('depth'), LATERS = AirRows.float('later'), SKIES = AirRows.float('sky'), AIR_FLOATS = 4 * AirRows.rows;
+export const DEPTHS = AirRows.float('depth'), LATERS = AirRows.float('later'), SKIES = AirRows.float('sky'), /** Of the tables alone; the list of mist begins there. */ AIR_FLOATS = AirRows.float('mist'), WATER_AT = AirRows.float('water'), AIR_BYTES = 16 * AirRows.rows;
 const PHASES = AirRows.float('phase'), rgb = (v: ArrayLike<number>) => ({ r: v[0]!, g: v[1]!, b: v[2]! });
 /** Lowest ground the tables reach, m. */
 const LOW_M = -9000;

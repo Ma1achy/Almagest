@@ -20,7 +20,9 @@ export interface Draw { seen: Seen; resident: Resident; made: MadeAt | null; lev
 /** A thing, or a run of its pieces, as if it were one. */
 interface Part extends Seen { first: number; count: number; mesh: number }
 
-export const cornersOf = (x: Draw): number => (x.made?.index ?? x.corners) * x.count;
+export const cornersOf = (x: Draw): number => each(x) * x.count;
+/** Corners of one piece. */
+export const each = (x: Pick<Draw, 'made' | 'corners'>): number => x.made ? x.made.corners || (x.corners ? Math.min(x.corners, x.made.index) : x.made.index) : x.corners;
 /** What the shader is told of a draw apart from its pieces: draws alike in this share one entry. */
 export const levelKey = (x: Draw): string => `${x.level} ${x.mesh} ${x.made?.wordsAt ?? 0}`;
 const meshOf = (l: Level<any>, mesh: number): LevelMesh => mesh ? l.more![mesh - 1]! : l;
@@ -30,13 +32,14 @@ function parts(s: Seen, whole: boolean): Part[] {
   const { item } = s.entry, out: Part[] = [], size = item.size ?? 1;
   if (!item.groups) return [{ ...s, first: 0, count: item.pieces?.length ?? 1, mesh: 0 }];
   let first = 0;
+  const range = s.entry.kind.rangeM?.(item.data);
   for (const g of item.groups) {
     const mesh = g.mesh ?? 0, last = out[out.length - 1];
     if (whole && last?.mesh === mesh) last.count += g.count;
     else if (whole) out.push({ ...s, first, count: g.count, mesh });
     else {
       const at = s.at.map((x, i) => x + size * (s.axes[0][i]! * g.at[0] + s.axes[1][i]! * g.at[1] + s.axes[2][i]! * g.at[2])) as unknown as V3, originM = Math.hypot(...at), reachM = g.reachM * size;
-      out.push({ ...s, entry: { ...s.entry, reachM }, at, originM, distM: Math.max(0, originM - reachM), first, count: g.count, mesh });
+      if (!range || originM + reachM > range[0] && originM - reachM < range[1]) out.push({ ...s, entry: { ...s.entry, reachM }, at, originM, distM: Math.max(range?.[0] ?? 0, originM - reachM), first, count: g.count, mesh });
     }
     first += g.count;
   }
@@ -93,4 +96,21 @@ export class Chooser {
 export function within(list: readonly Draw[], cut: () => void): Draw[] {
   let sum = 0;
   return list.filter(x => { const n = cornersOf(x), ok = n <= PART_CORNERS && sum + n <= MOST_CORNERS; if (ok) sum += n; else cut(); return ok; });
+}
+/** Error allowed goes up in such steps when a picture has too many corners, and down again by one a picture when there is room for the finer one. */
+const STEP = 1.19, COARSEST = 8, ROOM = 0.6;
+/**
+ * How far off the parts of a picture may be, in shares of what is asked. A full wood at the finest levels has more corners than a picture may have: then all of it gets
+ * somewhat coarser, near and far alike, in place of its far half being left out.
+ */
+export class Detail {
+  allowed = 1;
+  /** The draws at the finest detail that fits. */
+  of(draws: (allowed: number) => Draw[], most = MOST_CORNERS): Draw[] {
+    const sum = (l: readonly Draw[]) => l.reduce((n, x) => n + cornersOf(x), 0);
+    let list = draws(this.allowed), n = sum(list);
+    while (n > most && this.allowed < COARSEST) { this.allowed = Math.min(COARSEST, this.allowed * STEP); n = sum(list = draws(this.allowed)); }
+    if (n < ROOM * most) this.allowed = Math.max(1, this.allowed / STEP);
+    return list;
+  }
 }

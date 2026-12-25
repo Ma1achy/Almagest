@@ -18,11 +18,11 @@ export const BANDS: Bands = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z:
 
 /** Notes what is made and what is recorded. */
 export function device() {
-  const log: string[] = [], made: string[] = [], thing = (d: any) => ({ label: d.label, size: d.size, width: d.size?.[0], height: d.size?.[1], destroy() {}, createView: () => ({}) });
+  const log: string[] = [], made: string[] = [], wrote = new Map<string, ArrayBufferView>(), thing = (d: any) => ({ label: d.label, size: d.size, width: d.size?.[0], height: d.size?.[1], destroy() {}, createView: () => ({}) });
   const pass = (kind: string) => (d: any) => { log.push(`${kind} ${d.label}`); return { setPipeline: (p: any) => log.push(`use ${p.label}`), setBindGroup() {}, setViewport() {}, setScissorRect() {}, setIndexBuffer() {}, draw: (...a: number[]) => log.push(`draw ${a}`), drawIndexed: (...a: number[]) => log.push(`indexed ${a}`), dispatchWorkgroups: (...a: number[]) => log.push(`run ${a}`), end() {} }; };
   const make = (d: any) => { made.push(d.label); return { ...thing(d), ...d }; }, late = async (d: any) => make(d);
-  const dev = { queue: { writeBuffer() {}, writeTexture() {} }, createBuffer: make, createTexture: make, createBindGroup: () => ({}), createSampler: () => ({}), createBindGroupLayout: make, createPipelineLayout: () => ({}), createShaderModule: make, createRenderPipelineAsync: late, createComputePipelineAsync: late } as unknown as GPUDevice;
-  return { dev, log, made, enc: { beginRenderPass: pass('see'), beginComputePass: pass('light'), clearBuffer() {} } as unknown as GPUCommandEncoder };
+  const dev = { queue: { writeBuffer(b: { label: string }, _at: number, data: ArrayBufferView) { wrote.set(b.label, data); }, writeTexture() {} }, createBuffer: make, createTexture: make, createBindGroup: () => ({}), createSampler: () => ({}), createBindGroupLayout: make, createPipelineLayout: () => ({}), createShaderModule: make, createRenderPipelineAsync: late, createComputePipelineAsync: late } as unknown as GPUDevice;
+  return { dev, log, made, wrote, enc: { beginRenderPass: pass('see'), beginComputePass: pass('light'), clearBuffer() {} } as unknown as GPUCommandEncoder };
 }
 export function stage(dist: number, size: [number, number] = [640, 400]) {
   const scene = twoSuns(), frames = flightFrames(K, systemFrames(scene)), world = scene.spheres[2]!, ground = frames.solid![0]!.ground, up = [0.6, 0, 0.8] as const, R = world.radiusM + 100;
@@ -34,7 +34,7 @@ export function stage(dist: number, size: [number, number] = [640, 400]) {
 }
 const own = { width: 640, height: 400, createView: () => ({}) };
 export function host(s: ReturnType<typeof stage>, crew?: Crew) {
-  const g = device(), things = new Things(), body = { scene: s.scene, frame: s.frame, light: { ...own }, through: { ...own }, dist: { ...own }, land: { mean: () => null }, airy: (f: any) => { const row = f.order.findIndex((x: any) => x.air), b = f.order[row]; return { row, s: b, ground: [0, 1, 2].map(() => b?.albedo ?? 0) }; } } as any;
+  const g = device(), things = new Things(), body = { scene: s.scene, frame: s.frame, light: { ...own }, through: { ...own }, dist: { ...own }, land: { mean: () => null }, mist() {}, airy: (f: any) => { const row = f.order.findIndex((x: any) => x.air), b = f.order[row]; return { row, s: b, ground: [0, 1, 2].map(() => b?.albedo ?? 0) }; } } as any;
   let calls = 0;
   const h = new ItemHost(g.dev, body, things, { kinds: KINDS, jobs: () => { calls++; return new Jobs(crew ?? { size: 1, run: async (_k, _j, d) => template.jobs!.fine!.run(d as never) as Made, stop() {} }); }, onReady: () => {}, leftOut: () => left });
   let left = false;

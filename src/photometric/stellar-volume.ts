@@ -1,4 +1,4 @@
-import { isAccepted } from './generator';
+import { acceptedMark, isAccepted } from './generator';
 import { SCENE_RD } from './physics/units';
 import { layerReach } from './physics/stellar-layers';
 import { ciottiSersicBn } from './subsystems/diffuse-stellar';
@@ -62,9 +62,9 @@ export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) 
   const bulgeRe = p.bulgeSize * (1 + .45 * ctx.wEllip);
   const bulge = spheroidFit(index, edge(Math.max(.025, bulgeRe), Math.max(.2, p.bulgeFlat)));
   // The older stars' own arms, their strength marked by the 1, belong to the accepted look (stellar-field.wgsl accepted_look).
-  const slim = isAccepted(p), arms = slim ? 1 + (p.scaffoldOnly ? 0 : p.armStrength) : 0;
+  const slim = isAccepted(p), mark = slim ? acceptedMark(p) : 0, arms = mark && mark + (p.scaffoldOnly ? 0 : p.armStrength);
   table.set([
-    Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q)),
+    Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * (slim && mark !== 8 ? p.barWidth ?? .066 : Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q))),
     bulgeRe, p.bulgeFlat, index, p.bpPseudobulge ?? 0,
     n, arms, p.armWidth, p.thick,
     ctx.wBar, p.seed % 1024, layerReach(ctx, radius), 0,

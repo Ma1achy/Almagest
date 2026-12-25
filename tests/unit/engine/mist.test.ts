@@ -1,0 +1,70 @@
+// Mist in the march of the air (surface/mist.ts, body/mist.wgsl), its shader's own functions run by the wgsl_reflect interpreter.
+import { expect, it } from 'vitest';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import mistWgsl from '../../../src/shaders/photometric/body/mist.wgsl?raw';
+import { bodyTraceCode } from '../../../src/photometric/body/pass';
+import { livingPart } from '../../../src/photometric/body/living/compose';
+import { MIST_FLOATS, MOST_MIST, mistRows, mistsOf, type Mist } from '../../../src/engine/surface/mist';
+import type { Seen } from '../../../src/engine/items';
+import { HOLM, isles } from '../../../src/ground/isles/isles';
+import { fallsOf, puffsOf } from '../../../src/ground/isles/growth';
+
+const thing = (mists: readonly Mist[], at = [0, 0, -500], key = 'a') => ({ at, axes: [[1, 0, 0], [0, 0, 1], [0, -1, 0]], entry: { key, kind: { mist: () => mists }, item: { data: null } } }) as unknown as Seen;
+const HAZE = 'struct Haze { light: vec3f, soft: vec3f, sharp: vec3f }', forms = mistWgsl.slice(mistWgsl.indexOf('const MIST_FALL_STEPS'), mistWgsl.indexOf('// Depth of all mist')), met = mistWgsl.slice(mistWgsl.indexOf('fn mist_met('));
+function run(m: Mist | null, points: number[][], main: string): Float32Array {
+  const rows = mistRows(m ? mistsOf([thing([m])]) : [], () => 1, 100), out = new Float32Array(points.length * 4), at = new Float32Array(points.flatMap(p => [...p, 0].slice(0, 4)));
+  new WgslExec(new WgslParser().parse(`struct AirData { mist: vec4f, mists: array<vec4f, ${MOST_MIST * 6}> }
+${HAZE}
+@group(0) @binding(0) var<storage, read> air: AirData;
+@group(0) @binding(1) var<storage, read> at: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> out: array<vec4f>;
+${forms}
+${met}
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { ${main} }`)).dispatchWorkgroups('main', [points.length, 1, 1], { 0: { 0: rows, 1: at, 2: out } });
+  return out;
+}
+/** Loss at points of the body's own axes. */
+const loss = (m: Mist, points: number[][]): number[] => { const o = run(m, points, 'out[id.x] = vec4f(mist_loss(mist_body(0u), at[id.x].xyz, 4u));'); return points.map((_, i) => o[4 * i]!); };
+const big = isles(HOLM, -6000, -6000, 6000, 6000, 12)[0]!, falls = fallsOf(HOLM, big, [2, 1]), puffs = puffsOf(big, 9, [2, 1]);
+
+it('a large piece has five falls from its rim and cloud round it, a splinter neither', () => {
+  expect(falls.length).toBe(5); expect(puffs.length).toBe(13);
+  for (const f of falls) if (f.is === 'fall') { expect(f.at[2]).toBeGreaterThan(200); expect(f.high).toBeLessThan(f.at[2]); expect(Math.hypot(...f.out)).toBeCloseTo(1, 6); }
+  expect(puffsOf({ ...big, R: 20 }, 9, [2, 1])).toEqual([]);
+});
+it('a fall is dense at its lip, thins to mist, and ends inside the box that is walked', () => {
+  const f = falls[0]!; if (f.is !== 'fall') throw new Error();
+  // The way out is followed first, then the body is cut across there: at the lip it is a sheet a hand thick.
+  const across = (h: number) => {
+    const reach = 4 + 0.5 * h, line = Array.from({ length: 1200 }, (_, i) => [(i / 1199 - 0.2) * 2 * reach, 0.13 * f.half, -h]), a = loss(f, line), x = line[a.indexOf(Math.max(...a))]![0]!, w = 0.4 + 0.12 * h, wide = f.half + 0.25 * h;
+    const l = loss(f, Array.from({ length: 1600 }, (_, i) => [x + ((i % 40) / 39 - 0.5) * 2 * w, (Math.floor(i / 40) / 39 - 0.5) * 2 * wide, -h]));
+    return { most: Math.max(...l), wide: 2 * wide * l.filter(v => v > 1e-3).length / 1600 };
+  };
+  const near = across(4), mid = across(0.3 * f.high), foot = across(0.97 * f.high);
+  console.log('m across', (2 * f.half).toFixed(1), 'falls', f.high.toFixed(0), 'm; loss a metre at 4 m', near.most.toFixed(2), 'a third down', mid.most.toFixed(3), 'at the foot', foot.most.toFixed(5));
+  expect(near.most).toBeGreaterThan(5 * mid.most); expect(mid.most).toBeGreaterThan(0.001); expect(foot.most).toBeLessThan(mid.most);
+  expect(Math.max(...loss(f, [[0, 0, 1], [0, 0, -f.high - 1], [300, 300, -20]]))).toBe(0);
+}, 60000);
+it('a puff has body in its middle and none at its skin', () => {
+  const p = puffs[0]!; if (p.is !== 'puff') throw new Error();
+  const inner = loss(p, Array.from({ length: 200 }, (_, i) => p.half.map((h, k) => 0.5 * h * (((i * [0.618, 0.755, 0.57][k]!) % 1) - 0.5)))), skin = loss(p, [[p.half[0], 0, 0], [0, p.half[1] * 1.01, 0], [0, 0, -p.half[2]]]);
+  expect(inner.reduce((a, x) => a + x, 0) / 200).toBeGreaterThan(0.2 * p.loss); expect(Math.max(...inner)).toBeLessThanOrEqual(p.loss * 1.0001); expect(Math.max(...skin)).toBe(0);
+});
+it('keeps the largest, near first, and fades the last of a full list', () => {
+  const many = Array.from({ length: 90 }, (_, i) => thing([puffs[0]!], [0, 0, -3000 * 1.02 ** i], `k${i}`)), list = mistsOf(many);
+  expect(list.length).toBe(MOST_MIST); for (let i = 1; i < list.length; i++) expect(Math.hypot(...list[i]!.mid)).toBeGreaterThanOrEqual(Math.hypot(...list[i - 1]!.mid));
+  expect(list[0]!.held).toBe(1); expect(list[MOST_MIST - 1]!.held).toBeLessThan(0.1); expect(mistRows(list, () => 1, 0).length).toBe(MIST_FLOATS); expect(mistsOf([])).toEqual([]);
+});
+it('the march takes a body in once, where it comes to it, and not when a cloud or a rock stands before it', () => {
+  // One body at 3 km that lets half through; marches of ten steps that end at 2 and at 5 km.
+  const o = run(null, [[2], [5]].map(e => [e[0]!, 0, 0]), `mist_hits = 1u; mist_list[0] = MistHit(vec3f(0.25), 0.5, 3.0);
+    var h = Haze(vec3f(1.0), vec3f(0.8), vec3f(0.8)); var t = 0.0; for (var i = 1u; i <= 10u; i++) { let n = at[id.x].x * f32(i) / 10.0; h = mist_met(h, t, n); t = n; } out[id.x] = vec4f(h.light.x, h.soft.x, h.sharp.x, 0.0);`);
+  [1, 0.8, 0.8].forEach((x, i) => expect(o[i]).toBeCloseTo(x, 6)); [1 + 0.8 * 0.25, 0.4, 0.4].forEach((x, i) => expect(o[4 + i]).toBeCloseTo(x, 6));
+});
+it('a world without mist pays comparisons only: every use of the list stands behind one', () => {
+  const t = bodyTraceCode([livingPart]), uses = [...t.matchAll(/\b(mist_depth|mist_met|mist_walk|mist_body)\(/g)].map(m => t.slice(t.lastIndexOf('\n', m.index) + 1, t.indexOf('\n', m.index)).trim()).filter(l => !l.startsWith('fn '));
+  for (const l of uses.filter(x => /mist_depth|mist_met/.test(x))) expect(l).toMatch(/if \((air\.mist\.x > 0\.0|mist_hits > 0u)/);
+  for (const f of ['mist_gather', 'life_mist']) expect(new RegExp(`fn ${f}\\([^{]*\\{\\s*mist_hits = 0u;\\s*if \\(air\\.mist\\.x < 1\\.0[^\\n]*return; \\}`).test(t), f).toBe(true);
+  // The mirror in water and the sky of the picture both ask for theirs.
+  expect(t.match(/life_mist\(b, eye/g)!.length).toBe(2);
+});

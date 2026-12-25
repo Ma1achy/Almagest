@@ -20,14 +20,16 @@ import { shareOf, type Page } from './page';
 import { livingHeat } from '../living/heat';
 import { mapNote, waitsForMap } from '../living/relief';
 import { PAINT_UM, paintIn } from './placed';
-import { DROWNED_KM, wetGround, type Planet } from '../living/record';
-import { BOTTOM_M, DRY, TOP_M, listOf } from './relief';
-import { SUBSTANCES, reflectance, sentBack } from './spectra';
+import { DROWNED_KM, wetGround } from '../living/record';
+import { BOTTOM_M, TOP_M, listOf, type Land } from './relief';
+import { brightOf, geologyOf, lawOf, siteOf } from './made';
+import { holdPage } from './held';
+import { SUBSTANCES, reflectance, sentBack, type Substance } from './spectra';
 import { BALLS, PageTable, type PageName } from './table';
 import type { PageJob } from './worker';
 
 /** Pages a side of an atlas layer, and layers: 66 MB each. */
-const SIDE = 30, PER_LAYER = SIDE * SIDE, LAYERS = 4, GLOWS = 64, COLDEST = 20, HOTTEST = 2500;
+const SIDE = 30, PER_LAYER = SIDE * SIDE, LAYERS = 4, GLOWS = 64, COLDEST = 20, HOTTEST = 4000;
 /** Seconds looked ahead: LOOK times what a page takes to come, within these bounds. */
 const LOOK = 2, SOONEST = 0.5, FARTHEST = 3;
 /** Slots kept empty ahead of need, pages put on the graphics card a frame, and pages a worker is given before it answers. */
@@ -42,16 +44,18 @@ const SUNS = 8, SOILS = 8;
 /** Struct Soil of body/land.wgsl. */
 export const SoilRows = new Table('SOIL', { sent: ['r', 'g', 'b', 'inertia'], takes: SUNS / 4 } as const);
 /** Struct Lands: what all grounds share; a LandBody for each follows on it. */
-export const LandsRows = new Table('LANDS', { head: ['now', 'mask:u32'], /** Of painted pages (placed.ts): what each colour gives to the bands. */ paint: 3, soils: SOILS * SoilRows.rows, glow: SOILS * GLOWS } as const);
+export const LandsRows = new Table('LANDS', { head: ['now', 'mask:u32'], /** Of painted pages (placed.ts): what each colour gives to the bands. */ paint: 3 } as const);
 /** Struct LandBody. */
 export const LandBodyRows = new Table('LAND', {
-  axes: 3, pole: ['x', 'y', 'z', 'radius'], noon: ['x', 'y', 'z', 'top'], measure: ['bottom', 'pixel', 'levels:u32', 'shade'], under: ['x', 'y', 'z', 'above'], texel: ['px'],
-  watts: SUNS, on: 3, cells: 3 * (DEEPEST + 1), heat: ROWS * COLUMNS * SOILS / 4,
+  axes: 3, pole: ['x', 'y', 'z', 'radius'], noon: ['x', 'y', 'z', 'top'], measure: ['bottom', 'pixel', 'levels:u32', 'shade'], under: ['x', 'y', 'z', 'above'], /** `surge`, `width`: the old light law of a made world (land/made.ts), 0: today's; `hot`: K at the middle of its lit side, where its own melt glows. */ texel: ['px', 'surge', 'width', 'hot'],
+  watts: SUNS, on: 3, cells: 3 * (DEEPEST + 1), /** Its own list of soils. */ soils: SOILS * SoilRows.rows, heat: ROWS * COLUMNS * SOILS / 4, glow: SOILS * GLOWS,
 } as const);
 /** Struct Head: a page's. */
 export const HeadRows = new Table('HEAD', { page: ['mid', 'names:u32', 'high', 'steep'], rest: 2, name: ['name:u32', 'i:u32', 'j:u32', 'since'] } as const);
-const GLOW_AT = LandsRows.float('glow'), SHARED = 4 * LandsRows.rows, HEAT_AT = LandBodyRows.float('heat'), BODY = 4 * LandBodyRows.rows, HEAD_FLOATS = 4 * HeadRows.rows;
+const SHARED = 4 * LandsRows.rows, HEAT_AT = LandBodyRows.float('heat'), GLOW_AT = LandBodyRows.float('glow'), BODY = 4 * LandBodyRows.rows, HEAD_FLOATS = 4 * HeadRows.rows;
 const HIGH = HeadRows.float('page', 'high'), STEEP = HeadRows.float('page', 'steep'), SINCE = HeadRows.float('name', 'since');
+/** The shade that dims a made world's soils (made.ts) is no substance of its own: it warms as the ground it lies in. */
+const warmAs = (name: Substance, list: readonly Substance[]): Substance => name === 'shade' ? list[0]! : name;
 const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! });
 const TILES = ['height', 'share', 'state', 'cover'] as const;
 const text = (n: PageName) => `${n.ball}/${n.face}/${n.level}/${n.i}/${n.j}`;
@@ -91,7 +95,7 @@ export interface LandOptions {
 interface Ground {
   sphere: Sphere; key: string; row: number; faces: number; sum: Float64Array;
   /** Of level ground, K: a value for every place and soil. */
-  heat: Float32Array | null; heatKey: string; f32: Float32Array<ArrayBuffer>;
+  heat: Float32Array | null; heatKey: string; glowKey: string; f32: Float32Array<ArrayBuffer>;
   /** Where it was looked at from in the frame before. */
   before: GroundView | null;
   /** The eye from its middle, a unit vector, and over the sphere, m. */
@@ -121,7 +125,7 @@ export class LandStore {
     /** Of the last picture: pages it read that were not all there, and by how many levels the ground was too coarse at worst. */
     late: 0, coarser: 0 };
   /** In flight, how much wider texels are than fits the store, so that the makers keep up: an even, slowly changing width in place of late patches. */
-  private hurry = 1; private fits = TEXEL_PX;
+  private hurry = 1; private fits = TEXEL_PX; /** `fits` was counted and has room; and it is the narrowest that does. */ private narrower = false; private found = false;
   data!: GPUBuffer; readonly heads: GPUBuffer; readonly sampler: GPUSampler;
   readonly tiles: Record<typeof TILES[number], GPUTexture>;
   readonly table: PageTable;
@@ -131,7 +135,6 @@ export class LandStore {
   keep: readonly PageName[] = [];
   private grounds: Ground[] = [];
   private readonly shared = new Float32Array(SHARED);
-  private glowKey = '';
   /** Of each page and all finer ones made on it, km: lowest and highest ground, steepest slope. */
   private readonly low: Float32Array; private readonly high: Float32Array; private readonly steep: Float32Array;
   /** Of each page: its middle (unit vector) and how far its corners are, km. */
@@ -184,7 +187,7 @@ export class LandStore {
       if (old) { old.sphere = sphere; return; }
       let row = 0;
       while (this.grounds.some(g => g.row === row)) row++;
-      this.grounds.push({ sphere, key: keys[n]!, row, faces: 0, sum: new Float64Array(listOf(sphere.land!).length), heat: null, heatKey: '', f32: new Float32Array(BODY), before: null });
+      this.grounds.push({ sphere, key: keys[n]!, row, faces: 0, sum: new Float64Array(listOf(sphere.land!).length), heat: null, heatKey: '', glowKey: '', f32: new Float32Array(BODY), before: null });
     });
     // Asked for by a sphere that is gone, whose row another may have now.
     this.queue = []; this.early = []; this.asked.clear(); this.failed.clear();
@@ -192,8 +195,8 @@ export class LandStore {
     if (this.data?.size !== size) {
       retire(this.device, this.data);
       this.data = this.device.createBuffer({ label: 'ground data', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-      this.version++; this.glowKey = '';
-      for (const g of this.grounds) g.heatKey = '';
+      this.version++;
+      for (const g of this.grounds) g.heatKey = g.glowKey = '';
     }
     this.changed = true;
     this.tell();
@@ -263,7 +266,7 @@ export class LandStore {
     this.changed = false;
     const pace = Math.exp(PACE * seconds);
     if (rest) {
-      this.hurry = 1; this.fits = this.widthAtRest(views, NOW * room);
+      this.hurry = 1; this.fits = this.widthAtRest(views, NOW * room, seconds === Infinity ? 2 + WIDER : 1);
       // After a cut at once; where the eye has come to rest at the same pace as in flight.
       this.texelPx = Math.min(Math.max(this.fits, this.texelPx / pace), this.texelPx * pace);
       if (this.texelPx !== this.fits) this.changed = true;
@@ -289,6 +292,7 @@ export class LandStore {
     Object.assign(this.made, { read, late, coarser });
     // More is read than fits, or there is room again: another width of texels, and one more picture.
     if (!rest) {
+      this.narrower = this.found = false;
       const before = this.texelPx, short = missing.some(r => r.when === 0);
       // While texels are wider for the makers' sake, few are read, which says nothing of what fits. Counted from the width that was read, not from
       // the one aimed for: that would widen again every frame until the first has caught up.
@@ -307,18 +311,28 @@ export class LandStore {
   private heightsOf(g: Ground): Heights { return wetGround(g.sphere.land!) ? { ...this.heights, drowned: DROWNED_KM } : this.heights; }
   private readonly heights: Heights;
   /**
-   * The narrowest texels of a fixed row of widths whose pages fit: the same whatever was drawn before. It goes on from the width it had, a step
-   * narrower or a few wider a picture, so a picture costs at most 1 + WIDER counts of each ground, and two once it stands.
+   * The narrowest texels of a fixed row of widths whose pages fit: the same whatever was drawn before. It goes on from the width it had, one
+   * count of each ground a picture, so that no picture is late for it: the width may only change slowly anyway. After a cut, a few at once.
    */
-  private widthAtRest(views: { g: Ground; views: GroundView[] }[], room: number): number {
+  private widthAtRest(views: { g: Ground; views: GroundView[] }[], room: number, counts: number): number {
     const fits = (step: number) => {
       let read = 0;
-      for (const { g, views: [view] } of views) read += choose(this.table, this.heightsOf(g), g.row, g.sphere.radiusM / 1e3, [view!], TEXEL_PX * 1.1 ** step, Infinity, finestLevel(g.sphere.radiusM)).length;
-      return read <= room;
+      // Only whether they fit is asked: a width far too narrow reads tens of thousands, and the count ends with the first one too many.
+      for (const { g, views: [view] } of views) { read += choose(this.table, this.heightsOf(g), g.row, g.sphere.radiusM / 1e3, [view!], TEXEL_PX * 1.1 ** step, Infinity, finestLevel(g.sphere.radiusM), room - read).length; if (read > room) return false; }
+      return true;
     };
-    let step = Math.max(0, Math.round(Math.log(this.fits / TEXEL_PX) / Math.log(1.1)));
-    if (fits(step)) { if (step > 0 && fits(step - 1)) { step--; this.changed = true; } }
-    else { let more = 0; do step++; while (++more < WIDER && !fits(step)); if (more === WIDER) this.changed = true; }
+    let step = Math.max(0, Math.round(Math.log(this.fits / TEXEL_PX) / Math.log(1.1))), more = true;
+    // Each page that comes may change which are read by a few. The width found stands until the last one is here, and is counted again then.
+    if (this.found && (this.given || this.queue.length || this.early.length)) return TEXEL_PX * 1.1 ** step;
+    for (let k = 0; k < counts && more; k++) {
+      // This width is known to fit: does the next narrower one? If not, this is it.
+      if (this.narrower) { if (step > 0 && fits(step - 1)) step--; else more = this.narrower = false; }
+      else if (fits(step)) this.narrower = true;
+      else step++;
+    }
+    this.found = !more;
+    // Another picture goes on from here.
+    if (more) this.changed = true;
     return TEXEL_PX * 1.1 ** step;
   }
   private job(name: PageName): PageJob | undefined {
@@ -327,7 +341,8 @@ export class LandStore {
   }
   private next(): void {
     if (this.options.make) return;
-    const count = this.options.makers ?? Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3));
+    // A landform solves its own ground first, once in each worker. A world of planet-geology takes a core of its own in each worker, some hundreds of MB and up to a minute.
+    const heavy = this.grounds.some(g => g.sphere.land!.made && (geologyOf(g.sphere.land!.made) || siteOf(g.sphere.land!.made))), count = this.options.makers ?? (heavy ? 1 : Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3)));
     while (this.queue.length) {
       let w = this.makers.find(x => x.given === 0) ?? this.makers.find(x => x.given < AHEAD);
       if (this.makers.length < count && w?.given !== 0) this.makers.push(w = { maker: (this.options.maker ?? workerMaker)(), given: 0 });
@@ -382,6 +397,7 @@ export class LandStore {
     const at = [slot % SIDE * STORE, Math.floor(slot / SIDE) % SIDE * STORE, Math.floor(slot / PER_LAYER)] as const, q = this.device.queue;
     const texels = { height: halves(page.height), share: page.share, state: page.state, cover: page.cover };
     for (const tile of TILES) q.writeTexture({ texture: this.tiles[tile], origin: at }, texels[tile] as Uint8Array<ArrayBuffer>, { bytesPerRow: STORE * 4 }, [STORE, STORE]);
+    holdPage(g.sphere.land!, g.sphere.radiusM, name, page);
     const { low, high } = boundsKm(page), o = slot * HEAD_FLOATS, patch = patchOf(g.sphere.radiusM / 1e3, name.face, name.level, name.i, name.j);
     this.mid.set(patch.mid, 3 * slot); this.reach[slot] = patch.reach;
     this.low[slot] = low; this.high[slot] = high + 1e-6 * Math.abs(high); this.steep[slot] = page.steepest;
@@ -419,7 +435,7 @@ export class LandStore {
     const g = this.of(id);
     if (!g || g.faces < 6) return null;
     const all = g.sum.reduce((a, b) => a + b, 0);
-    return [0, 1, 2].map(c => listOf(g.sphere.land!).reduce((a, name, n) => a + g.sum[n]! / all * inBand(bands, c, um => reflectance(name, um)), 0)) as V3;
+    return [0, 1, 2].map(c => brightOf(g.sphere.land!) * listOf(g.sphere.land!).reduce((a, name, n) => a + g.sum[n]! / all * inBand(bands, c, um => reflectance(name, um)), 0)) as V3;
   }
 
   /** What a whole sphere sends out by its heat at every place, its soils mixed as on all of it; `name` says when it is another. */
@@ -427,7 +443,7 @@ export class LandStore {
     const g = this.of(id), heat = g?.heat;
     if (!g || g.faces < 6 || !heat) return null;
     const all = g.sum.reduce((a, b) => a + b, 0), rows = listOf(g.sphere.land!), share = rows.map((_, n) => Math.round(g.sum[n]! / all * 50) / 50);
-    return { name: g.heatKey + share, map: () => glowMap(heat, rows.map((n, k) => ({ share: share[k]!, sent: um => reflectance(n, um) })), bands) };
+    return { name: g.heatKey + share, map: () => glowMap(heat, rows.map((n, k) => ({ share: share[k]!, sent: um => reflectance(warmAs(n, rows), um) })), bands) };
   }
 
   /** Before the frame's spheres are laid out: which grounds are there is known after it. */
@@ -437,27 +453,9 @@ export class LandStore {
     if (!this.grounds.length) return;
     const suns = f.sourceRow.map(r => f.order[r]!), d = this.shared;
     LandsRows.writeSome({ head: { now: this.table.now, mask: this.table.entries.length - 1 } }, d);
-    // Living ground has two rows more, after the dry world's.
-    const list = this.grounds.map(g => listOf(g.sphere.land!)).reduce((a, b) => b.length > a.length ? b : a, DRY as ReturnType<typeof listOf>);
-    list.forEach((name, n) => {
-      const [r, green, b] = [0, 1, 2].map(c => inBand(bands, c, um => reflectance(name, um))) as [number, number, number], row = LandsRows.at.soils + n * SoilRows.rows;
-      SoilRows.writeSome({ sent: { r, g: green, b, inertia: SUBSTANCES[name].rock ? ROCK : LOOSE } }, d, row);
-      d.set(suns.slice(0, SUNS).map(x => 1 - sentBack(name, x.temperatureK)), 4 * row + SoilRows.float('takes'));
-    });
     PAINT_UM.forEach((_, k) => d.set([0, 1, 2].map(c => inBand(bands, c, um => paintIn(um)[k]!)), 4 * (LandsRows.at.paint + k)));
-    const colours = JSON.stringify(bands) + (list.length > DRY.length ? list.length : ''), fresh = this.glowKey !== colours;
-    if (fresh) {
-      this.glowKey = colours;
-      list.forEach((name, n) => { for (let k = 0; k < GLOWS; k++) {
-        const T = COLDEST * (HOTTEST / COLDEST) ** (k / (GLOWS - 1)), o = GLOW_AT + 4 * (n * GLOWS + k);
-        // The share sent out goes with each wavelength's own light, and only then is the mean of the band taken.
-        for (let c = 0; c < 3; c++) d[o + c] = Math.max(-80, Math.log(bands.channels[c]!.reduce((a, [um, w]) => a + w * (1 - reflectance(name, um / (1 + bands.z))) * radiance(T, um, bands.z), 0)));
-        d[o + 3] = 1 - sentBack(name, T);
-      } });
-    }
-    // The large tables only when they are new.
-    this.device.queue.writeBuffer(this.data, 0, d, 0, fresh ? SHARED : GLOW_AT);
-    for (const g of this.grounds) this.body(g, scene, camera, frames, f, suns, pixelAngle);
+    this.device.queue.writeBuffer(this.data, 0, d);
+    for (const g of this.grounds) this.body(g, scene, camera, frames, f, bands, suns, pixelAngle);
   }
   /** The ground the eye is lowest over, and the eye from that world's middle: where a grain could be seen. */
   get under(): { sphere: Sphere; row: number; n: V3; highM: number } | null {
@@ -465,7 +463,7 @@ export class LandStore {
     return g?.eye ? { sphere: g.sphere, row: g.row, ...g.eye } : null;
   }
 
-  private body(g: Ground, scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, suns: Sphere[], pixelAngle: number): void {
+  private body(g: Ground, scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, suns: Sphere[], pixelAngle: number): void {
     const s = g.sphere, d = g.f32, ground = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${s.id}`)!.ground, on = (v: V3) => unit(convertVector(v, scene.frame, ground) as V3);
     viewAxes(camera, frames, ground).forEach((a, k) => d.set([...a, 0], LandBodyRows.float('axes') + 4 * k));
     const day = f.days.find(x => x.sphere === s)!.day, k = ground.unitPc / PC_PER_KM, eye = convert(cameraPlace(camera, frames), ground).offset.map(x => x * k) as V3, far = Math.hypot(...eye);
@@ -474,19 +472,30 @@ export class LandStore {
     LandBodyRows.writeSome({
       pole: { ...xyz(on(day.pole)), radius: s.radiusM / 1e3 }, noon: { ...xyz(on(day.noon)), top: TOP_M / 1e3 },
       measure: { bottom: BOTTOM_M / 1e3, pixel: pixelAngle, levels: Math.min(finestLevel(s.radiusM), Math.max(0, this.made.deepest)), shade: shadeS(s) },
-      under: { ...xyz(n), above: far - s.radiusM / 1e3 }, texel: { px: this.texelPx },
+      under: { ...xyz(n), above: far - s.radiusM / 1e3 }, texel: { px: this.texelPx, ...lawOf(s.land!) },
     }, d);
     const green = SourceRows.float('flux', 'g'), watts = LandBodyRows.float('watts');
-    suns.slice(0, SUNS).forEach((x, q) => { d[watts + 4 * q] = STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[q * SOURCE_FLOATS + green]!, 1e-30); });
+    suns.slice(0, SUNS).forEach((x, q) => { d[watts + 4 * q] = x.albedo !== undefined ? 0 : STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[q * SOURCE_FLOATS + green]!, 1e-30); });
     cellsOf(n, d.subarray(LandBodyRows.float('on'), HEAT_AT));
+    // Its soils: what they send back and take in, and, when the bands are new, what they send out at every heat.
+    const list = listOf(s.land!), much = brightOf(s.land!);
+    list.forEach((name, n) => {
+      const [r, green_, b] = [0, 1, 2].map(c => much * inBand(bands, c, um => reflectance(name, um))) as [number, number, number], row = LandBodyRows.at.soils + n * SoilRows.rows;
+      SoilRows.writeSome({ sent: { r, g: green_, b, inertia: SUBSTANCES[warmAs(name, list)].rock ? ROCK : LOOSE } }, d, row);
+      d.set(suns.slice(0, SUNS).map(x => x.albedo === undefined ? 1 - sentBack(warmAs(name, list), x.temperatureK) : 0), 4 * row + SoilRows.float('takes'));
+    });
+    const colours = JSON.stringify(bands), fresh = g.glowKey !== colours;
+    if (fresh) { g.glowKey = colours; list.forEach((name, n) => d.set(glowOf(warmAs(name, list), bands, colours), GLOW_AT + 4 * n * GLOWS));
+      // Its melt and crust glow as black bodies do, by the last row.
+      if (lawOf(s.land!).hot !== 0) d.set(glowOf('shade', bands, colours), GLOW_AT + 4 * (SOILS - 1) * GLOWS); }
     // Heat moves with the suns' heights and distances only: the columns count from the first one.
-    const planet = s.land!.planet, key = heatKey(day, suns, planet), warmed = key !== g.heatKey;
+    const stars = suns.filter(x => x.albedo === undefined), key = heatKey(day, stars, s.land!), warmed = key !== g.heatKey;
     if (warmed) {
       g.heatKey = key;
-      const heat = g.heat = HEATS.get(key, () => heatOf(day, suns, planet)), kinds = listOf(s.land!).length;
+      const heat = g.heat = HEATS.get(key, () => heatOf(day, stars, s.land!)), kinds = listOf(s.land!).length;
       for (let at = 0; at < ROWS * COLUMNS; at++) for (let n = 0; n < kinds; n++) d[HEAT_AT + at * SOILS + n] = heat[at * kinds + n]!;
     }
-    this.device.queue.writeBuffer(this.data, 4 * (SHARED + g.row * BODY), d, 0, warmed ? BODY : HEAT_AT);
+    this.device.queue.writeBuffer(this.data, 4 * (SHARED + g.row * BODY), d, 0, fresh ? BODY : warmed ? GLOW_AT : HEAT_AT);
   }
 
   destroy(): void {
@@ -496,12 +505,30 @@ export class LandStore {
   }
 }
 
+/** What a soil sends out from COLDEST to HOTTEST: log of its light in the bands, and its share of a black body's whole heat. The same for every ground: the last lists are kept. */
+const GLOWN = new Map<string, Float32Array>();
+function glowOf(name: Substance, bands: Bands, colours: string): Float32Array {
+  const key = name + colours, old = GLOWN.get(key);
+  if (old) return old;
+  const out = new Float32Array(4 * GLOWS);
+  for (let k = 0; k < GLOWS; k++) {
+    const T = COLDEST * (HOTTEST / COLDEST) ** (k / (GLOWS - 1));
+    // The share sent out goes with each wavelength's own light, and only then is the mean of the band taken.
+    for (let c = 0; c < 3; c++) out[4 * k + c] = Math.max(-80, Math.log(bands.channels[c]!.reduce((a, [um, w]) => a + w * (1 - reflectance(name, um / (1 + bands.z))) * radiance(T, um, bands.z), 0)));
+    out[4 * k + 3] = 1 - sentBack(name, T);
+  }
+  if (GLOWN.size > 64) GLOWN.clear();
+  GLOWN.set(key, out);
+  return out;
+}
+
 // The heat of every soil under these suns: the same for all dry grounds that have them, and one for each living planet, whose air decides.
 const HEATS = new Kept<Float32Array>(), SENDS = new Map<string, Float64Array>();
-const heatKey = (day: Day, suns: readonly Sphere[], planet?: Planet) => JSON.stringify([day.suns, day.spin, suns.map(x => x.temperatureK), ...planet ? [planet] : []]);
-function* heatOf(day: Day, suns: readonly Sphere[], planet?: Planet): Generator<void, Float32Array> {
+const heatKey = (day: Day, suns: readonly Sphere[], { planet, made }: Pick<Land, 'planet' | 'made'>) => JSON.stringify([day.suns, day.spin, suns.map(x => x.temperatureK), ...planet ? [planet] : [], ...made ? [made] : []]);
+function* heatOf(day: Day, suns: readonly Sphere[], { planet, made }: Pick<Land, 'planet' | 'made'>): Generator<void, Float32Array> {
   const soils: Soil[] = [];
-  for (const name of listOf({ planet })) {
+  const list = listOf({ planet, made });
+  for (const name of list.map(n => warmAs(n, list))) {
     const emits = (T: number) => 1 - sentBack(name, T);
     let sends = SENDS.get(name);
     if (!sends) { SENDS.set(name, sends = sendsOf(emits)); yield; }
@@ -511,7 +538,7 @@ function* heatOf(day: Day, suns: readonly Sphere[], planet?: Planet): Generator<
   return yield* groundHeatSteps(day.suns, day.spin, soils);
 }
 /** Ahead of the first picture of a ground, in slices. */
-export const heatSoon = (day: Day, suns: readonly Sphere[], planet?: Planet) => HEATS.soon(heatKey(day, suns, planet), () => heatOf(day, suns, planet));
+export const heatSoon = (day: Day, suns: readonly Sphere[], land: Pick<Land, 'planet' | 'made'>) => HEATS.soon(heatKey(day, suns, land), () => heatOf(day, suns, land));
 
 /** Mean over a channel's wavelengths, where the ground is: before the shift to the red. */
 const inBand = (b: Bands, c: number, f: (um: number) => number) => {

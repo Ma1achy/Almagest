@@ -32,7 +32,7 @@ it('keeps the light and the places of the associations on both maps', () => {
 });
 
 it('stands the groups of young stars at their own heights, and together in the layer', () => {
-  const { structureCtx: ctx } = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params), rows = ctx!.young!, stars = ctx!.youngStars!, stand = ctx!.youngStand!;
+  const { structureCtx: ctx } = generateProceduralSplats({ ...SCENARIO_BY_ID.get('milky_way')!.params, generator: 'measured' }), rows = ctx!.young!, stars = ctx!.youngStars!, stand = ctx!.youngStand!;
   const height = youngHeight(ctx!), n = rows.length / 5, sum = [0, 0, 0], near = [0, 0], far = [0, 0];
   for (let i = 0; i < n; i++) {
     const x = rows[5 * i]!, y = rows[5 * i + 1]!, r = Math.hypot(x, y), z = stand[2 * i]!;

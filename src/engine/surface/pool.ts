@@ -2,7 +2,8 @@
  * The one buffer that every kind's rows, pieces and made meshes lie in. A copy is kept here, so that it can grow, and be made again after the device was
  * lost, without asking anybody. Sizes are in words of 32 bits.
  */
-export const POOL_MOST_WORDS = 32 * 2 ** 18;   // 32 MB
+/** As much as every graphics card binds at once. It grows only as things ask. */
+export const POOL_MOST_WORDS = 32 * 2 ** 20;   // 128 MB
 const FIRST_WORDS = 2 ** 18, GAP = 4096;
 
 /** Free places by first fit. */

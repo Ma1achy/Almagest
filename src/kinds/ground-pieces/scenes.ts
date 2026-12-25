@@ -7,7 +7,7 @@ import { lumpOf, patch, type Lump, type Patch } from './index';
 function square(n: number, maker: Maker, l: number, wide: number) {
   const w = piecesIn(maker, l, [-wide / 2, -wide / 2, wide / 2, wide / 2]), f = new Float32Array(w.buffer), a = aboutPlace(maker), sizes = new Map<number, Lump[]>();
   for (let o = 0; o < w.length; o += PIECE) { const size = Math.floor(w[o + 13]! % 48 / 12); sizes.set(size, [...sizes.get(size) ?? [], lumpOf(maker, w, f, o, [f[o]!, f[o + 1]!, f[o + 2]!] as V3)]); }
-  return [...sizes].map(([size, all], i) => patch(n + i, onSite(n + i, [0, 0, 0], 0).place, { maker, size, widthM: 8 * 0.5 ** l, seenM: 3600 * 0.5 ** l, dust: [...a.dustSent, a.dust] }, [all])!);
+  return [...sizes].map(([size, all], i) => patch(n + i, onSite(n + i, [0, 0, 0], 0).place, { maker, size, shape: -1, widthM: 8 * 0.5 ** l, seenM: 3600 * 0.5 ** l, dust: [...a.dustSent, a.dust] }, [all])!);
 }
 export const scenes: readonly KindScene<Patch, Lump>[] = [
   // The camera and the sun of the old picture. In the engine the place itself is wanted for it (tools/kinds/site.ts, `site`).

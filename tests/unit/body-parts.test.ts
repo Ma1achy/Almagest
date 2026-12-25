@@ -12,7 +12,7 @@ const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0
 describe('optional parts of the body trace', () => {
   it('leave no mark when there are none: the text is that of before there were places', () => {
     // It changes when the trace itself is edited, and then only.
-    expect(hash(bodyTraceCode())).toBe('173271e5d4816fae');
+    expect(hash(bodyTraceCode())).toBe('1532c79f7494f5d4');
     for (const code of Object.values(mixes())) expect(code).not.toContain('#place');
   });
   it('stand in one written order, however they are asked', () => {

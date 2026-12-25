@@ -15,7 +15,7 @@ import kindWgsl from '../../../shaders/photometric/body/hole/kind.wgsl?raw';
 import lensWgsl from '../../../shaders/photometric/lens/paths.wgsl?raw';
 import skyWgsl from '../../../shaders/photometric/lens/sky.wgsl?raw';
 import lookWgsl from '../../../shaders/photometric/body/hole/look.wgsl?raw';
-import type { Bands, BodyFrame } from '../frame';
+import { LEAST_DISC_PX, type Bands, type BodyFrame } from '../frame';
 import type { V3 } from '../light';
 import type { PartLayer, StarBend, TracePart } from '../parts';
 import { radiance } from '../planck';
@@ -128,6 +128,8 @@ export class HoleLayer implements PartLayer {
   /** What encode() is to do for this picture. `rows` 0: the layer is still right. */
   private jobs: { slices: number[]; rows: number; width: number; view: Float32Array<ArrayBuffer> } | null = null;
 
+  /** Which sphere of the frame last written has its disc in the picture; -1: none, or it is still being made. */
+  row = -1;
   constructor(private readonly device: GPUDevice, private readonly ready: () => void) {
     const S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, buf = (label: string, size: number, usage = S) => device.createBuffer({ label, size, usage });
     this.head = buf('hole', 16 * HoleRows.rows, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST); this.ages = buf('hole slice ages', 4 * SLICES); this.heats = buf('hole heats', 16 * HEATS); this.table = buf('hole paths', 16 * PATHS * PATHS); this.swept = buf('hole path lengths', 4 * PATHS);
@@ -201,7 +203,7 @@ export class HoleLayer implements PartLayer {
   }
 
   write(f: BodyFrame, bands: Bands, scene: BodyScene): boolean {
-    this.jobs = null; this.starBend = null;
+    this.jobs = null; this.starBend = null; this.row = -1;
     const q = this.device.queue, row = f.order.findIndex(s => s.hole), hole = f.order[row]?.hole, out = new Float32Array(4 * HoleRows.rows), none = () => { q.writeBuffer(this.head, 0, out); if (this.asking) { this.asking = false; this.sky?.ask('hole', [], 0); } return false; };
     if (!hole) return none();
     this.ask();
@@ -213,7 +215,8 @@ export class HoleLayer implements PartLayer {
     if (r0 !== this.tableOf) { this.tableOf = r0; const p = paths(r0, PATHS, PATHS / 2); this.rays = new RayTable(Float32Array.from(p.all), r0); q.writeBuffer(this.table, 0, p.table as Float32Array<ArrayBuffer>); q.writeBuffer(this.swept, 0, p.all as Float32Array<ArrayBuffer>); }
     this.starBend = starsMoved(centre, r, this.rays!, f);
     // Smaller than this it is a point with the disc's far light. The table of paths does not hold for an eye as near the horizon as 3.
-    if (!w || reachRg(disc) / r * f.focal < 2) return none();
+    if (!w || reachRg(disc) / r * f.focal < LEAST_DISC_PX) return none();
+    this.row = row;
     this.room();
     const bandKey = JSON.stringify(bands);
     if (bandKey !== this.bandsOf) { this.bandsOf = bandKey; q.writeBuffer(this.heats, 0, planckRows(bands)); }

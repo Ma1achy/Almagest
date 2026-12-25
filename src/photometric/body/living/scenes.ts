@@ -4,6 +4,7 @@ import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../m
 import { sceneFrame } from '../../scene/frames';
 import { AU_M, SUN_RADIUS_M, twoSuns, type BodyScene, type Sphere } from '../scene';
 import type { V3 } from '../light';
+import { LAND_VIEWS, landScene } from '../land/views';
 import { airOf, landOf, WORLDS, type Planet, type WorldName } from './record';
 
 /** The sphere of a planet: its ground and air follow from the record. */
@@ -25,9 +26,10 @@ export function livingScene(name: WorldName, change: Partial<Planet> = {}): Body
 }
 
 /** Star systems that the scene list holds, by the id of their frame; what a link or a picture names comes back by it. */
+/** The made worlds (land/views.ts) are in no list until their picture holds beside the old one: they open by their ids (systemOf). */
 export const SYSTEMS: readonly { id: string; name: string; make: () => BodyScene }[] = [
   { id: 'two-suns', name: 'Two suns', make: twoSuns },
   { id: 'wet-world', name: 'Wet world', make: () => livingScene('wet') }, { id: 'dry-world', name: 'Dry world', make: () => livingScene('dry') },
   { id: 'thick-world', name: 'Thick air', make: () => livingScene('thick') }, { id: 'giant-world', name: 'Ringed giant', make: () => livingScene('giant') },
 ];
-export const systemOf = (id: unknown): BodyScene | null => SYSTEMS.find(s => s.id === id)?.make() ?? null;
+export const systemOf = (id: unknown): BodyScene | null => SYSTEMS.find(s => s.id === id)?.make() ?? (v => v ? landScene(v) : null)(LAND_VIEWS.find(v => v.id === id));

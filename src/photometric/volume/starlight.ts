@@ -119,8 +119,8 @@ export function mappedStars(ctx: GalaxyStructureContext): MappedStars[] {
   return hii && all > 0 && hii.mass > 0 ? hii.clusters.map(c => ({ logAge: 6 + Math.log10(1 + c.ageMyr), logZ: c.logZ, light1e6LsunR: all * c.massMsun / hii.mass })) : [];
 }
 /** `mapped`: by galaxy. They light the dust like the stars of compact regions whose own surroundings take nothing: region_froxel moves that part. */
-/** `accepted`: where each galaxy of the accepted look stands, whose disc is split by radius and not by age, as stellar-spectra.wgsl does. */
-export function starlightBudget(splats: Float32Array, count: number, galaxies: number, mapped: readonly MappedStars[][] = [], accepted: readonly (VtPlace | null)[] = []): StarlightBudget {
+/** `accepted`: where each galaxy of the accepted look stands, whose disc is split by radius and not by age, and so are its young stars unless their groups are `placed`, as stellar-spectra.wgsl does. */
+export function starlightBudget(splats: Float32Array, count: number, galaxies: number, mapped: readonly MappedStars[][] = [], accepted: readonly (VtPlace & { placed?: boolean } | null)[] = []): StarlightBudget {
   const ages = sed.grids.log10_age_yr, zs = sed.grids.log10_z_solar, lam = sed.scrubber.wavelength_um as number[];
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
   // Light by galaxy, population (8: compact regions) and node of the spectral table.
@@ -147,7 +147,7 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
     if (pop < 0) continue;
     const spec = words[o + Word.spec01]!, [ia, fa] = axis(ages, half(spec & 0xffff)), [iz, fz] = axis(zs, half(spec >>> 16));
     const s = Math.min(seed >>> 24, galaxies - 1), at = accepted[s];
-    if (!at || pop === 5) pop = youngClass(pop, id, half(spec & 0xffff));
+    if (!at || at.placed && pop === 5) pop = youngClass(pop, id, half(spec & 0xffff));
     const lr = amp > 20 ? amp : Math.log1p(Math.exp(amp));
     const g = light[s]!;
     if (pop === 8) compact.push({ i, ia, fa, iz, fz, lr });
@@ -156,10 +156,10 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
       t[a]! += l * (1 - fa) * (1 - fz); t[a + 1]! += l * fa * (1 - fz);
       t[b]! += l * (1 - fa) * fz; t[b + 1]! += l * fa * fz;
     };
-    if (at && pop === 3) {
+    if (at && (pop === 3 || pop === 5 && !at.placed)) {
       const d = [0, 1, 2].map(k => splats[o + k]! - at.centre[k]!), along = (k: number) => at.rotation[3 * k]! * d[0]! + at.rotation[3 * k + 1]! * d[1]! + at.rotation[3 * k + 2]! * d[2]!;
       const inner = 1 - smoothstep01(.33, .73, Math.hypot(along(0), along(1)) / at.scale);
-      add(pop, (1 - inner) * lr); add(6, inner * lr);
+      add(pop, (1 - inner) * lr); add(pop === 3 ? 6 : 7, inner * lr);
     } else add(pop, lr);
   }
   mapped.slice(0, galaxies).forEach((stars, s) => {

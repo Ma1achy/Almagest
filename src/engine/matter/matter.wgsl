@@ -144,3 +144,12 @@ fn matter_over(under: Matter, top: Matter, w: f32) -> Matter {
   o.lamp = vec2f(select(under.lamp.x, top.lamp.x, w * top.lamp.y > (1.0 - w) * under.lamp.y), mix(under.lamp.y, top.lamp.y, w));
   return o;
 }
+
+// Light in living things, beside their Matter: zero, and then the light laws are as ever, unless a kind's K_matter writes it, at every point again. For skins, webs, hair and living light whose colours a maker gave.
+struct TissueLight {
+  soft: vec3f,      // light that has wandered in a skin forgets its small slopes: how far, for each channel, 0 to 1
+  front: f32,       // mirrored straight on by its clear surface; 0: by its substances' index
+  plain: vec3f,     // the slope it then leaves by, on the item's axes
+  strand: vec3f,    // a hair: the way it runs, on the item's axes
+}
+var<private> tissue: TissueLight;

@@ -51,11 +51,15 @@ const colour = (b: Body): Table => REFLECT[b.make === 'giant' ? b.warmth < 170 ?
 /** Of all of a sun's light; between .3 and 3 um, weighted roughly as sunlight. */
 const bond = (t: Table) => { const w = [[.35, .1], [.45, .18], [.55, .18], [.65, .15], [.8, .18], [1.1, .12], [1.6, .06], [2.2, .03]] as const; return w.reduce((a, [um, k]) => a + k * sentAt(t, um), 0); };
 
+/** Under this pressure no wind moves dust: soil beaten to flour by small hits, as on the Moon. Over it sand and dust drift, and mud once dried and cracked, as on Mars. */
+const AIRLESS_PA = 50;
+/** Whether every dry world has the old ground close by (land/strewn.ts). Off until a landing on it was drawn beside the old pictures and its cost on a graphics card is known. */
+const STREWN_LANDINGS: boolean = false;
 /** Kept for as long as the body's record is: the pages of a ground go by the land's own object. */
 const lands = new WeakMap<Body, Land>(), airs = new WeakMap<Body, Air>();
 function landOf(s: StarSystem, b: Body): Land {
   let l = lands.get(b);
-  if (!l) lands.set(b, l = { seed: 1 + Math.floor(new Chance(s.spec.seed >>> 0, [...b.id].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) >>> 0, 7)).u(0) * 65535), gravity: Number(gravity(b).toPrecision(4)), oldestGyr: Math.min(3.9, Math.max(.1, .9 * s.spec.age)) });
+  if (!l) lands.set(b, l = { seed: 1 + Math.floor(new Chance(s.spec.seed >>> 0, [...b.id].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) >>> 0, 7)).u(0) * 65535), gravity: Number(gravity(b).toPrecision(4)), oldestGyr: Math.min(3.9, Math.max(.1, .9 * s.spec.age)), ...STREWN_LANDINGS ? { strewn: b.air > AIRLESS_PA ? 'mars' as const : 'moon' as const } : {} });
   return l;
 }
 /** Thin air of carbon dioxide with dust; thicker, of nitrogen, with little. Beyond two bars the tables do not hold and none is drawn. */
@@ -68,11 +72,13 @@ function airOf(b: Body): Air | undefined {
 }
 
 /** The ball one is at as a living planet (living/record.ts): seas that are liquid, ground under thick air, and balls of gas. Others stay as they are. */
+/** The living planet's record of a body, as the engine draws it. */
+export const livingPlanet = (s: StarSystem, b: Body): Planet => fromBody({ ...b, still: b.locked && s.bodies.some(x => x.id === b.about && x.temperature > 0) }, landOf(s, b).seed, s.spec.age);
 const planets = new WeakMap<Body, { planet: Planet; land?: Land; air?: Air } | null>();
 function lives(s: StarSystem, b: Body): { planet: Planet; land?: Land; air?: Air } | null {
   let p = planets.get(b);
   if (p === undefined) {
-    const planet = fromBody({ ...b, still: b.locked && s.bodies.some(x => x.id === b.about && x.temperature > 0) }, landOf(s, b).seed, s.spec.age), land = livingLand(planet), air = livingAir(planet);
+    const planet = livingPlanet(s, b), land = livingLand(planet), air = livingAir(planet);
     planets.set(b, p = planet.giant || b.make === 'sea' && wet(planet) || b.make === 'rock' && b.air > 2e4 && b.air < 1e6 ? { planet, ...(land ? { land } : {}), ...(air ? { air } : {}) } : null);
   }
   return p;

@@ -29,7 +29,7 @@ describe.each(kinds.map(k => [k.id, k] as const))('%s', (id, k) => {
     for (const g of item.groups) { by.set(g.mesh ?? 0, [...by.get(g.mesh ?? 0) ?? [], ...item.pieces!.slice(first, first + g.count)]); first += g.count; }
     return [...by].filter(([m]) => { const use = m ? k.levels[level]!.more![m - 1]! : k.levels[level]!; return use.corners || use.needs?.job; }).map(([m, pieces]) => [m, { ...item, pieces, groups: undefined }]);
   };
-  const scenes = SCENES[id] ?? [], items = scenes.flatMap(s => s.items);
+  const scenes = (SCENES[id] ?? []).filter(s => !s.heavy), items = scenes.flatMap(s => s.items);
   if (!slow) it('has scenes', () => expect(items.length).toBeGreaterThan(0));
 
   if (!slow) it('writes a whole row, the same twice', () => {
@@ -83,14 +83,14 @@ describe.each(kinds.map(k => [k.id, k] as const))('%s', (id, k) => {
     for (const [name, job] of Object.entries(k.jobs ?? {}).filter(([n]) => mine(n))) for (const { data } of items.slice(0, 2)) {
       const of = job.of?.(data) ?? data, a = job.run(structuredClone(of)), b = job.run(of);
       expect(a.words.length === b.words.length && a.words.every((x, i) => x === b.words[i]) && a.index.every((x, i) => x === b.index[i]), name).toBe(true);
-      expect(a.index.length % 3).toBe(0); expect(a.index.length).toBeGreaterThan(0);
+      const drawn = a.index.length || a.corners || 0; expect(drawn % 3).toBe(0); expect(drawn).toBeGreaterThan(0);
     }
   }, 300_000);
 
   if (k.place && !slow) it('places the same things in any order of cells', () => {
     const settings = Object.fromEntries(Object.entries((k.settings ?? {}) as SettingsSpec).map(([n, s]) => [n, s.default])), cells: Cell[] = k.place!.layers.flatMap((l: { cellM: number }, layer: number) => Array.from({ length: 6 }, (_, i): Cell => { const level = cellLevel(6e6, l.cellM), n = 2 ** level; return { frame: 'a/ground', level, at: [i, Math.floor(.3 * n) + i, Math.floor(.7 * n) - i], layer }; }));
     const all = (list: Cell[]) => new Map(list.map(c => {
-      const ctx: PlaceContext<any> = { seed: 3, settings, body: { id: 'a', radiusM: 6e6, gravity: 9.8 }, fields: newFields().seal(), chance: (n, q) => randF32(c.at[0] * 7 + c.at[1], c.at[2], n, q) };
+      const ctx: PlaceContext<any> = { seed: 3, settings, body: { id: 'a', radiusM: 6e6, gravity: 9.8 }, fields: newFields().seal(), chance: (n, q) => randF32(c.at[0] * 7 + c.at[1], c.at[2], n, q), chanceIn: o => (n, q) => randF32(o.at[0] * 7 + o.at[1], o.at[2], n, q) };
       return [cellKey(c), plain([...k.place!.items(ctx, c)])];
     }));
     const a = all(cells), b = all([...cells].reverse()); for (const [c, x] of a) expect(b.get(c)).toBe(x);

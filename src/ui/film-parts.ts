@@ -15,7 +15,10 @@ import { choices, films } from './device-picker';
 
 const names = new Map<string, string>(Object.entries(films).map(([name, id]) => [id, name]));
 for (const d of [...library, ...imaxFilms]) if ('film' in d) names.set(d.film, d.name);
+const plain = (name: string) => name.replace(/ \(estimated\)$/, '');
 export const deviceName = (id: FilmId) => names.get(id) ?? filmName(id);
+/** Was the film's own data measured, or read off charts and guesses? */
+export const estimated = (id: FilmId) => deviceName(id).endsWith('(estimated)');
 const current = (s: RendererSession) => s.obs.filmDevice as FilmId;
 export const onFilm = (s: RendererSession) => !!s.obs.filmDevice && s.obs.filmDevice !== 'telescope';
 
@@ -46,10 +49,12 @@ export function parts(s: RendererSession, slot: Slot): Part[] {
 export const partName = (s: RendererSession, slot: Slot) => item(slot, rigOf(current(s))[slot]).name;
 export const prepare = (id: FilmId) => { void prepareFilmStock(id); };
 
-export const deviceInUse = (s: RendererSession) => currentGraph(s.obs).device.name;
+export const deviceInUse = (s: RendererSession) => plain(currentGraph(s.obs).device.name);
 export function devices(s: RendererSession): { device: Device; name: string; group: 'Looks' | 'Telescopes' | 'Film' | 'Other'; inUse: boolean }[] {
   const now = currentGraph(s.obs).device;
-  return choices(s.obs.surveyPreset, now).map(d => ({ device: d, name: 'film' in d ? deviceName(d.film) : d.name,
+  // Every film once, by its own name. The body, the lens and the print have rows of their own; the one in use stands for its film.
+  const seen = new Set<string>(), stock = (d: Device) => 'film' in d ? rigOf(d.film).stock : '', mine = stock(now);
+  return choices(s.obs.surveyPreset, now).filter(d => { const k = stock(d); if (!k) return true; if (seen.has(k) || k === mine && !('film' in d && 'film' in now && d.film === now.film)) return false; seen.add(k); return true; }).map(d => ({ device: d, name: 'film' in d ? item('stock', rigOf(d.film).stock).name : d.name,
     group: 'film' in d ? 'Film' as const : d.ideal || d.press ? 'Looks' as const : d.survey.startsWith('custom') || d.view ? 'Other' as const : 'Telescopes' as const,
     inUse: d.name === now.name || ('film' in d && 'film' in now && d.film === now.film) }));
 }
@@ -72,7 +77,7 @@ export function steps(s: RendererSession): Step[] {
     Display: release ? 'Standard range' : f ? 'Film reader' : lookFor(o)?.name ?? (o.tonemapMode === 'cinematic_asinh' ? 'Cinematic' : o.tonemapMode?.replace(/_/g, ' ') ?? (hw.presetId === 'ideal_space' ? 'Ideal' : 'Lupton')),
   };
   return g.nodes.map(p => ({ id: p.id, tap: p.tap, text: text[p.id], past: p.id === 'Propagation' && !!o.directRadiance, controls: p.controls as string[],
-    facts: [...(p.id === 'Medium' && f ? [['Speed', 'ISO ' + f.stock.params.iso] as [string, string]] : []), ...(release && p.presentation ? p.presentation.map(x => [x.name, ''] as [string, string]) : [])] }));
+    facts: [...(p.id === 'Medium' && f ? [['Speed', 'ISO ' + f.stock.params.iso] as [string, string], ['Data', estimated(o.filmDevice as FilmId) ? 'Estimated' : 'Measured'] as [string, string]] : []), ...(release && p.presentation ? p.presentation.map(x => [x.name, ''] as [string, string]) : [])] }));
 }
 /** The one line of the graph that can be laid otherwise: light through what bends it, or straight to the optics. */
 export function passBy(s: RendererSession, past: boolean) {

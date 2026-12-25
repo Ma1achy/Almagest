@@ -22,6 +22,8 @@
 // dust_log_spiral_shear(r) below serves. And
 //   fn dust_anchor(i: u32) -> vec4f
 // row i of the origin's anchor.
+//   fn dust_mid(mid: f32) -> f32
+// the height of the layer the pattern is told from (dust_point).
 //
 // Footprint: pass the pixel footprint at the sample. The march must resolve
 // along the ray what the footprint resolves across it: steps of about the
@@ -37,7 +39,7 @@
 struct DustFieldParams {
   scale: vec4f,   // x top period (scene units), y period ratio, z shear multiplier (turnovers; B stretch), w vertical compression
   shape: vec4f,   // x structure on (0 = flat field), y core radius of the log-spiral default shear (scene units), z radius where the largest eddies reach the top period (scene units, 0 everywhere), w their size at the centre over that
-  phase: vec4f,   // xyz noise phase (seed), w unused
+  phase: vec4f,   // xyz noise phase (seed), w 1 where heights count from the galaxy's plane, not from the warped layer (dust_mid)
   amp: array<vec4f, 4>, // GAMER octave amplitudes a_k / sigma_total (16)
   gamer: vec4f,   // x alpha, y unresolved-rms factor (octave rms / sigma_total), z band decay (host only), w unused
 }
@@ -365,7 +367,7 @@ fn dust_pair_drawn(rel: vec3f, footprint: vec2f, now: vec3f, inner: f32, stretch
 // disc's structure with it. A named cloud takes the height above its own
 // centre, which moves with the midplane too.
 // #wraps dust_point
-fn dust_point(rel: vec3f, mid: f32) -> vec3f { return vec3f(rel.xy, rel.z - mid); }
+fn dust_point(rel: vec3f, mid: f32) -> vec3f { return vec3f(rel.xy, rel.z - dust_mid(mid)); }
 
 fn dust_field(rel: vec3f, footprint: f32) -> f32 {
   return dust_pair(rel, vec2f(footprint)).x;

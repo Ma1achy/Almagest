@@ -85,7 +85,7 @@ it('puts every piece of the maker down once, where the maker has it, and no loos
 it('says which maker made what is kept between visits', () => {
   const made = createHash('sha256').update(readFileSync(new URL('../../src/ground/ground.wasm', import.meta.url))).digest('hex').slice(0, 12);
   expect(GROUND_MAKER, 'ground.wasm has changed: write this into GROUND_MAKER (src/ground/core.ts)').toBe(made);
-  expect(Object.values(groundPieces.jobs!).every(j => j.keep?.startsWith(GROUND_MAKER))).toBe(true); expect(new Set(Object.values(groundPieces.jobs!).map(j => j.keep)).size).toBe(3);
+  expect(Object.values(groundPieces.jobs!).every(j => j.keep?.startsWith(GROUND_MAKER))).toBe(true); expect(new Set(Object.values(groundPieces.jobs!).map(j => j.keep)).size).toBe(4);
 });
 it('has a rough body of the right shape with every piece, before any is made', () => {
   const ball = ballMesh(2).points;
