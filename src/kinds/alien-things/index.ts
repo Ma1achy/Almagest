@@ -12,7 +12,7 @@ export const alienThings = laidKind('alien-things', alienMaker, {
   under: ['body'], imagined: true,
   layers: [{ cellM: 6000, reachM: 20000 }],
   *items(ctx, cell) {
-    const made = ctx.body && madeCell(ctx.body, cell), view = made?.place.alien;
+    const made = ctx.body && madeCell(ctx.body, cell), view = ctx.body?.land?.place?.alien;
     // The whole scene belongs to the cell its middle lies in.
     if (!made || !view || !made.uv(made.there(0, 0, 0))) return;
     const { view: { eye } } = alienScene(view), R = ctx.body!.radiusM;
