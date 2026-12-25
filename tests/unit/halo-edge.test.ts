@@ -2,7 +2,7 @@
 // shader and in its twin; with the switch off the cut is the old hard one.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import sampleSrc from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
+import { SAMPLE_WGSL as sampleSrc } from '../../src/photometric/volume/sample-wgsl';
 import { VtTwin } from '../../src/photometric/volume/sample-twin';
 
 type V3 = [number, number, number];
@@ -30,7 +30,7 @@ it('reaches the rim without a step or a corner', () => {
   expect(slope(1.15, 1e-3)).toBeLessThan(0.2); expect(slope(1.15, 1e-5) / slope(1.15, 1e-3)).toBeCloseTo(0.1, 1); expect(slope(-1.15, 1e-5) / slope(-1.15, 1e-3)).toBeCloseTo(10, 0);
 });
 it('is the same in the shader', () => {
-  const grab = (name: string) => { const i = sampleSrc.indexOf(`fn ${name}(`); return sampleSrc.slice(i, sampleSrc.indexOf('\n}\n', i) + 3).replaceAll('vt_tables[vt_systems[sys].tables.x + 15u]', 'row'); };
+  const grab = (name: string) => { const i = sampleSrc.indexOf(`fn ${name}(`); return sampleSrc.slice(i, sampleSrc.indexOf('\n}\n', i) + 3).replaceAll('vt_tables[vt_systems[sys].tables.x + VT_SYS_HALO]', 'row'); };
   const parts = rays.flatMap(([o, d]) => [[0, 1], [0.3, 0.8]].map(p => [...o, p[0]!, ...d, p[1]!])), out = new Float32Array(4 * parts.length);
   new WgslExec(new WgslParser().parse(`const row: vec4f = vec4f(4.8, 0.1, 0.78, 1.15);
 ${['vt_halo_inside', 'vt_halo_fade', 'vt_halo_chord'].map(grab).join('')}

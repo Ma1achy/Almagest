@@ -22,13 +22,14 @@ export class Album {
   }
   async keep(p: Picture): Promise<number> {
     await small(p);
-    const s = await this.store('readwrite');
+    // Without the database the picture lasts as long as the page.
+    const s = await this.store('readwrite').catch(() => undefined);
     if (!s) return this.count--;
-    const { small: _drawn, id, ...rest } = p;
-    void _drawn;
+    const { small: _drawn, light: _light, id, ...rest } = p;
+    void _drawn; void _light;
     try { return Number(await ask(s.add(id > 0 ? { ...rest, id } : rest))); } catch { return this.count--; }
   }
-  async drop(id: number) { const s = await this.store('readwrite'); s?.delete(id); }
+  async drop(id: number) { if (id < 0) return; const s = await this.store('readwrite'); if (s) await ask(s.delete(id)); }
 }
 async function small(p: Picture) {
   if (p.small || !p.file) return;
@@ -38,10 +39,14 @@ async function small(p: Picture) {
     const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high';
     x.drawImage(full, w - full.width * k, h - full.height * k, full.width * k * 2, full.height * k * 2);
     full.close(); p.small = c;
+    const px = x.getImageData(0, 0, c.width, c.height).data, count = new Array<number>(24).fill(0);
+    for (let i = 0; i < px.length; i += 4) count[Math.min(23, Math.floor((.2126 * px[i]! + .7152 * px[i + 1]! + .0722 * px[i + 2]!) / 256 * 24))]!++;
+    // The first step holds the black sky; left alone it would flatten all others.
+    const top = Math.max(1, ...count.slice(1)); p.light = count.map(n => Math.min(1, n / top));
   } catch { /* a file without a picture still has its place */ }
 }
 /** The name `export.ts` writes the place under. */
-const PLACE_KEY = 'Almagest viewport';
+export const PLACE_KEY = 'Almagest viewport';
 /** The place a PNG was taken, or null. Never more than text and numbers: `restore` checks them. */
 export async function readPlace(file: Blob): Promise<SavedView | null> {
   if (file.size > 2 ** 27) return null;

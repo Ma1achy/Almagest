@@ -4,6 +4,7 @@ import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-mode
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../core/camera-state';
 import { luminosityDistanceMpc } from './scene/cosmology';
 import { galaxyScale } from './scene/units';
+import { USUAL_UNIVERSE, isUniverse } from '../names/universe';
 import type { CameraState, GoToFlightState } from '../core/camera';
 import type {
   DebugOverlayConfig,
@@ -22,7 +23,7 @@ const sceneFields = [
   'halo', 'arms', 'pitchDeg', 'pitchOffsetDeg', 'armStrength', 'armWidth', 'flocc', 'bar', 'barLen', 'barWidth', 'barFraction', 'discBreak', 'discBreakRadius', 'stellarMixing', 'barAngleDeg', 'ring',
   'ringR', 'nRings', 'dust', 'knots', 'intrinsicLum1e6LsunR', 'photometricLit', 'scaffoldOnly',
   'unrestricted', 'qualityTier', 'enableDiffuseStellar', 'enableFractalDust', 'enableHiiNebulae', 'smallNebulae', 'softHaloEdge', 'craftedGas', 'gatheredClouds', 'liveEddies', 'regionHistory', 'jets',
-  'enableStarClusters', 'enableCameraStars', 'bpPseudobulge', 'warpStrength', 'warpAngleDeg', 'lopsidedM1',
+  'enableStarClusters', 'enableCameraStars', 'bpPseudobulge', 'warpStrength', 'warpAngleDeg', 'placeThick', 'placeWarp', 'placeWarpAngle', 'lopsidedM1', 'uneven', 'encounterMyr', 'groupMembers', 'groupTimeMyr',
   'quenchRadius', 'agnStrength', 'agnConeDeg', 'clumpVdi', 'tidalShells', 'streamStrength', 'mergerSep',
   'mergerAngleDeg', 'mergerMassRatio', 'collisionalRing', 'polarRing', 'polarTiltDeg', 'ramPressure',
   'ramAngleDeg', 'gcSwarm', 'winding', 'vary', 'prolate', 'boxyA4', 'isophoteTwistDeg', 'coreBreak',
@@ -30,7 +31,7 @@ const sceneFields = [
   'haloModel', 'irregularMode', 'mergerActive', 'mStage', 'mTime', 'mPeri', 'mSpin1', 'mSpin2', 'mTilt', 'mEcc',
   'mFriction', 'mType1', 'mType2', 'mArms1', 'mArms2', 'mBar1', 'mBar2', 'companions',
   'subjectMode', 'starSubjectBright', 'alfvenMach', 'drivingB',
-  'gasFraction', 'molecularFraction', 'starFormationRate', 'gasOH', 'ages',
+  'generator', 'gasFraction', 'molecularFraction', 'starFormationRate', 'gasOH', 'ages',
   'mNode1Deg', 'mNode2Deg', 'localIsm', 'localBubble', 'solarNeighbourhood', 'molecularRing', 'outerRing', 'nuclearRing', 'nuclearBar', 'barAgeGyr',
   'lookbackGyr', 'stellarTimeMyr', 'tidalProgenitor', 'enablePopulationStars', 'placements', 'flows',
 ] as const satisfies readonly (keyof ProceduralGalaxyParams)[];
@@ -40,22 +41,23 @@ const none: Forgotten extends never ? true : Forgotten = true;
 void none;
 
 const observationFields = [
-  'surveyPreset', 'bandIds', 'bandWavelengthsUm', 'bandWidths', 'bandLabels', 'distanceMpc', 'redshiftZ',
+  'surveyPreset', 'bandPalette', 'bandIds', 'bandWavelengthsUm', 'bandWidths', 'bandLabels', 'distanceMpc', 'redshiftZ',
   'exposureScale', 'enableDust', 'presentMode', 'viewSurveyMode', 'telescopeOptics',
-  'provenanceFilter', 'dustStepsPerSlab', 'displayGainMult', 'halphaNarrowbandWeight', 'shaderDebugMode',
+  'provenanceFilter', 'dustStepsPerSlab', 'dustShafts', 'displayGainMult', 'halphaNarrowbandWeight', 'shaderDebugMode',
   'darkMatter', 'darkMatterMix', 'darkMatterRange', 'darkMatterQuantity', 'darkMatterPlace', 'darkMatterClumps', 'darkMatterGas', 'darkMatterLegend', 'darkMatterExposure',
-  'enableDeepField', 'deepFieldDensity', 'universeSky', 'universeAt', 'enableForegroundStars', 'spikeMode',
+  'numbers', 'numbersElement', 'numbersPhase', 'numbersForm', 'numbersMix', 'numbersRamp', 'numbersLow', 'numbersHigh', 'numbersLight', 'numbersLegend', 'numbersDetail',
+  'enableDeepField', 'deepFieldDensity', 'universeSky', 'universeSeed', 'universeAt', 'farSky', 'enableForegroundStars', 'spikeMode',
   'enableLensing', 'einsteinRadius', 'lensAxisRatioQ', 'lensCoreRadius', 'lensPaDeg', 'shearGamma',
   'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ',
   'lensMode', 'lensLock', 'cirrusStrength', 'artefactMode', 'ccdBleed', 'luptonQ', 'pressProcessing', 'compactBackground',
   'pressShoulder', 'pressDetail', 'pressSaturation',
   'volumetricScattering', 'godRayStrength', 'multiScatterBoost',
-  'directRadiance', 'exposureProgram', 'surveyReplay', 'surveyStretch', 'iso', 'filmProgram', 'filmIndex',  'filmDevice', 'filmSeconds', 'filmAperture', 'filmAutomatic', 'filmTracking', 'filmCrop', 'filmSkyMag', 'filmTemperatureC', 'filmDevelopmentMin', 'filmExposureIndex', 'filmGrainPerExposure', 'filmLeak', 'filmLeakStyle', 'filmAgeYears', 'filmStorageC', 'filmPullSpeed', 'filmShield', 'filmPocket', 'filmSpread', 'filmPresentation', 'filmFrameEdition',
+  'directRadiance', 'exposureProgram', 'surveyReplay', 'surveyStretch', 'iso', 'filmProgram', 'filmIndex',  'filmDevice', 'filmSeconds', 'filmAperture', 'filmAutomatic', 'filmTracking', 'filmHandHeld', 'filmCrop', 'filmSkyMag', 'filmTemperatureC', 'filmDevelopmentMin', 'filmExposureIndex', 'filmGrainPerExposure', 'filmLeak', 'filmLeakStyle', 'filmAgeYears', 'filmStorageC', 'filmPullSpeed', 'filmShield', 'filmPocket', 'filmSpread', 'filmPresentation', 'filmFrameEdition',
   'filmDoseMRPerYear', 'filmDust', 'filmHair', 'filmScratches', 'filmLightPiping', 'filmBackingFog', 'filmPressureMarks', 'filmFrameNumber',
   'cameraPreset', 'unlockOptics', 'zoomLens', 'rotatorDeg', 'pulseFuv', 'pulseNuv', 'apertureDiameterM', 'focalLengthM', 'exposureTimeSec', 'gainEPerAdu', 'stackCount',
   'fullWellElectrons', 'readNoiseElectrons', 'skyMagArcsec2', 'observerLocation', 'eclipticLatitudeDeg',
   'freezeDetectorNoise', 'detectorFrame',
-  'enableSaturationBleed', 'look', 'drawn', 'showAtRest', 'tonemapMode', 'autoExposure', 'meteringMode', 'exposureGlide', 'meterByArea', 'farWings', 'adaptationTimeSec',
+  'enableSaturationBleed', 'look', 'drawn', 'overlays', 'showAtRest', 'tonemapMode', 'autoExposure', 'meteringMode', 'exposureGlide', 'meterByArea', 'farWings', 'adaptationTimeSec',
   'displayGamut', 'displayHeadroom', 'preferHdrDisplay', 'motionBlurStrength',
 ] as const satisfies readonly (keyof ObsState)[];
 
@@ -196,6 +198,8 @@ export function decodeStateFromHash(hash: string): PersistentGalaxyState | null 
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const parsed = parseGalaxyState(new TextDecoder().decode(bytes));
+    // A link is a stranger's: what is no seed of a universe names the usual one, which is never written.
+    if (parsed?.obs && (!isUniverse(parsed.obs.universeSeed) || parsed.obs.universeSeed === USUAL_UNIVERSE)) delete parsed.obs.universeSeed;
     return parsed?.version === 'galaxy-jepa-s0-v2' ||
       parsed?.version === 'galaxy-jepa-s0-v3' ||
       parsed?.version === 'galaxy-jepa-s0-v4' ||

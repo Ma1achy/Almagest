@@ -7,16 +7,28 @@ export const HEAD = new RowLayout({ fixed: {
   /** First word of the kind's own row: K_read(it.row). */
   row: 'u32',
   /** The item's axes on the view's. */
-  x: 'vec3f', made: 'u32',
+  x: 'vec3f', /** First word of what the level's job made. Put in by the draw, not written here: groups of one thing may be drawn at different levels. */ made: 'u32',
   y: 'vec3f', level: 'u32',
   z: 'vec3f', item: 'u32',
   /** Straight up, on the item's axes. `body`: the world it stands on, a row of the spheres. */
   up: 'vec3f', body: 'u32',
+  /** Towards the middle of the strongest sun, a unit vector on the item's axes: also when something stands before it. */
+  sun: 'vec3f',
   /** What moves past it, m/s on the item's axes (field `medium`), and how warm it is, K. */
   wind: 'vec3f', kelvin: 'f32',
   /** Height of its origin over the sphere, km. */
   rise_km: 'f32',
   /** Which kind it is, for the engine. */
   sort: 'u32',
+  /** How far it has come in, 0 to 1: 1 but for the first moments after its cell was filled. `arrived` in kind.wgsl reads it. */
+  there: 'f32',
+  /** Which of the level's meshes. Put in by the draw, like `level` and `made`. */
+  mesh: 'u32',
+  /** Share of its mesh that is shown: 1 but for far things on their way to being a point of light (points.ts). */
+  shown: 'f32',
+  /** First word of its joints; 0 without any. */
+  joints: 'u32',
+  /** First word of its first piece. */
+  pieces: 'u32',
 } });
 export const headCode = () => HEAD.wgsl('head', 'Head');

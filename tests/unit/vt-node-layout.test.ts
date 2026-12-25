@@ -2,15 +2,15 @@
 import { describe, expect, test } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import sample from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
+import { SAMPLE_WGSL as sample } from '../../src/photometric/volume/sample-wgsl';
 import flow from '../../src/shaders/photometric/volume/flow.wgsl?raw';
 import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import neb from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
 import dustIr from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
 import { CLIPMAP_CELL } from '../../src/photometric/generated/config';
 import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_GROUP, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VT_BINDINGS } from '../../src/photometric/volume/bindings';
-import { GAS_PARAM_VEC4, GAS_TABLE } from '../../src/photometric/physics/dust/gas-maps';
-import { VT_ANCHOR_ROWS, VT_BAND_ROWS, VT_FRAME_ROWS, VT_FRAME_SIZES, VT_SYS_SIZES, VtFrameRow, VT_SYSTEM_ROWS, VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtPrimKind, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
+import { GAS_TABLE, GasParams } from '../../src/photometric/physics/dust/gas-rows';
+import { VtFrameRow, VtGasBlock, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtPrimKind, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
 import { VT_LEVEL_BIAS } from '../../src/photometric/volume/lattice';
 
 const code = [field, traverse, neb, dustIr, sample].map(s => s.replace(/^\/\/\s*#import.*$/gm, '')).join('\n');
@@ -48,25 +48,13 @@ describe('VolumeSampler v1 layout', () => {
     const phys = struct('VtPhys').members.map(m => m.name);
     expect(phys).toEqual(['p', 'sys', 'kappa', 'kappa_clumped', 'kappa_halo', 's2', 'phi', 'mass', 'mh', 'neb']);
   });
-  test('every row of the system block has one owner', () => {
-    // Rows each part takes. Two branches once both took row 169, and git merged them without a conflict.
-    const owners = (first: Record<string, number>, size: Record<string, number>, rows: number) => {
-      const owner = Array.from({ length: rows }, () => [] as string[]);
-      for (const [name, at] of Object.entries(first)) for (let i = 0; i < size[name]!; i++) owner[at + i]!.push(name);
-      expect(owner.flatMap((names, row) => names.length === 1 ? [] : [`${row}: ${names.join(' and ') || 'nobody'}`])).toEqual([]);
-      return owner;
-    };
-    const owner = owners(VtSysRow, VT_SYS_SIZES, VT_SYSTEM_ROWS);
-    owners(VtFrameRow, VT_FRAME_SIZES, VT_FRAME_ROWS);
-    for (const [name, part] of [['REGIONS', 'regions'], ['PLACES', 'places'], ['SHELLS', 'shells']] as const)
-      expect(Number(new RegExp(`const VT_FRAME_${name}: u32 = (\\d+)u;`).exec(traverse)![1]), name).toBe(VtFrameRow[part]);
-    // Each constant names the first row of its part, but the cell, which lies inside the anchor.
-    for (const [name, part] of [['NEB', 'neb'], ['GAS', 'gasRows'], ['COMP', 'comps'], ['BANDS', 'bands'], ['COLOUR', 'colours'], ['HII', 'hii'], ['ANCHOR', 'anchor']] as const)
-      expect(Number(new RegExp(`const VT_SYS_${name}: u32 = (\\d+)u;`).exec(traverse)![1]), name).toBe(VtSysRow[part]);
-    // The shader's constants for the same rows lie in the same parts.
-    const parts = { NEB: 'neb', GAS: 'gasRows', COMP: 'comps', BANDS: 'bands', COLOUR: 'colours', HII: 'hii', ANCHOR: 'anchor', CELL: 'anchor' };
-    const rows = [...traverse.matchAll(/const VT_SYS_(\w+): u32 = (\d+)u;/g)].map(m => [m[1]!, owner[Number(m[2])]![0]]);
-    expect(Object.fromEntries(rows)).toEqual(parts);
+  test('what the shaders take for granted beside the names', () => {
+    // Read as `the row after` or `the row before` (vt_box_rel, vt_hi_gain) or as one run (vt_load, origin.ts).
+    expect(VtSysRow.cellRest).toBe(VtSysRow.cell + 1);
+    expect(GasParams.at.clouds).toBe(VtGasBlock.at.hydrogen - 1);
+    expect([VtSysRow.fieldShape, VtSysRow.fieldPhase, VtSysRow.fieldAmp, VtSysRow.fieldGamer, VtSysRow.shear].map(r => r - VtSysRow.fieldScale)).toEqual([1, 2, 3, 7, 8]);
+    // Four galaxies, two rows each.
+    expect(VtFrameRow.shells - VtFrameRow.places).toBe(8);
   });
   test('bindings and constants', () => {
     const bound = new Map<string, number>();
@@ -84,20 +72,9 @@ describe('VolumeSampler v1 layout', () => {
     expect(Number(/const VT_CELL0: f32 = ([\d.]+);/.exec(traverse)![1])).toBe(CLIPMAP_CELL);
     expect(Number(/const VT_COMP_ROWS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_COMP_ROWS);
     expect(Number(/const VT_NEB_ROWS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_NEB_ROWS);
-    expect(Number(/const VT_SYS_NEB: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.neb);
-    expect(Number(/const VT_SYS_GAS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.gasRows);
     expect(Number(/const VT_LEVEL_BIAS: i32 = (\d+);/.exec(traverse)![1])).toBe(VT_LEVEL_BIAS);
-    expect(Number(/const VT_SYS_COMP: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.comps);
-    expect(Number(/const VT_SYS_BANDS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.bands);
-    expect(VtSysRow.bands).toBe(VtSysRow.comps + VT_COMP_ROWS_SYS * VT_MAX_COMP);
-    expect(VtSysRow.colours).toBe(VtSysRow.bands + VT_BAND_ROWS);
     for (const [name, kind] of Object.entries(VtPrimKind)) expect(Number(new RegExp(`const VT_PRIM_${name}: u32 = (\\d+)u;`).exec(name === 'FLOW' ? flow : sample)![1]), name).toBe(kind);
-    expect(VT_SYSTEM_ROWS).toBe(VtSysRow.anchor + VT_ANCHOR_ROWS);
-    expect(Number(/const VT_FRAME_ROWS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_FRAME_ROWS);
-    expect(Number(/const VT_COMP_ROWS_SYS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_COMP_ROWS_SYS);
     expect(Number(/const VT_MAX_COMP: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_MAX_COMP);
-    expect(Number(/const VT_GAS_BLOCK: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_GAS_BLOCK_ROWS);
-    expect(Number(/const VT_GAS_HI: u32 = (\d+)u;/.exec(traverse)![1])).toBe(GAS_PARAM_VEC4);
-    expect(VT_GAS_BLOCK_ROWS).toBe(GAS_PARAM_VEC4 + GAS_TABLE / 4);
+    expect(Number(/const VT_GAS_TABLE: i32 = (\d+);/.exec(traverse)![1])).toBe(GAS_TABLE);
   });
 });

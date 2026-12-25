@@ -14,7 +14,8 @@ import { systemAnchor } from '../src/photometric/volume/origin';
 import { VT_SYSTEM_ROWS, VtSysRow } from '../src/photometric/volume/layout';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const read = (f: string) => fs.readFileSync(path.resolve(here, '../src/shaders/photometric', f), 'utf8').replace(/^\/\/\s*#import.*$/gm, '');
+const read = (f: string): string => fs.readFileSync(path.resolve(here, '../src/shaders/photometric', f), 'utf8')
+  .replace(/^\/\/ #import \.\/(sample\/\w+\.wgsl)$/gm, (_, part: string) => read(`volume/${part}`)).replace(/^\/\/\s*#import.*$/gm, '');
 const CODE = ['dust-field.wgsl', 'volume/vt-traverse.wgsl', 'volume/vt-neb.wgsl', 'volume/dust-ir.wgsl', 'volume/vt-sample.wgsl'].map(read).join('\n') + `
 @group(0) @binding(0) var<storage, read> probe: array<vec4f>;   // xyz offset, w 1 for a named cloud
 @group(0) @binding(1) var<storage, read_write> found: array<vec4f>;

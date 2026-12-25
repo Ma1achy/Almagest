@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import sed from '../../src/photometric/default_sed_v2.json';
-import { findScenario } from '../../src/photometric/presets';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { findScenario } from './measured';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { PRESETS } from './measured';
 import { ABSORBED_SHARE, absorbedRate, HA_PER_PHOTON, IONISING_PER_SFR } from '../../src/photometric/physics/gas/ionisation';
 import { galaxyInput, lightPerFormed, youngPlace } from '../../src/photometric/physics/galaxy-model';
 import { stellarLight } from '../../src/photometric/scene/populations';

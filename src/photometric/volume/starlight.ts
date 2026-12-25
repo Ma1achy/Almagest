@@ -21,9 +21,11 @@ import commonSrc from '../../shaders/photometric/dust-volume-common.wgsl?raw';
 import stellarSrc from '../../shaders/photometric/stellar-field.wgsl?raw';
 import fieldSrc from '../../shaders/photometric/dust-field.wgsl?raw';
 import { VT_SAMPLER_WGSL } from './fill';
-import { GAS_PARAM_VEC4 } from '../physics/dust/gas-maps';
+import { GasParams } from '../physics/dust/gas-rows';
+import { VtEyeRows } from './layout';
 import type { VtGasMaps } from './gas';
 import type { VtPlace } from './placement';
+import { smoothstep01 } from '../physics/smooth';
 import { starLayers } from '../physics/stellar-layers';
 import { half, youngClass, youngPolar, youngSources } from './young-map';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, Word, metaArchetype, metaComponent } from '../generated/abi';
@@ -117,7 +119,8 @@ export function mappedStars(ctx: GalaxyStructureContext): MappedStars[] {
   return hii && all > 0 && hii.mass > 0 ? hii.clusters.map(c => ({ logAge: 6 + Math.log10(1 + c.ageMyr), logZ: c.logZ, light1e6LsunR: all * c.massMsun / hii.mass })) : [];
 }
 /** `mapped`: by galaxy. They light the dust like the stars of compact regions whose own surroundings take nothing: region_froxel moves that part. */
-export function starlightBudget(splats: Float32Array, count: number, galaxies: number, mapped: readonly MappedStars[][] = []): StarlightBudget {
+/** `accepted`: where each galaxy of the accepted look stands, whose disc is split by radius and not by age, as stellar-spectra.wgsl does. */
+export function starlightBudget(splats: Float32Array, count: number, galaxies: number, mapped: readonly MappedStars[][] = [], accepted: readonly (VtPlace | null)[] = []): StarlightBudget {
   const ages = sed.grids.log10_age_yr, zs = sed.grids.log10_z_solar, lam = sed.scrubber.wavelength_um as number[];
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
   // Light by galaxy, population (8: compact regions) and node of the spectral table.
@@ -143,16 +146,21 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
     }
     if (pop < 0) continue;
     const spec = words[o + Word.spec01]!, [ia, fa] = axis(ages, half(spec & 0xffff)), [iz, fz] = axis(zs, half(spec >>> 16));
-    pop = youngClass(pop, id, half(spec & 0xffff));
+    const s = Math.min(seed >>> 24, galaxies - 1), at = accepted[s];
+    if (!at || pop === 5) pop = youngClass(pop, id, half(spec & 0xffff));
     const lr = amp > 20 ? amp : Math.log1p(Math.exp(amp));
-    const g = light[Math.min(seed >>> 24, galaxies - 1)]!;
+    const g = light[s]!;
     if (pop === 8) compact.push({ i, ia, fa, iz, fz, lr });
     const add = (p: number, l: number) => {
       const t = g[p]!, a = iz * ages.length + ia, b = a + ages.length;
       t[a]! += l * (1 - fa) * (1 - fz); t[a + 1]! += l * fa * (1 - fz);
       t[b]! += l * (1 - fa) * fz; t[b + 1]! += l * fa * fz;
     };
-    add(pop, lr);
+    if (at && pop === 3) {
+      const d = [0, 1, 2].map(k => splats[o + k]! - at.centre[k]!), along = (k: number) => at.rotation[3 * k]! * d[0]! + at.rotation[3 * k + 1]! * d[1]! + at.rotation[3 * k + 2]! * d[2]!;
+      const inner = 1 - smoothstep01(.33, .73, Math.hypot(along(0), along(1)) / at.scale);
+      add(pop, (1 - inner) * lr); add(6, inner * lr);
+    } else add(pop, lr);
   }
   mapped.slice(0, galaxies).forEach((stars, s) => {
     for (const c of stars) {
@@ -268,7 +276,7 @@ export class Starlight {
 
   /** Fill the tables of a scene version. Null when `stale` turns true: a newer version is wanted. Throws when the device is lost. */
   async fill(galaxies: { ctx: GalaxyStructureContext; place: VtPlace }[], catalogue: { splats: Float32Array; count: number } | undefined, gas: VtGasMaps, budget: StarlightBudget,
-    regions: StarlightRegion[], stale: () => boolean, loading = false): Promise<StarlightScene | null> {
+    regions: StarlightRegion[], stale: () => boolean, loading = false, gasAt: readonly number[] = galaxies.map((_, i) => i)): Promise<StarlightScene | null> {
     const target = loading ? LOADING_SLICE_MS : SLICE_MS;
     await this.answer(this.ready);
     const dev = this.device, n = galaxies.length, U = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
@@ -302,9 +310,10 @@ export class Starlight {
         relative.set([...row, off], 4 * (12 * r + 3 * s + i));
       }
     }
-    const params = new Float32Array(32 + 192 + 16 + 4);
+    const params = new Float32Array(32 + 192 + 16 + 4 + 4);
     params.set(share); params.set(relative, 32); params.set(ratio, 224);
     new Uint32Array(params.buffer)[240] = n;
+    new Uint32Array(params.buffer).set(gasAt, 244);
     const clips = uniform('starlight clips', clip), sf = uniform('starlight fill', params);
     const dust = volume('starlight dust', BAKE, n), stars = volume('starlight stars', BAKE, n);
     const source = [0, 1].map(k => volume(`starlight source ${k}`, SF_DIM, 4 * n));
@@ -337,11 +346,12 @@ export class Starlight {
     };
     const job = (...x: [number, number, number, number]) => { const b = uniform('starlight job', Uint32Array.of(...x)); jobs.push(b); return { buffer: b }; };
     const abandon = () => { temporary(); moments.destroy(); return null; };
-    const clouds = gas.layers.slice(0, n).map(l => {
+    const clouds = gasAt.map(at => {
+      const l = gas.layers[at]!;
       const b = dev.createBuffer({ label: 'starlight clouds', size: Math.max(64, l.clouds.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       dev.queue.writeBuffer(b, 0, l.clouds as Float32Array<ArrayBuffer>);
       jobs.push(b);
-      return { buffer: b, count: l.params[4 * (GAS_PARAM_VEC4 - 1)]! };
+      return { buffer: b, count: l.params[GasParams.float('clouds', 'count')]! };
     });
     // Whole rows of tiles, or a part of one row where a row is too much.
     const row = BAKE[0] / TILE, tiles = row * BAKE[1] / TILE;
@@ -470,7 +480,7 @@ export function eyeRows(eye: readonly [number, number, number], gasMass = 1): Fl
   // In the disc, or within a few kpc of it: the axis goes through the eye.
   if (Math.hypot(Math.max(d - R, 0), z) < .6) {
     const c = d > 1e-4 ? [-x / d, -y / d] : [1, 0], far = d + R;
-    return Float32Array.of(x, y, .5, far, c[0]!, c[1]!, 1 / far, gasMass, x, y, z, 0);
+    return VtEyeRows.write({ axis: { x, y, packing: .5, far }, toward: { x: c[0]!, y: c[1]!, packing: 1 / far, gasMass }, eye: { x, y, z } });
   }
-  return Float32Array.of(0, 0, 1e3, R, 1, 0, .06, gasMass, x, y, z, 0);
+  return VtEyeRows.write({ axis: { x: 0, y: 0, packing: 1e3, far: R }, toward: { x: 1, y: 0, packing: .06, gasMass }, eye: { x, y, z } });
 }

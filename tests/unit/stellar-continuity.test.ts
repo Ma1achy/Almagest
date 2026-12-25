@@ -3,9 +3,10 @@ import { ClusterFrame } from '../../src/photometric/subsystems/cluster-frame';
 import { defaultCamera } from '../../src/core/camera';
 import { VolumeKind } from '../../src/photometric/types';
 import { expect, it } from 'vitest';
-import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { f16BitsToF32, generateGalaxySplats, generateProceduralSplats, PRESETS as ACCEPTED } from '../../src/photometric/procedural';
+import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
 import { GalaxyPotential } from '../../src/photometric/physics/potential';
-import { findScenario } from '../../src/photometric/presets';
+import { findScenario as accepted, withGenerator } from '../../src/photometric/presets';
 import { stellarLight } from '../../src/photometric/scene/populations';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { galaxyInput, lightOfMass, stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
@@ -22,12 +23,17 @@ const controls = {
   boxyA4: .002, coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
   polarTiltDeg: 1, ramAngleDeg: 1, companions: .02,
 } satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
+// These tests hold the measured laws (generator/index.ts), not the accepted look's.
+const PRESETS = Object.fromEntries(Object.entries(ACCEPTED).map(([k, p]) => [k, { ...p, generator: 'measured' as const }])) as unknown as typeof ACCEPTED;
+const findScenario = (id: string) => ({ params: withGenerator(accepted(id)!.params, 'measured') });
 const host = { ...PRESETS.spiral, bar: .58, barWidth: .34, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
   nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
   stellarMixing: .82, discBreakRadius: 2.45, discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
 
-function catalogue(p: ProceduralGalaxyParams) {
-  const {splats: f} = generateProceduralSplats(p);
+/** The stars of one galaxy, without its gas: a ring or a wind would make a scene of several, each with a gas model of a second. */
+const alone = (p: ProceduralGalaxyParams) => generateGalaxySplats(p, undefined, { exactBudgetMode: false, starburstGain: 1, dustBudget: p.nDustEmit });
+function catalogue(p: ProceduralGalaxyParams, make: (p: ProceduralGalaxyParams) => { splats: Float32Array } = alone) {
+  const {splats: f} = make(p);
   const w = new Uint32Array(f.buffer, f.byteOffset, f.length);
   const points = new Map<number, number[]>();
   for (let i = 0; i < f.length; i += 16) {
@@ -82,6 +88,14 @@ it('recovers the assigned spheroid mass regardless of the other light pools', ()
     }
     expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(p).stellarMass).toBeCloseTo(bulge, 5);
   }
+});
+
+it('gives a host with a polar ring the spheroid of its own mass, not of the ring\'s too', () => {
+  const p = { ...host, bulge: .04, enableCameraStars: false }, scene = buildGalaxyScene(p), own = scene.galaxies[0]!.spec.params;
+  expect(scene.galaxies).toHaveLength(2);
+  let luminosity = 0;
+  for (const [key, point] of catalogue(p, generateProceduralSplats)) if (Math.floor(key / 1e7) === SplatComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
+  expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(own).stellarMass).toBeCloseTo(.04, 5);
 });
 
 it('crossfades adjacent periodic forces at half an arm', () => {

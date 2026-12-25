@@ -46,6 +46,8 @@ export interface HeadlessSessionApi {
   exposure: () => Promise<number[]>;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
   picture: () => Promise<string>;
+  /** Any number of registered bands, each with a colour (photometric/observe/band-colours.ts); returns what is wrong, if anything. */
+  bandPalette: RendererSession['applyBandPalette'];
   /** The renderer itself, for tools that must reach inside it. */
   renderer: RendererSession['renderer'];
   /** Galaxies marched, rays cut short, and why any galaxy is missing. `counted`: the picture is drawn once more for its longest walks. */
@@ -98,6 +100,7 @@ async function boot(): Promise<void> {
     setBodies: (scene) => session.setBodies(scene),
     universe: () => session.universe,
     starSystem: session.starSystem,
+    bandPalette: (bands) => session.applyBandPalette(bands),
     frameSeconds: (seconds) => { session.frameSeconds = seconds; },
     holdExposure: async () => {
       const [exposureTimeSec, fNumber, , iso, stackCount] = await session.renderer.readExposurePlan();

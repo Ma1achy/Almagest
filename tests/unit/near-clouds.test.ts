@@ -1,6 +1,6 @@
 // The clouds measured round the Sun hold the gas the smooth layer leaves out there.
 import { expect, it } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
+import { findScenario } from './measured';
 import { MILKY_WAY } from '../../src/photometric/milky-way';
 import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
 import { mapColumn, dustSmooth, dustPhases, cloudDensity } from '../../src/photometric/physics/dust/density';

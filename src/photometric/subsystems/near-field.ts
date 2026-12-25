@@ -5,6 +5,7 @@
  * a star is the same from anywhere and in any order of travel. The density is
  * the march's own (stellar-field.wgsl disc_density).
  */
+import { isAccepted } from '../generator';
 import { pcg4d } from '../../core/rng';
 import { metaArchetype, metaComponent, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, VolumeKind, Word } from '../types';
 import { SCENE_RD } from '../physics/units';
@@ -87,7 +88,7 @@ export function fieldInput(ctx: GalaxyStructureContext, splats: Float32Array, co
   for (let o = 0; o < count * STRIDE; o += STRIDE) {
     const amp = splats[o + Word.log_amp]!, meta = words[o + Word.meta]!, id = words[o + Word.seed_id]! & 0xffffff;
     if (amp < -16 || metaArchetype(meta) !== VolumeKind.STELLAR || metaComponent(meta) !== SplatComponent.DISC || id >= 500000 || id % 5 === 0) continue;
-    const spec = words[o + Word.spec01]!, age = half(spec & 0xffff), p = youngClass(3, id, age) === 3 ? 0 : youngClass(3, id, age) === 6 ? 1 : -1;
+    const spec = words[o + Word.spec01]!, age = half(spec & 0xffff), p = isAccepted(ctx.params) || youngClass(3, id, age) === 3 ? 0 : youngClass(3, id, age) === 6 ? 1 : -1;
     if (p < 0) continue;
     const l = amp > 20 ? amp : Math.log1p(Math.exp(amp));
     light[p as 0 | 1] += l;

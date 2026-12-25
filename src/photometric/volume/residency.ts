@@ -80,6 +80,16 @@ export class VtResidency {
   stats: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
   constructor(readonly tree: VtTree, readonly pool: VtPool, readonly maxLevel: number) {}
 
+  /** Forget a system's nodes and give back their bricks, before the tree takes it out. */
+  drop(system: number): void {
+    for (const n of this.tree.nodesOf(system)) {
+      const s = this.slots.get(n);
+      if (s) { this.pool.free(s); this.slots.delete(n); }
+      this.missing.dust.delete(n);
+      if (n < this.known.length) { this.known[n] = 0; this.touched[n] = -1; }
+    }
+  }
+
   private reserve(n: number) {
     if (n <= this.known.length) return;
     const size = Math.max(4096, 2 * n);

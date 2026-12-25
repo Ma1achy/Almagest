@@ -1,5 +1,5 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import march from '../../src/shaders/photometric/dust-volume-march.wgsl?raw';
+import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
 import raster from '../../src/shaders/photometric/tile-radiative-raster.wgsl?raw';
 
 // Seven equal column intervals, one optical depth per scene unit.

@@ -12,7 +12,8 @@ import { writeObsCamera } from '../src/photometric/volume/closure';
 import { aimCamera, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, type CameraState } from '../src/core/camera';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const read = (f: string) => fs.readFileSync(path.resolve(here, '../src/shaders/photometric', f), 'utf8').replace(/^\/\/\s*#import.*$/gm, '');
+const read = (f: string): string => fs.readFileSync(path.resolve(here, '../src/shaders/photometric', f), 'utf8')
+  .replace(/^\/\/ #import \.\/((sample|march)\/\w+\.wgsl)$/gm, (_, part: string, of: string) => read(of === 'march' ? part : `volume/${part}`)).replace(/^\/\/\s*#import.*$/gm, '');
 const cut = (s: string, from: string) => { const a = s.indexOf(from), b = s.indexOf('\n}\n', a); if (a < 0 || b < 0) throw new Error(`no ${from}`); return s.slice(a, b + 3); };
 const march = read('dust-volume-march.wgsl');
 const CODE = ['dust-field.wgsl', 'volume/vt-traverse.wgsl', 'volume/vt-neb.wgsl', 'volume/dust-ir.wgsl', 'volume/vt-sample.wgsl'].map(read).join('\n') + `
@@ -26,7 +27,7 @@ var<private> m_tau: f32; var<private> m_trans: vec3f; var<private> m_lvl: i32; v
 fn dv_cross_level(k: u32) -> f32 { return 0.0; }
 fn l_zero() -> vec3f { return vec3f(0.0); }
 fn l_attn(k: vec3f, x: f32, cap: f32) -> vec3f { return exp(-min(k * x, vec3f(cap))); }
-${cut(march, 'fn m_aim(')}
+${cut(march, 'struct PixelRay {')}${cut(march, 'fn pixel_ray(')}${cut(march, 'fn m_aim(')}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x; if (i >= arrayLength(&probe)) { return; }
   vt_sys_row = 0u;

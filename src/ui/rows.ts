@@ -3,12 +3,19 @@ import type { Control, Value } from './schema';
 import type { SavedView } from './engine';
 import * as say from './say';
 
+/** A galaxy as its scene has it (photometric/types.ts), lengths in scale lengths of the disc; `tilt`: degrees from face-on. */
+export interface Form { arms: number; armStrength: number; pitchDeg: number; flocc: number; bulge: number; bulgeFlat: number; bar: number; barLen: number; ring: number; ringR: number; dust: number; tilt: number; merging?: boolean }
+/** `sun`: where the light comes from in the picture: right, down, towards the eye. */
+export interface Sign { kind: 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'lava' | 'moon' | 'comet' | 'hole' | 'star' | 'galaxy' | 'picture'; ring?: boolean; heat?: string; /** Of a galaxy: its own form. */ form?: Form; sun?: [number, number, number]; image?: CanvasImageSource }
 export interface Row {
   id: string; name: string; text?: string;
   /** Where it stands in its range, 0 to 1. */ share?: number;
+  /** What it was before it was changed, and where that stood in its range. */ was?: { text: string; share?: number };
+  /** The text is these keys, drawn as caps. `none`: a key was taken away here. `wait`: the next one pressed is taken. */ caps?: string[]; none?: boolean; wait?: boolean;
   /** Chosen, in use. */ lit?: boolean;
   /** Cannot be changed now. */ held?: boolean;
   /** Only a word over the lines below it. */ head?: boolean;
+  /** Follows from the values above it: read, never lit. */ result?: boolean;
   /** Stands apart from the line before. */ apart?: boolean;
   step?: (d: number, again?: boolean) => void;
   set?: (share: number, again?: boolean) => void;
@@ -16,10 +23,13 @@ export interface Row {
   type?: (text: string) => boolean; typed?: string;
   remove?: () => void;
   picture?: Picture;
+  /** In Find: a word before the name (how far, what it is), and the small picture after it. */ lead?: string; sign?: Sign;
+  /** Said to those who hear the page. */ says?: string;
+  /** The ball of this system that is meant, or a place on the ground: shown in the scene while the line is lit. */ goal?: string; spot?: [lat: number, lon: number];
   /** While several are chosen: whether this one is. */ chosen?: boolean;
   /** A small picture, asked for each time the line is drawn. */ image?: () => CanvasImageSource | undefined;
 }
-export interface Picture extends SavedView { id: number; /** A small drawing of it, and the file. */ small?: CanvasImageSource; file?: Blob; bookmark?: boolean; /** In units of the scene or m of the system, with what scene that is. */ at?: [number, number, number]; scene?: string }
+export interface Picture extends SavedView { id: number; /** How much of it is dark to bright, 0 to 1, in 24 steps. */ light?: number[]; /** A small drawing of it, and the file. */ small?: CanvasImageSource; file?: Blob; bookmark?: boolean; /** In units of the scene or m of the system, with what scene that is. */ at?: [number, number, number]; scene?: string }
 
 type Span = [number, number, number];
 const log = (c: Control, [a, b]: Span) => !!c.logarithmic && a > 0 && b > 0;
@@ -46,12 +56,14 @@ export function textOf(c: Control, v: Value = c.read!()): string {
   if (c.id === 'log10LambdaUm' || c.id.startsWith('lambda')) return say.wavelength(v);
   return say.value(v) + (c.unit ? (/^[°×″%]/.test(c.unit) ? '' : ' ') + c.unit : '');
 }
-export interface Edits { /** Writes a value; `again`: part of the same turn, one step of undo. */ write(c: Control, v: Value, again: boolean): void; act(c: Control): void; choose(c: Control): void }
+export interface Edits { /** Writes a value; `again`: part of the same turn, one step of undo. */ write(c: Control, v: Value, again: boolean): void; act(c: Control): void; choose(c: Control): void; /** The value the seed gave, where it was changed. */ was?(c: Control): Value | undefined }
 
 export function rowOf(c: Control, e: Edits): Row {
   if (c.action && !c.read) return { id: c.id, name: c.caption?.() ?? c.label, run: () => e.act(c), does: 'Do' };
   const v = c.read!(), held = c.lockedWhen?.() ?? false, row: Row = { id: c.id, name: c.label, text: textOf(c, v), held };
   if (held) return row;
+  const was = e.was?.(c);
+  if (was !== undefined && was !== v) row.was = { text: textOf(c, was), ...(typeof was === 'number' && c.range ? { share: shareOf(c, was, c.deviceRange?.() ?? c.range) } : {}) };
   if (c.options || c.deviceOptions) {
     const all = optionsOf(c), at = all.findIndex(([, x]) => x === v);
     row.step = d => { const n = all[(Math.max(0, at) + d + all.length) % all.length]; if (n) e.write(c, n[1], false); };

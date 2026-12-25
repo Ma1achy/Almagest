@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import { defaultCamera } from '../../src/core/camera';
 import { convertVector } from '../../src/core/frames';
-import { CELLS, STORE, direction, nodeAt, texelM } from '../../src/photometric/body/land/cube';
+import { CELLS, STORE, direction, finestLevel, nodeAt, texelM } from '../../src/photometric/body/land/cube';
+import { choose } from '../../src/photometric/body/land/choose';
+import type { GroundView } from '../../src/photometric/body/land/ask';
 import { bounds, type Page } from '../../src/photometric/body/land/page';
 import { TOP_M } from '../../src/photometric/body/land/relief';
 import { LandStore } from '../../src/photometric/body/land/store';
@@ -143,3 +145,18 @@ it('at rest comes to one width and stays there, as fine as fits, the same whiche
   for (const d of ways) { expect(d.ready).toBe(true); expect(d.texelPx).toBeLessThan(6); expect(d.step).toBeLessThan(1.026); expect(d.settled).toBeLessThan(12); }
   expect([ways[1]!.texelPx, ways[1]!.read]).toEqual([ways[0]!.texelPx, ways[0]!.read]);
 }, 200000);
+
+it('reads no more pages when texels are wider, so the width at rest is one, from whichever side it is sought', () => {
+  // The heights of real pages as well as of none: they decide what is seen.
+  for (const [what, up, height] of [['standing', [.31, -.52, .79], 2], ['at 3 km over a corner of the cube', [1, 1, 1], 3000], ['in orbit over an edge', [1, 1, .3], 4e5]] as const) {
+    const s = look([...up], height, 1), store = s.store as never as { heights: Parameters<typeof choose>[1]; table: Parameters<typeof choose>[0] }, n = unit([...up]), counts: number[] = [];
+    const side = unit(cross([0, 0, 1], n)), back = n.map((x, i) => x * Math.sin(.2) - side[i]! * Math.cos(.2)) as V3, right = unit(cross(n, back)), view: GroundView = { eye: s.eye, axes: [right, unit(cross(back, right)).map(x => -x) as V3, back], focalPx: 818, widthPx: 1512, heightPx: 945 };
+    for (let step = 0; step <= 40; step++) counts.push(choose(store.table, store.heights, 0, s.drawn.R, [view], 1.2 * 1.1 ** step, Infinity, finestLevel(s.drawn.R * 1e3)).length);
+    console.log(`${what}: ${counts.filter((_, i) => i % 5 === 0).join(' ')} pages, from texels of 1.2 px to 54 px`);
+    s.store.destroy();
+    // choose() ends its list past four times the store, where the counts say nothing but that far too many are read: all of it is beyond the room.
+    const most = 4 * store.table.capacity, room = .7 * .92 * store.table.capacity;
+    expect(most).toBeGreaterThan(4 * room); counts.forEach((c, i) => { if (i && counts[i - 1]! < most) expect(c).toBeLessThanOrEqual(counts[i - 1]!); else expect(c > room || counts[i - 1]! >= most).toBe(true); });
+    const under = counts.map(c => c <= room); expect(under.indexOf(true)).toBeGreaterThan(-1); expect(under.slice(under.indexOf(true)).every(Boolean)).toBe(true);
+  }
+}, 100000);

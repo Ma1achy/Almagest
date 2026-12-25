@@ -4,9 +4,11 @@ struct Ring {
   bright: vec4f, dark: vec4f,   // share of light clean and dirty grains send on in each channel
   glow: vec4f,                  // radiance of a black body as warm as the grains
 }
-struct Rings { count: u32, pad0: u32, pad1: u32, pad2: u32, list: array<Ring, 3> }
+struct Rings { count: u32, first: u32, pad1: u32, pad2: u32, list: array<Ring, 3> }
 @group(0) @binding(17) var<uniform> rings: Rings;
-@group(0) @binding(18) var ring_depth: texture_2d<f32>;   // of a ring six rows, each half as fine: depth, share of clean grains, share of dust
+// Its rows are among the shared tables (tables.wgsl), from layer `first` on: of a ring six, each half as fine: depth, share of clean grains, share of dust. RING_LAYERS a ring.
+const RING_LAYERS = 3u;
+fn ring_depth(k: u32, row: i32, x: i32) -> vec3f { return table_texel(rings.first + k * RING_LAYERS, u32(row) * 1024u + u32(x)).xyz; }
 
 const RING_ACROSS = 1024.0;
 const RING_LEVELS = 6;
@@ -24,9 +26,8 @@ fn ring_at(k: u32, x: f32, wide: f32) -> vec3f {
     let n = i32(RING_ACROSS) >> u32(l);
     let q = x * f32(n) - 0.5;
     let at = i32(floor(q));
-    let row = i32(k) * RING_LEVELS + l;
-    let a = textureLoad(ring_depth, vec2i(clamp(at, 0, n - 1), row), 0).xyz;
-    let b = textureLoad(ring_depth, vec2i(clamp(at + 1, 0, n - 1), row), 0).xyz;
+    let a = ring_depth(k, l, clamp(at, 0, n - 1));
+    let b = ring_depth(k, l, clamp(at + 1, 0, n - 1));
     let f = fract(level);
     sum += mix(a, b, q - floor(q)) * select(1.0 - f, f, i == 1);
   }
@@ -34,8 +35,8 @@ fn ring_at(k: u32, x: f32, wide: f32) -> vec3f {
 }
 
 // A sun's light on the ball as the rings let it through.
-fn light_at(p: BodyPoint, src: u32) -> Lit {
-  var l = light_bare(p, src);
+fn rings_shade(p: BodyPoint, bare: Lit) -> Lit {
+  var l = bare;
   for (var k = 0u; k < rings.count; k++) {
     let R = rings.list[k];
     if (balls[R.ball].id != p.body || all(l.light == vec3f(0.0))) { continue; }

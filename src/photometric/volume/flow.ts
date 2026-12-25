@@ -12,6 +12,7 @@
  * Any kind of object can use it: a piece is a file (tools/objects/live-jets/bake.py) and
  * a name in FLOW_PIECES. Nothing here knows what a jet is but `seededJets`.
  */
+import { heard } from '../../core/spawn';
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } from '../../core/camera';
 import { randF32 } from '../../core/rng';
 import { STREAM_PHOTO_VARIATION } from '../../core/streams';
@@ -411,7 +412,7 @@ export class FlowScene {
     this.key = key;
     this.specs = specs;
     this.kpcPerUnit = kpcPerUnit;
-    for (const s of specs) void this.library.want(s.piece);
+    for (const s of specs) heard(this.library.want(s.piece), `The stored flow ${s.piece} could not be asked for`);
     this.packets = new Float32Array(specs.length * FLOW_SLOTS * STRIDE);
     this.placed = specs.map((s, k) => {
       const at = this.library.get(s.piece);

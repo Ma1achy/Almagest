@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { MARCH_WGSL } from '../../src/photometric/volume/march-wgsl';
 import { describe, expect, it } from 'vitest';
 import {
   BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A, BAND_LUT_N_STAR as N, SURVEY_PRESETS, channelExposure, channelGrainOptics, channelNotes, compileBandLut, hydrogenLineFlux,
@@ -124,7 +124,7 @@ describe('continuous wavelength', () => {
 
 describe('march depth of the drawn bands', () => {
   // The WGSL rule, evaluated here: 24 levels, unchanged for every dust band.
-  const src = readFileSync('src/shaders/photometric/dust-volume-march.wgsl', 'utf8');
+  const src = MARCH_WGSL;
   const levels = (k: number) => {
     const s = Math.max(k / 6, 1);
     return Array.from({ length: 24 }, (_, j) => 0.002 / s * (s > 1 ? 1.5 * s ** (1 / 23) : 1.5) ** j);

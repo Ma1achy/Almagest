@@ -13,7 +13,8 @@ const windows = JSON.parse(readFileSync(
 export interface Scene { preset: string; params: Record<string, unknown> }
 
 /** The external galaxy: the shipped 'spiral' preset, seed pinned. */
-export const SPIRAL_SCENE: Scene = { preset: 'spiral', params: { seed: 628 } };
+export const SPIRAL_SCENE: Scene = { preset: 'spiral', params: { seed: 628, generator: 'measured' } };
+// The reference pictures of these poses were made under the measured laws; the accepted look gives the spiral another scale.
 /** galaxyScale() of SPIRAL_SCENE; ism-poses.test.ts keeps it in step. Used only to place patches. */
 export const SPIRAL_KPC_PER_UNIT = 4.562626693154259;
 
@@ -27,7 +28,7 @@ export const MILKY_WAY_LIKE: Scene = {
   preset: 'barred',
   params: {
     seed: 1952, kpcPerUnit: EARTH_KPC_PER_UNIT, arms: 2, pitchDeg: 12, barAngleDeg: 27,
-    intrinsicLum1e6LsunR: 50000,
+    intrinsicLum1e6LsunR: 50000, generator: 'measured',
   },
 };
 export const EARTH_SCENE: Scene = MILKY_WAY_LIKE;

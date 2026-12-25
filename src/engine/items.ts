@@ -8,19 +8,20 @@ import { PC_PER_KM } from '../core/frames';
 import { viewAxes } from '../photometric/body/frame';
 import { cellKey, type AnyKind, type Cell, type Item } from './kind';
 import type { V3 } from './matter/types';
-import { inFrame } from './stand';
+import { placeAt } from './way';
+import type { Moment } from '../universe/clock';
 
 const PC_PER_M = PC_PER_KM / 1e3;
-export interface Entry { kind: AnyKind; cell: Cell; item: Item<any, any>; /** Its name among all: cell, kind, number. */ key: string; reachM: number }
+export interface Entry { kind: AnyKind; cell: Cell; item: Item<any, any>; /** Its name among all: cell, kind, number. */ key: string; reachM: number; /** When it was put there, on the host's clock, s; -Infinity: it was always there. */ came: number }
 
 export class ItemIndex {
   private readonly cells = new Map<string, { cell: Cell; kinds: Map<string, Entry[]> }>();
   /** Goes up with every change. */
   version = 0;
 
-  put(cell: Cell, kind: AnyKind, items: readonly Item<any, any>[]): void {
+  put(cell: Cell, kind: AnyKind, items: readonly Item<any, any>[], came = -Infinity): void {
     const key = cellKey(cell), at = this.cells.get(key) ?? { cell, kinds: new Map() };
-    const entries = [...items].sort((a, b) => a.n - b.n).map(item => ({ kind, cell, item, key: `${key}|${kind.id}|${item.n}`, reachM: kind.reachM(item) }));
+    const entries = [...items].sort((a, b) => a.n - b.n).map(item => ({ kind, cell, item, key: `${key}|${kind.id}|${item.n}`, reachM: kind.reachM(item), came }));
     entries.forEach((e, i) => {
       if (i && entries[i - 1]!.item.n === e.item.n) throw new Error(`Two things numbered ${e.item.n} in cell ${key} of '${kind.id}'`);
       if (!(e.reachM > 0 && e.reachM < Infinity)) throw new RangeError(`'${e.key}' has no radius that holds it: ${e.reachM}`);
@@ -47,7 +48,7 @@ export class ItemIndex {
 export class FramesNow {
   private readonly frames = new Map<string, Frame>();
   private readonly made = new Map<string, { eye: Vec3; axes: V3[]; metres: number }>();
-  constructor(private readonly camera: CameraState, private readonly flight: FlightFrames) {
+  constructor(private readonly camera: CameraState, private readonly flight: FlightFrames, readonly time: Moment = 0n) {
     for (const f of [flight.scene, ...flight.known]) for (let g: Frame | null = f; g; g = g.parent) if (!this.frames.has(g.id)) this.frames.set(g.id, g);
   }
   frame(id: string): Frame | undefined { return this.frames.get(id); }
@@ -69,8 +70,8 @@ export interface Seen {
   entry: Entry;
   /** Its origin from the eye, m, and its axes, all on the view's. */
   at: V3; axes: [V3, V3, V3];
-  /** Its axes on the frame it is placed in. */
-  own: [V3, V3, V3];
+  /** Its axes on the frame it is placed in, and where it is there now. */
+  own: [V3, V3, V3]; offset: V3;
   /** To the nearest it can be, m: 0 inside it. */
   distM: number;
   originM: number;
@@ -79,6 +80,6 @@ export interface Seen {
 export function seen(entry: Entry, now: FramesNow): Seen | null {
   const { place } = entry.item, f = now.in(place.frame);
   if (!f) return null;
-  const own = [inFrame(place.turn, [1, 0, 0]), inFrame(place.turn, [0, 1, 0]), inFrame(place.turn, [0, 0, 1])] as [V3, V3, V3], rel = place.offset.map((x, i) => (x - f.eye[i]!) * f.metres) as Vec3, on = (v: V3): V3 => [dot(f.axes[0]!, v), dot(f.axes[1]!, v), dot(f.axes[2]!, v)], originM = Math.hypot(...rel);
-  return { entry, at: on(rel), axes: [on(own[0]), on(own[1]), on(own[2])], own, distM: Math.max(0, originM - entry.reachM), originM };
+  const { offset, own } = placeAt(place, now.time, f.metres), rel = offset.map((x, i) => (x - f.eye[i]!) * f.metres) as Vec3, on = (v: V3): V3 => [dot(f.axes[0]!, v), dot(f.axes[1]!, v), dot(f.axes[2]!, v)], originM = Math.hypot(...rel);
+  return { entry, at: on(rel), axes: [on(own[0]), on(own[1]), on(own[2])], own, offset, distM: Math.max(0, originM - entry.reachM), originM };
 }

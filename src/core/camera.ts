@@ -76,7 +76,7 @@ export interface FlightFrames {
   scene: Frame;
   known: readonly Frame[];
   /** Balls centred in frames of `known`, radius in the frame's units; `ground` turns with the ball. The flying speed follows the height above them. */
-  solid?: readonly { frame: Frame; ground: Frame; radius: number; /** of its land over the radius, by direction in `ground` */ height?: (d: [number, number, number]) => number }[];
+  solid?: readonly { frame: Frame; ground: Frame; radius: number; /** of its land over the radius, by direction in `ground` */ height?: (d: [number, number, number]) => number; /** It has land whose heights are not known yet: nobody lands or walks there until they are. */ waits?: boolean }[];
 }
 
 export interface StructureAnchor3D {

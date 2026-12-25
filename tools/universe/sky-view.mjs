@@ -2,6 +2,7 @@
 //   node tools/universe/sky-view.mjs OUTPUT_DIR SHOTS.json [--root CHECKOUT] [--size 640x400] [--seconds 900]
 // SHOTS: [{ name, scene?, obs?, camera?, universe?: true, depth?, fly?: ADDRESS, share?, row? }]. One page for all; each shot changes what it names.
 // --sky empties the long marches, whose compiling takes a software browser ten minutes: stars and sky only, for a look at the sky.
+// --frames N takes the picture after N frames of the march's mean instead of all 16: grainier, for a look at shapes.
 // Writes NAME.png and NAME.json (state, counts of the sky's lists, seconds). Prints what the page says is wrong.
 import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,11 +15,12 @@ import { wgslSkeleton } from '../wgsl-skeleton.mjs';
 
 const args = process.argv.slice(2), bare = args.includes('--sky'); if (bare) args.splice(args.indexOf('--sky'), 1);
 const option = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.splice(i, 2)[1]; };
-const root = resolve(option('--root', '.')), [width, height] = option('--size', '640x400').split('x').map(Number), most = 1000 * +option('--seconds', 900);
+const root = resolve(option('--root', '.')), [width, height] = option('--size', '640x400').split('x').map(Number), most = 1000 * +option('--seconds', 900), frames = +option('--frames', 0);
 const [out, list] = args, shots = JSON.parse(readFileSync(list, 'utf8')), t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
 mkdirSync(out, { recursive: true });
 // This browser can compute and not show (measure/offscreen.ts), so the page draws into a texture of its own.
-const patient = { name: 'offscreen', enforce: 'pre', transform(code, id) { return id.split('?')[0].endsWith('/src/headless.ts') ? "import { drawOffscreen, readOffscreen } from './measure/offscreen'; drawOffscreen(); globalThis.__read = readOffscreen;\n" + code : undefined; } };
+// The light on the dust is worked out in slices of 5 to 12 ms, hundreds of frames of them: a processor has no picture to hold up, so longer ones here.
+const patient = { name: 'offscreen', enforce: 'pre', transform(code, id) { if (id.split('?')[0].endsWith('/volume/starlight.ts')) return code.replace('SLICE_MS = 5, LOADING_SLICE_MS = 12', 'SLICE_MS = 1500, LOADING_SLICE_MS = 1500'); return id.split('?')[0].endsWith('/src/headless.ts') ? "import { drawOffscreen, readOffscreen } from './measure/offscreen'; drawOffscreen(); globalThis.__read = readOffscreen;\n" + code : undefined; } };
 const server = await createServer({ root, configFile: false, envFile: false, plugins: [patient], cacheDir: join(tmpdir(), `vite-sky-${process.pid}`), worker: { format: 'es' }, define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }), __ALMAGEST_VERSION__: '"0"' },
   server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
 await server.listen();
@@ -51,7 +53,7 @@ if (bare) {
 }
 let failed = 0;
 // Every half minute, what the page is at.
-const watch = setInterval(() => page.evaluate(() => { const g = window.__galaxySession, t = g?.telemetry(), u = g?.universe?.(); return g && { vt: globalThis.__vtReady, dust: globalThis.__dustFieldReady, adding: t?.dustAccumulating, waiting: t?.waiting, drawn: !!t, march: (d => d && { frames: d.accFrames, settled: d.vt?.settled, sum: d.vt?.sum.busy, hii: d.vt?.hii.waiting, shells: d.vt?.shells.waiting, pn: d.vt?.pn.pending, key: d.vt?.version.slice(-12) })(g.renderer.resources?.dustVolume), asks: globalThis.__frames, sky: u && [u.last.magnitude, u.last.count, u.empty, u.stage?.key] }; }).then(x => console.log(at(), JSON.stringify(x))).catch(() => {}), 30000);
+const watch = setInterval(() => page.evaluate(() => { const g = window.__galaxySession, t = g?.telemetry(), u = g?.universe?.(); const d = g?.renderer.dustVolume, v = d?.vt; return g && { made: d && [!!d.ksPipes && 'kernels', d.carriedPipes ? 'carried' : v?.carries && 'carried wanted', v?.active && 'scene', v?.awaiting && 'building', v?.trouble, d.accFrames].filter(x => x !== false && x != null), vt: globalThis.__vtReady, dust: globalThis.__dustFieldReady, adding: t?.dustAccumulating, waiting: t?.waiting, drawn: !!t, march: (d => d && { frames: d.accFrames, settled: d.vt?.settled, sum: d.vt?.sum.busy, hii: d.vt?.hii.waiting, shells: d.vt?.shells.waiting, pn: d.vt?.pn.pending, key: d.vt?.version.slice(-12) })(g.renderer.resources?.dustVolume), asks: globalThis.__frames, sky: u && [u.last.magnitude, u.last.count, u.empty, u.stage?.key] }; }).then(x => console.log(at(), JSON.stringify(x))).catch(() => {}), 30000);
 try {
   await page.goto(`${server.resolvedUrls.local[0]}headless.html?scenario=${shots[0].scene ?? 'spiral'}`);
   await page.waitForFunction(() => window.__galaxySession, null, { polling: 500 });
@@ -73,11 +75,12 @@ try {
     // The scene's galaxy as its row of the sky, or in full again: the two sides of a hand-over from one place.
     if (s.row !== undefined) await page.evaluate(on => { const u = window.__galaxySession.universe(); if (on) { u.handOver = () => {}; u.fold(); } else delete u.handOver; }, s.row);
     await page.waitForTimeout(800);
-    await page.waitForFunction(bare => {
-      const g = window.__galaxySession, ok = g.telemetry() && (bare || (globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && g.telemetry().dustAccumulating === false)), now = performance.now();
+    await page.waitForFunction(([bare, frames]) => {
+      const g = window.__galaxySession, d = g.renderer.dustVolume, held = frames && d?.accFrames >= frames && !d.awaitsCarried && !d.waiting && !d.making;
+      const ok = g.telemetry() && (bare || (globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && (held || g.telemetry().dustAccumulating === false))), now = performance.now();
       if (!ok) globalThis.__since = 0; else globalThis.__since ||= now;
-      return ok && now - globalThis.__since > 1500;
-    }, bare, { polling: 500 });
+      return ok && now - globalThis.__since > (held ? 0 : 1500);
+    }, [bare, frames], { polling: 500 });
     const png = await page.evaluate(async () => {
       await window.__galaxySession.picture();
       const { width, height, data } = await globalThis.__read(document.getElementById('galaxy-canvas')), c = new OffscreenCanvas(width, height);

@@ -1,0 +1,110 @@
+/**
+ * Small plants of the ground: grasses, reeds, flowers, mosses, fungi, by their makers in src/flora/herbs. One thing is a patch of one sort. They stand where the place gives
+ * what they want: warmth, light under the trees, and wetness from the rain and the nearness of water. The law of sowing is living-ground/place.ts `floor`.
+ */
+import { kind, type Cell, type Item, type PieceGroup, type PlaceContext, type Quat } from '../../engine/kind';
+import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
+import { LEAF_M, substance } from '../../engine/matter/substances';
+import { cellMiddle, inCell } from '../../engine/place';
+import { inFrame, standing } from '../../engine/stand';
+import floraWgsl from '../../flora/flora.wgsl?raw';
+import { FAR, FORMS } from '../../flora/herbs/slots';
+import { APART, RIVER, SALT, WANTS } from '../../flora/herbs/wants';
+import { noise, smooth } from '../../flora/kit';
+import { wetness } from '../../flora/wet';
+import { library } from './library';
+import { PLANT, type PlantId } from './plants';
+import herbWgsl from './herb.wgsl?raw';
+
+export interface Bed { plant: PlantId; reachM: number; /** Seen from `fromM` (0: from the eye on) to `seenM`. */ seenM: number; fromM: number }
+/** `at`: its foot, m on the patch's axes. */
+export interface Herb { at: V3; turn: Quat; size: number; form: number; own: number }
+
+const NEAR = { cellM: 6, reachM: 16 }, WIDE = { cellM: 24, reachM: 60 }, BLOCKS = 3, MOST = 14;
+/** The outer band has fewer plants, each this much larger: as much ground covered. */
+const WIDER = 2.1;
+const bell = (x: number) => Math.exp(-0.5 * x * x);
+const row = (id: string, rough: number, thin: boolean): MaterialRow => ({ ...materialRow({ sub: [substance(id), NONE, NONE, NONE], rough }), ...thin && { thickM: LEAF_M } });
+const slots = new Map<PlantId, Record<string, MaterialRow>>();
+function matterOf(id: PlantId): Record<string, MaterialRow> {
+  let m = slots.get(id);
+  if (!m) slots.set(id, m = Object.fromEntries(['a', 'b', 'c', 'd'].flatMap((k, i) => { const s = PLANT[id].slots[i] ?? PLANT[id].slots[0]!; return [[k, row(s.of, s.rough, s.thin)], [`${k}2`, row(s.gone ?? s.of, s.rough, s.thin)]]; })));
+  return m;
+}
+/** The material that stands highest and is not the leaves': what one sees of its flowers from afar; 0: none. */
+const flowerOf = (id: PlantId) => PLANT[id].slots.reduce((best, s, i, all) => i && /petal|skin/.test(s.name) && (!best || s.area > all[best]!.area) ? i : best, 0);
+const KEYS = new Map<PlantId, { plant: PlantId }>();
+const keyOf = (b: Bed) => { let k = KEYS.get(b.plant); if (!k) KEYS.set(b.plant, k = { plant: b.plant }); return k; };
+
+/** One bed from its plants, in blocks of neighbours. */
+export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks: readonly (readonly Herb[])[], seenM: number = NEAR.reachM, fromM = 0): Item<Bed, Herb> | null {
+  const full = blocks.filter(b => b.length), pieces = full.flat(), reach = PLANT[plant].reach;
+  if (!pieces.length) return null;
+  const groups = full.map((b): PieceGroup => {
+    const at = [0, 1, 2].map(i => { const v = b.map(f => f.at[i]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as V3;
+    return { count: b.length, at, reachM: Math.max(...b.map(f => reach * f.size + Math.hypot(f.at[0] - at[0], f.at[1] - at[1], f.at[2] - at[2]))) };
+  });
+  return { n, place, data: { plant, seenM, fromM, reachM: Math.max(...pieces.map(f => reach * f.size + Math.hypot(...f.at))) }, pieces, groups };
+}
+
+/** How well a place suits a plant, 0 to 1. */
+export const fits = (id: string, C: number, wet: number, light: number): number => { const W = WANTS[id]!; return bell((wet - W.wet[0]) / W.wet[1]) * bell((light - W.light[0]) / W.light[1]) * bell((C - W.T[0]) / W.T[1]); };
+const NAMES = Object.keys(WANTS).filter(id => id in PLANT && !APART.has(id)).sort() as PlantId[];
+
+function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell): Iterable<Item<Bed, Herb>> {
+  const body = ctx.body;
+  if (!body || ctx.settings.amount <= 0) return;
+  const R = body.radiusM, wide = cell.layer === 1, side = wide ? WIDE.cellM : NEAR.cellM, middle = cellMiddle(cell, R).dir, here = (dir: V3) => ({ body: body.id, dir, radiusM: R }), high = (dir: V3) => ctx.fields.at('land.height', here(dir));
+  const year = ctx.fields.at('climate', here(middle)), kelvin = year.reduce((a, m) => a + m.kelvin, 0) / year.length, rain = year.reduce((a, m) => a + m.rainMm, 0) / year.length, C = kelvin - 273.15;
+  if (C < -9) return;
+  const light = ctx.fields.at('cover', here(middle)).light;
+  // The nearest water, also a little outside: the ground beside it is wet.
+  let water: number | null = null, lowest = Infinity;
+  for (const [u, v] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1], [0.5, -0.8], [0.5, 1.8], [-0.8, 0.5], [1.8, 0.5]] as const) { const d = inCell(cell, u, v), w = ctx.fields.at('water.level', here(d)); lowest = Math.min(lowest, high(d)); if (w !== null) water = water === null ? w : Math.max(water, w); }
+  if (water !== null && lowest > water + 6) water = null;
+  const base = R + high(middle), turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, origin: V3 = [middle[0] * base, middle[1] * base, middle[2] * base];
+  const by = (dir: V3, m: number, seed: number) => noise(dir[0] * R / m, dir[1] * R / m, dir[2] * R / m, seed), over = high(middle) - (water ?? -1e9), wets = water === null ? [wetness(kelvin, rain, 1e9)] : [1, wetness(kelvin, rain, Math.max(over, 0)), wetness(kelvin, rain, 0.3), wetness(kelvin, rain, 1.2)];
+  // The sorts of this neighbourhood: those that would do best, some 300 m to a change of company.
+  const much = (id: string) => 1 + ctx.settings.river * ((RIVER[id] ?? 1) - 1), sea = water !== null && Math.abs(water) < 0.5, sorts = NAMES.map((id, q) => ({ id, q, k: SALT.has(id) && !sea ? 0 : Math.max(...wets.map(w => fits(id, C, w, light))) * (0.35 + 0.65 * smooth(-0.8, 0.8, by(middle, 300, 5000 + q))) * (ctx.settings.river > 0 && id in RIVER ? 1 + ctx.settings.river : 1) })).filter(x => x.k > 0.03).sort((a, b) => b.k - a.k || a.q - b.q).slice(0, MOST);
+  for (const { id, q } of sorts) {
+    const W = WANTS[id]!, few = W.n < 1.2, size = (wide && !few ? WIDER : 1) * (W.s ?? 1), n = W.n * much(id) * ctx.settings.amount / (wide && !few ? WIDER ** 2 : 1), most = n * side * side * 1.6, count = Math.floor(most) + Number(ctx.chance(q, 20) < most % 1), blocks: Herb[][] = Array.from({ length: BLOCKS * BLOCKS }, () => []);
+    const g = Math.max(1, Math.ceil(Math.sqrt(count)));
+    for (let k = 0; k < count; k++) {
+      // One to a square of a lattice, in an order that leaves no row half filled.
+      const a = q * 4096 + k, s = count < g * g ? Math.floor((k + ctx.chance(a, 0)) * g * g / count) : k, u = (s % g + ctx.chance(a, 1)) / g, v = (Math.floor(s / g) + ctx.chance(a, 2)) / g;
+      if (v >= 1) continue;
+      const dir = inCell(cell, u, v); let z = high(dir);
+      // Over fresh water `land.height` is the water: the ground lies its depth lower.
+      const own = water === null ? null : ctx.fields.at('water.level', here(dir)), deep = own === null ? 0 : ctx.fields.at('water.depth', here(dir)), up = water === null ? 1e9 : own === null ? Math.max(z - water, 0) : -deep;
+      const lily = id === 'water-lily';
+      if (lily ? up > -0.12 || up < -1.3 : up < -0.7 || (up < -0.02 && W.wet[0] < 0.97)) continue;
+      const fit = fits(id, C, wetness(kelvin, rain, up), light), lumps = smooth(-0.25, 0.4, by(dir, W.patch, 6000 + q) + 0.5 * by(dir, W.patch / 3.1, 7000 + q));
+      if (ctx.chance(a, 3) >= fit * (0.12 + 0.88 * lumps)) continue;
+      if (lily) z = own!; else if (own !== null) z = own - deep;
+      const r = R + z - 0.004, d: V3 = [dir[0] * r - origin[0], dir[1] * r - origin[1], dir[2] * r - origin[2]], h = Math.PI * ctx.chance(a, 4);
+      blocks[Math.min(BLOCKS - 1, Math.floor(v * BLOCKS)) * BLOCKS + Math.min(BLOCKS - 1, Math.floor(u * BLOCKS))]!.push({ at: axes.map(x => d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) as unknown as V3, turn: [0, 0, Math.sin(h), Math.cos(h)], size: size * (0.7 + 0.6 * ctx.chance(a, 5)) * (0.6 + 0.4 * smooth(0.05, 0.5, fit)), form: Math.min(FORMS - 1, Math.floor(FORMS * ctx.chance(a, 6))), own: ctx.chance(a, 7) });
+    }
+    const item = bed(q, id, { frame: cell.frame, offset: [...origin], turn }, blocks, wide ? WIDE.reachM : NEAR.reachM, wide ? NEAR.reachM * 0.8 : 0);
+    if (item) yield item;
+  }
+}
+
+/** Off by, m, from far to near: chosen like the fern's, not measured. */
+const OFF = [0.04, 0.015, 0.006, 0.0025, 0.0007];
+export const herb = kind({
+  id: 'herb',
+  under: ['body'],
+  settings: {
+    amount: { default: 0, range: [0, 2], help: 'Small plants where they can grow, times what the place would bear.' },
+    river: { default: 0, range: [0, 1], help: 'Share of the river bank\'s own company: reeds, iris, loosestrife.' },
+  },
+  place: { layers: [NEAR, WIDE], items: sow },
+  reachM: item => item.data.reachM,
+  levels: OFF.map((lengthM, l) => ({ error: () => ({ lengthM, light: 0.01 }), bytes: (b: Bed) => l ? FORMS * 90 * PLANT[b.plant].tris[l - 1]! : 0, ...l ? { needs: { job: `mesh${l}` } } : { corners: 24 } })),
+  row: { fixed: { seen: 'f32', begins: 'f32', high: 'f32', across: 'f32', flower: 'u32', a: 'material', b: 'material', c: 'material', d: 'material', a2: 'material', b2: 'material', c2: 'material', d2: 'material' } },
+  fixed: (b: Bed) => { const p = PLANT[b.plant], high = Math.max(p.high, 0.02); return { seen: b.seenM, begins: b.fromM, high, across: Math.min(0.5 * p.reach, 0.35, 1.9 * Math.sqrt(Math.max(0, p.reach ** 2 - 0.96 * high ** 2))), flower: flowerOf(b.plant), ...matterOf(b.plant) } as never; },
+  piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Herb) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 }) },
+  jobs: Object.fromEntries(FAR.map((far, i) => [`mesh${i + 1}`, { estimateMs: [10, 20, 60, 200][i]!, of: keyOf, run: (b: { plant: PlantId }) => library(b.plant, far) }])),
+  fields: { reads: ['land.height', 'water.level', 'water.depth', 'climate', 'cover'] },
+  gpu: { wgsl: `${floraWgsl}\n${herbWgsl}` },
+});

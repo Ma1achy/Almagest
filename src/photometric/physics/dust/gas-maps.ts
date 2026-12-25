@@ -4,26 +4,26 @@
 // needs no other global pass. Log-polar keeps the cell about 1.2% of the
 // radius in both directions, so a 100-300 pc arm lane is resolved from the
 // nuclear ring to the outer disc.
+import { isAccepted } from '../../generator';
+import * as accepted from '../../generator/accepted/gas-maps';
 import { params as p } from '../data/params';
 import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
 import { HOLE_TWIST, STRUCTURE_TWIST } from '../gas/disc-structure';
 import { KAPPA_D } from '../gas/metallicity';
+import { GAS_TABLE, GasParams } from './gas-rows';
+import { GAS_MAP_R, GAS_MAP_PHI, HALPHA_PER_SFR, HALPHA_UNIT, DIG_FRACTION, DIG_GRID, logVariance, TAU_PER_H, packClouds } from './gas-map-parts';
+export { GAS_MAP_R, GAS_MAP_PHI, CLOUD_ROWS, HALPHA_PER_SFR, HALPHA_UNIT, DIG_FRACTION, DIG_GRID, logVariance, TAU_PER_H, packClouds } from './gas-map-parts';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../spectrum/domain';
 import { leakedPhotons } from '../nebular/leaks';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
-import { cloudComponents, nearClouds, measuredShare, NEAR_WARM, type Complex } from '../../subsystems/local-ism';
+import { cloudComponents, nearClouds, measuredShare, NEAR_WARM } from '../../subsystems/local-ism';
 import { namedClouds } from './named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
-export const GAS_MAP_R = 512;
-export const GAS_MAP_PHI = 512;
-/** Radial rows of the per-phase height and Mach table (uniform). */
-export const GAS_TABLE = 64;
-/** vec4s in the GasMapParams uniform: geometry, bubble x2, mach, height and Mach-variance rows, then the cloud count. */
-export const GAS_PARAM_VEC4 = 4 + 2 * GAS_TABLE + 1;
-/** vec4 rows per named cloud (named-clouds.ts). */
-export const CLOUD_ROWS = 4;
+export { GAS_TABLE };
+/** vec4s in the GasMapParams uniform (gas-rows.ts). */
+export const GAS_PARAM_VEC4 = GasParams.rows;
 /** Phases, in map channel order. */
 export const GAS_PHASES = ['H2', 'HIcold', 'HIwarm', 'lifted'] as const;
 
@@ -63,22 +63,9 @@ export const CALM = 1 - dispersionHI(.6) / SOUND.HIwarm / (p.sigmaCold / SOUND.H
  */
 export const CALM_LOSS = 1.4;
 
-// H-alpha per unit star formation, Kennicutt 1998 ARA&A 36 189 (Salpeter
-// IMF): 1.26e41 erg/s per Msun/yr.
-export const HALPHA_PER_SFR = 1.26e41;
-// Both column and volume emissivity in cgs overflow f32. Restore this
-// factor in double precision when converting the march output to flux.
-export const HALPHA_UNIT = 1e41;
-// Diffuse ionised gas: about half the H-alpha of a star-forming disc
-// (Oey+2007 ApJ 661 801, mean 0.59 in SINGG). Its light goes as the square
-// of the electrons' density, so it falls by e in a third of a kiloparsec
-// while they reach 1 kpc (gas.json digHeight).
-export const DIG_FRACTION = .5;
 export const DIG_HEIGHT_KPC = p.digHeight;
 /** How far up the disc's ionising light is taken to spread before the gas takes it: the height of the electrons [assumed]. */
 export const DIG_REACH_KPC = 1;
-/** Cells per side of the grid the layer's source is spread on; at z = 1 kpc cells under 1 kpc sum to within 0.2 %. */
-export const DIG_GRID = 64;
 /**
  * Share of a point source's ionising light that crosses a unit area at
  * height z and in-plane distance d: z / (2 pi (d^2 + z^2)^(3/2)), the flux
@@ -165,16 +152,13 @@ function spreadDig(aux: Float32Array, leaks: { grid: Float32Array; share: number
   }
 }
 
-/** Log-density variance of supersonic isothermal turbulence. */
-export const logVariance = (mach: number) => Math.log(1 + p.drivingB ** 2 * mach * mach);
 
-/** V optical depth per pc of 1 H per cm^3 at solar dust (4.88e-22 cm^2 per H). */
-export const TAU_PER_H = 4.88e-22 * 3.085677581e18;
 
 // Both rasterisers share the radial solve. Each azimuthal response has
 // unit mean, so the SFR integral and the mass available to named clouds
 // are known before dispatch, without reading any GPU texels back.
 export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, nR: number, nPhi: number, named: boolean) {
+  if (isAccepted(ctx.params)) return accepted.prepareGasMaps(gas, ctx, nR, nPhi, named);
   const t = gas.tables, g = t.profiles, k = t.kpcPerUnit;
   const rMinKpc = .02, rMaxKpc = t.maxR;
   const lnSpan = Math.log(rMaxKpc / rMinKpc);
@@ -249,31 +233,31 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   // Where a row had less clumped dust than its clouds, shrink them all.
   const kept = wanted > removed ? removed / wanted : 1;
   for (const c of clouds) c.mass *= kept;
-  const params = new Float32Array(4 * GAS_PARAM_VEC4);
   // The clouds measured round the Sun hold what the map leaves out there (rasterRows), so they take nothing from the rings.
   const near = named && (ctx.params.localBubble ?? 0) > 0 ? nearClouds(k) : [];
   const components = [...clouds.flatMap(cloudComponents), ...near];
-  params[4 * GAS_PARAM_VEC4 - 1] = near.length;
-  params[4 * (GAS_PARAM_VEC4 - 1)] = components.length;
-  // H-alpha (10^41 erg/s) of the whole disc's star formation: multiplies the two unit-integral weights.
-  params[4 * (GAS_PARAM_VEC4 - 1) + 1] = HALPHA_PER_SFR / HALPHA_UNIT * sfrTotal;
-  params[4 * (GAS_PARAM_VEC4 - 1) + 2] = 1 / p.warmDust;
-  params.set([rMinKpc / k, lnSpan, nR, nPhi], 0);
-  const bubble = localBubble(ctx, k);
-  if (bubble) params.set([...bubble.centre, bubble.radius, bubble.north, bubble.south, bubble.shell, 1], 4);
-  params.set([t.epHeight / k, p.drivingB, DIG_HEIGHT_KPC / k, DIG_FRACTION], 12);
+  const bubble = localBubble(ctx, k), profile = new Float32Array(8 * GAS_TABLE);
   // Radial rows at the map's log radii: rms heights (scene units)
   // and per-phase log-density variance.
   for (let row = 0; row < GAS_TABLE; row++) {
     const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE);
     const v = verticalAt(t.vertical, r), u25 = r / g.r25;
     const chill = Math.min(1, p.sigmaCold / dispersionHI(u25));
-    const o = 4 * (4 + 2 * row);
-    params.set([v.H2.rms / 1000 / k, chill * v.HI.rms / 1000 / k, v.HI.rms / 1000 / k, shift[row]!], o);
+    const o = 8 * row;
+    profile.set([v.H2.rms / 1000 / k, chill * v.HI.rms / 1000 / k, v.HI.rms / 1000 / k, shift[row]!], o);
     const mach = (s: number, c: number) => Math.sqrt(3) * s / c;
-    params.set([logVariance(mach(dispersionH2(u25, g), SOUND.H2)), logVariance(mach(p.sigmaCold, SOUND.HIcold)),
+    profile.set([logVariance(mach(dispersionH2(u25, g), SOUND.H2)), logVariance(mach(p.sigmaCold, SOUND.HIcold)),
       logVariance(mach(dispersionHI(u25), SOUND.HIwarm)), logVariance(1)], o + 4);
   }
+  const params = GasParams.write({
+    geom: { rMin: rMinKpc / k, lnSpan, nR, nPhi },
+    bubble0: bubble ? { x: bubble.centre[0]!, y: bubble.centre[1]!, z: bubble.centre[2]!, radius: bubble.radius } : { x: 0, y: 0, z: 0, radius: 0 },
+    bubble1: bubble ? { north: bubble.north, south: bubble.south, shell: bubble.shell, on: 1 } : { north: 0, south: 0, shell: 0, on: 0 },
+    misc: { lifted: t.epHeight / k, driving: p.drivingB, digHeight: DIG_HEIGHT_KPC / k, digShare: DIG_FRACTION },
+    profile,
+    // halpha (10^41 erg/s): of the whole disc's star formation; multiplies the two unit-integral weights.
+    clouds: { count: components.length, halpha: HALPHA_PER_SFR / HALPHA_UNIT * sfrTotal, warm: 1 / p.warmDust, near: near.length },
+  });
   return { rows, params, clouds: packClouds(components), rMin: rMinKpc / k, lnSpan, kept, leaks };
 }
 
@@ -284,6 +268,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
  */
 export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, nR = GAS_MAP_R, nPhi = GAS_MAP_PHI,
   named = true): GasMaps {
+  if (isAccepted(ctx.params)) return accepted.buildGasMaps(gas, ctx, nR, nPhi, named);
   const { rows, ...header } = prepareGasMaps(gas, ctx, nR, nPhi, named);
   const maps = rasterRows(gas, ctx, rows, header, nPhi);
   spreadDig(maps.aux, header.leaks, rows.map((q) => q.offset), nPhi, header.rMin * gas.kpcPerUnit, header.lnSpan);
@@ -293,6 +278,7 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
 // Retain the original radial coordinates in the height table even for
 // a small window. Only the two bracketing rings are needed at the Sun.
 export function solarRows(gas: AnalyticDiscGas) {
+  if (isAccepted(gas.frame.params)) return accepted.solarRows(gas);
   const { rows, ...header } = prepareGasMaps(gas, gas.frame, GAS_MAP_R, GAS_MAP_PHI, false);
   const q = header.params;
   const u = Math.log(q[4]! / q[0]!) / q[1]!;
@@ -335,13 +321,3 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
   return { ...header, map, aux };
 }
 
-/** Pack clouds as CLOUD_ROWS vec4s each. */
-export function packClouds<T extends Complex>(clouds: T[]): Float32Array {
-  const data = new Float32Array(4 * CLOUD_ROWS * Math.max(1, clouds.length));
-  for (const [i, c] of clouds.entries()) {
-    const o = 4 * CLOUD_ROWS * i;
-    data.set([...c.centre, c.mass], o);
-    for (let a = 0; a < 3; a++) data.set([...c.axes[a]!, c.sigma[a]!], o + 4 * (a + 1));
-  }
-  return data;
-}

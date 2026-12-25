@@ -6,7 +6,8 @@ import { computePipeline } from '../gpu/pipelines';
 import { haPerMillionLsunR, nebulaGroupRatio, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_SHELL_BUILD_WGSL } from './fill';
-import { VT_SHELL_ROWS, VtPrimKind } from './layout';
+import { Table } from '../../engine/table';
+import { ShellRows, VT_SHELL_ROWS, VtPrimKind } from './layout';
 import { fineCentre, type VtPrimSource } from './prims';
 import { aroundRows, paces } from '../physics/nebular/surroundings';
 import { ShellKind, SHELLS_MAX, type Shell } from './remnants';
@@ -43,7 +44,12 @@ export const shellSteps = (n: number) => n >= 256 ? 72 : 40;
 export const shellFront = (n: number) => n >= 256 ? 128 : 64;
 /** Map texels built in one frame: one map of 512, four of 256 or sixteen smaller ones. */
 const BUILD_TEXELS = 512 * 512;
-const JOB_BYTES = 256, JOB_USED = 256;
+/** RbJob (remnant-build.wgsl): the uniform of one step of a map. */
+export const ShellJobRows = new Table('RB_JOB', {
+  centre: ['x', 'y', 'z', 'pc'], axis: ['x', 'y', 'z', 'stretch'], field: ['x', 'y', 'z', 'along'], phase: ['x', 'y', 'z', 'slope'],
+  size: ['radius', 'soft', 'cover', 'speed'], what: ['kind:u32', 'n:u32', 'system:u32', 'step:u32'], map: ['level:u32', 'shape:u32', 'steps:u32', 'front:u32'], around: 9,
+} as const);
+const JOB_BYTES = 16 * ShellJobRows.rows, JOB_USED = JOB_BYTES;
 
 interface Placed { s: Shell; system: number; pc: number; slot: Slot | null }
 interface Slot { shape: { x: number; y: number }; light: { x: number; y: number }; n: number; shell: Placed | null }
@@ -78,11 +84,13 @@ const phase = (key: number): V3 => [0.6180339, 0.7548777, 0.5698403].map(x => 97
 
 export function shellRows(s: Shell): Float32Array {
   const ha = haPerMillionLsunR(NEBULA_LOG_AGE, 0), { high, nitrogen, sulphur } = nebulaGroupRatio();
-  return Float32Array.of(s.radiusPc, 0.4 * s.radiusPc, 1.8 * s.radiusPc, 0, 0, 0, 0, 0, ...sizeRow(s, 0),
-    s.ha / ha, s.o3 * O3_DOUBLET / (high * ha), s.n2 / (nitrogen * ha), s.s2 / (sulphur * ha), ...s.field, s.along, ...phase(s.key).map(x => x % 1), s.synchrotron);
+  const [px, py, pz] = phase(s.key).map(x => x % 1), [x, y, z] = s.field;
+  return ShellRows.write({ radii: { mean: s.radiusPc, least: 0.4 * s.radiusPc, most: 1.8 * s.radiusPc, behind: 0 }, maps: { shapeX: 0, shapeY: 0, lightX: 0, lightY: 0 }, size: sizeRow(s, 0),
+    light: { hydrogen: s.ha / ha, o3: s.o3 * O3_DOUBLET / (high * ha), n2: s.n2 / (nitrogen * ha), s2: s.s2 / (sulphur * ha) },
+    field: { x, y, z, along: s.along }, phase: { x: px!, y: py!, z: pz!, smooth: s.synchrotron } });
 }
-/** Row 2: sizes of the maps in use (0: none), wrinkle slope, strands per radius (the build writes the map's own). */
-export const sizeRow = (s: Shell, n: number) => [n, s.kind === ShellKind.THREADS || s.kind === ShellKind.EJECTA ? 0 : s.slope, n ? shapeSize(n) : 0, 9] as const;
+/** Row `size`: sizes of the maps in use (0: none), wrinkle slope, strands per radius (the build writes the map's own). */
+export const sizeRow = (s: Shell, n: number) => ({ light: n, slope: s.kind === ShellKind.THREADS || s.kind === ShellKind.EJECTA ? 0 : s.slope, shape: n ? shapeSize(n) : 0, strands: 9 });
 
 /** Prims and rows of every galaxy's shells (system-local coordinates are the galaxy's own). */
 export function shellScene(galaxies: readonly GalaxyStructureContext[], firstRow: number): ShellScene {
@@ -128,18 +136,20 @@ export function shellPasses(kind: number, n: number): { shape: ShellPass[]; ligh
 }
 const isFront = (kind: number) => kind !== ShellKind.EJECTA && kind !== ShellKind.THREADS && kind !== ShellKind.BOW;
 
+const xyz = (v: readonly number[]) => ({ x: v[0]!, y: v[1]!, z: v[2]! });
 /** The uniform blocks of one build: one per step, then one per map level. */
 export function shellJob(s: Shell, pc: number, system: number, n: number) {
   const N = shapeSize(n), steps = shellSteps(n), blocks = steps + Math.log2(N / 8) + 1;
   const front = !isFront(s.kind) ? null : paces(s.around, s.radiusPc, steps, s.stretch, s.axis);
   // Speeds on the map are over the plain gas's; the law's is the mean over all directions.
   const speed = front ? s.speed / (front.v.reduce((a, x) => a + x, 0) / front.v.length) : s.speed;
-  const block = new ArrayBuffer(JOB_BYTES * blocks), F = new Float32Array(block), U = new Uint32Array(block);
+  const block = new ArrayBuffer(JOB_BYTES * blocks), F = new Float32Array(block), [px, py, pz] = phase(s.key);
   for (let b = 0; b < blocks; b++) {
-    const o = b * JOB_BYTES / 4;
-    F.set([...s.centre, pc, ...s.axis, s.stretch, ...s.field, s.along, ...phase(s.key), s.slope, s.radiusPc, s.soft, s.kind === ShellKind.OLD ? s.nitrogen : s.cover, speed], o);
-    U.set([s.kind, n, system, Math.min(b, steps), Math.max(0, b - steps), N, steps, shellFront(n)], o + 20);
-    F.set(aroundRows(s.around, s.n, front?.paces[b] ?? 0), o + 28);
+    const o = b * ShellJobRows.rows;
+    ShellJobRows.writeSome({ centre: { ...xyz(s.centre), pc }, axis: { ...xyz(s.axis), stretch: s.stretch }, field: { ...xyz(s.field), along: s.along }, phase: { x: px!, y: py!, z: pz!, slope: s.slope },
+      size: { radius: s.radiusPc, soft: s.soft, cover: s.kind === ShellKind.OLD ? s.nitrogen : s.cover, speed }, what: { kind: s.kind, n, system, step: Math.min(b, steps) },
+      map: { level: Math.max(0, b - steps), shape: N, steps, front: shellFront(n) } }, F, o);
+    F.set(aroundRows(s.around, s.n, front?.paces[b] ?? 0), 4 * o + ShellJobRows.float('around'));
   }
   return block;
 }
@@ -171,12 +181,32 @@ export class VtShells {
       .then(p => { this.pipes = Object.fromEntries(ENTRIES.map((e, i) => [e, p[i]!])) as typeof this.pipes; });
   }
 
-  setScene(scene: ShellScene | null) {
+  /** `stays`, `tables` and `write` as VtHii.setScene has them: the shells of a galaxy that stays keep their maps, and what the card measured of them. */
+  setScene(scene: ShellScene | null, tables?: GPUBuffer, write: () => void = () => {}, stays: readonly (number | undefined)[] = []) {
+    const before = this.scene, held = new Map<string, { slot: Slot; from: number }>(), kept: { from: number; p: Placed; to: number }[] = [];
+    if (before && scene && tables) before.shells.forEach((p, i) => { if (p.slot) held.set(`${p.system}/${p.s.id}`, { slot: p.slot, from: before.firstRow + VT_SHELL_ROWS * i }); });
     this.scene = scene; this.built = 0; this.waiting = 0;
     if (scene?.shells.length) this.atlas ??= this.device.createTexture({ label: 'shell maps', size: [SHELL_ATLAS.width, SHELL_ATLAS.height], format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     for (const s of this.slots) s.shell = null;
-    for (const p of scene?.shells ?? []) p.slot = null;
+    for (const [i, p] of (scene?.shells ?? []).entries()) {
+      const old = stays[p.system] === undefined ? undefined : held.get(`${stays[p.system]}/${p.s.id}`);
+      p.slot = old?.slot ?? null;
+      if (old) { old.slot.shell = p; kept.push({ from: old.from, p, to: scene!.firstRow + VT_SHELL_ROWS * i }); }
+    }
+    if (!kept.length) { write(); return; }
+    const d = this.device, Q = d.queue, aside = d.createBuffer({ label: 'shells kept', size: 32 * kept.length, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+    const copy = (each: (enc: GPUCommandEncoder, k: (typeof kept)[number], i: number) => void) => { const enc = d.createCommandEncoder({ label: 'shells kept' }); kept.forEach((k, i) => { each(enc, k, i); }); Q.submit([enc.finish()]); };
+    copy((enc, k, i) => { enc.copyBufferToBuffer(tables!, ShellRows.byte(k.from, 'radii'), aside, 32 * i, 16); enc.copyBufferToBuffer(tables!, ShellRows.byte(k.from, 'size', 'strands'), aside, 32 * i + 16, 4); });
+    write();
+    for (const { p, to } of kept) this.name(tables!, to, p);
+    copy((enc, k, i) => { enc.copyBufferToBuffer(aside, 32 * i, tables!, ShellRows.byte(k.to, 'radii'), 16); enc.copyBufferToBuffer(aside, 32 * i + 16, tables!, ShellRows.byte(k.to, 'size', 'strands'), 4); });
+    aside.destroy();
+  }
+  /** Where a shell's map lies, into its rows. */
+  private name(tables: GPUBuffer, row: number, { s, slot }: Placed) {
+    const { shape, light, n } = slot!;
+    this.device.queue.writeBuffer(tables, ShellRows.byte(row, 'maps'), ShellRows.patch({ maps: { shapeX: shape.x, shapeY: shape.y, lightX: light.x, lightY: light.y }, size: sizeRow(s, n) }).data);
   }
 
   private allocate() {
@@ -198,7 +228,7 @@ export class VtShells {
     const chosen = shellMaps(sc.shells.map(p => shellPx(p.s.radiusPc / p.pc, p.s.centre, looks[p.system]!, pix)), i => sc.shells[i]!.slot?.n ?? 0), least = chosen.least;
     const want = new Map<Placed, number>(), index = new Map<Placed, number>();
     for (const [i, n] of chosen.want) { want.set(sc.shells[i]!, n); index.set(sc.shells[i]!, i); }
-    const Q = this.device.queue, rowAt = (i: number) => 16 * (sc.firstRow + VT_SHELL_ROWS * i), lost: Placed[] = [], jobs: Placed[] = [];
+    const Q = this.device.queue, rowAt = (i: number) => sc.firstRow + VT_SHELL_ROWS * i, lost: Placed[] = [], jobs: Placed[] = [];
     const free = (s: Slot) => { lost.push(s.shell!); s.shell!.slot = null; s.shell = null; };
     for (const s of this.slots) if (s.shell && !want.has(s.shell)) free(s);
     let texels = 0;
@@ -212,7 +242,7 @@ export class VtShells {
       if (p.slot) p.slot.shell = null;
       s.shell = p; p.slot = s; jobs.push(p);
     }
-    for (const p of lost) if (!p.slot) Q.writeBuffer(tables, rowAt(sc.shells.indexOf(p)) + 32, Float32Array.from(sizeRow(p.s, 0)));
+    for (const p of lost) if (!p.slot) Q.writeBuffer(tables, ShellRows.byte(rowAt(sc.shells.indexOf(p)), 'size'), ShellRows.patch({ size: sizeRow(p.s, 0) }).data);
     if (!jobs.length) return { built: 0, least };
     this.allocate();
     jobs.forEach((p, i) => this.build(enc, group, tables, p, i, rowAt(index.get(p)!)));
@@ -223,7 +253,7 @@ export class VtShells {
   private build(enc: GPUCommandEncoder, group: GPUBindGroup, tables: GPUBuffer, p: Placed, job: number, row: number) {
     const { s, pc } = p, slot = p.slot!, n = slot.n, Q = this.device.queue, base = job * JOB_BYTES * 88, passes = shellPasses(s.kind, n);
     Q.writeBuffer(this.jobs, base, shellJob(s, pc, p.system, n));
-    Q.writeBuffer(tables, row + 16, Float32Array.of(slot.shape.x, slot.shape.y, slot.light.x, slot.light.y, ...sizeRow(s, n)));
+    this.name(tables, row, p);
     const run = (list: ShellPass[]) => {
       const pass = enc.beginComputePass({ label: 'shell map' });
       pass.setBindGroup(1, group);
@@ -238,8 +268,8 @@ export class VtShells {
     enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 8 * shapeRow(n) }, { texture: this.atlas!, origin: [slot.shape.x, slot.shape.y] }, [...shapeBox(n)]);
     run(passes.light);
     enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 8 * lightRow(n) }, { texture: this.atlas!, origin: [slot.light.x, slot.light.y] }, [...lightBox(n)]);
-    enc.copyBufferToBuffer(this.state, 0, tables, row, 16);
-    enc.copyBufferToBuffer(this.state, 48, tables, row + 44, 4);
+    enc.copyBufferToBuffer(this.state, 0, tables, ShellRows.byte(row, 'radii'), 16);
+    enc.copyBufferToBuffer(this.state, 48, tables, ShellRows.byte(row, 'size', 'strands'), 4);
   }
 
   destroy() { this.atlas?.destroy(); for (const b of [this.work, this.cells, this.state, this.jobs]) b?.destroy(); }

@@ -1,5 +1,12 @@
+import { heard } from '../core/spawn';
+import { seedOf } from '../names/universe';
+import { CHANGES_DISC, keepPlaces } from '../photometric/physics/gas/place-disc';
+import { leadBands, paletteProblems, type BandColour } from '../photometric/observe/band-colours';
 import { UniverseClock } from '../universe/clock';
-import { MergerTimeline, STAGE_SECONDS } from '../photometric/sim/merger-time';
+import { isDisplaced, RING_LAST_MYR, RING_MYR } from '../photometric/scene/displaced';
+import { GROUP_MYR, isGroup } from '../photometric/scene/galaxy-spec';
+import { GROUP_LAST_MYR } from '../photometric/sim/group-sim';
+import { MergerTimeline, MyrTimeline, STAGE_SECONDS } from '../photometric/sim/merger-time';
 import { filmDevice } from '../photometric/film/device';
 import { setFocalLength, optics } from '../core/optical-zoom';
 import { installIdeal, installLook } from '../graph/observe';
@@ -139,6 +146,11 @@ const LIGHT_ARRIVES = 9;
 /** Stages of a merger that pass in a second of play. */
 const TIMELINE_PACE = 2.1;
 
+/** Milliseconds that the shutter waits for a standing view to settle. */
+const PICTURE_WAITS = 4000;
+/** Why an opening ended that a later one took the place of. */
+const CALLED_OFF = 'Another universe was asked for';
+
 export class RendererSession {
   readonly params: ProceduralGalaxyParams;
   readonly camera: CameraState;
@@ -170,6 +182,7 @@ export class RendererSession {
   /** The universe's time (docs/clock.md). Only a playing timeline moves it yet. */
   readonly clock = new UniverseClock();
   readonly merger = new MergerTimeline();
+  private readonly myr = new MyrTimeline();
   lastTelemetry: FrameTelemetry | null = null;
   private bootTimes?: {firstFrameMs: number | null; settledMs: number | null};
   private adaptUntil = 0;
@@ -213,19 +226,56 @@ export class RendererSession {
   /** The scene's place among the galaxies of the catalogue (session/universe.ts), while `obs.universeSky` is on. */
   universe: import('./universe').Universe | null = null;
   private universeAsked = false;
+  /** Where the next universe that is opened begins (session/universe.ts); told when it is open, or why not. */
+  private beginning: { start: import('./universe').Start; done(why?: string): void } | null = null;
+  /** The opening under way: for which settings, and how to stop it. A later one always stops the earlier. */
+  private coming: { wish: string; stop(why: string): void } | null = null;
+  /** Settings for which no universe could be opened: they are not tried again at every frame. */
+  private refused = '';
+  /** What the settings name. */
+  private universeWish() { return `${seedOf(this.obs)} ${this.obs.universeAt ?? ''}`; }
+  /** Opens the universe that the settings name anew, in a galaxy of this kind. Settles when one is there. */
+  beginUniverse(start: import('./universe').Start): Promise<void> {
+    if (typeof Worker === 'undefined') return Promise.reject(new Error('No workers here'));
+    this.beginning?.done(CALLED_OFF); this.leaveUniverse(CALLED_OFF);
+    return new Promise((yes, no) => { this.beginning = { start, done: why => { if (why) no(new Error(why)); else yes(); } }; this.markDirty(); });
+  }
+  /** The next frame looks anew at what the settings name. */
+  private leaveUniverse(why: string) {
+    this.coming?.stop(why); this.universe?.close(); this.universe = null;
+    this.universeAsked = false; this.refused = '';
+  }
+  private openUniverse(): void {
+    const begin = this.beginning, wish = this.universeWish(); this.beginning = null;
+    let made: import('./universe').Universe | undefined, over = false;
+    const mine = this.coming = { wish, stop: (why: string) => { if (over) return; over = true; if (this.coming === mine) this.coming = null; made?.close(); begin?.done(why); } };
+    import('./universe').then(async ({ openUniverse }) => {
+      if (over) return;
+      const u = await openUniverse(this, this.obs.universeAt, begin?.start, x => { made = x; });
+      if (over) return;
+      over = true; this.coming = null; this.universe = u; begin?.done();
+    }).catch((e: unknown) => {
+      if (over) return;
+      over = true; this.coming = null;
+      // After a wish that failed, whatever the settings name by the next frame is opened; what they name by themselves is asked for once.
+      if (begin) { this.universeAsked = false; begin.done(e instanceof Error ? e.message : String(e)); this.markDirty(); }
+      else { this.refused = wish; console.error('The catalogue cannot be opened; the painted sky stays.', e); }
+    });
+  }
   /** Follows the switch. The code and its workers load with the first use. */
   private followUniverse(dt: number, fly: FlyInputState): void {
     const on = !!this.obs.universeSky && typeof Worker !== 'undefined';
-    if (on !== this.universeAsked) {
-      this.universeAsked = on;
-      if (!on) { this.universe?.close(); this.universe = null; delete this.obs.universeAt; }
-      else void import('./universe').then(async ({ openUniverse }) => {
-        const u = await openUniverse(this, this.obs.universeAt);
-        if (this.universeAsked && !this.universe) this.universe = u; else u.close();
-      }).catch((e: unknown) => console.error('The catalogue cannot be opened; the painted sky stays.', e));
+    if (!on) {
+      // Switched off before the opening began: whoever waits for it is told.
+      this.beginning?.done(CALLED_OFF); this.beginning = null;
+      if (this.universeAsked) { this.leaveUniverse(CALLED_OFF); delete this.obs.universeAt; }
+      return;
     }
+    // Undone, or another link, while one is on its way or after one was refused.
+    if (this.coming ? this.coming.wish !== this.universeWish() : this.refused && this.refused !== this.universeWish()) this.leaveUniverse(CALLED_OFF);
+    if (!this.universeAsked) { this.universeAsked = true; this.openUniverse(); }
     // A link or an undone step names another galaxy.
-    if (this.universe?.elsewhere()) { this.universe.close(); this.universe = null; this.universeAsked = false; return; }
+    if (this.universe?.elsewhere()) { this.leaveUniverse(CALLED_OFF); this.markDirty(); return; }
     this.universe?.tick(dt, fly);
   }
 
@@ -234,19 +284,24 @@ export class RendererSession {
   /** Its bodies in the frames of the camera; in the picture only when `shown`. */
   showSystem(scene: BodyScene, shown: boolean): void {
     this.renderer.bodies = shown ? scene : null;
-    this.system = systemFrames(scene);
+    this.systemOf = scene; this.system = systemFrames(scene);
     ride(this.camera, this.flightFrames());
     this.markDirty();
   }
   /** Put a star system in the scene, or take it out. */
   setBodies(scene: BodyScene | null): void {
     this.renderer.bodies = scene;
-    this.system = scene ? systemFrames(scene) : undefined;
+    this.systemOf = scene; this.system = scene ? systemFrames(scene) : undefined;
     ride(this.camera, this.flightFrames());
     this.markDirty();
   }
   private system?: ReturnType<typeof systemFrames>;
-  flightFrames() { return flightFrames(galaxyScale(this.params), this.system); }
+  private systemOf: BodyScene | null = null;
+  flightFrames() {
+    // Ground whose heights were not known when the scene was set: they may be by now, and the clock may stand.
+    if (this.systemOf && this.system?.solid.some(s => s.waits)) this.system = systemFrames(this.systemOf);
+    return flightFrames(galaxyScale(this.params), this.system);
+  }
 
   private useScenario(scenario: GalaxyScenarioSpec): void {
     this.activeScenario = scenario;
@@ -377,6 +432,7 @@ export class RendererSession {
 
   setParams(patch: Partial<ProceduralGalaxyParams>): void {
     const before = galaxyScale(this.params);
+    if (CHANGES_DISC.some(k => k in patch) && patch.placeThick === undefined) keepPlaces(this.params);
     Object.assign(this.params, patch);
     if (USE_GALAXY_POTENTIAL && patch.pitchDeg !== undefined && patch.pitchOffsetDeg === undefined) {
       this.params.pitchOffsetDeg = absolutePitchOffset(this.params);
@@ -402,10 +458,10 @@ export class RendererSession {
     return true;
   }
 
-  /** Has a merger or a time-delay lens, so the dynamical epoch slider means something. */
+  /** Has a merger, a group, a ring on its way out or a time-delay lens, so that time can be played. */
   hasTimeline(): boolean {
     return (
-      isDynamicalMergerEnabled(this.params) ||
+      isDynamicalMergerEnabled(this.params) || isGroup(this.params) || (isDisplaced(this.params) && (this.params.collisionalRing ?? 0) > 0) ||
       (Boolean(this.obs.enableLensing) && this.obs.lensMode === 'quasar_cross')
     );
   }
@@ -449,7 +505,7 @@ export class RendererSession {
       // Coalesce lens and film edits in this turn. Submit as soon as a
       // submission slot is available. The ordinary frame loop may get there first.
       this.instrumentEditPending = true;
-      queueMicrotask(async () => {
+      const draw = async () => {
         try {
           if (this.renderer.isGpuQueueSaturated(true)) await this.renderer.waitForGpuIdle();
           if (this.renderer.ready && this.dirty && !this.scriptedRafActive &&
@@ -459,7 +515,8 @@ export class RendererSession {
         } finally {
           this.instrumentEditPending = false;
         }
-      });
+      };
+      queueMicrotask(() => heard(draw(), 'A lens or film edit could not be drawn'));
     }
   }
 
@@ -471,6 +528,7 @@ export class RendererSession {
     delete obs.look;
     delete obs.showAtRest;
     obs.surveyPreset = pid;
+    delete obs.bandPalette;
     delete obs.gainEPerAdu;
     delete obs.surveyReplay;
     if (pid !== 'custom_lambda' && pid !== 'custom_bands') {
@@ -526,6 +584,20 @@ export class RendererSession {
     this.markDirty();
   }
 
+  /**
+   * Any number of registered bands at once, each in its own colour (observe/band-colours.ts: PALETTES, paletteOfSurvey, gradientPalette).
+   * Returns what is wrong with them; then nothing has changed.
+   */
+  applyBandPalette(bands: readonly BandColour[]): string[] {
+    const wrong = paletteProblems(bands);
+    if (wrong.length) return wrong;
+    this.customBands = leadBands(bands);
+    this.applySurveyPreset('custom_bands');
+    this.obs.bandPalette = bands.map((b) => ({ ...b }));
+    this.markDirty();
+    return [];
+  }
+
   /** Observe three neighbouring bands about `centerUm`, held inside the spectrum's physical ends (`CENTRE_UM`); returns the centre used. */
   applyContinuousWavelength(centerUm: number): number {
     const centre = Math.min(Math.max(centerUm, CENTRE_UM[0]), CENTRE_UM[1]);
@@ -542,6 +614,7 @@ export class RendererSession {
     for (const { um, width } of channels) channelBand(um, width);
     const obs = this.obs;
     obs.surveyPreset = 'custom_lambda';
+    delete obs.bandPalette;
     obs.halphaNarrowbandWeight = 0;
     obs.bandIds = ['custom_r', 'custom_g', 'custom_b'];
     obs.bandWavelengthsUm = channels.map((c) => c.um) as [number, number, number];
@@ -592,9 +665,12 @@ export class RendererSession {
     if (this.timelinePlaying) {
       const from = this.clock.now;
       this.clock.pass(dtSec, TIMELINE_PACE * STAGE_SECONDS);
-      params.mTime = this.merger.play(from, this.clock.now, params.mTime ?? MERGER_DEFAULT_MTIME);
+      const group = isGroup(params), ring = !group && isDisplaced(params) && (params.collisionalRing ?? 0) > 0;
+      if (group) params.groupTimeMyr = this.myr.play(from, this.clock.now, params.groupTimeMyr ?? GROUP_MYR, GROUP_LAST_MYR);
+      else if (ring) params.encounterMyr = this.myr.play(from, this.clock.now, params.encounterMyr ?? RING_MYR, RING_LAST_MYR);
+      else params.mTime = this.merger.play(from, this.clock.now, params.mTime ?? MERGER_DEFAULT_MTIME);
       timelineMoved = true;
-      if (isDynamicalMergerEnabled(params)) {
+      if (group || ring || isDynamicalMergerEnabled(params)) {
         this.markScrubDirty();
       } else {
         this.dirty = true;
@@ -656,11 +732,33 @@ export class RendererSession {
     return Boolean(this.dirty || this.moreToCome || this.continuousRender || adapting || this.lightLeft > 0);
   }
 
+  private again = false;
+  /** The settled picture is wanted on the canvas once more. Nothing has changed: no light is gathered anew, and the exposure stays. */
+  showAgain(): void { this.again = true; this.onWake?.(); }
+  /** Nothing changes and nothing is still on its way: what the canvas shows is the finished picture. */
+  atRest(now: number): boolean { return !!this.lastTelemetry && !this.lastTelemetry.held && !this.lastTelemetry.unfinished && !this.dirty && !this.refining && !this.wantsFrame(now); }
+  /**
+   * A frame for the shutter. `keep`: the canvas holds the picture to be kept, in this very turn. At rest that is the settled picture, developed
+   * once more from the light that is there. A view that stands but still refines is waited for. One that moves, or takes longer than
+   * PICTURE_WAITS, gets a frame that gathers all its light at once. That frame
+   * is softer than a settled one and would be taken for finished, so the view settles anew after it.
+   */
+  pictureFrame(now: number, askedAt: number): { tel: FrameTelemetry | null; keep: boolean } {
+    if (this.lastTelemetry && !this.lastTelemetry.held && !this.dirty && !this.continuousRender && !this.timelinePlaying && now - askedAt < PICTURE_WAITS) {
+      if (this.atRest(now)) this.again = true;
+      const tel = this.frame(now);
+      return { tel, keep: !!tel && this.atRest(now) };
+    }
+    const tel = this.frame(now, true);
+    if (tel) { this.renderer.settleAnew?.(); this.markDirty(); }
+    return { tel, keep: !!tel && !tel.held };
+  }
+
   frame(now: number, snapshot = false): FrameTelemetry | null {
     if (this.starSystem?.system && (this.dirty || snapshot)) this.starSystem.update();
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
-    if (!(this.wantsFrame(now) || snapshot)) {
+    if (!(this.wantsFrame(now) || this.again || snapshot)) {
       this.perfMonitor.notifyIdleTick();
       return null;
     }
@@ -671,7 +769,7 @@ export class RendererSession {
     this.syncInstrument();
     const wantOverlay = anyVectorOverlayActive(this.debug);
     // From here on this frame uses the state: whoever asks later asks for the next one.
-    this.asked = false;
+    this.asked = this.again = false;
     const scene = !snapshot && this.dirty && this.renderer.prepareEdit
       ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
       : this.params;

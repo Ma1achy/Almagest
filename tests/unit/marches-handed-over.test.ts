@@ -1,3 +1,4 @@
+import { MARCH_WGSL } from '../../src/photometric/volume/march-wgsl';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +54,7 @@ it('knows every kernel that walks a ray of the dust', () => {
   // The walk is m_march; whatever kernel reaches it by any function has to be one that paced.js cuts.
   const kernels: string[] = [];
   for (const f of shaders.filter(f => /dust-(volume|closure)-march\.wgsl$/.test(f))) {
-    const code = readFileSync(join(ROOT, 'src/shaders', f), 'utf8').replace(/\/\/.*$/gm, ''), body = new Map([...code.matchAll(/fn (\w+)\([\s\S]*?\n}/g)].map(m => [m[1]!, m[0]]));
+    const code = (f.includes('closure') ? readFileSync(join(ROOT, 'src/shaders', f), 'utf8') : MARCH_WGSL).replace(/\/\/.*$/gm, ''), body = new Map([...code.matchAll(/fn (\w+)\([\s\S]*?\n}/g)].map(m => [m[1]!, m[0]]));
     const reaches = (n: string, seen = new Set<string>()): boolean => { if (n === 'm_march') return true; if (seen.has(n) || !body.has(n)) return false; seen.add(n); return [...body.get(n)!.slice(3 + n.length).matchAll(/\b(\w+)\(/g)].some(m => reaches(m[1]!, seen)); };
     for (const m of code.matchAll(/@compute[^{]*?fn (\w+)/g)) if (reaches(m[1]!)) kernels.push(`${f.includes('closure') ? 'closure march' : 'dust march'}/${m[1]}`);
   }
@@ -61,11 +62,11 @@ it('knows every kernel that walks a ray of the dust', () => {
   for (const k of kernels) expect(MARCH.test(k), `${k}: paced.js does not know it as a march`).toBe(true);
   // No other shader walks it, but the one that sends four rays whatever the picture's size.
   expect(read('src/shaders/photometric/body/front.wgsl')).toMatch(/const FRONT_RAYS = 4u;\s*@compute @workgroup_size\(1\)/);
-  for (const f of shaders) if (!/(dust-(volume|closure)-march|body\/front)\.wgsl$/.test(f)) expect(/\bm_march\(/.test(readFileSync(join(ROOT, 'src/shaders', f), 'utf8').replace(/\/\/.*$/gm, '')), f).toBe(false);
+  for (const f of shaders) if (!/(dust-closure-march|\/march\/\w+|body\/front)\.wgsl$/.test(f)) expect(/\bm_march\(/.test(readFileSync(join(ROOT, 'src/shaders', f), 'utf8').replace(/\/\/.*$/gm, '')), f).toBe(false);
 });
 it('draws with those kernels only where a capture can cut them', () => {
   const plugin = handMarch();
-  for (const f of ['src/photometric/dust-volume.ts', 'src/photometric/volume/closure.ts']) expect(plugin.transform(read(f), join(ROOT, f))!.code).toContain('paced.march(p, key');
+  for (const f of ['src/photometric/dust-volume.ts', 'src/photometric/volume/closure.ts', 'src/photometric/volume/far-sky.ts']) expect(plugin.transform(read(f), join(ROOT, f))!.code).toContain('paced.march(p, key');
   const dust = read('src/photometric/dust-volume.ts'), used = [...dust.matchAll(/setPipeline\(([^)]*(?:light|dense1|denseN|prim|main|marchPipe)[^)]*)\)/g)].map(m => { const before = dust.slice(0, m.index); return `${[...before.matchAll(/^ {2}(?:private )?(?:async )?(\w+)\([^;]*$/gm)].at(-1)?.[1]}: ${m[1]}`; });
   expect(used).toEqual(['mainMarch: pipes.main', 'ksMarch: kp.light', 'ksMarch: kp.dense1', 'ksMarch: kp.denseN', 'ksMarch: kp.prim'].sort((a, b) => used.indexOf(a) - used.indexOf(b)));
   const page = read('src/photometric/volume/closure.ts'); for (const p of ['buildPipe', 'nearPipe', 'fillPipe']) expect(page).not.toContain(`setPipeline(this.${p})`);
@@ -75,8 +76,8 @@ it('has every dispatch and draw in the table of work, with what it grows by and 
   const table = JSON.parse(read('docs/gpu-work.json')) as { bounds: Record<string, string>; work: { file: string; pass: string; sites: number; grows: string; worst: string; bound: string }[] };
   const listed: Record<string, number> = {}, found: Record<string, number> = {};
   for (const w of table.work) { listed[w.file] = (listed[w.file] ?? 0) + w.sites; expect(table.bounds[w.bound], `${w.pass}: ${w.bound}`).toBeTruthy(); expect(w.grows && w.worst, w.pass).toBeTruthy(); }
-  for (const f of readdirSync(join(ROOT, 'src/photometric'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts'))) {
-    const n = [...read(`src/photometric/${f}`).replace(/\/\/.*$/gm, '').matchAll(/\.(dispatchWorkgroups|dispatchWorkgroupsIndirect|draw|drawIndirect|drawIndexed)\(/g)].length; if (n) found[`src/photometric/${f}`] = n;
+  for (const dir of ['src/photometric', 'src/engine', 'src/kinds']) for (const f of readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts'))) {
+    const n = [...read(`${dir}/${f}`).replace(/\/\/.*$/gm, '').matchAll(/\.(dispatchWorkgroups|dispatchWorkgroupsIndirect|draw|drawIndirect|drawIndexed)\(/g)].length; if (n) found[`${dir}/${f}`] = n;
   }
   expect(found, 'a dispatch or draw came or went: put it into docs/gpu-work.json with its bound').toEqual(listed);
 });

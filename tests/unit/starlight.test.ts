@@ -3,7 +3,7 @@
 // between the host and the shaders agree.
 import { expect, it } from 'vitest';
 import { SFE_DIM, SF_DIM, SF_HEAT_K, SF_LAYERS, SF_POP_GROUP, SF_WORDS, STARLIGHT_FILL_WGSL, STARLIGHT_PASS_WGSL, eyeRows, mappedStars, starlightBudget } from '../../src/photometric/volume/starlight';
-import { findScenario } from '../../src/photometric/presets';
+import { findScenario, withGenerator } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { clusterPrims } from '../../src/photometric/volume/cluster';
 import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
@@ -20,7 +20,7 @@ it('shares its numbers between the host and the shaders', () => {
   expect(list(STARLIGHT_PASS_WGSL, 'const SF_POP_GROUP')).toEqual([...SF_POP_GROUP]);
   expect(Number(STARLIGHT_PASS_WGSL.match(/const SF_LAYERS: u32 = (\d+)u/)![1])).toBe(SF_LAYERS);
   expect(Number(STARLIGHT_PASS_WGSL.match(/const SF_WORDS: u32 = (\d+)u/)![1])).toBe(SF_WORDS);
-  expect(Number(STARLIGHT_FILL_WGSL.match(/const SF_GAS_ROWS: u32 = (\d+)u/)![1])).toBe(GAS_PARAM_VEC4);
+  expect(Number(STARLIGHT_FILL_WGSL.match(/const GAS_PARAM_ROWS: u32 = (\d+)u/)![1])).toBe(GAS_PARAM_VEC4);
   const k = list(STARLIGHT_FILL_WGSL, 'const SF_K'), albedo = list(STARLIGHT_FILL_WGSL, 'const SF_ALBEDO');
   // Each opacity's albedo is the grain model's where the dust has that opacity.
   k.forEach((x, i) => {
@@ -32,14 +32,14 @@ it('shares its numbers between the host and the shaders', () => {
 
 it('counts the light of the catalogue once', () => {
   // Regions with maps are in no packet: their stars are handed in, all of them and once.
-  const m = generateProceduralSplats(findScenario('milky_way')!.params), mapped = mappedStars(m.structureCtx);
+  const m = generateProceduralSplats(withGenerator(findScenario('milky_way')!.params, 'measured')), mapped = mappedStars(m.structureCtx);
   const sum = (x: readonly number[]) => x.reduce((t, l) => t + l, 0), without = starlightBudget(m.splats, m.count, 1), all = starlightBudget(m.splats, m.count, 1, [mapped]);
   expect(mapped.length).toBeGreaterThan(100); expect(without.regions.size).toBe(0);
   expect(all.total / (sum(all.bol[0]!) + all.compact[0]!)).toBeCloseTo(1, 10);
   const stars = sum(mapped.map(c => c.light1e6LsunR)), had = m.structureCtx.gas!.ionised!.mappedStars;
   expect(stars / had).toBeCloseTo(1, 10); expect(all.total).toBeGreaterThan(without.total + stars);
   // A galaxy whose regions are packets still.
-  const g = generateProceduralSplats({ ...findScenario('milky_way')!.params, enableStarClusters: false });
+  const g = generateProceduralSplats({ ...withGenerator(findScenario('milky_way')!.params, 'measured'), enableStarClusters: false });
   expect(g.structureCtx.hii).toBeUndefined();
   const b = starlightBudget(g.splats, g.count, 1);
   const regions = [...b.regions.values()].reduce((t, r) => t + r.bol, 0);
@@ -69,7 +69,7 @@ it('puts the axis of the table through an eye in the disc and through the galaxy
 });
 
 it('gives a few per cent of the absorbed light back in the red', () => {
-  const g = generateProceduralSplats(findScenario('milky_way')!.params), b = starlightBudget(g.splats, g.count, 1);
+  const g = generateProceduralSplats(withGenerator(findScenario('milky_way')!.params, 'measured')), b = starlightBudget(g.splats, g.count, 1);
   const sum = (x: number[]) => x.reduce((a, c) => a + c, 0);
   b.glow.forEach((x, i) => x.forEach((v, j) => expect(v).toBeLessThanOrEqual(b.heat[i]![j]! * RED_GLOW.yield * RED_GLOW.below / RED_GLOW.um)));
   // Of all the energy dust gives out: .5 and 1.8 % (Chellew+2022, north and south), 3 % (Gordon+1998).

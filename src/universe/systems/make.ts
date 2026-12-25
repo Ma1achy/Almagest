@@ -6,6 +6,7 @@
 import * as det from '../det';
 import { balance, dwarf, radiusOf, redLight, solid, starOf } from './bodies';
 import { acos, Chance, clamp, lg, poisson, power, rayleigh, S, smooth, ten } from './chance';
+import { holeSystem } from './hole';
 import { crowded, hill, room, threeStars } from './stable';
 import { AU, DAY, EARTH_KG, EARTH_M, G, SUN_KG, SUN_M, kepler3, luminosity, massOf, starsUnder, type Belt, type Body, type Make, type Orbit, type Pair, type Spec, type StarSystem } from './record';
 
@@ -178,6 +179,7 @@ function company(c: Chance, p: Body, host: number, spec: Spec): Body[] {
 }
 
 export function makeSystem(spec: Spec): StarSystem {
+  if (spec.fed) return holeSystem(spec);
   const c = new Chance(spec.seed >>> 0, Math.floor(spec.seed / 4294967296) >>> 0), { bodies, pairs } = makeStars(c, spec), s: StarSystem = { spec, bodies, pairs, belts: [] };
   // A second star nearer than an AU: planets go round both. Else round either, each in the room the other leaves it.
   const close = pairs.filter(p => p.orbit.a < AU && p.members.every(m => bodies.some(b => b.id === m))), taken = new Set(close.flatMap(p => p.members)), hosts = [...close.map(p => p.id), ...bodies.filter(b => !taken.has(b.id)).map(b => b.id)].sort((a, b) => massOf(s, b) - massOf(s, a));

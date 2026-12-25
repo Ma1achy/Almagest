@@ -82,7 +82,7 @@ export class Player {
       if (now - (this.last.get(id) ?? -1e9) < q.thin) return;
       this.last.set(id, now);
       const stage = this.stage ??= new Stage(), { ctx } = stage, r = () => 1 + (Math.random() * 2 - 1) * q.vary;
-      if (ctx.state === 'suspended') void ctx.resume();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => { /* The browser wants a press first; the next sound asks again. */ });
       const out = stage.into(set, 'interface', WHEEL);
       for (const l of q.layers) this.layer(ctx, l, ctx.currentTime + .004, r(), r(), out);
     } catch { this.stage = undefined; /* no sound here */ }

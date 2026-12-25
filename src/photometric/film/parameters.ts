@@ -26,6 +26,7 @@ export interface FilmFrame {
   index?: number;
   metering?: 'matrix'|'centre'|'spot'|'highlight';
   tracking: boolean;
+  /** The body's own shutter is all there is. Otherwise it stands on a tripod: B where it is dark, a grey filter where it is too bright. */ handHeld?: boolean;
   /** In space nothing turns: the stars stay where they are, tracked or not. */ still?: boolean;
   stackCount?: number;
   crop: number;
@@ -319,6 +320,14 @@ export function prepareFilmStock(id: FilmId) {
   else setTimeout(prepare,0);
 }
 
+/** Stops from the meter's grey to where this film is within a tenth of its brightest: a slide or an instant print burns out soon, a negative late. */
+export function highlightRoom(stock: Medium, mono: boolean) {
+  const c = mono ? 1 : 2, key = Math.log10(9.8/stock.params.iso), grey = sample(stock.hd,key,c), last = stock.hd.at(-1)!;
+  const bright = last[c]!, whole = Math.abs(bright-grey);
+  for (let stops=1;stops<6.5;stops+=.25) if (Math.abs(sample(stock.hd,key+stops*Math.LOG10E*Math.LN2,c)-bright)<=.1*whole) return Math.max(1.5,stops);
+  return 6.5;
+}
+
 export function filmParameters(frame: FilmFrame, width: number, height: number) {
   const {lens,body,stock,reflection,mono,reader,cine,print} = filmDevice(frame.id);
   const {params:p} = stock;
@@ -424,7 +433,8 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
     }
     correction = 10**high*p.iso/(Math.PI/4*body.k!);
   }
-  put(465,0,correction);
+  // Longest time the shutter stays open: the end of the table above, six days.
+  put(465,2**19,correction,highlightRoom(stock,mono),Number(!!frame.handHeld));
   if (reflection) {
     // Dye transfer blur: a Gaussian with the same MTF50 as the long-tailed
     // [1+(2πfb)²]^-0.77 (σ = 0.974 b). The tail and its scaling with

@@ -7,6 +7,7 @@ import {
 } from './generated/abi';
 
 import type { DarkObs } from './observe/dark-matter-look';
+import type { NumbersObs } from './observe/numbers';
 export * from './generated/abi';
 
 // Internal volume quadrature records share the 64-byte upload stride with
@@ -207,6 +208,8 @@ export interface ProceduralGalaxyParams {
   molecularRing?: number;
   /** Measured molecular share of the gas mass (H2 / (HI + H2), both with helium); overrides the scaling relation. */
   molecularFraction?: number;
+  /** Which laws make it (generator/index.ts); 'accepted' when left out. */
+  generator?: import('./generator').Generator;
   /** Measured star-formation rate, Msun/yr; sets the depletion time mH2 / SFR. */
   starFormationRate?: number;
   /** Measured gas-phase 12 + log(O/H) profile: [centre, dex/kpc] (direct method); overrides the mass-metallicity relation. */
@@ -217,6 +220,10 @@ export interface ProceduralGalaxyParams {
   warpStrength?: number;
   /** Azimuthal line of nodes of outer disc warp (deg). */
   warpAngleDeg?: number;
+  /** How far the disc departs from the even pattern of its type (physics/gas/uneven.ts): 0 none, 1 like measured discs, 2 doubled. */
+  uneven?: number;
+  /** Thickness and warp of the disc in which young stars' places were drawn, set by the first edit of either (physics/gas/place-disc.ts). */
+  placeThick?: number; placeWarp?: number; placeWarpAngle?: number;
   /** m=1 azimuthal lopsidedness amplitude in [0, 0.7]. */
   lopsidedM1?: number;
   /** TNG50 kinetic-AGN inside-out star-formation quenching radius in h_R (0 = unquenched). */
@@ -239,6 +246,8 @@ export interface ProceduralGalaxyParams {
   mergerMassRatio?: number;
   /** Expanding collisional ring (Cartwheel) strength in [0, 1]. */
   collisionalRing?: number;
+  /** Myr since a galaxy went through the disc and sent out the ring (scene/displaced.ts RING_MYR when absent). */
+  encounterMyr?: number;
   /** Orthogonal polar-ring gas/stellar disc (Smirnov+23) strength in [0, 1]. */
   polarRing?: number;
   /** Polar ring tilt relative to host midplane (deg, typically ~86°). */
@@ -281,6 +290,10 @@ export interface ProceduralGalaxyParams {
   // --- Dynamical Two-Galaxy KDK Merger Physics (ported from Rosse src/sim/merger.ts) ---
   /** Enable full two-galaxy dynamical KDK merger simulation (overrides static companion when > 0). */
   mergerActive?: boolean;
+  /** Galaxies under each other's gravity, 3 or 4 (sim/group-sim.ts); fewer is none. The scene's own galaxy is the heaviest. */
+  groupMembers?: number;
+  /** Myr since the group was set going, 0 to 3000. */
+  groupTimeMyr?: number;
   /** Static group, including the primary. Equal shares of the catalogue and luminosity. */
   placements?: { centre: [number, number, number]; angleDeg: number; scale: number; /** The observation's when absent. */ redshiftZ?: number }[];
   /** Dynamical merger stage in [-1.5, 6.0] (-1 = first approach, 0.9 = parallel tails, 2.6 = Long Tails, 4.5 = Coalescing). */
@@ -319,9 +332,11 @@ export interface ProceduralGalaxyParams {
   starSubjectBright?: number;
 }
 
-export interface ObsState extends DarkObs {
+export interface ObsState extends DarkObs, NumbersObs {
   surveyPreset: SurveyPresetId;
   bandIds: [string, string, string];
+  /** Bands with a colour each, in place of the three above, which then name the strongest of each channel (observe/band-colours.ts). */
+  bandPalette?: import('./observe/band-colours').BandColour[];
   bandWavelengthsUm: [number, number, number];
   /** Custom wavelengths only: top-hat width of each channel in ln(wavelength); null or absent is the default 14 % Gaussian. */
   bandWidths?: [number | null, number | null, number | null];
@@ -340,6 +355,8 @@ export interface ObsState extends DarkObs {
   provenanceFilter: -1 | 0 | 1 | 2;
   /** Legacy compatibility field. */
   dustStepsPerSlab?: number;
+  /** Shadows of the dust in the light of this many of the brightest star-forming regions (gpu/dust-shafts.ts); unset or 0: none. */
+  dustShafts?: number;
   /** Presentation Lupton brightness gain multiplier (default 1.0). */
   displayGainMult?: number;
   /** Meter a view with a star system in it for the galaxy, and let its suns and sunlit ground burn out. */
@@ -357,8 +374,12 @@ export interface ObsState extends DarkObs {
   deepFieldDensity?: number;
   /** The seeded catalogue instead of the painted deep field: its galaxies can be flown to (session/universe.ts). */
   universeSky?: boolean;
+  /** Seed of that universe (names/universe.ts); absent for the usual one. */
+  universeSeed?: number;
   /** Address of the catalogue's galaxy that the scene is, as text; absent for a scene that is no record. */
   universeAt?: string;
+  /** Near a star, planet or hole the galaxy round the camera is read from a store by direction (volume/far-sky.ts). */
+  farSky?: boolean;
   /** Milky Way foreground stars, independent of the extragalactic field (default on). */
   enableForegroundStars?: boolean;
   spikeMode?: DiffractionSpikeMode;
@@ -422,6 +443,8 @@ export interface ObsState extends DarkObs {
   filmAperture?: number;
   filmAutomatic?: boolean;
   filmTracking?: boolean;
+  /** Held in the hand: automatic exposure keeps to the body's own shutter times. Otherwise it stands on a tripod (film/parameters.ts). */
+  filmHandHeld?: boolean;
   filmCrop?: number;
   filmSkyMag?: number;
   filmTemperatureC?: number;
@@ -504,6 +527,8 @@ export interface ObsState extends DarkObs {
   look?: LookId;
   /** Put the picture down by hand, on paper or a board (drawn/stage.ts). Off when unset. */
   drawn?: import('./drawn/stage').DrawnSettings;
+  /** Order of what is laid over the finished picture; unset: dark matter, numbers, then the drawing (graph/chain.ts). */
+  overlays?: ('DarkMatter' | 'Numbers' | 'Drawing')[];
   /** With a look: colour the scene's galaxies as if at rest with the viewer, as they are for anyone near them.
    *  Background galaxies, brightness and scale keep the true redshift. */
   showAtRest?: boolean;

@@ -1,0 +1,14 @@
+[
+ {
+  "file": "src/photometric/dust-volume.ts",
+  "text": "void this.compileFront();"
+ },
+ {
+  "file": "src/photometric/dust-volume.ts",
+  "text": "void dev.popErrorScope();"
+ },
+ {
+  "file": "src/photometric/renderer.ts",
+  "text": "void this.dustVolume.prepareFlows();"
+ }
+]

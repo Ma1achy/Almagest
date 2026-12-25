@@ -21,14 +21,20 @@ export interface SavedSystem extends Spec { at: V3; edits?: Edits; /** Most bodi
 export interface HeldStar { at: V3; /** of the Sun's red light */ light: number; /** Gyr */ age: number; metals: number; word: number; pixels: number; distance: number }
 
 const half = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15)); };
+const lightOf = (a: number) => a <= -22 ? 0 : a > 20 ? a : Math.log1p(Math.exp(a));
+/** One star of a block of the star field. */
+function held(b: Float32Array, words: Uint32Array, o: number): HeldStar {
+  const spec = words[o + Word.spec01]!;
+  return { at: [b[o]!, b[o + 1]!, b[o + 2]!], light: lightOf(b[o + Word.log_amp]!) * 1e6, age: Math.min(13.5, Math.max(1e-3, 10 ** (half(spec & 65535) - 9))), metals: Math.min(.5, Math.max(-3, half(spec >>> 16))), word: words[o + Word.seed_id]!, pixels: 0, distance: 0 };
+}
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
 /** A link's words about a system, or null when they are not sound. */
 export function readSystem(x: unknown): SavedSystem | null {
   const s = x as SavedSystem | null;
-  if (!s || typeof s !== 'object' || !finite(s.seed) || s.seed < 0 || s.seed > Number.MAX_SAFE_INTEGER || !finite(s.mass) || s.mass < .05 || s.mass > 150 || !finite(s.age) || s.age <= 0 || s.age > 14 || !finite(s.metals) || Math.abs(s.metals) > 4) return null;
+  if (!s || typeof s !== 'object' || !finite(s.seed) || s.seed < 0 || s.seed > Number.MAX_SAFE_INTEGER || !finite(s.mass) || s.mass < .05 || s.mass > (s.fed ? 1e11 : 150) || s.fed !== undefined && !(finite(s.fed) && s.fed >= 1e-6 && s.fed <= 1e-2 && s.mass >= 3) || !finite(s.age) || s.age <= 0 || s.age > 14 || !finite(s.metals) || Math.abs(s.metals) > 4) return null;
   if (!Array.isArray(s.at) || s.at.length !== 3 || !s.at.every(v => finite(v) && Math.abs(v) < 1e3)) return null;
-  return { seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}), edits: readEdits(s.edits) };
+  return { seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(s.fed ? { fed: s.fed } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}), edits: readEdits(s.edits) };
 }
 /** Every star's own seed: from the galaxy's, the star's number and its place. */
 export function seedOf(galaxy: number, word: number, at: V3): number {
@@ -116,14 +122,27 @@ export class StarSystemHost {
       if (!(w > 0)) continue;
       const u = c.width / 2 + (r[0]! * x + r[1]! * y + r[2]! * z) / w * f - px, v = c.height / 2 + (r[3]! * x + r[4]! * y + r[5]! * z) / w * f - py, off = Math.hypot(u, v), d = Math.hypot(x, y, z);
       if (off > reach) continue;
-      const a = block[o + Word.log_amp]!, lum = a <= -22 ? 0 : a > 20 ? a : Math.log1p(Math.exp(a)), seen = lum / (d * d) / (1 + (off / 4) ** 2);
+      const lum = lightOf(block[o + Word.log_amp]!), seen = lum / (d * d) / (1 + (off / 4) ** 2);
       rivals.push(seen);
       if (!(seen > most)) continue;
       most = seen;
-      const words = new Uint32Array(block.buffer, block.byteOffset + 4 * o, RADIATIVE_SPLAT_3D_FLOATS), spec = words[Word.spec01]!;
-      best = { at: [block[o]!, block[o + 1]!, block[o + 2]!], light: lum * 1e6, age: Math.min(13.5, Math.max(1e-3, 10 ** (half(spec & 65535) - 9))), metals: Math.min(.5, Math.max(-3, half(spec >>> 16))), word: words[Word.seed_id]!, pixels: off, distance: d };
+      best = { ...held(block, new Uint32Array(block.buffer, block.byteOffset, block.length), o), pixels: off, distance: d };
     }
     return best && rivals.filter(x => x > .25 * most).length <= crowd ? best : null;
+  }
+  /** The stars of the galaxy nearest to a place of the scene, any order, each with the seed its system is made from. */
+  stars(near: readonly number[], most = 4000): { seed: number; at: V3; light: number; age: number; metals: number }[] {
+    const blocks = [...this.session.renderer.heldStars?.() ?? []], n = blocks.reduce((s, b) => s + Math.floor(b.length / RADIATIVE_SPLAT_3D_FLOATS), 0), far = new Float32Array(n); let k = 0;
+    for (const b of blocks) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= b.length; o += RADIATIVE_SPLAT_3D_FLOATS) far[k++] = Math.hypot(b[o]! - near[0]!, b[o + 1]! - near[1]!, b[o + 2]! - near[2]!);
+    const limit = n > most ? far.slice().sort()[most - 1]! : Infinity, out: { seed: number; at: V3; light: number; age: number; metals: number }[] = []; k = 0;
+    for (const b of blocks) {
+      const words = new Uint32Array(b.buffer, b.byteOffset, b.length);
+      for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= b.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
+        if (far[k++]! > limit || out.length >= most) continue;
+        const { seed, at, light, age, metals } = this.ofStar(held(b, words, o)); if (light! > 0) out.push({ seed, at, light: light!, age, metals });
+      }
+    }
+    return out;
   }
   /** What a system of a star seen in the galaxy is made from. */
   ofStar(s: HeldStar): SavedSystem { return { seed: seedOf(this.session.params.seed, s.word, s.at), mass: 1, light: s.light, age: Number(s.age.toPrecision(6)), metals: Number(s.metals.toPrecision(4)), at: s.at, star: true }; }
@@ -136,7 +155,7 @@ export class StarSystemHost {
     if (!s) return null;
     let up = id;
     for (let k = 0; k < 8 && bodyOf(s, up)?.about; k++) up = bodyOf(s, up)!.about!;
-    const reach = Math.max(...s.bodies.filter(b => b.about === up && b.orbit && b.kind === 'planet').map(b => b.orbit!.a * (1 + b.orbit!.e)), 0) || Math.max(...s.bodies.map(b => b.orbit?.a ?? 0), 1e11);
+    const reach = Math.max(...s.bodies.filter(b => b.about === up && b.orbit && b.kind === 'planet').map(b => b.orbit!.a * (1 + b.orbit!.e)), 0) || Math.max(...s.bodies.map(b => b.orbit?.a ?? (b.fed ? 10 * b.radius : 0)), 1e11);
     return { at: outward(s)(places(s, this.session.clock.now).get(up)!), reach };
   }
   /** For the map: orbits as places in m on the system's axes, with names, and the belts as pairs of circles. Data only; the interface draws. */

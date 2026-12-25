@@ -34,6 +34,10 @@ export function wavelength(um: number): string {
 export const REGIONS: readonly [name: string, longest: number][] = [['Gamma', 1e-5], ['X-ray', .01], ['Ultraviolet', .4], ['Visible', .7], ['Infrared', 25], ['Far infrared', 1000], ['Radio', Infinity]];
 export const region = (um: number) => REGIONS.find(r => um < r[1])![0];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Which month somebody typed, from 0; -1 for none. Three letters are enough. */
+export const month = (text: string) => { const t = text.trim().toLowerCase(); return t.length < 3 ? -1 : MONTHS.findIndex(m => m.toLowerCase().startsWith(t)); };
+/** `24 Dec 2026 16:17`: where there is no room for long months. */
+export const brief = (ms: number) => date(ms).replace(/^(\d+ \p{L}{3})\p{L}* (-?\d+), /u, '$1 $2 ');
 export function date(ms: number, clock = true): string {
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return grouped(Math.round(1970 + ms / 31557600e3)) + ' AD';

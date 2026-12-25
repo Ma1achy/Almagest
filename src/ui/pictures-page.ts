@@ -1,0 +1,121 @@
+/** Kept pictures outside the album: the strip of the last ones, going back to one, and a picture that was dropped on the page. It comes with the engine. */
+import { spawn } from '../core/spawn';
+import type { Answer } from '../names/picture/index';
+import type { Ask, Reply } from '../names/picture/worker';
+import type { Missing } from '../names/place';
+import { readPlace } from './album';
+import type { Digicam } from './digicam';
+import type { Engine, SavedView } from './engine';
+import { brackets, toDots, type Frame, type Laid } from './paint';
+import type { Picture, Row } from './rows';
+import * as say from './say';
+import { AMBER, BLACK, FAINT, GREEN, GREY, WHITE, fit, type Dots } from './screen';
+
+/** A minute of the scene's clock: nearer than that, then and now are the same. */
+const SAME = 60_000;
+const LOST: Record<Missing, string> = { settings: 'settings', edits: 'edits', lens: 'lens', fraction: 'moment', world: 'version' };
+export interface Dropped { image?: CanvasImageSource; share: number; found?: SavedView; lost?: string; /** Nothing in it, or it could not be read. */ none?: string }
+export interface Reader { postMessage(m: Ask, t?: Transferable[]): void; onmessage: ((e: { data: Reply }) => void) | null; terminate?(): void }
+export class PicturesPage {
+  dropped: Dropped | null = null;
+  /** The picture one is on the way to, and what the clock said before. */
+  going: { picture: SavedView & Partial<Picture>; before: number } | null = null;
+  /** One has arrived in the time of a picture: `before` is the way back to now. */
+  arrived: { before: number; frame: boolean } | null = null;
+  private turn = 0; private reader: Reader | null = null;
+  constructor(private readonly m: Digicam, private readonly make: (failed: () => void) => Reader | null = failed => typeof Worker === 'undefined' ? null : spawn('pictures', () => new Worker(new URL('../names/picture/worker.ts', import.meta.url), { type: 'module' }), failed) as unknown as Reader) {}
+
+  // ---------------------------------------------------------------- dropped
+
+  /** Looks for a place in a picture file: written in it first, then hidden in its colours. */
+  async drop(file: Blob): Promise<void> {
+    const m = this.m, e = m.engine!, mine = ++this.turn, d: Dropped = this.dropped = { share: 0 }, there = () => mine === this.turn;
+    this.stopReading(); m.closePage(); m.wake(); m.ring = false; m.told = null; m.touch();
+    if (typeof createImageBitmap === 'function') void createImageBitmap(file, { resizeWidth: 236, resizeQuality: 'high' }).then(i => { if (there()) { d.image = i; m.touch(); } }, () => {});
+    try {
+      const place = await readPlace(file); if (!there()) return;
+      if (place) d.found = place;
+      else {
+        const a = await this.read(await file.arrayBuffer(), s => { if (there()) { d.share = s; m.touch(); } }); if (!there()) return;
+        if (a) { d.found = e.fromPlace(a.record); if (a.missing.length) d.lost = a.missing.map(x => LOST[x]).join(', ') + ' lost'; }
+        else d.none = 'No place in this picture';
+      }
+    } catch (x) { if (!there()) return; console.error(x); d.none = 'That picture did not open'; }
+    this.stopReading(); d.share = 1; m.sound(d.found ? 'ok' : 'no'); m.touch();
+  }
+  private read(file: ArrayBuffer, share: (s: number) => void): Promise<Answer | null> {
+    return new Promise((yes, no) => {
+      const w = this.reader = this.make(() => no(new Error('The reader of pictures did not start'))); if (!w) { yes(null); return; }
+      w.onmessage = ({ data }) => { if ('progress' in data) share(data.progress); else if ('answer' in data) yes(data.answer); else if ('error' in data) no(new Error(data.error)); };
+      w.postMessage({ id: 1, do: 'read', file, effort: 1 }, [file]);
+    });
+  }
+  private stopReading() { this.reader?.terminate?.(); this.reader = null; }
+  shut() { this.turn++; this.stopReading(); this.dropped = null; this.m.touch(); }
+  go() { const v = this.dropped?.found; if (!v) return; this.shut(); this.m.openPicture(v); }
+
+  // ---------------------------------------------------------------- then or now
+
+  /** Whether a picture was taken at another time of its system than it is now. */
+  otherTime(p: SavedView) { const e = this.m.engine!; return !!p.system && Math.abs(e.unixOf(p.moment) - e.unix()) > SAME; }
+  whenRows(p: Picture): Row[] {
+    const e = this.m.engine!, line = (id: string, name: string, ms: number, v: SavedView): Row => ({ id, name, text: say.brief(ms), run: () => this.m.openPicture(v), does: 'Go' });
+    return [line('then', 'Then', e.unixOf(p.moment), p), line('now', 'Now', e.unix(), this.now(p))];
+  }
+  /** The same place at the present moment of the scene's clock. */
+  now(p: Picture): Picture { return { ...p, moment: String(this.m.engine!.session.clock.now) }; }
+  /** Called when a kept place was opened: a flight, or there at once. */
+  left(p: SavedView, before: number) { this.going = { picture: p, before }; this.arrived = null; this.tick(); }
+  /** Only what belongs to it is shown: the way there, what was dropped, or the moment one came back to. */
+  get alone() { return !!(this.dropped || this.going || this.arrived && !this.m.page && !this.m.measure && !this.m.engine?.mapped); }
+  /** With every step of the clock: the flight is over. */
+  tick() {
+    const g = this.going; if (!g || this.m.engine!.trip) return;
+    this.going = null;
+    if (g.picture.system && Math.abs(this.m.engine!.unix() - g.before) > SAME) { this.arrived = { before: g.before, frame: true }; this.m.later('frame', 1400, () => { if (this.arrived) this.arrived.frame = false; }); this.m.later('arrived', 12000, () => { this.arrived = null; }); }
+    this.m.touch();
+  }
+  toNow() { const a = this.arrived; if (!a) return; this.arrived = null; this.m.sound('ok'); this.m.engine!.toDate(a.before); }
+
+  // ---------------------------------------------------------------- drawing
+
+  draw(d: Dots, e: Engine, f: Frame, laid: Laid) {
+    if (this.dropped) this.drawDropped(d, this.dropped, laid);
+    else if (this.going && e.trip) this.drawGoing(d, this.going.picture, e);
+    else if (this.arrived?.frame && !e.mapped) { const w = Math.round(d.w * .6), h = Math.round(d.h * .6); d.frame(Math.round((d.w - w) / 2), Math.round((d.h - h) / 2), w, h, WHITE); }
+    if (this.m.page?.id === 'strip') this.drawStrip(d, f, laid);
+  }
+  private drawDropped(d: Dots, x: Dropped, laid: Laid) {
+    const small = d.w < 330, w = small ? 92 : 118, h = Math.round(w * .625), X = small ? 10 : Math.round(d.w * .36), Y = Math.max(20, Math.round(d.h * .36)), tx = X + w + 7, most = d.w - tx - 4;
+    d.rect(X, Y, w, h, BLACK); if (x.image) d.insets.push({ image: x.image, x: X + 1, y: Y + 1, w: w - 2, h: h - 2 });
+    d.frame(X, Y, w, h, x.found || x.none ? WHITE : GREEN);
+    if (x.none) { d.text(fit(x.none, most), tx, Y + 2); return; }
+    if (!x.found) { d.text(Math.round(x.share * 100) + ' %', tx, Y + 2); return; }
+    let y = Y + 2; const line = (t: string, c: number) => { if (t) { d.text(fit(t, most), tx, y, c); y += 13; } }, v = x.found, e = this.m.engine!, where = e.whereOf(v);
+    line(v.name || where, GREEN); if (v.name && where !== v.name) line(where, WHITE); if (v.system) line(say.brief(e.unixOf(v.moment)), WHITE); if (x.lost) line(x.lost[0]!.toUpperCase() + x.lost.slice(1), AMBER);
+    y += 6; d.icon('tri-set', tx, y + 1, GREEN); d.text('Go', tx + 8, y, GREEN); laid.zones.push({ id: 'dropped-go', label: 'Go to this picture', x: tx - 4, y: y - 5, w: 32, h: 18, act: () => this.go() });
+  }
+  /** The picture where it was taken, and frames that grow from it to the whole window. */
+  private drawGoing(d: Dots, p: SavedView & Partial<Picture>, e: Engine) {
+    const t = e.trip!, to = e.project(t.way.at(1).at), at = to && toDots(d, e, to), x = Math.min(d.w - 60, Math.max(40, at?.[0] ?? d.w / 2)), y = Math.min(d.h - 60, Math.max(40, at?.[1] ?? d.h / 2)), W = 45, H = 28;
+    if (t.u > .97) return;
+    for (let k = 1; k <= 3; k++) {
+      const s = (k + t.u * 6 % 1) / 4, w = W + (d.w * .8 - W) * s * s, h = H + (d.h * .8 - H) * s * s, cx = x + (d.w / 2 - x) * s, cy = y + (d.h / 2 - y) * s;
+      d.frame(Math.round(cx - w / 2), Math.round(cy - h / 2), Math.round(w), Math.round(h), s > .6 ? FAINT : s > .4 ? GREY : WHITE);
+    }
+    const X = Math.round(x - W / 2), Y = Math.round(y - H / 2); d.rect(X, Y, W, H, BLACK); if (p.small) d.insets.push({ image: p.small, x: X + 1, y: Y + 1, w: W - 2, h: H - 2 }); d.frame(X, Y, W, H, WHITE); brackets(d, x, y, W / 2 + 5, H / 2 + 5, 6);
+    const left = X + W + 90 > d.w; const say1 = (s: string, dy: number, c: number) => left ? d.textEnd(s, X - 9, Y + dy, c) : d.text(s, X + W + 9, Y + dy, c); say1(fit(p.name, 90), -2, GREEN); say1(Math.max(1, Math.ceil(t.way.seconds * (1 - t.u))) + ' s', 11, WHITE);
+  }
+  /** The last pictures in one line over the words at the bottom. */
+  private drawStrip(d: Dots, f: Frame, laid: Laid) {
+    const m = this.m, p = m.page!, edge = f.narrow ? f.W - 8 : f.cx - 66, w = 36, h = 24, step = 38, n = Math.max(1, Math.min(7, Math.floor((edge - 6) / step))), y = (f.narrow ? f.cy - 74 : f.H - 31) - 34, all = m.pictures;
+    if (p.row < p.top) p.top = p.row; if (p.row >= p.top + n) p.top = p.row - n + 1; p.top = Math.max(0, Math.min(p.top, all.length - n));
+    const shown = all.slice(p.top, p.top + n), x0 = edge - shown.length * step + 2;
+    shown.forEach((q, k) => {
+      const i = p.top + k, x = x0 + k * step, on = i === p.row; d.rect(x, y, w, h, BLACK); if (q.small) d.insets.push({ image: q.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2 }); d.frame(x, y, w, h, on ? GREEN : GREY);
+      laid.zones.push({ id: 'strip-' + q.id, label: q.name + ', ' + say.date(q.when, false), x, y, w, h, on, act: () => { const again = p.row === i; m.choose(i); if (again) m.press('set'); } });
+    });
+    if (p.top > 0) d.icon('tri-left', x0 - 10, y + 9, GREY); if (p.top + n < all.length) d.icon('tri-right', edge + 4, y + 9, GREY);
+    laid.areas.push({ x: x0 - 6, y: y - 6, w: shown.length * step + 10, h: h + 12 });
+  }
+}

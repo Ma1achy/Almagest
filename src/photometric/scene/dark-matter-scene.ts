@@ -4,7 +4,7 @@
 import { body, coreAndSkirt, densityOf, enclosedOf, galaxyHalo, massOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../physics/dark-matter';
 import { concentration } from '../physics/halo';
 import { G } from '../physics/units';
-import { galaxyInput } from '../physics/galaxy-model';
+import { galaxyInput, MILKY_WAY_HALO } from '../physics/galaxy-model';
 import { ContractedHalo, GalaxyPotential } from '../physics/potential';
 import { evaluateMergerCores, isDynamicalMergerEnabled } from '../sim/merger-sim';
 import { VtTree } from '../volume/tree';
@@ -58,7 +58,8 @@ export function haloBodies(h: GalaxyHalo, centre: Vec3, normal: Vec3, seed: numb
 
 export function mainHalo(p: ProceduralGalaxyParams, share = 1): ContractedHalo {
   const q = { ...p, haloModel: 'contracted' as const, intrinsicLum1e6LsunR: p.intrinsicLum1e6LsunR*share, mergerActive: false };
-  return new GalaxyPotential(galaxyInput(q, true)).halo as ContractedHalo;
+  // Said here and not left to the galaxy's own laws: the accepted ones know a plain halo only, which has no shape to draw.
+  return new GalaxyPotential({ ...galaxyInput(q, true), haloModel: 'contracted', ...((p.molecularRing ?? 0) > 0 ? MILKY_WAY_HALO : {}) }).halo as ContractedHalo;
 }
 
 // ---------------------------------------------------------------- companion

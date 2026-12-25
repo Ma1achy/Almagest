@@ -1,15 +1,32 @@
 // Hand-placed dense gas of H II regions: pillars, trunks, globules, tails and lanes. CPU twin and
 // physics: physics/nebular/crafted.ts (craftDensity). Rows sit in vt_tables, in blocks of
 // CRF_BLOCK that belong to the front map's atlas cell (volume/crafted-gpu.ts):
-//   0        pieces, small bodies
-//   1..      a piece, 3 rows: centre (pc from the star), reach | fold place xyz, longest period (pc) |
-//            fold depth (pc), contrast, first capsule, capsules
-//   73..     a capsule, 3 rows: a, radius | b, radius | densities at a and b (H per cm^3)
-//   361..    a small body, 3 rows (crafted-march.wgsl)
-const CRF_PIECES: u32 = 24u;
-const CRF_CAPS: u32 = 1u + 3u * CRF_PIECES;
-const CRF_SEGMENTS: u32 = 96u;
-const CRF_BODIES: u32 = CRF_CAPS + 3u * CRF_SEGMENTS;
+//   its head, then the pieces, the capsules and the small bodies (crafted-march.wgsl); what each row holds stands there too
+// rows of CRF_BLOCK: written by tools/rows/write.mjs, do not edit
+const CRF_BLOCK_ROWS: u32 = 505u;
+const CRF_BLOCK_HEAD: u32 = 0u;  // pieces, bodies
+const CRF_BLOCK_PIECES: u32 = 1u;  // 72 rows
+const CRF_BLOCK_CAPS: u32 = 73u;  // 288 rows
+const CRF_BLOCK_BODIES: u32 = 361u;  // 144 rows
+// end of the rows of CRF_BLOCK
+// rows of CRF_PIECE: written by tools/rows/write.mjs, do not edit
+const CRF_PIECE_ROWS: u32 = 3u;
+const CRF_PIECE_BALL: u32 = 0u;  // x, y, z, reach
+const CRF_PIECE_PLACE: u32 = 1u;  // x, y, z, period
+const CRF_PIECE_FORM: u32 = 2u;  // fold, rough, first, count
+// end of the rows of CRF_PIECE
+// rows of CRF_CAP: written by tools/rows/write.mjs, do not edit
+const CRF_CAP_ROWS: u32 = 3u;
+const CRF_CAP_A: u32 = 0u;  // x, y, z, radius
+const CRF_CAP_B: u32 = 1u;  // x, y, z, radius
+const CRF_CAP_GAS: u32 = 2u;  // a, b
+// end of the rows of CRF_CAP
+// rows of CRF_BODY: written by tools/rows/write.mjs, do not edit
+const CRF_BODY_ROWS: u32 = 3u;
+const CRF_BODY_PLACE: u32 = 0u;  // x, y, z, size
+const CRF_BODY_AXIS: u32 = 1u;  // x, y, z, kind
+const CRF_BODY_LOOK: u32 = 2u;  // light, seed, shape, from
+// end of the rows of CRF_BODY
 const CRF_ROUGH: vec2f = vec2f(0.55, 0.5);
 const CRF_FINER: f32 = 5.3;
 const CRF_FINE_FOLD: f32 = 0.3;
@@ -23,12 +40,12 @@ fn crf_density(at: u32, ids: u32, p: vec3f, width: f32) -> CrfSample {
   while (left != 0u) {
     let k = countTrailingZeros(left);
     left &= left - 1u;
-    let row = at + 1u + 3u * k;
+    let row = at + CRF_BLOCK_PIECES + CRF_PIECE_ROWS * k;
     let ball = vt_tables[row];
     let away = length(p - ball.xyz) - ball.w;
     if (away > 0.0) { o.gap = min(o.gap, away + 0.2 * ball.w); continue; }
-    let place = vt_tables[row + 1u];
-    let form = vt_tables[row + 2u];
+    let place = vt_tables[row + CRF_PIECE_PLACE];
+    let form = vt_tables[row + CRF_PIECE_FORM];
     let u = p / place.w + place.xyz;
     let c0 = CRF_ROUGH.x * form.y;
     let A = vt_stir(u, 0.0);
@@ -46,10 +63,10 @@ fn crf_density(at: u32, ids: u32, p: vec3f, width: f32) -> CrfSample {
     let blur = 0.1 * width * width;
     var n = 0.0;
     var rad = 1.0;
-    let first = at + CRF_CAPS + 3u * u32(form.z);
+    let first = at + CRF_BLOCK_CAPS + CRF_CAP_ROWS * u32(form.z);
     for (var i = 0u; i < u32(form.w); i++) {
-      let a = vt_tables[first + 3u * i];
-      let b = vt_tables[first + 3u * i + 1u];
+      let a = vt_tables[first + CRF_CAP_ROWS * i];
+      let b = vt_tables[first + CRF_CAP_ROWS * i + CRF_CAP_B];
       let along = b.xyz - a.xyz;
       let t = clamp(dot(q - a.xyz, along) / max(dot(along, along), 1e-12), 0.0, 1.0);
       let r = mix(a.w, b.w, t);
@@ -57,7 +74,7 @@ fn crf_density(at: u32, ids: u32, p: vec3f, width: f32) -> CrfSample {
       o.gap = min(o.gap, max(d - 1.6 * r, 0.12 * r));
       let x = d / sqrt(r * r + blur);
       if (x > 2.2) { continue; }
-      let nn = vt_tables[first + 3u * i + 2u];
+      let nn = vt_tables[first + CRF_CAP_ROWS * i + CRF_CAP_GAS];
       let m = mix(nn.x, nn.y, t) * exp(-1.5 * x * x * x) * r * r / (r * r + blur);
       if (m > n) { n = m; rad = r; }
     }

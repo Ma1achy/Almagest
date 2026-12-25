@@ -4,6 +4,9 @@
  * Every offset here is mirrored in WGSL; tests/unit/vt-node-layout.test.ts
  * checks the struct sizes against the shader via wgsl_reflect.
  */
+import { Table } from '../../engine/table';
+import { DUST_ANCHOR_ROWS } from '../physics/dust/anchor';
+import { GAS_TABLE, GasParams } from '../physics/dust/gas-rows';
 import { VT_LEVEL_BIAS } from './lattice';
 
 /** VtNode: 20 words, 80 B. */
@@ -14,7 +17,7 @@ export const VtNodeWord = {
   ix: 0, iy: 1, iz: 2,
   /** low 8 bits: level + VT_LEVEL_BIAS; high 24 bits: parent node index (VT_NO_PARENT for a root). */
   levelParent: 3,
-  child: 4, dust: 5, star: 6, spare: 7, prims: 8, kappa: 9, emis: 10, curv: 11,
+  child: 4, dust: 5, star: 6, /** Its brick of carried gas + 1 (carried-gpu.ts), 0: none. */ carried: 7, prims: 8, kappa: 9, emis: 10, curv: 11,
   scaleDust: 12, scaleStar: 13, stats: 14, stars: 15,
   /** Stored sum of the regions (hii-sum.ts): slot + 1 in use, slot + 1 of the next set, first child only it reads, bit 0: a node below holds one. */
   sum: 16, sumNext: 17, sumChild: 18, sumBelow: 19,
@@ -54,13 +57,17 @@ export const VtSystemFloat = {
   rootLo: 44,
   /** u32: table offset (vec4 rows), light-group offset, prim offset, flags. */
   tables: 48,
-  /** u32: SystemId, overrideVersion, tQ, epoch. */
+  /** Its number, and of its carried gas (VtKey; carried-gpu.ts carriedKey, all 0 without). */
   key: 52,
 } as const;
 
-/** VtPrim: 96 B, 24 floats. */
-export const VT_PRIM_FLOATS = 24;
-export const VT_PRIM_BYTES = 96;
+/** VtSystem.key as words; `reach` is a float's bits. */
+export const VtKey = { system: 0, starsStay: 1, reach: 2, level: 3 } as const;
+
+/** VtPrim. */
+export const VtPrimRows = new Table('VT_PRIM', { centre: ['x', 'y', 'z', 'kind:u32'], frame: 3, params: 1, params2: 1 } as const);
+export const VT_PRIM_FLOATS = 4 * VtPrimRows.rows;
+export const VT_PRIM_BYTES = 4 * VT_PRIM_FLOATS;
 export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5, FLOW: 6, SHELL: 7, PN: 8 } as const;
 /**
  * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
@@ -80,101 +87,127 @@ export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5, FLO
  * Readers go through these names, never raw offsets.
  */
 export const VtPrimSlot = {
-  cluster: { axes: 4, norm: 16, sed: 17 },
+  cluster: { axes: VtPrimRows.float('frame'), norm: VtPrimRows.float('params'), sed: VtPrimRows.float('params') + 1 },
 } as const;
 
 /**
- * vt_tables (array<vec4f>): a frame block at row 0, then per-system blocks, the eye's rows, the gas blocks and the regions.
- * Each block is ONE list of names with their rows, in order. A new use gets a name here, never a number of its own: the
- * offsets follow from the list, and tests/unit/vt-node-layout.test.ts holds the shaders' constants to them.
+ * vt_tables (array<vec4f>): a frame block at row 0, then a block of every galaxy, the eye's rows, the gas blocks and the regions.
+ * Each table is ONE list of names, in order (engine/table.ts). A new use gets a name here, never a number of its own: the offsets of the
+ * writers and the shaders' constants (node tools/rows/write.mjs) follow from the list.
  */
-const firstRows = <T extends Record<string, number>>(sizes: T): { readonly [K in keyof T]: number } => {
-  let at = 0;
-  return Object.fromEntries(Object.entries(sizes).map(([name, n]) => { const first = at; at += n; return [name, first]; })) as { [K in keyof T]: number };
-};
-const allRows = (sizes: Record<string, number>) => Object.values(sizes).reduce((a, b) => a + b, 0);
-
 /** Frame block, nothing of which belongs to one galaxy. */
-export const VT_FRAME_SIZES = {
-  /** GAMER bounds. */
-  gamer: 1,
-  /** x least extinction over tau_V the step rules assume, y 1 where a band of any galaxy holds its 21 cm line. */
-  steps: 1,
-  /** Least and greatest k_ext of the galaxies, per band xyz: where a ray may end, and how finely it steps. */
-  extLeast: 1, extMost: 1,
+export const VtFrameRows = new Table('VT_FRAME', {
+  /** Bounds of the noise with all bands, one, two and three. */
+  gamer: ['all', 'one', 'two', 'three'],
+  /** Least extinction over tau_V the step rules assume; 1 where a band of any galaxy holds its 21 cm line. */
+  steps: ['least', 'hydrogen'],
+  /** Least and greatest k_ext of the galaxies in each band: where a ray may end, and how finely it steps. */
+  extLeast: ['r', 'g', 'b'], extMost: ['r', 'g', 'b'],
   /**
-   * The H II regions of every galaxy: x first row, y seats in use (region_froxel). With more regions than seats z the first row of
-   * the list of their rows (0: number i has seat i, whole), w that of the seats' shares (vt_hii_seat).
+   * The H II regions of every galaxy: first row, seats in use (region_froxel). With more regions than seats `list` is the first row of
+   * the list of their rows (0: number i has seat i, whole), `shares` that of the seats' shares (vt_hii_seat).
    */
-  regions: 1,
+  regions: ['first', 'seats', 'list', 'shares'],
   /**
    * The camera origin in each of up to four galaxies' own frames, in two parts that add up (2 rows each): single precision alone
    * would set a nebula of 0.3 pc down a pixel off, another one every frame (vt_from_centre). host.ts writeOrigin writes them.
    */
   places: 8,
-  /** x: below this many pixels no remnant or wind shell has a map to show (host.ts objects). */
-  shells: 1,
-} as const;
-export const VtFrameRow = firstRows(VT_FRAME_SIZES);
-export const VT_FRAME_ROWS = allRows(VT_FRAME_SIZES);
-/** Rows of one H II region (hii-march.wgsl), after the gas blocks. */
-export const VT_HII_ROWS = 12;
+  /** Below this many pixels no remnant or wind shell has a map to show (host.ts objects). */
+  shells: ['least'],
+} as const);
+export const VtFrameRow = VtFrameRows.at;
+export const VT_FRAME_ROWS = VtFrameRows.rows;
+/** One H II region, after the gas blocks. hii-march.wgsl says what each number is; its constants there (HII_MAP and so on) are written from this list. */
+export const HiiRows = new Table('HII', {
+  front: ['radius', 'used', 'absorbed', 'widest'], map: ['x', 'y', 'size', 'core'], cloud: ['x', 'y', 'z', 'sigma'], light: ['peak', 'tau', 'line', 'stars'],
+  giant: ['x', 'y', 'z', 'sigma'], giantGas: ['peak', 'radius', 'through', 'within'], craft: ['block', 'walls', 'light', 'stars'], lines: ['high', 'low', 'edge', 'mean'],
+  place: ['x', 'y', 'z', 'reach'], own: ['pc', 'system', 'halo', 'wall'], sum: ['held', 'coming', 'push', 'drift'], rim: ['sulphur', 'nitrogen'],
+} as const);
+export const VT_HII_ROWS = HiiRows.rows;
 
-export const VT_BAND_ROWS = 5;
+/** One remnant or wind shell, after the regions (remnant-march.wgsl says what its numbers are). */
+export const ShellRows = new Table('SHELL', {
+  radii: ['mean', 'least', 'most', 'behind'], maps: ['shapeX', 'shapeY', 'lightX', 'lightY'], size: ['light', 'slope', 'shape', 'strands'],
+  light: ['hydrogen', 'o3', 'n2', 's2'], field: ['x', 'y', 'z', 'along'], phase: ['x', 'y', 'z', 'smooth'],
+} as const);
+export const VT_SHELL_ROWS = ShellRows.rows;
+/** One planetary nebula, after the shells (pn-march.wgsl). */
+export const PnRows = new Table('PN', { light: ['high', 'hydrogen', 'low', 'star'], map: ['x', 'y', 'n', 'm'], size: ['grid', 'rms', 'outer', 'globules'] } as const);
+export const VT_PN_ROWS = PnRows.rows;
+/** What the picture's three bands see of one galaxy, at its own redshift (host.ts writeFrame). */
+export const VtBandRows = new Table('VT_BAND', {
+  /** A_band / A_V, and the dust's multiplier (column scale; 0 = dust off). */
+  ext: ['r', 'g', 'b', 'dust'],
+  /** Single-scattering albedo, multiple-scattering factor. */
+  albedo: ['r', 'g', 'b', 'more'],
+  /** Asymmetry g of scattering. */
+  phase: ['r', 'g', 'b'],
+  /** Dust in the infrared: power taken in per gram for a unit of light on the dust, q_PAH, on. */
+  warm: ['none', 'power', 'pah', 'on'],
+  /** Boost of multiple scattering; 21 cm light per unit of dust depth and hydrogen per dust. */
+  line: ['boost', 'r', 'g', 'b'],
+} as const);
+export const VT_BAND_ROWS = VtBandRows.rows;
 export const VT_COLOUR_ROWS = 4;
-export const VT_ANCHOR_ROWS = 47;
-/** Rows of one remnant or wind shell (remnant-march.wgsl), after the regions, and of one planetary nebula (pn-march.wgsl) after those. */
-export const VT_SHELL_ROWS = 6, VT_PN_ROWS = 3;
+/** One preimage of a galaxy's disc: the map to it, then the gas layer it draws from (fill-tables.ts vtFillComp; in f_data too). */
 export const VT_MAX_COMP = 4;
-export const VT_COMP_ROWS_SYS = 6;
-/** System block, from VtSystem.tables.x. */
-export const VT_SYS_SIZES = {
-  /** DustFieldParams (dust-field.wgsl, 8 vec4). */
-  field: 8,
+export const VtPartRows = new Table('VT_PART', {
+  /** canon_from_local, a column a row. */
+  from: 4,
+  /** Gas layer, flags (bit 0: primary), row of the layer's gas block in vt_tables, how many parts there are (on part 0). */
+  info: ['layer:u32', 'flags:u32', 'block:u32', 'count:u32'],
+  /** Canonical length per local length, amplitude. */
+  geom: ['length', 'amplitude'],
+} as const);
+/** One galaxy's block, from VtSystem.tables.x. */
+export const VtSysRows = new Table('VT_SYS', {
+  /** DustFieldParams (dust-field.wgsl): 8 rows, written as one run. */
+  fieldScale: 1, fieldShape: 1, fieldPhase: 1, fieldAmp: 4, fieldGamer: 1,
   /** Shear backtrace angles (16 radial nodes in sqrt R). */
   shear: 4,
-  /** x winding, y shear radius scale, z kpc per local unit, w local units per world unit. */
-  misc: 1,
-  /** Gas geometry: x rMin, y ln(rMax/rMin), z radial rows, w lifted scale height. */
-  gas: 1,
-  /** x DIG scale height, y loss of calm warm gas per young-star weight (gas-maps.ts CALM_LOSS), z root level, w content max level. */
-  misc2: 1,
-  /** Halo dust: x in-plane semi-axis of its ellipsoid about the local origin (0 = unbounded), y plane and centre z (local),
-   *  z scale height (local; 0 = no profile), w vertical semi-axis (vt_halo_inside, applied analytically; below 0: its edge is cut hard). */
-  halo: 1,
-  /** Nebular state of the smooth remainder: x log U, y age (yr) of the unresolved H II; z log U, w age (yr) of the DIG. */
-  neb: 1,
-  /** Gas rows: [2k] rms heights of H2, cold HI, warm HI, w arm phase; [2k+1] log-density variances. */
-  gasRows: 128,
-  /** Preimage components (VT_MAX_COMP x VT_COMP_ROWS_SYS, fill-tables VtFillComp packing): canon_from_local (4 rows), info
-   *  (x gas layer, y flags bit 0 primary, z absolute vt_tables row of the layer's gas block, w component count on component 0),
-   *  geom (x canonical length per local length, y amplitude). */
-  comps: VT_MAX_COMP * VT_COMP_ROWS_SYS,
-  /** What the picture's three bands see of this galaxy, at its own redshift (host.ts writeFrame):
-   *  0 k_ext (A_band / A_V) xyz, w dust multiplier (column scale; 0 = dust off)
-   *  1 single-scattering albedo xyz, w multiple-scattering factor f_ms
-   *  2 HG asymmetry g xyz
-   *  3 dust IR: y absorbed power per gram for a unit of light on the dust, z q_PAH, w on
-   *  4 x multiple-scatter boost, yzw 21 cm light per unit of dust depth and hydrogen per dust */
-  bands: VT_BAND_ROWS,
+  misc: ['winding', 'shearRadius', 'kpcPerUnit', 'localPerWorld'],
+  /** Gas geometry: as GasParams.geom, and the lifted gas's scale height. */
+  geom: ['rMin', 'lnSpan', 'nR', 'lifted'],
+  /** Scale height of the diffuse ionised gas, loss of calm warm gas per young-star weight (gas-maps.ts CALM_LOSS), levels of the root and of the finest content. */
+  dig: ['height', 'calmLoss', 'rootLevel', 'maxLevel'],
+  /** Halo dust: in-plane semi-axis of its ellipsoid about the local origin (0 = unbounded), plane and centre z (local),
+   *  scale height (local; 0 = no profile), vertical semi-axis (vt_halo_inside, applied analytically; below 0: its edge is cut hard). */
+  halo: ['radius', 'plane', 'height', 'extent'],
+  /** Nebular state of the smooth remainder: log U and age (yr) of the unresolved H II, then of the DIG. */
+  neb: ['hiiU', 'hiiAge', 'digU', 'digAge'],
+  /** As GasParams.profile, of the primary disc. */
+  heights: 2 * GAS_TABLE,
+  comp: VT_MAX_COMP * VtPartRows.rows,
+  bands: VtBandRows.rows,
   /** Band light per 1e6 Lsun r of the line groups of its H II regions (high-ion, hydrogen and continuum, [N II] and [O II]) and of
    *  young stars; w of the first three: [S II] and [O I] (spectra.ts nebularGroupLight). */
-  colours: VT_COLOUR_ROWS,
-  /** Its H II regions (hii-gpu.ts HiiLight): x share of its leaked photons taken near them, y how far their light goes (local
-   *  units), z starlight that dust near them scatters itself. */
-  hii: 1,
-  /** The camera origin, rewritten when it moves (origin.ts): the noise anchor (physics/dust/anchor.ts, DUST_ANCHOR_ROWS), then the
-   *  origin's lattice cell at VT_ANCHOR_LEVEL (biased integers) and its remainder. Last, so that its length moves nothing else. */
-  anchor: VT_ANCHOR_ROWS,
-} as const;
-export const VtSysRow = firstRows(VT_SYS_SIZES);
-export const VT_SYSTEM_ROWS = allRows(VT_SYS_SIZES);
-/** Gas blocks, one per gas layer: that layer's GasMapParams, then 64 values of hydrogen per dust. They sit anywhere in vt_tables (the
+  colour: VT_COLOUR_ROWS,
+  /** Its H II regions (hii-gpu.ts HiiLight): share of its leaked photons taken near them, how far their light goes (local
+   *  units), starlight that dust near them scatters itself. */
+  hii: ['near', 'reach', 'light'],
+  /** The camera origin, rewritten when it moves (origin.ts): the noise anchor (physics/dust/anchor.ts), then the origin's lattice cell at
+   *  VT_ANCHOR_LEVEL (biased integers) and its remainder. Last, so that its length moves nothing else. */
+  anchor: DUST_ANCHOR_ROWS, cell: ['x:u32', 'y:u32', 'z:u32'], cellRest: ['x', 'y', 'z'],
+} as const);
+export const VtSysRow = VtSysRows.at;
+export const VT_SYSTEM_ROWS = VtSysRows.rows;
+/** Rows that move with the camera: from `anchor` to the end. */
+export const VT_ANCHOR_ROWS = VT_SYSTEM_ROWS - VtSysRow.anchor;
+/** Gas blocks, one per gas layer: that layer's parameters, then 64 values of hydrogen per dust. They sit anywhere in vt_tables (the
  *  host places them after the eye's rows); components name them by absolute row. */
-export const VT_GAS_BLOCK_ROWS = 149;
-export const VT_GAS_TABLE = 64;
-/** Rows of the eye's starlight table from VtSystem.tables.y (starlight.ts eyeRows). */
-export const VT_EYE_ROWS = 3;
+export const VtGasBlock = new Table('GAS_BLOCK', { params: GasParams.rows, hydrogen: GAS_TABLE / 4 } as const);
+export const VT_GAS_BLOCK_ROWS = VtGasBlock.rows;
+export const VT_GAS_TABLE = GAS_TABLE;
+/** The eye's starlight table, from VtSystem.tables.y (starlight.ts eyeRows; starlight-view.wgsl), in the galaxy's frame. */
+export const VtEyeRows = new Table('VT_EYE', {
+  /** The axis of the table, packing of the azimuth, farthest distance from the axis. */
+  axis: ['x', 'y', 'packing', 'far'],
+  /** Unit vector of azimuth zero, packing of the distance, the galaxy's gas mass. */
+  toward: ['x', 'y', 'packing', 'gasMass'],
+  eye: ['x', 'y', 'z'],
+} as const);
+export const VT_EYE_ROWS = VtEyeRows.rows;
 
 /** Profile types of a channel's vertical reconstruction kernel (section 4.2). */
 export const VtProfile = { NONE: 0, SECH2: 1, GAUSS: 2, EXP: 3 } as const;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { sampleDust, terminationRates } from './dust-wgsl';
-import { PRESETS } from '../../src/photometric/procedural';
+import { PRESETS } from './measured';
 import { emitFractalDustSubsystem } from '../../src/photometric/subsystems/fractal-dust';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { SplatBufferWriter } from '../../src/photometric/subsystems/writer';

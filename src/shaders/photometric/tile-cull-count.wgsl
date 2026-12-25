@@ -302,6 +302,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     mu_v.y = precise_axis(p_rel,tail,r1,obs.low_down.xyz);
   }
 
+  // #place star_seen
   let shift = obs.screen_cfg.z;
   let w_scr = obs.screen_cfg.x;
   let h_scr = obs.screen_cfg.y;

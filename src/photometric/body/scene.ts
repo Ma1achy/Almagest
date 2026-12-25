@@ -8,10 +8,18 @@ import type { FlightFrames } from '../../core/camera';
 import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milky-way';
 import { sceneFrame } from '../scene/frames';
 import { thinAir, type Air } from './air';
+import { radiance } from './planck';
 import type { V3 } from './light';
+import type { StarLook } from './star';
+import { DISC_RG, FEEDING } from '../../universe/systems/hole';
+import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from './hole/index';
+import type { SystemDust } from './zodiac';
 import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
+import { waitsForPlace } from './land/placed';
 import { groundHeight, world, type Land } from './land/relief';
+import type { Planet } from './living/record';
+import { waitsForMap } from './living/relief';
 
 export interface Sphere {
   id: string;
@@ -19,6 +27,10 @@ export interface Sphere {
   radiusM: number;
   /** Of a star. A lit sphere has a temperature at every place, from the light it takes (warm.ts). */
   temperatureK: number;
+  /** Of a star: what covers it, drawn where it is wide enough (star.ts). Without it a star is an even disc. */
+  star?: StarLook;
+  /** Of a black hole with a disc of gas (hole/layer.ts). `axes`: the disc's own, right-handed as one sees them, as rows on the scene's axes; its pole last, and its gas turns from the first to the second. */
+  hole?: { disc: HoleDisc; axes: number[] };
   /** Share of light a lit sphere sends back, the same in all directions and bands. A sphere without it is a star. */
   albedo?: number;
   /** Thermal inertia of a lit sphere without ground, J m-2 K-1 s-1/2; as the Moon's soil when absent. */
@@ -29,6 +41,8 @@ export interface Sphere {
   land?: Land;
   /** Its air, held by this gravity (m s-2). */
   air?: Air; gravity?: number;
+  /** A living planet: sea, weather, thick air or belts, all from this record (living/). One is drawn at a time; `land` and `air` follow from it (living/scenes.ts). */
+  planet?: Planet;
   /** Flat rings about its equator, with the temperature of their grains (ring.ts). */
   ring?: Ring & { kelvin: number };
   /** Turning about `pole` (system axes) once in `periodS`. */
@@ -41,27 +55,31 @@ export interface BodyScene {
   spheres: Sphere[];
   /** Sources whose disc is cut finely: the strongest in the bands in use. The others get few strips. */
   detailed: number;
+  /** Dust between the planets, a record for each star that has any (zodiac.ts). */
+  dust?: SystemDust[];
   /** Heat maps are made again only when a sun's light has changed by more than this share (warm.ts). Absent: at every watt. */
   calm?: number;
 }
 
 export const AU_M = 149597870700;
 export const SUN_RADIUS_M = 6.957e8;
-/** 1 nMgy, W m-2 Hz-1. */
-const NMGY = 3.631e-32;
-
-/** Black-body radiance at an observed wavelength (um), nMgy per steradian. */
-export function radiance(temperatureK: number, um: number, z = 0): number {
-  const nu = 299792458 / (um * 1e-6) * (1 + z);
-  return 2 * 6.62607015e-34 * nu ** 3 / 299792458 ** 2 / Math.expm1(4.799243073e-11 * nu / temperatureK) / NMGY / (1 + z) ** 3;
-}
-
 /**
  * Linear limb darkening of a grey atmosphere in radiative balance: the disc shows the layer at optical depth mu, where
  * T^4 = 3/4 Teff^4 (mu + 2/3). At 0.55 um it gives the Sun 0.67 (seen: about 0.6), at 10 um 0.23.
  */
 export const limbDarkening = (teffK: number, um: number, z = 0): number =>
   1 - radiance(teffK * 0.5 ** 0.25, um, z) / radiance(teffK * 1.25 ** 0.25, um, z);
+
+/** The ball a fed hole is among the others: as wide as its shadow, as warm as makes up for all the disc sends out. */
+export function holeSphere(id: string, position: V3, disc: HoleDisc, axes: number[]): Sphere {
+  const radiusM = SHADOW_RG * gravityM(disc.massSun), watts = disc.eddington * 1.257e31 * disc.massSun;
+  return { id, position, radiusM, temperatureK: (watts / (4 * Math.PI * radiusM ** 2 * 5.670374e-8)) ** .25, hole: { disc, axes } };
+}
+/** A hole with its thin disc alone, the pole toward the galaxy's north. 4.5e10 suns: gas round so heavy a one is no warmer than a star's skin, so it glows orange. */
+export function fedHole(massSun = 4.5e10, eddington = FEEDING, seed = 1): BodyScene {
+  const disc = thinDisc(massSun, eddington, DISC_RG, seed), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: 'fed-hole', kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [0, 0, 0], radius: 1e4 * gravityM(massSun) });
+  return { frame, time: 0n, detailed: 2, spheres: [holeSphere('hole', [0, 0, 0], disc, [1, 0, 0, 0, -1, 0, 0, 0, 1])] };
+}
 
 /** Share sent back at a wavelength, um, by a table of a sphere. */
 export function sentAt(table: NonNullable<Sphere['reflects']>, um: number): number {
@@ -86,18 +104,26 @@ function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
   const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = -2 * Math.PI * phase(scene.time, rate(periodS));
   if (s.spin?.axes) return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.spin.axes });
   const [x, y, z] = pole.map(v => v / Math.hypot(...pole)) as V3, c = Math.cos(t), n = Math.sin(t), k = 1 - c;
-  return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius),
-    rotation: [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z] });
+  const turned = [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z];
+  return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.planet ? onPole([x, y, z], turned) : turned });
+}
+
+/** The same turning ground with its third axis on the pole it turns about: a living planet's climate goes by latitude, and latitude is told from that axis. Without it the ice
+ * and the winds of the made worlds went round the true pole once a day. The cratered ground of others knows no latitude and keeps its axes. */
+function onPole(p: V3, turned: readonly number[]): number[] {
+  const l = Math.hypot(1 - p[0] * p[0], p[0] * p[1], p[0] * p[2]), a: V3 = l > 1e-6 ? [(1 - p[0] * p[0]) / l, -p[0] * p[1] / l, -p[0] * p[2] / l] : [0, 1, 0], b: V3 = [p[1] * a[2] - p[2] * a[1], p[2] * a[0] - p[0] * a[2], p[0] * a[1] - p[1] * a[0]];
+  return [a, b, p].flatMap(r => [0, 1, 2].map(j => r[0] * turned[j]! + r[1] * turned[3 + j]! + r[2] * turned[6 + j]!));
 }
 
 const heights = new WeakMap<Land, (d: V3) => number>();
-const heightOf = (land: Land, radiusM: number) => heights.get(land) ?? heights.set(land, groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
+const heightOf = (land: Land, radiusM: number): (d: V3) => number => heights.get(land) ?? heights.set(land, groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
 
 /** Every frame a camera may enter in this system now, and its solid spheres. */
 export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> {
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
-    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, height: s.land && heightOf(s.land, s.radiusM) };
+    const waits = !!s.land && (waitsForMap(s.land, s.radiusM) || waitsForPlace(s.land));
+    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
   });
   return { known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground])], solid };
 }

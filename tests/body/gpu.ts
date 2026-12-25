@@ -16,6 +16,7 @@ import { resolveWgslModule } from '../../src/photometric/gpu/wgsl-modules';
 import groundWgsl from '../../src/shaders/photometric/body/ground.wgsl?raw';
 import { flightFrames } from '../../src/photometric/scene/frames';
 import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
+import lightReading from '../../src/shaders/photometric/light-reading.wgsl?raw';
 import autoExposure from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
 import meterBins from '../../src/shaders/photometric/meter-bins.wgsl?raw';
 import packedLight from '../../src/shaders/photometric/packed-light.wgsl?raw';
@@ -435,7 +436,7 @@ export async function compareWings(instruments = ['human_eye', 'amateur_cmos', '
 export async function compareMeter() {
   const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
   device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
-  const code = resolveWgslModule('main', { main: autoExposure, 'meter-bins.wgsl': meterBins, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes, 'generated/abi.wgsl': abi, 'generated/constants.wgsl': constants });
+  const code = resolveWgslModule('main', { main: autoExposure, 'light-reading.wgsl': lightReading, 'meter-bins.wgsl': meterBins, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes, 'generated/abi.wgsl': abi, 'generated/constants.wgsl': constants });
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'adapt_auto_exposure' } });
   const uniform = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), bins = device.createBuffer({ size: 768, usage: S }), state = device.createBuffer({ size: 576, usage: S });
   const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: ([[1, uniform], [3, bins], [4, state]] as const).map(([binding, buffer]) => ({ binding, resource: { buffer } })) });
@@ -492,7 +493,7 @@ export async function compareMeter() {
 export async function compareFollow() {
   const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
   device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
-  const code = resolveWgslModule('main', { main: autoExposure, 'meter-bins.wgsl': meterBins, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes, 'generated/abi.wgsl': abi, 'generated/constants.wgsl': constants });
+  const code = resolveWgslModule('main', { main: autoExposure, 'light-reading.wgsl': lightReading, 'meter-bins.wgsl': meterBins, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes, 'generated/abi.wgsl': abi, 'generated/constants.wgsl': constants });
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'adapt_auto_exposure' } });
   const uniform = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), bins = device.createBuffer({ size: 768, usage: S }), state = device.createBuffer({ size: 576, usage: S });
   const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: ([[1, uniform], [3, bins], [4, state]] as const).map(([binding, buffer]) => ({ binding, resource: { buffer } })) });

@@ -26,7 +26,7 @@ export interface CameraStateV2 {
   // Retain handedness and the orbit angles even at the coordinate poles.
   navigation: Pick<CameraState,'galacticLatitudeDeg'|'inclDeg'|'azDeg'|'paDeg'|'winding'|'baseScale256'|'flySpeed'|
     'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'|'retinalFit'|'filmFocalMm'> & {
-    /** In flight it frames nothing, but the grain of the detector is drawn from it. */ zoom?: number};
+    /** In flight it frames nothing; kept for the way back into an orbit. */ zoom?: number};
   framingCrop: number;
 }
 

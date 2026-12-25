@@ -10,6 +10,26 @@
 //   then PN_CELLS x PN_CELLS cells, four a row: 16 x first place in the list + how many; the list, four a row;
 //   and three rows a globule: place (outer radii), radius of its head; axis its tail lies along, its length; light, stretch, bend, seed
 // Its maps lie in the texture of small tiles, VT_TILES_NEBULAE rows in.
+// rows of PN: written by tools/rows/write.mjs, do not edit
+const PN_ROWS: u32 = 3u;
+const PN_LIGHT: u32 = 0u;  // high, hydrogen, low, star
+const PN_MAP: u32 = 1u;  // x, y, n, m
+const PN_SIZE: u32 = 2u;  // grid, rms, outer, globules
+// end of the rows of PN
+// rows of PN_GLOBS: written by tools/rows/write.mjs, do not edit
+const PN_GLOBS_ROWS: u32 = 3090u;
+const PN_GLOBS_FIRST: u32 = 0u;  // x, y, z, share
+const PN_GLOBS_SECOND: u32 = 1u;  // x, y, z, half
+const PN_GLOBS_CELLS: u32 = 2u;  // 400 rows
+const PN_GLOBS_LIST: u32 = 402u;  // 1536 rows
+const PN_GLOBS_KNOTS: u32 = 1938u;  // 1152 rows
+// end of the rows of PN_GLOBS
+// rows of PN_KNOT: written by tools/rows/write.mjs, do not edit
+const PN_KNOT_ROWS: u32 = 3u;
+const PN_KNOT_PLACE: u32 = 0u;  // x, y, z, size
+const PN_KNOT_TAIL: u32 = 1u;  // x, y, z, long
+const PN_KNOT_LOOK: u32 = 2u;  // light, stretch, bend, seed
+// end of the rows of PN_KNOT
 // What the texels are counted in (pn-map.ts).
 const PN_UNIT: f32 = 64.0;
 const PN_STEP: f32 = 0.04;
@@ -85,19 +105,19 @@ fn pn_globule(e0: vec3f, v: vec3f, s: f32, tail: vec4f, look: vec4f, px: f32) ->
 }
 fn pn_globules(first: u32, near: vec3f, v: vec3f, px: f32) -> f32 {
   let a = vt_tables[first];
-  let b = vt_tables[first + 1u];
+  let b = vt_tables[first + PN_GLOBS_SECOND];
   let q = (vec2f(dot(near, a.xyz), dot(near, b.xyz)) / b.w * 0.5 + 0.5) * f32(PN_CELLS);
   if (any(q < vec2f(0.0)) || any(q >= vec2f(f32(PN_CELLS)))) { return 0.0; }
   let i = u32(q.x) + PN_CELLS * u32(q.y);
-  let cell = u32(vt_tables[first + 2u + i / 4u][i % 4u]);
-  let list = first + 2u + PN_CELLS * PN_CELLS / 4u;
+  let cell = u32(vt_tables[first + PN_GLOBS_CELLS + i / 4u][i % 4u]);
+  let list = first + PN_GLOBS_CELLS + PN_CELLS * PN_CELLS / 4u;
   var sum = 0.0;
   for (var k = 0u; k < (cell & 15u); k++) {
     let j = cell / 16u + k;
-    let g = list + PN_LISTED / 4u + 3u * u32(vt_tables[list + j / 4u][j % 4u]);
+    let g = list + PN_LISTED / 4u + PN_KNOT_ROWS * u32(vt_tables[list + j / 4u][j % 4u]);
     let at = vt_tables[g];
-    let look = vt_tables[g + 2u];
-    sum += look.x * pn_globule(near - at.xyz, v, at.w, vt_tables[g + 1u], look, px);
+    let look = vt_tables[g + PN_KNOT_LOOK];
+    sum += look.x * pn_globule(near - at.xyz, v, at.w, vt_tables[g + PN_KNOT_TAIL], look, px);
   }
   return sum;
 }
@@ -112,7 +132,7 @@ fn pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f, dl
   let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
   if (dd > q.params.z * q.params.z + 7.5 * fp * fp) { return; }
   var light = vt_tables[row] * (lw * lw);
-  let g = vt_tables[row + 2u];
+  let g = vt_tables[row + PN_SIZE];
   let soft = 0.25 * fp * fp;
   let speed = sqrt(vv);
   // The star is a point: a Gaussian as narrow as the pixel allows.
@@ -131,7 +151,7 @@ fn pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f, dl
     if (bright > 0.0) { vt_neb_put(hits, s, ts, speed / (0.5 * R), vec4f(0.0, light.y, light.z, 0.25 * light.z) * bright, 0.0); }
     light *= vec4f(1.0, 1.0 - part, 1.0 - 1.25 * part, 1.0);
   }
-  let map = vt_tables[row + 1u];
+  let map = vt_tables[row + PN_MAP];
   let R = select(g.z, g.x, map.z > 0.0) / pc;
   if (show <= 0.0 || dd >= R * R) { return; }
   let h = sqrt((R * R - dd) / vv);

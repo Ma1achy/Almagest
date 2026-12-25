@@ -57,6 +57,14 @@ const TABLE = [
   { id: 'new', label: 'New galaxy', kind: 'press', in: ALL },
   { id: 'link', label: 'Copy link', kind: 'press', in: ALL },
   { id: 'hide', label: 'Hide', kind: 'press', in: ALL },
+  { id: 'numbers', label: 'Numbers of the engine', kind: 'press', in: ALL },
+  { id: 'engine', label: 'Engine menu', kind: 'press', in: ALL },
+  { id: 'graph', label: 'Graph of the frames', kind: 'press', in: ALL },
+  { id: 'stages', label: 'Time of each part', kind: 'press', in: ALL },
+  { id: 'bench', label: 'Benchmark', kind: 'press', in: ALL },
+  { id: 'views', label: 'Views and switches', kind: 'press', in: ALL },
+  { id: 'report', label: 'Copy report', kind: 'press', in: ALL },
+  { id: 'record', label: 'Record a minute', kind: 'press', in: ALL },
   { id: 'undo', label: 'Undo', kind: 'press', in: ALL },
   { id: 'redo', label: 'Redo', kind: 'press', in: ALL },
   { id: 'zoom', label: 'Lens', kind: 'axis', in: HERE, ends: ['Wider', 'Longer'], rate: 1.2, pixel: 0.00145 },
@@ -71,6 +79,7 @@ const TABLE = [
   { id: 'tabNext', label: 'Next tab', kind: 'press', in: MENU },
   { id: 'erase', label: 'Remove', kind: 'press', in: MENU },
   { id: 'several', label: 'Choose several pictures', kind: 'press', in: MENU },
+  { id: 'jump', label: 'Jump to a picture', kind: 'press', in: MENU },
 ] as const satisfies readonly Action[];
 
 export type ActionId = typeof TABLE[number]['id'];

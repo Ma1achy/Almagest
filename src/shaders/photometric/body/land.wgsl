@@ -17,6 +17,7 @@ struct LandBody {
 }
 struct Lands {
   now: f32, mask: u32, pad0: f32, pad1: f32,   // the store's clock, s; entries of the table less one
+  paint: array<vec4f, 3>,                  // of pages that hold colours and no soils (land/placed.ts): what each of the three gives to the bands
   soils: array<Soil, 8>,
   glow: array<array<vec4f, 64>, 8>,        // of each soil, 20 K to 2500 K in even ratios: log of what it sends out in the bands; share of a black body's heat it sends out
   bodies: array<LandBody>,
@@ -36,6 +37,7 @@ struct Pages { table: array<u32, LAND_TABLE>, heads: array<Head> }   // the tabl
 const LAND_TABLE = 16384u;
 const LAND_PROBES = 16u;
 const LAND_FADE = 0.4;    // s
+const LAND_PAINTED = 255u;   // land/placed.ts PAINTED, and one
 const LAND_CELLS = 64.0;
 var<private> ground: u32;   // the row of the ground the ray is at
 const LAND_STEPS = 192u;  // the longest of 1260 rays about the skyline, seen from 2 m, took 170
@@ -264,17 +266,29 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
   return hit;
 }
 
-struct Lie { slope: vec3f, spread: f32, sent: vec3f, strewn: vec4f, soils: array<f32, 8> }
+// `slope`, `soils`: as the pages have them, for the shape of the ground and its heat. `high`: its height, km. What only the eye sees close by, where the part `close` is on (ground-matter.wgsl):
+// `grain`, to be added to the slope for the light alone; `sand`, by how much the second soil's own pattern changes its colour; `sent` and `spread` have it in them.
+struct Lie { slope: vec3f, spread: f32, sent: vec3f, high: f32, strewn: vec4f, soils: array<f32, 8>, grain: vec3f, sand: vec3f }
 fn lie_on(o: ptr<function, Lie>, f: FaceSpot, s: PageSpot, w: f32) {
   let here = read_page(land_height, s, s.node);
   let du = read_page(land_height, s, s.node + vec2f(0.5, 0.0)).x - read_page(land_height, s, s.node - vec2f(0.5, 0.0)).x;
   let dv = read_page(land_height, s, s.node + vec2f(0.0, 0.5)).x - read_page(land_height, s, s.node - vec2f(0.0, 0.5)).x;
   (*o).slope += w * 1e-3 * s.scale / (f.front * lands.bodies[ground].radius) * (du * (f.u - f.uv.x * f.w) + dv * (f.v - f.uv.y * f.w));
   (*o).spread += w * here.y;
+  (*o).high += w * (pages.heads[s.page].mid + 1e-3 * here.x);
   let share = read_page(land_share, s, s.node);
   let fifth = read_page(land_state, s, s.node).w;
   let rest = max(1.0 - fifth - dot(share, vec4f(1.0)), 0.0);
   let names = pages.heads[s.page].names;
+  if ((names & 255u) == LAND_PAINTED) {
+    let c = share.rgb * share.rgb;
+    (*o).sent += w * (c.r * lands.paint[0].rgb + c.g * lands.paint[1].rgb + c.b * lands.paint[2].rgb);
+    // It keeps its heat as loose soil does.
+    (*o).soils[3] += w;
+    let strewn = read_page(land_cover, s, s.node);
+    (*o).strewn += w * strewn * strewn;
+    return;
+  }
   for (var k = 0u; k < 13u; k++) {
     var soil = k;
     var part = 0.0;
@@ -307,6 +321,8 @@ fn land_lie(off: vec3f, level: f32) -> Lie {
       s = page_spot(f, s.level - 1u);
     }
   }
+  o.sand = vec3f(1.0);
+  // #place lie
   return o;
 }
 
@@ -397,6 +413,7 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
   let lie = land_lie(hit.off, hit.level);
   let n = normalize(p - lie.slope);
   let n_view = to_view(n);
+  let n_seen = to_view(normalize(p - lie.slope - lie.grain));
   // Loose pieces too small to draw stand up as well: they roughen the ground they lie on.
   let spread = min(0.5 * lie.spread + 0.5 * dot(lie.strewn, vec4f(1.0)), 0.6);
   var lit = vec3f(0.0);
@@ -411,7 +428,8 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
       // The sky: the part of it that a slope faces, dimmer under a moon's shadow but not under a hill's.
       lit += light_at(BodyPoint(body, hit.at, -1.0, hit.h), k).light * air_sky(hit.h, dot(p, sun)) * 0.5 * (1.0 + dot(n, p));
     }
-    lit += l.light * beam * land_law(n_view, l.dir, -d, spread);
+    // #place beam
+    lit += l.light * beam * land_law(n_seen, l.dir, -d, spread);
     let whole = l.whole.y * lands.bodies[ground].watts[k].x;
     watts[k] = whole * vec2f(max(dot(n_view, l.dir), 0.0) * l.share.y, max(dot(n, sun), 0.0));
   }

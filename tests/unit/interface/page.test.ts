@@ -48,7 +48,7 @@ it('is there before the engine, tells of faults, and takes keys, clicks and typi
   win.dispatchEvent(new CustomEvent('almagest:engine', { detail: { state: 'running', text: '' } })); frame(); expect(m.fault?.text).toBe(undefined);
 
   const { engine, session } = rig(); m.attach(engine); glass.ask(); frame(200); frame();
-  key('Enter'); expect(m.awake).toBe(true); expect(hands().map(b => b.dataset.id)).toEqual(expect.arrayContaining(['mode-fly', 'pad-set', 'tool-map', 'tool-find']));
+  key('Enter'); expect(m.awake).toBe(true); expect(hands().map(b => b.dataset.id)).toEqual(expect.arrayContaining(['mode-fly', 'pad-set', 'tool-map', 'line-find', 'line-places']));
   key('Slash', '/'); expect(m.page?.id).toBe('find');
   const field = hands().find(b => b.dataset.id === 'find-field') as Input; expect(field instanceof Input).toBe(true);
   field.value = 'barred'; field.dispatchEvent(new Event('input')); frame(); expect(m.rows()[0]!.name).toMatch(/barred/i);

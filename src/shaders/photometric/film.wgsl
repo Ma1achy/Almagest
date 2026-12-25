@@ -63,6 +63,7 @@ fn meterTime(stops: f32, longest: f32) -> f32 {
 struct FilmState {
   dirty: atomic<u32>,
   measured: vec3f,
+  bins: array<atomic<u32>,128>,
 }
 @group(0) @binding(9) var<storage,read_write> state: FilmState;
 @group(0) @binding(10) var<storage,read_write> dispatch: array<vec4u,21>;
@@ -78,141 +79,178 @@ fn compare_scene(@builtin(global_invocation_id) gid: vec3u) {
   }
 }
 
-// Evaluate the optical weights in parallel before the ordered reduction.
-// The prefix plane is free between scene comparison and shutter trails.
-var<workgroup> sums: array<vec3f,256>;
+// The light meter: the weighted blocks of 4x4 pixels by stops of cd/m², with what lies inside each bin, so that a grey card is read exactly.
+// A star is spread over its block, as in the meter of digital bodies, whose law this is (light-reading.wgsl).
+const METER_FROM = -24.;
+var<workgroup> group_bins: array<atomic<u32>,128>;
+var<workgroup> sh_counts: array<u32,128>;
+fn meter_ev(i: f32) -> f32 { return METER_FROM+i; }
+fn bin_light(i: u32) -> f32 { return METER_FROM+f32(i)-1.+f32(sh_counts[64u+i])/(255.*max(1.,f32(sh_counts[i]))); }
+
 @compute @workgroup_size(256)
 fn meter_tiles(@builtin(local_invocation_index) lane: u32,
                @builtin(workgroup_id) group: vec3u,
                @builtin(num_workgroups) count: vec3u) {
-  var acc = vec3f(0);
   let changed = atomicLoad(&state.dirty)!=0u;
+  let blocks = (size()+3)/4;
+  // The bins hold 2^24 of weight together, so that 255 times that still fits.
+  let scale = min(64.,1048576./f32(blocks.x*blocks.y));
   if (changed && cfg[2].z > 0.0) {
-    // Integrate the full frame so even an unresolved star contributes.
-    for (var i=i32(lane+256u*group.x); i<size().x*size().y; i+=i32(256u*count.x)) {
-      let p = vec2i(i%size().x,i/size().x);
-      // Drop both numerator and weight, including for geometric metering.
-      if (!validFlux(src[idx(p)].rgb)) { continue; }
-      let d = um(p)/(cfg[0].xy*cfg[0].z);
-      var weight = 0.25+0.75*exp(-dot(d,d)/0.18);
-      if (cfg[470].x==1.0 || cfg[470].x==3.0) { weight = 1.0; }
-      if (cfg[470].x==2.0) { weight = exp(-dot(d,d)/0.005); }
-      let w = weight*falloff(um(p),cfg[3].x);
-      let v = radiance(p).rgb;
+    for (var i=i32(lane+256u*group.x); i<blocks.x*blocks.y; i+=i32(256u*count.x)) {
+      let first = 4*vec2i(i%blocks.x,i/blocks.x);
+      var light = vec3f(0);
+      var weight = 0.;
+      for (var j=0; j<16; j++) {
+        let p = first+vec2i(j%4,j/4);
+        // Drop both numerator and weight, including for geometric metering.
+        if (any(p>=size()) || !validFlux(src[idx(p)].rgb)) { continue; }
+        let d = um(p)/(cfg[0].xy*cfg[0].z);
+        var w = 0.25+0.75*exp(-dot(d,d)/0.18);
+        if (cfg[470].x==1.0 || cfg[470].x==3.0) { w = 1.0; }
+        if (cfg[470].x==2.0) { w = exp(-dot(d,d)/0.005); }
+        w *= falloff(um(p),cfg[3].x);
+        light += w*radiance(p).rgb;
+        weight += w;
+      }
+      let blockWeight = u32(round(scale*weight));
+      if (blockWeight==0u) { continue; }
+      let v = light/weight;
       let records = vec3f(dot(cfg[1021].xyz,v),dot(cfg[1022].xyz,v),dot(cfg[1023].xyz,v));
-      let light = select(records,v,cfg[10].x>0.)*cfg[1].x+cfg[1].y*cfg[15].rgb;
-      let lum = dot(light,vec3f(0.21,0.72,0.07));
-      let peak = max(light.r,max(light.g,light.b));
-      acc += vec3f(w*select(lum,log2(max(1e-15,lum)),cfg[470].x==1.),w,w*peak*peak);
+      let seen = select(records,v,cfg[10].x>0.)*cfg[1].x+cfg[1].y*cfg[15].rgb;
+      // One strong record burns out before the sum says so.
+      let lum = max(dot(seen,vec3f(0.21,0.72,0.07)),.5*max(seen.r,max(seen.g,seen.b)));
+      let at = clamp(log2(max(1e-15,lum))-METER_FROM,-1.,62.999);
+      let bin = u32(max(0.,1.+floor(at)));
+      atomicAdd(&group_bins[bin],blockWeight);
+      if (bin>0u) { atomicAdd(&group_bins[64u+bin],u32(round(255.*fract(at)*f32(blockWeight)))); }
     }
   }
-  sums[lane] = acc;
   workgroupBarrier();
-  for (var stepSize=128u; stepSize>0u; stepSize/=2u) {
-    if (lane<stepSize) { sums[lane] += sums[lane+stepSize]; }
-    workgroupBarrier();
+  if (lane<128u) {
+    let n = atomicLoad(&group_bins[lane]);
+    if (n>0u) { atomicAdd(&state.bins[lane],n); }
   }
-  if (lane==0u) { dst[group.x] = vec4f(sums[0],0.); }
 }
 
-// Reduce the three sufficient statistics before applying the nonlinear
-// exposure program. All detector samples participate exactly once.
+// How the light is let in: f-number, seconds, reading, and what else there is to say: the frames of a tracked stack (8 and more),
+// 1 too bright, -1 too dark, or -2 less the stops of a grey filter in front of the lens.
+fn filter_stops() -> f32 { return max(0.,-2.-exposure.w); }
+
+// log2 seconds the shutter stays open for so much effective time: the reciprocity table that negative() reads, inverted.
+fn opened(logTime: f32) -> f32 {
+  var lo = 0u;
+  var hi = 58u;
+  while (hi-lo>1u) {
+    let mid = (lo+hi)/2u;
+    if (cfg[471u+mid].w<logTime) { lo=mid; } else { hi=mid; }
+  }
+  let a = cfg[471u+lo].w;
+  let b = cfg[471u+hi].w;
+  let u = f32(lo)+clamp((logTime-a)/max(b-a,1e-6),0.,1.);
+  return 0.5*u-10.;
+}
+
+// The exposure for a reading of `ev` stops. Held in the hand (cfg[465].w) the body's own range is all there is. Otherwise the camera
+// stands: where it is too dark for the body's longest time the shutter stays open (B), as long as the film needs with its reciprocity
+// failure; where it is too bright for the shortest a grey filter of whole stops goes in front.
+fn programmed(ev: f32) -> vec3f {
+  // Work in stops until after the physical shutter/aperture limits.
+  let logRate = ev+log2(cfg[4].x/100.);
+  let stands = cfg[465].w==0.;
+  var f = cfg[2].x;
+  var t = cfg[2].y;
+  var status = 0.0;
+  if (!(cfg[2].z>0.0)) { return vec3f(f,t,status); }
+  // Stops wanted of the shutter, and whether the program may move it.
+  var wanted = 0.;
+  var timed = true;
+  if (cfg[470].z>0.0) {
+    // Reflected-light spot meter. Account for lens transmission.
+    // Auto holds the shutter angle. Tracking only affects motion.
+    let rateEV = logRate+log2(cfg[1].w);
+    if (cfg[2].z>=3.0) { t = cfg[470].z; }
+    if (cfg[2].z!=2.0) { f = meterAperture(log2(t)+rateEV); }
+    wanted = 2.*log2(f)-rateEV;
+    if (cfg[2].z==2.0) {
+      var indicated = wanted;
+      if (cfg[470].w>0.0 && indicated>0.0) { indicated += min(1.,indicated/log2(10.)); }
+      t = meterTime(indicated,cfg[5].y);
+    }
+    timed = cfg[2].z!=1.0;
+    if (log2(t)+rateEV<log2(f*f*0.99)) { status = -1.0; }
+    if (log2(t)+rateEV>log2(f*f*1.01) && t<=1.0) { status = 1.0; }
+  } else if (cfg[10].x>0.0 || cfg[2].z>=2.0) {
+    // Program uses 1/125 s, Auto uses the reciprocal focal length.
+    if (cfg[2].z>=3.0) {
+      let speed = select(125.0,cfg[1].z/1000.0,cfg[2].z==4.0);
+      f = meterAperture(logRate-log2(speed));
+    }
+    var indicatedEV = 2.*log2(f)-logRate;
+    wanted = indicatedEV+log2(cfg[465].y/cfg[1].w);
+    if (cfg[2].z==4.0 && cfg[2].w>0.0) { indicatedEV = opened(wanted); }
+    t = meterTime(indicatedEV,cfg[5].y);
+    if (indicatedEV>log2(cfg[5].y)) { status = -1.; }
+    if (indicatedEV<log2(cfg[5].x)) { status = 1.; }
+  } else {
+    timed = false;
+    let limit = 2.0*log2(cfg[3].x/1.4);
+    if (ev<cfg[5].z+limit) { status = -1.0; }
+    else if (ev>cfg[5].w+limit) { status = 1.0; }
+    f = select(meterAperture(log2(t)+logRate),f,status!=0. && !stands);
+    if (stands) { status = select(status,1.,log2(t)+logRate>log2(f*f*1.01)); }
+    wanted = 2.*log2(f)-logRate;
+  }
+  // Tracked stacks average independent negatives. Higher-speed
+  // emulsions need more frames to control grain. Reserve ±1 for
+  // the mechanical exposure warnings on unmodified cameras.
+  if (cfg[2].z==4. && cfg[2].w>0.) {
+    let frames = clamp(ceil(8.*sqrt(cfg[4].x/100.)*sqrt(max(1.,t/300.))),8.,64.);
+    if (status==0. || !stands) { return vec3f(f,t,frames); }
+  }
+  if (stands && status<0. && timed) {
+    // One long negative on a tripod.
+    let open = opened(wanted);
+    t = max(t,min(exp2(open),cfg[465].x));
+    status = select(0.,-1.,open>log2(cfg[465].x)+.01);
+  }
+  if (stands && status>0.) {
+    let over = log2(t)-wanted;
+    if (over>.01) {
+      let grey = ceil(over-.01);
+      if (timed) { t *= exp2(min(grey-over,log2(cfg[5].y/t))); }
+      status = -2.-grey;
+    } else { status = 0.; }
+  }
+  return vec3f(f,t,status);
+}
+
 @compute @workgroup_size(256)
 fn meter(@builtin(local_invocation_index) lane: u32) {
-  var acc = vec3f(0);
   let changed = atomicLoad(&state.dirty)!=0u;
-  if (lane < min(256u,u32(size().x*size().y))) { acc = src[lane].xyz; }
-  sums[lane] = acc;
+  if (lane<128u) { sh_counts[lane] = atomicExchange(&state.bins[lane],0u); }
   workgroupBarrier();
-  for (var stepSize=128u; stepSize>0u; stepSize/=2u) {
-    if (lane<stepSize) { sums[lane] += sums[lane+stepSize]; }
-    workgroupBarrier();
-  }
   if (lane==0u) {
-    // Auto adaptation still advances every frame, using the exact
-    // previous reduction when neither the light nor the controls changed.
-    if (changed) { state.measured = sums[0]; }
-    else { sums[0] = state.measured; }
-    let mean = sums[0].x/max(sums[0].y,1e-12);
-    var logLum = select(log2(max(1e-15,mean)),mean,cfg[470].x==1. && sums[0].y>0.);
-    // For evaluative Auto protect saturated colours in the emulsion.
-    // Leave the spot and geometric meter calibrations intact.
-    if (cfg[2].z==4. && cfg[470].x==0.) {
-      logLum=max(logLum,.5*log2(max(1e-30,sums[0].z/max(1e-12,sums[0].y)))-1.);
+    // Auto adaptation still advances every frame, using the
+    // previous reading when neither the light nor the controls changed.
+    if (changed) {
+      let metered = light_reading(false);
+      // Highlights go no further over the reading than the film can hold them (cfg[465].z), but the picture as a whole keeps its say.
+      let held = min(metered.y-cfg[465].z,metered.x+2.);
+      var log_ = max(metered.x,held);
+      if (cfg[470].x==2.) { log_ = metered.x; }
+      if (cfg[470].x==3.) { log_ = max(metered.x,held+1.5); }
+      state.measured = vec3f(log_,0.,0.);
     }
-    // Highlight weighting: the RMS channel peak is dominated by the
-    // brightest areas. Place it one stop under the reading.
-    if (cfg[470].x==3.) {
-      logLum=.5*log2(max(1e-30,sums[0].z/max(1e-12,sums[0].y)))+1.;
-    }
-    let measuredEV = logLum+log2(100./cfg[4].w);
+    let measuredEV = state.measured.x+log2(100./cfg[4].w);
     var ev = measuredEV;
     let previous = exposure.z;
     if (cfg[470].y<1. && (bitcast<u32>(previous)&0x7fffffffu)<0x7f800000u) {
       ev = mix(previous,measuredEV,cfg[470].y);
     }
-    // Work in stops until after the physical shutter/aperture limits.
-    let logRate = ev+log2(cfg[4].x/100.);
-    var f = cfg[2].x;
-    var t = cfg[2].y;
-    var status = 0.0;
-    if (cfg[2].z>0.0) {
-      if (cfg[470].z>0.0) {
-        // Reflected-light spot meter. Account for lens transmission.
-        // Auto holds the shutter angle. Tracking only affects motion.
-        let rateEV = logRate+log2(cfg[1].w);
-        if (cfg[2].z>=3.0) { t = cfg[470].z; }
-        if (cfg[2].z!=2.0) {
-          f = meterAperture(log2(t)+rateEV);
-        }
-        if (cfg[2].z==2.0) {
-          var wanted = 2.*log2(f)-rateEV;
-          if (cfg[470].w>0.0 && wanted>0.0) {
-            wanted += min(1.,wanted/log2(10.));
-          }
-          t = meterTime(wanted,cfg[5].y);
-        }
-        if (log2(t)+rateEV<log2(f*f*0.99)) { status = -1.0; }
-        if (log2(t)+rateEV>log2(f*f*1.01) && t<=1.0) { status = 1.0; }
-      } else if (cfg[10].x>0.0 || cfg[2].z>=2.0) {
-        // Program uses 1/125 s, Auto uses the reciprocal focal length.
-        if (cfg[2].z>=3.0) {
-          let speed = select(125.0,cfg[1].z/1000.0,cfg[2].z==4.0);
-          f = meterAperture(logRate-log2(speed));
-        }
-        var indicatedEV = 2.*log2(f)-logRate;
-        if (cfg[2].z==4.0 && cfg[2].w>0.0) {
-          // Invert the same log-time reciprocity table used by negative().
-          let logTime = indicatedEV+log2(cfg[465].y/cfg[1].w);
-          var lo = 0u;
-          var hi = 58u;
-          while (hi-lo>1u) {
-            let mid = (lo+hi)/2u;
-            if (cfg[471u+mid].w<logTime) { lo=mid; } else { hi=mid; }
-          }
-          let a = cfg[471u+lo].w;
-          let b = cfg[471u+hi].w;
-          let u = f32(lo)+clamp((logTime-a)/max(b-a,1e-6),0.,1.);
-          indicatedEV = 0.5*u-10.;
-        }
-        t = meterTime(indicatedEV,cfg[5].y);
-        // Tracking cannot extend the automatic shutter range. Bulb and
-        // modified-shutter exposures use the explicit manual duration.
-        if (indicatedEV>log2(cfg[5].y)) { status = -1.; }
-        if (indicatedEV<log2(cfg[5].x)) { status = 1.; }
-      } else {
-        let limit = 2.0*log2(cfg[3].x/1.4);
-        if (ev<cfg[5].z+limit) { status = -1.0; }
-        else if (ev>cfg[5].w+limit) { status = 1.0; }
-        else { f = meterAperture(log2(t)+logRate); }
-      }
-    }
-    // Tracked stacks average independent negatives. Higher-speed
-    // emulsions need more frames to control grain. Reserve ±1 for
-    // the mechanical exposure warnings on unmodified cameras.
-    if (cfg[2].z==4. && cfg[2].w>0.) {
-      status=clamp(ceil(8.*sqrt(cfg[4].x/100.)*sqrt(max(1.,t/300.))),8.,64.);
-    }
+    let set_ = programmed(ev);
+    let f = set_.x;
+    let t = set_.y;
+    let status = set_.z;
     let newExposure = any(exposure.xyw!=vec3f(f,t,status));
     let update = changed || newExposure;
     let dims = (vec2u(size())+7u)/8u;
@@ -569,7 +607,8 @@ fn pupil(p: vec2i, f: f32) -> vec3f {
 }
 
 fn hash(v: vec3u) -> vec3u {
-  var h = v*1664525u+1013904223u;
+  // A constant each: with one for all, places where two numbers of the key agree (x = y) kept a zero through every round, a line in the grain.
+  var h = v*1664525u+vec3u(1013904223u,2654435769u,1779033703u);
   h = (h^h.yzx)*2246822519u;
   h = (h^(h>>vec3u(16)))*3266489917u;
   return h^(h>>vec3u(16));
@@ -830,7 +869,7 @@ fn negative(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation
     failure = response.rgb;
     effectiveEV = response.w;
   }
-  let stops = effectiveEV+log2(0.78539816*cfg[1].w/(f*f));
+  let stops = effectiveEV+log2(0.78539816*cfg[1].w/(f*f))-filter_stops();
   var mid=vec3f(0);
   var low=vec3f(0);
   var high=doseIndex(e,failure,stops);

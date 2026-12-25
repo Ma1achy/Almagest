@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { PRESETS } from '../../src/photometric/procedural';
+import { findScenario } from './measured';
+import { PRESETS } from './measured';
 import { molecularSite } from '../../src/photometric/physics/gas/clouds';
 import type { GasMasses } from '../../src/photometric/physics/gas/masses';
 import { GasProfiles } from '../../src/photometric/physics/gas/profiles';

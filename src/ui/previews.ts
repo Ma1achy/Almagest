@@ -2,6 +2,7 @@
  * Small pictures of what a choice would give, made while nothing else is asked of the graphics card: the scene on each film, and the light
  * after each stage of the camera. Only what the list shows is made, one at a time, and it is thrown away when the view changes.
  */
+import { heard } from '../core/spawn';
 import { filmCamera } from '../photometric/film/camera';
 import { automaticSeconds, filmDevice, type FilmId } from '../photometric/film/device';
 import { loadTableQuietly } from '../photometric/film/halation';
@@ -39,7 +40,7 @@ export class Previews {
   /** The light after a stage. */
   tap(id: Tap) { return this.get('tap ' + id, this.taps.get(id)); }
   private get(name: string, has?: { key: string; image: HTMLCanvasElement }) {
-    if (has?.key !== keyOf(this.session, name) && this.session.backend === 'webgpu') { this.asked.set(name, performance.now()); void this.pump(); }
+    if (has?.key !== keyOf(this.session, name) && this.session.backend === 'webgpu') { this.asked.set(name, performance.now()); heard(this.pump(), 'The previews could not be drawn'); }
     return has?.image;
   }
   private idle() {
@@ -104,7 +105,7 @@ export class Previews {
     if (tap === 'display') return new Promise<HTMLCanvasElement | null>(done => {
       const late = setTimeout(() => { this.waits = undefined; done(null); }, SHOWN_MS);
       this.waits = shown => { clearTimeout(late); this.waits = undefined; x.drawImage(shown, 0, 0, width, height); done(c); };
-      s.markDirty();
+      s.showAgain();
     });
     const img = x.createImageData(width, height), stock = obs.filmDevice && obs.filmDevice !== 'telescope' ? obs.filmDevice : null;
     if (tap === 'density') {

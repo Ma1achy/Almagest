@@ -1,6 +1,10 @@
+import { isAccepted } from '../generator';
+import { MOLECULAR_KMS } from '../generator/accepted/params';
+import { acceptedBudget, acceptedLightPerMass } from '../generator/accepted/budget';
 import { starHistory, type StarHistory } from './star-history';
 import { gasMasses } from './gas/masses';
-import sed from '../default_sed_v2.json';
+import { discAge, MASS_NORMALIZATION, solarML, stellarML } from './mass-to-light';
+export { discAge, MASS_NORMALIZATION, stellarML };
 import type { ProceduralGalaxyParams } from '../types';
 import { GalaxyPotential, type GalaxyInput } from './potential';
 import { abundanceMatch, spiralHaloMass } from './halo';
@@ -19,47 +23,7 @@ const query = new URLSearchParams(globalThis.location?.search);
 export const USE_GAS_FIELD = query.get('g2') !== '0';
 export const USE_GALAXY_POTENTIAL = query.get('g1b') === '1';
 
-// The tabulation is on a heavy mass scale (5.57 at solar Z, 10 Gyr,
-// vs 5.27 for Salpeter E-MILES). The rates and masses the scenes are given are
-// on Kroupa's, .62 of Salpeter's (Madau & Dickinson 2014 use .61 for mass, .63
-// for rates), remnants included: 3.27 here.
-export const MASS_NORMALIZATION = .59;
-const massGrid = sed.grids.mass_to_light_r_solar.map(row => row.map(ml => ml * MASS_NORMALIZATION));
-
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-function solarML(logAge: number): number {
-  const g = sed.grids;
-  return massGrid[g.log10_z_solar.indexOf(0)]![g.log10_age_yr.indexOf(logAge)]!;
-}
-
-// Same bilinear interpolation as the SED integrator. Its r-band M/L
-// sequence is monotone from 10 Myr onwards, permitting an exact inverse
-// for the phase-mixed disc population.
-const grid = sed.grids;
-function atZ(i: number, z: number) {
-  const j = z < -1 ? 0 : z < -.5 ? 1 : z < 0 ? 2 : 3;
-  const t = Math.max(0, Math.min(1, (z - grid.log10_z_solar[j]!) * (j === 3 ? 4 : 2)));
-  const tab = massGrid;
-  return tab[j]![i]! * (1 - t) + tab[j+1]![i]! * t;
-}
-export function stellarML(age: number, z: number) {
-  const ages = grid.log10_age_yr;
-  let i = ages.length - 2;
-  while (i > 0 && ages[i]! > age) i--;
-  const t = Math.max(0, Math.min(1, (age - ages[i]!) / (ages[i+1]! - ages[i]!)));
-  return atZ(i,z) * (1 - t) + atZ(i+1,z) * t;
-}
-export function discAge(ml: number, z: number) {
-  const ages = grid.log10_age_yr;
-  let i = ages.length - 2;
-  let hi = atZ(i + 1,z), lo = atZ(i,z);
-  while (i > 6 && lo > ml) {
-    hi = lo;
-    lo = atZ(--i,z);
-  }
-  return ages[i]! + (ages[i+1]! - ages[i]!) * Math.max(0, Math.min(1, (ml - lo)/(hi - lo)));
-}
 
 /** r light (L_sun) per M_sun formed at an age in Myr, solar metallicity. The
  * table's young stars are per mass formed on the Kroupa scale of measured
@@ -170,9 +134,16 @@ export function lightOfMass(p: ProceduralGalaxyParams, stellarMass: number) {
   return { light: bulgeLight + discLight, bulgeLight, discLight, recentLight, discMass, bulgeFraction, activity };
 }
 
+/** r light (L_sun) that a galaxy of this stellar mass has under its generator. */
+export function lightFor(p: ProceduralGalaxyParams, stellarMass: number): number {
+  return isAccepted(p) && !p.ages ? stellarMass * acceptedLightPerMass(p) : lightOfMass(p, stellarMass).light;
+}
+
 const budgets = new Map<string, ReturnType<typeof solveBudget>>();
 /** Stellar mass and light shares of a scene from its r light: the inverse of `lightOfMass`. */
 export function stellarBudget(p: ProceduralGalaxyParams) {
+  // A galaxy that brings the ages of its light (the census's record) has its mass from them.
+  if (isAccepted(p) && !p.ages) return acceptedBudget(p);
   const key = [p.intrinsicLum1e6LsunR, p.bulge, p.knots, p.gasFraction, p.molecularFraction, p.starFormationRate, p.quenchRadius, p.seed, ...(p.ages ?? [])].join();
   let found = budgets.get(key);
   if (!found) {
@@ -227,14 +198,14 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
   return {
     ...(physical ? { physical, phases: phases ?? undefined, anchor: p.kpcPerUnit } : {}),
     stellarMass, bulgeFraction, seed, m200, molecularRing: (p.molecularRing ?? 0) > 0,
-    ...(p.haloModel ? { haloModel: p.haloModel } : {}),
+    ...(p.haloModel && !isAccepted(p) ? { haloModel: p.haloModel } : {}),
     // The corrected halo of the Milky Way takes the measured mass, not a draw from its stars.
-    ...(p.haloModel === 'contracted' && (p.molecularRing ?? 0) > 0 ? MILKY_WAY_HALO : {}),
+    ...(!isAccepted(p) && p.haloModel === 'contracted' && (p.molecularRing ?? 0) > 0 ? MILKY_WAY_HALO : {}),
     haloPrior: bulgeFraction > 0.5 ? 'moster' : 'spiral',
     gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (p.gasFraction == null
       ? (1 - bulgeFraction) * .25 * activity : p.gasFraction / Math.max(.05, 1 - p.gasFraction)),
     barLengthRd: Math.max(0.25, p.barLen) / SCENE_RD,
-    barSweep: { strength: barWeight(p.bar), ageGyr: p.barAgeGyr ?? BAR_AGE },
+    ...isAccepted(p) ? { molecularKms: MOLECULAR_KMS } : { barSweep: { strength: barWeight(p.bar), ageGyr: p.barAgeGyr ?? BAR_AGE } },
     // Q_T(a) = 2 amplitude / Vc². Dilution by a hot central component.
     // At log M* = 10.65–10.8, the audit peak-force estimator gives
     // median Qb ≈ .16 (S⁴G). This is a quadrupole proxy for the bar.
@@ -246,6 +217,10 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
   };
 }
 
+/** Share of gas in the mass of stars and gas, and what is born, Suns a year. */
+export function gasAndBirths(p: ProceduralGalaxyParams): { gas: number; births: number } {
+  const g = galaxyInput(p, true); return { gas: g.gasMass! / (g.gasMass! + g.stellarMass), births: g.phases ? g.phases.mH2 / g.phases.depletion : 0 };
+}
 /** Absolute edits and pre-G1 links should open at the requested angle.
  * Thereafter the residual stays fixed as the user changes the mass model. */
 export function absolutePitchOffset(p: ProceduralGalaxyParams): number {

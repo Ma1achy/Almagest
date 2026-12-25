@@ -2,7 +2,8 @@ import { steps } from '../../src/universe/clock';
 import { describe, expect, it } from 'vitest';
 import { COLUMNS, ROWS, STEFAN, groundHeat, type Soil } from '../../src/photometric/body/land/heat';
 import { dayOf, glowMap, greySoil } from '../../src/photometric/body/warm';
-import { radiance, systemFrames, twoSuns } from '../../src/photometric/body/scene';
+import { radiance } from '../../src/photometric/body/planck';
+import { systemFrames, twoSuns } from '../../src/photometric/body/scene';
 import { convertVector } from '../../src/core/frames';
 import { sentBack } from '../../src/photometric/body/land/spectra';
 

@@ -1,0 +1,181 @@
+# Red deer, Cervus elaphus. The plain record is a grown hind, 1.05 m at the withers; `male` makes the stag. Sources: docs/objects/animals-2.md.
+body red-deer cell=.0045 size=1
+use hoofed
+# ---- middle line. Root: between the last rib and the loins.
+bone root - from=0,0,.965 len=.02 dir=0
+chain thorax root n=6 len=.475 dir=2,-6,-16,-24 from=0,0,0 range=-5,5,-6,6,-6,6
+chain neck thorax6 n=6 len=.475 dir=38,58,68,72,66,52 range=-34,34,-26,26,-20,20
+bone head neck6 len=.335 dir=-31 range=-60,55,-35,35,-40,40
+bone jaw head from=.16,-.054,0 len=.235 dir=-28.5 range=-25,1,-3,3,-1,1
+chain lumbar root n=3 len=.345 dir=178,174,176 from=0,0,0 range=-12,12,-8,8,-5,5
+bone pelvis lumbar3 len=.325 dir=191 range=-12,25,-6,6,-6,6
+chain tail pelvis n=4 len=.15 dir=214,244,262 from=.84,.048,0 range=-40,90,-40,40,-10,10
+# ---- fore limb
+bone scapula~ thorax4 from=.55,.068,.052 len=.235 dir=-59 splay=9 range=-22,26,-6,10,-6,6
+bone humerus~ scapula~ len=.225 dir=-131 splay=-3 r=.022,.017,.021 k=.006 range=-60,55,-12,18,-12,12
+bone radius~ humerus~ len=.250 dir=-90 splay=-1 r=.020,.0135,.018 k=.005 range=-32,95,-3,3,-4,4
+bone carpus~ radius~ len=.034 dir=-90 range=-70,4,-2,2,-2,2
+bone mcarp~ carpus~ len=.228 dir=-90 r=.0150,.0112,.0140 k=.004 range=-70,2,-3,3,-3,3
+bone pastern~ mcarp~ len=.052 dir=-60 range=-85,38,-3,3,-3,3
+bone toe~ pastern~ len=.060 dir=-56 range=-45,30,-4,4,-4,4
+# ---- hind limb
+bone femur~ pelvis from=.60,-.050,.088 len=.270 dir=-54 splay=6 r=.022,.016,.024 k=.006 range=-45,60,-12,30,-15,15
+bone tibia~ femur~ len=.300 dir=-126 splay=-3 r=.022,.0140,.017 k=.005 range=-75,50,-4,4,-6,6
+bone tarsus~ tibia~ len=.062 dir=-93 range=-35,80,-2,2,-3,3
+bone mtars~ tarsus~ len=.258 dir=-88 r=.0150,.0115,.0138 k=.004 range=-6,6,-2,2,-3,3
+bone hpastern~ mtars~ len=.052 dir=-62 range=-85,38,-3,3,-3,3
+bone htoe~ hpastern~ len=.058 dir=-56 range=-45,30,-4,4,-4,4
+mark foot-fore~ toe~ 1 0 0
+mark foot-hind~ htoe~ 1 0 0
+bone ear~ head from=.045,.042,.050 len=.19 dir=140 splay=52 front=.62,.60,.05 range=-60,60,-60,60,-80,80
+# ---- trunk: ribs, gut. axis on the spine; up down half-width squareness
+loft chest k=.02
+  thorax6 1.05 .030 .165 .046
+  thorax6 .20 .080 .235 .072 1.7 2.0
+  thorax5 .20 .115 .275 .086 1.4 2.1
+  thorax4 .20 .128 .335 .108 1.3 2.1
+  thorax3 .20 .108 .365 .132 1.35 2.2
+  thorax2 .20 .080 .380 .155 1.6 2.2
+  thorax1 .20 .062 .385 .168 1.8 2.2
+  lumbar1 .40 .054 .368 .170 1.9 2.2
+  lumbar2 .40 .054 .345 .163 1.9 2.2
+  lumbar3 .30 .060 .305 .146 1.9 2.1
+  pelvis .10 .068 .230 .120 1.9 2.0
+  pelvis .50 .072 .180 .098 1.9 2.0
+  pelvis .82 .060 .130 .076 2 2
+  pelvis .95 .036 .090 .052
+loft tailflesh kind=bone k=.02
+  pelvis .74 .022 .030 .030 f=.044
+  tail1 .50 .018 .016 .020
+  tail3 .50 .012 .011 .015
+  tail4 1.0 .005 .005 .008
+# ---- neck: nape muscles above, windpipe and gullet below
+loft neckflesh k=.028
+  thorax4 .40 .095 .20 .050 1.7 2
+  thorax5 .40 .115 .22 .062 1.6 2
+  thorax6 .50 .112 .185 .070 1.7 2
+  neck1 .50 .094 .158 .069 1.8 2
+  neck2 .70 .072 .136 .062 1.9 2
+  neck3 .80 .058 .106 .055
+  neck4 .80 .050 .090 .051
+  neck5 .80 .046 .080 .050
+  neck6 .80 .042 .074 .050
+loft windpipe k=.018
+  neck6 .70 .016 .018 .018 f=-.062
+  neck5 .50 .021 .021 .021 f=-.072
+  neck4 .40 .017 .017 .018 f=-.086
+  neck3 .20 .012 .012 .014 f=-.104
+muscle nape~ head .02 .022 .018 : neck4 .5 .026 .022 : neck1 .5 .050 .026 : thorax5 .3 .085 .020  w=.018,.026,.040,.030 t=.017 tend=.05,.05 k=.014
+# ---- head
+loft skull kind=bone k=.010
+  head -.02 .026 .034 .034
+  head .07 .046 .042 .044 2 2.2
+  head .18 .058 .048 .051 2 2.2
+  head .30 .060 .054 .052 2.2 2.2
+  head .42 .053 .056 .047 2.3 2.2
+  head .54 .043 .050 .040 2.2 2.2
+  head .68 .0345 .041 .0325 2.2 2.1
+  head .82 .0310 .035 .0310 2.3 2.2
+  head .93 .0280 .031 .0305 2.5 2.4
+  head .985 .0215 .026 .0265 2.6 2.4
+  head 1.012 .0090 .013 .0165 2.4 2.4
+loft mandible kind=bone k=.010
+  jaw -.06 .046 .022 .040
+  jaw .12 .040 .034 .040 2.2 2.1
+  jaw .32 .030 .030 .033 2.2 2
+  jaw .55 .023 .022 .025
+  jaw .80 .017 .0160 .0205
+  jaw .98 .014 .0150 .0195 2.3 2.2
+  jaw 1.07 .008 .0090 .0130
+muscle chewer~ head .40 -.022 .046 : jaw .06 -.012 .036  w=.036,.030 t=.012 tend=.05,.05 belly=.5 k=.009
+muscle temple~ head .10 .034 .028 : head .30 -.004 .046  w=.026,.018 t=.010 tend=.02,.1 k=.010
+knob cheekbone~ head .47 -.016 .038 r=.040,.0075,.008 k=.014
+knob brow~ head .36 .038 .046 r=.022,.010,.009 k=.014
+knob brow-hind~ head .24 .016 .053 r=.012,.012,.006 k=.014
+ball cheek~ head .56 -.036 .024 r=.052,.020,.012 k=.022
+ball ear-root~ head .055 .030 .040 r=.026,.026,.018 k=.030
+eye eye~ head .365 .016 .0500 r=.0172 yaw=57 pitch=6 tilt=-6 open=1.04 h=.56,.46 lid=.0024
+swell lid-top~ head .362 .031 .057 r=.018,.0065,.012 amp=.0042
+dent gland~ head .465 .001 .046 r=.014,.0045,.010 amp=.0050
+dent temple-pit~ head .235 .032 .048 r=.014,.010,.012 amp=.0030
+# nose and mouth
+cut nostril~ k=.004
+  head 1.006 .0060 .0085 .0062 f=.0025 o=.0165
+  head .975 .0066 .0085 .0078 f=.0060 o=.0235
+  head .938 .0036 .0046 .0070 f=.0105 o=.0275
+swell nostril-wing~ head .955 .0160 .0240 r=.012,.006,.007 amp=.0022
+groove lip~ head 1.008 -.0225 .000 : head .955 -.0240 .0185 : head .87 -.0265 .0280 : head .77 -.0290 .0315  w=.0050 t=.0013 tend=.0,.2 roll=90 k=.0022
+groove lip-cleft head .985 .000 .000 : head 1.010 -.010 .000 : head 1.000 -.019 .000  w=.0022 t=.0013 tend=.0,.0 k=.002
+swell upper-lip~ head .90 -.015 .028 r=.030,.009,.010 amp=.0022
+swell chin head .93 -.040 .000 r=.018,.010,.014 amp=.0035
+fine nose head .97 0 0 r=.030 edge=.0014
+fine mouth~ head .86 -.021 .022 r=.028 edge=.0018
+# an open mouth: jaw let down before the skin is grown, a hollow between the jaws, a tongue
+cut mouth k=.005 on=0
+  head 1.02 .004 .012 .020 f=-.040
+  head .92 .007 .013 .0215 f=-.043
+  head .80 .007 .010 .0235 f=-.043
+  head .68 .004 .006 .020 f=-.041
+loft tongue on=0 k=.004
+  jaw .30 .005 .006 .012 f=.020
+  jaw .62 .006 .006 .014 f=.019
+  jaw .86 .005 .005 .013 f=.017
+  jaw .96 .003 .003 .009 f=.017
+mod gape jaw dir -15
+mod gape mouth on +1
+mod gape tongue on +1
+mod gape cheek on +-1
+# ---- hooves: two halves and two dew claws on each foot
+hoof hoof-out~ toe~ .55 0 .0145 len=.078 wide=.0185 high=.052 slope=52 half=1 out=1 turn=3
+hoof hoof-in~ toe~ .55 0 -.0145 len=.078 wide=.0185 high=.052 slope=52 half=1 out=-1 turn=3
+hoof hhoof-out~ htoe~ .55 0 .0135 len=.073 wide=.0172 high=.050 slope=53 half=1 out=1 turn=3
+hoof hhoof-in~ htoe~ .55 0 -.0135 len=.073 wide=.0172 high=.050 slope=53 half=1 out=-1 turn=3
+claw dew-out~ pastern~ .15 -.024 .012 len=.020 r=.0085 dir=10,20 curve=20 flat=.7
+claw dew-in~ pastern~ .15 -.024 -.012 len=.020 r=.0085 dir=10,-20 curve=20 flat=.7
+claw hdew-out~ hpastern~ .15 -.024 .012 len=.020 r=.0085 dir=10,20 curve=20 flat=.7
+claw hdew-in~ hpastern~ .15 -.024 -.012 len=.020 r=.0085 dir=10,-20 curve=20 flat=.7
+ear ear~ ear~ 0 0 0 len=.200 wide=.050 roll=160,92,50 bend=.10 tip=1.5 t=.0042
+antler antler~ head .185 .046 .030 len=.92 r=.0265 tines=5 spread=.74 on=1
+# ---- skin and fat
+skin * thick=.0020 gap=.006 slide=.6 edge=.0075
+skin thorax*,lumbar* thick=.0024 gap=.022 slide=.9 edge=.0090
+skin neck* thick=.0026 gap=.016 slide=.8 edge=.0080
+skin head,jaw thick=.0014 gap=.0022 slide=.35 edge=.0040
+skin scapula,humerus thick=.0022 gap=.020 slide=.9 edge=.0075
+skin pelvis,femur thick=.0022 gap=.018 slide=.85 edge=.0080
+skin tibia thick=.0016 gap=.008 slide=.5 edge=.0055
+skin radius thick=.0016 gap=.0025 slide=.5 edge=.0050
+skin carpus,mcarp,tarsus,mtars thick=.0013 gap=.0012 slide=.3 edge=.0038
+skin pastern,toe,hpastern,htoe thick=.0015 gap=.0008 slide=.2 edge=.0034
+fat all t=.0015
+pad back-fat~ pelvis .15 .055 .050 r=.14,.05,.09 amp=.004
+mod fat all t 4.5
+mod thin all t .1
+mod fat back-fat amp 5
+mod fat chest w 1.07
+mod thin chest w .90
+mod thin rump*,thigh*,gracilis,long-back,triceps*,infraspinatus,supraspinatus t .62
+vein milk~ thorax4 .2 -.335 .060 : thorax2 .2 -.330 .090 : lumbar1 .4 -.300 .110 r=.0032 show=.45
+vein face~ jaw .30 -.026 .026 : head .60 -.024 .036 : head .52 .006 .036 r=.0018 show=.55
+vein arm~ radius .20 .020 -.006 : radius .55 .018 -.012 : radius .92 .010 -.018 r=.0022 show=.5
+vein thigh~ mtars .10 .010 .016 : tibia .80 .014 .014 : tibia .35 -.012 .022 : femur .75 -.055 .040 r=.0024 show=.5
+# ---- stag, season, age
+mod male red-deer size 1.14
+mod male neckflesh girth 1.12
+mod rut neckflesh girth 1.24
+mod rut windpipe girth 1.2
+mod male arm-head,breast-head,nape,trapezius-neck t 1.35
+mod rut arm-head,breast-head,nape t 1.4
+mod rut chest dn .97
+mod female antler on 0
+# young: small, high on its legs, short and narrow in the trunk, with a large short head. Newborn .6 m at the withers. The shares are estimates.
+mod young red-deer size .50
+mod young humerus,radius,mcarp len 1.20
+mod young femur,tibia,mtars len 1.16
+mod young head,jaw,ear part 1.22
+mod young head,jaw len .90
+mod young eye r 1.12
+mod young thorax,lumbar len .92
+mod young neck len .92
+mod young chest girth .90
+mod young neckflesh girth .82

@@ -4,15 +4,26 @@ import bodyLightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
 import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
 import { computePipeline, renderPipeline } from '../../photometric/gpu/pipelines';
 import { kindCode, layoutsOf } from '../compose';
+import kindWgsl from '../kind.wgsl?raw';
+import { matterCode } from '../matter/compose';
 import { wgslName, type AnyKind } from '../kind';
 import shadeWgsl from '../light/shade.wgsl?raw';
 import structWgsl from '../light/view-struct.wgsl?raw';
 import viewWgsl from '../light/view.wgsl?raw';
 import groundWgsl from './ground.wgsl?raw';
-import { HEAD } from './head';
+import { HEAD, headCode } from './head';
+import itemLightWgsl from './item-light.wgsl?raw';
 import joinWgsl from './join.wgsl?raw';
 import lightWgsl from './light.wgsl?raw';
+import mirrorWgsl from './mirror.wgsl?raw';
+import { rayRowCode } from './rays';
+import raysWgsl from './rays.wgsl?raw';
 import { DEPTH, FORM, SAMPLES, WHAT } from './planes';
+import noPointsWgsl from './no-points.wgsl?raw';
+import { LIGHTS, pointCode } from './points';
+import drawWgsl from './points-draw.wgsl?raw';
+import pointsJoinWgsl from './points-join.wgsl?raw';
+import pointsWgsl from './points.wgsl?raw';
 import seeWgsl from './see.wgsl?raw';
 
 const named = (k: AnyKind, text: string) => text.replace(/\bK_(pose|matter)\b/g, `${wgslName(k.id)}_$1`);
@@ -24,8 +35,13 @@ export const seeCode = (k: AnyKind): string => `${pieceCode(k)}\n${named(k, seeW
 /** For any shader that lights ground or things: `view_share` and what it reads, but for the three bindings (light/view.wgsl). */
 export const sunViewCode = (): string => `${structWgsl}\n${viewWgsl}`;
 export const shadeCode = (k: AnyKind): string => `${pieceCode(k)}\n${structWgsl}\n${named(k, shadeWgsl)}`;
-export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${named(k, lightWgsl)}`;
-export const joinCode = (): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${sunViewCode()}\n${joinWgsl}`;
+export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${itemLightWgsl}\n${named(k, lightWgsl)}`;
+export const joinCode = (points = false): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${sunViewCode()}\n${points ? `${HEAD_WORDS}\n${headCode()}\n${pointsJoinWgsl}` : noPointsWgsl}\n${joinWgsl}`;
+/** Things so far that they are points of light (points.ts): lit, and drawn. */
+export const pointsCode = (): string => `${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindWgsl}\n${headCode()}\n${matterCode()}\n${pointCode()}\n${itemLightWgsl}\n${pointsWgsl}`;
+export const spotsCode = (): string => `${headCode()}\n${pointCode()}\n${drawWgsl}`;
+/** What still water mirrors, after the join. */
+export const mirrorCode = (): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindWgsl}\n${headCode()}\n${matterCode()}\n${itemLightWgsl}\n${rayRowCode()}\n${raysWgsl}\n${mirrorWgsl}`;
 export const groundCode = (): string => groundWgsl;
 
 const V = 1, F = 2, C = 4;   // GPUShaderStage, which tests do not have
@@ -36,26 +52,36 @@ const texture = (binding: number, visibility: number, sampleType: GPUTextureSamp
 const sun = (view: number, depth: number, near: number): Entry[] => [uniform(view, C), { binding: depth, visibility: C, texture: { sampleType: 'depth', viewDimension: '2d-array' } }, { binding: near, visibility: C, sampler: { type: 'comparison' } }];
 const store = (binding: number, format: GPUTextureFormat): Entry => ({ binding, visibility: C, storageTexture: { format, access: 'write-only' } });
 
+const JOIN: Entry[] = [uniform(0, C), texture(1, C, 'uint'), texture(2, C, 'unfilterable-float'), texture(3, C, 'unfilterable-float'), texture(4, C, 'uint', true), texture(5, C, 'depth', true), store(6, 'r32uint'), store(7, 'rgba8unorm'), store(8, 'r32float'), storage(9, C)];
 /** Every binding of the host, written once. */
 export const LAYOUTS = {
   see: [uniform(0, V | F), storage(1, V)],
   ground: [uniform(0, F), texture(1, F, 'unfilterable-float'), texture(2, F, 'unfilterable-float')],
-  join: [uniform(0, C), texture(1, C, 'uint'), texture(2, C, 'unfilterable-float'), texture(3, C, 'unfilterable-float'), texture(4, C, 'uint', true), texture(5, C, 'depth', true), store(6, 'r32uint'), store(7, 'rgba8unorm'), store(8, 'r32float'), storage(9, C)],
+  join: JOIN,
   light: [uniform(0, C), ...[1, 2, 3, 4, 5, 6, 15].map(b => storage(b, C)), { binding: 7, visibility: C, buffer: { type: 'storage' } } satisfies Entry, texture(8, C, 'unfilterable-float'), texture(9, C, 'unfilterable-float'), texture(10, C, 'uint', true), texture(11, C, 'uint', true), texture(12, C, 'depth', true), ...sun(13, 14, 16)],
+  /** The join when there are points of light: what the join has, and theirs. */
+  joinPoints: [...JOIN, storage(10, C), texture(11, C, 'unfilterable-float'), texture(12, C, 'unfilterable-float')],
+  points: [uniform(0, C), ...[1, 2, 3, 4, 6, 15].map(b => storage(b, C)), { binding: 5, visibility: C, buffer: { type: 'storage' } } satisfies Entry, ...sun(13, 14, 16)],
+  spots: [uniform(0, V | F), storage(1, V), texture(2, F, 'unfilterable-float'), texture(3, F, 'unfilterable-float'), texture(4, F, 'uint', true), texture(5, F, 'depth', true)],
   /** The join's other group: the suns, and the sun view. */
   suns: [...[1, 2, 3, 4].map(b => storage(b, C)), ...sun(0, 5, 6)],
+  /** The mirror's two groups: what lights a thing, with the list of rays; and the picture. */
+  mirrorLit: [uniform(0, C), ...[1, 2, 3, 4, 5, 6, 15].map(b => storage(b, C)), ...sun(13, 14, 16)],
+  mirror: [uniform(0, C), texture(1, C, 'uint'), texture(2, C, 'unfilterable-float'), texture(3, C, 'uint'), store(4, 'r32uint'), texture(5, C, 'unfilterable-float')],
   shade: [uniform(0, V), storage(1, V)],
   square: [uniform(0, V)],
+  drawn: [{ binding: 0, visibility: V, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 16 } } satisfies Entry],
   part: [{ binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 32 } } satisfies Entry],
 } as const;
 
+export interface PointPipes { lit: GPUComputePipeline; draw: GPURenderPipeline; join: GPUComputePipeline }
 export interface KindPipes { see: GPURenderPipeline; light: GPUComputePipeline; shade: GPURenderPipeline }
 const TARGETS = (writeMask: number): GPUColorTargetState[] => [WHAT, FORM].map(format => ({ format, writeMask }));
 
 export class Pipes {
   readonly layout: { [K in keyof typeof LAYOUTS]: GPUBindGroupLayout };
   shared: { ground: GPURenderPipeline; join: GPUComputePipeline } | null = null;
-  private asked = false;
+  private asked = false; private far: PointPipes | 'made' | null = null;
   private readonly kinds = new Map<string, KindPipes | 'made' | 'refused'>();
   private busy = 0;
 
@@ -64,13 +90,26 @@ export class Pipes {
   }
   /** The shaders of a kind, or null while they are being made or when they were refused. */
   of(k: AnyKind): KindPipes | null {
-    if (!this.asked) { this.asked = true; this.wait('the things of every kind', this.makeShared().then(p => { this.shared = p; })); }
+    this.ask();
     const had = this.kinds.get(k.id);
     if (had) return typeof had === 'object' ? had : null;
     this.kinds.set(k.id, 'made');
     this.wait(`'${k.id}'`, this.makeKind(k).then(p => { this.kinds.set(k.id, p); }, (e: unknown) => { this.kinds.set(k.id, 'refused'); throw e; }));
     return null;
   }
+  /** The shaders of the points of light; null while they are being made or when they were refused. */
+  get points(): PointPipes | null {
+    this.ask();
+    if (!this.far) { this.far = 'made'; this.wait('the points of light', this.makePoints().then(p => { this.far = p; })); }
+    return this.far === 'made' ? null : this.far;
+  }
+  /** The mirror's shader; null while it is being made or when it was refused. */
+  get mirror(): GPUComputePipeline | null {
+    if (!this.still) { this.still = 'made'; const d = this.device, label = 'water mirror'; this.wait('the mirror in water', computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.mirrorLit, this.layout.mirror] }), compute: { module: d.createShaderModule({ label, code: mirrorCode() }) } }).then(p => { this.still = p; })); }
+    return this.still === 'made' ? null : this.still;
+  }
+  private still: GPUComputePipeline | 'made' | null = null;
+  private ask(): void { if (!this.asked) { this.asked = true; this.wait('the things of every kind', this.makeShared().then(p => { this.shared = p; })); } }
   get idle(): boolean { return this.busy === 0; }
 
   private wait(what: string, p: Promise<void>): void {
@@ -85,13 +124,20 @@ export class Pipes {
       computePipeline(d, 'items, join', { label: 'items, join', layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.suns, this.layout.join] }), compute: { module: d.createShaderModule({ label: 'items, join', code: joinCode() }) } })]);
     return { ground: g, join };
   }
+  private async makePoints(): Promise<PointPipes> {
+    const d = this.device, L = this.layout, spots = d.createShaderModule({ label: 'points, draw', code: spotsCode() }), add: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
+    const compute = (label: string, layouts: GPUBindGroupLayout[], code: string) => computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: layouts }), compute: { module: d.createShaderModule({ label, code }) } });
+    const [lit, join, draw] = await Promise.all([compute('points, light', [L.points], pointsCode()), compute('points, join', [L.suns, L.joinPoints], joinCode(true)),
+      renderPipeline(d, 'points, draw', { label: 'points, draw', layout: d.createPipelineLayout({ bindGroupLayouts: [L.spots] }), vertex: { module: spots }, fragment: { module: spots, targets: [0, 1].map(() => ({ format: LIGHTS, blend: add })) }, primitive: { topology: 'triangle-strip' } })]);
+    return { lit, draw, join };
+  }
   private async makeKind(k: AnyKind): Promise<KindPipes> {
     const d = this.device, module = d.createShaderModule({ label: `see ${k.id}`, code: seeCode(k) }), cast = d.createShaderModule({ label: `shade ${k.id}`, code: shadeCode(k) });
     const [see, light, shade] = await Promise.all([
-      renderPipeline(d, `see ${k.id}`, { label: `see ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.see] }), vertex: { module }, fragment: { module, targets: TARGETS(15) },
+      renderPipeline(d, `see ${k.id}`, { label: `see ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.see, this.layout.drawn] }), vertex: { module }, fragment: { module, targets: TARGETS(15) },
         primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: SAMPLES } }),
       computePipeline(d, `light ${k.id}`, { label: `light ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.light, this.layout.part] }), compute: { module: d.createShaderModule({ label: `light ${k.id}`, code: lightCode(k) }) } }),
-      renderPipeline(d, `shade ${k.id}`, { label: `shade ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.shade, this.layout.square] }), vertex: { module: cast },
+      renderPipeline(d, `shade ${k.id}`, { label: `shade ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.shade, this.layout.drawn, this.layout.square] }), vertex: { module: cast },
         primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'greater' } })]);
     return { see, light, shade };
   }

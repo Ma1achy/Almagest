@@ -10,7 +10,7 @@
 import { computePipeline } from '../gpu/pipelines';
 import { VT_HII_SUM_WGSL } from './fill';
 import { vtVoxel } from './lattice';
-import { VtNodeWord } from './layout';
+import { HiiRows, VtNodeWord } from './layout';
 import { SUM_AT, type VtTiles } from './tiles';
 import type { VtTree } from './tree';
 import type { V3 } from './residency';
@@ -43,7 +43,9 @@ type Bricks = Map<number, Brick>;
 /** Nodes that hold the sum for `set`, with what reaches each. Breadth first over the scene's tree. */
 export function sumNodes(tree: VtTree, set: readonly SumRegion[], cells: (r: SumRegion) => number, pixel: (centre: V3, system: number) => number = () => 0, maxLevel = 16): Map<number, SumRegion[]> {
   const out = new Map<number, SumRegion[]>();
-  tree.roots.forEach(({ first, dims }, system) => {
+  tree.roots.forEach((root, system) => {
+    if (!root) return;
+    const { first, dims } = root;
     const own = set.filter(r => r.system === system);
     if (!own.length) return;
     const away = (c: V3, lo: V3, e: number) => Math.hypot(...c.map((x, a) => Math.max(lo[a]! - x, 0, x - lo[a]! - e)));
@@ -112,6 +114,26 @@ export class VtSum {
     this.now = new Map(); this.next = null; this.set = []; this.coming = []; this.queue = []; this.below = new Set(); this.planned = ''; this.fade = 0; this.made = 0;
   }
 
+  /** Another scene comes into the same tree: the nodes that stay in it name no sum any more. */
+  release(tree: VtTree): void {
+    for (const m of [this.now, this.next]) for (const n of m?.keys() ?? []) { tree.setWord(n, VtNodeWord.sum, 0); tree.setWord(n, VtNodeWord.sumNext, 0); }
+    for (const n of this.below) tree.setWord(n, VtNodeWord.sumBelow, 0);
+    this.reset();
+  }
+
+  /** Let go of one galaxy, before the tree takes it out: its bricks are free again, and those of the others stay as they are, also in the middle of a hand-over. */
+  leave(tree: VtTree, system: number): void {
+    const gone = new Set<Brick>();
+    for (const n of tree.nodesOf(system)) {
+      for (const m of [this.now, this.next]) { const b = m?.get(n); if (b) { gone.add(b); m!.delete(n); } }
+      this.below.delete(n);
+    }
+    for (const b of gone) this.free.push(b.slot);
+    this.queue = this.queue.filter(([, b]) => !gone.has(b));
+    this.set = this.set.filter(r => r.system !== system); this.coming = this.coming.filter(r => r.system !== system);
+    this.planned = '';
+  }
+
   private wanted(regions: readonly SumRegion[], px: (r: SumRegion) => number) {
     const held = new Set(this.set.map(r => r.row));
     const set = regions.map(r => ({ r, p: px(r) })).filter(x => x.r.map && x.p > (held.has(x.r.row) ? LEAVE_PX : JOIN_PX)).sort((a, b) => b.p - a.p);
@@ -144,7 +166,7 @@ export class VtSum {
   }
   private mark(tables: GPUBuffer, regions: readonly SumRegion[]) {
     const a = new Set(this.set.map(r => r.row)), b = new Set((this.next ? this.coming : this.set).map(r => r.row));
-    for (const r of regions) this.device.queue.writeBuffer(tables, 16 * (r.row + 10), Float32Array.of(+a.has(r.row), +b.has(r.row)));
+    for (const r of regions) { const p = HiiRows.part(r.row, 'sum', { held: +a.has(r.row), coming: +b.has(r.row) }); this.device.queue.writeBuffer(tables, p.byte, p.data); }
   }
 
   /**

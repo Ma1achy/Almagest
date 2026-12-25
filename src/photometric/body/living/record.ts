@@ -1,0 +1,81 @@
+/**
+ * One record says what a living planet is: how much water, how warm, which air, how fast it turns, and a seed. Its land, its air,
+ * its weather map, sea, clouds and bands all follow from it (docs/ports/port-living-planet.md). `fromBody` makes one from a body of a
+ * star system's record (cloud/port-systems, src/universe/systems/record.ts), by the names of its fields alone, so neither needs the other.
+ */
+import type { Air } from '../air';
+import type { Land } from '../land/relief';
+
+/** Shares by number of molecules; what is missing to 1 is nitrogen. Water vapour is not counted: the weather gives it. */
+export interface Gases { co2?: number; o2?: number; ch4?: number; h2?: number; he?: number; so2?: number }
+export interface Planet {
+  seed: number;
+  /** m s-2; Gyr */
+  gravity: number; age: number;
+  /** Share of the surface under the sea, 0 to 1. */
+  water: number;
+  /** Mean warmth at sea level, K. */
+  warmth: number;
+  /** Pa at sea level; 0: no air. */
+  pressure: number; gases: Gases;
+  /** Depth of its haze or dust at 0.55 um over level ground, and what it is. */
+  haze: number; hazeKind: 'salt' | 'dust' | 'tar';
+  /** Seconds a turn, and the pole's tilt, rad. */
+  day: number; tilt: number;
+  /** One face always to its star: the sun stands in its sky. */
+  still?: boolean;
+  /** Direction of that tilt, rad: 0 square to the line to the sun when its year begins (even days and nights), a quarter turn: a pole towards the sun. */
+  lean?: number;
+  /** A ball of gas without ground: bands and storms are its surface. */
+  giant?: boolean;
+  /** Switches of its parts, all on when absent. `clouds` also bounds their cost (clouds.ts). */
+  clouds?: 'off' | 'cheap' | 'usual' | 'fine' | 'still'; waves?: 'off' | 'on'; rivers?: boolean;
+}
+
+/** Which vapour can be a sea and clouds: water, where it is neither frozen through nor boiling. */
+export const wet = (p: Planet) => !p.giant && p.water > 0 && p.pressure > 1000 && p.warmth > 235 && p.warmth < 372 + 28 * Math.log10(p.pressure / 101325);
+
+/** kg a mole. */
+export function molar(g: Gases): number {
+  const n2 = 1 - (g.co2 ?? 0) - (g.o2 ?? 0) - (g.ch4 ?? 0) - (g.h2 ?? 0) - (g.he ?? 0) - (g.so2 ?? 0);
+  return 1e-3 * (28.01 * n2 + 44.01 * (g.co2 ?? 0) + 32 * (g.o2 ?? 0) + 16.04 * (g.ch4 ?? 0) + 2.016 * (g.h2 ?? 0) + 4.003 * (g.he ?? 0) + 64.07 * (g.so2 ?? 0));
+}
+/** Rayleigh cross-sections at 0.55 um, m2: textbook refractive indices (PRIOR), good to some 3 %. */
+export function rayleigh(g: Gases): number {
+  const n2 = 1 - (g.co2 ?? 0) - (g.o2 ?? 0) - (g.ch4 ?? 0) - (g.h2 ?? 0) - (g.he ?? 0) - (g.so2 ?? 0);
+  return 1e-31 * (4.55 * n2 + 11.5 * (g.co2 ?? 0) + 3.9 * (g.o2 ?? 0) + 10 * (g.ch4 ?? 0) + 0.9 * (g.h2 ?? 0) + 0.066 * (g.he ?? 0) + 25 * (g.so2 ?? 0));
+}
+/** Grains of haze: sea salt and sulphate drops, desert dust, and the tar of a methane air. Imaginary index by wavelength: shapes in round numbers (PRIOR). */
+const HAZE: Record<Planet['hazeKind'], Omit<Air['dust'], 'depth'>> = {
+  salt: { radiusUm: 0.35, variance: 0.25, index: 1.42, absorbs: [[0.3, 0.002], [0.55, 0.001], [1, 0.002], [2.5, 0.01], [3, 0.15], [3.5, 0.02], [6, 0.06], [9, 0.25], [12, 0.1], [20, 0.2]] },
+  dust: { radiusUm: 1.5, variance: 0.3, index: 1.5, absorbs: [[0.38, 0.0145], [0.44, 0.0095], [0.5, 0.006], [0.55, 0.004], [0.6, 0.0024], [0.67, 0.0014], [0.75, 0.0011], [1, 0.001], [2.5, 0.002], [3, 0.03], [6, 0.05], [8, 0.2], [9.5, 0.9], [12, 0.3], [20, 0.6], [30, 0.4]] },
+  tar: { radiusUm: 0.45, variance: 0.2, index: 1.65, absorbs: [[0.3, 0.2], [0.4, 0.11], [0.5, 0.045], [0.6, 0.017], [0.7, 0.009], [0.9, 0.005], [2, 0.004], [3, 0.08], [3.4, 0.12], [5, 0.02], [7, 0.06], [12, 0.04]] },
+};
+export function airOf(p: Planet): Air | undefined {
+  if (p.giant || p.pressure < 50) return undefined;
+  return { pressurePa: p.pressure, temperatureK: 0.88 * p.warmth, molarKg: molar(p.gases), rayleighM2: rayleigh(p.gases), dust: { depth: p.haze, ...HAZE[p.hazeKind] } };
+}
+/** Ground under more water than this, km over the zero of height, is not seen from above; and whether a ground has a sea at all. */
+export const DROWNED_KM = -0.06;
+export const wetGround = (l: Land) => !!l.planet && wet(l.planet);
+/** Ground that knows its planet. The cratered world of land/relief.ts is drawn where no water ever ran. */
+export const landOf = (p: Planet): Land | undefined => p.giant ? undefined : { seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), ...(wet(p) || p.pressure > 2e4 ? { planet: p } : {}) };
+
+/** Fields of a star system's body that a planet is read from. */
+export interface BodyLike { make: string; mass: number; radius: number; warmth: number; air: number; day: number; tilt: number; /** One face always to its star. */ still?: boolean }
+/** What a body of a star system's record is as a planet. The gases follow from how much air there is and how warm it is (OURS: the solar system's planets put in order). */
+export function fromBody(b: BodyLike, seed: number, ageGyr: number): Planet {
+  const gravity = 6.6743e-11 * b.mass / (b.radius * b.radius), giant = b.make === 'giant' || b.make === 'neptune', cold = b.warmth < 150, sea = b.make === 'sea';
+  const gases: Gases = giant ? { h2: 0.86, he: 0.136, ch4: 0.003 } : cold ? { ch4: 0.03 } : sea ? { o2: 0.2, co2: 0.0004 } : { co2: 0.95 };
+  return { seed, gravity, age: ageGyr, water: sea ? 0.5 + 0.42 * ((seed * 0.61803398875) % 1) : 0, warmth: b.warmth, pressure: b.air, gases, haze: giant ? 0 : cold ? 3 : sea ? 0.12 : 0.4 * Math.min(1, b.air / 700),
+    hazeKind: cold ? 'tar' : sea ? 'salt' : 'dust', day: Math.abs(b.day), tilt: b.tilt, ...(giant ? { giant: true } : {}), ...(b.still ? { still: true } : {}) };
+}
+
+/** The first four, on which everything is tried. */
+export const WORLDS = {
+  wet: { seed: 11, gravity: 9.6, age: 4.4, water: 0.68, warmth: 288, pressure: 101325, gases: { o2: 0.2, co2: 0.0004 }, haze: 0.1, hazeKind: 'salt', day: 86164, tilt: 0.4 },
+  dry: { seed: 4, gravity: 3.71, age: 3.85, water: 0, warmth: 215, pressure: 700, gases: { co2: 0.96 }, haze: 0.4, hazeKind: 'dust', day: 88775, tilt: 0.44 },
+  thick: { seed: 23, gravity: 12.5, age: 3, water: 0.35, warmth: 318, pressure: 6e5, gases: { co2: 0.55, ch4: 0.001 }, haze: 0.35, hazeKind: 'tar', day: 210000, tilt: 0.2 },
+  giant: { seed: 7, gravity: 11, age: 4.5, water: 0, warmth: 128, pressure: 1e5, gases: { h2: 0.86, he: 0.136, ch4: 0.003 }, haze: 0, hazeKind: 'tar', day: 38000, tilt: 0.45, lean: 1.3, giant: true },
+} as const satisfies Record<string, Planet>;
+export type WorldName = keyof typeof WORLDS;

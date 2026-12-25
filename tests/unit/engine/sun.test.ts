@@ -5,6 +5,8 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import struct from '../../../src/engine/light/view-struct.wgsl?raw';
 import view from '../../../src/engine/light/view.wgsl?raw';
 import { DEEP_M, SQUARES, TEXELS, inSquare, middle, noView, sunAxes, viewWords } from '../../../src/engine/light/view';
+import { CARRIED_BYTES, carriedWords } from '../../../src/engine/light/carried';
+import { cellsRound } from '../../../src/engine/place';
 import type { V3 } from '../../../src/engine/matter/types';
 
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -50,6 +52,19 @@ describe('the squares', () => {
     expect(moves).toBeGreaterThan(3); expect(moves).toBeLessThan(30);
   });
   it('hold what may throw a shadow into them', () => { expect(inSquare([17, 0, 0], 2, 32)).toBe(true); expect(inSquare([19, 0, 0], 2, 32)).toBe(false); expect(inSquare([0, 0, DEEP_M + 1], 2, 32)).toBe(true); expect(inSquare([0, 0, 0], .01, 2048)).toBe(false); });
+});
+
+describe('what the ground carries', () => {
+  it('is asked for by the same place as the cells are named by, and only where no body stands', () => {
+    const R = 6e6, eye = [.3 * R, -.8 * R, .5 * R] as [number, number, number], g = { body: 'a', frame: 'g', radiusM: R, gravity: 9, seed: 1, eyeM: eye.map(x => x * (R + 2) / Math.hypot(...eye)) as typeof eye }, cells = cellsRound(g, 200, 700), level = cells[0]!.level, full = cells.filter((_, i) => i % 3), w = carriedWords([{ level, cells: full }, { level, cells: [] }], g.eyeM), at = cells.map(c => { const n = 2 ** level; return [c.at[0], 2 * (c.at[1] + .3) / n - 1, 2 * (c.at[2] + .6) / n - 1, 0]; });
+    expect(w.byteLength).toBe(CARRIED_BYTES); const out = new Float32Array(3 * at.length), words = new Uint32Array(28 + w.length); words.set(w, 28);
+    new WgslExec(new WgslParser().parse(`struct Carried { window: vec4u, rows: array<vec4u, 8> }
+@group(0) @binding(0) var<storage, read> words: array<u32>; @group(0) @binding(1) var<storage, read> points: array<vec4f>; @group(0) @binding(2) var<storage, read_write> out: array<f32>;
+fn window(l: u32) -> vec4u { let o = 28u + l * 36u; return vec4u(words[o], words[o + 1u], words[o + 2u], words[o + 3u]); }
+${view.slice(view.indexOf('fn carried_there'), view.indexOf('// Points spread')).replace('sun_view.carried[layer].window', 'window(layer)').replace(/  let row = .*\n/, '').replace('row[u32(cell.y) % 4u]', 'words[28u + layer * 36u + 4u + u32(cell.y)]')}
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = points[id.x]; for (var l = 0u; l < 3u; l++) { out[3u * id.x + l] = select(0.0, 1.0, carried_there(l, u32(p.x), p.yz)); } }`)).dispatchWorkgroups('main', [at.length, 1, 1], { 0: { 0: words, 1: new Float32Array(at.flat()), 2: out } });
+    cells.forEach((c, i) => expect([...out.subarray(3 * i, 3 * i + 3)], c.at.join()).toEqual([i % 3 ? 1 : 0, 0, 0]));
+  });
 });
 
 describe('the share of the sun', () => {

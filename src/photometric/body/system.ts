@@ -5,11 +5,14 @@
 import { childFrame, PC_PER_KM, type Frame } from '../../core/frames';
 import type { Moment } from '../../universe/clock';
 import { places, turnOf } from '../../universe/systems/orbit';
-import { gravity, luminosity, type Body, type StarSystem, type V3 } from '../../universe/systems/record';
+import { gravity, luminosity, SUN_KG, type Body, type StarSystem, type V3 } from '../../universe/systems/record';
 import { acos, Chance } from '../../universe/systems/chance';
 import { thinAir, type Air } from './air';
 import type { Land } from './land/relief';
-import { AU_M, sentAt, type BodyScene, type Sphere } from './scene';
+import { airOf as livingAir, fromBody, landOf as livingLand, wet, type Planet } from './living/record';
+import { AU_M, holeSphere, sentAt, type BodyScene, type Sphere } from './scene';
+import { DISC_RG } from '../../universe/systems/hole';
+import { thinDisc } from './hole/index';
 
 /** Bodies drawn at once: the one setting that bounds what a star system costs a picture. */
 export const MOST = 16, MOST_EVER = 32;
@@ -64,9 +67,20 @@ function airOf(b: Body): Air | undefined {
   return a;
 }
 
+/** The ball one is at as a living planet (living/record.ts): seas that are liquid, ground under thick air, and balls of gas. Others stay as they are. */
+const planets = new WeakMap<Body, { planet: Planet; land?: Land; air?: Air } | null>();
+function lives(s: StarSystem, b: Body): { planet: Planet; land?: Land; air?: Air } | null {
+  let p = planets.get(b);
+  if (p === undefined) {
+    const planet = fromBody({ ...b, still: b.locked && s.bodies.some(x => x.id === b.about && x.temperature > 0) }, landOf(s, b).seed, s.spec.age), land = livingLand(planet), air = livingAir(planet);
+    planets.set(b, p = planet.giant || b.make === 'sea' && wet(planet) || b.make === 'rock' && b.air > 2e4 && b.air < 1e6 ? { planet, ...(land ? { land } : {}), ...(air ? { air } : {}) } : null);
+  }
+  return p;
+}
+
 /** The frame of a system that stands at a place of the scene (its units), on the scene's axes. */
 export function systemFrame(s: StarSystem, scene: Frame, offset: V3, id = `system-${s.spec.seed}`): Frame {
-  return childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0))) });
+  return childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0)), ...s.bodies.map(b => b.fed ? 200 * b.radius : 0)) });
 }
 
 const len = (v: readonly number[]) => Math.sqrt(v[0]! * v[0]! + v[1]! * v[1]! + v[2]! * v[2]!);
@@ -81,7 +95,13 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null
   // The ball that is nearest by its own size is never left out: the camera may stand in its frame.
   const near = [...all].sort((x, y) => y.size - x.size), first = near.filter((x, i) => !i || x.b.id === kept), rest = [...first, ...all.filter(x => !first.includes(x))].slice(0, Math.max(1, Math.min(most, MOST_EVER) - suns.length)), landed = new Set(near.filter(x => rest.includes(x))
     .filter(x => x.b.make === 'rock' && x.b.radius > 2.5e5 && x.d < LAND_RADII * x.b.radius).slice(0, LANDS).map(x => x.b)), airy = near.find(x => rest.includes(x) && x.d < 3 * LAND_RADII * x.b.radius && airOf(x.b))?.b;
-  const spheres: Sphere[] = suns.map(b => ({ id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature }));
+  const at = near.find(x => rest.includes(x)), life = at && at.d < LAND_RADII * at.b.radius ? lives(s, at.b) : null;
+  const spheres: Sphere[] = suns.map(b => {
+    const [x, y, z] = turnOf(s, b, time).map(flip) as [V3, V3, V3];
+    if (b.fed) return holeSphere(b.id, pos(b.id), thinDisc(b.mass / SUN_KG, b.fed.eddington, DISC_RG, s.spec.seed % 65536), [...x, -y[0], -y[1], -y[2], ...z]);
+    return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature,
+      star: { seed: (s.spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0, gravity: gravity(b), day: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z] } };
+  });
   for (const { b } of rest) {
     // The ground's rows: x and the pole as they are, and the middle one turned about, so that a proper turn leads from the system's axes to them.
     const [x, y, z] = turnOf(s, b, time).map(flip) as [V3, V3, V3], table = colour(b);
@@ -89,7 +109,7 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null
       spin: { pole: z, periodS: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z], way: b.day < 0 ? 1 : -1 },
       ...(b.make === 'giant' || b.make === 'neptune' || b.make === 'cloud' ? { inertia: 20000 } : b.make === 'sea' ? { inertia: 8000 } : {}),
       ...(b.ring && b.ring.depth > 1e-5 ? { ring: { ...b.ring, kelvin: Math.max(b.warmth, 20) } } : {}),
-      ...(landed.has(b) ? { land: landOf(s, b) } : {}), ...(airy === b ? { air: airOf(b)! } : {}) });
+      ...(landed.has(b) ? { land: landOf(s, b) } : {}), ...(airy === b ? { air: airOf(b)! } : {}), ...(life && at!.b === b ? life : {}) });
   }
   return { frame, time, spheres, detailed: 2, calm: .04 };
 }

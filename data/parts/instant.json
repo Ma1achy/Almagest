@@ -8,7 +8,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/600plfds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax Mini spectral proxy. Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_600; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/600plfds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax Mini spectral proxy. Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_600; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -517,7 +517,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/779fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. 2 min image emergence, ~4 min complete. Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/779fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. 2 min image emergence, ~4 min complete. Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -999,7 +999,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D shared with the 600 sheet (990fds.pdf prints the identical plot): https://125px.com/docs/film/polaroid/600plfds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 23 reference prints (spectra; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D shared with the 600 sheet (990fds.pdf prints the identical plot): https://125px.com/docs/film/polaroid/600plfds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 23 reference prints (spectra; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -1507,7 +1507,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "BV colour:  Shape from the 600 sheet, stretched to the 3.5-stop range measured on 2021 Color 600 by Analog.Cafe (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf). Casts fitted to reference prints (summary.json). Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 46 reference prints (polaroid_bv_color_600, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9924 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "BV colour:  Shape from the 600 sheet, stretched to the 3.5-stop range measured on 2021 Color 600 by Analog.Cafe (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf). Casts fitted to reference prints (summary.json). Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 46 reference prints (polaroid_bv_color_600, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9924 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -2019,7 +2019,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "BV colour:  Shape from the 600 sheet, stretched to the 3.5-stop range measured on 2021 Color 600 by Analog.Cafe (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf). Casts fitted to reference prints (summary.json). Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 46 reference prints (polaroid_bv_color_itype, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.8376 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "BV colour:  Shape from the 600 sheet, stretched to the 3.5-stop range measured on 2021 Color 600 by Analog.Cafe (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf). Casts fitted to reference prints (summary.json). Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 46 reference prints (polaroid_bv_color_itype, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.8376 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -2530,7 +2530,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "BV colour:  Shape from the 600 sheet, stretched to the 3.5-stop range measured on 2021 Color 600 by Analog.Cafe (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf). Casts fitted to reference prints (summary.json). Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_bv_color_sx70; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.1119 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "BV colour:  Shape from the 600 sheet, stretched to the 3.5-stop range measured on 2021 Color 600 by Analog.Cafe (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf). Casts fitted to reference prints (summary.json). Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_bv_color_sx70; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.1119 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 160,
     "kelvin": 5500,
@@ -3041,7 +3041,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "As Color 600 in Go format (polaroid.com: same chemistry, 47×46 mm image). Shape from the 600 sheet, stretched to the 3.5-stop range measured on 2021 Color 600 by Analog.Cafe (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf). Casts fitted to reference prints (summary.json). Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_bv_color_600; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9065 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "As Color 600 in Go format (polaroid.com: same chemistry, 47×46 mm image). Shape from the 600 sheet, stretched to the 3.5-stop range measured on 2021 Color 600 by Analog.Cafe (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf). Casts fitted to reference prints (summary.json). Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_bv_color_600; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9065 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -3552,7 +3552,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D shape: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) stretched to the 3.5-stop B&W range measured by Analog.Cafe. 5–10 min. Tone, residual tint fitted to 22 reference prints (polaroid_bv_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D shape: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) stretched to the 3.5-stop B&W range measured by Analog.Cafe. 5–10 min. Tone, residual tint fitted to 22 reference prints (polaroid_bv_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -3913,7 +3913,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -4264,7 +4264,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -4615,7 +4615,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -4966,7 +4966,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Duotone integral film: one dye colour plus black/white (polaroid.com Duochrome; green = yellow + cyan dye). H&D shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)). Tone densities estimated from reference prints (blue reads cyan-blue: red absorbed most; refs/film/instant/polaroid_bv_duochrome). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -5317,7 +5317,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Reclaimed Blue 2023: white to blue, 3 stops measured (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf); full at 24 h. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Reclaimed Blue 2023: white to blue, 3 stops measured (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf); full at 24 h. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -5668,7 +5668,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Early Impossible colour (2010): strong blue cast, very low saturation, almost no red, still building after 10 min, needs shielding (chemistry.md §2, impossible-polaroid-bv.md). Shape from the 600 sheet; casts fitted to reference prints. Tone, residual tint and log H balance fitted to 24 reference prints (impossible_early_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Early Impossible colour (2010): strong blue cast, very low saturation, almost no red, still building after 10 min, needs shielding (chemistry.md §2, impossible-polaroid-bv.md). Shape from the 600 sheet; casts fitted to reference prints. Tone, residual tint and log H balance fitted to 24 reference prints (impossible_early_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 125,
     "kelvin": 5500,
@@ -6178,7 +6178,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Impossible Color Protection 2012–14: warm, off colours, low contrast, 30–40 min (forum reports). Casts fitted to reference prints. Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px680_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Impossible Color Protection 2012–14: warm, off colours, low contrast, 30–40 min (forum reports). Casts fitted to reference prints. Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px680_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -6703,7 +6703,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Impossible Color 3.0: visible ~5 min, 90 % at ~20 min, set at ~1 h; warm: yellow, cool: green shadows (reviews). Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px70_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9315 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Impossible Color 3.0: visible ~5 min, 90 % at ~20 min, set at ~1 h; warm: yellow, cool: green shadows (reviews). Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px70_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9315 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -7219,7 +7219,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Impossible silver integral: sepia-brown, low Dmax, lifted blacks (2010 sheet ISO 150, ~3 min); temperature sensitive. Shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)); tone and range fitted to reference prints. Tone, residual tint fitted to 25 reference prints (impossible_px100_silver_shade; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Impossible silver integral: sepia-brown, low Dmax, lifted blacks (2010 sheet ISO 150, ~3 min); temperature sensitive. Shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)); tone and range fitted to reference prints. Tone, residual tint fitted to 25 reference prints (impossible_px100_silver_shade; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 150,
     "kelvin": 5500,
@@ -7578,7 +7578,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Impossible silver integral: sepia-brown, low Dmax, lifted blacks (2010 sheet ISO 150, ~3 min); temperature sensitive. Shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)); tone and range fitted to reference prints. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Impossible silver integral: sepia-brown, low Dmax, lifted blacks (2010 sheet ISO 150, ~3 min); temperature sensitive. Shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)); tone and range fitted to reference prints. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -7937,7 +7937,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Impossible silver integral: sepia-brown, low Dmax, lifted blacks (2010 sheet ISO 150, ~3 min); temperature sensitive. Shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)); tone and range fitted to reference prints. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Impossible silver integral: sepia-brown, low Dmax, lifted blacks (2010 sheet ISO 150, ~3 min); temperature sensitive. Shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)); tone and range fitted to reference prints. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -8291,7 +8291,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Instax Mini sensitometry and spectral (AF3-076E) assumed for Square (no Square curve published). 62×62 mm. Tone, residual tint and log H balance fitted to 25 reference prints (instax_square; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.1058 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Instax Mini sensitometry and spectral (AF3-076E) assumed for Square (no Square curve published). 62×62 mm. Tone, residual tint and log H balance fitted to 25 reference prints (instax_square; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.1058 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 800,
     "kelvin": 5500,
@@ -8651,7 +8651,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Instax Monochrome: dye-based neutral black image. Mini curve averaged across channels (no Monochrome sheet). Tone, residual tint fitted to 25 reference prints (instax_monochrome; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Instax Monochrome: dye-based neutral black image. Mini curve averaged across channels (no Monochrome sheet). Tone, residual tint fitted to 25 reference prints (instax_monochrome; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 800,
     "kelvin": 5500,
@@ -8900,7 +8900,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Instax Monochrome: dye-based neutral black image. Mini curve averaged across channels (no Monochrome sheet). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Instax Monochrome: dye-based neutral black image. Mini curve averaged across channels (no Monochrome sheet). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 800,
     "kelvin": 5500,
@@ -9143,7 +9143,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D and spectral: Fujifilm datasheet AF3-129E 'FUJI INSTANT COLOR FILM New FP-100C / FP-100C SILK', p.5 sec.11 CHARACTERISTIC CURVES. https://web.archive.org/web/20210512190925/https://www.fujifilm.com/products/instant_photo/pdf/fp_100c_datasheet.pdf (byte-identical copy: https://www.fotomedia.ch/fm_fr/mwdownloads/download/link/id/301). Local: $LAB/refs/film/datasheets/instant/fuji_FP-100C_AF3-129E_datasheet.pdf (Exact: chart is vector in the PDF; Bezier paths extracted via pdftocairo -svg and calibrated to the gridlines (x gridlines every 0.5 log H, y every 0.5 D). Erro) 90 s at 25 °C; early peel magenta-red, late peel green. Tone, residual tint and log H balance fitted to 23 reference prints (fp100c_positive; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D and spectral: Fujifilm datasheet AF3-129E 'FUJI INSTANT COLOR FILM New FP-100C / FP-100C SILK', p.5 sec.11 CHARACTERISTIC CURVES. https://web.archive.org/web/20210512190925/https://www.fujifilm.com/products/instant_photo/pdf/fp_100c_datasheet.pdf (byte-identical copy: https://www.fotomedia.ch/fm_fr/mwdownloads/download/link/id/301). File: fuji_FP-100C_AF3-129E_datasheet.pdf (Exact: chart is vector in the PDF; Bezier paths extracted via pdftocairo -svg and calibrated to the gridlines (x gridlines every 0.5 log H, y every 0.5 D). Erro) 90 s at 25 °C; early peel magenta-red, late peel green. Tone, residual tint and log H balance fitted to 23 reference prints (fp100c_positive; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -9619,7 +9619,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: Fujifilm datasheet AF3-153E 'FUJI INSTANT BLACK & WHITE FILM FP-3000B SUPER SPEEDY', p.3 sec.8 CHARACTERISTIC CURVES. https://web.archive.org/web/20210508083413/https://www.fujifilm.com/products/instant_photo/pdf/fp_3000b_datasheet.pdf. Local: $LAB/refs/film/datasheets/instant/fuji_fp_3000b_AF3-153E_datasheet_wayback2021.pdf (Chart is a 300 ppi 1-bit scan inside the PDF; rendered at 600 dpi, line centre traced per pixel column, calibrated piecewise to each labelled gridline (x every ) Tone, residual tint fitted to 25 reference prints (fp3000b; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: Fujifilm datasheet AF3-153E 'FUJI INSTANT BLACK & WHITE FILM FP-3000B SUPER SPEEDY', p.3 sec.8 CHARACTERISTIC CURVES. https://web.archive.org/web/20210508083413/https://www.fujifilm.com/products/instant_photo/pdf/fp_3000b_datasheet.pdf. File: fuji_fp_3000b_AF3-153E_datasheet_wayback2021.pdf (Chart is a 300 ppi 1-bit scan inside the PDF; rendered at 600 dpi, line centre traced per pixel column, calibrated piecewise to each labelled gridline (x every ) Tone, residual tint fitted to 25 reference prints (fp3000b; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 3200,
     "kelvin": 5500,
@@ -9947,7 +9947,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: Fujifilm datasheet AF3-152E 'FUJI INSTANT BLACK & WHITE FILM FP-100B SUPER', p.3 sec.8 CHARACTERISTIC CURVES. https://web.archive.org/web/20120105075857/http://www.fujifilm.com:80/products/instant_photo/pdf/fp_100b_datasheet.pdf. Local: $LAB/refs/film/datasheets/instant/fuji_fp_100b_AF3-152E_datasheet_wayback2012.pdf (As fp3000b (300 ppi scan traced at 600 dpi). The plot frame extends above the 2.5 gridline to make room for the caption; calibrated on labelled gridlines only. ) Tone, residual tint fitted to 21 reference prints (fp100b; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: Fujifilm datasheet AF3-152E 'FUJI INSTANT BLACK & WHITE FILM FP-100B SUPER', p.3 sec.8 CHARACTERISTIC CURVES. https://web.archive.org/web/20120105075857/http://www.fujifilm.com:80/products/instant_photo/pdf/fp_100b_datasheet.pdf. File: fuji_fp_100b_AF3-152E_datasheet_wayback2012.pdf (As fp3000b (300 ppi scan traced at 600 dpi). The plot frame extends above the 2.5 gridline to make room for the caption; calibrated on labelled gridlines only. ) Tone, residual tint fitted to 21 reference prints (fp100b; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -10271,7 +10271,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_669; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Tone, residual tint and log H balance fitted to 22 reference prints (polaroid_669; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 80,
     "kelvin": 5500,
@@ -10756,7 +10756,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/679fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Tone, residual tint and log H balance fitted to 24 reference prints (polaroid_679; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/679fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Tone, residual tint and log H balance fitted to 24 reference prints (polaroid_679; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -11247,7 +11247,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/690fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Tone, residual tint and log H balance fitted to 25 reference prints (polaroid_690; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/690fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Tone, residual tint and log H balance fitted to 25 reference prints (polaroid_690; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -11738,7 +11738,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Tone, residual tint and log H balance fitted to 24 reference prints (polaroid_8x10; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Tone, residual tint and log H balance fitted to 24 reference prints (polaroid_8x10; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 1.15 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 80,
     "kelvin": 5500,
@@ -12217,7 +12217,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Print H&D: https://125px.com/docs/film/polaroid/665fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Tone, residual tint fitted to 16 reference prints (polaroid_665_positive; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Print H&D: https://125px.com/docs/film/polaroid/665fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Tone, residual tint fitted to 16 reference prints (polaroid_665_positive; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 80,
     "kelvin": 5500,
@@ -12557,7 +12557,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Print H&D: https://125px.com/docs/film/polaroid/55fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Print H&D: https://125px.com/docs/film/polaroid/55fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 50,
     "kelvin": 5500,
@@ -12856,7 +12856,7 @@
    "impl": "photochemical_bw",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Negative transmission H&D on the print exposure axis: https://125px.com/docs/film/polaroid/665fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Cleared in sodium sulfite (chemistry.md 1.5). 160-180 lp/mm. Pod spread texture shared with the print. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Negative transmission H&D on the print exposure axis: https://125px.com/docs/film/polaroid/665fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Cleared in sodium sulfite (chemistry.md 1.5). 160-180 lp/mm. Pod spread texture shared with the print. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 80,
     "kelvin": 5500,
@@ -13185,7 +13185,7 @@
    "impl": "photochemical_bw",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Negative transmission H&D on the print exposure axis: https://125px.com/docs/film/polaroid/55fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Cleared in sodium sulfite (chemistry.md 1.5). 160-180 lp/mm. Pod spread texture shared with the print. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Negative transmission H&D on the print exposure axis: https://125px.com/docs/film/polaroid/55fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Cleared in sodium sulfite (chemistry.md 1.5). 160-180 lp/mm. Pod spread texture shared with the print. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 25,
     "kelvin": 5500,
@@ -13507,7 +13507,7 @@
    "impl": "photochemical_negative",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Estimated: complement of the FP-100C print curve (Fujifilm datasheet AF3-129E 'FUJI INSTANT COLOR FILM New FP-100C / FP-100C SILK', p.5 sec.11 CHARACTERISTIC CURVES. https://web.archive.org/web/20210512190925/https://www.fujifilm.com/products/instant_photo/pdf/fp_100c_datasheet.pdf (byte-identical copy: https://www.fotomedia.ch/fm_fr/mwdownloads/download/link/id/301). Local: $LAB/refs/film/datasheets/instant/fuji_FP-100C_AF3-129E_datasheet.pdf (Exact: chart is vector in the PDF; Bezier paths extracted via pdftocairo -svg and calibrated to the gridlines (x gridlines every 0.5 log H, y every 0.5 D). Erro)) at 0.55 dye efficiency on a bleached, blue-stained base (chemistry.md 1.5: bleach removes the black backing). No published negative curve. Scanned unmasked. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Estimated: complement of the FP-100C print curve (Fujifilm datasheet AF3-129E 'FUJI INSTANT COLOR FILM New FP-100C / FP-100C SILK', p.5 sec.11 CHARACTERISTIC CURVES. https://web.archive.org/web/20210512190925/https://www.fujifilm.com/products/instant_photo/pdf/fp_100c_datasheet.pdf (byte-identical copy: https://www.fotomedia.ch/fm_fr/mwdownloads/download/link/id/301). File: fuji_FP-100C_AF3-129E_datasheet.pdf (Exact: chart is vector in the PDF; Bezier paths extracted via pdftocairo -svg and calibrated to the gridlines (x gridlines every 0.5 log H, y every 0.5 D). Erro)) at 0.55 dye efficiency on a bleached, blue-stained base (chemistry.md 1.5: bleach removes the black backing). No published negative curve. Scanned unmasked. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -13951,7 +13951,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Original SX-70 film: soft, cool-to-neutral, fully developed within 10 minutes (Popular Mechanics 1973 via Wikipedia SX-70). No curve published: 600 sheet shape at lower contrast; casts fitted to reference prints. Tone, residual tint and log H balance fitted to 15 reference prints (sx70_original; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.8878 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Original SX-70 film: soft, cool-to-neutral, fully developed within 10 minutes (Popular Mechanics 1973 via Wikipedia SX-70). No curve published: 600 sheet shape at lower contrast; casts fitted to reference prints. Tone, residual tint and log H balance fitted to 15 reference prints (sx70_original; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.8878 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 150,
     "kelvin": 5500,
@@ -14457,7 +14457,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) (672 pack and 572 sheet share the sheet). 45 s at 21 °C, 30 s at 24–35 °C. Tone, residual tint fitted to 23 reference prints (polaroid_672_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) (672 pack and 572 sheet share the sheet). 45 s at 21 °C, 30 s at 24–35 °C. Tone, residual tint fitted to 23 reference prints (polaroid_672_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 400,
     "kelvin": 5500,
@@ -14797,7 +14797,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/52fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 29 reference prints (lf_type52; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/52fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 29 reference prints (lf_type52; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 400,
     "kelvin": 5500,
@@ -15134,7 +15134,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/53fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 30 reference prints (lf_type53; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/53fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 30 reference prints (lf_type53; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 800,
     "kelvin": 5500,
@@ -15471,7 +15471,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 39 reference prints (lf_type54; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 39 reference prints (lf_type54; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -15812,7 +15812,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/57fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 39 reference prints (lf_type57; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/57fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 39 reference prints (lf_type57; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 3000,
     "kelvin": 5500,
@@ -16152,7 +16152,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/72fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 33 reference prints (lf_type72; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/72fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 33 reference prints (lf_type72; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 400,
     "kelvin": 5500,
@@ -16493,7 +16493,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. No 58 data sheet survives: Polacolor ER curve used as an estimate. Tone, residual tint and log H balance fitted to 20 reference prints (lf_type58; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. No 58 data sheet survives: Polacolor ER curve used as an estimate. Tone, residual tint and log H balance fitted to 20 reference prints (lf_type58; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 75,
     "kelvin": 5500,
@@ -16961,7 +16961,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 25 reference prints (lf_type59; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 25 reference prints (lf_type59; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 80,
     "kelvin": 5500,
@@ -17430,7 +17430,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/t79fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 33 reference prints (lf_type79; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/t79fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 33 reference prints (lf_type79; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -17899,7 +17899,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 20 reference prints (lf_type664; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 20 reference prints (lf_type664; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -18239,7 +18239,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/667fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2, 'T-87, T-667 & Viva 3000'); digitised from the vector paths of the plot (exact path coordinates, not) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 22 reference prints (lf_type667; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/667fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2, 'T-87, T-667 & Viva 3000'); digitised from the vector paths of the plot (exact path coordinates, not) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 22 reference prints (lf_type667; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 3000,
     "kelvin": 5500,
@@ -18579,7 +18579,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/53fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 21 reference prints (lf_type803; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/53fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 21 reference prints (lf_type803; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 800,
     "kelvin": 5500,
@@ -18909,7 +18909,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 20 reference prints (lf_type804; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/54fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 20 reference prints (lf_type804; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -19243,7 +19243,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 44 reference prints (lf_p20x24_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 44 reference prints (lf_p20x24_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 80,
     "kelvin": 5500,
@@ -19711,7 +19711,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/690fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/690fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 100,
     "kelvin": 5500,
@@ -20175,7 +20175,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 20 reference prints (lf_p20x24_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) Anchored at H(D=.75)=6.3/ISO lux s. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint fitted to 20 reference prints (lf_p20x24_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 400,
     "kelvin": 5500,
@@ -20515,7 +20515,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 8 reference prints (lf_p40x80; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "H&D: https://125px.com/docs/film/polaroid/669fds.pdf (datasheet (Polaroid Film Data Sheet, Technical Data page 2); digitised by colour segmentation of the vector plot rendered at 300 dpi, axis calibrated from tick-) Anchored at H(D=.75 green)=6.3/ISO lux s. Instax spectral proxy. Format, ISO and development time: refs/film/instant-research/large-format.md. Tone, residual tint and log H balance fitted to 8 reference prints (lf_p40x80; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 80,
     "kelvin": 5500,
@@ -20983,7 +20983,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Emulsion as impossible_color_gen3 (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. Impossible Color 3.0: visible ~5 min, 90 % at ~20 min, set at ~1 h; warm: yellow, cool: green shadows (reviews). Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px70_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9315 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/. 8×10: Tone, residual tint and log H balance fitted to 28 reference prints (lf_impossible_8x10_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
+   "source": "Emulsion as impossible_color_gen3 (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. Impossible Color 3.0: visible ~5 min, 90 % at ~20 min, set at ~1 h; warm: yellow, cool: green shadows (reviews). Tone, residual tint and log H balance fitted to 25 reference prints (impossible_px70_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9315 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository. 8×10: Tone, residual tint and log H balance fitted to 28 reference prints (lf_impossible_8x10_color; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -21498,7 +21498,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Emulsion as impossible_bw_gen2 (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. Impossible silver integral: sepia-brown, low Dmax, lifted blacks (2010 sheet ISO 150, ~3 min); temperature sensitive. Shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)); tone and range fitted to reference prints. Research notes and digitised curves: $LAB/refs/film/instant-research/. 8×10: Tone, residual tint fitted to 26 reference prints (lf_impossible_8x10_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
+   "source": "Emulsion as impossible_bw_gen2 (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. Impossible silver integral: sepia-brown, low Dmax, lifted blacks (2010 sheet ISO 150, ~3 min); temperature sensitive. Shape from https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)); tone and range fitted to reference prints. Research notes and digitised curves are kept outside the repository. 8×10: Tone, residual tint fitted to 26 reference prints (lf_impossible_8x10_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -21862,7 +21862,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Emulsion as polaroid_bv_color_600 (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. BV colour:  Shape from the 600 sheet, stretched to the 3.5-stop range measured on 2021 Color 600 by Analog.Cafe (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf). Casts fitted to reference prints (summary.json). Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 46 reference prints (polaroid_bv_color_600, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9924 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/.",
+   "source": "Emulsion as polaroid_bv_color_600 (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. BV colour:  Shape from the 600 sheet, stretched to the 3.5-stop range measured on 2021 Color 600 by Analog.Cafe (https://s3.ca-central-1.amazonaws.com/analog.cafe/downloads/GUIDE-polaroid-film-characteristic-curves-2nd-edition-Analog.Cafe.pdf). Casts fitted to reference prints (summary.json). Temperature: per-°C log H shift and dye yield fitted to the 55/70/95 °F curves of the 600 sheet. Tone, residual tint and log H balance fitted to 46 reference prints (polaroid_bv_color_600, polaroid_bv_color_gen2; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Saturation 0.9924 from render/print chroma (Kodak scenes, calibrated on FP-100C and Instax Wide). Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository.",
    "params": {
     "iso": 640,
     "kelvin": 5500,
@@ -22373,7 +22373,7 @@
    "impl": "instant_diffusion_transfer",
    "in": "PhotonExposure",
    "out": "Density",
-   "source": "Emulsion as polaroid_bv_bw (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. H&D shape: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) stretched to the 3.5-stop B&W range measured by Analog.Cafe. 5–10 min. Tone, residual tint fitted to 22 reference prints (polaroid_bv_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves: $LAB/refs/film/instant-research/. 8×10: Tone, residual tint fitted to 23 reference prints (lf_bv_8x10_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
+   "source": "Emulsion as polaroid_bv_bw (its curve, chemistry and fit); 8×10 integral sheet run through the 81-12 processor. Format, ISO and development time: refs/film/instant-research/large-format.md. H&D shape: https://125px.com/docs/film/polaroid/572fds.pdf (datasheet; digitised by colour segmentation (curve colours = development temperatures per legend)) stretched to the 3.5-stop B&W range measured by Analog.Cafe. 5–10 min. Tone, residual tint fitted to 22 reference prints (polaroid_bv_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging. Whole-image casts, lightness histogram and edge lift matched to renders of the Kodak scenes by tools/film/instant/fit_render.py. Research notes and digitised curves are kept outside the repository. 8×10: Tone, residual tint fitted to 23 reference prints (lf_bv_8x10_bw; tools/film/instant/summary.json) by tools/film/instant/fit.py. References pool fresh, expired and unknown-condition prints, so fitted tints include some aging.",
    "params": {
     "iso": 640,
     "kelvin": 5500,

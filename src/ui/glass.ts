@@ -79,6 +79,8 @@ export class Glass {
     this.sizeKey = this.m.settings.size;
     this.m.touch(); this.ask();
   }
+  /** The window in dots, and points a dot is wide. */
+  grid() { return { W: this.dots.w, H: this.dots.h, each: this.each }; }
   private sizeKey = 0;
   private before: [number, number] | null = null;
   draw() {
@@ -87,6 +89,7 @@ export class Glass {
     if (next < Infinity) this.timer = window.setTimeout(() => this.ask(), Math.max(4, next));
     if (this.sizeKey !== m.settings.size) this.resize();
     this.drawn = m.rev;
+    m.syncView();
     this.laid = paint(this.dots, m);
     this.show(this.dots.span());
     this.place();
@@ -100,7 +103,7 @@ export class Glass {
     if (this.m.settings.effect) bytes = this.old(a, b);
     this.ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer), w, h), 0, 0, 0, a, w, b - a);
     this.ctx.imageSmoothingEnabled = true;
-    for (const i of insets) this.ctx.drawImage(i.image, i.x, i.y, i.w, i.h);
+    for (const i of insets) { const s = i.image as HTMLCanvasElement, p = i.part ?? 1; if (p < 1) { const h = Math.round(i.h * p); if (h) this.ctx.drawImage(s, 0, 0, s.width, s.height * h / i.h, i.x, i.y, i.w, h); } else this.ctx.drawImage(s, i.x, i.y, i.w, i.h); }
     this.before = span;
   }
   private worn = new Uint32Array(0);

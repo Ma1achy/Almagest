@@ -73,7 +73,7 @@ Pre-alpha. Separate pieces of work are being merged into one engine. Expect bugs
 | | |
 | --- | --- |
 | [`src`](src) | the engine's source; shaders are in `src/shaders` |
-| [`tests`](tests), [`tools`](tools) | tests, and tools for measuring, checking and offline studies |
+| [`tests`](tests), [`tools`](tools) | tests, and tools for measuring, checking and offline studies; [checks without a graphics chip](tools/README.md) |
 | [`data`](data), [`docs`](docs) | measured tables with their sources, and documentation |
 | [`site`](site) | the front page |
 | [`docs/readme`](docs/readme) | images of this readme |

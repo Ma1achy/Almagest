@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ENGINE_EVENT, GOOD_MS, GpuContext, MemoryPressure, type EngineNews, type Lease } from '../../src/photometric/gpu/context';
 import { PassGraph, type TimedContext } from '../../src/photometric/gpu/pass-graph';
-import { displayGraph } from '../../src/photometric/gpu/frame-graph';
+import { displayGraph, filmSceneGraph, filterGraph, fixtureGraph, linearGraph } from '../../src/photometric/gpu/frame-graph';
+import { Faults } from '../../src/photometric/gpu/faults';
+import { lastWords, noteRefused } from '../../src/photometric/gpu/last-words';
+import { TelescopePass } from '../../src/photometric/gpu/telescope';
 import { splitEncoder } from '../../src/photometric/gpu/submit-budget';
 import { RendererOwner } from '../../src/photometric/renderer-owner';
 import { RenderResources as RealResources, type RenderResources } from '../../src/photometric/renderer';
@@ -37,7 +40,7 @@ class Device {
   createTexture() { this.made++; return { destroy() {} }; }
   createCommandEncoder() {
     const c = { passes: [] as string[], bad: null as string | null };
-    return { beginComputePass: (d?: { label?: string }) => { c.passes.push(d?.label ?? ''); return { wrong: () => { c.bad = 'a binding of another size'; }, end() {} }; }, finish: () => c };
+    return { beginComputePass: (d?: { label?: string }) => { const at = c.passes.push(d?.label ?? '') - 1; return { wrong: () => { c.bad = 'a binding of another size'; }, rename: (l: string) => { c.passes[at] = l; }, end() {} }; }, finish: () => c };
   }
 }
 type Pass = { wrong(): void; end(): void };
@@ -243,6 +246,25 @@ it('a refused adapter: one reload, then a sentence and a button, never a loop', 
   b.gpu.engine.act!(); expect(reload).toHaveBeenLastCalledWith(true);
 });
 
+it('asks again when told to, four times refused, without a reload of its own', async () => {
+  const { frame, gpu, device, requestAdapter } = await start(); await frame(2);
+  // While the benchmark runs the page answers no (app/boot.ts), whatever is refused.
+  const hook = vi.fn((asked?: boolean) => !!asked), reload = vi.fn(); gpu.onAdapterGone = hook; vi.stubGlobal('location', { reload });
+  requestAdapter.mockResolvedValue(null); device().lose({ reason: 'unknown', message: 'gone' });
+  await vi.advanceTimersByTimeAsync(100); expect(gpu.askAgain()).toBe(false); // it still asks by itself: that is no new try
+  await vi.advanceTimersByTimeAsync(10000); expect(gpu.phase).toBe('failed');
+  for (const wait of [1000, 2000, 4000, 8000]) {
+    const before = requestAdapter.mock.calls.length; await vi.advanceTimersByTimeAsync(wait); expect(requestAdapter.mock.calls.length).toBe(before);
+    expect(gpu.askAgain()).toBe(true); await vi.advanceTimersByTimeAsync(5000);
+    expect(requestAdapter.mock.calls.length).toBeGreaterThan(before); expect(gpu.phase).toBe('failed');
+  }
+  expect(reload).not.toHaveBeenCalled(); expect(hook.mock.results.every(r => r.value === false)).toBe(true);
+  // The browser relents: the next try brings the picture back on this page.
+  requestAdapter.mockResolvedValue({ limits: new Device().limits, features: new Set(), info: {}, requestDevice: async () => new Device() });
+  expect(gpu.askAgain()).toBe(true); await vi.advanceTimersByTimeAsync(1000); expect(gpu.phase).toBe('ready'); expect(gpu.askAgain()).toBe(false);
+  vi.stubGlobal('location', undefined);
+});
+
 it('slow building is not a lost connection', async () => {
   const { devices } = world(); page();
   const gpu = new GpuContext(() => new Promise(r => setTimeout(r, 40000)), () => {}, () => {}, () => {});
@@ -310,38 +332,121 @@ it('a frame that waits for its shaders is no picture, and is not drawn again unt
   Small.held = false; gpu.onOpticsReady!(); await frame(1); expect([Small.frames, gpu.frames]).toEqual([n + 1, shown + 1]);
 });
 
-it('the telescope refused twice: the raster is never shown for a picture, the last one stays, and the page says why', async () => {
-  // The real order and needs of the display's passes over a device that refuses the telescope's commands.
-  const passes = displayGraph.passes, names = passes.map(p => p.name), real = Small.prototype.render;
-  const graph = new PassGraph<TimedContext>('display', {}, passes.map(({ name, needs }) => ({ name, needs, reads: [], writes: [], encode: (enc: GPUCommandEncoder) => {
-    const p = enc.beginComputePass() as never as Pass; if (Small.broken.has(name)) p.wrong(); p.end();
-  } })), {});
-  vi.spyOn(Small.prototype, 'render').mockImplementation(function (this: Small, ...a: unknown[]) { this.graph = graph; return real.apply(this, a); });
-  const { frame, gpu, session, device, devices } = await start();
-  await frame(3);
-  expect(device().submitted.at(-1)).toEqual(names);
-  Small.broken.add('telescope'); session.markDirty();
-  await frame(4);
-  const taken = () => device().submitted.flat().filter(p => p === 'compose-display').length, before = taken();
-  for (let i = 0; i < 6; i++) { session.camera.paDeg += 1; session.markDirty(); await frame(); }
-  // The careful frames that find the pass out may still draw: what the telescope left last. After them nothing is taken for a picture.
-  expect(taken()).toBe(before);
-  expect(gpu.faults.reasons).toEqual({ telescope: expect.stringContaining('a binding of another size') });
-  expect(gpu.engine).toMatchObject({ state: 'stopped', text: expect.stringContaining('a binding of another size') });
-  expect(gpu.faults.log.some(t => /pass 'telescope'.*a binding of another size/s.test(t))).toBe(true);
-  expect(devices.length).toBe(1);
-  Small.broken.clear(); session.setParams({ seed: 6 });
-  await frame(40);
-  expect(taken()).toBeGreaterThan(before); expect(gpu.faults.passesOut).toEqual([]); expect(gpu.engine.state).toBe('running');
+/** The display's own passes over the made-up device, each marked with its frame. A pass in `Small.broken` has its commands refused, `unable` names one whose shader could not be made. */
+function displayOver(unable = { pass: '' }, plain = true) {
+  let frame = 0; const passes = displayGraph.passes;
+  const mark = (enc: GPUCommandEncoder, name: string) => { const p = enc.beginComputePass() as never as Pass; (p as never as { rename(l: string): void }).rename(`${name}@${frame}`); if (Small.broken.has(name)) p.wrong(); p.end(); };
+  const graph = new PassGraph<TimedContext>('display', {}, passes.map(({ name, needs, without, shows }) => ({ name, needs, shows, reads: [], writes: [], encode: (enc: GPUCommandEncoder) => { mark(enc, name); },
+    without: typeof without === 'object' ? { when: () => name !== 'telescope' || plain, encode: (enc: GPUCommandEncoder) => { mark(enc, `${name}, plain`); } } : without,
+    unable: () => unable.pass === name ? `Pipeline ${name} failed: no such constructor` : '' })), {});
+  // As renderer.ts does it.
+  vi.spyOn(Small.prototype, 'render').mockImplementation(function (this: Small) {
+    const me = this as never as { lease: Lease; owner: GpuContext }, d = me.lease.device, { enc, send } = splitEncoder(d, () => {}), lack = { none: '' };
+    frame++;
+    graph.execute(enc, { tsOn: false, lack, guard: me.owner.faults.guard((l, r) => me.lease.scope(l, r), send) });
+    d.queue.submit([enc.finish()]);
+    me.owner.submitted(d.queue.onSubmittedWorkDone() as Promise<undefined>, !lack.none);
+    if (lack.none) me.owner.noPicture(lack.none);
+    Small.frames++;
+    return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: false, opticsPending: false, waiting: false, held: false } as never;
+  });
+  /** What is on the screen: whether the frame that drew it last had made all of its light itself. */
+  const screen = (d: Device) => {
+    const done = d.submitted.flat(), at = done.map(l => l.startsWith('compose-display@')).lastIndexOf(true); if (at < 0) return 'nothing';
+    const f = done[at]!.split('@')[1], has = (n: string) => done.indexOf(`${n}@${f}`) >= 0 && done.indexOf(`${n}@${f}`) < at;
+    const missing = passes.slice(0, passes.findIndex(p => p.shows)).filter(p => p.without !== 'less' && !has(p.name) && !has(`${p.name}, plain`));
+    return missing.length ? `made without ${missing[0]!.name}` : 'true';
+  };
+  return { screen, passes };
+}
+
+it('says for every pass what the picture is without it', () => {
+  for (const graph of [displayGraph, linearGraph, fixtureGraph, filmSceneGraph, filterGraph]) for (const p of graph.passes) expect(p.without, `${graph.name}: ${p.name}`).toBeDefined();
+  // Nothing measured is handed out unblurred.
+  expect(linearGraph.passes.find(p => p.name === 'telescope')!.without).toBe('none');
 });
 
-it('what reads or adds to the telescope\'s image is left out with it, and an unsorted list is not drawn', () => {
-  const run = (out: string[]) => { const done: string[] = []; new PassGraph<TimedContext>('display', {}, displayGraph.passes.map(({ name, needs }) => ({ name, needs, reads: [], writes: [], encode: () => { done.push(name); } })), {})
-    .execute({} as GPUCommandEncoder, { tsOn: false, guard: { skips: p => out.includes(p), run: (_, f) => f() } }); return displayGraph.passes.map(p => p.name).filter(n => !done.includes(n)); };
-  expect(run([])).toEqual([]);
-  expect(run(['telescope'])).toEqual(['telescope', 'auto-exposure', 'telescope-wings', 'look', 'compose-display']);
-  expect(run(['sort-tiles'])).toEqual(['sort-tiles', 'raster-tiles']);
-  expect(run(['dust-volume'])).toEqual(['dust-volume']);
+// `alone`: an error before it, such as a shader that could not be made, has the frames sent pass by pass already. Then no whole frame is refused first.
+it.each(displayGraph.passes.flatMap(p => [false, true].map(alone => [p.name, alone ? 'sent alone' : 'in a whole frame', p.without, alone] as const)))('pass \'%s\' refused, %s: the screen shows this frame\'s light or the last whole picture, never what a pass left before', async (name, _, without, alone) => {
+  const { screen } = displayOver(), { frame, gpu, session, device, devices, owner } = await start();
+  await frame(3); expect(screen(device())).toBe('true');
+  if (alone) { gpu.faults.refuse('Telescope pipeline columns', 'the compiler refused it'); expect(owner.picture.shown).toBe(false); }
+  Small.broken.add(name); session.markDirty();
+  for (let i = 0; i < 10; i++) { session.markDirty(); await frame(); const s = screen(device()); expect(s === 'true' || owner.picture.shown, `frame ${i}: ${s}`).toBe(true); }
+  expect(gpu.faults.passesOut).toEqual([name]);
+  // A pass with a stand-in, or one that only adds, does not cost the picture; any other leaves the last one, and the page says so.
+  if (without === 'none') { expect(owner.picture.shown).toBe(true); expect(gpu.engine).toMatchObject({ state: 'stopped', text: expect.stringMatching(/cannot be drawn in full.*a binding of another size/s) }); }
+  else { expect(screen(device())).toBe('true'); expect(owner.picture.shown).toBe(false); expect(gpu.engine.state).toBe('running'); }
+  expect([devices.length, device().destroyed]).toEqual([1, 0]);
+  Small.broken.clear(); session.setParams({ seed: 6 }); await frame(40);
+  expect(gpu.faults.passesOut).toEqual([]); expect(screen(device())).toBe('true'); expect(owner.picture.shown).toBe(false); expect(gpu.engine.state).toBe('running');
+});
+
+// The passes that renderer.ts runs round the graph, and those of a frame with several filters, in its order.
+const ROUND = { filters: ['march for all filters', ...filterGraph.passes.map(p => p.name)], film: ['film'], over: ['dark matter', 'drawn'] };
+it.each([...ROUND.filters, ...ROUND.film, ...ROUND.over].flatMap(n => [[n, false], [n, true]] as const))('pass \'%s\' refused round the graph (sent alone: %s): true light or the last whole picture', async (name, alone) => {
+  let n = 0; const film = name === 'film', filters = ROUND.filters.includes(name), over = ROUND.over.includes(name) ? name : '', shown: { true: boolean; at: number }[] = [];
+  const draw = (enc: GPUCommandEncoder, pass: string) => { const p = enc.beginComputePass() as never as Pass; (p as never as { rename(l: string): void }).rename(`${pass}@${n}`); if (Small.broken.has(pass)) p.wrong(); p.end(); };
+  const plainGraph = (g: { passes: readonly { name: string; needs?: readonly string[]; without?: unknown; shows?: boolean }[] }) => new PassGraph<TimedContext>('round', {}, g.passes.map(p => ({ name: p.name, needs: p.needs, shows: p.shows, reads: [], writes: [],
+    without: p.name === 'filter-telescope' ? { when: () => false, encode: () => {} } : typeof p.without === 'object' ? { encode: (e: GPUCommandEncoder) => { draw(e, `${p.name}, plain`); } } : p.without as 'less' | 'none', encode: (e: GPUCommandEncoder) => { draw(e, p.name); } })), {});
+  const each = plainGraph(filterGraph), last = plainGraph(displayGraph), scene = plainGraph(filmSceneGraph);
+  vi.spyOn(Small.prototype, 'render').mockImplementation(function (this: Small) {
+    const me = this as never as { lease: Lease; owner: GpuContext }, d = me.lease.device, { enc, send } = splitEncoder(d, () => {}), lack = { none: '' }; n++;
+    const guard = me.owner.faults.guard((l, r) => me.lease.scope(l, r), send), ctx = { tsOn: false, lack, guard }, one = (p: string) => { if (!guard.skips(p)) guard.run(p, () => { draw(enc, p); }); };
+    if (film) { scene.execute(enc, ctx); if (!lack.none) one('film'); if (guard.skips('film')) lack.none ||= 'film'; }
+    else { if (filters) { one('march for all filters'); each.execute(enc, { ...ctx }); } last.execute(enc, { ...ctx }); if (over && !lack.none) one(over); }
+    d.queue.submit([enc.finish()]); me.owner.submitted(d.queue.onSubmittedWorkDone() as Promise<undefined>, !lack.none); if (lack.none) me.owner.noPicture(lack.none);
+    Small.frames++; return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: false, opticsPending: false, waiting: false, held: false } as never;
+  });
+  const { frame, gpu, session, device, owner } = await start(), on = film ? 'film' : 'compose-display';
+  await frame(3); if (alone) gpu.faults.refuse('Some shader', 'the compiler refused it');
+  Small.broken.add(name);
+  for (let i = 0; i < 10; i++) {
+    session.markDirty(); await frame();
+    // The frame drawn last on the screen: did a pass of it fail that is not left out by now, or whose loss costs the picture?
+    const done = device().submitted.flat(), at = Math.max(...done.map((l, k) => l.startsWith(`${on}@`) ? k : -1)), f = done[at]!.split('@')[1], has = done.includes(`${name}@${f}`);
+    const kind = filterGraph.passes.find(p => p.name === name)?.without ?? 'less', ok = has || (kind === 'less' && gpu.faults.passesOut.includes(name));
+    shown.push({ true: ok, at }); expect(ok || owner.picture.shown, `frame ${i}, drawn in ${f}`).toBe(true);
+  }
+  expect(gpu.faults.passesOut).toEqual([name]);
+  const costs = film || filterGraph.passes.some(p => p.name === name && p.without !== 'less');
+  expect(owner.picture.shown).toBe(costs); expect(gpu.engine.state).toBe(costs ? 'stopped' : 'running');
+});
+
+it('the telescope\'s shader cannot be made: not one refused frame, the light goes on without the blur', async () => {
+  const unable = { pass: 'telescope' }, { screen } = displayOver(unable), { frame, gpu, device, owner, session } = await start();
+  for (let i = 0; i < 5; i++) { session.markDirty(); await frame(); expect(screen(device())).toBe('true'); }
+  expect(device().submitted.flat().some(l => l.startsWith('telescope, plain@'))).toBe(true); expect(device().submitted.flat().some(l => l.startsWith('telescope@'))).toBe(false);
+  expect(gpu.faults.refused).toBe(0); expect(owner.picture.shown).toBe(false);
+});
+
+it('without the telescope and without a light that could stand in, the last picture stays; so when the stand-in is refused too', async () => {
+  for (const both of [false, true]) {
+    Object.assign(Small, { broken: new Set() });
+    const { screen } = displayOver(undefined, both), { frame, gpu, session, device, owner } = await start();
+    await frame(3); Small.broken.add('telescope'); Small.broken.add('telescope, plain');
+    for (let i = 0; i < 12; i++) { session.markDirty(); await frame(); const s = screen(device()); expect(s === 'true' || owner.picture.shown, `${both} ${i}: ${s}`).toBe(true); }
+    expect(owner.picture.shown).toBe(true); expect(gpu.engine.state).toBe('stopped');
+    vi.mocked(Small.prototype.render).mockRestore();
+  }
+});
+
+it('copies the light into the plane the display reads: the input\'s rows are padded, the result\'s are not', () => {
+  const run = (width: number, packed: boolean) => { const height = 3, stride = Math.ceil(width / 16) * 16, copies: number[][] = []; const self = { width, height, stride, packed, input: 'in', result: 'out', metered: true };
+    TelescopePass.prototype.encodePlain.call(self as never, { copyBufferToBuffer: (a: string, x: number, b: string, y: number, n: number) => { expect([a, b]).toEqual(['in', 'out']); copies.push([x, y, n]); } } as never);
+    expect(self.metered).toBe(false); return copies; };
+  expect(run(32, true)).toEqual([[0, 0, 384]]);
+  expect(run(20, true)).toEqual([[0, 0, 80], [128, 80, 80], [256, 160, 80]]);
+  expect(run(20, false)).toEqual([[0, 0, 320], [512, 320, 320], [1024, 640, 320]]);
+});
+
+it('keeps what the compiler said last, short, and says it again where the device only says that something is invalid', () => {
+  const shader = Array.from({ length: 900 }, (_, i) => `let line${i} = ${i};`).join('\n'), safari = `${shader}\n12:9: error: cannot construct a value of type Quad`;
+  expect(lastWords(safari).length).toBeLessThan(600); expect(lastWords(safari)).toContain('cannot construct a value of type Quad');
+  expect(lastWords(`error: no matching constructor\n${shader}`)).toContain('no matching constructor'); expect(lastWords('short')).toBe('short');
+  const told: string[] = [], f = new Faults(t => told.push(t)); noteRefused(`Pipeline telescope columns failed: ${lastWords(safari)}`);
+  f.refuse('pass \'telescope\'', 'ComputePipeline is invalid to use');
+  expect(told[0]).toContain('invalid to use'); expect(told[0]).toContain('cannot construct a value of type Quad'); expect(told[0]!.length).toBeLessThan(900);
 });
 
 it('the raster has a buffer of its own in every form, never the one the display reads', () => {

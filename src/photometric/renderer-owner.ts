@@ -1,3 +1,4 @@
+import { heard } from '../core/spawn';
 import { GpuContext, Refused, viewport } from './gpu/context';
 import { LastPicture } from './gpu/last-picture';
 import type { BodyScene } from './body/scene';
@@ -99,7 +100,7 @@ export class RendererOwner {
   sceneState(params: ProceduralGalaxyParams) { return this.resources?.sceneState(params) ?? 'none'; }
   get canPrepare() { return !!this.resources?.canPrepare; }
   /** A star system will be wanted soon: its shaders are made meanwhile. */
-  prepareBodies() { void this.resources?.prepareBodies(); }
+  prepareBodies() { if (this.resources) heard(this.resources.prepareBodies(), 'The worlds of a star system could not be made ready'); }
   /** The points of the star field held now, a block of splats at a time: for picking a star. */
   heldStars() { return this.resources?.heldStars() ?? []; }
   /** Layers of the store of ground pages, 1 to 4, 66 MB each: with fewer the ground is coarser where more is seen than fits. */
@@ -120,6 +121,7 @@ export class RendererOwner {
   marchReport(draw?: () => Promise<unknown>) { return this.current.marchReport(draw); }
   /** The next snapshot frame is the converged image (the brick tree's scene is built). */
   async complete() { await this.current.complete(); }
+  settleAnew() { this.current.settleAnew(); }
   async filmFetched(obs: ObsState) { await this.current.filmFetched(obs); }
   /** The dust march is still adding frames to its running mean. */
   get dustAccumulating() { return !!this.resources?.dustAccumulating; }

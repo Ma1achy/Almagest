@@ -24,7 +24,7 @@ fn cb_pair(@builtin(global_invocation_id) id: vec3u) {
   var lo = 1e9;
   var hi = 0.0;
   for (var k = 0u; k < u32(vt_tables[at].x); k++) {
-    let ball = vt_tables[at + 1u + 3u * k];
+    let ball = vt_tables[at + CRF_BLOCK_PIECES + CRF_PIECE_ROWS * k];
     let b = dot(ball.xyz, d);
     let h2 = ball.w * ball.w - dot(ball.xyz, ball.xyz) + b * b;
     if (h2 <= 0.0) { continue; }

@@ -1,0 +1,17 @@
+/** Where small plants grow: how many to a square metre at best, and the wetness, light and warmth they like with how far they bear from it. From living-ground/place.ts and herbs.ts, `patch`: width of their groups, m. */
+import { HERB_WANTS, type Want } from './herbs';
+
+export const WANTS: Record<string, Want> = {
+  lawn: { n: 26, wet: [0.5, 0.22], light: [1, 0.35], T: [11, 7], patch: 3, s: 1.2 }, fescue: { n: 20, wet: [0.36, 0.17], light: [1, 0.45], T: [10, 8], patch: 2.5 }, meadow: { n: 22, wet: [0.52, 0.18], light: [1, 0.35], T: [12, 7], patch: 5 }, tussock: { n: 1.4, wet: [0.72, 0.2], light: [0.9, 0.4], T: [8, 7], patch: 4 }, feathergrass: { n: 7, wet: [0.2, 0.09], light: [1, 0.3], T: [21, 9], patch: 5, s: 1.25 }, sedge: { n: 3, wet: [0.84, 0.10], light: [0.8, 0.45], T: [12, 9], patch: 4 },
+  reed: { n: 7, wet: [1.0, 0.06], light: [1, 0.35], T: [13, 9], patch: 9 }, cattail: { n: 1.4, wet: [0.99, 0.05], light: [1, 0.3], T: [14, 8], patch: 6 }, bracken: { n: 2.4, wet: [0.5, 0.15], light: [0.45, 0.25], T: [10, 6], patch: 11 }, moss: { n: 9, wet: [0.7, 0.2], light: [0.05, 0.3], T: [8, 8], patch: 2, s: 1.1 }, heather: { n: 7, wet: [0.36, 0.15], light: [1, 0.3], T: [6, 4], patch: 9 },
+  daisy: { n: 1.8, wet: [0.5, 0.16], light: [1, 0.25], T: [12, 6], patch: 3 }, poppy: { n: 1.6, wet: [0.42, 0.1], light: [1, 0.2], T: [14, 5], patch: 4 }, buttercup: { n: 2.4, wet: [0.6, 0.14], light: [1, 0.3], T: [11, 6], patch: 4 }, bluebell: { n: 9, wet: [0.55, 0.16], light: [0.35, 0.42], T: [10, 3.5], patch: 16 }, parsley: { n: 0.7, wet: [0.58, 0.14], light: [0.75, 0.3], T: [11, 6], patch: 5 }, lupin: { n: 0.8, wet: [0.5, 0.15], light: [0.9, 0.25], T: [8, 6], patch: 5 }, clover: { n: 3.2, wet: [0.5, 0.15], light: [1, 0.3], T: [12, 6], patch: 3 }, dandelion: { n: 0.8, wet: [0.5, 0.2], light: [1, 0.3], T: [12, 7], patch: 4 }, thistle: { n: 0.10, wet: [0.42, 0.15], light: [1, 0.25], T: [13, 7], patch: 6 },
+  'dusk-fern': { n: 0.5, wet: [0.58, 0.18], light: [0.6, 0.5], T: [12, 9], patch: 7 }, lichen: { n: 3, wet: [0.45, 0.3], light: [0.9, 0.5], T: [8, 10], patch: 3 },
+  bramble: { n: 0.35, wet: [0.5, 0.18], light: [0.5, 0.25], T: [11, 5], patch: 8 }, nettle: { n: 0.9, wet: [0.62, 0.12], light: [0.55, 0.3], T: [11, 5], patch: 5 }, agave: { n: 0.035, wet: [0.13, 0.05], light: [1, 0.25], T: [20, 6], patch: 12 }, stonecrop: { n: 0.12, wet: [0.18, 0.08], light: [1, 0.3], T: [16, 8], patch: 4 }, barrel: { n: 0.018, wet: [0.10, 0.05], light: [1, 0.25], T: [21, 5], patch: 15 }, toadstool: { n: 0.10, wet: [0.68, 0.15], light: [0.05, 0.25], T: [9, 5], patch: 3 }, seedling: { n: 0.7, wet: [0.55, 0.2], light: [0.35, 0.3], T: [11, 7], patch: 4 }, twigs: { n: 1.3, wet: [0.5, 0.5], light: [0.0, 0.32], T: [12, 14], patch: 3 },
+  ...HERB_WANTS,
+};
+/** The plants of the living-places river, and how much better each does there than its wants say. */
+export const RIVER: Readonly<Record<string, number>> = { reed: 1.7, cattail: 1.4, iris: 5, 'water-lily': 0.7, sedge: 3, 'marsh-marigold': 2, loosestrife: 4, meadowsweet: 2, horsetail: 1, nettle: 1.4, sward: 1.4, meadow: 1, buttercup: 1, parsley: 1 };
+/** Not of the ground: these came with a place of their own, invented worlds and thick air. */
+export const APART: ReadonlySet<string> = new Set(['dusk-fern', 'float-bladder', 'gale-mat', 'needles', 'cones', 'twigs']);
+/** These want salt: by the sea only. */
+export const SALT: ReadonlySet<string> = new Set(['samphire', 'thrift', 'sea-holly', 'marram']);

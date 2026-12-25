@@ -22,6 +22,11 @@ import {
 import { tierBudgets } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../types';
 import type { NodeFrame } from './frame';
+import { displacedParts, isDisplaced } from './displaced';
+import { galaxyScale } from './units';
+import { randF32 } from '../../core/rng';
+import { STREAM_PHOTO_VARIATION } from '../../core/streams';
+import { GROUP_LAST_MYR, groupCores, groupFlow, groupPaths, type GroupMember, type GroupPaths } from '../sim/group-sim';
 import {
   canonicalToDiscBasis,
   RigidMap,
@@ -225,12 +230,61 @@ export function progenitorMap(
   });
 }
 
+/** Myr a group is shown at when none is given: after the first passages. */
+export const GROUP_MYR = 600;
+/** Is this scene a group under its own gravity? Two galaxies are a merger (mergerActive), which has more physics. */
+export const isGroup = (p: ProceduralGalaxyParams) => !p.mergerActive && !p.placements?.length && !isDisplaced(p) && Math.round(p.groupMembers ?? 0) >= 3;
+const PATHS = new Map<string, GroupPaths>();
+/** The members of a group from its seed: the scene's own galaxy first, the others lighter, one in four without a spiral. */
+export function groupMembers(p: ProceduralGalaxyParams): GroupMember[] {
+  const n = Math.min(4, Math.round(p.groupMembers ?? 0)), u = (i: number, l: number) => randF32(p.seed >>> 0, STREAM_PHOTO_VARIATION, 15100 + i, l);
+  return Array.from({ length: n }, (_, i) => {
+    if (!i) return { mass: 1, type: p.bulge > .8 && !p.arms ? 'elliptical' : 'spiral', bulge: p.bulge };
+    // Masses as a Schechter function falls between a tenth and the first's own.
+    const mass = .15 * (.9 / .15) ** u(i, 0), early = u(i, 1);
+    return { mass, type: early < .12 ? 'elliptical' : early < .25 ? 'lenticular' : 'spiral', bulge: .1 + .3 * u(i, 2) };
+  });
+}
+function groupScene(params: ProceduralGalaxyParams): GalaxyScene {
+  const members = groupMembers(params), key = JSON.stringify([members, params.seed]), time = Math.min(GROUP_LAST_MYR, Math.max(0, params.groupTimeMyr ?? GROUP_MYR)) / MERGER_TIME_UNIT_MYR;
+  let paths = PATHS.get(key);
+  if (!paths) { if (PATHS.size > 3) PATHS.clear(); PATHS.set(key, paths = groupPaths(members, params.seed)); }
+  // One unit of the first galaxy is one of the scene, whose middle is the group's.
+  const cores = groupCores(paths, time), scale = 1 / simPerCanonical(paths.frames[0]!.rd), all = members.reduce((t, m) => t + m.mass, 0), kpc = galaxyScale(params), dust = sceneDustBudget(params, params.nStellar <= 1800);
+  const galaxies = members.map((m, i): PlacedGalaxy => {
+    const G = paths.frames[i]!, share = m.mass / all, s = simPerCanonical(G.rd), seed = childSeed(params.seed, i), u = (l: number) => randF32(seed, STREAM_PHOTO_VARIATION, 15200, l);
+    const own: ProceduralGalaxyParams = { ...params, groupMembers: 0, seed, tidalProgenitor: true, companions: 0, kpcPerUnit: kpc * scale * s,
+      nStellar: Math.round(params.nStellar * share), nDustEmit: Math.round(dust * share), intrinsicLum1e6LsunR: params.intrinsicLum1e6LsunR * share, nFgStars: i ? 0 : params.nFgStars,
+      ...(i && (m.type === 'elliptical' ? ELLIPTICAL_STRUCTURE : { bulge: m.bulge, bar: .7 * Math.max(0, u(0) - .4), barAngleDeg: 360 * u(1), arms: m.type === 'lenticular' ? 0 : 2 + Math.floor(1.4 * u(2)), flocc: u(3), pitchDeg: 13 + 14 * u(4) })) };
+    const rot = canonicalToDiscBasis(G.e1, G.e2, G.n, windingOf(own)), flow = groupFlow(paths, i, time), core = cores[i]!;
+    const near = Math.min(...cores.map((c, j) => j === i ? Infinity : Math.hypot(c[0] - core[0], c[1] - core[1], c[2] - core[2]) * Math.cbrt(m.mass / (m.mass + members[j]!.mass) / 2)));
+    return { spec: { key: i, params: own }, map: flow ? new TidalMap({ coreSim: core, frameCentre: [0, 0, 0], frameScale: scale, simPerCanonical: s, rot, e1: G.e1, e2: G.e2, n: G.n, flow, jacobiR: Math.max(near, G.rd), rd: G.rd, tailAgeYr: 0 })
+      : new RigidMap(core.map(c => c * scale) as Vec3, rot, scale * s) };
+  });
+  return { galaxies, starburstGain: 1, dynamics: null };
+}
+
 const SCENE_CACHE = new Map<string, GalaxyScene>();
 const SCENE_CACHE_MAX = 8;
 
 /** Resolve a scene's galaxies. Pure in `params`; cached because emitters, starfield and worker all ask. */
 export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
+  if (isGroup(params)) {
+    const id = JSON.stringify(params), held = SCENE_CACHE.get(id);
+    if (held) return held;
+    const scene = groupScene(params);
+    if (SCENE_CACHE.size >= SCENE_CACHE_MAX) SCENE_CACHE.delete(SCENE_CACHE.keys().next().value!);
+    SCENE_CACHE.set(id, scene);
+    return scene;
+  }
   if (!isDynamicalMergerEnabled(params)) {
+    if (isDisplaced(params) && !params.placements?.length) {
+      const dust = sceneDustBudget(params, params.nStellar <= 1800);
+      return { starburstGain: 1, dynamics: null, galaxies: displacedParts(params, galaxyScale(params)).map(({ key, params: own, map, share }) => ({
+        map: map ?? (key ? new RigidMap([-2.35, 1, 1.4], Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1), .38) : new RigidMap([0, 0, 0], Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1), 1)),
+        spec: { key, params: { ...own, seed: childSeed(params.seed, key), nStellar: Math.round(params.nStellar * share), nDustEmit: Math.round(dust * share),
+          intrinsicLum1e6LsunR: params.intrinsicLum1e6LsunR * share, nFgStars: key ? 0 : params.nFgStars } } })) };
+    }
     const group = params.placements;
     if (group?.length) {
       const n = group.length;

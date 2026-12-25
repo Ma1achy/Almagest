@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mappedStars } from '../../src/photometric/volume/starlight';
 import { cameraFocalPx, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
 import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection, sunPose } from '../../src/photometric/milky-way';
-import { findScenario } from '../../src/photometric/presets';
+import { findScenario, withGenerator } from '../../src/photometric/presets';
 import { galaxyInput, stellarBudget } from '../../src/photometric/physics/galaxy-model';
 import { params as physics } from '../../src/photometric/physics/data/params';
 import { galaxyScale } from '../../src/photometric/scene/units';
@@ -14,7 +14,8 @@ import sed from '../../src/photometric/default_sed_v2.json';
 import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
 
 const mw = findScenario('milky_way');
-const p = mw.params;
+// These tests hold the measured laws (generator/index.ts), not the accepted look's.
+const p = withGenerator(mw.params, 'measured');
 const kpc = (units: number) => units * MILKY_WAY_KPC_PER_UNIT;
 
 describe('Milky Way scenario', () => {
@@ -131,7 +132,7 @@ describe('Milky Way scenario', () => {
 
 it('draws the far ultraviolet the star formation rate implies', () => {
   // Kennicutt & Evans (2012): log SFR = log(nu L_nu, FUV) - 43.35, over 0.1-0.2 um (ln 2 of nu L_nu).
-  const p = findScenario('milky_way')!.params, g = generateProceduralSplats(p);
+  const p = withGenerator(findScenario('milky_way')!.params, 'measured'), g = generateProceduralSplats(p);
   const w = new Uint32Array(g.splats.buffer, g.splats.byteOffset, g.splats.length);
   const lam = sed.scrubber.wavelength_um as number[], ages = sed.grids.log10_age_yr, solar = sed.scrubber.star_cont[3]!;
   const uv = solar.map(s => lam.reduce((t, l, i) => !i || l >= .2 ? t : t + s[i]! * 2.998e14 * (1 / lam[i - 1]! - 1 / l), 0)

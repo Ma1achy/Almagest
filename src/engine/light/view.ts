@@ -40,4 +40,6 @@ export function viewWords(src: number, wide: number, a: SunAxes, middles: readon
 export function noView(): Float32Array<ArrayBuffer> { const f = new Float32Array(VIEW_BYTES / 4); new Uint32Array(f.buffer)[3] = 0xffffffff; return f; }
 
 /** Has a thing a part in a square? `at`: from the square's middle, on the light's axes. Too small for a texel, it casts nothing. */
-export const inSquare = (at: V3, reachM: number, width: number): boolean => reachM > width / TEXELS && Math.abs(at[0]) < width / 2 + reachM && Math.abs(at[1]) < width / 2 + reachM && Math.abs(at[2]) < DEEP_M + reachM;
+export const inSquare = (at: V3, reachM: number, width: number): boolean => reachM > width / TEXELS && reaches(at, reachM, width);
+/** The same of a part of a thing: small parts together do cast a shadow. */
+export const reaches = (at: V3, reachM: number, width: number): boolean => Math.abs(at[0]) < width / 2 + reachM && Math.abs(at[1]) < width / 2 + reachM && Math.abs(at[2]) < DEEP_M + reachM;

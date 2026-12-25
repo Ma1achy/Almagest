@@ -7,7 +7,7 @@ import traverseSrc from '../../src/shaders/photometric/volume/vt-traverse.wgsl?r
 import nebSrc from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
 import dustIrSrc from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
 import gatherSrc from '../../src/shaders/photometric/volume/gather.wgsl?raw';
-import sampleSrc from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
+import { SAMPLE_WGSL as sampleSrc } from '../../src/photometric/volume/sample-wgsl';
 import pnSrc from '../../src/shaders/photometric/volume/pn-march.wgsl?raw';
 import marchSrc from '../../src/shaders/photometric/volume/remnant-march.wgsl?raw';
 import probeSrc from './probe.wgsl?raw';
@@ -18,7 +18,7 @@ import { NEBULAE_AT, STIR_STRETCH } from '../../src/photometric/volume/tiles';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { VT_SHELL_BUILD_WGSL } from '../../src/photometric/volume/fill';
-import { VT_FRAME_ROWS as F, VT_PN_ROWS, VT_SHELL_ROWS, VT_SYSTEM_ROWS, VtFrameRow } from '../../src/photometric/volume/layout';
+import { PnRows, ShellRows, VT_FRAME_ROWS as F, VT_PN_ROWS, VT_SHELL_ROWS, VT_SYSTEM_ROWS, VtFrameRow } from '../../src/photometric/volume/layout';
 import { lightBox, lightRow, SHELL_ATLAS, shapeBox, shapeRow, SHELL_SIZES, shellCellBytes, shellJob, shellPasses, shellRows, shellWorkFloats, sizeRow } from '../../src/photometric/volume/remnant-gpu';
 import { coarseAt, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, PN_GLOBULE_ROWS } from '../../src/photometric/volume/pn-gpu';
 import { PN_FLOATS } from '../../src/photometric/physics/planetary/population';
@@ -59,7 +59,7 @@ function placeShells(list: Shell[], sizeOf: (s: Shell) => number): Prim[] {
   const free = slots.map(() => true);
   return list.slice(0, slots.length).map((s, k) => {
     const i = slots.findIndex((n, q) => free[q] && n <= sizeOf(s)), n = slots[i]!, row = base + VT_SHELL_ROWS * k, rows = shellRows(s), P = shellPasses(s.kind, n), sh = SHELL_ATLAS.shape[i]!, li = SHELL_ATLAS.light[i]!; free[i] = false;
-    rows.set([sh.x, sh.y, li.x, li.y, ...sizeRow(s, n)], 4);
+    ShellRows.writeSome({ maps: { shapeX: sh.x, shapeY: sh.y, lightX: li.x, lightY: li.y }, size: sizeRow(s, n) }, rows);
     return { kind: 'shell', row, rows: Array.from(rows), prim: primFloats(s.centre, [row, pc, 5 * s.radiusPc / pc, 0]), work: shellWorkFloats(n), cells: shellCellBytes(n), passes: P, job: b64(shellJob(s, pc, 0, n)),
       shapeAt: [sh.x, sh.y], lightAt: [li.x, li.y], shapeSize: [...shapeBox(n)], lightSize: [...lightBox(n)], shapeRow: 8 * shapeRow(n), lightRow: 8 * lightRow(n) };
   });
@@ -87,9 +87,9 @@ function pnObject(index: number) {
   const i = pnOrder[index]!, id = pn!.ids[i]!, o = i * PN_FLOATS, d = pn!.data, c: V3 = [d[o]!, d[o + 1]!, d[o + 2]!], r = d[o + 3]!, slots3 = pnSlots(), slot = slots3[want.n >= 256 ? 0 : 1]!;
   const { rows, prims } = pnPrims(pn!, { singles: Uint32Array.of(i), groups: new Float64Array(0) }, base), t = pnTexels(id, slot.n, slot.m), u = (k: number) => mix(id + 977 * (k + 1) + 7919 * (want.view ?? 0)) / 2 ** 32;
   const z = 2 * u(0) - 1, a = 2 * Math.PI * u(1), q = Math.sqrt(1 - z * z), view = [q * Math.cos(a), q * Math.sin(a), z], roll = 2 * Math.PI * u(2);
-  rows.set([slot.x, slot.y, t.n, t.m, t.rOutPc, t.rmsPc, r], 4);
+  PnRows.writeSome({ map: { x: slot.x, y: slot.y, n: t.n, m: t.m }, size: { grid: t.rOutPc, rms: t.rmsPc, outer: r, globules: 0 } }, rows);
   const reachPc = t.rOutPc, first = base + VT_PN_ROWS, knots = globuleRows(id, view.map(x => -x * FAR * reachPc / r) as V3, want.n >= 256 ? 2.5 / 1000 / (FAR * reachPc / r) * reachPc / r : 1);
-  if (knots) rows[11] = first;
+  if (knots) rows[PnRows.float('size', 'globules')] = first;
   // Dust in front: one column an object, median 0.8 mag [A].
   const av = 0.8 * Math.exp(0.8 * Math.sqrt(-2 * Math.log(u(3))) * Math.cos(2 * Math.PI * u(4)));
   return { index, id: `n${id}`, view, roll, centre: c, own: 1, reachPc, globules: knots ? { first, rows: Array.from(knots) } : null,

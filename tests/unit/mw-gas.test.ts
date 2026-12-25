@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { localCavity } from '../../src/photometric/subsystems/local-ism';
-import { findScenario } from '../../src/photometric/presets';
+import { findScenario } from './measured';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { discDustRatio } from '../../src/photometric/physics/gas/gas-field';
 import { dispersionHI, dispersionH2 } from '../../src/photometric/physics/gas/vertical';

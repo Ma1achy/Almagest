@@ -29,6 +29,7 @@ export {
 import { filmDevice, layerBasis } from './film/device';
 import mastar from './mastar.json';
 import sedTableRaw from './default_sed_v2.json';
+import { BAND_LAYERS, channelMixFor, whiteOf } from './observe/band-colours';
 import type { DiffractionSpikeMode, ObsState, ProceduralGalaxyParams, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
@@ -242,8 +243,7 @@ function filmGrainOptics(id: Parameters<typeof filmDevice>[0], redshiftZ: number
 export function channelGrainOptics(obs: ObsState, restUm: readonly [number, number, number]): [BandOptics, BandOptics, BandOptics] {
   // Film records with its emulsion layers, whatever survey it replaced.
   if (obs.presentMode === 1 && obs.filmDevice && obs.filmDevice !== 'telescope') return filmGrainOptics(obs.filmDevice, obs.redshiftZ);
-  const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' ? SURVEY_PRESETS[obs.surveyPreset] : null;
-  const mixed = obs.presentMode === 1 && !!preset?.channelMix;
+  const mixed = obs.presentMode === 1 && !!channelMixFor(obs);
   return restUm.map((lam, c) => {
     const id = obs.bandIds[c] ?? '';
     const band = !mixed && obs.surveyPreset !== 'custom_lambda' && bands.has(id) ? bandGrainOptics(id, bandRedshift(obs)) : null;
@@ -640,7 +640,7 @@ const NARROWBAND_DISPLAY = [1, 0, 0] as const;
  */
 export function transportKey(obs: ObsState): string {
   return [obs.filmDevice ?? '', obs.presentMode, obs.surveyPreset, obs.bandIds.join(','),
-    obs.bandWavelengthsUm.join(','), obs.bandWidths?.join(',') ?? '', obs.distanceMpc, obs.redshiftZ, bandRedshift(obs), obs.halphaNarrowbandWeight ?? ''].join(':');
+    obs.bandWavelengthsUm.join(','), obs.bandWidths?.join(',') ?? '', obs.distanceMpc, obs.redshiftZ, bandRedshift(obs), obs.halphaNarrowbandWeight ?? '', ...obs.bandPalette ? [JSON.stringify(obs.bandPalette)] : []].join(':');
 }
 
 // Weights that render a 5900 K black body neutral in F625W, F555W and F475W,
@@ -654,7 +654,7 @@ export function displayStretch(obs: ObsState) {
   const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands'
     ? SURVEY_PRESETS[obs.surveyPreset] : null;
   return {
-    displayWeightsRgb: preset ? preset.bandIds.every((id, i) => id === obs.bandIds[i]) ? preset.displayWeightsRgb : VISIBLE_WEIGHTS : [0.88, 1.0, 1.18] as [number, number, number],
+    displayWeightsRgb: obs.bandPalette?.length ? whiteOf(obs.bandPalette) : preset ? preset.bandIds.every((id, i) => id === obs.bandIds[i]) ? preset.displayWeightsRgb : VISIBLE_WEIGHTS : [0.88, 1.0, 1.18] as [number, number, number],
     displayGain: (preset ? preset.displayGain : 0.44) * (obs.displayGainMult ?? 1.0),
     luptonQ: obs.luptonQ ?? (preset ? preset.luptonQ : 8.5),
   };
@@ -663,12 +663,11 @@ export function displayStretch(obs: ObsState) {
 /** What each channel of the picture adds up, as compileBandLut does: observed wavelength (um) and weight of every continuum band. */
 export function channelBands(obs: ObsState): [um: number, weight: number][][] {
   const display = obs.presentMode === 1, plain = resolveBandWavelengthsUm({ ...obs, presentMode: 2 });
-  const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' ? SURVEY_PRESETS[obs.surveyPreset] : null;
   const stock = display && obs.filmDevice && obs.filmDevice !== 'telescope' ? filmDevice(obs.filmDevice).stock : undefined;
   const z = bandRedshift(obs);
   return plain.map((um, c) => {
     if (stock) return [[layerBasis(stock, c, SED_TABLE.scrubber.wavelength_um, z).restUm * (1 + z), 1]];
-    const mix = display ? preset?.channelMix?.[c]?.filter(t => !t.nebularDeltaOnly) : undefined;
+    const mix = display ? channelMixFor(obs)?.[c]?.filter(t => !t.nebularDeltaOnly) : undefined;
     return mix?.length ? mix.map(t => [bands.get(t.bandId)?.effectiveWavelengthUm ?? um, t.weight]) : [[um, 1]];
   });
 }
@@ -718,9 +717,10 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
       : null;
 
   for (let c = 0; c < 3; c++) {
-    const mixTerms = isDisplay && !stock && preset?.channelMix ? preset.channelMix[c] : null;
+    const mixTerms = isDisplay && !stock ? channelMixFor(obs)?.[c] ?? null : null;
 
-    if (mixTerms && mixTerms.length > 0) {
+    // A channel that no band of a palette has a share in stays black.
+    if (mixTerms && (mixTerms.length > 0 || obs.bandPalette)) {
       let kWeighted = 0;
       let wNorm = 0;
       const tabs = mixTerms.map((term) => {
@@ -928,13 +928,13 @@ export function flowLineRows(obs: ObsState, tap = false): Float32Array<ArrayBuff
   // The display's extra exposure of H-alpha and [N II] (displayLine).
   const extra: Weight = um => um > .654 && um < .659 ? ha * (preset?.halphaBandId === 'hst.acs.f658n' ? .433927 / .0050488 : lineFilterWeight(preset!.halphaBandId!, um, z)) : 0;
   for (let c = 0; c < 3; c++) {
-    const mix = display && !stock ? preset?.channelMix?.[c] : undefined;
-    const own: Weight = mix?.length ? um => mix.reduce((s, t) => s + t.weight * filter(t.bandId, c)(um), 0) :
+    const mix = display && !stock ? channelMixFor(obs)?.[c] : undefined;
+    const own: Weight = mix && (mix.length || obs.bandPalette) ? um => mix.reduce((s, t) => s + t.weight * filter(t.bandId, c)(um), 0) :
       stock ? gridLineWeight(layerBasis(stock, c, SED_TABLE.scrubber.wavelength_um, z).weights) :
       obs.surveyPreset !== 'custom_lambda' ? filter(obs.bandIds[c] ?? '', c) : synthetic(obs.bandWavelengthsUm[c] ?? .55);
     put(0, c, um => own(um) + (ha > 0 && NARROWBAND_DISPLAY[c] ? NARROWBAND_DISPLAY[c]! * extra(um) : 0));
   }
-  if (display && !stock) preset?.channelMix?.forEach((terms, c) => terms.slice(1, 4).forEach((t, i) => put(i + 1, c, um => t.weight * filter(t.bandId, c)(um))));
+  if (display && !stock) channelMixFor(obs)?.forEach((terms, c) => terms.slice(1, 4).forEach((t, i) => put(i + 1, c, um => t.weight * filter(t.bandId, c)(um))));
   return out;
 }
 
@@ -1015,11 +1015,7 @@ const visualDisc = (() => {
 export function displaySupplements(obs: ObsState) {
   const layers: { lut: Float32Array<ArrayBuffer>; wavelengths: number[]; narrow: boolean }[] = [];
   if (obs.presentMode !== 1) return layers;
-  const preset =
-    obs.surveyPreset === 'custom_bands' || obs.surveyPreset === 'custom_lambda'
-      ? undefined
-      : SURVEY_PRESETS[obs.surveyPreset];
-  const mix = preset?.channelMix;
+  const mix = channelMixFor(obs);
   const scale = observedFluxScale(obs.distanceMpc, obs.redshiftZ);
   function layer(terms: (SurveyBandMixTerm | undefined)[], narrow: boolean) {
     const lut = new Float32Array(BAND_LUT_TOTAL_VEC4S * 4);
@@ -1045,7 +1041,7 @@ export function displaySupplements(obs: ObsState) {
     layers.push({ lut, wavelengths, narrow });
   }
   if (mix)
-    for (let i = 1; i < Math.max(...mix.map((channel) => channel.length)); i++)
+    for (let i = 1; i < Math.min(1 + BAND_LAYERS, Math.max(...mix.map((channel) => channel.length))); i++)
       layer(
         mix.map((channel) => channel[i]),
         false,

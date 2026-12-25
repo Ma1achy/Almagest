@@ -8,7 +8,7 @@ import { leakedPhotons, meanFront, shareFronts, type HiiCluster } from '../../sr
 import { hiiScene, regionScore, rowShares } from '../../src/photometric/volume/hii-gpu';
 import { nebularGroupLight } from '../../src/photometric/spectra';
 import { defaultSessionState } from '../../src/session/renderer-session';
-import { VT_HII_ROWS } from '../../src/photometric/volume/layout';
+import { HiiRows, VT_HII_ROWS } from '../../src/photometric/volume/layout';
 import type { GalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { regionSums, type RegionLight, type VtPrimSource } from '../../src/photometric/volume/prims';
 import { vtVoxel } from '../../src/photometric/volume/lattice';
@@ -45,7 +45,7 @@ it('keeps the diffuse layer\'s total: what halos take, the wide layer gives', ()
   // One region in an even layer: its halo integrates to its share.
   let halos = 0;
   scene.regions.forEach(r => {
-    const o = 4 * VT_HII_ROWS * r.row, R = scene.rows[o + 35]!, light = scene.rows[o + 38]!, lit = .925 * 1.3 * Math.min(2.6 * r.radius, 1.2 * r.rMax);
+    const o = 4 * VT_HII_ROWS * r.row, R = scene.rows[o + HiiRows.float('place', 'reach')]!, light = scene.rows[o + HiiRows.float('own', 'halo')]!, lit = .925 * 1.3 * Math.min(2.6 * r.radius, 1.2 * r.rMax);
     let all = 0, kept = 0;
     for (let k = 0; k < 2000; k++) { const d = (k + .5) / 2000 * R, w = light * (1 - (d / R) ** 2) ** 2, x = w / (d * d + lit * lit / 4 + 1); all += w; kept += x / (1 + x / 20) * d * d; }
     halos += leakedPhotons(r.c) * (1 - Math.exp(-R / 1000)) * kept / all;
@@ -122,6 +122,7 @@ it('gives a region the same lines summed from afar as marched from near, so it k
   // The march's own function, over the shares s of the photons left through even gas with the dust field's clumps.
   const code = `@group(0) @binding(0) var<storage, read_write> out: array<vec4f>;
 @group(0) @binding(1) var<storage, read> vt_tables: array<vec4f>;
+${HiiRows.wgsl()}
 ${fn('hii_layers')}
 @compute @workgroup_size(1) fn main() { for (var i = 0u; i < ${regions.length}u; i++) { for (var k = 0u; k < ${S}u; k++) { let s = (f32(k) + 0.5) / ${S}.0;
 ${Z.map(([z], j) => `out[(i * ${S}u + k) * 3u + ${j}u] = hii_layers(i * ${VT_HII_ROWS}u, s, pow(1.0 - s, 0.3333333), ${Math.exp(0.9 * z).toFixed(5)});`).join('\n')} } } }`;
@@ -135,7 +136,7 @@ ${Z.map(([z], j) => `out[(i * ${S}u + k) * 3u + ${j}u] = hii_layers(i * ${VT_HII
   const g = nebularGroupLight(defaultSessionState(640, 480, 'milky_way').obs), red = (l: number[]) => g[0]! * l[0]! + g[4]! * l[1]! + g[8]! * l[2]! + g[3]! * l[3]!;
   const sums = new Map(scene.prims.flat().filter(p => p.sum).map(p => [p.sum!.at, p.sum!.light]));
   regions.forEach((r, i) => {
-    const at = 4 * VT_HII_ROWS * i, own = [rows[at + 28]!, 1, rows[at + 29]!, rows[at + 44]!], near = [0, 0, 0, 0];
+    const at = 4 * VT_HII_ROWS * i, own = [rows[at + HiiRows.float('lines', 'high')]!, 1, rows[at + HiiRows.float('lines', 'low')]!, rows[at + HiiRows.float('rim', 'sulphur')]!], near = [0, 0, 0, 0];
     for (let k = 0; k < S; k++) Z.forEach(([, w], j) => { for (let c = 0; c < 4; c++) near[c]! += w / S * own[c]! * out[4 * (3 * (i * S + k) + j) + c]!; });
     const light = sums.get(r.c.centre)!, far = light.slice(0, 4).map(x => x / light[1]!);
     for (const c of [0, 2]) expect(near[c]! / far[c]!, `region ${r.c.id}, group ${c}`).toBeCloseTo(1, 1);

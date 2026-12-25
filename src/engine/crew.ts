@@ -2,6 +2,8 @@
 import { arraysOf, type Crew, type JobSource } from './jobs';
 
 export interface CrewCall { id: number; source: string; job: string; data: unknown }
+/** Something to know, in place of a call. */
+export interface CrewNews { topic: string; value: unknown }
 export type CrewReply = { id: number; made: object } | { id: number; error: string };
 interface Call { source: string; job: string; data: unknown; estimateMs: number; yes: (made: object) => void; no: (e: Error) => void }
 interface Hand { worker: Worker; calls: Map<number, Call>; timer?: ReturnType<typeof setTimeout> }
@@ -11,7 +13,7 @@ const EACH = 2;
 const LONGEST_MS = 20000;
 
 export function workerCrew(make: () => Worker, hands = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3))): Crew {
-  const all: Hand[] = [];
+  const all: Hand[] = [], news: { topic: string; name: string; value: unknown }[] = [];
   let next = 1;
   const lose = (h: Hand, why: string) => {
     clearTimeout(h.timer); h.worker.terminate();
@@ -37,6 +39,7 @@ export function workerCrew(make: () => Worker, hands = Math.max(1, Math.min(4, (
     };
     h.worker.onerror = e => lose(h, e.message || 'the worker did not start');
     all.push(h);
+    for (const { topic, value } of news) h.worker.postMessage({ topic, value } satisfies CrewNews);
     return h;
   };
   const give = (c: Call) => {
@@ -49,6 +52,12 @@ export function workerCrew(make: () => Worker, hands = Math.max(1, Math.min(4, (
   };
   return {
     size: hands * EACH,
+    know: (topic, name, value) => {
+      if (news.some(n => n.topic === topic && n.name === name)) return;
+      const old = news.filter(n => n.topic === topic); if (old.length > 1) news.splice(news.indexOf(old[0]!), 1);
+      news.push({ topic, name, value });
+      for (const h of all) h.worker.postMessage({ topic, value } satisfies CrewNews);
+    },
     run: (source, job, data, estimateMs) => new Promise((yes, no) => give({ source, job, data, estimateMs, yes, no })),
     stop: () => { for (const h of all.splice(0)) { clearTimeout(h.timer); h.worker.terminate(); } },
   };

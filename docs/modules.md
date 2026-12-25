@@ -12,7 +12,29 @@ Status: 24 December 2026, design, no code changed. It fits `universe-architectur
 - 2.2: `seen_what.y` is part 16 bits, edge 8, own 8. A new plane `seen_form` (rg32uint) holds the normal and uv, each 2 x 16.
 - 2.1: See for the ground stays in the body pass until H7 splits it; until then the join carries the weight.
 - 2.4: every ground shader must multiply its direct light by `view_share`, or nothing that stands on it casts a shadow there.
+- 2.3: `cover` is `{ share, heightM, light }`, owned by `tree`; not by layer yet.
 - Items live in a flat map until the one tree can hold things on a turning ground.
+
+**Where the pieces went (24 December, evening).** For every port that still changes the old big files:
+
+- **The sampler**, `volume/vt-sample.wgsl`, is only a list now. Its text is in `src/shaders/photometric/volume/sample/`: types, system, gas, bricks, halo, cursor, glow, dense, sample, columns, bounds. TypeScript and tests take the joined text from `volume/sample-wgsl.ts` (`SAMPLE_WGSL`), never from the list.
+- **The march**, `dust-volume-march.wgsl`, is only a list too. Its text is in `src/shaders/photometric/march/`: bindings, ray, light, regions, stars, segments, state, whole, tiles, subspans, classify, tail, starlit, dense, prim. Joined text: `volume/march-wgsl.ts` (`MARCH_WGSL`). Moving a change over: find the function's name in the new files; no function was renamed.
+- **From a pixel to its ray** there is one function, `pixel_ray` in `march/ray.wgsl`.
+- **Optional parts** of the march, the sampler and the star map (carried gas, uneven discs) stand at places with names: comment lines `#wraps`, `#place`, `#instead`, listed in `volume/marks.ts`. No part may look for its place by other text. Parts of the body trace (rings, stars, holes, living worlds) do the same through `body/parts.ts`.
+- **Rows of tables** are declared once, in TypeScript (`engine/table.ts`; `HiiRows` in `volume/layout.ts`, the frame's, a galaxy's, the bands' and the eye's rows there too, the gas's in `physics/dust/gas-rows.ts`). Write them by name, read them in shaders by the constants (`HII_MAP`) that `node tools/rows/write.mjs` puts there. A bare row number is refused in review; `tests/unit/shader-rows.test.ts` fails when a block is out of date.
+- **The black-body law** is `radiance` in `body/planck.ts`, no longer in `body/scene.ts`.
+- **Lensing** has one folder, `src/photometric/lens/` with `src/shaders/photometric/lens/`. `physics/lensing` and the hole's path files moved in.
+- **Settings** have no Engine tab: what is for developers is behind F3 (`app/instruments.ts`, `ui/overlay.ts`).
+- **Every new dispatch** goes into `docs/gpu-work.json` with its bound. **Moves are proved** by `node tools/moves/check.mjs`: it compares the finished shaders of two commits.
+- **The volume's host**, `volume/host.ts`, keeps the life of the scene. Its types are in `scene.ts`, building it in `scene-build.ts`, the bind group in `group.ts`, the rows of a frame in `frame-rows.ts`, uploads in `scene-upload.ts`, tree view and counters in `scene-look.ts`, all in `src/photometric/volume/`.
+- Next to be split: `dust-volume.ts` (H5). A port that changes it does well to hand that part over soon.
+
+**When a port is done (24 December).** Not when its tests pass, but when the engine's own picture stands beside the best old one of this project, at the same view, seed, light and time, and holds; for what moves, a clip beside the clip.
+
+- A port may be joined when its code is sound and, switched off, it costs nothing and changes no pixel. It is switched on for visitors only when its verdict is "holds".
+- Each file in `docs/ports` has a line `Reference: name; verdict; missing: ...`. It names the reference by its file name, never by a path on somebody's machine. Verdicts: holds, falls short, not drawn by the engine.
+- Where a picture differs because the physics was mended (no tint, no film trick), the sheet says so. Where the engine once drew something better than now, that is a regression, and it is mended before new content.
+- What is matched are this project's own pictures. Names and designs stay our own.
 
 ## 1. The module shape
 
@@ -87,6 +109,8 @@ A kind writes functions with its own id in front. **Hard rule: a kind binds noth
 | Planetary nebulae | 0 | their maps are among the tiles (`volume/tiles.ts`) |
 | Stored flows | 2 | the index holds whole numbers, so it cannot share with half floats |
 | Dark matter, crafted gas, clouds, clusters | 0 | rows, or a layer of the front maps |
+
+**Texture budget of the body trace.** 12 with all its parts, held by `tests/unit/body-budget.test.ts`; four stay free for the maps of shadows and what comes. A part's small tables go into the shared ones (`body/tables.ts`).
 
 A new kind gets **no texture of its own**: it asks for room among the tiles (3d, rgba16float), adds a layer to the front maps (2d array, rgba16float) or keeps to rows. An atlas that grows is made only for a scene that needs it. What a volume stores ([volumes.md](volumes.md), `K_fill`) goes among the tiles too, so that volumes that overlap can share one loop without a binding each.
 
@@ -166,7 +190,7 @@ fn noise3(cell: vec3i, f: vec3f, seed: u32) -> f32;
 
 | Thing | Fits by | Changed in the interface for it |
 |---|---|---|
-| Spores, Astrophage on a star | Hangs from the star as from a planet: share of the surface, then streams (volume), then single cells (points, mesh). Black shells are matter at 370 K; the 26 µm drive is a line in `bandRows` with a direction, which `Way` gives | `veils`; and the field `medium` holds for a star's gas too, so light push and drag have one source |
+| Spores, plasma life on a star | Hangs from the star as from a planet: share of the surface, then streams (volume), then single cells (points, mesh). Black shells are matter at 370 K; the 26 µm drive is a line in `bandRows` with a direction, which `Way` gives | `veils`; and the field `medium` holds for a star's gas too, so light push and drag have one source |
 | Rock life in thick CO2 | Animals with other substances and a slow gait | The **sound view**: same See stage, sound sources in place of lights, `matter_sound` in place of `matter_light`. Substances therefore also carry density and stiffness. The echo is late by path over speed, worked out from when the pulse left, so nothing is stored |
 | Roads, railways, canals, cities | A network is solved for a large cell; its pieces are items. Cities are blocks along it | `region`; pieces change `land.height` and `land.matter` as operators in every page they touch |
 | Swarm round a star | Level 0 is **the star itself**, dimmer, with warm light added; then a thin shell (volume), then bodies (mesh). Heat given back is Planck light at its own temperature | `veils` gives the share let through **by direction**, and `light_at` asks it like any other blocker. So planets cool and shadows fall without knowing about swarms |
@@ -386,7 +410,7 @@ Only after the engine merges of the checkpoint, and before any port except the p
 
 | Step | Move | Proof |
 |---|---|---|
-| **H1 Named rows** | `volume/layout.ts`, `vt_tables`, regions' rows and band rows are declared once (`RowSpec`, blocks `fixed`, `time`, `band`); offsets and WGSL readers are generated. First, because hand-numbered rows are where merges break silently | Same bytes in the buffers |
+| **H1 Named rows** | `volume/layout.ts`, `vt_tables`, regions' rows and band rows are declared once (`RowSpec`, blocks `fixed`, `time`, `band`); names, offsets and the shader's row constants are generated; shaders read `table[row + NAME].x`, and a reader function comes only where a row is packed. First, because hand-numbered rows are where merges break silently | Same bytes in the buffers |
 | **H2 Pure moves** | `vt-sample.wgsl` (1457 lines) into traverse, bricks, gas maps, prims, columns, bounds; `dust-volume-march.wgsl` (2323) into light cells, segments, classify, dense, tail, regions | Function by function the joined text is unchanged (small script to write); every entry compiles (`tools/compile-wgsl.mjs`) |
 | **H3 Slots** | `volume/host.ts` (660) into slot builder, frame uniforms, pool client. Bands and unit per system. **This is U1, and `scratch/universe-u1` 289c51b0a already gives each galaxy its own slot:** bring that over | Pictures within one 8-bit step |
 | **H4 Glue, first kind** | `compose-wgsl.ts` with nebula as the only plugged kind, through `K_at`, `K_most`, `K_stride`, `K_over`; then remnants, planetary nebulae, crafted gas, jets | Same pictures; compile time and frame time not worse than 5 % |
@@ -394,6 +418,15 @@ Only after the engine merges of the checkpoint, and before any port except the p
 | **H6 Renderer** | `renderer.ts` (3585) into frame, catalogue and stars (kind `stars`), metering, read-back, benchmark. `FrameBindings` goes: a pass holds its own | Same pictures and pass names |
 | **H7 See, matter, light** | Body trace in three; distance formats of 2.2; ground becomes kind `land` | Planet's own tests and pictures |
 | **H8 Sweep** | Old entry points and unused branches out; a test fails if `src/engine` names a kind | - |
+
+**H2 in detail.** It starts when `port-galaxies` has joined. Two commits of moves first, then two small changes:
+
+1. *Named hooks.* Today some optional parts find their place in the march by its exact text: carried gas (`volume/carried-wgsl.ts`, six functions renamed and three lines) and uneven discs (`volume/uneven-gpu.ts`, one line of `stellar-source.wgsl`). Stored flows and light layers have marked places already. Those places become marked lines, as `body/parts.ts` has them for the body trace, and a test fails if a mark is missing or stands twice. Without optional parts the text stays byte for byte the same.
+2. *One function from pixel to ray*, used by every kernel (`ks_ray_geom_basic`, `dv_cell_ray`, `cl_ray_march`), so that rays bent by a mass can reach the gas later.
+
+**Passes that nothing cuts.** The raster, the tile spill and the scene pass each go to the graphics card as one job, however much is in the picture. That is a likely cause of the lost device in a scene of three galaxies, not a proven one; the bench times them first. They are then cut into strips with `between`, as the body trace and the march are. This belongs to the renderer (H6), but does not wait for it if the times show that it is the cause.
+
+Kept as they are for the far sky: `closurePipes().buildPipe`, `cl_build`, `ClosureU`, `DvAcc.at` and the march's bind group layout.
 
 H7 also changes the layer's readers: `renderer.ts`, `frame-graph.ts`, `scene-tiles.wgsl`, `sky-and-lensing/bindings.wgsl`, `telescope-bright.wgsl`, `tile-radiative-raster.wgsl`. It can run beside H2 to H5, **not beside H6**. `dist.wgsl` comes first of all: three lanes wait for it. Check `volume/layers.ts` and `tile-move.wgsl` on `exp/galaxy-pages` before writing it. `spectra.ts` is not split now: `exp/full-spectrum-near` already rebuilds it.
 

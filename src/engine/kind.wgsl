@@ -12,6 +12,48 @@ struct Hit { p: vec3f, n: vec3f, uv: vec2f, part: u32, edge: f32, own: f32 }
 
 fn turned(v: vec3f, q: vec4f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 
+// How a part of a thing lies now (Kind.joints): from its place at rest on the item's axes to where it is. Twins in joints.ts.
+struct Joint { turn: vec4f, at: vec3f, size: f32 }
+struct Posed { p: vec3f, n: vec3f }
+fn joint(it: Head, i: u32) -> Joint {
+  let o = it.joints + 8u * i;
+  return Joint(vec4f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u]), bitcast<f32>(pool[o + 3u])),
+    vec3f(bitcast<f32>(pool[o + 4u]), bitcast<f32>(pool[o + 5u]), bitcast<f32>(pool[o + 6u])), bitcast<f32>(pool[o + 7u]));
+}
+fn jointed(j: Joint, p: vec3f) -> vec3f { return j.at + j.size * turned(p, j.turn); }
+// A place and its normal on a skin over up to four parts, by their shares (sum 1; a share of 0 is not read).
+fn skinned(it: Head, p: vec3f, n: vec3f, parts: vec4u, share: vec4f) -> Posed {
+  var out = Posed(vec3f(0.0), vec3f(0.0));
+  for (var i = 0u; i < 4u; i++) {
+    if (share[i] <= 0.0) { continue; }
+    let j = joint(it, parts[i]);
+    out.p += share[i] * jointed(j, p);
+    out.n += share[i] * turned(n, j.turn);
+  }
+  out.n = normalize(out.n);
+  return out;
+}
+
+// A unit vector in two numbers from -1 to 1, and back; in one word through pack2x16snorm. Twin: packNormal in surface/ball.ts.
+fn folded(n: vec3f) -> vec2f {
+  let q = n / (abs(n.x) + abs(n.y) + abs(n.z));
+  return select(q.xy, (1.0 - abs(q.yx)) * select(vec2f(-1.0), vec2f(1.0), q.xy >= vec2f(0.0)), q.z < 0.0);
+}
+fn unfolded(q: vec2f) -> vec3f {
+  let z = 1.0 - abs(q.x) - abs(q.y);
+  let xy = select(q, (1.0 - abs(q.yx)) * select(vec2f(-1.0), vec2f(1.0), q >= vec2f(0.0)), z < 0.0);
+  return normalize(vec3f(xy, z));
+}
+
+// Size of a thing or a piece, 0 to 1, so that none is seen to come or go: towards the end of the reach it sinks away, each at a distance of its own; and what is
+// put there late grows in, the largest on the screen first. p: its middle, on the view's axes, m; across: its width, m; own: its number, 0 to 1.
+fn arrived(it: Head, p: vec3f, across: f32, reach: f32, own: f32) -> f32 {
+  let far = length(p);
+  let end = reach * (0.6 + 0.4 * own);
+  let wait = 0.6 * (1.0 - clamp(4.0 * across / max(far, 0.01), 0.0, 1.0));
+  return clamp((end - far) / (0.2 * end), 0.0, 1.0) * smoothstep(wait, wait + 0.4, it.there);
+}
+
 // A ball of 20 n x n triangles, unit radius: corner v. Twin and lists: surface/ball.ts.
 const BALL_A = 0.525731112;
 const BALL_B = 0.850650808;

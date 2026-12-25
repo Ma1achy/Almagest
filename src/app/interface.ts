@@ -3,7 +3,7 @@ import { Digicam } from '../ui/digicam';
 import { Glass } from '../ui/glass';
 import { Player } from '../ui/sounds';
 import { gaveUp } from '../ui/say';
-import { Album, readPlace } from '../ui/album';
+import { Album } from '../ui/album';
 import { downloadBlob } from '../ui/download';
 import type { EngineNews } from '../photometric/gpu/context';
 import { onNote } from '../status-banner';
@@ -29,16 +29,21 @@ export function startInterface(script = ''): Interface {
   let store: Storage | undefined;
   try { store = localStorage; } catch { /* not allowed here */ }
   const pick = document.createElement('input');
-  pick.type = 'file'; pick.accept = 'image/png'; pick.hidden = true; pick.ariaLabel = 'Open a picture'; root.append(pick);
+  pick.type = 'file'; pick.accept = 'image/png,application/json,.json'; pick.hidden = true; pick.ariaLabel = 'Open a file'; root.append(pick);
+  // A kept picture that is opened fills the window, under the interface; the scene goes on behind it.
+  const shown = document.createElement('img'); shown.className = 'shown'; shown.alt = ''; shown.draggable = false; shown.hidden = true;
   const digicam: Digicam = new Digicam({
     store,
     sound: id => player.play(id, digicam.settings.audio),
-    copy: async hash => { window.history.replaceState(null, '', hash); try { await navigator.clipboard.writeText(location.href); return true; } catch { return false; } },
+    copy: async hash => { try { window.history.replaceState(null, '', hash); await navigator.clipboard.writeText(location.href); return true; } catch { return false; } },
     download: (blob, name) => downloadBlob(blob, name, blob.type),
     openFile: () => pick.click(),
+    show: file => { shown.hidden = !file; if (shown.src) URL.revokeObjectURL(shown.src); if (file) shown.src = URL.createObjectURL(file); else shown.removeAttribute('src'); },
+    copyPicture: async file => { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]); return true; } catch { return false; } },
+    copyView: async hash => { try { await navigator.clipboard.writeText(location.href.split('#')[0] + hash); return true; } catch { return false; } },
     keepPicture: p => album.keep(p),
-    dropPicture: id => void album.drop(id),
-    lockPointer: () => { if (document.pointerLockElement) document.exitPointerLock(); else void scene.requestPointerLock?.(); },
+    dropPicture: id => { album.drop(id).catch((e: unknown) => { console.error(e); digicam.tell('Not removed from this device', 'amber'); glass.ask(); }); },
+    lockPointer: () => { if (document.pointerLockElement) document.exitPointerLock(); else void Promise.resolve(scene.requestPointerLock?.()).catch(() => digicam.tell('The pointer stays free', 'amber')); },
   });
   // The dark screen of the start lies over the picture and under the interface. A page that reloaded to get its graphics back shows the
   // picture it left instead (gpu/last-picture.ts).
@@ -48,17 +53,20 @@ export function startInterface(script = ''): Interface {
   digicam.out.unveil = softly => { if (softly) root.classList.add('reveal'); else { veil.remove(); root.classList.remove('reveal'); } };
   const files = new Files(), opens = !left && (files.list.length > 0 || !!script);
   if (opens) root.append(veil);
+  root.append(shown);
   const glass = new Glass(root, scene, digicam);
   const take = async (file: File | undefined) => {
     if (!file) return;
-    const place = await readPlace(file);
-    if (place && digicam.engine) digicam.openPicture(place); else digicam.tell(place ? 'Not ready yet' : 'No place in this picture', 'amber');
+    if (/\.json$/i.test(file.name) || file.type === 'application/json') { if (file.size > 2 ** 22 || !digicam.universe?.take(await file.text())) digicam.tell('No universe in this file', 'amber'); glass.ask(); return; }
+    if (digicam.photos) await digicam.photos.drop(file); else digicam.tell('Not ready yet', 'amber');
     glass.ask();
   };
-  pick.onchange = () => { void take(pick.files?.[0]); pick.value = ''; };
+  const open = (file: File | undefined) => { take(file).catch((e: unknown) => { console.error(e); digicam.tell('That picture did not open', 'amber'); glass.ask(); }); };
+  pick.onchange = () => { open(pick.files?.[0]); pick.value = ''; };
+  addEventListener('pagehide', () => digicam.universe?.stamp());
   addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); if (digicam.told?.text !== 'Drop it here') { digicam.wake(); digicam.tell('Drop it here', 'green'); glass.ask(); } } });
-  addEventListener('drop', e => { if (e.dataTransfer?.files.length) { e.preventDefault(); void take(e.dataTransfer.files[0]); } });
-  void album.all().then(list => { digicam.pictures = [...digicam.pictures, ...list]; digicam.touch(); glass.ask(); }, () => {});
+  addEventListener('drop', e => { if (e.dataTransfer?.files.length) { e.preventDefault(); open(e.dataTransfer.files[0]); } });
+  void album.all().then(list => { digicam.pictures = [...digicam.pictures, ...list]; digicam.touch(); glass.ask(); }, (e: unknown) => { console.error(e); digicam.tell('The kept pictures did not open', 'amber', 6000); glass.ask(); });
   addEventListener('almagest:engine', e => {
     const { state, text, act, label, progress } = (e as CustomEvent<EngineNews>).detail;
     if (progress) { if (digicam.hear(progress)) glass.ask(); return; }
