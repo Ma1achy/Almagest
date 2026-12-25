@@ -69,7 +69,8 @@ it('gives a galaxy the same light with or without others beside it: those withou
 });
 
 it('gives rows to the regions that show most from the eye, none missing near it, and lets them come and go as their summed light', () => {
-  const { regions } = pair(), most = 1000;
+  // More regions than seats: the measured generator has them.
+  const { regions } = hiiScene([101, 202].map(seed => ({ ctx: generateProceduralSplats({ ...withGenerator(findScenario('milky_way')!.params, 'measured'), seed }).structureCtx!, kept: 1 })), 0), most = 1000;
   const from = (eye: [number, number, number]) => rowShares(Float64Array.from(regions, r => regionScore(r, r.system ? [30, 0, 0] : eye)), most);
   // Beside the faintest region of the first galaxy it is drawn whole, though by its light it would be the last.
   const faint = regions.filter(r => r.system === 0).reduce((a, r) => r.c.q < a.c.q ? r : a), i = regions.indexOf(faint), c = faint.c.centre;

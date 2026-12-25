@@ -30,6 +30,7 @@ fn dust_shear(r: f32, dr: f32) -> vec2f { return dust_log_spiral_shear(r); }
 // Anchored at the galaxy centre: probe points are galaxy coordinates.
 @group(0) @binding(5) var<storage, read> anchor: array<vec4f>;
 fn dust_anchor(i: u32) -> vec4f { return anchor[i]; }
+fn dust_mid(mid: f32) -> f32 { return mid; }
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return textureSampleLevel(t_dust_tile, s_dust_tile, uvw, lod); }
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) gid: vec3u) {
   let i = gid.x;

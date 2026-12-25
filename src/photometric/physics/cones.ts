@@ -23,10 +23,10 @@ const CONES_XYZ: Mat3 = [[1.9101968, -1.1121239, .2019080], [.3709501, .6290543,
  * Hydrogen gain of the '+ha' set. The eye barely sees 656 nm, so an H II
  * region is a pale lilac to it. Published colour pictures add an H-alpha
  * exposure to the red image; this is that exposure, in the line's own hue.
- * At 5 every nebula is one flat crimson; at 2.5 the blue-green core and the
- * red rim of a hot region stay apart. The eye and the ideal camera use 1.
+ * 5 as in the accepted galaxy pictures of 23 December, whose regions are pink; at
+ * 2.5 they turn lilac and green. The eye and the ideal camera use 1.
  */
-export const HALPHA_GAIN = 2.5;
+export const HALPHA_GAIN = 5;
 
 const lines = Array.from({length: 401}, (_, i) => .38 + .001*i);
 const cones = CONES.map(row => {

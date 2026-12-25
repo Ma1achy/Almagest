@@ -83,6 +83,8 @@ export interface HiiCluster extends Cluster {
   others: Cluster[];
   /** Hydrogen (H per cm^3 x pc^3) of its complex's giant cloud and birth clumps, on the widest region, which draws the cloud. */
   cloudGas?: number;
+  /** Its line light where the maker has set it (generator/accepted/hii-regions.ts); otherwise lineMix works it out. */
+  lines?: LineMix;
   /** Light (1e6 Lsun r) of its association's other stars, drawn elsewhere (star-clusters.ts), which light its gas and dust too. */
   around?: number;
 }
@@ -107,13 +109,16 @@ export { leakedPhotons, regionPhotons } from '../physics/nebular/leaks';
  * less there, as they see only the densest gas. Bounds [A]: 0.01 and 0.3.
  */
 const filling = (rPc: number) => Math.min(0.3, Math.max(0.01, 0.03 * (30 / rPc) ** 2));
+/** high, low, rim: its [O III], [N II] and [S II] over the reference region's. edge: hii_layers of hii-front.wgsl; below 0 the layers of the accepted look. */
+export interface LineMix { high: number; low: number; rim: number; edge: number; mean: number; meanLow: number; log10U: number; n: number; o3: number; n2: number; s2: number; hot: number }
 /**
  * A region's own [O III] and [N II] light over H-alpha, against the reference region behind the band tables (2 Myr, solar
  * metals, log U of 1e50 photons/s in 10 cm^-3). Same photoionisation grid (Byler+2017), read at this region's age, metals
  * and ionisation parameter U = Q / (4 pi R^2 n c): hot young stars close to dense gas are strong in [O III], old wide ones
  * in [N II] and [S II]. He I follows [O III] here [A: same sense and similar range over the grid].
  */
-export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others'>) {
+export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others' | 'lines'>): LineMix {
+  if (c.lines) return c.lines;
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr);
   const n = ionisedDensity(q, R) / Math.sqrt(filling(R)), edgeU = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * 2.998e10)), u = gridLogU(edgeU);
   const at = (log10U: number, ageMyr: number, logZ: number, neCm3 = 100) => {
@@ -182,7 +187,7 @@ const hottest = (massMsun: number, ageMyr: number, c?: Cluster) => {
   return 8;
 };
 /** Mass of the star with this many above it, on average, in a cluster of this mass. */
-const starMass = (massMsun: number, rank: number) => 8 * (massMsun / 100 / rank) ** (1 / 1.35);
+export const starMass = (massMsun: number, rank: number) => 8 * (massMsun / 100 / rank) ** (1 / 1.35);
 /** Ranks of a cluster's stars, most massive first, to be asked for in order: a Poisson process, so a small cluster may have no massive star at all. */
 function ranks(c: Cluster) {
   if (c.drawn === undefined) return (k: number) => k + 0.5;
@@ -221,9 +226,9 @@ export function regionPast(c: HiiCluster): { ageMyr: number; light: number[]; bl
   for (let i = 0; i < n; i++) { const part = times.slice(Math.floor(i * times.length / n), Math.floor((i + 1) * times.length / n)); blasts.push([part.reduce((a, x) => a + x, 0) / part.length, part.length]); }
   return { ageMyr, light, blasts };
 }
-const oldestMass = (ageMyr: number) => 120 * (Math.max(ageMyr, 3) / 3) ** (-1 / 0.75);
+export const oldestMass = (ageMyr: number) => 120 * (Math.max(ageMyr, 3) / 3) ** (-1 / 0.75);
 /** Effective temperature of a hydrogen-burning O star, K: 18 Msun 31.5 kK, 26 35.5, 37 41.5, 58 44.6 (Martins+2005 [recalled]). */
-const starTeff = (m: number) => {
+export const starTeff = (m: number) => {
   const M = [8, 18, 26, 37, 58, 120], T = [21000, 31500, 35500, 41500, 44600, 48000], x = Math.min(120, Math.max(8, m));
   const i = Math.min(4, Math.max(0, M.findIndex(v => v >= x) - 1));
   return T[i]! + (T[i + 1]! - T[i]!) * Math.log(x / M[i]!) / Math.log(M[i + 1]! / M[i]!);
@@ -238,7 +243,7 @@ const o3Edge = (teff: number, log10U: number) => {
   return Math.min(0.95, Math.max(0.03, (E[i]! + (E[i + 1]! - E[i]!) * (x - T[i]!) / (T[i + 1]! - T[i]!)) * 10 ** (-0.45 * (log10U + 2.3))));
 };
 /** Photons above 35.1 eV (O+ to O++) over those above 13.6 eV, of a black body [D]. */
-const hardShare = (teff: number) => {
+export const hardShare = (teff: number) => {
   const n = (eV: number) => { const x = eV / (8.617e-5 * teff); return (x * x + 2 * x + 2) * Math.exp(-x); };
   return n(35.1) / n(13.6);
 };
