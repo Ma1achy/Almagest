@@ -22,7 +22,7 @@ it('shows the first five keys until something is pressed, and never again', () =
   expect(r.draw().zones.filter(z => /^(line|mode)-/.test(z.id))).toHaveLength(1); r.m.act('look'); r.m.act('look'); expect(r.m.settings.first).toBe(false); expect(lit()).toBeLessThan(20); expect(JSON.parse(r.kept.get('almagest.settings')!).first).toBe(false);
 });
 it('lists the films by name, each with a strip of the present view', () => {
-  const r = begun(); r.m.open('devices', { tab: 2 }); const rows = r.m.rows(); expect(rows.length).toBeGreaterThan(5); expect(rows.every(x => x.sign?.kind === 'picture' && x.image)).toBe(true); shot(r, 'films');
+  const r = begun(); r.m.open('devices', { tab: 2 }); const rows = r.m.rows(); expect(rows.length).toBeGreaterThan(5); expect(rows.map(x => x.name)).toContain('Kodak Portra 400'); expect(rows.map(x => x.name).join()).not.toMatch(/estimated|AE-1/); expect(new Set(rows.map(x => x.name)).size).toBe(rows.length); expect(rows.every(x => x.sign?.kind === 'picture' && x.image)).toBe(true); shot(r, 'films');
   const image = { width: 42, height: 15 } as unknown as HTMLCanvasElement; r.engine.previews.film = () => image; r.draw(); expect(r.dots.insets.length).toBeGreaterThan(4); expect(r.dots.insets.every(i => i.image === image)).toBe(true);
   r.m.choose(1); r.m.press('set'); expect(r.engine.film.onFilm(r.session)).toBe(true);
 });

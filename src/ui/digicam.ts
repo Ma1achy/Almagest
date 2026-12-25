@@ -15,6 +15,7 @@ import type { DatePage } from './date-page';
 import type { SearchPage } from './search-page';
 import type { PicturesPage } from './pictures-page';
 import type { MeasurePage } from './measure-page';
+import type { LookPage } from './look-page';
 import type { ChangesPage } from './changes-page';
 import { clean } from './clean';
 import { zip } from './zip';
@@ -27,6 +28,7 @@ import { Wait } from './wait';
 import type { Progress } from '../progress';
 import { buildName } from '../status-banner';
 import type { V3 } from './travel';
+import type { HeldStar } from '../session/star-system';
 
 /** Universes can be made and opened by a visitor: the one switch of that page. Off until the other seeds follow and the page has been judged. */
 export const UNIVERSES: boolean = false;
@@ -102,10 +104,12 @@ export class Digicam {
   /** The list of changes under Edit; it comes with the engine. */ changes: ChangesPage | null = null;
   /** The date, and where one was before (date-page.ts); it comes with the engine. */ dates: DatePage | null = null;
   /** Measures, drawn on the thing (measure-page.ts); it comes with the engine. */ rule: MeasurePage | null = null;
+  /** What is known of the thing in view (look-page.ts). */ facts: LookPage | null = null;
   /** The strip, the way back to a picture, a dropped one (pictures-page.ts); it comes with the engine. */ photos: PicturesPage | null = null;
   /** How much of the picture just taken has come in, by lines. */ freshPart = 1;
   /** Find (search-page.ts); it comes with the engine. */ search: SearchPage | null = null;
   /** Id of the ball chosen in the scene by a click. */ aim: string | null = null;
+  /** A star of the galaxy, chosen likewise. */ star: HeldStar | null = null;
   corners = false;
   mapPick: { id?: string; at?: V3; name: string; distance: number } | null = null;
   pictures: Picture[] = [];
@@ -147,7 +151,7 @@ export class Digicam {
   sign(id: string): string { const b = hintFor(this.profile.all(id), this.hand === 'touch' ? 'keys' : this.hand); return b ? words(b, this.layout, this.family) : ''; }
   private keepHands() { try { this.out.store?.setItem(PLACE, this.profile.file()); } catch { /* for this visit */ } this.touch(); }
   feel(patch: Partial<Feel>) { Object.assign(this.profile.feel, patch); this.profile.version++; this.keepHands(); }
-  attach(engine: Engine) { this.engine = engine; this.dates = engine.datePage(this); this.changes = engine.changesPage(this); this.rule = engine.measurePage(this); this.search = engine.searchPage(this); this.photos = engine.picturesPage(this); if (UNIVERSES) this.universe = engine.universePage(this, this.out.store); this.starting = null; engine.onChange = () => this.touch(); engine.previews.live = () => this.previewed; this.mode = engine.mode; this.touch(); }
+  attach(engine: Engine) { this.engine = engine; this.dates = engine.datePage(this); this.changes = engine.changesPage(this); this.rule = engine.measurePage(this); this.facts = engine.lookPage(this); this.search = engine.searchPage(this); this.photos = engine.picturesPage(this); if (UNIVERSES) this.universe = engine.universePage(this, this.out.store); this.starting = null; engine.onChange = () => this.touch(); engine.previews.live = () => this.previewed; this.mode = engine.mode; this.touch(); }
   /** How far the start is. True when that is seen. */
   hear(p: Progress): boolean { const before = this.wait.bar; this.wait.hear(p); if (!before && !this.wait.bar) return false; this.touch(); return true; }
   /** The page opens: one dark screen with the mark and the bar, and nothing answers yet. */
@@ -218,7 +222,7 @@ export class Digicam {
     else if (this.measure) this.measure = null;
     else if (this.engine?.mapped) { this.engine.closeMap(); this.mapPick = null; }
     else if (this.engine?.trip) this.engine.halt();
-    else if (this.aimed()) this.aim = null;
+    else if (this.aimed()) this.aim = null; else if (this.starred()) this.star = null;
     else if (this.looking) this.looking = false;
     else if (this.awake) { this.rest(); this.sound('back'); return true; }
     else return false;
@@ -321,7 +325,7 @@ export class Digicam {
     if (this.engine?.history.undo()) { this.sound('ok'); this.tell('Undone'); this.clampRow(); } else this.sound('no');
   }
   look() {
-    this.wake(); this.page = null; this.measure = null; this.looking = !this.looking; this.further = false; this.sound(this.looking ? 'ok' : 'back');
+    this.wake(); this.page = null; this.measure = null; this.typing = null; this.star = null; this.ring = false; this.looking = !this.looking; this.further = false; this.sound(this.looking ? 'ok' : 'back');
     if (this.looking) { this.corners = true; this.later('corners', 2000, () => { this.corners = false; }); }
   }
   map() {
@@ -423,7 +427,7 @@ export class Digicam {
   get edits(): Edits {
     const e = this.engine!;
     return {
-      write: (c, v, again) => { const go = () => c.write!(v); if (again || c.transient) go(); else e.history.edit(go); this.deleted = null; e.changed(); this.clampRow(); },
+      write: (c, v, again) => { const go = () => e.holding(c.id, () => c.write!(v)); if (again || c.transient) go(); else e.history.edit(go); this.deleted = null; e.changed(); this.clampRow(); },
       act: c => { if (c.transient) c.action!(); else e.history.edit(c.action!); e.changed(); this.sound('ok'); this.clampRow(); },
       choose: c => this.open('choice', { control: c.id }, true),
       was: c => c.given?.() === false ? undefined : e.was(c),
@@ -670,6 +674,7 @@ export class Digicam {
   typed(text: string) { if (this.typing) { this.typing.text = text.slice(0, 40); this.touch(); } else if (this.page?.id === 'find') { this.page.q = text.slice(0, 60); this.page.row = 0; this.page.top = 0; this.touch(); } }
   /** Enter in a field. */
   enter() {
+    if (this.typing?.id === 'place') { const to = this.found(this.typing.text).find(r => r.spot); this.sound(to ? 'ok' : 'no'); if (to) { this.typing = null; this.looking = false; to.run!(); } this.touch(); return; }
     if (this.typing) {
       const r = this.rows().find(x => x.id === this.typing!.id), ok = r?.type?.(this.typing.text) ?? false;
       this.sound(ok ? 'ok' : 'no'); if (ok) this.typing = null; this.touch();
@@ -712,7 +717,8 @@ export class Digicam {
       return {
         up: ['', this.beyond(p.row, -1) !== null || this.levels() ? () => this.move(-1) : null], down: [p.id === 'when' ? 'Choose' : 'Next', this.beyond(p.row, 1) !== null ? () => this.move(1) : null],
         left: side(-1), right: side(1),
-        set: [r?.run ? r.does ?? 'Do' : r?.type ? this.typing ? 'Set' : 'Type' : '', r && (r.run || r.type) ? () => this.typing ? this.enter() : this.runRow(r) : null],
+        // Before: the galaxy as it was, at a press. The engine cannot hold two of them yet, so it is said and does nothing.
+        set: (p.id === 'edit' || p.id === 'body') && r?.type && r.share !== undefined && !this.typing ? ['Before', null] : [r?.run ? r.does ?? 'Do' : r?.type ? this.typing ? 'Set' : 'Type' : '', r && (r.run || r.type) ? () => this.typing ? this.enter() : this.runRow(r) : null],
       };
     }
     if (!e) return all;
@@ -725,7 +731,8 @@ export class Digicam {
     }
     if (e.trip) return { ...all, set: ['Stop', () => e.halt(), 'detent'] };
     const m = this.mode;
-    if ((m === 'orbit' || m === 'fly') && this.aimed()) { const own = m === 'orbit' ? this.neighbours() : null; return { ...all, ...(own ? { left: ['', own.next && (() => own.next!(-1))] as Duty, right: ['Next', own.next && (() => own.next!(1))] as Duty, up: own.in, down: own.out } : {}), set: ['Go', () => this.goAim(), 'ok'] }; }
+    if (this.looking && e.system && e.onGround) return { ...all, set: this.typing ? ['Go', () => this.enter(), 'ok'] : ['Place', () => { this.typing = { id: 'place', text: e.placeText(true) }; this.sound('open'); this.touch(); }] };
+    if ((m === 'orbit' || m === 'fly') && (this.aimed() || this.starred())) { const own = m === 'orbit' ? this.neighbours() : null; return { ...all, ...(own ? { left: ['', own.next && (() => own.next!(-1))] as Duty, right: ['Next', own.next && (() => own.next!(1))] as Duty, up: own.in, down: own.out } : {}), set: ['Go', () => this.goAim(), 'ok'] }; }
     if (m === 'orbit') {
       const near = this.neighbours(), set: Duty = this.looking && e.further().length ? [this.further ? 'Less' : 'More', () => { this.further = !this.further; }, 'detent'] : [this.looking ? 'Close' : 'Look', () => this.look()];
       return { left: ['', near.next && (() => near.next!(-1))], right: ['Next', near.next && (() => near.next!(1))], up: near.in, down: near.out, set };
@@ -797,18 +804,25 @@ export class Digicam {
   }
   /** Chooses the ball under the pointer; once more goes there. A click beside all of them lets it go. */
   private aimAt(at: [number, number]): boolean {
-    const e = this.engine; if (!e?.system || e.trip || this.mode === 'walk') return false;
+    const e = this.engine; if (!e || e.trip || this.mode === 'walk') return false;
+    if (!e.system) {
+      const s = e.starAt(...at), same = s && this.star?.word === s.word; if (!s && !this.star) return false;
+      if (same) this.goAim(); else { this.star = s; this.sound(s ? 'move' : 'back'); this.stirred(); this.touch(); }
+      return true;
+    }
     const reach = (id: string) => Math.max(16, e.size(id) * e.session.camera.height), off = (p: [number, number]) => Math.hypot(p[0] - at[0], p[1] - at[1]);
     const t = e.targets().filter(x => x.at && off(x.at) < reach(x.id)).sort((a, b) => off(a.at!) / reach(a.id) - off(b.at!) / reach(b.id))[0];
     if (!t) { if (!this.aim) return false; this.aim = null; this.sound('back'); this.touch(); return true; }
     if (this.aim === t.id) this.goAim(); else { this.aim = t.id; this.sound('move'); this.stirred(); this.touch(); }
     return true;
   }
-  goAim() { const t = this.aimed(); this.aim = null; if (t) this.goTo(t.id, t.name); }
+  goAim() { const s = this.starred(); if (s) { const { name } = this.engine!.starInfo(s); this.star = null; this.sound('ok'); this.engine!.goStar(s); this.tell(name); return; } const t = this.aimed(); this.aim = null; if (t) this.goTo(t.id, t.name); }
   /** The chosen ball while it is in the picture and nothing lies over the scene. */
   aimed() { const e = this.engine; return this.aim && e?.system && !e.trip && !this.page && !this.measure && !e.mapped && this.mode !== 'walk' ? e.targets().find(t => t.id === this.aim && t.at) ?? null : null; }
+  /** The chosen star, while one is in its galaxy and nothing lies over the scene. */
+  starred() { const e = this.engine; return this.star && e && !e.system && !e.trip && !this.page && !this.measure && !e.mapped ? this.star : null; }
   /** Digits go into the number that is lit. */
-  digit(d: string): boolean { const r = this.page && this.rows()[this.page.row]; if (!r?.type || this.typing) return false; this.typing = { id: r.id, text: d }; this.stirred(); this.touch(); return true; }
+  digit(d: string): boolean { const r = this.page && this.rows()[this.page.row]; if (!r?.type) return false; this.typing = this.typing ? { ...this.typing, text: (this.typing.text + d).slice(0, 40) } : { id: r.id, text: d }; this.stirred(); this.touch(); return true; }
   /** The question put to a controller that has its own order. */
   get question() { return this.learn?.question; }
 

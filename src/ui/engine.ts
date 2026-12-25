@@ -14,7 +14,7 @@ import { ALL_SCENARIOS, type GalaxyScenarioSpec } from '../photometric/presets';
 import { generateSurpriseGalaxy } from '../photometric/surprise';
 import { NO_FLY_INPUT, type RendererSession } from '../session/renderer-session';
 import { readSystem, type HeldStar, type SavedSystem } from '../session/star-system';
-import { bodyOf, luminosity, periodOf, stars, SUN_KG, type StarSystem } from '../universe/systems/record';
+import { bodyOf, luminosity, periodOf, stars, SUN_KG, type Body, type StarSystem } from '../universe/systems/record';
 import { values, type Value as BodyValue } from '../universe/systems/edit';
 import { fromUnixMs, moment, seconds, steps, toUnixMs, ZERO_UNIX_MS } from '../universe/clock';
 import { missingLight } from '../session/missing-light';
@@ -29,13 +29,18 @@ import { toSaved, type PlaceRecord } from '../names/place';
 import { Namer } from '../names/name';
 import { isAddress, type GalaxyAt, type Where } from '../names/where';
 import { addressOf } from '../session/universe';
-import type { Look } from '../search/find';
+import { starKind, type Look } from '../search/find';
+import { numberOf } from '../names/number';
 import type { Address } from '../universe/interface';
 import type { Sign } from './rows';
 import { ChangesPage } from './changes-page';
 import { MeasurePage } from './measure-page';
+import { LookPage } from './look-page';
 import { makeSystem } from '../universe/systems/make';
-import { gasAndBirths, galaxyInput, stellarBudget } from '../photometric/physics/galaxy-model';
+import { wet } from '../photometric/body/living/record';
+import { level } from '../photometric/body/living/globe';
+import { livingPlanet } from '../photometric/body/system';
+import { gasAndBirths, galaxyInput, lightOfMass, stellarBudget } from '../photometric/physics/galaxy-model';
 import { GalaxyPotential } from '../photometric/physics/potential';
 import { SCENE_RD } from '../photometric/physics/units';
 import type { ProceduralGalaxyParams } from '../photometric/types';
@@ -61,17 +66,21 @@ const EYES = 1.7, PACE = 1.4, RUN = 6;
 /** World seconds a second, while time runs in a star system. */
 export const RATES = [1, 60, 600, 3600, 21600, 86400] as const;
 
-export interface Target { id: string; name: string; kind: string; /** m */ distance: number; /** Dots of the camera's picture, or null out of sight. */ at: [number, number] | null }
+export interface Target { id: string; name: string; kind: string; /** A star, or a hole in its place. */ sun: boolean; /** m */ distance: number; /** Dots of the camera's picture, or null out of sight. */ at: [number, number] | null }
 export interface Taken { file: Blob; view: SavedView; eye: V3 }
 export interface SavedView { hash: string; /** Seed of its universe, where that is not the usual one. */ universe?: number; system?: string | SavedSystem; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; /** Id of the ball turned about. */ about?: string; name: string; when: number }
 export interface Time { kind: 'none' | 'system' | 'merger'; text: string; playing: boolean; rate: string }
 
 const NAMES: Record<string, string> = { 'sun a': 'Sun A', 'sun b': 'Sun B', world: 'World', moon: 'Moon' };
 const KINDS: Record<string, string> = { rock: 'Rocky world', cloud: 'Cloudy world', sea: 'World with a sea', ice: 'Icy world', neptune: 'Ice giant', giant: 'Gas giant', soot: 'Dark world' };
-const kindOf = (s: Sphere, own?: StarSystem | null) => { const b = own && bodyOf(own, s.id); return b ? b.fed ? 'Black hole' : b.kind === 'star' ? 'Star' : b.kind === 'comet' ? 'Comet' : b.kind === 'moon' ? 'Moon' : KINDS[b.make]! : plainKind(s); };
+const kindOf = (s: Sphere, own?: StarSystem | null) => { const b = own && bodyOf(own, s.id); return b ? b.fed ? 'Black hole' : b.kind === 'star' ? starWords(b) : b.kind === 'comet' ? 'Comet' : b.kind === 'moon' ? 'Moon' : KINDS[b.make]! : plainKind(s); };
+const airOf = (pa: number) => pa > 0 ? 'Air ' + (pa >= 100 ? say.value(pa / 1e5) + ' bar' : say.value(pa) + ' Pa') : 'No air';
+const suns = (kg: number) => { const m = kg / SUN_KG; return m >= 1e9 ? say.value(m / 1e9) + ' billion suns' : m >= 1e6 ? say.value(m / 1e6) + ' million suns' : say.value(m) + (m === 1 ? ' sun' : ' suns'); };
+/** A star by its surface and size (search/find.ts), in one or two words. */
+const starWords = (b: Pick<Body, 'temperature' | 'radius'>) => ({ 'red dwarf': 'Red dwarf', 'sunlike star': 'Yellow star', 'white star': 'White star', 'blue star': 'Blue star', 'giant star': 'Giant star' })[starKind(b)];
 const plainKind = (s: Sphere) => s.albedo === undefined ? 'Star' : s.id === 'moon' ? 'Moon' : 'Rocky world';
 /** A scene's own words, without the test bench's brackets. */
-export const sceneName = (s: GalaxyScenarioSpec) => s.label.replace(/^[^·]+· /, '').replace(/\s*\([^()]*\)/g, '').trim() || s.label;
+export const sceneName = (s: GalaxyScenarioSpec) => s.label.replace(/ · [a-z].*$/, '').replace(/^[^·]+· /, '').replace(/\s*\([^()]*\)/g, '').trim() || s.label;
 
 interface Trip { way: Flight; u: number; frame: Frame; name: string; speed: number; end?: () => void }
 
@@ -219,34 +228,52 @@ export class Engine {
   }
   facts(): string[] {
     const n = this.nearest(), p = this.session.params, out = [this.kind()];
-    if (n && this.name() === this.called(n.id)) { out.push(say.length(this.over(n).height) + (n.albedo === undefined ? ' away' : ' up')); return out; }
+    if (n && this.name() === this.called(n.id)) {
+      if (out[0] === this.name()) out.pop();
+      const b = this.record && bodyOf(this.record, n.id), o = this.over(n);
+      if (this.onGround) return [...out, ...(n.gravity ? [say.value(n.gravity / 9.80665) + ' g'] : []), ...(b ? [airOf(b.air)] : []), this.placeText(), say.length(o.height)];
+      out.push(b?.fed ? suns(b.mass) : say.length(2 * n.radiusM)); return out;
+    }
     if (p.arms >= .5 && !p.mergerActive && p.subjectMode === undefined && this.kind().includes('piral')) out[0] += `, ${Math.round(p.arms)} arms`;
     out.push(say.length(this.distance()) + ' away');
-    if (this.kind() !== 'Star system') out.unshift('Seed ' + p.seed);
+    if (this.kind() !== 'Star system') out.unshift(this.number() ?? 'Seed ' + p.seed);
     return out;
+  }
+  /** On the ground of a world, or low over it. */
+  get onGround() { return this.walking || (this.near()?.height ?? Infinity) < 2e4; }
+  /** Where on the ground, as one can type it: 12.41° N 63.07° E. */
+  placeText(typed = false): string { const n = this.nearest(); if (!n) return ''; const { lat, lon, height } = this.over(n), one = (v: number, p: string, m: string) => Math.abs(v).toFixed(2) + (typed ? ' ' : '° ') + (v < 0 ? m : p); return one(lat, 'N', 'S') + ' ' + one(lon, 'E', 'W') + (typed ? ' ' + (height < 10 ? height.toFixed(1) : Math.round(height)) + ' m' : ''); }
+  /** The number of the galaxy one is in, where the catalogue has it. */
+  number(): string | null { return numberOf({ galaxy: this.galaxy() }); }
+  /** What a star of the galaxy is, before one goes there: its name, its kind, how many planets. The system is made for it, and kept while it is asked for. */
+  private asked: { key: string; star: { name: string; kind: string; planets: number } } = { key: '', star: { name: '', kind: '', planets: 0 } };
+  starInfo(s: HeldStar) {
+    const spec = this.host.ofStar(s), key = this.universe + '/' + spec.seed; if (this.asked.key !== key) { const made = makeSystem(spec), main = stars(made).reduce((a, b) => luminosity(b) > luminosity(a) ? b : a), g = this.galaxy(); this.asked = { key, star: { name: new Namer(null, this.universe).starWord(g, spec), kind: starWords(main), planets: made.bodies.filter(b => b.kind === 'planet').length } }; }
+    return this.asked.star;
   }
   /** What else is known of it: only what its record or its values hold. */
   further(): string[] {
     const n = this.nearest(), r = this.record, p = this.session.params, out: string[] = [], years = (gyr: number) => gyr >= 1 ? say.value(gyr) + ' billion years' : say.value(gyr * 1000) + ' million years';
     if (n && this.name() === this.called(n.id)) {
       const b = r && bodyOf(r, n.id);
-      out.push(say.length(2 * n.radiusM) + ' across');
+      if (b?.fed) return [...out, 'Spin 0', say.value(b.fed.eddington * 1.257e31 * (b.mass / SUN_KG) / (.0572 * 299792458 ** 2) * 31557600 / SUN_KG) + ' suns a year'];
       if (n.gravity && n.albedo !== undefined) out.push(say.value(n.gravity / 9.80665) + ' g');
       if (n.albedo === undefined && n.temperatureK) out.push(say.heat(n.temperatureK));
       if (!b || !r) return out;
-      if (b.kind === 'star') out.push(say.value(b.mass / SUN_KG) + ' suns');
+      if (b.kind === 'star') { out.unshift(suns(b.mass)); if (b.day) out.push('Spin ' + say.duration(b.day)); }
       else {
-        if (b.warmth > 0) out.push(Math.round(b.warmth - 273.15) + ' °C');
-        out.push(b.air > 0 ? 'Air ' + (b.air >= 100 ? say.value(b.air / 1e5) + ' bar' : say.value(b.air) + ' Pa') : 'No air');
+        if (b.warmth > 0) out.push(say.heat(b.warmth));
+        out.push(airOf(b.air));
         if (b.day) out.push('Day ' + say.duration(b.day));
         const year = periodOf(r, b.id); if (Number.isFinite(year)) out.push((b.kind === 'moon' ? 'Round in ' : 'Year ') + say.duration(year));
       }
       if (r.spec.age > 0) out.push(years(r.spec.age));
+      if (b.kind === 'star') { const c = r.bodies.filter(x => x.kind === 'planet').length; if (c) out.push(c + (c > 1 ? ' planets' : ' planet')); }
     } else if (this.system && r) {
       const count = (k: string, one: string, more: string) => { const c = r.bodies.filter(b => b.kind === k).length; if (c) out.push(c + ' ' + (c > 1 ? more : one)); };
       count('star', 'star', 'stars'); count('planet', 'planet', 'planets'); count('moon', 'moon', 'moons');
       if (r.spec.age > 0) out.push(years(r.spec.age));
-    } else if (!this.system && p.gasFraction !== undefined) out.push('Gas ' + say.value(p.gasFraction * 100) + ' %');
+    } else if (!this.system && !p.mergerActive && p.subjectMode === undefined && p.intrinsicLum1e6LsunR > 0) { const g = gasAndBirths(p); out.push(suns(stellarBudget(p).stellarMass * SUN_KG), 'Gas ' + Math.round(g.gas * 100) + ' %', say.value(g.births) + ' new suns a year'); }
     return out;
   }
   /** m/s. */
@@ -302,7 +329,7 @@ export class Engine {
     const eye = this.here(s.frame).offset as V3, c = this.session.camera;
     return (this.host?.balls() ?? s.spheres).map(b => {
       const p = this.project(b.position);
-      return { id: b.id, name: this.called(b.id), kind: kindOf(b, this.record), distance: Math.max(0, len(add(eye, b.position, -1)) - b.radiusM), at: p && p[0] >= 0 && p[1] >= 0 && p[0] < c.width && p[1] < c.height ? [p[0], p[1]] as [number, number] : null };
+      return { id: b.id, name: this.called(b.id), kind: kindOf(b, this.record), sun: b.albedo === undefined, distance: Math.max(0, len(add(eye, b.position, -1)) - b.radiusM), at: p && p[0] >= 0 && p[1] >= 0 && p[0] < c.width && p[1] < c.height ? [p[0], p[1]] as [number, number] : null };
     }).sort((a, b) => a.distance - b.distance);
   }
 
@@ -376,15 +403,27 @@ export class Engine {
   }
   seeds() { const n = this.session.params.seed; return [1, 2, 3, 4, 5].map(i => (Math.imul(n + i * 7919, 1664525) >>> 0) % 99999 + 1); }
   /** The value a changed one had. */
-  was(c: Control): Value | undefined { return c.scope === 'params' ? this.base.get(c.id) : undefined; }
+  was(c: Control): Value | undefined { return c.scope === 'params' && !(c.id === 'intrinsicLum1e6LsunR' && this.lightFollows()) ? this.base.get(c.id) : undefined; }
   /** What follows from a galaxy's values, as it was loaded and as it is: mass of its stars and what is born, Suns and Suns a year. */
   follows() {
-    const now = this.session.params, was = { ...now } as unknown as Record<string, unknown>; for (const x of this.changes()) was[x.control.id] = x.control.id === 'gasFraction' && !this.gasGiven ? undefined : x.was;
-    const of = (p: ProceduralGalaxyParams) => ({ mass: stellarBudget(p).stellarMass, births: gasAndBirths(p).births }); return { was: of(was as unknown as ProceduralGalaxyParams), now: of(now) };
+    const now = this.session.params, was = this.loaded();
+    const of = (p: ProceduralGalaxyParams) => ({ mass: stellarBudget(p).stellarMass, births: gasAndBirths(p).births }); return { was: of(was), now: of(now) };
   }
   private gasGiven = false;
+  /** Changes a galaxy with the mass of its stars held: more gas or a smaller bulge makes the same mass shine brighter, not weigh less. */
+  holding(id: string, work: () => void) {
+    const p = this.session.params, light = 'intrinsicLum1e6LsunR'; if (this.system || id === light || p.ages || !(p.intrinsicLum1e6LsunR > 0) || !['bulge', 'gasFraction', 'knots', 'quenchRadius', 'seed'].includes(id)) { work(); return; }
+    const mass = stellarBudget(p).stellarMass, before = p.intrinsicLum1e6LsunR; work();
+    const now = lightOfMass(p, mass).light / 1e6, first = Number(this.base.get(light)); if (now > 0) p.intrinsicLum1e6LsunR = Math.abs(now / first - 1) < 1e-6 ? first : Math.abs(now / before - 1) < 1e-6 ? before : now;
+  }
+  /** The light of the stars as it was loaded. */
+  light0() { const v = this.base.get('intrinsicLum1e6LsunR'); if (typeof v === 'number') this.session.params.intrinsicLum1e6LsunR = v; }
+  /** Is the light of the stars another only because of what was changed beside it? */
+  private lightFollows() { const p = this.session.params, first = this.loaded(); return Math.abs(stellarBudget(p).stellarMass / stellarBudget(first).stellarMass - 1) < 1e-4; }
+  /** The values as they were loaded. */
+  private loaded(): ProceduralGalaxyParams { const p = { ...this.session.params } as unknown as Record<string, unknown>; for (const [k, v] of this.base) if (k in p) p[k] = k === 'gasFraction' && !this.gasGiven ? undefined : v; return p as unknown as ProceduralGalaxyParams; }
   changes(): { control: Control; was: Value; is: Value }[] {
-    return this.controls.filter(c => c.scope === 'params' && c.read && this.base.has(c.id) && c.given?.() !== false).map(c => ({ control: c, was: this.base.get(c.id)!, is: c.read!() })).filter(x => x.was !== x.is);
+    return this.controls.filter(c => c.scope === 'params' && c.read && this.base.has(c.id) && c.given?.() !== false).map(c => ({ control: c, was: this.base.get(c.id)!, is: c.read!() })).filter(x => x.was !== x.is && !(x.control.id === 'intrinsicLum1e6LsunR' && this.lightFollows()));
   }
 
   // ---------------------------------------------------------------- moving
@@ -498,6 +537,15 @@ export class Engine {
   private first: { of: SavedSystem | null; made: StarSystem | null } = { of: null, made: null };
   get unedited(): StarSystem | null { const s = this.host?.saved ?? null; if (!s) return null; if (!this.first.made || this.first.of?.seed !== s.seed || this.first.of.mass !== s.mass || this.first.of.light !== s.light) this.first = { of: s, made: makeSystem(s) }; return this.first.made; }
   /** Warmth in the shade of air, K, and length of the year, days, as the seed has them and as they are. */
+  /** Share of a world's surface under open sea and under ice, as the living planet has them (living/record.ts, globe.ts). Null where there never was a sea. */
+  waters(id: string) {
+    const of = (s: StarSystem | null) => {
+      const b = s && bodyOf(s, id); if (!s || !b || b.make !== 'sea') return null;
+      const p = livingPlanet(s, b); if (p.warmth <= 235) return { seas: 0, ice: 1 }; if (!wet(p)) return { seas: 0, ice: 0 };
+      // By warmth at sea level, from the pole to the equator in belts of equal area: ground and sea freeze as they are drawn.
+      let cold = 0; for (let i = 0; i < 200; i++) { const T = level(p, (i + .5) / 200); cold += Math.min(1, Math.max(0, (271 - T) / 7)); } const ice = cold / 200; return { seas: p.water * (1 - ice), ice };
+    }, was = of(this.unedited), now = of(this.record); return was && now ? { was, now } : null;
+  }
   followsOf(id: string) { const of = (s: StarSystem | null) => { const b = s && bodyOf(s, id); return s && b?.orbit ? { warmth: b.warmth, year: periodOf(s, id) / 86400 } : null; }, was = of(this.unedited), now = of(this.record); return was && now ? { was, now } : null; }
   /** Where water would neither freeze nor boil on this planet: the inner and the outer edge, and its way round, as places. */
   mild(id: string): { way: V3[]; edges: V3[][] } | null {
@@ -840,6 +888,7 @@ export class Engine {
   datePage(m: Digicam) { return new DatePage(m); }
   /** Draws the map (chart.ts). */ readonly chart = chart;
   measurePage(m: Digicam) { return new MeasurePage(m); }
+  lookPage(m: Digicam) { return new LookPage(m); }
   changesPage(m: Digicam) { return new ChangesPage(m); }
   universePage(m: Digicam, store?: Pick<Storage, 'getItem' | 'setItem'>) { this.shelf = new Universes(store); return new UniversePage(m); }
   /** Seed of the universe one is in. */
