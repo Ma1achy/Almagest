@@ -25,7 +25,10 @@ const SOIL_SANDSTONE = 1u;
 const SOIL_STAINED = 3u;
 const SOIL_LEAVES = 6u;
 const SOIL_SNOW = 7u;
-const LIFE_STEPS = 24u;
+const LIFE_STEPS = 30u;
+// Of those, for an eye low in the air, so many go evenly over the first km: shafts of light and the shadow of mountains in the haze are no longer than a valley.
+const NEAR_STEPS = 18u;
+const NEAR_KM = 12.0;
 const LIFE_SUNS = 4u;
 const PI_L = 3.14159265;
 
@@ -37,6 +40,35 @@ fn high_x(h: f32) -> f32 { return sqrt(max(h, 0.0) / living.veil.w); }
 fn weather(p: vec3f, layer: i32) -> vec4f { return textureSampleLevel(t_weather, smooth_wrap, vec2f(atan2(p.y, p.x) / (2.0 * PI_L) + 0.5, 0.5 + 0.5 * p.z), layer, 0.0); }
 
 // #import ./shade.wgsl
+
+// Still the same for one pixel, even over neighbours: where in its step the shadow is asked for, so that coarse steps leave grain and no rings.
+var<private> air_own: f32 = 0.5;
+fn air_grain(id: vec2u) -> f32 { return fract(52.9829189 * fract(0.06711056 * f32(id.x) + 0.00583715 * f32(id.y))); }
+// Does land stand between a place in the air (from the ball's centre, view axes, km) and a low sun? 1: no. A few looks along the way, each on ground averaged as widely as they lie apart.
+const LAND_LOOKS = 4u;
+const LAND_LOOK_KM = 9.0;
+fn land_clear(b: Ball, p: vec3f, l: vec3f) -> f32 {
+  if (b.land < 0.5) { return 1.0; }
+  let r = length(p);
+  let up = dot(p, l) / r;
+  let over = lands.bodies[ground].top - (r - b.radius);
+  if (over <= 0.0 || up > 0.5) { return 1.0; }
+  let reach = min(over / max(up, 0.02), LAND_LOOK_KM);
+  var open = 1.0;
+  for (var i = 0u; i < LAND_LOOKS; i++) {
+    let x = (f32(i) + 0.4 + 0.6 * air_own) / f32(LAND_LOOKS);
+    let s = reach * x * sqrt(x);
+    let q = p + l * s;
+    let far = length(q);
+    let off = life_ground(q / far) - lands.bodies[ground].under;
+    let wide = reach * 0.3 * sqrt(x);
+    let stands = land_h(off, land_level(wide, face_spot(off).front)) - (far - b.radius);
+    // Its edge is as soft as the sun is wide, and as the look is coarse.
+    open = min(open, smoothstep(0.02 * s + 0.01, -0.02 * s - 0.01, stands));
+    if (open <= 0.0) { return 0.0; }
+  }
+  return open;
+}
 
 // As air_on (air.wgsl), with what the gases take and send out by their own warmth, so that it holds in every band, and the shadow of clouds in the haze.
 fn life_air(b: Ball, eye: vec3f, d: vec3f, start: f32, end: f32, steps: u32) -> Haze {
@@ -51,12 +83,19 @@ fn life_air(b: Ball, eye: vec3f, d: vec3f, start: f32, end: f32, steps: u32) -> 
   let t1 = min(end, -along + sqrt(half2));
   if (t1 <= t0) { return o; }
   let inside = length(eye) < top;
+  let low = steps == LIFE_STEPS && length(eye) - b.radius < 3.0;
+  let near = select(t0, min(t0 + NEAR_KM, t1), low);
   var before = t0;
   for (var i = 0u; i < steps; i++) {
     let x = f32(i + 1u) / f32(steps);
-    let t = mix(t0, t1, select(x, x * x, inside));
+    var t = mix(t0, t1, select(x, x * x, inside));
+    let close = low && i < NEAR_STEPS;
+    if (close) { t = mix(t0, near, f32(i + 1u) / f32(NEAR_STEPS)); }
+    else if (low) { let y = f32(i + 1u - NEAR_STEPS) / f32(steps - NEAR_STEPS); t = mix(near, t1, y * y); }
     let dt = t - before;
+    if (dt <= 0.0) { continue; }
     let p = side + d * (along + 0.5 * (t + before));
+    let asked = side + d * (along + mix(before, t, air_own));
     before = t;
     let r = length(p);
     let h = r - b.radius;
@@ -72,7 +111,9 @@ fn life_air(b: Ball, eye: vec3f, d: vec3f, start: f32, end: f32, steps: u32) -> 
       if (up < -0.4) { continue; }
       let l = light_at(BodyPoint(b.id, n, edge, h), k);
       let mu = dot(d, l.dir);
-      source += l.light * shade_pass(p, l.dir, k) * air_beam(h, dot(n, l.dir), b.radius) * (g * 0.0596831 * (1.0 + mu * mu) + m * air.scatter.rgb * air_phase(mu));
+      var lit = shade_pass(select(p, asked, close), l.dir, k);
+      if (close && k == 0u && lit > 0.003) { lit *= land_clear(b, asked, l.dir); }
+      source += l.light * lit * air_beam(h, dot(n, l.dir), b.radius) * (g * 0.0596831 * (1.0 + mu * mu) + m * air.scatter.rgb * air_phase(mu));
       source += l.whole * air_later(h, up) * (g + m * (air.scatter.rgb + air.taken.rgb - air.dust.rgb));
     }
     let soft = g + m * air.taken.rgb + own;
@@ -138,7 +179,7 @@ fn mirrored_word() -> u32 {
   let n = mirrored.way / (abs(mirrored.way.x) + abs(mirrored.way.y) + abs(mirrored.way.z));
   let q = select(n.xy, (1.0 - abs(n.yx)) * select(vec2f(-1.0), vec2f(1.0), n.xy >= vec2f(0.0)), n.z < 0.0);
   let i = vec2u(clamp(q * 0.5 + 0.5, vec2f(0.0), vec2f(1.0)) * 4095.0 + 0.5);
-  return i.x | i.y << 12u | s << 24u;
+  return i.x | (i.y << 12u) | (s << 24u);
 }
 // Light a water surface sends to the eye. up: unit, view axes; n: its mean normal here; rough: spread of the slopes not drawn (both ways together);
 // deep: m of water; bed: share of light the ground under it sends back; warm: K; near: how much air the mirrored sky needs (0: a table will do).
@@ -203,6 +244,23 @@ fn land_wet(off: vec3f, level: f32) -> vec2f {
   return o;
 }
 
+// Smooth noise over the ground, about -1 to 1: where a skin of water gathers.
+fn wet_hash(p: vec2i, s: i32) -> f32 { var h = u32(p.x) * 374761393u + u32(p.y) * 668265263u + u32(s) * 1274126177u; h = (h ^ (h >> 13u)) * 1274126177u; return f32((h ^ (h >> 16u)) & 0xffffu) / 32767.5 - 1.0; }
+fn wet_noise(p: vec2f, s: i32) -> f32 { let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); let a = vec2i(i); return mix(mix(wet_hash(a, s), wet_hash(a + vec2i(1, 0), s), u.x), mix(wet_hash(a + vec2i(0, 1), s), wet_hash(a + vec2i(1, 1), s), u.x), u.y); }
+// Water on soaked soil (photo-real/src/draw.rs, after rain): x how whole its skin is, thickest on what lies level; y the share that stands in shallow pools.
+fn wet_skin(off: vec3f, soaked: f32, up: f32, far: f32) -> vec2f {
+  let film = smoothstep(0.12, 0.33, soaked);
+  if (film <= 0.0) { return vec2f(0.0); }
+  let level = smoothstep(0.965, 0.99, up);
+  // Metres along the cube's face; pools are some 2 m wide: past where a pixel shows one, their mean share.
+  let f = face_spot(off);
+  let q = f.uv * 1e3 * lands.bodies[ground].radius;
+  let seen = smoothstep(1.5, 0.4, 1e3 * far * lands.bodies[ground].pixel);
+  let hold = 0.5 + 0.55 * wet_noise(q * 0.55, 951) + 0.25 * wet_noise(q * 2.1, 952);
+  let pool = film * level * mix(0.3, smoothstep(0.55, 0.75, hold), seen);
+  return vec2f(film * max(0.45 + 0.55 * smoothstep(0.2, 0.9, up), pool), pool);
+}
+
 fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
   let p = to_ground(hit.at);
   let lie = land_lie(hit.off, hit.level);
@@ -225,12 +283,29 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
   var glow = vec3f(0.0);
   for (var i = 0u; i < 8u; i++) { if (lie.soils[i] > 0.0) { glow += lie.soils[i] * glow_at(i, level_heat(place, i) - cool).rgb; } }
   var o = sent * on / PI_L + glow;
-  let share = clamp(2.0 * state.y, 0.0, 1.0);
+  let skin = wet_skin(hit.off, state.x * soil, dot(n, p), hit.far);
+  if (skin.x > 0.01) {
+    // A thin mirror on each grain: the sun on the slopes that face half way, as wide as the slopes that no pixel parts, and the sky's light by the same share.
+    let v = max(-dot(n_view, d), 0.02);
+    let a = 0.16 * (1.0 - skin.y) + 0.012 + 0.5 * spread;
+    for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) {
+      let nl = dot(n_view, f.ways[k]);
+      if (nl <= 0.0) { continue; }
+      let half_ = normalize(f.ways[k] - d);
+      let nh = max(dot(n_view, half_), 0.0);
+      let z = nh * nh * (a * a - 1.0) + 1.0;
+      o += f.beams[k] * skin.x * fresnel_(dot(half_, f.ways[k]), 1.333) * a * a / (PI_L * z * z) * 0.25 / ((max(nl, 0.05) * 0.9 + 0.1) * (v * 0.9 + 0.1)) * nl;
+    }
+    let mirror = skin.x * fresnel_(v, 1.333);
+    o = o * (1.0 - mirror) + mirror * f.sky / PI_L;
+  }
+  let stands = clamp(2.0 * state.y, 0.0, 1.0);
+  let share = max(stands, skin.y);
   if (share > 0.004) {
     let q = max(2.0 * state.y - 1.0, 0.0);
     let cold = level_heat(place, SOIL_STAINED) - cool;
     let ice = smoothstep(living.murk.w - 2.0, living.murk.w - 9.0, cold);
-    var w = water_light(b, hit.at, hit.at, d, f, hit.h, 60.0 * q * q + 0.6, lie.sent, 0.004, cold, 0.55, 0.0);
+    var w = water_light(b, hit.at, hit.at, d, f, hit.h, select(0.03, 60.0 * q * q + 0.6, stands >= skin.y), lie.sent, 0.004, cold, 0.55, 0.0);
     if (ice > 0.0) { w = mix(w, lands.soils[SOIL_SNOW].sent * 0.8 * on / PI_L + glow_at(SOIL_SNOW, cold).rgb, ice); }
     mirrored_less(share * (1.0 - ice));
     o = mix(o, w, share);
@@ -344,6 +419,7 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
   var light = vec3f(0.0);
   var left = 1.0;
   var dist = 0.0;
+  air_own = air_grain(id);
   if (living.clouds != 0u) { puffs_read(b, eye, d, id); }
   var parts: array<vec4f, 2>;      // light and cover of what is met, near first
   var wets: array<StillWater, 3>;    // what the water in each mirrors; the last has none
