@@ -22,13 +22,14 @@ import { mapNote, waitsForMap } from '../living/relief';
 import { PAINT_UM, paintIn } from './placed';
 import { DROWNED_KM, wetGround } from '../living/record';
 import { BOTTOM_M, TOP_M, listOf, type Land } from './relief';
-import { brightOf, lawOf } from './made';
+import { brightOf, geologyOf, inWorker, lawOf, siteOf } from './made';
+import { holdPage } from './held';
 import { SUBSTANCES, reflectance, sentBack, type Substance } from './spectra';
 import { BALLS, PageTable, type PageName } from './table';
 import type { PageJob } from './worker';
 
 /** Pages a side of an atlas layer, and layers: 66 MB each. */
-const SIDE = 30, PER_LAYER = SIDE * SIDE, LAYERS = 4, GLOWS = 64, COLDEST = 20, HOTTEST = 2500;
+const SIDE = 30, PER_LAYER = SIDE * SIDE, LAYERS = 4, GLOWS = 64, COLDEST = 20, HOTTEST = 4000;
 /** Seconds looked ahead: LOOK times what a page takes to come, within these bounds. */
 const LOOK = 2, SOONEST = 0.5, FARTHEST = 3;
 /** Slots kept empty ahead of need, pages put on the graphics card a frame, and pages a worker is given before it answers. */
@@ -340,7 +341,8 @@ export class LandStore {
   }
   private next(): void {
     if (this.options.make) return;
-    const count = this.options.makers ?? Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3));
+    // A landform solves its own ground first, once in each worker. A world of planet-geology takes a core of its own in each worker, some hundreds of MB and up to a minute.
+    const heavy = this.grounds.some(g => g.sphere.land!.made && (geologyOf(g.sphere.land!.made) || siteOf(g.sphere.land!.made))), count = this.options.makers ?? (heavy ? 1 : Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3)));
     while (this.queue.length) {
       let w = this.makers.find(x => x.given === 0) ?? this.makers.find(x => x.given < AHEAD);
       if (this.makers.length < count && w?.given !== 0) this.makers.push(w = { maker: (this.options.maker ?? workerMaker)(), given: 0 });
@@ -395,6 +397,7 @@ export class LandStore {
     const at = [slot % SIDE * STORE, Math.floor(slot / SIDE) % SIDE * STORE, Math.floor(slot / PER_LAYER)] as const, q = this.device.queue;
     const texels = { height: halves(page.height), share: page.share, state: page.state, cover: page.cover };
     for (const tile of TILES) q.writeTexture({ texture: this.tiles[tile], origin: at }, texels[tile] as Uint8Array<ArrayBuffer>, { bytesPerRow: STORE * 4 }, [STORE, STORE]);
+    if (inWorker(g.sphere.land!)) holdPage(g.sphere.land!, g.sphere.radiusM, name, page);
     const { low, high } = boundsKm(page), o = slot * HEAD_FLOATS, patch = patchOf(g.sphere.radiusM / 1e3, name.face, name.level, name.i, name.j);
     this.mid.set(patch.mid, 3 * slot); this.reach[slot] = patch.reach;
     this.low[slot] = low; this.high[slot] = high + 1e-6 * Math.abs(high); this.steep[slot] = page.steepest;
@@ -484,7 +487,7 @@ export class LandStore {
     const colours = JSON.stringify(bands), fresh = g.glowKey !== colours;
     if (fresh) { g.glowKey = colours; list.forEach((name, n) => d.set(glowOf(warmAs(name, list), bands, colours), GLOW_AT + 4 * n * GLOWS));
       // Its melt and crust glow as black bodies do, by the last row.
-      if (lawOf(s.land!).hot) d.set(glowOf('shade', bands, colours), GLOW_AT + 4 * (SOILS - 1) * GLOWS); }
+      if (lawOf(s.land!).hot !== 0) d.set(glowOf('shade', bands, colours), GLOW_AT + 4 * (SOILS - 1) * GLOWS); }
     // Heat moves with the suns' heights and distances only: the columns count from the first one.
     const key = heatKey(day, suns, s.land!), warmed = key !== g.heatKey;
     if (warmed) {

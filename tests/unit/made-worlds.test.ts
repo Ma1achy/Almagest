@@ -60,7 +60,7 @@ it('keeps in a page what its soils send back, and meets the next page', () => {
 }, 120000);
 
 it('sends light back by the old law, from the shader\'s own text', () => {
-  const at = landWgsl.indexOf('fn hapke_part'), code = landWgsl.slice(at, landWgsl.indexOf('// Light that reaches the ground from the ground about it.', at));
+  const at = landWgsl.indexOf('fn land_law('), code = landWgsl.slice(at, landWgsl.indexOf('// Light that reaches the ground from the ground about it.', at));
   const given = old.light.flatMap(q => [...q.n, q.s2, ...q.l, q.alb, ...q.v, 0, q.surge, q.width, 0, 0]), out = new Float32Array(4 * old.light.length);
   new WgslExec(new WgslParser().parse(`${code}
 @group(0) @binding(0) var<storage, read> given: array<vec4f>;

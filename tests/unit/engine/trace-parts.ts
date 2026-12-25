@@ -6,7 +6,8 @@ import { livingPart } from '../../../src/photometric/body/living/compose';
 import { ringPart } from '../../../src/photometric/body/ring';
 import { closePart } from '../../../src/photometric/body/land/close';
 import { starPart } from '../../../src/photometric/body/star';
+import { thrownPart } from '../../../src/photometric/body/thrown';
 import { zodiacPart } from '../../../src/photometric/body/zodiac';
 
-export const parts: readonly TracePart[] = [livingPart, starPart, ringPart, holePart, closePart, zodiacPart];
+export const parts: readonly TracePart[] = [livingPart, starPart, ringPart, holePart, closePart, zodiacPart, thrownPart];
 export const mixes = (): Record<string, string> => Object.fromEntries(Array.from({ length: 1 << parts.length }, (_, m) => { const on = parts.filter((_, i) => m >> i & 1); return [`trace${on.map(p => `-${p.id}`).join('')}`, bodyTraceCode(on)]; }));
