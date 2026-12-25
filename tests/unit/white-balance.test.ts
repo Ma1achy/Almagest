@@ -34,7 +34,8 @@ describe('white balance', () => {
     // Sunlit ground, cloud, dusk and full daylight, 8 stops and up.
     expect(starlit([8, 12, 20, 27, 40], true)).toEqual([0, 0, 0, 0, 0]);
     const c = [.31830987, .1, 12.75].map(Math.fround);
-    expect(balanced(c, 0, lookUniform(LOOKS.gallery, 500, 1, whiteFor({ ...view('gallery'), whiteBalance: 'starlight' })))).toEqual(c);
+    // Auto reads the share; a white asked for by name applies whole, whatever is in the frame.
+    expect(balanced(c, 0, lookUniform(undefined, 500, 1, whiteFor(view())))).toEqual(c);
     const before = lookUniform(LOOKS.gallery, 500, 1).slice(0, 20);
     expect(lookUniform(LOOKS.gallery, 500, 1, whiteFor({ ...view('gallery'), whiteBalance: 'starlight' })).slice(0, 20)).toEqual(before);
   });
