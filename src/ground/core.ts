@@ -40,7 +40,7 @@ interface Core {
 }
 const CORES = {
   ground: wasmCore<Core>('ground', () => new URL('./ground.wasm', import.meta.url), '690e73469322'),
-  valley: wasmCore<Core>('valley', () => new URL('./valley.wasm', import.meta.url), 'a52684474318'),
+  valley: wasmCore<Core>('valley', () => new URL('./valley.wasm', import.meta.url), '5f761c27d89d'),
 };
 /** Versions of what makes a body. Work kept between visits goes by them. */
 export const GROUND_MAKER = CORES.ground.version, VALLEY_MAKER = CORES.valley.version;
