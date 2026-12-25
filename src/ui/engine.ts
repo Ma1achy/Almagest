@@ -93,6 +93,8 @@ interface Trip { ride?: Ride; way: Flight; u: number; frame: Frame; name: string
 
 export class Engine {
   trip: Trip | null = null;
+  /** The map offers ways on true orbits, and Land takes one down. Off until its pictures have been judged; ?travel=1 turns it on (boot.ts). */
+  travels = false;
   walking = false;
   /** Turning about a thing of the star system. */
   about: { id: string } | null = null;
@@ -478,7 +480,7 @@ export class Engine {
     return all.length ? all.reduce((a, b) => b.high / b.size < a.high / a.size ? b : a) : null;
   }
   /** The ways to another world of this system. */
-  waysTo(id: string): Way[] { const from = this.berth(); return this.record && from && bodyOf(this.record, id)?.kind !== 'star' ? ways(this.record, this.session.clock.now, from.id, from.high, id) : []; }
+  waysTo(id: string): Way[] { if (!this.travels) return []; const from = this.berth(); return this.record && from && bodyOf(this.record, id)?.kind !== 'star' ? ways(this.record, this.session.clock.now, from.id, from.high, id) : []; }
   /** A way as places of the scene, round the world both ends share as it stands now. */
   wayLine(w: Way): V3[] { const top = w.sys.common(w.journey.from.world, w.journey.to.world), flip = outward(this.record!), o = this.sphere(top)?.position ?? [0, 0, 0]; return line(w, top).map(p => add(flip(p), o)); }
   events(w: Way) { return told(w).map(e => ({ ...e, u: watchAt(w.journey, e.t) })); }
@@ -510,6 +512,7 @@ export class Engine {
   get riden() { const t = this.trip; return t?.ride ? { ...during(t.ride.way, t.u * t.ride.way.watch), ride: t.ride, u: t.u * t.ride.way.watch } : null; }
   /** Down to the ground of the world one is at, on an orbit, by a burn and a fall. False where there is no way. */
   comeDown(): boolean {
+    if (!this.travels) return false;
     const b = this.berth(), s = this.record; if (!b || !s || this.trip || this.walking) return false;
     const solid = this.solid(b.id), c = this.sphere(b.id)!.position, flip = outward(s), axes = [flip([1, 0, 0]), flip([0, 1, 0]), flip([0, 0, 1])], r = add(this.here().offset as V3, c, -1); if (!solid) return false;
     const w = down(s, this.session.clock.now, b.id, axes.map(a => dot(a, r)) as V3, (lat, lon) => solid.height?.([Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)]) ?? 0, EYES);

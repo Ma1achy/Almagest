@@ -96,6 +96,7 @@ export async function boot(ui: Interface): Promise<void> {
   addEventListener('almagest:vt-ready', () => session.markDirty());
 
   const engine = new Engine(session);
+  engine.travels = new URLSearchParams(location.search).get('travel') === '1';
   const changed = () => engine.changed();
   const schema = createSchema(session, {
     applyPreset: id => session.applyPreset(id),

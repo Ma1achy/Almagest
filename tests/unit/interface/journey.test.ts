@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { png, rig } from './rig';
 
 const shot = (r: ReturnType<typeof rig>, name: string) => { r.draw(); if (process.env.SHEETS) { mkdirSync(process.env.SHEETS, { recursive: true }); writeFileSync(`${process.env.SHEETS}/go-${name}.png`, png(r.dots)); } };
-function begun() { const r = rig(720, 450); r.m.attach(r.engine); r.engine.loadScene('system:1719'); r.run(5); r.m.settings.first = false; r.m.wake(); const p = r.engine.record!.bodies.filter(b => b.kind === 'planet'); r.engine.go(p[1]!.id); r.run(30); return { r, from: p[1]!.id, to: p[2]!.id }; }
+function begun() { const r = rig(720, 450); r.m.attach(r.engine); r.engine.travels = true; r.engine.loadScene('system:1719'); r.run(5); r.m.settings.first = false; r.m.wake(); const p = r.engine.record!.bodies.filter(b => b.kind === 'planet'); r.engine.go(p[1]!.id); r.run(30); return { r, from: p[1]!.id, to: p[2]!.id }; }
 function chosen() { const x = begun(), { r, to } = x; r.m.map(); r.run(20); r.m.mapPick = { id: to, name: r.engine.targets().find(t => t.id === to)!.name, distance: 1 }; r.m.press('set'); return x; }
 
 it('offers the ways to a world from the map, and Back takes only the choice away', () => {
@@ -24,7 +24,7 @@ it('goes slower and faster, hurries to what comes next, and stops where one is',
 it('comes down from an orbit to stand on the ground, where the way said', () => {
   // The first systems with ground to stand on.
   let r = rig(720, 450), solid: { id: string; name: string }[] = []; let stood = 0;
-  for (let n = 1; n < 60 && solid.length < 2; n++) { r = rig(720, 450); r.m.attach(r.engine); r.engine.loadScene('system:' + n); r.run(5); solid = r.engine.record!.bodies.filter(b => ['rock', 'sea', 'ice', 'soot'].includes(b.make) && b.kind !== 'comet'); }
+  for (let n = 1; n < 60 && solid.length < 2; n++) { r = rig(720, 450); r.m.attach(r.engine); r.engine.travels = true; r.engine.loadScene('system:' + n); r.run(5); solid = r.engine.record!.bodies.filter(b => ['rock', 'sea', 'ice', 'soot'].includes(b.make) && b.kind !== 'comet'); }
   expect(solid.length).toBeGreaterThan(1); r.m.settings.first = false; r.m.wake();
   for (const b of solid.slice(0, 4)) {
     r.engine.go(b.id); r.run(30); r.m.mode = 'orbit'; expect(r.engine.comeDown(), b.name).toBe(true); let seen = 0, low = Infinity;
@@ -33,3 +33,8 @@ it('comes down from an orbit to stand on the ground, where the way said', () => 
   }
   expect(stood).toBeGreaterThan(0);
 }, 120000);
+it('offers no way and flies straight as before while the switch is off', () => {
+  const { r, to } = begun(); r.engine.travels = false; expect(r.engine.waysTo(to)).toEqual([]); expect(r.engine.comeDown()).toBe(false);
+  r.m.map(); r.run(20); r.m.mapPick = { id: to, name: to, distance: 1 }; r.m.press('set'); expect(r.m.journey!.list).toBeNull(); expect(r.engine.trip).not.toBeNull(); expect(r.engine.riden).toBeNull();
+});
+it('is off for a new engine', () => { expect(rig(720, 450).engine.travels).toBe(false); });
