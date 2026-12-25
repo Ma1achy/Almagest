@@ -1,0 +1,56 @@
+/** The old alien places in the engine: the same ground, the same things and the same sky as their makers had (wild-worlds of cloud/wild-worlds a1f5b459d, run by itself). */
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { convertVector } from '../../src/core/frames';
+import { alienGround } from '../../src/alien/ground';
+import { alienLaid, alienMaker, laidScene } from '../../src/alien/maker';
+import { type AlienId, alienScene } from '../../src/alien/places';
+import { rockColour } from '../../src/alien/rock';
+import { alienWorld, planetOf } from '../../src/alien/worlds';
+import { WILD, wild } from '../../src/alien/old/wild-worlds/record.ts';
+import { PLACES } from '../../src/alien/old/wild-worlds/places.ts';
+import { LEVELS, item, wordsOf } from '../../src/craft/laid/kind';
+import { WORDS } from '../../src/craft/laid/mesh';
+import { inFrame, standing } from '../../src/engine/stand';
+import { direction } from '../../src/photometric/body/land/cube';
+import { systemFrames } from '../../src/photometric/body/scene';
+
+const old = JSON.parse(readFileSync(new URL('./alien-places.old.json', import.meta.url), 'utf8')) as { land: Record<string, number[][]>; scenes: Record<string, { count: number; at: number[]; eye: number[] }> };
+describe('ground', () => {
+  for (const [id, points] of Object.entries(old.land)) it(`${id} has its old heights and colours`, () => {
+    const L = PLACES[id]!.ground(wild(id, { imaginedLife: true, imaginedLand: true }), {}), g = alienGround(id as AlienId); let high = 0, hue = 0;
+    // Points are kept to seven figures, so heights far out are asked a millimetre beside.
+    for (const [x, y, z, ...c] of points as [number, number, number, number, number, number][]) { if (Math.hypot(x, y) > 3000) continue; high = Math.max(high, Math.abs(g.bed(x, y, 0.4) - z)); L.tone(x, y, z, 0.3, 0.4).forEach((v, i) => { hue = Math.max(hue, Math.abs(v - c[i]!)); }); }
+    expect(high).toBeLessThan(0.01); expect(hue).toBeLessThan(0.01);
+  });
+  it('bare rock lies between its two beds', () => { let a = 0; const n = 4000; for (let i = 0; i < n; i++) a += rockColour({ a: [0.4, 0.4, 0.4], b: [0.2, 0.2, 0.2], bed: 5, stain: 0 }, i * 1.7 % 300, i * 0.77 % 300, i * 0.31 % 90, 0.9, 0.2, 0)[1] / n; expect(a).toBeGreaterThan(0.2); expect(a).toBeLessThan(0.36); });
+});
+describe('things', () => {
+  const view = { id: 'mere', cam: 'eye' } as const, was = old.scenes['mere-eye']!;
+  it('mere holds every plate, stone and cup of its old picture, where they were', () => {
+    // The old scene had four more: the three fans of its ground and its lake, which are the engine's here.
+    const { scene, view: v } = alienScene(view), at = [0, 0, 0]; let n = 0; scene.instances((_o, m) => { n++; [3, 7, 11].forEach((k, i) => { at[i]! += m[k]!; }); });
+    expect(n).toBe(was.count - 4); v.eye.forEach((x, i) => expect(Math.abs(x - was.eye[i]!)).toBeLessThan(1e-4)); at.forEach((x, i) => expect(Math.abs(x - was.at[i]!)).toBeLessThan(0.1));
+    const laid = alienLaid(view); expect(laid.reduce((a, l) => a + l.copies.length, 0)).toBe(n); expect(laid.length).toBeLessThan(120);
+  });
+  it('a nearer level has more of the shape, the last all of it', () => {
+    const meshes = laidScene(alienScene(view).scene).meshes, l = alienLaid(view).find(x => 'parts' in x.shape.of && x.shape.of.parts.length === 1 && meshes[x.shape.of.parts[0]!.mesh]!.triangles > 20000)!, made = Array.from({ length: LEVELS }, (_, k) => wordsOf(alienMaker, l.shape.of, k)), tris = made.map(m => m.index.length / 3);
+    for (let k = 1; k < LEVELS; k++) expect(tris[k]).toBeGreaterThan(tris[k - 1]!);
+    expect(tris[LEVELS - 1]).toBe(meshes[(l.shape.of as unknown as { parts: { mesh: number }[] }).parts[0]!.mesh]!.triangles);
+    const f = new Float32Array(made[0]!.words.buffer); let out = 0; for (let v = 0; v < f.length; v += WORDS) for (let c = 0; c < 3; c++) out = Math.max(out, Math.abs(f[v + c]! - l.shape.mid[c]!) - l.shape.half[c]!); expect(out).toBeLessThan(1e-4);
+    expect(item(0, { frame: 'x', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, l).pieces!.length).toBe(l.copies.length);
+  });
+});
+describe('worlds', () => {
+  it('the suns stand where the old sky has them, with its light', () => {
+    for (const id of ['limn', 'tethra', 'dyad'] as const) {
+      const s = alienWorld({ id }), w = s.spheres.find(x => x.id === 'world')!, { ground } = systemFrames(s).solid.find(x => x.ground.id.endsWith('/world/ground'))!, up = direction(...w.land!.place!.at), turn = standing(up, 0), foot = convertVector([...up] as [number, number, number], ground, s.frame), l = Math.hypot(...foot);
+      WILD[id]!.lights.forEach((sun, i) => {
+        const b = s.spheres[i]!, d = b.position.map((x, c) => x - w.position[c]! - foot[c]! / l * w.radiusM), far = Math.hypot(...d), on = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const).map(a => { const v = convertVector(inFrame(turn, a) as [number, number, number], ground, s.frame), m = Math.hypot(...v); return v.reduce((q, x, c) => q + x * d[c]!, 0) / m / far; });
+        expect(Math.asin(on[2]!) * 180 / Math.PI).toBeCloseTo(sun.el, 3); expect(Math.sin(Math.atan2(on[1]!, on[0]!) - sun.az * Math.PI / 180)).toBeCloseTo(0, 5);
+        expect((b.radiusM / far) ** 2 * 5.670e-8 * b.temperatureK ** 4 / 1361).toBeCloseTo(sun.flux, 3);
+      });
+    }
+  });
+  it('air is that of the old maker', () => { expect(planetOf('halyard')).toMatchObject({ pressure: 8e5, warmth: 368, gravity: 10.4 }); expect(planetOf('mere').gases).toEqual({ ch4: 0.05 }); });
+});
