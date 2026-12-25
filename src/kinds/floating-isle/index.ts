@@ -4,6 +4,7 @@
  */
 import { kind, type Made, type Quat } from '../../engine/kind';
 import { substance } from '../../engine/matter/substances';
+import type { Mist } from '../../engine/surface/mist';
 import { packNormal } from '../../engine/surface/ball';
 import { hash4 } from '../../photometric/body/land/noise';
 import { type V3, mix, noise, sat, smooth } from '../../flora/kit';
@@ -12,7 +13,7 @@ import { net } from '../../ground/isles/net';
 import wgsl from './isle.wgsl?raw';
 
 /** One box of a piece: its low corner on the piece's own axes and its side, m; `mid`: its middle on the place's axes, from which its corners are counted. */
-export interface Box { isle: Isle; lo: V3; sideM: number; mid: V3; reachM: number }
+export interface Box { isle: Isle; lo: V3; sideM: number; mid: V3; reachM: number; /** Falls and cloud of the whole piece, from `mid`: one box of each piece has them. */ mists?: readonly Mist[] }
 /** Cells along a side of a box at each level, and words a corner. */
 const FINE = [8, 20, 48, 100] as const, WORDS = 5;
 /** Pieces smaller than this are one box, m. */
@@ -51,14 +52,19 @@ export function mesh(b: Box, n: number): Made {
   }
   return { index: Uint32Array.from(M.f.get()), words };
 }
+/** What a skin depends on. The same object for the same box, so that it is made once. */
+const bares = new WeakMap<Box, Box>(), bare = (b: Box): Box => { if (!b.mists) return b; let o = bares.get(b); if (!o) { const { mists: _, ...rest } = b; void _; bares.set(b, o = rest); } return o; };
+/** The boxes of a piece with its falls and its cloud on the first. */
+export const dressed = (boxes: Box[], mists: readonly Mist[]): Box[] => boxes.map((b, k) => k || !mists.length ? b : { ...b, mists: mists.map(m => ({ ...m, at: m.at.map((x, c) => x - b.mid[c]!) as V3 })) });
 /** Raised when the maker or the colours change: made boxes are kept between visits by it. */
-const MAKER = 'isles-1', job = (n: number, estimateMs: number) => ({ estimateMs, keep: `${MAKER}|${n}`, run: (b: Box) => mesh(b, n) });
+const MAKER = 'isles-1', job = (n: number, estimateMs: number) => ({ estimateMs, keep: `${MAKER}|${n}`, of: bare, run: (b: Box) => mesh(b, n) });
 export function item(n: number, place: { frame: string; offset: [number, number, number]; turn: Quat }, b: Box) { return { n, place, data: b }; }
 
 export const floatingIsle = kind({
   id: 'floating-isle',
   under: ['body'],
   reachM: i => i.data.reachM,
+  mist: b => b.mists ?? [],
   levels: [
     // Nothing until the first skin is made, a few thousandths of a second.
     { error: (b: Box) => ({ lengthM: b.sideM, light: 0.2 }), corners: 3, bytes: () => 0 },

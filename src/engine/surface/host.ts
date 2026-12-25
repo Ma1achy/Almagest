@@ -5,6 +5,7 @@
  */
 import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera';
 import { AIR_FLOATS } from '../../photometric/body/air';
+import { mistRows, mistsOf } from './mist';
 import { rayRows, rayThings } from './rays';
 import type { Bands, BodyFrame } from '../../photometric/body/frame';
 import { airFor, type BodyPass } from '../../photometric/body/pass';
@@ -24,6 +25,7 @@ import type { Things } from '../things';
 import { carriedWords } from '../light/carried';
 import { inLight, sunNow, SunView, type SunNow } from '../light/sun';
 import { SQUARES, TEXELS, inSquare, reaches } from '../light/view';
+import { SECOND } from '../../universe/clock';
 import { Closing, soon } from '../ahead';
 import { Chooser, NEAR_M, PART_CORNERS, cornersOf, levelKey, within, type Draw } from './draws';
 import { around, boxOf, cut, groundOf, headOf, worldOf, type Box } from './frame';
@@ -82,7 +84,11 @@ export class ItemHost {
   constructor(private readonly device: GPUDevice, private readonly body: BodyPass, private readonly things: Things, private readonly o: HostOptions) { this.sun = new SunView(device); this.places = placing(o.kinds); this.points = new Points(device); }
 
   /** The layer of what is near, for every pass that reads it. */
-  get layer(): Layer { return !this.on || !this.planes ? this.body : this.mirrors && this.planes.mirrored || this.planes.layer; }
+  get layer(): Layer { return !this.on || !this.planes ? this.body : this.mists && this.planes.misted || this.still_; }
+  /** The joined picture before mist. */
+  private get still_(): Layer { return this.mirrors && this.planes!.mirrored || this.planes!.layer; }
+  /** Falling water and cloud lie over this picture (mist.wgsl). */
+  private mists = false; private mistList: GPUBuffer | null = null; private mistNow: GPUBuffer[] = []; private misty: { lit: GPUBindGroup; strips: GPUBindGroup[] } | null = null; private mistyOf: unknown[] = [];
   /** Things and land stand in the water's mirror in this picture (mirror.wgsl). */
   private mirrors = false; private rayList: GPUBuffer | null = null; private stills: GPUBuffer[] = []; private still: { lit: GPUBindGroup; strips: GPUBindGroup[] } | null = null; private stillOf: unknown[] = [];
 
@@ -95,7 +101,7 @@ export class ItemHost {
     const wants = !this.things.none;
     // The spheres' trace notes what its water mirrors, from the next picture on.
     if (this.body.life) this.body.life.mirrors = wants;
-    this.mirrors = false;
+    this.mirrors = this.mists = false;
     this.on = wants && this.prepare(camera, flight, bands, solidAngle);
     if (!this.on) { this.sun.off(); this.sun.carry(null); }
     if (!wants) { this.state.why = ''; this.settled(true); }
@@ -172,6 +178,8 @@ export class ItemHost {
     const rays = this.mirrored(pipes) ? rayThings(all) : null, rows = rays && rayRows(rays, row, there, m => this.table.add(m));
     this.upload(camera, focal, solidAngle, f, bands, bandsKey, sorts);
     if (rows) this.lay(rows, rays.length);
+    const mists = mistsOf(all), mist = mists.length ? pipes.mist : null;
+    if (mist) this.layMist(mistRows(mists, row, there), mists.length, Number(scene.time % (3600n * SECOND)) / Number(SECOND));
     this.sun.carry(this.carried(near));
     return true;
   }
@@ -310,6 +318,21 @@ export class ItemHost {
       strips: P.strips.map((_, i) => d.createBindGroup({ layout: L.mirror, entries: [buffer(0, this.stills[i]!), texture(1, P.layer.light), texture(2, P.layer.dist), texture(3, rays), texture(4, out.light), texture(5, this.body.dist)] })),
     };
   }
+  private layMist(rows: Uint32Array<ArrayBuffer>, count: number, seconds: number): void {
+    const d = this.device, P = this.planes!, L = this.pipes!.layout, S = this.sun, usage = GPUBufferUsage.COPY_DST, from = this.still_, out = P.withMist();
+    this.mistList ??= d.createBuffer({ label: 'mist, list', size: rows.byteLength, usage: usage | GPUBufferUsage.STORAGE });
+    d.queue.writeBuffer(this.mistList, 0, rows);
+    P.strips.forEach((s, i) => { const now = new Uint32Array([count, s.top, s.rows, 0]); new Float32Array(now.buffer)[3] = seconds; d.queue.writeBuffer(this.mistNow[i] ??= d.createBuffer({ label: 'mist, strip', size: 16, usage: usage | GPUBufferUsage.UNIFORM }), 0, now); });
+    this.mists = true;
+    const of = [P, from.light, out.light, this.view, ...this.bodies, this.air, S.depth];
+    if (this.misty && of.length === this.mistyOf.length && of.every((x, i) => x === this.mistyOf[i])) return;
+    this.mistyOf = of;
+    const buffer = (binding: number, b: GPUBuffer) => ({ binding, resource: { buffer: b } }), texture = (binding: number, t: GPUTexture) => ({ binding, resource: t.createView() });
+    this.misty = {
+      lit: d.createBindGroup({ layout: L.mistLit, entries: [buffer(0, this.view!), ...this.bodies.map((b, i) => buffer(1 + i, b)), buffer(5, this.mistList), buffer(15, this.air!), buffer(13, S.uniform), { binding: 14, resource: S.depth.createView({ dimension: '2d-array' }) }, { binding: 16, resource: S.sampler }] }),
+      strips: P.strips.map((_, i) => d.createBindGroup({ layout: L.mist, entries: [buffer(0, this.mistNow[i]!), texture(1, from.light), texture(2, from.dist), texture(3, from.through), texture(4, out.light), texture(5, out.through)] })),
+    };
+  }
   private joinEntries(strip: number): GPUBindGroupEntry[] {
     const P = this.planes!, B = this.body, buffer = (binding: number, b: GPUBuffer) => ({ binding, resource: { buffer: b } }), texture = (binding: number, t: GPUTexture) => ({ binding, resource: t.createView() });
     return [buffer(0, this.eyes[strip]!), texture(1, B.light), texture(2, B.through), texture(3, B.dist), texture(4, P.what), texture(5, P.depth), texture(6, P.layer.light), texture(7, P.layer.through), texture(8, P.layer.dist), buffer(9, P.light)];
@@ -395,14 +418,21 @@ export class ItemHost {
       pass.dispatchWorkgroups(Math.ceil(P.width / 8), Math.ceil(strip.rows / 8));
       pass.end();
     });
+    if (this.mists) P.strips.forEach((strip, i) => {
+      between?.();
+      const pass = enc.beginComputePass({ label: 'mist' });
+      pass.setPipeline(pipes.mist!); pass.setBindGroup(0, this.misty!.lit); pass.setBindGroup(1, this.misty!.strips[i]!);
+      pass.dispatchWorkgroups(Math.ceil(P.width / 8), Math.ceil(strip.rows / 8));
+      pass.end();
+    });
   }
 
   /** One of the planes could not be made, or memory is short: they come again with the next picture. */
-  remake(): void { if (this.planes) retire(this.device, ...this.planes.all()); this.planes = null; this.groups = null; this.still = null; this.mirrors = false; this.points.forget(); this.on = false; this.forget(); }
+  remake(): void { if (this.planes) retire(this.device, ...this.planes.all()); this.planes = null; this.groups = null; this.still = this.misty = null; this.mirrors = this.mists = false; this.points.forget(); this.on = false; this.forget(); }
   /** A frame was refused: what it was to leave behind on the graphics card is made again. */
   forget(): void { this.builds.forget(); this.sun.forget(); }
   destroy(): void {
     this.deaf?.(); this.sun.destroy(); this.points.destroy(); this.residents?.pool.destroy();
-    for (const x of [...this.planes?.all() ?? [], ...this.eyes, ...this.bodies, this.view, this.air, this.matter, this.parts, this.levelBuffer, this.rayList, ...this.stills]) x?.destroy();
+    for (const x of [...this.planes?.all() ?? [], ...this.eyes, ...this.bodies, this.view, this.air, this.matter, this.parts, this.levelBuffer, this.rayList, ...this.stills, this.mistList, ...this.mistNow]) x?.destroy();
   }
 }

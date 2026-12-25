@@ -3,6 +3,7 @@
  * wrong each of its levels is, and gives a few shader functions. The engine chooses the level, asks for the work, draws, lights and joins.
  * docs/adding-a-kind.md walks through one; docs/modules.md has the reasons.
  */
+import type { Mist } from './surface/mist';
 import type { Land } from '../photometric/body/land/relief';
 import type { FrameKind, Vec3 } from '../core/frames';
 import type { Bands } from '../photometric/body/frame';
@@ -129,6 +130,8 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   point?(r: R): PointForm;
   /** The body that stands for it where only a ray meets it: in the mirror of water, outside the picture. Upright; `point` when left out. Without either no such ray meets it. */
   mean?(r: R): PointForm;
+  /** Falling water, and cloud that belongs to the thing (surface/mist.ts): laid over the picture after all things. */
+  mist?(r: R): readonly Mist[];
   /** Families of matter that its materials belong to (engine/matter/families), besides `plain`: only these are in its shaders. */
   matter?: readonly string[];
   /** Coarse to fine. Level 0 is always there: no job, no build. */

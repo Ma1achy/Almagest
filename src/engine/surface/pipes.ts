@@ -15,6 +15,8 @@ import { HEAD, headCode } from './head';
 import itemLightWgsl from './item-light.wgsl?raw';
 import joinWgsl from './join.wgsl?raw';
 import lightWgsl from './light.wgsl?raw';
+import { mistRowCode } from './mist';
+import mistWgsl from './mist.wgsl?raw';
 import mirrorWgsl from './mirror.wgsl?raw';
 import { rayRowCode } from './rays';
 import raysWgsl from './rays.wgsl?raw';
@@ -42,6 +44,8 @@ export const pointsCode = (): string => `${bodyLightWgsl}\n${airWgsl}\n${sunView
 export const spotsCode = (): string => `${headCode()}\n${pointCode()}\n${drawWgsl}`;
 /** What still water mirrors, after the join. */
 export const mirrorCode = (): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindWgsl}\n${headCode()}\n${matterCode()}\n${itemLightWgsl}\n${rayRowCode()}\n${raysWgsl}\n${mirrorWgsl}`;
+/** Falling water and cloud about things, last of all. */
+export const mistCode = (): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${mistRowCode()}\n${mistWgsl}`;
 export const groundCode = (): string => groundWgsl;
 
 const V = 1, F = 2, C = 4;   // GPUShaderStage, which tests do not have
@@ -68,6 +72,9 @@ export const LAYOUTS = {
   /** The mirror's two groups: what lights a thing, with the list of rays; and the picture. */
   mirrorLit: [uniform(0, C), ...[1, 2, 3, 4, 5, 6, 15].map(b => storage(b, C)), ...sun(13, 14, 16)],
   mirror: [uniform(0, C), texture(1, C, 'uint'), texture(2, C, 'unfilterable-float'), texture(3, C, 'uint'), store(4, 'r32uint'), texture(5, C, 'unfilterable-float')],
+  /** The mist's two groups, as the mirror's. */
+  mistLit: [uniform(0, C), ...[1, 2, 3, 4, 5, 15].map(b => storage(b, C)), ...sun(13, 14, 16)],
+  mist: [uniform(0, C), texture(1, C, 'uint'), texture(2, C, 'unfilterable-float'), texture(3, C, 'unfilterable-float'), store(4, 'r32uint'), store(5, 'rgba8unorm')],
   shade: [uniform(0, V), storage(1, V)],
   square: [uniform(0, V)],
   drawn: [{ binding: 0, visibility: V, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 16 } } satisfies Entry],
@@ -109,6 +116,12 @@ export class Pipes {
     return this.still === 'made' ? null : this.still;
   }
   private still: GPUComputePipeline | 'made' | null = null;
+  /** The mist's shader, likewise. */
+  get mist(): GPUComputePipeline | null {
+    if (!this.wet) { this.wet = 'made'; const d = this.device, label = 'mist'; this.wait('mist', computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.mistLit, this.layout.mist] }), compute: { module: d.createShaderModule({ label, code: mistCode() }) } }).then(p => { this.wet = p; })); }
+    return this.wet === 'made' ? null : this.wet;
+  }
+  private wet: GPUComputePipeline | 'made' | null = null;
   private ask(): void { if (!this.asked) { this.asked = true; this.wait('the things of every kind', this.makeShared().then(p => { this.shared = p; })); } }
   get idle(): boolean { return this.busy === 0; }
 
