@@ -1060,6 +1060,7 @@ export class RenderResources {
       onReady: this.renew, leftOut: pass => this.owner.faults.passesOut.includes(pass),
     });
     this.owner.things.onChange = this.renew;
+    this.body.without = id => id === 'living' ? this.owner.leftOut.has('living planet') : id === 'hole' && this.owner.leftOut.has('black hole');
     this.showBodies(this.owner.bodies);
     compute('bakePipe', { layout: 'auto', compute: { module: device.createShaderModule({ label: 'bake turbulence', code: bakeTurbulence3dWgsl }), entryPoint: 'main' } }, pipe => lease.scope('Bake turbulence', () => {
       const enc = device.createCommandEncoder(), pass = enc.beginComputePass(), n = TURB_3D_RES / 4;
@@ -2731,7 +2732,7 @@ export class RenderResources {
     ctx.linearTarget = null;
     ctx.linearReadback = null;
     ctx.fixtureReadback = null;
-    ctx.guard = ctx.cut = ctx.between = undefined;
+    ctx.guard = ctx.cut = ctx.between = ctx.within = undefined;
     ctx.deferDust = false;
     return ctx;
   }
@@ -3035,6 +3036,7 @@ export class RenderResources {
     const sound = this.frameSound(lease);
     const {enc, cut: cutPiece, send} = splitEncoder(dev, (cmd, kind, ms, pixels, band) => {
       dev.queue.submit([cmd]);
+      this.owner.sent = { kind, passes: pieces.sent, joined: !clock.splitRest };
       clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels, band, sound);
     });
     const cut: SubmitCut = (...piece) => pieces.send(() => cutPiece(...piece));
@@ -3057,8 +3059,9 @@ export class RenderResources {
     ctx.cut = cut;
     const guard = ctx.guard = pieces.noting(faults.guard((label, run) => lease.scope(label, run), send));
     // A careful frame sends each pass alone already, inside the pass's scope.
-    ctx.between = () => {
-      if (!clock.splitRest || faults.careful) return;
+    ctx.between = () => { if (!faults.careful) ctx.within!(); };
+    ctx.within = () => {
+      if (!clock.splitRest) return;
       const march = this.dustVolume.takeFrameMarch();
       cut('rest', clock.estimate('rest'), march.pixels, march.band);
     };
@@ -3076,9 +3079,12 @@ export class RenderResources {
     }
     ctx.displayTarget = targetView;
     ctx.lack = this.lack = { none: '' };
+    // Passes share a submit only where these, in this scene and size, are known to be short together.
+    const { scene: system } = this.body, view = [this.modelRebuilds, `${w}x${h}`, system?.frame.id, ...system?.spheres.map(s => s.id) ?? []].join('|');
+    const expects = (...passes: string[]) => clock.expects(view, [...passes, ...system ? [`bodies: ${this.body.parts}`] : [], ...obs.drawn ? [`drawn: ${obs.drawn.mode}`] : [], ...obs.darkMatter ? ['dark matter'] : [], ...obs.numbers ? ['numbers'] : []], !faults.careful);
     let tsMask = 0;
     // The stars that came are kept, all else waits, and the canvas is not touched: the picture before stays on it.
-    if (this.holding) tsMask = lodWarmupGraph.execute(enc, ctx);
+    if (this.holding) { expects(...lodWarmupGraph.plan(ctx)); tsMask = lodWarmupGraph.execute(enc, ctx); }
     else if (film) {
       ctx.runAutoExposure = false;
       // The spectral basis uses the device. Framing and shutter are
@@ -3088,6 +3094,7 @@ export class RenderResources {
         (key,value) => key.startsWith('film') && key !== 'filmDevice' ? undefined : value);
       const sceneChanged = this.dustVolume.accumulating || previousFilmScene !== sceneKey || !hierRes.weightsUnchanged || !sfStats.weightsUnchanged ||
           tasks.length || sfStats.splatsChanged || !!points || collectDebug || reference;
+      expects(...sceneChanged ? filmSceneGraph.plan(ctx) : [], 'film');
       if (sceneChanged) {
         tsMask = filmSceneGraph.execute(enc,ctx);
       }
@@ -3126,6 +3133,7 @@ export class RenderResources {
     } else if (supplements.length) {
       // Queue writes happen before submission. Encode the layer selector
       // between draws so each sees its own LUT and the same spawned stars.
+      expects(...lodWarmupGraph.plan(ctx), `filters: ${supplements.length}`, ...displayGraph.plan({ ...ctx, lodDispatches: [] }));
       tsMask = lodWarmupGraph.execute(enc, ctx);
       const selectLayer = (index: number) =>
         enc.copyBufferToBuffer(
@@ -3168,7 +3176,7 @@ export class RenderResources {
       }
       selectLayer(0);
       tsMask |= displayGraph.execute(enc, { ...ctx, lodDispatches: [] });
-    } else tsMask = displayGraph.execute(enc, ctx);
+    } else { expects(...displayGraph.plan(ctx)); tsMask = displayGraph.execute(enc, ctx); }
 
     const cpuStages: CpuStageTimingsMs = {
       hierarchyMs: tAfterHier - tCpu0,
@@ -3431,6 +3439,7 @@ export class RenderResources {
     const kept = viewNow && picture!.wants(viewNow, whole) ? picture!.copy(this.device, enc, shown!, this.gamut, viewNow, whole) : null;
 
     this.inFlightGpuFrames++;
+    if (!this.pieces) this.dustVolume.clock.apart();
     const { queue } = this.device, sound = this.frameSound(this.lease!), send = () => queue.submit([enc.finish()]);
     const pieces = this.pieces as FramePieces | null;
     if (pieces) pieces.send(send); else send();
@@ -3442,10 +3451,14 @@ export class RenderResources {
     const done = this.device.queue.onSubmittedWorkDone();
     const clock = this.dustVolume.clock;
     const march = this.dustVolume.takeFrameMarch();
+    this.owner.sent = { kind: 'frame', passes: pieces?.sent ?? [idle ? 'detector' : 'dark matter'], joined: !pieces || !clock.splitRest };
     clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band, sound);
     const timedPixels = this.dustVolume.timedPixels;
     if (this.sketch && !this.holding && this.lastModelKey === this.sketch.key) this.sketch.shown = true;
-    this.owner.submitted(done, !this.holding && !this.lack.none);
+    const stands = !this.holding && !(this.sketch && this.lastModelKey === this.sketch.key) && !this.dustVolume.making;
+    this.owner.submitted(done, !this.holding && !this.lack.none, stands && !this.lack.none);
+    this.owner.shown = { scene: this.body.scene ? 'star system' : params.mergerActive ? 'merger' : 'galaxy', width: w, height: h,
+      parts: [...this.body.shows('living') ? ['living planet'] as const : [], ...this.body.shows('hole') ? ['black hole'] as const : [], ...scan ? ['film'] as const : [], ...dark ? ['dark matter'] as const : []] };
     if (this.lack.none) this.owner.noPicture(this.lack.none);
     void done.then(() => {
       if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
@@ -3489,7 +3502,7 @@ export class RenderResources {
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)) || Boolean(counted && this.numbersPass?.pending) || Boolean(obs.drawn && this.drawn?.waiting),
       held: this.holding,
-      stands: !this.holding && !(this.sketch && this.lastModelKey === this.sketch.key) && !this.dustVolume.making,
+      stands,
       // Marks being made by hand ask for the next frame themselves.
       waiting: this.holding || this.dustVolume.waiting && !this.nearGroups.pending && this.sky.share >= 1 && !stats.spawnsThisFrame && !(obs.drawn && this.drawn?.waiting),
       unfinished: !!this.body.scene && this.body.partsWaited,
@@ -3510,7 +3523,7 @@ export class RenderResources {
    */
   private shortFrame(): GPUCommandEncoder {
     const device = this.device!, { enc, send } = splitEncoder(device, commands => device.queue.submit([commands])), ctx = this.frameCtx;
-    ctx.cut = ctx.between = undefined;
+    ctx.cut = ctx.between = ctx.within = undefined;
     ctx.lack = this.lack = { none: '' };
     ctx.guard = this.owner.faults.guard((label, run) => this.lease!.scope(label, run), send);
     return enc;
@@ -4162,6 +4175,7 @@ export class RenderResources {
       if (lack.none) throw new Error(`No measurement: pass '${lack.none}' is left out after an error`);
       dev.queue.submit([enc.finish()]);
       freeRetired(dev);
+      clock.apart();
       clock.track(dev.queue.onSubmittedWorkDone(), 'frame', clock.estimate('frame'), group.pixels, group.band);
     } catch (error) {
       readBuf.destroy();

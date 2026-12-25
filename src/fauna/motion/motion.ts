@@ -2,8 +2,7 @@
 //   const M = motion((x, y) => ground(x, y));
 //   const w = M.walker(build, { seed: 7, g: 9.81 });  w.run(t, { speed: 1.2 });  const f = w.frame(t);   // joints, feet, neck, tail, breath, lids
 //   const air = M.wind({ speed: 6 });  air.blade(x, y, t, 0.5);  air.felt(x, y, t, 0.4, 0.1);
-import { coreBytes } from '../wasm';
-let code: WebAssembly.Module | undefined;
+import { wasmCore } from '../../engine/wasm';
 export type V3 = [number, number, number];
 /** Metres and kilograms; x forward, y left, z up. `hip` from the middle of the trunk, `joints` from the hip, last one the sole. */
 export interface Leg { side: 1 | -1; /** 0 at the back. */ pair: number; hip: V3; joints: V3[] }
@@ -13,9 +12,12 @@ export interface LegAt { down: boolean; load: number; heel: number; air: number;
 export interface Frame { trunk: V3; axes: [V3, V3, V3]; arch: number; bend: number; half: number; breath: number; lid: number; ears: [number, number]; short: number; soft: V3; head: V3; face: [V3, V3, V3]; neck: V3[]; tail: V3[]; legs: LegAt[] }
 export interface Member { p: V3; v: V3; phase: number; kick: number; alarm: number }
 type Raw = Record<string, (...a: number[]) => number> & { memory: WebAssembly.Memory };
+/** The ground under whoever is asked about now: one core moves them all. */
+let under: (x: number, y: number) => number = () => 0;
+const core = wasmCore<Raw>('motion', () => new URL('./motion.wasm', import.meta.url), '68dd031aec4f', { env: { land: (x: number, y: number) => under(x, y) } });
+export const MOTION = core.version;
 export function motion(land: (x: number, y: number) => number) {
-  code ??= new WebAssembly.Module(coreBytes(new URL('./motion.wasm', import.meta.url)));
-  const x = new WebAssembly.Instance(code, { env: { land } }).exports as unknown as Raw;
+  const x = new Proxy({} as Raw, { get: (_, name: string) => core.ask(c => name === 'memory' ? c.memory : (...a: number[]) => { under = land; return core.ask(k => k[name]!(...a)); }) });
   const io = (): Float64Array => { const at = x.io!(); return new Float64Array(x.memory.buffer, at, 1 << 14); }, put = (a: number[]): void => { io().set(a); };
   const reader = () => { const a = io(); let i = 0; const f = () => a[i++]!, v = (): V3 => [f(), f(), f()], m = (): [V3, V3, V3] => [v(), v(), v()], vs = (): V3[] => Array.from({ length: f() }, v); return { f, v, m, vs }; };
   const v3 = (): V3 => { const a = io(); return [a[0]!, a[1]!, a[2]!]; };

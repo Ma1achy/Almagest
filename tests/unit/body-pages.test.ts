@@ -174,6 +174,33 @@ it('says how much of the ground comes late on a descent from orbit to 2 m', () =
   }
 }, 400000);
 
+/** A fall to 2 m that stops at once, with makers that take their time. What each picture at rest looks up, until all is there. */
+function stop(along: number) {
+  const scene = twoSuns(), k = MILKY_WAY_KPC_PER_UNIT, frames = flightFrames(k, systemFrames(scene)), W = sphere(scene, 'world'), n = unit([0.31, -0.52, 0.79]), east = unit(cross([0, 0, 1], n));
+  let now = 0, looks = 0; const due: { at: number; run: () => void }[] = [], store = new LandStore(card(), [W], () => {}, { layers: 4, makers: 4, maker: () => { let free = 0; return { ask: (_, done) => { free = Math.max(free, now) + .01; due.push({ at: free, run: () => done(plain, 10) }); }, stop: () => {} }; } });
+  const find = store.table.find.bind(store.table); store.table.find = (p: PageName) => { looks++; return find(p); };
+  const cam = defaultCamera(1512, 945), at = (t: number) => { const h = 4e5 * (2 / 4e5) ** t, a = along * 10 * t / W.radiusM, u = n.map((x, i) => x * Math.cos(a) + east[i]! * Math.sin(a)) as V3, e = n.map((x, i) => east[i]! * Math.cos(a) - x * Math.sin(a)) as V3;
+    Object.assign(cam, defaultCamera(1512, 945), place(scene, k, u.map((x, i) => W.position[i]! + x * (W.radiusM + h)) as V3, e.map((x, i) => x * Math.cos(.4) - u[i]! * Math.sin(.4)) as V3, u, 60)); };
+  const tick = () => { now += 1 / 60; for (let i = 0; i < due.length;) if (due[i]!.at <= now) due.splice(i, 1)[0]!.run(); else i++; looks = 0; store.update(scene, cam, frames, 1 / 60); return looks; };
+  at(0); store.update(scene, cam, frames, Infinity); for (let i = 0; i < 6000 && (!store.ready || i < 5); i++) tick();
+  for (let i = 1; i <= 600; i++) { at(i / 600); tick(); }
+  const rest: number[] = []; for (let i = 0; i < 6000 && (!store.ready || i < 5); i++) rest.push(tick());
+  return { store, rest, W, cam, scene, frames };
+}
+it.each([0, 300])('where the eye comes to rest (%i m/s along) no picture looks up more than a few times what it reads, and the width ends as the narrowest that fits', along => {
+  const { store, rest, W, scene, cam, frames } = stop(along), read = store.made.read; expect(store.ready).toBe(true);
+  // Counted, not timed: 5 121 at most here, and 20 058 when each picture tried several widths to their end.
+  expect(Math.max(...rest)).toBeLessThan(2 * store.table.capacity);
+  // At rest nothing more is looked up.
+  const own = store as unknown as { ask(v: unknown, s: number, r: boolean): void; heightsOf(g: unknown): Parameters<typeof choose>[1]; grounds: { row: number; before: GroundView }[] }, g = own.grounds[0]!, room = .7 * (store.table.capacity - Math.ceil(.08 * store.table.capacity));
+  const count = (step: number) => choose(store.table, own.heightsOf(g), g.row, W.radiusM / 1e3, [g.before], TEXEL_PX * 1.1 ** step, Infinity, finestLevel(W.radiusM)).length;
+  let step = 0; while (count(step) > room) step++;
+  expect(store.made.texelPx).toBeCloseTo(TEXEL_PX * 1.1 ** step, 9); expect(read).toBe(count(step));
+  // The same place after a cut, where all is counted at once.
+  const cut = new LandStore(card(), [W], () => {}, { layers: 4, make: () => plain }); cut.update(scene, cam, frames, Infinity);
+  expect(cut.made.texelPx).toBeCloseTo(store.made.texelPx, 9); expect(cut.made.read).toBe(read);
+}, 60000);
+
 /** face_spot and page_spot of land.wgsl in single precision, to the node on the face: whole page and rest. */
 function inSingle(cells: Float32Array, n: V3, off: V3, level: number) {
   const f = Math.fround, words = new Int32Array(cells.buffer), p = n.map((x, k) => f(f(x) + off[k]!)), m = p.map(Math.abs), a = m[0]! >= m[1]! && m[0]! >= m[2]! ? 0 : m[1]! >= m[2]! ? 1 : 2, b = (a + 1) % 3, c = (a + 2) % 3, way = p[a]! < 0 ? -1 : 1;

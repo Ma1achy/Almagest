@@ -39,6 +39,8 @@ describe('a black hole with a disc', () => {
     const pass = new BodyPass(device), choose = (s: unknown) => (pass as unknown as { choose(s: unknown): void }).choose(s);
     choose(twoSuns()); expect(names.filter(n => n.includes('hole'))).toEqual([]);
     choose(scene); expect(names.some(n => n.startsWith('hole'))).toBe(true);
+    // Left out after losses: nothing of it is made either.
+    names.length = 0; const plain = new BodyPass(device); plain.without = id => id === 'hole'; (plain as unknown as { choose(s: unknown): void }).choose(scene); expect(names.filter(n => n.includes('hole'))).toEqual([]);
   });
   it('is seen from where the eye is, on right-handed axes, and its gas comes toward the eye on one side', () => {
     for (const above of [5, 30, 80, -20]) {
