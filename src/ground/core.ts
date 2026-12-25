@@ -1,11 +1,16 @@
 /**
- * The ground close by and all that lies on it, by makers in Rust run as wasm: that of cloud/ground-close, whole (core/), and the glacial valley of cloud/photo-real (valley/).
+ * The ground close by and all that lies on it, by makers in Rust run as wasm: that of cloud/ground-close, whole (core/), and the glacial valley and the old beech wood of cloud/photo-real (valley/).
  * Both answer the same questions. This file only asks them.
  * Places are level pieces of land of their own, in metres: x and y along the ground from their middle, z up. Build: see core/Cargo.toml, then copy ground.wasm here.
  */
 /** The places it knows, in the order of core/src/door.rs, and how far each goes, m (`rings_on` in core/src/places2.rs). */
-export const MAKERS = ['mars', 'moon', 'valley'] as const, REACH = { mars: 5000, moon: 9000, valley: 9000 } as const;
-export type Maker = (typeof MAKERS)[number];
+export const MAKERS = ['mars', 'moon', 'valley', 'beech wood'] as const, REACH = { mars: 5000, moon: 9000, valley: 9000, 'beech wood': 210, 'wide mars': Infinity, 'wide moon': Infinity } as const;
+/** The dry and the airless ground without end and without hills: for worlds that have hills of their own (photometric/body/land/strewn.ts). */
+export const WIDE = ['wide mars', 'wide moon'] as const;
+export type Wide = (typeof WIDE)[number];
+/** A place, or ground without end. */
+export type Maker = (typeof MAKERS)[number] | Wide;
+type Named = (typeof MAKERS)[number];
 /** Numbers of a place. `eye`, `look`: of its picture; `fov`: degrees across. */
 export interface About { shapes: number; dust: number; dustSent: [number, number, number]; eye: [number, number, number]; look: [number, number, number]; fov: number }
 /** Numbers for each point of `ground`: height, m; light sent back at 610, 550 and 465 nm; dullness; what it is (core/src/land.rs, G); two numbers of that. */
@@ -20,18 +25,20 @@ export const classM = (l: number) => 8 * 0.5 ** l, EACH = 48;
 export const VARIANTS = 12, USED = [6, 8, 12, 12] as const;
 
 /** Version of what makes a body: hash of ground.wasm. Work kept between visits goes by it; a test fails when the file changes and this does not. */
-export const GROUND_MAKER = 'b2aa4f5c226c';
+export const GROUND_MAKER = '08fef7f4f8ac';
 /** The same of valley.wasm. */
-export const VALLEY_MAKER = 'fb2644990284';
+export const VALLEY_MAKER = '0833d48a51f5';
 
 interface Core {
   memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number;
   about(maker: number): void; base(maker: number, n: number): void; ground(maker: number, n: number, sample: number): void;
   pieces(maker: number, l: number, x0: number, y0: number, x1: number, y1: number): void; skin(maker: number, shape: number, n: number, across: number): void;
+  /** Of Mars and the Moon alone. */ cast?(maker: number, shape: number, cells: number): void;
+  /** Of the wood alone. */ things?(): void; bunches?(what: number, shape: number): void; made?(what: number, number: number, level: number): void;
   /** Of the valley alone. */ walls?(): void; wall?(k: number, s0: number, z0: number, ds: number, dz: number, ns: number, nz: number, sample: number): void;
 }
 type File = 'ground' | 'valley';
-const fileOf = (m: Maker): File => m === 'valley' ? 'valley' : 'ground', url = (f: File) => f === 'valley' ? new URL('./valley.wasm', import.meta.url) : new URL('./ground.wasm', import.meta.url);
+const fileOf = (m: Maker): File => m === 'valley' || m === 'beech wood' ? 'valley' : 'ground', url = (f: File) => f === 'valley' ? new URL('./valley.wasm', import.meta.url) : new URL('./ground.wasm', import.meta.url);
 const held: Record<File, { core?: Core; code?: ArrayBuffer; coming?: Promise<void> }> = { ground: {}, valley: {} };
 /** A page may not stand still for a file, a worker may (fauna/core.ts). */
 const waits = () => typeof document !== 'undefined';
@@ -66,7 +73,7 @@ function asked(m: Maker, points: ArrayLike<number> | null, f: (c: Core) => void)
   return made;
 }
 /** Its number in its own file. */
-const of = (m: Maker) => m === 'valley' ? 0 : MAKERS.indexOf(m), known = new Map<Maker, About>();
+const of = (m: Maker) => m === 'valley' ? 0 : m === 'beech wood' ? 1 : m === 'wide mars' || m === 'wide moon' ? 2 + WIDE.indexOf(m) : MAKERS.indexOf(m as Named), known = new Map<Maker, About>();
 export function aboutPlace(m: Maker): About {
   let a = known.get(m);
   if (!a) { const v = new Float32Array(asked(m, null, c => c.about(of(m)))); known.set(m, a = { shapes: v[0]!, dust: v[1]!, dustSent: [v[2]!, v[3]!, v[4]!], eye: [v[5]!, v[6]!, v[7]!], look: [v[8]!, v[9]!, v[10]!], fov: v[11]! }); }
@@ -77,9 +84,15 @@ export const baseAt = (m: Maker, points: ArrayLike<number>): Float32Array => new
 /** The ground at points x, y as samples `sample` m wide show it. Pieces over six samples wide are no part of it, but the soil banks against them. */
 export const groundAt = (m: Maker, points: ArrayLike<number>, sample: number): Float32Array => new Float32Array(asked(m, points, c => c.ground(of(m), points.length / 2, sample)));
 /** The pieces of one class whose place in the lattice is in the box, at rest. */
-export const piecesIn = (m: Maker, l: number, box: readonly [number, number, number, number]): Uint32Array => new Uint32Array(asked(m, null, c => c.pieces(of(m), l, ...box)));
+export const piecesIn = (m: Maker, l: number, box: readonly [number, number, number, number]): Uint32Array => m === 'beech wood' ? new Uint32Array(0) : new Uint32Array(asked(m, null, c => c.pieces(of(m), l, ...box)));
 /** A shape met along ways from its middle, whose points are about `across` of its width apart. */
 export const skinOf = (m: Maker, shape: number, ways: ArrayLike<number>, across: number): Float32Array => new Float32Array(asked(m, ways, c => c.skin(of(m), shape, ways.length / 3, across)));
+/** The maker's own mesh of a shape, `cells` along its long axis; null: this maker has only bodies met along ways. */
+export function castOf(m: Maker, shape: number, cells: number): { corners: Float32Array; index: Uint32Array } | null {
+  if (fileOf(m) !== 'ground') return null;
+  const b = asked(m, null, c => c.cast!(of(m), shape, cells)), [nv, nt] = new Uint32Array(b, 0, 2) as unknown as [number, number];
+  return { corners: new Float32Array(b, 8, SKIN * nv), index: new Uint32Array(b, 8 + 4 * SKIN * nv, 3 * nt) };
+}
 /** A wall of rock: its length and the height of its rock, m, the level of its foot, and the foot's course, 33 places x, y evenly along it. Its face is a sheet over way along and height, so that it is never stretched and may hang over. */
 export interface Wall { long: number; top: number; foot: number; course: Float32Array }
 const wallsKnown = new Map<Maker, readonly Wall[]>(), WALL = 69;
@@ -93,3 +106,8 @@ export function wallsOf(m: Maker): readonly Wall[] {
 export const WALL_POINT = 7;
 /** `ns` by `nz` points of wall k, from `s0` along and `z0` up, `ds` and `dz` apart, one height after another. */
 export const wallAt = (m: Maker, k: number, s0: number, z0: number, ds: number, dz: number, ns: number, nz: number, sample: number): Float32Array => new Float32Array(asked(m, null, c => c.wall!(k, s0, z0, ds, dz, ns, nz, sample)));
+/** Of the beech wood (valley/src/things.rs): what stands and lies there, a row of ROW numbers each; where the bunches of sprays of a crown hang, four numbers each; and the mesh of a thing at a level from 1 to 5. */
+export const ROW = 16;
+export const woodThings = (): Float32Array => new Float32Array(asked('beech wood', null, c => c.things!()));
+export const woodBunches = (what: number, shape: number): Float32Array => new Float32Array(asked('beech wood', null, c => c.bunches!(what, shape)));
+export function woodMesh(what: number, number: number, level: number): { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> } { const w = new Uint32Array(asked('beech wood', null, c => c.made!(what, number, level))), n = w[0]!; return { index: w.slice(1, 1 + n), words: w.slice(1 + n) }; }

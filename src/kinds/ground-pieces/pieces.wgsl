@@ -1,4 +1,4 @@
-// Rocks and stones of a place made by hand. MAKER_COLOURS and GROUND_POINTS come from index.ts. Colours are kept as square roots.
+// Rocks and stones of a place made by hand. MAKER_COLOURS and the words (`bodies`, `meshes`) come from index.ts. Colours are kept as square roots.
 fn ground_pieces_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = ground_pieces_piece_read(piece);
   let shape = one.shape & 0x7fffu;
@@ -23,7 +23,10 @@ fn ground_pieces_pose(it: Head, piece: u32, v: u32) -> Vertex {
     n = normalize(n * select(-1.0, 1.0, dot(n, q[0]) > 0.0));
     c = unpack4x8unorm(one.sent);
   } else {
-    let o = it.made + (shape * GROUND_POINTS[it.level - 1u] + v) * 5u;
+    let most = pool[it.made];
+    let count = pool[it.made + 1u];
+    var o = it.made + 2u + (shape * count + v) * 5u;
+    if (most > 0u) { o = it.made + 2u + count * most + pool[it.made + 2u + shape * most + v] * 5u; }
     p = vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u]));
     n = unfolded(unpack2x16snorm(pool[o + 3u]));
     c = unpack4x8unorm(pool[o + 4u]);

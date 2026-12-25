@@ -76,6 +76,8 @@ const OFF = [0.6, 0.16, 0.08, 0.04, 0.01, 0.004, 0.0012, 0.0003] as const;
 export const tree = kind({
   id: 'tree',
   under: ['body'],
+  // Only where a place made by hand has them, until the pictures of the free ones hold: then by the climate too.
+  wanted: s => s.spheres.some(x => x.land?.place && isLiving(x.land.place.maker)) ? {} : null,
   settings: { amount: { default: 1, range: [0, 1], help: 'Share of the trees that the climate would bear.' }, sorts: { default: 'oak', choices: ['oak', 'all', 'river'], help: 'Oaks alone; every tree where the place suits it; or the trees of a river bank.' } },
   place: {
     layers: BANDS.map(b => ({ cellM: b.cellM, reachM: handOverM(b.to) })),

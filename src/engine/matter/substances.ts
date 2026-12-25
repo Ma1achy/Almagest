@@ -7,7 +7,7 @@
 import { SUBSTANCES as LAND, reflectance } from '../../photometric/body/land/spectra';
 import { absorb, type Pigment } from './pigment';
 import { hairSubstance } from './hair';
-import { growing, treeMatter } from './growing';
+import { growing, slabOf, treeMatter } from './growing';
 import type { Substance } from './types';
 import { PAINT_UM, paintIn } from '../../photometric/body/land/placed';
 
@@ -30,6 +30,12 @@ const LEAVES = 'engine/matter/pigment.ts up to 0.75 um; beyond it the water in i
 const HAIR = 'engine/matter/hair.ts: absorption by pigment typed from memory, its strength in a coat ours.', BEASTS = 'animals-2/coats/red-deer.coat (cloud/animals-2 540087f4c): typed in as a likely value in the visible, beyond it from memory of wet tissue.';
 const CRAFT_UM = [0.35, 0.47, 0.55, 0.64, 0.85, 1.65, 2.2, 10.6], CRAFT = 'space-builders/src/mats.rs (cloud/space-stations 1352827d9): round values typed from memory.';
 const MAKER_UM = [0.35, ...[...PAINT_UM].reverse(), 5, 8], MAKERS = 'cloud/ground-close bf3e85e17 (tools/objects/ground-close/src/kinds.rs): its minerals, typed from memory, at three wavelengths.';
+/** Its colours do not run into each other: what a leaf takes grows fast, and a mean of it over two of them would be black. */
+const LEAF_STEPS = [0.35, 0.5069, 0.5071, 0.5799, 0.5801, 5, 5.01, 8];
+const makerLeaf = (id: string, thin: number): Substance[] => [0.7, 0.9, 0.4].map((through, k) => {
+  const own = [0, 1, 2].map(i => Number(i === k)), { S, K } = slabOf(own.map(x => 0.5 * x), own.map(x => 0.5 * x * through * thin)), all = [K[2]!, K[2]!, K[1]!, K[1]!, K[0]!, K[0]!, 50, 50];
+  return { id: `maker ${id} colour ${k + 1}`, um: LEAF_STEPS, sent: LEAF_STEPS.map((_, i) => [2, 2, 1, 1, 0, 0, -1, -1][i] === k ? 0.5 : 0.02), lossPerM: all.map(x => x / LEAF_M), scatterPerM: S / LEAF_M, index: 1.42, inertia: 600, source: 'photo-real/src/draw.rs (cloud/photo-real a27722a7e): typed there as three colours, not measured.', measured: false };
+});
 const METAL_UM = [0.35, 0.45, 0.55, 0.65, 0.85, 1.65, 2.2, 10.6], METALS = 'Complex index, typed from memory of the usual tables.';
 // Of rock, earth, ice and what people lay and paint.
 const ROCK_UM = [0.35, 0.45, 0.55, 0.65, 0.86, 1.25, 1.65, 2.2, 10.6];
@@ -134,6 +140,8 @@ export const SUBSTANCES: readonly Substance[] = [
   // Leaves and petals of small plants.
   ...growing(LEAF_M),
   ...treeMatter(LEAF_M, leaf),
+  // Leaves in a maker's three colours: half of a colour sent back by one leaf, and of that share so much let through as photo-real/src/draw.rs has it (0.70, 0.90 and 0.40, times the leaf's own share).
+  ...makerLeaf('leaf', 0.95), ...makerLeaf('dry leaf', 0.25),
 ];
 
 const rows = new Map(SUBSTANCES.map((s, i) => [s.id, i]));

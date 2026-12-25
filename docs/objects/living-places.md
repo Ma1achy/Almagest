@@ -53,4 +53,4 @@ Not there: the haze between the trunks, spots and holes in the leaves.
 
 ## Mangrove
 
-Record `mangrove` is that of `living-places/more.ts`, the recipe of `living-places-images/views/mangrove.png`. Its creek is water in the pages of a living planet, so it mirrors like a lake. On a dry world the bed lies bare. Not there: breathing roots that stand in the mud (`pegs`), shells, birds and dragonflies, the mist, and the hills beyond.
+Record `mangrove` is that of `living-places/more.ts`, the recipe of `living-places-images/views/mangrove.png`. Its creek is water in the pages of a living planet, so it mirrors like a lake. On a dry world the bed lies bare. Breathing roots stand in the mud. Not there: shells, birds and dragonflies, the mist, and the hills beyond.

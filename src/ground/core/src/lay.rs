@@ -52,15 +52,18 @@ impl Site {
     pub fn ground(&mut self, at: &[(f32, f32)], fp: f32) -> Vec<G> { let mut b = [1e9f32, 1e9, -1e9, -1e9]; for q in at { b = [b[0].min(q.0), b[1].min(q.1), b[2].max(q.0), b[3].max(q.1)]; } let least = SOLID * fp; let (st, _) = if least < 4.0 { self.laid(b, least) } else { (Strewn::default(), vec![]) }; at.iter().map(|q| (self.p.ground)(q.0, q.1, fp, &self.grit, &st)).collect() }
     /// A body met along each way from its middle: place (shares of its width), outward side, colour without the dust of level faces, dullness, and how sheltered and how worn it is there. Ways are stretched to its own axes.
     pub fn skin(&self, id: u32, ways: &[V], across: f32) -> Vec<Point> {
-        let s = self.solid(id); let K = &KINDS[s.k]; let h = s.half(); let w = Weather { dust: 0.0, ..self.p.weather }; let step = across; let fp = across * s.size;
+        let s = self.solid(id); let h = s.half(); let w = Weather { dust: 0.0, ..self.p.weather }; let step = across; let fp = across * s.size;
         ways.iter().map(|u| { let d = V(u.0 * h.0, u.1 * h.1, u.2 * h.2).unit(); let mut out = 1.3 * h.0.max(h.1).max(h.2); let f = |r: f32| s.d(d * r, step); let mut inn = out; for _ in 0..200 { let v = f(inn); if v < 0.0 { break; } out = inn; inn -= (0.6 * v).max(0.004); if inn < 0.02 { inn = 0.02; break; } } for _ in 0..14 { let m = 0.5 * (inn + out); if f(m) < 0.0 { inn = m; } else { out = m; } }
             let p = d * inn; let e = step * 0.55; let g = V(s.d(p + V(e, 0.0, 0.0), step) - s.d(p - V(e, 0.0, 0.0), step), s.d(p + V(0.0, e, 0.0), step) - s.d(p - V(0.0, e, 0.0), step), s.d(p + V(0.0, 0.0, e), step) - s.d(p - V(0.0, 0.0, e), step)); let n = if g.len() > 1e-9 { g.unit() } else { d };
             // as stone::mesh keeps them: small and broad shelter, wear of the edge
-            let o = |r: f32| sat((r - s.d(p + n * r, step)) / r * 0.9); let edge = sat(sat((0.05 + s.d(p - n * 0.05, step)) / 0.05) * 1.6); let (hollow, broad) = (o(0.035), o(0.12));
-            let ask = Ask { m: p * s.size, t: s.along(p), lam: if K.cross > 0.0 { Some(s.lamina(p)) } else { None }, up: n.2, hollow, broad, edge, fp, seed: s.seed, age: s.past.age, fresh: if K.parts == Parts::Shell || K.name == "flint" { s.bitten(p) } else { s.bitten(p) * bit(s.seed, 7) }, vein: s.vein(p), tone: 0.0, high: 1e3 };
-            let q = rock(s.k, &ask, &w);
-            // Dust in what is sheltered goes with the shape and is laid here; the dust on level faces waits until it is known how the piece lies (the last lines of paint::rock).
-            let f = sat(self.p.weather.dust * (0.85 * hollow * smooth(-0.3, 0.4, n.2) + 0.10)) * 0.95; let c = mix(q.c, self.p.weather.dust_c, f); Point { p, n, c, a: q.a + (1.0 - q.a) * f, hollow, edge } }).collect()
+            let o = |r: f32| sat((r - s.d(p + n * r, step)) / r * 0.9); let edge = sat(sat((0.05 + s.d(p - n * 0.05, step)) / 0.05) * 1.6); self.painted(&s, &w, p, n, o(0.035), o(0.12), edge, fp) }).collect()
     }
+    /// The maker's own mesh of a shape, `n` cells along its long axis (stone::mesh), painted at its corners.
+    pub fn cast(&self, id: u32, n: usize) -> (Vec<Point>, Vec<[u32; 3]>) { let s = self.solid(id); let w = Weather { dust: 0.0, ..self.p.weather }; let k = mesh(&s, n); let q = |x: u8| x as f32 / 255.0; ((0..k.pos.len()).map(|i| self.painted(&s, &w, k.pos[i], k.nrm[i], q(k.col[i][0]), q(k.col[i][1]), q(k.col[i][2]), s.size / n as f32)).collect(), k.idx) }
+    fn painted(&self, s: &Solid, w: &Weather, p: V, n: V, hollow: f32, broad: f32, edge: f32, fp: f32) -> Point { let K = &KINDS[s.k];
+            let ask = Ask { m: p * s.size, t: s.along(p), lam: if K.cross > 0.0 { Some(s.lamina(p)) } else { None }, up: n.2, hollow, broad, edge, fp, seed: s.seed, age: s.past.age, fresh: if K.parts == Parts::Shell || K.name == "flint" { s.bitten(p) } else { s.bitten(p) * bit(s.seed, 7) }, vein: s.vein(p), tone: 0.0, high: 1e3 };
+            let q = rock(s.k, &ask, w);
+            // Dust in what is sheltered goes with the shape and is laid here; the dust on level faces waits until it is known how the piece lies (the last lines of paint::rock).
+            let f = sat(self.p.weather.dust * (0.85 * hollow * smooth(-0.3, 0.4, n.2) + 0.10)) * 0.95; let c = mix(q.c, self.p.weather.dust_c, f); Point { p, n, c, a: q.a + (1.0 - q.a) * f, hollow, edge } }
 }
 pub struct Point { pub p: V, pub n: V, pub c: V, pub a: f32, pub hollow: f32, pub edge: f32 }

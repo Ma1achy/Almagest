@@ -1,6 +1,6 @@
 /**
  * Rocks and stones of a place made by hand (src/ground): where each lies, how it came to rest, its body and its colours are the maker's own. Here they only become things
- * of the engine: patches of one size, their bodies met along the ways of a ball, so that all have the same triangles.
+ * of the engine: patches of one size. From afar a body is met along the ways of a ball, so that all have the same triangles; near by it is the maker's own mesh, with its overhangs and pits.
  */
 import { kind, type PieceGroup, type Quat } from '../../engine/kind';
 import { substance } from '../../engine/matter/substances';
@@ -8,25 +8,29 @@ import type { V3 } from '../../engine/matter/types';
 import { madeCell } from '../../engine/made-land';
 import { ballMesh, packNormal } from '../../engine/surface/ball';
 import { mat3ToQuat } from '../../core/camera';
-import { EACH, GROUND_MAKER, MAKERS, PIECE, SKIN, USED, VALLEY_MAKER, VARIANTS, aboutPlace, classM, piecesIn, skinOf, type Maker } from '../../ground/core';
+import { EACH, GROUND_MAKER, MAKERS, PIECE, SKIN, USED, VALLEY_MAKER, VARIANTS, aboutPlace, castOf, classM, piecesIn, skinOf, type Maker } from '../../ground/core';
 import { isLiving } from '../../ground/makers';
 import wgsl from './pieces.wgsl?raw';
 
 /** `size`: 0 to 3, of the bodies (ground/core.ts USED). `seenM`: how far from the eye pieces of this patch are drawn. */
-export interface Patch { maker: Maker; size: number; widthM: number; reachM: number; seenM: number; dust: readonly [number, number, number, number] }
+export interface Patch { maker: Maker; size: number; /** All its pieces have this shape; -1: any of their size. */ shape: number; widthM: number; reachM: number; seenM: number; dust: readonly [number, number, number, number] }
 /** `shape`: kind times VARIANTS and the variant. `mirrored`: across its second axis. */
 export interface Lump { at: V3; turn: Quat; mirrored: boolean; sizeM: number; shape: number; tone: number; half: V3; sent: V3; /** Its body roughly: how far it reaches along each of the 42 ways of the coarsest ball, over FAR, a byte each. */ rough: readonly number[] }
 /** Classes of the maker's lattice that are things: 4 m to 3 cm. The finer ones, and all that is far, are bumps and colour in the pages. */
 export const CLASSES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 const CELL = 128, SEEN = 450, BLOCKS = 8;
 /** Triangles along an edge of the ball for each level with a body, and words a corner. */
-export const SPLITS = [4, 12, 24] as const, POINT_WORDS = 5;
+export const SPLITS = [4, 12, 24, 40] as const, POINT_WORDS = 5;
+/** Cells along the long axis of a body of each size, as the old maker had them for its pictures (core/src/scenes.rs `make`), and which share of them the three near levels have. */
+const CELLS = [170, 100, 60, 34] as const, SHARE = [0.25, 0.5, 1] as const;
+/** Bodies of these sizes have a mesh to themselves, made when it is needed: they are large and few. */
+const ALONE = 2;
 export const pointsOf = (n: number) => 10 * n * n + 2;
 const minus = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** The farthest a body reaches from its middle, its width 1. */
 const REACH = 0.75;
 
-const FAR = 0.8, ROUGH = ballMesh(2), ROUGH_WORDS = Math.ceil(ROUGH.points.length / 4), roughs = new Map<string, readonly number[]>();
+const HEAD = 2, FAR = 0.8, ROUGH = ballMesh(2), ROUGH_WORDS = Math.ceil(ROUGH.points.length / 4), roughs = new Map<string, readonly number[]>();
 /** The coarsest body goes with each piece, so that none is ever an egg while its finer ones are made. Two thousandths of a second a shape, once. */
 function roughOf(maker: Maker, id: number): readonly number[] {
   const key = `${maker},${id}`, had = roughs.get(key);
@@ -45,57 +49,94 @@ export function lumpOf(maker: Maker, w: Uint32Array, f: Float32Array, o: number,
 }
 const sizeOf = (id: number) => Math.floor(id % EACH / VARIANTS);
 
-/** All bodies of one size of a place, one after the other, each a ball of 20 n x n triangles pushed out to its skin. */
+const byte = (x: number) => Math.round(255 * Math.min(Math.max(x, 0), 1));
+/** Corners from the maker's numbers. */
+function put(words: Uint32Array, f: Float32Array, o: number, s: Float32Array, q: number): void {
+  const root = (c: number) => byte(Math.sqrt(Math.min(Math.max(s[q + 6 + c]!, 0), 1)));
+  f[o] = s[q]!; f[o + 1] = s[q + 1]!; f[o + 2] = s[q + 2]!; words[o + 3] = packNormal([s[q + 3]!, s[q + 4]!, s[q + 5]!]);
+  words[o + 4] = (root(0) | root(1) << 8 | root(2) << 16 | byte(s[q + 9]!) << 24) >>> 0;
+}
+/**
+ * Bodies as words. The first two say how to read the rest. 0 and n: corner v of shape k is number k n + v. m and n: each of n shapes has a list of m corners, and the corners follow.
+ * All shapes of one size, each a ball of 20 n x n triangles pushed out to its skin.
+ */
 export function bodies(maker: Maker, size: number, n: number): { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> } {
-  const { points, index } = ballMesh(n), kinds = aboutPlace(maker).shapes / EACH, count = kinds * VARIANTS, words = new Uint32Array(count * points.length * POINT_WORDS), f = new Float32Array(words.buffer), ways = points.flat();
+  const { points, index } = ballMesh(n), kinds = aboutPlace(maker).shapes / EACH, words = new Uint32Array(HEAD + kinds * VARIANTS * points.length * POINT_WORDS), f = new Float32Array(words.buffer), ways = points.flat();
+  words[1] = points.length;
   for (let k = 0; k < kinds; k++) for (let v = 0; v < USED[size]!; v++) {
-    const s = skinOf(maker, k * EACH + size * VARIANTS + v, ways, 1.1 / n), first = (k * VARIANTS + v) * points.length * POINT_WORDS;
-    for (let i = 0; i < points.length; i++) {
-      const o = first + i * POINT_WORDS, q = i * SKIN, root = (c: number) => Math.round(255 * Math.sqrt(Math.min(Math.max(s[q + 6 + c]!, 0), 1)));
-      f[o] = s[q]!; f[o + 1] = s[q + 1]!; f[o + 2] = s[q + 2]!; words[o + 3] = packNormal([s[q + 3]!, s[q + 4]!, s[q + 5]!]);
-      words[o + 4] = (root(0) | root(1) << 8 | root(2) << 16 | Math.round(255 * Math.min(Math.max(s[q + 9]!, 0), 1)) << 24) >>> 0;
-    }
+    const s = skinOf(maker, k * EACH + size * VARIANTS + v, ways, 1.1 / n), first = HEAD + (k * VARIANTS + v) * points.length * POINT_WORDS;
+    for (let i = 0; i < points.length; i++) put(words, f, first + i * POINT_WORDS, s, i * SKIN);
   }
   return { index, words };
 }
-const keys = new Map<string, object>(), libraryOf = (p: Patch) => { const k = `${p.maker},${p.size}`; return keys.get(k) ?? keys.set(k, { maker: p.maker, size: p.size }).get(k)!; };
-const job = (n: number, estimateMs: number) => ({ estimateMs, keep: `${GROUND_MAKER}.${VALLEY_MAKER}|${n}`, of: libraryOf, run: (q: { maker: Maker; size: number }) => bodies(q.maker, q.size, n) });
-const level = (off: number) => ({ error: (p: Patch) => ({ lengthM: off * p.widthM, light: 0.01 }) });
+/** The maker's own meshes: of one shape, or of all shapes of a size. */
+export function meshes(maker: Maker, size: number, shape: number, level: 0 | 1 | 2): { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> } {
+  const cells = Math.round(CELLS[size]! * SHARE[level]), id = (k: number, v: number) => k * EACH + size * VARIANTS + v;
+  if (shape >= 0) {
+    const one = castOf(maker, id(Math.floor(shape / VARIANTS), shape % VARIANTS), cells);
+    if (!one) return bodies(maker, size, SPLITS[level + 1]!);
+    const words = new Uint32Array(HEAD + one.corners.length / SKIN * POINT_WORDS), f = new Float32Array(words.buffer);
+    for (let i = 0; i < one.corners.length / SKIN; i++) put(words, f, HEAD + i * POINT_WORDS, one.corners, i * SKIN);
+    return { index: new Uint32Array(one.index), words };
+  }
+  const shapes = aboutPlace(maker).shapes / EACH * VARIANTS, all = Array.from({ length: shapes }, (_, k) => k % VARIANTS < USED[size]! ? castOf(maker, id(Math.floor(k / VARIANTS), k % VARIANTS), cells) : null);
+  if (all.every(x => !x)) return bodies(maker, size, SPLITS[level + 1]!);
+  const most = Math.max(...all.map(x => x?.index.length ?? 0)), sum = all.reduce((n, x) => n + (x ? x.corners.length / SKIN : 0), 0), words = new Uint32Array(HEAD + shapes * most + sum * POINT_WORDS), f = new Float32Array(words.buffer);
+  words[0] = most; words[1] = shapes;
+  let first = 0;
+  all.forEach((x, k) => {
+    if (!x) return;
+    // A shape with fewer triangles ends in some without an area.
+    for (let i = 0; i < most; i++) words[HEAD + k * most + i] = first + (x.index[i] ?? x.index[0]!);
+    for (let i = 0; i < x.corners.length / SKIN; i++) put(words, f, HEAD + shapes * most + (first + i) * POINT_WORDS, x.corners, i * SKIN);
+    first += x.corners.length / SKIN;
+  });
+  return { index: Uint32Array.from({ length: most }, (_, i) => i), words };
+}
+const keys = new Map<string, object>(), libraryOf = (p: Patch) => { const k = `${p.maker},${p.size},${p.shape}`; return keys.get(k) ?? keys.set(k, { maker: p.maker, size: p.size, shape: p.shape }).get(k)!; };
+type Library = { maker: Maker; size: number; shape: number };
+const roughly = new Map<string, Library>(), ofSize = (p: Patch) => { const k = `${p.maker},${p.size}`; return roughly.get(k) ?? roughly.set(k, { maker: p.maker, size: p.size, shape: -1 }).get(k)!; };
+const near = (level: 0 | 1 | 2, estimateMs: number) => ({ estimateMs, keep: `${GROUND_MAKER}.${VALLEY_MAKER}|own ${level}`, of: libraryOf, run: (q: Library) => meshes(q.maker, q.size, q.shape, level) });
+/** Off by a third of a cell. */
+const cell = (level: 0 | 1 | 2) => ({ error: (p: Patch) => ({ lengthM: 0.3 * p.widthM / (CELLS[p.size]! * SHARE[level]), light: 0.01 }) });
 
 export const groundPieces = kind({
   id: 'ground-pieces',
   under: ['body'],
+  // Wherever the old ground lies, all over a world or as a place.
+  wanted: s => s.spheres.some(x => x.land?.strewn || x.land?.place) ? {} : null,
+  fields: { reads: ['land.height'] },
   place: {
     layers: CLASSES.map(l => ({ cellM: CELL * classM(l), reachM: SEEN * classM(l) })),
     *items(ctx, cell) {
-      const l = CLASSES[cell.layer ?? 0]!, d = classM(l), made = ctx.body && madeCell(ctx.body, cell), maker = made?.place.maker;
-      if (!made || !maker || isLiving(maker)) return;
+      const l = CLASSES[cell.layer ?? 0]!, d = classM(l), body = ctx.body, made = body && madeCell(body, cell, dir => ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM })), maker = made?.maker;
+      if (!made || !maker || isLiving(maker) || maker === 'beech wood') return;
       const w = piecesIn(maker, l, made.box), f = new Float32Array(w.buffer), blocks: Lump[][][] = USED.map(() => Array.from({ length: BLOCKS * BLOCKS }, () => []));
       for (let o = 0; o < w.length; o += PIECE) {
         const [x, y, z] = [f[o]!, f[o + 1]!, f[o + 2]!];
-        if (Math.hypot(x, y) > made.wholeM) continue;
+        if (Math.hypot(x, y) > made.wholeM || x < made.box[0] || x > made.box[2] || y < made.box[1] || y > made.box[3]) continue;
         const p = made.there(x, y, z), at = made.uv(p);
         if (at) blocks[sizeOf(w[o + 13]!)]![Math.floor(at[1] * BLOCKS) * BLOCKS + Math.floor(at[0] * BLOCKS)]!.push(lumpOf(maker, w, f, o, made.own(p)));
       }
       const { dust, dustSent } = aboutPlace(maker);
-      for (let size = 0; size < blocks.length; size++) { const item = patch(size, { frame: cell.frame, offset: [...made.origin] as [number, number, number], turn: made.turn }, { maker, size, widthM: d, seenM: SEEN * d, dust: [...dustSent, dust] }, blocks[size]!); if (item) yield item; }
+      const own = castOf(maker, 0, 6) !== null;
+      for (let size = 0; size < blocks.length; size++) for (const shape of own && size < ALONE ? new Set(blocks[size]!.flat().map(x => x.shape)) : [-1]) { const item = patch(shape < 0 ? size : USED.length + size * 1000 + shape, { frame: cell.frame, offset: [...made.origin] as [number, number, number], turn: made.turn }, { maker, size, shape, widthM: d, seenM: SEEN * d, dust: [...dustSent, dust] }, shape < 0 ? blocks[size]! : blocks[size]!.map(b => b.filter(x => x.shape === shape))); if (item) yield item; }
     },
   },
   reachM: item => item.data.reachM,
   levels: [
-    { ...level(0.1), corners: ROUGH.index.length, bytes: () => 0 },
-    { ...level(0.05), needs: { job: 'rough' }, bytes: (p: Patch) => bytesOf(p, 0) },
-    { ...level(0.012), needs: { job: 'cut' }, bytes: (p: Patch) => bytesOf(p, 1) },
-    { ...level(0.004), needs: { job: 'fine' }, bytes: (p: Patch) => bytesOf(p, 2) },
+    { error: p => ({ lengthM: 0.1 * p.widthM, light: 0.01 }), corners: ROUGH.index.length, bytes: () => 0 },
+    { error: p => ({ lengthM: 0.05 * p.widthM, light: 0.01 }), needs: { job: 'rough' }, bytes: p => bytesOf(p) },
+    { ...cell(0), needs: { job: 'cut' }, bytes: () => 3e6 }, { ...cell(1), needs: { job: 'fine' }, bytes: () => 8e6 }, { ...cell(2), needs: { job: 'own' }, bytes: () => 16e6 },
   ],
   row: { fixed: { reach: 'f32', dust: 'vec4f' } },
   fixed: (p: Patch) => ({ reach: p.seenM, dust: p.dust }),
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', shape: 'u32', half: 'vec3f', sent: 'u32', ...Object.fromEntries(Array.from({ length: ROUGH_WORDS }, (_, i) => [`far${i}`, 'u32' as const])) } }, values: (s: Lump) => ({ ...Object.fromEntries(s.rough.map((x, i) => [`far${i}`, x])), at: s.at, turn: s.turn, size: s.sizeM, half: s.half, shape: s.shape | Number(s.mirrored) << 15 | Math.round((s.tone + 1) * 127.5) << 16,
     sent: s.sent.reduce((a, x, c) => a | Math.round(255 * Math.sqrt(Math.min(x, 1))) << 8 * c, 0) >>> 0 }) },
-  jobs: { rough: job(SPLITS[0], 900), cut: job(SPLITS[1], 8000), fine: job(SPLITS[2], 30000) },
-  gpu: { wgsl: `const MAKER_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);\nconst ROUGH_AT = array<u32, ${ROUGH.index.length}>(${[...ROUGH.index].map(i => `${i}u`).join(', ')});\nconst ROUGH_FAR = ${FAR.toFixed(3)};\nconst GROUND_POINTS = vec3u(${SPLITS.map(n => `${pointsOf(n)}u`).join(', ')});\n${wgsl}` },
+  jobs: { rough: { estimateMs: 900, keep: `${GROUND_MAKER}.${VALLEY_MAKER}|rough`, of: ofSize, run: (q: Library) => bodies(q.maker, q.size, SPLITS[0]) }, cut: near(0, 300), fine: near(1, 1500), own: near(2, 5000) },
+  gpu: { wgsl: `const MAKER_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);\nconst ROUGH_AT = array<u32, ${ROUGH.index.length}>(${[...ROUGH.index].map(i => `${i}u`).join(', ')});\nconst ROUGH_FAR = ${FAR.toFixed(3)};\n${wgsl}` },
 });
-function bytesOf(p: Patch, k: 0 | 1 | 2): number { return MAKERS.includes(p.maker) ? 4 * aboutPlace(p.maker).shapes / EACH * VARIANTS * POINT_WORDS * pointsOf(SPLITS[k]) : 0; }
+function bytesOf(p: Patch): number { return MAKERS.includes(p.maker as never) || p.maker.startsWith('wide') ? 4 * aboutPlace(p.maker).shapes / EACH * VARIANTS * POINT_WORDS * pointsOf(SPLITS[0]) : 0; }
 
 export function patch(n: number, place: { frame: string; offset: [number, number, number]; turn: Quat }, data: Omit<Patch, 'reachM'>, blocks: readonly (readonly Lump[])[]) {
   const pieces = blocks.flat(), body = REACH * data.widthM;

@@ -109,8 +109,8 @@ function runs(all: readonly Herb[]): Herb[][] {
 /** The own plants of a place made by hand, where its maker puts them (flora/sites/floor.ts). */
 function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell, band: number): Iterable<Item<Bed, Herb>> {
   const body = ctx.body!, made = madeCell(body, cell);
-  if (!made || !isLiving(made.place.maker)) return;
-  const place = livingPlace(made.place.maker), share = madeShare(body), { from, to } = BANDS[band]!;
+  if (!made || !isLiving(made.maker)) return;
+  const place = livingPlace(made.maker), share = madeShare(body), { from, to } = BANDS[band]!;
   function* put(q: number, id: PlantId, all: Iterable<Sprout>): Iterable<Item<Bed, Herb>> {
     const blocks: Herb[][] = Array.from({ length: BLOCKS * BLOCKS }, () => []);
     for (const s of all) {
@@ -139,6 +139,8 @@ const OFF = [0.04, 0.015, 0.006, 0.0025, 0.0007];
 export const herb = kind({
   id: 'herb',
   under: ['body'],
+  // Only where a place made by hand has them, until the pictures of the free ones hold: then by the climate too.
+  wanted: s => s.spheres.some(x => x.land?.place && isLiving(x.land.place.maker)) ? { amount: 1 } : null,
   settings: {
     amount: { default: 0, range: [0, 2], help: 'Small plants where they can grow, times what the place would bear.' },
     river: { default: 0, range: [0, 1], help: 'Share of the river bank\'s own company: reeds, iris, loosestrife.' },

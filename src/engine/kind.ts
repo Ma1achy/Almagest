@@ -5,6 +5,7 @@
  */
 import type { Land } from '../photometric/body/land/relief';
 import type { FrameKind, Vec3 } from '../core/frames';
+import type { BodyScene } from '../photometric/body/scene';
 import type { Bands } from '../photometric/body/frame';
 import type { Moment } from '../universe/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
@@ -119,6 +120,11 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   settings?: T;
   /** Shows the same things as this kind, in another form: switched on with it, given its settings and its numbers of chance. */
   with?: string;
+  /**
+   * On by itself in such a scene, with these settings; null: not there. The one place where a kind says when it appears: ask only the scene's own record (its worlds, their land, air and
+   * climate). Left out: only where a scene, a tool or a test names it (`Things.chosen`).
+   */
+  wanted?(scene: BodyScene): Partial<SettingsOf<T>> | null;
   /** Off by default, and may not write a shared field while off. */
   imagined?: true;
 

@@ -68,11 +68,11 @@ export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false): 
   if (!body) return;
   // A place made by hand has its own trees, each grown as its maker says.
   const made = madeCell(body, cell), madeShareAt = madeShare(body), R = body.radiusM;
-  if (made && isLiving(made.place.maker)) for (const t of livingPlace(made.place.maker).trees(...made.box, large)) {
+  if (made && isLiving(made.maker)) for (const t of livingPlace(made.maker).trees(...made.box, large)) {
     const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), up = p.map(x => x / l) as unknown as V3;
     if (!made.uv(p) || madeShareAt(up) < 0.5) continue;
     const r = Math.hypot(t.x, t.y) > made.wholeM ? R + ctx.fields.at('land.height', { body: body.id, dir: up, radiusM: R }) - 0.05 : l, bare = t.look?.bare ?? 0, form: FormKey = { species: t.stem.S.name, stand: t.variant, g: 10, as: t.E, ...bare && { bare } };
-    yield { at: [up[0] * r, up[1] * r, up[2] * r], up, turn: made.place.heading + t.turn, form, size: t.size, own: (t.stem.id >>> 7 & 255) / 255, turned: Math.round(8 * (t.look?.autumn ?? 0)), bare, tallM: tallOf(form) * t.size, set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: 10 }, far: t.far };
+    yield { at: [up[0] * r, up[1] * r, up[2] * r], up, turn: made.heading + t.turn, form, size: t.size, own: (t.stem.id >>> 7 & 255) / 255, turned: Math.round(8 * (t.look?.autumn ?? 0)), bare, tallM: tallOf(form) * t.size, set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: 10 }, far: t.far };
   }
   // The lattice has cells of its own: those over a smaller cell, or in a larger one.
   const level = cellLevel(R, CELL), up = cell.level - level, [face, i0, j0] = cell.at, wide = 2 ** Math.max(0, -up);

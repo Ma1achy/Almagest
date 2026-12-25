@@ -5,7 +5,8 @@ pub const PLACES: [&str; 2] = ["mars", "moon"];
 static mut SITE: Option<(usize, Site)> = None; static mut HELD: Vec<u32> = vec![]; static mut ROOM: Vec<f32> = vec![];
 fn hold(v: Vec<u32>) { unsafe { *std::ptr::addr_of_mut!(HELD) = v } }
 fn room_() -> &'static mut Vec<f32> { unsafe { &mut *std::ptr::addr_of_mut!(ROOM) } }
-fn site(i: usize) -> &'static mut Site { let s = unsafe { &mut *std::ptr::addr_of_mut!(SITE) }; if s.as_ref().map_or(true, |q| q.0 != i) { *s = Some((i, Site::new(place(PLACES[i], 1.0).unwrap()))); } &mut s.as_mut().unwrap().1 }
+/// Numbers from 2 on: the same two going on for ever, without hills (places2.rs, WIDE).
+fn site(i: usize) -> &'static mut Site { crate::scenes::WIDE.store(i >= PLACES.len(), std::sync::atomic::Ordering::Relaxed); let s = unsafe { &mut *std::ptr::addr_of_mut!(SITE) }; if s.as_ref().map_or(true, |q| q.0 != i) { *s = Some((i, Site::new(place(PLACES[i % PLACES.len()], 1.0).unwrap()))); } &mut s.as_mut().unwrap().1 }
 #[no_mangle] pub extern "C" fn at() -> *const u32 { unsafe { (*std::ptr::addr_of!(HELD)).as_ptr() } }
 #[no_mangle] pub extern "C" fn size() -> usize { unsafe { (*std::ptr::addr_of!(HELD)).len() } }
 #[no_mangle] pub extern "C" fn room(n: usize) -> *mut f32 { let r = room_(); r.resize(n, 0.0); r.as_mut_ptr() }
@@ -19,3 +20,5 @@ fn site(i: usize) -> &'static mut Site { let s = unsafe { &mut *std::ptr::addr_o
 #[no_mangle] pub extern "C" fn pieces(i: usize, l: u32, x0: f32, y0: f32, x1: f32, y1: f32) { let all = site(i).pieces([x0, y0, x1, y1], l); let at = &*site(i); let words = |s: &Stone| { let (h, c) = at.plain(s.shape); let mut o: Vec<u32> = [s.p.0, s.p.1, s.p.2, s.d].iter().chain([s.rows[0], s.rows[1], s.rows[2]].iter().flat_map(|v| [v.0, v.1, v.2]).collect::<Vec<_>>().iter()).map(|x| x.to_bits()).collect(); o.extend([s.shape, s.h, s.tone.to_bits()]); o.extend([h.0, h.1, h.2, c.0, c.1, c.2].map(f32::to_bits)); o }; hold(all.iter().flat_map(|s| words(s)).collect()); }
 /// Shape `id` along `n` ways (three numbers each in the room), its points `across` of its width apart.
 #[no_mangle] pub extern "C" fn skin(i: usize, id: u32, n: usize, across: f32) { let w: Vec<V> = (0..n).map(|k| V(room_()[3 * k], room_()[3 * k + 1], room_()[3 * k + 2])).collect(); hold(site(i).skin(id, &w, across).iter().flat_map(|q| [q.p.0, q.p.1, q.p.2, q.n.0, q.n.1, q.n.2, q.c.0, q.c.1, q.c.2, q.a, q.hollow, q.edge].map(f32::to_bits)).collect()); }
+/// The maker's own mesh of shape `id`, `n` cells along it: how many corners, how many triangles; for each corner the numbers of `skin`; then the triangles.
+#[no_mangle] pub extern "C" fn cast(i: usize, id: u32, n: usize) { let (p, t) = site(i).cast(id, n); let mut o = vec![p.len() as u32, t.len() as u32]; o.extend(p.iter().flat_map(|q| [q.p.0, q.p.1, q.p.2, q.n.0, q.n.1, q.n.2, q.c.0, q.c.1, q.c.2, q.a, q.hollow, q.edge].map(f32::to_bits))); o.extend(t.iter().flatten()); hold(o); }

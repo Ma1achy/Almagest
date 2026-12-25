@@ -52,10 +52,11 @@ export function item(n: number, place: { frame: string; offset: [number, number,
 export const rockWall = kind({
   id: 'rock-wall',
   under: ['body'],
+  wanted: s => s.spheres.some(x => x.land?.place?.maker === 'valley') ? {} : null,
   place: {
     layers: [{ cellM: CELL, reachM: SEEN }],
     *items(ctx, cell) {
-      const made = ctx.body && madeCell(ctx.body, cell), maker = made?.place.maker;
+      const made = ctx.body && madeCell(ctx.body, cell), maker = made?.maker;
       if (!made || !maker || isLiving(maker)) return;
       for (const [n, t] of tiles(maker).entries()) { const p = made.there(...t.mid); if (made.uv(p)) yield item(n, { frame: cell.frame, offset: [...p], turn: made.turn }, t); }
     },
