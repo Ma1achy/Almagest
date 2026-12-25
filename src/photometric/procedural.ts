@@ -605,17 +605,17 @@ export function generateGalaxySplats(
 
   if (ctx.gas?.tables?.mH2 && nHiiMax && capture) {
     const how = { ...(options?.onShare ? { onShare: (s: number) => options.onShare!(.28 + .44 * s) } : {}), fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false }, total = impliedPhotons(ctx.gas, smoothstep01(0, .05, sfActivity)), places = placeContext(ctx);
-    if (old) ctx.hii = accepted.hiiRegions(ctx.gas, sceneDust(ctx), births!);
-    else if (places === ctx) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), births!, { ...how, total });
+    const draw = (c: typeof ctx, at: readonly ObRootDonor[], sum?: number) => old ? accepted.hiiRegions(c.gas!, sceneDust(c), at) : hiiClusters(c.gas!, sceneDust(c), at, sum === undefined ? how : { ...how, total: sum });
+    if (places === ctx) ctx.hii = draw(ctx, births!, total);
     else {
       const budget = { nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0, nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0, nObMax, obLum1e6LsunR: luminosity * light.ob * burstGain, sfActivity, exactBudgetMode };
-      const key = JSON.stringify([budget, how]);
+      const key = JSON.stringify([budget, how, old]);
       if (drawnHii?.ctx !== places || drawnHii.key !== key) {
         const at: ObRootDonor[] = [];
-        emitStarClustersSubsystem(new SplatBufferWriter(Math.max(1, nObMax)), { ...places, anchors: [] }, budget, { sceneRevision: 'places', records: at });
-        drawnHii = { ctx: places, key, at, hii: hiiClusters(places.gas!, sceneDust(places), at, how) };
+        (old ? accepted.emitStarClustersSubsystem : emitStarClustersSubsystem)(new SplatBufferWriter(Math.max(1, nObMax)), { ...places, anchors: [] }, budget, { sceneRevision: 'places', records: at });
+        drawnHii = { ctx: places, key, at, hii: draw(places, at) };
       }
-      ctx.hii = carriedClusters(drawnHii.hii, drawnHii.at, births!, ctx.gas.kpcPerUnit, total);
+      ctx.hii = carriedClusters(drawnHii.hii, drawnHii.at, births!, ctx.gas.kpcPerUnit, old ? undefined : total);
     }
   }
 

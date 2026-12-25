@@ -345,8 +345,7 @@ describe('gas-backed catalogue', () => {
       .map(seed => association({ ...PRESETS.barred, seed, generator }).real[1]!).sort((a, b) => a - b);
     expect((real[3]! + real[4]!) / 2).toBeGreaterThan(.65);
   };
-  // Known shortfall of the accepted look: .52 in these eight; over 40 seeds .587, as it was when these eight still had .66.
-  it.fails('keeps the barred association median above .65 at 300 pc', barredMedian('accepted'), 30000);
+  it('keeps the barred association median above .65 at 300 pc', barredMedian('accepted'), 30000);
   // Known shortfall of the measured laws: .622.
   it.fails('keeps the barred association median above .65 at 300 pc (measured laws)', barredMedian('measured'), 30000);
 
@@ -491,9 +490,12 @@ describe('gas-backed catalogue', () => {
   it.each([
     ['spiral', '6154a3920626463e78671f6ae92df17f832005d416a4e8f5f4e47a96b62d5353', 'measured'],
     ['barred', '08ce6f26e9d20cacf089e340fd0597d8add70bff5b40487da95eb429c8f2276a', 'measured'],
-    // The accepted look (src/photometric/generator).
-    ['spiral', '9d6df80e0616ed59dc54fd2c1b0630e13d168d0bd0c1ce37e98c572d258d6adb', 'accepted'],
-    ['barred', 'bcf29ae87f8f045a582c77b9ef3530fbabe025756ee5782dec9f329348b0c856', 'accepted'],
+    // The accepted look (src/photometric/generator): changed with the makers of the 23 December showcase, whose
+    // pictures were accepted. Bulge, halo, bar and ring rows are word for word the ones before. New are the star clusters (born in dense
+    // gas; their mapped light went to the regions), the compact regions, 440 of the 2200 disc rows (they hold the clusters' share again)
+    // and the dust's glow, which follows them. All starlight together is the same to .1 %.
+    ['spiral', '5343369c488354798a4a0e61581b678bbfe8d1b43b4cca269e520f3a4ddbeca5', 'accepted'],
+    ['barred', '85e8853ac36c93eed81ab2fd4e77aa06a1683d5f149595237b85c66a635773a4', 'accepted'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest, generator) => {
     const { splats: records } = generateProceduralSplats({ ...PRESETS[name], generator });
     const splats = legacyCatalogueBytes(records);

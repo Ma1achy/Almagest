@@ -432,7 +432,7 @@ export function balanced(h: HiiPopulation, total: number, leaked = h.diffuseQ - 
  * The same clusters in a disc of another thickness or warp than they were drawn in (gas/place-disc.ts): each complex goes as a whole with
  * its place there (`donors`), so that nothing in it is drawn anew. `drawn` is left as it is.
  */
-export function carriedClusters(drawn: HiiPopulation, at: readonly ObRootDonor[], donors: readonly ObRootDonor[], kpcPerUnit: number, total: number): HiiPopulation {
+export function carriedClusters(drawn: HiiPopulation, at: readonly ObRootDonor[], donors: readonly ObRootDonor[], kpcPerUnit: number, total?: number): HiiPopulation {
   const h = structuredClone(drawn), slot = (d: ObRootDonor) => `${d.id.candidateIndex}.${d.id.generation ?? 0}`, was = new Map(at.map(d => [slot(d), d]));
   const by = new Map(donors.map(d => { const o = was.get(slot(d)); return [slot(d), o ? d.positionHr.map((x, a) => x - o.positionHr[a]!) : [0, 0, 0]] as const; })), done = new Set<object>();
   const move = (o: object, key: 'centre' | 'at' | 'cloudAt', v: readonly number[]) => { const p = o as Record<string, V3>; p[key] = p[key]!.map((x, a) => x + v[a]!) as V3; };
@@ -443,7 +443,7 @@ export function carriedClusters(drawn: HiiPopulation, at: readonly ObRootDonor[]
     if (c.gather && !done.has(c.gather)) { done.add(c.gather); move(c.gather, 'at', v); }
   }
   if (h.clusters.some(c => c.gathers)) knowNeighbours(h.clusters, 1000 * kpcPerUnit, new Map());
-  return balanced(h, total);
+  return total === undefined ? h : balanced(h, total);
 }
 
 /** Rms size of a young cluster per axis, pc: they are 1-3 pc across (Portegies Zwart+2010 [M, recalled]). */

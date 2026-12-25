@@ -1,3 +1,4 @@
+import { keepPlaces } from '../../src/photometric/physics/gas/place-disc';
 import { expect, it } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
@@ -37,12 +38,13 @@ it.each([PRESETS.barred, PRESETS.edge_on, {...PRESETS.spiral, nStellar: 1200},
 });
 
 it('moves the resolved outer layer continuously as thickness and warp change', () => {
-  const p = {...PRESETS.edge_on, stellarMixing: 1};
+  // An edit, as the page makes it: young clusters keep the places they had (place-disc.ts).
+  const p = {...PRESETS.edge_on!, stellarMixing: 1};
+  keepPlaces(p);
   const layer = (step: number) => {
     const data = generateProceduralSplats({...p, thick: p.thick + .004 * step,
       warpAngleDeg: 18 + step, warpStrength: .48 + .01 * step});
-    // The stars of mapped regions come last. Their clusters look for dense gas anew as the layer changes, and about a quarter of them
-    // then find another place (a known fault): only their number is held here.
+    // The stars of mapped regions come last and go with their clusters (steady-places.test.ts): their number is held here.
     return { stars: new CameraStarfieldRefiner().setModel('edge', data.structureCtx, data.resolvedStarLum1e6LsunR).baseStars, regions: 16 * regionStars(data.structureCtx).count };
   };
   const ref = layer(0);

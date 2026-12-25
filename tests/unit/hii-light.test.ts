@@ -99,8 +99,9 @@ const evenCuts = (generator: 'accepted' | 'measured') => () => {
     const want = total(list), levels = [0, 2, 4, 6, 8];
     const counts = levels.map(level => { const h = held(list, level); [0, 1, 2, 3, 4].forEach(k => expect(h.reduce((t, x) => t + x.light[k]!, 0) / want[k]!).toBeCloseTo(1, 9)); return h.length; });
     held(list, 3, true).forEach(x => expect(x.s2).toBeGreaterThan(0));
-    // Coarser nodes hold fewer.
-    expect(counts[0]!).toBeLessThan(0.5 * list.length); counts.slice(1).forEach((n, i) => expect(n).toBeGreaterThanOrEqual(counts[i]!));
+    // Coarser nodes hold fewer. The accepted look has a fifth of the regions over the same disc, so fewer of them share a node: 242 nodes
+    // for its 313, against some 700 allowed for the measured 1500.
+    expect(counts[0]!).toBeLessThan((generator === 'accepted' ? 0.8 : 0.5) * list.length); counts.slice(1).forEach((n, i) => expect(n).toBeGreaterThanOrEqual(counts[i]!));
   }
   // Face on, at the footprint where the read level changes, both levels as pixels of that size show them.
   for (const level of [1, 3, 5]) {
