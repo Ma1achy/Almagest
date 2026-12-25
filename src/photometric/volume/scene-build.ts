@@ -1,4 +1,5 @@
 /** Makes a scene of the brick tree: gas maps, tables, prims, tree, pool and the stars' light on the dust. */
+import { isAccepted } from '../generator';
 import { VT_FILL_COMP_FLOATS, vtFillComp, vtFillData, vtFillRows, vtGasBlock, vtSolarLayer, vtSystemComps, vtSystemRows } from './fill-tables';
 import { VtFill } from './fill';
 import { VtGasMaps } from './gas';
@@ -168,7 +169,7 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
     lit.push(q);
     regions.push({ row: q.params![1]!, system, centre: q.centre, sigma: q.rows!.reduce((t, r) => t * Math.hypot(...r), 1) ** (-1 / 3) });
   } });
-  const budget = starlightBudget(inp.catalogue?.splats ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length, gals.map(g => mappedStars(g.ctx)));
+  const budget = starlightBudget(inp.catalogue?.splats ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length, gals.map(g => mappedStars(g.ctx)), gals.map(g => isAccepted(g.ctx.params) ? g.place : null));
   const light = await starlight.fill(gals, inp.catalogue, gas, budget, regions, late, alone());
   if (!light) { pool.destroy(); fill.destroy(); gas.destroy(); fillData.destroy(); return null; }
   // The march's region_glow reads the dust and the heating light from the prim.

@@ -19,7 +19,7 @@
 // south, so the major axis lies at sky PA 90 - paDeg and the +x end at
 // PA 270 - paDeg. The emitter spins about -winding z, which makes the +x end
 // recede for winding +1. Arms trail by construction.
-import { lightOfMass } from './physics/galaxy-model';
+import { lightFor } from './physics/galaxy-model';
 import { SCENE_RD } from './physics/units';
 import type { GalaxyScenarioSpec } from './presets';
 import type { ObsState, ProceduralGalaxyParams } from './types';
@@ -577,7 +577,7 @@ export function realGalaxyStructure(g: MeasuredGalaxy): Partial<ProceduralGalaxy
 /** Solve the r-band luminosity that gives the measured stellar mass through
  * the engine's own mass-to-light ratio (physics/galaxy-model.ts). */
 export function withMeasuredMass(p: ProceduralGalaxyParams, stellarMassMsun: number): ProceduralGalaxyParams {
-  return { ...p, intrinsicLum1e6LsunR: lightOfMass(p, stellarMassMsun).light / 1e6 };
+  return { ...p, intrinsicLum1e6LsunR: lightFor(p, stellarMassMsun) / 1e6 };
 }
 
 /** The observer is on Earth at the measured distance, with no redshift. */

@@ -2560,7 +2560,7 @@ export class RenderResources {
     if (!this.device) return;
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
     // One galaxy in its own frame: its young groups are drawn themselves.
-    const own = USE_GAS_FIELD && !!data.structureCtx.young && (data.galaxies?.length ?? 1) === 1;
+    const own = USE_GAS_FIELD && !!data.structureCtx.youngStars && (data.galaxies?.length ?? 1) === 1;
     this.nearGroups.destroy();
     this.nearGroups = new NearGroups(own ? data.structureCtx : undefined, data.splats, data.count);
     this.clusters = new ClusterFrame(data.splats, data.structureCtx, own);

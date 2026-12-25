@@ -25,6 +25,8 @@ import { stellarLight, sfActivityOf } from './scene/populations';
 import { youngGroups } from './physics/young-stars';
 import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
+import { isAccepted } from './generator';
+import * as accepted from './generator/accepted/catalogue';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
 import { VT_IDENTITY, vtPlace, type VtPlace } from './volume/placement';
 import { CARRY_MOST, carriedGas, type CarriedField } from './volume/carried';
@@ -501,7 +503,9 @@ export function generateGalaxySplats(
     nObMax = params.enableStarClusters === false ? 0 : Math.round(nStarTotal * 0.135);
   }
 
-  const light = stellarLight(params, ctx);
+  // The accepted look lays its stars and regions by its own laws, on the disc of all its stars and not of a first few.
+  const old = isAccepted(params), emit = old ? accepted : { emitDiffuseStellarSubsystem, emitStarClustersSubsystem, emitHiiNebulaeSubsystem };
+  const light = old ? accepted.stellarLight(params, ctx) : stellarLight(params, ctx);
   const luminosity = params.intrinsicLum1e6LsunR;
   const resolvedStarLum = luminosity * light.resolved;
   const burstGain = overrides.starburstGain ?? 1;
@@ -521,7 +525,7 @@ export function generateGalaxySplats(
   function emitDisc() {
     let fieldSlot: ((index: number) => boolean) | undefined;
     if (nDiffPool > 0) {
-      fieldSlot = emitDiffuseStellarSubsystem(
+      fieldSlot = emit.emitDiffuseStellarSubsystem(
         writer,
         ctx,
         nDiffPool,
@@ -534,20 +538,22 @@ export function generateGalaxySplats(
   }
   // The stars' measured height sets the gas layer's, and with it the size of the dust's eddies. It must stand before anything
   // is born in them: found from a few of the disc's stars first, or clusters look for dense gas in another pattern than the one drawn.
-  if (ctx.gas && nDiffPool > 0) {
+  const settle = (sum: [number, number]) => {
+    if (!ctx.gas || !sum[0] || !sum[1]) return;
+    ctx.gas.tables.vertical = solveVertical(ctx.gas.model, ctx.gas.tables.profiles, sum[0] / sum[1] * ctx.gas.kpcPerUnit * 1000);
+    ctx.gas.referenceDensity = ctx.gas.dustRho(SCENE_RD, 0, 0);
+  };
+  if (ctx.gas && nDiffPool > 0 && !old) {
     const few = new SplatBufferWriter(2 * HEIGHT_STARS), sum: [number, number] = [0, 0];
-    emitDiffuseStellarSubsystem(few, ctx, HEIGHT_STARS, luminosity * light.diffuse, exactBudgetMode, light);
+    emit.emitDiffuseStellarSubsystem(few, ctx, HEIGHT_STARS, luminosity * light.diffuse, exactBudgetMode, light);
     for (let i = 0; i < few.count; i++) { const x = few.buf[i * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] ?? -20; if (x >= -16) thinDisc(few, i, x > 20 ? x : Math.log1p(Math.exp(x)), sum); }
-    if (sum[0] && sum[1]) {
-      ctx.gas.tables.vertical = solveVertical(ctx.gas.model, ctx.gas.tables.profiles, sum[0] / sum[1] * ctx.gas.kpcPerUnit * 1000);
-      ctx.gas.referenceDensity = ctx.gas.dustRho(SCENE_RD, 0, 0);
-    }
+    settle(sum);
   }
   let fieldSlot = early ? undefined : emitDisc();
   options?.onShare?.(.03);
   function emitRegions(target: SplatBufferWriter, donors?: readonly ObRootDonor[]) {
     if (!nHiiMax || sfActivity <= 1e-4) return;
-    emitHiiNebulaeSubsystem(
+    emit.emitHiiNebulaeSubsystem(
       target,
       ctx,
       nHiiMax,
@@ -563,7 +569,7 @@ export function generateGalaxySplats(
     ? { sceneRevision: 'local', records: [] } : undefined);
   if (!ctx.gas) emitRegions(compact);
   if (nAgnMax + nGcMax + nObMax > 0) {
-    emitStarClustersSubsystem(compact, ctx, {
+    emit.emitStarClustersSubsystem(compact, ctx, {
       nAgnMax,
       agnLum1e6LsunR: luminosity * light.agn,
       agnStrength,
@@ -575,7 +581,8 @@ export function generateGalaxySplats(
       sfActivity,
       exactBudgetMode,
     }, capture);
-    const young = youngGroups(ctx);
+    // The accepted look keeps its young light in the disc's own pattern (stellar-field.wgsl): no places on the map.
+    const young = old ? { rows: new Float32Array(0), stars: undefined, stand: undefined } : youngGroups(ctx);
     ctx.young = young?.rows;
     ctx.youngStars = young?.stars;
     ctx.youngStand = young?.stand;
@@ -583,10 +590,10 @@ export function generateGalaxySplats(
   withLight(ctx);
   options?.onShare?.(.28);
 
-  if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { ...(options?.onShare ? { onShare: s => options.onShare!(.28 + .44 * s) } : {}), fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false,
+  if (!old && ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { ...(options?.onShare ? { onShare: s => options.onShare!(.28 + .44 * s) } : {}), fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false,
     total: impliedPhotons(ctx.gas, smoothstep01(0, .05, sfActivity)) });
 
-  if (ctx.gas?.tables?.mH2 && nHiiMax && capture && ctx.params.smallNebulae !== false) {
+  if (!old && ctx.gas?.tables?.mH2 && nHiiMax && capture && ctx.params.smallNebulae !== false) {
     ctx.remnants = remnants(ctx.gas, sceneDust(ctx), capture.records, discMean(ctx, ctx.gas), options?.onShare && (s => options.onShare!(.72 + .24 * s)));
     // A thin shell stops light that would have gone on into the diffuse gas: each photon is spent once.
     if (ctx.hii) ctx.hii.diffuseQ = Math.max(0, ctx.hii.diffuseQ - ctx.remnants.photons);
@@ -617,6 +624,7 @@ export function generateGalaxySplats(
   // radial population gradient also applies to the heating sources.
   const restoreField = fieldSlot && light.field > 0 ? light.resolved / light.field : 0;
   let totalBolStellar = 0;
+  const heights: [number, number] = [0, 0];
   for (let i = 0; i < writer.count; i++) {
     const o = i * RADIATIVE_SPLAT_3D_FLOATS;
     const logAmp = writer.buf[o + Word.log_amp] ?? -20;
@@ -635,6 +643,7 @@ export function generateGalaxySplats(
       const index = a.index;
       annuli[index]! += (1 - f) * bol;
       annuli[index + 1]! += f * bol;
+      if (old) thinDisc(writer, i, lr, heights);
     }
   }
   const reserved = restoreField ? 0 : resolvedStarLum * bolometricUvNirPerLr(light.fieldAge, 0, 0);
@@ -644,6 +653,7 @@ export function generateGalaxySplats(
     nDustMaxPool > 0 ? 1.0 - Math.exp(-0.82 * Math.min(Math.max(params.dust, 0), 1.6)) : 0.0;
   if (gas) {
     const t = gas.tables;
+    settle(heights);
     // Tiny budgets can lack field slots for the reserved stars.
     // Integrate its exponential disc prior instead of putting it at R=0.
     const tail = (r: number) => (1 + r / gas.model.rd) * Math.exp(-r / gas.model.rd);

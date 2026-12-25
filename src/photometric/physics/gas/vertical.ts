@@ -10,7 +10,7 @@ export const dispersionHI = (u: number) =>
 // Marasco's measured CO layer applies to the Milky Way ring model.
 // External discs follow the HI/CO dispersion ratio (Mogotsi+2016).
 export const dispersionH2 = (u: number, g: GasProfiles) =>
-  g.ring && p.h2Mode === 'marasco' ? p.mwSigma : dispersionHI(u) / p.dispersionRatio;
+  g.ring && p.h2Mode === 'marasco' ? g.ring.kms ?? p.mwSigma : dispersionHI(u) / p.dispersionRatio;
 
 const n = 256, gravity = 4 * Math.PI * G * 1000; // pc, km/s
 function scratch() {

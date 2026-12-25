@@ -1,5 +1,6 @@
 import { isAccepted } from '../generator';
-import { acceptedBudget } from '../generator/accepted/budget';
+import { MOLECULAR_KMS } from '../generator/accepted/params';
+import { acceptedBudget, acceptedLightPerMass } from '../generator/accepted/budget';
 import { starHistory, type StarHistory } from './star-history';
 import { gasMasses } from './gas/masses';
 import sed from '../default_sed_v2.json';
@@ -172,6 +173,11 @@ export function lightOfMass(p: ProceduralGalaxyParams, stellarMass: number) {
   return { light: bulgeLight + discLight, bulgeLight, discLight, recentLight, discMass, bulgeFraction, activity };
 }
 
+/** r light (L_sun) that a galaxy of this stellar mass has under its generator. */
+export function lightFor(p: ProceduralGalaxyParams, stellarMass: number): number {
+  return isAccepted(p) && !p.ages ? stellarMass * acceptedLightPerMass(p) : lightOfMass(p, stellarMass).light;
+}
+
 const budgets = new Map<string, ReturnType<typeof solveBudget>>();
 /** Stellar mass and light shares of a scene from its r light: the inverse of `lightOfMass`. */
 export function stellarBudget(p: ProceduralGalaxyParams) {
@@ -238,7 +244,7 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
     gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (p.gasFraction == null
       ? (1 - bulgeFraction) * .25 * activity : p.gasFraction / Math.max(.05, 1 - p.gasFraction)),
     barLengthRd: Math.max(0.25, p.barLen) / SCENE_RD,
-    ...!isAccepted(p) && { barSweep: { strength: barWeight(p.bar), ageGyr: p.barAgeGyr ?? BAR_AGE } },
+    ...isAccepted(p) ? { molecularKms: MOLECULAR_KMS } : { barSweep: { strength: barWeight(p.bar), ageGyr: p.barAgeGyr ?? BAR_AGE } },
     // Q_T(a) = 2 amplitude / Vc². Dilution by a hot central component.
     // At log M* = 10.65–10.8, the audit peak-force estimator gives
     // median Qb ≈ .16 (S⁴G). This is a quadrupole proxy for the bar.
