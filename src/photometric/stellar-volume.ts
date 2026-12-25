@@ -1,4 +1,5 @@
 import { isAccepted } from './generator';
+import { SCENE_RD } from './physics/units';
 import { layerReach } from './physics/stellar-layers';
 import { ciottiSersicBn } from './subsystems/diffuse-stellar';
 import { BAR_Q } from './physics/stellar-bar';
@@ -60,10 +61,10 @@ export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) 
   const edge = (re: number, flat: number) => radius / (re * Math.max(1, flat));
   const bulgeRe = p.bulgeSize * (1 + .45 * ctx.wEllip);
   const bulge = spheroidFit(index, edge(Math.max(.025, bulgeRe), Math.max(.2, p.bulgeFlat)));
-  // A slim bar and the arms' own strength, marked by the 1, belong to the accepted look (stellar-field.wgsl accepted_look).
+  // The older stars' own arms, their strength marked by the 1, belong to the accepted look (stellar-field.wgsl accepted_look).
   const slim = isAccepted(p), arms = slim ? 1 + (p.scaffoldOnly ? 0 : p.armStrength) : 0;
   table.set([
-    Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * (slim ? p.barWidth ?? .066 : Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q))),
+    Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q)),
     bulgeRe, p.bulgeFlat, index, p.bpPseudobulge ?? 0,
     n, arms, p.armWidth, p.thick,
     ctx.wBar, p.seed % 1024, layerReach(ctx, radius), 0,
@@ -84,7 +85,8 @@ export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) 
     const j = 20 + 12 * i;
     for (let a = 0; a < n; a++) table[j + a] = spiralArmAngleAtR(ctx, a, r);
     const kin = evalSpiralKinematics(ctx, Math.max(.01, r));
-    table.set([old[i]!, middle[i]!, depth, middleDepth(depth, n, ctx.tanPitch, kin.kappa / kin.omega)], j + 8);
+    // The accepted disc's light a unit area is that of an exponential of unit integral, one group for all its field stars.
+    table.set([slim ? 1 / (2 * Math.PI * SCENE_RD ** 2) : old[i]!, slim ? 0 : middle[i]!, depth, middleDepth(depth, n, ctx.tanPitch, kin.kappa / kin.omega)], j + 8);
   }
   return table;
 }

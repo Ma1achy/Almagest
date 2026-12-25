@@ -76,13 +76,13 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
       continue;
     }
     if (clips[sys].disc.y > 0.) {
-      // The accepted look: complementary weights keep a moving association continuous and
-      // preserve its entire SED. Inner slots 6/7 pair with outer 3/5.
-      let pop = population(sp);
-      if (pop == 3u || pop == 5u) {
+      // The accepted look: its older disc has an outer (3) and an inner (6) spectrum, by radius.
+      // What is young goes by its age and has places of its own.
+      let pop = select(population(sp), population_aged(sp), population(sp) == 5u);
+      if (pop == 3u) {
         let inner = 1. - smoothstep(.33,.73,length(local_position(sys,sp.pos.xyz).xy));
         total[pop] += (1.-inner)*light;
-        total[select(6u,7u,pop == 5u)] += inner*light;
+        total[6] += inner*light;
       } else if (pop < 8u) { total[pop] += light; }
       continue;
     }

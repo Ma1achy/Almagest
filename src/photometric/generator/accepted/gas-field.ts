@@ -13,9 +13,9 @@ import { leroyPressure } from '../../physics/gas/pressure';
 import { atomicColumn, molecularColumn, type GasProfiles } from '../../physics/gas/profiles';
 import { solveVertical, verticalPair } from '../../physics/gas/vertical';
 import {
-  buildGalaxyStructureContext, evalSpurPoint, ringSpurs, evalYoungMidplaneZ, evalSpiralKinematics,
+  discPattern, evalSpurPoint, ringSpurs, evalYoungMidplaneZ, evalSpiralKinematics,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
-} from '../../subsystems/galaxy-field';
+} from '../../subsystems/disc-pattern';
 
 export type Phase = 'HI' | 'H2' | 'ep';
 export interface GasField {
@@ -320,7 +320,7 @@ export function armPatterns(ctx: GalaxyStructureContext) {
   if (Number.isInteger(arms)) return [{ ctx, weight: 1 }];
   const f = smoothstep01(0, 1, arms % 1);
   return [Math.floor(arms), Math.ceil(arms)].map((n, i) => ({
-    ctx: buildGalaxyStructureContext({ ...ctx.params, arms: n }, true, true),
+    ctx: discPattern({ ...ctx.params, arms: n }, true, true).ctx,
     weight: i ? f : 1 - f,
   }));
 }
