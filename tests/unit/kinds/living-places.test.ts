@@ -13,6 +13,7 @@ import { STORE, faceOf } from '../../../src/photometric/body/land/cube';
 import { onPlace, waterCode } from '../../../src/photometric/body/land/placed';
 import { world, type Land } from '../../../src/photometric/body/land/relief';
 import autumn from './autumn-wood.old.json';
+import bog from './bog.old.json';
 import mangrove from './mangrove.old.json';
 import old from './meadow.old.json';
 import { makePage } from '../../../src/photometric/body/land/page';
@@ -98,4 +99,15 @@ it('grows the old mangrove, whose creek the pages of a living planet hold as wat
   expect(covered.length).toBeGreaterThan(100); for (const [, k] of covered) expect(Math.abs(wet!.page.midM + wet!.page.height[2 * k!]! - wet!.zero)).toBeLessThan(0.02);
   expect(Math.max(...Array.from({ length: STORE * STORE }, (_, k) => dry!.page.state[4 * k + 2]!))).toBe(0); expect(Math.min(...Array.from({ length: STORE * STORE }, (_, k) => dry!.page.midM + dry!.page.height[2 * k]! - dry!.zero))).toBeLessThan(-0.8);
   expect(waterCode(0)).toBe(0); expect(waterCode(1)).toBeGreaterThan(0.5); expect(waterCode(1)).toBeLessThan(waterCode(3));
+}, 120000);
+
+it('grows the old bog: its pools, its few thin trees, and cotton grass round them', () => {
+  const place = livingPlace('bog'), all = [...place.trees(-60, -60, 60, 60)];
+  for (const [x, y, age, id] of bog.stems) if (Math.hypot(x!, y!) > 2) expect(all.some(t => t.stem.id === id && Math.hypot(t.x - x!, t.y - y!) < 1e-3 && Math.abs(t.stem.age - age!) < 1e-4), `${x}, ${y}`).toBe(true);
+  for (const [x, y, z] of bog.ground) expect(place.ground(x!, y!, 0.05).z).toBeCloseTo(z!, 3);
+  const count = (id: string) => [...place.plants(place.herbs.indexOf(id), 0, -12, -12, 12, 12)].length;
+  console.log(place.herbs.map(id => `${id} ${count(id)}`).join(', '), 'trees', all.length);
+  expect(count('cottongrass')).toBeGreaterThan(100); expect(count('sphagnum')).toBeGreaterThan(300);
+  const wet = Array.from({ length: 900 }, (_, i) => place.deep(-15 + i % 30, -15 + Math.floor(i / 30))).filter(d => d > 0).length / 900;
+  expect(wet).toBeGreaterThan(0.1); expect(wet).toBeLessThan(0.6);
 }, 120000);

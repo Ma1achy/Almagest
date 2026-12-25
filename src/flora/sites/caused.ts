@@ -23,6 +23,14 @@ export const CAUSED = {
     return { ground: { cause: { T: 26, swing: 3, wet: 1, soil: 0.95, age: 70, salt: 0.6, to: 80 }, seed: 83, swell: 0.12, hummock: 0.05, water: 0, shape: (x, y) => { const d = creek(x, y); return d < 0 ? -0.5 - 1.0 * (1 - Math.exp(d / 2)) : -0.5 + 0.62 * (1 - Math.exp(-d / 5)) + 0.10 * noise(x / 6, y / 6, 2, 84); } },
       wood: { kinds: [{ name: 'mangrove', share: 1 }], young: 1500, kids: 8, where: (x, y) => smooth(0.4, 2.5, creek(x, y)) }, herbs: ['samphire', 'seedling'], much: { seedling: 1.5 }, eye: [1, -6], high: 1.5, to: [72, 3], fov: 64, soil: [0.075, 0.060, 0.045], litter: 0.25 };
   },
+  // more.ts `bog`, seen as in cinematic-light/shots.ts `moon-bog`: rain that the ground never lets go, moss grown metres deep, pools, cotton grass.
+  bog: (): CausedRecord => {
+    const pool = (x: number, y: number) => 1.6 * (noise(x / 7.5, y / 7.5, 1, 92) + 0.45 * noise(x / 3.1, y / 3.1, 2, 92) - 0.33) * -4;
+    return { ground: { cause: { T: 5, swing: 13, wet: 0.86, soil: 0.95, age: 300, to: 60 }, seed: 92, swell: 0.12, hummock: 0.20, water: -0.16, shape: (x, y) => { const d = pool(x, y); return d < 0 ? -0.18 - 0.8 * (1 - Math.exp(d / 1.2)) : 0.14 * (1 - Math.exp(-d / 1.1)) - 0.12; } },
+      wood: { kinds: [{ name: 'bog-spruce', share: 0.8 }, { name: 'birch', share: 0.2 }], bushes: [{ name: 'dwarf-birch', share: 1 }], young: 260, brush: 500, where: (x, y) => 0.16 + 0.6 * smooth(50, 170, Math.hypot(x, y)) },
+      herbs: ['sphagnum', 'cottongrass', 'sundew', 'cloudberry', 'heather', 'haircap', 'sedge', 'reindeer-lichen', 'pitcher-plant'], much: { sphagnum: 3.4, cottongrass: 2.2, sundew: 2, heather: 1.6, haircap: 1.6, sedge: 2.4, cloudberry: 1, 'pitcher-plant': 0.3 },
+      eye: [0, 0], high: 1.3, to: [66, -3], fov: 60.3, soil: [0.040, 0.027, 0.018] };
+  },
 } satisfies Record<string, () => CausedRecord>;
 
 const lerp = (a: V3, b: V3, t: number): V3 => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
