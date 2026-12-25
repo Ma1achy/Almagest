@@ -568,23 +568,23 @@ export function generateGalaxySplats(
   options?.onShare?.(.03);
   function emitRegions(target: SplatBufferWriter, donors?: readonly ObRootDonor[]) {
     if (!nHiiMax || sfActivity <= 1e-4) return;
-    emitHiiNebulaeSubsystem(
-      target,
-      ctx,
-      nHiiMax,
-      luminosity * light.hii * burstGain,
-      sfActivity,
-      exactBudgetMode,
-      donors,
-    );
+    const lum = luminosity * light.hii * burstGain;
+    if (!old) { emitHiiNebulaeSubsystem(target, ctx, nHiiMax, lum, sfActivity, exactBudgetMode, donors); return; }
+    // The regions drawn from near keep today's account of the ionised gas; the rows are the accepted ones.
+    if (ctx.gas) emitHiiNebulaeSubsystem(new SplatBufferWriter(Math.max(1, nHiiMax)), ctx, nHiiMax, lum, sfActivity, exactBudgetMode, births);
+    const account = ctx.gas?.ionised;
+    accepted.emitHiiNebulaeSubsystem(target, ctx, nHiiMax, lum, sfActivity, exactBudgetMode, donors);
+    if (ctx.gas && account) ctx.gas.ionised = account;
   }
   // Preserve the legacy draw order. Gas hosts consume the very same
   // pre-packing donors as the camera, including downstream drift.
   const capture = donorCapture ?? (ctx.gas && nHiiMax && nObMax
     ? { sceneRevision: 'local', records: [] } : undefined);
+  // Births as today's regions and remnants need them; the accepted look draws its own clusters beside them.
+  let births = capture?.records;
   if (!ctx.gas) emitRegions(compact);
   if (nAgnMax + nGcMax + nObMax > 0) {
-    emitStarClustersSubsystem(compact, ctx, {
+    const budget = {
       nAgnMax,
       agnLum1e6LsunR: luminosity * light.agn,
       agnStrength,
@@ -595,8 +595,12 @@ export function generateGalaxySplats(
       obLum1e6LsunR: luminosity * light.ob * burstGain,
       sfActivity,
       exactBudgetMode,
-    }, capture);
-    const young = youngGroups(ctx);
+    };
+    if (old) {
+      accepted.emitClusters(compact, ctx, budget, capture);
+      if (ctx.gas && capture) emitStarClustersSubsystem(new SplatBufferWriter(Math.max(1, nAgnMax + nGcMax + nObMax)), { ...ctx, anchors: [] }, budget, { sceneRevision: capture.sceneRevision, records: births = [] });
+    } else emitStarClustersSubsystem(compact, ctx, budget, capture);
+    const young = old ? undefined : youngGroups(ctx);
     ctx.young = young?.rows;
     ctx.youngStars = young?.stars;
     ctx.youngStand = young?.stand;
@@ -606,7 +610,7 @@ export function generateGalaxySplats(
 
   if (ctx.gas?.tables?.mH2 && nHiiMax && capture) {
     const how = { ...(options?.onShare ? { onShare: (s: number) => options.onShare!(.28 + .44 * s) } : {}), fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false }, total = impliedPhotons(ctx.gas, smoothstep01(0, .05, sfActivity)), places = placeContext(ctx);
-    if (places === ctx) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { ...how, total });
+    if (places === ctx) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), births!, { ...how, total });
     else {
       const budget = { nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0, nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0, nObMax, obLum1e6LsunR: luminosity * light.ob * burstGain, sfActivity, exactBudgetMode };
       const key = JSON.stringify([budget, how]);
@@ -615,12 +619,12 @@ export function generateGalaxySplats(
         emitStarClustersSubsystem(new SplatBufferWriter(Math.max(1, nObMax)), { ...places, anchors: [] }, budget, { sceneRevision: 'places', records: at });
         drawnHii = { ctx: places, key, at, hii: hiiClusters(places.gas!, sceneDust(places), at, how) };
       }
-      ctx.hii = carriedClusters(drawnHii.hii, drawnHii.at, capture.records, ctx.gas.kpcPerUnit, total);
+      ctx.hii = carriedClusters(drawnHii.hii, drawnHii.at, births!, ctx.gas.kpcPerUnit, total);
     }
   }
 
   if (ctx.gas?.tables?.mH2 && nHiiMax && capture && ctx.params.smallNebulae !== false) {
-    ctx.remnants = remnants(ctx.gas, sceneDust(ctx), capture.records, discMean(ctx, ctx.gas), options?.onShare && (s => options.onShare!(.72 + .24 * s)));
+    ctx.remnants = remnants(ctx.gas, sceneDust(ctx), births!, discMean(ctx, ctx.gas), options?.onShare && (s => options.onShare!(.72 + .24 * s)));
     // A thin shell stops light that would have gone on into the diffuse gas: each photon is spent once.
     if (ctx.hii) ctx.hii.diffuseQ = Math.max(0, ctx.hii.diffuseQ - ctx.remnants.photons);
   }
