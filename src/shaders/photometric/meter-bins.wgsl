@@ -90,7 +90,8 @@ fn meter_block(light: vec3f, cell: vec2u) {
   let w_f = metering_weight(u32(round(u_ae.cfg0.y)), dot(r,r))*subject;
   // The display levels describe the whole frame, whatever the pattern. A plain block counts 4, so weights are held to a quarter.
   let blocks = u32(round(4.*subject));
-  let surface = dot(em,u_ae.surface.xyz)/obs.flux_cfg.x;
+  // The eye's blue cone adds nothing to brightness, but light that only it sees, deep in a sea, is light: a fiftieth of the strongest band at least.
+  let surface = max(dot(em,u_ae.surface.xyz),.02*max(em.x,max(em.y,em.z)))/obs.flux_cfg.x;
   let level = level_bin(surface);
   atomicAdd(&sh_bins[64u+level], blocks);
   if (u_ae.cfg0.x == 2. && u_ae.cfg0.y == 1. && level > 0u) {
