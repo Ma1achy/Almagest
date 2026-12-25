@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { findScenario } from './measured';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { PRESETS } from './measured';
 import { evalYoungMidplaneZ } from '../../src/photometric/subsystems/galaxy-field';
 import { verticalAt } from '../../src/photometric/physics/gas/vertical';
 import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';

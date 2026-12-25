@@ -25,6 +25,7 @@ import { GasParams } from '../physics/dust/gas-rows';
 import { VtEyeRows } from './layout';
 import type { VtGasMaps } from './gas';
 import type { VtPlace } from './placement';
+import { smoothstep01 } from '../physics/smooth';
 import { starLayers } from '../physics/stellar-layers';
 import { half, youngClass, youngPolar, youngSources } from './young-map';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, Word, metaArchetype, metaComponent } from '../generated/abi';
@@ -118,7 +119,8 @@ export function mappedStars(ctx: GalaxyStructureContext): MappedStars[] {
   return hii && all > 0 && hii.mass > 0 ? hii.clusters.map(c => ({ logAge: 6 + Math.log10(1 + c.ageMyr), logZ: c.logZ, light1e6LsunR: all * c.massMsun / hii.mass })) : [];
 }
 /** `mapped`: by galaxy. They light the dust like the stars of compact regions whose own surroundings take nothing: region_froxel moves that part. */
-export function starlightBudget(splats: Float32Array, count: number, galaxies: number, mapped: readonly MappedStars[][] = []): StarlightBudget {
+/** `accepted`: where each galaxy of the accepted look stands, whose disc is split by radius and not by age, as stellar-spectra.wgsl does. */
+export function starlightBudget(splats: Float32Array, count: number, galaxies: number, mapped: readonly MappedStars[][] = [], accepted: readonly (VtPlace | null)[] = []): StarlightBudget {
   const ages = sed.grids.log10_age_yr, zs = sed.grids.log10_z_solar, lam = sed.scrubber.wavelength_um as number[];
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
   // Light by galaxy, population (8: compact regions) and node of the spectral table.
@@ -144,16 +146,21 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
     }
     if (pop < 0) continue;
     const spec = words[o + Word.spec01]!, [ia, fa] = axis(ages, half(spec & 0xffff)), [iz, fz] = axis(zs, half(spec >>> 16));
-    pop = youngClass(pop, id, half(spec & 0xffff));
+    const s = Math.min(seed >>> 24, galaxies - 1), at = accepted[s];
+    if (!at || pop === 5) pop = youngClass(pop, id, half(spec & 0xffff));
     const lr = amp > 20 ? amp : Math.log1p(Math.exp(amp));
-    const g = light[Math.min(seed >>> 24, galaxies - 1)]!;
+    const g = light[s]!;
     if (pop === 8) compact.push({ i, ia, fa, iz, fz, lr });
     const add = (p: number, l: number) => {
       const t = g[p]!, a = iz * ages.length + ia, b = a + ages.length;
       t[a]! += l * (1 - fa) * (1 - fz); t[a + 1]! += l * fa * (1 - fz);
       t[b]! += l * (1 - fa) * fz; t[b + 1]! += l * fa * fz;
     };
-    add(pop, lr);
+    if (at && pop === 3) {
+      const d = [0, 1, 2].map(k => splats[o + k]! - at.centre[k]!), along = (k: number) => at.rotation[3 * k]! * d[0]! + at.rotation[3 * k + 1]! * d[1]! + at.rotation[3 * k + 2]! * d[2]!;
+      const inner = 1 - smoothstep01(.33, .73, Math.hypot(along(0), along(1)) / at.scale);
+      add(pop, (1 - inner) * lr); add(6, inner * lr);
+    } else add(pop, lr);
   }
   mapped.slice(0, galaxies).forEach((stars, s) => {
     for (const c of stars) {

@@ -1,4 +1,4 @@
-import { lightOfMass, absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
+import { lightFor, absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { ALL_SCENARIOS, ORIGIN_SCENARIOS, type GalaxyScenarioSpec } from './presets';
 import { drawnParams } from './census/drawn';
 import type { Galaxy } from './census/galaxy';
@@ -137,7 +137,7 @@ export function generateSurpriseGalaxy(
       p.flocc = .08 + .46 * gas + .34 * u[21]!;
       p.dust = .35 + .6 * gas + .29 * massive;
       p.knots = (.19 + .71 * gas + .19 * u[22]!) * (p.arms ? 1 : .35);
-      p.intrinsicLum1e6LsunR = lightOfMass(p, 10 ** logM).light / 1e6;
+      p.intrinsicLum1e6LsunR = lightFor(p, 10 ** logM) / 1e6;
     }
 
     // 18% chance to upgrade into a fresh dynamical two-galaxy KDK encounter!
