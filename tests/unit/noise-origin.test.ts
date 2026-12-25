@@ -92,7 +92,8 @@ describe('noise anchor', () => {
           ${VtSysRows.wgsl()}
           var<private> vt_sys_row: u32 = 0u;
           var<private> u_dust_field: DustFieldParams;
-          fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
+          fn dust_mid(mid: f32) -> f32 { return mid; }
+fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
           ${shear}
           @compute @workgroup_size(1) fn main() {
             dust_anchor_set = ${set ? 'DUST_ANCHOR_SET' : '0u'};
@@ -157,7 +158,8 @@ describe('noise anchor', () => {
         var<private> count: u32 = 0u;
         var<private> octave: u32 = 0u;
         var<private> u_dust_field: DustFieldParams;
-        fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(uvw.x + 2.0 * uvw.y + 0.5 * uvw.z, 0.0, 0.0, 0.0); }
+        fn dust_mid(mid: f32) -> f32 { return mid; }
+fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(uvw.x + 2.0 * uvw.y + 0.5 * uvw.z, 0.0, 0.0, 0.0); }
         ${sample.match(/fn dust_anchor[\s\S]*?\n\}\n(?=\n)/)![0]}
         @compute @workgroup_size(1) fn main() {
           ${cases.map((c, i) => `{ dust_anchor_set = ${c.set}u * DUST_ANCHOR_SET; u_dust_field.scale = vt_tables[0]; u_dust_field.scale.z *= ${PARTS[c.set]}; u_dust_field.shape = vt_tables[1];

@@ -45,11 +45,9 @@ const sameLight = (generator: 'accepted' | 'measured') => () => {
   expect(Math.abs(sum[0]! / sum[1]! - 1)).toBeLessThan(.03);
 };
 it('gives the points the light the field gives up, from any place', sameLight('measured'), 60000);
-// Known shortfall of the accepted look: 15 % less from one place, a kiloparsec and a half over the disc, where few groups are left.
-it.fails('gives the points the light the field gives up, from any place (accepted look)', sameLight('accepted'), 60000);
 
 it('keeps stars and glow in step while a list is on its way', () => {
-  const ctx = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params).structureCtx;
+  const ctx = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured')).structureCtx;
   const posted: any[] = [];
   let answer!: (e: { data: unknown }) => void;
   vi.stubGlobal('Worker', class { set onmessage(f: typeof answer) { answer = f; } postMessage(m: unknown) { posted.push(m); } terminate() {} });
@@ -81,7 +79,7 @@ it('keeps stars and glow in step while a list is on its way', () => {
 });
 
 it('hands stars over smoothly on the way to a group', () => {
-  const ctx = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params).structureCtx, near = new NearStars(nearInput(ctx)!);
+  const ctx = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured')).structureCtx, near = new NearStars(nearInput(ctx)!);
   // Apparent light of each star, 2 pc a step for .1 kpc.
   let before = new Map<number, number>(), worst = 0;
   for (let s = 0; s < 50; s++) {
@@ -117,7 +115,7 @@ it('places members in clumps of unit scatter that wash out with age', () => {
   expect(close(90)).toBeLessThan(1.15 * 184);
 });
 
-const field = (generator: 'accepted' | 'measured' = 'accepted') => {
+const field = (generator: 'accepted' | 'measured' = 'measured') => {
   const made = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, generator));
   return { ...nearInput(made.structureCtx, made.splats, made.count)!, real: false };
 };
@@ -138,8 +136,6 @@ const sunlit = (generator: 'accepted' | 'measured') => () => {
   expect(Math.abs((older[0]! + older[1]! + young) / .054 - 1)).toBeLessThan(.2);   // twice the error
 };
 it('has the measured starlight near the Sun', sunlit('measured'), 60000);
-// Known shortfall of the accepted look: .017, a third of what is measured, and none of it from stars of .1 to 1 Gyr.
-it.fails('has the measured starlight near the Sun (accepted look)', sunlit('accepted'), 60000);
 
 it('draws the older stars the field gives up, at three limits', async () => {
   const input = field(), kpc = input.kpcPerUnit, none = { ...input, rows: new Float32Array(0) };

@@ -234,7 +234,7 @@ export class VtTwin {
     this.sysRow = r;
     const [r0, r1, r2, r7] = [this.row(r + VtSysRow.fieldScale), this.row(r + VtSysRow.fieldShape), this.row(r + VtSysRow.fieldPhase), this.row(r + VtSysRow.fieldGamer)];
     this.field = { topPeriod: r0[0], ratio: r0[1], shear: r0[2], vertical: r0[3], strength: r1[0], core: r1[1],
-      regime: 1, phase: [r2[0], r2[1], r2[2]], drive: [r1[2], r1[3]] };
+      regime: 1, phase: [r2[0], r2[1], r2[2]], drive: [r1[2], r1[3]], flat: r2[3] > .5 };
     this.gamer = this.tree.gamer?.[s] ?? { ...GAMER_DEFAULTS, alpha: r7[0], decay: r7[2] };
     const cfg = this.row(r + VtSysRow.misc);
     const node = (i: number) => this.row(r + VtSysRow.shear + (i >> 2))[i & 3]!;
@@ -538,7 +538,7 @@ export class VtTwin {
         const cav = this.cavity(s.node[k]!, pl);
         let phi = [1, 1], detail = [1, 1];
         if ((mask & VT_GAMER) && (mask & VT_DUST)) {
-          const pair = this.dustPair(dustPoint(pl, d), [fpl, Math.max(fpl, cav.wall)]);
+          const pair = this.dustPair(dustPoint(pl, this.field!.flat ? pl[2] : d), [fpl, Math.max(fpl, cav.wall)]);
           phi = [pair[0], pair[2]]; detail = [pair[0] / Math.max(1e-3, pair[1]), pair[2] / Math.max(1e-3, pair[3])];
         }
         if (k === 0) x.phi = [mix(phi[0]!, detail[0]!, cav.blend), phi[0]!];

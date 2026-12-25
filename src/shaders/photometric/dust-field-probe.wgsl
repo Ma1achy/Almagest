@@ -22,6 +22,7 @@ fn dust_anchor(i: u32) -> vec4f {
   return probe_anchor[i];
 }
 
+fn dust_mid(mid: f32) -> f32 { return mid; }
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f {
   return textureSampleLevel(t_dust_tile, s_dust_tile, uvw, lod);
 }

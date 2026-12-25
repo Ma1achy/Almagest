@@ -80,7 +80,7 @@ fn m_sheet_step(sys: u32, pl: vec3f, dl: vec3f, fpl: f32) -> f32 {
 }
 
 // The noise of a point that has left its disc is that of the place, not of a height above a sheet.
-fn dust_point(rel: vec3f, mid: f32) -> vec3f { return vec3f(rel.xy, rel.z - select(mid, 0.0, cg_on)); }
+fn dust_point(rel: vec3f, mid: f32) -> vec3f { return vec3f(rel.xy, rel.z - select(dust_mid(mid), 0.0, cg_on)); }
 
 fn star_bound(i: u32) -> vec3f {
   if (!cg_has(i)) { return star_bound_disc(i); }
