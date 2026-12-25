@@ -26,7 +26,7 @@ describe('ready scenes at a star or a hole', () => {
     e.go('galaxy'); r.run(20); expect(e.system).toBeNull();
   });
   it('comes to a star itself, and to a red dwarf while it flares on the near side', () => {
-    const r = rig(); r.engine.loadScene('sun-like-star'); expect(r.engine.kind()).toBe('Star');
+    const r = rig(); r.engine.loadScene('sun-like-star'); expect(r.engine.kind()).toBe('Yellow star');
     r.engine.loadScene('red-dwarf-flare'); const s = r.engine.system!.spheres.find(x => x.id === 'A')!, t = r.session.clock.now, f = flaresAt(s.star!, s.temperatureK, spotsSeen(s.star!, s.temperatureK, t).spots, t)[0]!; expect(f.share).toBeGreaterThan(.5);
     const at = [0, 1, 2].map(i => f.at[0] * s.star!.axes[i]! + f.at[1] * s.star!.axes[3 + i]! + f.at[2] * s.star!.axes[6 + i]!), e = unit(eyeOf(r).map((x, i) => x - s.position[i]!) as V3); expect(at[0]! * e[0] + at[1]! * e[1] + at[2]! * e[2]).toBeGreaterThan(.9);
   });

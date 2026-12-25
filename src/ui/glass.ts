@@ -206,6 +206,7 @@ export class Glass {
       if (e.key === 'Tab') m.wake();
       else if (e.target instanceof HTMLInputElement) this.inField(e);
       else if (/^(Digit|Numpad)\d$/.test(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey && !h.grab) m.digit(e.code.slice(-1));
+      else if (/^[-.,]$/.test(e.key) && m.page && !e.metaKey && !e.ctrlKey && !h.grab) m.digit(e.key);
       if (!e.repeat && !/^(Shift|Control|Alt|Meta)/.test(e.key)) m.out.sound('down');
       m.stirred(); this.ask();
     });
