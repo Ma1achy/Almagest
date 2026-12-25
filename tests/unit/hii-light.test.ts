@@ -4,7 +4,7 @@ import front from '../../src/shaders/photometric/volume/hii-front.wgsl?raw';
 import marchOnly from '../../src/shaders/photometric/volume/hii-march.wgsl?raw';
 import { findScenario, withGenerator } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { leakedPhotons, meanFront, shareFronts, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
+import { leakedPhotons, meanFront, RIM_MEAN, shareFronts, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
 import { hiiScene, regionScore, rowShares } from '../../src/photometric/volume/hii-gpu';
 import { nebularGroupLight } from '../../src/photometric/spectra';
 import { defaultSessionState } from '../../src/session/renderer-session';
@@ -127,6 +127,7 @@ it('gives a region the same lines summed from afar as marched from near, so it k
   const code = `@group(0) @binding(0) var<storage, read_write> out: array<vec4f>;
 @group(0) @binding(1) var<storage, read> vt_tables: array<vec4f>;
 ${HiiRows.wgsl()}
+const HII_RIM_MEAN: f32 = ${RIM_MEAN};
 ${fn('hii_layers')}
 @compute @workgroup_size(1) fn main() { for (var i = 0u; i < ${regions.length}u; i++) { for (var k = 0u; k < ${S}u; k++) { let s = (f32(k) + 0.5) / ${S}.0;
 ${Z.map(([z], j) => `out[(i * ${S}u + k) * 3u + ${j}u] = hii_layers(i * ${VT_HII_ROWS}u, s, pow(1.0 - s, 0.3333333), ${Math.exp(0.9 * z).toFixed(5)});`).join('\n')} } } }`;
