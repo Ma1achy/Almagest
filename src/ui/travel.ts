@@ -39,21 +39,25 @@ export function between(a: Rows, b: Rows, t: number): Rows {
 }
 export const smooth = (u: number) => { const t = Math.min(1, Math.max(0, u)); return t * t * t * (10 - 15 * t + 6 * t * t); };
 
+/** Share of a world's radius over which none of its mountains stands. */
+const LOW = .01;
 export interface Flight { seconds: number; at(u: number): Pose }
 /**
  * About one ball: the height over it changes by equal ratios, so a flight from a galaxy's edge to the ground takes no longer than its
- * number of zeros. It looks at the ball on the way and lets go of that look at both ends.
+ * number of zeros. It looks at the ball on the way and lets go of that look at both ends. Sideways it goes only high up: low over a world the heights of the ground are not known to
+ * it, and it would fly through its mountains.
  */
 export function flight(from: Pose, to: Pose, ball: { centre: V3; radius: number }, least = 0): Flight {
   const a = add(from.at, ball.centre, -1), b = add(to.at, ball.centre, -1), ra = len(a), rb = len(b), tiny = Math.max(least, 1e-9 * ball.radius) || 1e-30;
   const ha = Math.max(tiny, ra - ball.radius), hb = Math.max(tiny, rb - ball.radius), ua = ra ? unit(a) : unit(b), ub = rb ? unit(b) : ua;
   const angle = Math.acos(Math.min(1, Math.max(-1, dot(ua, ub)))), side = cross(ua, ub), axis = len(side) > 1e-9 ? unit(side) : unit(cross(ua, Math.abs(ua[2]) < .9 ? [0, 0, 1] : [1, 0, 0]));
   const seconds = Math.min(16, Math.max(1.6, 1.2 + .95 * Math.abs(Math.log10(hb / ha)) + 1.6 * angle / Math.PI));
+  const low = LOW * ball.radius, passes = (h: number) => Math.log(h / ha) / Math.log(hb / ha), first = ha < low && hb > ha ? Math.min(.75, passes(low)) : 0, last = hb < low && ha > hb ? Math.max(.25, passes(low)) : 1;
   const up = (rows: Rows): V3 => [-rows[1][0], -rows[1][1], -rows[1][2]];
   return { seconds, at(u) {
     if (u <= 0) return from;
     if (u >= 1) return to;
-    const s = smooth(u), h = ha * (hb / ha) ** s, d = turned(ua, axis, angle * s), rel: V3 = [d[0] * (ball.radius + h), d[1] * (ball.radius + h), d[2] * (ball.radius + h)];
+    const s = smooth(u), h = ha * (hb / ha) ** s, d = turned(ua, axis, angle * (first || last < 1 ? smooth((s - first) / (last - first)) : s)), rel: V3 = [d[0] * (ball.radius + h), d[1] * (ball.radius + h), d[2] * (ball.radius + h)];
     const lean = add(up(from.rows), add(up(to.rows), up(from.rows), -1), s), mid = facing([-rel[0], -rel[1], -rel[2]], lean);
     const rows = u < .35 ? between(from.rows, mid, smooth(u / .35)) : u > .6 ? between(mid, to.rows, smooth((u - .6) / .4)) : mid;
     return { at: add(ball.centre, rel), rows };

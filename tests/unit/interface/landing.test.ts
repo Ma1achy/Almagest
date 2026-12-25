@@ -1,0 +1,44 @@
+/** The way down to a world whose ground is drawn late: heights over it fall without a jump, and the eye never goes under what is drawn. */
+import { expect, it } from 'vitest';
+import { convertVector } from '../../../src/core/frames';
+import { groundHeight, world } from '../../../src/photometric/body/land/relief';
+import { holdPage } from '../../../src/photometric/body/land/held';
+import { makePage } from '../../../src/photometric/body/land/page';
+import { CELLS, faceOf } from '../../../src/photometric/body/land/cube';
+import { drawnOf, systemFrames } from '../../../src/photometric/body/scene';
+import type { Engine } from '../../../src/ui/engine';
+import { rig } from './rig';
+
+type V3 = [number, number, number];
+/** Height of the eye over the ball, and the way to it on the ground's axes. */
+function eye(e: Engine) { const w = e.system!.spheres.find(s => s.id === 'world')!, g = systemFrames(e.system!).solid.find(s => s.ground.id.endsWith('/world/ground'))!, p = e.session.camera.place!.at, o = p.offset.map((x, i) => x + p.cell[i]! * 0) as V3;
+  const v = p.frame.id === g.ground.id ? o : p.frame.id === g.frame.id ? convertVector(o, g.frame, g.ground) as V3 : null; if (!v) return null; const l = Math.hypot(...v); return { w, g, d: v.map(x => x / l) as V3, high: l - g.radius }; }
+
+/** `late`: chance that a page asked for in a picture comes with it. Pages are asked for as the picture needs them: each level where a texel is wider than a 500th of the height. */
+async function land(id: string, late: number) {
+  const { m, engine, session, run } = rig(378, 236); m.attach(engine); engine.loadScene(id); engine.playing = false; run(.2); let n = 7; const chance = () => (n = n * 16807 % 2147483647) / 2147483647;
+  const exact = (() => { const w = engine.system!.spheres.find(s => s.id === 'world')!; return { w, at: groundHeight(world(w.land!, w.radiusM), 17) }; })(), made = world(exact.w.land!, exact.w.radiusM);
+  const came = new Set<string>(), heights: number[] = [], under: number[] = []; engine.land();
+  for (let k = 0; k < 6000 && (engine.trip || (engine as unknown as { landing: unknown }).landing); k++) {
+    if (k % 10 === 0) await new Promise(r => setTimeout(r));
+    run(1 / 30); const q = eye(engine); if (!q || q.high > 3e5) continue;
+    for (let face = 0; face < 6; face++) if (!came.has(`${face}/0/0/0`) && chance() < late) { came.add(`${face}/0/0/0`); holdPage(q.w.land!, q.w.radiusM, { face, level: 0, i: 0, j: 0 }, makePage(made, face, 0, 0, 0)); }
+    const { face, u, v } = faceOf(q.d), over = Math.max(1, q.high - exact.at(q.d));
+    for (let level = 0; level <= 17; level++) {
+      const size = 2 ** level, i = Math.floor((u + 1) / 2 * size), j = Math.floor((v + 1) / 2 * size), name = `${face}/${level}/${i}/${j}`; if (came.has(name)) continue;
+      if (level && Math.PI / 2 * q.w.radiusM / size / CELLS < over / 1000) break;
+      if (chance() < late) { came.add(name); holdPage(q.w.land!, q.w.radiusM, { face, level, i, j }, makePage(made, face, level, i, j)); }
+      // One that is late holds its finer ones back.
+      break;
+    }
+    const drawn = drawnOf(q.w.land!, q.w.radiusM, q.d); heights.push(q.high - exact.at(q.d)); if (drawn) under.push(q.high - drawn.high);
+  }
+  return { engine, session, heights, under, came: came.size };
+}
+it.each([['wet-world', 1], ['wet-world', .15], ['wet-world', .04], ['orbit-anvil', .4], ['orbit-anvil', .1]] as const)('comes down to %s where a page comes with chance %f a picture', async (id, late) => {
+  const { engine, heights, under, came } = await land(id, late); console.log(id, late, 'pictures', heights.length, 'pages', came, heights.filter((_, i) => i % 20 === 0).map(h => h.toFixed(h < 100 ? 1 : 0)).join(' '));
+  expect(engine.trip).toBeNull(); expect(engine.walking).toBe(true); expect(heights.length).toBeGreaterThan(60); expect(came).toBeGreaterThan(5);
+  expect(Math.min(...heights)).toBeGreaterThan(.2); expect(Math.min(...under)).toBeGreaterThan(.2); expect(heights.at(-1)!).toBeLessThan(3);
+  // Down and never up by more than a little; never more than two fifths of the height in one picture.
+  for (let i = 1; i < heights.length; i++) { expect(heights[i]! - heights[i - 1]!, `picture ${i}`).toBeLessThan(.02 * heights[i - 1]! + 5); expect(heights[i]! / heights[i - 1]!, `picture ${i}`).toBeGreaterThan(.55); }
+}, 300000);

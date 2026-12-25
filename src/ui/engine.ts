@@ -8,7 +8,7 @@ import { cameraEye, cameraFocalPx, cameraPlace, cameraRotationMatrix, enterFlyFr
 import { setFocalLength, optics } from '../core/optical-zoom';
 import { filmCamera } from '../photometric/film/camera';
 import { galaxyScale } from '../photometric/scene/units';
-import { twoSuns, type BodyScene, type Sphere } from '../photometric/body/scene';
+import { drawnOf, twoSuns, type BodyScene, type Sphere } from '../photometric/body/scene';
 import { MILKY_WAY_SCENARIO_ID, SUN_POSITION, galacticDirection } from '../photometric/milky-way';
 import { ALL_SCENARIOS, type GalaxyScenarioSpec } from '../photometric/presets';
 import { generateSurpriseGalaxy } from '../photometric/surprise';
@@ -89,7 +89,7 @@ export const sceneName = (s: GalaxyScenarioSpec) => s.label.replace(/ · [a-z].*
 
 /** A journey on true orbits: the worlds' clock runs with it. `fast`: how much quicker than its own pace; `until`: hurries to this watched second. */
 export interface Ride { way: Way; fast: number; until?: number }
-interface Trip { ride?: Ride; way: Flight; u: number; frame: Frame; name: string; speed: number; end?: () => void }
+interface Trip { ride?: Ride; way: Flight; u: number; frame: Frame; name: string; speed: number; end?: () => void; /** A landing: the height of the ground it was laid for, m. */ stands?: number; /** Height over the sphere it was last put at, m, and how much of that the ground asked for. */ high?: number; raised?: number; /** How far the ground known now shifts the way it was laid, m. */ shift?: number }
 
 export class Engine {
   trip: Trip | null = null;
@@ -455,6 +455,25 @@ export class Engine {
     const c = this.session.camera;
     c.flyVel = [0, 0, 0]; c.goToFlight = null;
   }
+  /** Height over the sphere, m, that the ground has below a point by all that is known now: `best` as it is, `least` what an eye must stay over: the ground as it is drawn too, whose finer pages may come late. */
+  private groundBelow(s: Sphere, up: V3): { best: number; least: number } | null {
+    const solid = this.solid(s.id); if (!solid || solid.waits) return null;
+    const d = unit(convertVector(up, this.stage, solid.ground) as V3), own = solid.height?.(d) ?? 0, drawn = s.land ? drawnOf(s.land, s.radiusM, d) : null;
+    return !drawn ? { best: own, least: own } : { best: drawn.slack ? drawn.high : own, least: Math.max(own, drawn.high + drawn.slack) };
+  }
+  /** A pose of a flight, kept over the ground as it is known and drawn at this moment. A landing comes down on that ground, not on the one it was laid for. */
+  private clear(p: Pose, t: Trip, dt: number): Pose {
+    const s = this.system?.spheres.find(x => x.albedo !== undefined && !!this.solid(x.id) && len(add(p.at, x.position, -1)) < 1.05 * x.radiusM); if (!s) { t.high = t.raised = t.shift = undefined; return p; }
+    const out = add(p.at, s.position, -1), up = unit(out), raw = len(out) - s.radiusM, g = this.groundBelow(s, up);
+    // Without heights, not yet there or gone in the middle of it: no lower than over any mountain, or than it is.
+    if (!g) { const high = Math.max(raw, Math.min(t.high ?? raw, 2.5e4)); t.high = high; t.raised = high - raw; return high === raw ? p : { ...p, at: add(s.position, up, s.radiusM + high) }; }
+    const near = t.stands === undefined ? 0 : 1 - Math.min(1, Math.max(0, raw - t.stands) / (.01 * s.radiusM)), goal = near * (g.best - (t.stands ?? 0)), floor = g.least + (t.stands === undefined ? .3 : EYES);
+    // Finer heights shift the way gently; only the ground itself may push at once.
+    t.shift = t.shift === undefined ? goal : goal + (t.shift - goal) * Math.exp(-dt / .3); const want = raw + t.shift; let high = Math.max(want, floor);
+    // What was lifted sinks back, it does not drop.
+    if ((t.raised ?? 0) > 0 && t.high !== undefined && high < t.high) high += (t.high - high) * Math.exp(-dt / .3);
+    t.high = high; t.raised = Math.max(high - want, high - raw - goal); return Math.abs(high - raw) < 1e-6 ? p : { ...p, at: add(s.position, up, s.radiusM + high) };
+  }
   private fly(to: Pose, ball: { centre: V3; radius: number }, name: string, end?: () => void, least?: number) {
     const from = this.pose();
     if (this.session.camera.mode !== 'fly') this.session.setCameraMode('fly');
@@ -488,7 +507,7 @@ export class Engine {
     const flip = outward(this.record!), x = during(w, u), pose = { at: flip(x.at), rows: facing(flip(x.look), flip(x.up)) };
     if (w.journey.to.how !== 'ground') return pose;
     // Never under the ground, whose heights come in on the way down.
-    const id = w.journey.to.world, s = this.sphere(id)!, solid = this.solid(id), out = add(pose.at, s.position, -1), up = unit(out), high = s.radiusM + (solid?.height?.(unit(convertVector(up, this.stage, solid.ground) as V3)) ?? 0) + EYES;
+    const id = w.journey.to.world, s = this.sphere(id)!, out = add(pose.at, s.position, -1), up = unit(out), high = s.radiusM + (this.groundBelow(s, up)?.least ?? 0) + EYES;
     return len(out) < high ? { ...pose, at: add(s.position, up, high) } : pose;
   }
   /** Takes a way: the clock goes on to when it leaves, one flies to its beginning, and it runs. */
@@ -649,6 +668,7 @@ export class Engine {
     // Not into the sun, but past it: long shadows.
     const flat = add(sun, up, -dot(sun, up)), ahead = len(flat) > .05 ? turned(unit(flat), up, 1.1) : unit(cross(up, [0, 0, 1]));
     this.fly({ at: add(s.position, up, s.radiusM + stands + height), rows: facing(add(ahead, up, -.06), up) }, { centre: s.position, radius: s.radiusM + stands }, 'Ground', () => { this.walking = height < 10; }, height);
+    this.trip!.stands = stands;
   }
   /** Where to land as soon as the heights there are known: until then one comes down to 30 km. */
   private landing: [lat: number | undefined, lon: number | undefined, height: number] | null = null;
@@ -749,9 +769,10 @@ export class Engine {
     const r = this.rows(), level = (v: V3) => unit(add(v, n.up, -dot(v, n.up)));
     const go = add(add([0, 0, 0], level([-r[2][0], -r[2][1], -r[2][2]]), i.forward), level(r[0]), i.right), pace = fast ? RUN : PACE;
     this.stride = len(go) > 1e-6 ? pace : 0;
-    if (!this.stride && Math.abs(n.height - EYES) < .002) return;
     const step = this.stride ? add(this.here().offset as V3, unit(go), pace * dt) : this.here().offset as V3, up = unit(add(step, n.s.position, -1));
-    const h = solid.height?.(unit(convertVector(up, this.stage, solid.ground) as V3)) ?? 0;
+    // Where the drawn ground is still coarse and stands over the real one, the eye stays out of it.
+    const own = solid.height?.(unit(convertVector(up, this.stage, solid.ground) as V3)) ?? 0, h = Math.max(own, (this.groundBelow(n.s, up)?.least ?? own) - EYES + .3);
+    if (!this.stride && Math.abs(len(add(step, n.s.position, -1)) - n.s.radiusM - h - EYES) < .002) return;
     this.put({ at: add(n.s.position, up, n.s.radiusM + h + EYES), rows: this.upright(r, up, 1) });
   }
   /** One frame of moving. `keys`: what is held, -1 to 1. */
@@ -765,10 +786,12 @@ export class Engine {
         const t = this.trip; if (t.ride) return this.riding(t, t.ride, dt);
         const was = t.way.at(t.u);
         t.u = Math.min(1, t.u + dt / t.way.seconds);
-        const p = t.way.at(t.u);
+        // A landing alone may still have to wait at its end for the ground; other flights go where they were sent.
+        const p = t.u < 1 || t.stands !== undefined ? this.clear(t.way.at(t.u), t, dt) : t.way.at(1);
         t.speed = len(add(p.at, was.at, -1)) * this.metres(t.frame) / dt;
         this.put(p, t.frame);
-        if (t.u >= 1) { this.trip = null; t.end?.(); this.changed(); }
+        // Not there before the ground it stands on is.
+        if (t.u >= 1 && (t.stands === undefined || (t.raised ?? 0) < 1)) { this.trip = null; t.end?.(); this.changed(); }
         return NO_FLY_INPUT;
       }
     }
