@@ -8,7 +8,9 @@ import { realGalaxyScenarios } from './real-galaxies';
 import { tierBudgets } from './subsystems/galaxy-field';
 import type { ObsState, ProceduralGalaxyParams, QualityTierId } from './types';
 import type { CameraState } from '../core/camera';
-import { lightOfMass } from './physics/galaxy-model';
+import { lightFor } from './physics/galaxy-model';
+import type { Generator } from './generator';
+import { ACCEPTED_MILKY_WAY } from './generator/accepted/milky-way';
 import {
   MILKY_WAY, MILKY_WAY_FREE, MILKY_WAY_OBS, MILKY_WAY_OUTSIDE, MILKY_WAY_SCENARIO_ID, MILKY_WAY_STRUCTURE, sunPose,
 } from './milky-way';
@@ -106,9 +108,9 @@ const GZ2_SCENARIOS: readonly GalaxyScenarioSpec[] = GZ2_PEAK_VOTE_ARCHETYPES.ma
 /** Literature parameters with citations live in milky-way.ts. Solve the r-band
  * luminosity that gives the literature stellar mass through the engine's own
  * mass-to-light (physics/galaxy-model.ts). */
-function milkyWayParams(): ProceduralGalaxyParams {
-  const p = baseGal({ ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE });
-  p.intrinsicLum1e6LsunR = lightOfMass(p, MILKY_WAY.stellarMassMsun).light / 1e6;
+export function milkyWayParams(generator?: Generator): ProceduralGalaxyParams {
+  const p = baseGal({ ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE, ...generator === 'measured' ? { generator } : ACCEPTED_MILKY_WAY });
+  p.intrinsicLum1e6LsunR = lightFor(p, MILKY_WAY.stellarMassMsun) / 1e6;
   return p;
 }
 

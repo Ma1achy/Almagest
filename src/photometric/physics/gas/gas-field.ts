@@ -4,6 +4,8 @@ import { MYR_PER_KPC_PER_KMS } from '../units';
 import { randF32 } from '../../../core/rng';
 import { MILKY_WAY } from '../../milky-way';
 import { STREAM_PHOTO_DUST } from '../../../core/streams';
+import { isAccepted } from '../../generator';
+import * as accepted from '../../generator/accepted/gas-field';
 import { armResponse } from './arm-response';
 import { barDensity, barFlow, orbitPoint, type BarFlow } from './bar-flow';
 import { dustToGas, KAPPA_D, oh12 } from './metallicity';
@@ -564,6 +566,7 @@ function laneGeometryWithWeights(field: AnalyticDiscGas) {
  */
 const ARM_GATHER = 0.6;
 export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feather: boolean, upstreamMyr = 0, stream = 0) {
+  if (isAccepted(field.frame.params)) return accepted.shockSite(field, r, phi, feather, upstreamMyr, stream);
   let patterns = geometry.get(field);
   if (!patterns) geometry.set(field, patterns = laneGeometryWithWeights(field));
   const radius = r / field.kpcPerUnit;
@@ -937,7 +940,7 @@ export class AnalyticDiscGas implements GasField {
       frame: { enumerable: false },
       model: { enumerable: false },
     });
-    this.tables = buildTables(model, g, ctx);
+    this.tables = isAccepted(ctx.params) ? accepted.buildTables(model, g, ctx) : buildTables(model, g, ctx);
   }
   serialisable() { return this.tables; }
   sigma(k: Phase, r: number, phi: number) { return column(this.tables, k, r, phi); }

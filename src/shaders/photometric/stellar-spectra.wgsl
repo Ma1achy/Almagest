@@ -75,6 +75,17 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
       if (splat_scores(sp).w < 2.0) { total[select(9u, 8u, sp.dust_or_neb < 1.0)] += light; }
       continue;
     }
+    if (clips[sys].disc.y > 0.) {
+      // The accepted look: complementary weights keep a moving association continuous and
+      // preserve its entire SED. Inner slots 6/7 pair with outer 3/5.
+      let pop = population(sp);
+      if (pop == 3u || pop == 5u) {
+        let inner = 1. - smoothstep(.33,.73,length(local_position(sys,sp.pos.xyz).xy));
+        total[pop] += (1.-inner)*light;
+        total[select(6u,7u,pop == 5u)] += inner*light;
+      } else if (pop < 8u) { total[pop] += light; }
+      continue;
+    }
     let pop = population_aged(sp);
     if (pop < 8u) { total[pop] += light; }
   }

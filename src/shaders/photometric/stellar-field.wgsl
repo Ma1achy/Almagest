@@ -64,7 +64,9 @@ fn sheet(z: f32, h: f32, dz: f32) -> f32 {
 // (volume/young-map.ts); the march reads both at its footprint. `surf` below:
 // x and w = these two, yz = the knots (under 10 Myr) and the skirt (10-100 Myr),
 // of unit integral too.
-fn stellar_disc_surface(p: vec2f) -> vec2f {
+// The accepted look fills the same two places with the disc's stars and its clusters, filtered to `voxel`.
+fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
+  if (accepted_look()) { return al_surface(p, voxel); }
   let r = length(p);
   let u = clamp(r * 64. - .5, 0., 254.999);
   let i = u32(u);
@@ -111,6 +113,7 @@ fn own_layer(light: vec2f, tall: vec4f, lay: vec4f) -> vec4f {
 // 100 Myr
 // (physics/stellar-layers.ts). `own`: mid-plane and height of the knots and of the skirt here (own_layer).
 fn disc_density(p: vec3f, dz: f32, surf: vec4f, lay: vec4f, own: vec4f) -> DiscLight {
+  if (accepted_look()) { return al_disc(p, dz, surf, lay.y); }
   let r = length(p.xy);
   let h = max(.01, clips[stellar_sys].disc.w);
   let z = p.z - lay.y;
@@ -135,7 +138,8 @@ fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
   let y = dot(p.xy, vec2f(-bar.y, bar.x));
   let s = bulge_scale();
   var bulge_d = 0.0;
-  if (bulge.w > 0.0) {
+  if (bulge.w > 0.0 && accepted_look()) { bulge_d += bulge.w * al_peanut(p, x, y, s, dz); }
+  else if (bulge.w > 0.0) {
     let zs = 1.272*s*max(.05, bulge.y);
     // The same second moment for a sample as tall as dz.
     let z1 = sqrt(zs*zs + .037*dz*dz);
@@ -166,6 +170,7 @@ fn bar_density(p: vec3f, dz: f32) -> f32 {
   let u = abs(dot(p.xy, bar.xy))/major;
   if (u >= 1.0) { return 0.; }
   let y = dot(p.xy, vec2f(-bar.y, bar.x));
+  if (accepted_look()) { return al_bar(p, u, y, major, dz); }
   let minor = max(.025,bar.w);
   let a = log2(max(vec2f(u, abs(y)/minor), vec2f(1e-6)));
   let e = exp2(2.7*a.x) + exp2(2.7*a.y);
@@ -201,3 +206,126 @@ fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f, lay: vec4f, ow
   if (bar > 0.) { j += spectrum(2u) * bar; }
   return j + spectrum(1u) * halo_density(p, voxel);
 }
+
+// ---------------------------------------------------------------- the accepted look
+// The disc, bulge and bar as the pictures accepted on 22 December had them (generator/index.ts): arms and patches of the stars
+// themselves, young clusters in the same pattern, layers of sech^2. A galaxy made so has 1 + its arms' strength in disc.y, the
+// others 0 (stellar-volume.ts stellarPattern).
+fn accepted_look() -> bool { return clips[stellar_sys].disc.y > 0.; }
+// GAMER eq. 11. Divide by the angular mean for equally spaced arms.
+fn al_arms(xy: vec2f) -> vec2f {
+  let r = length(xy);
+  let u = min(254.999, r * 64.);
+  let i = u32(u);
+  let f = fract(u);
+  let angle = atan2(xy.y, xy.x);
+  let n = clips[stellar_sys].disc.x;
+  let width = max(clips[stellar_sys].disc.z, .06);
+  let aw = 1.6 / width;
+  var ridge = 0.;
+  var twirl = 0.;
+  for (var a = 0u; a < u32(ceil(n)); a++) {
+    let t = mix(clips[stellar_sys].arms[i].phase[a/4u][a%4u], clips[stellar_sys].arms[i+1u].phase[a/4u][a%4u], f);
+    if (a == 0u) { twirl = t; }
+    let x = abs(fract((t-angle) * .15915494 + .5) - .5) * 2.;
+    ridge = max(ridge, pow(max(0., 1.-x), aw) * smoothstep(f32(a), f32(a+1u), n));
+  }
+  let m = max(n, 1.);
+  let mean = m * (1.-pow(1.-1./m, aw+1.))/(aw+1.);
+  let start = mix(.12, clips[stellar_sys].bar.z, clips[stellar_sys].shape.x);
+  let strength = min(1., n) * (clips[stellar_sys].disc.y - 1.) * smoothstep(.7*start, start+.22, r);
+  return vec2f(mix(1., ridge/mean, strength * .90), twirl);
+}
+
+// Smooth lattice noise with independent, repeatable phases for each octave.
+fn al_lattice(q: vec3f) -> f32 {
+  let b = vec3u(vec3i(floor(q)));
+  let h = b.x + 317u*b.y + 65537u*b.z;
+  var lo = h + vec4u(0, 1, 317, 318);
+  var hi = lo + 65537u;
+  lo = (lo ^ (lo >> vec4u(16))) * 0x7feb352du;
+  hi = (hi ^ (hi >> vec4u(16))) * 0x7feb352du;
+  lo = (lo ^ (lo >> vec4u(15))) * 0x846ca68bu;
+  hi = (hi ^ (hi >> vec4u(15))) * 0x846ca68bu;
+  let f = fract(q);
+  let w = f*f*(3.-2.*f);
+  let v = mix(vec4f(lo), vec4f(hi), w.z) * 2.32830644e-10 - .5;
+  let row = mix(v.xz, v.yw, w.x);
+  return mix(row.x, row.y, w.y);
+}
+
+// Eq. 5 and 6. Regularise the inverse at zero. Filter each octave
+// across a voxel, then fade unresolved contrast back to the mean.
+fn al_patterns(p: vec3f, phase: f32, voxel: f32) -> vec2f {
+  let a = .48*phase;
+  let q = vec3f(mat2x2f(cos(a), -sin(a), sin(a), cos(a))*p.xy, p.z) + clips[stellar_sys].shape.y;
+  var disc = 0.;
+  var young = 0.;
+  for (var k = 1.; k <= 7.; k += 1.) {
+    let fd = k / 1.15;
+    let fs = (20.+3.*k) / 4.;
+    let wd = 1.-smoothstep(.25, 1., voxel*fd);
+    let ws = 1.-smoothstep(.25, 1., voxel*fs);
+    if (wd > 0.) { disc += wd*al_lattice(q*fd + k*13.)/k; }
+    if (ws > 0.) { young += ws*al_lattice(q*fs - k*23.)/k; }
+  }
+  // The nonlinear transforms change the mean as high octaves fade.
+  // Reciprocal mean of the inverse and mean of the eighth power,
+  // sampled over 600k uniform lattice positions at the voxel sizes below.
+  // Restore unit mean before blending to preserve population luminosity.
+  let oldNorm = array<f32, 11>(.16566,.16458,.16016,.15561,.14963,.14116,.13064,.11854,.10645,.09656,.09);
+  let youngNorm = array<f32, 13>(3.007,2.975,2.856,2.603,2.283,1.961,1.675,1.443,1.269,1.148,1.071,1.028,1.008);
+  let d = clamp(voxel * 10., 0., 9.999);
+  let y = clamp(voxel * 100. - 3., 0., 11.999);
+  let inv = mix(oldNorm[u32(d)], oldNorm[u32(d)+1u], fract(d)) / sqrt(.0081 + disc*disc);
+  let clusters = pow(max(0., 1.+young), 8.) / mix(youngNorm[u32(y)], youngNorm[u32(y)+1u], fract(y));
+  return vec2f(mix(1., inv, .38*(1.-smoothstep(.25, 1., voxel))),
+    mix(1., clusters, 1.-smoothstep(.04, .15, voxel)));
+}
+
+// x = surface density of the disc's stars, y = that times the young clusters' contrast, filtered to `voxel`.
+fn al_surface(p: vec2f, voxel: f32) -> vec2f {
+  let rd = .55;
+  let arm = al_arms(p);
+  let phi = al_patterns(vec3f(p, 0.), arm.y, voxel);
+  let surface = exp(-length(p)/rd)*arm.x*phi.x/(6.283185*rd*rd);
+  return vec2f(surface, surface*phi.y);
+}
+// The disc in the places of DiscLight: spectra 3 and 6 are the field's outer and inner stars, 5 and 7 the clusters'. Under
+// exp(-r/rd) the radial mean of exp(-r/rd) is 1/4, so each part integrates to one.
+fn al_disc(p: vec3f, dz: f32, surf: vec4f, warp: f32) -> DiscLight {
+  let r = length(p.xy);
+  let h = max(.01, clips[stellar_sys].disc.w);
+  let z = p.z - warp;
+  let rd = .55;
+  let thick = .423;
+  let old = exp(-r/thick)*sheet(z, 2.15 * h, dz)/(6.283185*thick*thick);
+  if (abs(z) >= 6.*h+dz) { return DiscLight(old, 0., vec3f(0.)); }
+  let inner = exp(-r/rd);
+  let part = vec2f((1.-inner)/.75, 4.*inner);
+  let field = surf.x*sheet(z,.68*h,dz);
+  let clusters = surf.w*sheet(z,.25*h,dz);
+  return DiscLight(old, field*part.x, vec3f(clusters*part.x, clusters*part.y, field*part.y));
+}
+// Boxy exponential with the measured geometric mean in-plane scale.
+// Displace the two vertical profiles symmetrically to conserve column.
+fn al_peanut(p: vec3f, x: f32, y: f32, s: f32, dz: f32) -> f32 {
+  let bulge = clips[stellar_sys].bulge;
+  let elong = mix(1., 1.26, bulge.w);
+  let v = vec2f(x/elong,y*elong)/s;
+  let box = mix(length(v), sqrt(length(v*v)), bulge.w);
+  let height = max(.005, 2.*s * bulge.y * (1.-.25*bulge.w));
+  let split = bulge.w * 1.85*s * tanh(min(10.,dot(v,v))) * exp(-.012*box*box);
+  let vertical = sheet(p.z, height + .5*split, dz);
+  return exp(-box)*vertical/(mix(6.283185,7.4163,bulge.w)*s*s);
+}
+fn al_bar(p: vec3f, u: f32, y: f32, major: f32, dz: f32) -> f32 {
+  let bulge = clips[stellar_sys].bulge;
+  let s = bulge_scale();
+  let minor = max(.025,clips[stellar_sys].bar.w);
+  let hz = mix(.72,.4,bulge.w)*max(.01, clips[stellar_sys].disc.w);
+  let lobe = .25*major*bulge.w*tanh(min(10.,dot(p.xy,p.xy)/(s*s)))*exp(-4.*u*u);
+  let wings = sheet(p.z, hz + .5*lobe, dz);
+  return (1.-u*u)*exp(-abs(y)/minor)*wings / (2.666667*major*minor);
+}
+
