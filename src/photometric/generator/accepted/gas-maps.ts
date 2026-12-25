@@ -14,7 +14,7 @@ import { armPatterns, localBubble, radialPair, ringWeights } from './gas-field';
 import { KAPPA_D } from '../../physics/gas/metallicity';
 import { atomicColumn, molecularColumn } from '../../physics/gas/profiles';
 import { cloudComponents } from '../../subsystems/local-ism';
-import { namedClouds } from '../../physics/dust/named-clouds';
+import { namedClouds } from './named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../../physics/gas/vertical';
 import { evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 

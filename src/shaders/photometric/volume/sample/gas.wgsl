@@ -89,12 +89,11 @@ fn vt_cloud_places(rel: vec3f, along: vec3f, z: f32, fp: vec2f, each: i32) -> f3
   }
   return sum / f32(1 + 2 * each);
 }
-// threads: share of the column that is a cut through the pattern where the ray passes nearest (generator/index.ts cloudThreads).
-// The pattern is dense on sheets, and a cut draws them as thin, dark, branching threads.
+// threads: the accepted look (generator/index.ts cloudThreads), read as its pictures read it: once, where the ray passes nearest, at that
+// place of the galaxy. The pattern is dense on sheets, and a cut draws them as thin, dark, branching threads.
 fn vt_cloud_detail(rel: vec3f, along: vec3f, z: f32, fp: vec2f, mean: f32, threads: f32) -> f32 {
+  if (threads > 0.5) { let pair = dust_pair(dust_point(rel, 0.0), fp); return pair.x / max(pair.y, 1e-3); }
   if (mean <= VT_CLOUD_FAINT) { return 1.0; }
-  var cut = 0.0;
-  if (threads > 0.0) { let pair = dust_pair(dust_point(rel, z), fp); cut = threads * pair.x / max(pair.y, 1e-3); }
   let shear = u_dust_field.scale.z;
   u_dust_field.scale.z = shear * VT_CLOUD_SHEAR;
   dust_anchor_set = DUST_ANCHOR_SET;
@@ -105,7 +104,7 @@ fn vt_cloud_detail(rel: vec3f, along: vec3f, z: f32, fp: vec2f, mean: f32, threa
   u_dust_field.scale.z = shear;
   dust_anchor_set = 0u;
   gamer_depth = 0.0;
-  return mix(1.0, mix(detail, 0.0, threads) + cut, smoothstep(VT_CLOUD_FAINT, 2.0 * VT_CLOUD_FAINT, mean));
+  return mix(1.0, detail, smoothstep(VT_CLOUD_FAINT, 2.0 * VT_CLOUD_FAINT, mean));
 }
 
 struct VtHeights { h: vec4f, dig: f32 }
