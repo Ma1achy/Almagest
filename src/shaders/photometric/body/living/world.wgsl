@@ -472,7 +472,7 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
       let place = c_.place;
       let cloud = c_.cloud;
       let ahead = life_air(b, eye, d, 0.0, place, LIFE_STEPS);
-      let veil = pow(vec3f(clamp(cloud.a, 1e-5, 1.0)), living.veil.rgb);
+      let veil = cloud_veil(cloud.a);
       let h = length(eye + d * place) - b.radius;
       // The march knows one depth and no loss: other bands take their own share of both.
       let puff = cloud.rgb * cloud_suns(b, eye + d * place) * (1.0 - veil) / max(1.0 - cloud.a, 1e-4) * living.spent.rgb + (1.0 - veil) * (1.0 - living.spent.rgb * 0.9) * exp(tab_at(1, high_x(h)));
