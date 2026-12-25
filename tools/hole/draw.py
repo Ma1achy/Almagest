@@ -17,7 +17,7 @@ for name, want in (('fill', 'store_fill,Fill,fill,made'), ('march', 'bent,View,v
             j, deep = m.end(), 1
             while deep: deep += {'(': 1, ')': -1}.get(t[j], 0); j += 1
             t = t[:m.end() - 1] + '{' + t[m.end():j - 1] + '}' + t[j:]; i = m.end()
-    (out / f'{name}.gen.hpp').write_text(t.replace('static long N_', 'static thread_local long N_'))
+    (out / f'{name}.gen.hpp').write_text(t.replace('static long N_', 'static thread_local long N_').replace('static Img out_seen;', 'static ImgU out_seen;'))
 (out / 'draw.cpp').write_text('''#include "%s/tools/transport-split/rt.hpp"
 #include <thread>
 #include <atomic>
@@ -27,7 +27,7 @@ static inline float asin(float x){return ::asinf(x);}static inline float acos(fl
 static inline int2 clamp(int2 x,int2 a,int2 b){return min(max(x,a),b);}
 static inline uint16_t f2h(float f){uint32_t b;memcpy(&b,&f,4);uint32_t s=b>>16&0x8000;float a=::fabsf(f);if(!(a<65520))return s|0x7bff;if(a<6.103515625e-5f)return s|(uint16_t)::lrintf(a*16777216.f);int e=(int)(b>>23&255)-112;uint32_t m=(b&0x7fffff)+0x1000;if(m&0x800000){m=0;e++;}return s|e<<10|m>>13;}
 static inline uint pack2x16float(float2 v){return (uint)f2h(v.x)|(uint)f2h(v.y)<<16;}
-static inline void textureStore(Img&t,uint2 a,float4 v){t.p[(size_t)a.y*t.w+a.x]=v;}}
+struct ImgU{int w=0,h=0;uint4*p=nullptr;};static inline void textureStore(ImgU&t,uint2 a,uint4 v){t.p[(size_t)a.y*t.w+a.x]=v;}static inline uint4 textureLoad(const ImgU&t,int2 a,int){return t.p[(size_t)a.y*t.w+a.x];}}
 #include "fill.gen.hpp"
 #include "march.gen.hpp"
 #include "look.gen.hpp"
@@ -42,14 +42,14 @@ int main(int c,char**v){std::string o=v[1];int W=atoi(v[2]),H=atoi(v[3]),T=atoi(
   all(Z,T,[&](int z){for(uint y=0;y<F.slice;y++)for(uint x=0;2*x<F.cells.x;x++)fill_::store_fill(uint3{x,y,(uint)z});});
   for(int z=0;z<Z;z++)for(uint y=0;y<F.slice;y++)for(uint x=0;x<F.cells.x;x++){uint q=made[(z*F.slice+y)*F.stride+x/2];st[l]->data[((size_t)z*F.cells.y+F.first+y)*F.cells.x+x]=w::h2f(x&1?q>>16:q&0xffff);}}
  fprintf(stderr,"store filled in %%d pieces\\n",nf);march_::store_s.u=1;
- std::vector<float4>seen((size_t)side*side),at((size_t)side*side);march_::out_seen.w=march_::out_seen.h=side;march_::out_seen.p=seen.data();march_::out_at.w=march_::out_at.h=side;march_::out_at.p=at.data();
+ std::vector<uint4>seen((size_t)side*side);march_::out_seen.w=march_::out_seen.h=side;march_::out_seen.p=seen.data();
  int ns=(strips.size()-64)/112;{auto&V=march_::view;float*q=(float*)strips.data();uint*n=(uint*)q;auto v=[&](int i){return float3{q[i],q[i+1],q[i+2]};};V.eye=v(0);V.w=q[3];V.right=v(4);V.h=q[7];V.up=v(8);V.pixel=q[11];V.fwd=v(12);V.reach=q[15];V.step=q[16];V.depth=q[17];V.row=n[18];V.unit=v(20);V.rays=q[23];V.frame=n[24];V.finest=q[25];V.aside=float2{q[26],q[27]};}int sw=march_::view.w,sh=march_::view.h;uint second;memcpy(&second,strips.data()+(ns>1?112+76:76),4);
  %s
  march_::view.first=0;std::atomic<long>rays{0},reads{0},looks{0},lit{0};all(sh,T,[&](int y){long a=march_::N_one,b=march_::N_hole_disc_at,e=march_::N_hole_disc_most,l=0;for(int x=0;x<sw;x++){long b0=march_::N_hole_disc_at,a0=march_::N_one;march_::bent(uint3{(uint)x,(uint)y,0});if(march_::N_hole_disc_at>b0)l++;}rays+=march_::N_one-a;reads+=march_::N_hole_disc_at-b;looks+=march_::N_hole_disc_most-e;lit+=l;});fprintf(stderr,"a texel: rays %%.2f, looks for gas %%.0f; a texel with gas (%%.0f %%%%): reads of gas %%.0f\\n",(double)rays/sw/sh,(double)looks/sw/sh,100.*lit/sw/sh,(double)reads/lit);
  fprintf(stderr,"layer %%d x %%d, %%d passes of %%u rows\\n",sw,sh,ns,second);
- float*h=(float*)head.data();auto&G=look_::hole;G.unit=float3{h[0],h[1],h[2]};G.ball=h[3];G.corner=float2{h[4],h[5]};G.texel=h[6];G.km=h[7];G.used=float2{h[8],h[9]};G.ready=h[10];look_::out_seen=march_::out_seen;look_::out_at=march_::out_at;
- for(auto&q:seen)q=float4{w::h2f(w::f2h(q.x)),w::h2f(w::f2h(q.y)),w::h2f(w::f2h(q.z)),w::h2f(w::f2h(q.w))};
- std::vector<float>p((size_t)W*H*4);for(int y=0;y<H;y++)for(int x=0;x<W;x++){auto q=look_::hole_look(uint2{(uint)x,(uint)y});float*e=&p[((size_t)y*W+x)*4];e[0]=q.light.x;e[1]=q.light.y;e[2]=q.light.z;e[3]=q.through;}
+ float*h=(float*)head.data();auto&G=look_::hole;G.unit=float3{h[0],h[1],h[2]};G.ball=h[3];G.corner=float2{h[4],h[5]};G.texel=h[6];G.km=h[7];G.used=float2{h[8],h[9]};G.ready=h[10];look_::out_seen=march_::out_seen;
+ std::vector<float>p((size_t)W*H*4),far((size_t)W*H);for(int y=0;y<H;y++)for(int x=0;x<W;x++){auto q=look_::hole_look(uint2{(uint)x,(uint)y});float*e=&p[((size_t)y*W+x)*4];e[0]=q.light.x;e[1]=q.light.y;e[2]=q.light.z;e[3]=q.through;far[(size_t)y*W+x]=q.dist;}
+ {FILE*k=fopen((o+"/dist.f32").c_str(),"wb");fwrite(far.data(),4,far.size(),k);fclose(k);}
  FILE*g=fopen((o+"/light.f32").c_str(),"wb");fwrite(p.data(),4,p.size(),g);fclose(g);}
 ''' % (root, '''{auto b=get(o+"/bent.bin"),k=get(o+"/sky.bin");float*q=(float*)b.data();auto&B=march_::bent_sky;B.x=float3{q[0],q[1],q[2]};B.k=q[3];B.y=float3{q[4],q[5],q[6]};B.z=float3{q[8],q[9],q[10]};memcpy(&march_::fs_view,k.data(),16);}''' if d['sky'] else ''))
 subprocess.run(['clang++', '-O2', '-std=c++17', '-w', str(out / 'draw.cpp'), '-o', str(out / 'draw')], check=True)

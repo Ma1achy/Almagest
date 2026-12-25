@@ -10,7 +10,9 @@ export interface Job<R = any, M extends object = object> { estimateMs: number; r
 /** Whoever has work done: a kind, or the ground. The workers find it by its id in their own list (src/kinds/worker.ts). */
 export interface JobSource { id: string; jobs?: Readonly<Record<string, Job>> }
 /** Who does the work: the browser's workers (crew.ts), or a test. `size`: how many jobs it takes at once. */
-export interface Crew { readonly size: number; run(source: string, job: string, data: unknown, estimateMs: number): Promise<object>; stop(): void }
+export interface Crew { readonly size: number;
+  /** What later jobs need and is too large to go with each: every worker gets it once, before its next job. The last two under a `topic` are kept. */ know?(topic: string, name: string, value: unknown): void;
+  run(source: string, job: string, data: unknown, estimateMs: number): Promise<object>; stop(): void }
 export interface Done<M extends object = object> { key: string; made: M }
 interface Wish { key: string; source: JobSource; job: string; data: unknown; priority: number }
 
@@ -91,5 +93,7 @@ export class Jobs {
   hopeless(key: string): boolean { return this.failed.has(key); }
   /** Nothing this asker wants is still to come. */
   idle(source: JobSource): boolean { return !this.list.some(w => w.source.id === source.id) && ![...this.running.values()].includes(source.id) && !this.done.get(source.id)?.length; }
+  /** Tells every worker something once (Crew.know). */
+  know(topic: string, name: string, value: unknown): void { this.crew.know?.(topic, name, value); }
   stop(): void { this.list = []; this.asked.clear(); this.hear.clear(); this.crew.stop(); }
 }

@@ -10,12 +10,13 @@ import type { V3 } from '../light';
 import type { PageName, PageTable } from './table';
 
 /** Heights of the pages here, km over the ball's radius: by slot. And, where kept, their places (ask.ts patchOf). */
-export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array }
+export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array; /** Ground all of which lies lower than this is under a sea too deep to see through: no finer pages. */ drowned?: number }
 export const boundsKm = (p: Pick<Page, 'lowM' | 'highM'>) => ({ low: p.lowM / 1e3 - 1e-6, high: p.highM / 1e3 + 1e-6 });
 
 /** A page that is read, its slot or -1, and the first of the views that reads it. */
 export interface Read { name: PageName; slot: number; when: number }
 
+const levelOf = (table: PageTable, slot: number) => table.names[3 * slot]! >>> 11 & 31;
 /** `views`: the picture, then what is likely seen after it. At most `most` pages: what is seen last goes first, and of that the finest. */
 export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3)): Read[] {
   const out: Read[] = [], width = texelKm(radiusKm);
@@ -31,6 +32,8 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
       if (from < 0 || level >= finest) continue;
       const m = 3 * slot, place = slot >= 0 && heights.mid && heights.reach ? { mid: [heights.mid[m]!, heights.mid[m + 1]!, heights.mid[m + 2]!] as V3, reach: heights.reach[slot]! } : patchOf(radiusKm, face, level, i, j);
       const patch = { ...place, low: heights.low[from]!, high: heights.high[from]! }, voxel = width(level + 1);
+      // Whether it lies under the sea is known once it is made: until then not far past what is.
+      if (heights.drowned !== undefined && level > 3 && (patch.high < heights.drowned || level > levelOf(table, from) + 1)) continue;
       const first = views.findIndex((v, n) => n >= when && reads(v, radiusKm, floor, texelPx, patch, voxel));
       if (first < 0) continue;
       for (let q = 0; q < 4; q++) { const child = { ball, face, level: level + 1, i: 2 * i + (q & 1), j: 2 * j + (q >> 1) }, s = table.find(child); next.push({ name: child, slot: s, from: s < 0 ? from : s, when: first }); }

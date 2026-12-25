@@ -282,19 +282,24 @@ export class RendererSession {
   /** Its bodies in the frames of the camera; in the picture only when `shown`. */
   showSystem(scene: BodyScene, shown: boolean): void {
     this.renderer.bodies = shown ? scene : null;
-    this.system = systemFrames(scene);
+    this.systemOf = scene; this.system = systemFrames(scene);
     ride(this.camera, this.flightFrames());
     this.markDirty();
   }
   /** Put a star system in the scene, or take it out. */
   setBodies(scene: BodyScene | null): void {
     this.renderer.bodies = scene;
-    this.system = scene ? systemFrames(scene) : undefined;
+    this.systemOf = scene; this.system = scene ? systemFrames(scene) : undefined;
     ride(this.camera, this.flightFrames());
     this.markDirty();
   }
   private system?: ReturnType<typeof systemFrames>;
-  flightFrames() { return flightFrames(galaxyScale(this.params), this.system); }
+  private systemOf: BodyScene | null = null;
+  flightFrames() {
+    // Ground whose heights were not known when the scene was set: they may be by now, and the clock may stand.
+    if (this.systemOf && this.system?.solid.some(s => s.waits)) this.system = systemFrames(this.systemOf);
+    return flightFrames(galaxyScale(this.params), this.system);
+  }
 
   private useScenario(scenario: GalaxyScenarioSpec): void {
     this.activeScenario = scenario;

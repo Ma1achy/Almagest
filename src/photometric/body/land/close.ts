@@ -7,7 +7,7 @@ import groundMatterWgsl from '../../../shaders/photometric/body/ground-matter.wg
 import type { Bands, BodyFrame } from '../frame';
 import type { PartLayer, TracePart } from '../parts';
 import type { BodyScene, Sphere } from '../scene';
-import { DRY } from './relief';
+import { listOf } from './relief';
 import type { LandStore } from './store';
 
 export const closePart: TracePart = { id: 'close', module: groundMatterCode(groundMatterWgsl), at: { lie: 'o = ground_near(o, off);' } };
@@ -27,8 +27,8 @@ export class CloseGround implements PartLayer {
   write(_f: BodyFrame, bands: Bands): void {
     const g = this.land?.under, near = g?.sphere.land?.close && g.highM < NEAR_M, q = this.device.queue;
     if (!g || !near) { q.writeBuffer(this.data, 0, groundEye([0, 0, 0], 0, -1, NOWHERE)); return; }
-    const place = placeOf(g.sphere), key = JSON.stringify([place, bands]);
-    if (key !== this.of) { this.of = key; q.writeBuffer(this.data, 0, groundWords(DRY, place, bands)); }
+    const place = placeOf(g.sphere), key = JSON.stringify([place, bands, !!g.sphere.land!.planet]);
+    if (key !== this.of) { this.of = key; q.writeBuffer(this.data, 0, groundWords(listOf(g.sphere.land!), place, bands)); }
     q.writeBuffer(this.data, 0, groundEye(g.n, g.sphere.radiusM, g.row, place));
   }
   destroy(): void { this.data.destroy(); }

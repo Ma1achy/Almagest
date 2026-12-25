@@ -1,4 +1,8 @@
 import type { Bands, BodyFrame } from './frame';
+import type { CameraState, FlightFrames } from '../../core/camera';
+import tablesWgsl from '../../shaders/photometric/body/tables.wgsl?raw';
+import type { V3 } from './light';
+import type { TableRoom } from './tables';
 import type { BodyScene } from './scene';
 import type { SkyReader } from './hole/layer';
 import type { RayTable } from '../lens/table';
@@ -36,18 +40,26 @@ export interface TracePart {
   id: string;
   /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19, holes 20 to 22, the ground close by 23. Living worlds have groups 2 and 3. */
   module: string;
+  /** Layers it takes among the shared tables (tables.ts). A part has no sampled texture of its own for a table. */
+  tables?: number;
   /** Lines for a place. Where two parts stand in one place, they do so in the order of ORDER. */
   at: Partial<Record<Place, string>>;
 }
+/** The tables of the air in the picture (air.ts, airOver), what they were made from, and the ground's colour in them. */
+export interface AirNow { tables: Float32Array; key: string; ground: V3 }
 /** A part's own buffers and textures. */
 export interface PartLayer {
   readonly part: TracePart;
   wanted(scene: BodyScene): boolean;
   /** Before each picture that draws it. True: its entries are others than before and must be bound again. */
-  write(f: BodyFrame, bands: Bands, scene: BodyScene): boolean | void;
+  write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { camera: CameraState; frames: FlightFrames; /** Since the last picture, endless after a cut. */ seconds?: number }, air: AirNow, room?: TableRoom): boolean | void;
   entries(): GPUBindGroupEntry[];
   /** Passes of its own before the trace; `between` lets the work sent so far go. */
   encode?(enc: GPUCommandEncoder, between?: () => void): void;
+  /** Bind groups 2 and on, for a trace that holds it; one part at most has them. */
+  groups?(pipe: GPUComputePipeline): GPUBindGroup[];
+  /** Strips the picture is cut into while it is drawn, where the usual ones would be too much work each. */
+  readonly cutInto?: number;
   /** Something it draws with is still being made. */
   readonly waits?: boolean;
   /** What moves the stars of this picture (lens/stars.wgsl); null: nothing by a pixel. */
@@ -92,6 +104,6 @@ export function withParts(marked: string, parts: readonly TracePart[] = []): str
     return (shaded = lines(place, '  ')) && '// #bare\n';
   }).replace(/\/\/ #bare\nfn light_at\(/, 'fn light_bare(');
   if (shaded && !out.includes('fn light_bare(')) throw new Error('The place "light_at" does not stand before that function');
-  const all = [...shaded ? [`fn light_at(p: BodyPoint, src: u32) -> Lit {\n  var l = light_bare(p, src);\n${shaded}  return l;\n}`] : [], ...sorted.map(p => p.module)];
+  const all = [...shaded ? [`fn light_at(p: BodyPoint, src: u32) -> Lit {\n  var l = light_bare(p, src);\n${shaded}  return l;\n}`] : [], ...sorted.some(p => p.tables) ? [tablesWgsl] : [], ...sorted.map(p => p.module)];
   return all.length ? `${out}\n${all.join('\n')}` : out;
 }

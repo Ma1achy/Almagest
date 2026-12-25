@@ -1,4 +1,5 @@
 /** What the body pass needs for one picture, from the system and the camera in double precision. Layouts: body/light.wgsl. */
+import { Table } from '../../engine/table';
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../core/camera';
 import { commonFrame, convert, convertVector, sameFrame, type Frame } from '../../core/frames';
 import { dayOf, type Day } from './warm';
@@ -9,7 +10,15 @@ import { gravityM } from './hole/index';
 import { leaves } from './star';
 import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from './light';
 
-export const BALL_FLOATS = 32, SOURCE_FLOATS = 8;
+/** Struct Ball of body/light.wgsl. */
+export const BallRows = new Table('BALL', {
+  dir: ['x', 'y', 'z', 'dist'], disc: ['sin', 'cos', 'radius', 'power'], plane: ['x', 'y', 'ahead', 'id:u32'], glow: ['r', 'g', 'b', 'star'], albedo: ['r', 'g', 'b', 'land'],
+  pole: ['x', 'y', 'z', 'warm'], noon: ['x', 'y', 'z'], side: ['x', 'y', 'z'],
+} as const);
+/** Struct Source. */
+export const SourceRows = new Table('SOURCE', { flux: ['r', 'g', 'b', 'ball:u32'], limb: ['r', 'g', 'b', 'strips:u32'] } as const);
+export const BALL_FLOATS = 4 * BallRows.rows, SOURCE_FLOATS = 4 * SourceRows.rows;
+const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! }), rgb = (v: ArrayLike<number>) => ({ r: v[0]!, g: v[1]!, b: v[2]! });
 const each = (f: (i: number) => number): V3 => [f(0), f(1), f(2)];
 
 /** Per channel, the observed wavelengths (um) it adds up and their weights (spectra.ts channelBands). */
@@ -89,25 +98,22 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
   const limb = (s: Sphere) => s.hole ? [0, 0, 0] as V3 : each(c => bands.channels[c]!.reduce((a, [um, w]) =>
     a + w * (s.star ? leaves : radiance)(s.temperatureK, um, bands.z) * limbDarkening(s.temperatureK, um, bands.z), 0) / Math.max(light(s)[c]!, 1e-30));
 
-  const balls = new Float32Array(n * BALL_FLOATS), id = new Uint32Array(balls.buffer);
+  const balls = new Float32Array(n * BALL_FLOATS);
   seen.forEach(({ sphere, rel, dist, power }, i) => {
-    const o = i * BALL_FLOATS, sin = Math.min(sphere.radiusM / dist, 1), star = sphere.albedo === undefined;
+    const sin = Math.min(sphere.radiusM / dist, 1), star = sphere.albedo === undefined;
     const ahead = rel[2] < -0.05 * dist, u = limb(sphere), own = light(sphere), mean = means.get(sphere.id);
-    balls.set([rel[0] / dist, rel[1] / dist, rel[2] / dist, dist / 1e3, sin, Math.sqrt(Math.max(power, 0)) / dist,
-      sphere.radiusM / 1e3, power / 1e6, ahead ? -rel[0] / rel[2] : 0, ahead ? -rel[1] / rel[2] : 0, Number(ahead)], o);
-    id[o + 11] = i;
-    if (star) balls.set(each(c => own[c]! / (1 - u[c]! / 3)), o + 12);
-    balls[o + 15] = Number(star);
-    balls.set(star ? u : mean?.mean ?? (sphere.reflects ? sentIn(sphere.reflects, bands) : [sphere.albedo!, sphere.albedo!, sphere.albedo!]), o + 16);
-    balls[o + 19] = mean ? mean.row + 1 : 0;
+    BallRows.writeSome({
+      dir: { x: rel[0] / dist, y: rel[1] / dist, z: rel[2] / dist, dist: dist / 1e3 }, disc: { sin, cos: Math.sqrt(Math.max(power, 0)) / dist, radius: sphere.radiusM / 1e3, power: power / 1e6 },
+      plane: { x: ahead ? -rel[0] / rel[2] : 0, y: ahead ? -rel[1] / rel[2] : 0, ahead: Number(ahead), id: i },
+      glow: { ...rgb(star ? each(c => own[c]! / (1 - u[c]! / 3)) : [0, 0, 0]), star: Number(star) },
+      albedo: { ...rgb(star ? u : mean?.mean ?? (sphere.reflects ? sentIn(sphere.reflects, bands) : [sphere.albedo!, sphere.albedo!, sphere.albedo!])), land: mean ? mean.row + 1 : 0 },
+    }, balls, i * BallRows.rows);
   });
 
   const { stars: ranked, days } = lighting(scene, bands), stars = ranked.map(s => ({ ...s, row: order.indexOf(s.sphere) }));
-  const sources = new Float32Array(Math.max(stars.length, 1) * SOURCE_FLOATS), words = new Uint32Array(sources.buffer);
+  const sources = new Float32Array(Math.max(stars.length, 1) * SOURCE_FLOATS);
   stars.forEach((s, i) => {
-    sources.set([...s.flux, 0, ...limb(s.sphere)], i * SOURCE_FLOATS);
-    words[i * SOURCE_FLOATS + 3] = s.row;
-    words[i * SOURCE_FLOATS + 7] = i < scene.detailed ? STRIPS : COARSE_STRIPS;
+    SourceRows.writeSome({ flux: { ...rgb(s.flux), ball: s.row }, limb: { ...rgb(limb(s.sphere)), strips: i < scene.detailed ? STRIPS : COARSE_STRIPS } }, sources, i * SourceRows.rows);
   });
   const pairs = new Float32Array(n * n * 4), cover = new Uint32Array(Math.max(n * stars.length, 1));
   order.forEach((body, i) => {
@@ -117,7 +123,7 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
       if (c !== body && c !== s.sphere && between(body, s.sphere, c)) cover[i * stars.length + k]! |= 1 << j;
     }));
   });
-  days.forEach(({ sphere, day }, k) => balls.set([...view(day.pole), k, ...view(day.noon), 0, ...view(day.side), 0], order.indexOf(sphere) * BALL_FLOATS + 20));
+  days.forEach(({ sphere, day }, k) => BallRows.writeSome({ pole: { ...xyz(view(day.pole)), warm: k }, noon: xyz(view(day.noon)), side: xyz(view(day.side)) }, balls, order.indexOf(sphere) * BallRows.rows));
   const centre = each(i => order.reduce((a, s) => a + s.position[i]! / n, 0));
   return { width: camera.width, height: camera.height, focal: cameraFocalPx(camera), view: v => view(v as V3), order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover, days, sourceRow: stars.map(s => s.row),
     distanceM: Math.hypot(...fromEye(centre)),
@@ -131,8 +137,8 @@ export function lightAtPoint(f: BodyFrame, row: number, normal: V3, k: number): 
     return { at: each(i => f.pairs[o + i]!), radiusKm: f.pairs[o + 3]! };
   };
   const o = k * SOURCE_FLOATS, mask = f.cover[row * f.sourceRow.length + k]!;
-  const src: SourceSeen = { ...P(f.sourceRow[k]!), flux: each(i => f.sources[o + i]!), limb: each(i => f.sources[o + 4 + i]!),
-    strips: new Uint32Array(f.sources.buffer)[o + 7]! };
+  const src: SourceSeen = { ...P(f.sourceRow[k]!), flux: each(i => f.sources[o + SourceRows.float('flux') + i]!), limb: each(i => f.sources[o + SourceRows.float('limb') + i]!),
+    strips: new Uint32Array(f.sources.buffer)[o + SourceRows.float('limb', 'strips')]! };
   return lightAt(normal, P(row).radiusKm, src, f.order.flatMap((_, j) => mask >>> j & 1 ? [P(j)] : []));
 }
 
