@@ -736,7 +736,7 @@ export class RendererSession {
   /** The settled picture is wanted on the canvas once more. Nothing has changed: no light is gathered anew, and the exposure stays. */
   showAgain(): void { this.again = true; this.onWake?.(); }
   /** Nothing changes and nothing is still on its way: what the canvas shows is the finished picture. */
-  atRest(now: number): boolean { return !!this.lastTelemetry && !this.lastTelemetry.held && !this.dirty && !this.refining && !this.wantsFrame(now); }
+  atRest(now: number): boolean { return !!this.lastTelemetry && !this.lastTelemetry.held && !this.lastTelemetry.unfinished && !this.dirty && !this.refining && !this.wantsFrame(now); }
   /**
    * A frame for the shutter. `keep`: the canvas holds the picture to be kept, in this very turn. At rest that is the settled picture, developed
    * once more from the light that is there. A view that stands but still refines is waited for. One that moves, or takes longer than

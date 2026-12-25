@@ -3,6 +3,8 @@ import { DIR_BLOCKS, DIR_ROWS, DUST_Q_PAH_DEFAULT, dustIrFluxScale, dustIrTable 
 import { VT_COLOUR_ROWS, VT_FRAME_ROWS, VT_SYSTEM_ROWS, VtBandRows, VtFrameRow, VtFrameRows, VtSysRows } from './layout';
 import { KPC, TAU_V_PER_H } from '../physics/spectrum/domain';
 import { hiiFrameRow } from './hii-gpu';
+import { isAccepted } from '../generator';
+import { SCATTERED } from '../generator/accepted/params';
 import { type VtScene, type GalaxyBands, MAX_SYSTEMS } from './scene';
 
 /** Tables of all filters, and those that the next march reads. */
@@ -27,7 +29,7 @@ export function writeFrameRows(Q: GPUQueue, tables: GPUBuffer, r: Float32Array, 
   seen.forEach((g, i) => {
     const row = VT_FRAME_ROWS + VT_SYSTEM_ROWS * i;
     Q.writeBuffer(tables, VtSysRows.byte(row, 'bands'), VtBandRows.patch({
-      ext: { ...rgb(g.k), dust: dustOn }, albedo: { ...rgb(g.albedo), more: light.fMs }, phase: rgb(g.g),
+      ext: { ...rgb(g.k), dust: dustOn }, albedo: { ...rgb(g.albedo), more: light.fMs * (isAccepted(sc.ctxs[i]!.params) ? SCATTERED : 1) }, phase: rgb(g.g),
       warm: { none: 0, power: dustIrFluxScale(sc.kpcPerUnit), pah: DUST_Q_PAH_DEFAULT, on: dustOn > 0 ? 1 : 0 },
       line: { boost: light.boost, ...rgb(g.hydrogenLine.map((x) => x * atoms)) } }).data);
     Q.writeBuffer(tables, VtSysRows.byte(row, 'colour'), g.nebula[0] as Float32Array<ArrayBuffer>);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
+import { findScenario } from './measured';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { armDepth, spheroidFit, stellarPattern } from '../../src/photometric/stellar-volume';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';

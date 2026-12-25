@@ -3,10 +3,10 @@ import { ClusterFrame } from '../../src/photometric/subsystems/cluster-frame';
 import { defaultCamera } from '../../src/core/camera';
 import { VolumeKind } from '../../src/photometric/types';
 import { expect, it } from 'vitest';
-import { f16BitsToF32, generateGalaxySplats, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { f16BitsToF32, generateGalaxySplats, generateProceduralSplats, PRESETS as ACCEPTED } from '../../src/photometric/procedural';
 import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
 import { GalaxyPotential } from '../../src/photometric/physics/potential';
-import { findScenario } from '../../src/photometric/presets';
+import { findScenario as accepted, withGenerator } from '../../src/photometric/presets';
 import { stellarLight } from '../../src/photometric/scene/populations';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { galaxyInput, lightOfMass, stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
@@ -23,6 +23,9 @@ const controls = {
   boxyA4: .002, coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
   polarTiltDeg: 1, ramAngleDeg: 1, companions: .02,
 } satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
+// These tests hold the measured laws (generator/index.ts), not the accepted look's.
+const PRESETS = Object.fromEntries(Object.entries(ACCEPTED).map(([k, p]) => [k, { ...p, generator: 'measured' as const }])) as unknown as typeof ACCEPTED;
+const findScenario = (id: string) => ({ params: withGenerator(accepted(id)!.params, 'measured') });
 const host = { ...PRESETS.spiral, bar: .58, barWidth: .34, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
   nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
   stellarMixing: .82, discBreakRadius: 2.45, discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };

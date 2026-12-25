@@ -42,7 +42,6 @@ describe('the app\'s modules', () => {
   // another's constant while loading, which the type check does not see. Take an entry out when its ring is gone.
   const KNOWN = [
     ['photometric/physics/dust/field.ts', 'photometric/physics/dust/gamer.ts'],
-    ['photometric/physics/gas/feathers.ts', 'photometric/physics/gas/gas-field.ts', 'photometric/subsystems/galaxy-field.ts'],
   ];
   it('load each other in no new ring', () => {
     expect(circles().filter((ring) => !KNOWN.some((k) => ring.every((f) => k.includes(f))))).toEqual([]);

@@ -93,7 +93,7 @@ export class LivingClouds {
           // Gone, or its pages are of another size by now: the next picture asks again.
           if (this.gone || x.pageSide !== this.pages[0]!.size) { x.destroy(); this.again(); return; }
           this.passes?.destroy(); this.passes = x; x.setStates(this.pages, this.states!); this.key = key; this.airKey = airKey; this.n = 0; this.last = ''; this.fresh = true; this.darken(); this.again();
-        }, e => { this.building = false; this.failed = true; console.error('The clouds cannot be drawn.', e); });
+        }, e => { this.building = false; this.failed = true; console.error('The clouds cannot be drawn.', e); this.again(); });
       }
       if (!this.passes || key !== this.key) return false;
     }
@@ -164,7 +164,7 @@ export class LivingClouds {
       // Shown even where the clock has run on in the meantime: a fast clock would else never see any.
       this.show(place, step, stride, R); this.again();
     // `job` stays set: a worker that fails once is not asked again in every picture. The clouds stay as they are.
-    }).catch((e: unknown) => { this.failed = true; noteFault('The clouds of the living planet could not be laid out.', String(e)); });
+    }).catch((e: unknown) => { this.failed = true; noteFault('The clouds of the living planet could not be laid out.', String(e)); this.again(); });
   }
   private globeOf: Globe | null = null;
 

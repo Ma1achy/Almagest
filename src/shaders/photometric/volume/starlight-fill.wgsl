@@ -122,7 +122,7 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
   let lifted = gas_rows[q + GAS_PARAM_MISC].x;
   let bc = gas_rows[q + GAS_PARAM_BUBBLE0];
   let bs = gas_rows[q + GAS_PARAM_BUBBLE1];
-  let old = stellar_disc_surface(xy);
+  let old = stellar_disc_surface(xy, voxel);
   let surf = vec4f(old.x, young[(sys*u32(SFB.y) + g.y)*u32(SFB.x) + g.x], old.y);
   let share0 = sf.share[2u * sys];
   let share1 = sf.share[2u * sys + 1u];
