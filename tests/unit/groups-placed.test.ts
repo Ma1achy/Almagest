@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import source from '../../src/shaders/photometric/stellar-field.wgsl?raw';
-import { groupsPlaced, isAccepted } from '../../src/photometric/generator';
+import { groupsPlaced, isAccepted, showcaseRegions } from '../../src/photometric/generator';
 import { namedClouds } from '../../src/photometric/generator/accepted/named-clouds';
 import { ALL_SCENARIOS, findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
@@ -50,6 +50,14 @@ describe('the groups of young stars of an accepted galaxy', () => {
   it('stand in dust without the 64 round clouds of those pictures', () => {
     const clouds = (starGroups?: 'placed' | 'pattern') => namedClouds(generateProceduralSplats({ ...findScenario('barred')!.params, starGroups }).structureCtx.gas!).length;
     expect(clouds()).toBe(0); expect(clouds('pattern')).toBeGreaterThan(50);
+  });
+
+  it('and its regions come from the maker of every other galaxy: more of them, each fainter', () => {
+    const made = (regionMaker?: 'today' | 'showcase') => { const { hii } = generateProceduralSplats({ ...findScenario('barred')!.params, regionMaker }).structureCtx; return { n: hii!.clusters.length, each: hii!.usedQ / hii!.clusters.length }; };
+    const now = made(), before = made('showcase');
+    expect(now.n).toBeGreaterThan(1.8 * before.n); expect(now.each).toBeLessThan(.7 * before.each);
+    const home = findScenario('milky_way')!.params;
+    expect([home, { ...home, starGroups: 'placed' as const }, { ...home, starGroups: 'placed' as const, regionMaker: 'today' as const }].map(showcaseRegions)).toEqual([true, true, false]);
   });
 
   it('are the accepted noise in a merger and in the Milky Way, unless it asks for them, and placed in every other galaxy', () => {

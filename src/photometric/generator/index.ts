@@ -14,6 +14,13 @@ export const isAccepted = (p: { generator?: Generator }) => p.generator !== 'mea
 export type StarGroups = 'placed' | 'pattern';
 type Grouped = { generator?: Generator; starGroups?: StarGroups; mergerActive?: boolean; tidalProgenitor?: boolean; localBubble?: number };
 export const groupsPlaced = (p: Grouped) => !isAccepted(p) || (p.starGroups ? p.starGroups === 'placed' : !(p.mergerActive || p.tidalProgenitor || (p.localBubble ?? 0) > 0));
+/**
+ * Who makes the births and the glowing regions of a galaxy of the accepted look (parameter regionMaker). 'today': the maker every other galaxy has, many
+ * regions, each with the stars that light it and those round it. 'showcase': as the accepted pictures of 23 December had them, a fifth to a third as many and each
+ * two to four times as bright in hydrogen; a galaxy seen whole shows them as red dots. Left out it is 'today' where the groups are placed, but 'showcase' in the Milky Way.
+ */
+export type RegionMaker = 'today' | 'showcase';
+export const showcaseRegions = (p: Grouped & { regionMaker?: RegionMaker }) => isAccepted(p) && (p.regionMaker ? p.regionMaker === 'showcase' : !groupsPlaced(p) || (p.localBubble ?? 0) > 0);
 /** Mark of an accepted galaxy in its pattern (stellar-volume.ts, DustClip disc.y), its arms' strength on top: 1 stars as noise, 8 groups placed, 16 groups placed and still the slender bar, the Milky Way's. */
 export const acceptedMark = (p: Grouped) => !groupsPlaced(p) ? 1 : (p.localBubble ?? 0) > 0 ? 16 : 8;
 
