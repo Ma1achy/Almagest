@@ -41,7 +41,7 @@ export const darkOnly = (o: DarkObs) => !!o.darkMatter && (o.darkMatterMix ?? .5
 // ---------------------------------------------------------------- ramps
 
 export const RAMP_SIZE = 1024;
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 const encode = (x: number) => x <= .0031308 ? 12.92*x : 1.055*x**(1/2.4)-.055;
 function oklch(L: number, C: number, h: number): RGB {
   const a = C*Math.cos(h*Math.PI/180), b = C*Math.sin(h*Math.PI/180);
@@ -49,7 +49,7 @@ function oklch(L: number, C: number, h: number): RGB {
   return [4.0767416621*l-3.3077115913*m+.2309699292*s, -1.2684380046*l+2.6097574011*m-.3413193965*s, -.0041960863*l-.7034186147*m+1.707614701*s];
 }
 /** Lower the chroma until the colour is inside sRGB, then encode for the display. */
-function shown(L: number, C: number, h: number): RGB {
+export function shown(L: number, C: number, h: number): RGB {
   let lo = 0, hi = C;
   const inside = (c: number) => oklch(L, c, h).every(x => x >= -1e-6 && x <= 1+1e-6);
   if (!inside(C)) for (let i = 0; i < 24; i++) { const c = (lo+hi)/2; if (inside(c)) lo = c; else hi = c; } else lo = C;

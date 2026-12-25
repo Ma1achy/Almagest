@@ -7,6 +7,7 @@
  * transmittance for point stars.
  */
 import { noteFault } from '../core/spawn';
+import { DustShafts, SHAFT_CELLS, SHAFT_MOST } from './gpu/dust-shafts';
 import { computePipeline } from './gpu/pipelines';
 import { retire } from './gpu/retired';
 import { cameraEye, cameraFrame, cameraRotationMatrix, type CameraState } from '../core/camera';
@@ -816,7 +817,7 @@ export class DustVolume {
   /** One of the planes could not be made: the next frame makes them again. */
   remake(): void { this.halfW = this.halfH = this.emitCap = 0; }
   private gone = false;
-  destroy(): void { this.gone = true; this.pages?.destroy(); this.sky?.destroy(); this.vt?.destroy(); }
+  destroy(): void { this.gone = true; this.shafts?.destroy(); this.pages?.destroy(); this.sky?.destroy(); this.vt?.destroy(); }
 
   /** The view is to settle anew: its running mean begins again. What was filled and sorted stays. */
   restartMean(): void {
@@ -843,7 +844,7 @@ export class DustVolume {
 
   /** The march is still accumulating frames: keep drawing until it holds. */
   get accumulating(): boolean {
-    return this.enabled && (this.awaitsCarried || this.flows?.pending || (this.flows?.active && !this.flows.marchReady) || (this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
+    return this.enabled && (this.awaitsCarried || this.shafts?.pending || this.flows?.pending || (this.flows?.active && !this.flows.marchReady) || (this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
       || (!!this.pages && !this.drawsFlows && !this.vt?.carries && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey))
       || (this.usesSky() && !!this.sky?.pending));
   }
@@ -974,6 +975,18 @@ export class DustVolume {
       .then(p => { this.frontPipe = p; globalThis.dispatchEvent?.(new Event('almagest:vt-ready')); this.onReady?.(); }, (e: unknown) => console.error('The layer in front of the star system did not compile.', e));
   }
 
+  /** The march's text and layouts, for another kernel over the same tree (gpu/numbers.ts). Null until the scene's host stands. */
+  get kernelText(): { code: string; layouts: [GPUBindGroupLayout, GPUBindGroupLayout] } | null {
+    return this.vt && this.marchLayout && this.obsBuffer ? { code: this.marchCode, layouts: [this.marchLayout, this.vt.layout] } : null;
+  }
+  /** The march's own bindings with other population weights, writing `out` (out_t) alone. */
+  kernelGroup(peak: GPUBuffer, out: GPUTextureView): GPUBindGroup {
+    this.spareOut ??= this.device!.createTexture({ label: 'unused march output', size: [1, 1, 2], format: 'rgba32float', usage: GPUTextureUsage.STORAGE_BINDING });
+    const spare = (z: number) => this.spareOut!.createView({ dimension: '2d', baseArrayLayer: z, arrayLayerCount: 1 });
+    return this.marchBindGroup(this.marchLayout!, this.accBufs[0]!, [spare(0), spare(1), out], this.mean, this.dustEmit!, peak, this.vt!.eyeLight);
+  }
+  private spareOut?: GPUTexture;
+
   private marchBindGroup(layout: GPUBindGroupLayout, acc: GPUBuffer, out: GPUTextureView[], prev: Plane[],
     emit: GPUBuffer, peak: GPUBuffer, table: GPUTexture): GPUBindGroup {
     return this.device!.createBindGroup({ layout, entries: [
@@ -1009,10 +1022,28 @@ export class DustVolume {
   /** Fill the cells, once a camera and set of bands, after the starlight table of the same eye. Nothing where no galaxy has regions. */
   private fillRegions(p: GPUComputePassEncoder, group: GPUBindGroup, cells: GPUTexture): void {
     if (!this.regionPipe || !this.vt!.regions) return;
-    p.setPipeline(this.carries ? this.carriedPipes!.region : this.regionPipe);
+    // The shadows are made with the even gas, so a carried galaxy goes without.
+    if (this.carries || !this.shafts?.begin(p)) p.setPipeline(this.carries ? this.carriedPipes!.region : this.regionPipe);
     p.setBindGroup(0, group);
     p.setBindGroup(1, this.vt!.bindGroup()!);
     p.dispatchWorkgroups(Math.ceil(cells.width / 8), Math.ceil(cells.height / 8), cells.depthOrArrayLayers);
+  }
+
+  private shafts: DustShafts | null = null;
+  private plainCells?: { cells: number; slices: number };
+  /** Shadows of the dust in the light of the brightest `count` regions (gpu/dust-shafts.ts); 0: none, and nothing of it is made. */
+  setShafts(count: number): void {
+    const n = Math.min(SHAFT_MOST, Math.max(0, Math.round(count)));
+    if (n === (this.shafts?.count ?? 0) || !this.vt || !this.regionLayout) return;
+    if (!this.shafts || !n) {
+      this.plainCells ??= { cells: this.regionCells.cells, slices: this.regionCells.slices };
+      Object.assign(this.regionCells, n ? SHAFT_CELLS : this.plainCells);
+      this.freeLayerSet();
+      this.remake();
+    }
+    this.shafts?.destroy();
+    this.shafts = n ? new DustShafts(this.device!, this.marchCode, this.regionLayout, this.vt.layout, n, () => this.onReady?.()) : null;
+    this.lastMarch = '';
   }
 
   private freeLayerSet(): void {
@@ -1191,7 +1222,7 @@ export class DustVolume {
   }
 
   private marchKey(depKey: string): string {
-    return `${depKey}|${this.nearKey}|${this.marchKeyIn}|${this.hiddenKey}|${this.tileReady}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}`;
+    return `${depKey}|${this.nearKey}|${this.marchKeyIn}|${this.hiddenKey}|${this.tileReady}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}${this.shafts?.key ?? ''}`;
   }
 
   /** A layer's light: its spectra and light-group sources, then the tree's fills. Returns whether it deposited. */
@@ -1236,6 +1267,9 @@ export class DustVolume {
       const focal = obs?.[49] ?? 1000;
       const pix = 2 / Math.max(focal, 1e-6);
       this.vt.encode(enc, this.eye, this.ahead, this.corner(pix), this.velocity, pix, this.frameSeconds, this.vtCount, obs, cut && { brickMs: this.clock.brickMs, budget: SUBMIT_BUDGET_MS, cut: ms => cut('fill', ms, 0) });
+      // After the scene's tables and places are on their way to the card, which vt.encode sends.
+      if (this.shafts && this.vt.active && this.enabled)
+        this.shafts.encode(this.vt.sceneKey, this.vt.brightRegions(this.eye), this.vt.bindGroup()!, this.clock.msPerPixel, this.converge);
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
       this.bindTable();
     }
@@ -1386,7 +1420,7 @@ export class DustVolume {
     // A page holds light by direction and four depths, too coarse for a stored flow near the eye.
     if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge && !this.drawsFlows && !this.vt!.carries) {
       this.pages.discs = this.pendingScene?.galaxies.map(g => g.place) ?? [];
-      const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}`;
+      const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}${this.shafts?.key ?? ''}`;
       if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.closureFillBg!, this.closureNearBg!, this.pagePieces(cut))) {
         // The still camera's own mean starts from here, shown as far as it improves on the page.
         this.paged = true;
