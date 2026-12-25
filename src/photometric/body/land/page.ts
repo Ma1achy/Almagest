@@ -13,6 +13,7 @@ import { FIELDS, listOf, matter, sheet, type Matter, type Sheet, type World } fr
 import { add, cross, len, mix, scale, unit } from './noise';
 import { PAINTED, PAINT_UM, WIDEST_PAINT_M, paint } from './placed';
 import { reflectance } from './spectra';
+import { COLOUR_M, strewnPaint } from './strewn';
 import type { V3 } from '../light';
 import { madePage } from './made-page';
 import { DIRECTIONS, HALF, bounds, packShares, type Page } from './pack';
@@ -27,7 +28,8 @@ export const shareOf = (p: Page, k: number, c: number) => (c < 4 ? p.share[4 * k
 export function makePage(w: World, face: number, level: number, i: number, j: number): Page {
   if (w.made && !w.placed) return madePage(w.made, face, level, i, j);
   const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
-  const by = w.placed && texel < WIDEST_PAINT_M ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, k => direction(face, nodeAt(level, x0 + k % W), nodeAt(level, y0 + Math.floor(k / W))), !!w.living) : null;
+  const at = (k: number) => direction(face, nodeAt(level, x0 + k % W), nodeAt(level, y0 + Math.floor(k / W)));
+  const by = w.placed && texel < WIDEST_PAINT_M ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, at, !!w.living) : strewnOn(w, texel, s, W * W, at);
   // On the way out of the place its height goes over into the land's, broad and fine together.
   if (by?.share.some(x => x > 0)) return painted(w, face, level, i, j, s, by);
   const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
@@ -46,6 +48,12 @@ export function makePage(w: World, face: number, level: number, i: number, j: nu
   packShares(page, shares, sum);
   return page;
 }
+/** A page of a world with the old ground all over it: as if a place lay on all of the page, its colours coming in as the texels grow fine. */
+function strewnOn(w: World, texel: number, s: Sheet, n: number, at: (k: number) => V3): ReturnType<typeof paint> | null {
+  if (!w.strewn || texel >= COLOUR_M[0]) return null;
+  const p = strewnPaint(w.strewn, w.seed, w.radiusM, texel, n, at);
+  return { share: new Float32Array(n).fill(p.colour), h: Float64Array.from(s.h, (h, k) => h + p.more[k]!), sent: p.sent, way: p.way, water: new Float32Array(n) };
+}
 
 const SOILS = new Map<string, number[][]>();
 /** A page on which a place lies: the maker's height and colours, the land's own beyond, all as three colours. */
@@ -56,12 +64,13 @@ function painted(w: World, face: number, level: number, i: number, j: number, s:
   const one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] }, key = list.join(), soils = SOILS.get(key) ?? SOILS.set(key, list.map(n => PAINT_UM.map(um => reflectance(n, um)))).get(key)!;
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * W + x + 1, k = y * STORE + x, p = by.share[o]!;
-    if (p < 1) matter(w, direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1)), s, o, steep(w, face, level, s, x + 1, y + 1), texel, one);
+    // On a living planet the soil of a place is as wet as the land's own there; its colours are the maker's.
+    if (p < 1 || w.living) matter(w, direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1)), s, o, steep(w, face, level, s, x + 1, y + 1), texel, one);
     page.height[2 * k] = h[o]! - page.midM; page.height[2 * k + 1] = mix(s.lost[o]!, ROUGH, p);
     for (let c = 0; c < 3; c++) { let sent = 0; if (p < 1) one.share.forEach((v, q) => { sent += v * soils[q]![c]!; }); page.share[4 * k + c] = Math.round(255 * Math.sqrt(Math.min(mix(sent, by.sent[3 * o + c]!, p), 1))); }
     page.share[4 * k + 3] = by.way[o]! * 16;
     page.state[4 * k] = 255;
-    if (w.living) { page.state[4 * k + 1] = Math.round(255 * (one.wet ?? 0) * (1 - p)); page.state[4 * k + 2] = Math.round(255 * (by.water[o]! + (one.water ?? 0) * (1 - p))); }
+    if (w.living) { page.state[4 * k + 1] = Math.round(255 * (one.wet ?? 0)); page.state[4 * k + 2] = Math.round(255 * (by.water[o]! + (one.water ?? 0) * (1 - p))); }
     one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v * (1 - p))); });
   }
   return page;

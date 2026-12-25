@@ -7,7 +7,7 @@ fn herb_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let far = length(middle);
   // Two bands: the wide thin plants of the outer one shrink away where the near ones stand.
   let near = select(1.0, smoothstep(0.75, 1.0, far / max(row.begins, 0.01)), row.begins > 0.0);
-  let size = one.size * near * arrived(it, middle, row.high * one.size, row.seen, own);
+  let size = one.size * near * arrived(it, middle, abs(row.high) * one.size, row.seen, own);
   if (it.level == 0u) {
     // Eight blades, one triangle each; the last three bear the flowers' matter.
     let k = v / 3u;
@@ -19,7 +19,7 @@ fn herb_pose(it: Head, piece: u32, v: u32) -> Vertex {
     let foot = select(0.0, 0.7, flower) * row.high;
     let top = row.high * select(0.62 + 0.05 * f32(k), 0.98, flower);
     let p = array<vec3f, 3>(out * 0.25 * row.across - side * w + vec3f(0.0, 0.0, foot), out * 0.3 * row.across + side * w + vec3f(0.0, 0.0, foot), out * 0.5 * row.across + vec3f(0.0, 0.0, top))[v % 3u];
-    return Vertex(one.at + turned(p * size, one.turn), turned(normalize(out + vec3f(0.0, 0.0, 0.6)), one.turn), vec2f(0.0, 0.5), select(0u, row.flower, flower), clamp(0.4 + p.z / max(row.high, 0.01), 0.0, 1.0), own);
+    return Vertex(one.at + turned(p * size, one.turn), turned(normalize(out + vec3f(0.0, 0.0, 0.6)), one.turn), vec2f(0.0, 0.5), select(0u, row.flower, flower), clamp(select(0.4 + p.z / max(row.high, 0.01), 0.8, row.high < 0.0), 0.0, 1.0), own);
   }
   let g = flora_bunch(it.made, one.form & 255u, v);
   return Vertex(one.at + turned(g.p * size, one.turn), turned(g.n, one.turn), vec2f(g.four.z, g.four.y), u32(g.four.x * 255.0 + 0.5), g.four.w, own);

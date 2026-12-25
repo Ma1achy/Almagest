@@ -23,7 +23,7 @@ const YEAR = 31536000n << 32n, DAY = 86400n << 32n, HOUR = 3600n << 32n;
 export const LivingRows = new Table('LIVING', {
   head: ['body:u32', 'giant:u32', 'clouds:u32', 'waves:u32'], axes: 3, soak: ['r', 'g', 'b', 'bends'], murk: ['r', 'g', 'b', 'freezes'], veil: ['r', 'g', 'b', 'top'], spent: ['r', 'g', 'b', 'gravity'],
   wind: ['radius', 'sky', 'warmth', 'lapse'], seconds: ['weather', 'waves'], band: ['seed', 'none', 'none2', 'gone'], pale: ['r', 'g', 'b', 'warmth'], dark: ['r', 'g', 'b'], red: ['r', 'g', 'b'],
-  gusts: ['steady', 'gusty', 'x', 'y'], spare: 1, east: ['x', 'y', 'z', 'at'], north: ['x', 'y', 'z', 'at'], sand: ['r', 'g', 'b'],
+  gusts: ['steady', 'gusty', 'x', 'y'], eye: ['high', 'under'], east: ['x', 'y', 'z', 'at'], north: ['x', 'y', 'z', 'at'], sand: ['r', 'g', 'b'],
 } as const);
 export const PLANET_BYTES = 16 * LivingRows.rows, TAB = 64, LIVING_BYTES = PLANET_BYTES + TAB * 3 * 16, SUN_BYTES = 5 * 48;
 export type LivingBall = Sphere & { planet: Planet };
@@ -75,6 +75,8 @@ export class LivingStore {
     return new Promise((done, lost) => { const id = ++this.last; this.waits.set(id, { done: done as (d: unknown) => void, lost }); this.worker!.postMessage({ id, ...job }); });
   }
   get waiting() { return !!this.ball && !this.ball.planet.giant && !this.globe && this.refused !== this.asked; }
+  /** The eye over the mean sea of the living planet, m. */
+  eyeHighM = Infinity;
   private refused = '';
 
   /** The living planet of a scene is the one that is largest to the eye. */
@@ -100,6 +102,9 @@ export class LivingStore {
       if (waves) { put({ east: { ...xyz(waves.east), at: waves.at[0]! }, north: { ...xyz(waves.north), at: waves.at[1]! } }); u.set(waves.wind, LivingRows.float('gusts')); }
       viewAxes(camera, frames, solid).forEach((a, k) => u.set(a, LivingRows.float('axes') + 4 * k));
       const sea = wet(p), a = passes(bands, soaks, 2);
+      // The eye over the mean sea, m: 32 bits do not hold it at a planet's radius. `under`: near enough for waves to matter, or below.
+      this.eyeHighM = (Math.hypot(...f.eyeKm[row]!) - b.radiusM / 1e3) * 1e3;
+      put({ eye: { high: this.eyeHighM, under: Number(sea && this.eyeHighM < 12) } });
       // Bits of life and air in clear sea: a few hundredths a metre at the blue end; what is sent back goes with the inverse of the wavelength.
       const back = three(bands, um => um < 20 ? 0.0019 * (0.5 / um) ** 4.3 + 0.0012 * (0.55 / um) : 0), alive = three(bands, um => um < 3 ? 0.022 * Math.exp(-(((um - 0.44) / 0.07) ** 2)) + 0.008 : 0);
       put({ soak: { ...rgb(a.map((x, c) => x + alive[c]!)), bends: sea ? mean(bands, 1, um => um > 1000 ? 1.34 + 5 * Math.min(1, Math.log10(um / 1000)) : 1.34) : 0 }, murk: { ...rgb(back), freezes: 271.3 } });

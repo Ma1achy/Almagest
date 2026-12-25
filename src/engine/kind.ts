@@ -3,8 +3,10 @@
  * wrong each of its levels is, and gives a few shader functions. The engine chooses the level, asks for the work, draws, lights and joins.
  * docs/adding-a-kind.md walks through one; docs/modules.md has the reasons.
  */
+import type { Mist } from './surface/mist';
 import type { Land } from '../photometric/body/land/relief';
 import type { FrameKind, Vec3 } from '../core/frames';
+import type { BodyScene } from '../photometric/body/scene';
 import type { Bands } from '../photometric/body/frame';
 import type { Moment } from '../universe/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
@@ -60,6 +62,8 @@ export interface PlaceContext<S = unknown> {
   fields: Fields;
   /** 0 to 1, for this cell, this thing and this question, always the same. */
   chance(n: number, question: number): number;
+  /** The same for another cell. */
+  chanceIn(cell: Cell): (n: number, question: number) => number;
 }
 
 export interface Setting { default: number | boolean | string; range?: readonly [number, number]; choices?: readonly string[]; unit?: string; help: string }
@@ -86,7 +90,7 @@ export interface Build<R> { estimateMs(r: R): number; encode(enc: GPUCommandEnco
 
 /** Where the corners of a piece come from. */
 export interface LevelMesh {
-  /** Corners drawn for each piece when no job makes them: K_pose is asked for 0 .. corners - 1, three to a triangle. 0 without a job: this mesh has no part in the level. */
+  /** Corners drawn for each piece. With a job: only so many of those it made. When no job makes them: K_pose is asked for 0 .. corners - 1, three to a triangle. 0 without a job: this mesh has no part in the level. */
   corners?: number;
   /** Made before this level may be shown. Until then a coarser one draws. */
   needs?: { job?: string; build?: string };
@@ -115,6 +119,13 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   /** Frames it may hang from. */
   under: readonly FrameKind[];
   settings?: T;
+  /** Shows the same things as this kind, in another form: switched on with it, given its settings and its numbers of chance. */
+  with?: string;
+  /**
+   * On by itself in such a scene, with these settings; null: not there. The one place where a kind says when it appears: ask only the scene's own record (its worlds, their land, air and
+   * climate). Left out: only where a scene, a tool or a test names it (`Things.chosen`).
+   */
+  wanted?(scene: BodyScene): Partial<SettingsOf<T>> | null;
   /** Off by default, and may not write a shared field while off. */
   imagined?: true;
 
@@ -125,10 +136,14 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   place?: { layers: readonly { cellM: number; reachM: number; /** Belongs to the ground's own surface until it stands there: that is told which cells are filled (light/carried.ts). */ carried?: true }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
   /** Radius round the item's origin that holds all it draws, m; never too small. */
   reachM(item: Item<R, P>): number;
+  /** From how far to how far it, or a group of its pieces, can be seen, m; outside it takes no room in the picture, and no level is asked for that only a nearer one would need. */
+  rangeM?(r: R): readonly [from: number, until: number];
   /** What stands for it when it is too small to be seen as a thing: then it stays, as a point of light. Without this it is left out. */
   point?(r: R): PointForm;
   /** The body that stands for it where only a ray meets it: in the mirror of water, outside the picture. Upright; `point` when left out. Without either no such ray meets it. */
   mean?(r: R): PointForm;
+  /** Falling water, and cloud that belongs to the thing (surface/mist.ts): taken in by the march of the air. */
+  mist?(r: R): readonly Mist[];
   /** Families of matter that its materials belong to (engine/matter/families), besides `plain`: only these are in its shaders. */
   matter?: readonly string[];
   /** Coarse to fine. Level 0 is always there: no job, no build. */

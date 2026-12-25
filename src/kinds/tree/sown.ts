@@ -1,0 +1,105 @@
+/** Which tree stands where, for the trees near by and for the far wood alike: the same tree, whichever of the two shows it. */
+import type { Cell, PlaceContext } from '../../engine/kind';
+import type { OwnerOf } from '../../engine/fields/index';
+import type { V3 } from '../../engine/matter/types';
+import { madeCell, madeShare } from '../../engine/made-land';
+import { inCell } from '../../engine/place';
+import { cellLevel } from '../../engine/strewn';
+import { sizeAt } from '../../flora/grow';
+import { noise, smooth } from '../../flora/kit';
+import { livingPlace } from '../../flora/sites/all';
+import { sharedForms } from '../../flora/sites/wood';
+import { SPECIES, suits, type SpeciesId } from '../../flora/species';
+import { INVENTED, TREES } from '../../flora/trees/all';
+import { wetness } from '../../flora/wet';
+import { isLiving } from '../../ground/makers';
+import { faceOf } from '../../photometric/body/land/cube';
+import { STANDS, type FormKey } from './form';
+
+/** Width of a cell of the lattice, m, and the room a tree has in a closed wood, m. */
+export const CELL = 130, ROOM = 13;
+/** Where a cell asks for water: rivers are narrow. */
+const ROUND = Array.from({ length: 81 }, (_, i) => [(i % 9 + 0.5) / 9, (Math.floor(i / 9) + 0.5) / 9] as const);
+/** Height of a grown form, m, without the chance in it: nothing need be grown to know it. */
+export function tallOf(k: FormKey): number {
+  if (k.log) return 2 * k.log.r;
+  const S = TREES[k.species]!, E = k.as ?? STANDS[k.stand]!;
+  return S.H * sizeAt(E.age).h * (1 + 0.22 * E.crowd * (S.form === 'crown' ? 1 : 0.3)) * (k.g / 10) ** -0.33;
+}
+/** From this many heights on a tree is part of the far wood; over the last quarter of the way there its blades go over one by one. */
+export const HAND = 10;
+export const handOverM = (heightM: number): number => HAND * heightM;
+
+/** Forms that trees share, for the far wood: those of the engine's own woods, or a living place's trees or bushes. */
+export interface FarSet { species: string; style: 'own' | 'tree' | 'bush'; g: number; browse?: number }
+export const formsOf = (s: FarSet): FormKey[] => s.style === 'own' ? STANDS.map((_, stand) => ({ species: s.species, stand, g: s.g })) : sharedForms(TREES[s.species]!, s.style === 'bush', s.browse).map((as, i) => ({ species: s.species, stand: i % 3, g: s.g, as }));
+/** A tree where it stands. `at`: its foot in the body's frame, m; `turn`: about `up`. `far`: its place in `set`'s forms. */
+export interface Standing { at: V3; up: V3; turn: number; form: FormKey; size: number; own: number; turned: number; bare: number; tallM: number; set: FarSet; far: number }
+
+/** The trees that a wood may be made of: those whose leaves sit on shoots. Palms, forked and ribbed ones need a crown of another make. */
+const WHOLE = Object.values(TREES).filter(S => (S.form === 'crown' || S.form === 'whorl') && !S.name.startsWith('dusk') && !S.name.startsWith('heavy') && !INVENTED.has(S.name)).map(S => S.name).sort();
+/** Trees and bushes of the living-places river, by their shares. */
+const RIVER: Readonly<Record<string, number>> = { willow: 0.45, alder: 0.35, ash: 0.2, elder: 0.15, hawthorn: 0.15 };
+const bell = (x: number) => Math.exp(-0.5 * x * x);
+/** Which sort stands at a place: by warmth and wetness (living-ground/place.ts `suits`), in stands of some 65 m, one of them by chance `u`. */
+function sortAt(sorts: string, at: (m: number, seed: number) => number, kelvin: number, wet: number, u: number): string | null {
+  const names = sorts === 'river' ? Object.keys(RIVER) : WHOLE, w = names.map((id, q) => { const N = TREES[id]!.niche; return (sorts === 'river' ? RIVER[id]! : 1) * bell((kelvin - 273.15 - N.T) / N.dT) * bell((wet - N.wet) / N.dw) * (0.12 + smooth(-0.35, 0.5, at(65, 830 + q))); }), all = w.reduce((a, b) => a + b, 0);
+  if (all < 0.01) return null;
+  let r = u * all;
+  for (let i = 0; i < w.length; i++) { r -= w[i]!; if (r <= 0) return names[i]!; }
+  return names[names.length - 1]!;
+}
+
+/** The species that suits a year best, and how well. */
+const best = (year: Parameters<typeof suits>[1]) => (Object.keys(SPECIES) as SpeciesId[]).map(id => ({ id, fit: suits(SPECIES[id].niche, year) })).reduce((a, b) => b.fit > a.fit ? b : a);
+/** How closely trees stand at a place: as the climate bears, in woods and clearings some 100 to 200 m wide. */
+export const cover: OwnerOf = { id: 'tree', field: 'cover', reads: ['climate', 'water.level'], value: (p, fields) => {
+  if (fields.at('water.level', p) !== null) return { share: 0, heightM: 0, light: 1 };
+  const { id, fit } = best(fields.at('climate', p)), at = (m: number, seed: number) => noise(p.dir[0] * p.radiusM / m, p.dir[1] * p.radiusM / m, p.dir[2] * p.radiusM / m, seed);
+  const share = 0.95 * fit * smooth(-0.7, 0.5, at(500, 811) + 0.5 * at(170, 812));
+  return { share, heightM: 0.9 * SPECIES[id].H * Math.sqrt(share), light: 1 - 0.93 * share };
+} };
+
+
+type Sowing = { amount: number; sorts: string };
+/** All trees whose foot is in a cell, in an order that does not change. Cells of any width give the same ones. `large`: without the young ones, for where they would not be seen under the others. */
+export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false): Iterable<Standing> {
+  const body = ctx.body;
+  if (!body) return;
+  // A place made by hand has its own trees, each grown as its maker says.
+  const made = madeCell(body, cell), madeShareAt = madeShare(body), R = body.radiusM;
+  if (made && isLiving(made.maker)) for (const t of livingPlace(made.maker).trees(...made.box, large)) {
+    const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), up = p.map(x => x / l) as unknown as V3;
+    if (!made.uv(p) || madeShareAt(up) < 0.5) continue;
+    const r = Math.hypot(t.x, t.y) > made.wholeM ? R + ctx.fields.at('land.height', { body: body.id, dir: up, radiusM: R }) - 0.05 : l, bare = t.look?.bare ?? 0, form: FormKey = { species: t.stem.S.name, stand: t.variant, g: 10, as: t.E, ...bare && { bare } };
+    yield { at: [up[0] * r, up[1] * r, up[2] * r], up, turn: made.heading + t.turn, form, size: t.size, own: (t.stem.id >>> 7 & 255) / 255, turned: Math.round(8 * (t.look?.autumn ?? 0)), bare, tallM: tallOf(form) * t.size, set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: 10 }, far: t.far };
+  }
+  // The lattice has cells of its own: those over a smaller cell, or in a larger one.
+  const level = cellLevel(R, CELL), up = cell.level - level, [face, i0, j0] = cell.at, wide = 2 ** Math.max(0, -up);
+  for (let b = 0; b < wide; b++) for (let a = 0; a < wide; a++) {
+    const own: Cell = { frame: cell.frame, level, layer: 0, at: up > 0 ? [face, Math.floor(i0 / 2 ** up), Math.floor(j0 / 2 ** up)] : [face, i0 * wide + a, j0 * wide + b] };
+    yield* lattice(ctx, own, up > 0 ? dir => { const f = faceOf([...dir]), n = 2 ** cell.level; return f.face === face && Math.floor((f.u + 1) / 2 * n) === i0 && Math.floor((f.v + 1) / 2 * n) === j0; } : () => true, madeShareAt);
+  }
+}
+/** One tree a square of the lattice, with room for a closed wood. */
+function* lattice(ctx: PlaceContext<Sowing>, cell: Cell, mine: (dir: V3) => boolean, madeShareAt: (dir: V3) => number): Iterable<Standing> {
+  const body = ctx.body!, chance = ctx.chanceIn(cell), n = Math.max(1, Math.round(CELL / ROOM)), g = Math.max(1, Math.round(body.gravity / 9.81 * 10));
+  let water: number | null | undefined;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = j * n + i, dir = inCell(cell, (i + 0.15 + 0.7 * chance(k, 1)) / n, (j + 0.15 + 0.7 * chance(k, 2)) / n);
+    if (!mine(dir) || madeShareAt(dir) >= 0.5) continue;
+    const here = { body: body.id, dir, radiusM: body.radiusM }, { share } = ctx.fields.at('cover', here);
+    if (chance(k, 0) >= share * ctx.settings.amount || ctx.fields.at('water.level', here) !== null) continue;
+    let species: string = best(ctx.fields.at('climate', here)).id;
+    if (ctx.settings.sorts !== 'oak') {
+      const year = ctx.fields.at('climate', here), mean = (f: (m: (typeof year)[number]) => number) => year.reduce((a, m) => a + f(m), 0) / year.length, z = ctx.fields.at('land.height', here);
+      if (water === undefined) { water = null; for (const [u, v] of ROUND) { const l = ctx.fields.at('water.level', { ...here, dir: inCell(cell, u, v) }); if (l !== null) water = Math.max(l, water ?? -Infinity); } }
+      const sort = sortAt(ctx.settings.sorts, (m, seed) => noise(dir[0] * body.radiusM / m, dir[1] * body.radiusM / m, dir[2] * body.radiusM / m, seed), mean(m => m.kelvin), wetness(mean(m => m.kelvin), mean(m => m.rainMm), water === null ? 1e9 : Math.max(0, z - water)), chance(k, 8));
+      if (!sort) continue;
+      species = sort;
+    }
+    // Broad with room about it, narrow and of any age among others.
+    const r = body.radiusM + ctx.fields.at('land.height', here) - 0.05, stand = chance(k, 3) > 1.6 * share ? 0 : 1 + Math.floor((STANDS.length - 1) * chance(k, 7)), form: FormKey = { species, stand, g }, size = 0.85 + 0.3 * chance(k, 5);
+    yield { at: [dir[0] * r, dir[1] * r, dir[2] * r], up: dir, turn: 2 * Math.PI * chance(k, 4), form, size, own: chance(k, 6), turned: 0, bare: 0, tallM: tallOf(form) * size, set: { species, style: 'own', g }, far: stand };
+  }
+}

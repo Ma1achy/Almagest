@@ -475,24 +475,24 @@ export class LandStore {
       under: { ...xyz(n), above: far - s.radiusM / 1e3 }, texel: { px: this.texelPx, ...lawOf(s.land!) },
     }, d);
     const green = SourceRows.float('flux', 'g'), watts = LandBodyRows.float('watts');
-    suns.slice(0, SUNS).forEach((x, q) => { d[watts + 4 * q] = STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[q * SOURCE_FLOATS + green]!, 1e-30); });
+    suns.slice(0, SUNS).forEach((x, q) => { d[watts + 4 * q] = x.albedo !== undefined ? 0 : STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[q * SOURCE_FLOATS + green]!, 1e-30); });
     cellsOf(n, d.subarray(LandBodyRows.float('on'), HEAT_AT));
     // Its soils: what they send back and take in, and, when the bands are new, what they send out at every heat.
     const list = listOf(s.land!), much = brightOf(s.land!);
     list.forEach((name, n) => {
       const [r, green_, b] = [0, 1, 2].map(c => much * inBand(bands, c, um => reflectance(name, um))) as [number, number, number], row = LandBodyRows.at.soils + n * SoilRows.rows;
       SoilRows.writeSome({ sent: { r, g: green_, b, inertia: SUBSTANCES[warmAs(name, list)].rock ? ROCK : LOOSE } }, d, row);
-      d.set(suns.slice(0, SUNS).map(x => 1 - sentBack(warmAs(name, list), x.temperatureK)), 4 * row + SoilRows.float('takes'));
+      d.set(suns.slice(0, SUNS).map(x => x.albedo === undefined ? 1 - sentBack(warmAs(name, list), x.temperatureK) : 0), 4 * row + SoilRows.float('takes'));
     });
     const colours = JSON.stringify(bands), fresh = g.glowKey !== colours;
     if (fresh) { g.glowKey = colours; list.forEach((name, n) => d.set(glowOf(warmAs(name, list), bands, colours), GLOW_AT + 4 * n * GLOWS));
       // Its melt and crust glow as black bodies do, by the last row.
       if (lawOf(s.land!).hot !== 0) d.set(glowOf('shade', bands, colours), GLOW_AT + 4 * (SOILS - 1) * GLOWS); }
     // Heat moves with the suns' heights and distances only: the columns count from the first one.
-    const key = heatKey(day, suns, s.land!), warmed = key !== g.heatKey;
+    const stars = suns.filter(x => x.albedo === undefined), key = heatKey(day, stars, s.land!), warmed = key !== g.heatKey;
     if (warmed) {
       g.heatKey = key;
-      const heat = g.heat = HEATS.get(key, () => heatOf(day, suns, s.land!)), kinds = listOf(s.land!).length;
+      const heat = g.heat = HEATS.get(key, () => heatOf(day, stars, s.land!)), kinds = listOf(s.land!).length;
       for (let at = 0; at < ROWS * COLUMNS; at++) for (let n = 0; n < kinds; n++) d[HEAT_AT + at * SOILS + n] = heat[at * kinds + n]!;
     }
     this.device.queue.writeBuffer(this.data, 4 * (SHARED + g.row * BODY), d, 0, fresh ? BODY : warmed ? GLOW_AT : HEAT_AT);

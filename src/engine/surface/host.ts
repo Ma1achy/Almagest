@@ -4,7 +4,8 @@
  * and `layer` is the spheres' own.
  */
 import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera';
-import { AIR_FLOATS } from '../../photometric/body/air';
+import { AIR_BYTES, AIR_FLOATS } from '../../photometric/body/air';
+import { mistRows, mistsOf } from './mist';
 import { rayRows, rayThings } from './rays';
 import type { Bands, BodyFrame } from '../../photometric/body/frame';
 import { airFor, type BodyPass } from '../../photometric/body/pass';
@@ -12,7 +13,7 @@ import type { BodyScene } from '../../photometric/body/scene';
 import { mapNote, waitsForMap } from '../../photometric/body/living/relief';
 import { retire } from '../../photometric/gpu/retired';
 import { Builds } from '../builds';
-import { MOST_ITEMS, inPixels, pick } from '../choose';
+import { MOST_ITEMS, inPixels, outOfRange, pick } from '../choose';
 import type { Fields } from '../fields/index';
 import { GROUND_MAP, LEVEL_GROUND, fieldsWith } from '../fields/near';
 import { FramesNow, seen, type Seen } from '../items';
@@ -24,8 +25,9 @@ import type { Things } from '../things';
 import { carriedWords } from '../light/carried';
 import { inLight, sunNow, SunView, type SunNow } from '../light/sun';
 import { SQUARES, TEXELS, inSquare, reaches } from '../light/view';
+import { SECOND } from '../../universe/clock';
 import { Closing, soon } from '../ahead';
-import { Chooser, NEAR_M, PART_CORNERS, cornersOf, levelKey, within, type Draw } from './draws';
+import { Chooser, Detail, NEAR_M, PART_CORNERS, cornersOf, each, levelKey, within, type Draw } from './draws';
 import { around, boxOf, cut, groundOf, headOf, worldOf, type Box } from './frame';
 import { HEAD } from './head';
 import { Pipes } from './pipes';
@@ -52,8 +54,8 @@ export interface HostOptions {
 }
 
 export class ItemHost {
-  /** For the debug panel: things drawn, too small, over the cap, without room, and why nothing is drawn. */
-  readonly state = { drawn: 0, points: 0, casting: 0, small: 0, over: 0, noRoom: 0, waiting: 0, cut: 0, why: '' };
+  /** For the debug panel: things drawn, too small, over the cap, without room, pixels of error allowed, and why nothing is drawn. */
+  readonly state = { drawn: 0, points: 0, casting: 0, small: 0, over: 0, noRoom: 0, waiting: 0, cut: 0, errorPx: ERROR_PX, why: '' };
   on = false;
   ready = true;
 
@@ -76,6 +78,7 @@ export class ItemHost {
   private draws: Draw[] = []; /** For each square of the sun view. */ private casters: Draw[][] = [[], [], []];
   private lights: { kind: AnyKind; strip: number; box: Box; offset: number }[] = [];
   private readonly noRoom = new Set<string>();
+  private readonly detail = new Detail();
   /** Seconds of pictures shown; what is put on the ground late comes in over ARRIVE_S. */
   private clock = 0;
 
@@ -92,13 +95,14 @@ export class ItemHost {
     this.clock += Math.min(Math.max(seconds, 0), 0.05);
     const was = this.layer.light;
     this.draws = []; this.casters = [[], [], []]; this.lights = [];
+    this.things.follow(this.o.kinds, this.body.scene);
     const wants = !this.things.none;
     // The spheres' trace notes what its water mirrors, from the next picture on.
     if (this.body.life) this.body.life.mirrors = wants;
     this.mirrors = false;
     this.on = wants && this.prepare(camera, flight, bands, solidAngle);
     if (!this.on) { this.sun.off(); this.sun.carry(null); }
-    if (!wants) { this.state.why = ''; this.settled(true); }
+    if (!wants) { this.body.mist(null); this.state.why = ''; this.settled(true); }
     return this.layer.light !== was;
   }
 
@@ -120,9 +124,11 @@ export class ItemHost {
     const now = new FramesNow(camera, flight, scene.time), focal = cameraFocalPx(camera);
     const fields = this.fieldsNow();
     const near = this.fill(scene, now);
-    const all = [...this.around(now)], picked = pick(all, camera, focal), far = farOnes(all, camera, focal), sun = this.sunLast = sunNow(scene, f, now, this.sunLast);
+    const all = [...this.around(now)];
+    this.layMist(scene, all, f, bands);
+    const picked = pick(all, camera, focal), far = farOnes(all, camera, focal), sun = this.sunLast = sunNow(scene, f, now, this.sunLast);
     // What stands beside the picture or behind the eye may still throw its shadow into it.
-    const inPicture = new Set(picked.items), beside = sun ? all.filter(s => !inPicture.has(s) && SQUARES.some((w, k) => inSquare(inLight(s, sun, k), s.entry.reachM, w))).slice(0, MOST_ITEMS - picked.items.length) : [];
+    const inPicture = new Set(picked.items), beside = sun ? all.filter(s => !inPicture.has(s) && !outOfRange(s) && SQUARES.some((w, k) => inSquare(inLight(s, sun, k), s.entry.reachM, w))).slice(0, MOST_ITEMS - picked.items.length) : [];
     Object.assign(this.state, { small: picked.small, over: picked.over });
     if (!picked.items.length && !beside.length && !far.length) return no('', this.things.placer.idle);
     const pipes = this.pipes ??= new Pipes(this.device, this.o.onReady), R = this.residents ??= new Residents(this.device, MOST_ITEMS, m => this.table.add(m)), S = this.sun;
@@ -141,14 +147,15 @@ export class ItemHost {
       if (!resident) { this.lacking++; return null; }
       if (!resident.pieces) return null;
       const at = resident.slot * HEAD.words;
-      HEAD.write({ ...headOf(s, row(s), f, fields, flight), row: resident.rowAt, made: 0, level: 0, mesh: 0, item: item.n, sort: sorts.get(kind.id) ?? 0xffff, pieces: resident.piecesAt, joints: resident.jointsAt, shown: fade.get(s) ?? 1, there: there(s) }, R.pool.words, at, () => 0);
+      HEAD.write({ ...headOf(s, row(s), f, fields, flight), row: resident.rowAt, made: 0, level: 0, mesh: 0, item: item.n, sort: sorts.get(kind.id) ?? 0xffff, pieces: resident.piecesAt, joints: resident.jointsAt, shown: fade.get(s) ?? 1, there: there(s), pixel: 1 / focal }, R.pool.words, at, () => 0);
       R.pool.touch(at, HEAD.words);
       return resident;
     };
     const chooser = new Chooser(R, () => this.jobs, this.builds, this.noRoom), served = new Map<Seen, Resident>(), cutOne = () => { this.state.cut++; };
     for (const s of [...picked.items, ...beside]) { const r = serve(s); if (r) served.set(s, r); }
-    this.draws = within(picked.items.flatMap(s => { const r = served.get(s); return r ? chooser.of(s, r, d => inPixels(d, focal, ERROR_PX), p => boxOf(p, camera, focal, NEAR_M)) : []; }).filter(d => d.box), cutOne);
-    for (const s of served.keys()) { const { kind, item: { data } } = s.entry; for (const j of soon(kind, data, Math.max(s.distM, NEAR_M), this.closing.of(s.entry, s.distM, this.clock), d => inPixels(d, focal, ERROR_PX))) chooser.early(kind, data, j); }
+    this.draws = within(this.detail.of(e => picked.items.flatMap(s => { const r = served.get(s); return r ? chooser.of(s, r, d => inPixels(d, focal, ERROR_PX * e), p => boxOf(p, camera, focal, NEAR_M)) : []; }).filter(d => d.box)), cutOne);
+    this.state.errorPx = ERROR_PX * this.detail.allowed;
+    for (const s of served.keys()) { const { kind, item: { data } } = s.entry; for (const j of soon(kind, data, Math.max(s.distM, NEAR_M), this.closing.of(s.entry, s.distM, this.clock), d => inPixels(d, focal, this.state.errorPx))) chooser.early(kind, data, j); }
     // Of a thing only the groups that reach the square: a crown over the eye is not drawn whole for the 32 m about it.
     // In the sun view a thing need be no better than a texel shows, however near it is.
     this.casters = SQUARES.map((w, k) => sun && !this.o.leftOut('sun-view') ? within([...served].flatMap(([s, r]) => inSquare(inLight(s, sun, k), s.entry.reachM, w) ? chooser.of(s, r, () => ({ lengthM: w / TEXELS, light: 1 }), p => reaches(inLight(p, sun, k), p.entry.reachM, w) ? HERE : null) : []).filter(d => d.box), cutOne) : []);
@@ -194,13 +201,13 @@ export class ItemHost {
 
   /** The shared fields as the page itself asks them, for the head of a thing. */
   private fieldsNow(): Fields {
-    const on = this.o.kinds.filter(k => this.things.chosen[k.id]), key = on.map(k => k.id).join();
+    const on = this.o.kinds.filter(k => this.things.chosen[k.with ?? k.id]), key = on.map(k => k.id).join();
     if (this.fields && this.fieldsOf === key) return this.fields;
     this.fieldsOf = key;
     return this.fields = fieldsWith(on, LEVEL_GROUND);
   }
   private fill(scene: BodyScene, now: FramesNow): NearGround | null {
-    const on = this.o.kinds.filter(k => this.things.chosen[k.id]), most = Math.max(0, ...on.flatMap(k => k.place?.layers.map(l => l.reachM) ?? []));
+    const on = this.o.kinds.filter(k => this.things.chosen[k.with ?? k.id]), most = Math.max(0, ...on.flatMap(k => k.place?.layers.map(l => l.reachM) ?? []));
     const grounds = scene.spheres.flatMap((b): NearGround[] => {
       const frame = groundOf(scene, b.id), at = now.in(frame);
       if (!at || b.albedo === undefined || Math.hypot(...at.eye) * at.metres > b.radiusM + most + 3e4) return [];
@@ -211,14 +218,14 @@ export class ItemHost {
       }
       return [{ body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, eyeM: at.eye.map(x => x * at.metres) as [number, number, number] }];
     });
-    this.things.placer.update(on, grounds, k => settingsOf(k, this.things.chosen[k.id]), () => this.jobs, this.places, this.clock);
+    this.things.placer.update(on, grounds, k => settingsOf(k, this.things.chosen[k.with ?? k.id]), () => this.jobs, this.places, this.clock);
     // The lowest over its ground: the world whose surface may have to carry what is not there yet.
     const over = (g: NearGround) => Math.hypot(...g.eyeM) - g.radiusM;
     return grounds.reduce<NearGround | null>((a, g) => !a || over(g) < over(a) ? g : a, null);
   }
   /** For the ground's shader: the cells that need nothing from it any more. */
   private carried(g: NearGround | null): Uint32Array<ArrayBuffer> | null {
-    const layers = g ? this.o.kinds.flatMap(k => this.things.chosen[k.id] ? (k.place?.layers ?? []).flatMap((l, i) => l.carried ? [{ level: cellLevel(g.radiusM, l.cellM), cells: this.things.placer.filled(k, i, g.frame) }] : []) : []) : [];
+    const layers = g ? this.o.kinds.flatMap(k => this.things.chosen[k.with ?? k.id] ? (k.place?.layers ?? []).flatMap((l, i) => l.carried ? [{ level: cellLevel(g.radiusM, l.cellM), cells: this.things.placer.filled(k, i, g.frame) }] : []) : []) : [];
     return g && layers.length ? carriedWords(layers, g.eyeM) : null;
   }
 
@@ -256,16 +263,25 @@ export class ItemHost {
     this.points.upload(this.pipes!, { eyes: this.eyes, view: this.view, bodies: this.bodies, matter: this.matter, air: this.air!, pool: R.pool.buffer!, sun: this.sun, light: this.body.light, through: this.body.through, dist: this.body.dist, planes, join: (more, i) => d.createBindGroup({ layout: this.pipes!.layout.joinPoints, entries: [...this.joinEntries(i), ...more] }) });
   }
 
+  /** Falling water and cloud of things go into the air of the world they are on, for the spheres' march and for the light of things alike. */
+  private layMist(scene: BodyScene, all: readonly Seen[], f: BodyFrame, bands: Bands): void {
+    const air = this.body.airy(f, bands).row, there = (s: Seen) => Math.min(1, (this.clock - s.entry.came) / ARRIVE_S), list = air < 0 ? [] : mistsOf(all.filter(s => s.entry.kind.mist && worldOf(s, scene, f) === air));
+    this.mist = list.length ? mistRows(list, there, Number(scene.time % (3600n * SECOND)) / Number(SECOND)) : null;
+    this.body.mist(this.mist);
+  }
+  private mist: Float32Array<ArrayBuffer> | null = null; private misted = false;
   /** The air's tables as the spheres have them (body/pass.ts): that buffer is not lent out. */
   private writeAir(f: BodyFrame, bands: Bands, bandsKey: string): void {
     const d = this.device, { row, s, ground } = this.body.airy(f, bands), key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, ground]) + bandsKey : 'none';
-    this.air ??= d.createBuffer({ label: 'items, air', size: AIR_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.air ??= d.createBuffer({ label: 'items, air', size: AIR_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     if (key !== this.airOf) {
       // The spheres were written before, in the same picture: their tables are there. If ever not, the last ones stay until they are.
       const tables = s ? airFor(s, bands, [...ground], this.o.onReady) : new Float32Array(4);
       if (tables) { this.airOf = key; d.queue.writeBuffer(this.air, 0, tables); }
     }
     d.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
+    if (this.mist || this.misted) d.queue.writeBuffer(this.air, 4 * AIR_FLOATS, this.mist ?? new Float32Array(4));
+    this.misted = !!this.mist;
   }
 
   private bind(): void {
@@ -320,7 +336,7 @@ export class ItemHost {
     // A piece's place in the pool is a whole number of pieces: that number is its instance.
     const first = r.piecesAt / r.pieceWords + x.first;
     pass.setBindGroup(1, this.groups!.drawn, [this.levels.get(levelKey(x))!]);
-    if (made) { pass.setIndexBuffer(this.residents!.pool.buffer!, 'uint32', 4 * made.indexAt, 4 * made.index); pass.drawIndexed(made.index, x.count, 0, 0, first); } else pass.draw(corners, x.count, 0, first);
+    if (made) { pass.setIndexBuffer(this.residents!.pool.buffer!, 'uint32', 4 * made.indexAt, 4 * made.index); pass.drawIndexed(each(x), x.count, 0, 0, first); } else pass.draw(corners, x.count, 0, first);
   }
 
   /** Is there a square of the sun view to draw anew? */

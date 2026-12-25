@@ -42,6 +42,7 @@ From coarse to fine. Each says what it gets wrong **at worst**: a length in metr
 - `corners`: how many the shader is asked for, for each piece, three to a triangle.
 - `more: [...]`: further meshes of the same thing, as wood and leaves of a tree. A group of pieces says with `mesh` which one draws it; in the shader it is `it.mesh`. A mesh that has no part in a level has `corners: 0` there.
 - `whole: true` on the first levels: they are chosen for the thing as one, by its nearest point. So a far form can take the place of all groups at once.
+- `wanted(scene)`: whether the kind is there by itself, and with which settings, from the scene's own record: its worlds with their land, air and climate. This is the only place that switches a kind on; the page has no list. `things.chosen` of a tool or a test goes before it. Give a world a field in its record (`body/system.ts`, `living/record.ts`) and ask for that field here.
 - `size` of an item scales its groups, so that things of one form can share one list. Do the same to the corners in `_pose`.
 - `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. When a job needs only a part of the record, or nothing of it, say so with `of`: then it is done once for all. The queue is shared by everybody: what is wrong by most pixels goes first.
 

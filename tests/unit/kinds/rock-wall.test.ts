@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { PIECE, VALLEY_MAKER, WALL_POINT, aboutPlace, baseAt, groundAt, piecesIn, wallAt, wallsOf } from '../../../src/ground/core';
+import { PIECE, VALLEY_MAKER, WALL_POINT, aboutPlace, baseAt, groundAt, piecesIn, wallAt, wallsOf, tuftsIn } from '../../../src/ground/core';
 import { mesh, tilesOf } from '../../../src/kinds/rock-wall/index';
 
 it('the file and its version belong together, and it holds no path of whoever built it', () => { const b = readFileSync('src/ground/valley.wasm'); expect(createHash('sha256').update(b).digest('hex').slice(0, 12)).toBe(VALLEY_MAKER); expect(b.includes('/Users/')).toBe(false); });
@@ -29,3 +29,11 @@ it('a tile joins the next: their edges meet at every level, and normals look int
   for (let j = 0; j < m; j++) { const p = (j * m + m - 2) * 5, q = j * m * 5; worst = Math.max(worst, Math.hypot(...[0, 1, 2].map(c => A[p + c]! + a.mid[c]! - B[q + c]! - b.mid[c]!))); }
   expect(worst).toBeLessThan(0.05);
 });
+it('tufts of grass stand on the ground, the same whichever box asks, and the thinner sowings are some of the first', () => {
+  const all = tuftsIn('valley', [-12, 6, 12, 30], 1), key = (t: { x: number; y: number }) => `${t.x},${t.y}`, parts = [[-12, 6, 0, 30], [0, 6, 12, 30]].flatMap(b => tuftsIn('valley', b as [number, number, number, number], 1));
+  expect(all.length).toBeGreaterThan(100); expect(parts.map(key).sort()).toEqual(all.map(key).sort());
+  const near = groundAt('valley', all.flatMap(t => [t.x, t.y]), 0.02);
+  all.forEach((t, i) => { expect(Math.abs(t.z - near[8 * i]!)).toBeLessThan(0.08); expect(t.high).toBeGreaterThan(0.05); expect(t.high).toBeLessThan(0.3); });
+  const had = new Set(all.map(key)), thin = tuftsIn('valley', [-12, 6, 12, 30], 4);
+  expect(thin.length).toBeGreaterThan(all.length / 8); expect(thin.every(t => had.has(key(t)))).toBe(true);
+}, 60000);

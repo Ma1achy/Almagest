@@ -21,14 +21,14 @@ const one = (id: string, refl: Three, tran: Three | undefined, leafM: number): S
   const { S, K } = slabOf(refl, tran), all = [...over(K), ...WET.map(w => K[0]! + w)];
   return { id, um: UM, sent: all.map(k => { const a = 1 + k / S; return a - Math.sqrt(a * a - 1); }), lossPerM: all.map(k => k / leafM), scatterPerM: S / leafM, index: 1.42, inertia: 600, source: SOURCE, measured: false };
 };
-interface TreePaint { id: string; pigment: Pigment; red?: number; felt?: number; top: number[]; low: number[]; odd: number[]; twig: number[]; tip?: { refl: number[]; tran?: number[] } }
-/** Trees whose leaves are also there as they turn, `tree <name> leaf, <k> of 8` of the way from summer to brown. */
-export const TURNS = ['oak', 'birch', 'maple', 'hazel', 'beech'], TURNED = [2, 3, 4, 5, 6] as const;
+interface TreePaint { id: string; evergreen?: boolean; pigment: Pigment; red?: number; felt?: number; top: number[]; low: number[]; odd: number[]; twig: number[]; tip?: { refl: number[]; tran?: number[] } }
+/** Leaves of all trees that shed them are also there as they turn, `tree <name> leaf, <k> of 8` of the way from summer to brown. */
+export const TURNED = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 /** `tree <name> leaf`, `top`, `low`, `odd` (its bark), `twig` and, where its shoots bear something, `tip`. `leaf`: a leaf by its pigments. */
 export const treeMatter = (leafM: number, leaf: (p: Pigment) => Pick<Substance, 'um' | 'sent' | 'lossPerM' | 'scatterPerM'>): Substance[] => (paints.trees as unknown as TreePaint[]).flatMap(t => {
   // Felt: pale hairs over the leaf, which send light back before it goes in.
   const l = leaf(t.pigment), sent = l.sent.map(x => x + (t.felt ?? 0) * (0.31 - x));
-  const turned = TURNS.includes(t.id) ? TURNED.map((k): Substance => ({ ...leaf(season(t.pigment, k / 8, t.red ?? 0)), id: `tree ${t.id} leaf, ${k} of 8`, index: 1.42, inertia: 600, source: SOURCE, measured: false })) : [];
+  const turned = !t.evergreen ? TURNED.map((k): Substance => ({ ...leaf(season(t.pigment, k / 8, t.red ?? 0)), id: `tree ${t.id} leaf, ${k} of 8`, index: 1.42, inertia: 600, source: SOURCE, measured: false })) : [];
   return [...turned, { ...l, sent, id: `tree ${t.id} leaf`, index: 1.42, inertia: 600, source: SOURCE, measured: false }, ...(['top', 'low', 'odd', 'twig'] as const).map(k => opaque(`tree ${t.id} ${k}`, t[k])), ...t.tip ? [one(`tree ${t.id} tip`, t.tip.refl, t.tip.tran, leafM)] : []];
 });
 export const growing = (leafM: number): Substance[] => (paints.substances as { id: string; refl: number[]; tran?: number[] }[]).map(x => one(x.id, x.refl, x.tran, leafM));

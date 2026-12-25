@@ -92,9 +92,11 @@ try {
           if (j.detailed !== undefined) scene.detailed = j.detailed;
           if (j.hour) scene.time = (await import('/src/universe/clock.ts')).steps(3600 * j.hour);
           if (j.bodies !== false) s.setBodies(scene);
+          // A world with the old ground all over it has no heights until its maker is here.
+          if (scene.spheres.some((x) => x.land?.strewn)) await (await import('/src/ground/core.ts')).groundSoon('wide mars');
           if (j.thing) {
             const [t, l, c] = await Promise.all(['/tools/kinds/site.ts', '/src/kinds/index.ts', '/src/kinds/scenes.ts'].map((x) => import(x))), kind = l.KINDS.find((x) => x.id === j.thing.kind);
-            if (['mars', 'moon', 'valley'].includes(j.thing.over?.maker)) await (await import('/src/ground/core.ts')).groundSoon(j.thing.over.maker);
+            { const g = await import('/src/ground/core.ts'), m = j.thing.over?.maker; if (g.MAKERS.includes(m)) await g.groundSoon(m); }
             const shown = { ...c.SCENES[j.thing.kind].find((x) => x.name === j.thing.scene), ...j.thing.over };
             s.setCamera(j.thing.round ? t.onRound(scene, k, kind, shown, s.renderer.things, j.thing.round) : t.onWorld(scene, k, kind, shown, s.renderer.things, 'world', j.thing.lift));
             // Others on the same site, moved by `at`; and kinds that fill the ground by themselves.

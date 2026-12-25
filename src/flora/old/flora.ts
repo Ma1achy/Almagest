@@ -1,11 +1,13 @@
+// The old maker's own text (cloud/living-places adea8756b, photoreal/tools/objects/living-ground/flora.ts): only where it imports from is changed. Do not edit; ask it from outside.
 // More trees and shrubs. Each is the nearest known build with its own numbers; sizes, crowns and leaves are PRIOR (field-guide figures from memory). Architecture names follow Halle and Oldeman.
-import type { TreeShoot as ShootSpec, TreeSpecies as Species } from './types';
+import type { Species } from './grow';
+import type { ShootSpec } from './leaf';
 import { BUSHES, SPECIES as T, dome, egg } from './species';
-import { type V3, sat, smooth } from '../kit';
+import { type V3, sat, smooth } from './kit';
 type P = Partial<Omit<Species, 'bark' | 'shoot' | 'leaf' | 'niche' | 'pigment'>> & { bark?: Partial<Species['bark']>; shoot?: Partial<ShootSpec>; leaf?: Partial<Species['leaf']>; niche?: Partial<Species['niche']>; pigment?: Partial<Species['pigment']> };
 /** A kind made from a known one by naming what differs. */
 export const from = (base: Species, name: string, latin: string, o: P): Species => ({ ...base, ...o, name, latin, bark: { ...base.bark, ...o.bark }, shoot: { ...base.shoot, ...o.shoot }, leaf: { ...base.leaf, ...o.leaf }, niche: { ...base.niche, ...o.niche }, pigment: { ...base.pigment, ...o.pigment } });
-const umbrella = (t: number) => 0.25 + 0.85 * smooth(0.1, 0.75, t) * Math.sqrt(sat(1.35 - t));
+const grey: V3 = [0.24, 0.235, 0.21], tall = (k: number) => (t: number) => k + (1 - k) * Math.sin(Math.PI * sat(t * 0.9 + 0.1)) ** 0.7, umbrella = (t: number) => 0.25 + 0.85 * smooth(0.1, 0.75, t) * Math.sqrt(sat(1.35 - t)), cone = (a: number) => (t: number) => (1 - sat(t)) ** a + 0.02;
 const smoothSkin = { kind: 'hide' as const, cell: 0.8, depth: 0.004, top: [0.27, 0.265, 0.24] as V3, low: [0.17, 0.165, 0.145] as V3, odd: [0.36, 0.36, 0.33] as V3, moss: 0.22, lichen: 0.5 };
 const flat: Partial<ShootSpec> = { set: 'flat', level: 0.9, crook: 0.16 };
 const N: Species[] = [
@@ -66,3 +68,4 @@ B('sea-buckthorn', 'Hippophae rhamnoides', 2.6, 1.6, { stems: 7, leaf: { shape: 
 B('laurel-understory', 'Psychotria sp.', 2.6, 1.3, { evergreen: true, stems: 3, leaf: { shape: 'ovate', L: 0.20, W: 0.044, fold: 0.18, curl: 0.6, stalk: 0.08 }, shoot: { len: 0.3, side: 2, set: 'pairs', gap: 0.06, level: 0.85 }, pigment: { chl: 66 }, gloss: 0.16, lai: 3, niche: { T: 25, dT: 4, wet: 0.82, dw: 0.18, shade: 1 } });
 /** Shrubs and trees that flower in spring before or with the leaf. */
 export const ALL = (): Species[] => [...Object.values(T), ...Object.values(BUSHES)];
+void [grey, tall, cone];
