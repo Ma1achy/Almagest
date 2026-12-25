@@ -211,10 +211,10 @@ it('a true loss: new device, the last picture shown meanwhile, the scene untouch
   device().lose({ reason: 'unknown', message: 'GPU process ended' });
   await vi.advanceTimersByTimeAsync(1);
   expect(show).toHaveBeenCalled(); expect(gpu.engine.state).toBe('recovering');
-  await vi.advanceTimersByTimeAsync(300); await frame(3);
+  await vi.advanceTimersByTimeAsync(3200); await frame(3);
   expect(devices).toHaveLength(2); expect(gpu.engine.state).toBe('running');
   expect([session.camera, session.params, session.obs]).toEqual(before);
-  expect(gpu.telemetry.gpuTier).toBe(0); expect(gpu.safeArea).toBeGreaterThan(0);
+  expect(gpu.telemetry.gpuTier).toBe(1); expect(gpu.safeArea).toBeGreaterThan(0);
   for (let i = 0; i < GOOD_MS / 500 + 5; i++) { session.markDirty(); await frame(); await vi.advanceTimersByTimeAsync(500); }
   expect(gpu.safeArea).toBeNull(); expect(JSON.parse(localStorage.getItem('almagest.gpu.heldArea')!)).toEqual({});
 });
@@ -222,10 +222,10 @@ it('a true loss: new device, the last picture shown meanwhile, the scene untouch
 it('a loss right after our own error, or in a hidden tab, is not laid on the machine', async () => {
   const { frame, gpu, device } = await start(); await frame(2);
   device().error('validation', 'ours'); device().lose({ reason: 'unknown', message: '' });
-  await vi.advanceTimersByTimeAsync(400); await frame(2);
+  await vi.advanceTimersByTimeAsync(3200); await frame(2);
   expect(gpu.safeArea).toBeNull(); expect(gpu.telemetry.gpuTier).toBe(0);
-  await vi.advanceTimersByTimeAsync(20000); gpu.setPaused(true);
-  device().lose({ reason: 'unknown', message: '' }); await vi.advanceTimersByTimeAsync(400); gpu.setPaused(false); await vi.advanceTimersByTimeAsync(400);
+  await vi.advanceTimersByTimeAsync(130_000); gpu.setPaused(true);
+  device().lose({ reason: 'unknown', message: '' }); await vi.advanceTimersByTimeAsync(3200); gpu.setPaused(false); await vi.advanceTimersByTimeAsync(400);
   expect(gpu.phase).toBe('ready'); expect(gpu.safeArea).toBeNull(); expect(safeArea('')).toBeNull();
 });
 
@@ -239,7 +239,7 @@ it('a refused adapter: one reload, then a sentence and a button, never a loop', 
   // The page after the reload loses it again.
   const b = await start(); await b.frame(2); b.gpu.onAdapterGone = reload; b.requestAdapter.mockResolvedValue(null);
   b.device().lose({ reason: 'unknown', message: '' });
-  await vi.advanceTimersByTimeAsync(60000);
+  await vi.advanceTimersByTimeAsync(130_000);
   expect(reload.mock.results.filter(r => r.value)).toHaveLength(1);
   expect(b.gpu.engine).toMatchObject({ state: 'stopped', label: 'Reload' });
   const asked = b.requestAdapter.mock.calls.length; await vi.advanceTimersByTimeAsync(600000); expect(b.requestAdapter.mock.calls.length).toBe(asked);
@@ -295,7 +295,7 @@ it('sends its state as one event with a short sentence', async () => {
   const news: EngineNews[] = []; vi.stubGlobal('CustomEvent', class { constructor(readonly type: string, readonly init: { detail: EngineNews }) {} });
   vi.stubGlobal('dispatchEvent', (e: { type: string; init: { detail: EngineNews } }) => { if (e.type === ENGINE_EVENT) news.push(e.init.detail); });
   const { frame, gpu, device } = await start(); await frame(5);
-  device().lose({ reason: 'unknown', message: '' }); await vi.advanceTimersByTimeAsync(300); await frame(3);
+  device().lose({ reason: 'unknown', message: '' }); await vi.advanceTimersByTimeAsync(3200); await frame(3);
   gpu.fail(new MemoryPressure('no room')); await vi.advanceTimersByTimeAsync(300); await frame(3);
   gpu.close();
   expect(news.map(n => n.state)).toEqual(['running', 'recovering', 'running', 'recovering', 'running', 'stopped']);

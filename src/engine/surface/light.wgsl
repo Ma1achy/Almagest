@@ -10,6 +10,7 @@ struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, pad: vec2u }   // pix
 @group(0) @binding(11) var seen_form: texture_multisampled_2d<u32>;
 @group(0) @binding(12) var seen_depth: texture_depth_multisampled_2d;
 @group(1) @binding(0) var<uniform> part: Part;
+@group(1) @binding(1) var<uniform> levels: array<vec4u, LEVEL_ROWS>;   // two draws' levels a row: level and mesh, first word of what its job made
 
 @compute @workgroup_size(8, 8) fn items_light(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= part.size)) { return; }
@@ -43,8 +44,11 @@ struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, pad: vec2u }   // pix
       if (all(what[r].xy == what[s].xy) && dot(normal[r], normal[s]) > 0.95) { weight += 0.25; what[r].x = 0u; }
     }
     var it = head_read((what[s].x - 1u) * HEAD_WORDS);
-    it.level = what[s].z & 255u;
-    it.mesh = what[s].z >> 8u;
+    let pair = levels[what[s].z >> 1u];
+    let drawn = select(pair.xy, pair.zw, (what[s].z & 1u) == 1u);
+    it.level = drawn.x & 255u;
+    it.mesh = drawn.x >> 8u;
+    it.made = drawn.y;
     let along = view.near / max(textureLoad(seen_depth, here, s), 1e-37);
     let p = ray * along;
     let off = p - it.at;

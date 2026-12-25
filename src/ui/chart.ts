@@ -44,7 +44,7 @@ export function chart(d: Dots, m: Digicam, e: Engine, f: Frame) {
         const s = t.at && toDots(d, e, t.at);
         if (!s) continue;
         const on = m.mapPick?.id === t.id, c = on ? GREEN : WHITE;
-        if (e.size(t.id) * d.h < 10) { if (t.kind === 'Star') { d.rect(s[0] - 1, s[1] - 1, 3, 3, c); d.line(s[0] - 4, s[1], s[0] + 4, s[1], c); d.line(s[0], s[1] - 4, s[0], s[1] + 4, c); } else d.ring(s[0], s[1], t.kind === 'Moon' ? 2 : 4, c); }
+        if (e.size(t.id) * d.h < 10) { if (t.sun) { d.rect(s[0] - 1, s[1] - 1, 3, 3, c); d.line(s[0] - 4, s[1], s[0] + 4, s[1], c); d.line(s[0], s[1] - 4, s[0], s[1] + 4, c); } else d.ring(s[0], s[1], t.kind === 'Moon' ? 2 : 4, c); }
         // What is chosen has its brackets, as in the scene.
         if (on) { const b = Math.min(d.h * .4, Math.max(9, e.size(t.id) * d.h + 4)); brackets(d, s[0], s[1], b, b * .85, Math.min(6, b * .5)); if (b < 40) taken.push({ x: s[0] - b, y: s[1] - b * .85, w: 2 * b, h: 1.7 * b }); }
         // The world that fills the map is named in the bottom line.

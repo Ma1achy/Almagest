@@ -81,7 +81,7 @@ export class SearchPage {
     const e = this.m.engine!, near = e.targets();
     if (tab === 3) { this.ask('', 0); return this.m.pictures.map(p => this.visited(p)); }
     if (tab === 1) { this.ask('', 0); return [...this.kinds(GALAXIES), ...scenes().filter(r => this.formOf(r.id)).map((r, i) => this.scene({ ...r, apart: !i }))]; }
-    if (tab === 2) { this.ask('', 0); return [...near.filter(t => t.kind !== 'Star' && t.kind !== 'Black hole').map(t => this.ball(t)), ...this.kinds(WORLDS)]; }
+    if (tab === 2) { this.ask('', 0); return [...near.filter(t => !t.sun).map(t => this.ball(t)), ...this.kinds(WORLDS)]; }
     if (near.length) { this.ask('', 0); return near.map(t => this.ball(t)); }
     this.ask('nearest star', 12); return [...this.hits.map((h, i) => this.hit(h, i)), ...this.again()];
   }
@@ -134,7 +134,7 @@ export class SearchPage {
   /** Distance, name, small picture. A place on the ground has its height at the end instead. */
   line(d: Dots, r: Row, i: number, y: number, left: number, f: Frame, z: Zone[]) {
     const m = this.m, on = m.page!.row === i, tail = r.sign ? WIDE : r.text ? measure(r.text) : 0, X = f.right - tail;
-    if (r.sign) { d.rect(X, y - 4, WIDE, HIGH, BLACK); draw(d, r.sign, X, y - 4); d.frame(X, y - 4, WIDE, HIGH, on ? GREEN : FAINT); } else if (r.text) d.text(r.text, X, y);
+    if (r.sign) { d.rect(X, y - 4, WIDE, HIGH, BLACK); draw(d, r.image ? { ...r.sign, image: r.image() } : r.sign, X, y - 4); d.frame(X, y - 4, WIDE, HIGH, on ? GREEN : FAINT); } else if (r.text) d.text(r.text, X, y);
     const lead = r.lead ?? '', end = X - 6, name = fit(r.name, end - left - (lead ? measure(lead) + 8 : 0)), w = measure(name), x = end - w;
     if (on) { d.rect(x - 3, y - 2, w + 6, 12, WHITE); d.text(name, x, y, BLACK); } else d.text(name, x, y, r.lit ? GREEN : WHITE);
     const from = lead ? d.textEnd(lead, x - 7, y, on ? WHITE : GREY) : x;

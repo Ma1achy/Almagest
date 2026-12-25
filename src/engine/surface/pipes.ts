@@ -30,6 +30,8 @@ import seeWgsl from './see.wgsl?raw';
 /** The air with the mist in it. */
 const airWgsl = `${airTablesWgsl}\n${mistWgsl}`;
 const named = (k: AnyKind, text: string) => text.replace(/\bK_(pose|matter)\b/g, `${wgslName(k.id)}_$1`);
+/** Rows of the list that tells the light pass at which level a thing was drawn: as many as every device's uniform buffer holds. Two levels a row. */
+export const LEVEL_ROWS = 4096;
 const HEAD_WORDS = `const HEAD_WORDS = ${HEAD.words}u;`;
 /** A kind's text for corners alone: matter's table is named, and may not be read. */
 const pieceCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${kindCode(k)}
@@ -38,7 +40,7 @@ export const seeCode = (k: AnyKind): string => `${pieceCode(k)}\n${named(k, seeW
 /** For any shader that lights ground or things: `view_share` and what it reads, but for the three bindings (light/view.wgsl). */
 export const sunViewCode = (): string => `${structWgsl}\n${viewWgsl}`;
 export const shadeCode = (k: AnyKind): string => `${pieceCode(k)}\n${structWgsl}\n${named(k, shadeWgsl)}`;
-export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${itemLightWgsl}\n${named(k, lightWgsl)}`;
+export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst LEVEL_ROWS = ${LEVEL_ROWS};\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${itemLightWgsl}\n${named(k, lightWgsl)}`;
 export const joinCode = (points = false): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${sunViewCode()}\n${points ? `${HEAD_WORDS}\n${headCode()}\n${pointsJoinWgsl}` : noPointsWgsl}\n${joinWgsl}`;
 /** Things so far that they are points of light (points.ts): lit, and drawn. */
 export const pointsCode = (): string => `${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindWgsl}\n${headCode()}\n${matterCode()}\n${pointCode()}\n${itemLightWgsl}\n${pointsWgsl}`;
@@ -74,7 +76,7 @@ export const LAYOUTS = {
   shade: [uniform(0, V), storage(1, V)],
   square: [uniform(0, V)],
   drawn: [{ binding: 0, visibility: V, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 16 } } satisfies Entry],
-  part: [{ binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 32 } } satisfies Entry],
+  part: [{ binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 32 } } satisfies Entry, uniform(1, C)],
 } as const;
 
 export interface PointPipes { lit: GPUComputePipeline; draw: GPURenderPipeline; join: GPUComputePipeline }

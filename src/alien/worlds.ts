@@ -13,7 +13,7 @@ import { AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '.
 import { flightFrames, sceneFrame } from '../photometric/scene/frames';
 import { broadAt } from '../ground/makers';
 import { inFrame, standing } from '../engine/stand';
-import { type AlienId, type AlienView, type StudioId, isStudio, oldView, stageOf, isWild, homeWorld } from './places';
+import { type AlienId, type AlienView, type StudioId, isStudio, oldView, stageOf, isWild, homeWorld, sameWorld } from './places';
 import studio from './studio.json';
 import { WILD } from './old/wild-worlds/record.ts';
 import { WORLDS } from './old/alien-lands/world.ts';
@@ -60,8 +60,8 @@ function studioPlanet(id: StudioId): Planet {
 }
 export function planetOf(id: AlienId): Planet {
   if (isStudio(id)) return studioPlanet(id);
-  const w = isWild(id) ? WILD[id]! : WORLDS[homeWorld(id)]!, a: Air = AIRS[id] ?? { pressure: w.p0, gases: SEA, warmth: w.T + 273.15, haze: HAZE[id] ?? 0.1, hazeKind: 'salt' };
-  return { seed: w.seed, gravity: w.g, age: 4.2, water: WATER[id] ?? 0, day: w.day, tilt: 0, ...a, ...w.locked && { still: true }, ...id === 'aloft' && { giant: true } };
+  const w = isWild(id) ? WILD[id]! : WORLDS[homeWorld(id)]!, a: Air = AIRS[id] ?? { pressure: w.p0, gases: SEA, warmth: w.T + 273.15, haze: HAZE[sameWorld(id)] ?? 0.1, hazeKind: 'salt' };
+  return { seed: w.seed, gravity: w.g, age: 4.2, water: WATER[sameWorld(id)] ?? 0, day: w.day, tilt: 0, ...a, ...w.locked && { still: true }, ...id === 'aloft' && { giant: true } };
 }
 const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!], unit = (v: readonly number[]): V3 => { const l = Math.hypot(...v); return v.map(x => x / l) as V3; };
 

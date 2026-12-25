@@ -1,0 +1,18 @@
+[package]
+name = "rosse-motion"
+version = "0.1.0"
+edition = "2021"
+description = "One motion system: walkers, fliers, swimmers, plants, late parts and loose things. No packages."
+[lib]
+path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+panic = "abort"
+[profile.test]
+opt-level = 2
+[workspace]
+
+# Build: RUSTFLAGS="--remap-path-prefix $HOME=/build" cargo build --release --lib --target wasm32-unknown-unknown, then copy rosse_motion.wasm to ../motion.wasm.

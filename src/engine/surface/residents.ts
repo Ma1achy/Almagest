@@ -10,7 +10,7 @@ import { HEAD } from './head';
 import { Pool } from './pool';
 
 export interface Resident { entry: Entry; slot: number; rowAt: number; piecesAt: number; pieces: number; pieceWords: number; /** Of its joints; 0 without any. */ jointsAt: number; joints: number; bands: string; moment: Moment; last: number; /** Another number each time a thing is brought in. */ serial: number }
-export interface MadeAt { words: number; wordsAt: number; index: number; indexAt: number; last: number }
+export interface MadeAt { words: number; wordsAt: number; index: number; indexAt: number; /** Drawn without a list, for each piece. */ corners: number; last: number }
 
 /** Pictures a thing is kept for that nobody draws. */
 const KEEP = 240;
@@ -81,10 +81,10 @@ export class Residents {
   take(key: string, made: Made): boolean {
     if (this.made.has(key)) return true;
     for (;;) {
-      const wordsAt = made.words.length ? this.pool.take(made.words.length) : 0, indexAt = wordsAt < 0 ? -1 : this.pool.take(made.index.length);
+      const wordsAt = made.words.length ? this.pool.take(made.words.length) : 0, indexAt = wordsAt < 0 ? -1 : made.index.length ? this.pool.take(made.index.length) : 0;
       if (indexAt >= 0) {
         this.pool.put(wordsAt, made.words); this.pool.put(indexAt, made.index);
-        this.made.set(key, { words: made.words.length, wordsAt, index: made.index.length, indexAt, last: this.picture });
+        this.made.set(key, { words: made.words.length, wordsAt, index: made.index.length, indexAt, corners: made.corners ?? 0, last: this.picture });
         return true;
       }
       if (wordsAt > 0) this.pool.give(wordsAt, made.words.length);

@@ -71,7 +71,7 @@ export type SettingsSpec = Readonly<Record<string, Setting>>;
 export type SettingsOf<T extends SettingsSpec> = { [K in keyof T]: T[K]['default'] extends boolean ? boolean : T[K]['default'] extends number ? number : string };
 
 /** What a job hands back. `words` is for the kind's own shader functions (`it.made` is its first word), `index` draws from it. */
-export interface Made { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> }
+export interface Made { /** May be empty: then `corners` are drawn for each piece, 0 to corners - 1. */ index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer>; corners?: number }
 /** A thing from afar: an ellipsoid, lit as its mesh is. Area and phase follow from its shape, its turn, the suns and the eye. */
 export interface PointForm {
   /** Half its length on each of its own axes, m. */
@@ -109,7 +109,7 @@ export interface Level<R> extends LevelMesh {
 /**
  * Shader functions, with the kind's id in front (`-` becomes `_`; here K). They bind nothing. src/engine/kind.wgsl has the types.
  *   fn K_pose(it: Head, piece: u32, v: u32) -> Vertex       // a corner, in the item's axes and metres
- *   fn K_matter(it: Head, h: Hit, fp: f32) -> Matter        // what is there: only through mat_at; it.made is 0 here
+ *   fn K_matter(it: Head, h: Hit, fp: f32) -> Matter        // what is there: only through mat_at
  * Given: K_read(it.row) and K_piece_read(piece), made from the two rows below. Piece i of a thing is at it.pieces + i * PIECE_WORDS.
  */
 export interface GpuPart { wgsl: string }
