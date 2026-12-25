@@ -38,7 +38,7 @@ export type Place = keyof typeof PLACES;
 export interface StarBend { holeKm: readonly number[]; rays: RayTable; least: number; past: number }
 export interface TracePart {
   id: string;
-  /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19, holes 20 to 22, the ground close by 23, dust between the planets 24, the water's mirror of living worlds 25. Those have groups 2 and 3 too. */
+  /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19, holes 20 to 22, the ground close by 23, dust between the planets 24, the water's mirror of living worlds 25, what a world has thrown up 26. Those have groups 2 and 3 too. */
   module: string;
   /** Layers it takes among the shared tables (tables.ts). A part has no sampled texture of its own for a table. */
   tables?: number;
@@ -69,7 +69,7 @@ export interface PartLayer {
   destroy(): void;
 }
 /** The one order of parts, whatever the order they are asked in. */
-export const ORDER = ['living', 'star', 'rings', 'hole', 'close', 'zodiac'] as const;
+export const ORDER = ['living', 'star', 'rings', 'hole', 'close', 'thrown', 'zodiac'] as const;
 const rank = (p: TracePart) => { const i = (ORDER as readonly string[]).indexOf(p.id); if (i < 0) throw new Error(`The body trace knows no part "${p.id}"`); return i; };
 /** The name of a set of parts. */
 export const partsKey = (parts: readonly TracePart[]) => [...parts].sort((a, b) => rank(a) - rank(b)).map(p => p.id).join('+');

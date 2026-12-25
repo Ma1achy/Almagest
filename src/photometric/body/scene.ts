@@ -46,6 +46,8 @@ export interface Sphere {
   planet?: Planet;
   /** Flat rings about its equator, with the temperature of their grains (ring.ts). */
   ring?: Ring & { kelvin: number };
+  /** What a world of planet-lava has thrown up: the plumes of its vents, or the disc of a giant impact (thrown.ts). */
+  thrown?: 'plumes' | 'disc';
   /** Turning about `pole` (system axes) once in `periodS`. */
   spin?: { pole: V3; periodS: number; /** Its own axes now, as rows on the system's: given where the clock alone does not say them (system.ts). */ axes?: number[]; /** Which way it turns about them: the sign of `Day.spin`. */ way?: 1 | -1 };
 }

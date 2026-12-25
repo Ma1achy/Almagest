@@ -1,11 +1,14 @@
 /** Io, the magma world and the young planet against the maps of the old picture maker (planet-lava/scene-globe.ts, bake), cell by cell. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { fbm } from '../../src/land-makers/planet-lava/fast';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { NOISE_ORDER, fbm, n3 } from '../../src/land-makers/planet-lava/fast';
 import { LAVA_WORLDS, lavaGlobe, lavaPlace, nearBy, type WorldKind } from '../../src/land-makers/planet-lava/globe';
 import { CELLS, STORE } from '../../src/photometric/body/land/cube';
 import { lawOf } from '../../src/photometric/body/land/made';
 import { makePage } from '../../src/photometric/body/land/page';
+import { ThrownRows } from '../../src/photometric/body/thrown';
+import thrownWgsl from '../../src/shaders/photometric/body/thrown.wgsl?raw';
 import { world } from '../../src/photometric/body/land/relief';
 
 const old = JSON.parse(readFileSync(new URL('../fixtures/land-makers/lava-worlds.json', import.meta.url), 'utf8')) as [WorldKind, number, number, number, number, number, number, number, number][];
@@ -28,3 +31,11 @@ it('makes pages that meet', () => {
   }
   expect(lawOf({ made: 'io' }).hot).toBe(-2);
 }, 60000);
+it('throws up plumes and a disc as the old picture maker did, from the shader\'s own text', () => {
+  // Its noise is the old one's, which all of both stands on.
+  const given = [[1.3, -2.7, 9.1], [-300.2, 14.8, 0.35], [77.77, 255.5, -1.25], [0.1, 0.2, 0.3]], code = thrownWgsl.slice(thrownWgsl.indexOf('struct Thrown'), thrownWgsl.indexOf('fn thrown_smooth')).replace('@binding(26) var<uniform>', '@binding(26) var<storage, read>');
+  const out = new Float32Array(4 * given.length), all = new Float32Array(4 * ThrownRows.rows); new Uint32Array(all.buffer).set(Array.from(NOISE_ORDER), ThrownRows.float('order'));
+  new WgslExec(new WgslParser().parse(`${code}\n@group(0) @binding(0) var<storage, read> given: array<vec4f>;\n@group(0) @binding(1) var<storage, read_write> out: array<vec4f>;\n@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = given[id.x].xyz; out[id.x] = vec4f(thrown_n3(p), thrown_fbm(p, 0.24, 7, 0.62, 0.02), 0.0, 0.0); }`))
+    .dispatchWorkgroups('main', [given.length, 1, 1], { 0: { 0: new Float32Array(given.flatMap(g => [...g, 0])), 1: out, 26: all } });
+  given.forEach((g, k) => { expect(out[4 * k]!).toBeCloseTo(n3(g[0]!, g[1]!, g[2]!), 3); expect(out[4 * k + 1]!).toBeCloseTo(fbm(g[0]!, g[1]!, g[2]!, 0.24, 7, 0.62, 0.02), 2); });
+});

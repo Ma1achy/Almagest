@@ -16,8 +16,10 @@ export function landScene(v: LandView): BodyScene {
   const w = oldWorld(v.made), far = Math.sin(w.star.radius), dir = galacticDirection(75, 18), k = 4.1 / (1e3 * MILKY_WAY_KPC_PER_UNIT), radiusM = SUN_RADIUS_M * (w.star.T < 5000 ? 0.72 : w.star.T < 5500 ? 0.86 : 1), at: V3 = [radiusM / far, 0, 0];
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: v.id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: SUN_POSITION.map((x, i) => x + dir[i]! * k) as V3, radius: 40 * AU_M });
   const from = (p: V3, s = 1) => { const q = onOld(p); return at.map((x, i) => x + s * q[i]!) as V3; };
+  // Io by day has its giant behind it, as wide as it stands in Io's sky.
+  const giant = v.id === 'io-day' ? [{ id: 'giant', position: from(v.fwd, 4.217e8), radiusM: 7.15e7, temperatureK: 0, albedo: 0.45, gravity: 24.8, inertia: 20000, planet: LIVING.giant, spin: { pole: [-0.03, 0.02, 1] as V3, periodS: 35730 } }] : [];
   return { frame, detailed: 1, time: 0n, look: { eye: from(v.eye), fwd: onOld(v.fwd), up: onOld(v.up), fov: v.fov }, ...(v.hours === undefined ? {} : { hours: v.hours }), spheres: [
     { id: 'sun a', position: from(v.sun, radiusM / far), radiusM, temperatureK: w.star.T },
-    { id: 'world', position: at, radiusM: w.R, temperatureK: 0, albedo: v.made === 'ice' ? 0.6 : v.made === 'first-earth' ? 0.3 : 0.12, gravity: w.g, land: { seed: w.seed, gravity: w.g, oldestGyr: w.age, made: v.made }, ...(v.made === 'mars' ? { air: thinAir } : v.made === 'first-earth' ? { air: airOf(LIVING.wet)! } : {}) },
+    { id: 'world', position: at, radiusM: w.R, temperatureK: 0, albedo: v.made === 'ice' ? 0.6 : v.made === 'first-earth' ? 0.3 : 0.12, gravity: w.g, land: { seed: w.seed, gravity: w.g, oldestGyr: w.age, made: v.made }, ...(v.made === 'mars' ? { air: thinAir } : v.made === 'first-earth' ? { air: airOf(LIVING.wet)! } : v.made === 'io' ? { thrown: 'plumes' as const } : v.made === 'young' ? { thrown: 'disc' as const } : {}) }, ...giant,
   ] };
 }

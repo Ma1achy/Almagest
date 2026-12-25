@@ -26,6 +26,7 @@ import { StarLayer } from './star';
 import { HoleLayer, type SkyReader } from './hole/layer';
 import { CloseGround } from './land/close';
 import { ZodiacLayer } from './zodiac';
+import { ThrownLayer } from './thrown';
 
 /** Struct View of body/trace.wgsl. */
 export const ViewRows = new Table('VIEW', { size: ['width', 'height', 'focal', 'omega'], count: ['balls:u32', 'sources:u32'] } as const);
@@ -48,6 +49,7 @@ const PARTS: { wanted(scene: BodyScene): boolean; make(device: GPUDevice, ready:
   { wanted: HoleLayer.wanted, make: (d, ready) => new HoleLayer(d, ready) },
   { wanted: LivingPass.wanted, make: (d, ready) => new LivingPass(d, ready) },
   { wanted: CloseGround.wanted, make: d => new CloseGround(d) },
+  { wanted: ThrownLayer.wanted, make: d => new ThrownLayer(d) },
   { wanted: ZodiacLayer.wanted, make: d => new ZodiacLayer(d) },
 ];
 
