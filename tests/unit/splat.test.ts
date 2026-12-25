@@ -1436,6 +1436,5 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
     }
   };
   it('Test 4: preserves PRESETS.antennae_merger.mergerActive === true & <= 1.5% module-toggle flux conservation across mergers', keepsFlux('measured'));
-  // Known shortfall of the accepted look: with knots switched off a merger is 3.9 % brighter or fainter, not within 1.5 %.
-  it.fails('Test 4: preserves PRESETS.antennae_merger.mergerActive === true & <= 1.5% module-toggle flux conservation across mergers (accepted look)', keepsFlux('accepted'));
+  it('Test 4: preserves PRESETS.antennae_merger.mergerActive === true & <= 1.5% module-toggle flux conservation across mergers (accepted look)', keepsFlux('accepted'));
 });
