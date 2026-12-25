@@ -9,8 +9,8 @@ import type { Substance } from './spectra';
 import { climateOf, lies, weathered, type Weathered } from './weathered';
 import { broaden, lieOf, type Lie, type PlacedLand } from './placed';
 import type { V3 } from '../light';
-import { madeList, madeSheet, madeWorld, painted, type MadeKind, type MadeWorld } from './made';
-import { cloudSheet } from './made-page';
+import { madeList, madeWorld, painted, type MadeKind, type MadeWorld } from './made';
+import { madeHeights } from './made-page';
 import type { Planet } from '../living/record';
 import { LIVE, globeOf, livingMatter, livingSheet, type Living, type LivingSheet } from '../living/relief';
 
@@ -122,7 +122,7 @@ export function sheet(w: World, face: number, level: number, x0: number, y0: num
 }
 /** Without what was put there by hand. */
 function wild(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
-  if (w.made) return (painted(w.made) ? cloudSheet : madeSheet)(w.made, face, level, x0, y0, nx, ny);
+  if (w.made) return madeHeights(w.made, face, level, x0, y0, nx, ny);
   if (w.living) return livingSheet(w.living, face, level, x0, y0, nx, ny);
   const n = nx * ny, out: Sheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: new Float32Array(n), fresh: new Float32Array(n), held: new Float32Array(n), wake: new Float32Array(n), rubble: new Float32Array(n), m: new Float64Array(n * FIELDS) };
   const R = w.radiusM, texel = texelM(R, level), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y));

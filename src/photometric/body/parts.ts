@@ -42,6 +42,8 @@ export interface TracePart {
   module: string;
   /** Layers it takes among the shared tables (tables.ts). A part has no sampled texture of its own for a table. */
   tables?: number;
+  /** Its run is the last of them, which its shader finds by the number of layers: for a part with no buffer that could say where it begins. One part at most. */
+  last?: true;
   /** Lines for a place. Where two parts stand in one place, they do so in the order of ORDER. */
   at: Partial<Record<Place, string>>;
 }
@@ -69,7 +71,7 @@ export interface PartLayer {
   destroy(): void;
 }
 /** The one order of parts, whatever the order they are asked in. */
-export const ORDER = ['living', 'star', 'rings', 'hole', 'close', 'zodiac'] as const;
+export const ORDER = ['living', 'star', 'rings', 'hole', 'close', 'thrown', 'zodiac'] as const;
 const rank = (p: TracePart) => { const i = (ORDER as readonly string[]).indexOf(p.id); if (i < 0) throw new Error(`The body trace knows no part "${p.id}"`); return i; };
 /** The name of a set of parts. */
 export const partsKey = (parts: readonly TracePart[]) => [...parts].sort((a, b) => rank(a) - rank(b)).map(p => p.id).join('+');

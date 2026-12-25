@@ -17,6 +17,8 @@ import type { SystemDust } from './zodiac';
 import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
 import { waitsForPlace } from './land/placed';
+import { heldHeight, heldWhole } from './land/held';
+import { inWorker } from './land/made';
 import { groundHeight, world, type Land } from './land/relief';
 import type { Planet } from './living/record';
 import { waitsForMap } from './living/relief';
@@ -45,6 +47,8 @@ export interface Sphere {
   planet?: Planet;
   /** Flat rings about its equator, with the temperature of their grains (ring.ts). */
   ring?: Ring & { kelvin: number };
+  /** What a world of planet-lava has thrown up: the plumes of its vents, or the disc of a giant impact (thrown.ts). */
+  thrown?: 'plumes' | 'disc';
   /** Turning about `pole` (system axes) once in `periodS`. */
   spin?: { pole: V3; periodS: number; /** Its own axes now, as rows on the system's: given where the clock alone does not say them (system.ts). */ axes?: number[]; /** Which way it turns about them: the sign of `Day.spin`. */ way?: 1 | -1 };
 }
@@ -120,13 +124,14 @@ function onPole(p: V3, turned: readonly number[]): number[] {
 }
 
 const heights = new WeakMap<Land, (d: V3) => number>();
-const heightOf = (land: Land, radiusM: number): (d: V3) => number => heights.get(land) ?? heights.set(land, groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
+/** Where only a worker can say it, from the pages that came. */
+const heightOf = (land: Land, radiusM: number): (d: V3) => number => heights.get(land) ?? heights.set(land, inWorker(land) ? heldHeight(land, radiusM) : groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
 
 /** Every frame a camera may enter in this system now, and its solid spheres. */
 export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> {
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
-    const waits = !!s.land && (waitsForMap(s.land, s.radiusM) || waitsForPlace(s.land));
+    const waits = !!s.land && (waitsForMap(s.land, s.radiusM) || waitsForPlace(s.land) || inWorker(s.land) && !heldWhole(s.land, s.radiusM));
     return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
   });
   return { known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground])], solid };

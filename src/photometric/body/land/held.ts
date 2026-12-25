@@ -1,0 +1,46 @@
+/**
+ * Heights for the page's own thread where only a worker can make the ground (cores and old makers that take seconds): read from the pages that came for the picture.
+ * The store hands each page over as it takes it in; a place is asked of the finest one held there. Finer ones under the eye come before it is near, as the picture needs them too.
+ */
+import type { V3 } from '../light';
+import { CELLS, STORE, faceOf, texelM } from './cube';
+import type { Page } from './pack';
+import type { Land } from './relief';
+
+/** Pages of one ground, 19 kB each, and the deepest level held: finer than that no camera's height needs, and the number of a page's place stays whole. */
+const MOST = 600, DEEP = 21;
+interface Held { mid: number; h: Float32Array; /** How far under what it says the ground may be, m: a texel's width on its steepest slope. */ slack: number }
+interface At { face: number; level: number; i: number; j: number }
+const grounds = new Map<string, Map<number, Held>>();
+const keyOf = (land: Land, radiusM: number) => JSON.stringify([land, radiusM]);
+const place = (p: At) => ((p.face * 32 + p.level) * 2 ** 21 + p.i) * 2 ** 21 + p.j;
+const isFace = (k: number) => k % (32 * 2 ** 42) === 0;
+
+export function holdPage(land: Land, radiusM: number, at: At, page: Page): void {
+  if (at.level > DEEP) return;
+  const key = keyOf(land, radiusM); let all = grounds.get(key);
+  if (!all) { if (grounds.size > 3) grounds.delete(grounds.keys().next().value!); grounds.set(key, all = new Map()); }
+  const h = new Float32Array(STORE * STORE); for (let k = 0; k < h.length; k++) h[k] = page.height[2 * k]!;
+  all.set(place(at), { mid: page.midM, h, slack: texelM(radiusM, at.level) * page.steepest });
+  // The six faces stay; of the others the one goes that nobody asked of for longest.
+  if (all.size > MOST) for (const k of all.keys()) if (!isFace(k)) { all.delete(k); break; }
+}
+/** Whether its six faces are there. */
+export function heldWhole(land: Land, radiusM: number): boolean { const all = grounds.get(keyOf(land, radiusM)); return !!all && [0, 1, 2, 3, 4, 5].every(face => all.has(place({ face, level: 0, i: 0, j: 0 }))); }
+/** Height over the sphere, m, that the ground has there at least, by the finest page held; 0 before any came. At least: else a coarse page lifts the eye off a valley's floor before the fine ones are there. */
+export function heldHeight(land: Land, radiusM: number): (d: V3) => number {
+  const key = keyOf(land, radiusM);
+  return d => {
+    const all = grounds.get(key), { face, u, v } = faceOf(d); if (!all) return 0;
+    let found: Held | undefined, name = 0, x = 0, y = 0;
+    for (let level = 0; level <= DEEP; level++) {
+      const n = 2 ** level, X = (u + 1) / 2 * n, Y = (v + 1) / 2 * n, i = Math.min(n - 1, Math.floor(X)), j = Math.min(n - 1, Math.floor(Y)), at = place({ face, level, i, j }), p = all.get(at);
+      // A coarse page may have gone while its finer ones are asked for.
+      if (p) { found = p; name = at; x = (X - i) * CELLS + 1; y = (Y - j) * CELLS + 1; }
+    }
+    if (!found) return 0;
+    all.delete(name); all.set(name, found);
+    const { h, mid, slack } = found, a = Math.floor(x), b = Math.floor(y), s = x - a, t = y - b, o = b * STORE + a;
+    return mid - slack + (h[o]! * (1 - s) + h[o + 1]! * s) * (1 - t) + (h[o + STORE]! * (1 - s) + h[o + STORE + 1]! * s) * t;
+  };
+}
