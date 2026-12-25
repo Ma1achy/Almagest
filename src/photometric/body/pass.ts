@@ -120,7 +120,7 @@ export class BodyPass {
       for (const s of scene.spheres) if (s.air) await AIRS.soon(airKey(s, bands), airWork(s, bands));
       const { suns, days } = lighting(scene, bands);
       // A ground is drawn as a plain sphere until its pages come.
-      for (const { sphere, day } of days) { if (!scene.calm) await greySoon(sphere, day, suns); if (sphere.land) await heatSoon(day, suns, sphere.land.planet); }
+      for (const { sphere, day } of days) { if (!scene.calm) await greySoon(sphere, day, suns); if (sphere.land) await heatSoon(day, suns, sphere.land); }
     };
     // A living planet's own trace too, or its first pictures are of a plain ball.
     await Promise.all([this.compile(), tables(), ...LivingPass.wanted(scene) ? [this.ask(scene).made] : []]);

@@ -231,7 +231,7 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
     let cold = level_heat(place, SOIL_STAINED) - cool;
     let ice = smoothstep(living.murk.w - 2.0, living.murk.w - 9.0, cold);
     var w = water_light(b, hit.at, hit.at, d, f, hit.h, 60.0 * q * q + 0.6, lie.sent, 0.004, cold, 0.55, 0.0);
-    if (ice > 0.0) { w = mix(w, lands.soils[SOIL_SNOW].sent * 0.8 * on / PI_L + glow_at(SOIL_SNOW, cold).rgb, ice); }
+    if (ice > 0.0) { w = mix(w, lands.bodies[ground].soils[SOIL_SNOW].sent * 0.8 * on / PI_L + glow_at(SOIL_SNOW, cold).rgb, ice); }
     mirrored_less(share * (1.0 - ice));
     o = mix(o, w, share);
   }
@@ -262,7 +262,7 @@ fn life_sea(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> vec3f {
     // Floes: snow on top, dark water in the leads between.
     var on = f.sky;
     for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * max(dot(at, f.ways[k]), 0.0); }
-    let snow = select(vec3f(0.7), lands.soils[SOIL_SNOW].sent, b.land > 0.5);
+    let snow = select(vec3f(0.7), lands.bodies[ground].soils[SOIL_SNOW].sent, b.land > 0.5);
     mirrored_less(1.0 - ice);
     o = mix(o, snow * 0.85 * on / PI_L + (1.0 - snow) * black(kelvin - 4.0), ice);
   }
