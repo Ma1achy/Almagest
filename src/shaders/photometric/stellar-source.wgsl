@@ -30,7 +30,7 @@ fn star_map(@builtin(global_invocation_id) gid: vec3u) {
   let texel = 2.0 * r / f32(SS_MAP);
   let p = vec2f(-r) + (vec2f(gid.xy) + 0.5) * texel;
   // #instead star_map_disc
-  let disc = stellar_disc_surface(p);
+  let disc = stellar_disc_surface(p, texel);
   textureStore(out_map, vec2i(gid.xy), i32(gid.z), vec4f(disc.x, young[(gid.z*SS_MAP + gid.y)*SS_MAP + gid.x], disc.y));
   textureStore(out_map, vec2i(gid.xy), i32(gid.z) + DV_SYSTEMS, young_tall[(gid.z*SS_MAP + gid.y)*SS_MAP + gid.x]);
 }

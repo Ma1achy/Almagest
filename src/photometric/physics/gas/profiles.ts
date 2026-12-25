@@ -47,7 +47,7 @@ function milkyWayMolecular(mH2: number) {
     const x = i * step / MW_CMZ_SCALE;
     outside[i]! += cmz * (1 + x) * Math.exp(-x);
   }
-  return { step, outside, scale, cmz };
+  return { step, outside, scale, cmz, kms: undefined as number | undefined };
 }
 
 /**

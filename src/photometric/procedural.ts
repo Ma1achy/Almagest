@@ -26,6 +26,8 @@ import { stellarLight, sfActivityOf } from './scene/populations';
 import { youngGroups } from './physics/young-stars';
 import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
+import { isAccepted } from './generator';
+import * as accepted from './generator/accepted/catalogue';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
 import { VT_IDENTITY, vtPlace, type VtPlace } from './volume/placement';
 import { CARRY_MOST, carriedGas, type CarriedField } from './volume/carried';
@@ -506,7 +508,9 @@ export function generateGalaxySplats(
     nObMax = params.enableStarClusters === false ? 0 : Math.round(nStarTotal * 0.135);
   }
 
-  const light = stellarLight(params, ctx);
+  // The accepted look lays its smooth stars by its own laws, and finds the disc's height from all its stars and not a first few.
+  const old = isAccepted(params), emitStars = old ? accepted.emitDiffuseStellarSubsystem : emitDiffuseStellarSubsystem;
+  const light = old ? accepted.stellarLight(params, ctx) : stellarLight(params, ctx);
   const luminosity = params.intrinsicLum1e6LsunR;
   const resolvedStarLum = luminosity * light.resolved;
   const burstGain = overrides.starburstGain ?? 1;
@@ -526,7 +530,7 @@ export function generateGalaxySplats(
   function emitDisc() {
     let fieldSlot: ((index: number) => boolean) | undefined;
     if (nDiffPool > 0) {
-      fieldSlot = emitDiffuseStellarSubsystem(
+      fieldSlot = emitStars(
         writer,
         ctx,
         nDiffPool,
@@ -539,15 +543,18 @@ export function generateGalaxySplats(
   }
   // The stars' measured height sets the gas layer's, and with it the size of the dust's eddies. It must stand before anything
   // is born in them: found from a few of the disc's stars first, or clusters look for dense gas in another pattern than the one drawn.
+  const settle = (sum: [number, number], ctx: GalaxyStructureContext) => {
+    if (!ctx.gas || !sum[0] || !sum[1]) return;
+    ctx.gas.tables.vertical = solveVertical(ctx.gas.model, ctx.gas.tables.profiles, sum[0] / sum[1] * ctx.gas.kpcPerUnit * 1000);
+    ctx.gas.referenceDensity = ctx.gas.dustRho(SCENE_RD, 0, 0);
+  };
   const settleHeights = (ctx: GalaxyStructureContext) => {
     if (!ctx.gas || nDiffPool <= 0) return;
-    const few = new SplatBufferWriter(2 * HEIGHT_STARS), sum: [number, number] = [0, 0];
-    emitDiffuseStellarSubsystem(few, ctx, HEIGHT_STARS, luminosity * light.diffuse, exactBudgetMode, light);
-    for (let i = 0; i < few.count; i++) { const x = few.buf[i * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] ?? -20; if (x >= -16) thinDisc(few, i, x > 20 ? x : Math.log1p(Math.exp(x)), sum); }
-    if (sum[0] && sum[1]) {
-      ctx.gas.tables.vertical = solveVertical(ctx.gas.model, ctx.gas.tables.profiles, sum[0] / sum[1] * ctx.gas.kpcPerUnit * 1000);
-      ctx.gas.referenceDensity = ctx.gas.dustRho(SCENE_RD, 0, 0);
-    }
+    const few = new SplatBufferWriter(old ? diffCapBound : 2 * HEIGHT_STARS), sum: [number, number] = [0, 0];
+    const slot = emitStars(few, ctx, old ? nDiffPool : HEIGHT_STARS, luminosity * light.diffuse, exactBudgetMode, light);
+    const more = old && slot && light.field > 0 ? 1 + light.resolved / light.field : 1;
+    for (let i = 0; i < few.count; i++) { const x = few.buf[i * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] ?? -20; if (x >= -16) thinDisc(few, i, (x > 20 ? x : Math.log1p(Math.exp(x))) * (more > 1 && slot!(i) ? more : 1), sum); }
+    settle(sum, ctx);
   };
   settleHeights(ctx);
   // After an edit of thickness or warp young stars keep the places drawn in the disc before it (gas/place-disc.ts).

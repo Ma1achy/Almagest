@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
 import { stellarBudget } from '../../src/photometric/physics/galaxy-model';
-import { findScenario } from '../../src/photometric/presets';
+import { findScenario, withGenerator } from '../../src/photometric/presets';
 import {
   INEXPRESSIBLE, M31, M106, NGC4565, REAL_GALAXIES, THIN_HZ_PER_THICK, discOrientation, skyOffsetArcsec, type MeasuredGalaxy,
 } from '../../src/photometric/real-galaxies';
@@ -86,7 +86,7 @@ const LOCKED: Record<string, {
 
 const emitted = new Map<string, ReturnType<typeof emittedObservables>>();
 const observe = (id: string) => {
-  if (!emitted.has(id)) emitted.set(id, emittedObservables(findScenario(id).params));
+  if (!emitted.has(id)) emitted.set(id, emittedObservables(withGenerator(findScenario(id).params, 'measured')));
   return emitted.get(id)!;
 };
 
@@ -103,7 +103,7 @@ const axisDiff = (a: number, b: number) => Math.abs(((a - b) % 180 + 270) % 180 
 
 describe.each(REAL_GALAXIES.map(g => [g.id, g] as const))('%s', (id, g) => {
   const s = findScenario(id);
-  const p = s.params;
+  const p = withGenerator(s.params, 'measured');
   const kpc = galaxyScale(p);
 
   it('is registered under its own id with the measured inputs', () => {

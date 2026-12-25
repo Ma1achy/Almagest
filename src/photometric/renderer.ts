@@ -449,6 +449,8 @@ export interface FrameTelemetry {
   stands?: boolean;
   /** It still accumulates, but drawing again would show the same: something is being made, and will call. */
   waiting?: boolean;
+  /** Part of a star system is still being made, by a worker or as a shader. It calls for a frame when it comes; until then this picture is not the finished one. */
+  unfinished?: boolean;
   dustAccumulating?: boolean;
   /** The picture has the temporary optics; the exact ones are being computed. */
   opticsPending?: boolean;
@@ -2580,7 +2582,7 @@ export class RenderResources {
     if (!this.device) return;
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
     // One galaxy in its own frame: its young groups are drawn themselves.
-    const own = USE_GAS_FIELD && !!data.structureCtx.young && (data.galaxies?.length ?? 1) === 1;
+    const own = USE_GAS_FIELD && !!data.structureCtx.youngStars && (data.galaxies?.length ?? 1) === 1;
     this.nearGroups.destroy();
     this.nearGroups = new NearGroups(own ? data.structureCtx : undefined, data.splats, data.count);
     this.clusters = new ClusterFrame(data.splats, data.structureCtx, own);
@@ -3490,6 +3492,7 @@ export class RenderResources {
       stands: !this.holding && !(this.sketch && this.lastModelKey === this.sketch.key) && !this.dustVolume.making,
       // Marks being made by hand ask for the next frame themselves.
       waiting: this.holding || this.dustVolume.waiting && !this.nearGroups.pending && this.sky.share >= 1 && !stats.spawnsThisFrame && !(obs.drawn && this.drawn?.waiting),
+      unfinished: !!this.body.scene && this.body.partsWaited,
       opticsPending: this.holding || this.telescope?.pending,
       detectorOnly: Boolean(idle),
     };

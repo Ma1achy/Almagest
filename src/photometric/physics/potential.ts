@@ -30,6 +30,8 @@ export interface GalaxyInput {
   spiralCrRd?: number;
   pitchOffsetDeg?: number;
   /** What sweeps the gas out of the bar: 0 none, 1 a strong bar; and since when (Gyr). */
+  /** Vertical speed of a molecular ring's gas, km/s, where it is not the measured one (gas/vertical.ts). */
+  molecularKms?: number;
   barSweep?: { strength: number; ageGyr: number };
   /** Milky Way molecular ring profile (GasProfiles). */
   molecularRing?: boolean;
@@ -157,6 +159,7 @@ export class GalaxyPotential {
     if (joint) {
       const g = this.profiles = new GasProfiles(rd, joint.masses, joint.r25, input.molecularRing,
         input.barSweep && { length: barLengthRd * rd, ...input.barSweep });
+      if (g.ring && input.molecularKms) g.ring.kms = input.molecularKms;
       this.gas = new Disc(joint.masses.mH2, g.lH2, 'gas');
       this.atomic = new Disc(joint.masses.mHI, g.rHIeff, 'gas');
     }

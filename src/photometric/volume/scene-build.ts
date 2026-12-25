@@ -1,4 +1,5 @@
 /** Makes a scene of the brick tree: gas maps, tables, prims, tree, pool and the stars' light on the dust. */
+import { isAccepted } from '../generator';
 import { VT_FILL_COMP_FLOATS, vtFillComp, vtFillData, vtFillRows, vtGasBlock, vtSolarLayer, vtSystemComps, vtSystemRows } from './fill-tables';
 import { VtGasMaps } from './gas';
 import { vtRootLevel } from './lattice';
@@ -162,7 +163,7 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
     if (solar && !own) {
       const cav=cavityPrim(localCavity(k,inp.ism.localIsm??0,inp.ism.localBubble),solar);
       if(cav)list.push(cav);
-      list.push(...cloudPrims(layer.clouds,layer.params[AT.count]!,cav?[...SUN_POSITION] as V3:null,layer.params[AT.near]!));
+      list.push(...cloudPrims(layer.clouds,layer.params[AT.count]!,cav?[...SUN_POSITION] as V3:null,layer.params[AT.near]!,isAccepted(ctx.params)));
     }
     for(const q of clusters){
       if(Math.min(gals.length-1,q.params![2]!)===i)list.push(placeCluster(q,place));
@@ -182,7 +183,7 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
     lit.push(q);
     regions.push({ row: q.params![1]!, system, centre: q.centre, sigma: q.rows!.reduce((t, r) => t * Math.hypot(...r), 1) ** (-1 / 3) });
   } });
-  const budget = starlightBudget(inp.catalogue?.splats ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length, gals.map(g => mappedStars(g.ctx)));
+  const budget = starlightBudget(inp.catalogue?.splats ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length, gals.map(g => mappedStars(g.ctx)), gals.map(g => isAccepted(g.ctx.params) ? g.place : null));
   const light = await starlight.fill(gals, inp.catalogue, gas, budget, regions, late, alone());
   if (!light) { gas.destroy(); return null; }
   // The march's region_glow reads the dust and the heating light from the prim.

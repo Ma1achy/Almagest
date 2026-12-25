@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
 
-type Told = { held?: boolean; dustAccumulating?: boolean };
+type Told = { held?: boolean; dustAccumulating?: boolean; unfinished?: boolean };
 function session(during: (s: RendererSession, n: number) => Told | void = () => {}) {
   const r = {
     gpu: {} as { onOpticsReady?: () => void }, drawn: 0, full: false, allowed: true, scene: true, reused: [] as boolean[],
@@ -90,3 +90,15 @@ it('keeps the wish for the settled picture when a frame is given up early', () =
   r.full = false; expect(s.pictureFrame(1e6 + 400, 1e6).keep).toBe(true); expect(r.reused.at(-1)).toBe(true);
 });
 it('holds no picture back when the page only wants the canvas drawn once more', () => { const { s, r, turns } = session(); turns(3); s.showAgain(); expect(turns(1000)).toBe(1); expect(r.reused.at(-1)).toBe(true); });
+
+it('is not at rest while a worker makes a part of the picture: it draws nothing meanwhile, and the shutter waits for the part', () => {
+  let made = false; const { s, r, turns } = session(() => ({ unfinished: !made }));
+  expect(turns(1000)).toBe(1); expect(s.atRest(1e6)).toBe(false); const before = r.drawn;
+  for (let k = 0; k < 20; k++) expect(s.pictureFrame(2000 + 16 * k, 2000)).toEqual({ tel: null, keep: false });
+  expect(r.drawn).toBe(before);
+  // It comes and calls: one frame with it, and that is the picture.
+  made = true; s.markDirty(); expect(turns(1000)).toBe(1); expect(s.atRest(1e6)).toBe(true); expect(s.pictureFrame(1e6, 1e6).keep).toBe(true);
+});
+it('takes a picture in the end where the part never comes', () => {
+  const { s, r, turns } = session(() => ({ unfinished: true })); turns(3); const { now } = shutter(s, r, 2000); expect(now).toBeGreaterThanOrEqual(6000); expect(now).toBeLessThan(6100);
+});

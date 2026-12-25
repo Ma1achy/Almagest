@@ -12,6 +12,7 @@
     "promises": "node tools/promises.mjs",
     "validate:wgsl": "node tools/validate-wgsl.mjs",
     "compile:wgsl": "node tools/compile-wgsl.mjs",
+    "chrome:wgsl": "node tools/kinds/chrome.mjs",
     "test:unit": "vitest run tests/unit",
     "test:parity": "playwright test",
     "perf": "node tools/perf/run.mjs",

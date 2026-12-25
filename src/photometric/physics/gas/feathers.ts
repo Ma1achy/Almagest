@@ -9,7 +9,7 @@
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_DUST } from '../../../core/streams';
 import type { GalaxyPotential } from '../potential';
-import { evalSpiralKinematics, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { evalSpiralKinematics, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext } from '../../subsystems/disc-pattern';
 import { armScatter } from './disc-structure';
 
 /**

@@ -107,5 +107,5 @@ export const unevenGasPipe = perDevice((device: GPUDevice) => computePipeline(de
 
 /** stellar-source.wgsl with the older stars' map read through the table. The young stars' places have moved already (procedural.ts). */
 export const withUneven = (source: string): string => withPart(source, { id: 'uneven discs',
-  at: { star_map_disc: 'let disc = stellar_disc_surface(p - un_shift(gid.z, length(p))) * un_at(gid.z, p).y;' },
+  at: { star_map_disc: 'let disc = stellar_disc_surface(p - un_shift(gid.z, length(p)), texel) * un_at(gid.z, p).y;' },
   module: `@group(0) @binding(6) var<storage, read> uneven: array<vec4f>;\n${READ}` });
