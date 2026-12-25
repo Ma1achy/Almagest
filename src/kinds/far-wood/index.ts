@@ -33,8 +33,8 @@ export interface Wood { set: FarSet; bare: number; turned: readonly number[]; ta
 const OWN_M = 300, OWN_HEIGHTS = 14, SQUARE = 10, MOST_MORE = 4;
 export const gatherM = (tallM: number): number => Math.max(OWN_M, OWN_HEIGHTS * tallM);
 /** Trees up to so tall are kept in the first layer, the tallest have one of their own; then the gathered ones. */
-const TALL = OWN_M / OWN_HEIGHTS, TALLEST = 45, FAR_M = 1400;
-const LAYERS = [{ cellM: 130, reachM: OWN_M }, { cellM: 130, reachM: OWN_HEIGHTS * TALLEST }, { cellM: 260, reachM: FAR_M }] as const;
+const TALL = OWN_M / OWN_HEIGHTS, TALLEST = 45, FAR_M = 1400, /** Wood on floating land stands free against the sky, and is seen this far. */ AFLOAT_M = 9000;
+const LAYERS = [{ cellM: 130, reachM: OWN_M }, { cellM: 130, reachM: OWN_HEIGHTS * TALLEST }, { cellM: 260, reachM: FAR_M }, { cellM: 1040, reachM: AFLOAT_M }] as const;
 /** Trees are kept apart by height, m: a level is chosen for the tallest of a patch, and the small ones are seen from nearer. */
 const HEIGHTS = [0, 4, 7, 12, 1e9] as const;
 /** Trees in a run that picks its level by itself lie in a square this wide, m. */
@@ -74,19 +74,19 @@ export function patchesAt(n: number, place: Item<Wood>['place'], trees: readonly
 const leafy = (t: Standing) => TREES[t.set.species]!.lai * (TREES[t.set.species]!.R / TREES[t.set.species]!.H * t.tallM) ** 2;
 function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell): Iterable<Item<Wood, FarTree>> {
   const body = ctx.body, layer = cell.layer ?? 0;
-  if (!body) return;
+  if (!body || layer === 3 && !body.land?.place?.alien) return;
   const middle = cellMiddle(cell, body.radiusM).dir, turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, base = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir: middle, radiusM: body.radiusM }), origin: V3 = [middle[0] * base, middle[1] * base, middle[2] * base];
   const own = (v: V3): V3 => { const d = [v[0] - origin[0], v[1] - origin[1], v[2] - origin[2]]; return axes.map(a => d[0]! * a[0] + d[1]! * a[1] + d[2]! * a[2]) as unknown as V3; };
   // Which way a tree looks, on the patch's axes: its own x there.
   const about = (t: Standing) => { const x = inFrame(standing(t.up, t.turn), [1, 0, 0]), a = axes[0], b = axes[1]; return Math.atan2(x[0] * b[0] + x[1] * b[1] + x[2] * b[2], x[0] * a[0] + x[1] * a[1] + x[2] * a[2]); };
   const all = [...treesIn(ctx, cell, layer > 0)].map(t => ({ t, at: own(t.at), more: 1 }));
-  let shown = all.filter(x => layer === 0 ? x.t.tallM <= TALL : layer === 1 ? x.t.tallM > TALL : true);
-  if (layer === 2) {
+  let shown = all.filter(x => layer === 3 ? x.t.afloat : layer === 2 ? !x.t.afloat : layer === 0 ? x.t.tallM <= TALL : x.t.tallM > TALL);
+  if (layer >= 2) {
     const squares = new Map<string, { x: (typeof all)[number]; sum: number }>();
     for (const x of all) { const k = `${Math.floor(x.at[0] / SQUARE)},${Math.floor(x.at[1] / SQUARE)}`, s = squares.get(k), w = leafy(x.t); if (!s) squares.set(k, { x, sum: w }); else { s.sum += w; if (x.t.tallM > s.x.t.tallM || x.t.tallM === s.x.t.tallM && x.t.own > s.x.t.own) s.x = x; } }
     shown = [...squares.values()].map(({ x, sum }) => ({ ...x, more: Math.min(MOST_MORE, sum / Math.max(leafy(x.t), 1e-6)) }));
   }
-  yield* patches(0, { frame: cell.frame, offset: [...origin], turn }, shown.map(({ t, at, more }) => ({ at, turn: about(t), size: t.size, far: t.far, own: t.own, more, tallM: t.tallM, set: t.set, bare: t.bare, turned: t.turned })), layer === 2 ? 2 : 1, layer === 2 ? FAR_M : 0);
+  yield* patches(0, { frame: cell.frame, offset: [...origin], turn }, shown.map(({ t, at, more }) => ({ at, turn: about(t), size: t.size, far: t.far, own: t.own, more, tallM: t.tallM, set: t.set, bare: t.bare, turned: t.turned })), layer >= 2 ? 2 : 1, layer === 3 ? AFLOAT_M : layer === 2 ? FAR_M : 0);
 }
 
 /** The order in which the first few of `n` things in a row lie evenly among all: numbers with their bits read backwards. */
