@@ -28,7 +28,7 @@ export function posed(k: AnyKind, item: Item<any, any>, level: number, mostPiece
   row.write(rowValues(k, item.data, t, { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z: 0 }), pool, at.row, material);
   pieces.forEach((p, i) => { if (p !== undefined) piece.write(k.piece!.values(p), pool, at.pieces + i * stride, material); });
   if (made) pool.set(made.words, at.made);
-  const every = made ? Uint32Array.from(new Set(made.index)) : Uint32Array.from({ length: L.corners! }, (_, i) => i), step = Math.ceil(every.length / mostCorners), corners = every.filter((_, i) => i % step === 0), out = new Float32Array(pieces.length * corners.length * 12);
+  const every = made?.index.length ? Uint32Array.from(new Set(made.index)) : Uint32Array.from({ length: made?.corners ?? L.corners! }, (_, i) => i), step = Math.ceil(every.length / mostCorners), corners = every.filter((_, i) => i % step === 0), out = new Float32Array(pieces.length * corners.length * 12);
   let exec = code.get(k);
   if (!exec) code.set(k, exec = new WgslExec(new WgslParser().parse(`${kindCode(k).replaceAll('0xffffffffu', '0xffff00u')}
 const PIECE_WORDS = ${layoutsOf(k).piece.words}u;

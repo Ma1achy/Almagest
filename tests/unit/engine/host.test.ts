@@ -32,6 +32,11 @@ describe('a ball', () => {
     await later(); t.write(); t.log.length = 0; t.h.encode(t.enc); expect(t.log.some(l => l.startsWith('indexed 15360,1,'))).toBe(true); expect(t.h.ready).toBe(true); expect(t.h.state).toMatchObject({ drawn: 1, waiting: 0, noRoom: 0, why: '' });
     expect(t.log.filter(l => l === 'see things seen')).toHaveLength(8); expect(t.h.state.casting).toBe(1); expect(t.write()).toBe(false);
   });
+  it('tells the light pass where the words of each level drawn begin', async () => {
+    const s = stage(4), t = host(s), told = () => [...(t.wrote.get('items, levels lit') as Uint32Array).subarray(0, 2)]; t.things.put(s.cell, template, [s.ball(0)]);
+    t.write(); await later(); t.write(); expect(told()[1]).toBe(0); await later(); t.write();
+    const [level, made] = told(), drawn = t.wrote.get('items, levels') as Uint32Array; expect(level).toBe(template.levels.length - 1); expect(made).toBeGreaterThan(0); expect([...drawn.subarray(0, 4)]).toEqual([level, made, 0, 0]);
+  });
   it('draws the sun view when it is recorded, not when it was only planned, and once', async () => {
     const s = stage(8), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); t.write(); expect(t.h.shades).toBe(true); t.write(); expect(t.h.shades).toBe(true);
     t.h.encodeSun(t.enc); expect(t.log.filter(l => l === 'see sun view')).toHaveLength(3); t.write(); expect(t.h.shades).toBe(false); t.h.forget(); t.write(); expect(t.h.shades).toBe(true);

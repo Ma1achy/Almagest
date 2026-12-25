@@ -20,7 +20,7 @@ export interface Draw { seen: Seen; resident: Resident; made: MadeAt | null; lev
 /** A thing, or a run of its pieces, as if it were one. */
 interface Part extends Seen { first: number; count: number; mesh: number }
 
-export const cornersOf = (x: Draw): number => (x.made?.index ?? x.corners) * x.count;
+export const cornersOf = (x: Draw): number => (x.made?.index || x.made?.corners || x.corners) * x.count;
 /** What the shader is told of a draw apart from its pieces: draws alike in this share one entry. */
 export const levelKey = (x: Draw): string => `${x.level} ${x.mesh} ${x.made?.wordsAt ?? 0}`;
 const meshOf = (l: Level<any>, mesh: number): LevelMesh => mesh ? l.more![mesh - 1]! : l;

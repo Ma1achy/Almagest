@@ -1,5 +1,6 @@
 /** Every kind there is, one line each. The engine reads this list and names none of them. */
 import type { AnyKind } from '../engine/kind';
+import { alienAnimal } from './alien-animal/index';
 import { fern } from './fern/index';
 import { groundPieces } from './ground-pieces/index';
 import { herb } from './herb/index';
@@ -11,4 +12,4 @@ import { spaceStation } from './space-station/index';
 import { tree } from './tree/index';
 import { template } from './template/index';
 
-export const KINDS: readonly AnyKind[] = [template, looseStones, groundPieces, laidBuilding, tree, fern, spaceStation, spaceShip, redDeer, herb];
+export const KINDS: readonly AnyKind[] = [template, looseStones, groundPieces, laidBuilding, tree, fern, spaceStation, spaceShip, redDeer, herb, alienAnimal];

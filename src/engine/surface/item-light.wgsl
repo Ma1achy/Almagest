@@ -30,6 +30,10 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
   // A thin leaf is seen from both sides; a smooth normal that has turned a little past the edge is bent back.
   let turned = dot(skin.n, out);
   if (turned < -0.3) { skin.n = -skin.n; } else if (turned < 0.0) { skin.n = normalize(skin.n - 1.01 * turned * out); }
+  if (tissue.front > 0.0) { skin.front = tissue.front; }
+  if (any(tissue.through > vec3f(0.0))) { skin.through = clamp(tissue.through, vec3f(0.0), vec3f(1.0) - skin.sent); }
+  if (any(tissue.soft > vec3f(0.0))) { let q = normalize(it.x * tissue.plain.x + it.y * tissue.plain.y + it.z * tissue.plain.z); tissue.plain = select(q, -q, dot(q, out) < 0.0); }
+  if (any(tissue.strand != vec3f(0.0))) { tissue.strand = normalize(it.x * tissue.strand.x + it.y * tissue.strand.y + it.z * tissue.strand.z); }
   let dip = b.radius / (b.radius + max(h, 0.0));
   let here = BodyPoint(it.body, up, -sqrt(max(1.0 - dip * dip, 0.0)), max(h, 0.0));
   let airy = has_air(it.body);
@@ -64,5 +68,5 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
   let thrown = select(b.albedo, vec3f(0.0), b.star > 0.5) * select(ground + sky, ground, above > 0.0);
   sum += matter_sky(skin, sky * tilt + thrown * (1.0 - tilt) * dip * dip, out);
   if (any(skin.through > vec3f(0.0))) { sum += matter_sky_behind(skin, sky * (1.0 - tilt) + thrown * tilt * dip * dip, out); }
-  return sum + matter_warm(skin, select(it.kelvin, m.kelvin, m.kelvin > 0.0)) + matter_lamp(m);
+  return sum + matter_warm(skin, select(it.kelvin, m.kelvin, m.kelvin > 0.0)) + matter_lamp(m) + tissue_glow();
 }

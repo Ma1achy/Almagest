@@ -28,7 +28,7 @@ import { Closing, soon } from '../ahead';
 import { Chooser, NEAR_M, PART_CORNERS, cornersOf, levelKey, within, type Draw } from './draws';
 import { around, boxOf, cut, groundOf, headOf, worldOf, type Box } from './frame';
 import { HEAD } from './head';
-import { Pipes } from './pipes';
+import { LEVEL_ROWS, Pipes } from './pipes';
 import { Planes, type Layer } from './planes';
 import { Points, asPoint, farOnes, whiteOf, type Far } from './points';
 import { Residents, type Resident } from './residents';
@@ -67,7 +67,7 @@ export class ItemHost {
   private fields: Fields | null = null; private fieldsOf = '';
   private view: GPUBuffer | null = null; private air: GPUBuffer | null = null; private airOf = ''; private matter: GPUBuffer | null = null; private matterOf = '';
   private bodies: GPUBuffer[] = [];
-  private eyes: GPUBuffer[] = []; private parts: GPUBuffer | null = null; private levelBuffer: GPUBuffer | null = null; private readonly levels = new Map<string, number>();
+  private eyes: GPUBuffer[] = []; private parts: GPUBuffer | null = null; private levelBuffer: GPUBuffer | null = null; private toldBuffer: GPUBuffer | null = null; private readonly levels = new Map<string, number>();
   private groups: { eye: { see: GPUBindGroup; ground: GPUBindGroup; join: GPUBindGroup }[]; light: GPUBindGroup; part: GPUBindGroup; suns: GPUBindGroup; shade: GPUBindGroup; squares: GPUBindGroup[]; drawn: GPUBindGroup } | null = null; private groupsOf: unknown[] = [];
   /** What stands in the way of the strongest sun. It is there from the start, one texel large, for the shaders of the ground to bind. */
   readonly sun: SunView; private sunLast: SunNow | null = null;
@@ -249,7 +249,15 @@ export class ItemHost {
     this.levels.clear();
     for (const x of [...this.draws, ...this.casters.flat()]) if (!this.levels.has(levelKey(x))) this.levels.set(levelKey(x), this.levels.size * PART_BYTES);
     const levels = new Uint32Array(Math.max(1, this.levels.size) * PART_BYTES / 4);
-    for (const x of [...this.draws, ...this.casters.flat()]) levels.set([x.level, x.made?.wordsAt ?? 0, x.mesh], this.levels.get(levelKey(x))! / 4);
+    // The same list, close together, for the light pass: the draws come first in it.
+    const told = new Uint32Array(4 * LEVEL_ROWS);
+    for (const x of [...this.draws, ...this.casters.flat()]) {
+      const at = this.levels.get(levelKey(x))!, row = at / PART_BYTES;
+      levels.set([x.level, x.made?.wordsAt ?? 0, x.mesh, row], at / 4);
+      if (row < 2 * LEVEL_ROWS) told.set([x.level | x.mesh << 8, x.made?.wordsAt ?? 0], 2 * row);
+    }
+    this.toldBuffer = fit(this.toldBuffer, 'items, levels lit', 16 * LEVEL_ROWS, usage);
+    q.writeBuffer(this.toldBuffer, 0, told, 0, Math.min(told.length, 4 * Math.ceil(this.levels.size / 2)));
     if (!this.levelBuffer || this.levelBuffer.size < levels.byteLength) this.levelBuffer = fit(this.levelBuffer, 'items, levels', 2 * levels.byteLength, usage);
     q.writeBuffer(this.levelBuffer, 0, levels);
     this.bind();
@@ -270,7 +278,7 @@ export class ItemHost {
 
   private bind(): void {
     const d = this.device, P = this.planes!, L = this.pipes!.layout, pool = this.residents!.pool.buffer!, B = this.body, S = this.sun;
-    const of = [P, pool, this.view, ...this.bodies, this.air, this.matter, this.parts, this.levelBuffer, B.light, B.through, B.dist, S.depth];
+    const of = [P, pool, this.view, ...this.bodies, this.air, this.matter, this.parts, this.levelBuffer, this.toldBuffer, B.light, B.through, B.dist, S.depth];
     if (this.groups && of.length === this.groupsOf.length && of.every((x, i) => x === this.groupsOf[i])) return;
     this.groupsOf = of;
     const buffer = (binding: number, b: GPUBuffer, size?: number) => ({ binding, resource: { buffer: b, size } }), texture = (binding: number, t: GPUTexture) => ({ binding, resource: t.createView() }), depth = (binding: number) => ({ binding, resource: S.depth.createView({ dimension: '2d-array' }) });
@@ -285,7 +293,7 @@ export class ItemHost {
       shade: d.createBindGroup({ layout: L.shade, entries: [buffer(0, S.uniform), buffer(1, pool)] }),
       drawn: d.createBindGroup({ layout: L.drawn, entries: [buffer(0, this.levelBuffer!, 16)] }),
       squares: S.squares.map(b => d.createBindGroup({ layout: L.square, entries: [buffer(0, b)] })),
-      part: d.createBindGroup({ layout: L.part, entries: [buffer(0, this.parts!, 32)] }),
+      part: d.createBindGroup({ layout: L.part, entries: [buffer(0, this.parts!, 32), buffer(1, this.toldBuffer!)] }),
     };
   }
 
@@ -317,10 +325,12 @@ export class ItemHost {
 
   private record(pass: GPURenderPassEncoder, x: Draw): void {
     const { resident: r, made, corners } = x;
+    // More different meshes in one picture than the light pass can be told of: the last are left out.
+    if (this.levels.get(levelKey(x))! / PART_BYTES >= 2 * LEVEL_ROWS) return;
     // A piece's place in the pool is a whole number of pieces: that number is its instance.
     const first = r.piecesAt / r.pieceWords + x.first;
     pass.setBindGroup(1, this.groups!.drawn, [this.levels.get(levelKey(x))!]);
-    if (made) { pass.setIndexBuffer(this.residents!.pool.buffer!, 'uint32', 4 * made.indexAt, 4 * made.index); pass.drawIndexed(made.index, x.count, 0, 0, first); } else pass.draw(corners, x.count, 0, first);
+    if (made?.index) { pass.setIndexBuffer(this.residents!.pool.buffer!, 'uint32', 4 * made.indexAt, 4 * made.index); pass.drawIndexed(made.index, x.count, 0, 0, first); } else pass.draw(made?.corners || corners, x.count, 0, first);
   }
 
   /** Is there a square of the sun view to draw anew? */
@@ -403,6 +413,6 @@ export class ItemHost {
   forget(): void { this.builds.forget(); this.sun.forget(); }
   destroy(): void {
     this.deaf?.(); this.sun.destroy(); this.points.destroy(); this.residents?.pool.destroy();
-    for (const x of [...this.planes?.all() ?? [], ...this.eyes, ...this.bodies, this.view, this.air, this.matter, this.parts, this.levelBuffer, this.rayList, ...this.stills]) x?.destroy();
+    for (const x of [...this.planes?.all() ?? [], ...this.eyes, ...this.bodies, this.view, this.air, this.matter, this.parts, this.levelBuffer, this.toldBuffer, this.rayList, ...this.stills]) x?.destroy();
   }
 }

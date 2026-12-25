@@ -83,7 +83,7 @@ describe.each(kinds.map(k => [k.id, k] as const))('%s', (id, k) => {
     for (const [name, job] of Object.entries(k.jobs ?? {}).filter(([n]) => mine(n))) for (const { data } of items.slice(0, 2)) {
       const of = job.of?.(data) ?? data, a = job.run(structuredClone(of)), b = job.run(of);
       expect(a.words.length === b.words.length && a.words.every((x, i) => x === b.words[i]) && a.index.every((x, i) => x === b.index[i]), name).toBe(true);
-      expect(a.index.length % 3).toBe(0); expect(a.index.length).toBeGreaterThan(0);
+      const drawn = a.index.length || a.corners || 0; expect(drawn % 3).toBe(0); expect(drawn).toBeGreaterThan(0);
     }
   }, 300_000);
 
