@@ -490,9 +490,12 @@ describe('gas-backed catalogue', () => {
   it.each([
     ['spiral', '6154a3920626463e78671f6ae92df17f832005d416a4e8f5f4e47a96b62d5353', 'measured'],
     ['barred', '08ce6f26e9d20cacf089e340fd0597d8add70bff5b40487da95eb429c8f2276a', 'measured'],
-    // The accepted look (src/photometric/generator).
-    ['spiral', 'c4263bb361eb86b572bfebd2e3775f54840e10562b77da2d09cfaed219b96af4', 'accepted'],
-    ['barred', 'cc39f858ba5aecb3488fdec19bbd877946fd327490c70ee9bdd33efb521f2147', 'accepted'],
+    // The accepted look (src/photometric/generator): changed with the makers of the 23 December showcase, whose
+    // pictures were accepted. Bulge, halo, bar and ring rows are word for word the ones before. New are the star clusters (born in dense
+    // gas; their mapped light went to the regions), the compact regions, 440 of the 2200 disc rows (they hold the clusters' share again)
+    // and the dust's glow, which follows them. All starlight together is the same to .1 %.
+    ['spiral', '5343369c488354798a4a0e61581b678bbfe8d1b43b4cca269e520f3a4ddbeca5', 'accepted'],
+    ['barred', '85e8853ac36c93eed81ab2fd4e77aa06a1683d5f149595237b85c66a635773a4', 'accepted'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest, generator) => {
     const { splats: records } = generateProceduralSplats({ ...PRESETS[name], generator });
     const splats = legacyCatalogueBytes(records);
@@ -542,14 +545,14 @@ describe('gas-backed catalogue', () => {
   // Compare a small step with two successive halvings, including edits
   // straddling the integer pattern switch and the bar onset.
   // A few loose parcels jump where a superbubble takes another site (5 of 892
-  // between pitch 17.505 and 17.51 at the spiral's mass), so the points lie between such places.
+  // between pitch 17.505 and 17.51 at the spiral's mass), so the points lie between such places: quenchRadius .2 is one.
   it.each([
     ['pitchDeg', 17.4, .01], ['arms', 2.4999, .0004], ['bar', .12, .0002],
     ['bar', 0, .001], ['barLen', .55, .0002], ['barAngleDeg', 22, .01],
     ['armStrength', .86, .0002], ['armWidth', .28, .0002], ['flocc', .24, .0002],
     ['intrinsicLum1e6LsunR', 24000, 29], ['knots', .84, .0002], ['dust', .72, .0003],
     ['bulge', .2, .0002], ['ring', 0, .0002], ['ringR', 1, .001],
-    ['warpStrength', .15, .0002], ['warpAngleDeg', 25, .01], ['quenchRadius', .2, .001],
+    ['warpStrength', .15, .0002], ['warpAngleDeg', 25, .01], ['quenchRadius', .21, .001],
     ['arms', 1.9999, .0002], ['gasFraction', .23, .0001], ['stellarTimeMyr', 3, .0001],
     ['outerRing', .2, .0002], ['nuclearRing', .2, .0002], ['nuclearBar', .2, .0002],
     ['bulgeSize', .28, .0002], ['bulgeFlat', .78, .0002], ['sersicN', 2, .0002],

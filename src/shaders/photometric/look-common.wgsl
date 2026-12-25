@@ -6,6 +6,9 @@ struct LookUniform {
   m2: vec4f, // w = glare fraction
   tone: vec4f, // contrast, shoulder, chroma, chroma limit
   local: vec4f, // detail, edge, highlight whitening, weight of the finest scale
+  w0: vec4f, // display colours to those for the white asked for, w = 0 none, 1 whole, 2 by the share of starlight the meter reads
+  w1: vec4f,
+  w2: vec4f,
 }
 
 fn look_luma(c: vec3f, look: LookUniform) -> f32 {
