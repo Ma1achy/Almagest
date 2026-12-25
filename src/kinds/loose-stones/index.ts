@@ -1,7 +1,9 @@
 /** Broken stones lying about on dry ground, from boulders of 4 m to pebbles of 6 cm: one thing is a patch of stones of one size. Smaller ones belong to the ground's own matter. */
 import { kind, type Item, type PieceGroup, type Quat } from '../../engine/kind';
 import type { MaterialRow, V3 } from '../../engine/matter/types';
+import { worldFor } from '../../engine/fields/near';
 import { cellMiddle, inCell } from '../../engine/place';
+import { onPlace } from '../../photometric/body/land/placed';
 import { inFrame, standing } from '../../engine/stand';
 import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../engine/strewn';
 import { REACH, cut, planesWgsl } from './shape';
@@ -51,6 +53,7 @@ export const looseStones = kind({
     *items(ctx, cell) {
       const body = ctx.body, d = WIDTHS[cell.layer ?? 0]!;
       if (!body) return;
+      const placed = body.land?.place && worldFor(body.land, body.radiusM).placed;
       const middle = cellMiddle(cell, body.radiusM).dir, height = (dir: V3) => ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }), base = body.radiusM + height(middle);
       const turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, origin: V3 = [middle[0] * base, middle[1] * base, middle[2] * base];
       const on = (dir: V3, h: number): V3 => { const r = body.radiusM + h, v = minus([dir[0] * r, dir[1] * r, dir[2] * r], origin); return [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])]; };
@@ -62,7 +65,10 @@ export const looseStones = kind({
         for (let j = bj * side[1]; j < (bj + 1) * side[1]; j++) for (let i = bi * side[0]; i < (bi + 1) * side[0]; i++) {
           const n = j * nu + i;
           if (ctx.chance(n, 0) >= chance) continue;
-          const u = (i + ctx.chance(n, 1)) / nu, v = (j + ctx.chance(n, 2)) / nv, dir = inCell(cell, u, v), h = height(dir), { sizeM, upM, yaw } = lying(ctx.chance, n, d);
+          const u = (i + ctx.chance(n, 1)) / nu, v = (j + ctx.chance(n, 2)) / nv, dir = inCell(cell, u, v);
+          // A place made by hand has its own.
+          if (placed && onPlace(placed.lie, [...dir], body.radiusM).share > 0) continue;
+          const h = height(dir), { sizeM, upM, yaw } = lying(ctx.chance, n, d);
           if (ctx.fields.at('water.level', { body: body.id, dir, radiusM: body.radiusM }) !== null) continue;
           // It lies as the ground slopes under it, a little out of true.
           const eu = 0.5 / nu, ev = 0.5 / nv, p = on(dir, h), a = on(inCell(cell, u + eu, v), height(inCell(cell, u + eu, v))), b = on(inCell(cell, u, v + ev), height(inCell(cell, u, v + ev))), x = minus(a, p), y = minus(b, p);

@@ -10,7 +10,9 @@
  */
 import { CELLS, STORE, direction, nodeAt, texelM } from './cube';
 import { FIELDS, listOf, matter, sheet, type Matter, type Sheet, type World } from './relief';
-import { add, cross, len, scale, unit } from './noise';
+import { add, cross, len, mix, scale, unit } from './noise';
+import { PAINTED, PAINT_UM, WIDEST_PAINT_M, paint } from './placed';
+import { reflectance } from './spectra';
 import type { V3 } from '../light';
 
 export const HALF = CELLS / 2 + 2, DIRECTIONS = 8;
@@ -30,6 +32,9 @@ export const shareOf = (p: Page, k: number, c: number) => (c < 4 ? p.share[4 * k
 
 export function makePage(w: World, face: number, level: number, i: number, j: number): Page {
   const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
+  const by = w.placed && texel < WIDEST_PAINT_M ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, k => direction(face, nodeAt(level, x0 + k % W), nodeAt(level, y0 + Math.floor(k / W)))) : null;
+  // On the way out of the place its height goes over into the land's, broad and fine together.
+  if (by?.share.some(x => x > 0)) return painted(w, face, level, i, j, s, by);
   const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
     horizon: horizons(w, face, level, i, j, s), ...bounds(R, face, level, i, j, (x, y) => s.h[(y + 2) * W + x + 2]!), names: [0, 1, 2, 3, 4], rest: new Float32Array(listOf(w).length) };
   const K = listOf(w).length, shares = new Float64Array(STORE * STORE * K), sum = new Float64Array(K), one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] };
@@ -55,6 +60,27 @@ export function makePage(w: World, face: number, level: number, i: number, j: nu
   }
   return page;
 }
+
+const SOILS = new Map<string, number[][]>();
+/** A page on which a place lies: the maker's height and colours, the land's own beyond, all as three colours. */
+function painted(w: World, face: number, level: number, i: number, j: number, s: Sheet, by: ReturnType<typeof paint>): Page {
+  const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, h = Float64Array.from(s.h, (x, k) => by.share[k]! > 0 ? mix(x, by.h[k]!, by.share[k]!) : x), list = listOf(w), K = list.length;
+  const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
+    horizon: horizons(w, face, level, i, j, { ...s, h }), ...bounds(R, face, level, i, j, (x, y) => h[(y + 2) * W + x + 2]!), names: [PAINTED, 0, 0, 0, 0], rest: new Float32Array(K) };
+  const one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] }, key = list.join(), soils = SOILS.get(key) ?? SOILS.set(key, list.map(n => PAINT_UM.map(um => reflectance(n, um)))).get(key)!;
+  for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
+    const o = (y + 1) * W + x + 1, k = y * STORE + x, p = by.share[o]!;
+    if (p < 1) matter(w, direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1)), s, o, steep(w, face, level, s, x + 1, y + 1), texel, one);
+    page.height[2 * k] = h[o]! - page.midM; page.height[2 * k + 1] = mix(s.lost[o]!, ROUGH, p);
+    for (let c = 0; c < 3; c++) { let sent = 0; if (p < 1) one.share.forEach((v, q) => { sent += v * soils[q]![c]!; }); page.share[4 * k + c] = Math.round(255 * Math.sqrt(Math.min(mix(sent, by.sent[3 * o + c]!, p), 1))); }
+    page.share[4 * k + 3] = by.way[o]! * 16;
+    page.state[4 * k] = 255;
+    one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v * (1 - p))); });
+  }
+  return page;
+}
+/** Spread of slope of the maker's soils, all of them (core/src/draw.rs, Oren and Nayar: 0.22), as the shader halves it. */
+const ROUGH = 0.44;
 
 /** What holds for a whole page of these heights (m, by the page's own nodes 0 to 64). */
 export function bounds(radiusM: number, face: number, level: number, i: number, j: number, h: (x: number, y: number) => number): Pick<Page, 'midM' | 'lowM' | 'highM' | 'steepest'> {
