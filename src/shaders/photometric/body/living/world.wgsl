@@ -138,7 +138,7 @@ fn mirrored_word() -> u32 {
   let n = mirrored.way / (abs(mirrored.way.x) + abs(mirrored.way.y) + abs(mirrored.way.z));
   let q = select(n.xy, (1.0 - abs(n.yx)) * select(vec2f(-1.0), vec2f(1.0), n.xy >= vec2f(0.0)), n.z < 0.0);
   let i = vec2u(clamp(q * 0.5 + 0.5, vec2f(0.0), vec2f(1.0)) * 4095.0 + 0.5);
-  return i.x | i.y << 12u | s << 24u;
+  return i.x | (i.y << 12u) | (s << 24u);
 }
 // Light a water surface sends to the eye. up: unit, view axes; n: its mean normal here; rough: spread of the slopes not drawn (both ways together);
 // deep: m of water; bed: share of light the ground under it sends back; warm: K; near: how much air the mirrored sky needs (0: a table will do).
