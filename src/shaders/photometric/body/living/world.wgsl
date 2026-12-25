@@ -8,7 +8,7 @@ struct Living {
   wind: vec4f, seconds: vec4f,  // m/s: strong wind of the seas; -; mean warmth; - . seconds of its weather, of its waves (each within a day)
   band: vec4f,                  // giant: seed, -, -, radians that its fastest wind has gone round
   pale: vec4f, dark: vec4f, red: vec4f,   // giant: light sent back by zones, belts and red storms; w of the first: warmth of its tops, K
-  gusts: vec4f, spare: vec4f,   // wind of the waves below the eye, m/s: steady, gusty; its way on their plane
+  gusts: vec4f, eye: vec4f,     // wind of the waves below the eye, m/s: steady, gusty; its way on their plane. The eye over the mean sea, m; 1: near it or under
   east: vec4f, north: vec4f,    // of the plane the waves are worked out in (view axes); w: the eye's place on it, m
   sand: vec4f,                  // what quartz sand sends back over the dry world's red sandstone, whose row it has
   // Three rows, 64 wide: 0 light taken by gas a km, by root of the height; 1 log of a black body's light at that height; 2 the same by warmth, 100 to 420 K. Here and not in a buffer of their own: the trace has few to give (tests/unit/body-budget.test.ts).
@@ -456,6 +456,7 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
   var parts: array<vec4f, 2>;      // light and cover of what is met, near first
   var wets: array<StillWater, 3>;    // what the water in each mirrors; the last has none
   mirrored = StillWater();
+  if (living.eye.y > 0.0 && deep_eye(normalize(eye))) { return deep_look(b, eye, d, id, half2, r_px, cos_t); }
   var fars = vec2f(1e30);
   if (living.kind == 1u) {
     if (c > 0.0) { let at = normalize(eye + d * select(b.dist * cos_t, round, half2 > 0.0)); parts[0] = vec4f(giant_light(b, at, d, pixel * b.dist / b.radius), c); fars.x = select(b.dist * cos_t, round, half2 > 0.0); }

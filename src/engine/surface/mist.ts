@@ -2,7 +2,7 @@
  * Mist: bodies of drops that light goes into and comes back out of, thinner than a thing and thicker than the air: falling water, and cloud that hangs about one thing.
  * A kind says where its own are (`Kind.mist`); the march of the air takes them in (photometric/body/mist.wgsl), for the ground, the sky, the water's mirror and things alike.
  */
-import { AIR_BYTES, AIR_FLOATS, MOST_MIST } from '../../photometric/body/air';
+import { AIR_FLOATS, MOST_MIST, WATER_AT } from '../../photometric/body/air';
 import type { V3 } from '../matter/types';
 import type { Seen } from '../items';
 
@@ -13,7 +13,7 @@ export type Mist =
 
 export { MOST_MIST };
 /** Behind the air's tables (body/mist.wgsl): the count and the clock, then six rows of four for each. */
-export const MIST_FLOATS = AIR_BYTES / 4 - AIR_FLOATS;
+export const MIST_FLOATS = WATER_AT - AIR_FLOATS;
 
 /** How far a fall drifts and spreads to each side by its foot, m (mist.wgsl `mist_fall`; alien-lands more.rs `span`). */
 const spread = (m: Extract<Mist, { is: 'fall' }>) => 1.4 * m.half + 0.16 * m.high + Math.hypot(...m.wind) * 0.55 * 60 + 2;

@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import airWgsl from '../../../src/shaders/photometric/body/air.wgsl?raw';
+import waterWgsl from '../../../src/shaders/photometric/body/living/water.wgsl?raw';
+import { livingPart } from '../../../src/photometric/body/living/compose';
+import { bodyTraceCode } from '../../../src/photometric/body/pass';
 import { WORLDS } from '../../../src/photometric/body/living/record';
-import { DEPTHS, KEPT, byGrains, byMolecules, byShore, depthAt, mirror, onLevel, optics, pigment, pure, solve, waterOf, type Water } from '../../../src/photometric/body/living/water';
+import { DEPTHS, HEIGHTS, INDEX, KEPT, SOURCES, STEEPEST, UPS, WATER_ROWS, byGrains, byMolecules, byShore, depthAt, mirror, onLevel, optics, pigment, pure, solve, waterOf, waterSteps, type Water } from '../../../src/photometric/body/living/water';
 
 const SEA: Water = { chl: 0.12, cdom: 0, silt: 0, chalk: 0 };
 it('takes light as measured waters do', () => {
@@ -25,3 +30,28 @@ it('a world\'s sea follows from its own record, and coasts are greener and brown
   expect(clearest(open)).toBeLessThan(0.5); expect(clearest(shore)).toBeGreaterThan(clearest(open)); expect(clearest(mouth)).toBeGreaterThan(0.54);
 });
 it('is quick enough to be solved while a sun goes over', () => { const t = performance.now(); for (let i = 0; i < 24; i++) solve(optics(SEA, 0.45 + 0.01 * (i % 10)), 0.6 + 0.01 * i, () => 0.1, 200, 0.2); const ms = (performance.now() - t) / 24; console.log(ms.toFixed(1), 'ms each'); expect(ms).toBeLessThan(60); });
+
+/** The shader's own functions on the solver's table, by the wgsl_reflect interpreter. */
+it('the shader reads back what was solved, and the surface from below is a bright circle in a mirror', () => {
+  const steps = waterSteps(SEA, (_, f) => f([0.62, 0.54, 0.45][_]!), [0.1, 0.1, 0.1]); let r = steps.next(); while (!r.done) r = steps.next();
+  const table = r.value as Float32Array, text = waterWgsl.slice(waterWgsl.indexOf('const WATER_STEPS'), waterWgsl.indexOf('// The light just under the surface')).replace(/fn deep_eye\([\s\S]*?\n\}\n/, ''), pts = [[0, 0.3, -0.7], [3, 5, -0.2], [HEIGHTS, 9.5, 0.6], [HEIGHTS, 0, 0.1]], out = new Float32Array(pts.length * 8);
+  expect(table.length).toBe(4 * WATER_ROWS); expect(Number(/water: array<vec4f, (\d+)>/.exec(airWgsl)![1])).toBe(WATER_ROWS); expect(Number(/W_LEVEL = (\d+)u/.exec(waterWgsl)![1])).toBe(WATER_ROWS - 2 * SOURCES * DEPTHS); expect(Number(/W_STEEP = ([\d.]+)/.exec(waterWgsl)![1])).toBeCloseTo(STEEPEST, 4);
+  new WgslExec(new WgslParser().parse(`struct AirData { water: array<vec4f, ${WATER_ROWS}> }
+@group(0) @binding(0) var<storage, read> air: AirData;
+@group(0) @binding(1) var<storage, read> at: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> out: array<vec4f>;
+${text}
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = at[id.x]; out[2u * id.x] = vec4f(deep_read(u32(p.x), 0u, p.y, p.z), deep_mirror(0.9, 1.0 / WATER_N)); out[2u * id.x + 1u] = vec4f(deep_level(u32(p.x), p.y, true), deep_grains(cos(0.5))); }`)).dispatchWorkgroups('main', [pts.length, 1, 1], { 0: { 0: table, 1: new Float32Array(pts.flatMap(p => [...p, 0])), 2: out } });
+  const deepest = table[7]!;
+  pts.forEach(([s, layer, slope], i) => {
+    const l = solve(optics(SEA, 0.45), s! < HEIGHTS ? STEEPEST + (1 - STEEPEST) * s! / (HEIGHTS - 1) : 0, s! < HEIGHTS ? () => 0 : c => (1 - mirror(c, 1 / INDEX)) * INDEX ** 2, deepest, 0.1), u = Math.min(Math.max((slope! + 1) / 2 * UPS - 0.5, 0), UPS - 1.001), a = Math.floor(u), k = Math.floor(layer!), v = (kk: number) => l.along[kk * UPS + a]! * (1 - u + a) + l.along[kk * UPS + a + 1]! * (u - a), f = layer! - k;
+    expect(out[8 * i + 2]! / (v(k) * (1 - f) + v(k + 1) * f)).toBeCloseTo(1, 3); expect(out[8 * i + 6]! / (onLevel(l, k, true) * (1 - f) + onLevel(l, k + 1, true) * f)).toBeCloseTo(1, 3);
+    expect(out[8 * i + 3]).toBeCloseTo(mirror(0.9, 1 / INDEX), 4); expect(out[8 * i + 7]! / byGrains(Math.cos(0.5))).toBeCloseTo(1, 1);
+  });
+  // The deep blue: at 60 m nearly all that is left is blue; light from above far outweighs light from below.
+  const lit = (c: number, k: number, up: boolean) => table[4 * (WATER_ROWS - 2 * SOURCES * DEPTHS + 2 * (HEIGHTS * DEPTHS + k) + (up ? 0 : 1)) + c]!, k = Math.round(Math.sqrt(60 / deepest) * (DEPTHS - 1));
+  expect(lit(2, k, true)).toBeGreaterThan(50 * lit(0, k, true)); expect(lit(2, k, true)).toBeGreaterThan(5 * lit(2, k, false)); expect(table.every(Number.isFinite)).toBe(true);
+});
+it('an eye over the waves pays one comparison a ray', () => {
+  const t = bodyTraceCode([livingPart]); expect(t).toMatch(/if \(living\.eye\.y > 0\.0 && deep_eye\(normalize\(eye\)\)\) \{ return deep_look\(/); expect(t.match(/deep_look\(/g)!.length).toBe(2); expect(t.match(/deep_eye\(/g)!.length).toBe(2);
+});

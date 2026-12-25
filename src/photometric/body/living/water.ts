@@ -111,3 +111,28 @@ export function solve(o: { takes: number; molecules: number; grains: number }, s
 }
 /** Light on a level face at a layer, from above or below, without the sun's own beam. */
 export const onLevel = (l: Lit, k: number, up: boolean): number => { let e = 0; for (let a = 0; a < UPS; a++) { const c = cosAt(a); if (up ? c < 0 : c > 0) e += Math.abs(c) * 4 * Math.PI / UPS * l.along[k * UPS + a]!; } return e; };
+
+/** Heights of the sun in the water that are solved, and the sky's own light after them. A sun on the horizon still comes down steeply: cosines from the edge of the bright circle to 1. */
+export const HEIGHTS = 6, SOURCES = HEIGHTS + 1, INDEX = 1.34, STEEPEST = Math.sqrt(1 - 1 / INDEX ** 2);
+/** Entries of the grains' turning, even in the root of the angle. */
+export const TURNS = 64;
+/** Rows of four, behind the air's tables (body/air.wgsl, WaterData): head, turning, then for each source and depth 16 slopes of `along` and of `turned`, then the light on level faces. */
+export const WATER_ROWS = 4 + TURNS / 4 + 2 * SOURCES * DEPTHS * UPS + 2 * SOURCES * DEPTHS;
+/** The deepest layer: where a hundredth of a hundredth is left of the clearest colour, at most 400 m. */
+export const deepestOf = (k: readonly number[]): number => Math.min(400, Math.max(20, 9 / Math.min(...k)));
+/** The whole table for one water in three bands; `band(c, f)`: the mean of f over band c. Two milliseconds a step. */
+export function* waterSteps(w: Water, band: (c: number, f: (um: number) => number) => number, floor: readonly number[]): Generator<void, Float32Array<ArrayBuffer>> {
+  const out = new Float32Array(4 * WATER_ROWS), o = [0, 1, 2].map(c => ({ takes: Math.min(band(c, um => optics(w, um).takes), 1e4), molecules: band(c, um => optics(w, um).molecules), grains: band(c, um => optics(w, um).grains) }));
+  const deepest = deepestOf(o.map(x => x.takes + x.molecules + x.grains * (1 - KEPT))), base = 4 * (4 + TURNS / 4), size = 4 * DEPTHS * UPS;
+  o.forEach((x, c) => { out[c] = x.takes; out[4 + c] = x.molecules; out[8 + c] = x.grains; });
+  out[3] = 1; out[7] = deepest; out[11] = KEPT;
+  for (let i = 0; i < TURNS; i++) out[16 + i] = byGrains(Math.cos(Math.PI * (i / (TURNS - 1)) ** 2));
+  for (let s = 0; s < SOURCES; s++) for (let c = 0; c < 3; c++) {
+    // The sky is one unit of radiance all over; inside the water it fills the bright circle, brighter by the index squared.
+    const l = solve(o[c]!, s < HEIGHTS ? STEEPEST + (1 - STEEPEST) * s / (HEIGHTS - 1) : 0, s < HEIGHTS ? () => 0 : cos => (1 - mirror(cos, 1 / INDEX)) * INDEX ** 2, deepest, floor[c]!, INDEX);
+    for (let i = 0; i < DEPTHS * UPS; i++) { out[base + s * size + 4 * i + c] = l.along[i]!; out[base + (SOURCES + s) * size + 4 * i + c] = l.turned[i]!; }
+    for (let k = 0; k < DEPTHS; k++) { const at = base + 2 * SOURCES * size + 8 * (s * DEPTHS + k) + c; out[at] = onLevel(l, k, true); out[at + 4] = onLevel(l, k, false); }
+    yield;
+  }
+  return out;
+}

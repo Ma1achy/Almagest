@@ -4,6 +4,7 @@
  * taken as even in all directions and summed as a series (Hillaire 2020). Dust throws half its light forward in a narrow
  * peak: for all but the glow about a sun that part counts as never scattered (delta scaling, Wiscombe 1977).
  */
+import { WATER_ROWS } from './living/water';
 import { Table } from '../../engine/table';
 import type { Bands } from './frame';
 import type { V3 } from './light';
@@ -124,8 +125,10 @@ export const AirRows = new Table('AIR', {
   phase: ANGLES, depth: DEPTH[0] * DEPTH[1], later: LATER[0] * LATER[1], sky: SKY[0] * SKY[1],
   // Falling water and cloud of things, written apart from the tables (body/mist.wgsl, src/engine/surface/mist.ts).
   mist: ['count', 'seconds'], mists: MOST_MIST * MIST_BODY,
+  // The light in the sea for an eye under it (living/water.ts); all 0 until one is.
+  water: WATER_ROWS,
 } as const);
-export const DEPTHS = AirRows.float('depth'), LATERS = AirRows.float('later'), SKIES = AirRows.float('sky'), /** Of the tables alone; the list of mist begins there. */ AIR_FLOATS = AirRows.float('mist'), AIR_BYTES = 16 * AirRows.rows;
+export const DEPTHS = AirRows.float('depth'), LATERS = AirRows.float('later'), SKIES = AirRows.float('sky'), /** Of the tables alone; the list of mist begins there. */ AIR_FLOATS = AirRows.float('mist'), WATER_AT = AirRows.float('water'), AIR_BYTES = 16 * AirRows.rows;
 const PHASES = AirRows.float('phase'), rgb = (v: ArrayLike<number>) => ({ r: v[0]!, g: v[1]!, b: v[2]! });
 /** Lowest ground the tables reach, m. */
 const LOW_M = -9000;

@@ -9,6 +9,7 @@ struct AirData {
   sky: array<vec4f, 288>,                      // 6 x 48
   mist: vec4f,                                 // bodies of mist in the list; seconds within the hour (mist.wgsl)
   mists: array<vec4f, 384>,                    // 64, six rows each
+  water: array<vec4f, 3828>,                   // light in a sea, for an eye under it; its fourth number is 0 without one
 }
 @group(0) @binding(15) var<storage, read> air: AirData;
 

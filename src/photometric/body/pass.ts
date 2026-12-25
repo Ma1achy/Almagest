@@ -11,13 +11,15 @@ import lightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
 import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
 import { cameraFocalPx, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../core/camera';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
-import { AIR_BYTES, AIR_FLOATS, airOver, airSteps, type AirParts } from './air';
+import { AIR_BYTES, AIR_FLOATS, WATER_AT, airOver, airSteps, type AirParts } from './air';
 import { bodyFrame, lighting, starsFrom, type Bands, type BodyFrame } from './frame';
 import { heatSoon, LandStore, type LandOptions } from './land/store';
 import type { PageName } from './land/table';
 import type { V3 } from './light';
 import type { BodyScene, Sphere } from './scene';
 import { greyGlow, greySoon } from './warm';
+import { wet } from './living/record';
+import { waterOf, waterSteps } from './living/water';
 import { Kept } from './kept';
 import { LivingPass } from './living/pass';
 import { BodyTables } from './tables';
@@ -42,7 +44,7 @@ const MARGIN_PX = 8;
 
 /** How far into the infrared gas and grains scatter: all the way where the air's own glow is known, as on a living planet (living/gas.ts). */
 const reach = (s: Sphere) => s.planet ? 1e7 : undefined;
-const AIRS = new Kept<AirParts>(6), airKey = (s: Sphere, bands: Bands) => JSON.stringify([s.air, s.radiusM, s.gravity, bands, ...s.planet ? [reach(s)] : []]), airWork = (s: Sphere, bands: Bands) => () => airSteps(s.air!, s.radiusM, s.gravity!, bands, reach(s));
+const WATERS = new Kept<Float32Array<ArrayBuffer>>(4), AIRS = new Kept<AirParts>(6), airKey = (s: Sphere, bands: Bands) => JSON.stringify([s.air, s.radiusM, s.gravity, bands, ...s.planet ? [reach(s)] : []]), airWork = (s: Sphere, bands: Bands) => () => airSteps(s.air!, s.radiusM, s.gravity!, bands, reach(s));
 const PARTS: { wanted(scene: BodyScene): boolean; make(device: GPUDevice, ready: () => void): PartLayer }[] = [
   { wanted: s => s.spheres.some(x => x.ring), make: d => new RingLayer(d) },
   { wanted: StarLayer.wanted, make: d => new StarLayer(d) },
@@ -283,11 +285,21 @@ export class BodyPass {
     const key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, bands, ground, ...s.planet ? [reach(s)] : []]) : 'none';
     if (key !== this.airOf) { this.airOf = key; this.device.queue.writeBuffer(this.air, 0, this.airNow = s ? airOver(AIRS.get(airKey(s, bands), airWork(s, bands)), ground) : new Float32Array(4)); }
     this.device.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
+    this.writeWater(s, bands);
     return { tables: this.airNow, key, ground };
   }
   /** Falling water and cloud of things, for the march of the air in this picture; null: none. After `write`, before `encode`. */
   mist(rows: Float32Array<ArrayBuffer> | null): void { if (rows || this.misted) this.device.queue.writeBuffer(this.air, 4 * AIR_FLOATS, rows ?? new Float32Array(4)); this.misted = !!rows; }
   private misted = false;
+  /** Under the sea the light in it is solved once for its water and these bands, in slices; until then the water is as clear as air. */
+  private writeWater(s: Sphere | undefined, bands: Bands): void {
+    const p = s?.planet, need = !!p && wet(p) && this.life!.store.eyeHighM < 12, key = need ? JSON.stringify([p, bands]) : '';
+    if (!need || key === this.waterOf) return;
+    const work = () => waterSteps(waterOf(p), (c, f) => { let a = 0, all = 0; for (const [um, w] of bands.channels[c]!) { a += w * f(um / (1 + bands.z)); all += w; } return all ? a / all : 0; }, [0.1, 0.1, 0.1]), there = WATERS.peek(key);
+    if (!there) { void WATERS.soon(key, work).then(() => this.onLand()); return; }
+    this.waterOf = key; this.device.queue.writeBuffer(this.air, 4 * WATER_AT, there);
+  }
+  private waterOf = '';
   private airNow = new Float32Array(4);
 
   /** The passes before a living planet's trace alone: for tools that let its clouds settle. */
