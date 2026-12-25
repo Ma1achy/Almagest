@@ -18,11 +18,11 @@ export const BANDS: Bands = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z:
 
 /** Notes what is made and what is recorded. */
 export function device() {
-  const log: string[] = [], made: string[] = [], thing = (d: any) => ({ label: d.label, size: d.size, width: d.size?.[0], height: d.size?.[1], destroy() {}, createView: () => ({}) });
+  const log: string[] = [], made: string[] = [], wrote = new Map<string, ArrayBufferView>(), thing = (d: any) => ({ label: d.label, size: d.size, width: d.size?.[0], height: d.size?.[1], destroy() {}, createView: () => ({}) });
   const pass = (kind: string) => (d: any) => { log.push(`${kind} ${d.label}`); return { setPipeline: (p: any) => log.push(`use ${p.label}`), setBindGroup() {}, setViewport() {}, setScissorRect() {}, setIndexBuffer() {}, draw: (...a: number[]) => log.push(`draw ${a}`), drawIndexed: (...a: number[]) => log.push(`indexed ${a}`), dispatchWorkgroups: (...a: number[]) => log.push(`run ${a}`), end() {} }; };
   const make = (d: any) => { made.push(d.label); return { ...thing(d), ...d }; }, late = async (d: any) => make(d);
-  const dev = { queue: { writeBuffer() {}, writeTexture() {} }, createBuffer: make, createTexture: make, createBindGroup: () => ({}), createSampler: () => ({}), createBindGroupLayout: make, createPipelineLayout: () => ({}), createShaderModule: make, createRenderPipelineAsync: late, createComputePipelineAsync: late } as unknown as GPUDevice;
-  return { dev, log, made, enc: { beginRenderPass: pass('see'), beginComputePass: pass('light'), clearBuffer() {} } as unknown as GPUCommandEncoder };
+  const dev = { queue: { writeBuffer(b: { label: string }, _at: number, data: ArrayBufferView) { wrote.set(b.label, data); }, writeTexture() {} }, createBuffer: make, createTexture: make, createBindGroup: () => ({}), createSampler: () => ({}), createBindGroupLayout: make, createPipelineLayout: () => ({}), createShaderModule: make, createRenderPipelineAsync: late, createComputePipelineAsync: late } as unknown as GPUDevice;
+  return { dev, log, made, wrote, enc: { beginRenderPass: pass('see'), beginComputePass: pass('light'), clearBuffer() {} } as unknown as GPUCommandEncoder };
 }
 export function stage(dist: number, size: [number, number] = [640, 400]) {
   const scene = twoSuns(), frames = flightFrames(K, systemFrames(scene)), world = scene.spheres[2]!, ground = frames.solid![0]!.ground, up = [0.6, 0, 0.8] as const, R = world.radiusM + 100;

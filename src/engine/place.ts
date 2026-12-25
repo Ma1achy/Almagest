@@ -54,7 +54,7 @@ export interface PlaceAsk { kind: string; cell: Cell; ground: NearGround; settin
 export interface Placed { items: Item<any, any>[] }
 
 /** The work of placing, as a source of the one queue. The list of kinds is handed in: the engine names none. */
-export const placing = (kinds: readonly AnyKind[]): JobSource => ({ id: 'place', jobs: { cell: { estimateMs: 100, run: (a: PlaceAsk): Placed => {
+export const placing = (kinds: readonly AnyKind[]): JobSource => ({ id: 'place', jobs: { /** One cell can ask for a whole place of an old maker, a minute's work on a busy machine: the crew gives up only at twenty times this. */ cell: { estimateMs: 15000, run: (a: PlaceAsk): Placed => {
   const kind = kinds.find(k => k.id === a.kind)!, fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), groundOfCell(a.ground.land, a.ground.radiusM, a.cell));
   return { items: [...kind.place!.items(placeContext(kind, a.cell, a.ground, fields, a.settings), a.cell)] };
 } } } });

@@ -18,7 +18,7 @@ test('every built core comes in the one way (src/engine/wasm.ts), under the vers
   const root = decodeURIComponent(new URL('../../src', import.meta.url).pathname), all = readdirSync(root, { recursive: true }) as string[];
   for (const f of all.filter((x) => x.endsWith('.wasm') && !x.includes('target/') && !OLDER.includes(basename(x)))) {
     const made = createHash('sha256').update(readFileSync(join(root, f))).digest('hex').slice(0, 12), name = basename(f);
-    const said = all.filter((x) => x.endsWith('.ts') && dirname(x) === dirname(f)).flatMap((x) => [...readFileSync(join(root, x), 'utf8').matchAll(/new URL\('\.\/([\w-]+\.wasm)', import\.meta\.url\), '([0-9a-f]{12})'\)/g)]).filter((m) => m[1] === name).map((m) => m[2]);
+    const said = all.filter((x) => x.endsWith('.ts') && dirname(x) === dirname(f)).flatMap((x) => [...readFileSync(join(root, x), 'utf8').matchAll(/new URL\('\.\/([\w-]+\.wasm)', import\.meta\.url\), '([0-9a-f]{12})'[,)]/g)]).filter((m) => m[1] === name).map((m) => m[2]);
     expect(said, `${f}: declare it once with wasmCore, and write its version ${made}`).toEqual([made]);
   }
 });

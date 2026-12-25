@@ -4,6 +4,7 @@
  */
 import { GROUND } from '../../../ground/core';
 import { broadAt, deepAt, fullAt, makerHere, reachOf, type Maker } from '../../../ground/makers';
+import type { AlienView } from '../../../alien/places';
 import { inFrame, standing } from '../../../engine/stand';
 import type { V3 } from '../light';
 import { mix, smooth } from './noise';
@@ -13,7 +14,7 @@ import { wideOf, type Strewn } from './strewn';
 export { PAINTED, PAINT_UM };
 
 /** `at`: its middle, on the ground's cube (face, u, v); `heading`: radians its axes are turned (engine/stand.ts). */
-export interface PlacedLand { maker: Maker; at: [face: number, u: number, v: number]; heading: number }
+export interface PlacedLand { maker: Maker; at: [face: number, u: number, v: number]; heading: number; /** An old alien world's place (src/alien): which of its pictures its things are set out for. */ alien?: AlienView }
 /** Pages with wider texels show too little of a place to be painted, m. */
 export const WIDEST_PAINT_M = 400;
 /** Where a place lies: its middle, and its axes on the ground's. */

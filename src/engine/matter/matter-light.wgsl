@@ -9,6 +9,11 @@ struct Skin {
   through: vec3f,            // let through by a thin thing, all ways on its far side
 }
 
+// What a maker of whole scenes gives outright (src/craft/laid/dress.wgsl), in the bands; nothing for all others. Shares let through, and light given off, as radiance.
+var<private> maker_through: vec3f;
+var<private> maker_glow: vec3f;
+var<private> maker_mirror: vec3f;   // mirrored straight on: then it is all metal, or a film as thin
+
 const WATER_INDEX = 1.33;
 const LEAST_ROUGH = 0.02;
 
@@ -62,6 +67,9 @@ fn matter_skin(m: Matter) -> Skin {
     metal *= bare;
     front = mix(mirror_front(f.index), front, bare);
   }
+  through += maker_through;
+  if (any(maker_mirror > vec3f(0.0))) { mirror = maker_mirror; metal = 1.0; front = 0.0; }
+  warm = max(warm - maker_through, vec3f(0.0));
   let clear = 1.0 - metal;
   // Light sent back into water is partly turned round at its surface and meets the ground again.
   let wet = clamp(m.wet, 0.0, 1.0);
@@ -80,10 +88,47 @@ fn mirror_metal(s: Skin, cosine: f32) -> vec3f { return s.mirror + (1.0 - s.clea
 // Share of light that gets through the clear front.
 fn past_front(s: Skin, cosine: f32) -> f32 { return 1.0 - mirror_glass(s, cosine) / max(s.clear, 1e-3); }
 
+// Slopes that send `to` into `out`, times those not hidden, times l.
+fn glint(s: Skin, to: vec3f, width: f32, out: vec3f, l: f32, v: f32) -> f32 {
+  let a = min(s.rough + 0.5 * width, 1.0);
+  let a2 = a * a;
+  let nh = clamp(dot(s.n, normalize(to + out)), 0.0, 1.0);
+  let d = nh * nh * (a2 - 1.0) + 1.0;
+  return a2 / (3.14159265 * d * d) * 0.5 / (l * sqrt(v * v * (1.0 - a2) + a2) + v * sqrt(l * l * (1.0 - a2) + a2)) * l;
+}
+// Off a strand of animal hair (living-draw, beast.rs): matte light from its pith, a white sheen along the cuticle, a second coloured one through the shaft; lobes along the strand after
+// Marschner and Yan in form, and the gleam of its round.
+fn strand_lobe(x: f32, w: f32) -> f32 { return exp(-x * x / (2.0 * w * w)) / (w * 2.5066); }
+fn tissue_strand(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
+  let t = tissue.strand;
+  let si = dot(t, to);
+  let so = dot(t, out);
+  let ci = sqrt(max(1.0 - si * si, 0.0));
+  let co = sqrt(max(1.0 - so * so, 0.0));
+  let h = si + so;
+  var turn = 0.0;
+  if (ci * co > 1e-3) { turn = clamp(dot(to - t * si, out - t * so) / (ci * co), -1.0, 1.0); }
+  let c = s.sent;
+  let back = max(-turn, 0.0);
+  let pith = c * (0.31830989 * ci * (0.62 + 0.38 * turn));
+  let sheen = 0.040 * strand_lobe(h - 0.10, 0.16) * ci * (0.5 + 0.5 * turn) * 0.5;
+  let shaft = c * sqrt(c) * (0.10 * strand_lobe(h + 0.14, 0.26) * ci * max(0.4 + 0.6 * turn, 0.0)) + c * (0.16 * strand_lobe(h, 0.30) * ci * back * back);
+  let l = dot(s.n, to);
+  let v = max(dot(s.n, out), 0.02);
+  return pith + sheen + shaft + select(0.0, mirror_glass(s, dot(normalize(to + out), out)) * glint(s, to, width, out, l, v), l > 0.0);
+}
+
 // Radiance sent to `out` for each unit of light on a face turned to the source. `to`: unit vector to it; `width`: its angular radius.
 fn matter_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
+  if (any(tissue.strand != vec3f(0.0))) { return tissue_strand(s, to, width, out); }
   let l = dot(s.n, to);
   let v = max(dot(s.n, out), 1e-3);
+  if (any(tissue.soft > vec3f(0.0)) && dot(tissue.plain, to) > 0.0) {
+    // What comes from inside leaves by slopes that each channel has smoothed for itself; what is mirrored keeps the bare ones.
+    let leaves = vec3f(dot(normalize(mix(s.n, tissue.plain, tissue.soft.x)), to), dot(normalize(mix(s.n, tissue.plain, tissue.soft.y)), to), dot(normalize(mix(s.n, tissue.plain, tissue.soft.z)), to));
+    let inside = s.sent * past_front(s, max(dot(tissue.plain, to), 1e-3)) * past_front(s, v) / 3.14159265 * max(leaves, vec3f(0.0));
+    return inside + select(0.0, mirror_glass(s, dot(normalize(to + out), out)) * glint(s, to, width, out, l, v), l > 0.0);
+  }
   // From behind only what a thin thing lets through, evenly to all sides.
   if (l <= 0.0) { return s.through * past_front(s, -l) * past_front(s, v) * -l / 3.14159265; }
   // A wide source blurs its mirror image as roughness does.

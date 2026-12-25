@@ -119,12 +119,14 @@ export const DEPTH = [32, 96] as const, LATER = [12, 32] as const, SKY = [6, 48]
 const TOP_SCALES = 8;
 /** Most bodies of mist at once, and rows of each. */
 export const MOST_MIST = 64, MIST_BODY = 6;
+/** Most small lamps of things at once: a place and width, a light in the bands (surface/lamps.ts). */
+export const MOST_LAMPS = 256;
 /** Struct AirData of body/air.wgsl. */
 export const AirRows = new Table('AIR', {
   head: ['body:u32', 'top', 'scale', 'low'], gas: ['r', 'g', 'b'], dust: ['r', 'g', 'b'], scatter: ['r', 'g', 'b'], taken: ['r', 'g', 'b'], ground: ['r', 'g', 'b'],
   phase: ANGLES, depth: DEPTH[0] * DEPTH[1], later: LATER[0] * LATER[1], sky: SKY[0] * SKY[1],
   // Falling water and cloud of things, written apart from the tables (body/mist.wgsl, src/engine/surface/mist.ts).
-  mist: ['count', 'seconds'], mists: MOST_MIST * MIST_BODY,
+  mist: ['count', 'seconds', 'lamps'], mists: MOST_MIST * MIST_BODY, lamps: 2 * MOST_LAMPS,
   // The light in the sea for an eye under it (living/water.ts); all 0 until one is.
   water: WATER_ROWS,
 } as const);

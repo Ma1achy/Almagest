@@ -6,7 +6,7 @@ import { kind, type Cell, type Item, type PieceGroup, type PlaceContext, type Qu
 import { tuftsIn } from '../../ground/core';
 import { ISLE_CELL, islesOver } from '../../engine/isles-over';
 import { hanging } from '../floating-isle/strands';
-import { isLiving } from '../../ground/makers';
+import { isLiving, isStony } from '../../ground/makers';
 import { HILL, HILL_HIGH } from '../../flora/herbs/hill';
 import { livingPlace } from '../../flora/sites/all';
 import { BANDS, type Sprout } from '../../flora/sites/floor';
@@ -140,7 +140,8 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
     const item = bed(q, id, { frame: cell.frame, offset: [...made!.origin], turn: made!.turn }, blocks, to, from, late);
     if (item) yield item;
   }
-  if (!isLiving(maker)) { const all = [...tufts(maker, made.box, thin, ctx.settings.amount)]; for (const [q, id] of HILL.entries()) yield* put(q, id, all.filter(t => t.shade === q)); return; }
+  if (isStony(maker)) { const all = [...tufts(maker, made.box, thin, ctx.settings.amount)]; for (const [q, id] of HILL.entries()) yield* put(q, id, all.filter(t => t.shade === q)); return; }
+  if (!isLiving(maker)) return;
   const place = livingPlace(maker), late = place.autumn > 0.2;
   for (const [q, id] of place.herbs.entries()) yield* put(q, id as PlantId, place.plants(q, band, ...made.box, ctx.settings.amount), late);
   // What sits on trees, logs and in the mud lies in bunches of neighbours, however high up.

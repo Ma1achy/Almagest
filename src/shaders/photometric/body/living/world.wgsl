@@ -174,6 +174,7 @@ fn falls(b: Ball, up: vec3f, h: f32, edge: vec4f, n: vec3f) -> Fall {
     o.beams[k] *= view_share(1e3 * (p + b.dir * b.dist), n, k);
     if (air.mist.x > 0.0 && air.body == b.id && any(o.beams[k] > vec3f(0.0))) { o.beams[k] *= exp(-0.45 * mist_depth(1e3 * (p + b.dir * b.dist), l.dir, 3u)); }
   }
+  if (air.mist.z > 0.0 && air.body == b.id) { o.sky += lamps_on(1e3 * (p + b.dir * b.dist), n); }
   // The warmth of air and cloud comes down as well.
   let own = tab_at(0, high_x(h + 0.4)) * 2.0;
   o.sky += PI_L * (1.0 - exp(-own)) * exp(tab_at(1, high_x(h + 0.7)));

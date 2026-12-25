@@ -22,7 +22,7 @@ interface Part extends Seen { first: number; count: number; mesh: number }
 
 export const cornersOf = (x: Draw): number => each(x) * x.count;
 /** Corners of one piece. */
-export const each = (x: Pick<Draw, 'made' | 'corners'>): number => x.made ? x.corners ? Math.min(x.corners, x.made.index) : x.made.index : x.corners;
+export const each = (x: Pick<Draw, 'made' | 'corners'>): number => x.made ? x.made.corners || (x.corners ? Math.min(x.corners, x.made.index) : x.made.index) : x.corners;
 /** What the shader is told of a draw apart from its pieces: draws alike in this share one entry. */
 export const levelKey = (x: Draw): string => `${x.level} ${x.mesh} ${x.made?.wordsAt ?? 0}`;
 const meshOf = (l: Level<any>, mesh: number): LevelMesh => mesh ? l.more![mesh - 1]! : l;

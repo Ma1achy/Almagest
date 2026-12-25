@@ -7,7 +7,7 @@
  * - The address stands in the file that asks, in this form, or the build does not find the .wasm.
  * - Its Rust lies beside it, with Cargo.toml and Cargo.lock. Build: RUSTFLAGS="--remap-path-prefix $HOME=/build" cargo build --release --target wasm32-unknown-unknown,
  *   and no env!("CARGO_MANIFEST_DIR") in what is built: the flag does not reach that.
- * - It takes no imports and is asked in a job, in a worker. The page itself asks only what is small, and after `here` has said yes.
+ * - It takes no imports, or plain functions of numbers given as `imports`, and is asked in a job, in a worker. The page itself asks only what is small, and after `here` has said yes.
  */
 export interface Exports { memory: WebAssembly.Memory }
 export interface WasmCore<E extends Exports> {
@@ -24,8 +24,10 @@ export interface WasmCore<E extends Exports> {
 /** A page may not stand still for a file, a worker may. */
 const waits = () => typeof document !== 'undefined';
 
-export function wasmCore<E extends Exports>(name: string, url: () => URL, version: string): WasmCore<E> {
-  let core: E | undefined, code: ArrayBuffer | undefined, coming: Promise<void> | undefined;
+/** A file that a maker needs: sent for when it is first needed, held once. */
+export interface HeldFile { /** Throws on the page until it is here. */ bytes(): ArrayBuffer; here(onHere?: () => void): boolean; soon(): Promise<void> }
+export function heldFile(name: string, url: () => URL): HeldFile {
+  let code: ArrayBuffer | undefined, coming: Promise<void> | undefined;
   const lost = (why: number) => new Error(`The maker "${name}" did not come: ${why}`);
   const bytes = (): ArrayBuffer => {
     if (code) return code;
@@ -44,10 +46,15 @@ export function wasmCore<E extends Exports>(name: string, url: () => URL, versio
     coming.then(onHere, (e: unknown) => console.error(e));
     return false;
   };
-  return { version, here, soon: async () => { if (!here()) await coming; }, drop: () => { core = undefined; },
+  return { bytes, here, soon: async () => { if (!here()) await coming; } };
+}
+export function wasmCore<E extends Exports>(name: string, url: () => URL, version: string, imports: WebAssembly.Imports = {}): WasmCore<E> {
+  let core: E | undefined;
+  const { bytes, here, soon } = heldFile(name, url);
+  return { version, here, soon, drop: () => { core = undefined; },
     ask: f => {
       // If it breaks on a question its memory is not to be trusted: the next one starts a new one.
-      const c = core ?? new WebAssembly.Instance(new WebAssembly.Module(bytes()), {}).exports as unknown as E; core = undefined;
+      const c = core ?? new WebAssembly.Instance(new WebAssembly.Module(bytes()), imports).exports as unknown as E; core = undefined;
       const made = f(c); core = c;
       return made;
     } };

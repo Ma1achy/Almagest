@@ -7,11 +7,11 @@ struct Eye {
 }
 @group(0) @binding(0) var<uniform> eye: Eye;
 @group(0) @binding(1) var<storage, read> pool: array<u32>;
-@group(1) @binding(0) var<uniform> drawn: vec4u;   // level, first word of what its job made, mesh
+@group(1) @binding(0) var<uniform> drawn: vec4u;   // level, first word of what its job made, mesh, its own row in the list of levels
 
 struct Corner {
   @builtin(position) at: vec4f,
-  @location(0) @interpolate(flat) id: vec3u,        // the item's place among the heads, from 1; its part; level and mesh
+  @location(0) @interpolate(flat) id: vec3u,        // the item's place among the heads, from 1; its part; row in the list of levels
   @location(1) @interpolate(perspective, centroid) n: vec3f,
   @location(2) @interpolate(perspective, centroid) uv: vec2f,
   @location(3) @interpolate(perspective, centroid) edge: f32,
@@ -31,7 +31,7 @@ struct Seen { @location(0) what: vec4u, @location(1) form: vec4u }
   var o: Corner;
   // Reversed depth without a far plane; the picture's y runs down.
   o.at = vec4f(2.0 * eye.focal * p.x / eye.size.x, (2.0 * eye.top + eye.height - eye.size.y) / eye.height * -p.z - 2.0 * eye.focal * p.y / eye.height, eye.near, -p.z);
-  o.id = vec3u(head / HEAD_WORDS + 1u, c.part, drawn.x | (drawn.z << 8u));
+  o.id = vec3u(head / HEAD_WORDS + 1u, c.part, drawn.w);
   o.n = c.n;
   o.uv = c.uv;
   o.edge = c.edge;

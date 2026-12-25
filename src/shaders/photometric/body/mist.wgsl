@@ -42,12 +42,21 @@ fn mist_fbm(p0: vec3f, n: u32) -> f32 {
 // Light lost for each metre in a puff. q: from its middle on its own axes, m.
 fn mist_puff(m: MistBody, q: vec3f, fine: u32) -> f32 {
   var r = q / m.half;
-  if (r.z < 0.0) { r.z *= 1.9; }   // flatter below
+  if (r.z < 0.0) { r.z *= 1.0 + m.wind.x; }   // flatter below
   let e = 1.0 - dot(r, r);
   if (e <= 0.0) { return 0.0; }
   let s = q / m.size + vec3f(m.seed * 7.3, m.seed * 3.1, m.seed);
   let n = 1.5 * mist_fbm(s, fine) - 0.25 * abs(mist_fbm(s * 2.7 + vec3f(5.0, 1.0, 2.0), max(fine, 2u) - 1u));
   return m.loss * smoothstep(0.0, 0.75, e * 0.85 + n - 0.42) * smoothstep(0.0, 0.55, e);
+}
+// Fog that lies level (more.rs `loss`, kind 2): thick below, torn above.
+fn mist_layer(m: MistBody, p: vec3f, fine: u32) -> f32 {
+  let q = p / m.half;
+  let e = 1.0 - q.x * q.x - q.y * q.y;
+  if (abs(q.z) > 1.0 || e <= 0.0) { return 0.0; }
+  let n = mist_fbm(vec3f(p.xy, p.z * 1.9) / m.size + vec3f(m.seed * 7.3, m.seed * 3.1, m.seed), fine);
+  let top = 0.55 + 0.9 * n;
+  return m.loss * smoothstep(0.0, 0.3, e) * (1.0 - smoothstep(top - 0.55, top, q.z)) * (0.55 + 0.9 * clamp(0.5 + n, 0.0, 1.0)) * smoothstep(-1.0, -0.8, q.z);
 }
 // Falling water, followed by the moment it left the lip: a sheet, then clots, then drops that air holds up. Loss is 3 times the share of water over the drops' width.
 // q: from the lip; x its way out, y along it, z up. The sheet parts near 6 q^0.32 m (Horeni).
@@ -96,12 +105,12 @@ fn mist_fall(m: MistBody, q: vec3f, fine: u32) -> f32 {
   let drop = 0.009 * (1.0 - mist) * (1.0 - mist) + 0.0011;
   return e * min(3.0 * water / drop, 14.0) * ((1.0 - mist) * clot * (1.0 + 0.8 * open) + mist * lace * lace);
 }
-fn mist_loss(m: MistBody, q: vec3f, fine: u32) -> f32 { if (m.sort == 1u) { return mist_fall(m, q, fine); } return mist_puff(m, q, fine); }
+fn mist_loss(m: MistBody, q: vec3f, fine: u32) -> f32 { if (m.sort == 1u) { return mist_fall(m, q, fine); } if (m.sort == 2u) { return mist_layer(m, q, fine); } if (m.sort == 3u) { return m.loss; } return mist_puff(m, q, fine); }
 // From and to where a ray is in the body, m. o: the eye from its origin, on its axes.
 fn mist_span(m: MistBody, o: vec3f, d: vec3f) -> vec2f {
-  if (m.sort == 1u) {
-    let low = vec3f(-m.half.y, -m.half.y, -m.half.z);
-    let high = vec3f(m.half.y, m.half.y, 0.5);
+  if (m.sort == 1u || m.sort == 2u) {
+    let low = select(-m.half, vec3f(-m.half.y, -m.half.y, -m.half.z), m.sort == 1u);
+    let high = select(m.half, vec3f(m.half.y, m.half.y, 0.5), m.sort == 1u);
     let i = 1.0 / select(d, vec3f(1e-9), abs(d) < vec3f(1e-9));
     let a = (low - o) * i;
     let b = (high - o) * i;
@@ -178,7 +187,8 @@ fn mist_walk(b: Ball, m: MistBody, eye: vec3f, d: vec3f, from_: f32, to: f32, ow
   let steps = select(MIST_PUFF_STEPS, MIST_FALL_STEPS, m.sort == 1u);
   let dt = (to - from_) / f32(steps);
   // Detail down to two pixels.
-  let lump = select(m.size, 0.55 + 0.025 * m.half.z, m.sort == 1u);
+  let even = m.sort == 3u;
+  let lump = select(select(m.size, 1.0, even), 0.55 + 0.025 * m.half.z, m.sort == 1u);
   let fine = u32(clamp(log2(lump / max(2.0 * (from_ + length(eye)) / view.focal, 1e-3)) + 2.0, 2.0, 5.0));
   var out = MistHit(vec3f(0.0), 1.0, 0.0);
   var seen = 0.0;
@@ -207,9 +217,15 @@ fn mist_walk(b: Ball, m: MistBody, eye: vec3f, d: vec3f, from_: f32, to: f32, ow
     let q = o + w * t;
     let loss = mist_loss(m, q, fine) * m.there;
     if (loss <= 0.0) { continue; }
-    var light = 0.5 * sky / 3.14159265 * (0.35 + 0.65 * exp(-0.3 * loss * lump));
+    var light = 0.5 * sky / 3.14159265 * select(0.35 + 0.65 * exp(-0.3 * loss * lump), 1.0, even);
     for (var k = 0u; k < suns; k++) {
       if (all(beams[k] <= vec3f(0.0))) { continue; }
+      if (even) {
+        // Three quarters thrown ahead, one all ways (living-ground/draw main.rs `beam`).
+        let g = m.size;
+        light += beams[k] * 0.0795775 * (0.75 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * turns[k], 1.5) + 0.25);
+        continue;
+      }
       // Depth toward the sun, three steps, each longer.
       var deep = 0.0;
       var gone = 0.0;
@@ -237,4 +253,20 @@ fn mist_met(o: Haze, before: f32, t: f32) -> Haze {
     h.sharp *= one.left;
   }
   return h;
+}
+
+// Small lamps of things: glowing plants, fireflies, windows (engine/surface/lamps.ts). Nothing stands in their way here.
+fn lamp_count() -> u32 { return u32(air.mist.z); }
+struct LampHere { way: vec3f, light: vec3f }
+fn lamp_at(i: u32, p: vec3f) -> LampHere {
+  let a = air.lamps[2u * i];
+  let q = a.xyz - p;
+  let far = dot(q, q);
+  return LampHere(q / sqrt(max(far, 1e-12)), air.lamps[2u * i + 1u].rgb / (far + a.w * a.w));
+}
+// Their light on a face, both on the view's axes. p: m from the eye.
+fn lamps_on(p: vec3f, n: vec3f) -> vec3f {
+  var sum = vec3f(0.0);
+  for (var i = 0u; i < lamp_count(); i++) { let l = lamp_at(i, p); sum += l.light * max(dot(n, l.way), 0.0); }
+  return sum;
 }
