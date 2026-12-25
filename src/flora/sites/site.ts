@@ -1,6 +1,6 @@
 /**
  * Made-up ground where things grow, by living-ground/sites.ts and terrain/forest.ts (cloud/plant-kinds), its numbers untouched: height, slope, warmth, wetness and soil at a
- * place, and where wood stands. Metres on the site's own axes, z up. tests/unit/kinds/meadow.test.ts holds it to what the old maker gave.
+ * place, and where wood stands. Metres on the site's own axes, z up. tests/unit/kinds/living-places.test.ts holds it to what the old maker gave.
  */
 import { hash4 } from '../../photometric/body/land/noise';
 import { type V3, noise, sat, smooth } from '../kit';
