@@ -5,12 +5,13 @@ import { computePipeline } from '../gpu/pipelines';
 import { retire } from '../gpu/retired';
 import traceWgsl from '../../shaders/photometric/body/trace.wgsl?raw';
 import airWgsl from '../../shaders/photometric/body/air.wgsl?raw';
+import mistWgsl from '../../shaders/photometric/body/mist.wgsl?raw';
 import landWgsl from '../../shaders/photometric/body/land.wgsl?raw';
 import lightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
 import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
 import { cameraFocalPx, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../core/camera';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
-import { AIR_FLOATS, airOver, airSteps, type AirParts } from './air';
+import { AIR_BYTES, AIR_FLOATS, airOver, airSteps, type AirParts } from './air';
 import { bodyFrame, lighting, starsFrom, type Bands, type BodyFrame } from './frame';
 import { heatSoon, LandStore, type LandOptions } from './land/store';
 import type { PageName } from './land/table';
@@ -31,7 +32,7 @@ import { ZodiacLayer } from './zodiac';
 export const ViewRows = new Table('VIEW', { size: ['width', 'height', 'focal', 'omega'], count: ['balls:u32', 'sources:u32'] } as const);
 
 export const bodyTraceCode = (parts: readonly TracePart[] = []) => withParts(resolveWgslModule('body/trace.wgsl', {
-  'body/trace.wgsl': traceWgsl, 'body/light.wgsl': lightWgsl, 'body/air.wgsl': airWgsl, 'body/land.wgsl': landWgsl, 'packed-light.wgsl': packedLightWgsl,
+  'body/trace.wgsl': traceWgsl, 'body/light.wgsl': lightWgsl, 'body/air.wgsl': airWgsl, 'body/mist.wgsl': mistWgsl, 'body/land.wgsl': landWgsl, 'packed-light.wgsl': packedLightWgsl,
 }), parts);
 const M_PER_PC = 3.0856775814913673e16, SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 /** Strips the picture is traced in, a pass each, so that no single one holds the graphics card for long. */
@@ -100,7 +101,7 @@ export class BodyPass {
     this.land = new LandStore(device, [], onLand);
     this.tables = new BodyTables(device);
     this.view = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.air = device.createBuffer({ label: 'air', size: AIR_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.air = device.createBuffer({ label: 'air', size: AIR_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.strips = Array.from({ length: STRIPS }, () => this.strip());
     this.front = device.createTexture({ label: 'layer front', size: [1, 1], format: 'rgba32float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
@@ -284,6 +285,9 @@ export class BodyPass {
     this.device.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
     return { tables: this.airNow, key, ground };
   }
+  /** Falling water and cloud of things, for the march of the air in this picture; null: none. After `write`, before `encode`. */
+  mist(rows: Float32Array<ArrayBuffer> | null): void { if (rows || this.misted) this.device.queue.writeBuffer(this.air, 4 * AIR_FLOATS, rows ?? new Float32Array(4)); this.misted = !!rows; }
+  private misted = false;
   private airNow = new Float32Array(4);
 
   /** The passes before a living planet's trace alone: for tools that let its clouds settle. */

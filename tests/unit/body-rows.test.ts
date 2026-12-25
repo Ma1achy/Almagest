@@ -41,7 +41,7 @@ it('spheres, suns and the picture', () => {
   lies(s.get('Source')!, SourceRows, { flux: 'flux', body: 'flux.ball', limb: 'limb', strips: 'limb.strips' });
   lies(s.get('View')!, ViewRows, { size: 'size', focal: 'size.focal', omega: 'size.omega', balls: 'count', sources: 'count.sources' });
 });
-it('air', () => lies(structs('air').get('AirData')!, AirRows, { body: 'head', top: 'head.top', scale: 'head.scale', low: 'head.low', gas: 'gas', dust: 'dust', scatter: 'scatter', taken: 'taken', ground: 'ground', phase: 'phase', depth: 'depth', later: 'later', sky: 'sky' }));
+it('air', () => lies(structs('air').get('AirData')!, AirRows, { body: 'head', top: 'head.top', scale: 'head.scale', low: 'head.low', gas: 'gas', dust: 'dust', scatter: 'scatter', taken: 'taken', ground: 'ground', phase: 'phase', depth: 'depth', later: 'later', sky: 'sky', mist: 'mist', mists: 'mists' }));
 it('rings and stars', () => {
   const r = structs('ring'), s = structs('star');
   lies(r.get('Ring')!, RingRows, { pole: 'plane', inner: 'plane.inner', outer: 'edge', ball: 'edge.ball', bright: 'bright', dark: 'dark', glow: 'glow' });

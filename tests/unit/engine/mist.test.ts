@@ -1,27 +1,30 @@
-// Mist over the picture (surface/mist.ts, mist.wgsl), its shader's own functions run by the wgsl_reflect interpreter.
+// Mist in the march of the air (surface/mist.ts, body/mist.wgsl), its shader's own functions run by the wgsl_reflect interpreter.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import mistWgsl from '../../../src/engine/surface/mist.wgsl?raw';
-import { MIST_ROW, MOST_MIST, mistRowCode, mistRows, mistsOf, type Mist } from '../../../src/engine/surface/mist';
+import mistWgsl from '../../../src/shaders/photometric/body/mist.wgsl?raw';
+import { bodyTraceCode } from '../../../src/photometric/body/pass';
+import { livingPart } from '../../../src/photometric/body/living/compose';
+import { MIST_FLOATS, MOST_MIST, mistRows, mistsOf, type Mist } from '../../../src/engine/surface/mist';
 import type { Seen } from '../../../src/engine/items';
 import { HOLM, isles } from '../../../src/ground/isles/isles';
 import { fallsOf, puffsOf } from '../../../src/ground/isles/growth';
 
 const thing = (mists: readonly Mist[], at = [0, 0, -500], key = 'a') => ({ at, axes: [[1, 0, 0], [0, 0, 1], [0, -1, 0]], entry: { key, kind: { mist: () => mists }, item: { data: null } } }) as unknown as Seen;
-const functions = mistWgsl.slice(mistWgsl.indexOf('const MIST_FALL_STEPS'), mistWgsl.indexOf('struct Walked'));
-/** Loss at points of the body's own axes. */
-function loss(m: Mist, points: number[][]): number[] {
-  const list = mistsOf([thing([m])]), rows = mistRows(list, () => 0, () => 1), out = new Float32Array(points.length), at = new Float32Array(points.flatMap(p => [...p, 0]));
-  new WgslExec(new WgslParser().parse(`struct MistNow { count: u32, top: u32, rows: u32, seconds: f32 }
-@group(0) @binding(0) var<storage, read> pool: array<u32>;
+const HAZE = 'struct Haze { light: vec3f, soft: vec3f, sharp: vec3f }', forms = mistWgsl.slice(mistWgsl.indexOf('const MIST_FALL_STEPS'), mistWgsl.indexOf('// Depth of all mist')), met = mistWgsl.slice(mistWgsl.indexOf('fn mist_met('));
+function run(m: Mist | null, points: number[][], main: string): Float32Array {
+  const rows = mistRows(m ? mistsOf([thing([m])]) : [], () => 1, 100), out = new Float32Array(points.length * 4), at = new Float32Array(points.flatMap(p => [...p, 0].slice(0, 4)));
+  new WgslExec(new WgslParser().parse(`struct AirData { mist: vec4f, mists: array<vec4f, ${MOST_MIST * 6}> }
+${HAZE}
+@group(0) @binding(0) var<storage, read> air: AirData;
 @group(0) @binding(1) var<storage, read> at: array<vec4f>;
-@group(0) @binding(2) var<storage, read_write> out: array<f32>;
-@group(0) @binding(3) var<uniform> mist_now: MistNow;
-${mistRowCode()}
-${functions}
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { out[id.x] = mist_loss(mist_read(0u), at[id.x].xyz, 4u); }`)).dispatchWorkgroups('main', [points.length, 1, 1], { 0: { 0: rows, 1: at, 2: out, 3: new Float32Array([0, 0, 0, 100]) } });
-  return [...out];
+@group(0) @binding(2) var<storage, read_write> out: array<vec4f>;
+${forms}
+${met}
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { ${main} }`)).dispatchWorkgroups('main', [points.length, 1, 1], { 0: { 0: rows, 1: at, 2: out } });
+  return out;
 }
+/** Loss at points of the body's own axes. */
+const loss = (m: Mist, points: number[][]): number[] => { const o = run(m, points, 'out[id.x] = vec4f(mist_loss(mist_body(0u), at[id.x].xyz, 4u));'); return points.map((_, i) => o[4 * i]!); };
 const big = isles(HOLM, -6000, -6000, 6000, 6000, 12)[0]!, falls = fallsOf(HOLM, big, [2, 1]), puffs = puffsOf(big, 9, [2, 1]);
 
 it('a large piece has five falls from its rim and cloud round it, a splinter neither', () => {
@@ -50,5 +53,18 @@ it('a puff has body in its middle and none at its skin', () => {
 it('keeps the largest, near first, and fades the last of a full list', () => {
   const many = Array.from({ length: 90 }, (_, i) => thing([puffs[0]!], [0, 0, -3000 * 1.02 ** i], `k${i}`)), list = mistsOf(many);
   expect(list.length).toBe(MOST_MIST); for (let i = 1; i < list.length; i++) expect(Math.hypot(...list[i]!.mid)).toBeGreaterThanOrEqual(Math.hypot(...list[i - 1]!.mid));
-  expect(list[0]!.held).toBe(1); expect(list[MOST_MIST - 1]!.held).toBeLessThan(0.1); expect(mistRows(list, () => 0, () => 1).length).toBe(MOST_MIST * MIST_ROW.words); expect(mistsOf([])).toEqual([]);
+  expect(list[0]!.held).toBe(1); expect(list[MOST_MIST - 1]!.held).toBeLessThan(0.1); expect(mistRows(list, () => 1, 0).length).toBe(MIST_FLOATS); expect(mistsOf([])).toEqual([]);
+});
+it('the march takes a body in once, where it comes to it, and not when a cloud or a rock stands before it', () => {
+  // One body at 3 km that lets half through; marches of ten steps that end at 2 and at 5 km.
+  const o = run(null, [[2], [5]].map(e => [e[0]!, 0, 0]), `mist_hits = 1u; mist_list[0] = MistHit(vec3f(0.25), 0.5, 3.0);
+    var h = Haze(vec3f(1.0), vec3f(0.8), vec3f(0.8)); var t = 0.0; for (var i = 1u; i <= 10u; i++) { let n = at[id.x].x * f32(i) / 10.0; h = mist_met(h, t, n); t = n; } out[id.x] = vec4f(h.light.x, h.soft.x, h.sharp.x, 0.0);`);
+  [1, 0.8, 0.8].forEach((x, i) => expect(o[i]).toBeCloseTo(x, 6)); [1 + 0.8 * 0.25, 0.4, 0.4].forEach((x, i) => expect(o[4 + i]).toBeCloseTo(x, 6));
+});
+it('a world without mist pays comparisons only: every use of the list stands behind one', () => {
+  const t = bodyTraceCode([livingPart]), uses = [...t.matchAll(/\b(mist_depth|mist_met|mist_walk|mist_body)\(/g)].map(m => t.slice(t.lastIndexOf('\n', m.index) + 1, t.indexOf('\n', m.index)).trim()).filter(l => !l.startsWith('fn '));
+  for (const l of uses.filter(x => /mist_depth|mist_met/.test(x))) expect(l).toMatch(/if \((air\.mist\.x > 0\.0|mist_hits > 0u)/);
+  for (const f of ['mist_gather', 'life_mist']) expect(new RegExp(`fn ${f}\\([^{]*\\{\\s*mist_hits = 0u;\\s*if \\(air\\.mist\\.x < 1\\.0[^\\n]*return; \\}`).test(t), f).toBe(true);
+  // The mirror in water and the sky of the picture both ask for theirs.
+  expect(t.match(/life_mist\(b, eye/g)!.length).toBe(2);
 });

@@ -1,19 +1,19 @@
 /**
  * Mist: bodies of drops that light goes into and comes back out of, thinner than a thing and thicker than the air: falling water, and cloud that hangs about one thing.
- * A kind says where its own are (`Kind.mist`); one pass lays them over the joined picture (mist.wgsl), each before or behind what stands there by its distance.
+ * A kind says where its own are (`Kind.mist`); the march of the air takes them in (photometric/body/mist.wgsl), for the ground, the sky, the water's mirror and things alike.
  */
+import { AIR_BYTES, AIR_FLOATS, MOST_MIST } from '../../photometric/body/air';
 import type { V3 } from '../matter/types';
 import type { Seen } from '../items';
-import { RowLayout } from '../rows';
 
 /** On the thing's own axes, z up, m. `fall`: water that leaves a lip at `at`. `puff`: a cloud round `at`. */
 export type Mist =
   | { is: 'fall'; at: V3; /** Way out, level. */ out: V3; /** Half the width of the lip; how far it falls. */ half: number; high: number; /** m2/s for each metre of lip; speed at the lip, m/s; pull, m/s2. */ flow: number; speed: number; pull: number; /** m/s */ wind: readonly [number, number]; seed: number }
   | { is: 'puff'; at: V3; half: V3; /** Light lost for each metre at its thickest. */ loss: number; /** Width of its lumps, m. */ lumps: number; seed: number };
 
-export const MIST_ROW = new RowLayout({ fixed: { at: 'vec3f', sort: 'u32', half: 'vec3f', loss: 'f32', x: 'vec3f', size: 'f32', y: 'vec3f', seed: 'f32', z: 'vec3f', body: 'u32', wind: 'vec2f', pull: 'f32', there: 'f32', reach: 'f32' } });
-export const MOST_MIST = 64;
-export const mistRowCode = (): string => `const MIST_WORDS = ${MIST_ROW.words}u;\n${MIST_ROW.wgsl('mist', 'MistRow')}`;
+export { MOST_MIST };
+/** Behind the air's tables (body/mist.wgsl): the count and the clock, then six rows of four for each. */
+export const MIST_FLOATS = AIR_BYTES / 4 - AIR_FLOATS;
 
 /** How far a fall drifts and spreads to each side by its foot, m (mist.wgsl `mist_fall`; alien-lands more.rs `span`). */
 const spread = (m: Extract<Mist, { is: 'fall' }>) => 1.4 * m.half + 0.16 * m.high + Math.hypot(...m.wind) * 0.55 * 60 + 2;
@@ -32,15 +32,17 @@ export function mistsOf(all: Iterable<Seen>, most = MOST_MIST): MistSeen[] {
 const turned = (s: Seen, v: V3): V3 => [0, 1, 2].map(k => v[0] * s.axes[0][k]! + v[1] * s.axes[1][k]! + v[2] * s.axes[2][k]!) as unknown as V3;
 const on = (s: Seen, v: V3): V3 => turned(s, v).map((x, k) => x + s.at[k]!) as unknown as V3;
 
-export function mistRows(list: readonly MistSeen[], bodyOf: (s: Seen) => number, there: (s: Seen) => number): Uint32Array<ArrayBuffer> {
-  const words = new Uint32Array(MOST_MIST * MIST_ROW.words);
+/** `seconds`: of the clock, within the hour. */
+export function mistRows(list: readonly MistSeen[], there: (s: Seen) => number, seconds: number): Float32Array<ArrayBuffer> {
+  const f = new Float32Array(MIST_FLOATS);
+  f.set([list.length, seconds]);
   list.forEach(({ seen, mist: m, reach, held }, i) => {
     const fall = m.is === 'fall', x: V3 = fall ? m.out : [1, 0, 0], y: V3 = [-x[1], x[0], 0];
     // A fall counts from its lip, its wind on its own way out and across.
-    MIST_ROW.write({
-      at: on(seen, m.at), sort: fall ? 1 : 0, half: fall ? [m.half, spread(m), m.high] : m.half, loss: fall ? m.flow : m.loss, size: fall ? m.speed : m.lumps, seed: m.seed, x: turned(seen, x), y: turned(seen, y), z: turned(seen, [0, 0, 1]),
-      body: bodyOf(seen), wind: fall ? [m.wind[0] * x[0] + m.wind[1] * x[1], m.wind[0] * y[0] + m.wind[1] * y[1]] : [0, 0], pull: fall ? m.pull : 1, there: there(seen) * held, reach,
-    }, words, i * MIST_ROW.words, () => 0);
+    f.set([
+      ...on(seen, m.at), fall ? 1 : 0, ...(fall ? [m.half, spread(m), m.high] : m.half), fall ? m.flow : m.loss, ...turned(seen, x), fall ? m.speed : m.lumps, ...turned(seen, y), m.seed, ...turned(seen, [0, 0, 1]), reach,
+      ...(fall ? [m.wind[0] * x[0] + m.wind[1] * x[1], m.wind[0] * y[0] + m.wind[1] * y[1]] : [0, 0]), fall ? m.pull : 1, there(seen) * held,
+    ], 4 + 24 * i);
   });
-  return words;
+  return f;
 }

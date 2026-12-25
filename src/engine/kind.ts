@@ -130,7 +130,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   point?(r: R): PointForm;
   /** The body that stands for it where only a ray meets it: in the mirror of water, outside the picture. Upright; `point` when left out. Without either no such ray meets it. */
   mean?(r: R): PointForm;
-  /** Falling water, and cloud that belongs to the thing (surface/mist.ts): laid over the picture after all things. */
+  /** Falling water, and cloud that belongs to the thing (surface/mist.ts): taken in by the march of the air. */
   mist?(r: R): readonly Mist[];
   /** Families of matter that its materials belong to (engine/matter/families), besides `plain`: only these are in its shaders. */
   matter?: readonly string[];

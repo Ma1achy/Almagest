@@ -96,6 +96,7 @@ fn life_air(b: Ball, eye: vec3f, d: vec3f, start: f32, end: f32, steps: u32) -> 
     if (dt <= 0.0) { continue; }
     let p = side + d * (along + 0.5 * (t + before));
     let asked = side + d * (along + mix(before, t, air_own));
+    let last = before;
     before = t;
     let r = length(p);
     let h = r - b.radius;
@@ -112,7 +113,10 @@ fn life_air(b: Ball, eye: vec3f, d: vec3f, start: f32, end: f32, steps: u32) -> 
       let l = light_at(BodyPoint(b.id, n, edge, h), k);
       let mu = dot(d, l.dir);
       var lit = shade_pass(select(p, asked, close), l.dir, k);
-      if (close && k == 0u && lit > 0.003) { lit *= land_clear(b, asked, l.dir); }
+      if (close && k == 0u && lit > 0.003) {
+        lit *= land_clear(b, asked, l.dir);
+        if (air.mist.x > 0.0 && lit > 0.003) { lit *= exp(-0.45 * mist_depth((asked + b.dir * b.dist) * 1000.0, l.dir, 2u)); }
+      }
       source += l.light * lit * air_beam(h, dot(n, l.dir), b.radius) * (g * 0.0596831 * (1.0 + mu * mu) + m * air.scatter.rgb * air_phase(mu));
       source += l.whole * air_later(h, up) * (g + m * (air.scatter.rgb + air.taken.rgb - air.dust.rgb));
     }
@@ -121,8 +125,20 @@ fn life_air(b: Ball, eye: vec3f, d: vec3f, start: f32, end: f32, steps: u32) -> 
     o.light += o.soft * source * select((1.0 - left) / max(soft, vec3f(1e-12)), vec3f(dt), soft * dt < vec3f(1e-4));
     o.soft *= left;
     o.sharp *= exp(-(g + m * air.dust.rgb + own) * dt);
+    if (mist_hits > 0u) { o = mist_met(o, last, t); }
   }
   return o;
+}
+// The mist on a ray, under the clouds that hang over it.
+fn life_mist(b: Ball, eye: vec3f, d: vec3f, end: f32) {
+  mist_hits = 0u;
+  if (air.mist.x < 1.0) { return; }
+  // The nearest body tells for all: they hang together.
+  let at = mist_mid(mist_body(0u)) / 1000.0 - b.dir * b.dist;
+  let up = normalize(at);
+  var dim = vec4f(1.0);
+  for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { dim[k] = shade_pass(at, sun_way(BodyPoint(b.id, up, 0.0, length(at) - b.radius), k), k); }
+  mist_gather(b, eye, d, end, air_own, dim);
 }
 // What the gases above a height leave of the light that comes down at this cosine: a few steps, for sunlight at the ground.
 fn life_down(h: f32, mu: f32) -> vec3f {
@@ -156,6 +172,7 @@ fn falls(b: Ball, up: vec3f, h: f32, edge: vec4f, n: vec3f) -> Fall {
     } else { o.beams[k] = l.light; }
     // Things in the way darken the direct light alone; the sky's is added after, and elsewhere.
     o.beams[k] *= view_share(1e3 * (p + b.dir * b.dist), n, k);
+    if (air.mist.x > 0.0 && air.body == b.id && any(o.beams[k] > vec3f(0.0))) { o.beams[k] *= exp(-0.45 * mist_depth(1e3 * (p + b.dir * b.dist), l.dir, 3u)); }
   }
   // The warmth of air and cloud comes down as well.
   let own = tab_at(0, high_x(h + 0.4)) * 2.0;
@@ -193,6 +210,7 @@ fn water_light(b: Ball, up: vec3f, n: vec3f, d: vec3f, f: Fall, h: f32, deep: f3
   let ru = dot(r, up);
   if (ru < 0.02) { r = normalize(r + up * (0.04 - ru)); }
   let eye = up * (b.radius + h);
+  life_mist(b, eye, r, 1e30);
   let sky = life_air(b, eye, r, 0.0, 1e30, 10u);
   let cloud = cloud_mirror(b, eye, r, sd, f);
   var o = fr * sky.light;
@@ -455,7 +473,8 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
     if (sea && c > 0.0 && (first == 0u || land.cover < 1.0)) { parts[first] = vec4f(life_sea(b, normalize(eye + d * sea_far), d, sea_far, pixel), c); fars[first] = sea_far; wets[first] = mirrored; }
     if (b.land < 0.5 && !sea && c > 0.0) { parts[0] = vec4f(leaving(b, normalize(eye + d * sea_far), 1.0), c); fars[0] = sea_far; }
   }
-  // Air and cloud before each part, and past the ball.
+  // Air and cloud before each part, and past the ball; the mist up to what fills most of the pixel.
+  life_mist(b, eye, d, select(select(1e30, fars[1], parts[1].a > 0.5), fars[0], parts[0].a > 0.5));
   var shut = 1.0;
   var through = vec3f(0.0);
   mirrored = StillWater();
