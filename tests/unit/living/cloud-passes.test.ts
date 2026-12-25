@@ -1,5 +1,5 @@
 import { beforeAll, expect, it } from 'vitest';
-import { cloudAir, cloudSources, COSTS } from '../../../src/photometric/body/living/clouds';
+import { cloudAir, cloudSources, COSTS, LivingClouds } from '../../../src/photometric/body/living/clouds';
 import { AIR_FLOATS } from '../../../src/photometric/body/air';
 import { Planet } from '../../../src/photometric/planet/planet';
 import type { PageData } from '../../../src/photometric/planet/data';
@@ -25,4 +25,15 @@ it('far cloud is stepped as finely as the page there: with the coarsest page\'s 
   const march = cloudSources()['cloud-march'], step = /let far_tx = ([^;]*);/.exec(march)![1]!;
   expect(step).toContain('column_at(p0, za).tx'); expect(step).not.toContain('P.pages');
   expect(march).toContain('clamp(ceil(run / far_tx), 1.0, f32(n2))');
+});
+
+it('calls for another picture when its pages come after the map has changed: they are of no use, and the new ones are asked for in a picture', async () => {
+  let calls = 0, asked = 0; const done: (() => void)[] = [];
+  const store = { ask: () => { asked++; return new Promise(r => { done.push(() => r({ pages: [] })); }); } };
+  const clouds = new LivingClouds(device(), store as never, () => { calls++; });
+  const p = { gravity: 9.81, clouds: 'cheap' } as never, view = { at: [1, 0, 0], altKm: .012, right: [0, 1, 0], up: [1, 0, 0], fwd: [0, 0, 1], focalPx: 500, width: 64, height: 40, sun: [1, 0, 0], hours: 1 } as never;
+  const draw = (globe: object) => clouds.update(p, globe as never, 6.4e6, view, () => new Float32Array(AIR_FLOATS), '', [.1, .1, .1]);
+  draw({}); draw({}); expect(asked).toBe(1);
+  calls = 0; done[0]!(); await new Promise(r => setTimeout(r));
+  expect(calls).toBeGreaterThan(0); expect(clouds.settling).toBe(true);
 });

@@ -158,7 +158,8 @@ export class LivingClouds {
     this.job = true;
     this.store.ask<{ pages: PageData[] }>({ planet: p, radiusM, pages: { ...place, cells: missing.map(({ step, page }) => ({ step, page })) } }).then(({ pages }) => {
       this.job = false;
-      if (globe !== this.globeOf) return;
+      // The map is another by now: the next picture asks for its pages, and nobody else would call for that picture.
+      if (globe !== this.globeOf) { this.again(); return; }
       missing.forEach((c, i) => this.cells.set(c.key, pages[i]!));
       // Shown even where the clock has run on in the meantime: a fast clock would else never see any.
       this.show(place, step, stride, R); this.again();
