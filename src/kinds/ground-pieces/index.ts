@@ -9,7 +9,7 @@ import { madeCell } from '../../engine/made-land';
 import { ballMesh, packNormal } from '../../engine/surface/ball';
 import { mat3ToQuat } from '../../core/camera';
 import { EACH, GROUND_MAKER, MAKERS, PIECE, SKIN, USED, VALLEY_MAKER, VARIANTS, aboutPlace, classM, piecesIn, skinOf, type Maker } from '../../ground/core';
-import { isLiving } from '../../ground/makers';
+import { isStony } from '../../ground/makers';
 import wgsl from './pieces.wgsl?raw';
 
 /** `size`: 0 to 3, of the bodies (ground/core.ts USED). `seenM`: how far from the eye pieces of this patch are drawn. */
@@ -69,7 +69,7 @@ export const groundPieces = kind({
     layers: CLASSES.map(l => ({ cellM: CELL * classM(l), reachM: SEEN * classM(l) })),
     *items(ctx, cell) {
       const l = CLASSES[cell.layer ?? 0]!, d = classM(l), made = ctx.body && madeCell(ctx.body, cell), maker = made?.place.maker;
-      if (!made || !maker || isLiving(maker)) return;
+      if (!made || !maker || !isStony(maker)) return;
       const w = piecesIn(maker, l, made.box), f = new Float32Array(w.buffer), blocks: Lump[][][] = USED.map(() => Array.from({ length: BLOCKS * BLOCKS }, () => []));
       for (let o = 0; o < w.length; o += PIECE) {
         const [x, y, z] = [f[o]!, f[o + 1]!, f[o + 2]!];

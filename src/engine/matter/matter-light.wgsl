@@ -9,6 +9,10 @@ struct Skin {
   through: vec3f,            // let through by a thin thing, all ways on its far side
 }
 
+// What a maker of whole scenes gives outright (src/craft/laid/dress.wgsl), in the bands; nothing for all others. Shares let through, and light given off, as radiance.
+var<private> maker_through: vec3f;
+var<private> maker_glow: vec3f;
+
 const WATER_INDEX = 1.33;
 const LEAST_ROUGH = 0.02;
 
@@ -62,6 +66,8 @@ fn matter_skin(m: Matter) -> Skin {
     metal *= bare;
     front = mix(mirror_front(f.index), front, bare);
   }
+  through += maker_through;
+  warm = max(warm - maker_through, vec3f(0.0));
   let clear = 1.0 - metal;
   // Light sent back into water is partly turned round at its surface and meets the ground again.
   let wet = clamp(m.wet, 0.0, 1.0);

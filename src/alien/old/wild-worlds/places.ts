@@ -134,3 +134,5 @@ PLACES.aloft = { world: 'aloft', cams: { wide: { at: [0, 0, 0], az: 0, el: 16, f
       gliders(sc, w, { eye, pix: c.pix, centre: ahead(6, 190, -12), n: 5, spread: 60, size: 9, t: 2 }); }
     return { land: L, site: S, view: { stops: -0.35, plate: `${import.meta.dirname}/out/plates/${shot}.plate`, pano: `${import.meta.dirname}/out/plates/${shot}.pano`, veil: '5200' } }; } };
 void net; void bags; void rockOf; void along; void mad; void wild;
+/** For the engine's pages: the pools of `salina`, without a scene. */
+export const salinaPools = (w: Wild, x: number, y: number, fp: number): { z: number; water: number } | null => LIMIT(x, y, w.seed) > 0.30 && fp < 1.2 ? pools(stairs(w), x, y, fp) : null;
