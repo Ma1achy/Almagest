@@ -36,6 +36,7 @@ import type { Sign } from './rows';
 import { ChangesPage } from './changes-page';
 import { MeasurePage } from './measure-page';
 import { LookPage } from './look-page';
+import { CameraPage } from './camera-page';
 import { makeSystem } from '../universe/systems/make';
 import { wet } from '../photometric/body/living/record';
 import { level } from '../photometric/body/living/globe';
@@ -258,7 +259,7 @@ export class Engine {
       const b = r && bodyOf(r, n.id);
       if (b?.fed) return [...out, 'Spin 0', say.value(b.fed.eddington * 1.257e31 * (b.mass / SUN_KG) / (.0572 * 299792458 ** 2) * 31557600 / SUN_KG) + ' suns a year'];
       if (n.gravity && n.albedo !== undefined) out.push(say.value(n.gravity / 9.80665) + ' g');
-      if (n.albedo === undefined && n.temperatureK) out.push(say.heat(n.temperatureK));
+      if (n.albedo === undefined && n.temperatureK) out.push(say.grouped(Math.round(n.temperatureK / 10) * 10) + ' K');
       if (!b || !r) return out;
       if (b.kind === 'star') { out.unshift(suns(b.mass)); if (b.day) out.push('Spin ' + say.duration(b.day)); }
       else {
@@ -889,6 +890,7 @@ export class Engine {
   /** Draws the map (chart.ts). */ readonly chart = chart;
   measurePage(m: Digicam) { return new MeasurePage(m); }
   lookPage(m: Digicam) { return new LookPage(m); }
+  cameraPage(m: Digicam) { return new CameraPage(m); }
   changesPage(m: Digicam) { return new ChangesPage(m); }
   universePage(m: Digicam, store?: Pick<Storage, 'getItem' | 'setItem'>) { this.shelf = new Universes(store); return new UniversePage(m); }
   /** Seed of the universe one is in. */

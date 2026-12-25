@@ -41,7 +41,7 @@ export function paint(d: Dots, m: Digicam): Laid {
     else { if (m.settings.marks && (e.trip || m.mode === 'fly' || m.mode === 'walk' || m.mode === 'orbit' && e.system) && !m.page) marks(d, m, e, f); if (m.corners && !m.page) corners(d, e); }
     if (m.measure) m.rule!.draw(d, e, f, laid);
     if (m.page?.id === 'body' || m.page?.id === 'edit' && e.record) m.changes!.draw(d, e);
-    if (m.awake && m.mode === 'camera' && !m.page && !m.measure && !e.mapped) finder(d, m, f, laid);
+    if (m.awake && m.mode === 'camera' && (!m.page || m.page.beside) && !m.measure && !e.mapped) m.camera!.draw(d, f, laid);
     if (m.awake && m.mode === 'light' && !m.page && !m.measure && !e.mapped) gauge(d, m, e, f, laid);
     if (m.awake && m.mode === 'time' && !m.page && !m.measure && !e.mapped && e.time().kind !== 'none') {
       const t = e.time(), w = measure(t.text); d.textEnd(t.text, f.edge, f.top, t.playing ? GREEN : WHITE);
@@ -61,7 +61,7 @@ export function paint(d: Dots, m: Digicam): Laid {
     // The sign that the place is inside.
     if (m.placeInside && m.page.id !== 'when') { d.frame(25, 23, 13, 13, GREEN); d.rect(30, 25, 3, 1, GREEN); d.rect(29, 26, 5, 3, GREEN); d.rect(31, 27, 1, 1, BLACK); d.rect(30, 29, 3, 2, GREEN); d.rect(31, 31, 1, 2, GREEN); }
   }
-  if (m.page && m.page.id !== 'strip' && !e?.mapped) {
+  if (m.page && m.page.id !== 'strip' && !e?.mapped && !m.camera?.open) {
     list(d, m, f, laid);
     // From the title to the last line, as wide as the lines may get.
     const own = laid.zones.slice(listed), { x, w } = laid.list!, end = Math.max(f.top + 12, ...own.map(z => z.y + z.h));
@@ -85,7 +85,7 @@ function cap(d: Dots, name: string, x: number, y: number, c = GREEN): number {
 /** How wide a line's value is drawn. */
 const valueWidth = (r: Row) => r.caps?.length ? r.caps.reduce((w, k) => w + measure(k) + 8, -2) : measure(r.text ?? '');
 /** Ten squares and a mark; hollow where the value stood before it was changed. */
-function meter(d: Dots, x: number, y: number, share: number, held: boolean, was?: number) {
+export function meter(d: Dots, x: number, y: number, share: number, held: boolean, was?: number) {
   const at = (s: number) => x + Math.round(s * (METER - 4));
   for (let k = 0; k < METER; k += 4) d.rect(x + k, y + 5, 2, 2, held ? DIM : WHITE);
   if (was !== undefined) { d.rect(at(was) - 1, y, 5, 7, BLACK); d.frame(at(was), y, 4, 7, WHITE); }
@@ -184,7 +184,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
 
 // ---------------------------------------------------------------- lists
 
-const ROW = 18, METER = 38;
+export const ROW = 18, METER = 38;
 function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const p = m.page!, rows = m.rows(), tabs = m.tabs(), z = laid.zones, most = Math.min(f.narrow ? f.W - 20 : 250, f.right - 8), left = f.right - most;
   // The settings, places and Find say what they are by themselves; a thing that is changed is named.
@@ -396,34 +396,6 @@ function gauge(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
   let last = -1;
   laid.zones.push({ id: 'gauge', label: 'Wavelength', x: x - 6, y, w: w + 22, h, act: () => {}, slide: (_x, v) => { const to = umAt(1 - v); if (Math.abs(1 - v - last) < .002) return; last = 1 - v; e.sweep(Math.log(to / e.session.obs.bandWavelengthsUm[1])); m.stirred(); } });
   e.missing().slice(0, 2).forEach((t, i) => d.textEnd(fit(t, f.right - 12), f.right, y + h + 6 + i * 11, AMBER));
-}
-
-// ---------------------------------------------------------------- camera
-
-/** What stands for each value beside the viewfinder. */
-const SMALL: Record<string, Icon> = { device: 'small-body', program: 'small-exposure', displayGainMult: 'small-exposure', exposureTimeSec: 'small-clock', filmSeconds: 'small-clock', apertureDiameterM: 'small-lens', filmAperture: 'small-lens', focalLength_mm: 'small-lens', digitalZoom: 'small-lens', iso: 'small-film' };
-/** The viewfinder of D02: values in a column at the left, corners at the edge of the picture, brackets in the middle with what the exposure is. */
-function finder(d: Dots, m: Digicam, f: Frame, laid: Laid) {
-  const c = m.taking ? GREEN : WHITE, X1 = f.W - 13, Y1 = f.H - 13;
-  for (const [x, y, a, b] of [[X1, 12, -1, 1], [12, Y1, 1, -1], [X1, Y1, -1, -1]] as const) { d.line(x, y, x + 10 * a, y, c); d.line(x, y, x, y + 10 * b, c); }
-  const mx = Math.round(f.W / 2), my = Math.round(f.H / 2);
-  for (const a of [-1, 1]) for (const b of [-1, 1]) { d.line(mx + a * 24, my + b * 17, mx + a * 17, my + b * 17, c); d.line(mx + a * 24, my + b * 17, mx + a * 24, my + b * 10, c); }
-  if (m.exposure) d.textMid(fit(m.exposure, f.W - 20), mx, my + 24, c);
-  const rows = m.quick(), left = f.narrow ? 8 : 25, foot = f.narrow ? f.bottom : f.H - 44, high = rows.length * ROW, top = Math.max(26, Math.min(f.narrow ? my + 40 : my - 5, foot - high)), most = Math.min(150, f.W - left - 26);
-  rows.forEach((r, i) => {
-    const y = top + i * ROW, on = i === m.quickRow, icon = SMALL[r.id], x = left + 19;
-    if (y > foot - 9) return;
-    if (icon) d.icon(icon, left, y - 2);
-    const text = fit(icon ? r.text ?? r.name : r.name + (r.text ? ' ' + r.text : ''), most - (r.share !== undefined ? METER + 10 : 0)), w = measure(text);
-    if (on) { d.rect(x - 3, y - 2, w + 6, 12, WHITE); d.text(text, x, y, BLACK); } else d.text(text, x, y);
-    laid.zones.push({ id: 'quick-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x: left - 3, y: y - 5, w: w + 26, h: ROW - 1, on, act: () => { const again = m.quickRow === i; m.chooseQuick(i); if (r.id === 'all' || again && r.run) r.run!(); } });
-    // The slider stands beside the lit value only: the others are read, not turned.
-    if (on && r.share !== undefined) {
-      const at = x + w + 10;
-      meter(d, at, y, r.share, false);
-      if (r.set) laid.zones.push({ id: 'meter-' + r.id, label: r.name + ' from least to most', x: at - 2, y: y - 5, w: METER + 4, h: ROW - 1, act: () => {}, slide: (sx, _y, again) => { r.set!(Math.min(1, Math.max(0, (sx * (METER + 4) - 4) / (METER - 4))), again); m.stirred(); } });
-    }
-  });
 }
 
 // ---------------------------------------------------------------- look and marks
