@@ -87,6 +87,13 @@ it('meters the light where dark matter is left out, whatever the shutter was set
   owner.askFor('dark matter'); expect(draw({ exposureProgram: 'M', exposureTimeSec: 1e-4 })).toMatchObject({ darkMatter: true, darkMatterExposure: true, exposureProgram: 'M', exposureTimeSec: 1e-4 });
 });
 
+it('leaves a shutter set by hand alone on a page that opens without the dark matter left out before', async () => {
+  const { owner, drawn } = await made(), s = fakeSession(), draw = (more: Partial<ObsState>) => { owner.render(s.params, s.camera, { ...s.obs, darkMatterExposure: true, exposureProgram: 'M', exposureTimeSec: 2, ...more }); return drawn.at(-1)!; };
+  // Known from the page before, and still out: it has not been in this scene yet.
+  owner.gpu.leftOut.leave(['dark matter']); const o = draw({}); expect(owner.gpu.leftOut.parts).toEqual(['dark matter']); expect([o.exposureProgram, o.exposureTimeSec]).toEqual(['M', 2]);
+  expect(draw({ darkMatter: true })).toMatchObject({ darkMatter: undefined, exposureProgram: 'Auto', exposureTimeSec: undefined });
+});
+
 it.each([['black hole', fedHole()], ...SYSTEMS.filter(x => x.make().spheres.some(s => s.planet)).map(x => ['living planet', x.make()] as const)] as [Part, BodyScene][])('a plain ball in place of a %s gives light, under the same meter', async (part, scene) => {
   const { owner, drawn } = await made(), s = fakeSession(); owner.gpu.bodies = scene; compile(graph(library.find(d => d.name === 'Ideal space camera')!)).install(s);
   owner.render(s.params, s.camera, s.obs); const before = drawn.at(-1)!; owner.gpu.leftOut.leave([part], owner.gpu.parts); owner.render(s.params, s.camera, s.obs);
