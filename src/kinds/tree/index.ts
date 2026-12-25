@@ -15,7 +15,7 @@ import { isLiving } from '../../ground/makers';
 import { noise, smooth } from '../../flora/kit';
 import floraWgsl from '../../flora/flora.wgsl?raw';
 import { SPECIES, suits, type SpeciesId } from '../../flora/species';
-import { TREES, tipPaint } from '../../flora/trees/all';
+import { INVENTED, TREES, tipPaint } from '../../flora/trees/all';
 import { wetness } from '../../flora/wet';
 import { STANDS, crown, formOf, leaves, nameOf, timber, type FormKey } from './form';
 import treeWgsl from './tree.wgsl?raw';
@@ -49,7 +49,7 @@ function matterOf(id: string, turned = 0): Matter {
 }
 
 /** The trees that a wood may be made of: those whose leaves sit on shoots. Palms, forked and ribbed ones need a crown of another make. */
-const WHOLE = Object.values(TREES).filter(S => (S.form === 'crown' || S.form === 'whorl') && !S.name.startsWith('dusk') && !S.name.startsWith('heavy')).map(S => S.name).sort();
+const WHOLE = Object.values(TREES).filter(S => (S.form === 'crown' || S.form === 'whorl') && !S.name.startsWith('dusk') && !S.name.startsWith('heavy') && !INVENTED.has(S.name)).map(S => S.name).sort();
 /** Trees and bushes of the living-places river, by their shares. */
 const RIVER: Readonly<Record<string, number>> = { willow: 0.45, alder: 0.35, ash: 0.2, elder: 0.15, hawthorn: 0.15 };
 const bell = (x: number) => Math.exp(-0.5 * x * x);
