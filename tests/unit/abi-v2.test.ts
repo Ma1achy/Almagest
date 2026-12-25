@@ -1,7 +1,8 @@
 import { legacyCatalogueBytes } from './volume-catalogue';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { PRESETS } from './measured';
 import { deformSplatRange } from '../../src/photometric/scene/deformation';
 import { SplatBufferWriter } from '../../src/photometric/subsystems/writer';
 import {
