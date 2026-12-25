@@ -1,3 +1,4 @@
+import { LAND_VIEWS } from '../../../src/photometric/body/land/views';
 import { describe, expect, it } from 'vitest';
 import { MADE_FOR, TILE, seaPlan, span, spreadOf, waves } from '../../../src/photometric/body/living/sea';
 import { cloudAir } from '../../../src/photometric/body/living/clouds';
@@ -62,8 +63,11 @@ describe('light on clouds and heat', () => {
 
 describe('the systems of the scene list', () => {
   it('come back by the id of their frame', () => { for (const s of SYSTEMS) expect(s.make().frame.id).toBe(s.id); expect(systemOf('nowhere')).toBeNull(); expect(systemOf(undefined)).toBeNull(); });
-  it('have a living planet each but the first, and none of its parts is made for that one', () => {
-    expect(SYSTEMS[0]!.make().spheres.some(s => s.planet)).toBe(false); for (const s of SYSTEMS.slice(1)) expect(s.make().spheres.filter(x => x.planet)).toHaveLength(1);
+  it('have a living planet each but the first and the made worlds, and none of its parts is made for that one', () => {
+    expect(SYSTEMS[0]!.make().spheres.some(s => s.planet)).toBe(false); const made = new Set(LAND_VIEWS.map(v => v.id));
+    for (const s of SYSTEMS.slice(1)) if (!made.has(s.id)) expect(s.make().spheres.filter(x => x.planet)).toHaveLength(1);
+    // The old made worlds stand there by their own makers, one view each.
+    for (const s of SYSTEMS) if (made.has(s.id)) expect(s.make().spheres.filter(x => x.land?.made), s.id).toHaveLength(1);
     expect(livingScene('wet', { water: 0.2 }).spheres[1]!.planet!.water).toBe(0.2); expect(wet(WORLDS.giant)).toBe(false); expect(BodyPass).toBeDefined();
   });
 });
