@@ -5,11 +5,12 @@
 import { kind, type Item, type Made, type PieceGroup } from '../../engine/kind';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
 import type { OwnerOf } from '../../engine/fields/index';
+import { TURNED, TURNS } from '../../engine/matter/growing';
 import { LEAF_M, substance } from '../../engine/matter/substances';
 import { madeCell, madeShare } from '../../engine/made-land';
 import { inCell } from '../../engine/place';
 import { standing } from '../../engine/stand';
-import { livingPlace } from '../../flora/sites/places';
+import { livingPlace } from '../../flora/sites/all';
 import { isLiving } from '../../ground/makers';
 import { noise, smooth } from '../../flora/kit';
 import floraWgsl from '../../flora/flora.wgsl?raw';
@@ -20,7 +21,7 @@ import { STANDS, crown, formOf, leaves, nameOf, timber, type FormKey } from './f
 import treeWgsl from './tree.wgsl?raw';
 
 /** `size`: over the grown form's; `own`: 0 to 1. `crown`: of the form, its radius and the heights where it begins and ends; `thickM`: half the trunk; for the farthest level. */
-export interface Tree { form: FormKey; size: number; own: number; reachM: number; seenM: number; crown: V3; thickM: number }
+export interface Tree { form: FormKey; /** How far its leaves have turned, in eighths; 0: summer. */ turned?: number; size: number; own: number; reachM: number; seenM: number; crown: V3; thickM: number }
 /** The wood, a bunch of leaves, or the far crown: which it is follows from its group's mesh. */
 export interface Part { number: number }
 const WOOD = 0, LEAVES = 1, CROWN = 2;
@@ -34,7 +35,14 @@ const ROUND = Array.from({ length: 81 }, (_, i) => [(i % 9 + 0.5) / 9, (Math.flo
 const of = (id: string, rough: number): MaterialRow => materialRow({ sub: [substance(id), NONE, NONE, NONE], rough });
 interface Matter { leaf: MaterialRow; twig: MaterialRow; ridge: MaterialRow; furrow: MaterialRow; crust: MaterialRow; moss: MaterialRow; tip: MaterialRow }
 const MATTER = new Map<string, Matter>([['oak', { leaf: { ...of('oak leaf', 0.35), thickM: LEAF_M }, twig: of('oak bark', 0.5), ridge: of('oak bark', 0.5), furrow: of('oak furrow', 0.6), crust: of('bark crust', 0.5), moss: of('moss', 0.8), tip: of('oak bark', 0.5) }]]);
-function matterOf(id: string): Matter {
+function matterOf(id: string, turned = 0): Matter {
+  if (turned && TURNS.includes(id)) {
+    const key = `${id},${turned}`, had = MATTER.get(key);
+    if (had) return had;
+    const k = Math.min(Math.max(turned, TURNED[0]), TURNED[TURNED.length - 1]!), late = { ...matterOf(id), leaf: { ...of(`tree ${id} leaf, ${k} of 8`, TREES[id]!.gloss ?? 0.45), thickM: LEAF_M } };
+    MATTER.set(key, late);
+    return late;
+  }
   let m = MATTER.get(id);
   if (!m) { const S = TREES[id]!, own = (part: string, rough: number) => of(`tree ${id} ${part}`, rough), tip = tipPaint(S); MATTER.set(id, m = { leaf: { ...own('leaf', S.gloss ?? 0.45), thickM: LEAF_M }, twig: own('twig', 0.7), ridge: own('top', 0.8), furrow: own('low', 0.8), crust: own('odd', 0.8), moss: of('moss', 0.8), tip: tip ? { ...own('tip', tip.rough), ...tip.tran && { thickM: LEAF_M } } : own('twig', 0.7) }); }
   return m;
@@ -60,17 +68,18 @@ const shared = new Map<string, Common>();
 function partsOf(key: FormKey): Common {
   const name = nameOf(key), had = shared.get(name);
   if (had) return had;
-  const f = formOf(key), all = { at: [0, 0, 0] as const, reachM: f.reachM * 1.02, count: 1 }, made: Common = {
-    form: key, reachM: f.reachM, crown: f.bunches.length ? [f.K.R, f.K.base, f.K.H] : [0, 0.95 * f.K.H, f.K.H], thickM: f.K.D / 2,
+  // Dead trees and logs bear nothing: as high as what is left of them.
+  const f = formOf(key), top = f.K.P.reduce((a, p, i) => f.K.r[i]! > 0 ? Math.max(a, p[2] + f.K.r[i]!) : a, 0.01), all = { at: [0, 0, 0] as const, reachM: f.reachM * 1.02, count: 1 }, made: Common = {
+    form: key, reachM: f.reachM, crown: f.bunches.length ? [f.K.R, f.K.base, f.K.H] : [0, 0.95 * top, top], thickM: f.K.D / 2,
     pieces: [{ number: 0 }, ...f.bunches.map((_, number) => ({ number })), { number: 0 }],
     groups: [{ ...all, mesh: WOOD }, ...f.bunches.map(b => ({ count: 1, at: b.at, reachM: b.reachM * 1.02, mesh: LEAVES })), { ...all, mesh: CROWN }],
   };
   shared.set(name, made);
   return made;
 }
-export function treeAt(n: number, place: Item<Tree>['place'], form: FormKey, size: number, own: number): Item<Tree, Part> {
+export function treeAt(n: number, place: Item<Tree>['place'], form: FormKey, size: number, own: number, turned = 0): Item<Tree, Part> {
   const { form: same, pieces, groups, reachM, crown, thickM } = partsOf(form);
-  return { n, place, data: { form: same, size, own, reachM: reachM * size * 1.02, seenM: REACH, crown, thickM }, pieces, groups, size };
+  return { n, place, data: { form: same, ...turned && { turned }, size, own, reachM: reachM * size * 1.02, seenM: REACH, crown, thickM }, pieces, groups, size };
 }
 
 /** The species that suits a year best, and how well. */
@@ -102,7 +111,11 @@ export const tree = kind({
           const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), dir = p.map(x => x / l) as unknown as V3;
           if (!made.uv(p) || madeShareAt(dir) < 0.5) continue;
           const r = Math.hypot(t.x, t.y) > made.wholeM ? body.radiusM + ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }) - 0.05 : l, own = (t.stem.id >>> 7 & 255) / 255;
-          yield treeAt(k++, { frame: cell.frame, offset: [dir[0] * r, dir[1] * r, dir[2] * r], turn: standing(dir, made.place.heading + t.turn) }, { species: t.stem.S.name, stand: t.variant, g: 10, as: t.E }, t.size, own);
+          yield treeAt(k++, { frame: cell.frame, offset: [dir[0] * r, dir[1] * r, dir[2] * r], turn: standing(dir, made.place.heading + t.turn) }, { species: t.stem.S.name, stand: t.variant, g: 10, as: t.E, ...t.look?.bare && { bare: t.look.bare } }, t.size, own, Math.round(8 * (t.look?.autumn ?? 0)));
+        }
+        for (const g of livingPlace(made.place.maker).logs(...made.box)) {
+          const p = made.there(g.x, g.y, g.z), l = Math.hypot(...p);
+          if (made.uv(p) && Math.hypot(g.x, g.y) < made.wholeM) yield treeAt(k++, { frame: cell.frame, offset: [p[0], p[1], p[2]], turn: standing([p[0] / l, p[1] / l, p[2] / l], made.place.heading + g.turn) }, { species: g.species, stand: 0, g: 10, log: g.log }, 1, 0.5);
         }
       }
       // A lattice with room for one tree a cell of a closed wood.
@@ -127,14 +140,14 @@ export const tree = kind({
     },
   },
   reachM: item => item.data.reachM,
-  mean: t => ({ halfM: [0.85 * t.size * t.crown[0], 0.85 * t.size * t.crown[0], 0.5 * t.size * (t.crown[2] - t.crown[1])], at: [0, 0, 0.5 * t.size * (t.crown[1] + t.crown[2])], material: matterOf(t.form.species).leaf, filled: 0.8 }),
+  mean: t => ({ halfM: [0.85 * t.size * t.crown[0], 0.85 * t.size * t.crown[0], 0.5 * t.size * (t.crown[2] - t.crown[1])], at: [0, 0, 0.5 * t.size * (t.crown[1] + t.crown[2])], material: matterOf(t.form.species, t.turned).leaf, filled: 0.8 }),
   levels: OFF.map((lengthM, l) => ({
     error: () => ({ lengthM, light: 0.01 }), bytes: () => l ? 2e6 : 0, ...l < 4 && { whole: true as const },
     ...l ? { needs: { job: `wood${l}` } } : { corners: 24 },
     more: [l < 4 ? { corners: 0 } : { needs: { job: `leaves${l}` } }, l === 0 ? { corners: 240 } : l < 4 ? { needs: { job: `crown${l}` } } : { corners: 0 }],
   })),
   row: { fixed: { crown: 'vec3f', thick: 'f32', size: 'f32', own: 'f32', seen: 'f32', leaf: 'material', twig: 'material', ridge: 'material', furrow: 'material', crust: 'material', moss: 'material', tip: 'material' } },
-  fixed: (t: Tree) => ({ crown: t.crown, thick: t.thickM, size: t.size, own: t.own, seen: t.seenM, ...matterOf(t.form.species) }),
+  fixed: (t: Tree) => ({ crown: t.crown, thick: t.thickM, size: t.size, own: t.own, seen: t.seenM, ...matterOf(t.form.species, t.turned) }),
   piece: { row: { fixed: { number: 'u32' } }, values: (p: Part) => ({ number: p.number }) },
   jobs: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].flatMap(l => {
     const job = (make: (k: FormKey, level: number) => Made) => ({ estimateMs: 400, of: (t: Tree) => t.form, run: (k: FormKey) => make(k, l) });

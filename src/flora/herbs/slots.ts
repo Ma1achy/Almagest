@@ -1,14 +1,16 @@
 /** What each small plant is made of and how large it is, read off its own mesh. tools/flora/paints.ts writes the outcome down; tests/unit/kinds/herb.test.ts holds the two together. */
 import { Mesh, Rand } from '../kit';
-import { Palette, type Paint } from './palette';
+import { Palette, type Look, type Paint } from './palette';
 import { PLANTS, mats } from './plants';
 import './herbs';
+import './litter';
+import './hill';
 
 export const FORMS = 3, FAR = [8, 4, 2, 1] as const;
 /** A mesh of a plant: `far` 1 whole, 2 half as many parts twice as wide, and so on. */
-export function made(name: string, form: number, far: number): { mesh: Mesh; paints: Palette } {
+export function made(name: string, form: number, far: number, look: Look = {}): { mesh: Mesh; paints: Palette } {
   const mesh = new Mesh(), paints = new Palette();
-  PLANTS[name]!(mesh, new Rand(form * 101 + name.length), mats(paints), far);
+  PLANTS[name]!(mesh, new Rand(form * 101 + name.length), mats(paints, look), far);
   return { mesh, paints };
 }
 /** One material: its paint, and the tint that is farthest from grey where the maker tints it, as at the foot of a petal or a dry tip. */

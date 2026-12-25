@@ -69,3 +69,11 @@ impl Site {
         for j in 0..nz { let z = z0 + j as f32 * dz; let (q, col, snow) = if z <= top { let (d, col, k) = w.at(&c, s, z, fp); (p + n * d + V(0.0, 0.0, w.base + z), col, k) } else { let e = z - top; let e = e * (1.0 + 0.012 * e); (p + n * (rim + e * 2.2) + V(0.0, 0.0, w.base + top - e * 0.5 + 0.35 * e.min(30.0) * fbm(V(s / 22.0, e / 16.0, 0.5), 0.6, 0.05, 3)), V(0.25, 0.232, 0.20) * (1.0 + 0.5 * fbm(V(s / 14.0, e / 10.0, 7.5), 0.7, 0.05, 4)), 0.0) };
             let o = 7 * (j * ns + i); for (a, x) in [q.0, q.1, q.2, col.0, col.1, col.2, snow].iter().enumerate() { out[o + a] = x.to_bits(); } } }
     hold(out); }
+/// Tufts of old straw and new grass whose foot is in the box, one of `thin` (1, 2, 4) and each so much larger: valley.rs `tussocks`, there by its picture's eye, here by box. The engine's own distance thins them.
+/// Of each: place 3, turn, size (its height, m), how green 0..1, its tone, and a number of its own 0..1.
+#[no_mangle] pub extern "C" fn tufts(x0: f32, y0: f32, x1: f32, y1: f32, thin: f32) { let v = &site().v; let g = 0.24f32; let f = |x: f32| (x / g).floor() as i32; let mut o: Vec<u32> = vec![];
+    for j in f(y0 - 2.0) - 1..=f(y1 - 2.0) { for i in f(x0) - 1..=f(x1) { let h = hash(i, j, 6, 811); let (x, y) = ((i as f32 + bit(h, 1)) * g, 2.0 + (j as f32 + bit(h, 2)) * g);
+        if x < x0 || x >= x1 || y < y0 || y >= y1 || x.hypot(y) < 1.6 || bit(h, 3) > 0.62 / thin { continue; } let s = v.at(x, y, 0.06); if bit(h, 4) > s.turf * 1.1 - 0.15 { continue; }
+        let q = (0.10 + 0.14 * bit(h, 5).powi(2)) * (0.6 + 0.6 * s.turf) * thin.powf(0.4); let green = sat(0.35 + 0.8 * gn(V(x / 5.0, y / 5.0, 0.5), 812) + 0.35 * bell(h, 6)); let up = if thin < 1.5 && x.hypot(y) < BANKED { bank(x, y).0 } else { 0.0 };
+        o.extend([x, y, s.z + up - 0.008, bit(h, 8) * 6.28, q, green, 1.0 + 0.15 * bell(h, 7), bit(h, 9)].map(f32::to_bits)); } }
+    hold(o); }

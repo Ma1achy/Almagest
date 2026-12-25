@@ -22,13 +22,13 @@ export const VARIANTS = 12, USED = [6, 8, 12, 12] as const;
 /** Version of what makes a body: hash of ground.wasm. Work kept between visits goes by it; a test fails when the file changes and this does not. */
 export const GROUND_MAKER = '444d3b88c50e';
 /** The same of valley.wasm. */
-export const VALLEY_MAKER = '1758dd5068c7';
+export const VALLEY_MAKER = 'c22e14c92215';
 
 interface Core {
   memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number;
   about(maker: number): void; base(maker: number, n: number): void; ground(maker: number, n: number, sample: number): void;
   pieces(maker: number, l: number, x0: number, y0: number, x1: number, y1: number): void; skin(maker: number, shape: number, n: number, across: number): void;
-  /** Of the valley alone. */ walls?(): void; wall?(k: number, s0: number, z0: number, ds: number, dz: number, ns: number, nz: number, sample: number): void;
+  /** Of the valley alone. */ walls?(): void; wall?(k: number, s0: number, z0: number, ds: number, dz: number, ns: number, nz: number, sample: number): void; tufts?(x0: number, y0: number, x1: number, y1: number, thin: number): void;
 }
 type File = 'ground' | 'valley';
 const fileOf = (m: Maker): File => m === 'valley' ? 'valley' : 'ground', url = (f: File) => f === 'valley' ? new URL('./valley.wasm', import.meta.url) : new URL('./ground.wasm', import.meta.url);
@@ -93,3 +93,11 @@ export function wallsOf(m: Maker): readonly Wall[] {
 export const WALL_POINT = 7;
 /** `ns` by `nz` points of wall k, from `s0` along and `z0` up, `ds` and `dz` apart, one height after another. */
 export const wallAt = (m: Maker, k: number, s0: number, z0: number, ds: number, dz: number, ns: number, nz: number, sample: number): Float32Array => new Float32Array(asked(m, null, c => c.wall!(k, s0, z0, ds, dz, ns, nz, sample)));
+/** A tuft of grass: its foot, m; radians about the upright; its height, m; 0 old straw to 1 new grass; its tone, about 1; a number of its own, 0 to 1. */
+export interface Tuft { x: number; y: number; z: number; turn: number; high: number; green: number; tone: number; own: number }
+/** The tufts whose foot is in the box, one in `thin` and larger for it. */
+export function tuftsIn(m: Maker, box: readonly [number, number, number, number], thin: number): Tuft[] {
+  if (m !== 'valley') return [];
+  const v = new Float32Array(asked(m, null, c => c.tufts!(...box, thin)));
+  return Array.from({ length: v.length / 8 }, (_, i) => { const o = 8 * i; return { x: v[o]!, y: v[o + 1]!, z: v[o + 2]!, turn: v[o + 3]!, high: v[o + 4]!, green: v[o + 5]!, tone: v[o + 6]!, own: v[o + 7]! }; });
+}

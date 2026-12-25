@@ -1,5 +1,5 @@
 /** All that can make a piece of land to be put into a world, behind the same few questions: the stony places of the wasm (core.ts), and those where things grow (src/flora/sites). */
-import { LIVING, LIVING_REACH, livingPlace, type LivingId } from '../flora/sites/places';
+import { LIVING, LIVING_REACH, livingPlace, type LivingId } from '../flora/sites/all';
 import { GROUND, MAKERS as STONY, REACH, aboutPlace, baseAt, groundAt, groundHere, type Maker as StonyId } from './core';
 
 export type Maker = StonyId | LivingId;
@@ -9,7 +9,13 @@ export const reachOf = (m: Maker): number => isLiving(m) ? LIVING_REACH : REACH[
 /** Whether it can be asked now; if not it is sent for. */
 export const makerHere = (m: Maker, onHere?: () => void): boolean => isLiving(m) || groundHere(onHere, m);
 export const viewOf = (m: Maker): { eye: readonly number[]; look: readonly number[]; fov: number } => isLiving(m) ? livingPlace(m).view : aboutPlace(m);
-/** Broad height at points x, y, m. */
+/** Of the water over points x, y, m; null: the place has none anywhere. */
+export function deepAt(m: Maker, points: ArrayLike<number>): Float32Array | null {
+  if (!isLiving(m)) return null;
+  const p = livingPlace(m);
+  return Float32Array.from({ length: points.length / 2 }, (_, i) => p.deep(points[2 * i]!, points[2 * i + 1]!));
+}
+/** Broad height at points x, y, m: over water that of the water. */
 export function broadAt(m: Maker, points: ArrayLike<number>): Float32Array {
   if (!isLiving(m)) return baseAt(m, points);
   const p = livingPlace(m);

@@ -10,6 +10,8 @@ export interface Stem { x: number; y: number; z: number; S: TreeSpecies; age: nu
 /** Who may stand there. `young`, `bushy`: over the usual share of young trees and of bushes. `browse`: height eaten clean by animals, m. `about`: trees in this circle also learn which side their light comes from. */
 export interface Woods { trees: readonly string[]; bushes?: readonly string[]; dense?: number; young?: number; bushy?: number; browse?: number; about?: readonly [number, number, number] }
 
+/** The colour and loss of its leaves: 0 summer to 1 brown; share already down. */
+export interface Turn { autumn: number; bare: number }
 /** What the years did to a tree here, from its climate and its own number. */
 export function life(s: Pick<Stem, 'S' | 'id' | 'age' | 'T' | 'wet' | 'bush' | 'snag'>, browse = 0): Partial<Place> {
   const u = (k: number) => ((s.id >>> k) & 255) / 255, tree = !s.bush && s.S.form !== 'column' && s.S.form !== 'fork', humid = smooth(0.62, 0.9, s.wet), warm = smooth(13, 21, s.T);
@@ -83,24 +85,33 @@ export function wood(site: Site, x0: number, y0: number, x1: number, y1: number,
 
 /** Tiles and the ground asked for about each, m; how many of them are kept. */
 const TILE = 96, ROUND = 48, KEPT = 120;
+/** What stands on a square, and, where the maker has them, the logs it found and its own light under the trees. */
+export interface Stand<L = never> { stems: Stem[]; fallen?: L[]; light?: (x: number, y: number) => number }
 /** The same trees whoever asks: worked out in tiles, each with the ground about it, and kept. */
-export class Stems {
-  private readonly tiles = new Map<string, Stem[]>();
+export class Stems<L extends { x: number; y: number } = never> {
+  private readonly tiles = new Map<string, Stand<L>>();
   private readonly shade = new Map<string, Float32Array>();
-  constructor(private readonly site: Site, private readonly who: Woods) {}
-  private tile(i: number, j: number): Stem[] {
-    const k = `${i},${j}`, x = i * TILE, y = j * TILE;
-    return keep(this.tiles, k, this.tiles.get(k) ?? wood(this.site, x - ROUND, y - ROUND, x + TILE + ROUND, y + TILE + ROUND, this.who).filter(s => Math.floor(s.x / TILE) === i && Math.floor(s.y / TILE) === j));
+  constructor(private readonly ask: (x0: number, y0: number, x1: number, y1: number) => Stand<L>) {}
+  private tile(i: number, j: number): Stand<L> {
+    const k = `${i},${j}`, x = i * TILE, y = j * TILE, mine = (p: { x: number; y: number }) => Math.floor(p.x / TILE) === i && Math.floor(p.y / TILE) === j, had = this.tiles.get(k);
+    if (had) return keep(this.tiles, k, had);
+    const all = this.ask(x - ROUND, y - ROUND, x + TILE + ROUND, y + TILE + ROUND);
+    return keep(this.tiles, k, { ...all, stems: all.stems.filter(mine), fallen: all.fallen?.filter(mine) });
   }
+  private *over(x0: number, y0: number, x1: number, y1: number): Iterable<Stand<L>> { for (let j = Math.floor(y0 / TILE); j * TILE < y1; j++) for (let i = Math.floor(x0 / TILE); i * TILE < x1; i++) yield this.tile(i, j); }
   /** Those whose foot is in the box. */
   in(x0: number, y0: number, x1: number, y1: number): Stem[] {
     const out: Stem[] = [];
-    for (let j = Math.floor(y0 / TILE); j * TILE < y1; j++) for (let i = Math.floor(x0 / TILE); i * TILE < x1; i++) for (const s of this.tile(i, j)) if (s.x >= x0 && s.x < x1 && s.y >= y0 && s.y < y1) out.push(s);
+    for (const t of this.over(x0, y0, x1, y1)) for (const s of t.stems) if (s.x >= x0 && s.x < x1 && s.y >= y0 && s.y < y1) out.push(s);
     return out;
   }
+  /** Logs whose middle is in the box. */
+  fallen(x0: number, y0: number, x1: number, y1: number): L[] { const out: L[] = []; for (const t of this.over(x0, y0, x1, y1)) for (const s of t.fallen ?? []) if (s.x >= x0 && s.x < x1 && s.y >= y0 && s.y < y1) out.push(s); return out; }
   /** Share of the sky the trees leave open, one value a metre as the old maker has it (`shade`). */
   light(x: number, y: number): number {
     const i = Math.floor(x / TILE), j = Math.floor(y / TILE), k = `${i},${j}`, far = 14, X = i * TILE, Y = j * TILE;
+    const own = this.tile(i, j).light;
+    if (own) return own(x, y);
     let g = this.shade.get(k);
     if (!g) {
       g = new Float32Array(TILE * TILE).fill(1);
