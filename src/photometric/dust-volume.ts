@@ -29,6 +29,7 @@ import { withFlow } from './volume/flow-wgsl';
 import { withCarried } from './volume/carried-wgsl';
 import { unevenRows, UNEVEN_FLOATS, withUneven } from './volume/uneven-gpu';
 import { CLOSURE_DEFAULTS, closureOptions, ClosurePages, closurePipes, usable, type ClosurePipes, type Pieces } from './volume/closure';
+import { FAR_SKY, FarSky, farSkyPipe } from './volume/far-sky';
 import { DV_HII_READS, DV_READS } from './volume/reads';
 
 export const DV_N = 128;
@@ -158,6 +159,8 @@ export interface DustVolumeShaders {
   /** Closure pages (volume/closure.ts): what they append to the march, and their reader. */
   closureMarch: string;
   closureRead: string;
+  /** Reader of the far sky (volume/far-sky.ts). */
+  farSky: string;
   /** The rays that stop at a star system (body/front.wgsl), appended to the march. */
   front: string;
   /** Carried gas (volume/carried.wgsl), for the march of a scene that holds some. */
@@ -326,6 +329,15 @@ export class DustVolume {
   private camera: CameraState | null = null;
   /** The raster shows planes read from a page until the still camera's mean is whole. */
   private paged = false;
+  /** The galaxy round a camera near a star, planet or hole, kept by direction (volume/far-sky.ts). Off: nothing of it is made. */
+  readonly farSky = { ...FAR_SKY };
+  private sky: FarSky | null = null;
+  private skyPipe: GPUComputePipeline | null = null;
+  private skyAsked?: Promise<void>;
+  private skyCode = '';
+  /** The table and planes the store is bound to. */
+  private skyBound: unknown[] = [];
+  get farSkyStats() { return this.sky && { ...this.sky.stats, pending: this.sky.pending, bytes: this.sky.bytes }; }
   get closureStats() { return this.pages && { ...this.pages.stats, bytes: this.pages.bytes }; }
   /**
    * The raster reads `half`, or with pages the planes `publish` copies it to. The first tent writes the one-sample mean
@@ -545,6 +557,7 @@ export class DustVolume {
     this.flowCode = shaders.flow;
     this.carriedCode = shaders.carried;
     this.flows = new FlowScene(new FlowLibrary(device, deviceMemoryBudget().mobile ? 1 : 0));
+    this.skyCode = shaders.farSky;
     this.closureCode = { march: `${shaders.march}\n${shaders.closureMarch}`, read: shaders.closureRead };
     const tex = (binding: number, sampleType: GPUTextureSampleType, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry =>
       ({ binding, visibility: C, texture: { sampleType, viewDimension } });
@@ -773,6 +786,7 @@ export class DustVolume {
     this.dataVersion++;
     this.mapDirty = true;
     this.dropPages();
+    this.dropSky();
     this.vt?.forget();
     this.invalidate();
   }
@@ -783,10 +797,16 @@ export class DustVolume {
     this.wantPages = this.paged = false;
     return had;
   }
+  private dropSky(): boolean {
+    const had = !!this.sky;
+    this.sky?.destroy();
+    this.sky = null;
+    return had;
+  }
   /** Free what only saves time: the pages for a moving camera and the filters' copies. */
   shed(): boolean {
-    const had = this.dropPages() || this.kept.size > 0 || !!this.layerSet;
-    this.closure.on = false;
+    const had = [this.dropPages(), this.dropSky()].includes(true) || this.kept.size > 0 || !!this.layerSet;
+    this.closure.on = this.farSky.on = false;
     for (const k of this.kept.values()) for (const t of k.tex) t.destroy();
     this.kept.clear();
     this.freeLayerSet();
@@ -796,7 +816,7 @@ export class DustVolume {
   /** One of the planes could not be made: the next frame makes them again. */
   remake(): void { this.halfW = this.halfH = this.emitCap = 0; }
   private gone = false;
-  destroy(): void { this.gone = true; this.pages?.destroy(); this.vt?.destroy(); }
+  destroy(): void { this.gone = true; this.pages?.destroy(); this.sky?.destroy(); this.vt?.destroy(); }
 
   /** The view is to settle anew: its running mean begins again. What was filled and sorted stays. */
   restartMean(): void {
@@ -824,7 +844,8 @@ export class DustVolume {
   /** The march is still accumulating frames: keep drawing until it holds. */
   get accumulating(): boolean {
     return this.enabled && (this.awaitsCarried || this.flows?.pending || (this.flows?.active && !this.flows.marchReady) || (this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
-      || (!!this.pages && !this.drawsFlows && !this.vt?.carries && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey)));
+      || (!!this.pages && !this.drawsFlows && !this.vt?.carries && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey))
+      || (this.usesSky() && !!this.sky?.pending));
   }
 
   /** Each galaxy's stars in a box of its own: a scene of several, or of one that was carried off its place. */
@@ -1361,6 +1382,7 @@ export class DustVolume {
     this.lastDeposit = keyed ? depKey : '';
     this.lastMarch = cacheable ? marchKey : '';
     const deposited = this.prepare(enc, layer, deposit, depositTimestamps, cut);
+    if (cacheable && layer < 0 && this.fromSky(enc, cut)) return { deposited, marched: false };
     // A page holds light by direction and four depths, too coarse for a stored flow near the eye.
     if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge && !this.drawsFlows && !this.vt!.carries) {
       this.pages.discs = this.pendingScene?.galaxies.map(g => g.place) ?? [];
@@ -1409,6 +1431,39 @@ export class DustVolume {
       this.accFrames = DV_ACC_FRAMES;
     }
     return { deposited, marched: true };
+  }
+
+  /** The one place that says whether this frame may read the far sky. Captures march, as they do with pages; stored flows and a moving disc are not in cl_build. */
+  private usesSky(): boolean {
+    // `carries`: gas carried off a disc, which comes with port-galaxies; a tree without the word carries none.
+    return this.farSky.on && this.enabled && !this.converge && !this.drawsFlows && !(this.vt as { carries?: boolean } | null)?.carries && !!this.camera && FarSky.fits(this.camera);
+  }
+  /** The planes from the far sky. False: the frame is marched, because the store is off, does not hold this view yet, or its shaders are being made. */
+  private fromSky(enc: GPUCommandEncoder, cut?: SubmitCut): boolean {
+    if (!this.farSky.on) { this.dropSky(); return false; }
+    // A capture of the view marches, but its bent rays and mirrors still read what is kept.
+    if (!this.usesSky()) { if (!this.converge) this.sky?.rest(); return false; }
+    if (!this.pagesReady() || !this.obsNow || !this.clipBuf || !this.tentBg) return false;
+    if (!this.skyPipe) {
+      this.skyAsked ??= farSkyPipe(this.device!, this.skyCode).then(p => { this.skyPipe = p; this.onReady?.(); }, (e: unknown) => console.error('The reader of the far sky did not compile; every camera marches.', e));
+      return false;
+    }
+    const vt = this.vt!, key = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.nearKey}|${this.dustKey()}`;
+    if (!this.sky) {
+      this.sky = new FarSky(this.device!, { halton,
+        light: (p, camera) => vt.lightFrame(p, this.starPeak!, `sky|${this.deposits}`, cameraEye(camera)),
+        regions: { grid: (w, h) => this.regionGrid(w, h), group: (obs, acc, table, cells) => this.regionGroup(obs, acc, table, cells), fill: (p, group, cells) => this.fillRegions(p, group!, cells!) } },
+        { clip: this.clipBuf, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, starLayers: this.starLayers!, mapSampler: this.mapSampler!, blue: this.blue! },
+        this.closurePipes!, this.skyPipe, this.farSky);
+      this.skyBound = [];
+    }
+    const bound = [vt.eyeLight, this.half[0]!.texture, this.dustEmit];
+    if (bound.some((x, i) => x !== this.skyBound[i])) { this.sky.bind(vt.eyeLight, this.dustEmit!, this.half.map(p => p.view)); this.skyBound = bound; }
+    if (!this.sky.frame(enc, this.camera!, this.obsNow, key, vt.version, vt.settled, vt.bindGroup()!, this.pagePieces(cut))) return false;
+    this.publish(enc);
+    // Nothing is left to average; a frame that marches again begins anew.
+    this.accFrames = DV_ACC_FRAMES; this.stillFrames = 0; this.filtered = false; this.lastMarch = '';
+    return true;
   }
 
   private pagePieces(cut?: SubmitCut): Pieces | undefined {
