@@ -106,6 +106,8 @@ export function whiteFor(o: ObsState): { to: number; auto: boolean; matrix: numb
   if (!look && !(o.presentMode === 1 && o.cameraPreset === 'ideal_space' && !o.pressProcessing && !o.bandPalette?.length && (!o.filmDevice || o.filmDevice === 'telescope')
     && o.bandIds.join() === hardware.human_eye.join())) return undefined;
   const from = look?.white ?? CAMERA_WHITE, set = o.whiteBalance ?? 'auto', auto = set === 'auto';
+  // A look was accepted with its own white, which keeps hydrogen pink; left to itself it stays there.
+  if (look && auto) return undefined;
   const to = set === 'sunlight' ? SUNLIGHT : auto || set === 'starlight' ? STARLIGHT : Math.min(25000, Math.max(1700, o.whiteKelvin ?? SUNLIGHT));
   return to === from ? undefined : { to, auto, matrix: look ? rebalance(from, to) : filterBalance(o.bandWavelengthsUm, from, to) };
 }
