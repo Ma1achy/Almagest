@@ -12,7 +12,8 @@ const TEXTURES: Record<string, readonly string[]> = {
   living: ['t_weather', 't_cloud', 't_cloud_place', 't_cloud_sun', 't_patch', 't_waves'],
   star: [], rings: [], hole: ['hole_seen'], close: [], zodiac: [],
 };
-const MOST = { textures: 12, storage: 7, uniforms: 10, written: 3, samplers: 6 };
+/** Of the portable 8 storage and 12 uniform buffers a stage. */
+const MOST = { textures: 12, storage: 7, uniforms: 11, written: 3, samplers: 6 };
 /** Bindings a layout made from this text has: those that some function reads. */
 function bound(code: string) {
   const text = code.replace(/\/\/.*$/gm, '').replace(/fn wind_of_pages\([\s\S]*?\n}/, ''), all = [...text.matchAll(/@group\(\d+\)\s*@binding\(\d+\)\s*var(<[^>]*>)?\s+(\w+)\s*:\s*([\w]+)/g)].filter(m => text.split(new RegExp(`\\b${m[2]}\\b`)).length > 2);
