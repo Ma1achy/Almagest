@@ -7,7 +7,8 @@
 // nuclear ring to the outer disc.
 import { DIG_HEIGHT_KPC, params as p } from './params';
 import { GAS_TABLE, GasParams } from '../../physics/dust/gas-rows';
-import { DIG_FRACTION, DIG_GRID, GAS_MAP_PHI, GAS_MAP_R, HALPHA_PER_SFR, HALPHA_UNIT, logVariance, packClouds, TAU_PER_H, type GasMaps } from '../../physics/dust/gas-maps';
+import { DIG_FRACTION, DIG_GRID, GAS_MAP_PHI, GAS_MAP_R, HALPHA_PER_SFR, HALPHA_UNIT, logVariance, packClouds, TAU_PER_H } from '../../physics/dust/gas-map-parts';
+import type { GasMaps } from '../../physics/dust/gas-maps';
 import type { AnalyticDiscGas } from '../../physics/gas/gas-field';
 import { armPatterns, localBubble, radialPair, ringWeights } from './gas-field';
 import { KAPPA_D } from '../../physics/gas/metallicity';

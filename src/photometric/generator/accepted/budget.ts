@@ -1,6 +1,6 @@
 /** Stellar mass and shares of light of the accepted generator, as in f69cebb74. */
 import type { ProceduralGalaxyParams } from '../../types';
-import { discAge as nowAge, MASS_NORMALIZATION as NOW, stellarML as nowML } from '../../physics/galaxy-model';
+import { discAge as nowAge, MASS_NORMALIZATION as NOW, stellarML as nowML } from '../../physics/mass-to-light';
 
 /** Mass to light on the scale of that time: diet Salpeter, 0.70 of the table. */
 export const SCALE = .70, stellarML = (age: number, z: number) => nowML(age, z) * SCALE / NOW;

@@ -1,5 +1,5 @@
 import { DIG_HEIGHT_KPC } from './params';
-import { DIG_FRACTION } from '../../physics/dust/gas-maps';
+import { DIG_FRACTION } from '../../physics/dust/gas-map-parts';
 import { reynoldsLayer } from '../../physics/gas/reynolds';
 import { ALPHA_B, PC_CM, absorbedRate, nebularFraction, recombination, stromgrenPc} from '../../physics/gas/ionisation';
 import { randF32 } from '../../../core/rng';

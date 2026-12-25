@@ -1,7 +1,7 @@
 // The shared table: a galaxy's rows stay where they are, whoever else is in the scene.
 import { afterEach, expect, it, vi } from 'vitest';
 import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
-import { findScenario } from '../../src/photometric/presets';
+import { findScenario } from './measured';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { FlowLibrary, FlowScene } from '../../src/photometric/volume/flow';
 import { HII_TABLE_ROWS } from '../../src/photometric/volume/hii-gpu';

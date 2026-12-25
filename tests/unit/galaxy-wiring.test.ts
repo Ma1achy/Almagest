@@ -8,13 +8,16 @@ import { abundanceMatch, spiralHaloMass } from '../../src/photometric/physics/ha
 import { swingTanPitch } from '../../src/photometric/physics/potential';
 import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../src/photometric/physics/units';
 import { ALL_SCENARIOS } from '../../src/photometric/presets';
-import { defaultParams, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { defaultParams, generateProceduralSplats, PRESETS as ACCEPTED } from '../../src/photometric/procedural';
 import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
 import { evalLocalGalaxyDensity3D } from '../../src/photometric/subsystems/camera-starfield';
 import {
   buildGalaxyStructureContext as build, evalSpiralKinematics,
 } from '../../src/photometric/subsystems/galaxy-field';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/photometric/types';
+
+// These tests hold the measured laws (generator/index.ts), not the accepted look's.
+const PRESETS = Object.fromEntries(Object.entries(ACCEPTED).map(([k, p]) => [k, { ...p, generator: 'measured' as const }])) as unknown as typeof ACCEPTED;
 
 // Exercise the candidate even while the registered catalogue stays on G0.
 vi.mock('../../src/photometric/physics/galaxy-model', async importOriginal => ({

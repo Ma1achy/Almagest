@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { drawnParams } from '../../src/photometric/census/drawn';
 import { galaxy } from '../../src/photometric/census/galaxy';
 import { pathOf } from '../../src/photometric/census/population';
-import { PRESETS } from '../../src/photometric/generated/config';
+import { PRESETS } from './measured';
 import { galaxyInput, lightOfMass, stellarBudget } from '../../src/photometric/physics/galaxy-model';
 
 const eight = JSON.parse(readFileSync('tools/objects/galaxy-census/eight.json', 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];

@@ -8,7 +8,7 @@ import { realGalaxyScenarios } from './real-galaxies';
 import { tierBudgets } from './subsystems/galaxy-field';
 import type { ObsState, ProceduralGalaxyParams, QualityTierId } from './types';
 import type { CameraState } from '../core/camera';
-import { lightFor } from './physics/galaxy-model';
+import { lightFor, stellarBudget } from './physics/galaxy-model';
 import type { Generator } from './generator';
 import { ACCEPTED_MILKY_WAY } from './generator/accepted/milky-way';
 import {
@@ -108,10 +108,17 @@ const GZ2_SCENARIOS: readonly GalaxyScenarioSpec[] = GZ2_PEAK_VOTE_ARCHETYPES.ma
 /** Literature parameters with citations live in milky-way.ts. Solve the r-band
  * luminosity that gives the literature stellar mass through the engine's own
  * mass-to-light (physics/galaxy-model.ts). */
-export function milkyWayParams(generator?: Generator): ProceduralGalaxyParams {
-  const p = baseGal({ ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE, ...generator === 'measured' ? { generator } : ACCEPTED_MILKY_WAY });
+function milkyWayParams(): ProceduralGalaxyParams {
+  const p = baseGal({ ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE, ...ACCEPTED_MILKY_WAY });
   p.intrinsicLum1e6LsunR = lightFor(p, MILKY_WAY.stellarMassMsun) / 1e6;
   return p;
+}
+
+/** The same galaxy under other laws: its stellar mass stays, its light follows from it, and the Milky Way takes the record those laws were held to. */
+export function withGenerator(p: ProceduralGalaxyParams, generator: Generator): ProceduralGalaxyParams {
+  const to = { ...p, generator }, record = generator === 'measured' ? MILKY_WAY_STRUCTURE : ACCEPTED_MILKY_WAY;
+  if ((p.molecularRing ?? 0) > 0) for (const k of Object.keys(ACCEPTED_MILKY_WAY) as (keyof ProceduralGalaxyParams)[]) Object.assign(to, { [k]: record[k] });
+  return { ...to, intrinsicLum1e6LsunR: lightFor(to, stellarBudget(p).stellarMass) / 1e6 };
 }
 
 const MILKY_WAY_SCENARIO: GalaxyScenarioSpec = {
