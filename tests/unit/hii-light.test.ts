@@ -4,7 +4,7 @@ import front from '../../src/shaders/photometric/volume/hii-front.wgsl?raw';
 import marchOnly from '../../src/shaders/photometric/volume/hii-march.wgsl?raw';
 import { findScenario, withGenerator } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { leakedPhotons, meanFront, shareFronts, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
+import { leakedPhotons, meanFront, RIM_MEAN, shareFronts, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
 import { hiiScene, regionScore, rowShares } from '../../src/photometric/volume/hii-gpu';
 import { nebularGroupLight } from '../../src/photometric/spectra';
 import { defaultSessionState } from '../../src/session/renderer-session';
@@ -69,7 +69,8 @@ it('gives a galaxy the same light with or without others beside it: those withou
 });
 
 it('gives rows to the regions that show most from the eye, none missing near it, and lets them come and go as their summed light', () => {
-  const { regions } = pair(), most = 1000;
+  // More regions than seats: the measured generator has them.
+  const { regions } = hiiScene([101, 202].map(seed => ({ ctx: generateProceduralSplats({ ...withGenerator(findScenario('milky_way')!.params, 'measured'), seed }).structureCtx!, kept: 1 })), 0), most = 1000;
   const from = (eye: [number, number, number]) => rowShares(Float64Array.from(regions, r => regionScore(r, r.system ? [30, 0, 0] : eye)), most);
   // Beside the faintest region of the first galaxy it is drawn whole, though by its light it would be the last.
   const faint = regions.filter(r => r.system === 0).reduce((a, r) => r.c.q < a.c.q ? r : a), i = regions.indexOf(faint), c = faint.c.centre;
@@ -98,8 +99,9 @@ const evenCuts = (generator: 'accepted' | 'measured') => () => {
     const want = total(list), levels = [0, 2, 4, 6, 8];
     const counts = levels.map(level => { const h = held(list, level); [0, 1, 2, 3, 4].forEach(k => expect(h.reduce((t, x) => t + x.light[k]!, 0) / want[k]!).toBeCloseTo(1, 9)); return h.length; });
     held(list, 3, true).forEach(x => expect(x.s2).toBeGreaterThan(0));
-    // Coarser nodes hold fewer.
-    expect(counts[0]!).toBeLessThan(0.5 * list.length); counts.slice(1).forEach((n, i) => expect(n).toBeGreaterThanOrEqual(counts[i]!));
+    // Coarser nodes hold fewer. The accepted look has a fifth of the regions over the same disc, so fewer of them share a node: 242 nodes
+    // for its 313, against some 700 allowed for the measured 1500.
+    expect(counts[0]!).toBeLessThan((generator === 'accepted' ? 0.8 : 0.5) * list.length); counts.slice(1).forEach((n, i) => expect(n).toBeGreaterThanOrEqual(counts[i]!));
   }
   // Face on, at the footprint where the read level changes, both levels as pixels of that size show them.
   for (const level of [1, 3, 5]) {
@@ -125,6 +127,7 @@ it('gives a region the same lines summed from afar as marched from near, so it k
   const code = `@group(0) @binding(0) var<storage, read_write> out: array<vec4f>;
 @group(0) @binding(1) var<storage, read> vt_tables: array<vec4f>;
 ${HiiRows.wgsl()}
+const HII_RIM_MEAN: f32 = ${RIM_MEAN};
 ${fn('hii_layers')}
 @compute @workgroup_size(1) fn main() { for (var i = 0u; i < ${regions.length}u; i++) { for (var k = 0u; k < ${S}u; k++) { let s = (f32(k) + 0.5) / ${S}.0;
 ${Z.map(([z], j) => `out[(i * ${S}u + k) * 3u + ${j}u] = hii_layers(i * ${VT_HII_ROWS}u, s, pow(1.0 - s, 0.3333333), ${Math.exp(0.9 * z).toFixed(5)});`).join('\n')} } } }`;

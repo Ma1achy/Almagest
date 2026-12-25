@@ -28,6 +28,7 @@ struct RefRay { o: vec4f, d: vec4f, f: vec4f }   // o.w t0, d.w t1 (unit d); f.x
 fn gas_map(i: vec2i) -> vec4f { return textureLoad(t_map, i, 0); }
 fn gas_aux(i: vec2i) -> vec4f { return textureLoad(t_aux, i, 0); }
 fn gas_cloud(i: i32) -> vec4f { return r_clouds[i]; }
+fn dust_mid(mid: f32) -> f32 { return mid; }
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return textureSampleLevel(t_lut, s_lut, uvw, lod); }
 // Anchored at the galaxy centre (vt-reference.ts adds dust_anchor): rays are in galaxy coordinates.
 fn dust_shear(r: f32, dr: f32) -> vec2f {

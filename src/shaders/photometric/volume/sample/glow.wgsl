@@ -287,7 +287,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let fp = (ray.fp0 + ray.fp_rate * max(at, 0.0)) * lw;
       let fine = max(fp, 0.02 * s_big);
       let coarse = max(fine, min(2.0 * s_big, q.params.y));
-      let col = mean * vt_cloud_detail(vt_dir_to_local(sys, ray.o) + at * dl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean);
+      let col = mean * vt_cloud_detail(vt_dir_to_local(sys, ray.o) + at * dl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean, q.params.w);
       var hydrogen = 0.0;
       if (q.params.z > 0.0 && vt_tables[VT_FRAME_STEPS].y > 0.0) { hydrogen = col * q.params.z * vt_hi_gain(pl).x; }
       vt_hit_add(hits, at, col, hydrogen);

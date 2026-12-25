@@ -76,13 +76,12 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
       continue;
     }
     if (clips[sys].disc.y > 0.) {
-      // The accepted look: its older disc has an outer (3) and an inner (6) spectrum, by radius.
-      // What is young goes by its age and has places of its own.
-      let pop = select(population(sp), population_aged(sp), population(sp) == 5u);
-      if (pop == 3u) {
+      // The accepted look: its disc has an outer (3) and an inner (6) spectrum, by radius, and so have its star clusters (5, 7).
+      let pop = population(sp);
+      if (pop == 3u || pop == 5u) {
         let inner = 1. - smoothstep(.33,.73,length(local_position(sys,sp.pos.xyz).xy));
         total[pop] += (1.-inner)*light;
-        total[6] += inner*light;
+        total[select(7u, 6u, pop == 3u)] += inner*light;
       } else if (pop < 8u) { total[pop] += light; }
       continue;
     }

@@ -171,6 +171,8 @@ export interface DustFieldParams {
   /** Length of path one read stands for (gamer_depth in dust-field.wgsl); 0, the default, for a point. */
   depth?: number;
   drive?: [number, number];
+  /** Heights in the pattern count from the galaxy's plane, not from the warped layer: the accepted look. */
+  flat?: boolean;
 }
 
 // noise-fit relations.csv. Projected targets, calibrated only on
@@ -191,7 +193,7 @@ export const DUST_FIELD_FLOATS = 32;
 /** dust-field.wgsl DustFieldParams: scale, shape, phase, amp[4] (16 x a_k / sigma_band), gamer (alpha, octave rms, band decay). */
 export function dustFieldUniform(p: DustFieldParams, g: GamerParams = GAMER_DEFAULTS) {
   const { band } = gamerSpectrum(g, p.ratio);
-  return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength > 0 ? 1 : 0, p.core, ...(p.drive ?? [0, 0]), ...p.phase, 0,
+  return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength > 0 ? 1 : 0, p.core, ...(p.drive ?? [0, 0]), ...p.phase, p.flat ? 1 : 0,
     ...band, g.alpha, GAMER_OCTAVE_RMS, g.decay, 0);
 }
 

@@ -27,14 +27,14 @@ export const CLUSTER_MIN = 100, CLUSTER_MAX = 1e5;
 /** Ionising light (photons/s at birth) below which a cluster stays in the smooth layer: about one O7 star. */
 export const HII_MIN_Q = 1e49;
 /** A complex keeps forming clusters over about this long, Myr [A]: a sound-speed crossing is longer, cloud life 14. */
-const SPREAD_MYR = 3;
+export const SPREAD_MYR = 3;
 /** Scatter of clusters in a complex, pc [D from the 60 pc mean radius: 3D Gaussian of that rms radius]. */
-const COMPLEX_SIGMA = 60 / Math.sqrt(3);
+export const COMPLEX_SIGMA = 60 / Math.sqrt(3);
 /**
  * Peak density of the birth cloud, cm^-3: log-normal about 550, sigma 0.85, so 95% lie in 100-3000, the
  * range that brackets the measured n_e D = 630 cm^-3 pc of Galactic regions (Hunt & Hirashita 2009 [R]).
  */
-const BIRTH_N = 550, BIRTH_SIGMA = 0.85;
+export const BIRTH_N = 550, BIRTH_SIGMA = 0.85;
 /**
  * Share of the dense gas round a cluster that became its stars: 0.15, from the masses and radii of clumps beside those of
  * clusters (Urquhart+2014, section 5.2 [M]; the clump's is its gas).
@@ -49,7 +49,7 @@ export const CLOUD_EFFICIENCY = 0.05;
 /** A giant cloud ends this many of its sigmas out. */
 const CLOUD_SIGMAS = 3;
 /** Its hydrogen, H per cm^3 x pc^3: the integral of birthGas's shape is 14.6 sigma^3. */
-const giantGas = (sigma: number) => 14.6 * CLOUD_N * sigma ** 3;
+export const giantGas = (sigma: number) => 14.6 * CLOUD_N * sigma ** 3;
 /** The cluster sits this many cloud sigmas off its centre, on the thin side [A]: regions are bowls, not balls. */
 const OFFSET = 1;
 
@@ -83,11 +83,13 @@ export interface HiiCluster extends Cluster {
   others: Cluster[];
   /** Hydrogen (H per cm^3 x pc^3) of its complex's giant cloud and birth clumps, on the widest region, which draws the cloud. */
   cloudGas?: number;
+  /** Its line light where the maker has set it (generator/accepted/hii-regions.ts); otherwise lineMix works it out. */
+  lines?: LineMix;
   /** Light (1e6 Lsun r) of its association's other stars, drawn elsewhere (star-clusters.ts), which light its gas and dust too. */
   around?: number;
 }
 
-const normal = (seed: number, i: number, lane: number) =>
+export const normal = (seed: number, i: number, lane: number) =>
   Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, i, lane)))) * Math.cos(2 * Math.PI * random(seed, i, lane + 1));
 
 /** k-th most massive cluster (k from 0) of a complex of mass M: exact inverse of the M^-2 law, so the list is a stable prefix. */
@@ -107,13 +109,16 @@ export { leakedPhotons, regionPhotons } from '../physics/nebular/leaks';
  * less there, as they see only the densest gas. Bounds [A]: 0.01 and 0.3.
  */
 const filling = (rPc: number) => Math.min(0.3, Math.max(0.01, 0.03 * (30 / rPc) ** 2));
+/** high, low, rim: its [O III], [N II] and [S II] over the reference region's. edge: hii_layers of hii-front.wgsl; below 0 the layers of the accepted look. */
+export interface LineMix { high: number; low: number; rim: number; edge: number; mean: number; meanLow: number; log10U: number; n: number; o3: number; n2: number; s2: number; hot: number }
 /**
  * A region's own [O III] and [N II] light over H-alpha, against the reference region behind the band tables (2 Myr, solar
  * metals, log U of 1e50 photons/s in 10 cm^-3). Same photoionisation grid (Byler+2017), read at this region's age, metals
  * and ionisation parameter U = Q / (4 pi R^2 n c): hot young stars close to dense gas are strong in [O III], old wide ones
  * in [N II] and [S II]. He I follows [O III] here [A: same sense and similar range over the grid].
  */
-export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others'>) {
+export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others' | 'lines'>): LineMix {
+  if (c.lines) return c.lines;
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr);
   const n = ionisedDensity(q, R) / Math.sqrt(filling(R)), edgeU = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * 2.998e10)), u = gridLogU(edgeU);
   const at = (log10U: number, ageMyr: number, logZ: number, neCm3 = 100) => {
@@ -182,7 +187,7 @@ const hottest = (massMsun: number, ageMyr: number, c?: Cluster) => {
   return 8;
 };
 /** Mass of the star with this many above it, on average, in a cluster of this mass. */
-const starMass = (massMsun: number, rank: number) => 8 * (massMsun / 100 / rank) ** (1 / 1.35);
+export const starMass = (massMsun: number, rank: number) => 8 * (massMsun / 100 / rank) ** (1 / 1.35);
 /** Ranks of a cluster's stars, most massive first, to be asked for in order: a Poisson process, so a small cluster may have no massive star at all. */
 function ranks(c: Cluster) {
   if (c.drawn === undefined) return (k: number) => k + 0.5;
@@ -221,9 +226,9 @@ export function regionPast(c: HiiCluster): { ageMyr: number; light: number[]; bl
   for (let i = 0; i < n; i++) { const part = times.slice(Math.floor(i * times.length / n), Math.floor((i + 1) * times.length / n)); blasts.push([part.reduce((a, x) => a + x, 0) / part.length, part.length]); }
   return { ageMyr, light, blasts };
 }
-const oldestMass = (ageMyr: number) => 120 * (Math.max(ageMyr, 3) / 3) ** (-1 / 0.75);
+export const oldestMass = (ageMyr: number) => 120 * (Math.max(ageMyr, 3) / 3) ** (-1 / 0.75);
 /** Effective temperature of a hydrogen-burning O star, K: 18 Msun 31.5 kK, 26 35.5, 37 41.5, 58 44.6 (Martins+2005 [recalled]). */
-const starTeff = (m: number) => {
+export const starTeff = (m: number) => {
   const M = [8, 18, 26, 37, 58, 120], T = [21000, 31500, 35500, 41500, 44600, 48000], x = Math.min(120, Math.max(8, m));
   const i = Math.min(4, Math.max(0, M.findIndex(v => v >= x) - 1));
   return T[i]! + (T[i + 1]! - T[i]!) * Math.log(x / M[i]!) / Math.log(M[i + 1]! / M[i]!);
@@ -238,7 +243,7 @@ const o3Edge = (teff: number, log10U: number) => {
   return Math.min(0.95, Math.max(0.03, (E[i]! + (E[i + 1]! - E[i]!) * (x - T[i]!) / (T[i + 1]! - T[i]!)) * 10 ** (-0.45 * (log10U + 2.3))));
 };
 /** Photons above 35.1 eV (O+ to O++) over those above 13.6 eV, of a black body [D]. */
-const hardShare = (teff: number) => {
+export const hardShare = (teff: number) => {
   const n = (eV: number) => { const x = eV / (8.617e-5 * teff); return (x * x + 2 * x + 2) * Math.exp(-x); };
   return n(35.1) / n(13.6);
 };
@@ -413,7 +418,7 @@ function knowNeighbours(clusters: readonly HiiCluster[], pcs: number, moves: Rea
   for (const c of clusters) { const far = frontReach(c); c.gathers = nearest(all.filter(g => apart(g.at, c.centre) * pcs < g.reach + g.pad! + far), c.centre, pcs); }
 }
 /** With the ionising light the star formation rate implies: the unresolved regions take what is owed or too much. */
-function balanced(h: HiiPopulation, total: number, leaked = h.diffuseQ - h.smoothLeaked): HiiPopulation {
+export function balanced(h: HiiPopulation, total: number, leaked = h.diffuseQ - h.smoothLeaked): HiiPopulation {
   let { q, smoothQ, smoothUsed, smoothLeaked } = h;
   const owed = total - q;
   if (owed > 0) { smoothQ += owed; smoothUsed += owed * undrawnShares.used; smoothLeaked += owed * undrawnShares.leaked; q += owed; }
@@ -427,7 +432,7 @@ function balanced(h: HiiPopulation, total: number, leaked = h.diffuseQ - h.smoot
  * The same clusters in a disc of another thickness or warp than they were drawn in (gas/place-disc.ts): each complex goes as a whole with
  * its place there (`donors`), so that nothing in it is drawn anew. `drawn` is left as it is.
  */
-export function carriedClusters(drawn: HiiPopulation, at: readonly ObRootDonor[], donors: readonly ObRootDonor[], kpcPerUnit: number, total: number): HiiPopulation {
+export function carriedClusters(drawn: HiiPopulation, at: readonly ObRootDonor[], donors: readonly ObRootDonor[], kpcPerUnit: number, total?: number): HiiPopulation {
   const h = structuredClone(drawn), slot = (d: ObRootDonor) => `${d.id.candidateIndex}.${d.id.generation ?? 0}`, was = new Map(at.map(d => [slot(d), d]));
   const by = new Map(donors.map(d => { const o = was.get(slot(d)); return [slot(d), o ? d.positionHr.map((x, a) => x - o.positionHr[a]!) : [0, 0, 0]] as const; })), done = new Set<object>();
   const move = (o: object, key: 'centre' | 'at' | 'cloudAt', v: readonly number[]) => { const p = o as Record<string, V3>; p[key] = p[key]!.map((x, a) => x + v[a]!) as V3; };
@@ -438,7 +443,7 @@ export function carriedClusters(drawn: HiiPopulation, at: readonly ObRootDonor[]
     if (c.gather && !done.has(c.gather)) { done.add(c.gather); move(c.gather, 'at', v); }
   }
   if (h.clusters.some(c => c.gathers)) knowNeighbours(h.clusters, 1000 * kpcPerUnit, new Map());
-  return balanced(h, total);
+  return total === undefined ? h : balanced(h, total);
 }
 
 /** Rms size of a young cluster per axis, pc: they are 1-3 pc across (Portegies Zwart+2010 [M, recalled]). */

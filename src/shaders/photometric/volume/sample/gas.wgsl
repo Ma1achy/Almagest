@@ -89,7 +89,10 @@ fn vt_cloud_places(rel: vec3f, along: vec3f, z: f32, fp: vec2f, each: i32) -> f3
   }
   return sum / f32(1 + 2 * each);
 }
-fn vt_cloud_detail(rel: vec3f, along: vec3f, z: f32, fp: vec2f, mean: f32) -> f32 {
+// threads: the accepted look (generator/index.ts cloudThreads), read as its pictures read it: once, where the ray passes nearest, at that
+// place of the galaxy. The pattern is dense on sheets, and a cut draws them as thin, dark, branching threads.
+fn vt_cloud_detail(rel: vec3f, along: vec3f, z: f32, fp: vec2f, mean: f32, threads: f32) -> f32 {
+  if (threads > 0.5) { let pair = dust_pair(dust_point(rel, 0.0), fp); return pair.x / max(pair.y, 1e-3); }
   if (mean <= VT_CLOUD_FAINT) { return 1.0; }
   let shear = u_dust_field.scale.z;
   u_dust_field.scale.z = shear * VT_CLOUD_SHEAR;

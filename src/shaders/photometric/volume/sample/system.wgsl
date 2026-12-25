@@ -17,6 +17,9 @@ fn vt_load(sys: u32) {
   u_dust_field.gamer = vt_tables[r + VT_SYS_FIELD_GAMER];
 }
 
+// The height the pattern is told from: the accepted look (generator/index.ts) reads it above the galaxy's plane.
+fn dust_mid(mid: f32) -> f32 { return select(mid, 0.0, vt_tables[vt_sys_row + VT_SYS_FIELD_PHASE].w > 0.5); }
+
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f {
   return textureSampleLevel(t_gamer_lut, s_vt, uvw, lod);
 }
