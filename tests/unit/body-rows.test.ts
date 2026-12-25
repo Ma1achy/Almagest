@@ -53,8 +53,8 @@ it('ground', () => {
   const s = structs('land');
   lies(s.get('Soil')!, SoilRows, { sent: 'sent', inertia: 'sent.inertia', takes: 'takes' });
   lies(s.get('LandBody')!, LandBodyRows, { axes: 'axes', pole: 'pole', radius: 'pole.radius', noon: 'noon', top: 'noon.top', bottom: 'measure', pixel: 'measure.pixel', levels: 'measure.levels', shade: 'measure.shade',
-    under: 'under', above: 'under.above', texel: 'texel', watts: 'watts', on: 'on', cells: 'cells', heat: 'heat' });
-  lies(s.get('Lands')!, LandsRows, { now: 'head', mask: 'head.mask', paint: 'paint', soils: 'soils', glow: 'glow' }, 'bodies');
+    under: 'under', above: 'under.above', texel: 'texel', surge: 'texel.surge', width: 'texel.width', hot: 'texel.hot', watts: 'watts', on: 'on', cells: 'cells', soils: 'soils', heat: 'heat', glow: 'glow' });
+  lies(s.get('Lands')!, LandsRows, { now: 'head', mask: 'head.mask', paint: 'paint' }, 'bodies');
   lies(s.get('Head')!, HeadRows, { mid: 'page', names: 'page.names', high: 'page.high', steep: 'page.steep', rest: 'rest', name: 'name', i: 'name.i', j: 'name.j', since: 'name.since' });
 });
 it('a living planet, and its soils by name', () => {

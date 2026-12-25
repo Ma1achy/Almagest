@@ -360,8 +360,9 @@ export class Engine {
   private enterSystem(own: string | SavedSystem) {
     this.openSystem(own);
     this.session.camera.freeZeroGFly = true;
-    const w = this.sphere(this.world)!;
-    this.put(this.near2(w, 3.2, 40));
+    const w = this.sphere(this.world)!, look = this.system?.look;
+    if (look) { this.put({ at: look.eye, rows: facing(look.fwd, look.up) }); Object.assign(this.session.camera, { fovYDeg: look.fov, focalLength_mm: undefined }); }
+    else this.put(this.near2(w, 3.2, 40));
     this.about = { id: w.id };
   }
   private besideJet() {

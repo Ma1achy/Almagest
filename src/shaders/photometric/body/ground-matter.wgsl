@@ -105,7 +105,7 @@ fn ground_pattern(soils: array<f32, 8>, pebbles: f32, p: vec3f, n: vec3f, fp: f3
   return o;
 }
 
-fn soil_sent(i: u32) -> vec3f { return lands.soils[i].sent; }
+fn soil_sent(i: u32) -> vec3f { return lands.bodies[ground].soils[i].sent; }
 
 // Smooth noise over whole metres of the ground, the same wherever the cube is counted from: cell and place in it apart, so that nothing is rounded.
 fn seam_noise(P: vec3f, s: u32) -> f32 {
