@@ -5,7 +5,7 @@ import { CELLS, DEEPEST, STORE, direction, faceOf, finestLevel, texelM } from '.
 import { cross, unit } from '../../src/photometric/body/land/noise';
 import { makePage, type Page } from '../../src/photometric/body/land/page';
 import { groundHeight, world } from '../../src/photometric/body/land/relief';
-import { LandStore, cellsOf } from '../../src/photometric/body/land/store';
+import { LandStore, cellsOf, LandsRows } from '../../src/photometric/body/land/store';
 import { systemFrames, twoSuns } from '../../src/photometric/body/scene';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
 import { flightFrames } from '../../src/photometric/scene/frames';
@@ -226,9 +226,11 @@ it('finds in the shader\'s own text the page and the place on it that the store 
     .replace(/  var h = \(name[\s\S]*?h \^= h >> 15u;\n/, '  var h = name * 7u + ij.x * 13u + ij.y * 29u;\n');
   expect(code).toContain('ij.y * 29u');
   cellsOf(N, body.subarray(64, 388)); body.set([...N, h], 24); new Uint32Array(body.buffer)[22] = DEEPEST;
-  const lands = new Float32Array(2148 + body.length), pages = new Uint32Array(ENTRIES + 16 * 3600), ask: number[] = [], want: { slot: number; x: number; y: number }[] = [];
+  // What all grounds share stands before the first of them.
+  const SHARED = 4 * LandsRows.rows;
+  const lands = new Float32Array(SHARED + body.length), pages = new Uint32Array(ENTRIES + 16 * 3600), ask: number[] = [], want: { slot: number; x: number; y: number }[] = [];
   let furthest = 0;
-  new Uint32Array(lands.buffer)[1] = ENTRIES - 1; lands.set(body, 2148);
+  new Uint32Array(lands.buffer)[1] = ENTRIES - 1; lands.set(body, SHARED);
   for (const s of t.slots()) {
     const n = t.nameOf(s), h = nameWord(n) * 7 + n.i * 13 + n.j * 29;
     let at = h % ENTRIES; while (pages[at]) at = (at + 1) % ENTRIES;
