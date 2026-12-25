@@ -60,6 +60,7 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
     // Light that comes through a thin thing is shaded by what stands behind it.
     if (any(lit * direct > vec3f(0.0))) { sum += direct * lit * view_share(p * 1000.0, select(skin.n, -skin.n, dot(skin.n, l.dir) < 0.0), k); }
   }
+  if (airy) { for (var i = 0u; i < lamp_count(); i++) { let l = lamp_at(i, p * 1000.0); sum += l.light * matter_sun(skin, l.way, 0.0, out); } }
   let tilt = 0.5 + 0.5 * dot(skin.n, up);
   let thrown = select(b.albedo, vec3f(0.0), b.star > 0.5) * select(ground + sky, ground, above > 0.0);
   sum += matter_sky(skin, sky * tilt + thrown * (1.0 - tilt) * dip * dip, out);

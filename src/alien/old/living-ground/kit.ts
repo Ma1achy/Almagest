@@ -12,10 +12,13 @@ export interface Fog { kind: number; c: V3; r: V3; dens: number; size: number; s
 /** A level sheet of water: loss per metre, and how steep its ripples are. */
 export interface Sheet { z: number; loss: V3; rip: number }
 /** The old makers leave out what their one picture does not show. `around`: nothing is left out for lying to the side of it or behind the eye. */
-export const LOOK = { around: false };
+/** `last`: what the scene stops at once it has been told (`Enough`), for who wants only its ground. */
+export const LOOK: { around: boolean; last?: 'ground' | 'water' } = { around: false };
+export class Enough extends Error { constructor(readonly scene: Scene) { super('enough'); } }
 export class Scene extends PlainScene {
   declare mat: Material[]; lamps: Lamp[] = []; fog: Fog[] = []; lampCell = 3;
   /** Asked of the engine and not made here: trees, the bare ground, sheets of water (place.ts, ../wild-worlds/land.ts). */ trees: (Trees & { base?: Affine })[] = []; bare?: Bare; land?: Land; waters: Sheet[] = []; pools?: (x: number, y: number, fp: number) => { z: number; water: number } | null;
+  /** What the bare land throws back like a face, where it is not that of soil. */ sheen?: number;
   /** Rock that stands on the land, by its solid (../wild-worlds/solids.ts). */ rocks: Rock[] = [];
   override material(name: string, m: () => Material): number { return super.material(name, m); }
   /** What is put while this is set stands in a frame of its own, such as a floating piece of land. */ base?: Affine;

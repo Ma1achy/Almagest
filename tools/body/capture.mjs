@@ -2,6 +2,7 @@
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch}, hour? (of the scene), coarse? (only the pages of the whole globe), query? (of the page's address),
 //   thing? {kind, scene, over? (parts of the scene, other ones), with? [{kind, scene, at?}] (on the same site), chosen? {kind: settings} (kinds that fill the ground), lift? (m above the ground), round? {heightM, incRad?, craft: 'station' or 'ship'} (on an orbit, the scene's eye beside it), gone? (put and taken away again)}: a scene of src/kinds on that world,
+//   alien? {id, cam?, words?, around?, chosen?} (an old alien world at the camera of its old picture: src/alien/places.ts),
 //   init? (a script put in the page before its own), read? (an expression, for the line printed), poll? (one printed every 5 s from the start),
 //   Every picture is first drawn at a quarter and half its width, each in a page of its own; the job is refused if a pass would hold the card for over 100 ms at the next size (../gpu-safe).
 //   A timed job (time) is not: the same view must have been drawn by another job before it.
@@ -85,7 +86,13 @@ try {
         if (j.params) s.setScene({ params: j.params });
         s.setInstrument({ obs: { freezeDetectorNoise: true, ...j.obs } });
         let info = null;
-        if (j.pose || j.far || j.thing) {
+        if (j.alien) {
+          // An old alien place at the camera of its old picture (src/alien): {id, cam?, words?, around?, chosen? (kinds beside its own things and trees)}.
+          const [a, u] = await Promise.all(['/src/alien/worlds.ts', '/src/photometric/scene/units.ts'].map((x) => import(x))), { chosen, ...view } = j.alien, scene = a.alienWorld(view);
+          s.setBodies(scene); s.setCamera(a.alienCamera(scene, view, u.galaxyScale(s.state().params)));
+          s.renderer.things.chosen = { ...a.ALIEN_KINDS, ...chosen };
+          window.__scene = scene; info = s.state().camera.fovYDeg;
+        } else if (j.pose || j.far || j.thing) {
           const [m, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map((x) => import(x)));
           const scene = j.world ? (await import('/src/photometric/body/living/scenes.ts')).livingScene(j.world, j.change) : b.twoSuns(), k = u.galaxyScale(s.state().params);
           for (const sphere of scene.spheres) Object.assign(sphere, j.spheres?.[sphere.id]);

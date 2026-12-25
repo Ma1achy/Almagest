@@ -5,6 +5,7 @@
  */
 import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera';
 import { AIR_BYTES, AIR_FLOATS } from '../../photometric/body/air';
+import { lampRows, lampsOf } from './lamps';
 import { mistRows, mistsOf } from './mist';
 import { rayRows, rayThings } from './rays';
 import type { Bands, BodyFrame } from '../../photometric/body/frame';
@@ -262,10 +263,12 @@ export class ItemHost {
     this.points.upload(this.pipes!, { eyes: this.eyes, view: this.view, bodies: this.bodies, matter: this.matter, air: this.air!, pool: R.pool.buffer!, sun: this.sun, light: this.body.light, through: this.body.through, dist: this.body.dist, planes, join: (more, i) => d.createBindGroup({ layout: this.pipes!.layout.joinPoints, entries: [...this.joinEntries(i), ...more] }) });
   }
 
-  /** Falling water and cloud of things go into the air of the world they are on, for the spheres' march and for the light of things alike. */
+  /** Falling water, cloud and small lamps of things go into the air of the world they are on, for the spheres' march and for the light of things alike. */
   private layMist(scene: BodyScene, all: readonly Seen[], f: BodyFrame, bands: Bands): void {
     const air = this.body.airy(f, bands).row, there = (s: Seen) => Math.min(1, (this.clock - s.entry.came) / ARRIVE_S), list = air < 0 ? [] : mistsOf(all.filter(s => s.entry.kind.mist && worldOf(s, scene, f) === air));
-    this.mist = list.length ? mistRows(list, there, Number(scene.time % (3600n * SECOND)) / Number(SECOND)) : null;
+    const lamps = air < 0 ? [] : lampsOf(all.filter(s => s.entry.kind.lamps && worldOf(s, scene, f) === air));
+    this.mist = list.length || lamps.length ? mistRows(list, there, Number(scene.time % (3600n * SECOND)) / Number(SECOND)) : null;
+    if (lamps.length) lampRows(this.mist!, lamps, bands);
     this.body.mist(this.mist);
   }
   private mist: Float32Array<ArrayBuffer> | null = null; private misted = false;

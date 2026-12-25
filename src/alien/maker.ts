@@ -3,49 +3,88 @@ import type { LaidCopy, LaidMaker, LaidMesh, LaidScene, V3 } from '../craft/laid
 import { type Copy, type Laid, cutShape, shapesOf } from '../craft/laid/kind';
 import { net } from './old/alien-lands/net.ts';
 import type { Affine, Mesh, Scene } from './old/living-ground/kit.ts';
-import { type Shape as Solid, butte, tower } from './old/wild-worlds/solids.ts';
-import { type AlienView, alienScene } from './places';
+import { onePiece } from './old/studio-worlds/stage.ts';
+import type { Rock, Shape as Solid } from './old/wild-worlds/solids.ts';
+import { type AlienScene, type AlienView, type OldView, alienScene } from './places';
+import type { Lamp } from '../engine/surface/lamps';
+import type { Mist } from '../engine/surface/mist';
+import type { Fog } from './old/living-ground/kit.ts';
 
 export const laidMesh = (M: Mesh): LaidMesh => ({ corners: M.nv, triangles: M.nt, p: M.p.a, n: M.q.a, t: M.t.a, c: M.c.a, f: M.f.a, m: M.m });
 const times = (a: Affine, b: Affine): Affine => { const o: number[] = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o.push(a[4 * r]! * b[c]! + a[4 * r + 1]! * b[4 + c]! + a[4 * r + 2]! * b[8 + c]! + (c === 3 ? a[4 * r + 3]! : 0)); return o; };
 const laid = new WeakMap<Scene, LaidScene>();
+/** How awake living light is at a place: a resting share, and more where something has just touched it (living-ground/draw more.rs `awake`). */
+export function awake({ rest, touch }: Pick<OldView, 'rest' | 'touch'>, x: number, y: number, z: number): number {
+  let a = (rest as number | undefined) ?? 1; const t = (touch as number[] | undefined) ?? [];
+  for (let k = 0; k + 4 < t.length; k += 5) a += t[k + 4]! * Math.exp(-((x - t[k]!) ** 2 + (y - t[k + 1]!) ** 2 + (z - t[k + 2]!) ** 2) / t[k + 3]! ** 2);
+  return Math.min(a, 1);
+}
+/** Steps of waking that a whole copy can show. */
+const WAKES = 8;
 /** A Scene of kit.ts in the neutral form. */
-export function laidScene(s: Scene): LaidScene {
+export function laidScene(s: Scene, view: Pick<OldView, 'rest' | 'touch'> = {}): LaidScene {
   let l = laid.get(s);
   if (!l) {
     const copies: LaidCopy[] = [], same = new Map<string, number>();
     // The old makers make the same stone anew each time they put it.
     const first = s.mesh.map((M, i) => { let a = M.nv, b = M.nt; for (let k = 0; k < 3 * M.nv; k += 1 + (M.nv >> 7)) { a = Math.fround(a * 0.61803 + M.p.a[k]!); b = Math.fround(b * 0.7549 + M.c.a[k]!); } const key = `${M.nv},${M.nt},${a},${b},${M.m[0]}`, had = same.get(key); if (had === undefined) same.set(key, i); return had ?? i; });
-    s.copies((obj, m, tint) => { for (const p of s.obj[obj]!) if (p.mesh !== undefined) { const t = p.tint ?? [1, 1, 1]; copies.push({ mesh: first[p.mesh]!, m: times(m, p.m), tint: [tint[0] * t[0], tint[1] * t[1], tint[2] * t[2]] }); } });
-    laid.set(s, l = { meshes: s.mesh.map(laidMesh), materials: s.mat, copies });
+    const meshes = s.mesh.map(laidMesh), materials = [...s.mat], dim = view.rest !== undefined, sleepy = new Map<string, number>(), mat = new Map<string, number>();
+    // Light that sleeps: the same shape with weaker materials.
+    const at = (mesh: number, m: Affine): number => {
+      if (!dim || !meshes[mesh]!.m.some(i => s.mat[i]!.held)) return mesh;
+      const w = Math.max(1, Math.round(WAKES * awake(view, m[3]!, m[7]!, m[11]!))), key = `${mesh},${w}`; let n = sleepy.get(key);
+      if (n === undefined) sleepy.set(key, n = meshes.push({ ...meshes[mesh]!, m: meshes[mesh]!.m.map(i => { const o = s.mat[i]!; if (!o.held || !o.emit) return i; const k = `${i},${w}`; let q = mat.get(k); if (q === undefined) mat.set(k, q = materials.push({ ...o, emit: o.emit.map(e => e * w / WAKES) as unknown as V3 }) - 1); return q; }) }) - 1);
+      return n;
+    };
+    s.copies((obj, m, tint) => { for (const p of s.obj[obj]!) if (p.mesh !== undefined) { const t = p.tint ?? [1, 1, 1], own = times(m, p.m); copies.push({ mesh: at(first[p.mesh]!, own), m: own, tint: [tint[0] * t[0], tint[1] * t[1], tint[2] * t[2]] }); } });
+    laid.set(s, l = { meshes, materials, copies });
   }
   return l;
 }
 
-/** The solids that stand on the lands, by the names their maker gave them (wild-worlds/places.ts, `raise`). */
-const SOLIDS = { tower: (k: number) => tower(k * 31 + 5, 1.6 + (k % 3) * 0.8), butte: (k: number) => butte(k * 17 + 3, 0.55 + 0.2 * (k % 3)) } as const;
-type SolidName = keyof typeof SOLIDS;
-interface Cut { solid: SolidName; k: number; lo: V3; side: number }
-const solids = new Map<string, Solid>(), solid = (n: SolidName, k: number): Solid => { const key = n + k; let s = solids.get(key); if (!s) solids.set(key, s = SOLIDS[n](k)); return s; };
-/** Boxes a solid is cut into, across it, and cells along the side of a box at each level. */
-const BOXES = 4, FINE = [8, 24, 64, 150] as const;
+/** A box of one of the solids that stand on a land, by the name its maker gave it (`raise` of wild-worlds/solids.ts). `whole`: not cut into boxes, for one that must be looked at whole. */
+interface Cut { view: AlienView; name: string; lo: V3; side: number; whole?: true }
+const solids = new WeakMap<Scene, Map<string, { S: Solid; rock: Rock }>>();
+function solid(view: AlienView, name: string): { S: Solid; rock: Rock } {
+  const { scene } = alienScene(view); let m = solids.get(scene); if (!m) solids.set(scene, m = new Map());
+  let s = m.get(name); if (!s) { const rock = scene.rocks.find(r => r.name === name); if (!rock) throw new Error(`No solid named ${name}`); m.set(name, s = { S: rock.shape(rock.stand.k), rock }); }
+  return s;
+}
+/** Boxes a solid is cut into, across it, and cells along the side of a box at each level; of one that is cut whole. */
+const BOXES = 4, FINE = [8, 24, 64, 150] as const, WHOLE = [14, 45, 130, 260] as const;
+const fineOf = (c: Cut) => c.whole ? WHOLE : FINE;
 /** Two cells over the box on its low sides, so that boxes of two levels leave no crack. */
-function cut({ solid: name, k, lo, side }: Cut, n: number): Mesh { const S = solid(name, k), c = side / n; return net(S.f, { lo: lo.map(x => x - 2 * c) as [number, number, number], hi: lo.map(x => x + side + c) as [number, number, number], cell: c, steep: 1.5, rough: S.rough, mat: 0 }); }
-const cuts = new Map<string, Cut[]>();
-function boxes(name: SolidName, k: number): Cut[] {
-  const S = solid(name, k), side = (S.hi[0] - S.lo[0]) / BOXES, key = name + k; let all = cuts.get(key);
-  if (!all) { all = []; for (let z = S.lo[2]; z < S.hi[2]; z += side) for (let j = 0; j < BOXES; j++) for (let i = 0; i < BOXES; i++) { const c: Cut = { solid: name, k, lo: [S.lo[0] + i * side, S.lo[1] + j * side, z], side }; if (cut(c, 12).nt) all.push(c); } cuts.set(key, all); }
+function cut({ view, name, lo, side, whole }: Cut, n: number): Mesh {
+  const { S, rock } = solid(view, name), c = side / n, M = net(S.f, { lo: whole ? S.lo : lo.map(x => x - 2 * c) as [number, number, number], hi: whole ? S.hi : lo.map(x => x + side + c) as [number, number, number], cell: c, steep: 1.5, rough: S.rough, mat: 0 });
+  if (rock.one) onePiece(M);
+  // `net` winds its triangles inward; only clear matter asks which side it is met from.
+  if (rock.clear) for (let k = 0; k < M.nt; k++) { const b = M.f.a[3 * k + 1]!; M.f.a[3 * k + 1] = M.f.a[3 * k + 2]!; M.f.a[3 * k + 2] = b; }
+  return M;
+}
+function boxes(view: AlienView, name: string): Cut[] {
+  const { S, rock } = solid(view, name), wide = S.hi[0] - S.lo[0];
+  if (rock.one || rock.clear) return [{ view, name, lo: S.lo, side: Math.max(wide, S.hi[1] - S.lo[1], S.hi[2] - S.lo[2]), whole: true }];
+  const side = wide / BOXES, all: Cut[] = [];
+  for (let z = S.lo[2]; z < S.hi[2]; z += side) for (let y = S.lo[1]; y < S.hi[1]; y += side) for (let i = 0; i < BOXES; i++) { const c: Cut = { view, name, lo: [S.lo[0] + i * side, y, z], side }; if (cut(c, 12).nt) all.push(c); }
   return all;
 }
-function rocksOf(scene: Scene): Laid[] {
-  const by = new Map<string, { name: SolidName; k: number; mat: number; copies: Copy[] }>();
+function rocksOf(view: AlienView, scene: Scene): Laid[] {
+  const by = new Map<string, { mat: number; copies: Copy[] }>();
   for (const r of scene.rocks) {
-    const name = r.name.slice(0, -String(r.stand.k).length) as SolidName, s = r.stand, c = Math.cos(s.yaw) * s.R, e = Math.sin(s.yaw) * s.R;
-    if (!(name in SOLIDS)) throw new Error(`No solid named ${name}`);
-    (by.get(r.name) ?? by.set(r.name, { name, k: s.k, mat: r.mat, copies: [] }).get(r.name)!).copies.push({ m: [c, -e, 0, s.x, e, c, 0, s.y, 0, 0, s.R * s.tall, s.z], tint: [1, 1, 1] });
+    const s = r.stand, c = Math.cos(s.yaw) * s.R, e = Math.sin(s.yaw) * s.R, key = `${r.mat}|${r.name}`;
+    (by.get(key) ?? by.set(key, { mat: r.mat, copies: [] }).get(key)!).copies.push({ m: [c, -e, 0, s.x, e, c, 0, s.y, 0, 0, s.R * s.tall, s.z], tint: [1, 1, 1] });
   }
-  return [...by.values()].flatMap(({ name, k, mat, copies }) => boxes(name, k).map(b => { const h = 0.7 * b.side; return { shape: cutShape(b, FINE.map(n => b.side / n), b.lo.map(x => x + b.side / 2) as unknown as V3, [h, h, h], scene.mat[mat]!), copies }; }));
+  return [...by].flatMap(([key, { mat, copies }]) => boxes(view, key.slice(key.indexOf('|') + 1)).map(b => {
+    const S = b.whole ? solid(view, b.name).S : null, lo = S ? S.lo : b.lo, hi = S ? S.hi : b.lo.map(x => x + b.side) as unknown as V3;
+    return { shape: cutShape(b, fineOf(b).map(n => b.side / n), lo.map((x, i) => (x + hi[i]!) / 2) as unknown as V3, lo.map((x, i) => 0.5 * (hi[i]! - x) + (S ? 0 : 0.2 * b.side)) as unknown as V3, scene.mat[mat]!), copies };
+  }));
 }
 /** All that a place holds but its ground, water and trees. */
-export function alienLaid(view: AlienView): Laid[] { const { scene } = alienScene(view); return [...shapesOf(view, laidScene(scene)), ...rocksOf(scene)]; }
-export const alienMaker: LaidMaker<AlienView> = { version: 'alien-1', scene: view => laidScene(alienScene(view).scene), cut: (c, level) => laidMesh(cut(c as Cut, FINE[level]!)) };
+export function alienLaid(view: AlienView): Laid[] { const { scene, view: old } = alienScene(view); return [...shapesOf(view, laidScene(scene, old)), ...rocksOf(view, scene)]; }
+/** Fog of kit.ts as the engine's mist, at places of the land. */
+export const mistOf = (f: Fog): Mist => { const at = [...f.c] as unknown as V3, q = f.q ?? []; return f.kind === 1 ? { is: 'fall', at, out: [q[0]!, q[1]!, 0], half: f.r[0]!, high: f.r[2]!, flow: f.dens, speed: f.size, pull: q[2]!, wind: [q[4]!, q[5]!], seed: f.seed } : f.kind === 2 ? { is: 'layer', at, half: f.r, loss: f.dens, lumps: f.size, seed: f.seed } : { is: 'puff', at, half: f.r, loss: f.dens, lumps: f.size, seed: f.seed, under: q[0] ?? 0 }; };
+/** The even mist of a view, as far from its eye as the old program followed it: 160 m (living-ground/draw main.rs `beam`). */
+export function hazeOf({ eye, mist, mistg }: OldView): Mist[] { const m = mist as number[] | undefined; return m ? [{ is: 'even', at: [...eye], half: [160, 160, 160], loss: (m[0]! + m[1]! + m[2]!) / 3, g: (mistg as number | undefined) ?? 0.72 }] : []; }
+/** Its small lamps, as awake as they are in the picture. */
+export const lampsIn = ({ scene, view }: AlienScene): Lamp[] => scene.lamps.map(l => { const a = awake(view, ...(l.p as unknown as [number, number, number])); return { p: l.p, r: l.r, i: l.i.map(x => x * a) as unknown as V3 }; });
+export const alienMaker: LaidMaker<AlienView> = { version: 'alien-1', scene: view => { const { scene, view: old } = alienScene(view); return laidScene(scene, old); }, cut: (c, level) => laidMesh(cut(c as Cut, fineOf(c as Cut)[level]!)) };

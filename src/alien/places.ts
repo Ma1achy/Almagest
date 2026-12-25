@@ -2,33 +2,62 @@
  * The places of the old makers of alien worlds (old/wild-worlds, old/alien-lands), by name, for the engine: each is asked once for a scene, which holds its things and says what ground, water,
  * trees and rock it wants. All on the axes of its own land, m, z up; far ground sinks from the old eye on as its globe does.
  */
-import { LOOK, type Scene } from './old/living-ground/kit.ts';
+import { Enough, LOOK, type Scene } from './old/living-ground/kit.ts';
+import { VIEWS } from './old/alien-lands/views.ts';
+import { type Stage, build } from './old/studio-worlds/stage.ts';
+import { STAGES } from './old/studio-worlds/stages.ts';
 import { WORLDVIEWS } from './old/alien-lands/worlds.ts';
 import { PLACES } from './old/wild-worlds/places.ts';
 import { view } from './old/wild-worlds/views.ts';
 import { wild } from './old/wild-worlds/record.ts';
 import { world } from './old/alien-lands/world.ts';
+import type { Bare } from './old/living-ground/place.ts';
+import kept from './views.json';
 
-export type AlienId = 'limn' | 'tethra' | 'dyad' | 'halyard' | 'mere' | 'salina' | 'ebb' | 'nox' | 'aloft' | 'sel' | 'vesper' | 'lyre' | 'rove' | 'pane' | 'keel' | 'umbra';
-export const ALIENS: readonly AlienId[] = ['limn', 'tethra', 'dyad', 'halyard', 'mere', 'salina', 'ebb', 'nox', 'aloft', 'sel', 'vesper', 'lyre', 'rove', 'pane', 'keel', 'umbra'];
+/** Places of studio-worlds: each one strong idea (old/studio-worlds/stages.ts). */
+export const STUDIO = ['blanch', 'launder', 'rondel', 'hassock', 'lampstone', 'clerel', 'foreday', 'roundel', 'sizzle', 'burgeon', 'dither', 'foil', 'lapbow', 'octomoss', 'burnel', 'rowel', 'sift', 'staylight', 'druse', 'setfog', 'dangle', 'rimesun', 'seam', 'nilmoor', 'thickair', 'slake', 'nettle', 'loudfall', 'wheeltide', 'aerfrost'] as const;
+export type StudioId = (typeof STUDIO)[number];
+export const isStudio = (id: string): id is StudioId => (STUDIO as readonly string[]).includes(id);
+export const stageOf = (id: StudioId): Stage => STAGES[id[0]!.toUpperCase() + id.slice(1)]!;
+/** Asked as for a finished picture (studio-worlds/draw.ts). */
+const built = (id: StudioId): { scene: Scene; view: Record<string, unknown> } => build(id, stageOf(id), { size: [1600, 900], q: 1, air: '', disc: t => t.of });
+export type AlienId = 'limn' | 'tethra' | 'dyad' | 'halyard' | 'mere' | 'salina' | 'ebb' | 'nox' | 'aloft' | 'sel' | 'vesper' | 'lyre' | 'rove' | 'pane' | 'keel' | 'umbra' | 'floor' | 'fungus' | 'patch' | 'belt' | StudioId;
+export const ALIENS: readonly AlienId[] = ['limn', 'tethra', 'dyad', 'halyard', 'mere', 'salina', 'ebb', 'nox', 'aloft', 'sel', 'vesper', 'lyre', 'rove', 'pane', 'keel', 'umbra', 'floor', 'fungus', 'patch', 'belt', ...STUDIO];
+/** Places of the world of floating islands (alien-lands/views.ts), with the pictures of each, the first where none is asked for: the floor of the great forest, the fungus wood, a log in it, and the belt. */
+export const OF_HOLM: Partial<Record<AlienId, readonly string[]>> = { floor: ['floor-day', 'floor-night'], fungus: ['fungus'], patch: ['patch'], belt: ['dawn', 'below', 'stand', 'falls'] };
+/** The world of alien-lands that a place lies on (alien-lands/world.ts). */
+export const homeWorld = (id: AlienId): string => id === 'umbra' || id in OF_HOLM ? 'holm' : id;
 /** Which of a place's old pictures, and the old words that change it. */
-export interface AlienView { id: AlienId; /** `wide` when left out; places of alien-lands have one picture. */ cam?: string; words?: Readonly<Record<string, string>>; /** Also what lies beside and behind that picture. */ around?: boolean }
+export interface AlienView { id: AlienId; /** `wide` when left out; places of alien-lands have one picture, those of `OF_HOLM` the pictures named there. */ cam?: string; words?: Readonly<Record<string, string>>; /** Also what lies beside and behind that picture. */ around?: boolean }
 export interface OldView { eye: [number, number, number]; look: [number, number, number]; fov: number; size: [number, number]; suns: number[]; [word: string]: unknown }
 export interface AlienScene { scene: Scene; view: OldView; /** Of its globe, m. */ radiusM: number }
 export const isWild = (id: AlienId): boolean => id in PLACES;
 const made = new Map<string, AlienScene>(), MOST = 2;
-export const sceneKey = (v: AlienView): string => JSON.stringify([v.id, v.cam ?? 'wide', v.words ?? {}, !!v.around]);
+export const sceneKey = (v: AlienView): string => JSON.stringify([v.id, v.cam ?? '', v.words ?? {}, !!v.around]);
 export function alienScene(v: AlienView): AlienScene {
   const key = sceneKey(v), had = made.get(key);
   if (had) return had;
-  const say = console.log;
-  // The old makers tell their terminal what they did.
-  console.log = () => {}; LOOK.around = !!v.around;
-  try {
-    const words = { ...v.words }, old = isWild(v.id) ? view(`${v.id}-${v.cam ?? 'wide'}`, words) : WORLDVIEWS[v.id]!(words), radiusM = isWild(v.id) ? wild(PLACES[v.id]!.world).radius : world(v.id === 'umbra' ? 'holm' : v.id).radius;
+  return quietly(() => {
+    LOOK.around = !!v.around;
+    const words = { ...v.words }, old = isStudio(v.id) ? built(v.id) : isWild(v.id) ? view(`${v.id}-${v.cam ?? 'wide'}`, words) : v.id in OF_HOLM ? VIEWS[v.cam ?? OF_HOLM[v.id]![0]!]!(words) : WORLDVIEWS[v.id]!(words), radiusM = isStudio(v.id) ? stageOf(v.id).R : isWild(v.id) ? wild(PLACES[v.id]!.world).radius : world(homeWorld(v.id)).radius;
     const s: AlienScene = { scene: old.scene, view: old.view as unknown as OldView, radiusM };
     if (made.size >= MOST) made.delete(made.keys().next().value!);
     made.set(key, s);
     return s;
-  } finally { console.log = say; LOOK.around = false; }
+  });
 }
+/** The old makers tell their terminal what they did. */
+function quietly<T>(f: () => T): T { const say = console.log; console.log = () => {}; try { return f(); } finally { console.log = say; LOOK.around = false; LOOK.last = undefined; } }
+/** The bare ground of a place of alien-lands and the level of its water, without its things. Two have none: a gorge and a sheet of glass, which are among their things. */
+export function bareOf(id: Exclude<AlienId, StudioId>): { bare?: Bare; level: number | null } {
+  if (id === 'lyre' || id === 'pane') return { level: null };
+  return quietly(() => {
+    LOOK.last = id === 'rove' ? 'water' : 'ground';
+    try { (id in OF_HOLM ? VIEWS[OF_HOLM[id]![0]!]! : WORLDVIEWS[id]!)({}); } catch (e) { if (e instanceof Enough) return { bare: e.scene.bare, level: e.scene.waters[0]?.z ?? null }; throw e; }
+    throw new Error(`${id} told nothing of its ground`);
+  });
+}
+/** The land of a place of studio-worlds with what its things did to it, and its water. */
+export function studioLand(id: StudioId): Pick<Scene, 'land' | 'pools'> { return quietly(() => { LOOK.last = 'ground'; try { built(id); } catch (e) { if (e instanceof Enough) return e.scene; throw e; } throw new Error(`${id} told nothing of its ground`); }); }
+/** Camera and lights of an old picture. Kept, for a scene takes long to make (tools/alien/views.ts). */
+export const oldView = (v: AlienView): OldView => (kept as unknown as Record<string, OldView>)[Object.keys(v.words ?? {}).length ? '' : `${v.id}-${v.cam ?? (isWild(v.id) ? 'wide' : OF_HOLM[v.id]?.[0] ?? '')}`] ?? alienScene(v).view;

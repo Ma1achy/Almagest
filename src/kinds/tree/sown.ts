@@ -8,11 +8,13 @@ import { cellLevel } from '../../engine/strewn';
 import { sizeAt } from '../../flora/grow';
 import { noise, smooth } from '../../flora/kit';
 import { livingPlace } from '../../flora/sites/all';
+import type { Grown } from '../../flora/sites/places';
 import { sharedForms } from '../../flora/sites/wood';
 import { SPECIES, suits, type SpeciesId } from '../../flora/species';
 import { INVENTED, TREES } from '../../flora/trees/all';
 import { wetness } from '../../flora/wet';
-import { isLiving } from '../../ground/makers';
+import { alienTrees } from '../../alien/stems';
+import { isAlien, isLiving } from '../../ground/makers';
 import { faceOf } from '../../photometric/body/land/cube';
 import { STANDS, type FormKey } from './form';
 
@@ -68,11 +70,13 @@ export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false): 
   if (!body) return;
   // A place made by hand has its own trees, each grown as its maker says.
   const made = madeCell(body, cell), madeShareAt = madeShare(body), R = body.radiusM;
-  if (made && isLiving(made.place.maker)) for (const t of livingPlace(made.place.maker).trees(...made.box, large)) {
+  const maker = made?.place.maker, stems: Iterable<Grown & { up?: V3 }> = !made || !maker ? [] : isLiving(maker) ? livingPlace(maker).trees(...made.box, large) : isAlien(maker) && body.land?.place?.alien ? alienTrees(body.land.place.alien, R, ...made.box) : [];
+  if (made) for (const t of stems) {
     const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), up = p.map(x => x / l) as unknown as V3;
     if (!made.uv(p) || madeShareAt(up) < 0.5) continue;
-    const r = Math.hypot(t.x, t.y) > made.wholeM ? R + ctx.fields.at('land.height', { body: body.id, dir: up, radiusM: R }) - 0.05 : l, bare = t.look?.bare ?? 0, form: FormKey = { species: t.stem.S.name, stand: t.variant, g: 10, as: t.E, ...bare && { bare } };
-    yield { at: [up[0] * r, up[1] * r, up[2] * r], up, turn: made.place.heading + t.turn, form, size: t.size, own: (t.stem.id >>> 7 & 255) / 255, turned: Math.round(8 * (t.look?.autumn ?? 0)), bare, tallM: tallOf(form) * t.size, set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: 10 }, far: t.far };
+    const r = !t.up && Math.hypot(t.x, t.y) > made.wholeM ? R + ctx.fields.at('land.height', { body: body.id, dir: up, radiusM: R }) - 0.05 : l, bare = t.look?.bare ?? 0, gees = isAlien(made.place.maker) ? Math.max(1, Math.round(body.gravity / 0.981)) : 10, form: FormKey = { species: t.stem.S.name, stand: t.variant, g: gees, as: t.E, ...bare && { bare } };
+    const q = t.up && made.there(t.x + t.up[0], t.y + t.up[1], t.z + t.up[2]);
+    yield { at: [up[0] * r, up[1] * r, up[2] * r], up: q ? [q[0] - p[0], q[1] - p[1], q[2] - p[2]] : up, turn: made.place.heading + t.turn, form, size: t.size, own: (t.stem.id >>> 7 & 255) / 255, turned: Math.round(8 * (t.look?.autumn ?? 0)), bare, tallM: tallOf(form) * t.size, set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: gees }, far: t.far };
   }
   // The lattice has cells of its own: those over a smaller cell, or in a larger one.
   const level = cellLevel(R, CELL), up = cell.level - level, [face, i0, j0] = cell.at, wide = 2 ** Math.max(0, -up);

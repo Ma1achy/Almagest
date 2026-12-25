@@ -3,6 +3,7 @@
  * `laidKind` makes one for a lane's own makers; its `place` says which scene belongs to a cell and how the scene's axes lie there.
  */
 import { kind, type Item, type Kind, type PieceGroup, type PlaceContext, type Cell, type Quat, type SettingsSpec, wgslName } from '../../engine/kind';
+import type { Lamp } from '../../engine/surface/lamps';
 import type { Mist } from '../../engine/surface/mist';
 import { OLD_MAT, oldWgsl, packOld } from './dress';
 import { type Part, MOST_MATS, coarser, gather, matsOf, pack, placeOn, spanOf } from './mesh';
@@ -16,7 +17,7 @@ export interface Shape { of: Source; mid: V3; half: V3; mats: readonly number[] 
 export interface Copy { m: Rows; tint: V3 }
 export interface Laid { shape: Shape; copies: readonly Copy[] }
 /** `spanM`: holds all copies; `grow`: how much the largest copy is larger than its shape. */
-export interface Thing extends Shape { spanM: number; grow: number; mists?: readonly Mist[] }
+export interface Thing extends Shape { spanM: number; grow: number; mists?: readonly Mist[]; lamps?: readonly Lamp[] }
 
 /** Copies that are chosen and left out together. */
 const RUN = 40;
@@ -54,12 +55,12 @@ function runs(all: readonly Copy[]): (readonly Copy[])[] {
   return [...runs(order.slice(0, half)), ...runs(order.slice(half))];
 }
 /** Copies of one shape as one item. Shapes as wide as a house have a level for each copy. */
-export function item(n: number, place: { frame: string; offset: [number, number, number]; turn: Quat }, { shape, copies }: Laid, mists?: readonly Mist[]): Item<Thing, Copy> {
+export function item(n: number, place: { frame: string; offset: [number, number, number]; turn: Quat }, { shape, copies }: Laid, mists?: readonly Mist[], lamps?: readonly Lamp[]): Item<Thing, Copy> {
   const r = Math.hypot(...shape.half), parts = r * Math.max(...copies.map(c => stretch(c.m))) > 5 ? copies.map(c => [c]) : runs(copies), groups = parts.map((l): PieceGroup => {
     const mids = l.map(c => placeOn(c.m, ...shape.mid)), at = [0, 1, 2].map(k => { const v = mids.map(q => q[k]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as V3;
     return { count: l.length, at, reachM: Math.max(...l.map((c, i) => 1.01 * r * stretch(c.m) + Math.hypot(mids[i]![0] - at[0], mids[i]![1] - at[1], mids[i]![2] - at[2]))) };
   });
-  return { n, place, data: { ...shape, spanM: Math.max(...groups.map(g => Math.hypot(...g.at) + g.reachM)), grow: Math.max(...copies.map(c => stretch(c.m))), ...mists?.length && { mists } }, pieces: parts.flat(), groups };
+  return { n, place, data: { ...shape, spanM: Math.max(...groups.map(g => Math.hypot(...g.at) + g.reachM), ...(mists ?? []).map(q => Math.hypot(...q.at) + (q.is === 'fall' ? 2 * q.high + 33 * Math.hypot(...q.wind) + 2 * q.half : Math.hypot(...q.half))), ...(lamps ?? []).map(q => Math.hypot(...q.p))), grow: Math.max(...copies.map(c => stretch(c.m))), ...mists?.length && { mists }, ...lamps?.length && { lamps } }, pieces: parts.flat(), groups };
 }
 /** What a level is off by, m: half a cell. */
 const offBy = (t: Thing, l: number) => t.grow * ('cut' in t.of ? 0.3 * t.of.cellsM[l]! : l === LEVELS - 1 ? 1e-5 * Math.max(...t.half) : Math.max(...t.half) / COARSE[l]!);
@@ -78,6 +79,7 @@ export function laidKind<T extends SettingsSpec = Record<never, never>>(id: stri
     place: { layers: o.layers, items: o.items },
     reachM: (i: Item<Thing, Copy>) => i.data.spanM,
     mist: (t: Thing) => t.mists ?? [],
+    lamps: (t: Thing) => t.lamps ?? [],
     levels: [
       // A ball as large as the thing: seen for a moment, and from very far.
       { error: (t: Thing) => ({ lengthM: 0.5 * t.grow * Math.max(...t.half), light: 0.2 }), corners: 60, bytes: () => 0 },
