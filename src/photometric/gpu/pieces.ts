@@ -8,6 +8,8 @@ import type { PassGuard } from './faults';
 export class FramePieces {
   private passes = new Set<string>();
   private current: string | null = null;
+  /** The passes in the piece sent last. */
+  sent: readonly string[] = [];
   constructor(private readonly scope: <T>(label: string, run: () => T) => T, private readonly careful: () => boolean) {}
 
   /** The guard, noting which passes are recorded. */
@@ -23,7 +25,7 @@ export class FramePieces {
 
   /** Finish and submit what is recorded so far. Only a piece of one pass has a scope and a name; careful frames scope every pass already. */
   send<T>(run: () => T): T {
-    const [pass, more] = this.passes;
+    const [pass, more] = this.sent = [...this.passes];
     this.passes = new Set(this.current ? [this.current] : []);
     return pass === undefined || more !== undefined || this.careful() ? run() : this.scope(`Display frame, pass '${pass}'`, run);
   }

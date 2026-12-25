@@ -18,7 +18,7 @@ export interface Read { name: PageName; slot: number; when: number }
 
 const levelOf = (table: PageTable, slot: number) => table.names[3 * slot]! >>> 11 & 31;
 /** `views`: the picture, then what is likely seen after it. At most `most` pages: what is seen last goes first, and of that the finest. */
-export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3)): Read[] {
+export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity): Read[] {
   const out: Read[] = [], width = texelKm(radiusKm);
   let floor = Infinity;
   for (let face = 0; face < 6; face++) { const s = table.find({ ball, face, level: 0, i: 0, j: 0 }); floor = Math.min(floor, s < 0 ? -30 : heights.low[s]!); }
@@ -27,6 +27,7 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
     const next: typeof row = [];
     for (const { name, slot, from, when } of row) {
       out.push({ name, slot, when });
+      if (out.length > enough) return out;
       const { face, level, i, j } = name;
       // A page not made yet is as high and low as the nearest coarser one that is.
       if (from < 0 || level >= finest) continue;

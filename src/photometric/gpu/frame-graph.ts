@@ -128,6 +128,8 @@ export interface FrameContext extends TimedContext {
   cut?: SubmitCut;
   /** Submits what is encoded so far while the frame's passes each go alone. */
   between?: () => void;
+  /** The same inside a pass that can be long. Also where the passes go alone for another reason: that does not cut a pass. */
+  within?: () => void;
   /** The caller encodes the remaining march groups itself, waiting between submits. */
   deferDust?: boolean;
   /** Only the display's frames leave passes out; a readback fails as a whole. */
@@ -313,7 +315,7 @@ export const bodyTracePass: FramePass = {
   writes: ['layer'],
   timestampSlots: [7],
   enabled: (ctx) => !!ctx.b.body.scene,
-  encode: (enc, ctx) => ctx.b.body.encode(enc, ctx.timestampWrites(7, ctx.tsOn), ctx.between),
+  encode: (enc, ctx) => ctx.b.body.encode(enc, ctx.timestampWrites(7, ctx.tsOn), ctx.within),
 };
 
 /** What the things near the eye hide from the strongest sun, where that has changed (engine/light). Before all that lights ground or things. */

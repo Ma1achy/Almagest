@@ -4,7 +4,7 @@ import type { MaterialRow, V3 } from '../../engine/matter/types';
 import { worldFor } from '../../engine/fields/near';
 import { cellMiddle, inCell } from '../../engine/place';
 import { onPlace } from '../../photometric/body/land/placed';
-import { inFrame, standing } from '../../engine/stand';
+import { inFrame, standing, turnTo } from '../../engine/stand';
 import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../engine/strewn';
 import { REACH, cut, planesWgsl } from './shape';
 import wgsl from './stones.wgsl?raw';
@@ -20,11 +20,6 @@ export const WIDTHS = ALL.slice(0, BODIES);
 const SEEN = 450;
 const SHAPE_BITS = 7;
 
-const turnTo = (up: V3, yaw: number): Quat => {
-  // First about z, then z leaned over to `up`.
-  const l = Math.hypot(-up[1], up[0], 1 + up[2]), a = [-up[1] / l, up[0] / l, 0, (1 + up[2]) / l] as const, s = Math.sin(yaw / 2), c = Math.cos(yaw / 2);
-  return [a[0] * c + a[1] * s, a[1] * c - a[0] * s, a[3] * s, a[3] * c];
-};
 const minus = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** One patch from its stones: how far they reach, and their blocks. */

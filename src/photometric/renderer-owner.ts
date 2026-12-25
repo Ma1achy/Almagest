@@ -2,6 +2,10 @@ import { heard } from '../core/spawn';
 import { GpuContext, Refused, viewport } from './gpu/context';
 import { LastPicture } from './gpu/last-picture';
 import type { BodyScene } from './body/scene';
+import type { Part } from './gpu/losses';
+import { filmCamera } from './film/camera';
+import type { FilmId } from './film/device';
+import { withoutDark, withoutFilm } from '../graph/observe';
 import type { SkySource } from '../universe/sky';
 import type { RenderResources } from './renderer';
 import { showStatus } from '../status-banner';
@@ -19,6 +23,15 @@ type Args<K extends keyof RenderResources> = RenderResources[K] extends (...args
 /** A custom channel the physics covers (100 Hz to 1e20 eV). */
 function drawable(um: number, width?: number | null) {
   try { channelBand(um, width); return true; } catch { return false; }
+}
+
+/** What of a scene can be left out after losses, and what stands for it. */
+function partsOf(obs: ObsState, bodies: BodyScene | null): Map<Part, string> {
+  const out = new Map<Part, string>(), named = (part: Part, all: { id: string }[]) => { if (all.length) out.set(part, [bodies!.frame.id, ...all.map(s => s.id)].join('/')); };
+  if (bodies) { named('living planet', bodies.spheres.filter(s => s.planet)); named('black hole', bodies.spheres.filter(s => s.hole)); }
+  if (obs.filmDevice && obs.filmDevice !== 'telescope') out.set('film', obs.filmDevice);
+  if (obs.darkMatter) out.set('dark matter', 'on');
+  return out;
 }
 
 export class RendererOwner {
@@ -52,6 +65,9 @@ export class RendererOwner {
     this.gpu.onForget = () => this.resources?.forget();
     this.gpu.onGood = () => this.picture.drawn(this.shownView !== this.standsFor, this.whole);
   }
+
+  /** Somebody chose these: they are drawn again if they were left out after losses. */
+  askFor(...parts: Part[]) { this.gpu.leftOut.ask(...parts); }
 
   /** The view last drawn, whether it was complete, and the view at the first frame under a stand-in. */
   private shownView = ''; private whole = false; private standsFor = '';
@@ -238,8 +254,15 @@ export class RendererOwner {
     args[0] = this.bounded(args[0]);
     args[2] = this.filters(args[2]);
     if (!lease) return resources.render(...args);
+    const gpu = this.gpu, { leftOut } = gpu;
+    leftOut.follow(gpu.parts = partsOf(args[2], gpu.bodies));
+    if (leftOut.has('film') && gpu.parts.has('film')) {
+      // The eye moved to where the film's lens frames the scene: another camera there must see as wide.
+      args[1] = filmCamera(args[1], args[2].filmDevice as FilmId, args[2].filmCrop, args[2].filmPresentation);
+      args[2] = withoutFilm(args[2]);
+    }
+    if (leftOut.has('dark matter') && gpu.parts.has('dark matter')) args[2] = withoutDark(args[2]);
     const camera = args[1];
-    const gpu = this.gpu;
     const size = viewport(camera.width, camera.height, lease.device.limits, lease.tier,
       gpu.probeArea ? undefined : gpu.safeArea ?? undefined);
     gpu.renderArea = size.width * size.height;

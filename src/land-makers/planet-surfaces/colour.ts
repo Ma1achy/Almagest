@@ -1,0 +1,62 @@
+// What colour the ground is: `ground`, `stoneColour` and `albedoMap` of the old picture maker (render.ts, class Scene), word for word. `mats` may be spectra on any
+// wavelengths, or one unit vector a substance: every step is linear in them, so the answer is then the share of each.
+import { type V3, clamp, dot, mix, noise, sat, shown, smooth } from './core.ts';
+import { C } from './height.ts';
+import type { World } from './worlds.ts';
+import type { Material } from './materials.ts';
+
+export interface Ground { rough: number; soil: boolean; surge: number; width: number }
+const GROUND: Ground = { rough: 0, soil: false, surge: 0, width: 0 };
+export class Colour {
+  /** With unit vectors for `mats` the answer is not a colour yet, and is not held between the darkest and the brightest. */ shares = false;
+  w: World; n: number; mats: Partial<Record<Material, Float64Array>>; water: Float64Array[];
+  constructor(w: World, n: number, mats: Partial<Record<Material, Float64Array>>, water: Float64Array[] = []) { this.w = w; this.n = n; this.mats = mats; this.water = water; }
+  /** Stone over the colour of the ground: bare on steep faces, dusted on top, each a little different. */
+  stoneColour(p: V3, n: V3, u: V3, id: number, alb: Float64Array, k: Ground): void {
+    const m = this.mats, w = this.w.kind, up = dot(n, u), v = 0.8 + 0.4 * ((id >>> 3) & 255) / 255, q = (id >>> 13) & 255, base = w === 'mars' ? m.marsRock! : w === 'earth' ? (q < 90 ? m.shale! : q < 170 ? m.granite! : m.basalt!) : w === 'ice' ? m.oldIce! : w === 'lava' ? m.lavaRock! : null, grain = noise(p[0] * 9, p[1] * 9, p[2] * 9, id) * 0.5 + noise(p[0] * 40, p[1] * 40, p[2] * 40, id) * 0.4;
+    const dust = w === 'mars' ? 0.15 + (0.3 + 0.4 * ((id >>> 9) & 255) / 255) * smooth(0.6, 0.95, up + 0.2 * grain) : w === 'earth' ? 0.12 * smooth(0.7, 1, up) : 0.25;
+    if (base) for (let i = 0; i < this.n; i++) alb[i] = mix(base[i]! * v * (1 + 0.1 * grain), alb[i]!, dust); else for (let i = 0; i < this.n; i++) alb[i]! *= 1.25 * v; k.rough = 0.05; if (w === 'earth') k.soil = false;
+  }
+  /** Reflectance of the ground at this place, and how rough and soil-like it is. */
+  ground(p: V3, u: V3, alt: number, tan: number, ch: Float64Array, fp: number, alb: Float64Array): Ground {
+    const w = this.w, m = this.mats, n = this.n, k = GROUND, s = w.seed + 800; k.soil = false; k.rough = 0.02; k.surge = 1.6; k.width = 0.06;
+    let mot = 0; { let l = 1.44e6, a = 0.55; for (let o = 0; o < 14; o++, l /= 3.1, a *= 0.92) { const q = shown(l, fp); if (q <= 0) break; mot += q * a * noise(p[0] / l, p[1] / l, p[2] / l, s + o); } }
+    const put = (x: Float64Array, q: number) => { for (let i = 0; i < n; i++) alb[i] = alb[i]! + (x[i]! - alb[i]!) * q; }, set = (x: Float64Array) => { for (let i = 0; i < n; i++) alb[i] = x[i]!; }, mul = (q: number) => { for (let i = 0; i < n; i++) alb[i]! *= q; };
+    switch (w.kind) {
+      case 'earth': {
+        const T = ch[C.a]! - 273.15 - 0.0065 * Math.max(alt, 0) + 0.8 * mot, damp = sat(ch[C.damp]!), r = ch[C.b]! * (1 + 0.05 * mot) * (0.72 + 0.9 * damp), steep = smooth(0.62, 1.0, tan + 0.09 * mot), soft = 1 - steep;
+        const tint = sat(ch[C.tint]!), crys = sat(ch[C.crystal]!);
+        set(m.limestone!); put(m.redRock!, smooth(0.25, 0.8, tint)); put(m.shale!, 0.75 * smooth(0.35, 0.55, tint) * smooth(0.72, 0.58, tint)); put(m.granite!, crys); put(m.basalt!, smooth(1.1, 1.7, ch[C.tint]!)); put(m.basalt!, crys * sat(0.3 + 0.35 * noise(p[0] / 8e4, p[1] / 8e4, p[2] / 8e4, s + 20))); mul(0.85 + 0.1 * mot); put(m.soil!, 0.12 + 0.4 * soft * smooth(0.5, 0.15, tan));
+        const clump = noise(p[0] / 420, p[1] / 420, p[2] / 420, s + 43) * shown(420, fp) + 0.6 * noise(p[0] / 95, p[1] / 95, p[2] / 95, s + 44) * shown(95, fp), dry = smooth(0.5, 0.15, r), grow = smooth(-3, 5, T);
+        const bare = smooth(0.12, 0.42, tan + 0.06 * mot); put(m.sand!, soft * dry * (0.5 - 0.42 * bare)); put(m.dryGrass!, soft * grow * smooth(0.12, 0.3, r) * 0.85); put(m.grass!, soft * grow * smooth(0.26, 0.55, r + 0.04 * mot) * 0.9);
+        const wood = soft * smooth(1, 7, T) * smooth(0.48, 0.85, r + 0.05 * mot + 0.1 * clump) * smooth(3, 25, alt); put(m.forest!, wood * 0.93); k.rough = 0.02 + 0.22 * wood;
+        put(m.sand!, Math.max(sat(ch[C.d]!) * dry, 0.9 * smooth(3.4, 1.2, alt + 0.5 * mot) * smooth(0.09, 0.03, tan) * smooth(-0.1, 0.7, noise(p[0] / 7000, p[1] / 7000, p[2] / 7000, s + 41) + 0.4 * noise(p[0] / 1500, p[1] / 1500, p[2] / 1500, s + 42)) * Math.min(1, 60 / fp))); const stone = sat(ch[C.e]!); put(m.granite!, stone * 0.9);
+        if (fp < 9) { let v = 0; for (const [l, a, e] of [[11, 0.16, 0], [2.6, 0.17, 63], [0.42, 0.17, 61], [0.13, 0.14, 62], [0.04, 0.12, 64]] as const) { const q = shown(l, fp); if (q > 0) v += q * a * noise(p[0] / l, p[1] / l, p[2] / l, s + e); } v *= grow * smooth(0.1, 0.3, r) * (1 - sat(ch[C.d]!)); mul(Math.max(0.35, 1 + v)); put(m.dryGrass!, soft * grow * smooth(0.05, 0.4, v) * 0.3); put(m.soil!, soft * smooth(0.12, 0.42, -v) * 0.5); }      // tufts, dead leaves, bare patches
+        const riv = sat(ch[C.c]!); if (riv > 0) { for (let i = 0; i < n; i++) alb[i] = mix(alb[i]!, 0.03 + 0.6 * this.water[2]![i]!, riv); k.rough *= 1 - riv; }
+        const bar = sat(ch[C.fresh]!) * (1 - sat(ch[C.c]!)); put(m.gravel!, bar * 0.85); const ice = sat(ch[C.ice]!); if (ice > 0) { put(m.oldSnow!, ice * 0.9); put(m.blueIce!, ice * smooth(-3, 1, T) * 0.35); put(m.shale!, ice * 0.55 * smooth(0.2, 1.4, noise(p[0] / 160, p[1] / 160, p[2] / 160, s + 40) + 0.6 * smooth(-4, 2, T)) * smooth(-6, -1, T)); } const snow = smooth(-3.5, -8.5, T + 2.5 * tan) * smooth(1.05, 0.6, tan) * smooth(0.02, 0.12, r + 0.1); put(m.snow!, snow * 0.97); k.rough = mix(k.rough, 0.015, snow); void ice; break;
+      }
+      case 'mars': {
+        const dust = sat(0.72 + this.albedoMap(u, fp) + 0.05 * mot - 0.85 * smooth(0.5, 1.1, tan + 0.05 * mot));
+        set(m.marsRock!); put(m.marsDust!, dust); put(m.marsSand!, sat(ch[C.d]!) * smooth(0.95, 0.55, dust)); put(m.marsRock!, sat(ch[C.c]!) * (0.45 + 0.45 * smooth(0.25, 0.9, tan))); { const b = sat(ch[C.tint]!); const patch = shown(11, fp) * 0.5 * noise(p[0] / 11, p[1] / 11, p[2] / 11, s + 53) + shown(2.3, fp) * 0.35 * noise(p[0] / 2.3, p[1] / 2.3, p[2] / 2.3, s + 54); put(m.marsSand!, 0.55 * sat(ch[C.damp]! + 0.3 * patch * (1 - b)) * (1 - b)); put(m.shale!, 0.55 * b); put(m.redRock!, 0.3 * b); mul(1 + 0.07 * patch); } const f = sat(ch[C.b]!); mul(1.12 - 0.18 * f);
+        const cap = sat(ch[C.a]! * 1.3 - 0.4 * smooth(0.12, 0.3, tan)); put(m.co2Ice!, cap); k.soil = true; k.surge = 0.9; k.width = 0.07; k.rough = 0.05; break;
+      }
+      case 'moon': case 'rock': {
+        set(m.highland!); put(m.mare!, sat(ch[C.a]!)); mul((w.kind === 'rock' ? 0.36 : 0.5) * (1 + 0.06 * mot + 0.09 * noise(u[0] * 5, u[1] * 5, u[2] * 5, s + 30))); put(m.fresh!, 0.6 * sat(ch[C.b]! * 0.65 + 0.3 * smooth(0.5, 0.75, tan) + 0.2 * sat(ch[C.c]!))); k.soil = true; k.rough = 0.06; break;
+      }
+      case 'ice': {
+        set(m.oldIce!); mul(0.9 + 0.05 * mot); put(m.stain!, sat(ch[C.a]! * 0.95)); put(m.blueIce!, 0.25 * smooth(0.3, 0.7, tan)); const f = sat(ch[C.b]!); void f; k.soil = true; k.surge = 0.5; k.width = 0.02; k.rough = 0.03; break;
+      }
+      // rust on what has lain broken longest, a silvery skin on fresh ropes
+      case 'lava': set(m.lavaRock!); { const old = sat(ch[C.stone]! * 1.3), glass = sat(1 - 2.2 * ch[C.stone]!) * sat(0.55 + 0.5 * shown(3, fp) * noise(p[0] / 3, p[1] / 3, p[2] / 3, s + 55) + 0.4 * shown(17, fp) * noise(p[0] / 17, p[1] / 17, p[2] / 17, s + 56)); const spot = 0.5 * shown(6, fp) * noise(p[0] / 6, p[1] / 6, p[2] / 6, s + 57) + 0.6 * noise(p[0] / 41, p[1] / 41, p[2] / 41, s + 58); put(m.redRock!, 0.015 + 0.06 * sat(0.35 + 0.5 * old + 0.7 * spot) * (0.4 + 0.6 * old)); put(m.gravel!, 0.09 * glass); } put(m.ash!, sat(ch[C.d]!) * smooth(0.5, 0.2, tan) * (1 - sat(ch[C.c]! < 4 ? 1 : 0)) * 0.55 * (1 - sat(ch[C.b]! * 20))); mul((1 + 0.12 * mot) * (1 + 0.55 * ch[C.tint]!) * (1 - 0.45 * sat(ch[C.damp]!))); k.rough = 0.08; break;
+      case 'ocean': set(m.seaIce!); break;
+    }
+    if (!this.shares) for (let i = 0; i < n; i++) alb[i] = clamp(alb[i]!, 0.005, 0.985);
+    return k;
+  }
+  /** Dark plains and bright dust, streaked along the wind (east-west). */
+  albedoMap(u: V3, fp: number): number {
+    const s = this.w.seed + 821, x = u[0] + 0.12 * noise(u[0] * 4, u[1] * 4, u[2] * 9, s + 1), y = u[1] + 0.12 * noise(u[0] * 4, u[1] * 4 + 5, u[2] * 9, s + 2), z = u[2] + 0.03 * noise(u[0] * 6, u[1] * 6, u[2] * 6, s + 3);
+    let v = 0.34 * noise(x * 1.4, y * 1.4, z * 2.6, s + 4), a = 0.085, f = 5; for (let o = 0; o < 6; o++, f *= 2.6, a *= 0.62) { const q = shown(this.w.R / f, fp); if (q <= 0) break; v += q * a * noise(x * f, y * f, z * f * 2, s + 5 + o); }
+    return smooth(-0.6, 0.3, v) * 0.62 - 0.42;
+}
+}

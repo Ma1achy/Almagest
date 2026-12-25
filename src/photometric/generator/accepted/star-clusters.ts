@@ -5,6 +5,7 @@ import * as clouds from './clouds';
 import type { AnalyticDiscGas } from '../../physics/gas/gas-field';
 import { sceneDust } from '../../physics/gas/birthplace';
 import { birthplace } from './birthplace';
+import { carried, placeContext } from '../../physics/gas/place-disc';
 import { oh12 } from '../../physics/gas/metallicity';
 import { CLOUD_LIFE, T_ASSEMBLE } from '../../physics/nebular/front';
 import { randF32 } from '../../../core/rng';
@@ -355,7 +356,8 @@ export function emitStarClustersSubsystem(
     let birthSum = 0;
     const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * sfStr * 72e6 : 0;
 
-    const dust = ctx.gas && typeof ctx.gas.sigma === 'function' ? sceneDust(ctx) : undefined;
+    // After an edit of thickness or warp places are drawn in the disc before it and carried to this one, so that none jumps (place-disc.ts).
+    const placed = placeContext(ctx), dust = ctx.gas && typeof ctx.gas.sigma === 'function' ? sceneDust(placed) : undefined;
     for (let i = 0; i < budgets.nObMax; i++) {
       const id = 40000 + i;
       const u0 = randF32(seed, STREAM_PHOTO_KNOTS, id, 0);
@@ -398,7 +400,7 @@ export function emitStarClustersSubsystem(
         // Born in a dense clump and carried round with it. The stars leave as
         // the cloud is cleared (Corbelli+2017, M33), then drift
         // downstream and apart at their own velocity.
-        const born = birthplace(ctx, gas, dust!, i, clock.generation, r, phi);
+        const born = carried(placed, ctx, birthplace(placed, placed.gas!, dust!, i, clock.generation, r, phi));
         const free = clock.ageMyr * smoothstep01(3, CLOUD_LIFE, clock.ageMyr);
         const turn = kin.driftPerUnitTime * (free / 20), ct = Math.cos(turn), st = Math.sin(turn);
         const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;

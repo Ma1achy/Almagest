@@ -1,3 +1,4 @@
+import { browserOf } from '../../core/browser';
 import { heard } from '../../core/spawn';
 import type { Progress } from '../../progress';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../generated/abi';
@@ -5,6 +6,8 @@ import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../generated/config';
 import type { BodyScene } from '../body/scene';
 import { GpuMemoryTracker } from './memory-tracker';
 import { deviceSignature, forgetUnsafe, markUnsafe, safeArea } from './recovery';
+import { LeftOut, Losses, type Part, type Sent, type Shown } from './losses';
+import { carefulSubmits } from './submit-budget';
 import { Things } from '../../engine/things';
 import { Faults } from './faults';
 import { deviceMemoryBudget } from './memory-budget';
@@ -15,7 +18,7 @@ export type Status = (message: string, act?: () => void, label?: string) => void
  * changes, and kept in `GpuContext.engine` for who comes later. `act` is there when only a click can help; `label` names it.
  */
 export type EngineState = 'starting' | 'running' | 'recovering' | 'stopped';
-export interface EngineNews { state: EngineState; text: string; act?: () => void; label?: string; /** Only how far something is; the state is as it was. */ progress?: Progress }
+export interface EngineNews { state: EngineState; text: string; act?: () => void; label?: string; /** Until it asks for a device again; sent anew every second. */ seconds?: number; /** For the person, in passing. */ note?: string; /** Only how far something is; the state is as it was. */ progress?: Progress }
 export const ENGINE_EVENT = 'almagest:engine';
 export type Phase = 'starting' | 'ready' | 'reconnecting' | 'failed' | 'closed';
 export type Fault = 'unknown' | 'destroy' | 'adapter' | 'fallback' | 'limits' | 'pipeline' |
@@ -176,11 +179,15 @@ export class Lease {
 /** Where the start's time goes, for ?record, tools and the browser's own timeline. */
 const mark = (what: string) => { try { performance.mark(`engine: ${what}`); } catch { /* No timeline here. */ } };
 
-/** Clean drawing after which a loss is forgotten: the smaller area it taught, and the count of attempts. */
+/** Clean drawing after which the smaller area that a loss taught is forgotten. */
 export const GOOD_MS = 10 * 60_000;
+/** Clean drawing of the whole scene after which the count of attempts begins anew. The first frames say nothing: the march is not in them. */
+export const STEADY_MS = 30_000;
+/** After a loss: a graphics process that has just died is given time to start. */
+const LOSS_WAIT_MS = 3000;
 /** A loss this soon after an error of our own says nothing about the machine. */
 const OUR_FAULT_MS = 10_000;
-/** Rebuilds, or connections, in a row without one good frame between them. */
+/** Rebuilds, or connections, in a row without good drawing between them. */
 const ATTEMPTS = 3;
 /** The browser may take long to answer while its graphics process is busy: say so after the first, give up after the second. */
 const ANSWER_MS = 15_000, GIVE_UP_MS = 60_000;
@@ -233,7 +240,7 @@ export class GpuContext {
   picture?: { show(cover?: boolean): void };
   /** A frame came back without errors. */
   onGood?: () => void;
-  /** Build identity for learned limits; a new build relearns them. */
+  /** Build identity, for the record of a loss. */
   buildId = '';
   /** Pixels of the last display frame: the area an unexplained loss is charged to. */
   renderArea = 0;
@@ -244,6 +251,14 @@ export class GpuContext {
   /** Star generation worker restarts on this page (across devices), and the last reason. */
   workerRestarts = 0;
   workerReason: string | null = null;
+  /** The last losses, kept across pages. */
+  readonly losses = new Losses();
+  /** What the last frame showed, what stood for each part that can be left out, and the last work sent: for the record of a loss. */
+  shown: Shown = { scene: '', width: 0, height: 0, parts: [] };
+  parts: ReadonlyMap<Part, string> = new Map();
+  sent: Sent | null = null;
+  /** Parts left out because they were there at two losses. */
+  readonly leftOut = new LeftOut(back => { this.losses.asked(back); this.onChange(); });
   /** Our own errors on this device, and what they cost. */
   readonly faults = new Faults();
   /** Connections, rebuilds on the same device and times memory was freed, for reports. */
@@ -266,8 +281,8 @@ export class GpuContext {
   private reducedFeatures = false;
   private reason = '';
   private seen = new WeakSet<object>();
-  /** Drawing time without a loss, and when the last good frame was. */
-  private goodMs = 0; private goodAt = 0;
+  /** Drawing time without a loss, that with the whole scene, and when the last good frame was. */
+  private goodMs = 0; private steadyMs = 0; private goodAt = 0;
   private lossAt = -Infinity;
 
   constructor(
@@ -277,7 +292,7 @@ export class GpuContext {
     readonly notice: (message: string) => void,
     // Set by the golden harness at build time, before the first app or headless frame.
     readonly captureMode = import.meta.env.VITE_ALMAGEST_CAPTURE === '1',
-  ) {}
+  ) { this.leaveOut(this.losses.stillOut()); }
 
   get telemetry() {
     return {
@@ -289,14 +304,16 @@ export class GpuContext {
   }
 
   /** Tell the interface, once a change. An empty text while running takes the line on the screen away. */
-  private tell(state: EngineState, text: string, act?: () => void, label = 'Retry') {
+  private tell(state: EngineState, text: string, act?: () => void, label = 'Retry', seconds?: number) {
     const was = this.engine;
-    if (was.state !== state || was.text !== text) {
-      this.engine = act ? { state, text, act, label } : { state, text };
-      if (typeof CustomEvent !== 'undefined') globalThis.dispatchEvent?.(new CustomEvent<EngineNews>(ENGINE_EVENT, { detail: this.engine }));
+    if (was.state !== state || was.text !== text || was.seconds !== seconds) {
+      this.engine = { state, text, ...(act ? { act, label } : {}), ...(seconds === undefined ? {} : { seconds }) };
+      this.send(this.engine);
     }
     if (act) this.status(text, act, label); else this.status(state === 'running' || this.phase === 'closed' && state === 'stopped' ? '' : text);
   }
+
+  private send(detail: EngineNews) { if (typeof CustomEvent !== 'undefined') globalThis.dispatchEvent?.(new CustomEvent<EngineNews>(ENGINE_EVENT, { detail })); }
 
   downgrade(message: string) {
     // The batch renderer collects console warnings, including after its last telemetry poll.
@@ -357,10 +374,18 @@ export class GpuContext {
   /** Asks once more for a device after this page has given up asking. Whether it does: not while it still asks or has one. */
   askAgain(): boolean {
     if (this.phase !== 'failed' || this.lease) return false;
+    this.again('Asking for a graphics device.');
+    return true;
+  }
+
+  /** From the beginning, but not while the browser would only refuse. */
+  private again(text: string) {
     this.failures = 0;
     this.phase = 'reconnecting';
+    const rest = this.losses.rest();
+    if (rest) return this.rest(performance.now() + rest);
+    this.tell('recovering', text);
     if (!this.paused) this.ask();
-    return true;
   }
 
   private reload() { if (!this.onAdapterGone?.(true)) globalThis.location?.reload(); }
@@ -382,8 +407,9 @@ export class GpuContext {
     if (!current()) return;
     if (!adapter && !injected && this.leased) {
       this.adapterGone = true;
-      // A browser that restarts its graphics process has none for a moment. Asked twice in vain, only a new page helps.
-      if (this.failures >= 2 && this.onAdapterGone?.()) {
+      // A browser that restarts its graphics process has none for a moment. Asked twice in vain, only a new page helps; not in Chromium,
+      // which refuses the host and not the page.
+      if (this.failures >= 2 && !this.browser.chromium && this.onAdapterGone?.()) {
         this.phase = 'closed';
         this.tell('recovering', 'Reloading the page to get the graphics device back.');
         return;
@@ -406,8 +432,9 @@ export class GpuContext {
     this.leased = true;
     this.adapterGone = false;
     const screen = globalThis.screen ?? {width: 0, height: 0};
-    this.signature = deviceSignature(adapter.info, screen, globalThis.devicePixelRatio ?? 1, this.buildId);
+    this.signature = deviceSignature(adapter.info, screen, globalThis.devicePixelRatio ?? 1);
     this.safeArea = safeArea(this.signature);
+    carefulSubmits(this.safeArea !== null);
     const mine = () => this.lease?.device === device;
     device.addEventListener('uncapturederror', event => {
       event.preventDefault();
@@ -555,7 +582,7 @@ export class GpuContext {
     console.warn('[Almagest GPU]', `Recovery #${this.recoveryCount}: ${message}`);
     this.release(true);
     if (++this.failures > ATTEMPTS) {
-      return this.adapterGone
+      return this.adapterGone && !this.browser.chromium
         ? this.stop('The browser took the graphics device away and gives this page no new one. Reloading the page brings it back; the view is kept.', () => this.reload(), 'Reload')
         : this.stop(`Graphics unavailable. ${message}`);
     }
@@ -567,29 +594,63 @@ export class GpuContext {
     this.lastLoss = loss.message;
     this.recoveryCount++;
     console.warn('[Almagest GPU]', `Recovery #${this.recoveryCount}: ${loss.message}`);
-    const now = performance.now(), ours = now - this.faults.lastAt < OUR_FAULT_MS;
+    const now = performance.now(), ours = now - this.faults.lastAt < OUR_FAULT_MS, { losses } = this;
+    losses.keep({ ...this.shown, ...(this.paused ? { parts: [] } : {}), at: Date.now(), reason: loss.reason, message: loss.detail, build: this.buildId,
+      tier: this.lease?.tier ?? 0, liveBytes: this.memory?.liveBytes ?? 0, sent: this.sent });
+    if (loss.reason !== 'destroyed') this.leaveOut(losses.blamed());
     // Unexplained, while drawing, and not after an error of ours: the work may have been too much for this machine.
     if (loss.reason !== 'destroyed' && !ours && !this.paused && this.renderArea > 0 && this.signature) {
+      // Smaller, with fewer stars, and in shorter pieces (carefulSubmits, with the next device).
       this.safeArea = markUnsafe(this.signature, this.renderArea);
-      // A second one although the picture is smaller: fewer stars too.
-      if (now - this.lossAt < GOOD_MS) { this.pressure = Math.min(2, this.pressure + 1); this.reason = loss.message; }
-      this.lossAt = now;
+      this.pressure = Math.min(2, this.pressure + 1); this.reason = loss.message;
     }
-    this.goodMs = 0;
+    // One long after the last is not the same trouble, also where a still picture was drawn too seldom to count as steady.
+    if (now - this.lossAt >= GOOD_MS) this.failures = 0;
+    this.lossAt = now;
+    this.goodMs = this.steadyMs = 0;
     this.picture?.show();
     this.release(true);
     this.faults.reset();
     if (++this.failures > ATTEMPTS) return this.stop(`Graphics unavailable. ${loss.message}`);
-    this.reconnect();
+    const rest = losses.rest();
+    if (rest) return this.rest(now + rest);
+    this.reconnect(loss.reason === 'destroyed' ? undefined : LOSS_WAIT_MS);
   }
 
-  private reconnect() {
+  private readonly browser = browserOf(globalThis.navigator?.userAgent ?? '');
+
+  /** Leaves these out from now on, and says so with the next picture. */
+  private leaveOut(parts: readonly Part[]) {
+    const fresh = parts.filter(p => !this.leftOut.has(p)); if (!fresh.length) return;
+    this.leftOut.leave(fresh, this.parts);
+    this.unsaid = this.leftOut.line;
+  }
+  private unsaid = '';
+
+  /** Asks for nothing until then (performance.now), and counts down. */
+  private rest(until: number) {
+    this.phase = 'reconnecting';
+    const left = until - performance.now();
+    if (left <= 0) {
+      this.timer = undefined;
+      this.tell('recovering', 'Asking for a graphics device.');
+      if (!this.paused) this.ask();
+      return;
+    }
+    // In WebKit this page gets no device however long it waits.
+    const act = this.browser.webkit ? () => this.reload() : undefined;
+    this.tell('recovering', 'The graphics card stopped twice in two minutes.', act, 'Reload', Math.ceil(left / 1000));
+    this.timer = setTimeout(() => this.rest(until), left % 1000 || 1000);
+    this.onChange();
+  }
+
+  private reconnect(wait = 250 * 2 ** (this.failures - 1)) {
     this.phase = 'reconnecting';
     this.tell('recovering', 'The browser took the graphics device away. Asking for a new one.');
     this.timer = setTimeout(() => {
       this.timer = undefined;
       if (!this.paused) this.ask();
-    }, 250 * 2 ** (this.failures - 1));
+    }, wait);
     this.onChange();
   }
 
@@ -600,27 +661,25 @@ export class GpuContext {
     this.tell('stopped', message, act ?? (() => {
       if (this.phase !== 'failed') return;
       this.fault = undefined;
+      if (!device) return this.again('Asking for a graphics device.');
       this.failures = 0;
-      if (device) { this.phase = 'starting'; this.tell('recovering', 'Setting the graphics up again.'); heard(this.buildOn(this.take(device)), 'Setting the graphics up ended in an error'); return; }
-      this.phase = 'reconnecting';
-      this.tell('recovering', 'Asking for a graphics device.');
-      if (!this.paused) this.ask();
+      this.phase = 'starting'; this.tell('recovering', 'Setting the graphics up again.'); heard(this.buildOn(this.take(device)), 'Setting the graphics up ended in an error');
     }), label);
     this.onChange();
   }
 
-  /** `shown` false: the frame drew no picture (it waits for shaders), so it does not count as one. */
-  submitted(done: Promise<void>, shown = true) {
+  /** `shown` false: the frame drew no picture (it waits for shaders), so it does not count as one. `whole` false: something of the scene, such as the march, is not in it yet. */
+  submitted(done: Promise<void>, shown = true, whole = shown) {
     const lease = this.lease!, refusals = lease.refusals;
     void done.then(() => lease.settled()).then(() => {
       if (!lease.active || !shown) return;
       if (!this.frames++) mark('first picture');
-      this.failures = 0;
       if (lease.refusals !== refusals) return;
       this.faults.clean();
       if (!this.faults.stopped) this.tell('running', '');
+      if (this.unsaid) { this.send({ ...this.engine, note: this.unsaid }); this.unsaid = ''; }
       this.onGood?.();
-      this.good();
+      this.good(whole);
     }, error => { if (lease.active) lease.fail(error); });
   }
 
@@ -640,14 +699,16 @@ export class GpuContext {
   private lean = false;
 
   /** Time in which frames came back well; pauses do not count. */
-  private good() {
-    const now = performance.now();
+  private good(whole: boolean) {
+    const now = performance.now(), ms = this.goodAt ? Math.min(1000, now - this.goodAt) : 0;
     this.watchMemory();
-    if (this.goodAt) this.goodMs += Math.min(1000, now - this.goodAt);
+    this.goodMs += ms;
+    if (whole) this.steadyMs += ms;
+    if (this.steadyMs >= STEADY_MS) this.failures = 0;
     this.goodAt = now;
     if (this.goodMs < GOOD_MS) return;
     this.goodMs = 0;
-    if (this.safeArea !== null) { forgetUnsafe(this.signature); this.safeArea = null; this.onChange(); }
+    if (this.safeArea !== null) { forgetUnsafe(this.signature); this.safeArea = null; carefulSubmits(false); this.onChange(); }
   }
 
   inject(fault: Fault) {

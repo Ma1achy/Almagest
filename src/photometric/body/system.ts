@@ -68,11 +68,13 @@ function airOf(b: Body): Air | undefined {
 }
 
 /** The ball one is at as a living planet (living/record.ts): seas that are liquid, ground under thick air, and balls of gas. Others stay as they are. */
+/** The living planet's record of a body, as the engine draws it. */
+export const livingPlanet = (s: StarSystem, b: Body): Planet => fromBody({ ...b, still: b.locked && s.bodies.some(x => x.id === b.about && x.temperature > 0) }, landOf(s, b).seed, s.spec.age);
 const planets = new WeakMap<Body, { planet: Planet; land?: Land; air?: Air } | null>();
 function lives(s: StarSystem, b: Body): { planet: Planet; land?: Land; air?: Air } | null {
   let p = planets.get(b);
   if (p === undefined) {
-    const planet = fromBody({ ...b, still: b.locked && s.bodies.some(x => x.id === b.about && x.temperature > 0) }, landOf(s, b).seed, s.spec.age), land = livingLand(planet), air = livingAir(planet);
+    const planet = livingPlanet(s, b), land = livingLand(planet), air = livingAir(planet);
     planets.set(b, p = planet.giant || b.make === 'sea' && wet(planet) || b.make === 'rock' && b.air > 2e4 && b.air < 1e6 ? { planet, ...(land ? { land } : {}), ...(air ? { air } : {}) } : null);
   }
   return p;
