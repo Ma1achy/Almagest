@@ -35,7 +35,7 @@ const VT_FRAME_PLACES: u32 = 5u;  // 8 rows
 const VT_FRAME_SHELLS: u32 = 13u;  // least
 // end of the rows of VT_FRAME
 // rows of VT_SYS: written by tools/rows/write.mjs, do not edit
-const VT_SYS_ROWS: u32 = 226u;
+const VT_SYS_ROWS: u32 = 227u;
 const VT_SYS_FIELD_SCALE: u32 = 0u;  // 1 row
 const VT_SYS_FIELD_SHAPE: u32 = 1u;  // 1 row
 const VT_SYS_FIELD_PHASE: u32 = 2u;  // 1 row
@@ -55,6 +55,7 @@ const VT_SYS_HII: u32 = 178u;  // near, reach, light
 const VT_SYS_ANCHOR: u32 = 179u;  // 45 rows
 const VT_SYS_CELL: u32 = 224u;  // x, y, z
 const VT_SYS_CELL_REST: u32 = 225u;  // x, y, z
+const VT_SYS_AFAR: u32 = 226u;  // back, gone
 // end of the rows of VT_SYS
 // rows of VT_PART: written by tools/rows/write.mjs, do not edit
 const VT_PART_ROWS: u32 = 6u;

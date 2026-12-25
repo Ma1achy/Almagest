@@ -149,7 +149,7 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
     if (ctx.gasFree) comp[VtPartRows.float('geom', 'amplitude')] = 0;
     vtSystemComps(sysRows,comp,gasRow);
     const lit=hii.light[i]!;
-    VtSysRows.writeSome({ hii: { near: lit.near, reach: lit.reach/(1000*ctx.gas!.kpcPerUnit), light: lit.light } }, sysRows);
+    VtSysRows.writeSome({ hii: { near: lit.near, reach: lit.reach/(1000*ctx.gas!.kpcPerUnit), light: lit.light }, afar: { back: layer.lent, gone: 0 } }, sysRows);
     tables.set(sysRows,4*tableRow);
     tables.set(vtGasBlock(layer.params,layer.hydrogen),4*gasRow(i));
     const desc = {rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height] as V3,

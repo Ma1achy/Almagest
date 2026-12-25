@@ -68,6 +68,8 @@ export class VtHost {
   private frameIndex = 0;
   /** The camera origin (scene units, doubles). */
   private origin: V3 = [0, 0, 0];
+  /** The eye, scene units. */
+  private eyeAt: V3 = [0, 0, 0];
   private flatMaps: GPUTexture;
   private flatAtlas: GPUTexture;
   private lastIr = '';
@@ -216,15 +218,15 @@ export class VtHost {
    * Move the camera origin. Only the march's transforms and the anchor rows
    * change: no tree, table, page or key depends on the origin.
    */
-  setOrigin(origin: V3) {
-    this.lost = unsound({ 'camera origin': origin });
+  setOrigin(origin: V3, eye: V3 = origin) {
+    this.lost = unsound({ 'camera origin': origin, eye });
     if (this.lost) return;
-    if (origin.every((x, i) => x === this.origin[i])) return;
-    this.origin = [...origin];
+    if (origin.every((x, i) => x === this.origin[i]) && eye.every((x, i) => x === this.eyeAt[i])) return;
+    this.origin = [...origin]; this.eyeAt = [...eye];
     if (this.scene) this.writeOrigin(this.scene);
   }
   private writeOrigin(sc: VtScene) {
-    const Q = this.device.queue, local = sc.frames.map(f => originIn(sc.frame, f, this.origin));
+    const Q = this.device.queue, local = sc.frames.map(f => originIn(sc.frame, f, this.origin)), eyes = sc.frames.map(f => originIn(sc.frame, f, this.eyeAt));
     this.misplaced = unsound(Object.fromEntries(sc.places.flatMap((p, i) => [
       [`place of galaxy ${i} from the camera`, p.centre.map((c, k) => c - this.origin[k]!)], [`camera in the frame of galaxy ${i}`, local[i]!]])));
     if (this.misplaced) return;
@@ -232,7 +234,7 @@ export class VtHost {
     local.forEach((l, i) => {
       Q.writeBuffer(this.tables, VtFrameRows.byte(2 * i, 'places'), Float32Array.of(...l, 0, ...fineCentre(l)[0]!, 0));
       const row = systemRow(i);
-      const anchor = systemAnchor(sc.tables.subarray(4 * row, 4 * (row + VT_SYSTEM_ROWS)), l);
+      const anchor = systemAnchor(sc.tables.subarray(4 * row, 4 * (row + VT_SYSTEM_ROWS)), l, eyes[i]!);
       Q.writeBuffer(this.tables, VtSysRows.byte(row, 'anchor'), anchor as Float32Array<ArrayBuffer>);
     });
   }

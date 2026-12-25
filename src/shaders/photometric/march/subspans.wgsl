@@ -75,7 +75,7 @@ fn vt_subspan_bound(span: VtSpan, ray: VtRay, ta: f32, tb: f32, k_hi: f32, dust_
         k_slow_int = c_slow * len_loc;
         dig_int = c_young * (0.505 / h_dig) * len_loc * lw * lw;
       }
-      tau_disc += (k_fast_int + k_slow_int) * phi_max;
+      tau_disc += (k_fast_int + k_slow_int) * phi_max * vt_afar_most(sys);
       let h_h2_ub = 1.813799364 * hh.x;
       let hii_peak = select(1e6, 0.243 / d_min, d_min > 1e-4);
       let hii_int = c_young * hii_peak * exp(-0.25 * (d_min / h_h2_ub) * (d_min / h_h2_ub)) * len_loc * lw * lw;
