@@ -4,19 +4,27 @@
  * neighbouring pages hold the same numbers. Their colours are shares of substances: `Colour` is linear in its spectra, so unit vectors in their place give the shares.
  * Their axes are right-handed and the scene's are not (engine/stand.ts): longitudes run the other way here.
  */
-import { CHANNELS, Patch, type Out } from '../../../land-makers/planet-surfaces/height.ts';
+import { CHANNELS, Patch } from '../../../land-makers/planet-surfaces/height.ts';
 import { Colour } from '../../../land-makers/planet-surfaces/colour.ts';
 import type { Material } from '../../../land-makers/planet-surfaces/materials.ts';
-import { FIELDS as BROAD, WORLDS, macro, prepare, type Kind, type World as OldWorld } from '../../../land-makers/planet-surfaces/worlds.ts';
+import { FIELDS as BROAD, WORLDS, macro, prepare, type Kind } from '../../../land-makers/planet-surfaces/worlds.ts';
+import { CHANNELS as FIRST_CHANNELS, Patch as FirstPatch } from '../../../land-makers/planet-surfaces-1/height.ts';
+import { WORLDS as FIRST, macro as firstMacro, prepare as firstPrepare } from '../../../land-makers/planet-surfaces-1/worlds.ts';
 import { CELLS, direction, nodeAt, texelM } from './cube';
 import type { V3 } from '../light';
 import type { Sheet } from './relief';
 import type { Substance } from './spectra';
 
-export type MadeKind = Exclude<Kind, 'earth' | 'ocean'>;
-export interface MadeWorld { kind: MadeKind; old: OldWorld; colour: Colour }
+/** Worlds whose ground is a mix of a few soils, and those whose makers give three colours: `first-earth`, the land under the old clouds (land-makers/cloud-land.ts). */
+export type SoilKind = Exclude<Kind, 'earth' | 'ocean'>;
+export type PaintKind = 'first-earth';
+export type MadeKind = SoilKind | PaintKind;
+/** What a maker has for a round piece of ground: its height, m, and channels at a direction on its own axes, from the broad fields there. */
+interface Piece { focus(d: V3, rad: number): void; at(d: V3, fields: Float64Array, out: { h: number; c: Float64Array }): void; broad?(d: V3, fields: Float64Array, ask?: boolean): number | null; known?: number | null }
+export interface MadeWorld { kind: MadeKind; old: { R: number; kind: Kind }; channels: number; broad: (d: V3, out: Float64Array, at?: number) => void; piece: (mid: V3, rad: number, texel: number) => Piece; /** Of a mix of soils. */ colour?: Colour }
+export const painted = (m: MadeKind | MadeWorld): m is PaintKind => kindOf(m) === 'first-earth';
 /** Rows of its materials and the soils they are here; the last is what dims them. */
-const LISTS: Record<MadeKind, readonly (readonly [Material, Substance])[]> = {
+const LISTS: Record<SoilKind, readonly (readonly [Material, Substance])[]> = {
   mars: [['marsRock', 'grey-red rock'], ['marsDust', 'dust'], ['marsSand', 'dark sand'], ['shale', 'shale'], ['redRock', 'sandstone'], ['co2Ice', 'dry ice']],
   moon: [['highland', 'highland'], ['mare', 'lunar plain'], ['fresh', 'fresh rock']],
   rock: [['highland', 'highland'], ['mare', 'lunar plain'], ['fresh', 'fresh rock']],
@@ -26,49 +34,58 @@ const LISTS: Record<MadeKind, readonly (readonly [Material, Substance])[]> = {
 /** The makers raise some ground over its soils' own brightness, by 1.55 at most: shares are kept over this, and the soils sent back as much more (store.ts). */
 export const BRIGHT = 1.6;
 const kindOf = (m: MadeKind | MadeWorld) => typeof m === 'string' ? m : m.kind;
-export const madeList = (m: MadeKind | MadeWorld): readonly Substance[] => [...LISTS[kindOf(m)].map(x => x[1]), 'shade'];
-export const brightOf = (land: { made?: MadeKind }) => land.made ? BRIGHT : 1;
+export const madeList = (m: MadeKind | MadeWorld): readonly Substance[] => [...LISTS[kindOf(m) as SoilKind].map(x => x[1]), 'shade'];
+export const brightOf = (land: { made?: MadeKind }) => land.made && !painted(land.made) ? BRIGHT : 1;
 /** The light law of its ground (planet-surfaces/render.ts, ground): surge and width of Hapke's; a width below 0: plain matte facets. `hot`: K where the sun stands overhead. */
 export function lawOf(land: { made?: MadeKind }): { surge: number; width: number; hot: number } {
   const k = land.made;
   if (!k) return { surge: 0, width: 0, hot: 0 };
+  if (k === 'first-earth') return { surge: 0, width: -1, hot: 0 };
   if (k === 'lava') { const s = WORLDS.lava.star; return { surge: 0, width: -1, hot: 0.985 * s.T * Math.sqrt(s.radius) }; }
   return { ...k === 'mars' ? { surge: 0.9, width: 0.07 } : k === 'ice' ? { surge: 0.5, width: 0.02 } : { surge: 1.6, width: 0.06 }, hot: 0 };
 }
 const worlds = new Map<string, MadeWorld>();
-export function madeWorld(kind: MadeKind, radiusM: number, seed = WORLDS[kind].seed): MadeWorld {
+/** Its size, seed and star in the old program. */
+export const oldWorld = (kind: MadeKind) => kind === 'first-earth' ? FIRST.earth : WORLDS[kind];
+export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind).seed): MadeWorld {
   const key = `${kind} ${radiusM} ${seed}`, had = worlds.get(key);
   if (had) return had;
+  if (kind === 'first-earth') {
+    const old = firstPrepare({ ...FIRST.earth, R: radiusM, seed }), w: MadeWorld = { kind, old, channels: FIRST_CHANNELS, broad: (d, o, i) => firstMacro(old, d, o, i), piece: (mid, rad, texel) => new FirstPatch(old, mid, rad, texel) };
+    worlds.set(key, w);
+    return w;
+  }
   const old = prepare({ ...WORLDS[kind], R: radiusM, seed }), rows = LISTS[kind], n = rows.length;
-  const w: MadeWorld = { kind, old, colour: new Colour(old, n, Object.fromEntries(rows.map(([m], i) => [m, Float64Array.from({ length: n }, (_, k) => Number(k === i))]))) };
-  w.colour.shares = true;
+  const colour = new Colour(old, n, Object.fromEntries(rows.map(([m], i) => [m, Float64Array.from({ length: n }, (_, k) => Number(k === i))])));
+  const w: MadeWorld = { kind, old, channels: CHANNELS, broad: (d, o, i) => macro(old, d, o, i), piece: (mid, rad, texel) => new Patch(old, mid, rad, texel), colour };
+  colour.shares = true;
   worlds.set(key, w);
   return w;
 }
 export const onOld = (d: V3): V3 => [d[0], -d[1], d[2]];
 
 /** A sheet, and the makers' channels (planet-surfaces/height.ts, C) for each node. */
-export interface MadeSheet extends Sheet { c: Float64Array }
+export interface MadeSheet extends Sheet { c: Float64Array; /** Height of the maker's broad map alone, m. */ map: Float32Array }
 const BLOCK = 9, COARSE = 8;
 const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
 export function madeSheet(m: MadeWorld, face: number, level: number, x0: number, y0: number, nx: number, ny: number): MadeSheet {
-  const w = m.old, n = nx * ny, R = w.R, texel = texelM(R, level), none = new Float32Array(0), at = (x: number, y: number) => onOld(direction(face, nodeAt(level, x), nodeAt(level, y)));
-  const out: MadeSheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: none, fresh: none, held: none, wake: none, rubble: none, m: new Float64Array(0), c: new Float64Array(n * CHANNELS) };
+  const w = m.old, CH = m.channels, n = nx * ny, R = w.R, texel = texelM(R, level), none = new Float32Array(0), at = (x: number, y: number) => onOld(direction(face, nodeAt(level, x), nodeAt(level, y)));
+  const out: MadeSheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: none, fresh: none, held: none, wake: none, rubble: none, m: new Float64Array(0), c: new Float64Array(n * CH), map: new Float32Array(n) };
   const mid = at(x0 + (nx - 1) / 2, y0 + (ny - 1) / 2), away = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  const rad = 1.06 * R * Math.max(...[[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1]].map(([x, y]) => away(at(x0 + x!, y0 + y!), mid)), texel / R), patch = new Patch(w, mid, rad, texel);
+  const rad = 1.06 * R * Math.max(...[[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1]].map(([x, y]) => away(at(x0 + x!, y0 + y!), mid)), texel / R), patch = m.piece(mid, rad, texel);
   const coarse = texel * CELLS > R / 160, gx = Math.floor(x0 / COARSE) - 1, gy = Math.floor(y0 / COARSE) - 1, K = Math.floor((x0 + nx - 1) / COARSE) + 3 - gx, L = Math.floor((y0 + ny - 1) / COARSE) + 3 - gy;
   const f = new Float64Array(BROAD), grid = coarse ? f : new Float64Array(K * L * BROAD);
-  if (!coarse) for (let b = 0; b < L; b++) for (let a = 0; a < K; a++) macro(w, at((gx + a) * COARSE, (gy + b) * COARSE), grid, (b * K + a) * BROAD);
-  const slow = !coarse && patch.broad(mid, f, true) !== null ? new Float64Array(K * L) : null;
-  if (slow) for (let b = 0; b < L; b++) for (let a = 0; a < K; a++) { for (let k = 0; k < BROAD; k++) f[k] = grid[(b * K + a) * BROAD + k]!; slow[b * K + a] = patch.broad(at((gx + a) * COARSE, (gy + b) * COARSE), f)!; }
-  const one: Out = { h: 0, c: new Float64Array(CHANNELS) };
+  if (!coarse) for (let b = 0; b < L; b++) for (let a = 0; a < K; a++) m.broad(at((gx + a) * COARSE, (gy + b) * COARSE), grid, (b * K + a) * BROAD);
+  const slow = !coarse && (patch.broad?.(mid, f, true) ?? null) !== null ? new Float64Array(K * L) : null;
+  if (slow) for (let b = 0; b < L; b++) for (let a = 0; a < K; a++) { for (let k = 0; k < BROAD; k++) f[k] = grid[(b * K + a) * BROAD + k]!; slow[b * K + a] = patch.broad!(at((gx + a) * COARSE, (gy + b) * COARSE), f)!; }
+  const one = { h: 0, c: new Float64Array(CH) };
   for (let by = 0; by < ny; by += BLOCK) for (let bx = 0; bx < nx; bx += BLOCK) {
     const wx = Math.min(BLOCK, nx - bx), wy = Math.min(BLOCK, ny - by), q0 = at(x0 + bx + (wx - 1) / 2, y0 + by + (wy - 1) / 2);
     let far = 0; for (const [a, b] of [[0, 0], [wx - 1, 0], [0, wy - 1], [wx - 1, wy - 1]]) far = Math.max(far, away(at(x0 + bx + a!, y0 + by + b!), q0));
     patch.focus(q0, Math.max(far * R * 1.02, texel));
     for (let y = by; y < by + wy; y++) for (let x = bx; x < bx + wx; x++) {
       const d = at(x0 + x, y0 + y);
-      if (coarse) macro(w, d, f);
+      if (coarse) m.broad(d, f);
       else {
         const X = (x0 + x) / COARSE - gx, Y = (y0 + y) / COARSE - gy, a = Math.floor(X), b = Math.floor(Y), u = cubic(X - a), v = cubic(Y - b);
         f.fill(0); let known = 0;
@@ -78,7 +95,7 @@ export function madeSheet(m: MadeWorld, face: number, level: number, x0: number,
         if (f[6]! > 1) f[6] = 1; if (f[7]! > 1) f[7] = 1; if (f[5]! > 1) f[5] = 1;
       }
       patch.at(d, f, one);
-      const o = y * nx + x; out.h[o] = one.h; out.lost[o] = one.c[0]!; out.c.set(one.c, o * CHANNELS);
+      const o = y * nx + x; out.h[o] = one.h; out.lost[o] = one.c[0]!; out.c.set(one.c, o * CH); out.map[o] = f[0]!;
     }
   }
   return out;

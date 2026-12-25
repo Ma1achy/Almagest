@@ -6,16 +6,14 @@ import { REACH, baseAt, groundAt, groundHere, GROUND, type Maker } from '../../.
 import { inFrame, standing } from '../../../engine/stand';
 import type { V3 } from '../light';
 import { mix, smooth } from './noise';
+import { PAINTED, PAINT_UM } from './paint';
+
+export { PAINTED, PAINT_UM };
 
 /** `at`: its middle, on the ground's cube (face, u, v); `heading`: radians its axes are turned (engine/stand.ts). */
 export interface PlacedLand { maker: Maker; at: [face: number, u: number, v: number]; heading: number }
-/** Number a page gives as its first substance when its shares are colours: at 610, 550 and 465 nm, square roots, and what the ground is over 8. */
-export const PAINTED = 254;
 /** Pages with wider texels show too little of a place to be painted, m. */
 export const WIDEST_PAINT_M = 400;
-/** The wavelengths of its colours, um. */
-export const PAINT_UM = [0.61, 0.55, 0.465] as const;
-
 /** Where a place lies: its middle, and its axes on the ground's. */
 export interface Lie { mid: V3; x: V3; y: V3; reachM: number }
 export function lieOf(p: PlacedLand, direction: (face: number, u: number, v: number) => V3): Lie {

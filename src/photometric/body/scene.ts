@@ -59,6 +59,8 @@ export interface BodyScene {
   dust?: SystemDust[];
   /** From where it is first seen: m and directions on the system's axes, degrees from the picture's bottom to its top. Absent: beside its first world. */
   look?: { eye: V3; fwd: V3; up: V3; fov: number };
+  /** Hours of the made weather at the scene's moment, where a scene fixes them. */
+  hours?: number;
   /** Heat maps are made again only when a sun's light has changed by more than this share (warm.ts). Absent: at every watt. */
   calm?: number;
 }

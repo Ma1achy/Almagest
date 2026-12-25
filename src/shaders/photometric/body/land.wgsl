@@ -285,9 +285,9 @@ fn lie_on(o: ptr<function, Lie>, f: FaceSpot, s: PageSpot, w: f32) {
   let share = read_page(land_share, s, s.node);
   let state = read_page(land_state, s, s.node);
   let fifth = state.w;
-  if (lands.bodies[ground].width != 0.0) { (*o).closed += w * state.y; }
   let rest = max(1.0 - fifth - dot(share, vec4f(1.0)), 0.0);
   let names = pages.heads[s.page].names;
+  if (lands.bodies[ground].width != 0.0) { (*o).closed += w * select(state.y, state.w, (names & 255u) == LAND_PAINTED); }
   if ((names & 255u) == LAND_PAINTED) {
     let c = share.rgb * share.rgb;
     (*o).sent += w * (c.r * lands.paint[0].rgb + c.g * lands.paint[1].rgb + c.b * lands.paint[2].rgb);
