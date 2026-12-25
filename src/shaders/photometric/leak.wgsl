@@ -151,7 +151,8 @@ fn leak(@builtin(global_invocation_id) gid: vec3u) {
     let i = min(57u,u32(u));
     effectiveEV = mix(cfg[471u+i].w,cfg[472u+i].w,u-f32(i));
   }
-  let stops = effectiveEV+log2(0.78539816*cfg[1].w/(f*f));
+  // A grey filter in front of the lens (film.wgsl) does not keep a leak out.
+  let stops = effectiveEV+log2(0.78539816*cfg[1].w/(f*f))-max(0.,-2.-exposure.w);
   // Stray illuminance is a fraction of the ambient (π L) acting while the
   // film waits in the camera and during the exposure. Fog families use a
   // fixed dose in lux seconds instead.

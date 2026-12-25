@@ -17,6 +17,7 @@ struct LandBody {
 }
 struct Lands {
   now: f32, mask: u32, pad0: f32, pad1: f32,   // the store's clock, s; entries of the table less one
+  paint: array<vec4f, 3>,                  // of pages that hold colours and no soils (land/placed.ts): what each of the three gives to the bands
   soils: array<Soil, 8>,
   glow: array<array<vec4f, 64>, 8>,        // of each soil, 20 K to 2500 K in even ratios: log of what it sends out in the bands; share of a black body's heat it sends out
   bodies: array<LandBody>,
@@ -36,10 +37,11 @@ struct Pages { table: array<u32, LAND_TABLE>, heads: array<Head> }   // the tabl
 const LAND_TABLE = 16384u;
 const LAND_PROBES = 16u;
 const LAND_FADE = 0.4;    // s
+const LAND_PAINTED = 255u;   // land/placed.ts PAINTED, and one
 const LAND_CELLS = 64.0;
 var<private> ground: u32;   // the row of the ground the ray is at
-const LAND_STEPS = 160u;
-const LAND_EVEN = 64u;    // steps after which a ray that still grazes the ground takes longer ones: twice as long every 16
+const LAND_STEPS = 192u;  // the longest of 1260 rays about the skyline, seen from 2 m, took 170
+const LAND_EVEN = 32u;    // steps after which a ray that still grazes the ground takes longer ones: twice as long every 16
 
 fn to_ground(v: vec3f) -> vec3f { return lands.bodies[ground].axes[0].xyz * v.x + lands.bodies[ground].axes[1].xyz * v.y + lands.bodies[ground].axes[2].xyz * v.z; }
 fn to_view(v: vec3f) -> vec3f { return vec3f(dot(lands.bodies[ground].axes[0].xyz, v), dot(lands.bodies[ground].axes[1].xyz, v), dot(lands.bodies[ground].axes[2].xyz, v)); }
@@ -217,7 +219,9 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
     // Above all of this page: on to its end, or to where the ray comes down to its highest ground. A pixel to spare, for the edge.
     if (a > high + px) {
       let down = path_at(q, high + 0.99 * px, -1.0, 1e30);
-      let on = max(select(end, min(end, down), down > v), v + 0.25 * longer * px);
+      // Already there: 32 bits may hold the place it lands on a hair too high. It creeps on; to the page's end would be through the ground.
+      let there = down <= v && v < lowest;
+      let on = max(select(select(end, min(end, down), down > v), v, there), v + 0.25 * longer * px);
       v = select(on, lowest, v < lowest && on > lowest);
       page_level = u32(max(i32(page_level) - 1, 0));
       continue;
@@ -245,15 +249,17 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
     let on = min(v + max(abs(gap) / (pages.heads[s.page].steep + falls + 1e-6), select(0.5, 1.0, found) * longer * px), max(end, v + 0.25 * longer * px));
     v = select(on, lowest, v < lowest && on > lowest);
   }
-  // Steps ran out over the ground: the ray ends on level ground as high as here, or passes it where it is lowest.
+  // Steps ran out over the ground: the ray ends on level ground as high as here, or where it is lowest. On the ground in any case: the sky must not show through.
   if (!found && i >= LAND_STEPS && v <= q.last) {
     let px = max((q.far + v) * lands.bodies[ground].pixel, 1e-7);
     let off = ray_off(near_by, base, way, v, path_height(q, v));
     let level = land_level(lands.bodies[ground].texel * px, face_spot(off).front);
     let h = land_h(off, level);
     let down = path_at(q, h, -1.0, 1e30);
-    if (down < 1e30) { found = true; deep = 0.5 + thin; let y = max(down, v); hit = LandHit(0.0, q.base + d * y, h, level, ray_off(near_by, base, way, y, h), q.far + y); }
-    else { let gap = max(path_height(q, max(lowest, v)) - h, 0.0) / px; if (gap < close) { close = gap; let y = max(lowest, v); hit = LandHit(0.0, q.base + d * y, h, level, ray_off(near_by, base, way, y, path_height(q, y)), q.far + y); } }
+    let y = max(select(lowest, down, down < 1e30), v);
+    found = true;
+    deep = 0.5 + thin;
+    hit = LandHit(0.0, q.base + d * y, h, level, ray_off(near_by, base, way, y, h), q.far + y);
   }
   hit.at = normalize(hit.at);
   hit.cover = clamp(select(0.5 - close, 0.5 + deep, found) - thin, 0.0, 1.0);
@@ -274,6 +280,15 @@ fn lie_on(o: ptr<function, Lie>, f: FaceSpot, s: PageSpot, w: f32) {
   let fifth = read_page(land_state, s, s.node).w;
   let rest = max(1.0 - fifth - dot(share, vec4f(1.0)), 0.0);
   let names = pages.heads[s.page].names;
+  if ((names & 255u) == LAND_PAINTED) {
+    let c = share.rgb * share.rgb;
+    (*o).sent += w * (c.r * lands.paint[0].rgb + c.g * lands.paint[1].rgb + c.b * lands.paint[2].rgb);
+    // It keeps its heat as loose soil does.
+    (*o).soils[3] += w;
+    let strewn = read_page(land_cover, s, s.node);
+    (*o).strewn += w * strewn * strewn;
+    return;
+  }
   for (var k = 0u; k < 13u; k++) {
     var soil = k;
     var part = 0.0;

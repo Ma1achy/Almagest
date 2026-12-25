@@ -3,6 +3,7 @@ import { resolveWgslModule } from '../../src/photometric/gpu/wgsl-modules';
 import { PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS } from '../../src/photometric/generated/config';
 import packed from '../../src/shaders/photometric/packed-light.wgsl?raw';
 import histogram from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
+import lightReading from '../../src/shaders/photometric/light-reading.wgsl?raw';
 import bins from '../../src/shaders/photometric/meter-bins.wgsl?raw';
 import splats from '../../src/shaders/photometric/splat-types.wgsl?raw';
 import abi from '../../src/shaders/photometric/generated/abi.wgsl?raw';
@@ -32,7 +33,7 @@ export async function meter(survey:keyof typeof SURVEY_PRESETS, pixelScaleArcsec
   for (let i=0; i<plane.length; i+=4) plane.set([1,2,3].map(k=>k*random()**8*20*(random()<.002?500:1)).concat(random()),i);
   device.queue.writeBuffer(pass.input,0,plane);
   const pipe = device.createComputePipeline({layout:'auto',compute:{entryPoint:'build_lum_histogram',module:device.createShaderModule({
-    code:resolveWgslModule('hist.wgsl',{'hist.wgsl':histogram,'meter-bins.wgsl':bins,'packed-light.wgsl':packed,'splat-types.wgsl':splats,
+    code:resolveWgslModule('hist.wgsl',{'hist.wgsl':histogram,'light-reading.wgsl':lightReading,'meter-bins.wgsl':bins,'packed-light.wgsl':packed,'splat-types.wgsl':splats,
       'generated/abi.wgsl':abi,'generated/constants.wgsl':constants})})}});
   const group = device.createBindGroup({layout:pipe.getBindGroupLayout(0),
     entries:[obs,program,pass.result,hist].map((buffer,binding)=>({binding,resource:{buffer}}))});

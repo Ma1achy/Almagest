@@ -4,6 +4,7 @@
  * taken as even in all directions and summed as a series (Hillaire 2020). Dust throws half its light forward in a narrow
  * peak: for all but the glow about a sun that part counts as never scattered (delta scaling, Wiscombe 1977).
  */
+import { Table } from '../../engine/table';
 import type { Bands } from './frame';
 import type { V3 } from './light';
 import { atOnce } from '../slices';
@@ -86,8 +87,8 @@ export const gasScaleM = (a: Air, gravity: number) => 8.314462618 * a.temperatur
 /** Density of dust over that at the ground: mixed with the gas, thinning out above (Conrath 1975, nu = 0.03). */
 export const dustAt = (h: number, scale: number) => Math.exp(-h / scale + 0.03 * (1 - Math.exp(Math.max(h, 0) / scale)));
 
-export const channelsOf = (a: Air, gravity: number, bands: Bands): Channel[] => atOnce(channelSteps(a, gravity, bands));
-function* channelSteps(a: Air, gravity: number, bands: Bands): Generator<void, Channel[]> {
+export const channelsOf = (a: Air, gravity: number, bands: Bands, longest?: number): Channel[] => atOnce(channelSteps(a, gravity, bands, longest));
+function* channelSteps(a: Air, gravity: number, bands: Bands, longest = LONGEST_UM): Generator<void, Channel[]> {
   const H = gasScaleM(a, gravity), base = grains(a.dust, 0.55).extinction, n = a.pressurePa / (1.380649e-23 * a.temperatureK);
   let column = 0;
   for (let h = 50; h < 12 * H; h += 100) column += 100 * dustAt(h, H);
@@ -98,7 +99,7 @@ function* channelSteps(a: Air, gravity: number, bands: Bands): Generator<void, C
     for (const [seen, w] of list) {
       const um = seen / (1 + bands.z);
       all += w;
-      if (um > LONGEST_UM || !(w > 0)) continue;
+      if (um > longest || !(w > 0)) continue;
       yield;
       const g = grains(a.dust, um), e = a.dust.depth / column / base;
       out.gas += w * n * a.rayleighM2 * (0.55 / um) ** 4.08; out.dust += w * e * g.extinction; out.scatter += w * e * g.scatter;
@@ -114,8 +115,14 @@ function* channelSteps(a: Air, gravity: number, bands: Bands): Generator<void, C
 
 /** Tables over height and the sun's height; sizes as in body/air.wgsl. */
 export const DEPTH = [32, 96] as const, LATER = [12, 32] as const, SKY = [6, 48] as const;
-const HEAD = 24, TOP_SCALES = 8;
-export const DEPTHS = HEAD + 4 * ANGLES, LATERS = DEPTHS + 4 * DEPTH[0] * DEPTH[1], SKIES = LATERS + 4 * LATER[0] * LATER[1], AIR_FLOATS = SKIES + 4 * SKY[0] * SKY[1];
+const TOP_SCALES = 8;
+/** Struct AirData of body/air.wgsl. */
+export const AirRows = new Table('AIR', {
+  head: ['body:u32', 'top', 'scale', 'low'], gas: ['r', 'g', 'b'], dust: ['r', 'g', 'b'], scatter: ['r', 'g', 'b'], taken: ['r', 'g', 'b'], ground: ['r', 'g', 'b'],
+  phase: ANGLES, depth: DEPTH[0] * DEPTH[1], later: LATER[0] * LATER[1], sky: SKY[0] * SKY[1],
+} as const);
+export const DEPTHS = AirRows.float('depth'), LATERS = AirRows.float('later'), SKIES = AirRows.float('sky'), AIR_FLOATS = 4 * AirRows.rows;
+const PHASES = AirRows.float('phase'), rgb = (v: ArrayLike<number>) => ({ r: v[0]!, g: v[1]!, b: v[2]! });
 /** Lowest ground the tables reach, m. */
 const LOW_M = -9000;
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
@@ -124,18 +131,18 @@ const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 export interface AirParts { black: Float32Array; gain: Float32Array }
 export function airOver({ black, gain }: AirParts, ground: V3): Float32Array<ArrayBuffer> {
   const out = new Float32Array(black);
-  out.set(ground, 20);
+  out.set(ground, AirRows.float('ground'));
   for (let i = LATERS; i < AIR_FLOATS; i++) if (i % 4 < 3) out[i]! += ground[i % 4]! * gain[i - LATERS]!;
   return out;
 }
-/** The buffer of body/air.wgsl; its first word, the sphere's row, is left out. Lengths in km. */
-export const airTables = (a: Air, radiusM: number, gravity: number, bands: Bands, ground: V3) => airOver(atOnce(airSteps(a, radiusM, gravity, bands)), ground);
-export function* airSteps(a: Air, radiusM: number, gravity: number, bands: Bands): Generator<void, AirParts> {
-  const gain = new Float32Array(AIR_FLOATS - LATERS), C = yield* channelSteps(a, gravity, bands), H = gasScaleM(a, gravity) / 1e3, R = radiusM / 1e3, low = R + LOW_M / 1e3, top = TOP_SCALES * H, out = new Float32Array(AIR_FLOATS);
+/** The buffer of body/air.wgsl; `longest`: um up to which gas and grains scatter, for air whose own glow is known (living/gas.ts). Its first word, the sphere's row, is left out. Lengths in km. */
+export const airTables = (a: Air, radiusM: number, gravity: number, bands: Bands, ground: V3, longest?: number) => airOver(atOnce(airSteps(a, radiusM, gravity, bands, longest)), ground);
+export function* airSteps(a: Air, radiusM: number, gravity: number, bands: Bands, longest?: number): Generator<void, AirParts> {
+  const gain = new Float32Array(AIR_FLOATS - LATERS), C = yield* channelSteps(a, gravity, bands, longest), H = gasScaleM(a, gravity) / 1e3, R = radiusM / 1e3, low = R + LOW_M / 1e3, top = TOP_SCALES * H, out = new Float32Array(AIR_FLOATS);
   const per = (f: (c: Channel) => number) => C.map(c => 1e3 * f(c)), gas = per(c => c.gas), taken = per(c => c.dust - c.peak * c.scatter), sent = per(c => (1 - c.peak) * c.scatter);
-  out.set([0, top, H, LOW_M / 1e3, ...gas, 0, ...per(c => c.dust), 0, ...per(c => c.scatter), 0, ...taken, 0]);
+  AirRows.writeSome({ head: { body: 0, top, scale: H, low: LOW_M / 1e3 }, gas: rgb(gas), dust: rgb(per(c => c.dust)), scatter: rgb(per(c => c.scatter)), taken: rgb(taken) }, out);
   yield;
-  for (let q = 0; q < ANGLES; q++) C.forEach((c, i) => { out[HEAD + 4 * q + i] = c.phase[q]!; });
+  for (let q = 0; q < ANGLES; q++) C.forEach((c, i) => { out[PHASES + 4 * q + i] = c.phase[q]!; });
   const dust = (h: number) => dustAt(h, H), edge = (r: number) => -Math.sqrt(Math.max(1 - (low / r) ** 2, 0));
   const leaves = (r: number, mu: number) => -r * mu + Math.sqrt(Math.max(r * r * (mu * mu - 1) + (R + top) ** 2, 0));
   // Depth to space from any height, towards cosines crowded at the horizon.

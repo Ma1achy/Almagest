@@ -60,10 +60,12 @@ export class PicturesPage {
   otherTime(p: SavedView) { const e = this.m.engine!; return !!p.system && Math.abs(e.unixOf(p.moment) - e.unix()) > SAME; }
   whenRows(p: Picture): Row[] {
     const e = this.m.engine!, line = (id: string, name: string, ms: number, v: SavedView): Row => ({ id, name, text: say.brief(ms), run: () => this.m.openPicture(v), does: 'Go' });
-    return [line('then', 'Then', e.unixOf(p.moment), p), line('now', 'Now', e.unix(), { ...p, moment: String(e.session.clock.now) })];
+    return [line('then', 'Then', e.unixOf(p.moment), p), line('now', 'Now', e.unix(), this.now(p))];
   }
+  /** The same place at the present moment of the scene's clock. */
+  now(p: Picture): Picture { return { ...p, moment: String(this.m.engine!.session.clock.now) }; }
   /** Called when a kept place was opened: a flight, or there at once. */
-  left(p: SavedView, before: number) { this.going = { picture: p, before }; this.arrived = null; }
+  left(p: SavedView, before: number) { this.going = { picture: p, before }; this.arrived = null; this.tick(); }
   /** Only what belongs to it is shown: the way there, what was dropped, or the moment one came back to. */
   get alone() { return !!(this.dropped || this.going || this.arrived && !this.m.page && !this.m.measure && !this.m.engine?.mapped); }
   /** With every step of the clock: the flight is over. */

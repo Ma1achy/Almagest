@@ -2,7 +2,7 @@
 import { ICONS, type Icon } from './dots';
 import type { ActionId } from '../controls/actions';
 import { AMBER, BLACK, DIM, FAINT, GREEN, GREY, WHITE, fit, ink, measure, type Box, type Dots } from './screen';
-import { MARKS, MEASURES, MODES, type Digicam, type Dir } from './digicam';
+import { MARKS, MODES, type Digicam, type Dir } from './digicam';
 import type { Engine } from './engine';
 import type { Row } from './rows';
 import * as say from './say';
@@ -39,7 +39,8 @@ export function paint(d: Dots, m: Digicam): Laid {
   if (e) {
     if (e.mapped) e.chart(d, m, e, f);
     else { if (m.settings.marks && (e.trip || m.mode === 'fly' || m.mode === 'walk' || m.mode === 'orbit' && e.system) && !m.page) marks(d, m, e, f); if (m.corners && !m.page) corners(d, e); }
-    if (m.measure) ruler(d, m, e, f, laid);
+    if (m.measure) m.rule!.draw(d, e, f, laid);
+    if (m.page?.id === 'body' || m.page?.id === 'edit' && e.record) m.changes!.draw(d, e);
     if (m.awake && m.mode === 'camera' && !m.page && !m.measure && !e.mapped) finder(d, m, f, laid);
     if (m.awake && m.mode === 'light' && !m.page && !m.measure && !e.mapped) gauge(d, m, e, f, laid);
     if (m.awake && m.mode === 'time' && !m.page && !m.measure && !e.mapped && e.time().kind !== 'none') {
@@ -100,11 +101,11 @@ function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy } = f, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)), z = laid.zones;
   if (!m.awake) { d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
   // Over an opened picture, in the map and in Find only the present mode stays.
-  const opened = !m.ring && (['picture', 'share', 'when', 'strip', 'find'].includes(m.page?.id ?? '') || !!m.photos?.alone || !!m.engine?.mapped && !m.page), lit = m.ring || !m.quiet && !opened, e = m.engine;
+  const opened = !m.ring && (['picture', 'share', 'when', 'strip', 'find', 'edit', 'body'].includes(m.page?.id ?? '') || !!m.measure || !!m.photos?.alone || !!m.engine?.mapped && !m.page), lit = m.ring || !m.quiet && !opened, e = m.engine;
   MODES.forEach(([id, name], i) => {
     const k = (i - at + 8) % 8, a = (k / 8) * 2 * Math.PI, x = Math.round(cx + RING * Math.sin(a)), y = Math.round(cy - RING * Math.cos(a)), on = !k;
     const off = !e && id !== 'settings' || id === 'walk' && !!e && !e.system || id === 'time' && !!e && e.time().kind === 'none';
-    if (on) { const shown: Icon = m.page?.id === 'find' ? 'find' : m.measure ? 'measure' : id; d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[shown], x - 7, y - 7, BLACK); d.icon('tri-down', x - 2, y - 14); }
+    if (on) { const shown: Icon = m.page?.id === 'find' ? 'find' : m.measure ? 'measure' : m.page?.id === 'edit' || m.page?.id === 'body' ? 'make' : id; d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[shown], x - 7, y - 7, BLACK); d.icon('tri-down', x - 2, y - 14); }
     else if (lit) d.icon(id, x - 7, y - 7, off ? FAINT : WHITE);
     if (on || !opened) z.push({ id: 'mode-' + id, label: name, x: x - 11, y: y - 11, w: 22, h: 22, on, act: () => m.turn(id) });
   });
@@ -161,8 +162,10 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
       const [text, deed] = duty[dir];
       if (text && deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, m.lit === dir ? GREEN : WHITE); d.text(text, x + 8, y, m.lit === dir ? GREEN : WHITE); }, zone: { id: 'line-' + dir, label: text, act: () => m.press(dir) } });
     }
-    if (m.listen?.clash || m.typing || m.page && (!['find', 'strip', 'when'].includes(m.page.id) || m.hand === 'touch') || m.photos?.dropped && m.hand === 'touch' || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
+    if (m.listen?.clash || m.typing || m.page && (!['find', 'strip', 'when', 'edit', 'body'].includes(m.page.id) || m.hand === 'touch') || m.photos?.dropped && m.hand === 'touch' || m.measure && m.hand === 'touch' || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
     if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length || m.page?.id === 'picture') { const c = m.page.chosen; bits.push(key('save', 'Save')); if (m.page.id === 'places') bits.push(key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
+    if (m.page?.id === 'when') bits.push(key('jump', 'Jump'));
+    if (m.measure?.points.length) bits.push(key('erase', 'Undo')); else if ((m.page?.id === 'edit' || m.page?.id === 'body') && !m.typing && m.changes?.count()) bits.push(key('undo', 'Undo'));
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !alone && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
     if (e && !alone && !m.page && !m.measure && !e.mapped && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));
@@ -204,8 +207,10 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   // Values that stand alone begin at one line down the page. What is edited ends at its slider instead.
   const wide = (r: Row) => r.text && !r.head ? valueWidth(r) + (r.share !== undefined ? METER + 8 : 0) : 0, names = Math.max(0, ...rows.map(r => r.text ? measure(r.name) : 0));
   const column = p.id === 'edit' || p.id === 'body' ? null : f.right - Math.min(Math.max(0, ...rows.map(wide)), Math.max(most - names - 10, Math.round(most * .4)));
+  // What follows from the values stands a little apart from them, while there is room.
+  const gaps = p.id === 'edit' || p.id === 'body' ? rows.filter((r, i) => i && r.apart).length : 0, gap = gaps && n + gaps / 2 <= fits ? 8 : 0; let down = 0;
   for (let i = p.top; i < Math.min(n, p.top + fits); i++) {
-    const r = rows[i]!, y = top + (i - p.top) * ROW;
+    const r = rows[i]!; if (i && r.apart) down += gap; const y = top + (i - p.top) * ROW + down;
     if (r.sign || r.spot) { m.search!.line(d, r, i, y, left, f, z); continue; }
     row(d, m, r, i, y, r.chosen === undefined ? end : end - 15, left, f.right, z, column);
     // A box to switch it.
@@ -213,7 +218,7 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   }
 }
 /** One row of tabs. Where it stands, and how a wheel over it walks it. */
-function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, id: string, f: Frame, most: number, z: Zone[], go: (by: number, to?: number) => void, none = false): Walked {
+export function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, id: string, f: Frame, most: number, z: Zone[], go: (by: number, to?: number) => void, none = false): Walked {
   const gap = 11, w = tabs.map(t => measure(t));
   // As many as fit, the present one among them.
   let a = now, b = now, total = w[a]!;
@@ -258,7 +263,7 @@ function row(d: Dots, m: Digicam, r: Row, i: number, y: number, end: number, lef
       else X += cap(d, k, X, y - 2, r.none ? AMBER : GREEN) + 2;
     }
   } else if (value) {
-    const now = r.was && r.chosen !== false ? GREEN : colour, X = apart ? apart + (was ? measure(was) + 14 : 0) : end - measure(value);
+    const now = r.was && r.chosen !== false && !r.result ? GREEN : colour, X = apart ? apart + (was ? measure(was) + 14 : 0) : end - measure(value);
     d.text(value, X, y, now);
     if (was) { d.text(was, X - 14 - measure(was), y, GREY); d.icon('tri-right', X - 9, y + 1, GREY); }
     if (!apart) x = X - 7 - (was ? measure(was) + 14 : 0);
@@ -535,40 +540,6 @@ function ball(d: Dots, m: Digicam, e: Engine, f: Frame, r: readonly V3[], v: V3)
   // On a phone the numbers beside the reticle come down to here.
   if (f.narrow) d.textEnd(said, x0 - 27, y0 - 3); else d.textMid(said, x0, y0 - 37);
 }
-function ruler(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
-  const M = m.measure!, [x, y] = toDots(d, e, M.at), p = M.points.map(q => { const s = e.project(q); return s && toDots(d, e, s); });
-  d.line(x - 8, y, x - 3, y, WHITE); d.line(x + 3, y, x + 8, y, WHITE); d.line(x, y - 8, x, y - 3, WHITE); d.line(x, y + 3, x, y + 8, WHITE);
-  if (m.awake) {
-    d.textEnd(fit(e.name(), f.right - 10), f.right, f.top - 40);
-    tabRow(d, MEASURES, M.kind, false, f.top - 20, 'measure', f, Math.min(250, f.right - 8), laid.zones, (by, to) => m.measureBy(to ?? M.kind + by));
-  }
-  if (p[0] && p[1]) d.line(...p[0], ...p[1], GREEN);
-  // On the side that the line leans away from.
-  if (M.kind === 1 && p[0] && p[1]) d.text(say.length(e.span(M.points[0]!, M.points[1]!)), Math.round((p[0][0] + p[1][0]) / 2) + 6, Math.round((p[0][1] + p[1][1]) / 2) + ((p[1][0] - p[0][0]) * (p[1][1] - p[0][1]) > 0 ? -13 : 5), GREEN);
-  if (M.kind === 2 && p[0] && p[1] && p[2]) {
-    d.line(...p[1], ...p[2], GREEN);
-    // The angle is that of the places in space; the arc is where it stands in the picture.
-    const [a, b, c] = M.points as [V3, V3, V3], u = a.map((v, i) => v - b[i]!) as V3, w = c.map((v, i) => v - b[i]!) as V3, n = len(u) * len(w);
-    const from = Math.atan2(p[0][1] - p[1][1], p[0][0] - p[1][0]); let turn = Math.atan2(p[2][1] - p[1][1], p[2][0] - p[1][0]) - from; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    const R = Math.min(26, .6 * Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), .6 * Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1])), on = (k: number, r = R): [number, number] => [p[1]![0] + r * Math.cos(from + turn * k), p[1]![1] + r * Math.sin(from + turn * k)];
-    for (let k = 0; k < 12; k++) d.line(...on(k / 12), ...on((k + 1) / 12), GREEN);
-    if (n > 0) { const q = on(.5, Math.abs(turn) < 1 ? -14 : R + 13); d.textMid(say.value(Math.acos(Math.min(1, Math.max(-1, dot(u, w) / n))) * 180 / Math.PI) + '°', q[0], q[1] - 3, GREEN); }
-  }
-  for (const s of p) if (s) { d.rect(s[0] - 2, s[1] - 2, 5, 5, BLACK); d.frame(s[0] - 2, s[1] - 2, 5, 5, GREEN); }
-  if (!M.kind) e.sizes().forEach(([name, value], i) => { const Y = f.top + i * 14; if (Y > f.bottom - 10) return; const X = d.textEnd(value, f.right, Y); d.textEnd(name, X - 5, Y, GREY); });
-  // In a low window the bottom line comes this far to the left.
-  scaleBar(d, e, 10, d.h - (!f.narrow && d.h < 330 ? 48 : 24));
-}
-const NICE = [1, 2, 5];
-/** A round length no longer than `most` dots at the distance looked at. */
-function scaleBar(d: Dots, e: Engine, x: number, y: number) {
-  const each = e.perPixel() * e.session.camera.height / d.h;
-  if (!(each > 0) || !Number.isFinite(each)) return;
-  const LY = 9.4607304725808e15, u = each * 80 > .5 * LY ? LY : each * 80 > 3e10 ? 149597870700 : each * 80 > 1000 ? 1000 : 1, most = each * 80 / u, ten = 10 ** Math.floor(Math.log10(most)), n = [...NICE].reverse().find(k => k * ten <= most)! * ten, w = Math.round(n * u / each);
-  d.rect(x, y + 4, w, 1, WHITE); d.rect(x, y, 1, 5, WHITE); d.rect(x + w, y, 1, 5, WHITE);
-  d.text(say.length(n * u), x + w + 6, y - 1);
-}
-
 // ---------------------------------------------------------------- ways
 
 /** A dotted way through these places. The dots are counted along the whole of it, so that short pieces do not run together. Null: not in the picture. */

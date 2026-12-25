@@ -71,6 +71,8 @@ export class VtPool {
     return r && { group, slot: r.slot, sub: r.sub, flat };
   }
   free(s: VtSlot) { this.dust.release(s.slot, s.sub, s.flat); }
+  /** All bricks free, handed out in the order of a new pool. */
+  clear() { this.dust = new SlotList(this.budget.dustSlots, VT_FLAT_PER_SLOT); }
 
   /** Texel origin of a slot (and flat sub-slot) in its atlas. */
   origin(s: VtSlot): [number, number, number] {

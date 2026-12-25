@@ -1,0 +1,35 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { GREEN } from '../../../src/ui/screen';
+import { png, rig } from './rig';
+
+const shot = (r: ReturnType<typeof rig>, name: string) => { r.draw(); if (process.env.SHEETS) { mkdirSync(process.env.SHEETS, { recursive: true }); writeFileSync(`${process.env.SHEETS}/edit-${name}.png`, png(r.dots)); } };
+function begun(scene: string) { const r = rig(720, 450, scene.startsWith('system') ? 'spiral' : scene); r.m.attach(r.engine); if (scene.startsWith('system')) r.engine.loadScene(scene); r.run(5); r.m.wake(); r.m.ring = false; r.m.open('edit'); return r; }
+const num = (t: string) => parseFloat(t.replaceAll(',', ''));
+const row = (r: ReturnType<typeof rig>, id: string) => r.m.rows().find(x => x.id === id)!;
+it('begins with six causes, and keeps the rest under More', () => {
+  const r = begun('barred'); expect(r.m.subs()).toEqual([]); expect(r.m.rows().map(x => x.name)).toEqual(['Mass', 'Gas', 'Bulge', 'Bar', 'Arms', 'Companions', 'More']); expect(r.m.tabs()).toEqual(['Values', 'Changes', 'New seeds']);
+  expect(row(r, 'intrinsicLum1e6LsunR').text).toMatch(/^[\d.]+ billion suns$/); expect(row(r, 'bar').text).toBe('92 %'); shot(r, 'open');
+  row(r, 'more').run!(); expect(r.m.subs()).toContain('Stars'); expect(r.m.rows().length).toBeGreaterThan(8); r.m.rows().at(-1)!.run!(); expect(r.m.subs()).toEqual([]);
+});
+it('says what follows from more gas, and takes it back without a trace', () => {
+  const r = begun('barred'), gas = row(r, 'gasFraction'), was = parseFloat(gas.text!); r.m.choose(1); gas.type!('0.45'); r.m.touch();
+  expect(row(r, 'gasFraction').text).toBe('45 %'); expect(row(r, 'gasFraction').was!.text).toBe(was + ' %'); expect(r.m.tabs()[1]).toBe('Changes 1');
+  const born = row(r, 'result-births'); expect(born.result).toBe(true); expect(parseFloat(born.text!)).toBeGreaterThan(1.2 * parseFloat(born.was!.text)); shot(r, 'gas');
+  // What follows is read, never lit.
+  r.m.page!.row = 5; r.m.press('down'); expect(r.m.rows()[r.m.page!.row]!.id).toBe('more');
+  r.engine.history.undo(); r.m.touch(); expect(r.m.tabs()[1]).toBe('Changes'); expect(row(r, 'result-births')).toBeUndefined();
+});
+it('does not count a value that only follows as a change', () => {
+  const r = begun('barred'); row(r, 'bulge').type!('0.5'); r.m.touch(); expect(r.engine.changes().map(x => x.control.id)).toEqual(['bulge']); expect(row(r, 'gasFraction').was).toBeUndefined(); r.m.tab(0, 1); r.m.runRow(r.m.rows().find(x => x.id === 'undo-all')!); expect(r.engine.changes()).toEqual([]);
+});
+it('changes the world one is at: old and new value, warmth and year, and where water would stay', () => {
+  const r = begun('system:1719'), id = r.engine.nearest()!.id, at = `value-${id}.orbit.a`; expect(r.m.title()).toBe(r.engine.targets().find(t => t.id === id)!.name); expect(r.m.rows()[0]!.id).toBe(at); expect(r.m.rows().at(-1)!.name).toBe('More'); expect(r.engine.mild(id)).not.toBeNull();
+  const old = Number(row(r, at).typed); row(r, at).type!(String(old * 1.5)); r.run(1); r.m.wake(); r.m.touch(); expect(Number(row(r, at).typed)).toBeCloseTo(old * 1.5, 5); expect(row(r, at).was).toBeTruthy(); expect(r.m.tabs()[1]).toBe('Changes 1');
+  expect(num(row(r, 'result-warmth').text!)).toBeLessThan(num(row(r, 'result-warmth').was!.text)); expect(num(row(r, 'result-year').text!) / num(row(r, 'result-year').was!.text)).toBeCloseTo(1.5 ** 1.5, 1); shot(r, 'world');
+  const wide = (l: number[][]) => Math.max(...l.map(p => p[0]!)) - Math.min(...l.map(p => p[0]!)), band = r.engine.mild(id)!.edges.map(l => wide(l)); expect(band[1]! / band[0]!).toBeCloseTo((373.15 / 273.15) ** 2, 2);
+  r.m.tab(0, 1); expect(r.m.rows()[0]!.name).toContain('distance'); r.m.rows().at(-1)!.run!(); expect(Object.keys(r.engine.edits)).toEqual([]); expect(r.m.rows()).toEqual([]); r.m.tab(0, 2); expect(r.m.rows()[0]).toMatchObject({ name: 'Seed', text: '1719' });
+});
+it('draws the mild band seen from outside', () => {
+  const r = begun('system:1719'); r.m.closePage(); r.m.act('map'); r.run(20); r.engine.toStep(1); r.run(20); r.engine.mapped = false; r.m.open('body', { slot: r.engine.targets().find(t => r.engine.mild(t.id))!.id }); shot(r, 'band'); expect([...r.dots.data].filter(c => c === GREEN).length).toBeGreaterThan(15);
+});

@@ -7,6 +7,7 @@ import {
 } from './generated/abi';
 
 import type { DarkObs } from './observe/dark-matter-look';
+import type { NumbersObs } from './observe/numbers';
 export * from './generated/abi';
 
 // Internal volume quadrature records share the 64-byte upload stride with
@@ -221,6 +222,8 @@ export interface ProceduralGalaxyParams {
   warpAngleDeg?: number;
   /** How far the disc departs from the even pattern of its type (physics/gas/uneven.ts): 0 none, 1 like measured discs, 2 doubled. */
   uneven?: number;
+  /** Thickness and warp of the disc in which young stars' places were drawn, set by the first edit of either (physics/gas/place-disc.ts). */
+  placeThick?: number; placeWarp?: number; placeWarpAngle?: number;
   /** m=1 azimuthal lopsidedness amplitude in [0, 0.7]. */
   lopsidedM1?: number;
   /** TNG50 kinetic-AGN inside-out star-formation quenching radius in h_R (0 = unquenched). */
@@ -329,9 +332,11 @@ export interface ProceduralGalaxyParams {
   starSubjectBright?: number;
 }
 
-export interface ObsState extends DarkObs {
+export interface ObsState extends DarkObs, NumbersObs {
   surveyPreset: SurveyPresetId;
   bandIds: [string, string, string];
+  /** Bands with a colour each, in place of the three above, which then name the strongest of each channel (observe/band-colours.ts). */
+  bandPalette?: import('./observe/band-colours').BandColour[];
   bandWavelengthsUm: [number, number, number];
   /** Custom wavelengths only: top-hat width of each channel in ln(wavelength); null or absent is the default 14 % Gaussian. */
   bandWidths?: [number | null, number | null, number | null];
@@ -350,6 +355,8 @@ export interface ObsState extends DarkObs {
   provenanceFilter: -1 | 0 | 1 | 2;
   /** Legacy compatibility field. */
   dustStepsPerSlab?: number;
+  /** Shadows of the dust in the light of this many of the brightest star-forming regions (gpu/dust-shafts.ts); unset or 0: none. */
+  dustShafts?: number;
   /** Presentation Lupton brightness gain multiplier (default 1.0). */
   displayGainMult?: number;
   /** Meter a view with a star system in it for the galaxy, and let its suns and sunlit ground burn out. */
@@ -371,6 +378,8 @@ export interface ObsState extends DarkObs {
   universeSeed?: number;
   /** Address of the catalogue's galaxy that the scene is, as text; absent for a scene that is no record. */
   universeAt?: string;
+  /** Near a star, planet or hole the galaxy round the camera is read from a store by direction (volume/far-sky.ts). */
+  farSky?: boolean;
   /** Milky Way foreground stars, independent of the extragalactic field (default on). */
   enableForegroundStars?: boolean;
   spikeMode?: DiffractionSpikeMode;
@@ -434,6 +443,8 @@ export interface ObsState extends DarkObs {
   filmAperture?: number;
   filmAutomatic?: boolean;
   filmTracking?: boolean;
+  /** Held in the hand: automatic exposure keeps to the body's own shutter times. Otherwise it stands on a tripod (film/parameters.ts). */
+  filmHandHeld?: boolean;
   filmCrop?: number;
   filmSkyMag?: number;
   filmTemperatureC?: number;
@@ -516,6 +527,8 @@ export interface ObsState extends DarkObs {
   look?: LookId;
   /** Put the picture down by hand, on paper or a board (drawn/stage.ts). Off when unset. */
   drawn?: import('./drawn/stage').DrawnSettings;
+  /** Order of what is laid over the finished picture; unset: dark matter, numbers, then the drawing (graph/chain.ts). */
+  overlays?: ('DarkMatter' | 'Numbers' | 'Drawing')[];
   /** With a look: colour the scene's galaxies as if at rest with the viewer, as they are for anyone near them.
    *  Background galaxies, brightness and scale keep the true redshift. */
   showAtRest?: boolean;

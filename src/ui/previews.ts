@@ -105,7 +105,7 @@ export class Previews {
     if (tap === 'display') return new Promise<HTMLCanvasElement | null>(done => {
       const late = setTimeout(() => { this.waits = undefined; done(null); }, SHOWN_MS);
       this.waits = shown => { clearTimeout(late); this.waits = undefined; x.drawImage(shown, 0, 0, width, height); done(c); };
-      s.markDirty();
+      s.showAgain();
     });
     const img = x.createImageData(width, height), stock = obs.filmDevice && obs.filmDevice !== 'telescope' ? obs.filmDevice : null;
     if (tap === 'density') {

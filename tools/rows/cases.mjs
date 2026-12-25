@@ -110,4 +110,38 @@ export const cases = {
       }
     }
   },
+  /** The body trace: two suns over a world with ground, systems with rings, starspots and a living planet, a fed hole. */
+  async body({ load, device, stage }) {
+    const { BodyPass } = await load('photometric/body/pass.ts'), { twoSuns, systemFrames, fedHole } = await load('photometric/body/scene.ts'), { flightFrames, sceneFrame } = await load('photometric/scene/frames.ts');
+    const { makeSystem } = await load('universe/systems/make.ts'), { placed, systemFrame } = await load('photometric/body/system.ts'), { defaultCamera } = await load('core/camera.ts'), { place } = await load('../tests/body/poses.ts');
+    const { makePage } = await load('photometric/body/land/page.ts'), { useCore } = await load('photometric/body/hole/index.ts'), { readFileSync } = await import('node:fs');
+    globalThis.Worker ??= class { postMessage() {} terminate() {} };
+    const wasm = readFileSync(new URL('../../src/photometric/body/hole/hole-disc.wasm', import.meta.url)); useCore(wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength));
+    const K = 10, bands = { channels: [[[.65, 1]], [[.55, .6], [.5, .4]], [[.45, 1]]], z: 0 }, unit = v => v.map(x => x / Math.hypot(...v));
+    const { places } = await load('universe/systems/orbit.ts'), { outward } = await load('photometric/body/system.ts'), { world } = await load('photometric/body/land/relief.ts'), worlds = new Map();
+    // The first system with such a body, as it is seen from beside that body: only there does a planet live.
+    const time = 5n << 40n, beside = want => {
+      for (let seed = 1; seed < 200; seed++) {
+        const s = makeSystem({ seed, mass: 1, age: 4.6, metals: 0 }), frame = systemFrame(s, sceneFrame(K), [1, 2, .1]), where = places(s, time), flip = outward(s);
+        for (const b of s.bodies) { if (b.kind !== want.kind) continue; const p = flip(where.get(b.id)), scene = placed(s, frame, time, [p[0] + 4 * b.radius, p[1], p[2]]), ball = scene.spheres.find(x => x.id === b.id); if (ball && want.is(ball)) return [scene, ball]; }
+      }
+      throw Error(`no system with ${want.name}`);
+    };
+    const ringed = beside({ name: 'rings', kind: 'planet', is: x => x.ring }), sun = beside({ name: 'a star', kind: 'star', is: x => x.star }), alive = beside({ name: 'a living planet', kind: 'planet', is: x => x.planet && !x.planet.giant }), giant = beside({ name: 'a living giant', kind: 'planet', is: x => x.planet?.giant });
+    const by = (scene, ball, radii, look) => Object.assign(defaultCamera(640, 400), { focalLength_mm: undefined }, place(scene, K, ball.position.map((x, i) => x + unit([.8, .5, .3])[i] * radii * ball.radiusM), look ?? unit([-.8, -.5, -.3]), [0, 0, 1], 40));
+    const first = twoSuns(), hole = fedHole(), views = [
+      ['two suns, far', first, by(first, first.spheres[2], 8)], ['two suns, near the ground', first, by(first, first.spheres[2], 1.02)], ['beside a sun', first, by(first, first.spheres[0], 3)],
+      ['rings', ringed[0], by(...ringed, 5)], ['a star with spots', sun[0], by(...sun, 3)], ['a living planet', alive[0], by(...alive, 4)],
+      ['a living giant', giant[0], by(...giant, 4)], ['a hole', hole, by(hole, hole.spheres[0], 40)]];
+    for (const [what, scene, camera] of views) {
+      const pass = new BodyPass(device), frames = flightFrames(K, systemFrames(scene));
+      pass.makePage = job => { const k = JSON.stringify([job.land, job.radiusM]); if (!worlds.has(k)) worlds.set(k, world(job.land, job.radiusM)); return makePage(worlds.get(k), job.face, job.level, job.i, job.j); };
+      pass.scene = scene; pass.size(640, 400);
+      // More than once: shaders and tables come in the background, pages by and by.
+      for (let k = 0; k < 6; k++) { pass.write(camera, frames, 1e-3, 1e-3, bands, k ? 1 / 60 : Infinity); await new Promise(r => setTimeout(r, k < 2 ? 1500 : 50)); }
+      const f = pass.frame, life = pass.life?.store;
+      if (life?.ball) life.write(scene, camera, frames, f, bands, true, { east: [1, 2, 3], north: [4, 5, 6], at: [7, 8], wind: [9, 10, 11, 12] });
+      await stage(`${what}: ${pass.drawn.map(l => l.part.id).join(', ') || 'no parts'}, ${pass.land.made?.pages ?? 0} pages`, { balls: f.balls, sources: f.sources, pairs: f.pairs, cover: f.cover });
+    }
+  },
 };

@@ -5,6 +5,7 @@
  * Shares of light are over the mean surface's, and the mean over the ball stays 1 but for flares, so a star keeps its light when its surface shows.
  * [M] measured, [A] assumed; sources in docs/ports/port-stars-holes.md.
  */
+import { Table } from '../../engine/table';
 import starWgsl from '../../shaders/photometric/body/star.wgsl?raw';
 import { DAY, SUN_K, SUN_M } from '../../universe/systems/record';
 import { Chance, clamp, smooth } from '../../universe/systems/chance';
@@ -163,22 +164,30 @@ export function spotsSeen(look: StarLook, kelvin: number, t: Moment): ReturnType
 /** Heats of a star by row, four numbers each. */
 const heatsOf = (kelvin: number, bands: Bands) => heatsKept(`${kelvin} ${JSON.stringify(bands)}`, () => Float32Array.from(Array.from({ length: HEATS }, (_, i) => [...heatRow(kelvin, bands, i), 0]).flat()));
 
-/** Rows of one star in the shader: head, poles, flares (2 each), heats. */
-export const STAR_ROWS = 7 + POLES + 2 * FLARES + HEATS;
+/** Struct StarFlare: direction and half length; the ribbons' way and the share still burning. */
+export const FlareRows = new Table('FLARE', { at: ['x', 'y', 'z', 'size'], along: ['x', 'y', 'z', 'share'] } as const);
+/** Struct Star of body/star.wgsl. */
+export const StarRows = new Table('STAR', {
+  x: ['x', 'y', 'z', 'ball'], y: ['x', 'y', 'z', 'spots'], z: ['x', 'y', 'z', 'flares'], grain: ['width', 'boil', 'quiet', 'seed'], clock: ['share', 'turns', 'spot', 'hot'],
+  dark: ['umbra', 'penumbra', 'faculae', 'thread'], hot: ['r', 'g', 'b', 'thins'], spot: POLES, flare: FlareRows.rows * FLARES, heat: HEATS,
+} as const);
+export const STAR_ROWS = StarRows.rows;
+const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! });
 export function starRows(s: Sphere, look: StarLook, row: number, view: (v: readonly number[]) => V3, bands: Bands, t: Moment, out = new Float32Array(STAR_ROWS * 4)): Float32Array {
   out.fill(0);
   const T = s.temperatureK, g = granule(T, look.gravity, s.radiusM), { spots, poles, size } = spotsSeen(look, T, t), flares = flaresAt(look, T, spots, t), [umbra, penumbra] = spotLight(T), clock = window(t, steps(2 * boilS(T, look.gravity)));
   // About a fifth of a spot is umbra; what the spots keep back the quiet surface gives.
   const dark = spots.reduce((a, p) => a + (1 - Math.cos(p.radius)) / 2 * (.22 * (1 - umbra) + .78 * (1 - penumbra)), 0);
-  for (let i = 0; i < 3; i++) out.set(view(look.axes.slice(3 * i, 3 * i + 3)), 4 * i);
-  out[3] = row; out[7] = poles.length; out[11] = flares.length;
-  out.set([g, boil(T, look.gravity), 1 / (1 - Math.min(dark, .6)), (look.seed >>> 0) % 4096], 12);
-  out.set([clock.share, words(clock.number)[0] % 65536, size, Math.min(Math.log(9500 / T), HEAT_TO)], 16);
-  out.set([umbra, penumbra, .25 * (1 - smooth(6600, 7500, T)), Math.max(.14 * Math.min(g, .02), 1.2e-4)], 20);
-  out.set([...hotGas(T, spotted(T, look.day), s.radiusM, bands), .1 * Math.min(4, T / SUN_K * SUN_G / look.gravity * SUN_M / s.radiusM)], 24);
-  poles.forEach((p, i) => out.set([...p.at, p.strength], 4 * (7 + i)));
-  flares.forEach((f, i) => { out.set([...f.at, f.size], 4 * (7 + POLES + 2 * i)); out.set([...f.along, f.share], 4 * (7 + POLES + 2 * i + 1)); });
-  out.set(heatsOf(T, bands), 4 * (7 + POLES + 2 * FLARES));
+  const axis = (i: number) => xyz(view(look.axes.slice(3 * i, 3 * i + 3))), gas = hotGas(T, spotted(T, look.day), s.radiusM, bands);
+  StarRows.writeSome({
+    x: { ...axis(0), ball: row }, y: { ...axis(1), spots: poles.length }, z: { ...axis(2), flares: flares.length },
+    grain: { width: g, boil: boil(T, look.gravity), quiet: 1 / (1 - Math.min(dark, .6)), seed: (look.seed >>> 0) % 4096 },
+    clock: { share: clock.share, turns: words(clock.number)[0] % 65536, spot: size, hot: Math.min(Math.log(9500 / T), HEAT_TO) },
+    dark: { umbra, penumbra, faculae: .25 * (1 - smooth(6600, 7500, T)), thread: Math.max(.14 * Math.min(g, .02), 1.2e-4) },
+    hot: { r: gas[0]!, g: gas[1]!, b: gas[2]!, thins: .1 * Math.min(4, T / SUN_K * SUN_G / look.gravity * SUN_M / s.radiusM) }, heat: heatsOf(T, bands),
+  }, out);
+  poles.forEach((p, i) => out.set([...p.at, p.strength], StarRows.float('spot') + 4 * i));
+  flares.forEach((f, i) => FlareRows.writeSome({ at: { ...xyz(f.at), size: f.size }, along: { ...xyz(f.along), share: f.share } }, out, StarRows.at.flare + FlareRows.rows * i));
   return out;
 }
 
@@ -196,7 +205,7 @@ export class StarLayer implements PartLayer {
   write(f: BodyFrame, bands: Bands, scene: BodyScene): void {
     const wide = f.order.map((s, row) => ({ s, row, a: s.radiusM / Math.hypot(...f.eyeKm[row]!) })).filter(x => x.s.star).sort((x, y) => y.a - x.a || (x.s.id < y.s.id ? -1 : 1)).slice(0, STARS);
     this.rows.fill(0);
-    for (let k = 0; k < STARS; k++) { this.rows[k * STAR_ROWS * 4 + 3] = -1; const x = wide[k]; if (x) starRows(x.s, x.s.star!, x.row, f.view, bands, scene.time, this.rows.subarray(k * STAR_ROWS * 4, (k + 1) * STAR_ROWS * 4)); }
+    for (let k = 0; k < STARS; k++) { this.rows[k * STAR_ROWS * 4 + StarRows.float('x', 'ball')] = -1; const x = wide[k]; if (x) starRows(x.s, x.s.star!, x.row, f.view, bands, scene.time, this.rows.subarray(k * STAR_ROWS * 4, (k + 1) * STAR_ROWS * 4)); }
     this.device.queue.writeBuffer(this.data, 0, this.rows);
   }
   destroy(): void { this.data.destroy(); }

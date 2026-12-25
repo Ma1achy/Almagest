@@ -1,5 +1,6 @@
-import { clusterStarLum, hiiClusters } from './volume/hii-clusters';
+import { carriedClusters, clusterStarLum, hiiClusters, type HiiPopulation } from './volume/hii-clusters';
 import { sceneDust } from './physics/gas/birthplace';
+import { placeContext, placeParams, setPlaceContext } from './physics/gas/place-disc';
 import { f16BitsToF32 } from './procedural-half';
 export { f16BitsToF32 };
 import { remnants } from './volume/remnants';
@@ -164,6 +165,10 @@ function withLight(ctx: GalaxyStructureContext): GalaxyStructureContext {
   ctx.lightAges ??= lightByAge(ctx);
   return ctx;
 }
+
+/** The disc of places last used, and the young clusters drawn there (gas/place-disc.ts): an edit of thickness or warp carries them and draws none anew. */
+let placeDisc: { key: string; ctx: GalaxyStructureContext } | undefined;
+let drawnHii: { ctx: GalaxyStructureContext; key: string; at: ObRootDonor[]; hii: HiiPopulation } | undefined;
 
 /**
  * An uneven disc's births and points: moved with their disc's centre and layer, brighter or fainter with the gas they are born from,
@@ -538,16 +543,25 @@ export function generateGalaxySplats(
   }
   // The stars' measured height sets the gas layer's, and with it the size of the dust's eddies. It must stand before anything
   // is born in them: found from a few of the disc's stars first, or clusters look for dense gas in another pattern than the one drawn.
-  const settle = (sum: [number, number]) => {
+  const settle = (sum: [number, number], ctx: GalaxyStructureContext) => {
     if (!ctx.gas || !sum[0] || !sum[1]) return;
     ctx.gas.tables.vertical = solveVertical(ctx.gas.model, ctx.gas.tables.profiles, sum[0] / sum[1] * ctx.gas.kpcPerUnit * 1000);
     ctx.gas.referenceDensity = ctx.gas.dustRho(SCENE_RD, 0, 0);
   };
-  if (ctx.gas && nDiffPool > 0 && !old) {
+  const settleHeights = (ctx: GalaxyStructureContext) => {
+    if (!ctx.gas || nDiffPool <= 0 || old) return;
     const few = new SplatBufferWriter(2 * HEIGHT_STARS), sum: [number, number] = [0, 0];
     emit.emitDiffuseStellarSubsystem(few, ctx, HEIGHT_STARS, luminosity * light.diffuse, exactBudgetMode, light);
     for (let i = 0; i < few.count; i++) { const x = few.buf[i * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] ?? -20; if (x >= -16) thinDisc(few, i, x > 20 ? x : Math.log1p(Math.exp(x)), sum); }
-    settle(sum);
+    settle(sum, ctx);
+  };
+  settleHeights(ctx);
+  // After an edit of thickness or warp young stars keep the places drawn in the disc before it (gas/place-disc.ts).
+  const drawnIn = old || Object.keys(overrides).length || !ctx.gas?.tables?.mH2 ? null : placeParams(ctx.params);
+  if (drawnIn) {
+    const key = JSON.stringify([drawnIn, nDiffPool]);
+    if (placeDisc?.key !== key) { const own = buildGalaxyStructureContext(drawnIn, true); settleHeights(own); placeDisc = { key, ctx: own }; }
+    setPlaceContext(ctx, placeDisc.ctx);
   }
   let fieldSlot = early ? undefined : emitDisc();
   options?.onShare?.(.03);
@@ -590,8 +604,20 @@ export function generateGalaxySplats(
   withLight(ctx);
   options?.onShare?.(.28);
 
-  if (!old && ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { ...(options?.onShare ? { onShare: s => options.onShare!(.28 + .44 * s) } : {}), fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false,
-    total: impliedPhotons(ctx.gas, smoothstep01(0, .05, sfActivity)) });
+  if (!old && ctx.gas?.tables?.mH2 && nHiiMax && capture) {
+    const how = { ...(options?.onShare ? { onShare: (s: number) => options.onShare!(.28 + .44 * s) } : {}), fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false }, total = impliedPhotons(ctx.gas, smoothstep01(0, .05, sfActivity)), places = placeContext(ctx);
+    if (places === ctx) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { ...how, total });
+    else {
+      const budget = { nAgnMax: 0, agnLum1e6LsunR: 0, agnStrength: 0, nGcMax: 0, gcLum1e6LsunR: 0, gcStrength: 0, nObMax, obLum1e6LsunR: luminosity * light.ob * burstGain, sfActivity, exactBudgetMode };
+      const key = JSON.stringify([budget, how]);
+      if (drawnHii?.ctx !== places || drawnHii.key !== key) {
+        const at: ObRootDonor[] = [];
+        emitStarClustersSubsystem(new SplatBufferWriter(Math.max(1, nObMax)), { ...places, anchors: [] }, budget, { sceneRevision: 'places', records: at });
+        drawnHii = { ctx: places, key, at, hii: hiiClusters(places.gas!, sceneDust(places), at, how) };
+      }
+      ctx.hii = carriedClusters(drawnHii.hii, drawnHii.at, capture.records, ctx.gas.kpcPerUnit, total);
+    }
+  }
 
   if (!old && ctx.gas?.tables?.mH2 && nHiiMax && capture && ctx.params.smallNebulae !== false) {
     ctx.remnants = remnants(ctx.gas, sceneDust(ctx), capture.records, discMean(ctx, ctx.gas), options?.onShare && (s => options.onShare!(.72 + .24 * s)));
@@ -653,7 +679,7 @@ export function generateGalaxySplats(
     nDustMaxPool > 0 ? 1.0 - Math.exp(-0.82 * Math.min(Math.max(params.dust, 0), 1.6)) : 0.0;
   if (gas) {
     const t = gas.tables;
-    settle(heights);
+    settle(heights, ctx);
     // Tiny budgets can lack field slots for the reserved stars.
     // Integrate its exponential disc prior instead of putting it at R=0.
     const tail = (r: number) => (1 + r / gas.model.rd) * Math.exp(-r / gas.model.rd);

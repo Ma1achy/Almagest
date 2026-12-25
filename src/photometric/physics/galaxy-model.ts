@@ -217,6 +217,10 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
   };
 }
 
+/** Share of gas in the mass of stars and gas, and what is born, Suns a year. */
+export function gasAndBirths(p: ProceduralGalaxyParams): { gas: number; births: number } {
+  const g = galaxyInput(p, true); return { gas: g.gasMass! / (g.gasMass! + g.stellarMass), births: g.phases ? g.phases.mH2 / g.phases.depletion : 0 };
+}
 /** Absolute edits and pre-G1 links should open at the requested angle.
  * Thereafter the residual stays fixed as the user changes the mass model. */
 export function absolutePitchOffset(p: ProceduralGalaxyParams): number {

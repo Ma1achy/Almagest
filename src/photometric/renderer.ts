@@ -52,9 +52,11 @@ import {
 } from './generated/abi';
 import { checkPrimitiveCapacity } from './gpu/primitive-capacity';
 import { SPILL_RUN_SIZE, summariseTiles } from './gpu/tile-diagnostics';
+import { skyGlow } from './film/night';
 import rngWgsl from '../core/rng.wgsl?raw';
 import noiseWgsl from '../core/noise.wgsl?raw';
 import meterBinsWgsl from '../shaders/photometric/meter-bins.wgsl?raw';
+import lightReadingWgsl from '../shaders/photometric/light-reading.wgsl?raw';
 import autoExposureHistWgsl from '../shaders/photometric/auto-exposure-hist.wgsl?raw';
 import bakeTurbulence3dWgsl from '../shaders/photometric/bake-turbulence-3d.wgsl?raw';
 import dustKnotsWgsl from '../shaders/photometric/dust-knots.wgsl?raw';
@@ -69,6 +71,9 @@ import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wg
 import dustClosureWgsl from '../shaders/photometric/dust-closure.wgsl?raw';
 import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl?raw';
 import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
+import farSkyWgsl from '../shaders/photometric/far-sky.wgsl?raw';
+import farSkyLightWgsl from '../shaders/photometric/far-sky-light.wgsl?raw';
+import farSkyReadWgsl from '../shaders/photometric/far-sky-read.wgsl?raw';
 import layerFrontWgsl from '../shaders/photometric/body/front.wgsl?raw';
 import { BodyPass } from './body/pass';
 import { browserShelf } from '../engine/shelf';
@@ -185,6 +190,7 @@ import { LookPass } from './gpu/look';
 import { VtTree } from './volume/tree';
 import { surroundingGalaxies } from './scene/dark-surroundings';
 import { DarkMatterPass } from './gpu/dark-matter';
+import { NumbersPass } from './gpu/numbers';
 import { darkOnly, darkSettings, darkShutter } from './observe/dark-matter-look';
 import { buildDarkScene, type DarkScene } from './scene/dark-matter-scene';
 import {
@@ -206,12 +212,15 @@ export function resolveShaderImports(src: string): string {
     'entry.wgsl': gasShader(src, USE_GAS_FIELD),
     'field-tiles.wgsl': fieldTiles,
     'meter-bins.wgsl': meterBinsWgsl,
+    'light-reading.wgsl': lightReadingWgsl,
     'tile-sort.wgsl': tileSortWgsl,
     'dust-volume-common.wgsl': dustVolumeCommonWgsl,
     'dust-reads.wgsl': dustReadsWgsl,
     'dust-volume-jitter.wgsl': dustVolumeJitterWgsl,
     'dust-knots.wgsl': dustKnotsWgsl,
     'dust-closure.wgsl': dustClosureWgsl,
+    'far-sky.wgsl': farSkyWgsl,
+    'far-sky-light.wgsl': farSkyLightWgsl,
     'dust-volume-integrate.wgsl': dustVolumeIntegrateWgsl,
     'stellar-field.wgsl': stellarFieldWgsl,
     'dust-field.wgsl': dustFieldWgsl,
@@ -663,6 +672,9 @@ export class RenderResources {
   private skyDisplayBg: GPUBindGroup | null = null;
   private lookPass!: LookPass;
   private darkPass?: DarkMatterPass;
+  /** The views of the numbers (observe/numbers.ts), made when one is first asked for. */
+  private numbersPass?: NumbersPass;
+  get numbers() { return this.numbersPass; }
   private darkScene?: { key: string; tree: VtTree; scene: DarkScene };
   /** Stands in until the march has built the scene's tree, or for a scene without gas. */
   private darkTree?: { model: string; tree: VtTree };
@@ -719,6 +731,8 @@ export class RenderResources {
     await this.bodiesAsked;
     await this.dustVolume.whenBuilt(!!this.body?.scene);
   }
+  /** After a frame that gathered all its light at once: the next ones settle the view as they do after a movement. */
+  settleAnew(): void { this.dustVolume.restartMean(); }
   /** The frame's compiled volumetric uniform (dust volume cache key). */
   private dustVolumeVol: Float32Array | null = null;
   /** For frames that cannot wait on screen for it: what the page must fetch for this film is here. */
@@ -904,6 +918,7 @@ export class RenderResources {
         if (this.dustVolume.shed()) gone.push('pages and copies of the dust march');
         if (this.previewFilm) { this.previewFilm.destroy(); this.previewFilm = undefined; gone.push('film preview'); }
         if (this.darkPass) { this.darkPass.destroy(); this.darkPass = undefined; gone.push('dark matter view'); }
+        if (this.numbersPass) { this.numbersPass.destroy(); this.numbersPass = undefined; gone.push('views of the numbers'); }
         this.history.clear();
         gone.push('earlier scenes', 'transfer plans');
       } else if (step === 1) {
@@ -950,6 +965,7 @@ export class RenderResources {
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
     this.darkPass?.destroy();
+    this.numbersPass?.destroy();
     this.device = null;
   }
 
@@ -1030,6 +1046,7 @@ export class RenderResources {
       spatial: dustVolumeSpatialWgsl,
       closureMarch: resolveShaderImports(dustClosureMarchWgsl),
       closureRead: resolveShaderImports(dustClosureReadWgsl),
+      farSky: resolveShaderImports(farSkyReadWgsl),
       front: layerFrontWgsl,
       flow: flowWgsl, carried: carriedWgsl,
     })));
@@ -1965,6 +1982,7 @@ export class RenderResources {
     this.owner.sanitise(f32.subarray(0, 60));
     this.owner.sanitise(f32.subarray(64));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
+    this.dustVolume.farSky.on = !!obs.farSky;
     if (this.dustVolume.noteInputs(this.dustVolumeVol, this.obsF32, this.camOpticsF32, position, effCamera)) this.invalidateBindGroups();
     return activeSlots;
   }
@@ -2124,11 +2142,13 @@ export class RenderResources {
       // A tracked ACS-length visit. Meter the sky-subtracted subject
       // for Ideal Auto. Keep the sky in the actual photon budget.
       const visit = !lens && program === 'Auto';
-      ae[6] = visit ? 1200 : limits.max;
+      // A body with a short longest time stands on a tripod and holds its shutter open, or has grey filters before the lens, as film cameras do.
+      const stands = !!lens && program !== 'M' && !obs.filmHandHeld;
+      ae[6] = visit || stands ? Math.max(1200, limits.max) : limits.max;
       ae[2] = lens ? lens.fNumberRange[0] : visit ? fNumber : .5*fNumber;
       ae[3] = lens ? lens.fNumberRange[1] : fNumber;
       ae[7] = obs.iso ?? lens?.exposureIndex ?? 100;
-      ae[11] = lens ? limits.min : .05;
+      ae[11] = stands ? 1e-12 : lens ? limits.min : .05;
       ae[8] = fNumber;
       ae[9] = effCamCfg.exposureTimeSec;
       ae[10] = visit ? 0 : co[21]! / co[17]! / renderGrid(params,camera,obs).solidAngleArcsec2;
@@ -2870,6 +2890,7 @@ export class RenderResources {
     const data = this.currentData!;
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
+    this.dustVolume.setShafts(obs.dustShafts ?? 0);
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h, obs.shaderDebugMode === 5, true);
     const look = lookFor(obs);
     if (this.lookPass.prepare(look, w, h)) this.invalidateBindGroups();
@@ -3084,10 +3105,10 @@ export class RenderResources {
         id: film, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3' && !this.previewFormat, perPixelFlux:true,
         focalMm: effCam.filmFocalMm, unlockOptics: obs.unlockOptics,
         cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
-        skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
+        skyCd: skyGlow(camera, this.owner.bodies?.spheres, obs.filmSkyMag),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
         program: obs.filmProgram, index: obs.filmIndex, metering: obs.meteringMode,
-        automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false, still: !onTurningGround(camera),
+        automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false, still: !onTurningGround(camera), handHeld: obs.filmHandHeld,
         temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
         leak: obs.filmLeak, leakStyle: obs.filmLeakStyle, ageYears: obs.filmAgeYears, storageC: obs.filmStorageC, defects: obs.filmDefects, pullSpeed: obs.filmPullSpeed, shield: obs.filmShield, pocket: obs.filmPocket,
         spread: obs.filmSpread, presentation: obs.filmPresentation, frameEdition: obs.filmFrameEdition,
@@ -3368,12 +3389,27 @@ export class RenderResources {
     this.frameSeconds = Infinity;
     this.dustVolume.converge = false;
     this.deferOptics = false;
+    // What is laid over the finished picture goes under a drawing by hand, which draws from it, unless the camera's graph has it behind (graph/chain.ts).
+    const over = (id: 'DarkMatter' | 'Numbers') => { if (byHand) { const o = obs.overlays ?? []; return o.includes('Drawing') && o.indexOf(id) > o.indexOf('Drawing'); } return false; };
+    const hand = () => { if (byHand && !this.lack.none) { const guard = this.frameCtx.guard, draw = () => byHand.encode(enc, canvas(), camera, obs.drawn!, { balls: this.body.frame?.balls, between: this.frameCtx.between }); if (guard) guard.run('drawn', draw); else draw(); } };
+    const handFirst = (dark && over('DarkMatter')) || (!dark && over('Numbers'));
+    if (handFirst) hand();
     if (dark && !this.holding && !this.lack.none) {
-      const guard = this.frameCtx.guard, draw = () => this.encodeDarkMatter(enc, target(), params, camera, obs);
+      const guard = this.frameCtx.guard, draw = () => this.encodeDarkMatter(enc, handFirst ? canvas() : target(), params, camera, obs);
       if (darkOnly(obs) || !guard) draw();
       else if (!guard.skips('dark matter')) guard.run('dark matter', draw);
     }
-    if (byHand && !this.lack.none) { const guard = this.frameCtx.guard, draw = () => byHand.encode(enc, canvas(), camera, obs.drawn!, { balls: this.body.frame?.balls, between: this.frameCtx.between }); if (guard) guard.run('drawn', draw); else draw(); }
+    const counted = !this.holding && !this.lack.none && !dark && obs.numbers && !obs.shaderDebugMode && !scan;
+    if (counted) {
+      const { guard, cut } = this.frameCtx;
+      const draw = () => {
+        this.numbersPass ??= this.lease!.scope('Views of the numbers', () => new NumbersPass(this.device!, () => this.dustVolume.onReady?.()));
+        this.numbersPass.encode(enc, handFirst ? canvas : target, this.format, this.dustVolume, { camera, obs, model: this.lastModelKey!, catalogue: data, kpcPerUnit: galaxyScale(params),
+          whole: snapshot, cut: idle || !cut ? undefined : ms => cut('rest', ms, 0) });
+      };
+      if (!guard || idle) draw(); else if (!guard.skips('numbers')) guard.run('numbers', draw);
+    }
+    if (!handFirst) hand();
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
@@ -3449,7 +3485,7 @@ export class RenderResources {
       hasTimestampQuery: this.hasTimestampQuery,
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
-      dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)) || Boolean(obs.drawn && this.drawn?.waiting),
+      dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)) || Boolean(counted && this.numbersPass?.pending) || Boolean(obs.drawn && this.drawn?.waiting),
       held: this.holding,
       stands: !this.holding && !(this.sketch && this.lastModelKey === this.sketch.key) && !this.dustVolume.making,
       // Marks being made by hand ask for the next frame themselves.
@@ -3580,6 +3616,7 @@ export class RenderResources {
     const warmupFrames = Math.max(2, opts?.warmupFrames ?? 8);
 
     this.rebuildModelIfNeeded(params);
+    this.dustVolume.setShafts(obs.dustShafts ?? 0);
     this.ensureViewportBuffers(w, h);
 
     const benchTargetTex = dev.createTexture({
@@ -3980,6 +4017,7 @@ export class RenderResources {
     const data = this.currentData!;
     if (this.flowSpecs.length) {
       // A capture holds the flows it was asked for: their pieces and kernels first.
+      this.dustVolume.setShafts(obs.dustShafts ?? 0);
       this.ensureViewportBuffers(w, h);
       this.ensureBindGroups();
       this.dustVolume.flows.set(this.flowSpecs, galaxyScale(params));
@@ -3988,6 +4026,7 @@ export class RenderResources {
     }
     await this.dustVolume.prepareCarried();
     const camLocal = this.nearFlows(resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors));
+    this.dustVolume.setShafts(obs.dustShafts ?? 0);
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
     let activeTotalSlots = macroAndLodSlots;

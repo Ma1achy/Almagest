@@ -39,5 +39,5 @@ const eye = own.bands(null), three = planckRows(bands), row = Math.round(Math.lo
 save('heats', new Uint8Array(eye.buffer, eye.byteOffset, eye.byteLength));
 // Lengths of arrays by name: on the processor an array does not know its own.
 const plain = (t: string) => t.replace(/arrayLength\(&planck_rows\)/g, '2048u').replace(/arrayLength\(&slice_age\)/g, `${SLICES}u`);
-fs.writeFileSync(`${out}/fill.wgsl`, plain(fillCode())); fs.writeFileSync(`${out}/march.wgsl`, plain(marchCode(behind === 'none' ? '' : skyStandIn)).replace(/\bseen_at\b/g, 'out_at').replace(/\bseen\b/g, 'out_seen')); fs.writeFileSync(`${out}/look.wgsl`, lookWgsl.replace(/\bhole_seen\b/g, 'out_seen').replace(/\bhole_at\b/g, 'out_at').replace(/texture_2d<f32>/g, 'texture_storage_2d<rgba16float, write>'));
+fs.writeFileSync(`${out}/fill.wgsl`, plain(fillCode())); fs.writeFileSync(`${out}/march.wgsl`, plain(marchCode(behind === 'none' ? '' : skyStandIn)).replace(/\bseen\b/g, 'out_seen')); fs.writeFileSync(`${out}/look.wgsl`, lookWgsl.replace(/\bhole_seen\b/g, 'out_seen').replace(/texture_2d<u32>/g, 'texture_storage_2d<rgba32uint, write>'));
 fs.writeFileSync(`${out}/dump.json`, JSON.stringify({ width: w, height: h, cells: CELLS, slices: SLICES, fills: fills.length, strips: strips.length, sky: behind !== 'none', groups: strips.map(x => x.groups), off }));

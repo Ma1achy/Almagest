@@ -1,8 +1,7 @@
 // March of the disc along bent rays into a layer of its own, which the body trace then puts before or behind the balls (hole/look.wgsl).
 struct View { eye: vec3f, w: f32, right: vec3f, h: f32, up: vec3f, pixel: f32, fwd: vec3f, reach: f32, step: f32, depth: f32, row: u32, first: u32, unit: vec3f, rays: f32, frame: u32, finest: f32, aside: vec2f }     // rays: a pixel; 0: by how far apart they land. finest: that of the kind. aside: of the middle of the picture, pixels. unit: of the light in memory, a power of two a channel, fixed by record and band
 @group(0) @binding(6) var<uniform> view: View;
-@group(0) @binding(7) var seen: texture_storage_2d<rgba16float, write>;   // light over its unit, share let through
-@group(0) @binding(12) var seen_at: texture_storage_2d<r32float, write>;   // distance of the light, GM/c^2; 0: none
+@group(0) @binding(7) var seen: texture_storage_2d<rgba32uint, write>;   // light over its unit and share let through as half floats, then the distance of the light, GM/c^2 (0: none), whole
 const RAYS_RING = 12u;   // for the few texels on the shadow's edge, where all further images of the disc lie, thinner than a texel
 const RAYS_MOST = 4.0;   // a texel: with the layer's size it bounds what a layer costs (body/hole/layer.ts)
 fn light_put(l: vec3f, unit: vec3f) -> vec3f { return min(l / unit, vec3f(65504.0)); }
@@ -62,6 +61,6 @@ fn bent(@builtin(global_invocation_id) g: vec3u) {
     }
     o.light /= all; o.through /= all;
   }
-  textureStore(seen, id, vec4f(light_put(o.light, view.unit), o.through));
-  textureStore(seen_at, id, vec4f(max(o.at, 0.0), 0.0, 0.0, 0.0));
+  let put = light_put(o.light, view.unit);
+  textureStore(seen, id, vec4u(pack2x16float(put.xy), pack2x16float(vec2f(put.z, o.through)), bitcast<u32>(max(o.at, 0.0)), 0u));
 }

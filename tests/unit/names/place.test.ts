@@ -93,6 +93,12 @@ describe('the bytes are frozen', () => {
     ['on foot', 'core', foot, 'QVQAAAAAEBOfsE4EPwmIQAABbpR9EAAAfQ_wAAAAAAAAD6AAAAigs73i-pAIAAbB3RsAAB5URiAADKV9q1BNagmkGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQiAAAP____sAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAqSKOA'],
     ['on foot', 'whole', foot, 'QVQAAACQEBOfsE4EPwmIQAABbpR9EAAAfQ_wAAAAAAAAD6AAAAigs73i-pAIAAbB3RsAAB5URiAADKV9q1BNagmkGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQiAAAP____sAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWyIjc3RhdGU9YWJjIix7InNlZWQiOjEyLCJtYXNzIjoxLjI1LCJhZ2UiOjQuNSwibWV0YWxzIjotMC4wMiwiYXQiOlsxLjUsMCwwLjI1XX0sWzMxMjM0NTYuNSwtNTIxMjM0NS4yNSwxOTg3NjU0LjEyNV0sWzAuNSwtMC41LDAuNSwwLjVdLG51bGwsNDBdDzUJ_g'],
   ] as const)('%s, %s', (_, size, r, text) => { expect(toText(writePlace(r, size))).toBe(text); expect(readPlace(fromText(text)!)!.record.camera.about).toBeUndefined(); });
+  it('a system of the scene list goes by its name, and no other word does', () => {
+    const r: PlaceRecord = { ...foot, system: 'wet-world', state: undefined, camera: { ...foot.camera, frame: 'wet-world/world/ground' } };
+    for (const size of ['whole', 'core'] as const) expect(readPlace(writePlace(r, size))!.record).toMatchObject({ system: 'wet-world', camera: { frame: 'wet-world/world/ground', walking: true } });
+    for (const system of ['Wet world', 'system-5', '', 'x', '../a', 'a'.repeat(16)]) if (system) expect(() => writePlace({ ...r, system }, 'core')).toThrow();
+    const v: SavedPlace = saved(state('spiral'), { system: 'wet-world', place: { frame: 'wet-world/world', offset: [1, 2, 3] } }); expect(toSaved(readPlace(writePlace(fromSaved(v, 'spiral')!, 'whole'))!.record, state('barred'))).toEqual(v);
+  });
   it('the seed of another universe comes back in both sizes and in a link; the usual one costs nothing and is never written', () => {
     const now = state('barred');
     for (const r of [orbit, foot]) for (const size of ['whole', 'core'] as const) {

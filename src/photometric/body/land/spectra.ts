@@ -13,6 +13,9 @@ export const SUBSTANCES = {
   'stained soil': { rock: false, sent: [0.045, 0.062, 0.080, 0.115, 0.160, 0.190, 0.220, 0.265, 0.310, 0.350, 0.390, 0.340, 0.04] },
   'dark sand': { rock: false, sent: [0.035, 0.043, 0.052, 0.068, 0.088, 0.098, 0.104, 0.100, 0.095, 0.102, 0.110, 0.108, 0.05] },
   'shale': { rock: true, sent: [0.085, 0.105, 0.120, 0.138, 0.150, 0.156, 0.162, 0.170, 0.178, 0.190, 0.205, 0.190, 0.07] },
+  // Of living ground (living/relief.ts): green leaves and old snow, round numbers (PRIOR).
+  'leaves': { rock: false, sent: [0.018, 0.022, 0.027, 0.062, 0.036, 0.026, 0.260, 0.420, 0.430, 0.380, 0.220, 0.100, 0.03] },
+  'snow': { rock: false, sent: [0.880, 0.910, 0.920, 0.920, 0.910, 0.900, 0.880, 0.840, 0.740, 0.500, 0.120, 0.100, 0.02] },
 } as const;
 export type Substance = keyof typeof SUBSTANCES;
 
