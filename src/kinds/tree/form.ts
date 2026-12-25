@@ -4,10 +4,8 @@ import { GOLD, Mesh, Rand, type V3, dot, mad, noise, sat, unit } from '../../flo
 import { type Shoot, drawShoot, shoot } from '../../flora/leaf';
 import { type Put, bunches, corners, triangles } from '../../flora/pack';
 import type { Skin } from '../../flora/bark';
-import { SPECIES } from '../../flora/species';
 import { TREES } from '../../flora/trees/all';
 import { skinOf } from '../../flora/trees/bark';
-import { bearing } from '../../flora/trees/tips';
 import type { Made } from '../../engine/kind';
 
 /** How the tree stood: share of its age, and 0 in the open to 1 in a closed wood. */
@@ -18,10 +16,10 @@ export const nameOf = (k: FormKey): string => JSON.stringify([k.species, k.stand
 /** Shoots in a bunch at the fine levels. */
 export const EACH = 64;
 const WOOD = 0, LEAF = 1, TIP = 2, VARIANTS = 4;
-/** The oak has bark of its own (flora/bark.ts); all others bring the bark of their kind. */
-export const speciesOf = (id: string): Species => { const own = (SPECIES as Record<string, Species>)[id], S = TREES[id]; if (own) return own; if (!S) throw new Error(`No tree '${id}'`); return { ...S, bark: { deep: S.bark.depth / 0.028, moss: S.bark.moss ?? 0 } }; };
-const barkOf = (id: string, seed: number) => id in SPECIES ? undefined : skinOf(TREES[id]!.bark, seed);
-const tipOf = (S: Species) => (S.shoot as { extra?: { size: number } }).extra;
+export const speciesOf = (id: string): Species => { const S = TREES[id]; if (!S) throw new Error(`No tree '${id}'`); return S; };
+/** The oak has bark of its own (flora/bark.ts); all others the bark of their kind. */
+const barkOf = (id: string, seed: number) => id === 'oak' ? undefined : skinOf(TREES[id]!.bark, seed);
+const tipOf = (S: Species) => S.shoot.extra;
 
 export interface Bunch { at: V3; reachM: number }
 export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunch[]; /** Radius round the foot that holds all of it, m. */ reachM: number; shoots: Shoot[]; /** For each of `puts`: how open it lies, and the clearest way out. */ sky: { open: number; out: V3 }[] }
@@ -82,7 +80,7 @@ function gather(S: Species, K: Skel): Pick<Form, 'puts' | 'bunches' | 'reachM'> 
 const DRAWN = [3, 2, 1, 0] as const;
 export function leaves(k: FormKey, level: number): Made {
   const f = formOf(k), forms = f.shoots.map(s => {
-    const mat = { leaf: LEAF, wood: WOOD, extra: TIP }, mesh = tipOf(f.S) ? bearing(s, mat, DRAWN[level - 4]!, k.bare) : drawShoot(s, mat, DRAWN[level - 4]!, k.bare), wooden = new Uint8Array(mesh.nv);
+    const mat = { leaf: LEAF, wood: WOOD, extra: TIP }, mesh = drawShoot(s, mat, DRAWN[level - 4]!, k.bare), wooden = new Uint8Array(mesh.nv);
     for (let i = 0; i < mesh.nt; i++) if (mesh.m[i] !== LEAF) for (let q = 0; q < 3; q++) wooden[mesh.f.a[3 * i + q]!] = mesh.m[i] === WOOD ? 1 : 2;
     return { mesh, four: (i: number) => [[0, 1, 0.25][wooden[i]!]!, sat(mesh.c.a[3 * i + 1]! / 2), sat(0.5 + 0.5 * mesh.t.a[3 * i]!), sat(mesh.t.a[3 * i + 1]!)] as const };
   });

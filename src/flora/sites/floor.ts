@@ -2,12 +2,10 @@
 import { hash4 } from '../../photometric/body/land/noise';
 import { TAU, type V3, noise, smooth, unit } from '../kit';
 import { SHEDS } from '../herbs/litter';
-import { WANTS as OTHERS } from '../herbs/wants';
+import { WANTS } from '../old/place';
 import { type Site, bell, u01 } from './site';
 import type { Stem, Stems } from './wood';
 
-/** With the fern, which has a kind of its own outside made places. */
-const WANTS: typeof OTHERS = { ...OTHERS, fern: { n: 1.6, wet: [0.72, 0.17], light: [0.12, 0.28], T: [12, 6], patch: 6 } };
 /** From how far to how far a band is seen, m, and how many times thinner it is than the first. The old maker's last one, from 60 m to 80 m, is left out: it alone would hold a third of all plants. */
 export const BANDS = [{ from: 0, to: 9, thin: 1 }, { from: 9, to: 26, thin: 2 }, { from: 26, to: 60, thin: 4 }] as const;
 export interface Company { herbs: readonly string[]; /** Kinds that do better or worse here than their wants say: factors. */ much?: Readonly<Record<string, number>>; more?: number; /** No plants this close to the first look, m. */ clear?: number }
@@ -54,6 +52,6 @@ export function* logs(site: Site, stems: Stems, x0: number, y0: number, x1: numb
     const a = s.yaw * 3, x = s.x + Math.cos(a) * s.R * 0.6, y = s.y + Math.sin(a) * s.R * 0.6, turn = a + 1, L = 2.5 + ((s.id >>> 9) & 7), z = site.at(x, y).z;
     if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
     const ground = [-0.5, -0.25, 0, 0.25, 0.5].map(t => Math.round(1000 * (site.at(x + Math.cos(turn) * L * t, y + Math.sin(turn) * L * t).z - z)) / 1000);
-    yield { x, y, z, turn, species: s.S.name, log: { r: Math.round(1000 * s.S.D * (0.22 + 0.4 * ((s.id >>> 5) & 15) / 15)) / 1000, L, ground, id: s.id % 9973 } };
+    yield { x, y, z, turn, species: s.S.name, log: { r: Math.round(1000 * s.S.D * (0.22 + 0.4 * ((s.id >>> 5) & 15) / 15)) / 1000, L, ground, id: s.id } };
   }
 }

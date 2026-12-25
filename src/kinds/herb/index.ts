@@ -28,7 +28,7 @@ const NEAR = { cellM: 6, reachM: 16 }, WIDE = { cellM: 24, reachM: 60 }, BLOCKS 
 /** The outer band has fewer plants, each this much larger: as much ground covered. */
 const WIDER = 2.1;
 /** The sowing of a place made by hand has bands of its own: the layers from this one on. */
-const MADE = 2, LITTER = 500, MADE_CELL = [4, 10, 24] as const;
+const MADE = 2, LITTER = 500, BORNE = 700, RUN = 48, MADE_CELL = [4, 10, 24] as const;
 const bell = (x: number) => Math.exp(-0.5 * x * x);
 const row = (id: string, rough: number, thin: boolean): MaterialRow => ({ ...materialRow({ sub: [substance(id), NONE, NONE, NONE], rough }), ...thin && { thickM: LEAF_M } });
 const slots = new Map<string, Record<string, MaterialRow>>();
@@ -100,6 +100,12 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
   }
 }
 
+/** Halved along the longest side until each part is a run of neighbours. */
+function runs(all: readonly Herb[]): Herb[][] {
+  if (all.length <= RUN) return all.length ? [[...all]] : [];
+  const wide = [0, 1, 2].map(i => { const v = all.map(h => h.at[i]!); return v.reduce((a, b) => Math.max(a, b)) - v.reduce((a, b) => Math.min(a, b)); }), i = wide.indexOf(Math.max(...wide)), order = [...all].sort((p, q) => p.at[i]! - q.at[i]!), half = all.length >> 1;
+  return [...runs(order.slice(0, half)), ...runs(order.slice(half))];
+}
 /** The own plants of a place made by hand, where its maker puts them (flora/sites/floor.ts). */
 function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell, band: number): Iterable<Item<Bed, Herb>> {
   const body = ctx.body!, made = madeCell(body, cell);
@@ -117,6 +123,13 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
     if (item) yield item;
   }
   for (const [q, id] of place.herbs.entries()) yield* put(q, id as PlantId, place.plants(q, band, ...made.box, ctx.settings.amount));
+  // What sits on trees, logs and in the mud lies in bunches of neighbours, however high up.
+  if (band > 0) {
+    const by = new Map<string, Herb[]>();
+    for (const b of place.borne(...made.box, band === 1)) { const p = made.there(...b.at); if (!made.uv(p)) continue; const l = by.get(b.plant), one: Herb = { at: made.own(p), turn: b.turn, size: b.size, form: b.form, own: (Math.abs(Math.round(1e3 * (b.at[0] + 7 * b.at[1] + 3 * b.at[2]))) % 251) / 250 }; if (l) l.push(one); else by.set(b.plant, [one]); }
+    let n = BORNE;
+    for (const [id, all] of [...by].sort((p, q) => p[0] < q[0] ? -1 : 1)) { const item = bed(n++, id as PlantId, { frame: cell.frame, offset: [...made.origin], turn: made.turn }, runs(all), to, 0, place.autumn > 0.2); if (item) yield item; }
+  }
   const fallen = [...place.litter(...made.box)];
   for (const [q, tree] of place.sheds.entries()) yield* put(LITTER + q, `${place.autumn > 0.3 ? 'fallen' : 'litter'}-${tree}` as PlantId, fallen.filter(s => s.tree === tree));
 }

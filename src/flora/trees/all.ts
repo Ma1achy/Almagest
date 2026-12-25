@@ -1,8 +1,9 @@
 /** Every tree and bush by name, and the colours of what their shoots bear (living-ground/species.ts, flora.ts, tree.ts). */
 import type { V3 } from '../kit';
-import './more';
-import { BUSHES, SPECIES } from './species';
-import type { TreeSpecies } from './types';
+import '../old/flora';
+import { BUSHES, SPECIES } from '../old/species';
+import type { Species as TreeSpecies } from '../old/grow';
+export type { TreeSpecies };
 
 export const TREES: Readonly<Record<string, TreeSpecies>> = { ...SPECIES, ...BUSHES };
 /** Colour of flowers and fruit at the shoots' ends, and the share let through. Reflectance, PRIOR. */

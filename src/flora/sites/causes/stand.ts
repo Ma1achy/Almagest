@@ -4,7 +4,7 @@
 import { hash4 } from '../../../photometric/body/land/noise';
 import { TAU, mix, sat, smooth } from '../../kit';
 import { TREES } from '../../trees/all';
-import type { TreeSpecies as Species } from '../../trees/types';
+import type { Species } from '../../old/grow';
 import type { Site, Spot } from '../site';
 import type { Stem } from '../wood';
 import { type Cause, canopy, closure, dead, reach } from './cause';

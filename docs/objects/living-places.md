@@ -2,18 +2,18 @@
 
 The finished places of `cloud/plant-kinds` (`living-ground/places.ts`) come over one by one as pieces of land made by hand, like the stony ones (`ground-place.md`): `land.place: { maker, at, heading }`. A place can lie on the dry worlds and on living planets; there the land's rivers and lakes stay out of it.
 
-Two makers, behind the one interface `Living` (`src/flora/sites/places.ts`):
+The makers are the old files themselves, in `src/flora/old`: only where they import from is changed, and what is left out stands in the first line of each. Do not edit them. Everything else asks them:
 
-| Part | living-ground | living-places |
-|---|---|---|
-| Places | `sites/places.ts`: meadow, autumn wood | `sites/caused.ts`: mangrove |
-| Ground, warmth, wetness, soil | `sites/site.ts` | `sites/causes/land.ts` |
-| Trees and bushes | `sites/wood.ts` | `sites/causes/stand.ts`, `points.ts`, `cause.ts` |
-| Small plants | `sites/floor.ts` | `sites/caused.ts` |
+| Part | Whose |
+|---|---|
+| Growing, leaves and shoots, flowers, species, bark, small plants, their wants | `old/grow, leaf, species, flora, bark, light`, `herbs/plants, bloom, herbs` |
+| Ground of the meadow and the autumn wood; where trees stand, their light, which grown form each has; logs, stones | `old/sites, forest, place` |
+| What lives on trees and logs: ivy, moss, ferns, orchids, beards of lichen, shelves of fungus; breathing roots | `old/tree, place, more`, read off the scene that they fill by `sites/borne.ts` |
+| Ground, causes, stand and points of the mangrove | `sites/causes/*`, old text |
+| Records of the places, colour of the ground, small plants and fallen leaves by box, not by camera | `sites/places, caused, floor.ts`: the old steps and numbers, laid out anew |
+| Bunches of shoots, levels, the far wood | `kinds/tree`, `kinds/far-wood`: new, nothing old exists |
 
 `src/ground/makers.ts` is the one door to these and to the stony makers.
-
-The laws and numbers are the old makers'. `tests/unit/kinds/living-places.test.ts` compares the port with runs of the old code: the same trees at the same spots with the same own numbers, the same ground, the same plants. The shapes of plants and trees are those the engine already has (`src/flora/herbs`, `src/flora/trees`). The kinds `herb` and `tree` ask the place what stands where, and keep their own sowing out of it. `herb` is off unless its `amount` is set.
 
 ## The wood far off
 
@@ -38,8 +38,7 @@ What differs from the old picture, known without having seen one:
 - Light: the engine's sun, sky and shadow, not the path tracer's bounces between blades. No blur of near and far.
 - The last band of small plants, from 60 to 80 m, is left out.
 - Only a tree close to the first eye grows for its own spot. All others share three grown forms for each age and room, as in the old maker beyond some 18 m.
-- Ivy and what else lives on trunks and boughs is not drawn.
-- The few stones are not there yet.
+- What lives on trunks and boughs is drawn to 60 m, and stones too.
 - Beyond the far wood (1400 m) the wood is a colour of the ground without height.
 
 ## Autumn wood
@@ -50,7 +49,7 @@ Record `autumn wood` is `wood-autumn`, the recipe of `living-ground-images/views
 - Fallen leaves: patches 1.5 m wide of the leaves of the tree above (`flora/herbs/litter.ts`, plants `litter-oak` and `fallen-oak`).
 - Logs: one tree in nine has a trunk beside it. `tree/form.ts` makes them with the bark of their kind and more moss, bent to the ground.
 
-Not there: the haze between the trunks, spots and holes in the leaves, mushrooms on the logs.
+Not there: the haze between the trunks, spots and holes in the leaves.
 
 ## Mangrove
 
