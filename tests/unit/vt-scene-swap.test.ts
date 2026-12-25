@@ -35,6 +35,22 @@ it('only the current scene writes the shared buffers, whatever order builds fini
   expect(host.sceneKey).toBe('new');
 });
 
+// After a loss the card may hold less than was sent: what a galaxy has there is not kept until a scene made since is shown.
+it('trusts nothing on the card from a doubt until the next scene that is shown', async () => {
+  const finish: (() => void)[] = [], released: unknown[] = [], tree = {};
+  const host = Object.assign(Object.create(VtHost.prototype), {
+    scene: { key: 'a', tree, light: { destroy() {} } }, emptyKey: '', building: 'a', input: { key: 'a' }, fills: 0, again: 0, doubted: false, sum: { release: (t: unknown) => released.push(t) }, store: { show: (s: unknown) => s },
+    destroyScene() {}, build: ({ key }: { key: string }) => new Promise(done => { finish.push(() => done({ key, tree, light: { destroy() {} }, commit() {} })); }),
+  });
+  host.setScene({ key: 'b' });
+  host.forget();
+  // The one that was being made before the doubt comes too late.
+  finish[0]!(); await new Promise(r => setTimeout(r));
+  expect([host.doubted, host.sceneKey, released]).toEqual([true, 'a', []]);
+  finish[1]!(); await host.whenBuilt();
+  expect([host.doubted, host.sceneKey, released]).toEqual([false, 'b', [tree]]);
+});
+
 // A frame uploads twice (new nebulae are chosen between the two). Its first passes hold the buffer of the first upload:
 // destroying that refuses the whole frame, and the maps in it count as built.
 it('a list of prims that grows within a frame leaves the buffer that the frame already reads', () => {

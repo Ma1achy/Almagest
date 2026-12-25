@@ -64,10 +64,10 @@ it('keeps a galaxy that stays in its layer, copied and not made again, whatever 
   const { device } = madeUpGpu(), { seen, copies, made } = watch(device), ctx = buildGalaxyStructureContext(findScenario('milky_way')!.params, true), one = { gas: ctx.gas!, ctx };
   const three = await VtGasMaps.build(seen, [one, one, one], N), kept = three.layers[2]; made.length = 0;
   // Galaxies 0 and 1 go; 2 stays; a new one comes and takes layer 0: in the list it is number 1 now, and the one that stays number 0.
-  const next = await VtGasMaps.build(seen, [{ ...one, layer: 0 }], N, true, { maps: three, layers: [2] });
+  const next = await VtGasMaps.build(seen, [{ ...one, layer: 0 }], N, true, { maps: three, layers: [{ from: 2, to: 2 }] });
   expect(next.layers[2]).toBe(kept); expect(next.layers[1]).toBeUndefined(); expect(new Set(made)).toEqual(new Set([0, 1]));
   expect(copies).toEqual(Array.from({ length: Math.log2(N) + 1 }, (_, l) => `maps of 6 -> maps of 6 level ${l} layer 4 -> 4 size ${N >> l},${N >> l},2`));
-  await expect(VtGasMaps.build(seen, [{ ...one, layer: 2 }], N, true, { maps: three, layers: [2] })).rejects.toThrow('two galaxies in one layer');
+  await expect(VtGasMaps.build(seen, [{ ...one, layer: 2 }], N, true, { maps: three, layers: [{ from: 2, to: 2 }] })).rejects.toThrow('two galaxies in one layer');
 });
 
 it('says what the maps take up', async () => {

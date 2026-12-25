@@ -71,6 +71,10 @@ export type VtBuilt = Omit<VtScene, 'tree' | 'res'>;
 /** A scene in the tree: its galaxies, with all that the march and the fills read of them. */
 export interface VtScene {
   key: string; hii: HiiScene;
+  /** What each galaxy's bricks, gas and maps are made from, in a word ('': never the same as another). */
+  keys: readonly string[];
+  /** The scene that was shown while this one was made, and for each galaxy its number there if it is in both: it keeps what it has on the card. */
+  from: VtBuilt | null; stays: readonly (number | undefined)[];
   /** Its galaxies as they come into the store's tree. */
   systems: readonly VtRooted[];
   /** Borrowed from the store, from the moment it is shown. */

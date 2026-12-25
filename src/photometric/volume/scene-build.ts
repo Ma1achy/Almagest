@@ -20,6 +20,7 @@ import { hiiSceneSteps } from './hii-gpu';
 import { pnGalaxy } from './pn-gpu';
 import { shellScene } from './remnant-gpu';
 import { reviveGas } from './revive';
+import { contentKeySteps } from './galaxy-key';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { type VtBuilt, type VtRooted, type VtScene, type VtSceneInput, MAX_SYSTEMS, VT_CONTENT_CAP } from './scene';
 
@@ -62,17 +63,37 @@ function gasMass(gas: AnalyticDiscGas): number {
   return m * 2 * Math.PI * 1e6 * maxR / n;
 }
 
+/** For each galaxy, the number of the same one in the scene before. Of several alike each stands for one: that of its own number first. */
+export function staying(keys: readonly string[], before: readonly string[]): (number | undefined)[] {
+  const out = keys.map((k, i) => k && before[i] === k ? i : undefined), taken = new Set<number | undefined>(out);
+  return out.map((n, i) => {
+    if (n !== undefined || !keys[i]) return n;
+    const at = before.findIndex((k, j) => k === keys[i] && !taken.has(j));
+    if (at < 0) return undefined;
+    taken.add(at);
+    return at;
+  });
+}
+
 /**
  * Builds a scene from its galaxies; nothing of it is seen, and no shared buffer written, before the host shows it. Null: no galaxy has gas, or another
  * scene was asked for meanwhile (`late`). `alone`: no scene is shown yet, so the light may take the whole chip. `write`: puts its rows into the shared buffers.
+ * `shown`: the scene on the screen, whose galaxies stay if they are in this one too (null: make all anew).
  */
-export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Starlight, inp: VtSceneInput, late: () => boolean, alone: () => boolean, write: (scene: VtScene) => void): Promise<VtBuilt | null> {
+export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Starlight, inp: VtSceneInput, late: () => boolean, alone: () => boolean, write: (scene: VtScene) => void, shown: VtScene | null = null): Promise<VtBuilt | null> {
   const found = inp.galaxies.filter(g => g.ctx.gas).slice(0, MAX_SYSTEMS);
   // Gas-free galaxies (no equilibrium gas profiles) have no dust source in the tree.
   if (!found.length) return null;
+  // All that a galaxy's bricks, gas and maps are made from. Gas that a run carries has bricks of its own, made for each scene.
+  const { alfvenMach, drivingB, localIsm, localBubble, softHaloEdge } = inp.ism, keys: string[] = [];
+  for (const g of found) keys.push(g.carried ? '' : await inSlices(contentKeySteps(g.ctx, { alfvenMach, drivingB, localIsm, localBubble, softHaloEdge },
+    [3, 24, 25, 26, 27, 39].map(i => inp.vol[i] ?? 0), g.place.scale, inp.kpcPerUnit, found.length === 1)));
+  if (late()) return null;
+  const stays = staying(keys, shown?.keys ?? []);
   const gals = found.map(g => ({ ...g, ctx: reviveGas(g.ctx) }));
   await breath();
-  const gas = await VtGasMaps.build(dev, gals.map(g => ({ gas: g.ctx.gas!, ctx: g.ctx })), 512);
+  const gas = await VtGasMaps.build(dev, gals.flatMap((g, layer) => stays[layer] === undefined ? [{ gas: g.ctx.gas!, ctx: g.ctx, layer }] : []), 512, true,
+    shown ? { maps: shown.gas, layers: stays.flatMap((from, to) => from === undefined ? [] : [{ from, to }]) } : undefined);
 
   const vol = inp.vol, k = inp.kpcPerUnit;
   const ss = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
@@ -168,7 +189,7 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
   light.glow.forEach((g, i) => { lit[i]!.params!.splice(2, 2, g.kappa, g.heat); lit[i]!.params2 = [regions[i]!.system, g.reach2, 0, 0]; });
   const frame = sceneFrame(k);
   const places = gals.map(g => g.place);
-  const scene: VtBuilt = { key: inp.key, records: inp.catalogue?.splats, frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), systems, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
+  const scene: VtBuilt = { key: inp.key, keys, from: shown, stays, records: inp.catalogue?.splats, frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), systems, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
     gasMass: gals.map(g => gasMass(g.ctx.gas!)), bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit: () => write(scene as VtScene), shared: { shells, pn }, carried };
   return scene;
 }

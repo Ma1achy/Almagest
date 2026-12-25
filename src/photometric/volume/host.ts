@@ -156,48 +156,56 @@ export class VtHost {
       old.fixed = old.fixed.map(others);
       old.primsAt = -1;
     }
-    this.built = this.build(inp).then(sc => {
-      if (this.building !== inp.key) { if (sc) this.destroyScene(sc); return; }
+    const turn = this.turn = {};
+    this.built = this.build(inp, () => this.turn !== turn).then(sc => {
+      if (this.turn !== turn) { if (sc) this.destroyScene(sc); return; }
       // Builds overlap and can finish out of order, and the previous scene
       // renders meanwhile: the shared buffers change with the swap, not before.
       // A galaxy that the tree refuses ends it here, with the previous scene whole.
       const old = this.scene; let shown: VtScene | null;
+      if (old) this.sum.release(old.tree);
       try { shown = this.store.show(sc); } catch (e) { if (sc) this.destroyScene(sc); throw e; }
       old?.light.destroy();
       shown?.commit();
       this.scene = shown;
+      this.doubted = false;
       this.failed = null;
       this.emptyKey = sc ? '' : inp.key;
       this.fills = 0;
       this.onReady?.();
-    }).catch(e => { if (this.building === inp.key) this.failed = `the scene was not built: ${e}`; console.error('vt scene build failed', e); });
+    }).catch(e => { if (this.turn === turn) this.failed = `the scene was not built: ${e}`; console.error('vt scene build failed', e); });
     (globalThis as { __vtReady?: boolean }).__vtReady = false;
   }
 
+  /** The newest build. Its key does not tell it: after a doubt the same scene is made again. */
+  private turn: object = {};
   private input: VtSceneInput | null = null;
   private again = 0;
+  /** What the card holds may not be what was sent: no galaxy keeps anything until all is made anew. */
+  private doubted = false;
   /** Bricks, maps and tables recorded as filled were not: build the scene anew. The old one is drawn until then. */
   forget(): void {
     if (this.scene) this.scene.tableKey = this.scene.bandsKey = '';
     this.again++;
+    this.doubted = true;
     if (!this.input) return;
     this.building = '';
     this.setScene(this.input);
   }
 
-  private async build(inp: VtSceneInput): Promise<VtBuilt | null> {
+  private async build(inp: VtSceneInput, late: () => boolean): Promise<VtBuilt | null> {
     await this.ready;
-    return buildScene(this.device, this.store, this.starlight, inp, () => this.building !== inp.key, () => !this.scene, scene => this.write(scene));
+    return buildScene(this.device, this.store, this.starlight, inp, late, () => !this.scene, scene => this.write(scene), this.doubted ? null : this.scene);
   }
   /** Writes a scene's rows into the buffers every scene shares. Only for the scene that is shown. */
-    private write(scene: VtScene): void {
+  private write(scene: VtScene): void {
       const { shells, pn } = scene.shared, Q = this.device.queue;
-      Q.writeBuffer(this.tables, 0, scene.tables as Float32Array<ArrayBuffer>);
       Q.writeBuffer(this.store.fillData, 0, scene.fillData as Float32Array<ArrayBuffer>);
-      this.hii.setScene(scene.hii);
+      // A galaxy that stays keeps its maps. What the card itself found of them stands in the table: read before the new rows come, put back after.
+      const { stays } = scene, rows = () => { Q.writeBuffer(this.tables, 0, scene.tables as Float32Array<ArrayBuffer>); };
+      this.hii.setScene(scene.hii, this.tables, () => { this.shells.setScene(shells, this.tables, rows, stays); }, stays);
       this.sum.reset(); this.sumRegions = this.hii.sumRegions();
-      this.shells.setScene(shells);
-      this.pn.setScene(pn, PN_ROW);
+      this.pn.setScene(pn, PN_ROW, stays);
       Q.writeBuffer(this.systems, 0, scene.tree.systemBuffer() as Float32Array<ArrayBuffer>);
       Q.writeBuffer(this.stats, 0, new Uint32Array(VT_STATS_BYTES / 4));
       this.writeOrigin(scene);
@@ -447,7 +455,7 @@ export class VtHost {
   poolStats() { return this.scene ? { sum: this.sum.bricks(), ...this.store.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats, starlight: this.starlightStats } : null; }
 
   destroy() {
-    this.building = ''; this.input = null;
+    this.building = ''; this.input = null; this.turn = {};
     this.scene?.light.destroy();
     this.store.destroy(); this.hii.destroy(); this.sum.destroy(); this.shells.destroy(); this.pn.destroy(); this.tiles.destroy();
     for (const b of [this.coloursAll, this.systems, this.viewSystems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll]) b.destroy();

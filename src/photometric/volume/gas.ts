@@ -118,24 +118,24 @@ export class VtGasMaps {
     if (spanBounds) this.bounds = device.createBuffer({ label: 'vt gas bounds', size: cap * BOUNDS_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   }
 
-  /** `stays`: maps that are there already, and the layers of them that go over as they are, copied on the card. */
-  static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R, spanBounds = true, stays?: { maps: VtGasMaps; layers: readonly number[] }): Promise<VtGasMaps> {
+  /** `stays`: maps that are there already, and the layers of them that go over as they are, copied on the card to where they are read next. */
+  static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R, spanBounds = true, stays?: { maps: VtGasMaps; layers: readonly { from: number; to: number }[] }): Promise<VtGasMaps> {
     if (spanBounds && (n < 1 || n > 512 || (n & (n - 1)) !== 0)) throw Error('vt: span bounds need a power-of-two gas map up to 512');
-    const at = comps.map((c, i) => c.layer ?? i), cap = Math.max(0, ...at, ...stays?.layers ?? []) + 1;
-    if (new Set([...at, ...stays?.layers ?? []]).size !== at.length + (stays?.layers.length ?? 0)) throw new RangeError('vt: two galaxies in one layer of the gas maps');
+    const at = comps.map((c, i) => c.layer ?? i), to = (stays?.layers ?? []).map(l => l.to), cap = Math.max(0, ...at, ...to) + 1;
+    if (new Set([...at, ...to]).size !== at.length + to.length) throw new RangeError('vt: two galaxies in one layer of the gas maps');
     const out = new VtGasMaps(device, n, cap, spanBounds);
     if (stays?.layers.length) out.bring(stays.maps, stays.layers);
     for (const [i, c] of comps.entries()) await out.put(at[i]!, c);
     return out;
   }
 
-  private bring(from: VtGasMaps, layers: readonly number[]): void {
+  private bring(from: VtGasMaps, layers: readonly { from: number; to: number }[]): void {
     const { device, n } = this, enc = device.createCommandEncoder({ label: 'vt gas stays' });
-    for (const layer of layers) {
-      for (let l = 0; n >> l; l++) enc.copyTextureToTexture({ texture: from.maps, mipLevel: l, origin: [0, 0, 2 * layer] }, { texture: this.maps, mipLevel: l, origin: [0, 0, 2 * layer] }, [n >> l, n >> l, 2]);
-      enc.copyBufferToBuffer(from.params, layer * GAS_PARAM_VEC4 * 16, this.params, layer * GAS_PARAM_VEC4 * 16, GAS_PARAM_VEC4 * 16);
-      if (this.bounds) enc.copyBufferToBuffer(from.bounds!, layer * BOUNDS_BYTES, this.bounds, layer * BOUNDS_BYTES, BOUNDS_BYTES);
-      this.layers[layer] = from.layers[layer]!;
+    for (const { from: old, to } of layers) {
+      for (let l = 0; n >> l; l++) enc.copyTextureToTexture({ texture: from.maps, mipLevel: l, origin: [0, 0, 2 * old] }, { texture: this.maps, mipLevel: l, origin: [0, 0, 2 * to] }, [n >> l, n >> l, 2]);
+      enc.copyBufferToBuffer(from.params, old * GAS_PARAM_VEC4 * 16, this.params, to * GAS_PARAM_VEC4 * 16, GAS_PARAM_VEC4 * 16);
+      if (this.bounds) enc.copyBufferToBuffer(from.bounds!, old * BOUNDS_BYTES, this.bounds, to * BOUNDS_BYTES, BOUNDS_BYTES);
+      this.layers[to] = from.layers[old]!;
     }
     device.queue.submit([enc.finish()]);
   }
