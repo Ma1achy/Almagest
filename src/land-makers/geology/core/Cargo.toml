@@ -1,0 +1,19 @@
+[package]
+name = "geology"
+version = "0.1.0"
+edition = "2021"
+description = "The ground of a world from its inside and its past: plates, crust, wear by water, rock, detail down to a stone. The maker of cloud/planet-geology, whole"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+strip = true
+
+[workspace]
+
+# Build: RUSTFLAGS="--remap-path-prefix $HOME=/build" cargo build --release --target wasm32-unknown-unknown
+# Without the flag the file holds the path of the home folder of whoever built it.

@@ -15,7 +15,7 @@ struct LandBody {
   on: array<vec4f, 3>, cells: array<vec4u, 78>,
   soils: array<Soil, 8>,
   heat: array<array<vec4f, 2>, 2701>,      // K, of each soil on level ground: heat.ts
-  glow: array<array<vec4f, 64>, 8>,        // of each soil, 20 K to 2500 K in even ratios: log of what it sends out in the bands; share of a black body's heat it sends out
+  glow: array<array<vec4f, 64>, 8>,        // of each soil, 20 K to 4000 K in even ratios: log of what it sends out in the bands; share of a black body's heat it sends out
 }
 struct Lands {
   now: f32, mask: u32, pad0: f32, pad1: f32,   // the store's clock, s; entries of the table less one
@@ -275,7 +275,7 @@ fn lie_on(o: ptr<function, Lie>, f: FaceSpot, s: PageSpot, w: f32) {
   let du = read_page(land_height, s, s.node + vec2f(0.5, 0.0)).x - read_page(land_height, s, s.node - vec2f(0.5, 0.0)).x;
   let dv = read_page(land_height, s, s.node + vec2f(0.0, 0.5)).x - read_page(land_height, s, s.node - vec2f(0.0, 0.5)).x;
   (*o).slope += w * 1e-3 * s.scale / (f.front * lands.bodies[ground].radius) * (du * (f.u - f.uv.x * f.w) + dv * (f.v - f.uv.y * f.w));
-  if (lands.bodies[ground].hot > 0.0) {
+  if (lands.bodies[ground].hot != 0.0) {
     let open = read_page(land_state, s, s.node).z;
     let rough = read_page(land_cover, s, s.node).x;
     (*o).melt += w * vec2f(here.y, open * open);
@@ -427,6 +427,7 @@ fn slopes_hide(mu: f32, sigma: f32) -> f32 {
 }
 // Mean over slopes too small to draw, nine of them, each by the area it shows. `w`: hapke_w of the soil; a width below 0 is plain matte, and then what it sends back.
 fn made_law(n: vec3f, l: vec3f, v: vec3f, sigma2: f32, w: vec3f, surge: f32, width: f32) -> vec3f {
+  if (width < -1.5) { return w * land_law(n, l, v, surge); }
   let ml = dot(n, l);
   let mv = max(dot(n, v), 0.02);
   let soil = width > 0.0;
@@ -468,9 +469,11 @@ fn made_law(n: vec3f, l: vec3f, v: vec3f, sigma2: f32, w: vec3f, surge: f32, wid
 // Light that reaches the ground from the ground about it. Not worked out yet, and so dark: no even light stands in for it.
 fn land_around() -> vec3f { return vec3f(0.0); }
 
+// Broad-band emissivity of basalt, 0.95 crusted to 0.80 molten (planet-lava/thermal.ts).
+fn melt_shines(kelvin: f32) -> f32 { return 0.95 - 0.15 * clamp((kelvin - 1000.0) / 443.0, 0.0, 1.0); }
 // What a soil sends out by its heat: radiance in the bands, and its share of a black body's whole heat.
 fn glow_at(soil: u32, kelvin: f32) -> vec4f {
-  let x = clamp(log(max(kelvin, 20.0) / 20.0) / log(125.0) * 63.0, 0.0, 62.999);
+  let x = clamp(log(max(kelvin, 20.0) / 20.0) / log(200.0) * 63.0, 0.0, 62.999);
   let g = mix(lands.bodies[ground].glow[soil][u32(x)], lands.bodies[ground].glow[soil][u32(x) + 1u], fract(x));
   return vec4f(exp(g.rgb), g.a);
 }
@@ -500,9 +503,12 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
   let spread = min(0.5 * lie.spread + 0.5 * dot(lie.strewn, vec4f(1.0)), 0.6);
   // A made world has its own law, and light from the ground round it (planet-surfaces/render.ts, shade).
   let own = lands.bodies[ground].width != 0.0;
+  let near = select(vec2f(0.6, 0.5), vec2f(0.55, 1.0), lands.bodies[ground].width < -1.5);
   var soil = lie.sent;
   if (lands.bodies[ground].width > 0.0) { soil = hapke_w(clamp(lie.sent, vec3f(0.0), vec3f(0.999))); }
   var made = vec3f(0.0);
+  var even = vec3f(0.0);     // what falls on level ground with nothing in the way
+  var glint = vec3f(0.0);    // of the star in still melt
   var lit = vec3f(0.0);
   var watts: array<vec2f, 8>;   // of each source: what falls here, and what would with nothing in the way
   for (var k = 0u; k < min(view.sources, 8u); k++) {
@@ -514,12 +520,18 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
       beam = air_beam(hit.h, dot(hit.at, l.dir), lands.bodies[ground].radius);
       // The sky: the part of it that a slope faces, dimmer under a moon's shadow but not under a hill's.
       let sky = light_at(BodyPoint(body, hit.at, -1.0, hit.h), k).light * air_sky(hit.h, dot(p, sun));
-      if (own) { lit += sky * (1.0 - lie.closed) + lie.closed * lie.sent * (max(dot(p, sun), 0.0) * 0.6 * beam * light_at(BodyPoint(body, hit.at, -1.0, hit.h), k).light + 0.5 * sky); }
+      if (own) { lit += sky * (1.0 - lie.closed) + lie.closed * lie.sent * (max(dot(p, sun), 0.0) * near.x * beam * light_at(BodyPoint(body, hit.at, -1.0, hit.h), k).light + near.y * sky); }
       else { lit += sky * 0.5 * (1.0 + dot(n, p)); }
     }
     // #place beam
     if (own) {
-      if (!has_air(body)) { lit += lie.closed * lie.sent * max(dot(p, sun), 0.0) * 0.6 * light_at(BodyPoint(body, hit.at, -1.0, hit.h), k).light; }
+      if (!has_air(body)) { lit += lie.closed * lie.sent * max(dot(p, sun), 0.0) * near.x * light_at(BodyPoint(body, hit.at, -1.0, hit.h), k).light; }
+      even += l.whole * beam * max(dot(hit.at, l.dir), 0.0);
+      if (lands.bodies[ground].hot < -2.0 && lie.melt.x > 1350.0) {
+        let wide = select(0.21, 0.05, lands.bodies[ground].hot < -2.8);
+        let off = acos(clamp(dot(hit.at, normalize(l.dir - d)), -1.0, 1.0)) / wide;
+        glint += 0.05 * exp(-off * off) / (12.5663706 * wide * wide) * l.light * beam;
+      }
       made += l.light * beam * made_law(n_seen, l.dir, -d, min(lie.spread, 0.5), soil, lands.bodies[ground].surge, lands.bodies[ground].width);
     } else { lit += l.light * beam * land_law(n_seen, l.dir, -d, spread); }
     let whole = l.whole.y * lands.bodies[ground].watts[k].x;
@@ -527,6 +539,19 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
   }
   let sent = lie.sent * (lit / 3.14159265 + land_around()) + made / 3.14159265;
   // A world whose rock runs glows by what its own maker says of each place: crust, and melt just laid open (planet-lava, crustT at two seconds) over ground its sun warms.
+  // Worlds of melt and sulphur (planet-lava/scene-globe.ts, strip): rock that shines less the more it melts, and over it clouds of rock, lit by the star and warm themselves.
+  if (lands.bodies[ground].hot <= -2.0) {
+    let cool = -2.0 - lands.bodies[ground].hot;
+    let mv = max(dot(hit.at, -d), 0.12);
+    let cover = select(0.0, 1.0 - exp(-2.5 * lie.melt.y / mv), cool > 0.0);
+    let own = lie.melt.x;
+    let top = max(400.0, own * cool);
+    let cloud = select(vec3f(0.50, 0.46, 0.40), vec3f(0.45, 0.42, 0.38), cool > 0.8);
+    let shown = cloud.r * lands.paint[0].rgb + cloud.g * lands.paint[1].rgb + cloud.b * lands.paint[2].rgb;
+    return (1.0 - cover) * (sent + glint + melt_shines(own) * glow_at(7u, own).rgb) + cover * (shown * even / 3.14159265 + melt_shines(top) * glow_at(7u, top).rgb);
+  }
+  // On a world of planet-geology a skin of a tenth of the open melt's strength (view.rs, lit).
+  if (lands.bodies[ground].hot < 0.0) { return sent + select(0.0, 0.12 + 0.88 * lie.melt.y, lie.melt.x > 700.0) * glow_at(7u, lie.melt.x).rgb; }
   if (lands.bodies[ground].hot > 0.0) {
     let up = select(0.0, dot(p, to_ground(sun_way(BodyPoint(body, hit.at, 0.0, hit.h), 0u))), view.sources > 0u);
     let base = max(lands.bodies[ground].hot * pow(max(up + 0.03, 0.0), 0.25), 45.0);
