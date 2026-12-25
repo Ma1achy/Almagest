@@ -23,7 +23,7 @@ export type PaintKind = 'first-earth' | WorldKind;
 /** `GeoWorld`: a world of cloud/planet-geology (land-makers/geology). */
 export type MadeKind = SoilKind | PaintKind | GeoWorld | SiteWorld;
 /** An old landform laid on a world of this size (land-makers/site.ts). `soil`: its ground sends light back as loose soil does. */
-export interface SiteWorld { site: string; radiusM: number; gravity: number; star?: { T: number; radius: number; flux: number }; soil?: true }
+export interface SiteWorld { site: string; radiusM: number; gravity: number; star?: { T: number; radius: number; flux: number }; soil?: true; /** It has water, whose colour from below is painted; and its air, where it is not thin as on Mars or none. */ wet?: true; air?: 'earth' | 'titan' | 'mars' }
 /** What a maker has for a round piece of ground: its height, m, and channels at a direction on its own axes, from the broad fields there. */
 interface Piece { focus(d: V3, rad: number): void; at(d: V3, fields: Float64Array, out: { h: number; c: Float64Array }): void; broad?(d: V3, fields: Float64Array, ask?: boolean): number | null; known?: number | null }
 export interface MadeWorld { kind: MadeKind; old: { R: number; kind: Kind }; channels: number; broad: (d: V3, out: Float64Array, at?: number) => void; piece: (mid: V3, rad: number, texel: number) => Piece; /** Of a mix of soils. */ colour?: Colour }
@@ -55,7 +55,7 @@ export function lawOf(land: { made?: MadeKind }): { surge: number; width: number
   // planet-lava/scene-globe.ts, strip: matte ground, its glow, and rock cloud whose tops have this share of the warmth below.
   if (typeof k === 'string' && k in LAVA_WORLDS) return { surge: 0, width: -1, hot: -2 - LAVA_WORLDS[k as WorldKind].dims };
   // planet-geology/src/view.rs, lit: rough matte ground, `surge` its spread; where there is no air the plains keep their light to the rim. A `hot` of -1: warmth stands in the page alone.
-  if (isSite(k)) return k.soil ? { surge: 0.8, width: 0.06, hot: 0 } : { surge: 0, width: -1, hot: 0 };
+  if (isSite(k)) return k.soil ? { surge: 0.8, width: 0.06, hot: 0 } : { surge: k.wet ? 1 : 0, width: -1, hot: 0 };
   if (isGeo(k)) return { surge: k.geology === 'terra' ? 0.16 : 0.30, width: -2, hot: k.geology === 'ember' || k.geology === 'forge' ? -1 : 0 };
   if (k === 'lava') { const s = WORLDS.lava.star; return { surge: 0, width: -1, hot: 0.985 * s.T * Math.sqrt(s.radius) }; }
   return { ...k === 'mars' ? { surge: 0.9, width: 0.07 } : k === 'ice' ? { surge: 0.5, width: 0.02 } : { surge: 1.6, width: 0.06 }, hot: 0 };
