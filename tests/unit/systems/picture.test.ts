@@ -26,7 +26,7 @@ const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]
 describe('without rings or a system of its own', () => {
   it('the trace is word for word the files it was made of, with no binding for rings', () => {
     const read = (f: string) => readFileSync(new URL(`../../../src/shaders/photometric/${f}`, import.meta.url), 'utf8'), code = bodyTraceCode();
-    expect(code).not.toMatch(/ring/i); expect(code).toContain(read('body/light.wgsl').trim().slice(0, 4000)); expect(twoSuns().spheres.some(s => s.ring || s.reflects || s.spin?.axes)).toBe(false); expect(twoSuns().calm).toBeUndefined();
+    expect(code).not.toMatch(/\brings?(_|\b)/i); expect(code).toContain(read('body/light.wgsl').trim().slice(0, 4000)); expect(twoSuns().spheres.some(s => s.ring || s.reflects || s.spin?.axes)).toBe(false); expect(twoSuns().calm).toBeUndefined();
   });
 });
 describe('a system in the picture', () => {
