@@ -4,13 +4,13 @@
  */
 import { workerFaults } from '../core/spawn';
 import { ENGINE_EVENT, type EngineNews } from '../photometric/gpu/context';
+import { plain } from '../photometric/gpu/losses';
+export { plain };
 import type { PhotometricGalaxyRenderer } from '../photometric/renderer';
 
 const MOST = 200, LIMITS = ['maxTextureDimension2D', 'maxTextureDimension3D', 'maxTextureArrayLayers', 'maxBufferSize', 'maxStorageBufferBindingSize', 'maxUniformBufferBindingSize',
   'maxStorageBuffersPerShaderStage', 'maxStorageTexturesPerShaderStage', 'maxSampledTexturesPerShaderStage', 'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup',
   'maxComputeWorkgroupSizeX', 'maxComputeWorkgroupsPerDimension', 'minUniformBufferOffsetAlignment', 'minStorageBufferOffsetAlignment'] as const;
-/** Without addresses and places of files. */
-export const plain = (text: string) => text.replace(/\b(?:https?|file|blob|data):[^\s)'"]+/g, '<address>').replace(/(?:[A-Z]:\\|\/(?:Users|home)\/)[^\s)'"]+/gi, '<path>').slice(0, 1500);
 /** Percentiles of times in ms. */
 export function spread(ms: readonly number[]) {
   const s = [...ms].sort((a, b) => a - b), at = (q: number) => s.length ? Math.round(10 * s[Math.min(s.length - 1, Math.floor(q * s.length))]!) / 10 : null;
@@ -24,7 +24,7 @@ export function record(renderer: PhotometricGalaxyRenderer, seconds: number, off
   const { gpu } = renderer, t0 = performance.now(), now = () => Math.round(performance.now() - t0);
   const events: { at: number; what: string; text: string }[] = [], every: object[] = [], between: number[] = []; let left = 0, last = 0, drawn = gpu.frames, end = false;
   const note = (what: string, text: string) => { if (events.length < MOST) events.push({ at: now(), what, text: plain(text) }); else left++; };
-  const news = (e: Event) => { const { state, text, progress } = (e as CustomEvent<EngineNews>).detail; if (!progress) note(`engine ${state}`, text); };
+  const news = (e: Event) => { const { state, text, progress, seconds } = (e as CustomEvent<EngineNews>).detail; if (!progress && !(seconds && events.at(-1)?.text === plain(text))) note(`engine ${state}`, text); };
   const error = (e: ErrorEvent) => note('error', e.message), refused = (e: PromiseRejectionEvent) => note('unhandled', e.reason instanceof Error ? e.reason.message : String(e.reason));
   addEventListener(ENGINE_EVENT, news); addEventListener('error', error); addEventListener('unhandledrejection', refused);
   const real = { error: console.error, warn: console.warn };

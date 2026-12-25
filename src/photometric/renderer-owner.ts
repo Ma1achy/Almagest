@@ -2,6 +2,7 @@ import { heard } from '../core/spawn';
 import { GpuContext, Refused, viewport } from './gpu/context';
 import { LastPicture } from './gpu/last-picture';
 import type { BodyScene } from './body/scene';
+import type { Part } from './gpu/losses';
 import type { SkySource } from '../universe/sky';
 import type { RenderResources } from './renderer';
 import { showStatus } from '../status-banner';
@@ -19,6 +20,15 @@ type Args<K extends keyof RenderResources> = RenderResources[K] extends (...args
 /** A custom channel the physics covers (100 Hz to 1e20 eV). */
 function drawable(um: number, width?: number | null) {
   try { channelBand(um, width); return true; } catch { return false; }
+}
+
+/** What of a scene can be left out after losses, and what stands for it. */
+function partsOf(obs: ObsState, bodies: BodyScene | null): Map<Part, string> {
+  const out = new Map<Part, string>(), named = (part: Part, all: { id: string }[]) => { if (all.length) out.set(part, [bodies!.frame.id, ...all.map(s => s.id)].join('/')); };
+  if (bodies) { named('living planet', bodies.spheres.filter(s => s.planet)); named('black hole', bodies.spheres.filter(s => s.hole)); }
+  if (obs.filmDevice && obs.filmDevice !== 'telescope') out.set('film', obs.filmDevice);
+  if (obs.darkMatter) out.set('dark matter', 'on');
+  return out;
 }
 
 export class RendererOwner {
@@ -52,6 +62,9 @@ export class RendererOwner {
     this.gpu.onForget = () => this.resources?.forget();
     this.gpu.onGood = () => this.picture.drawn(this.shownView !== this.standsFor, this.whole);
   }
+
+  /** Somebody chose these: they are drawn again if they were left out after losses. */
+  askFor(...parts: Part[]) { this.gpu.leftOut.ask(...parts); }
 
   /** The view last drawn, whether it was complete, and the view at the first frame under a stand-in. */
   private shownView = ''; private whole = false; private standsFor = '';
@@ -239,7 +252,10 @@ export class RendererOwner {
     args[2] = this.filters(args[2]);
     if (!lease) return resources.render(...args);
     const camera = args[1];
-    const gpu = this.gpu;
+    const gpu = this.gpu, { leftOut } = gpu;
+    leftOut.follow(gpu.parts = partsOf(args[2], gpu.bodies));
+    if (leftOut.has('film')) args[2] = {...args[2], filmDevice: undefined};
+    if (leftOut.has('dark matter')) args[2] = {...args[2], darkMatter: undefined};
     const size = viewport(camera.width, camera.height, lease.device.limits, lease.tier,
       gpu.probeArea ? undefined : gpu.safeArea ?? undefined);
     gpu.renderArea = size.width * size.height;

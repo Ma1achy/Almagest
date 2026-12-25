@@ -6,11 +6,16 @@
 // The same budget holds on every device: a fast GPU fits everything in one
 // submit and its command stream does not change.
 
-/** Target GPU milliseconds per submit. `?submitBudgetMs=` overrides it (tests force bands with it). */
-export const SUBMIT_BUDGET_MS = (() => {
+const USUAL_MS = (() => {
   const query = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('submitBudgetMs');
   return Number(query) > 0 ? Number(query) : 120;
 })();
+/** On a machine that lost its device while it drew. */
+const CAREFUL_MS = 40;
+/** Target GPU milliseconds per submit. `?submitBudgetMs=` overrides it (tests force bands with it). */
+export let SUBMIT_BUDGET_MS = USUAL_MS;
+/** Smaller submits after a loss, for as long as the smaller picture it taught (recovery.ts). */
+export function carefulSubmits(on: boolean): void { SUBMIT_BUDGET_MS = on ? Math.min(CAREFUL_MS, USUAL_MS) : USUAL_MS; }
 /**
  * GPU milliseconds per half-resolution march pixel before a device has been
  * measured: an iPhone march took 243 ms at 603 × 990 (benchmark 2026-12-19).

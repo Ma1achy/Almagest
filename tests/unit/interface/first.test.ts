@@ -9,6 +9,6 @@ it('is on the screen before the engine: what the page loads first is small and d
     for (const m of readFileSync(f, 'utf8').matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^;'"]*?\bfrom\s*)['"](\.[^'"]+)['"]/gm)) { const to = resolve(dirname(f), m[1]!), hit = [to, `${to}.ts`].find(p => existsSync(p) && statSync(p).isFile()); if (hit?.endsWith('.ts')) walk(hit); }
   };
   walk(join(src, 'main.ts'));
-  expect([...seen].map(f => relative(src, f)).filter(f => !/^(main|status-banner|app\/interface|app\/files|progress|ui\/|controls\/|universe\/det)/.test(f))).toEqual([]);
+  expect([...seen].map(f => relative(src, f)).filter(f => !/^(main|status-banner|app\/interface|app\/files|progress|ui\/|controls\/|universe\/det|core\/browser)/.test(f))).toEqual([]);
   expect([...seen].reduce((n, f) => n + statSync(f).size, 0)).toBeLessThan(300e3);
 });

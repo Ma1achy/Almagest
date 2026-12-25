@@ -101,7 +101,7 @@ describe('the benchmark on a page', () => {
     expect((globalThis as any).__galaxyBenchmark.running).toBe(true); // eslint-disable-line @typescript-eslint/no-explicit-any
     await wait(() => ui.fault);
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(ui.fault.text).toBe('Chrome has given up the graphics card. Close Chrome fully, all windows, and open it again.');
+    expect(ui.fault.text).toBe('Chrome is resting the graphics card. Reload with Chrome\'s own reload button, or wait two minutes. If it comes back, restart Chrome.');
     expect(ui.running).toBeNull();
     expect(store.size).toBe(0);
     // The engine's own message does not take its place.

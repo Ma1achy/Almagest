@@ -1060,6 +1060,7 @@ export class RenderResources {
       onReady: this.renew, leftOut: pass => this.owner.faults.passesOut.includes(pass),
     });
     this.owner.things.onChange = this.renew;
+    this.body.without = id => id === 'living' ? this.owner.leftOut.has('living planet') : id === 'hole' && this.owner.leftOut.has('black hole');
     this.showBodies(this.owner.bodies);
     compute('bakePipe', { layout: 'auto', compute: { module: device.createShaderModule({ label: 'bake turbulence', code: bakeTurbulence3dWgsl }), entryPoint: 'main' } }, pipe => lease.scope('Bake turbulence', () => {
       const enc = device.createCommandEncoder(), pass = enc.beginComputePass(), n = TURB_3D_RES / 4;
@@ -3035,6 +3036,7 @@ export class RenderResources {
     const sound = this.frameSound(lease);
     const {enc, cut: cutPiece, send} = splitEncoder(dev, (cmd, kind, ms, pixels, band) => {
       dev.queue.submit([cmd]);
+      this.owner.sent = { kind, passes: pieces.sent, joined: !clock.splitRest };
       clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels, band, sound);
     });
     const cut: SubmitCut = (...piece) => pieces.send(() => cutPiece(...piece));
@@ -3442,10 +3444,14 @@ export class RenderResources {
     const done = this.device.queue.onSubmittedWorkDone();
     const clock = this.dustVolume.clock;
     const march = this.dustVolume.takeFrameMarch();
+    this.owner.sent = { kind: 'frame', passes: pieces?.sent ?? [idle ? 'detector' : 'dark matter'], joined: !pieces || !clock.splitRest };
     clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band, sound);
     const timedPixels = this.dustVolume.timedPixels;
     if (this.sketch && !this.holding && this.lastModelKey === this.sketch.key) this.sketch.shown = true;
-    this.owner.submitted(done, !this.holding && !this.lack.none);
+    const stands = !this.holding && !(this.sketch && this.lastModelKey === this.sketch.key) && !this.dustVolume.making;
+    this.owner.submitted(done, !this.holding && !this.lack.none, stands && !this.lack.none);
+    this.owner.shown = { scene: this.body.scene ? 'star system' : params.mergerActive ? 'merger' : 'galaxy', width: w, height: h,
+      parts: [...this.body.shows('living') ? ['living planet'] as const : [], ...this.body.shows('hole') ? ['black hole'] as const : [], ...scan ? ['film'] as const : [], ...dark ? ['dark matter'] as const : []] };
     if (this.lack.none) this.owner.noPicture(this.lack.none);
     void done.then(() => {
       if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
@@ -3489,7 +3495,7 @@ export class RenderResources {
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)) || Boolean(counted && this.numbersPass?.pending) || Boolean(obs.drawn && this.drawn?.waiting),
       held: this.holding,
-      stands: !this.holding && !(this.sketch && this.lastModelKey === this.sketch.key) && !this.dustVolume.making,
+      stands,
       // Marks being made by hand ask for the next frame themselves.
       waiting: this.holding || this.dustVolume.waiting && !this.nearGroups.pending && this.sky.share >= 1 && !stats.spawnsThisFrame && !(obs.drawn && this.drawn?.waiting),
       unfinished: !!this.body.scene && this.body.partsWaited,
