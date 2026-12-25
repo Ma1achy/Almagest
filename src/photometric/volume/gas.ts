@@ -91,7 +91,8 @@ fn main(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) lane: 
 /** Bounds of one galaxy: 1024 radial rows over all mips, two vec4s each. */
 const BOUNDS_BYTES = 1024 * 32;
 
-export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext }
+/** `layer`: where its maps go; absent: its place in the list. */
+export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext; layer?: number }
 
 const levelPipes = perDevice(async (device: GPUDevice) => {
   const pipe = (code: string, label: string) => computePipeline(device, label, { layout: 'auto', compute: { module: device.createShaderModule({ code, label }), entryPoint: 'main' } });
@@ -113,16 +114,34 @@ export class VtGasMaps {
     this.maps = device.createTexture({ label: 'vt gas maps', size: [n, n, 2 * cap], format: 'rgba16float', mipLevelCount: Math.log2(n) + 1,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC });
     this.params = device.createBuffer({ label: 'vt gas params', size: cap * GAS_PARAM_VEC4 * 16,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    if (spanBounds) this.bounds = device.createBuffer({ label: 'vt gas bounds', size: cap * BOUNDS_BYTES, usage: GPUBufferUsage.STORAGE });
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+    if (spanBounds) this.bounds = device.createBuffer({ label: 'vt gas bounds', size: cap * BOUNDS_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   }
 
-  static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R, spanBounds = true): Promise<VtGasMaps> {
+  /** `stays`: maps that are there already, and the layers of them that go over as they are, copied on the card to where they are read next. */
+  static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R, spanBounds = true, stays?: { maps: VtGasMaps; layers: readonly { from: number; to: number }[] }): Promise<VtGasMaps> {
     if (spanBounds && (n < 1 || n > 512 || (n & (n - 1)) !== 0)) throw Error('vt: span bounds need a power-of-two gas map up to 512');
-    const out = new VtGasMaps(device, n, Math.max(1, comps.length), spanBounds);
-    for (const [layer, c] of comps.entries()) await out.put(layer, c);
+    const at = comps.map((c, i) => c.layer ?? i), to = (stays?.layers ?? []).map(l => l.to), cap = Math.max(0, ...at, ...to) + 1;
+    if (new Set([...at, ...to]).size !== at.length + to.length) throw new RangeError('vt: two galaxies in one layer of the gas maps');
+    const out = new VtGasMaps(device, n, cap, spanBounds);
+    if (stays?.layers.length) out.bring(stays.maps, stays.layers);
+    for (const [i, c] of comps.entries()) await out.put(at[i]!, c);
     return out;
   }
+
+  private bring(from: VtGasMaps, layers: readonly { from: number; to: number }[]): void {
+    const { device, n } = this, enc = device.createCommandEncoder({ label: 'vt gas stays' });
+    for (const { from: old, to } of layers) {
+      for (let l = 0; n >> l; l++) enc.copyTextureToTexture({ texture: from.maps, mipLevel: l, origin: [0, 0, 2 * old] }, { texture: this.maps, mipLevel: l, origin: [0, 0, 2 * to] }, [n >> l, n >> l, 2]);
+      enc.copyBufferToBuffer(from.params, old * GAS_PARAM_VEC4 * 16, this.params, to * GAS_PARAM_VEC4 * 16, GAS_PARAM_VEC4 * 16);
+      if (this.bounds) enc.copyBufferToBuffer(from.bounds!, old * BOUNDS_BYTES, this.bounds, to * BOUNDS_BYTES, BOUNDS_BYTES);
+      this.layers[to] = from.layers[old]!;
+    }
+    device.queue.submit([enc.finish()]);
+  }
+
+  /** Bytes on the card. */
+  bytes(): number { const { n } = this; let t = 0; for (let l = 0; n >> l; l++) t += (n >> l) ** 2 * 8; return this.maps.depthOrArrayLayers * t + this.params.size + (this.bounds?.size ?? 0); }
 
   /** Make one galaxy's maps, whole, in its own layers. No word of another layer is written. */
   async put(layer: number, c: VtGasComponent): Promise<void> {

@@ -30,11 +30,12 @@ import { sumOn, VtSum, type SumRegion } from './hii-sum';
 import { VtPn } from './pn-gpu';
 import { VtTiles } from './tiles';
 import { VtShells } from './remnant-gpu';
-import { type VtScene, type VtSceneInput, type GalaxyBands, type VtDebugNode, MAX_SYSTEMS, VT_PREDICT_S } from './scene';
+import { type VtBuilt, type VtScene, type VtSceneInput, type GalaxyBands, type VtDebugNode, MAX_SYSTEMS, VT_BUDGET, VT_PREDICT_S } from './scene';
 import { buildScene } from './scene-build';
 import { vtBindGroup, vtBindGroupLayout } from './group';
 import { debugTree, probe, readStats } from './scene-look';
 import { writeFrameRows, writeLuts, copyNebula, selectIr, type LutBuffers } from './frame-rows';
+import { VtStore } from './store';
 import { eyeRow, PN_ROW, systemRow, TABLE_ROWS } from './table-rows';
 import { MAX_NODES, uploadNodes, packPrims, flowSystem } from './scene-upload';
 
@@ -46,6 +47,8 @@ export class VtHost {
   private dustIr: GPUBuffer; private dustIrAll: GPUBuffer;
   private sampler: GPUSampler; private gasSampler: GPUSampler;
   private starlight: Starlight;
+  /** What outlives a scene. */
+  private store: VtStore;
   private readonly hii: VtHii;
   private readonly sum: VtSum;
   private sumRegions: SumRegion[] = [];
@@ -114,6 +117,7 @@ export class VtHost {
     this.gasSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'repeat' });
     this.flatMaps = device.createTexture({ size: [1, 1, 2], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
     this.flatAtlas = device.createTexture({ size: [1, 1, 1], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+    this.store = new VtStore(device, VT_BUDGET);
     this.starlight = new Starlight(device, this.layout);
     this.ready = Promise.all([marched, this.starlight.ready, this.hii.ready, this.sum.ready, this.shells.ready, this.tiles.ready]).then(() => undefined);
   }
@@ -153,44 +157,56 @@ export class VtHost {
       old.fixed = old.fixed.map(others);
       old.primsAt = -1;
     }
-    this.built = this.build(inp).then(sc => {
-      if (this.building !== inp.key) { if (sc) this.destroyScene(sc); return; }
-      if (this.scene) this.destroyScene(this.scene);
+    const turn = this.turn = {};
+    this.built = this.build(inp, () => this.turn !== turn).then(sc => {
+      if (this.turn !== turn) { if (sc) this.destroyScene(sc); return; }
       // Builds overlap and can finish out of order, and the previous scene
       // renders meanwhile: the shared buffers change with the swap, not before.
-      sc?.commit();
-      this.scene = sc;
+      // A galaxy that the tree refuses ends it here, with the previous scene whole.
+      const old = this.scene; let shown: VtScene | null;
+      if (old) this.sum.release(old.tree);
+      try { shown = this.store.show(sc); } catch (e) { if (sc) this.destroyScene(sc); throw e; }
+      old?.light.destroy();
+      shown?.commit();
+      this.scene = shown;
+      this.doubted = false;
       this.failed = null;
       this.emptyKey = sc ? '' : inp.key;
       this.fills = 0;
       this.onReady?.();
-    }).catch(e => { if (this.building === inp.key) this.failed = `the scene was not built: ${e}`; console.error('vt scene build failed', e); });
+    }).catch(e => { if (this.turn === turn) this.failed = `the scene was not built: ${e}`; console.error('vt scene build failed', e); });
     (globalThis as { __vtReady?: boolean }).__vtReady = false;
   }
 
+  /** The newest build. Its key does not tell it: after a doubt the same scene is made again. */
+  private turn: object = {};
   private input: VtSceneInput | null = null;
   private again = 0;
+  /** What the card holds may not be what was sent: no galaxy keeps anything until all is made anew. */
+  private doubted = false;
   /** Bricks, maps and tables recorded as filled were not: build the scene anew. The old one is drawn until then. */
   forget(): void {
     if (this.scene) this.scene.tableKey = this.scene.bandsKey = '';
     this.again++;
+    this.doubted = true;
     if (!this.input) return;
     this.building = '';
     this.setScene(this.input);
   }
 
-  private async build(inp: VtSceneInput): Promise<VtScene | null> {
+  private async build(inp: VtSceneInput, late: () => boolean): Promise<VtBuilt | null> {
     await this.ready;
-    return buildScene(this.device, this.starlight, inp, () => this.building !== inp.key, () => !this.scene, scene => this.write(scene));
+    return buildScene(this.device, this.store, this.starlight, inp, late, () => !this.scene, scene => this.write(scene), this.doubted ? null : this.scene);
   }
   /** Writes a scene's rows into the buffers every scene shares. Only for the scene that is shown. */
-    private write(scene: VtScene): void {
+  private write(scene: VtScene): void {
       const { shells, pn } = scene.shared, Q = this.device.queue;
-      Q.writeBuffer(this.tables, 0, scene.tables as Float32Array<ArrayBuffer>);
-      this.hii.setScene(scene.hii);
+      Q.writeBuffer(this.store.fillData, 0, scene.fillData as Float32Array<ArrayBuffer>);
+      // A galaxy that stays keeps its maps. What the card itself found of them stands in the table: read before the new rows come, put back after.
+      const { stays } = scene, rows = () => { Q.writeBuffer(this.tables, 0, scene.tables as Float32Array<ArrayBuffer>); };
+      this.hii.setScene(scene.hii, this.tables, () => { this.shells.setScene(shells, this.tables, rows, stays); }, stays);
       this.sum.reset(); this.sumRegions = this.hii.sumRegions();
-      this.shells.setScene(shells);
-      this.pn.setScene(pn, PN_ROW);
+      this.pn.setScene(pn, PN_ROW, stays);
       Q.writeBuffer(this.systems, 0, scene.tree.systemBuffer() as Float32Array<ArrayBuffer>);
       Q.writeBuffer(this.stats, 0, new Uint32Array(VT_STATS_BYTES / 4));
       this.writeOrigin(scene);
@@ -221,9 +237,8 @@ export class VtHost {
     });
   }
 
-  private destroyScene(sc: VtScene) {
-    sc.pool.destroy(); sc.fill.destroy(); sc.gas.destroy(); sc.fillData.destroy(); sc.light.destroy();
-  }
+  /** One that was built and never shown. What a shown one borrowed is the store's. */
+  private destroyScene(sc: VtBuilt) { sc.gas.destroy(); sc.light.destroy(); }
 
   /**
    * What the picture's bands see of each galaxy (its band rows), and the frame rows: the bounds over all of them.
@@ -293,8 +308,8 @@ export class VtHost {
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     if (dust.length) {
-      sc.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: sc.fillData, gasMaps: sc.gas.maps,
-        gasBounds: sc.gas.bounds, wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes }, by);
+      this.store.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: this.store.fillData, gasMaps: this.store.gas!.maps,
+        gasBounds: this.store.gas!.bounds, wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes }, by);
     }
     (globalThis as { __vtReady?: boolean }).__vtReady = this.settled;
     (globalThis as { __vtLight?: unknown }).__vtLight = this.starlightStats;
@@ -398,7 +413,7 @@ export class VtHost {
     if (held) return held;
     const bg = vtBindGroup(this.device, { layout: this.layout, systems: fill ? this.systems : this.viewSystems, nodes: this.nodes, prims: this.prims, tables: this.tables, comp: this.comp, frame: this.frame,
       stats: this.stats, neb: this.neb, nebFrame: this.nebFrame, dustIr: this.dustIr, sampler: this.sampler, gasSampler: this.gasSampler, lut: this.lut, library,
-      c1: sc?.pool.c1 ?? this.flatAtlas, gas: sc?.gas.maps ?? this.flatMaps, hii: this.hii.atlas, tiles: this.tiles.texture, shell: this.shells.atlas ?? this.flatMaps });
+      c1: sc ? this.store.pool.c1 : this.flatAtlas, gas: this.store.gas?.maps ?? this.flatMaps, hii: this.hii.atlas, tiles: this.tiles.texture, shell: this.shells.atlas ?? this.flatMaps });
     if (sc) sc[fill ? 'fillBg' : 'bg'] = bg;
     return bg;
   }
@@ -450,12 +465,12 @@ export class VtHost {
   }
 
   /** Pool use (slots) and residency for telemetry. */
-  poolStats() { return this.scene ? { sum: this.sum.bricks(), ...this.scene.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats, starlight: this.starlightStats } : null; }
+  poolStats() { return this.scene ? { sum: this.sum.bricks(), ...this.store.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats, starlight: this.starlightStats } : null; }
 
   destroy() {
-    this.building = ''; this.input = null;
-    if (this.scene) this.destroyScene(this.scene);
-    this.hii.destroy(); this.sum.destroy(); this.shells.destroy(); this.pn.destroy(); this.tiles.destroy();
+    this.building = ''; this.input = null; this.turn = {};
+    this.scene?.light.destroy();
+    this.store.destroy(); this.hii.destroy(); this.sum.destroy(); this.shells.destroy(); this.pn.destroy(); this.tiles.destroy();
     for (const b of [this.coloursAll, this.systems, this.viewSystems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll]) b.destroy();
   }
 }

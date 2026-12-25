@@ -3,18 +3,17 @@ import type { Frame } from '../../core/frames';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import type { CarriedField } from './carried';
 import type { CarriedBricks } from './carried-gpu';
-import type { VtFill } from './fill';
 import type { VtIsm } from './fill-tables';
 import type { VtGasMaps } from './gas';
 import type { HiiScene } from './hii-gpu';
 import type { VtPlace } from './placement';
 import type { pnGalaxy } from './pn-gpu';
-import type { VtPool, VtPoolBudget } from './pool';
+import type { VtPoolBudget } from './pool';
 import type { VtPrimSource } from './prims';
 import type { shellScene } from './remnant-gpu';
 import type { V3, VtContent, VtResidency } from './residency';
 import type { StarlightScene } from './starlight';
-import type { VtTree } from './tree';
+import type { VtSystemDesc, VtTree } from './tree';
 
 /**
  * Content levels. The sampler reads the gas maps directly (ruling 2), so the
@@ -64,17 +63,30 @@ export function vtSceneVolume(vol: Float32Array, dust: number): Float32Array {
   return out;
 }
 
+/** A galaxy for the tree: its box, and what is hung on its nodes once it is there. */
+export interface VtRooted { desc: VtSystemDesc; hang?: (tree: VtTree, system: number) => void }
+/** What the build makes: all of a scene but what it borrows. */
+export type VtBuilt = Omit<VtScene, 'tree' | 'res'>;
+
 /** A scene in the tree: its galaxies, with all that the march and the fills read of them. */
 export interface VtScene {
   key: string; hii: HiiScene;
   ctxs: GalaxyStructureContext[];
-  tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
+  /** What each galaxy's bricks, gas and maps are made from, in a word ('': never the same as another). */
+  keys: readonly string[];
+  /** The scene that was shown while this one was made, and for each galaxy its number there if it is in both: it keeps what it has on the card. */
+  from: VtBuilt | null; stays: readonly (number | undefined)[];
+  /** Its galaxies as they come into the store's tree. */
+  systems: readonly VtRooted[];
+  /** Borrowed from the store, from the moment it is shown. */
+  tree: VtTree; res: VtResidency; gas: VtGasMaps;
   content: VtContent[]; prims: VtPrimSource[][];
   /** The prims that do not depend on the view; planetary nebulae join them (pn-gpu.ts). */
   fixed: VtPrimSource[][];
   /** The catalogue the cluster prims index. */
   records?: Float32Array;
-  fillData: GPUBuffer; kpcPerUnit: number; light: StarlightScene;
+  /** Its rows of the store's fill data. */
+  fillData: Float32Array; kpcPerUnit: number; light: StarlightScene;
   /** Gas mass of each galaxy, relative (its share of the dust where galaxies overlap). */
   gasMass: number[];
   bandsKey: string; tableKey: string; primsAt: number; maxLevel: number;

@@ -35,7 +35,8 @@ function whole(slices: readonly Slice[]) {
   }
   expect([...tiles, ...cells.flatMap(c => [...c])].every(n => n === 1)).toBe(true);
 }
-afterEach(() => { vi.restoreAllMocks(); });
+// They calculate for long without a pause, and the runner waits 60 s for an answer from this thread: let it answer between them.
+afterEach(async () => { vi.restoreAllMocks(); await new Promise<void>(done => { setTimeout(done, 20); }); });
 
 it('keeps slices short on a slow chip and fills the whole table once', async () => {
   // 0.6 ms for the smallest gather, 1.2 ms for a tile of the bake.
@@ -85,4 +86,16 @@ it('does not take a wait for other work for slow work', () => {
   pace.took(133, 100);
   expect(pace.next(1e9)).toBeLessThanOrEqual(66);
   expect(pace.next(10)).toBe(10);
+});
+
+it('reads each galaxy\'s gas from the layer it is told, not from the one of its number', async () => {
+  const gpu = madeUpGpu(), dev = gpu.device, sent: Uint32Array[] = [], write = dev.queue.writeBuffer.bind(dev.queue);
+  dev.queue.writeBuffer = ((b: GPUBuffer, at: number, d: Float32Array<ArrayBuffer>) => { if (d.length === 248) sent.push(new Uint32Array(d.slice().buffer)); write(b, at, d); }) as typeof dev.queue.writeBuffer;
+  // Layer 0 belongs to nobody of this scene and says something else.
+  const layer = (clouds: number) => { const params = new Float32Array(4 * GAS_PARAM_VEC4); params[4 * (GAS_PARAM_VEC4 - 1)] = clouds; return { params, clouds: new Float32Array(16 * Math.max(clouds, 1)) }; };
+  const gas = { params: dev.createBuffer({ size: 48 * GAS_PARAM_VEC4, usage: 0 }), maps: dev.createTexture({ size: [1, 1, 6], format: 'rgba16float', usage: 0 }), layers: [layer(7), undefined, layer(CLOUDS)] } as unknown as VtGasMaps;
+  const light = new Starlight(dev, {} as GPUBindGroupLayout);
+  expect(await light.fill([{ ctx: g.structureCtx, place: VT_IDENTITY }], undefined, gas, budget, [], () => false, false, [2])).not.toBeNull();
+  expect(sent).toHaveLength(1); expect([sent[0]![240], sent[0]![244]]).toEqual([1, 2]);
+  const bake = gpu.slices.filter(s => s.entry !== 'gather'); expect(bake.length).toBeGreaterThan(0); expect(new Set(bake.map(s => s.job![3]))).toEqual(new Set([CLOUDS]));
 });

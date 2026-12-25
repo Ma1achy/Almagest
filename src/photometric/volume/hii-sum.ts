@@ -114,6 +114,13 @@ export class VtSum {
     this.now = new Map(); this.next = null; this.set = []; this.coming = []; this.queue = []; this.below = new Set(); this.planned = ''; this.fade = 0; this.made = 0;
   }
 
+  /** Another scene comes into the same tree: the nodes that stay in it name no sum any more. */
+  release(tree: VtTree): void {
+    for (const m of [this.now, this.next]) for (const n of m?.keys() ?? []) { tree.setWord(n, VtNodeWord.sum, 0); tree.setWord(n, VtNodeWord.sumNext, 0); }
+    for (const n of this.below) tree.setWord(n, VtNodeWord.sumBelow, 0);
+    this.reset();
+  }
+
   /** Let go of one galaxy, before the tree takes it out: its bricks are free again, and those of the others stay as they are, also in the middle of a hand-over. */
   leave(tree: VtTree, system: number): void {
     const gone = new Set<Brick>();
