@@ -724,8 +724,7 @@ export class Digicam {
         up: ['', this.beyond(p.row, -1) !== null || this.levels() ? () => this.move(-1) : null], down: [p.id === 'when' || p.beside ? 'Choose' : 'Next', this.beyond(p.row, 1) !== null ? () => this.move(1) : null],
         left: side(-1), right: side(1),
         ...(p.beside && this.tabs().length ? { left: ['', this.tabs()[p.tab - 1] ? () => this.tab(-1) : null], right: ['', this.tabs()[p.tab + 1] ? () => this.tab(1) : null] } as Partial<Record<Dir, Duty>> : {}),
-        // Before: the galaxy as it was, at a press. The engine cannot hold two of them yet, so it is said and does nothing.
-        set: (p.id === 'edit' || p.id === 'body') && r?.type && r.share !== undefined && !this.typing ? ['Before', null] : [r?.run ? p.beside ? 'Done' : r.does ?? 'Do' : r?.type ? this.typing ? 'Set' : 'Type' : '', r && (r.run || r.type) ? () => this.typing ? this.enter() : this.runRow(r) : null],
+        set: [r?.run ? p.beside ? 'Done' : r.does ?? 'Do' : r?.type ? this.typing ? 'Set' : 'Type' : '', r && (r.run || r.type) ? () => this.typing ? this.enter() : this.runRow(r) : null],
       };
     }
     if (!e) return all;

@@ -39,9 +39,17 @@ it('puts the light of the stars back with the last change, to the last digit', (
   const r = begun('barred'), light = r.session.params.intrinsicLum1e6LsunR; row(r, 'gasFraction').type!('0.45'); r.m.touch(); row(r, 'bulge').type!('0.4'); r.m.touch(); expect(r.engine.changes().map(x => x.control.id).sort()).toEqual(['bulge', 'gasFraction']);
   r.m.tab(0, 1); r.m.runRow(r.m.rows().find(x => x.id === 'undo-all')!); expect(r.session.params.intrinsicLum1e6LsunR).toBe(light); expect(r.engine.changes()).toEqual([]);
 });
-it('types a number over the lit value, and says Before without doing it', () => {
-  const r = begun('barred'); r.m.choose(3); expect(r.m.duty().set).toEqual(['Before', null]); r.draw(); expect(r.draw().zones.some(z => z.id === 'line-set')).toBe(false);
-  expect(r.m.digit('0')).toBe(true); r.m.digit('.'); r.m.digit('5'); expect(r.m.typing!.text).toBe('0.5'); expect(r.m.duty().set[0]).toBe('Set'); r.m.enter(); expect(r.session.params.bar).toBe(.5); shot(r, 'typed');
+it('opens a number for typing by a finger, by the pad and by the keyboard, in Edit and on a page of a world', () => {
+  for (const scene of ['barred', 'system:1719']) {
+    const r = begun(scene), i = r.m.rows().findIndex(x => x.type && !x.run), id = r.m.rows()[i]!.id, zone = (z: string) => r.draw().zones.find(x => x.id === z)!, open = () => { expect(r.m.typing?.id, scene).toBe(id); expect(zone('type-' + id).field, scene).toBeDefined(); r.m.typing = null; };
+    // A finger: the line, and the same line again; or Type on the bottom line.
+    r.m.hands.use('touch'); r.m.page!.row = i + 1; zone('row-' + id).act(); expect(r.m.typing).toBeNull(); zone('row-' + id).act(); open(); expect(zone('line-set').label).toBe('Type'); zone('line-set').act(); open();
+    // The middle of the pad, drawn or real; and the keyboard, by Enter or by the number itself.
+    zone('pad-set').act(); open(); r.hold('pad:0'); open(); r.hold('Enter'); open(); r.m.digit('4'); expect(r.m.typing!.text).toBe('4'); open();
+  }
+});
+it('types a number over the lit value with its digits, and Enter sets it', () => {
+  const r = begun('barred'); r.m.choose(1); r.m.digit('4'); r.m.digit('5'); expect(r.m.typing!.text).toBe('45'); expect(r.m.duty().set[0]).toBe('Set'); r.m.esc(); expect(r.m.typing).toBeNull(); r.m.press('set'); r.m.typed('0.45'); r.m.enter(); expect(r.m.typing).toBeNull(); expect(row(r, 'gasFraction').text).toBe('45 %');
 });
 it('lets seas freeze and boil with the distance of a sea world', () => {
   const r = begun('barred'); let id = ''; for (let n = 1; n < 400 && !id; n++) { r.engine.loadScene('system:' + n); id = r.engine.record!.bodies.find(b => b.make === 'sea' && b.kind === 'planet' && b.air > 3e4 && b.warmth > 275 && b.warmth < 300)?.id ?? ''; } expect(id).not.toBe('');

@@ -162,7 +162,6 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     // What was dropped has its Go beside it, and on the way there is only the moment one goes to.
     if (!(alone && (m.photos!.dropped || m.photos!.going))) for (const dir of ['left', 'right', 'up', 'down', 'set'] as Dir[]) {
       const [text, deed] = duty[dir];
-      if (text && !deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, FAINT); d.text(text, x + 8, y, FAINT); } });
       if (text && deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, m.lit === dir ? GREEN : WHITE); d.text(text, x + 8, y, m.lit === dir ? GREEN : WHITE); }, zone: { id: 'line-' + dir, label: text, act: () => m.press(dir) } });
     }
     if (m.listen?.clash || m.typing || m.page && (!['find', 'strip', 'when', 'edit', 'body'].includes(m.page.id) || m.hand === 'touch') || m.photos?.dropped && m.hand === 'touch' || (m.measure || m.looking) && m.hand === 'touch') bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
