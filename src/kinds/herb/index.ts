@@ -10,7 +10,8 @@ import { inFrame, standing } from '../../engine/stand';
 import floraWgsl from '../../flora/flora.wgsl?raw';
 import { FAR, FORMS } from '../../flora/herbs/slots';
 import { APART, RIVER, SALT, WANTS } from '../../flora/herbs/wants';
-import { noise, sat, smooth } from '../../flora/kit';
+import { noise, smooth } from '../../flora/kit';
+import { wetness } from '../../flora/wet';
 import { library } from './library';
 import { PLANT, type PlantId } from './plants';
 import herbWgsl from './herb.wgsl?raw';
@@ -46,8 +47,6 @@ export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks
   return { n, place, data: { plant, seenM, fromM, reachM: Math.max(...pieces.map(f => reach * f.size + Math.hypot(...f.at))) }, pieces, groups };
 }
 
-/** 0 dry to 1 standing water: from the year's rain, and nearer water from how little the ground lies above it, `overM`. */
-export const wetness = (kelvin: number, rainMm: number, overM: number): number => { const C = kelvin - 273.15, w = C > -9 ? sat(rainMm * 365 / (C + 10) / 60) : 0; return overM < 0 ? 1 : w + (1 - w) * Math.exp(-overM / 0.6); };
 /** How well a place suits a plant, 0 to 1. */
 export const fits = (id: string, C: number, wet: number, light: number): number => { const W = WANTS[id]!; return bell((wet - W.wet[0]) / W.wet[1]) * bell((light - W.light[0]) / W.light[1]) * bell((C - W.T[0]) / W.T[1]); };
 const NAMES = Object.keys(WANTS).filter(id => id in PLANT && !APART.has(id)).sort() as PlantId[];

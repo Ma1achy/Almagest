@@ -6,7 +6,8 @@ import { cellsRound, placeContext, settingsOf } from '../../../src/engine/place'
 import { PLANTS } from '../../../src/flora/herbs/plants';
 import { slotsOf } from '../../../src/flora/herbs/slots';
 import { RIVER, WANTS } from '../../../src/flora/herbs/wants';
-import { herb, wetness, type Bed, type Herb } from '../../../src/kinds/herb/index';
+import { wetness } from '../../../src/flora/wet';
+import { herb, type Bed, type Herb } from '../../../src/kinds/herb/index';
 import { PLANT, type PlantId } from '../../../src/kinds/herb/plants';
 import type { AnyKind, Item } from '../../../src/engine/kind';
 

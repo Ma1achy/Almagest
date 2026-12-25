@@ -1,5 +1,6 @@
 /** Substances of small plants, from the shares of light that their makers give a leaf or petal in red, green and blue (paints.json, made by tools/flora/paints.ts). Typed there as likely values, not measured. */
 import paints from './paints.json';
+import type { Pigment } from './pigment';
 import type { Substance } from './types';
 
 type Three = readonly number[];
@@ -14,8 +15,17 @@ export function slabOf(refl: Three, tran: Three): { S: number; K: number[] } {
   return { S, K: refl.map(r => { let lo = 0, hi = 1e4; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (back(S, m) > r) lo = m; else hi = m; } return lo; }) };
 }
 const SOURCE = 'living-ground/plants.ts and herbs.ts (cloud/living-places adea8756b): typed in as a likely value, not measured.';
-export const growing = (leafM: number): Substance[] => (paints.substances as { id: string; refl: number[]; tran?: number[] }[]).map(({ id, refl, tran }) => {
-  if (!tran) return { id, um: [0.38, 0.46, 0.55, 0.61, 1.3, 1.94, 2.2, 8], sent: [...over(refl), 0.4 * refl[0]!, 0.6 * refl[0]!, 0.05], index: 1.45, inertia: 500, source: SOURCE, measured: false };
+const opaque = (id: string, refl: Three): Substance => ({ id, um: [0.38, 0.46, 0.55, 0.61, 1.3, 1.94, 2.2, 8], sent: [...over(refl), 0.4 * refl[0]!, 0.6 * refl[0]!, 0.05], index: 1.45, inertia: 500, source: SOURCE, measured: false });
+const one = (id: string, refl: Three, tran: Three | undefined, leafM: number): Substance => {
+  if (!tran) return opaque(id, refl);
   const { S, K } = slabOf(refl, tran), all = [...over(K), ...WET.map(w => K[0]! + w)];
   return { id, um: UM, sent: all.map(k => { const a = 1 + k / S; return a - Math.sqrt(a * a - 1); }), lossPerM: all.map(k => k / leafM), scatterPerM: S / leafM, index: 1.42, inertia: 600, source: SOURCE, measured: false };
+};
+interface TreePaint { id: string; pigment: Pigment; felt?: number; top: number[]; low: number[]; odd: number[]; twig: number[]; tip?: { refl: number[]; tran?: number[] } }
+/** `tree <name> leaf`, `top`, `low`, `odd` (its bark), `twig` and, where its shoots bear something, `tip`. `leaf`: a leaf by its pigments. */
+export const treeMatter = (leafM: number, leaf: (p: Pigment) => Pick<Substance, 'um' | 'sent' | 'lossPerM' | 'scatterPerM'>): Substance[] => (paints.trees as unknown as TreePaint[]).flatMap(t => {
+  // Felt: pale hairs over the leaf, which send light back before it goes in.
+  const l = leaf(t.pigment), sent = l.sent.map(x => x + (t.felt ?? 0) * (0.31 - x));
+  return [{ ...l, sent, id: `tree ${t.id} leaf`, index: 1.42, inertia: 600, source: SOURCE, measured: false }, ...(['top', 'low', 'odd', 'twig'] as const).map(k => opaque(`tree ${t.id} ${k}`, t[k])), ...t.tip ? [one(`tree ${t.id} tip`, t.tip.refl, t.tip.tran, leafM)] : []];
 });
+export const growing = (leafM: number): Substance[] => (paints.substances as { id: string; refl: number[]; tran?: number[] }[]).map(x => one(x.id, x.refl, x.tran, leafM));

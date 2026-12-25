@@ -23,7 +23,7 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
   }
   let g = flora_bunch(it.made, tree_piece_read(piece).number, v);
   // Twigs of a shoot are wood, its blades leaf: their corners never mix in one triangle.
-  return Vertex(size * g.p, g.n, g.four.zw, select(1u, 2u, g.four.x > 0.5), g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
+  return Vertex(size * g.p, g.n, g.four.zw, select(select(1u, 3u, g.four.x > 0.1), 2u, g.four.x > 0.5), g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
 }
 
 fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
@@ -36,6 +36,12 @@ fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {
     // Veins are paler; each leaf has its own tone; deep in the crown the others hide the sky.
     let rib = select(0.0, 1.0 - smoothstep(0.0, 0.08, abs(h.uv.x - 0.5)), it.level > 3u);
     m.shade *= (0.8 + 0.4 * h.own) * (1.0 + 0.3 * rib * clamp(1.0 - fp / 0.004, 0.0, 1.0));
+    m.open *= 0.25 + 0.75 * h.edge;
+    return m;
+  }
+  if (h.part == 3u) {
+    var m = mat_at(tree.tip, p, n, fp, Cause(0.0, h.own, up, 0.2));
+    m.shade *= 0.8 + 0.4 * h.own;
     m.open *= 0.25 + 0.75 * h.edge;
     return m;
   }

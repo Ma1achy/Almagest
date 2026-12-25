@@ -7,7 +7,7 @@
 import { SUBSTANCES as LAND, reflectance } from '../../photometric/body/land/spectra';
 import { absorb, type Pigment } from './pigment';
 import { hairSubstance } from './hair';
-import { growing } from './growing';
+import { growing, treeMatter } from './growing';
 import type { Substance } from './types';
 
 const UM = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2, 5];
@@ -128,6 +128,7 @@ export const SUBSTANCES: readonly Substance[] = [
   { id: 'antler', um: [0.46, 0.55, 0.64, 1.2, 1.9, 8], sent: [0.058, 0.105, 0.17, 0.4, 0.15, 0.05], index: 1.55, inertia: 900, source: BEASTS, measured: false },
   // Leaves and petals of small plants.
   ...growing(LEAF_M),
+  ...treeMatter(LEAF_M, leaf),
 ];
 
 const rows = new Map(SUBSTANCES.map((s, i) => [s.id, i]));
