@@ -14,6 +14,8 @@ export interface FieldTypes {
   'land.matter': { material: MaterialRow; wet: number; broken: number };
   /** m over the zero of the body; null: no water here. */
   'water.level': number | null;
+  /** m of water over the ground here; 0: none. `land.height` over fresh water is the water's own surface, over the sea its floor. */
+  'water.depth': number;
   /** m/s, on the ground's axes. */
   'water.flow': V3;
   /** Twelve months, the first at the northern spring. */

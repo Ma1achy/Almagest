@@ -15,6 +15,9 @@ import { HEAD, headCode } from './head';
 import itemLightWgsl from './item-light.wgsl?raw';
 import joinWgsl from './join.wgsl?raw';
 import lightWgsl from './light.wgsl?raw';
+import mirrorWgsl from './mirror.wgsl?raw';
+import { rayRowCode } from './rays';
+import raysWgsl from './rays.wgsl?raw';
 import { DEPTH, FORM, SAMPLES, WHAT } from './planes';
 import noPointsWgsl from './no-points.wgsl?raw';
 import { LIGHTS, pointCode } from './points';
@@ -37,6 +40,8 @@ export const joinCode = (points = false): string => `${packedLightWgsl}\n${bodyL
 /** Things so far that they are points of light (points.ts): lit, and drawn. */
 export const pointsCode = (): string => `${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindWgsl}\n${headCode()}\n${matterCode()}\n${pointCode()}\n${itemLightWgsl}\n${pointsWgsl}`;
 export const spotsCode = (): string => `${headCode()}\n${pointCode()}\n${drawWgsl}`;
+/** What still water mirrors, after the join. */
+export const mirrorCode = (): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindWgsl}\n${headCode()}\n${matterCode()}\n${itemLightWgsl}\n${rayRowCode()}\n${raysWgsl}\n${mirrorWgsl}`;
 export const groundCode = (): string => groundWgsl;
 
 const V = 1, F = 2, C = 4;   // GPUShaderStage, which tests do not have
@@ -60,6 +65,9 @@ export const LAYOUTS = {
   spots: [uniform(0, V | F), storage(1, V), texture(2, F, 'unfilterable-float'), texture(3, F, 'unfilterable-float'), texture(4, F, 'uint', true), texture(5, F, 'depth', true)],
   /** The join's other group: the suns, and the sun view. */
   suns: [...[1, 2, 3, 4].map(b => storage(b, C)), ...sun(0, 5, 6)],
+  /** The mirror's two groups: what lights a thing, with the list of rays; and the picture. */
+  mirrorLit: [uniform(0, C), ...[1, 2, 3, 4, 5, 6, 15].map(b => storage(b, C)), ...sun(13, 14, 16)],
+  mirror: [uniform(0, C), texture(1, C, 'uint'), texture(2, C, 'unfilterable-float'), texture(3, C, 'uint'), store(4, 'r32uint'), texture(5, C, 'unfilterable-float')],
   shade: [uniform(0, V), storage(1, V)],
   square: [uniform(0, V)],
   drawn: [{ binding: 0, visibility: V, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 16 } } satisfies Entry],
@@ -95,6 +103,12 @@ export class Pipes {
     if (!this.far) { this.far = 'made'; this.wait('the points of light', this.makePoints().then(p => { this.far = p; })); }
     return this.far === 'made' ? null : this.far;
   }
+  /** The mirror's shader; null while it is being made or when it was refused. */
+  get mirror(): GPUComputePipeline | null {
+    if (!this.still) { this.still = 'made'; const d = this.device, label = 'water mirror'; this.wait('the mirror in water', computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.mirrorLit, this.layout.mirror] }), compute: { module: d.createShaderModule({ label, code: mirrorCode() }) } }).then(p => { this.still = p; })); }
+    return this.still === 'made' ? null : this.still;
+  }
+  private still: GPUComputePipeline | 'made' | null = null;
   private ask(): void { if (!this.asked) { this.asked = true; this.wait('the things of every kind', this.makeShared().then(p => { this.shared = p; })); } }
   get idle(): boolean { return this.busy === 0; }
 

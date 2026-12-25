@@ -13,7 +13,7 @@ import type { AnyKind, Item } from '../../../src/engine/kind';
 
 const R = 6e6;
 /** A bank along y = 0: water on one side, ground that rises one in ten on the other. */
-const across = (d: readonly number[]) => Math.atan2(d[1]!, d[0]!) * R, bank = { height: (d: readonly number[]) => 90 + 0.1 * across(d), broken: () => 0, water: (d: readonly number[]) => across(d) < 0 ? 90 : null };
+const across = (d: readonly number[]) => Math.atan2(d[1]!, d[0]!) * R, bank = { height: (d: readonly number[]) => 90 + Math.max(0, 0.1 * across(d)), broken: () => 0, water: (d: readonly number[]) => across(d) < 0 ? 90 : null, depth: (d: readonly number[]) => Math.max(0, -0.1 * across(d)) };
 const climate = { id: 'mild', under: ['body'], fields: { owns: [{ id: 'mild', field: 'climate', value: () => Array.from({ length: 12 }, () => ({ kelvin: 283, rainMm: 2.2, wind: [0, 0, 0] })) }] } } as unknown as AnyKind;
 function grown(settings: Record<string, unknown>): Item<Bed, Herb>[] {
   const g = { body: 'a', frame: 'ground', radiusM: R, gravity: 9.8, seed: 3, eyeM: [R + 91.6, 0, 0] as [number, number, number] }, f = fieldsWith([climate, herb], bank as never), s = settingsOf(herb, settings);

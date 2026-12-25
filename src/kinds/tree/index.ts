@@ -108,6 +108,7 @@ export const tree = kind({
     },
   },
   reachM: item => item.data.reachM,
+  mean: t => ({ halfM: [0.85 * t.size * t.crown[0], 0.85 * t.size * t.crown[0], 0.5 * t.size * (t.crown[2] - t.crown[1])], at: [0, 0, 0.5 * t.size * (t.crown[1] + t.crown[2])], material: matterOf(t.form.species).leaf, filled: 0.8 }),
   levels: OFF.map((lengthM, l) => ({
     error: () => ({ lengthM, light: 0.01 }), bytes: () => l ? 2e6 : 0, ...l < 4 && { whole: true as const },
     ...l ? { needs: { job: `wood${l}` } } : { corners: 24 },
