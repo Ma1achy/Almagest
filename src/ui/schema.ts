@@ -4,7 +4,7 @@ import { incidentStop } from '../photometric/imax-meter';
 import { cineSeconds, lensChoices } from '../../data/devices/imax';
 import { presentationSettings } from '../graph/press';
 import { stageFor } from '../graph/observe';
-import { USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
+import { USE_GALAXY_POTENTIAL, gasAndBirths } from '../photometric/physics/galaxy-model';
 import { idealCamera } from '../photometric/observe/detector';
 import { renderGrid } from '../photometric/scene/units';
 import { type FilmId, reciprocityWarning, filmStop, filmDevice, trackedSeconds } from '../photometric/film/device';
@@ -49,6 +49,8 @@ interface Settings {
   tier?: 'basic' | 'advanced';
   kind?: 'physical' | 'artistic' | 'diagnostic';
   read?: () => Value;
+  /** False while the scene does not set it itself: its value then follows from others, and is no change of its own. */
+  given?: () => boolean;
   write?: (value: Value) => void;
   // Only for values that live outside the v4 scene objects.
   restore?: (value: Value) => void;
@@ -134,6 +136,10 @@ export function createSchema(session: RendererSession, actions: {
     session.markModelDirty();
   }});
 
+  section = 'Stars & populations';
+  p('intrinsicLum1e6LsunR', 'Starlight', {...advanced, range: [30, 300000, 1], logarithmic: true, unit: 'million suns', visibleWhen: () => params.intrinsicLum1e6LsunR > 0});
+  section = 'Dust & gas';
+  p('gasFraction', 'Gas', {...advanced, range: [0, .9, .01], read: () => params.gasFraction ?? gasAndBirths(params).gas, given: () => params.gasFraction !== undefined, visibleWhen: () => params.intrinsicLum1e6LsunR > 0});
   section = 'Structure';
   p('bulge', 'Bulge fraction', {range: [0, 1, .01]});
   p('arms', 'Spiral arms', {range: [0, 24, 1]});
