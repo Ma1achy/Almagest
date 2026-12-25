@@ -16,3 +16,10 @@ export const isAccepted = (p: { generator?: Generator }) => p.generator !== 'mea
  */
 export const SCATTERED = .15;
 export const scatteredLight = (p: { generator?: Generator; scatteredLight?: number }) => p.scatteredLight ?? (isAccepted(p) ? SCATTERED : 1);
+
+/**
+ * How far the single clouds near the Sun are drawn as dark branching threads (parameter cloudThreads). The accepted pictures read a cloud's
+ * structure once, where the ray passes nearest: a cut through dense sheets, which shows as threads. Since then three places stand for the
+ * whole way through, which is nearer to the column a cloud has, and soft. The accepted look mixes the two: threads on a dark body. A look.
+ */
+export const cloudThreads = (p: { generator?: Generator; cloudThreads?: number }) => p.cloudThreads ?? (isAccepted(p) ? .6 : 0);
