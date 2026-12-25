@@ -27,14 +27,14 @@ export const CLUSTER_MIN = 100, CLUSTER_MAX = 1e5;
 /** Ionising light (photons/s at birth) below which a cluster stays in the smooth layer: about one O7 star. */
 export const HII_MIN_Q = 1e49;
 /** A complex keeps forming clusters over about this long, Myr [A]: a sound-speed crossing is longer, cloud life 14. */
-const SPREAD_MYR = 3;
+export const SPREAD_MYR = 3;
 /** Scatter of clusters in a complex, pc [D from the 60 pc mean radius: 3D Gaussian of that rms radius]. */
-const COMPLEX_SIGMA = 60 / Math.sqrt(3);
+export const COMPLEX_SIGMA = 60 / Math.sqrt(3);
 /**
  * Peak density of the birth cloud, cm^-3: log-normal about 550, sigma 0.85, so 95% lie in 100-3000, the
  * range that brackets the measured n_e D = 630 cm^-3 pc of Galactic regions (Hunt & Hirashita 2009 [R]).
  */
-const BIRTH_N = 550, BIRTH_SIGMA = 0.85;
+export const BIRTH_N = 550, BIRTH_SIGMA = 0.85;
 /**
  * Share of the dense gas round a cluster that became its stars: 0.15, from the masses and radii of clumps beside those of
  * clusters (Urquhart+2014, section 5.2 [M]; the clump's is its gas).
@@ -49,7 +49,7 @@ export const CLOUD_EFFICIENCY = 0.05;
 /** A giant cloud ends this many of its sigmas out. */
 const CLOUD_SIGMAS = 3;
 /** Its hydrogen, H per cm^3 x pc^3: the integral of birthGas's shape is 14.6 sigma^3. */
-const giantGas = (sigma: number) => 14.6 * CLOUD_N * sigma ** 3;
+export const giantGas = (sigma: number) => 14.6 * CLOUD_N * sigma ** 3;
 /** The cluster sits this many cloud sigmas off its centre, on the thin side [A]: regions are bowls, not balls. */
 const OFFSET = 1;
 
@@ -87,7 +87,7 @@ export interface HiiCluster extends Cluster {
   around?: number;
 }
 
-const normal = (seed: number, i: number, lane: number) =>
+export const normal = (seed: number, i: number, lane: number) =>
   Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, i, lane)))) * Math.cos(2 * Math.PI * random(seed, i, lane + 1));
 
 /** k-th most massive cluster (k from 0) of a complex of mass M: exact inverse of the M^-2 law, so the list is a stable prefix. */
@@ -413,7 +413,7 @@ function knowNeighbours(clusters: readonly HiiCluster[], pcs: number, moves: Rea
   for (const c of clusters) { const far = frontReach(c); c.gathers = nearest(all.filter(g => apart(g.at, c.centre) * pcs < g.reach + g.pad! + far), c.centre, pcs); }
 }
 /** With the ionising light the star formation rate implies: the unresolved regions take what is owed or too much. */
-function balanced(h: HiiPopulation, total: number, leaked = h.diffuseQ - h.smoothLeaked): HiiPopulation {
+export function balanced(h: HiiPopulation, total: number, leaked = h.diffuseQ - h.smoothLeaked): HiiPopulation {
   let { q, smoothQ, smoothUsed, smoothLeaked } = h;
   const owed = total - q;
   if (owed > 0) { smoothQ += owed; smoothUsed += owed * undrawnShares.used; smoothLeaked += owed * undrawnShares.leaked; q += owed; }

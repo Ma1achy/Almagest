@@ -1,9 +1,12 @@
-/** As in f69cebb74, for the accepted look (generator/index.ts). */
+/** As in the 23 December showcase, for the accepted look (generator/index.ts). */
 import { VolumeKind } from '../../types';
 import { galaxyScale } from '../../scene/units';
 import * as clouds from './clouds';
 import type { AnalyticDiscGas } from '../../physics/gas/gas-field';
+import { sceneDust } from '../../physics/gas/birthplace';
+import { birthplace } from './birthplace';
 import { oh12 } from '../../physics/gas/metallicity';
+import { CLOUD_LIFE, T_ASSEMBLE } from '../../physics/nebular/front';
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../core/streams';
 import { SplatArchetype, SplatComponent } from '../../types';
@@ -32,7 +35,8 @@ export function associationClock(seed: number, index: number, timeMyr: number) {
   const phase = clouds.random(seed, index, 10) * 72 + timeMyr;
   const generation = Math.floor(phase / 72);
   const ageMyr = phase - generation * 72;
-  const active = smoothstep01(0, 2, ageMyr) * (1 - smoothstep01(49, 72, ageMyr));
+  // Lights up while the stars assemble (T_ASSEMBLE); its birth cloud hides it after that, not this weight.
+  const active = smoothstep01(0, T_ASSEMBLE, ageMyr) * (1 - smoothstep01(49, 72, ageMyr));
   return { generation, ageMyr, weight: active / (1 + (ageMyr / 9) ** 1.25) };
 }
 
@@ -41,7 +45,7 @@ const C_ASSOCIATION = 0.5, C_YOUNG = 1.0, C_GLOBULAR = 1.5;
 
 let obScratchCap = 0;
 let obF32 = new Float32Array(0);
-const OB_STRIDE = 14;
+const OB_STRIDE = 17;
 
 function ensureObScratch(n: number): Float32Array {
   if (n > obScratchCap) {
@@ -65,10 +69,16 @@ export interface ObRootDonor {
   /** Macro record slot in this generation, for a local join only. */
   readonly macroIndex: number;
   readonly positionHr: readonly [number, number, number];
+  /** How far it has moved from its birth clump, scene units. */
+  readonly movedHr: readonly [number, number, number];
   /** SSP population age in log10(year) at this scene snapshot, before binary16 packing. */
   readonly logAgeYr: number;
   readonly logZSolar: number;
   readonly luminosity1e6LsunR: number;
+  /** Stars formed by this complex, Msun: its share of the galaxy's star formation over one 72 Myr cycle. */
+  readonly birthMsun: number;
+  /** Time since birth, Myr, without the SSP's 1 Myr offset. */
+  readonly ageMyr: number;
 }
 
 export interface ObRootDonorCapture {
@@ -340,7 +350,12 @@ export function emitStarClustersSubsystem(
     const pcPerUnit = 1000 * (p.kpcPerUnit ?? (ctx.gas ? ctx.units.kpcPerUnit : galaxyScale(p)));
     const scratch = ensureObScratch(budgets.nObMax);
     let wMaxSum = 0.0;
+    // Relative birth masses of all slots, dead or alive: their sum is what one cycle of star formation makes.
+    const births: number[] = [];
+    let birthSum = 0;
+    const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * sfStr * 72e6 : 0;
 
+    const dust = ctx.gas && typeof ctx.gas.sigma === 'function' ? sceneDust(ctx) : undefined;
     for (let i = 0; i < budgets.nObMax; i++) {
       const id = 40000 + i;
       const u0 = randF32(seed, STREAM_PHOTO_KNOTS, id, 0);
@@ -366,6 +381,7 @@ export function emitStarClustersSubsystem(
       let w = 1.0;
       let logZ = 0.0;
       let obTang = 2.0 * Math.PI * u1;
+      let moved = [0, 0, 0];
 
       const clock = associationClock(seed, i, p.stellarTimeMyr ?? 0);
       // Inverse CDF for dN/dM proportional to M^-2 over two decades.
@@ -379,15 +395,18 @@ export function emitStarClustersSubsystem(
         const r = radius * gas.kpcPerUnit;
         const column = Math.max(0, gas.sigma('H2', r, phi));
         const kin = evalSpiralKinematics(ctx, radius);
-        const downstream = phi + kin.driftPerUnitTime * (clock.ageMyr / 20);
-        // Small groups disperse early. Massive associations stay near
-        // their natal column longer. Keep the velocity draw per rank.
-        const release = smoothstep01(0, 3 + Math.sqrt(mass), clock.ageMyr);
-        const speed = .007 + .014 * clouds.random(seed, i, 15);
-        const dispersion = (.025 + release * (.065 + speed * clock.ageMyr)) / gas.kpcPerUnit;
-        x = radius * Math.cos(downstream) + g1 * dispersion;
-        y = radius * Math.sin(downstream) + g2 * dispersion;
-        z = evalYoungMidplaneZ(ctx, radius, downstream) + g3 * dispersion * .32;
+        // Born in a dense clump and carried round with it. The stars leave as
+        // the cloud is cleared (Corbelli+2017, M33), then drift
+        // downstream and apart at their own velocity.
+        const born = birthplace(ctx, gas, dust!, i, clock.generation, r, phi);
+        const free = clock.ageMyr * smoothstep01(3, CLOUD_LIFE, clock.ageMyr);
+        const turn = kin.driftPerUnitTime * (free / 20), ct = Math.cos(turn), st = Math.sin(turn);
+        const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
+        const downstream = phi + turn;
+        x = ct * born[0] - st * born[1] + g1 * dispersion;
+        y = st * born[0] + ct * born[1] + g2 * dispersion;
+        z = born[2] + g3 * dispersion * .32;
+        moved = [x - born[0], y - born[1], z - born[2]];
         // Suppress ordinary births in the dynamically hot spheroid.
         // Nuclear rings explicitly restore an inner star-forming population.
         const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
@@ -552,6 +571,9 @@ export function emitStarClustersSubsystem(
       const shear = smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen)));
       w *= 1 - .86 * shear * (1 - ctx.wEllip);
       const edge = smoothstep01(1.05, 2.35, radius);
+      const birth = w * mass * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
+      birthSum += birth;
+      births.push(birth);
       w *= mass * clock.weight * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
       // Sample both compact LEGUS clusters and expanding loose associations
       // in the existing pool. Radii are in pc, converted to Gaussian sigma.
@@ -579,6 +601,7 @@ export function emitStarClustersSubsystem(
         scratch[o + 11] = qOb[2];
         scratch[o + 12] = qOb[3];
         scratch[o + 13] = i % 5 === 0 ? C_YOUNG : C_ASSOCIATION;
+        scratch.set(moved, o + 14);
       }
     }
 
@@ -641,9 +664,12 @@ export function emitStarClustersSubsystem(
             generation: associationClock(seed, i, p.stellarTimeMyr ?? 0).generation },
           macroIndex,
           positionHr: [rx, ry, rz],
+          movedHr: [scratch[o + 14]!, scratch[o + 15]!, scratch[o + 16]!],
           logAgeYr: rAge,
           logZSolar: rLogZ,
           luminosity1e6LsunR: lum,
+          birthMsun: birthSum > 0 ? cycleMsun * births[i]! / birthSum : 0,
+          ageMyr: associationClock(seed, i, p.stellarTimeMyr ?? 0).ageMyr,
         });
       }
     }
