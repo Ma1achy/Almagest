@@ -1,4 +1,4 @@
-// What is to be looked at in the real engine: Date, Map, Search and Pictures. Each step does its deeds on `window.__interface.digicam`,
+// What is to be looked at in the real engine: Date, Map, Search, Pictures, Edit and Measure. Each step does its deeds on `window.__interface.digicam`,
 // waits until the picture has come to rest, and is then photographed whole, scene and interface together, at 1440 by 900.
 //   import { STEPS, perform } from './tools/interface/look.mjs'
 //   for (const s of STEPS) { await page.evaluate(([f, d]) => (0, eval)('(' + f + ')')(window.__interface.digicam, d), [perform.toString(), s.do]); await rest(page); await page.screenshot({ path: s.name + '.png' }); }
@@ -23,6 +23,12 @@ export const STEPS = [
   { name: '16-going', beside: 'A/P05-Pictures-h-Going', do: [['away'], ['trip'], ['view', 2], ['press', 'set'], ['press', 'set'], ['part', .4]], see: 'Taken on the way: do not wait for rest. The small picture stands where it was taken' },
   { name: '17-dropped', beside: 'A/P05-Pictures-k-Found', do: [['trip'], CLOSE, ['scene', 'spiral'], ['settled'], ['drop', 2]], see: 'The file itself, with name, place and date; still in the galaxy' },
   { name: '18-found', beside: '', do: [['press', 'set'], ['trip']], see: 'The same picture as 13' },
+  { name: '19-edit', beside: 'B/P30-Edit-galaxy-1-open', do: [CLOSE, ['scene', 'barred'], ['settled'], ['act', 'make'], ['press', 'set']], see: '' },
+  { name: '20-gas', beside: 'B/P30-Edit-galaxy-2-more-gas', do: [['value', ['gasFraction', '0.28']], ['settled']], see: 'More blue and pink in the arms; New stars under the values' },
+  { name: '21-sizes', beside: 'B/P70-Measure-galaxy-1-sizes', do: [['act', 'undo'], CLOSE, ['settled'], ['act', 'measure'], ['kind', 0]], see: 'The bar line lies along the bar and is as long; the other is as wide as the light' },
+  { name: '22-worlds', beside: 'B/P72-Measure-system', do: [['act', 'measure'], SYSTEM, ['trip'], ['act', 'map'], ['trip'], ['press', 'down'], ['trip'], ['press', 'right'], ['press', 'right'], ['press', 'set'], ['trip'], ['act', 'measure'], ['kind', 0]], see: 'The line is as long as the ball is wide' },
+  { name: '23-ground', beside: 'B/P71-Measure-ground-2-profile', do: [['act', 'measure'], ['scene', 'two-suns'], ['land', [20, 30, 1500]], ['trip'], ['settled'], ['act', 'measure'], ['kind', 3], ['point', [.35, .95]], ['point', [.7, .72]]], see: 'Both points on the ground; the heights are those of the hills between them' },
+  { name: '24-world', beside: 'B/P40-Edit-planet-distance-1-out', do: [['act', 'measure'], SYSTEM, ['trip'], ['act', 'make'], ['press', 'set'], ['press', 'right'], ['press', 'right'], ['press', 'right']], see: 'Warmth and Year follow; the light on the ball grows weaker' },
 ];
 /** Does the deeds of one step. It stands alone, so that it can be sent to the page as text. `pause` lets the frame loop go on; a test gives its own. */
 export async function perform(m, deeds, pause = ms => new Promise(done => setTimeout(done, ms))) {
@@ -44,6 +50,10 @@ export async function perform(m, deeds, pause = ms => new Promise(done => setTim
     else if (what === 'shoot') { const n = m.pictures.length; let failed; m.shoot().catch(q => { failed = q; }); await until(() => failed || m.pictures.length > n && !m.taking, 'the picture'); if (failed) throw failed; }
     else if (what === 'view') m.view(m.pictures[x], false);
     else if (what === 'drop') await m.photos.drop(m.pictures[x].file);
+    else if (what === 'value') { const r = m.rows().find(q => q.id === x[0]); if (!r?.type?.(x[1])) throw Error('No value ' + x[0]); m.touch(); }
+    else if (what === 'kind') m.measureBy(x);
+    else if (what === 'land') e.land(...x);
+    else if (what === 'point') { const n = m.measure.points.length, c = e.session.camera; m.point([x[0] * c.width, x[1] * c.height]); if (m.measure.points.length === n) throw Error('Nothing under that point'); }
     else throw Error('Unknown: ' + what);
   }
 }
