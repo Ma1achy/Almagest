@@ -10,7 +10,7 @@ import type { Land } from './relief';
 
 /** Pages of one ground, 19 kB each, and the deepest level held: finer than that no camera's height needs, and the number of a page's place stays whole. */
 const MOST = 600, DEEP = 21;
-interface Held { mid: number; h: Float32Array; /** How far under what it says the ground may be, m: a texel's width on its steepest slope. */ slack: number }
+interface Held { mid: number; h: Float32Array; /** How far under what it says the ground may be, m: a texel's width on its steepest slope. */ slack: number; /** Width of a sample, m. */ sampleM: number }
 interface At { face: number; level: number; i: number; j: number }
 const grounds = new Map<string, Map<number, Held>>();
 const keyOf = (land: Land, radiusM: number) => JSON.stringify([land, radiusM]);
@@ -22,7 +22,7 @@ export function holdPage(land: Land, radiusM: number, at: At, page: Page): void 
   const key = keyOf(land, radiusM); let all = grounds.get(key);
   if (!all) { if (grounds.size > 11) grounds.delete(grounds.keys().next().value!); grounds.set(key, all = new Map()); }
   const h = new Float32Array(STORE * STORE); for (let k = 0; k < h.length; k++) h[k] = page.height[2 * k]!;
-  all.set(place(at), { mid: page.midM, h, slack: texelM(radiusM, at.level) * page.steepest });
+  all.set(place(at), { mid: page.midM, h, slack: texelM(radiusM, at.level) * page.steepest, sampleM: texelM(radiusM, at.level) });
   // The six faces stay; of the others the one goes that nobody asked of for longest.
   if (all.size > MOST) for (const k of all.keys()) if (!isFace(k)) { all.delete(k); break; }
 }
@@ -30,8 +30,9 @@ export function holdPage(land: Land, radiusM: number, at: At, page: Page): void 
 export function heldWhole(land: Land, radiusM: number): boolean { const all = grounds.get(keyOf(land, radiusM)); return !!all && [0, 1, 2, 3, 4, 5].every(face => all.has(place({ face, level: 0, i: 0, j: 0 }))); }
 /** Height over the sphere, m, that the ground has there at least, by the finest page held; 0 before any came. At least: else a coarse page lifts the eye off a valley's floor before the fine ones are there. */
 export function heldHeight(land: Land, radiusM: number): (d: V3) => number { const f = drawnHeight(land, radiusM); return d => { const p = f(d); return p ? p.high - p.slack : 0; }; }
-/** Height of the ground as the finest page held has it, m, and by how much that may be off. Null before any came. */
-export function drawnHeight(land: Land, radiusM: number): (d: V3) => { high: number; slack: number } | null {
+/** The ground as the finest page held has it: its height, m, by how much that may be off, and how wide its samples are. Null before any came. */
+export interface Drawn { high: number; slack: number; sampleM: number }
+export function drawnHeight(land: Land, radiusM: number): (d: V3) => Drawn | null {
   const key = keyOf(land, radiusM);
   return d => {
     const all = grounds.get(key), { face, u, v } = faceOf(d); if (!all) return null;
@@ -43,7 +44,7 @@ export function drawnHeight(land: Land, radiusM: number): (d: V3) => { high: num
     }
     if (!found) return null;
     all.delete(name); all.set(name, found);
-    const { h, mid, slack } = found, a = Math.floor(x), b = Math.floor(y), s = x - a, t = y - b, o = b * STORE + a;
-    return { high: mid + (h[o]! * (1 - s) + h[o + 1]! * s) * (1 - t) + (h[o + STORE]! * (1 - s) + h[o + STORE + 1]! * s) * t, slack };
+    const { h, mid, slack, sampleM } = found, a = Math.floor(x), b = Math.floor(y), s = x - a, t = y - b, o = b * STORE + a;
+    return { high: mid + (h[o]! * (1 - s) + h[o + 1]! * s) * (1 - t) + (h[o + STORE]! * (1 - s) + h[o + STORE + 1]! * s) * t, slack, sampleM };
   };
 }
