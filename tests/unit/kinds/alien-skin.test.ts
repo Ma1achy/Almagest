@@ -34,7 +34,7 @@ const PIECE_WORDS = ${layoutsOf(alienAnimal).piece.words}u;
   const worst: Record<string, number> = {}, note = (k: string, x: number) => { worst[k] = Math.max(worst[k] ?? 0, x); };
   for (const s of old as unknown as Probe[]) {
     const pool = new Uint32Array(HEAD.words + WORDS + 3 * CORNER + 3 + OLD_MAT), f = new Float32Array(pool.buffer), first = HEAD.words, w = [1 - s.u - s.v, s.u, s.v], p = [0, 1, 2].map(k => s.c.reduce((a, c, i) => a + w[i]! * (c[k] as number), 0)), n = [3, 4, 5].map(k => s.c.reduce((a, c, i) => a + w[i]! * (c[k] as number), 0)), at = p.map((x, k) => x - s.d[k]!);
-    HEAD.write({ at: at.map(x => -x), row: 0, x: [1, 0, 0], made: first, y: [0, 1, 0], level: 3, z: [0, 0, 1], item: 1, up: [0, 0, 1], body: 0, shown: 1, sun: [0, 0, 1], wind: [0, 0, 0], kelvin: 288, rise_km: 0, sort: 0, pieces: 0, joints: 0, there: 1, mesh: 0 }, pool, 0, () => 0);
+    HEAD.write({ at: at.map(x => -x), row: 0, x: [1, 0, 0], made: first, y: [0, 1, 0], level: 3, z: [0, 0, 1], item: 1, up: [0, 0, 1], body: 0, shown: 1, sun: [0, 0, 1], wind: [0, 0, 0], kelvin: 288, rise_km: 0, sort: 0, pieces: 0, joints: 0, there: 1, mesh: 0, pixel: 1e-3 }, pool, 0, () => 0);
     pool.set([0, 1, WORDS, WORDS + 3 * CORNER, WORDS + 3 * CORNER + 3, 0, 1, 1], first);
     s.c.forEach((c, i) => {
       const o = first + WORDS + CORNER * i, uv = c[9] as [number, number], aux = c[10] as number[], col = c[11] as number[];

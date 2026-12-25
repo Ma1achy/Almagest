@@ -2,8 +2,13 @@
  * Imagined animals: the designs of src/fauna/plans, each a record. The kind knows none of them by name. All of a body is made by jobs; the clock alone moves it.
  */
 import { oldWgsl } from '../../craft/laid/dress';
+import { mat3ToQuat } from '../../core/camera';
 import { stream } from '../../core/stream';
-import { kind, type Item, type Made } from '../../engine/kind';
+import { madeCell } from '../../engine/made-land';
+import { animalsOf } from '../../alien/animals';
+import { alienScene } from '../../alien/places';
+import { drop } from '../../alien/old/wild-worlds/land.ts';
+import { kind, type Item, type Made, type Quat } from '../../engine/kind';
 import { materialRow, type MaterialRow } from '../../engine/matter/types';
 import { limbs } from '../../fauna/plans/anatomy';
 import { stand } from '../../fauna/beasts/bones';
@@ -16,7 +21,7 @@ import { FPS } from '../../fauna/plans/records/clips';
 import beingWgsl from '../../fauna/plans/being.wgsl?raw';
 import { phase, rate } from '../../universe/clock';
 import wgsl from './animal.wgsl?raw';
-import { COUNTS, MADE_BY } from './counts';
+import { COUNTS, FILMS, MADE_BY } from './counts';
 
 /** `form`: what the jobs make. The rest follows from it but for `size`, `own` (0 to 1) and `ahead`: how far it is in its movement when the clock stands at nought. */
 export interface Animal { form: Form; size: number; own: number; ahead: number; seenM: number; reachM: number; middleM: V3; halfM: V3; longM: number; filmS: number; mean: V3 }
@@ -28,7 +33,7 @@ export interface Part { number: number }
 const BIG = 4e5;
 interface Room { lo: V3; hi: V3 }
 /** The room its axes and sheets take in a stance; walked on, for a movement. */
-function roomOf(b: Being): Room {
+export function roomOf(b: Being): Room {
   if (b.beast) {
     const g = beastOf(b.beast), sk = stand(g.f, g.ask), all = [...sk.spine, ...sk.chains.flatMap(c => c.p)], r = 0.3 * g.size;
     return { lo: [0, 1, 2].map(k => Math.min(...all.map(p => p[k]! * g.size)) - r) as V3, hi: [0, 1, 2].map(k => Math.max(...all.map(p => p[k]! * g.size)) + r) as V3 };
@@ -43,9 +48,9 @@ const known = new Map<string, Omit<Animal, 'size' | 'own' | 'ahead' | 'seenM'>>(
 /** The same object for the same body: a job is then asked for once. */
 function formed(b: Being): Omit<Animal, 'size' | 'own' | 'ahead' | 'seenM'> {
   const key = JSON.stringify(b), had = known.get(key); if (had) return had;
-  const { lo, hi } = roomOf(b), d: Pick<Design, 'coat' | 'poses'> = b.beast ? { poses: {} } : design(b.design), n = COUNTS[b.design] ?? (b.beast ? [2.5e5, beastOf(b.beast).f.hide.fur ? 4.2e5 : 0, 0] : [4e5, 0, 0]), cut = (corners: number) => corners ? Math.ceil(corners / BIG) : 0, still = b.pose === 'clip' ? roomOf({ ...b, pose: Object.keys(d.poses)[0]! }) : { lo, hi }, longM = Math.max(...still.hi.map((v, k) => v - still.lo[k]!));
+  const film = b.pose === 'clip' ? FILMS[b.design] : undefined, { lo, hi } = film ? { lo: film[0] as V3, hi: film[1] as V3 } : roomOf(b), d: Pick<Design, 'coat' | 'poses'> = b.beast ? { poses: {} } : design(b.design), n = COUNTS[b.design] ?? (b.beast ? [2.5e5, beastOf(b.beast).f.hide.fur ? 4.2e5 : 0, 0] : [4e5, 0, 0]), cut = (corners: number) => corners ? Math.ceil(corners / BIG) : 0, still = b.pose === 'clip' ? roomOf({ ...b, pose: Object.keys(d.poses)[0]! }) : { lo, hi }, longM = Math.max(...still.hi.map((v, k) => v - still.lo[k]!));
   const coat = d.coat?.body ?? d.coat?.stem ?? Object.values(d.coat ?? {})[0], mean = (coat ? coat.back.map((v, i) => 0.7 * v + 0.3 * (coat.belly?.[i] ?? v)) : b.beast ? tones(beastOf(b.beast).f).base : [0.18, 0.18, 0.18]) as V3;
-  const made = { form: { being: b, longM, pieces: [cut(3 * n[0]), cut(18 * n[1]), cut(180 * n[2])] as Pieces }, middleM: lo.map((v, k) => (v + hi[k]!) / 2) as V3, halfM: lo.map((v, k) => (hi[k]! - v) / 2) as V3, reachM: Math.hypot(...lo.map((v, k) => Math.max(-v, hi[k]!))), longM, filmS: b.pose === 'clip' ? filmOf(b.design)!.secs : 0, mean };
+  const made = { form: { being: b, longM, pieces: [cut(3 * n[0]), cut(18 * n[1]), cut(180 * n[2])] as Pieces }, middleM: lo.map((v, k) => (v + hi[k]!) / 2) as V3, halfM: lo.map((v, k) => (hi[k]! - v) / 2) as V3, reachM: Math.hypot(...lo.map((v, k) => Math.max(-v, hi[k]!))), longM, filmS: film ? film[2] : b.pose === 'clip' ? filmOf(b.design)!.secs : 0, mean };
   known.set(key, made); return made;
 }
 /** One of them at a place. `size`: over the design's own. */
@@ -54,6 +59,10 @@ export function animalAt(n: number, place: Item<Animal>['place'], being: Being, 
   return { n, place, data: { ...f, size, own: stream(n, 'alien.own') / 2 ** 32, ahead: o.ahead ?? 0, seenM: o.seenM ?? 400 * f.longM }, pieces: runs.flatMap(k => Array.from({ length: k }, (_, number) => ({ number }))), groups: runs.flatMap((count, mesh) => count ? [{ ...ball, count, mesh }] : []), size };
 }
 
+/** Size and turn of the old makers' matrix. */
+export function sizeTurn(m: ArrayLike<number>): { size: number; turn: Quat } { const size = Math.hypot(m[0]!, m[4]!, m[8]!); return { size, turn: mat3ToQuat([0, 1, 2, 4, 5, 6, 8, 9, 10].map(i => m[i]! / size)) as Quat }; }
+/** First by `b`, then by `a`. */
+export const after = (a: Quat, b: Quat): Quat => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
 /** A maker's colour as a material: shares of its three, and of none. */
 const painted = (c: V3): MaterialRow => { const all = Math.max(1, c[0] + c[1] + c[2]), s = c.map(v => v / all); return materialRow({ sub: COLOURS as [number, number, number, number], share: [s[0]!, s[1]!, s[2]!, Math.max(0, 1 - s[0]! - s[1]! - s[2]!)], rough: 0.5 }); };
 /** By level: cells, as a share of its length or of the design's own, and share of the hairs. */
@@ -67,6 +76,15 @@ export const alienAnimal = kind({
   id: 'alien-animal',
   under: ['body'],
   imagined: true,
+  // Those of the old pictures' places (src/alien), where their makers put them.
+  place: { layers: [{ cellM: 1500, reachM: 4000 }], *items(ctx, cell) {
+    const made = ctx.body && madeCell(ctx.body, cell), view = made?.place.alien; if (!made || !view) return;
+    const { scene, view: { eye } } = alienScene(view); let n = 0;
+    for (const { being, m } of animalsOf(scene)) {
+      const x = m[3]!, y = m[7]!, k = n++, p = made.there(x, y, m[11]! + drop(x - eye[0], y - eye[1], ctx.body!.radiusM)); if (!made.uv(p)) continue;
+      const { size, turn } = sizeTurn(m); yield animalAt(k, { frame: cell.frame, offset: [...p] as [number, number, number], turn: after(made.turn, turn) }, being, { size, seenM: 4000 });
+    }
+  } },
   reachM: ({ data: a }) => a.size * a.reachM,
   point: a => ({ halfM: a.halfM.map(v => v * a.size) as V3, at: a.middleM.map(v => v * a.size) as V3, material: painted(a.mean), filled: 0.4 }),
   levels: OFF.map((off, l) => ({

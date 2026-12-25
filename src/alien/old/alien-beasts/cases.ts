@@ -1,5 +1,5 @@
 // The animals shown and where they live. Each case is a world, a ground, a cast and what it is doing; the camera is chosen by the shot.
-import { Rand, Scene, TAU, type V3, add, cross, hash4, len, mix, noise, sat, scale, smooth, sub, unit } from '../living-ground/kit.ts';
+import { Scene, type V3, add, cross, hash4, len, mix, noise, sat, scale, smooth, sub, unit } from '../living-ground/kit.ts';
 import { gentle } from '../living-ground/sites.ts';
 import type { Site } from '../living-ground/place.ts';
 import { starColour } from '../living-ground/light.ts';

@@ -1,6 +1,6 @@
 // The six in their places, each doing what it lives by. Worlds, ground, plants and light are those of alien-lands; its own animals are left out.
 import { Mesh, Rand, Scene, TAU, UNIT, type V3, add, mad, mix, noise, scale, sub, unit } from '../living-ground/kit.ts';
-import { type Ask, type View as Land, WORLDVIEWS, spar } from '../alien-lands/worlds.ts';
+import { type View as Land, WORLDVIEWS, spar } from '../alien-lands/worlds.ts';
 import type { Site } from '../living-ground/place.ts';
 import type { Stance } from '../../../fauna/plans/stance';
 import { type Limb, limbs, where } from '../../../fauna/plans/anatomy';
@@ -13,7 +13,7 @@ export const VIEWS: Record<string, (o: Opt) => View> = {}, num = (o: Opt, k: str
 export interface Put { at: [number, number]; /** Degrees from east. */ yaw: number; size?: number; seed?: number; z?: number; hairs?: number; cell?: number; wet?: number; glow?: V3; dust?: number }
 /** Sets a creature on the ground of a place; feet find the ground under each of them. Gives its limbs and the way from its own frame to the world. */
 export function put(sc: Scene, site: Site | undefined, n: string, pose: Stance | string, o: Put): Worn & { world: (p: V3) => V3 } { const R = body(n), s = o.size ?? 1, a = o.yaw * Math.PI / 180, c = Math.cos(a), t = Math.sin(a), z0 = (site ? site.at(o.at[0], o.at[1]).z : 0) + (o.z ?? 0), g = (x: number, y: number): number => site && o.z === undefined ? (site.at(o.at[0] + s * (c * x - t * y), o.at[1] + s * (t * x + c * y)).z - z0) / s : 0, L = strike(R.P, limbs(R.P), { ...(typeof pose === 'string' ? POSES[n]![pose]! : pose), ground: g }), W = wear(sc, R, COATS[n]!, L, { far: !!o.cell, seed: o.seed, hairs: o.hairs, wet: o.wet, glow: o.glow, dust: o.dust, ground: g }); sc.put(W.obj, [c * s, -t * s, 0, o.at[0], t * s, c * s, 0, o.at[1], 0, 0, s, z0]); return { ...W, world: p => [o.at[0] + s * (c * p[0] - t * p[1]), o.at[1] + s * (t * p[0] + c * p[1]), z0 + s * p[2]] }; }
-const ask = (o: Opt, k: (x: number, y: number) => boolean, more: Opt = {}): Opt => ({ ...o, bare: '1', ...more, keep: k as unknown as string }) satisfies Opt & Ask, polar = (az: number, d: number): [number, number] => [d * Math.cos(az * Math.PI / 180), d * Math.sin(az * Math.PI / 180)];
+const ask = (o: Opt, k: (x: number, y: number) => boolean, more: Opt = {}): Opt => ({ ...o, bare: '1', ...more, keep: k as unknown as string }), polar = (az: number, d: number): [number, number] => [d * Math.cos(az * Math.PI / 180), d * Math.sin(az * Math.PI / 180)];
 const clear = (spots: [number, number, number][]) => (x: number, y: number): boolean => spots.every(([a, b, r]) => Math.hypot(x - a, y - b) > r);
 
 /** SEL at sunrise: the herd has seen something. One stands with its mane up, two are already gone. */

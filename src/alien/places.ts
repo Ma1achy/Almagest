@@ -10,21 +10,35 @@ import { wild } from './old/wild-worlds/record.ts';
 import { world } from './old/alien-lands/world.ts';
 import { VIEWS as DESIGNED } from './old/aliens-2/places.ts';
 import { VIEWS as VESPER } from './old/aliens-vesper/places.ts';
-import { CASES, stage } from './old/alien-beasts/cases.ts';
+import { stage } from './old/alien-beasts/cases.ts';
 import { staging } from './animals';
 
-export type AlienId = 'limn' | 'tethra' | 'dyad' | 'halyard' | 'mere' | 'salina' | 'ebb' | 'nox' | 'aloft' | 'sel' | 'vesper' | 'lyre' | 'rove' | 'pane' | 'keel' | 'umbra';
-export const ALIENS: readonly AlienId[] = ['limn', 'tethra', 'dyad', 'halyard', 'mere', 'salina', 'ebb', 'nox', 'aloft', 'sel', 'vesper', 'lyre', 'rove', 'pane', 'keel', 'umbra'];
+type Base = 'limn' | 'tethra' | 'dyad' | 'halyard' | 'mere' | 'salina' | 'ebb' | 'nox' | 'aloft' | 'sel' | 'vesper' | 'lyre' | 'rove' | 'pane' | 'keel' | 'umbra';
+const BASES: readonly Base[] = ['limn', 'tethra', 'dyad', 'halyard', 'mere', 'salina', 'ebb', 'nox', 'aloft', 'sel', 'vesper', 'lyre', 'rove', 'pane', 'keel', 'umbra'];
+/** Places of the makers of animals (aliens-2, aliens-vesper, alien-beasts), each with animals of its own on ground of its own, and the world of alien-lands it is on. */
+const ON = {
+  plain: 'sel', garden: 'sel', gorge: 'lyre', shade: 'vesper', edge: 'vesper',
+  'at-grove': 'vesper', 'at-grove-front': 'vesper', 'at-veil': 'vesper', 'at-deadfall': 'vesper', 'at-scroll': 'vesper', 'at-dabble': 'vesper', 'at-coatrack': 'vesper', 'at-cortege': 'vesper', 'at-fanhand': 'vesper', 'at-shadeglider': 'vesper', 'at-lanternbell': 'vesper', company: 'vesper',
+  grazers: 'sel', leapers: 'lyre', nest: 'lyre', rollers: 'pane', drifters: 'rove', ringer: 'holm', browsers: 'holm', drink: 'holm', giant: 'holm', hider: 'holm', fliers: 'holm', colony: 'holm',
+} as const;
+export type AnimalPlace = keyof typeof ON;
+export const ANIMAL_PLACES = Object.keys(ON) as readonly AnimalPlace[];
+export type AlienId = Base | AnimalPlace;
+export const ALIENS: readonly AlienId[] = [...BASES, ...ANIMAL_PLACES];
+export const hasAnimals = (id: AlienId): id is AnimalPlace => id in ON;
+/** The world of alien-lands a place is on, by its old name; for the places of that maker and of the animals' makers. */
+export const homeWorld = (id: AlienId): string => hasAnimals(id) ? ON[id] : id === 'umbra' ? 'holm' : id;
+/** The place of alien-lands that is on the same world: what holds for the world is told there. */
+export const sameWorld = (id: AlienId): Base => hasAnimals(id) ? ON[id] === 'holm' ? 'umbra' : ON[id] : id;
 /** Which of a place's old pictures, and the old words that change it. */
-export interface AlienView { id: AlienId; /** `wide` when left out; places of alien-lands have one picture. */ cam?: string; words?: Readonly<Record<string, string>>; /** Also what lies beside and behind that picture. */ around?: boolean }
+export interface AlienView { id: AlienId; /** `wide` when left out; places of alien-lands have one picture. Of alien-beasts: `body`, `face` for a camera at the animal. */ cam?: string; words?: Readonly<Record<string, string>>; /** Also what lies beside and behind that picture. */ around?: boolean }
 export interface OldView { eye: [number, number, number]; look: [number, number, number]; fov: number; size: [number, number]; suns: number[]; [word: string]: unknown }
 export interface AlienScene { scene: Scene; view: OldView; /** Of its globe, m. */ radiusM: number }
-/** Pictures of animals in these worlds, by the makers of the animals: a `cam` of their own on the world they stand on. `browsers place`: a case of the first makers and its shot. */
-export const ANIMAL_CAMS: Readonly<Record<string, AlienId>> = { plain: 'sel', garden: 'sel', gorge: 'lyre', shade: 'vesper', edge: 'vesper', ...Object.fromEntries(Object.keys(VESPER).map(n => [n, 'vesper' as const])) };
-const STAGE_WORLD: Readonly<Record<string, string>> = { grazers: 'sel', leapers: 'lyre', nest: 'lyre', rollers: 'pane', drifters: 'rove' };
-/** The old world a picture is of. */
-const worldOf = (v: AlienView): string => { const name = v.cam?.split(' ')[0] ?? ''; return name in CASES ? STAGE_WORLD[name] ?? 'holm' : v.id === 'umbra' ? 'holm' : v.id; };
-function animalView(cam: string, words: Record<string, string>) { const made = DESIGNED[cam] ?? VESPER[cam]; if (made) return made(words); const [name, shot] = cam.split(' '); return name! in CASES ? staging({ stage: cam, words: { ...words } }, () => stage(name!, (shot ?? 'place') as 'place', words)) : undefined; }
+function animalView(id: AnimalPlace, cam: string | undefined, words: Record<string, string>) {
+  const made = DESIGNED[id] ?? VESPER[id]; if (made) return made(words);
+  const shot = (cam ?? 'place') as 'place';
+  return staging({ stage: `${id} ${shot}`, words: { ...words } }, () => stage(id, shot, words));
+}
 export const isWild = (id: AlienId): boolean => id in PLACES;
 const made = new Map<string, AlienScene>(), MOST = 2;
 export const sceneKey = (v: AlienView): string => JSON.stringify([v.id, v.cam ?? 'wide', v.words ?? {}, !!v.around]);
@@ -35,7 +49,7 @@ export function alienScene(v: AlienView): AlienScene {
   // The old makers tell their terminal what they did.
   console.log = () => {}; LOOK.around = !!v.around;
   try {
-    const words = { ...v.words }, old = (v.cam && animalView(v.cam, words)) ?? (isWild(v.id) ? view(`${v.id}-${v.cam ?? 'wide'}`, words) : WORLDVIEWS[v.id]!(words)), radiusM = isWild(v.id) ? wild(PLACES[v.id]!.world).radius : world(worldOf(v)).radius;
+    const words = { ...v.words }, old = hasAnimals(v.id) ? animalView(v.id, v.cam, words) : isWild(v.id) ? view(`${v.id}-${v.cam ?? 'wide'}`, words) : WORLDVIEWS[v.id]!(words), radiusM = isWild(v.id) ? wild(PLACES[v.id]!.world).radius : world(homeWorld(v.id)).radius;
     const s: AlienScene = { scene: old.scene, view: old.view as unknown as OldView, radiusM };
     if (made.size >= MOST) made.delete(made.keys().next().value!);
     made.set(key, s);

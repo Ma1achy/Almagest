@@ -4,11 +4,12 @@ import { PLACES, salinaPools } from './old/wild-worlds/places.ts';
 import { type Wild, wild } from './old/wild-worlds/record.ts';
 import type { Land } from './old/wild-worlds/land.ts';
 import type { Bare } from './old/living-ground/place.ts';
-import { type AlienId, alienScene, isWild } from './places';
+import { ALIENS, type AlienId, alienScene, isWild, sameWorld } from './places';
 import { earthTone, rockColour } from './rock';
 
 /** As far as the land of a place is its maker's own, m. */
-export const ALIEN_REACH: Record<AlienId, number> = { limn: 26000, tethra: 26000, dyad: 30000, halyard: 30000, mere: 20000, salina: 22000, ebb: 26000, nox: 20000, aloft: 1000, sel: 1500, vesper: 1200, lyre: 1200, rove: 3000, pane: 3000, keel: 1200, umbra: 1500 };
+const REACH = { limn: 26000, tethra: 26000, dyad: 30000, halyard: 30000, mere: 20000, salina: 22000, ebb: 26000, nox: 20000, aloft: 1000, sel: 1500, vesper: 1200, lyre: 1200, rove: 3000, pane: 3000, keel: 1200, umbra: 1500 };
+export const ALIEN_REACH = Object.fromEntries(ALIENS.map(id => [id, REACH[sameWorld(id)]])) as Record<AlienId, number>;
 export interface AlienGround {
   /** Height, m, for samples `fp` m wide: the bed, where there is water. */ bed(x: number, y: number, fp: number): number;
   /** Level of the water there, m; null: dry. */ water(x: number, y: number, fp: number): number | null;

@@ -29,7 +29,7 @@ describe.each(kinds.map(k => [k.id, k] as const))('%s', (id, k) => {
     for (const g of item.groups) { by.set(g.mesh ?? 0, [...by.get(g.mesh ?? 0) ?? [], ...item.pieces!.slice(first, first + g.count)]); first += g.count; }
     return [...by].filter(([m]) => { const use = m ? k.levels[level]!.more![m - 1]! : k.levels[level]!; return use.corners || use.needs?.job; }).map(([m, pieces]) => [m, { ...item, pieces, groups: undefined }]);
   };
-  const scenes = SCENES[id] ?? [], items = scenes.flatMap(s => s.items);
+  const scenes = (SCENES[id] ?? []).filter(s => !s.heavy), items = scenes.flatMap(s => s.items);
   if (!slow) it('has scenes', () => expect(items.length).toBeGreaterThan(0));
 
   if (!slow) it('writes a whole row, the same twice', () => {

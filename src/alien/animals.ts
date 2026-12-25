@@ -60,7 +60,7 @@ export const beastsOf = (sc: Scene) => BEASTS.get(sc) ?? [];
 let staged: { stage: string; words: Readonly<Record<string, string>> } | undefined;
 export function staging<T>(of: NonNullable<typeof staged>, f: () => T): T { const was = staged; staged = of; try { return f(); } finally { staged = was; } }
 /** alien-beasts/cast.ts, `show`. */
-export function show(sc: Scene, b: Beast, at: Affine, _px: number, ask: Ask & { breath?: number; sway?: V3 } = {}): Shown {
+export function show(sc: Scene, b: Beast, at: Affine, _px: number, ask: Ask & { breath?: number; sway?: V3 } = {}, _o?: unknown): Shown {
   const l = BEASTS.get(sc) ?? []; BEASTS.set(sc, l); const obj = sc.object([]), n = l.push({ b, ask, obj }) - 1;
   if (staged) { const own = OBJECTS.get(sc) ?? new Map<number, Being>(); OBJECTS.set(sc, own); own.set(obj, { design: `${staged.stage} ${n}`, pose: '', beast: { ...staged, n } }); }
   sc.put(obj, at); return { sk: stand(b.f, ask), tri: 0, hairs: 0 };

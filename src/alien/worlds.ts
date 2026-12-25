@@ -13,7 +13,7 @@ import { AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '.
 import { flightFrames, sceneFrame } from '../photometric/scene/frames';
 import { broadAt } from '../ground/makers';
 import { inFrame, standing } from '../engine/stand';
-import { type AlienId, type AlienView, alienScene, isWild } from './places';
+import { type AlienId, type AlienView, alienScene, homeWorld, isWild, sameWorld } from './places';
 import { WILD } from './old/wild-worlds/record.ts';
 import { WORLDS } from './old/alien-lands/world.ts';
 
@@ -39,17 +39,17 @@ function lightsOf(v: AlienView): SkyLight[] {
   const id = v.id;
   if (isWild(id)) return WILD[id]!.lights.filter(l => l.seen !== false).map(({ az, el, teff, flux }) => ({ az, el, teff, flux }));
   // Those views carry their sun with them.
-  const { view } = alienScene(v), [az, el] = view.sun as [number, number], w = WORLDS[id === 'umbra' ? 'holm' : id]!;
+  const { view } = alienScene(v), [az, el] = view.sun as [number, number], w = WORLDS[homeWorld(id)]!;
   return [{ az, el, teff: w.stars[0]!.teff, flux: w.stars[0]!.flux / SOLAR }];
 }
 export function planetOf(id: AlienId): Planet {
-  const w = isWild(id) ? WILD[id]! : WORLDS[id === 'umbra' ? 'holm' : id]!, a: Air = AIRS[id] ?? { pressure: w.p0, gases: SEA, warmth: w.T + 273.15, haze: HAZE[id] ?? 0.1, hazeKind: 'salt' };
-  return { seed: w.seed, gravity: w.g, age: 4.2, water: WATER[id] ?? 0, day: w.day, tilt: 0, ...a, ...w.locked && { still: true }, ...id === 'aloft' && { giant: true } };
+  const w = isWild(id) ? WILD[id]! : WORLDS[homeWorld(id)]!, a: Air = AIRS[id] ?? { pressure: w.p0, gases: SEA, warmth: w.T + 273.15, haze: HAZE[sameWorld(id)] ?? 0.1, hazeKind: 'salt' };
+  return { seed: w.seed, gravity: w.g, age: 4.2, water: WATER[sameWorld(id)] ?? 0, day: w.day, tilt: 0, ...a, ...w.locked && { still: true }, ...id === 'aloft' && { giant: true } };
 }
 const cross = (a: readonly number[], b: readonly number[]): V3 => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!], unit = (v: readonly number[]): V3 => { const l = Math.hypot(...v); return v.map(x => x / l) as V3; };
 
 export function alienWorld(view: AlienView): BodyScene {
-  const { id } = view, w = isWild(id) ? WILD[id]! : WORLDS[id === 'umbra' ? 'holm' : id]!, pc = 5.1, dir = galacticDirection(118, 24), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT), at: V3 = [AU_M, 0, 0];
+  const { id } = view, w = isWild(id) ? WILD[id]! : WORLDS[homeWorld(id)]!, pc = 5.1, dir = galacticDirection(118, 24), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT), at: V3 = [AU_M, 0, 0];
   const world: Sphere = livingSphere(planetOf(id), 'world', at, w.radius);
   if (world.land) world.land = { ...world.land, close: true, place: { maker: id, at: SITE, heading: 0, alien: view } };
   const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: `alien-${id}`, kind: 'system', unitPc: PC_PER_KM / 1e3, offset: SUN_POSITION.map((x, i) => x + dir[i]! * k) as V3, radius: 40 * AU_M }), scene: BodyScene = { frame, detailed: 1, time: 0n, spheres: [world] };
