@@ -55,6 +55,8 @@ export interface Globe {
   shore: number;
   /** Nodes of the air's grid: mean warmth at sea level, K; rain, m a year; cloud: share under heaped, layered and high cloud; mean wind, m/s east and north. */
   warmth: Float32Array; rain: Float32Array; heaps: Float32Array; decks: Float32Array; high: Float32Array; east: Float32Array; north: Float32Array;
+  /** Vapour in the air over what it could hold; K that currents make the sea warmer than its latitude. */
+  moist: Float32Array; flows: Float32Array;
   /** REACH numbers a reach: from (3), to (3), level at both, flow at both. */
   rivers: Float32Array;
   /** Places of lakes: unit vector, radius in m, level, depth. */
@@ -112,7 +114,7 @@ export function currents(p: Planet, h: Float32Array, d: V3): number {
 
 function climate(p: Planet, h: Float32Array) {
   const n = NODES(A), f = () => new Float32Array(n), warmth = f(), rain = f(), heaps = f(), decks = f(), high = f(), east = f(), north = f(), at = Array.from({ length: n }, (_, i) => place(A, i)), sea = at.map(d => readAt(h, N, d) < 0), H = at.map(d => Math.max(readAt(h, N, d), 0));
-  const from: V3[] = [], rise = f(), slopes = f(), flows = f(), shores = f(), wetWorld = wet(p), edge = cellEdge(p);
+  const from: V3[] = [], rise = f(), slopes = f(), flows = f(), shores = f(), moist = f(), wetWorld = wet(p), edge = cellEdge(p);
   for (let i = 0; i < n; i++) {
     const d = at[i]!, [e, v] = meanWind(p, d), E = eastOf(d), M = cross(d, E);
     warmth[i] = level(p, d[2]) + (sea[i] ? 1.5 : 3 * (1 - Math.abs(d[2]) * 2)) + 2.2 * noise(d[0] * 1.6, d[1] * 1.6, d[2] * 1.6, p.seed + 440);
@@ -128,7 +130,7 @@ function climate(p: Planet, h: Float32Array) {
     // Rising air at the equator and in the storms, sinking at the cells' edge; and up the slopes that face the wind.
     rise[i] = 0.55 * Math.exp(-((x / 0.28) ** 2)) - 0.42 * Math.exp(-(((x - 0.92) / 0.3) ** 2)) + 0.3 * Math.exp(-(((x - 1.75) / 0.5) ** 2)) + (slopes[i] = clamp((H[i]! - Math.max(readAt(h, N, from[i]!), 0)) / 700, -0.6, 0.9));
   }
-  if (!wetWorld) { for (let i = 0; i < n; i++) high[i] = p.pressure > 3000 ? 0.12 : 0.03; return { warmth, rain, heaps, decks, high, east, north }; }
+  if (!wetWorld) { for (let i = 0; i < n; i++) high[i] = p.pressure > 3000 ? 0.12 : 0.03; return { warmth, rain, heaps, decks, high, east, north, moist, flows }; }
   let q = f().map((_, i) => sea[i] ? 0.6 * holds(warmth[i]!) : 0.2 * holds(warmth[i]!)), next = f();
   const total = f();
   const ROUNDS = 60;
@@ -144,7 +146,7 @@ function climate(p: Planet, h: Float32Array) {
     if (k % 6 === 5) for (let i = 0; i < n; i++) rain[i] = k >= ROUNDS / 2 ? total[i]! / (k + 1 - ROUNDS / 2) * 2 * 365 / 1000 : 0.8;
   }
   for (let i = 0; i < n; i++) {
-    const T = warmth[i]! - lapse(p) * H[i]!, r = q[i]! / holds(T), wetness = sat(rain[i]! / 1.8), x = Math.abs(d2(at[i]!)) / edge;
+    const T = warmth[i]! - lapse(p) * H[i]!, r = moist[i] = q[i]! / holds(T), wetness = sat(rain[i]! / 1.8), x = Math.abs(d2(at[i]!)) / edge;
     // Heaps over warm wet ground and trades, most over the land behind a shore, where the sea's wind rises, and few over the water before it; high ice where it rains.
     // Layers in the storms' belts, and over cold currents under sinking air (Klein and Hartmann 1993). Air that climbs a range hangs its cloud there and comes down clear.
     const up = Math.max(slopes[i]!, 0), lee = 1 - 0.9 * sat(-slopes[i]!), shore = 4 * shores[i]! * (1 - shores[i]!), cold = sat(-flows[i]! / 4);
@@ -152,7 +154,7 @@ function climate(p: Planet, h: Float32Array) {
     decks[i] = clamp((0.48 * Math.exp(-(((x - 1.8) / 0.6) ** 2)) * (0.5 + 0.5 * wetness) + (sea[i] ? Math.exp(-(((x - 0.85) / 0.4) ** 2)) * (0.62 * cold + 0.12 * smooth(0.2, -0.6, noise(at[i]![0] * 2, at[i]![1] * 2, at[i]![2] * 2, p.seed + 460))) : 0) + 0.3 * smooth(1.6, 2.6, x) + 0.45 * up * r) * lee, 0, 0.85);
     high[i] = clamp(0.06 + 0.42 * wetness + 0.16 * Math.exp(-(((x - 1.6) / 0.6) ** 2)), 0, 0.7);
   }
-  return { warmth, rain, heaps, decks, high, east, north };
+  return { warmth, rain, heaps, decks, high, east, north, moist, flows };
 }
 const d2 = (d: V3) => Math.asin(clamp(d[2], -1, 1));
 
@@ -214,7 +216,7 @@ function sorted(rivers: Float32Array, lakes: Float32Array, radiusM: number): { s
   const E = 1 / B;
   const about = (d: V3, r: number, id: number) => { const e = eastOf(d), m = cross(d, e), k = Math.ceil(r / E); for (let a = -k; a <= k; a++) for (let b = -k; b <= k; b++) put(unit(add(d, add(scale(e, a * r / k), scale(m, b * r / k)))), id); };
   for (let i = 0; i < R; i++) { const o = i * REACH, a: V3 = [rivers[o]!, rivers[o + 1]!, rivers[o + 2]!], b: V3 = [rivers[o + 3]!, rivers[o + 4]!, rivers[o + 5]!]; for (let k = 0; k <= 4; k++) about(unit(add(scale(a, 1 - k / 4), scale(b, k / 4))), VALLEY_M / radiusM, i); }
-  for (let i = 0; i < L; i++) { const o = i * LAKE; about([lakes[o]!, lakes[o + 1]!, lakes[o + 2]!], (2.2 * lakes[o + 3]! + 3000) / radiusM, R + i); }
+  for (let i = 0; i < L; i++) { const o = i * LAKE; about([lakes[o]!, lakes[o + 1]!, lakes[o + 2]!], lakeReachM(lakes[o + 3]!) / radiusM, R + i); }
   const start = new Uint32Array(cells.length + 1), list: number[] = [];
   cells.forEach((c, k) => { start[k] = list.length; list.push(...c); });
   start[cells.length] = list.length;
@@ -222,6 +224,8 @@ function sorted(rivers: Float32Array, lakes: Float32Array, radiusM: number): { s
 }
 /** How far from its river a valley reaches at most, with the river's own windings, m. */
 export const VALLEY_M = 42000;
+/** How far from its middle a lake of this radius may still shape the ground, m: its ragged edge, its banks (livingSheet) and the waves that bend the place. Every sheet must know all lakes in this reach, or two side by side disagree on their seam. */
+export const lakeReachM = (r: number) => 2.6 * r + 14000;
 export function cellOf(d: V3): number {
   const x = Math.abs(d[0]), y = Math.abs(d[1]), z = Math.abs(d[2]), a = x >= y && x >= z ? 0 : y >= z ? 1 : 2, m = Math.abs(d[a]!), f = 2 * a + Number(d[a]! < 0), q = (v: number) => Math.min(B - 1, Math.floor((v / m + 1) * B / 2));
   return (f * B + q(d[(a + 2) % 3]!)) * B + q(d[(a + 1) % 3]!);
