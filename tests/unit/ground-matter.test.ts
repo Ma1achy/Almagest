@@ -17,8 +17,8 @@ function run(n: number, given: number[], body: string, each: number, eye = groun
   const w = all.map(x => x === 0xffffffff ? 0xffff00 : x), soil = Array.from({ length: 8 }, (_, i) => DRY[i] ? [.65, .55, .45].map(um => reflectance(DRY[i]!, um)) : [.3, .3, .3]);
   new WgslExec(new WgslParser().parse(`struct Lie { slope: vec3f, spread: f32, sent: vec3f, high: f32, strewn: vec4f, soils: array<f32, 8>, grain: vec3f, sand: vec3f }
 struct SoilHere { sent: vec3f, inertia: f32 }
-struct BodyHere { under: vec3f, radius: f32, above: f32, pixel: f32 }
-struct LandsHere { soils: array<SoilHere, 8>, bodies: array<BodyHere, 1> }
+struct BodyHere { under: vec3f, radius: f32, above: f32, pixel: f32, pad0: f32, pad1: f32, soils: array<SoilHere, 8> }
+struct LandsHere { bodies: array<BodyHere, 1> }
 @group(0) @binding(3) var<storage, read> lands: LandsHere;
 var<private> ground: u32;
 ${code}
@@ -27,7 +27,7 @@ ${code}
 fn put(slot_at: u32, given_v: vec3f) { out[slot_at] = given_v.x; out[slot_at + 1u] = given_v.y; out[slot_at + 2u] = given_v.z; }
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x; let o = i * ${each}u; ground = 0u;
-  ${body} }`)).dispatchWorkgroups('main', [n, 1, 1], { 0: { 0: w, 1: new Float32Array(given), 2: out, 3: new Float32Array([...soil.flatMap(s => [...s, 0]), ...under, R / 1e3, aboveM / 1e3, .0005, 0, 0]) } });
+  ${body} }`)).dispatchWorkgroups('main', [n, 1, 1], { 0: { 0: w, 1: new Float32Array(given), 2: out, 3: new Float32Array([...under, R / 1e3, aboveM / 1e3, .0005, 0, 0, ...soil.flatMap(s => [...s, 0])]) } });
   return out;
 }
 /** Places on a square of `wide` m, with their soils. */

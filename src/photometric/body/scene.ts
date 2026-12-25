@@ -57,6 +57,8 @@ export interface BodyScene {
   detailed: number;
   /** Dust between the planets, a record for each star that has any (zodiac.ts). */
   dust?: SystemDust[];
+  /** From where it is first seen: m and directions on the system's axes, degrees from the picture's bottom to its top. Absent: beside its first world. */
+  look?: { eye: V3; fwd: V3; up: V3; fov: number };
   /** Heat maps are made again only when a sun's light has changed by more than this share (warm.ts). Absent: at every watt. */
   calm?: number;
 }

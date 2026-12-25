@@ -9,18 +9,20 @@ import type { Substance } from './spectra';
 import { climateOf, lies, weathered, type Weathered } from './weathered';
 import { broaden, lieOf, type Lie, type PlacedLand } from './placed';
 import type { V3 } from '../light';
+import { madeList, madeSheet, madeWorld, type MadeKind, type MadeWorld } from './made';
 import type { Planet } from '../living/record';
 import { LIVE, globeOf, livingMatter, livingSheet, type Living, type LivingSheet } from '../living/relief';
 
 /** What a sphere's land is made from; everything else follows. */
-export interface Land { seed: number; gravity: number; oldestGyr: number; /** Drawn with the grain of its soils close by (close.ts). Off when left out: then neither shader nor pages know of it. */ close?: boolean; /** Wet or under thick air: living/relief.ts makes the ground. */ planet?: Planet; /** A piece of land made by hand, somewhere on it. */ place?: PlacedLand }
-export interface World extends Land { /** Where `place` lies, and its level, m. */ placed?: { lie: Lie; level: number }; radiusM: number; law: CraterLaw; low: V3; basins: Crater[]; weathered: Weathered; living?: Living }
+export interface Land { seed: number; gravity: number; oldestGyr: number; /** Drawn with the grain of its soils close by (close.ts). Off when left out: then neither shader nor pages know of it. */ close?: boolean; /** Wet or under thick air: living/relief.ts makes the ground. */ planet?: Planet; /** A piece of land made by hand, somewhere on it. */ place?: PlacedLand; /** One of the old made worlds, by its own makers (made.ts): height, soils, light law. Its record says seed, gravity and age. */ made?: MadeKind }
+export interface World extends Omit<Land, 'made'> { made?: MadeWorld; /** Where `place` lies, and its level, m. */ placed?: { lie: Lie; level: number }; radiusM: number; law: CraterLaw; low: V3; basins: Crater[]; weathered: Weathered; living?: Living }
 export function world(land: Land, radiusM: number): World {
+  if (land.made) return { ...land, radiusM, made: madeWorld(land.made, radiusM, land.seed) } as unknown as World;
   if (land.planet) return { ...land, radiusM, living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM) } } as unknown as World;
   const law: CraterLaw = { g: land.gravity, mars: true, wear: 2, dmin: 6, wet: [exposure(3.55), exposure(3.75)] };
   // What digs the widest basins ran out early, on every body we know: none is younger than 3.7 billion years.
   const wide = basins(radiusM, exposure(land.oldestGyr), law, land.seed + 900).filter(k => k.R < 2e5 || k.n1 > exposure(3.7));
-  const w: World = { ...land, radiusM, law, low: unit([0.25, -0.1, 0.95]), basins: wide, weathered: weathered(climateOf(land)) };
+  const w: World = { ...land, made: undefined, radiusM, law, low: unit([0.25, -0.1, 0.95]), basins: wide, weathered: weathered(climateOf(land)) };
   // The place stands as high as the land round its middle, taken over some hundred metres.
   if (land.place) { const lie = lieOf(land.place, direction); w.placed = { lie, level: groundHeight(w, Math.max(0, Math.round(Math.log2(texelM(radiusM, 0) / 100))))(lie.mid) }; }
   return w;
@@ -116,6 +118,7 @@ export function sheet(w: World, face: number, level: number, x0: number, y0: num
 }
 /** Without what was put there by hand. */
 function wild(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
+  if (w.made) return madeSheet(w.made, face, level, x0, y0, nx, ny);
   if (w.living) return livingSheet(w.living, face, level, x0, y0, nx, ny);
   const n = nx * ny, out: Sheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: new Float32Array(n), fresh: new Float32Array(n), held: new Float32Array(n), wake: new Float32Array(n), rubble: new Float32Array(n), m: new Float64Array(n * FIELDS) };
   const R = w.radiusM, texel = texelM(R, level), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y));
@@ -195,7 +198,7 @@ export function groundHeight(w: World, level: number): (d: V3) => number {
 /** Substances of this world, by row of spectra.ts. */
 export const DRY = ['basalt', 'sandstone', 'dust', 'stained soil', 'dark sand', 'shale'] as const;
 /** The rows a ground's shares are in. */
-export const listOf = (land: Pick<Land, 'planet'>): readonly Substance[] => land.planet ? LIVE : DRY;
+export const listOf = (land: { planet?: Planet; made?: MadeKind | MadeWorld }): readonly Substance[] => land.made ? madeList(land.made) : land.planet ? LIVE : DRY;
 export interface Matter { share: Float64Array; loose: number; cover: [number, number, number, number]; /** Of living ground: soaked, 0 to 1; fresh water, as LivingSheet has it. */ wet?: number; water?: number }
 const LIES = new Float64Array(4);
 /** Share of a normal distribution below x. */

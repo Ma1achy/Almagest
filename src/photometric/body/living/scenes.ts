@@ -4,6 +4,7 @@ import { SUN_POSITION, MILKY_WAY_KPC_PER_UNIT, galacticDirection } from '../../m
 import { sceneFrame } from '../../scene/frames';
 import { AU_M, SUN_RADIUS_M, twoSuns, type BodyScene, type Sphere } from '../scene';
 import type { V3 } from '../light';
+import { LAND_VIEWS, landScene } from '../land/views';
 import { airOf, landOf, WORLDS, type Planet, type WorldName } from './record';
 
 /** The sphere of a planet: its ground and air follow from the record. */
@@ -29,5 +30,7 @@ export const SYSTEMS: readonly { id: string; name: string; make: () => BodyScene
   { id: 'two-suns', name: 'Two suns', make: twoSuns },
   { id: 'wet-world', name: 'Wet world', make: () => livingScene('wet') }, { id: 'dry-world', name: 'Dry world', make: () => livingScene('dry') },
   { id: 'thick-world', name: 'Thick air', make: () => livingScene('thick') }, { id: 'giant-world', name: 'Ringed giant', make: () => livingScene('giant') },
+  // The first view of each made world stands in the list; the others go by their ids.
+  ...LAND_VIEWS.filter((v, n) => LAND_VIEWS.findIndex(x => x.made === v.made) === n).map(v => ({ id: v.id, name: v.name, make: () => landScene(v) })),
 ];
-export const systemOf = (id: unknown): BodyScene | null => SYSTEMS.find(s => s.id === id)?.make() ?? null;
+export const systemOf = (id: unknown): BodyScene | null => SYSTEMS.find(s => s.id === id)?.make() ?? (v => v ? landScene(v) : null)(LAND_VIEWS.find(v => v.id === id));
