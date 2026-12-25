@@ -16,6 +16,7 @@ import type { SearchPage } from './search-page';
 import type { PicturesPage } from './pictures-page';
 import type { MeasurePage } from './measure-page';
 import type { LookPage } from './look-page';
+import type { JourneyPage } from './journey-page';
 import type { CameraPage } from './camera-page';
 import type { ChangesPage } from './changes-page';
 import { clean } from './clean';
@@ -106,6 +107,7 @@ export class Digicam {
   /** The date, and where one was before (date-page.ts); it comes with the engine. */ dates: DatePage | null = null;
   /** Measures, drawn on the thing (measure-page.ts); it comes with the engine. */ rule: MeasurePage | null = null;
   /** What is known of the thing in view (look-page.ts). */ facts: LookPage | null = null;
+  /** Ways to travel, and the ride (journey-page.ts). */ journey: JourneyPage | null = null;
   /** The gear beside the viewfinder (camera-page.ts). */ camera: CameraPage | null = null;
   /** The strip, the way back to a picture, a dropped one (pictures-page.ts); it comes with the engine. */ photos: PicturesPage | null = null;
   /** How much of the picture just taken has come in, by lines. */ freshPart = 1;
@@ -153,7 +155,7 @@ export class Digicam {
   sign(id: string): string { const b = hintFor(this.profile.all(id), this.hand === 'touch' ? 'keys' : this.hand); return b ? words(b, this.layout, this.family) : ''; }
   private keepHands() { try { this.out.store?.setItem(PLACE, this.profile.file()); } catch { /* for this visit */ } this.touch(); }
   feel(patch: Partial<Feel>) { Object.assign(this.profile.feel, patch); this.profile.version++; this.keepHands(); }
-  attach(engine: Engine) { this.engine = engine; this.dates = engine.datePage(this); this.changes = engine.changesPage(this); this.rule = engine.measurePage(this); this.facts = engine.lookPage(this); this.camera = engine.cameraPage(this); this.search = engine.searchPage(this); this.photos = engine.picturesPage(this); if (UNIVERSES) this.universe = engine.universePage(this, this.out.store); this.starting = null; engine.onChange = () => this.touch(); engine.previews.live = () => this.previewed; this.mode = engine.mode; this.touch(); }
+  attach(engine: Engine) { this.engine = engine; this.dates = engine.datePage(this); this.changes = engine.changesPage(this); this.rule = engine.measurePage(this); this.facts = engine.lookPage(this); this.journey = engine.journeyPage(this); this.camera = engine.cameraPage(this); this.search = engine.searchPage(this); this.photos = engine.picturesPage(this); if (UNIVERSES) this.universe = engine.universePage(this, this.out.store); this.starting = null; engine.onChange = () => this.touch(); engine.previews.live = () => this.previewed; this.mode = engine.mode; this.touch(); }
   /** How far the start is. True when that is seen. */
   hear(p: Progress): boolean { const before = this.wait.bar; this.wait.hear(p); if (!before && !this.wait.bar) return false; this.touch(); return true; }
   /** The page opens: one dark screen with the mark and the bar, and nothing answers yet. */
@@ -222,6 +224,7 @@ export class Digicam {
     else if (this.page?.chosen) delete this.page.chosen;
     else if (this.page) this.page = this.back.pop() ?? null;
     else if (this.measure) this.measure = null;
+    else if (this.journey?.list) this.journey.list = null;
     else if (this.engine?.mapped) { this.engine.closeMap(); this.mapPick = null; }
     else if (this.engine?.trip) this.engine.halt();
     else if (this.aimed()) this.aim = null; else if (this.starred()) this.star = null;
@@ -332,7 +335,7 @@ export class Digicam {
   }
   map() {
     const e = this.engine!;
-    this.wake(); this.page = null; this.back = []; this.measure = null; this.looking = false; this.mapPick = null;
+    this.wake(); this.page = null; this.back = []; this.measure = null; this.looking = false; this.mapPick = null; this.journey!.list = null;
     if (e.mapped) e.closeMap(); else e.openMap();
     this.sound('motor');
   }
@@ -727,6 +730,7 @@ export class Digicam {
     if (!e) return all;
     if (this.measure) { const m = this.measure, by = (x: number, y: number) => (again: boolean) => { const k = again ? 8 : 2, c = e.session.camera; m.at = [Math.min(c.width - 1, Math.max(0, m.at[0] + x * k)), Math.min(c.height - 1, Math.max(0, m.at[1] + y * k))]; this.touch(); };
       return { left: ['', by(-1, 0)], right: ['Move', by(1, 0)], up: ['', by(0, -1)], down: ['', by(0, 1)], set: ['Set point', () => this.point(m.at)] }; }
+    if (this.journey?.list || e.riden) return this.journey!.duty();
     if (e.mapped) {
       const t = e.targets(), at = t.findIndex(x => x.id === this.mapPick?.id), n = e.mapSteps().length, hop = (d: number) => t.length ? () => { const x = t[(at < 0 ? d > 0 ? 0 : t.length - 1 : at + d + t.length) % t.length]!; this.mapPick = { id: x.id, name: x.name, distance: e.fromYou(x.id) }; this.sound('move'); this.touch(); } : null, pick = this.mapPick;
       return { left: ['', hop(-1)], right: [t.length ? 'Next' : '', hop(1)], up: [e.mapStep ? 'In' : '', e.mapStep ? () => { e.toStep(e.mapStep - 1); this.mapPick = null; } : null, 'motor'], down: [e.mapStep < n - 1 ? 'Out' : '', e.mapStep < n - 1 ? () => { e.toStep(e.mapStep + 1); this.mapPick = null; } : null, 'motor'],
@@ -756,7 +760,7 @@ export class Digicam {
     if (e.trip) return { next: null, in: ['', null], out: ['', null] };
     if (e.system) {
       const all = e.ids(), t = e.targets(), now = all.indexOf(e.nearest()?.id ?? ''), to = (d: number) => { const id = all[(now + d + all.length) % all.length]!; this.goTo(id, t.find(x => x.id === id)?.name ?? ''); };
-      return { next: all.length > 1 ? to : null, in: e.nearest()?.albedo !== undefined ? ['Land', () => this.act('walk')] : ['', null], out: ['Galaxy', () => this.goTo('galaxy', 'Galaxy')] };
+      return { next: all.length > 1 ? to : null, in: e.nearest()?.albedo !== undefined ? ['Land', () => { if (e.comeDown()) { this.mode = 'walk'; this.tell('Down'); } else this.act('walk'); }] : ['', null], out: ['Galaxy', () => this.goTo('galaxy', 'Galaxy')] };
     }
     const all = e.scenes, now = all.findIndex(s => s.id === e.session.activeScenario.id), open = (id: string, name: string) => { this.sound('ok'); e.loadScene(id); this.mode = e.mode; this.tell(name, 'green'); };
     return { next: all.length > 1 ? d => { const s = all[(now + d + all.length) % all.length]!; open(s.id, e.nameOf(s)); } : null,
@@ -767,7 +771,7 @@ export class Digicam {
   /** Another way to measure; the points of the one before go. */
   measureBy(kind: number) { const m = this.measure!; m.kind = (kind + this.measures.length) % this.measures.length; m.points = []; this.sound('move'); this.touch(); }
   goPick() {
-    const e = this.engine!, p = this.mapPick!;
+    const e = this.engine!, p = this.mapPick!; if (p.id && this.journey!.open(p.id, p.name)) return;
     this.mapPick = null; e.mapped = false;
     if (p.id) this.goTo(p.id, p.name); else if (p.at) { e.goPoint(p.at); this.tell(p.name); }
   }
