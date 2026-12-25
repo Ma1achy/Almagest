@@ -13,6 +13,7 @@ import { PLACES } from './old/wild-worlds/places.ts';
 import { view } from './old/wild-worlds/views.ts';
 import { wild } from './old/wild-worlds/record.ts';
 import { world } from './old/alien-lands/world.ts';
+import { siteHere, siteSoon } from './old/living-ground/sites.ts';
 import type { Bare } from './old/living-ground/place.ts';
 import kept from './views.json';
 import { VIEWS as DESIGNED } from './old/aliens-2/places.ts';
@@ -48,6 +49,10 @@ export const ALIENS: readonly AlienId[] = [...BASES, ...ANIMAL_PLACES, ...STUDIO
 export const hasAnimals = (id: AlienId): id is AnimalPlace => id in ON;
 /** Places of the world of floating islands (alien-lands/views.ts), with the pictures of each, the first where none is asked for: the floor of the great forest, the fungus wood, a log in it, and the belt. */
 export const OF_HOLM: Partial<Record<AlienId, readonly string[]>> = { floor: ['floor-day', 'floor-night'], fungus: ['fungus'], patch: ['patch'], belt: ['dawn', 'below', 'stand', 'falls'] };
+/** Whether a place can be asked now; if not, its land is sent for. */
+export const alienHere = (id: AlienId, onHere?: () => void): boolean => id !== 'belt' || siteHere(onHere);
+/** Until it can. */
+export const alienSoon = async (id: AlienId): Promise<void> => { if (id === 'belt') await siteSoon(); };
 /** The world of alien-lands a place is on, by its old name; for the places of that maker and of the animals' makers. */
 export const homeWorld = (id: AlienId): string => hasAnimals(id) ? ON[id] : id === 'umbra' || id in OF_HOLM ? 'holm' : id;
 /** The place of alien-lands that is on the same world: what holds for the world is told there. */

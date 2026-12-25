@@ -22,8 +22,10 @@ export interface WasmCore<E extends Exports> {
 /** A page may not stand still for a file, a worker may. */
 const waits = () => typeof document !== 'undefined';
 
-export function wasmCore<E extends Exports>(name: string, url: () => URL, version: string, imports: WebAssembly.Imports = {}): WasmCore<E> {
-  let core: E | undefined, code: ArrayBuffer | undefined, coming: Promise<void> | undefined;
+/** A file that a maker needs: sent for when it is first needed, held once. */
+export interface HeldFile { /** Throws on the page until it is here. */ bytes(): ArrayBuffer; here(onHere?: () => void): boolean; soon(): Promise<void> }
+export function heldFile(name: string, url: () => URL): HeldFile {
+  let code: ArrayBuffer | undefined, coming: Promise<void> | undefined;
   const lost = (why: number) => new Error(`The maker "${name}" did not come: ${why}`);
   const bytes = (): ArrayBuffer => {
     if (code) return code;
@@ -42,7 +44,12 @@ export function wasmCore<E extends Exports>(name: string, url: () => URL, versio
     coming.then(onHere, (e: unknown) => console.error(e));
     return false;
   };
-  return { version, here, soon: async () => { if (!here()) await coming; },
+  return { bytes, here, soon: async () => { if (!here()) await coming; } };
+}
+export function wasmCore<E extends Exports>(name: string, url: () => URL, version: string, imports: WebAssembly.Imports = {}): WasmCore<E> {
+  let core: E | undefined;
+  const { bytes, here, soon } = heldFile(name, url);
+  return { version, here, soon,
     ask: f => {
       // If it breaks on a question its memory is not to be trusted: the next one starts a new one.
       const c = core ?? new WebAssembly.Instance(new WebAssembly.Module(bytes()), imports).exports as unknown as E; core = undefined;

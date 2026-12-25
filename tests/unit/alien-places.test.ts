@@ -8,6 +8,7 @@ import { type AlienId, alienScene } from '../../src/alien/places';
 import { rockColour } from '../../src/alien/rock';
 import { alienWorld, planetOf } from '../../src/alien/worlds';
 import { WILD, wild } from '../../src/alien/old/wild-worlds/record.ts';
+import { planet } from '../../src/alien/old/living-ground/sites.ts';
 import { PLACES } from '../../src/alien/old/wild-worlds/places.ts';
 import { LEVELS, item, wordsOf } from '../../src/craft/laid/kind';
 import { WORDS } from '../../src/craft/laid/mesh';
@@ -15,7 +16,9 @@ import { inFrame, standing } from '../../src/engine/stand';
 import { direction } from '../../src/photometric/body/land/cube';
 import { systemFrames } from '../../src/photometric/body/scene';
 
-const old = JSON.parse(readFileSync(new URL('./alien-places.old.json', import.meta.url), 'utf8')) as { land: Record<string, number[][]>; scenes: Record<string, { count: number; at: number[]; eye: number[] }> };
+/** Of an old scene: heights (and colours) at points; how many copies, the sum of their places, the eye. */
+interface OldPlace { land: number[][]; n: number; at: number[]; eye: number[] }
+const old = JSON.parse(readFileSync(new URL('./alien-places.old.json', import.meta.url), 'utf8')) as { belt: number[][]; studio?: Record<string, OldPlace>; life?: Record<string, OldPlace>; land: Record<string, number[][]>; scenes: Record<string, { count: number; at: number[]; eye: number[] }> };
 describe('ground', () => {
   for (const [id, points] of Object.entries(old.land)) it(`${id} has its old heights and colours`, () => {
     const L = PLACES[id]!.ground(wild(id, { imaginedLife: true, imaginedLand: true }), {}), g = alienGround(id as AlienId); let high = 0, hue = 0;
@@ -24,6 +27,9 @@ describe('ground', () => {
     expect(high).toBeLessThan(0.01); expect(hue).toBeLessThan(0.01);
   });
   it('bare rock lies between its two beds', () => { let a = 0; const n = 4000; for (let i = 0; i < n; i++) a += rockColour({ a: [0.4, 0.4, 0.4], b: [0.2, 0.2, 0.2], bed: 5, stain: 0 }, i * 1.7 % 300, i * 0.77 % 300, i * 0.31 % 90, 0.9, 0.2, 0)[1] / n; expect(a).toBeGreaterThan(0.2); expect(a).toBeLessThan(0.36); });
+});
+it('the land under the floating islands is that of the old planet', () => {
+  const S = planet({ lon: 0, lat: 0 }); for (const [x, y, ...was] of old.belt) { const p = S.at(x!, y!); [p.z, p.gx, p.gy, p.T, p.wet, p.soil].forEach((v, i) => expect(Math.abs(v - was[i]!)).toBeLessThan(i ? 0.003 : 0.02)); }
 });
 describe('things', () => {
   const view = { id: 'mere', cam: 'eye' } as const, was = old.scenes['mere-eye']!;

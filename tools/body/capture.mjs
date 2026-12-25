@@ -88,7 +88,7 @@ try {
         let info = null;
         if (j.alien) {
           // An old alien place at the camera of its old picture (src/alien): {id, cam?, words?, around?, chosen? (kinds beside its own things and trees)}.
-          const [a, u] = await Promise.all(['/src/alien/worlds.ts', '/src/photometric/scene/units.ts'].map((x) => import(x))), { chosen, ...view } = j.alien, scene = a.alienWorld(view);
+          const [a, u] = await Promise.all(['/src/alien/worlds.ts', '/src/photometric/scene/units.ts'].map((x) => import(x))), { chosen, ...view } = j.alien; await (await import('/src/alien/places.ts')).alienSoon(view.id); const scene = a.alienWorld(view);
           s.setBodies(scene); s.setCamera(a.alienCamera(scene, view, u.galaxyScale(s.state().params)));
           if (chosen) s.renderer.things.chosen = chosen;
           window.__scene = scene; info = s.state().camera.fovYDeg;
