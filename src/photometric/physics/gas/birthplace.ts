@@ -21,7 +21,7 @@ type V3 = [number, number, number];
 interface Level { n: number; scatter: number; width: number; height?: number }
 /** Candidates, their scatter (pc) and the footprint (pc) the field is read at. The first scatter is half the spacing of
  * giant clouds [A: about 250 pc]; the last footprint is a dense clump. */
-const LEVELS: Level[] = [{ n: 48, scatter: 120, width: 16 }, { n: 24, scatter: 16, width: 5 }, { n: 16, scatter: 5, width: 1.5 }];
+export const LEVELS: Level[] = [{ n: 48, scatter: 120, width: 16 }, { n: 24, scatter: 16, width: 5 }, { n: 16, scatter: 5, width: 1.5 }];
 
 /** The field's parameters, its shear and the height of the warped midplane it hangs on. */
 export interface SceneDust extends DustFieldParams { turn: ShearFn; plane(x: number, y: number): number }
