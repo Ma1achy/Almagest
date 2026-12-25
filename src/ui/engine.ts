@@ -41,7 +41,7 @@ import { makeSystem } from '../universe/systems/make';
 import { wet } from '../photometric/body/living/record';
 import { level } from '../photometric/body/living/globe';
 import { livingPlanet } from '../photometric/body/system';
-import { gasAndBirths, galaxyInput, lightOfMass, stellarBudget } from '../photometric/physics/galaxy-model';
+import { gasAndBirths, galaxyInput, lightFor, stellarBudget } from '../photometric/physics/galaxy-model';
 import { GalaxyPotential } from '../photometric/physics/potential';
 import { SCENE_RD } from '../photometric/physics/units';
 import type { ProceduralGalaxyParams } from '../photometric/types';
@@ -415,7 +415,7 @@ export class Engine {
   holding(id: string, work: () => void) {
     const p = this.session.params, light = 'intrinsicLum1e6LsunR'; if (this.system || id === light || p.ages || !(p.intrinsicLum1e6LsunR > 0) || !['bulge', 'gasFraction', 'knots', 'quenchRadius', 'seed'].includes(id)) { work(); return; }
     const mass = stellarBudget(p).stellarMass, before = p.intrinsicLum1e6LsunR; work();
-    const now = lightOfMass(p, mass).light / 1e6, first = Number(this.base.get(light)); if (now > 0) p.intrinsicLum1e6LsunR = Math.abs(now / first - 1) < 1e-6 ? first : Math.abs(now / before - 1) < 1e-6 ? before : now;
+    const now = lightFor(p, mass) / 1e6, first = Number(this.base.get(light)); if (now > 0) p.intrinsicLum1e6LsunR = Math.abs(now / first - 1) < 1e-6 ? first : Math.abs(now / before - 1) < 1e-6 ? before : now;
   }
   /** The light of the stars as it was loaded. */
   light0() { const v = this.base.get('intrinsicLum1e6LsunR'); if (typeof v === 'number') this.session.params.intrinsicLum1e6LsunR = v; }
