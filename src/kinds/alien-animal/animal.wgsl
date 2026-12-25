@@ -10,7 +10,7 @@ fn alien_animal_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let number = alien_animal_piece_read(piece).number;
   var c: Vertex;
   switch it.mesh {
-    case 1u: { c = being_strand(it.made, number, v, one.now, -vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z)) / size); }
+    case 1u: { c = being_strand(it.made, number, v, one.now, vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z)) / -size); }
     case 2u: { c = being_plate(it.made, number, v, one.now); }
     default: { c = being_corner(it.made, number, v, one.now); }
   }

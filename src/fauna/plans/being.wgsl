@@ -165,13 +165,13 @@ fn bh_cover(h: Hide, soil: vec3f, bump: f32, wander: f32, n0: vec3f, fp: f32) ->
   return Dressed(n, rough * (1.0 - 0.55 * h.silver), clamp(c, vec3f(0.0), vec3f(0.85)), 0.030 + 0.016 * h.plate + 0.50 * h.silver * (0.7 + 0.6 * r.id), tran, soft);
 }
 
-// WEBS AND LEAVES of living skin, vessels in them, light through them.
-fn bh_web_relief(h: Hide, q: vec3f, w: f32, fp: f32) -> vec3f {
+// HIDE of the first makers' animals, and webs, leaves and bags of living skin with vessels in them and light through them. Lengths over `long`, the body's own: 1 where a skin is asked in metres.
+// sz: how large its scales are, cr: how deep its creases, over the material's own.
+fn bh_hide_relief(h: Hide, q: vec3f, w: f32, fp: f32, sz: f32, cr: f32) -> vec3f {
   let x = q + vec3f(bh_noise(q * 11.0), bh_noise(q * 11.0 + vec3f(5.0, 1.0, 3.0)), bh_noise(q * 11.0 + vec3f(2.0, 9.0, 4.0))) * 0.012;
   var z = 0.0;
   var seam = 0.0;
   var tone = 0.0;
-  let sz = 0.6;
   if (h.scaly > 0.02) {
     let size = w * sz;
     let k = bh_keep(size, fp) * h.scaly * (1.0 - 0.75 * h.plate) * (1.0 - 0.8 * h.gloss);
@@ -191,9 +191,9 @@ fn bh_web_relief(h: Hide, q: vec3f, w: f32, fp: f32) -> vec3f {
       }
     }
   }
-  let hide = 0.6 * h.crease * (1.0 - h.plate) * (1.0 - 0.9 * h.gloss);
+  let hide = cr * h.crease * (1.0 - h.plate) * (1.0 - 0.9 * h.gloss);
   if (hide > 0.02) {
-    let s1 = 0.034 * sz;
+    let s1 = 0.034 * max(sz, 0.5);
     let k1 = bh_keep(s1 * 0.4, fp);
     if (k1 > 0.0) {
       let c = 1.0 - bh_smooth(0.0, 0.10 + 0.06 * bh_noise(q * 40.0), bh_crowd(x / s1, 0.95, h.dir, 1.0 / (1.5 + 1.8 * h.fold)).wall);
@@ -208,9 +208,19 @@ fn bh_web_relief(h: Hide, q: vec3f, w: f32, fp: f32) -> vec3f {
       seam = max(seam, 0.55 * k2 * hide * (1.0 - bh_smooth(0.0, 0.16, o.wall)));
       tone += k2 * hide * (o.id - 0.5) * 0.16;
     }
-    let s3 = 0.0034 * sz;
+    let s3 = 0.0034 * max(sz, 0.6);
     let k3 = bh_keep(s3 * 0.6, fp);
     if (k3 > 0.0) { z += k3 * s3 * 0.075 * bh_smooth(0.0, 0.4, bh_crowd(x / s3, 0.95, vec3f(0.0), 1.0).wall) * (1.0 - 0.5 * h.scaly); }
+  }
+  if (h.plate > 0.02) {
+    let k = h.plate;
+    let u = q * 60.0;
+    z += k * (0.0011 * bh_noise(u) * bh_keep(0.016, fp) + 0.0006 * bh_noise(u * 3.1) * bh_keep(0.005, fp) + 0.0005 * sin(dot(h.dir, q) * 420.0 + 3.0 * bh_noise(u * 0.4)) * bh_keep(0.006, fp));
+    let o = bh_crowd(x / 0.016, 0.95, h.dir, 1.0);
+    let crack = (1.0 - bh_smooth(0.0, 0.06, o.wall)) * bh_keep(0.004, fp) * clamp(bh_noise(q * 9.0) + 0.5, 0.0, 1.0);
+    z -= k * 0.0008 * crack;
+    seam = max(seam, 0.5 * k * crack);
+    tone += k * ((o.id - 0.5) * 0.10 + 0.30 * bh_noise(q * 14.0) + 0.16 * bh_noise(u * 2.0));
   }
   z += 0.00016 * bh_noise(q * 900.0) * bh_keep(0.0016, fp) * (1.0 - h.wet * 0.7);
   return vec3f(z, seam, tone);
@@ -222,26 +232,40 @@ fn bh_vessels(u: f32, v: f32) -> f32 {
   let fine = bh_crowd(vec3f(p.x * 3.1, p.y * 2.7, 3.5), 0.95, vec3f(0.0), 1.0).wall;
   return max(1.0 - bh_smooth(0.0, 0.05, broad), 0.6 * (1.0 - bh_smooth(0.0, 0.07, fine)));
 }
-fn bh_web(h: Hide, back: vec3f, let_by: vec3f, w: f32, bump: f32, gl: f32, wander: f32, n0: vec3f, fp: f32) -> Dressed {
+// What a material of these kinds carries: w its scales over the body, gl gloss, wander how far light goes inside, m; vein 1: colours of the material, vessels by uv; else of the skin.
+struct Stuff { refl: vec3f, tran: vec3f, w: f32, bump: f32, gl: f32, wander: f32, long: f32, vein: f32, thin: f32 }
+fn bh_hide(h: Hide, m: Stuff, n0: vec3f, foot: f32) -> Dressed {
+  let fp = foot / m.long;
   let e = max(fp * 0.6, 0.00030);
-  let m = bh_web_relief(h, h.q, w, fp);
+  let sz = select(max(h.uv.x, 0.2), 0.6, m.thin > 0.5);
+  let cr = select(h.uv.y, 0.6, m.thin > 0.5);
+  let r = bh_hide_relief(h, h.q, m.w, fp, sz, cr);
   let flat_n = bh_unit(cross(h.r0 / length(h.r0), h.r1 / length(h.r1)));
   let a = bh_across(flat_n);
   let b = cross(flat_n, a);
-  let g = bh_slope(h, a * ((bh_web_relief(h, h.q + a * e, w, fp).x - m.x) / e) + b * ((bh_web_relief(h, h.q + b * e, w, fp).x - m.x) / e)) * bump;
+  let g = bh_slope(h, a * ((bh_hide_relief(h, h.q + a * e, m.w, fp, sz, cr).x - r.x) / e) + b * ((bh_hide_relief(h, h.q + b * e, m.w, fp, sz, cr).x - r.x) / e)) * (m.bump * m.long);
   let n = bh_unit(n0 - g * (1.6 / max(length(g), 1.6)));
-  let seam = m.y;
+  let seam = r.y;
   let grain = bh_noise(h.q * 260.0) * clamp(1.6 - fp * 420.0, 0.0, 1.0);
-  var c = back * h.tone * (1.0 + m.z + 0.07 * grain);
+  var c = select(h.col, m.refl * h.tone, m.vein > 0.5) * (1.0 + r.z + 0.07 * grain);
   c = mix(c, c * vec3f(0.42, 0.36, 0.30), 0.75 * seam * (1.0 - 0.5 * h.wet));
   c = mix(c, vec3f(0.21, 0.165, 0.12), 0.30 * h.worn * (0.35 + 0.65 * seam) * (1.0 - h.plate));
   if (h.wet > 0.02) { c *= 1.0 - 0.28 * h.wet; }
-  let far = wander / (0.012 + fp);
-  let soft = min(vec3f(1.0, 0.55, 0.30) * far, vec3f(0.85)) * (1.0 - 0.5 * h.plate);
-  let ves = bh_vessels(h.uv.x * 2.3 + 7.0, h.uv.y * 3.1);
-  let tran = let_by * h.tone * ((0.75 + 0.25 * bh_noise(h.q * 30.0)) * (1.0 - 0.62 * ves));
-  c *= (1.0 - 0.30 * ves) * (1.0 + 0.12 * bh_noise(h.q * 70.0));
-  return Dressed(n, 0.55 - 0.25 * gl, clamp(c, vec3f(0.0), vec3f(0.8)), 0.028 + 0.014 * h.plate, max(tran, vec3f(0.0)), soft);
+  var rough = 0.78 - 0.36 * m.gl + 0.16 * grain + 0.10 * h.worn - 0.10 * h.plate + 0.12 * seam;
+  let film = clamp(h.wet + 0.9 * h.wet * (bh_noise(h.q * 23.0) + 0.6 * bh_noise(h.q * 71.0)) - 0.35 * seam, 0.0, 1.0);
+  rough = rough * (1.0 - film) + (0.27 + 0.10 * bh_noise(h.q * 130.0)) * film;
+  rough = clamp(rough + min(0.5 * fp / max(m.w, 1e-4), 1.0) * 0.12 * h.scaly, 0.13, 0.97);
+  let soft = min(vec3f(1.0, 0.55, 0.30) * (m.wander / (0.012 * m.long + foot)), vec3f(0.85)) * (1.0 - 0.5 * h.plate);
+  var tran = vec3f(0.0);
+  if (m.vein > 0.5 || h.thin > 0.3) {
+    let at = select(vec2f(h.q.x * 5.0, h.q.z * 3.0 + abs(h.q.y) * 2.0), h.uv, m.vein > 0.5);
+    let ves = bh_vessels(at.x * 2.3 + 7.0, at.y * 3.1);
+    tran = m.tran * h.tone * ((0.75 + 0.25 * bh_noise(h.q * 30.0)) * (1.0 - 0.62 * ves));
+    if (m.vein < 0.5) { let l = max(dot(c, vec3f(0.2126, 0.7152, 0.0722)), 0.02); tran = min(c / l, vec3f(1.6)) * tran * clamp(0.35 + 2.2 * l, 0.0, 1.0); }
+    c *= (1.0 - 0.30 * ves) * (1.0 + 0.12 * bh_noise(h.q * 70.0));
+    rough = 0.55 - 0.25 * m.gl;
+  }
+  return Dressed(n, rough, clamp(c, vec3f(0.0), vec3f(0.8)), 0.028 + 0.014 * h.plate, max(tran, vec3f(0.0)), soft);
 }
 
 // AN EYE: a clear, wet front over an iris that lies deeper. The ray is bent by the cornea and meets the iris plane; the pupil is a slit, a round or a bar by one number.
@@ -293,25 +317,25 @@ fn bh_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn bh_v(o: u32) -> vec3f { return vec3f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u])); }
 // Where its bones carry a place and a way, at this moment of its loop. Still bodies have no frames: they were made as they stand.
 struct Bones { first: u32, which: u32, share: vec4f, now: f32 }
-fn bh_carried(b: Bones, p: vec3f, n: vec3f) -> Posed {
-  let frames = pool[b.first];
+fn bh_carried(by: Bones, p: vec3f, n: vec3f) -> Posed {
+  let frames = pool[by.first];
   if (frames == 0u) { return Posed(p, n); }
-  let count = pool[b.first + 1u];
-  let f = fract(b.now) * f32(frames);
+  let count = pool[by.first + 1u];
+  let f = fract(by.now) * f32(frames);
   let k0 = min(u32(f), frames - 1u);
   let k1 = min(k0 + 1u, frames - 1u);
   let u = f - f32(k0);
   var c = Posed(vec3f(0.0), vec3f(0.0));
   for (var i = 0u; i < 4u; i++) {
-    if (b.share[i] <= 0.0) { continue; }
-    let bone = (b.which >> (8u * i)) & 255u;
-    let a = b.first + BEING_HEAD + 5u * (k0 * count + bone);
-    let e = b.first + BEING_HEAD + 5u * (k1 * count + bone);
+    if (by.share[i] <= 0.0) { continue; }
+    let bone = (by.which >> (8u * i)) & 255u;
+    let a = by.first + BEING_HEAD + 5u * (k0 * count + bone);
+    let e = by.first + BEING_HEAD + 5u * (k1 * count + bone);
     let q0 = vec4f(unpack2x16snorm(pool[a]), unpack2x16snorm(pool[a + 1u]));
     let q1 = vec4f(unpack2x16snorm(pool[e]), unpack2x16snorm(pool[e + 1u]));
     let q = normalize(mix(q0, select(q1, -q1, dot(q0, q1) < 0.0), u));
-    c.p += b.share[i] * (turned(p, q) + mix(bh_v(a + 2u), bh_v(e + 2u), u));
-    c.n += b.share[i] * turned(n, q);
+    c.p += by.share[i] * (turned(p, q) + mix(bh_v(a + 2u), bh_v(e + 2u), u));
+    c.n += by.share[i] * turned(n, q);
   }
   c.n = bh_unit(c.n);
   return c;
@@ -337,7 +361,7 @@ fn being_corner(first: u32, number: u32, v: u32, now: f32) -> Vertex {
 // HAIR: strands of four points, three pieces, each a slip as wide as the rod it stands for, turned to the eye. uv: along the piece, and across from -1 to 1.
 const BEING_WIDE = array<f32, 4>(1.0, 0.92, 0.66, 0.08);
 struct Slip { a: vec3f, b: vec3f }
-fn bh_step(w: u32) -> vec3f { let v = vec3f(f32(w & 1023u), f32((w >> 10u) & 1023u), f32((w >> 20u) & 1023u)); return (v - select(vec3f(0.0), vec3f(1024.0), v > vec3f(511.0))) / 511.0; }
+fn bh_step(w: u32) -> vec3f { let v = vec3f(f32(w & 1023u), f32((w >> 10u) & 1023u), f32((w >> 20u) & 1023u)); return (v - 1024.0 * floor(v / 512.0)) / 511.0; }
 fn bh_slip(first: u32, id: u32, now: f32) -> Slip {
   let o = first + pool[first + 5u] + BEING_STRAND * (id / 3u);
   let k = id % 3u;
@@ -345,9 +369,9 @@ fn bh_slip(first: u32, id: u32, now: f32) -> Slip {
   let s = vec3f(f32((z >> 24u) & 255u), f32((pool[o + 5u] >> 24u) & 255u), f32((pool[o + 6u] >> 24u) & 255u)) / 255.0;
   let bones = Bones(first, pool[o + 7u], vec4f(s, max(1.0 - s.x - s.y - s.z, 0.0)), now);
   var a = bh_v(first + 8u) + vec3f(unpack2x16unorm(pool[o]), f32(z & 0xffffu) / 65535.0) * bh_f(first + 11u);
-  let step = bh_f(first + 12u);
-  for (var i = 0u; i < k; i++) { a += bh_step(pool[o + 2u + i]) * step; }
-  let b = a + bh_step(pool[o + 2u + k]) * step;
+  let stride = bh_f(first + 12u);
+  for (var i = 0u; i < k; i++) { a += bh_step(pool[o + 2u + i]) * stride; }
+  let b = a + bh_step(pool[o + 2u + k]) * stride;
   return Slip(bh_carried(bones, a, vec3f(0.0, 0.0, 1.0)).p, bh_carried(bones, b, vec3f(0.0, 0.0, 1.0)).p);
 }
 fn being_strand(first: u32, number: u32, v: u32, now: f32, eye: vec3f) -> Vertex {
@@ -501,7 +525,8 @@ fn being_matter(it: Head, h: Hit, fp: f32, now: f32) -> Matter {
   let wander = bh_f(m + 14u);
   switch u32(bh_f(m)) {
     case 10u: { return bh_out(bh_eye(s, d, n, refl, tran, nv, spot), n, vec3f(0.0)); }
-    case 12u: { return bh_out(bh_web(s, refl, tran, nv, bump, spot, wander, n, fp), n, vec3f(0.0)); }
+    case 9u: { return bh_out(bh_hide(s, Stuff(refl, tran, nv, bump, spot, wander, bh_f(m + 12u), 0.0, 0.0), n, fp), n, vec3f(0.0)); }
+    case 12u: { return bh_out(bh_hide(s, Stuff(refl, tran, nv, bump, spot, wander, bh_f(m + 12u), bh_f(m + 9u), 1.0), n, fp), n, vec3f(0.0)); }
     case 13u: { return bh_out(bh_cover(s, refl, bump, wander, n, fp), n, bh_v(m + 15u) * s.tone); }
     // A quill of clear horn. The old tracer sent its ray on through it; here its cloudy share is seen and the rest lets light through, less what a few mm of it take.
     case 6u: { return bh_out(Dressed(n, 0.22, refl * spot, 0.037, refl * (1.0 - spot) * exp(-tran * 0.004), vec3f(0.0)), n, vec3f(0.0)); }
