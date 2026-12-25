@@ -4,12 +4,12 @@ import { net } from './net';
 import type { Form } from './form';
 import { type Frame, SPINE, girth } from './bones';
 import { type Body, flesh, threadOf } from './flesh';
-import { paint } from './paint';
+import { AUX, paint } from './paint';
 
 /** Materials by number, see `hides()`. */
 export const SKIN = 0, WEB = 1, HORN = 2, EYE = 3, LEAF = 4, LAMP = 5, BAG = 7;
 /** Per point: scaled, plated, creased, wet, thin, worn, fold (filled by the pose), length of hair; then the direction the skin runs, a scar, and the reflectance (square root coded) of the skin. */
-export const AUX = 16;
+export { AUX };
 export interface Hull { f: Form; body: Body; n: number; pos: Float32Array; nrm: Float32Array; col: Float32Array; aux: Uint8Array; /** On skin: size of its pieces here over the usual, depth of its creases. Elsewhere across and along. */ uv: Float32Array; /** Four bones and their shares. */ bone: Uint16Array; share: Float32Array; tri: Uint32Array; mat: Uint8Array; /** Swelling of breath and of muscle, and hanging looseness, at each point. */ chest: Float32Array; bulge: Float32Array; loose: Float32Array; /** First point past the skin proper: horns, eyes, webs follow. */ skin: number; nskin: number; ring: Uint32Array; ringAt: Uint32Array; cell: number }
 class Pile { p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; b: number[] = []; t: number[] = []; m: number[] = []; a: number[] = [];
   vert(p: V3, n: V3, u: number, v: number, c: V3, bone: number[] | number, aux: number[] = []): number { const q = typeof bone === 'number' ? [bone, 1] : bone, id = this.p.length / 3; this.p.push(...p); this.n.push(...n); this.u.push(u, v); this.c.push(...c); for (let i = 0; i < 4; i++) this.b.push(q[2 * i] ?? 0, q[2 * i + 1] ?? 0); for (let i = 0; i < AUX; i++) this.a.push(aux[i] ?? (i > 7 && i < 11 ? 128 : i > 11 ? 255 * Math.sqrt(Math.min(1, Math.max(0, c[i - 12] ?? 0))) : 0)); return id; }

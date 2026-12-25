@@ -3,8 +3,9 @@
 import { Rand, TAU, type V3, clamp, dot, hash4, len, mad, mix, noise, sat, smooth, sub } from '../plans/kit';
 import type { Form } from './form';
 import type { Body } from './flesh';
-import { AUX } from './body';
 import { SPINE } from './bones';
+/** Numbers beside each corner of a skin (body.ts says which). */
+export const AUX = 16;
 /** Reflectance of tissue with melanin (dark), a warm pigment (carotenoid or pterin) and fine layers that send back one band; `layer` is their thickness, 0 blue .. .5 green .. 1 copper. Two-flow layer; curve shapes PRIOR. */
 export const pigment = (dark0: number, warm0: number, cool = 0, pale = 0.62, layer = 0): V3 => { const dark = Math.max(0, dark0), warm = Math.max(0, warm0); const a = [1.0, 1.32, 1.80], c = [0.04, 0.85, 3.0], peak = 455 + 165 * layer, b = [610, 550, 465].map(l => 0.21 * Math.exp(-(((l - peak) / 62) ** 2)) + 0.012); return [0, 1, 2].map(i => { const x = (a[i]! * dark * 1.7 + c[i]! * warm) / 1.1 + 0.05; return clamp((1 + x - Math.sqrt(x * x + 2 * x)) * pale * (1 - 0.35 * Math.min(1, cool)) + 0.010 + cool * b[i]! * (1 - 0.55 * Math.min(1, warm * c[i]! / 3.2)) , 0.012, 0.70); }) as V3; };
 interface Skin { n: number; pos: Float32Array; nrm: Float32Array; tri: Uint32Array; who: Uint16Array; aux: Uint8Array; ring: Uint32Array; at: Uint32Array; seed: number; cell: number }
