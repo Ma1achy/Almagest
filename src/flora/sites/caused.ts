@@ -9,7 +9,7 @@ import { country, earth, type Country, type Ground } from './causes/land';
 import { clumps, even } from './causes/points';
 import { wood, type Fallen, type Land, type Recipe } from './causes/stand';
 import { BANDS, litter, type Log, type Sprout } from './floor';
-import { ownSpot, type Grown, type Living } from './places';
+import { CROWNS_M, ownSpot, type Grown, type Living } from './places';
 import { type Spot, bell } from './site';
 import { Stems, grownFor } from './wood';
 
@@ -44,10 +44,10 @@ function thrive(name: string, q: number, L: Land, p: Spot, x: number, y: number,
 
 export class CausedPlace implements Living {
   readonly herbs: readonly string[]; readonly sheds: readonly string[]; readonly autumn: number;
-  private readonly land: Country; private readonly stems: Stems<Fallen>; private readonly soil: V3; private readonly mould: V3; private readonly mossy: V3 = [0.062, 0.088, 0.022]; private readonly mass: number; private readonly o: CausedRecord;
+  private readonly land: Country; private readonly stems: Stems<Fallen>; private readonly big: Stems<Fallen>; private readonly soil: V3; private readonly mould: V3; private readonly mossy: V3 = [0.062, 0.088, 0.022]; private readonly mass: number; private readonly o: CausedRecord;
   constructor(id: keyof typeof CAUSED) {
     const o: CausedRecord = this.o = CAUSED[id](), c = o.ground.cause;
-    this.land = country(o.ground); this.stems = new Stems((x0, y0, x1, y1) => wood(this.land, o.wood, x0, y0, x1, y1));
+    this.land = country(o.ground); [this.stems, this.big] = [o.wood, { ...o.wood, young: 0 }].map((w, big) => new Stems<Fallen>((x0, y0, x1, y1) => wood(this.land, w, x0, y0, x1, y1), big ? 288 : undefined)) as [Stems<Fallen>, Stems<Fallen>];
     this.herbs = o.herbs; this.autumn = o.autumn ?? 0; this.sheds = SHEDS.filter(t => o.wood.kinds.some(k => k.name === t));
     this.soil = o.soil ?? earth(c); this.mould = lerp([0.115, 0.074, 0.042], [0.060, 0.042, 0.027], smooth(0.35, 0.75, c.wet)); this.mass = Math.min(1, litterMass(c) * (o.litter ?? 1));
   }
@@ -63,12 +63,12 @@ export class CausedPlace implements Living {
     v = lerp(v, this.mossy, 0.6 * smooth(0.55, 0.85, c.wet) * smooth(-0.1, 0.6, n * 0.5 + 0.35 * d + 0.4 * (c.wet - 0.5)) * smooth(18, 6, c.T));
     const w = this.land.water !== undefined ? smooth(0.5, 0.0, z - this.land.water) : this.land.bank ? smooth(3, 0, this.land.bank(X, Y)) : 0, green = scale([...leafColour(season({ chl: 25, car: 9, ant: 0, brown: 0.05 }, Math.min(0.6, this.autumn), 0)).refl], 0.62);
     // Seen from where no single plant is drawn, the ground has their mean colour.
-    v = lerp(v, scale(green, 1 + 0.2 * n), 0.8 * smooth(0.3, 0.8, sample) * smooth(0.12, 0.4, c.wet) * (z > (this.land.water ?? -Infinity) ? 1 : 0));
+    v = lerp(v, scale(green, 1 + 0.2 * n), 0.8 * smooth(...CROWNS_M, sample) * smooth(0.12, 0.4, c.wet) * (z > (this.land.water ?? -Infinity) ? 1 : 0));
     return { z, sent: scale(v, 1 - 0.45 * w) };
   }
-  *trees(x0: number, y0: number, x1: number, y1: number): Iterable<Grown> {
+  *trees(x0: number, y0: number, x1: number, y1: number, large = false): Iterable<Grown> {
     const [a, b] = this.o.eye;
-    for (const s of this.stems.in(x0 + a, y0 + b, x1 + a, y1 + b)) {
+    for (const s of (large ? this.big : this.stems).in(x0 + a, y0 + b, x1 + a, y1 + b)) {
       const r = Math.hypot(s.x - a, s.y - b);
       if (r > (s.bush ? 0.5 + s.R * 0.8 : s.S.D * s.age * 0.6 + (s.age < 0.3 ? 0.9 + s.R * 0.4 : 0.6))) yield { x: s.x - a, y: s.y - b, z: s.z - 0.05, stem: s, ...grownFor(s, undefined, ownSpot(s, r)) };
     }

@@ -15,6 +15,20 @@ Two makers, behind the one interface `Living` (`src/flora/sites/places.ts`):
 
 The laws and numbers are the old makers'. `tests/unit/kinds/living-places.test.ts` compares the port with runs of the old code: the same trees at the same spots with the same own numbers, the same ground, the same plants. The shapes of plants and trees are those the engine already has (`src/flora/herbs`, `src/flora/trees`). The kinds `herb` and `tree` ask the place what stands where, and keep their own sowing out of it. `herb` is off unless its `amount` is set.
 
+## The wood far off
+
+A tree is a thing of its own (`kinds/tree`) to ten times its height. There it goes over, blade by blade, into the far wood (`kinds/far-wood`): one thing for all trees of one species, height and bareness in a patch of 130 m, one piece a tree. The tree there is the same grown form, its leaves gathered into 600 blades of the same area, colour and lie; the smaller it is on the screen, the fewer and wider the blades, about ten pixels each, and in the end a body of eight faces. From 300 m, or 14 heights for the tallest, the tallest tree of each 10 m square bears the leaves of all in it. The far wood ends at 1400 m. Everybody who has stems can show them so: `patchesAt`.
+
+Counted at the old cameras, 1600 x 1000 (a picture takes 4096 things):
+
+| | things wanted before | fell out before | from | widest, median | wanted now | fall out now |
+|---|---|---|---|---|---|---|
+| meadow | 4,174 | 78 | 503 m | 98 px, 39 px | 1,766 | 0 |
+| autumn wood | 10,245 | 6,149 | 301 m | 298 px, 64 px | 2,039 | 0 |
+| mangrove | 22,427 | 18,331 | 209 m | 130 px, 54 px | 807 | 0 |
+
+A picture also takes 24 million corners. When there are more, the error allowed goes up for all of the picture, so that the wood gets coarser and no part of it is left out (`surface/draws.ts` `Detail`; the host's state has `errorPx`).
+
 ## Meadow
 
 Record `meadow` is `p-meadow`, the recipe of `plant-kinds-images/views/meadow.png`. Some 264,000 small plants stand within 60 m of the eye. The bough at the upper left of the old picture is a hazel 3.4 m away.
@@ -26,7 +40,7 @@ What differs from the old picture, known without having seen one:
 - Only a tree close to the first eye grows for its own spot. All others share three grown forms for each age and room, as in the old maker beyond some 18 m.
 - Ivy and what else lives on trunks and boughs is not drawn.
 - The few stones are not there yet.
-- Beyond the trees drawn (450 m) the wood is a colour of the ground without height.
+- Beyond the far wood (1400 m) the wood is a colour of the ground without height.
 
 ## Autumn wood
 

@@ -116,8 +116,19 @@ const FAR = [600, 2400, 9500] as const;
 const SEEN = [2, 2.4, 2.8] as const;
 /** The crown from afar: of all its leaves those that can be seen from somewhere, gathered into larger ones that have the same area together, lie the same way and get the same share of the sky. */
 export function crown(k: FormKey, level: number): Made {
-  const f = formOf(k), area = leafArea(f.S) * (1 - (k.bare ?? 0)), { sky } = f, weight = f.puts.map((p, i) => p ? area * p.size ** 2 * Math.min(1, SEEN[level - 1]! * sky[i]!.open) : 0), all = weight.reduce((a, b) => a + b, 0);
-  const n = FAR[level - 1]!, side = Math.sqrt(all / n), spread = 0.5 * f.S.shoot.len, R = new Rand(71 + k.stand), puts: Put[] = [];
+  const { puts } = gathered(k, FAR[level - 1]!, SEEN[level - 1]!), n = puts.length;
+  // Four blades of area 1, no two alike: a leaf's outline in four corners.
+  const forms = [0, 1, 2, 3].map(v => {
+    const M = new Mesh(), w = 0.62 + 0.12 * v, h = 1 / w, ids = ([[0, 0, -h * 0.5], [0.12, w, -h * (0.12 - 0.08 * v)], [0, 0, h * 0.5], [0.12, -w, -h * (0.02 + 0.06 * v)]] as V3[]).map(p => M.vert(p, [1, 0, 0], 0, 0.5));
+    M.tri(ids[0]!, ids[1]!, ids[2]!, LEAF); M.tri(ids[0]!, ids[2]!, ids[3]!, LEAF);
+    return { mesh: M, four: () => [0, 0.5, 0.5, 0.5] as const };
+  });
+  return bunches(forms, puts, n);
+}
+/** The leaves of a crown gathered into `n` blades. `all`: their area together, m2. */
+export function gathered(k: FormKey, n: number, seen: number): { puts: Put[]; all: number } {
+  const f = formOf(k), area = leafArea(f.S) * (1 - (k.bare ?? 0)), { sky } = f, weight = f.puts.map((p, i) => p ? area * p.size ** 2 * Math.min(1, seen * sky[i]!.open) : 0), all = weight.reduce((a, b) => a + b, 0);
+  const side = Math.sqrt(all / n), spread = 0.5 * f.S.shoot.len, R = new Rand(71 + k.stand), puts: Put[] = [];
   // Evenly along the bunches, which lie by place: every part of the crown gets its share.
   if (!(all > 0)) for (let i = 0; i < n; i++) puts.push({ at: [0, 0, 1], along: [0, 0, 1], up: [1, 0, 0], size: 0, tone: 0.5, lit: 0.5, variant: 0 });   // dead: no leaves
   else for (let i = 0, j = 0, sum = weight[0]!; i < n; i++) {
@@ -126,13 +137,7 @@ export function crown(k: FormKey, level: number): Made {
     const p = f.puts[j]!, { open, out } = sky[j]!, x = unit(mad(out, R.dir(), 0.9)), way = R.dir(), z = unit(mad(way, x, -dot(way, x)));
     puts.push({ at: mad(p.at, R.dir(), spread), along: z, up: x, size: side, tone: sat(0.5 + 0.35 * (R.u() - 0.5) + 0.5 * (p.tone - 0.5)), lit: litBy(open), variant: i % 4 });
   }
-  // Four blades of area 1, no two alike: a leaf's outline in four corners.
-  const forms = [0, 1, 2, 3].map(v => {
-    const M = new Mesh(), w = 0.62 + 0.12 * v, h = 1 / w, ids = ([[0, 0, -h * 0.5], [0.12, w, -h * (0.12 - 0.08 * v)], [0, 0, h * 0.5], [0.12, -w, -h * (0.02 + 0.06 * v)]] as V3[]).map(p => M.vert(p, [1, 0, 0], 0, 0.5));
-    M.tri(ids[0]!, ids[1]!, ids[2]!, LEAF); M.tri(ids[0]!, ids[2]!, ids[3]!, LEAF);
-    return { mesh: M, four: () => [0, 0.5, 0.5, 0.5] as const };
-  });
-  return bunches(forms, puts, n);
+  return { puts, all };
 }
 /** Wood at a level, 1 to 7: `wood` in grow.ts, the thinnest drawn, and the size of a face on the trunk; all m. */
 const WOODS = [{ level: 3, cut: 0.05, fine: 0 }, { level: 3, cut: 0.05, fine: 0 }, { level: 2, cut: 0.02, fine: 0 }, { level: 2, cut: 0.012, fine: 0 }, { level: 1, cut: 0.006, fine: 0.08 }, { level: 1, cut: 0.0035, fine: 0.03 }, { level: 1, cut: 0.0025, fine: 0.011 }] as const;

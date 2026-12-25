@@ -1,5 +1,6 @@
 /** Scenes of every kind, by its id. For tests and tools only: the page does not load them. */
 import type { KindScene } from '../engine/scene';
+import { scenes as farWood } from './far-wood/scenes';
 import { scenes as fern } from './fern/scenes';
 import { scenes as groundPieces } from './ground-pieces/scenes';
 import { scenes as herb } from './herb/scenes';
@@ -12,4 +13,4 @@ import { scenes as spaceStation } from './space-station/scenes';
 import { scenes as tree } from './tree/scenes';
 import { scenes as template } from './template/scenes';
 
-export const SCENES: Readonly<Record<string, readonly KindScene[]>> = { template, 'loose-stones': looseStones, 'ground-pieces': groundPieces, 'laid-building': laidBuilding, tree, fern, 'space-station': spaceStation, 'space-ship': spaceShip, 'red-deer': redDeer, herb, 'rock-wall': rockWall };
+export const SCENES: Readonly<Record<string, readonly KindScene[]>> = { template, 'loose-stones': looseStones, 'ground-pieces': groundPieces, 'laid-building': laidBuilding, tree, 'far-wood': farWood, fern, 'space-station': spaceStation, 'space-ship': spaceShip, 'red-deer': redDeer, herb, 'rock-wall': rockWall };

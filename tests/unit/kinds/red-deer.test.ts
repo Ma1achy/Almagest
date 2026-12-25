@@ -57,7 +57,7 @@ describe('a red deer', () => {
     const fields = newFields(); fields.own({ id: 't', field: 'climate', value: () => Array.from({ length: 12 }, () => ({ kelvin, rainMm, wind: [0, 0, 0] as const })) });
     const sealed = fields.seal(), level = cellLevel(6.4e6, 600);
     return Array.from({ length: 60 }, (_, i): Cell => ({ frame: 'a', level, at: [1, 5000 + i, 7000 - 3 * i], layer: 0 }))
-      .flatMap(cell => [...redDeer.place!.items({ seed: 1, settings: { amount }, body: { id: 'a', radiusM: 6.4e6, gravity: 9.81 }, fields: sealed, chance: (k, q) => randF32(cell.at[1], cell.at[2], k, q) }, cell)]).length;
+      .flatMap(cell => [...redDeer.place!.items({ seed: 1, settings: { amount }, body: { id: 'a', radiusM: 6.4e6, gravity: 9.81 }, fields: sealed, chance: (k, q) => randF32(cell.at[1], cell.at[2], k, q), chanceIn: o => (k, q) => randF32(o.at[1], o.at[2], k, q) }, cell)]).length;
   };
   it('lives where grass grows and it is cool', () => { expect(herd(281, 2.5, 1)).toBeGreaterThan(20); expect(herd(300, 0.05, 1)).toBe(0); expect(herd(250, 1, 1)).toBe(0); });
   it('stands nowhere by itself: a world with its settings untouched places none and asks for no work', () => {
