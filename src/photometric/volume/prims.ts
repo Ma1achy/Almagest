@@ -58,8 +58,8 @@ export function cavityPrim(cav: ArrayLike<number>, solar?: VtSolarLayer): VtPrim
  * wider is measured, and noise near the cloud's own size would change its mass (.8-1.2 at .7, .5-2.2 at 2).
  */
 const NEAR_DETAIL = .7;
-/** Named clouds from the gas maps' packed rows (gas-maps.ts packClouds); the last `near` are the clouds measured round the Sun. */
-export function cloudPrims(rows: Float32Array, count: number, sun: V3 | null, near = 0): VtPrimSource[] {
+/** Named clouds from the gas maps' packed rows (gas-maps.ts packClouds); the last `near` are the clouds measured round the Sun. `beamOnly`: structure in every cloud starts at the survey's beam (the accepted look). */
+export function cloudPrims(rows: Float32Array, count: number, sun: V3 | null, near = 0, beamOnly = false): VtPrimSource[] {
   const out: VtPrimSource[] = [];
   for (let k = 0; k < count; k++) {
     const b = 4 * CLOUD_ROWS * k;
@@ -75,7 +75,7 @@ export function cloudPrims(rows: Float32Array, count: number, sun: V3 | null, ne
     // within 2 % of the gas left out for them. The complexes are molecular.
     // The complexes, all within .6 kpc, keep their measured mass too; the generated ones further out only have a drawn one.
     const measured = k >= count - near, own = NEAR_DETAIL * Math.cbrt(sig[0]! * sig[1]! * sig[2]!);
-    const complex = sun !== null && Math.hypot(c[0] - sun[0], c[1] - sun[1], c[2] - sun[2]) < .6 / MILKY_WAY.r0Kpc * Math.hypot(sun[0], sun[1]);
+    const complex = !beamOnly && sun !== null && Math.hypot(c[0] - sun[0], c[1] - sun[1], c[2] - sun[2]) < .6 / MILKY_WAY.r0Kpc * Math.hypot(sun[0], sun[1]);
     const detail = measured ? own : complex ? Math.min(own, beam) : beam;
     const r = Math.sqrt(30) * Math.max(...sig);
     out.push({ kind: VtPrimKind.CLOUD, centre: c, rows: axes.map((a, i) => a.map(x => x / sig[i]!)), params: [tau0, detail, measured ? 1 : 0, 0],

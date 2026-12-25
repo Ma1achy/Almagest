@@ -144,7 +144,7 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
     if (solar && single) {
       const cav=cavityPrim(localCavity(k,inp.ism.localIsm??0,inp.ism.localBubble),solar);
       if(cav)list.push(cav);
-      list.push(...cloudPrims(layer.clouds,layer.params[AT.count]!,cav?[...SUN_POSITION] as V3:null,layer.params[AT.near]!));
+      list.push(...cloudPrims(layer.clouds,layer.params[AT.count]!,cav?[...SUN_POSITION] as V3:null,layer.params[AT.near]!,isAccepted(ctx.params)));
     }
     for(const q of clusters){
       if(Math.min(gals.length-1,q.params![2]!)===i)list.push(placeCluster(q,place));
