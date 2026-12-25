@@ -1,3 +1,5 @@
+import { isAccepted } from '../../generator';
+import * as accepted from '../../generator/accepted/clouds';
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_DUST } from '../../../core/streams';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
@@ -60,6 +62,7 @@ export function gathered(field: AnalyticDiscGas, r: number, phi: number): number
 type Site = { r: number; phi: number; e: number; ridge: number; bend: number };
 const siteCache = new WeakMap<AnalyticDiscGas, Site[]>();
 export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) {
+  if (isAccepted(field.frame.params)) return accepted.molecularSite(field, id, seed);
   let cache: Site[] | undefined;
   if (seed === (field.frame.params.seed >>> 0) && id >= 0 && id < 4096) {
     cache = siteCache.get(field);
@@ -100,6 +103,7 @@ export function boundFraction(sigma: number, ridge: number) {
 }
 
 export function cloudCatalogue(field: AnalyticDiscGas, count: number, seed: number) {
+  if (isAccepted(field.frame.params)) return accepted.cloudCatalogue(field, count, seed);
   const t = field.tables;
   const arm = spectrum(1, Infinity), interarm = spectrum(0, Infinity);
   const clouds = [];

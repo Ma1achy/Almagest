@@ -1,0 +1,196 @@
+// GPU twin of ringWeights (gas-field.ts). One workgroup per radius
+// per integer arm pattern. Each invocation owns up to four azimuths.
+struct Row {
+  geom: vec4f, column: vec4f, emission: vec4f,
+  arms: vec4f, spiral: vec4f, sheet: vec4f, fleece: vec4f,
+  spurs: vec4f, nuclear: vec4f, oval: vec4f, bar: vec4f, ridge: vec4f,
+  pressure: vec4f, cnm: vec4f, warp: vec4f, corr: vec4f,
+}
+@group(0) @binding(0) var<storage, read> rows: array<Row>;
+@group(0) @binding(1) var<storage, read> data: array<f32>;
+@group(0) @binding(2) var<storage, read_write> weights: array<vec4f>;
+@group(0) @binding(3) var gas: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(4) var aux: texture_storage_2d<rgba32float, write>;
+
+const TURN = 6.28318530718;
+fn wrap(x: f32) -> f32 { return x - TURN * round(x / TURN); }
+fn gaussian(x: f32) -> f32 { return exp(-.5 * x * x); }
+fn phiAt(q: Row, j: u32) -> f32 { return TURN * (f32(j) + .5) / q.geom.w + q.geom.z; }
+
+fn barWeight(q: Row, theta: f32) -> f32 {
+  if (q.bar.x == 0.) { return 1.; }
+  let nt = i32(q.bar.z);
+  let v = fract(theta * q.bar.w / (TURN * .5)) * q.bar.z - .5;
+  let a = i32(q.bar.y) * nt;
+  let i = a + (i32(floor(v)) + nt) % nt;
+  let j = a + (i32(floor(v)) + 1) % nt;
+  let d = mix(mix(data[i], data[j], fract(v)), mix(data[i + nt], data[j + nt], fract(v)), fract(q.bar.y));
+  return mix(1., d, q.bar.x);
+}
+
+// W, molecular lane, fragments and thin cooling sheet.
+fn response(q: Row, phi: f32) -> vec4f {
+  let base = u32(q.arms.x);
+  var norm = 0.; var shock = 0.; var lane = 0.; var sheet = 0.;
+  for (var k = 0u; k < u32(q.arms.y); k++) {
+    let d = wrap(phi - data[base + 64u + k]);
+    let u = fract(d * q.arms.w / 64.) * 64.;
+    let j = u32(u) % 64u;
+    let w = gaussian(d * q.arms.z / 1.35);
+    norm += w;
+    shock += w * mix(data[base + j], data[base + (j + 1u) % 64u], fract(u));
+    lane += gaussian(q.geom.x * q.spiral.x * d / .095);
+    sheet += gaussian(d / q.sheet.y);
+  }
+  shock /= max(norm, 1e-30);
+  var fl = 0.;
+  for (var i = u32(q.fleece.x); i < u32(q.fleece.y); i += 6u) {
+    let d = wrap(phi - data[i]);
+    let a = d / data[i+1u];
+    if (abs(a) <= 2.6) {
+      let dr = (q.geom.y - data[i+2u] * exp(d * data[i+3u])) / data[i+4u];
+      fl = max(fl, data[i+5u] * exp(-.5 * (dr * dr + a * a)));
+    }
+  }
+  fl = min(1., fl);
+  var wake = vec2f(0.);
+  let upstream = phi - q.spurs.w * vec2f(.2113248654, .7886751346);
+  for (var i = u32(q.fleece.y); i < u32(q.spurs.x); i += 2u) {
+    let d = upstream - data[i];
+    let x = (d - TURN * round(d / TURN)) / q.spurs.y;
+    wake = max(wake, data[i+1u] * exp(-.5 * x * x));
+  }
+  let excess = shock - 1. + .5 * (wake.x + wake.y) * q.spurs.z * max(0., data[base] - 1.);
+  let nuclear = 1. + q.nuclear.x * gaussian(sin(q.nuclear.y * (phi - q.nuclear.z)) / q.nuclear.w);
+  let theta = phi - q.oval.w;
+  let radius = q.geom.y * (1. - q.oval.y * cos(2. * theta));
+  let crowd = 1. + q.oval.z * gaussian((radius - q.oval.x) / (.08 * q.oval.x));
+  let w = (1. + q.spiral.z * excess) * (1. + q.fleece.z * fl) * nuclear * crowd * barWeight(q, theta);
+  return vec4f(w, lane * q.spiral.y, 1. + q.fleece.w * fl * fl, sheet);
+}
+
+var<workgroup> partial: array<vec4f, 128>;
+var<workgroup> raw: array<vec2f, 512>;
+var<workgroup> kernel: array<f32, 257>;
+
+// The final component can reduce the maximum instead of the sum.
+fn reduce(t: u32, v: vec4f, peak: bool) -> vec4f {
+  partial[t] = v;
+  workgroupBarrier();
+  for (var d = 64u; d > 0u; d >>= 1u) {
+    if (t < d) {
+      let a = partial[t]; let b = partial[t+d];
+      partial[t] = vec4f(a.xyz + b.xyz, select(a.w + b.w, max(a.w, b.w), peak));
+    }
+    workgroupBarrier();
+  }
+  let s = partial[0];
+  workgroupBarrier();
+  return s;
+}
+
+fn unit(x: f32, total: f32, n: f32) -> f32 {
+  if (total <= 0.) { return 1.; }
+  return x * n / total;
+}
+
+@compute @workgroup_size(128)
+fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u32,
+         @builtin(num_workgroups) size: vec3u) {
+  let index = id.x + id.y * size.x;
+  let q = rows[index];
+  let n = size.x;
+  let nf = f32(n);
+  var values: array<vec4f, 4>;
+  var phases: array<vec4f, 4>;
+  var sums = vec4f(0.);
+  for (var j = t; j < n; j += 128u) {
+    let v = response(q, phiAt(q, j));
+    values[j/128u] = v;
+    sums += v;
+  }
+  let totals = reduce(t, sums, false);
+  sums = vec4f(0.);
+  for (var j = t; j < n; j += 128u) {
+    let a = j / 128u;
+    let w = unit(values[a].x, totals.x, nf);
+    // Leroy pressure = self gravity * W² + stellar term * W.
+    let pressure = w * (q.pressure.x + (w - 1.) * q.pressure.y);
+    let cold = min(q.cnm.y, q.cnm.x * pow(max(0., pressure) / q.pressure.w, q.cnm.z));
+    let pair = vec2f(q.ridge.z, q.ridge.w * pow(pressure / q.pressure.x, q.pressure.z));
+    raw[j] = w * pair / (pair.x + pair.y);
+    let d = phiAt(q, j) - q.ridge.x;
+    let bar = gaussian(q.geom.x * wrap(d) / .095) + gaussian(q.geom.x * wrap(d - TURN * .5) / .095);
+    phases[a] = vec4f(0., 0., cold, bar);
+    sums.z += bar;
+    sums.w = max(sums.w, values[a].y);
+  }
+  let reach = u32(q.sheet.w);
+  for (var j = t; j <= reach; j += 128u) {
+    kernel[j] = gaussian(f32(j) / q.sheet.z) * select(1., .5, j == n/2u);
+  }
+  let ridges = reduce(t, sums, true);
+  let mixed = .6 * q.spiral.z;
+  let front = .49 * mixed * min(1., 1.4 * ridges.w) * q.spiral.w;
+  sums = vec4f(0.);
+  for (var j = t; j < n; j += 128u) {
+    let a = j / 128u;
+    var pair = raw[j];
+    for (var k = 1u; k <= reach; k++) {
+      pair += kernel[k] * (raw[(j+k)%n] + raw[(j+n-k)%n]);
+    }
+    phases[a].x = pair.x;
+    phases[a].y = pair.y;
+    sums += vec4f(pair, 0., 0.);
+  }
+  let blurred = reduce(t, sums, false);
+  sums = vec4f(0.);
+  for (var j = t; j < n; j += 128u) {
+    let a = j / 128u;
+    let v = values[a]; let b = phases[a];
+    let frag = unit(v.z, totals.z, nf);
+    let hi = frag * mix(1., unit(b.x, blurred.x, nf), b.z);
+    let h2 = (1. - mixed) * unit(b.y, blurred.y, nf) + (mixed - front) * frag + front * unit(v.y, totals.y, nf);
+    phases[a] = vec4f(hi, h2, b.z, unit(b.w, ridges.z, nf));
+    sums.x += hi;
+  }
+  let atomicSum = reduce(t, sums, false);
+  sums = vec4f(0.);
+  for (var j = t; j < n; j += 128u) {
+    let a = j / 128u;
+    let b = phases[a];
+    phases[a].x = mix(unit(b.x, atomicSum.x, nf), b.w, q.ridge.y * b.z);
+    sums.x += phases[a].x;
+  }
+  let barSum = reduce(t, sums, false);
+  for (var j = t; j < n; j += 128u) {
+    let a = j / 128u;
+    let b = phases[a];
+    let ambient = unit(b.x, barSum.x, nf) * (1. - q.sheet.x);
+    let cooled = unit(values[a].w, totals.w, nf) * q.sheet.x;
+    let hi = ambient + cooled;
+    weights[index*n+j] = q.emission.w * vec4f(hi, mix(b.y, b.w, q.ridge.y), (ambient*b.z+cooled)/hi, 0.);
+  }
+}
+
+@compute @workgroup_size(8, 8)
+fn finish(@builtin(global_invocation_id) id: vec3u) {
+  let n = textureDimensions(gas).x;
+  if (id.x >= n || id.y >= n) { return; }
+  let q = rows[id.x];
+  let j = id.x*n + id.y;
+  var w = weights[j];
+  if (q.cnm.w > 1.) { w += weights[j+n*n]; }
+  let phi = phiAt(q, id.y);
+  let xy = q.geom.x * vec2f(cos(phi), sin(phi));
+  var z = 0.;
+  for (var k = 0u; k < u32(q.warp.w); k += 3u) {
+    let i = u32(q.warp.z) + k;
+    z += sin(dot(xy, vec2f(data[i], data[i+1u])) + data[i+2u]);
+  }
+  z = q.warp.x * sin(phi - q.warp.y) + q.corr.x * z;
+  if (q.corr.y > 0.) { z = data[u32(q.corr.y) - 1u + id.y]; }
+  let hi = w.x * q.column.x;
+  textureStore(gas, id.xy, vec4f(q.column.y*w.y, hi*w.z, hi*(1.-w.z)*q.emission.z, q.column.z*w.y));
+  textureStore(aux, id.xy, vec4f(z, q.emission.xy*w.y, q.column.w*w.y));
+}

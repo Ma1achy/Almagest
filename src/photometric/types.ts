@@ -207,6 +207,8 @@ export interface ProceduralGalaxyParams {
   molecularRing?: number;
   /** Measured molecular share of the gas mass (H2 / (HI + H2), both with helium); overrides the scaling relation. */
   molecularFraction?: number;
+  /** Which laws make it (generator/index.ts); 'accepted' when left out. */
+  generator?: import('./generator').Generator;
   /** Measured star-formation rate, Msun/yr; sets the depletion time mH2 / SFR. */
   starFormationRate?: number;
   /** Measured gas-phase 12 + log(O/H) profile: [centre, dex/kpc] (direct method); overrides the mass-metallicity relation. */

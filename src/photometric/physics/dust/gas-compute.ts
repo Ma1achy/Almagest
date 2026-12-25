@@ -1,5 +1,7 @@
 // GPU rasteriser for the dust-density.wgsl host contract. Only radial
 // solves and sparse descriptors cross the bus. No readback in production.
+import { isAccepted } from '../../generator';
+import { acceptedGasPasses } from '../../generator/accepted/gas-compute';
 import { computePipeline, perDevice } from '../../gpu/pipelines';
 import source from '../../../shaders/photometric/gas-maps.wgsl?raw';
 import { params as p } from '../data/params';
@@ -141,8 +143,10 @@ export const createGasMapBuilder = perDevice(async (device: GPUDevice) => {
     layout: 'auto', compute: { module, entryPoint }, label: entryPoint,
   });
   const [rings, digGather, digSpread, finish] = await Promise.all([pipeline('rings'), pipeline('digGather'), pipeline('digSpread'), pipeline('finish')]);
+  const old = await acceptedGasPasses(device, (n, params, clouds) => outputs(device, n, params, clouds), values => upload(device, values));
   return (gas: AnalyticDiscGas, ctx = gas.frame, n = GAS_MAP_R): GasTextures => {
     if (!Number.isInteger(n) || n < 2 || n > 512 || (n & (n - 1))) throw new RangeError('Expected power of two, 2..512');
+    if (isAccepted(ctx.params)) return old(gas, ctx, n);
     const { data, list, params, clouds, count, leaks } = descriptors(gas, ctx, n);
     const rows = upload(device, data), sparse = upload(device, list);
     const weights = device.createBuffer({ size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE });

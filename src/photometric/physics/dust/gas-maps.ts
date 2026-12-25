@@ -4,6 +4,8 @@
 // needs no other global pass. Log-polar keeps the cell about 1.2% of the
 // radius in both directions, so a 100-300 pc arm lane is resolved from the
 // nuclear ring to the outer disc.
+import { isAccepted } from '../../generator';
+import * as accepted from '../../generator/accepted/gas-maps';
 import { params as p } from '../data/params';
 import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
 import { HOLE_TWIST, STRUCTURE_TWIST } from '../gas/disc-structure';
@@ -175,6 +177,7 @@ export const TAU_PER_H = 4.88e-22 * 3.085677581e18;
 // unit mean, so the SFR integral and the mass available to named clouds
 // are known before dispatch, without reading any GPU texels back.
 export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, nR: number, nPhi: number, named: boolean) {
+  if (isAccepted(ctx.params)) return accepted.prepareGasMaps(gas, ctx, nR, nPhi, named);
   const t = gas.tables, g = t.profiles, k = t.kpcPerUnit;
   const rMinKpc = .02, rMaxKpc = t.maxR;
   const lnSpan = Math.log(rMaxKpc / rMinKpc);
@@ -284,6 +287,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
  */
 export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, nR = GAS_MAP_R, nPhi = GAS_MAP_PHI,
   named = true): GasMaps {
+  if (isAccepted(ctx.params)) return accepted.buildGasMaps(gas, ctx, nR, nPhi, named);
   const { rows, ...header } = prepareGasMaps(gas, ctx, nR, nPhi, named);
   const maps = rasterRows(gas, ctx, rows, header, nPhi);
   spreadDig(maps.aux, header.leaks, rows.map((q) => q.offset), nPhi, header.rMin * gas.kpcPerUnit, header.lnSpan);
@@ -293,6 +297,7 @@ export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext =
 // Retain the original radial coordinates in the height table even for
 // a small window. Only the two bracketing rings are needed at the Sun.
 export function solarRows(gas: AnalyticDiscGas) {
+  if (isAccepted(gas.frame.params)) return accepted.solarRows(gas);
   const { rows, ...header } = prepareGasMaps(gas, gas.frame, GAS_MAP_R, GAS_MAP_PHI, false);
   const q = header.params;
   const u = Math.log(q[4]! / q[0]!) / q[1]!;
