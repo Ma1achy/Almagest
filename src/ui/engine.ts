@@ -79,7 +79,7 @@ export class Engine {
   /** Values of the scene as it was loaded, for the list of changes. */
   private base = new Map<string, Value>();
   private made: string | null = null;
-  private wanted: { done: (b: Taken) => void; fail: (e: unknown) => void } | null = null;
+  private wanted: { done: (b: Taken) => void; fail: (e: unknown) => void; since?: number } | null = null;
   /** The view a map was opened from. */
   private home: { camera: CameraState; walking: boolean; about: { id: string } | null } | null = null;
   mapped = false;
@@ -895,15 +895,17 @@ export class Engine {
     this.place(x);
     this.about = x.about ?? null;
   }
-  /** The next finished frame as a PNG with its place inside. The frame loop calls `captured`. */
+  /** The settled picture as a PNG with its place inside; of a view that moves, a finished frame. The frame loop calls `captured`. */
   take(): Promise<Taken> {
     if (this.wanted) return Promise.reject(new Error('Busy'));
     return new Promise((done, fail) => {
       const { renderer, obs } = this.session;
-      void Promise.all([renderer.complete(), renderer.filmFetched(obs)]).then(() => { this.wanted = { done, fail }; this.session.markDirty(); }, fail);
+      void Promise.all([renderer.complete(), renderer.filmFetched(obs)]).then(() => { this.wanted = { done, fail }; this.session.showAgain(); }, fail);
     });
   }
   get wantsPicture() { return !!this.wanted; }
+  /** When the frame loop first saw the wish, on its own clock. */
+  askedAt(now: number) { return this.wanted ? this.wanted.since ??= now : now; }
   /** `view`: the place this very frame was drawn from, not where the button was pressed. */
   captured(png: () => Promise<Blob>, view: SavedView) { const w = this.wanted, eye = [...cameraEye(this.session.camera)] as V3; this.wanted = null; if (w) void png().then(file => w.done({ file, view, eye }), w.fail); }
   /** Distance between two points of the picture, m; null when one meets nothing. */

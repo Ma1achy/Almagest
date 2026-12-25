@@ -71,6 +71,9 @@ import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wg
 import dustClosureWgsl from '../shaders/photometric/dust-closure.wgsl?raw';
 import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl?raw';
 import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
+import farSkyWgsl from '../shaders/photometric/far-sky.wgsl?raw';
+import farSkyLightWgsl from '../shaders/photometric/far-sky-light.wgsl?raw';
+import farSkyReadWgsl from '../shaders/photometric/far-sky-read.wgsl?raw';
 import layerFrontWgsl from '../shaders/photometric/body/front.wgsl?raw';
 import { BodyPass } from './body/pass';
 import { browserShelf } from '../engine/shelf';
@@ -215,6 +218,8 @@ export function resolveShaderImports(src: string): string {
     'dust-volume-jitter.wgsl': dustVolumeJitterWgsl,
     'dust-knots.wgsl': dustKnotsWgsl,
     'dust-closure.wgsl': dustClosureWgsl,
+    'far-sky.wgsl': farSkyWgsl,
+    'far-sky-light.wgsl': farSkyLightWgsl,
     'dust-volume-integrate.wgsl': dustVolumeIntegrateWgsl,
     'stellar-field.wgsl': stellarFieldWgsl,
     'dust-field.wgsl': dustFieldWgsl,
@@ -722,6 +727,8 @@ export class RenderResources {
     await this.bodiesAsked;
     await this.dustVolume.whenBuilt(!!this.body?.scene);
   }
+  /** After a frame that gathered all its light at once: the next ones settle the view as they do after a movement. */
+  settleAnew(): void { this.dustVolume.restartMean(); }
   /** The frame's compiled volumetric uniform (dust volume cache key). */
   private dustVolumeVol: Float32Array | null = null;
   /** For frames that cannot wait on screen for it: what the page must fetch for this film is here. */
@@ -1033,6 +1040,7 @@ export class RenderResources {
       spatial: dustVolumeSpatialWgsl,
       closureMarch: resolveShaderImports(dustClosureMarchWgsl),
       closureRead: resolveShaderImports(dustClosureReadWgsl),
+      farSky: resolveShaderImports(farSkyReadWgsl),
       front: layerFrontWgsl,
       flow: flowWgsl, carried: carriedWgsl,
     })));
@@ -1968,6 +1976,7 @@ export class RenderResources {
     this.owner.sanitise(f32.subarray(0, 60));
     this.owner.sanitise(f32.subarray(64));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
+    this.dustVolume.farSky.on = !!obs.farSky;
     if (this.dustVolume.noteInputs(this.dustVolumeVol, this.obsF32, this.camOpticsF32, position, effCamera)) this.invalidateBindGroups();
     return activeSlots;
   }

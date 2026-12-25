@@ -14,7 +14,7 @@ import { systemFrames, twoSuns } from '../../src/photometric/body/scene';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
 import { flightFrames } from '../../src/photometric/scene/frames';
 import { cross, place, sphere, unit } from '../body/poses';
-import { DrawnGround, LIMITS, named } from '../body/trace-twin';
+import { DrawnGround, LIMITS, NUMBERS, named } from '../body/trace-twin';
 
 const dice = (seed: number) => () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
 /** A graphics card that keeps nothing. */
@@ -28,10 +28,10 @@ const card = () => {
 const r = dice(21), WAVES = Array.from({ length: 19 }, (_, k) => { const wide = 5e5 / 2 ** k, a = 2 * Math.PI / wide, n = unit([r() - .5, r() - .5, r() - .5]); return { wide, k: n.map(x => x * a) as V3, high: Math.min(900, .035 * wide), at: 6.283 * r() }; });
 const hills = (d: V3, R: number, texel: number) => { let h = 0; for (const w of WAVES) if (w.wide >= 3 * texel) h += w.high * Math.sin((d[0] * w.k[0] + d[1] * w.k[1] + d[2] * w.k[2]) * R + w.at); return h; };
 
-/** Makes pages of these hills, `low` times as high, and keeps them by name. */
-const made = (R: number, pages: Map<string, Page>, low = 1) => ({ face, level, i, j }: PageJob): Page => {
+/** Makes pages of these hills, `low` times as high on a plain of `plain` m, and keeps them by name. */
+const made = (R: number, pages: Map<string, Page>, low = 1, plain = 0) => ({ face, level, i, j }: PageJob): Page => {
   const texel = texelM(R, level), n = STORE * STORE, h = new Float64Array(n), at = (x: number, y: number) => h[(y + 1) * STORE + x + 1]!;
-  for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) h[y * STORE + x] = low * hills(direction(face, nodeAt(level, i * CELLS + x - 1), nodeAt(level, j * CELLS + y - 1)), R, texel);
+  for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) h[y * STORE + x] = plain + low * hills(direction(face, nodeAt(level, i * CELLS + x - 1), nodeAt(level, j * CELLS + y - 1)), R, texel);
   const p: Page = { height: new Float32Array(2 * n), share: new Uint8Array(4 * n), state: new Uint8Array(4 * n), cover: new Uint8Array(4 * n), horizon: new Int8Array(0), ...bounds(R, face, level, i, j, at), names: [0, 1, 2, 3, 4], rest: new Float32Array(8) };
   for (let q = 0; q < n; q++) p.height[2 * q] = h[q]! - p.midM;
   pages.set(named({ ball: 0, face, level, i, j }), p);
@@ -39,10 +39,10 @@ const made = (R: number, pages: Map<string, Page>, low = 1) => ({ face, level, i
 };
 
 /** A camera `heightM` over the ground at `up`, with all its pages. `ray`: `below` radians under the level, `turn` to the side. */
-function look(up: V3, heightM: number, layers: number, fading = false, low = 1) {
+function look(up: V3, heightM: number, layers: number, fading = false, low = 1, plain = 0) {
   const scene = twoSuns(), k = MILKY_WAY_KPC_PER_UNIT, frames = flightFrames(k, systemFrames(scene)), W = sphere(scene, 'world'), R = W.radiusM, pages = new Map<string, Page>();
-  const make = made(R, pages, low);
-  const ground = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/world`)!.ground, n = unit(up), out = unit(convertVector(n, ground, scene.frame) as V3), stands = R + low * hills(n, R, 0) + heightM;
+  const make = made(R, pages, low, plain);
+  const ground = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/world`)!.ground, n = unit(up), out = unit(convertVector(n, ground, scene.frame) as V3), stands = R + plain + low * hills(n, R, 0) + heightM;
   const east = unit(cross(Math.abs(out[2]) < .9 ? [0, 0, 1] : [1, 0, 0], out)), eyeM = W.position.map((x, q) => x + out[q]! * stands) as V3, dip = Math.sqrt(2 * Math.max(heightM, 1) / R);
   const cam = Object.assign(defaultCamera(1512, 945), place(scene, k, eyeM, east.map((x, q) => x * Math.cos(dip) - out[q]! * Math.sin(dip)) as V3, out, 60));
   const store = new LandStore(card(), [W], () => {}, { layers, make });
@@ -89,6 +89,20 @@ it('has steps enough for the rays that graze the ground up to the skyline', () =
   console.log(`${rays.length} rays, ${rays.filter(r => r[1]).length} on ground. Now: ${JSON.stringify(now)}; with 160 steps, growing after 64: ${JSON.stringify(before)}`);
   s.store.destroy();
   expect(now.spent).toBe(0); expect(now.bare).toBe(0); expect(now.mean).toBeLessThan(before.mean); expect(before.spent).toBeGreaterThan(0);
+}, 200000);
+
+it('does not leap through the ground at the feet when heights are 32 bits', () => {
+  // Black strips after a landing: a ray that lands on a page's highest ground, a hair too high by rounding, went on to the page's far side.
+  const s = look([.31, -.52, .79], 1.7, 4, false, .1, 6500), count = { past: 0, worst: 0, n: 0 };
+  NUMBERS.single = true;
+  try {
+    for (let row = 0; row < 24; row++) for (let c = 0; c < 40; c++) {
+      const d = s.ray(.18 + .35 * row / 23, -.5 + c / 39), at = s.drawn.truth(s.eye, d, 1).at, off = (s.drawn.hit(s.eye, d).far - at) / (at * s.pixel);
+      count.n++; count.past += Number(off > 5); count.worst = Math.max(count.worst, off);
+    }
+  } finally { NUMBERS.single = false; s.store.destroy(); }
+  console.log(`rays through the ground at the feet: ${JSON.stringify(count)}`);
+  expect(count.past).toBe(0);
 }, 200000);
 
 /** From 400 km to 2 m at 60 pictures a second with four makers of `ms` a page, then at rest: the widest texels, how near the drawn ground comes to the eye, the largest change of width in a picture, and what goes on at rest. */

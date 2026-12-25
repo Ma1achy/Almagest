@@ -79,6 +79,7 @@ const TABLE = [
   { id: 'tabNext', label: 'Next tab', kind: 'press', in: MENU },
   { id: 'erase', label: 'Remove', kind: 'press', in: MENU },
   { id: 'several', label: 'Choose several pictures', kind: 'press', in: MENU },
+  { id: 'jump', label: 'Jump to a picture', kind: 'press', in: MENU },
 ] as const satisfies readonly Action[];
 
 export type ActionId = typeof TABLE[number]['id'];

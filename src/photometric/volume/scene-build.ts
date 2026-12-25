@@ -81,7 +81,6 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
   const ss = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
   // The halo ellipsoid of a galaxy, about its own centre.
   const haloZ = 1.15 + 1.10 * ss((vol[39] ?? 0) / .04), haloC: V3 = [0, 0, 0];
-  const single = gals.length === 1, haloR = single ? HALO_R : 4.8, top = single ? haloZ : 2.25;
   const comps = new Float32Array(VT_FILL_COMP_FLOATS * gals.length);
   const parts: { content: VtContent; R: number[]; s: number; c: V3 }[] = [];
   gals.forEach((g, i) => {
@@ -118,15 +117,15 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
       R[3*j]! * v[0]! + R[3*j+1]! * v[1]! + R[3*j+2]! * v[2]!) as V3;
     const transform = (v:V3) => rotate(v.map((x,j)=>(x-centre[j]!)/scale));
     const own = gals[i]!.carried;
-    const radius = Math.max(haloR, ctx.gas!.tables.maxR / ctx.gas!.tables.kpcPerUnit, ...own ? [...own.lo, ...own.hi].map(Math.abs) : []);
-    const height = Math.max(top, ...own ? [Math.abs(own.lo[2]), Math.abs(own.hi[2])] : []);
+    const radius = Math.max(HALO_R, ctx.gas!.tables.maxR / ctx.gas!.tables.kpcPerUnit, ...own ? [...own.lo, ...own.hi].map(Math.abs) : []);
+    const height = Math.max(haloZ, ...own ? [Math.abs(own.lo[2]), Math.abs(own.hi[2])] : []);
     const rootLevel = vtRootLevel(radius);
     const tableRow = systemRow(i);
     const layer = gas.layers[i]!;
     const comp = new Float32Array(VT_FILL_COMP_FLOATS);
     vtFillComp(comp,0,{rotation:identity, scale:1, centre:[0,0,0], layer:i, primary:true});
     const sysRows = vtSystemRows({ctx,ism:inp.ism,lutReady:true,gasParams:layer.params,localPerWorld:1/scale,
-      rootLevel,maxLevel,halo:{z:haloC[2],height:.78,r:haloR,zExt:inp.ism.softHaloEdge===false?-haloZ:haloZ}});
+      rootLevel,maxLevel,halo:{z:haloC[2],height:.78,r:HALO_R,zExt:inp.ism.softHaloEdge===false?-haloZ:haloZ}});
     if (own) comp[VtPartRows.float('geom', 'amplitude')] = own.left;
     if (ctx.gasFree) comp[VtPartRows.float('geom', 'amplitude')] = 0;
     vtSystemComps(sysRows,comp,gasRow);
@@ -136,11 +135,12 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
     tables.set(vtGasBlock(layer.params,layer.hydrogen),4*gasRow(i));
     tree.addSystem({rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height],
       aabbHi:[radius,radius,height],rootLevel,maxLevel,kpcPerUnit:k,tableRow,eyeRow:eyeRow(i),...own && {key:carriedKey(i,own)}});
-    if (own) { hangBricks(tree, i, own, carried!.first[i]!, {c:haloC,r:haloR,z:haloZ}); content.push(carriedContent(own, {c:haloC,r:haloR,z:haloZ})); }
-    else content.push(ctx.gasFree ? sceneContent([],null,-1) : sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:haloC,r:haloR,z:haloZ},single?VT_CONTENT_CAP:-1));
+    if (own) { hangBricks(tree, i, own, carried!.first[i]!, {c:haloC,r:HALO_R,z:haloZ}); content.push(carriedContent(own, {c:haloC,r:HALO_R,z:haloZ})); }
+    else content.push(ctx.gasFree ? sceneContent([],null,-1) : sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:haloC,r:HALO_R,z:haloZ},VT_CONTENT_CAP));
     const list:VtPrimSource[]=[];
     const solar = vtSolarLayer(ctx);
-    if (solar && single) {
+    // The Sun's cavity and the named clouds, whose gas the maps leave out. Not in torn gas, which is no longer where they stand.
+    if (solar && !own) {
       const cav=cavityPrim(localCavity(k,inp.ism.localIsm??0,inp.ism.localBubble),solar);
       if(cav)list.push(cav);
       list.push(...cloudPrims(layer.clouds,layer.params[AT.count]!,cav?[...SUN_POSITION] as V3:null,layer.params[AT.near]!));
@@ -152,7 +152,7 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
     list.push(...shells.prims.filter(q => q.params![3] === i));
     prims.push(list);
     const rows=vtFillRows({ctx,ism:inp.ism,halo:{strength:vol[3]??0,centre:haloC,agn:vol[39]??0,
-      cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:haloR},wisp:{frequency:.34,on:true}});
+      cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:HALO_R},wisp:{frequency:.34,on:true}});
     return {rows,comps:comp};
   });
   const packed = vtFillData(fills,gals.map((_,i)=>gas.layers[i]!.params),MAX_SYSTEMS);

@@ -219,7 +219,9 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
     // Above all of this page: on to its end, or to where the ray comes down to its highest ground. A pixel to spare, for the edge.
     if (a > high + px) {
       let down = path_at(q, high + 0.99 * px, -1.0, 1e30);
-      let on = max(select(end, min(end, down), down > v), v + 0.25 * longer * px);
+      // Already there: 32 bits may hold the place it lands on a hair too high. It creeps on; to the page's end would be through the ground.
+      let there = down <= v && v < lowest;
+      let on = max(select(select(end, min(end, down), down > v), v, there), v + 0.25 * longer * px);
       v = select(on, lowest, v < lowest && on > lowest);
       page_level = u32(max(i32(page_level) - 1, 0));
       continue;

@@ -23,7 +23,7 @@ export const DEFAULTS: Bindings = {
   undo: row('Backspace Mod&KeyZ', '', 'pad:4&pad:6'), redo: row('Backslash Mod&KeyY', '', 'pad:4&pad:7'),
   'zoom:-': row('Minus', 'Alt&wheel:down'), 'zoom:+': row('Equal', 'Alt&wheel:up'), 'wave:-': row('BracketLeft', ''), 'wave:+': row('BracketRight', ''),
   up: row('ArrowUp', '', 'pad:12'), down: row('ArrowDown', '', 'pad:13'), left: row('ArrowLeft', '', 'pad:14'), right: row('ArrowRight', '', 'pad:15'), accept: row('Enter NumpadEnter', '', 'pad:0'), back: row('Escape', '', 'pad:1'),
-  tabBack: row('BracketLeft PageUp', '', 'pad:6'), tabNext: row('BracketRight PageDown', '', 'pad:5'), erase: row('Delete', '', 'pad:2'), several: row('Shift&KeyP', '', 'pad:3'),
+  tabBack: row('BracketLeft PageUp', '', 'pad:6'), tabNext: row('BracketRight PageDown', '', 'pad:5'), erase: row('Delete', '', 'pad:2'), several: row('Shift&KeyP', '', 'pad:3'), jump: row('Shift&KeyJ'),
 };
 /** These stay whatever is changed, so that nobody can shut themselves out. */
 export const FIXED: Record<string, readonly string[]> = {

@@ -22,9 +22,9 @@ const CUTS = [1.4, 0, -1.4]; // planes facing the page's camera, scene units abo
 const RIM = 6;               // inside: joins in equal ratios from `near` to here
 const DEPTH = 4;             // half-depth of the content, for what the page covers
 const BOX = 8;               // half-width of a galaxy's box in its own units (dust-volume.ts): light lies no deeper
-const LIGHT = 1e-3;          // store scale of the light (rgba16float)
+export const LIGHT = 1e-3;          // store scale of the light (rgba16float)
 const HISTORY = 8;
-const PIECE_SLOT = 256;      // bytes: the coarsest step of a dynamic offset (minUniformBufferOffsetAlignment)
+export const PIECE_SLOT = 256;      // bytes: the coarsest step of a dynamic offset (minUniformBufferOffsetAlignment)
 const MAX_LEAD = 6;          // most frames a page's light, and the fade from the page before, take
 // Pages of fewer slices are shown so briefly that the grain of one point flickers: they are read through the 3 x 3
 // tent a moving frame without pages is drawn through (always so inside a galaxy).
@@ -652,4 +652,4 @@ export class ClosurePages {
   }
 }
 // now, page, cuts, lim, size, need, k_ext, grid, plane, jitter
-const U_FLOATS = 60 + 4 * POINTS;
+export const U_FLOATS = 60 + 4 * POINTS;

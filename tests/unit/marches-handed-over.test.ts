@@ -66,7 +66,7 @@ it('knows every kernel that walks a ray of the dust', () => {
 });
 it('draws with those kernels only where a capture can cut them', () => {
   const plugin = handMarch();
-  for (const f of ['src/photometric/dust-volume.ts', 'src/photometric/volume/closure.ts']) expect(plugin.transform(read(f), join(ROOT, f))!.code).toContain('paced.march(p, key');
+  for (const f of ['src/photometric/dust-volume.ts', 'src/photometric/volume/closure.ts', 'src/photometric/volume/far-sky.ts']) expect(plugin.transform(read(f), join(ROOT, f))!.code).toContain('paced.march(p, key');
   const dust = read('src/photometric/dust-volume.ts'), used = [...dust.matchAll(/setPipeline\(([^)]*(?:light|dense1|denseN|prim|main|marchPipe)[^)]*)\)/g)].map(m => { const before = dust.slice(0, m.index); return `${[...before.matchAll(/^ {2}(?:private )?(?:async )?(\w+)\([^;]*$/gm)].at(-1)?.[1]}: ${m[1]}`; });
   expect(used).toEqual(['mainMarch: pipes.main', 'ksMarch: kp.light', 'ksMarch: kp.dense1', 'ksMarch: kp.denseN', 'ksMarch: kp.prim'].sort((a, b) => used.indexOf(a) - used.indexOf(b)));
   const page = read('src/photometric/volume/closure.ts'); for (const p of ['buildPipe', 'nearPipe', 'fillPipe']) expect(page).not.toContain(`setPipeline(this.${p})`);
