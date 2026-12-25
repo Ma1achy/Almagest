@@ -256,17 +256,16 @@ export class VtTwin {
   }
   /** vt_cloud_detail: structure of a cloud's column over its smooth mean tau_V; none in the faintest, one read in the thin, three in the thick. */
   cloudDetail(pl: V3, along: V3, z: number, fp: [number, number], mean: number, threads = 0): number {
+    if (threads > .5) { const pair = this.dustPair(dustPoint(pl, pl[2]), fp); return pair[0] / Math.max(pair[1], 1e-3); }
     const faint = 5e-3, least = .03;  // VT_CLOUD_FAINT, VT_CLOUD_THICK
     if (mean <= faint) return 1;
     const step = (a: number, b: number) => { const t = clamp((mean - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-    let cut = 0;
-    if (threads > 0) { const pair = this.dustPair(dustPoint(pl, pl[2] - z), fp); cut = threads * pair[0] / Math.max(pair[1], 1e-3); }
     const shear = this.field!.shear, thick = step(least, 1.5 * least);
     this.field!.shear = shear * .4;  // VT_CLOUD_SHEAR
     const detail = (thick < 1 ? (1 - thick) * this.cloudPlaces(pl, along, z, fp, 0) : 0) + (thick > 0 ? thick * this.cloudPlaces(pl, along, z, fp, 1) : 0);
     this.field!.shear = shear;
     this.field!.depth = 0;
-    return mix(1, (1 - threads) * detail + cut, step(faint, 2 * faint));
+    return mix(1, detail, step(faint, 2 * faint));
   }
   /** dust_pair: GAMER filtered at two footprints (local units); all bands, then the first alone. */
   dustPair(pl: V3, fp: [number, number]): V4 {

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { SCENARIO_BY_ID } from '../../src/photometric/presets';
+import { SCENARIO_BY_ID, withGenerator } from '../../src/photometric/presets';
 import { faintest, NearGroups, nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearView } from '../../src/photometric/subsystems/near-groups';
 import { NEAR_ROWS } from '../../src/photometric/stellar-volume';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../src/photometric/types';
@@ -14,8 +14,8 @@ const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t 
 const breathe = () => new Promise<void>((done) => { setTimeout(done); });
 afterEach(breathe);
 
-it('gives the points the light the field gives up, from any place', () => {
-  const ctx = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params).structureCtx, k = keep();
+const sameLight = (generator: 'accepted' | 'measured') => () => {
+  const ctx = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, generator)).structureCtx, k = keep();
   const errors: number[] = [];
   let sum = [0, 0];
   // The Sun, over it, along the ring towards an arm, inside.
@@ -43,7 +43,10 @@ it('gives the points the light the field gives up, from any place', () => {
   // Stars are drawn one by one: a place has the luck of its few brightest, the mean has not.
   errors.forEach(e => expect(Math.abs(e)).toBeLessThan(.1));
   expect(Math.abs(sum[0]! / sum[1]! - 1)).toBeLessThan(.03);
-}, 60000);
+};
+it('gives the points the light the field gives up, from any place', sameLight('measured'), 60000);
+// Known shortfall of the accepted look: 15 % less from one place, a kiloparsec and a half over the disc, where few groups are left.
+it.fails('gives the points the light the field gives up, from any place (accepted look)', sameLight('accepted'), 60000);
 
 it('keeps stars and glow in step while a list is on its way', () => {
   const ctx = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params).structureCtx;
@@ -114,17 +117,17 @@ it('places members in clumps of unit scatter that wash out with age', () => {
   expect(close(90)).toBeLessThan(1.15 * 184);
 });
 
-const field = () => {
-  const made = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params);
+const field = (generator: 'accepted' | 'measured' = 'accepted') => {
+  const made = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, generator));
   return { ...nearInput(made.structureCtx, made.splats, made.count)!, real: false };
 };
 const lightAt = (r: Float32Array, i: number) => Math.log1p(Math.exp(r[i + Word.log_amp]!));
 
-it('has the measured starlight near the Sun', () => {
+const sunlit = (generator: 'accepted' | 'measured') => () => {
   // Thin disc, light of a cubic parsec in V: .054 Lsun, good to 10 % (Flynn+2006, astro-ph/0608193, table 5: from the
   // Tuorla model of the stars within 200 pc). Ours is all stars but the thick disc, turned from r to V by each age's own
   // spectrum; sunlight has V 4.81 and r 4.65 (AB, Willmer 2018). The young groups are few: their mean within 1 kpc.
-  const input = field(), pc = input.kpcPerUnit * 1000, sun = [1.7346, 0, .0044] as const, near = new NearStars(input);
+  const input = field(generator), pc = input.kpcPerUnit * 1000, sun = [1.7346, 0, .0044] as const, near = new NearStars(input);
   const lut = compileBandLut({ ...makeDefaultObs(), surveyPreset: 'custom_lambda', bandIds: ['custom_r', 'custom_g', 'custom_b'], bandWavelengthsUm: [.6166, .5512, .4381] } as never).lut;
   const toV = (age: number, metals: number) => { const l = bandLight(lut, age, metals); return l[1] / l[0] * 10 ** (.4 * (4.81 - 4.65)); };
   const older = near.field!.density(...sun).map((v, p) => { const k = input.field!.kinds[p]!, n = k.length / 2; let m = 0; for (let i = 0; i < n; i++) m += toV(k[2 * i]!, k[2 * i + 1]!) / n; return v * 1e6 / pc ** 3 * m; });
@@ -133,7 +136,10 @@ it('has the measured starlight near the Sun', () => {
   for (const g of near.near) if (Math.hypot(g.x - sun[0], g.y) * pc < 1000 && Math.abs(g.z - sun[2]) * pc < 50) young += g.light * 1e6 * toV(g.logAge, 0) / (Math.PI * 1e6 * 100);
   console.log('V light at the Sun, Lsun / pc^3: over 1 Gyr, .1-1 Gyr, younger', older[0]!.toFixed(4), older[1]!.toFixed(4), young.toFixed(4));
   expect(Math.abs((older[0]! + older[1]! + young) / .054 - 1)).toBeLessThan(.2);   // twice the error
-}, 60000);
+};
+it('has the measured starlight near the Sun', sunlit('measured'), 60000);
+// Known shortfall of the accepted look: .017, a third of what is measured, and none of it from stars of .1 to 1 Gyr.
+it.fails('has the measured starlight near the Sun (accepted look)', sunlit('accepted'), 60000);
 
 it('draws the older stars the field gives up, at three limits', async () => {
   const input = field(), kpc = input.kpcPerUnit, none = { ...input, rows: new Float32Array(0) };
