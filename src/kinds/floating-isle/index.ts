@@ -65,6 +65,7 @@ export function item(n: number, place: { frame: string; offset: [number, number,
 export const floatingIsle = kind({
   id: 'floating-isle',
   under: ['body'],
+  wanted: s => s.spheres.some(x => x.land?.floats) ? {} : null,
   place: {
     layers: [ISLE_CELL],
     *items(ctx, cell) {

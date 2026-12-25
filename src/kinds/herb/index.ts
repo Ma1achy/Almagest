@@ -128,7 +128,7 @@ function runs(all: readonly Herb[]): Herb[][] {
 function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell, band: number): Iterable<Item<Bed, Herb>> {
   const body = ctx.body!, made = madeCell(body, cell);
   if (!made) return;
-  const maker = made.place.maker, share = madeShare(body), { from, to, thin } = BANDS[band]!;
+  const maker = made.maker, share = madeShare(body), { from, to, thin } = BANDS[band]!;
   function* put(q: number, id: PlantId, all: Iterable<Sprout>, late = false): Iterable<Item<Bed, Herb>> {
     const blocks: Herb[][] = Array.from({ length: BLOCKS * BLOCKS }, () => []);
     for (const s of all) {
@@ -162,6 +162,8 @@ const hangs = (id: PlantId) => PLANT[id].low < -1, large = (id: PlantId) => hang
 export const herb = kind({
   id: 'herb',
   under: ['body'],
+  // Only where a place made by hand or floating land has them, until the pictures of the free ones hold: then by the climate too.
+  wanted: s => s.spheres.some(x => x.land?.floats || x.land?.place && (isLiving(x.land.place.maker) || x.land.place.maker === 'valley')) ? { amount: 1 } : null,
   settings: {
     amount: { default: 0, range: [0, 2], help: 'Small plants where they can grow, times what the place would bear.' },
     river: { default: 0, range: [0, 1], help: 'Share of the river bank\'s own company: reeds, iris, loosestrife.' },

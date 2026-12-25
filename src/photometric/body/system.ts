@@ -51,11 +51,13 @@ const colour = (b: Body): Table => REFLECT[b.make === 'giant' ? b.warmth < 170 ?
 /** Of all of a sun's light; between .3 and 3 um, weighted roughly as sunlight. */
 const bond = (t: Table) => { const w = [[.35, .1], [.45, .18], [.55, .18], [.65, .15], [.8, .18], [1.1, .12], [1.6, .06], [2.2, .03]] as const; return w.reduce((a, [um, k]) => a + k * sentAt(t, um), 0); };
 
+/** Under this pressure no wind moves dust: soil beaten to flour by small hits, as on the Moon. Over it sand and dust drift, and mud once dried and cracked, as on Mars. */
+const AIRLESS_PA = 50;
 /** Kept for as long as the body's record is: the pages of a ground go by the land's own object. */
 const lands = new WeakMap<Body, Land>(), airs = new WeakMap<Body, Air>();
 function landOf(s: StarSystem, b: Body): Land {
   let l = lands.get(b);
-  if (!l) lands.set(b, l = { seed: 1 + Math.floor(new Chance(s.spec.seed >>> 0, [...b.id].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) >>> 0, 7)).u(0) * 65535), gravity: Number(gravity(b).toPrecision(4)), oldestGyr: Math.min(3.9, Math.max(.1, .9 * s.spec.age)) });
+  if (!l) lands.set(b, l = { seed: 1 + Math.floor(new Chance(s.spec.seed >>> 0, [...b.id].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) >>> 0, 7)).u(0) * 65535), gravity: Number(gravity(b).toPrecision(4)), oldestGyr: Math.min(3.9, Math.max(.1, .9 * s.spec.age)), strewn: b.air > AIRLESS_PA ? 'mars' : 'moon' });
   return l;
 }
 /** Thin air of carbon dioxide with dust; thicker, of nitrogen, with little. Beyond two bars the tables do not hold and none is drawn. */

@@ -15,6 +15,12 @@ The makers are the old files themselves, in `src/flora/old`: only where they imp
 
 `src/ground/makers.ts` is the one door to these and to the stony makers.
 
+## Every old place
+
+77 records are places, each by its own old text: `p-` and `c-` of plant-kinds (`old/places.ts`), `s-` of living-ground (`old/scenes.ts`), `l-` of living-places (`old/more-places.ts`, `more.ts`); `meadow`, `autumn wood` and `mangrove` are three of them by their first names. The old `scene` and `build` drew a record for one camera; here `sites/places.ts` and `caused.ts` ask it by box.
+
+Not carried over yet: two views on solved land (hillside, air) and the hills far behind the living-places, which planet-climate solved (`causes/land.ts` `given` takes its files); what is under water (kelp, reef); sticks, roots, trunks, tracks and other things without a plant's name that a record puts down by its `extra`, `traces` and `underTrees`; snow on boughs; leaves under another star; small life; mist.
+
 ## The wood far off
 
 A tree is a thing of its own (`kinds/tree`) to ten times its height. There it goes over, blade by blade, into the far wood (`kinds/far-wood`): one thing for all trees of one species, height and bareness in a patch of 130 m, one piece a tree. The tree there is the same grown form, its leaves gathered into 600 blades of the same area, colour and lie; the smaller it is on the screen, the fewer and wider the blades, about ten pixels each, and in the end a body of eight faces. From 300 m, or 14 heights for the tallest, the tallest tree of each 10 m square bears the leaves of all in it. The far wood ends at 1400 m. Everybody who has stems can show them so: `patchesAt`.
@@ -53,4 +59,4 @@ Not there: the haze between the trunks, spots and holes in the leaves.
 
 ## Mangrove
 
-Record `mangrove` is that of `living-places/more.ts`, the recipe of `living-places-images/views/mangrove.png`. Its creek is water in the pages of a living planet, so it mirrors like a lake. On a dry world the bed lies bare. Not there: breathing roots that stand in the mud (`pegs`), shells, birds and dragonflies, the mist, and the hills beyond.
+Record `mangrove` is that of `living-places/more.ts`, the recipe of `living-places-images/views/mangrove.png`. Its creek is water in the pages of a living planet, so it mirrors like a lake. On a dry world the bed lies bare. Breathing roots stand in the mud. Not there: shells, birds and dragonflies, the mist, and the hills beyond.

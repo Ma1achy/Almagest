@@ -73,9 +73,9 @@ export function wordsOf(maker: LaidMaker, q: Source, level: number) {
 }
 
 const NAMES = Array.from({ length: MOST_MATS * OLD_MAT }, (_, i) => `m${i}`);
-export function laidKind<T extends SettingsSpec = Record<never, never>>(id: string, maker: LaidMaker, o: Pick<Kind, 'under'> & Partial<Pick<Kind, 'imagined' | 'fields'>> & { settings?: T; layers: NonNullable<Kind['place']>['layers']; items(ctx: PlaceContext<any>, cell: Cell): Iterable<Item<Thing, Copy>>; /** The first job of a worker makes the whole scene: how long that takes. */ sceneMs?: number }) {
+export function laidKind<T extends SettingsSpec = Record<never, never>>(id: string, maker: LaidMaker, o: Pick<Kind, 'under'> & Partial<Pick<Kind, 'imagined' | 'fields' | 'wanted'>> & { settings?: T; layers: NonNullable<Kind['place']>['layers']; items(ctx: PlaceContext<any>, cell: Cell): Iterable<Item<Thing, Copy>>; /** The first job of a worker makes the whole scene: how long that takes. */ sceneMs?: number }) {
   return kind({
-    id, under: o.under, ...o.imagined && { imagined: true as const }, ...o.settings && { settings: o.settings }, ...o.fields && { fields: o.fields },
+    id, under: o.under, ...o.imagined && { imagined: true as const }, ...o.settings && { settings: o.settings }, ...o.fields && { fields: o.fields }, ...o.wanted && { wanted: o.wanted as never },
     place: { layers: o.layers, items: o.items },
     reachM: (i: Item<Thing, Copy>) => i.data.spanM,
     mist: (t: Thing) => t.mists ?? [],

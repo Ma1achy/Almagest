@@ -90,7 +90,7 @@ try {
           // An old alien place at the camera of its old picture (src/alien): {id, cam?, words?, around?, chosen? (kinds beside its own things and trees)}.
           const [a, u] = await Promise.all(['/src/alien/worlds.ts', '/src/photometric/scene/units.ts'].map((x) => import(x))), { chosen, ...view } = j.alien, scene = a.alienWorld(view);
           s.setBodies(scene); s.setCamera(a.alienCamera(scene, view, u.galaxyScale(s.state().params)));
-          s.renderer.things.chosen = { ...a.ALIEN_KINDS, ...chosen };
+          if (chosen) s.renderer.things.chosen = chosen;
           window.__scene = scene; info = s.state().camera.fovYDeg;
         } else if (j.pose || j.far || j.thing) {
           const [m, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map((x) => import(x)));
@@ -99,9 +99,11 @@ try {
           if (j.detailed !== undefined) scene.detailed = j.detailed;
           if (j.hour) scene.time = (await import('/src/universe/clock.ts')).steps(3600 * j.hour);
           if (j.bodies !== false) s.setBodies(scene);
+          // A world with the old ground all over it has no heights until its maker is here.
+          if (scene.spheres.some((x) => x.land?.strewn)) await (await import('/src/ground/core.ts')).groundSoon('wide mars');
           if (j.thing) {
             const [t, l, c] = await Promise.all(['/tools/kinds/site.ts', '/src/kinds/index.ts', '/src/kinds/scenes.ts'].map((x) => import(x))), kind = l.KINDS.find((x) => x.id === j.thing.kind);
-            if (['mars', 'moon', 'valley'].includes(j.thing.over?.maker)) await (await import('/src/ground/core.ts')).groundSoon(j.thing.over.maker);
+            { const g = await import('/src/ground/core.ts'), m = j.thing.over?.maker; if (g.MAKERS.includes(m)) await g.groundSoon(m); }
             const shown = { ...c.SCENES[j.thing.kind].find((x) => x.name === j.thing.scene), ...j.thing.over };
             s.setCamera(j.thing.round ? t.onRound(scene, k, kind, shown, s.renderer.things, j.thing.round) : t.onWorld(scene, k, kind, shown, s.renderer.things, 'world', j.thing.lift));
             // Others on the same site, moved by `at`; and kinds that fill the ground by themselves.

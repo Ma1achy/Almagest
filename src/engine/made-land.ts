@@ -1,6 +1,8 @@
 /** For kinds that put down what a piece of land made by hand has on it (photometric/body/land/placed.ts): a cell seen on the place's own axes, and back. */
 import { faceOf } from '../photometric/body/land/cube';
-import { onPlace, type PlacedLand } from '../photometric/body/land/placed';
+import { onPlace } from '../photometric/body/land/placed';
+import { blockLevel, blockOf, onBlock, wideOf, type Strewn } from '../photometric/body/land/strewn';
+import { broadAt, type Maker } from '../ground/makers';
 import { worldFor } from './fields/near';
 import type { Cell, PlaceContext, Quat } from './kind';
 import type { V3 } from './matter/types';
@@ -12,16 +14,19 @@ type Body = NonNullable<PlaceContext['body']>;
 /** How much of the ground is the made place's, 0 to 1. */
 export function madeShare(body: Body): (dir: V3) => number {
   const p = body.land?.place && worldFor(body.land, body.radiusM).placed;
+  // The old ground all over a world leaves nothing to others.
+  if (body.land?.strewn) return () => 1;
   return p ? dir => onPlace(p.lie, [...dir], body.radiusM).share : () => 0;
 }
 export interface MadeCell {
-  place: PlacedLand; /** Level of the place, m. */ zero: number; /** The cell on the place's axes, m. */ box: [number, number, number, number]; /** Radius within which the ground is all the place's, m. */ wholeM: number;
+  /** Who makes what lies there. */ maker: Maker; heading: number; /** Level of the place, m. */ zero: number; /** The cell on the place's axes, m. */ box: [number, number, number, number]; /** Radius within which the ground is all the place's, m. */ wholeM: number;
   /** One origin and one way round for all of the cell. All cells have the axes of the place itself: over its few kilometres the ground turns by a thousandth. */ origin: V3; turn: Quat;
   /** A point of the place, m on its axes, in the body's frame; its place in the cell, or null outside; and on the axes of `turn` from `origin`. */
   there(x: number, y: number, z: number): V3; uv(p: V3): readonly [number, number] | null; own(p: V3): V3;
 }
-/** Null where the cell has nothing of a made place. */
-export function madeCell(body: Body, cell: Cell): MadeCell | null {
+/** Null where the cell has nothing of a made place. `height`: of the world's ground, m, where the old ground lies all over it (photometric/body/land/strewn.ts). */
+export function madeCell(body: Body, cell: Cell, height?: (dir: V3) => number): MadeCell | null {
+  if (body.land?.strewn && height) return strewnCell(body, body.land.strewn, cell, height);
   const place = body.land?.place;
   if (!place) return null;
   const { lie, level: zero } = worldFor(body.land!, body.radiusM).placed!, R = body.radiusM, middle = cellMiddle(cell, R), on = (v: V3) => [dot(v, lie.x) * R, dot(v, lie.y) * R] as const, [mx, my] = on(middle.dir);
@@ -30,8 +35,23 @@ export function madeCell(body: Body, cell: Cell): MadeCell | null {
   const turn = standing(lie.mid, place.heading), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, n = 2 ** cell.level;
   const there = (x: number, y: number, z: number): V3 => { const up = Math.sqrt(1 - (x * x + y * y) / (R * R)), k = R + zero + z; return [0, 1, 2].map(i => (lie.mid[i]! * up + lie.x[i]! * x / R + lie.y[i]! * y / R) * k) as unknown as V3; }, origin = there(mx, my, 0);
   return {
-    place, zero, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], wholeM: 0.8 * lie.reachM, origin, turn, there,
+    maker: place.maker, heading: place.heading, zero, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], wholeM: 0.8 * lie.reachM, origin, turn, there,
     uv: p => { const a = faceOf([...p]), u = (a.u + 1) / 2 * n - cell.at[1], v = (a.v + 1) / 2 * n - cell.at[2]; return a.face !== cell.at[0] || u < 0 || u >= 1 || v < 0 || v >= 1 ? null : [u, v]; },
+    own: p => { const q = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]]; return [dot(q, axes[0]), dot(q, axes[1]), dot(q, axes[2])]; },
+  };
+}
+/** A cell of a world with the old ground all over it: all of it lies in one block. What lies there keeps its height over the maker's broad lie, on the world's own. */
+function strewnCell(body: Body, strewn: Strewn, cell: Cell, height: (dir: V3) => number): MadeCell | null {
+  const R = body.radiusM, coarser = cell.level - blockLevel(R), maker = wideOf(strewn);
+  if (coarser < 0) return null;
+  const [face, i, j] = cell.at, b = blockOf(R, body.land!.seed, face, i >> coarser, j >> coarser), turn = standing(b.mid, b.heading), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, n = 2 ** cell.level;
+  const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => onBlock(b, inCell(cell, u!, v!))), xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
+  const dirAt = (x: number, y: number): V3 => { const p = (x - b.at[0]) / R, q = (y - b.at[1]) / R, up = Math.sqrt(1 - p * p - q * q); return [0, 1, 2].map(c => b.mid[c]! * up + b.x[c]! * p + b.y[c]! * q) as unknown as V3; };
+  const there = (x: number, y: number, z: number): V3 => { const d = dirAt(x, y), k = R + height(d) + z - broadAt(maker, [x, y])[0]!; return [d[0] * k, d[1] * k, d[2] * k]; };
+  const mid = cellMiddle(cell, R).dir, k = R + height(mid), origin: V3 = [mid[0] * k, mid[1] * k, mid[2] * k];
+  return {
+    maker, heading: b.heading, zero: 0, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], wholeM: Infinity, origin, turn, there,
+    uv: p => { const a = faceOf([...p]), u = (a.u + 1) / 2 * n - i, v = (a.v + 1) / 2 * n - j; return a.face !== face || u < 0 || u >= 1 || v < 0 || v >= 1 ? null : [u, v]; },
     own: p => { const q = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]]; return [dot(q, axes[0]), dot(q, axes[1]), dot(q, axes[2])]; },
   };
 }

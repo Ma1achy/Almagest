@@ -13,6 +13,7 @@ import { FIELDS, listOf, matter, sheet, type Matter, type Sheet, type World } fr
 import { add, cross, len, mix, scale, unit } from './noise';
 import { PAINTED, PAINT_UM, WIDEST_PAINT_M, paint } from './placed';
 import { reflectance } from './spectra';
+import { COLOUR_M, strewnPaint } from './strewn';
 import type { V3 } from '../light';
 
 export const HALF = CELLS / 2 + 2, DIRECTIONS = 8;
@@ -32,7 +33,8 @@ export const shareOf = (p: Page, k: number, c: number) => (c < 4 ? p.share[4 * k
 
 export function makePage(w: World, face: number, level: number, i: number, j: number): Page {
   const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
-  const by = w.placed && texel < WIDEST_PAINT_M ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, k => direction(face, nodeAt(level, x0 + k % W), nodeAt(level, y0 + Math.floor(k / W))), !!w.living) : null;
+  const at = (k: number) => direction(face, nodeAt(level, x0 + k % W), nodeAt(level, y0 + Math.floor(k / W)));
+  const by = w.placed && texel < WIDEST_PAINT_M ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, at, !!w.living) : strewnOn(w, texel, s, W * W, at);
   // On the way out of the place its height goes over into the land's, broad and fine together.
   if (by?.share.some(x => x > 0)) return painted(w, face, level, i, j, s, by);
   const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
@@ -59,6 +61,12 @@ export function makePage(w: World, face: number, level: number, i: number, j: nu
     page.names.forEach((q, c) => { if (c < 4) page.share[4 * k + c] = whole[q]!; else page.state[4 * k + 3] = whole[q]!; });
   }
   return page;
+}
+/** A page of a world with the old ground all over it: as if a place lay on all of the page, its colours coming in as the texels grow fine. */
+function strewnOn(w: World, texel: number, s: Sheet, n: number, at: (k: number) => V3): ReturnType<typeof paint> | null {
+  if (!w.strewn || texel >= COLOUR_M[0]) return null;
+  const p = strewnPaint(w.strewn, w.seed, w.radiusM, texel, n, at);
+  return { share: new Float32Array(n).fill(p.colour), h: Float64Array.from(s.h, (h, k) => h + p.more[k]!), sent: p.sent, way: p.way, water: new Float32Array(n) };
 }
 
 const SOILS = new Map<string, number[][]>();

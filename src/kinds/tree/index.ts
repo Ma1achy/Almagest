@@ -4,7 +4,7 @@
  */
 import { kind, type Item, type Made, type PieceGroup } from '../../engine/kind';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
-import { TURNED, TURNS } from '../../engine/matter/growing';
+import { TURNED } from '../../engine/matter/growing';
 import { LEAF_M, substance } from '../../engine/matter/substances';
 import { madeCell } from '../../engine/made-land';
 import { standing } from '../../engine/stand';
@@ -32,7 +32,7 @@ const of = (id: string, rough: number): MaterialRow => materialRow({ sub: [subst
 export interface Matter { leaf: MaterialRow; twig: MaterialRow; ridge: MaterialRow; furrow: MaterialRow; crust: MaterialRow; moss: MaterialRow; tip: MaterialRow }
 const MATTER = new Map<string, Matter>([['oak', { leaf: { ...of('oak leaf', 0.35), thickM: LEAF_M }, twig: of('oak bark', 0.5), ridge: of('oak bark', 0.5), furrow: of('oak furrow', 0.6), crust: of('bark crust', 0.5), moss: of('moss', 0.8), tip: of('oak bark', 0.5) }]]);
 export function matterOf(id: string, turned = 0): Matter {
-  if (turned && TURNS.includes(id)) {
+  if (turned && !TREES[id]!.evergreen) {
     const key = `${id},${turned}`, had = MATTER.get(key);
     if (had) return had;
     const k = Math.min(Math.max(turned, TURNED[0]), TURNED[TURNED.length - 1]!), late = { ...matterOf(id), leaf: { ...of(`tree ${id} leaf, ${k} of 8`, TREES[id]!.gloss ?? 0.45), thickM: LEAF_M } };
@@ -76,6 +76,8 @@ const OFF = [0.6, 0.16, 0.08, 0.04, 0.01, 0.004, 0.0012, 0.0003] as const;
 export const tree = kind({
   id: 'tree',
   under: ['body'],
+  // Only where a place made by hand has them, until the pictures of the free ones hold: then by the climate too.
+  wanted: s => s.spheres.some(x => x.land?.place && (isLiving(x.land.place.maker) || x.land.place.alien)) ? {} : null,
   settings: { amount: { default: 1, range: [0, 1], help: 'Share of the trees that the climate would bear.' }, sorts: { default: 'oak', choices: ['oak', 'all', 'river'], help: 'Oaks alone; every tree where the place suits it; or the trees of a river bank.' } },
   place: {
     layers: BANDS.map(b => ({ cellM: b.cellM, reachM: handOverM(b.to) })),

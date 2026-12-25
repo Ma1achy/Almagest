@@ -73,7 +73,7 @@ const wood = livingPlace('autumn wood');
 it('grows the old autumn wood, with its colours, litter and logs', () => {
   const now = [...wood.trees(-60, -60, 60, 60)], asked = autumn.stems.filter(s => Math.max(Math.abs(s[1] as number), Math.abs(s[2] as number)) < 59);
   expect(asked.length).toBeGreaterThan(60); for (const [name, x, y, , id] of asked) expect(now.some(t => t.stem.id === id && t.stem.S.name === name && Math.hypot(t.x - (x as number), t.y - (y as number)) < 1e-3), `${name} ${x}, ${y}`).toBe(true);
-  const names = new Set(SUBSTANCES.map(s => s.id)); for (const t of now) if (t.look!.autumn) expect(names.has(`tree ${t.stem.S.name} leaf, ${Math.max(2, 8 * t.look!.autumn)} of 8`), t.stem.S.name).toBe(true);
+  const names = new Set(SUBSTANCES.map(s => s.id)); for (const t of now) if (t.look!.autumn) expect(names.has(`tree ${t.stem.S.name} leaf, ${8 * t.look!.autumn} of 8`), t.stem.S.name).toBe(true);
   for (const id of [...wood.herbs, ...wood.sheds.map(t => `fallen-${t}`)]) for (const s of PLANT[id as PlantId].slots) for (const of of [s.of, s.gone, s.autumn, s.autumnGone]) if (of) expect(names.has(of), of).toBe(true);
   expect(PLANT.bracken.slots[0]!.autumn).toBeDefined();
   const parts = [[-10, -10, 0, 10], [0, -10, 10, 10]].flatMap(b => [...wood.litter(...b as [number, number, number, number])]); expect(parts.length).toBe([...wood.litter(-10, -10, 10, 10)].length); expect(parts.length).toBeGreaterThan(150);

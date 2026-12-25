@@ -114,5 +114,3 @@ export function alienCamera(scene: BodyScene, view: AlienView, kpcPerUnit = MILK
   const eye = put(old.eye), back = unit(convertVector(eye.map((x, i) => x - put(old.look)[i]!) as V3, g.ground, frames.scene)), upS = unit(convertVector([...up] as V3, g.ground, frames.scene)), right = unit(cross(back, upS)), at = { frame: g.ground, cell: [0, 0, 0] as V3, offset: eye }, flyPos = [...convert(at, frames.scene).offset] as V3;
   return { mode: 'fly', flyPos, place: { at, flyPos: [...flyPos] }, flyQuat: mat3ToQuat([...right, ...cross(back, right), ...back]), fovYDeg: 360 / Math.PI * Math.atan(Math.tan(old.fov * Math.PI / 360) * old.size[1] / old.size[0]), flyBankRad: 0, flyVel: [0, 0, 0], aim: undefined };
 }
-/** Kinds that an alien world switches on, with their settings. */
-export const ALIEN_KINDS = { 'alien-things': {}, tree: { amount: 1 }, 'far-wood': { amount: 1 } } as const;

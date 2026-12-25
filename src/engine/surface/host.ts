@@ -96,6 +96,7 @@ export class ItemHost {
     this.clock += Math.min(Math.max(seconds, 0), 0.05);
     const was = this.layer.light;
     this.draws = []; this.casters = [[], [], []]; this.lights = [];
+    this.things.follow(this.o.kinds, this.body.scene);
     const wants = !this.things.none;
     // The spheres' trace notes what its water mirrors, from the next picture on.
     if (this.body.life) this.body.life.mirrors = wants;

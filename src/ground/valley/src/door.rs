@@ -1,13 +1,14 @@
-//! What a worker of the page calls: the same questions as ../../core/src/door.rs, and one more, for a piece of rock wall. One answer is held until the next question; `at` and `size` say where it lies, in words.
-use crate::{contact::*, m::*, noise::*, stone::*, valley::*};
+//! What a worker of the page calls: the same questions as ../../core/src/door.rs, and two more, for a piece of rock wall and for the things of the wood (things.rs). Place 0 is the valley, 1 the beech wood. One answer is held until the next question; `at` and `size` say where it lies, in words.
+use crate::{contact::*, m::*, noise::*, stone::*, things, valley::*, wood::Wood};
 use std::collections::HashMap;
 /// Shapes for each kind of rock and variants of each size, as ../../core.ts counts them; sizes by width: over 1.2 m, 0.25 m, 5 cm, and finer.
 const EACH: u32 = 48; const VARIANTS: u32 = 12; const USED: [u32; 4] = [6, 8, 12, 12]; const FINE: [usize; 4] = [120, 40, 14, 6]; const EDGE: [f32; 4] = [0.25, 0.6, 1.0, 1.0];
 struct Site { v: Valley, plain: HashMap<u32, (V, V)>, foot: HashMap<u32, Vec<V>>, mass: Vec<Mass>, bank: HashMap<(i32, i32), Bank> }
-static mut SITE: Option<Site> = None; static mut HELD: Vec<u32> = vec![]; static mut ROOM: Vec<f32> = vec![];
+static mut SITE: Option<Site> = None; static mut WOOD: Option<Wood> = None; static mut HELD: Vec<u32> = vec![]; static mut ROOM: Vec<f32> = vec![];
 fn hold(v: Vec<u32>) { unsafe { *std::ptr::addr_of_mut!(HELD) = v } }
 fn room_() -> &'static mut Vec<f32> { unsafe { &mut *std::ptr::addr_of_mut!(ROOM) } }
 fn site() -> &'static mut Site { let s = unsafe { &mut *std::ptr::addr_of_mut!(SITE) }; s.get_or_insert_with(|| Site { v: Valley::new(), plain: HashMap::new(), foot: HashMap::new(), mass: vec![], bank: HashMap::new() }) }
+fn wood() -> &'static mut Wood { let s = unsafe { &mut *std::ptr::addr_of_mut!(WOOD) }; s.get_or_insert_with(Wood::new) }
 #[no_mangle] pub extern "C" fn at() -> *const u32 { unsafe { (*std::ptr::addr_of!(HELD)).as_ptr() } }
 #[no_mangle] pub extern "C" fn size() -> usize { unsafe { (*std::ptr::addr_of!(HELD)).len() } }
 #[no_mangle] pub extern "C" fn room(n: usize) -> *mut f32 { let r = room_(); r.resize(n, 0.0); r.as_mut_ptr() }
@@ -24,16 +25,16 @@ impl Mass {
     fn at(&self, x: f32, y: f32) -> f32 { let (u, v) = ((x - self.x0) / self.g - 0.5, (y - self.y0) / self.g - 0.5); if u < 0.0 || v < 0.0 || u >= self.nx as f32 - 1.0 || v >= self.ny as f32 - 1.0 { return NONE; } let (i, j) = (u as usize, v as usize); let (a, b) = (u - i as f32, v - j as f32); let q = |i: usize, j: usize| self.z[j * self.nx + i]; let c = [q(i, j), q(i + 1, j), q(i, j + 1), q(i + 1, j + 1)]; if c.iter().any(|z| *z == NONE) { return NONE; } (c[0] * (1.0 - a) + c[1] * a) * (1.0 - b) + (c[2] * (1.0 - a) + c[3] * a) * b }
 }
 fn mass(x: f32, y: f32) -> Option<f32> { let s = site(); if s.mass.is_empty() { s.mass = s.v.wall.iter().map(Mass::new).collect(); } let z = s.mass.iter().map(|m| m.at(x, y)).fold(NONE, f32::max); if z == NONE { None } else { Some(z) } }
-/// The camera of its picture: 28 mm on a frame 36 mm wide, 1.65 m up, looking up the valley.
-#[no_mangle] pub extern "C" fn about(_i: usize) { let z = site().v.at(0.0, 0.0, 0.05).z + 1.65; hold([EACH as f32, 0.0, 0.3, 0.27, 0.23, 0.0, 0.0, z, 0.0, 100.0, z, 65.47].iter().map(|x: &f32| x.to_bits()).collect()); }
-#[no_mangle] pub extern "C" fn base(_i: usize, n: usize) { let v = &site().v; let r = room_(); hold((0..n).map(|k| { let (x, y) = (r[2 * k], r[2 * k + 1]); let z = v.soft(x, y).0; mass(x, y).map_or(z, |m| m.max(z)).to_bits() }).collect()); }
+/// The cameras of their pictures: 28 mm on a frame 36 mm wide, 1.65 m up, looking up the valley; and 35 mm, 1.45 m up, 7 degrees down into the wood.
+#[no_mangle] pub extern "C" fn about(i: usize) { if i == 1 { let z = wood().floor(0.0, 0.0) + 1.45; let a = -7.0f32.to_radians(); hold([0.0, 0.0, 0.3, 0.27, 0.23, 0.0, 0.0, z, 0.0, 100.0 * a.cos(), z + 100.0 * a.sin(), 54.43].iter().map(|x: &f32| x.to_bits()).collect()); return; } let z = site().v.at(0.0, 0.0, 0.05).z + 1.65; hold([EACH as f32, 0.0, 0.3, 0.27, 0.23, 0.0, 0.0, z, 0.0, 100.0, z, 65.47].iter().map(|x: &f32| x.to_bits()).collect()); }
+#[no_mangle] pub extern "C" fn base(i: usize, n: usize) { if i == 1 { let r = room_(); hold((0..n).map(|k| wood().floor(r[2 * k], r[2 * k + 1]).to_bits()).collect()); return; } let v = &site().v; let r = room_(); hold((0..n).map(|k| { let (x, y) = (r[2 * k], r[2 * k + 1]); let z = v.soft(x, y).0; mass(x, y).map_or(z, |m| m.max(z)).to_bits() }).collect()); }
 /// Soil banked against the stones, as the maker has it within 70 m of the picture's eye (valley.rs `build`): against all over 7 cm wide, on the side away from the slope.
 const BANKED: f32 = 70.0;
 /// Made 2 m by 2 m as the pages ask, from every stone whose bank reaches in.
 fn bank(x: f32, y: f32) -> (f32, f32) { let s = site(); let t = ((x / 2.0).floor() as i32, (y / 2.0).floor() as i32); if !s.bank.contains_key(&t) { let mut lies = vec![]; let (a, b) = (t.0 as f32 * 2.0, t.1 as f32 * 2.0); for l in 0..8 { let e = 8.0 * 0.5f32.powi(l as i32) * 1.34; lies.extend(s.stones(l, [a - e, b - e, a + 2.0 + e, b + 2.0 + e], 0.07).iter().map(|q| q.6).filter(|q| q.x.hypot(q.y) < BANKED)); } s.bank.insert(t, Bank::new(&lies, (0.0, -1.0))); } s.bank[&t].at(x, y) }
 /// What the pages know snow by, as the core's own ground has numbers for what it is (land.rs, G); 0: bare.
 const SNOW: f32 = 1.0;
-#[no_mangle] pub extern "C" fn ground(_i: usize, n: usize, fp: f32) { let v = &site().v; let r = room_(); hold((0..n).flat_map(|k| { let (x, y) = (r[2 * k], r[2 * k + 1]); let mut g = v.at(x, y, fp.max(0.004)); let far = x.hypot(y); if fp < 0.12 && far < BANKED { let (up, f) = bank(x, y); let k = smooth(BANKED, 45.0, far) * smooth(0.12, 0.05, fp); g.z += up * k; let f = f * k; g.col = mix(g.col, g.col * 0.86 + V(0.03, 0.026, 0.02), f * (1.0 - g.snow)); } if let Some(m) = mass(x, y) { if m > g.z { let t = 1.0 + 0.35 * fbm(V(x / 40.0, y / 40.0, 0.5), 0.6, fp / 40.0, 12); return [m, 0.27 * t, 0.248 * t, 0.212 * t, 0.95, 0.0, 0.0, 0.0].map(f32::to_bits); } } [g.z, g.col.0, g.col.1, g.col.2, 0.95, if g.snow > 0.5 { SNOW } else { 0.0 }, g.snow, g.turf].map(f32::to_bits) }).collect()); }
+#[no_mangle] pub extern "C" fn ground(i: usize, n: usize, fp: f32) { if i == 1 { let r = room_(); hold((0..n).flat_map(|k| { let (z, c) = wood().at(r[2 * k], r[2 * k + 1], fp.max(0.004)); [z, c.0, c.1, c.2, 0.95, 0.0, 0.0, 0.0].map(f32::to_bits) }).collect()); return; } let v = &site().v; let r = room_(); hold((0..n).flat_map(|k| { let (x, y) = (r[2 * k], r[2 * k + 1]); let mut g = v.at(x, y, fp.max(0.004)); let far = x.hypot(y); if fp < 0.12 && far < BANKED { let (up, f) = bank(x, y); let k = smooth(BANKED, 45.0, far) * smooth(0.12, 0.05, fp); g.z += up * k; let f = f * k; g.col = mix(g.col, g.col * 0.86 + V(0.03, 0.026, 0.02), f * (1.0 - g.snow)); } if let Some(m) = mass(x, y) { if m > g.z { let t = 1.0 + 0.35 * fbm(V(x / 40.0, y / 40.0, 0.5), 0.6, fp / 40.0, 12); return [m, 0.27 * t, 0.248 * t, 0.212 * t, 0.95, 0.0, 0.0, 0.0].map(f32::to_bits); } } [g.z, g.col.0, g.col.1, g.col.2, 0.95, if g.snow > 0.5 { SNOW } else { 0.0 }, g.snow, g.turf].map(f32::to_bits) }).collect()); }
 fn body(id: u32, n: usize, ways: &[V]) -> Vec<(V, f32)> { let li = (id % EACH / VARIANTS) as usize; let h = hash((id % VARIANTS) as i32, li as i32, 3, 9); stone(h, (0.55 + 0.4 * bit(h, 1), if bit(h, 4) < 0.4 { 0.14 + 0.18 * bit(h, 2) } else { 0.36 + 0.38 * bit(h, 2) }), 0.05 + 0.1 * bit(h, 3), n, EDGE[li], ways) }
 fn ball(n: usize) -> Vec<V> { (0..n).map(|i| { let z = 1.0 - (2.0 * i as f32 + 1.0) / n as f32; let a = 2.399963 * i as f32; let r = (1.0 - z * z).sqrt(); V(r * a.cos(), r * a.sin(), z) }).collect() }
 impl Site {
@@ -69,6 +70,12 @@ impl Site {
         for j in 0..nz { let z = z0 + j as f32 * dz; let (q, col, snow) = if z <= top { let (d, col, k) = w.at(&c, s, z, fp); (p + n * d + V(0.0, 0.0, w.base + z), col, k) } else { let e = z - top; let e = e * (1.0 + 0.012 * e); (p + n * (rim + e * 2.2) + V(0.0, 0.0, w.base + top - e * 0.5 + 0.35 * e.min(30.0) * fbm(V(s / 22.0, e / 16.0, 0.5), 0.6, 0.05, 3)), V(0.25, 0.232, 0.20) * (1.0 + 0.5 * fbm(V(s / 14.0, e / 10.0, 7.5), 0.7, 0.05, 4)), 0.0) };
             let o = 7 * (j * ns + i); for (a, x) in [q.0, q.1, q.2, col.0, col.1, col.2, snow].iter().enumerate() { out[o + a] = x.to_bits(); } } }
     hold(out); }
+/// All things of the wood, a row of things.rs `ROW` numbers each.
+#[no_mangle] pub extern "C" fn things() { hold(things::list(wood()).into_iter().map(f32::to_bits).collect()); }
+/// Where the bunches of sprays of a crown hang: place and reach, on the crown's own axes, its size 1.
+#[no_mangle] pub extern "C" fn bunches(what: u32, shape: usize) { hold(things::bunches(wood(), what, shape).into_iter().map(f32::to_bits).collect()); }
+/// The mesh of a thing at a level from 1 to 5: how many numbers of its index, those, and its words (things.rs `made`).
+#[no_mangle] pub extern "C" fn made(what: u32, number: usize, level: usize) { hold(things::made(wood(), what, number, level)); }
 /// Tufts of old straw and new grass whose foot is in the box, one of `thin` (1, 2, 4) and each so much larger: valley.rs `tussocks`, there by its picture's eye, here by box. The engine's own distance thins them.
 /// Of each: place 3, turn, size (its height, m), how green 0..1, its tone, and a number of its own 0..1.
 #[no_mangle] pub extern "C" fn tufts(x0: f32, y0: f32, x1: f32, y1: f32, thin: f32) { let v = &site().v; let g = 0.24f32; let f = |x: f32| (x / g).floor() as i32; let mut o: Vec<u32> = vec![];

@@ -13,6 +13,7 @@ import { drop } from '../../alien/old/wild-worlds/land.ts';
 
 export const alienThings = laidKind('alien-things', alienMaker, {
   under: ['body'], imagined: true, sceneMs: 15000,
+  wanted: s => s.spheres.some(x => x.land?.place?.alien) ? {} : null,
   layers: [{ cellM: 6000, reachM: 20000 }],
   *items(ctx, cell) {
     const made = ctx.body && madeCell(ctx.body, cell), view = ctx.body?.land?.place?.alien;

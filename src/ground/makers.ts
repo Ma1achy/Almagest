@@ -9,21 +9,21 @@ export const MAKERS: readonly Maker[] = [...STONY, ...LIVING, ...ALIENS];
 export const isAlien = (m: Maker): m is AlienId => (ALIENS as readonly string[]).includes(m);
 export const isLiving = (m: Maker): m is LivingId => (LIVING as readonly string[]).includes(m);
 export const isStony = (m: Maker): m is StonyId => (STONY as readonly string[]).includes(m);
-export const reachOf = (m: Maker): number => isLiving(m) ? LIVING_REACH : isAlien(m) ? alienReach(m) : REACH[m];
+export const reachOf = (m: Maker): number => isLiving(m) ? LIVING_REACH : isAlien(m) ? alienReach(m) : REACH[m]!;
 /** Whether it can be asked now; if not it is sent for. */
 export const makerHere = (m: Maker, onHere?: () => void): boolean => isLiving(m) || isAlien(m) || groundHere(onHere, m);
 export const viewOf = (m: Maker): { eye: readonly number[]; look: readonly number[]; fov: number } => isLiving(m) ? livingPlace(m).view : isAlien(m) ? alienGround(m).view : aboutPlace(m);
 /** Of the water over points x, y, m; null: the place has none anywhere. */
 export function deepAt(m: Maker, points: ArrayLike<number>): Float32Array | null {
   if (isAlien(m)) { const g = alienGround(m); return Float32Array.from({ length: points.length / 2 }, (_, i) => { const x = points[2 * i]!, y = points[2 * i + 1]!, w = g.water(x, y, 0.5); return w === null ? 0 : Math.max(0, w - g.bed(x, y, 0.5)); }); }
-  if (!isLiving(m)) return null;
+  if (!isLiving(m)) { const { water } = aboutPlace(m); return water === null ? null : baseAt(m, points).map(z => Math.max(0, water - z)); }
   const p = livingPlace(m);
   return Float32Array.from({ length: points.length / 2 }, (_, i) => p.deep(points[2 * i]!, points[2 * i + 1]!));
 }
 /** Broad height at points x, y, m: over water that of the water. */
 export function broadAt(m: Maker, points: ArrayLike<number>): Float32Array {
   if (isAlien(m)) { const g = alienGround(m); return Float32Array.from({ length: points.length / 2 }, (_, i) => { const x = points[2 * i]!, y = points[2 * i + 1]!, z = g.bed(x, y, 2), w = g.water(x, y, 2); return w === null ? z : Math.max(z, w); }); }
-  if (!isLiving(m)) return baseAt(m, points);
+  if (!isLiving(m)) { const { water } = aboutPlace(m), z = baseAt(m, points); return water === null ? z : z.map(x => Math.max(x, water)); }
   const p = livingPlace(m);
   return Float32Array.from({ length: points.length / 2 }, (_, i) => p.base(points[2 * i]!, points[2 * i + 1]!));
 }

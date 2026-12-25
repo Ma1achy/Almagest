@@ -9,6 +9,7 @@ import { plant } from '../herbs/plants';
 import type { Place, Species } from '../old/grow';
 import { grown, log, lying } from '../old/place';
 import { ready, tree } from '../old/tree';
+import { stones as fromRock } from '../old/between';
 import { pegs } from '../old/more';
 import type { Country } from './causes/land';
 import type { Site } from './site';
@@ -65,6 +66,16 @@ export function stones(site: Site, much: number, x0: number, y0: number, x1: num
   for (const off of [-3, 3]) {
     const sc = new Scene();
     lying(sc, site, [], { eye: [x + off, y, 0], reach, stones: much, litter: 0 });
+    sc.instances((obj, m) => { if (m[3]! >= x0 && m[3]! < x1 && m[7]! >= y0 && m[7]! < y1) out.set(`${m[3]},${m[7]}`, placed('stone', obj % FORMS, m)); });
+  }
+  return [...out.values()];
+}
+/** Stones by what freed them (old/between.ts `stones`), asked from two places, since the maker keeps a circle about its eye free. */
+export function freed(land: Country, o: { much: number; max?: number }, x0: number, y0: number, x1: number, y1: number): Borne[] {
+  const out = new Map<string, Borne>();
+  for (const off of [-2, 2]) {
+    const sc = new Scene();
+    fromRock(sc, land, { eye: [(x0 + x1) / 2 + off, (y0 + y1) / 2, 0], dir: 0, half: Math.PI, ...o });
     sc.instances((obj, m) => { if (m[3]! >= x0 && m[3]! < x1 && m[7]! >= y0 && m[7]! < y1) out.set(`${m[3]},${m[7]}`, placed('stone', obj % FORMS, m)); });
   }
   return [...out.values()];

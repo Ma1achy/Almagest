@@ -8,6 +8,7 @@ import type { AlienView } from '../../../alien/places';
 import { inFrame, standing } from '../../../engine/stand';
 import type { V3 } from '../light';
 import { mix, smooth } from './noise';
+import { wideOf, type Strewn } from './strewn';
 
 /** `at`: its middle, on the ground's cube (face, u, v); `heading`: radians its axes are turned (engine/stand.ts). */
 export interface PlacedLand { maker: Maker; at: [face: number, u: number, v: number]; heading: number; /** An old alien world's place (src/alien): which of its pictures its things are set out for. */ alien?: AlienView }
@@ -32,7 +33,7 @@ export function onPlace(l: Lie, d: V3, radiusM: number): { x: number; y: number;
   return { x, y, share: smooth(l.reachM, 0.8 * l.reachM, Math.hypot(x, y)) };
 }
 /** Waits for the maker on the page's own thread; `onHere` when it has come. */
-export const waitsForPlace = (land: { place?: PlacedLand }, onHere?: () => void): boolean => !!land.place && !makerHere(land.place.maker, onHere);
+export const waitsForPlace = (land: { place?: PlacedLand; strewn?: Strewn }, onHere?: () => void): boolean => [land.place?.maker, land.strewn && wideOf(land.strewn)].filter(m => m && !makerHere(m, onHere)).length > 0;
 
 /** Depth of water, m, as the pages of a living planet keep it (living/relief.ts LivingSheet): to 0.5 the share of ground under it, on to 1 the root of its depth over 60 m. */
 export const waterCode = (m: number): number => m <= 0 ? 0 : m < 0.03 ? m / 0.06 : 0.5 + 0.5 * Math.sqrt(Math.min(m / 60, 1));
