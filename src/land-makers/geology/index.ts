@@ -14,21 +14,19 @@ export const GEO = { h: 0, sent: 1, warm: 4, melt: 5, water: 6, deep: 7, crack: 
 
 interface Core extends Maker { open(which: number, n: number): void; site(halves: number, cells: number, steps: number, arch: number, spring: number): void; heights(n: number, fp: number): void; sheet(nx: number, ny: number, fp: number): void }
 const core = wasmCore<Core>('geology', () => new URL('./geology.wasm', import.meta.url), '9cb8a49a60ab');
-let of = '';
-/** One world is held; a world of 512 cells takes some 200 MB and ten to forty seconds, a site up to a minute. */
+let world = '', place = '';
+/** One world is held; one of 512 cells takes some 200 MB and ten to forty seconds. A place on it takes up to a minute more, and another place on the same world does not make the world again. */
 function ask<T>(w: GeoWorld, f: (c: Core) => T): T {
-  const key = JSON.stringify(w), had = of === key;
-  if (!had && of) core.drop();
-  of = '';
+  const globe = `${w.geology} ${w.cells}`, spot = JSON.stringify(w.site ?? null), had = globe === world, stands = had && spot === place;
+  if (!had && world) core.drop();
+  world = place = '';
   const made = core.ask(c => {
-    if (!had) {
-      c.open(GEOLOGIES.indexOf(w.geology), w.cells);
-      const s = w.site;
-      if (s) { giveMaker(c, [...s.at, ...s.halves, ...s.arch ?? [], ...s.spring ?? []]); c.site(s.halves.length, s.cells, s.steps, s.arch ? 1 : 0, s.spring ? 1 : 0); }
-    }
+    if (!had) c.open(GEOLOGIES.indexOf(w.geology), w.cells);
+    // Without a place its frame stands at the pole, as `open` leaves it.
+    if (!stands) { const s = w.site ?? { at: [0, 0, 1], halves: [], cells: 0, steps: 0 } as GeoSite; giveMaker(c, [...s.at, ...s.halves, ...s.arch ?? [], ...s.spring ?? []]); c.site(s.halves.length, s.cells, s.steps, s.arch ? 1 : 0, s.spring ? 1 : 0); }
     return f(c);
   });
-  of = key;
+  world = globe; place = spot;
   return made;
 }
 /** Heights, m, at directions (three numbers each) for a pixel `fp` m wide. */
