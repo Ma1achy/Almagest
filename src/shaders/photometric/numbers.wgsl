@@ -78,7 +78,8 @@ fn nm_march(@builtin(global_invocation_id) id: vec3u) {
             let fp = max(fp0 + fp_rate * t, 0.0);
             let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
             let ease = max(1.0, f32(steps) / f32(NM_EASY));
-            let step_t = max(min(along / d_len, vert), fp / d_len) * ease * ease;
+            // Never more than the layer's thickness asks for, however wide a pixel is: a step of its width would jump over a far disc.
+            let step_t = min(max(along, fp) / d_len, vert) * ease * ease;
             let dt = min(max(step_t, (span.t1 - span.t0) * 2e-3), span.t1 - t);
             let p = eye + dir * (t + 0.5 * dt);
             let x = vt_sample(one, p, max(fp, 0.25 * dt * d_len), VT_DUST | VT_GAMER | VT_NEB);

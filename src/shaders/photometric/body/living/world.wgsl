@@ -389,7 +389,9 @@ fn life_sea(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> vec3f {
 // share is the height of the cloud. So this pixel's own ray is brought to that height: else the ground beside it would seem to lie before the cloud.
 fn cloud_on_ray(b: Ball, eye: vec3f, d: vec3f, uv: vec2f, place: f32) -> f32 {
   let there = normalize(vec3f((uv - 0.5) * view.size / view.focal, -1.0));
-  let r = length(eye + there * place);
+  // Its ray went anywhere through the texel, the place is read at the middle: on ground that leans, a wide texel would lay the cloud under it, and hide it.
+  let wide = place * view.size.x / (f32(textureDimensions(t_cloud_place).x) * view.focal);
+  let r = max(length(eye + there * place), b.radius + min(0.1 * wide, 3.0));
   let e = (b.dist - r) * (b.dist + r);
   let c = dot(eye, d);
   let q = c * c - e;

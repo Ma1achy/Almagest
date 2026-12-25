@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { reviveGas } from '../../src/photometric/volume/revive';
-import { GAS_TABLE, hydrogenPerDust, prepareGasMaps } from '../../src/photometric/physics/dust/gas-maps';
+import { GAS_TABLE, buildGasMaps, hydrogenPerDust, prepareGasMaps } from '../../src/photometric/physics/dust/gas-maps';
 import { TAU_V_PER_H } from '../../src/photometric/physics/spectrum/domain';
 import { NM_PHASES, NUMBERS, NUMBER_RAMPS, gasWeights, numbersSettings, scaleMarks, scalePlace, shownValue, starMasses, starWeights, type NumbersObs, type NumberRamp } from '../../src/photometric/observe/numbers';
 import { coarseDetail, rowsAPiece } from '../../src/photometric/gpu/numbers';
@@ -53,6 +53,19 @@ describe('views of the numbers', () => {
     expect([0, 1, 2, 3, 4, 5, 6, 7].reduce((s, p) => s + w[8 + 3 * p]!, 0) * 4700 ** 2 / mass).toBeCloseTo(1, 4);
     const age = stars[0]!.age.map((a, i) => a / stars[0]!.mass[i]!);
     expect(age[0]).toBeGreaterThan(5); expect(age[5]).toBeLessThan(.011);
+  });
+  it('finds the whole gas of the model in the dust', () => {
+    const n = 128, m = buildGasMaps(scene.gas, reviveGas(scene.d.structureCtx), n, n), w = gasWeights(scene.g, parts({ numbers: 'gas' })), t = scene.gas.tables;
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const edge = (k: number) => m.rMin * Math.exp(m.lnSpan * k / n) * t.kpcPerUnit * 1000, area = Math.PI * (edge(i + 1) ** 2 - edge(i) ** 2) / n, row = Math.floor((i + .5) / n * GAS_TABLE);
+      for (let j = 0; j < n; j++) { const o = 4 * (i * n + j); for (let f = 0; f < 4; f++) sum += area * at(w, row, f)[0]! * (m.map[o + f]! + (f ? 0 : m.aux[o + 3]!)); }
+    }
+    // The model's columns have their helium. In the software browser the view itself held 98.6 % of it (docs/ports/port-mends.md).
+    expect(sum / (t.profiles.masses.mHI + t.profiles.masses.mH2)).toBeCloseTo(1, 1);
+  });
+  it('steps no wider than the layer is thick, however far the eye', () => {
+    expect(march).toMatch(/let step_t = min\(max\(along, fp\) \/ d_len, vert\)/);
   });
   it('has scales that rise and marks inside them', () => {
     for (const [id, q] of Object.entries(NUMBERS)) {
