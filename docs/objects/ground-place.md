@@ -24,4 +24,4 @@ The three near levels are the maker's own meshes with a quarter, half and all of
 - Every piece comes with a rough body of 80 flat faces. The finer ones (up to half a minute for a size) are made once in a worker and kept in the browser between visits.
 - Glints are not drawn.
 
-Only `mars` and `moon` have a number in `door.rs`. The other places need water, plants, or blocks set by hand.
+All places of the maker have a number in `door.rs`, but for the forest floor and the ladder of one spot, which read a file, and near views of a place that is there. Bodies put down by hand (basalt columns, tors, honeycombed sandstone, the row of kinds) are patches of one with their own number of cells; open water is that of a living planet's pages.

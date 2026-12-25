@@ -4,7 +4,7 @@
  */
 import { kind, type Item, type Made, type PieceGroup } from '../../engine/kind';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
-import { TURNED, TURNS } from '../../engine/matter/growing';
+import { TURNED } from '../../engine/matter/growing';
 import { LEAF_M, substance } from '../../engine/matter/substances';
 import { madeCell } from '../../engine/made-land';
 import { standing } from '../../engine/stand';
@@ -32,7 +32,7 @@ const of = (id: string, rough: number): MaterialRow => materialRow({ sub: [subst
 export interface Matter { leaf: MaterialRow; twig: MaterialRow; ridge: MaterialRow; furrow: MaterialRow; crust: MaterialRow; moss: MaterialRow; tip: MaterialRow }
 const MATTER = new Map<string, Matter>([['oak', { leaf: { ...of('oak leaf', 0.35), thickM: LEAF_M }, twig: of('oak bark', 0.5), ridge: of('oak bark', 0.5), furrow: of('oak furrow', 0.6), crust: of('bark crust', 0.5), moss: of('moss', 0.8), tip: of('oak bark', 0.5) }]]);
 export function matterOf(id: string, turned = 0): Matter {
-  if (turned && TURNS.includes(id)) {
+  if (turned && !TREES[id]!.evergreen) {
     const key = `${id},${turned}`, had = MATTER.get(key);
     if (had) return had;
     const k = Math.min(Math.max(turned, TURNED[0]), TURNED[TURNED.length - 1]!), late = { ...matterOf(id), leaf: { ...of(`tree ${id} leaf, ${k} of 8`, TREES[id]!.gloss ?? 0.45), thickM: LEAF_M } };

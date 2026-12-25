@@ -5,19 +5,19 @@ import { GROUND, MAKERS as STONY, REACH, aboutPlace, baseAt, groundAt, groundHer
 export type Maker = StonyId | LivingId;
 export const MAKERS: readonly Maker[] = [...STONY, ...LIVING];
 export const isLiving = (m: Maker): m is LivingId => (LIVING as readonly string[]).includes(m);
-export const reachOf = (m: Maker): number => isLiving(m) ? LIVING_REACH : REACH[m];
+export const reachOf = (m: Maker): number => isLiving(m) ? LIVING_REACH : REACH[m]!;
 /** Whether it can be asked now; if not it is sent for. */
 export const makerHere = (m: Maker, onHere?: () => void): boolean => isLiving(m) || groundHere(onHere, m);
 export const viewOf = (m: Maker): { eye: readonly number[]; look: readonly number[]; fov: number } => isLiving(m) ? livingPlace(m).view : aboutPlace(m);
 /** Of the water over points x, y, m; null: the place has none anywhere. */
 export function deepAt(m: Maker, points: ArrayLike<number>): Float32Array | null {
-  if (!isLiving(m)) return null;
+  if (!isLiving(m)) { const { water } = aboutPlace(m); return water === null ? null : baseAt(m, points).map(z => Math.max(0, water - z)); }
   const p = livingPlace(m);
   return Float32Array.from({ length: points.length / 2 }, (_, i) => p.deep(points[2 * i]!, points[2 * i + 1]!));
 }
 /** Broad height at points x, y, m: over water that of the water. */
 export function broadAt(m: Maker, points: ArrayLike<number>): Float32Array {
-  if (!isLiving(m)) return baseAt(m, points);
+  if (!isLiving(m)) { const { water } = aboutPlace(m), z = baseAt(m, points); return water === null ? z : z.map(x => Math.max(x, water)); }
   const p = livingPlace(m);
   return Float32Array.from({ length: points.length / 2 }, (_, i) => p.base(points[2 * i]!, points[2 * i + 1]!));
 }

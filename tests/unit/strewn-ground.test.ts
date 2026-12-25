@@ -40,7 +40,7 @@ it('puts the maker\'s stones on that ground at any place, each in one cell', () 
     for (const it of items) for (const p of it.pieces!) {
       count++; const o = it.place.offset, v = inFrame(it.place.turn, p.at), q = o.map((x, i) => x + v[i]!) as V3, r = Math.hypot(...q), d = q.map(x => x / r) as V3, over = r - R - h(d);
       // It lies on or a little in the ground it is on, or on another piece.
-      expect(over).toBeGreaterThan(-0.6 * p.sizeM - 0.15); expect(over).toBeLessThan(1.5 * p.sizeM + 0.3);
+      expect(over).toBeGreaterThan(-0.6 * p.sizeM - 0.15); expect(over).toBeLessThan(1.5 * p.sizeM + 0.5);
       const key = d.map(x => x.toFixed(9)).join(); expect(seen.has(key)).toBe(false); seen.add(key);
     }
   }

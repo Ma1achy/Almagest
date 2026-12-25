@@ -13,9 +13,9 @@ export interface Turn { autumn: number; bare: number }
 /** Without what sits on its boughs, which nobody draws yet: trees that differ in that alone are one form. */
 const seen = <P extends Partial<Place>>({ ivy: _i, epi: _e, liana: _l, T: _t, ...rest }: P): Omit<P, 'ivy' | 'epi' | 'liana' | 'T'> => rest;
 /** The grown tree that stands for a stem, and how much larger or smaller it is put. Few forms are shared by all of a kind (old/place.ts `shared`); a stem close to where the place is looked at from grows for its own spot. */
-export function grownFor(s: Stem, browse: number | undefined, own: boolean): { E: Place; variant: number; size: number; turn: number; far: number } {
-  const t = shared(s, 1, { eye: [0, 0, 0], browse }), far = t.dead ? 24 + t.ag : s.bush ? t.v : t.ag * 6 + t.cr * 3 + t.v;
-  if (own) return { E: { age: s.age, seed: s.id % 100003, crowd: s.crowd, side: s.side, lean: s.lean, ...life(s, browse) }, variant: 0, size: 1, turn: 0, far };
+export function grownFor(s: Stem, browse: number | undefined, own: boolean, place: Partial<Place> = {}): { E: Place; variant: number; size: number; turn: number; far: number } {
+  const t = shared(s, 1, { eye: [0, 0, 0], browse, place }), far = t.dead ? 24 + t.ag : s.bush ? t.v : t.ag * 6 + t.cr * 3 + t.v;
+  if (own) return { E: { age: s.age, seed: s.id % 100003, crowd: s.crowd, side: s.side, lean: s.lean, ...life(s, browse), ...place }, variant: 0, size: 1, turn: 0, far };
   return { E: t.E, variant: t.v, size: t.f, turn: s.yaw, far };
 }
 const AGES = [0.12, 0.45, 0.8, 1.05] as const;
