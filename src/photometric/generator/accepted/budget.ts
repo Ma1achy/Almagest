@@ -30,34 +30,3 @@ export function acceptedBudget(p: ProceduralGalaxyParams) {
   const recentLight = (1 - bulgeFraction) * recent / tYoung / lightPerMass;
   return { stellarMass, bulgeFraction, bulgeLight, recentLight, activity, discML: 1 / discLight };
 }
-
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** Star-formation activity of an isolated galaxy spec. */
-export function sfActivityOf(params: ProceduralGalaxyParams): number {
-  const mergerGasSf = smooth(0.0, 0.45, params.mergerSep ?? 0) * Math.max(params.knots, 0.65);
-  return params.scaffoldOnly
-    ? 0.0
-    : Math.min(
-        1.0,
-        Math.max(
-          Math.max(params.knots, 0.0),
-          (params.collisionalRing ?? 0) * 0.85,
-          (params.ramPressure ?? 0) * 0.80,
-          mergerGasSf,
-        ),
-      );
-}
-
-/** Shares of the recent light that its pictures drew as clusters and as H II regions: the compact phase is a small part of a population of
- * 126 Myr. The remaining light belongs to dispersed disc stars. */
-export const COMPACT = { ob: .22, hii: .16 };
-/** Share of the light in the recent population's active sites. */
-export function recentShare(p: ProceduralGalaxyParams, budget = acceptedBudget(p)): number {
-  const disc = 1 - budget.bulgeLight;
-  // Only a fraction of the recent population is still in active sites.
-  // Use 5 Myr of overlap in a 20 Myr cloud cycle (Kim et al. 2022)
-  // as a fiducial duty cycle, rising towards continuous bursts.
-  const burst = Math.max(p.gasFraction ?? 0, p.clumpVdi ?? 0, p.collisionalRing ?? 0);
-  const duty = .25 + .75 * Math.min(1, Math.max(0, burst));
-  return duty * Math.min(disc * .32, budget.recentLight + disc * .16 * Math.max(0, sfActivityOf(p) - budget.activity));
-}

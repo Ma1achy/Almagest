@@ -1,6 +1,6 @@
 import { isAccepted } from '../generator';
 import { MOLECULAR_KMS } from '../generator/accepted/params';
-import { acceptedBudget, acceptedLightPerMass, COMPACT, recentShare } from '../generator/accepted/budget';
+import { acceptedBudget, acceptedLightPerMass } from '../generator/accepted/budget';
 import { starHistory, type StarHistory } from './star-history';
 import { gasMasses } from './gas/masses';
 import { discAge, MASS_NORMALIZATION, solarML, stellarML } from './mass-to-light';
@@ -134,41 +134,21 @@ export function lightOfMass(p: ProceduralGalaxyParams, stellarMass: number) {
   return { light: bulgeLight + discLight, bulgeLight, discLight, recentLight, discMass, bulgeFraction, activity };
 }
 
-/**
- * r light (L_sun) of a galaxy of the accepted look: its old light, by mass as its pictures had it, and on top what the stars its gas forms
- * now (under 100 Myr, drawn as in every galaxy) shine more than the few clusters and regions those pictures drew. Taken out of the smooth
- * disc instead, it left the sky of the Sun a sixth darker than they were.
- */
-function acceptedLight(p: ProceduralGalaxyParams, stellarMass: number): { light: number; before: number } {
-  const before = stellarMass * acceptedLightPerMass(p), b = Math.max(0, Math.min(1, p.bulge)), gas = USE_GAS_FIELD ? gasPhases(p, stellarMass, b) : null;
-  if (!gas) return { light: before, before };
-  const rate = gas.mH2 / gas.depletion, now = rate * youngParts(starHistory(stellarMass, rate, b).births).reduce((t, y) => t + y.light, 0);
-  return { light: before + Math.max(0, now - (COMPACT.ob + COMPACT.hii) * recentShare({ ...p, intrinsicLum1e6LsunR: before / 1e6 }) * before), before };
-}
-/** Its budget: mass from light, and the shares of light, of which the young light added has none of the bulge's. */
-function budgetOfAccepted(p: ProceduralGalaxyParams) {
-  const target = p.intrinsicLum1e6LsunR * 1e6;
-  let mass = target / acceptedLightPerMass(p), at = acceptedLight(p, mass);
-  for (let i = 0; i < 60 && target > 1 && Math.abs(at.light / target - 1) > 1e-10; i++) at = acceptedLight(p, mass *= target / at.light);
-  if (!(target > 1)) return { ...acceptedBudget(p), before: 1 };
-  const was = acceptedBudget({ ...p, intrinsicLum1e6LsunR: at.before / 1e6 }), before = at.before / at.light, bulgeLight = was.bulgeLight * before;
-  return { ...was, bulgeLight, recentLight: was.recentLight * before + 1 - before, discML: was.discML * (1 - was.bulgeLight) * before / (1 - bulgeLight), before };
-}
-
 /** r light (L_sun) that a galaxy of this stellar mass has under its generator. */
 export function lightFor(p: ProceduralGalaxyParams, stellarMass: number): number {
-  return isAccepted(p) && !p.ages ? acceptedLight(p, stellarMass).light : lightOfMass(p, stellarMass).light;
+  return isAccepted(p) && !p.ages ? stellarMass * acceptedLightPerMass(p) : lightOfMass(p, stellarMass).light;
 }
 
-const budgets = new Map<string, ReturnType<typeof solveBudget> & { /** Share of the accepted look's light that its pictures had. */ before?: number }>();
+const budgets = new Map<string, ReturnType<typeof solveBudget>>();
 /** Stellar mass and light shares of a scene from its r light: the inverse of `lightOfMass`. */
 export function stellarBudget(p: ProceduralGalaxyParams) {
   // A galaxy that brings the ages of its light (the census's record) has its mass from them.
-  const accepted = isAccepted(p) && !p.ages, key = [accepted, p.clumpVdi, p.collisionalRing, p.ramPressure, p.mergerSep, p.scaffoldOnly, p.gasOH, p.intrinsicLum1e6LsunR, p.bulge, p.knots, p.gasFraction, p.molecularFraction, p.starFormationRate, p.quenchRadius, p.seed, ...(p.ages ?? [])].join();
+  if (isAccepted(p) && !p.ages) return acceptedBudget(p);
+  const key = [p.intrinsicLum1e6LsunR, p.bulge, p.knots, p.gasFraction, p.molecularFraction, p.starFormationRate, p.quenchRadius, p.seed, ...(p.ages ?? [])].join();
   let found = budgets.get(key);
   if (!found) {
     if (budgets.size > 64) budgets.clear();
-    budgets.set(key, found = accepted ? budgetOfAccepted(p) : solveBudget(p));
+    budgets.set(key, found = solveBudget(p));
   }
   return found;
 }
