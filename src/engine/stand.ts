@@ -23,3 +23,10 @@ export function standing(up: V3, heading = 0): Quat {
   const x = mirrored([0, 1, 2].map(i => c * e0[i]! + s * n0[i]!) as unknown as V3), y = mirrored([0, 1, 2].map(i => c * n0[i]! - s * e0[i]!) as unknown as V3), z = mirrored(up);
   return mat3ToQuat([x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]]);
 }
+
+/** The turn that leans z over to `up`, a unit vector on the same axes, after a turn by `yaw`, radians, about it. */
+export const turnTo = (up: V3, yaw: number): Quat => {
+  // First about z, then z leaned over to `up`.
+  const l = Math.hypot(-up[1], up[0], 1 + up[2]), a = [-up[1] / l, up[0] / l, 0, (1 + up[2]) / l] as const, s = Math.sin(yaw / 2), c = Math.cos(yaw / 2);
+  return [a[0] * c + a[1] * s, a[1] * c - a[0] * s, a[3] * s, a[3] * c];
+};

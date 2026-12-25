@@ -4,6 +4,7 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { cameraFocalPx } from '../../../src/core/camera';
 import { viewAxes } from '../../../src/photometric/body/frame';
 import { FramesNow, seen } from '../../../src/engine/items';
+import { Detail, within, type Draw } from '../../../src/engine/surface/draws';
 import { boxOf, headOf, restKelvin, worldOf } from '../../../src/engine/surface/frame';
 import { HEAD } from '../../../src/engine/surface/head';
 import { seeCode } from '../../../src/engine/surface/pipes';
@@ -85,7 +86,7 @@ describe('a ball', () => {
 it('a corner lands on the pixel whose ray the spheres\' trace sends through it, in every strip, inside its box', () => {
   const s = stage(6), x = new Things(); x.index.put(s.cell, template, [s.ball(0, 0, 2)]);
   const v = seen([...x.index.all()][0]!, new FramesNow(s.camera, s.frames))!, focal = cameraFocalPx(s.camera), pool = new Uint32Array(HEAD.words + 8), W = 640, H = 400;
-  HEAD.write({ ...headOf(v, 0, s.frame, newFields().seal(), s.frames), row: HEAD.words + 2, made: 0, level: 0, item: 0, sort: 0, pieces: 0, joints: 0, there: 1, mesh: 0 }, pool, 0, () => 0); new Float32Array(pool.buffer)[HEAD.words + 2] = 2;
+  HEAD.write({ ...headOf(v, 0, s.frame, newFields().seal(), s.frames), row: HEAD.words + 2, made: 0, level: 0, item: 0, sort: 0, pieces: 0, joints: 0, there: 1, pixel: 1 / focal, mesh: 0 }, pool, 0, () => 0); new Float32Array(pool.buffer)[HEAD.words + 2] = 2;
   const box = boxOf(v, s.camera, focal, .02)!;
   for (const [top, rows] of [[0, 56], [168, 56], [392, 8]] as const) {
     const out = new Float32Array(60 * 8), eye = new Float32Array([W, H, focal, .02, top, rows, 0, 0]);
@@ -117,4 +118,12 @@ describe('the pool', () => {
     for (const [a, n] of held) r.give(a, n); expect(r.left).toBe(990); expect(r.take(990)).toBe(10); r.grow(1100); expect(r.take(100)).toBe(1000);
     const p = new Pool(device().dev, 100, 2 ** 20), a = p.take(300000), b = p.take(400000); p.words[a] = 7; expect(p.words.length).toBe(2 ** 20); expect(b).toBeGreaterThanOrEqual(a + 300000); expect(p.words[a]).toBe(7); expect(p.take(2 ** 20)).toBe(-1);
   });
+});
+
+it('gets coarser as a whole when a picture has too many corners, and finer again when there is room', () => {
+  const d = new Detail(), scene = (parts: number) => (e: number) => Array.from({ length: parts }, () => ({ corners: Math.round(1e6 / e ** 2), count: 1 }) as unknown as Draw);
+  expect(d.of(scene(20))).toHaveLength(20); expect(d.allowed).toBe(1);
+  const full = d.of(scene(40)), e = d.allowed; expect(full).toHaveLength(40); expect(within(full, () => { throw new Error('left out'); })).toHaveLength(40); expect(e).toBeGreaterThan(1.29); expect(e).toBeLessThan(1.6);
+  for (let i = 0; i < 20; i++) { d.of(scene(40)); expect(d.allowed).toBe(e); }
+  for (let i = 0; i < 20; i++) d.of(scene(5)); expect(d.allowed).toBe(1);
 });

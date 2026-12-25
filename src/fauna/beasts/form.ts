@@ -1,7 +1,7 @@
 // The close-range part of a beast's record: `form`. A body is a core with outgrowths. An outgrowth is one kind of thing with numbers: a leg bears load, a neck ends in a head,
 // an arm grips, a wing is webbed, a tail does none of these. Nothing here or in the modules that read it asks for a name.
 import { Rand, clamp, mix, sat, smooth } from '../plans/kit';
-import { type Genome, type Home, LAWS } from './genome';
+import { type Genome, type Home, LAWS } from '../../alien/old/life-core/genome';
 
 /** Anything that grows out of the core. Lengths are in body lengths. */
 export interface Reach {

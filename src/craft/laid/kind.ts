@@ -1,0 +1,93 @@
+/**
+ * A kind whose things come from laid scenes (scene.ts): each shape is a mesh as its maker gave it, with coarser ones for afar, each thing one of its copies where the maker put it.
+ * `laidKind` makes one for a lane's own makers; its `place` says which scene belongs to a cell and how the scene's axes lie there.
+ */
+import { kind, type Item, type Kind, type PieceGroup, type PlaceContext, type Cell, type Quat, type SettingsSpec, wgslName } from '../../engine/kind';
+import type { Mist } from '../../engine/surface/mist';
+import { OLD_MAT, oldWgsl, packOld } from './dress';
+import { type Part, MOST_MATS, coarser, gather, matsOf, pack, placeOn, spanOf } from './mesh';
+import type { LaidCopy, LaidMaker, LaidMaterial, LaidMesh, LaidScene, Rows, V3 } from './scene';
+import wgsl from './laid.wgsl?raw';
+
+/** Parts of the scene that `ask` gives, or a body its maker cuts at each level; `side`: of its cells at level 0 to 3, m. */
+export type Source = { ask: unknown; parts: readonly Part[] } | { cut: unknown; cellsM: readonly number[] };
+/** `mats`: its materials, as dress.ts packs them. `mid`, `half`: the ball that stands for it from afar. */
+export interface Shape { of: Source; mid: V3; half: V3; mats: readonly number[] }
+export interface Copy { m: Rows; tint: V3 }
+export interface Laid { shape: Shape; copies: readonly Copy[] }
+/** `spanM`: holds all copies; `grow`: how much the largest copy is larger than its shape. */
+export interface Thing extends Shape { spanM: number; grow: number; mists?: readonly Mist[] }
+
+/** Copies that are chosen and left out together. */
+const RUN = 40;
+/** Shapes put once and smaller than this, in triangles, are gathered: all that lie in one square of the land, m. */
+const SMALL = 3000, SQUARE = 7;
+/** Cells across a shape at each level before the last, which is the maker's own mesh. */
+const COARSE = [14, 45, 150] as const;
+export const LEVELS = 4;
+const UNIT: Rows = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+
+function shapeOf(ask: unknown, meshes: readonly LaidMesh[], materials: readonly LaidMaterial[], parts: Part[]): Shape {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const q of parts) { const M = meshes[q.mesh]!; for (let i = 0; i < M.corners; i++) { const a = 3 * i, p = q.m ? placeOn(q.m, M.p[a]!, M.p[a + 1]!, M.p[a + 2]!) : [M.p[a]!, M.p[a + 1]!, M.p[a + 2]!]; for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c]!, p[c]!); hi[c] = Math.max(hi[c]!, p[c]!); } } }
+  return { of: { ask, parts }, mid: [0, 1, 2].map(c => (lo[c]! + hi[c]!) / 2) as unknown as V3, half: [0, 1, 2].map(c => (hi[c]! - lo[c]!) / 2) as unknown as V3, mats: matsOf(parts.map(q => meshes[q.mesh]!)).flatMap(n => packOld(materials[n]!)) };
+}
+/** The shapes of a scene, each with its copies. */
+export function shapesOf(ask: unknown, { meshes, materials, copies }: LaidScene): Laid[] {
+  const by = new Map<number, Copy[]>(), out: Laid[] = [], squares = new Map<string, Part[]>();
+  for (const { mesh, m, tint } of copies) if (meshes[mesh]!.triangles) (by.get(mesh) ?? by.set(mesh, []).get(mesh)!).push({ m, tint });
+  for (const [mesh, l] of by) {
+    const M = meshes[mesh]!, c = l[0]!;
+    if (l.length > 1 || M.triangles >= SMALL) { out.push({ shape: shapeOf(ask, meshes, materials, [{ mesh }]), copies: l }); continue; }
+    const key = `${Math.floor(c.m[3]! / SQUARE)},${Math.floor(c.m[7]! / SQUARE)},${matsOf([M]).join()}`; (squares.get(key) ?? squares.set(key, []).get(key)!).push({ mesh, m: c.m, tint: c.tint });
+  }
+  for (const l of squares.values()) out.push({ shape: shapeOf(ask, meshes, materials, l), copies: [{ m: UNIT, tint: [1, 1, 1] }] });
+  return out;
+}
+export const cutShape = (cut: unknown, cellsM: readonly number[], mid: V3, half: V3, material: LaidMaterial): Shape => ({ of: { cut, cellsM }, mid, half, mats: packOld(material) });
+
+const stretch = (m: Rows) => Math.max(Math.hypot(m[0]!, m[4]!, m[8]!), Math.hypot(m[1]!, m[5]!, m[9]!), Math.hypot(m[2]!, m[6]!, m[10]!));
+/** Neighbours together, halved along the longest side until a run is short. */
+function runs(all: readonly Copy[]): (readonly Copy[])[] {
+  if (all.length <= RUN) return all.length ? [all] : [];
+  const wide = [3, 7, 11].map(i => { let a = Infinity, b = -Infinity; for (const c of all) { a = Math.min(a, c.m[i]!); b = Math.max(b, c.m[i]!); } return b - a; }), i = 3 + 4 * wide.indexOf(Math.max(...wide)), order = [...all].sort((p, q) => p.m[i]! - q.m[i]!), half = all.length >> 1;
+  return [...runs(order.slice(0, half)), ...runs(order.slice(half))];
+}
+/** Copies of one shape as one item. Shapes as wide as a house have a level for each copy. */
+export function item(n: number, place: { frame: string; offset: [number, number, number]; turn: Quat }, { shape, copies }: Laid, mists?: readonly Mist[]): Item<Thing, Copy> {
+  const r = Math.hypot(...shape.half), parts = r * Math.max(...copies.map(c => stretch(c.m))) > 5 ? copies.map(c => [c]) : runs(copies), groups = parts.map((l): PieceGroup => {
+    const mids = l.map(c => placeOn(c.m, ...shape.mid)), at = [0, 1, 2].map(k => { const v = mids.map(q => q[k]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as V3;
+    return { count: l.length, at, reachM: Math.max(...l.map((c, i) => 1.01 * r * stretch(c.m) + Math.hypot(mids[i]![0] - at[0], mids[i]![1] - at[1], mids[i]![2] - at[2]))) };
+  });
+  return { n, place, data: { ...shape, spanM: Math.max(...groups.map(g => Math.hypot(...g.at) + g.reachM)), grow: Math.max(...copies.map(c => stretch(c.m))), ...mists?.length && { mists } }, pieces: parts.flat(), groups };
+}
+/** What a level is off by, m: half a cell. */
+const offBy = (t: Thing, l: number) => t.grow * ('cut' in t.of ? 0.3 * t.of.cellsM[l]! : l === LEVELS - 1 ? 1e-5 * Math.max(...t.half) : Math.max(...t.half) / COARSE[l]!);
+const keys = new Map<string, Source>(), keyOf = (t: Thing): Source => { const k = JSON.stringify(t.of); return keys.get(k) ?? keys.set(k, t.of).get(k)!; };
+
+export function wordsOf(maker: LaidMaker, q: Source, level: number) {
+  if ('cut' in q) return pack(gather([maker.cut!(q.cut, level)], [{ mesh: 0 }]));
+  const whole = gather(maker.scene(q.ask).meshes, q.parts);
+  return pack(level === LEVELS - 1 ? whole : coarser(whole, spanOf(whole) / COARSE[level]!));
+}
+
+const NAMES = Array.from({ length: MOST_MATS * OLD_MAT }, (_, i) => `m${i}`);
+export function laidKind<T extends SettingsSpec = Record<never, never>>(id: string, maker: LaidMaker, o: Pick<Kind, 'under'> & Partial<Pick<Kind, 'imagined' | 'fields'>> & { settings?: T; layers: NonNullable<Kind['place']>['layers']; items(ctx: PlaceContext<any>, cell: Cell): Iterable<Item<Thing, Copy>>; /** The first job of a worker makes the whole scene: how long that takes. */ sceneMs?: number }) {
+  return kind({
+    id, under: o.under, ...o.imagined && { imagined: true as const }, ...o.settings && { settings: o.settings }, ...o.fields && { fields: o.fields },
+    place: { layers: o.layers, items: o.items },
+    reachM: (i: Item<Thing, Copy>) => i.data.spanM,
+    mist: (t: Thing) => t.mists ?? [],
+    levels: [
+      // A ball as large as the thing: seen for a moment, and from very far.
+      { error: (t: Thing) => ({ lengthM: 0.5 * t.grow * Math.max(...t.half), light: 0.2 }), corners: 60, bytes: () => 0 },
+      ...Array.from({ length: LEVELS }, (_, l) => ({ error: (t: Thing) => ({ lengthM: offBy(t, l), light: 0.01 }), needs: { job: `cut${l}` }, bytes: () => 1e5 * 4 ** l })),
+    ],
+    row: { fixed: { mid: 'vec3f', half: 'vec3f', ...Object.fromEntries(NAMES.map(n => [n, 'f32' as const])) } },
+    fixed: (t: Thing) => ({ mid: t.mid, half: t.half, ...Object.fromEntries(NAMES.map((n, i) => [n, t.mats[i] ?? 0])) }) as never,
+    piece: { row: { fixed: { a: 'vec4f', b: 'vec4f', c: 'vec4f', tint: 'vec3f' } }, values: (c: Copy) => ({ a: c.m.slice(0, 4), b: c.m.slice(4, 8), c: c.m.slice(8, 12), tint: c.tint }) },
+    jobs: Object.fromEntries(Array.from({ length: LEVELS }, (_, l) => [`cut${l}`, { estimateMs: o.sceneMs ?? 8000, keep: `${maker.version}|laid-1`, of: keyOf, run: (q: Source) => wordsOf(maker, q, l) }])),
+    gpu: { wgsl: `${oldWgsl}\nconst LAID_MATS = 6u;\nconst OLD_MAT_WORDS = ${OLD_MAT}u;\n${wgsl.replaceAll('KIND_', `${wgslName(id)}_`)}` },
+  });
+}
+export type { LaidCopy };

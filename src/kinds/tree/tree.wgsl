@@ -1,7 +1,9 @@
 // A tree: mesh 0 its wood, 1 its leaves in bunches, 2 the crown from afar. At level 0 wood and crown come from the row alone.
 fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let tree = tree_read(it.row);
-  let size = tree.size * arrived(it, it.at, 10.0, tree.seen, tree.own);
+  // On the way into the far wood a tree gives up its blades one by one, and the far wood takes them on (../far-wood): the crown keeps its size. A log has no other form and sinks away.
+  let size = tree.size * arrived(it, it.at, 10.0, select(1e9, tree.seen, tree.log > 0.5), tree.own);
+  let gone = select(smoothstep(0.75 * tree.seen, tree.seen, length(it.at)), 0.0, tree.log > 0.5);
   if (it.level == 0u && it.mesh == 0u) {
     // A trunk of four sides, up into the crown.
     let k = v % 6u;
@@ -12,6 +14,7 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
     return Vertex(size * (way * tree.thick * mix(1.2, 0.35, high) + vec3f(0.0, 0.0, high * 0.75 * tree.crown.z)), way, vec2f(0.25, 0.0), 0u, 0.0, 0.5);
   }
   if (it.level == 0u) {
+    if (gone > 0.5) { return Vertex(vec3f(0.0), vec3f(0.0, 0.0, 1.0), vec2f(0.5), 1u, 0.0, 0.5); }
     let d = ball_corner(v, 2u);
     let half = 0.5 * (tree.crown.z - tree.crown.y);
     let p = vec3f(0.85 * tree.crown.x * d.xy, tree.crown.y + half * (1.0 + 0.95 * d.z));
@@ -21,9 +24,11 @@ fn tree_pose(it: Head, piece: u32, v: u32) -> Vertex {
     let c = flora_corner(it.made + 5u * v);
     return Vertex(size * c.p, c.n, c.four.yz, 0u, c.four.x, tree.own);
   }
-  let g = flora_bunch(it.made, tree_piece_read(piece).number, v);
+  let bunch = tree_piece_read(piece).number;
+  let g = flora_bunch(it.made, bunch, v);
+  let stays = far_stays(f32(bunch * pool[it.made + 1u] + v / pool[it.made]), tree.own, 1.0 - gone);
   // Twigs of a shoot are wood, its blades leaf: their corners never mix in one triangle.
-  return Vertex(size * g.p, g.n, g.four.zw, select(select(1u, 3u, g.four.x > 0.1), 2u, g.four.x > 0.5), g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
+  return Vertex(size * mix(g.mid, g.p, stays), g.n, g.four.zw, select(select(1u, 3u, g.four.x > 0.1), 2u, g.four.x > 0.5), g.lit, clamp(g.tone * 0.6 + g.four.y * 0.5, 0.0, 1.0));
 }
 
 fn tree_matter(it: Head, h: Hit, fp: f32) -> Matter {

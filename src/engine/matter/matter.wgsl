@@ -150,8 +150,6 @@ struct TissueLight {
   soft: vec3f,      // light that has wandered in a skin forgets its small slopes: how far, for each channel, 0 to 1
   front: f32,       // mirrored straight on by its clear surface; 0: by its substances' index
   plain: vec3f,     // the slope it then leaves by, on the item's axes
-  through: vec3f,   // let through, where no substance's loss is known
-  glow: vec3f,      // light of its own in the channels, as a share of the sun's light on a face at the Earth, for each steradian
   strand: vec3f,    // a hair: the way it runs, on the item's axes
 }
 var<private> tissue: TissueLight;

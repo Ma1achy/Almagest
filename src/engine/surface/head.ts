@@ -30,5 +30,7 @@ export const HEAD = new RowLayout({ fixed: {
   joints: 'u32',
   /** First word of its first piece. */
   pieces: 'u32',
+  /** Radians a pixel of the picture is wide in its middle. The sun view is told the picture's too: a shadow follows what is seen. */
+  pixel: 'f32',
 } });
 export const headCode = () => HEAD.wgsl('head', 'Head');

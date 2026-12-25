@@ -1,12 +1,17 @@
 /** From a dressed body to the words that being.wgsl draws from: skin with eyes, webs and quills; hair; scales. Each part has the movement of its bones in front of it. */
 import type { Made } from '../../engine/kind';
+import { OLD_MAT, packOld } from '../../craft/laid/dress';
 import { substance } from '../../engine/matter/substances';
 import { packNormal } from '../../engine/surface/ball';
-import { bonesOf, limbs, type Bone, type Plan } from './anatomy';
+import { type Form, formed } from '../beasts/form';
+import { stagedBeast } from '../../alien/stages';
+import type { Home } from '../../alien/old/life-core/genome';
+import { living, show } from '../beasts/cast';
+import { bonesOf, limbs, type Bone, type Limb, type Plan } from './anatomy';
 import { body, design } from './bodies';
 import { wear, type Plate, type Rest, type Wear } from './cover';
 import { Scene, UNIT, cross, dot, mad, sub, unit, type Affine, type Hold, type V3 } from './kit';
-import { strike } from './stance';
+import { type Stance, strike } from './stance';
 import { CLIPS, FPS } from './records/clips';
 import { CLIPS as VESPER_CLIPS } from './records/vesper/clips';
 import { vary, type Who } from './records/vesper/vary';
@@ -15,13 +20,17 @@ import { dye, stray } from './stray';
 /** Which body, how it stands or moves, and how it was grown and dressed. The same record is the same body, always. */
 export interface Being {
   design: string;
+  /** Instead of a design (`design` is then only a name): an animal of the first makers (src/fauna/beasts). Either the one that this seed gives on this world, at a moment of its own way of moving, s; or number `n` of a picture of theirs (src/alien/stages.ts). */
+  beast?: { home: Home; seed: number; size?: number; t?: number } | { stage: string; words: Readonly<Record<string, string>>; n: number };
+  /** Its stance in numbers, over the pose's; and how high the ground lies under each foot, m. */ stance?: Omit<Stance, 'ground' | 'joints'>; heights?: Readonly<Record<string, number>>;
+  /** Of chance in its coat: which scale, which hair; `seed` when left out. */ coatSeed?: number;
   /** One of the design's poses; `clip`: its movement instead, over and over, by the clock. */ pose: string;
   /** Neighbours of the design: how far, 0 the design itself, and which. The ten of Vesper vary by growth, age, food and sex instead. */ far?: number; seed?: number; who?: Who;
   wet?: number; dust?: number; soil?: V3;
 }
 /** Skin cells so many times as wide as the design's own; share of the hairs, which are then as much wider as covers the same. `plain`: without its finer skin of face and hands, and without scales. */
 export interface Fine { cell: number; hairs: number; plain?: boolean }
-export const HEAD = 16, CORNER = 17, ROW = 20, STRAND = 8, PLATE = 17, /** Triangles a scale is drawn out to. */ PLATE_TRIANGLES = 60;
+export const HEAD = 16, CORNER = 17, ROW = OLD_MAT, STRAND = 8, PLATE = 17, /** Triangles a scale is drawn out to. */ PLATE_TRIANGLES = 60;
 export const COLOURS = [1, 2, 3].map(k => substance(`maker colour ${k}`)).concat(substance('maker dark'));
 
 /** Its record: the design, or one near it. */
@@ -55,13 +64,42 @@ export function movement(rest: readonly Bone[], now: readonly Bone[], to: Affine
 }
 interface Dressed { scene: Scene; plates: Plate[]; clip: Uint32Array; frames: number; bones: number }
 const kept = new Map<string, Dressed>();
+type OwnBeast = NonNullable<Being['beast']>;
+export interface Standing { f: Form; seed: number; size: number; ask: Parameters<typeof show>[2] }
+const formOf = new Map<string, Standing>();
+/** Its form, size and stance. */
+export function beastOf(b: OwnBeast): Standing {
+  const key = JSON.stringify(b); let g = formOf.get(key);
+  if (!g) { if ('stage' in b) g = stagedBeast(b); else { const k = formed(b.home, b.seed, b.size); g = { f: k.form, seed: b.seed, size: k.size, ask: living(k.form, k.size, k.mass, b.seed, b.home, b.t) }; } formOf.set(key, g); }
+  return g;
+}
+/** Finest skin of a beast, over its length, and its most hairs: what the makers gave one that is 900 pixels long. */
+export const BEAST_CELL = 1 / 250, BEAST_HAIRS = 420000, BEAST_PX = 1100;
+/** Dressed by its own makers, in metres; it stands as it does at its moment, so no bones go with it. */
+function dressedBeast(b: OwnBeast, f: Fine): Dressed {
+  const g = beastOf(b), scene = new Scene(), still = [0, 1, 0, 0, 0, 0, 0, 0]; show(scene, g, g.ask, { cell: BEAST_CELL * f.cell, hairs: Math.round(BEAST_HAIRS * f.hairs), wide: 0.32 / BEAST_PX / Math.sqrt(f.hairs) });
+  for (const m of scene.mesh) { for (let i = 0; i < 3 * m.nv; i++) m.p.a[i]! *= g.size; for (let i = 0; i < m.nv; i++) m.hold.push(...still); }
+  for (const r of scene.rods) { r.p = r.p.map(x => x * g.size); r.w = r.w.map(x => x * g.size); r.hold = Float32Array.from({ length: 8 * r.n }, (_, i) => still[i % 8]!); }
+  return { scene, plates: [], clip: new Uint32Array(0), frames: 0, bones: 1 };
+}
+/** Its limbs as it stands: each foot is lifted by the ground that lay under it. */
+export function standing(b: Being, P: Plan): Limb[] {
+  const s: Stance = { ...design(b.design).poses[b.pose], ...b.stance }, h = b.heights; let key = '';
+  return strike(P, limbs(P), h ? { ...s, joints: (k, J, l) => { key = k; return s.joints?.(k, J, l); }, ground: () => h[key] ?? 0 } : s);
+}
+/** The ground about it as its feet knew it: under each place as high as under the nearest foot. */
+function under(h: Readonly<Record<string, number>>, L: Limb[]): (x: number, y: number) => number {
+  const feet = L.filter(l => h[l.key] !== undefined).map(l => [l.joints[l.joints.length - 1]!, h[l.key]!] as const);
+  return (x, y) => { let best = Infinity, z = 0; for (const [p, v] of feet) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < best) { best = d; z = v; } } return z; };
+}
 /** The makers' own dressing of it. A still body is dressed as it stands; one that moves at rest, and its bones carry all that it wears. */
 export function dressed(b: Being, f: Fine): Dressed {
   const key = JSON.stringify([b, f]), had = kept.get(key); if (had) return had;
+  if (b.beast) { const made = dressedBeast(b.beast, f); kept.clear(); kept.set(key, made); return made; }
   const d = design(b.design), P0 = planOf(b), P: Plan = { ...P0, cell: P0.cell * f.cell, fine: f.plain ? [] : P0.fine }, R: Rest = body(JSON.stringify([b.design, b.far, b.seed, b.who, f.cell, !!f.plain]), undefined, P), moves = b.pose === 'clip';
-  const coat = b.far && d.coat ? dye(d.coat, b.seed ?? 1, b.far) : d.coat ?? {}, scene = new Scene(), plates: Plate[] = [], o: Wear = { seed: b.seed ?? 1, wet: b.wet ?? 0, dust: b.dust ?? 0, soil: b.soil ?? d.soil, hairs: f.hairs, glow: d.glow, plates };
+  const coat = b.far && d.coat ? dye(d.coat, b.seed ?? 1, b.far) : d.coat ?? {}, scene = new Scene(), plates: Plate[] = [], o: Wear = { seed: b.coatSeed ?? b.seed ?? 1, wet: b.wet ?? 0, dust: b.dust ?? 0, soil: b.soil ?? d.soil, hairs: f.hairs, glow: d.glow, plates };
   if (!moves && !d.poses[b.pose]) throw new Error(`'${b.design}' has no pose '${b.pose}'`);
-  const still = moves ? undefined : strike(P, limbs(P), d.poses[b.pose]); wear(scene, R, coat, still, o);
+  const still = moves ? undefined : standing(b, P); if (still && b.heights) o.ground = under(b.heights, still); wear(scene, R, coat, still, o);
   let clip = new Uint32Array(0), frames = 0;
   if (moves) {
     const film = filmOf(b.design); if (!film) throw new Error(`'${b.design}' has no movement`);
@@ -94,7 +132,7 @@ export function skinWords(b: Being, f: Fine, pieces: number): Made {
     for (let i = 0; i < m.nt; i++) { words[t++] = (m.f.a[3 * i]! + v | m.m[i]! << 24) >>> 0; words[t++] = m.f.a[3 * i + 1]! + v; words[t++] = m.f.a[3 * i + 2]! + v; }
     v += m.nv;
   }
-  S.mat.forEach((m, i) => F.set([m.kind, ...m.refl, ...(m.tran ?? [0, 0, 0]), m.rough ?? 0.6, m.f0 ?? 0.04, m.vein ?? 0, m.nv ?? 8, m.bump ?? 0, m.moss ?? 0, m.spot ?? 0, m.lichen ?? 0, ...(m.emit ?? [0, 0, 0]).map(x => x / 20), 0, 0], at[2]! + ROW * i));
+  S.mat.forEach((m, i) => F.set(packOld(m), at[2]! + ROW * i));
   return { index: none(), words, corners };
 }
 const packed3 = (v: V3, step: number) => { const q = v.map(x => Math.round(Math.min(Math.max(x / step, -1), 1) * 511) & 1023); return (q[0]! | q[1]! << 10 | q[2]! << 20) >>> 0; };
@@ -115,7 +153,7 @@ export function hairWords(b: Being, f: Fine, pieces: number): Made {
 /** Scales: each as the few numbers it is drawn out from. */
 export function plateWords(b: Being, f: Fine, pieces: number): Made {
   const d = dressed(b, f), n = d.plates.length, { words, f: F, at, corners } = begun(d, n, pieces, PLATE_TRIANGLES, [PLATE * n, ROW]); words[5] = at[0]!; words[4] = at[1]!; /* scales keep their wet here, where strands have their box */ F[8] = b.wet ?? 0;
-  const skin = d.scene.mat.find(m => m.kind === 13); F.set([13, ...skin?.refl ?? [0, 0, 0], 0, 0, 0, 0.6, 0.04, 0, 8, skin?.bump ?? 0, 0, 0, skin?.lichen ?? 0, 0, 0, 0, 0, 0], at[1]!);
+  F.set(packOld(d.scene.mat.find(m => m.kind === 13) ?? { kind: 13, refl: [0, 0, 0] }), at[1]!);
   d.plates.forEach((p, i) => {
     const o = at[0]! + PLATE * i, s = parts(p.hold, 65535), rag = p.rags.map(r => u8((r - 0.5))), base = p.base.map(v => u8(Math.sqrt(Math.max(v, 0))));
     F.set(p.p, o); F.set(p.q, o + 3); words[o + 6] = packNormal(p.n); words[o + 7] = packNormal(p.d); words[o + 8] = (f16(p.long) << 16 | f16(p.w)) >>> 0; words[o + 9] = (f16(p.radius) << 16 | f16(p.lift)) >>> 0;

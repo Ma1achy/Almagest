@@ -1,10 +1,12 @@
 // Puts animals of life-core into a scene: grown skins are kept on disk, detail follows size on screen, materials come from the form's own pigments.
 import { type Affine, Rand, type Scene, type V3, cross, unit } from '../plans/kit';
-import type { Form } from './form';
+import { type Form, hipOf } from './form';
+import type { Home } from '../../alien/old/life-core/genome';
 import type { Ask, Skel } from './bones';
 import { stand } from './bones';
 import { type Hull, hull } from './body';
 import { carry, coat, meshOf } from './carry';
+import { aloft, moment, plan, stroll } from './move';
 import { pigment, tones } from './paint';
 const mem = new Map<string, Hull>();
 /** The grown skin of a form, kept for the last few. */
@@ -26,3 +28,5 @@ export const detail = (px: number): { cell: number; hairs: number } => ({ cell: 
 export interface Shown { sk: Skel; tri: number; hairs: number }
 /** An animal in a pose, dressed, in body lengths. cell: of its skin, over its length; wide: least width of a hair, body lengths. */
 export function show(sc: Scene, b: Beast, ask: Ask & { breath?: number; sway?: V3 }, o: { cell: number; glow?: V3 | null; hairs: number; wide: number }): Shown { const H = grown(b.f, b.seed, o.cell), sk = stand(b.f, ask), P = carry(H, sk, { breath: ask.breath, sway: ask.sway }), m = hides(sc, b, o.glow ?? null), M = meshOf(H, P, m), hair = coat(H, P, b.seed, o.hairs, o.wide); sc.add(M); if (hair) sc.rods.push({ ...hair, hold: new Float32Array(0), mat: m[6]! }); return { sk, tri: M.nt, hairs: hair?.n ?? 0 }; }
+/** A pose that suits the body: walkers in a stride, fliers on the wing, leapers pushing off. */
+export function living(f: Form, size: number, mass: number, seed: number, h: Home, t = 1.7): Ask & { breath?: number } { if (f.reach.some(l => l.web > 0.5)) return aloft(f, size, h, mass, t, { power: 0.7, bank: 0.12, seed }); if (!f.reach.some(l => l.load > 0.5)) return { lag: (i, s) => [0.25 * s * Math.sin(i * 1.7 + s * 3), 0.15 * s * Math.sin(i + 2 * s)] }; const hip = hipOf(f) * size, v = Math.sqrt((f.ways.hop ? 0.5 : 0.14) * 9.81 * h.g * hip), G = plan(f, size, h, stroll(f.ways.sit > 0.5 ? 0 : v, 6), () => 0, seed); return moment(G, mass, t + (seed % 7) * 0.13).ask; }

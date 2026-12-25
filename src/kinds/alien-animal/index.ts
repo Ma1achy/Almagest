@@ -1,14 +1,17 @@
 /**
  * Imagined animals: the designs of src/fauna/plans, each a record. The kind knows none of them by name. All of a body is made by jobs; the clock alone moves it.
  */
+import { oldWgsl } from '../../craft/laid/dress';
 import { stream } from '../../core/stream';
 import { kind, type Item, type Made } from '../../engine/kind';
 import { materialRow, type MaterialRow } from '../../engine/matter/types';
 import { limbs } from '../../fauna/plans/anatomy';
-import { design } from '../../fauna/plans/bodies';
+import { stand } from '../../fauna/beasts/bones';
+import { tones } from '../../fauna/beasts/paint';
+import { design, type Design } from '../../fauna/plans/bodies';
 import type { V3 } from '../../fauna/plans/kit';
 import { strike } from '../../fauna/plans/stance';
-import { COLOURS, filmOf, hairWords, planOf, plateWords, skinWords, type Being, type Fine } from '../../fauna/plans/words';
+import { BEAST_CELL, COLOURS, beastOf, filmOf, hairWords, planOf, plateWords, skinWords, standing, type Being, type Fine } from '../../fauna/plans/words';
 import { FPS } from '../../fauna/plans/records/clips';
 import beingWgsl from '../../fauna/plans/being.wgsl?raw';
 import { phase, rate } from '../../universe/clock';
@@ -26,9 +29,13 @@ const BIG = 4e5;
 interface Room { lo: V3; hi: V3 }
 /** The room its axes and sheets take in a stance; walked on, for a movement. */
 function roomOf(b: Being): Room {
+  if (b.beast) {
+    const g = beastOf(b.beast), sk = stand(g.f, g.ask), all = [...sk.spine, ...sk.chains.flatMap(c => c.p)], r = 0.3 * g.size;
+    return { lo: [0, 1, 2].map(k => Math.min(...all.map(p => p[k]! * g.size)) - r) as V3, hi: [0, 1, 2].map(k => Math.max(...all.map(p => p[k]! * g.size)) + r) as V3 };
+  }
   const P = planOf(b), d = design(b.design), rest = limbs(P), lo: V3 = [9e9, 9e9, 9e9], hi: V3 = [-9e9, -9e9, -9e9], hair = Math.max(0, ...Object.values(d.coat ?? {}).map(c => c.fur?.L ?? 0)), sheet = Math.max(0, ...(P.sheets ?? []).map(s => Math.max(0, ...s.h ?? []) * 1.1 + 0.3 * Math.abs(s.sag ?? 0)));
   const take = (L: ReturnType<typeof limbs>, at?: readonly number[]) => { for (const l of L) if (!l.a.carve && !l.a.hidden) for (const s of l.st) { const r = Math.max(s.w, s.d) * 1.5 + hair + sheet, p = at ? [0, 1, 2].map(k => at[4 * k]! * s.p[0] + at[4 * k + 1]! * s.p[1] + at[4 * k + 2]! * s.p[2] + at[4 * k + 3]!) : s.p; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, p[k]! - r); hi[k] = Math.max(hi[k]!, p[k]! + r); } } };
-  if (b.pose !== 'clip') take(strike(P, rest, d.poses[b.pose]));
+  if (b.pose !== 'clip') take(standing(b, P));
   else { const film = filmOf(b.design)!; for (let i = 0; i < film.secs * FPS; i++) { const q = film.pose(i / FPS) as { s: Parameters<typeof strike>[2]; at?: number[] }; if (i % 3 === 0) take(strike(P, rest, q.s), q.at); } }
   return { lo, hi };
 }
@@ -36,8 +43,8 @@ const known = new Map<string, Omit<Animal, 'size' | 'own' | 'ahead' | 'seenM'>>(
 /** The same object for the same body: a job is then asked for once. */
 function formed(b: Being): Omit<Animal, 'size' | 'own' | 'ahead' | 'seenM'> {
   const key = JSON.stringify(b), had = known.get(key); if (had) return had;
-  const { lo, hi } = roomOf(b), d = design(b.design), n = COUNTS[b.design] ?? [4e5, 0, 0], cut = (corners: number) => corners ? Math.ceil(corners / BIG) : 0, still = b.pose === 'clip' ? roomOf({ ...b, pose: Object.keys(d.poses)[0]! }) : { lo, hi }, longM = Math.max(...still.hi.map((v, k) => v - still.lo[k]!));
-  const coat = d.coat?.body ?? d.coat?.stem ?? Object.values(d.coat ?? {})[0], mean = (coat ? coat.back.map((v, i) => 0.7 * v + 0.3 * (coat.belly?.[i] ?? v)) : [0.18, 0.18, 0.18]) as V3;
+  const { lo, hi } = roomOf(b), d: Pick<Design, 'coat' | 'poses'> = b.beast ? { poses: {} } : design(b.design), n = COUNTS[b.design] ?? (b.beast ? [2.5e5, beastOf(b.beast).f.hide.fur ? 4.2e5 : 0, 0] : [4e5, 0, 0]), cut = (corners: number) => corners ? Math.ceil(corners / BIG) : 0, still = b.pose === 'clip' ? roomOf({ ...b, pose: Object.keys(d.poses)[0]! }) : { lo, hi }, longM = Math.max(...still.hi.map((v, k) => v - still.lo[k]!));
+  const coat = d.coat?.body ?? d.coat?.stem ?? Object.values(d.coat ?? {})[0], mean = (coat ? coat.back.map((v, i) => 0.7 * v + 0.3 * (coat.belly?.[i] ?? v)) : b.beast ? tones(beastOf(b.beast).f).base : [0.18, 0.18, 0.18]) as V3;
   const made = { form: { being: b, longM, pieces: [cut(3 * n[0]), cut(18 * n[1]), cut(180 * n[2])] as Pieces }, middleM: lo.map((v, k) => (v + hi[k]!) / 2) as V3, halfM: lo.map((v, k) => (hi[k]! - v) / 2) as V3, reachM: Math.hypot(...lo.map((v, k) => Math.max(-v, hi[k]!))), longM, filmS: b.pose === 'clip' ? filmOf(b.design)!.secs : 0, mean };
   known.set(key, made); return made;
 }
@@ -50,7 +57,7 @@ export function animalAt(n: number, place: Item<Animal>['place'], being: Being, 
 /** A maker's colour as a material: shares of its three, and of none. */
 const painted = (c: V3): MaterialRow => { const all = Math.max(1, c[0] + c[1] + c[2]), s = c.map(v => v / all); return materialRow({ sub: COLOURS as [number, number, number, number], share: [s[0]!, s[1]!, s[2]!, Math.max(0, 1 - s[0]! - s[1]! - s[2]!)], rough: 0.5 }); };
 /** By level: cells, as a share of its length or of the design's own, and share of the hairs. */
-const own = (f: Form): number => planOf(f.being).cell;
+const own = (f: Form): number => f.being.beast ? BEAST_CELL * beastOf(f.being.beast).size : planOf(f.being).cell;
 const FINE: readonly ((f: Form) => Fine)[] = [f => ({ cell: f.longM / 60 / own(f), hairs: 0.05, plain: true }), f => ({ cell: Math.max(1, f.longM / 170 / own(f)), hairs: 0.12, plain: true }), () => ({ cell: 1, hairs: 0.22 }), () => ({ cell: 1, hairs: 0.4 })];
 const OFF: readonly ((a: Animal) => number)[] = [a => 0.5 * a.longM, a => a.longM / 60, a => Math.max(1.2 * own(a.form), a.longM / 170), a => own(a.form), a => 0.3 * own(a.form)];
 const MS = [4000, 12000, 60000, 60000], MAKE = { skin: skinWords, hair: hairWords, scales: plateWords };
@@ -71,5 +78,5 @@ export const alienAnimal = kind({
   time: (a, t) => ({ now: a.filmS ? (phase(t, rate(a.filmS)) + a.ahead) % 1 : 0 }),
   piece: { row: { fixed: { number: 'u32' } }, values: (p: Part) => ({ number: p.number }) },
   jobs: Object.fromEntries([['skin', 1], ['skin', 2], ['skin', 3], ['hair', 1], ['hair', 2], ['hair', 3], ['hair', 4], ['scales', 1], ['scales', 2], ['scales', 3]].map(([m, l]) => [`${m}${l}`, job(m as keyof typeof MAKE, (l as number) - 1)])),
-  gpu: { wgsl: `const BEING_COLOURS = vec4u(${COLOURS.map(c => `${c}u`).join(', ')});\n${beingWgsl}\n${wgsl}` },
+  gpu: { wgsl: `${oldWgsl}\n${beingWgsl}\n${wgsl}` },
 });

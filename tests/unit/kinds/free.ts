@@ -90,7 +90,7 @@ describe.each(kinds.map(k => [k.id, k] as const))('%s', (id, k) => {
   if (k.place && !slow) it('places the same things in any order of cells', () => {
     const settings = Object.fromEntries(Object.entries((k.settings ?? {}) as SettingsSpec).map(([n, s]) => [n, s.default])), cells: Cell[] = k.place!.layers.flatMap((l: { cellM: number }, layer: number) => Array.from({ length: 6 }, (_, i): Cell => { const level = cellLevel(6e6, l.cellM), n = 2 ** level; return { frame: 'a/ground', level, at: [i, Math.floor(.3 * n) + i, Math.floor(.7 * n) - i], layer }; }));
     const all = (list: Cell[]) => new Map(list.map(c => {
-      const ctx: PlaceContext<any> = { seed: 3, settings, body: { id: 'a', radiusM: 6e6, gravity: 9.8 }, fields: newFields().seal(), chance: (n, q) => randF32(c.at[0] * 7 + c.at[1], c.at[2], n, q) };
+      const ctx: PlaceContext<any> = { seed: 3, settings, body: { id: 'a', radiusM: 6e6, gravity: 9.8 }, fields: newFields().seal(), chance: (n, q) => randF32(c.at[0] * 7 + c.at[1], c.at[2], n, q), chanceIn: o => (n, q) => randF32(o.at[0] * 7 + o.at[1], o.at[2], n, q) };
       return [cellKey(c), plain([...k.place!.items(ctx, c)])];
     }));
     const a = all(cells), b = all([...cells].reverse()); for (const [c, x] of a) expect(b.get(c)).toBe(x);

@@ -9,6 +9,10 @@ struct Skin {
   through: vec3f,            // let through by a thin thing, all ways on its far side
 }
 
+// What a maker of whole scenes gives outright (src/craft/laid/dress.wgsl), in the bands; nothing for all others. Shares let through, and light given off, as radiance.
+var<private> maker_through: vec3f;
+var<private> maker_glow: vec3f;
+
 const WATER_INDEX = 1.33;
 const LEAST_ROUGH = 0.02;
 
@@ -62,6 +66,8 @@ fn matter_skin(m: Matter) -> Skin {
     metal *= bare;
     front = mix(mirror_front(f.index), front, bare);
   }
+  through += maker_through;
+  warm = max(warm - maker_through, vec3f(0.0));
   let clear = 1.0 - metal;
   // Light sent back into water is partly turned round at its surface and meets the ground again.
   let wet = clamp(m.wet, 0.0, 1.0);
@@ -164,6 +170,3 @@ fn matter_warm(s: Skin, kelvin: f32) -> vec3f { return select(vec3f(0.0), s.warm
 
 // Light of its own that is not its heat: a lamp, a lit room behind a pane, a jet. A shaded lamp of 2,700 K at 5,000 cd/m2 has a share of about 0.0004.
 fn matter_lamp(m: Matter) -> vec3f { return select(vec3f(0.0), m.lamp.y * planck(log(max(m.lamp.x, 1e-3))), m.lamp.x > 0.0 && m.lamp.y > 0.0); }
-
-// Living light: a share of the sun's light on a face at the Earth (a black body of 5,772 K, 6.794e-5 sr wide), in the makers' own scale.
-fn tissue_glow() -> vec3f { return select(vec3f(0.0), tissue.glow * 6.794e-5 * planck(8.6607), any(tissue.glow > vec3f(0.0))); }

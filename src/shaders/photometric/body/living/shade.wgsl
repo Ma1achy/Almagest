@@ -90,4 +90,5 @@ fn cloud_suns(b: Ball, p: vec3f) -> vec3f {
 fn cloud_place(v: u32) -> f32 { return exp2(f32(v >> 8u) / 16777215.0 * 36.0 - 10.0); }
 // #import ./cloud-read.wgsl
 // #import ./waves.wgsl
+// #import ./water.wgsl
 // #import ./giant.wgsl

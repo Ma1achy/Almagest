@@ -3,7 +3,7 @@
 import { TAU, type V3, clamp, hash4, len, mix, noise, sat, smooth } from '../plans/kit';
 import { type Form, hipOf } from './form';
 import { type Ask, type Chain, pieces, restFoot, stand } from './bones';
-import type { Home } from './genome';
+import type { Home } from '../../alien/old/life-core/genome';
 
 export type Ground = (x: number, y: number) => number;
 /** A way over the land, sampled evenly: place, bearing, speed; what the head does (0 up .. 1 feeding) and how alert it is. */

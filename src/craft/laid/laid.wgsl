@@ -1,0 +1,42 @@
+// Copies of the shapes of a laid scene (kind.ts). A corner: place, normal, uv, colour over 2 with openness and which material (mesh.ts `pack`). LAID_MATS: first word of the materials in the row. KIND is the kind's id.
+fn KIND_pose(it: Head, piece: u32, v: u32) -> Vertex {
+  let k = KIND_piece_read(piece);
+  var p: vec3f;
+  var n: vec3f;
+  var uv = vec2f(0.3);
+  var col = vec3f(1.0);
+  var last = 31u;
+  if (it.level == 0u) {
+    let b = ball_corner(v, 1u);
+    let half = max(old_v(it.row + 3u), vec3f(1e-5));
+    p = old_v(it.row) + 0.8 * half * b;
+    n = normalize(b / half);
+  } else {
+    let o = it.made + v * 6u;
+    p = old_v(o);
+    n = unfolded(unpack2x16snorm(pool[o + 3u]));
+    uv = unpack2x16float(pool[o + 4u]);
+    let c = pool[o + 5u];
+    col = 2.0 * unpack4x8unorm(c).rgb;
+    last = c >> 24u;
+  }
+  let q = vec4f(p, 1.0);
+  // Normals go by the other three sides of the matrix: right also where it is stretched or leans.
+  let x = vec3f(k.a.x, k.b.x, k.c.x);
+  let y = vec3f(k.a.y, k.b.y, k.c.y);
+  let z = vec3f(k.a.z, k.b.z, k.c.z);
+  let turned_n = cross(y, z) * n.x + cross(z, x) * n.y + cross(x, y) * n.z;
+  let c = min(col * k.tint, vec3f(1.99));
+  // Hue goes with the triangle, brightness with the corner.
+  let hue = clamp(vec2f(c.r, c.b) / max(c.g, 1e-3) * 0.5, vec2f(0.0), vec2f(1.0));
+  let part = (last >> 5u) | (u32(hue.x * 63.0 + 0.5) << 3u) | (u32(hue.y * 63.0 + 0.5) << 9u);
+  return Vertex(vec3f(dot(k.a, q), dot(k.b, q), dot(k.c, q)), normalize(turned_n * sign(dot(cross(x, y), z))), uv, part, c.g * 0.5, f32(last & 31u) / 31.0);
+}
+fn KIND_matter(it: Head, h: Hit, fp: f32) -> Matter {
+  let m = old_mat(it.row + LAID_MATS + OLD_MAT_WORDS * min(h.part & 7u, 5u));
+  let g = 2.0 * h.edge;
+  let col = g * vec3f(2.0 * f32((h.part >> 3u) & 63u) / 63.0, 1.0, 2.0 * f32((h.part >> 9u) & 63u) / 63.0);
+  let n = normalize(h.n);
+  let d = old_dress(m, col, h.own, h.uv, h.p, n, fp);
+  return old_matter(m, d, m.emit * col * (h.own * old_alive(h.p, 0.7, fp)));
+}
