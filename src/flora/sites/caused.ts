@@ -8,12 +8,13 @@ import { litterMass } from './causes/cause';
 import { country, earth, type Country, type Ground } from './causes/land';
 import { clumps, even } from './causes/points';
 import { wood, type Fallen, type Land, type Recipe } from './causes/stand';
+import { type Borne, breathing, onTrees } from './borne';
 import { BANDS, litter, type Log, type Sprout } from './floor';
-import { ownSpot, type Grown, type Living } from './places';
+import { CROWNS_M, ownSpot, type Grown, type Living } from './places';
 import { type Spot, bell } from './site';
 import { Stems, grownFor } from './wood';
 
-interface CausedRecord { ground: Ground; wood: Recipe; herbs: readonly string[]; much?: Readonly<Record<string, number>>; more?: number; eye: readonly [number, number]; high: number; to: readonly [number, number]; fov: number; soil?: V3; litter?: number; clear?: number; autumn?: number }
+interface CausedRecord { /** Breathing roots stand in its mud. */ pegs?: true; ground: Ground; wood: Recipe; herbs: readonly string[]; much?: Readonly<Record<string, number>>; more?: number; eye: readonly [number, number]; high: number; to: readonly [number, number]; fov: number; soil?: V3; litter?: number; clear?: number; autumn?: number }
 /** A winding water: metres from its line, dry side positive. x runs along it. */
 const river = (seed: number, half: number, swing = 14, turn = 0) => (x: number, y: number): number => { const c = Math.cos(turn), s = Math.sin(turn), u = x * c + y * s, v = y * c - x * s, m = swing * 0.6 * (noise(u / (swing * 4.5), 1, 1, seed) + 0.3 * noise(u / (swing * 1.6), 2, 1, seed)), w = half * (1 + 0.18 * noise(u / 30, 5, 2, seed)); return Math.abs(v - m) - w + 0.35 * noise(x / 4, y / 4, 3, seed) + 0.12 * noise(x / 1.1, y / 1.1, 4, seed); };
 export const CAUSED = {
@@ -21,7 +22,7 @@ export const CAUSED = {
   mangrove: (): CausedRecord => {
     const creek = river(83, 4.5, 11, 1.25);
     return { ground: { cause: { T: 26, swing: 3, wet: 1, soil: 0.95, age: 70, salt: 0.6, to: 80 }, seed: 83, swell: 0.12, hummock: 0.05, water: 0, shape: (x, y) => { const d = creek(x, y); return d < 0 ? -0.5 - 1.0 * (1 - Math.exp(d / 2)) : -0.5 + 0.62 * (1 - Math.exp(-d / 5)) + 0.10 * noise(x / 6, y / 6, 2, 84); } },
-      wood: { kinds: [{ name: 'mangrove', share: 1 }], young: 1500, kids: 8, where: (x, y) => smooth(0.4, 2.5, creek(x, y)) }, herbs: ['samphire', 'seedling'], much: { seedling: 1.5 }, eye: [1, -6], high: 1.5, to: [72, 3], fov: 64, soil: [0.075, 0.060, 0.045], litter: 0.25 };
+      wood: { kinds: [{ name: 'mangrove', share: 1 }], young: 1500, kids: 8, where: (x, y) => smooth(0.4, 2.5, creek(x, y)) }, herbs: ['samphire', 'seedling'], much: { seedling: 1.5 }, eye: [1, -6], high: 1.5, to: [72, 3], fov: 64, soil: [0.075, 0.060, 0.045], litter: 0.25, pegs: true };
   },
   // more.ts `bog`, seen as in cinematic-light/shots.ts `moon-bog`: rain that the ground never lets go, moss grown metres deep, pools, cotton grass.
   bog: (): CausedRecord => {
@@ -52,10 +53,10 @@ function thrive(name: string, q: number, L: Land, p: Spot, x: number, y: number,
 
 export class CausedPlace implements Living {
   readonly herbs: readonly string[]; readonly sheds: readonly string[]; readonly autumn: number;
-  private readonly land: Country; private readonly stems: Stems<Fallen>; private readonly soil: V3; private readonly mould: V3; private readonly mossy: V3 = [0.062, 0.088, 0.022]; private readonly mass: number; private readonly o: CausedRecord;
+  private readonly land: Country; private readonly stems: Stems<Fallen>; private readonly big: Stems<Fallen>; private readonly soil: V3; private readonly mould: V3; private readonly mossy: V3 = [0.062, 0.088, 0.022]; private readonly mass: number; private readonly o: CausedRecord;
   constructor(id: keyof typeof CAUSED) {
     const o: CausedRecord = this.o = CAUSED[id](), c = o.ground.cause;
-    this.land = country(o.ground); this.stems = new Stems((x0, y0, x1, y1) => wood(this.land, o.wood, x0, y0, x1, y1));
+    this.land = country(o.ground); [this.stems, this.big] = [o.wood, { ...o.wood, young: 0 }].map((w, big) => new Stems<Fallen>((x0, y0, x1, y1) => wood(this.land, w, x0, y0, x1, y1), big ? 288 : undefined)) as [Stems<Fallen>, Stems<Fallen>];
     this.herbs = o.herbs; this.autumn = o.autumn ?? 0; this.sheds = SHEDS.filter(t => o.wood.kinds.some(k => k.name === t));
     this.soil = o.soil ?? earth(c); this.mould = lerp([0.115, 0.074, 0.042], [0.060, 0.042, 0.027], smooth(0.35, 0.75, c.wet)); this.mass = Math.min(1, litterMass(c) * (o.litter ?? 1));
   }
@@ -71,12 +72,12 @@ export class CausedPlace implements Living {
     v = lerp(v, this.mossy, 0.6 * smooth(0.55, 0.85, c.wet) * smooth(-0.1, 0.6, n * 0.5 + 0.35 * d + 0.4 * (c.wet - 0.5)) * smooth(18, 6, c.T));
     const w = this.land.water !== undefined ? smooth(0.5, 0.0, z - this.land.water) : this.land.bank ? smooth(3, 0, this.land.bank(X, Y)) : 0, green = scale([...leafColour(season({ chl: 25, car: 9, ant: 0, brown: 0.05 }, Math.min(0.6, this.autumn), 0)).refl], 0.62);
     // Seen from where no single plant is drawn, the ground has their mean colour.
-    v = lerp(v, scale(green, 1 + 0.2 * n), 0.8 * smooth(0.3, 0.8, sample) * smooth(0.12, 0.4, c.wet) * (z > (this.land.water ?? -Infinity) ? 1 : 0));
+    v = lerp(v, scale(green, 1 + 0.2 * n), 0.8 * smooth(...CROWNS_M, sample) * smooth(0.12, 0.4, c.wet) * (z > (this.land.water ?? -Infinity) ? 1 : 0));
     return { z, sent: scale(v, 1 - 0.45 * w) };
   }
-  *trees(x0: number, y0: number, x1: number, y1: number): Iterable<Grown> {
+  *trees(x0: number, y0: number, x1: number, y1: number, large = false): Iterable<Grown> {
     const [a, b] = this.o.eye;
-    for (const s of this.stems.in(x0 + a, y0 + b, x1 + a, y1 + b)) {
+    for (const s of (large ? this.big : this.stems).in(x0 + a, y0 + b, x1 + a, y1 + b)) {
       const r = Math.hypot(s.x - a, s.y - b);
       if (r > (s.bush ? 0.5 + s.R * 0.8 : s.S.D * s.age * 0.6 + (s.age < 0.3 ? 0.9 + s.R * 0.4 : 0.6))) yield { x: s.x - a, y: s.y - b, z: s.z - 0.05, stem: s, ...grownFor(s, undefined, ownSpot(s, r)) };
     }
@@ -91,9 +92,14 @@ export class CausedPlace implements Living {
       yield { x: t.x - a, y: t.y - b, z: (name === 'water-lily' ? L.water! : p.z) - 0.004, up: unit([-p.gx * 0.45, -p.gy * 0.45, 1]), turn: TAU * U(t.id, 5), size: fat * (W.s ?? 1) * Math.exp(0.28 * (Math.sqrt(-2 * Math.log(1 - U(t.id, 2))) * Math.cos(TAU * U(t.id, 3)))) * (0.62 + 0.38 * smooth(0.05, 0.5, k)), form: t.id & 3, own: U(t.id, 4) };
     }
   }
+  *borne(x0: number, y0: number, x1: number, y1: number, fine: boolean): Iterable<Borne> {
+    const [a, b] = this.o.eye;
+    if (!fine) yield* onTrees(this.trees(x0, y0, x1, y1));
+    else if (this.o.pegs) for (const s of breathing(this.land, x0 + a, y0 + b, x1 + a, y1 + b)) yield { ...s, at: [s.at[0] - a, s.at[1] - b, s.at[2]] };
+  }
   *litter(x0: number, y0: number, x1: number, y1: number): Iterable<Sprout & { tree: string }> { const [a, b] = this.o.eye; for (const s of litter(this.land, this.stems, this.sheds.length ? this.o.litter ?? 1 : 0, x0 + a, y0 + b, x1 + a, y1 + b)) { s.x -= a; s.y -= b; yield s; } }
   *logs(x0: number, y0: number, x1: number, y1: number): Iterable<Log> {
     const [a, b] = this.o.eye;
-    for (const s of this.stems.fallen(x0 + a, y0 + b, x1 + a, y1 + b)) if (Math.hypot(s.x - a, s.y - b) > 0.5 * s.L + 0.5) yield { x: s.x - a, y: s.y - b, z: s.z, turn: s.turn, species: s.S.name, log: { r: Math.round(1000 * s.r) / 1000, L: Math.round(100 * s.L) / 100, ground: [-0.5, -0.25, 0, 0.25, 0.5].map(t => Math.round(1000 * (this.land.high(s.x + Math.cos(s.turn) * s.L * t, s.y + Math.sin(s.turn) * s.L * t, 0.5) - s.z)) / 1000), id: s.id % 9973 } };
+    for (const s of this.stems.fallen(x0 + a, y0 + b, x1 + a, y1 + b)) if (Math.hypot(s.x - a, s.y - b) > 0.5 * s.L + 0.5) yield { x: s.x - a, y: s.y - b, z: s.z, turn: s.turn, species: s.S.name, log: { r: Math.round(1000 * s.r) / 1000, L: Math.round(100 * s.L) / 100, ground: [-0.5, -0.25, 0, 0.25, 0.5].map(t => Math.round(1000 * (this.land.high(s.x + Math.cos(s.turn) * s.L * t, s.y + Math.sin(s.turn) * s.L * t, 0.5) - s.z)) / 1000), id: s.id } };
   }
 }

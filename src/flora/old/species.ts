@@ -1,6 +1,7 @@
+// The old maker's own text (cloud/living-places adea8756b, photoreal/tools/objects/living-ground/species.ts): only where it imports from is changed. Do not edit; ask it from outside.
 // The trees. Sizes, crown shapes and leaves are PRIOR (common field-guide figures from memory); rules for form are in grow.ts.
-import type { TreeSpecies as Species } from './types';
-import { sat, smooth, type V3 } from '../kit';
+import type { Species } from './grow';
+import { sat, smooth, type V3 } from './kit';
 const S = (s: Species): Species => s, g = (v: number, k = 1): V3 => [v * 1.05 * k, v * k, v * 0.93 * k];
 const dome = (t: number) => Math.sqrt(sat(1 - ((t - 0.38) / 0.64) ** 2)) * smooth(-0.12, 0.10, t), egg = (t: number) => Math.sin(Math.PI * sat(t * 0.86 + 0.14)) ** 0.8, spire = (t: number) => (1 - sat(t)) ** 0.85 * (0.72 + 0.28 * smooth(0, 0.18, t)) + 0.015;
 export const SPECIES: Record<string, Species> = {

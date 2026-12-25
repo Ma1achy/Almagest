@@ -4,10 +4,8 @@ import { GOLD, Mesh, Rand, type V3, dot, mad, noise, sat, unit } from '../../flo
 import { type Shoot, drawShoot, shoot } from '../../flora/leaf';
 import { type Put, bunches, corners, triangles } from '../../flora/pack';
 import type { Skin } from '../../flora/bark';
-import { SPECIES } from '../../flora/species';
 import { TREES } from '../../flora/trees/all';
 import { skinOf } from '../../flora/trees/bark';
-import { bearing } from '../../flora/trees/tips';
 import type { Made } from '../../engine/kind';
 
 /** How the tree stood: share of its age, and 0 in the open to 1 in a closed wood. */
@@ -18,10 +16,10 @@ export const nameOf = (k: FormKey): string => JSON.stringify([k.species, k.stand
 /** Shoots in a bunch at the fine levels. */
 export const EACH = 64;
 const WOOD = 0, LEAF = 1, TIP = 2, VARIANTS = 4;
-/** The oak has bark of its own (flora/bark.ts); all others bring the bark of their kind. */
-export const speciesOf = (id: string): Species => { const own = (SPECIES as Record<string, Species>)[id], S = TREES[id]; if (own) return own; if (!S) throw new Error(`No tree '${id}'`); return { ...S, bark: { deep: S.bark.depth / 0.028, moss: S.bark.moss ?? 0 } }; };
-const barkOf = (id: string, seed: number) => id in SPECIES ? undefined : skinOf(TREES[id]!.bark, seed);
-const tipOf = (S: Species) => (S.shoot as { extra?: { size: number } }).extra;
+export const speciesOf = (id: string): Species => { const S = TREES[id]; if (!S) throw new Error(`No tree '${id}'`); return S; };
+/** The oak has bark of its own (flora/bark.ts); all others the bark of their kind. */
+const barkOf = (id: string, seed: number) => id === 'oak' ? undefined : skinOf(TREES[id]!.bark, seed);
+const tipOf = (S: Species) => S.shoot.extra;
 
 export interface Bunch { at: V3; reachM: number }
 export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunch[]; /** Radius round the foot that holds all of it, m. */ reachM: number; shoots: Shoot[]; /** For each of `puts`: how open it lies, and the clearest way out. */ sky: { open: number; out: V3 }[] }
@@ -82,7 +80,7 @@ function gather(S: Species, K: Skel): Pick<Form, 'puts' | 'bunches' | 'reachM'> 
 const DRAWN = [3, 2, 1, 0] as const;
 export function leaves(k: FormKey, level: number): Made {
   const f = formOf(k), forms = f.shoots.map(s => {
-    const mat = { leaf: LEAF, wood: WOOD, extra: TIP }, mesh = tipOf(f.S) ? bearing(s, mat, DRAWN[level - 4]!, k.bare) : drawShoot(s, mat, DRAWN[level - 4]!, k.bare), wooden = new Uint8Array(mesh.nv);
+    const mat = { leaf: LEAF, wood: WOOD, extra: TIP }, mesh = drawShoot(s, mat, DRAWN[level - 4]!, k.bare), wooden = new Uint8Array(mesh.nv);
     for (let i = 0; i < mesh.nt; i++) if (mesh.m[i] !== LEAF) for (let q = 0; q < 3; q++) wooden[mesh.f.a[3 * i + q]!] = mesh.m[i] === WOOD ? 1 : 2;
     return { mesh, four: (i: number) => [[0, 1, 0.25][wooden[i]!]!, sat(mesh.c.a[3 * i + 1]! / 2), sat(0.5 + 0.5 * mesh.t.a[3 * i]!), sat(mesh.t.a[3 * i + 1]!)] as const };
   });
@@ -116,8 +114,19 @@ const FAR = [600, 2400, 9500] as const;
 const SEEN = [2, 2.4, 2.8] as const;
 /** The crown from afar: of all its leaves those that can be seen from somewhere, gathered into larger ones that have the same area together, lie the same way and get the same share of the sky. */
 export function crown(k: FormKey, level: number): Made {
-  const f = formOf(k), area = leafArea(f.S) * (1 - (k.bare ?? 0)), { sky } = f, weight = f.puts.map((p, i) => p ? area * p.size ** 2 * Math.min(1, SEEN[level - 1]! * sky[i]!.open) : 0), all = weight.reduce((a, b) => a + b, 0);
-  const n = FAR[level - 1]!, side = Math.sqrt(all / n), spread = 0.5 * f.S.shoot.len, R = new Rand(71 + k.stand), puts: Put[] = [];
+  const { puts } = gathered(k, FAR[level - 1]!, SEEN[level - 1]!), n = puts.length;
+  // Four blades of area 1, no two alike: a leaf's outline in four corners.
+  const forms = [0, 1, 2, 3].map(v => {
+    const M = new Mesh(), w = 0.62 + 0.12 * v, h = 1 / w, ids = ([[0, 0, -h * 0.5], [0.12, w, -h * (0.12 - 0.08 * v)], [0, 0, h * 0.5], [0.12, -w, -h * (0.02 + 0.06 * v)]] as V3[]).map(p => M.vert(p, [1, 0, 0], 0, 0.5));
+    M.tri(ids[0]!, ids[1]!, ids[2]!, LEAF); M.tri(ids[0]!, ids[2]!, ids[3]!, LEAF);
+    return { mesh: M, four: () => [0, 0.5, 0.5, 0.5] as const };
+  });
+  return bunches(forms, puts, n);
+}
+/** The leaves of a crown gathered into `n` blades. `all`: their area together, m2. */
+export function gathered(k: FormKey, n: number, seen: number): { puts: Put[]; all: number } {
+  const f = formOf(k), area = leafArea(f.S) * (1 - (k.bare ?? 0)), { sky } = f, weight = f.puts.map((p, i) => p ? area * p.size ** 2 * Math.min(1, seen * sky[i]!.open) : 0), all = weight.reduce((a, b) => a + b, 0);
+  const side = Math.sqrt(all / n), spread = 0.5 * f.S.shoot.len, R = new Rand(71 + k.stand), puts: Put[] = [];
   // Evenly along the bunches, which lie by place: every part of the crown gets its share.
   if (!(all > 0)) for (let i = 0; i < n; i++) puts.push({ at: [0, 0, 1], along: [0, 0, 1], up: [1, 0, 0], size: 0, tone: 0.5, lit: 0.5, variant: 0 });   // dead: no leaves
   else for (let i = 0, j = 0, sum = weight[0]!; i < n; i++) {
@@ -126,13 +135,7 @@ export function crown(k: FormKey, level: number): Made {
     const p = f.puts[j]!, { open, out } = sky[j]!, x = unit(mad(out, R.dir(), 0.9)), way = R.dir(), z = unit(mad(way, x, -dot(way, x)));
     puts.push({ at: mad(p.at, R.dir(), spread), along: z, up: x, size: side, tone: sat(0.5 + 0.35 * (R.u() - 0.5) + 0.5 * (p.tone - 0.5)), lit: litBy(open), variant: i % 4 });
   }
-  // Four blades of area 1, no two alike: a leaf's outline in four corners.
-  const forms = [0, 1, 2, 3].map(v => {
-    const M = new Mesh(), w = 0.62 + 0.12 * v, h = 1 / w, ids = ([[0, 0, -h * 0.5], [0.12, w, -h * (0.12 - 0.08 * v)], [0, 0, h * 0.5], [0.12, -w, -h * (0.02 + 0.06 * v)]] as V3[]).map(p => M.vert(p, [1, 0, 0], 0, 0.5));
-    M.tri(ids[0]!, ids[1]!, ids[2]!, LEAF); M.tri(ids[0]!, ids[2]!, ids[3]!, LEAF);
-    return { mesh: M, four: () => [0, 0.5, 0.5, 0.5] as const };
-  });
-  return bunches(forms, puts, n);
+  return { puts, all };
 }
 /** Wood at a level, 1 to 7: `wood` in grow.ts, the thinnest drawn, and the size of a face on the trunk; all m. */
 const WOODS = [{ level: 3, cut: 0.05, fine: 0 }, { level: 3, cut: 0.05, fine: 0 }, { level: 2, cut: 0.02, fine: 0 }, { level: 2, cut: 0.012, fine: 0 }, { level: 1, cut: 0.006, fine: 0.08 }, { level: 1, cut: 0.0035, fine: 0.03 }, { level: 1, cut: 0.0025, fine: 0.011 }] as const;

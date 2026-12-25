@@ -1,7 +1,7 @@
 /** living-places/cause.ts (cloud/living-places), as it was. */
 // What a place is, as a few causes; and what stands there because of them. No biome is named here: a place says its climate, soil, light and past, and the numbers of a wood follow.
 import { sat, smooth, mix } from '../../kit';
-import type { TreeSpecies as Species } from '../../trees/types';
+import type { Species } from '../../old/grow';
 
 export interface Cause {
   /** Year's mean, C; warmest month less coldest, C. */ T: number; swing: number;

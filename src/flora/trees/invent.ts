@@ -1,9 +1,9 @@
 // A species from its world. Climate and star go in, the same record as every known tree comes out. For places on Earth it fills a wood with kinds nobody named; for other worlds the same rules carry on past what has been measured, and everything they make is INVENTED.
 // living-ground/invent.ts (cloud/alien-lands acf744467), its numbers untouched.
-import type { TreeSpecies as Species } from './types';
-import { SPECIES, dome, egg, spire } from './species';
+import type { Species } from '../old/grow';
+import { SPECIES, dome, egg, spire } from '../old/species';
 import { Rand, type V3, clamp, mix, sat, smooth } from '../kit';
-import { from } from './more';
+import { from } from '../old/flora';
 export interface World { /** Year's mean, C, and swing between summer and winter, C. */ T: number; swing?: number; /** 0 dry .. 1 wet. */ wet: number; /** Steady wind, 0..1; fires; hungry animals. */ wind?: number; fire?: number; browse?: number; /** Gravity and air density over Earth's; star's temperature, K. */ g?: number; air?: number; star?: number; /** Sun's height at noon, rad: low sun favours spires, high sun umbrellas. */ sun?: number }
 /** Traits before shape. Exported for tests and for the interface. */
 export function traits(w: World, R: Rand): { size: number; toothed: boolean; evergreen: boolean; needle: boolean; H: number; crown: 'spire' | 'dome' | 'umbrella'; planks: number; spiny: boolean; bark: number; lai: number; thick: number; drip: boolean } {

@@ -87,7 +87,7 @@ export class Points {
     this.words = new Uint32Array(far.length * POINT.words);
     far.forEach(({ of, seen, form, share }, i) => {
       const at = i * POINT.words, zero = [0, 0, 0];
-      HEAD.write({ ...head(seen), row: 0, made: 0, level: 0, item: of.entry.item.n, sort: 0, there: 1, mesh: 0, pieces: 0, joints: 0 }, this.words, at, material);
+      HEAD.write({ ...head(seen), row: 0, made: 0, level: 0, item: of.entry.item.n, sort: 0, there: 1, mesh: 0, pieces: 0, joints: 0, pixel: 0 }, this.words, at, material);
       POINT.write({ half_m: form.halfM, filled: form.filled ?? 1, mat: form.material, lamp: form.lamp ?? [0, 0], reach: of.entry.reachM + Math.hypot(...form.at ?? zero), share: share * there(of), own: own(of), bare: zero, hazed: zero, omega: 0 }, this.words, at, material);
     });
   }

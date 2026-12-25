@@ -17,14 +17,14 @@ function worked(k: AnyKind, job: string, data: unknown): Made {
   return made;
 }
 
-export function posed(k: AnyKind, item: Item<any, any>, level: number, mostPieces = 6, mostCorners = 1500, mesh = 0, t = 0n): Corner[][] {
+export function posed(k: AnyKind, item: Item<any, any>, level: number, mostPieces = 6, mostCorners = 1500, mesh = 0, t = 0n, from: V3 = [0, 0, 0]): Corner[][] {
   const { row, piece } = layoutsOf(k), L = mesh ? k.levels[level]!.more![mesh - 1]! : k.levels[level]!, job = L.needs?.job, made = job ? worked(k, job, item.data) : null, material = () => 0;
   const pieces = (item.pieces ?? [undefined]).slice(0, mostPieces), at = { row: HEAD.words, pieces: HEAD.words + row.words, made: 0 }, stride = piece.words;
   at.made = at.pieces + pieces.length * stride;
   const joints = k.joints?.count(item.data) ?? 0, jointsAt = joints ? at.made + (made?.words.length ?? 0) : 0;
   const pool = new Uint32Array(at.made + (made?.words.length ?? 0) + 8 * joints + 1);
   if (joints) k.joints!.at(item.data, t, new Float32Array(pool.buffer, 4 * jointsAt, 8 * joints));
-  HEAD.write({ at: [0, 0, 0], row: at.row, x: [1, 0, 0], made: at.made, y: [0, 1, 0], level, z: [0, 0, 1], item: 1, up: [0, 0, 1], body: 0, shown: 1, sun: [0, 0, 1], wind: [0, 0, 0], kelvin: 288, rise_km: 0, sort: 0, pieces: at.pieces, joints: jointsAt, there: 1, mesh }, pool, 0, material);
+  HEAD.write({ at: from, row: at.row, x: [1, 0, 0], made: at.made, y: [0, 1, 0], level, z: [0, 0, 1], item: 1, up: [0, 0, 1], body: 0, shown: 1, pixel: 1 / 1600, sun: [0, 0, 1], wind: [0, 0, 0], kelvin: 288, rise_km: 0, sort: 0, pieces: at.pieces, joints: jointsAt, there: 1, mesh }, pool, 0, material);
   row.write(rowValues(k, item.data, t, { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z: 0 }), pool, at.row, material);
   pieces.forEach((p, i) => { if (p !== undefined) piece.write(k.piece!.values(p), pool, at.pieces + i * stride, material); });
   if (made) pool.set(made.words, at.made);

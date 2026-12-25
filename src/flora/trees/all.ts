@@ -1,9 +1,10 @@
 /** Every tree and bush by name, and the colours of what their shoots bear (living-ground/species.ts, flora.ts, tree.ts). */
 import type { V3 } from '../kit';
 import { HOLM_TREES } from './invent';
-import './more';
-import { BUSHES, SPECIES } from './species';
-import type { TreeSpecies } from './types';
+import '../old/flora';
+import { BUSHES, SPECIES } from '../old/species';
+import type { Species as TreeSpecies } from '../old/grow';
+export type { TreeSpecies };
 
 export const TREES: Readonly<Record<string, TreeSpecies>> = { ...SPECIES, ...BUSHES, ...HOLM_TREES };
 /** Trees of invented worlds: in no wood of a known climate. */
