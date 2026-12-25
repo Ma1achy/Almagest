@@ -8,6 +8,7 @@ import { FAMILIES } from './families/index';
 import { KINDS, made } from './kinds';
 import { mr, mh } from './laws';
 import { matterSkin } from './light';
+import { SUBSTANCES } from './substances';
 import { MatterTable } from './table';
 import { NONE, NO_ANSWERS, materialRow, type MaterialRow } from './types';
 
@@ -55,7 +56,9 @@ export function groundRows(soils: readonly string[], w: GroundPlace): (MaterialR
 /** The whole of the shader's buffer but for its first 12 numbers, which change with the eye. */
 export function groundWords(soils: readonly string[], w: GroundPlace, bands: Bands): Uint32Array<ArrayBuffer> {
   if (soils.length > 8) throw new RangeError('The pages of the ground name eight soils at most');
-  const rows = groundRows(soils, w), all = [...rows.slice(0, soils.length), ...Array<null>(8 - soils.length).fill(null), rows[soils.length]!, rows[soils.length + 1]!], table = new MatterTable(), out = new Uint32Array(HEAD_NUMBERS + 4 * GROUND_WORDS), f = new Float32Array(out.buffer);
+  const rows = groundRows(soils, w), all = [...rows.slice(0, soils.length), ...Array<null>(8 - soils.length).fill(null), rows[soils.length]!, rows[soils.length + 1]!], out = new Uint32Array(HEAD_NUMBERS + 4 * GROUND_WORDS), f = new Float32Array(out.buffer);
+  // The list of substances as far as the ground's own go: those of plants and buildings behind them would not fit.
+  const last = Math.max(...all.flatMap(r => r ? [...r.sub, r.film].filter(s => s !== NONE) : [])), table = new MatterTable(SUBSTANCES.slice(0, last + 1));
   // A row stands at the number of its soil, so each has a row of its own, alike or not.
   all.forEach((r, i) => { const at = table.add(r ?? materialRow({ seed: 0x7fffff00 + i })); if (at !== i) throw new Error(`Two soils have one material: ${i} and ${at}`); });
   all.forEach((r, i) => {

@@ -96,8 +96,8 @@ it('makes the gas of a galaxy that comes only, and takes the rest from the scene
   // Copies, as the worker sends them, in another order.
   const next = (await build([structuredClone(b), structuredClone(a)]))!;
   expect(next.stays).toEqual([1, 0]); expect(next.gas.layers[0]).toBe(layer[1]); expect(next.gas.layers[1]).toBe(layer[0]); expect(store.gas!.layers).toBe(layer);
-  // Another medium, or one galaxy alone: other bricks. And nothing is kept where the card is in doubt.
+  // Another medium: other bricks. A galaxy is the same alone and among others. And nothing is kept where the card is in doubt.
   expect((await build([a, b], { alfvenMach: 9 }))!.stays).toEqual([undefined, undefined]);
-  expect((await build([a]))!.stays).toEqual([undefined]);
+  expect((await build([b]))!.stays).toEqual([1]);
   expect((await build([a, b], {}, null))!.stays).toEqual([undefined, undefined]);
 }, 110000);
