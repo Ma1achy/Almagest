@@ -159,6 +159,9 @@ fn look_stretch(mean: f32) -> f32 {
   return exp(.5*(lo+hi));
 }
 
+// Neither infinite nor no number at all: by its bits, for fast maths may take a comparison as true.
+fn sound(x: f32) -> bool { return ((bitcast<u32>(x)>>23u)&255u) != 255u; }
+
 @compute @workgroup_size(64)
 fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   if (tid < AUTO_EXPOSURE_HIST_BINS) {
@@ -177,10 +180,12 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   aim_starlit = auto_exp_state[145];
   // Every block of a metered picture is in some bin. Without any, the picture is the last one again.
   var blocks = 0u;
-  for (var i=0u; i<128u; i++) { blocks += sh_counts[i]; }
-  if (blocks > 0u) {
+  var lit = 0u;
+  for (var i=0u; i<128u; i++) { blocks += sh_counts[i]; if (i%64u > 0u) { lit += sh_counts[i]; } }
+  // A picture with no light in it says nothing about light: the last reading stays, once there is one.
+  if (blocks > 0u && (lit > 0u || !(auto_exp_state[14] > 0.))) {
     read_light();
-    for (var i=0u; i<8u; i++) { auto_exp_state[8u+i] = aim[i]; }
+    for (var i=0u; i<8u; i++) { if (!sound(aim[i])) { aim[i] = auto_exp_state[8u+i]; } auto_exp_state[8u+i] = aim[i]; }
     auto_exp_state[145] = aim_starlit;
     for (var i=0u; i<128u; i++) { auto_exp_state[16u+i] = f32(sh_counts[i]); }
   }
@@ -227,6 +232,9 @@ fn paced(family: u32, from_: f32, to: f32, share: f32) -> f32 {
 
 // A share of the way, by ratios, from the light in use to the light just read. All of an exposure moves together.
 fn follow_light(share: f32) {
+  // What is no number is not followed from: the light just read takes its place at once.
+  for (var i=0u; i<8u; i++) { if (!sound(auto_exp_state[i])) { auto_exp_state[i] = aim[i]; } }
+  if (!sound(auto_exp_state[144])) { auto_exp_state[144] = aim_starlit; }
   // The white goes over with the levels, and arrives.
   let white_from = auto_exp_state[144];
   let white_to = mix(white_from,aim_starlit,share);

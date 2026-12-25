@@ -191,12 +191,14 @@ export class Engine {
     return s.spheres.reduce((a, b) => len(add(p, a.position, -1)) / a.radiusM < len(add(p, b.position, -1)) / b.radiusM ? a : b);
   }
   private solid(id: string) { return this.frames.solid?.find(s => s.frame.id.endsWith('/' + id)); }
-  /** Height over a ball's ground, and the place below, in degrees. */
+  /** What one stands on at a place, m over the sphere, `u` on the ground's axes: the ground, or the sea that lies over it. */
+  private stands(s: Sphere, u: V3): number { const h = this.solid(s.id)?.height?.(u) ?? 0; return s.planet && wet(s.planet) ? Math.max(h, 0) : h; }
+  /** Height over a ball's ground or its sea, for an eye under the sea over its floor, and the place below, in degrees. */
   over(s: Sphere): { height: number; lat: number; lon: number } {
     const solid = this.solid(s.id);
     if (!solid) return { height: len(add(this.here(this.system!.frame).offset as V3, s.position, -1)) - s.radiusM, lat: 0, lon: 0 };
     const o = this.here(solid.ground).offset as V3, d = len(o), u = unit(o), h = d - solid.radius;
-    return { height: solid.height && h < .05 * solid.radius ? h - solid.height(u) : h, lat: Math.asin(u[2]) * 180 / Math.PI, lon: Math.atan2(u[1], u[0]) * 180 / Math.PI };
+    return { height: solid.height && h < .05 * solid.radius ? h - (h < 0 ? solid.height(u) : this.stands(s, u)) : h, lat: Math.asin(u[2]) * 180 / Math.PI, lon: Math.atan2(u[1], u[0]) * 180 / Math.PI };
   }
   private near(): { s: Sphere; height: number; up: V3 } | null {
     const s = this.nearest();
@@ -488,7 +490,7 @@ export class Engine {
     const flip = outward(this.record!), x = during(w, u), pose = { at: flip(x.at), rows: facing(flip(x.look), flip(x.up)) };
     if (w.journey.to.how !== 'ground') return pose;
     // Never under the ground, whose heights come in on the way down.
-    const id = w.journey.to.world, s = this.sphere(id)!, solid = this.solid(id), out = add(pose.at, s.position, -1), up = unit(out), high = s.radiusM + (solid?.height?.(unit(convertVector(up, this.stage, solid.ground) as V3)) ?? 0) + EYES;
+    const id = w.journey.to.world, s = this.sphere(id)!, solid = this.solid(id), out = add(pose.at, s.position, -1), up = unit(out), high = s.radiusM + (solid ? this.stands(s, unit(convertVector(up, this.stage, solid.ground) as V3)) : 0) + EYES;
     return len(out) < high ? { ...pose, at: add(s.position, up, high) } : pose;
   }
   /** Takes a way: the clock goes on to when it leaves, one flies to its beginning, and it runs. */
@@ -514,8 +516,8 @@ export class Engine {
   comeDown(): boolean {
     if (!this.travels) return false;
     const b = this.berth(), s = this.record; if (!b || !s || this.trip || this.walking) return false;
-    const solid = this.solid(b.id), c = this.sphere(b.id)!.position, flip = outward(s), axes = [flip([1, 0, 0]), flip([0, 1, 0]), flip([0, 0, 1])], r = add(this.here().offset as V3, c, -1); if (!solid) return false;
-    const w = down(s, this.session.clock.now, b.id, axes.map(a => dot(a, r)) as V3, (lat, lon) => solid.height?.([Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)]) ?? 0, EYES);
+    const solid = this.solid(b.id), ball = this.sphere(b.id)!, c = ball.position, flip = outward(s), axes = [flip([1, 0, 0]), flip([0, 1, 0]), flip([0, 0, 1])], r = add(this.here().offset as V3, c, -1); if (!solid) return false;
+    const w = down(s, this.session.clock.now, b.id, axes.map(a => dot(a, r)) as V3, (lat, lon) => this.stands(ball, [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)]), EYES);
     if (!w) return false;
     this.ride(w, () => { const n = this.near(); if (n && n.height < 10) { this.walking = true; } else this.land(w.lat * 180 / Math.PI, w.lon * 180 / Math.PI); }); return true;
   }
@@ -645,7 +647,7 @@ export class Engine {
     if (lat !== undefined && lon !== undefined) { const a = lat * Math.PI / 180, o = lon * Math.PI / 180; up = unit(convertVector([Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)], solid.ground, f) as V3); }
     else if (near) up = near.up;
     else { const side = unit(cross([0, 0, 1], sun)); up = unit(add(add([0, 0, 0], sun, Math.sin(.4)), side, Math.cos(.4))); }
-    const inGround = unit(convertVector(up, f, solid.ground) as V3), stands = solid.height?.(inGround) ?? 0;
+    const inGround = unit(convertVector(up, f, solid.ground) as V3), stands = this.stands(s, inGround);
     // Not into the sun, but past it: long shadows.
     const flat = add(sun, up, -dot(sun, up)), ahead = len(flat) > .05 ? turned(unit(flat), up, 1.1) : unit(cross(up, [0, 0, 1]));
     this.fly({ at: add(s.position, up, s.radiusM + stands + height), rows: facing(add(ahead, up, -.06), up) }, { centre: s.position, radius: s.radiusM + stands }, 'Ground', () => { this.walking = height < 10; }, height);
@@ -751,7 +753,7 @@ export class Engine {
     this.stride = len(go) > 1e-6 ? pace : 0;
     if (!this.stride && Math.abs(n.height - EYES) < .002) return;
     const step = this.stride ? add(this.here().offset as V3, unit(go), pace * dt) : this.here().offset as V3, up = unit(add(step, n.s.position, -1));
-    const h = solid.height?.(unit(convertVector(up, this.stage, solid.ground) as V3)) ?? 0;
+    const h = this.stands(n.s, unit(convertVector(up, this.stage, solid.ground) as V3));
     this.put({ at: add(n.s.position, up, n.s.radiusM + h + EYES), rows: this.upright(r, up, 1) });
   }
   /** One frame of moving. `keys`: what is held, -1 to 1. */
