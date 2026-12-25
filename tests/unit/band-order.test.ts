@@ -45,7 +45,7 @@ async function show(order: Name[], built = 0) {
     const gas = { params: dev.createBuffer({ size: params.byteLength, usage: 0 }), maps: flat, layers: [{ params, clouds: new Float32Array(16) }] } as unknown as VtGasMaps;
     const light = (await own.starlight.fill([{ ctx: g.structureCtx, place: VT_IDENTITY }], undefined, gas, budget, [], () => false))!;
     const frame = sceneFrame(4.6);
-    own.scene = { key: 'galaxy', light, bg: vt, frame, frames: [placedFrame(frame, VT_IDENTITY, 'scene/0')], tree: { roots: [0] }, content: [{}], gasMass: [1], kpcPerUnit: 4.6,
+    own.scene = { key: 'galaxy', light, bg: vt, frame, frames: [placedFrame(frame, VT_IDENTITY, 'scene/0')], tree: { roots: [0] }, content: [{}], ctxs: [g.structureCtx], gasMass: [1], kpcPerUnit: 4.6,
       // No star-forming regions of its own: their maps and light are not tested here.
       hii: { light: [], regions: [], prims: [], rows: new Float32Array(0), firstRow: 0, leaked: [] },
       bandsKey: '', tableKey: '' };
