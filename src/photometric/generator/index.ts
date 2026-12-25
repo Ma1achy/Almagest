@@ -6,6 +6,18 @@ export type Generator = 'accepted' | 'measured';
 export const isAccepted = (p: { generator?: Generator }) => p.generator !== 'measured';
 
 /**
+ * How the stars under 100 Myr lie in a galaxy of the accepted look (parameter starGroups). 'placed': group by group, each at its place
+ * (physics/young-stars.ts), with the light that the gas forms now and a bar that fades into the disc. 'pattern': as the accepted pictures had it, a
+ * sharper noise over the whole disc with a few hundredths of that light, and the 64 largest clouds as bodies of their own. Left out it is 'placed', but 'pattern' in a merger's two galaxies
+ * and in the Milky Way, whose accepted pictures were made so. A galaxy keeps one of them wherever the eye stands.
+ */
+export type StarGroups = 'placed' | 'pattern';
+type Grouped = { generator?: Generator; starGroups?: StarGroups; mergerActive?: boolean; tidalProgenitor?: boolean; localBubble?: number };
+export const groupsPlaced = (p: Grouped) => !isAccepted(p) || (p.starGroups ? p.starGroups === 'placed' : !(p.mergerActive || p.tidalProgenitor || (p.localBubble ?? 0) > 0));
+/** Mark of an accepted galaxy in its pattern (stellar-volume.ts, DustClip disc.y), its arms' strength on top: 1 stars as noise, 8 groups placed, 16 groups placed and still the slender bar, the Milky Way's. */
+export const acceptedMark = (p: Grouped) => !groupsPlaced(p) ? 1 : (p.localBubble ?? 0) > 0 ? 16 : 8;
+
+/**
  * Share of the starlight scattered by dust that is shown (parameter scatteredLight). The accepted pictures scattered light once, from
  * eight dimmed groups of stars. All of it, as computed since with repeated scattering (volume/starlight.ts), fills the dark threads to
  * half their depth, so the accepted look shows .15: chosen by eye and by the threads' contrast face-on (at 8 pixels .102 then, .108

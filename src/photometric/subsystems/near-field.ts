@@ -215,7 +215,7 @@ export class NearField {
       ridge = Math.max(ridge, Math.max(0, 1 - 2 * Math.abs(w - Math.floor(w) - .5)) ** power * smoothstep01(a, a + 1, n));
     }
     const m = Math.max(n, 1), mean = m * (1 - (1 - 1 / m) ** (power + 1)) / (power + 1), start = .12 + (t[2]! - .12) * t[12]!;
-    const on = Math.min(1, n) * (t[9]! - 1) * smoothstep01(.7 * start, start + .22, r) * .9, e = Math.exp(-r / SCENE_RD), h = OLD_HEIGHT * Math.max(.01, t[11]!);
+    const on = Math.min(1, n) * (t[9]! - (t[9]! < 8 ? 1 : t[9]! < 16 ? 8 : 16)) * smoothstep01(.7 * start, start + .22, r) * .9, e = Math.exp(-r / SCENE_RD), h = OLD_HEIGHT * Math.max(.01, t[11]!);
     return light[0] * e / (2 * Math.PI * SCENE_RD * SCENE_RD) * (1 + on * (ridge / mean - 1)) * (inner * 4 * e + (1 - inner) * (1 - e) / .75) / (2 * h * Math.cosh(Math.min(30, z / h)) ** 2);
   }
 

@@ -1,5 +1,5 @@
 /** Makes a scene of the brick tree: gas maps, tables, prims, tree, pool and the stars' light on the dust. */
-import { cloudThreads, isAccepted } from '../generator';
+import { cloudThreads, groupsPlaced, isAccepted } from '../generator';
 import { VT_FILL_COMP_FLOATS, vtFillComp, vtFillData, vtFillRows, vtGasBlock, vtSolarLayer, vtSystemComps, vtSystemRows } from './fill-tables';
 import { VtGasMaps } from './gas';
 import { vtRootLevel } from './lattice';
@@ -183,7 +183,7 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
     lit.push(q);
     regions.push({ row: q.params![1]!, system, centre: q.centre, sigma: q.rows!.reduce((t, r) => t * Math.hypot(...r), 1) ** (-1 / 3) });
   } });
-  const budget = starlightBudget(inp.catalogue?.splats ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length, gals.map(g => mappedStars(g.ctx)), gals.map(g => isAccepted(g.ctx.params) ? g.place : null));
+  const budget = starlightBudget(inp.catalogue?.splats ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length, gals.map(g => mappedStars(g.ctx)), gals.map(g => isAccepted(g.ctx.params) ? { ...g.place, placed: groupsPlaced(g.ctx.params) } : null));
   const light = await starlight.fill(gals, inp.catalogue, gas, budget, regions, late, alone());
   if (!light) { gas.destroy(); return null; }
   // The march's region_glow reads the dust and the heating light from the prim.

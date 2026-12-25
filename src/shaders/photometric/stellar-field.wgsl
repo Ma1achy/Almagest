@@ -164,7 +164,7 @@ fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
 
 // Profile and numbers: physics/stellar-bar.ts.
 fn bar_density(p: vec3f, dz: f32) -> f32 {
-  if (accepted_look()) { return al_bar(p, dz); }
+  if (accepted_look() && !(al_placed() && clips[stellar_sys].disc.y < 16.)) { return al_bar(p, dz); }
   let bar = clips[stellar_sys].bar;
   let bulge = clips[stellar_sys].bulge;
   let major = max(.04,bar.z);
@@ -209,9 +209,11 @@ fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f, lay: vec4f, ow
 
 // ---------------------------------------------------------------- the accepted look
 // The disc's older stars and the bulge as the pictures accepted on 22 December had them (generator/index.ts): arms and patches of
-// the stars themselves, layers of sech^2. A galaxy made so has 1 + its arms' strength in disc.y, the
+// the stars themselves, layers of sech^2. A galaxy made so has its mark (1, 8 or 16) + its arms' strength in disc.y, the
 // others 0 (stellar-volume.ts stellarPattern).
 fn accepted_look() -> bool { return clips[stellar_sys].disc.y > 0.; }
+// Its groups of young stars stand at their places and not in the noise: the mark is 8 there, 16 with the slender bar (generator/index.ts acceptedMark).
+fn al_placed() -> bool { return clips[stellar_sys].disc.y >= 8.; }
 // GAMER eq. 11. Divide by the angular mean for equally spaced arms.
 fn al_arms(xy: vec2f) -> vec2f {
   let r = length(xy);
@@ -233,7 +235,7 @@ fn al_arms(xy: vec2f) -> vec2f {
   let m = max(n, 1.);
   let mean = m * (1.-pow(1.-1./m, aw+1.))/(aw+1.);
   let start = mix(.12, clips[stellar_sys].bar.z, clips[stellar_sys].shape.x);
-  let strength = min(1., n) * (clips[stellar_sys].disc.y - 1.) * smoothstep(.7*start, start+.22, r);
+  let strength = min(1., n) * (clips[stellar_sys].disc.y - select(1., select(8., 16., clips[stellar_sys].disc.y >= 16.), al_placed())) * smoothstep(.7*start, start+.22, r);
   return vec2f(mix(1., ridge/mean, strength * .90), twirl);
 }
 
@@ -303,6 +305,12 @@ fn al_disc(p: vec3f, dz: f32, surf: vec4f, lay: vec4f, own: vec4f) -> DiscLight 
   if (min(abs(z), abs(p.z - lay.x)) >= 8.*h+dz) { return DiscLight(old, 0., vec3f(0.)); }
   let inner = exp(-r/rd);
   let field = surf.x*sheet(z,.68*h,dz);
+  if (al_placed()) {
+    var groups = vec2f(0.);
+    if (surf.y > 0.) { groups.x = surf.y*sheet(p.z - own.x, own.y, dz); }
+    if (surf.z > 0.) { groups.y = surf.z*sheet(p.z - own.z, own.w, dz); }
+    return DiscLight(old, field*(1.-inner)/.75, vec3f(groups, 4.*field*inner));
+  }
   let young = surf.w*sheet(z,.25*h,dz);
   return DiscLight(old, field*(1.-inner)/.75, vec3f(young*(1.-inner)/.75, 4.*young*inner, 4.*field*inner));
 }

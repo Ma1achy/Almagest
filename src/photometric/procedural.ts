@@ -26,7 +26,7 @@ import { stellarLight, sfActivityOf } from './scene/populations';
 import { youngGroups } from './physics/young-stars';
 import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
-import { isAccepted } from './generator';
+import { groupsPlaced, isAccepted } from './generator';
 import * as accepted from './generator/accepted/catalogue';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
 import { VT_IDENTITY, vtPlace, type VtPlace } from './volume/placement';
@@ -595,7 +595,7 @@ export function generateGalaxySplats(
     };
     if (old) accepted.emitStarClustersSubsystem(compact, ctx, budget, capture);
     else emitStarClustersSubsystem(compact, ctx, budget, capture);
-    const young = old ? undefined : youngGroups(ctx);
+    const young = groupsPlaced(params) ? youngGroups(ctx) : undefined;
     ctx.young = young?.rows;
     ctx.youngStars = young?.stars;
     ctx.youngStand = young?.stand;

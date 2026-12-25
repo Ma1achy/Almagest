@@ -1,5 +1,6 @@
 /** The named clouds of the accepted look, as in f69cebb74: the galaxy's 64 largest molecular clouds one by one, and the measured complexes near the
  * Sun. Today's (physics/dust/named-clouds.ts) leave the 64 to the dust field, where they are its peaks. */
+import { groupsPlaced } from '../index';
 import { localParents } from '../../subsystems/local-ism';
 import { cloudCatalogue, random } from './clouds';
 import { radialPair } from './gas-field';
@@ -9,7 +10,8 @@ import { KAPPA_D } from '../../physics/gas/metallicity';
 import { verticalAt } from '../../physics/gas/vertical';
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
-/** GMCs placed per galaxy: the most massive ranks of the catalogue. */
+/** GMCs placed per galaxy: the most massive ranks of the catalogue. None where the groups are placed: seen whole, a galaxy had 64 brown spots.
+ * Their dust stays in the gas map, whose noise has clouds there. */
 export const GMC_COUNT = 64;
 
 function localComplexes(gas: AnalyticDiscGas, k: number): NamedCloud[] {
@@ -21,7 +23,7 @@ function localComplexes(gas: AnalyticDiscGas, k: number): NamedCloud[] {
 }
 
 /** The galaxy's named clouds (scene units). */
-export function namedClouds(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, count = GMC_COUNT): NamedCloud[] {
+export function namedClouds(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, count = groupsPlaced(ctx.params) ? 0 : GMC_COUNT): NamedCloud[] {
   const t = gas.tables, k = t.kpcPerUnit, seed = ctx.params.seed >>> 0;
   const out: NamedCloud[] = [];
   for (const [i, c] of cloudCatalogue(gas, count, seed).entries()) {

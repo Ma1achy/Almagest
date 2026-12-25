@@ -494,10 +494,14 @@ describe('gas-backed catalogue', () => {
     // pictures were accepted. Bulge, halo, bar and ring rows are word for word the ones before. New are the star clusters (born in dense
     // gas; their mapped light went to the regions), the compact regions, 440 of the 2200 disc rows (they hold the clusters' share again)
     // and the dust's glow, which follows them. All starlight together is the same to .1 %.
-    ['spiral', '5343369c488354798a4a0e61581b678bbfe8d1b43b4cca269e520f3a4ddbeca5', 'accepted'],
-    ['barred', '85e8853ac36c93eed81ab2fd4e77aa06a1683d5f149595237b85c66a635773a4', 'accepted'],
-  ] as const)('replays all packed fields of the %s gas disc', (name, digest, generator) => {
-    const { splats: records } = generateProceduralSplats({ ...PRESETS[name], generator });
+    ['spiral', '5343369c488354798a4a0e61581b678bbfe8d1b43b4cca269e520f3a4ddbeca5', 'accepted', 'pattern'],
+    ['barred', '85e8853ac36c93eed81ab2fd4e77aa06a1683d5f149595237b85c66a635773a4', 'accepted', 'pattern'],
+    // With its young groups at their places (generator/index.ts groupsPlaced), what a galaxy gets when nothing is asked: the clusters' and the
+    // regions' shares of light are those of the gas, and the disc's stars give way to them.
+    ['spiral', '7f5c7d3fb6c9090506076b20e9e05358929286cec5490a32bc575a87de3cb02b', 'accepted'],
+    ['barred', '12c47281f903acbecc4bcf39c6d9f236282c8d1bf88f3a88852b7a452854fbf4', 'accepted'],
+  ] as [keyof typeof PRESETS, string, 'measured' | 'accepted', 'pattern'?][])('replays all packed fields of the %s gas disc', (name, digest, generator, starGroups) => {
+    const { splats: records } = generateProceduralSplats({ ...PRESETS[name], generator, starGroups });
     const splats = legacyCatalogueBytes(records);
     expect(createHash('sha256').update(splats).digest('hex')).toBe(digest);
   });
