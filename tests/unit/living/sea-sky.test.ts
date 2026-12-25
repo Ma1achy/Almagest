@@ -68,6 +68,7 @@ describe('the systems of the scene list', () => {
     for (const s of SYSTEMS.slice(1)) if (!made.has(s.id)) expect(s.make().spheres.filter(x => x.planet)).toHaveLength(1);
     // The old made worlds stand there by their own makers, one view each.
     for (const s of SYSTEMS) if (made.has(s.id)) expect(s.make().spheres.filter(x => x.land?.made), s.id).toHaveLength(1);
+    expect(SYSTEMS.some(s => s.make().spheres.some(x => x.land?.made === 'first-earth'))).toBe(false); expect(systemOf('globe-full')?.spheres.some(x => x.land?.made === 'first-earth')).toBe(true);
     expect(livingScene('wet', { water: 0.2 }).spheres[1]!.planet!.water).toBe(0.2); expect(wet(WORLDS.giant)).toBe(false); expect(BodyPass).toBeDefined();
   });
 });
