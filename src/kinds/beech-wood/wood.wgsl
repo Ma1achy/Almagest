@@ -7,7 +7,15 @@ fn beech_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let row = beech_wood_read(it.row);
   if (it.level == 0u) {
     let c = sqrt(row.sent);
-    if (row.far == 0u) { return Vertex(vec3f(0.0), vec3f(0.0, 0.0, 1.0), c.rg, 0u, c.b, 0.0); }
+    // It stands for the whole: the first piece has it, the others nothing.
+    if (beech_wood_piece_read(piece).first > 0u) { return Vertex(vec3f(0.0), vec3f(0.0, 0.0, 1.0), c.rg, 0u, c.b, 0.0); }
+    if (row.far == 0u) {
+      let leaf = v / 3u;
+      let turn = 2.4 * f32(leaf);
+      let way = turn + 2.0943951 * f32(v % 3u);
+      let r = 0.7 * row.reach * sqrt((f32(leaf) + 0.5) / 8.0);
+      return Vertex(vec3f(r * cos(turn) + 0.14 * row.reach * cos(way), r * sin(turn) + 0.14 * row.reach * sin(way), row.middle + 0.02), vec3f(0.0, 0.0, 1.0), c.rg, 0u, c.b, 0.0);
+    }
     if (row.far == 1u) {
       // Four sides up to the top of what stands there.
       let side = v / 6u;

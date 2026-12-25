@@ -52,7 +52,7 @@ const OFF: Readonly<Record<What, readonly number[]>> = {
   twigs: [0.02, 0.01, 0.005, 0.003, 0.0015, 0.0008], fern: [0.15, 0.05, 0.02, 0.009, 0.0035, 0.001],
 };
 const off = (l: Lot, level: number): number => OFF[l.what][level]! * (l.what === 'stem' && level ? l.edgeM : l.what === 'fern' ? l.edgeM / 0.05 : 1);
-/** The far form: a round of four sides for wood that stands, eight faces for a crown; nothing for what lies on the ground. */
+/** The far form: a round of four sides for wood that stands, eight faces for a crown; eight flat leaves over what lies on the ground. */
 const FAR = 24, FORMS = { stem: 1, 'shared stem': 1, 'young stem': 1, sprays: 2, 'young sprays': 2 } as Partial<Record<What, number>>;
 interface Key { what: What; mesh: number }
 const keys = new Map<string, Key>(), keyOf = (l: Lot): Key => { const k = `${l.what},${l.mesh}`; let v = keys.get(k); if (!v) keys.set(k, v = { what: l.what, mesh: l.mesh }); return v; };
@@ -77,7 +77,7 @@ export const beechWood = kind({
     },
   },
   reachM: i => i.data.reachM + i.data.middleM,
-  levels: [0, 1, 2, 3, 4, 5].map(l => ({ error: (t: Lot) => ({ lengthM: off(t, l), light: 0.01 }), bytes: () => l ? 1e6 : 0, ...l ? { needs: { job: `made${l}` } } : { corners: FAR } })),
+  levels: [0, 1, 2, 3, 4, 5].map(l => ({ error: (t: Lot) => ({ lengthM: off(t, l), light: 0.01 }), bytes: () => l ? 1e6 : 0, ...l ? { needs: { job: `made${l}` } } : { corners: FAR, whole: true as const } })),
   row: { fixed: { size: 'f32', wide: 'f32', middle: 'f32', reach: 'f32', far: 'u32', sent: 'vec3f' } },
   fixed: (l: Lot) => ({ size: l.size, wide: l.wide, middle: l.middleM, reach: l.reachM, far: FORMS[l.what] ?? 0, sent: l.sent }),
   piece: { row: { fixed: { first: 'u32' } }, values: (b: Bunch) => ({ first: b.first }) },

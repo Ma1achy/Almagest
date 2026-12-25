@@ -100,8 +100,8 @@ export const tree = kind({
   reachM: item => item.data.reachM,
   mean: t => ({ halfM: [0.85 * t.size * t.crown[0], 0.85 * t.size * t.crown[0], 0.5 * t.size * (t.crown[2] - t.crown[1])], at: [0, 0, 0.5 * t.size * (t.crown[1] + t.crown[2])], material: matterOf(t.form.species, t.turned).leaf, filled: 0.8 }),
   levels: OFF.map((lengthM, l) => ({
-    // The far crown's blades are as wide as the tree allows: on a small one they are small.
-    error: (t: Tree) => ({ lengthM: l < 4 ? lengthM * Math.min(1, t.tallM / 20) : lengthM, light: 0.01 }), bytes: () => l ? 2e6 : 0, ...l < 4 && { whole: true as const },
+    // The far crown's blades are as wide as the tree allows: on a small one they are small, but never better than the nearest crown's own leaves.
+    error: (t: Tree) => ({ lengthM: l < 4 ? Math.max(lengthM * Math.min(1, t.tallM / 20), OFF[4]! * 1.2 ** (4 - l)) : lengthM, light: 0.01 }), bytes: () => l ? 2e6 : 0, ...l < 4 && { whole: true as const },
     ...l ? { needs: { job: `wood${l}` } } : { corners: 24 },
     more: [l < 4 ? { corners: 0 } : { needs: { job: `leaves${l}` } }, l === 0 ? { corners: 240 } : l < 4 ? { needs: { job: `crown${l}` } } : { corners: 0 }],
   })),

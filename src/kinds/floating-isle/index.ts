@@ -45,7 +45,10 @@ export function colourAt(i: Isle, B: Body, p: V3, up: number, cell: number): V3 
   return [0, 1, 2].map(c => mix(mix(mix(DARK[c]!, LIGHT[c]!, bed) * tone, EARTH[c]!, 0.7 * soil), TURF[c]! * t, green)) as V3;
 }
 export function mesh(b: Box, n: number): Made {
-  const M = skin(b, n), B = solid(b.isle), fr = frameOf(b.isle), words = new Uint32Array(M.nv * WORDS), f = new Float32Array(words.buffer), c = b.sideM / n, byte = (x: number) => Math.round(255 * Math.min(Math.max(x, 0), 1));
+  // A thin piece can slip between wide cells, and a box that rock only grazes between fine ones: then the nearest form that has any.
+  let M = skin(b, n), cells = n;
+  for (const q of [...FINE].sort((p, q) => Math.abs(Math.log(p / n)) - Math.abs(Math.log(q / n)))) if (!M.nt) M = skin(b, cells = q);
+  const B = solid(b.isle), fr = frameOf(b.isle), words = new Uint32Array(M.nv * WORDS), f = new Float32Array(words.buffer), c = b.sideM / cells, byte = (x: number) => Math.round(255 * Math.min(Math.max(x, 0), 1));
   const m = fr.m, on = (v: V3): V3 => [m[0]! * v[0] + m[1]! * v[1] + m[2]! * v[2], m[4]! * v[0] + m[5]! * v[1] + m[6]! * v[2], m[8]! * v[0] + m[9]! * v[1] + m[10]! * v[2]];
   for (let i = 0; i < M.nv; i++) {
     const p = M.at(i), q: V3 = [M.q.a[3 * i]!, M.q.a[3 * i + 1]!, M.q.a[3 * i + 2]!], at = fr.to(p), w = on(q), sent = colourAt(b.isle, B, p, w[2], c), o = i * WORDS;
@@ -79,8 +82,8 @@ export const floatingIsle = kind({
   reachM: i => i.data.reachM,
   mist: b => b.mists ?? [],
   levels: [
-    // Nothing until the first skin is made, a few thousandths of a second.
-    { error: (b: Box) => ({ lengthM: b.sideM, light: 0.2 }), corners: 3, bytes: () => 0 },
+    // A lump in the box, until the first skin is made and from very far.
+    { error: (b: Box) => ({ lengthM: b.sideM, light: 0.2 }), corners: 60, bytes: () => 0 },
     ...FINE.map((n, i) => ({ error: (b: Box) => ({ lengthM: 0.3 * b.sideM / n, light: 0.01 }), needs: { job: `skin${i}` }, bytes: () => 5 * n * n * (4 * WORDS + 24) })),
   ],
   row: { fixed: { side: 'f32' } },
