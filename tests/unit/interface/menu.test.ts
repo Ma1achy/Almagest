@@ -35,6 +35,17 @@ it('is reached by Esc once nothing else is open, and from the lists', () => {
   const { m, press } = outside(); press('row-go-on'); m.wake(); m.open('find'); m.esc(); expect(m.outside).toBe(false); m.esc(); expect([m.awake, m.outside]).toEqual([false, false]); m.esc(); expect(m.outside).toBe(true);
   m.esc(); m.wake(); m.open('places', { tab: 1 }); expect(m.rows()[0]!.id).toBe('main-menu'); m.press('set'); expect(m.outside).toBe(true);
 });
+it('resumes an unshelved visit with its own settings and moment', () => {
+  const last = outside();
+  last.m.menu!.goOn();
+  last.engine.setCommon({ imagined: .7, peoples: .2, metals: -.3 });
+  last.engine.setMoment(-123456789n);
+  last.m.universe!.stamp();
+  const next = outside(756, 473, last.kept);
+  expect(next.engine.common).toEqual(last.engine.common);
+  expect(next.session.clock.now).toBe(last.session.clock.now);
+  expect(next.history.steps).toBe(0);
+});
 it('begins where one was last, in that universe', async () => {
   const a = outside(); a.m.menu!.goOn(); const u = a.engine.shelf.add({ name: 'Long night', seed: 20713, start: 'spiral' }); a.engine.session.obs.universeSeed = 20713; a.engine.entered = u.id; a.engine.session.camera.paDeg += 11; a.m.universe!.stamp();
   const b = outside(756, 473, a.kept); expect(b.engine.universe).toBe(20713); expect(b.row('go-on')).toMatchObject({ name: 'Continue' }); expect(b.row('go-on').text).toMatch(/^Long night, /); expect(b.engine.session.camera.paDeg).toBeCloseTo(a.engine.session.camera.paDeg, 9);

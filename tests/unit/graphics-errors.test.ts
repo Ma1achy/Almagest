@@ -146,7 +146,7 @@ it('a setting changed right after the failure brings the pass back, before any f
   Small.throwing.add('look'); session.markDirty();
   for (let i = 0; i < 20 && !gpu.faults.passesOut.length; i++) await frame();
   expect(gpu.faults.passesOut).toEqual(['look']);
-  Small.throwing.clear(); session.setObs({ exposureScale: 3 });
+  Small.throwing.clear(); session.setObs({ displayGainMult: 3 });
   await frame(3);
   expect(gpu.faults.passesOut).toEqual([]);
   expect(last(device())).toContain('look');
@@ -181,11 +181,11 @@ it('an error outside every pass stops the drawing for that view only, without sp
 it('twenty errors in a row change neither the device, the tier nor what is stored', async () => {
   const { frame, gpu, session, device, devices } = await start();
   await frame(2);
-  for (let i = 0; i < 20; i++) { (i % 2 ? Small.throwing : Small.broken).add(['cull', 'march', 'look'][i % 3]!); session.setObs({ exposureScale: 1 + i / 100 }); device().error('validation', `stray ${i}`); await frame(3); }
+  for (let i = 0; i < 20; i++) { (i % 2 ? Small.throwing : Small.broken).add(['cull', 'march', 'look'][i % 3]!); session.setObs({ displayGainMult: 1 + i / 100 }); device().error('validation', `stray ${i}`); await frame(3); }
   expect([devices.length, device().destroyed, Small.made]).toEqual([1, 0, 1]);
   expect(gpu.telemetry).toMatchObject({ gpuTier: 0, recoveryCount: 0 });
   expect(gpu.phase).toBe('ready'); expect(gpu.safeArea).toBeNull();
-  Small.broken.clear(); Small.throwing.clear(); session.setObs({ exposureScale: 2 }); await frame(4);
+  Small.broken.clear(); Small.throwing.clear(); session.setObs({ displayGainMult: 2 }); await frame(4);
   expect(last(device())).toEqual(expect.arrayContaining(['cull', 'march', 'look', 'compose-display']));
 });
 

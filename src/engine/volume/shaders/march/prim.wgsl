@@ -17,7 +17,9 @@ fn ks_prim(
   if (gid.x >= band.w || gid.y >= band.x + band.y || gid.x >= dims.x || gid.y >= dims.y) { return; }
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let tile_id = ks_tile_id(3u, wg_id.x);
+  // #part prim_aim
   let g = ks_ray_geom(gid);
+  // #end prim_aim
   let k_hi = dv_step_k(l_ext_most());
   let dust_on = obs.flux_cfg.w;
   let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[VT_FRAME_STEPS].y > 0.0);
@@ -50,6 +52,7 @@ fn ks_prim(
     if (np == 0u && nh == 0u && gk_n == 0u && span.n == 1u && owner != VT_NO_SLOT &&
         span.kappa_max * len * g.d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
       steps += 1u;
+      // #count prim_column
       let col = vt_sheet_column(span, ray, span.t0, span.t1);
       let c = col.x + col.y + col.z + col.w;
       var glow = l_zero();
@@ -65,9 +68,9 @@ fn ks_prim(
           m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x);
           m_cursor = min(span.t1, m_far);
         }
-        ks_interval(wg_id.x, li, span.t0, span.t1, c * dust_on, light + glow, dv_col_t(span.t0));
+        ks_interval(wg_id.x, li, span.t0, span.t1, c * dust_on, light + glow);
       } else if (l_any(glow)) {
-        ks_interval(wg_id.x, li, span.t0, span.t1, 0.0, glow, 0.5 * (span.t0 + span.t1));
+        ks_interval(wg_id.x, li, span.t0, span.t1, 0.0, glow);
       }
       continue;
     }
@@ -118,6 +121,7 @@ fn ks_prim(
       }
       reads -= 1u;
       let dt = select(part, max(t_step - t, 0.0), reads == 0u);
+      // #count prim_read
       while (hi < np && screens[hi].t < t + dt) {
         ks_screen(wg_id.x, li, screens[hi], dust_on, g.stars_on);
         hi += 1u;
@@ -152,7 +156,7 @@ fn ks_prim(
       // #flow   if (fl_run(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, g, dust_on)) { break; }
       // #flow } else
       if (kd > 0.0 || g.stars_on) {
-        ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
+        ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add);
         if (g.k_term * m_tau > g.term_tau) { break; }
       }
       t += dt;
@@ -162,7 +166,9 @@ fn ks_prim(
       hi += 1u;
     }
   }
+  // #part prim_rest
   if (m_cursor < m_far && g.k_term * m_tau <= g.term_tau) {
+  // #end prim_rest
     m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, m_far, m_tau, g.jit_x);
   }
   ks_write_output(gid, wg_id.x, li, steps, g);

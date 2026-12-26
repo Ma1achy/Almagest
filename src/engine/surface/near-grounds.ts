@@ -5,7 +5,8 @@ import { GROUND_MAP } from '../fields/near';
 import type { FramesNow } from '../items';
 import type { Jobs } from '../jobs';
 import type { AnyKind } from '../kind';
-import type { NearGround } from '../place';
+import { carriedWords } from '../light/carried';
+import { cellLevel, closestGround, type NearGround, type Placer } from '../place';
 import type { Chosen } from '../things';
 import { groundOf } from './frame';
 
@@ -22,4 +23,12 @@ export function nearGrounds(scene: BodyScene, now: FramesNow, flight: FlightFram
     return [{ body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, eyeM: at.eye.map(x => x * at.metres) as [number, number, number], highM }];
   });
   return { on, grounds };
+}
+
+export function carriedGround(grounds: NearGround[], on: readonly AnyKind[], placer: Placer) {
+  const g = closestGround(grounds);
+  if (!g) return null;
+  const layers = on.flatMap(k => (k.place?.layers ?? []).flatMap((l, i) => l.carried
+    ? [{ level: cellLevel(g.radiusM, l.cellM), cells: placer.filled(k, i, g.frame) }] : []));
+  return layers.length ? carriedWords(layers, g.eyeM) : null;
 }

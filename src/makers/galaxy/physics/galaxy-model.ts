@@ -101,7 +101,7 @@ function gasPhases(p: ProceduralGalaxyParams, stellarMass: number, bulgeFraction
     phases.measured = true;
   }
   if (p.starFormationRate) phases.depletion = phases.mH2 / p.starFormationRate;
-  if (p.gasOH) phases.metallicity = { centre: p.gasOH[0], slopePerKpc: p.gasOH[1] };
+  if (p.gasOH) phases.metallicity = { centre: p.gasOH[0], slopePerKpc: p.gasOH[1], births: p.births };
   return phases;
 }
 

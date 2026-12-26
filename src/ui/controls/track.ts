@@ -3,6 +3,7 @@
  * asked for and not their keys, so it stays the same when keys are changed. Whatever else moves the view or the clock leaves a mark, and so
  * does every tenth second, so that the record can be cut there.
  */
+import { filmMoment, validMoment, type Moment } from '../../universe/clock';
 import { DT, STEPS } from './hands';
 import { STILL, moves, same, type Move, type Source } from './pilot';
 
@@ -27,7 +28,7 @@ export class Recorder {
   /** Before a step: whether something else than the hands has moved the view or the clock since the last one. */
   before(now: Noted): void {
     const m = this.track.marks.at(-1)!, ours = this.between(m.moment, now.moment) - m.rate * (this.track.steps - m.step) * DT;
-    if (now.rate !== m.rate || Math.abs(ours) > APART * Math.max(1, m.rate) || !same(now.view, this.left.view) || !same(now.own, this.left.own)) this.mark(now);
+    if (now.rate !== m.rate || !m.rate && m.moment !== now.moment || Math.abs(ours) > APART * Math.max(1, m.rate) || !same(now.view, this.left.view) || !same(now.own, this.left.own)) this.mark(now);
   }
   after(m: Move, now: Noted): void {
     const t = this.track, n = t.steps++; this.left = now;
@@ -52,12 +53,19 @@ export const quiet = (t: Track) => t.marks.length < 2 && !t.said.some(s => moves
 /** Flies a track again in the time it took. `put`: gives the view and the clock of a mark. */
 export class Replay implements Source {
   step = 0; private at?: number; private rest = 0; private next = 0;
-  constructor(readonly track: Track, private readonly put: (m: Mark) => void) {}
+  constructor(readonly track: Track, private readonly put: (m: Mark) => void, private readonly seek?: (t: Moment) => void) {}
   get done() { return this.step >= this.track.steps; }
-  one(): Move { const t = this.track; while (this.next < t.marks.length && t.marks[this.next]!.step <= this.step) this.put(t.marks[this.next++]!); return saidAt(t, this.step++); }
+  one(): Move {
+    const t = this.track;
+    while (this.next < t.marks.length && t.marks[this.next]!.step <= this.step) this.put(t.marks[this.next++]!);
+    const mark = t.marks[this.next - 1]!, move = saidAt(t, this.step++);
+    if (mark.rate) this.seek?.(filmMoment(BigInt(mark.moment), this.step - mark.step, DT, mark.rate));
+    return move;
+  }
   frame(now: number, each: (m: Move) => void): void {
     this.rest += Math.min(30, Math.max(0, now - (this.at ?? now)) * STEPS / 1000); this.at = now;
     for (let n = Math.floor(this.rest + 1e-6); n > 0 && !this.done; n--) { each(this.one()); this.rest--; }
+    if (this.done) while (this.track.marks[this.next]?.step === this.step) this.put(this.track.marks[this.next++]!);
   }
   ahead() { const share = this.done || this.track.marks[this.next]?.step === this.step ? 0 : Math.min(1, Math.max(0, this.rest)), m = saidAt(this.track, this.step), k = (p: readonly [number, number]): [number, number] => [p[0] * share, p[1] * share]; return { move: { ...m, turn: k(m.turn), pan: k(m.pan), near: m.near * share, zoom: m.zoom * share }, dt: share * DT }; }
 }
@@ -75,7 +83,7 @@ export function read(text: string): Track {
   const d = JSON.parse(text) as Partial<Track> & { almagest?: string }, no = (): never => { throw new RangeError('Not a flight of this kind'); };
   if (d.almagest !== KIND || d.version !== 1 || !number(d.steps) || d.steps < 0 || d.steps > 2 * MOST || !record(d.scene) || !plain(d.scene, 9) || !Array.isArray(d.said) || !Array.isArray(d.marks) || !d.marks.length) return no();
   const order = (l: readonly number[]) => l.every((n, i) => Number.isInteger(n) && n >= 0 && (!i || n >= l[i - 1]!));
-  if (!d.marks.every(m => record(m) && record(m.view) && plain(m.view) && record(m.own) && plain(m.own) && number(m.rate) && typeof m.moment === 'string' && /^-?\d{1,30}$/.test(m.moment)) || !order(d.marks.map(m => m.step)) || d.marks[0]!.step !== 0) return no();
+  if (!d.marks.every(m => record(m) && record(m.view) && plain(m.view) && record(m.own) && plain(m.own) && number(m.rate) && validMoment(m.moment)) || !order(d.marks.map(m => m.step)) || d.marks[0]!.step !== 0) return no();
   if (!d.said.every(s => Array.isArray(s) && s.length === 2 && record(s[1]) && ['forward', 'right', 'up', 'roll', 'near', 'zoom'].every(k => number((s[1] as unknown as Record<string, unknown>)[k])) && two(s[1].turn) && two(s[1].pan) && (s[1].at === undefined || two(s[1].at))) || !order(d.said.map(s => s[0]))) return no();
   return { version: 1, scene: d.scene, steps: d.steps, said: d.said.map(([n, m]) => [n, { ...STILL, ...m, fast: m.fast === true, glance: m.glance === true }]), marks: d.marks };
 }

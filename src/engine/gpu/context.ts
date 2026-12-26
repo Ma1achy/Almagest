@@ -8,7 +8,7 @@ import { GpuMemoryTracker } from './memory-tracker';
 import { deviceSignature, easeUnsafe, forgetUnsafe, markUnsafe, safeArea } from './recovery';
 import { LeftOut, Losses, type Part, type Sent, type Shown } from './losses';
 import { carefulSubmits } from './submit-budget';
-import { Things } from '../things';
+import type { Things } from '../things';
 import { Faults } from './faults';
 import { deviceMemoryBudget } from './memory-budget';
 
@@ -178,7 +178,10 @@ export class GpuContext {
   generation = 0;
   bodies: BodyScene | null = null;
   /** What stands on its worlds (engine/things.ts). */
-  readonly things = new Things();
+  get things() {
+    if (!this.population) throw Error('Supply the things of this session');
+    return this.population;
+  }
   /** What stands in for the painted deep field, or nothing (universe/sky.ts). */
   universe: import('../../universe/sky').SkySource | null = null;
   /** Layers of the store of ground pages, 1 to 4, 66 MB each; read when the first ground comes. */
@@ -271,6 +274,7 @@ export class GpuContext {
     readonly notice: (message: string) => void,
     // Set by the golden harness at build time, before the first app or headless frame.
     readonly captureMode = import.meta.env.VITE_ALMAGEST_CAPTURE === '1',
+    readonly population?: Things,
   ) { this.leaveOut(this.losses.stillOut()); }
 
   /** The machine ran short of memory: no workers, and little kept on the page. After a loss alone both stay, or each new scene is made in the page itself. */

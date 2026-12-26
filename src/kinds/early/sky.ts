@@ -8,7 +8,6 @@ import type { Slab, Triple } from './core';
 export const T0 = 2.7255;
 /** `layer` and `far` of tables.bin, for the page, which does not read that file: tests/unit/early.test.ts holds them together. */
 export const LAYER = { near: 13685.559008587741, far: 13992.202111578688, middle: 13880.366360565236 };
-export const UK = T0 * 1e6;
 /** The direction of all the old pictures. */
 export const AXIS: Triple = [1, .3, .2];
 /** Seed of fullsky.png and of every old picture of the first light. */

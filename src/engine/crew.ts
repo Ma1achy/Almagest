@@ -5,7 +5,7 @@ export interface CrewCall { id: number; source: string; job: string; data: unkno
 /** Something to know, in place of a call. */
 export interface CrewNews { topic: string; value: unknown }
 export type CrewReply = { id: number; made: object } | { id: number; error: string };
-interface Call { source: string; job: string; data: unknown; estimateMs: number; alone?: string | undefined; yes: (made: object) => void; no: (e: Error) => void }
+interface Call { sector?: number; source: string; job: string; data: unknown; estimateMs: number; alone?: string | undefined; yes: (made: object) => void; no: (e: Error) => void }
 interface Hand { worker: Worker; calls: Map<number, Call>; /** Whose jobs all come here (Job.alone). */ holds: Set<string>; timer?: ReturnType<typeof setTimeout> }
 
 const EACH = 2;
@@ -42,10 +42,12 @@ export function workerCrew(make: () => Worker, hands = Math.max(1, Math.min(4, (
     for (const { topic, value } of news) h.worker.postMessage({ topic, value } satisfies CrewNews);
     return h;
   };
-  const give = (c: Call) => {
+  const preferred = (sector?: number) => sector === undefined ? undefined : all[Math.floor(sector * hands)];
+  const give = (c: Call, hand?: Hand) => {
     try {
       const own = c.alone === undefined ? undefined : all.find(x => x.holds.has(c.alone!));
-      const h = own ?? all.find(x => !x.calls.size) ?? (all.length < hands ? start() : all.reduce((a, b) => b.calls.size < a.calls.size ? b : a)), id = next++;
+      const local = preferred(c.sector);
+      const h = hand ?? own ?? (local && !local.calls.size ? local : undefined) ?? all.find(x => !x.calls.size) ?? (all.length < hands ? start() : all.reduce((a, b) => b.calls.size < a.calls.size ? b : a)), id = next++;
       if (c.alone !== undefined) h.holds.add(c.alone);
       h.calls.set(id, c);
       if (h.calls.size === 1) watch(h);
@@ -53,14 +55,23 @@ export function workerCrew(make: () => Worker, hands = Math.max(1, Math.min(4, (
     } catch (e) { c.no(e instanceof Error ? e : new Error(String(e))); }
   };
   return {
-    size: hands * EACH,
+    size: hands * EACH, hands,
+    get buffers() { return [news, ...all.map(hand => hand.calls)]; },
+    each: (source, job) => Promise.all(all.map(hand => new Promise<object>((yes, no) =>
+      give({ source, job, data: null, estimateMs: 0, yes, no }, hand)))),
+    available: (alone, sector) => {
+      const own = alone === undefined ? undefined : all.find(h => h.holds.has(alone));
+      if (own) return !own.calls.size;
+      const local = preferred(sector);
+      return local ? !local.calls.size : all.length < hands || all.some(h => !h.calls.size);
+    },
     know: (topic, name, value) => {
       if (news.some(n => n.topic === topic && n.name === name)) return;
       const old = news.filter(n => n.topic === topic); if (old.length > 1) news.splice(news.indexOf(old[0]!), 1);
       news.push({ topic, name, value });
       for (const h of all) h.worker.postMessage({ topic, value } satisfies CrewNews);
     },
-    run: (source, job, data, estimateMs, alone) => new Promise((yes, no) => give({ source, job, data, estimateMs, alone, yes, no })),
+    run: (source, job, data, estimateMs, alone, sector) => new Promise((yes, no) => give({ sector, source, job, data, estimateMs, alone, yes, no })),
     stop: () => {
       news.length = 0;
       for (const h of all.splice(0)) {

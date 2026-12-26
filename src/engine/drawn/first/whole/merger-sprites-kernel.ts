@@ -5,9 +5,8 @@
  * stipple's (`Cls`), so the compaction and the layers are the stipple's too.
  */
 import { cosF, randGaussF, sinF } from '../f32math';
-import { randF32 } from '../rng';
+import { randF32 } from '../../../../core/rng';
 import { Stream } from '../streams';
-import type { StructLayout } from '../instance';
 import { Cls } from '../classes';
 import { MERGER_GAS_FRAC } from './merger-sim';
 import { INSTANCE_WORDS } from './project-kernel';
@@ -29,61 +28,6 @@ const wrapPi = (a: number) => {
     f(t - f(f(6.283185307179586) * Math.floor(f(t / f(6.283185307179586))))) - f(3.141592653589793),
   );
 };
-
-const FIELDS: [string, 'f32' | 'u32' | 'vec4<f32>'][] = [
-  ['c0', 'vec4<f32>'],
-  ['c1', 'vec4<f32>'],
-  ['pa0', 'vec4<f32>'],
-  ['pa1', 'vec4<f32>'],
-  ['cos_i', 'f32'],
-  ['sin_i', 'f32'],
-  ['cos_az', 'f32'],
-  ['sin_az', 'f32'],
-  ['cos_pa', 'f32'],
-  ['sin_pa', 'f32'],
-  ['sc', 'f32'],
-  ['fcx', 'f32'],
-  ['fcy', 'f32'],
-  ['fcz', 'f32'],
-  ['persp', 'f32'],
-  ['zshrink', 'f32'],
-  ['vcx', 'f32'],
-  ['vcy', 'f32'],
-  ['star_mix', 'f32'],
-  ['knots', 'f32'],
-  ['sparkle', 'f32'],
-  ['pen_dot', 'f32'],
-  ['spike', 'f32'],
-  ['keep_dots', 'f32'],
-  ['keep_knots', 'f32'],
-  ['keep_rstars', 'f32'],
-  ['n', 'u32'],
-  ['n0', 'u32'],
-  ['key', 'u32'],
-  ['n_dot_pool', 'u32'],
-  ['n_knot_pool', 'u32'],
-  ['n_star_tiles', 'u32'],
-  ['hot0', 'u32'],
-  ['hot1', 'u32'],
-  ['mauto', 'f32'],
-  ['stage', 'f32'],
-  // `orbitAuto` (ADR 0124): the stars that may seed a tidal dwarf, eight per galaxy (0xffffffff: none)
-  ...Array.from({ length: 16 }, (_, k): [string, 'u32'] => [`dw${String(k)}`, 'u32']),
-  // `mergerLit` (ADR 0131): the ramp tint of a tidal dwarf's knots, bluer than its parent (0: the knot ink)
-  ['dwarf_tint', 'u32'],
-];
-
-/** The `MView` uniform of merger-sprites.wgsl. */
-export const MVIEW_LAYOUT: StructLayout = (() => {
-  let off = 0;
-  const fields = FIELDS.map(([name, type]) => {
-    const size = type === 'vec4<f32>' ? 16 : 4;
-    const e = { name, type, offset: off, size };
-    off += size;
-    return e;
-  });
-  return { name: 'MView', size: Math.ceil(off / 16) * 16, align: 16, fields };
-})();
 
 /** The debris's thinning (render(), app23.js:L1236–1238). */
 export const KEEP = { dots: 0.16, knots: 0.6, rstars: 0.5 } as const;

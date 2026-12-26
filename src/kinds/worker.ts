@@ -15,9 +15,10 @@ import { feedingJobs } from './star/feeding';
 import { shellJobs } from './star/shell-points';
 import { lineJobs } from './star/white-corona';
 import { threadJobs } from './star/corona';
+import { groundPages } from './planet/land/page-job';
 import { KINDS } from './index';
 
-const OTHERS: readonly JobSource[] = [EARLY, WEB, smallWork, starLight, auroraSource, crustJobs, feedingJobs, threadJobs, lineJobs, shellJobs];
+const OTHERS: readonly JobSource[] = [groundPages, EARLY, WEB, smallWork, starLight, auroraSource, crustJobs, feedingJobs, threadJobs, lineJobs, shellJobs];
 const run = answer([...KINDS, placing(KINDS), ...solidsOf(KINDS), ...OTHERS]);
 let changed: Promise<typeof run> | undefined;
 

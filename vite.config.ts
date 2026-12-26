@@ -43,6 +43,7 @@ export default defineConfig(({ command }) => ({
     rollupOptions: {
       // The app, and the headless entry the batch tools drive (one RendererSession, no UI).
       input: {
+        bare: fileURLToPath(new URL('bare.html', import.meta.url)),
         main: fileURLToPath(new URL('index.html', import.meta.url)),
         headless: fileURLToPath(new URL('headless.html', import.meta.url)),
       },

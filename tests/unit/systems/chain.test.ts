@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { childOf, inSpace, wideChild } from '../../../src/core/chain';
 import { galaxyScene } from '../../../src/session/galaxy-scene';
 import { deadBeside, held, starOf } from '../../../src/session/star';
 import { HOME, STARTS } from '../../../src/session/universe';
@@ -53,10 +54,17 @@ describe('one address from the universe to a moon', () => {
     const near = (age: number) => { let n = 0; for (let i = 0; i < 4000; i++) { const p: StarPlace = [9, i, 7, 0, i % 200]; if (deadBeside(galaxy, { seed: starSeed(galaxy, p), at: [0, 0, 0], light: 1, age, metals: 0, in: p })) n++; } return n / 4000; };
     const [young, mid, old] = [near(.1), near(5), near(12)]; console.log('DEAD', young, mid, old); expect(young).toBe(mid); expect(mid).toBeGreaterThan(.1); expect(mid).toBeLessThan(.22); expect(old).toBeGreaterThan(1.3 * mid); expect(old).toBeLessThan(.4);
   });
-  it('galaxies are drawn from 53 bits, but those people were led to from the seed they had', async () => {
-    const old = (a: Address) => 1 + (sky.recordNow(a, ETA_NOW).galaxy as Galaxy).name.lo % 99999, led: Address[] = scenes.flatMap(s => 'at' in s && s.at ? [s.at as Address] : []); let begins = 0;
+  it('draws every galaxy from its full address, including named scenes and starting places', async () => {
+    const led: Address[] = scenes.flatMap(s => 'at' in s && s.at ? [s.at as Address] : []); let begins = 0;
     for (const w of Object.values(STARTS)) { const a = await sky.pick(structuredClone(w) as unknown as Wish); if (a) { begins++; led.push(a); } }
-    expect(begins).toBe(5); for (const a of led) expect(drawnSeed(1, a), keyOf(a)).toBe(old(a));
+    expect(begins).toBe(5);
+    for (const a of led) {
+      const halo = inSpace(childOf(1, 'universe'), 'group', a.level, ...a.cell, a.path[0]);
+      const slots = [0, ...a.path.slice(1)];
+      const parent = slots.slice(0, -1).reduce((seed, slot) => childOf(seed, 'galaxy', slot), halo);
+      expect(drawnSeed(1, a), keyOf(a)).toBe(wideChild(parent, 'galaxy', slots.at(-1)));
+      expect(drawnSeed(1, a) % 2 ** 32).toBe(galaxySeed(1, a));
+    }
     const cells = Array.from({ length: 3000 }, (_, i): Address => ({ level: 10, cell: [i, 5, 7], path: [0] })), seeds = cells.map(a => drawnSeed(1, a)); expect(new Set(seeds.map(x => x % 4294967296)).size).toBe(3000); expect(Math.max(...seeds)).toBeGreaterThan(2 ** 52);
     seeds.forEach((x, i) => { expect(Number.isSafeInteger(x)).toBe(true); expect(x % 4294967296).toBe(galaxySeed(1, cells[i]!)); });
     const far = { ...HOME, path: [...HOME.path, 16777216] }; expect(drawnSeed(1, far) % 4294967296).toBe(galaxySeed(1, far)); expect(drawnSeed(2, HOME)).not.toBe(drawnSeed(1, HOME));

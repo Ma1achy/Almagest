@@ -15,12 +15,6 @@ import type { Params } from '../params';
 import { Draws } from '../rng';
 import { Stream } from '../streams';
 
-/**
- * The projected half-light radius of the Sérsic bulge, in units of the Hernquist scale `a`:
- * (1 + √2) / 1.35. The kernels carry the same number (1.788).
- */
-export const BULGE_RE = (1 + Math.SQRT2) / 1.35;
-
 /** Whether `mergerLit` (ADR 0131) draws this parameter set's galaxy as an elliptical by the literature. */
 export const isLitElliptical = (P: Params): boolean => P.mergerLit > 0 && P.bulge >= 0.95;
 
@@ -98,11 +92,6 @@ export function bulgeIndex(P: Params): number {
       : 1 +
         3 * Math.sqrt(Math.max(0, Math.min(1, P.bulge))) * Math.max(0, Math.min(1, P.bulgeFlat));
   return Math.max(0.7, Math.min(6, n));
-}
-
-/** The Prugniel–Simien density slope `p` of a deprojected Sérsic law of index `n`. */
-export function psSlope(n: number): number {
-  return 1 - 0.6097 / n + 0.05463 / (n * n);
 }
 
 /** The Sérsic `b` for the deprojected law (Lima Neto et al. 1999). */

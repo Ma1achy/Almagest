@@ -1,6 +1,6 @@
 const P='/src/';
 const {findScenario,PRESETS}=await import(P+'makers/galaxy/presets') as any;
-const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');const {catalogueMetrics}=await import(P+'makers/galaxy/dust-metrics');
+const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');const {catalogueMetrics}=await import('/tools/dust/dust-metrics');
 const {evalSpiralKinematics,spiralArmAngleAtR}=await import(P+'makers/galaxy/subsystems/galaxy-field');
 for(const id of ['spiral','barred','milky_way'])for(const seed of [0,42,628,1365,3627]){const p={...findScenario(id)!.params};if(seed)p.seed=seed;
  const t0=performance.now();const s=generateProceduralSplats(p,{obRootDonorSceneRevision:'x'});const ms=performance.now()-t0;const c=s.structureCtx,g=c.gas!,k=g.kpcPerUnit;const d=s.obRootDonors!;

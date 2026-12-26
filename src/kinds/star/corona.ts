@@ -72,14 +72,23 @@ export class CoronaLayer implements PartLayer {
     if (this.kept?.width === w && this.kept.height === h) return false; retire(this.device, this.light, this.kept); const make = (label: string, format: GPUTextureFormat, usage: number) => this.device.createTexture({ label, format, size: [w, h], usage: usage | GPUTextureUsage.TEXTURE_BINDING });
     this.light = make('star threads drawn', 'rgba16float', GPUTextureUsage.RENDER_ATTACHMENT); this.kept = make('star threads', 'rgba32uint', GPUTextureUsage.STORAGE_BINDING); return true;
   }
-  private ask(): void {
+  private failure?: string;
+  get count() { return Number(!!this.now); }
+  get threads() { return this.now?.drawn.reduce((n, d) => n + d.pieces / (d.points - 1), 0) ?? 0; }
+  get holding() { return !this.failure && this.waits && !this.now?.drawn.length; }
+  private ask(system: string): void {
+    if (this.failure && this.failure !== system) { this.asked = false; this.failure = undefined; }
     if (this.asked) return; this.asked = true; const d = this.device, module = d.createShaderModule({ label: 'star threads', code: `${curvesWgsl}\n${threadsWgsl}` }), add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
     void Promise.all([renderPipeline(d, 'star threads', { label: 'star threads', layout: 'auto', vertex: { module, entryPoint: 'thread_corner' }, fragment: { module, entryPoint: 'thread_pixel', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] }, primitive: { topology: 'triangle-strip' } }),
-      computePipeline(d, 'star threads kept', { label: 'star threads kept', layout: 'auto', compute: { module: d.createShaderModule({ label: 'star threads kept', code: keepWgsl }), entryPoint: 'keep' } })]).then(([a, b]) => { this.draw = a; this.keep = b; this.ready(); }, (e: unknown) => console.error('The threads over a star cannot be drawn.', e));
+      computePipeline(d, 'star threads kept', { label: 'star threads kept', layout: 'auto', compute: { module: d.createShaderModule({ label: 'star threads kept', code: keepWgsl }), entryPoint: 'keep' } })]).then(([a, b]) => { this.draw = a; this.keep = b; this.ready(); }, (e: unknown) => {
+        this.failure = system;
+        console.error('The threads over a star cannot be drawn.', e);
+        this.ready();
+      });
   }
   private upload(data: Float32Array, points: number, hot: boolean): Drawn { const n = Math.floor(data.length / NUMBERS / points), size = Math.max(32, n * points * 4 * NUMBERS), buffer = this.device.createBuffer({ label: 'star thread points', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); if (n) this.device.queue.writeBuffer(buffer, 0, data as Float32Array<ArrayBuffer>, 0, n * points * NUMBERS); return { buffer, pieces: n * (points - 1), points, hot }; }
   write(f: BodyFrame, bands: Bands, scene: BodyScene, _from?: unknown, _air?: unknown, room?: TableRoom): boolean {
-    if (!room) throw new Error('A corona needs its place among the tables'); const fresh = this.size(f.width, f.height); this.now = null; this.waits = false; this.combed = false; this.ask();
+    if (!room) throw new Error('A corona needs its place among the tables'); const fresh = this.size(f.width, f.height); this.now = null; this.waits = false; this.combed = false; this.ask(scene.frame.id);
     const wide = f.order.map((s, row) => ({ s, row, a: s.radiusM / Math.hypot(...f.eyeKm[row]!) })).filter(x => sunLikeOrFast(x.s)).sort((x, y) => y.a - x.a || (x.s.id < y.s.id ? -1 : 1))[0], hot = showsHot(bands), white = !hot && !!wide && (!!wide.s.star!.mask || CoronaLayer.hidden(f)), line = !hot && !white && showsLine(bands) && !!wide && sunLike(wide.s), jobs = this.jobs?.();
     if (!wide || !jobs || !hot && !line && !white || wide.a * f.focal < 6) { room.put(0, this.none); return fresh; }
     const { s, row } = wide, quarter = window(scene.time, LAID).number, key = JSON.stringify([sunStar(s), String(quarter)]); if (this.laid?.key !== key) this.laid = { key, now: sunNow(s, scene.time) };
@@ -111,7 +120,7 @@ export class CoronaLayer implements PartLayer {
       }
       drawn = this.cool.drawn; sort = 2; this.combed = !!this.draw;
     }
-    if (!this.draw || !this.keep) { room.put(0, this.none); this.waits = true; return fresh; }
+    if (!this.draw || !this.keep) { room.put(0, this.none); this.waits = !this.failure; return fresh; }
     const out = new Float32Array(4 * LAYER_TEXELS); CoronaRows.writeSome({ x: { ...xyz(axes[0]!), ball: row }, y: xyz(axes[1]!), z: xyz(axes[2]!), own: { mm: now.laws.mm, seed: s.star!.seed % 4096, t: hours, sort }, more: { super: now.laws.super, heat: 1, poles: Math.min(now.poles.length, SUN_POLES), unit: COLUMN } }, out);
     if (hot) families.forEach((v, i) => out.set(v, CoronaRows.float('line') + 4 * i));
     else if (white) {

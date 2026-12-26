@@ -24,7 +24,7 @@ import { impliedPhotons } from './physics/gas/ionisation';
 import { smoothstep01, tierBudgets } from './subsystems/galaxy-field';
 import { stellarLight, sfActivityOf } from './scene/populations';
 import { youngGroups } from './physics/young-stars';
-import { bolometricUvNirPerLr } from './spectra';
+import { bolometricUvNirPerLr } from './stellar-spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { groupsPlaced, isAccepted, showcaseRegions } from './generator';
 import * as accepted from './generator/accepted/catalogue';

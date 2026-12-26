@@ -5,6 +5,12 @@ export class FlatTargets {
   private shown = true;
   constructor(private readonly device: GPUDevice, private readonly format: GPUTextureFormat) {}
 
+  get bytes() {
+    let total = 0;
+    for (const image of this.images) total += image.width * image.height * 4;
+    return total;
+  }
+
   get latest() { return this.images[this.index]; }
 
   next(width: number, height: number) {

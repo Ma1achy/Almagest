@@ -8,7 +8,7 @@ import { vtRootLevel } from '../../universe/lattice';
 import { carriedReach, discReach, together } from './box';
 import { carriedContent } from './carried-gpu';
 import { AT, HALO_R, discThick, gasContent, haloHeight, sceneContent } from './content';
-import { vtMidplaneRange, vtMidplaneRows } from './gas';
+import { vtMidplaneRange, vtMidplaneRows } from './midplane';
 import { originIn, placedFrame } from './origin';
 import { VtSlots } from './pool';
 import { VtResidency, type VtContent } from './residency';

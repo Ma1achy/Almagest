@@ -11,7 +11,7 @@ import { alienBall, firstSite, planetOf } from '../../src/makers/alien/worlds';
 import { AGE_CASTS, ELSE_CASTS, ageWorld, type AgeCast } from '../../src/makers/fauna/cast/worlds';
 import { livingPlace, type LivingId } from '../../src/makers/flora/sites/all';
 import { broadAt, deepAt, reachOf, type Maker } from '../../src/makers/ground/makers';
-import { gasScaleM } from '../../src/engine/body/air';
+import { gasScaleM } from '../../src/core/gas-scale';
 import { direction, faceOf, texelM } from '../../src/core/cube';
 import { groundHeight, world, type Land } from '../../src/kinds/planet/land/relief';
 import type { V3 } from '../../src/core/sunlight';

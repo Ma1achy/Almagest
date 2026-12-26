@@ -1,3 +1,5 @@
+import { ageAt, ETA_NOW, zOfEta } from '../universe/cosmology';
+import { cellIndex } from '../universe/rows';
 /** A galaxy of the catalogue as the scene one flies in, and where a session is: the same for the page and for the search, which looks into galaxies nobody is in. */
 import { drawnParams } from '../makers/galaxy/census-drawn';
 import type { Galaxy } from '../universe/census/galaxy';
@@ -13,10 +15,15 @@ export function tiered(p: ProceduralGalaxyParams, tier: ProceduralGalaxyParams['
   return q;
 }
 /** `seed`: `drawnSeed` of its address (universe/address.ts). */
-export const galaxyScene = (g: Galaxy, seed: number, tier: ProceduralGalaxyParams['qualityTier'] = 'desktop_96k') => tiered(drawnParams(g, undefined, seed), tier);
+export const galaxyScene = (g: Galaxy, seed: number, tier: ProceduralGalaxyParams['qualityTier'] = 'desktop_96k', eta = ETA_NOW) => {
+  const params = tiered(drawnParams(g, undefined, seed), tier);
+  if (eta !== ETA_NOW) params.stellarTimeMyr = (ageAt(zOfEta(eta)) - ageAt(0)) * 1000;
+  return params;
+};
 export function addressOf(key: string): Address {
   const n = key.split('/').map(Number);
   if (n.length < 5 || n.length > 9 || !n.every(Number.isSafeInteger) || n[0]! < 6 || n[0]! > 12) throw new RangeError('Not a galaxy');
+  n.slice(1, 4).forEach(cellIndex);
   return { level: n[0]!, cell: [n[1]!, n[2]!, n[3]!], path: n.slice(4) };
 }
 /** The galaxy a session is in: one of the catalogue, or a scene of the list. */

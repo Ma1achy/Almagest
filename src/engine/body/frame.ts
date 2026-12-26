@@ -1,14 +1,16 @@
+import { viewAxes } from '../../core/view-axes';
+export { viewAxes };
 /** What the body pass needs for one picture, from the system and the camera in double precision. Layouts: engine/body/shaders/light.wgsl. */
 import { Table } from '../table';
-import { cameraFocalPx, cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../core/camera';
-import { commonFrame, convert, convertVector, sameFrame, type Frame } from '../../core/frames';
+import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from '../../core/camera';
+import { commonFrame, convert, sameFrame } from '../../core/frames';
 import { dayOf, type Day } from './warm';
 import { radiance } from '../../core/planck';
 import { AU_M, limbDarkening, sentAt, type BodyScene, type Sphere } from './scene';
 import { farAt } from '../../kinds/black-hole/far';
 import { gravityM, reachRg } from '../../kinds/black-hole/index';
 import { leaves } from '../../kinds/star/star';
-import { gasScaleM } from './air';
+import { gasScaleM } from '../../core/gas-scale';
 import { SOFT, softReach, softRows } from './wander';
 import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from '../../core/sunlight';
 
@@ -62,15 +64,6 @@ function between(body: Sphere, star: Sphere, cover: Sphere): boolean {
   if (t < -cover.radiusM - body.radiusM || t > d) return false;
   const off = Math.hypot(...each(i => at[i]! - to[i]! * t / d)), s = Math.max(0, t / d);
   return off < 1.01 * (body.radiusM * (1 - s) + star.radiusM * s + cover.radiusM);
-}
-
-/** The picture's right and down and the way back from it, on the axes of a frame. */
-export function viewAxes(camera: CameraState, frames: FlightFrames, to: Frame): V3[] {
-  const rows = cameraRotationMatrix(camera);
-  return [0, 3, 6].map(k => {
-    const v = convertVector([rows[k]!, rows[k + 1]!, rows[k + 2]!], frames.scene, to), l = Math.hypot(...v);
-    return each(i => v[i]! / l);
-  });
 }
 
 /** Eye to a point of the system, km on the picture's axes, as bodyFrame works it out. */
@@ -195,6 +188,11 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
   return { width: camera.width, height: camera.height, focal: cameraFocalPx(camera), view: v => view(v as V3), order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover: covers, days, sourceRow: stars.map(s => s.row),
     distanceM: Math.hypot(...fromEye(centre)),
     extentM: Math.max(...order.map(s => Math.hypot(...each(i => s.position[i]! - centre[i]!)) + s.radiusM)) };
+}
+
+export function firstSun(f: BodyFrame): number {
+  const i = f.sourceRow.findIndex(row => f.order[row]!.albedo === undefined);
+  return i < 0 ? f.sourceRow.length : i;
 }
 
 /** A disc narrower than this, pixels, is a point. */

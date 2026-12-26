@@ -14,7 +14,7 @@ b=a.replace("let step_t = l_attn(k_ext, dtau, 60.0);",'''var y = k_ext * dtau; v
     if (u_acc.walk.x > 0.0) { more = 0.5 * u_acc.cfg.w * vt_noise * vt_noise * y * y; }
     let x = y + more;
     let step_t = l_attn(x, 1.0, 60.0);
-    if (l_any(jz_dust)) { let e = m_trans * jz_dust * (1.0 - step_t) / max(y, vec3f(1e-9)); m_emis += e; dv_moment(e, tm); jz_dust = l_zero(); }''').replace("l_self(k_ext, dtau, step_t)","b_self(y + more * (2.0 / 3.0), l_attn(y + more * (2.0 / 3.0), 1.0, 60.0))")
+    if (l_any(jz_dust)) { let e = m_trans * jz_dust * (1.0 - step_t) / max(y, vec3f(1e-9)); m_emis += e; jz_dust = l_zero(); }''').replace("l_self(k_ext, dtau, step_t)","b_self(y + more * (2.0 / 3.0), l_attn(y + more * (2.0 / 3.0), 1.0, 60.0))")
 assert a!=b and b.count("jz_rate")==2+0 or True
 s=s[:i]+"var<private> jz_rate: f32;\nvar<private> jz_dust: Light;\n"+b+s[j:]
 o="{ add += dv_froxel(tm) * (kd * step_w); }"; c=s.index("fn ks_dense1("); assert s[c:].count(o)==3

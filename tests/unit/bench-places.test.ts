@@ -67,6 +67,7 @@ describe('one universe benchmark places (seed 1)', () => {
       expect(p.number).toBe(numberOf(p.where));
       const parsed = readNumber(p.number);
       expect('wrong' in parsed, `${p.id}: ${p.number}`).toBe(false);
+      expect(parsed).toEqual({ galaxy: p.where.galaxy, star: p.where.star?.in, body: p.where.body });
     }
   });
 
@@ -152,8 +153,22 @@ describe('one universe benchmark places (seed 1)', () => {
     const session = makeSessionHost();
     const loaded = await loadUniversePlace(session, p, { sky });
     expect(session.starSystem.system?.spec.seed).toBe(resolved!.seed);
+    expect(session.starSystem.system?.spec.elements).toEqual(resolved!.elements);
+    expect(loaded.star).toEqual(resolved);
     expect(session.starSystem.scene?.spheres.length).toBeGreaterThanOrEqual(4);
     expect(loaded.start.place?.at.frame.id).toContain(`system-${resolved!.seed}`);
+  });
+
+  it('rejects a mismatched star before changing the current view or clock', async () => {
+    const place = findPlace('system'), session = makeSessionHost();
+    await loadUniversePlace(session, place, { sky });
+    const scene = session.starSystem.scene, start = structuredClone(session.camera);
+    const star = { ...place.where.star!, seed: place.where.star!.seed + 1 };
+    const wrong = { ...place, moment: -1n, where: { ...place.where, star } };
+    await expect(loadUniversePlace(session, wrong, { sky })).rejects.toThrow('No star at ' + place.number);
+    expect(session.starSystem.scene).toBe(scene);
+    expect(session.clock.now).toBe(place.moment);
+    expect(session.camera).toEqual(start);
   });
 
   it('planet: ocean world exists in seed 1 and loads in sunlit orbit over it', async () => {

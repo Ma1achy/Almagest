@@ -1,8 +1,8 @@
 import { hash } from './stellar-tree';
 import sed from '../../../generated/default_sed_v2.json';
 import { stellarML } from '../physics/galaxy-model';
-import { stellarColourGrid } from '../spectra';
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, LUT_AGE } from '../../../engine/config';
+import { stellarColours } from '../stellar-spectra';
+import { REGISTERED_BANDS, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, LUT_AGE } from '../../../engine/config';
 
 export function maxPhysicalStarLum1e6LsunR(logAge: number): number {
   if (logAge >= 9.35) return 0.014;
@@ -75,7 +75,7 @@ export function fluctuationLuminosity(g: number, i: number) {
 
 // Willmer (2018), Vega absolute magnitude, Cousins R.
 export const SOLAR_R = 4.43;
-const colour = stellarColourGrid();
+const colour = stellarColours(REGISTERED_BANDS);
 const fullMoment = unresolvedMoment(0);
 export function fluctuationGrid(logAge: number, iz: number, ia: number) {
   // Young associations still include rare supergiants outside the

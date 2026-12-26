@@ -158,7 +158,7 @@ describe('copy and export text format', () => {
 describe('command table and external runner', () => {
   const EXPECTED = ['help', 'goto', 'tp', 'time', 'speed', 'seed', 'view', 'debug', 'fps', 'stats', 'copy', 'export', 'clear', 'bench',
     'open', 'close', 'state', 'where', 'go', 'turn', 'lens', 'orbit', 'walk', 'set', 'read', 'near', 'frame', 'lod',
-    'views', 'check', 'look', 'film', 'compare', 'buffer', 'texture', 'shader', 'pixel', 'profile', 'gen', 'physics', 'page', 'proof', 'hunt'];
+    'views', 'check', 'look', 'film', 'compare', 'buffer', 'texture', 'shader', 'pixel', 'profile', 'gen', 'physics', 'page', 'proof', 'dump', 'watch', 'record', 'diff', 'survey', 'sheet', 'doctor', 'mcp', 'hunt'];
 
   it('defines every required command in one table with (name, words, help, run)', () => {
     expect(COMMANDS.map(c => c.name)).toEqual(EXPECTED);
@@ -334,6 +334,9 @@ describe('command table and external runner', () => {
       expect(engine.session.params.seed).toBe(777);
       expect(await window.almagest!.run('speed 9')).toBe('Speed 9');
       expect(engine.session.camera.flySpeed).toBe(9);
+      await expect(window.almagest!.run('/copy')).rejects.toThrow('engine verb');
+      expect(window.almagest!.console).not.toHaveProperty('sent');
+      expect(await window.almagest!.ask(['read','camera.flySpeed'])).toMatchObject({value:9});
       expect(await window.almagest!.run('/clear')).toBe('Cleared');
       expect(window.almagest!.console.entries).toHaveLength(0);
     } finally {

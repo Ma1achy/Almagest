@@ -2,20 +2,20 @@ import { fork } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createConnection, createServer } from 'node:net';
 import { existsSync, lstatSync, unlinkSync } from 'node:fs';
-import { common, nearest, parse, usage, verbs } from '../src/ui/verbs.mjs';
+import { answerFor, failure, engineFailure } from './look/answer.mjs';
+import { encode } from './look/artifacts.mjs';
+import { parse, usage } from '../src/ui/verbs.mjs';
 
 const argv = process.argv.slice(2);
 console.log = console.info = console.debug = console.error;
 const socketOf = name => '.almagest-' + name + '.sock';
-const failed = error => ({ ok: false, error: error?.message ?? String(error), status: error?.status ?? 1 });
-const encode = value => JSON.stringify(value, (_, v) => typeof v === 'bigint' ? String(v) : v);
-const success = (result, on) => ({ ok: true, on, result:result ?? null });
+const failed = error => failure(argv,error);
 const stopped = () => failed(Object.assign(Error('Graphics stopped. Check GPU_STOP_FILE and GPU_JOB_STOP before another run'), { status: 86 }));
 let wrote = false;
 function answer(reply) {
   wrote = true;
   const { status, ...body } = reply;
-  process.stdout.write(encode({ asked: argv, ...body }) + '\n');
+  process.stdout.write(encode(body) + '\n');
   if (!body.ok) { console.error(body.error); process.exitCode = status; }
 }
 function contact(session) {
@@ -66,13 +66,16 @@ async function serve(engine, idleSeconds) {
       clearTimeout(idle);
       pending++;
       work = work.then(async () => {
+        let words=[];
         try {
-          const ask = parse(JSON.parse(input));
+          words=JSON.parse(input);
+          const ask = parse(words);
           if (closing || ask.flags.session !== session || ask.name === 'open') usage('Use the session returned by open');
           if (ask.flags.on && ask.flags.on !== engine.on) usage('This session runs on ' + engine.on);
+          const reply=await answerFor(ask,words,engine,undefined,ask.name==='close'?{closed:session}:undefined);
           if (ask.name === 'close') await stop();
-          client.end(encode(success(ask.name === 'close' ? { closed: session } : await engine.run(ask), engine.on)));
-        } catch (error) { client.end(encode(failed(error))); }
+          client.end(encode(reply));
+        } catch (error) { client.end(encode(await engineFailure(words,error,engine))); }
         finally { pending--; arm(); }
       });
     };
@@ -83,17 +86,19 @@ async function serve(engine, idleSeconds) {
   for (const sig of ['SIGTERM','SIGHUP','SIGINT']) process.once(sig, stop);
   engine.onDeath?.(stop);
   arm();
-  process.send(success({ session, idleSeconds, pid: process.pid, ...engine.info }, engine.on));
+  process.send(await answerFor(parse(argv),argv,engine,undefined,{ session, idleSeconds, pid: process.pid, ...engine.info }));
 }
 async function main() {
-  const ask = parse(argv), { flags, name, args } = ask;
-  if (name === 'help') {
-    const list = args.length ? verbs.filter(v => v.name === args[0]) : verbs;
-    if (!list.length) usage('Try help ' + nearest(args[0], verbs.map(v => v.name)));
-    if (!flags.json) console.error(list.map(v => `${v.name} ${v.words}  ${v.help}`).join('\n'));
-    return success({ verbs: list, common, exitCodes:{0:'success',1:'execution failed',2:'usage',3:'session ended',4:'condition failed',86:'graphics stopped'},
-      devices:{twin:'No graphics. Scene data, geometry and WGSL interpreter.', soft:'SwiftShader, reduced gas maps and one ground layer. Use --settled for convergence. The first visible preview can lack diffuse light and dust (volumePending). Default split tiles, --march whole for the undivided ray.', chip:'Guarded device. Requires GPU_STOP_FILE, GALAXY_GPU_LOCK and GPU_LANE.'},
-      defaults: 'twin for numbers, soft for pictures. Use --session NAME after open. --soft means --on soft.' });
+  const ask = parse(argv), { flags, name } = ask;
+  if (flags.schema || name==='help') {
+    const reply=await answerFor(ask,argv);
+    if (!flags.schema && !flags.json) console.error(reply.data.verbs.map(v=>v.name+' '+v.words+'  '+v.help).join('\n'));
+    return reply;
+  }
+  if (name==='mcp') {
+    const {serveMcp}=await import('./look/mcp.mjs');
+    await serveMcp(flags);
+    return;
   }
   if (flags.session) {
     if (name === 'open') usage('open returns a new name. Omit --session');
@@ -108,10 +113,15 @@ async function main() {
       await serve(engine, Number(flags.idle ?? 120));
       return;
     }
-    const result = await engine.run(ask);
+    const result = await answerFor(ask,argv,engine);
     await engine.close();
-    return success(result, engine.on);
-  } catch (error) { await engine.close(); throw error; }
+    return result;
+  } catch (error) {
+    const reply=await engineFailure(argv,error,engine);
+    await engine.close();
+    if (process.send) process.send(reply);
+    else return reply;
+  }
 }
 if (!process.send) process.on('exit', code => { if (!wrote && code === 86) answer(stopped()); });
 try {

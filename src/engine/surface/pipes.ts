@@ -126,7 +126,18 @@ export class Pipes {
     this.layout = Object.fromEntries(Object.entries(LAYOUTS).map(([k, entries]) => [k, device.createBindGroupLayout({ label: `items, ${k}`, entries: [...entries] })])) as typeof this.layout;
   }
   /** For the pictures from now on: with fire and smoke in the air before things, or without. */
-  with(fume: boolean): this { this.fume = fume; return this; }
+  private request = '';
+  private readonly retry = new Set<() => void>();
+  with(fume: boolean, scene = '', edits = 0): this {
+    const key = scene + '/' + edits;
+    if (key !== this.request) {
+      this.request = key;
+      for (const reset of this.retry) reset();
+      this.retry.clear();
+    }
+    this.fume = fume;
+    return this;
+  }
   private fume = false; private readonly fumed = new Map<string, GPUComputePipeline | 'made'>();
   /** The shaders of a kind, or null while they are being made or when they were refused. */
   of(k: AnyKind): KindPipes | null {
@@ -134,25 +145,25 @@ export class Pipes {
     const had = this.kinds.get(k.id);
     if (had) return typeof had !== 'object' ? null : this.fume ? this.inFume(k, had) : had;
     this.kinds.set(k.id, 'made');
-    this.wait(`'${k.id}'`, this.makeKind(k).then(p => { this.kinds.set(k.id, p); }, (e: unknown) => { this.kinds.set(k.id, 'refused'); throw e; }));
+    this.wait(`'${k.id}'`, this.makeKind(k).then(p => { this.kinds.set(k.id, p); }, (e: unknown) => { this.kinds.set(k.id, 'refused'); throw e; }), () => this.kinds.delete(k.id));
     return null;
   }
   /** The same with fire and smoke in the air; until that is made, or where it was refused, without. */
   private inFume(k: AnyKind, plain: KindPipes): KindPipes {
     const had = this.fumed.get(k.id), label = `light ${k.id}, fume`, d = this.device;
-    if (!had) { this.fumed.set(k.id, 'made'); this.wait(`'${k.id}' in smoke`, computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.light, this.layout.part] }), compute: { module: d.createShaderModule({ label, code: withFume(lightCode(k)) }) } }).then(p => { this.fumed.set(k.id, p); this.both.set(k.id, { ...plain, light: p }); })); }
+    if (!had) { this.fumed.set(k.id, 'made'); this.wait(`'${k.id}' in smoke`, computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.light, this.layout.part] }), compute: { module: d.createShaderModule({ label, code: withFume(lightCode(k)) }) } }).then(p => { this.fumed.set(k.id, p); this.both.set(k.id, { ...plain, light: p }); }), () => this.fumed.delete(k.id)); }
     return this.both.get(k.id) ?? plain;
   }
   private readonly both = new Map<string, KindPipes>();
   /** The shaders of the points of light; null while they are being made or when they were refused. */
   get points(): PointPipes | null {
     this.ask();
-    if (!this.far) { this.far = 'made'; this.wait('the points of light', this.makePoints().then(p => { this.far = p; })); }
+    if (!this.far) { this.far = 'made'; this.wait('the points of light', this.makePoints().then(p => { this.far = p; }), () => { this.far = null; }); }
     return this.far === 'made' ? null : this.far;
   }
   /** The shaders of loose things on the wind; null while they are being made or when they were refused. */
   get loose(): LoosePipes | null {
-    if (!this.blown) { this.blown = 'made'; this.wait('loose things on the wind', this.makeBlown('loose things', looseCode(), looseDrawCode(), this.layout.spots).then(p => { this.blown = p; })); }
+    if (!this.blown) { this.blown = 'made'; this.wait('loose things on the wind', this.makeBlown('loose things', looseCode(), looseDrawCode(), this.layout.spots).then(p => { this.blown = p; }), () => { this.blown = null; }); }
     return this.blown === 'made' ? null : this.blown;
   }
   private blown: LoosePipes | 'made' | null = null;
@@ -160,22 +171,26 @@ export class Pipes {
   mirror(panes: boolean): { mirror: GPUComputePipeline; panes?: GPUComputePipeline } | null {
     const at = panes ? 1 : 0, had = this.still[at], d = this.device; if (had) return had === 'made' ? null : had;
     this.still[at] = 'made'; const label = panes ? 'mirror in water and panes' : 'water mirror', make = (l: string, groups: GPUBindGroupLayout[], code: string) => computePipeline(d, l, { label: l, layout: d.createPipelineLayout({ bindGroupLayouts: groups }), compute: { module: d.createShaderModule({ label: l, code }) } });
-    this.wait(`the ${label}`, Promise.all([make(label, [this.layout.mirrorLit, this.layout.mirror], mirrorCode(panes)), panes ? make('panes noted', [this.layout.panes], panesCode()) : undefined]).then(([mirror, noted]) => { this.still[at] = { mirror, ...noted && { panes: noted } }; }));
+    this.wait(`the ${label}`, Promise.all([make(label, [this.layout.mirrorLit, this.layout.mirror], mirrorCode(panes)), panes ? make('panes noted', [this.layout.panes], panesCode()) : undefined]).then(([mirror, noted]) => { this.still[at] = { mirror, ...noted && { panes: noted } }; }), () => { this.still[at] = null; });
     return null;
   }
   private readonly still: ({ mirror: GPUComputePipeline; panes?: GPUComputePipeline } | 'made' | null)[] = [null, null];
   /** The shader of contact shadows; null while it is being made or when it was refused. */
   get touch(): GPUComputePipeline | null {
-    if (!this.near) { this.near = 'made'; const d = this.device, label = 'contact shadows'; this.wait(label, computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.touchLit, this.layout.touch] }), compute: { module: d.createShaderModule({ label, code: touchCode() }) } }).then(p => { this.near = p; })); }
+    if (!this.near) { this.near = 'made'; const d = this.device, label = 'contact shadows'; this.wait(label, computePipeline(d, label, { label, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.touchLit, this.layout.touch] }), compute: { module: d.createShaderModule({ label, code: touchCode() }) } }).then(p => { this.near = p; }), () => { this.near = null; }); }
     return this.near === 'made' ? null : this.near;
   }
   private near: GPUComputePipeline | 'made' | null = null;
-  private ask(): void { if (!this.asked) { this.asked = true; this.wait('the things of every kind', this.makeShared().then(p => { this.shared = p; })); } }
+  private ask(): void { if (!this.asked) { this.asked = true; this.wait('the things of every kind', this.makeShared().then(p => { this.shared = p; }), () => { this.asked = false; }); } }
   get idle(): boolean { return this.busy === 0; }
 
-  private wait(what: string, p: Promise<void>): void {
+  private wait(what: string, p: Promise<void>, reset: () => void): void {
+    const request = this.request;
     this.busy++;
-    void p.catch((e: unknown) => console.error(`The shaders for ${what} cannot be used; they are left out.`, e)).finally(() => { this.busy--; this.onReady(); });
+    void p.catch((e: unknown) => {
+      if (this.request === request) this.retry.add(reset); else reset();
+      console.error('Cannot draw ' + what, e);
+    }).finally(() => { this.busy--; this.onReady(); });
   }
   private async makeShared() {
     const d = this.device, ground = d.createShaderModule({ label: 'items, ground', code: groundCode() });

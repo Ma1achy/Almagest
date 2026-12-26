@@ -1,3 +1,4 @@
+import { enrich } from './elements';
 /**
  * What a universe has beside its seed: how common imagined life and peoples are in it, and causes that are not as ours (LAWS). The one place that says which worlds have any life of these. Both are 0 unless a person raises them.
  *
@@ -44,7 +45,8 @@ export const oldestStar = (how: Common) => how.began === undefined ? Infinity : 
 /** What a star's system is made from in this universe. The very same object where all causes are ours. */
 export function specIn(spec: Spec, how: Common): Spec {
   if (spec.fed || spec.birth || spec.compact || !LAW_KEYS.some(k => how[k] !== undefined)) return spec;
-  return { ...spec, ...(how.planets !== undefined ? { planets: how.planets } : {}), ...(how.wet !== undefined ? { wet: how.wet } : {}), ...(how.metals !== undefined ? { metals: Number(Math.min(.5, Math.max(-3, spec.metals + how.metals)).toPrecision(4)) } : {}), ...(spec.age > oldestStar(how) ? { age: oldestStar(how) } : {}) };
+  const metals = Number(Math.min(.5, Math.max(-3, spec.metals + (how.metals ?? 0))).toPrecision(4));
+  return { ...spec, ...(how.planets !== undefined ? { planets: how.planets } : {}), ...(how.wet !== undefined ? { wet: how.wet } : {}), ...(how.metals !== undefined ? { metals, ...spec.elements && { elements: enrich(spec.elements, metals - spec.metals) } } : {}), ...(spec.age > oldestStar(how) ? { age: oldestStar(how) } : {}) };
 }
 export const NONE: Common = { imagined: 0, peoples: 0 };
 /** Share of the worlds fit for it that have it at 1. OUR choice: peoples are never everywhere. */

@@ -1,6 +1,7 @@
 // What a name, a number or a search result points at. No second scheme: a galaxy is the catalogue's address (universe/interface.ts)
 // or a built-in scene, a star is a point of the engine's star field with the seed its system is made from (session/star-system.ts),
 // a body is its id in that system's record (universe/systems/record.ts).
+import { keyOf } from '../universe/rows';
 import type { Address } from '../universe/interface';
 import { isPlace, type StarPlace } from '../universe/address';
 import { BORN } from '../universe/systems/remnant';
@@ -12,7 +13,7 @@ export type V3 = [number, number, number];
 export interface SceneAt { scene: string; seed: number }
 export type GalaxyAt = Address | SceneAt;
 /** A star of the galaxy: its number and place in the star field (scene units), and what its system is made from. */
-export interface StarAt { seed: number; at: V3; /** of the Sun's red light */ light: number; /** Gyr */ age: number; metals: number;
+export interface StarAt { elements?: import('../universe/elements').Inventory; seed: number; at: V3; /** of the Sun's red light */ light: number; /** Gyr */ age: number; metals: number;
   /** How crowded it is there (universe/systems/record.ts). */ crowd?: number; /** Dead: the mass it was born with, suns. */ dead?: number; /** Its address in the galaxy: with it a number leads there from anywhere. */ in?: StarPlace }
 export interface Where {
   galaxy: GalaxyAt; star?: StarAt;
@@ -20,6 +21,14 @@ export interface Where {
   /** A place on that body, degrees. */ point?: { lat: number; lon: number };
 }
 export const isAddress = (g: GalaxyAt): g is Address => 'cell' in g;
+export const galaxyKey = (g: GalaxyAt) => isAddress(g) ? keyOf(g) : JSON.stringify([g.scene, g.seed]);
+export const starKey = (s: Pick<StarAt, 'in' | 'seed' | 'at'>) => JSON.stringify(s.in ?? [s.seed, ...s.at]);
+export const sameStar = (a: Where, b: Where) => !!a.star && !!b.star &&
+  galaxyKey(a.galaxy) === galaxyKey(b.galaxy) && starKey(a.star) === starKey(b.star);
+export const compareStars = (a: Parameters<typeof starKey>[0], b: Parameters<typeof starKey>[0]) => {
+  const left = starKey(a), right = starKey(b);
+  return left < right ? -1 : left > right ? 1 : 0;
+};
 export type WorldKind = 'lava world' | 'rock world' | 'cloud world' | 'ocean world' | 'ice world' | 'ice giant' | 'gas giant' | 'hot giant' | 'small world';
 /** What one would call a body that is no star, comet or moon. */
 export function worldKind(b: Pick<Body, 'kind' | 'make' | 'warmth'>): WorldKind {

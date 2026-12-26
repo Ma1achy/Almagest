@@ -1,3 +1,4 @@
+import { largest } from './visible';
 /** Which level of a thing is drawn. It follows from place, size and what is ready, and from nothing before: no memory, so no path can be seen in the picture. */
 import type { CameraState } from '../core/camera';
 import type { AnyKind, Level } from './kind';
@@ -47,7 +48,7 @@ const wide = (s: Seen) => s.originM <= s.entry.reachM ? Infinity : s.entry.reach
  * What goes into the picture, the nearest first: large enough and in view. Over the cap the largest in the picture stay: a wood at the far side of a meadow and the tree in front of it, before
  * the smallest of the blades between. Same outcome for any order of `all`.
  */
-export function pick(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, most = MOST_ITEMS): { items: Seen[]; small: number; over: number } {
+export function pick(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, most = MOST_ITEMS, previous?: ReadonlySet<string>): { items: Seen[]; small: number; over: number } {
   let small = 0;
   const kept: Seen[] = [];
   for (const s of all) {
@@ -58,6 +59,10 @@ export function pick(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'h
     if (inView(s, camera, focalPx)) kept.push(s);
   }
   const near = (a: Seen, b: Seen) => a.distM - b.distM || a.originM - b.originM || (a.entry.key < b.entry.key ? -1 : 1), over = Math.max(0, kept.length - most);
-  if (over) { const size = new Map(kept.map(s => [s, wide(s)])); kept.sort((a, b) => { const x = size.get(a)!, y = size.get(b)!; return x === y ? near(a, b) : y - x; }); kept.length = most; }
+  if (over) {
+    const selected = largest(kept.map(s => ({ s, key: s.entry.key, radiusPx: wide(s) * focalPx })), most, previous);
+    kept.length = 0;
+    for (const { s } of selected) kept.push(s);
+  }
   return { items: kept.sort(near), small, over };
 }

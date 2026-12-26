@@ -49,6 +49,7 @@ export function drawnParams(g: Galaxy, f: Formation = recall(g), seed = 1 + (g.n
     bar: g.bar, barLen: g.bar ? clamp(unit(g.barLength), 0.25, 1.1) : 0.55, barAngleDeg: 180 * uniform(g.name, 53), bpPseudobulge: g.bar && g.stars > 2e10 ? 0.8 * g.bar : 0,
     ring: g.ring, ringR: g.bar ? clamp(1.1 * unit(g.barLength), 0.4, 1.2) : 0.7 + 0.5 * uniform(g.name, 54), nRings: 1, outerRing: g.outerRing,
     gasFraction: clamp(gas / (gas + g.stars), 0, 0.95), molecularFraction: gas > 0 ? g.h2 / gas : 0, starFormationRate: g.sfr,
+    births: f.births,
     gasOH: [g.oxygen - g.gradient * 1.678 * g.discScale, g.gradient],
     dust: laws.dustRef, knots: clamp(0.84 * 10 ** (0.3 * g.offset), 0.02, 1.6),
     clumpVdi: g.settled < 0.6 || g.clumpy > 0.25 ? g.clumpy : 0, irregularMode: g.kind === 'irregular' ? 1 - 0.6 * g.settled : 0,

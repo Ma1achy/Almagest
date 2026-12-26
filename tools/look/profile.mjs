@@ -72,7 +72,7 @@ export async function profile(page,{args:[mode,...args],flags},execute,ready) {
       },since);
       const out = flags.out ?? 'almagest.cpuprofile';
       writeFileSync(out,JSON.stringify(profile));
-      return {out, durationMs:(profile.endTime-profile.startTime)/1000, functions:functions.slice(0,30),
+      return {out, durationMs:(profile.endTime-profile.startTime)/1000, functions:functions.slice(0,30), functionsOmitted:Math.max(0,functions.length-30),
         gcMs:functions.filter(f=>f.name==='(garbage collector)').reduce((sum,f)=>sum+f.selfMs,0),
         heapBeforeBytes:before.usedSize,heapAfterBytes:after.usedSize,collectedBytes:heapCollections(events),makers:byMaker(marks.jobs),...marks};
     } finally { await client.detach(); }

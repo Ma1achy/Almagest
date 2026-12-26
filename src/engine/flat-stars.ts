@@ -11,10 +11,10 @@ import { pointRows } from './light/lens/points';
 import { FlatScene } from './flat-scene';
 import { FlatTree } from './volume/flat-tree';
 
-export function starList(out: FlatScene, frame: number, records: Float32Array, count: number, colour: number, rows?: Uint32Array, weights?: Float32Array) {
+export function starList(out: FlatScene, frame: number, records: Float32Array, count: number, colour: number, rows?: Uint32Array, weights?: Float32Array, start = 0) {
   out.marks.reserve(out.marks.count + count);
   for (let j = 0; j < count; j++) {
-    const i = rows ? rows[j]! : j;
+    const i = rows ? rows[j]! : start + j;
     if (weights && weights[i]! <= 0) continue;
     const at = i * stride + Word.pos, q = i * stride + Word.quat;
     const own = records[q + 3] === 2;
@@ -35,7 +35,7 @@ export class FlatStars {
   readonly dynamic: Float32Array;
   private readonly field = new StellarField();
   private readonly reserved: number;
-  private fixed?: { out: FlatScene; frame: number; count: number };
+  private fixed?: { out: FlatScene; frame: number; first: number; end: number; pass: number };
 
   constructor(scene: Frame, params: ProceduralGalaxyParams, epoch: number) {
     const data = this.data = generateProceduralSplats(params);
@@ -50,24 +50,38 @@ export class FlatStars {
 
   /** Nodes the last walk went through. */ visited = 0;
   /** Most stars there is room for. */ get room() { return this.weights.length; }
-  folded() { this.fixed = undefined; }
 
-  draw(out: FlatScene, frame: number, camera: CameraState, boxes: boolean) {
-    const { data, base, weights, dynamic } = this;
+  /** Cuts the one tree for this eye: the cells of the near stars, and with them those of the gas and dust. */
+  select(camera: CameraState, boxes: boolean) {
+    const { weights, dynamic } = this;
     const stats = this.stars.updateDynamicOctree(camera, dynamic, weights, 0, weights.length, boxes, undefined,
       USE_GAS_FIELD ? projectedFraction(camera) : 0, view => this.tree.gather(view));
     this.visited = this.tree.select(camera, 2 / Math.fround(cameraFocalPx(camera)));
-    if (this.fixed?.out === out && this.fixed.frame === frame) out.marks.count = this.fixed.count;
-    else {
-      starList(out, frame, data.splats, this.rows.length, 0xffffffff, this.rows);
-      starList(out, frame, base.baseStars, base.baseCount, 0xffffd8ad);
-      this.fixed = { out, frame, count: out.marks.count };
-    }
-    starList(out, frame, dynamic, stats.dynamicPrimCount, 0xff9bf4b1, undefined, weights);
-    if (USE_GAS_FIELD) {
-      const count = this.field.project(data, camera, this.reserved);
-      starList(out, frame, this.field.list, count, 0xffffb99e);
-    }
     return stats;
+  }
+
+  /** The stars that every eye sees. While their rows stand where the last pass left them they are not written again. */
+  drawCatalogue(out: FlatScene, frame: number) {
+    const { marks } = out, { fixed, data, base } = this;
+    if (fixed?.out === out && fixed.frame === frame && fixed.first === marks.count && fixed.pass + 1 === marks.pass) {
+      marks.count = fixed.end;
+      fixed.pass = marks.pass;
+      return;
+    }
+    const first = marks.count;
+    starList(out, frame, data.splats, this.rows.length, 0xffffffff, this.rows);
+    starList(out, frame, base.baseStars, base.baseCount, 0xffffd8ad);
+    this.fixed = { out, frame, first, end: marks.count, pass: marks.pass };
+  }
+
+  /** The near stars of one cell of the cut. */
+  drawCell(out: FlatScene, frame: number, start: number, end: number) {
+    starList(out, frame, this.dynamic, end - start, 0xff9bf4b1, undefined, this.weights, start);
+  }
+
+  drawField(out: FlatScene, frame: number, camera: CameraState) {
+    if (!USE_GAS_FIELD) return;
+    const count = this.field.project(this.data, camera, this.reserved);
+    starList(out, frame, this.field.list, count, 0xffffb99e);
   }
 }

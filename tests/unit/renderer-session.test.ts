@@ -1,3 +1,4 @@
+import { fakeSession } from './interface/rig';
 import { describe, expect, it } from 'vitest';
 import {
   decodeStateFromHash,
@@ -11,7 +12,6 @@ import {
   defaultSessionState,
   encodeReadback,
   readbackUnits,
-  RendererSession,
 } from '../../src/session/renderer-session';
 
 describe('readback units', () => {
@@ -43,7 +43,11 @@ describe('readback units', () => {
 
 describe('opening one scene after another', () => {
   it('leaves nothing of the last one\'s lens nor of its deep field in the next', () => {
-    const open = (...ids: string[]) => { const { params, camera, obs } = defaultSessionState(640, 480, 'spiral'), s = Object.create(RendererSession.prototype) as RendererSession; Object.assign(s, { params, camera, obs, scenarioSky: {}, renderer: {}, markDirty() {}, markModelDirty() {} }); for (const id of ids) s.applyPreset(id); return s.obs; };
+    const open = (...ids: string[]) => {
+      const session = fakeSession('spiral', 640, 480);
+      for (const id of ids) session.applyPreset(id);
+      return session.obs;
+    };
     expect(open('lens_quad', 'lens_cluster', 'einstein_lens')).toEqual(open('einstein_lens')); expect(open('lens_cluster', 'spiral')).toEqual(open('spiral')); expect(open('sketch_lensed', 'layered_lensed_merger')).toEqual(open('layered_lensed_merger'));
   });
 });

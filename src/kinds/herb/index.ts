@@ -173,7 +173,11 @@ export const herb = kind({
     amount: { default: 0, range: [0, 2], help: 'Small plants where they can grow, times what the place would bear.' },
     river: { default: 0, range: [0, 1], help: 'Share of the river bank\'s own company: reeds, iris, loosestrife.' },
   },
-  place: { layers: [NEAR, WIDE, ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to })), { ...ISLE_CELL, reachM: 3500 }], items: sow },
+  place: { layers: [
+    ...[NEAR, WIDE].map(l => ({ ...l, applies: (land: Parameters<typeof grows>[0]) => !grows(land) })),
+    ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to, fromM: b.from })),
+    { ...ISLE_CELL, reachM: 3500, applies: land => (land?.floats ?? 0) > 0 },
+  ], items: sow },
   reachM: item => item.data.reachM,
   levels: OFF.map((lengthM, l) => ({ error: (b: Bed) => ({ lengthM: lengthM * large(b.plant), light: 0.01 }), bytes: (b: Bed) => l ? FORMS * 90 * PLANT[b.plant].tris[l - 1]! : 0, ...l ? { needs: { job: `mesh${l}` } } : { corners: 24 } })),
   row: { fixed: { seen: 'f32', begins: 'f32', high: 'f32', across: 'f32', flower: 'u32', a: 'material', b: 'material', c: 'material', d: 'material', a2: 'material', b2: 'material', c2: 'material', d2: 'material' } },

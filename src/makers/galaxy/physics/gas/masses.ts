@@ -23,7 +23,8 @@ export function gasMasses(stars: number, bulge: number, knots: number, seed: num
   // Molecular depletion time, yr (Leroy+2013). A scenario with a measured
   // molecular mass and star-formation rate replaces it with mH2 / SFR.
   return { stars, mHIH, mHI: p.helium * mHIH, mH2, seed, depletion: p.depletion as number, measured: false,
-    metallicity: undefined as { centre: number; slopePerKpc: number } | undefined };
+    metallicity: undefined as { centre: number; slopePerKpc: number;
+      births?: readonly import('../../../../universe/census/returns').BirthStep[] } | undefined };
 }
 
 export type GasMasses = ReturnType<typeof gasMasses>;

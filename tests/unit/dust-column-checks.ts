@@ -1,5 +1,5 @@
 import { USE_GAS_FIELD } from '../../src/makers/galaxy/physics/galaxy-model';
-import { sightlines, solarCamera } from '../../src/makers/galaxy/dust-metrics';
+import { sightlines, solarCamera } from '../../tools/dust/dust-metrics';
 import { defaultCamera } from '../../src/core/camera';
 import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
 import { tierBudgets } from '../../src/makers/galaxy/subsystems/galaxy-field';

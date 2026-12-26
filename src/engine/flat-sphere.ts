@@ -1,0 +1,37 @@
+import { direction } from '../core/cube';
+import type { Vec3 } from '../core/frames';
+import type { FlatScene } from './flat-scene';
+import { inFrame, standing } from './stand';
+
+export function grid(out: FlatScene, frame: number, points: Vec3[], side: number, colour: number | ((at: number) => number)) {
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+    const a = y * (side + 1) + x, b = a + side + 1;
+    const ink = typeof colour === 'number' ? colour : colour(a);
+    out.triangle(frame, points[a]!, points[a + 1]!, points[b]!, ink);
+    out.triangle(frame, points[b]!, points[a + 1]!, points[b + 1]!, ink);
+  }
+}
+
+export function ball(out: FlatScene, frame: number, at: Vec3, radiusM: number, colour: number, side: number) {
+  for (let face = 0; face < 6; face++) {
+    const points: Vec3[] = [];
+    for (let y = 0; y <= side; y++) for (let x = 0; x <= side; x++) {
+      const d = direction(face, 2 * x / side - 1, 2 * y / side - 1);
+      points.push([at[0] + radiusM * d[0], at[1] + radiusM * d[1], at[2] + radiusM * d[2]]);
+    }
+    grid(out, frame, points, side, colour);
+  }
+}
+
+export function ring(out: FlatScene, frame: number, innerM: number, outerM: number, steps: number, pole?: Vec3) {
+  const turn = pole && standing(pole.map(x => x / Math.hypot(...pole)) as Vec3);
+  const inPlane = (x: number, y: number): Vec3 => turn ? inFrame(turn, [x, y, 0]) as Vec3 : [x, y, 0];
+  let inside = inPlane(innerM, 0), outside = inPlane(outerM, 0);
+  for (let i = 1; i <= steps; i++) {
+    const angle = i * 2 * Math.PI / steps, x = Math.cos(angle), y = Math.sin(angle);
+    const a = inPlane(innerM * x, innerM * y), b = inPlane(outerM * x, outerM * y);
+    out.triangle(frame, inside, outside, a, 0xffcedae5);
+    out.triangle(frame, outside, b, a, 0xffcedae5);
+    inside = a; outside = b;
+  }
+}

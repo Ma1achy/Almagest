@@ -3,11 +3,12 @@ import { heard } from '../core/spawn';
 import { seedOf } from '../names/universe';
 import { CHANGES_DISC, keepPlaces } from '../makers/galaxy/physics/gas/place-disc';
 import { leadBands, paletteProblems, type BandColour } from '../engine/camera/observe/band-colours';
+import { commonIn } from '../universe/common';
+import { nowIn } from '../universe/now';
 import { UniverseClock } from '../universe/clock';
-import { isDisplaced, RING_LAST_MYR, RING_MYR } from '../makers/galaxy/scene/displaced';
-import { GROUP_MYR, isGroup } from '../makers/galaxy/scene/galaxy-spec';
-import { GROUP_LAST_MYR } from '../makers/galaxy/sim/group-sim';
-import { MergerTimeline, MyrTimeline, STAGE_SECONDS } from '../makers/galaxy/sim/merger-time';
+import { isDisplaced } from '../makers/galaxy/scene/displaced';
+import { isGroup } from '../makers/galaxy/scene/galaxy-spec';
+import { syncScene, TIMELINE_RATE } from './scene-time';
 import { filmDevice } from '../engine/film/device';
 import { setFocalLength, optics } from '../engine/camera/optical-zoom';
 import { installIdeal, installLook } from '../engine/camera/graph/observe';
@@ -47,15 +48,11 @@ import { FramePerformanceMonitor } from '../engine/perf-monitor';
 import { InputSnapshot } from '../core/input-snapshot';
 import { findScenario, type GalaxyScenarioSpec } from '../makers/galaxy/presets';
 import { type CorePresetId } from '../makers/galaxy/procedural';
-import {
-  PhotometricGalaxyRenderer,
-  type FrameTelemetry,
-  type LinearSceneStage,
-} from '../engine/renderer';
+import type { FrameTelemetry, LinearSceneStage } from '../engine/renderer';
+import { RendererOwner } from '../engine/renderer-owner';
 import { parseSceneConditioning } from '../makers/galaxy/scene-conditioning';
 import {
   isDynamicalMergerEnabled,
-  MERGER_DEFAULT_MTIME,
 } from '../makers/galaxy/sim/merger-sim';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../makers/galaxy/spectra';
 import { CENTRE_UM, channelBand, wavelengthLabel } from '../makers/galaxy/physics/spectrum/passband';
@@ -77,7 +74,7 @@ import {
 /** One channel of `observeBands`. */
 export interface ChannelChoice { um: number; width?: number | null }
 
-export type BackendKind = Awaited<ReturnType<PhotometricGalaxyRenderer['init']>>;
+export type BackendKind = Awaited<ReturnType<RendererOwner['init']>>;
 
 /** The three state objects a session draws. The session keeps their identity for its lifetime. */
 export interface SessionState {
@@ -146,8 +143,6 @@ const LIGHT_SECONDS = .45;
 /** Seconds of pictures in which light that is to be kept is read. */
 const LIGHT_READ = 1;
 
-/** Stages of a merger that pass in a second of play. */
-const TIMELINE_PACE = 2.1;
 
 /** Milliseconds that the shutter waits for a standing view to settle. */
 const PICTURE_WAITS = 4000;
@@ -185,12 +180,11 @@ export class RendererSession {
   paramsEpoch = 1;
   interactiveScrub = false;
   timelinePlaying = false;
-  /** The universe's time (docs/clock.md). Only a playing timeline moves it yet. */
+  /** The universe's time (docs/clock.md). */
   readonly clock = new UniverseClock();
   /** Views by echo and laser may be chosen (senses/): off until their pictures have been judged. */
   senses = false;
-  readonly merger = new MergerTimeline();
-  private readonly myr = new MyrTimeline();
+  private applied?: bigint;
   lastTelemetry: FrameTelemetry | null = null;
   private bootTimes?: {firstFrameMs: number | null; settledMs: number | null};
   private adaptUntil = 0;
@@ -202,7 +196,7 @@ export class RendererSession {
   private scrubSettleTimer: ReturnType<typeof setTimeout> | null = null;
 
   private constructor(
-    readonly renderer: PhotometricGalaxyRenderer,
+    readonly renderer: RendererOwner,
     readonly backend: BackendKind,
     initial: SessionState,
     scenarioId?: string,
@@ -220,11 +214,11 @@ export class RendererSession {
   /** `scenarioId` names the scenario `initial` was built from; omit it for a saved link. */
   static async create(
     canvas: HTMLCanvasElement,
-    initial: (renderer: PhotometricGalaxyRenderer) => SessionState,
+    initial: (renderer: RendererOwner) => SessionState,
     scenarioId?: string,
     picture?: { bare: boolean; uncapped?: boolean; font: import('../engine/flat-scene').BitmapFont },
   ): Promise<RendererSession> {
-    const renderer = new PhotometricGalaxyRenderer(canvas, picture?.bare, bareParts(picture?.font ?? {}));
+    const renderer = new RendererOwner(canvas, async () => (await import('../engine/renderer')).RenderResources, picture?.bare, bareParts(picture?.font ?? {}));
     const state = initial(renderer);
     renderer.first = state.params;
     const backend = await renderer.init();
@@ -244,7 +238,7 @@ export class RendererSession {
   /** Settings for which no universe could be opened: they are not tried again at every frame. */
   refused = '';
   /** What the settings name. */
-  private universeWish() { return `${seedOf(this.obs)} ${this.obs.began ?? ''} ${this.obs.universeAt ?? ''}`; }
+  private universeWish() { return `${seedOf(this.obs)} ${this.obs.began ?? ''} ${nowIn(commonIn(this.obs), this.clock.now).eta} ${this.obs.universeAt ?? ''}`; }
   /** Opens the universe that the settings name anew, in a galaxy of this kind. Settles when one is there. */
   beginUniverse(start: import('./universe').Start): Promise<void> {
     if (typeof Worker === 'undefined') return Promise.reject(new Error('No workers here'));
@@ -437,7 +431,7 @@ export class RendererSession {
     if (!specCam.pose) pageFraming(camera,obs,params);
     bindCamera(camera,params,obs);
     this.universe?.edited();
-    this.markDirty();
+    syncScene(this);
   }
 
   applyPreset(idOrName: string | CorePresetId): void {
@@ -680,23 +674,15 @@ export class RendererSession {
    * the fly camera under `fly` input, unless it has been `flown` already, step by step. Returns whether the timeline moved.
    */
   advance(dtSec: number, fly: FlyInputState, flown = false): boolean {
-    const params = this.params, flat = this.renderer.flat, start = flat ? performance.now() : 0;
-    let timelineMoved = false;
-    if (this.timelinePlaying) {
-      const from = this.clock.now;
-      this.clock.pass(dtSec, TIMELINE_PACE * STAGE_SECONDS);
-      const group = isGroup(params), ring = !group && isDisplaced(params) && (params.collisionalRing ?? 0) > 0;
-      if (group) params.groupTimeMyr = this.myr.play(from, this.clock.now, params.groupTimeMyr ?? GROUP_MYR, GROUP_LAST_MYR);
-      else if (ring) params.encounterMyr = this.myr.play(from, this.clock.now, params.encounterMyr ?? RING_MYR, RING_LAST_MYR);
-      else params.mTime = this.merger.play(from, this.clock.now, params.mTime ?? MERGER_DEFAULT_MTIME);
-      timelineMoved = true;
-      if (group || ring || isDynamicalMergerEnabled(params)) {
-        this.markScrubDirty();
-      } else {
-        this.dirty = true;
-      }
+    const flat = this.renderer.flat, start = flat ? performance.now() : 0;
+    const timelineMoved = this.timelinePlaying;
+    if (timelineMoved) this.clock.pass(dtSec, TIMELINE_RATE);
+    if (this.applied !== this.clock.now) {
+      this.applied = this.clock.now;
+      syncScene(this);
+      if (this.starSystem?.system) this.starSystem.update();
+      else if (this.systemOf && this.systemOf.time !== this.clock.now) this.setBodies({ ...this.systemOf, time: this.clock.now });
     }
-
     if (!flown) this.fly(dtSec, fly);
     this.followUniverse(dtSec, fly);
     if (flat) flat.numbers.advanceMs = performance.now() - start;
@@ -800,11 +786,14 @@ export class RendererSession {
     return { tel, keep: !!tel && !tel.held };
   }
 
+  /** The galaxy that is the scene: its place in the universe, or what the scene was made from. */
+  get address() {
+    return this.obs.universeAt || `${this.activeScenario.id}/${this.params.seed}`;
+  }
+
   frame(now: number, snapshot = false): FrameTelemetry | null {
-    const start = this.renderer.flat ? performance.now() : 0;
+    const start = performance.now();
     if (this.starSystem?.system && (this.dirty || snapshot)) this.starSystem.update();
-    const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
-    const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
     if (!(this.wantsFrame(now) || this.again || snapshot)) {
       this.perfMonitor.notifyIdleTick();
       return null;
@@ -814,21 +803,22 @@ export class RendererSession {
     if (this.renderer.isGpuQueueSaturated(this.dirty)) return null;
     if (this.renderer.mayDraw && !this.renderer.mayDraw(this.params, this.camera, this.obs)) return null;
     this.syncInstrument();
-    if (this.renderer.flat) {
-      const force = this.again || snapshot || !!this.renderer.flat.onFree;
-      this.asked = this.again = false;
-      const frames = this.flightFrames();
-      this.renderer.flat.numbers.prepareMs = performance.now() - start;
-      const tel = this.renderer.flat.render(this.params, this.paramsEpoch, this.camera, frames, this.debug, force);
-      this.dirty = this.asked;
-      if (!tel.held) this.boot.firstFrameMs ??= performance.now();
-      if (!tel.held && !tel.unfinished && !this.dirty) this.boot.settledMs ??= performance.now();
-      return this.lastTelemetry = tel;
-    }
-    const wantOverlay = anyVectorOverlayActive(this.debug);
+    const { again } = this, { flat } = this.renderer;
     // From here on this frame uses the state: whoever asks later asks for the next one.
-    const refineOnly = !snapshot && !this.dirty && this.moreToCome && !this.continuousRender && !this.again;
     this.asked = this.again = false;
+    const tel = flat ? flat.render(this, snapshot || again, start) : this.photograph(now, snapshot, again);
+    if (!tel) return null;
+    this.dirty = this.asked;
+    if (!tel.held) this.boot.firstFrameMs ??= performance.now();
+    if (!this.refining && !this.dirty && !(flat && (tel.held || tel.unfinished))) this.boot.settledMs ??= performance.now();
+    return this.lastTelemetry = tel;
+  }
+
+  private photograph(now: number, snapshot: boolean, again: boolean): FrameTelemetry | null {
+    const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
+    const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
+    const wantOverlay = anyVectorOverlayActive(this.debug);
+    const refineOnly = !snapshot && !this.dirty && this.moreToCome && !this.continuousRender && !again;
     const scene = !snapshot && this.dirty && this.renderer.prepareEdit
       ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
       : this.params;
@@ -873,7 +863,6 @@ export class RendererSession {
       // dustAccumulating), so it may show the first frame of the mean.
       !snapshot, refineOnly,
     );
-    this.lastTelemetry = tel;
     this.perfMonitor.recordRenderedRafFrame(
       now,
       Boolean(tel.hasTimestampQuery),
@@ -883,14 +872,12 @@ export class RendererSession {
       tel.starfield,
       tel.activeSplatCount,
     );
-    this.dirty = scene !== this.params || this.asked;
+    this.asked ||= scene !== this.params;
     this.refining =
       tel.hierarchy.spawnsThisFrame > 0 ||
       Boolean(tel.dustAccumulating);
     // The exposure's jump to a new instrument belongs to the first frame that shows it.
     if (tel.held) this.lightKey?.clear();
-    if (!tel.held) this.boot.firstFrameMs ??= performance.now();
-    if (!this.refining && !this.dirty) this.boot.settledMs ??= performance.now();
     return tel;
   }
 

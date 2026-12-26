@@ -422,6 +422,7 @@ export class Digicam {
     const { on, graph, stages } = this.tools, e = this.engine, line = (id: 'numbers' | 'graph' | 'stages' | 'report' | 'record', name: string, does: string, lit?: boolean): Row => { const k = this.sign(id); return { id: 'tool-' + id, name, ...(k ? { text: k, caps: [k] } : {}), lit, run: () => this.instrument(id), does }; };
     const suites = (this.out.benchmark?.suites ?? []).map(([id, name], i): Row => { const ask = this.sure === id, k = i ? '' : this.sign('bench'); return { id: 'bench-' + id, name: ask ? `Start ${name.toLowerCase()} now?` : name, ...(k && !ask ? { text: k, caps: [k] } : {}), run: () => { if (ask) { this.sure = ''; this.menu?.leave(); this.out.benchmark!.run(id); } else { this.sure = id; this.sound('detent'); } }, does: ask ? 'Start' : 'Run' }; });
     return [line('numbers', 'Numbers', on ? 'Off' : 'On', on), line('graph', 'Graph', graph && on ? 'Off' : 'On', on && graph), line('stages', 'Parts', stages && on ? 'Off' : 'On', on && stages), line('report', 'Copy report', 'Copy'), line('record', 'Record a minute', 'Begin'),
+      { id: 'tool-agent', name: 'Let an agent in', does: 'Connect', run: () => this.heard(import('../app/agent-tab').then(a => a.shareTab()), 'Cannot connect to agent') },
       ...proofRows(this, suites),
       ...(e ? [{ id: 'head-views', name: 'Views and switches', head: true } as Row, ...this.section(c => c.tab === 'analysis' && !['qualityTier', 'systemBodies'].includes(c.id), true)] : [])];
   }

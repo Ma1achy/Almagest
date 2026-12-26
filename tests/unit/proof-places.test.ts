@@ -15,6 +15,7 @@ import { makeDefaultObs } from '../../src/session/defaults';
 import type { RendererSession } from '../../src/session/renderer-session';
 import { StarSystemHost } from '../../src/session/star-system';
 import { moved, Universe } from '../../src/session/universe';
+import * as address from '../../src/universe/address';
 import { UniverseClock } from '../../src/universe/clock';
 import { ETA_NOW } from '../../src/universe/cosmology';
 import type { Address, Vec3 } from '../../src/universe/interface';
@@ -96,11 +97,19 @@ it('reads the galaxy from the catalogue and rejects a kept seed, edited scene or
   try {
     visit.begin(sources);
     const loaded = await visit.open('galaxy');
+    expect(loaded.place.number).toBe('UnG 4V8H NWC4-K');
     const u = await background(s);
     visit.verify();
     expect([...sources].join()).toContain(u.stage.key);
     const place = findPlace('galaxy'), record = places.sky.recordNow(place.where.galaxy, ETA_NOW);
-    expect(() => new ProofSources(sources, { ...loaded, place, record }, s)).toThrow('led-to.json');
+    const verify = () => new ProofSources(sources, { ...loaded, place, record }, s);
+    expect(verify).not.toThrow();
+    const wrongSeed = address.drawnSeed(place.seed, record.address) + 1;
+    const substitute = vi.spyOn(address, 'drawnSeed').mockReturnValue(wrongSeed);
+    try {
+      expect(verify).toThrow('drawing seed that does not match its address');
+      expect(() => places.resolve('galaxy')).toThrow('drawing seed that does not match its address');
+    } finally { substitute.mockRestore(); }
     s.obs.enableForegroundStars = true;
     expect(() => visit.verify()).toThrow('by chance');
     s.obs.enableForegroundStars = false;
@@ -120,7 +129,10 @@ it('follows the resolved star to its world and rejects extra bodies and planted 
   const visit = new Visit(s, {} as HTMLCanvasElement, new AbortController().signal, 128, () => {});
   try {
     visit.begin(sources);
-    const { place }: LoadedPlace = await visit.open('planet');
+    const loaded: LoadedPlace = await visit.open('planet');
+    const { place } = loaded;
+    expect(place.number).toBe('UnS 4Q6Q VGG4-ACPJMGG01DED-A5-Z');
+    expect(() => new ProofSources(sources, { ...loaded, star: undefined }, s)).toThrow('The star does not match its catalogue address');
     await background(s);
     visit.verify();
     const host = s.starSystem, scene = s.renderer.bodies!;

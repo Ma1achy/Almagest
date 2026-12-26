@@ -192,3 +192,17 @@ describe('the scene among the galaxies of the catalogue', () => {
     expect([...all.keys()].map(k => k.split('|')[0])).toEqual(['one', 'two']);
   });
 });
+
+it('requests the new bare scene with its stars on the handover tick', async () => {
+  const h = host(), u = new Universe({ ...h, renderer: { ...h.renderer, bare: true } }, () => fake(), 1);
+  await u.open();
+  await until(u, () => u.last.count > 0);
+  const before = u.stage;
+  await u.flyTo({ galaxy: KEPT[1]!.at });
+  await until(u, () => u.stage !== before);
+  expect(u.empty).toBe(false);
+  const shown = [...u.flatRows().changes()].flatMap(edit => edit?.keys ?? []);
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown).not.toContain(u.stage.key);
+  u.close();
+});

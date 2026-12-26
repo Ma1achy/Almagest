@@ -1,3 +1,5 @@
+import { lineAbundance } from '../physics/gas/line-abundance';
+import { clusterGas } from '../physics/cluster-gas';
 /**
  * Young clusters that light a nebula, and the birth cloud around each.
  *
@@ -53,7 +55,7 @@ export const giantGas = (sigma: number) => 14.6 * CLOUD_N * sigma ** 3;
 /** The cluster sits this many cloud sigmas off its centre, on the thin side [A]: regions are bowls, not balls. */
 const OFFSET = 1;
 
-interface Cluster { centre: V3; massMsun: number; ageMyr: number; key: number; /** Seed its stars' masses are drawn with; without it they stand at the middle of each rank. */ drawn?: number }
+interface Cluster { elements?: import('../../../universe/elements').Inventory; centre: V3; massMsun: number; ageMyr: number; key: number; /** Seed its stars' masses are drawn with; without it they stand at the middle of each rank. */ drawn?: number }
 export interface HiiCluster extends Cluster {
   /** Its complex's cloud, gathered from the disc's gas (gather.ts): on the widest region, which draws it. */
   gather?: Gather;
@@ -118,12 +120,13 @@ export interface LineMix { high: number; low: number; rim: number; edge: number;
  * and ionisation parameter U = Q / (4 pi R^2 n c): hot young stars close to dense gas are strong in [O III], old wide ones
  * in [N II] and [S II]. He I follows [O III] here [A: same sense and similar range over the grid].
  */
-export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others' | 'lines'>): LineMix {
+export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others' | 'lines' | 'elements'>): LineMix {
   if (c.lines) return c.lines;
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr);
   const n = ionisedDensity(q, R) / Math.sqrt(filling(R)), edgeU = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * 2.998e10)), u = gridLogU(edgeU);
-  const at = (log10U: number, ageMyr: number, logZ: number, neCm3 = 100) => {
-    const l = nebularLines({ q: 1, log10U, oh: regionOxygen(logZ), ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3 });
+  const ownGas = c.elements && lineAbundance(regionOxygen(c.logZ), c.elements);
+  const at = (log10U: number, ageMyr: number, logZ: number | null, neCm3 = 100) => {
+    const l = nebularLines({ q: 1, log10U, oh: regionOxygen(logZ ?? 0), abundance: logZ === null ? undefined : ownGas, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3 });
     return [l.OIII5007 / l.Ha, l.NII6584 / l.Ha, (l.SII6716 + l.SII6731) / l.Ha] as const;
   };
   // The grid has every kind of star; a small cluster lacks the hottest, whose photons above 35 eV make O++.
@@ -133,7 +136,7 @@ export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | '
   // Gas not in O++ is in O+ and N+: the [N II] of the same grid where its [O III] is this low.
   let low = u;
   while (low > -4 && at(low, c.ageMyr, c.logZ)[0] > thinO3) low -= 0.05;
-  const [, n2, thin] = at(low, c.ageMyr, c.logZ), ref = at(gridLogU(stromgrenLogU(1e50, 10)), 2, 0, 10);
+  const [, n2, thin] = at(low, c.ageMyr, c.logZ), ref = at(gridLogU(stromgrenLogU(1e50, 10)), 2, null, 10);
   // The grid is for thin gas; collisions put [S II] out first. [S II] / [N II] of our own balance (tables/zones.json) at
   // 30, 300 and 5000 cm^-3: 0.65, 0.54, 0.18 of [N II], this times the grid's 0.6, 0.55 and 0.18 [D].
   const s2 = thin * 0.72 / (1 + n / 2100);
@@ -391,7 +394,8 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
       const clumpMsun = m / CLUMP_EFFICIENCY;
       // Its own motion, for its own age: one born late has not left yet.
       const gone = Math.max(0, freeMyr(age)) / Math.max(1e-9, freeMyr(d.ageMyr));
-      here.push({ ...(history ? { drawn: seed, pressure: layers.pressure(site) } : {}), key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
+      const birth = clusterGas(gas.tables.profiles, Math.hypot(site[0], site[1]) * gas.kpcPerUnit, Math.max(0, age) / 1000, i);
+      here.push({ ...birth && { elements: birth.elements }, ...(history ? { drawn: seed, pressure: layers.pressure(site) } : {}), key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: birth ? birth.oh - regionOxygen(0) : d.logZSolar,
         centre: place.map((x, a) => x + gone * d.movedHr[a]!) as V3, cloudAt: site, cloudPc: cloud ? 0.6 * cloud.radius : cloudPc,
         ...(found ? { bornIn: [found.n, wide] as [number, number] } : {}), eddy: cloud ? boundEddy(cloud.column) : LARSON_KMS, nPeak: cloud ? 0 : nPeak, sigmaPc: cloud ? 1 : Math.cbrt(clumpMsun / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }

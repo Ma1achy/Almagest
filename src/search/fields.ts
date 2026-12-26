@@ -1,3 +1,5 @@
+import { discFields } from './field-disc';
+import { layerFields } from './field-layers';
 import { finestLevel } from '../core/cube';
 import { type Field, type FieldValue } from './field';
 import { type FieldPoint, type FieldSite, type FieldHost, fieldSite } from './field-site';
@@ -12,7 +14,7 @@ import { thingFields } from './field-things';
 
 export const fields: readonly Field[] = [
   ...universeFields, ...galaxyFields, ...nebulaFields, ...systemFields,
-  ...starFields, ...planetFields, ...groundFields, ...thingFields,
+  ...discFields, ...starFields, ...planetFields, ...layerFields, ...groundFields, ...thingFields,
 ];
 export const fieldTable = fields.map(({ sample: _sample, ...row }) => row);
 const byId = new Map(fields.map(f => [f.id, f]));
@@ -52,6 +54,9 @@ export function checkPoint(host: FieldHost, p: FieldPoint) {
     if (v && (v.length !== 3 || !v.every(Number.isFinite))) throw new RangeError('Give three finite coordinates');
   }
   if (p.dir && Math.abs(Math.hypot(...p.dir) - 1) > 1e-6) throw new RangeError('Give a unit direction on the body');
+  if (p.altitudeM !== undefined && !(p.altitudeM >= 0 && Number.isFinite(p.altitudeM))) {
+    throw new RangeError('Give a finite height above the surface in metres');
+  }
   const level = p.groundLevel;
   if (level !== undefined && (!Number.isInteger(level) || level < 0 || !host.body() || level > finestLevel(host.body()!.radius))) {
     throw new RangeError('Choose a terrain level made on this body');

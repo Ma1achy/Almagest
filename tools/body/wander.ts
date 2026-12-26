@@ -1,6 +1,7 @@
 /** How far the light of the sky has wandered, for the air of this Earth, into src/engine/body/wander.json: bundled and run by node, `wander.ts FILE [paths]`. */
 import { writeFileSync } from 'node:fs';
-import { channelsOf, gasScaleM } from '../../src/engine/body/air';
+import { channelsOf } from '../../src/engine/body/air';
+import { gasScaleM } from '../../src/core/gas-scale';
 import { airOf, WORLDS } from '../../src/kinds/planet/living/record';
 import { HEIGHTS_DEG, wander } from '../../src/engine/body/wander';
 

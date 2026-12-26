@@ -222,6 +222,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
       let kind = q.kind_flags & 0xFFu;
+      // #count prim_met
       if (kind == VT_PRIM_HII) {
         vt_hii_glow(hits, s, sys, q, pr.x + i, ol - q.centre, dl, ray, lw);
         continue;

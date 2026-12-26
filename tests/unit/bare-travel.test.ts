@@ -1,0 +1,85 @@
+import { expect, it, vi } from 'vitest';
+import { findPlace } from '../../src/app/bench/places';
+import { resolveStar } from '../../src/app/bench/resolve-star';
+import { cameraPlace, defaultCamera } from '../../src/core/camera';
+import { faceOf } from '../../src/core/cube';
+import { convert, type Vec3 } from '../../src/core/frames';
+import { drawnOf } from '../../src/engine/body/scene';
+import { DEBUG, PRESETS } from '../../src/engine/config';
+import { ownerBytes } from '../../src/engine/owner-bytes';
+import { makeGroundPage } from '../../src/kinds/planet/land/page-job';
+import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/makers/galaxy/types';
+import { FlatBodies } from '../../src/session/bare/bodies';
+import { BareSelection } from '../../src/session/bare/selection';
+import type { BareSession } from '../../src/session/bare/session';
+import { BareTravel } from '../../src/session/bare/travel';
+import { wordOf } from '../../src/universe/address';
+import { keyOf, openCatalogue } from '../../src/universe/catalogue';
+import { UniverseClock } from '../../src/universe/clock';
+import { NONE } from '../../src/universe/common';
+import { flightFrames } from '../../src/universe/scene-frames';
+
+function visit() {
+  const camera = defaultCamera(320, 240);
+  const record = new Float32Array(RADIATIVE_SPLAT_3D_FLOATS);
+  const words = new Uint32Array(record.buffer);
+  const place = findPlace('ground');
+  const star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
+  record.set(star.at);
+  words[Word.seed_id] = wordOf(star.in!);
+  Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
+  const session = { camera, clock: new UniverseClock(), params: PRESETS.spiral, address: keyOf(place.where.galaxy),
+    flightFrames: () => flightFrames(1), gpu: { bodies: null }, flat: { heldStars: () => [record] }, markDirty: vi.fn() };
+  const trip = new BareTravel(session as unknown as BareSession, place.seed);
+  return { session, trip, star };
+}
+
+it('picks a field word at the eye and uses the catalogue address to open its system', () => {
+  const { trip, star, session } = visit();
+  expect(trip.pick(0, 0)).toBe(false);
+  expect(trip.pick(160, 120)).toBe(true);
+  expect(trip.stars.system?.spec.seed).toBe(star.seed);
+  expect(trip.targets.length).toBeGreaterThan(0);
+  expect(trip.stars.frame!.parent).toBe(session.flightFrames().scene);
+  expect(session.gpu.bodies).toBe(trip.stars.scene);
+  trip.leave();
+  expect(session.gpu.bodies).toBeNull();
+});
+
+it('uses the benchmark star with its own age and light, enters a turning ground and asks for pages', () => {
+  const { trip, star, session } = visit(), { camera, clock } = session;
+  trip.stars.open({ ...star, star: true, mass: 1 });
+  trip.go(findPlace('ground').where.body!);
+  expect(trip.land).toBeDefined();
+  const landed = vi.fn();
+  trip.landed = landed;
+  expect(trip.landHere()).toBe(false);
+  expect(landed).not.toHaveBeenCalled();
+  const frames = trip.flightFrames();
+  const solid = frames.solid!.find(s => s.frame.id.endsWith('/' + trip.target))!;
+  const eye = cameraPlace(camera, frames);
+  expect(eye.frame.id).toBe(solid.ground.id);
+  const here = convert(eye, solid.ground).offset;
+  expect(Math.hypot(...here)).toBeGreaterThan(solid.radius + 1.7);
+  const ask = vi.fn();
+  const world = new BareSelection(new FlatBodies(() => {}, () => ({ ask, stop() {} })));
+  const { result } = world.answer({ epoch: 0, camera, frames, debug: { ...DEBUG }, address: session.address, time: clock.now,
+    empty: true, viewChanged: true, bodies: trip.stars.scene });
+  expect(result.error).toBe('');
+  expect(result.reading.late.some(x => x.includes('/' + trip.target + '/'))).toBe(true);
+  expect(ask).toHaveBeenCalled();
+  const up = here.map(x => x / Math.hypot(...here)) as Vec3;
+  const name = { face: faceOf(up).face, level: 0, i: 0, j: 0, ball: 0 };
+  const land = trip.land!, radiusM = solid.radius;
+  const page = makeGroundPage({ ...name, land, radiusM });
+  trip.learn({ page: { land, radiusM, name, page } });
+  expect(landed).toHaveBeenCalledOnce();
+  const groundM = drawnOf(land, radiusM, up)!.high;
+  const at = cameraPlace(camera, trip.flightFrames());
+  expect(Math.hypot(...convert(at, solid.ground).offset) - radiusM - groundM).toBeCloseTo(1.7);
+  expect(ownerBytes(trip.buffers()).heldGrounds).toBeGreaterThan(0);
+  trip.go('');
+  expect(trip.target).toBe('');
+  expect(camera.place!.at.frame.id).toBe(trip.stars.frame!.id);
+  trip.leave();
+}, 120000);

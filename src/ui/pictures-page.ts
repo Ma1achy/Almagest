@@ -85,11 +85,11 @@ export class PicturesPage {
   /** Lines of the share page that the first screen does not need. */
   shareRows(p: Picture): Row[] {
     const m = this.m, step = (d: number) => { this.code = (this.code + d + CODES.length) % CODES.length; m.sound('detent'); m.touch(); };
-    return [...m.placeInside && p.file ? [{ id: 'code', name: 'Code on it', text: CODES[this.code]![0], step: (d: number) => step(d < 0 ? -1 : 1), run: () => step(1), does: 'Change' }] : [], ...m.out.copyView ? [{ id: 'short-link', name: 'Short link', text: 'Place only', run: () => { m.heard(this.shortLink(p), 'Not copied'); }, does: 'Copy' }] : []];
+    return [...m.placeInside && p.file ? [{ id: 'code', name: 'Code on it', text: CODES[this.code]![0], step: (d: number) => step(d < 0 ? -1 : 1), run: () => step(1), does: 'Change' }] : [], ...m.out.copyView ? [{ id: 'short-link', name: 'View link', text: 'With settings', run: () => { m.heard(this.shortLink(p), 'Not copied'); }, does: 'Copy' }] : []];
   }
   async shortLink(p: Picture) {
     let hash: string | null = null; try { const r = this.record(p); hash = r && placeHash(r); } catch { /* a place that cannot be told so shortly */ }
-    const ok = !!hash && await this.m.out.copyView!(hash); this.m.sound(ok ? 'ok' : 'no'); this.m.tell(ok ? 'Link copied' : hash ? 'Not copied' : 'Too long for a short link', ok ? 'green' : 'amber'); this.m.touch();
+    const ok = !!hash && await this.m.out.copyView!(hash); this.m.sound(ok ? 'ok' : 'no'); this.m.tell(ok ? 'Link copied' : hash ? 'Not copied' : 'View too large to share', ok ? 'green' : 'amber'); this.m.touch();
   }
 
   // ---------------------------------------------------------------- then or now

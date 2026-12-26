@@ -51,12 +51,6 @@ export const systemFields = [
     ['system.host', 'system.metals'], share),
   lane('generation', 'icyMean', 'Mean icy candidates before the count limit', 'count', s => chances(s)?.icyMean,
     ['system.host', 'system.metals']),
-  lane('generation', 'iceEdge', 'Initial inner limit for icy planets', 'AU', s => chances(s)?.icyFromAu, ['system.host']),
-  ...missing('system', 'system', 'physics', 'Young disc studies have no birth disc in a catalogue system', {
-    discMass: 'Young disc mass', discHeat: 'Young disc temperature', discDensity: 'Gas and dust density', pressure: 'Disc pressure',
-  }),
-  ...missing('system', 'system', 'chemistry', 'Formation uses broad classes and one metal value', {
-    waterLine: 'Water snow line', coLine: 'Carbon monoxide snow line', rockLine: 'Rock freezing line',
-    elements: 'Inherited elements across the disc', grains: 'Grain species and sizes',
-  }),
+  lane('generation', 'iceEdge', 'Initial inner limit for icy planets', 'AU', s => chances(s)?.icyFromAu, ['system.waterLine']),
+  ...missing('system', 'system', 'chemistry', 'No grain size distribution', { grains: 'Grain species and sizes' }),
 ];

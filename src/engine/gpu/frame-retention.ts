@@ -12,7 +12,7 @@ class Inputs {
 }
 
 export interface FrameInputs {
-  meter: Float32Array; obs: number; march: number; optics: number; sky: number; volume: number; clips: number;
+  meter: Float32Array; obs: number; march: number; optics: number; sky: number; volume: Float32Array | null; clips: number;
   splats: number; fieldStars: number; near: string; nearList?: Float32Array; membersAt: number;
   lut: string; lines: string; bend: Float32Array | null;
   field: string; cone: string; mean: string;
@@ -27,6 +27,7 @@ export class FrameRetention {
   private picture = new Inputs();
   private camera = new InputSnapshot();
   private meter = new InputSnapshot();
+  private volumeInputs = new InputSnapshot<Float32Array | null>();
   private volume?: string;
   private rows?: number;
   private canHold = false;
@@ -67,14 +68,14 @@ export class FrameRetention {
     const vt = dust.vt;
     this.volume = vt?.version;
     this.rows = vt?.rowVersion;
-    const sameVolume = this.volume === this.lastVolume && this.rows === this.lastRows;
+    const sameVolume = !this.volumeInputs.changed(x.volume) && this.volume === this.lastVolume && this.rows === this.lastRows;
     const stable = simple && !dust.making && !dust.bentRays && !dust.farSky.on && !dust.flows.active &&
       (!vt || vt.settled && !vt.carries && !vt.studied);
-    ctx.reuseFront = this.front.match(stable, x.obs, x.march, x.volume, x.clips, body.front,
+    ctx.reuseFront = this.front.match(stable, x.obs, x.march, x.clips, body.front,
       dust.dustEmit, b.rasterBg) && sameVolume && ctx.reuseLayer && ctx.reuseTiles;
     const sameMeter = !this.meter.changed([x.meter.subarray(0, 4), x.meter.subarray(5)]);
     this.canHold = this.picture.match(stable && !telescope?.pending && !telescope?.activePyramid && !telescope?.hasWings,
-      x.march, x.volume, x.clips, telescope?.planKey, telescope?.result, b.look?.version, b.skyDisplayBg,
+      x.march, x.clips, telescope?.planKey, telescope?.result, b.look?.version, b.skyDisplayBg,
       b.sceneTilesBg, b.rasterBg) && sameMeter && sameVolume && refine && ctx.reuseTiles && ctx.reuseFields &&
       (!hasLayer || ctx.reuseLayer && ctx.reuseFront);
   }
