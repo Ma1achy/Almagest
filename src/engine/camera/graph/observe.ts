@@ -120,7 +120,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     const source = id==='Optics' && direct ? 'Scene' : nodes.at(-1)?.id ?? null;
     nodes.push({id,source,input,output,tap,controls});
   }
-  add('Scene',null,'Radiance','raster','enableDeepField','universeSky','farSky','firstLight','firstLightGain','firstLightToGo','firstLightMatched','firstLightSheet','firstLightLimit','firstLightPolarised','firstLightCluster','firstLightPatch','firstLightSeed','firstLightMotion','firstLightQuality','web','webRedshift','webGone','webMoment','webAge','webGrow','compactBackground','deepFieldDensity','enableForegroundStars','cirrusStrength','toggleIsolated',
+  add('Scene',null,'Radiance','raster','enableDeepField','skyBudgetBytes','skyBudgetMs','farSky','firstLight','firstLightGain','firstLightToGo','firstLightMatched','firstLightSheet','firstLightLimit','firstLightPolarised','firstLightCluster','firstLightPatch','firstLightSeed','firstLightMotion','firstLightQuality','web','webRedshift','webGone','webMoment','webAge','webGrow','enableForegroundStars','cirrusStrength','toggleIsolated',
     film?'filmSkyMag':'observerLocation');
   add('Propagation','Radiance','Radiance','scene','enableLensing','lensMode','einsteinRadius','lensAxisRatioQ',
     'lensCoreRadius','lensPaDeg','shearGamma','enableLensedSource','sourceScale','lensLock','sourceOffsetX',

@@ -171,7 +171,6 @@ export async function loadUniversePlace(
   session.clock.now = place.moment;
   replaceObject(session.params, galaxyParams);
   session.setObs({
-    universeSky: true,
     universeAt: keyOf(place.where.galaxy),
     universeSeed: place.seed === USUAL_UNIVERSE ? undefined : place.seed,
     enableDeepField: true,

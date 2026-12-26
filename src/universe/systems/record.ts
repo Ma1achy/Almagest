@@ -88,6 +88,6 @@ export const kepler3 = (a: number, mass: number) => 2 * Math.PI * Math.sqrt(a * 
 export const shortestDay = (mass: number, radius: number) => kepler3(radius, mass);
 export const luminosity = (b: Body) => 4 * Math.PI * b.radius * b.radius * STEFAN * b.temperature ** 4;
 export const stars = (s: StarSystem) => s.bodies.filter(b => b.kind === 'star');
-export const gravity = (b: Body) => G * b.mass / (b.radius * b.radius);
+export const gravity = (b: Pick<Body, 'mass' | 'radius'>) => G * b.mass / (b.radius * b.radius);
 /** Stars under a body or pair. */
 export const starsUnder = (s: StarSystem, id: string): Body[] => { const b = bodyOf(s, id); return b ? b.kind === 'star' ? [b] : [] : pairOf(s, id)?.members.flatMap(m => starsUnder(s, m)) ?? []; };

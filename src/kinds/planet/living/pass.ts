@@ -27,6 +27,12 @@ export class LivingPass implements PartLayer {
   static wanted(this: void, scene: BodyScene) { return scene.spheres.some(s => s.planet); }
   wanted(scene: BodyScene) { return LivingPass.wanted(scene); }
   readonly store: LivingStore;
+  get footprint() {
+    const data = this.store.data;
+    const head = new Uint32Array(data.buffer, data.byteOffset, 3);
+    const sky = head[1] || head[2] || data[LivingRows.float('eye', 'under')];
+    return { live_row: (head[0]! + 1) >>> 0, live_sky: Number(!!sky) };
+  }
   /** The trace it was last bound with. */
   private pipe: GPUComputePipeline | null = null;
   /** Maps, clouds or waves are still being made. */
@@ -55,7 +61,8 @@ export class LivingPass implements PartLayer {
       const star = f.order[f.sourceRow[0]!]!, to = convertVector(star.position.map((x, i) => x - ball.position[i]!) as V3, scene.frame, solid), l = Math.hypot(...to), minus = (v: V3) => v.map(x => -x) as V3;
       // Clouds count for nothing where the planet is a few pixels wide.
       if (ball.radiusM / 1e3 / far * cameraFocalPx(camera) > 6) {
-        if (this.clouds.update(p, s.globe, ball.radiusM, { at: eye.map(x => x / far) as V3, altKm: far - ball.radiusM / 1e3, right: axes[0]!, up: minus(axes[1]!), fwd: minus(axes[2]!), focalPx: cameraFocalPx(camera), width: camera.width, height: camera.height, sun: to.map(x => x / l) as V3, turn: p.still ? 0 : -3600 * dayOf(scene, ball, [star]).spin, hours: seconds(scene.time) / 3600, seconds: from.seconds }, air, airKey, ground)) this.showing = true;
+        looked = true;
+        this.clouds.update(p, s.globe, ball.radiusM, { at: eye.map(x => x / far) as V3, altKm: far - ball.radiusM / 1e3, right: axes[0]!, up: minus(axes[1]!), fwd: minus(axes[2]!), focalPx: cameraFocalPx(camera), width: camera.width, height: camera.height, sun: to.map(x => x / l) as V3, turn: p.still ? 0 : -3600 * dayOf(scene, ball, [star]).spin, hours: seconds(scene.time) / 3600, seconds: from.seconds }, air, airKey, ground);
         this.showing = this.clouds.ready && !!this.clouds.passes;
         if (this.showing) this.device.queue.writeBuffer(s.suns, 0, this.clouds.suns(axes));
       }

@@ -69,7 +69,7 @@ try {
       if (s.camera) g.setCamera(s.camera);
     }, s);
     if (s.universe) {
-      await page.waitForFunction(depth => { const u = window.__galaxySession.universe(); return u && (u.last.magnitude >= depth || u.trouble || u.depth === Infinity); }, s.depth ?? 12, { polling: 500 });
+      await page.waitForFunction(depth => { const u = window.__galaxySession.universe(); return u && (u.last.magnitude >= depth || u.trouble || u.last.magnitude >= u.goal); }, s.depth ?? 12, { polling: 500 });
       if (s.fly) await page.evaluate(async ([key, share]) => { const u = window.__galaxySession.universe(); await u.flyTo({ galaxy: (([level, x, y, z, ...path]) => ({ level, cell: [x, y, z], path }))(key.split('/').map(Number)) }, share); }, [s.fly, s.share ?? 1]);
       if (s.fly) await page.waitForFunction(() => !window.__galaxySession.universe().travelling, null, { polling: 500 });
     }

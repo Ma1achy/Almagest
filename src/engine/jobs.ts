@@ -9,7 +9,7 @@ import type { Shelf } from './shelf';
 export interface Job<R = any, M extends object = object> { estimateMs: number; run(r: R): M; /** Long work, to be kept between visits (shelf.ts): the version of what makes it. */ keep?: string;
   /** For a maker that holds so much memory that one worker is enough: all jobs with the same word go to the same one. */ alone?(r: R): string | undefined }
 /** Whoever has work done: a kind, or the ground. The workers find it by its id in their own list (src/kinds/worker.ts). */
-export interface JobSource { id: string; jobs?: Readonly<Record<string, Job>> }
+export interface JobSource { id: string; revision?: number; jobs?: Readonly<Record<string, Job>> }
 /** Who does the work: the browser's workers (crew.ts), or a test. `size`: how many jobs it takes at once. */
 export interface Crew { readonly size: number;
   /** What later jobs need and is too large to go with each: every worker gets it once, before its next job. The last two under a `topic` are kept. */ know?(topic: string, name: string, value: unknown): void;
@@ -25,7 +25,8 @@ export function recordText(data: unknown): string {
   if (t === undefined) texts.set(data, t = JSON.stringify(data));
   return t;
 }
-export const jobKey = (source: JobSource, job: string, data: unknown): string => `${source.id}|${job}|${recordText(data)}`;
+export const jobKey = (source: JobSource, job: string, data: unknown): string =>
+  import.meta.env.DEV && source.revision ? `${source.id}|${job}@${source.revision}|${recordText(data)}` : `${source.id}|${job}|${recordText(data)}`;
 /** The memory of the typed arrays of a result. */
 export const arraysOf = (made: object): ArrayBuffer[] => [...new Set(Object.values(made).filter(v => ArrayBuffer.isView(v)).map(v => (v as ArrayBufferView).buffer as ArrayBuffer))];
 export const madeBytes = (made: object): number => arraysOf(made).reduce((a, b) => a + b.byteLength, 0);

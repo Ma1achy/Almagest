@@ -2,7 +2,7 @@ import { InputSnapshot } from '../../core/input-snapshot';
 import { displayGraph, type FrameContext } from './frame-graph';
 
 class Inputs {
-  private last?: readonly unknown[];
+  last?: readonly unknown[];
 
   match(keep: boolean, ...values: unknown[]) {
     const before = this.last;
@@ -15,7 +15,7 @@ export interface FrameInputs {
   meter: Float32Array; obs: number; march: number; optics: number; sky: number; volume: number; clips: number;
   splats: number; fieldStars: number; near: string; nearList?: Float32Array; membersAt: number;
   lut: string; lines: string; bend: Float32Array | null;
-  field: string; local: string; cone: string; mean: string;
+  field: string; cone: string; mean: string;
   edits: number; index: number; placed: boolean; view: readonly unknown[];
 }
 
@@ -33,6 +33,12 @@ export class FrameRetention {
   private lastVolume?: string;
   private lastRows?: number;
 
+  inspect(ctx: FrameContext) {
+    return { marched: ctx.marched, deposited: ctx.deposited, lod: ctx.lodDispatches.length,
+      tiles: ctx.reuseTiles, fields: ctx.reuseFields, layer: ctx.reuseLayer, front: ctx.reuseFront,
+      inputs: { tiles: this.tiles.last, fields: this.fields.last, layer: this.layer.last, front: this.front.last } };
+  }
+
   reset(ctx: FrameContext) {
     this.tiles.match(false);
     this.fields.match(false);
@@ -48,7 +54,7 @@ export class FrameRetention {
       x.membersAt, x.near, x.nearList, dust.flows.version, x.lut, x.lines, x.bend, telescope?.activePyramid, telescope?.cannot, telescope?.layerCount,
       ctx.activeSlots, b.clearBg, b.cullCountPipe, b.cullBg, b.prefixBg, b.scatterBg, b.shortSortBg, b.sortBg,
       dust.dustEmit) && !ctx.lodDispatches.length;
-    ctx.reuseFields = this.fields.match(true, x.obs, x.sky, x.field, x.local, x.cone, x.mean, ctx.tileField,
+    ctx.reuseFields = this.fields.match(true, x.obs, x.sky, x.field, x.cone, x.mean, ctx.tileField,
       b.fieldTestsBg, b.fieldKnotsBg, b.skyCellsBg);
     const hasLayer = !!body.scene || items.on;
     const f = body.frame;

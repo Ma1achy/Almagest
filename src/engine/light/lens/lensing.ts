@@ -262,7 +262,7 @@ export function compileLensAndSkyUniforms(
       // Effective coadd sky-noise footprint in detector pixels, from the survey record.
       obs.surveyPreset === 'custom_lambda' || obs.surveyPreset === 'custom_bands' ? 1
         : SURVEY_PRESETS[obs.surveyPreset]?.noiseFootprint ?? 1,
-      obs.deepFieldDensity ?? 0.35,
+      0,
       showCritCaustics ? 1.0 : 0.0,
       Math.abs(camera.galacticLatitudeDeg ?? 55),
     ],
@@ -280,11 +280,11 @@ export function compileLensAndSkyUniforms(
   );
   // vec4 5 (indices 20..23): cosmological distance ratios + dynamical mTime + lens scale px
   extra.set([etaPrimary, etaInnerRing, params.mTime ?? 10.0, sLensPx], 20);
-  // vec4 6 (indices 24..27): compact background, IFN cirrus, tiled field ready, CCD bleed
+  // vec4 6 (indices 24..27): unused, IFN cirrus, tiled field ready, CCD bleed
   const defaultCirrus = obs.presentMode === 2 ? 0.0 : 0.04;
   extra.set(
     [
-      Number(!!obs.compactBackground),
+      0,
       obs.cirrusStrength ?? defaultCirrus,
       0,
       obs.ccdBleed ?? 0.0,
@@ -323,7 +323,7 @@ export function compileLensAndSkyUniforms(
     lensCfg0: [enableLensing ? 1.0 : 0.0, thetaEPx, lensQ, corePx],
     lensCfg1: [cosPa, sinPa, g1, g2],
     skyCfg: [
-      obs.enableDeepField !== false && (obs.deepFieldDensity ?? 0.35) > 1e-4 ? 1.0 : 0.0,
+      obs.enableDeepField !== false ? 1.0 : 0.0,
       effLambdas.every((um) => um > 5) ? 1 : 0,
       effSpikeIdx,
       effSpikeStr,

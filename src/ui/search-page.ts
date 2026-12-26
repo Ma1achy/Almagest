@@ -1,3 +1,4 @@
+import { onScreen, targetAt } from './target-at';
 /** Find: what is near, galaxies, planets and what was visited, and whatever a word or a question leads to. It comes with the engine. */
 import { heard, spawn } from '../core/spawn';
 import type { Hit } from '../search/find';
@@ -212,8 +213,8 @@ export class SearchPage {
       return;
     }
     const b = r.goal && e.sphere(r.goal); if (!b) return;
-    const s = e.project(b.position), p = s && toDots(d, e, s);
-    if (p && p[0] >= 0 && p[1] >= 0 && p[0] < d.w && p[1] < d.h) { const h = Math.max(9, e.size(r.goal!) * d.h + 5); if (h < d.h * .48) brackets(d, p[0], p[1], h, h * .85, Math.min(7, h * .5)); return; }
+    const s = e.project(b.position);
+    if (onScreen(e,s)) { const p = toDots(d,e,s), h = Math.max(9, e.size(b.id) * d.h + 5); if (h < d.h * .48 && targetAt(e,b,s)) brackets(d, p[0], p[1], h, h * .85, Math.min(7, h * .5)); return; }
     // Towards it, from the middle to the edge of the picture; never under the list or the wheel.
     const way = e.towards(b.position), k = len([way[0], way[1], 0]) || 1, ux = way[0] / k, uy = way[1] / k, t = Math.min((d.w / 2 - 14) / Math.max(1e-6, Math.abs(ux)), (d.h / 2 - 14) / Math.max(1e-6, Math.abs(uy)));
     const x = Math.round(d.w / 2 + ux * t), y = Math.round(Math.min(x > f.cx - 230 ? f.cy - 72 : d.h, d.h / 2 + uy * t));

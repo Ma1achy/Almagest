@@ -71,6 +71,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export interface Tools { on: boolean; graph: boolean; stages: boolean }
 export interface Outside {
   store?: Store;
+  inspection?(reading: import('../engine/inspect-view').Reading | null): void;
   sound(id: SoundId): void;
   copy(text: string): Promise<boolean>;
   /** Copies plain text directly to the clipboard without changing the page URL. */

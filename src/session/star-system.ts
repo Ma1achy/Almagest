@@ -19,6 +19,7 @@ import { galaxyScale } from '../makers/galaxy/scene/units';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../makers/galaxy/types';
 import { edited, readEdits, type Edits } from '../universe/systems/edit';
 import { makeSystem } from '../universe/systems/make';
+import type { Moment } from '../universe/clock';
 import { path, places } from '../universe/systems/orbit';
 import { YOUNG_DISCS } from '../universe/systems/young';
 import { isSun } from '../universe/systems/suns';
@@ -47,6 +48,8 @@ export function readSystem(x: unknown): SavedSystem | null {
   if (bent === null) return null;
   return { ...(bent ? { bent } : {}), seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(isCrowd(s.crowd) ? { crowd: s.crowd } : {}), ...(finite(s.dead) && BORN.includes(s.dead) ? { dead: s.dead } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(share(s.imagined) ? { imagined: share(s.imagined) } : {}), ...(s.fed ? { fed: s.fed } : {}), ...(s.disc !== undefined ? { disc: s.disc } : {}), ...(s.birth ? { birth: s.birth, ...(s.since ? { since: s.since } : {}) } : {}), ...(s.compact ? { compact: s.compact, ...(s.since ? { since: s.since } : {}) } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}), edits: readEdits(s.edits) };
 }
+export const seedSystem = (saved: SavedSystem, how: Common) => makeSystem(saved.star ? specIn(saved,how) : saved);
+
 export class StarSystemHost {
   saved: SavedSystem | null = null;
   /** The record with its changes, its frame, and what is in the picture of it. */
@@ -69,7 +72,7 @@ export class StarSystemHost {
   }
   private how: Common = NONE;
   /** A star of the galaxy goes by the causes of its universe; a system somebody set up is as it was set up. */
-  private make(saved: SavedSystem): void { this.how = this.common; this.made = makeSystem(saved.star ? specIn(saved, this.how) : saved); }
+  private make(saved: SavedSystem): void { this.how = this.common; this.made = seedSystem(saved,this.how); }
   private get common(): Common { const how = commonIn(this.session.obs), own = share(this.saved?.imagined); return own > how.imagined ? { ...how, imagined: own } : how; }
   private build(): void {
     this.how = this.common; this.system = withLife(edited(this.made!, this.saved!.edits ?? {}), this.how);
@@ -96,13 +99,17 @@ export class StarSystemHost {
     const { camera, clock } = this.session, eye = this.eye(), key = JSON.stringify([String(clock.now), eye, this.most, camera.flyQuat, camera.mode]);
     if (key === this.key) return;
     this.key = key;
-    const plain = placed(this.system, this.frame, clock.now, eye, this.most, this.kept), scene = this.saved?.bent ? bentScene(plain, this.saved.bent, clock.now) : plain, near = this.near(eye);
-    // The sand one has gone down to stays while its world is in the picture (ui/engine.ts, goSand).
-    const lies = this.scene?.small?.filter(t => t.name && scene.spheres.some(b => b.id === t.on)); if (lies?.length) scene.small = [...(scene.small ?? []).filter(t => !t.name), ...lies];
+    const scene = this.sceneAt(clock.now,eye), near = this.near(eye);
     this.scene = scene; this.shown = near;
     this.session.showSystem(scene, near);
     // The camera rode along with the ball it is at: that is no change to answer.
     this.key = JSON.stringify([String(clock.now), this.eye(), this.most, camera.flyQuat, camera.mode]);
+  }
+  sceneAt(time: Moment, eye = this.eye()) {
+    const plain = placed(this.system!, this.frame!, time, eye, this.most, this.kept), scene = this.saved?.bent ? bentScene(plain, this.saved.bent, time) : plain;
+    // The sand one has gone down to stays while its world is in the picture (ui/engine.ts, goSand).
+    const lies = this.scene?.small?.filter(t => t.name && scene.spheres.some(b => b.id === t.on)); if (lies?.length) scene.small = [...(scene.small ?? []).filter(t => !t.name), ...lies];
+    return scene;
   }
   get inPicture() { return this.shown; }
   private eye(): V3 {

@@ -53,12 +53,12 @@ it('leaves alone what somebody has zoomed since', () => {
   film.useDevice(s, list.find(d => d.name === 'Hubble ACS')!); expect(JSON.stringify(cameraEye(s.camera))).toBe(eye); expect(reach(s.camera) / k).toBeCloseTo(1, 6);
 });
 /** What is in the sky: everything the graph counts to the scene and to the way there, and what has no control of its own. `skyMagArcsec2` is the glow of a survey's own site. */
-const SKY = [...new Set([...[...stageFor].filter(([, stage]) => stage === 'Scene' || stage === 'Propagation').map(([id]) => id), 'enableDeepField', 'deepFieldDensity', 'compactBackground', 'universeSky', 'universeSeed', 'universeAt', 'farSky',
+const SKY = [...new Set([...[...stageFor].filter(([, stage]) => stage === 'Scene' || stage === 'Propagation').map(([id]) => id), 'enableDeepField', 'universeSeed', 'universeAt', 'farSky',
   'imagined', 'peoples', 'planets', 'wet', 'metals', 'began', 'enableForegroundStars', 'cirrusStrength', 'distanceMpc', 'redshiftZ', 'enableLensing', 'shearGamma', 'shearPhiDeg', 'web', 'webAge'])];
 describe('the sky', () => {
   const sky = (s: RendererSession) => Object.fromEntries(SKY.map(k => [k, (s.obs as unknown as Record<string, unknown>)[k]]));
-  const skies: [string, Partial<RendererSession['obs']>][] = [['as the scene has it', {}], ['switched off', { enableDeepField: false, deepFieldDensity: 0, enableForegroundStars: false, cirrusStrength: 0 }],
-    ['full', { enableDeepField: true, deepFieldDensity: 1.55, compactBackground: true, enableForegroundStars: true, cirrusStrength: .4, enableLensing: true, einsteinRadius: 1.2 }], ['of the universe itself', { enableDeepField: true, universeSky: true, universeSeed: 7, farSky: true }]];
+  const skies: [string, Partial<RendererSession['obs']>][] = [['as the scene has it', {}], ['switched off', { enableDeepField: false, enableForegroundStars: false, cirrusStrength: 0 }],
+    ['full', { enableDeepField: true, enableForegroundStars: true, cirrusStrength: .4, enableLensing: true, einsteinRadius: 1.2 }], ['of the universe itself', { enableDeepField: true, universeSeed: 7, farSky: true }]];
   it.each(skies)('%s stays with every camera in turn', (_, own) => {
     const wrong: string[] = [], s = fakeSession('spiral'); s.setObs(own); const first = JSON.stringify(sky(s)), stars = JSON.stringify(s.params);
     for (const d of all(s)) {

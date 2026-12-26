@@ -1,7 +1,7 @@
 /** The solid things about somebody who walks: asked of what stands in the world (things.ts), made by workers, put on the axes of the ground. */
 import type { Moment } from '../../universe/clock';
 import type { ItemIndex } from '../items';
-import { recordText, type Jobs, type JobSource } from '../jobs';
+import { jobKey, type Jobs, type JobSource } from '../jobs';
 import type { AnyKind } from '../kind';
 import { placeAt } from '../way';
 import { sorted, type Bodies, type Rows } from './bodies';
@@ -11,7 +11,7 @@ import { len, sub, type Turn, type V3 } from './vec';
 const sources = new WeakMap<AnyKind, JobSource>();
 const sourceOf = (k: AnyKind): JobSource => {
   const had = sources.get(k); if (had) return had;
-  const s = k.solid!, made: JobSource = { id: `${k.id} solid`, jobs: { solid: { estimateMs: s.estimateMs, ...s.keep && { keep: `${s.keep}|solid-1` }, run: (q: unknown) => sorted(s.faces(q)) } } };
+  const s = k.solid!, made: JobSource = { id: `${k.id} solid`, ...import.meta.env.DEV && { revision: (k as JobSource).revision }, jobs: { solid: { estimateMs: s.estimateMs, ...s.keep && { keep: `${s.keep}|solid-1` }, run: (q: unknown) => sorted(s.faces(q)) } } };
   sources.set(k, made); return made;
 };
 /** For the workers' list. */
@@ -39,7 +39,7 @@ export class Near {
       const o = item.place.offset, away = Math.hypot(o[0] * metres - eye[0], o[1] * metres - eye[1], o[2] * metres - eye[2]) - e.reachM; if (away > REACH) continue;
       const of = solid.of ? solid.of(item.data) : item.data; if (!of) continue;
       const source = sourceOf(e.kind); this.take(source);
-      const key = `${source.id}|solid|${recordText(of)}`, bodies = this.made.get(key); used.add(key);
+      const key = jobKey(source, 'solid', of), bodies = this.made.get(key); used.add(key);
       if (!bodies) { this.jobs().ask(source, 'solid', of, 100 / (1 + Math.max(away, 0))); asked.add(source); if (!this.jobs().hopeless(key)) this.waits++; continue; }
       this.made.delete(key); this.made.set(key, bodies);
       const { own } = placeAt(item.place, time, metres), size = item.size ?? 1, list: readonly unknown[] = solid.at ? item.pieces ?? [] : [null];

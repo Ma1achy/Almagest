@@ -1,3 +1,4 @@
+import { viewControl } from '../engine/view-choice';
 import { LIT, isLit } from '../kinds/early/first-gas-view';
 import { FPS, SPAN, flightWords } from '../kinds/early/flight';
 import { AGES, CLOSE, youngOf } from '../kinds/early/young-view';
@@ -538,11 +539,10 @@ export function createSchema(session: RendererSession, actions: {
   tab = 'galaxy';
   section = 'Sky';
   defaults = {};
-  o('enableDeepField', 'Background galaxies',{help:'Include distant galaxies behind the target.'});
-  o('universeSky', 'Real places', {read:()=>!!obs.universeSky, visibleWhen:()=>!!obs.enableDeepField, help:'The galaxies behind are those of one seeded universe. Choose one, fly to it. The first sky takes a minute.'});
+  o('enableDeepField', 'Background galaxies',{help:'Every one is a place of this universe: choose one, fly to it.'});
+  o('skyBudgetBytes', 'Galaxy list', {range:[1048576,67108864,1048576], unit:'bytes', read:()=>obs.skyBudgetBytes ?? 16777216});
+  o('skyBudgetMs', 'Search time', {range:[0,600000,1000], unit:'ms', read:()=>obs.skyBudgetMs ?? 0, help:'Zero allows the search to finish.'});
   o('farSky', 'Keep the far sky', {read:()=>!!obs.farSky, help:'Inside a galaxy, keep its light and dust by direction and march again only what has shifted.'});
-  o('compactBackground', 'Arcminute field', {read:()=>!!obs.compactBackground, visibleWhen:()=>!!obs.enableDeepField && !obs.universeSky});
-  o('deepFieldDensity', 'Galaxy density', {requires: 'enableDeepField', range: [0, 2.5, .01], visibleWhen: () => !!obs.enableDeepField && !obs.universeSky});
   o('enableForegroundStars', 'Foreground stars', {read:()=>!!obs.enableForegroundStars, help:'Include Milky Way stars in front of the target.'});
   o('cirrusStrength', 'Foreground dust', {range: [0, 1, .02], help: 'Galactic cirrus (IFN) in the foreground sky.'});
   // The first light (src/kinds/early): behind everything, in every band that sees 2.7 K. Its own contrast is one part in 100 000.
@@ -568,13 +568,13 @@ export function createSchema(session: RendererSession, actions: {
   o('webGone', 'Web, distance', {visibleWhen:()=>obs.web==='flight', range:[8,9700,1], unit:'Mpc', read:()=>obs.webGone ?? 17, write:v=>{ delete obs.webMoment; obs.webGone=Number(v); }, help:'Outward with the clock stopped: each place is shown at the age its light left.'});
   o('webAge', 'Galaxy, age', {visibleWhen:()=>obs.web==='one-galaxy', range:[AGES[0]!,AGES.at(-1)!,.05], unit:'billion years', read:()=>obs.webAge ?? AGES.at(-1)!, help:'One galaxy from 450 million years after the start to today, all at one scale. The nearest of ten ages is shown.'});
   o('webGrow', 'Web, size of galaxies', {visibleWhen:()=>!!obs.web && obs.web!=='deep-field' && !isLit(obs.web) && !youngOf(obs), range:[1,12,.5], unit:'×', read:()=>obs.webGrow ?? 6});
-  let savedSky = {enableDeepField:true,deepFieldDensity:.35,enableForegroundStars:false,cirrusStrength:.14};
-  const isolated = () => !(obs.enableDeepField && obs.deepFieldDensity) && !obs.enableForegroundStars && !obs.cirrusStrength;
+  let savedSky = {enableDeepField:true,enableForegroundStars:false,cirrusStrength:.14};
+  const isolated = () => !obs.enableDeepField && !obs.enableForegroundStars && !obs.cirrusStrength;
   add('toggleIsolated', 'Isolate galaxy', {caption: () => isolated() ? 'Restore sky' : 'Isolate galaxy', action: () => {
     if (isolated()) {
       Object.assign(obs,savedSky);
     } else {
-      savedSky = {enableDeepField:!!obs.enableDeepField,deepFieldDensity:obs.deepFieldDensity ?? 0,
+      savedSky = {enableDeepField:!!obs.enableDeepField,
         enableForegroundStars:!!obs.enableForegroundStars,cirrusStrength:obs.cirrusStrength ?? 0};
       obs.enableDeepField = false;
       obs.enableForegroundStars = false;
@@ -725,10 +725,12 @@ export function createSchema(session: RendererSession, actions: {
     read: () => session.starSystem.most, write: value => session.starSystem.setMost(Number(value))});
   section = 'Diagnostics';
   defaults = {kind: 'diagnostic'};
-  o('shaderDebugMode', 'Shader view', {options: {Photometric: 0, 'Dust depth': 1, Transmission: 2, 'Level of detail': 3, Scattering: 6},
-    write: value => { debug.shaderDebugMode = obs.shaderDebugMode = value as typeof debug.shaderDebugMode; }});
-  d('showOctree', 'Octree');
-  d('octreeChannel', 'Octree channel', {options: {Dust: 'dust', Gas: 'gas', 'Ionised gas': 'ionised', Stars: 'stars'},
+  o('shaderDebugMode', 'Shader view', viewControl(session));
+  add('uncapped', 'Uncapped', { read: () => session.uncapped, write: on => { session.uncapped = Boolean(on); session.showAgain(); }, visibleWhen: () => session.renderer.bare });
+  add('farGalaxies', 'Far galaxies', { read: () => !debug.hideGalaxies, write: on => { debug.hideGalaxies = !on; session.showAgain(); }, visibleWhen: () => session.renderer.bare });
+  d('showOctree', 'Cells');
+  d('fillCells', 'Fill cells', { read: () => !!debug.fillCells, visibleWhen: () => debug.showOctree });
+  d('octreeChannel', 'Cells of', {options: {Dust: 'dust', Gas: 'gas', 'Ionised gas': 'ionised', Stars: 'stars', 'Whole tree': 'whole'},
     visibleWhen: () => debug.showOctree});
   d('showAxesAndDustBox', 'Galactic axes');
   return controls;

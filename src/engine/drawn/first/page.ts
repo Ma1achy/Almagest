@@ -50,7 +50,7 @@ export function pageAsk(p: ProceduralGalaxyParams, obs: ObsState): PageAsk | und
   const name = presetOf(s.scene), scene = name === undefined ? undefined : SCENARIO_BY_ID.get(s.scene!)!, was = scene && opened(scene.id), P = withDefaults({ ...(name !== undefined && PRESETS[name]), ...pageOverrides(name ?? ''), seed: p.seed >>> 0 });
   for (const [keys, tell] of TOLD) if (!was || keys.some(k => p[k] !== was[k])) Object.assign(P, tell(p));
   const patch = scene?.obsPatch ?? {}, same = (k: keyof ObsState) => !!scene && (obs[k] ?? PLAIN[k]) === (patch[k] ?? PLAIN[k]);
-  if (!same('deepFieldDensity')) P.field = obs.enableDeepField === false ? 0 : Math.min(1, obs.deepFieldDensity ?? .3);
+  if (!same('enableDeepField')) P.field = obs.enableDeepField === false ? 0 : .3;
   if (!same('artefactMode')) { const a = obs.artefactMode ?? 'none'; if (P.subject === 'artefact' && a !== 'none') P.artefact = a; else P.ovArtefact = a; }
   if (s.sketch) Object.assign(P, s.sketch === 'arms' ? { armStyle: 'drawn' } : s.sketch === 'whole' ? { whole: 1 } : { envelope: 1 });
   if (!lens) P.lensOn = 0;

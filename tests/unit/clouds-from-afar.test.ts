@@ -48,7 +48,7 @@ describe('the giant clouds round the regions of the Milky Way with its groups pl
     }
     expect(step).toBeLessThan(.06); expect(at([0, 0, 7])[1]).toBe(1); expect(at([20, 0, 0])[1]).toBe(1);
     expect(origin).toContain('out.set(cloudsAt(row(VtSysRow.afar)[0]!, eye.map(x => x * kpcPerUnit!)), 4 * (VtSysRow.afar - VtSysRow.anchor));');
-    expect(host).toContain('eyes[i]!)'); expect(volume.match(/setOrigin\((this\.)?origin, /g)).toHaveLength(2);
+    expect(host).toContain('eyes[i]!)'); expect(volume.match(/setOrigin\((this\.motion\.)?origin, /g)).toHaveLength(2);
     // The march takes both numbers from that row.
     expect(glow).toMatch(/cloud_screen_add\(tg, \(1\.0 - show\) \* \(1\.0 - vt_tables\[vt_systems\[sys\]\.tables\.x \+ VT_SYS_AFAR\]\.y\)/);
     expect(gas.match(/g\.clumped \+= aux\.w \* edge \* \(1\.0 \+ vt_tables\[vt_systems\[sys\]\.tables\.x \+ VT_SYS_AFAR\]\.x\)/g)).toHaveLength(2);

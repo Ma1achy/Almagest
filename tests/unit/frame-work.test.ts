@@ -56,7 +56,7 @@ function frame() {
   });
   const keys: FrameInputs = {
     meter: new Float32Array(72), obs: 1, march: 1, optics: 1, sky: 1, volume: 1, clips: 1, splats: 1, fieldStars: 1, membersAt: 1, near: '', lut: 'r', lines: '', bend: null,
-    field: '', local: '', cone: '', mean: '', placed: true, edits: 1, index: 1, view: [{ width: size }],
+    field: '', cone: '', mean: '', placed: true, edits: 1, index: 1, view: [{ width: size }],
   };
   const retained = new FrameRetention(), work = new SplatWork(), uniforms = new UniformWrites();
   const buffer = {size: (slots+SLOT_HEADER)*4} as GPUBuffer;
@@ -99,7 +99,7 @@ it('counts a turn, two waiting frames and a new sample on the same 256 square de
   a.flags.marched = b.flags.marched = false;
   const dust = b.ctx.b.dustVolume, encode = dust.encode;
   const live = Object.assign(dust as object, {
-    encode: DustVolume.prototype.encode, stillFrames: 0, accFrames: 1, enabled: true, ksPipes: {},
+    encode: DustVolume.prototype.encode, stillFrames: 0, accFrames: 1, enabled: true, regionPipe: {},
     depositKey: () => 'd', lastDeposit: 'd', marchKey: () => 'm', lastMarch: 'm',
     prepare: () => false, fromSky: () => false,
   });
@@ -146,7 +146,7 @@ it('invalidates clear/count/prefix/scatter/sort on any source, layout or binding
 it('invalidates tests, knots and cells on camera, sky uniforms, field table rows, noise or output binding', () => {
   const a = frame();
   a.draw();
-  for (const k of ['obs','sky','field','local','cone','mean'] as const) {
+  for (const k of ['obs','sky','field','cone','mean'] as const) {
     a.draw(); expect(a.passes).toEqual([]);
     Object.assign(a.keys, { [k]: k }); a.draw();
     expect(a.passes).toEqual(expect.arrayContaining(['tests','knots','sky']));

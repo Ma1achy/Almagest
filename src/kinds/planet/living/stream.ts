@@ -90,7 +90,7 @@ export class LivingStream {
   private sampler?: GPUSampler; private texture?: GPUTexture; private tab?: GPUBuffer; private waves?: GPUBuffer; private pipes?: { x: GPUComputePipeline; y: GPUComputePipeline }; private groups?: { x: GPUBindGroup; y: GPUBindGroup }[];
   constructor(private readonly device: GPUDevice, private readonly ask: (maker: Maker) => Promise<River>, private readonly again: () => void) {}
   get building(): boolean { return !!this.maker && !this.river && !this.failed; }
-  private net: { at: [number, number]; dx: number; sun: V3 } | null = null; private cast = ''; private netPipes?: Record<NetStep, GPUComputePipeline>; private netGroups?: Record<NetStep, GPUBindGroup>; private netAsk?: GPUBuffer; private fell?: GPUBuffer; private high?: GPUBuffer;
+  net: { at: [number, number]; dx: number; sun: V3 } | null = null; private cast = ''; private netPipes?: Record<NetStep, GPUComputePipeline>; private netGroups?: Record<NetStep, GPUBindGroup>; private netAsk?: GPUBuffer; private fell?: GPUBuffer; private high?: GPUBuffer;
   /** `toSun`: the way to the first sun, in the frame of the ball's ground. The axes of the maker's place on the view's, and the eye's place on them, m. Null where no such water lies near, or its maps are not there yet. */
   update(ball: Sphere, scene: BodyScene, camera: CameraState, frames: FlightFrames, toSun: V3): WavePlane | null {
     this.on = false;

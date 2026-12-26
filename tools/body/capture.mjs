@@ -22,6 +22,7 @@ import { join, resolve } from 'node:path';
 import { STOPPED, buildId, guardPage, judge, mayStart } from '../gpu-safe/guard.mjs';
 import { handMarch } from '../gpu-safe/hook.mjs';
 import { fileURLToPath } from 'node:url';
+import { flightJob, recordFlight, recordLevels } from '../universe/flight.mjs';
 import { freePort } from '../free-port.mjs';
 import { openBrowser } from '../soft-browser.mjs';
 
@@ -61,13 +62,15 @@ async function shot(page, path, jpeg) {
 }
 process.on('SIGTERM', () => { void browser?.close(); process.exit(1); });
 try {
+  const input = jobFile === '--universe' ? [flightJob(process.argv.slice(4))] : JSON.parse(readFileSync(jobFile, 'utf8'));
   browser = await openBrowser(chromium);
-  const jobs = JSON.parse(readFileSync(jobFile, 'utf8')).flatMap((job) => (job.time || software ? [1] : [0.25, 0.5, 1]).map((size) => ({ job, size })));
+  const jobs = input.flatMap((job) => (job.time || software ? [1] : [0.25, 0.5, 1]).map((size) => ({ job, size })));
   for (const { job, size } of jobs) {
-    const root = job.root ? resolve(job.root) : here, [width, height] = [job.width ?? 3024, job.height ?? 1890].map((x) => 2 * Math.round(x * size / 2));
+    const root = job.root ? resolve(job.root) : here, [width, height] = [job.width ?? 3024, job.height ?? 1890].map((x) => job.universe || job.levels ? Math.ceil(x * size) : 2 * Math.round(x * size / 2));
     // What is drawn, whatever is read from it.
     const { id, time, png, hash, bands, read, poll, settle, ...drawn } = job, view = `${job.pose ?? (job.far ? 'far' : 'view')} ${createHash('sha256').update(JSON.stringify(Object.entries(drawn).sort())).digest('hex').slice(0, 12)}`;
-    const page = await browser.newPage({ viewport: { width: width / 2, height: height / 2 }, deviceScaleFactor: 2 });
+    const scale = job.universe || job.levels ? 1 : 2;
+    const page = await browser.newPage({ viewport: { width: width / scale, height: height / scale }, deviceScaleFactor: scale });
     page.on('pageerror', (e) => console.error(job.id, e.message));
     // Timed jobs send whole frames, and so does the software adapter, which holds nobody up.
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.error(job.id, m.text().slice(0, 1500)); });
@@ -81,12 +84,19 @@ try {
       await guard.race((async () => {
       await page.goto(await serve(root) + `headless.html${job.query ? job.query + '&' : '?'}submitBudgetMs=50`, { timeout: 120000 });
       await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
+      const debug = async action => {
+        const result = await action, sent = await guard.finish();
+        if (size < 1) judge(await page.evaluate(() => globalThis.paced.costs()), size, { state: guard });
+        console.log(JSON.stringify({ id: job.id, size, result, sent }));
+      };
+      if (job.universe) return debug(recordFlight(page, width, height, job.universe, size === 1 && out));
       if (job.poll) polls = setInterval(() => page.evaluate(job.poll).then((x) => console.log(job.id, 'so far', JSON.stringify(x)), () => {}), 5000);
       const at = await page.evaluate(async (j) => {
         const s = window.__galaxySession;
         s.setScene({ preset: j.preset ?? 'milky_way' });
         if (j.params) s.setScene({ params: j.params });
         s.setInstrument({ obs: { freezeDetectorNoise: true, ...j.obs } });
+        if (j.levels === 'universe' || j.levels === 'galaxies') s.setInstrument({ obs: { enableDeepField: true } });
         let info = null;
         if (j.alien) {
           // An old alien place at the camera of its old picture (src/makers/alien): {id, cam?, words?, around?, chosen? (kinds beside its own things and trees)}.
@@ -144,6 +154,7 @@ try {
         s.setCamera({ width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio });
         return info;
       }, job);
+      if (job.levels) return debug(recordLevels(page, job, size === 1 && out));
       await ready(page);
       await page.waitForTimeout(job.settle ?? 1200);
       const row = { id: job.id, fov: at }, costs = () => page.evaluate(() => globalThis.paced.costs());

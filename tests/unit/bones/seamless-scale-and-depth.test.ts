@@ -11,7 +11,6 @@ import { drawnSeed, galaxySeed, starSeed, wordOf, type StarPlace } from '../../.
 import { vtCellSize } from '../../../src/universe/lattice';
 import { at, convert, PC_PER_KM, PC_PER_KPC, type Vec3 } from '../../../src/core/frames';
 import { keyOf } from '../../../src/universe/sky';
-import { makeDefaultObs } from '../../../src/session/defaults';
 import { systemFrames } from '../../../src/engine/body/scene';
 import { LADDERS } from '../../../src/kinds/small/ladder';
 import { PopulationWeights } from '../../../src/makers/galaxy/scene/stellar-partition';
@@ -64,7 +63,6 @@ describe('Time, scale handover, depth and light conservation', () => {
 
     const r = rig(800, 500, 'spiral');
     const host = r.session.starSystem;
-    r.session.obs.universeSky = true;
     r.session.obs.universeAt = keyOf(galaxyAddr);
     r.session.params.seed = dSeed;
     expect(host.inPicture).toBe(false);
@@ -113,7 +111,6 @@ describe('Time, scale handover, depth and light conservation', () => {
     expect(LADDERS.sand.least).toBe(1.7e-14);
     expect(LADDERS.sea.least).toBe(3.4e-15);
 
-    expect(Boolean(makeDefaultObs().universeSky)).toBe(false);
   });
 
   it('keeps strict f32 depth ordering from 1 cm to 14 Gpc in WGSL without a far plane', () => {

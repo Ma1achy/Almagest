@@ -48,11 +48,11 @@ const observationFields = [
   'darkMatter', 'darkMatterMix', 'darkMatterRange', 'darkMatterQuantity', 'darkMatterPlace', 'darkMatterClumps', 'darkMatterGas', 'darkMatterLegend', 'darkMatterExposure',
   'numbers', 'numbersElement', 'numbersPhase', 'numbersForm', 'numbersMix', 'numbersRamp', 'numbersLow', 'numbersHigh', 'numbersLight', 'numbersLegend', 'numbersDetail',
   'sense', 'senseAt', 'senseCold', 'senseWarm', 'senseLegend', 'night',
-  'enableDeepField', 'deepFieldDensity', 'universeSky', 'universeSeed', 'imagined', 'peoples', 'planets', 'wet', 'metals', 'began', 'universeAt', 'farSky',
+  'enableDeepField','skyBudgetBytes','skyBudgetMs', 'universeSeed', 'imagined', 'peoples', 'planets', 'wet', 'metals', 'began', 'universeAt', 'farSky',
   'firstLight', 'firstLightGain', 'firstLightToGo', 'firstLightMatched', 'firstLightSheet', 'firstLightLimit', 'firstLightPolarised', 'firstLightCluster', 'firstLightPatch', 'firstLightSeed', 'firstLightMotion', 'firstLightQuality', 'web', 'webRedshift', 'webGone', 'webMoment', 'webAge', 'webGrow', 'enableForegroundStars', 'spikeMode',
   'enableLensing', 'einsteinRadius', 'lensAxisRatioQ', 'lensCoreRadius', 'lensPaDeg', 'shearGamma',
   'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ',
-  'lensMode', 'lensedDrawing', 'lensLock', 'cirrusStrength', 'artefactMode', 'ccdBleed', 'luptonQ', 'pressProcessing', 'compactBackground',
+  'lensMode', 'lensedDrawing', 'lensLock', 'cirrusStrength', 'artefactMode', 'ccdBleed', 'luptonQ', 'pressProcessing',
   'pressShoulder', 'pressDetail', 'pressSaturation',
   'volumetricScattering', 'godRayStrength', 'multiScatterBoost',
   'directRadiance', 'exposureProgram', 'flash', 'torch', 'surveyReplay', 'surveyStretch', 'iso', 'filmProgram', 'filmIndex',  'filmDevice', 'filmSeconds', 'filmAperture', 'filmAutomatic', 'filmTracking', 'filmHandHeld', 'filmCrop', 'filmSkyMag', 'filmTemperatureC', 'filmDevelopmentMin', 'filmExposureIndex', 'filmGrainPerExposure', 'filmLeak', 'filmLeakStyle', 'filmAgeYears', 'filmStorageC', 'filmPullSpeed', 'filmShield', 'filmPocket', 'filmSpread', 'filmPresentation', 'filmFrameEdition',
@@ -81,7 +81,7 @@ const flightFields = [
 ] as const satisfies readonly (keyof GoToFlightState)[];
 
 const overlayFields = [
-  'shaderDebugMode', 'showAxesAndDustBox', 'showOctree', 'octreeChannel', 'showFlyReticle',
+  'shaderDebugMode', 'showAxesAndDustBox', 'showOctree', 'fillCells', 'octreeChannel', 'hideGalaxies', 'showFlyReticle',
   'showCriticalCaustics',
 ] as const satisfies readonly (keyof DebugOverlayConfig)[];
 

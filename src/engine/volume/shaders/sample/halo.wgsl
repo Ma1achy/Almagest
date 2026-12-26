@@ -5,6 +5,14 @@ fn vt_prim_range(n: u32) -> vec2u {
   return vec2u(w & 0xFFFFFu, w >> 20u);
 }
 
+fn vt_hii_range(n: u32) -> vec2u {
+  let pr = vt_prim_range(n);
+  if (pr.y == 0u) { return pr; }
+  let flags = vt_prims_buf[pr.x].kind_flags;
+  let begin = (flags >> 8u) & 0xfffu;
+  return vec2u(pr.x + begin, ((flags >> 20u) & 0xfffu) - begin);
+}
+
 // Local Bubble cavity (local-ism.ts localCavity): multiplicative factor on every
 // dust and gas channel, and the blend toward wall-scale detail near it.
 // params: xyz centre in .centre; params = (in-plane semi-axis, north, south, shell width);

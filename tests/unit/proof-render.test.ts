@@ -4,6 +4,7 @@ import { pictureResult, scan, type Image, type Pair } from '../../src/app/measur
 import { hostReadings, transitions, type Counts } from '../../src/app/measure/proof-counters';
 import { RENDERING, holeRadius } from '../../src/app/measure/proof-paths';
 import { check, lanes, ringTarget } from '../../src/app/measure/proof-targets';
+import type { Picture } from '../../src/app/measure/picture';
 import { TOUR } from '../../src/app/measure/proof-tour';
 import type { FrameRecord } from '../../src/app/measure/tap';
 import { livingScene } from '../../src/kinds/planet/living/scenes';
@@ -25,7 +26,10 @@ function picture(): Pair {
 const compare = (a: Pair, b: Pair = picture(), id = 'stars') => pictureResult(id, id, [scan(a, 0), scan(b, 1, a)]);
 describe('proof pictures', () => {
   it('uses one list and one guarded headless runner', () => {
-    expect(new Set(TOUR.map(x => x.id)).size).toEqual(21);
+    expect(TOUR.map(x => x.id)).toEqual([
+      'frames', 'detail', 'field', 'clock', 'spectrum', 'light', 'lens', 'lenses', 'hosts', 'feet', 'cost',
+      'dust', 'nebulae', 'rings', 'stars', 'hole', 'air', 'ground', 'sea', 'objects', 'far', 'flight',
+    ]);
     expect(RENDERING).toHaveLength(11);
     const text = readFileSync('tools/proof/tour.mjs', 'utf8');
     expect(text.indexOf('mayStart();')).toBeLessThan(text.indexOf('await openBrowser('));
@@ -192,12 +196,49 @@ it('runs both dust paths, pairs the same poses, and keeps an early failure when 
   expect(fault.measured).toContain('Disc unavailable');
 });
 
-it('reports the absent device for every row without attempting a render', async () => {
+it('reports the absent device for every live view and refuses staged scenes before taking the camera', async () => {
   const { runTour } = await import('../../src/app/measure/proof-tour');
+  const { proofTable } = await import('../../src/app/measure/proof');
   const noDevice = { renderer: { ready: false } } as Parameters<typeof runTour>[0];
-  const rows = await runTour(noDevice, {} as HTMLCanvasElement);
-  expect(rows.map(r => r.status)).toEqual([...Array(10).fill('missing'), ...Array(11).fill('cannot judge')]);
-  expect(rows.every(r => r.measured.includes('WebGPU'))).toBe(true);
+  const saved: string[] = [];
+  const rows = await runTour(noDevice, {} as HTMLCanvasElement, { widthPx: 64, async save(id) { saved.push(id); } });
+  const ids = (state: string) => rows.filter(r => r.status === state).map(r => r.id);
+  expect(ids('missing')).toEqual(['frames', 'detail', 'field', 'clock', 'spectrum', 'light', 'hosts', 'cost']);
+  expect(ids('cannot judge')).toEqual(['dust', 'stars', 'air', 'ground', 'sea', 'objects', 'far', 'flight']);
+  expect(rows.filter(r => r.measured.includes('WebGPU'))).toHaveLength(16);
+  expect(ids('not in yet')).toEqual(['lenses', 'feet', 'nebulae', 'rings', 'hole']);
+  expect(ids('pass')).toEqual(['lens']);
+  expect(saved).toEqual(['lens']);
+  const table = proofTable(rows);
+  expect(table).toContain('Check\tResult\tSources\tMeasured');
+  for (const source of ['clusters.json', 'cottage', 'Cassiopeia', 'giant', 'fedHole']) expect(table).toContain(source);
+});
+
+it('shows the same bent monochrome grid it saves and measures the engine bend', async () => {
+  const { runTour } = await import('../../src/app/measure/proof-tour');
+  const { bends } = await import('../../src/app/measure/proof-lens');
+  const { gridRad, gridLawRad } = bends();
+  expect(gridRad).toBeGreaterThan(0);
+  expect(gridRad / gridLawRad).toBeCloseTo(1, 10);
+  let shown: Picture | undefined;
+  const [result] = await runTour({} as never, {} as HTMLCanvasElement, { only: 'lens', widthPx: 129,
+    grid(p) { shown = p; }, async save(id, label, picture) {
+      expect(id).toBe('lens');
+      expect(label).toContain('Debug');
+      expect(picture).toBe(shown);
+    } });
+  expect(result!.measured).toContain('Measured/expected radians');
+  expect(result!.sources.join()).toContain('far plane');
+  const { data, width } = shown!;
+  expect(width).toBe(129);
+  let offGrid = 0;
+  for (let y = 0; y < width; y++) for (let x = 0; x < width; x++) {
+    const i = (y * width + x) * 4;
+    if (data[i] !== data[i + 1] || data[i] !== data[i + 2] || data[i + 3] !== 255) throw Error('Coloured grid');
+    if (x % 8 === 4 && y % 8 === 4 && data[i]! > 128) offGrid++;
+  }
+  expect(offGrid).toBeGreaterThan(0);
+  expect(data[0]).toBe(0);
 });
 
 it('releases the camera and restores the previous session after an interrupted visit', async () => {

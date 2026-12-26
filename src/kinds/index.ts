@@ -32,4 +32,6 @@ import { thrownMelt } from './thrown-melt/index';
 import { tree } from './tree/index';
 import { template } from './template/index';
 
-export const KINDS: readonly AnyKind[] = [smallLife, template, looseStones, groundPieces, laidBuilding, tree, farWood, fern, spaceStation, spaceShip, herb, rockWall, beechWood, floatingIsle, standingMist, alienThings, alienWild, alienAnimal, rockRoof, placeThings, fungi, hangingRock, thrownMelt, laidThings, animal, rockPlace, seaLife, seaIsle, oldTown, madeThing, oldWorks];
+const registered = import.meta.glob<AnyKind>('./*/register.ts', { eager: true, import: 'default' });
+
+export const KINDS: readonly AnyKind[] = [smallLife, template, looseStones, groundPieces, laidBuilding, tree, farWood, fern, spaceStation, spaceShip, herb, rockWall, beechWood, floatingIsle, standingMist, alienThings, alienWild, alienAnimal, rockRoof, placeThings, fungi, hangingRock, thrownMelt, laidThings, animal, rockPlace, seaLife, seaIsle, oldTown, madeThing, oldWorks, ...Object.values(registered)];

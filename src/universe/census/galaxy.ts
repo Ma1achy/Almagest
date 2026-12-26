@@ -7,6 +7,7 @@
 // past is worked out on a fixed ladder of 64 cosmic times, never on one that
 // depends on the question: asked at any time, in any order, near or far, a
 // galaxy is the same. Constants in LAW were fitted as docs/galaxy-census.md says.
+import { discTransmission, GAS_TO_DISC } from './attenuation';
 import { ageAt, BARYONS, expansion, HUBBLE_GYR, r200, redshiftAt, v200 } from './cosmos';
 import { child, flicker, normal, uniform, wave, type Name } from './chance';
 import { BAND_NAMES, lightSince, METALS, NB, NM, REDDENING, type Band } from './starlight';
@@ -524,14 +525,10 @@ export function galaxy(ask: Ask): Galaxy {
   const widest = Math.min(0.04 * r200(haloNow, zh), discScale * (0.25 + 3 * Math.max(0, bt - 0.2) / (1.001 - bt))), bulgeRadius = Math.max(0.08, bulgeR / (1 + (bulgeR / widest) ** 3) ** (1 / 3) * ten(0.05 * normal(n, 10)));
   // half-light radius of disc plus bulge: within 4 % of the sum of the two profiles
   const radius = halfRadius(bt, 1.678 * discScale, bulgeRadius);
-  const gasScale = discScale * 1.25;
-
-  // dust and stars mixed in one layer, seen from all sides: a deep column hides its far side and
-  // greys, it does not redden without end. Young stars sit in clouds of their own as well.
-  const tau = dust * KAPPA / (2 * Math.PI * (1000 * gasScale) ** 2) * 1.7;
-  // A tenth of every view is open: gas is torn.
-  const through = (t: number) => t > 1e-4 ? 0.1 - 0.9 * Math.expm1(-t) / t : 1;
-  const av = -2.5 * Math.log10(through(tau));
+  const gasScale = discScale * GAS_TO_DISC;
+  // source: dust mass integral of an exponential gas disc, KAPPA in pc² per solar mass.
+  const tau = dust * KAPPA / (2 * Math.PI * (1000 * gasScale) ** 2);
+  const av = -2.5 * Math.log10(discTransmission(tau));
   // young light hidden, by stellar mass (Whitaker et al. 2017), later in the first two Gyr; follows this galaxy's own dust
   const hidden = 1 / (1 + 1.96e9 * Math.exp(-2.277 * (logM - 0.12 * Math.max(0, z - 4))));
   const birth = Math.min(6, -2.5 * Math.log10(1 - Math.min(0.996, hidden)) * ten(0.12 * normal(n, 33))) * (1 - 0.6 * quietness) / REDDENING[0]!;
@@ -540,7 +537,7 @@ export function galaxy(ask: Ask): Galaxy {
     const b = BAND_NAMES[i]!;
     const first = byAge[i]!, rest = byAge[NB + i]! + byAge[2 * NB + i]! + byAge[3 * NB + i]!;
     light[b] = rest + first;
-    seen[b] = rest * through(tau * REDDENING[i]!) + first * Math.exp(-0.4 * LN10 * birth * REDDENING[i]!);
+    seen[b] = rest * discTransmission(tau * REDDENING[i]!) + first * Math.exp(-0.4 * LN10 * birth * REDDENING[i]!);
   }
 
   // form

@@ -41,6 +41,7 @@ import type { Planet } from '../../kinds/planet/living/record';
 import { waitsForMap } from '../../kinds/planet/living/relief';
 
 export interface Sphere {
+  moon?: boolean;
   id: string;
   position: V3;
   radiusM: number;
@@ -227,7 +228,7 @@ export function twoSuns(): BodyScene {
     { id: 'sun b', position: b, radiusM: 1.9 * SUN_RADIUS_M, temperatureK: 4300 },
     { id: 'world', position: world, radiusM: 3.3895e6, temperatureK: 0, albedo: 0.2, air: thinAir, gravity: 3.71,
       land: { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, spin: { pole: [0, 0.4, 0.917], periodS: 86164 } },
-    { id: 'moon', position: world.map((x, i) => x + to[i]! / d * 4e8 + (i === 2 ? 1.5e6 : 0)) as V3, radiusM: 1.7374e6, temperatureK: 0, albedo: 0.12,
+    { id: 'moon', moon: true, position: world.map((x, i) => x + to[i]! / d * 4e8 + (i === 2 ? 1.5e6 : 0)) as V3, radiusM: 1.7374e6, temperatureK: 0, albedo: 0.12,
       // One face always towards the world.
       spin: { pole: [0, 0, 1], periodS: 7.7e6 } },
   ] };

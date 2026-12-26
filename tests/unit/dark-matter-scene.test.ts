@@ -3,9 +3,11 @@ import { bodyColumn, densityOf, massOf, type Vec3 } from '../../src/makers/galax
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { buildDarkScene, LMC, mainHalo, pastOrbit, shareOut } from '../../src/makers/galaxy/scene/dark-matter-scene';
 import { countAbove, clumpTerms, partMass, survival } from '../../src/makers/galaxy/scene/dark-clumps';
-import { collision, cosmicWeb, MAX_NEIGHBOURS, surroundingGalaxies, WEB_FLOATS } from '../../src/makers/galaxy/scene/dark-surroundings';
+import { collision, cosmicWeb, WEB_FLOATS } from '../../src/makers/galaxy/scene/dark-surroundings';
 import { darkRamp, darkShutter, darkSettings, darkOnly, gasRamp, oklabLightness } from '../../src/engine/camera/observe/dark-matter-look';
-import { neighbours } from '../../src/makers/galaxy/deep-field';
+import { companions } from '../../src/universe/companions';
+import { entries, record, HOME_AT } from './universe-fake';
+import { keyOf, readEntries } from '../../src/universe/sky';
 import { VtTree } from '../../src/engine/volume/tree';
 
 const params = findScenario('milky_way').params, tree = new VtTree(), scene = buildDarkScene(params, { tree }), host = scene.groups[0]!;
@@ -61,11 +63,13 @@ describe('companion', () => {
 describe('surroundings', () => {
   it('puts a halo on every galaxy the sky draws', () => {
     for (const place of ['field', 'cluster', 'collision'] as const) {
-      const s = buildDarkScene(params, { place }), galaxies = surroundingGalaxies(params.seed>>>0, place);
-      expect(galaxies.length).toBeLessThanOrEqual(MAX_NEIGHBOURS);
-      for (const g of galaxies) expect(s.bodies.some(b => Math.hypot(b.centre[0]-g.x, b.centre[1]-g.y, b.centre[2]-g.z) < .001)).toBe(true);
+      const home = record(HOME_AT), list = readEntries(entries(), home.place);
+      const near = companions(list, keyOf(HOME_AT), [0, 0, 0], [[1,0,0],[0,1,0],[0,0,1]], 1);
+      expect(near).toHaveLength(2);
+      const s = buildDarkScene(params, { place, near });
+      for (const g of near) expect(s.bodies.some(b => Math.hypot(...b.centre.map((x, i) => x-g.atKpc[i]!)) < .001)).toBe(true);
     }
-    expect(surroundingGalaxies(5)).toEqual(neighbours(5));
+    expect(buildDarkScene(params).groups).toHaveLength(1);
   });
   it('lets dark matter pass through and holds the gas back', () => {
     const { x, speed } = collision(7.1e14, 1.15e14, 720);

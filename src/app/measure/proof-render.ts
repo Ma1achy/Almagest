@@ -1,30 +1,18 @@
-import { len } from '../../engine/solid/vec';
-import { inSlices } from '../../makers/galaxy/slices';
-import { bookOf } from '../../kinds/ring/book';
-import type { BodyScene } from '../../engine/body/scene';
 import type { LinearReadback } from '../../session/renderer-session';
 import type { LoadedPlace } from '../bench/load-place';
 import type { Picture } from './picture';
-import { Missing, type Result } from './proof';
+import { Missing, Unverified, type Result } from './proof';
 import { counters, transitions, type Counts } from './proof-counters';
 import { groundSample } from './proof-live';
-import { facingSun, holeRadius, paths, type RenderId, type Path } from './proof-paths';
+import { facingSun, paths, type RenderId, type Path } from './proof-paths';
 import { pictureResult, QUESTIONS, scan, type Pair, type Reading } from './proof-picture';
 import type { Visit } from './proof-session';
-import { check, lanes, ringTarget, starTarget } from './proof-targets';
+import { check, lanes, starTarget } from './proof-targets';
 
 export type Save = (id: string, question: string, picture: Picture) => Promise<void>;
 type Sample = Pick<Pair, 'on' | 'off' | 'target'>;
 
-async function control(visit: Visit, scene: BodyScene | null, stage: 'scene' | 'optics' = 'scene') {
-  const r = visit.session.renderer, original = r.bodies;
-  try {
-    r.bodies = scene;
-    return await visit.pixels(stage);
-  } finally { r.bodies = original; }
-}
-
-async function sample(visit: Visit, id: RenderId, motion: Counts, last: boolean): Promise<Sample> {
+async function sample(visit: Visit, id: RenderId, place: LoadedPlace, motion: Counts, last: boolean): Promise<Sample> {
   const s = visit.session, r = s.renderer, scene = r.bodies;
   if (id === 'dust') {
     let on!: LinearReadback;
@@ -42,9 +30,9 @@ async function sample(visit: Visit, id: RenderId, motion: Counts, last: boolean)
   const on = await visit.pixels(id === 'stars' ? 'optics' : 'scene');
   if (id === 'flight') return { on, target: { count: motion.balls + motion.stars + motion.splats + motion.bricks,
     reason: 'Only resolved spheres have individual size histories. Stars, bricks and ground objects are counted in groups.' } };
-  if (id === 'nebulae' || id === 'far') return { on, target: {
+  if (id === 'far') return { on, target: {
     count: motion.splats + motion.stars + motion.bricks,
-    reason: id === 'far' ? 'No isolated galaxy light across both changes' : 'No isolated point and volume light for this nebula' } };
+    reason: 'No isolated galaxy light across both changes' } };
   if (id === 'objects') {
     const original = r.things.override;
     try {
@@ -58,33 +46,19 @@ async function sample(visit: Visit, id: RenderId, motion: Counts, last: boolean)
   }
   const f = r.inspection.frame;
   if (!scene || !f) throw Error('0 bodies in the picture');
-  if (id === 'rings') {
-    const book = bookOf('world'), shows = book && await inSlices(book.shows());
-    const off = await control(visit, { ...scene, spheres: scene.spheres.map(b => b.ring ? { ...b, ring: undefined } : b) });
-    return { on, off, target: ringTarget(f, on, off, motion.rings, shows) };
-  }
   if (id === 'stars') {
-    const off = await control(visit, null, 'optics');
-    const target = starTarget(visit, f, on, off, 'A');
+    const sun = f.order.find(b => b.star);
+    if (!sun) throw new Missing('No star in the body pass');
+    const off = await visit.pixels('optics', 'system');
+    const target = starTarget(visit, f, on, off, sun.id);
     target.count = Math.min(motion.balls, target.count!);
     return { on, off, target };
   }
-  if (id === 'hole') {
-    const row = f.order.findIndex(b => b.hole);
-    if (row < 0) throw Error('0 discs');
-    const radiusPx = holeRadius(f.focal, len(f.eyeKm[row]!) * 1e3, f.order[row]!.hole!.disc.massSun);
-    const off = await control(visit, null);
-    const n = on.width * on.height;
-    let peak = 0, edge = Infinity;
-    const distance = (i: number) => Math.hypot(i % on.width + .5 - on.width / 2, Math.floor(i / on.width) + .5 - on.height / 2);
-    for (let i = 0; i < n; i++) if (distance(i) < 2 * radiusPx) peak = Math.max(peak, on.planar[n + i]! - off.planar[n + i]!);
-    for (let i = 0; i < n; i++) if (on.planar[n + i]! - off.planar[n + i]! > peak / 10) edge = Math.min(edge, distance(i));
-    return { on, off, target: { count: motion.holes, signal: 'bright', mask: (_, __, i) => distance(i) < 2 * radiusPx,
-      tests: [check('10% disc edge/shadow radius', edge / radiusPx, .6, 1.4)] } };
-  }
   if (id === 'air') {
-    const height = facingSun(visit);
-    const off = await control(visit, { ...scene, spheres: scene.spheres.map(b => b.id === 'A4' ? { ...b, air: undefined } : b) });
+    const world = place.place.where.body;
+    if (!world) throw new Missing('No world for the descent');
+    const height = facingSun(visit, world);
+    const off = await visit.pixels('scene', { id: world, layer: 'air' });
     return { on, off, target: { count: motion.balls, tests: [check('sine of sun height', height, -1, 1)],
       reason: 'No cloud and shadow positions or sky brightness by sun height' } };
   }
@@ -96,7 +70,7 @@ async function sample(visit: Visit, id: RenderId, motion: Counts, last: boolean)
     if (!solid?.height) throw new Missing('No height underfoot');
     if (ground.known) tests.push(check('height difference m', Math.abs(solid.height(at.n) - ground.heightM), 0, ground.slackM));
   }
-  const off = await control(visit, { ...scene, spheres: scene.spheres.map(b => b.id === at.sphere.id ? { ...b, land: undefined } : b) });
+  const off = await visit.pixels('scene', { id: at.sphere.id, layer: 'land' });
   const mask = (x: number, y: number) => Math.hypot(x - on.width / 2, y - on.height / 2) < on.height / 4;
   let empty = 0;
   for (let i = 0; i < on.width * on.height; i++)
@@ -106,7 +80,7 @@ async function sample(visit: Visit, id: RenderId, motion: Counts, last: boolean)
     reason: last && !ground.known ? 'The feet and picture share one height sample' : 'No depth image to identify slabs or cracks filled by the march' } };
 }
 
-async function sequence(visit: Visit, id: RenderId, path: Path, rows: Reading[], save?: Save) {
+async function sequence(visit: Visit, id: RenderId, place: LoadedPlace, path: Path, rows: Reading[], save?: Save) {
   const motion: Counts[] = [], moving: Picture[] = [], frames = path.frames;
   path.pose(0);
   await visit.draw();
@@ -124,7 +98,7 @@ async function sequence(visit: Visit, id: RenderId, path: Path, rows: Reading[],
     let still!: Picture;
     await visit.draw(true, p => { still = p; });
     const views = { moving: moving[i]!, still };
-    const evidence = await sample(visit, id, motion[i]!, i === frames - 1);
+    const evidence = await sample(visit, id, place, motion[i]!, i === frames - 1);
     const reading = scan({ ...views, ...evidence }, i, previous);
     if (id === 'ground' && previous && motion[i - 1]!.groundLevel !== motion[i]!.groundLevel)
       reading.tests.push(check('jump on level change', reading.jump, 0, .1));
@@ -136,8 +110,6 @@ async function sequence(visit: Visit, id: RenderId, path: Path, rows: Reading[],
       for (const [j, at] of keep.entries()) if (i === at) await save(id, path.label + '-' + QUESTIONS[j], j === 1 ? views.moving : still);
     }
   }
-  if (id === 'rings') for (const label of ['shadow on planet', 'shadow/lit ring'])
-    if (!rows.some(row => row.tests.some(test => test.label === label))) rows[0]!.reason = 'No samples for ' + label;
   visit.session.markDirty();
   await visit.draw();
   return id === 'flight' ? tally.changes.join(', ') : '';
@@ -149,7 +121,7 @@ export async function rendering(visit: Visit, item: { id: RenderId; name: string
     for await (const path of paths(visit, id, place)) {
       const rows: Reading[] = [];
       let tally = '';
-      try { tally = await sequence(visit, id, path, rows, save); }
+      try { tally = await sequence(visit, id, place, path, rows, save); }
       finally {
         const result = pictureResult(id, name, rows);
         results.push({ ...result, measured: [path.label, result.measured, tally].filter(Boolean).join(' · ') });
@@ -158,6 +130,7 @@ export async function rendering(visit: Visit, item: { id: RenderId; name: string
     if (!results.length) throw new Missing('No view');
   } catch (e) {
     visit.signal.throwIfAborted();
+    if (e instanceof Unverified) throw e;
     results.push({ id, name, status: e instanceof Missing ? 'cannot judge' : 'fail', measured: String(e) });
   }
   return { id, name, measured: results.map(r => r.measured).join(' / '),

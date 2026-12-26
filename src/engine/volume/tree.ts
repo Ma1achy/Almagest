@@ -3,6 +3,8 @@
  * of each system and children stored contiguously, packed exactly as the
  * GPU reads them (layout.ts). The worker and the twin share it.
  */
+import type { RootRun } from '../../universe/octree';
+import { TREE_ROOM } from './tree-budget';
 import { Ranges } from './ranges';
 import { unsound } from './sound';
 import { VT_LEVEL_BIAS, VT_LEVEL_MAX, vtCellSize } from '../../universe/lattice';
@@ -30,13 +32,14 @@ const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 export const floatBits = (x: number) => { f32[0] = x; return u32[0]!; };
 
 /** Nodes there is room for on the graphics card (host.ts). */
-export const MAX_NODES = 65536;
+export const MAX_NODES = TREE_ROOM.nodes;
 
 export class VtTree {
   constructor(readonly room = MAX_NODES) {}
   /** Nodes that were not parted because the tree was full. The coarse ones stand in for what they would have held. */
   refused = 0;
   nodes = new Uint32Array(VT_NODE_WORDS * 1024);
+  primKinds = new Uint16Array(1024);
   private runs = new Ranges();
   /** Nodes in use, the holes of removed systems included. */
   get count(): number { return this.runs.end; }
@@ -45,13 +48,16 @@ export class VtTree {
   /** By number; a removed one leaves a hole that the next takes. */
   systems: (Float32Array | null)[] = [];
   /** First root node and root grid dims per system. */
-  roots: ({ first: number; dims: [number, number, number]; lo: [number, number, number]; level: number } | null)[] = [];
+  roots: (RootRun | null)[] = [];
 
   private grow(n: number) {
     if (n * VT_NODE_WORDS <= this.nodes.length) return;
     const next = new Uint32Array(Math.max(n * VT_NODE_WORDS, this.nodes.length * 2));
     next.set(this.nodes);
     this.nodes = next;
+    const kinds = new Uint16Array(next.length / VT_NODE_WORDS);
+    kinds.set(this.primKinds);
+    this.primKinds = kinds;
   }
   private take(n: number, least = 0): number {
     const first = this.runs.take(n, least);
@@ -61,6 +67,7 @@ export class VtTree {
   }
   private init(n: number, level: number, ix: number, iy: number, iz: number, parent: number) {
     const b = n * VT_NODE_WORDS;
+    this.primKinds[n] = 0;
     this.nodes.fill(0, b, b + VT_NODE_WORDS);
     this.nodes[b] = ix >>> 0; this.nodes[b + 1] = iy >>> 0; this.nodes[b + 2] = iz >>> 0;
     this.nodes[b + VtNodeWord.levelParent] = packLevelParent(level, parent);

@@ -6,7 +6,7 @@ import type { PartLayer, TracePart } from './parts';
 import type { BodyScene } from './scene';
 
 const EMPTY: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  mist: { mist_walk: 'return MistHit(vec3f(0.0), 1.0, 0.0);', mist_depth: 'return 0.0;' },
+  mist: { mist_gather: 'mist_hits = 0u;', mist_met: 'return o;', mist_walk: 'return MistHit(vec3f(0.0), 1.0, 0.0);', mist_depth: 'return 0.0;' },
   // A living planet of gas (kinds/planet/living/shaders/giant.wgsl): the trace asks for it only where `kind` says so.
   gas: { giant_meet: 'return GiantHit();', giant_light: 'return vec3f(0.0);', giant_rim: 'return vec3f(0.0);', giant_tail: 'return vec3f(0.0);' },
   // Rings that need not lie flat (ring-tilted.wgsl). Their number stands before each use.

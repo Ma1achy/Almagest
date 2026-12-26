@@ -84,3 +84,6 @@ npm run rules
 - For a change that can be seen, compare before and after at the same seed, view and time. A passing test does not prove the picture.
 - Open a browser or a graphics device only through `tools/gpu-safe`.
 - Nothing merges without review until the checks have proved that they catch problems.
+- Run `node tools/almagest.mjs help --json` for verbs, units, examples and devices.
+- Use `npm run almagest -- look two-suns --on soft --view patches --out a.png` for a software picture.
+- Use `open --on twin`, pass `--session NAME` to each command, then `close NAME` for a visit without graphics.

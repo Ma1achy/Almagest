@@ -17,12 +17,12 @@ import type { Bands, BodyFrame } from '../body/frame';
 import { airFor } from '../body/air-for';
 import type { BodyPass } from '../body/pass';
 import type { BodyScene } from '../body/scene';
-import { mapNote, waitsForMap } from '../../kinds/planet/living/relief';
+import { nearGrounds } from './near-grounds';
 import { retire } from '../gpu/retired';
 import { Builds } from '../builds';
-import { MOST_ITEMS, inPixels, outOfRange, pick } from '../choose';
+import { ERROR_PX, MOST_ITEMS, inPixels, outOfRange, pick } from '../choose';
 import type { Fields } from '../fields/index';
-import { GROUND_MAP, LEVEL_GROUND, fieldsWith } from '../fields/near';
+import { LEVEL_GROUND, fieldsWith } from '../fields/near';
 import { FramesNow, seen, type Seen } from '../items';
 import type { JobSource, Jobs } from '../jobs';
 import type { AnyKind, Made } from '../kind';
@@ -35,7 +35,7 @@ import { SQUARES, TEXELS, inSquare, reaches } from '../light/view';
 import { SECOND } from '../../universe/clock';
 import { Closing, soon } from '../ahead';
 import { Chooser, Detail, NEAR_M, PART_CORNERS, Refused, cornersOf, each, levelKey, sizeOf, within, type Draw } from './draws';
-import { around, boxOf, cut, groundOf, headOf, worldOf, type Box, type SoilAt } from './frame';
+import { around, boxOf, cut, headOf, worldOf, type Box, type SoilAt } from './frame';
 import { HEAD } from './head';
 import { POOL_MOST_WORDS } from './pool';
 import { LEVEL_ROWS, Pipes } from './pipes';
@@ -45,8 +45,7 @@ import { Residents, type Resident } from './residents';
 
 /** Most that made meshes may bring to the graphics card in one frame, bytes; for builds, ms. */
 const TAKE_BYTES = 2 ** 22, BUILD_MS = 4;
-/** Pixels of error allowed: the one knob of detail. */
-const ERROR_PX = 1;
+
 const PART_BYTES = 256;
 const ARRIVE_S = 0.8;
 /** Of a part that is in a square of the sun view; where in it nobody asks. */
@@ -85,13 +84,13 @@ export class ItemHost {
   carriedLight: { torch?: Torch; flashS?: number } | null = null;
   private lampViews: LampView[] = [];
   /** What is so far that it is a point of light. */
-  private readonly points: Points; private white = 0;
-  private draws: Draw[] = []; /** For each square of the sun view. */ private casters: Draw[][] = [[], [], []];
+  readonly points: Points; private white = 0;
+  draws: Draw[] = []; /** For each square of the sun view. */ private casters: Draw[][] = [[], [], []];
   private lights: { kind: AnyKind; strip: number; box: Box; offset: number }[] = [];
   private readonly noRoom = new Refused(() => this.residents?.pool.freeWords ?? 0);
   /** What the last picture asked for, by name, and how large it was there. */
   private asked: ReadonlyMap<string, number> = new Map();
-  private readonly detail = new Detail();
+  readonly detail = new Detail();
   /** Seconds of pictures shown; what is put on the ground late comes in over ARRIVE_S. */
   private clock = 0;
 
@@ -234,19 +233,7 @@ export class ItemHost {
     return asked <= POOL_MOST_WORDS ? POOL_MOST_WORDS : Math.max(POOL_MOST_WORDS, Math.min(asked, Math.floor(this.device.limits.maxStorageBufferBindingSize / 4)));
   }
   private fill(scene: BodyScene, now: FramesNow, flight: FlightFrames): NearGround | null {
-    const on = this.o.kinds.filter(k => this.things.chosen[k.with ?? k.id]), most = Math.max(0, ...on.flatMap(k => k.place?.layers.map(l => l.reachM) ?? []));
-    const grounds = scene.spheres.flatMap((b): NearGround[] => {
-      const frame = groundOf(scene, b.id), at = now.in(frame);
-      if (!at || b.albedo === undefined || Math.hypot(...at.eye) * at.metres > b.radiusM + most + 3e4) return [];
-      if (b.land?.planet) {
-        // Nothing is placed on ground that is not known; its map goes to the workers once.
-        if (waitsForMap(b.land, b.radiusM)) return [];
-        const note = mapNote(b.land, b.radiusM); if (note) this.jobs.know(GROUND_MAP, note.map, note);
-      }
-      // What stands within a few metres is asked for by the eye's height over the ground, not over the sphere: a place may lie 200 m up. In whole metres, so that a walk does not ask for all anew.
-      const l = Math.hypot(...at.eye), solid = flight.solid?.find(x => x.ground.id === frame), highM = solid?.height && l > 0 ? Math.round(solid.height(at.eye.map(x => x / l) as [number, number, number]) * at.metres) : 0;
-      return [{ body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, eyeM: at.eye.map(x => x * at.metres) as [number, number, number], highM }];
-    });
+    const { on, grounds } = nearGrounds(scene, now, flight, this.o.kinds, this.things.chosen, () => this.jobs);
     this.things.placer.update(on, grounds, k => settingsOf(k, this.things.chosen[k.with ?? k.id]), () => this.jobs, this.places, this.clock);
     // The lowest over its ground: the world whose surface may have to carry what is not there yet.
     const over = (g: NearGround) => Math.hypot(...g.eyeM) - g.radiusM;
@@ -425,10 +412,33 @@ export class ItemHost {
     }
   }
   /** Draws a list, a kind at a time, in passes of no more than PART_CORNERS each; `begin(again)` opens the next one. The first is opened even for an empty list. */
-  private inParts(list: readonly Draw[], pipe: 'see' | 'shade', begin: (again: boolean) => GPURenderPassEncoder): void {
+  async inspect(corners: boolean) {
+    const { byThing, inspectTriangles } = await import('./inspect');
+    const { planes, groups, draws, pipes } = this;
+    if (!this.on || !planes || !groups || !pipes || !draws.length) throw new RangeError('Surface draws are not in yet');
+    const visible = draws.filter(x => this.levels.get(levelKey(x))! / PART_BYTES < 2 * LEVEL_ROWS);
+    const things = byThing(visible);
+    if (corners) return { width: things.length, height: 1, values: Float64Array.from(things, x => x.corners), things };
+    const image = await inspectTriangles(this.device, pipes, visible, planes.width, planes.height, (enc, view, counts, variants) => {
+      if (draws !== this.draws || groups !== this.groups) throw new RangeError('The surface changed during the reading');
+      planes.strips.forEach(({ top, rows }, i) => {
+        this.inParts(visible.filter(x => x.box && cut(x.box, top, rows)), variants, () => {
+          const pass = enc.beginRenderPass({ label: 'surface triangles', colorAttachments: [{ view, loadOp: 'clear', storeOp: 'discard' }] });
+          pass.setViewport(0, 0, planes.width, rows, 0, 1);
+          pass.setScissorRect(0, 0, planes.width, rows);
+          pass.setBindGroup(0, groups.eye[i]!.see);
+          pass.setBindGroup(2, counts);
+          return pass;
+        });
+      });
+    });
+    return { ...image, things };
+  }
+
+  private inParts(list: readonly Draw[], pipe: 'see' | 'shade' | Map<AnyKind, GPURenderPipeline>, begin: (again: boolean) => GPURenderPassEncoder): void {
     let pass = begin(false), inPass = 0;
     for (const kind of new Set(list.map(x => x.seen.entry.kind))) {
-      const p = this.pipes!.of(kind)![pipe];
+      const p = typeof pipe === 'string' ? this.pipes!.of(kind)![pipe] : pipe.get(kind)!;
       pass.setPipeline(p);
       for (const x of list) {
         if (x.seen.entry.kind !== kind) continue;

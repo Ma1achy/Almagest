@@ -1,3 +1,4 @@
+import { selectView } from '../../../src/engine/view-choice';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { afterEach, expect, it } from 'vitest';
 import * as say from '../../../src/ui/say';
@@ -10,6 +11,28 @@ it('has the tabs and nothing of the engine room', () => {
   const r = begun(); r.m.open('settings'); expect(r.m.tabs()).toEqual(['Controls', 'Video', 'Audio', 'About']); expect(r.m.subs()).toEqual(['Keyboard', 'Gamepad', 'Touch']); shot(r, 'controls');
   for (let i = 0; i < 4; i++) { r.m.tab(0, i); expect(r.m.rows().map(x => x.name).join('|')).not.toMatch(/enchmark|rofiler|Graph|splat|octree/i); }
 });
+it('offers Bare among the views of the engine menu, and filling the cells as a choice of its own', () => {
+  const r = begun();
+  let bare = false;
+  r.session.setBare = on => { bare = on; };
+  Object.defineProperty(r.session.renderer, 'bare', { get: () => bare });
+  r.m.open('engine');
+  const find = (id: string) => r.m.rows().find(x => x.id === id);
+  expect(find('uncapped')).toBeUndefined();
+  selectView(r.session, 'bare');
+  r.m.touch();
+  expect(bare).toBe(true);
+  expect(find('shaderDebugMode')?.text).toBe('Bare');
+  expect(find('uncapped')).toBeDefined();
+  expect(r.session.debug.showOctree).toBe(false);
+  find('showOctree')!.run!();
+  r.m.touch();
+  expect(r.session.debug.showOctree).toBe(true);
+  expect(r.session.debug.fillCells).toBeFalsy();
+  find('fillCells')!.run!();
+  expect(r.session.debug.fillCells).toBe(true);
+});
+
 it('writes lengths, heat and numbers as chosen, and keeps the choice', () => {
   const r = begun(); r.m.open('settings', { tab: 1 }); const set = (id: string) => r.m.rows().find(x => x.id === id)!; expect(set('unit-length').text).toBe('km');
   expect([say.length(12742e3), say.heat(288.15), say.value(1234.5)]).toEqual(['12,700 km', '15 °C', '1,235']);

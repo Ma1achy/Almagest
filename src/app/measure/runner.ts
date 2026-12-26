@@ -21,9 +21,10 @@ export interface BlockOptions { move: Move; drive: 'free' | 'display'; frames?: 
 /** Everything by frame index; null where that frame was not drawn. */
 export interface Raw { cost: (number | null)[]; latency: (number | null)[]; cpu: (number | null)[]; /** Union of the passes' stamps, where a tap listens with stamps. */ gpu: (number | null)[]; drawn: number; hidden: boolean; seconds: number }
 
-export class Runner {
+export type Driven = Pick<Subject, 'device' | 'pose' | 'draw'>;
+export class Runner<S extends Driven = Subject> {
   tap: Tap | null = null; /** Timed blocks go without the tap. */ quiet = false; /** What the tap heard in the last block. */ heard: FrameRecord[] = []; private hidden = false; private units = 1 << 12; private probePipe: GPUComputePipeline | null = null; private readonly began = real();
-  constructor(readonly subject: Subject) { document.addEventListener('visibilitychange', () => { if (document.hidden) this.hidden = true; }); }
+  constructor(readonly subject: S, private readonly signal?: AbortSignal) { document.addEventListener('visibilitychange', () => { if (document.hidden) this.hidden = true; }, { signal }); }
   private get queue() { return this.subject.device.queue; }
 
   // ---- is the chip shared
@@ -49,14 +50,15 @@ export class Runner {
     const { subject: s } = this, m = MOVES[o.move], n = o.frames ?? m.frames, stop = o.stopMs ?? Infinity, most = o.inFlight ?? 2;
     const cost: (number | null)[] = Array(n).fill(null), latency = [...cost], cpu = [...cost], gpu = [...cost]; let last: number | null = null, drawn = 0, late = '', due = Infinity; const flying: { done: Promise<void>; sent: number }[] = [], start = real(); this.hidden = document.hidden;
     // The watch also ends a frame that never comes back.
-    const watch = setInterval(() => { if (real() > due) late ||= `a frame was not back after ${Math.round(real() - due + stop)} ms, limit ${stop}`; }, 20), wait = async () => { const f = flying[0]!; while (!late && await Promise.race([f.done.then(() => false), later(25).then(() => true)])); if (late) throw new Stopped(late); };
+    const watch = stop === Infinity ? undefined : setInterval(() => { if (real() > due) late ||= `a frame was not back after ${Math.round(real() - due + stop)} ms, limit ${stop}`; }, 20), wait = async () => { const f = flying[0]!; if (stop === Infinity) return f.done; while (!late && await Promise.race([f.done.then(() => false), later(25).then(() => true)])); if (late) throw new Stopped(late); };
     const tap = this.quiet ? null : this.tap; await this.tap?.finish(); const raf = () => new Promise<number>(r => requestAnimationFrame(r));
     try {
       let shown: number | null = null;
       for (let i = -m.lead; i < n; i++) {
         if (o.drive === 'display') await raf(); while (flying.length >= most) await wait();
+        if (this.signal?.aborted) break;
         const set = real(); s.pose(o.move, i, n); let how: Drawn = 'busy', used = 0;
-        tap?.begin(i); for (const until = set + 10000; ;) { const t = real(); how = s.draw(); used += real() - t; if (how !== 'busy') break; if (real() > until) throw Error(`frame ${i} was refused for 10 s`); if (flying.length) await wait(); else await later(1); if (o.drive === 'display') await raf(); }
+        tap?.begin(i); for (const until = set + 10000; ;) { this.signal?.throwIfAborted(); const t = real(); how = s.draw(); used += real() - t; if (how !== 'busy') break; if (real() > until) throw Error(`frame ${i} was refused for 10 s`); if (flying.length) await wait(); else await later(1); if (o.drive === 'display') await raf(); }
         tap?.end(); if (how === 'nothing to draw') { last = null; shown = null; if (o.drive === 'free') await later(0); continue; }
         const sent = real(); if (!flying.length) due = sent + stop;
         const f = { sent, done: this.queue.onSubmittedWorkDone().then(() => {
@@ -74,12 +76,12 @@ export class Runner {
 
   // ---- replays: the same frames once more, one at a time, under a stopped clock
 
-  async records(o: { move: Move; frames?: number; tap?: TapOptions; each?: (i: number, how: Drawn) => void | Promise<void> }): Promise<{ frames: FrameRecord[]; cpu: number[] }> {
+  async records(o: { move: Move; frames?: number; stepMs?: (i: number) => number; tap?: TapOptions; each?: (i: number, how: Drawn) => void | Promise<void> }): Promise<{ frames: FrameRecord[]; cpu: number[] }> {
     const { subject: s } = this, m = MOVES[o.move], n = o.frames ?? m.frames, held = this.tap, tap = held ?? (o.tap ? new Tap(s.device, { now: real }) : null), cpu: number[] = [], was = tap?.options;
     clock.stop(real()); if (tap) { tap.options = { ...o.tap }; await tap.finish(); }
     try {
       for (let i = -m.lead; i < n; i++) {
-        clock.step(1000 / 60); s.pose(o.move, i, n); tap?.begin(i); const t = real(); let how = s.draw(); for (let k = 0; how === 'busy' && k < 2000; k++) { await this.queue.onSubmittedWorkDone(); await later(2); how = s.draw(); } if (i >= 0 && how === 'drawn') cpu.push(real() - t); tap?.end();
+        clock.step(o.stepMs?.(i) ?? 1000 / 60); s.pose(o.move, i, n); tap?.begin(i); const t = real(); let how = s.draw(); for (let k = 0; how === 'busy' && k < 2000; k++) { await this.queue.onSubmittedWorkDone(); await later(2); how = s.draw(); } if (i >= 0 && how === 'drawn') cpu.push(real() - t); tap?.end();
         await o.each?.(i, how); await this.queue.onSubmittedWorkDone(); await later(0);
       }
       const all = tap ? await tap.finish() : []; return { frames: all.filter(f => f.index >= 0 && f.passes.some(p => p.inFrame)), cpu };
@@ -87,7 +89,7 @@ export class Runner {
   }
 
   /** Pictures at the kept frames of a move, each against the settled one of its pose, and against its neighbours. */
-  async pictures(move: Move, o: { frames?: number; keep?: number[]; pixelsPerDegree?: number; save: (name: string, p: Picture) => Promise<string> }): Promise<Quality> {
+  async pictures(this: Runner<Subject>, move: Move, o: { frames?: number; keep?: number[]; pixelsPerDegree?: number; save: (name: string, p: Picture) => Promise<string> }): Promise<Quality> {
     const { subject: s } = this, n = o.frames ?? MOVES[move].frames, keep = (o.keep ?? MOVES[move].keep).filter(k => k > 0 && k < n - 1), want = new Set(keep.flatMap(k => [k - 1, k])), shown = new Map<number, Picture>(); let last: Picture | null = null;
     await this.records({ move, frames: n, each: async (i, how) => { if (!want.has(i) && !(want.has(i + 1))) return; const p = how === 'drawn' || !last ? await s.picture() : last; last = p; if (want.has(i)) shown.set(i, p); } });
     const refs = new Map<number, Picture>(), ref = async (i: number) => { let r = refs.get(i); if (!r) { s.pose(move, i, n); r = await s.reference(); refs.set(i, r); } return r; };

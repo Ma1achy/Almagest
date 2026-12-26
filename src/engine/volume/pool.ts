@@ -51,28 +51,34 @@ class SlotList {
   }
 }
 
-export class VtPool {
+export class VtSlots {
+  protected dust: SlotList;
+  constructor(readonly budget: VtPoolBudget) {
+    this.dust = new SlotList(budget.dustSlots, VT_FLAT_PER_SLOT);
+  }
+  alloc(group: VtGroup, flat: boolean): VtSlot | null {
+    const r = this.dust.alloc(flat);
+    return r && { group, slot: r.slot, sub: r.sub, flat };
+  }
+  free(s: VtSlot) { this.dust.release(s.slot, s.sub, s.flat); }
+  get dustUsed() { return this.dust.used(); }
+  /** All bricks free, handed out in the order of a new pool. */
+  clear() { this.dust = new SlotList(this.budget.dustSlots, VT_FLAT_PER_SLOT); }
+}
+
+export class VtPool extends VtSlots {
   readonly dustGrid: [number, number, number];
   readonly c1: GPUTexture;
-  private dust: SlotList;
 
-  constructor(device: GPUDevice, readonly budget: VtPoolBudget) {
+  constructor(device: GPUDevice, budget: VtPoolBudget) {
+    super(budget);
     this.dustGrid = slotGrid(budget.dustSlots);
-    this.dust = new SlotList(budget.dustSlots, VT_FLAT_PER_SLOT);
     const atlas = (grid: number[], stored: number, format: GPUTextureFormat, label: string) => device.createTexture({
       label, dimension: '3d', format, size: grid.map(g => g * stored) as [number, number, number],
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
     });
     this.c1 = atlas(this.dustGrid, VT_STORED, VT_ATLAS_FORMAT.c1, 'vt C1');
   }
-
-  alloc(group: VtGroup, flat: boolean): VtSlot | null {
-    const r = this.dust.alloc(flat);
-    return r && { group, slot: r.slot, sub: r.sub, flat };
-  }
-  free(s: VtSlot) { this.dust.release(s.slot, s.sub, s.flat); }
-  /** All bricks free, handed out in the order of a new pool. */
-  clear() { this.dust = new SlotList(this.budget.dustSlots, VT_FLAT_PER_SLOT); }
 
   /** Texel origin of a slot (and flat sub-slot) in its atlas. */
   origin(s: VtSlot): [number, number, number] {
@@ -85,7 +91,7 @@ export class VtPool {
   bytes() {
     const vox = (g: number[], n: number) => g[0]! * g[1]! * g[2]! * n ** 3;
     return { dust: 2 * vox(this.dustGrid, VT_STORED),
-      dustUsed: this.dust.used() };
+      dustUsed: this.dustUsed };
   }
 
   destroy() { this.c1.destroy(); }

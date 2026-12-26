@@ -386,6 +386,14 @@ export class ClosurePages {
   /** The scene, bands or camera jumped: nothing held describes them. */
   reset(): void { this.front.camera = this.back.camera = null; this.old = null; this.history = []; this.moving = false; }
 
+  pageView(camera: CameraState) {
+    const { camera: page, need, scale } = this.front;
+    if (!page) return null;
+    const origin = cameraFrame(page).origin;
+    return { now: this.cameraRow(camera, origin, 0), page: this.cameraRow(page, origin, this.options.margin, scale),
+      need, depth: DEPTH, near: distant(page) ? 0 : this.options.near, age: closureAge(page, camera, this.options, this.axes) };
+  }
+
   private cameraRow(c: CameraState, origin: readonly number[], margin: number, scale = 1): number[] {
     const r = cameraRotationMatrix(c), f = cameraFrame(c);
     return [r[0]!, r[1]!, r[2]!, c.width / 2 + 2 * margin, r[3]!, r[4]!, r[5]!, c.height / 2 + 2 * margin, r[6]!, r[7]!, r[8]!, cameraFocalPx(c) * scale,

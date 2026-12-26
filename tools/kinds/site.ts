@@ -20,7 +20,7 @@ import { G, type StarSystem } from '../../src/universe/systems/record';
 type V3 = [number, number, number];
 const unit = (v: readonly number[]): V3 => { const l = Math.hypot(...v); return v.map(x => x / l) as V3; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const mul = (a: readonly number[], b: readonly number[]) => [a[3]! * b[0]! + a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]!, a[3]! * b[1]! - a[0]! * b[2]! + a[1]! * b[3]! + a[2]! * b[0]!,
+export const mul = (a: readonly number[], b: readonly number[]) => [a[3]! * b[0]! + a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]!, a[3]! * b[1]! - a[0]! * b[2]! + a[1]! * b[3]! + a[2]! * b[0]!,
   a[3]! * b[2]! + a[0]! * b[1]! - a[1]! * b[0]! + a[2]! * b[3]!, a[3]! * b[3]! - a[0]! * b[0]! - a[1]! * b[1]! - a[2]! * b[2]!] as unknown as Item<any>['place']['turn'];
 
 /** `airless`: the world loses its air. Returns the camera; the things are put into `things`. `lift`: m above the ground at the site. `s.site`: a place chosen by hand, [face, u, v] of the ground's cube; the sun then stands as the hour has it. `s.underWater`: that place may lie under the sea. `s.maker`: a place made by hand (src/makers/ground) is laid there, turned as the sun asks. `s.moon`: where in the sky the scene's moon is set, at the distance it has; for a night the sun's height is below zero. */

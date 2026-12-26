@@ -3,6 +3,7 @@ import type { CameraState } from '../core/camera';
 import type { AnyKind, Level } from './kind';
 import type { Seen } from './items';
 
+export const ERROR_PX = 1;
 /** A share of its light that a level may get wrong for each pixel of error allowed. */
 export const LIGHT_ERROR = 0.01;
 /** Radius in pixels under which a thing is left out. */
@@ -23,7 +24,7 @@ export function wanted(levels: readonly Level<any>[], data: unknown, off: LevelC
 }
 /** That level, or the finest ready one below it. Level 0 is always ready. */
 export function choose(kind: AnyKind, data: unknown, off: LevelChoice, ready: (level: number) => boolean): { want: number; draw: number } {
-  const want = wanted(kind.levels, data, off);
+  const want = (import.meta.env.DEV ? kind.previewLevel?.(data) : undefined) ?? wanted(kind.levels, data, off);
   let draw = want;
   while (draw > 0 && !ready(draw)) draw--;
   return { want, draw };

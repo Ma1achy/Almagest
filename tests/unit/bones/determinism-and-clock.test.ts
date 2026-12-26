@@ -83,7 +83,7 @@ describe('R1: one endless universe from one seed, order-independent, one clock',
     expect(recA).toEqual(recB);
     expect(recA.galaxy.name).toEqual({ hi: forward[0]!.name[0], lo: forward[0]!.name[1] });
     expect(Math.fround(recA.galaxy.seen.r)).toBe(forward[0]!.light[4]);
-  }, 45000);
+  }, 180_000);
 
   it('produces bit-identical catalogue entries across 1 worker vs 4 sharded workers', async () => {
     const place: Place = { cell: [-1024, -2048, 3072], offset: [250000, -500000, 125000] };

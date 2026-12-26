@@ -5,12 +5,12 @@ import { spacing, TOP } from '../../universe/field';
 import { LAW_LEVELS } from '../../universe/hosts';
 import { TILE, type GalaxyRecord } from '../../universe/interface';
 import { axesOf } from '../../universe/sky';
-import { findPlace } from '../bench/places';
+import { proofDisc } from './proof-places';
 import { Missing } from './proof';
 
 export function fieldProbe(record: GalaxyRecord, seed: number) {
   const sky = openCatalogue({ seed });
-  const home = sky.recordNow(findPlace('disc').where.galaxy, record.eta);
+  const home = sky.recordNow(proofDisc(), record.eta);
   const back = sub(mpcOf(home.place), mpcOf(record.place));
   const look = unit(axesOf(record.axis, record.turn).map(axis => dot(axis, back)) as V3);
   const repeat = sky.recordNow(record.address, record.eta);

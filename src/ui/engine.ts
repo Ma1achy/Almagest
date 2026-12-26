@@ -1,3 +1,4 @@
+import { targetAt } from './target-at';
 /**
  * What the interface asks of the engine and what it reads back: the scene, the eye, time, pictures. Nothing here is made up; what the
  * engine cannot do has no function.
@@ -470,10 +471,10 @@ export class Engine {
   targets(): Target[] {
     const s = this.system;
     if (!s) return [];
-    const eye = this.here(s.frame).offset as V3, c = this.session.camera;
+    const eye = this.here(s.frame).offset as V3;
     return (this.host?.balls() ?? s.spheres).map(b => {
       const p = this.project(b.position);
-      return { id: b.id, name: this.called(b.id), kind: kindOf(b, this.record), sun: b.albedo === undefined, distance: Math.max(0, len(add(eye, b.position, -1)) - b.radiusM), at: p && p[0] >= 0 && p[1] >= 0 && p[0] < c.width && p[1] < c.height ? [p[0], p[1]] as [number, number] : null };
+      return { id: b.id, name: this.called(b.id), kind: kindOf(b, this.record), sun: b.albedo === undefined, distance: Math.max(0, len(add(eye, b.position, -1)) - b.radiusM), at: targetAt(this,b,p) };
     }).sort((a, b) => a.distance - b.distance);
   }
 
@@ -1634,7 +1635,7 @@ export class Engine {
   /** What a universe is made from, laid down in place of the present one. */
   private lay(seed: number, how: Partial<Common>) {
     const { obs } = this.session; this.leaveAll(); this.noSystem(); this.made = null;
-    obs.enableDeepField = obs.universeSky = true; delete obs.universeAt;
+    obs.enableDeepField = true; delete obs.universeAt;
     if (seed === USUAL_UNIVERSE) delete obs.universeSeed; else obs.universeSeed = seed;
     setCommon(obs, how);
   }

@@ -156,7 +156,9 @@ describe('copy and export text format', () => {
 });
 
 describe('command table and external runner', () => {
-  const EXPECTED = ['help', 'goto', 'tp', 'time', 'speed', 'seed', 'view', 'debug', 'fps', 'stats', 'copy', 'export', 'clear', 'proof', 'bench'];
+  const EXPECTED = ['help', 'goto', 'tp', 'time', 'speed', 'seed', 'view', 'debug', 'fps', 'stats', 'copy', 'export', 'clear', 'bench',
+    'open', 'close', 'state', 'where', 'go', 'turn', 'lens', 'orbit', 'walk', 'set', 'read', 'near', 'frame', 'lod',
+    'views', 'check', 'look', 'film', 'compare', 'buffer', 'texture', 'shader', 'pixel', 'profile', 'gen', 'physics', 'page', 'proof', 'hunt'];
 
   it('defines every required command in one table with (name, words, help, run)', () => {
     expect(COMMANDS.map(c => c.name)).toEqual(EXPECTED);
@@ -167,6 +169,15 @@ describe('command table and external runner', () => {
       expect(cmd.help.length).toBeGreaterThan(3);
       expect(typeof cmd.run).toBe('function');
     }
+  });
+
+  it('lists diagnostic scales and refuses incomplete pixel coordinates', async () => {
+    const r = rig();
+    r.m.attach(r.engine);
+    const env = environmentOf(r.m);
+    const list = JSON.parse(await runCommand('/view list json', env));
+    expect(list).toContainEqual(expect.objectContaining({ id: 'steps', scale: expect.stringContaining('0') }));
+    expect(await runCommand('pixel 23', env)).toContain('Try pixel');
   });
 
   it('runs every command through engine functions and returns text answers', () => {

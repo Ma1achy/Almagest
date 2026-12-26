@@ -12,16 +12,16 @@ import { placeAt } from './way';
 import type { Moment } from '../universe/clock';
 
 const PC_PER_M = PC_PER_KM / 1e3;
-export interface Entry { kind: AnyKind; cell: Cell; item: Item<any, any>; /** Its name among all: cell, kind, number. */ key: string; reachM: number; /** When it was put there, on the host's clock, s; -Infinity: it was always there. */ came: number }
+export interface Entry { groundSeed?: number; kind: AnyKind; cell: Cell; item: Item<any, any>; /** Its name among all: cell, kind, number. */ key: string; reachM: number; /** When it was put there, on the host's clock, s; -Infinity: it was always there. */ came: number }
 
 export class ItemIndex {
   private readonly cells = new Map<string, { cell: Cell; kinds: Map<string, Entry[]> }>();
   /** Goes up with every change. */
   version = 0;
 
-  put(cell: Cell, kind: AnyKind, items: readonly Item<any, any>[], came = -Infinity): void {
+  put(cell: Cell, kind: AnyKind, items: readonly Item<any, any>[], came = -Infinity, groundSeed?: number): void {
     const key = cellKey(cell), at = this.cells.get(key) ?? { cell, kinds: new Map() };
-    const entries = [...items].sort((a, b) => a.n - b.n).map(item => ({ kind, cell, item, key: `${key}|${kind.id}|${item.n}`, reachM: kind.reachM(item), came }));
+    const entries = [...items].sort((a, b) => a.n - b.n).map(item => ({ kind, cell, item, groundSeed, key: `${key}|${kind.id}|${item.n}`, reachM: kind.reachM(item), came }));
     entries.forEach((e, i) => {
       if (i && entries[i - 1]!.item.n === e.item.n) throw new Error(`Two things numbered ${e.item.n} in cell ${key} of '${kind.id}'`);
       if (!(e.reachM > 0 && e.reachM < Infinity)) throw new RangeError(`'${e.key}' has no radius that holds it: ${e.reachM}`);

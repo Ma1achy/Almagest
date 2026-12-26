@@ -3,6 +3,7 @@
  * its weather map, sea, clouds and bands all follow from it (docs/ports/port-living-planet.md). `fromBody` makes one from a body of a
  * star system's record (cloud/port-systems, src/universe/systems/record.ts), by the names of its fields alone, so neither needs the other.
  */
+import { gravity } from '../../../universe/systems/record';
 import { childOf, draw } from '../../../core/chain';
 import type { Pigment } from '../../../core/pigment';
 import type { Water } from './water';
@@ -58,14 +59,16 @@ export interface Planet {
 /** Which vapour can be a sea and clouds: water, where it is neither frozen through nor boiling. */
 export const wet = (p: Planet) => !p.giant && p.water > 0 && p.pressure > 1000 && p.warmth > 235 && p.warmth < 372 + 28 * Math.log10(p.pressure / 101325);
 
+export const nitrogen = (g: Gases) => 1 - (g.co2 ?? 0) - (g.o2 ?? 0) - (g.ch4 ?? 0) - (g.h2 ?? 0) - (g.he ?? 0) - (g.so2 ?? 0);
+
 /** kg a mole. */
 export function molar(g: Gases): number {
-  const n2 = 1 - (g.co2 ?? 0) - (g.o2 ?? 0) - (g.ch4 ?? 0) - (g.h2 ?? 0) - (g.he ?? 0) - (g.so2 ?? 0);
+  const n2 = nitrogen(g);
   return 1e-3 * (28.01 * n2 + 44.01 * (g.co2 ?? 0) + 32 * (g.o2 ?? 0) + 16.04 * (g.ch4 ?? 0) + 2.016 * (g.h2 ?? 0) + 4.003 * (g.he ?? 0) + 64.07 * (g.so2 ?? 0));
 }
 /** Rayleigh cross-sections at 0.55 um, m2: textbook refractive indices (PRIOR), good to some 3 %. */
 export function rayleigh(g: Gases): number {
-  const n2 = 1 - (g.co2 ?? 0) - (g.o2 ?? 0) - (g.ch4 ?? 0) - (g.h2 ?? 0) - (g.he ?? 0) - (g.so2 ?? 0);
+  const n2 = nitrogen(g);
   return 1e-31 * (4.55 * n2 + 11.5 * (g.co2 ?? 0) + 3.9 * (g.o2 ?? 0) + 10 * (g.ch4 ?? 0) + 0.9 * (g.h2 ?? 0) + 0.066 * (g.he ?? 0) + 25 * (g.so2 ?? 0));
 }
 /** The old makers of alien places gave a grain its middle radius, um, and its spread as a log-normal has them (studio-worlds/airs.py `MIE`): here as effective radius and variance (Hansen and Travis 1974). */
@@ -110,9 +113,9 @@ export function leafOf(past: Past): Pigment {
 }
 /** What a body of a star system's record is as a planet. The gases follow from how much air there is and how warm it is (OURS: the solar system's planets put in order). */
 export function fromBody(b: BodyLike, seed: number, ageGyr: number, past?: Past): Planet {
-  const gravity = 6.6743e-11 * b.mass / (b.radius * b.radius), giant = b.make === 'giant' || b.make === 'neptune', cold = b.warmth < 150, sea = b.make === 'sea';
+  const giant = b.make === 'giant' || b.make === 'neptune', cold = b.warmth < 150, sea = b.make === 'sea';
   const gases: Gases = giant ? { h2: 0.86, he: 0.136, ch4: 0.003 } : cold ? { ch4: 0.03 } : sea ? { o2: 0.2, co2: 0.0004 } : { co2: 0.95 };
-  return { seed, gravity, age: ageGyr, water: sea ? 0.5 + 0.42 * ((seed * 0.61803398875) % 1) : 0, warmth: b.warmth, pressure: b.air, gases, haze: giant ? 0 : cold ? 3 : sea ? 0.12 : 0.4 * Math.min(1, b.air / 700),
+  return { seed, gravity: gravity(b), age: ageGyr, water: sea ? 0.5 + 0.42 * ((seed * 0.61803398875) % 1) : 0, warmth: b.warmth, pressure: b.air, gases, haze: giant ? 0 : cold ? 3 : sea ? 0.12 : 0.4 * Math.min(1, b.air / 700),
     hazeKind: cold ? 'tar' : sea ? 'salt' : 'dust', ...(sea && !cold && past ? { ...seaAir(past, ageGyr), leaf: leafOf(past), past } : {}), day: Math.abs(b.day), tilt: b.tilt, ...(giant ? { giant: true } : {}), ...(b.still ? { still: true } : {}) };
 }
 

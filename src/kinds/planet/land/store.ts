@@ -64,7 +64,7 @@ const text = (n: PageName) => `${n.ball}/${n.face}/${n.level}/${n.i}/${n.j}`;
 
 /** Makes a page away from the frame and says so when it is done. */
 export interface PageMaker { ask(job: PageJob, done: (page: Page, ms: number) => void, failed: (why: string) => void): void; stop(): void }
-function workerMaker(): PageMaker {
+export function workerMaker(): PageMaker {
   const waits = new Map<number, { done: (page: Page, ms: number) => void; failed: (why: string) => void }>();
   let last = 0, worker: Worker | undefined, told: string[] = [];
   // One that is gone gives back all it was asked for; the next asking starts another.
@@ -150,7 +150,7 @@ export class LandStore {
   count = 0;
   /** Pages kept besides what the picture reads: for tests. */
   keep: readonly PageName[] = [];
-  private grounds: Ground[] = [];
+  grounds: Ground[] = [];
   private readonly shared = new Float32Array(SHARED);
   /** Of each page and all finer ones made on it, km: lowest and highest ground, steepest slope. */
   private readonly low: Float32Array; private readonly high: Float32Array; private readonly steep: Float32Array;

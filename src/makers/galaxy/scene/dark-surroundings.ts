@@ -1,8 +1,4 @@
-// What lies around a scene's galaxy: its neighbours (the ones the sky pass
-// already draws), a cluster, two clusters after a collision, and the web of
-// threads they hang on. Positions in kpc in the scene's frame.
-import { neighbours } from '../deep-field';
-import { abundanceMatch, stellarMass } from '../physics/halo';
+import { abundanceMatch } from '../physics/halo';
 import { body, enclosedOf, galaxyHalo, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../physics/dark-matter';
 import { G } from '../../../core/dynamics-units';
 import { params as physics } from '../physics/data/params';
@@ -10,37 +6,17 @@ import type { DarkPlace } from '../../../engine/camera/observe/dark-matter-look'
 import { concentration } from '../physics/halo';
 import { gaussian, random } from '../../../core/scene-random';
 
-export type Neighbour = ReturnType<typeof neighbours>[number];
-/** Most galaxies the sky pass can hold (its tile mask has 64 bits). */
-export const MAX_NEIGHBOURS = 64;
+import type { Neighbour } from '../../../universe/companions';
+export type { Neighbour };
 export const starsOf = (mr: number) => 1.5*10**(-.4*(mr-4.65));
-export const magnitudeOf = (stars: number) => 4.65-2.5*Math.log10(stars/1.5);
-const distance = (g: { x: number; y: number; z: number }) => Math.hypot(g.x, g.y, g.z);
-export const isSatellite = (g: Neighbour) => distance(g) < 300;
-
 const point = (r: number, u: () => number): Vec3 => {
   const mu = 2*u()-1, phi = 2*Math.PI*u(), rho = r*Math.sqrt(1-mu*mu);
   return [rho*Math.cos(phi), rho*Math.sin(phi), r*mu];
 };
-const galaxyAt = (p: Vec3, mr: number, passive: boolean, u: () => number): Neighbour => ({
-  x: p[0], y: p[1], z: p[2], mr, re: .65*10**(-.115*(mr+15)+.42*(u()-.5)), mu: u(), angle: 2*Math.PI*u(), passive });
-
-export interface ClusterPart { centre: Vec3; halo: GalaxyHalo; members: Neighbour[]; /** Hot gas centre and core radius. */ gas: Vec3; core: number }
-
-/** A cluster's galaxies follow its dark matter, thinned in the core; brightnesses from a Schechter law with alpha = -1. */
-function clusterPart(mass: number, centre: Vec3, gas: Vec3, count: number, seed: number): ClusterPart {
-  const u = random(seed^0xc1057e4), halo = galaxyHalo(mass, concentration(mass)), { r200 } = halo.shape;
-  const members: Neighbour[] = [], total = enclosedOf(halo.terms, 1.4*r200);
-  for (let i = 0; i < count; i++) {
-    const want = u()*total;
-    let lo = 1, hi = 1.4*r200;
-    for (let k = 0; k < 30; k++) { const r = (lo+hi)/2; if (enclosedOf(halo.terms, r) < want) lo = r; else hi = r; }
-    const r = Math.hypot(lo, 60), p = point(r, u).map((x, k) => x+centre[k]!) as Vec3;
-    let mr = 0;
-    do mr = -22.6+4.6*u(); while (u() > Math.exp(-(10**(-.4*(mr+21.4))))*1.05);
-    members.push(galaxyAt(p, mr, u() < .85-.35*r/(1.4*r200), u));
-  }
-  return { centre, halo, members, gas, core: .12*r200 };
+export interface ClusterPart { centre: Vec3; halo: GalaxyHalo; gas: Vec3; core: number }
+function clusterPart(mass: number, centre: Vec3, gas: Vec3): ClusterPart {
+  const halo = galaxyHalo(mass, concentration(mass));
+  return { centre, halo, gas, core: .12*halo.shape.r200 };
 }
 
 /** Share of the oncoming gas that a gas core meets head on. Set by hand so that the smaller core trails its galaxies by 0.2 Mpc or so. */
@@ -77,27 +53,12 @@ export function clusterParts(place: DarkPlace, seed: number): ClusterPart[] {
   if (place === 'cluster') {
     // One rich cluster about the subject, and a group falling in: most clusters show one.
     const u = random(seed^0x9707), p = point(1350, u);
-    return [clusterPart(6e14, [0, 0, 0], [0, 0, 0], 46, seed), clusterPart(5e13, p, p, 12, seed+1)];
+    return [clusterPart(6e14, [0, 0, 0], [0, 0, 0]), clusterPart(5e13, p, p)];
   }
   if (place !== 'collision') return [];
   // The Bullet Cluster's kind: about 6 to 1 in mass (Mastropietro & Burkert 2008), 0.72 Mpc apart after the first passage.
   const { x } = collision(7.1e14, 1.15e14, 720), a = x[0];
-  return [clusterPart(7.1e14, [0, 0, 0], [x[2]-a, 0, 0], 40, seed), clusterPart(1.15e14, [x[1]-a, 0, 0], [x[3]-a, 0, 0], 20, seed+1)];
-}
-
-/** Every other galaxy of the scene, whether seen by its light or by its halo. */
-export function surroundingGalaxies(seed: number, place: DarkPlace = 'field', wide = false): Neighbour[] {
-  if (place !== 'field') return clusterParts(place, seed).flatMap(c => c.members).slice(0, MAX_NEIGHBOURS);
-  const near = neighbours(seed);
-  if (!wide) return near;
-  const web = cosmicWeb(seed, place);
-  for (const h of web.halos.slice(0, 400).sort((a, b) => Math.hypot(...a.at)-Math.hypot(...b.at))) {
-    if (near.length >= MAX_NEIGHBOURS) break;
-    if (Math.hypot(...h.at) < 2300) continue;
-    const u = random(Math.round(h.at[0]*7+h.at[1]*13));
-    near.push(galaxyAt(h.at, magnitudeOf(stellarMass(Math.min(h.mass, 3e13))), h.mass > 4e12, u));
-  }
-  return near;
+  return [clusterPart(7.1e14, [0, 0, 0], [x[2]-a, 0, 0]), clusterPart(1.15e14, [x[1]-a, 0, 0], [x[3]-a, 0, 0])];
 }
 
 /** Fill of hot gas, as three terms of a beta = 2/3 model. */

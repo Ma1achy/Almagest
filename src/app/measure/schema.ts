@@ -54,7 +54,10 @@ export interface Profile {
   /** Frames with stamps, and stamps thrown away (backwards, zero, no room). */ stamped: number; dropped: number;
   switches: { name: string; how: 'setting' | 'dropped passes'; frameMs: number | null; verdict: Comparison['typical'] }[];
   sizes: { width: number; height: number; medianMs: number }[]; perMegapixelMs: number | null; fixedMs: number | null;
-  heat: { file: string; unit: string; p50: number; p99: number; most: number } | null;
+  heat: { file: string; unit: string; p50: number; p99: number; most: number;
+    frame?: ReturnType<import('./frame-resources').FrameResources['report']> | null;
+    rows?: ReturnType<typeof import('../../engine/volume/march-view').marchWork>['rows'];
+    time?: { file: string; maxMs: number; hottest: string } | null } | null;
 }
 export interface Overhead { off: Comparison['typical'] | null; stamps: Comparison['typical'] | null }
 

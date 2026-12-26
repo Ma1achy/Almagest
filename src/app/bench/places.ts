@@ -248,6 +248,7 @@ export function drawnResolution(
 }
 
 export interface LoadingSessionLike {
+  renderer?: { flat?: { numbers: { late: number; error: string } } };
   lastTelemetry?: FrameTelemetry | null;
   universe?: { ready?: boolean; depth?: number } | null;
   flightFrames?: () => FlightFrames;
@@ -257,6 +258,13 @@ export interface LoadingSessionLike {
 export function stillLoading(session: LoadingSessionLike): string[] {
   const out: string[] = [];
   const tel = session.lastTelemetry;
+  const flat = session.renderer?.flat;
+  if (flat) {
+    if (flat.numbers.error) out.push(flat.numbers.error);
+    if (flat.numbers.late || tel?.held) out.push('selection');
+    if (session.universe && (!session.universe.ready || Number.isFinite(session.universe.depth))) out.push('catalogue');
+    return out;
+  }
   if (tel?.held || tel?.preparing) out.push('shaders');
   if (tel?.dustAccumulating || tel?.waiting) out.push('dust');
   if ((tel?.hierarchy?.spawnsThisFrame ?? 0) > 0) out.push('stars');

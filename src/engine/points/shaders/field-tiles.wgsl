@@ -1,11 +1,10 @@
 // #import ../../light/sky/sky-layers.wgsl
 
 // What pixels would otherwise each work out for themselves, once a frame.
-// First, for up to 16384 sources of the field in the order of the CPU's
-// records (light-cone.ts; wide fields have more), six rows: the knots of an
+// First, for up to 16384 sources of the sky in the order of the CPU's
+// records (universe/sky.ts), six rows: the knots of an
 // irregular galaxy, and how far its light too sharp for the cells goes.
-// Then a row for each tile of 16 pixels: which nearby galaxies its rays may
-// meet, and whether any foreground star.
+// Then a row for each tile of 16 pixels: whether it has a foreground star.
 const KNOT_ROWS = 6u;
 const KNOT_SOURCES = 16384u;
 @group(0) @binding(26) var<storage,read> prepared: array<vec4u>;
@@ -13,7 +12,7 @@ const KNOT_SOURCES = 16384u;
 
 @compute @workgroup_size(64)
 fn field_knots(@builtin(global_invocation_id) id: vec3u) {
-  let base = u32(field[3].w+field[u32(field[3].w)].w);
+  let base = u32(field[3].w);
   let header = field[base];
   // The first bin's list follows the last record.
   let records = (u32(field[base+1u].x)-4u*u32(header.z))/8u;
@@ -45,16 +44,6 @@ fn field_tests(@builtin(global_invocation_id) id: vec3u) {
   let turn = 11./obs.reserved0.y+4e-6;
   let pitch = sqrt(obs.flux_cfg.x);
   var row = vec4u(0);
-  let base = u32(field[3].w);
-  let header = field[base];
-  for (var i=0u; i<min(64u,u32(header.x)); i++) {
-    let obj = field[base+1u+3u*i];
-    let offset = obj.xyz-camera_eye_world_3d(obs)*header.y;
-    let distance = length(offset);
-    let residual = offset-dot(offset,ray)*ray;
-    let bound = max(6.*obj.w,3.25*pitch*distance/206264.806) + distance*turn;
-    if (dot(residual,residual)<=bound*bound) { row[i/32u] |= 1u<<(i%32u); }
-  }
   if (u_sky.foreground_cfg.x>.5 && pitch<1.75 && foreground_near(ray,turn,pitch,obs.counts_pad.y)) { row.z = 1u; }
   prepared_out[tile_row(px)] = row;
 }
@@ -64,17 +53,13 @@ fn field_tests(@builtin(global_invocation_id) id: vec3u) {
 // and have a list for them, one or two sources long; the cells' lists hold
 // three or four. That is too little to share in a group: its barriers and
 // cleared memory cost more than the reads they save.
-fn tiled_field(p_px: vec2f) -> vec3f {
+fn tiled_field(pixel: vec2f) -> vec3f {
   let pitch = sqrt(obs.flux_cfg.x);
-  let d = (p_px-u_sky.lens_centre.xy)*pitch;
-  let pixel = p_px-.5*d/(pitch*sqrt(dot(d,d)+4.0));
-  let dens = clamp(u_sky.wave_and_flags.y,0.0,2.5);
-  let density = dens * smoothstep(0.0,0.06,dens) / 0.35;
-  let base = u32(field[3].w+field[u32(field[3].w)].w);
+  let base = u32(field[3].w);
   let header = field[base];
   let cell = floor(pixel/16.);
   // The unresolved mean belongs to the cells.
-  let mean = field[3].rgb*density*select(1.,0.,field_part==FIELD_PIXELS);
+  let mean = field[3].rgb*select(1.,0.,field_part==FIELD_PIXELS);
   if (header.w<=0. || any(cell<vec2f(0)) || any(cell>=header.xy)) { return mean; }
   let lists = vec4u(field[base+1u+u32(cell.x+header.x*cell.y)]);
   let list = select(lists.xy,lists.zw,field_part==FIELD_PIXELS);
@@ -101,5 +86,5 @@ fn tiled_field(p_px: vec2f) -> vec3f {
     }
     sum += cone_flux(hit,d2)*mix(vec3f(field_smooth(uv,re,hit.shape,pitch,hit.axes.z)),knots,knot_share(re,pitch,hit.axes.z));
   }
-  return mix(mean,sum,header.w);
+  return mean+sum;
 }

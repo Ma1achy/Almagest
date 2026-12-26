@@ -26,11 +26,12 @@ import { SR_PER_ARCSEC2 } from './units';
 import { ARCSEC, clusterRows } from './cluster';
 import { Fall, fallRows, fallStart, hovering, rMinus } from './fall';
 import { ALL, observerRows, warpTable } from './flight';
-import { pathGroup, pathHole, unit, type V3 } from './path';
+import { unit, type V3 } from './path';
+import { pathMasses, up } from './path-masses';
 import { SpaceMap } from './space-map';
 import type { StarSky } from './points';
 import type { Slide } from './slide';
-import { SUN_KM, secondsOf, type Bent } from './scene';
+import { secondsOf, type Bent } from './scene';
 
 type Kind = Bent['kind'];
 /** Struct BentView. */
@@ -184,9 +185,9 @@ export class BentLayer implements PartLayer {
     const plain = { right: [1, 0, 0] as V3, up: [0, 1, 0] as V3, fwd: [0, 0, -1] as V3, eye: [0, 0, 0] as V3, g: 1 }, to = viewToScene(f, scene), out = (v: readonly number[]) => [0, 1, 2].map(k => v[0]! * to[0]![k]! + v[1]! * to[1]![k]! + v[2]! * to[2]![k]!), ray = (x: number, y: number) => { const l = Math.hypot(x, y, f.focal); return [x / l, y / l, -f.focal / l]; };
     switch (b.kind) {
       case 'path': {
-        const at = (id: string) => { const i = f.order.findIndex(s => s.id === id); return i < 0 ? null : { s: f.order[i]!, km: up(f.eyeKm[i]!) }; }, holes = b.holes.flatMap(h => { const p = at(h.ball); return p ? [{ ...h, km: p.km }] : []; }); if (holes.length !== b.holes.length) return null;
-        // Lengths in GM/c^2 of all holes together.
-        const all = holes.reduce((a, h) => a + h.suns, 0), rg = all * SUN_KM, made = holes.map(h => pathHole(h.km.map(x => x / rg) as V3, h.suns / all, h.spin && up(f.view(h.spin)).map(x => x * Math.hypot(...h.spin!) / (Math.hypot(...f.view(h.spin!)) || 1)) as V3)), L = b.group ? pathGroup(made, b.group, 1) : made;
+        const masses = pathMasses(b,f);
+        if (!masses) return null;
+        const {at, radiusKm:rg, holes:L} = masses;
         const mass = L.flatMap(h => [...h.at, b.off ? 0 : h.m, ...h.spin ?? [0, 0, 0], h.sphere, ...h.group?.centre ?? [0, 0, 0], h.group?.radius ?? 0, h.near, h.group ? 1 : 0, 1, 0]);
         const balls = b.balls.flatMap(id => { const p = at(id); return p ? [[...p.km.map(x => x / rg), p.s.radiusM / 1e3 / rg, p.s.temperatureK, 3, 0, .62]] : []; }), S = b.off ? 0 : L.reduce((a, h) => a + h.m / (2 * Math.hypot(...h.at)), 0), key = JSON.stringify([mass, balls]);
         if (S >= 1) return null;
@@ -232,7 +233,6 @@ export class BentLayer implements PartLayer {
 }
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 /** The view's axes are right, down, back; the ray's are right, up, back. */
-const up = (v: readonly number[]): V3 => [v[0]!, -v[1]!, v[2]!];
 /** A vector on the ray's axes of the picture, on the system's. */
 function fromView(f: BodyFrame, v: V3): V3 { const X = up(f.view([1, 0, 0])), Y = up(f.view([0, 1, 0])), Z = up(f.view([0, 0, 1])), dot = (a: V3) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2], l = Math.hypot(...X) || 1; return [dot(X) / l, dot(Y) / l, dot(Z) / l]; }
 /** A direction of the system on the scene's axes: the frame's own turn, where it has one. */

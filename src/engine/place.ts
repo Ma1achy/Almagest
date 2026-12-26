@@ -88,7 +88,7 @@ export class Placer {
       for (const kind of placed) for (const g of grounds) kind.place!.layers.forEach((l, layer) => cellsRound(g, l.cellM, l.reachM).forEach((c, i, all) => {
         const cell: Cell = { ...c, layer }, name = `${kind.id}|${cellKey(cell)}`, had = this.held.get(name);
         // The eye's own place is no part of the answer: without it the same cell is the same question from everywhere.
-        want.set(name, { kind, cell, there: had?.there ?? false, far: i / all.length, ask: had?.ask ?? { kind: kind.id, cell, ground: { ...g, eyeM: [0, 0, 0], highM: undefined }, settings: settings(kind), on } });
+        want.set(name, { kind, cell, there: had?.there ?? false, far: i / all.length, ask: had?.ask ?? { kind: kind.id, cell, ...import.meta.env.DEV && { revision: (kind as JobSource).revision }, ground: { ...g, eyeM: [0, 0, 0], highM: undefined }, settings: settings(kind), on } });
       }));
       const list = [...want].sort((a, b) => a[1].far - b[1].far || (a[0] < b[0] ? -1 : 1)).slice(0, MOST_CELLS), next = new Map(list);
       for (const [name, h] of this.held) if (!next.has(name) && h.there) { this.index.drop(h.cell, h.kind); changed = true; }
@@ -103,7 +103,7 @@ export class Placer {
       if (!made && !failed) { queue.ask(source, 'cell', h.ask, CELL_PX * (1 - 0.9 * h.far)); this.waiting++; continue; }
       h.there = changed = true;
       // A cell that failed stays empty: one bad cell must not take the picture with it.
-      this.index.put(h.cell, h.kind, made?.items ?? [], clock);
+      this.index.put(h.cell, h.kind, made?.items ?? [], clock, h.ask.ground.seed);
     }
     queue.begin(source);
     return changed;

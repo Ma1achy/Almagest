@@ -110,7 +110,6 @@ export class SessionEngine implements BenchEngine<CameraState> {
   setOptics(optics: BenchOptics) {
     const s = this.session;
     const keepUniverse = {
-      universeSky: s.obs.universeSky,
       universeAt: s.obs.universeAt,
       universeSeed: s.obs.universeSeed,
       enableDeepField: s.obs.enableDeepField,

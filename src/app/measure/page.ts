@@ -1,3 +1,4 @@
+import { framePair } from './frame-pair';
 // The page the command drives (tools/measure/page.html): opens a subject and hands out its raw numbers. Nothing is decided here.
 import { heard } from '../../core/spawn';
 import { Engine } from './engine';
@@ -18,9 +19,10 @@ async function png(p: Picture): Promise<string> {
 }
 const refresh = async () => { const t: number[] = []; let last = 0; for (let k = 0; k < 24; k++) { const now = await Promise.race([new Promise<number>(r => requestAnimationFrame(r)), new Promise<number>(r => setTimeout(() => r(NaN), 500))]); if (k) t.push(now - last); last = now; } const m = t.filter(Number.isFinite).sort((a, b) => a - b); return m.length > 10 ? 1000 / m[m.length >> 1]! : null; };
 
-async function open(o: { subject: 'engine' | 'toy'; width: number; height: number; tap: boolean; offscreen: boolean }) {
+async function open(o: { subject: 'engine' | 'toy'; width: number; height: number; tap: boolean; resources?: boolean; offscreen: boolean }) {
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement, taps: { tap: Tap; device: GPUDevice }[] = []; canvas.width = o.width; canvas.height = o.height; if (o.offscreen) drawOffscreen();
-  if (o.tap) tapDevices({}, (tap, device) => { taps.push({ tap, device }); tap.begin(-1); });
+  const resources = o.resources ? new (await import('./frame-resources')).FrameResources() : undefined;
+  if (o.tap) tapDevices({ resources }, (tap, device) => { taps.push({ tap, device }); tap.begin(-1); });
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), info = adapter?.info, subject: Subject = o.subject === 'toy' ? await Toy.open(canvas) : await Engine.open(canvas, o.width, o.height), runner = new Runner(subject);
   heard(subject.device.lost.then(l => { if (l.reason !== 'destroyed') console.error(`the graphics device was lost: ${l.message}`); }), 'The loss of the device could not be told'); subject.device.addEventListener('uncapturederror', e => console.error(e.error.message));
   runner.tap = taps.find(t => t.device === subject.device)?.tap ?? null; let scene: Scene | null = null;
@@ -46,9 +48,18 @@ async function open(o: { subject: 'engine' | 'toy'; width: number; height: numbe
     memory: () => { const m = subject.memory(), t = runner.tap; return { liveBytes: m?.liveBytes ?? t?.live ?? 0, peakBytes: m?.peakBytes ?? t?.peak ?? 0, owners: Object.fromEntries([...(t?.owners ?? [])].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])) }; },
     /** The middle of a move, march steps for each ray. */
     async heatAt(move: Move, dir: string) {
-      const n = MOVES[move].frames; subject.pose(move, n >> 1, n); const h = await subject.heat?.(); if (!h) return null; const v = h.values, s = Uint32Array.from(v).sort(), p99 = s[Math.floor(.99 * (s.length - 1))]!, data = new Uint8ClampedArray(4 * v.length);
-      v.forEach((x, i) => { const t = Math.min(1, x / Math.max(1, p99)), c = [255 * Math.min(1, 1.6 * t), 255 * Math.max(0, 1.4 * t - .4), 255 * (t < .4 ? 1.2 * t : Math.max(0, .48 - .5 * (t - .4)))]; data.set([...c, 255], 4 * i); });
-      return { file: await save(dir)('heat', { width: h.width, height: h.height, data }), unit: h.unit, p50: s[s.length >> 1]!, p99, most: s[s.length - 1]! };
+      const n = MOVES[move].frames;
+      subject.pose(move, n >> 1, n);
+      const h = await subject.heat?.();
+      if (!h) return null;
+      const { picture } = await import('../../engine/debug-picture');
+      const { describeRow } = await import('../../engine/volume/march-view');
+      const frame = runner.tap?.inventory && subject.replay ? await framePair(runner.tap, () => subject.replay!()) : null;
+      const steps = picture('steps', h.width, h.height, h.values);
+      const s = h.values.sort(), p99 = s[Math.floor(.99 * (s.length - 1))]!;
+      const slow = h.rows?.filter(r => r.ms !== null).sort((a, b) => b.ms! - a.ms!)[0];
+      const time = h.time && slow ? { file: await save(dir)('row-ms', h.time), maxMs: h.time.max, hottest: describeRow(slow) } : null;
+      return { file: await save(dir)('heat', steps), unit: h.unit, p50: s[s.length >> 1]!, p99, most: steps.max, rows: h.rows, time, frame };
     },
     close: () => { runner.tap?.remove(); subject.close(); },
   };

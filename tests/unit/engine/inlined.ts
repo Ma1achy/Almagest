@@ -2,7 +2,7 @@
  * How large a shader is once every function stands where it is called, which is what a driver compiles: words of the text, each function's counted again at each of its calls.
  * The text itself says little: one more call of a function that calls others may add a whole world to it.
  */
-export interface Inlined { words: number; calls: Map<string, number>; own: Map<string, number>; /** Names of the bindings that some function it reaches reads: those a layout made from the text has. */ bindings: string[] }
+export interface Inlined { bodies: Map<string, string>; words: number; calls: Map<string, number>; own: Map<string, number>; /** Names of the bindings that some function it reaches reads: those a layout made from the text has. */ bindings: string[] }
 export function inlined(code: string, entry: string): Inlined {
   const text = code.replace(/\/\/.*$/gm, ''), bodies = new Map<string, string>();
   for (const m of text.matchAll(/\bfn\s+(\w+)\s*\(/g)) {
@@ -20,5 +20,5 @@ export function inlined(code: string, entry: string): Inlined {
   const calls = new Map([[entry, 1]]), order: string[] = [], seen = new Set<string>(), walk = (f: string) => { if (seen.has(f)) return; seen.add(f); for (const g of called.get(f)!.keys()) walk(g); order.unshift(f); };
   walk(entry); for (const f of order) for (const [g, n] of called.get(f)!) calls.set(g, (calls.get(g) ?? 0) + n * calls.get(f)!);
   const bound = [...text.matchAll(/@group\(\d+\)\s*@binding\(\d+\)\s*var(?:<[^>]*>)?\s+(\w+)\s*:/g)].map(m => m[1]!), read = new Set(order.flatMap(f => bodies.get(f)!.match(/\b[a-zA-Z_]\w*\b/g) ?? []));
-  return { words: size(entry), calls, own: words, bindings: bound.filter(n => read.has(n)).sort() };
+  return { bodies, words: size(entry), calls, own: words, bindings: bound.filter(n => read.has(n)).sort() };
 }

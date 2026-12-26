@@ -16,6 +16,9 @@ export const boundsKm = (p: Pick<Page, 'lowM' | 'highM'>) => ({ low: p.lowM / 1e
 /** A page that is read, its slot or -1, and the first of the views that reads it. */
 export interface Read { name: PageName; slot: number; when: number }
 
+interface Chosen { reads: Read[]; texelPx: number; heights: Heights; floorKm: number }
+export const chosenPages = new WeakMap<PageTable, Map<number, Chosen>>();
+
 const levelOf = (table: PageTable, slot: number) => table.names[3 * slot]! >>> 11 & 31;
 /** `views`: the picture, then what is likely seen after it. At most `most` pages: what is seen last goes first, and of that the finest. */
 export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity): Read[] {
@@ -42,7 +45,12 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
     row = next;
   }
   // A coarser page is never seen later than its finer ones, so none loses it here.
-  return out.length <= most ? out : out.sort((a, b) => a.when - b.when || a.name.level - b.name.level).slice(0, most);
+  const chosen = out.length <= most ? out : out.sort((a, b) => a.when - b.when || a.name.level - b.name.level).slice(0, most);
+  if (Number.isFinite(most)) {
+    if (!chosenPages.has(table)) chosenPages.set(table, new Map());
+    chosenPages.get(table)!.set(ball, { reads: chosen, texelPx, heights, floorKm: radiusKm + floor });
+  }
+  return chosen;
 }
 
 const mixed = (a: V3, b: V3, k: number) => a.map((x, i) => x + (x - b[i]!) * k) as V3;

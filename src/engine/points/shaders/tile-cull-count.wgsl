@@ -130,6 +130,10 @@ fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, 
   return amp * (select(sc, vec3f(0), lines_only) + f_neb * sn);
 }
 
+// A galaxy far off and narrower than a pixel (family 4, engine/points/galaxies.ts): its own light in the three channels of the display. No filter layer of the sky's has one.
+const FAMILY_GALAXY = 4u;
+fn galaxy_flux(log_amp: f32, share: vec4f) -> vec3f { return softplus_f32(log_amp) * share.xyz; }
+
 // Packets of a stored flow (family 2): the strengths of its spectrum's three groups, each a
 // row of the band table's line block (makers/galaxy/spectra.ts flowLineRows), after the four tables.
 // #flow const FAMILY_LINES = 2u;
@@ -209,6 +213,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let galaxy = 4u * min(sp.seed_id >> 24u, 3u) * BAND_LUT_TOTAL_VEC4S;
   let layer_lut = galaxy + u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S;
   var flux_unw_nmgy = eval_band_lut(galaxy, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
+  let is_galaxy = meta_family(pop_u) == FAMILY_GALAXY;
+  if (is_galaxy) { flux_unw_nmgy = galaxy_flux(log_amp, u_vec); }
   // #flow let is_lines = meta_family(pop_u) == FAMILY_LINES;
   // #flow if (is_lines) { flux_unw_nmgy = line_flux(0u, log_amp, u_vec); }
   if (debug_mode == 3u) {
@@ -226,6 +232,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var emitted = flux_obs_nmgy;
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(layer_lut, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
+    if (is_galaxy) { emitted = vec3f(0); }
     // #flow if (is_lines) { emitted = w_lod * line_flux(u32(obs.screen_cfg.w), log_amp, u_vec); }
   }
   // A single star's colour (near-field.ts) is an optical depth over a hot continuum; it leaves r alone.

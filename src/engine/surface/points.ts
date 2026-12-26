@@ -74,6 +74,7 @@ export function whiteOf(far: readonly { seen: { at: V3 } }[], f: BodyFrame, soli
 export interface Shared { eyes: readonly GPUBuffer[]; view: GPUBuffer; bodies: readonly GPUBuffer[]; matter: GPUBuffer; air: GPUBuffer; pool: GPUBuffer; sun: { uniform: GPUBuffer; depth: GPUTexture; sampler: GPUSampler }; light: GPUTexture; through: GPUTexture; dist: GPUTexture; water: GPUTexture; planes: Planes; /** What the join writes. */ joined: GPUTexture; join: (more: GPUBindGroupEntry[], strip: number) => GPUBindGroup }
 
 export class Points {
+  declare drawn?: readonly Far[];
   count = 0;
   /** Loose things on the wind, drawn with them. */
   readonly loose: LooseThings;
@@ -87,6 +88,7 @@ export class Points {
 
   /** `head`: the values of a thing's head; `own`: its mesh's place among the heads, from 1, or 0. */
   write(far: readonly Far[], head: (s: Seen) => Record<string, unknown>, own: (s: Seen) => number, there: (s: Seen) => number, material: MaterialRowOf): void {
+    this.drawn = far;
     this.count = far.length;
     if (!far.length) { this.words = new Uint32Array(0); return; }
     this.words = new Uint32Array(far.length * POINT.words);

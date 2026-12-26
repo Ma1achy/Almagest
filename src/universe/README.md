@@ -13,4 +13,4 @@
 - `origins.ts`: where and when life that spreads from star to star began, the same for every star that asks.
 - `sky.ts`, `store.ts`: the catalogue as rows of the engine's sky, and its tiles kept in the browser ([`docs/ports/port-universe.md`](../../docs/ports/port-universe.md)).
 
-The engine uses the clock always, the catalogue with the switch `universeSky`. Design: [`docs/universe-catalogue.md`](../../docs/universe-catalogue.md).
+The engine uses the clock always, the catalogue for every galaxy behind the scene. Design: [`docs/universe-catalogue.md`](../../docs/universe-catalogue.md).

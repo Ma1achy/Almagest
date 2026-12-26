@@ -565,25 +565,18 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     ]);
   });
 
-  it.each([
-    [false, 0.35, 0],
-    [true, 0, 0],
-    [true, 0.0001, 0],
-    [true, 0.000101, 1],
-  ])('packs the cirrus sky gate with deep field enabled=%s and density=%s', (enableDeepField, deepFieldDensity, gate) => {
-    const obs = { ...makeTestObs(), enableDeepField, deepFieldDensity };
-    const uniforms = compileLensAndSkyUniforms(PRESETS.elliptical, defaultCamera(512, 512), obs);
-    expect(uniforms.skyCfg[0]).toBe(gate);
+  it.each([[false, 0], [true, 1]])('packs the sky gate with far galaxies shown=%s', (enableDeepField, gate) => {
+    expect(compileLensAndSkyUniforms(PRESETS.elliptical, defaultCamera(512, 512), { ...makeTestObs(), enableDeepField }).skyCfg[0]).toBe(gate);
   });
 
   it.each([
-    [false, 0.35, undefined, 0],
-    [true, 0, true, 1],
-    [false, 0, true, 1],
-    [true, 0.35, false, 0],
-  ])('packs Milky Way stars independently of the deep field (enabled=%s, density=%s, stars=%s)',
-    (enableDeepField, deepFieldDensity, enableForegroundStars, gate) => {
-      const obs = { ...makeTestObs(), enableDeepField, deepFieldDensity, enableForegroundStars };
+    [false, undefined, 0],
+    [true, true, 1],
+    [false, true, 1],
+    [true, false, 0],
+  ])('packs Milky Way stars independently of the deep field (enabled=%s, stars=%s)',
+    (enableDeepField, enableForegroundStars, gate) => {
+      const obs = { ...makeTestObs(), enableDeepField, enableForegroundStars };
       const { extraUniformF32 } = compileLensAndSkyUniforms(PRESETS.elliptical, defaultCamera(512, 512), obs);
       expect(extraUniformF32.length).toBe(36);
       expect(extraUniformF32[32]).toBe(gate);
@@ -596,11 +589,11 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     expect(ALL_SCENARIOS.filter((s) => s.id === 'milky_way').length).toBe(1);
     expect(ALL_SCENARIOS.length).toBe(64 + REAL_GALAXIES.length);
 
-    // Zero-floor continuous deepFieldDensity = 0.0 -> exact 0.0 in skyCfg[0] (no 0.2 minimum floor!)
+    // Far galaxies switched off: exactly 0 in skyCfg[0].
     const cam = defaultCamera(512, 512);
     const obsZero: ObsState = {
       ...makeTestObs(),
-      deepFieldDensity: 0.0,
+      enableDeepField: false,
       enableLensing: true,
       lensMode: 'cluster',
       sourceRedshiftZ: 2.2,

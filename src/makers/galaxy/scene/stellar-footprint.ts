@@ -253,7 +253,7 @@ export class StellarField {
   // Built off thread for where the view is heading.
   private next: (Cone | undefined)[] = [];
   private key = '';
-  private length = 0;
+  length = 0;
   private readonly uploaded = new StellarUpload();
   get version() { return this.uploaded.version; }
   private records = new Float32Array(0);

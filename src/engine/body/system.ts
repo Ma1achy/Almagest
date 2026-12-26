@@ -45,7 +45,7 @@ const AIRLESS_PA = 50;
 const STREWN_LANDINGS: boolean = false;
 /** Kept for as long as the body's record is: the pages of a ground go by the land's own object. */
 const lands = new WeakMap<Body, Land>(), airs = new WeakMap<Body, Air>();
-function landOf(s: StarSystem, b: Body): Land {
+export function landOf(s: StarSystem, b: Body): Land {
   let l = lands.get(b);
   if (l) return l;
   const seed = landSeed(s, b), oldestGyr = Math.min(3.9, Math.max(.1, .9 * s.spec.age)), made = groundLaw(s, b, oldestGyr);
@@ -68,7 +68,7 @@ function airOf(s: StarSystem, b: Body): Air | undefined {
 const history = (land: Land, p: Planet): Land => hasPlants(p) ? { ...land, grown: true, close: true } : STREWN_LANDINGS && !wet(p) ? { ...land, strewn: 'mars' } : land;
 /** The ball one is at as a living planet (kinds/planet/living/record.ts): seas that are liquid, ground under thick air, and balls of gas. Others stay as they are. */
 const planets = new WeakMap<Body, { planet: Planet; land?: Land; air?: Air } | null>();
-function lives(s: StarSystem, b: Body): { planet: Planet; land?: Land; air?: Air } | null {
+export function lives(s: StarSystem, b: Body): { planet: Planet; land?: Land; air?: Air } | null {
   let p = planets.get(b);
   if (p === undefined) {
     const planet = livingPlanet(s, b), bare = livingLand(planet), air = livingAir(planet), land = bare?.planet && history(bare, planet);
@@ -88,7 +88,7 @@ function aurora(s: StarSystem, b: Body, suns: readonly Body[], to: readonly numb
   ovals.set(b, { key, made }); return made ? { aurora: { globe: made } } : {};
 }
 /** From a body to the brightest sun, m. */
-function sub3(pos: (id: string) => V3, b: Body, suns: readonly Body[]): V3 | null { const k = [...suns].sort((p, q) => luminosity(q) - luminosity(p))[0]; if (!k) return null; const p = pos(b.id), q = pos(k.id); return [q[0] - p[0], q[1] - p[1], q[2] - p[2]]; }
+export function sub3(pos: (id: string) => V3, b: Body, suns: readonly Body[]): V3 | null { const k = [...suns].sort((p, q) => luminosity(q) - luminosity(p))[0]; if (!k) return null; const p = pos(b.id), q = pos(k.id); return [q[0] - p[0], q[1] - p[1], q[2] - p[2]]; }
 /** The frame of a system that stands at a place of the scene (its units), on the scene's axes. */
 export function systemFrame(s: StarSystem, scene: Frame, offset: V3, id = `system-${s.spec.seed}`): Frame {
   return childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0)), ...s.bodies.map(b => b.fed || b.compact ? 200 * b.radius : b.birth ? 1e5 * AU_M : 0)) });
@@ -140,7 +140,7 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null
   for (const { b } of rest) {
     // The ground's rows: x and the pole as they are, and the middle one turned about, so that a proper turn leads from the system's axes to them.
     const [x, y, z] = turnOf(s, b, time).map(flip) as [V3, V3, V3], table = colour(b);
-    spheres.push({ id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: 0, albedo: Number(bond(table).toFixed(3)), reflects: table, gravity: gravity(b),
+    spheres.push({ id: b.id, moon: b.kind === 'moon', position: pos(b.id), radiusM: b.radius, temperatureK: 0, albedo: Number(bond(table).toFixed(3)), reflects: table, gravity: gravity(b),
       spin: { pole: z, periodS: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z], way: b.day < 0 ? 1 : -1 },
       ...(b.make === 'giant' || b.make === 'neptune' || b.make === 'cloud' ? { inertia: 20000 } : b.make === 'sea' ? { inertia: 8000 } : {}),
       ...(b.ring && b.ring.depth > 1e-5 ? { ring: { ...b.ring, kelvin: Math.max(b.warmth, 20) } } : {}),

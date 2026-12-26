@@ -10,7 +10,7 @@ import { evaluateMergerCores, isDynamicalMergerEnabled } from '../sim/merger-sim
 import { VtTree } from '../../../engine/volume/tree';
 import type { DarkPlace } from '../../../engine/camera/observe/dark-matter-look';
 import { BANDS, bandShare, clumpBody, drawClumps, shownMass, trim } from './dark-clumps';
-import { axesAlong, clusterParts, cosmicWeb, gasBody, haloOf, isSatellite, surroundingGalaxies, threads, UNIT, type Neighbour, type Web } from './dark-surroundings';
+import { axesAlong, clusterParts, cosmicWeb, gasBody, haloOf, threads, UNIT, type Neighbour, type Web } from './dark-surroundings';
 import { galaxyScale } from './units';
 import type { ProceduralGalaxyParams } from '../types';
 import { gaussian, random } from '../../../core/scene-random';
@@ -110,13 +110,13 @@ export function companionBodies(host: GalaxyHalo, c: Companion, centre: Vec3) {
 
 // ---------------------------------------------------------------- scene
 
-export interface DarkOptions { place?: DarkPlace; clumps?: boolean; web?: boolean; tree?: VtTree }
+export interface DarkOptions { near?: readonly Neighbour[]; place?: DarkPlace; clumps?: boolean; web?: boolean; tree?: VtTree }
 
 export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOptions = {}): DarkScene {
   const { place = 'field', clumps = true, web = false, tree = new VtTree() } = options;
   const kpcPerUnit = galaxyScale(params), seed = params.seed>>>0, bodies: DarkBody[] = [], gas = new Set<number>(), few = new Map<number, DarkBody>(), groups: Group[] = [];
   const at = (v: ArrayLike<number>) => [v[0]!*kpcPerUnit, v[1]!*kpcPerUnit, v[2]!*kpcPerUnit] as Vec3;
-  const near = surroundingGalaxies(seed, place, web), nodes: { at: Vec3; mass: number }[] = [];
+  const near = options.near ?? [], nodes: { at: Vec3; mass: number }[] = [];
   const hot = (b: DarkBody) => { gas.add(bodies.length); bodies.push(b); };
 
   /** One galaxy: smooth halo less the clumps drawn, clumps, and its satellites, the heaviest with its trail. */
@@ -170,9 +170,11 @@ export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOpti
   parts.forEach((c, i) => {
     const u = random(seed+31*i), axis: Vec3 = [gaussian(u), gaussian(u), gaussian(u)];
     galaxy(c.halo, c.centre, axis, seed+i, [], false);
-    for (const g of c.members) {
-      const p: Vec3 = [g.x-c.centre[0], g.y-c.centre[1], g.z-c.centre[2]], own = trim(c.halo, Math.hypot(...p), Math.min(3e12, haloOf(g)), true);
-      bodies.push(...coreAndSkirt(clumpBody({ at: [g.x, g.y, g.z], ...own })));
+    const distance = (g: Neighbour, centre: Vec3) => Math.hypot(...g.atKpc.map((x, i) => x-centre[i]!));
+    for (const g of near) {
+      if (parts.some(other => distance(g, other.centre) < distance(g, c.centre))) continue;
+      const p: Vec3 = g.atKpc.map((x, i) => x-c.centre[i]!) as Vec3, own = trim(c.halo, Math.hypot(...p), Math.min(3e12, haloOf(g)), true);
+      bodies.push(...coreAndSkirt(clumpBody({ at: g.atKpc, ...own })));
     }
     if (place === 'collision') hot(gasBody(.12*c.halo.shape.m200, c.gas, c.core, [1.25, 1, 1]));
   });
@@ -187,20 +189,18 @@ export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOpti
       hot(gasBody(.02*h.shape.m200, lag, Math.min(12, 5+.15*gap)));
     });
   } else if (!parts.length) {
-    const milkyWay = (params.molecularRing ?? 0) > 0;
-    const satellites = near.filter(isSatellite).map(g => companionOf(g, seed));
-    if (milkyWay) satellites.push(LMC);
+    const satellites = near.filter(g => g.satellite).map(g => companionOf(g, seed));
     galaxy(mainHalo(params).dark, [0, 0, 0], [0, 0, 1], seed, satellites);
   } else {
     // The subject sits at the heart of the cluster in its own trimmed halo.
     const own = trim(parts[0]!.halo, 60, Math.min(6e12, mainHalo(params).m200), true);
     bodies.push(...coreAndSkirt(clumpBody({ at: [0, 0, 0], ...own })));
   }
-  if (!parts.length) near.filter(g => !isSatellite(g)).forEach((g, i) => {
-    const p: Vec3 = [g.x, g.y, g.z], far = Math.hypot(...p) > 2300;
+  if (!parts.length) near.filter(g => !g.satellite).forEach((g, i) => {
+    const p: Vec3 = g.atKpc, far = Math.hypot(...p) > 2300;
     if (far) return; // drawn with the web's haloes
-    const sin = Math.sqrt(1-g.mu*g.mu), m = haloOf(g);
-    galaxy(galaxyHalo(m, concentration(m)), p, [sin*Math.cos(g.angle), sin*Math.sin(g.angle), g.mu], seed+97*i, [], clumps && m > 3e11);
+    const m = haloOf(g);
+    galaxy(galaxyHalo(m, concentration(m)), p, g.axis, seed+97*i, [], clumps && m > 3e11);
   });
   const cosmos = web ? cosmicWeb(seed, place) : undefined;
   if (!parts.length) bodies.push(...threads(nodes, seed));
@@ -223,7 +223,7 @@ function haloClass(m: number) {
 
 /** A satellite of known place gets a velocity across its position near the circular speed. */
 function companionOf(g: Neighbour, seed: number): Companion {
-  const at: Vec3 = [g.x, g.y, g.z], u = random(seed+Math.round(1000*g.x)), n = axesAlong(at), a = 2*Math.PI*u(), v = 150+80*u(), radial = 70*gaussian(u);
+  const at: Vec3 = g.atKpc, u = random(seed+Math.round(1000*g.atKpc[0])), n = axesAlong(at), a = 2*Math.PI*u(), v = 150+80*u(), radial = 70*gaussian(u);
   return { at, infall: haloOf(g), velocity: [0, 1, 2].map(i => v*(Math.cos(a)*n[0]![i]!+Math.sin(a)*n[1]![i]!)+radial*n[2]![i]!) as Vec3 };
 }
 

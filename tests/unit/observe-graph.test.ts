@@ -137,16 +137,18 @@ it('leaves the visitor\'s own view and resets the creative look when leaving Cin
   expect(s.obs).toMatchObject({autoExposure:false,meteringMode:'matrix'});
 });
 
-it('assigns the 42 inventory controls once and omits merged and retired widgets',()=>{
+it('assigns the 41 inventory controls once and omits merged and retired widgets',()=>{
   const ids=graph(library[0]!).nodes.flatMap(n=>n.controls);
-  const added=['whiteBalance','whiteKelvin','unlockOptics','zoomLens','gainEPerAdu','compactBackground','universeSky','farSky',...FIRST_LIGHT_KEYS,...WEB_KEYS,'enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
+  const budget = ['skyBudgetBytes', 'skyBudgetMs'] as const;
+  const added=[...budget,'whiteBalance','whiteKelvin','unlockOptics','zoomLens','gainEPerAdu','farSky',...FIRST_LIGHT_KEYS,...WEB_KEYS,'enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
   const moved=ids.filter(id=>!added.includes(id));
-  expect(moved).toHaveLength(42);
-  expect(new Set(moved).size).toBe(42);
+  expect(moved).toHaveLength(41);
+  expect(new Set(moved).size).toBe(41);
   for (const key of ['viewSurveyMode','surveyPreset','cameraPreset','enableDetectorNoise','ccdBleed','artefactMode','adaptationTimeSec'])
     expect(ids).not.toContain(key);
   for (const device of library) {
     const keys=graph(device).nodes.flatMap(n=>n.controls);
+    for (const key of budget) expect(keys.filter(id => id === key)).toHaveLength(1);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys.includes('filmSeconds')).toBe('film' in device);
     expect(keys.includes('exposureTimeSec')).toBe('survey' in device);

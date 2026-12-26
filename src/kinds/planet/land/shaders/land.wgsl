@@ -125,8 +125,8 @@ const LAND_UNDER = 6u;   // coarser pages looked through under one that is not a
 // 2, but no compiler can know it: a loop with a number it knows is laid out again as so many copies of what is in it.
 fn twice() -> u32 { return select(2u, 1u, lands.now < -1e30); }
 // One search of the page table for both levels and for all that lies under a page: a compiler makes that search anew at each place that calls it.
-fn land_h(off: vec3f, level: f32) -> f32 {
-  let f = face_spot(off);
+fn land_h(off: vec3f, level: f32) -> f32 { return height_on(face_spot(off), level, PageSpot(), 0xffffffffu); }
+fn height_on(f: FaceSpot, level: f32, known: PageSpot, at: u32) -> f32 {
   let l = u32(level);
   let t = level - f32(l);
   var both = vec2f(0.0);
@@ -136,7 +136,8 @@ fn land_h(off: vec3f, level: f32) -> f32 {
     var left = 1.0;
     var wanted = l + q;
     for (var k = 0u; k < LAND_UNDER; k++) {
-      let s = page_spot(f, wanted);
+      var s = known;
+      if (wanted != at) { s = page_spot(f, wanted); }
       let part = left * select(page_shown(s), 1.0, k == LAND_UNDER - 1u);
       if (part > 0.0) { h += part * (pages.heads[s.page].mid + 1e-3 * read_page(land_height, s, s.node).x); }
       left -= part;
@@ -153,16 +154,17 @@ struct LandHit { cover: f32, at: vec3f, h: f32, level: f32, off: vec3f, far: f32
 
 // A ray about a sphere: places `base + d v`; the square of their distance from the centre is R^2 + c.x + c.y v + v^2; `far` from the eye to v = 0.
 // Counted from the eye when that is near the ground, else from the ray's lowest point: either way small numbers are not lost in large ones.
-struct Path { base: vec3f, far: f32, d: vec3f, c: vec2f, first: f32, last: f32 }
+struct Path { base: vec3f, far: f32, c: vec2f, first: f32, last: f32 }
 fn path_height(q: Path, v: f32) -> f32 { let e = q.c.x + v * (q.c.y + v); return e / (sqrt(lands.bodies[ground].radius * lands.bodies[ground].radius + e) + lands.bodies[ground].radius); }
 // Where the ray goes down through (side -1) or up through (1) this height; `none` if it does not.
 fn path_at(q: Path, h: f32, side: f32, none: f32) -> f32 {
-  let e = 0.25 * q.c.y * q.c.y - q.c.x + h * (2.0 * lands.bodies[ground].radius + h);
+  let rise = h * (2.0 * lands.bodies[ground].radius + h);
+  let e = 0.25 * q.c.y * q.c.y - q.c.x + rise;
   if (e < 0.0) { return none; }
   // Without taking two like numbers from each other.
   let half = -0.5 * q.c.y;
   let root = sqrt(e);
-  if (side * half < 0.0) { return (q.c.x - h * (2.0 * lands.bodies[ground].radius + h)) / (half - side * root); }
+  if (side * half < 0.0) { return (q.c.x - rise) / (half - side * root); }
   return half + side * root;
 }
 // The place at `v` of a ray whose height there is `a`, from `under`. `way`: the ray on the ground's axes; `base`: where v = 0, from the centre.
@@ -191,7 +193,7 @@ fn page_end(f: FaceSpot, s: PageSpot, r: f32, d: vec3f) -> f32 {
 fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -> LandHit {
   let R = lands.bodies[ground].radius;
   let near_by = power < R * R;
-  var q = Path(select(low, low - d * far, near_by), select(far, 0.0, near_by), d, select(vec2f(-half2, 0.0), vec2f(power, -2.0 * far), near_by), 0.0, 0.0);
+  var q = Path(select(low, low - d * far, near_by), select(far, 0.0, near_by), select(vec2f(-half2, 0.0), vec2f(power, -2.0 * far), near_by), 0.0, 0.0);
   let begin = select(-far, 0.0, near_by);
   // Half a pixel and more above the highest ground, for the edge.
   let top = max(lands.bodies[ground].top, max(far, 0.0) * lands.bodies[ground].pixel);
@@ -232,7 +234,7 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
     }
     if (page_level < min(u32(level) + 1u, lands.bodies[ground].levels)) { page_level++; continue; }
     let r = R + a;
-    let h = land_h(off, level);
+    let h = height_on(f, level, s, page_level);
     let gap = a - h;
     if (!found && gap / px < close) { close = gap / px; hit = LandHit(0.0, q.base + d * v, h, level, off, q.far + v); }
     if (gap < 0.0) {
@@ -295,28 +297,32 @@ fn lie_on(o: ptr<function, Lie>, f: FaceSpot, s: PageSpot, w: f32) {
   let du = read_page(land_height, s, s.node + vec2f(0.5, 0.0)).x - read_page(land_height, s, s.node - vec2f(0.5, 0.0)).x;
   let dv = read_page(land_height, s, s.node + vec2f(0.0, 0.5)).x - read_page(land_height, s, s.node - vec2f(0.0, 0.5)).x;
   (*o).slope += w * 1e-3 * s.scale / (f.front * lands.bodies[ground].radius) * (du * (f.u - f.uv.x * f.w) + dv * (f.v - f.uv.y * f.w));
-  if (lands.bodies[ground].hot != 0.0) {
-    let open = read_page(land_state, s, s.node).z;
-    let rough = read_page(land_cover, s, s.node).x;
+  let state = read_page(land_state, s, s.node);
+  let names = pages.heads[s.page].names;
+  let painted = (names & 255u) == LAND_PAINTED;
+  let hot = lands.bodies[ground].hot;
+  let made = lands.bodies[ground].width != 0.0;
+  var cover: vec4f;
+  if (hot != 0.0 || painted || !made) { cover = read_page(land_cover, s, s.node); }
+  if (hot != 0.0) {
+    let open = state.z;
+    let rough = cover.x;
     (*o).melt += w * vec2f(here.y, open * open);
     (*o).spread += w * rough * rough;
   } else { (*o).spread += w * here.y; }
   (*o).high += w * (pages.heads[s.page].mid + 1e-3 * here.x);
   let share = read_page(land_share, s, s.node);
-  let state = read_page(land_state, s, s.node);
   let fifth = state.w;
   let rest = max(1.0 - fifth - dot(share, vec4f(1.0)), 0.0);
-  let names = pages.heads[s.page].names;
   // On a painted page of any other land: the share that trees hide.
-  if (lands.bodies[ground].width != 0.0) { (*o).closed += w * select(state.y, state.w, (names & 255u) == LAND_PAINTED); } else if ((names & 255u) == LAND_PAINTED) { (*o).closed += w * state.w; }
-  if ((names & 255u) == LAND_PAINTED) {
+  if (made || painted) { (*o).closed += w * select(state.y, state.w, painted); }
+  if (painted) {
     let c = share.rgb * share.rgb;
     (*o).sent += w * (c.r * lands.paint[0].rgb + c.g * lands.paint[1].rgb + c.b * lands.paint[2].rgb);
     // What lies there gives its grain and its heat; where nobody says, it is loose soil.
     (*o).soils[painted_soil(u32(textureLoad(land_share, vec2i(s.corner + s.node), s.layer, 0).w * 255.0 + 0.5) >> 4u)] += w;
-    let strewn = read_page(land_cover, s, s.node);
-    (*o).strewn += w * strewn * strewn;
-    if (lands.bodies[ground].hot < 0.0) { (*o).lamp += w * vec2f(state.y + (share.w - 0.50196) / 255.0 * step(0.002, state.y), strewn.w); (*o).gloss += w * strewn.zy; }
+    (*o).strewn += w * cover * cover;
+    if (hot < 0.0) { (*o).lamp += w * vec2f(state.y + (share.w - 0.50196) / 255.0 * step(0.002, state.y), cover.w); (*o).gloss += w * cover.zy; }
     return;
   }
   for (var k = 0u; k < 13u; k++) {
@@ -330,9 +336,7 @@ fn lie_on(o: ptr<function, Lie>, f: FaceSpot, s: PageSpot, w: f32) {
     (*o).sent += part * lands.bodies[ground].soils[soil].sent;
     (*o).soils[min(soil, 7u)] += part;
   }
-  if (lands.bodies[ground].width != 0.0) { return; }
-  let c = read_page(land_cover, s, s.node);
-  (*o).strewn += w * c * c;
+  if (!made) { (*o).strewn += w * cover * cover; }
 }
 // What lies at a place: gradient of the height (ground axes), and its substances mixed by the area they cover, which is right in every band.
 fn land_lie(off: vec3f, level: f32) -> Lie {

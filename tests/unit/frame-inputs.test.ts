@@ -34,7 +34,7 @@ it('writes the final 48 bytes of vt.frame once and no frame counter, including t
   const fades: number[] = [];
   const sum = { fade: .5, encode: () => false };
   const host = Object.assign(Object.create(VtHost.prototype), {
-    scene: {content: [], tree: {systems: []}}, frame: {}, frameIndex: 0, fills: 0,
+    scene: {content: [], tree: {systems: []}}, frame: {}, frameIndex: 0, fills: 0, cutForFrame: {fills: () => []},
     device: {queue: {writeBuffer(_buffer: unknown, _at: number, v: Uint32Array) {
       expect(v.byteLength).toBe(48); fades.push(new Float32Array(v.buffer)[6]!);
     }}}, upload() {}, bindGroup() {}, objects() {}, hii: {encode: () => 0}, sum, shells: {built: 0}, pn: {}, study: {},

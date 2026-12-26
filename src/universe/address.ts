@@ -32,9 +32,10 @@ function born(universe: number, g: GalaxyAt): [parent: number, index: number] {
 }
 /** What a galaxy's stars hang on. */
 export const galaxySeed = (universe: number, g: GalaxyAt): number => { const [parent, i] = born(universe, g); return childOf(parent, 'galaxy', i); };
+export const keptDrawingSeed = (universe: number, g: Address) => universe === 1 ? LED_TO[`${g.level}/${g.cell.join('/')}/${g.path.join('/')}`] : undefined;
 /** The seed a galaxy of the catalogue is drawn from: the same in its lower 32 bits, 53 in all. Those that people were led to keep the one they had. */
 export function drawnSeed(universe: number, g: Address): number {
-  const kept = universe === 1 ? LED_TO[`${g.level}/${g.cell.join('/')}/${g.path.join('/')}`] : undefined, [parent, i] = born(universe, g);
+  const kept = keptDrawingSeed(universe, g), [parent, i] = born(universe, g);
   return kept ?? wideChild(parent, 'galaxy', i);
 }
 const cellSeed = (galaxy: number, [level, x, y, z]: StarPlace) => inSpace(galaxy, 'place', level, x, y, z);

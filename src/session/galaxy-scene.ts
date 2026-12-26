@@ -20,4 +20,4 @@ export function addressOf(key: string): Address {
   return { level: n[0]!, cell: [n[1]!, n[2]!, n[3]!], path: n.slice(4) };
 }
 /** The galaxy a session is in: one of the catalogue, or a scene of the list. */
-export const galaxyOf = (s: { obs: Pick<ObsState, 'universeSky' | 'universeAt'>; params: Pick<ProceduralGalaxyParams, 'seed'>; activeScenario: { id: string } }): GalaxyAt => s.obs.universeSky && s.obs.universeAt ? addressOf(s.obs.universeAt) : { scene: s.activeScenario.id, seed: s.params.seed };
+export const galaxyOf = (s: { obs: Pick<ObsState, 'universeAt'>; params: Pick<ProceduralGalaxyParams, 'seed'>; activeScenario: { id: string } }): GalaxyAt => s.obs.universeAt ? addressOf(s.obs.universeAt) : { scene: s.activeScenario.id, seed: s.params.seed };

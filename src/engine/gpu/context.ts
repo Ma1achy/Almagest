@@ -483,6 +483,15 @@ export class GpuContext {
     }
   }
 
+  changePicture() {
+    if (!this.lease || this.phase !== 'ready') throw new Error('Wait for the graphics device before changing the picture');
+    const device = this.release(false)!;
+    this.phase = 'starting';
+    this.faults.reset();
+    this.onChange();
+    heard(this.buildOn(this.take(device)), 'The picture could not be changed');
+  }
+
   /** Every resource again, on the device we have. */
   private rebuild(why: string) {
     this.picture?.show();

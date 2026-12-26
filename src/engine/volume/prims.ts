@@ -9,7 +9,7 @@
  */
 import { MILKY_WAY } from '../../makers/galaxy/milky-way';
 import { CLOUD_ROWS } from '../../makers/galaxy/physics/dust/gas-maps';
-import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind } from './layout';
+import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind, VtPrimRows } from './layout';
 import { vtCellSize, vtVoxel } from '../../universe/lattice';
 import { packPrim, type VtTree } from './tree';
 
@@ -153,12 +153,27 @@ export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[],
   const total = lists.reduce((s, l) => s + (l?.length ?? 0), 0);
   if (base + total > 0x100000) throw new RangeError('vt prim offset exceeds 20 bits');
   const out = new Float32Array(Math.max(1, total) * VT_PRIM_FLOATS);
+  const words = new Uint32Array(out.buffer);
+  const flags = VtPrimRows.float('centre', 'kind');
   let at = 0;
   for (let n = 0; n < tree.count; n++) {
     const l = lists[n]; if (!l) continue;
     if (l.length > 0xfff) throw new RangeError('vt prims: more than 4095 on one node');
     tree.setWord(n, VtNodeWord.prims, l.length ? (((at + base) & 0xfffff) | (l.length << 20)) >>> 0 : 0);
-    for (const i of l) { const p = i < 0 ? sums[-1 - i]! : sorted[i]!; packPrim(out, at++, p); }
+    const start = at;
+    let begin = l.length, end = 0, kinds = 0;
+    for (const i of l) {
+      const p = i < 0 ? sums[-1 - i]! : sorted[i]!;
+      kinds |= 1 << p.kind;
+      if (p.kind === VtPrimKind.HII) {
+        begin = Math.min(begin, at - start);
+        end = at - start + 1;
+      }
+      packPrim(out, at++, p);
+    }
+    // source: vt_hii_range, two 12-bit indices above the first kind (at most 4095 records)
+    if (end) words[start * VT_PRIM_FLOATS + flags]! |= (begin << 8) | (end << 20);
+    tree.primKinds[n] = kinds;
   }
   return out;
 }

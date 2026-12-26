@@ -123,7 +123,7 @@ export class Growth {
     return w && w * of(h.water, s.wet) * of(h.years, s.age) * bit(0, h.floraA) * bit(1, h.floraB) * bit(2, h.floraC);
   }
   /** Whether trees may stand at a place, 0 to 1, whatever the climate: not in water, on ice, on a wall of rock or the open beach. */
-  private open(h: Here): number { return h.whole * (1 - h.snow) * smooth(1.15, 0.6, Math.hypot(h.gx, h.gy)) * smooth(0.04, 0.2, h.soil) * (1 - 0.9 * smooth(0.1, 0.5, h.salt)); }
+  open(h: Here): number { return h.whole * (1 - h.snow) * smooth(1.15, 0.6, Math.hypot(h.gx, h.gy)) * smooth(0.04, 0.2, h.soil) * (1 - 0.9 * smooth(0.1, 0.5, h.salt)); }
   /** The land as the maker of woods asks it, for one company. */
   private land(face: number, step: Step): Country {
     const c = causeFor(step), seed = childOf(childOf(this.causes.seed, 'community', step.flora), 'stand', ((step.warm + 64) * 64 + step.wet) * 4 + step.age) >>> 8, at = (x: number, y: number) => this.spot(face, x, y);

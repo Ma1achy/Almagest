@@ -2,14 +2,16 @@
 import { openCatalogue } from '../universe/catalogue';
 import type { Where } from '../names/where';
 import type { StarAt } from '../names/where';
+import type { FieldRequest, fieldService } from './field-service';
+import type { FieldPage } from './field-page';
 import type { AskFar } from './far-worker';
 import { NONE } from '../universe/common';
 import { Tagged, type Asked, type Found, type Open, type Reach, type Rings } from './tagged';
 import { Finder, type AskOptions, type Far, type Count, type Hit, type Look, type SceneEntry, type Told } from './find';
 
-export type ToSearch = { do: 'open'; seed?: number } | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'count'; id: number; texts: string[] } | { do: 'stop' } | { do: 'find'; id: number; question: Asked; max?: number } | { do: 'tags'; id: number; question: Asked } | { do: 'about'; id: number; where: Where };
+export type ToSearch = { do: 'field'; id: number; request: FieldRequest } | { do: 'open'; seed?: number } | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'count'; id: number; texts: string[] } | { do: 'stop' } | { do: 'find'; id: number; question: Asked; max?: number } | { do: 'tags'; id: number; question: Asked } | { do: 'about'; id: number; where: Where };
 /** `done`: no more for this question. */
-export type FromSearch = { id: number; hits: (Hit | Told)[]; count?: Count | null; found?: Found[]; reach?: Reach; open?: Open; done: boolean; error?: string };
+export type FromSearch = { page?: FieldPage; id: number; hits: (Hit | Told)[]; count?: Count | null; found?: Found[]; reach?: Reach; open?: Open; done: boolean; error?: string };
 
 /** Asks the worker that makes other galaxies' star fields. One question at a time, as the search itself. */
 let helper: Worker | undefined, before: Promise<unknown> = Promise.resolve();
@@ -26,11 +28,18 @@ const far = (universe: number): Far | undefined => typeof Worker === 'undefined'
 const rings = (universe: number): Rings | undefined => typeof Worker === 'undefined' ? undefined : (l, k) => askFar<StarAt[]>({ universe, how: l.how ?? NONE, galaxy: l.galaxy, ring: { at: l.at, k, ...l.params && { params: l.params } } });
 /** `outside`: who has the stars that are not in the picture; else it is asked in a worker of its own. */
 export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
+  let pages: Promise<ReturnType<typeof fieldService>> | undefined;
   let finder = new Finder(null), more = outside, stop: AbortController | undefined, counting: AbortController | undefined;
   return async (m: ToSearch) => {
     const id = 'id' in m ? m.id : 0;
     try {
       switch (m.do) {
+        case 'field': {
+          pages ??= import('./field-service').then(m => m.fieldService());
+          const page = (await pages)(m.request);
+          post({ id, hits: [], page, done: true });
+          return;
+        }
         case 'open': finder = new Finder(openCatalogue({ seed: m.seed }), m.seed, far(m.seed ?? 1)); more = outside ?? rings(m.seed ?? 1); return;
         case 'scenes': finder.setScenes(m.list); return;
         case 'move': finder.move(m.to); return;
@@ -80,6 +89,13 @@ export class SearchClient {
   private send(m: ToSearch) { this.port.postMessage(m); }
   scenes(list: SceneEntry[]) { this.send({ do: 'scenes', list }); }
   move(to: Look) { this.send({ do: 'move', to }); }
+  field(request: FieldRequest) {
+    return new Promise<FieldPage>((yes, no) => {
+      const id = this.next++;
+      this.waits.set(id, m => m.page ? yes(m.page) : no(new Error(m.error)));
+      this.send({ do: 'field', id, request });
+    });
+  }
   about(where: Where) { return new Promise<Hit | null>(yes => { const id = this.next++; this.waits.set(id, m => yes((m.hits[0] as Hit | undefined) ?? null)); this.send({ do: 'about', id, where }); }); }
   /** How many of each kind there are round here; null when that cannot be said, or a question came first. */
   count(texts: string[]) { return new Promise<Count | null>(yes => { const id = this.next++; this.waits.set(id, m => yes(m.count ?? null)); this.send({ do: 'count', id, texts }); }); }
@@ -106,5 +122,8 @@ export class SearchClient {
     } finally { if (this.now?.id === id) { this.now = undefined; this.send({ do: 'stop' }); } }
   }
 }
-const here = globalThis as unknown as { WorkerGlobalScope?: unknown; postMessage(m: unknown): void; onmessage: ((e: { data: ToSearch }) => void) | null };
-if (here.WorkerGlobalScope) { const answer = serveSearch(m => here.postMessage(m)); here.onmessage = e => { answer(e.data).catch((x: unknown) => here.postMessage({ id: (e.data as { id?: number } | null)?.id ?? 0, hits: [], done: true, error: x instanceof Error ? x.message : String(x) })); }; }
+const here = globalThis as unknown as { WorkerGlobalScope?: unknown; postMessage(m: unknown, transfer?: Transferable[]): void; onmessage: ((e: { data: ToSearch }) => void) | null };
+if (here.WorkerGlobalScope) { const answer = serveSearch(m => {
+  const p = m.page;
+  here.postMessage(m, p ? [p.positions.buffer, p.values.buffer, p.rgba.buffer] : []);
+}); here.onmessage = e => { answer(e.data).catch((x: unknown) => here.postMessage({ id: (e.data as { id?: number } | null)?.id ?? 0, hits: [], done: true, error: x instanceof Error ? x.message : String(x) })); }; }

@@ -124,14 +124,25 @@ fn star_huge(n: vec3f, k: u32) -> f32 {
 }
 
 // The field of the poles buried under the spots, over its peak. Only the poles gathered by star_share for this pixel count.
-var<private> star_near: array<u32, 256>;
+// source: STAR_SPOTS membership bits per lane of the trace's 8 by 8 group
+var<workgroup> star_near: array<u32, 3072>;
+var<private> star_lane: u32;
 var<private> star_nears: u32;
 fn star_field(k: u32, p: vec3f) -> vec3f {
   var b = vec3f(0.0);
   let count = select(star_nears, min(u32(stars[k].y.w), STAR_SPOTS), STAR_ALL);
+  var word = 0u;
+  var bits = 0u;
   for (var i = 0u; i < count; i++) {
     var at = i;
-    if (!STAR_ALL) { at = star_near[i]; }
+    if (!STAR_ALL) {
+      while (bits == 0u) {
+        bits = star_near[word * 64u + star_lane];
+        word++;
+      }
+      at = (word - 1u) * 32u + firstTrailingBit(bits);
+      bits &= bits - 1u;
+    }
     let s = stars[k].spot[at];
     let d = p - s.xyz;
     let r2 = dot(d, d);
@@ -179,7 +190,12 @@ fn star_share(k: u32, n: vec3f, foot: f32, mu: f32) -> f32 {
     let r2 = dot(d, d);
     let f = s.w / (r2 * sqrt(r2));
     b += d * f;
-    if (abs(f) * sqrt(r2) > 0.0004 && star_nears < 256u) { star_near[star_nears] = i; star_nears++; }
+    let slot = (i / 32u) * 64u + star_lane;
+    if (i % 32u == 0u) { star_near[slot] = 0u; }
+    if (abs(f) * sqrt(r2) > 0.0004 && star_nears < 256u) {
+      star_near[slot] |= 1u << (i % 32u);
+      star_nears++;
+    }
   }
   let up = abs(dot(b, n));
   var light = 1.0;

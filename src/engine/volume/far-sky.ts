@@ -348,6 +348,22 @@ export class FarSky {
   /** Rows [y0, y0 + rows) of one march; `draw` draws any even stretch of them. Wrapped by captures on a shared chip as closure.ts's is (tools/gpu-safe/hook.mjs). */
   private marchRows(pass: GPUComputePassEncoder, _pipe: GPUComputePipeline, y0: number, rows: number, _width: number, draw: (pass: GPUComputePassEncoder, y: number, rows: number) => void): void { draw(pass, y0, rows); }
 
+  sources(camera: CameraState, version: number | string) {
+    const eye = cameraEye(camera), r = cameraRotationMatrix(camera), focal = cameraFocalPx(camera);
+    const current = this.versions.get(version), level = this.level;
+    return (x: number, y: number): import('./ray-reuse').RaySource => {
+      const u = (2 * x + 1 - camera.width / 2) / focal, v = (2 * y + 1 - camera.height / 2) / focal;
+      const dir = [0, 1, 2].map(i => r[i]! * u + r[3 + i]! * v - r[6 + i]!);
+      for (let l = level; l >= FLOOR; l--) {
+        const tile = tileOf(dir, l), found = this.tiles.get(tile);
+        if (!found) continue;
+        const age = Math.hypot(...eye.map((n, i) => n - found.eye[i]!)) * TILE / 2 * 2 ** level / HELD_AT;
+        return { source: l === level ? 4 : 5, tile, age, motionPx: NaN, stale: found.version !== current || age > 1 };
+      }
+      return { source: 6, age: NaN, motionPx: NaN, stale: true };
+    };
+  }
+
   private show(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, eye: readonly number[], level: number): void {
     const r = cameraRotationMatrix(camera), f = cameraFrame(camera), u = new Float32Array(U_FLOATS);
     u.set([r[0]!, r[1]!, r[2]!, camera.width / 2, r[3]!, r[4]!, r[5]!, camera.height / 2, r[6]!, r[7]!, r[8]!, cameraFocalPx(camera), 0, 0, 0, f.shift]);

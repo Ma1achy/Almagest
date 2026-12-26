@@ -1,3 +1,6 @@
+import { liveView } from '../engine/view-choice';
+import { barePanel, pictureMode } from './bare-picture';
+import { showInspection } from './inspection';
 import { isMobile } from '../core/browser';
 import { AutoSize } from '../ui/auto-size';
 import { heard as said } from '../core/spawn';
@@ -11,7 +14,8 @@ import { ensureParamDefaults, makeDefaultObs } from '../session/defaults';
 import { NO_FLY_INPUT, RendererSession, defaultSessionState } from '../session/renderer-session';
 import { cameraViewKey, defaultCamera } from '../core/camera';
 import { instrumentFor } from '../engine/camera/camera-state';
-import { renderDebugOverlay, screenRay, type OctreeDebug } from '../engine/debug-overlay';
+import { renderDebugOverlay } from './debug-overlay';
+import { screenRay, type OctreeDebug } from '../engine/debug-overlay';
 import { INITIAL_SCENARIO } from '../engine/config';
 import { allowReload, keepState, takeState } from '../engine/gpu/recovery';
 import { installViewerApi } from './viewer-api';
@@ -50,14 +54,10 @@ export async function boot(ui: Interface): Promise<void> {
   };
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
   const overlayCanvas = document.getElementById('debug-overlay') as HTMLCanvasElement;
+  // A view's own picture, beside the lines: a canvas keeps the first way it was drawn on.
+  const viewCanvas = document.getElementById('view-picture') as HTMLCanvasElement;
   // The octree view's cursor (camera pixels), for its content / footprint level readout.
   let octreeCursor: [number, number] | null = null;
-  canvas.addEventListener('pointermove', e => {
-    if (!debugCfg.showOctree) return;
-    const r = canvas.getBoundingClientRect();
-    octreeCursor = [(e.clientX - r.left) * camera.width / r.width, (e.clientY - r.top) * camera.height / r.height];
-  });
-  canvas.addEventListener('pointerleave', () => { octreeCursor = null; });
   const octreeDebug = (): OctreeDebug | null => {
     if (!debugCfg.showOctree) return null;
     const ch = debugCfg.octreeChannel;
@@ -69,8 +69,8 @@ export async function boot(ui: Interface): Promise<void> {
         ? `content root+${hit.contentLevel} · pixel footprint root+${hit.footprintLevel} · ${hit.distance.toFixed(2)} u`
         : 'no content on this ray' };
     }
-    const tree = ch === 'stars' ? { nodes: [], rootLevel: 0 } : renderer.getDebugOctree(ch);
-    return { ...tree, stars: ch === 'stars' ? renderer.getDebugOctreeBoxes() : [], cursor };
+    const tree = renderer.getDebugOctree(ch);
+    return tree ? { ...tree, cursor } : null;
   };
 
   // A page that reloaded to recover its graphics device continues the same view.
@@ -93,8 +93,16 @@ export async function boot(ui: Interface): Promise<void> {
       },
       obs: { ...makeDefaultObs(), ...fromHash.obs },
     };
-  }, fromHash ? undefined : scenarioId);
+  }, fromHash ? undefined : scenarioId, pictureMode(new URLSearchParams(location.search)));
+  const showBare = barePanel(session);
   const { renderer, camera, debug: debugCfg } = session;
+  canvas.addEventListener('pointermove', e => {
+    if (renderer.bare || !debugCfg.showOctree) return;
+    const r = canvas.getBoundingClientRect();
+    session.markDirty();
+    octreeCursor = [(e.clientX - r.left) * camera.width / r.width, (e.clientY - r.top) * camera.height / r.height];
+  });
+  canvas.addEventListener('pointerleave', () => { if (octreeCursor) session.markDirty(); octreeCursor = null; });
   window.__galaxyRenderer = renderer;
   installFaults(renderer);
   addEventListener('almagest:dust-field-ready', () => session.markDirty());
@@ -138,7 +146,7 @@ export async function boot(ui: Interface): Promise<void> {
   if (opened.startsWith('#at=')) goTo(opened);
   else if (wanted && !fromHash) engine.loadScene(wanted);
   // With no place in the address one begins in the menu. `?menu=0` leaves it out, for tools.
-  else if (!opened && !['place', 'scenario', 'record', 'measure'].some(k => asked.has(k)) && asked.get('menu') !== '0') digicam.menu?.begin();
+  else if (!opened && !renderer.bare && !['place', 'scenario', 'record', 'measure'].some(k => asked.has(k)) && asked.get('menu') !== '0') digicam.menu?.begin();
   engine.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   glass.ask();
   // WebKit gives a page no adapter after its device is lost: reload once, keeping
@@ -162,7 +170,7 @@ export async function boot(ui: Interface): Promise<void> {
   let lastFrameTime = performance.now(), view = '', readAt = 0, reading = false;
   const readExposure = (now: number) => {
     // The exposure is read back only while the camera is in the hand.
-    if (digicam.mode !== 'camera' || !digicam.awake || reading || now - readAt < 400) return;
+    if (renderer.bare || digicam.mode !== 'camera' || !digicam.awake || reading || now - readAt < 400) return;
     readAt = now;
     const show = (text: string) => { if (text !== digicam.exposure) { digicam.exposure = text; digicam.touch(); glass.ask(); } };
     if (onFilm(session)) return show(renderer.filmReading ?? '');
@@ -178,8 +186,15 @@ export async function boot(ui: Interface): Promise<void> {
   digicam.out.drawn = () => { const k = session.telemetry?.renderScale; return k ? { size: [Math.floor(camera.width * k), Math.floor(camera.height * k)], less: renderer.gpu.smaller } : null; };
   digicam.out.again = () => { renderer.gpu.fullAgain(); digicam.touch(); glass.ask(); };
   digicam.out.peek = then => fade.peek(then); digicam.out.small = () => fade.small ?? undefined;
-  const tick = (now: number): void => {
-    if (session.scriptedRafActive) return;
+  let flight: { frame(nowMs: number, drawn: boolean): void } | undefined;
+  let inspection: (() => void) | null = null;
+  digicam.out.inspection = reading => {
+    if (!reading && !inspection) return;
+    inspection = reading && showInspection(viewCanvas, reading);
+    if (inspection) { viewCanvas.width = camera.width; viewCanvas.height = camera.height; viewCanvas.hidden = false; inspection(); }
+    else session.markDirty();
+  };
+  const tick = (now: number) => {
     const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
     lastFrameTime = now;
     // The hands in steps of their own, then what goes by itself.
@@ -189,9 +204,14 @@ export async function boot(ui: Interface): Promise<void> {
     const picture = engine.wantsPicture ? session.pictureFrame(now, engine.askedAt(now)) : null;
     const tel = picture ? picture.tel : engine.previews.busy && !session.dirty ? null : session.frame(now);
     if (tel) {
+      showBare();
       heard(tel);
       if (!tel.held) engine.previews.drawn(canvas);
-      renderDebugOverlay(overlayCanvas, camera, debugCfg, 4.5, 0.6, octreeDebug());
+      const view = liveView(session);
+      viewCanvas.hidden = !view && !inspection;
+      if (inspection) inspection();
+      else if (view && !tel.held) void import('../ui/view-picture').then(m => m.paintView(engine, viewCanvas)).catch(error => console.error(error));
+      renderDebugOverlay(overlayCanvas, session, octreeDebug);
       if (picture?.keep) { const view = engine.saved(); engine.captured(capture(session, canvas, tel, view), view); }
       if (!tel.held) fade.drawn();
     }
@@ -204,6 +224,9 @@ export async function boot(ui: Interface): Promise<void> {
     view = key;
     glass.suit(now, key, !!tel && !tel.held, session.atRest(now), !fade.busy && !picture && !engine.previews.busy && !engine.trip);
     glass.settle();
+    if (import.meta.hot && tel && !session.scriptedRafActive) flight?.frame(now, !tel.held);
+    return tel;
   };
-  runFrameLoop(session, canvas, tick, () => digicam.settings.frames);
+  if (import.meta.hot) said(import('./workbench.dev').then(m => { flight = m.workbench(session, ui, engine, canvas, tick); }), 'Development tools did not start');
+  runFrameLoop(session, canvas, now => { if (!session.scriptedRafActive) tick(now); }, () => digicam.settings.frames);
 }

@@ -60,6 +60,8 @@ const SLICE_MS = 5, LOADING_SLICE_MS = 12;
  * the clock says: a chip whose first slices looked quick never gets more.
  */
 export const SLICE_POINTS = 2 ** 25;
+// source: proof tour gather 30.2 ms, SLICE_MS 5 ms, next power-of-two subdivision
+export const GATHER_POINTS = SLICE_POINTS / 8;
 /** Points one cell of the table looks up in each galaxy: rays x steps (starlight-fill.wgsl gather), for the stars and for scattered light. */
 export const CELL_POINTS = [16 * 12 * 65, 8 * 8 * 17] as const;
 /** The bake runs in tiles of 8 x 8 columns; a column's cells each cost about this many points, and one more a cloud. */
@@ -79,10 +81,11 @@ export class SlicePace {
   next(left: number): number { return Math.min(this.size, left); }
   /** `units` took `ms` of their own, after a wait of `waited` for the frames drawn before them. */
   took(units: number, ms: number, waited = 0): void {
-    this.pace = [...this.pace.slice(-3), ms / units];
     const goal = Math.max(this.aim, Math.min(waited, 60) / 3);
+    this.pace = [...this.pace.slice(-3), ms / units];
     const fits = Math.min(goal / Math.min(...this.pace), 2 * this.size, this.most);
     this.size = Math.max(1, Math.floor(ms > 4 * goal ? Math.min(fits, units / 2) : fits));
+    if (ms > 4 * goal) this.pace = [ms / units];
   }
 }
 
@@ -371,7 +374,7 @@ export class Starlight {
     }
     const glow = await this.surroundings(regions, budget, sf, dust, gas);
     // Cells go by workgroups of 64.
-    const paces = CELL_POINTS.map(points => new SlicePace(SLICE_POINTS / (64 * points * n), target)), groups = CELLS / 64;
+    const paces = CELL_POINTS.map(points => new SlicePace(GATHER_POINTS / (64 * points * n), target)), groups = CELLS / 64;
     for (let order = 0; order < 3; order++) for (let s = 0; s < n; s++) {
       for (let first = 0; first < groups;) {
         if (stale()) return abandon();

@@ -92,6 +92,7 @@ const SINE = 1 / 573;
 interface Held { key: string; book: RingBook | null; wanted: string }
 export class RingLayer implements PartLayer {
   readonly part = ringPart;
+  declare picture?: Float32Array; declare tiltData?: Float32Array;
   readonly data: GPUBuffer;
   private readonly held = new Map<string, Held>(); private put: string[] = []; private set: ({ rung: number; each: number } | undefined)[] = []; private readonly edge = edgeTable();
   /** Finer rows that are laid out now, and those on their way. */
@@ -143,6 +144,7 @@ export class RingLayer implements PartLayer {
     const STEP = 600, count = window(scene.time, steps(STEP)).number, kelvin = f.order[f.sourceRow[0]!]?.temperatureK ?? 5772, key = JSON.stringify([all.map(x => [x.r, x.host]), bands, kelvin, all.some(x => x.r.plane === 'free') ? String(count) : 0]), size = TILT_ROWS * TILT_TEXELS * 4, first = WINDOW.end * LAYER_TEXELS;
     if (room.fresh || key !== this.tiltsOf) {
       this.tiltsOf = key; const data = new Float32Array(4 * LAYER_TEXELS * (ringPart.tables! - WINDOW.end)), sums = sumsOf(bands, kelvin, pastIce); all.forEach(({ r, host }, i) => data.set(tiltRows(host, r, sums, Number(count) * STEP), i * size)); room.put(WINDOW.end, data);
+      this.tiltData = data;
     }
     all.forEach(({ s, row, r }, i) => {
       const at = row * BALL_FLOATS + BallRows.float('pole'), pole: V3 = [f.balls[at]!, f.balls[at + 1]!, f.balls[at + 2]!], p = unit([...s.spin?.pole ?? [0, 0, 1]] as V3), over: V3 = [-p[2] * p[0], -p[2] * p[1], 1 - p[2] * p[2]];
@@ -194,6 +196,7 @@ export class RingLayer implements PartLayer {
     this.waits ||= this.making;
     const tilted = this.tilts(f, bands, scene, room, out);
     RingsRows.writeSome({ head: { count, first: room.first, tilted } }, out);
+    this.picture = out;
     this.device.queue.writeBuffer(this.data, 0, out);
   }
   destroy(): void { this.data.destroy(); }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MOST_GALAXIES, THIN_FACTOR, axesOf, between, dimming, firstLight, keyOf, meanWord, pickSpot, skyTable, spectrumAt, spots, type View } from '../../src/universe/sky';
+import { axesOf, between, dimming, firstLight, keyOf, pickSpot, skyTable, spectrumAt, spots, type View } from '../../src/universe/sky';
 import { addressOf, gone } from '../../src/session/universe';
 import type { Vec3 } from '../../src/universe/interface';
 import { fluxOf, galaxyAt, listed } from './universe-fixtures';
@@ -36,14 +36,19 @@ describe('the catalogue as rows of the sky', () => {
     const all = Array.from({ length: 50 }, (_, i) => galaxyAt([i - 25, 0, i === 3 ? 300 : -300], `9/0/0/0/${i}`));
     expect(skyTable(view(), all, WAVES, BASE, new Set(['9/0/0/0/7'])).counts.galaxies).toBe(48);
     expect(skyTable(view(), all, WAVES, BASE, new Set(), 10).counts.galaxies).toBe(10);
-    expect(MOST_GALAXIES).toBeLessThanOrEqual(8192);
+    const more = Array.from({length: 8200}, (_, i) => galaxyAt([0, 0, -300], String(i)));
+    expect(skyTable(view(), more, WAVES, BASE, new Set()).counts.galaxies).toBe(more.length);
   });
-  it('halves the list rather than pass the end of the buffer', () => {
+  it('reports only sources that reached the sky buffer, once per galaxy', () => {
+    const front = galaxyAt([0, 0, -1], 'front'), back = galaxyAt([0, 0, 1], 'back');
+    const hidden = galaxyAt([0, 0, -1], 'hidden'), beyond = galaxyAt([0, 0, -1], 'beyond');
+    const table = skyTable(view(), [back, hidden, front, beyond], WAVES, BASE, new Set(['hidden']), 1);
+    expect(table.counts.rows).toBe(2);
+    expect([...table.emitted]).toEqual([['front', 2]]);
+  });
+  it('fits whole galaxies up to the last byte of the buffer', () => {
     const near = Array.from({ length: 1200 }, (_, i) => galaxyAt([0, 0, -0.03 - 1e-6 * i], `9/0/0/0/${i}`)), { data, counts } = skyTable(view({ width: 3024, height: 1890, focal: 3000 }), near, WAVES, BASE, new Set());
     expect(data.byteLength).toBeLessThanOrEqual(16 << 20); expect(counts.galaxies).toBeGreaterThan(0); expect(counts.galaxies).toBeLessThan(1200);
-  });
-  it('gives the shader a mean that its thin density brings back', () => {
-    const x = 1e-3; expect(Math.fround(meanWord([x])[0]!) * THIN_FACTOR * 0.5).toBeCloseTo(x, 8);
   });
   it('dims by the square of the distance and reddens with the shift', () => {
     expect(dimming(100, 0) / dimming(200, 0)).toBeCloseTo(4, 6);
@@ -84,9 +89,9 @@ describe('a flight between galaxies', () => {
   });
 });
 
-describe('with the switch off', () => {
-  it('no shader knows of the catalogue', () => {
-    const dir = 'src', named = readdirSync(dir, { recursive: true }).map(f => join(dir, String(f))).filter(f => f.endsWith('.wgsl') && /universeSky|SkySource|universe\/sky/.test(readFileSync(f, 'utf8')));
-    expect(named).toEqual([]);
+describe('the only sky', () => {
+  it('no shader makes up galaxies, nor a web behind them', () => {
+    const dir = 'src', all = readdirSync(dir, { recursive: true }).map(f => join(dir, String(f))).filter(f => f.endsWith('.wgsl')).map(f => readFileSync(f, 'utf8')).join('\n');
+    expect(all).not.toMatch(/deep_field_shell|cosmic_web_3d|web_colour|dens_raw|local_group|local_mask/);
   });
 });

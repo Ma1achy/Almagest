@@ -28,7 +28,7 @@ export const levelKey = (x: Draw): string => `${x.level} ${x.mesh} ${x.made?.wor
 const meshOf = (l: Level<any>, mesh: number): LevelMesh => mesh ? l.more![mesh - 1]! : l;
 
 /** Its groups, each with its own place and size; for a thing that is decided as a whole, one part for each run of a mesh. */
-function parts(s: Seen, whole: boolean): Part[] {
+export function parts(s: Seen, whole: boolean): Part[] {
   const { item } = s.entry, out: Part[] = [], size = item.size ?? 1;
   if (!item.groups) return [{ ...s, first: 0, count: item.pieces?.length ?? 1, mesh: 0 }];
   let first = 0;
@@ -123,11 +123,13 @@ const STEP = 1.19, COARSEST = 8, ROOM = 0.6;
  */
 export class Detail {
   allowed = 1;
+  declare used?: number;
   /** The draws at the finest detail that fits. */
   of(draws: (allowed: number) => Draw[], most = MOST_CORNERS): Draw[] {
     const sum = (l: readonly Draw[]) => l.reduce((n, x) => n + cornersOf(x), 0);
     let list = draws(this.allowed), n = sum(list);
     while (n > most && this.allowed < COARSEST) { this.allowed = Math.min(COARSEST, this.allowed * STEP); n = sum(list = draws(this.allowed)); }
+    this.used = this.allowed;
     if (n < ROOM * most) this.allowed = Math.max(1, this.allowed / STEP);
     return list;
   }

@@ -14,9 +14,12 @@ import { openBrowser } from '../soft-browser.mjs';
 
 const args = process.argv.slice(2), at = args.indexOf('--most'), most = at < 0 ? 0.002 : Number(args.splice(at, 2)[1]);
 const software = ['SOFT', 'SOFTWARE'].some(k => process.env[k] && process.env[k] !== '0');
-const roots = [resolve(args[0] ?? '.'), fileURLToPath(new URL('../..', import.meta.url))], only = args[1]?.split(',');
+const ladder = args[0] === '--ladder';
+if (ladder && software) throw Error('Run the body ladder on a guarded chip with timestamp-query');
+const roots = ladder ? [fileURLToPath(new URL('../..', import.meta.url))] : [resolve(args[0] ?? '.'), fileURLToPath(new URL('../..', import.meta.url))], only = args[1]?.split(',');
 /** height: km over the ground or sea; sun: degrees of the first sun over the horizon there; pitch: degrees up from level, left out: at the ball's middle. mist: with one body of every sort. */
 const SCENES = [
+  ...ladder ? [{ name: 'specks', pose: 'far', specks: true }, { name: 'walk', pose: 'ground' }, { name: 'poles', pose: 'suns', poles: true }] : [],
   { name: 'two suns, globe', pose: 'globe', mist: true }, { name: 'two suns, near', pose: 'near', mist: true }, { name: 'two suns, warm', pose: 'near', um: [11, 8.5, 3.7] },
   { name: 'dry world, orbit', world: 'dry', height: 3000, sun: 40 }, { name: 'dry world, low', world: 'dry', height: 0.05, sun: 12, pitch: -4, mist: true },
   { name: 'wet world, orbit', world: 'wet', height: 9000, sun: 50 }, { name: 'wet world, high', world: 'wet', height: 6, sun: 25, pitch: -12, mist: true },
@@ -36,17 +39,23 @@ try {
     }, enter = async () => { await page.goto(server.resolvedUrls.local[0] + 'empty.html'); await page.evaluate(prepare, process.env.MIST === 'plain'); };
     if (software) { await open(); await enter(); }
     for (const s of SCENES) {
+      s.ladder = ladder;
       const t = Date.now(); let one;
       if (software) one = await page.evaluate(draw, { s, scale: 1 }).catch(e => ({ failed: e.message.slice(0, 1500) }));
       else {
         await open();
-        const guard = await guardPage(page, { lane: process.env.GPU_LANE || 'fast-compile', job: `equal ${i ? 'new' : 'old'} ${s.name}${process.env.MIST === 'plain' ? ', plain mist' : ''}`, build, probing: true, march: false });
+        const guard = await guardPage(page, { lane: process.env.GPU_LANE || 'fast-compile', job: `${ladder ? 'ladder' : 'equal'} ${i ? 'new' : 'old'} ${s.name}${process.env.MIST === 'plain' ? ', plain mist' : ''}`, build, probing: true, march: false });
         try {
           await guard.race(enter());
           for (const scale of [0.25, 0.5]) { await guard.race(page.evaluate(() => globalThis.paced.costs(true))); await guard.race(page.evaluate(draw, { s, scale })); judge(await guard.race(page.evaluate(() => globalThis.paced.costs(true))), scale, { state: guard }); }
           one = await guard.race(page.evaluate(draw, { s, scale: 1 }));
         } catch (e) { if (guard.why) process.exit(STOPPED); one = { failed: e.message.slice(0, 1500) }; }
         await guard.finish(); await page.close();
+      }
+      if (ladder) {
+        if (one.failed) throw Error(one.failed);
+        for (const row of one.ladder) console.log(JSON.stringify({ scene: s.name, ...row }));
+        continue;
       }
       all.push(one); console.log(`${i ? 'new' : 'old'} ${s.name}: ${one.failed ?? `${one.lit} lit pixels, parts ${one.parts || 'none'}, ${one.frames} frames`}, ${Math.round((Date.now() - t) / 1000)} s${one.compiled?.length ? `; compiled: ${one.compiled.join(', ')}` : ''}`);
     }
@@ -71,7 +80,7 @@ function prepare(plain) {
 async function draw({ s, scale }) {
   const [{ BodyPass }, B, { makePage }, relief, { flightFrames }, { defaultCamera }, { MILKY_WAY_KPC_PER_UNIT: k }, P, L, { mistRows, mistsOf }, { finestLevel }, F] = await Promise.all(['/src/engine/body/pass.ts', '/src/engine/body/scene.ts', '/src/kinds/planet/land/page.ts', '/src/kinds/planet/land/relief.ts',
     '/src/universe/scene-frames.ts', '/src/core/camera.ts', '/src/makers/galaxy/milky-way.ts', '/tests/body/poses.ts', '/src/kinds/planet/living/scenes.ts', '/src/engine/surface/mist.ts', '/src/core/cube.ts', '/src/core/frames.ts'].map(x => import(x)));
-  const w = 160 * scale, h = 104 * scale, a = await navigator.gpu.requestAdapter(), dev = globalThis.dev ??= await a.requestDevice({ requiredFeatures: [...a.features].filter(f => /float32-filterable|rg11b10|bgra8|timestamp-query/.test(f)), requiredLimits: Object.fromEntries(['maxStorageTexturesPerShaderStage', 'maxStorageBuffersPerShaderStage'].map(n => [n, a.limits[n]])) });
+  const w = (s.ladder ? 32 : 160) * scale, h = (s.ladder ? 32 : 104) * scale, a = await navigator.gpu.requestAdapter(), dev = globalThis.dev ??= await a.requestDevice({ requiredFeatures: [...a.features].filter(f => /float32-filterable|rg11b10|bgra8|timestamp-query/.test(f)), requiredLimits: Object.fromEntries(['maxStorageTexturesPerShaderStage', 'maxStorageBuffersPerShaderStage'].map(n => [n, a.limits[n]])) });
   const errors = globalThis.faults ??= []; if (!globalThis.heard) { globalThis.heard = true; dev.addEventListener('uncapturederror', e => { if (errors.length < 5) errors.push(e.error.message); }); }
   const pass = new BodyPass(dev), lands = new Map(); pass.landLayers = 2;
   pass.makePage = q => { const n = JSON.stringify([q.land, q.radiusM]); if (!lands.has(n)) lands.set(n, relief.world(q.land, q.radiusM)); return makePage(lands.get(n), q.face, q.level, q.i, q.j); };
@@ -88,6 +97,14 @@ async function draw({ s, scale }) {
     if (s.pitch !== undefined) { const to = P.unit(add(sun, up, -dot(sun, up))), left = P.unit(P.cross(up, to)), way = add(to.map(x => x * Math.cos(0.6)), left, Math.sin(0.6)); look = add(way.map(x => x * Math.cos(s.pitch * rad)), up, Math.sin(s.pitch * rad)); top = up; }
     camera = Object.assign(defaultCamera(w, h), P.place(scene, k, eye, look, top, 60), sized);
   }
+  if (s.poles) {
+    const star = scene.spheres.find(x => x.id === 'sun b');
+    star.star = { seed: 7, gravity: 24, day: 86400, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+    const eye = [...star.position];
+    eye[2] += 4 * star.radiusM;
+    camera = Object.assign(defaultCamera(w, h), P.place(scene, k, eye, [0, 0, -1], [0, 1, 0], 40), sized);
+  }
+  if (s.specks) camera = Object.assign(defaultCamera(w, h), P.place(scene, k, [0, 0, 1e16], [0, 0, -1], [0, 1, 0], 60), sized);
   // Every sort of mist, side by side before the eye, 60 m off and more; those a place's state makes and an old place's cloud are laid by hand behind the listed ones.
   let rows = null;
   if (s.mist) {
@@ -107,6 +124,14 @@ async function draw({ s, scale }) {
     const e = dev.createCommandEncoder(); pass.encode(e); dev.queue.submit([e.finish()]); await dev.queue.onSubmittedWorkDone(); n++;
     const waits = pass.partsWaited || pass.life && globalThis.__livingReady === false || globalThis.__landReady === false; still = waits ? 0 : still + 1; if (waits) await new Promise(r => setTimeout(r, 50));
   }
+  if (s.ladder) {
+    if (still < 5) throw Error('The scene has not settled for the ladder');
+    const { timeLadder } = await import('/tools/perf/body-ladder.ts');
+    const ladder = await timeLadder(pass);
+    pass.destroy();
+    if (errors.length) throw Error(errors.splice(0).join('\n'));
+    return { ladder };
+  }
   const water = pass.life?.mirror ?? dev.createTexture({ size: [1, 1], format: 'rgba32uint', usage: 4 }), { default: packed } = await import('/src/engine/volume/shaders/packed-light.wgsl?raw');
   const code = `${packed}\n@group(0) @binding(0) var a: texture_2d<u32>; @group(0) @binding(1) var t: texture_2d<f32>; @group(0) @binding(2) var d: texture_2d<f32>; @group(0) @binding(4) var m: texture_2d<u32>; @group(0) @binding(3) var<storage, read_write> o: array<vec4f>;
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) i: vec3u) { if (any(i.xy >= vec2u(${w}u, ${h}u))) { return; } let q = 3u * (i.y * ${w}u + i.x); let y = textureLoad(m, i.xy % textureDimensions(m), 0);
@@ -117,6 +142,8 @@ async function draw({ s, scale }) {
   const all = [...new Float32Array(back.getMappedRange())], parts = pass.parts; pass.destroy(); if (errors.length) throw new Error(errors.splice(0).join('\n'));
   return { all, parts, frames: n, ready: still >= 5, lit: all.filter((x, i) => i % 12 === 1 && x > 0).length, compiled: globalThis.compiled.splice(0) };
 }
+
+if (ladder) process.exit(0);
 
 // These were in every trace before they were optional parts.
 const known = parts => parts?.replace(/\+?\b(mist|gas|tilted|ringforms)\b/g, '');

@@ -165,6 +165,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   matter?: readonly string[];
   /** Coarse to fine. Level 0 is always there: no job, no build. */
   levels: readonly Level<R>[];
+  previewLevel?(data: R): number | undefined;
 
   row: S;
   /** The fixed block; time and band blocks only where the row has them. */

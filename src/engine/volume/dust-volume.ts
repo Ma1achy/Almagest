@@ -10,7 +10,9 @@ import { noteFault } from '../../core/spawn';
 import { DustShafts, SHAFT_CELLS, SHAFT_MOST } from '../gpu/dust-shafts';
 import { computePipeline } from '../gpu/pipelines';
 import { retire } from '../gpu/retired';
-import { cameraEye, cameraFrame, cameraRotationMatrix, type CameraState } from '../../core/camera';
+import { TreeMotion } from './tree-frame';
+import { walkOctree, type FrameWalk } from '../../universe/octree';
+import { cameraEye, type CameraState } from '../../core/camera';
 import { LUT_N, LUT_NA } from '../../makers/galaxy/physics/dust/gamer';
 import { blueNoiseRanks } from '../../generated/blue-noise';
 import gamerLutUrl from '../../makers/galaxy/physics/data/gamer-lut.r16f?url';
@@ -47,7 +49,7 @@ const KS_TILE_U32S = 778; // 1 tile_cls + 4 tile queues + 768 Tile-SoA m_cross[2
 
 /** The march's pixel kernels, in dispatch order after the tile classification. */
 const KERNELS = { classify: 'ks_classify', tail: 'ks_tail', light: 'ks_light', dense1: 'ks_dense1', denseN: 'ks_denseN', prim: 'ks_prim' } as const;
-type MarchKernels = Record<keyof typeof KERNELS, GPUComputePipeline>;
+export type MarchKernels = Record<keyof typeof KERNELS, GPUComputePipeline>;
 interface LayerSet {
   key: string;
   /** Packet emission, band spectra with opacities, and the dust's own light of every layer. */
@@ -177,11 +179,7 @@ export class DustVolume {
   /** Band SEDs of the eight populations (peak[8..31]). */
   starPeak: GPUBuffer | null = null;
   private marchPipe: GPUComputePipeline | null = null;
-  private ksPipes: {
-    prepScan: GPUComputePipeline;
-    classify: GPUComputePipeline; light: GPUComputePipeline; dense1: GPUComputePipeline;
-    denseN: GPUComputePipeline; prim: GPUComputePipeline; tail: GPUComputePipeline;
-  } | null = null;
+  private ksPipes: (MarchKernels & { prepScan: GPUComputePipeline }) | null = null;
   private ksBandLayout: GPUBindGroupLayout | null = null;
   private ksPrepBg: GPUBindGroup | null = null;
   private ksWorkBuf: GPUBuffer | null = null;
@@ -190,7 +188,7 @@ export class DustVolume {
   private ksStripeRows = 0;
   private ksMaxTiles = 0;
   /** Split the march by work (light / dense-no-prim / prim) via indirect dispatch. ON by default; ?kernelSplit=0 reverts to monolithic. */
-  kernelSplit = defaultKernelSplit();
+  kernelSplit: boolean | 'whole' = defaultKernelSplit();
   private spatialPipe: GPUComputePipeline | null = null;
   /** The 3 x 3 tent publishes from mean into the raster's set. */
   private tentBg: GPUBindGroup | null = null;
@@ -290,11 +288,8 @@ export class DustVolume {
   private lightBound: GPUTexture | null = null;
   /** Counts deposits: the populations' band light changed. */
   private deposits = 0;
-  private eye: [number, number, number] = [0, 0, 0];
-  /** The camera origin the march's points are relative to (cameraFrame). */
-  private origin: [number, number, number] = [0, 0, 0];
-  private velocity: [number, number, number] = [0, 0, 0];
-  private seen = false;
+  private readonly motion = new TreeMotion();
+  readonly walk: FrameWalk = view => this.vt ? this.vt.gather(view, this.motion.speed(view.eye, this.frameSeconds)) : walkOctree(view);
   private obsNow: Float32Array | null = null;
   private volNow: Float32Array | null = null;
   private pendingScene: VtSceneInput | null = null;
@@ -365,7 +360,6 @@ export class DustVolume {
   private halfW = 0;
   /** Since the last frame, endless for a picture that follows none (renderer.ts frameSeconds). */
   frameSeconds = Infinity;
-  private ahead: [number, number, number] = [0, 0, -1];
   /** Angle from the middle of the frame to its corners, for `pix` between two march pixels. */
   private corner(pix: number) { return Math.atan(0.5 * pix * Math.hypot(this.halfW, this.halfH)); }
   private halfH = 0;
@@ -671,7 +665,7 @@ export class DustVolume {
     await this.vt?.whenBuilt();
     if (front) await this.compileFront();
     const pix = 2 / Math.max(this.obsNow?.[49] ?? 1000, 1e-6);
-    await this.vt?.whenMapped(this.eye, this.ahead, this.corner(pix), pix);
+    await this.vt?.whenMapped(this.motion.eye, this.motion.ahead, this.corner(pix), pix);
   }
 
   /** The scene the tree is built for (asynchronous; the march reads the previous one until it is ready). */
@@ -759,9 +753,9 @@ export class DustVolume {
     this.ksPrepBg = null;
   }
 
-  private ksStripeBg(y0: number, rows: number, width: number): GPUBindGroup {
+  private ksStripeBg(y0: number, rows: number, width: number, cache = this.ksStripeBufs): GPUBindGroup {
     const key = `${y0}:${rows}:${width}`;
-    const hit = this.ksStripeBufs.get(key);
+    const hit = cache.get(key);
     if (hit) return hit.bg;
     const dev = this.device!;
     const buf = dev.createBuffer({ label: 'dust march, frame', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -770,7 +764,7 @@ export class DustVolume {
       layout: this.ksBandLayout!,
       entries: [{ binding: 0, resource: { buffer: buf } }, { binding: 1, resource: { buffer: this.ksWorkBuf! } }],
     });
-    this.ksStripeBufs.set(key, { buf, bg });
+    cache.set(key, { buf, bg });
     return bg;
   }
 
@@ -849,8 +843,8 @@ export class DustVolume {
   onReady?: () => void;
   /** Not settled, but another frame would look like this one: the march has all its samples (or cannot run yet) and a scene is being built. */
   /** What the march needs is not there yet: its shaders, or the scene it goes through. */
-  get making(): boolean { return !this.ksPipes || this.enabled && !!this.vt?.awaiting; }
-  get waiting(): boolean { return !this.ksPipes || (!!this.vt?.awaiting && (!this.vt.active || !this.enabled || this.accFrames >= DV_ACC_FRAMES)); }
+  get making(): boolean { return !this.regionPipe || this.enabled && !!this.vt?.awaiting; }
+  get waiting(): boolean { return !this.regionPipe || (!!this.vt?.awaiting && (!this.vt.active || !this.enabled || this.accFrames >= DV_ACC_FRAMES)); }
 
   /** Raster bindings 19..21. */
   rasterEntries(): GPUBindGroupEntry[] {
@@ -868,9 +862,9 @@ export class DustVolume {
       make('prep_scan', over(dev.createBindGroupLayout({ label: 'ks prep', entries: [buffer(0), buffer(1)] })), prep),
       // The undivided march is the longest shader of all, and drawn with only where the kernels are switched off.
       this.wantKernels() ? null : make('main', over(this.marchLayout!, vt, this.bandLayout!)),
-      ...Object.values(KERNELS).map(entry => make(entry, kernels))]);
+      ...this.kernelSplit === 'whole' ? [] : Object.values(KERNELS).map(entry => make(entry, kernels))]);
     this.regionPipe = region; this.marchPipe = main;
-    this.ksPipes = { prepScan, ...Object.fromEntries(Object.keys(KERNELS).map((k, i) => [k, rest[i]!])) as MarchKernels };
+    this.ksPipes = rest.length ? { prepScan, ...Object.fromEntries(Object.keys(KERNELS).map((k, i) => [k, rest[i]!])) as MarchKernels } : null;
   }
 
   /** `marchObs`: the observation of the march's own picture, which may be smaller than the one that is shown. */
@@ -883,7 +877,7 @@ export class DustVolume {
       this.vt = new VtHost(dev, this.tile!, turbulence, repeat, this.flows, layout => this.makeMarch(layout));
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
       this.vt.onReady = () => { globalThis.dispatchEvent?.(new Event('almagest:vt-ready')); this.onReady?.(); };
-      this.vt.setOrigin(this.origin, this.eye);
+      this.vt.setOrigin(this.motion.origin, this.motion.eye);
       this.vt.study.set(this.wantedStudy); this.prepareStudy().catch(this.studyFailed);
       if (this.pendingScene) { this.vt.setScene(this.pendingScene); this.prepareCarried().catch(this.carriedFailed); }
     }
@@ -970,6 +964,37 @@ export class DustVolume {
       .then(p => { this.frontPipe = p; globalThis.dispatchEvent?.(new Event('almagest:vt-ready')); this.onReady?.(); }, (e: unknown) => console.error('The layer in front of the star system did not compile.', e));
   }
 
+  async raySources(held: boolean) {
+    const { pageSource } = await import('./ray-reuse');
+    const camera = this.camera;
+    if (!camera || !this.enabled || !this.vt) throw new RangeError('Dust rays are not in yet');
+    const sky = this.lastMarch === '' && this.accFrames === DV_ACC_FRAMES && this.farSky.on && this.usesSky() && this.sky;
+    const page = this.paged && this.pages?.pageView(camera);
+    const at = sky ? sky.sources(camera, this.vt.version) : page ? (x: number, y: number) => pageSource(page, x, y)
+      : () => ({ source: held ? 7 : 0, age: held ? NaN : 0, motionPx: NaN, stale: false });
+    return { width: this.halfW, height: this.halfH, at };
+  }
+
+  async inspect(request: import('./inspect-march').MarchRequest) {
+    const { inspectMarch } = await import('./inspect-march');
+    const vt = this.vt, c = this.camera, scale = this.marchScale, frame = this.marchBgs[0];
+    if (!vt || !frame || !c || !this.enabled || !this.useKernels() || !vt.galaxies || this.deferred.length)
+      throw new RangeError('A complete split dust march is not in yet');
+    const state = () => [this.marchKeyIn, this.depKeyIn, this.dataVersion, vt.version, this.hiddenKey, this.halfW, this.halfH, this.deposits].join('|');
+    const key = state(), active = this.carries ? this.carriedPipes : this.studyKernels ?? (this.drawsFlows ? this.flowPipes : null);
+    const code = this.carries ? withCarried(this.marchCode, this.carriedCode) : this.studyKernels ? withStudy(this.marchCode, this.studyCode, vt.study.build!.kind)
+      : this.drawsFlows ? withFlow(this.marchCode, this.flowCode) : this.marchCode;
+    const bands: typeof this.ksStripeBufs = new Map();
+    return inspectMarch({ device: this.device!, width: this.halfW, height: this.halfH, scale, frame, code, entries: KERNELS,
+      bandHeight: this.bandCount > 1 ? this.bandHeight : this.halfH, stripeRows: this.ksStripeRows,
+      screen: [Math.round(c.width / scale), Math.round(c.height / scale)], layouts: [this.marchLayout!, vt.layout, this.ksBandLayout!],
+      current: () => !this.gone && state() === key && frame === this.marchBgs[0],
+      tree: stats => vt.bindGroup(false, stats)!,
+      outputs: views => this.marchBindGroup(this.marchLayout!, this.accBufs[0]!, views.slice(0, 3), this.half, this.dustEmit!, this.starPeak!, vt.eyeLight, views[3]),
+      marchRows: (pass, bg, y, n, pipes, tree, only) => this.ksMarch(pass, bg, y, n, this.halfW, pipes ?? active ?? undefined, tree, only, bands),
+    }, request).finally(() => { for (const { buf } of bands.values()) buf.destroy(); });
+  }
+
   /** The march's text and layouts, for another kernel over the same tree (engine/gpu/numbers.ts). Null until the scene's host stands. */
   get kernelText(): { code: string; layouts: [GPUBindGroupLayout, GPUBindGroupLayout] } | null {
     return this.vt && this.marchLayout && this.obsBuffer ? { code: this.marchCode, layouts: [this.marchLayout, this.vt.layout] } : null;
@@ -983,7 +1008,7 @@ export class DustVolume {
   private spareOut?: GPUTexture;
 
   private marchBindGroup(layout: GPUBindGroupLayout, acc: GPUBuffer, out: GPUTextureView[], prev: Plane[],
-    emit: GPUBuffer, peak: GPUBuffer, table: GPUTexture): GPUBindGroup {
+    emit: GPUBuffer, peak: GPUBuffer, table: GPUTexture, depth = this.depth!.createView()): GPUBindGroup {
     return this.device!.createBindGroup({ layout, entries: [
       { binding: 0, resource: { buffer: this.obsBuffer! } },
       { binding: 1, resource: { buffer: this.clipBuf! } },
@@ -997,7 +1022,7 @@ export class DustVolume {
       { binding: 26, resource: { buffer: acc } },
       { binding: 27, resource: prev[0]!.texture.createView({ dimension: '2d-array' }) },
       { binding: 31, resource: { buffer: this.blue! } },
-      { binding: 30, resource: this.depth!.createView() },
+      { binding: 30, resource: depth },
       { binding: 32, resource: table.createView() },
       { binding: 34, resource: (table === this.layerSet?.table ? this.layerSet.regions : this.regionTex!).createView() },
     ] });
@@ -1158,16 +1183,8 @@ export class DustVolume {
    * box (within a factor of two), so zooming never re-voxelises them.
    */
   writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, ctx?: GalaxyStructureContext): boolean {
-    const {eye,origin} = cameraFrame(camera);
-    this.origin = origin;
-    this.vt?.setOrigin(origin, [eye[0], eye[1], eye[2]]);
-    // Residency prefetches along the camera's velocity (BRICKS 6.2).
-    const dt = Math.max(this.frameSeconds, 1 / 240);
-    this.velocity = this.seen ? [0, 1, 2].map(k => (eye[k]! - this.eye[k]!) / dt) as [number, number, number] : [0, 0, 0];
-    this.eye = [eye[0], eye[1], eye[2]];
-    const r = cameraRotationMatrix(camera);
-    this.ahead = [-r[6]!, -r[7]!, -r[8]!];
-    this.seen = true;
+    const { eye, origin } = this.motion.observe(camera, this.frameSeconds);
+    this.vt?.setOrigin(origin, eye);
     const u = this.clipF32;
     const galE = 1 / Math.max(vol[15] ?? 0.2, 1e-6);
     const e0 = 2 ** Math.ceil(Math.log2(galE * 1.05)) / 2 ** (DV_LEVELS - 1);
@@ -1268,10 +1285,10 @@ export class DustVolume {
       }
       const focal = obs?.[49] ?? 1000;
       const pix = 2 / Math.max(focal, 1e-6);
-      this.vt.encode(enc, this.eye, this.ahead, this.corner(pix), this.velocity, pix, this.frameSeconds, this.vtCount, obs, cut && { brickMs: this.clock.brickMs, budget: SUBMIT_BUDGET_MS, cut: ms => cut('fill', ms, 0) });
+      this.vt.encode(enc, this.motion.eye, this.motion.ahead, this.corner(pix), this.motion.velocity, pix, this.frameSeconds, this.vtCount, obs, cut && { brickMs: this.clock.brickMs, budget: SUBMIT_BUDGET_MS, cut: ms => cut('fill', ms, 0) });
       // After the scene's tables and places are on their way to the card, which vt.encode sends.
       if (this.shafts && this.vt.active && this.enabled)
-        this.shafts.encode(this.vt.sceneKey, this.vt.brightRegions(this.eye), this.vt.bindGroup()!, this.clock.msPerPixel, this.converge);
+        this.shafts.encode(this.vt.sceneKey, this.vt.brightRegions(this.motion.eye), this.vt.bindGroup()!, this.clock.msPerPixel, this.converge);
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
       this.bindTable();
     }
@@ -1325,14 +1342,14 @@ export class DustVolume {
   private useKernels(): boolean {
     return !!(this.wantKernels() && this.ksPipes && this.ksWorkBuf && this.ksIndirectBuf);
   }
-  private wantKernels(): boolean { return this.kernelSplit && !(globalThis as { __dispatch11?: unknown }).__dispatch11; }
+  private wantKernels(): boolean { return this.kernelSplit === true && !(globalThis as { __dispatch11?: unknown }).__dispatch11; }
 
   /** The starlight on the dust for the eye of `camera` (a page's) or the display's, in the frame's bands. */
   private lightTable(p: GPUComputePassEncoder, camera?: CameraState): void {
     // A page's light holds while it is marched, whatever this frame's own camera deposits.
     if (camera) this.vt!.lightFrame(p, this.starPeak!, `page|${this.closureKey}`, cameraEye(camera));
     else {
-      this.vt!.lightFrame(p, this.starPeak!, `${this.deposits}|${this.marchKeyIn}`, this.eye);
+      this.vt!.lightFrame(p, this.starPeak!, `${this.deposits}|${this.marchKeyIn}`, this.motion.eye);
       this.fillRegions(p, this.regionBg!, this.regionTex!);
     }
   }
@@ -1399,7 +1416,7 @@ export class DustVolume {
     cut?: SubmitCut,
     defer = false,
   ): { deposited: boolean; marched: boolean } {
-    if (!this.ksPipes) return { deposited: false, marched: false };
+    if (!this.regionPipe) return { deposited: false, marched: false };
     const depKey = this.depositKey(activeSlots, layer);
     const marchKey = this.marchKey(depKey);
     // Supplementary layers and the display march after them share the
@@ -1609,7 +1626,7 @@ export class DustVolume {
   }
 
   /** Rows [y0, y0 + rows) of a march by the split kernels, in stripes, over a plane `width` wide. Captures on a shared graphics chip wrap this to cut a march finer. */
-  private ksMarch(p: GPUComputePassEncoder, mBg: GPUBindGroup, y0: number, rows: number, width: number, pipes?: Partial<MarchKernels>): void {
+  private ksMarch(p: GPUComputePassEncoder, mBg: GPUBindGroup, y0: number, rows: number, width: number, pipes?: Partial<MarchKernels>, tree?: GPUBindGroup, only?: number, bands = this.ksStripeBufs): void {
     const kp = { ...this.ksPipes!, ...pipes };
     if (!this.ksPrepBg) {
       this.ksPrepBg = this.device!.createBindGroup({
@@ -1620,38 +1637,34 @@ export class DustVolume {
         ],
       });
     }
-    const vBg = this.vt!.bindGroup()!;
+    const vBg = tree ?? this.vt!.bindGroup()!;
     const pBg = this.ksPrepBg;
     const ind = this.ksIndirectBuf!;
     const sStep = Math.max(this.ksStripeRows, 2);
     for (let sy = 0; sy < rows; sy += sStep) {
       const sRows = Math.min(sStep, rows - sy);
-      const sBg = this.ksStripeBg(y0 + sy, sRows, width);
-      const gx = Math.ceil(width / 16);
-      const gy = Math.ceil(sRows / 2);
-      p.setPipeline(kp.classify);
+      const sBg = this.ksStripeBg(y0 + sy, sRows, width, bands);
+      if (!only) {
+        const gx = Math.ceil(width / 16);
+        const gy = Math.ceil(sRows / 2);
+        p.setPipeline(kp.classify);
+        p.setBindGroup(0, mBg);
+        p.setBindGroup(1, vBg);
+        p.setBindGroup(2, sBg);
+        p.dispatchWorkgroups(gx, gy, 1);
+        p.setPipeline(kp.tail);
+        p.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 16), 1);
+        p.setPipeline(kp.prepScan);
+        p.setBindGroup(0, pBg);
+        p.dispatchWorkgroups(1, 1, 1);
+      }
       p.setBindGroup(0, mBg);
       p.setBindGroup(1, vBg);
       p.setBindGroup(2, sBg);
-      p.dispatchWorkgroups(gx, gy, 1);
-      p.setPipeline(kp.tail);
-      p.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 16), 1);
-
-      p.setPipeline(kp.prepScan);
-      p.setBindGroup(0, pBg);
-      p.dispatchWorkgroups(1, 1, 1);
-
-      p.setBindGroup(0, mBg);
-      p.setBindGroup(1, vBg);
-      p.setBindGroup(2, sBg);
-      p.setPipeline(kp.light);
-      p.dispatchWorkgroupsIndirect(ind, 0);
-      p.setPipeline(kp.dense1);
-      p.dispatchWorkgroupsIndirect(ind, 16);
-      p.setPipeline(kp.denseN);
-      p.dispatchWorkgroupsIndirect(ind, 32);
-      p.setPipeline(kp.prim);
-      p.dispatchWorkgroupsIndirect(ind, 48);
+      if (!only || only === 1) { p.setPipeline(kp.light); p.dispatchWorkgroupsIndirect(ind, 0); }
+      if (!only || only === 2) { p.setPipeline(kp.dense1); p.dispatchWorkgroupsIndirect(ind, 16); }
+      if (!only || only === 3) { p.setPipeline(kp.denseN); p.dispatchWorkgroupsIndirect(ind, 32); }
+      if (!only || only === 4) { p.setPipeline(kp.prim); p.dispatchWorkgroupsIndirect(ind, 48); }
     }
   }
 

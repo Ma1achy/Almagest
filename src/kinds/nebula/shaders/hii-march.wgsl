@@ -60,7 +60,7 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
   hs_on = false;
   hs_t = vec2f(1e30, -1e30);
   for (var k = 0u; k < s.n; k++) {
-    let pr = vt_prim_range(s.node[k]);
+    let pr = vt_hii_range(s.node[k]);
     if (pr.y == 0u) { continue; }
     let sys = s.sys[k];
     let ol = vt_to_local(sys, ray.o);

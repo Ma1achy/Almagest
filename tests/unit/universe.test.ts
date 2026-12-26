@@ -20,6 +20,7 @@ const HOME: Place = { cell: [96, 224, 96], offset: [0, 0, 0] };
 const sky = openCatalogue(), web = new Web(1);
 const cone = (magnitude: number, more: Partial<Cone> = {}): Cone => ({ etaNow: co.ETA_NOW, s: 1, origin: HOME, apex: HOME, axis: [1, 0.2, 0.1], cosHalf: Math.cos(0.12), chi: [0, 150], cut: { magnitude }, ...more });
 const rows = (e: FarEntries) => new Map(Array.from({ length: e.count }, (_, i) => [`${e.name[2 * i]},${e.name[2 * i + 1]}`, i]));
+const local = (): Post => { const w: Post = { postMessage: m => void answer(m as never), onmessage: null }, answer = serve(r => setTimeout(() => w.onmessage?.({ data: structuredClone(r) }), 0)); return w; };
 /** All that must agree about one galaxy, as text. */
 const bits = (e: FarEntries, i: number) => [Array.from(e.light.subarray(8 * i, 8 * i + 8)), e.eta[i], Array.from(e.address.subarray(7 * i, 7 * i + 7)), Array.from(e.offset.subarray(3 * i, 3 * i + 3)), Array.from(new Uint8Array(e.gpu, i * ENTRY_BYTES, ENTRY_BYTES)).filter((_, b) => b !== 19)].join('|');
 
@@ -94,10 +95,35 @@ describe('one galaxy, whoever asks', () => {
     for (const [name, i] of rows(a)) { const j = m.get(name); if (j !== undefined) expect(bits(a, i)).toBe(bits(b, j)); }
   });
   it('is the same from one worker or three', async () => {
-    const make = (): Post => { const w: Post = { postMessage: m => void answer(m as never), onmessage: null }, answer = serve(r => setTimeout(() => w.onmessage?.({ data: structuredClone(r) }), 0)); return w; };
-    const c = cone(14.5, { chi: [0, 60] }), whole = sky.look(c), pool = new Pool(3, make), parts = await pool.look(c);
+    const c = cone(14.5, { chi: [0, 60] }), whole = sky.look(c), pool = new Pool(3, local), parts = await pool.look(c);
     expect(whole.count).toBeGreaterThan(2); expect(parts.count).toBe(whole.count);
     expect(Buffer.from(parts.gpu).equals(Buffer.from(whole.gpu))).toBe(true); expect(Array.from(parts.offset)).toEqual(Array.from(whole.offset));
+  });
+  it('is the same found tile by tile, by one worker or three, and stops when it is told to', async () => {
+    const c = cone(14.5, { chi: [0, 60] }), whole = sky.look(c), one = [...sky.stream(c)], pool = new Pool(3, local), many: FarEntries[] = [];
+    await pool.stream(c, e => { many.push(e); });
+    for (const parts of [one, many]) {
+      expect(parts.reduce((s, e) => s + e.count, 0)).toBe(whole.count); const at = rows(whole);
+      for (const e of parts) for (const [name, i] of rows(e)) expect(bits(e, i)).toEqual(bits(whole, at.get(name)!));
+    }
+    const stop = new AbortController(); let heard = 0;
+    await pool.stream(c, () => { heard++; stop.abort(); }, stop.signal); expect(heard).toBe(1);
+    expect((await pool.look(c)).count).toBe(whole.count);
+  });
+  it('gives the haloes of a ball, heavy levels first, each once, at the place and address of its central galaxy', async () => {
+    const parts = [...sky.haloes(HOME, 30, cone(0), 1e12)], n = parts.reduce((s, p) => s + p.count, 0), levels = parts.map(p => p.level);
+    expect(levels).toEqual([...levels].sort((a, b) => a - b)); expect(n).toBeGreaterThan(20);
+    const galaxies = sky.around(HOME, 30, cone(0), 1e12), central = new Map(Array.from({ length: galaxies.count }, (_, i) => i).filter(i => galaxies.address[7 * i + 5] === -1).map(i => [galaxies.address.subarray(7 * i, 7 * i + 5).join(), i]));
+    const seen = new Set<string>(); let both = 0;
+    for (const p of parts) for (let i = 0; i < p.count; i++) {
+      const key = p.address.subarray(5 * i, 5 * i + 5).join(); expect(seen.has(key)).toBe(false); seen.add(key);
+      // 200 times the mean density: .31 of the critical one, 4.0e10 Suns a cubic Mpc.
+      expect(p.logMass[i]).toBeGreaterThanOrEqual(12 - 1e-6); expect(4 / 3 * Math.PI * p.radius[i]! ** 3 * 200 * 3.95e10 / 10 ** p.logMass[i]!).toBeCloseTo(1, 1);
+      const g = central.get(key); if (g === undefined) continue;
+      both++; const cell = new DataView(galaxies.gpu); for (let a = 0; a < 3; a++) expect(p.cell[3 * i + a]! + p.offset[3 * i + a]! - cell.getInt32(64 * g + 4 * a, true) - galaxies.offset[3 * g + a]!).toBeCloseTo(0, 6);
+    }
+    expect(both).toBe(central.size);
+    const pool = new Pool(3, local); let many = 0; await pool.haloes(HOME, 30, cone(0), 1e12, p => { many += p.count; }); expect(many).toBe(n);
   });
   it('comes back from a saved file unchanged, without the web', () => {
     const c = cone(14.5, { chi: [0, 60] }), a = sky.look(c), b = new Sky();

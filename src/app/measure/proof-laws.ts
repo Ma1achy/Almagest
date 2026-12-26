@@ -4,8 +4,6 @@ import { lightAtPoint, type BodyFrame } from '../../engine/body/frame';
 import { gasScaleM } from '../../engine/body/air';
 import { outward } from '../../engine/body/system';
 import type { BodyScene } from '../../engine/body/scene';
-import { sweep } from '../../engine/light/lens/bend';
-import { ARCSEC, CLUSTERS, clusterBend } from '../../engine/light/lens/cluster';
 import { dot, len, sub, unit } from '../../engine/solid/vec';
 import { orbitAxes, phaseOf } from '../../universe/systems/orbit';
 import { STEFAN, type StarSystem } from '../../universe/systems/record';
@@ -40,22 +38,7 @@ export function starlight(f: BodyFrame, green: [number, number][]): Readings['li
     sample('point', world.radiusM)] };
 }
 
-export function bends(): Readings['lens'] {
-  // source: Schwarzschild weak deflection 4 GM/(b c²). At b = 10^4 GM/c² the second term is below 0.1%.
-  const impact = 1e4, distance = impact ** 2, angle = Math.asin(impact / distance);
-  const swept = sweep(distance, angle);
-  if (swept == null) throw Error('Ray captured at 10000 gravitational radii');
-  const cluster = CLUSTERS.cluster.kept;
-  // source: path/terms.ts in the far limit. A term of weight w, core s and axis ratio q has total mass pi q w / s in GM/c².
-  let mass = 0, extent = 0;
-  for (const item of cluster.wide) for (const [weight, core] of item.terms) {
-    mass += Math.PI * item.q * weight! / core!;
-    extent = Math.max(extent, Math.hypot(...item.at) + core!);
-  }
-  const across = extent * 1e4;
-  const clusterRad = Math.hypot(...clusterBend('cluster', across / (cluster.far * ARCSEC), 0)) * ARCSEC;
-  return { holeRad: swept - Math.PI + angle, holeLawRad: 4 / impact, clusterRad, clusterLawRad: 4 * mass / across };
-}
+export { bends } from './proof-lens';
 
 export function orbitError(system: StarSystem, scene: BodyScene) {
   const rotate = outward(system);

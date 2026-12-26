@@ -37,7 +37,8 @@ export interface Subject {
   memory(): { liveBytes: number; peakBytes: number } | null;
   boot(): { firstMs: number | null; settledMs: number | null };
   /** Cost per pixel as an engine count (march steps, reads), if this build can say it. */
-  heat?(): Promise<{ width: number; height: number; unit: string; values: Uint32Array } | null>;
+  replay?(): Promise<void>;
+  heat?(): Promise<{ width: number; height: number; unit: string; values: Uint32Array; rows?: ReturnType<typeof import('../../engine/volume/march-view').marchWork>['rows']; time?: import('../../engine/debug-picture').DebugPicture | null } | null>;
   close(): void;
 }
 const paced = () => (globalThis as { paced?: { on: boolean; pixels(c: HTMLCanvasElement): Promise<Uint8ClampedArray>; idle(): Promise<void> } }).paced;

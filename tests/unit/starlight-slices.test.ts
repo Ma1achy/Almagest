@@ -7,7 +7,7 @@ import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
 import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
 import type { VtGasMaps } from '../../src/engine/volume/gas';
-import { CELL_POINTS, SF_DIM, SLICE_POINTS, SlicePace, Starlight, starlightBudget } from '../../src/engine/volume/starlight';
+import { CELL_POINTS, GATHER_POINTS, SF_DIM, SLICE_POINTS, SlicePace, Starlight, starlightBudget } from '../../src/engine/volume/starlight';
 import { madeUpGpu, type Slice } from './made-up-gpu';
 
 const g = generateProceduralSplats(findScenario('milky_way')!.params), budget = starlightBudget(g.splats, g.count, 1);
@@ -67,6 +67,12 @@ it('never sends more than the cap, even to a chip that seems to take no time', a
   const most = Math.max(...gpu.slices.map(points));
   expect(most).toBeLessThanOrEqual(SLICE_POINTS);
   expect(most).toBeGreaterThan(SLICE_POINTS / 2);
+  expect(GATHER_POINTS).toBeLessThanOrEqual(SLICE_POINTS / 8);
+  for (const order of [0, 1, 2]) {
+    const jobs = gpu.slices.filter(s => s.entry === 'gather' && s.job![2] === order);
+    expect(Math.max(...jobs.map(points))).toBeLessThanOrEqual(GATHER_POINTS);
+    expect(Math.max(...jobs.map(points)) + 64 * CELL_POINTS[Math.min(1, order)]!).toBeGreaterThan(GATHER_POINTS);
+  }
 });
 
 it('stops at once when the device is lost, though the queue never answers again', async () => {
@@ -98,4 +104,13 @@ it('reads each galaxy\'s gas from the layer it is told, not from the one of its 
   expect(await light.fill([{ ctx: g.structureCtx, place: VT_IDENTITY }], undefined, gas, budget, [], () => false, false, [2])).not.toBeNull();
   expect(sent).toHaveLength(1); expect([sent[0]![240], sent[0]![244]]).toEqual([1, 2]);
   const bake = gpu.slices.filter(s => s.entry !== 'gather'); expect(bake.length).toBeGreaterThan(0); expect(new Set(bake.map(s => s.job![3]))).toEqual(new Set([CLOUDS]));
+});
+
+it('forgets the fast slices after a severe overrun even when the new cap is small', () => {
+  const pace = new SlicePace(5, 5);
+  for (let i = 0; i < 4; i++) pace.took(pace.next(20), 1);
+  expect(pace.next(20)).toBe(5);
+  pace.took(5, 24);
+  pace.took(pace.next(20), 4.8 * pace.next(20));
+  expect(pace.next(20)).toBe(1);
 });

@@ -33,7 +33,7 @@ export interface WavePlane { east: V3; north: V3; at: [number, number]; wind: [n
 export class LivingWaves {
   /** Other textures than before: bind again. */
   changed = false;
-  private render: SeaRender | null = null; private key = ''; private failed = false; private gone = false; private on = false; private time = 0; private wind?: Uint16Array<ArrayBuffer>; private windOf = '';
+  render: SeaRender | null = null; private key = ''; private failed = false; private gone = false; private on = false; private time = 0; private wind?: Uint16Array<ArrayBuffer>; private windOf = '';
   /** Asked for and not there yet. */
   get building() { return !!this.key && !this.render && !this.failed && !this.gone || !!this.foam?.clock.making && !this.foam.clock.shown; }
   /** Height of the waves about the eye, m, as sailors tell it: the mean of the highest third, foot to crest. 0: none are drawn. */

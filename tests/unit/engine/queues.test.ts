@@ -153,6 +153,7 @@ describe('placing', () => {
     const k = kind({ ...template, place: { layers: [{ cellM: 200, reachM: 500 }, { cellM: 200, reachM: 900 }], *items(ctx: any, c: Cell) { const n = Math.floor(ctx.chance(0, 0) * 4); for (let i = 0; i < n; i++) { const dir = inCell(c, ctx.chance(i, 1), ctx.chance(i, 2)), h = ctx.fields.at('land.height', { body: 'a', dir, radiusM: R }); yield { n: i, place: { frame: c.frame, offset: dir.map(x => x * (R + h)) as any, turn: [0, 0, 0, 1] as const }, data: greyBall(.1 + ctx.chance(i, 3) + c.layer!) }; } } } } as any) as AnyKind;
     const end = { ...ground([.3, -.8, .5]), land: { seed: 4, gravity: 3.71, oldestGyr: 3.85 } }, near = (s: number) => ({ ...end, eyeM: end.eyeM.map((x, i) => x + (i === 0 ? s : 0)) as [number, number, number] });
     const a = placer([k]); expect(await a.go(end, 500)).toBe(true); expect(a.x.size).toBeGreaterThan(40); expect([...a.x.all()].some(e => e.cell.layer === 1)).toBe(true);
+    expect([...a.x.all()].every(e => e.groundSeed === end.seed)).toBe(true);
     const b = placer([k], true); await b.go(near(-900), 3); await b.go(near(-100), 500); await b.go(end, 500); expect(b.held()).toBe(a.held());
   });
   it('goes on when a kind fails', async () => { const k = kind({ ...template, place: { layers: [{ cellM: 200, reachM: 300 }], items: () => { throw new Error('no'); } } } as any) as AnyKind, a = placer([k]); expect(await a.go(ground([0, 0, 1]), 100)).toBe(true); expect(a.said()).toBeGreaterThan(0); expect(a.x.size).toBe(0); });

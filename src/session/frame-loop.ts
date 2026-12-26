@@ -15,9 +15,25 @@ export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement
   let raf = 0;
   let scale = devicePixelRatio;
   let nap: ReturnType<typeof setTimeout> | undefined, awake = 0;
+  let channel: MessageChannel | undefined, queued = false, present = 0;
+  const uncapped = () => session.uncapped && !session.scriptedRafActive && renderer.flat?.ready;
+  const show = () => {
+    present = 0;
+    if (renderer.ready) renderer.flat?.host.present();
+  };
+  const next = () => {
+    queued = false;
+    if (uncapped()) tick(performance.now());
+    else schedule();
+  };
   const schedule = () => {
     clearTimeout(nap);
-    if (renderer.ready && !raf) raf = requestAnimationFrame(tick);
+    if (!renderer.ready || raf || queued) return;
+    if (!uncapped()) { raf = requestAnimationFrame(tick); return; }
+    if (renderer.flat!.saturated) return;
+    if (!channel) { channel = new MessageChannel(); channel.port1.onmessage = next; }
+    queued = true;
+    channel.port2.postMessage(null);
   };
   /** Input may move the camera without marking anything first (a key held down). */
   const stir = () => { awake = performance.now(); if (!raf) schedule(); };
@@ -27,7 +43,12 @@ export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement
     clearTimeout(nap);
     if (!renderer.ready) return;
     // A quarter of a frame early is on time: the screen's own rhythm is never quite even.
-    if (most() && now - shownAt < 750 / most()) { schedule(); return; }
+    const free = !!uncapped(), flat = renderer.flat;
+    if (flat) {
+      flat.host.offscreen = free;
+      flat.onFree = free ? schedule : undefined;
+    }
+    if (!free && most() && now - shownAt < 750 / most()) { schedule(); return; }
     shownAt = now;
     if (scale !== devicePixelRatio) {
       scale = devicePixelRatio;
@@ -36,6 +57,7 @@ export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement
     const due = session.wantsFrame(now);
     try {
       draw(now);
+      if (free && !present) present = requestAnimationFrame(show);
     } catch (error) {
       gpu.frameFailed(error);
     }
@@ -43,7 +65,7 @@ export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement
     const at = performance.now();
     if (due || session.wantsFrame(now) || session.timelinePlaying) awake = at;
     if (gpu.faults.stopped) nap = setTimeout(schedule, RETRY_MS);
-    else if (at - awake < AWAKE_MS) schedule(); else nap = setTimeout(schedule, NAP_MS);
+    else if (free || at - awake < AWAKE_MS) schedule(); else nap = setTimeout(schedule, NAP_MS);
   };
   session.onWake = () => { if (!raf) schedule(); };
   for (const e of ['keydown', 'keyup', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'focus', 'resize']) window.addEventListener(e, stir, { passive: true, capture: true });

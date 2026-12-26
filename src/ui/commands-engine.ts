@@ -1,3 +1,8 @@
+import { viewByName, views } from '../engine/debug-views';
+import { selectedView, selectView } from '../engine/view-choice';
+import { nearest } from './verbs.mjs';
+import { FarStars } from '../search/far';
+import { openCatalogue } from '../universe/catalogue';
 import { isNumber, readNumber } from '../names/number';
 import { readHash } from '../names/place';
 import { moment, seconds, steps } from '../universe/clock';
@@ -21,11 +26,10 @@ export function gotoTarget(e: Engine, raw: string): { ok: boolean; text: string 
   if (isNumber(text)) {
     const parsed = readNumber(text);
     if ('wrong' in parsed) return { ok: false, text: `Not found: ${parsed.wrong}` };
-    if (!parsed.star) {
-      if (!e.goWhere({ galaxy: parsed.galaxy })) return { ok: false, text: 'Not found: universe catalogue unavailable' };
-      return { ok: true, text: `Going to ${text}` };
-    }
-    if (!e.goWhere({ galaxy: parsed.galaxy })) return { ok: false, text: 'Not found: universe catalogue unavailable' };
+    const star = parsed.star && new FarStars(openCatalogue({seed:e.universe}),e.universe,e.common).star(parsed.galaxy,parsed.star);
+    if (parsed.star && !star) return { ok:false, text:'Not found: no such star at this address' };
+    if (!e.goWhere({ galaxy: parsed.galaxy, ...star && {star,body:parsed.body} }))
+      return { ok: false, text: 'Not found: universe catalogue unavailable. Try --on soft' };
     return { ok: true, text: `Going to ${text}` };
   }
   if (/^system:\d{1,15}$/i.test(text)) {
@@ -90,6 +94,12 @@ export function setClock(e: Engine, raw: string): string {
     return `Clock ${say.value(seconds(e.session.clock.now))} s`;
   }
   const low = raw.toLowerCase();
+  const step = /^(set|step) ([+-]?[\d.]+(?:e[+-]?\d+)?)$/.exec(low);
+  if (step && Number.isFinite(+step[2]!)) {
+    e.setMoment(moment((step[1] === 'step' ? e.session.clock.now : 0n) + steps(+step[2]!)));
+    e.changed();
+    return `Time ${seconds(e.session.clock.now)} s`;
+  }
   if (low === 'play' || low === 'run' || low === 'on') {
     if (cur.kind === 'merger') e.session.timelinePlaying = true;
     else e.playing = true;
@@ -136,22 +146,12 @@ export function setClock(e: Engine, raw: string): string {
 }
 export function setView(e: Engine, raw: string): { ok: boolean; text: string } {
   const low = raw.toLowerCase();
-  const SHADERS: Record<string, [number, string]> = {
-    photometric: [0, 'Photometric'], normal: [0, 'Photometric'], default: [0, 'Photometric'], '0': [0, 'Photometric'],
-    dust: [1, 'Dust depth'], 'dust depth': [1, 'Dust depth'], '1': [1, 'Dust depth'],
-    transmission: [2, 'Transmission'], '2': [2, 'Transmission'],
-    lod: [3, 'Level of detail'], 'level of detail': [3, 'Level of detail'], '3': [3, 'Level of detail'],
-    scattering: [6, 'Scattering'], '6': [6, 'Scattering'],
-  };
-  if (!low) {
-    const modeName = Object.values(SHADERS).find(([v]) => v === (e.session.obs.shaderDebugMode ?? 0))?.[1] ?? 'Photometric';
-    return { ok: true, text: `View: ${modeName}, camera ${e.mode}. Choices: photometric, dust, transmission, lod, scattering, orbit, fly, walk, map, octree, axes, reset, sun, arm, closeup` };
-  }
-  if (low in SHADERS) {
-    const [val, label] = SHADERS[low]!;
-    e.session.debug.shaderDebugMode = e.session.obs.shaderDebugMode = val as typeof e.session.debug.shaderDebugMode;
+  const choices = views.map(v => v.id).join(', ') + ', orbit, fly, walk, map, octree, axes, reset, sun, arm, closeup';
+  if (!low) return { ok: true, text: `View: ${viewByName(selectedView(e.session))?.label}, camera ${e.mode}. Choices: ${choices}` };
+  if (viewByName(low)) {
+    const { label, scale } = selectView(e.session, low);
     e.changed();
-    return { ok: true, text: `View: ${label}` };
+    return { ok: true, text: `View: ${label} · ${scale}` };
   }
   if (low === 'orbit' || low === 'fly') { e.setMode(low); return { ok: true, text: `Camera: ${low}` }; }
   if (low === 'walk') { if (!e.system) return { ok: false, text: 'No ground here to walk on' }; e.walk(); return { ok: true, text: 'Camera: walk' }; }
@@ -159,12 +159,12 @@ export function setView(e: Engine, raw: string): { ok: boolean; text: string } {
   if (low === 'octree') { e.session.debug.showOctree = !e.session.debug.showOctree; e.changed(); return { ok: true, text: `Octree ${e.session.debug.showOctree ? 'on' : 'off'}` }; }
   if (low === 'axes') { e.session.debug.showAxesAndDustBox = !e.session.debug.showAxesAndDustBox; e.changed(); return { ok: true, text: `Galactic axes ${e.session.debug.showAxesAndDustBox ? 'on' : 'off'}` }; }
   const VP: Record<string, string> = { reset: 'resetCam', outside: 'resetCam', sun: 'observer', observer: 'observer', arm: 'flyArm', flyarm: 'flyArm', closeup: 'zoomArm', zoomarm: 'zoomArm' };
-  if (low in VP) {
+  if (Object.hasOwn(VP, low)) {
     const c = e.control(VP[low]!);
     if (!c?.action || c.visibleWhen && !c.visibleWhen()) return { ok: false, text: `View unavailable here: ${raw}` };
     c.action();
     e.changed();
     return { ok: true, text: `View: ${c.label}` };
   }
-  return { ok: false, text: `Unknown view: ${raw}. Try: photometric, dust, transmission, lod, scattering, orbit, fly, walk, map, octree, axes, reset, sun, arm, closeup` };
+  return { ok: false, text: `Unknown view: ${raw}. Try ${nearest(low,choices.split(', '))} or views` };
 }

@@ -1,10 +1,11 @@
 // Which kinds of prim send a tile of the march to ks_prim. On the processor: the scene, its tree and its prims are the engine's own, on a made-up
 // device; a ray meets a prim by the rule of ks_node_asks. Nothing is drawn. `node tools/measure/prim-share.mjs --seeds 3`
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, type CameraState } from '../../src/core/camera';
+import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
-import { VT_PRIM_FLOATS, VT_HII_ROWS, VT_SHELL_ROWS, VtPrimKind, VtPrimRows } from '../../src/engine/volume/layout';
+import { VT_PRIM_FLOATS, VT_HII_ROWS, VtPrimKind, VtPrimRows } from '../../src/engine/volume/layout';
 import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
 import { choosePn, PN_REACH, PN_SINGLES, pnPrims } from '../../src/kinds/nebula/pn-gpu';
 import { VtTwin, type V3, type VtTwinTree } from '../../src/engine/volume/sample-twin';
@@ -17,9 +18,10 @@ import { HII_ROW, PN_ROW } from '../../src/engine/volume/table-rows';
 import { madeUpGpu } from '../../tests/unit/made-up-gpu';
 
 const NAME = Object.fromEntries(Object.entries(VtPrimKind).map(([k, v]) => [v, k])), YOUNG_PC = 1, RM_MIN_PX = 3;
+export interface PrimRow { row: number; spans: number; candidates: number; mostCandidates: number; regionTests: number; listed: Record<string, number>; met: number; most: number; shaped: number; by: Record<string, number> }
 export interface View { name: string; camera: Partial<CameraState> }
-export async function primShare(preset: string, seed: number | null, views: View[], width: number, height: number, every: number, rows?: [number, number]) {
-  const base = findScenario(preset)!.params, params = seed === null ? base : { ...base, seed }, data = generateProceduralSplats(params), { device } = madeUpGpu();
+export async function primShare(preset: string | ProceduralGalaxyParams, seed: number | null, views: View[], width: number, height: number, every: number, rows?: [number, number] | { only: number[] }, record?: (row: PrimRow) => void) {
+  const base = typeof preset === 'string' ? findScenario(preset)!.params : preset, params = seed === null ? base : { ...base, seed }, data = generateProceduralSplats(params), { device } = madeUpGpu();
   const store = new VtStore(device, VT_BUDGET), vol = new Float32Array(256); vol[3] = params.dust; vol[26] = vol[27] = 1;
   const light = { fill: async () => ({ glow: [] }) } as unknown as Starlight;
   const built = await buildScene(device, store, light, { key: 'count', catalogue: data, galaxies: data.galaxies ?? [{ ctx: data.structureCtx, place: VT_IDENTITY }], kpcPerUnit: galaxyScale(params), vol, ism: params } as never, () => false, () => true, () => {});
@@ -27,6 +29,12 @@ export async function primShare(preset: string, seed: number | null, views: View
   const out = [];
   for (const view of views) {
     const cam: CameraState = { ...defaultCamera(width, height), ...view.camera, width, height }, eye = cameraEye(cam) as V3, R = cameraRotationMatrix(cam), focal = cameraFocalPx(cam), pix = 2 / focal;
+    // source: renderer.ts nearClip and march/ray.wgsl pixel_ray, centred sample without jitter or flows
+    const nearClip = Math.max(cam.nearClip ?? 0.012, 1.5e-4);
+    const direction = (x: number, y: number) => {
+      const sx = (x - width / 2) / focal, sy = (y - height / 2) / focal;
+      return [0, 1, 2].map(k => R[k]! * sx + R[3 + k]! * sy - R[6 + k]!) as V3;
+    };
     const sc = store.show(built)!, m = sc.tree.systems;
     const locals = sc.content.map((_, i) => [0, 1, 2].map(j => m[i]![j]! * eye[0] + m[i]![j + 4]! * eye[1] + m[i]![j + 8]! * eye[2] + m[i]![j + 12]!) as V3);
     for (let f = 1; f < 40; f++) { const before = sc.tree.count; sc.content.forEach((c, i) => sc.res.select(i, c, [{ eye: locals[i]!, pix }], { frame: f })); if (sc.tree.count === before) break; }
@@ -79,18 +87,25 @@ export async function primShare(preset: string, seed: number | null, views: View
     if (rows) {
       // Ray by ray in some rows of the march: what each meets, and the things that have a shape of their own.
       const W = Math.ceil(width / 2), things = new Map<string, { kind: string; rays: number; rows: [number, number]; cols: [number, number]; far: number; px: number; pc: number }>();
-      for (let gy = rows[0]; gy <= rows[1]; gy++) {
-        let sum = 0, most = 0, shaped = 0, spans = 0; const by: Record<string, number> = {};
+      const selected = 'only' in rows ? rows.only : Array.from({ length: rows[1] - rows[0] + 1 }, (_, i) => rows[0] + i);
+      for (const gy of selected) {
+        let sum = 0, most = 0, shaped = 0, spans = 0, candidates = 0, mostCandidates = 0, regionTests = 0;
+        const by: Record<string, number> = {}, listed: Record<string, number> = {};
         for (let gx = 0; gx < W; gx++) {
-          const sx = (2 * gx + 1 - width / 2) / focal, sy = -(2 * gy + 1 - height / 2) / focal, d = [0, 1, 2].map(k => R[k]! * sx + R[3 + k]! * sy - R[6 + k]!) as V3, len = Math.hypot(...d), seen = new Set<string>();
-          const c = twin.vtBegin({ o: eye, d, t0: Math.max(cam.nearClip ?? 0, 1e-6), t1: 1e20, fp0: 0, fpRate: len * pix, jitter: .5 }); let mine = 0;
+          const d = direction(2 * gx + 1, 2 * gy + 1), len = Math.hypot(...d), seen = new Set<string>();
+          const c = twin.vtBegin({ o: eye, d, t0: nearClip, t1: 1e20, fp0: 0, fpRate: len * pix, jitter: .5 }); let mine = 0, tested = 0;
           for (let n = 0; n < 4096; n++) {
             const s = twin.vtNext(c, false); if (!s.n) break; spans++;
             for (let k = 0; k < s.n; k++) {
               const sys = s.sys[k]!, M = m[sys]!, ol = locals[sys]!, dl = [0, 1, 2].map(j => M[j]! * d[0] + M[j + 4]! * d[1] + M[j + 8]! * d[2]) as V3, lw = twin.localPerWorld(sys), [first, count] = twin.primRange(s.node[k]!);
+              tested += count;
+              const flags = count ? kinds[first * VT_PRIM_FLOATS + F.kind]! : 0;
+              regionTests += (flags >>> 20) - (flags >>> 8 & 4095);
               for (let i = first; i < first + count; i++) {
+                const kind = NAME[kinds[i * VT_PRIM_FLOATS + F.kind]! & 255] ?? '?';
+                listed[kind] = (listed[kind] ?? 0) + 1;
                 if (!(meets(i, ol, dl, s.t0, s.t1, 0, len * pix, lw) > 0)) continue;
-                const b = i * VT_PRIM_FLOATS, name = NAME[kinds[b + F.kind]! & 255] ?? '?', row0 = P[b + F.params]!, unit = P[b + F.params + 1]!, id = `${name} ${row0}`; mine++; by[name] = (by[name] ?? 0) + 1;
+                const b = i * VT_PRIM_FLOATS, name = kind, row0 = P[b + F.params]!, unit = P[b + F.params + 1]!, id = `${name} ${row0}`; mine++; by[name] = (by[name] ?? 0) + 1;
                 if (name === 'CAVITY' || name === 'CLOUD' || seen.has(id)) continue; seen.add(id);
                 const far = Math.hypot(ol[0] - P[b]!, ol[1] - P[b + 1]!, ol[2] - P[b + 2]!), r = name === 'HII' ? T[4 * (HII_ROW + VT_HII_ROWS * row0)]! : name === 'SHELL' ? T[4 * row0]! : P[b + F.params + 2]! * unit / 7, px = r / unit / (far * pix);
                 if (px > 3) shaped++;
@@ -99,10 +114,13 @@ export async function primShare(preset: string, seed: number | null, views: View
               }
             }
           }
+          candidates += tested; mostCandidates = Math.max(mostCandidates, tested);
           sum += mine; most = Math.max(most, mine);
         }
-        console.log(JSON.stringify({ row: gy, spans: +(spans / W).toFixed(1), met: +(sum / W).toFixed(1), most, shaped: +(shaped / W).toFixed(2), ...Object.fromEntries(Object.entries(by).map(([k, v]) => [k, +(v / W).toFixed(2)])) }));
+        record?.({ row: gy, spans, candidates, mostCandidates, regionTests, listed, met: sum, most, shaped, by });
+        if (!record) console.log(JSON.stringify({ row: gy, regionTests, listed, candidates: +(candidates / W).toFixed(1), mostCandidates, spans: +(spans / W).toFixed(1), met: +(sum / W).toFixed(1), most, shaped: +(shaped / W).toFixed(2), ...Object.fromEntries(Object.entries(by).map(([k, v]) => [k, +(v / W).toFixed(2)])) }));
       }
+      if (record) continue;
       console.log('things over 3 pixels in radius, far and size in parsecs:');
       for (const t of [...things.values()].filter(t => t.px > 3).sort((x, y) => y.rays - x.rays).slice(0, 50)) console.log(JSON.stringify(t));
       continue;
@@ -128,13 +146,13 @@ export async function primShare(preset: string, seed: number | null, views: View
       return radius <= RM_MIN_PX * pixelRate * at ? `${name} small` : name;
     };
     const gx = Math.ceil(width / 2 / 16), gy = Math.ceil(height / 2 / 2), tiles = { all: 0, before: 0, after: 0 }, by: Record<string, { any: number; only: number; faint: number; perRay: number }> = {}, faintOnly = { tiles: 0 };
-    let rays = 0; const right = [R[0]!, R[1]!, R[2]!], up = [R[3]!, R[4]!, R[5]!], back = [R[6]!, R[7]!, R[8]!];
+    let rays = 0;
     for (let tile = 5; tile < gx * gy; tile += every) {
       const met = new Map<string, number>();
       for (let li = 0; li < 32; li++) {
         const x = 2 * ((tile % gx) * 16 + li % 16) + 1, y = 2 * (Math.floor(tile / gx) * 2 + (li >> 4)) + 1; if (x > width || y > height) continue;
-        const sx = (x - width / 2) / focal, sy = -(y - height / 2) / focal, d = [0, 1, 2].map(k => right[k]! * sx + up[k]! * sy - back[k]!) as V3, len = Math.hypot(...d);
-        const c = twin.vtBegin({ o: eye, d, t0: Math.max(cam.nearClip ?? 0, 1e-6), t1: 1e20, fp0: 0, fpRate: len * pix, jitter: .5 }); rays++;
+        const d = direction(x, y), len = Math.hypot(...d);
+        const c = twin.vtBegin({ o: eye, d, t0: nearClip, t1: 1e20, fp0: 0, fpRate: len * pix, jitter: .5 }); rays++;
         for (let n = 0; n < 4096; n++) {
           const s = twin.vtNext(c, false); if (!s.n) break;
           for (let k = 0; k < s.n; k++) {

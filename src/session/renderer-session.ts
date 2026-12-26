@@ -1,3 +1,4 @@
+import { bareParts } from './bare/parts';
 import { heard } from '../core/spawn';
 import { seedOf } from '../names/universe';
 import { CHANGES_DISC, keepPlaces } from '../makers/galaxy/physics/gas/place-disc';
@@ -165,7 +166,7 @@ export class RendererSession {
 
   activeScenario: GalaxyScenarioSpec = findScenario(INITIAL_SCENARIO);
   /** Earth-foreground sky layers and observer distance the loaded scenario set for itself; a saved link sets none. */
-  private scenarioSky: Partial<Pick<ObsState, 'enableForegroundStars' | 'cirrusStrength' | 'distanceMpc' | 'redshiftZ' | 'deepFieldDensity'>> = {};
+  private scenarioSky: Partial<Pick<ObsState, 'enableForegroundStars' | 'cirrusStrength' | 'distanceMpc' | 'redshiftZ'>> = {};
   /** The tier a scenario change keeps; params.qualityTier can be patched apart from it. */
   qualityTier: QualityTierId;
   /** Red, green and blue channel band ids that the 'custom_bands' filter set uses. */
@@ -221,16 +222,19 @@ export class RendererSession {
     canvas: HTMLCanvasElement,
     initial: (renderer: PhotometricGalaxyRenderer) => SessionState,
     scenarioId?: string,
+    picture?: { bare: boolean; uncapped?: boolean; font: import('../engine/flat-scene').BitmapFont },
   ): Promise<RendererSession> {
-    const renderer = new PhotometricGalaxyRenderer(canvas);
+    const renderer = new PhotometricGalaxyRenderer(canvas, picture?.bare, bareParts(picture?.font ?? {}));
     const state = initial(renderer);
     renderer.first = state.params;
     const backend = await renderer.init();
     renderer.first = undefined;
-    return new RendererSession(renderer, backend, state, scenarioId);
+    const session = new RendererSession(renderer, backend, state, scenarioId);
+    session.uncapped = !!picture?.uncapped;
+    return session;
   }
 
-  /** The scene's place among the galaxies of the catalogue (session/universe.ts), while `obs.universeSky` is on. */
+  /** The scene's place among the galaxies of the catalogue (session/universe.ts), once it is open. */
   universe: import('./universe').Universe | null = null;
   private universeAsked = false;
   /** Where the next universe that is opened begins (session/universe.ts); told when it is open, or why not. */
@@ -266,14 +270,12 @@ export class RendererSession {
       over = true; this.coming = null;
       // After a wish that failed, whatever the settings name by the next frame is opened; what they name by themselves is asked for once.
       if (begin) { this.universeAsked = false; begin.done(e instanceof Error ? e.message : String(e)); this.markDirty(); }
-      else { this.refused = wish; console.error('The catalogue cannot be opened; the painted sky stays.', e); }
+      else { this.refused = wish; console.error('The catalogue cannot be opened; there are no far galaxies.', e); }
     });
   }
-  /** Follows the switch. The code and its workers load with the first use. */
   private followUniverse(dt: number, fly: FlyInputState): void {
-    const on = !!this.obs.universeSky && typeof Worker !== 'undefined';
-    if (!on) {
-      // Switched off before the opening began: whoever waits for it is told.
+    // Once open it stays, whether its galaxies are shown or not.
+    if (typeof Worker === 'undefined') {
       this.beginning?.done(CALLED_OFF); this.beginning = null;
       if (this.universeAsked) { this.leaveUniverse(CALLED_OFF); delete this.obs.universeAt; }
       return;
@@ -316,8 +318,8 @@ export class RendererSession {
 
   private useScenario(scenario: GalaxyScenarioSpec): void {
     this.activeScenario = scenario;
-    const {enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ, deepFieldDensity} = scenario.obsPatch ?? {};
-    this.scenarioSky = Object.fromEntries(Object.entries({enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ, deepFieldDensity})
+    const {enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ} = scenario.obsPatch ?? {};
+    this.scenarioSky = Object.fromEntries(Object.entries({enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ})
       .filter(([, value]) => value !== undefined));
   }
 
@@ -331,7 +333,7 @@ export class RendererSession {
     // Coalesce all changes in this input event, without waiting an
     // extra display interval to start generation. frame() owns commits.
     const epoch = this.paramsEpoch;
-    if (!this.lastTelemetry || !this.renderer.prepareEdit) return;
+    if (this.renderer.bare || !this.lastTelemetry || !this.renderer.prepareEdit) return;
     queueMicrotask(() => {
       if (this.renderer.ready && this.dirty && epoch === this.paramsEpoch && !this.interactiveScrub && !this.timelinePlaying)
         this.renderer.prepareEdit(this.params, epoch, false, () => {
@@ -516,7 +518,7 @@ export class RendererSession {
     this.markDirty();
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const lens = patch.focalLengthM !== undefined || patch.apertureDiameterM !== undefined;
-    if (this.lastTelemetry && (film || lens) && !this.instrumentEditPending && this.renderer.ready) {
+    if (!this.renderer.bare && this.lastTelemetry && (film || lens) && !this.instrumentEditPending && this.renderer.ready) {
       // Coalesce lens and film edits in this turn. Submit as soon as a
       // submission slot is available. The ordinary frame loop may get there first.
       this.instrumentEditPending = true;
@@ -678,7 +680,7 @@ export class RendererSession {
    * the fly camera under `fly` input, unless it has been `flown` already, step by step. Returns whether the timeline moved.
    */
   advance(dtSec: number, fly: FlyInputState, flown = false): boolean {
-    const params = this.params;
+    const params = this.params, flat = this.renderer.flat, start = flat ? performance.now() : 0;
     let timelineMoved = false;
     if (this.timelinePlaying) {
       const from = this.clock.now;
@@ -697,6 +699,7 @@ export class RendererSession {
 
     if (!flown) this.fly(dtSec, fly);
     this.followUniverse(dtSec, fly);
+    if (flat) flat.numbers.advanceMs = performance.now() - start;
     return timelineMoved;
   }
   /** One step of flying. `fast`: how many times the speed that is set. */
@@ -755,8 +758,19 @@ export class RendererSession {
   /** The next frame brings something this one had not. */
   private get moreToCome(): boolean { return this.refining && !this.lastTelemetry?.waiting; }
 
+  uncapped = false;
+  setBare(on: boolean) {
+    this.renderer.setBare(on);
+    this.lastTelemetry = null;
+    this.refining = this.following = false;
+    this.lightKey?.clear();
+    this.lastOpticalView.clear();
+    this.markDirty();
+  }
+
   /** frame(now) would draw: something changed, content is still refining, or exposure is adapting. */
   wantsFrame(now: number): boolean {
+    if (this.renderer.bare) return this.dirty || this.again || !!this.renderer.flat?.onFree;
     // It waits for shaders: they call when they are made.
     if (this.lastTelemetry?.held && !this.dirty) return false;
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
@@ -787,6 +801,7 @@ export class RendererSession {
   }
 
   frame(now: number, snapshot = false): FrameTelemetry | null {
+    const start = this.renderer.flat ? performance.now() : 0;
     if (this.starSystem?.system && (this.dirty || snapshot)) this.starSystem.update();
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
@@ -799,6 +814,17 @@ export class RendererSession {
     if (this.renderer.isGpuQueueSaturated(this.dirty)) return null;
     if (this.renderer.mayDraw && !this.renderer.mayDraw(this.params, this.camera, this.obs)) return null;
     this.syncInstrument();
+    if (this.renderer.flat) {
+      const force = this.again || snapshot || !!this.renderer.flat.onFree;
+      this.asked = this.again = false;
+      const frames = this.flightFrames();
+      this.renderer.flat.numbers.prepareMs = performance.now() - start;
+      const tel = this.renderer.flat.render(this.params, this.paramsEpoch, this.camera, frames, this.debug, force);
+      this.dirty = this.asked;
+      if (!tel.held) this.boot.firstFrameMs ??= performance.now();
+      if (!tel.held && !tel.unfinished && !this.dirty) this.boot.settledMs ??= performance.now();
+      return this.lastTelemetry = tel;
+    }
     const wantOverlay = anyVectorOverlayActive(this.debug);
     // From here on this frame uses the state: whoever asks later asks for the next one.
     const refineOnly = !snapshot && !this.dirty && this.moreToCome && !this.continuousRender && !this.again;

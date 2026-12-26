@@ -4,16 +4,14 @@ import { BALL_FLOATS, BallRows, viewAxes } from '../../engine/body/frame';
 import { direction, faceOf, finestLevel, texelM } from '../../core/cube';
 import type { PageTable } from '../../kinds/planet/land/table';
 import { drawnOf } from '../../engine/body/scene';
-import { LENS_PLACES, bentScene } from '../../engine/light/lens/places';
 import { dot, len, mul, sub, type V3 } from '../../engine/solid/vec';
 import { channelBands } from '../../makers/galaxy/spectra';
 import { keyOf } from '../../universe/catalogue';
 import { facing } from '../../ui/travel';
 import { BANDS, BANDS_UM, Missing, type ProofEngine } from './proof';
 import { counters, hostReadings, passNames } from './proof-counters';
-import { footsteps } from './proof-feet';
 import { fieldProbe } from './proof-field';
-import { bends, blackBody, clockReading, starlight } from './proof-laws';
+import { blackBody, clockReading, starlight } from './proof-laws';
 import type { Visit } from './proof-session';
 import type { LoadedPlace } from '../bench/load-place';
 
@@ -60,7 +58,7 @@ export function groundSample(visit: Visit) {
   return { aboveM, texelPx, targetPx: land.made.texelPx, heightM: page.high, slackM: page.slack, known: page.known };
 }
 
-export function readings(visit: Visit, place: LoadedPlace): ProofEngine {
+export function readings(visit: Visit, place: LoadedPlace): Omit<ProofEngine, 'feet' | 'lens'> {
   const s = visit.session, r = s.renderer;
   const frame = () => {
     const f = r.inspection.frame;
@@ -87,9 +85,9 @@ export function readings(visit: Visit, place: LoadedPlace): ProofEngine {
         limit: land.table.limit, late: land.made.late, texelPx: ground.texelPx, targetPx: ground.targetPx };
       await visit.open('disc', 'detail');
       await visit.draw();
-      const tree = r.getDebugOctree('dust'), c = counters(s);
-      return { ...patches, bricks: c.bricks, overflow: c.overflow + tree.nodes.filter(n => n.missing).length,
-        brickLevel: tree.nodes.reduce((m, n) => Math.max(m, n.level - tree.rootLevel), 0),
+      const { nodes = [], rootLevel = 0 } = r.getDebugOctree('dust') ?? {}, c = counters(s);
+      return { ...patches, bricks: c.bricks, overflow: c.overflow + nodes.filter(n => n.missing).length,
+        brickLevel: nodes.reduce((m, n) => Math.max(m, n.level - rootLevel), 0),
         stars: c.stars, starLevels: c.starLevels };
     },
     async field() {
@@ -127,18 +125,6 @@ export function readings(visit: Visit, place: LoadedPlace): ProofEngine {
       return { ...starlight(frame(), channelBands(s.obs)[1]!),
         missing: 'The shared light calculation is available. Separate readings from all three hosts are missing.' };
     },
-    async lens() {
-      const system = r.bodies;
-      if (!system) throw new Missing('No system for lens scenes');
-      for (const id of ['hole-before-galaxy', 'galaxy-cluster-lens']) {
-        const lens = LENS_PLACES.find(l => l.id === id)!;
-        visit.note(lens.name);
-        visit.body(bentScene(system, lens.bent, s.clock.now));
-        await visit.draw();
-        if (r.bodies?.bent?.kind !== lens.bent.kind || !frame().order.length) throw Error('0 lens bodies for ' + lens.name);
-      }
-      return bends();
-    },
     async hosts() {
       visit.pose(place.at(.1));
       const surface = await visit.trace();
@@ -150,7 +136,6 @@ export function readings(visit: Visit, place: LoadedPlace): ProofEngine {
       const sky = await visit.trace();
       return hostReadings(surface, sky, items, r.inspection.pool?.dust ?? 0, points);
     },
-    async feet() { return footsteps(visit); },
     async cost() {
       visit.pose(place.at(.1));
       const moving = await visit.trace(false, true), timesMs: Record<string, number> = {};

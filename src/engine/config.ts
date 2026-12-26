@@ -1128,8 +1128,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "sourceOffsetX": 0.04,
       "sourceOffsetY": -0.02,
       "sourceScale": 0.16,
-      "sourceRedshiftZ": 2.25,
-      "deepFieldDensity": 0.95
+      "sourceRedshiftZ": 2.25
     },
     "base": "elliptical"
   },
@@ -1404,8 +1403,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "zoom": 1
     },
     "obsPatch": {
-      "ccdBleed": 0.72,
-      "deepFieldDensity": 0.45
+      "ccdBleed": 0.72
     },
     "base": "galaxy"
   },
@@ -1427,8 +1425,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "zoom": 1
     },
     "obsPatch": {
-      "ccdBleed": 0,
-      "deepFieldDensity": 0.55
+      "ccdBleed": 0
     },
     "base": "galaxy"
   },
@@ -1449,8 +1446,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "zoom": 1
     },
     "obsPatch": {
-      "artefactMode": "trail",
-      "deepFieldDensity": 0.55
+      "artefactMode": "trail"
     },
     "base": "galaxy"
   },
@@ -1471,8 +1467,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "zoom": 1
     },
     "obsPatch": {
-      "artefactMode": "ghost",
-      "deepFieldDensity": 0.45
+      "artefactMode": "ghost"
     },
     "base": "galaxy"
   },
@@ -1493,8 +1488,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "zoom": 1
     },
     "obsPatch": {
-      "artefactMode": "cosmic",
-      "deepFieldDensity": 0.5
+      "artefactMode": "cosmic"
     },
     "base": "galaxy"
   },
@@ -1516,9 +1510,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "paDeg": 0,
       "zoom": 0.86
     },
-    "obsPatch": {
-      "deepFieldDensity": 1.55
-    },
+    "obsPatch": {},
     "base": "elliptical"
   },
   {
@@ -1543,9 +1535,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "paDeg": 18,
       "zoom": 0.98
     },
-    "obsPatch": {
-      "deepFieldDensity": 0.35
-    },
+    "obsPatch": {},
     "base": "elliptical"
   },
   {
@@ -1568,9 +1558,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "paDeg": 0,
       "zoom": 0.86
     },
-    "obsPatch": {
-      "deepFieldDensity": 0.3
-    },
+    "obsPatch": {},
     "base": "elliptical"
   },
   {
@@ -5416,7 +5404,6 @@ export const OBS = {
   "displayGainMult": 1,
   "shaderDebugMode": 0,
   "enableDeepField": true,
-  "deepFieldDensity": 0.35,
   "enableLensing": false,
   "einsteinRadius": 1.5,
   "lensAxisRatioQ": 0.82,

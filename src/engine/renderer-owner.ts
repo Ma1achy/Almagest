@@ -1,3 +1,6 @@
+import { BareRenderer } from './bare';
+import { FlatHost } from './flat';
+import type { BareParts } from './bare-choice';
 import { heard } from '../core/spawn';
 import { GpuContext, Refused, viewport } from './gpu/context';
 import { LastPicture } from './gpu/last-picture';
@@ -38,20 +41,36 @@ export class RendererOwner {
   // Frozen detector noise belongs to the observation, across device generations.
   private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number} = {detectorFrame: 0};
   private resources?: RenderResources;
-  private readonly hierarchy: ReturnType<typeof RenderResources.createHierarchy>;
+  private tree?: ReturnType<typeof RenderResources.createHierarchy>;
+  private get hierarchy() { return this.tree ??= this.Resources.createHierarchy(); }
+  flat?: BareRenderer;
+  get bare() { return this.showBare; }
+  setBare(on: boolean) {
+    if (this.showBare === on || !this.device || !this.ready || !this.parts) return;
+    this.showBare = on;
+    this.gpu.changePicture();
+  }
   readonly gpu: GpuContext;
   /** Stands in while nothing new can be shown. */
   readonly picture: LastPicture;
   private fallback = false;
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly Resources: typeof RenderResources) {
-    this.hierarchy = Resources.createHierarchy();
-    this.gpu = new GpuContext(lease => {
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly Resources: typeof RenderResources,
+    private showBare = false, private readonly parts?: BareParts) {
+    this.gpu = new GpuContext(async lease => {
+      if (this.showBare) {
+        const host = await FlatHost.create(lease.device, canvas);
+        if (!lease.active) { host.destroy(); return; }
+        this.flat = new BareRenderer(host, this.gpu, this.parts!);
+        return;
+      }
       this.resources = new this.Resources(canvas, this.hierarchy, this.gpu, this.catalogue, lease, this.picture);
       this.resources.profiling = this.profiling;
       // Its stars and gas take longest of all: begun while the shaders are made.
       if (this.first && this.bounded(this.first) === this.first) this.resources.prepareEdit(this.first, 1, false);
       return this.resources.build(lease);
     }, () => {
+      this.flat?.destroy();
+      this.flat = undefined;
       this.resources?.dispose();
       this.resources = undefined;
       this.picture.forget();
@@ -60,7 +79,7 @@ export class RendererOwner {
     this.gpu.buildId = [typeof __ALMAGEST_VERSION__ === 'string' ? __ALMAGEST_VERSION__ : '', source?.mode === 'build' ? source.commit : 'dev'].join(' ');
     this.gpu.picture = this.picture = new LastPicture(canvas);
     // The page before this one left it, if it reloaded to get its device back.
-    this.picture.restore();
+    if (!this.showBare) this.picture.restore();
     this.gpu.onPressure = () => this.resources?.shed() ?? null;
     this.gpu.onForget = () => this.resources?.forget();
     this.gpu.onGood = () => this.picture.drawn(this.shownView !== this.standsFor, this.whole);
@@ -74,6 +93,7 @@ export class RendererOwner {
 
   async init(): Promise<'webgpu' | 'canvas2d-fallback'> {
     if (!navigator.gpu) {
+      if (this.showBare) throw new Error('Bare needs WebGPU');
       this.fallback = true;
       this.resources = new this.Resources(this.canvas, this.hierarchy, this.gpu, this.catalogue);
       return 'canvas2d-fallback';
@@ -119,12 +139,12 @@ export class RendererOwner {
   /** The catalogue as the sky behind the scene, or null: the painted deep field. It outlives the device. */
   get universe() { return this.gpu.universe; }
   set universe(sky: SkySource | null) { this.gpu.universe = sky; }
-  sceneState(params: ProceduralGalaxyParams) { return this.resources?.sceneState(params) ?? 'none'; }
+  sceneState(params: ProceduralGalaxyParams) { return this.flat?.ready ? 'shown' : this.resources?.sceneState(params) ?? 'none'; }
   get canPrepare() { return !!this.resources?.canPrepare; }
   /** A star system will be wanted soon: its shaders are made meanwhile. */
   prepareBodies() { if (this.resources) heard(this.resources.prepareBodies(), 'The worlds of a star system could not be made ready'); }
   /** The points of the star field held now, a block of splats at a time: for picking a star. */
-  heldStars() { return this.resources?.heldStars() ?? []; }
+  heldStars() { return this.flat?.heldStars() ?? this.resources?.heldStars() ?? []; }
   /** Layers of the store of ground pages, 1 to 4, 66 MB each: with fewer the ground is coarser where more is seen than fits. */
   get landLayers(): number | undefined { return this.gpu.landLayers; }
   set landLayers(layers: number | undefined) { this.gpu.landLayers = layers; }
@@ -145,19 +165,18 @@ export class RendererOwner {
   get waveM(): number { return this.resources?.waveM ?? 0; }
   /** What stands about somebody on foot, as something that stops a body; null without a graphics device. */
   get solids() { return this.resources?.solids ?? null; }
-  getDebugOctreeBoxes() { return this.resources?.getDebugOctreeBoxes() ?? []; }
-  getDebugOctree(channel: 'dust' | 'gas' | 'ionised') { return this.resources?.getDebugOctree(channel) ?? { nodes: [], rootLevel: 0 }; }
+  getDebugOctree(...args: Args<'getDebugOctree'>) { return this.flat ? this.flat.answer?.tree : this.resources?.getDebugOctree(...args); }
   probeOctree(eye: [number, number, number], dir: [number, number, number], pix: number) { return this.resources?.probeOctree(eye, dir, pix) ?? null; }
-  get structure() { return this.resources?.structure ?? null; }
-  getStructureAnchors() { return this.resources?.getStructureAnchors() ?? []; }
+  get structure() { return this.flat?.structure ?? this.resources?.structure ?? null; }
+  getStructureAnchors() { return this.flat?.structure?.anchors ?? this.resources?.getStructureAnchors() ?? []; }
   getRegions() { return this.resources?.getRegions() ?? []; }
-  isGpuQueueSaturated(edit = false) { return !this.ready || !!this.resources?.isGpuQueueSaturated(edit); }
-  async waitForGpuIdle() { await this.current.waitForGpuIdle(); }
+  isGpuQueueSaturated(edit = false) { return !this.ready || !!this.flat?.saturated || !!this.resources?.isGpuQueueSaturated(edit); }
+  async waitForGpuIdle() { if (this.flat) return this.device!.queue.onSubmittedWorkDone(); await this.current.waitForGpuIdle(); }
   marchReport(draw?: () => Promise<unknown>) { return this.current.marchReport(draw); }
   /** The next snapshot frame is the converged image (the brick tree's scene is built). */
-  async complete() { await this.current.complete(); }
-  settleAnew() { this.current.settleAnew(); }
-  async filmFetched(obs: ObsState) { await this.current.filmFetched(obs); }
+  async complete() { if (this.bare) return; await this.current.complete(); }
+  settleAnew() { if (!this.bare) this.current.settleAnew(); }
+  async filmFetched(obs: ObsState) { if (this.bare) return; await this.current.filmFetched(obs); }
   /** The dust march is still adding frames to its running mean. */
   get dustAccumulating() { return !!this.resources?.dustAccumulating; }
   private async read<T>(run: (resources: RenderResources) => Promise<T>) {
@@ -187,7 +206,13 @@ export class RendererOwner {
     args[0] = this.bounded(args[0]);
     return this.read(r => r.renderFilmPreview(...args));
   }
+  inspectSurface(corners: boolean) { return this.read(r => r.items.inspect(corners)); }
+  inspectBody(field: string) { return this.read(r => r.body.inspect(field)); }
+  get reuse() { return this.current.reuse; }
+  raySources() { return this.current.dustVolume.raySources(this.reuse.marched === false); }
+  inspectMarch(request: import('./volume/inspect-march').MarchRequest = {}) { return this.read(r => r.dustVolume.inspect(request)); }
   async readTileDiagnostics() { return this.read(r => r.readTileDiagnostics()); }
+  get hasExposure() { return !!this.resources?.hasExposure; }
   async readExposurePlan() { return this.read(r => r.readExposurePlan()); }
   async readAutoExposureState() { return this.read(r => r.readAutoExposureState()); }
   async renderFixtureLinearReadback(...args: Args<'renderFixtureLinearReadback'>) {
@@ -204,7 +229,7 @@ export class RendererOwner {
     return this.read(r => r.benchmarkCameraSequence(...args));
   }
 
-  private get current() {
+  get current() {
     if (!this.resources || !this.ready) throw new DOMException('Graphics unavailable', 'AbortError');
     return this.resources;
   }
@@ -257,7 +282,7 @@ export class RendererOwner {
   }
 
   prefetchScenario(params: ProceduralGalaxyParams) {
-    if (this.bounded(params) === params) this.current.prefetchScenario(params);
+    if (!this.bare && this.bounded(params) === params) this.current.prefetchScenario(params);
   }
 
   /** The scene the session will ask for first. */
@@ -266,6 +291,7 @@ export class RendererOwner {
   freshScene() { this.gpu.giveBack(); this.resources?.freshScene(); }
 
   prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
+    if (this.bare) return params;
     return this.bounded(params) === params ? this.current.prepareEdit(params, epoch, moving, ready) : params;
   }
 

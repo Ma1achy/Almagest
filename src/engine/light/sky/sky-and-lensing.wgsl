@@ -79,19 +79,13 @@ fn scene_radiance(pos: vec2<f32>, em: vec4f) -> vec4<f32> {
   var i_total = i_fg;
 
   if (debug_mode == 0u) {
-    let fp = sky_focal_and_pan_px();
-    let px_per_rad = fp.x;
     let eye_3d = camera_eye_world_3d(obs);
     let alpha_px = total_lens_deflection_px(p_px);
-    let has_lens = dot(alpha_px, alpha_px) > 1e-6;
     let dir_unlens = pixel_to_world_dir(p_px);
     let lam_um = u_sky.band_lambdas_mode.y;
-    let dens_raw = clamp(u_sky.wave_and_flags.y, 0.0, 2.5);
     let bg_visible = max(t_fg.x, max(t_fg.y, t_fg.z)) > 1.5e-3;
 
-    let i_bg = scene_background_sky(
-      p_px, eye_3d, px_per_rad, alpha_px, has_lens, dir_unlens, lam_um, dens_raw, bg_visible, seed,
-    );
+    let i_bg = scene_background_sky(p_px, alpha_px, bg_visible);
 
     var i_cluster_members = vec3<f32>(0.0);
     if (bg_visible) {
@@ -108,10 +102,6 @@ fn scene_radiance(pos: vec2<f32>, em: vec4f) -> vec4<f32> {
     i_total = i_fg + t_fg * (i_bg + i_cluster_members) * omega;
 
     let pitch = sqrt(obs.flux_cfg.x);
-    if (obs.sky_cfg.x>.5 && dens_raw>1e-4) {
-      let scale = field[u32(field[3].w)].y;
-      i_total += local_group(dir_unlens,eye_3d*scale,pitch,t_fg)*omega*smoothstep(0.,.06,dens_raw);
-    }
     if (u_sky.foreground_cfg.x>.5 && pitch<1.75) {
       i_total += foreground_stars(dir_unlens,pitch,seed)*omega*(1.0-smoothstep(1.25,1.75,pitch));
     }

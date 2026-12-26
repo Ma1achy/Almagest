@@ -13,8 +13,8 @@ import TABLES from './kept-tables.json';
 
 /** Places that came later have tests of their own. */
 const SEEN = PLACES.filter(p => p.id in SUMS);
-/** Of every system that a visitor can be led to by name: its whole record, its worlds and what is drawn of it from two places, as the maker of commit bf76037e6 had them. */
-const say = (x: unknown) => JSON.stringify(x, (k, v: unknown) => k === 'land' && typeof v === 'number' ? undefined : typeof v === 'bigint' ? String(v) : v);
+/** Of every system that a visitor can be led to by name: its whole record, its worlds and what is drawn of it from two places, as the maker of commit bf76037e6 had them. The word that a sphere is a moon came later. */
+const say = (x: unknown) => JSON.stringify(x, (k, v: unknown) => k === 'moon' || k === 'land' && typeof v === 'number' ? undefined : typeof v === 'bigint' ? String(v) : v);
 it('systems that people were led to are the same to the last bit, planets, moons, ground and picture', () => {
   expect(Object.keys(SUMS).filter(id => !PLACES.some(p => p.id === id))).toEqual([]);
   for (const p of SEEN) {

@@ -86,15 +86,16 @@ export type CameraPresetSelectionId = import('../../engine/config').PhysicalCame
  */
 export type ShaderDebugMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'stars';
+export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'stars' | 'whole';
 
 export interface DebugOverlayConfig {
   shaderDebugMode: ShaderDebugMode;
   showAxesAndDustBox: boolean;
-  /** The brick tree (engine/volume/host.ts): nodes coloured by level, styled by residency. */
   showOctree: boolean;
-  /** Which content the octree view shows. Stars: the starfield cells until the stars move into the tree (S3). */
+  fillCells?: boolean;
   octreeChannel: OctreeChannel;
+  /** The bare engine leaves the catalogue's galaxies out. */
+  hideGalaxies?: boolean;
   /** Retired: the flight reticle is no longer drawn. Kept so generated configs still type-check. */
   showFlyReticle: boolean;
   showCriticalCaustics?: boolean;
@@ -394,10 +395,7 @@ export interface ObsState extends DarkObs, NumbersObs, FirstLightObs, WebObs, Se
   shaderDebugMode?: ShaderDebugMode;
 
   // --- Stage S0 v3 Cosmological Deep Field & Keeton (2001) Lensing ---
-  enableDeepField?: boolean;
-  deepFieldDensity?: number;
-  /** The seeded catalogue instead of the painted deep field: its galaxies can be flown to (session/universe.ts). */
-  universeSky?: boolean;
+  enableDeepField?: boolean; skyBudgetBytes?: number; skyBudgetMs?: number;
   /** Seed of that universe (names/universe.ts); absent for the usual one. */
   universeSeed?: number;
   /** How common imagined life and peoples are in it, 0 to 1; absent for none (universe/common.ts). */
@@ -442,8 +440,6 @@ export interface ObsState extends DarkObs, NumbersObs, FirstLightObs, WebObs, Se
   artefactMode?: ArtefactOverlayMode;
   /** Vertical CCD saturation bleed column intensity on extreme bright stars in [0, 1]. */
   ccdBleed?: number;
-  /** Lupton (2004) asinh softening parameter Q override (defaults to active survey preset Q). */
-  compactBackground?: boolean;
   pressProcessing?: boolean;
   pressShoulder?: number;
   pressDetail?: number;

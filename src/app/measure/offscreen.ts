@@ -16,7 +16,11 @@ export function drawOffscreen(): void {
 const half = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : e === 31 ? Infinity : (1 + m / 1024) * 2 ** (e - 15)); };
 /** The canvas's own texture as 8-bit RGBA, copied out behind the work sent so far; null where the canvas is a real one. */
 export function readOffscreen(canvas: HTMLCanvasElement): Promise<Picture> | null {
-  const s = shown.get(canvas); if (!s?.texture) return null; const { texture, config: { device, format } } = s, { width, height } = texture, size = format === 'rgba16float' ? 8 : 4, row = Math.ceil(width * size / 256) * 256;
+  const s = shown.get(canvas);
+  return s?.texture ? readTexture(s.config.device, s.texture) : null;
+}
+export function readTexture(device: GPUDevice, texture: GPUTexture): Promise<Picture> {
+  const { width, height, format } = texture, size = format === 'rgba16float' ? 8 : 4, row = Math.ceil(width * size / 256) * 256;
   if (!/^(rgba8unorm|bgra8unorm|rgba16float)$/.test(format)) throw Error(`canvas format ${format}`);
   const b = device.createBuffer({ label: 'measure: picture', size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = device.createCommandEncoder({ label: 'measure: picture' }); e.copyTextureToBuffer({ texture }, { buffer: b, bytesPerRow: row }, [width, height]); device.queue.submit([e.finish()]);
   return b.mapAsync(GPUMapMode.READ).then(() => {

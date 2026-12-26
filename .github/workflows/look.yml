@@ -1,0 +1,35 @@
+name: Software views
+on:
+  workflow_dispatch:
+    inputs:
+      commands:
+        description: JSON list of argument arrays
+        required: true
+        default: '[["look","spiral","--size","256x256","--out","spiral.png"]]'
+  push:
+    branches: ['look/**']
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Take views in software
+        env:
+          COMMANDS: ${{ inputs.commands }}
+        run: node --input-type=module -e "import {runSoftware} from './tools/look/batch.mjs'; runSoftware()"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: software-views
+          path: pictures/

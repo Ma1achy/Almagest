@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { defaultCamera, mat3ToQuat } from '../../src/core/camera';
+import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, mat3ToQuat } from '../../src/core/camera';
 import { ensureParamDefaults, makeDefaultObs } from '../../src/session/defaults';
 import { FULL_PX, HOME, Universe, firstDepth, type Host } from '../../src/session/universe';
 import { PRESETS } from '../../src/engine/config';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { entries, fake, KEPT, record } from './universe-fake';
-import { pickRows } from '../../src/universe/catalogue';
-import { between, keyOf } from '../../src/universe/sky';
+import { FADE_IN_MS } from '../../src/universe/found';
+import type { FirstSky } from '../../src/universe/first-sky';
+import { between, keyOf, sceneSizes, spots, type Seen, type View } from '../../src/universe/sky';
 import type { Cone, Place } from '../../src/universe/interface';
 import { Shelf, type Room } from '../../src/engine/shelf';
+import { pickRows } from '../../src/universe/catalogue';
 import type { Call } from '../../src/universe/pool';
 
 function host(): Host & { made: string[] } {
@@ -21,6 +23,50 @@ const until = async (u: Universe, done: () => boolean, most = 400) => { for (let
 const apart = (a: Place, b: Place) => Math.hypot(...between(a, b));
 
 describe('the scene among the galaxies of the catalogue', () => {
+  it('keeps the real catalogue positions and finds the same largest visible neighbour as the sky', async () => {
+    const h = host(), u = new Universe(h, () => fake(), 1);
+    await u.open();
+    expect(u.flatCatalogue()).toHaveLength(0);
+    await until(u, () => u.last.count > 0);
+    const positions = u.flatCatalogue();
+    expect(u.flatCatalogue()).toBe(positions);
+    const sky = u as unknown as { galaxies(): Seen[]; view(): View; unitKpc(): number };
+    const list = sky.galaxies(), view = sky.view();
+    const others = list.filter(s => s.key !== u.stage.key && s.fade);
+    expect(others.length).toBeGreaterThan(0);
+    expect(positions.length).toBe(3 * others.length);
+    const home = list.find(s => s.key === u.stage.key)!;
+    expect(positions[0]).toBeCloseTo((others[0]!.at[0] - home.at[0]) * 1000 / sky.unitKpc());
+    const all = spots(view, list), visible = all.filter(s => s.seen.key !== u.stage.key).sort((a, b) => b.size - a.size);
+    const sizes = sceneSizes(view, list, u.stage.key, 0);
+    expect(sizes.ownPx).toEqual(all.find(s => s.seen.key === u.stage.key)?.size ?? 0);
+    expect(sizes.best).toEqual(visible[0]?.seen.key ?? '');
+    expect(sizes.bestPx).toEqual(visible[0]?.size ?? 0);
+    u.close();
+  });
+
+  it('stays in its galaxy however the head is turned, with a satellite close by', async () => {
+    const h = host(), u = new Universe(h, () => fake(), 1);
+    await u.open(); await until(u, () => u.last.count > 0);
+    const inner = u as unknown as { galaxies(): Seen[]; store: { all: Map<string, Seen>; version: number }; unitKpc(): number; next: unknown; fetching: string };
+    h.camera.flyPos = [8 / inner.unitKpc(), 0, 0];
+    const home = inner.galaxies().find(s => s.key === u.stage.key)!, near = { ...home, key: '9/1/1/1/1', at: [home.at[0] + 0.03, home.at[1] + 0.03, home.at[2] + 0.02] as [number, number, number] };
+    inner.store.all.set(near.key, Object.assign(near, { rank: 0, far: 1, since: -1e6 })); inner.store.version++;
+    let seen = 0;
+    for (const tilt of [-1.2, 0, 1.2]) for (let i = 0; i < 24; i++) {
+      const a = i * Math.PI / 12, c = Math.cos(a), s = Math.sin(a), ct = Math.cos(tilt), st = Math.sin(tilt);
+      h.camera.flyQuat = mat3ToQuat([-s, c, 0, -c * st, -s * st, ct, c * ct, s * ct, st]);
+      u.tick(0.05);
+      seen += +u.targets(9).some(t => t.key === near.key);
+      expect(u.stage.key).toBe(keyOf(HOME)); expect(u.empty).toBe(false); expect(inner.next).toBeNull(); expect(inner.fetching).toBe('');
+    }
+    expect(seen).toBeGreaterThan(0);
+    // One fetched while the eye was elsewhere is let go when it is no longer the larger.
+    inner.next = { ...u.stage, key: near.key, place: { ...u.stage.place, offset: u.stage.place.offset.map(x => x + 30000) } };
+    u.tick(0.05); expect(inner.next).toBeNull(); expect(u.stage.key).toBe(keyOf(HOME));
+    u.close();
+  });
+
   it.each([1, 2, 3].map(i => [KEPT[i]!.what, KEPT[i]!] as const))('flies to the %s, makes it the scene, and folds the old one back', async (_, goal) => {
     const h = host(), u = new Universe(h, () => fake(), 1), key = keyOf(goal.at);
     await u.open();
@@ -73,16 +119,57 @@ describe('the scene among the galaxies of the catalogue', () => {
     h.camera.flyPos = near; u.tick(0.05); expect(u.empty).toBe(false);
     u.close();
   });
-  it('takes no galaxy away on a turn, nor when the lens changes', async () => {
-    const h = host(), asked: Call[] = [], u = new Universe(h, () => fake(asked), 1);
-    await u.open(); await until(u, () => u.last.count > 0 && u.depth === Infinity || u.depth > 24, 2000);
-    const listed = () => (u as unknown as { galaxies(): { key: string }[] }).galaxies().map(s => s.key).sort(), before = listed(), deep = u.last.magnitude; expect(before.length).toBeGreaterThan(2);
-    const take = (u as unknown as { take(e: unknown, p: Place): void }).take.bind(u), none = pickRows(entries(), []);
-    take(none, u.eye()); expect(listed()).toEqual(before);
-    // A longer lens keeps the depth.
-    const n = asked.length; h.camera.fovYDeg = (h.camera.fovYDeg ?? 40) / 3; u.tick(0.05); const cone = asked.slice(n).find(c => c.method === 'look')?.args[0] as Cone | undefined;
-    expect(cone!.cut.magnitude).toBeGreaterThanOrEqual(deep);
+  it('sends the points of a turning camera nothing new, and of another lens only their weights', async () => {
+    const h = host(), u = new Universe(h, () => fake(), 1); await u.open(); await until(u, () => u.last.magnitude >= u.goal && u.shownTo === u.goal, 3000);
+    // New galaxies come up over FADE_IN_MS, and their weights with them: from then on nothing changes by itself.
+    await new Promise(r => setTimeout(r, FADE_IN_MS + 100)); u.tick(0.05);
+    const look = (turn: number, focal: number, x = 0) => u.sky({ width: 640, height: 400, focal, rotation: [Math.cos(turn), 0, Math.sin(turn), 0, 1, 0, -Math.sin(turn), 0, Math.cos(turn)], position: [x, 0, 0], unitKpc: 4.7 }, [.65, .55, .45], 5000, { reach2: 1e8 }).points!;
+    const a = look(0, 600), b = look(.3, 600), c = look(.3, 900), d = look(.3, 900, 40);
+    expect(a.records.length / 16).toBe(a.weights.length); expect(a.weights.length).toBeGreaterThan(0);
+    expect(b.records).toBe(a.records); expect(b.weights).toBe(a.weights); expect(c.records).toBe(a.records); expect(c.weightKey).not.toBe(a.weightKey); expect(d.records).toBe(a.records); expect(d.weightKey).not.toBe(c.weightKey);
     u.close();
+  });
+  it('takes no galaxy away on a turn, a drag, a longer lens or a coarser picture', async () => {
+    const h = host(), asked: Call[] = []; let give = entries; const none = () => pickRows(entries(), []);
+    const u = new Universe(h, () => fake(asked, () => give()), 1), c = h.camera, on = () => u.targets(99).map(t => t.key).sort(), cones = () => asked.filter(q => q.method === 'stream').map(q => q.args[0] as Cone);
+    c.flyPos = [0, -1200 * 12 / 13, 1200 * 5 / 13]; c.fovYDeg = 100;
+    await u.open(); await until(u, () => u.last.magnitude >= u.goal && u.shownTo === u.goal, 3000); await new Promise(r => setTimeout(r, 700)); u.tick(0.05);
+    const before = on(), straight = [...c.flyQuat!] as typeof c.flyQuat; expect(before.length).toBeGreaterThan(2);
+    // From now on every question is answered with nothing: what was found must stay.
+    give = none; const drawn = () => Array.from(u.sky({ width: c.width, height: c.height, focal: cameraFocalPx(c), rotation: cameraRotationMatrix(c), position: cameraEye(c), unitKpc: 4.7 }, [.65], 5000, { reach2: 1e8 }).points!.weights).filter(w => w > 0).length, points = drawn();
+    for (let i = 0; i <= 40; i++) { const a = Math.sin(i / 40 * Math.PI) * .9; c.flyQuat = mat3ToQuat([-Math.cos(a), -Math.sin(a), 0, 5 / 13 * Math.sin(a), -5 / 13 * Math.cos(a), -12 / 13, 12 / 13 * Math.sin(a), -12 / 13 * Math.cos(a), 5 / 13]); u.tick(0.05); await new Promise(r => setTimeout(r, 1)); expect(drawn()).toBeGreaterThanOrEqual(points); }
+    c.flyQuat = straight; u.tick(0.05); expect(on()).toEqual(before);
+    // Drawn at a quarter for a while: the same galaxies, and nothing asked anew.
+    const n = cones().length, goal = u.goal; c.width /= 4; c.height /= 4; u.tick(0.05); expect(u.goal).toBeCloseTo(goal, 9); expect(on()).toEqual(before); c.width *= 4; c.height *= 4; u.tick(0.05); expect(cones()).toHaveLength(n);
+    // A longer lens goes deeper, never less deep.
+    c.fovYDeg = 30; await until(u, () => cones().length > n, 50); expect(cones().at(-1)!.cut.magnitude).toBeGreaterThanOrEqual(goal);
+    c.fovYDeg = 100; u.tick(0.05); await until(u, () => u.shownTo === u.goal); expect(on()).toEqual(before); expect(u.trouble).toBe('');
+    u.close();
+  }, 20000);
+  it('takes in the shipped sky, and asks only for what goes deeper', async () => {
+    const h = host(), asked: Call[] = [], quiet = () => { const p = fake(asked), post = p.postMessage.bind(p); return Object.assign(p, { postMessage(m: unknown) { if ((m as Call).method === 'stream') asked.push(m as Call); else post(m); } }); };
+    const u = new Universe(h, quiet, 1), from = record(HOME).place; h.camera.fovYDeg = 100;
+    await u.open(undefined, undefined, async () => ({ from, looks: [{ axis: [0, 0, 1], half: Math.PI, magnitude: 14 }], entries: entries() })); await new Promise(r => setTimeout(r, 5));
+    u.tick(0.05); const cone = asked.filter(q => q.method === 'stream').at(-1)!.args[0] as Cone; expect(cone.cut.magnitude).toBeGreaterThan(14);
+    await until(u, () => u.shownTo === u.goal); await new Promise(r => setTimeout(r, 700)); u.tick(0.05); expect(u.targets(9).length).toBeGreaterThan(2); expect(u.trouble).toBe('');
+    u.close();
+  });
+  it('asks for the shipped sky at once, shows its picture without it, and drops the question that the file has answered', async () => {
+    const h = host(), asked: Call[] = [], quiet = () => { const p = fake(asked), post = p.postMessage.bind(p); return Object.assign(p, { postMessage(m: unknown) { if ((m as Call).method === 'stream') asked.push(m as Call); else post(m); } }); };
+    const u = new Universe(h, quiet, 1), from = record(HOME).place; h.camera.fovYDeg = 100; let wanted = false, come: (f: FirstSky) => void = () => {};
+    const opened = u.open(undefined, undefined, () => { wanted = true; return new Promise(yes => { come = yes; }); }); expect(wanted).toBe(true);
+    await opened; expect(h.renderer.universe).toBe(u); u.tick(0.05); const first = asked.find(q => q.method === 'stream')!; expect(asked.some(q => q.method === 'stop')).toBe(false);
+    come({ from, looks: [{ axis: [0, 0, 1], half: Math.PI, magnitude: 14 }], entries: entries() }); await new Promise(r => setTimeout(r, 5));
+    expect(asked.filter(q => q.method === 'stop').map(q => q.args[0])).toEqual([first.id]); expect(u.trouble).toBe('');
+    u.close();
+  });
+  it('stops a question when the camera has left what it asked for', async () => {
+    const asked: Call[] = [], h = host(), quiet = () => { const p = fake(asked), post = p.postMessage.bind(p); return Object.assign(p, { postMessage(m: unknown) { if ((m as Call).method === 'stream') asked.push(m as Call); else post(m); } }); };
+    const u = new Universe(h, quiet, 1), of = (m: string) => asked.filter(q => q.method === m); await u.open(); u.tick(0.05); expect(of('stream')).toHaveLength(1);
+    u.tick(0.05); expect(of('stream')).toHaveLength(1); expect(of('stop')).toHaveLength(0);
+    h.camera.flyQuat = mat3ToQuat([1, 0, 0, 0, 0, -1, 0, 1, 0]); u.tick(0.05);
+    expect(of('stop').map(q => q.args[0])).toEqual([of('stream')[0]!.id]); expect(of('stream')).toHaveLength(2);
+    u.close(); expect(of('stop')).toHaveLength(2);
   });
   it('asks less of a wide field than of a narrow one', () => {
     expect(firstDepth(0.9)).toBe(11); expect(firstDepth(0.01)).toBeGreaterThan(firstDepth(0.1)); expect(firstDepth(1e-5)).toBe(20);

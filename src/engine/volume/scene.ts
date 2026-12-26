@@ -8,7 +8,8 @@ import type { VtGasMaps } from './gas';
 import type { HiiScene } from '../../kinds/nebula/hii-gpu';
 import type { VtPlace } from '../../makers/galaxy/scene/placement';
 import type { pnGalaxy } from '../../kinds/nebula/pn-gpu';
-import type { VtPoolBudget } from './pool';
+import type { TreeCell } from '../../universe/octree';
+import { TREE_ROOM } from './tree-budget';
 import type { VtPrimSource } from './prims';
 import type { shellScene } from '../../kinds/remnant/maps.gpu';
 import type { V3, VtContent, VtResidency } from './residency';
@@ -24,8 +25,8 @@ import type { VtSystemDesc, VtTree } from './tree';
 export const VT_CONTENT_CAP = 0;
 /** Prefetch horizon (s) of the predicted eyes along the camera velocity (6.2). */
 export const VT_PREDICT_S = [0.25, 0.5, 1.0] as const;
-export const VT_BUDGET: VtPoolBudget = { dustSlots: 768 };
-export interface VtDebugNode { lo: V3; edge: number; level: number; missing: boolean }
+export const VT_BUDGET = TREE_ROOM;
+export interface VtDebugNode extends TreeCell { /** Whose axes the box stands in; none: the scene's. */ place?: Frame; /** A parent, or a cell with nothing in it. */ holds?: 'cells' | 'nothing' }
 export interface VtGalaxy { ctx: GalaxyStructureContext; place: VtPlace; carried?: CarriedField }
 /** What the picture's three channels see of one galaxy, at its own redshift (renderer.ts galaxyBands). */
 export interface GalaxyBands {
@@ -48,6 +49,7 @@ export interface VtSceneInput {
   /** Changes whenever any input below changes (scene version). */
   key: string;
   galaxies: VtGalaxy[];
+  gasMapPx?: number;
   catalogue?: { splats: Float32Array; count: number };
   /** kpc per world unit of the scene. */
   kpcPerUnit: number;

@@ -74,7 +74,7 @@ fn gk_add(c: GkCloud) {
 // The clouds a span's gas is drawn from.
 fn gk_begin(s: VtSpan, ray: VtRay) {
   gk_n = 0u;
-  let pr = vt_prim_range(s.node[0]);
+  let pr = vt_hii_range(s.node[0]);
   if (pr.y == 0u) { return; }
   let sys = s.sys[0];
   let ol = vt_to_local(sys, ray.o);

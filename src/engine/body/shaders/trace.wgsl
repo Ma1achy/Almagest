@@ -12,7 +12,7 @@ struct View {
   size: vec2f, focal: f32, omega: f32,   // pixels; steradians of the middle pixel
   balls: u32, sources: u32, sun: u32, giant: u32,   // sun, giant: layers of the shared tables where the rows of kinds/star/shaders/sun.wgsl and kinds/star/shaders/giant.wgsl begin
   towns: u32, birth: u32, things: u32, aurora: u32,   // layers among the tables: of the lamps of towns, of a disc in which planets form, of the sun view of things (engine/light/things.wgsl); 0 without any; where the aurora's words begin in the air's store, from 1
-  remnants: u32, pad0: u32, pad1: u32, pad2: u32,   // layers of neutron stars, feeding pairs, stars of gas and coronae, eight bits each; 0 without any
+  remnants: u32, tile_flags: u32, live_row: u32, live_sky: u32,   // layers of neutron stars, feeding pairs, stars of gas and coronae, eight bits each; 0 without any
 }
 @group(0) @binding(0) var<uniform> view: View;
 @group(1) @binding(0) var<uniform> strip: vec4u;   // y: the first row of this part of the picture

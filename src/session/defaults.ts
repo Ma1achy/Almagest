@@ -25,7 +25,6 @@ export function makeDefaultObs(): ObsState {
     halphaNarrowbandWeight: s.halphaNarrowbandWeight,
     shaderDebugMode: OBS.shaderDebugMode,
     enableDeepField: OBS.enableDeepField,
-    deepFieldDensity: OBS.deepFieldDensity,
     // Stars of the Milky Way stand before a galaxy only when it is seen from Earth (real-galaxies.ts).
     enableForegroundStars: false,
     spikeMode: s.defaultSpikeMode ?? 'hst_4vane',

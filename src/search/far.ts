@@ -33,9 +33,19 @@ export class StarField {
     const far = (s: StarAt) => Math.hypot(...s.at.map((v, i) => v - at[i]!)); return out.map(s => [far(s), s] as const).sort((p, q) => p[0] - q[0] || p[1].seed - q[1].seed).map(p => p[1]);
   }
   star(p: StarPlace): StarAt | null {
-    if (p[4] >= DEAD && p[0]) { const of = this.star([p[0], p[1], p[2], p[3], p[4] - DEAD]); return of?.in ? deadBeside(this.galaxy, { ...of, in: of.in }, this.oldest) : null; }
+    if (p[4] >= DEAD && p[0]) {
+      const of = this.member([p[0], p[1], p[2], p[3], p[4] - DEAD]);
+      return of ? deadBeside(this.galaxy, of, this.oldest) : null;
+    }
+    const s = this.member(p);
+    return s && s.light > 0 ? s : null;
+  }
+  private member(p: StarPlace) {
     const block = p[0] ? this.refiner.cell(p[0], p[1], p[2], p[3]) : this.bright, words = new Uint32Array(block.buffer, block.byteOffset, block.length), word = wordOf(p);
-    for (let o = 0; o + N <= block.length; o += N) if (words[o + Word.seed_id] === word) { const s = starOf(this.galaxy, this.ctx, held(block, words, o)); return s.light > 0 && s.in.every((x, i) => x === p[i]) ? s : null; }
+    for (let o = 0; o + N <= block.length; o += N) if (words[o + Word.seed_id] === word) {
+      const s = starOf(this.galaxy, this.ctx, held(block, words, o));
+      if (s.in.every((x, i) => x === p[i])) return s;
+    }
     return null;
   }
 }
@@ -45,7 +55,7 @@ export class FarStars {
   private readonly fields = new Map<string, StarField | null>();
   constructor(private readonly sky: Pick<Sky, 'recordNow'>, private readonly universe: number, private readonly how: Common = NONE) {}
   /** The star field of a galaxy; null in galaxies that are merging. `params`: of a scene that is no record of the catalogue, as it stands. */
-  private field(g: GalaxyAt, params?: ProceduralGalaxyParams): StarField | null {
+  field(g: GalaxyAt, params?: ProceduralGalaxyParams): StarField | null {
     const key = JSON.stringify([g, params ?? null]); let f = this.fields.get(key);
     if (f === undefined) {
       const p = isAddress(g) ? galaxyScene(this.sky.recordNow(g, nowIn(this.how).eta).galaxy as Galaxy, drawnSeed(this.universe, g)) : params ? tiered(params, 'desktop_96k') : null;
