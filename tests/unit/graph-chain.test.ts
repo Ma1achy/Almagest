@@ -19,7 +19,7 @@ for (const device of library) it('reads and writes the chain of ' + device.name,
   // Every stage that can be added can be taken out again, and the state goes round.
   for (const { id } of addable(c)) {
     const more = add(c, id);
-    if (more.faults.length) { expect(id === 'Numbers' && ids(c).includes('DarkMatter')).toBe(true); continue; }
+    if (more.faults.length) { expect((id === 'Numbers' || id === 'Senses') && ids(c).includes('DarkMatter')).toBe(true); continue; }
     const o = structuredClone(s.obs);
     lower(more.chain)(o);
     expect(ids(chainOf(o))).toEqual(ids(more.chain));

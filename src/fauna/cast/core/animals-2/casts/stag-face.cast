@@ -1,0 +1,6 @@
+camera aim=stag,eye.l off=.75,1.15,.08 shift=.05,.0,-.02 fov=26 size=1200,750
+view sun 60 24
+view spp 20
+view cloud .15
+view shaded 1
+animal stag kind=red-deer male=1 rut=.9 winter=.5 pose=stag-roar gape=1 seed=8 budget=1.3

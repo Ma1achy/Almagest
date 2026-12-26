@@ -1,0 +1,8 @@
+# 80 million years ago. A long-necked sea reptile takes breath
+place inland-sea
+camera size=1600,900
+view spp 14
+animal a kind=elasmosaurus rest=1 at=17.5,2.4,30.02 yaw=112 seed=3
+bend a neck1,neck2,neck3 .6 1 0
+bend a neck9,neck10,neck11 2.5 2 0
+animal b kind=elasmosaurus rest=1 at=44,21,29.95 yaw=112 seed=6 size=.9

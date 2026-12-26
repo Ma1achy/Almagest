@@ -15,6 +15,7 @@ pub struct Rec {
     /** surface pressure, bar */ pub air: f32,
     /** crust of ice (1) or silicate (0) */ pub ice: f32,
     /** share of the round with continental crust, where water has remade the crust */ pub land: f32,
+    /** how finely that crust was cut when the plates began: waves round the ball. Low gives one great land, high gives many */ pub grain: f64,
     /** sulphur volcanism coats: share of the ground under it */ pub sulphur: f32,
     /** iron in the soil that has rusted, 0..1 */ pub rust: f32,
     /** impact rate against the Moon's */ pub impacts: f32,
@@ -63,7 +64,7 @@ impl Rec {
 }
 
 pub fn world(name: &str) -> Rec {
-    let e = Rec { name: name.into(), seed: 21, radius: 6.371e6, g: 9.81, age: 4.4, heat: 0.09, temp: 288.0, swing: 45.0, locked: 0.0, sea: 0.70, rain: 1.0, air: 1.0, ice: 0.0, land: 0.40, sulphur: 0.0, rust: 0.12, impacts: 1.0, climate: None };
+    let e = Rec { name: name.into(), seed: 21, radius: 6.371e6, g: 9.81, age: 4.4, heat: 0.09, temp: 288.0, swing: 45.0, locked: 0.0, sea: 0.70, rain: 1.0, air: 1.0, ice: 0.0, land: 0.40, grain: 1.35, sulphur: 0.0, rust: 0.12, impacts: 1.0, climate: None };
     match name {
         // Earth's numbers, another history
         "terra" => e,

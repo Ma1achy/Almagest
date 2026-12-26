@@ -417,10 +417,10 @@ export class Starlight {
     const leaves = budget.compact.map(() => 1);
     if (!regions.length) return { regions: [] as StarlightScene['glow'], leaves };
     const dev = this.device, size = 8 * regions.length, S = GPUBufferUsage.STORAGE;
-    const list = dev.createBuffer({ size: 2 * size, usage: S | GPUBufferUsage.COPY_DST });
+    const list = dev.createBuffer({ label: 'starlight probe, list', size: 2 * size, usage: S | GPUBufferUsage.COPY_DST });
     dev.queue.writeBuffer(list, 0, Float32Array.from(regions.flatMap(r => [...r.centre, r.system])));
-    const found = dev.createBuffer({ size, usage: S | GPUBufferUsage.COPY_SRC });
-    const read = dev.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const found = dev.createBuffer({ label: 'starlight probe', size, usage: S | GPUBufferUsage.COPY_SRC });
+    const read = dev.createBuffer({ label: 'starlight probe, read', size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const enc = dev.createCommandEncoder({ label: 'starlight regions' }), p = enc.beginComputePass();
     p.setPipeline(this.dustAt);
     p.setBindGroup(0, dev.createBindGroup({ layout: this.dustAt.getBindGroupLayout(0), entries: [

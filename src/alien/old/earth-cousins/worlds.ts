@@ -1,0 +1,53 @@
+// The old maker's own text (cloud/earth-cousins 45187b322, photoreal/tools/objects/earth-cousins/worlds.ts). Do not edit; ask it from outside.
+// Near-Earth worlds as conditions. No world lists its plants or animals: people() asks Earth's kinds which of them could have come from here, lets them drift, and keeps those the place suits.
+import { Rand, type V3, clamp, mix, noise, smooth } from '../living-ground/kit.ts';
+import type { Species } from '../living-ground/grow.ts';
+import { type Pigment, leafColour } from '../living-ground/light.ts';
+import { BUSHES, SPECIES } from '../living-ground/species.ts';
+import { herb } from '../living-ground/herbs.ts';
+import { PLANTS } from '../living-ground/plants.ts';
+import { adopt, wants } from '../living-ground/place.ts';
+import { BEASTS, BIRDS, type Kind, MEADOW, type Numbers, SHRUBS, TREES } from '../life-core/earth.ts';
+import { type Cousin, EARTH, LAW, type Near, driftBeast, driftBird, driftHerb, driftTree, taken, turf } from '../life-core/kinship.ts';
+export interface World extends Near { kinship: number; says: string; /** What makes it plausible, in a line. */ why: string }
+const W = (o: Partial<World> & { name: string; seed: number; kinship: number; says: string; why: string }): World => ({ ...EARTH, ...o });
+export const WORLDS: Record<string, World> = {
+  ember: W({ name: 'ember', seed: 12, kinship: 0.52, star: 4150, g: 1.10, air: 1.35, T: 12, swing: 9, wet: 0.62, light: 0.72, day: 41, hunted: 0.6, soil: 0.75, open: 0.42, says: 'Wine-dark and black woods under an orange dwarf', why: 'a K star, under three quarters of our light, a long day' }),
+  stilt: W({ name: 'stilt', seed: 23, kinship: 0.50, star: 5650, g: 0.42, air: 0.85, T: 15, swing: 11, wet: 0.52, light: 1.02, day: 19, hunted: 0.55, soil: 0.7, open: 0.55, says: 'Low pull: trees like masts, grazers on stilts', why: 'a smaller world of light rock that still holds its air' }),
+  deepair: W({ name: 'deepair', seed: 34, kinship: 0.48, star: 5900, g: 0.82, air: 4.6, T: 22, swing: 5, wet: 0.70, light: 0.80, day: 28, hunted: 0.35, soil: 0.7, open: 0.6, says: 'Air almost five times as thick: great slow gliders', why: 'it kept more nitrogen than Earth did' }),
+  longwinter: W({ name: 'longwinter', seed: 45, kinship: 0.60, star: 5300, g: 1.04, air: 1.1, T: -3, swing: 44, wet: 0.52, light: 0.70, day: 26, hunted: 0.7, soil: 0.5, open: 0.66, snow: 0.62, says: 'A long winter: thick coats and bronze evergreens', why: 'a stretched orbit and a year of three of ours' }),
+  fowlisle: W({ name: 'fowlisle', seed: 56, kinship: 0.50, star: 5800, g: 0.96, air: 1.05, T: 13, swing: 7, wet: 0.70, light: 0.95, day: 24, iso: 1, hunted: 0.05, soil: 0.6, open: 0.58, says: 'An island no mammal reached: birds took the grass', why: 'a continent sank to islands before mammals spread' }),
+  goldlea: W({ name: 'goldlea', seed: 67, kinship: 0.62, star: 6650, g: 0.90, air: 0.95, T: 14, swing: 3, wet: 0.48, light: 1.18, day: 22, hunted: 0.5, soil: 0.06, open: 0.66, says: 'Autumn colours all the year round', why: 'a white-yellow star, no seasons, and soil starved of nitrogen' }),
+};
+const bell = (x: number) => Math.exp(-0.5 * x * x);
+export interface People { trees: string[]; bushes: string[]; herbs: string[]; much: Record<string, number>; plants: Cousin<unknown>[]; /** Large plant eaters, ground and wading birds, flyers. */ herd: Cousin<Numbers>[]; walkers: Cousin<Numbers>[]; flyers: Cousin<Numbers>[] }
+/** Could the kind's line have started from a place like this? Its Earth wants, widened by how far it has drifted. */
+export function origin(k: Kind<unknown>, w: World): number { const a = 1 + 1.6 * taken(w.kinship); return bell((w.T - k.needs.T[0]) / (k.needs.T[1] * a)) * bell((w.wet - k.needs.wet[0]) / (k.needs.wet[1] * a)); }
+function best<T>(l: Kind<T>[], w: World, n: number, salt: number, ok: (k: Kind<T>) => number): Kind<T>[] { return l.map(k => { const R = new Rand(w.seed * 4099 + salt * 131 + [...k.name].reduce((s, c) => (s * 33 + c.charCodeAt(0)) >>> 0, 7)); for (let i = 0; i < 3; i++) R.u(); return { k, s: origin(k, w) * ok(k) * (0.25 + 0.75 * R.u()) }; }).filter(x => x.s > 0.02).sort((a, b) => b.s - a.s).slice(0, n).map(x => x.k); }
+/** Common ground plants, and how much of each is left where herds feed: mouths keep turf short and spare what grows from the ground (PRIOR, amounts OURS). */
+const GRASSES: Record<string, number> = { sward: 2.4, lawn: 1.9, fescue: 0.25, meadow: 0.07, tussock: 0.35, feathergrass: 0.22, sedge: 0.35, bracken: 0.25, fern: 0.6, moss: 1, heather: 0.25 };
+const made = new Map<string, People>();
+export function people(w: World): People {
+  const old = made.get(w.name); if (old) return old; const k = w.kinship, r = taken(k), plants: Cousin<unknown>[] = [], put = (c: Cousin<Species>, into: Record<string, Species>) => { into[c.body.name] = c.body; plants.push(c); return c.body.name; };
+  // woods: kinds of one form do not crowd out the rest, so the wood has layers
+  const seen = new Set<string>(), layers = best(Object.values(TREES), w, 40, 1, t => (t.needs.wades ? 0 : 1) * (t.body.H > 40 && w.g > 0.8 ? 0.4 : 1)).filter(t => { const f = `${t.body.form}/${t.body.leaf.shape}`; if (seen.has(f)) return false; seen.add(f); return true; }).slice(0, 4), trees = layers.map((t, i) => put(driftTree(t, w, k, w.seed * 10 + i), SPECIES)).sort((a, b) => SPECIES[a]!.H - SPECIES[b]!.H) /* the first stands for the far wood's height */, bushes = best(Object.values(SHRUBS), w, 2, 2, () => 1).map((t, i) => put(driftTree(t, w, k, w.seed * 10 + 5 + i), BUSHES));
+  const much: Record<string, number> = {}, herbs: string[] = []; for (const g of Object.keys(GRASSES).map(n => ({ n, W: wants(n) })).map(g => ({ ...g, s: bell((w.wet - g.W.wet[0]) / (g.W.wet[1] * (1 + r))) * bell((w.T - g.W.T[0]) / (g.W.T[1] * (1 + 2 * r))) * (g.n === 'sward' || g.n === 'lawn' ? 3 : 1) * (0.5 + 0.5 * new Rand(w.seed + g.n.length * 71 + g.n.charCodeAt(1)).u()) })).sort((a, b) => b.s - a.s).slice(0, 6)) { const n = `${w.name}:${g.n}`; much[n] = GRASSES[g.n]!; const tall = clamp(LAW.tree(w.g) ** r, 0.5, 1.7); adopt(n, PLANTS[g.n]!, { ...g.W, T: [mix(g.W.T[0], w.T, r), g.W.T[1] * 1.3], wet: [mix(g.W.wet[0], w.wet, 0.5 * r), Math.max(0.14, g.W.wet[1])], s: (g.W.s ?? 1) * tall, n: g.W.n / tall }); herbs.push(n); }
+  best(Object.values(MEADOW), w, 7, 3, h => h.needs.wades ? 0 : 1).forEach((h, i) => { const c = driftHerb(h, w, k, w.seed * 10 + 20 + i); adopt(c.name, herb(c.name, c.body), c.body.want); herbs.push(c.name); plants.push(c); much[c.name] = (i < 3 ? 2.2 : 1.1) * (c.body.H[1] > 0.7 ? 0.5 : 1); });
+  // animals: who eats the grass depends on who could get here
+  const eats = (f: string) => (x: Kind<Numbers>) => (f.includes(x.needs.food) ? 1 : 0) * bell(((1 - w.open) - x.needs.cover[0]) / (x.needs.cover[1] * 1.6)), dry = (x: Kind<Numbers>) => x.needs.wades > 0.4 ? 0 : 1, fly = (x: Kind<Numbers>) => x.body.arm_n! > 1 && x.name !== 'ostrich' ? 1 : 0, alone = w.iso > 0.6, B = Object.values(BIRDS), o: People = { trees, bushes, herbs, much, plants, herd: [], walkers: [], flyers: [] };
+  if (alone) o.herd = best(B, w, 3, 4, x => eats('grass both seeds')(x) * dry(x) * (x.mass > 0.35 && x.name !== 'ostrich' ? 1 : 0)).map((x, i) => driftBird(x, w, k, w.seed * 10 + 40 + i, 'grazer')).sort((a, b) => b.mass - a.mass);
+  else o.herd = best(Object.values(BEASTS), w, 2, 5, eats('grass both leaves')).map((x, i) => driftBeast(x, w, k, w.seed * 10 + 40 + i));
+  o.walkers = best(B, w, 2, 6, x => (x.body.shank! > 0.05 && x.mass > 0.15 && x.mass < 12 ? 1 : 0) * fly(x) * (x.needs.food === 'fish' || x.needs.food === 'meat' ? 0.3 : 1)).map((x, i) => driftBird(x, w, k, w.seed * 10 + 50 + i));
+  o.flyers = best(B, w, 2, 7, x => fly(x) * (w.air > 2 ? (x.body.glide! > 0.5 && x.mass > 0.6 ? 1 : 0) : x.mass > 0.05 && x.body.shank! < 0.2 ? 1 : 0)).map((x, i) => driftBird(x, w, k, w.seed * 10 + 60 + i, w.air > 2 ? 'glider' : 'as it was')); made.set(w.name, o); return o;
+}
+/** Each animal is its own: size and proportion a few in a hundred apart, young with short faces and long legs, males heavier in horn. */
+export function one(c: Cousin<Numbers>, i: number): Numbers {
+  const R = new Rand(c.seed * 97 + i * 13 + 1), o = { ...c.body }; for (let q = 0; q < 3; q++) R.u(); if (c.sort === 'bird') return o; const j = (n: string, a: number) => { if (o[n] !== undefined) o[n]! *= 1 + a * 2 * (R.u() - 0.5); }, young = i % 40 > 1 && R.u() < 0.18, male = R.u() < 0.4;
+  for (const n of ['h', 'neck', 'girth', 'leg', 'thick_neck', 'belly']) j(n, 0.055); for (const n of ['ear', 'horn', 'sail', 'dewlap', 'tail', 'nhorn', 'casque', 'mark_size']) j(n, 0.16); const p = 1 + 0.36 * (R.u() - 0.5), q = 1 + 0.4 * (R.u() - 0.5); for (const n of Object.keys(o)) { if (n.endsWith('_eu') && !/show|mark/.test(n)) o[n]! *= p; if (n.endsWith('_ph') && !/mark/.test(n)) o[n]! *= q; }
+  if (male) { o.h! *= 1.06; o.thick_neck! *= 1.10; for (const n of ['horn', 'dewlap', 'sail', 'casque', 'nhorn']) if (o[n]) o[n]! *= 1.25; } if (young) { o.h! *= 0.60; o.leg! *= 1.05; o.head! *= 1.18; o.thick_neck! *= 0.88; o.bone! *= 1.08; o.girth! *= 0.92; for (const n of ['horn', 'horn2', 'nhorn', 'sail', 'casque', 'hump', 'dewlap']) if (o[n]) o[n]! *= 0.25; if (o.horn && o.horn < 0.09) o.horn = 0; if (o.horn2 && o.horn2 < 0.09) o.horn2 = 0; } return o; }
+/** A stand of leaves seen whole: light passes through and between several before it leaves, so its colour is deeper than one leaf's (power 1.7, OURS, set so that drawn grass and far ground meet), and a little under two thirds as bright. */
+export function sward(p: Pigment, star: number): V3 { const c = leafColour(p, star), q = c.refl.map((v, i) => v + 0.45 * c.tran[i]!), l = (x: number[]) => 0.2126 * x[0]! + 0.7152 * x[1]! + 0.0722 * x[2]!, d = q.map(v => v ** 1.7); return d.map(v => v * 0.40 * l(q) / l(d)) as V3; }
+/** Far meadow: kinds stand in patches, and what answered the star or the soil in another way colours its own. The same patches whatever the distance. */
+export function patches(w: World): (x: number, y: number, p: unknown, c: V3) => V3 { const r = taken(w.kinship), a = lawn(w), alt = [1, 2, 3].map(i => sward(turf({ ...w, seed: w.seed + 31 * i }, r), w.star).map((v, k) => clamp(v / a[k]!, 0.3, 3)) as V3); return (x, y, _p, c) => { const o: V3 = [...c]; alt.forEach((q, i) => { const n = noise(x / 34, y / 34, 2.2 + i, w.seed + i) + 0.5 * noise(x / 9, y / 9, 4.1 + i, w.seed + i), t = 0.75 * smooth(0.12, 0.42, n); for (let k = 0; k < 3; k++) o[k]! *= mix(1, q[k]!, t); }); return o; }; }
+/** Colour of the grass as the ground's own colour far off. */
+export const lawn = (w: World): V3 => sward(turf(w, taken(w.kinship)), w.star);

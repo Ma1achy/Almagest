@@ -3,16 +3,19 @@
  *
  * height    rg16float   height from the page's middle, m; variance of the slopes left out
  * share     rgba8unorm  shares of the first four substances the head names; what is missing to 1 with the fifth is the head's `rest`
- * state     rgba8unorm  loose cover, wetness, fresh water (both 0 on a dry world; living/relief.ts), share of the fifth substance
+ * state     rgba8unorm  loose cover, wetness, fresh water (both 0 on a dry world; living/relief.ts), share of the fifth substance; of a painted page: of the sky that trees hide
  * cover     rgba8unorm  square root of the ground under loose pieces wider than 2 m, 0.5 to 2 m, 12 cm to 0.5 m, and finer
  * horizon   2 x rgba8snorm at every second node: height of the ground's edge in eight compass directions, as root of the sine.
  *           For the light of the sky and far shadow only. Its steps are wider than a sun, so a sun half set is a march's work.
  */
 import { CELLS, STORE, direction, nodeAt, texelM } from './cube';
 import { FIELDS, listOf, matter, sheet, type Matter, type Sheet, type World } from './relief';
-import { add, cross, len, mix, scale, unit } from './noise';
-import { PAINTED, PAINT_UM, WIDEST_PAINT_M, paint } from './placed';
-import { reflectance } from './spectra';
+import { add, cross, len, mix, scale, smooth, unit } from './noise';
+import { PAINTED, PAINT_UM, paint, paints } from './placed';
+import { reflectance, type Substance } from './spectra';
+import { LIVE, type LivingSheet } from '../living/relief';
+import { Ground, growthOf } from '../../../flora/sites/grown';
+import { CROWNS_M } from '../../../flora/sites/places';
 import { COLOUR_M, strewnPaint } from './strewn';
 import type { V3 } from '../light';
 import { madePage } from './made-page';
@@ -29,7 +32,7 @@ export function makePage(w: World, face: number, level: number, i: number, j: nu
   if (w.made && !w.placed) return madePage(w.made, face, level, i, j);
   const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
   const at = (k: number) => direction(face, nodeAt(level, x0 + k % W), nodeAt(level, y0 + Math.floor(k / W)));
-  const by = w.placed && texel < WIDEST_PAINT_M ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, at, !!w.living) : strewnOn(w, texel, s, W * W, at);
+  const by = w.placed && paints(w.place!, texel) ? paint(w.place!, w.placed.lie, w.placed.level, R, texel, W * W, at, !!w.living) : strewnOn(w, texel, s, W * W, at) ?? grownOn(w, texel, s, face, level);
   // On the way out of the place its height goes over into the land's, broad and fine together.
   if (by?.share.some(x => x > 0)) return painted(w, face, level, i, j, s, by);
   const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
@@ -55,13 +58,29 @@ function strewnOn(w: World, texel: number, s: Sheet, n: number, at: (k: number) 
   return { share: new Float32Array(n).fill(p.colour), h: Float64Array.from(s.h, (h, k) => h + p.more[k]!), sent: p.sent, way: p.way, water: new Float32Array(n) };
 }
 
+/** Close by, the ground of a living world that nobody drew shows what lies between its plants (flora/sites/grown.ts): from afar their leaves are its colour, near by they stand on it. */
+function grownOn(w: World, texel: number, s: Sheet, face: number, level: number): ReturnType<typeof paint> | null {
+  if (!w.living?.grown || texel >= CROWNS_M[1]) return null;
+  const g = growthOf(w.living), W = s.nx, n = W * s.ny, soils = soilsOf(listOf(w)), leaf = LIVE.indexOf('leaves'), snow = LIVE.indexOf('snow'), one: Matter = { share: new Float64Array(LIVE.length), loose: 0, cover: [0, 0, 0, 0] }, view = new Ground(g, face, { high: () => 0, deep: () => 0 });
+  const out = { share: new Float32Array(n).fill(smooth(CROWNS_M[1], CROWNS_M[0], texel)), h: Float64Array.from(s.h), sent: new Float32Array(3 * n), way: new Uint8Array(n), water: Float32Array.from((s as LivingSheet).water) };
+  for (let y = 0; y < s.ny; y++) for (let x = 0; x < W; x++) {
+    const o = y * W + x, u = nodeAt(level, s.x0 + x), v = nodeAt(level, s.y0 + y), a = Math.min(Math.max(x, 1), W - 2), b = Math.min(Math.max(y, 1), s.ny - 2);
+    matter(w, direction(face, u, v), s, o, steep(w, face, level, s, a, b), texel, one);
+    const soil: V3 = [0, 0, 0]; let all = 0; one.share.forEach((k, q) => { if (q === leaf || q === snow) return; all += k; for (let c = 0; c < 3; c++) soil[c]! += k * soils[q]![c]!; });
+    const [px, py] = g.causes.onFace(face, u, v), { sent, way } = view.ground(px, py, texel, all > 0.02 ? scale(soil, 1 / all) : undefined); out.way[o] = way;
+    for (let c = 0; c < 3; c++) out.sent[3 * o + c] = sent[c]!;
+  }
+  return out;
+}
+
 const SOILS = new Map<string, number[][]>();
+const soilsOf = (list: readonly Substance[]): number[][] => { const key = list.join(); return SOILS.get(key) ?? SOILS.set(key, list.map(n => PAINT_UM.map(um => reflectance(n, um)))).get(key)!; };
 /** A page on which a place lies: the maker's height and colours, the land's own beyond, all as three colours. */
 function painted(w: World, face: number, level: number, i: number, j: number, s: Sheet, by: ReturnType<typeof paint>): Page {
   const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, h = Float64Array.from(s.h, (x, k) => by.share[k]! > 0 ? mix(x, by.h[k]!, by.share[k]!) : x), list = listOf(w), K = list.length;
   const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
     horizon: horizons(w, face, level, i, j, { ...s, h }), ...bounds(R, face, level, i, j, (x, y) => h[(y + 2) * W + x + 2]!), names: [PAINTED, 0, 0, 0, 0], rest: new Float32Array(K) };
-  const one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] }, key = list.join(), soils = SOILS.get(key) ?? SOILS.set(key, list.map(n => PAINT_UM.map(um => reflectance(n, um)))).get(key)!;
+  const one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] }, soils = soilsOf(list);
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * W + x + 1, k = y * STORE + x, p = by.share[o]!;
     // On a living planet the soil of a place is as wet as the land's own there; its colours are the maker's.
@@ -71,7 +90,9 @@ function painted(w: World, face: number, level: number, i: number, j: number, s:
     page.share[4 * k + 3] = by.way[o]! * 16;
     page.state[4 * k] = 255;
     if (w.living) { page.state[4 * k + 1] = Math.round(255 * (one.wet ?? 0)); page.state[4 * k + 2] = Math.round(255 * (by.water[o]! + (one.water ?? 0) * (1 - p))); }
-    one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v * (1 - p))); });
+    if (by.hidden) page.state[4 * k + 3] = Math.round(255 * by.hidden[o]! * p);
+    // A maker's place has its own pieces. What grows by itself on a world lies on that world's ground, and among its stones.
+    one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v * (w.living?.grown ? 1 : 1 - p))); });
   }
   return page;
 }

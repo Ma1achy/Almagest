@@ -1,6 +1,6 @@
 import { answering } from '../core/spawn';
 import { TidalMap, type TidalMapInputs } from './scene/deformation';
-import { buildGalaxyScene } from './scene/galaxy-spec';
+import { buildGalaxyScene, groupTides, isComposed, type GroupTides } from './scene/galaxy-spec';
 import { assembleScene, emissionSettings, emitPlacedGalaxy, generateProceduralSplats, type GalaxyEmitOverrides, type GeneratedSplatBuffers } from './procedural';
 import { CameraStarfieldRefiner, generateBaseStars, joinStars, placedStars, regionStars } from './subsystems/camera-starfield';
 import { isDynamicalMergerEnabled, prewarmMerger } from './sim/merger-sim';
@@ -26,6 +26,8 @@ export interface PreparedScene {
   key: string;
   data: GeneratedSplatBuffers;
   stars?: Float32Array<ArrayBuffer>;
+  /** A group's tides, worked out here. */
+  tides?: GroupTides;
 }
 
 // The renderer permits one request in flight. Warm a single helper
@@ -60,7 +62,8 @@ const onShare = self.name === 'sketch' ? undefined : (share: number) => { const 
 
 async function build(params: ProceduralGalaxyParams, reuse: boolean) {
   const worker = companion;
-  if (!worker || reuse || params.placements?.length) return { data: generateProceduralSplats(params, { onShare }) };
+  // The stars of a scene of several, or of one that was carried off, are placed with their galaxies.
+  if (!worker || reuse || isComposed(params) && !params.mergerActive) return { data: generateProceduralSplats(params, { onShare }) };
   if (!params.mergerActive) {
     let pending: Promise<Float32Array<ArrayBuffer> | null> | undefined;
     const data = generateProceduralSplats(params, {
@@ -105,7 +108,7 @@ async function prepare(event: MessageEvent<{key: string; reuseStars: boolean; pa
     ).baseStars;
   // Arrays are owned by the receiving renderer after this call. Structure
   // tables use the same plain-data lookup path as the LOD worker.
-  const result: PreparedScene = {key, data, stars};
+  const result: PreparedScene = {key, data, stars, tides: groupTides(params)};
   const transfer = [data.splats.buffer, data.residuals.buffer];
   if (stars) transfer.push(stars.buffer);
   self.postMessage(result, {transfer});

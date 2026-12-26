@@ -16,9 +16,14 @@ export class InkPage {
   readonly ink: Float32Array;
   private readonly part: Float32Array;
   marks = 0;
+  /** What is being laid just now: lines of the arms, of the dust, the mass of a core, or the owner's drawings. Only a page that writes its marks down asks (export.ts). */
+  what: 'arms' | 'dust' | 'cores' | 'drawings' = 'arms';
   /** How hard the hand presses: every mark's strength is multiplied by it, and layers add up. */
   press = 1;
   constructor(readonly w: number, readonly h: number) { this.ink = new Float32Array(4 * w * h); this.part = new Float32Array(w * h); }
+
+  /** Its size for whoever lays marks on it; a page that only writes them down has no pixels. */
+  get size() { return { w: this.w, h: this.h }; }
 
   private put(i: number, a: number, c: Rgb) {
     a *= this.press; const p = 4 * i, k = 1 - a, q = this.ink;
@@ -77,6 +82,16 @@ export class InkPage {
       at += l;
     }
     for (let j = T; j <= B; j++) for (let i = L; i <= R; i++) { const o = j * W + i; let a = part[o]!; if (!a) continue; part[o] = 0; a *= alpha; if (bite) a = bite(a, i, j); if (a > .002) this.put(o, a, c); }
+  }
+
+  /** A piece of a scanned line between four corners (the start's two sides, then the end's), two triangles as the first engine cut it. */
+  quad(s: Sheet, index: number, p: readonly (readonly [number, number])[], u0: number, u1: number, c: Rgb, alpha: number, edge: readonly [number, number] = [.12, .55]) {
+    const xs = p.map(q => q[0]), ys = p.map(q => q[1]), x0 = Math.max(0, Math.floor(Math.min(...xs))), x1 = Math.min(this.w - 1, Math.ceil(Math.max(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(this.h - 1, Math.ceil(Math.max(...ys))); if (alpha <= 0 || x0 > x1 || y0 > y1) return; this.marks++;
+    const cut = ([a, b, d]: readonly [number, number, number]) => { const [ax, ay] = p[a]!, ex = p[b]![0] - ax, ey = p[b]![1] - ay, fx = p[d]![0] - ax, fy = p[d]![1] - ay, det = ex * fy - ey * fx; return Math.abs(det) < 1e-6 ? null : (x: number, y: number): [number, number, number] | null => { const m = ((x - ax) * fy - (y - ay) * fx) / det, n = (ex * (y - ay) - ey * (x - ax)) / det; return m < 0 || n < 0 || m + n > 1 ? null : [1 - m - n, m, n]; }; }, U = [u0, u0, u1, u1], V = [.02, .98, .02, .98], parts = ([[0, 1, 2], [1, 3, 2]] as const).map(t => ({ t, of: cut(t) }));
+    const long = Math.hypot(xs[2]! - xs[0]!, ys[2]! - ys[0]!), wide = Math.hypot(xs[1]! - xs[0]!, ys[1]! - ys[0]!), lod = Math.min(Math.max(Math.round(Math.log2(Math.max(Math.abs(u1 - u0) * s.cellW / Math.max(long, 1e-3), .96 * s.cellH / Math.max(wide, 1e-3), 1))), 0), s.levels.length - 1), { w, h, data } = s.levels[lod]!, o0 = index * w * h;
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { let at: { t: readonly number[]; k: number[] } | undefined; for (const q of parts) { const k = q.of?.(i + .5, j + .5); if (k) { at = { t: q.t, k }; break; } } if (!at) continue;
+      const mix = (v: number[]) => at!.k.reduce((n, k, m) => n + k * v[at!.t[m]!]!, 0), u = mix(U), tx = Math.min(Math.max((u - Math.floor(u)) * w - .5, 0), w - 1.001), ty = Math.min(Math.max(mix(V) * h - .5, 0), h - 1.001), ix = Math.floor(tx), iy = Math.floor(ty), fx = tx - ix, fy = ty - iy, o = o0 + iy * w + ix;
+      const a = Math.min(1, smooth(edge[0], edge[1], ((data[o]! * (1 - fx) + data[o + 1]! * fx) * (1 - fy) + (data[o + w]! * (1 - fx) + data[o + w + 1]! * fx) * fy) / 255) * alpha); if (a > .002) this.put(j * this.w + i, a, c); }
   }
 
   /** One line of the pen. Its own crossings do not darken it: a stroke is one wet line. */

@@ -36,10 +36,10 @@ export function carriedContent(f: CarriedField, halo: HaloBound): VtContent {
   };
 }
 
-/** VtSystem.key of a galaxy with carried gas: how far it reaches from the core, and the level of its bricks. */
-export function carriedKey(system: number, f: CarriedField): [number, number, number, number] {
+/** VtSystem.key of a galaxy with carried gas: whether its young need no weight, one over all its gas (negative where the old stars stay), how far it reaches from the core, and the level of its bricks. */
+export function carriedKey(f: CarriedField): [number, number, number, number] {
   const key: [number, number, number, number] = [0, 0, 0, 0];
-  key[VtKey.system] = system; key[VtKey.starsStay] = f.starsStay ? 1 : 0; key[VtKey.level] = f.level + VT_LEVEL_BIAS;
+  key[VtKey.born] = f.born ? 1 : 0; key[VtKey.gas] = floatBits((f.starsStay ? -1 : 1) / Math.max(f.given, 1e-30)); key[VtKey.level] = f.level + VT_LEVEL_BIAS;
   key[VtKey.reach] = floatBits(Math.hypot(...[0, 1, 2].map(k => Math.max(Math.abs(f.lo[k]!), Math.abs(f.hi[k]!)))));
   return key;
 }
@@ -58,6 +58,7 @@ export function hangBricks(tree: VtTree, system: number, f: CarriedField, first:
     }
     if (level === f.level) { tree.setWord(n, VtNodeWord.carried, 1 + first + at.get(key)!); return; }
     const c = tree.split(n);
+    if (!c) return;
     for (let o = 0; o < 8; o++) visit(c + o);
   };
   for (let i = 0; i < dims[0] * dims[1] * dims[2]; i++) visit(root + i);

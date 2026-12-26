@@ -1,9 +1,8 @@
-import { filmCamera } from '../photometric/film/camera';
-import { cameraFocalPx, cameraFrame, cameraRotationMatrix } from '../core/camera';
+import { neededLens } from '../photometric/film/camera';
 import { imaxFilms } from '../../data/devices/imax';
 import {hardware} from './hardware';
 import { LOOKS, type LookId } from './looks';
-import { EYE_BANDS, EYE_HA_BANDS, EYE_WAVELENGTHS_UM } from '../photometric/physics/cones';
+import { eyeBands, EYE_WAVELENGTHS_UM } from '../photometric/physics/cones';
 import { installRelease, presentation, releaseFor, releases } from './press';
 import { automaticSeconds, filmDevice, type FilmId } from '../photometric/film/device';
 import { filmName } from '../photometric/film/rig';
@@ -50,7 +49,7 @@ export function withoutDark(dark:ObsState):ObsState {
 // instead of red, green and blue filters.
 export function installLook(o:ObsState, look:LookId) {
   installIdeal(o);
-  Object.assign(o,{look, showAtRest:LOOKS[look].atRest, bandIds:[...LOOKS[look].hydrogen ? EYE_HA_BANDS : EYE_BANDS],
+  Object.assign(o,{look, showAtRest:LOOKS[look].atRest, bandIds:[...eyeBands(LOOKS[look].hydrogen)],
     bandWavelengthsUm:EYE_WAVELENGTHS_UM, bandLabels:['Long cones','Middle cones','Short cones']});
 }
 
@@ -121,7 +120,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     const source = id==='Optics' && direct ? 'Scene' : nodes.at(-1)?.id ?? null;
     nodes.push({id,source,input,output,tap,controls});
   }
-  add('Scene',null,'Radiance','raster','enableDeepField','universeSky','farSky','compactBackground','deepFieldDensity','enableForegroundStars','cirrusStrength','toggleIsolated',
+  add('Scene',null,'Radiance','raster','enableDeepField','universeSky','farSky','firstLight','firstLightGain','firstLightToGo','firstLightMatched','firstLightSheet','firstLightLimit','firstLightPolarised','firstLightCluster','firstLightPatch','firstLightSeed','firstLightMotion','firstLightQuality','web','webRedshift','webGone','webMoment','webAge','webGrow','compactBackground','deepFieldDensity','enableForegroundStars','cirrusStrength','toggleIsolated',
     film?'filmSkyMag':'observerLocation');
   add('Propagation','Radiance','Radiance','scene','enableLensing','lensMode','einsteinRadius','lensAxisRatioQ',
     'lensCoreRadius','lensPaDeg','shearGamma','enableLensedSource','sourceScale','lensLock','sourceOffsetX',
@@ -163,7 +162,7 @@ for (const node of [...parts(true),...parts(false),...parts(false,false,true)]) 
 stageFor.set('imaxLens','Optics');
 stageFor.set('rotatorDeg','Optics');
 stageFor.set('directRadiance','Optics');
-stageFor.set('drawn','Display');
+for (const id of ['drawn','drawnLines','drawnDots','drawnSketch','drawnPen','drawnSlip']) stageFor.set(id,'Display');
 stageFor.set('pulseFuv','Medium');
 stageFor.set('pulseNuv','Medium');
 stageFor.set('incidentLux','Exposure');
@@ -221,7 +220,7 @@ export function compile(g:Graph) {
     o.directRadiance=direct || undefined;
     if (direct) o.enableLensing=false;
   };
-  function install(session:Pick<RendererSession,'camera'|'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'setCamera'|'syncInstrument'>) {
+  function install(session:Pick<RendererSession,'camera'|'obs'|'applySurveyPreset'|'applyContinuousWavelength'|'customBands'|'syncInstrument'>) {
     const o=session.obs, d=g.device;
     delete o.zoomLens;
     delete o.unlockOptics;
@@ -232,7 +231,7 @@ export function compile(g:Graph) {
     o.meteringMode='matrix';
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
     for (const k of ['darkMatter','darkMatterMix','darkMatterRange','darkMatterQuantity','darkMatterPlace','darkMatterClumps','darkMatterGas','darkMatterLegend','darkMatterExposure',
-      'numbers','numbersElement','numbersPhase','numbersForm','numbersMix','numbersRamp','numbersLow','numbersHigh','numbersLight','numbersLegend','numbersDetail'] as const) delete o[k];
+      'numbers','numbersElement','numbersPhase','numbersForm','numbersMix','numbersRamp','numbersLow','numbersHigh','numbersLight','numbersLegend','numbersDetail','worldMap','sense','senseAt','senseCold','senseWarm','senseLegend','night'] as const) delete o[k];
     delete o.pressProcessing;
     delete o.look;
     delete o.showAtRest;
@@ -240,18 +239,8 @@ export function compile(g:Graph) {
     delete o.gainEPerAdu;
     delete o.filmHandHeld;
     if ('film' in d) {
-      // Preserve the projected scale of a distant overview on a film
-      // gate. Move along the same optical axis for either controller.
-      const c=session.camera;
-      const {axial,eye}=cameraFrame(c);
-      const scale=cameraFocalPx(c)/Math.max(axial,1e-9);
-      const distance=cameraFocalPx(filmCamera(c,d.film,1,o.filmPresentation))/scale;
-      if (axial>0 && axial>8*distance) {
-        const r=cameraRotationMatrix(c);
-        const panGal=eye.map((x,i)=>x-axial*r[6+i]!) as typeof c.panGal;
-        if (c.mode==='fly') session.setCamera({flyPos:panGal.map((x,i)=>x+distance*r[6+i]!) as typeof c.panGal});
-        else session.setCamera({panGal,zoom:scale*256/(c.baseScale256*Math.min(c.width,c.height)),orbitDistance:distance});
-      }
+      // The eye stays. A lens far too short for what is in view gives way to the one that shows it as it was.
+      session.camera.filmFocalMm=neededLens(session.camera,d.film,o.filmPresentation);
       const {lens,cine}=filmDevice(d.film);
       Object.assign(o,{filmDevice:d.film,filmAperture:lens.fRange![0],filmSeconds:automaticSeconds(d.film),
         exposureProgram:undefined,stackCount:undefined,iso:undefined,filmAutomatic:true,filmProgram:'Auto',filmIndex:undefined,meteringMode:cine?'spot':'centre',filmTracking:true,
@@ -297,13 +286,9 @@ export function compile(g:Graph) {
         if (!d.ideal) Object.assign(o,filters);
         session.customBands=[...o.bandIds];
         if (d.cinematic) {
-          o.enableDeepField=true;
-          o.deepFieldDensity=0.35;
-          delete o.compactBackground;
           o.stackCount=64;
           o.presentMode=1;
           o.tonemapMode='cinematic_asinh';
-          session.setCamera({mode:'orbit',zoom:0.68,digitalZoom:1,panGal:[0,0,0]});
         }
       }
     }

@@ -166,6 +166,8 @@ export interface FrontSource {
   spread?: number;
   /** What the region has been through. Without it the front is the one today's light would have made. */
   past?: FrontPast;
+  /** The solver of the 23 December pictures: light goes down one line from the centre, only warm gas pushes, and directions share fronts over a texel. */
+  plain?: boolean;
 }
 /** Each part acts alone; one left out changes nothing. */
 export interface FrontPast {
@@ -275,12 +277,12 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
   const age = src.ageMyr * MYR_S, unit = PC_CM ** 3 * 4 * Math.PI * ALPHA_B;
   const kind = new Uint8Array(N);
   // Light and wind over the pressure of one ionised atom per cm^3, at 1 pc.
-  const force = (src.force ?? (LIGHT_FORCE_PER_Q + WIND_FORCE_PER_Q) * src.q) / (4 * Math.PI * PC_CM ** 2 * 1.4 * 1.67356e-24 * C_II ** 2);
+  const force = src.plain ? 0 : (src.force ?? (LIGHT_FORCE_PER_Q + WIND_FORCE_PER_Q) * src.q) / (4 * Math.PI * PC_CM ** 2 * 1.4 * 1.67356e-24 * C_II ** 2);
   const past = src.past, light = past?.light, blasts = past?.blasts ?? [], [hold, still] = past?.outside ? holdBack(past.outside) : [0, 0];
   let vented = 0;
   // The dust share needs the density and the density needs the mean front: iterate (converges in 3).
   let f = 0.6, meanR = 0;
-  for (let pass = 0; pass < 8; pass++) {
+  for (let pass = 0; pass < (src.plain ? 4 : 8); pass++) {
     // The cone of light needs the mean front too: once it is known, read the gas again.
     if (pass === 4) lit(meanR);
     const qH = f * src.q, c = Math.sqrt(3 * qH / (4 * Math.PI * ALPHA_B * PC_CM ** 3));
@@ -355,7 +357,7 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
     out.K[t] = kind[t] ? out.K[t]! + (x0 - out.K[t]!) * far : x0;
     out.closed[t]! *= 1 - far;
   }
-  const fill = Math.max(FILL_TEXELS, FILL * n / 3.5449077), wide = Math.min(8, Math.ceil(2 * fill));
+  const fill = src.plain ? FILL_TEXELS : Math.max(FILL_TEXELS, FILL * n / 3.5449077), wide = Math.min(8, Math.ceil(2 * fill));
   for (const a of [out.R, out.K, out.absorbed, out.closed, col]) {
     const was = a.slice();
     for (let t = 0; t < N; t++) {

@@ -3,11 +3,11 @@
 import { bil, fbm, mix, n3, rnd, ridge, sat, smooth, worley } from './fast.ts';
 import { type Frame, type Grid, type Hit, type Lights, type View, type Vol, blocked, ground, irradiance, rows, setTop } from './trace.ts';
 import { type Dome, galaxy, skyAt } from './sky.ts';
-export interface AshSpec { seed: number; top: number; r0: number; spread: number; wind: number[]; vent: number; t: number; puffs: number; ext: number }
+export interface AshSpec { seed: number; top: number; r0: number; spread: number; wind: number[]; vent: number; t: number; puffs: number; ext: number; /** Air drawn in as it rises: growth of its radius with height. */ grow?: number }
 export interface Puff { x: number; y: number; z: number; r: number; k: number; s: number; roll: number }
 /** Puffs in the air at time t. Rise follows z ~ age^0.75 (buoyant plume in still air) until it levels at `top`; radius = r0 + entrainment x height. */
 export function puffs(a: AshSpec): Puff[] {
-  const o: Puff[] = [], life = 420; for (let k = 0; k < a.puffs; k++) { const u = (j: number) => rnd(k, j, a.seed), age = ((u(1) * life + a.t) % life), q = age / life, gust = 1 + 0.16 * n3(0.5, (a.t - age) / 34, a.seed), z = a.top * 1.12 * Math.min(1, q * 1.55) ** 0.72 * gust, zz = Math.min(z, a.top * (0.93 + 0.16 * u(2))), over = Math.max(0, q * 1.55 - 0.85), R = a.r0 + 0.135 * zz * (1 + 0.25 * n3(1.5, zz / 900, a.seed)) + a.spread * over, th = 6.283 * u(3), rr = R * Math.sqrt(u(4)) * 0.92, lean = (zz / a.top) ** 1.7 + 0.9 * over; const hole = 0.42 + 0.62 * u(5) ** 1.5;
+  const o: Puff[] = [], life = 420; for (let k = 0; k < a.puffs; k++) { const u = (j: number) => rnd(k, j, a.seed), age = ((u(1) * life + a.t) % life), q = age / life, gust = 1 + 0.16 * n3(0.5, (a.t - age) / 34, a.seed), z = a.top * 1.12 * Math.min(1, q * 1.55) ** 0.72 * gust, zz = Math.min(z, a.top * (0.93 + 0.16 * u(2))), over = Math.max(0, q * 1.55 - 0.85), R = a.r0 + (a.grow ?? 0.135) * zz * (1 + 0.25 * n3(1.5, zz / 900, a.seed)) + a.spread * over, th = 6.283 * u(3), rr = R * Math.sqrt(u(4)) * 0.92, lean = (zz / a.top) ** 1.7 + 0.9 * over; const hole = 0.42 + 0.62 * u(5) ** 1.5;
     o.push({ x: a.wind[0]! * lean + rr * Math.cos(th) + 0.10 * R * n3(zz / 700, a.t / 60, 2), y: a.wind[1]! * lean + rr * Math.sin(th), z: a.vent + zz + (over > 0 ? (u(6) - 0.5) * a.top * 0.10 : 0), r: Math.max(a.r0 * 0.75, (0.20 + 0.10 * hole) * R + 0.2 * a.r0) * (over > 0 ? 0.95 : 1.12), k: a.ext * (0.3 + 0.7 * Math.exp(-zz / (a.top * 0.8))), s: k, roll: age }); } return o;
 }
 export function fill(a: { v: Vol; P: Puff[]; spec: AshSpec; gs: Grid[] }, k0: number, k1: number): void {

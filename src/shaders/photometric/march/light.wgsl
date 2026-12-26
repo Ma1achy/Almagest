@@ -103,6 +103,8 @@ fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
 fn l_nebula(i: u32) -> Light { return vt_tables[vt_systems[m_sys].tables.x + VT_SYS_COLOUR + i].xyz; }
 // ... and the lines of the last of the light, [S II] and [O I].
 fn l_rim() -> Light { let r = vt_systems[m_sys].tables.x + VT_SYS_COLOUR; return vec3f(vt_tables[r].w, vt_tables[r + 1u].w, vt_tables[r + 2u].w); }
+// 1 in a layer whose filter's band table has this number, else 0 (renderer.ts: the last number of the colour rows).
+fn l_block(b: u32) -> Light { return vec3f(select(0.0, 1.0, u32(vt_tables[vt_systems[m_sys].tables.x + VT_SYS_COLOUR + 3u].w) == b)); }
 fn l_mix(a: Light, b: Light, u: f32) -> Light { return mix(a, b, u); }
 fn l_dust_ir(p_abs: f32, power: f32, q_pah: f32) -> Light { return dust_ir_emit3(m_sys, p_abs, power, q_pah); }
 // Componentwise operations.

@@ -3,6 +3,7 @@
 // A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch}, hour? (of the scene), coarse? (only the pages of the whole globe), query? (of the page's address),
 //   thing? {kind, scene, over? (parts of the scene, other ones), with? [{kind, scene, at?}] (on the same site), chosen? {kind: settings} (kinds that fill the ground), lift? (m above the ground), round? {heightM, incRad?, craft: 'station' or 'ship'} (on an orbit, the scene's eye beside it), gone? (put and taken away again)}: a scene of src/kinds on that world,
 //   alien? {id, cam?, words?, around?, chosen?} (an old alien world at the camera of its old picture: src/alien/places.ts),
+//   age? the name of an old cast in its place ('hell-creek'), or 'orbit ' and a moment of the fall ('orbit 3 minutes'), at the camera of its old picture: src/fauna/cast/worlds.ts,
 //   init? (a script put in the page before its own), read? (an expression, for the line printed), poll? (one printed every 5 s from the start),
 //   Every picture is first drawn at a quarter and half its width, each in a page of its own; the job is refused if a pass would hold the card for over 100 ms at the next size (../gpu-safe).
 //   A timed job (time) is not: the same view must have been drawn by another job before it.
@@ -10,6 +11,7 @@
 //   stops? longer or shorter than the exposure the meter chose; then? obs set after it is held (the picture shown first sets it),
 //   film? {legs, fps, up, ahead, below, meterAt, from, to, still, settle, lossless, measure}: frames `from` to `to` of the flight of tests/body/poses.ts, as they would be seen at `fps`.
 //   Exposure and display levels follow the light, unless `meterAt` holds the exposure of one frame, or `still` the levels too. Without `up` the flight starts by day,
+//   clip? {secs, fps}: the frames of a thing's scene from its moment on, its eye going as the old clip's did (KindScene.pan), under the exposure of the first,
 //   sights? [[l, b]] with distances [pc], obs?, params?, preset?, width?, height?, hash? (keeps the linear light), png?, time?: frames, root? (another checkout, without bodies)}.
 // Prints one JSON line a job: SHA-256 of the linear light, and median GPU ms of every pass.
 import { chromium } from '@playwright/test';
@@ -92,6 +94,17 @@ try {
           s.setBodies(scene); s.setCamera(a.alienCamera(scene, view, u.galaxyScale(s.state().params)));
           if (chosen) s.renderer.things.chosen = chosen;
           window.__scene = scene; info = s.state().camera.fovYDeg;
+        } else if (j.age) {
+          const [a, u] = await Promise.all(['/src/fauna/cast/worlds.ts', '/src/photometric/scene/units.ts'].map((x) => import(x))), k = u.galaxyScale(s.state().params), moment = j.age.startsWith('orbit ') && j.age.slice(6); if (j.age.startsWith('ossar')) await (await import('/src/flora/old/town.ts')).townSoon();
+          const scene = moment ? a.fallWorld(moment) : a.ageWorld(j.age); s.setBodies(scene); s.setCamera(moment ? a.fallCamera(scene, k) : a.ageCamera(scene, j.age, k));
+          window.__scene = scene; info = s.state().camera.fovYDeg;
+        } else if (j.system) {
+          // A place that opens by name at the camera of its old picture: 'made launch-dawn', a building, a street.
+          const [m, l, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/living/scenes.ts', '/src/photometric/scene/units.ts'].map((x) => import(x))), scene = l.systemOf(j.system), v = scene?.look;
+          if (!v) throw new Error(`No view named ${j.system}`);
+          await (await import('/src/made/core.ts')).madeSoon();
+          s.setBodies(scene); s.setCamera(m.place(scene, u.galaxyScale(s.state().params), v.eye, v.fwd, v.up, v.fov));
+          window.__scene = scene; info = s.state().camera.fovYDeg;
         } else if (j.pose || j.far || j.thing) {
           const [m, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map((x) => import(x)));
           const scene = j.world ? (await import('/src/photometric/body/living/scenes.ts')).livingScene(j.world, j.change) : b.twoSuns(), k = u.galaxyScale(s.state().params);
@@ -103,13 +116,22 @@ try {
           if (scene.spheres.some((x) => x.land?.strewn)) await (await import('/src/ground/core.ts')).groundSoon('wide mars');
           if (j.thing) {
             const [t, l, c] = await Promise.all(['/tools/kinds/site.ts', '/src/kinds/index.ts', '/src/kinds/scenes.ts'].map((x) => import(x))), kind = l.KINDS.find((x) => x.id === j.thing.kind);
-            { const g = await import('/src/ground/core.ts'), m = j.thing.over?.maker; if (g.MAKERS.includes(m)) await g.groundSoon(m); }
-            const shown = { ...c.SCENES[j.thing.kind].find((x) => x.name === j.thing.scene), ...j.thing.over };
+            { const g = await import('/src/ground/makers.ts'), m = [j.thing.over?.maker, { 'beech-wood': 'valley', 'rock-wall': 'valley' }[j.thing.kind]].filter((x) => g.MAKERS.includes(x)); await Promise.all(m.map((x) => g.makerSoon(x))); }
+            if (j.thing.kind === 'made-thing') await (await import('/src/made/core.ts')).madeSoon();
+            const shown = { ...(c.SCENES[j.thing.kind].find((x) => x.name === j.thing.scene) ?? c.MORE[j.thing.kind]?.().find((x) => x.name === j.thing.scene)), ...j.thing.over };
             s.setCamera(j.thing.round ? t.onRound(scene, k, kind, shown, s.renderer.things, j.thing.round) : t.onWorld(scene, k, kind, shown, s.renderer.things, 'world', j.thing.lift));
             // Others on the same site, moved by `at`; and kinds that fill the ground by themselves.
             for (const w of j.thing.with ?? []) {
               const other = c.SCENES[w.kind].find((x) => x.name === w.scene), at = w.at ?? [0, 0, 0];
               t.onWorld(scene, k, l.KINDS.find((x) => x.id === w.kind), { ...shown, items: other.items.map((i) => ({ ...i, place: { ...i.place, offset: i.place.offset.map((x, q) => x + at[q]) } })) }, s.renderer.things, 'world', j.thing.lift);
+            }
+            if (j.clip) {
+              // Every camera from the scene's first moment: the site goes on with the ground.
+              const n = Math.round(j.clip.secs * j.clip.fps), base = scene.time ?? 0n, { SECOND } = await import('/src/universe/clock.ts'), cams = Array.from({ length: n }, (_, i) => t.onWorld(scene, k, kind, t.panned(shown, i / j.clip.fps), { put() {} }, 'world', j.thing.lift));
+              window.__clip = async (i) => {
+                scene.time = base + SECOND * BigInt(Math.round(1e6 * i / j.clip.fps)) / 1000000n; s.setBodies(scene); s.setCamera(cams[i]);
+                await new Promise((d) => requestAnimationFrame(() => requestAnimationFrame(d)));
+              };
             }
             if (j.thing.chosen) s.renderer.things.chosen = j.thing.chosen;
             if (j.thing.gone) s.renderer.things.drop({ frame: `${scene.frame.id}/world/ground`, level: 0, at: [0, 0, 0] });
@@ -125,7 +147,7 @@ try {
       await ready(page);
       await page.waitForTimeout(job.settle ?? 1200);
       const row = { id: job.id, fov: at }, costs = () => page.evaluate(() => globalThis.paced.costs());
-      if (size < 1 && !job.film) { row.sent = await guard.finish(); judge(await costs(), size, { state: guard }); console.log(JSON.stringify({ ...row, probe: size })); return; }
+      if (size < 1 && !job.film && !job.clip) { row.sent = await guard.finish(); judge(await costs(), size, { state: guard }); console.log(JSON.stringify({ ...row, probe: size })); return; }
       if (job.hash) {
         const raw = Buffer.from(await page.evaluate(async (bands) => (await window.__galaxySession.readback({ stage: 'optics', ...bands && { bandIds: bands } })).b64, job.bands), 'base64');
         writeFileSync(join(out, `${job.id}.f32`), raw);
@@ -172,6 +194,18 @@ try {
         row.exposure = await page.evaluate(async ({ then, stops }) => { const s = window.__galaxySession, e = await s.holdExposure(); s.setInstrument({ obs: { ...then, exposureTimeSec: e[0] * 2 ** (stops ?? 0) } }); return e; }, job);
         await ready(page);
         await page.waitForTimeout(job.settle ?? 1200);
+      }
+      if (job.clip) {
+        const dir = join(out, job.id), n = Math.round(job.clip.secs * job.clip.fps); mkdirSync(dir, { recursive: true });
+        row.exposure = await page.evaluate(() => window.__galaxySession.holdExposure());
+        await page.evaluate((s) => window.__galaxySession.frameSeconds(s), 1 / job.clip.fps);
+        for (let i = 0; i < n; i++) {
+          if (size < 1 && i % 20) continue;
+          await page.evaluate((i) => window.__clip(i), i); await ready(page);
+          if (size === 1) await shot(page, join(dir, `${String(i).padStart(5, '0')}.jpg`), true);
+        }
+        if (size < 1) { row.sent = await guard.finish(); judge(await costs(), size, { state: guard }); return; }
+        row.clip = n;
       }
       if (job.film) {
         // Every frame of the flight through the session, and where double precision puts the planet's edge in the middle column.

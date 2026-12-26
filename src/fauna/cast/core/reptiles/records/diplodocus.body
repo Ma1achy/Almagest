@@ -1,0 +1,74 @@
+# Diplodocus carnegii, 24 m. MILLIMETRES. Femur 1540, tibia 1010, humerus 1000, ulna 750, neck about 6.2 m, trunk 3.4 m, tail about 13.5 m (PRIOR, from the well-known Carnegie skeleton; sources 39 to 41). Rest: walking slowly, neck level, tail off the ground.
+body diplodocus cell=26
+bone root - from=0,0,3050 len=30 dir=0
+chain trunk root n=5 len=2700 dir=0,-6 from=0,0,0
+chain neck trunk5 n=14 len=6200 dir=6,12,10,4,-2,-8
+bone head neck14 len=560 dir=-34
+chain loin root n=2 len=700 dir=180 from=0,0,0
+chain tail loin2 n=26 len=13400 dir=186,192,186,180,176,178,184
+bone humerus~ trunk5 from=.1,-560,520 len=1000 dir=-100 splay=2 r=230,170,160 front=1,0,0 k=120
+bone radius~ humerus~ len=760 dir=-84 splay=-2 r=165,125,115 front=1,0,0 k=80
+bone hand~ radius~ len=330 dir=-88 splay=0 r=120,125,140 front=1,0,0 k=60
+bone femur~ root from=0,-160,520 len=1540 dir=-84 splay=3 r=330,235,200 front=1,0,0 k=170
+bone tibia~ femur~ len=1010 dir=-100 splay=-2 r=205,165,140 front=1,0,0 k=90
+bone foot~ tibia~ len=300 dir=-72 splay=0 r=150,170,190 front=1,0,0 k=70
+loft bulk k=160
+  neck2 .5 330 420 300
+  neck1 .3 420 640 430
+  trunk5 .3 520 980 640
+  trunk4 .5 600 1220 800
+  trunk3 .5 660 1360 900
+  trunk2 .5 700 1360 910
+  trunk1 .4 700 1200 820
+  loin1 .3 640 960 680
+  loin2 .5 560 700 500
+  tail2 .5 460 520 390
+  tail4 .5 360 380 300
+  tail6 .5 280 280 235
+loft neckloft k=60
+  neck1 .8 330 480 340
+  neck2 .5 300 390 280
+  neck4 .5 225 285 215
+  neck6 .5 180 225 175
+  neck8 .5 148 185 145
+  neck10 .5 124 156 122
+  neck12 .5 104 130 104
+  neck14 .3 92 112 92
+  neck14 .9 88 104 88
+loft whip k=40
+  tail5 .5 310 320 260
+  tail7 .5 240 235 200
+  tail9 .5 185 180 158
+  tail11 .5 140 135 120
+  tail13 .5 105 100 92
+  tail15 .5 78 76 70
+  tail17 .5 58 57 53
+  tail19 .5 44 43 40
+  tail21 .5 33 33 31
+  tail23 .5 25 25 24
+  tail25 .5 18 18 18
+  tail26 .9 12 12 12
+loft skull kind=bone k=30
+  neck14 .8 86 98 86
+  head .10 94 92 92 2.3 2.2
+  head .32 96 88 92 2.5 2.3
+  head .56 76 78 78 2.5 2.4
+  head .80 56 66 72 2.4 2.6
+  head .93 40 54 64 2.3 2.7
+loft jaw kind=bone k=10
+  head .16 30 44 74 2 2.4 f=-72
+  head .50 26 36 68 2 2.4 f=-70
+  head .88 22 28 58 2 2.6 f=-62
+muscle shoulder~ trunk5 .2 -120 520 : humerus .25 60 30 : humerus .7 60 0  w=420,330,150 t=150 k=160
+muscle thigh~ loin1 .3 60 480 : femur .40 90 40 : tibia .10 90 0  w=430,360,170 t=190 k=170
+muscle ham~ tail1 .5 -60 330 : femur .45 -110 30 : tibia .16 -90 0  w=360,300,140 t=170 k=170
+muscle tailthigh~ tail7 .5 -60 170 : tail2 .5 -120 330 : femur .30 -120 0  w=210,280,150 t=150 k=150
+muscle calf~ femur .95 -60 0 : tibia .30 -90 20 : foot .05 -50 0  w=150,170,90 t=130 tend=0,.35 k=90
+eye eye~ head .36 26 74 r=26 yaw=78 pitch=6 open=.98 h=.62,.55 lid=4
+cut nostril~ k=4
+  head .84 9 9 11 f=22 o=40
+  head .84 9 9 11 f=24 o=66
+groove lipline~ head 1.02 -38 0 : head .94 -38 52 : head .70 -42 74 : head .42 -46 84  w=9 t=2.4 roll=90 tend=0,.1 k=3
+fine head~ head .5 0 40 r=300 edge=14
+skin * thick=12 gap=60 slide=.5 edge=74
+skin head,neck12,neck13,neck14 thick=4 gap=8 slide=.2 edge=20

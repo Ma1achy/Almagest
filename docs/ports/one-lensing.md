@@ -17,6 +17,8 @@ Reference: lensing-system 01-hole-in-front-of-galaxy, 04-two-holes, 05-cluster-a
 
 **Who uses it now:** the hole's layer, for its rays, its table and the directions it asks the far sky for. Its shader text and tables are the same as before the move.
 
+**Since then** (`port-lensing.md`): spinning and close holes, clusters, falling, flight, warp and other space-times, as the part `bent` of the body trace. What follows is about this older face, which the hole with its disc uses.
+
 **Not yet**
 - The finished picture's lens (`sky-and-lensing/lens-model.wgsl`, `lensing.ts`) still has its own law and a strength set by hand. After H6 it goes. Then lens scenes get what makes lensing strong in nature: a massive elliptical or a cluster at a real distance, a source far behind it nearly in line, a field of arcseconds to a minute; a slider changes the mass or the distances and says so.
 - The second image of a single star behind a hole, inside the ring and mostly fainter: each star has one record, which goes to the image on its own side (`src/photometric/lens/stars.ts`). The picture on the chip and the time of the bent pass are owed.

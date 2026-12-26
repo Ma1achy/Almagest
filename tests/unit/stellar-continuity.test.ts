@@ -81,7 +81,8 @@ it('advances an association in Myr and extinguishes it before slot reuse', () =>
 
 it('recovers the assigned spheroid mass regardless of the other light pools', () => {
   for (const enableCameraStars of [false, true]) for (const bulge of [.04, .2, .63, .86]) {
-    const p = {...host, bulge, enableCameraStars};
+    // A polar ring is a second disc with its part of the light: the share is that of the galaxy it goes round.
+    const p = {...host, polarRing: 0, bulge, enableCameraStars};
     let luminosity = 0;
     for (const [key, point] of catalogue(p)) {
       if (Math.floor(key / 1e7) === SplatComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;

@@ -109,6 +109,8 @@ export class Sky implements Catalogue {
   constructor(o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); }
 
   // --- tiles -------------------------------------------------------------------
+  /** A tile's fields, for the matter between the galaxies (early/web.ts). */
+  knot(level: number, cell: Vec3) { return this.web.knot(level, cell); }
   hosts(level: number, cell: Vec3): HostTile {
     const k = `${level}/${cell[0]}/${cell[1]}/${cell[2]}`, old = this.tiles.get(k);
     if (old) return old;

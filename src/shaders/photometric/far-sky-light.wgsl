@@ -30,3 +30,10 @@ fn far_light(d: vec3f) -> FarLight {
   }
   return FarLight(light * fs_view.k_ext.w, through, true);
 }
+// The share of the light of a single star, `far` scene units away in this direction, that the dust before it lets through.
+fn far_veil(d: vec3f, far: f32) -> vec3f {
+  let n = normalize(d); let level = FsLevel(fs_view.level.x, fs_view.level.y); var column = 0.0; var start = 0.0;
+  if (fs_view.level.z == 0u) { return vec3f(1.0); }
+  for (var k = 0u; k < FS_LAYERS; k++) { let c = fs_read(n, k, start, fs_view.ends[k], level); if (c.found && c.at < far) { column += c.column; } start = fs_view.ends[k]; }
+  return exp(-fs_view.k_ext.xyz * column);
+}

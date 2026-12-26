@@ -29,7 +29,13 @@ export interface VtSystemDesc {
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 export const floatBits = (x: number) => { f32[0] = x; return u32[0]!; };
 
+/** Nodes there is room for on the graphics card (host.ts). */
+export const MAX_NODES = 65536;
+
 export class VtTree {
+  constructor(readonly room = MAX_NODES) {}
+  /** Nodes that were not parted because the tree was full. The coarse ones stand in for what they would have held. */
+  refused = 0;
   nodes = new Uint32Array(VT_NODE_WORDS * 1024);
   private runs = new Ranges();
   /** Nodes in use, the holes of removed systems included. */
@@ -80,7 +86,7 @@ export class VtTree {
     const wrong = !whole(d.rootLevel, 1 - VT_LEVEL_BIAS, VT_LEVEL_MAX) ? `root level is ${d.rootLevel}`
       : !whole(d.maxLevel, 1 - VT_LEVEL_BIAS, VT_LEVEL_MAX) ? `finest level is ${d.maxLevel}`
       : ![0, 1, 2].every(i => d.aabbLo[i]! < d.aabbHi[i]! && whole(lo[i]!, -I, I) && whole(hi[i]!, -I, I)) ? `box is ${d.aabbLo.join(', ')} to ${d.aabbHi.join(', ')}`
-      : this.count + dims[0] * dims[1] * dims[2] >= VT_NO_PARENT ? `root grid is ${dims.join(' by ')} from node ${this.count}` : '';
+      : this.count + dims[0] * dims[1] * dims[2] > this.room ? `root grid is ${dims.join(' by ')} from node ${this.count}` : '';
     if (wrong) throw new RangeError(`vt: galaxy ${number} refused, its ${wrong}`);
     const first = this.take(dims[0] * dims[1] * dims[2]);
     let at = first;
@@ -175,12 +181,12 @@ export class VtTree {
     return { lo: this.cell(n).map(c => c * e) as [number, number, number], edge: e };
   }
 
-  /** Create the 8 children of n contiguously (x fastest); returns the first. */
+  /** Create the 8 children of n contiguously (x fastest); returns the first, or 0 if the tree is full: n then stands for them. */
   split(n: number): number {
     const existing = this.word(n, VtNodeWord.child);
     if (existing) return existing;
     const first = this.kids(n);
-    this.setWord(n, VtNodeWord.child, first);
+    if (first) this.setWord(n, VtNodeWord.child, first);
     return first;
   }
 
@@ -189,13 +195,14 @@ export class VtTree {
     const existing = this.word(n, VtNodeWord.child) || this.word(n, VtNodeWord.sumChild);
     if (existing) return existing;
     const first = this.kids(n);
-    this.setWord(n, VtNodeWord.sumChild, first);
+    if (first) this.setWord(n, VtNodeWord.sumChild, first);
     return first;
   }
 
   private kids(n: number): number {
     if (this.word(n, VtNodeWord.sumChild)) return this.word(n, VtNodeWord.sumChild);
     // A child's number of 0 means none, here and in the shaders: only a root grid may begin with the first node.
+    if (!this.runs.fits(8, this.room, 1)) { this.refused++; return 0; }
     const first = this.take(8, 1);
     const [x, y, z] = this.cell(n), l = this.level(n) + 1;
     for (let o = 0; o < 8; o++) this.init(first + o, l, 2 * x + (o & 1), 2 * y + ((o >> 1) & 1), 2 * z + ((o >> 2) & 1), n);

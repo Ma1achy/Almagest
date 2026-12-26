@@ -6,6 +6,8 @@ import { Halo, concentration, spin, spiralHaloMass, abundanceMatch } from '../ph
 import { luminosityDistanceMpc } from './cosmology';
 import defaults from '../procedural_defaults.json';
 import { cameraEye, cameraFocalPx, type CameraState } from '../../core/camera';
+import { heatObs } from '../../senses/heat';
+import { nightObs } from '../../senses/night';
 import type { ObsState, ProceduralGalaxyParams } from '../types';
 
 export const ARCSEC_PER_RAD = 648000 / Math.PI;
@@ -43,9 +45,9 @@ export function eyeNearby(p: ProceduralGalaxyParams, c: CameraState, o: ObsState
 }
 
 /** The observation as this eye makes it: redshift belongs to a galaxy seen
- * from its cosmological distance. Light met inside one has none. */
+ * from its cosmological distance. Light met inside one has none. Seen by warmth (senses/heat.ts), all is in that band. */
 export const seenObs = (p: ProceduralGalaxyParams, c: CameraState, o: ObsState): ObsState =>
-  o.redshiftZ && eyeNearby(p, c, o) ? { ...o, redshiftZ: 0 } : o;
+  nightObs(heatObs(o.redshiftZ && eyeNearby(p, c, o) ? { ...o, redshiftZ: 0 } : o));
 
 // Hogg (1999), eqs. 18, 21 and 22. LUT flux is already at d_L. A ray
 // samples (D_A / f_px)^2 of the source plane, in squared scene units.

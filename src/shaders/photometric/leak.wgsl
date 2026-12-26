@@ -131,6 +131,10 @@ fn geometry(u: f32, v: f32, family: i32, width: f32, pos: vec2f) -> f32 {
   return 1.0;
 }
 
+// Seconds that stray light acts for: while the film waits, and while the shutter is open, in effective time, as weak light fails in a
+// long exposure whichever way it came in. A print is ejected (family 6) after the exposure, so how long that was does not count.
+fn leak_seconds(family: i32, waits: f32, effective: f32) -> f32 { return waits+select(effective,0.,family==6); }
+
 @compute @workgroup_size(8,8)
 fn leak(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2i(gid.xy);
@@ -153,10 +157,8 @@ fn leak(@builtin(global_invocation_id) gid: vec3u) {
   }
   // A grey filter in front of the lens (film.wgsl) does not keep a leak out.
   let stops = effectiveEV+log2(0.78539816*cfg[1].w/(f*f))-max(0.,-2.-exposure.w);
-  // Stray illuminance is a fraction of the ambient (π L) acting while the
-  // film waits in the camera and during the exposure. Fog families use a
-  // fixed dose in lux seconds instead.
-  let dose = select(3.14159265*ambient.x*ip[2].y*(ip[2].z+t),ip[3].w*ip[2].y,family>=7)*g;
+  // Stray illuminance is a fraction of the ambient (π L). Fog families use a fixed dose in lux seconds instead.
+  let dose = select(3.14159265*ambient.x*ip[2].y*leak_seconds(family,ip[2].z,min(t,exp2(effectiveEV))),ip[3].w*ip[2].y,family>=7)*g;
   let e = dst[idx(p)];
   dst[idx(p)] = vec4f(e.rgb+ip[3].rgb*dose*exp2(-stops),e.w);
 }

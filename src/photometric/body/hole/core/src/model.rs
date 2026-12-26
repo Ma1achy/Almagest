@@ -4,6 +4,8 @@ use crate::swirl::{self, Pattern};
 use std::f64::consts::PI;
 
 pub const ROWS: usize = 512;
+/// The grid of the skin's law, even in ln r and in ln T from 300 K to 3e8 K (NC and NT of model.py).
+pub const LAW_R: usize = 24; pub const LAW_T: usize = 160;
 const G: f64 = 6.67430e-8; const C: f64 = 2.99792458e10; const MSUN: f64 = 1.98841e33;
 const EDD: f64 = 1.257e38; // erg/s a solar mass, hydrogen
 pub fn rg_cm(m: f64) -> f64 { G * MSUN * m / (C * C) }
@@ -16,13 +18,37 @@ pub struct Record {
     pub mass: f64, pub rate: f64, pub spin: f64, pub rout: f64, pub tau: f64, pub height: f64, pub flare: f64, pub stress: f64, pub limb: f64,
     pub skin: [f64; 2], pub sig: [f64; 2], pub sig_t: [f64; 2], pub taper: f64, pub floor: f64, pub hump: f64, pub haze: f64, pub wisps: f64, pub fold: f64,
     pub rim: f64, pub tear: f64, pub soft: f64, pub thin: f64, pub spread: f64, pub sink: f64, pub pattern: Pattern,
+    /// How the study marched it (jobs/*.json): a step, in heights of the disc, and the most optical depth in one.
+    pub stride: f64, pub most: f64,
 }
 impl Record {
-    /// The drained disc of `cloud/disc-volume-4`: long fine threads, wound tight. Fed at 6e-5, not 1e-4: a tenth cooler, so that the Planck law alone gives the oranges and reds that the study's film deepened.
+    /// The drained disc of `cloud/disc-volume-4` (shots.py, HERO), number for number: little gas, seen through.
     pub fn thin() -> Self {
-        Record { mass: 4.5e10, rate: 6e-5, spin: 0.0, rout: 26.0, tau: 0.4, height: 0.035, flare: 0.0, stress: 0.02, limb: 0.6, skin: [0.35, 0.5], sig: [1.75, 1.55], sig_t: [0.02, 0.02],
-            taper: 0.6, floor: 0.06, hump: 0.02, haze: 1e-3, wisps: 0.55, fold: 0.35, rim: 0.9, tear: 0.35, soft: 0.8, thin: 1.0, spread: 0.0, sink: 0.0,
-            pattern: Pattern { spin: 0.0, life: 0.9, cells: 18.0, octaves: 8, slope: 0.15, warp: 0.3, rise: 0.06, tall: 10.0, ridge: 0.45, seed: 1, born: 7.0, rough: 0.55, fine: 0.12, lean: 2.5, wide: 1.0, ease: 0.0, large: 1.0 } }
+        Record { mass: 4.5e10, rate: 1e-4, spin: 0.0, rout: 26.0, tau: 0.4, height: 0.035, flare: 0.0, stress: 0.02, limb: 0.6, skin: [0.35, 0.5], sig: [1.75, 1.55], sig_t: [0.02, 0.02],
+            taper: 0.6, floor: 0.06, hump: 0.02, haze: 1e-3, wisps: 0.55, fold: 0.35, rim: 0.9, tear: 0.35, soft: 0.8, thin: 1.0, spread: 0.0, sink: 0.0, stride: 1.4, most: 0.7,
+            pattern: Pattern { spin: 0.0, life: 0.9, cells: 18.0, octaves: 8, slope: 0.15, warp: 0.3, rise: 0.06, tall: 1.2, ridge: 0.45, seed: 1, born: 7.0, rough: 0.55, fine: 0.12, lean: 2.5, wide: 1.0, ease: 0.0, large: 1.0 } }
+    }
+    /// The standard thin disc of the same study (STATES, opaque): a smooth bright surface with glowing gas above it.
+    pub fn opaque() -> Self {
+        let u = Self::thin();
+        Record { stride: 0.9, most: 0.5, rate: 6e-4, tau: 1500.0, height: 0.03, stress: 0.008, sig: [0.2, 1.4], sig_t: [0.04, 0.04], haze: 8e-3, wisps: 0.85, fold: 0.45, tear: 0.2, floor: 0.0, skin: [0.2, 0.45], pattern: Pattern { slope: 0.35, cells: 14.0, lean: 1.5, ..u.pattern.clone() }, ..u }
+    }
+    /// The disc a torn star has made, fed by its own stream (cloud/disc-volume-3, jobs/others.json, D-tde): rays here know no spin, so it has none; the study's was .5.
+    pub fn torn() -> Self {
+        let u = Self::thin();
+        Record { stride: 0.9, most: 0.5, mass: 1e6, rate: 0.5, rout: 94.0, tau: 700.0, height: 0.2, flare: 0.1, stress: 0.008, skin: [0.1, 0.42], sig: [0.12, 1.1], sig_t: [0.5, 0.5], floor: 0.0, hump: 0.13, haze: 2e-4, tear: 0.2, soft: 14.0,
+            pattern: Pattern { life: 0.5, cells: 6.0, slope: 0.33, warp: 0.45, tall: 1.8, ridge: 0.45, born: 0.8, rough: 0.55, lean: 0.0, ..u.pattern.clone() }, ..u }
+    }
+    /// The small hot disc of a hole of ten suns (the same, D-hot10-xray).
+    pub fn hot() -> Self {
+        let u = Self::thin();
+        Record { stride: 0.9, most: 0.5, mass: 10.0, rate: 0.1, rout: 66.0, tau: 1500.0, height: 0.18954992, flare: 0.0, stress: 0.008, skin: [0.1, 0.42], sig: [0.12, 1.05], sig_t: [0.5, 0.5], floor: 0.0, hump: 0.12, haze: 5e-4, tear: 0.1, soft: 3.0,
+            pattern: Pattern { life: 0.6, cells: 10.0, slope: 0.42, warp: 0.45, tall: 1.8, ridge: 0.6, born: 1.6, rough: 0.55, lean: 0.0, ..u.pattern.clone() }, ..u }
+    }
+    /// Near the Eddington limit, held up by its own light (STATES, thick).
+    pub fn thick() -> Self {
+        let u = Self::thin();
+        Record { stride: 0.8, most: 0.6, mass: 9e10, rate: 0.4, tau: 300.0, height: 0.2, flare: -0.3, rout: 60.0, taper: 0.35, stress: 0.008, sig: [0.3, 0.7], sig_t: [0.2, 0.2], haze: 1e-2, hump: 0.03, skin: [0.25, 0.35], rim: 0.9, soft: 1.0, tear: 0.05, pattern: Pattern { cells: 14.0, slope: 0.4, born: 4.0, tall: 0.4, lean: 1.0, ..u.pattern.clone() }, ..u }
     }
 }
 
@@ -103,7 +129,7 @@ pub struct Row { pub ln_t: f64, pub ln_h: f64, pub ln_tau: f64, pub contrast: f6
 /// What the lumps of a pattern do on the mean, sampled once: b, c of `mass_law` and the three numbers of `settle`, over ln r. They do not depend on mass, rate or place.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sampled { pub law: [f64; 2], pub settle: [f64; 3] }
-pub struct Disc { pub record: Record, pub ri: f64, pub horizon: f64, pub lr0: f64, pub dlr: f64, pub rows: Vec<Row>, pub ease: f64, pub mass_law: [f64; 2] }
+pub struct Disc { pub record: Record, pub ri: f64, pub horizon: f64, pub lr0: f64, pub dlr: f64, pub rows: Vec<Row>, pub ease: f64, pub mass_law: [f64; 2], /** The skin's law on the study's grid: LAW_R radii by LAW_T temperatures. */ pub law: Vec<[f64; 3]> }
 
 fn interp(x: f64, x0: f64, dx: f64, v: &[f64]) -> f64 { let f = ((x - x0) / dx).clamp(0.0, v.len() as f64 - 1.000001); let i = f as usize; let f = f - i as f64; v[i] * (1.0 - f) + v[i + 1] * f }
 /// numpy's `interp` in r itself (rows are even in ln r).
@@ -122,7 +148,7 @@ impl Disc {
         let mut tau: Vec<f64> = r.iter().map(|&r| e.tau * (r.max(ri) / 20.0).powf(if r > 20.0 { -e.thin } else { -0.25 }) * (1.0 - 0.7 * (-((r - ri) / ri).max(0.0) / 0.35).exp())).collect();
         if e.spread > 0.0 { for i in 0..ROWS { let left = ((10.0 / e.spread).powf(1.75) - (r[i].max(10.0) / e.spread).powf(1.75)).exp(); tau[i] *= left * if r[i] > 20.0 { (r[i] / 20.0).powf(e.thin - 0.25) } else { 1.0 }; t[i] *= left.powf(0.25); } } // heat falls with the column (Lynden-Bell and Pringle 1974)
         let tri = interp_r(ri, &r, &tau); let f = 2.0 * e.rate / eta; for i in 0..ROWS { if r[i] < ri { tau[i] = f / (r[i] * fall(r[i], a) + f / tri); } } // the gas flows in at one rate
-        let cut: Vec<f64> = r.iter().zip(&tau).map(|(&r, &t)| t / (1.0 + ((r - e.rout * 1.25) / (e.taper * e.rout) * 4.0).clamp(-50.0, 50.0).exp()) * ((1.5 * e.rout - r) / (0.35 * e.rout)).clamp(0.0, 1.0).powi(2)).collect();
+        let cut: Vec<f64> = r.iter().zip(&tau).map(|(&r, &t)| t / (1.0 + ((r - e.rout * 1.25) / (e.taper * e.rout) * 4.0).clamp(-50.0, 50.0).exp())).collect();
         let skin: Vec<f64> = r.iter().map(|&r| e.skin[0] + (e.skin[1] - e.skin[0]) * smooth((r - 2.5 * ri) / (0.9 * e.rout))).collect();
         let hh: Vec<f64> = (0..ROWS).map(|i| h[i] / (1.0 + skin[i] * (0.24 * skin[i] * cut[i]).max(1.0).ln())).collect();
         let hr: Vec<f64> = hh.iter().zip(&r).map(|(h, r)| h / r).collect(); let ease = e.pattern.ease * interp((0.6 * e.rout).max(ri).ln(), lr0, dlr, &hr);
@@ -132,12 +158,14 @@ impl Disc {
         let most = st.iter().cloned().fold(1e-3, f64::max); let keep: Vec<f64> = (0..24).map(|i| { let x = most * i as f64 / 23.0; (v.iter().map(|v| (4.0 * x * v).exp()).sum::<f64>() / v.len() as f64).ln() / 4.0 }).collect();
         // Gas that falls inside the last stable orbit makes no heat, so it has no balance to keep: it carries in the correction it had there. With its own small depth it came out up to three times too hot, a false bright ring.
         let table = leaves_table();
+        let first = tau[r.partition_point(|&r| r < ri)]; // the depth of the first ring outside it, as in model.py
         let rows = (0..ROWS).map(|i| {
-            let own = (if r[i] < ri { tri } else { tau[i] }).max(1e-4); let (q0, q1) = leaves(own, &table);
+            let own = (if r[i] < ri { first } else { tau[i] }).max(1e-4); let (q0, q1) = leaves(own, &table);
             Row { ln_t: t[i].ln(), ln_h: hh[i].ln(), ln_tau: cut[i].max(1e-12).ln(), contrast: if r[i] < ri { 0.7 } else { 1.0 } * e.sig[1], spread_t: st[i], skin: skin[i], keep: interp(st[i], 0.0, most / 23.0, &keep),
                 extra: 0.25 / own, q0, q1 }
         }).collect();
-        let mut d = Disc { record: e, ri, horizon, lr0, dlr, rows, ease, mass_law };
+        let mut d = Disc { record: e, ri, horizon, lr0, dlr, rows, ease, mass_law, law: vec![] };
+        d.law = (0..LAW_R * LAW_T).map(|i| skin_law(&d, lr0 + (lr1 - lr0) * (i / LAW_T) as f64 / (LAW_R - 1) as f64, 300f64.ln() + 1e6f64.ln() * (i % LAW_T) as f64 / (LAW_T - 1) as f64)).collect();
         if balance && d.record.sig[1] > 0.0 { let c = known.map_or_else(|| d.settling(), |k| k.settle); d.settle(c); }
         d
     }
@@ -163,7 +191,8 @@ impl Disc {
     /// The gas at one place and time: opacity times density for each GM/c^2, depth of gas above it, and the pattern there.
     pub fn density(&self, lr: f64, phi: f64, z: f64, t: f64, foot: f64) -> (f64, f64, [f64; 4]) {
         let e = &self.record; let w = self.row(lr); let hh = w.ln_h.exp(); let a = z.abs() / hh; if a > 9.0 { return (0.0, 0.0, [0.0; 4]); }
-        let o = swirl::fields(lr, phi, z * (-lr).exp(), t, &e.pattern, foot); let x = (e.rout.ln() - lr) / e.rim + e.tear * (o[2] + 0.6 * o[0]) - 0.25 * (a - 0.8).max(0.0);
+        let o = swirl::fields(lr, phi, z * (-lr).exp(), t, &e.pattern, foot); let x = if w.contrast > 0.0 { (e.rout.ln() - lr) / e.rim + e.tear * (o[2] + 0.6 * o[0]) - 0.25 * (a - 0.8).max(0.0) } else { 9.0 }; // a disc without a pattern has no torn rim (march.py)
+       
         if x <= 1.0 - (21.9 / e.soft).sqrt() { return (0.0, 0.0, o); }
         let k = if x < 1.0 { (-e.soft * (1.0 - x).powi(2)).exp() } else { 1.0 }; let h = (e.hump * (1.8 - 0.8 * k) * o[2] + 0.07 * o[0]).exp() * (0.55 + 0.45 * k);
         let s = e.sig[0] + (w.contrast * (1.6 - 0.6 * k) - e.sig[0]) * (a / h / 0.9 - 0.2 + (1.0 - k)).clamp(0.0, 1.0);
@@ -205,14 +234,44 @@ impl Disc {
         o
     }
 }
-/// The numbers of the usual disc, the mean of 8 seeds (`examples/sample.rs`). None: the pattern, its strength or the depth it is seen in differ, so they must be sampled.
+/// The study's own numbers for its three discs (rings.py and swirl.mass_norm of cloud/disc-volume-4). None: the pattern, its strength or the depth it is seen in differ, so they must be sampled.
 fn shipped(e: &Record) -> Option<Sampled> {
-    let u = Record::thin(); let (p, q) = (&e.pattern, &u.pattern); let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
-    let same = e.spin == 0.0 && near(e.tau, u.tau) && near(e.height, u.height) && near(e.rout, u.rout) && e.sig == u.sig && e.sig_t == u.sig_t && near(e.floor, u.floor) && near(e.spread, 0.0) && near(e.sink, 0.0) && near(e.flare, u.flare) && e.skin == u.skin
-        && near(e.hump, u.hump) && near(e.haze, u.haze) && near(e.tear, u.tear) && near(e.soft, u.soft) && near(e.rim, u.rim) && near(p.life, q.life) && near(p.cells, q.cells) && p.octaves == q.octaves && near(p.slope, q.slope) && near(p.warp, q.warp) && near(p.tall, q.tall) && near(p.ridge, q.ridge) && near(p.born, q.born) && near(p.rough, q.rough) && near(p.fine, q.fine) && near(p.lean, q.lean) && near(p.wide, q.wide) && near(p.large, q.large) && p.ease.abs() < 1e-9;
-    same.then_some(USUAL)
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let like = |u: &Record| {
+        let (p, q) = (&e.pattern, &u.pattern);
+        [(e.spin, u.spin), (e.tau, u.tau), (e.height, u.height), (e.rout, u.rout), (e.flare, u.flare), (e.stress, u.stress), (e.taper, u.taper), (e.floor, u.floor), (e.spread, u.spread), (e.sink, u.sink), (e.hump, u.hump), (e.haze, u.haze), (e.wisps, u.wisps), (e.fold, u.fold), (e.tear, u.tear), (e.soft, u.soft), (e.rim, u.rim), (e.thin, u.thin),
+            (p.life, q.life), (p.cells, q.cells), (p.slope, q.slope), (p.warp, q.warp), (p.rise, q.rise), (p.tall, q.tall), (p.ridge, q.ridge), (p.born, q.born), (p.rough, q.rough), (p.fine, q.fine), (p.lean, q.lean), (p.wide, q.wide), (p.large, q.large), (p.ease, q.ease)].iter().all(|&(a, b)| near(a, b))
+            && p.octaves == q.octaves && e.sig == u.sig && e.sig_t == u.sig_t && e.skin == u.skin
+    };
+    [(Record::thin(), THIN), (Record::opaque(), OPAQUE), (Record::thick(), THICK)].into_iter().find(|(u, _)| like(u)).map(|(_, n)| n)
 }
-const USUAL: Sampled = Sampled { law: [0.55977, 0.13654], settle: [-0.90815, 0.59335, -0.17419] };
+const THIN: Sampled = Sampled { law: [0.5522720054088966, 0.136344466268336], settle: [-0.12526965361881667, -0.19154289255126306, 0.0056935054142280145] };
+const OPAQUE: Sampled = Sampled { law: [0.5242280660309403, 0.1370646124845581], settle: [-0.2957580977298068, 0.1887893528878797, -0.0029545519852993496] };
+const THICK: Sampled = Sampled { law: [0.5889625773887014, 0.11961642368142306], settle: [0.276073342683529, -0.1951024686508498, 0.04376027790313625] };
+/// What the skin of the gas makes of a black body of ln T = `lt` at radius e^lr: ln w, ln f, u of w B(fT) (1 - u + u mu) / (1 - u/2) (model.py `law`, engine.py `Table.coeff`).
+/// Under 5012 K it fades to a plain black body with u = 0.6 by 3500 K.
+pub fn skin_law(d: &Disc, lr: f64, lt: f64) -> [f64; 3] {
+    let a = d.record.spin; let r = lr.exp(); let lg = lt / 10f64.ln();
+    let g = (omega(r.max(d.ri), a).powi(2) * d.row(lr).ln_h.exp() * C * C / rg_cm(d.record.mass)).log10();
+    let y = ((g - 3.0 * (lg - 5.0).max(0.0)).clamp(3.0, 5.0) - 3.0).min(1.9999); let j = y as usize; let y = y - j as f64;
+    let x = ((lg - 3.70) / 0.06).clamp(0.0, 54.9999); let i = x as usize; let x = x - i as f64; let t = &crate::skin::SKIN;
+    let k = ((lt - 3500f64.ln()) / (5012f64 / 3500.0).ln()).clamp(0.0, 1.0); let v = |n: usize| ((t[i][j][n] * (1.0 - x) + t[i + 1][j][n] * x) * (1.0 - y) + (t[i][j + 1][n] * (1.0 - x) + t[i + 1][j + 1][n] * x) * y) * k;
+    [v(0), v(1), v(2) + 0.6 * (1.0 - k)]
+}
+/// The law read between the points of its grid, as the study and the shader read it (march.py `law`).
+pub fn law_at(d: &Disc, lr: f64, lt: f64) -> [f64; 3] {
+    let x = ((lr - d.lr0) / (d.dlr * (ROWS - 1) as f64) * (LAW_R - 1) as f64).clamp(0.0, LAW_R as f64 - 1.001); let y = ((lt - 300f64.ln()) / 1e6f64.ln() * (LAW_T - 1) as f64).clamp(0.0, LAW_T as f64 - 1.001);
+    let (i, j) = (x as usize, y as usize); let (x, y) = (x - i as f64, y - j as f64); let g = |a: usize, b: usize| d.law[a * LAW_T + b];
+    [0, 1, 2].map(|k| (g(i, j)[k] * (1.0 - y) + g(i, j + 1)[k] * y) * (1.0 - x) + (g(i + 1, j)[k] * (1.0 - y) + g(i + 1, j + 1)[k] * y) * x)
+}
+/// Light of a bit of gas (march.py, disc_march): ln of the temperature its black body is read at, before the shift, and ln of what that light is multiplied by.
+/// `above`: depth of gas over it; `o`: the pattern there; `slope`: d ln(brightness) / d ln T of the middle channel at a ln T, for hot spots too small to see.
+pub fn source(d: &Disc, lr: f64, above: f64, o: &[f64; 4], slope: impl Fn(f64) -> f64) -> (f64, f64) {
+    let w = d.row(lr); let tm = w.ln_tau.exp(); let mut lt = w.ln_t + w.spread_t * swirl::heat(o) - w.keep; lt += 0.25 * slope(lt).min(6.0) * w.keep * o[3];
+    let [lw, lf, u] = law_at(d, lr, lt); let b = grey(above.min(tm).min(6.0), tm, u); let fl = (1.0 - u / 3.0) / (1.0 - 0.5 * u);
+    let dl = 0.25 * ((1.0 + w.extra * fl / b) / (((1.0 - u) * w.q0 + u * w.q1) / (1.0 - u / 3.0) + w.extra * w.q0)).ln(); // hotter where thin, so that the light leaving a flat layer is the heat made in it
+    (lt + dl + lf, lw + b.ln())
+}
 /// Source at depth t in a grey layer open on both sides, over that of its mean temperature (Hubeny 1990).
 pub fn grey(t: f64, t0: f64, u: f64) -> f64 { ((1.0 - u) + u * t * (1.0 - 0.5 * t / t0.max(1e-9))) / (1.0 - 0.5 * u) }
 

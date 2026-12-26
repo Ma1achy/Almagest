@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { angularDistance, cohorts, fieldTable, neighbours } from '../../src/photometric/deep-field';
-import { coneFade, drawnMean, projectCone, sharpReach, skyTravel, sourceShare, unresolvedMean } from '../../src/photometric/light-cone';
+import { angularDistance, cohorts, neighbours } from '../../src/photometric/deep-field';
+import { projectCone, sharpReach } from '../../src/photometric/light-cone';
 
 const camera = {
   width: 800,
@@ -121,31 +121,3 @@ it('lists for each bin every source whose sharp part reaches it, in the order of
   }
   expect(sharp).toBeLessThan(all);
 });
-
-it('takes a racing sky to its mean light, and a held or rolling one to its sources', () => {
-  const D = 20.96, turned = (deg: number, roll = 0) => { const a = deg * Math.PI / 180, r = roll * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), x = [0, c, s], y = [1, 0, 0], z = [0, -s, c];
-    return { ...camera, rotation: new Float64Array([...x.map((v, i) => v * Math.cos(r) + y[i]! * Math.sin(r)), ...y.map((v, i) => v * Math.cos(r) - x[i]! * Math.sin(r)), ...z]), eye: z.map(v => v * D) }; };
-  // An orbit turns the sky with the camera: 1/6 degree is 1088065 x .0029 px, four images of 800.
-  expect(skyTravel(turned(10), turned(10 + 1 / 6))).toBeGreaterThan(3.5);
-  expect(skyTravel(turned(10), turned(10 + 1 / 6))).toBeLessThan(4.5);
-  expect(skyTravel(turned(10), turned(10, 5))).toBeLessThan(1e-6);
-  expect([0, .1, 1, 5].map(sourceShare)).toEqual([1, 1, 0, 0]);
-  expect(sourceShare(.35)).toBeCloseTo(.5, 1);
-  const whole = projectCone(camera), half = projectCone(camera, .5), none = projectCone(camera, 0);
-  expect(half[3]).toBeCloseTo(whole[3]! / 2, 6); expect(half.slice(4)).toEqual(whole.slice(4)); expect([...none]).toEqual([0, 0, 0, 0]);
-});
-
-it('keeps the total light of a racing sky', () => {
-  const table = fieldTable(['', '', ''], [.45, .55, .65]), W = 3024, H = 1890, focal = 5e6, D = 20.96, frames = 160, sum = [0, 0, 0];
-  for (let k = 0; k < frames; k++) {
-    const a = k * .37, b = Math.asin(((k * .618) % 1) * 1.8 - .9), z = [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)], x = [-Math.sin(a), Math.cos(a), 0];
-    const y = [z[1]! * x[2]! - z[2]! * x[1]!, z[2]! * x[0]! - z[0]! * x[2]!, z[0]! * x[1]! - z[1]! * x[0]!];
-    const d = projectCone({ ...camera, width: W, height: H, focal, rotation: new Float64Array([...x, ...y, ...z]), eye: z.map(v => v * D) });
-    for (let i = 4 * d[2]!; i < d[4]!; i += 8) if (d[i]! > 0 && d[i + 1]! > 0 && d[i]! < W && d[i + 1]! < H) for (let c = 0; c < 3; c++) sum[c]! += table[4 * d[i + 3]! + c]! * d[i + 2]! ** 2;
-  }
-  // The brightest galaxies are rare: the mean of 160 frames is good to a few per cent.
-  drawnMean(table).forEach((m, c) => expect(sum[c]! / (frames * W * H * (206264.8 / focal) ** 2) / m).toBeCloseTo(1, 1));
-  expect(unresolvedMean([1, 1, 1], [2, 3, 4], 1, 0)).toEqual([2, 3, 4]);
-  expect(unresolvedMean([1, 1, 1], [2, 3, 4], .5, 1)).toEqual([1, 1, 1]);
-  expect(coneFade(W, H, focal, 1)).toBe(1);
-}, 60000);

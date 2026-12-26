@@ -75,7 +75,9 @@ describe('offline canonical OB donor catalogue', () => {
     const smaller = buildCanonicalObDonorCatalogue({ presetId: 'spiral', sourceBudget: 'laptop_32k' });
     expect(smaller.canonicalSceneKey).not.toBe(standard.canonicalSceneKey);
     expect(smaller.canonicalParams.nStellar).toBe(4600);
-    expect(smaller.donors.length).toBeLessThan(standard.donors.length);
+    // Clusters stand where they stand, however many stars are drawn between them.
+    expect(smaller.donors.length).toBe(standard.donors.length);
+    expect(smaller.donors.map(d => d.positionHr)).toEqual(standard.donors.map(d => d.positionHr));
     const differentLuminosity = buildCanonicalObDonorCatalogue({
       presetId: 'spiral', model: { intrinsicLum1e6LsunR: 22500 },
     });

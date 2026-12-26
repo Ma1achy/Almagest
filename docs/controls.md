@@ -8,6 +8,8 @@ Arrows, Enter and Esc, and on a pad the cross, South, East and Start, always wor
 
 A new action: one line in `actions.ts`, one in `defaults.ts`, one in `Digicam.act`.
 
+`pilot.ts` moves the view by those steps, never by the frame: a slow frame takes several of them, a quarter of a second's worth at most. What lies between two steps is only drawn and then taken back (`Glass.settle`). So a flight is the same on every screen, and `track.ts` can fly it again from what was asked for in each step; whatever else moved the view or the clock leaves a mark in it. The merger of two galaxies does not run along in a flight that is flown again. Trips and the scene's clock go by the frame (`Engine.pass`).
+
 ## The engine's own menu
 
 Nothing for developers is in the settings or in Find. F3 shows and hides the numbers over the scene; the semicolon does the same, since many Macs keep F3 for the system. Held with a letter: H the menu, G the graph, P the time of each part, B the benchmark, V views and switches, C copies a report, R records a minute into a file. All of them can be changed under Controls. Without a keyboard: seven quick presses on the version in Settings, About.

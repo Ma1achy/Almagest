@@ -27,13 +27,25 @@ struct AutoExposureUniform {
   // of all blocks of the picture without a subject (0: not known).
   tone: vec4f,
   // A developed look: share of the black level kept, stretched level of
-  // the frame's log mean (zero = no look), and the stretch's range.
+  // the frame's log mean (zero = no look), and the stretch's range. Below zero: a scene
+  // with the exposure of its old picture; then z = the white level and w = the stretch.
   look: vec4f,
   // xyz = weights of the bands in the displayed surface brightness,
   // w = 1 with a star system in the scene: one stop a bin, up to a sun's face.
   surface: vec4f,
   // xyz exposure of each channel in the ideal view, w = on.
   channel_exposure: vec4f,
+  // For the film of a world (observe/scene-exposure.ts worldMeter): x = light of a white card in its sun, in the displayed surface brightness (0: no such film),
+  // y = share of the pixels under the key, z = the key, w = 1 count only what has light, + 2 count brightness, + 4 a fixed light of y cards.
+  world: vec4f,
+  // x = how far the picture is of a world (worldShare)
+  world_: vec4f,
+  // The strongest sun in the picture: xy = its place, z = radius about it that a film does not meter, pixels, w = how much of the picture is film.
+  sun: vec4f,
+  // The sky over level ground, for a film: where dot(xy, pixel) + z is above 0; w = how much it counts for less.
+  sky_side: vec4f,
+  // Exposure for what a sun lights (body/develop.ts): x = share of the picture that is so exposed, 0 off; y = white over the metered light in the look's own curve, 0 where the film has it.
+  lit: vec4f,
 }
 
 const AUTO_EXPOSURE_SUN_LOG2 = 49.;
@@ -41,8 +53,8 @@ fn wide_meter() -> bool { return u_ae.surface.w > .5; }
 
 // Bins 0-63 hold the exposure metric, 64-127 the displayed surface
 // brightness (sky excluded) that sets the black and white levels. Centre
-// Auto additionally sums linear flux within those bins in 128-191.
-var<workgroup> sh_bins: array<atomic<u32>, 192>;
+// Auto additionally sums linear flux within those bins in 128-191. 192-255 hold the light of a world against a white card in its sun.
+var<workgroup> sh_bins: array<atomic<u32>, 256>;
 
 // Metering patterns, as on a camera body (Nikon/Canon manuals):
 //   0 matrix     uniform zones; the statistic ignores small bright points
@@ -89,13 +101,23 @@ fn meter_block(light: vec3f, cell: vec2u) {
   let subject = subject_weight(cell);
   let w_f = metering_weight(u32(round(u_ae.cfg0.y)), dot(r,r))*subject;
   // The display levels describe the whole frame, whatever the pattern. A plain block counts 4, so weights are held to a quarter.
-  let blocks = u32(round(4.*subject));
+  // Nobody meters the sun, nor the glare of the air close about it: the land it lights would come out black. Under a tenth of a block it counts as empty.
+  let glare = u_ae.sun.w*(1.-smoothstep(.75,1.,length(vec2f(cell)*4.+2.-u_ae.sun.xy)/max(u_ae.sun.z,1.)));
+  // Standing on a world one exposes for the land, and for a bright sky only as far as there is nothing else.
+  let over = .75*u_ae.sky_side.w*smoothstep(-8.,8.,dot(u_ae.sky_side.xy,vec2f(cell)*4.+2.)+u_ae.sky_side.z);
+  let blocks = u32(round(4.*subject*(1.-glare)*(1.-over)));
   // The eye's blue cone adds nothing to brightness, but light that only it sees, deep in a sea, is light: a fiftieth of the strongest band at least.
   let surface = max(dot(em,u_ae.surface.xyz),.02*max(em.x,max(em.y,em.z)))/obs.flux_cfg.x;
   let level = level_bin(surface);
   atomicAdd(&sh_bins[64u+level], blocks);
   if (u_ae.cfg0.x == 2. && u_ae.cfg0.y == 1. && level > 0u) {
     atomicAdd(&sh_bins[128u+level], blocks*level_offset(surface,level));
+  }
+  if (u_ae.world.x > 0.) {
+    // Every block counts alike. A film that shows brightness is exposed for it: a pixel near a corner holds less of the sky.
+    let off = (vec2f(cell)*4.+2.-.5*scr)*sqrt(obs.flux_cfg.x)/206264.806;
+    let even = select(1.,pow(1.+dot(off,off),1.5),(u32(u_ae.world.w)&2u)!=0u);
+    atomicAdd(&sh_bins[192u+world_bin(surface*even/u_ae.world.x)],1u);
   }
   let meter_w = u32(round(1024.0*w_f));
   if (meter_w > 0u) {
@@ -105,11 +127,21 @@ fn meter_block(light: vec3f, cell: vec2u) {
 
 // Add the group's bins to the frame's. Call with every lane, after a barrier.
 fn publish_bins(lane: u32, lanes: u32) {
-  for (var i = lane; i < 192u; i += lanes) {
+  for (var i = lane; i < 256u; i += lanes) {
     let count = atomicLoad(&sh_bins[i]);
     if (count > 0u) { atomicAdd(&hist_bins[i], count); }
   }
 }
+
+// Bins of the light of a world, a white card in its sun being 1: a stop each from 2^-20 to 2^-5, then an eighth, up to twice the card. 0: darker, the sky behind it.
+fn world_bin(light: f32) -> u32 {
+  if (!(light > exp2(-20.))) { return 0u; }
+  let l = log2(light);
+  if (l < -5.) { return min(15u,1u+u32(l+20.)); }
+  return min(63u,16u+u32((l+5.)*8.));
+}
+// Stops of its lower edge.
+fn world_start(i: u32) -> f32 { return select(-5.+(f32(i)-16.)/8.,f32(i)-21.,i < 16u); }
 
 fn lum_bin(lum: f32) -> u32 {
   if (lum <= exp2(AUTO_EXPOSURE_MIN_LOG2)) { return 0u; }

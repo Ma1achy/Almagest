@@ -57,18 +57,18 @@ export const VtSystemFloat = {
   rootLo: 44,
   /** u32: table offset (vec4 rows), light-group offset, prim offset, flags. */
   tables: 48,
-  /** Its number, and of its carried gas (VtKey; carried-gpu.ts carriedKey, all 0 without). */
+  /** Of its carried gas (VtKey; carried-gpu.ts carriedKey, all 0 without). */
   key: 52,
 } as const;
 
 /** VtSystem.key as words; `reach` is a float's bits. */
-export const VtKey = { system: 0, starsStay: 1, reach: 2, level: 3 } as const;
+export const VtKey = { born: 0, gas: 1, reach: 2, level: 3 } as const;
 
 /** VtPrim. */
 export const VtPrimRows = new Table('VT_PRIM', { centre: ['x', 'y', 'z', 'kind:u32'], frame: 3, params: 1, params2: 1 } as const);
 export const VT_PRIM_FLOATS = 4 * VtPrimRows.rows;
 export const VT_PRIM_BYTES = 4 * VT_PRIM_FLOATS;
-export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5, FLOW: 6, SHELL: 7, PN: 8 } as const;
+export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5, FLOW: 6, SHELL: 7, PN: 8, /** A studied nebula (study/). */ STUDY: 9 } as const;
 /**
  * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
  * 4 + 4c (xyz), params at 16, params2 at 20. Lengths are local units.

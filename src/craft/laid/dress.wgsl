@@ -253,6 +253,25 @@ fn old_dress(m: OldMat, col: vec3f, open: f32, uv: vec2f, p: vec3f, n0: vec3f, f
       }
     }
     case 5u: { return old_rock(m, refl, tran, p, n, max(fp, 0.0015)); }
+    // Stone whose colours came from its maker with its corners, and its small relief (rock-world/draw, `made_of`). tex: 0 ground, 1 block, 2 crystal, 3 what grows on walls.
+    case 70u: {
+      var by = array<vec2f, 3>(vec2f(60.0, 0.14), vec2f(190.0, 0.15), vec2f(520.0, 0.12));
+      if (m.tex == 1u) {
+        by = array<vec2f, 3>(vec2f(45.0, 0.13), vec2f(130.0, 0.12), vec2f(420.0, 0.09));
+        // Crystals in the stone, where a grain covers a pixel.
+        if (fp * 260.0 < 1.2) { let w = old_noise(p * 260.0); if (w > 0.55) { refl = mix(refl, vec3f(0.32, 0.31, 0.27), 0.5); rough *= 0.6; } else if (w < -0.62) { refl = mix(refl, vec3f(0.05, 0.055, 0.03), 0.6); } }
+      } else if (m.tex == 2u) { by = array<vec2f, 3>(vec2f(90.0, 0.03), vec2f(1.0, 0.0), vec2f(1.0, 0.0)); }
+      else if (m.tex == 3u) { by = array<vec2f, 3>(vec2f(38.0, 0.12), vec2f(140.0, 0.10), vec2f(1.0, 0.0)); }
+      var g = vec3f(0.0);
+      for (var i = 0; i < 3; i++) {
+        let f = by[i];
+        if (f.y <= 0.0 || fp * f.x >= 0.7) { continue; }
+        let q = p * f.x;
+        let h = old_noise(q);
+        g += vec3f(old_noise(q + vec3f(0.25, 0.0, 0.0)) - h, old_noise(q + vec3f(0.0, 0.25, 0.0)) - h, old_noise(q + vec3f(0.0, 0.0, 0.25)) - h) * (4.0 * f.y);
+      }
+      n = normalize(n - (g - n * dot(g, n)));
+    }
     case 7u: { return old_melt(m, refl, p, n, max(fp, 0.0015)); }
     case 9u: { let e = old_earth(p, n, m.bump, max(fp, 0.002)); refl = mix(refl, refl * m.tran, e.two) * e.tone; tran = vec3f(0.0); n = e.n; }
     case 6u: {
@@ -316,13 +335,14 @@ fn old_alive(p: vec3f, nv: f32, fp: f32) -> f32 {
 }
 // Three colours into the bands.
 fn old_bands(c: vec3f) -> vec3f { return c.r * substance_row(OLD_COLOURS.x).sent + c.g * substance_row(OLD_COLOURS.y).sent + c.b * substance_row(OLD_COLOURS.z).sent; }
+var<private> old_most: f32 = 0.66;
 fn old_matter(m: OldMat, d: Dressed, glow: vec3f) -> Matter {
   var refl = max(d.refl, vec3f(0.0));
   var tran = max(d.tran, vec3f(0.0));
-  // As the tracer kept them: none over 0.66, both together under 0.95.
+  // As the tracer kept them: none over 0.66 (0.9 in snow), both together under 0.95.
   let top = max(max(max(refl.r, refl.g), refl.b), max(max(tran.r, tran.g), tran.b));
   let both = max(max(refl.r + tran.r, refl.g + tran.g), refl.b + tran.b);
-  let k = select(select(1.0, 0.95 / both, both > 0.95), 0.66 / top, top > 0.66);
+  let k = select(select(1.0, 0.95 / both, both > 0.95), old_most / top, top > old_most);
   refl *= k;
   tran *= k;
   maker_through = old_bands(tran);

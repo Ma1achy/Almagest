@@ -77,7 +77,7 @@ export function detectorUniforms(out: Float32Array, cam: PhysicalCameraConfig, o
   out[23] = cam.readNoiseElectrons;
   // pixel_flux returns a mean. Convert it to integrated native flux once.
   out[4] = Number(!!cam.virtualCamera);
-  const pitch = out[4] ? 1 : scale / renderGrid(params, camera, obs).pixelScaleArcsec;
+  const pitch = out[4] ? 1 : scale / (renderGrid(params, camera, obs).pixelScaleArcsec * (cam.finder ?? 1));
   out.set([pitch, pitch ** 2, cam.gainEPerAdu, n], 24);
   new Uint32Array(out.buffer, out.byteOffset)[32] = frame;
   // Gunn et al. (2006) §4.3 and Fig. 17. Relative throughput after

@@ -18,6 +18,8 @@ export interface WasmCore<E extends Exports> {
   soon(): Promise<void>;
   /** Asks it. What `f` gives back must be a copy: its memory is the next question's. */
   ask<T>(f: (c: E) => T): T;
+  /** One of its own, for work whose memory must last over many questions; it goes when nobody holds it. */
+  own(): E;
   /** Lets go of its memory: the next question starts a new one. For makers that hold a whole world at a time. */
   drop(): void;
 }
@@ -50,11 +52,11 @@ export function heldFile(name: string, url: () => URL): HeldFile {
 }
 export function wasmCore<E extends Exports>(name: string, url: () => URL, version: string, imports: WebAssembly.Imports = {}): WasmCore<E> {
   let core: E | undefined;
-  const { bytes, here, soon } = heldFile(name, url);
-  return { version, here, soon, drop: () => { core = undefined; },
+  const { bytes, here, soon } = heldFile(name, url), own = () => new WebAssembly.Instance(new WebAssembly.Module(bytes()), imports).exports as unknown as E;
+  return { version, here, soon, own, drop: () => { core = undefined; },
     ask: f => {
       // If it breaks on a question its memory is not to be trusted: the next one starts a new one.
-      const c = core ?? new WebAssembly.Instance(new WebAssembly.Module(bytes()), imports).exports as unknown as E; core = undefined;
+      const c = core ?? own(); core = undefined;
       const made = f(c); core = c;
       return made;
     } };

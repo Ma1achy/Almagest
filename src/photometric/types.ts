@@ -1,3 +1,5 @@
+import type { FirstLightObs } from '../early/settings';
+import type { WebObs } from '../early/web-view';
 import type { CameraState } from '../core/camera';
 import type { LookId } from '../graph/looks';
 
@@ -8,6 +10,7 @@ import {
 
 import type { DarkObs } from './observe/dark-matter-look';
 import type { NumbersObs } from './observe/numbers';
+import type { SenseObs } from '../senses/sense';
 export * from './generated/abi';
 
 // Internal volume quadrature records share the 64-byte upload stride with
@@ -111,6 +114,8 @@ export interface ProceduralGalaxyParams {
   flows?: import('./volume/flow').FlowSpec[];
   /** This many young-star jets, each in one of the galaxy's young clusters, from the seed. */
   jets?: number;
+  /** One studied nebula beside the galaxy (study/index.ts), by its name. */
+  study?: string;
   seed: number;
   nStellar: number;
   nDustEmit: number;
@@ -340,7 +345,10 @@ export interface ProceduralGalaxyParams {
   starSubjectBright?: number;
 }
 
-export interface ObsState extends DarkObs, NumbersObs {
+/** A map of the world one is at, laid on it (body/maps). `over`: maps whose lines lie on it too; `at`: which step of one that has several. */
+export interface WorldMapObs { id: string; over?: string[]; at?: number }
+export interface ObsState extends DarkObs, NumbersObs, FirstLightObs, WebObs, SenseObs {
+  worldMap?: WorldMapObs;
   surveyPreset: SurveyPresetId;
   bandIds: [string, string, string];
   /** Bands with a colour each, in place of the three above, which then name the strongest of each channel (observe/band-colours.ts). */
@@ -348,6 +356,10 @@ export interface ObsState extends DarkObs, NumbersObs {
   bandWavelengthsUm: [number, number, number];
   /** Custom wavelengths only: top-hat width of each channel in ln(wavelength); null or absent is the default 14 % Gaussian. */
   bandWidths?: [number | null, number | null, number | null];
+  /** Custom wavelengths on the ideal camera: a black body of this heat, K, shows as white. Absent: each channel is exposed for a galaxy's disc. */
+  bandWhiteK?: number;
+  /** The colour that white is printed in, for one band shown alone: light of the three display channels. */
+  bandTint?: [number, number, number];
   bandLabels: [string, string, string];
   /** Luminosity distance D_L in Mpc (converts intrinsic L_r -> observed nMgy). */
   distanceMpc: number;
@@ -371,7 +383,11 @@ export interface ObsState extends DarkObs, NumbersObs {
   exposeForGalaxy?: boolean;
   /** Three changes to every picture, each on unless set to false, so that before and after can be compared one at a time: exposure and
    *  display levels follow the light over time; the meter goes by area, so small bright things count less; wide wings round light far above white. */
+  /** The visitor chose the camera or look in use: no scene changes it. */ lookChosen?: boolean;
   exposureGlide?: boolean; meterByArea?: boolean; farWings?: boolean;
+  /** Three changes to pictures of worlds that a sun lights, each off unless set, to be judged one at a time (docs/ports/port-engine-light.md): the shadows of land and
+   *  clouds in the haze; exposure for the lit subject, with the sun's glare left out and the sky counted for less; the film curve in place of the look's. */
+  hazeShadows?: boolean; litExposure?: boolean; litFilm?: boolean;
   /** Optional rest-frame narrowband H-alpha line weight blended into R. */
   halphaNarrowbandWeight?: number;
   /** GPU false-colour shader inspection mode (0 = normal photometric). */
@@ -384,6 +400,9 @@ export interface ObsState extends DarkObs, NumbersObs {
   universeSky?: boolean;
   /** Seed of that universe (names/universe.ts); absent for the usual one. */
   universeSeed?: number;
+  /** How common imagined life and peoples are in it, 0 to 1; absent for none (universe/common.ts). */
+  imagined?: number; peoples?: number;
+  /** Causes that are not ours in it (universe/common.ts, LAWS). */ planets?: number; wet?: number; metals?: number; began?: number;
   /** Address of the catalogue's galaxy that the scene is, as text; absent for a scene that is no record. */
   universeAt?: string;
   /** Near a star, planet or hole the galaxy round the camera is read from a store by direction (volume/far-sky.ts). */
@@ -413,6 +432,8 @@ export interface ObsState extends DarkObs, NumbersObs {
   sourceRedshiftZ?: number;
   /** Multi-configuration strong lensing topology (single galaxy, Einstein cross quasar, cluster, double ring). */
   lensMode?: StrongLensMode;
+  /** In the drawn looks the owner's sketch of a galaxy stands behind the lens (drawn/first/lens-ask.ts). */
+  lensedDrawing?: boolean;
   /** Whether background source is locked to lens sky vector (true) or world sphere (false, slides across caustics on orbit!). */
   lensLock?: boolean;
   /** Foreground Milky Way Integrated Flux Nebula (IFN) galactic dust cirrus intensity in [0, 1.5] (default 0.15). */
@@ -444,6 +465,10 @@ export interface ObsState extends DarkObs, NumbersObs {
   surveyReplay?: boolean;
   surveyStretch?: boolean;
   exposureProgram?: 'Auto'|'P'|'Av'|'Tv'|'M';
+  /** Fires with a photo, never in the live picture; absent: off. Slow: the shutter stays open as long as without it. */
+  flash?: 'auto' | 'on' | 'slow';
+  /** A flashlight in the hand; absent: off. `degrees`: the whole width of its bright middle. */
+  torch?: { lumens: number; degrees: number; kelvin: number } | { watts: number; um: number; degrees: number };
   iso?: number;
   filmProgram?: 'Av'|'Tv'|'P'|'Auto';
   filmIndex?: number;
@@ -539,7 +564,7 @@ export interface ObsState extends DarkObs, NumbersObs {
   /** Put the picture down by hand, on paper or a board (drawn/stage.ts). Off when unset. */
   drawn?: import('./drawn/stage').DrawnSettings;
   /** Order of what is laid over the finished picture; unset: dark matter, numbers, then the drawing (graph/chain.ts). */
-  overlays?: ('DarkMatter' | 'Numbers' | 'Drawing')[];
+  overlays?: ('DarkMatter' | 'Numbers' | 'WorldMap' | 'Senses' | 'Drawing')[];
   /** With a look: colour the scene's galaxies as if at rest with the viewer, as they are for anyone near them.
    *  Background galaxies, brightness and scale keep the true redshift. */
   showAtRest?: boolean;

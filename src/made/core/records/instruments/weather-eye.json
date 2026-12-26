@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "id": "weather-eye",
+ "base": "hangs over one place and maps the warmth of cloud: one wing, so that its cold eyes see no warm plate",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 3283,
+ "step": "now",
+ "need": {
+  "signal": "heat",
+  "wave": 1.1e-05,
+  "sharp": 11.5,
+  "field": 17,
+  "aim": "world",
+  "rate": 100000000.0,
+  "work": 900,
+  "magnet": 1e-10
+ },
+ "place": {
+  "where": "orbit",
+  "home": 35800000.0
+ },
+ "state": {
+  "worn": 0.3
+ },
+ "craft": {
+  "thrift": 1.0
+ }
+}

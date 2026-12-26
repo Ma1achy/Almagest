@@ -9,8 +9,11 @@ function square(n: number, maker: Maker, l: number, wide: number) {
   for (let o = 0; o < w.length; o += PIECE) { const size = Math.floor(w[o + 13]! % 48 / 12); sizes.set(size, [...sizes.get(size) ?? [], lumpOf(maker, w, f, o, [f[o]!, f[o + 1]!, f[o + 2]!] as V3)]); }
   return [...sizes].map(([size, all], i) => patch(n + i, onSite(n + i, [0, 0, 0], 0).place, { maker, size, shape: -1, widthM: 8 * 0.5 ** l, seenM: 3600 * 0.5 ** l, dust: [...a.dustSent, a.dust] }, [all])!);
 }
+/** Asked when a scene is opened, once: on a page the maker may not be there yet when the list is read (ground/core.ts groundSoon). */
+const once = <T>(make: () => T): (() => T) => { let made: { it: T } | undefined; return () => (made ??= { it: make() }).it; };
+const mars = once(() => [...square(0, 'mars', 3, 30), ...square(4, 'mars', 4, 16)]), moon = once(() => [...square(0, 'moon', 3, 30), ...square(4, 'moon', 4, 16)]);
 export const scenes: readonly KindScene<Patch, Lump>[] = [
   // The camera and the sun of the old picture. In the engine the place itself is wanted for it (tools/kinds/site.ts, `site`).
-  { name: 'mars', items: [...square(0, 'mars', 3, 30), ...square(4, 'mars', 4, 16)], eye: [0, 0, 1.7], to: [-2.5, 12, 0.15], fovDeg: 40, sun: { heightDeg: 31, azimuthDeg: 205 }, like: ['ground-close-images/views/mars'] },
-  { name: 'moon', items: [...square(0, 'moon', 3, 30), ...square(4, 'moon', 4, 16)], eye: [0, 0, 1.65], to: [3, 14, 0.4], fovDeg: 40, sun: { heightDeg: 17, azimuthDeg: 332 }, like: ['ground-close-images/views/moon'] },
+  { name: 'mars', get items() { return mars(); }, eye: [0, 0, 1.7], to: [-2.5, 12, 0.15], fovDeg: 40, sun: { heightDeg: 31, azimuthDeg: 205 }, like: ['ground-close-images/views/mars'] },
+  { name: 'moon', get items() { return moon(); }, eye: [0, 0, 1.65], to: [3, 14, 0.4], fovDeg: 40, sun: { heightDeg: 17, azimuthDeg: 332 }, like: ['ground-close-images/views/moon'] },
 ];

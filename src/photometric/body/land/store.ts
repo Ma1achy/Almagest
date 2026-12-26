@@ -2,6 +2,7 @@
 import { Table } from '../../../engine/table';
 import { SOURCE_FLOATS, SourceRows } from '../frame';
 import { retire } from '../../gpu/retired';
+import { takeTurn, turnFree } from '../../gpu/turns';
 import { noteFault, spawn } from '../../../core/spawn';
 import { PC_PER_KM, convert, convertVector } from '../../../core/frames';
 import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from '../../../core/camera';
@@ -12,23 +13,23 @@ import type { V3 } from '../light';
 import { glowMap, shadeS, type Day } from '../warm';
 import { TEXEL_PX, fitted, patchOf, type GroundView } from './ask';
 import { boundsKm, choose, onward, type Heights, type Read } from './choose';
-import { DEEPEST, STORE, faceOf, finestLevel } from './cube';
+import { DEEPEST, STORE, faceOf, finestLevel, texelM } from './cube';
 import { COLUMNS, LOOSE, ROCK, ROWS, STEFAN, groundHeatSteps, sendsOf, type Soil } from './heat';
 import { Kept } from '../kept';
 import { unit } from './noise';
 import { shareOf, type Page } from './page';
 import { livingHeat } from '../living/heat';
 import { mapNote, waitsForMap } from '../living/relief';
-import { PAINT_UM, paintIn } from './placed';
+import { PAINTED, PAINT_UM, paintIn } from './placed';
 import { DROWNED_KM, wetGround } from '../living/record';
 import { BOTTOM_M, TOP_M, listOf, type Land } from './relief';
 import { brightOf, geologyOf, lawOf, siteOf } from './made';
 import { holdPage } from './held';
-import { SUBSTANCES, reflectance, sentBack, type Substance } from './spectra';
+import { SUBSTANCES, groundSent, reflectance, sentBack, type Substance } from './spectra';
 import { BALLS, PageTable, type PageName } from './table';
 import type { PageJob } from './worker';
 
-/** Pages a side of an atlas layer, and layers: 66 MB each. */
+/** Pages a side of an atlas layer, and the most layers: 66 MB each. It begins with one and grows when the views at hand want more pages than fit. */
 const SIDE = 30, PER_LAYER = SIDE * SIDE, LAYERS = 4, GLOWS = 64, COLDEST = 20, HOTTEST = 4000;
 /** Seconds looked ahead: LOOK times what a page takes to come, within these bounds. */
 const LOOK = 2, SOONEST = 0.5, FARTHEST = 3;
@@ -40,6 +41,7 @@ const NOW = 0.7;
 const PACE = 1.5, LATE = 0.01, SLOWEST = 16, WIDER = 3;
 /** Times a page is asked for that fails. After that the coarser one stands for good. */
 const TRIES = 3;
+const TURN_MS = 1000;
 const SUNS = 8, SOILS = 8;
 /** Struct Soil of body/land.wgsl. */
 export const SoilRows = new Table('SOIL', { sent: ['r', 'g', 'b', 'inertia'], takes: SUNS / 4 } as const);
@@ -92,6 +94,19 @@ export interface LandOptions {
 }
 
 /** One sphere's ground. `row` names it in the table and among the shader's bodies for as long as it is in the scene. */
+/** Texels of the page that says what colour the ground about a thing has, m. */
+const ABOUT_TEXEL_M = 0.8;
+/** Shares of the soils on a page, from 64 of its texels. */
+function mixOf(page: Page): Float32Array {
+  const o = new Float32Array(SOILS), n = STORE / 8;
+  for (let a = 0; a < 64; a++) {
+    const k = Math.floor((a >> 3) * n + n / 2) * STORE + Math.floor((a & 7) * n + n / 2);
+    if (page.names[0] === PAINTED) { for (let c = 0; c < 3; c++) o[c]! += (page.share[4 * k + c]! / 255) ** 2 / 64; continue; }
+    let rest = 1; page.names.forEach((q, c) => { const v = shareOf(page, k, c); o[q]! += v / 64; rest -= v; });
+    page.rest.forEach((v, q) => { o[q]! += Math.max(rest, 0) * v / 64; });
+  }
+  return o;
+}
 interface Ground {
   sphere: Sphere; key: string; row: number; faces: number; sum: Float64Array;
   /** Of level ground, K: a value for every place and soil. */
@@ -131,6 +146,8 @@ export class LandStore {
   readonly table: PageTable;
   /** Changes when `data` is another buffer. */
   version = 0;
+  /** Pages taken in since the start: what was worked out from the ground (sunview.ts) is worked out again when it changes. */
+  count = 0;
   /** Pages kept besides what the picture reads: for tests. */
   keep: readonly PageName[] = [];
   private grounds: Ground[] = [];
@@ -138,6 +155,8 @@ export class LandStore {
   /** Of each page and all finer ones made on it, km: lowest and highest ground, steepest slope. */
   private readonly low: Float32Array; private readonly high: Float32Array; private readonly steep: Float32Array;
   /** Of each page: its middle (unit vector) and how far its corners are, km. */
+  /** Of each page, the shares of its soils, or its three colours (paint.ts): a mean over some of its texels. */
+  private readonly mix: Float32Array;
   private readonly mid: Float64Array; private readonly reach: Float64Array;
   private readonly head: Float32Array<ArrayBuffer>; private readonly bits: Uint32Array;
   private readonly makers: { maker: PageMaker; given: number }[] = [];
@@ -160,12 +179,10 @@ export class LandStore {
     private readonly options: LandOptions = {}) {
     const layers = Math.min(Math.max(Math.round(options.layers ?? LAYERS), 1), LAYERS);
     const any = spheres.length > 0, side = any ? SIDE * STORE : 1, room = any ? layers * PER_LAYER : 1;
-    const texture = (label: string, format: GPUTextureFormat) => device.createTexture({ label: `ground ${label}`, format, size: [side, side, any ? layers : 1],
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    this.tiles = { height: texture('height', 'rg16float'), share: texture('share', 'rgba8unorm'), state: texture('state', 'rgba8unorm'), cover: texture('cover', 'rgba8unorm') };
-    this.table = new PageTable(room);
+    this.tiles = Object.fromEntries(TILES.map(t => [t, this.texture(t, side, 1)])) as Record<(typeof TILES)[number], GPUTexture>;
+    this.table = new PageTable(room, Math.min(room, PER_LAYER));
     this.low = new Float32Array(room); this.high = new Float32Array(room); this.steep = new Float32Array(room);
-    this.mid = new Float64Array(3 * room); this.reach = new Float64Array(room);
+    this.mix = new Float32Array(SOILS * room); this.mid = new Float64Array(3 * room); this.reach = new Float64Array(room);
     this.heights = { low: this.low, high: this.high, mid: this.mid, reach: this.reach };
     this.head = new Float32Array(room * HEAD_FLOATS); this.bits = new Uint32Array(this.head.buffer);
     // The table first, then the heads, in one buffer: the trace has no binding to spare.
@@ -173,6 +190,37 @@ export class LandStore {
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.scene(spheres);
   }
+  private texture(tile: (typeof TILES)[number], side: number, layers: number): GPUTexture {
+    return this.device.createTexture({ label: `ground ${tile}`, format: tile === 'height' ? 'rg16float' : 'rgba8unorm', size: [side, side, layers],
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC });
+  }
+  /** Room for so many wanted pages, with a tenth to spare. One texture after the other, so that no more than one is held twice, and not while another maker holds something twice: then the coarser pages stay until it is this one's turn. Before a frame is recorded. */
+  private makeRoom(wanted: number): void {
+    const { table, device } = this, layers = Math.min(Math.ceil(wanted / 0.9 / PER_LAYER), table.capacity / PER_LAYER);
+    if (layers * PER_LAYER <= table.limit) { this.giveTurn(); return; }
+    if (!this.turn && !turnFree(device)) { this.askTurn(); this.changed = true; return; }
+    for (const t of TILES) {
+      const old = this.tiles[t], next = this.texture(t, old.width, layers), enc = device.createCommandEncoder({ label: 'ground' });
+      enc.copyTextureToTexture({ texture: old }, { texture: next }, [old.width, old.height, old.depthOrArrayLayers]);
+      device.queue.submit([enc.finish()]);
+      this.tiles[t] = next; old.destroy();
+    }
+    table.grow(layers * PER_LAYER);
+    this.version++;
+    this.giveTurn();
+  }
+  /** Its turn to hold something twice (gpu/turns.ts), from when it comes until the next picture has used it; without a picture it goes back after `TURN_MS`. */
+  private turn: (() => void) | null = null; private asksTurn = false; private gone = false; private turnEnds: ReturnType<typeof setTimeout> | undefined;
+  private askTurn(): void {
+    if (this.asksTurn) return;
+    this.asksTurn = true;
+    void takeTurn(this.device).then(give => {
+      this.asksTurn = false;
+      if (this.gone) { give(); return; }
+      this.turn = give; this.turnEnds = setTimeout(() => this.giveTurn(), TURN_MS); this.changed = true; this.onPage();
+    });
+  }
+  private giveTurn(): void { clearTimeout(this.turnEnds); this.turn?.(); this.turn = null; }
   /** Bytes on the graphics card. */
   get bytes(): number { return Object.values(this.tiles).reduce((a, t) => a + t.width * t.height * t.depthOrArrayLayers * 4, this.heads.size + this.data.size); }
 
@@ -239,7 +287,7 @@ export class LandStore {
       for (const name of this.queue.splice(0)) this.early.push({ name, page: make(this.job(name)!) });
     }
     if (cut) table.settle();
-    this.moving = table.tend(this.picture, Math.ceil(SPARE * table.capacity));
+    this.moving = table.tend(this.picture, Math.ceil(SPARE * table.limit));
     this.send();
     this.next();
     Object.assign(this.made, { held: table.used, deepest: table.byLevel.reduce((a, n, l) => n ? l : a, 0), texelPx: this.texelPx });
@@ -290,6 +338,7 @@ export class LandStore {
       coarser = Math.max(coarser, levels);
     }
     Object.assign(this.made, { read, late, coarser });
+    this.makeRoom(all + this.keep.length);
     // More is read than fits, or there is room again: another width of texels, and one more picture.
     if (!rest) {
       this.narrower = this.found = false;
@@ -308,7 +357,7 @@ export class LandStore {
     this.queue = missing.filter(r => !early.has(text(r.name)) && !this.asked.has(text(r.name))).sort((a, b) => a.when - b.when || a.name.level - b.name.level).map(r => r.name);
   }
   /** What says which pages of a ground are read, besides the view: the same for the picture and for the width at rest. */
-  private heightsOf(g: Ground): Heights { return wetGround(g.sphere.land!) ? { ...this.heights, drowned: DROWNED_KM } : this.heights; }
+  private heightsOf(g: Ground): Heights { return wetGround(g.sphere.land!) && !g.sphere.land!.place?.bed ? { ...this.heights, drowned: DROWNED_KM } : this.heights; }
   private readonly heights: Heights;
   /**
    * The narrowest texels of a fixed row of widths whose pages fit: the same whatever was drawn before. It goes on from the width it had, one
@@ -389,7 +438,7 @@ export class LandStore {
       const slot = this.table.take(e.name, this.picture, g.faces < 6);
       if (slot >= 0) { this.put(g, slot, e.name, e.page); came++; }
     }
-    this.early = wait;
+    this.early = wait; this.count += came;
     return came > 0;
   }
 
@@ -404,6 +453,7 @@ export class LandStore {
     HeadRows.writeSome({ page: { mid: page.midM / 1e3, names: page.names.slice(0, 4).reduce((a, n, c) => a | (n + 1) << 8 * c, 0), high: this.high[slot]!, steep: page.steepest } }, this.head, slot * HeadRows.rows);
     this.head.set(page.rest, o + HeadRows.float('rest'));
     this.bits.set([this.table.names[3 * slot]! | page.names[4] << 16, name.i, name.j], o + HeadRows.float('name'));
+    this.mix.set(mixOf(page), SOILS * slot);
     this.table.turned.add(slot);
     for (let up = this.table.above(slot); up >= 0; up = this.table.above(up)) {
       if (this.high[up]! >= this.high[slot]! && this.steep[up]! >= page.steepest && this.low[up]! <= low) break;
@@ -435,7 +485,20 @@ export class LandStore {
     const g = this.of(id);
     if (!g || g.faces < 6) return null;
     const all = g.sum.reduce((a, b) => a + b, 0);
-    return [0, 1, 2].map(c => brightOf(g.sphere.land!) * listOf(g.sphere.land!).reduce((a, name, n) => a + g.sum[n]! / all * inBand(bands, c, um => reflectance(name, um)), 0)) as V3;
+    return [0, 1, 2].map(c => brightOf(g.sphere.land!) * listOf(g.sphere.land!).reduce((a, name, n) => a + g.sum[n]! / all * inBand(bands, c, um => groundSent(name, um, g.sphere.land!.planet?.ground, g.sphere.land!.planet?.leaf)), 0)) as V3;
+  }
+
+  /** Share of light that the ground about a place sends back in each channel, of a page some 50 m wide, or of the finest there is; `way`: from the middle, any length. Null: nothing is known. */
+  colourAt(id: string, way: V3, bands: Bands): V3 | null {
+    const g = this.of(id); if (!g) return null;
+    const { face, u, v } = faceOf(way), at = (x: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor((x + 1) / 2 * n)));
+    for (let level = Math.min(finestLevel(g.sphere.radiusM), Math.max(0, Math.round(Math.log2(texelM(g.sphere.radiusM, 0) / ABOUT_TEXEL_M)))); level >= 0; level--) {
+      const n = 2 ** level, slot = this.table.find({ ball: g.row, face, level, i: at(u, n), j: at(v, n) }); if (slot < 0) continue;
+      const o = SOILS * slot, land = g.sphere.land!, painted = this.bits[slot * HEAD_FLOATS + HeadRows.float('page', 'names')]! & 255;
+      if (painted === PAINTED + 1) return [0, 1, 2].map(c => PAINT_UM.reduce((a, _, k) => a + this.mix[o + k]! * inBand(bands, c, um => paintIn(um)[k]!), 0)) as V3;
+      return [0, 1, 2].map(c => brightOf(land) * listOf(land).reduce((a, name, k) => a + (this.mix[o + k] ? this.mix[o + k]! * inBand(bands, c, um => groundSent(name, um, land.planet?.ground)) : 0), 0)) as V3;
+    }
+    return null;
   }
 
   /** What a whole sphere sends out by its heat at every place, its soils mixed as on all of it; `name` says when it is another. */
@@ -480,7 +543,7 @@ export class LandStore {
     // Its soils: what they send back and take in, and, when the bands are new, what they send out at every heat.
     const list = listOf(s.land!), much = brightOf(s.land!);
     list.forEach((name, n) => {
-      const [r, green_, b] = [0, 1, 2].map(c => much * inBand(bands, c, um => reflectance(name, um))) as [number, number, number], row = LandBodyRows.at.soils + n * SoilRows.rows;
+      const [r, green_, b] = [0, 1, 2].map(c => much * inBand(bands, c, um => groundSent(name, um, s.land!.planet?.ground, s.land!.planet?.leaf))) as [number, number, number], row = LandBodyRows.at.soils + n * SoilRows.rows;
       SoilRows.writeSome({ sent: { r, g: green_, b, inertia: SUBSTANCES[warmAs(name, list)].rock ? ROCK : LOOSE } }, d, row);
       d.set(suns.slice(0, SUNS).map(x => x.albedo === undefined ? 1 - sentBack(warmAs(name, list), x.temperatureK) : 0), 4 * row + SoilRows.float('takes'));
     });
@@ -499,6 +562,7 @@ export class LandStore {
   }
 
   destroy(): void {
+    this.gone = true; this.giveTurn();
     for (const w of this.makers) w.maker.stop();
     for (const name of TILES) this.tiles[name].destroy();
     this.data.destroy(); this.heads.destroy();

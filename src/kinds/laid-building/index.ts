@@ -1,4 +1,5 @@
 /** One house laid of bricks under a tiled roof: from boxes far off to every brick and tile near by. It stands where it is put; settlements will put it. */
+import { facesOf } from '../../engine/solid/bodies';
 import { kind, type Made } from '../../engine/kind';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
 import { substance } from '../../engine/matter/substances';
@@ -97,8 +98,9 @@ export const laidBuilding = kind({
     // Brick and joints as one, for faces too far off to tell them apart.
     wall: { ...h.brick, sub: [h.brick.sub[0], h.mortar.sub[0], NONE, NONE] as const, share: [1 - JOINTS, JOINTS, 0, 0] as const },
   }),
+  solid: { estimateMs: 5, faces: (h: House) => facesOf(build(h, false), 6) },
   jobs: { faces: { estimateMs: 5, run: (h: House) => build(h, false) }, laid: { estimateMs: 250, run: (h: House) => build(h, true) } },
-  gpu: { wgsl },
+  gpu: { gloss: true, wgsl },
 });
 
 const of = (id: string, rough: number): MaterialRow => materialRow({ sub: [substance(id), NONE, NONE, NONE], rough });

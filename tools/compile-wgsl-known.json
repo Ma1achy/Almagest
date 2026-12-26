@@ -1,4 +1,5 @@
 {
+  "photometric/body/birth/": "only where a star has a disc in which planets form or belts of debris: no view here opens one. Compiled by npm run chrome:wgsl; drawn whole in software on 25 December 2026 (tools/systems/capture.mjs, disc-heavy); owed on the chip",
   "photometric/body/ground.wgsl": "only tests/body takes it",
   "photometric/dust-composition.wgsl": "no pipeline of the app takes it; tests only",
   "photometric/dust-field-probe.wgsl": "no code takes it",

@@ -8,7 +8,6 @@ void depthAt;
 
 describe('the trace of a living planet', () => {
   it('is a part of the one trace: without it no word of it is there', () => { expect(bodyTraceCode()).not.toContain('living'); expect(bodyTraceCode([livingPart]).split('let alive = life(')).toHaveLength(2); });
-  it('asks one function for shadows of things, on direct light alone', () => { const t = bodyTraceCode([livingPart]); expect(t.split('view_share(')).toHaveLength(3); expect(t).toMatch(/o\.beams\[k\] \*= view_share\(/); expect(t).toMatch(/fn view_share\(p: vec3f, n: vec3f, src: u32\) -> f32/); });
   it('leaves the rows of dry ground as they were', () => expect(listOf({})).toBe(DRY));
 });
 

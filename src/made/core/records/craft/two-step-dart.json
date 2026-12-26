@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "id": "two-step-dart",
+ "base": "the first upper stage: a slim one on an old broad one",
+ "step": 1,
+ "people": "harbour-city-now",
+ "seed": 14,
+ "kind": "rocket",
+ "when": 1949,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "alcohol",
+   "alcohol"
+  ],
+  "thin": 9,
+  "span": 1.1
+ },
+ "need": {
+  "load": 60,
+  "to": "high",
+  "more": 390000,
+  "speed": 4300
+ },
+ "place": {},
+ "look": {
+  "tank": "white",
+  "roll": 4
+ },
+ "state": {}
+}

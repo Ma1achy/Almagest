@@ -4,15 +4,17 @@
  */
 import { kind, type Cell, type Item, type PieceGroup, type PlaceContext, type Quat } from '../../engine/kind';
 import { tuftsIn } from '../../ground/core';
+import { grows } from '../../photometric/body/land/relief';
 import { ISLE_CELL, islesOver } from '../../engine/isles-over';
 import { hanging } from '../floating-isle/strands';
 import { isLiving, isStony } from '../../ground/makers';
 import { HILL, HILL_HIGH } from '../../flora/herbs/hill';
-import { livingPlace } from '../../flora/sites/all';
+import { grownAt } from '../../flora/sites/all';
+import { hasBank } from '../../flora/sites/bank';
 import { BANDS, type Sprout } from '../../flora/sites/floor';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
 import { LEAF_M, substance } from '../../engine/matter/substances';
-import { madeCell, madeShare } from '../../engine/made-land';
+import { grownCell, madeCell, madeShare } from '../../engine/made-land';
 import { cellMiddle, inCell } from '../../engine/place';
 import { inFrame, standing, turnTo } from '../../engine/stand';
 import floraWgsl from '../../flora/flora.wgsl?raw';
@@ -26,7 +28,7 @@ import herbWgsl from './herb.wgsl?raw';
 
 export interface Bed { plant: PlantId; /** Its leaves have turned. */ autumn?: boolean; reachM: number; /** Seen from `fromM` (0: from the eye on) to `seenM`. */ seenM: number; fromM: number }
 /** `at`: its foot, m on the patch's axes. */
-export interface Herb { at: V3; turn: Quat; size: number; form: number; own: number }
+export interface Herb { at: V3; turn: Quat; size: number; form: number; own: number; /** Share of the sky that trees leave open over it; all of it when left out. */ open?: number }
 
 const NEAR = { cellM: 6, reachM: 16 }, WIDE = { cellM: 24, reachM: 60 }, BLOCKS = 3, MOST = 14;
 /** The outer band has fewer plants, each this much larger: as much ground covered. */
@@ -73,6 +75,8 @@ function* sow(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell):
     return;
   }
   if (cell.layer! >= MADE) { yield* sown(ctx, cell, cell.layer! - MADE); return; }
+  // A world whose causes are asked has its plants in the layers of the made places.
+  if (grows(body.land)) return;
   const made = madeShare(body);
   const R = body.radiusM, wide = cell.layer === 1, side = wide ? WIDE.cellM : NEAR.cellM, middle = cellMiddle(cell, R).dir, here = (dir: V3) => ({ body: body.id, dir, radiusM: R }), high = (dir: V3) => ctx.fields.at('land.height', here(dir));
   const year = ctx.fields.at('climate', here(middle)), kelvin = year.reduce((a, m) => a + m.kelvin, 0) / year.length, rain = year.reduce((a, m) => a + m.rainMm, 0) / year.length, C = kelvin - 273.15;
@@ -126,28 +130,29 @@ function runs(all: readonly Herb[]): Herb[][] {
 }
 /** The own plants of a place made by hand, where its maker puts them (flora/sites/floor.ts). */
 function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell, band: number): Iterable<Item<Bed, Herb>> {
-  const body = ctx.body!, made = madeCell(body, cell);
+  const body = ctx.body!, made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
   if (!made) return;
   const maker = made.maker, share = madeShare(body), { from, to, thin } = BANDS[band]!;
+  const place = made.grown ?? grownAt(maker), open = place?.open && ((x: number, y: number) => place.open!(x, y));
   function* put(q: number, id: PlantId, all: Iterable<Sprout>, late = false): Iterable<Item<Bed, Herb>> {
     const blocks: Herb[][] = Array.from({ length: BLOCKS * BLOCKS }, () => []);
     for (const s of all) {
       let p = made!.there(s.x, s.y, s.z); const at = made!.uv(p);
       if (!at) continue;
-      if (Math.hypot(s.x, s.y) > made!.wholeM) { const l = Math.hypot(...p), dir = p.map(x => x / l) as unknown as V3; if (share(dir) < 0.5) continue; const k = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }); p = [dir[0] * k, dir[1] * k, dir[2] * k]; }
-      blocks[Math.floor(at[1] * BLOCKS) * BLOCKS + Math.floor(at[0] * BLOCKS)]!.push({ at: made!.own(p), turn: turnTo(s.up, s.turn), size: s.size, form: s.form % FORMS, own: s.own });
+      if (!made!.grown && Math.hypot(s.x, s.y) > made!.wholeM) { const l = Math.hypot(...p), dir = p.map(x => x / l) as unknown as V3; if (share(dir) < 0.5) continue; const k = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }); p = [dir[0] * k, dir[1] * k, dir[2] * k]; }
+      blocks[Math.floor(at[1] * BLOCKS) * BLOCKS + Math.floor(at[0] * BLOCKS)]!.push({ at: made!.own(p), turn: turnTo(s.up, s.turn), size: s.size, form: s.form % FORMS, own: s.own, ...open && { open: open(s.x, s.y) } });
     }
     const item = bed(q, id, { frame: cell.frame, offset: [...made!.origin], turn: made!.turn }, blocks, to, from, late);
     if (item) yield item;
   }
-  if (isStony(maker)) { const all = [...tufts(maker, made.box, thin, ctx.settings.amount)]; for (const [q, id] of HILL.entries()) yield* put(q, id, all.filter(t => t.shade === q)); return; }
-  if (!isLiving(maker)) return;
-  const place = livingPlace(maker), late = place.autumn > 0.2;
+  if (!place && isStony(maker)) { const all = [...tufts(maker, made.box, thin, ctx.settings.amount)]; for (const [q, id] of HILL.entries()) yield* put(q, id, all.filter(t => t.shade === q)); return; }
+  if (!place) return;
+  const late = place.autumn > 0.2;
   for (const [q, id] of place.herbs.entries()) yield* put(q, id as PlantId, place.plants(q, band, ...made.box, ctx.settings.amount), late);
   // What sits on trees, logs and in the mud lies in bunches of neighbours, however high up.
   if (band > 0) {
     const by = new Map<string, Herb[]>();
-    for (const b of place.borne(...made.box, band === 1)) { const p = made.there(...b.at); if (!made.uv(p)) continue; const l = by.get(b.plant), one: Herb = { at: made.own(p), turn: b.turn, size: b.size, form: b.form, own: (Math.abs(Math.round(1e3 * (b.at[0] + 7 * b.at[1] + 3 * b.at[2]))) % 251) / 250 }; if (l) l.push(one); else by.set(b.plant, [one]); }
+    for (const b of place.borne(...made.box, band === 1)) { const p = made.there(...b.at); if (!made.uv(p)) continue; const l = by.get(b.plant), one: Herb = { at: made.own(p), turn: b.turn, size: b.size, form: b.form, own: (Math.abs(Math.round(1e3 * (b.at[0] + 7 * b.at[1] + 3 * b.at[2]))) % 251) / 250, ...open && { open: open(b.at[0], b.at[1]) } }; if (l) l.push(one); else by.set(b.plant, [one]); }
     let n = BORNE;
     for (const [id, all] of [...by].sort((p, q) => p[0] < q[0] ? -1 : 1)) { const item = bed(n++, id as PlantId, { frame: cell.frame, offset: [...made.origin], turn: made.turn }, runs(all), to, 0, late); if (item) yield item; }
   }
@@ -162,8 +167,8 @@ const hangs = (id: PlantId) => PLANT[id].low < -1, large = (id: PlantId) => hang
 export const herb = kind({
   id: 'herb',
   under: ['body'],
-  // Only where a place made by hand or floating land has them, until the pictures of the free ones hold: then by the climate too.
-  wanted: s => s.spheres.some(x => x.land?.floats || x.land?.place && (isLiving(x.land.place.maker) || x.land.place.maker === 'valley')) ? { amount: 1 } : null,
+  // Where a place made by hand or floating land has them, and on every living world that nobody drew.
+  wanted: s => s.spheres.some(x => grows(x.land) || x.land?.floats || x.land?.place && (isLiving(x.land.place.maker) || hasBank(x.land.place.maker) || x.land.place.maker === 'valley')) ? { amount: 1 } : null,
   settings: {
     amount: { default: 0, range: [0, 2], help: 'Small plants where they can grow, times what the place would bear.' },
     river: { default: 0, range: [0, 1], help: 'Share of the river bank\'s own company: reeds, iris, loosestrife.' },
@@ -173,8 +178,8 @@ export const herb = kind({
   levels: OFF.map((lengthM, l) => ({ error: (b: Bed) => ({ lengthM: lengthM * large(b.plant), light: 0.01 }), bytes: (b: Bed) => l ? FORMS * 90 * PLANT[b.plant].tris[l - 1]! : 0, ...l ? { needs: { job: `mesh${l}` } } : { corners: 24 } })),
   row: { fixed: { seen: 'f32', begins: 'f32', high: 'f32', across: 'f32', flower: 'u32', a: 'material', b: 'material', c: 'material', d: 'material', a2: 'material', b2: 'material', c2: 'material', d2: 'material' } },
   fixed: (b: Bed) => { const p = PLANT[b.plant], high = hangs(b.plant) ? p.low : Math.max(p.high, 0.02); return { seen: b.seenM, begins: b.fromM, high, across: high < 0 ? Math.min(0.03 * -high, 0.5) : Math.min(0.5 * p.reach, 0.35, 1.9 * Math.sqrt(Math.max(0, p.reach ** 2 - 0.96 * high ** 2))), flower: flowerOf(b.plant), ...matterOf(b.plant, b.autumn) } as never; },
-  piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Herb) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 }) },
+  piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Herb) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 | Math.round(255 * Math.min(1, Math.max(0, f.open ?? 1))) << 16 }) },
   jobs: Object.fromEntries(FAR.map((far, i) => [`mesh${i + 1}`, { estimateMs: [10, 20, 60, 200][i]!, of: keyOf, run: (b: { plant: PlantId }) => library(b.plant, far) }])),
   fields: { reads: ['land.height', 'water.level', 'water.depth', 'climate', 'cover'] },
-  gpu: { wgsl: `${floraWgsl}\n${herbWgsl}` },
+  gpu: { wgsl: `${floraWgsl}\n${herbWgsl}`, sky: true },
 });

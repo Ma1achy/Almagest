@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { serialFFT } from './telescope-serial';
 import aces from '../../src/shaders/photometric/sky-and-lensing/aces.wgsl?raw';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
@@ -952,5 +953,14 @@ it.each([256, 512])('matches the radix-eight column butterfly to a direct DFT at
     const x=input[2*j]!, y=input[2*j+1]!;
     expect(result[16+2*j]).toBeCloseTo(8*(x*Math.cos(angle)-y*Math.sin(angle)), 5);
     expect(result[17+2*j]).toBeCloseTo(8*(x*Math.sin(angle)+y*Math.cos(angle)), 5);
+  }
+});
+
+it('lays a star at its true place, as wide and as round at every place within a pixel', () => {
+  // The shares of `deposit` (telescope.wgsl), read from its own text.
+  const text = readFileSync('src/shaders/photometric/telescope.wgsl', 'utf8'), row = /let shares = array<vec2f,4>\((.*)\);/.exec(text)![1]!, share = new Function('f', `const g = 1 - f; return [${row}]`) as (f: number) => number[];
+  for (let k = 0; k <= 20; k++) {
+    const f = k / 20, w = share(f), sum = w.reduce((a, b) => a + b, 0), mean = w.reduce((a, b, i) => a + b * (i - 1), 0), wide = w.reduce((a, b, i) => a + b * (i - 1 - mean) ** 2, 0);
+    expect(sum).toBeCloseTo(1, 12); expect(mean).toBeCloseTo(f, 12); expect(wide).toBeCloseTo(1 / 3, 12); expect(Math.min(...w)).toBeGreaterThanOrEqual(0);
   }
 });

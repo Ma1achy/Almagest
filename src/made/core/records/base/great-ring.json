@@ -1,0 +1,33 @@
+{
+ "v": 1,
+ "id": "great-ring",
+ "base": "a ring of 5 000 km radius that turns to press its people to the ground",
+ "people": "people-2130",
+ "seed": 41,
+ "kind": "ring",
+ "craft": {
+  "strength": 100000000000.0,
+  "density": 1600,
+  "piece": 10000.0,
+  "join": "grown",
+  "cell": 0.5,
+  "trad": 300
+ },
+ "need": {
+  "crew": 2000000000.0,
+  "each": 50000.0,
+  "work": 2000000000000000.0,
+  "gravity": 9.81,
+  "radius": 5000000.0,
+  "length": 300000.0,
+  "pressure": 100000.0,
+  "ground": 9000,
+  "supply": 0
+ },
+ "place": {
+  "sun": 1361,
+  "shade": 0.4,
+  "sink": 200
+ },
+ "state": {}
+}
