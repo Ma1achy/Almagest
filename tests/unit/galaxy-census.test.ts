@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ageAt, AGE_NOW, haloDensity, redshiftAt, RHO } from '../../src/photometric/census/cosmos';
-import { probit, uniform } from '../../src/photometric/census/chance';
-import { addLight, NB } from '../../src/photometric/census/starlight';
-import { drawnParams } from '../../src/photometric/census/drawn';
-import { arrivalAt, arrivals, colour, galaxy, haloPath, LAW, newPast, tablePath, TIMES, type Galaxy } from '../../src/photometric/census/galaxy';
-import { pathOf, sampleSpace, showcase, trueDraw } from '../../src/photometric/census/population';
-import { stellarBudget, galaxyInput } from '../../src/photometric/physics/galaxy-model';
-import { generateSurpriseGalaxy } from '../../src/photometric/surprise';
+import { ageAt, AGE_NOW, haloDensity, redshiftAt, RHO } from '../../src/universe/census/cosmos';
+import { probit, uniform } from '../../src/universe/census/chance';
+import { addLight, NB } from '../../src/universe/census/starlight';
+import { drawnParams } from '../../src/makers/galaxy/census-drawn';
+import { arrivalAt, arrivals, colour, galaxy, haloPath, LAW, newPast, tablePath, TIMES, type Galaxy } from '../../src/universe/census/galaxy';
+import { pathOf, sampleSpace, showcase, trueDraw } from '../../src/universe/census/population';
+import { stellarBudget, galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
+import { generateSurpriseGalaxy } from '../../src/makers/galaxy/surprise';
 
 const name = (i: number) => ({ hi: 77, lo: i });
 const one = (i: number, m = 1e12, z = 0, t = AGE_NOW) => galaxy({ name: name(i), path: pathOf(name(i), m, z), t });

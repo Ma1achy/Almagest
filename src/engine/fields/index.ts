@@ -2,8 +2,8 @@
  * Shared fields: what more than one kind must agree on, such as where the ground is. One owner gives a field; others may change it, in a fixed order of
  * numbers (docs/modules.md 2.3); everybody reads the outcome by `at`. A kind never asks another kind.
  */
-import type { V3 } from '../matter/types';
-import type { MaterialRow } from '../matter/types';
+import type { V3 } from '../../core/matter-types';
+import type { MaterialRow } from '../../core/matter-types';
 
 /** A place on a world: its unit vector from the middle, on the axes that turn with the ground. */
 export interface GroundPoint { body: string; dir: V3; /** Of the body, m: turns metres on the ground into steps of `dir`. */ radiusM: number }

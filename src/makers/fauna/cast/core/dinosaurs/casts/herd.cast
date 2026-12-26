@@ -1,0 +1,15 @@
+# Edmontosaurus on the move over dry ground, low sun behind their dust
+camera eye=9,-19,1.7 look=9,0,2.0 fov=52 size=960,540
+view sun 62 7
+view spp 5
+view haze .5
+view fog .030 .2 1.5
+view cloud .3
+view shaded 1
+animal a kind=edmontosaurus at=1,0 go=1.5,2 seed=2 fine=1.6 coarse=1.5
+animal b kind=edmontosaurus at=-6,3.4 go=1.5,1.1 seed=5 size=.93 fine=1.8 coarse=1.6
+animal c kind=edmontosaurus at=7.5,4.6 go=1.5,2.9 seed=7 size=1.04 fine=1.8 coarse=1.6
+animal d kind=edmontosaurus at=-2.5,8 go=1.5,1.7 seed=9 size=.97 fine=2 coarse=1.8
+animal e kind=edmontosaurus at=13.5,1.2 go=1.5,.6 seed=11 size=.62 age=.45 fine=1.8 coarse=1.5
+animal f kind=edmontosaurus at=4,12.5 go=1.5,2.3 seed=13 fine=2 coarse=1.8
+animal g kind=edmontosaurus at=-12,6 go=1.5,.2 seed=15 size=.9 fine=2 coarse=1.8

@@ -1,0 +1,13 @@
+# A hunter in green shade: slate and moss, the two tails ringed pale so that its fellows can read them.
+air .74
+skin * grain=.006 high=.16 net=.040 deep=.045 wave=.007 mel=2.2 yel=.05 red=.05 belly=.16 rough=.55 blue=.20 peak=495
+skin neck* under=.05 deep=.06
+skin head,jaw grain=.010 net=.03 wave=.004 big=.030 share=.12 nip=.05 rough=.48
+skin *toe*,hindc,fing* grain=.013 long=.6 mel=2.4 belly=.7
+fold hindb,hindc at=0 n=8 deep=.008 wide=.22 out=.25
+fold neck1,neck3 at=0 n=6 deep=.007 wide=.9 out=.45
+mark a as=bands on=whip* along=loin2 step=.34 width=.40 from=-1.5 to=-1 edge=.10 wild=.25 mel=.25 yel=.18 red=.2
+mark b as=spots on=trunk*,loin*,hinda step=.16 width=.26 edge=.10 from=-.1 to=.6 mel=.55 yel=.40 much=.8
+mark c as=line on=head at=head,.10,.08,.19 along=head r=.8 width=.07 edge=.4 mel=3.6
+horn mel=2.6 yel=.2 red=.3 rough=.3
+eye iris=.40,.32,.05 rim=.12,.10,.02 pupil=1.2

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { computeCameraPixelScaleArcsec } from '../../src/photometric/camera-optics';
-import { REGISTERED_BANDS } from '../../src/photometric/generated/config';
+import { computeCameraPixelScaleArcsec } from '../../src/engine/camera/camera-optics';
+import { REGISTERED_BANDS } from '../../src/engine/config';
 import {
   FRAME_TABLE_ENTRY_BYTES,
   FrameTableWord,
@@ -10,16 +10,16 @@ import {
   PointSourceWord,
   type FrameTableEntry,
   type PointSource,
-} from '../../src/photometric/gpu/scene-buffers';
-import type { SessionLinearTap } from '../../src/photometric/observe/stages';
-import { TELESCOPE_PRESETS, type TelescopePreset } from '../../src/photometric/observe/telescope';
+} from '../../src/engine/gpu/scene-buffers';
+import type { SessionLinearTap } from '../../src/engine/camera/observe/stages';
+import { TELESCOPE_PRESETS, type TelescopePreset } from '../../src/engine/camera/observe/telescope';
 import type {
   DeformationMap,
   Transport,
   RigidMap,
   TidalMap,
-} from '../../src/photometric/scene/deformation';
-import type { buildGalaxyScene, GalaxySpec } from '../../src/photometric/scene/galaxy-spec';
+} from '../../src/makers/galaxy/scene/deformation';
+import type { buildGalaxyScene, GalaxySpec } from '../../src/makers/galaxy/scene/galaxy-spec';
 import type { LinearReadbackOptions, RendererSession } from '../../src/session/renderer-session';
 
 describe('renderer contracts', () => {
@@ -43,7 +43,7 @@ describe('renderer contracts', () => {
   });
 
   it('references existing optics and registered filters', () => {
-    type Optics = typeof import('../../src/photometric/camera-optics');
+    type Optics = typeof import('../../src/engine/camera/camera-optics');
     expectTypeOf<Optics[TelescopePreset['psfModel']]>().toBeFunction();
     const ids = new Set(REGISTERED_BANDS.map((band) => band.id));
     for (const { camera, survey } of Object.values(TELESCOPE_PRESETS)) {
@@ -56,7 +56,7 @@ describe('renderer contracts', () => {
   it('matches storage alignment, stride, field offsets and f32 shapes', () => {
     expectTypeOf<keyof typeof FrameTableWord>().toEqualTypeOf<keyof FrameTableEntry>();
     expectTypeOf<keyof typeof PointSourceWord>().toEqualTypeOf<keyof PointSource>();
-    const url = new URL('../../src/shaders/photometric/scene-buffers.wgsl', import.meta.url);
+    const url = new URL('../../src/engine/shaders/scene-buffers.wgsl', import.meta.url);
     const shader = new WgslReflect(readFileSync(url, 'utf8'));
     for (const [name, bytes, words, types] of [
       ['FrameTableEntry', FRAME_TABLE_ENTRY_BYTES, FrameTableWord, ['mat3x3f', 'vec3f', 'vec3f']],

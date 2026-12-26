@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "id": "storm-crown",
+ "base": "the same crown, tall as a wood: lightning on the far side of the world",
+ "people": "glim",
+ "switch": "imaginedPeople",
+ "seed": 4718,
+ "step": "now",
+ "need": {
+  "signal": "electric",
+  "wave": 40000000.0,
+  "sharp": 20000,
+  "faint": 2e-08,
+  "field": 360,
+  "reach": 150
+ },
+ "place": {
+  "where": "ground"
+ },
+ "craft": {
+  "volt": 9e-07
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

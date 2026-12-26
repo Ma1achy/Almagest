@@ -1,10 +1,10 @@
 // The sampler's WGSL for the unit tests' interpreter: atlas and gas-map reads replaced by CPU filtering.
-import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
-import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import neb from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
-import dustIr from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
-import { SAMPLE_WGSL as sample } from '../../src/photometric/volume/sample-wgsl';
-import type { V3 } from '../../src/photometric/volume/sample-twin';
+import field from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
+import traverse from '../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
+import neb from '../../src/engine/volume/shaders/vt-neb.wgsl?raw';
+import dustIr from '../../src/engine/volume/shaders/dust-ir.wgsl?raw';
+import { SAMPLE_WGSL as sample } from '../../src/engine/volume/sample-wgsl';
+import type { V3 } from '../../src/engine/volume/sample-twin';
 import { GAS_TEXEL_WGSL } from './vt-fixture';
 
 export function samplerSource(dims: V3[]): string {

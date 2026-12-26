@@ -2,8 +2,8 @@
 // preset as JSON, for compare.py. Run from the root:
 //   npx vite-node tools/real-galaxies/dump.ts <out.json>
 import { writeFileSync } from 'node:fs';
-import { findScenario } from '../../src/photometric/presets';
-import { INEXPRESSIBLE, REAL_GALAXIES, skyOffsetArcsec } from '../../src/photometric/real-galaxies';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { INEXPRESSIBLE, REAL_GALAXIES, skyOffsetArcsec } from '../../src/makers/galaxy/real-galaxies';
 import { emittedObservables, engineGas, engineSfr } from './observables';
 
 const rows = REAL_GALAXIES.map(g => {

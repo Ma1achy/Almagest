@@ -4,7 +4,7 @@ import { png, rig } from './rig';
 
 const begun = () => { const r = rig(720, 450); r.m.attach(r.engine); r.m.wake(); r.m.act('measure'); return r; };
 it('measures a distance between two points and begins again with the third', () => {
-  const { m } = begun(); expect(m.measure!.kind).toBe(1);
+  const { m } = begun(); expect(m.measure!.kind).toBe(0); expect(m.duty().right[0]).toBe('Next'); m.press('right'); expect(m.measure!.kind).toBe(1);
   m.point([600, 450]); m.point([800, 450]); expect(m.measure!.points).toHaveLength(2); m.point([700, 400]); expect(m.measure!.points).toHaveLength(1);
 });
 it('takes three points for an angle, and Undo takes the last away', () => {
@@ -13,7 +13,7 @@ it('takes three points for an angle, and Undo takes the last away', () => {
   expect(m.measure!.points).toHaveLength(3); draw(); m.erase(); expect(m.measure!.points).toHaveLength(2);
 });
 it('walks its tabs with the tab keys and closes with Back', () => {
-  const { m } = begun(); m.act('tabNext'); expect(m.measure!.kind).toBe(2); m.act('tabNext'); expect(m.measure!.kind).toBe(0); m.act('tabBack'); expect(m.measure!.kind).toBe(2);
+  const { m } = begun(); m.measureBy(1); m.act('tabNext'); expect(m.measure!.kind).toBe(2); m.act('tabNext'); expect(m.measure!.kind).toBe(0); m.act('tabBack'); expect(m.measure!.kind).toBe(2);
   m.act('back'); expect(m.measure).toBeNull();
 });
 const look = (r: ReturnType<typeof rig>, name: string) => { r.m.wake(); r.m.ring = false; r.draw(); if (process.env.SHEETS) { mkdirSync(process.env.SHEETS, { recursive: true }); writeFileSync(`${process.env.SHEETS}/rule-${name}.png`, png(r.dots)); } };

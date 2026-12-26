@@ -1,0 +1,18 @@
+# Nine animals and a person of 1.75 m at one scale, seen from far off through a long lens. The flying one and the swimming one are no dinosaurs
+camera eye=0,-900,40 look=0,0,4.6 fov=3.45 size=3200,1240
+view sun 292 38
+view haze 0
+view cloud 0
+view shaded 1
+view spp 12
+animal brachiosaurus kind=brachiosaurus rest=1 at=-12,20 coarse=1.6
+animal edmontosaurus kind=edmontosaurus rest=1 at=-20.5,2 coarse=1.6
+animal quetzalcoatlus kind=quetzalcoatlus rest=1 at=8,20,6.6 yaw=318 coarse=1.6
+animal tyrannosaurus kind=tyrannosaurus rest=1 at=17,20 coarse=1.6
+animal elasmosaurus kind=elasmosaurus rest=1 at=16,20,8.6 coarse=1.6
+animal triceratops kind=triceratops rest=1 at=-8.5,2 yaw=-14 coarse=1.6
+animal stegosaurus kind=stegosaurus rest=1 at=2.5,2 coarse=1.6
+animal borealopelta kind=borealopelta rest=1 at=14,2 coarse=1.6
+animal person kind=person rest=1 at=8.6,2 coarse=1
+animal microraptor kind=microraptor rest=1 at=10.3,2 coarse=1
+bend quetzalcoatlus root 0 0 24

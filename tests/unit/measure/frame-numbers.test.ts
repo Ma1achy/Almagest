@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FrameNumbers, KEPT, type Watched } from '../../../src/measure/frame-numbers';
+import { FrameNumbers, KEPT, type Watched } from '../../../src/app/measure/frame-numbers';
 import type { RendererSession } from '../../../src/session/renderer-session';
 
 // The real session is what it watches: this line is checked by the compiler.

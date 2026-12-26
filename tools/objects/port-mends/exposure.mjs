@@ -31,7 +31,7 @@ try {
   page.setDefaultTimeout(0);
   page.on('console', m => { if (m.type() === 'error') console.log('[error]', m.text().slice(0, 400)); });
   page.on('pageerror', e => console.log('[page]', String(e.stack ?? e).slice(0, 400)));
-  const own = 'src/measure/offscreen.ts', { code } = await transformWithEsbuild(fs.readFileSync(path.join(here, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
+  const own = 'src/app/measure/offscreen.ts', { code } = await transformWithEsbuild(fs.readFileSync(path.join(here, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
   await page.addInitScript(`${code}\nglobalThis.__offscreen = __offscreen; __offscreen.drawOffscreen();
     { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 ? 9e5 : ms, ...a); }
     window.requestAnimationFrame = () => 0;`);
@@ -40,7 +40,7 @@ try {
   await page.goto(`${server.resolvedUrls.local[0]}headless.html`);
   await page.waitForFunction(() => window.__galaxySession, null, { polling: 200 });
   const names = await page.evaluate(async () => {
-    const [S, O, P, C, F] = await Promise.all(['/src/session/renderer-session.ts', '/src/graph/observe.ts', '/src/photometric/spectra.ts', '/src/photometric/camera-optics.ts', '/src/photometric/film/device.ts'].map(x => import(x)));
+    const [S, O, P, C, F] = await Promise.all(['/src/session/renderer-session.ts', '/src/engine/camera/graph/observe.ts', '/src/makers/galaxy/spectra.ts', '/src/engine/camera/camera-optics.ts', '/src/engine/film/device.ts'].map(x => import(x)));
     const real = S.RendererSession.prototype.setCamera;
     S.RendererSession.prototype.setCamera = function (...a) { window.__s = this; return real.apply(this, a); };
     window.__galaxySession.setCamera({});

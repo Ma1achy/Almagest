@@ -1,6 +1,6 @@
 // How many tree nodes a stored sum of all regions needs, by view: voxel = the finer of R/f and never under one pixel.
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');
-const {hiiScene}=await import(P+'volume/hii-gpu') as any,{VT_HII_ROWS}=await import(P+'volume/layout') as any,La=await import(P+'volume/lattice') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const {hiiScene}=await import(P+'kinds/nebula/hii-gpu') as any,{VT_HII_ROWS}=await import(P+'engine/volume/layout') as any,La=await import(P+'universe/lattice') as any;
 const c=generateProceduralSplats({...findScenario('milky_way')!.params}).structureCtx!,s=hiiScene([{ctx:c,kept:1}],0),pc=1000*c.gas!.kpcPerUnit;
 const L=s.regions.map((r:any,i:number)=>{const o=4*VT_HII_ROWS*i;return {c:r.c.centre.map((v:number)=>v*pc),q:s.rows[o+1],R:s.rows[o]};});
 let best=0,crowd=L[0].c;for(const a of L){let n=0;for(const b of L)if(Math.hypot(...a.c.map((x:number,i:number)=>x-b.c[i]))<2*b.R)n++;if(n>best){best=n;crowd=a.c;}}

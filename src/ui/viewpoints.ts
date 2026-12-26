@@ -1,4 +1,4 @@
-import { optics } from '../core/optical-zoom';
+import { optics } from '../engine/camera/optical-zoom';
 import { type CameraControlMode } from '../core/camera';
 import { armPose } from './arm-pose';
 import type { RendererSession } from '../session/renderer-session';

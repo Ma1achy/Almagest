@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { octDecode } from '../../src/photometric/physics/nebular/octa';
-import { packShell, walkShell } from '../../src/photometric/volume/remnant-map';
+import { octDecode } from '../../src/makers/galaxy/physics/nebular/octa';
+import { packShell, walkShell } from '../../src/kinds/remnant/map.twin';
 
 type V3 = readonly [number, number, number];
 /** A rough shell: plane waves of slope about 0.3 at every scale, light in a third of the directions. */

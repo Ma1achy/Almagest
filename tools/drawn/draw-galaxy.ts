@@ -1,13 +1,13 @@
 /** Draws scene G in any mode: dots by record, knots and drawn stars for the bright, the owner's long strokes on arms and lanes. */
-import { Cells, coverOf, grown } from '../../src/photometric/drawn/tone';
-import { InkPage, type Sheet, type Rgb } from '../../src/photometric/drawn/page';
-import { MODES, biteOf, compose, toothOf, type Mode, type Texture } from '../../src/photometric/drawn/paper';
-import { name, noise1, unit } from '../../src/photometric/drawn/chance';
-import { byHand, setHand } from '../../src/photometric/drawn/hand';
-import { Hand } from '../../src/photometric/drawn/grow';
-import { broad, dryFor, settle, side as sideStroke } from '../../src/photometric/drawn/dry';
-import { faint, outer } from '../../src/photometric/drawn/draw';
-import { faces } from '../../src/photometric/drawn/order';
+import { Cells, coverOf, grown } from '../../src/engine/drawn/tone';
+import { InkPage, type Sheet, type Rgb } from '../../src/engine/drawn/page';
+import { MODES, biteOf, compose, toothOf, type Mode, type Texture } from '../../src/engine/drawn/paper';
+import { name, noise1, unit } from '../../src/engine/drawn/chance';
+import { byHand, setHand } from '../../src/engine/drawn/hand';
+import { Hand } from '../../src/engine/drawn/grow';
+import { broad, dryFor, settle, side as sideStroke } from '../../src/engine/drawn/dry';
+import { faint, outer } from '../../src/engine/drawn/draw';
+import { faces } from '../../src/engine/drawn/order';
 import { existsSync, readFileSync } from 'node:fs';
 import { dustPlane, project, shown, type Eye, type Galaxy } from './galaxy';
 import { paper, sheet } from './files';

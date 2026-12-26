@@ -2,13 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { cameraFocalPx } from '../../../src/core/camera';
-import { lightAtPoint } from '../../../src/photometric/body/frame';
+import { lightAtPoint } from '../../../src/engine/body/frame';
 import { FramesNow, seen, type Seen } from '../../../src/engine/items';
 import type { AnyKind } from '../../../src/engine/kind';
 import { matterAt } from '../../../src/engine/matter/compose';
 import { matterSkin, matterSun } from '../../../src/engine/matter/light';
 import { MatterTable } from '../../../src/engine/matter/table';
-import type { V3 } from '../../../src/engine/matter/types';
+import type { V3 } from '../../../src/core/matter-types';
 import { headOf, worldOf } from '../../../src/engine/surface/frame';
 import { newFields } from '../../../src/engine/fields/stubs';
 import { pointsCode, spotsCode } from '../../../src/engine/surface/pipes';

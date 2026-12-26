@@ -1,0 +1,210 @@
+import { expect, it, vi } from 'vitest';
+import { cameraEye, cameraFocalPx, defaultCamera, type CameraState } from '../../src/core/camera';
+import { at, childFrame, convert, PC_PER_KM, universeFrame } from '../../src/core/frames';
+import { VtTree } from '../../src/engine/volume/tree';
+import { VtResidency, type V3, type VtContent } from '../../src/engine/volume/residency';
+import { VT_BUDGET, VT_CONTENT_CAP } from '../../src/engine/volume/scene';
+import type { VtPool } from '../../src/engine/volume/pool';
+import { TreeFrame, TreeMotion } from '../../src/engine/volume/tree-frame';
+import { treeBudget } from '../../src/engine/volume/tree-budget';
+import { debugTree, treePicture, worldPoint } from '../../src/engine/volume/scene-look';
+import { treeLabels } from '../../src/engine/debug-overlay';
+import { attachPrims } from '../../src/engine/volume/prims';
+import { VtNodeWord, VtPrimKind } from '../../src/engine/volume/layout';
+import { visitCells, walkOctree, type CellWindow } from '../../src/universe/octree';
+import { starCells } from '../../src/makers/galaxy/subsystems/star-cells';
+import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
+import { vtRootLevel } from '../../src/universe/lattice';
+import { sunPose } from '../../src/makers/galaxy/milky-way';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
+import { projectedFraction } from '../../src/makers/galaxy/scene/stellar-footprint';
+import { RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../src/makers/galaxy/types';
+
+const ctx = buildGalaxyStructureContext(findScenario('milky_way')!.params);
+const kpcPerUnit = ctx.gas!.tables.kpcPerUnit;
+const base = defaultCamera(1280, 860);
+const inside: CameraState = { ...base, ...sunPose(0, 0, 40), nearClip: .00015 };
+const galaxy = childFrame(universeFrame(), { id: 'disc', kind: 'galaxy', unitPc: kpcPerUnit * 1000 });
+const body = childFrame(galaxy, { id: 'ground', kind: 'body', unitPc: PC_PER_KM, offset: inside.flyPos });
+const ground = at(body, [0, 0, 6371.002]);
+const flyPos = convert(ground, galaxy).offset;
+const views: CameraState[] = [
+  { ...base, mode: 'orbit', orbitDistance: 5, inclDeg: 22 },
+  inside, { ...inside, flyPos, place: { at: ground, flyPos }, fovYDeg: 6 },
+  { ...base, mode: 'orbit', orbitDistance: 9, inclDeg: 0, zoom: .65 },
+];
+
+function scene(count: number, room?: number) {
+  const tree = new VtTree(room);
+  let slots = 0;
+  const pool = { alloc: (group: 'dust', flat: boolean) => {
+    if (slots >= VT_BUDGET.dustSlots * 3) return null;
+    return { group, flat, slot: Math.floor(slots / 3), sub: slots++ % 3 };
+  } } as unknown as VtPool;
+  const res = new VtResidency(tree, pool, 10);
+  const content: VtContent[] = [];
+  for (let i = 0; i < count; i++) {
+    tree.addSystem({ rotation: [1,0,0,0,1,0,0,0,1], scale: 1, translation: [([0,-3,3])[i]!,0,0],
+      aabbLo: [-5,-5,-1.15], aabbHi: [5,5,1.15], rootLevel: vtRootLevel(5), maxLevel: 10, kpcPerUnit, tableRow: i, eyeRow: i });
+    content.push({ level: () => VT_CONTENT_CAP, holds: (lo, edge) => lo[2] < 1.15 && lo[2] + edge > -1.15, full: () => false });
+  }
+  const places = content.map((_, i) => ({ ...VT_IDENTITY, centre: [-tree.systems[i]![12]!,0,0] as V3 }));
+  return { tree, res, content, places };
+}
+
+function fingerprint(...arrays: (Float32Array | Uint32Array)[]) {
+  let h = 2166136261;
+  for (const a of arrays) for (const x of new Uint32Array(a.buffer, a.byteOffset, a.length)) h = Math.imul(h ^ x, 16777619);
+  return (h >>> 0).toString(16);
+}
+
+it('keeps the ordered stars, weights and brick words of four moving views', () => {
+  const records = new Float32Array(76000 * stride), weights = new Float32Array(76000);
+  const cuts = views.map((camera, i) => {
+    const sc = scene(i === 3 ? 3 : 1), { tree } = sc, cut = new TreeFrame();
+    const velocity: V3 = [0,0,0];
+    const stars = new CameraStarfieldRefiner();
+    stars.setWorkerContext('disc', ctx);
+    const poses = [camera, { ...camera, azDeg: camera.azDeg + .25, flyQuat: sunPose(.25, 0).flyQuat }];
+    const picture = (frame: number) => {
+      const cam = poses[frame % 2]!;
+      const stats = stars.updateDynamicOctree(cam, records, weights, 0, weights.length, false, undefined, projectedFraction(cam),
+        view => cut.gather(sc, view, velocity));
+      cut.fills(sc, cameraEye(cam), velocity, 2 / Math.fround(cameraFocalPx(cam)), frame);
+      return stats.dynamicPrimCount;
+    };
+    const n = picture(0);
+    const digest = () => fingerprint(records.subarray(0, n * stride), weights.subarray(0, n), tree.nodeBuffer());
+    const first = digest();
+    const batch = 64;
+    let frame = 1;
+    const samples: number[] = [];
+    for (let b = 0; b < 12; b++) {
+      const start = performance.now();
+      for (let j = 0; j < batch; j++) picture(frame++);
+      if (b >= 3) samples.push((performance.now() - start) * 1000 / batch);
+    }
+    console.log(i, 'us/frame', samples.sort((a, b) => a - b)[4]!.toFixed(2), 'stars', n, 'nodes', tree.count, first);
+    expect(digest()).toBe(first);
+    return first;
+  });
+  expect(cuts).toEqual(['3d6beb79', 'a88b2fe2', '467eb0ca', '2d7fc9b4']);
+}, 60000);
+
+it('assigns each signed cell once, even across the root edge, a full tree and a gap over 32 levels', () => {
+  for (const level of [-31, -1]) {
+    const root = { first: 0, dims: [2,1,1] as V3, lo: [-1,0,0] as V3, level };
+    const seen = new Map<string, number>();
+    const w: CellWindow = { level: 15, lo: [-2,-1,-1], side: 5, take(x, y, z, owner) {
+      const key = [x,y,z].join();
+      expect(seen.has(key)).toBe(false);
+      seen.set(key, owner);
+    } };
+    walkOctree({ eye: [0,0,0], focalPx: 1, windows: [w] }, [
+      { root, eyes: [{ eye: [0,0,0], pix: 1 }], finest: () => level + 1, split: n => n === 0 ? 2 : 0 },
+    ]);
+    expect(seen.size).toBe(125);
+    for (const [key, owner] of seen) {
+      const [x,y,z] = key.split(',').map(Number);
+      expect(owner).toBe(y! < 0 || z! < 0 ? -1 : x! < 0 ? 3 : 1);
+    }
+  }
+});
+
+it('uses the same level and address order in the worker, through the brick tree and with no volume', () => {
+  const sc = scene(1, 40), cut = new TreeFrame();
+  const keys = (combined: boolean) => {
+    const selected: number[] = [];
+    visitCells(starCells(inside, ctx, 0), (w, x, y, z, key, owner) => {
+      if (combined && owner >= 0) {
+        const cell = sc.tree.cell(owner), step = 2 ** (w.level - sc.tree.level(owner));
+        expect([x,y,z].map(i => Math.floor(i / step))).toEqual(cell);
+      }
+      selected.push(key);
+      return true;
+    }, combined ? view => cut.gather(sc, view, [0,0,0]) : undefined);
+    return selected;
+  };
+  const order = keys(true);
+  expect(sc.tree.refused).toBeGreaterThan(0);
+  expect(order).toEqual(keys(false));
+  expect(new Set(order).size).toBe(order.length);
+  const worker = new CameraStarfieldRefiner();
+  worker.setWorkerContext('disc', ctx);
+  const cells = (shard: number, total: number) =>
+    worker.generatePrefetchCellsForPoses([inside], new Set(), 4096, shard, total).map(c => c.key53);
+  const ahead = cells(0, 1), both = [...cells(0, 2), ...cells(1, 2)];
+  expect(new Set(both)).toEqual(new Set(ahead));
+  expect(both.length).toBe(ahead.length);
+  const wanted = new Set(order);
+  expect(ahead.filter(k => wanted.has(k))).toEqual(order);
+});
+
+it('reserves once at encode, totals every galaxy and discards a skipped view or replaced scene', () => {
+  const cut = new TreeFrame(), sc = scene(3), other = scene(1);
+  const branch = vi.spyOn(sc.res, 'branch');
+  const view = starCells(inside, ctx, 0), velocity: V3 = [1,2,3], pix = 2 / Math.fround(view.focalPx);
+  cut.gather(other, view, velocity);
+  cut.gather(sc, view, velocity);
+  expect(sc.res.slotOf(0)).toBeUndefined();
+  const jobs = cut.fills(sc, view.eye, velocity, pix, 1);
+  expect(branch).toHaveBeenCalledTimes(3);
+  expect(sc.res.stats.nodes).toBe(sc.tree.count);
+  expect(sc.res.stats.bricks).toBe(jobs.length);
+  expect(new Set(jobs.map(j => j.system))).toEqual(new Set([0,1,2]));
+  cut.gather(other, view, velocity);
+  expect(cut.fills(sc, view.eye, velocity, pix, 2)).toHaveLength(0);
+  expect(branch).toHaveBeenCalledTimes(6);
+  expect(other.res.slotOf(0)).toBeUndefined();
+  cut.gather(sc, view, velocity);
+  cut.fills(sc, view.eye, [0,0,0], pix, 3);
+  expect(branch).toHaveBeenCalledTimes(12);
+  const motion = new TreeMotion();
+  expect(motion.observe(inside, .5).velocity).toEqual([0,0,0]);
+  const next = views[0]!;
+  const speed = motion.speed(cameraEye(next), .5);
+  expect(motion.observe(next, .5).velocity).toEqual(speed);
+  expect(speed).not.toEqual([0,0,0]);
+});
+
+it('shows placed content and reports the occupied device bytes against the same capped reservation', () => {
+  const sc = scene(2), { tree } = sc;
+  const stars = new CameraStarfieldRefiner(), cut = new TreeFrame();
+  stars.setWorkerContext('disc', ctx);
+  const room = treeBudget(76000, true, 64);
+  const records = new Float32Array(room.stars * stride), weights = new Float32Array(room.stars);
+  const stats = stars.updateDynamicOctree(inside, records, weights, 0, room.stars, true, undefined, 0,
+    view => cut.gather(sc, view, [0,0,0]));
+  const jobs = cut.fills(sc, cameraEye(inside), [0,0,0], 2 / Math.fround(cameraFocalPx(inside)), 1);
+  expect(stars.cells.some(c => c.owner >= 0)).toBe(true);
+  expect(stars.drawn).toBe(stats.dynamicPrimCount);
+  expect(stars.drawn).toBeGreaterThan(0);
+  expect(stars.drawn).toBeLessThanOrEqual(64);
+  expect(stars.cells.length).toBeLessThanOrEqual(stars.drawn);
+  const dustUsed = Math.ceil(jobs.length / 3);
+  const volume = { poolStats: () => ({ nodes: tree.count, dustUsed }),
+    debugTree: (channel: 'dust' | 'gas' | 'ionised') => debugTree(sc, channel) };
+  const picture = treePicture('stars', volume, stars, room);
+  expect(picture.used.bytes).toBe(tree.count * 80 + dustUsed * 2 * 18**3 + stars.drawn * 68);
+  expect(room.bytes).toBe(65536 * 80 + 768 * 2 * 18**3 + 64 * 68);
+  expect(treeLabels('stars', picture).join(' ')).toContain(`Bytes ${picture.used.bytes} / ${room.bytes}`);
+  expect(treeLabels('stars', picture).join(' ')).toContain('L1 ×');
+  const placed = sc.places[1]!;
+  placed.rotation = [0,-1,0,1,0,0,0,0,1];
+  placed.scale = 2;
+  expect(worldPoint([1,2,3], placed)).toEqual([7,-2,6]);
+  expect(debugTree(sc, 'dust').some(n => n.place === placed)).toBe(true);
+  expect(debugTree(sc, 'ionised')).toEqual([]);
+  attachPrims(tree, 1, [{ kind: VtPrimKind.HII, centre: [.1,.1,.1], lo: [.05,.05,.05], hi: [.2,.2,.2] }]);
+  const ionised = debugTree(sc, 'ionised');
+  expect(ionised).toHaveLength(1);
+  expect(ionised[0]!.place).toBe(placed);
+  attachPrims(tree, 1, []);
+  expect(debugTree(sc, 'ionised')).toEqual([]);
+  const child = tree.splitSum(ionised[0]!.owner);
+  tree.setWord(child, VtNodeWord.sum, 1);
+  expect(debugTree(sc, 'ionised').map(n => n.owner)).toEqual([child]);
+  expect(debugTree(sc, 'dust').some(n => n.owner === child)).toBe(false);
+});

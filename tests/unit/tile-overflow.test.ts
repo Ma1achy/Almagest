@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { summariseTiles } from '../../src/photometric/gpu/tile-diagnostics';
-import abi from '../../src/shaders/photometric/generated/abi.wgsl?raw';
-import types from '../../src/shaders/photometric/splat-types.wgsl?raw';
-import prefix from '../../src/shaders/photometric/tile-prefix-scatter.wgsl?raw';
-import sort from '../../src/shaders/photometric/tile-sort.wgsl?raw';
-import raster from '../../src/shaders/photometric/tile-radiative-raster.wgsl?raw';
+import { summariseTiles } from '../../src/engine/gpu/tile-diagnostics';
+import abi from '../../src/generated/shaders/abi.wgsl?raw';
+import types from '../../src/engine/points/shaders/splat-types.wgsl?raw';
+import prefix from '../../src/engine/points/shaders/tile-prefix-scatter.wgsl?raw';
+import sort from '../../src/engine/points/shaders/tile-sort.wgsl?raw';
+import raster from '../../src/engine/points/shaders/tile-radiative-raster.wgsl?raw';
 
 // As in wide-indices, exercise the shader functions directly without emulating barriers.
 function fn(source: string, name: string) {

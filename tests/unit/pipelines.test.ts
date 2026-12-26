@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import { computePipeline } from '../../src/photometric/gpu/pipelines';
-import { TelescopePass, warmLater } from '../../src/photometric/gpu/telescope';
-import { TELESCOPE_PRESETS } from '../../src/photometric/observe/telescope';
+import { computePipeline } from '../../src/engine/gpu/pipelines';
+import { TelescopePass, warmLater } from '../../src/engine/gpu/telescope';
+import { TELESCOPE_PRESETS } from '../../src/engine/camera/observe/telescope';
 
 Object.assign(globalThis, { GPUBufferUsage: { STORAGE: 128, COPY_DST: 8, COPY_SRC: 4, UNIFORM: 64 }, GPUTextureUsage: {}, GPUShaderStage: { COMPUTE: 4 } });
 const turn = () => new Promise(r => setTimeout(r, 0));

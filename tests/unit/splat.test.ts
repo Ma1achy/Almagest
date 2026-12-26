@@ -1,11 +1,10 @@
-import { VolumeKind } from '../../src/photometric/types';
+import { VolumeKind } from '../../src/makers/galaxy/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   cameraRotationMatrix,
   computeAdaptiveNearClipHr,
   resolveCameraGeometry,
   computeDistanceScaledSpeedMult,
-  computeSharedViewDepthSlabs,
   defaultCamera,
   enterFlyFromOrbit,
   enterOrbitFromFly,
@@ -19,13 +18,14 @@ import {
   zoomOrbitAtScreenPoint,
   screenPointToGalaxyTarget3D,
 } from '../../src/core/camera';
+import { computeSharedViewDepthSlabs } from '../../src/core/depth-slabs';
 import { fbm3d, vnoise2d } from '../../src/core/noise';
 import { pcg4d, randF32 } from '../../src/core/rng';
 import { PhotoStream, RESERVED_STREAM_LIMIT } from '../../src/core/streams';
 import {
   decodeStateFromHash,
   encodeStateToHash,
-} from '../../src/photometric/export';
+} from '../../src/engine/export';
 import {
   AUTO_EXPOSURE_HIST_BINS,
   AutoExposureController,
@@ -37,41 +37,41 @@ import {
   evaluateDetectorElectronsAndSnr,
   makeDefaultAutoExposureConfig,
   resolveCameraPresetForState,
-} from '../../src/photometric/camera-optics';
-import { compileLensAndSkyUniforms } from '../../src/photometric/lensing';
+} from '../../src/engine/camera/camera-optics';
+import { compileLensAndSkyUniforms } from '../../src/engine/light/lens/lensing';
 import {
   encodeNodeKey32,
   FourArySplatHierarchy,
   morton3D,
-} from '../../src/photometric/lod-cache';
+} from '../../src/engine/points/lod-cache';
 import {
   defaultParams,
   fromVotesPhotometric,
   generateGalaxySplats,
   generateProceduralSplats,
   PRESETS,
-} from '../../src/photometric/procedural';
-import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
-import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
+} from '../../src/makers/galaxy/procedural';
+import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
+import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
 import {
   ciottiSersicBn,
   evalMgeSurfaceBrightness,
   solveSersicMge15,
-} from '../../src/photometric/subsystems/diffuse-stellar';
+} from '../../src/makers/galaxy/subsystems/diffuse-stellar';
 import {
   barTipAngle,
   barTipRadius,
   buildGalaxyStructureContext,
   spiralArmAngleAtR,
-} from '../../src/photometric/subsystems/galaxy-field';
+} from '../../src/makers/galaxy/subsystems/galaxy-field';
 import {
   ALL_SCENARIOS,
   findScenario,
   withGenerator,
   ORIGIN_SCENARIOS,
-} from '../../src/photometric/presets';
-import { REAL_GALAXIES } from '../../src/photometric/real-galaxies';
-import { generateSurpriseGalaxy } from '../../src/photometric/surprise';
+} from '../../src/makers/galaxy/presets';
+import { REAL_GALAXIES } from '../../src/makers/galaxy/real-galaxies';
+import { generateSurpriseGalaxy } from '../../src/makers/galaxy/surprise';
 import {
   evaluateDynamicalMerger,
   isDynamicalMergerEnabled,
@@ -79,16 +79,16 @@ import {
   SHEET_OUTER,
   MERGER_TIME_UNIT_MYR,
   type EvaluatedMergerState,
-} from '../../src/photometric/sim/merger-sim';
+} from '../../src/makers/galaxy/sim/merger-sim';
 import {
   metaArchetype, Word,
   SplatArchetype,
   SplatComponent,
   SplatFlags,
-} from '../../src/photometric/types';
+} from '../../src/makers/galaxy/types';
 import {
   VolumetricLightingCompiler,
-} from '../../src/photometric/volumetric-lighting';
+} from '../../src/engine/volume/volumetric-lighting';
 import {
   attenuationKLambda,
   BAND_LUT_HEADER_VEC4S,
@@ -97,14 +97,14 @@ import {
   compileBandLut,
   displaySupplements,
   SURVEY_PRESETS,
-} from '../../src/photometric/spectra';
+} from '../../src/makers/galaxy/spectra';
 import {
   PROJECTED_SPLAT_2D_FLOATS,
   RADIATIVE_SPLAT_3D_FLOATS,
   SPLAT_RESIDUAL_FLOATS,
   type ObsState,
   type PersistentGalaxyState,
-} from '../../src/photometric/types';
+} from '../../src/makers/galaxy/types';
 
 function makeTestObs(): ObsState {
   const s = SURVEY_PRESETS.sdss_opt;

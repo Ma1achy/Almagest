@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cameraFocalPx, cameraRotationMatrix, defaultCamera, toUnifiedPinholeCamera } from '../../src/core/camera';
-import { buildFrames, chord, CLOSURE_DEFAULTS, closureAge, closureOptions, extrapolateCamera, framePlan, moveStart, pageJoins, pairStep, sceneReach } from '../../src/photometric/volume/closure';
+import { buildFrames, chord, CLOSURE_DEFAULTS, closureAge, closureOptions, extrapolateCamera, framePlan, moveStart, pageJoins, pairStep, sceneReach } from '../../src/engine/volume/closure';
 
 const at = (n: number) => { const c = defaultCamera(1200, 800); c.azDeg += n * 0.5; c.zoom *= 1.003 ** n; c.panGal[0] += n * 0.01; return c; };
 const near = (a: ArrayLike<number>, b: ArrayLike<number>) => { for (let i = 0; i < a.length; i++) expect(a[i]).toBeCloseTo(b[i]!, 6); };

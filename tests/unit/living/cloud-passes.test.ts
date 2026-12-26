@@ -1,8 +1,8 @@
 import { beforeAll, expect, it } from 'vitest';
-import { cloudAir, cloudSources, COSTS, LivingClouds } from '../../../src/photometric/body/living/clouds';
-import { AIR_FLOATS } from '../../../src/photometric/body/air';
-import { Planet } from '../../../src/photometric/planet/planet';
-import type { PageData } from '../../../src/photometric/planet/data';
+import { cloudAir, cloudSources, COSTS, LivingClouds } from '../../../src/kinds/planet/living/clouds';
+import { AIR_FLOATS } from '../../../src/engine/body/air';
+import { Planet } from '../../../src/kinds/planet/planet';
+import type { PageData } from '../../../src/kinds/planet/data';
 
 beforeAll(() => { const all = new Proxy({}, { get: () => 1 }); for (const k of ['GPUTextureUsage', 'GPUBufferUsage', 'GPUShaderStage']) (globalThis as Record<string, unknown>)[k] ??= all; });
 /** A device that makes nothing and answers everything. */

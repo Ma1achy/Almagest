@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { findScenario } from './measured';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { PRESETS } from './measured';
-import { evalYoungMidplaneZ } from '../../src/photometric/subsystems/galaxy-field';
-import { verticalAt } from '../../src/photometric/physics/gas/vertical';
-import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
-import { starLayers, starLayerFace, layerReach, youngHeight, LAYER_MAP } from '../../src/photometric/physics/stellar-layers';
+import { evalYoungMidplaneZ } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { verticalAt } from '../../src/makers/galaxy/physics/gas/vertical';
+import { buildGasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { starLayers, starLayerFace, layerReach, youngHeight, LAYER_MAP } from '../../src/makers/galaxy/physics/stellar-layers';
 
 const mw = generateProceduralSplats(findScenario('milky_way')!.params as never).structureCtx;
 const spiral = generateProceduralSplats(PRESETS.spiral as never).structureCtx;

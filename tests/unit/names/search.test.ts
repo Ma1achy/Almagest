@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { openCatalogue, addressRow } from '../../../src/universe/catalogue';
 import { ETA_NOW } from '../../../src/universe/cosmology';
 import { makeSystem } from '../../../src/universe/systems/make';
-import { ALL_SCENARIOS } from '../../../src/photometric/presets';
+import { ALL_SCENARIOS } from '../../../src/makers/galaxy/presets';
 import { HOME } from '../../../src/session/universe';
 import { read } from '../../../src/search/ask';
 import { Finder, LIMITS, specOf, type Hit, type Look, type Told } from '../../../src/search/find';
@@ -11,7 +11,7 @@ import { worldKind, type StarAt, type V3 } from '../../../src/names/where';
 import type { Vec3 } from '../../../src/universe/interface';
 
 let q = 5; const rnd = () => (q = q * 48271 % 2147483647) / 2147483647;
-const stars: StarAt[] = Array.from({ length: 400 }, () => ({ seed: Math.floor(rnd() * 2 ** 53), at: [0, 1, 2].map(() => (rnd() - .5) * .02) as V3, light: 10 ** (-3 + 4 * rnd()), age: .1 + 12 * rnd(), metals: rnd() - .6 }));
+const stars: StarAt[] = Array.from({ length: 400 }, (_, i) => ({ in: [9, i, 3, 0, 5] as const, seed: Math.floor(rnd() * 2 ** 53), at: [0, 1, 2].map(() => (rnd() - .5) * .02) as V3, light: 10 ** (-3 + 4 * rnd()), age: .1 + 12 * rnd(), metals: rnd() - .6 }));
 const sky = openCatalogue({ seed: 1 }), place = sky.recordNow(HOME, ETA_NOW).place, look: Look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars };
 const isHit = (x: Hit | Told): x is Hit => 'where' in x;
 const all = async (f: Finder, text: string, o = {}) => { const out: (Hit | Told)[] = []; for await (const h of f.ask(text, o)) out.push(h); return { hits: out.filter(isHit), notes: out.filter(x => !isHit(x)).map(x => (x as Told).note) }; };
@@ -52,7 +52,13 @@ describe('finding', () => {
     expect((await all(f, world.full)).hits.map(h => h.number)).toContain(world.number);
     expect((await all(f, 'andromeda')).hits[0]!.name).toBe('Andromeda Galaxy'); expect((await all(f, 'Milky Way')).hits[0]!.where).toMatchObject({ galaxy: { scene: 'milky_way' } });
   });
-  it('a star that is not at hand: its galaxy, and says so', async () => { const far = new Finder(sky); far.move({ ...look, stars: [] }); const r = await all(far, 'UnS ' + f.about({ galaxy: HOME, star: stars[0]! })!.number!.slice(4)); expect(r.notes[0]).toContain('not among those in view'); expect(r.hits[0]!.where).toEqual({ galaxy: HOME }); });
+  it('counts kinds as a look at each finds them, and stops for a question', async () => {
+    const bodies = stars.flatMap(s => makeSystem(specOf(s)).bodies), n = (await f.count(['ocean world', 'moon', 'ringed planet']))!;
+    expect(n).toEqual({ of: 400, counts: [bodies.filter(b => b.kind === 'planet' && worldKind(b) === 'ocean world').length, bodies.filter(b => b.kind === 'moon').length, bodies.filter(b => b.kind === 'planet' && b.ring).length] });
+    const kinds = ['spiral', 'elliptical', 'lenticular', 'irregular', 'merger', 'compact galaxy'], g = (await f.count(['galaxy', ...kinds]))!; expect(g.counts[0]).toBe(g.of); expect(g.counts.slice(1).reduce((a, b) => a + b)).toBe(g.of); expect(g.of).toBeGreaterThan(20);
+    expect(await f.count(['ocean world', 'spiral'])).toBeNull(); expect(await new Finder(null).count(['ocean world'])).toBeNull(); const no = new AbortController(); no.abort(); expect(await f.count(['ocean world'], no.signal)).toBeNull();
+  });
+  it('a star that is not at hand: its galaxy, and says so', async () => { const far = new Finder(sky); far.move({ ...look, stars: [] }); const r = await all(far, 'UnS ' + f.about({ galaxy: HOME, star: stars[0]! })!.number!.slice(4)); expect(r.notes[0]).toContain('No such star was found'); expect(r.hits[0]!.where).toEqual({ galaxy: HOME }); });
   it('says why there is nothing, without a place, stars or sense', async () => {
     const empty = new Finder(null); expect((await all(empty, 'nearest planet')).notes[0]).toContain('No stars'); expect((await all(empty, 'biggest galaxy')).notes[0]).toContain('no place'); expect((await all(f, 'xyzzy plugh')).notes).toEqual(['Nothing found']); expect((await all(f, '')).hits).toEqual([]);
   });

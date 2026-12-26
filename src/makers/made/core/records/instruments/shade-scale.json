@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "shade-scale",
+ "base": "a building that is a clock: a wall whose shadow climbs two quarter rings",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 1551,
+ "step": "bronze",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 20,
+  "field": 180,
+  "aim": "sun"
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

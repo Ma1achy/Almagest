@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { whiteOf, GRADIENTS, MAX_BANDS, PALETTES, channelMixFor, gradientPalette, leadBands, mixOf, paletteOfSurvey, paletteProblems, type GradientId } from '../../src/photometric/observe/band-colours';
-import { compileBandLut, displaySupplements, displayStretch, transportKey } from '../../src/photometric/spectra';
-import { REGISTERED_BANDS, SURVEY_PRESETS } from '../../src/photometric/generated/config';
+import { whiteOf, GRADIENTS, MAX_BANDS, PALETTES, channelMixFor, gradientPalette, leadBands, mixOf, paletteOfSurvey, paletteProblems, type GradientId } from '../../src/engine/camera/observe/band-colours';
+import { compileBandLut, displaySupplements, displayStretch, transportKey } from '../../src/makers/galaxy/spectra';
+import { REGISTERED_BANDS, SURVEY_PRESETS } from '../../src/engine/config';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
-import type { ObsState } from '../../src/photometric/types';
+import type { ObsState } from '../../src/makers/galaxy/types';
 
 const custom = (bands: string[], bandPalette?: ObsState['bandPalette']): ObsState => ({ ...makeDefaultObs(), presentMode: 1, surveyPreset: 'custom_bands', halphaNarrowbandWeight: 0, bandIds: bands as ObsState['bandIds'], bandPalette });
 const total = (lut: ArrayLike<number>, c: number) => { let s = 0; for (let i = 44 + c; i < lut.length; i += 4) s += lut[i]!; return s; };

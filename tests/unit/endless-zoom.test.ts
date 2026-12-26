@@ -1,7 +1,7 @@
 /** The target origin (docs/endless-zoom.md, section 3): where a pixel's sample lands, as the shaders compute it in f32. */
 import { expect, it } from 'vitest';
 import { aimCamera, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, type CameraState } from '../../src/core/camera';
-import { projectedFraction } from '../../src/photometric/scene/stellar-footprint';
+import { projectedFraction } from '../../src/makers/galaxy/scene/stellar-footprint';
 
 type V3 = [number, number, number];
 const f = Math.fround, SUN: V3 = [-1.7331, 0.0412, 0.0043], W = 1600;

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ALPHA_B, PC_CM } from '../../src/photometric/physics/gas/ionisation';
+import { ALPHA_B, PC_CM } from '../../src/makers/galaxy/physics/gas/ionisation';
 import {
   buildFrontMap, clusterQ, C_II, ionisedDensity, ionisedShare, MYR_S, octDecode, octEncode, octWrap, Q_PER_SFR,
   shellVolume, solveMean, windRadius, type FrontMap, type GasDensity,
-} from '../../src/photometric/physics/nebular/front';
-import { packFrontMap, walkHii, type HiiRegion } from '../../src/photometric/volume/hii-map';
+} from '../../src/makers/galaxy/physics/nebular/front';
+import { packFrontMap, walkHii, type HiiRegion } from '../../src/kinds/nebula/hii-map';
 
 /** Lumpy gas: fixed plane waves in log density, no noise library needed. */
 export const lumpy = (n0: number, sigma: number, scale = 1): GasDensity => {

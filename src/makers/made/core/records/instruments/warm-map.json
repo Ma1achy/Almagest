@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "warm-map",
+ "base": "looks down and keeps account of every warm den",
+ "people": "cold-spinner",
+ "switch": "imaginedPeople",
+ "seed": 8210,
+ "step": "now",
+ "need": {
+  "signal": "heat",
+  "wave": 1e-05,
+  "sharp": 1.5,
+  "field": 10,
+  "aim": "world",
+  "rate": 10000000.0,
+  "work": 300,
+  "magnet": 1e-10
+ },
+ "place": {
+  "where": "orbit",
+  "sun": 300,
+  "home": 3000000.0
+ },
+ "state": {
+  "worn": 0.3
+ }
+}
