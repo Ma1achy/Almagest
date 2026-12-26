@@ -28,15 +28,15 @@ const GPC_M = 1e9 * PC_M;
 const HORIZON_M = 14 * GPC_M;
 
 describe('Time, scale handover, depth and light conservation', () => {
-  it('measures the difference between elapsed time in one step and in sixty pictures', () => {
+  it('passes the same time in one step and in sixty pictures', () => {
     const once = new UniverseClock(), frames = new UniverseClock();
     once.pass(1, 1);
     for (let i = 0; i < 60; i++) frames.pass(1 / 60, 1);
     expect(once.now).toBe(SECOND);
-    expect(once.now - frames.now).toBe(SECOND % 60n);
+    expect(frames.now).toBe(once.now);
   });
 
-  it('sends the same catalogue epoch after a billion-year session clock jump', async () => {
+  it('asks the catalogue for the time the clock says, a billion years back too', async () => {
     const r = rig(800, 500, 'spiral');
     const calls: Call[] = [];
     const sky = new Universe(r.session, () => fake(calls), 1);
@@ -48,7 +48,7 @@ describe('Time, scale handover, depth and light conservation', () => {
       expect(r.session.clock.now).toBe(past);
       await sky.record({ galaxy: HOME });
       const epochs = calls.filter(c => c.method === 'record').map(c => c.args[1]);
-      expect(epochs).toEqual([sky.now.eta, sky.now.eta]);
+      expect(epochs).toHaveLength(2); const gone = (epochs[0] as number) - (epochs[1] as number); expect(gone).toBeGreaterThan(306); expect(gone).toBeLessThan(330);
     } finally {
       sky.close();
     }

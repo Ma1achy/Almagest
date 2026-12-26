@@ -75,6 +75,8 @@ export class Causes {
   }
   private make(face: number, i: number, j: number): Tile {
     const w = this.living, R = w.radiusM, level = this.level, W = SIDE + 2 * ROUND, x0 = i * CELLS - ROUND, y0 = j * CELLS - ROUND, s = livingSheet(w, face, level, x0, y0, W, W), t: Tile = new Float32Array(SIDE * SIDE * MANY), more: Parameters<Steps>[4] = [0, 0, 0, 0, 0, 0], texel = texelM(R, level), seed = stream(this.seed, 'land.felled') >>> 8;
+    // source: Earth sea salt reference, 35 g/kg
+    const salinity = w.planet.solution ? w.planet.solution.saltGKg / 35 : 1;
     const bank = banks(s, W, (x, y) => { const u = nodeAt(level, x0 + x), v = nodeAt(level, y0 + y), l = 1 + u * u + v * v; return [texel * Math.sqrt(1 + v * v) / l, texel * Math.sqrt(1 + u * u) / l]; });
     const h = (x: number, y: number) => s.h[y * W + x]!;
     for (let b = 0; b < SIDE; b++) for (let a = 0; a < SIDE; a++) {
@@ -88,7 +90,7 @@ export class Causes {
       t[k + F.h] = z; t[k + F.gx] = dot(rise, ax.x); t[k + F.gy] = dot(rise, ax.y); t[k + F.T] = C; t[k + F.wet] = wet; const day = daylight(w.planet, d); t[k + F.whole] = g.whole * day; t[k + F.snow] = g.snow; t[k + F.grass] = z < 0 ? 0 : Math.max(g.grass, 0.9 * smooth(0.04, 0.3, dry) * smooth(1, 8, C + 0.32 * swingAt(w, d)) * smooth(1.15, 0.55, g.tan) * (1 - g.snow) * day); t[k + F.rock] = g.rock; t[k + F.swing] = swingAt(w, d);
       // Soil is made by warmth and water, lies on flat ground, and rivers bring more; waves leave none.
       t[k + F.soil] = sat((0.3 + 0.65 * smooth(0.02, 0.4, dry) * smooth(-14, 4, C + 0.32 * t[k + F.swing]!)) * smooth(1.05, 0.4, g.tan) + 0.3 * g.damp) * (z < 6 ? smooth(1.5, 6, z + (bank.sea[o] ? 0 : 6)) : 1);
-      t[k + F.bank] = bank.inside[o] ? -5 - 40 * smooth(1.1, 1.6, bank.inside[o]!) : bank.far[o]!; t[k + F.salt] = bank.sea[o] ? smooth(0, 0.7, near) * Math.exp(-over / 1.5) : 0;
+      t[k + F.bank] = bank.inside[o] ? -5 - 40 * smooth(1.1, 1.6, bank.inside[o]!) : bank.far[o]!; t[k + F.salt] = bank.sea[o] ? sat(salinity * smooth(0, 0.7, near) * Math.exp(-over / 1.5)) : 0;
       // Years since the wood was felled by wind or fire, in pieces of some hundred metres: chance of an even hazard, with a mean by how often it burns or blows down.
       const burn = fireOf(C, dry), mean = burn > 12 ? Math.min(burn * 1.5, 170) : 170, luck = 0.5 + 0.5 * Math.tanh(1.2 * noise(q[0] / 760, q[1] / 760, q[2] / 760, seed) + 0.3 * noise(q[0] / 240 + 70, q[1] / 240, q[2] / 240, seed));
       const age = t[k + F.age] = Math.max(4, -mean * Math.log(1 - 0.97 * luck)), [px, py] = this.onFace(face, u, v);

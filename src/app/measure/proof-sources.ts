@@ -5,7 +5,7 @@ import { seedOf } from '../../names/universe';
 import { specOf } from '../../search/find';
 import { galaxyScene } from '../../session/galaxy-scene';
 import type { RendererSession } from '../../session/renderer-session';
-import { drawnSeed, keptDrawingSeed } from '../../universe/address';
+import { drawnSeed, galaxySeed } from '../../universe/address';
 import { keyOf } from '../../universe/catalogue';
 import type { Galaxy } from '../../universe/census/galaxy';
 import { KEPT } from '../../universe/systems/kept';
@@ -25,9 +25,10 @@ export class ProofSources {
     this.key = keyOf(record.address);
     this.record = JSON.stringify(record);
     if (this.key !== keyOf(where.galaxy)) throw new Unverified('Wrong catalogue record for ' + this.key);
-    if (keptDrawingSeed(seed, record.address) !== undefined)
-      throw new Unverified('Galaxy ' + this.key + ' uses a drawing seed from led-to.json.');
-    const params = galaxyScene(record.galaxy as Galaxy, drawnSeed(seed, record.address), session.qualityTier);
+    const drawingSeed = drawnSeed(seed, record.address);
+    if (drawingSeed >>> 0 !== galaxySeed(seed, record.address))
+      throw new Unverified('Galaxy ' + this.key + ' has a drawing seed that does not match its address.');
+    const params = galaxyScene(record.galaxy as Galaxy, drawingSeed, session.qualityTier, record.eta);
     this.params = JSON.stringify(params);
     if (where.star) {
       const spec = specOf(where.star);

@@ -115,9 +115,9 @@ export class SunLayer implements PartLayer {
     if (!room) throw new Error('The Sun needs its place among the tables');
     const wide = f.order.map((s, row) => ({ s, row, a: s.radiusM / Math.hypot(...f.eyeKm[row]!) })).filter(x => sunLike(x.s)).sort((x, y) => y.a - x.a || (x.s.id < y.s.id ? -1 : 1))[0]; this.waits = false;
     if (!wide) { room.put(0, this.none); return; }
-    const { s, row } = wide, star = sunStar(s), asks = surfacesOf(sunLaws(star), star.logg), all = this.surfaces(asks);
+    const { s, row } = wide, star = sunStar(s), asks = surfacesOf(sunLaws(star), star.logg, 0, s.star!.elements), all = this.surfaces(asks);
     if (!all) { room.put(0, this.none); return; }
-    const key = JSON.stringify([star, bands]), when = JSON.stringify([star, String(window(scene.time, LAID).number)]);
+    const key = JSON.stringify([star, s.star!.elements, bands]), when = JSON.stringify([star, String(window(scene.time, LAID).number)]);
     if (this.table?.key !== key) this.table = { key, light: overDisc(all, asks, star.teff, bands) };
     if (this.laid?.key !== when) this.laid = { key: when, now: sunNow(s, scene.time) };
     room.put(0, sunRows(s, this.laid.now, scene.time, row, f.view, asks, this.table.light, bands, this.combed) as Float32Array<ArrayBuffer>);

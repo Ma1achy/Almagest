@@ -70,9 +70,9 @@ export function window(t: Moment, length: bigint, offset: bigint = 0n): Window {
 export const words = (n: bigint): [low: number, high: number] => [Number(BigInt.asUintN(32, n)), Number(BigInt.asUintN(32, n >> 32n))];
 
 /** The moment of frame n of a film: from the frame's number, never by adding frames up. */
-export function filmMoment(start: Moment, n: number, secondsAFrame: number): Moment {
-  const [m, e] = whole(secondsAFrame);
-  return moment(start + shifted(BigInt(n) * m, e + PART));
+export function filmMoment(start: Moment, n: number, secondsAFrame: number, pace = 1): Moment {
+  if (!Number.isSafeInteger(n)) throw new RangeError('A frame needs a whole number');
+  return moment(start + rounded(scaled(n * secondsAFrame, pace)));
 }
 
 /** As text for a saved picture, and back. */
@@ -82,9 +82,49 @@ export function read(text: string): Moment {
   return moment(BigInt(text));
 }
 
+export function validMoment(text: unknown): text is string {
+  if (typeof text !== 'string' || !/^-?\d{1,30}$/.test(text)) return false;
+  const value = BigInt(text);
+  return value >= -MOST - 1n && value <= MOST;
+}
+
 /** Where the universe's time stands in a session. */
 export class UniverseClock {
-  constructor(public now: Moment = 0n) {}
-  /** Real time passes while the world goes `pace` times as fast (negative: backwards). */
-  pass(realS: number, pace: number) { this.now = moment(this.now + steps(realS * pace)); }
+  private current: Moment;
+  private pace = 0;
+  private elapsed = 0;
+  private correction = 0;
+  private base: bigint;
+  constructor(now: Moment = 0n) { this.current = moment(now); this.base = now << FRACTION; }
+  get now() { return this.current; }
+  set now(t: Moment) {
+    this.current = moment(t);
+    this.base = t << FRACTION;
+    this.elapsed = this.correction = 0;
+  }
+  pass(realS: number, pace: number) {
+    const changed = pace !== this.pace;
+    let base = changed ? this.base + scaled(this.elapsed, this.pace) : this.base;
+    const wholeS = Math.trunc(realS);
+    if (wholeS) base += scaled(wholeS, pace);
+    // source: Kahan compensated summation of the real seconds before multiplying by the playback rate.
+    const from = changed ? 0 : this.elapsed, add = realS - wholeS - (changed ? 0 : this.correction);
+    const elapsed = from + add;
+    const total = base + scaled(elapsed, pace);
+    this.current = moment(rounded(total));
+    this.correction = (elapsed - from) - add;
+    this.elapsed = elapsed;
+    this.pace = pace;
+    this.base = base;
+  }
+}
+
+// source: IEEE 754 binary64, two factors with minimum exponent −1074, in units of 2^-32 s.
+const FRACTION = BigInt(2 * 1074 - PART);
+function scaled(realS: number, pace: number) {
+  const [a, i] = whole(realS), [b, j] = whole(pace);
+  return shifted(a * b, i + j + PART + Number(FRACTION));
+}
+function rounded(n: bigint) {
+  return (n + (1n << (FRACTION - 1n))) >> FRACTION;
 }

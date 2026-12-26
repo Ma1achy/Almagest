@@ -124,7 +124,14 @@ describe('the bytes are frozen', () => {
 
 describe('links and bytes from strangers', () => {
   const r = fromSaved(saved(state('spiral', { mode: 'fly', flyPos: [1, 2, 3], flyQuat: turn() })), 'spiral')!, link = placeHash(r);
-  it('a short link stays under 200 signs and is found in a message', () => { expect(link.length).toBeLessThan(200); expect(readHash(`look: https://example.org/almagest/${link} , wow`)).toEqual(readPlace(writePlace(r, 'core'))); });
+  it('an ordinary view link fits with every setting and is found in a message', () => {
+    const core = placeHash(r, 'core');
+    expect(core.length).toBeLessThan(200);
+    expect(readHash(`look: https://example.org/almagest/${core} , wow`)).toEqual(readPlace(writePlace(r, 'core')));
+    expect(readHash(`look: https://example.org/almagest/${link} , wow`)).toEqual(readPlace(writePlace(r, 'whole')));
+    expect(link.length).toBeLessThan(512);
+    console.log('ordinary view link characters', link.length);
+  });
   it('letters and bytes: there and back, one spelling', () => { for (let n = 0; n < 60; n++) { const b = Uint8Array.from({ length: n }, () => rnd() * 256); expect(fromText(toText(b))).toEqual(b); } expect(fromText('A')).toBeNull(); expect(fromText('AB')).toBeNull(); expect(fromText('*')).toBeNull(); });
   it('one wrong bit anywhere is refused', () => { const w = writePlace(r, 'core'); for (let i = 0; i < w.length * 8; i++) { const x = w.slice(); x[i >> 3]! ^= 1 << (i & 7); expect(readPlace(x)).toBeNull(); } });
   it('random layers behind right checks give a sound record or nothing', () => {

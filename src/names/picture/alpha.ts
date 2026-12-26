@@ -7,17 +7,20 @@ import { chance, crc } from './bits';
 import type { Pattern } from './mark';
 import { ROOM } from './tile';
 
-/** A core record is under 160 bytes (place.ts); nothing longer is looked for. */
-const MOST_BYTES = 1024;
-
 const SIDE = 64, CELLS = 32, BLOCK = CELLS * CELLS / 8, BODY = BLOCK - 10;
+// source: the block count in byte 5 of the header.
+export const fitsAlpha = (w: number, h: number, bytes: number) =>
+  bytes <= BODY * Math.min(255, Math.floor(w / SIDE) * Math.floor(h / SIDE));
 const HEAD = [0xd3, 0x5a, 0x96, 0x2b], START = 0x416c7068n;
 const mixer = (() => { const c = chance(0xa1fa); return Uint8Array.from({ length: BLOCK }, (_, i) => i < 4 ? 0 : c() >>> 24); })();
 
 /** False when the picture is really transparent somewhere: then it is left as it is. */
 export function markAlpha(px: Uint8ClampedArray, w: number, h: number, t: Pattern, whole: Uint8Array | null): boolean {
   for (let i = 3; i < px.length; i += 4) if (px[i] !== 255) return false;
-  const total = whole ? Math.ceil(whole.length / BODY) : 0, step = Math.ceil(Math.sqrt(total)), blocks = Array.from({ length: total }, (_, n) => {
+  const total = whole ? Math.ceil(whole.length / BODY) : 0;
+  if (whole && !fitsAlpha(w, h, whole.length)) return false;
+  const step = Math.min(Math.floor(w / SIDE), Math.max(Math.ceil(total / Math.floor(h / SIDE)), Math.ceil(Math.sqrt(total))));
+  const blocks = Array.from({ length: total }, (_, n) => {
     const b = new Uint8Array(BLOCK); b.set(HEAD); b[4] = n; b[5] = total; b.set(whole!.subarray(n * BODY, n * BODY + BODY), 6);
     const c = crc(b.subarray(0, BLOCK - 4), 32, START); for (let i = 0; i < 4; i++) b[BLOCK - 4 + i] = Number(c >> BigInt(8 * (3 - i)) & 255n);
     return b.map((v, i) => v ^ mixer[i]!);
@@ -56,7 +59,7 @@ export function readAlpha(px: Uint8ClampedArray | Uint8Array, w: number, h: numb
         const c = crc(d.subarray(0, BLOCK - 4), 32, START);
         if ([0, 1, 2, 3].some(i => d[BLOCK - 4 + i] !== Number(c >> BigInt(8 * (3 - i)) & 255n))) continue;
         const n = d[4]!, t = d[5]!;
-        if (!t || n >= t || t * BODY > MOST_BYTES + BODY || total && t !== total) continue;
+        if (!t || n >= t || total && t !== total) continue;
         total = t; if (!parts[n]) { parts[n] = d.slice(6, 6 + BODY); have++; }
         if (have === total) { const o = new Uint8Array(total * BODY); parts.forEach((p, i) => o.set(p!, i * BODY)); return trimmed(o); }
       }
@@ -66,6 +69,6 @@ export function readAlpha(px: Uint8ClampedArray | Uint8Array, w: number, h: numb
 }
 /** The sizes at the front of a record (place.ts writePlace) say where it ends. */
 function trimmed(o: Uint8Array): Uint8Array | null {
-  const n = 6 + o[1]! + ROOM.view[0] + new DataView(o.buffer).getUint32(2) + 4;
+  const n = 6 + (o[1]! & 127) + (o[1]! & 128 ? ROOM.edits[0] : 0) + ROOM.view[0] + new DataView(o.buffer).getUint32(2) + 4;
   return n <= o.length ? o.slice(0, n) : null;
 }

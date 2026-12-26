@@ -7,7 +7,7 @@
  * Nothing leaves the machine. All of it may run in a worker (worker.ts).
  */
 import { fromLayers, fromText, layersOf, placeHash, readHash, readPlace, toText, writePlace, type PlaceRecord, type ReadPlace } from '../place';
-import { markAlpha, readAlpha } from './alpha';
+import { fitsAlpha, markAlpha, readAlpha } from './alpha';
 import { markColours, pattern } from './mark';
 import { chunk, decodePng, encodePng, join, SIGN, type Picture } from './png';
 import { readHidden, type ReadOptions } from './read';
@@ -31,7 +31,10 @@ export function mark(p: Picture, record: PlaceRecord | null, o: { /** 1 is meant
   if (!record) return out;
   const t = pattern(spectrum(codeWords(layersOf(record))), p.width, p.height), strength = o.strength ?? 1;
   if (strength > 0) markColours(out.data, p.width, p.height, t, strength);
-  if (o.alpha ?? true) markAlpha(out.data, p.width, p.height, t, writePlace(record, 'core'));
+  if (o.alpha ?? true) {
+    const full = writePlace(record, 'whole');
+    markAlpha(out.data, p.width, p.height, t, fitsAlpha(p.width, p.height, full.length) ? full : writePlace(record, 'core'));
+  }
   return out;
 }
 export function read(p: Picture, o: ReadOptions = {}): Answer | null {
@@ -54,8 +57,11 @@ export interface Dress { record: PlaceRecord; /** Out of sight in the colours. *
 export async function dress(file: Uint8Array, o: Dress): Promise<Uint8Array | null> {
   const parts = chunks(file), was = parts && await decodePng(file); if (!was) return null;
   let p: Picture = was;
-  if (o.print) { const q = print({ w: p.width, h: p.height, data: p.data }, { design: o.print.design, name: o.print.name, core: layersOf(o.record).core, link: o.print.base + placeHash(o.record) }); p = { width: q.w, height: q.h, data: q.data }; }
-  return encodePng(o.hidden ? mark(p, o.record) : p, parts!.filter(c => !['IHDR', 'IDAT', 'IEND', 'sRGB'].includes(c.kind)).map(c => file.subarray(c.at, c.end)), parts!.some(c => c.kind === 'sRGB'));
+  if (o.print) { const q = print({ w: p.width, h: p.height, data: p.data }, { design: o.print.design, name: o.print.name, core: layersOf(o.record).core, link: o.print.base + placeHash(o.record, 'core') }); p = { width: q.w, height: q.h, data: q.data }; }
+  const extra = parts!.filter(c => !['IHDR', 'IDAT', 'IEND', 'sRGB'].includes(c.kind) && !(o.hidden && isPlace(file, c)))
+    .map(c => file.subarray(c.at, c.end));
+  if (o.hidden) extra.push(placeChunk(o.record));
+  return encodePng(o.hidden ? mark(p, o.record) : p, extra, parts!.some(c => c.kind === 'sRGB'));
 }
 /** The whole record as a chunk of a PNG. */
 export const placeChunk = (r: PlaceRecord) => chunk('tEXt', ascii(`${WORD}\0${toText(writePlace(r, 'whole'))}`));
