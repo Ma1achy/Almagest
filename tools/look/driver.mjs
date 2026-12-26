@@ -18,6 +18,7 @@ export async function start(ask, connected) {
   }
   validate(ask);
   const host = connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
+    : on === 'twin' && flags.bare ? await (await import('./bare-twin.mjs')).bareTwin(flags,settings.define)
     : on === 'twin' ? await (await import('./twin.mjs')).twin(flags,settings.define) : await (await import('./page.mjs')).startPage(on, flags, settings));
   const run = async request => {
     validate(request);
@@ -33,17 +34,17 @@ export async function start(ask, connected) {
       return (await import('./compare.mjs')).compare(name==='compare'?args:args.slice(1), flags);
     if (flags.scene && host.run) await host.run(parse(['go', flags.scene]));
     if (name==='record' || name==='watch') return (await import('./metrics.mjs')).recordFrames(host,flags);
-    if (name==='shader' && !host.page && on!=='twin') usage('Shader inspection not in yet on this page');
+    if (name==='shader' && !host.page && on!=='twin' && !flags.bare) usage('Shader inspection not in yet on this page');
     if (name === 'shader') {
       const result = await (await import('./shader.mjs')).shader(host, on, args, flags);
       if (flags.out && args[0] !== 'text') writeFileSync(flags.out,JSON.stringify(result));
       return result;
     }
-    if (name==='texture' && args[0]==='read' && !flags.out) usage('Use --out FILE.png or FILE.f32');
+    if (name==='texture' && args[0]==='read' && !flags.out && !flags.bare) usage('Use --out FILE.png or FILE.f32');
     if (name === 'check') await host.begin?.();
     let result = await host.run(request);
     if (name==='look' && flags.describe) result=await (await import('./evidence.mjs')).describeLook(result,flags,host);
-    if (name === 'gen') {
+    if (name === 'gen' && !flags.bare) {
       const {changes, mapPicture} = await import('./compare.mjs');
       if (args[0] === 'diff') result = changes(...result);
       if (args[0] === 'trace' && host.page) result.jobs = await host.page.evaluate(()=>globalThis.deviceRecord.jobs);

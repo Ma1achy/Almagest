@@ -9,6 +9,10 @@ export const LAYERS = [['core'], ['generated'], ['universe'], ['makers'], ['engi
 const PAGE = LAYERS.at(-1), layerOf = file => LAYERS.findIndex(l => l.includes(part(file)));
 const STORAGE = new Set(['localStorage', 'sessionStorage', 'indexedDB']);
 
+/** The new engine, and what keeps one galaxy or one system on show at a time. */
+const NEW = /^src\/(engine\/(bare|flat|level|world|web)[\w.-]*|session\/bare\/.+|app\/(bare|flight|live-flight)[\w.-]*)\.ts$/;
+const STAGE = new Set(['src/session/universe.ts', 'src/session/star-system.ts', 'src/session/renderer-session.ts']);
+
 const part = (file, n = 1) => file.split('/')[n];
 const kindOf = file => file.startsWith('src/kinds/') && file.split('/').length > 3 ? part(file, 2) : null;
 
@@ -20,6 +24,8 @@ export const SAYS = {
   chance: 'Math.random gives another world each time. Draw from a seeded stream (src/core/streams.ts).',
   clock: 'Time is an input. Take the moment as an argument from the caller; the page reads the clock.',
   bare: 'The base loads a photographic pass or its data. Put it behind an enabled guest and pass the base plain records.',
+  stage: 'The new engine holds no current galaxy, system or scene, and asks nobody who does. Take what is near from the one tree of the world.',
+  frame: 'The id of a frame is the address of what stands there. With a name of its own two of them would be one place.',
   storage: 'Only the page keeps things in the browser. Take a small store { get, set } as an argument.',
 };
 
@@ -50,6 +56,8 @@ function* uses(tree) {
     else if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'Date' && n.name.text === 'now') yield ['clock', n];
     else if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'Date' && !n.arguments?.length) yield ['clock', n];
     else if (ts.isIdentifier(n) && STORAGE.has(n.text) && !ts.isPropertyAssignment(n.parent) && !ts.isTypeNode(n.parent)) yield ['storage', n];
+    else if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'childFrame' && n.arguments[1] && ts.isObjectLiteralExpression(n.arguments[1]))
+      for (const p of n.arguments[1].properties) if (ts.isPropertyAssignment(p) && p.name.getText() === 'id' && ts.isStringLiteral(p.initializer)) yield ['frame', p];
     ts.forEachChild(n, c => { stack.push(c); });
   }
 }
@@ -69,11 +77,12 @@ export function places(files, bare = barePage(files)) {
       const to = resolved(files, file, spec); if (!to) return;
       const what = `imports ${near(to)}`;
       if (layer >= 0 && layerOf(to) > layer) at('layer', line, what);
+      else if (NEW.test(file) && STAGE.has(to)) at('stage', line, what);
       else if (kindOf(file) && kindOf(to) && kindOf(file) !== kindOf(to)) at('kinds', line, what);
     };
     if (!tree) { text.split('\n').forEach((l, i) => { const spec = /^\/\/\s*#import\s+(\S+)/.exec(l)?.[1]; if (spec) goes(spec, i + 1); }); continue; }
     for (const [spec, node] of imports(tree)) goes(spec, tree.getLineAndCharacterOfPosition(node.getStart()).line + 1);
-    for (const [rule, node] of uses(tree)) if (rule === 'chance' || !page) put(rule, node, node.getText().slice(0, 60));
+    for (const [rule, node] of uses(tree)) if (rule === 'chance' || rule === 'frame' || !page) put(rule, node, node.getText().slice(0, 60));
   }
   return out.concat(bare.violations);
 }

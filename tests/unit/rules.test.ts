@@ -4,7 +4,7 @@ import { SAYS, against, places, type Listed, type Rule } from '../../tools/rules
 type Files = Record<string, string>;
 const found = (files: Files) => places(new Map(Object.entries(files)));
 const rules = (files: Files) => found(files).map(p => p.rule);
-const there: Files = { 'src/ui/screen.ts': 'export const a = 1;', 'src/engine/kind.ts': 'export type K = 1;', 'src/core/rng.ts': 'export const r = 1;', 'src/kinds/tree/index.ts': 'export const t = 1;', 'src/kinds/tree/bark.wgsl': 'const b = 1;' };
+const there: Files = { 'src/session/universe.ts': 'export type S = 1;', 'src/ui/screen.ts': 'export const a = 1;', 'src/engine/kind.ts': 'export type K = 1;', 'src/core/rng.ts': 'export const r = 1;', 'src/kinds/tree/index.ts': 'export const t = 1;', 'src/kinds/tree/bark.wgsl': 'const b = 1;' };
 
 describe('each rule catches what is planted against it', () => {
   it.each<[Rule, string, string]>([
@@ -22,6 +22,8 @@ describe('each rule catches what is planted against it', () => {
     ['clock', 'src/engine/d.ts', 'const now = new Date();'],
     ['storage', 'src/engine/e.ts', "localStorage.getItem('a');"],
     ['storage', 'src/engine/f.ts', "globalThis.indexedDB.open('a');"],
+    ['frame', 'src/universe/a.ts', "const f = childFrame(root, { id: 'scene', kind: 'galaxy', unitPc: 1 });"],
+    ['stage', 'src/session/bare/a.ts', "import type { S } from '../universe';"],
   ])('%s in %s', (rule, file, text) => { expect(rules({ ...there, [file]: text })).toEqual([rule]); });
 });
 
@@ -33,6 +35,8 @@ describe('what is allowed passes', () => {
     ['src/kinds/index.ts', "import { t } from './tree';"],
     ['src/ui/a.ts', "import { a } from './screen'; const now = new Date(), s = localStorage;"],
     ['src/engine/a.ts', 'const day = new Date(0); // Math.random and Date.now() in a comment'],
+    ['src/universe/a.ts', "const f = childFrame(root, { id: keyOf(address), kind: 'galaxy', unitPc: 1 });"],
+    ['src/session/a.ts', "import type { S } from './universe';"],
     ['src/engine/b.ts', "const said = 'Date.now() localStorage Math.random()';"],
   ])('%s', (file, text) => { expect(rules({ ...there, [file]: text })).toEqual([]); });
 });

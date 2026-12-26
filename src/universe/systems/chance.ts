@@ -1,13 +1,18 @@
 /** Numbers by address: value = f(key, stream, index, draw). No state and no order, so a new draw never changes an old one. Same bits everywhere (det.ts). */
 import { pcg4d } from '../../core/rng';
 import * as det from '../det';
+import { tape } from '../../core/tape';
 
 export const S = { stars: 1, giant: 2, inner: 3, outer: 4, planet: 5, orbit: 6, spin: 7, moon: 8, ring: 9, belt: 10, comet: 11, air: 12, plane: 13, dead: 14, twin: 15 } as const;
+const NAMES = ['', ...Object.keys(S)];
 
 export class Chance {
   constructor(readonly lo: number, readonly hi = 0) {}
   /** Evenly in (0, 1), neither end included. */
-  u(stream: number, index = 0, draw = 0): number { return (pcg4d(this.lo, this.hi, (stream << 20 | index) >>> 0, draw >>> 2)[draw & 3]! + .5) / 4294967296; }
+  u(stream: number, index = 0, draw = 0): number {
+    const v = (pcg4d(this.lo, this.hi, (stream << 20 | index) >>> 0, draw >>> 2)[draw & 3]! + .5) / 4294967296;
+    return tape ? tape.draw('system.' + NAMES[stream], this.lo + ':' + this.hi + ':' + index + ':' + draw, v) : v;
+  }
   /** Of the normal distribution, by its inverse (Acklam's fit, 1e-9). */
   n(stream: number, index = 0, draw = 0): number { return normal(this.u(stream, index, draw)); }
   child(stream: number, index: number): Chance { const w = pcg4d(this.lo, this.hi, (stream << 20 | index) >>> 0, 0xc0de); return new Chance(w[0], w[1]); }

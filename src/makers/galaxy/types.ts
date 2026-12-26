@@ -88,7 +88,16 @@ export type ShaderDebugMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'stars' | 'whole';
 
+/** Fields of the register shown by the bare picture, at most six. */
+export interface FieldChoice {
+  /** Side by side, or the first as colour and the second as height. */
+  layout: 'side' | 'height';
+  list: readonly { id: string; name: string; unit: string; shape: string; why?: string }[];
+  /** Picture pixel whose value is asked. */
+  pointer?: [number, number];
+}
 export interface DebugOverlayConfig {
+  fields?: FieldChoice;
   shaderDebugMode: ShaderDebugMode;
   showAxesAndDustBox: boolean;
   showOctree: boolean;

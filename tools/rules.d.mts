@@ -1,4 +1,4 @@
-export type Rule = 'layer' | 'place' | 'kinds' | 'chance' | 'clock' | 'storage' | 'bare';
+export type Rule = 'layer' | 'place' | 'kinds' | 'chance' | 'clock' | 'storage' | 'bare' | 'stage' | 'frame';
 export interface Listed { rule: Rule; key: string }
 export interface Place extends Listed { file: string; line: number; what: string }
 export const LAYERS: string[][];

@@ -10,7 +10,7 @@ import { pair, type Said } from './controls/hands';
 import type { AutoSize } from './auto-size';
 import { listenKeys, listenPointer } from './controls/browser';
 import type { Pads } from './controls/pads';
-import type { Move, Pilot } from './controls/pilot';
+import { moveOf, type Move, type Pilot } from './controls/pilot';
 
 /** Screen pixels a dot is wide: 2 points on a window of 1440 by 900, whole on every screen. */
 export function dotSize(width: number, height: number, ratio: number, size = 0): number {
@@ -19,7 +19,6 @@ export function dotSize(width: number, height: number, ratio: number, size = 0):
 }
 
 /** Radians the engine's own drag turns for a pixel. */
-const DRAG = .0024;
 
 export class Glass {
   private canvas = document.createElement('canvas');
@@ -325,10 +324,7 @@ export class Glass {
   }
   /** After the picture: the view is on its step again. */
   settle() { this.pilot?.settle(); }
-  private move(s: Said): Move {
-    const m = this.m, sign = m.context() === 'orbit' ? -1 : 1, [x, y] = pair(s, 'move'), [tx, ty] = pair(s, 'turn'), [px, py] = pair(s, 'pan');
-    return { forward: m.cruise ? 1 : 0 - y, right: x, up: s.axes.rise ?? 0, roll: s.axes.roll ?? 0, fast: s.held.includes('fast'), glance: s.held.includes('glance'), turn: [tx / DRAG * sign, ty / DRAG * sign], pan: [0 - px, 0 - py], near: s.axes.nearer ?? 0, zoom: s.axes.zoom ?? 0, ...s.at ? { at: s.at } : {} };
-  }
+  private move(s: Said): Move { return moveOf(s, this.m.context() === 'orbit', this.m.cruise); }
   private said(s: Said) {
     if (this.m.opening) return;
     const m = this.m, e = m.engine, at = s.at ? [...s.at] as [number, number] : null, p = s.pairs;

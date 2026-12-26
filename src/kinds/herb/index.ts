@@ -25,6 +25,7 @@ import { APART, RIVER, SALT, WANTS } from '../../makers/flora/herbs/wants';
 import { noise, smooth } from '../../makers/flora/kit';
 import { wetness } from '../../makers/flora/wet';
 import { library } from './library';
+import { skeletonOf, type HerbForm } from './skeleton';
 import { PLANT, type PlantId } from './plants';
 import herbWgsl from './herb.wgsl?raw';
 
@@ -163,6 +164,9 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
 }
 
 const hangs = (id: PlantId) => PLANT[id].low < -1;
+const OUTLINES = new Map<string, HerbForm>();
+/** The same record for the same form. */
+const outlineOf = (plant: PlantId, form: number): HerbForm => { const key = plant + form; let one = OUTLINES.get(key); if (!one) OUTLINES.set(key, one = { plant, form }); return one; };
 export const herb = kind({
   id: 'herb',
   under: ['body'],
@@ -178,6 +182,8 @@ export const herb = kind({
     { ...ISLE_CELL, reachM: 3500, applies: land => (land?.floats ?? 0) > 0 },
   ], items: sow },
   reachM: item => item.data.reachM,
+  heightM: (b, one) => PLANT[b.plant].high * (one?.size ?? b.largest ?? 1),
+  grows: { of: (b, one) => one ? { from: outlineOf(b.plant, one.form % FORMS), size: one.size, turn: one.turn } : null, grow: skeletonOf },
   distributed: true,
   ...meshLevels<Bed, { plant: PlantId }>({
     version: 'herb-1', of: keyOf, scale: b => b.largest ?? 1, start: [{ corners: [24] }],

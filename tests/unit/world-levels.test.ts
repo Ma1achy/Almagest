@@ -93,11 +93,10 @@ it('opens a real catalogue address, draws its own star cells and revisits the sa
   expect(world.answer({ ...again, viewChanged: false }).result.edits.every(e => !e)).toBe(true);
 }, 30000);
 
-it('has the stars of an eye that turned on while the answer was made, and makes a galaxy ahead', () => {
+it('has the stars of an eye that turned on while the answer was made', () => {
   const { opened } = openAddress({ at: keyOf(HOME), seed: 1 });
   const params = { ...opened.params, qualityTier: 'laptop_32k' as const }, { scene } = opened.frames;
   const made = vi.spyOn(procedural, 'generateProceduralSplats'), world = new BareSelection();
-  world.prepare(scene, params);
   const around = defaultCamera(640, 360), half = Math.PI / 360;
   const outside = (deg: number): CameraState => ({ ...around, zoom: 16 * around.zoom, azDeg: around.azDeg + deg });
   const inside = (deg: number): CameraState => ({ ...around, mode: 'fly', fovYDeg: 60, flyPos: [1, 0, .02],

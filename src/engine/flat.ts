@@ -11,9 +11,10 @@ import type { FlatScene } from './flat-scene';
 import code from './shaders/flat.wgsl?raw';
 
 export { FlatScene } from './flat-scene';
+export interface Draw { name: string; rows: number }
 
 const solid = ['solidVertex', 'solidPixel'] as const;
-const kinds = [
+export const kinds = [
   ['Patches', 'triangle-list', solid, 1],
   ['Lines', 'line-list', solid, 1],
   ['Marks', 'triangle-strip', ['markVertex', 'markPixel'], 2],
@@ -156,25 +157,7 @@ export class FlatHost implements Host<FlatFrame> {
     this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
     this.redirected = false;
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
-    const passes = Math.max(1, this.catalogue.passCount);
-    time?.begin(passes);
-    let pass = this.passes.begin(encoder, 0, passes, time);
-    for (let i = 0; i < kinds.length; i++) {
-      if (kinds[i]![0] === 'Marks') for (let p = 0; p < this.catalogue.passCount; p++) {
-        if (p) {
-          pass.end();
-          pass = this.passes.begin(encoder, p, passes, time);
-        }
-        this.catalogue.draw(pass, this.pipes[i]!, this.camera.buffer!, p);
-      }
-      const count = scene.groups[i]!.count;
-      if (!count) continue;
-      pass.setPipeline(this.pipes[i]!);
-      pass.setBindGroup(0, this.groups[i]!.group!);
-      if (kinds[i]![1] === 'triangle-strip') pass.draw(4, count);
-      else pass.draw(count);
-    }
-    pass.end();
+    this.encode(encoder, this.passes, scene, Infinity, time);
     time?.resolve(encoder);
     this.commands[0] = encoder.finish();
     device.queue.submit(this.commands);
@@ -182,6 +165,50 @@ export class FlatHost implements Host<FlatFrame> {
     time?.measure(stats.frame, this.onTime);
     stats.submitMs = performance.now() - submit;
     return true;
+  }
+
+  /** The draws of one frame, in order; `upTo` of them for a look, `told` hears each. */
+  private encode(encoder: GPUCommandEncoder, attach: FlatPasses, scene: FlatScene, upTo: number, time?: FlatTime, told?: (draw: Draw) => void) {
+    const passes = Math.max(1, this.catalogue.passCount);
+    time?.begin(passes);
+    let pass = attach.begin(encoder, 0, passes, time), n = 0;
+    for (let i = 0; i < kinds.length; i++) {
+      if (kinds[i]![0] === 'Marks') for (let p = 0; p < this.catalogue.passCount && n < upTo; p++) {
+        if (p) {
+          pass.end();
+          pass = attach.begin(encoder, p, passes, time);
+        }
+        this.catalogue.draw(pass, this.pipes[i]!, this.camera.buffer!, p);
+        n++;
+        told?.({ name: 'Catalogue marks ' + p, rows: this.catalogue.count });
+      }
+      const count = scene.groups[i]!.count;
+      if (!count || n >= upTo) continue;
+      pass.setPipeline(this.pipes[i]!);
+      pass.setBindGroup(0, this.groups[i]!.group!);
+      if (kinds[i]![1] === 'triangle-strip') pass.draw(4, count);
+      else pass.draw(count);
+      n++;
+      told?.({ name: kinds[i]![0], rows: count });
+    }
+    pass.end();
+  }
+
+  /** The last frame drawn again into pictures of a looker's own, up to so many draws. Nothing of the frame is written. */
+  replay(scene: FlatScene, colour: GPUTextureView, depth: GPUTextureView, upTo = Infinity) {
+    const attach = new FlatPasses(false, true);
+    attach.colourView = colour;
+    attach.depthView = depth;
+    const encoder = this.device.createCommandEncoder(), draws: Draw[] = [];
+    this.encode(encoder, attach, scene, upTo, undefined, draw => draws.push(draw));
+    this.device.queue.submit([encoder.finish()]);
+    return draws;
+  }
+
+  /** What stands in the buffers of the chip, by name. */
+  *held() {
+    yield { name: 'Flat view', binding: 0, rows: this.view.rows, bytes: this.camera.buffer?.size ?? 0 };
+    for (let i = 0; i < kinds.length; i++) yield { name: kinds[i]![0], binding: kinds[i]![3], bytes: this.groups[i]!.buffer?.size ?? 0 };
   }
 
   destroy() {

@@ -1,11 +1,11 @@
 // Choice, list, jobs, builds and placing (src/engine): the same picture whatever came first.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { childFrame, universeFrame } from '../../../src/core/frames';
 import { Builds } from '../../../src/engine/builds';
 import { choose, inPixels, inView, pick, wanted } from '../../../src/engine/choose';
 import { ItemIndex, type Entry, type Seen } from '../../../src/engine/items';
-import { Jobs, jobKey, madeBytes, type Crew } from '../../../src/engine/jobs';
-import { answer, workerCrew, type CrewCall, type CrewReply } from '../../../src/engine/crew';
+import { Jobs, jobKey, PERHAPS_PX, madeBytes, type Crew, type Slice } from '../../../src/engine/jobs';
+import { AHEAD_MS, READY, answer, workerCrew, type CrewCall, type CrewReply } from '../../../src/engine/crew';
 import { cellKey, kind, type AnyKind, type Cell, type Item, type Made } from '../../../src/engine/kind';
 import { groundOfCell } from '../../../src/engine/fields/near';
 import { groundHeight, world } from '../../../src/kinds/planet/land/relief';
@@ -106,13 +106,122 @@ describe('one queue for several askers', () => {
   });
 });
 
+it('work that failed is asked for again after a while, and is there once it comes off', async () => {
+  vi.useFakeTimers();
+  try {
+    let broken = true, runs = 0;
+    const source = { id: 's', jobs: { j: { estimateMs: 1, run: () => ({}) } } };
+    const jobs = new Jobs({ size: 2, stop() {}, run: async () => { runs++; if (broken) throw Error('lost'); return { v: 1 }; } } as unknown as Crew, () => {});
+    const ask = async () => { const key = jobs.ask(source, 'j', 1, 9); jobs.begin(source); await vi.advanceTimersByTimeAsync(1); return key; };
+    const key = await ask(); expect(jobs.hopeless(key)).toBe(true); await ask(); expect(runs).toBe(1);
+    await vi.advanceTimersByTimeAsync(1000); expect(jobs.hopeless(key)).toBe(false); await ask(); expect(runs).toBe(2); await vi.advanceTimersByTimeAsync(2000); await ask(); expect(runs).toBe(3); expect(jobs.faults).toHaveLength(1);
+    broken = false; await vi.advanceTimersByTimeAsync(4000); await ask(); expect(runs).toBe(4); expect(jobs.faults).toEqual([]); jobs.stop();
+  } finally { vi.useRealTimers(); }
+});
+
+describe('short jobs behind long ones', () => {
+  const told = new Set<CrewCall>();
+  const short = { id: 'short', jobs: { patch: { estimateMs: 2, run: () => ({}) } } }, long = { id: 'long', jobs: { cell: { estimateMs: 15000, run: () => ({}) } } };
+  const each = AHEAD_MS / short.jobs.patch.estimateMs;
+  const crewed = (hands: number) => {
+    const sent: CrewCall[][] = [], reply: ((id: number, ms: number) => void)[] = [];
+    const crew = workerCrew(() => {
+      const w = { onmessage: (_: unknown) => {}, terminate() {}, postMessage(m: CrewCall) { sent[at]!.push(m); } }, at = sent.push([]) - 1;
+      reply.push((id, ms) => w.onmessage({ data: { id, made: {}, ms } }));
+      return w as unknown as Worker;
+    }, hands);
+    return { jobs: new Jobs(crew), sent, reply, of: (source: string) => sent.map(l => l.filter(c => c.source === source).length) };
+  };
+  it('hands out as many as fill a slow frame of the page, the most wanted first', () => {
+    const { jobs, sent, of } = crewed(2);
+    for (let i = 0; i < 4 * each; i++) jobs.ask(short, 'patch', i, i + 1);
+    jobs.begin(short);
+    expect(of('short')).toEqual([each, each]);
+    expect(sent.flat().map(c => c.data)).not.toContain(2 * each - 1); expect(sent.flat().map(c => c.data)).toContain(2 * each);
+    jobs.stop();
+  });
+  it('hands out fewer where they take longer than their estimate', async () => {
+    const { jobs, sent, reply, of } = crewed(1);
+    for (let i = 0; i < each; i++) jobs.ask(short, 'patch', i, 9);
+    jobs.begin(short);
+    for (const { id } of [...sent[0]!]) reply[0]!(id, 10);
+    await later();
+    for (let i = each; i < 4 * each; i++) jobs.ask(short, 'patch', i, 9);
+    jobs.begin(short);
+    expect(of('short')[0]! - each).toBe(AHEAD_MS / 10);
+    jobs.stop();
+  });
+  it('leaves makers empty for the long jobs that are due, however much ground waits', async () => {
+    const { jobs, of, sent, reply } = crewed(4);
+    for (let i = 0; i < 40 * each; i++) jobs.ask(short, 'patch', i, 9);
+    jobs.begin(short);
+    expect(of('short').every(n => n === each)).toBe(true);
+    for (let i = 0; i < 8; i++) jobs.ask(long, 'cell', i, PERHAPS_PX / 2);
+    jobs.begin(long);
+    // The hands work off what lies with them; two are not filled again.
+    for (let round = 0; round < 3 * each; round++) { sent.forEach((calls, hand) => { const next = calls.find(c => c.source === 'short' && !told.has(c)); if (next) { told.add(next); reply[hand]!(next.id, 2); } }); await later(); }
+    expect(of('long').sort()).toEqual([0, 0, 1, 1]);
+    expect(of('short').filter(n => n > 3 * each)).toHaveLength(2);
+    jobs.stop();
+  });
+  it('keeps one worker free of long jobs, and puts no short one behind them', () => {
+    const { jobs, of, reply } = crewed(4);
+    jobs.ask(short, 'patch', -1, 9);
+    jobs.begin(short);
+    reply[0]!(1, 2);
+    for (let i = 0; i < 8; i++) jobs.ask(long, 'cell', i, 9);
+    jobs.begin(long);
+    for (let i = 0; i < 2 * each; i++) jobs.ask(short, 'patch', i, 1);
+    jobs.begin(short);
+    expect(of('long').sort()).toEqual([0, 1, 1, 1]);
+    expect(of('short').sort()).toEqual([0, 0, 1, each].sort());
+    jobs.stop();
+  });
+});
+
 describe('workers', () => {
   const crewWith = () => { const made: { sent: CrewCall[]; gone: boolean; onmessage?: (e: { data: CrewReply }) => void; onerror?: (e: { message: string }) => void }[] = [], crew = workerCrew(() => { const w = { sent: [] as CrewCall[], gone: false, postMessage(m: CrewCall) { w.sent.push(m); }, terminate() { w.gone = true; } }; made.push(w as never); return w as unknown as Worker; }, 2); return { crew, made }; };
   it('hold two jobs each, and a lost one gives its second job to another', async () => {
     const { crew, made: w } = crewWith(), out: string[] = []; expect(crew.size).toBe(4);
     for (let i = 0; i < 4; i++) crew.run('s', 'j', i, 1).then(m => out.push(`${i} ${(m as { v: number }).v}`), (e: Error) => out.push(`${i} ${e.message}`));
-    expect(w.map(x => x.sent.map(m => m.data))).toEqual([[0, 2], [1, 3]]); w[0]!.onerror!({ message: 'broken' }); await later(); expect(out).toEqual(['0 broken']); expect(w[0]!.gone).toBe(true); expect(w[2]!.sent.map(m => m.data)).toEqual([2]);
-    for (const x of [w[1]!, w[2]!]) for (const m of x.sent) x.onmessage!({ data: { id: m.id, made: { v: 10 } } }); await later(); expect(out.sort()).toEqual(['0 broken', '1 10', '2 10', '3 10']); crew.stop(); expect(w.every(x => x.gone)).toBe(true);
+    expect(w.map(x => x.sent.map(m => m.data))).toEqual([[0, 2], [1, 3]]); w[0]!.onerror!({ message: 'broken' }); await later(); expect(out).toEqual([]); expect(w[0]!.gone).toBe(true); expect(w[2]!.sent.map(m => m.data)).toEqual([0, 2]);
+    for (const x of [w[1]!, w[2]!]) for (const m of x.sent) x.onmessage!({ data: { id: m.id, made: { v: 10 } } }); await later(); expect(out.sort()).toEqual(['0 10', '1 10', '2 10', '3 10']); crew.stop(); expect(w.every(x => x.gone)).toBe(true);
+  });
+  it('are lost three times over one job, no more, and the job then says why', async () => {
+    vi.useFakeTimers();
+    try {
+      const { crew, made: w } = crewWith(), out: string[] = [];
+      crew.run('s', 'j', 0, 1).then(() => out.push('made'), (e: Error) => out.push(e.message));
+      for (let i = 1; i <= 3; i++) { expect(out).toEqual([]); expect(w).toHaveLength(i); w[i - 1]!.onmessage!({ data: READY as never }); await vi.advanceTimersByTimeAsync(20001); }
+      expect(out).toEqual(['no answer after 20000 ms']); expect(w).toHaveLength(3); crew.stop();
+    } finally { vi.useRealTimers(); }
+  });
+  it('have two minutes to load, which count for no job, and are all started when asked', async () => {
+    vi.useFakeTimers();
+    try {
+      const { crew, made: w } = crewWith(), out: string[] = [];
+      crew.open!(); expect(w).toHaveLength(2);
+      crew.run('s', 'j', 0, 1).then(() => out.push('made'), (e: Error) => out.push(e.message));
+      await vi.advanceTimersByTimeAsync(60000); expect(w.some(x => x.gone)).toBe(false);
+      w[0]!.onmessage!({ data: READY as never }); await vi.advanceTimersByTimeAsync(19000); expect(w[0]!.gone).toBe(false);
+      w[0]!.onmessage!({ data: { id: w[0]!.sent[0]!.id, made: {} } }); await vi.advanceTimersByTimeAsync(1); expect(out).toEqual(['made']);
+      await vi.advanceTimersByTimeAsync(41000); expect(w.map(x => x.gone)).toEqual([false, true]); crew.stop();
+    } finally { vi.useRealTimers(); }
+  });
+  it('are not lost because this thread stood still', async () => {
+    vi.useFakeTimers();
+    try {
+      const { crew, made: w } = crewWith(); void crew.run('s', 'j', 0, 1).catch(() => {}); w[0]!.onmessage!({ data: READY as never });
+      const now = performance.now(), clock = vi.spyOn(performance, 'now').mockReturnValue(now + 30000);
+      await vi.advanceTimersByTimeAsync(20001); expect(w[0]!.gone).toBe(false); clock.mockRestore(); crew.stop();
+    } finally { vi.useRealTimers(); }
+  });
+  it('begin a paused job anew when the one that held its half is lost', async () => {
+    const { crew, made: w } = crewWith(), out: unknown[] = []; let slice: Slice | undefined;
+    crew.run('s', 'j', 7, 1, undefined, undefined, undefined, s => { slice = s; }).then(m => out.push(m), (e: Error) => out.push(e.message));
+    w[0]!.onmessage!({ data: { id: w[0]!.sent[0]!.id, paused: true } as never }); w[0]!.onerror!({ message: 'broken' }); await later();
+    expect(out).toEqual([]); expect(slice!.ready()).toBe(true); slice!.resume();
+    expect(w[1]!.sent.map(m => m.data)).toEqual([7]); w[1]!.onmessage!({ data: { id: w[1]!.sent[0]!.id, made: { v: 1 } } }); await later(); expect(out).toEqual([{ v: 1 }]); crew.stop();
   });
   it('send all work of a maker too large for more than one worker to the same one', () => {
     const { crew, made: w } = crewWith(); for (let i = 0; i < 5; i++) void crew.run('s', 'j', i, 1, i % 2 ? undefined : 'large').catch(() => {});

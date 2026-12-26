@@ -20,6 +20,15 @@ The general rules are adapted from Lauren Tan's talk "All Code Is Slop (Except M
 - A check's message says what to do instead.
 - Tell the plan before a large change.
 
+## One world
+
+- LODs all the way down, and everything exists all the time.
+- The web of galaxies, a galaxy, its stars, their systems, worlds, ground and things are one tree. What is drawn of each follows from its size on the picture, by one rule and one budget. As many are open at once as that asks for.
+- Nothing is swapped in or out: no current galaxy, system or scene that another replaces, no part of the world left out because the eye is elsewhere, no fade from one scene to another.
+- What opens grows out of the place and light of what stood for it. What is not made yet leaves that standing.
+- The eye has a frame near it so that numbers stay exact. Nobody sees it change.
+- A field that holds "the" galaxy, system or planet is a fault. The old renderer still has some; nothing new may depend on them.
+
 ## Where code goes
 
 Each folder imports only from those above it.

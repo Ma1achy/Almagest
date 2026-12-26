@@ -20,6 +20,8 @@ import { galaxyScale } from '../makers/galaxy/scene/units';
 import { drawnOf, twoSuns, type BodyScene, type Sphere } from '../engine/body/scene';
 import { heldCount } from '../kinds/planet/land/held';
 import { Feet } from '../engine/solid/feet';
+import { EYES, footing, walked } from './walk';
+export { EYES };
 import type { Put } from '../engine/solid/space';
 import { inWorker } from '../kinds/planet/land/made';
 import { stands } from '../kinds/planet/requests';
@@ -133,7 +135,7 @@ import { type Named, namedPlace, stands as standing } from './by-name';
 import { nextFlare } from '../kinds/star/star';
 import { sunLike, sunNow as groupsNow, sunSpots } from '../kinds/star/sun';
 import { DISCS, SHADOW_RG } from '../universe/systems/hole';
-import { add, cross, dot, facing, flight, len, round, steered, turned, unit, type Flight, type Pose, type Rows, type V3 } from './travel';
+import { add, cross, dot, facing, flight, hand, len, looked, round, steered, turned, unit, upright, type Flight, type Pose, type Rows, type V3 } from './travel';
 
 const M_PER_PC = 3.0856775814913673e16;
 /** So long a way down stays high at most for the chooser's answer, ms. On a busy machine that takes some three seconds, most of which the way down takes anyway. */
@@ -143,7 +145,6 @@ const HERE_M = 2e4;
 /** A way down that begins low waits this far along. */
 const EARLY = .15;
 /** Height of the eyes of someone standing, m. */
-export const EYES = 1.7;
 /** Within this many radii over a body with ground, "To the ground" is offered and lands under one. */
 const LAND_RADII = 10;
 /** Nothing stands about. */
@@ -1197,20 +1198,12 @@ export class Engine {
     if (this.system && (this.about || this.mapped)) return this.turnAbout(-dx * .006, -dy * .006, 1);
     if (this.system) {
       const near = this.near(), r = this.rows(), k = .0024, up: V3 = near ? near.up : [-r[1][0], -r[1][1], -r[1][2]];
-      // The scene's axes are left-handed: to the right is the other way round.
-      let rows = r.map(v => turned(v, up, dx * k * this.hand(r))) as Rows;
-      rows = rows.map(v => turned(v, rows[0], dy * k * this.hand(r))) as Rows;
-      if (near && Math.abs(dot(rows[2], up)) < .995) rows = this.upright(rows, up, this.walking ? 1 : .15);
+      const rows = looked(r, dx * k, dy * k, up, near ? this.walking ? 1 : .15 : 0);
       const p = this.here(); this.put({ at: p.offset as V3, rows });
       return;
     }
     this.yaw += dx * .0024; this.pitch += dy * .0024;
     this.session.markDirty();
-  }
-  private hand(r: Rows) { return dot(cross(r[0], r[1]), r[2]) > 0 ? 1 : -1; }
-  private upright(r: Rows, up: V3, share: number): Rows {
-    const level = facing([-r[2][0], -r[2][1], -r[2][2]], up), right = unit(add(r[0], add(level[0], r[0], -1), share));
-    return facing([-r[2][0], -r[2][1], -r[2][2]], unit(cross(right, r[2])));
   }
   private yaw = 0;
   private pitch = 0;
@@ -1274,7 +1267,7 @@ export class Engine {
   size(id: string) { const b = this.sphere(id)!, p = this.project(b.position); return p ? b.radiusM / p[2] * cameraFocalPx(this.view()) / this.view().height : 0; }
   level() {
     const c = this.session.camera, near = this.system && this.near();
-    if (near) this.put({ ...this.pose(), rows: this.upright(this.rows(), near.up, 1) });
+    if (near) this.put({ ...this.pose(), rows: upright(this.rows(), near.up, 1) });
     else if (c.mode === 'fly') { const r = this.rows(); c.flyQuat = mat3ToQuat(facing([-r[2][0], -r[2][1], -r[2][2]], [0, 0, 1]).flat()); c.flyBankRad = 0; }
     else c.paDeg = 0;
     this.changed();
@@ -1284,20 +1277,19 @@ export class Engine {
   private feetOn(s: Sphere, ground: Frame): Feet {
     if (this.feet?.name === ground.id) return this.feet;
     const height = (d: V3) => { const x = this.sphere(s.id), p = x?.land ? drawnOf(x.land, s.radiusM, d) : null; return p ? p.high : this.solid(s.id)?.height?.(d) ?? 0; };
-    // Without a weight of its own: a ball of rock, 3300 kg/m3.
-    return this.feet = new Feet(ground.id, { radiusM: s.radiusM, gravity: s.gravity ?? 9.2e-7 * s.radiusM, height, ...s.planet && wet(s.planet) && { sea: true, waves: () => this.session.renderer.waveM }, version: () => heldCount }, EYES);
+    return this.feet = new Feet(ground.id, footing(s, height, () => this.session.renderer.waveM, () => heldCount), EYES);
   }
   /** One step on foot, or a part of one that is only looked at. */
   private walkOn(dt: number, v: Move) {
     const n = this.near();
     if (!n) { this.walking = false; return; }
     const { ground, waits } = this.solid(n.s.id)!; if (waits) return;
-    const r = this.rows(), on = (a: V3) => convertVector(a, this.stage, ground) as V3, eye = this.here(ground).offset as V3, feet = this.feetOn(n.s, ground);
-    const to = feet.go(eye, on([-r[2][0], -r[2][1], -r[2][2]]), on(r[0]), { ...v, pace: this.pace.walkingMs }, this.session.renderer.solids?.about(ground.id, eye, this.metres(ground), this.session.clock.now) ?? BARE, dt * STEPS);
+    const eye = this.here(ground).offset as V3, feet = this.feetOn(n.s, ground);
+    const to = walked(feet, this.stage, ground, eye, this.rows(), { ...v, pace: this.pace.walkingMs }, this.session.renderer.solids?.about(ground.id, eye, this.metres(ground), this.session.clock.now) ?? BARE, dt * STEPS);
     this.stride = feet.speed > .05 ? feet.speed : 0;
     if (!to) return;
     // On the ground's own axes: a world of a far companion is so far from the middle of its system that a step there is less than the last digit.
-    this.put({ at: to, rows: this.upright(r, unit(convertVector(to, ground, this.stage) as V3), 1) }, ground);
+    this.put(to, ground);
   }
   // ---------------------------------------------------------------- moving
 
@@ -1365,7 +1357,7 @@ export class Engine {
     if (this.walking) return this.walkOn(dt, v);
     if (this.mode === 'orbit') return this.turnRound(dt, v, held);
     this.glide = 0;
-    if (this.system && v.roll) { const r = this.rows(), a = v.roll * 1.2 * dt * this.hand(r); this.put({ ...this.pose(), rows: r.map(x => turned(x, r[2], -a)) as Rows }); }
+    if (this.system && v.roll) { const r = this.rows(), a = v.roll * 1.2 * dt * hand(r); this.put({ ...this.pose(), rows: r.map(x => turned(x, r[2], -a)) as Rows }); }
     const pace = v.fast ? 4 : 1; let out = { forward: v.forward, right: v.right, up: v.up, roll: this.system ? 0 : v.roll, yawDeltaRad: this.yaw, pitchDeltaRad: this.pitch };
     this.yaw = this.pitch = 0;
     if (this.glance && (out.forward || out.right || out.up)) out = this.aside(out);

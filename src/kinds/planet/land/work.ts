@@ -16,10 +16,11 @@ export function pageOf(job: PageJob) {
   return { page, ms: performance.now() - t };
 }
 
-const { page, deep, held } = planetPlan.jobs;
+const { page, patch, deep, held } = planetPlan.jobs;
 /** The part of the planet's jobs that makes ground alone. */
 export const groundJobs = {
   page: { ...page, run: pageOf },
+  patch: { ...patch, run: pageOf },
   deep: { ...deep, run: pageOf },
   held: { ...held, run: () => ownerBytes({ maps: heldGlobes(), worlds: heldWorlds() }) },
 };

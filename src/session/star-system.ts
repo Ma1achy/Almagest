@@ -129,6 +129,7 @@ export class StarSystemHost {
       focalPx: cameraFocalPx(this.session.camera), before: this.scene?.frame === this.frame ? this.scene.spheres : [],
     });
     const scene = this.saved?.bent ? bentScene(plain, this.saved.bent, time) : plain;
+    if (this.saved?.star) scene.of = this.saved.in;
     // The sand one has gone down to stays while its world is in the picture (ui/engine.ts, goSand).
     const lies = this.scene?.small?.filter(t => t.name && scene.spheres.some(b => b.id === t.on)); if (lies?.length) scene.small = [...(scene.small ?? []).filter(t => !t.name), ...lies];
     return scene;

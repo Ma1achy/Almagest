@@ -29,7 +29,7 @@ export function fieldPage(host: FieldHost, id: string, view: FieldView) {
   if (!Number.isInteger(face) || face < 0 || face > 5) throw new RangeError('Use a cube face from 0 to 5');
   checkPoint(host, centre);
   const samples: (FieldValue | null)[] = [], xyz: number[] = [], ids: string[] = [];
-  let geometry: 'points' | 'line' | 'page' = 'points', unit = '';
+  let geometry = 'points' as 'points' | 'line' | 'page', unit = '';
   function add(position: readonly number[], point: FieldPoint, from = host) {
     checkPoint(from, point);
     xyz.push(...position);
@@ -89,19 +89,26 @@ export function fieldPage(host: FieldHost, id: string, view: FieldView) {
     case 'belt':
     case 'orbit': {
       unit = 'm';
-      const belt = field.shape === 'belt' && host.system()?.belts.find(b => b.id === host.address.belt);
-      const body = field.shape === 'orbit' && host.body();
-      const about = belt ? belt.about : body ? body.about : null;
-      const orbit = belt ? { a: (belt.inner + belt.outer) / 2, e: 0, inc: belt.inc, node: belt.node, peri: 0, phase: 0 }
-        : body ? body.orbit : null;
-      if (orbit && about) {
+      const line = (about: string, orbit: Parameters<typeof path>[2], from: FieldHost) => {
         geometry = 'line';
         const origin = host.where()!.get(about)!;
         for (const p of path(host.system()!, about, orbit, side * 4)) {
           const systemM = p.map((v, i) => v + origin[i]!) as Vec3;
-          add(systemM, { ...centre, systemM });
+          add(systemM, { ...centre, systemM }, from);
         }
-      } else if (field.shape === 'orbit' && host.sun()) add(host.where()!.get(host.sun()!.id)!, centre);
+      };
+      if (field.shape === 'belt') {
+        for (const belt of host.system()?.belts ?? []) {
+          if (host.address.belt && belt.id !== host.address.belt) continue;
+          ids.push(belt.id);
+          line(belt.about, { a: (belt.inner + belt.outer) / 2, e: 0, inc: belt.inc, node: belt.node, peri: 0, phase: 0 },
+            { ...host, address: { ...host.address, belt: belt.id } });
+        }
+        break;
+      }
+      const body = host.body();
+      if (body?.orbit && body.about) line(body.about, body.orbit, host);
+      else if (host.sun()) add(host.where()!.get(host.sun()!.id)!, centre);
       break;
     }
     default: {
@@ -111,7 +118,8 @@ export function fieldPage(host: FieldHost, id: string, view: FieldView) {
     }
   }
   return {
-    field: id, unit: field.unit, state: field.state, geometry, positionUnit: unit, positions: Float64Array.from(xyz), ids,
+    field: id, shape: field.shape, unit: field.unit, state: field.state, geometry, positionUnit: unit,
+    /** Of the system whose metres the positions are. */ seed: unit === 'm' ? host.system()?.spec.seed : undefined, log: field.colour === 'powers of ten', positions: Float64Array.from(xyz), ids,
     side: geometry === 'page' ? side : 0,
     ...colourSamples(field, samples, view.limits),
     pointer: view.pointer && fieldAnswer(host, id, view.pointer),
