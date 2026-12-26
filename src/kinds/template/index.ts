@@ -1,13 +1,11 @@
 /** A grey ball. Copy this folder to begin a kind: it shows every part one needs, and nothing else (docs/adding-a-kind.md). */
 import { kind, type Made } from '../../engine/kind';
-import { materialRow, type MaterialRow } from '../../engine/matter/types';
+import type { Ball } from './record';
+export type { Ball } from './record';
+export { greyBall } from './maker';
 import { FAMILIES } from '../../engine/matter/families/index';
-import { substance } from '../../engine/matter/substances';
 import { ballMesh, ballSwell } from '../../engine/surface/ball';
 import wgsl from './template.wgsl?raw';
-
-/** The record: what the thing is, in plain numbers. */
-export interface Ball { radiusM: number; material: MaterialRow }
 
 /** Triangles along an edge of the ball's 20 faces, by level. */
 const FINE = [1, 4, 16] as const;
@@ -33,5 +31,3 @@ export const template = kind({
   jobs: { fine: { estimateMs: 20, run: (): Made => { const { points, index } = ballMesh(FINE[2]); return { index, words: new Uint32Array(new Float32Array(points.flat()).buffer) }; } } },
   gpu: { wgsl },
 });
-
-export const greyBall = (radiusM: number): Ball => ({ radiusM, material: materialRow({ sub: [substance('grey'), 0xffffffff, 0xffffffff, 0xffffffff], rough: 0.4 }) });

@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { PopulationWeights, populationWeights } from '../../src/photometric/scene/stellar-partition';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../src/photometric/types';
+import { PopulationWeights, populationWeights } from '../../src/makers/galaxy/scene/stellar-partition';
+import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../src/makers/galaxy/types';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { compileBandLut } from '../../src/photometric/spectra';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import constants from '../../src/shaders/photometric/generated/constants.wgsl?raw';
-import abi from '../../src/shaders/photometric/generated/abi.wgsl?raw';
-import types from '../../src/shaders/photometric/splat-types.wgsl?raw';
-import cull from '../../src/shaders/photometric/tile-cull-count.wgsl?raw';
+import { compileBandLut } from '../../src/makers/galaxy/spectra';
+import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import constants from '../../src/generated/shaders/constants.wgsl?raw';
+import abi from '../../src/generated/shaders/abi.wgsl?raw';
+import types from '../../src/engine/points/shaders/splat-types.wgsl?raw';
+import cull from '../../src/engine/points/shaders/tile-cull-count.wgsl?raw';
 
 it('conserves the population budget across resolution and binary and cluster fades', () => {
   const code = `

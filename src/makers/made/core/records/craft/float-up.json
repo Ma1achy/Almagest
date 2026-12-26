@@ -1,0 +1,42 @@
+{
+ "v": 1,
+ "id": "float-up",
+ "base": "swimmers rise from the sea floor and light the fire at the surface; the cabin is full of water",
+ "step": 2,
+ "people": "water-ring",
+ "seed": 102,
+ "kind": "rocket",
+ "when": 1964,
+ "craft": {
+  "join": "weld",
+  "sym": 6,
+  "thin": 5.5,
+  "lift": 2.2,
+  "cabin": 1.6,
+  "cabin_r": 1.8,
+  "lean": 0.1,
+  "escape": 0
+ },
+ "need": {
+  "load": 1500,
+  "crew": 2,
+  "days": 2
+ },
+ "place": {
+  "g": 9.0,
+  "r": 6600000.0,
+  "air": 1.5,
+  "p": 120000.0,
+  "h": 8000,
+  "t": 290,
+  "turn": 300
+ },
+ "look": {
+  "tank": "blue",
+  "skirt": "blue",
+  "nose": "brass",
+  "frame": "brass",
+  "shield": "slag"
+ },
+ "state": {}
+}

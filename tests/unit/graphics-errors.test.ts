@@ -1,17 +1,17 @@
 // What each kind of error costs (docs/graphics-errors.md). Every test here failed when any error threw the device away.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ENGINE_EVENT, GOOD_MS, GpuContext, MemoryPressure, type EngineNews, type Lease } from '../../src/photometric/gpu/context';
-import { PassGraph, type TimedContext } from '../../src/photometric/gpu/pass-graph';
-import { displayGraph, filmSceneGraph, filterGraph, fixtureGraph, linearGraph } from '../../src/photometric/gpu/frame-graph';
-import { Faults } from '../../src/photometric/gpu/faults';
-import { lastWords, noteRefused } from '../../src/photometric/gpu/last-words';
-import { TelescopePass } from '../../src/photometric/gpu/telescope';
-import { splitEncoder } from '../../src/photometric/gpu/submit-budget';
-import { RendererOwner } from '../../src/photometric/renderer-owner';
-import { RenderResources as RealResources, type RenderResources } from '../../src/photometric/renderer';
+import { BACK_MS, ENGINE_EVENT, GpuContext, MemoryPressure, type EngineNews, type Lease } from '../../src/engine/gpu/context';
+import { PassGraph, type TimedContext } from '../../src/engine/gpu/pass-graph';
+import { displayGraph, filmSceneGraph, filterGraph, fixtureGraph, linearGraph } from '../../src/engine/gpu/frame-graph';
+import { Faults } from '../../src/engine/gpu/faults';
+import { lastWords, noteRefused } from '../../src/engine/gpu/last-words';
+import { TelescopePass } from '../../src/engine/gpu/telescope';
+import { splitEncoder } from '../../src/engine/gpu/submit-budget';
+import { RendererOwner } from '../../src/engine/renderer-owner';
+import { RenderResources as RealResources, type RenderResources } from '../../src/engine/renderer';
 import { defaultSessionState, RendererSession } from '../../src/session/renderer-session';
 import { runFrameLoop } from '../../src/session/frame-loop';
-import { safeArea } from '../../src/photometric/gpu/recovery';
+import { safeArea } from '../../src/engine/gpu/recovery';
 
 type Scope = { filter: GPUErrorFilter; error: { message: string } | null };
 /** A device that behaves as the standard says: a wrong command spoils its encoder, and the submission of it is an error. */
@@ -215,7 +215,8 @@ it('a true loss: new device, the last picture shown meanwhile, the scene untouch
   expect(devices).toHaveLength(2); expect(gpu.engine.state).toBe('running');
   expect([session.camera, session.params, session.obs]).toEqual(before);
   expect(gpu.telemetry.gpuTier).toBe(1); expect(gpu.safeArea).toBeGreaterThan(0);
-  for (let i = 0; i < GOOD_MS / 500 + 5; i++) { session.markDirty(); await frame(); await vi.advanceTimersByTimeAsync(500); }
+  for (let i = 0; i < BACK_MS / 500 + 5; i++) { session.markDirty(); await frame(); await vi.advanceTimersByTimeAsync(500); }
+  expect(gpu.telemetry.gpuTier).toBe(0);
   expect(gpu.safeArea).toBeNull(); expect(JSON.parse(localStorage.getItem('almagest.gpu.heldArea')!)).toEqual({});
 });
 
@@ -298,7 +299,9 @@ it('sends its state as one event with a short sentence', async () => {
   device().lose({ reason: 'unknown', message: '' }); await vi.advanceTimersByTimeAsync(3200); await frame(3);
   gpu.fail(new MemoryPressure('no room')); await vi.advanceTimersByTimeAsync(300); await frame(3);
   gpu.close();
-  expect(news.map(n => n.state)).toEqual(['running', 'recovering', 'running', 'recovering', 'running', 'stopped']);
+  expect(news.filter(n => !n.note).map(n => n.state)).toEqual(['running', 'recovering', 'running', 'recovering', 'running', 'stopped']);
+  // And in passing, after each, that the picture is smaller now.
+  expect(news.filter(n => n.note).map(n => n.state)).toEqual(['running', 'running']);
   for (const n of news) expect(n.text.length).toBeLessThan(90);
 });
 

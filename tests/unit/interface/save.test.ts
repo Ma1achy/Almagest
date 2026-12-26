@@ -11,7 +11,10 @@ import { zip } from '../../../src/ui/zip';
 import { Dots } from '../../../src/ui/screen';
 import { readPlace } from '../../../src/ui/album';
 import { clean } from '../../../src/ui/clean';
-import { embedViewportMetadata } from '../../../src/photometric/export';
+import { embedViewportMetadata } from '../../../src/engine/export';
+import { readHash } from '../../../src/names/place';
+import type { Ask } from '../../../src/names/picture/worker';
+import type { Reader } from '../../../src/ui/pictures-page';
 import { png, rig } from './rig';
 
 const dots = (n: number) => { const d = new Dots(20 + n, 12); d.text('A', 2, 2); return png(d); };
@@ -55,9 +58,9 @@ for (const [hand, several, accept, save] of [['keys', 'Shift&KeyP', 'Enter', 'Sh
   expect(out.map(x => x.name)).toEqual(['almagest-pictures-2.zip']); expect(m.page!.chosen).toBeUndefined(); expect(m.page!.id).toBe('places');
 });
 it('chooses by finger, all, none, and Back leaves the choosing first', async () => {
-  const { m, press, draw, out } = gallery();
+  const { m, press, draw, out } = gallery(); expect(draw().zones.some(z => z.id === 'line-several')).toBe(false); m.hands.use('touch'); m.touch();
   press('line-several'); press('row-picture-4'); expect([...m.page!.chosen!]).toEqual([1, 4]);
-  if (process.env.SHEETS) { mkdirSync(process.env.SHEETS, { recursive: true }); const r = gallery(); r.press('line-several'); r.press('row-picture-4'); r.draw(); writeFileSync(join(process.env.SHEETS, 'choose.png'), png(r.dots)); }
+  if (process.env.SHEETS) { mkdirSync(process.env.SHEETS, { recursive: true }); const r = gallery(); r.m.hands.use('touch'); r.m.touch(); r.press('line-several'); r.press('row-picture-4'); r.draw(); writeFileSync(join(process.env.SHEETS, 'choose.png'), png(r.dots)); }
   press('row-picture-4'); expect([...m.page!.chosen!]).toEqual([1]);
   press('line-several'); expect(m.page!.chosen!.size).toBe(5); press('line-several'); expect(m.page!.chosen!.size).toBe(0);
   m.act('save'); await settled(); expect(out).toEqual([]); expect(m.told?.text).toBe('None chosen');
@@ -128,10 +131,12 @@ it('keeps a removed picture for Undo when the album cannot take it back', async 
   m.removePicture(p); m.act('undo'); await settled(); expect(m.pictures).toHaveLength(4); expect(m.told).toMatchObject({ text: 'Not brought back', colour: 'amber' });
   m.out.keepPicture = () => Promise.resolve(9); m.act('undo'); await settled(); expect(m.pictures).toHaveLength(5); expect(m.told?.text).toBe('Undone'); quiet.mockRestore();
 });
-it('goes up and down the album by its lines', () => {
+it('goes from the album to the strip and back, and by its lines while choosing', () => {
   const { m } = gallery(); m.pictures = m.pictures.map((p, i) => ({ ...p, name: i === 1 ? 'Ring' : 'Spiral' }));
   expect(m.albumLines()).toEqual([{ label: 'Spiral', at: [0, 2, 3, 4] }, { label: 'Ring', at: [1] }]);
-  m.page!.row = 3; m.press('down'); expect(m.page!.row).toBe(1); m.press('up'); expect(m.page!.row).toBe(0); m.press('right'); expect(m.page!.row).toBe(2);
+  m.page!.row = 0; m.press('right'); expect(m.page!.row).toBe(2); expect(m.duty().down[0]).toBe('Strip'); m.press('down'); expect(m.page).toMatchObject({ id: 'strip', row: 2 }); m.press('up'); expect(m.page).toMatchObject({ id: 'places', row: 2 });
+  // While several are chosen the arrows only walk.
+  m.several(); m.page!.row = 3; m.press('down'); expect(m.page!.row).toBe(1); m.press('up'); expect(m.page!.row).toBe(0);
 });
 it('leaves the place out of a file when asked, also one it cannot read', async () => {
   const { m, out, engine } = gallery(), broken = await embedViewportMetadata(file(1), '{"place":{"when":'), whole = await old(engine.saved()), copied: Blob[] = [];
@@ -140,6 +145,18 @@ it('leaves the place out of a file when asked, also one it cannot read', async (
   for (const f of [whole, broken]) { m.pictures[0] = { ...m.pictures[0]!, file: f }; m.runRow(m.rows()[1]!); await settled(); m.runRow(m.rows()[2]!); await settled(); }
   const plain = await bytes(file(1)); expect([...out.map(x => x.blob), ...copied]).toHaveLength(4);
   for (const b of [...out.map(x => x.blob), ...copied]) expect(await bytes(b)).toEqual(plain);
+});
+it('puts the place where it was asked for: in the colours of a copy, and as a code under a picture that is saved', async () => {
+  const { m, out, engine } = gallery(), asked: Extract<Ask, { do: 'dress' }>[] = [], copied: Blob[] = [], links: string[] = []; let fail = false;
+  const reader = (): Reader => { const r: Reader = { onmessage: null, postMessage: q => { asked.push(q as never); setTimeout(() => r.onmessage!({ data: fail ? { id: 1, error: 'No' } : { id: 1, file: new Uint8Array([7]).buffer } }), 1); } }; return r; };
+  Object.assign(m.photos!, { make: reader }); m.out.copyPicture = async f => { copied.push(await f); return true; }; m.out.copyView = async h => { links.push(h); return true; };
+  m.press('set'); m.press('up'); const row = (id: string) => m.rows().find(r => r.id === id)!, quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+  m.runRow(row('save-file')); await settled(); expect(asked).toHaveLength(0); expect(await bytes(out[0]!.blob)).toEqual(await bytes(file(1)));   // the album's own picture, untouched
+  m.runRow(row('copy-picture')); await settled(); expect(asked[0]!.how).toMatchObject({ hidden: true }); expect(asked[0]!.how.print).toBeUndefined(); expect(await bytes(copied[0]!)).toEqual([7]);
+  expect(row('code').text).toBe('Off'); m.runRow(row('code')); expect(row('code').text).toBe('Hidden'); m.runRow(row('code')); expect(row('code').text).toBe('Dots'); m.runRow(row('save-file')); await settled(); expect(asked[1]!.how).toMatchObject({ hidden: false, print: { design: 'edge', name: 'Spiral' } }); expect(await bytes(out[1]!.blob)).toEqual([7]);
+  fail = true; m.runRow(row('save-file')); await settled(); expect(out).toHaveLength(2); expect(m.told?.text).toBe('Not saved'); quiet.mockRestore();
+  m.runRow(row('short-link')); await settled(); expect(links[0]!.length).toBeLessThan(200); expect(engine.fromPlace(readHash(links[0]!)!.record).moment).toBe(m.pictures[0]!.moment);
+  m.runRow(row('inside')); expect(row('code')).toBeUndefined();
 });
 it('makes the arrows about the picture just taken, then gives them back', () => {
   const { m, press, draw } = gallery(), p = m.pictures[1]!; m.page = null; m.act('camera'); const plain = m.duty().right[0];

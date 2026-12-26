@@ -1,0 +1,42 @@
+# A trout-like fish, 0.42 m. No limbs that carry: one bent axis and muscle in two bands each side. Fins are thin sheets on bones for the job that owns them.
+body trout cell=.0028
+bone root - from=0,0,.30 len=.004 dir=0
+chain fore root n=4 len=.13 dir=0 from=0,0,0 range=-4,4,-10,10,-3,3
+bone head fore4 len=.085 dir=-3 range=-8,8,-8,8,-3,3
+bone jaw head from=.30,-.018,0 len=.054 dir=4 range=-35,2,-1,1,-1,1
+chain tail root n=8 len=.20 dir=180 from=0,0,0 range=-6,6,-20,20,-4,4
+bone paddle tail8 len=.045 dir=180 range=-5,5,-35,35,-4,4
+bone breast-fin~ fore4 from=.6,-.030,.018 len=.05 dir=205 splay=38 range=-60,60,-60,60,-60,60
+loft bulk k=.010
+  fore4 .8 .032 .036 .024
+  fore2 .5 .036 .044 .028
+  root .5 .036 .046 .029
+  tail2 .5 .033 .040 .026
+  tail4 .5 .026 .030 .020
+  tail6 .5 .019 .020 .013
+  tail8 .5 .016 .016 .008
+  paddle .15 .018 .018 .005
+muscle flank-up~ head .1 .012 .010 : fore2 .5 .016 .015 : tail3 .5 .014 .013 : tail8 .5 .007 .004  w=.012,.017,.013,.006 t=.010 tend=.05,.1 k=.004
+muscle flank-low~ head .1 -.012 .010 : fore2 .5 -.018 .015 : tail3 .5 -.013 .013 : tail8 .5 -.007 .004  w=.012,.019,.013,.006 t=.010 tend=.05,.1 k=.004
+loft skull kind=bone k=.006
+  fore4 .8 .032 .030 .024
+  head .30 .028 .026 .023
+  head .60 .020 .019 .018
+  head .88 .011 .011 .012
+  head 1.0 .005 .005 .007
+loft chin kind=bone k=.004
+  jaw 0 .008 .012 .016
+  jaw .6 .005 .008 .010
+  jaw 1.0 .003 .004 .005
+loft tail-fin kind=bone k=.003
+  paddle .10 .020 .020 .003
+  paddle .55 .036 .036 .0016
+  paddle 1.0 .050 .050 .0010 1.6
+loft back-fin kind=bone k=.003
+  root .5 .026 .010 .0014 f=.036
+  tail1 .6 .024 .010 .0014 f=.036
+  tail2 .9 .012 .010 .0012 f=.032
+groove gill~ head .05 .020 .018 : head .02 0 .024 : head .10 -.024 .014  w=.003 t=.0016 roll=90 tend=.1,.1 k=.002
+eye eye~ head .62 .007 .0135 r=.0062 yaw=84 pitch=6 open=1.0 h=.95,.95 lid=.0004
+mark nose head 1 0 0
+skin * thick=.0004 gap=.002 slide=.1 edge=.0045

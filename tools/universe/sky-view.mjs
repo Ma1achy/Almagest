@@ -3,6 +3,7 @@
 // SHOTS: [{ name, scene?, obs?, camera?, universe?: true, depth?, fly?: ADDRESS, share?, row? }]. One page for all; each shot changes what it names.
 // --sky empties the long marches, whose compiling takes a software browser ten minutes: stars and sky only, for a look at the sky.
 // --frames N takes the picture after N frames of the march's mean instead of all 16: grainier, for a look at shapes.
+// --count adds the march's own counts to NAME.json: samples, steps and rays of the picture's frames.
 // Writes NAME.png and NAME.json (state, counts of the sky's lists, seconds). Prints what the page says is wrong.
 import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -13,12 +14,12 @@ import { freePort } from '../free-port.mjs';
 import { softBrowser } from '../soft-browser.mjs';
 import { wgslSkeleton } from '../wgsl-skeleton.mjs';
 
-const args = process.argv.slice(2), bare = args.includes('--sky'); if (bare) args.splice(args.indexOf('--sky'), 1);
+const args = process.argv.slice(2), flag = n => { const i = args.indexOf(n); return i >= 0 && !!args.splice(i, 1); }, bare = flag('--sky'), count = flag('--count');
 const option = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.splice(i, 2)[1]; };
 const root = resolve(option('--root', '.')), [width, height] = option('--size', '640x400').split('x').map(Number), most = 1000 * +option('--seconds', 900), frames = +option('--frames', 0);
 const [out, list] = args, shots = JSON.parse(readFileSync(list, 'utf8')), t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
 mkdirSync(out, { recursive: true });
-// This browser can compute and not show (measure/offscreen.ts), so the page draws into a texture of its own.
+// This browser can compute and not show (app/measure/offscreen.ts), so the page draws into a texture of its own.
 // The light on the dust is worked out in slices of 5 to 12 ms, hundreds of frames of them: a processor has no picture to hold up, so longer ones here.
 const patient = { name: 'offscreen', enforce: 'pre', transform(code, id) { if (id.split('?')[0].endsWith('/volume/starlight.ts')) return code.replace('SLICE_MS = 5, LOADING_SLICE_MS = 12', 'SLICE_MS = 1500, LOADING_SLICE_MS = 1500'); return id.split('?')[0].endsWith('/src/headless.ts') ? "import { drawOffscreen, readOffscreen } from './measure/offscreen'; drawOffscreen(); globalThis.__read = readOffscreen;\n" + code : undefined; } };
 const server = await createServer({ root, configFile: false, envFile: false, plugins: [patient], cacheDir: join(tmpdir(), `vite-sky-${process.pid}`), worker: { format: 'es' }, define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }), __ALMAGEST_VERSION__: '"0"' },
@@ -53,9 +54,9 @@ if (bare) {
 }
 let failed = 0;
 // Every half minute, what the page is at.
-const watch = setInterval(() => page.evaluate(() => { const g = window.__galaxySession, t = g?.telemetry(), u = g?.universe?.(); const d = g?.renderer.dustVolume, v = d?.vt; return g && { made: d && [!!d.ksPipes && 'kernels', d.carriedPipes ? 'carried' : v?.carries && 'carried wanted', v?.active && 'scene', v?.awaiting && 'building', v?.trouble, d.accFrames].filter(x => x !== false && x != null), vt: globalThis.__vtReady, dust: globalThis.__dustFieldReady, adding: t?.dustAccumulating, waiting: t?.waiting, drawn: !!t, march: (d => d && { frames: d.accFrames, settled: d.vt?.settled, sum: d.vt?.sum.busy, hii: d.vt?.hii.waiting, shells: d.vt?.shells.waiting, pn: d.vt?.pn.pending, key: d.vt?.version.slice(-12) })(g.renderer.resources?.dustVolume), asks: globalThis.__frames, sky: u && [u.last.magnitude, u.last.count, u.empty, u.stage?.key] }; }).then(x => console.log(at(), JSON.stringify(x))).catch(() => {}), 30000);
+const watch = setInterval(() => page.evaluate(() => { const g = window.__galaxySession, t = g?.telemetry(), u = g?.universe?.(); const d = g?.renderer.resources?.dustVolume, v = d?.vt; return g && { made: d && [!!d.ksPipes && 'kernels', d.carriedPipes ? 'carried' : v?.carries && 'carried wanted', v?.active && 'scene', v?.awaiting && 'building', v?.trouble, d.accFrames].filter(x => x !== false && x != null), vt: globalThis.__vtReady, dust: globalThis.__dustFieldReady, adding: t?.dustAccumulating, waiting: t?.waiting, drawn: !!t, march: (d => d && { frames: d.accFrames, settled: d.vt?.settled, sum: d.vt?.sum.busy, hii: d.vt?.hii.waiting, shells: d.vt?.shells.waiting, pn: d.vt?.pn.pending, key: d.vt?.version.slice(-12) })(g.renderer.resources?.dustVolume), asks: globalThis.__frames, sky: u && [u.last.magnitude, u.last.count, u.empty, u.stage?.key] }; }).then(x => console.log(at(), JSON.stringify(x))).catch(() => {}), 30000);
 try {
-  await page.goto(`${server.resolvedUrls.local[0]}headless.html?scenario=${shots[0].scene ?? 'spiral'}`);
+  await page.goto(`${server.resolvedUrls.local[0]}headless.html?scenario=${shots[0].scene ?? 'spiral'}${count ? '&vtCount=1' : ''}`);
   await page.waitForFunction(() => window.__galaxySession, null, { polling: 500 });
   console.log('page', at());
   for (const s of shots) try {
@@ -68,7 +69,7 @@ try {
       if (s.camera) g.setCamera(s.camera);
     }, s);
     if (s.universe) {
-      await page.waitForFunction(depth => { const u = window.__galaxySession.universe(); return u && (u.last.magnitude >= depth || u.trouble || u.depth === Infinity); }, s.depth ?? 12, { polling: 500 });
+      await page.waitForFunction(depth => { const u = window.__galaxySession.universe(); return u && (u.last.magnitude >= depth || u.trouble || u.last.magnitude >= u.goal); }, s.depth ?? 12, { polling: 500 });
       if (s.fly) await page.evaluate(async ([key, share]) => { const u = window.__galaxySession.universe(); await u.flyTo({ galaxy: (([level, x, y, z, ...path]) => ({ level, cell: [x, y, z], path }))(key.split('/').map(Number)) }, share); }, [s.fly, s.share ?? 1]);
       if (s.fly) await page.waitForFunction(() => !window.__galaxySession.universe().travelling, null, { polling: 500 });
     }
@@ -76,7 +77,7 @@ try {
     if (s.row !== undefined) await page.evaluate(on => { const u = window.__galaxySession.universe(); if (on) { u.handOver = () => {}; u.fold(); } else delete u.handOver; }, s.row);
     await page.waitForTimeout(800);
     await page.waitForFunction(([bare, frames]) => {
-      const g = window.__galaxySession, d = g.renderer.dustVolume, held = frames && d?.accFrames >= frames && !d.awaitsCarried && !d.waiting && !d.making;
+      const g = window.__galaxySession, d = g.renderer.resources?.dustVolume, held = frames && d?.accFrames >= frames && !d.awaitsCarried && !d.waiting && !d.making;
       const ok = g.telemetry() && (bare || (globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && (held || g.telemetry().dustAccumulating === false))), now = performance.now();
       if (!ok) globalThis.__since = 0; else globalThis.__since ||= now;
       return ok && now - globalThis.__since > (held ? 0 : 1500);
@@ -89,9 +90,9 @@ try {
       return btoa(t);
     });
     writeFileSync(join(out, s.name + '.png'), Buffer.from(png, 'base64'));
-    const state = await page.evaluate(() => { const g = window.__galaxySession, u = g.universe?.(); return { asked: Object.fromEntries(Object.entries(globalThis.__asked).map(([k, v]) => [k, [...v].map(String).sort()])), state: structuredClone(g.state()), sky: u && { counts: u.counts, last: u.last, empty: u.empty, stage: u.stage.key, trouble: u.trouble, targets: u.targets(12) } }; });
+    const state = await page.evaluate(async () => { const g = window.__galaxySession, u = g.universe?.(); return { counts: await g.renderer.resources?.dustVolume?.vt?.readStats(), asked: Object.fromEntries(Object.entries(globalThis.__asked).map(([k, v]) => [k, [...v].map(String).sort()])), state: structuredClone(g.state()), sky: u && { counts: u.counts, last: u.last, empty: u.empty, stage: u.stage.key, trouble: u.trouble, targets: u.targets(12) } }; });
     writeFileSync(join(out, s.name + '.json'), JSON.stringify(state, null, 1));
-    console.log(s.name, at(), JSON.stringify(state.sky && { ...state.sky, targets: state.sky.targets.slice(0, 5).map(t => [t.key, t.kind, +t.size.toFixed(2), +t.distance.toFixed(3)]) }));
+    console.log(s.name, at(), JSON.stringify(state.counts), JSON.stringify(state.sky && { ...state.sky, targets: state.sky.targets.slice(0, 5).map(t => [t.key, t.kind, +t.size.toFixed(2), +t.distance.toFixed(3)]) }));
   } catch (e) { failed++; console.log(s.name, 'FAILED', at(), e.message.slice(0, 600)); }
 } finally { clearInterval(watch); await browser.close(); await server.close(); }
 process.exit(failed ? 1 : 0);

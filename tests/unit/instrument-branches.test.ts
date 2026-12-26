@@ -5,31 +5,31 @@
 // or belong to the display transform, never to optics, detector or sky.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/photometric/generated/config';
+import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/engine/config';
 
 const STAGES = [
-  'src/photometric/camera-optics.ts',
-  'src/photometric/observe/psf.ts',
-  'src/photometric/observe/detector.ts',
-  'src/photometric/observe/exposure.ts',
-  'src/photometric/observe/budget.ts',
-  'src/photometric/observe/artefacts.ts',
-  'src/photometric/gpu/telescope.ts',
-  'src/photometric/lensing.ts',
-  'src/photometric/renderer.ts',
-  'src/shaders/photometric/telescope.wgsl',
-  'src/shaders/photometric/telescope-meter.wgsl',
-  'src/shaders/photometric/meter-bins.wgsl',
-  'src/shaders/photometric/auto-exposure-hist.wgsl',
-  'src/shaders/photometric/sky-and-lensing/detector.wgsl',
-  'src/shaders/photometric/sky-and-lensing/optics.wgsl',
-  'src/shaders/photometric/sky-and-lensing/sky-layers.wgsl',
+  'src/engine/camera/camera-optics.ts',
+  'src/engine/camera/observe/psf.ts',
+  'src/engine/camera/observe/detector.ts',
+  'src/engine/camera/observe/exposure.ts',
+  'src/engine/camera/observe/budget.ts',
+  'src/engine/camera/observe/artefacts.ts',
+  'src/engine/gpu/telescope.ts',
+  'src/engine/light/lens/lensing.ts',
+  'src/engine/renderer.ts',
+  'src/engine/camera/shaders/telescope.wgsl',
+  'src/engine/camera/shaders/telescope-meter.wgsl',
+  'src/engine/camera/shaders/meter-bins.wgsl',
+  'src/engine/camera/shaders/auto-exposure-hist.wgsl',
+  'src/engine/light/sky/detector.wgsl',
+  'src/engine/light/sky/optics.wgsl',
+  'src/engine/light/sky/sky-layers.wgsl',
   'tools/generate-instruments.mjs',
 ];
 
 // file -> exact source lines allowed to name a camera, with the reason.
 const EXCEPTIONS: Record<string, Record<string, string>> = {
-  'src/photometric/camera-optics.ts': {
+  'src/engine/camera/camera-optics.ts': {
     // resolveCameraPresetForState maps legacy view modes and spike flags to a record.
     "        return 'sdss_2p5m';": 'record selection',
     "        return 'decals_decam';": 'record selection',
@@ -49,10 +49,10 @@ const EXCEPTIONS: Record<string, Record<string, string>> = {
     "    return surveyPreset === 'galex_uv' ? 'galex_uv' : surveyPreset === 'sdss_opt' ? 'sdss_2p5m' : 'decals_decam';": 'record selection',
     "  return 'hst_acs';": 'record selection',
   },
-  'src/photometric/lensing.ts': {
+  'src/engine/light/lens/lensing.ts': {
     "    case 'galex':": 'view-mode enum label, not the survey id',
   },
-  'src/photometric/renderer.ts': {
+  'src/engine/renderer.ts': {
     // Film devices render through the virtual camera record.
     "        cameraPreset:'ideal_space',exposureProgram:undefined,apertureDiameterM:undefined,": 'record selection',
     // Default tone curve: the display transform (owned by the display pipeline).

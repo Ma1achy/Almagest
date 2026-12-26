@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import { commands } from './tools/page/commands';
+import { hot } from './tools/page/hot';
 import { fileList } from './tools/page/file-list';
 
 function buildSource(): { commit: string | null; dirty: boolean | null } {
@@ -20,7 +22,7 @@ function buildSource(): { commit: string | null; dirty: boolean | null } {
 export default defineConfig(({ command }) => ({
   // GitHub Pages serves the build under /<repo>/; CI sets PHOTOREAL_BASE.
   base: process.env.PHOTOREAL_BASE ?? '/',
-  plugins: [fileList()],
+  plugins: [fileList(), hot(), commands()],
   define: {
     __ALMAGEST_VERSION__: JSON.stringify(
       (JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string }).version,
@@ -33,6 +35,8 @@ export default defineConfig(({ command }) => ({
   server: {
     port: 5178,
   },
+  // A worker loads what is seldom asked of it only then.
+  worker: { format: 'es' },
   build: {
     target: 'es2022',
     sourcemap: true,

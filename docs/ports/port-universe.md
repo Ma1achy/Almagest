@@ -8,7 +8,7 @@ Reference: Hubble_press-after (deep field), galaxy-census-2 showcase and before_
 
 ## Switch
 
-`obs.universeSky`, in the interface *Sky, Real places*; off by default. It needs *Background galaxies* on. `obs.universeAt` holds the address of the galaxy the scene is, so a link opens there.
+The catalogue is the only sky of galaxies: it opens with the first picture that shows *Background galaxies*. `obs.universeAt` holds the address of the galaxy the scene is, so a link opens there.
 
 Off, the code of the universe is not even loaded (it is imported at first use), and the renderer takes its old branch.
 
@@ -34,16 +34,16 @@ A click tells what is there, a double click flies to it. `Universe.pick`, `targe
 
 ## Mass and light agree
 
-`params.ages` was carried and not read, so the engine worked the mass back from the light with its own mixture of stars. MEASURED on 12 records of the home group: 1.2 to 3 times too heavy, and the gas with it. Now `stellarBudget` (`physics/galaxy-model.ts`) takes mass, spheroid light and the light of stars under a billion years from the record. All eight test galaxies weigh what their records say (`census-mass.test.ts`). Presets carry no ages and stay as they were. A side effect: the dusty early galaxy of `eight.json`, which crashed the emitter before, is made.
+`params.ages` was carried and not read, so the engine worked the mass back from the light with its own mixture of stars. MEASURED on 12 records of the home group: 1.2 to 3 times too heavy, and the gas with it. Now `stellarBudget` (`makers/galaxy/physics/galaxy-model.ts`) takes mass, spheroid light and the light of stars under a billion years from the record. All eight test galaxies weigh what their records say (`census-mass.test.ts`). Presets carry no ages and stay as they were. A side effect: the dusty early galaxy of `eight.json`, which crashed the emitter before, is made.
 
 ## Hooks in shared files
 
 | File | Hook |
 |---|---|
-| `photometric/renderer.ts` | Sky lists and mean from `owner.universe` when set; no painted neighbours then; no rays and no points while `empty`; `sceneState`, `canPrepare` |
-| `photometric/renderer-owner.ts`, `gpu/context.ts` | `universe` beside `bodies`; it outlives the device |
-| `photometric/physics/galaxy-model.ts` | The record's mass and shares |
-| `photometric/types.ts`, `export.ts`, `graph/observe.ts`, `ui/schema.ts` | The two settings, their stage and their line |
+| `engine/renderer.ts` | Sky lists and mean from `owner.universe` when set; no painted neighbours then; no rays and no points while `empty`; `sceneState`, `canPrepare` |
+| `engine/renderer-owner.ts`, `engine/gpu/context.ts` | `universe` beside `bodies`; it outlives the device |
+| `makers/galaxy/physics/galaxy-model.ts` | The record's mass and shares |
+| `makers/galaxy/types.ts`, `export.ts`, `engine/camera/graph/observe.ts`, `ui/schema.ts` | The two settings, their stage and their line |
 | `session/renderer-session.ts` | Follows the switch each frame, pace of free flight, preset changes |
 | `ui/engine.ts`, `ui/digicam.ts` | Double click, words for a click |
 | `headless.ts` | `universe()` for tools |
@@ -86,8 +86,8 @@ Joined at 74f8ecfb89: the catalogue as the sky, hand-over, flights, picking, the
 
 1. The depth of a sky at rest hangs on the speed of the machine: `PATIENCE` ends the deepening after a question of more than 60 s. The same place must show the same sky everywhere. Bound it by the work asked (tiles, or galaxies listed), not by seconds; a slow machine only takes longer.
 2. `arrive()` goes on after 8 s even when the next galaxy is not made. Scenes are now always made in the worker (up to a minute), and the page never makes one itself. Wait for `sceneState` and let the sky draw both, without a clock.
-3. The first sky takes about a minute. Say what the time goes into, and ship or build first what the start place needs, so that the sky can be on by default. Tell the wait through `tellProgress` (`src/progress.ts`), as the other loads do.
-4. `THIN` hides the painted web by a very small density and scales the means back. Give the sky's shader a word that says which sky it is instead.
+3. The first sky takes about a minute. Say what the time goes into, and ship or build first what the start place needs, so that the sky can be on by default. Tell the wait through `tellProgress` (`src/app/progress.ts`), as the other loads do.
+4. Done: the painted web, the shells and the density are gone from the sky's shaders.
 5. `sceneState` reads the renderer's cache keys. When the hot files are split it becomes an answer of the scene builder; keep its callers to the two there are.
 6. `@@COUNTS@@` and `@@SEEN@@` in this document still wait for their tables.
 7. One record's `turn` read as radians here and in `cloud/names-and-search`: mend it in both in one commit, before links to stars exist.

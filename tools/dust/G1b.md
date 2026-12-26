@@ -1,6 +1,6 @@
 # G1b · GalaxyPotential in the renderer
 
-**Leave `USE_GALAXY_POTENTIAL` off** in `src/photometric/physics/galaxy-model.ts`.
+**Leave `USE_GALAXY_POTENTIAL` off** in `src/makers/galaxy/physics/galaxy-model.ts`.
 The enabled version opens the spiral and concentrates the resolved disc. The
 S5 window is too opaque and the merger tail age contrast fails. No anchor,
 catalogue hash or tolerance was replaced. Unit metadata and the physical

@@ -1,0 +1,119 @@
+import type { Frame, FramePosition, Vec3 } from '../core/frames';
+import { FlatRows } from './flat-rows';
+
+export const Shape = { disc: 0, square: 1, diamond: 2, cross: 3 } as const;
+export type MarkShape = typeof Shape[keyof typeof Shape];
+export type FlatPoint = readonly [number, number, number];
+export type BitmapFont = Readonly<Record<string, string>>;
+export const SCREEN = 0xffffffff;
+const ZERO: Vec3 = [0, 0, 0];
+
+function position(rows: FlatRows, at: number, frame: number, x: number, y: number, z: number, colour: number) {
+  const f = rows.floats, u = rows.words;
+  colour >>>= 0;
+  const a = Math.fround(x), b = Math.fround(y), c = Math.fround(z);
+  const dx = Math.fround(x - a), dy = Math.fround(y - b), dz = Math.fround(z - c);
+  if (f[at] === a && f[at + 1] === b && f[at + 2] === c && u[at + 3] === colour &&
+      f[at + 4] === dx && f[at + 5] === dy && f[at + 6] === dz && u[at + 7] === frame) return false;
+  f[at] = a; f[at + 1] = b; f[at + 2] = c; u[at + 3] = colour;
+  f[at + 4] = dx; f[at + 5] = dy; f[at + 6] = dz; u[at + 7] = frame;
+  return true;
+}
+
+function glyph(art: string) {
+  const bits = new Uint32Array(4);
+  const rows = art.split('/');
+  let width = 0;
+  rows.forEach((row, y) => {
+    width = Math.max(width, row.length);
+    if (width > 8 || y >= 16) throw new RangeError('Use a glyph of at most 8 by 16 dots');
+    for (let x = 0; x < row.length; x++) if (row[x] === '#') bits[y >> 2]! |= 1 << ((y & 3) * 8 + x);
+  });
+  return { bits, width, height: rows.length };
+}
+
+export interface FlatSpace { frame: Frame; cell: FlatPoint }
+
+export class FlatScene {
+  readonly marks = new FlatRows(12);
+  readonly lines = new FlatRows(8);
+  readonly patches = new FlatRows(8);
+  readonly letters = new FlatRows(16);
+  readonly groups = [this.patches, this.lines, this.marks, this.letters];
+  readonly spaces: FlatSpace[] = [];
+  private signs = new Map<string, ReturnType<typeof glyph>>();
+  constructor(font: BitmapFont = {}) {
+    for (const c in font) this.signs.set(c, glyph(font[c]!));
+  }
+
+  clear() {
+    this.spaces.length = 0;
+    for (let i = 0; i < this.groups.length; i++) this.groups[i]!.clear();
+  }
+
+  space(frame: Frame, cell: FlatPoint = ZERO) {
+    for (let i = 0; i < this.spaces.length; i++) {
+      const s = this.spaces[i]!;
+      if (s.frame.id === frame.id && s.cell[0] === cell[0] && s.cell[1] === cell[1] && s.cell[2] === cell[2]) return i;
+    }
+    return this.spaces.push({ frame, cell }) - 1;
+  }
+
+  at(place: FramePosition, colour: number, sizePx: number, leastPx = 1, shape: MarkShape = Shape.disc) {
+    this.mark(this.space(place.frame, place.cell), place.offset[0], place.offset[1], place.offset[2], colour, sizePx, leastPx, shape);
+  }
+
+  mark(frame: number, x: number, y: number, z: number, colour: number, sizePx: number, leastPx = 1, shape: MarkShape = Shape.disc, diameterM = 0) {
+    const r = this.marks, i = r.next(), f = r.floats;
+    const changed = position(r, i, frame, x, y, z, colour);
+    if (!changed && f[i + 8] === Math.fround(sizePx) && f[i + 9] === Math.fround(leastPx) &&
+        r.words[i + 10] === shape && f[i + 11] === Math.fround(diameterM)) return;
+    f[i + 8] = sizePx; f[i + 9] = leastPx; r.words[i + 10] = shape; f[i + 11] = diameterM;
+    r.dirty(i);
+  }
+
+  private vertex(rows: FlatRows, frame: number, p: FlatPoint, colour: number) {
+    const i = rows.next();
+    if (position(rows, i, frame, p[0], p[1], p[2], colour)) rows.dirty(i);
+  }
+
+  line(frame: number, a: FlatPoint, b: FlatPoint, colour: number) {
+    this.vertex(this.lines, frame, a, colour);
+    this.vertex(this.lines, frame, b, colour);
+  }
+
+  triangle(frame: number, a: FlatPoint, b: FlatPoint, c: FlatPoint, colour: number) {
+    this.vertex(this.patches, frame, a, colour);
+    this.vertex(this.patches, frame, b, colour);
+    this.vertex(this.patches, frame, c, colour);
+  }
+
+  mesh(frame: number, xyz: ArrayLike<number>, indices: ArrayLike<number>, colour: number, stride = 3) {
+    if (indices.length % 3) throw new RangeError('Supply three corners per triangle');
+    const r = this.patches;
+    r.reserve(r.count + indices.length);
+    for (let k = 0; k < indices.length; k++) {
+      const i = r.next(), o = indices[k]! * stride;
+      if (position(r, i, frame, xyz[o]!, xyz[o + 1]!, xyz[o + 2]!, colour)) r.dirty(i);
+    }
+  }
+
+  text(frame: number, p: FlatPoint, text: string, colour: number, xPx = 0, yPx = 0, dotPx = 1) {
+    const r = this.letters;
+    for (const c of text) {
+      if (c === ' ') { xPx += dotPx * 4; continue; }
+      const g = this.signs.get(c) ?? this.signs.get('?');
+      if (!g) throw new Error('Supply the bitmap font to FlatScene before writing letters');
+      const i = r.next(), f = r.floats, u = r.words;
+      const changed = position(r, i, frame, p[0], p[1], p[2], colour);
+      const size = g.width | (g.height << 8);
+      if (changed || f[i + 8] !== Math.fround(xPx) || f[i + 9] !== Math.fround(yPx) || f[i + 10] !== Math.fround(dotPx) ||
+          u[i + 11] !== size || u[i + 12] !== g.bits[0] || u[i + 13] !== g.bits[1] || u[i + 14] !== g.bits[2] || u[i + 15] !== g.bits[3]) {
+        f[i + 8] = xPx; f[i + 9] = yPx; f[i + 10] = dotPx; u[i + 11] = size;
+        u.set(g.bits, i + 12);
+        r.dirty(i);
+      }
+      xPx += (g.width + 1) * dotPx;
+    }
+  }
+}

@@ -52,7 +52,7 @@ export function cameraPath(path, n, keyframes = null) {
 }
 
 /**
- * FrameTelemetry.gpuPasses.subpasses keys, named by the J2 pass graph (gpu/frame-graph.ts) pass
+ * FrameTelemetry.gpuPasses.subpasses keys, named by the J2 pass graph (engine/gpu/frame-graph.ts) pass
  * that writes their timestamp slots. Keys not listed here (passes a later step adds) are kept
  * under their own name rather than dropped.
  */

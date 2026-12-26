@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { findScenario } from './measured';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { armDepth, spheroidFit, stellarPattern } from '../../src/photometric/stellar-volume';
-import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
-import { SCENE_RD } from '../../src/photometric/physics/units';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { armDepth, spheroidFit, stellarPattern } from '../../src/engine/volume/stellar-volume';
+import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { SCENE_RD } from '../../src/core/dynamics-units';
 
 it('normalizes the spheroid luminosity independently of its Sérsic index', () => {
   for (const n of [.7, 1, 2, 4, 8]) {

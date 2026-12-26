@@ -1,0 +1,19 @@
+# A stallion showing off: neck arched, chin drawn in, tail carried
+root .0 0 .006 1.5 0 0
+foot fore.r .10 0 .24 50
+foot fore.l -.02 0
+foot hind.l .16 .01
+foot hind.r -.02 -.01
+neck1 10
+neck2 10
+neck3 6
+neck4 -4
+neck5 -14
+neck6 -20
+head -22
+ear -14 0 -8
+tail1 60
+tail2 20
+tone femur 1
+tone tibia .8
+tone neck* .8

@@ -8,7 +8,7 @@ import { TILE, bakeCode, packTexel, texelM } from '../../src/engine/matter/tiles
 import { flatOf } from '../../src/engine/matter/laws';
 import { FAMILIES } from '../../src/engine/matter/families/index';
 import { packMaterial, unpackMaterial } from '../../src/engine/matter/row';
-import type { MaterialRow, V3 } from '../../src/engine/matter/types';
+import type { MaterialRow, V3 } from '../../src/core/matter-types';
 import { LOOKS, SHADER, apart, points } from '../../tests/unit/engine/twin';
 
 export const EYE = { channels: [[[.61, 1]], [[.55, 1]], [[.465, 1]]] as [number, number][][], z: 0 };

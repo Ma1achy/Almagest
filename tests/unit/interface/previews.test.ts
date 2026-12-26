@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Previews } from '../../../src/ui/previews';
-import { decodeStateFromHash } from '../../../src/photometric/export';
-import { filmDevice } from '../../../src/photometric/film/device';
-import { loadTable } from '../../../src/photometric/film/halation';
+import { decodeStateFromHash } from '../../../src/engine/export';
+import { filmDevice } from '../../../src/engine/film/device';
+import { loadTable } from '../../../src/engine/film/halation';
 import { rig } from './rig';
 
 afterEach(() => vi.unstubAllGlobals());

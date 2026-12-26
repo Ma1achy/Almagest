@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import label, map_coordinates
 
-path = Path(__file__).resolve().parents[3] / 'src/photometric/generated/stpsf.json'
+path = Path(__file__).resolve().parents[3] / 'src/generated/stpsf.json'
 stream = iter(base64.b64decode(json.loads(path.read_text())['masks']['F146']))
 pixels = []
 for byte in stream:

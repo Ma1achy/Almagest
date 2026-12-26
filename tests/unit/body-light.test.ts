@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { discShare, lightAt, STRIPS, KM_PER_AU, type SkyDisc, type SkyCut, type SourceSeen, type V3 } from '../../src/photometric/body/light';
+import { discShare, lightAt, STRIPS, KM_PER_AU, type SkyDisc, type SkyCut, type SourceSeen, type V3 } from '../../src/core/sunlight';
 
 const OPEN: SkyCut = { x: 0, y: 1, at: -9 };
 const U: V3 = [0.6, 0.6, 0.6];

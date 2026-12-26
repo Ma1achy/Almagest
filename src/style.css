@@ -2,9 +2,9 @@
 * { box-sizing: border-box; }
 html, body, #viewport-root { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #050609; color: #fff; }
 #viewport-root { position: relative; }
-#galaxy-canvas, #debug-overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#galaxy-canvas, #debug-overlay, #view-picture:not([hidden]) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #galaxy-canvas { touch-action: none; outline: none; cursor: crosshair; }
-#debug-overlay { pointer-events: none; }
+#debug-overlay, #view-picture { pointer-events: none; }
 
 /* The start: one dark screen until the first whole picture is at rest, then a soft fade into it. */
 #veil { position: absolute; inset: 0; background: #050609; transition: opacity .9s ease-in-out; }

@@ -1,0 +1,14 @@
+# The six imagined ones and a person of 1.75 m at one scale. INVENTED
+camera eye=0,-900,40 look=0,0,5.6 fov=3.45 size=3200,1240
+view sun 292 38
+view haze 0
+view cloud 0
+view shaded 1
+view spp 12
+animal tallwalker kind=tallwalker rest=1 at=-22,8 coarse=1.6
+animal spanneck kind=spanneck rest=1 at=-6.5,8 coarse=1.6
+animal twintail kind=twintail rest=1 at=15.4,8 coarse=1.4
+animal kilnback kind=kilnback rest=1 at=21.5,-4 coarse=1.4
+animal reedhorn kind=reedhorn rest=1 at=8.6,-4 coarse=1.4
+animal ossar kind=ossar rest=1 at=-10,-4 coarse=1
+animal person kind=person rest=1 at=-6.5,-4 coarse=1

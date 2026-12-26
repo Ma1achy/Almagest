@@ -1,0 +1,17 @@
+# Gliding: forelimbs out to the sides, thighs back and out, feet behind, tail straight. The wings follow the bones.
+bone root - from=0,0,0 len=.002 dir=0
+chain neck trunk6 n=7 len=.092 dir=10,34,36,26,14,2 range=-22,22,-22,22,-14,14
+bone humerus~ trunk6 from=.10,-.010,.0165 len=.073 dir=150 splay=66 r=.0062,.0042,.0044 front=1,0,0 k=.004
+bone ulna~ humerus~ len=.061 dir=6 splay=58 r=.0044,.0032,.0030 front=1,0,0 k=.003
+bone hand~ ulna~ len=.040 dir=170 splay=76 r=.0030,.0028,.0024 front=1,0,0 k=.002
+chain fingera~ hand~ n=2 len=.016 from=.12,.002,0 dir=-20,-40 splay=50 r=.0019,.0016,.0013 k=.0008
+chain fingerb~ hand~ n=2 len=.030 from=1,0,0 dir=175 splay=78 r=.0020,.0017,.0013 k=.0008
+chain fingerc~ hand~ n=3 len=.024 from=.9,0,.0 dir=190,200 splay=70 r=.0016,.0014,.0011 k=.0008
+bone femur~ root from=0,-.006,.013 len=.086 dir=-155 splay=38 r=.0075,.0058,.0062 front=0,0,1 k=.005
+bone tibia~ femur~ len=.112 dir=-166 splay=18 r=.0062,.0036,.0040 front=0,0,1 k=.004
+bone mtars~ tibia~ len=.058 dir=-172 splay=14 r=.0036,.0030,.0040 front=0,0,1 k=.002
+bone toe~ mtars~ len=.012 dir=-190 r=.0030,.0028 front=0,0,1
+chain toec~ toe~ n=3 len=.026 dir=-200,-215 r=.0028,.0024,.0019 k=.0010
+chain toeb~ mtars~ n=2 len=.016 from=.97,.001,-.0032 dir=-170,-200 splay=-4 r=.0026,.0022,.0018 k=.0010
+chain toed~ toe~ n=3 len=.034 from=-.05,0,.0035 dir=-200,-215 splay=10 r=.0027,.0023,.0018 k=.0010
+chain toea~ mtars~ n=2 len=.011 from=.80,-.003,-.002 dir=-200,-230 splay=-10 r=.0019,.0016,.0013 k=.0008

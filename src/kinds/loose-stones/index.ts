@@ -1,12 +1,13 @@
 /** Broken stones lying about on dry ground, from boulders of 4 m to pebbles of 6 cm: one thing is a patch of stones of one size. Smaller ones belong to the ground's own matter. */
 import { kind, type Item, type PieceGroup, type Quat } from '../../engine/kind';
-import type { MaterialRow, V3 } from '../../engine/matter/types';
+import type { MaterialRow, V3 } from '../../core/matter-types';
 import { worldFor } from '../../engine/fields/near';
 import { cellMiddle, inCell } from '../../engine/place';
-import { onPlace } from '../../photometric/body/land/placed';
+import { onPlace } from '../planet/land/placed';
+import { facesOf, turnedRows } from '../../engine/solid/bodies';
 import { inFrame, standing, turnTo } from '../../engine/stand';
 import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../engine/strewn';
-import { REACH, cut, planesWgsl } from './shape';
+import { POINT_WORDS, REACH, SHAPES, cut, planesWgsl, pointsOf } from './shape';
 import wgsl from './stones.wgsl?raw';
 
 /** `widthM`: long axis of the largest in the patch; the smallest is half of it. `reachM`: of the whole patch. `seenM`: how far from the eye stones of this size are drawn. */
@@ -39,15 +40,22 @@ const level = (i: 0 | 1 | 2 | 3) => ({ error: (p: Patch) => ({ lengthM: OFF[i] *
 /** The library is the same for every patch. */
 const LIBRARY_KEY = {};
 
+const supplied = (land: { forcing?: unknown; made?: unknown; place?: unknown; strewn?: unknown }) => {
+  if (!land.forcing || land.place || land.strewn) return false;
+  const m = land.made;
+  return !m || typeof m === 'object' && 'grown' in m;
+};
+
 export const looseStones = kind({
   id: STONES,
+  wanted: scene => scene.spheres.some(s => s.land && supplied(s.land)) ? {} : null,
   under: ['body'],
   settings: { amount: { default: 1, range: [0, 3], help: 'Stones on the ground, times what the place would have.' } },
   place: {
     layers: WIDTHS.map(w => ({ cellM: CELL * w, reachM: SEEN * w, carried: true as const })),
     *items(ctx, cell) {
       const body = ctx.body, d = WIDTHS[cell.layer ?? 0]!;
-      if (!body) return;
+      if (!body || body.land?.forcing && !supplied(body.land)) return;
       const placed = body.land?.place && worldFor(body.land, body.radiusM).placed;
       const middle = cellMiddle(cell, body.radiusM).dir, height = (dir: V3) => ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }), base = body.radiusM + height(middle);
       const turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, origin: V3 = [middle[0] * base, middle[1] * base, middle[2] * base];
@@ -55,7 +63,8 @@ export const looseStones = kind({
       const [nu, nv] = lattice(cell, body.radiusM, d), side = [nu / BLOCKS, nv / BLOCKS] as const;
       const blocks: Stone[][] = [];
       for (let bj = 0; bj < BLOCKS; bj++) for (let bi = 0; bi < BLOCKS; bi++) {
-        const block: Stone[] = [], there = inCell(cell, (bi + 0.5) / BLOCKS, (bj + 0.5) / BLOCKS), k = covered(ctx.fields.at('land.matter', { body: body.id, dir: there, radiusM: body.radiusM }).broken) * ctx.settings.amount;
+        const block: Stone[] = [], there = inCell(cell, (bi + 0.5) / BLOCKS, (bj + 0.5) / BLOCKS), matter = ctx.fields.at('land.matter', { body: body.id, dir: there, radiusM: body.radiusM });
+        const k = (matter.stoneCover ?? covered(matter.broken)) * ctx.settings.amount;
         const chance = chanceOf(d, k);
         for (let j = bj * side[1]; j < (bj + 1) * side[1]; j++) for (let i = bi * side[0]; i < (bi + 1) * side[0]; i++) {
           const n = j * nu + i;
@@ -87,6 +96,11 @@ export const looseStones = kind({
   row: { fixed: { reach: 'f32', mat: 'material' } },
   fixed: (p: Patch) => ({ reach: p.seenM, mat: p.material }),
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', shape: 'u32' } }, values: (s: Stone) => ({ at: s.at, turn: s.turn, size: s.sizeM, shape: s.shape | Math.round(s.own * 255) << 8 }) },
+  // A foot goes over those smaller than a hand.
+  solid: {
+    estimateMs: 100, of: () => LIBRARY_KEY, at: (s: Stone) => s.sizeM < 0.12 ? null : { rows: turnedRows(s.turn, s.sizeM, s.at), part: s.shape },
+    faces: () => { const made = cut(12), n = made.index.length, all = new Uint32Array(SHAPES * n), each = pointsOf(12); for (let k = 0; k < SHAPES; k++) for (let i = 0; i < n; i++) all[k * n + i] = made.index[i]! + k * each; return { ...facesOf({ words: made.words, index: all }, POINT_WORDS), parts: Uint32Array.from({ length: SHAPES + 1 }, (_, k) => k * n) }; },
+  },
   jobs: { cut: { estimateMs: 150, of: () => LIBRARY_KEY, run: () => cut(12) }, fine: { estimateMs: 1000, of: () => LIBRARY_KEY, run: () => cut(32) } },
   fields: { reads: ['land.height', 'land.matter', 'water.level'] },
   gpu: { wgsl: `${planesWgsl()}\n${wgsl}` },

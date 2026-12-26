@@ -1,13 +1,13 @@
 /**
- * The ray of body/land.wgsl (land_hit) on the processor, in double precision, on the pages of a real store, against an even march of small steps
+ * The ray of kinds/planet/land/shaders/land.wgsl (land_hit) on the processor, in double precision, on the pages of a real store, against an even march of small steps
  * over the same drawn ground. The shader's constants are read from its own text.
  */
-import landWgsl from '../../src/shaders/photometric/body/land.wgsl?raw';
-import { STORE, faceOf } from '../../src/photometric/body/land/cube';
-import type { LandStore } from '../../src/photometric/body/land/store';
-import type { Page } from '../../src/photometric/body/land/page';
-import type { PageName } from '../../src/photometric/body/land/table';
-import type { V3 } from '../../src/photometric/body/light';
+import landWgsl from '../../src/kinds/planet/land/shaders/land.wgsl?raw';
+import { STORE, faceOf } from '../../src/core/cube';
+import type { LandStore } from '../../src/kinds/planet/land/store';
+import type { Page } from '../../src/kinds/planet/land/page';
+import type { PageName } from '../../src/kinds/planet/land/table';
+import type { V3 } from '../../src/core/sunlight';
 
 const constant = (name: string) => { const m = new RegExp(`const ${name} = ([0-9.]+)u?;`).exec(landWgsl); if (!m) throw Error(`no ${name} in land.wgsl`); return Number(m[1]); };
 const UNDER = constant('LAND_UNDER');
@@ -27,6 +27,9 @@ export class DrawnGround {
   private readonly head: Float32Array;
   /** Searches of the page table so far. */
   lookups = 0;
+  reads = 0;
+  reused = 0;
+  iterations = 0;
   constructor(private readonly store: LandStore, private readonly pages: ReadonlyMap<string, Page>, readonly R: number, readonly top: number,
     readonly pixel: number, readonly texel: number, readonly levels: number) { this.head = (store as unknown as { head: Float32Array }).head; }
 
@@ -41,11 +44,13 @@ export class DrawnGround {
   }
   private shown(s: Spot) { return s.level ? this.store.table.shown(s.slot) : 1; }
   private read({ page, x, y }: Spot): number {
+    this.reads++;
     const a = Math.min(Math.floor(x), 63), b = Math.min(Math.floor(y), 63), s = x - a, t = y - b, h = (i: number, j: number) => page.height[2 * ((j + 1) * STORE + i + 1)]!;
     return (page.midM + (h(a, b) * (1 - s) + h(a + 1, b) * s) * (1 - t) + (h(a, b + 1) * (1 - s) + h(a + 1, b + 1) * s) * t) / 1e3;
   }
-  private heightOn(f: Place, level: number): number {
-    let s = this.spot(f, level), h = 0, left = 1;
+  private heightOn(f: Place, level: number, known?: Spot): number {
+    if (known) this.reused++;
+    let s = known ?? this.spot(f, level), h = 0, left = 1;
     for (let k = 0; k < UNDER; k++) {
       const part = left * (k === UNDER - 1 ? 1 : this.shown(s));
       if (part > 0) h += part * this.read(s);
@@ -56,7 +61,11 @@ export class DrawnGround {
     return h;
   }
   private levelOf(width: number, front: number) { return Math.min(Math.max(Math.log2(this.R * front ** 1.5 / (32 * Math.max(width, 1e-9))), 0), this.levels); }
-  private landH(f: Place, level: number) { const l = Math.floor(level), t = level - l, h = this.heightOn(f, l); return t < 0.02 ? h : h + (this.heightOn(f, l + 1) - h) * t; }
+  private landH(f: Place, level: number, at?: number, known?: Spot) {
+    const l = Math.floor(level), t = level - l;
+    const h = this.heightOn(f, l, at === l ? known : undefined);
+    return t < 0.02 ? h : h + (this.heightOn(f, l + 1, at === l + 1 ? known : undefined) - h) * t;
+  }
 
   /** The ray from `eye` (km from the middle, on the ground's axes) along the unit vector `d`. */
   private ray(eye: V3, d: V3) {
@@ -93,6 +102,7 @@ export class DrawnGround {
     let v = q.first, pageLevel = 0, before: [number, number] = [v, 0], found = false, far = Infinity, close = 1e9, deep = 0, i = 0;
     const onto = (on: number) => { v = v < q.lowest && on > q.lowest ? q.lowest : on; };
     for (; i < LIMITS.steps && v <= q.last; i++) {
+      this.iterations++;
       const longer = 2 ** (Math.max(i - LIMITS.even, 0) / 16), a = q.height(v), f = this.place(q.at(v)), px = Math.max(v * this.pixel, 1e-7);
       const level = this.levelOf(this.texel * px, f.front), s = this.spot(f, pageLevel);
       const high = this.head[16 * s.slot + 2]!, steep = this.head[16 * s.slot + 3]!, end = v + this.pageEnd(f, s, this.R + a, d) + 0.25 * px;
@@ -104,7 +114,7 @@ export class DrawnGround {
         continue;
       }
       if (pageLevel < Math.min(Math.floor(level) + 1, this.levels)) { pageLevel++; continue; }
-      const h = this.landH(f, level), gap = a - h;
+      const h = this.landH(f, level, pageLevel, s), gap = a - h;
       if (!found && gap / px < close) { close = gap / px; far = v; }
       if (gap < 0) {
         if (!found) {

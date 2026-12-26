@@ -1,11 +1,12 @@
-import { VolumeKind } from '../../src/photometric/types';
+import { VolumeKind } from '../../src/makers/galaxy/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   cameraRotationMatrix,
   computeAdaptiveNearClipHr,
   resolveCameraGeometry,
   computeDistanceScaledSpeedMult,
-  computeSharedViewDepthSlabs,
+  cameraFocalPx,
+  cameraFrame,
   defaultCamera,
   enterFlyFromOrbit,
   enterOrbitFromFly,
@@ -19,13 +20,14 @@ import {
   zoomOrbitAtScreenPoint,
   screenPointToGalaxyTarget3D,
 } from '../../src/core/camera';
+import { computeSharedViewDepthSlabs } from '../../src/core/depth-slabs';
 import { fbm3d, vnoise2d } from '../../src/core/noise';
 import { pcg4d, randF32 } from '../../src/core/rng';
 import { PhotoStream, RESERVED_STREAM_LIMIT } from '../../src/core/streams';
 import {
   decodeStateFromHash,
   encodeStateToHash,
-} from '../../src/photometric/export';
+} from '../../src/engine/export';
 import {
   AUTO_EXPOSURE_HIST_BINS,
   AutoExposureController,
@@ -37,41 +39,41 @@ import {
   evaluateDetectorElectronsAndSnr,
   makeDefaultAutoExposureConfig,
   resolveCameraPresetForState,
-} from '../../src/photometric/camera-optics';
-import { compileLensAndSkyUniforms } from '../../src/photometric/lensing';
+} from '../../src/engine/camera/camera-optics';
+import { compileLensAndSkyUniforms } from '../../src/engine/light/lens/lensing';
 import {
   encodeNodeKey32,
   FourArySplatHierarchy,
   morton3D,
-} from '../../src/photometric/lod-cache';
+} from '../../src/engine/points/lod-cache';
 import {
   defaultParams,
   fromVotesPhotometric,
   generateGalaxySplats,
   generateProceduralSplats,
   PRESETS,
-} from '../../src/photometric/procedural';
-import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
-import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
+} from '../../src/makers/galaxy/procedural';
+import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
+import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
 import {
   ciottiSersicBn,
   evalMgeSurfaceBrightness,
   solveSersicMge15,
-} from '../../src/photometric/subsystems/diffuse-stellar';
+} from '../../src/makers/galaxy/subsystems/diffuse-stellar';
 import {
   barTipAngle,
   barTipRadius,
   buildGalaxyStructureContext,
   spiralArmAngleAtR,
-} from '../../src/photometric/subsystems/galaxy-field';
+} from '../../src/makers/galaxy/subsystems/galaxy-field';
 import {
   ALL_SCENARIOS,
   findScenario,
   withGenerator,
   ORIGIN_SCENARIOS,
-} from '../../src/photometric/presets';
-import { REAL_GALAXIES } from '../../src/photometric/real-galaxies';
-import { generateSurpriseGalaxy } from '../../src/photometric/surprise';
+} from '../../src/makers/galaxy/presets';
+import { REAL_GALAXIES } from '../../src/makers/galaxy/real-galaxies';
+import { generateSurpriseGalaxy } from '../../src/makers/galaxy/surprise';
 import {
   evaluateDynamicalMerger,
   isDynamicalMergerEnabled,
@@ -79,16 +81,16 @@ import {
   SHEET_OUTER,
   MERGER_TIME_UNIT_MYR,
   type EvaluatedMergerState,
-} from '../../src/photometric/sim/merger-sim';
+} from '../../src/makers/galaxy/sim/merger-sim';
 import {
   metaArchetype, Word,
   SplatArchetype,
   SplatComponent,
   SplatFlags,
-} from '../../src/photometric/types';
+} from '../../src/makers/galaxy/types';
 import {
   VolumetricLightingCompiler,
-} from '../../src/photometric/volumetric-lighting';
+} from '../../src/engine/volume/volumetric-lighting';
 import {
   attenuationKLambda,
   BAND_LUT_HEADER_VEC4S,
@@ -97,14 +99,14 @@ import {
   compileBandLut,
   displaySupplements,
   SURVEY_PRESETS,
-} from '../../src/photometric/spectra';
+} from '../../src/makers/galaxy/spectra';
 import {
   PROJECTED_SPLAT_2D_FLOATS,
   RADIATIVE_SPLAT_3D_FLOATS,
   SPLAT_RESIDUAL_FLOATS,
   type ObsState,
   type PersistentGalaxyState,
-} from '../../src/photometric/types';
+} from '../../src/makers/galaxy/types';
 
 function makeTestObs(): ObsState {
   const s = SURVEY_PRESETS.sdss_opt;
@@ -563,25 +565,18 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     ]);
   });
 
-  it.each([
-    [false, 0.35, 0],
-    [true, 0, 0],
-    [true, 0.0001, 0],
-    [true, 0.000101, 1],
-  ])('packs the cirrus sky gate with deep field enabled=%s and density=%s', (enableDeepField, deepFieldDensity, gate) => {
-    const obs = { ...makeTestObs(), enableDeepField, deepFieldDensity };
-    const uniforms = compileLensAndSkyUniforms(PRESETS.elliptical, defaultCamera(512, 512), obs);
-    expect(uniforms.skyCfg[0]).toBe(gate);
+  it.each([[false, 0], [true, 1]])('packs the sky gate with far galaxies shown=%s', (enableDeepField, gate) => {
+    expect(compileLensAndSkyUniforms(PRESETS.elliptical, defaultCamera(512, 512), { ...makeTestObs(), enableDeepField }).skyCfg[0]).toBe(gate);
   });
 
   it.each([
-    [false, 0.35, undefined, 0],
-    [true, 0, true, 1],
-    [false, 0, true, 1],
-    [true, 0.35, false, 0],
-  ])('packs Milky Way stars independently of the deep field (enabled=%s, density=%s, stars=%s)',
-    (enableDeepField, deepFieldDensity, enableForegroundStars, gate) => {
-      const obs = { ...makeTestObs(), enableDeepField, deepFieldDensity, enableForegroundStars };
+    [false, undefined, 0],
+    [true, true, 1],
+    [false, true, 1],
+    [true, false, 0],
+  ])('packs Milky Way stars independently of the deep field (enabled=%s, stars=%s)',
+    (enableDeepField, enableForegroundStars, gate) => {
+      const obs = { ...makeTestObs(), enableDeepField, enableForegroundStars };
       const { extraUniformF32 } = compileLensAndSkyUniforms(PRESETS.elliptical, defaultCamera(512, 512), obs);
       expect(extraUniformF32.length).toBe(36);
       expect(extraUniformF32[32]).toBe(gate);
@@ -594,11 +589,11 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     expect(ALL_SCENARIOS.filter((s) => s.id === 'milky_way').length).toBe(1);
     expect(ALL_SCENARIOS.length).toBe(64 + REAL_GALAXIES.length);
 
-    // Zero-floor continuous deepFieldDensity = 0.0 -> exact 0.0 in skyCfg[0] (no 0.2 minimum floor!)
+    // Far galaxies switched off: exactly 0 in skyCfg[0].
     const cam = defaultCamera(512, 512);
     const obsZero: ObsState = {
       ...makeTestObs(),
-      deepFieldDensity: 0.0,
+      enableDeepField: false,
       enableLensing: true,
       lensMode: 'cluster',
       sourceRedshiftZ: 2.2,
@@ -784,7 +779,9 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     const dynBuf = new Float32Array(12000 * RADIATIVE_SPLAT_3D_FLOATS);
     const lodW = new Float32Array(20000);
     const st = refiner.updateDynamicOctree(cam, dynBuf, lodW, 100, 12000, false);
-    expect(st.activeOctreeLevels).toBeGreaterThanOrEqual(10);
+    // The stars of a level reach 1.16 of its cells from the middle: one that ends inside the picture would show as a ball (makers/galaxy/scene/stellar-focus.ts).
+    const corner = 0.5 * Math.hypot(cam.width, cam.height) * cameraFrame(cam).axial / cameraFocalPx(cam);
+    expect(st.activeOctreeLevels).toBe(Array.from({ length: 15 }, (_, i) => 1.16 * 0.8 * 2 ** -i).filter(reach => reach > corner).length);
     expect(st.dynamicPrimCount).toBeGreaterThan(200);
     expect(st.splatsChanged).toBe(true);
     const words = new Uint32Array(dynBuf.buffer);

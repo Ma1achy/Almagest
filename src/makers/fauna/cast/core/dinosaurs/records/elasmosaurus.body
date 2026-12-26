@@ -1,0 +1,69 @@
+# Elasmosaurus platyurus: NOT a dinosaur, a sea reptile (plesiosaur). 10.3 m long with 7.1 m of neck, 72 neck vertebrae (source 27). METRES. Paddles near 1.4 (PRIOR). Grown as it swims: neck nearly straight, for it could not be carried like a swan's.
+body elasmosaurus cell=.018
+bone root - from=0,0,0 len=.05 dir=0
+chain trunk root n=4 len=1.35 dir=4,4,0 from=0,0,0 range=-3,3,-4,4,-2,2
+chain neck trunk4 n=24 len=7.10 dir=0,2,3,2,0,-2 range=-6,6,-8,8,-3,3
+bone head neck24 len=.42 dir=-6 range=-40,40,-40,40,-25,25
+bone jaw head from=.12,-.055,0 len=.34 dir=-5 range=-40,1,-2,2,-1,1
+chain loin root n=2 len=.65 dir=180 from=0,0,0
+chain tail loin2 n=8 len=1.25 dir=180,182,184 range=-6,6,-14,14,-3,3
+bone fore~ trunk4 from=.1,-.42,.36 len=.40 dir=-162 splay=58 r=.10,.09,.10 front=1,0,.3 k=.08 range=-40,40,-40,40,-30,30
+chain foreblade~ fore~ n=5 len=1.12 dir=-168,-176,-184 splay=52,44,34 front=1,0,.3 range=-14,14,-10,10,-10,10
+bone hind~ root from=0,-.32,.30 len=.36 dir=-164 splay=54 r=.09,.08,.09 front=1,0,.3 k=.08 range=-40,40,-40,40,-30,30
+chain hindblade~ hind~ n=5 len=1.00 dir=-170,-178,-188 splay=46,38,28 front=1,0,.3 range=-14,14,-10,10,-10,10
+loft bulk k=.14
+  neck1 .5 .24 .30 .25
+  trunk4 .6 .36 .50 .46
+  trunk3 .5 .42 .60 .64 2.1 2.2
+  trunk2 .5 .43 .62 .70 2.1 2.2
+  trunk1 .5 .41 .58 .64 2.1 2.2
+  loin1 .5 .36 .46 .46
+  loin2 .8 .27 .31 .29
+  tail2 .5 .20 .22 .19
+  tail5 .5 .12 .13 .085
+  tail8 .7 .04 .04 .025
+loft neckflesh k=.08
+  neck1 .8 .23 .28 .235
+  neck4 .5 .185 .215 .18
+  neck8 .5 .155 .18 .148
+  neck13 .5 .130 .15 .122
+  neck18 .5 .108 .125 .102
+  neck22 .5 .092 .105 .088
+  neck24 .8 .084 .095 .082
+loft foreflip~ k=.05
+  fore .10 .16 .16 .10
+  fore .80 .17 .15 .082
+  foreblade1 .7 .20 .17 .060
+  foreblade2 .8 .20 .17 .045
+  foreblade3 .8 .175 .150 .033
+  foreblade4 .8 .135 .115 .022
+  foreblade5 .85 .06 .06 .011
+loft hindflip~ k=.05
+  hind .10 .14 .14 .095
+  hind .80 .15 .14 .075
+  hindblade1 .7 .18 .155 .055
+  hindblade2 .8 .18 .155 .041
+  hindblade3 .8 .155 .135 .030
+  hindblade4 .8 .12 .10 .020
+  hindblade5 .85 .05 .05 .010
+loft skull kind=bone k=.012 by=edges
+  head -.05 .060 -.075 .072
+  head .12 .085 -.080 .095
+  head .30 .085 -.080 .098 2.1 2.3
+  head .50 .062 -.076 .080 2.1 2.4
+  head .72 .032 -.072 .062 2.2 2.4
+  head .92 -.008 -.066 .044
+  head 1.00 -.030 -.058 .026
+loft mandible kind=bone k=.006 by=edges
+  jaw -.06 .02 -.03 .080
+  jaw .25 .012 -.045 .082
+  jaw .65 .008 -.038 .062
+  jaw .98 .000 -.022 .032
+eye eye~ head .42 .040 .066 r=.024 yaw=58 pitch=22 tilt=0 open=1.05 h=.55,.50 lid=.004
+groove lipline~ head 1.01 -.060 .004 : head .90 -.066 .040 : head .70 -.070 .058 : head .45 -.074 .080 : head .28 -.074 .092 w=.006 t=.008 roll=90 tend=0,.1 k=.003
+fine face~ head .55 0 .05 r=.28 edge=.0085
+fine eyes~ head .42 .04 .066 r=.045 edge=.0034
+skin * thick=.01 gap=.03 slide=.6 edge=.045
+skin neck* thick=.008 gap=.02 slide=.7 edge=.034
+skin head,jaw thick=.003 gap=.004 slide=.15 edge=.012
+skin foreblade*,hindblade* thick=.004 gap=.004 slide=.3 edge=.024

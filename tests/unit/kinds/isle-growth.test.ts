@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { HOLM_TREES } from '../../../src/flora/trees/invent';
-import { INVENTED, TREES } from '../../../src/flora/trees/all';
-import { HOLM, body, frameOf, isles } from '../../../src/ground/isles/isles';
-import { strandsOf, treesOn } from '../../../src/ground/isles/growth';
+import { HOLM_TREES } from '../../../src/makers/flora/trees/invent';
+import { INVENTED, TREES } from '../../../src/makers/flora/trees/all';
+import { HOLM, body, frameOf, isles } from '../../../src/makers/ground/isles/isles';
+import { strandsOf, treesOn } from '../../../src/makers/ground/isles/growth';
 
 import type { Cell } from '../../../src/engine/kind';
 import { islesOver } from '../../../src/engine/isles-over';

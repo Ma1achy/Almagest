@@ -1,0 +1,58 @@
+# An imagined grazer on six legs of three sizes, 0.9 m high: shows that limb count and segment plan are only data. For aliens-2 to look at, not to copy.
+body six-legs cell=.006
+bone root - from=0,0,.72 len=.02 dir=0
+chain fore root n=4 len=.42 dir=4,10,18 from=0,0,0 range=-8,8,-8,8,-6,6
+chain neck fore4 n=5 len=.44 dir=48,70,52,20 range=-30,30,-26,26,-20,20
+bone head neck5 len=.22 dir=-35 range=-50,50,-35,35,-40,40
+chain hind root n=4 len=.46 dir=178,186,196 from=0,0,0 range=-8,8,-8,8,-6,6
+chain tail hind4 n=7 len=.50 dir=205,235,225 range=-25,25,-30,30,-10,10
+bone arm-a~ fore4 from=.3,-.07,.075 len=.20 dir=-118 splay=8 r=.022,.017,.020 range=-60,60,-15,30
+bone arm-b~ arm-a~ len=.26 dir=-76 splay=-4 r=.018,.012,.014 range=-90,60
+bone arm-c~ arm-b~ len=.22 dir=-96 r=.013,.009,.010 range=-60,60
+bone arm-d~ arm-c~ len=.09 dir=-58 r=.011,.010,.006 range=-60,60
+bone mid-a~ root from=0,-.09,.095 len=.22 dir=-70 splay=14 r=.026,.020,.022 range=-60,60,-15,30
+bone mid-b~ mid-a~ len=.23 dir=-104 splay=-6 r=.020,.014,.016 range=-90,60
+bone mid-c~ mid-b~ len=.18 dir=-86 r=.015,.011,.012 range=-60,60
+bone mid-d~ mid-c~ len=.08 dir=-55 r=.012,.011,.006 range=-60,60
+bone leg-a~ hind3 from=.6,-.05,.085 len=.24 dir=-52 splay=9 r=.030,.022,.026 range=-60,60,-15,30
+bone leg-b~ leg-a~ len=.27 dir=-124 splay=-4 r=.022,.014,.017 range=-90,60
+bone leg-c~ leg-b~ len=.22 dir=-84 r=.016,.011,.012 range=-60,60
+bone leg-d~ leg-c~ len=.08 dir=-52 r=.012,.011,.006 range=-60,60
+mark foot-a~ arm-d~ 1 0 0
+mark foot-b~ mid-d~ 1 0 0
+mark foot-c~ leg-d~ 1 0 0
+loft bulk k=.03
+  neck5 .6 .036 .050 .038
+  neck3 .5 .042 .062 .042
+  neck1 .6 .060 .110 .055
+  fore4 .5 .085 .180 .090 1.6 2.1
+  fore2 .5 .080 .240 .130 1.7 2.2
+  root .5 .066 .230 .140 1.8 2.2
+  hind2 .5 .070 .210 .130 1.8 2.2
+  hind4 .4 .066 .150 .095
+  tail2 .5 .034 .036 .034
+  tail5 .5 .016 .016 .016
+  tail7 .9 .005 .005 .005
+loft skull kind=bone k=.012
+  head -.05 .036 .044 .040
+  head .30 .044 .044 .046 2.2 2.2
+  head .65 .030 .034 .030
+  head .95 .018 .020 .026 2.4 2.2
+muscle a-front~ fore4 .6 .020 .070 : arm-a .5 .030 .006 : arm-b .10 .018 0  w=.034,.034,.014 t=.030
+muscle a-back~ fore3 .3 .010 .090 : arm-a .6 -.034 .008 : arm-b -.05 -.020 0  w=.050,.042,.016 t=.032
+muscle a-low~ arm-a .9 .006 .010 : arm-b .3 .010 .006 : arm-c .05 .008 0  w=.020,.022,.008 t=.017 tend=0,.4
+muscle a-low-back~ arm-a .92 -.016 0 : arm-b .3 -.016 0 : arm-c .02 -.012 0  w=.018,.020,.008 t=.016 tend=0,.4
+muscle b-front~ fore1 .8 -.010 .110 : mid-a .5 .036 .012 : mid-b .08 .020 0  w=.044,.040,.016 t=.032
+muscle b-back~ hind1 .8 -.010 .105 : mid-a .6 -.036 .012 : mid-b .10 -.018 0  w=.050,.044,.018 t=.032
+muscle b-low~ mid-a .9 -.008 .006 : mid-b .3 -.014 .006 : mid-c .02 -.016 0  w=.022,.026,.008 t=.020 tend=0,.45
+muscle c-front~ hind2 .6 0 .095 : leg-a .5 .040 .016 : leg-b .08 .028 0  w=.050,.050,.018 t=.038
+muscle c-back~ hind4 .5 .010 .075 : leg-a .55 -.060 .020 : leg-b .22 -.014 .008  w=.044,.060,.034 t=.034
+muscle c-low~ leg-a .9 -.018 .008 : leg-b .35 -.028 .006 : leg-c -.02 -.030 0  w=.022,.026,.008 t=.022 tend=0,.5
+eye eye~ head .40 .014 .036 r=.017 yaw=60 pitch=8 h=.55,.45
+ear ear~ head .02 .034 .030 len=.12 wide=.030 roll=140,95,60
+claw hoof-a~ arm-d~ .75 -.002 0 len=.045 r=.017 dir=-6,0 curve=0
+claw hoof-b~ mid-d~ .75 -.002 0 len=.045 r=.019 dir=-6,0 curve=0
+claw hoof-c~ leg-d~ .75 -.002 0 len=.045 r=.019 dir=-6,0 curve=0
+skin * thick=.002 gap=.014 slide=.7 edge=.0095
+skin head thick=.0014 gap=.002 slide=.3 edge=.005
+skin arm-c,arm-d,mid-c,mid-d,leg-c,leg-d thick=.0015 gap=.001 slide=.3 edge=.005
