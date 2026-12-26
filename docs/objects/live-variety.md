@@ -23,27 +23,27 @@ Dropped with the old branch: H II front maps and their build and march, birth cl
 
 | Where | What |
 |---|---|
-| `src/photometric/procedural.ts:463` | places remnants and bubbles, once the clusters are born |
-| `src/photometric/subsystems/star-clusters.ts:657` | stars formed and age of each complex, for the rates |
-| `src/photometric/physics/gas/scene-gas.ts:18` | the gas a shell meets, on the CPU |
-| `src/photometric/volume/host.ts:285` | rows and prims of the shells, in the scene build |
-| `src/photometric/volume/host.ts:286` | the nebulae of each galaxy |
-| `src/photometric/volume/host.ts:468` | each frame: eye in two parts, choice of nebulae, their maps, shells' maps |
-| `src/photometric/volume/host.ts:488` | captures wait for the maps of their view |
-| `src/photometric/volume/host.ts:394` | colours of nebular light into the frame rows |
-| `src/photometric/dust-volume.ts:547` | the same per filter layer; `copyNebula` in `layersReady`'s march |
-| `src/photometric/renderer.ts:1500` | colours from the display's own bands |
-| `src/photometric/spectra.ts:281` | light of each ion group and of young stars, 5 rows |
-| `src/photometric/light-layers.ts:45` | the same rows in a march of several filter layers |
-| `src/photometric/volume/layout.ts:93` | frame rows 8 to 21; `VT_SHELL_ROWS`, `VT_PN_ROWS`; prim kinds 5 and 6 |
-| `src/photometric/volume/bindings.ts:15` | textures 24 to 27 of the tree's group |
-| `src/photometric/volume/fill.ts:27` | the build's shader; both marches join the sampler library |
-| `src/photometric/volume/prims.ts:16` | low part of a centre; `pad` for light spread over pixels |
-| `src/shaders/photometric/volume/vt-sample.wgsl:567` | the list of nebular light on a span, and what fills it |
-| `src/shaders/photometric/volume/vt-sample.wgsl:636` | where a span meets the objects |
-| `src/shaders/photometric/dust-volume-march.wgsl:137` | colour of each line group |
-| `src/shaders/photometric/dust-volume-march.wgsl:514` | their light joins the ray, behind the dust in front of it |
-| `src/shaders/photometric/dust-volume-march.wgsl:1034` | tiles that see one go to the prim kernel |
+| `src/makers/galaxy/procedural.ts:463` | places remnants and bubbles, once the clusters are born |
+| `src/makers/galaxy/subsystems/star-clusters.ts:657` | stars formed and age of each complex, for the rates |
+| `src/makers/galaxy/physics/gas/scene-gas.ts:18` | the gas a shell meets, on the CPU |
+| `src/engine/volume/host.ts:285` | rows and prims of the shells, in the scene build |
+| `src/engine/volume/host.ts:286` | the nebulae of each galaxy |
+| `src/engine/volume/host.ts:468` | each frame: eye in two parts, choice of nebulae, their maps, shells' maps |
+| `src/engine/volume/host.ts:488` | captures wait for the maps of their view |
+| `src/engine/volume/host.ts:394` | colours of nebular light into the frame rows |
+| `src/engine/volume/dust-volume.ts:547` | the same per filter layer; `copyNebula` in `layersReady`'s march |
+| `src/engine/renderer.ts:1500` | colours from the display's own bands |
+| `src/makers/galaxy/spectra.ts:281` | light of each ion group and of young stars, 5 rows |
+| `src/engine/volume/light-layers.ts:45` | the same rows in a march of several filter layers |
+| `src/engine/volume/layout.ts:93` | frame rows 8 to 21; `VT_SHELL_ROWS`, `VT_PN_ROWS`; prim kinds 5 and 6 |
+| `src/engine/volume/bindings.ts:15` | textures 24 to 27 of the tree's group |
+| `src/engine/volume/fill.ts:27` | the build's shader; both marches join the sampler library |
+| `src/engine/volume/prims.ts:16` | low part of a centre; `pad` for light spread over pixels |
+| `src/engine/volume/shaders/vt-sample.wgsl:567` | the list of nebular light on a span, and what fills it |
+| `src/engine/volume/shaders/vt-sample.wgsl:636` | where a span meets the objects |
+| `src/engine/volume/shaders/dust-volume-march.wgsl:137` | colour of each line group |
+| `src/engine/volume/shaders/dust-volume-march.wgsl:514` | their light joins the ray, behind the dust in front of it |
+| `src/engine/volume/shaders/dust-volume-march.wgsl:1034` | tiles that see one go to the prim kernel |
 | New files | `volume/remnants.ts`, `remnant-gpu.ts`, `remnant-map.ts`, `pn-gpu.ts`, `pn-map.ts`, `pn-worker.ts`; `physics/nebular/` (`remnant`, `shock`, `surroundings`, `stir`, `octa`), `physics/planetary/`; shaders `remnant-build`, `remnant-march`, `pn-march` |
 
 ### Views without these objects

@@ -21,7 +21,7 @@ export function exportsOf(root) {
       const type = s.flags & ts.SymbolFlags.Value ? check.getTypeOfSymbolAtLocation(s, d) : check.getDeclaredTypeOfSymbol(s);
       const members = ts.isClassDeclaration(d) ? check.getPropertiesOfType(check.getDeclaredTypeOfSymbol(s)).map(m => `${m.name}: ${check.typeToString(check.getTypeOfSymbolAtLocation(m, d), d, flags)}`).sort().join('; ')
         : ts.isInterfaceDeclaration(d) || ts.isTypeAliasDeclaration(d) || ts.isEnumDeclaration(d) ? print.printNode(ts.EmitHint.Unspecified, d, file).replace(/\s+/g, ' ') : '';
-      const text = `${members || check.typeToString(type, d, flags)}`.replace(/import\("[^"]*"\)\./g, '');
+      const text = `${members || check.typeToString(type, d, flags)}`.replace(/import\((["'])[^"']*\1\)\./g, '');
       out.set(given.name, [...out.get(given.name) ?? [], { path, text }]);
     }
   }

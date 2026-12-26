@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "ear-wall",
+ "base": "a curved wall that brings the horizon to seven posts",
+ "people": "toll",
+ "switch": "imaginedPeople",
+ "seed": 4993,
+ "step": "stone",
+ "need": {
+  "signal": "sound",
+  "wave": 3,
+  "sharp": 18000,
+  "faint": 0.0001,
+  "field": 90,
+  "aim": "horizon"
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ },
+ "pose": {
+  "az": 215,
+  "alt": 5
+ }
+}

@@ -1,7 +1,7 @@
-import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../photometric/export';
-import type { PersistentGalaxyState } from '../photometric/types';
+import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../engine/export';
+import type { PersistentGalaxyState } from '../makers/galaxy/types';
 import type { RendererSession } from '../session/renderer-session';
-import { MERGER_DEFAULT_MTIME } from '../photometric/sim/merger-sim';
+import { MERGER_DEFAULT_MTIME } from '../makers/galaxy/sim/merger-sim';
 import type { Control, Value } from './schema';
 
 type Link = PersistentGalaxyState & { controls?: Record<string, Value>; extra?: unknown };
@@ -106,6 +106,8 @@ export function createHistory(session: RendererSession, schema: Control[], refre
       redo.length = 0;
       change();
     },
+    /** The last step is none that somebody took. */
+    forget() { undo.pop(); },
     undo: () => move(undo, redo),
     redo: () => move(redo, undo),
     /** Open a link as one step that can be undone. */

@@ -3,10 +3,10 @@
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { chromium } from '@playwright/test';
-import { REGISTERED_BANDS } from '../src/photometric/generated/config';
-import { projectCone } from '../src/photometric/light-cone';
-import { localBytes, fieldTable } from '../src/photometric/deep-field';
-import { skyAndLensingShaderCode } from '../src/photometric/sky-and-lensing-shader';
+import { REGISTERED_BANDS } from '../src/engine/config';
+import { projectCone } from '../src/makers/galaxy/light-cone';
+import { localBytes, fieldTable } from '../src/makers/galaxy/deep-field';
+import { skyAndLensingShaderCode } from '../src/engine/light/sky/sky-and-lensing-shader';
 import { openBrowser } from './soft-browser.mjs';
 const browser = await openBrowser(chromium);
 try {

@@ -21,7 +21,7 @@ try {
   for (const [name, root] of Object.entries(JSON.parse(roots))) {
     const dist = mkdtempSync(join(T, 'dist-')); dists.push(dist)
     const cfg = { root, envDir: false, cacheDir: join(T, 'vite-' + name), configLoader: 'runner', logLevel: 'error', build: { outDir: dist, sourcemap: false }, plugins: [{ name: 'cc', enforce: 'pre',
-      buildStart() { for (const [f, n] of [['tests/motion-paths.ts', 'motion'], ['src/bench/scenarios.ts', 'scenarios'], ['src/core/camera.ts', 'cam']]) this.emitFile({ type: 'chunk', id: join(root, f), fileName: 'cc-' + n + '.js', preserveSignature: 'strict' }) } }] }
+      buildStart() { for (const [f, n] of [['tests/motion-paths.ts', 'motion'], ['src/app/bench/scenarios.ts', 'scenarios'], ['src/core/camera.ts', 'cam']]) this.emitFile({ type: 'chunk', id: join(root, f), fileName: 'cc-' + n + '.js', preserveSignature: 'strict' }) } }] }
     await build(cfg); sites[name] = await preview({ ...cfg, preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } })
   }
   const launch = () => openBrowser(chromium, { args: ['--enable-gpu-rasterization', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
@@ -32,7 +32,7 @@ try {
     p.on('pageerror', e => console.log(tag, 'pageerror', e.message)); p.on('console', m => { if (m.type() === 'error' || m.text().startsWith('CC')) console.log(tag, m.text().slice(0, 1200)) })
     await p.addInitScript(memory); await p.exposeFunction('ccSave', (n, s) => writeFileSync(join(OUT, 'images', n), Buffer.from(s, 'base64')))
     try {
-      await p.goto(sites[args.build].resolvedUrls.local[0]); await p.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, { timeout: 120000 })
+      await p.goto(sites[args.build].resolvedUrls.local[0] + '?menu=0'); await p.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, { timeout: 120000 })
       const res = await p.evaluate(({ body, args, SRC }) => new Function('args', 'SRC', 'return (async()=>{' + body + '\n})()')(args, SRC), { body: src('page.js') + '\n' + src(args.script + '.js'), args, SRC })
       writeFileSync(join(OUT, 'raw', tag + '.json'), JSON.stringify(res)); console.log(tag, 'done', ((Date.now() - t0) / 1000).toFixed(0) + ' s')
     } catch (e) { bad++; console.log(tag, 'FAILED', e.message.slice(0, 1200)); await browser.close().catch(() => {}); browser = await launch() } finally { await p.close().catch(() => {}) }

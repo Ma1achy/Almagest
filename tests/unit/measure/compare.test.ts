@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compare, turns, type Word } from '../../../src/measure/compare';
-import { contention } from '../../../src/measure/contention';
+import { compare, turns, type Word } from '../../../src/app/measure/compare';
+import { contention } from '../../../src/app/measure/contention';
 import { madeUpChip, type Machine } from './made-up-chip';
 
 const words = (m: Machine, runs: number, groups = 8, contended = false) => { const n: Record<Word, number> = { faster: 0, slower: 0, 'cannot tell': 0 };

@@ -13,7 +13,7 @@ from astropy.io import fits
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-SED = ROOT / "src/photometric"
+SED = ROOT / "src"
 
 
 def build(path):
@@ -34,7 +34,7 @@ def build(path):
     r = band("r")
     blue = band("g") / r
     fnu /= r[:, :, None]
-    sed = json.loads((SED / "default_sed_v2.json").read_text())
+    sed = json.loads((SED / "generated/default_sed_v2.json").read_text())
     target = np.array(sed["bands"]["sdss.g"]["star_cont_by_z"][0])
     bins = np.log(sed["scrubber"]["wavelength_um"])
     half = (bins[1] - bins[0]) / 2
@@ -75,4 +75,4 @@ def build(path):
 
 
 if __name__ == "__main__":
-    (SED / "mastar.json").write_text(json.dumps(build(Path(sys.argv[1]))) + "\n")
+    (SED / "generated/mastar.json").write_text(json.dumps(build(Path(sys.argv[1]))) + "\n")

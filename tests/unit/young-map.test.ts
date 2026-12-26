@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { PRESETS } from '../../src/photometric/procedural';
-import { SECH2_RMS, youngHeight } from '../../src/photometric/physics/stellar-layers';
-import { evalYoungMidplaneZ } from '../../src/photometric/subsystems/galaxy-field';
-import { SCENARIO_BY_ID } from '../../src/photometric/presets';
-import { youngFace, youngPolar, youngSources } from '../../src/photometric/volume/young-map';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { PRESETS } from '../../src/makers/galaxy/procedural';
+import { SECH2_RMS, youngHeight } from '../../src/makers/galaxy/physics/stellar-layers';
+import { evalYoungMidplaneZ } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { SCENARIO_BY_ID } from '../../src/makers/galaxy/presets';
+import { youngFace, youngPolar, youngSources } from '../../src/makers/galaxy/scene/young-map';
 
 const place = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, centre: [0, 0, 0] as [number, number, number], tidal: false };
 

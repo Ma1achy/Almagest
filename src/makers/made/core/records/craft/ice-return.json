@@ -1,0 +1,40 @@
+{
+ "v": 1,
+ "id": "ice-return",
+ "base": "a grown hull that comes back and heals",
+ "step": 4,
+ "people": "reef-mind",
+ "seed": 108,
+ "kind": "rocket",
+ "when": 2020,
+ "craft": {
+  "join": "grown",
+  "sym": 5,
+  "thin": 7,
+  "fuel": [
+   "methane",
+   "methane"
+  ]
+ },
+ "need": {
+  "load": 9000,
+  "back": "legs"
+ },
+ "place": {
+  "g": 9.0,
+  "r": 6600000.0,
+  "air": 1.5,
+  "p": 120000.0,
+  "h": 8000,
+  "t": 290,
+  "turn": 300
+ },
+ "look": {
+  "tank": "scale",
+  "skirt": "shell",
+  "nose": "nacre"
+ },
+ "state": {
+  "flights": 3
+ }
+}

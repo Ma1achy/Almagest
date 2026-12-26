@@ -23,7 +23,7 @@ try {
   page.setDefaultTimeout(0);
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning' || process.env.VERBOSE) console.log(`[${m.type()}]`, m.text().slice(0, 900)); });
   page.on('pageerror', e => console.log('[page]', String(e.stack ?? e).slice(0, 900)));
-  const own = 'src/measure/offscreen.ts', { code } = await transformWithEsbuild(fs.readFileSync(path.join(here, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
+  const own = 'src/app/measure/offscreen.ts', { code } = await transformWithEsbuild(fs.readFileSync(path.join(here, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
   await page.addInitScript(`${code}\nglobalThis.__offscreen = __offscreen; __offscreen.drawOffscreen();
     { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 ? 9e5 : ms, ...a); }
     window.requestAnimationFrame = () => 0;`);

@@ -1,0 +1,143 @@
+# Triceratops horridus, a grown one 8 m long. METRES. Skull 2.1 along the base with the frill (source 9), femur 1.10, tibia .72, humerus .74, ulna .56 without the elbow, hind leg 1.81 without the foot (source 10); others PRIOR. Forelegs under the body, elbows a little out, hands turned outward (source 11).
+body triceratops cell=.018
+bone root - from=0,0,1.8160 len=.03 dir=0
+chain trunk root n=6 len=2.40 dir=4,-2,-10,-14 from=0,0,0 range=-4,4,-5,5,-3,3
+chain neck trunk6 n=4 len=.78 dir=-12,-4,4,8 range=-16,16,-18,18,-10,10
+bone head neck4 len=1.36 dir=-24 range=-40,40,-40,40,-25,25
+bone jaw head from=.18,-.34,0 len=1.00 dir=-24 range=-40,1,-2,2,-1,1
+chain loin root n=2 len=.60 dir=182 from=0,0,0 range=-3,3,-3,3,-2,2
+chain tail loin2 n=14 len=2.75 dir=190,198,200,198,194,190 range=-9,9,-10,10,-3,3
+bone humerus~ trunk6 from=.10,-0.6360,.56 len=.74 dir=-122 splay=14 r=.125,.092,.100 front=1,0,0 k=.06 range=-50,50,-14,26,-14,14
+bone radius~ humerus~ len=.58 dir=-78 splay=-8 r=.100,.075,.075 front=1,0,0 k=.05 range=-40,70,-3,3,-5,5
+bone mcarp~ radius~ len=.20 dir=-78 splay=4 r=.080,.080,.100 front=1,0,0 k=.04 range=-60,40,-3,3,-3,3
+bone palm~ mcarp~ len=.16 dir=-26 splay=16 r=.085,.080,.060 front=.2,0,1 k=.035 range=-60,40
+mark foot-fore~ palm~ .45 -.080 0
+bone femur~ root from=0,-.10,.42 len=1.10 dir=-76 splay=6 r=.15,.105,.12 front=1,0,0 k=.07 range=-45,50,-10,18,-8,8
+bone tibia~ femur~ len=.76 dir=-104 splay=-5 r=.115,.080,.080 front=1,0,0 k=.05 range=-65,45,-3,3,-4,4
+bone mtars~ tibia~ len=.25 dir=-62 splay=4 r=.082,.085,.105 front=1,0,0 k=.04 range=-50,55,-3,3,-3,3
+bone sole~ mtars~ len=.18 dir=-20 splay=6 r=.09,.085,.065 front=.2,0,1 k=.035 range=-60,45
+mark foot-hind~ sole~ .45 -.090 0
+loft bulk k=.12
+  neck2 .3 .42 .46 .42
+  trunk6 .8 .48 .82 .56
+  trunk5 .8 .50 .92 .64 2 2.1
+  trunk4 .6 .50 1.10 .77 2 2.2
+  trunk3 .5 .50 1.18 .84 2 2.2
+  trunk2 .5 .49 1.16 .84 2 2.2
+  trunk1 .5 .48 1.04 .76 1.9 2.1
+  loin1 .4 .47 .84 .62 1.9 2.0
+  loin2 .6 .42 .62 .46 2 2
+  tail2 .5 .32 .42 .32
+  tail4 .5 .25 .31 .24
+  tail7 .5 .165 .20 .155
+  tail10 .5 .100 .120 .095
+  tail13 .3 .054 .062 .050
+  tail14 .95 .024 .024 .022
+loft neckflesh k=.10
+  trunk6 .7 .44 .62 .50
+  neck2 .4 .40 .46 .44
+  neck4 .5 .34 .40 .38
+  head .05 .24 .34 .30
+loft skull kind=bone k=.035 by=edges
+  head -.02 .24 -.34 .30 2.1 2.2
+  head .14 .24 -.37 .33 2.2 2.3
+  head .28 .245 -.38 .33 2.3 2.4
+  head .40 .235 -.375 .265 2.3 2.4
+  head .52 .215 -.36 .185 2.1 2.4
+  head .64 .195 -.335 .135 2.0 2.4
+  head .74 .155 -.31 .105 2.0 2.3
+  head .85 .070 -.32 .078 2.0 2.1
+  head .94 -.060 -.35 .052 1.9 1.9
+  head 1.00 -.220 -.41 .026 1.8 1.8
+loft mandible kind=bone k=.020 by=edges
+  jaw -.05 .10 -.10 .21
+  jaw .12 .08 -.17 .235 2.2 2.2
+  jaw .35 .07 -.175 .185 2.3 2.2
+  jaw .60 .07 -.160 .125 2.3 2.2
+  jaw .80 .06 -.130 .075 2.1 2.0
+  jaw .96 .05 -.070 .036 1.9 1.9
+ball chewer~ head .20 -.16 .22 r=.18,.17,.10 k=.06
+knob cheekhorn~ head .26 -.30 .33 r=.085,.075,.075 k=.06
+knob hornfoot~ head .385 .22 .165 r=.12,.12,.105 k=.07
+knob nosefoot head .745 .165 0 r=.12,.075,.070 k=.05
+loft frill0 kind=bone k=.050
+  head 0.240 .046 .046 0.130 2.2 2.2 f=0.121 o=0.000
+  head 0.098 .046 .046 0.137 2.2 2.2 f=0.187 o=0.000
+  head -0.043 .046 .046 0.143 2.2 2.2 f=0.254 o=0.000
+  head -0.185 .046 .046 0.150 2.2 2.2 f=0.320 o=0.000
+  head -0.327 .046 .046 0.157 2.2 2.2 f=0.387 o=0.000
+  head -0.468 .046 .046 0.163 2.2 2.2 f=0.454 o=0.000
+  head -0.610 .046 .046 0.136 2.2 2.2 f=0.520 o=0.000
+loft frill1~ kind=bone k=.050
+  head 0.240 .046 .046 0.120 2.2 2.2 f=0.120 o=0.100
+  head 0.103 .046 .046 0.128 2.2 2.2 f=0.184 o=0.139
+  head -0.035 .046 .046 0.135 2.2 2.2 f=0.245 o=0.171
+  head -0.172 .046 .046 0.143 2.2 2.2 f=0.307 o=0.200
+  head -0.310 .046 .046 0.150 2.2 2.2 f=0.370 o=0.228
+  head -0.448 .046 .046 0.158 2.2 2.2 f=0.432 o=0.254
+  head -0.585 .046 .046 0.132 2.2 2.2 f=0.494 o=0.280
+loft frill2~ kind=bone k=.050
+  head 0.240 .046 .046 0.120 2.2 2.2 f=0.118 o=0.180
+  head 0.118 .046 .046 0.128 2.2 2.2 f=0.173 o=0.252
+  head -0.003 .046 .046 0.135 2.2 2.2 f=0.218 o=0.310
+  head -0.125 .046 .046 0.143 2.2 2.2 f=0.269 o=0.363
+  head -0.247 .046 .046 0.150 2.2 2.2 f=0.319 o=0.414
+  head -0.368 .046 .046 0.158 2.2 2.2 f=0.368 o=0.463
+  head -0.490 .046 .046 0.132 2.2 2.2 f=0.417 o=0.510
+loft frill3~ kind=bone k=.050
+  head 0.240 .046 .046 0.110 2.2 2.2 f=0.116 o=0.250
+  head 0.145 .046 .046 0.117 2.2 2.2 f=0.157 o=0.337
+  head 0.050 .046 .046 0.123 2.2 2.2 f=0.180 o=0.407
+  head -0.045 .046 .046 0.130 2.2 2.2 f=0.215 o=0.472
+  head -0.140 .046 .046 0.137 2.2 2.2 f=0.249 o=0.533
+  head -0.235 .046 .046 0.143 2.2 2.2 f=0.281 o=0.593
+  head -0.330 .046 .046 0.120 2.2 2.2 f=0.313 o=0.650
+loft frillside~ kind=bone k=.080
+  head .32 .20 .22 .055 2.2 2.2 f=-.10 o=.33
+  head .18 .24 .25 .050 2.2 2.2 f=-.03 o=.43
+  head .04 .21 .25 .045 2.2 2.2 f=.05 o=.555
+  head -.12 .11 .18 .042 2.2 2.2 f=.13 o=.645
+  head -.24 .05 .09 .040 2.0 2.0 f=.23 o=.69
+plate rim0 head -0.655 0.541 0.0 len=.070 wide=.082 t=.034 foot=.95 at=.10 sharp=.55 wave=.02 dir=180,0
+plate rim1~ head -0.635 0.523 0.22 len=.070 wide=.082 t=.034 foot=.95 at=.10 sharp=.55 wave=.02 dir=180,18
+plate rim2~ head -0.585 0.477 0.42 len=.070 wide=.082 t=.034 foot=.95 at=.10 sharp=.55 wave=.02 dir=180,38
+plate rim3~ head -0.49 0.403 0.585 len=.070 wide=.082 t=.034 foot=.95 at=.10 sharp=.55 wave=.02 dir=180,58
+plate rim4~ head -0.375 0.323 0.7 len=.070 wide=.082 t=.034 foot=.95 at=.10 sharp=.55 wave=.02 dir=150,74
+plate rim5~ head -0.24 0.246 0.75 len=.070 wide=.082 t=.034 foot=.95 at=.10 sharp=.55 wave=.02 dir=150,86
+plate rim6~ head -0.1 0.200 0.715 len=.070 wide=.082 t=.034 foot=.95 at=.10 sharp=.55 wave=.02 dir=100,88
+plate rim7~ head 0.02 0.010 0.64 len=.070 wide=.082 t=.034 foot=.95 at=.10 sharp=.55 wave=.02 dir=100,86
+plate rim8~ head 0.13 -0.125 0.545 len=.070 wide=.082 t=.034 foot=.95 at=.10 sharp=.55 wave=.02 dir=100,80
+eye eye~ head .40 .065 .245 r=.040 yaw=72 pitch=6 tilt=0 open=1.05 h=.54,.52 lid=.007
+cut nostril~ k=.008
+  head .79 .050 .050 .022 f=-.09 o=.050
+  head .79 .055 .055 .026 f=-.09 o=.120
+groove lipline~ head .99 -.360 .020 : head .88 -.335 .075 : head .74 -.330 .105 : head .60 -.350 .140 : head .48 -.365 .195 : head .38 -.36 .245 w=.012 t=.014 roll=90 tend=0,.1 k=.006
+horn brow~ head~ .385 .26 .165 len=.86 r=.092 dir=66,10 curve=-46 rings=0
+horn nose head .755 .185 0 len=.24 r=.072 dir=68 curve=-18 rings=0
+horn cheek~ head~ .25 -.31 .36 len=.14 r=.055 dir=-70,42 curve=0
+muscle shoulder~ trunk5 .4 -.10 .62 : trunk6 .5 -.70 .52 : humerus .45 .04 .05  w=.34,.30,.13 t=.13 k=.12
+muscle triceps~ trunk5 .4 -.62 .64 : humerus .45 -.14 .02 : radius .04 -.10 0  w=.24,.25,.09 t=.14 k=.10
+muscle breast~ trunk6 .7 -.60 .22 : humerus .20 .08 .02 : humerus .60 .06 0  w=.24,.18,.08 t=.11 k=.10
+muscle forearm~ humerus .88 -.01 .02 : radius .30 -.02 .03 : mcarp .05 -.01 0  w=.105,.115,.06 t=.10 tend=0,.3 k=.05
+muscle thigh~ loin1 .2 .02 .48 : femur .38 .06 .06 : tibia .08 .08 0  w=.42,.33,.12 t=.17 k=.12
+muscle thighfront~ trunk1 .6 -.34 .54 : femur .42 .16 .03 : tibia .05 .09 0  w=.26,.22,.09 t=.13 k=.11
+muscle ham~ loin2 .8 -.10 .34 : femur .48 -.15 .03 : tibia .18 -.08 0  w=.27,.27,.10 t=.14 k=.12
+muscle tailthigh~ tail5 .5 -.08 .10 : tail2 .5 -.14 .20 : femur .34 -.11 0  w=.10,.20,.11 t=.12 k=.12
+muscle calf~ femur .92 -.05 0 : tibia .32 -.08 .01 : mtars .05 -.05 0  w=.12,.135,.065 t=.11 tend=0,.35 k=.06
+ball pad~ sole .10 -.055 0 r=.165,.055,.135 k=.035
+ball handpad~ palm .20 -.050 0 r=.135,.050,.120 k=.035
+hoof h1~ sole~ .82 0 -.085 len=.11 wide=.042 high=.075 slope=50 turn=-14
+hoof h2~ sole~ 1.12 0 -.030 len=.12 wide=.046 high=.080 slope=50 turn=0
+hoof h3~ sole~ 1.10 0 .040 len=.12 wide=.045 high=.080 slope=50 turn=12
+hoof h4~ sole~ .80 0 .095 len=.10 wide=.040 high=.070 slope=50 turn=28
+hoof g1~ palm~ .72 0 -.080 len=.09 wide=.036 high=.062 slope=52 turn=-8
+hoof g2~ palm~ 1.05 0 -.015 len=.10 wide=.040 high=.068 slope=52 turn=14
+hoof g3~ palm~ .85 0 .060 len=.09 wide=.036 high=.062 slope=52 turn=34
+fine face~ head .55 -.05 .15 r=.75 edge=.018
+fine eyes~ head .40 .065 .245 r=.09 edge=.006
+fine frill~ head -.2 .38 .4 r=.62 edge=.024
+skin * thick=.010 gap=.035 slide=.6 edge=.05
+skin trunk*,loin* thick=.016 gap=.09 slide=.85 edge=.06
+skin neck* thick=.012 gap=.05 slide=.8 edge=.045
+skin head,jaw thick=.004 gap=.008 slide=.15 edge=.028
+skin mtars,sole,mcarp,palm thick=.006 gap=.010 slide=.3 edge=.024

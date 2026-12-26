@@ -41,7 +41,7 @@ describe('the app\'s modules', () => {
   // Rings that were there before this test. None may be added, and none may grow: a ring breaks the start-up when one of its files reads
   // another's constant while loading, which the type check does not see. Take an entry out when its ring is gone.
   const KNOWN = [
-    ['photometric/physics/dust/field.ts', 'photometric/physics/dust/gamer.ts'],
+    ['makers/galaxy/physics/dust/field.ts', 'makers/galaxy/physics/dust/gamer.ts'],
   ];
   it('load each other in no new ring', () => {
     expect(circles().filter((ring) => !KNOWN.some((k) => ring.every((f) => k.includes(f))))).toEqual([]);

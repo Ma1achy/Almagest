@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "id": "silk-veils",
+ "base": "spun veils and a spun mirror in open sky, where all is cold",
+ "people": "cold-spinner",
+ "switch": "imaginedPeople",
+ "seed": 4818,
+ "step": "now",
+ "need": {
+  "signal": "light",
+  "wave": 1e-05,
+  "longest": 1.4e-05,
+  "sharp": 0.3,
+  "field": 0.3,
+  "rate": 1000000.0,
+  "work": 300
+ },
+ "place": {
+  "where": "deep",
+  "sun": 300,
+  "home": 2000000000.0
+ },
+ "craft": {
+  "blank": 3,
+  "fast": 1.1
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

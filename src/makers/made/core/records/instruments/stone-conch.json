@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "id": "stone-conch",
+ "base": "a horn coiled in stone that hears one mountain",
+ "people": "toll",
+ "switch": "imaginedPeople",
+ "seed": 1229,
+ "step": "bronze",
+ "need": {
+  "signal": "sound",
+  "wave": 6,
+  "sharp": 140000,
+  "faint": 1e-05,
+  "field": 40,
+  "aim": "one"
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

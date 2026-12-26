@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "id": "shake-web",
+ "base": "a leaning web with a seat in its middle: which spoke pulls tells where",
+ "people": "loam",
+ "switch": "imaginedPeople",
+ "seed": 3161,
+ "step": "bronze",
+ "need": {
+  "signal": "touch",
+  "wave": 0.1,
+  "sharp": 54000,
+  "faint": 1e-06,
+  "field": 360,
+  "aim": "web",
+  "high": 4,
+  "reach": 16
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import abi from '../../src/shaders/photometric/generated/abi.wgsl?raw';
-import types from '../../src/shaders/photometric/splat-types.wgsl?raw';
-import spectraSrc from '../../src/shaders/photometric/stellar-spectra.wgsl?raw';
-import { ALL_SCENARIOS } from '../../src/photometric/presets';
-import { sunPose } from '../../src/photometric/milky-way';
-import { FourArySplatHierarchy } from '../../src/photometric/lod-cache';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, SplatArchetype, metaArchetype, metaComponent } from '../../src/photometric/generated/abi';
+import abi from '../../src/generated/shaders/abi.wgsl?raw';
+import types from '../../src/engine/points/shaders/splat-types.wgsl?raw';
+import spectraSrc from '../../src/engine/volume/shaders/stellar-spectra.wgsl?raw';
+import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
+import { sunPose } from '../../src/makers/galaxy/milky-way';
+import { FourArySplatHierarchy } from '../../src/engine/points/lod-cache';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, SplatArchetype, metaArchetype, metaComponent } from '../../src/generated/abi';
 import type { CameraState } from '../../src/core/camera';
 
 // The march paints the whole galaxy with spectra summed over the weighted
