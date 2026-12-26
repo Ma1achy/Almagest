@@ -107,9 +107,9 @@ Foundation at 292c51b5c; branches at their heads today. Read, not run.
 | What | Now | Smallest mend |
 |---|---|---|
 | `dust-volume.ts:958` | Streaming speed from `performance.now()`: decides what is loaded | The frame hands in time and speed. Harmless to the world once 3.3 holds |
-| `volume/host.ts:494` | **Second leak:** the hand-over of summed nebula regions runs on the wall clock | Same frame clock; at rest go straight to the end |
+| `engine/volume/host.ts:494` | **Second leak:** the hand-over of summed nebula regions runs on the wall clock | Same frame clock; at rest go straight to the end |
 | `renderer-session.ts` `advance` | Merger time adds up frame times and rounds to 3 digits: depends on the path | `mTime` from T |
-| `body/scene.ts:60` | Spin from `timeS`, a double | `phase(T, rate)` |
+| `engine/body/scene.ts:60` | Spin from `timeS`, a double | `phase(T, rate)` |
 | `stellarTimeMyr` | A setting for each galaxy | From T and the galaxy's record |
 | Records in `physics/`, `subsystems/` | `Math.sin`, `exp`, `pow` in 65 of 78 files | `det.ts` where a record or a count depends on it |
 | Universe catalogue | **Obeys:** knots, own exp and log. Conformal time in a double is too coarse for near things | Use it for galaxies only |

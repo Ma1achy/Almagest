@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "id": "last-word",
+ "base": "matter and its mirror; a hoop, a shield, and kilometres of glowing cooler",
+ "step": 6,
+ "people": "harbour-city-now",
+ "seed": 66,
+ "kind": "ship",
+ "when": 2400,
+ "craft": {
+  "join": "bolt",
+  "drive": "anti",
+  "sym": 4,
+  "spin": 2.4
+ },
+ "need": {
+  "load": 100000.0,
+  "crew": 80,
+  "each": 30000,
+  "days": 7000,
+  "speed": 60000000.0,
+  "burn": 500,
+  "gravity": 5
+ },
+ "place": {
+  "sun": 0.01,
+  "shade": 0,
+  "sink": 20
+ },
+ "look": {},
+ "state": {}
+}

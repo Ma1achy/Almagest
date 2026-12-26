@@ -1,5 +1,5 @@
 /** Study scenes P and L and the crossing cases: simple solids lit by one sun, filling the same input contract as the engine will (docs/drawn-modes.md, 4 and 4a). */
-import { fbm3, name, noise3, unit } from '../../src/photometric/drawn/chance';
+import { fbm3, name, noise3, unit } from '../../src/engine/drawn/chance';
 export type V = [number, number, number];
 export const add = (a: V, b: V, k = 1): V => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]], dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], mul = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k], len = (a: V) => Math.hypot(a[0], a[1], a[2]), norm = (a: V): V => mul(a, 1 / (len(a) || 1)), cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export interface Cam { eye: V; at: V; focal: number; w: number; h: number; up?: V }

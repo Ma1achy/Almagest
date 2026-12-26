@@ -1,14 +1,14 @@
-import {installIdeal} from '../../src/graph/observe';
-import {installRelease} from '../../src/graph/press';
-import {photonBudget} from '../../src/photometric/observe/budget';
-import {exposureLimits,meterResponse,shutter} from '../../src/photometric/observe/exposure';
+import {installIdeal} from '../../src/engine/camera/graph/observe';
+import {installRelease} from '../../src/engine/camera/graph/press';
+import {photonBudget} from '../../src/engine/camera/observe/budget';
+import {exposureLimits,meterResponse,shutter} from '../../src/engine/camera/observe/exposure';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import detector from '../../src/shaders/photometric/sky-and-lensing/hash.wgsl?raw';
-import { evaluateDetectorElectronsAndSnr, PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
-import { exposureSeed, idealCamera, detectorUniforms, extragalactic, localForeground, skyComponents } from '../../src/photometric/observe/detector';
-import { migrateCameraV1, restoreCamera } from '../../src/core/camera-state';
-import { PRESETS } from '../../src/photometric/generated/config';
+import detector from '../../src/engine/light/sky/hash.wgsl?raw';
+import { evaluateDetectorElectronsAndSnr, PHYSICAL_CAMERA_PRESETS } from '../../src/engine/camera/camera-optics';
+import { exposureSeed, idealCamera, detectorUniforms, extragalactic, localForeground, skyComponents } from '../../src/engine/camera/observe/detector';
+import { migrateCameraV1, restoreCamera } from '../../src/engine/camera/camera-state';
+import { PRESETS } from '../../src/engine/config';
 import { defaultCamera } from '../../src/core/camera';
 import { makeDefaultObs } from '../../src/session/defaults';
 
@@ -233,8 +233,8 @@ it('uses the SDSS amplifier of the selected filter even when channels move',()=>
 });
 
 it('projects the Euclid infrared detectors onto the VIS grid and leaves custom filters alone', async ()=>{
-  const {SURVEY_PRESETS} = await import('../../src/photometric/generated/config');
-  const {bandCamera} = await import('../../src/photometric/observe/telescope');
+  const {SURVEY_PRESETS} = await import('../../src/engine/config');
+  const {bandCamera} = await import('../../src/engine/camera/observe/telescope');
   const survey=SURVEY_PRESETS.euclid_ero;
   const obs={...makeDefaultObs(),surveyPreset:survey.id,bandIds:survey.bandIds};
   const vis=PHYSICAL_CAMERA_PRESETS.euclid_vis, ir=PHYSICAL_CAMERA_PRESETS.euclid_nisp_p;

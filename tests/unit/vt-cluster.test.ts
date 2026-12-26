@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { SplatArchetype, withArchetype, Word, RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../src/photometric/generated/abi';
-import { packHalf2x16AsU32 } from '../../src/photometric/types';
-import { clusterPrims, placeCluster } from '../../src/photometric/volume/cluster';
-import { VtPrimKind } from '../../src/photometric/volume/layout';
+import { SplatArchetype, withArchetype, Word, RADIATIVE_SPLAT_3D_FLOATS as stride } from '../../src/generated/abi';
+import { packHalf2x16AsU32 } from '../../src/makers/galaxy/types';
+import { clusterPrims, placeCluster } from '../../src/engine/volume/cluster';
+import { VtPrimKind } from '../../src/engine/volume/layout';
 
 it('keeps just the compact association, preserves the catalogue index and integrates its rotated chord to one', () => {
   const data = new Float32Array(3 * stride);

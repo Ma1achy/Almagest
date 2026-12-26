@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   distribution, droppedFrames, missedRefreshes, onTimeFraction, passBuckets, quantileSorted, refreshPeriodMs, PASS_BUCKETS,
-} from '../../src/bench/stats';
-import { decodeGpuTimestamps } from '../../src/photometric/renderer';
+} from '../../src/app/bench/stats';
+import { decodeGpuTimestamps } from '../../src/engine/renderer';
 
 describe('benchmark statistics', () => {
   it('interpolates percentiles like the perf monitor', () => {

@@ -2,16 +2,16 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { cameraFocalPx, cameraPlace } from '../../src/core/camera';
 import { convert, convertVector, PC_PER_KM } from '../../src/core/frames';
-import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
-import { airTables } from '../../src/photometric/body/air';
-import { viewAxes } from '../../src/photometric/body/frame';
-import type { V3 } from '../../src/photometric/body/light';
-import { COSTS, LivingClouds, cloudSources } from '../../src/photometric/body/living/clouds';
-import { globeOf } from '../../src/photometric/body/living/relief';
-import { cloudPages, type CloudJob } from '../../src/photometric/body/living/weather';
-import { systemFrames } from '../../src/photometric/body/scene';
-import { billowBlock } from '../../src/photometric/planet/data';
-import { flightFrames } from '../../src/photometric/scene/frames';
+import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
+import { airTables } from '../../src/engine/body/air';
+import { viewAxes } from '../../src/engine/body/frame';
+import type { V3 } from '../../src/core/sunlight';
+import { COSTS, LivingClouds, cloudSources } from '../../src/kinds/planet/living/clouds';
+import { globeOf } from '../../src/kinds/planet/living/relief';
+import { cloudPages, type CloudJob } from '../../src/kinds/planet/living/weather';
+import { systemFrames } from '../../src/engine/body/scene';
+import { billowBlock } from '../../src/kinds/planet/data';
+import { flightFrames } from '../../src/universe/scene-frames';
 import { seconds } from '../../src/universe/clock';
 import { viewOf, type View } from '../../tests/living/alone';
 
@@ -25,7 +25,7 @@ const device = new Proxy({ lost: new Promise(() => {}), createComputePipelineAsy
   writeBuffer: (b: { label: string }, _o: number, data: ArrayBuffer) => { if (b.label === 'planet') frames.push(bytes(data)); } } } as Record<string, unknown>, { get: (t, k) => k in t ? t[k as string] : typeof k === 'string' && k.startsWith('create') ? made : undefined }) as unknown as GPUDevice;
 
 const { scene, camera } = viewOf(view, K, view.width, view.height_px), ball = scene.spheres.find(s => s.id === 'world')!, planet = ball.planet!, globe = globeOf(planet, ball.radiusM), flight = flightFrames(K, systemFrames(scene));
-// As body/living/pass.ts hands them over.
+// As kinds/planet/living/pass.ts hands them over.
 const solid = flight.solid!.find(x => x.frame.id === `${scene.frame.id}/${ball.id}`)!.ground, k = solid.unitPc / PC_PER_KM, eye = convert(cameraPlace(camera, flight), solid).offset.map(x => x * k) as V3, far = Math.hypot(...eye), axes = viewAxes(camera, flight, solid), minus = (v: V3) => v.map(x => -x) as V3;
 const to = convertVector(ball.position.map((x, i) => scene.spheres[0]!.position[i]! - x) as V3, scene.frame, solid), l = Math.hypot(...to), ground: V3 = [.1, .1, .1], bands = { channels: [.61, .547, .462].map(x => [[x, 1] as [number, number]]), z: 0 };
 const tables = airTables(ball.air!, ball.radiusM, ball.gravity!, bands, ground, 1e7);

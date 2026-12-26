@@ -1,17 +1,18 @@
 /**
- * Floating land: pieces of rock that a strong magnetic field holds up (src/ground/isles, the maker of cloud/alien-lands). An imagined thing, off unless a world or a scene asks for it.
+ * Floating land: pieces of rock that a strong magnetic field holds up (src/makers/ground/isles, the maker of cloud/alien-lands). An imagined thing, off unless a world or a scene asks for it.
  * A large piece is cut into boxes, each with a skin of its own, so that only what is near is made fine. Here: rock, its beds, and turf on its upper side.
  */
+import { facesOf } from '../../engine/solid/bodies';
 import { kind, type Made, type Quat } from '../../engine/kind';
 import { islesOver, ISLE_CELL } from '../../engine/isles-over';
 import { substance } from '../../engine/matter/substances';
 import type { Mist } from '../../engine/surface/mist';
 import { packNormal } from '../../engine/surface/ball';
-import { hash4 } from '../../photometric/body/land/noise';
-import { type V3, mix, noise, sat, smooth } from '../../flora/kit';
-import { fallsOf, puffsOf } from '../../ground/isles/growth';
-import { bedOf, body, frameOf, type Body, type Isle } from '../../ground/isles/isles';
-import { net } from '../../ground/isles/net';
+import { hash4 } from '../../makers/land/noise';
+import { type V3, mix, noise, sat, smooth } from '../../makers/flora/kit';
+import { fallsOf, puffsOf } from '../../makers/ground/isles/growth';
+import { bedOf, body, frameOf, type Body, type Isle } from '../../makers/ground/isles/isles';
+import { net } from '../../makers/ground/isles/net';
 import wgsl from './isle.wgsl?raw';
 
 /** One box of a piece: its low corner on the piece's own axes and its side, m; `mid`: its middle on the place's axes, from which its corners are counted. */
@@ -88,6 +89,7 @@ export const floatingIsle = kind({
   ],
   row: { fixed: { side: 'f32' } },
   fixed: (b: Box) => ({ side: b.sideM }),
+  solid: { estimateMs: 350, keep: MAKER, of: bare, faces: (b: Box) => facesOf(mesh(b, FINE[2]), WORDS) },
   jobs: Object.fromEntries(FINE.map((n, i) => [`skin${i}`, job(n, [10, 60, 350, 1600][i]!)])),
   gpu: { wgsl: `const ISLE_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);\n${wgsl}` },
 });

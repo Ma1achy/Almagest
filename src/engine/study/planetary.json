@@ -1,0 +1,198 @@
+{
+"1": {
+"kind": "multipolar",
+"half": 2.752,
+"skin": 0.23912,
+"hydrogen": 4.1,
+"level": 20.285
+},
+"2": {
+"kind": "round",
+"half": 2.182,
+"skin": 3.3664,
+"hydrogen": 16.59,
+"level": 84.459
+},
+"3": {
+"kind": "elliptical",
+"half": 2.0,
+"skin": 2.4104,
+"hydrogen": 12.693,
+"level": 61.498
+},
+"4": {
+"kind": "multipolar",
+"half": 3.634,
+"skin": 0.29624,
+"hydrogen": 11.921,
+"level": 44.367
+},
+"5": {
+"kind": "bipolar",
+"half": 4.005,
+"skin": 0.0055558,
+"hydrogen": 6.9362,
+"level": 22.394
+},
+"6": {
+"kind": "round",
+"half": 2.215,
+"skin": 6.3979,
+"hydrogen": 40.959,
+"level": 194.6
+},
+"7": {
+"kind": "elliptical",
+"half": 2.207,
+"skin": 2.8464,
+"hydrogen": 15.355,
+"level": 75.408
+},
+"8": {
+"kind": "bipolar",
+"half": 5.503,
+"skin": 0.39913,
+"hydrogen": 27.642,
+"level": 42.603
+},
+"9": {
+"kind": "bipolar",
+"half": 5.751,
+"skin": 0.0080016,
+"hydrogen": 15.039,
+"level": 23.34
+},
+"10": {
+"kind": "bipolar",
+"half": 6.628,
+"skin": 0.002907,
+"hydrogen": 3.6969,
+"level": 4.5843
+},
+"11": {
+"kind": "bipolar",
+"half": 7.453,
+"skin": 0.13594,
+"hydrogen": 14.691,
+"level": 14.455
+},
+"12": {
+"kind": "round",
+"half": 2.338,
+"skin": 0.42017,
+"hydrogen": 2.8338,
+"level": 18.923
+},
+"13": {
+"kind": "elliptical",
+"half": 2.789,
+"skin": 3.8772,
+"hydrogen": 32.806,
+"level": 116.58
+},
+"14": {
+"kind": "bipolar",
+"half": 3.415,
+"skin": 0.095663,
+"hydrogen": 13.431,
+"level": 68.405
+},
+"15": {
+"kind": "elliptical",
+"half": 2.47,
+"skin": 1.3514,
+"hydrogen": 9.8099,
+"level": 35.831
+},
+"16": {
+"kind": "bipolar",
+"half": 3.583,
+"skin": 0.15487,
+"hydrogen": 28.185,
+"level": 123.52
+},
+"17": {
+"kind": "bipolar",
+"half": 4.188,
+"skin": 0.18884,
+"hydrogen": 5.9664,
+"level": 17.031
+},
+"18": {
+"kind": "bipolar",
+"half": 10.568,
+"skin": 0.04969,
+"hydrogen": 20.499,
+"level": 10.126
+},
+"19": {
+"kind": "multipolar",
+"half": 3.383,
+"skin": 1.649,
+"hydrogen": 27.685,
+"level": 103.02
+},
+"20": {
+"kind": "elliptical",
+"half": 1.95,
+"skin": 1.2509,
+"hydrogen": 5.4834,
+"level": 31.065
+},
+"21": {
+"kind": "bipolar",
+"half": 5.834,
+"skin": 0.34424,
+"hydrogen": 16.384,
+"level": 23.281
+},
+"22": {
+"kind": "multipolar",
+"half": 2.432,
+"skin": 1.6077,
+"hydrogen": 14.602,
+"level": 102.73
+},
+"23": {
+"kind": "multipolar",
+"half": 7.216,
+"skin": 0.034489,
+"hydrogen": 61.909,
+"level": 47.946
+},
+"24": {
+"kind": "elliptical",
+"half": 1.886,
+"skin": 2.1185,
+"hydrogen": 10.024,
+"level": 78.945
+},
+"35": {
+"kind": "bipolar",
+"half": 6.503,
+"skin": 0.072403,
+"hydrogen": 6.9794,
+"level": 7.7993
+},
+"56": {
+"kind": "bipolar",
+"half": 4.552,
+"skin": 0.30669,
+"hydrogen": 8.5949,
+"level": 14.711
+},
+"70": {
+"kind": "bipolar",
+"half": 2.231,
+"skin": 1.3357,
+"hydrogen": 9.4629,
+"level": 48.696
+},
+"94": {
+"kind": "bipolar",
+"half": 5.629,
+"skin": 0.12978,
+"hydrogen": 6.9575,
+"level": 11.188
+}
+}

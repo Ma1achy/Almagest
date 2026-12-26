@@ -1,7 +1,7 @@
 // Real-GPU parity for the GAMER dust field: gamer_noise relies on
 // u32 wrap-around, which the WGSL interpreter in the unit suite cannot run.
 // Evaluates every band's gamer_sum and dust_field on the GPU at random points and
-// footprints and compares with the CPU twin (physics/dust/gamer.ts).
+// footprints and compares with the CPU twin (makers/galaxy/physics/dust/gamer.ts).
 //
 // The two finest bands cannot agree closely: the origin is the galaxy's centre here, so positions are in 32 bits,
 // and one f32 step at 9 kpc is about .06 of a period of the finest octave. So each
@@ -12,13 +12,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { defaultDustFieldParams, dustFieldUniform } from '../src/photometric/physics/dust/field';
-import { dustAnchor } from '../src/photometric/physics/dust/anchor';
-import { GAMER_DEFAULTS, LUT_N, LUT_NA, gamerPhi, gamerSum } from '../src/photometric/physics/dust/gamer';
+import { defaultDustFieldParams, dustFieldUniform } from '../src/makers/galaxy/physics/dust/field';
+import { dustAnchor } from '../src/makers/galaxy/physics/dust/anchor';
+import { GAMER_DEFAULTS, LUT_N, LUT_NA, gamerPhi, gamerSum } from '../src/makers/galaxy/physics/dust/gamer';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const FIELD = fs.readFileSync(path.resolve(here, '../src/shaders/photometric/dust-field.wgsl'), 'utf8');
-const LUT = fs.readFileSync(path.resolve(here, '../src/photometric/physics/data/gamer-lut.r16f'));
+const FIELD = fs.readFileSync(path.resolve(here, '../src/engine/volume/shaders/dust-field.wgsl'), 'utf8');
+const LUT = fs.readFileSync(path.resolve(here, '../src/makers/galaxy/physics/data/gamer-lut.r16f'));
 
 const HOST = `
 @group(0) @binding(0) var<uniform> u_dust_field: DustFieldParams;

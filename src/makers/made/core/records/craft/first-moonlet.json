@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "id": "first-moonlet",
+ "base": "eighty-four kilos round the world: four stages beside one",
+ "step": 2,
+ "people": "harbour-city-now",
+ "seed": 21,
+ "kind": "rocket",
+ "when": 1957,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "kero",
+   "kero"
+  ],
+  "side": 4,
+  "core": 0.22,
+  "unit": 900000.0,
+  "fins": 0
+ },
+ "need": {
+  "load": 1300
+ },
+ "place": {},
+ "look": {
+  "tank": "grey",
+  "skirt": "ribg",
+  "nose": "steel"
+ },
+ "state": {}
+}

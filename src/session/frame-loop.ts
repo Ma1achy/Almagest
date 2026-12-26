@@ -1,5 +1,5 @@
 import type { RendererSession } from './renderer-session';
-import { RETRY_MS } from '../photometric/gpu/faults';
+import { RETRY_MS } from '../engine/gpu/faults';
 
 export { missingLight } from './missing-light';
 
@@ -33,6 +33,7 @@ export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement
       scale = devicePixelRatio;
       session.markDirty();
     }
+    const due = session.wantsFrame(now);
     try {
       draw(now);
     } catch (error) {
@@ -40,7 +41,7 @@ export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement
     }
     // Nothing to draw and nobody touches anything: look again only now and then. Whatever changes the scene wakes the loop (onWake).
     const at = performance.now();
-    if (session.wantsFrame(now) || session.timelinePlaying) awake = at;
+    if (due || session.wantsFrame(now) || session.timelinePlaying) awake = at;
     if (gpu.faults.stopped) nap = setTimeout(schedule, RETRY_MS);
     else if (at - awake < AWAKE_MS) schedule(); else nap = setTimeout(schedule, NAP_MS);
   };

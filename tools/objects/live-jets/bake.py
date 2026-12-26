@@ -1,4 +1,4 @@
-"""Solved flows -> one library piece for the engine's stored-flow primitive (src/photometric/volume/flow.ts).
+"""Solved flows -> one library piece for the engine's stored-flow primitive (src/engine/volume/flow.ts).
 
   python3 bake.py OUT.flow LOBE_A.npz LOBE_B.npz
 

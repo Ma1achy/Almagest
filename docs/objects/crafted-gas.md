@@ -1,14 +1,14 @@
 # Crafted gas in star-forming regions
 
-Most walls of an H II region come from the scene's own turbulent dust (`physics/nebular/front.ts`). About 60% of the
+Most walls of an H II region come from the scene's own turbulent dust (`makers/galaxy/physics/nebular/front.ts`). About 60% of the
 regions younger than 6 Myr also get a few hand-placed pieces. The natural front map is built first and is not changed.
 
 | Part | CPU | Shader |
 | --- | --- | --- |
-| Pieces: pillars, tall towers, hooks, arches, globules, tailed globules, lanes | `physics/nebular/crafted.ts` | `volume/crafted-gas.wgsl` |
-| Second pair of distances (shadow start and end) | `physics/nebular/crafted-front.ts` | `volume/crafted-build.wgsl` |
-| Teardrop discs, two-sided jets, wind bubbles | `physics/nebular/young.ts` | `volume/crafted-march.wgsl` |
-| Choice, packing, atlas block | `volume/crafted-gpu.ts` | rows at the end of `vt_tables` |
+| Pieces: pillars, tall towers, hooks, arches, globules, tailed globules, lanes | `makers/galaxy/physics/nebular/crafted.ts` | `kinds/nebula/shaders/crafted-gas.wgsl` |
+| Second pair of distances (shadow start and end) | `makers/galaxy/physics/nebular/crafted-front.ts` | `kinds/nebula/shaders/crafted-build.wgsl` |
+| Teardrop discs, two-sided jets, wind bubbles | `makers/galaxy/physics/nebular/young.ts` | `kinds/nebula/shaders/crafted-march.wgsl` |
+| Choice, packing, atlas block | `kinds/nebula/crafted-gpu.ts` | rows at the end of `vt_tables` |
 
 Hooks: `hii-march.wgsl` calls `crf_begin`, `crf_limit`, `crf_step`, `crf_bodies` and reads row 6 of a region;
 `hii-gpu.ts` runs the extra passes; `hii-build.wgsl` and `front.ts` are untouched.
@@ -48,7 +48,7 @@ shear, while the shader bends the field by the galaxy's own table (`dust_shear`)
 clusters the CPU read 0.1 to 26 times the mean gas (mostly above 2), and the drawn field mostly below 0.3. Young clusters are
 born in clumps that are not drawn, their fronts run out into thin gas, and little glows.
 
-`birth-shear.patch` (apply from the repository root) makes both use `physics/dust/scene-shear.ts`. It moves every young
+`birth-shear.patch` (apply from the repository root) makes both use `makers/galaxy/physics/dust/scene-shear.ts`. It moves every young
 cluster, so it is left for the owner to decide. With it a software-rendered frame of one region shows the bright walls the
 CPU picture has. Crafted pieces are placed by the drawn field either way. The CPU sheets use the default shear for both
 the births and the gas, so they show what the renderer would with the patch, not what it shows now.

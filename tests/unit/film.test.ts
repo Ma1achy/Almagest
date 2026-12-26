@@ -1,12 +1,12 @@
-import {layerFailure,reciprocityWarning,stockOptions, type FilmId} from '../../src/photometric/film/device';
-import {filmCamera} from '../../src/photometric/film/camera';
+import {layerFailure,reciprocityWarning,stockOptions, type FilmId} from '../../src/engine/film/device';
+import {filmCamera} from '../../src/engine/film/camera';
 import {cameraFocalPx, defaultCamera} from '../../src/core/camera';
 
 import {it, expect} from 'vitest';
 import documents from '../../data/devices/film.json';
-import {compileDevice, filmDevice, sample, effectiveSeconds, grainTable, layerBasis} from '../../src/photometric/film/device';
-import {filmParameters,grainKernel,transfer} from '../../src/photometric/film/parameters';
-import {compileBandLut} from '../../src/photometric/spectra';
+import {compileDevice, filmDevice, sample, effectiveSeconds, grainTable, layerBasis} from '../../src/engine/film/device';
+import {filmParameters,grainKernel,transfer} from '../../src/engine/film/parameters';
+import {compileBandLut} from '../../src/makers/galaxy/spectra';
 import {makeDefaultObs} from '../../src/session/defaults';
 
 it('requires a complete, ordered transmission or reflection chain', () => {

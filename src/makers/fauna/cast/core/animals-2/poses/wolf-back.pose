@@ -1,0 +1,16 @@
+# Looking back along the flank
+root -.01 .01 -.008 0 0 0
+lumbar* 0 5
+thorax* 0 6
+foot fore.l .05 0
+foot fore.r -.05 0
+foot hind.l -.05 0
+foot hind.r .08 0
+neck1 -4 20
+neck2 -4 22
+neck3 -4 22
+neck4 -2 20
+neck5 0 18
+neck6 0 14
+head 2 16
+ear 6 0 10

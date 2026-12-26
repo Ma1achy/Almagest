@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { briskHeat } from '../../../src/photometric/body/brisk';
-import { groundHeat } from '../../../src/photometric/body/land/heat';
-import { dayOf } from '../../../src/photometric/body/warm';
-import { bodyTraceCode } from '../../../src/photometric/body/pass';
-import { profile } from '../../../src/photometric/body/ring';
-import { MOST_EVER, outward, placed, systemFrame } from '../../../src/photometric/body/system';
-import { bodyFrame, lightAtPoint, type Bands } from '../../../src/photometric/body/frame';
-import { AU_M, systemFrames, twoSuns, type BodyScene } from '../../../src/photometric/body/scene';
+import { briskHeat } from '../../../src/engine/body/brisk';
+import { groundHeat } from '../../../src/kinds/planet/land/heat';
+import { dayOf } from '../../../src/engine/body/warm';
+import { bodyTraceCode } from '../../../src/engine/body/pass';
+import { ringsOf } from '../../../src/kinds/ring/record';
+import { MOST_EVER, outward, placed, systemFrame } from '../../../src/engine/body/system';
+import { bodyFrame, lightAtPoint, type Bands } from '../../../src/engine/body/frame';
+import { AU_M, systemFrames, twoSuns, type BodyScene } from '../../../src/engine/body/scene';
 import { convertVector } from '../../../src/core/frames';
 import { defaultCamera, type CameraState } from '../../../src/core/camera';
-import { flightFrames, sceneFrame } from '../../../src/photometric/scene/frames';
+import { flightFrames, sceneFrame } from '../../../src/universe/scene-frames';
 import { steps } from '../../../src/universe/clock';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { edited } from '../../../src/universe/systems/edit';
@@ -25,8 +25,8 @@ const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]
 
 describe('without rings or a system of its own', () => {
   it('the trace is word for word the files it was made of, with no binding for rings', () => {
-    const read = (f: string) => readFileSync(new URL(`../../../src/shaders/photometric/${f}`, import.meta.url), 'utf8'), code = bodyTraceCode();
-    expect(code).not.toMatch(/\brings?(_|\b)/i); expect(code).toContain(read('body/light.wgsl').trim().slice(0, 4000)); expect(twoSuns().spheres.some(s => s.ring || s.reflects || s.spin?.axes)).toBe(false); expect(twoSuns().calm).toBeUndefined();
+    const read = (f: string) => readFileSync(new URL(`../../../src/${f}`, import.meta.url), 'utf8'), code = bodyTraceCode();
+    expect(code).not.toMatch(/\brings?(_|\b)/i); expect(code).toContain(read('engine/body/shaders/light.wgsl').trim().slice(0, 4000)); expect(twoSuns().spheres.some(s => s.ring || s.reflects || s.spin?.axes)).toBe(false); expect(twoSuns().calm).toBeUndefined();
   });
 });
 describe('a system in the picture', () => {
@@ -71,7 +71,7 @@ describe('the quick heat of far bodies', () => {
 });
 describe('rings', () => {
   it('lie between their edges, with gaps, by their seed alone', () => {
-    const r = { inner: 7e7, outer: 1.4e8, depth: 1, ice: .9, seed: 9 }, p = profile(r), d = [...p].filter((_, i) => i % 4 === 0), mean = d.reduce((a, b) => a + b, 0) / d.length;
-    expect(profile(r)).toEqual(p); expect(d[0]).toBeLessThan(.02); expect(d.at(-1)).toBeLessThan(.02); expect(mean).toBeGreaterThan(.4); expect(mean).toBeLessThan(2.5); expect(Math.min(...d.slice(150, 950))).toBeLessThan(.1); expect(p.every(Number.isFinite)).toBe(true);
+    const r = { inner: 7e7, outer: 1.4e8, depth: 1, ice: .9, seed: 9 }, p = ringsOf(r, 6e7).sheets[0]!, d = [...p.tau], mean = d.reduce((a, b) => a + b, 0) / d.length;
+    expect(ringsOf(r, 6e7).sheets[0]).toEqual(p); expect(d[0]).toBeLessThan(.02); expect(d.at(-1)).toBeLessThan(.02); expect(mean).toBeGreaterThan(.4); expect(mean).toBeLessThan(2.5); expect(Math.min(...d.slice(1200, 7600))).toBeLessThan(.1); expect([...d, ...p.w].every(Number.isFinite)).toBe(true);
   });
 });

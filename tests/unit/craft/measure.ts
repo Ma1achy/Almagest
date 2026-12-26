@@ -1,7 +1,7 @@
 /** Measures of made craft, for their tests. */
 import { expect } from 'vitest';
 import type { AnyKind, Item, Made } from '../../../src/engine/kind';
-import type { Piece } from '../../../src/craft/pieces';
+import type { Piece } from '../../../src/makers/craft/pieces';
 
 /** Area of one stuff in a mesh, m2. */
 export function area(made: Made, k: number): number {

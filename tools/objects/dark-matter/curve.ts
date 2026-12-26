@@ -1,9 +1,9 @@
 // Milky Way rotation curve with the old and the corrected halo, against published measurements.
 // npx vite-node tools/objects/dark-matter/curve.ts > curve.svg
-import { GalaxyPotential } from '../../../src/photometric/physics/potential';
-import { galaxyInput } from '../../../src/photometric/physics/galaxy-model';
-import { G } from '../../../src/photometric/physics/units';
-import { findScenario } from '../../../src/photometric/presets';
+import { GalaxyPotential } from '../../../src/makers/galaxy/physics/potential';
+import { galaxyInput } from '../../../src/makers/galaxy/physics/galaxy-model';
+import { G } from '../../../src/core/dynamics-units';
+import { findScenario } from '../../../src/makers/galaxy/presets';
 
 const params = findScenario('milky_way').params;
 const old = new GalaxyPotential(galaxyInput(params, true));

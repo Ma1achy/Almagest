@@ -1,6 +1,6 @@
 import { onSite, type KindScene } from '../../engine/scene';
 import type { Quat } from '../../engine/kind';
-import type { Piece } from '../../craft/pieces';
+import type { Piece } from '../../makers/craft/pieces';
 import type { Ship } from './work';
 import { marsSpin, shipItem, shipOf } from './index';
 

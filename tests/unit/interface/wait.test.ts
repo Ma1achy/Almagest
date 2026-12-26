@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Files, type Listed } from '../../../src/app/files';
-import type { Progress } from '../../../src/progress';
+import type { Progress } from '../../../src/app/progress';
 import { Wait } from '../../../src/ui/wait';
 import { rig } from './rig';
 
@@ -63,8 +63,8 @@ describe('the first screen', () => {
     m.hear({ step: 'load', done: 1, of: 2 });
     for (const key of ['Enter', 'KeyM', 'KeyC', 'Slash', 'KeyH', 'Space']) hold(key); m.pick([300, 300]); m.wake(); m.turn('camera'); expect(m.awake || !!m.page || engine.mapped || m.hidden).toBe(false);
     expect(draw().zones).toEqual([]); expect(engine.session.camera).toEqual(eye);
-    // Everything drawn stands in the middle.
-    const lit = [...dots.data].flatMap((c, i) => c ? [[i % dots.w, Math.floor(i / dots.w)]] : []); expect(lit.length).toBeGreaterThan(50);
+    // Everything drawn stands in the middle; the dark edge about it, seen through, does not count.
+    const lit = [...dots.data].flatMap((c, i) => c >>> 24 > 127 ? [[i % dots.w, Math.floor(i / dots.w)]] : []); expect(lit.length).toBeGreaterThan(50);
     for (const [x, y] of lit) { expect(Math.abs(x! - dots.w / 2)).toBeLessThan(50); expect(Math.abs(y! - dots.h / 2)).toBeLessThan(30); }
     m.stands(); pass(3000); expect(m.opening).toBe('shut'); m.reveal(); m.reveal(); expect(m.opening).toBe('fading'); pass(500); expect(m.opening).toBe('fading'); pass(401);
     expect(m.opening).toBeNull(); expect(softly).toEqual([true, false]); m.wake(); expect(m.awake).toBe(true);

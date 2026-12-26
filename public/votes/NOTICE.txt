@@ -1,0 +1,5 @@
+gz2.bin: classifications of 239,695 galaxies by the volunteers of Galaxy Zoo 2 (galaxyzoo.org).
+Willett et al. 2013, MNRAS 435, 2835; Hart et al. 2016, MNRAS 461, 3663. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Positions, colours and sizes: SDSS DR7. https://www.sdss.org/collaboration/citing-sdss/
+Changed: each vote fraction is held in one byte and the catalogue is packed column by column (gzip).
+The galaxies drawn from it are made by Almagest from the votes. They are not photographs of these galaxies.

@@ -1,0 +1,66 @@
+//! The large shapes of a grown world and what lies below them: crust history (plates.rs) and the height it leaves (Struct::base), without the finer rounds of wear.
+//! Maps are given at the nodes of a cube whose faces are cut evenly in the plane of the face, edges included, as kinds/planet/living/globe.ts holds its own.
+use crate::{globe::*, grid::*, m::*, plates::*, record::*, solve::DIR};
+
+/// Numbers for each node. Times in Myr, speeds in km/Myr (mm a year).
+pub const NODE: usize = 13;
+/// Numbers for each plate: the axis it turns about times the angle, rad/Myr (3); its middle (3); share of the round; share of it that is continent.
+pub const PLATE: usize = 8;
+/// Numbers for each volcano: place (3), age, km3 of melt, kind (0 hot spot, 1 over a sinking plate or in a rift, 2 patera, 3 broad rise), foot radius and height, m.
+pub const VENT: usize = 8;
+pub const PARTING: f32 = 1.0; pub const MEETING: f32 = 2.0; pub const SLIDING: f32 = 3.0;
+
+pub struct Below { pub nodes: Vec<f32>, pub plates: Vec<f32>, pub vents: Vec<f32>, /** lines between plates: from (3), to (3), kind, speed in km/Myr */ pub edges: Vec<f32>, /** for each earlier time: Myr ago, then for each node of a cube of the coarse grid's cells: plate, height without the sea's level, m */ pub ages: Vec<f32> }
+
+fn node(n: usize, i: usize) -> V { let w = n + 1; let (f, r) = (i / (w * w), i % (w * w)); let (u, v) = (2.0 * (r % w) as f32 / n as f32 - 1.0, 2.0 * (r / w) as f32 / n as f32 - 1.0); let s = if f & 1 == 1 { -1.0 } else { 1.0 }; let mut d = [0.0; 3]; let a = f / 2; d[a] = s; d[(a + 1) % 3] = u; d[(a + 2) % 3] = v; unit(d) }
+fn bell(x: f32) -> f32 { exp(-x * x) }
+/// Height of crust at rest, m: the laws of Struct::of, for one cell.
+fn floats(t: f32, age: f32) -> f32 { let a = age.max(0.0); let dp = if a < 20.0 { 2600.0 + 365.0 * a.sqrt() } else { 5651.0 - 2473.0 * exp(-0.0278 * a) }; mix(-dp + t * 168.0 * smooth(0.0, 4.0, t), (t - 36.0) * 152.0 + 380.0, smooth(7.0, 17.0, t)) }
+/// Shocks of magnitude 5 and more a year for each km of an edge that moves at v mm a year. Moment laid down: stiffness x depth that locks x slip, drawn out by the fault's
+/// dip; shared over sizes by the tapered law with b = 1 up to a corner size (Bird and Kagan 2004; depths and corners PRIOR, from memory of their table 5).
+fn shocks(kind: f32, land: bool, v: f32) -> f32 {
+    let (lock, corner, dip) = match (kind as u32, land) { (1, false) => (0.13, 5.86, 2.1), (1, true) => (6.8, 7.64, 2.1), (2, false) => (18.0, 9.58, 4.2), (2, true) => (18.0, 8.46, 3.1), (_, false) => (1.9, 6.55, 1.0), _ => (8.6, 8.01, 1.05) };
+    let stiff = if kind == MEETING && !land { 4.9e10f64 } else { 2.8e10 }; let moment = stiff * lock * 1e3 * dip * v as f64 * 1e-3 * 1e3; let size = |m: f64| (1.5 * m + 9.05) * std::f64::consts::LN_10;
+    exp((moment.max(1.0).ln() + 0.35f64.ln() - 0.65 * size(5.0) - 0.35 * size(corner) - 0.891f64.ln()) as f32)
+}
+
+/// `coarse`: cells a sector the plates move on; `fine`: cells a sector their edges are read on, and across a face of the map; `every`: steps of 4 Myr between the earlier times kept, 0 none.
+pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
+    let mut ages = vec![]; let w = coarse + 1; let at: Vec<usize> = if every > 0 { let g = Grid::new(coarse); (0..6 * w * w).map(|i| g.cell(node(coarse, i))).collect() } else { vec![] };
+    let cr = run_seen(rc, coarse, every, &mut |ago, _, own, c| { let now = c.iter().map(|z| z.born).fold(0.0, f32::max); ages.push(ago); for &i in &at { ages.push(own[i] as f32); ages.push(floats(c[i].thick, now - c[i].born)) } });
+    let (mut s, cr, own) = Struct::of(rc, cr, fine); let (n, c) = (fine, 6 * fine * fine); let km = rc.radius * 1e-3; let nt = net(n, rc.radius, &s.dir); let dx = (rc.radius * 1.5708 / n as f64) as f32;
+    if rc.sea > 0.0 { let mut v: Vec<(f32, f32)> = (0..c).map(|i| (s.base(s.dir[i], dx), nt.area[i])).collect(); v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap()); let all: f64 = v.iter().map(|x| x.1 as f64).sum(); let mut run = 0f64; for x in &v { run += x.1 as f64; if run >= all * rc.sea as f64 { s.sea = -x.0; break } } }
+    // edges: what the two plates do to each other there
+    let mut edge = vec![[0f32; 3]; c]; let mut src = vec![];
+    if s.lid.plates > 1 {
+        // the way across, from the lower plate's number to the higher: the slope of the share of cells that are the other's, evened out along the line over some 300 km. One link alone knows only the grid's own ways
+        let mut pair = vec![[0u16; 2]; c]; let mut over = vec![[0f32; 3]; c];
+        for i in 0..c { for q in 0..4 { let j = nt.nb[i][q]; if j == u32::MAX || own[j as usize] == own[i] { continue } let (a, b) = (own[i], own[j as usize]); let z = [a.min(b) + 1, a.max(b) + 1]; if pair[i][0] == 0 { pair[i] = z; src.push(i as u32) } if pair[i] == z { let e = unit(sub(s.dir[j as usize], s.dir[i])); over[i] = mad(over[i], e, if a < b { 1.0 } else { -1.0 }) } } }
+        for _ in 0..(3e5 / dx).powi(2) as usize { let was = over.clone(); for &i in &src { let i = i as usize; let mut o = was[i]; for q in 0..8 { let j = nt.nb[i][q]; if j != u32::MAX && pair[j as usize] == pair[i] { o = mad(o, was[j as usize], 1.0) } } over[i] = scale(o, 0.2) } }
+        for &i in &src { let i = i as usize; let o = mad(over[i], s.dir[i], -dot(over[i], s.dir[i])); if len(o) < 1e-9 { continue }
+            let v = rel(&cr.plates[pair[i][0] as usize - 1], &cr.plates[pair[i][1] as usize - 1], d3(s.dir[i]), km); let near = ddot(v, d3(unit(o))) as f32; let all = ddot(v, v).sqrt() as f32; let land = s.thick[i] > 14.0 && nt.nb[i].iter().all(|&k| k == u32::MAX || s.thick[k as usize] > 14.0);
+            edge[i] = [if near.abs() < 0.5 * all { SLIDING } else if near > 0.0 { MEETING } else { PARTING }, all, land as i32 as f32] }
+    }
+    let mut edges = vec![]; if s.lid.plates > 1 { for i in 0..c { let (f, y, x) = (i / (n * n), i / n % n, i % n); for q in 0..4 { let j = nt.nb[i][q]; if j == u32::MAX || (j as usize) < i || own[j as usize] == own[i] { continue }
+        let (dx, dy) = DIR[q]; let e = if edge[i][1] >= edge[j as usize][1] { edge[i] } else { edge[j as usize] }; if e[0] == 0.0 { continue } let (mx, my) = (x as f64 + 0.5 + 0.5 * dx as f64, y as f64 + 0.5 + 0.5 * dy as f64); let (tx, ty) = (0.5 * dy as f64, 0.5 * dx as f64);
+        edges.extend(chart(f, mx - tx, my - ty, n)); edges.extend(chart(f, mx + tx, my + ty, n)); edges.extend([e[0], e[1]]) } } }
+    let far = 1.5e6; let (gap, by) = nearest(&nt, &s.dir, rc.radius, &src, far);
+    // volcanoes warm the ground about them; the floor cools as it ages (Stein and Stein 1992), old land gives less than young (PRIOR); all by the world's own heat
+    let hot = rc.heat / 0.09; let w = n + 1; let cells = 6 * w * w; let mut nodes = vec![0f32; cells * NODE]; let out = P(nodes.as_mut_ptr());
+    let look = Grid { n, c, dir: vec![], area: vec![], nb: vec![], el: vec![], geo: vec![], nrm: vec![], lat: vec![] };
+    par(6 * w, |r| for i in r * w..(r + 1) * w {
+        let d = node(n, i); let k = look.cell(d); let o = out.slice(i * NODE, NODE); let e = if by[k] == u32::MAX { [0.0; 3] } else { edge[by[k] as usize] }; let x = s.rd(&gap, d).max(0.0) * 1e-3; let (floor, built) = (s.rd(&s.floor, d), s.rd(&s.built, d));
+        o[0] = s.base(d, dx); o[1] = s.rd(&s.thick, d).max(0.0); o[2] = if s.floor[k] < 0.0 { -1.0 } else { floor.max(0.0) }; o[3] = s.rd(&s.strain, d).max(0.0); o[4] = built.max(0.0); o[5] = own[k] as f32; o[6] = e[0]; o[7] = e[1]; o[8] = x;
+        // W/m2
+        o[9] = if s.lid.plates > 1 { hot * if s.floor[k] >= 0.0 { let a = floor.max(0.5); if a < 55.0 { 0.51 / a.sqrt() } else { 0.048 + 0.096 * exp(-0.0278 * a) } } else { 0.05 + 0.03 * exp(-built.max(0.0) / 250.0) + 0.05 * bell(s.rd(&s.rift, d) / 6e4) * smooth(0.2, 3.0, s.rd(&s.open, d)) } } else { rc.heat };
+        // shocks of 5 and more a year on 10,000 km2: spread to both sides, wide over a plate that sinks
+        let wide = if e[0] == MEETING { 130.0 } else { 45.0 }; o[10] = if e[0] > 0.0 { shocks(e[0], e[2] > 0.5, e[1]) * bell(x / wide) / (1.772 * wide) * 1e4 } else { 0.0 };
+        o[11] = if s.lid.plates > 1 { uplift(&s, d) } else { 0.0 }; o[12] = s.rd(&s.fold, d);
+    });
+    for v in &s.vents { let (r, _) = s.vent_size(v); let reach = (r * 1e-3).max(30.0); let l = cos(((reach * 3.0) as f64 / km).min(3.1)) as f32; let f = f3(v.d); if v.kind == 3 { continue } let live = exp(-v.age / 2.0); if live < 0.01 { continue } for i in 0..cells { let d = node(n, i); if dot(d, f) > l { nodes[i * NODE + 9] += 0.25 * hot.max(0.2) * live * bell(len(sub(d, f)) * km as f32 / reach) } } }
+    let np = cr.plates.len(); let mut plates = vec![0f32; np * PLATE]; let all: f32 = nt.area.iter().sum();
+    for i in 0..c { let p = &mut plates[own[i] as usize * PLATE..][..PLATE]; let a = nt.area[i] / all; for k in 0..3 { p[3 + k] += a * s.dir[i][k] } p[6] += a; if s.floor[i] < 0.0 { p[7] += a } }
+    for (k, z) in cr.plates.iter().enumerate() { let p = &mut plates[k * PLATE..][..PLATE]; let m = unit([p[3], p[4], p[5]]); for q in 0..3 { p[q] = z.w[q] as f32; p[3 + q] = m[q] } p[7] /= p[6].max(1e-9) }
+    let vents = s.vents.iter().flat_map(|v| { let (r, h) = s.vent_size(v); [v.d[0] as f32, v.d[1] as f32, v.d[2] as f32, v.age, v.vol, v.kind as f32, r, h] }).collect();
+    Below { nodes, plates, vents, edges, ages }
+}

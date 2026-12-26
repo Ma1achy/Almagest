@@ -1,15 +1,15 @@
-import { optics } from '../core/optical-zoom';
+import { optics } from '../engine/camera/optical-zoom';
 import { encodeReadback, type RendererSession, type EncodedReadback, type LinearReadbackOptions } from '../session/renderer-session';
 import { startGoToPoint3D, stepFlyCamera, type CameraControlMode, type CameraState, type FlyInputState } from '../core/camera';
-import type { DebugOverlayConfig, ObsState, ProceduralGalaxyParams, SurveyPresetId } from '../photometric/types';
-import { type PerfMonitorSnapshot } from '../photometric/perf-monitor';
-import { type CorePresetId } from '../photometric/procedural';
+import type { DebugOverlayConfig, ObsState, ProceduralGalaxyParams, SurveyPresetId } from '../makers/galaxy/types';
+import { type PerfMonitorSnapshot } from '../engine/perf-monitor';
+import { type CorePresetId } from '../makers/galaxy/procedural';
 import {
   PhotometricGalaxyRenderer,
   type BenchmarkSequenceResult,
   type CpuStageTimingsMs,
   type GpuPassTimingsMs,
-} from '../photometric/renderer';
+} from '../engine/renderer';
 
 type LinearSceneReadbackOptions = LinearReadbackOptions;
 

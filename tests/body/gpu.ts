@@ -1,35 +1,35 @@
 /** The shader's own light_at and trace on a device, against the CPU's. Imported by a page served by vite (tools/body/check.mjs). */
-import { meterSubject } from '../../src/photometric/meter-subject';
-import { bodyFrame, lightAtPoint } from '../../src/photometric/body/frame';
-import { bodyTraceCode } from '../../src/photometric/body/pass';
-import { systemFrames, twoSuns, type BodyScene } from '../../src/photometric/body/scene';
-import type { V3 } from '../../src/photometric/body/light';
+import { meterSubject } from '../../src/engine/camera/meter-subject';
+import { bodyFrame, lightAtPoint } from '../../src/engine/body/frame';
+import { bodyTraceCode } from '../../src/engine/body/pass';
+import { systemFrames, twoSuns, type BodyScene } from '../../src/engine/body/scene';
+import type { V3 } from '../../src/core/sunlight';
 import { defaultCamera } from '../../src/core/camera';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
-import { unpackLight } from '../../src/photometric/gpu/packed-light';
-import { BodyPass } from '../../src/photometric/body/pass';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
+import { unpackLight } from '../../src/engine/gpu/packed-light';
+import { BodyPass } from '../../src/engine/body/pass';
 import { cameraFocalPx, cameraPlace, type CameraState } from '../../src/core/camera';
 import { convert } from '../../src/core/frames';
-import { groundView } from '../../src/photometric/body/ground';
-import { viewAxes } from '../../src/photometric/body/frame';
-import { resolveWgslModule } from '../../src/photometric/gpu/wgsl-modules';
-import groundWgsl from '../../src/shaders/photometric/body/ground.wgsl?raw';
-import { flightFrames } from '../../src/photometric/scene/frames';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
-import lightReading from '../../src/shaders/photometric/light-reading.wgsl?raw';
-import autoExposure from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
-import meterBins from '../../src/shaders/photometric/meter-bins.wgsl?raw';
-import packedLight from '../../src/shaders/photometric/packed-light.wgsl?raw';
-import splatTypes from '../../src/shaders/photometric/splat-types.wgsl?raw';
-import abi from '../../src/shaders/photometric/generated/abi.wgsl?raw';
-import constants from '../../src/shaders/photometric/generated/constants.wgsl?raw';
-import { TelescopeWings } from '../../src/photometric/gpu/telescope-wings';
-import { wingAt } from '../../src/photometric/observe/wings';
-import { KM_PER_AU, lightAt } from '../../src/photometric/body/light';
-import { CELLS, STORE, nodeAt } from '../../src/photometric/body/land/cube';
-import { bounds, type Page } from '../../src/photometric/body/land/page';
-import { reflectance } from '../../src/photometric/body/land/spectra';
-import type { PageJob } from '../../src/photometric/body/land/worker';
+import { groundView } from '../../src/engine/body/ground';
+import { viewAxes } from '../../src/engine/body/frame';
+import { resolveWgslModule } from '../../src/engine/gpu/wgsl-modules';
+import groundWgsl from '../../src/kinds/planet/land/shaders/ground.wgsl?raw';
+import { flightFrames } from '../../src/universe/scene-frames';
+import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/camera/camera-optics';
+import lightReading from '../../src/engine/camera/shaders/light-reading.wgsl?raw';
+import autoExposure from '../../src/engine/camera/shaders/auto-exposure-hist.wgsl?raw';
+import meterBins from '../../src/engine/camera/shaders/meter-bins.wgsl?raw';
+import packedLight from '../../src/engine/volume/shaders/packed-light.wgsl?raw';
+import splatTypes from '../../src/engine/points/shaders/splat-types.wgsl?raw';
+import abi from '../../src/generated/shaders/abi.wgsl?raw';
+import constants from '../../src/generated/shaders/constants.wgsl?raw';
+import { TelescopeWings } from '../../src/engine/gpu/telescope-wings';
+import { wingAt } from '../../src/engine/camera/observe/wings';
+import { KM_PER_AU, lightAt } from '../../src/core/sunlight';
+import { CELLS, STORE, nodeAt } from '../../src/core/cube';
+import { bounds, type Page } from '../../src/kinds/planet/land/page';
+import { reflectance } from '../../src/kinds/planet/land/spectra';
+import type { PageJob } from '../../src/kinds/planet/land/worker';
 import { cross, flight, place, poses, sphere, turn, unit } from './poses';
 
 /** The built-in system with plain spheres, no ground. */
@@ -314,7 +314,7 @@ export async function compareFlight(legs = 900, periodS = 3600, fps = 60) {
   const pass = new BodyPass(device);
   pass.scene = scene;
   pass.size(N, N);
-  const probe = device.createShaderModule({ code: `${resolveWgslModule('body/ground.wgsl', { 'body/ground.wgsl': groundWgsl })}
+  const probe = device.createShaderModule({ code: `${resolveWgslModule('kinds/planet/land/shaders/ground.wgsl', { 'kinds/planet/land/shaders/ground.wgsl': groundWgsl })}
 struct Ask { ground: Ground, mark: vec3f, focal: f32 }
 @group(0) @binding(0) var<uniform> ask: Ask;
 @group(0) @binding(1) var dist: texture_2d<f32>;
@@ -436,7 +436,7 @@ export async function compareWings(instruments = ['human_eye', 'amateur_cmos', '
 export async function compareMeter() {
   const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
   device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
-  const code = resolveWgslModule('main', { main: autoExposure, 'light-reading.wgsl': lightReading, 'meter-bins.wgsl': meterBins, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes, 'generated/abi.wgsl': abi, 'generated/constants.wgsl': constants });
+  const code = resolveWgslModule('main', { main: autoExposure, 'engine/camera/shaders/light-reading.wgsl': lightReading, 'engine/camera/shaders/meter-bins.wgsl': meterBins, 'engine/volume/shaders/packed-light.wgsl': packedLight, 'engine/points/shaders/splat-types.wgsl': splatTypes, 'generated/shaders/abi.wgsl': abi, 'generated/shaders/constants.wgsl': constants });
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'adapt_auto_exposure' } });
   const uniform = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), bins = device.createBuffer({ size: 768, usage: S }), state = device.createBuffer({ size: 576, usage: S });
   const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: ([[1, uniform], [3, bins], [4, state]] as const).map(([binding, buffer]) => ({ binding, resource: { buffer } })) });
@@ -493,7 +493,7 @@ export async function compareMeter() {
 export async function compareFollow() {
   const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
   device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
-  const code = resolveWgslModule('main', { main: autoExposure, 'light-reading.wgsl': lightReading, 'meter-bins.wgsl': meterBins, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes, 'generated/abi.wgsl': abi, 'generated/constants.wgsl': constants });
+  const code = resolveWgslModule('main', { main: autoExposure, 'engine/camera/shaders/light-reading.wgsl': lightReading, 'engine/camera/shaders/meter-bins.wgsl': meterBins, 'engine/volume/shaders/packed-light.wgsl': packedLight, 'engine/points/shaders/splat-types.wgsl': splatTypes, 'generated/shaders/abi.wgsl': abi, 'generated/shaders/constants.wgsl': constants });
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'adapt_auto_exposure' } });
   const uniform = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), bins = device.createBuffer({ size: 768, usage: S }), state = device.createBuffer({ size: 576, usage: S });
   const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: ([[1, uniform], [3, bins], [4, state]] as const).map(([binding, buffer]) => ({ binding, resource: { buffer } })) });

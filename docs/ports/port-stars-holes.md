@@ -6,7 +6,7 @@ Stars with a surface, black holes with their discs, bent light, jets of young st
 
 ## Fixed places in the body trace
 
-`src/photometric/body/parts.ts`. A line `// #place NAME` in `body/trace.wgsl`, `light.wgsl` or `land.wgsl` is a place where an optional part may put lines. Without parts these lines are taken out and the text is, byte for byte, that of before (a test holds its hash). A part gives its id, its functions and bindings, and a few lines for some places. No part may replace any other text.
+`src/engine/body/parts.ts`. A line `// #place NAME` in `engine/body/shaders/trace.wgsl`, `light.wgsl` or `land.wgsl` is a place where an optional part may put lines. Without parts these lines are taken out and the text is, byte for byte, that of before (a test holds its hash). A part gives its id, its functions and bindings, and a few lines for some places. No part may replace any other text.
 
 Order along a ray, for each ball from the nearest on:
 
@@ -29,7 +29,7 @@ While a larger set of parts is being made, the largest ready set that holds noth
 
 ## Star surfaces
 
-`src/photometric/body/star.ts` and `star.wgsl`, in places `leaving` and `over`. A star of a system from a seed gets a `star` look: seed, pull, turning. A sphere without it is an even disc as before (`twoSuns`).
+`src/kinds/star/star.ts` and `star.wgsl`, in places `leaving` and `over`. A star of a system from a seed gets a `star` look: seed, pull, turning. A sphere without it is an even disc as before (`twoSuns`).
 
 Taken over rule by rule from `cloud/stars-look-3` (`base.h`, `more.h`, `others.h`, `spots.h`, `spots.py`):
 
@@ -55,7 +55,7 @@ Missing or wrong:
 
 ## Black hole with its disc
 
-`src/photometric/body/hole/` and `src/shaders/photometric/body/hole/`, from `exp/hole-disc` (its tables and Rust core), with the gas of `cloud/disc-volume-4`: 18 long threads wound tight, not the 10 broad ones of the later study. A sphere with `hole { disc, axes }` is a hole; `fedHole()` in `scene.ts` is one alone. Without one nothing is made: no buffer, texture or shader (a test counts them).
+`src/photometric/body/hole/` and `src/kinds/black-hole/shaders/`, from `exp/hole-disc` (its tables and Rust core), with the gas of `cloud/disc-volume-4`: 18 long threads wound tight, not the 10 broad ones of the later study. A sphere with `hole { disc, axes }` is a hole; `fedHole()` in `scene.ts` is one alone. Without one nothing is made: no buffer, texture or shader (a test counts them).
 
 - **Numbers** come from the core (`core/`, `hole-disc.wasm`, 116 kB, read when the first hole comes): heat, density and height by radius, and the clocks, from mass, feeding rate, size and seed.
 - **Gas** is kept in a store of 512 x 1024 x 32 cells and one coarser level, 42 MB: threads lie .015 to .03 apart in ln r. One of its 32 slices is made anew in each picture; after a jump in time all are.
@@ -88,12 +88,12 @@ Heat rows and spots of stars are kept between pictures (`star.ts`): .17 to .04 m
 
 - **Jets of a young star** (`JETS` in `places.ts`): a spiral with 8 of the stored flows, seen from 1.6 pc beside the first. The switch is the slider "Jets of young stars": 0 is none, and nothing is loaded for it.
 
-Hooks: `record.ts` (`Make`, `Body.fed`, `Spec.fed`), `make.ts`, `edit.ts`, `body/system.ts`, `session/star-system.ts`, `ui/engine.ts`, one line in `ui/digicam.ts`.
+Hooks: `record.ts` (`Make`, `Body.fed`, `Spec.fed`), `make.ts`, `edit.ts`, `engine/body/system.ts`, `session/star-system.ts`, `ui/engine.ts`, one line in `ui/digicam.ts`.
 Missing: a hole has no worlds or stars round it, and the galaxy's own centre has none yet.
 
 ## Bent sky
 
-`lens/sky.wgsl` and `SkyReader` in `layer.ts`. Off: the march is word for word the one without it. Whoever keeps the galaxy by direction sets `BodyPass.sky`: the text of `far_light(d)`, its five bindings (group 0, 14 to 18), a stamp that changes with what is in it, and `ask` for directions wanted. The march with the sky is made in the background; the one without goes on until then.
+`engine/light/lens/shaders/sky.wgsl` and `SkyReader` in `layer.ts`. Off: the march is word for word the one without it. Whoever keeps the galaxy by direction sets `BodyPass.sky`: the text of `far_light(d)`, its five bindings (group 0, 14 to 18), a stamp that changes with what is in it, and `ask` for directions wanted. The march with the sky is made in the background; the one without goes on until then.
 
 - A ray that passes the hole reads the sky in the direction it comes from. The table holds the angle swept; read between its rows is the bend alone, so that a ray far from the hole is straight to a fraction of a pixel.
 - One rule for how far out: to the angle where the bend, 4 GM/c^2 over the distance passed at, is under a pixel. Near the hole that is the whole picture, far off a few pixels round it. There it takes the place of what is drawn straight.

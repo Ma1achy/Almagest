@@ -1,11 +1,11 @@
 /** Study scene G: a galaxy made by the engine's own record generator, seen by a simple camera. Fills the input contract of docs/drawn-modes.md. */
-import { defaultParams, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { barTipRadius, evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
-import { youngGroups } from '../../src/photometric/physics/young-stars';
-import { Word, metaArchetype, metaComponent } from '../../src/photometric/types';
-import { name, unit } from '../../src/photometric/drawn/chance';
-import { points, type Anchors, type Points } from '../../src/photometric/drawn/anchors';
-import { evenOrder, reachOf, wovenOrder } from '../../src/photometric/drawn/order';
+import { defaultParams, generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { barTipRadius, evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { youngGroups } from '../../src/makers/galaxy/physics/young-stars';
+import { Word, metaArchetype, metaComponent } from '../../src/makers/galaxy/types';
+import { name, unit } from '../../src/engine/drawn/chance';
+import { points, type Anchors, type Points } from '../../src/engine/drawn/anchors';
+import { evenOrder, reachOf, wovenOrder } from '../../src/engine/drawn/order';
 
 export interface Eye { incl: number; az: number; dist: number; focal: number; w: number; h: number; look?: [number, number, number]; roll?: number }
 export const project = (e: Eye, x: number, y: number, z: number): [number, number, number, number] => {

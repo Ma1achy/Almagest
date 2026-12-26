@@ -3,7 +3,7 @@
  * something, so it goes round until it stands. From spacecraft/src/ship.rs and size.rs on cloud/spacecraft b4b2229cd: the drive that heats hydrogen in a reactor. Their weights
  * are partly from papers and partly guesses that move with the year (photoreal/docs/objects/spacecraft.md there). SI units.
  */
-import { sentOut } from '../../craft/budget';
+import { sentOut } from '../../makers/craft/budget';
 
 export interface Ship {
   seed: number;

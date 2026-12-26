@@ -1,4 +1,4 @@
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');const {lineMix}=await import(P+'volume/hii-clusters') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');const {lineMix}=await import(P+'makers/galaxy/scene/hii-clusters') as any;
 const L=generateProceduralSplats({...findScenario('milky_way')!.params}).structureCtx.hii!.clusters;const t=L.find((c:any)=>c.id==='104.0.0');console.log('target',t.ageMyr,t.logZ,t.massMsun,lineMix(t));
 const v=L.map((c:any)=>({...lineMix(c),q:c.q})).sort((a:any,b:any)=>b.q-a.q);for(const x of v.slice(0,8))console.log(x.q.toExponential(1),x.log10U.toFixed(2),x.o3.toFixed(2),x.n2.toFixed(2),x.hot.toFixed(0));
 const q=(k:string)=>{const a=v.map((x:any)=>x[k]).sort((a:number,b:number)=>a-b);return [.05,.25,.5,.75,.95].map(f=>a[Math.floor(f*a.length)].toFixed(2)).join(' / ')};
