@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { SLOP_SAYS, slopAgainst, slopCounts, slopPlaces, repeatedPlaces } from '../../tools/slop.mjs';
+
+const rules = (text: string) => slopPlaces('src/engine/a.ts', text).map(p => p.rule);
+const block = Array.from({ length: 7 }, (_, i) => `  const partNumber${i} = measure(world, ${i});`).join('\n');
+
+describe('each planted fault is caught', () => {
+  it.each([
+    ['comment', '// The width of the thing\nconst width = 1;'],
+    ['comment', 'const width = 1; /* wide */'],
+    ['comment', '/** What it does. */\nexport function draw() {}'],
+    ['unsafe-type', 'const a = b as unknown as C;'],
+    ['unsafe-type', 'const a: any = b;'],
+    ['shared-variable', 'export let world = 1;'],
+  ])('%s: %s', (rule, text) => { expect(rules(text)).toEqual([rule]); });
+  it('the same lines twice', () => {
+    expect(repeatedPlaces(new Map([['src/a.ts', block], ['src/b.ts', block]])).map(p => p.rule)).toEqual(['repeated']);
+  });
+});
+
+describe('what is right passes', () => {
+  it.each([
+    '// source: Kleiber 1932, exponent 3/4\nconst exponent = 0.75;',
+    '// #import ./sky.wgsl\nconst sky = 1;',
+    "const address = 'https://example.org/a'; ",
+    'function draw({ shown, wide, high }: Shape, scene: Scene) {}',
+    'function f() {\n  if (!a) return;\n  for (const b of c) if (b) e();\n}',
+    'for (let i = 0, x = 1; i < 9; i++) x += i;',
+    'const kT = 1;',
+    'const isShown = (body: Body) => body.radius > 1;',
+  ])('%s', text => { expect(rules(text)).toEqual([]); });
+  it('different lines', () => { expect(repeatedPlaces(new Map([['src/a.ts', block], ['src/b.ts', block.replaceAll('world', 'star')]]))).toEqual([]); });
+});
+
+describe('the counts only fall', () => {
+  const { counts } = slopCounts(new Map([['src/engine/a.ts', 'export let world = 1;\nexport let star = 2;']]));
+  it('a new file starts from none', () => { expect(slopAgainst({}, counts).worse).toEqual([{ key: 'engine/a.ts', rule: 'shared-variable', may: 0, has: 2 }]); });
+  it('more than before fails, fewer is told', () => {
+    expect(slopAgainst({ 'engine/a.ts': { 'shared-variable': 1 } }, counts).worse).toHaveLength(1);
+    expect(slopAgainst({ 'engine/a.ts': { 'shared-variable': 3 } }, counts).better).toHaveLength(1);
+    expect(slopAgainst(counts, counts)).toEqual({ worse: [], better: [] });
+  });
+  it('every rule says what to do', () => { for (const text of Object.values(SLOP_SAYS)) expect(text.length).toBeGreaterThan(20); });
+});

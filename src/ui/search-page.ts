@@ -1,8 +1,10 @@
-import { sameStar } from '../names/where';
-import { onScreen, targetAt } from './target-at';
 /** Find: what is near, galaxies, planets and what was visited, and whatever a word or a question leads to. It comes with the engine. */
+import { sameStar } from '../names/where';
+import { drawFindMark, mark, markBody, markWhere, picturePick } from './map-find';
+import { drawPortrait } from './map-icons';
+import { scenePoint } from './map-targets';
 import { heard, spawn } from '../core/spawn';
-import { warmRow, hitSign, forgetWarm } from './warm';
+import { hitSign } from './warm';
 import type { Hit } from '../search/find';
 import { SearchClient, type Port } from '../search/worker';
 import { VotesClient } from '../makers/votes/client';
@@ -12,7 +14,6 @@ import { ACTIONS, type ActionId } from './controls/actions';
 import { Pen } from './pen';
 import type { Digicam } from './digicam';
 import type { Engine } from './engine';
-import { brackets, dotted, toDots } from './over';
 import { type Frame, type Zone } from './paint';
 import type { Tab } from './listed';
 import type { NamedPlace } from './places-near';
@@ -21,7 +22,6 @@ import { rowOf, type Form, type Picture, type Row, type Sign } from './rows';
 import { realOf } from '../names/real';
 import * as say from './say';
 import { BLACK, FAINT, GREEN, GREY, WHITE, fit, ink, measure, type Dots } from './screen';
-import { len } from './travel';
 
 /** Other words people have for a setting. */
 const ALSO: Record<string, string> = { displayGainMult: 'exposure', meteringMode: 'exposure', exposureTimeSec: 'exposure', filmSeconds: 'exposure', program: 'exposure', autoExposure: 'exposure', stackCount: 'exposure', apertureDiameterM: 'aperture', filmAperture: 'f-stop', focalLength_mm: 'zoom', digitalZoom: 'zoom', displayGamut: 'color', resolution: 'sharpness' };
@@ -81,12 +81,11 @@ export class SearchPage {
 
   // ---------------------------------------------------------------- lines
 
-  private shut(sound = true) { forgetWarm(this.m.engine!, 'preview'); this.m.closePage(); if (sound) this.m.sound('ok'); }
-  private ball(t: { id: string; name: string; distance: number }): Row { const e = this.m.engine!; return { id: 'go-' + t.id, name: t.name, lead: e.name() === t.name ? 'Here' : say.length(t.distance), sign: e.signOf(t.id), goal: t.id, run: () => this.m.goTo(t.id, t.name), does: 'Go' }; }
+  private ball(t: { id: string; name: string; distance: number }): Row { const e = this.m.engine!; return { id: 'go-' + t.id, name: t.name, lead: e.name() === t.name ? 'Here' : say.length(t.distance), sign: e.signOf(t.id), goal: t.id, run: () => markBody(this.m, t.id, t.name), does: 'Mark' }; }
   private hit(h: Hit, i: number): Row {
-    const e = this.m.engine!, w = h.where, id = 'hit-' + i;
+    const w = h.where, id = 'hit-' + i;
     // The galaxies of the catalogue are of one kind or another; a star's worlds are of theirs.
-    return { id, where: w, name: h.name, lead: h.distance === null ? capital(h.kind) : h.distance === 0 && !w.star ? 'Here' : say.length(h.distance * M_PER_PC), sign: hitSign(h.kind, !!w.star, FORMS), says: h.kind, run: () => { this.shut(); if (!e.goWhere(w)) return this.m.tell('No way there', 'amber'); this.m.mode = e.mode; this.m.tell(h.name); }, does: 'Go' };
+    return { id, where: w, name: h.name, lead: h.distance === null ? capital(h.kind) : h.distance === 0 && !w.star ? 'Here' : say.length(h.distance * M_PER_PC), sign: hitSign(h.kind, !!w.star, FORMS), says: h.kind, run: () => markWhere(this.m, w, h.name, h.kind), does: 'Mark' };
   }
   /** How many of a kind there are here, by the question that finds them: worlds among the stars at hand, galaxies as a share of those near by. */
   private counted = new Map<string, string>(); private counting: unknown = null;
@@ -102,11 +101,13 @@ export class SearchPage {
   }
   /** A scene of the list: a galaxy with its own form, anything else with what it is before its name. */
   scene(r: Row): Row {
+    const visit = r.run;
+    if (visit) r = { ...r, run: () => mark(this.m, { key: r.id, name: r.name, distance: 0, what: r.text, visit }), does: 'Mark' };
     const form = this.formOf(r.id); if (form) return { ...r, name: realOf(r.id.slice(6)) ?? r.name, text: undefined, sign: { kind: 'galaxy', form } };
     const t = r.text ?? '', of = `${r.id.slice(6)} ${r.name}`, land = (/^(Wood|Meadow|Wetland|Forest|Animals|Imagined)/.test(t) ? 'sea' : /^Cold/.test(t) ? 'ice' : /moon|crater/i.exec(of) ? 'moon' : /(^|[^a-z])(ice|frost|snow|glaci|europa)/i.exec(of) ? 'ice' : /lava|magma|volcan|(^|[^a-z])(fire|io)([^a-z]|$)/i.exec(of) ? 'lava' : /wet|water|(^|[^a-z])seas?([^a-z]|$)|ocean|coast|river|shore|lake|reef|delta|fjord/i.exec(of) ? 'sea' : /giant( |$)(?!impact)/i.exec(of) ? 'giant' : 'rock') as Sign['kind'];
     return { ...r, lead: r.name.startsWith(t) ? undefined : t, text: undefined, sign: /lack hole|ypothetical hole|Other space-time|Falling in/.test(t) ? { kind: 'hole' } : /^Nebula/.test(t) ? { kind: 'nebula' } : /^Star system/.test(t) && r.id !== 'scene-two-suns' ? { kind: land, ring: land === 'giant' } : /system|^(Star|Young star|Debris)|Seed|Jets|Detector|light(,|$)|^Hypothetical/.test(t) ? { kind: 'star' } : /^(Lens|Scene|Merger|Galaxy|Peculiar)/.test(t) ? { kind: 'galaxy', form: FORMS[/^Lens/.test(t) ? 'elliptical' : 'spiral']! } : { kind: land } };
   }
-  private nebulae(): Row[] { const m = this.m, e = m.engine!; return e.nebulae().map((s): Row => ({ id: s.id, name: s.name, lead: say.length(s.distance), sign: { kind: 'nebula', heat: s.kind }, says: s.kind, run: () => { this.shut(); m.mode = 'fly'; e.goSight(s); m.tell(s.name); }, does: 'Go' })); }
+  private nebulae(): Row[] { const m = this.m, e = m.engine!; return e.nebulae().map((s): Row => ({ id: s.id, name: s.name, lead: say.length(s.distance), sign: { kind: 'nebula', heat: s.kind }, says: s.kind, run: () => mark(m, { ...s, key: s.id, at: scenePoint(e, s.at), what: s.kind, visit: instant => e.goSight(s, instant) }), does: 'Mark' })); }
   readonly votes = new VotesClient(); private zooNow: { id: string; share: number } | null = null;
   /** A galaxy of Galaxy Zoo. The first one waits for the catalogue, with its share in the line; whoever leaves the page meanwhile is not taken there. */
   private zoo(id: string, name: string, form: string, ask: () => Ask): Row {
@@ -117,12 +118,12 @@ export class SearchPage {
       this.votes.ask(ask(), share => { mine.share = share; if (here()) m.touch(); }).then(g => {
         const go = here(); if (this.zooNow === mine) this.zooNow = null; if (!go) return;
         if (!g) { m.sound('no'); m.tell('Not in Galaxy Zoo', 'amber'); m.touch(); return; }
-        this.shut(false); m.engine!.voted(g); m.mode = m.engine!.mode; m.tell(m.engine!.name());
+        mark(m, { key: id, name, what: 'Galaxy', distance: 0, visit: () => m.engine!.voted(g) });
       }, (e: unknown) => { console.error(e); const go = here(); if (this.zooNow === mine) this.zooNow = null; if (go) { m.sound('no'); m.tell('Galaxy Zoo did not load', 'amber'); } m.touch(); });
     } };
   }
   private zoos(): Row[] { return VOTED.map(([name, type, form]) => this.zoo('zoo-' + type, name, form, () => ({ do: 'random', type, draw: Math.random() }))); }
-  visited(p: Picture): Row { return { id: 'visited-' + p.id, name: p.name, lead: say.date(p.when, false), sign: { kind: 'picture', image: p.small }, run: () => this.m.openPicture(p), does: 'Go' }; }
+  visited(p: Picture): Row { return { id: 'visited-' + p.id, name: p.name, lead: say.date(p.when, false), sign: { kind: 'picture', image: p.small }, run: () => mark(this.m, picturePick(this.m, p)), does: 'Mark' }; }
   /** The things of the tab, while nothing is typed. */
   start(at: number): Row[] {
     this.begin();
@@ -155,7 +156,7 @@ export class SearchPage {
       // The height counts from the world's zero, as Look says it. What lies under the ground is lifted onto it.
       const ground = e.groundAt(lat, lon), least = (ground ?? 0) + 1.7, lifted = given !== null && ground !== null && given < least, up = lifted || given === null ? 1.7 : Math.max(1.7, given - (ground ?? 0));
       if (lifted && !this.lifted.some(x => x.lat === lat && x.lon === lon && x.asked === given)) { this.lifted.push({ lat, lon, asked: given, given: least }); this.m.console.debug(`Lifted ${lat} ${lon} from ${given} m to ${least.toFixed(1)} m`); }
-      if (Math.abs(lat) <= 90 && Math.abs(lon) <= 360 && (!spot[1] || world?.toLowerCase().startsWith(spot[1]))) out.push({ id: 'spot', name: say.place(lat, lon), ...lifted ? { was: { text: say.altitude(given).replace(/ \S+$/, '') }, text: say.altitude(least) } : given !== null || ground !== null ? { text: say.altitude(given ?? least) } : {}, lead: world, spot: [lat, lon], run: () => { m.page = null; m.sound('ok'); e.land(lat, lon, up); }, does: 'Go' });
+      if (Math.abs(lat) <= 90 && Math.abs(lon) <= 360 && (!spot[1] || world?.toLowerCase().startsWith(spot[1]))) out.push({ id: 'spot', name: say.place(lat, lon), ...lifted ? { was: { text: say.altitude(given).replace(/ \S+$/, '') }, text: say.altitude(least) } : given !== null || ground !== null ? { text: say.altitude(given ?? least) } : {}, lead: world, spot: [lat, lon], run: () => markBody(m, e.mapWorld, world ?? e.sphereName(e.mapWorld), { latDeg: lat, lonDeg: lon, heightM: given === null ? undefined : up }), land: () => { m.page = null; m.sound('ok'); e.land(lat, lon, up); }, does: 'Mark' });
     }
     const sky = e.hasSky && /^(\d{1,2})\s*h\s*(?:(\d{1,2})\s*m?\s*)?(?:(\d{1,2}(?:\.\d+)?)\s*s?\s*)?[ ,]*([+-]?\d{1,2}(?:\.\d+)?)\s*[°d]?\s*(?:(\d{1,2})\s*['′m]?)?$/.exec(text);
     if (sky && Number(sky[1]) < 24 && Math.abs(Number(sky[4])) <= 90 && Number(sky[2] ?? 0) < 60 && Number(sky[5] ?? 0) < 60) {
@@ -169,8 +170,8 @@ export class SearchPage {
     const seed = /^(?:seed |galaxy )?(\d{1,6})$/.exec(text);
     if (seed && Number(seed[1]) > 0) out.push({ id: 'seed-found', name: 'Galaxy ' + Number(seed[1]), lead: 'Seed', sign: { kind: 'galaxy', form: this.formOf('scene-' + e.session.activeScenario.id) ?? FORMS.spiral! }, run: () => { m.page = null; m.sound('ok'); e.setSeed(Number(seed[1])); }, does: 'Make' });
     const score = (r: string) => { const n = r.toLowerCase(); return n.startsWith(text) ? 0 : n.split(/[\s·,(]+/).some(w => w.startsWith(text)) ? 1 : text.split(/\s+/).every(w => n.includes(w)) ? 2 : 9; };
-    const here = e.surroundings(), mine = e.own.list().filter(o => !sameStar(o.where, here)).map((o, i): Row => ({ id: 'own-' + i, name: o.name, lead: 'Your name', sign: { kind: o.where.body.includes('-') ? 'moon' : /\d/.test(o.where.body) ? 'rock' : 'star' }, run: () => { this.shut(); if (!e.goWhere(o.where)) return m.tell('No way there', 'amber'); m.mode = e.mode; m.tell(o.name); }, does: 'Go' }));
-    const pool: Row[] = [...near, ...this.places(), ...mine, ...text.length > 2 ? this.nebulae() : [], ...(e.system ? [] : [{ id: 'go-world', name: 'World', lead: 'Star system', sign: { kind: 'sea' } as const, run: () => m.goTo('world', 'World'), does: 'Go' }]),
+    const here = e.surroundings(), mine = e.own.list().filter(o => !sameStar(o.where, here)).map((o, i): Row => ({ id: 'own-' + i, name: o.name, lead: 'Your name', sign: { kind: o.where.body.includes('-') ? 'moon' : /\d/.test(o.where.body) ? 'rock' : 'star' }, run: () => markWhere(m, o.where, o.name, 'Your name'), does: 'Mark' }));
+    const pool: Row[] = [...near, ...this.places(), ...mine, ...text.length > 2 ? this.nebulae() : [], ...(e.system ? [] : [{ id: 'go-world', name: 'World', lead: 'Star system', sign: { kind: 'sea' } as const, run: () => markBody(m, 'world', 'World'), does: 'Mark' }]),
       ...m.sceneRows().map(r => this.scene({ ...r, apart: false })), ...m.pictures.map(x => this.visited(x)),
       ...ACTIONS.filter(a => NAMED.has(a.id)).map((a): Row => ({ id: 'do-' + a.id, name: a.label, text: m.sign(a.id), run: () => { m.page = null; m.act(a.id); }, does: 'Do' })),
       m.pathRow(), m.programRow(),
@@ -186,7 +187,7 @@ export class SearchPage {
   /** The named places of the world one is at. */
   private places(): Row[] {
     const m = this.m, e = m.engine!, size = (p: NamedPlace) => p.kind === 'river' ? '' : p.kind === 'peak' ? say.altitude(p.size * 1000) : say.length(p.size * 1000);
-    return e.landmarks().map((p, i): Row => ({ id: 'mark-' + i, name: p.name, lead: say.length(e.farTo(p.lat, p.lon, p.kind === 'peak' ? p.size * 1000 : 0)), ...size(p) ? { size: size(p) } : {}, says: [p.kind, size(p)].filter(Boolean).join(', '), spot: [p.lat, p.lon], run: () => { this.shut(); m.mode = 'fly'; m.sound('ok'); e.land(p.lat, p.lon, Math.min(60000, Math.max(1500, p.kind === 'peak' || p.kind === 'river' ? 3000 : p.size * 120))); m.tell([p.name, size(p)].filter(Boolean).join(', ')); }, does: 'Go' }));
+    return e.landmarks().map((p, i): Row => ({ id: 'mark-' + i, name: p.name, lead: say.length(e.farTo(p.lat, p.lon, p.kind === 'peak' ? p.size * 1000 : 0)), ...size(p) ? { size: size(p) } : {}, says: [p.kind, size(p)].filter(Boolean).join(', '), spot: [p.lat, p.lon], run: () => markBody(m, e.mapWorld, [p.name, size(p)].filter(Boolean).join(', '), {latDeg: p.lat, lonDeg: p.lon, heightM: Math.min(60000, Math.max(1500, p.kind === 'peak' || p.kind === 'river' ? 3000 : p.size * 120))}), does: 'Mark' }));
   }
   /** Of the things at hand. */
   near(): Row[] { return this.m.engine!.targets().map(t => this.ball(t)); }
@@ -196,34 +197,15 @@ export class SearchPage {
   /** Distance, name, small picture. A place on the ground has its height at the end instead. */
   line(d: Dots, r: Row, i: number, y: number, left: number, f: Frame, z: Zone[]) {
     const m = this.m, on = m.page!.row === i, was = r.was ? measure(r.was.text) + 14 : 0, tail = r.sign ? WIDE : r.text ? measure(r.text) + was : 0, X = f.right - tail;
-    if (r.sign) { d.rect(X, y - 4, WIDE, HIGH, BLACK); draw(d, r.image ? { ...r.sign, image: r.image() } : r.sign, X, y - 4); d.frame(X, y - 4, WIDE, HIGH, on ? GREEN : FAINT); } else if (r.text) { if (r.was) { d.text(r.was.text, X, y, GREY); d.icon('tri-right', X + was - 9, y + 1, GREY); } d.text(r.text, X + was, y, r.was ? GREEN : WHITE); }
+    if (r.goal) drawPortrait(d, m.engine!, {id: r.goal, name: r.name, distance: 0}, X + (WIDE >> 1), y + 3, 15);
+    else if (r.sign) { draw(d, r.image ? { ...r.sign, image: r.image() } : r.sign, X, y - 4); d.frame(X, y - 4, WIDE, HIGH, on ? GREEN : FAINT); } else if (r.text) { if (r.was) { d.text(r.was.text, X, y, GREY); d.icon('tri-right', X + was - 9, y + 1, GREY); } d.text(r.text, X + was, y, r.was ? GREEN : WHITE); }
     const lead = r.lead ?? '', end = tail ? X - 6 : f.right, name = fit(r.name, end - left - (lead ? measure(lead) + 8 : 0)), w = measure(name), x = end - w;
     if (on) { d.rect(x - 3, y - 2, w + 6, 12, WHITE); d.text(name, x, y, BLACK); } else d.text(name, x, y, r.lit ? GREEN : WHITE);
     const from = lead ? d.textEnd(lead, x - 7, y, on ? WHITE : GREY) : x;
     z.push({ id: 'row-' + r.id, label: [r.name, lead || r.text, r.says].filter(Boolean).join(', '), x: from - 3, y: y - 5, w: f.right - from + 6, h: 17, on: r.lit, act: () => { m.choose(i); m.press('set'); } });
   }
   /** What is lit in the list, where it stands in the scene; an arrow at the edge where it is out of the picture. */
-  mark(d: Dots, e: Engine, f: Frame) {
-    const r = this.m.rows()[this.m.page!.row]; warmRow(e, r); if (!r) return;
-    if (r.spot) {
-      const [lat, lon] = r.spot, net = e.netAt(lat, lon); if (!net) return;
-      // Not through the list, the pad and the bottom line.
-      const wide = 190, foot = f.top + 34 + 18 * Math.min(this.m.rows().length, Math.floor((f.bottom - f.top - 34) / 18)), clear = (x: number, y: number) => !(x > f.right - wide && y > f.top - 26 && y < foot) && !(x > f.cx - 74 && y > f.cy - 64) && y < f.H - 42;
-      for (const l of net.lines) dotted(d, l.map(p => { const s = net.sees(p) ? e.project(p) : null; return s && toDots(d, e, s); }), WHITE, 4, clear);
-      const s = net.sees(net.at) ? e.project(net.at) : null; if (s) { const [x, y] = toDots(d, e, s); brackets(d, x, y, 7, 7, 3); }
-      return;
-    }
-    const b = r.goal && e.sphere(r.goal); if (!b) return;
-    const s = e.project(b.position);
-    if (onScreen(e,s)) { const p = toDots(d,e,s), h = Math.max(9, e.size(b.id) * d.h + 5); if (h < d.h * .48 && targetAt(e,b,s)) brackets(d, p[0], p[1], h, h * .85, Math.min(7, h * .5)); return; }
-    // Towards it, from the middle to the edge of the picture; never under the list or the wheel.
-    const way = e.towards(b.position), k = len([way[0], way[1], 0]) || 1, ux = way[0] / k, uy = way[1] / k, t = Math.min((d.w / 2 - 14) / Math.max(1e-6, Math.abs(ux)), (d.h / 2 - 14) / Math.max(1e-6, Math.abs(uy)));
-    const x = Math.round(d.w / 2 + ux * t), y = Math.round(Math.min(x > f.cx - 230 ? f.cy - 72 : d.h, d.h / 2 + uy * t));
-    // It points straight out of the side that it stands at; where on that side says the rest.
-    const flat = Math.abs(ux) * (d.h / 2 - 14) >= Math.abs(uy) * (d.w / 2 - 14), s1 = Math.sign(flat ? ux : uy) || 1;
-    for (let a = 0; a <= 9; a++) for (let c = -Math.round((9 - a) * .75); c <= Math.round((9 - a) * .75); c++) { const o = s1 * (a - 4); d.dot(flat ? x + o : x + c, flat ? y + c : y + o, GREEN); }
-    const w = measure(r.name); if (ux > 0) d.text(r.name, x - 12 - w, y - 4, GREEN); else d.text(r.name, x + 12, y - 4, GREEN);
-  }
+  mark(d: Dots, e: Engine, f: Frame) { drawFindMark(this.m, d, e, f); }
 }
 
 // ---------------------------------------------------------------- the small pictures

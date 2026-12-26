@@ -95,6 +95,8 @@ export class RendererOwner {
 
   /** The view last drawn, whether it was complete, and the view at the first frame under a stand-in. */
   private shownView = ''; private whole = false; private standsFor = '';
+  /** The size of the last picture shown, which the device may have made smaller than the camera's. */
+  drawnSize?: Pick<CameraState, 'width' | 'height'>;
 
   async init(): Promise<'webgpu' | 'canvas2d-fallback'> {
     if (!navigator.gpu) {
@@ -333,6 +335,7 @@ export class RendererOwner {
     if (faults.changed(scene)) resources.forget();
     try {
       const telemetry = lease.scope('Display frame', () => this.hosts.photograph(args));
+      if (!telemetry.held) this.drawnSize = size;
       if (this.picture.shown) {
         this.shownView = cameraViewKey(args[1]);
         this.standsFor ||= this.shownView;

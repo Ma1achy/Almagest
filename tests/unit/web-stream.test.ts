@@ -1,0 +1,299 @@
+import { describe, expect, it, vi } from 'vitest';
+import { universeFrame, type FramePosition } from '../../src/core/frames';
+import { FlatCatalogue } from '../../src/engine/flat-catalogue';
+import { FlatScene } from '../../src/engine/flat-scene';
+import { emptyWebSelection, webLevel } from '../../src/engine/level-web';
+import { WebTree } from '../../src/engine/web-tree';
+import { defaultCamera } from '../../src/core/camera';
+import { awayMpc, REACH, reachMpc, tileName, tilesRound, widthMpc } from '../../src/session/bare/web-reach';
+import { EndlessWeb, type WebRule } from '../../src/session/bare/web-stream';
+import { openCatalogue } from '../../src/universe/catalogue';
+import { pickRows } from '../../src/universe/entries';
+import type { FarEntries, LatticeCell, Vec3 } from '../../src/universe/interface';
+import { testRows } from './web-tiles';
+
+const eye = (x: number, y = 0, z = 0): FramePosition => {
+  const cell: Vec3 = [Math.floor(x), Math.floor(y), Math.floor(z)];
+  return { frame: universeFrame(), cell, offset: [x - cell[0], y - cell[1], z - cell[2]] };
+};
+
+/** A web whose tiles are made when the test says so, the most urgent first. */
+function rig(rule: WebRule = {}) {
+  const waiting: { tile: LatticeCell; urgency: () => number; done(rows: FarEntries): void; signal: AbortSignal }[] = [];
+  let made = 0;
+  const web = new EndlessWeb((tile, signal, urgency) => new Promise(done => { waiting.push({ tile, urgency, done, signal }); }), () => {}, rule);
+  async function make(many = Infinity) {
+    let n = 0;
+    while (n < many && waiting.length) {
+      waiting.sort((a, b) => b.urgency() - a.urgency());
+      const one = waiting.shift()!;
+      if (one.signal.aborted) continue;
+      one.done(testRows(one.tile));
+      n++; made++;
+    }
+    await null;
+  }
+  async function settle(at: FramePosition) {
+    for (let i = 0; ; i++) {
+      web.look(at);
+      if (!web.late) return;
+      if (i > 2000) throw Error(`${web.late} tiles never came`);
+      await make();
+    }
+  }
+  return { web, make, settle, waiting, get made() { return made; } };
+}
+
+const SMALL: WebRule = { reach: [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2], hands: 64, perLook: 1e6 };
+const places = (tree: WebTree) => {
+  tree.ensureBuilt();
+  const all: string[] = [];
+  for (const root of tree.roots) for (const g of tree.galaxiesOf(tree.cellOf(root))) all.push(
+    [tree.xMpc[g]! + tree.originCell[0], tree.yMpc[g]! + tree.originCell[1], tree.zMpc[g]! + tree.originCell[2]].map(v => v.toFixed(2)).join());
+  return all.sort();
+};
+const tile = (level: number, x: number, y = 0, z = 0): LatticeCell => ({ level, cell: [x, y, z] });
+
+describe('a tree that gains and loses tiles', () => {
+  const tiles = [tile(12, 0), tile(12, 1), tile(12, 2, 3, 1), tile(9, 0), tile(6, 0), tile(10, -1, -1, -1), tile(11, 5)];
+  const sums = (tree: WebTree) => {
+    tree.ensureBuilt();
+    return tree.nodes.map(n => `${n.level} ${n.cell} ${n.moments.count} ${n.radiusMpc.toFixed(4)} ${n.errorMpc.toFixed(4)}`).sort();
+  };
+
+  it('is after taking out as if it had never had them, and gives their room to later ones', () => {
+    const tree = new WebTree(), fresh = new WebTree();
+    for (const t of tiles) tree.addTile(t, testRows(t, 300));
+    tree.ensureBuilt();
+    tree.dropTile(tiles[1]!);
+    tree.dropTile(tiles[4]!);
+    for (const [i, t] of tiles.entries()) if (i !== 1 && i !== 4) fresh.addTile(t, testRows(t, 300));
+    expect(sums(tree)).toEqual(sums(fresh));
+    expect(places(tree)).toEqual(places(fresh));
+    expect(tree.count).toBe(1500);
+    const size = tree.held;
+    for (let turn = 0; turn < 40; turn++) {
+      const t = tiles[turn % tiles.length]!;
+      tree.dropTile(t);
+      tree.ensureBuilt();
+      tree.addTile(t, testRows(t, 300));
+      tree.ensureBuilt();
+    }
+    expect(tree.held.numbers).toBeLessThanOrEqual(2100);
+    expect(tree.held.capacity).toBeLessThanOrEqual(Math.max(size.capacity, 4200));
+    expect(tree.held.indices).toBeLessThan(2 * tree.held.nodes + 16);
+  });
+
+  it('holds a tile once, however often it comes, and takes what a second part of it adds', () => {
+    const tree = new WebTree(), t = tiles[0]!, rows = testRows(t, 300), sent = new Set<number>(), space = { frame: universeFrame(), cell: [0, 0, 0] as Vec3 };
+    const draw = () => {
+      const selection = emptyWebSelection(), level = webLevel({ tree, space, camera: defaultCamera(320, 240), selection, sent });
+      const out = new FlatScene();
+      for (const root of tree.roots) level.flat(tree.cellOf(root), undefined as never, out, 0, 0);
+      return { ...selection.finish!()!, galaxies: selection.standsFor };
+    };
+    tree.addTile(t, pickRows(rows, [...Array(200).keys()]));
+    tree.addTile(t, rows);
+    expect(tree.count).toBe(300);
+    const first = draw(), held = places(tree);
+    tree.addTile(t, rows);
+    expect([tree.count, tree.deliveries]).toEqual([300, 3]);
+    expect(places(tree)).toEqual(held);
+    const again = draw();
+    expect([again.galaxies, again.spans, again.drawn]).toEqual([first.galaxies, undefined, first.drawn]);
+    tree.dropTile(t);
+    expect(tree.count).toBe(0);
+  });
+
+  it('knows each galaxy’s address after others went', () => {
+    const tree = new WebTree();
+    for (const t of tiles) tree.addTile(t, testRows(t, 50));
+    tree.dropTile(tiles[0]!);
+    tree.addTile(tile(8, 0), testRows(tile(8, 0), 20));
+    tree.ensureBuilt();
+    for (const root of tree.roots) for (const g of tree.galaxiesOf(tree.cellOf(root))) {
+      const row = tree.addressOf(g)!;
+      // source: web-tiles.ts, the address names the lattice cell the galaxy is in
+      expect(Math.floor((tree.xMpc[g]! + tree.originCell[0]) * 2 ** row[0]! / 512 + 1e-4)).toBeGreaterThanOrEqual(row[1]!);
+    }
+  });
+
+  it('keeps places exact when they are counted from far off', () => {
+    const far = 100_000_000, t = tile(12, far / 8), tree = new WebTree();
+    tree.addTile(t, testRows(t, 40));
+    tree.rebase([far, 0, 0]);
+    tree.ensureBuilt();
+    const rows = testRows(t, 40), want = Array.from({ length: 40 }, (_, i) => new DataView(rows.gpu).getInt32(64 * i, true) - far + rows.offset[3 * i]!);
+    const got = tree.roots.flatMap(root => Array.from(tree.galaxiesOf(tree.cellOf(root)), g => tree.xMpc[g]!));
+    expect(got).toHaveLength(40);
+    want.sort((a, b) => a - b);
+    got.sort((a, b) => a - b).forEach((x, i) => expect(x).toBeCloseTo(want[i]!, 5));
+  });
+
+  it('sends again what has changed, and tells the page to drop all when it holds too many', () => {
+    const tree = new WebTree(), sent = new Set<number>(), space = { frame: universeFrame(), cell: [0, 0, 0] as Vec3 };
+    tree.addTile(tiles[0]!, testRows(tiles[0]!, 10));
+    tree.addTile(tile(12, 200), testRows(tile(12, 200), 10));
+    const draw = () => {
+      const selection = emptyWebSelection(), level = webLevel({ tree, space, camera: defaultCamera(320, 240), selection, sent });
+      const out = new FlatScene();
+      for (const root of tree.roots) level.flat(tree.cellOf(root), undefined as never, out, 0, 0);
+      return selection.finish!()!;
+    };
+    const first = draw();
+    expect(first.spans!.length).toBe(2 * tree.roots.length);
+    expect(draw().spans).toBeUndefined();
+    tree.addTile(tile(12, 0, 1), testRows(tile(12, 0, 1), 10));
+    const after = draw();
+    // The root that holds the new tile is sent again, under whatever slot it has now.
+    expect(after.spans!.length).toBeGreaterThanOrEqual(2);
+    expect(after.anew).toBeUndefined();
+    tree.noteSent(sent, 9_000_000, 20, false);
+    const again = draw();
+    expect(again.anew).toBe(true);
+    expect(again.spans!.length).toBe(2 * tree.roots.length);
+    expect(draw().anew).toBeUndefined();
+  });
+
+  it('drops the page’s buffers when told', () => {
+    vi.stubGlobal('GPUBufferUsage', { STORAGE: 1, COPY_DST: 2 });
+    let held = 0;
+    const device = { limits: { maxStorageBufferBindingSize: 1 << 27 }, queue: { writeBuffer() {} },
+      createBuffer: ({ size }: { size: number }) => { held += size; return { size, destroy: () => { held -= size; } }; } };
+    const catalogue = new FlatCatalogue(device as unknown as GPUDevice);
+    const draw = (slot: number, anew?: boolean) => catalogue.update({ spans: Uint32Array.of(slot, 1), words: new Uint32Array(12), drawn: Uint32Array.of(slot), anew }, 12);
+    draw(2); draw(4);
+    expect(held).toBe(96);
+    draw(6, true);
+    expect([held, catalogue.count]).toEqual([48, 1]);
+  });
+});
+
+describe('the reach of tiles', () => {
+  it('takes the fine near and the coarse far, nearest first', () => {
+    const all = tilesRound([[10, 20, 30]]);
+    for (let level = 6; level <= 12; level++) {
+      const far = Math.max(...all.filter(t => t.level === level).map(t => awayMpc(t, [10, 20, 30])));
+      expect(far).toBeLessThanOrEqual(reachMpc(level));
+      expect(far).toBeGreaterThan(reachMpc(level) - 1.8 * widthMpc(level));
+    }
+    expect(all[0]!.level).toBe(6);
+    expect(all.slice(0, 7).map(t => t.level)).toEqual([6, 7, 8, 9, 10, 11, 12]);
+    expect(reachMpc(6)).toBeGreaterThan(1000);
+    expect(REACH).toHaveLength(7);
+  });
+});
+
+describe('the web flown through', () => {
+  it('goes ten regions of 256 Mpc one way with no jump, no edge and nothing late, and back another way to the same web', async () => {
+    const { web, settle } = rig(SMALL);
+    await settle(eye(3, 5, 7));
+    const start = places(web.tree), held = [...web.tilesHeld].map(tileName).sort();
+    let last = web.tree.count, worst = 0;
+    const step = async (at: FramePosition) => {
+      await settle(at);
+      worst = Math.max(worst, Math.abs(web.tree.count - last) / last);
+      last = web.tree.count;
+    };
+    for (let x = 4; x <= 2560; x += 4) {
+      await step(eye(3 + x, 5, 7));
+      // Ahead, out to the reach of the coarsest, there is web.
+      if (x % 256 === 0) expect([...web.tilesHeld].some(t => t.level === 6 && (t.cell[0] + 1) * 512 > 3 + x + 512)).toBe(true);
+    }
+    expect(Math.abs(web.tree.originCell[0])).toBeGreaterThan(1000);
+    for (let y = 4; y <= 200; y += 4) await step(eye(2563, 5 + y, 7));
+    for (let x = 2560; x >= 0; x -= 4) await step(eye(3 + x, 205, 7));
+    for (let y = 196; y >= 0; y -= 4) await step(eye(3, 5 + y, 7));
+    expect(worst).toBeLessThan(0.2);
+    // Beyond its reach a tile is held a little longer: what is within reach is the same, whatever way one came.
+    const wanted = new Set(tilesRound([[3, 5, 7]], SMALL.reach).map(t => t.name));
+    expect([...web.tilesHeld].map(tileName).filter(n => wanted.has(n)).sort()).toEqual(held.filter(n => wanted.has(n)));
+    for (const t of [...web.tilesHeld]) if (!wanted.has(tileName(t))) web.tree.dropTile(t);
+    // Counted from where the first was counted from, bit for bit.
+    web.tree.rebase([0, 0, 0]);
+    expect(places(web.tree)).toEqual(start);
+  }, 600_000);
+
+  it('jumps to 100 million Mpc and holds only the web there', async () => {
+    const { web, settle, make } = rig(SMALL);
+    await settle(eye(0));
+    const before = web.tree.count;
+    web.look(eye(1e8, 2, 3));
+    await make(3);
+    web.look(eye(1e8, 2, 3));
+    expect([...web.tilesHeld].every(t => Math.abs((t.cell[0] + .5) * widthMpc(t.level) - 1e8) < 3000)).toBe(true);
+    expect(web.tree.count).toBeGreaterThan(0);
+    await settle(eye(1e8, 2, 3));
+    expect(web.tree.originCell[0]).toBe(1e8);
+    web.tree.ensureBuilt();
+    for (const root of web.tree.roots) expect(Math.abs(root.midX)).toBeLessThan(3000);
+    expect(web.tree.count).toBeGreaterThan(before / 2);
+  });
+
+  it('keeps coarse web round an eye that outruns the makers', async () => {
+    const { web, make, settle } = rig(SMALL);
+    await settle(eye(0));
+    for (let x = 0; x < 6000; x += 40) {
+      web.look(eye(x));
+      await make(6);
+      web.look(eye(x));
+      web.tree.ensureBuilt();
+      // Within the coarse reach round the eye there is always something made.
+      expect([...web.tilesHeld].some(t => t.level <= 8 && awayMpc(t, [x, 0, 0]) <= reachMpc(t.level, SMALL.reach))).toBe(true);
+      expect(web.tree.count).toBeGreaterThan(0);
+    }
+  });
+
+  it('holds no more after an hour of flight than after some minutes', async () => {
+    const { web, settle } = rig({ reach: [1, 1, 1, 1, 1, 1, 1], hands: 64, perLook: 1e6 });
+    const most = { galaxies: 0, numbers: 0, capacity: 0, tiles: 0, leaves: 0, nodes: 0, indices: 0, retired: 0, sent: 0, asked: 0 };
+    let early: typeof most | undefined;
+    // A virtual clock of one look a second, at 4 Mpc a second on a slow spiral.
+    for (let s = 0; s < 3600; s++) {
+      const turn = s / 300;
+      await settle(eye(4 * s, 150 * Math.sin(turn), 150 * Math.cos(turn)));
+      web.tree.ensureBuilt();
+      web.tree.sentMaskFor(web.sent);
+      for (const root of web.tree.roots) web.sent.add(2 * root.index);
+      const now = { ...web.tree.held, sent: web.sent.size, asked: web.tilesAsked };
+      for (const key of Object.keys(most) as (keyof typeof most)[]) most[key] = Math.max(most[key], now[key]);
+      if (s === 900) early = { ...most };
+    }
+    for (const key of ['galaxies', 'numbers', 'capacity', 'tiles', 'leaves', 'nodes', 'indices', 'sent'] as const)
+      expect(most[key], key).toBeLessThanOrEqual(1.6 * early![key] + 16);
+    expect(most.retired).toBeLessThanOrEqual(4 * most.indices + 2048);
+  }, 600_000);
+
+  it('asks again for what failed, and says why when it goes on failing', async () => {
+    let calls = 0;
+    const web = new EndlessWeb(() => { calls++; return Promise.reject(Error('no maker')); }, () => {}, { reach: [0, 0, 0, 0, 0, 0, 0], hands: 1 });
+    web.look(eye(1, 1, 1));
+    await new Promise(done => setTimeout(done, 0));
+    expect(web.late).toBeGreaterThan(0);
+    const first = calls;
+    web.look(eye(1, 1, 1));
+    await new Promise(done => setTimeout(done, 0));
+    // Not at once again; the next tile meanwhile.
+    expect(calls).toBeLessThanOrEqual(first + 1);
+    web.destroy();
+  });
+});
+
+describe('a tile of the catalogue', () => {
+  const bytes = (rows: FarEntries) => [rows.count, new Uint8Array(rows.gpu).join(), rows.offset.join(), rows.address.join(), rows.rank.join(), rows.name.join()].join('|');
+
+  it('has the same bytes whatever was made before it, and is there 100 million Mpc out', () => {
+    const a = openCatalogue({ seed: 1 }), b = openCatalogue({ seed: 1 });
+    const near = tile(11, 4, 5, 6), other = tile(12, 30, 2, 2);
+    const alone = a.tileRows(near);
+    b.tileRows(other);
+    b.tileRows(tile(9, 0, 0, 0));
+    expect(alone.count).toBeGreaterThan(20);
+    expect(bytes(b.tileRows(near))).toBe(bytes(alone));
+    b.forget(true);
+    expect(bytes(b.tileRows(near))).toBe(bytes(alone));
+    const out = tile(12, 12_500_000, 0, 0), far = a.tileRows(out);
+    expect(far.count).toBeGreaterThan(0);
+    for (let i = 0; i < far.count; i++) expect(Math.abs(new DataView(far.gpu).getInt32(64 * i, true) - 1e8 - 4)).toBeLessThan(60);
+  }, 300_000);
+});

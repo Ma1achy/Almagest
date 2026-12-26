@@ -204,7 +204,7 @@ export class ItemHost {
     if (sun || lamps.length) S.write(sun, this.casters.map(list => list.map(d => ({ stamp: stamp(d) }))), this.casters.some(list => list.some(d => d.seen.entry.kind.time || d.seen.entry.kind.joints || d.seen.entry.item.place.way)) ? String(scene.time) : '', bare, lamps);
 
     this.touching = !!sun && this.casters.some(c => c.length) ? pipes.touch : null;
-    const panes = this.draws.some(x => x.seen.entry.kind.gpu.panes || x.seen.entry.kind.gpu.gloss);
+    const panes = this.draws.some(x => x.seen.entry.kind.gpu!.panes || x.seen.entry.kind.gpu!.gloss);
     if (this.planes?.width !== this.body.light.width || this.planes.height !== this.body.light.height || panes && !this.planes.panes) {
       if (this.planes) retire(this.device, ...this.planes.all());
       this.planes = new Planes(this.device, this.body.light.width, this.body.light.height, panes);

@@ -129,6 +129,7 @@ export class StarSystemHost {
       focalPx: cameraFocalPx(this.session.camera), before: this.scene?.frame === this.frame ? this.scene.spheres : [],
     });
     const scene = this.saved?.bent ? bentScene(plain, this.saved.bent, time) : plain;
+    if (this.saved?.star) scene.of = this.saved.in;
     // The sand one has gone down to stays while its world is in the picture (ui/engine.ts, goSand).
     const lies = this.scene?.small?.filter(t => t.name && scene.spheres.some(b => b.id === t.on)); if (lies?.length) scene.small = [...(scene.small ?? []).filter(t => !t.name), ...lies];
     return scene;
@@ -147,10 +148,10 @@ export class StarSystemHost {
 
   private all: { key: string; balls: Sphere[] } = { key: '', balls: [] };
   /** Every body of the record as a plain ball at this moment, also those too faint for the picture. */
-  balls(): Sphere[] | undefined {
+  balls(now = this.session.clock.now): Sphere[] | undefined {
     if (!this.system) return undefined;
-    const key = `${this.session.clock.now}/${JSON.stringify(this.saved!.edits)}`;
-    if (this.all.key !== key || !this.all.balls.length) { const where = places(this.system, this.session.clock.now), flip = outward(this.system); this.all = { key, balls: this.system.bodies.map(b => ({ id: b.id, position: flip(where.get(b.id)!), radiusM: b.radius, temperatureK: b.temperature, ...(b.kind === 'star' ? {} : { albedo: .2 }), spin: { pole: [0, 0, 1], periodS: Math.abs(b.day) }, gravity: gravity(b) })) }; }
+    const key = `${now}/${JSON.stringify(this.saved!.edits)}`;
+    if (this.all.key !== key || !this.all.balls.length) { const where = places(this.system, now), flip = outward(this.system); this.all = { key, balls: this.system.bodies.map(b => ({ id: b.id, position: flip(where.get(b.id)!), radiusM: b.radius, temperatureK: b.temperature, ...(b.kind === 'star' ? {} : { albedo: .2 }), spin: { pole: [0, 0, 1], periodS: Math.abs(b.day) }, gravity: gravity(b) })) }; }
     return this.all.balls;
   }
   ball(id: string): Sphere | undefined { return this.balls()?.find(b => b.id === id); }
@@ -218,8 +219,11 @@ export class StarSystemHost {
     return { at: outward(s)(places(s, this.session.clock.now).get(up)!), reach };
   }
   /** For the map: orbits as places in m on the system's axes, with names, and the belts as pairs of circles. Data only; the interface draws. */
-  map(s = this.system): SystemMap | null {
+  private chart?: { system: StarSystem; now: bigint; data: SystemMap };
+  /** `now`: the moment drawn, which may be behind the clock while a picture is made. */
+  map(s = this.system, now = this.session.clock.now): SystemMap | null {
     if (!s) return null;
-    return systemMap(s, this.session.clock.now);
+    if (s !== this.chart?.system || now !== this.chart.now) this.chart = { system: s, now, data: systemMap(s, now) };
+    return this.chart.data;
   }
 }

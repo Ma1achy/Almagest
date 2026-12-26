@@ -9,7 +9,7 @@ export { addressRow, keyOf } from './rows';
 // haloes could hold would pass the cut at its nearest point, and only if its haloes can
 // lie in the region asked about. So a far view needs the coarse levels alone.
 import { judgeOf, SkyMean, Z_STOP, type Judge } from './sky-mean';
-import { type Name } from './census/chance';
+import type { Name } from './census/chance';
 import { expansion, HUBBLE_GYR } from './census/cosmos';
 import { type Galaxy, type Path } from './census/galaxy';
 import { BAND_NAMES, NB } from './census/starlight';
@@ -94,7 +94,7 @@ const STEPS = 180, D0 = 0.01, LN_RATIO = Math.log(1.5e6) / STEPS, RATIO = Math.e
 /** How far (Mpc) and how much (radians) a camera may move before the tree is walked again. */
 const SLACK = 0.25, TURN = 0.05;    // a narrow view gets no more room than its own width, or its cone would be mostly room
 
-export interface Options { seed?: number; /** Bytes for haloes and light, and for the fields they are made from. */ hostRoom?: number; fieldRoom?: number }
+export interface Options { seed?: number; causes?: Path['causes']; /** Bytes for haloes and light, and for the fields they are made from. */ hostRoom?: number; fieldRoom?: number }
 
 export class Sky implements Catalogue {
   readonly cosmology = COSMOLOGY;
@@ -106,7 +106,7 @@ export class Sky implements Catalogue {
   private readonly seed: number; private readonly room: number;
   /** Tiles a search wanted and was not allowed to make. */
   private missing = 0;
-  constructor(o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); }
+  constructor(private readonly o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); }
 
   // --- tiles -------------------------------------------------------------------
   /** A tile's fields, for the matter between the galaxies (kinds/early/web.ts). */
@@ -185,7 +185,7 @@ export class Sky implements Catalogue {
     }
     return m;
   }
-  private pathOf(t: HostTile, i: number): Path { return pathFor(t.logM[i]!, t.speed[i]!); }
+  private pathOf(t: HostTile, i: number): Path { return pathFor(t.logM[i]!, t.speed[i]!, this.o.causes); }
   private nameOf(t: HostTile, i: number): Name { return { hi: t.name[2 * i]!, lo: t.name[2 * i + 1]! }; }
   private addressOf(t: HostTile, i: number, slots: number[]): Address { return { level: t.level, cell: [t.lattice[3 * i]!, t.lattice[3 * i + 1]!, t.lattice[3 * i + 2]!], path: [t.slot[i]!, ...slots] }; }
   private velocity(t: HostTile, i: number, m: Moment): Vec3 {
@@ -271,14 +271,14 @@ export class Sky implements Catalogue {
     return found;
   }
   /** The candidates of one tile after another; an empty list where it has none. */
-  private *byTile(g: Region, judge: Judge | null, cut: Cut, leastHalo: number, make: boolean, slack: number) {
+  private *byTile(g: Region, judge: Judge | null, cut: Cut, leastHalo: number, make: boolean, slack: number, only?: HostTile) {
     const x: Vec3 = [0, 0, 0], minCos = g.cos, open = Math.acos(minCos), floor = Math.log10(Math.max(1, leastHalo));
     const table = judge ? this.needFor(g, judge, cut) : null;
     const needAt = (d: number) => table ? table[Math.max(0, Math.min(STEPS, Math.floor(Math.log(Math.max(D0, d) / D0) / LN_RATIO)))]! : floor;
     const reach = new Float64Array(DEEPEST + 1);
     for (let level = COARSEST; level <= DEEPEST; level++) { const l = Math.log10(topOf(level)); if (!table) reach[level] = l > floor ? Infinity : 0; else for (let i = 0; i <= STEPS; i++) if (table[i]! <= l) reach[level] = D0 * RATIO ** (i + 1); }
     const g2 = { ...g, far: Math.min(g.far, Math.max(...reach)) }, deepest = (near: number) => { let l = 0; for (let q = COARSEST; q <= DEEPEST; q++) if (reach[q]! > near - slack) l = q; return l; };
-    for (const t of this.walk(g2, deepest, make)) {
+    for (const t of only ? [only] : this.walk(g2, deepest, make)) {
       const found: Found[] = [];
       const c: Vec3 = [t.corner[0] - g.from[0], t.corner[1] - g.from[1], t.corner[2] - g.from[2]];
       // heaviest first: once one is too light to be seen even at the tile's nearest point, so are the rest
@@ -405,6 +405,14 @@ export class Sky implements Catalogue {
     const rows = this.candidates(g, null, {}, least, true, 0, cell);
     if (!cell) return this.finish(rows, g, null);
   }
+  /** Every galaxy of one tile's haloes as it is now: the same rows whoever asks, and whatever was asked before. */
+  tileRows({ level, cell }: LatticeCell): FarEntries {
+    this.trim();
+    const g: Region = { from: [0, 0, 0], axis: [0, 0, 1], cos: -1, near: 0, far: Infinity, clock: NOW, aCam: 1 };
+    const made = this.web.made, { value } = this.byTile(g, null, {}, LEAST[2]!, true, 0, this.hosts(level, cell)).next();
+    if (this.web.made > made) release();
+    return this.finish(value!.rows, g, null);
+  }
   async within(at: Place, radius: number, clock: Clock, leastHalo?: number) { return this.around(at, radius, clock, leastHalo); }
   async *ahead(path: Cone[], max = Infinity): AsyncGenerator<FarEntries & { leg: number }> {
     const had = new Set<string>();
@@ -488,9 +496,10 @@ export class Sky implements Catalogue {
     }
     return out;
   }
-  private census = new SkyMean();
-  sampleAt(k: number) { return this.census.sampleAt(k, this.seed); }
-  mean(cut: Cut, distance?: number) { return this.census.mean(cut, this.seed, distance); }
+  private census?: SkyMean;
+  private get sky() { return this.census ??= new SkyMean(this.o.causes); }
+  sampleAt(k: number) { return this.sky.sampleAt(k, this.seed); }
+  mean(cut: Cut, distance?: number) { return this.sky.mean(cut, this.seed, distance); }
 
   // --- search by properties ------------------------------------------------------------
   async pick(wish: Wish, near: Place = NOW.origin): Promise<Address> { const a = this.search(wish, near, 1)[0]; if (!a) throw new RangeError('Nothing like that within reach'); return a; }

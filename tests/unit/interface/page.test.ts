@@ -59,7 +59,10 @@ it('is there before the engine, tells of faults, and takes keys, clicks and typi
   field.value = 'barred'; field.dispatchEvent(new Event('input')); frame(); expect(m.rows()[0]!.name).toMatch(/barred/i);
   // Letters belong to the field, Esc and Enter to the list.
   win.dispatchEvent(ev('keydown', { code: 'KeyM', key: 'm', target: field })); frame(); frame(); expect(engine.mapped).toBe(false); expect(m.page?.id).toBe('find');
-  win.dispatchEvent(ev('keydown', { code: 'Enter', key: 'Enter', target: field })); frame(); expect(session.activeScenario.id).toBe('barred'); expect(m.page?.id).toBe(undefined);
+  win.dispatchEvent(ev('keydown', { code: 'Enter', key: 'Enter', target: field })); frame(); expect(m.page?.id).toBe(undefined);
+  // Find marks on the map; going is asked for after.
+  expect(engine.mapped).toBe(true); expect(m.mapPick?.name).toMatch(/barred/i); expect(session.activeScenario.id).toBe('spiral');
+  m.goPick(); m.journey!.atOnce(); frame(); expect(engine.mapped).toBe(false); expect(session.activeScenario.id).toBe('barred');
 
   engineAsks = t => { glass.read(t); glass.follow(false); };
   const scene = ids['galaxy-canvas']!, az = session.camera.azDeg, at = (x: number, y: number, more = {}) => ({ clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1, target: scene, ...more });

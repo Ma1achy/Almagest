@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-async function bundle(contents,define) {
+export async function bundle(contents,define,head='') {
   const inputs = {
     name:'engine-inputs',
     setup(b) {
@@ -18,7 +18,7 @@ async function bundle(contents,define) {
   const tables = readdirSync('data/halation').filter(f=>f.endsWith('.json'));
   const banner = `const filmTables = () => Object.fromEntries(${JSON.stringify(tables)}.map(file => [
     '../../../data/halation/'+file, async () => JSON.parse(readTable('data/halation/'+file,'utf8'))
-  ])); import { readFileSync as readTable } from 'node:fs';`;
+  ])); import { readFileSync as readTable } from 'node:fs';` + head;
   const {outputFiles} = await build({
     stdin:{contents,resolveDir:process.cwd()}, platform:'node', format:'esm', bundle:true,write:false,
     plugins:[inputs],loader:{'.wgsl':'text'},banner:{js:banner},logLevel:'error',

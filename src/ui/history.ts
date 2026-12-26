@@ -83,19 +83,23 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     debug.shaderDebugMode = obs.shaderDebugMode ?? 0;
   }
   if (link) restoreExtras(link);
-  const held = () => ({ ...snapshot(), extra: engine.extra(), universe: engine.madeHere() });
+  type WithPlayer = <T>(run: () => T) => T;
+  let withPlayer: WithPlayer = run => run();
+  const held = () => withPlayer(() => ({ ...snapshot(), extra: engine.extra(), universe: engine.madeHere() }));
   type Step = ReturnType<typeof held>;
   function move(from: Step[], to: Step[]) {
     const state = from.pop();
     if (!state) return false;
     to.push(held());
-    put(state);
-    const saved = state.universe;
-    if (saved && saved.seed === engine.universe && engine.shelf.of(saved.id) === saved) {
-      engine.entered = saved.id;
-      setCommon(obs, commonIn(saved));
-    } else engine.entered = 0;
-    engine.putExtra(state.extra);
+    withPlayer(() => {
+      put(state);
+      const saved = state.universe;
+      if (saved && saved.seed === engine.universe && engine.shelf.of(saved.id) === saved) {
+        engine.entered = saved.id;
+        setCommon(obs, commonIn(saved));
+      } else engine.entered = 0;
+      engine.putExtra(state.extra);
+    });
     refresh();
     return true;
   }
@@ -117,6 +121,7 @@ export function createHistory(session: RendererSession, schema: Control[], refre
   }
   return {
     snapshot,
+    withPlayer(fn: WithPlayer) { withPlayer = fn; },
     edit(change: () => void) {
       undo.push(held());
       if (undo.length > 50) undo.shift();

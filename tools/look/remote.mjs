@@ -16,19 +16,24 @@ export async function pageHost(channel, info={}) {
       delete value.png;
       return {...value,out};
     }
+    if (ask.flags.out && typeof value?.png==='string') {
+      writeFileSync(ask.flags.out,Buffer.from(value.png,'base64'));
+      delete value.png;
+      value.out=ask.flags.out;
+    }
     return value;
   };
   try {
     await run(parse(['where']));
     const sample=count=>run(parse(['watch','--n',String(count)]));
-    return {run,sample,info:{...info,build:at.build},context:()=>at,close:channel.close,onDeath:channel.onDeath};
+    return {run,sample,bare:at.settings?.engine==='bare',info:{...info,build:at.build},context:()=>at,close:channel.close,onDeath:channel.onDeath};
   } catch (error) { await channel.close(); throw error; }
 }
 
 export async function published(page, url, flags, close) {
-  const target=pageUrl(url);
+  const target=pageUrl(url), path=flags.bare ? 'bare.html' : '?menu=0&scenario=spiral';
   const timeout=1000*Number(flags.within ?? 180);
-  await page.goto(target+'?menu=0&scenario=spiral',{waitUntil:'domcontentloaded',timeout});
+  await page.goto(target+path,{waitUntil:'domcontentloaded',timeout});
   if (new URL(page.url()).origin!==new URL(target).origin) usage('The build changed origin');
   await page.waitForFunction(()=>window.almagest && (!window.almagest.ask || window.almagest.ready),null,{timeout});
   const host=await pageHost({

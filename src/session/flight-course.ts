@@ -4,7 +4,7 @@ import type { Where } from '../names/where';
 import { filmMoment, type Moment } from '../universe/clock';
 import type { FlightGalaxy } from './flight-galaxies';
 import type { FlightSystem } from './flight-systems';
-import { gone } from './universe';
+import { gone } from '../journey/gone';
 
 export type Rows = [V3, V3, V3];
 export interface Point { eye: FramePosition; back: V3; nearPc: number }

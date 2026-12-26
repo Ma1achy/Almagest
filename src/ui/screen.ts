@@ -57,12 +57,18 @@ export interface Inset extends Box { image: CanvasImageSource; /** Only so much 
 export class Dots {
   data: Uint32Array<ArrayBuffer>;
   insets: Inset[] = [];
+  spanW: number;
+  spanH: number;
+  edgeText = false;
+  /** Set by a tool that wants to read what is written: each text with the dot it begins at. */ written?: { text: string; x: number; y: number }[];
   /** The scene is drawn on something pale. */ pale = false;
   /** First and last lit dot of each row. */
   private from: Int32Array;
   private to: Int32Array;
   /** For the edge: kept, so that nothing is made anew with every picture. */ private soft?: Record<'edge' | 'light' | 'r' | 'g' | 'b', Float32Array>;
   constructor(public w: number, public h: number) {
+    this.spanW = w;
+    this.spanH = h;
     this.data = new Uint32Array(w * h);
     this.from = new Int32Array(h).fill(w);
     this.to = new Int32Array(h).fill(-1);
@@ -128,9 +134,15 @@ export class Dots {
   icon(name: Icon, x: number, y: number, c = WHITE) { this.rows(ICONS[name], x, y, c); }
   /** `y` is the top of the capitals. Returns where the next text may begin. */
   text(text: string, x: number, y: number, c = WHITE, k = 1): number {
+    this.written?.push({ text, x: x + measure(text) * k / 2, y: y + 3 * k });
     for (const s of signs(text)) {
       if (s === ' ') { x += 4 * k; continue; }
       const g = GLYPHS[s]!;
+      if (this.edgeText && c !== BLACK) {
+        art(g).forEach((r, j) => {
+          for (let i = 0; i < r.length; i++) if (r[i] === '#') this.rect(x + i * k - 1, y + j * k - 1, k + 2, k + 2, EDGE);
+        });
+      }
       this.rows(g, x, y, c, k);
       x += (widthOf(g) + 1) * k;
     }

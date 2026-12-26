@@ -148,6 +148,28 @@ describe('the scene among the galaxies of the catalogue', () => {
     const a = look(0, 600), b = look(.3, 600), c = look(.3, 900), d = look(.3, 900, 40);
     expect(a.records.length / 16).toBe(a.weights.length); expect(a.weights.length).toBeGreaterThan(0);
     expect(b.records).toBe(a.records); expect(b.weights).toBe(a.weights); expect(c.records).toBe(a.records); expect(c.weightKey).not.toBe(a.weightKey); expect(d.records).toBe(a.records); expect(d.weightKey).not.toBe(c.weightKey);
+  });
+  it('uses the shown camera for the catalogue and holds the player voyage and galaxy during map flight', async () => {
+    const h = host(), u = new Universe(h, () => fake(), 1);
+    await u.open(); await until(u, () => u.last.count > 0);
+    const stage = u.stage.key, goal = KEPT[1]!;
+    const shown = structuredClone(h.camera);
+    const first = u.targets(1)[0]!;
+    Object.assign(h, { shownCamera: shown, holdScene: true });
+    await u.flyTo({ galaxy: goal.at });
+    const mapAt: [number, number, number] = [0, -1500, 0];
+    h.camera.flyPos = mapAt;
+    u.tick(.05);
+    expect(h.camera.flyPos).toEqual(mapAt);
+    expect(u.travelling).toBe(true);
+    expect(u.empty).toBe(false);
+    expect(u.stage.key).toBe(stage);
+    expect(u.targets(1)[0]).toEqual(first);
+    Object.assign(h, { holdScene: false });
+    u.halt();
+    await u.flyTo({ galaxy: goal.at }, 1);
+    expect(u.travelling).toBe(false);
+    expect(h.camera.flyPos).not.toEqual(mapAt);
     u.close();
   });
   it('takes no galaxy away on a turn, a drag, a longer lens or a coarser picture', async () => {

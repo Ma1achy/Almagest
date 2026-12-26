@@ -15,6 +15,7 @@ import type { Bands } from './body/frame';
 import type { Moment } from '../universe/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
 import type { Job } from './jobs';
+import type { Growing } from './skeleton';
 import type { Joints } from './joints';
 import type { MaterialRow } from '../core/matter-types';
 import type { Solid } from './solid/bodies';
@@ -155,6 +156,10 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   place?: { layers: readonly { cellM: number; reachM: number; fromM?: number; applies?(land?: Land): boolean; /** Belongs to the ground's own surface until it stands there: that is told which cells are filled (light/carried.ts). */ carried?: true }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
   /** Radius round the item's origin that holds all it draws, m; never too small. */
   reachM(item: Item<R, P>): number;
+  /** For whoever draws it as its axes, in lines. */
+  grows?: Growing<R, P>;
+  /** How high it, or a piece of it, stands over its foot, m: for whoever draws it as a mark. */
+  heightM?(r: R, piece?: P): number;
   /** From how far to how far it, or a group of its pieces, can be seen, m; outside it takes no room in the picture, and no level is asked for that only a nearer one would need. */
   rangeM?(r: R): readonly [from: number, until: number];
   /** What stands for it when it is too small to be seen as a thing: then it stays, as a point of light. Without this it is left out. */
@@ -191,14 +196,18 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   builds?: Readonly<Record<string, Build<R>>>;
   /** Shared fields it reads when it places, owns, or changes (engine/fields). */
   fields?: { reads?: readonly FieldId[]; owns?: readonly OwnerOf[]; changes?: readonly ChangeOf[] };
-  gpu: GpuPart;
+  gpu?: GpuPart;
 }
 
-export type AnyKind = Kind<any, any, any, any>;
+export type DrawnKind<S extends RowSpec = RowSpec, R extends object = object, P extends object = object, T extends SettingsSpec = SettingsSpec> = Kind<S, R, P, T> & { gpu: GpuPart };
 
+export type AnyKind = Kind<any, any, any, any>;
+export type AnyDrawnKind = AnyKind & { gpu: GpuPart };
+
+const refuse = (id: string, why: string): never => { throw new Error(`Kind '${id}': ${why}`); };
 /** Checks a kind and lets TypeScript work out its types from what is written. */
-export function kind<S extends RowSpec, R extends object, P extends object = never, T extends SettingsSpec = Record<never, never>>(k: Kind<S, R, P, T>): Kind<S, R, P, T> {
-  const wrong = (why: string): never => { throw new Error(`Kind '${k.id}': ${why}`); };
+export function worldKind<S extends RowSpec, R extends object, P extends object = never, T extends SettingsSpec = Record<never, never>>(k: Kind<S, R, P, T>): Kind<S, R, P, T> {
+  const wrong = (why: string) => refuse(k.id, why);
   if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(k.id)) wrong('an id has small letters and figures, joined by -');
   const first = k.levels[0] ?? wrong('it has no level');
   if (first.needs || first.more?.some(m => m.needs)) wrong('level 0 may need nothing: it is what is drawn while everything else is being made');
@@ -213,10 +222,18 @@ export function kind<S extends RowSpec, R extends object, P extends object = nev
   }));
   if (k.row.time && !k.time) wrong('its row has a time block and nobody fills it');
   if (k.row.band && !k.band) wrong('its row has a band block and nobody fills it');
-  const name = wgslName(k.id);
-  for (const f of ['pose', 'matter']) if (!new RegExp(`\\bfn\\s+${name}_${f}\\s*\\(`).test(k.gpu.wgsl)) wrong(`its shader text has no function ${name}_${f}`);
-  if (/@(group|binding)\b/.test(k.gpu.wgsl)) wrong('its shader text binds something; a kind binds nothing');
   return k;
+}
+
+export function drawnKind<K extends AnyKind>(world: K, gpu: GpuPart): K & { gpu: GpuPart } {
+  const wrong = (why: string) => refuse(world.id, why);
+  const name = wgslName(world.id);
+  for (const f of ['pose', 'matter']) if (!new RegExp(`\\bfn\\s+${name}_${f}\\s*\\(`).test(gpu.wgsl)) wrong(`its shader text has no function ${name}_${f}`);
+  if (/@(group|binding)\b/.test(gpu.wgsl)) wrong('its shader text binds something; a kind binds nothing');
+  return { ...world, gpu };
+}
+export function kind<S extends RowSpec, R extends object, P extends object = never, T extends SettingsSpec = Record<never, never>>(k: DrawnKind<S, R, P, T>): DrawnKind<S, R, P, T> {
+  return drawnKind(worldKind(k), k.gpu) as DrawnKind<S, R, P, T>;
 }
 
 export const wgslName = (id: string): string => id.replaceAll('-', '_');

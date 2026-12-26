@@ -8,7 +8,7 @@ import type { Hosts } from './hosts';
 
 const rowBytes = (scene: FlatScene) => scene.groups.reduce((n, group) => n + group.allocatedBytes, 0);
 
-export function makeFrame(world: World, view: View, limits: Limits, scene: FlatScene): FrameReading {
+export function makeFrame(world: World, view: View, limits: Limits, scene: FlatScene, look = false): FrameReading {
   const begin = performance.now();
   const time = moment(view.time);
   const clock = performance.now();
@@ -18,6 +18,7 @@ export function makeFrame(world: World, view: View, limits: Limits, scene: FlatS
   const seen = performance.now();
   const ms = { clock: clock - begin, eye: seen - clock, ask: 0, choose: 0, make: 0, place: 0, draw: 0, count: 0 };
   const reading: FrameReading = { eye, asked: 0, choices: [], chosen: {}, late: [], faults: [], over: 0, bytes: 0, hostBytes: 0, drawn: false, allocatedRowBytes: 0, ms };
+  if (look) reading.made = [];
   const before = rowBytes(scene);
   const here = ask(world, reading, eye, world.roots);
   const asked = performance.now();

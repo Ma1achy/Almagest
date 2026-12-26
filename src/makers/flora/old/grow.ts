@@ -1,6 +1,7 @@
 // source: cloud/living-places adea8756b, photoreal/tools/objects/living-ground/grow.ts
 // A tree's skeleton from species, age, seed, light and wind history. Crowns fill the lit space their neighbours leave (space colonisation, Runions 2007);
 // conifers add a whorl a year; palms, joshua trees and columns have rules of their own. Thickness follows the pipe law. No state is kept: same input, same tree.
+import { tape } from '../../../core/tape';
 import { type V3, type Affine, Mesh, Rand, GOLD, TAU, UNIT, add, along, basis, clamp, cross, dot, len, mad, mix, noise, rot, sat, scale, smooth, sub, tube, unit } from './kit';
 import type { ShootSpec, LeafSpec } from './leaf';
 import type { Pigment } from './light';
@@ -35,13 +36,18 @@ export function dimensions(S: Species, E: Place, R = new Rand(E.seed * 7919 + 13
   const K = new Skel(), z = sizeAt(E.age), g = E.g ?? 1; K.H = S.H * z.h * (1 + 0.22 * E.crowd * (S.form === 'crown' ? 1 : 0.3)) * (0.88 + 0.24 * R.u()) * g ** -0.33 * (1 - 0.35 * (E.gale ?? 0)); K.D = S.D * z.d * (1 - 0.35 * E.crowd) * g ** 0.25 * (0.9 + 0.2 * R.u()); K.R = S.R * z.h ** 0.9 * (1 - 0.48 * E.crowd) * (0.9 + 0.2 * R.u()) * g ** -0.2; K.base = K.H * mix(S.base, Math.max(S.base, S.form === 'whorl' ? 0.45 : 0.52), E.crowd) * smooth(0, 0.35, E.age + 0.1);
   return K;
 }
+/** What the recorder keeps of a skeleton: corners, which bears which, order and radius. */
+const skel = (K: Skel) => ({ P: K.P.flat(), up: K.up, ord: K.ord, r: K.r, shoots: K.at.length });
 export function grow(S: Species, E: Place): Skel {
   const R = new Rand(E.seed * 7919 + 13), K = dimensions(S, E, R);
-  if (S.form === 'crown') crown(S, E, K, R); else if (S.form === 'whorl') whorls(S, E, K, R); else if (S.form === 'palm') palm(S, E, K, R); else if (S.form === 'fork') fork(S, E, K, R); else column(S, E, K, R); hurt(S, E, K); if (E.gale && E.wind && S.form !== 'column') flag(K, E); foot(S, K, R); return K;
+  tape?.step('size', { species: S.name, age: E.age, crowd: E.crowd }, { H: K.H, R: K.R, base: K.base, D: K.D });
+  if (S.form === 'crown') crown(S, E, K, R); else if (S.form === 'whorl') whorls(S, E, K, R); else if (S.form === 'palm') palm(S, E, K, R); else if (S.form === 'fork') fork(S, E, K, R); else column(S, E, K, R); tape?.step('axes', { form: S.form }, skel(K)); hurt(S, E, K); tape?.step('damage', { snag: E.snag, storm: E.storm, dieback: E.dieback, browse: E.browse }, skel(K)); if (E.gale && E.wind && S.form !== 'column') flag(K, E); tape?.step('wind', { gale: E.gale, wind: E.wind }, skel(K)); foot(S, K, R); tape?.step('roots', { roots: S.roots, stilts: S.stilts }, { roots: K.roots }); return K;
 }
+/** Height at which a dead tree has broken off, m; with the numbers that say what else it lost. */
+export const stubM = (E: Place, K: Pick<Skel, 'H'>, R = new Rand(E.seed * 131 + 9)): number => K.H * (0.45 + 0.45 * R.u());
 /** Storm, sickness and mouths. Its own random numbers, so that the same tree unhurt is the same tree. A radius of -1 marks wood that is gone. */
 function hurt(S: Species, E: Place, K: Skel): void {
-  if (E.snag) { const R = new Rand(E.seed * 131 + 9), top = K.H * (0.45 + 0.45 * R.u()), keep = 0.018 + 0.03 * R.u(); K.at = []; for (let i = 1; i < K.n; i++) { const u = K.up[i]!; K.dead[i] = true; if (u >= 0 && (K.r[u]! < 0 || K.r[i]! < keep || (K.ord[i] === 0 && K.P[i]![2] > top) || (K.ord[i] === 1 && K.ord[u] === 0 && R.u() < 0.35))) K.r[i] = -1; } return; }
+  if (E.snag) { const R = new Rand(E.seed * 131 + 9), top = stubM(E, K, R), keep = 0.018 + 0.03 * R.u(); K.at = []; for (let i = 1; i < K.n; i++) { const u = K.up[i]!; K.dead[i] = true; if (u >= 0 && (K.r[u]! < 0 || K.r[i]! < keep || (K.ord[i] === 0 && K.P[i]![2] > top) || (K.ord[i] === 1 && K.ord[u] === 0 && R.u() < 0.35))) K.r[i] = -1; } return; }
   if (!(E.storm || E.dieback || E.browse)) return; const R = new Rand(E.seed * 131 + 7), n = K.n, state = new Uint8Array(n), w = new Float64Array(n).fill(1); for (let i = n - 1; i > 0; i--) if (K.up[i]! >= 0) w[K.up[i]!]! += w[i]!; const all = w[0]!;
   if (S.form === 'crown' || S.form === 'whorl') { const bough: number[] = []; for (let i = 1; i < n; i++) if (K.up[i]! >= 0 && K.ord[i]! > 0 && !K.dead[i] && w[i]! > all * 0.006 && w[i]! < all * 0.16 && w[K.up[i]!]! > w[i]! * 1.4) bough.push(i); const pick = (m: number, s: number) => { for (let q = 0; q < m && bough.length; q++) state[bough.splice(Math.floor(R.u() * bough.length), 1)[0]!] = s; }; pick(Math.round((E.storm ?? 0) * bough.length * 0.10 + (E.storm ?? 0) * R.u()), 1); pick(Math.round((E.dieback ?? 0) * bough.length * 0.22), 3); if (R.u() < (E.storm ?? 0) * 0.3) { let t = -1; for (let i = 0; i < n; i++) if (K.ord[i] === 0 && K.P[i]![2] > K.H * (0.55 + 0.3 * R.u())) { t = i; break; } if (t > 0) state[t] = 1; } }
   const run = new Uint16Array(n); for (let i = 1; i < n; i++) { const u = K.up[i]!; if (u < 0) continue; if (state[u] && !state[i]) { state[i] = state[u]!; run[i] = run[u]! + 1; } if (state[i] === 1 && run[i]! > 1 + i % 3) state[i] = 2; if (state[i] === 1 || state[i] === 3) K.dead[i] = true; if (state[i] === 3 && w[i]! < 3 && (i * 0.618) % 1 < 0.6) state[i] = 2; if (state[i] === 2) K.r[i] = -1; }

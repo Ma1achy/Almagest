@@ -1,7 +1,28 @@
 import type { Engine } from './engine';
+import type { Sphere } from '../engine/body/scene';
 import { gasAndBirths, stellarBudget } from '../makers/galaxy/physics/galaxy-model';
-import { bodyOf, periodOf, SUN_KG, type Body } from '../universe/systems/record';
+import { worldKind } from '../names/where';
+import { starKind } from '../search/find';
+import type { MapKind } from '../session/system-map';
+import { bodyOf, periodOf, SUN_KG, type Body, type StarSystem } from '../universe/systems/record';
 import * as say from './say';
+
+const KINDS: Record<string, string> = { rock: 'Rocky world', cloud: 'Cloudy world', sea: 'World with a sea', ice: 'Icy world', soot: 'Dark world' };
+const discKind = (d: string) => /^(age-\d\d|needle|off|clumps|zodiacal)/.test(d) ? 'Star with debris' : 'Young star';
+export const kindOf = (s: Sphere, own?: StarSystem | null) => { const b = own && bodyOf(own, s.id); return b ? b.fed ? 'Black hole' : b.birth ? discKind(b.birth) : b.kind === 'star' ? starWords(b) : b.kind === 'comet' ? 'Comet' : b.twin ? 'Double planet' : b.kind === 'moon' ? b.make === 'sea' ? 'Moon with a sea' : 'Moon' : ofGas(b) ? gasWords(b) : KINDS[b.make]! : plainKind(s); };
+const gasWords = (b: Body) => { const k = worldKind(b); return k[0]!.toUpperCase() + k.slice(1); };
+/** A star by its surface and size (search/find.ts), in one or two words. */
+export const starWords = (b: Pick<Body, 'temperature' | 'radius' | 'gone'>) => ({ 'white dwarf': 'White dwarf', 'neutron star': 'Neutron star', 'black hole': 'Black hole', 'red dwarf': 'Red dwarf', 'sunlike star': 'Yellow star', 'white star': 'White star', 'blue star': 'Blue star', 'giant star': 'Giant star' })[starKind(b)];
+const plainKind = (s: Sphere) => s.albedo === undefined ? 'Star' : s.id === 'moon' ? 'Moon' : 'Rocky world';
+
+/** What the map says of a body: its kind for the icon, and a few words with its size. */
+export function describeBody(e: Engine, id: string): { mapKind: MapKind; what: string } {
+  const s = e.sphere(id)!, b = e.record && bodyOf(e.record, id);
+  const mapKind: MapKind = b ? b.kind : s.albedo === undefined ? 'star' : id === 'moon' ? 'moon' : 'planet';
+  const word = b?.kind === 'dwarf' ? 'Dwarf world' : kindOf(s, e.record);
+  const size = b?.fed || b?.kind === 'star' ? suns(b.mass) : say.length(2 * s.radiusM);
+  return { mapKind, what: `${word}, ${size}` };
+}
 
 export const ofGas = (b: Pick<Body, 'make'>) => b.make === 'giant' || b.make === 'neptune';
 export const airOf = (b: Pick<Body, 'air' | 'make'>) => ofGas(b) ? 'Air of hydrogen and helium, no surface' : airText(b.air), airText = (pa: number) => pa > 0 ? 'Air ' + (pa >= 100 ? say.value(pa / 1e5) + ' bar' : say.value(pa) + ' Pa') : 'No air';

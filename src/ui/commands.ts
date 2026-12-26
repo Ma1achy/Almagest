@@ -122,6 +122,7 @@ const actions: Record<string, Command['run']> = {
   view(args, env) {
       const e = needEngine(env);
       if (!e) return 'Engine not ready';
+      if (/^fields?(\s|$)/i.test(args.trim())) return import('./commands-fields').then(m => m.fieldCommand(e, args));
       const json = /\s+json$/i.test(args), id = args.trim().toLowerCase().replace(/\s+json$/, ''), v = viewByName(id);
       if (id === 'list') return snapshot(e, env, json ? 'json' : id, json);
       if (v && isSnapshot(v)) {
@@ -297,7 +298,7 @@ declare global {
     almagest?: {
       run: (line: string) => Promise<string>;
       readonly ready: boolean;
-      ask: (words: string[], signal?: AbortSignal) => Promise<unknown>;
+      ask: (words: string[], signal?: AbortSignal, waits?: { settle(): Promise<void> }) => Promise<unknown>;
       console: { readonly entries: Pick<Console['entries'][number],'kind'|'text'>[] };
     };
   }

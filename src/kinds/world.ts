@@ -1,0 +1,36 @@
+import type { AnyKind } from '../engine/kind';
+import { alienAnimal } from './alien-animal/world';
+import { animal } from './animal/world';
+import { beechWood } from './beech-wood/world';
+import { smallLife } from './small-life/world';
+import { standingMist } from './standing-mist/world';
+import { farWood } from './far-wood/world';
+import { alienThings } from './alien-things/world';
+import { fern } from './fern/world';
+import { floatingIsle } from './floating-isle/world';
+import { fungi } from './fungi/world';
+import { groundPieces } from './ground-pieces/world';
+import { hangingRock } from './hanging-rock/world';
+import { herb } from './herb/world';
+import { laidBuilding } from './laid-building/world';
+import { laidThings } from './laid-things/world';
+import { looseStones } from './loose-stones/world';
+import { placeThings } from './place-things/world';
+import { rockRoof } from './rock-roof/world';
+import { madeThing } from './made-thing/world';
+import { oldWorks } from './old-works/world';
+import { oldTown } from './old-town/world';
+import { rockPlace } from './rock-place/world';
+import { rockWall } from './rock-wall/world';
+import { spaceShip } from './space-ship/world';
+import { spaceStation } from './space-station/world';
+import { alienWild } from './alien-wild/world';
+import { seaIsle } from './sea-isle/world';
+import { seaLife } from './sea-life/world';
+import { thrownMelt } from './thrown-melt/world';
+import { tree } from './tree/world';
+import { template } from './template/world';
+
+const registered = import.meta.glob<AnyKind>('./*/register-world.ts', { eager: true, import: 'default' });
+
+export const WORLD_KINDS: readonly AnyKind[] = [smallLife, template, looseStones, groundPieces, laidBuilding, tree, farWood, fern, spaceStation, spaceShip, herb, rockWall, beechWood, floatingIsle, standingMist, alienThings, alienWild, alienAnimal, rockRoof, placeThings, fungi, hangingRock, thrownMelt, laidThings, animal, rockPlace, seaLife, seaIsle, oldTown, madeThing, oldWorks, ...Object.values(registered)];

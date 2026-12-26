@@ -1,4 +1,5 @@
 import type { Moment } from '../universe/clock';
+import type { WebDraw } from './level-web';
 import type { FrameReading } from './world-level';
 import type { CameraState, FlightFrames } from '../core/camera';
 import type { CameraStarfieldStats } from '../makers/galaxy/subsystems/camera-starfield';
@@ -17,31 +18,33 @@ export interface FlatItems {
 }
 // source: two answers of 10 ms under a turn of 290 degrees a second, in a view 60 degrees high
 export const TURN_ROOM = 1 / 8;
+/** An eye that is expected soon, and the bodies as they stand then. */
+export interface EyeThen { /** Seconds from now. */ inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 /** One frame asked for. What did not change since the last one is left out. */
 export interface BareRequest {
-  /** The galaxy that is the scene, and how often its model was made anew. */ address: string; epoch: number;
+  /** The galaxy whose axes the camera has. */ address: string;
+  /** How often the old renderer's session made its galaxy anew; the answer says it back. */ epoch?: number;
   time: Moment;
   /** Something it waited for has come. */ wake?: boolean;
   /** Count what is held, and say every choice. */ measure?: boolean;
+  /** Make this frame anew and say how: a look at it. */ look?: boolean;
   viewChanged: boolean;
-  params?: ProceduralGalaxyParams;
   font?: BitmapFont;
   camera: CameraState;
   /** Share of the picture that is chosen beyond each of its edges: the eye turns on before the answer comes. */ room?: number;
   frames: FlightFrames;
+  /** Where the eye will be, the nearest time first: what is lacking there is made while nothing is lacking here. The same list while it says the same. */ ahead?: readonly EyeThen[];
   debug: DebugOverlayConfig;
-  empty: boolean;
-  catalogue?: Float64Array;
-  publishCatalogue?: boolean;
+  /** Of the universe; the fields of the register are sampled from it. */ seed?: number;
   bodies?: BodyScene | null;
   items?: FlatItems;
 }
 export interface BareAnswer {
-  epoch: number;
+  epoch?: number;
   /** Marks alone: the same frame comes again with its stars. */ coarse: boolean;
   reading: FrameReading;
   memory?: Record<string, number>;
-  aroundMs?: number;
+  /** For a look: the worker's queue of jobs, where it has one. */ queue?: unknown;
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];
   stars?: CameraStarfieldStats;
@@ -51,7 +54,10 @@ export interface BareAnswer {
   dynamic?: Float32Array;
   visited: number;
   galaxies: number;
+  standsFor?: number;
+  web?: WebDraw;
   patches: number;
+  /** Ground pages drawn, by level. */ groundLevels?: Record<number, number>;
   things: number;
   late: number;
   error: string;

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { axesOf, between, dimming, firstLight, keyOf, pickSpot, skyTable, spectrumAt, spots, type View } from '../../src/universe/sky';
-import { addressOf, gone } from '../../src/session/universe';
+import { gone } from '../../src/journey/gone';
+import { addressOf } from '../../src/session/universe';
 import type { Vec3 } from '../../src/universe/interface';
 import { fluxOf, galaxyAt, listed } from './universe-fixtures';
 

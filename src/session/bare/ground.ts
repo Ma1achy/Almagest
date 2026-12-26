@@ -1,22 +1,26 @@
 import { CELLS, STORE, direction, nodeAt } from '../../core/cube';
 import type { Vec3 } from '../../core/frames';
 import { TEXEL_PX, fitted, patchOf, texelKm, type GroundView } from '../../kinds/planet/land/ask';
-import { boundsKm, choose, type Read } from '../../kinds/planet/land/choose';
+import { UNMADE_KM, boundsKm, choose, type Read } from '../../kinds/planet/land/choose';
 import type { Page } from '../../kinds/planet/land/pack';
 import type { Land } from '../../kinds/planet/land/relief';
 import type { PageMaker } from '../../kinds/planet/land/page-maker';
 import type { Patch } from '../../kinds/planet/land/patch';
-import { PageTable, type PageName } from '../../kinds/planet/land/table';
+import { ENTRIES, PageTable, type PageName } from '../../kinds/planet/land/table';
+import { SIDE, Underlay, cubeEdges, wall } from '../../kinds/planet/land/under';
 import { groundColour } from '../../engine/flat-cells';
 import type { FlatScene } from '../../engine/flat-scene';
 import { grid } from '../../engine/flat-sphere';
+import { Setbacks } from '../../engine/setbacks';
 import type { Extent } from '../../engine/world-level';
 
 // source: requested 2,000 ground patches, plus space for their parents
 const ROOM = 3072;
-export const SIDE = 4;
-// source: six faces of a cube, the first ground pages requested together
-const BATCH = 6;
+/** With what the eye is about to see: as many as the table takes. */
+const KEPT = ENTRIES / 4;
+export { SIDE };
+// source: tools/perf/filling.test.ts, pages of 1.7 ms from six makers in the 45 ms that a slow frame takes, and half as many again
+const MOST_ASKED = 256;
 export function patchMesh(radiusM: number, { face, level, i, j }: PageName, page: Pick<Page, 'height' | 'midM'> | Patch) {
   const positions: Vec3[] = [];
   for (let y = 0; y <= CELLS; y += CELLS / SIDE) for (let x = 0; x <= CELLS; x += CELLS / SIDE) {
@@ -28,7 +32,9 @@ export function patchMesh(radiusM: number, { face, level, i, j }: PageName, page
   return positions;
 }
 
-export interface GroundDelivery { land: Land; radiusM: number; name: PageName; page: Page }
+export interface GroundDelivery { land: Land; radiusM: number; name: PageName; page: Page | Patch }
+/** Patches that are shown together, or less when none is missing any more. */
+const TOGETHER = 64;
 
 export type { Patch };
 
@@ -58,19 +64,36 @@ export function squaresPx(points: readonly Vec3[], { eye, axes, focalPx, widthPx
   return out;
 }
 
+function seen(squares: Float64Array, covered: number) {
+  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) if (covered >> (2 * Math.floor(2 * y / SIDE) + Math.floor(2 * x / SIDE)) & 1) squares[y * SIDE + x] = 0;
+  return squares;
+}
+
 export class FlatGround {
-  private readonly table = new PageTable(ROOM);
-  private readonly heights = { low: new Float32Array(ROOM), high: new Float32Array(ROOM) };
+  private readonly table = new PageTable(KEPT);
+  private readonly heights = { low: new Float32Array(KEPT), high: new Float32Array(KEPT) };
   private readonly points: Vec3[][] = [];
   private readonly fields: (Patch | undefined)[] = [];
-  private readonly split = new Uint8Array(ROOM);
+  private readonly under = new Underlay(KEPT);
+  private readonly unmade: Vec3[][] = [];
   private picture = 0;
-  private readonly pending: PageName[] = [];
-  private readonly answers: { name: PageName; page: Page | Patch }[] = [];
-  error = '';
+  /** By name. */
+  private readonly pending = new Map<string, Asked>();
+  private asks = 0;
+  private wanted = 0;
+  private readonly answers: { name: PageName; page: Page | Patch; ahead: boolean }[] = [];
+  private ahead: readonly GroundView[] = [];
+  /** Which of the views ahead is being made, and the picture that last looked. */
+  private turn = 0;
+  private looked = 0;
+  /** Made, and not told of yet. */
+  private fresh: GroundDelivery[] = [];
+  /** By name. The patch above stands for each until it is there. */
+  private readonly setbacks = new Setbacks();
   late = 0;
   count = 0;
-  constructor(readonly land: Land, readonly radiusM: number, private readonly wake: (page?: GroundDelivery) => void,
+  beneath = 0;
+  constructor(readonly land: Land, readonly radiusM: number, private readonly wake: (pages?: GroundDelivery[]) => void,
     private readonly maker: PageMaker<Page | Patch>) {}
 
   /** Everything of one view at once. */
@@ -81,72 +104,146 @@ export class FlatGround {
   /** The patches that this view shows, and after them those it lacks, the nearest first. */
   select(view: GroundView): GroundPatch[] {
     const { radiusM, table, answers } = this;
-    for (const { name, page } of answers) {
+    for (const { name, page, ahead } of answers) {
       const slot = table.take(name, this.picture, true);
       if (slot < 0) {
-        this.error = 'Ground page could not be stored';
+        // What this picture shows comes before what a later one may.
+        if (ahead) continue;
+        this.setback(nameKey(name), 'no room to keep it');
         continue;
       }
       const bounds = boundsKm(page);
       this.heights.low[slot] = bounds.low; this.heights.high[slot] = bounds.high;
       if ('heightM' in page) this.fields[slot] = page;
       this.points[slot] = patchMesh(radiusM, name, page);
+      this.under.set(slot, name.face, name.i, name.j, this.points[slot]!, name.level ? this.points[table.above(slot)] : undefined);
     }
     answers.length = 0;
     this.picture++;
-    // What is made, and what can be made next: under a page that is not there yet nothing is known, and nothing of it counts.
-    const next = ({ slot, name }: Read) => slot >= 0 || !name.level || table.find({ ...name, level: name.level - 1, i: name.i >> 1, j: name.j >> 1 }) >= 0;
-    const ask = (texelPx: number) => choose(table, this.heights, 0, radiusM / 1000, [view], texelPx, Infinity).filter(next);
-    let texelPx = TEXEL_PX, pages = ask(texelPx);
-    // All of the picture a little coarser, not the ground at one's feet alone.
-    while (pages.length > ROOM) pages = ask(texelPx = fitted(texelPx, pages.length, ROOM));
-    this.count = this.late = 0;
-    this.split.fill(0);
-    for (const { name, slot } of pages) {
-      if (slot < 0) { this.late++; continue; }
-      table.want(slot, this.picture);
-      if (name.level) this.split[table.above(slot)]!++;
+    const pages = this.read(view);
+    this.wanted = pages.length;
+    this.count = this.beneath = this.late = this.asks = 0;
+    for (const { slot } of pages) {
+      if (slot < 0) this.late++;
+      else table.want(slot, this.picture);
     }
     const radiusKm = radiusM / 1000, widthKm = texelKm(radiusKm), shown: GroundPatch[] = [], lacking: GroundPatch[] = [];
+    this.lower(pages, widthKm);
     for (const { name, slot } of pages) {
-      if (slot >= 0) {
-        if (this.split[slot] === 4) continue;
-        let parent = table.above(slot);
-        while (parent >= 0 && this.split[parent] === 4) parent = table.above(parent);
-        if (parent >= 0) continue;
-      }
       const { face, level, i, j } = name, { mid, reach } = patchOf(radiusKm, face, level, i, j);
-      const distanceKm = Math.hypot(...mid.map((x, k) => x * radiusKm - view.eye[k]!));
+      const awayKm = Math.hypot(...mid.map((x, k) => x * radiusKm - view.eye[k]!)), distanceKm = slot < 0 ? Math.max(awayKm - reach, .001) : awayKm;
       (slot < 0 ? lacking : shown).push({ name, slot, distanceM: distanceKm * 1000, radiusM: reach * 1000, errorM: widthKm(level) * 1000 });
     }
     return [...shown, ...lacking.sort((a, b) => a.distanceM - b.distanceM)];
   }
 
+  private lower(pages: readonly Read[], widthKm: (level: number) => number) {
+    const { under, table } = this;
+    under.begin(pages.flatMap(({ slot }) => slot < 0 ? [] : [slot]));
+    for (let k = pages.length - 1; k >= 0; k--) {
+      const { name, slot } = pages[k]!;
+      if (slot >= 0) under.draw(slot, table.above(slot), name.i, name.j, widthKm(name.level) * 1000);
+    }
+  }
+
+  /** The pages that a view reads: what is made, and what can be made next. Under a page that is not there yet nothing is known, and nothing of it counts. */
+  private read(view: GroundView) {
+    const { table } = this;
+    const next = ({ slot, name }: Read) => slot >= 0 || !name.level || table.find({ ...name, level: name.level - 1, i: name.i >> 1, j: name.j >> 1 }) >= 0;
+    const ask = (texelPx: number) => choose(table, this.heights, 0, this.radiusM / 1000, [view], texelPx, Infinity).filter(next);
+    let texelPx = TEXEL_PX, pages = ask(texelPx);
+    // All of the picture a little coarser, not the ground at one's feet alone.
+    while (pages.length > ROOM) pages = ask(texelPx = fitted(texelPx, pages.length, ROOM));
+    return pages;
+  }
+
   /** Draws a patch that is there and asks for one that is not. */
   flat(out: FlatScene, frame: number, { name, slot }: GroundPatch, errorPx: number, view: GroundView, patches?: PatchView) {
     if (slot >= 0) {
-      const points = this.points[slot]!;
-      if (patches) patches.add(frame, points, name.level, this.fields[slot]!, squaresPx(points, view));
+      const points = this.under.mesh(slot, this.points[slot]!), covered = this.under.covered[slot]!;
+      if (patches) patches.add(frame, points, name.level, this.fields[slot]!, seen(squaresPx(points, view), covered));
       else grid(out, frame, points, SIDE, groundColour(name.level));
-      this.count++;
+      this.wallEdges(out, frame, name, points);
+      if (covered === 15) this.beneath++;
+      else this.count++;
       return;
     }
-    const { pending, land, radiusM, answers } = this;
-    if (this.error || pending.length >= BATCH) return;
-    if (pending.some(p => p.face === name.face && p.level === name.level && p.i === name.i && p.j === name.j)) return;
-    pending.push(name);
-    this.maker.ask({ land, radiusM, ...name }, page => {
-      pending.splice(pending.indexOf(name), 1);
-      answers.push({ name, page });
-      if (!('heightM' in page)) this.wake({ land, radiusM, name, page });
-      else if (!pending.length) this.wake();
+    // source: kinds/planet/land/choose.ts UNMADE_KM, deeper than any ground; of a small ball, the width of a face's texel
+    if (!name.level) {
+      const depthM = Math.min(-UNMADE_KM * 1000, texelKm(this.radiusM / 1000)(0) * 1000);
+      const points = this.unmade[name.face] ??= patchMesh(this.radiusM, name, { heightM: new Float64Array((SIDE + 1) ** 2).fill(-depthM) } as Patch);
+      grid(out, frame, points, SIDE, groundColour(0));
+      this.wallEdges(out, frame, name, points);
+    }
+    // The nearest of this picture; what is farther waits or is taken back.
+    if (this.asks++ < MOST_ASKED) this.ask(name, errorPx, false);
+  }
+
+  private wallEdges(out: FlatScene, frame: number, { level, i, j }: PageName, points: Vec3[]) {
+    if (this.wanted <= 6 && (!this.late || this.late === this.wanted)) return;
+    // source: twice the width of a face's texel, below the ball that stands for a face and the sag of its chords
+    for (const edge of cubeEdges(level, i, j)) wall(out, frame, edge.map(k => points[k]!), this.radiusM - 2 * texelKm(this.radiusM / 1000)(0) * 1000, groundColour(level));
+  }
+
+  private ask(name: PageName, errorPx: number, ahead: boolean) {
+    const { pending, land, radiusM, answers, picture } = this;
+    const key = nameKey(name);
+    if (this.setbacks.waits(key)) return;
+    const had = pending.get(key);
+    if (had) {
+      if (ahead && !had.ahead) return;
+      Object.assign(had, { picture, errorPx, ahead });
+      return;
+    }
+    const asked: Asked = { picture, errorPx, ahead };
+    pending.set(key, asked);
+    asked.drop = this.maker.ask({ land, radiusM, ...name }, page => {
+      pending.delete(key);
+      this.setbacks.over(key);
+      answers.push({ name, page, ahead: asked.ahead });
+      this.fresh.push({ land, radiusM, name, page });
+      if ('heightM' in page && this.fresh.length < TOGETHER && (asked.ahead || [...pending.values()].some(p => !p.ahead))) return;
+      this.wake(this.fresh);
+      this.fresh = [];
     }, why => {
-      pending.splice(pending.indexOf(name), 1);
-      this.error = why;
-      this.wake();
-    }, 'screen', errorPx);
+      pending.delete(key);
+      this.setback(key, why);
+    }, 'screen', () => asked.errorPx);
+  }
+  private setback(key: string, why: string) { setTimeout(() => this.wake(), this.setbacks.add(key, why)); }
+
+  /** What goes on failing. */
+  get faults() { return this.setbacks.told.map(text => 'ground ' + text); }
+
+  /** Takes back what this picture no longer asks for, and has made what the eye is about to see. */
+  end(views: readonly GroundView[] = []) {
+    this.foresee(views);
+    for (const [key, { picture, ahead, drop }] of this.pending) if (picture < (ahead ? this.looked : this.picture)) { this.pending.delete(key); drop?.(); }
+  }
+
+  /** One view a picture, and the next once that one is whole. */
+  private foresee(views: readonly GroundView[]) {
+    const { table, picture, pending } = this;
+    if (views !== this.ahead) { this.ahead = views; this.turn = 0; }
+    const view = views[this.turn];
+    if (!view || pending.size > MOST_ASKED / 4) return;
+    this.looked = picture;
+    let room = KEPT - this.wanted, asks = 0;
+    for (const { name, slot } of this.read(view)) {
+      if (slot >= 0 && table.wanted[slot] === picture) continue;
+      if (!room--) break;
+      if (slot >= 0) { table.want(slot, picture); continue; }
+      // Less than a pixel: behind all that this picture lacks.
+      if (asks++ < MOST_ASKED) this.ask(name, 1 / (2 + this.turn + asks / MOST_ASKED), true);
+    }
+    if (!asks) this.turn++;
   }
   close() { this.maker.stop(); }
 }
+
+const nameKey = ({ face, level, i, j }: PageName) => [face, level, i, j].join('/');
+
+/** Asked for and not here yet. `picture`: the last one that lacked it. */
+interface Asked { picture: number; errorPx: number; ahead: boolean; drop?: (() => void) | void }
 
 export interface GroundPatch extends Extent { name: PageName; /** Where it is kept; below 0: not made yet. */ slot: number }
