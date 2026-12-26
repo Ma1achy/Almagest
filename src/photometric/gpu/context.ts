@@ -5,7 +5,7 @@ import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../generated/abi';
 import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../generated/config';
 import type { BodyScene } from '../body/scene';
 import { GpuMemoryTracker } from './memory-tracker';
-import { deviceSignature, forgetUnsafe, markUnsafe, safeArea } from './recovery';
+import { deviceSignature, easeUnsafe, forgetUnsafe, markUnsafe, safeArea } from './recovery';
 import { LeftOut, Losses, type Part, type Sent, type Shown } from './losses';
 import { carefulSubmits } from './submit-budget';
 import { Things } from '../../engine/things';
@@ -39,11 +39,12 @@ export function devicePlan(adapter: GPUAdapter, pressure: number) {
   }
   const storage = Math.min(l.maxBufferSize, l.maxStorageBufferBindingSize, TARGET_MAX_TILE_PAIRS * 4);
   const tier = pressure;
-  const optional: GPUFeatureName[] = ['timestamp-query', 'float32-blendable'];
+  // The clock on every level: a machine that has just lost its device is the one whose times matter.
+  const optional: GPUFeatureName[] = tier ? ['timestamp-query'] : ['timestamp-query', 'float32-blendable'];
   return {
     tier,
     descriptor: {
-      requiredFeatures: tier ? [] : optional.filter(f => adapter.features.has(f)),
+      requiredFeatures: optional.filter(f => adapter.features.has(f)),
       requiredLimits: { maxStorageBufferBindingSize: storage, maxBufferSize: Math.min(l.maxBufferSize, 256 << 20) },
     },
   };
@@ -128,7 +129,8 @@ export class Lease {
     this.check();
   }
 
-  constructor(readonly device: GPUDevice, readonly tier: number, readonly fail: (error: unknown) => void) {}
+  /** `tier` falls again without new resources: all that depends on it is read with each frame. */
+  constructor(readonly device: GPUDevice, public tier: number, readonly fail: (error: unknown) => void) {}
 
   check() {
     if (!this.active) throw new DOMException('Graphics device changed', 'AbortError');
@@ -179,8 +181,10 @@ export class Lease {
 /** Where the start's time goes, for ?record, tools and the browser's own timeline. */
 const mark = (what: string) => { try { performance.mark(`engine: ${what}`); } catch { /* No timeline here. */ } };
 
-/** Clean drawing after which the smaller area that a loss taught is forgotten. */
+/** Clean drawing after which a loss or a refusal has nothing to do with the one before. */
 export const GOOD_MS = 10 * 60_000;
+/** Clean drawing after which a level is given back (`giveBack`). */
+export const BACK_MS = 3 * 60_000;
 /** Clean drawing of the whole scene after which the count of attempts begins anew. The first frames say nothing: the march is not in them. */
 export const STEADY_MS = 30_000;
 /** After a loss: a graphics process that has just died is given time to start. */
@@ -276,6 +280,10 @@ export class GpuContext {
   private recoveryCount = 0;
   private failures = 0;
   private pressure = 0;
+  /** Of the levels below the first, those that losses took. The others were taken for want of memory. */
+  private lostLevels = 0;
+  /** A level was given back, and it was too much: this page stays where it is. */
+  private risen = false; private stays = false;
   private timer?: ReturnType<typeof setTimeout>;
   private fault?: Fault;
   private reducedFeatures = false;
@@ -293,6 +301,9 @@ export class GpuContext {
     // Set by the golden harness at build time, before the first app or headless frame.
     readonly captureMode = import.meta.env.VITE_ALMAGEST_CAPTURE === '1',
   ) { this.leaveOut(this.losses.stillOut()); }
+
+  /** The machine ran short of memory: no workers, and little kept on the page. After a loss alone both stay, or each new scene is made in the page itself. */
+  get short(): boolean { return this.pressure > this.lostLevels; }
 
   get telemetry() {
     return {
@@ -324,8 +335,36 @@ export class GpuContext {
   setPaused(paused: boolean) {
     if (paused === this.paused) return;
     this.paused = paused;
+    if (paused) this.giveBack();
     this.goodAt = 0;
     if (!paused && this.phase === 'reconnecting' && !this.timer) this.ask();
+    this.onChange();
+  }
+
+  /** The picture is smaller than asked for, after a loss or for want of memory. */
+  get smaller(): boolean { return this.pressure > 0 || this.safeArea !== null; }
+  /** Half of the memory meant for this machine is free. */
+  private get roomy(): boolean { return (this.memory?.liveBytes ?? 0) < .5 * this.mostBytes; }
+
+  /**
+   * After some good minutes one level of what losses took is given back, and with the last the full size; and one that went for want of memory,
+   * once half of it is free. Not again on this page when the same trouble followed soon.
+   */
+  giveBack() {
+    if (this.phase !== 'ready' || !this.lease || this.goodMs < BACK_MS || this.stays) return;
+    if (this.short) { if (!this.roomy) return; this.lease.tier = --this.pressure; this.goodMs = 0; this.risen = true; this.onChange(); return; }
+    if (!this.lostLevels && this.safeArea === null) return;
+    if (this.lostLevels) { this.lostLevels--; this.lease.tier = --this.pressure; }
+    if (this.lostLevels && this.safeArea !== null) this.safeArea = easeUnsafe(this.signature, this.safeArea);
+    else { forgetUnsafe(this.signature); this.safeArea = null; carefulSubmits(false); }
+    this.goodMs = 0; this.risen = true;
+    this.onChange();
+  }
+  /** The visitor asks for the full size now. */
+  fullAgain() {
+    this.pressure = this.lostLevels = 0; if (this.lease) this.lease.tier = 0;
+    forgetUnsafe(this.signature); this.safeArea = null; carefulSubmits(false);
+    this.goodMs = 0; this.risen = true; this.stays = false; this.unsaid = '';
     this.onChange();
   }
 
@@ -465,6 +504,7 @@ export class GpuContext {
       this.phase = 'ready';
       mark('built');
       if (this.reducedFeatures) this.downgrade('Optional GPU features disabled after device request failed.');
+      if (this.smaller && !this.unsaid) this.unsaid = 'The picture is smaller after a graphics fault. Settings, Video: Try full size.';
       if (lease.tier) this.downgrade(`${this.reason || 'Graphics limits'} — reduced splat budget, tile cache and resolution (level ${lease.tier}).`);
       this.onChange();
     } catch (error) {
@@ -561,6 +601,7 @@ export class GpuContext {
       this.onChange();
       return;
     }
+    if (this.risen && this.goodMs < GOOD_MS) this.stays = true;
     if (lease.tier >= 2) {
       this.unbuilt(message);
       return;
@@ -594,6 +635,7 @@ export class GpuContext {
     this.lastLoss = loss.message;
     this.recoveryCount++;
     console.warn('[Almagest GPU]', `Recovery #${this.recoveryCount}: ${loss.message}`);
+    if (this.risen && this.goodMs < GOOD_MS && loss.reason !== 'destroyed') this.stays = true;
     const now = performance.now(), ours = now - this.faults.lastAt < OUR_FAULT_MS, { losses } = this;
     losses.keep({ ...this.shown, ...(this.paused ? { parts: [] } : {}), at: Date.now(), reason: loss.reason, message: loss.detail, build: this.buildId,
       tier: this.lease?.tier ?? 0, liveBytes: this.memory?.liveBytes ?? 0, sent: this.sent });
@@ -602,7 +644,8 @@ export class GpuContext {
     if (loss.reason !== 'destroyed' && !ours && !this.paused && this.renderArea > 0 && this.signature) {
       // Smaller, with fewer stars, and in shorter pieces (carefulSubmits, with the next device).
       this.safeArea = markUnsafe(this.signature, this.renderArea);
-      this.pressure = Math.min(2, this.pressure + 1); this.reason = loss.message;
+      if (this.pressure < 2) { this.pressure++; this.lostLevels++; }
+      this.reason = loss.message;
     }
     // One long after the last is not the same trouble, also where a still picture was drawn too seldom to count as steady.
     if (now - this.lossAt >= GOOD_MS) this.failures = 0;
@@ -698,7 +741,7 @@ export class GpuContext {
   /** Nothing is left to free on these resources. */
   private lean = false;
 
-  /** Time in which frames came back well; pauses do not count. */
+  /** Time in which frames came back well; pauses do not count. What it earns: `giveBack`. */
   private good(whole: boolean) {
     const now = performance.now(), ms = this.goodAt ? Math.min(1000, now - this.goodAt) : 0;
     this.watchMemory();
@@ -706,9 +749,7 @@ export class GpuContext {
     if (whole) this.steadyMs += ms;
     if (this.steadyMs >= STEADY_MS) this.failures = 0;
     this.goodAt = now;
-    if (this.goodMs < GOOD_MS) return;
-    this.goodMs = 0;
-    if (this.safeArea !== null) { forgetUnsafe(this.signature); this.safeArea = null; carefulSubmits(false); this.onChange(); }
+    this.giveBack();
   }
 
   inject(fault: Fault) {

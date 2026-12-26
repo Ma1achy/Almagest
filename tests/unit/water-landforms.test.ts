@@ -1,10 +1,13 @@
 /** The water landforms of cloud/landforms-water as made ground, against what the old picture maker's own drawer had at the same places (fixture: height, liquid, colour of dry ground). */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import worldWgsl from '../../src/shaders/photometric/body/living/world.wgsl?raw';
 import { waterPlace } from '../../src/land-makers/landforms-water/place';
 import { EAST, NORTH, PLACE } from '../../src/land-makers/landforms/scene';
 import { CELLS, STORE, faceOf, texelM } from '../../src/photometric/body/land/cube';
-import { onOld } from '../../src/photometric/body/land/made';
+import { lawOf, onOld } from '../../src/photometric/body/land/made';
+import { systemOf } from '../../src/photometric/body/living/scenes';
 import { makePage } from '../../src/photometric/body/land/page';
 import { world } from '../../src/photometric/body/land/relief';
 import type { V3 } from '../../src/photometric/body/light';
@@ -29,3 +32,17 @@ it('lies in the pages where the plane says, with its water', () => {
   }
   expect(shown).toBeGreaterThan(0); expect(dry).toBeGreaterThan(0);
 }, 120000);
+it('gives the methane rivers a mirror of their own, and leaves water as it was', () => {
+  const s = systemOf('water-titan-air')!, p = s.spheres[1]!.planet!; expect(p.liquid).toEqual({ index: 1.28, freezes: 90.7 }); expect(p.warmth).toBeGreaterThan(p.liquid!.freezes + 2); expect(s.spheres[1]!.air).toBeDefined();
+  expect(lawOf(s.spheres[1]!.land!)).toEqual({ surge: 1, width: -1, hot: 0 }); expect(systemOf('water-meander-air')!.spheres[1]!.planet!.liquid).toBeUndefined();
+});
+it('mirrors by the old law of the methane rivers, at every look down', () => {
+  // The old picture maker's (landforms-water/view.ts, liquid), for its liquid of 1.28.
+  const n = 1.28, was = (c: number) => { const st = Math.sqrt(Math.max(0, 1 - (1 - c * c) / (n * n))), s = (c - n * st) / (c + n * st), p = (n * c - st) / (n * c + st); return Math.max((s * s + p * p) / 2, 0.8 * ((n - 1) / (n + 1)) ** 2); };
+  const at = worldWgsl.indexOf('fn fresnel_('), code = worldWgsl.slice(at, worldWgsl.indexOf('\n}', at) + 2), look = Array.from({ length: 40 }, (_, i) => 0.03 + 0.97 * i / 39), out = new Float32Array(40);
+  new WgslExec(new WgslParser().parse(`${code}
+@group(0) @binding(0) var<storage, read> look: array<f32>;
+@group(0) @binding(1) var<storage, read_write> out: array<f32>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { out[id.x] = fresnel_(look[id.x], 1.28); }`)).dispatchWorkgroups('main', [40, 1, 1], { 0: { 0: new Float32Array(look), 1: out } });
+  let worst = 0; look.forEach((c, i) => { worst = Math.max(worst, Math.abs(out[i]! - was(c))); }); console.log('mirror off by at most', worst.toExponential(1), '; straight down', out[39]!.toFixed(4)); expect(worst).toBeLessThan(0.01);
+});

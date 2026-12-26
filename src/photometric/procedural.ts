@@ -21,7 +21,7 @@ import { buildGalaxyScene, sceneDustBudget } from './scene/galaxy-spec';
 import { galaxyScale } from './scene/units';
 import { unevenAt } from './physics/gas/uneven';
 import { impliedPhotons } from './physics/gas/ionisation';
-import { smoothstep01 } from './subsystems/galaxy-field';
+import { smoothstep01, tierBudgets } from './subsystems/galaxy-field';
 import { stellarLight, sfActivityOf } from './scene/populations';
 import { youngGroups } from './physics/young-stars';
 import { bolometricUvNirPerLr } from './spectra';
@@ -30,7 +30,7 @@ import { groupsPlaced, isAccepted, showcaseRegions } from './generator';
 import * as accepted from './generator/accepted/catalogue';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
 import { VT_IDENTITY, vtPlace, type VtPlace } from './volume/placement';
-import { CARRY_MOST, carriedGas, type CarriedField } from './volume/carried';
+import { CARRY_MOST, carriedGas, moveBirths, type CarriedField } from './volume/carried';
 import { youngSources } from './volume/young-map';
 import { lightByAge } from './physics/stellar-ages';
 import {
@@ -264,7 +264,7 @@ export function emitPlacedGalaxy(params: ProceduralGalaxyParams,
   const whole = isAccepted(params) && !map.starsStay;
   const field = own && !whole ? carriedGas(own, map, place, settings.carried) : undefined;
   // The young stars' map goes with the disc, so it is made before they are moved.
-  if (own && field) own.young ??= youngSources(part.splats, part.count, 0, 1, VT_IDENTITY);
+  if (own && field) { own.young ??= youngSources(part.splats, part.count, 0, 1, VT_IDENTITY); moveBirths(own, map, place, part.splats, part.count); }
   const flowDisturbance = new Float32Array(part.count);
   deformSplatRange(part.splats, new Uint32Array(part.splats.buffer), 0, part.count, map, flowDisturbance);
   return { ...part, flowDisturbance, ...own && field && { carried: { ctx: own, field } } };
@@ -458,6 +458,8 @@ export function generateGalaxySplats(
 
   const nStarTotal = Math.max(0, Math.round(params.nStellar));
   const exactBudgetMode = overrides.exactBudgetMode ?? nStarTotal <= 1800;
+  /** The usual setting's stars for each one of the setting in use: 1 there. */
+  const usual = exactBudgetMode ? 1 : tierBudgets(undefined).nStellarMacro / tierBudgets(params.qualityTier).nStellarMacro;
 
   const nDustMaxPool =
     params.enableFractalDust === false || params.dust <= 1e-4
@@ -504,10 +506,12 @@ export function generateGalaxySplats(
   } else {
     // Fixed decoupled pools: changing `knots`, `gcSwarm`, or `agnStrength` NEVER alters nDiffPool or reshuffles disc splats!
     nDiffPool = params.enableDiffuseStellar === false ? 0 : nStarTotal;
-    nHiiMax = params.enableHiiNebulae === false ? 0 : Math.round(nStarTotal * 0.095);
+    // Where stars are born does not hang on the quality chosen: nebulae have names, and the brightest stars stand in them. All settings have as many as the usual one.
+    const births = Math.min(nStarTotal * usual, Math.max(nStarTotal, tierBudgets(undefined).nStellarMacro));
+    nHiiMax = params.enableHiiNebulae === false ? 0 : Math.round(births * 0.095);
     nAgnMax = params.enableStarClusters === false ? 0 : Math.max(24, Math.round(nStarTotal * 0.008));
     nGcMax = params.enableStarClusters === false ? 0 : Math.round(nStarTotal * 0.065);
-    nObMax = params.enableStarClusters === false ? 0 : Math.round(nStarTotal * 0.135);
+    nObMax = params.enableStarClusters === false ? 0 : Math.round(births * 0.135);
   }
 
   // The accepted look lays its smooth stars by its own laws, and finds the disc's height from all its stars and not a first few.
@@ -552,8 +556,8 @@ export function generateGalaxySplats(
   };
   const settleHeights = (ctx: GalaxyStructureContext) => {
     if (!ctx.gas || nDiffPool <= 0) return;
-    const few = new SplatBufferWriter(old ? diffCapBound : 2 * HEIGHT_STARS), sum: [number, number] = [0, 0];
-    const slot = emitStars(few, ctx, old ? nDiffPool : HEIGHT_STARS, luminosity * light.diffuse, exactBudgetMode, light);
+    const many = Math.round(nDiffPool * usual), few = new SplatBufferWriter(old ? exactBudgetMode ? many : Math.ceil(many * 1.65) + 256 : 2 * HEIGHT_STARS), sum: [number, number] = [0, 0];
+    const slot = emitStars(few, ctx, old ? many : HEIGHT_STARS, luminosity * light.diffuse, exactBudgetMode, light);
     const more = old && slot && light.field > 0 ? 1 + light.resolved / light.field : 1;
     for (let i = 0; i < few.count; i++) { const x = few.buf[i * RADIATIVE_SPLAT_3D_FLOATS + Word.log_amp] ?? -20; if (x >= -16) thinDisc(few, i, (x > 20 ? x : Math.log1p(Math.exp(x))) * (more > 1 && slot!(i) ? more : 1), sum); }
     settle(sum, ctx);

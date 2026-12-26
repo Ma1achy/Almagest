@@ -106,6 +106,7 @@ fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32, wisp: f32) -> Light {
     }
     (*hits).neb[i].at = at;
   }
+  // #place neb_light
   return j;
 }
 

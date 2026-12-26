@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "id": "wind-star",
+ "base": "a hundred small mouths on the ground, one deep voice: storms beyond the horizon",
+ "people": "toll",
+ "switch": "imaginedPeople",
+ "seed": 3136,
+ "step": "iron",
+ "need": {
+  "signal": "sound",
+  "wave": 300,
+  "sharp": 206265,
+  "faint": 0.001,
+  "field": 360,
+  "aim": "all"
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

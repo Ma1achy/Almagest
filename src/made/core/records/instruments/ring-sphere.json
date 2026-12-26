@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "ring-sphere",
+ "base": "rings for the circles of the sky, with sights: places of stars to two minutes of arc",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 5040,
+ "step": "bronze",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 120,
+  "field": 180,
+  "aim": "all"
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

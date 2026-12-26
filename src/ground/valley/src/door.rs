@@ -25,8 +25,8 @@ impl Mass {
     fn at(&self, x: f32, y: f32) -> f32 { let (u, v) = ((x - self.x0) / self.g - 0.5, (y - self.y0) / self.g - 0.5); if u < 0.0 || v < 0.0 || u >= self.nx as f32 - 1.0 || v >= self.ny as f32 - 1.0 { return NONE; } let (i, j) = (u as usize, v as usize); let (a, b) = (u - i as f32, v - j as f32); let q = |i: usize, j: usize| self.z[j * self.nx + i]; let c = [q(i, j), q(i + 1, j), q(i, j + 1), q(i + 1, j + 1)]; if c.iter().any(|z| *z == NONE) { return NONE; } (c[0] * (1.0 - a) + c[1] * a) * (1.0 - b) + (c[2] * (1.0 - a) + c[3] * a) * b }
 }
 fn mass(x: f32, y: f32) -> Option<f32> { let s = site(); if s.mass.is_empty() { s.mass = s.v.wall.iter().map(Mass::new).collect(); } let z = s.mass.iter().map(|m| m.at(x, y)).fold(NONE, f32::max); if z == NONE { None } else { Some(z) } }
-/// The cameras of their pictures: 28 mm on a frame 36 mm wide, 1.65 m up, looking up the valley; and 35 mm, 1.45 m up, 7 degrees down into the wood.
-#[no_mangle] pub extern "C" fn about(i: usize) { if i == 1 { let z = wood().floor(0.0, 0.0) + 1.45; let a = -7.0f32.to_radians(); hold([0.0, 0.0, 0.3, 0.27, 0.23, 0.0, 0.0, z, 0.0, 100.0 * a.cos(), z + 100.0 * a.sin(), 54.43].iter().map(|x: &f32| x.to_bits()).collect()); return; } let z = site().v.at(0.0, 0.0, 0.05).z + 1.65; hold([EACH as f32, 0.0, 0.3, 0.27, 0.23, 0.0, 0.0, z, 0.0, 100.0, z, 65.47].iter().map(|x: &f32| x.to_bits()).collect()); }
+/// The cameras of their pictures: 28 mm on a frame 36 mm wide, 1.65 m up, a tenth of a radian to the right of the way up the valley and 4.5 degrees up (valley.rs `view`); and 35 mm, 1.45 m up, 7 degrees down into the wood.
+#[no_mangle] pub extern "C" fn about(i: usize) { if i == 1 { let z = wood().floor(0.0, 0.0) + 1.45; let a = -7.0f32.to_radians(); hold([0.0, 0.0, 0.3, 0.27, 0.23, 0.0, 0.0, z, 0.0, 100.0 * a.cos(), z + 100.0 * a.sin(), 54.43].iter().map(|x: &f32| x.to_bits()).collect()); return; } let z = site().v.at(0.0, 0.0, 0.05).z + 1.65; let (t, a) = (0.10f32, 4.5f32.to_radians()); hold([EACH as f32, 0.0, 0.3, 0.27, 0.23, 0.0, 0.0, z, 100.0 * t.sin() * a.cos(), 100.0 * t.cos() * a.cos(), z + 100.0 * a.sin(), 65.47].iter().map(|x: &f32| x.to_bits()).collect()); }
 #[no_mangle] pub extern "C" fn base(i: usize, n: usize) { if i == 1 { let r = room_(); hold((0..n).map(|k| wood().floor(r[2 * k], r[2 * k + 1]).to_bits()).collect()); return; } let v = &site().v; let r = room_(); hold((0..n).map(|k| { let (x, y) = (r[2 * k], r[2 * k + 1]); let z = v.soft(x, y).0; mass(x, y).map_or(z, |m| m.max(z)).to_bits() }).collect()); }
 /// Soil banked against the stones, as the maker has it within 70 m of the picture's eye (valley.rs `build`): against all over 7 cm wide, on the side away from the slope.
 const BANKED: f32 = 70.0;
@@ -72,8 +72,8 @@ impl Site {
     hold(out); }
 /// All things of the wood, a row of things.rs `ROW` numbers each.
 #[no_mangle] pub extern "C" fn things() { hold(things::list(wood()).into_iter().map(f32::to_bits).collect()); }
-/// Where the bunches of sprays of a crown hang: place and reach, on the crown's own axes, its size 1.
-#[no_mangle] pub extern "C" fn bunches(what: u32, shape: usize) { hold(things::bunches(wood(), what, shape).into_iter().map(f32::to_bits).collect()); }
+/// Where the bunches of sprays of a crown hang: place and reach, m, on the crown's own axes, for a crown so large.
+#[no_mangle] pub extern "C" fn bunches(what: u32, shape: usize, size: f32) { hold(things::bunches(wood(), what, shape, size).into_iter().map(f32::to_bits).collect()); }
 /// The mesh of a thing at a level from 1 to 5: how many numbers of its index, those, and its words (things.rs `made`).
 #[no_mangle] pub extern "C" fn made(what: u32, number: usize, level: usize) { hold(things::made(wood(), what, number, level)); }
 /// Tufts of old straw and new grass whose foot is in the box, one of `thin` (1, 2, 4) and each so much larger: valley.rs `tussocks`, there by its picture's eye, here by box. The engine's own distance thins them.

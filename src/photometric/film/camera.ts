@@ -1,4 +1,5 @@
-import type { CameraState } from '../../core/camera';
+import type { ObsState } from '../types';
+import { cameraFocalPx, TOO_SHORT, type CameraState } from '../../core/camera';
 import { filmDevice, viewExtentMm, type FilmId, type Presentation } from './device';
 
 // Keep the dolly position. A telescope's mosaic, sensor and focal length
@@ -12,4 +13,16 @@ export function filmCamera(camera: CameraState, id: FilmId, crop = 1, presentati
   const fpx = focalLength_mm*crop/pitch;
   return {...camera, focalLength_mm, sensorShortMm:pitch*Math.min(width,height),
     framingCrop:crop, digitalZoom:1, fovYDeg:360/Math.PI*Math.atan(height/(2*fpx))};
+}
+
+/** The eye stays where it is when a film camera is picked up. Where the camera's own lens would make a dot of what was in view, this is the
+ *  focal length, mm, that shows it as it was; undefined where its own lens will do. `camera` keeps the framing from before the film. */
+export function neededLens(camera: CameraState, id: FilmId, presentation?: Presentation): number | undefined {
+  const own = filmCamera({...camera, filmFocalMm: undefined}, id, 1, presentation), ratio = cameraFocalPx(camera)*(camera.digitalZoom ?? 1)/cameraFocalPx(own);
+  return ratio > TOO_SHORT && Number.isFinite(ratio) ? own.focalLength_mm!*ratio : undefined;
+}
+
+export function pictureCamera(camera: CameraState, obs: ObsState): CameraState {
+  const id = obs.filmDevice;
+  return id && id !== 'telescope' && !obs.shaderDebugMode ? filmCamera(camera, id, obs.filmCrop, obs.filmPresentation) : camera;
 }

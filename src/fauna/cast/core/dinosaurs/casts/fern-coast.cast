@@ -1,0 +1,8 @@
+# 110 million years ago. An armoured one among the ferns it eats
+place fern-coast
+camera size=1600,900
+view spp 14
+animal near kind=borealopelta at=22.4,38.2 yaw=152 seed=3 go=.7,2.2
+bend near neck1,neck2 -8 0 0
+bend near head -12 4 0
+animal far kind=borealopelta at=34,49 yaw=196 seed=9 go=.7,1.2 size=.94

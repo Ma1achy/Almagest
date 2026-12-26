@@ -1,0 +1,9 @@
+{
+ "v": 1, "id": "long-way",
+ "base": "a ship that never stops: it swings for ever between two worlds, and taxis meet it as it passes",
+ "people": "people-2130", "seed": 85, "kind": "cycler",
+ "craft": { "strength": 2.5e8, "density": 2700, "piece": 9, "join": "weld", "cell": 0.32, "trad": 300 },
+ "need": { "crew": 120, "each": 6000, "work": 4.0e5, "gravity": 6.6, "radius": 100, "length": 18, "pressure": 60000, "ground": 700, "supply": 700 },
+ "shape": { "tube": 9, "spokes": 4 },
+ "place": { "sun": 800, "shade": 0.0, "sink": 120 }, "state": { "worn": 0.5, "done": 1, "left": 0 }
+}

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PRESETS } from '../../src/photometric/procedural';
-import { buildGalaxyScene, groupMembers, isGroup } from '../../src/photometric/scene/galaxy-spec';
+import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { buildGalaxyScene, groupMembers, groupTides, isComposed, isGroup, takeTides } from '../../src/photometric/scene/galaxy-spec';
 import { newMapSample } from '../../src/photometric/scene/deformation';
 import { MyrTimeline } from '../../src/photometric/sim/merger-time';
+import { CameraStarfieldRefiner, generateBaseStars, starInputs } from '../../src/photometric/subsystems/camera-starfield';
 import { steps } from '../../src/universe/clock';
 import { groupCores, groupFlow, groupPaths, type GroupMember } from '../../src/photometric/sim/group-sim';
 
@@ -20,6 +21,34 @@ describe('a group under gravity', () => {
     expect(a.track).not.toEqual(c.track);
     const [x, y, z] = [6.2, 6.2005, 6.201].map(t => groupCores(a, t)[1]!);
     expect(Math.hypot(...x!.map((v, k) => v + z![k]! - 2 * y![k]!))).toBeLessThan(1e-5);
+  });
+  it('goes on from a moment it has worked out, and comes to the same', () => {
+    const at = 13.337, whole = groupFlow(groupPaths(four, 5), 0, at)!, p = groupPaths(four, 5);
+    for (const t of [2, 7.1, 13.2, 4]) groupFlow(p, 0, t);
+    const t0 = performance.now(), on = groupFlow(p, 0, at)!, short = performance.now() - t0;
+    expect(on).toEqual(whole);
+    const t1 = performance.now(); groupFlow(groupPaths(four, 5), 0, at);
+    expect(short).toBeLessThan(.5 * (performance.now() - t1));
+  });
+  it('is handed over whole: a page that has the tides makes the same scene without working them out', () => {
+    const p = { ...PRESETS.spiral, seed: 77, groupMembers: 3, groupTimeMyr: 900 }, first = buildGalaxyScene(p), tides = structuredClone(groupTides(p))!;
+    takeTides({ ...tides, flows: tides.flows.map(f => f && { ...f, disp: f.disp.map(x => x + 1) }) });
+    const again = buildGalaxyScene({ ...p, nStellar: p.nStellar + 1 }), at = (s: typeof first) => { const o = newMapSample(); s.galaxies[0]!.map!.map(1, .3, 0, false, o, true); return o.x[0]; };
+    expect(at(again)).not.toBeCloseTo(at(first), 3);   // it took what it was given
+  });
+  it('takes the stars near the eye from the whole scene, for groups, rings, polar rings and jellyfish', () => {
+    for (const p of [{ ...PRESETS.spiral, groupMembers: 3 }, PRESETS.cartwheel_ring, PRESETS.polar_ring, PRESETS.jellyfish_rps, PRESETS.antennae_merger]) {
+      expect(isComposed(p)).toBe(true);
+      expect(JSON.parse(starInputs(p, true)).nDustEmit).toBe(p.nDustEmit);   // every input counts, as for a merger
+    }
+    expect(isComposed(PRESETS.spiral)).toBe(false);
+    const p = { ...PRESETS.cartwheel_ring, nStellar: 2500 }, data = generateProceduralSplats(p), refiner = new CameraStarfieldRefiner();
+    const { baseStars, baseCount } = refiner.setModel('ring', data.structureCtx, data.resolvedStarLum1e6LsunR);
+    // The ring at 170 Myr stands past three units, where the disc at rest has next to no stars.
+    const out = (f: Float32Array, n: number) => { let k = 0; for (let i = 0; i < n; i++) if (Math.hypot(f[16 * i]!, f[16 * i + 1]!) > 3 && Math.hypot(f[16 * i]!, f[16 * i + 1]!) < 4) k++; return k / n; };
+    const rest = generateBaseStars(data.structureCtx, data.resolvedStarLum1e6LsunR, p.nStellar, 1);
+    expect(baseCount).toBeGreaterThan(100);
+    expect(out(baseStars, baseCount)).toBeGreaterThan(1.3 * out(rest.buf, rest.count));
   });
   it('leaves a disc whole that has no neighbour near', () => {
     // Neighbours of no mass: the lattice must say that nothing has moved.

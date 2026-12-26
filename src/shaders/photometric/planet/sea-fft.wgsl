@@ -18,7 +18,8 @@ fn pair(X: vec2f, Y: vec2f) -> vec2f { return vec2f(X.x - Y.y, X.y + Y.x); }
   let j = wg.x; let bd = W.band[wg.y]; let base = wg.y * N * N; let dk = 2.0 * PI / bd.L; let hn = N / 2u; let fj = select(f32(j) - f32(N), f32(j), j < hn);
   for (var i = li; i < N; i += 64u) { let A = amp[base + j * N + i]; let C = amp[base + ((N - j) % N) * N + (N - i) % N] * vec2f(1.0, -1.0); var x = vec4f(0.0); var y = vec4f(0.0);
     if (any(A != vec2f(0.0)) || any(C != vec2f(0.0))) { let k2 = dk * vec2f(select(f32(i) - f32(N), f32(i), i < hn), fj); let k = length(k2); let th = tanh(min(k * W.bubble.w, 20.0)); let w = sqrt((W.more.y * k + W.more.z * k * k * k) * th); let p = w * W.eye.w; let q = p - 2.0 * PI * floor(p / (2.0 * PI)); let c = cos(q); let d = sin(q);
-      let H = 0.5 * vec2f(A.x * c + A.y * d + C.x * c - C.y * d, A.y * c - A.x * d + C.y * c + C.x * d); let e = W.more.w / (k * th); let I = vec2f(-H.y, H.x);
+      let H = 0.5 * vec2f(A.x * c + A.y * d + C.x * c - C.y * d, A.y * c - A.x * d + C.y * c + C.x * d); let e = W.more.w * (1.0 - 0.55 * smoothstep(1.5, 14.0, k)) / (k * th);   // short waves ride on long ones and lose part of their own sharpening; without this crests turn to wire
+      let I = vec2f(-H.y, H.x);
       x = vec4f(pair(H, I * k2.x * e), pair(I * k2.y * e, I * k2.x)); y = vec4f(pair(I * k2.y, -H * k2.x * k2.x * e), pair(-H * k2.y * k2.y * e, -H * k2.x * k2.y * e)); }
     a[rev(i)] = x; b[rev(i)] = y; }
   for (var s = 0u; s < BITS; s++) { workgroupBarrier(); stage(s, li); } workgroupBarrier();

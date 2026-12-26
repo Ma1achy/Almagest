@@ -2,15 +2,18 @@
 // pixel as a spread (Cox and Munk 1954, and the spectrum's own). Before the tiles are there, all slopes are that spread.
 var<private> waves_left: f32;   // spread of the slopes that are not drawn, both ways together
 const WAVE_STEPS = 9u;
+var<private> waves_ways: vec3f; // the same by its ways: along the wave plane's east, its north, and between them
 var<private> waves_high: f32;   // m, of the surface over the mean sea
+var<private> waves_rest: vec2f; // where the water that is met lies at rest, m on their plane
+var<private> waves_over: f32;   // m a pixel covers there, its long way taken in; 0: no waves are drawn there
 fn waves_at(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32, blow: f32, deep: f32) -> vec4f {
-  waves_high = 0.0;
+  waves_high = 0.0; waves_over = 0.0;
   let shoal = smoothstep(0.0, 4.0, deep);
   let fp = max(1e3 * far * pixel, 0.002);
   // Surf is some 40 m wide: a wider pixel has its share.
   let break_ = smoothstep(2.6, 0.4, deep) * step(0.02, deep) * min(40.0 / fp, 1.0);
-  if (living.waves == 0u || fp > 60.0) {
-    waves_left = 0.003 + 0.00512 * blow;
+  if (living.waves != 1u || fp > 60.0) {
+    waves_left = 0.003 + 0.00512 * blow; waves_ways = vec3f(0.5 * waves_left, 0.5 * waves_left, 0.0);
     return vec4f(at, 0.18 * break_);
   }
   let low = dot(at, d);
@@ -40,8 +43,9 @@ fn waves_at(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32, blow: f32, deep:
     x -= run * side * at_z;
   }
   let long = min(fp / max(-low, 0.06), 14.0 * fp);
+  waves_rest = x; waves_over = max(select(long, min(1.5 * sqrt(fp * long), long), long > 2.0 * fp), fp);
   let o = slopes(x, fp, long, run, false);
-  waves_left = clamp(o.v.x + o.v.y, 1e-5, 0.3) * mix(0.5, 1.0, shoal);
+  waves_left = clamp(o.v.x + o.v.y, 1e-5, 0.3) * mix(0.5, 1.0, shoal); waves_ways = o.v * waves_left / max(o.v.x + o.v.y, 1e-9);
   let s = o.s * mix(0.35, 1.0, shoal);
   let n = normalize(at - e_view * s.x - n_view * s.y);
   // Foam where the surface folds, as much as there is of it at this wind; and the surf.

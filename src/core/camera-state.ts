@@ -1,7 +1,7 @@
 import { filmCamera } from '../photometric/film/camera';
 import type { FilmId } from '../photometric/film/device';
 import { makeDefaultObs } from '../session/defaults';
-import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, mat3ToQuat, orbitRotationMatrix, type CameraState } from './camera';
+import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, mat3ToQuat, orbitRotationMatrix, TOO_SHORT, type CameraState } from './camera';
 import { PHYSICAL_CAMERA_PRESETS } from '../photometric/generated/config';
 import { resolveCameraPresetForState } from '../photometric/camera-optics';
 import { eyeNearby, galaxyScale } from '../photometric/scene/units';
@@ -25,7 +25,7 @@ export interface CameraStateV2 {
   roll_rad: number;
   // Retain handedness and the orbit angles even at the coordinate poles.
   navigation: Pick<CameraState,'galacticLatitudeDeg'|'inclDeg'|'azDeg'|'paDeg'|'winding'|'baseScale256'|'flySpeed'|
-    'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'|'retinalFit'|'filmFocalMm'> & {
+    'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'|'ownFraming'|'filmFocalMm'> & {
     /** In flight it frames nothing; kept for the way back into an orbit. */ zoom?: number};
   framingCrop: number;
 }
@@ -63,7 +63,7 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
   const framingCrop = film?.framingCrop ?? (c.deviceId === device.presetId && c.framingCrop ? c.framingCrop : alexa ? 1 : fpx*pitch/focalLength_mm);
   const factor = framingCrop * (film ? 1 : c.digitalZoom ?? 1);
   const pitchMm = film ? film.sensorShortMm! / Math.min(c.width,c.height) : alexa ? pitch : focalLength_mm * framingCrop / fpx;
-  const {galacticLatitudeDeg,inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,retinalFit,filmFocalMm,zoom} = c;
+  const {galacticLatitudeDeg,inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,ownFraming,filmFocalMm,zoom} = c;
   return {
     schema:2, anchor:{frame:'galaxy',kpcPerUnit:k}, position_kpc:scale(eye,k),
     pivot_kpc:fly ? null : scale(c.panGal,k),
@@ -73,7 +73,7 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
     projection:'rectilinear', focusDistance_kpc:fly ? 'infinity' : d*k,
     digitalCrop:factor === 1 ? null : {cx:.5,cy:.5,factor}, framingCrop,
     roll_rad:fly ? c.flyBankRad ?? 0 : paDeg*Math.PI/180,
-    navigation:{galacticLatitudeDeg,inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,retinalFit,filmFocalMm,...(fly ? {zoom} : {})},
+    navigation:{galacticLatitudeDeg,inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,ownFraming,filmFocalMm,...(fly ? {zoom} : {})},
   };
 }
 
@@ -98,55 +98,28 @@ export function restoreCamera(v: CameraStateV2): CameraState {
 }
 
 export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsState) {
+  // A device never moves the eye. It may change the angle of view, and that goes again when the device is put down.
+  const next=instrumentFor(o).presetId, from=c.deviceId, change=!!from && from!==next, distant=c.orbitDistance ?? angularDistanceKpc(o)/galaxyScale(p);
+  if (change && c.ownFraming) {
+    // Whoever has zoomed since keeps what they see.
+    if (Math.abs(framing(c,distant)/c.ownFraming.set-1)<1e-9) { frameTo(c,c.ownFraming.was,distant); c.digitalZoom=c.ownFraming.digital; }
+    delete c.ownFraming;
+  }
+  const was=framing(c,distant), digital=c.digitalZoom ?? 1;
   // On the initial pointing a six-arcsecond beam leaves only a handful
   // of independent samples across the target. Fit a wider mosaic on
   // device changes only, preserving manual zoom and existing links.
-  const next=instrumentFor(o).presetId;
-  if (c.deviceId && c.deviceId!==next && (o.surveyStretch || o.exposureProgram)) {
-    const wide=['herschel_pacs_phot','herschel_spire_phot','spitzer_mips24','wise'];
-    const prev=c.zoom;
-    if (wide.includes(next) && c.zoom===.68) c.zoom=.22;
-    if (wide.includes(c.deviceId) && !wide.includes(next) && c.zoom===.22) c.zoom=.68;
-    if (prev!==c.zoom) c.fovYDeg=360/Math.PI*Math.atan(c.height*prev/(2*cameraFocalPx(c)*c.zoom));
-  }
-  if ((next==='human_eye' && c.deviceId!==next) || (next!=='human_eye' && c.retinalFit)) {
-    // The galaxy plane normal to the optical axis is common to both
-    // controllers. Keep focal pixels / depth constant at that plane.
-    const initial = c.orbitDistance ?? angularDistanceKpc(o)/galaxyScale(p);
-    const {eye,axial} = cameraFrame({...c,orbitDistance:initial});
-    const focal = cameraFocalPx(c,initial);
-    const retina = PHYSICAL_CAMERA_PRESETS.human_eye;
-    const native = retina.focalLengthM * 1e6 / retina.pixelSizeUm;
-    let distance = axial;
-    if (next==='human_eye' && axial>0 && focal>native) {
-      distance = axial * native / focal;
-      c.retinalFit = [axial,distance];
-    } else if (next!=='human_eye' && c.retinalFit) {
-      // Only undo the fit if the observer hasn't since moved in depth.
-      const [previous,fitted] = c.retinalFit;
-      if (Math.abs(axial-fitted)<1e-9*fitted) distance = previous;
-      delete c.retinalFit;
-    }
-    if (distance!==axial) {
-      const r = cameraRotationMatrix(c);
-      const pivot = eye.map((x,i)=>x-axial*r[6+i]!) as XYZ;
-      const fittedFocal = focal * distance / axial;
-      c.fovYDeg = 360/Math.PI*Math.atan(c.height/(2*fittedFocal));
-      c.zoom = focal/axial * 256/(c.baseScale256*Math.min(c.width,c.height));
-      if (c.mode==='fly') {
-        c.flyPos = pivot.map((x,i)=>x+distance*r[6+i]!) as XYZ;
-      } else {
-        c.panGal = pivot;
-        c.orbitDistance = distance;
-      }
-    }
-  }
+  if (change && (o.surveyStretch || o.exposureProgram) && c.zoom===.68 && ['herschel_pacs_phot','herschel_spire_phot','spitzer_mips24','wise'].includes(next))
+    frameTo(c,was*.22/.68,distant);
   // Rebind from the legacy frame only at an import or device boundary.
   // Retain the telescope framing in the navigation state. The fixed film
   // gate is applied at draw, pick and serialisation time.
   const legacy = {...c,deviceId:undefined,sensorShortMm:undefined};
   const v = migrateCameraV1(legacy, p, {...o,filmDevice:undefined});
   if (v.device==='alexa65') {
+    // Where its own lens would make a dot of what was in view, one as long as is needed for that.
+    const needed=was*digital*Math.min(v.sensor.width_mm,v.sensor.height_mm);
+    if (change && needed>TOO_SHORT*v.focalLength_mm) v.focalLength_mm=needed;
     c.digitalZoom=1;
     c.fovYDeg=360/Math.PI*Math.atan(v.sensor.height_mm/(2*v.focalLength_mm));
     if (v.pivot_kpc) c.zoom=restoreCamera(v).zoom;
@@ -159,8 +132,17 @@ export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsStat
   c.digitalZoom ??= 1;
   c.orbitDistance = typeof v.focusDistance_kpc === 'number' ? v.focusDistance_kpc/v.anchor.kpcPerUnit : undefined;
 
+  if (change && Math.abs(framing(c)/was-1)>1e-9) c.ownFraming={was,digital,set:framing(c)};
+
   Reflect.deleteProperty(c,'persp');
   Reflect.deleteProperty(c,'autoPersp');
+}
+/** Focal length over the short side of the picture: the angle of view, whatever the size of the window. */
+const framing=(c: CameraState, distance?: number)=>cameraFocalPx(c,distance)/Math.min(c.width,c.height);
+function frameTo(c: CameraState, to: number, distance: number) {
+  const fpx=to*Math.min(c.width,c.height);
+  c.zoom*=to/framing(c,distance); c.fovYDeg=360/Math.PI*Math.atan(c.height/(2*fpx));
+  c.focalLength_mm=c.sensorShortMm=undefined;
 }
 
 export function placeTarget(c: CameraState, p: ProceduralGalaxyParams, o: ObsState) {

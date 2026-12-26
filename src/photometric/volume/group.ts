@@ -27,7 +27,7 @@ export function vtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
 export interface VtGroupParts {
   layout: GPUBindGroupLayout; systems: GPUBuffer; nodes: GPUBuffer; prims: GPUBuffer; tables: GPUBuffer; comp: GPUBuffer; frame: GPUBuffer; stats: GPUBuffer;
   neb: GPUBuffer; nebFrame: GPUBuffer; dustIr: GPUBuffer; sampler: GPUSampler; gasSampler: GPUSampler;
-  c1: GPUTexture; lut: GPUTexture; gas: GPUTexture; hii: GPUTexture; tiles: GPUTexture; shell: GPUTexture; library: FlowScene['library'];
+  c1: GPUTexture; lut: GPUTexture; gas: GPUTexture; hii: GPUTexture; tiles: GPUTexture; shell: GPUTexture; library: Pick<FlowScene['library'], 'uniforms' | 'texture' | 'map' | 'sampler'>;
 }
 export function vtBindGroup(device: GPUDevice, b: VtGroupParts): GPUBindGroup {
   const { library } = b, B = VT_BINDINGS, F = VT_FLOW_BINDINGS, v3 = (t: GPUTexture) => t.createView({ dimension: '3d' });

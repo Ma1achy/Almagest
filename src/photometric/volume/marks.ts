@@ -16,7 +16,12 @@ export const MARKS = {
   node_bound: ['place', 'in vt_next, after the bounds of a node: span, n0, lw (sample/cursor.wgsl)'],
   ray_class: ['place', 'in ks_classify, before a ray\'s class is written: cls, n_hit (march/classify.wgsl)'],
   noise_fade: ['place', 'at the beginning of ks_fade: may return how far the noise shows (march/tiles.wgsl)'],
+  prims_begin: ['place', 'in vt_prims_march, before the prims of a span: s, ray, hits (sample/glow.wgsl)'],
+  prim_glow: ['place', 'in vt_prims_march, for each prim: q, kind, sys, dl, ray, lw (sample/glow.wgsl)'],
+  prim_near: ['place', 'in ks_node_hits_prim, for each prim: q, kind, ol, dl, t0, t1, fp0, fp_rate, lw (march/tiles.wgsl)'],
+  neb_light: ['place', 'at the end of m_glow: j, the light of glowing gas between the last call and t1 (march/state.wgsl)'],
   star_map_disc: ['instead', 'in star_map: `disc`, the older stars\' surface at p; gid.z is the galaxy (stellar-source.wgsl)'],
+  star_second: ['place', 'whether this record is the second image of a star: its weight w_lod may be read and changed before a weight of 0 or less is skipped (tile-cull-count.wgsl)'],
   star_seen: ['place', 'where a single star is seen: mu_v on the view\'s axes and emitted, its light, may be changed before it is put in a tile (tile-cull-count.wgsl)'],
 } as const satisfies Record<string, readonly ['wraps' | 'place' | 'instead', string]>;
 export type Mark = keyof typeof MARKS;

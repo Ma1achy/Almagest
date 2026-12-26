@@ -5,7 +5,8 @@ import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from
 import { contrastRamp, darkRamp, gasRamp, RAMP_SIZE } from '../observe/dark-matter-look';
 import { shareOut, type DarkScene } from '../scene/dark-matter-scene';
 import { f32ToF16Bits } from '../types';
-import { darkSettings, drawLegend, LEGEND_SIZE, type DarkObs } from '../observe/dark-matter-look';
+import { darkKey, darkSettings, type DarkObs } from '../observe/dark-matter-look';
+import { keyPicture, keyZoom } from '../observe/key';
 
 const BODY_FLOATS = 20;
 /** Bodies of a scene packed once; only the eye-relative centre and the far flag change with the camera. */
@@ -198,14 +199,14 @@ export class DarkMatterPass {
       this.target = dev.createTexture({ label: 'dark matter columns', size: [w, h], format: 'rgba16float',
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     }
-    const zoom = Math.max(1, h/900), size = LEGEND_SIZE.map(x => Math.round(x*zoom)) as [number, number];
+    const zoom = keyZoom(h);
     // A length bar holds at the distance of the scene's galaxy.
     const depth = Math.max(1e-3, Math.hypot(...eye));
     const kpcPerPx = depth/focal;
-    const key = JSON.stringify([size, s, kpcPerPx.toPrecision(3), scene.label, scene.gas.size > 0]);
+    const key = JSON.stringify([zoom, s, kpcPerPx.toPrecision(3), scene.label, scene.gas.size > 0]);
     if (key !== this.legendKey) {
       this.legendKey = key;
-      const canvas = drawLegend(size, zoom, s, kpcPerPx, scene);
+      const canvas = keyPicture(darkKey(s, kpcPerPx*zoom, scene.gas.size > 0), zoom), size = [canvas.width, canvas.height] as const;
       if (this.legend?.width !== size[0] || this.legend.height !== size[1]) {
         retire(dev, this.legend);
         this.legend = dev.createTexture({ label: 'dark matter legend', size, format: 'rgba8unorm',
@@ -213,13 +214,14 @@ export class DarkMatterPass {
       }
       dev.queue.copyExternalImageToTexture({ source: canvas }, { texture: this.legend }, size);
     }
+    const size = [this.legend!.width, this.legend!.height] as const;
     const ww = Math.ceil(w/down), wh = Math.ceil(h/down);
     if (this.webTarget?.width !== ww || this.webTarget.height !== wh) {
       retire(dev, this.webTarget);
       this.webTarget = dev.createTexture({ label: 'dark matter soft columns', size: [ww, wh], format: 'rgba16float',
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     }
-    const pad = Math.round(20*zoom);
+    const pad = 12*zoom;
     const values = new Float32Array([r[0]!, r[1]!, r[2]!, focal, r[3]!, r[4]!, r[5]!, w/2, r[6]!, r[7]!, r[8]!, h/2,
       w, h, s.squared ? 1e-14 : 1e-6, s.squared ? 1 : s.quantity === 'contrast' ? 2 : 0, s.low, 1/Math.log1p(s.high/s.low), s.dark, s.squared ? 0 : s.gas,
       pad, h-pad-size[1], ...size, ...eye, 1, middle, WEB_DEPTH/2, 1e-6, down]);
@@ -278,7 +280,7 @@ export class DarkMatterPass {
   /** Read back columns (solar masses per pc^2) of the last frame, for checks against bodyColumn. */
   async readColumns(): Promise<{ width: number; height: number; at: (x: number, y: number) => number }> {
     const read = async (t: GPUTexture) => {
-      const row = Math.ceil(8*t.width/256)*256, buffer = this.device.createBuffer({ size: row*t.height, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+      const row = Math.ceil(8*t.width/256)*256, buffer = this.device.createBuffer({ label: 'dark matter, read', size: row*t.height, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
       const enc = this.device.createCommandEncoder();
       enc.copyTextureToBuffer({ texture: t }, { buffer, bytesPerRow: row }, [t.width, t.height]);
       this.device.queue.submit([enc.finish()]);

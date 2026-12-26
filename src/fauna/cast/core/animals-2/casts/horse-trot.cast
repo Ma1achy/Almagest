@@ -1,0 +1,8 @@
+# A mare trots past; muscle and skin work under a short coat
+camera off=.5,-5.2,.25 fov=36 size=960,540
+view sun 305 22
+view spp 10
+view cloud .2
+view shaded 1
+animal mare kind=horse pose=rest seed=4 at=0,0 budget=.9 mass=520
+act 0 speed=3.6

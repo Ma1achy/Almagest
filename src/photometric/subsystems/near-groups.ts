@@ -283,6 +283,10 @@ export class NearStars {
   }
 }
 
+/** Half the picture's angle, rad, from which on the stars are listed all round; and the step of the eye, as a share of the reach, under which it stands. */
+const ROUND = .12, STANDS = 1e-5;
+/** Ways of the eye from the place of a list, as shares of the reach, between which its stars pass over into the glow. */
+const PASSES = [.1, .5] as const;
 /** Rows of the older stars' share when none of them is drawn. */
 const NONE = new Float32Array(8 * NEAR_ROWS);
 type Shown = { count: number; view: NearView; keep: Float32Array; limit: number; drawn?: { key: string; tables: Float32Array[] } };
@@ -308,7 +312,9 @@ export class NearGroups {
   /** Changes with the stars shown. */
   key = '';
   /** What the glow keeps beside the stars shown. */
-  get keep() { return this.shown?.keep; }
+  get keep() { const k = this.shown?.keep, w = this.part; return !k || w === 1 ? k : k.map((x, i) => i % 4 < 3 ? 1 - w * (1 - x) : x); }
+  /** Share of their light that the stars shown have, and the glow gives up: less where the eye has left the place they were listed for. */
+  private part = 1;
   /** What the stars over 100 Myr take from the glow, for each table of bands (near-field.ts drawnShares). */
   drawn(luts: readonly Float32Array[], k: readonly number[], key: string): Float32Array[] {
     const field = this.input?.field, s = this.shown;
@@ -319,8 +325,13 @@ export class NearGroups {
       const limits = Array.from({ length: NEAR_ROWS }, (_, i) => [faintest(rowKpc(i), s.limit), inReach(rowKpc(i) / REACH)] as const);
       s.drawn = { key, tables: luts.map(lut => drawnShares(field.kinds, lut, k, limits)) };
     }
-    return s.drawn.tables;
+    return this.part === 1 ? s.drawn.tables : s.drawn.tables.map(t => t.map(x => x * this.part));
   }
+  /** Whether the stars shown are also kept here, for a sky that is read by direction (lens/points.ts), and those. */
+  copies = false;
+  copy: Float32Array<ArrayBuffer> | null = null;
+  /** The eye of the picture before. */
+  private stood?: number[];
   /** A list for the present view is still to come. */
   pending = false;
 
@@ -329,14 +340,17 @@ export class NearGroups {
     const n = this.input;
     if (!n) return;
     const { eye, ahead, half } = picture, from = (v?: NearView) => v ? Math.hypot(...v.eye.map((e, i) => e - eye[i]!)) / n.reach : Infinity;
-    // The cone's room for turning; how much of it is left.
-    const room = Math.min(.25 * half + .07, 2 * half), wide = half + room > 1.6 ? Math.PI : half + room;
+    // Who looks about from one place gets the stars all round at once, or those not in the list would be gone until the next one came. In flight,
+    // where lists follow each other, and through a long lens, which shows more of them, it is a cone with room for turning.
+    const flies = !!this.stood && Math.hypot(...this.stood.map((e, i) => e - eye[i]!)) / n.reach > STANDS; this.stood = [...eye];
+    const room = Math.min(.25 * half + .07, 2 * half), wide = half + room > 1.6 || half > ROUND && !flies ? Math.PI : half + room;
     const left = (v: NearView) => v.half >= Math.PI ? 1 : (v.half - half - turn(v.ahead, ahead)) / room;
-    if (this.fresh) { const { records: _, ...rest } = this.fresh; this.shown = rest; this.slot = -1; }
+    if (!this.copies) this.copy = null;
+    if (this.fresh) { const { records, ...rest } = this.fresh; if (this.copies) this.copy = records.slice(0, rest.count * STRIDE); this.shown = rest; this.slot = -1; }
     const was = this.shown?.view;
     // The faintest stars drawn are the nearest, and a step may be only a small part of their distance.
     const step = Math.min(1e-3, .05 * shownTo(lightOf(8), picture.limit) / REACH);
-    const stale = !was || from(was) > step || left(was) < .5 || was.half > 1.5 * wide || Math.abs(was.limit - picture.limit) > .05;
+    const stale = !was || from(was) > step || left(was) < .5 || wide >= Math.PI && was.half < Math.PI || was.half > 1.5 * wide || Math.abs(was.limit - picture.limit) > .05 || this.copies && !this.copy;
     this.pending = stale;
     if (stale && !this.asked) {
       const view = { eye: [...eye], ahead: [...ahead], half: wide, limit: picture.limit };
@@ -347,9 +361,12 @@ export class NearGroups {
         this.spare = undefined;
       }
     }
-    // After a jump the old list belongs to another view: glow alone until the new one is there.
-    if (this.shown && (from(this.shown.view) > .1 || left(this.shown.view) < 0)) this.shown = undefined;
-    this.key = this.shown ? `${this.shown.view.eye},${this.shown.limit},${this.shown.count}` : '';
+    // After a jump the old list belongs to another view: glow alone until the new one is there. After a turn its stars stand where they stood, as
+    // long as any of them can be in the picture.
+    // Left behind in flight they pass over into the glow, which takes back as much as they lose.
+    this.part = this.shown ? Math.round(64 * (1 - smoothstep01(...PASSES, from(this.shown.view)))) / 64 : 1;
+    if (this.shown && (!this.part || turn(this.shown.view.ahead, ahead) > this.shown.view.half + half)) { this.shown = undefined; this.part = 1; }
+    this.key = this.shown ? `${this.shown.view.eye},${this.shown.limit},${this.shown.count},${this.part}` : '';
   }
 
   private receive(view: NearView, list: NearList) {
@@ -359,7 +376,7 @@ export class NearGroups {
 
   private take(view: NearView, list: NearList) {
     this.receive(view, list);
-    const { records: _, ...rest } = this.fresh!;
+    const { records, ...rest } = this.fresh!; if (this.copies) this.copy = records.slice(0, rest.count * STRIDE);
     this.shown = rest; this.slot = -1; this.pending = false;
   }
 
@@ -398,7 +415,7 @@ export class NearGroups {
       this.spare = fresh.records;
       this.fresh = undefined;
     }
-    weights.fill(1, start, start + n);
+    weights.fill(this.part, start, start + n);
     if (this.slot !== start) {
       const encoder = device.createCommandEncoder();
       encoder.copyBufferToBuffer(this.buffer!, 0, target, start * bytes, n * bytes);

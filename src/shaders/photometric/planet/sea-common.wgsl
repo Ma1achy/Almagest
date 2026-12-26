@@ -18,7 +18,7 @@ struct Sea {
 @group(0) @binding(1) var s_clamp: sampler;
 @group(0) @binding(2) var s_tile: sampler;                    // repeating, anisotropic
 @group(0) @binding(3) var t_wind: texture_2d_array<f32>;      // two layers a level: slow wind, gusty wind, film, -; direction x, y
-@group(0) @binding(4) var<storage, read> tab: array<f32>;     // strength by wind of every band (141 each), then the variance finer than all tiles
+@group(0) @binding(4) var<storage, read> tab: array<f32>;     // strength by wind of every band (161 each, halves of m/s), then the variance finer than all tiles
 const PI = 3.14159265;
 struct Wind { U: f32, G: f32, film: f32, dir: vec2f }
 fn wind_at(x: vec2f) -> Wind {
@@ -27,8 +27,8 @@ fn wind_at(x: vec2f) -> Wind {
     let uv = p * 0.5 + 0.5; a += k * textureSampleLevel(t_wind, s_clamp, uv, 2u * q, 0.0); b += k * textureSampleLevel(t_wind, s_clamp, uv, 2u * q + 1u, 0.0).xy; left -= k; if (left < 0.01) { break; } }
   return Wind(a.x, a.y, a.z, b);
 }
-fn table(row: u32, u: f32) -> f32 { let x = clamp(u * 2.0, 0.0, 139.999); let i = u32(x); let o = row * 141u + i; return mix(tab[o], tab[o + 1u], x - f32(i)); }
-fn gain(i: u32, w: Wind) -> f32 { let b = W.band[i]; if (b.swell > -50.0) { return 1.0; } return table(i, mix(w.U, w.G, b.quick)) * (1.0 - 0.65 * w.film * b.quick); }
+fn table(row: u32, u: f32) -> f32 { let x = clamp(u * 2.0, 0.0, 159.999); let i = u32(x); let o = row * 161u + i; return mix(tab[o], tab[o + 1u], x - f32(i)); }
+fn gain(i: u32, w: Wind) -> f32 { let b = W.band[i]; if (b.swell > -50.0) { return 1.0; } return table(i, mix(w.U, w.G, b.quick)) * (1.0 - 0.75 * w.film * b.quick); }
 fn mixbits(x: i32, y: i32, z: u32, w: u32) -> u32 { var h = bitcast<u32>(x) * 0x8da6b343u + bitcast<u32>(y) * 0xd8163841u + z * 0xcb1ab31fu + w * 0x165667b1u; h = (h ^ (h >> 15u)) * 0x2c1b3c6du; h = (h ^ (h >> 12u)) * 0x297a2d39u; return h ^ (h >> 15u); }
 /// Gradient noise of unit spread.
 fn noise2(p: vec2f, s: u32) -> f32 { let c = floor(p); let f = p - c; let w = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); let i = vec2i(c); var v: array<f32, 4>; for (var k = 0; k < 4; k++) { let o = vec2i(k & 1, k >> 1); let h = mixbits(i.x + o.x, i.y + o.y, s, 11u); let a = f32(h & 1023u) * 0.0061359; v[k] = dot(vec2f(cos(a), sin(a)), f - vec2f(o)); } return 4.638 * mix(mix(v[0], v[1], w.x), mix(v[2], v[3], w.x), w.y); }

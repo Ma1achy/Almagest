@@ -17,6 +17,7 @@ import {
   mergerProgenitorInputs,
   MERGER_TIME_UNIT_MYR,
   type EvaluatedMergerState,
+  type MergerFlowLattice,
   type MergerProgenitorInputs,
 } from '../sim/merger-sim';
 import { tierBudgets } from '../subsystems/galaxy-field';
@@ -245,18 +246,34 @@ export function groupMembers(p: ProceduralGalaxyParams): GroupMember[] {
     return { mass, type: early < .12 ? 'elliptical' : early < .25 ? 'lenticular' : 'spiral', bulge: .1 + .3 * u(i, 2) };
   });
 }
+const groupTime = (p: ProceduralGalaxyParams) => Math.min(GROUP_LAST_MYR, Math.max(0, p.groupTimeMyr ?? GROUP_MYR)) / MERGER_TIME_UNIT_MYR;
+/** The tides of a group at a moment. The worker that made the scene hands them to the page, which asks for the scene again near its stars and must not work a second on it. */
+export interface GroupTides { key: string; flows: (MergerFlowLattice | null)[] }
+const TIDES = new Map<string, GroupTides['flows']>();
+const tidesKey = (p: ProceduralGalaxyParams) => JSON.stringify([groupMembers(p), p.seed, groupTime(p)]);
+export const groupTides = (p: ProceduralGalaxyParams): GroupTides | undefined => { const key = isGroup(p) ? tidesKey(p) : '', flows = TIDES.get(key); return flows && { key, flows }; };
+export function takeTides(t: GroupTides | undefined): void {
+  if (!t) return;
+  TIDES.delete(t.key); TIDES.set(t.key, t.flows);
+  if (TIDES.size > 6) TIDES.delete(TIDES.keys().next().value!);
+}
+/** Is the picture made of galaxies that each stand, or are carried, somewhere of their own? Their stars are then placed with them. */
+export const isComposed = (p: ProceduralGalaxyParams) => isDynamicalMergerEnabled(p) || !!p.placements?.length || isGroup(p) || isDisplaced(p);
+
 function groupScene(params: ProceduralGalaxyParams): GalaxyScene {
-  const members = groupMembers(params), key = JSON.stringify([members, params.seed]), time = Math.min(GROUP_LAST_MYR, Math.max(0, params.groupTimeMyr ?? GROUP_MYR)) / MERGER_TIME_UNIT_MYR;
+  const members = groupMembers(params), key = JSON.stringify([members, params.seed]), time = groupTime(params);
   let paths = PATHS.get(key);
   if (!paths) { if (PATHS.size > 3) PATHS.clear(); PATHS.set(key, paths = groupPaths(members, params.seed)); }
   // One unit of the first galaxy is one of the scene, whose middle is the group's.
   const cores = groupCores(paths, time), scale = 1 / simPerCanonical(paths.frames[0]!.rd), all = members.reduce((t, m) => t + m.mass, 0), kpc = galaxyScale(params), dust = sceneDustBudget(params, params.nStellar <= 1800);
+  const tides = tidesKey(params), flows = TIDES.get(tides) ?? members.map((_, i) => groupFlow(paths, i, time));
+  takeTides({ key: tides, flows });
   const galaxies = members.map((m, i): PlacedGalaxy => {
     const G = paths.frames[i]!, share = m.mass / all, s = simPerCanonical(G.rd), seed = childSeed(params.seed, i), u = (l: number) => randF32(seed, STREAM_PHOTO_VARIATION, 15200, l);
     const own: ProceduralGalaxyParams = { ...params, groupMembers: 0, seed, tidalProgenitor: true, companions: 0, kpcPerUnit: kpc * scale * s,
       nStellar: Math.round(params.nStellar * share), nDustEmit: Math.round(dust * share), intrinsicLum1e6LsunR: params.intrinsicLum1e6LsunR * share, nFgStars: i ? 0 : params.nFgStars,
       ...(i && (m.type === 'elliptical' ? ELLIPTICAL_STRUCTURE : { bulge: m.bulge, bar: .7 * Math.max(0, u(0) - .4), barAngleDeg: 360 * u(1), arms: m.type === 'lenticular' ? 0 : 2 + Math.floor(1.4 * u(2)), flocc: u(3), pitchDeg: 13 + 14 * u(4) })) };
-    const rot = canonicalToDiscBasis(G.e1, G.e2, G.n, windingOf(own)), flow = groupFlow(paths, i, time), core = cores[i]!;
+    const rot = canonicalToDiscBasis(G.e1, G.e2, G.n, windingOf(own)), flow = flows[i]!, core = cores[i]!;
     const near = Math.min(...cores.map((c, j) => j === i ? Infinity : Math.hypot(c[0] - core[0], c[1] - core[1], c[2] - core[2]) * Math.cbrt(m.mass / (m.mass + members[j]!.mass) / 2)));
     return { spec: { key: i, params: own }, map: flow ? new TidalMap({ coreSim: core, frameCentre: [0, 0, 0], frameScale: scale, simPerCanonical: s, rot, e1: G.e1, e2: G.e2, n: G.n, flow, jacobiR: Math.max(near, G.rd), rd: G.rd, tailAgeYr: 0 })
       : new RigidMap(core.map(c => c * scale) as Vec3, rot, scale * s) };

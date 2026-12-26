@@ -99,7 +99,7 @@ export function turnOf(s: StarSystem, b: Body, t: Moment): [V3, V3, V3] {
 }
 
 /** The whole orbit as places round what it circles, evenly in the eccentric anomaly: closer together where it bends. */
-export function path(s: StarSystem, about: string | null, o: Orbit, points = 96): V3[] {
+export function path(s: StarSystem, about: string | null, o: Orbit, points = 96, start = 0): V3[] {
   const a = orbitAxes(s, about, o);
-  return Array.from({ length: points + 1 }, (_, i) => along(o, TAU * i / points, a));
+  return Array.from({ length: points + 1 }, (_, i) => along(o, start + TAU * (i % points) / points, a));
 }

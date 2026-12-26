@@ -1,4 +1,6 @@
 /** A scene with one ball on a world, a graphics device that only notes what it is told, and the host between them. */
+import { AirBuffer } from '../../../src/photometric/body/air-buffer';
+import type { FumeNow } from '../../../src/photometric/body/fume';
 import { defaultCamera, type CameraState } from '../../../src/core/camera';
 import { convertVector } from '../../../src/core/frames';
 import { bodyFrame, type Bands } from '../../../src/photometric/body/frame';
@@ -34,7 +36,10 @@ export function stage(dist: number, size: [number, number] = [640, 400]) {
 }
 const own = { width: 640, height: 400, createView: () => ({}) };
 export function host(s: ReturnType<typeof stage>, crew?: Crew) {
-  const g = device(), things = new Things(), body = { scene: s.scene, frame: s.frame, light: { ...own }, through: { ...own }, dist: { ...own }, land: { mean: () => null }, mist() {}, airy: (f: any) => { const row = f.order.findIndex((x: any) => x.air), b = f.order[row]; return { row, s: b, ground: [0, 1, 2].map(() => b?.albedo ?? 0) }; } } as any;
+  const g = device(), things = new Things(), body = { scene: s.scene, frame: s.frame, light: { ...own }, through: { ...own }, dist: { ...own }, land: { mean: () => null }, gas: null, shaded: false, shade() {}, airy: (f: any) => { const row = f.order.findIndex((x: any) => x.air), b = f.order[row]; return { row, s: b, ground: [0, 1, 2].map(() => b?.albedo ?? 0) }; } } as any;
+  // The spheres' own buffer of the air, by the class that writes the real one.
+  let air: AirBuffer | null = null; const its = () => air ??= new AirBuffer(g.dev, 'air');
+  body.mist = (rows: Float32Array<ArrayBuffer> | null) => { if (rows) its().mist(rows); return rows; }; body.fume = (now: FumeNow | null) => { if (now || air) its().lay(body.gas, now); };
   let calls = 0;
   const h = new ItemHost(g.dev, body, things, { kinds: KINDS, jobs: () => { calls++; return new Jobs(crew ?? { size: 1, run: async (_k, _j, d) => template.jobs!.fine!.run(d as never) as Made, stop() {} }); }, onReady: () => {}, leftOut: () => left });
   let left = false;

@@ -35,11 +35,11 @@ export interface Stand<L = never> { stems: Stem[]; fallen?: L[]; light?: (x: num
 export class Stems<L extends { x: number; y: number } = never> {
   private readonly tiles = new Map<string, Stand<L>>();
   private readonly shade = new Map<string, (x: number, y: number) => number>();
-  constructor(private readonly ask: (x0: number, y0: number, x1: number, y1: number) => Stand<L>, /** Width of a tile, m: wide ones ask for less ground twice. */ private readonly tileM = 96) {}
+  constructor(private readonly ask: (x0: number, y0: number, x1: number, y1: number) => Stand<L>, /** Width of a tile, m: wide ones ask for less ground twice. */ private readonly tileM = 96, /** Ground asked for about each tile, m, where the maker looks no farther. */ private readonly round = ROUND) {}
   private tile(i: number, j: number): Stand<L> {
     const k = `${i},${j}`, x = i * this.tileM, y = j * this.tileM, mine = (p: { x: number; y: number }) => Math.floor(p.x / this.tileM) === i && Math.floor(p.y / this.tileM) === j, had = this.tiles.get(k);
     if (had) return keep(this.tiles, k, had);
-    const all = this.ask(x - ROUND, y - ROUND, x + this.tileM + ROUND, y + this.tileM + ROUND);
+    const all = this.ask(x - this.round, y - this.round, x + this.tileM + this.round, y + this.tileM + this.round);
     return keep(this.tiles, k, { ...all, stems: all.stems.filter(mine), fallen: all.fallen?.filter(mine) });
   }
   private *over(x0: number, y0: number, x1: number, y1: number): Iterable<Stand<L>> { for (let j = Math.floor(y0 / this.tileM); j * this.tileM < y1; j++) for (let i = Math.floor(x0 / this.tileM); i * this.tileM < x1; i++) yield this.tile(i, j); }

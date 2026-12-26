@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "id": "long-home",
+ "base": "twelve hundred at the start, four hundred years, a whole valley rolled up",
+ "step": 6,
+ "people": "harbour-city-now",
+ "seed": 65,
+ "kind": "ship",
+ "when": 2230,
+ "craft": {
+  "join": "weld",
+  "drive": "fusion",
+  "sym": 6,
+  "spin": 1.0,
+  "mouth": 1.0
+ },
+ "need": {
+  "load": 2000000.0,
+  "crew": 1200,
+  "each": 90000,
+  "days": 146000,
+  "speed": 6000000.0,
+  "burn": 2500,
+  "gravity": 8,
+  "ground": 250
+ },
+ "place": {
+  "sun": 0.01,
+  "shade": 0,
+  "sink": 20
+ },
+ "look": {},
+ "state": {}
+}

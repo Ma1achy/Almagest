@@ -26,14 +26,18 @@ pub struct Crust { pub n: usize, pub g: Grid, pub owner: Vec<u16>, pub cell: Vec
 
 pub fn rel(a: &Plate, b: &Plate, d: D3, km: f64) -> D3 { let w = [a.w[0] - b.w[0], a.w[1] - b.w[1], a.w[2] - b.w[2]]; let v = dcross(w, d); [v[0] * km, v[1] * km, v[2] * km] }
 
-pub fn run(rc: &Rec, n: usize) -> Crust {
+pub fn run(rc: &Rec, n: usize) -> Crust { run_seen(rc, n, 0, &mut |_, _, _, _| ()) }
+/// Told every so many steps, if any: clock (Myr), the grid, whose each cell is, and its crust.
+pub type Seen<'a> = &'a mut dyn FnMut(f32, &Grid, &[u16], &[Cell]);
+fn today(plates: &[Plate], owner: &[u16], g: &Grid, now: f32) -> Vec<Cell> { (0..g.c).map(|i| { let p = &plates[owner[i] as usize]; let c = p.c[g.cell(f3(back(&p.r, d3(g.dir[i]))))]; if c.on { c } else { let mut b = Cell { on: true, born: now - 40.0, built: -1500.0, torn: -1500.0, ..Cell::default() }; for q_ in 0..4 { let j = g.nb[i][q_] as usize; if owner[j] == owner[i] { let z = p.c[g.cell(f3(back(&p.r, d3(g.dir[j]))))]; if z.on { b = z } } } b } }).collect() }
+pub fn run_seen(rc: &Rec, n: usize, every: usize, seen: Seen) -> Crust {
     let lid = rc.lid(); let g = Grid::new(n); let km = rc.radius * 1e-3; let mut q = Rng(rc.seed.wrapping_mul(7919)); let np = lid.plates; let cells = g.c;
     // plates: scattered seeds with a wide spread of reach, so areas run from tiny to a fifth of the round
     let seeds: Vec<(D3, f32)> = (0..np).map(|_| { let d = q.dir(); let u = q.u(); (d, 0.35 + 1.1 * u * u) }).collect();
     let lump = |d: V, f: f64, s: u32| { let p = [d[0] as f64 * f + 3.1, d[1] as f64 * f, d[2] as f64 * f]; let mut v = 0.0; let mut a = 0.55; let mut k = 1.0; for o in 0..4 { v += a * noise([p[0] * k, p[1] * k, p[2] * k], s + o); a *= 0.5; k *= 2.1 } v };
     let owner0: Vec<u16> = (0..cells).map(|i| { let d = g.dir[i]; let w = unit(mad(d, [lump(d, 2.5, rc.seed + 50), lump(d, 2.5, rc.seed + 60), lump(d, 2.5, rc.seed + 70)], 0.22)); let mut b = (9e9, 0); for (k, (s, r)) in seeds.iter().enumerate() { let a = (1.0 - dot(w, f3(*s))).max(0.0).sqrt() / r; if a < b.0 { b = (a, k) } } b.1 as u16 }).collect();
     // continents: the highest share of a broad seeded field, so their share is what the record asks
-    let field: Vec<f32> = (0..cells).map(|i| lump(g.dir[i], 1.35, rc.seed + 90)).collect(); let mut s = field.clone(); s.sort_by(|a, b| b.partial_cmp(a).unwrap()); let cut = if rc.land > 0.0 { s[((cells as f32 * rc.land) as usize).min(cells - 1)] } else { 9e9 };
+    let field: Vec<f32> = (0..cells).map(|i| lump(g.dir[i], rc.grain, rc.seed + 90)).collect(); let mut s = field.clone(); s.sort_by(|a, b| b.partial_cmp(a).unwrap()); let cut = if rc.land > 0.0 { s[((cells as f32 * rc.land) as usize).min(cells - 1)] } else { 9e9 };
     let speed = |q: &mut Rng| { let a = q.dir(); let v = lid.speed as f64 * (0.45 + 1.1 * q.u() as f64) / km; [a[0] * v, a[1] * v, a[2] * v] };
     let mut plates: Vec<Plate> = (0..np).map(|p| Plate { w: if np > 1 { speed(&mut q) } else { [0.0; 3] }, r: spin([0.0; 3]), c: (0..cells).map(|i| if owner0[i] as usize == p { let f = field[i] - cut; let land = f > 0.0; Cell { on: true, thick: if land { 35.0 + 2.5 * lump(g.dir[i], 4.0, rc.seed + 95) - 11.0 * exp(-f / 0.05) } else { 0.0 }, born: -(60.0 + 40.0 * lump(g.dir[i], 3.0, rc.seed + 99)), mate: p as u16, built: -1500.0, strain: 0.0, torn: -1500.0, arc: 0.0 } } else { Cell::default() }).collect() }).collect();
     let dt = 4.0f32; let steps = if np > 1 { 110 } else { 1 }; let end = steps as f32 * dt; let size = (4.0 * std::f64::consts::PI / cells as f64).sqrt() * km; // km across a cell
@@ -81,9 +85,10 @@ pub fn run(rc: &Rec, n: usize) -> Crust {
                 if fin - c.built > 8.0 { c.thick -= (c.thick - 36.0).max(0.0) * dt / 260.0 } }                       // worn down and lifted again: relief halves in some 200 Myr
             else if cl2[i] > 3.0 { c.thick = (c.thick + rg[i] * dt * 0.012).min(24.0); c.arc += rg[i] * dt * 0.012; } } });
         for (h, (d, v)) in spots.iter().enumerate() { let mut t = 0.0; while t < dt { let gap = 1.1 + 2.2 * q.u(); t += gap; if now > end - 95.0 { let i = g.cell(f3(*d)); let p = owner[i] as usize; let wob = q.dir(); let w = dunit([d[0] + wob[0] * 0.006, d[1] + wob[1] * 0.006, d[2] + wob[2] * 0.006]); trail.push((p, back(&plates[p].r, w), now - dt + t, v * gap * (0.35 + 1.3 * q.u()))); let _ = h; } } }
+        if every > 0 && st % every == 0 { let c = today(&plates, &owner, &g, now); seen(end - now, &g, &owner, &c) }
     }
     // the crust as it lies today
-    let cell: Vec<Cell> = (0..cells).map(|i| { let p = &plates[owner[i] as usize]; let c = p.c[g.cell(f3(back(&p.r, d3(g.dir[i]))))]; if c.on { c } else { let mut b = Cell { on: true, born: now - 40.0, built: -1500.0, torn: -1500.0, ..Cell::default() }; for q_ in 0..4 { let j = g.nb[i][q_] as usize; if owner[j] == owner[i] { let z = p.c[g.cell(f3(back(&p.r, d3(g.dir[j]))))]; if z.on { b = z } } } b } }).collect();
+    let cell = today(&plates, &owner, &g, now);
     let mut vents: Vec<Vent> = trail.into_iter().filter_map(|(p, d, t, v)| { let w = dunit(turn(&plates[p].r, d)); let i = g.cell(f3(w)); if owner[i] as usize == p { Some(Vent { d: w, age: (now - t).max(0.05), vol: v, kind: 0 }) } else { None } }).collect();
     if np == 1 { for (d, v) in &spots { let a = (rc.age * 1000.0).min(3600.0); vents.push(Vent { d: *d, age: 1.0 + a * 0.2 * q.u() * q.u(), vol: 0.12 * v * a * smooth(0.008, 0.022, rc.heat), kind: 0 }); } }
     let close = g.blur(&close, ((260.0 / size) * (260.0 / size) * 1.6) as usize + 1); Crust { n, owner, cell, plates, now, close, vents, land0: rc.land, g }

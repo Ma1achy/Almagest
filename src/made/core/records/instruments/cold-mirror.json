@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "id": "cold-mirror",
+ "base": "a bare gold mirror behind five veils, colder than any shade on Earth",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 2689,
+ "step": "now",
+ "need": {
+  "signal": "light",
+  "wave": 2e-06,
+  "longest": 2.8e-05,
+  "sharp": 0.0775,
+  "field": 0.05,
+  "rate": 28000000.0,
+  "work": 300
+ },
+ "place": {
+  "where": "deep",
+  "home": 1500000000.0
+ },
+ "craft": {
+  "blank": 4,
+  "fast": 1.2,
+  "thrift": 0.4
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

@@ -47,7 +47,7 @@ export class TelescopeWings {
   constructor(private readonly device: GPUDevice, private readonly width: number, private readonly height: number, private readonly stride: number) {
     this.shared = wingsPipes(device);
     this.layout = this.shared.layout;
-    this.params = device.createBuffer({ size: 4 * (20 + 12 * RAYS_MAX), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.params = device.createBuffer({ label: 'wings', size: 4 * (20 + 12 * RAYS_MAX), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.list = device.createBuffer({ label: 'bright cells', size: 16 + 32 * CELLS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.glare = device.createBuffer({ label: 'glare', size: 16 * Math.ceil(width / GRID) * Math.ceil(height / GRID), usage: GPUBufferUsage.STORAGE });
   }
@@ -67,7 +67,7 @@ export class TelescopeWings {
     rays.forEach((s, i) => data.set([s.x, s.y, 0, 0, ...s.k, 0, ...s.r0.map(x => x * x)], 20 + 12 * i));
     this.device.queue.writeBuffer(this.params, 0, data);
     this.corona?.destroy();
-    this.corona = this.device.createBuffer({ size: Math.max(4, 4 * (w.corona?.length ?? 0)), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.corona = this.device.createBuffer({ label: 'corona of the wings', size: Math.max(4, 4 * (w.corona?.length ?? 0)), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     if (w.corona) this.device.queue.writeBuffer(this.corona, 0, Float32Array.from(w.corona));
   }
 

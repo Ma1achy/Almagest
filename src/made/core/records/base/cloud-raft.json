@@ -1,0 +1,9 @@
+{
+ "v": 1, "id": "cloud-raft",
+ "base": "a town that floats: its own breathing air lifts it, 54 km up in the thick air of a hot world",
+ "people": "people-2130", "seed": 54, "kind": "raft",
+ "craft": { "strength": 9.0e8, "density": 1500, "piece": 40, "join": "weld", "cell": 0.25, "trad": 320 },
+ "need": { "crew": 6000, "each": 4000, "work": 4.0e6, "gravity": 0, "radius": 400, "length": 0, "pressure": 1000, "supply": 60 },
+ "shape": { "deck": -205, "rings": 9, "lift": 0.36 },
+ "place": { "sun": 2600, "shade": 0.5, "sink": 285 }, "state": { "worn": 0.5, "done": 1 }
+}

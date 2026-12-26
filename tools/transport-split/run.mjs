@@ -22,7 +22,7 @@ try{
   p.on('pageerror',e=>console.log('pageerror',e.message));p.on('console',m=>{if(m.type()==='error'||m.text().startsWith('LOG'))console.log(m.text().slice(0,1500))})
   await p.exposeFunction('__put',(n,x,k)=>{(k?appendFileSync:writeFileSync)(join(OUT,n),Buffer.from(x,'base64'))})
   if(a.hook)await p.addInitScript({path:join(here,a.hook)})
-  try{await p.goto(s.resolvedUrls.local[0]+(a.query??''));await p.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry,null,{timeout:120000})
+  try{await p.goto(s.resolvedUrls.local[0]+(a.query||'?menu=0'));await p.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry,null,{timeout:120000})
    const res=await p.evaluate(({src,args})=>new Function('args','return (async()=>{'+src+'\n})()')(args),{args:{baseCode:expand(join(baseRoot,march)),selfCode:expand(join(root,march)),W:3024,H:1890,motionUrl:'/hb-motion.js',scenUrl:'/hb-scenarios.js',...a},src})
    console.log('done',j,((Date.now()-t0)/1000).toFixed(0)+' s',res===undefined?'':JSON.stringify(res).slice(0,3000));if(res!==undefined&&a.tag)writeFileSync(join(OUT,a.tag+'.json'),JSON.stringify(res))}
   catch(e){bad++;console.log('FAILED',j,e.message.slice(0,1500))}finally{await p.close()}}

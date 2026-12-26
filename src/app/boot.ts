@@ -25,6 +25,7 @@ import { onFilm } from '../ui/film-parts';
 import { besideLink, createHistory, readLink } from '../ui/history';
 import { duration } from '../ui/say';
 import { createSchema } from '../ui/schema';
+import { readHash } from '../names/place';
 
 /** Starts the engine and joins the interface to it. */
 export async function boot(ui: Interface): Promise<void> {
@@ -96,7 +97,10 @@ export async function boot(ui: Interface): Promise<void> {
   addEventListener('almagest:vt-ready', () => session.markDirty());
 
   const engine = new Engine(session);
-  engine.travels = new URLSearchParams(location.search).get('travel') === '1';
+  engine.observes = new URLSearchParams(location.search).get('observe') === '1';
+  engine.guides = new URLSearchParams(location.search).get('guide') === '1';
+  engine.all = new URLSearchParams(location.search).get('all') === '1';
+  session.senses = new URLSearchParams(location.search).get('senses') === '1';
   const changed = () => engine.changed();
   const schema = createSchema(session, {
     applyPreset: id => session.applyPreset(id),
@@ -118,6 +122,15 @@ export async function boot(ui: Interface): Promise<void> {
   digicam.out.report = () => tools.copy();
   digicam.out.record = () => { if (tools.recording) return false; tools.record(60, () => { digicam.tell('Recording saved', 'green'); glass.ask(); }); return true; };
   digicam.attach(engine);
+  // A short link holds the place alone (names/place.ts); the settings stay as they are here.
+  const goTo = (hash: string) => { const at = readHash(hash); if (!at || !engine.restore(engine.fromPlace(at.record))) digicam.tell('This link holds no place', 'amber'); else if (at.missing.includes('settings')) digicam.tell('Its settings were changed; the link does not hold them', 'amber', 8000); glass.ask(); };
+  // ?place=<name> opens a place that stands in no list (ui/by-name.ts), or any scene by its id.
+  const asked = new URLSearchParams(location.search), wanted = asked.get('place');
+  if (opened.startsWith('#at=')) goTo(opened);
+  else if (wanted && !fromHash) engine.loadScene(wanted);
+  // With no place in the address one begins in the menu. `?menu=0` leaves it out, for tools.
+  else if (!opened && !['place', 'scenario', 'record', 'measure'].some(k => asked.has(k)) && asked.get('menu') !== '0') digicam.menu?.begin();
+  engine.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   glass.ask();
   // WebKit gives a page no adapter after its device is lost: reload once, keeping
   // the view and the picture, then only when asked. A running benchmark reloads itself with its checkpoint.
@@ -128,7 +141,7 @@ export async function boot(ui: Interface): Promise<void> {
     location.reload();
     return true;
   };
-  addEventListener('hashchange', () => { if (location.hash.startsWith('#state=') && location.hash !== opened) { history.open(location.hash); glass.ask(); } });
+  addEventListener('hashchange', () => { if (location.hash.startsWith('#at=')) goTo(location.hash); else if (location.hash.startsWith('#state=') && location.hash !== opened) { digicam.menu?.leave(); history.open(location.hash); glass.ask(); } });
 
   // Each pass is timed only while its numbers are on screen, during the benchmark, or with ?profile=1.
   if (new URLSearchParams(location.search).get('profile') === '1') renderer.setProfiling('url', true);
@@ -152,13 +165,18 @@ export async function boot(ui: Interface): Promise<void> {
       .catch(() => {}).finally(() => { reading = false; });
   };
   const fade = new Fade(canvas, () => session.markDirty(), () => !!engine.trip);
-  digicam.out.hold = then => fade.hold(then);
+  digicam.out.hold = then => fade.hold(then); digicam.out.drop = () => fade.drop();
+  digicam.out.drawn = () => { const k = session.telemetry?.renderScale; return k ? { size: [Math.floor(camera.width * k), Math.floor(camera.height * k)], less: renderer.gpu.smaller } : null; };
+  digicam.out.again = () => { renderer.gpu.fullAgain(); digicam.touch(); glass.ask(); };
+  digicam.out.peek = then => fade.peek(then); digicam.out.small = () => fade.small ?? undefined;
   const tick = (now: number): void => {
     if (session.scriptedRafActive) return;
     const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
     lastFrameTime = now;
-    const {fast, ...keys} = glass.read(now);
-    if (session.advance(dtSec, digicam.running || digicam.opening ? NO_FLY_INPUT : engine.tick(dtSec, keys, fast))) digicam.touch();
+    // The hands in steps of their own, then what goes by itself.
+    engine.given = NO_FLY_INPUT; glass.read(now);
+    if (!digicam.running && !digicam.opening) engine.pass(dtSec);
+    if (session.advance(dtSec, engine.given, true)) digicam.touch();
     const picture = engine.wantsPicture ? session.pictureFrame(now, engine.askedAt(now)) : null;
     const tel = picture ? picture.tel : engine.previews.busy && !session.dirty ? null : session.frame(now);
     if (tel) {
@@ -171,9 +189,12 @@ export async function boot(ui: Interface): Promise<void> {
     // At rest with nothing on its way: this is the picture, whatever the engine calls it.
     else if ((!standing || digicam.opening === 'shut') && session.lastTelemetry && !session.lastTelemetry.held && !session.lastTelemetry.waiting && !session.wantsFrame(now)) heard({ stands: true });
     readExposure(now);
-    const key = cameraViewKey(camera);
-    glass.follow(key !== view);
+    const shown = session.shownCamera ?? camera;
+    const key = [cameraViewKey({ ...shown, width: 1000, height: 1000 }), shown.digitalZoom, shown.width / shown.height].join('/');
+    glass.follow(key !== view || !!tel && !tel.held && (engine.mapped || !!digicam.mapPick));
     view = key;
+    glass.suit(now, key, !!tel && !tel.held, session.atRest(now), !fade.busy && !picture && !engine.previews.busy && !engine.trip);
+    glass.settle();
   };
   runFrameLoop(session, canvas, tick, () => digicam.settings.frames);
 }

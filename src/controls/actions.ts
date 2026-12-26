@@ -28,6 +28,7 @@ const TABLE = [
   { id: 'fast', label: 'Faster', kind: 'hold', in: HERE },
   { id: 'nearer', label: 'Distance or speed', kind: 'axis', in: ALL, ends: ['Farther or slower', 'Nearer or faster'], rate: 1.5, pixel: 0.00145 },
   { id: 'pan', label: 'Slide the view', kind: 'pair', in: ['orbit'], ends: ['Slide left', 'Slide right', 'Slide up', 'Slide down'], rate: 700, pixel: 1 },
+  { id: 'glance', label: 'Look about', kind: 'hold', in: ['fly'], help: 'Turns the eyes and not the way. Let go to look ahead again.' },
   { id: 'cruise', label: 'Keep going', kind: 'press', in: EYE },
   { id: 'stop', label: 'Stop', kind: 'press', in: HERE },
   { id: 'level', label: 'Level', kind: 'press', in: HERE },
@@ -51,6 +52,9 @@ const TABLE = [
   { id: 'look', label: 'Look', kind: 'press', in: ALL },
   { id: 'measure', label: 'Measure', kind: 'press', in: ALL },
   { id: 'map', label: 'Map', kind: 'press', in: ALL },
+  { id: 'maps', label: 'Maps of a world', kind: 'press', in: ALL },
+  { id: 'torch', label: 'Flashlight', kind: 'press', in: HERE },
+  { id: 'night', label: 'Night vision', kind: 'press', in: HERE },
   { id: 'marks', label: 'Marks', kind: 'press', in: ALL },
   { id: 'keys', label: 'Keys', kind: 'press', in: ALL },
   { id: 'bookmark', label: 'Keep place', kind: 'press', in: ALL },
@@ -65,6 +69,7 @@ const TABLE = [
   { id: 'views', label: 'Views and switches', kind: 'press', in: ALL },
   { id: 'report', label: 'Copy report', kind: 'press', in: ALL },
   { id: 'record', label: 'Record a minute', kind: 'press', in: ALL },
+  { id: 'before', label: 'Before the changes', kind: 'hold', in: ALL },
   { id: 'undo', label: 'Undo', kind: 'press', in: ALL },
   { id: 'redo', label: 'Redo', kind: 'press', in: ALL },
   { id: 'zoom', label: 'Lens', kind: 'axis', in: HERE, ends: ['Wider', 'Longer'], rate: 1.2, pixel: 0.00145 },
@@ -103,5 +108,5 @@ export const meet = (a: Action, b: Action) => a.in.some(c => b.in.includes(c));
 export const isAmount = (a: Action) => a.rate !== undefined;
 
 /** Headings of the page of bindings. */
-export const GROUPS: readonly { name: string; in: readonly Context[] }[] = [{ name: 'Everywhere', in: ALL }, { name: 'Moving', in: HERE }, { name: 'Flying and on foot', in: EYE }, { name: 'Orbit', in: ['orbit'] }, { name: 'In lists', in: MENU }];
+export const GROUPS: readonly { name: string; in: readonly Context[] }[] = [{ name: 'Everywhere', in: ALL }, { name: 'Moving', in: HERE }, { name: 'Flying', in: ['fly'] }, { name: 'Flying and on foot', in: EYE }, { name: 'Orbit', in: ['orbit'] }, { name: 'In lists', in: MENU }];
 export const groupOf = (a: Action) => GROUPS.findIndex(g => g.in.length === a.in.length && g.in.every(c => a.in.includes(c)));

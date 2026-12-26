@@ -18,7 +18,7 @@ struct Ball {
 struct Source { flux: vec3f, body: u32, limb: vec3f, strips: u32 }   // flux at 1 AU
 // The row in `pairs`, the unit vector from its centre, and the sine of the height at which the ground there hides the sky (0: level ground), and its height over the sphere, km.
 struct BodyPoint { body: u32, normal: vec3f, edge: f32, rise: f32 }
-struct Lit { dir: vec3f, width: f32, light: vec3f, share: vec3f, whole: vec3f }   // dir: middle of the part still seen; light on a face turned to it; whole: with nothing in the way
+struct Lit { dir: vec3f, width: f32, light: vec3f, share: vec3f, whole: vec3f, soft: vec3f, later: vec3f }   // dir: middle of the part still seen; light on a face turned to it; whole: with nothing in the way; soft: what the light of the sky goes by, later: what light turned twice or more goes by, both spread out of the half shadow
 
 @group(0) @binding(1) var<storage, read> balls: array<Ball>;
 @group(0) @binding(2) var<storage, read> sources: array<Source>;
@@ -113,11 +113,29 @@ fn sun_way(p: BodyPoint, src: u32) -> vec3f {
   return normalize(pairs[row + sources[src].body].xyz - p.normal * (pairs[row + p.body].w + p.rise));
 }
 
+// Behind the rows of may_cover, for each source: a mark and the ball whose sky it darkens, what stands before it, how far the rows go, km; then the share of its light by the root of the distance from the middle
+// line of the shadow, for the sky's light and for light turned more than once (src/photometric/body/wander.ts).
+const SOFT_ROWS = 96u;
+const SOFT_WORDS = 580u;
+const SOFT_MARK = 1397704192u;
+fn soft_row(o: u32, x: f32) -> vec3f {
+  let i = min(u32(x), SOFT_ROWS - 2u);
+  let a = o + 3u * i;
+  return mix(vec3f(bitcast<f32>(may_cover[a]), bitcast<f32>(may_cover[a + 1u]), bitcast<f32>(may_cover[a + 2u])), vec3f(bitcast<f32>(may_cover[a + 3u]), bitcast<f32>(may_cover[a + 4u]), bitcast<f32>(may_cover[a + 5u])), x - f32(i));
+}
+// Its light with nothing in the way: `whole` of light_at, for who asks for no more.
+fn light_whole(p: BodyPoint, src: u32) -> vec3f {
+  let S = sources[src];
+  if (S.body == p.body) { return vec3f(0.0); }
+  let row = p.body * u32(sqrt(f32(arrayLength(&pairs))) + 0.5);
+  let near = KM_PER_AU / length(pairs[row + S.body].xyz - p.normal * (pairs[row + p.body].w + p.rise));
+  return S.flux * near * near;
+}
 // #place light_at
 fn light_at(p: BodyPoint, src: u32) -> Lit {
   let S = sources[src];
   // A moon that lights others does not light itself.
-  if (S.body == p.body) { return Lit(p.normal, 1.0, vec3f(0.0), vec3f(0.0), vec3f(0.0)); }
+  if (S.body == p.body) { return Lit(p.normal, 1.0, vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0)); }
   let n = u32(sqrt(f32(arrayLength(&pairs))) + 0.5);
   let row = p.body * n;
   let own = pairs[row + p.body].w + p.rise;
@@ -129,9 +147,24 @@ fn light_at(p: BodyPoint, src: u32) -> Lit {
   let up = asin(clamp(dot(p.normal, s), -1.0, 1.0)) - asin(clamp(p.edge, -1.0, 1.0));
   let near = KM_PER_AU / d;
   let whole = S.flux * near * near;
-  if (up <= -width) { return Lit(s, width, vec3f(0.0), vec3f(0.0), whole); }
   var covers = may_cover[p.body * arrayLength(&sources) + src];
-  if (up >= width && covers == 0u) { return Lit(s, width, whole, vec3f(1.0), whole); }
+  var soft = whole;
+  var later = whole;
+  if (covers != 0u) {
+    let rows = n * arrayLength(&sources) + src * SOFT_WORDS;
+    if (arrayLength(&may_cover) >= rows + SOFT_WORDS) {
+      if (may_cover[rows] == SOFT_MARK + p.body) {
+        let to_cover = pairs[row + may_cover[rows + 1u]].xyz;
+        let line = normalize(star.xyz - to_cover);
+        let off = p.normal * own - to_cover;
+        let x = sqrt(min(length(off - line * dot(off, line)) / bitcast<f32>(may_cover[rows + 2u]), 1.0)) * f32(SOFT_ROWS - 1u);
+        soft *= soft_row(rows + 4u, x);
+        later *= soft_row(rows + 4u + 3u * SOFT_ROWS, x);
+      }
+    }
+  }
+  if (up <= -width) { return Lit(s, width, vec3f(0.0), vec3f(0.0), whole, soft, later); }
+  if (up >= width && covers == 0u) { return Lit(s, width, whole, vec3f(1.0), whole, soft, later); }
   let e1 = normalize(cross(select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(s.z) < 0.9), s));
   let e2 = cross(s, e1);
   discs = 0u;
@@ -162,5 +195,5 @@ fn light_at(p: BodyPoint, src: u32) -> Lit {
   let flat_n = vec2f(dot(p.normal, e1), dot(p.normal, e2));
   let seen = disc_share(vec3f(flat_n / max(length(flat_n), 1e-12), -up / width), S.limb, S.strips);
   let share = max(seen.share - small, vec3f(0.0));
-  return Lit(normalize(s + width * (e1 * seen.mid.x + e2 * seen.mid.y)), width, whole * share, share, whole);
+  return Lit(normalize(s + width * (e1 * seen.mid.x + e2 * seen.mid.y)), width, whole * share, share, whole, soft, later);
 }

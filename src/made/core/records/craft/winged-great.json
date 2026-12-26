@@ -1,0 +1,33 @@
+{
+ "v": 1,
+ "id": "winged-great",
+ "base": "sixty tonnes and wings to match",
+ "step": 3,
+ "people": "harbour-city-now",
+ "seed": 34,
+ "kind": "rocket",
+ "when": 1995,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "solid",
+   "hydrogen"
+  ],
+  "side": 4,
+  "core": 0.17,
+  "lift": 1.5,
+  "engines": 5
+ },
+ "need": {
+  "load": 60000,
+  "crew": 8,
+  "days": 14,
+  "back": "wings",
+  "packed": 95
+ },
+ "place": {},
+ "look": {
+  "tank": "foam"
+ },
+ "state": {}
+}

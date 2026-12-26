@@ -115,20 +115,25 @@ fn addFlux(pixel: u32, band: u32, amount: f32) {
   if (upper != 0u) { atomicAdd(&deposits[i+2u],upper); }
 }
 
-// Subpixel impulses use cloud-in-cell assignment. The point list is disjoint
-// from the scene. Depositing once gives Kcore*(D+P) + Kwings*(D+P) in one FFT.
+// A star's light is laid at its true place by a cubic B-spline, as the raster lays its points (tile-radiative-raster.wgsl): round,
+// and as wide at every place within a pixel. Shares of the four nearest pixels alone made squares, which grew and shrank as a star
+// moved. What falls off the picture's edge is given to the edge. The point list is disjoint from the scene. Depositing once gives Kcore*(D+P) + Kwings*(D+P) in one FFT.
 @compute @workgroup_size(64)
 fn deposit(@builtin(global_invocation_id) id: vec3<u32>) {
   if (id.x >= cfg.count) { return; }
   let star = points[id.x];
   if (any(star.positionPx < vec2<f32>(0)) || any(star.positionPx >= vec2<f32>(cfg.size))) { return; }
-  let p = clamp(star.positionPx - 0.5, vec2<f32>(0), vec2<f32>(cfg.size - 1u));
-  let f = fract(p);
-  for (var y=0u; y<2u; y++) {
-    for (var x=0u; x<2u; x++) {
-      let w = select(1.0-f.x,f.x,x==1u) * select(1.0-f.y,f.y,y==1u);
-      if (w == 0.0) { continue; }
-      let pos = vec2<u32>(p) + vec2<u32>(x,y);
+  let p = star.positionPx - 0.5;
+  let first = vec2<i32>(floor(p));
+  let f = p - floor(p);
+  let g = 1.0 - f;
+  // Shares of the pixels at -1, 0, 1 and 2; they sum to one.
+  let shares = array<vec2f,4>(g*g*g/6.0, (4.0-6.0*f*f+3.0*f*f*f)/6.0, (4.0-6.0*g*g+3.0*g*g*g)/6.0, f*f*f/6.0);
+  for (var y=0; y<4; y++) {
+    for (var x=0; x<4; x++) {
+      let w = shares[x].x * shares[y].y;
+      if (w <= 0.0) { continue; }
+      let pos = vec2<u32>(clamp(first + vec2<i32>(x,y) - 1, vec2<i32>(0), vec2<i32>(cfg.size) - 1));
       let pixel = DEPOSIT_WORDS*(pos.y*cfg.size.x+pos.x);
       for (var b=0u; b<3u; b++) {
         addFlux(pixel,b,w*star.fluxNmgy[b]);

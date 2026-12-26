@@ -15,7 +15,10 @@ import { atomicColumn, molecularColumn } from '../physics/gas/profiles';
 import { radialPair } from '../physics/gas/gas-field';
 import { SCENE_RD } from '../physics/units';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
-import { f32ToF16Bits } from '../types';
+import { f32ToF16Bits, metaArchetype, metaComponent, SplatArchetype, SplatComponent, VolumeKind, Word } from '../types';
+import { RADIATIVE_SPLAT_3D_FLOATS } from '../generated/abi';
+import { randF32 } from '../../core/rng';
+import { STREAM_PHOTO_VARIATION } from '../../core/streams';
 import { vtCellSize } from './lattice';
 import type { VtPlace } from './placement';
 
@@ -54,10 +57,14 @@ export interface CarriedField {
   lo: [number, number, number]; hi: [number, number, number];
   /** Only gas and young stars were carried: the older stars are where they were (a wind). */
   starsStay: boolean;
+  /** The young were set by the gas as it is now (moveBirths): the reader need not weigh them again. */
+  born: boolean;
   /** Share of the gas the encounter has left (stars were made of the rest). */
   left: number;
   /** Of all gas: laid down over given, and the share that is in one sheet. */
   kept: number; single: number;
+  /** All the gas given, in the units of `texels`: dust column times area. */
+  given: number;
 }
 
 const CH = 9;
@@ -224,19 +231,107 @@ function pack(level: number, h: number, held: Float32Array[], bricks: Map<number
       for (let k = 0; k < 4; k++) { texels[2 * block * b + to + k] = one(m[o + k]!); texels[2 * block * b + block + to + k] = one(m[o + 4 + k]!); }
     }
   }
-  return { level, edge: N * h, left: 1, starsStay: false, cells: Int32Array.from(cells), texels, lo, hi, kept: laid * h ** 3 / Math.max(given, 1e-30), single: single / Math.max(laid, 1e-30) };
+  return { given, level, edge: N * h, left: 1, starsStay: false, born: false, cells: Int32Array.from(cells), texels, lo, hi, kept: laid * h ** 3 / Math.max(given, 1e-30), single: single / Math.max(laid, 1e-30) };
+}
+
+/**
+ * Stars born a unit of area at a gas column (solar masses a square parsec; any unit out): as its molecular part, at one rate, and
+ * atomic gas turns molecular past 9 to 14 (Bigiel+2008). So the outer gas of a disc bears next to none until it is pressed together.
+ */
+const born = (column: number, half = 12) => column / (1 + (half / column) ** 3);
+
+/** Share of the groups that stand where the gas is, and not where the disc at rest bears stars. */
+const SPREAD = .35;
+/**
+ * Where the young of a carried disc were born: stars form in the gas as it is now, so gas that was pressed together bears more and
+ * gas that was drawn out less, also where the disc at rest bears none. A group's place must not hang on the moment, or it would jump
+ * as the clock runs: a fixed share of the groups is spread over the gas at rest, and each shines by what is born round it now over
+ * how many groups stand there. Gives for the group at x, y its place on the disc at rest and its light over what it had; `id` draws it.
+ */
+export function birthplaces(map: DeformationMap, where: VtPlace, column: (r: number) => number, radius: number, seed: number): (x: number, y: number, id: number) => readonly [number, number, number] {
+  const nR = 96, nF = 192, turn = 2 * Math.PI, s: MapSample = { x: [0, 0, 0], J: new Float64Array(9), stretch: 1, unbound: false }, R = where.rotation, c = where.centre;
+  const rest = new Float64Array(nR * nF), now = new Float64Array(nR * nF), sum = new Float64Array(nR * nF), at = [new Float32Array(3 * nR * nF), new Float32Array(3 * nR * nF)] as const;
+  // How dense the gas is, at rest and moved: its mass on a lattice of .25 units. The stretch of the map would say so for one sheet,
+  // and says nothing where the strands of a torn disc run through each other.
+  const lattice = [new Map<number, number>(), new Map<number, number>()] as const, size = .25;
+  const round = (p: Float32Array, o: number, each: (cell: number, w: number) => void) => {
+    const x = p[o]! / size + 512, y = p[o + 1]! / size + 512, z = p[o + 2]! / size + 512, a = Math.floor(x), b = Math.floor(y), e = Math.floor(z);
+    for (let k = 0; k < 8; k++) each(((a + (k & 1)) * 1024 + b + (k >> 1 & 1)) * 1024 + e + (k >> 2), Math.abs(1 - (k & 1) - x + a) * Math.abs(1 - (k >> 1 & 1) - y + b) * Math.abs(1 - (k >> 2) - z + e));
+  };
+  for (let i = 0; i < nR; i++) for (let j = 0; j < nF; j++) {
+    const o = 3 * (i * nF + j), r = radius * (i + .5) / nR, f = turn * (j + .5) / nF, m = r * column(r);
+    at[0].set([r * Math.cos(f), r * Math.sin(f), 0], o);
+    map.map(at[0][o]!, at[0][o + 1]!, 0, false, s, true, 'gas', 0);
+    for (let k = 0; k < 3; k++) at[1][o + k] = (R[3 * k]! * (s.x[0] - c[0]) + R[3 * k + 1]! * (s.x[1] - c[1]) + R[3 * k + 2]! * (s.x[2] - c[2])) / where.scale;
+    for (const q of [0, 1] as const) round(at[q], o, (cell, w) => lattice[q].set(cell, (lattice[q].get(cell) ?? 0) + m * w));
+  }
+  let was = 0, is = 0;
+  for (let i = 0; i < nR; i++) for (let j = 0; j < nF; j++) {
+    const r = radius * (i + .5) / nR, there = column(r), dense = [0, 0];
+    for (const q of [0, 1] as const) round(at[q], 3 * (i * nF + j), (cell, w) => { dense[q]! += w * (lattice[q].get(cell) ?? 0); });
+    const press = Math.min(12, dense[1]! / Math.max(dense[0]!, 1e-30));
+    was += rest[i * nF + j] = r * born(there);
+    // Stars a unit of gas: the disc at rest holds `press` times less of it a unit of area.
+    is += now[i * nF + j] = r * born(there * press, map.molecularAt) / Math.max(press, 1e-6);
+  }
+  if (!(was > 0 && is > 0)) return (x, y) => [x, y, 1];
+  // Groups a cell: as the disc at rest bears them, and as its gas lies. Then the light of each.
+  let mass = 0;
+  for (let k = 0; k < sum.length; k++) sum[k] = mass += radius * (Math.floor(k / nF) + .5) / nR * column(radius * (Math.floor(k / nF) + .5) / nR);
+  const light = now.map((n, k) => n / is / ((1 - SPREAD) * rest[k]! / was + SPREAD * (sum[k]! - (k ? sum[k - 1]! : 0)) / mass));
+  return (x, y, id) => {
+    const u = (l: number) => randF32(seed, STREAM_PHOTO_VARIATION, 15400 + l, id);
+    if (u(0) >= SPREAD) {
+      const i = Math.floor(Math.hypot(x, y) / radius * nR), j = Math.min(nF - 1, Math.floor((Math.atan2(y, x) / turn + 1) % 1 * nF));
+      return [x, y, i < nR ? light[i * nF + j]! : 1];
+    }
+    const want = u(1) * mass;
+    let lo = 0, hi = sum.length - 1;
+    while (lo < hi) { const m = lo + hi >> 1; if (sum[m]! < want) lo = m + 1; else hi = m; }
+    const r = radius * (Math.floor(lo / nF) + u(2)) / nR, f = turn * (lo % nF + u(3)) / nF;
+    return [r * Math.cos(f), r * Math.sin(f), light[lo]!];
+  };
+}
+/** The same for a galaxy's rows of points, before they are moved, and for its groups as the star map takes them. */
+export function moveBirths(ctx: GalaxyStructureContext, map: DeformationMap, where: VtPlace, splats: Float32Array, count: number): void {
+  if (!map.smooth) return;
+  const { column, radius, k } = discGas(ctx), place = birthplaces(map, where, r => column(r * k), radius / k, ctx.params.seed >>> 0);
+  const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length), sums = new Map<number, [number, number]>(), rows: [number, number, number][] = [];
+  for (let i = 0; i < count; i++) {
+    const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = words[o + Word.meta]!, kind = metaArchetype(meta);
+    if (metaComponent(meta) !== SplatComponent.CLUMP || kind === VolumeKind.STELLAR || kind === SplatArchetype.FRACTAL_DUST) continue;
+    // Drawn by its place: a group and the gas it lights stand at one and go together.
+    const [x, y, w] = place(splats[o]!, splats[o + 1]!, (Math.imul(words[o]!, 0x9e3779b1) ^ words[o + 1]!) >>> 0), a = splats[o + Word.log_amp]!, l = a > 20 ? a : Math.log1p(Math.exp(a)), sum = sums.get(kind) ?? [0, 0];
+    splats[o] = x; splats[o + 1] = y;
+    sum[0] += l; sum[1] += l * w; sums.set(kind, sum); rows.push([o, kind, l * w]);
+  }
+  // The light of each kind stays, whatever the draw.
+  for (const [o, kind, now] of rows) { const [was, all] = sums.get(kind)!, l = all > 0 ? now * was / all : 0; splats[o + Word.log_amp] = l > 20 ? l : Math.log(Math.expm1(Math.max(l, 1e-9))); }
+  const young = ctx.young, was = [0, 0], all = [0, 0];
+  if (!young) return;
+  for (let i = 0; i < young.length; i += 5) {
+    const [x, y, w] = place(young[i]!, young[i + 1]!, 1e8 + i / 5);
+    young[i] = x; young[i + 1] = y;
+    for (const c of [0, 1]) { was[c]! += young[i + 3 + c]!; all[c]! += young[i + 3 + c]! *= w; }
+  }
+  for (let i = 0; i < young.length; i += 5) for (const c of [0, 1]) if (all[c]! > 0) young[i + 3 + c]! *= was[c]! / all[c]!;
+}
+
+/** The disc's gas: column in solar masses a square parsec at a radius in kpc, and how far it is followed. */
+function discGas(ctx: GalaxyStructureContext) {
+  const t = ctx.gas!.tables, g = t.profiles, column = (r: number) => atomicColumn(g, r) + molecularColumn(g, r) / g.masses.mH2 * t.mH2;
+  // To where the column falls under a tenth of a solar mass a square parsec: thinner gas is ionised by the light between galaxies.
+  let radius = t.maxR;
+  while (radius > 8 && column(radius) < .1) radius *= .98;
+  return { t, column, radius, k: t.kpcPerUnit };
 }
 
 /** The carried gas of a placed galaxy, if its map tears it: its own gas and stars, forward through that map. */
 export function carriedGas(ctx: GalaxyStructureContext, map: DeformationMap | null, place: VtPlace, most?: number): CarriedField | undefined {
   if (!map || map.kind !== 'tidal' || !ctx.gas) return undefined;
-  const t = ctx.gas.tables, g = t.profiles, k = t.kpcPerUnit;
-  const column = (r: number) => atomicColumn(g, r) + molecularColumn(g, r) / g.masses.mH2 * t.mH2;
-  // To where the column falls under a tenth of a solar mass a square parsec: thinner gas is ionised by the light between galaxies.
-  let radius = t.maxR;
-  while (radius > 8 && column(radius) < .1) radius *= .98;
+  const { t, column, radius, k } = discGas(ctx);
   const field = carry({ map, place, radius: radius / k,
     gas: r => KAPPA_D * radialPair(t, r * k).dg * column(r * k),
     stars: r => Math.exp(-r / SCENE_RD) / (2 * Math.PI * SCENE_RD ** 2) }, most);
-  return field ? { ...field, left: map.dustRemaining ?? 1, starsStay: !!map.starsStay } : undefined;
+  return field ? { ...field, left: map.dustRemaining ?? 1, starsStay: !!map.starsStay, born: !!map.smooth } : undefined;
 }

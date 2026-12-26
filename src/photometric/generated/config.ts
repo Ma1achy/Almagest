@@ -1248,6 +1248,7 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "zoom": 1.08
     },
     "obsPatch": {
+      "lensedDrawing": true,
       "enableLensing": true,
       "lensMode": "single",
       "einsteinRadius": 1.45,

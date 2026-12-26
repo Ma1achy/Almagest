@@ -5,7 +5,7 @@
 import type { Mist } from '../../engine/surface/mist';
 import { madeCell } from '../../engine/made-land';
 import { type Copy, item, laidKind } from '../../craft/laid/kind';
-import { alienLaid, alienMaker, hazeOf, lampsIn, lifeMist, mistOf } from '../../alien/maker';
+import { alienLaid, alienMaker, decksOf, hazeOf, lampsIn, lifeMist, mistOf } from '../../alien/maker';
 import { alienScene } from '../../alien/places';
 import { isFlat } from '../../alien/stems';
 import type { V3 } from '../../craft/laid/scene';
@@ -22,7 +22,7 @@ export const alienThings = laidKind('alien-things', alienMaker, {
     const there = alienScene(view), { scene, view: old } = there, { eye } = old, R = ctx.body!.radiusM;
     const lower = (x: number, y: number) => isFlat(view.id) ? 0 : drop(x - eye[0], y - eye[1], R);
     const own = (x: number, y: number, z: number) => made.own(made.there(x, y, z + lower(x, y))) as unknown as V3;
-    let n = 0, lamps = lampsIn(there).map(l => ({ ...l, p: own(...l.p) })), mists = [...scene.fog.map(mistOf), ...hazeOf(old), ...lifeMist(view.id)].map((m): Mist => ({ ...m, at: own(...m.at) }));
+    let n = 0, lamps = lampsIn(there).map(l => ({ ...l, p: own(...l.p) })), mists = [...scene.fog.map(mistOf), ...hazeOf(old), ...decksOf(old, there.radiusM), ...lifeMist(view)].map((m): Mist => ({ ...m, at: own(...m.at) }));
     for (const { shape, copies } of alienLaid(view)) {
       // The old far ground sank from the eye on; here the globe does it.
       const put = copies.map((c): Copy => { const p = own(c.m[3]!, c.m[7]!, c.m[11]!), m = [...c.m]; m[3] = p[0]; m[7] = p[1]; m[11] = p[2]; return { m, tint: c.tint }; });

@@ -1,6 +1,6 @@
 import {lookFor} from '../../graph/looks';
 import type {ObsState} from '../types';
-import {HALPHA_GAIN, EYE_BANDS} from '../physics/cones';
+import {EYE_BANDS, type Hydrogen} from '../physics/cones';
 import {bandMean, lineFilterWeight} from '../physics/gas/lines';
 
 // Display levels are set the way the real images are made: black at the
@@ -43,7 +43,7 @@ export function lookLevel(obs: ObsState): [number, number, number, number] {
 }
 
 const LUMA = [.2126, .7152, .0722] as const;
-let unboosted: [number, number, number] | undefined;
+const unboosted = new Map<Hydrogen, [number, number, number]>();
 
 /**
  * Band weights of the surface brightness that sets the display levels. A look
@@ -52,20 +52,23 @@ let unboosted: [number, number, number] | undefined;
  * to 10000 K as the plain weights do.
  */
 export function meterWeights(obs: ObsState): readonly [number, number, number] {
-  if (!lookFor(obs)?.hydrogen) return LUMA;
-  if (unboosted) return unboosted;
+  const gain = lookFor(obs)?.hydrogen ?? 1, known = unboosted.get(gain);
+  if (gain === 1) return LUMA;
+  if (known) return known;
   const star = (k: number) => EYE_BANDS.map(id => bandMean(id, um => 1/(um**3*Math.expm1(14387.769/(um*k))))),
     ha = EYE_BANDS.map(id => lineFilterWeight(id, .6563));
   const rows = [star(3500), star(10000), ha].map((v, i) => {
     const y = v.reduce((s, x, j) => s + x*LUMA[j]!, 0);
-    return [...v.map(x => (i === 2 ? HALPHA_GAIN : 1)*x/y), 1];
+    return [...v.map(x => (i === 2 ? gain : 1)*x/y), 1];
   });
   // Gauss-Jordan on the 3 x 3 system.
   for (let i = 0; i < 3; i++) {
     const p = rows[i]!;
     for (let j = 0; j < 3; j++) if (j !== i) { const f = rows[j]![i]!/p[i]!; rows[j] = rows[j]!.map((x, k) => x-f*p[k]!); }
   }
-  return unboosted = rows.map((r, i) => r[3]!/r[i]!) as [number, number, number];
+  const weights = rows.map((r, i) => r[3]!/r[i]!) as [number, number, number];
+  unboosted.set(gain, weights);
+  return weights;
 }
 
 // Release layers reach asinh(PRESS_STRETCH) at the white level. Fitted to

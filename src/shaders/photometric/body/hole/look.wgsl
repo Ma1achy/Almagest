@@ -1,7 +1,8 @@
 // A black hole and its disc in the body trace, read from the layer that hole/bent-host.wgsl made (src/photometric/body/hole/layer.ts).
 struct Hole { unit: vec3f, ball: f32, corner: vec2f, texel: f32, km: f32, used: vec2f, ready: f32, pad0: f32 }   // corner: of the layer in the picture, pixels; texel: pixels; km: of GM/c^2
 @group(0) @binding(20) var<uniform> hole: Hole;
-@group(0) @binding(21) var hole_seen: texture_2d<u32>;   // light over its unit and share let through as half floats, then its distance
+// light over its unit and share let through as half floats, then its distance
+@group(0) @binding(21) var hole_seen: texture_2d<u32>;
 struct HoleLook { light: vec3f, through: f32, dist: f32 }
 fn hole_look(pixel: vec2u) -> HoleLook {
   let x = (vec2f(pixel) + 0.5 - hole.corner) / hole.texel - 0.5;

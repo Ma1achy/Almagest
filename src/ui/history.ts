@@ -73,13 +73,14 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     debug.shaderDebugMode = obs.shaderDebugMode ?? 0;
   }
   if (link) restoreExtras(link);
-  const held = () => ({...snapshot(), extra: more.save()});
+  type WithPlayer = <T>(run: () => T) => T;
+  let withPlayer: WithPlayer = run => run();
+  const held = () => withPlayer(() => ({...snapshot(), extra: more.save()}));
   function move(from: Link[], to: Link[]) {
     const state = from.pop();
     if (!state) return false;
     to.push(held());
-    put(state);
-    more.load(state.extra);
+    withPlayer(() => { put(state); more.load(state.extra); });
     refresh();
     return true;
   }
@@ -100,12 +101,15 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     session.markModelDirty();
   }
   return {
+    withPlayer(fn: WithPlayer) { withPlayer = fn; },
     edit(change: () => void) {
       undo.push(held());
       if (undo.length > 50) undo.shift();
       redo.length = 0;
       change();
     },
+    /** The last step is none that somebody took. */
+    forget() { undo.pop(); },
     undo: () => move(undo, redo),
     redo: () => move(redo, undo),
     /** Open a link as one step that can be undone. */

@@ -24,8 +24,10 @@ export function restKelvin(row: number, f: BodyFrame): number {
   return Math.max(2.7, (at / 4) ** 0.25);
 }
 
+/** Colour of the ground of a sphere, by its id, at a way from its middle, on the ground's axes (land/store.ts). */
+export type SoilAt = (sphere: string, way: V3) => V3 | null;
 /** What the head of a thing says (head.ts), but for its places in the pool. */
-export function headOf(s: Seen, row: number, f: BodyFrame, fields: Fields, flight: FlightFrames) {
+export function headOf(s: Seen, row: number, f: BodyFrame, fields: Fields, flight: FlightFrames, soilAt?: SoilAt) {
   const c = f.eyeKm[row]!, from = s.at.map((x, k) => x / 1e3 - c[k]!) as unknown as V3, far = Math.hypot(...from), up = s.axes.map(a => dot(a, from) / Math.max(far, 1e-9)) as unknown as V3;
   const star = f.eyeKm[f.sourceRow[0] ?? row]!, way = s.at.map((x, k) => star[k]! - x / 1e3) as unknown as V3, l = Math.max(Math.hypot(...way), 1e-9), sun = s.axes.map(a => dot(a, way) / l) as unknown as V3;
   let wind: V3 = [0, 0, 0], kelvin = restKelvin(row, f);
@@ -34,7 +36,9 @@ export function headOf(s: Seen, row: number, f: BodyFrame, fields: Fields, fligh
     const o = s.offset, l = Math.hypot(...o), m = fields.at('medium', { body: f.order[row]!.id, dir: [o[0] / l, o[1] / l, o[2] / l], radiusM: f.order[row]!.radiusM });
     wind = s.own.map(a => dot(a, m.velocity)) as unknown as V3; kelvin = m.kelvin;
   }
-  return { at: s.at, x: s.axes[0], y: s.axes[1], z: s.axes[2], up, body: row, sun, wind, kelvin, rise_km: far - f.order[row]!.radiusM / 1e3, shown: 1 };
+  const rise = far - f.order[row]!.radiusM / 1e3, l0 = Math.hypot(...s.offset), stands = solid && l0 > 0 && rise - (solid.height ? solid.height(s.offset.map(x => x / l0) as [number, number, number]) * solid.ground.unitPc * 3.0856775814913673e13 : 0) < 0.1;
+  const mine = stands ? soilAt?.(f.order[row]!.id, s.offset) : null, soil = mine ? [...mine.map(x => Math.sqrt(x)), 1] : [0, 0, 0, 0];
+  return { soil, at: s.at, x: s.axes[0], y: s.axes[1], z: s.axes[2], up, body: row, sun, wind, kelvin, rise_km: rise, shown: 1 };
 }
 
 export interface Box { x0: number; y0: number; x1: number; y1: number }

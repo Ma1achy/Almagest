@@ -328,6 +328,20 @@ export function highlightRoom(stock: Medium, mono: boolean) {
   return 6.5;
 }
 
+/** The film's contrast: density a tenfold of light adds where its curve is steepest. */
+export function contrast(stock: Medium, mono: boolean): number {
+  const c = mono ? 1 : 2; let most = 0;
+  for (let i=1;i<stock.hd.length;i++) most = Math.max(most, Math.abs((stock.hd[i]![c]!-stock.hd[i-1]![c]!)/(stock.hd[i]![0]!-stock.hd[i-1]![0]!)));
+  return most;
+}
+/** A slide or an astronomer's plate: contrast 2.2 and more in our data, where every other film stays under 1.7. */
+export const steep = (stock: Medium, mono: boolean) => contrast(stock,mono)>=2;
+/**
+ * Stops under middle grey at which the brightest tenth of a galaxy stands in the accepted prints of 12 December, by the light of today's
+ * galaxy: ten negatives .05 to 1.05, three slides 1.4 to 1.8, as a slide is exposed for what is bright in it. No plate was printed then.
+ */
+const PRINT_AIM = .6, SLIDE_AIM = 1.6;
+
 export function filmParameters(frame: FilmFrame, width: number, height: number) {
   const {lens,body,stock,reflection,mono,reader,cine,print} = filmDevice(frame.id);
   const {params:p} = stock;
@@ -392,7 +406,7 @@ export function filmParameters(frame: FilmFrame, width: number, height: number) 
   put(467,2000*(base?.mm ?? 0),base?.index ?? 1.48,+(base?.backing==='none'),+(!cine && lens.focalMm===50));
   // Double-Gauss 8 -> 4 intercept and pupil radius in µm at f/1.8.
   put(468,-1.19545,904.6);
-  put(469,...(!cine && lens.focalMm===50 ? ghostColour : [.65,1,.8]));
+  put(469,...(!cine && lens.focalMm===50 ? ghostColour : [.65,1,.8]),stock.impl === 'photochemical_reversal' ? SLIDE_AIM : PRINT_AIM);
   // Roll transport and handling do not apply to instant packs, including recovered negatives.
   if (!chem) {
     const seed = grainSeed(frame.frame,frame.exposure ?? 0), n = frame.frameNumber ?? 0;

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { cameraEye, cameraRotationMatrix } from '../../../src/core/camera';
 import { Dots, fit, measure } from '../../../src/ui/screen';
-import { height, umAt } from '../../../src/ui/paint';
+import { height, umAt } from '../../../src/ui/over';
 import { dotSize } from '../../../src/ui/glass';
 import { between, dot, facing, flight, len, type Rows, type V3 } from '../../../src/ui/travel';
 import * as say from '../../../src/ui/say';
+import { gait } from '../../../src/engine/solid/visitor';
 import { rig } from './rig';
 
 const rows = (c: Parameters<typeof cameraRotationMatrix>[0]): Rows => { const r = cameraRotationMatrix(c); return [0, 3, 6].map(k => [r[k]!, r[k + 1]!, r[k + 2]!]) as Rows; };
@@ -17,7 +18,8 @@ describe('the eye', () => {
     expect(engine.mode).toBe('walk'); expect(h()).toBeCloseTo(1.7, 2);
     const from = engine.over(w); run(10, { forward: 1 }); const to = engine.over(w);
     const way = Math.hypot(to.lat - from.lat, (to.lon - from.lon) * Math.cos(from.lat * Math.PI / 180)) * Math.PI / 180 * w.radiusM;
-    expect(h()).toBeCloseTo(1.7, 2); expect(way).toBeGreaterThan(12); expect(way).toBeLessThan(15);
+    // The head goes up and down with the steps: the height is that of one who has stopped. The pace is the walker's own at this pull (1.2 m/s here), a tenth more or less for the slope.
+    run(2); expect(h()).toBeCloseTo(1.7, 2); const pace = gait(w.gravity!).walk; expect(way).toBeGreaterThan(9 * pace); expect(way).toBeLessThan(11 * pace);
     // Upright: no roll against the ground's up.
     expect(Math.abs(dot(engine.axes()[0], engine.up()))).toBeLessThan(1e-6);
   });
@@ -71,10 +73,10 @@ describe('flights', () => {
 });
 
 describe('keys', () => {
-  it('change by the page of keys: swap with whoever has it, reset, remember', () => {
+  it('change by the page of keys: whoever had it goes without and says so, reset, remember', () => {
     const { m, engine, kept, hold } = rig(); m.attach(engine); m.act('settings');
     m.choose(m.rows().findIndex(r => r.id === 'bind-map')); m.act('accept'); expect(m.listen?.slot).toBe('map');
-    hold('KeyL'); expect(m.listen?.clash?.with).toBe('Light'); m.act('accept'); expect([m.sign('map'), m.sign('light')]).toEqual(['L', 'M']); expect(kept.get('almagest.controls')).toContain('KeyL');
+    hold('KeyL'); expect(m.listen).toBeNull(); expect([m.sign('map'), m.sign('light')]).toEqual(['L', '']); expect(m.rows().find(r => r.id === 'bind-light')).toMatchObject({ caps: ['None'], none: true }); expect(kept.get('almagest.controls')).toContain('KeyL');
     m.act('erase'); expect(m.sign('map')).toBe('M');
     m.act('accept'); hold('Escape'); expect(m.listen).toBeNull(); expect(m.sign('map')).toBe('M');
   });

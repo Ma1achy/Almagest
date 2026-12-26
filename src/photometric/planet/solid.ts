@@ -21,7 +21,7 @@ export class Solid {
     const make = (label: string, format: GPUTextureFormat, size: [number, number, number], usage: number) => { const b = format === 'rgba16float' ? 8 : 4; this.bytes += size[0] * size[1] * size[2] * b; return dev.createTexture({ label, format, size, usage }); };
     this.t = { table: make('page table', 'r32uint', [128, 128, LAYERS], S | D), high: make('heights', 'rg16float', [ATLAS, ATLAS, layers], S | D), look: make('ground colour', 'rgba8unorm', [ATLAS, ATLAS, layers], S | D), seen: make('star and sky seen', 'rgba8unorm', [ATLAS, ATLAS, layers], S | W), start: make('ray starts', 'r32float', [Math.ceil(w / 8), Math.ceil(h / 8), 1], S | W) };
     const B = GPUBufferUsage;
-    this.u = dev.createBuffer({ size: this.uni.byteLength, usage: B.UNIFORM | B.COPY_DST }); this.slots = dev.createBuffer({ size: this.capacity * 16, usage: B.STORAGE | B.COPY_DST }); this.jobs = dev.createBuffer({ size: JOBS * 32, usage: B.STORAGE | B.COPY_DST }); this.ask = dev.createBuffer({ size: 32 + ASKS * 8, usage: B.STORAGE | B.COPY_SRC | B.COPY_DST });
+    this.u = dev.createBuffer({ label: 'solid planet', size: this.uni.byteLength, usage: B.UNIFORM | B.COPY_DST }); this.slots = dev.createBuffer({ label: 'solid planet pages', size: this.capacity * 16, usage: B.STORAGE | B.COPY_DST }); this.jobs = dev.createBuffer({ label: 'solid planet jobs', size: JOBS * 32, usage: B.STORAGE | B.COPY_DST }); this.ask = dev.createBuffer({ label: 'solid planet asks', size: 32 + ASKS * 8, usage: B.STORAGE | B.COPY_SRC | B.COPY_DST });
   }
   private async build(src: SolidSources, air: boolean, count: boolean) {
     const d = this.dev, C = GPUShaderStage.COMPUTE, t = this.t; type E = GPUBindGroupLayoutEntry; const A = '2d-array' as const;

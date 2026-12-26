@@ -490,12 +490,14 @@ describe('gas-backed catalogue', () => {
   it.each([
     ['spiral', '6154a3920626463e78671f6ae92df17f832005d416a4e8f5f4e47a96b62d5353', 'measured'],
     ['barred', '08ce6f26e9d20cacf089e340fd0597d8add70bff5b40487da95eb429c8f2276a', 'measured'],
-    // The accepted look (src/photometric/generator): changed with the makers of the 23 December showcase, whose
-    // pictures were accepted. Bulge, halo, bar and ring rows are word for word the ones before. New are the star clusters (born in dense
-    // gas; their mapped light went to the regions), the compact regions, 440 of the 2200 disc rows (they hold the clusters' share again)
-    // and the dust's glow, which follows them. All starlight together is the same to .1 %.
-    ['spiral', '5343369c488354798a4a0e61581b678bbfe8d1b43b4cca269e520f3a4ddbeca5', 'accepted', 'pattern'],
-    ['barred', '85e8853ac36c93eed81ab2fd4e77aa06a1683d5f149595237b85c66a635773a4', 'accepted', 'pattern'],
+    // The accepted look (src/photometric/generator). Changed twice on 25 December, each time for a named cause:
+    // 1. The makers of the 23 December showcase, whose pictures were accepted. Bulge, halo, bar and ring rows are word for word the ones
+    //    before. New are the star clusters (born in dense gas; their mapped light went to the regions), the compact regions, 440 of the
+    //    2200 disc rows (they hold the clusters' share again) and the dust's glow, which follows them. All starlight together: .1 %.
+    // 2. Births are looked for from the gas layer's height before the stars have settled it, as that engine did (accepted/birthplace.ts):
+    //    every cluster but one of the spiral stands where the showcase build has it, where some stood up to 500 pc away.
+    ['spiral', '5c50a7abe5b8eae3ceb953a2ad52d7e17bdd0f4019d3cb8a1df3f77d938a2073', 'accepted', 'pattern'],
+    ['barred', '89cf1f9154780c416f21346c7023cede81c6afc24be79c68f97e8b00558109e7', 'accepted', 'pattern'],
     // With its young groups at their places (generator/index.ts groupsPlaced), what a galaxy gets when nothing is asked: the clusters' and the
     // regions' shares of light are those of the gas, and the disc's stars give way to them.
     ['spiral', 'a698419ab9f028a50e8328b36ce1db2cb0af1feffb48bcd04e039d1804be5364', 'accepted'],
