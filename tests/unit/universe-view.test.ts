@@ -87,7 +87,7 @@ describe('the universe view', () => {
       }
     }
     const debug = ['app/flight-frames','ui/level-view','ui/level-picture','session/level-views','engine/level-depth',
-      'app/flight-scene','app/flight-panel','app/flight-wait','session/bare/selection','session/bare/fields',
+      'app/flight-scene','app/flight-panel','app/flight-wait','session/bare/selection','session/bare/field-view',
       'session/flight-course','session/flight-fields','session/flight-frame','session/flight-galaxies','session/flight-label',
       'session/flight-landing','session/flight-load','session/flight-planets','session/flight-systems','session/flight-web',
       'session/universe-flight','session/body-levels','session/catalogue-view','session/space-levels','universe/survey',

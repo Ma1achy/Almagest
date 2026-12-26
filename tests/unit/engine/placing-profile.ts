@@ -1,12 +1,12 @@
 import ts from 'typescript';
 
 const timers: Record<string, Record<string, string>> = {
-  'living/relief.ts': { livingSheet: 'ground' },
+  'living/relief.ts': { livingSheet: 'ground', livingPlaces: 'ground' },
   'fields/near.ts': { worldFor: 'map' },
-  'living/causes.ts': { read: 'climate', make: 'climate' },
-  'sites/grown.ts': { mixed: 'wood', thrive: 'herbs', loadAt: 'herbs' },
+  'living/causes.ts': { read: 'climate', making: 'climate' },
+  'sites/grown.ts': { mixing: 'wood', thrive: 'herbs', loadAt: 'herbs' },
   'sites/canopy.ts': { canopyOf: 'wood' },
-  'sites/borne.ts': { onTree: 'borne', freed: 'stones' },
+  'sites/borne.ts': { onTree: 'borne', freeing: 'stones' },
   'tree/form.ts': { formOf: 'form' },
   'tree/parts.ts': { wholeOf: 'form' },
 };

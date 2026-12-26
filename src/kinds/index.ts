@@ -1,5 +1,5 @@
 /** Every kind there is, one line each. The engine reads this list and names none of them. */
-import type { AnyKind } from '../engine/kind';
+import type { AnyDrawnKind } from '../engine/kind';
 import { alienAnimal } from './alien-animal/index';
 import { animal } from './animal/index';
 import { beechWood } from './beech-wood/index';
@@ -32,6 +32,6 @@ import { thrownMelt } from './thrown-melt/index';
 import { tree } from './tree/index';
 import { template } from './template/index';
 
-const registered = import.meta.glob<AnyKind>('./*/register.ts', { eager: true, import: 'default' });
+const registered = import.meta.glob<AnyDrawnKind>('./*/register.ts', { eager: true, import: 'default' });
 
-export const KINDS: readonly AnyKind[] = [smallLife, template, looseStones, groundPieces, laidBuilding, tree, farWood, fern, spaceStation, spaceShip, herb, rockWall, beechWood, floatingIsle, standingMist, alienThings, alienWild, alienAnimal, rockRoof, placeThings, fungi, hangingRock, thrownMelt, laidThings, animal, rockPlace, seaLife, seaIsle, oldTown, madeThing, oldWorks, ...Object.values(registered)];
+export const KINDS: readonly AnyDrawnKind[] = [smallLife, template, looseStones, groundPieces, laidBuilding, tree, farWood, fern, spaceStation, spaceShip, herb, rockWall, beechWood, floatingIsle, standingMist, alienThings, alienWild, alienAnimal, rockRoof, placeThings, fungi, hangingRock, thrownMelt, laidThings, animal, rockPlace, seaLife, seaIsle, oldTown, madeThing, oldWorks, ...Object.values(registered)];

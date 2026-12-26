@@ -3,7 +3,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-async function bundle(contents,define) {
+export async function bundle(contents,define,head='') {
+  return import('data:text/javascript;base64,' + Buffer.from(await bundled(contents,define,head)).toString('base64'));
+}
+/** The code of such a bundle, for whoever runs it elsewhere than here. */
+export async function bundled(contents,define,head='') {
   const inputs = {
     name:'engine-inputs',
     setup(b) {
@@ -18,13 +22,13 @@ async function bundle(contents,define) {
   const tables = readdirSync('data/halation').filter(f=>f.endsWith('.json'));
   const banner = `const filmTables = () => Object.fromEntries(${JSON.stringify(tables)}.map(file => [
     '../../../data/halation/'+file, async () => JSON.parse(readTable('data/halation/'+file,'utf8'))
-  ])); import { readFileSync as readTable } from 'node:fs';`;
+  ])); import { readFileSync as readTable } from 'node:fs';` + head;
   const {outputFiles} = await build({
     stdin:{contents,resolveDir:process.cwd()}, platform:'node', format:'esm', bundle:true,write:false,
-    plugins:[inputs],loader:{'.wgsl':'text'},banner:{js:banner},logLevel:'error',
+    plugins:[inputs],loader:{'.wgsl':'text','.css':'empty'},banner:{js:banner},logLevel:'error',
     define:{...define,'import.meta.env':'{}','import.meta.glob':'filmTables','import.meta.url':JSON.stringify(import.meta.url)},
   });
-  return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+  return outputFiles[0].contents;
 }
 
 export async function twin(flags,define) {

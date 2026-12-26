@@ -10,7 +10,7 @@ const shot = (r: ReturnType<typeof rig>, name: string) => { r.draw(); if (proces
 const begun = () => { const r = rig(); r.m.attach(r.engine); r.run(1); r.m.settings.first = false; r.m.wake(); return r; };
 const OWN = ['drawnLines', 'drawnDots', 'drawnSketch', 'drawnPen', 'drawnSlip'], c = (r: ReturnType<typeof rig>, id: string) => r.engine.control(id)!;
 it('shows how a drawing is laid only while a drawn look is chosen', () => {
-  const r = begun(), ids = () => { r.m.touch(); return r.m.rows().map(x => x.id); }; r.m.open('gear', { tab: 6 }); expect(ids()).toContain('drawn'); for (const id of OWN) expect(ids()).not.toContain(id);
+  const r = begun(), ids = () => { r.m.touch(); return r.m.rows().map(x => x.id); }; r.m.open('gear', { tab: r.m.camera!.groups().indexOf('Look') }); expect(ids()).toContain('drawn'); for (const id of OWN) expect(ids()).not.toContain(id);
   c(r, 'drawn').write!('ink'); expect(ids()).toEqual(expect.arrayContaining(OWN)); expect(r.session.obs.drawn).toEqual({ mode: 'ink' });
   expect(OWN.map(id => c(r, id).read!())).toEqual(['scans', 'light', 'none', 1, false]); c(r, 'drawnPen').write!(1.5); expect(r.session.obs.drawn!.pen).toBe(1.5); c(r, 'drawnPen').write!(1);
   c(r, 'drawnSketch').write!('arms'); expect(r.session.obs.drawn!.sketch).toBe('arms'); c(r, 'drawnSketch').write!('none'); expect(r.session.obs.drawn!.sketch).toBeUndefined();
@@ -18,8 +18,8 @@ it('shows how a drawing is laid only while a drawn look is chosen', () => {
   c(r, 'drawn').write!('oil'); for (const id of OWN) expect(ids()).not.toContain(id); c(r, 'drawn').write!('off'); expect(r.session.obs.drawn).toBeUndefined(); r.draw();
 });
 it('has a line of its own in the camera, with the values beside it', () => {
-  const r = begun(); r.m.act('camera'); const ids = () => r.m.camera!.rows().map(x => x.id); expect(ids()).not.toContain('drawn'); c(r, 'drawn').write!('ink'); r.m.touch(); expect(ids()).toEqual(['device', 'filters', 'program', 'drawn', 'all']);
-  r.m.camRow = 3; r.m.press('right'); expect(r.m.page).toMatchObject({ id: 'parts', slot: 'drawn', beside: true }); expect(r.m.rows().map(x => x.id)).toEqual(['drawn', ...OWN]); shot(r, 'values');
+  const r = begun(); r.m.act('camera'); const ids = () => r.m.camera!.rows().map(x => x.id); expect(ids()).not.toContain('drawn'); c(r, 'drawn').write!('ink'); r.m.touch(); expect(ids().slice(-2)).toEqual(['drawn', 'all']);
+  r.m.camRow = ids().indexOf('drawn'); r.m.press('right'); expect(r.m.page).toMatchObject({ id: 'parts', slot: 'drawn', beside: true }); expect(r.m.rows().map(x => x.id)).toEqual(['drawn', ...OWN]); shot(r, 'values');
   r.m.press('down'); r.m.press('right'); expect(r.session.obs.drawn!.lines).toBe('grown'); r.m.press('left'); expect(r.session.obs.drawn!.lines).toBe('scans'); expect(r.m.duty().set[0]).toBe('Done'); r.m.press('set'); expect(r.m.page).toBeNull(); expect(r.m.mode).toBe('camera'); shot(r, 'column');
 });
 const shared = (r: ReturnType<typeof rig>, more: Partial<Picture> = {}) => { const p: Picture = { ...r.engine.saved(), id: 7, file: new Blob(['x']), ...more }; r.m.pictures = [p]; r.m.open('share', { slot: '7' }); return () => { r.m.touch(); return r.m.rows().filter(x => /^save-(svg|gif)$/.test(x.id)).map(x => x.id); }; };

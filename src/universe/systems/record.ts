@@ -55,7 +55,7 @@ export interface Body {
 export interface Pair { id: string; members: [string, string]; about: string | null; orbit: Orbit }
 export interface Belt { id: string; name: string; about: string; inner: number; outer: number; thick: number; inc: number; node: number; mass: number; ice: number }
 export interface Spec { elements?: import('../elements').Inventory; seed: number; /** of the main star, suns */ mass: number; /** Gyr */ age: number; /** log10 of metals over the Sun's */ metals: number; stars?: number;
-  /** Causes that are not ours in its universe (universe/common.ts, LAWS); left out for ours. */ planets?: number; wet?: number;
+  /** Causes that are not ours in its universe (universe/common.ts, LAWS); left out for ours. */ planets?: number; wet?: number; giants?: number; multiples?: number;
   /** The main star is dead: the mass it was born with, suns, a step of remnant.ts `BORN`. `mass` then says nothing. */ dead?: number;
   /** How crowded the place is: quarters of a decade over .001 stars a cubic parsec (makers/galaxy/scene/crowd.ts); as near the Sun when left out. */ crowd?: number;
   /** Light at 0.62 um over the Sun's, for a star seen in the galaxy before one goes there. */ light?: number;

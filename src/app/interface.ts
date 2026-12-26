@@ -98,6 +98,7 @@ export function startInterface(script = ''): Interface {
   });
   // Route all global messages and worker faults into the one console.
   connectConsole(digicam.console);
+  Object.assign(globalThis, { almagestPlace: () => digicam.engine && { rows: digicam.engine.rows().flat() } });
   window.almagest = {
     get ready() { return !!(digicam.engine || digicam.fault); },
     ask: async (words, signal) => {

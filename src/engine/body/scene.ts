@@ -8,6 +8,7 @@ import type { Fell } from './fall';
 import type { SenseObs } from '../camera/senses/sense';
 import type { LookId, OldFilmId } from '../camera/graph/looks';
 import { phase, rate, type Moment } from '../../universe/clock';
+import type { StarPlace } from '../../universe/address';
 import { PC_PER_KM, childFrame, type Frame } from '../../core/frames';
 import { LADDERS } from '../../kinds/small/ladder';
 import { onSheet, smallFrame, wayTo, type SmallThing } from '../../kinds/small/thing';
@@ -89,6 +90,8 @@ export interface Sphere {
 /** Things of a whole scene that an old maker laid (src/makers/made): plain words, made in a worker by the kind they name. */
 export interface LaidRecord { kind: string; /** What the maker is asked. */ line: string; /** The sphere they stand on or over. */ body: string; /** Where the scene's origin lies, m from the sphere's middle on the axes of its ground, and how its axes lie there (engine/stand.ts). */ offset: V3; turn: readonly [number, number, number, number]; /** Words of the pool it may use where all of it is near; absent: as any other. */ poolWords?: number; /** It goes round its world (engine/way.ts), in the world's frame that does not turn with it. */ way?: OrbitWay; /** That way is round the system's sun, in the system's own frame; `body` is then only the world that is asked for it, the nearest. */ alone?: true; /** A small find of a world (src/guide/nods/stand.ts): its place on the ground is sought by the kind that makes it; `offset` and `turn` say nothing. */ find?: { id: string; address: string } }
 export interface BodyScene {
+  /** Where its star stands in the galaxy; absent for a system somebody set up. */
+  of?: StarPlace;
   omittedBalls?: number;
   omittedGrounds?: number;
   omittedAir?: number;
@@ -194,7 +197,15 @@ function onPole(p: V3, turned: readonly number[]): number[] {
 
 const heights = new WeakMap<Land, (d: V3) => number>();
 /** Where only a worker can say it, from the pages that came. */
-const heightOf = (land: Land, radiusM: number): (d: V3) => number => heights.get(land) ?? heights.set(land, inWorker(land) ? heldHeight(land, radiusM) : groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
+const heightOf = (land: Land, radiusM: number): (d: V3) => number => {
+  let fn = heights.get(land);
+  if (!fn) {
+    let resolved: ((d: V3) => number) | undefined;
+    fn = d => (resolved ??= inWorker(land) ? heldHeight(land, radiusM) : groundHeight(world(land, radiusM), finestLevel(radiusM)))(d);
+    heights.set(land, fn);
+  }
+  return fn;
+};
 
 const drawns = new WeakMap<Land, ReturnType<typeof drawnHeight>>();
 /** The ground as it is drawn now (kinds/planet/land/held.ts), and whether the page itself knows the true height. Null while no page of it is there. */

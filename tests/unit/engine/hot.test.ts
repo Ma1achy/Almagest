@@ -126,7 +126,7 @@ it('keeps paused work on its original maker and uses new makers and system jobs 
     const spec = { seed: 10, mass: 1, age: 4, metals: 0 };
     await send({ id: 3, source: 'star-system', job: 'record', data: spec });
     expect(replies).toMatchObject([
-      { id: 1, paused: true }, { id: 2, made: { revision: 2 } }, { id: 1, made: { revision: 1 } },
+      { ready: true }, { id: 1, paused: true }, { id: 2, made: { revision: 2 } }, { id: 1, made: { revision: 1 } },
       { id: 3, made: { spec } },
     ]);
   } finally {

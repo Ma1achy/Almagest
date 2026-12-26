@@ -2,6 +2,8 @@ import { columnAt } from '../kinds/planet/living/column';
 import { sub3 } from '../engine/body/system';
 import { sunOver, tide } from '../engine/body/grown';
 import { coreHeatWm2, fieldOf, windAt } from '../kinds/aurora/field';
+import { DEFAULT_DEPTH_BAR, gasAt } from '../kinds/planet/giants/profile';
+import { CELLS_ACROSS, plateMotionMmYr, plateNode, plateVelocityMmYr } from '../kinds/planet/living/crust';
 import { A, N, LAKE, REACH, broad, large, readAt } from '../kinds/planet/living/globe';
 import { magnetOf, hasPlants } from '../kinds/planet/living/of-body';
 import { molar, nitrogen, wet, type Gases } from '../kinds/planet/living/record';
@@ -23,7 +25,19 @@ const above = (s: FieldSite) => {
 };
 const magnetic = entries('planet', 'body', 'one body', 'one dynamo', 'magnetOf → aurora');
 const globe = entries('planet', 'globe', N + ' cells per face', 'one terrain sample', 'large and broad → globe');
+const tectonic = entries('planet', 'globe', CELLS_ACROSS + ' cells per face', 'one crust node', 'crustOf → plates and history');
+const gasLayer = entries('planet', 'globe', 'selectable pressure depth', 'one atmospheric profile', 'gasAt → bands, wind, warmth and clouds');
 const climate = entries('planet', 'globe', A + ' cells per face', 'four nodes', 'globe → weather and ground');
+const crustAt = (s: FieldSite) => s.living()?.globe.crust;
+const gasSample = (s: FieldSite) => {
+  const p = s.planet();
+  return p?.giant && s.point.dir ? gasAt(p, s.point.dir, s.point.depthBar ?? DEFAULT_DEPTH_BAR) : undefined;
+};
+const plateFlow = (s: FieldSite) => {
+  const c = crustAt(s), b = s.body();
+  return c && b ? plateVelocityMmYr(c, b.radius, s.point.dir!) : null;
+};
+const BOUNDARIES = ['none', 'parting', 'meeting', 'sliding'] as const;
 const company = entries('planet', 'body', 'one planet', 'one formation record', 'satelliteChances → moons and rings');
 const chances = (s: FieldSite) => s.birth.satellites.get(s.body()!.id);
 const gasNames = { o2: 'Oxygen', co2: 'Carbon dioxide', ch4: 'Methane', h2: 'Hydrogen', he: 'Helium', so2: 'Sulphur dioxide' };
@@ -135,8 +149,69 @@ export const planetFields = [
   ...(['n2', 'o2', 'co2', 'ch4', 'h2', 'he', 'so2'] as const).map(g => column('chemistry', 'profile' + g,
     (g === 'n2' ? 'Nitrogen' : gasNames[g]) + ' at height', 'molecule share', s => above(s)?.[g],
     ['planet.profile', 'planet.' + g], log, true)),
+  { ...tectonic('generation', 'plate', 'Tectonic plate', 'id', s => {
+    const c = crustAt(s);
+    return c ? c.plate[plateNode(c.n, s.point.dir!)] : null;
+  }, ['planet.heat', 'planet.gravity', 'planet.ocean']), kinds: true, flow: plateFlow },
+  { ...tectonic('physics', 'plates', 'Plate motion speed', 'mm/yr', s => {
+    const c = crustAt(s), b = s.body();
+    if (!c || !b) return null;
+    const [e, n] = plateMotionMmYr(c, b.radius, s.point.dir!);
+    return Math.hypot(e, n);
+  }, ['planet.plate']), flow: plateFlow },
+  tectonic('physics', 'plateEast', 'Plate east velocity', 'mm/yr', s => {
+    const c = crustAt(s), b = s.body();
+    return c && b ? plateMotionMmYr(c, b.radius, s.point.dir!)[0] : null;
+  }, ['planet.plate']),
+  tectonic('physics', 'plateNorth', 'Plate north velocity', 'mm/yr', s => {
+    const c = crustAt(s), b = s.body();
+    return c && b ? plateMotionMmYr(c, b.radius, s.point.dir!)[1] : null;
+  }, ['planet.plate']),
+  tectonic('physics', 'age', 'Sea floor age', 'Myr', s => {
+    const c = crustAt(s);
+    if (!c) return null;
+    const i = plateNode(c.n, s.point.dir!);
+    return c.floorAge[i]! >= 0 ? readAt(c.floorAge, c.n, s.point.dir!) : null;
+  }, ['planet.plate']),
+  tectonic('physics', 'folded', 'Time since land was folded', 'Myr', s => {
+    const c = crustAt(s);
+    if (!c) return null;
+    const i = plateNode(c.n, s.point.dir!);
+    return c.floorAge[i]! < 0 ? readAt(c.built, c.n, s.point.dir!) : null;
+  }, ['planet.plate']),
+  tectonic('physics', 'crustThick', 'Crust thickness', 'km', s => {
+    const c = crustAt(s);
+    if (!c) return null;
+    const i = plateNode(c.n, s.point.dir!);
+    return readAt(c.thickKm, c.n, s.point.dir!) + 7 * Number(c.floorAge[i]! >= 0);
+  }, ['planet.plate']),
+  tectonic('physics', 'crustHeat', 'Surface geothermal heat flow', 'W/m²', s => {
+    const c = crustAt(s);
+    return c ? readAt(c.heat, c.n, s.point.dir!) : null;
+  }, ['planet.plate', 'planet.heat']),
+  tectonic('physics', 'quakes', 'Earthquakes M5+ per 10⁴ km²', 'per yr', s => {
+    const c = crustAt(s);
+    return c ? readAt(c.quakes, c.n, s.point.dir!) : null;
+  }, ['planet.plate'], log),
+  tectonic('generation', 'boundary', 'Nearest plate boundary', 'kind', s => {
+    const c = crustAt(s);
+    return c ? BOUNDARIES[c.edge[plateNode(c.n, s.point.dir!)]!] : null;
+  }, ['planet.plate']),
+  tectonic('physics', 'boundarySpeed', 'Boundary relative speed', 'mm/yr', s => {
+    const c = crustAt(s);
+    return c ? c.speed[plateNode(c.n, s.point.dir!)] : null;
+  }, ['planet.boundary']),
+  gasLayer('physics', 'depthBar', 'Sampled pressure depth', 'bar', s => gasSample(s)?.depthBar, ['planet.kind'], log),
+  gasLayer('generation', 'bands', 'Gas cloud band cover', 'share', s => gasSample(s)?.bands,
+    ['planet.mean', 'planet.day', 'planet.depthBar'], share),
+  { ...gasLayer('physics', 'gasWind', 'Zonal wind at depth', 'm/s', s => gasSample(s)?.windEastMS,
+    ['planet.day', 'planet.gravity', 'planet.depthBar']), flow: (s: FieldSite) => gasSample(s)?.windVecMS },
+  gasLayer('physics', 'gasWarmth', 'Gas temperature at depth', 'K', s => gasSample(s)?.warmthK,
+    ['planet.mean', 'planet.depthBar']),
+  gasLayer('physics', 'cloudHeight', 'Cloud top height over depth', 'km', s => gasSample(s)?.cloudHeightKm,
+    ['planet.mean', 'planet.gravity', 'planet.molar', 'planet.depthBar']),
   ...missing('planet', 'globe', 'physics', 'No local catalogue reading', {
-    plates: 'Plate motion', age: 'Crust age', stress: 'Crust stress', currents: 'Sea velocity', tides: 'Tide height',
+    stress: 'Crust stress', currents: 'Sea velocity', tides: 'Tide height',
     iceSheet: 'Ice thickness', cosmic: 'Cosmic rays', turbulence: 'Air turbulence',
   }),
 ];

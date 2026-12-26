@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { FlatScene } from '../../src/engine/flat-scene';
-import { FlatTransfer } from '../../src/engine/flat-transfer';
-import { CatalogueMarks } from '../../src/session/bare/catalogue';
+import { FlatTransfer } from '../../src/session/old-stage/transfer';
+import { CatalogueMarks } from '../../src/session/old-stage/catalogue';
 import { SkyFlow } from '../../src/session/sky-flow';
 import { publish } from '../../src/session/sky-answer';
 import { SkySearch } from '../../src/session/sky-search';

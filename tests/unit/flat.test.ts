@@ -184,7 +184,9 @@ it('never waits for missing pages, asks once and uses each reply until the groun
   ground.draw(out, 0, view);
   expect(replies).toHaveLength(6);
   expect(ground.late).toBe(6);
-  expect(out.patches.count).toBe(0);
+  // The ball itself stands while no face is made: once in each of the two pictures.
+  expect(out.patches.count).toBe(2 * 6 * 32 * 3);
+  out.clear();
   const page = { height: new Float32Array(2 * STORE * STORE), midM: 0, lowM: 0, highM: 0 } as Parameters<typeof replies[number]>[0];
   replies.pop()!(page, 0);
   expect(awake).toBe(1);
@@ -218,7 +220,7 @@ it('asks the shared planet queue for bare ground and reuses its pages', async ()
       ground.draw(out, 0, view);
       await new Promise(r => setImmediate(r));
       ground.draw(out, 0, view);
-      expect(ground.error).toBe('');
+      expect(ground.faults).toEqual([]);
       expect(ground.count).toBe(6);
       ground.close();
     }

@@ -1,0 +1,154 @@
+import type { BareSteer } from '../app/bare-steer';
+import { cameraRotationMatrix } from '../core/camera';
+import { numberOf, readNumber, isNumber } from '../names/number';
+import { keyOf } from '../universe/catalogue';
+import { addressOf, galaxyOf } from '../session/galaxy-scene';
+import { galaxySeed } from '../universe/address';
+import type { BareSession } from '../session/bare/session';
+import type { BareTravel } from '../session/bare/travel';
+import { usage } from './verbs.mjs';
+import { settled, settledOrFail, type Waits } from './bare-settled';
+
+export function poseOf(s: BareSession) {
+  const { camera } = s, r = cameraRotationMatrix(camera);
+  return { mode: camera.mode ?? 'orbit', azimuthDeg: camera.azDeg, inclinationDeg: camera.inclDeg, zoom: camera.zoom, orbitDistance: camera.orbitDistance,
+    flyPos: camera.flyPos && [...camera.flyPos], lookDirection: [-r[6]!, -r[7]!, -r[8]!], upDirection: [-r[3]!, -r[4]!, -r[5]!], fovYDeg: camera.fovYDeg };
+}
+
+const pause = (ms: number) => new Promise<void>(done => { setTimeout(done, ms); });
+export async function until(s: BareSession, waits: Waits, holds: () => boolean, mostMs: number) {
+  const end = performance.now() + mostMs;
+  do {
+    s.markDirty();
+    const now = await settled(s, waits, Math.min(200, Math.max(0, end - performance.now())));
+    if (holds()) return true;
+    if (now.ok) await pause(16);
+  } while (performance.now() < end);
+  return holds();
+}
+
+export function starAt(s: BareSession) {
+  const star = s.travel?.stars.star;
+  if (!star) return undefined;
+  const number = star.in ? numberOf({ galaxy: addressOf(s.address), star, body: s.travel!.target || undefined }) : null;
+  return { seed: star.seed, ...number && { number } };
+}
+const whereOf = (s: BareSession, steer: BareSteer) => ({ star: starAt(s), body: s.travel?.target || undefined, walking: steer.walking, ...poseOf(s) });
+
+function starOnPicture(s: BareSession, travel: BareTravel) {
+  const { width, height } = s.camera, spots: [number, number, number][] = [];
+  // source: OURS, BareTravel.find takes a star within 12 px of the point, so points 12 px apart miss none
+  for (let y = 6; y < height; y += 12) for (let x = 6; x < width; x += 12) spots.push([Math.hypot(x - width / 2, y - height / 2), x, y]);
+  spots.sort((a, b) => a[0] - b[0]);
+  return spots.find(([, x, y]) => travel.find(x, y));
+}
+
+async function starByNumber(s: BareSession, steer: BareSteer, text: string) {
+  const read = readNumber(text);
+  if ('wrong' in read) usage(read.wrong);
+  if (keyOf(read.galaxy) !== s.address) usage('Another galaxy: going there by number is not in yet on the bare engine. Open a visit at its address');
+  if (!read.star) usage('That number names a galaxy. Give a star number (UnS)');
+  const travel = await s.visit();
+  const [{ StarField }, { specOf }] = await Promise.all([import('../search/far'), import('../search/find')]);
+  const galaxy = galaxySeed(s.obs.universeSeed!, galaxyOf({ obs: { universeAt: s.address }, params: s.params, activeScenario: { id: s.address } }) as ReturnType<typeof addressOf>);
+  const star = new StarField(s.params, galaxy).star(read.star);
+  if (!star) usage('No star of this galaxy at that number');
+  await steer.open(travel.stars.withElements({ ...specOf(star), at: star.at, ...star.in && { in: star.in }, star: true }));
+  return read.body;
+}
+
+function stuck(s: BareSession, steer: BareSteer) {
+  const travel = s.travel, id = travel?.target ?? '';
+  return `${steer.message || 'on the way'}; ${steer.flying ? 'still flying' : 'not flying'}, body ${id || 'none'}, ` +
+    `its ground ${travel?.land ? 'known' : 'unknown'}, its frame ${travel?.ground(id) ? 'held' : 'not held'}, height of its pages ${travel?.ground(id) && travel.heightM(id, [0, 0, 1]) !== undefined ? 'here' : 'not here'}`;
+}
+
+const FORMS = 'Use go star [X Y] | go UnS-NUMBER | go BODY [LAT LON] | go LAT LON | go ground | go land | go galaxy';
+
+export async function go(s: BareSession, steer: BareSteer, waits: Waits, args: string[], within: number) {
+  const before = whereOf(s, steer), mostMs = within * 1000;
+  const [first = usage(FORMS), ...rest] = args, low = first.toLowerCase();
+  const bodyNamed = (name: string) => s.travel?.targets.find(b => b.id.toLowerCase() === name || b.name.toLowerCase() === name);
+  const arrived = async () => {
+    if (!await until(s, waits, () => !steer.flying, mostMs)) usage('Still on the way after ' + within + ' s. Give a longer --within, or ask where');
+  };
+  if (low === 'star') {
+    if (s.travel) usage('Already at a star. Use go galaxy to leave it, or near to list its bodies');
+    let at = rest.length ? rest.map(Number) as [number, number] : undefined;
+    if (!at) {
+      if (!await until(s, waits, () => !!s.flat?.structure, mostMs)) usage('The stars are not made yet. Give a longer --within');
+      const spot = starOnPicture(s, await s.visit());
+      s.leave();
+      if (!spot) usage('No star in this picture. Turn or zoom, then go star again');
+      at = [spot[1], spot[2]];
+    }
+    if (!await steer.pick(at[0], at[1])) usage('No star at ' + at.join(' '));
+    await arrived();
+  } else if (isNumber(args.join(' '))) {
+    if (s.travel) usage('Leave this star first with go galaxy');
+    const body = await starByNumber(s, steer, args.join(' '));
+    await arrived();
+    if (body) { steer.go(body); await arrived(); }
+  } else if (low === 'galaxy') {
+    if (!s.travel) usage('No star to leave');
+    steer.leave();
+    await arrived();
+    if (!await until(s, waits, () => !s.travel, mostMs)) usage('Still at the star');
+  } else if (low === 'ground') {
+    if (!await steer.nearestGround()) usage(steer.message || 'No world with ground found near');
+    await arrived();
+  } else if (low === 'land') {
+    if (!steer.land()) usage(steer.message || 'Visit a star first with go star');
+    if (!await until(s, waits, () => steer.walking, mostMs)) usage('Not on the ground after ' + within + ' s: ' + stuck(s, steer) + '. Give a longer --within');
+  } else {
+    const travel = s.travel?.stars.system ? s.travel : usage('Visit a star first with go star');
+    const bare = Number.isFinite(Number(first)), body = bare ? travel.target || usage(FORMS) : bodyNamed(low)?.id;
+    if (!body) usage('Unknown body. Run near for the names. ' + FORMS);
+    const point = bare ? [first, ...rest].map(Number) : rest.map(Number);
+    if (point.length) {
+      if (point.length !== 2 || !point.every(Number.isFinite)) usage(FORMS);
+      travel.choose(body);
+      if (!await until(s, waits, () => !!travel.ground(body), mostMs)) usage('No ground here, or it is not made yet');
+      steer.over(body, point[0]!, point[1]!);
+      if (!await until(s, waits, () => steer.walking, mostMs)) usage('Not on the ground after ' + within + ' s: ' + stuck(s, steer) + '. Give a longer --within');
+    } else {
+      steer.go(body);
+      await arrived();
+    }
+  }
+  await settledOrFail(s, waits, mostMs);
+  const after = whereOf(s, steer);
+  if (JSON.stringify(before) === JSON.stringify(after)) usage('Nothing changed: already there');
+  return { before, after, bodies: s.travel?.targets.map(b => b.id), late: s.flat?.numbers.late ?? 0 };
+}
+
+const changedOr = (before: ReturnType<typeof poseOf>, s: BareSession, why: string) => {
+  const after = poseOf(s);
+  if (JSON.stringify(before) === JSON.stringify(after)) usage('Nothing changed. ' + why);
+  return { before, after };
+};
+
+export async function turn(s: BareSession, steer: BareSteer, waits: Waits, dx: number, dy: number, lateMs?: number) {
+  const before = poseOf(s), key = JSON.stringify(before);
+  if (!dx && !dy) usage('Nothing to turn by');
+  steer.halt();
+  steer.look(dx, dy);
+  await until(s, waits, () => JSON.stringify(poseOf(s)) !== key, 3000);
+  await settledOrFail(s, waits, lateMs);
+  return changedOr(before, s, 'The eye could not turn that way');
+}
+
+export async function lens(s: BareSession, steer: BareSteer, waits: Waits, factor: number, lateMs?: number) {
+  if (!(factor > 0) || factor === 1) usage('Give a positive ratio other than 1');
+  const before = poseOf(s);
+  steer.halt();
+  if (steer.mode === 'orbit') {
+    steer.approach(Math.log(factor));
+    await until(s, waits, () => !steer.moving, 3000);
+  } else {
+    s.camera.fovYDeg = 360 / Math.PI * Math.atan(Math.tan((s.camera.fovYDeg ?? 55) * Math.PI / 360) / factor);
+    s.markDirty();
+  }
+  await settledOrFail(s, waits, lateMs);
+  return { ...changedOr(before, s, 'The picture is as near as it goes'), by: steer.mode === 'orbit' ? 'distance' : 'field of view' };
+}

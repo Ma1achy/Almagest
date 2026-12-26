@@ -176,6 +176,7 @@ export class FilmPass {
   private pending = false;
   private nextPoll = 0;
   reading = '';
+  metered: readonly [f: number, seconds: number, status: number] | null = null;
   /** What automatic exposure came to, by steadySeconds; 0 before the first reading. */
   seconds = 0;
   /** Called when that changes: which stars are seen one by one depends on it. */
@@ -196,6 +197,7 @@ export class FilmPass {
       this.lease?.check();
       const v = new Float32Array(buf.getMappedRange());
       this.reading = exposureText(v[0]!,v[1]!,v[3]!,longest);
+      this.metered = [v[0]!,v[1]!,v[3]!];
       const now = steadySeconds(v[1]!,this.seconds);
       if (now !== this.seconds) { this.seconds = now; this.onSeconds?.(); }
     }).catch(() => { this.reading = ''; }).finally(() => {

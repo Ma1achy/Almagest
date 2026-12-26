@@ -1,6 +1,6 @@
 import { elements } from '../universe/elements';
-import { granule, spotted, boilS, spotsAt } from '../kinds/star/star';
-import { sunLike, sunSpots } from '../kinds/star/sun';
+import { granule, spotted, boilS, spotsAt } from '../kinds/star/spots';
+import { sunLike, sunSpots } from '../kinds/star/sun-spots';
 import { placed, systemFrame } from '../engine/body/system';
 import { sceneFrame } from '../universe/scene-frames';
 import { starKind } from '../names/where';

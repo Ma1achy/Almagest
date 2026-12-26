@@ -1,0 +1,59 @@
+import type { CameraState } from '../core/camera';
+import { convert, PC_PER_KM, type Frame, type Vec3 } from '../core/frames';
+import { viewAxes } from '../core/view-axes';
+import type { FlatFirstStars, FlatStars } from './flat-stars';
+import type { FlatSpace } from './flat-scene';
+import { mpcToMetres, type WebCell, type WebTree } from './web-tree';
+import type { Eye, WorldLevel } from './world-level';
+import type { StarHome } from './level-stars';
+
+/** Radius on the picture from which a galaxy is more than its mark, px. source: tools/perf, some tens of galaxies in a filament's picture are as wide, and hundreds from 3 px */
+const OPEN_PX = 8;
+export const marksFor = (radiusPx: number, perPx2: number) => perPx2 * Math.max(0, radiusPx ** 2 - OPEN_PX ** 2);
+const metresOf = (unitPc: number) => unitPc * 1000 / PC_PER_KM;
+
+export interface OpenGalaxy {
+  readonly address: string;
+  readonly frame: Frame;
+  readonly radiusM: number;
+  first?: FlatFirstStars; stars?: FlatStars;
+}
+export interface Galaxies {
+  open(tree: WebTree, number: number, radiusPx: number): OpenGalaxy | undefined;
+}
+
+export function starsWithinM(haloMassSun: number) {
+  // source: galaxies' half-light radii are some 0.015 of their halo's virial radius (Kravtsov 2013), 206 kpc at 1e12 Suns; stars are drawn to some fifteen of those
+  return metresOf(46e3 * Math.cbrt(haloMassSun / 1e12));
+}
+export const opensM = (haloMassSun: number) => starsWithinM(haloMassSun) / OPEN_PX;
+
+export function galaxies(source: Galaxies, tree: WebTree, { frame, cell: origin }: FlatSpace, camera: CameraState): WorldLevel<StarHome, WebCell> {
+  let eyeMpc: number[] | undefined, rows: Vec3[] | undefined;
+  const inPicture = (d: Vec3, radius: number, eye: Eye) => {
+    const [right, down, back] = (rows ??= viewAxes(eye.camera, eye.frames, frame)) as [Vec3, Vec3, Vec3], along = (a: Vec3) => a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
+    const away = -along(back), w = camera.width / (2 * eye.focalPx), h = camera.height / (2 * eye.focalPx);
+    return away > -radius && Math.abs(along(right)) - w * away < radius * Math.hypot(1, w) && Math.abs(along(down)) - h * away < radius * Math.hypot(1, h);
+  };
+  const eyeIn = (eye: Eye) => {
+    const { cell, offset } = convert(eye.at, frame);
+    return eyeMpc ??= offset.map((x, i) => ((cell[i]! - origin[i]!) * (frame.cellSize || 0) + x) * tree.unitMpc);
+  };
+  return {
+    steady: true,
+    *here(cell, eye) {
+      const [x, y, z] = eyeIn(eye) as [number, number, number];
+      for (const number of tree.galaxiesOf(cell)) {
+        const d: Vec3 = [tree.xMpc[number]! - x, tree.yMpc[number]! - y, tree.zMpc[number]! - z], awayM = mpcToMetres(Math.hypot(...d));
+        const boundM = starsWithinM(tree.haloMassSun[number]!), widePx = boundM * eye.focalPx / awayM;
+        const galaxy = widePx > OPEN_PX && inPicture(d, boundM / mpcToMetres(1), eye) ? source.open(tree, number, widePx) : undefined;
+        if (!galaxy?.first && !galaxy?.stars) continue;
+        const distanceM = metresOf(galaxy.frame.unitPc) * Math.hypot(...convert(eye.at, galaxy.frame).offset);
+        yield { address: galaxy.address, galaxy, distanceM, radiusM: galaxy.radiusM, camera };
+      }
+    },
+    size: ({ distanceM, radiusM }) => ({ distanceM, radiusM, errorM: radiusM / OPEN_PX }),
+    children: () => ['stars'],
+    flat() {},
+  };
+}

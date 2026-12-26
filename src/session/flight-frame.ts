@@ -17,6 +17,7 @@ export function flightFrame(goal: Route, step: FlightStep, width: number, height
     flyQuat: mat3ToQuat(rows.flatMap(row => directionIn(row, goal.root, scene))),
   };
   const bodies = visit && placed(visit.system, visit.frame, moment, convert(eye, visit.frame).offset, undefined, visit.planet.id);
+  if (bodies) bodies.of = visit.star.in;
   const system = bodies && systemFrames(bodies);
   const frames: FlightFrames = { scene, ...system, known: [scene, ...system?.known ?? []] };
   return { camera, frames, bodies, galaxy: galaxy?.params, starCells: step.view === 'star cells',

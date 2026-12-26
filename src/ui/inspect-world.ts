@@ -33,6 +33,7 @@ function orbits(system: StarSystem, clock: bigint) {
 export function physics(e: Engine, {args,flags}: Request) {
   const s = e.session, frames = s.flightFrames(), b = e.nearest();
   if (args[0] === 'shapes' || args[0] === 'sweep') return collisions(e,args.length > 1 ? args.slice(1).map(Number) as V3 : undefined);
+  if (args[0] === 'motion') usage('Open the bare engine for physics motion: open --bare');
   if (args[0] === 'ground') {
     if (!b) usage('Visit a world first');
     const {lat,lon,height} = e.over(b);
@@ -108,6 +109,7 @@ export function generate(e: Engine, {args:[action,...args],flags}: Request) {
     const [width,height] = (flags.size ?? '512x256').split('x').map(Number) as [number,number];
     return {width,height,name:m.name,unit:m.unit,rgba:Array.from(flat(m,width,height,e.seaOf()))};
   }
+  if (['things', 'steps', 'again', 'part', 'twice', 'why'].includes(action!)) return import('./making').then((m): unknown => m.making([action!, ...args], flags));
   if (action === 'trace') return {ground:e.session.renderer['resources']?.['body']?.land.made ?? null};
-  usage('Choose explain, trace, diff or map');
+  usage('Choose explain, trace, diff, map, things, steps, again, part or twice');
 }

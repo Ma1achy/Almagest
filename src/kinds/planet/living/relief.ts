@@ -3,10 +3,12 @@
  * substances as the dry world's (kinds/planet/land/relief.ts), which hands over to this when its land knows a planet. Every value depends on its place only.
  */
 import { CELLS, direction, nodeAt, texelM } from '../../../core/cube';
+import { tape } from '../../../core/tape';
 import { add, clamp, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../makers/land/noise';
 import type { Sheet } from '../land/relief';
 import type { V3 } from '../../../core/sunlight';
-import { daylight, A, LAKE, REACH, VALLEY_M, lakeReachM, B, broad, cellOf, globe, lapse, large, readAt, type Globe } from './globe';
+import { daylight, A, LAKE, N, REACH, VALLEY_M, lakeReachM, B, broad, cellOf, globe, lapse, large, readAt, shape, type Globe } from './globe';
+import { smoothAt, ventsNear, volcano } from './crust';
 import type { Planet } from './record';
 
 /** What a planet's ground is made from, for all its pages. */
@@ -19,7 +21,7 @@ export function globeOf(p: Planet, radiusM: number): Globe {
   hold(k, g);
   return g;
 }
-export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.giant, p.rivers, ...p.solution ? [p.solution.saltGKg] : [], ...p.outlines ? [p.outlines] : [], ...p.still ? ['still'] : []]);
+export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.giant, p.rivers, ...p.solution ? [p.solution.saltGKg] : [], ...p.outlines ? [p.outlines] : [], ...p.tectonics ? [p.tectonics] : [], ...p.still ? ['still'] : []]);
 export function hold(k: string, g: Globe): void { made.delete(k); made.set(k, g); if (made.size > 2) made.delete(made.keys().next().value!); }
 export const held = (p: Planet, radiusM: number): Globe | undefined => made.get(keyOf(p, radiusM));
 const without = new Set<string>();
@@ -42,7 +44,9 @@ const F = 5, COARSE = 8;   // land, range, roughness, warmth, rain
 const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
 function fields(w: Living, d: V3, o: Float64Array, i: number): void {
   // Rain is read a little beside the place, by waves of some 300 km: the straight sides of the coarse map's cells do not show.
-  const l = large(w.planet, d), s = w.planet.seed + 540, n = (k: number) => 0.014 * noise(d[0] * 21, d[1] * 21, d[2] * 21, s + k) + 0.007 * noise(d[0] * 55, d[1] * 55, d[2] * 55, s + 3 + k), beside = unit([d[0] + n(0), d[1] + n(1), d[2] + n(2)]);
+  const c = w.globe.crust, own = c && shape(c, w.planet, d);
+  const l = own ? { land: own.h + smoothAt(w.globe.basins!.lift, N, d, readAt), range: own.range, rough: own.rough } : large(w.planet, d);
+  const s = w.planet.seed + 540, n = (k: number) => 0.014 * noise(d[0] * 21, d[1] * 21, d[2] * 21, s + k) + 0.007 * noise(d[0] * 55, d[1] * 55, d[2] * 55, s + 3 + k), beside = unit([d[0] + n(0), d[1] + n(1), d[2] + n(2)]);
   o[i] = l.land; o[i + 1] = l.range; o[i + 2] = l.rough; o[i + 3] = readAt(w.globe.warmth, A, d); o[i + 4] = readAt(w.globe.rain, A, beside);
 }
 
@@ -52,25 +56,42 @@ interface Lake { c: V3; r: number; z: number; deep: number; seed: number }
 const half = (q: number) => 2.4 * Math.sqrt(q), depth = (q: number) => 0.33 * q ** 0.38;
 
 export function livingSheet(w: Living, face: number, level: number, x0: number, y0: number, nx: number, ny: number): LivingSheet {
+  const { sheet, fill, record } = livingPlaces(w, face, level, x0, y0, nx, ny);
+  for (let i = 0; i < nx * ny; i++) fill(i);
+  record();
+  return sheet;
+}
+
+export function livingPlaces(w: Living, face: number, level: number, x0: number, y0: number, nx: number, ny: number): { sheet: LivingSheet; fill(i: number): void; record(): void } {
   const n = nx * ny, R = w.radiusM, p = w.planet, s = p.seed, texel = texelM(R, level), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y)), none = () => new Float32Array(n), up = Math.min(9.81 / p.gravity, 2);
   const out: LivingSheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: none(), age: none(), fresh: none(), held: none(), wake: none(), rubble: none(), m: new Float64Array(n * 6), water: none(), warm: none(), rain: none(), damp: none() };
   const m = new Float64Array(n * F);
-  if (texel * CELLS > R / 60) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) fields(w, at(x0 + x, y0 + y), m, (y * nx + x) * F);
-  else {
-    const gx = Math.floor(x0 / COARSE) - 1, gy = Math.floor(y0 / COARSE) - 1, kx = Math.floor((x0 + nx - 1) / COARSE) + 3 - gx, ky = Math.floor((y0 + ny - 1) / COARSE) + 3 - gy, g = new Float64Array(kx * ky * F);
-    for (let y = 0; y < ky; y++) for (let x = 0; x < kx; x++) fields(w, at((gx + x) * COARSE, (gy + y) * COARSE), g, (y * kx + x) * F);
-    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-      const X = (x0 + x) / COARSE, Y = (y0 + y) / COARSE, a = Math.floor(X), b = Math.floor(Y), wx = cubic(X - a), wy = cubic(Y - b), o = (y * nx + x) * F;
-      for (let q = 0; q < 4; q++) for (let c = 0; c < 4; c++) { const z = wx[c]! * wy[q]!, i = ((b - gy + q - 1) * kx + a - gx + c - 1) * F; for (let k = 0; k < F; k++) m[o + k]! += z * g[i + k]!; }
-    }
+  let smoothed: ((x: number, y: number, o: number) => void) | undefined;
+  if (texel * CELLS <= R / 60) {
+    const gx = Math.floor(x0 / COARSE) - 1, gy = Math.floor(y0 / COARSE) - 1, kx = Math.floor((x0 + nx - 1) / COARSE) + 3 - gx, ky = Math.floor((y0 + ny - 1) / COARSE) + 3 - gy, g = new Float64Array(kx * ky * F), made = new Uint8Array(kx * ky);
+    smoothed = (x, y, o) => {
+      const X = (x0 + x) / COARSE, Y = (y0 + y) / COARSE, a = Math.floor(X), b = Math.floor(Y), wx = cubic(X - a), wy = cubic(Y - b);
+      for (let q = 0; q < 4; q++) for (let c = 0; c < 4; c++) {
+        const z = wx[c]! * wy[q]!, u = a - gx + c - 1, v = b - gy + q - 1, node = v * kx + u;
+        if (!made[node]) { made[node] = 1; fields(w, at((gx + u) * COARSE, (gy + v) * COARSE), g, node * F); }
+        for (let k = 0; k < F; k++) m[o + k]! += z * g[node * F + k]!;
+      }
+    };
   }
+  // The height after each stage, while the recorder runs.
+  const plates = tape && new Float64Array(n), ranged = tape && new Float64Array(n), watered = tape && new Float64Array(n);
   const { reaches, lakes } = near(w, at, x0, y0, nx, ny, texel), at_ = new Float64Array(3 * (reaches.length + lakes.length));
-  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-    const i = y * nx + x, o = i * F, d = at(x0 + x, y0 + y), q = scale(d, R), range = sat(m[o + 1]!), rough = sat(m[o + 2]!), base = broad({ land: m[o]!, range, rough }, w.globe.shore, p);
+  const crust = w.globe.crust, basins = w.globe.basins, fires = crust ? ventsNear(crust, net(at, x0, y0, nx, ny), texel) : [], low = crust ? 40 : 90;
+  const fill = (i: number) => {
+    const x = i % nx, y = (i - x) / nx, o = i * F;
+    if (smoothed) smoothed(x, y, o); else fields(w, at(x0 + x, y0 + y), m, o);
+    const d = at(x0 + x, y0 + y), q = scale(d, R), range = sat(m[o + 1]!), rough = sat(m[o + 2]!), base = crust ? m[o]! : broad({ land: m[o]!, range, rough }, w.globe.shore, p);
     lost.v = 0;
     // Ranges are cut deep and hills are low; the sea floor is smoother. All fade towards the shore, where the finest of it draws the coast.
-    const land = smooth(-250, 500, base), high = up * mix(90, 2300 * range ** 1.3 + 260 * rough, land) * smooth(-3500, 200, base + 400) + 30;
-    let h = base + ridges(q, 34000, 0.72 * high, 0.79, texel, s + 600, 14) + 0.35 * high + fbm(q, 21000, 0.09 * high + 26, 0.8, texel, s + 640, 90) + fbm(q, 60, 0.28 * (0.3 + rough), 0.85, texel, s + 670, 0.02);
+    const land = smooth(-250, 500, base), high = up * mix(low, 2300 * range ** 1.3 + 260 * rough, land) * smooth(-3500, 200, base + 400) + low / 3;
+    let h = base + ridges(q, 34000, 0.72 * high, 0.79, texel, s + 600, 14) + (crust ? 0 : 0.35 * high) + fbm(q, 21000, 0.09 * high + 26, 0.8, texel, s + 640, 90) + fbm(q, 60, 0.28 * (0.3 + rough), 0.85, texel, s + 670, 0.02);
+    if (plates) { plates[i] = base; ranged![i] = h; }
+    for (const v of fires) h = volcano(crust!, v, d, R, h, texel);
     // Hollows of low land near the shore may be lagoons; farther in, sand and mud have filled them.
     if (h < 1 && base > 0) h = mix(h, 8 - 0.02 * h, smooth(0, 45, base));
     let water = 0, damp = 0;
@@ -116,12 +137,28 @@ export function livingSheet(w: Living, face: number, level: number, x0: number, 
       // Rivers end at the sea: what lies lower is its business.
       if (water > 0) { if (bed <= 0.5 && h < 0.5) water = 0; else h = mix(h, bed, Math.min(1, 2 * water)); }
     }
+    const shut = basins ? basins.at[nodeNear(d)]! : 0, stands = shut ? basins!.level[shut]! : -1;
+    if (stands > 0 && h < stands) { water = 0.5 + 0.5 * Math.sqrt(sat((stands - h) / DEEP_M)); h = stands; }
+    else if (shut && water === 0) { damp = Math.max(damp, stands > 0 ? sat(1 - (h - stands) / 12) : 0); if (h < 1) h = Math.max(1 + 0.02 * h, 0.6); }
+    if (watered) watered[i] = h;
     // A flat shore: sand lies where waves reach.
     if (Math.abs(h) < 40 && water === 0) h = h < 0 ? h * (0.35 + 0.65 * smooth(0, 40, -h)) : h * (0.3 + 0.7 * smooth(0, 40, h));
     out.h[i] = h; out.lost[i] = lost.v; out.water[i] = water; out.warm[i] = m[o + 3]!; out.rain[i] = Math.max(m[o + 4]!, 0); out.damp[i] = damp; out.rubble[i] = 0.4 * range; out.age[i] = 1;
-  }
-  return out;
+  };
+  const record = () => {
+    if (tape) {
+      const rough = (values: Float64Array) => ({ kind: 'height' as const, width: nx, height: ny, values });
+      tape.step('plates', { seed: p.seed, shore: w.globe.shore }, { height: plates }, rough(plates!));
+      tape.step('wear: ranges, hills and coast', { texelM: texel }, { height: ranged }, rough(ranged!));
+      tape.step('water: rivers and lakes', { reaches: reaches.length, lakes: lakes.length }, { height: watered, water: out.water }, rough(watered!));
+      tape.step('flat shore', undefined, { height: out.h }, rough(out.h.slice()));
+    }
+  };
+  return { sheet: out, fill, record };
 }
+
+const nodeNear = (d: V3): number => { const x = Math.abs(d[0]), y = Math.abs(d[1]), z = Math.abs(d[2]), a = x >= y && x >= z ? 0 : y >= z ? 1 : 2, m = Math.abs(d[a]!), k = N + 1; return ((2 * a + Number(d[a]! < 0)) * k + Math.round((d[(a + 2) % 3]! / m + 1) * N / 2)) * k + Math.round((d[(a + 1) % 3]! / m + 1) * N / 2); };
+function* net(at: (x: number, y: number) => V3, x0: number, y0: number, nx: number, ny: number): Iterable<V3> { const k = Math.max(2, Math.ceil(len(add(at(x0, y0), scale(at(x0 + nx, y0 + ny), -1))) * B)); for (let b = 0; b <= k; b++) for (let a = 0; a <= k; a++) yield at(x0 + a * (nx - 1) / k, y0 + b * (ny - 1) / k); }
 
 function near(w: Living, at: (x: number, y: number) => V3, x0: number, y0: number, nx: number, ny: number, texel: number): { reaches: Reach[]; lakes: Lake[] } {
   const g = w.globe, R = w.radiusM, ids = new Set<number>(), k = Math.max(2, Math.ceil(len(add(at(x0, y0), scale(at(x0 + nx, y0 + ny), -1))) * B)), reaches: Reach[] = [], lakes: Lake[] = [], count = g.rivers.length / REACH;

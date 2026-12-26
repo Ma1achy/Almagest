@@ -183,12 +183,12 @@ export async function boot(ui: Interface): Promise<void> {
     if (renderer.bare || digicam.mode !== 'camera' || !digicam.awake || reading || now - readAt < 400) return;
     readAt = now;
     const show = (text: string) => { if (text !== digicam.exposure) { digicam.exposure = text; digicam.touch(); glass.ask(); } };
-    if (onFilm(session)) return show(renderer.filmReading ?? '');
-    if (!session.obs.exposureProgram) return show('');
+    if (onFilm(session)) { const n = renderer.filmMetered; digicam.camera?.metered(n && { f: n[0], seconds: n[1] }); return show(renderer.filmReading ?? ''); }
+    if (!session.obs.exposureProgram) { digicam.camera?.metered(null); return show(''); }
     reading = true;
     // Shorter than the body can: a grey filter of whole stops is in front of the lens.
     const least = exposureLimits(instrumentFor(session.obs)).min, grey = (t: number) => instrumentFor(session.obs).lens && t < .99 * least ? Math.ceil(Math.log2(least / t) - .01) : 0;
-    void renderer.readExposurePlan().then(([t, n, , iso, count]) => show([(count > 1 ? Math.round(count) + ' × ' : '') + duration(t * 2 ** grey(t)) + (grey(t) ? ' ND ' + grey(t) : ''), 'f/' + n.toFixed(1), ['ideal_space', 'alexa65'].includes(instrumentFor(session.obs).presetId) ? 'ISO ' + Math.round(iso) : ''].filter(Boolean).join('  ')))
+    void renderer.readExposurePlan().then(([t, n, , iso, count]) => { digicam.camera?.metered({ f: n, seconds: t * 2 ** grey(t), iso, count }); show([(count > 1 ? Math.round(count) + ' × ' : '') + duration(t * 2 ** grey(t)) + (grey(t) ? ' ND ' + grey(t) : ''), 'f/' + n.toFixed(1), ['ideal_space', 'alexa65'].includes(instrumentFor(session.obs).presetId) ? 'ISO ' + Math.round(iso) : ''].filter(Boolean).join('  ')); })
       .catch(() => {}).finally(() => { reading = false; });
   };
   const fade = new Fade(canvas, () => session.markDirty(), () => !!engine.trip);
@@ -228,15 +228,27 @@ export async function boot(ui: Interface): Promise<void> {
     // At rest with nothing on its way: this is the picture, whatever the engine calls it.
     else if ((!standing || digicam.opening === 'shut') && session.lastTelemetry && !session.lastTelemetry.held && !session.lastTelemetry.waiting && !session.wantsFrame(now)) heard({ stands: true });
     readExposure(now);
-    // The view, whatever the size of the picture.
-    const key = cameraViewKey({ ...camera, width: 1000, height: 1000 });
-    glass.follow(key !== view);
+    // The view shown, whatever the size of the picture; what is drawn over a new picture follows it.
+    const shown = session.shownCamera ?? camera;
+    const key = [cameraViewKey({ ...shown, width: 1000, height: 1000 }), shown.digitalZoom, shown.width / shown.height].join('/');
+    glass.follow(key !== view || !!tel && !tel.held && (engine.mapped || !!digicam.mapPick));
     view = key;
     glass.suit(now, key, !!tel && !tel.held, session.atRest(now), !fade.busy && !picture && !engine.previews.busy && !engine.trip);
     glass.settle();
-    if (import.meta.hot && tel && !session.scriptedRafActive) flight?.frame(now, !tel.held);
+    if (tel && !session.scriptedRafActive) flight?.frame(now, !tel.held);
     return tel;
   };
-  if (import.meta.hot) said(import('./workbench.dev').then(m => { flight = m.workbench(session, ui, engine, canvas, tick); }), 'Development tools did not start');
+  const bench = () => import('./workbench.dev').then(m => { const made = m.workbench(session, ui, engine, canvas, tick); flight = made; return made; });
+  if (import.meta.hot) said(Promise.all([bench(), import('../../tools/page/workbench-live')]).then(([made, m]) => m.live(session, made)), 'Development tools did not start');
+  else if (['workbench', 'fault', 'uncapped'].some(name => new URLSearchParams(location.search).has(name))) said(bench(), 'The tools did not start');
+  else {
+    const first = (e: KeyboardEvent) => {
+      if (!e.altKey || e.code !== 'KeyK' || e.repeat || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      window.removeEventListener('keydown', first, true);
+      said(bench().then(made => made.keep()), 'The tools did not start');
+    };
+    window.addEventListener('keydown', first, true);
+  }
   runFrameLoop(session, canvas, now => { if (!session.scriptedRafActive) tick(now); }, () => digicam.settings.frames);
 }

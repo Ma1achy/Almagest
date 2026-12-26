@@ -1,6 +1,7 @@
 /** The maps of the world one is at: its ground is asked of a worker once, and kept. It comes with the engine. */
 import { groundPort } from './planet-port';
 import '../kinds/planet/maps/worlds';
+import '../kinds/planet/maps/below';
 import { starMaps } from '../kinds/planet/maps/bodies';
 import { sunny } from '../kinds/planet/maps/derived';
 import { kindOf, mapHere, mapSoon } from '../kinds/planet/giants/look';

@@ -9,6 +9,19 @@ export const NONE = 0xffffffff;
 /** The same in the 16 bits a material row has for it. */
 export const NONE16 = 0xffff;
 
+export interface Solid {
+  densityKgM3: number;
+  youngPa: number;
+  poisson: number;
+  lossFactor: number;
+  flowResistivityPaSM2?: number;
+}
+export interface SolidBody extends Solid {
+  looseHeap: boolean;
+  grainDensityKgM3?: number;
+  source: string;
+}
+
 export interface Substance {
   id: string;
   /** Wavelengths of the lists below, um, rising. Outside them the last value holds. */
@@ -24,10 +37,14 @@ export interface Substance {
   index: number;
   /** Thermal inertia, J m-2 K-1 s-1/2. */
   inertia: number;
+  body: SolidBody;
   /** Where the numbers come from; false when nobody has measured them. */
   source: string;
   measured: boolean;
 }
+
+export type MaterialName = string;
+export type Stuff = MaterialName | MaterialRow;
 
 /** What a material can answer to, 0 (not at all) to 1. */
 export interface Answers { heat: number; water: number; wind: number; life: number; touch: number; time: number; radiation: number }

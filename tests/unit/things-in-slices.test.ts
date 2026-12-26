@@ -1,0 +1,41 @@
+import { expect, it, vi } from 'vitest';
+import { cellsRound, fieldSources, placing, settingsOf, type NearGround, type Placed } from '../../src/engine/place';
+import { herb } from '../../src/kinds/herb';
+import { tree } from '../../src/kinds/tree';
+import { farWood } from '../../src/kinds/far-wood';
+import { sheet, sheetPlaces, world } from '../../src/kinds/planet/land/relief';
+import type { LivingSheet } from '../../src/kinds/planet/living/relief';
+import { woodedGround } from './engine/wooded-ground';
+
+const kinds = [tree, herb, farWood];
+
+it('works out a place of a living ground by itself, the same as in its whole rectangle', () => {
+  const { ground: g } = woodedGround(), w = world(g.land!, g.radiusM);
+  const cell = cellsRound(g, 130, 300)[0]!, [face, i, j] = cell.at, whole = sheet(w, face, cell.level, 64 * i, 64 * j, 65, 65), some = sheetPlaces(w, face, cell.level, 64 * i, 64 * j, 65, 65);
+  for (const at of [4224, 0, 2000, 66, 2000]) {
+    some.fill(at);
+    for (const part of ['h', 'rubble', 'water'] as const) expect((some.sheet as LivingSheet)[part][at], part).toBe((whole as LivingSheet)[part][at]);
+  }
+  // Nothing was worked out that nobody asked for.
+  expect(some.sheet.h[1000]).toBe(0);
+  expect(whole.h[1000]).not.toBe(0);
+});
+
+it('lets the worker go many times over a long cell, and places the same things', () => {
+  const { ground } = woodedGround(), source = placing(kinds);
+  let clock = 0;
+  for (const [kind, layer] of [[farWood, 2], [tree, 2], [herb, 4]] as const) {
+    const l = kind.place!.layers[layer]!, cell = { ...cellsRound(ground, l.cellM, l.reachM)[0]!, layer };
+    const ask = { kind: kind.id, whole: true, cell, ground: { ...ground, eyeM: [0, 0, 0] } as NearGround, settings: settingsOf(kind, { amount: 1 }), on: fieldSources(kind, kinds) };
+    // Every look at the clock finds the stretch used up, so every place to rest is taken.
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock += 1000);
+    const work = source.jobs!.cell!.steps!(ask);
+    let rests = 0, step = work.next();
+    for (; !step.done; step = work.next()) rests++;
+    now.mockRestore();
+    const items = (step.value as Placed).items;
+    expect(rests, kind.id).toBeGreaterThan(8);
+    expect(items.length, kind.id).toBeGreaterThan(0);
+    expect(JSON.stringify(items), kind.id).toBe(JSON.stringify((source.jobs!.cell!.run(ask) as Placed).items));
+  }
+}, 120000);

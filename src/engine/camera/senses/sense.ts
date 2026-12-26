@@ -4,7 +4,7 @@
  * how fast it goes and what a surface sends back differ. The sound's laws come whole from the rock world (air.ts, sound.ts).
  */
 import type { Air as BodyAir } from '../../body/air';
-import { air as dense, loss } from './air';
+import { gasLaw } from '../../sound/medium';
 import type { NightObs } from './night';
 import { STUFF, type Stuff } from './sound';
 
@@ -33,19 +33,9 @@ export const KNOCKS: readonly Knock[] = [
 
 /** What sound meets in the air of a world: m/s and the share of energy lost, 1/m, in each pitch. */
 export interface Medium { sound: number; loss: V3 }
-/** Below this pressure, Pa, nothing carries. */
-const THIN = 50;
-/**
- * The air of a world as sound meets it; null: no air. Heavy air is carbon dioxide (air.ts). Any other is taken as an ideal gas of two
- * atoms a molecule, with the loss of the Earth's air of middling damp (ISO 9613-1, PRIOR).
- */
 export function mediumOf(a: BodyAir | undefined): Medium | null {
-  if (!a || a.pressurePa < THIN) return null;
-  if (a.molarKg > 0.04) { const q = dense(a.temperatureK, a.pressurePa); return { sound: q.sound, loss: PITCH.map(f => 2 * loss(q, f)) as V3 }; }
-  const T = a.temperatureK, atm = a.pressurePa / 101325, h = 1 / atm, x = T / 293.15;
-  const o = atm * (24 + 4.04e4 * h * (0.02 + h) / (0.391 + h)), n = atm * x ** -0.5 * (9 + 280 * h * Math.exp(-4.17 * (x ** (-1 / 3) - 1)));
-  const lost = (f: number) => f * f * (1.84e-11 / atm * Math.sqrt(x) + x ** -2.5 * (0.01275 * Math.exp(-2239.1 / T) / (o + f * f / o) + 0.1068 * Math.exp(-3352 / T) / (n + f * f / n)));
-  return { sound: Math.sqrt(1.4 * 8.314462 * T / a.molarKg), loss: PITCH.map(f => 2 * lost(f)) as V3 };
+  const law = a ? gasLaw(a) : null;
+  return law && { sound: law.soundMps, loss: PITCH.map(f => 2 * law.lossPerM(f)) as V3 };
 }
 
 /** Share thrown back, bumps at a wave of 1 m, how they shrink. */

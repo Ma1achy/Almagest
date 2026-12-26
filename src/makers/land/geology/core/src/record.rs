@@ -16,6 +16,7 @@ pub struct Rec {
     /** crust of ice (1) or silicate (0) */ pub ice: f32,
     /** share of the round with continental crust, where water has remade the crust */ pub land: f32,
     /** how finely that crust was cut when the plates began: waves round the ball. Low gives one great land, high gives many */ pub grain: f64,
+    /** speed of plates at Earth's heat and size when what sinks at their edges draws them, km/Myr; 0: they are given courses by chance, as the kept worlds are */ pub pull: f32,
     /** sulphur volcanism coats: share of the ground under it */ pub sulphur: f32,
     /** iron in the soil that has rusted, 0..1 */ pub rust: f32,
     /** impact rate against the Moon's */ pub impacts: f32,
@@ -54,7 +55,7 @@ impl Rec {
         let lava = pipe * self.heat / (3000.0 * (4.0e5 + 1200.0 * dt)) * 3.156e13;           // Io: about 1 cm a year (PRIOR), 2.4 W/m2 gives that
         // relief a crust holds falls with gravity: Mars 21.9 km at 3.7, Earth about 9 at 9.8 (SEARCH for Olympus; the 1/g rule PRIOR). Ice is some ten times weaker.
         let roof = 8.8e4 / self.g * if self.ice > 0.5 { 0.03 } else { 1.0 };
-        Lid { plates, thick, speed: if plates > 1 { 48.0 * (self.heat / 0.09).sqrt() } else { 0.0 }, lava, roof, pipe }
+        Lid { plates, thick, speed: if plates < 2 { 0.0 } else if self.pull > 0.0 { let q = self.heat / 0.092; (self.pull * q * q * (self.radius / 6.371e6) as f32).min(160.0) } else { 48.0 * (self.heat / 0.09).sqrt() }, lava, roof, pipe }
     }
     pub fn melt(&self) -> f32 { if self.ice > 0.5 { 273.0 } else { 1350.0 } }
     /// Mean ground temperature at a place and height, K. A stand-in for planet-climate's map.
@@ -64,7 +65,7 @@ impl Rec {
 }
 
 pub fn world(name: &str) -> Rec {
-    let e = Rec { name: name.into(), seed: 21, radius: 6.371e6, g: 9.81, age: 4.4, heat: 0.09, temp: 288.0, swing: 45.0, locked: 0.0, sea: 0.70, rain: 1.0, air: 1.0, ice: 0.0, land: 0.40, grain: 1.35, sulphur: 0.0, rust: 0.12, impacts: 1.0, climate: None };
+    let e = Rec { name: name.into(), seed: 21, radius: 6.371e6, g: 9.81, age: 4.4, heat: 0.09, temp: 288.0, swing: 45.0, locked: 0.0, sea: 0.70, rain: 1.0, air: 1.0, ice: 0.0, land: 0.40, grain: 1.35, pull: 0.0, sulphur: 0.0, rust: 0.12, impacts: 1.0, climate: None };
     match name {
         // Earth's numbers, another history
         "terra" => e,

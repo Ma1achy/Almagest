@@ -37,7 +37,7 @@ export class FlatTree implements TreeSource {
       const range = (a: number, b: number) => vtMidplaneRange(middle, rMin, lnSpan, a, b);
       const { across, up } = together([{ across: Math.max(HALO_R, rMax), up: haloZ },
         carried ? carriedReach(carried) : discReach(rMax, range(0, rMax), discThick(params[AT.lifted]!))]);
-      const frame = placedFrame(scene, place, 'scene/' + this.frames.length);
+      const frame = placedFrame(scene, place, `${scene.id}/part ${this.frames.length}`);
       this.tree.addSystem({ rotation: place.rotation, scale: place.scale, translation: originIn(scene, frame, [0, 0, 0]),
         aabbLo: [-across, -across, -up], aabbHi: [across, across, up], rootLevel: vtRootLevel(across, up),
         maxLevel: this.res.maxLevel, kpcPerUnit: scene.unitPc / 1000, tableRow: 0, eyeRow: 0 });

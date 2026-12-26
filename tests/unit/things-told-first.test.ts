@@ -1,0 +1,88 @@
+import { expect, it } from 'vitest';
+import { ItemIndex } from '../../src/engine/items';
+import { Jobs, type Crew } from '../../src/engine/jobs';
+import type { AnyKind, Cell } from '../../src/engine/kind';
+import { cellsRound, inCell, placeContext, Placer, placing, settingsOf, type NearGround, type PlaceAsk } from '../../src/engine/place';
+import { fieldsWith, groundOfCell } from '../../src/engine/fields/near';
+import { farWood } from '../../src/kinds/far-wood';
+import { tree } from '../../src/kinds/tree';
+import { treesIn, treeTally } from '../../src/kinds/tree/sown';
+import { atOnce } from '../../src/makers/galaxy/slices';
+import { woodedGround } from './engine/wooded-ground';
+import { defaultCamera } from '../../src/core/camera';
+import { FlatThings, type ByKind } from '../../src/session/bare/things';
+
+const R = 6e6, later = () => new Promise(r => setImmediate(r));
+const ground: NearGround = { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [0, 0, R + 2] };
+const post = { id: 'post', reachM: () => 1, place: { layers: [{ cellM: 100, reachM: 150 }],
+  *tally() { yield; return { count: 7, what: 'oak', tallM: 12 }; },
+  *items(_: unknown, c: Cell) { yield { n: 0, place: { frame: c.frame, offset: inCell(c, .5, .5).map(x => x * R), turn: [0, 0, 0, 1] }, data: {} }; } } } as unknown as AnyKind;
+
+it('tells a cell at once by its tally, and the true things take its place cell by cell', async () => {
+  const source = placing([post]), waiting: { job: string; done: () => void }[] = [];
+  const crew: Crew = { size: 2, hands: 1, stop() {}, run: (_s, job, data) => new Promise(done => waiting.push({ job, done: () => done(source.jobs![job]!.run(data as PlaceAsk)) })) };
+  const jobs = new Jobs(crew), index = new ItemIndex(), placer = new Placer(index);
+  placer.tallies = true;
+  const update = () => placer.update([post], [ground], () => ({}), () => jobs, source);
+  const next = async () => { const one = waiting.shift()!; one.done(); await later(); update(); return one.job; };
+  update();
+  const cells = placer.missing;
+  expect(cells).toBeGreaterThan(4);
+  expect(placer.standIns()).toEqual([]);
+  // Every tally comes before any cell.
+  const order: string[] = [];
+  while (order.length < cells) order.push(await next());
+  expect(order).toEqual(Array(cells).fill('tally'));
+  expect(placer.standIns()).toHaveLength(cells);
+  expect(index.size).toBe(0);
+  expect(placer.standIns()[0]!.tally).toMatchObject({ count: 7, what: 'oak', tallM: 12 });
+  expect(Math.hypot(...placer.standIns()[0]!.tally.at)).toBeCloseTo(R, 3);
+  while (waiting.length) {
+    const before = placer.standIns().length, made = index.size, job = await next();
+    if (job === 'cell') { expect(index.size).toBe(made + 1); expect(placer.standIns()).toHaveLength(before - 1); }
+  }
+  expect(index.size).toBe(cells);
+  expect(placer.standIns()).toEqual([]);
+  jobs.stop();
+});
+
+it('asks no tally for whoever does not show them', () => {
+  const asked: string[] = [], jobs = new Jobs({ size: 9, stop() {}, run: (_s, job) => { asked.push(job); return new Promise(() => {}); } });
+  new Placer(new ItemIndex()).update([post], [ground], () => ({}), () => jobs, placing([post]));
+  expect(new Set(asked)).toEqual(new Set(['cell']));
+  jobs.stop();
+});
+
+it('marks a cell that is told on the bare page, and names it in the list of kinds', () => {
+  const jobs = new Jobs({ size: 1, stop() {}, run: () => new Promise(() => {}) }), flat = new FlatThings(jobs, () => {});
+  const inner = flat as unknown as { things: { placer: Placer }; standIns(out: object, camera: object, now: object, byKind: ByKind): void };
+  expect(inner.things.placer.tallies).toBe(true);
+  const kind = { id: 'post', place: { layers: [{ cellM: 100, reachM: 1000 }] } } as unknown as AnyKind, marks: number[][] = [], lines: number[][][] = [];
+  inner.things.placer.standIns = () => [{ kind, cell: { frame: 'f', level: 1, at: [0, 0, 0] }, tally: { count: 7.4, what: 'oak', tallM: 12, at: [0, 0, -100] } }];
+  const byKind: ByKind = new Map(), out = { space: () => 0, mark: (_: number, ...p: number[]) => marks.push(p.slice(0, 3)), line: (_: number, a: number[], b: number[]) => lines.push([a, b]) };
+  const now = { frame: () => ({}), in: () => ({ eye: [0, 0, 0], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], metres: 1 }) };
+  inner.standIns(out, defaultCamera(800, 600), now, byKind);
+  expect([...byKind]).toEqual([['post, not made yet, mostly oak', { count: 7, colour: expect.any(Number) }]]);
+  expect(marks).toEqual([[0, 0, -100]]);
+  // As high as the tally says, straight up from the ground.
+  expect(lines[0]![1]![2]).toBeCloseTo(-112, 6);
+  jobs.stop();
+});
+
+it('tallies a wood from its causes near to what is then sown', () => {
+  const { ground: g } = woodedGround(), l = farWood.place!.layers[2]!, on = [tree];
+  const told = { count: 0, tall: 0 }, sown = { count: 0, tall: 0 }, species = new Set<string>(), toldSpecies = new Set<string>();
+  for (const at of cellsRound(g, l.cellM, 900).slice(0, 12)) {
+    const cell = { ...at, layer: 2 }, fields = fieldsWith(on, groundOfCell(g.land, g.radiusM, cell)), ctx = placeContext(farWood, cell, g, fields, settingsOf(farWood));
+    const tally = atOnce(treeTally(ctx, cell, 8)), trees = [...treesIn(ctx, cell, true, 8)];
+    if (tally) { told.count += tally.count; told.tall += tally.count * tally.tallM; toldSpecies.add(tally.what); }
+    for (const t of trees) { sown.count++; sown.tall += t.tallM; species.add(t.set.species); }
+  }
+  console.log({ told: told.count, sown: sown.count, toldTallM: told.tall / told.count, sownTallM: sown.tall / sown.count, toldSpecies: [...toldSpecies], species: species.size });
+  expect(sown.count).toBeGreaterThan(100);
+  expect(told.count / sown.count).toBeGreaterThan(0.5);
+  expect(told.count / sown.count).toBeLessThan(2);
+  expect(told.tall / told.count / (sown.tall / sown.count)).toBeGreaterThan(0.75);
+  expect(told.tall / told.count / (sown.tall / sown.count)).toBeLessThan(1.33);
+  for (const s of toldSpecies) expect(species).toContain(s);
+}, 120000);

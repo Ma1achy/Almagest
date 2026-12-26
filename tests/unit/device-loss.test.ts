@@ -426,11 +426,12 @@ it('ignores slow-frame fault injection and keeps everything after a failed map',
 it('keeps full viewport, tier and catalogue while scrubbing through slow frames', async () => {
   vi.stubGlobal('document', {getElementById: () => null});
   harness();
-  const render = vi.fn();
+  const render = vi.fn((..._: Parameters<RenderResources['render']>) => ({held: false}));
   class Resources {
     static createHierarchy() { return {}; }
     build() {}
     dispose() {}
+    forget() {}
     render = render;
   }
   const owner = new RendererOwner({} as HTMLCanvasElement, Resources as unknown as typeof RenderResources);

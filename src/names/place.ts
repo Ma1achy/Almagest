@@ -21,7 +21,8 @@ import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, mat3ToQu
 import { ensureParamDefaults } from '../session/defaults';
 import { readSystem, type SavedSystem } from '../session/star-system';
 import type { Address } from '../universe/interface';
-import { commonIn, KINDS, lawful, LAW_KEYS, LAWS, NONE, setCommon, type Law, type Settings } from '../universe/common';
+import { fromStep, lawStep, lawValues } from './law-steps';
+import { commonIn, KINDS, LAW_KEYS, NONE, setCommon, type Settings } from '../universe/common';
 import { BORN } from '../universe/systems/remnant';
 import { BadRecord, BitReader, BitWriter, crc } from './picture/bits';
 import { ROOM } from './picture/tile';
@@ -147,15 +148,19 @@ function readSecond(b: Uint8Array, into: PlaceRecord): boolean {
   into.camera.fov = fov; into.moment += part; if (pivot) into.camera.pivot = pivot; if (about !== undefined) into.camera.about = about; setCommon(into, how); return more;
 }
 /** Causes that are not ours: for each, in their own order, 0 for ours or one more than its steps from the least. A new one goes last; where a record ends, all is ours. */
-const wide = (k: (typeof LAW_KEYS)[number]) => { const l: Law = LAWS[k]; return Math.ceil(Math.log2(Math.round((l.most - l.least) / l.step) + 2)); };
+const wide = (k: (typeof LAW_KEYS)[number]) => Math.ceil(Math.log2(lawValues(k)));
 function third(r: PlaceRecord): Uint8Array {
   const w = new BitWriter(), how = commonIn(r);
-  for (const k of LAW_KEYS) { const v = how[k]; w.put(v === undefined ? 0 : 1 + Math.round((v - LAWS[k].least) / LAWS[k].step), wide(k)); }
+  for (const k of LAW_KEYS) w.put(lawStep(k, how), wide(k));
   return w.bytes(LAYER.edits);
 }
 function readThird(b: Uint8Array, into: PlaceRecord) {
   const r = new BitReader(b), how: Settings = { ...commonIn(into) };
-  for (const k of LAW_KEYS) { const l: Law = LAWS[k], n = r.get(wide(k)); if (!n) continue; const v = l.least + (n - 1) * l.step; need(v < l.most + l.step / 2, 'Out of its range'); how[k] = lawful(k, v); }
+  for (const k of LAW_KEYS) {
+    const n = r.get(wide(k));
+    need(n < lawValues(k), 'Out of its range');
+    if (n) how[k] = fromStep(k, n);
+  }
   end(r); setCommon(into, how);
 }
 /** The layers of a hidden mark (picture/words.ts). Throws RangeError where the place cannot be told so shortly. */

@@ -3,7 +3,7 @@
  * falls between two steps is drawn a part of a step ahead, and that part is taken back afterwards.
  */
 import type { CameraState } from '../../core/camera';
-import { DT } from './hands';
+import { DT, pair, type Said } from './hands';
 
 /** What is asked of the view in one step. */
 export interface Move {
@@ -14,6 +14,13 @@ export interface Move {
   /** Where the pointer was. */ at?: readonly [number, number];
 }
 export const STILL: Move = Object.freeze<Move>({ forward: 0, right: 0, up: 0, roll: 0, fast: false, glance: false, turn: [0, 0], pan: [0, 0], near: 0, zoom: 0 });
+// source: radians of turn in one pixel of a drag, as actions.ts `turn`
+const DRAG = .0024;
+/** `orbit`: one circles a thing, and a drag takes hold of it. `cruise`: it keeps going by itself. */
+export function moveOf(s: Said, orbit: boolean, cruise = false): Move {
+  const sign = orbit ? -1 : 1, [x, y] = pair(s, 'move'), [tx, ty] = pair(s, 'turn'), [px, py] = pair(s, 'pan');
+  return { forward: cruise ? 1 : 0 - y, right: x, up: s.axes.rise ?? 0, roll: s.axes.roll ?? 0, fast: s.held.includes('fast'), glance: s.held.includes('glance'), turn: [tx / DRAG * sign, ty / DRAG * sign], pan: [0 - px, 0 - py], near: s.axes.nearer ?? 0, zoom: s.axes.zoom ?? 0, ...s.at ? { at: s.at } : {} };
+}
 /** Whether anything moves by it. */
 export const moves = (m: Move) => !!(m.forward || m.right || m.up || m.roll || m.turn[0] || m.turn[1] || m.pan[0] || m.pan[1] || m.near || m.zoom);
 /** Hands, or a flight that is flown again. */

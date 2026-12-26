@@ -1,4 +1,5 @@
 /** Hashed gradient noise and random streams for the ground, in doubles (from cloud/planet-land-2, planet-surfaces/core.ts). */
+import { tape } from '../../core/tape';
 import type { V3 } from '../../core/sunlight';
 
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
@@ -28,8 +29,11 @@ export class Rand {
     let h = this.s;
     h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
     h = Math.imul(h ^ (h >>> 15), 0x4cf5ad43);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    const v = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    return tape ? tape.draw('rand', String(this.s), v) : v;
   }
+  /** As if `u` had been asked so often. */
+  skip(times: number): void { for (let k = 0; k < times; k++) this.s = Math.imul(this.s, 0x2c9277b5) + 0x3c6ef35f | 0; }
   n(): number { return Math.sqrt(-2 * Math.log(1 - this.u())) * Math.cos(2 * Math.PI * this.u()); }
   dir(): V3 { const z = 2 * this.u() - 1, a = 2 * Math.PI * this.u(), r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; }
   poisson(m: number): number {

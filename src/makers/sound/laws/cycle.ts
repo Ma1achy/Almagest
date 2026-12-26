@@ -1,0 +1,30 @@
+import type { SoundEventKind } from '../events';
+import { highestHz, type Making } from '../making';
+import { REFERENCE_AIR, samePower } from '../medium';
+import { addNoise, shareOfPower } from '../noise';
+import { comesAndGoes } from '../schedule';
+import { cyclesAt, TWO_PI, wandering } from '../time';
+
+const MOST_OVERTONES = 16;
+export const firingHz = (turnsPerMinute: number, firingsPerTurn: number): number => turnsPerMinute / 60 * firingsPerTurn;
+
+export function renderCycle(m: Making, kind: SoundEventKind): void {
+  const { pitchHz, turnsPerMinute = 1800, firingsPerTurn = 2, throttle = 1, overtones = 8, overtoneSlope = 1.25, ringsAtHz = 140, ringsInSolid = 0, sharpness = 3, rumbleShare = 0.25, loudPa = 0, phase = 0 } = m.numbers;
+  if (throttle <= 0) return;
+  const top = highestHz(m.sampleRateHz), pitch = (pitchHz ?? firingHz(turnsPerMinute, firingsPerTurn)) * (0.55 + 0.45 * throttle), rings = ringsInSolid ? ringsAtHz : ringsAtHz * m.medium.soundMps / REFERENCE_AIR.soundMps;
+  const loud = loudPa * throttle * samePower(m.medium), loudness = comesAndGoes(m, kind);
+  // source: response of one damped swing, 1 / sqrt((1 - r^2)^2 + (r / Q)^2).
+  const answers = (f: number) => 1 / Math.hypot(1 - (f / rings) ** 2, f / rings / sharpness);
+  const parts = Array.from({ length: Math.min(MOST_OVERTONES, overtones) }, (_, i) => i + 1).filter(k => k * pitch < top).map(k => (0.4 + 0.6 * answers(k * pitch)) / k ** overtoneSlope), all = Math.hypot(...parts) / Math.SQRT2;
+  const cycles = cyclesAt(pitch, m.sampleRateHz, phase), load = wandering(m.seed, 'sound.engine-load', 0.9, m.sampleRateHz);
+  for (let i = 0; i < m.out.length; i++) {
+    const sample = m.startSample + BigInt(i), gate = loudness ? loudness(sample) : 1;
+    if (gate === 0) continue;
+    const turn = TWO_PI * cycles(sample);
+    let sum = 0;
+    for (let k = 0; k < parts.length; k++) sum += parts[k]! * Math.sin((k + 1) * turn);
+    m.out[i]! += loud / all * gate * (1 + 0.06 * load(sample)) * sum;
+  }
+  const share = shareOfPower(f => f < top ? f / rings / (1 + (f / rings) ** 3) : 0, m.sampleRateHz), power = (f: number) => (loud * rumbleShare) ** 2 * share(f);
+  addNoise(m, 'sound.engine-rumble', () => power, loudness);
+}

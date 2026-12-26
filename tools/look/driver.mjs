@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse, usage, devices } from '../../src/ui/verbs.mjs';
+import { handPage, startHand } from './hand-page.mjs';
 
 export const settings = {
   configFile: false, envFile: false, logLevel: 'error', clearScreen: false,
@@ -11,13 +12,17 @@ export const settings = {
 
 export async function start(ask, connected) {
   const { flags, name } = ask;
-  const on = flags.on ?? (devices(ask).includes('twin') ? 'twin' : 'soft');
+  const on = flags.on ?? (!handPage(flags.page) && devices(ask).includes('twin') ? 'twin' : 'soft');
   function validate(request) {
     const supported = devices(request);
     if (!supported.includes(on)) usage(`${request.name} needs --on ${supported.join(' or --on ')}`);
   }
   validate(ask);
   const host = connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
+    : handPage(flags.page) || !flags.bare && ['see','hand','faults'].includes(name) ? await startHand(flags,settings,on)
+    // A window on the screen is used by hand: the bare engine there is the bare page, never another in software.
+    : on === 'screen' ? flags.bare ? await startHand({...flags,page:'bare?menu=0'},settings,on) : usage('Use --on screen with --page bare or app')
+    : on === 'twin' && flags.bare ? await (await import('./bare-twin.mjs')).bareTwin(flags,settings.define)
     : on === 'twin' ? await (await import('./twin.mjs')).twin(flags,settings.define) : await (await import('./page.mjs')).startPage(on, flags, settings));
   const run = async request => {
     validate(request);
@@ -26,6 +31,8 @@ export async function start(ask, connected) {
     if (name==='look' && flags.previous && resolve(flags.previous)===resolve(flags.out ?? 'look.png'))
       usage('Save the new picture separately from --previous with --out');
     if (name==='read' && flags.file) return (await import('./part.mjs')).readPart(flags);
+    if (flags.bare && name==='compare' && flags.a) usage('Comparing two builds runs the old renderer. Not in yet on the bare engine');
+    if (flags.bare && name==='film') return (await import('./bare-film.mjs')).bareFilm(run, flags, args);
     if (name==='compare' && flags.a) return (await import('./builds.mjs')).compareBuilds(flags,start);
     if (name==='sheet') return (await import('./evidence.mjs')).sheet(args,flags.out);
     if (name==='diff' || name==='stats' && args.length) return (await import('./metrics.mjs')).readRecordings(args);
@@ -33,17 +40,17 @@ export async function start(ask, connected) {
       return (await import('./compare.mjs')).compare(name==='compare'?args:args.slice(1), flags);
     if (flags.scene && host.run) await host.run(parse(['go', flags.scene]));
     if (name==='record' || name==='watch') return (await import('./metrics.mjs')).recordFrames(host,flags);
-    if (name==='shader' && !host.page && on!=='twin') usage('Shader inspection not in yet on this page');
+    if (name==='shader' && !host.page && on!=='twin' && !flags.bare) usage('Shader inspection not in yet on this page');
     if (name === 'shader') {
       const result = await (await import('./shader.mjs')).shader(host, on, args, flags);
       if (flags.out && args[0] !== 'text') writeFileSync(flags.out,JSON.stringify(result));
       return result;
     }
-    if (name==='texture' && args[0]==='read' && !flags.out) usage('Use --out FILE.png or FILE.f32');
+    if (name==='texture' && args[0]==='read' && !flags.out && !flags.bare) usage('Use --out FILE.png or FILE.f32');
     if (name === 'check') await host.begin?.();
     let result = await host.run(request);
     if (name==='look' && flags.describe) result=await (await import('./evidence.mjs')).describeLook(result,flags,host);
-    if (name === 'gen') {
+    if (name === 'gen' && !flags.bare) {
       const {changes, mapPicture} = await import('./compare.mjs');
       if (args[0] === 'diff') result = changes(...result);
       if (args[0] === 'trace' && host.page) result.jobs = await host.page.evaluate(()=>globalThis.deviceRecord.jobs);
@@ -68,7 +75,7 @@ export async function start(ask, connected) {
       }
       if (!result.pass) throw Object.assign(Error(`Check failed: ${result.condition}, got ${JSON.stringify(result.actual)}`),{status:4});
     }
-    if (flags.out && !['look','film','buffer','texture','profile','export','gen','dump','doctor','survey'].includes(name)) writeFileSync(flags.out, JSON.stringify(result, (_,v) => typeof v === 'bigint' ? String(v) : v));
+    if (flags.out && !['see','look','film','buffer','texture','profile','export','gen','dump','doctor','survey'].includes(name)) writeFileSync(flags.out, JSON.stringify(result, (_,v) => typeof v === 'bigint' ? String(v) : v));
     return result;
   };
   try {

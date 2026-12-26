@@ -19,8 +19,8 @@ export function affected(roots: readonly ModuleNode[]) {
     seen.add(m);
     const url = m.url.split('?')[0]!;
     if (url === '/src/engine/renderer.ts') { scene = true; return; }
-    if (url === '/src/kinds/index.ts' || url === '/src/kinds/worker.ts') return;
-    const kind = /^\/src\/kinds\/([^/]+)\/index\.ts$/.exec(url);
+    if (url === '/src/kinds/index.ts' || url === '/src/kinds/world.ts' || url === '/src/kinds/worker.ts') return;
+    const kind = /^\/src\/kinds\/([^/]+)\/(?:index|world)\.ts$/.exec(url);
     if (kind) kinds.add(kind[1]!);
     if (url.startsWith('/src/engine/fields/')) fields = true;
     if (url === '/src/engine/surface/pipes.ts') surface = true;
