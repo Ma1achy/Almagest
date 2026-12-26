@@ -1,16 +1,16 @@
 # Benchmark and profiler
 
-One instrument, `src/measure/` (in the page) and `tools/measure/bench.mjs` (the command). It answers two questions: is the engine fast enough or slower than before (benchmark), and where does the time go (profiler). Goal: 60 frames a second at 3024 x 1890 inside a galaxy, outside it and with several galaxies, moving as sharp as still.
+One instrument, `src/app/measure/` (in the page) and `tools/measure/bench.mjs` (the command). It answers two questions: is the engine fast enough or slower than before (benchmark), and where does the time go (profiler). Goal: 60 frames a second at 3024 x 1890 inside a galaxy, outside it and with several galaxies, moving as sharp as still.
 
 ## Old tools
 
 | Tool | Does | Right | Misled | Becomes |
 |---|---|---|---|---|
-| `src/bench/*`, `src/ui/benchmark.ts` | 10 scenes x 4 cameras in the app, JSON | Device loss, resume, memory limits, schema check, its own cost | Poses follow the clock, so a slow build draws other frames than a fast one; vsync hides room; no pictures; two builds never interleaved | Folded in, deleted. Resume on a phone is not carried over yet |
+| `src/app/bench/*`, `src/ui/benchmark.ts` | 10 scenes x 4 cameras in the app, JSON | Device loss, resume, memory limits, schema check, its own cost | Poses follow the clock, so a slow build draws other frames than a fast one; vsync hides room; no pictures; two builds never interleaved | Folded in, deleted. Resume on a phone is not carried over yet |
 | `perf-monitor.ts` | Rolling numbers for the panel | Cheap | fps from a mean; "dropped" counts 16.71 ms | Replaced by the live view |
 | `renderer.ts` stamps, `decodeGpuTimestamps`, `benchmarkCameraSequence` | 31 fixed slots; frames sent without vsync | Span beside passes; at most two in flight | Every new pass needs a slot by hand; page, region and tree builds have none; overlap patched pass by pass; reads zero as "free" | Deleted when H6 splits the renderer |
-| `gpu/submit-budget.ts` | Cuts long marches by completion times | Says it is an upper bound | - | Kept: it is control, not measurement |
-| `gpu/memory-tracker.ts` | Live and peak bytes | Sizes formats and mips | No owners | Kept; owners come from here |
+| `engine/gpu/submit-budget.ts` | Cuts long marches by completion times | Says it is an upper bound | - | Kept: it is control, not measurement |
+| `engine/gpu/memory-tracker.ts` | Live and peak bytes | Sizes formats and mips | No owners | Kept; owners come from here |
 | `tools/perf/run, gate, budgets` | Headless run, repeats, budgets | Budgets and noise bands as data; hashes | Two builds hours apart; gates on p95 of a few runs | Folded in, deleted |
 | `tools/perf/observe` | 60 orbit frames | Counts coalesced ticks | Its 54.5 fps "did not reproduce on the baseline" (own note) | Deleted |
 | `tools/perf/diagnose, film, *-edits, star-update` | One question each | Work includes completion | Own statistics each | Edits are a move here; the rest deleted |
@@ -68,7 +68,7 @@ Without `--chip` the processor draws: a test of the instrument and of pictures, 
 
 ## Files
 
-`src/measure/`: `stats`, `compare`, `contention`, `schema`, `scenes`, `subject` (what is measured; nothing else knows the engine), `runner`, `picture`, `offscreen` (a browser without a chip cannot show a canvas), `tap` (device wrapper), `timeline`, `modules` (names to modules), `heat`, `live`. `tools/measure/`: `bench.mjs`, `report.mjs`, `heat-hook.mjs` (a build that counts steps for each ray; never timed), `budgets.json`. Tests in `tests/unit/measure/`.
+`src/app/measure/`: `stats`, `compare`, `contention`, `schema`, `scenes`, `subject` (what is measured; nothing else knows the engine), `runner`, `picture`, `offscreen` (a browser without a chip cannot show a canvas), `tap` (device wrapper), `timeline`, `modules` (names to modules), `heat`, `live`. `tools/measure/`: `bench.mjs`, `report.mjs`, `heat-hook.mjs` (a build that counts steps for each ray; never timed), `budgets.json`. Tests in `tests/unit/measure/`.
 
 ## Hooks
 
@@ -82,4 +82,4 @@ One small commit each, "Hook 1" to "Hook 5" on `exp/bench-2`; the instrument wor
 
 ## Going
 
-After the new instrument has given one known result of the old: `src/bench/*`, `src/ui/benchmark.ts` with its button, `src/photometric/perf-monitor.ts`, `tests/benchmark.spec.ts`, `tests/unit/{bench-*,perf-gate}.test.ts`, `tools/perf/*`, `tools/closure-cache/{bench,parts,rows,frametime}.js`, `perf*` in `package.json`. With H6: the stamps in `renderer.ts` and `benchmarkCameraSequence`.
+After the new instrument has given one known result of the old: `src/app/bench/*`, `src/ui/benchmark.ts` with its button, `src/engine/perf-monitor.ts`, `tests/benchmark.spec.ts`, `tests/unit/{bench-*,perf-gate}.test.ts`, `tools/perf/*`, `tools/closure-cache/{bench,parts,rows,frametime}.js`, `perf*` in `package.json`. With H6: the stamps in `renderer.ts` and `benchmarkCameraSequence`.

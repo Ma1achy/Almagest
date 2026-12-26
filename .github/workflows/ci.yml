@@ -28,6 +28,7 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npm run typecheck
       - run: npm run validate:wgsl
+      - run: npm run bindings
 
   # By itself: no other job needs it, so a fault here, or in the lint tool, holds up no page.
   promises:
@@ -41,6 +42,7 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm run promises
+      - run: npm run rules
 
   page:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -65,6 +67,8 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npx vite build
         env:
+          # Every worker is bundled with all it uses, side by side: more than Node's own 4 GB.
+          NODE_OPTIONS: --max-old-space-size=8192
           PHOTOREAL_BASE: /Almagest/engine/
       # The front page at the top; the engine beside it, started only by a press.
       - run: |

@@ -1,0 +1,8 @@
+# 151 million years ago. Long-necks at the river trees, one of them wading, a plated one on the near bank
+place jurassic-plain
+camera size=1600,900
+view spp 14
+view sun 150 20
+animal big kind=brachiosaurus at=49.6,15.8 yaw=138 seed=2 go=0,1 coarse=1.2
+animal other kind=brachiosaurus at=74,33 yaw=98 seed=5 go=1,2 size=.9 coarse=1.6
+animal plated kind=stegosaurus at=31,31 yaw=292 seed=3 go=.8,2.2

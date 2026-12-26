@@ -1,0 +1,567 @@
+{
+ "red-dwarf": [
+  ["plain", "About three in every four stars in our galaxy are red dwarfs.", "https://astrobiology.nasa.gov/news/red-dwarf-stars-and-the-planets-around-them/"],
+  ["plain", "From Earth, no red dwarf is bright enough to see with the unaided eye.", "https://science.nasa.gov/universe/stars/types/"],
+  ["plain", "Small ones burn fuel so slowly that the universe is still too young for any to have died of old age.", "https://en.wikipedia.org/wiki/Blue_dwarf_(red-dwarf_stage)"],
+  ["measure", "Surface temperatures of 2,400 to 3,900 kelvin make these stars glow orange-red.", "https://en.wikipedia.org/wiki/Red_dwarf"],
+  ["motion", "Strong flares can double a red dwarf's brightness in a few minutes.", "https://en.wikipedia.org/wiki/Habitability_of_red_dwarf_systems"],
+  ["xray", "One dim red dwarf near us gives off about as much X-ray energy as the whole Sun.", "https://en.wikipedia.org/wiki/Proxima_Centauri"],
+  ["plain", "In the lightest ones the gas churns from centre to surface, so helium ash never settles in the core.", "https://en.wikipedia.org/wiki/Red_dwarf"]
+ ],
+ "sunlike-star": [
+  ["plain", "Seen from space, a star like the Sun is white, and only our air makes it look yellow.", "https://en.wikipedia.org/wiki/Sun"],
+  ["plain", "In about five billion years the Sun will swell into a red giant.", "https://spaceplace.nasa.gov/all-about-the-sun/en/"],
+  ["near", "Dark sunspots are places where magnetic fields leave the surface cooler than its surroundings.", "https://science.nasa.gov/sun/facts/"],
+  ["xray", "The thin outer atmosphere is so hot that it shines brightly in X-rays.", "https://solarscience.msfc.nasa.gov/corona.shtml"],
+  ["scale", "It would take 109 Earths side by side to cross the face of the Sun.", "https://www.nasa.gov/wp-content/uploads/2009/12/sun_lithograph.pdf"],
+  ["motion", "Spots at the Sun's equator are carried once around in about 25 days.", "https://science.nasa.gov/sun/facts/"],
+  ["plain", "Light from the Sun needs about eight minutes to reach us.", "https://scied.ucar.edu/learning-zone/sun-space-weather/sun"]
+ ],
+ "white-star": [
+  ["plain", "White or faintly blue-white light marks a star hotter than the Sun.", "https://en.wikipedia.org/wiki/A-type_main-sequence_star"],
+  ["plain", "Stars of this kind live a tenth to a quarter as long as the Sun.", "https://en.wikipedia.org/wiki/A-type_main-sequence_star"],
+  ["measure", "Dark hydrogen lines in the spectrum are the signature of a white star.", "https://en.wikipedia.org/wiki/A-type_main-sequence_star"],
+  ["infrared", "Many young white stars give off extra infrared light from a disc of dust around them.", "https://arxiv.org/html/1007.3343v1"],
+  ["infrared", "One survey found the infrared glow of leftover dust around about a third of white stars.", "https://arxiv.org/pdf/astro-ph/0511657"],
+  ["xray", "Calm outer layers and weak winds leave most white stars nearly dark in X-rays.", "https://en.wikipedia.org/wiki/A-type_main-sequence_star"],
+  ["measure", "Typical surfaces run from about 7,600 to 10,000 kelvin.", "https://en.wikipedia.org/wiki/A-type_main-sequence_star"]
+ ],
+ "blue-giant": [
+  ["plain", "Blue-white colour tells you the surface is hotter than about 10,000 kelvin.", "https://en.wikipedia.org/wiki/O-type_star"],
+  ["plain", "Fewer than one ordinary star in a million belongs to the hottest blue class.", "https://en.wikipedia.org/wiki/Stellar_classification"],
+  ["plain", "Heavy blue stars use up their fuel in only a few million years and then explode.", "https://en.wikipedia.org/wiki/O-type_star"],
+  ["ultraviolet", "Much of the light from these stars is ultraviolet, which human eyes cannot see.", "https://en.wikipedia.org/wiki/O-type_star"],
+  ["near", "Nearby gas clouds glow and are pushed back by the star's ultraviolet light.", "https://en.wikipedia.org/wiki/O-type_star"],
+  ["measure", "Gas streams off one well-studied blue star at about 2,500 kilometres per second.", "https://en.wikipedia.org/wiki/Zeta_Puppis"],
+  ["measure", "Most of the hottest blue stars have a close partner that they pull gas from, feed or merge with.", "https://www.eso.org/public/news/eso1230/"]
+ ],
+ "great-star": [
+  ["plain", "In about 100,000 years such a star can throw off as much matter as the whole Sun contains.", "https://science.nasa.gov/missions/hubble/hubble-view-wolf-rayet-stars-intense-and-short-lived/"],
+  ["plain", "Only about 220 of these stars have been found in our galaxy, and dust probably hides many more.", "https://astronomy.swin.edu.au/cosmos/W/Wolf-Rayet+Star"],
+  ["measure", "Broad bright bands in the spectrum come from thick gas rushing outward.", "https://astronomy.swin.edu.au/cosmos/W/Wolf-Rayet+Star"],
+  ["measure", "Temperatures reach 10 to 40 times that of the Sun's surface.", "https://science.nasa.gov/missions/hubble/hubble-view-wolf-rayet-stars-intense-and-short-lived/"],
+  ["ultraviolet", "Despite their great power, they send out most of their light as invisible ultraviolet.", "https://simple.wikipedia.org/wiki/Wolf%E2%80%93Rayet_star"],
+  ["near", "Stripped of its hydrogen, the star lays bare the helium made inside it.", "https://astronomy.swin.edu.au/cosmos/W/Wolf-Rayet+Star"],
+  ["plain", "This stage lasts only a few hundred thousand years, a moment in the life of a star.", "https://science.nasa.gov/missions/hubble/hubble-view-wolf-rayet-stars-intense-and-short-lived/"]
+ ],
+ "red-giant": [
+  ["plain", "Orange is a better word than red for how a red giant looks to the eye.", "https://en.wikipedia.org/wiki/Red_giant"],
+  ["plain", "Hydrogen has run out in the core and now burns in a shell around it.", "https://en.wikipedia.org/wiki/Red_giant"],
+  ["near", "Bubbles of rising gas on one red giant are about 120 million kilometres across.", "https://www.eso.org/public/news/eso1741/"],
+  ["scale", "Many red giants are tens to hundreds of times wider than the Sun.", "https://en.wikipedia.org/wiki/Red_giant"],
+  ["motion", "Rising and sinking bubbles on one red giant change over about a month.", "https://www.eso.org/public/news/eso2412/"],
+  ["measure", "Although huge, the star has a cool surface, at about 5,000 kelvin or lower.", "https://en.wikipedia.org/wiki/Red_giant"]
+ ],
+ "red-supergiant": [
+  ["plain", "Most red supergiants end by exploding as supernovae.", "https://en.wikipedia.org/wiki/Red_supergiant"],
+  ["plain", "A famous one is less than 10 million years old and already close to its end.", "https://en.wikipedia.org/wiki/Betelgeuse"],
+  ["scale", "Placed where the Sun is, one of the larger examples would reach well past the orbit of Mars.", "https://www.eso.org/public/images/eso1121a/"],
+  ["motion", "Brightness can rise and fall over about 400 days as the star swells and shrinks.", "https://en.wikipedia.org/wiki/Betelgeuse"],
+  ["near", "Huge plumes of gas reach far out from the surface of one that was photographed closely.", "https://www.eso.org/public/news/eso0927/"],
+  ["infrared", "Shed gas turns to dust around the star, forming a cloud that shows up only in infrared light.", "https://www.eso.org/public/news/eso1121/"]
+ ],
+ "brown-dwarf": [
+  ["plain", "Between planets and stars in mass, a brown dwarf weighs 13 to 80 times as much as Jupiter.", "https://science.nasa.gov/photojournal/what-is-a-brown-dwarf/"],
+  ["plain", "To the eye many would look magenta, because sodium and potassium absorb the green light.", "https://en.wikipedia.org/wiki/Brown_dwarf"],
+  ["infrared", "Most of the glow is infrared, so in visible light these objects are very dim.", "https://en.wikipedia.org/wiki/Brown_dwarf"],
+  ["scale", "Nearly every brown dwarf is about as wide as Jupiter, however much it weighs.", "https://en.wikipedia.org/wiki/Brown_dwarf"],
+  ["radio", "Radio pulses from some of them come from aurorae far stronger than any on Earth.", "https://www.caltech.edu/about/news/failed-stars-host-powerful-auroral-displays-47428"],
+  ["radio", "Winds on one brown dwarf were clocked at about 2,300 kilometres per hour.", "https://public.nrao.edu/news/brown-dwarf-wind-speed/"],
+  ["plain", "Without enough weight to keep hydrogen burning, it cools and fades for the rest of time.", "https://en.wikipedia.org/wiki/Brown_dwarf"]
+ ],
+ "white-dwarf": [
+  ["plain", "Picture the mass of the Sun squeezed into a ball the size of Earth.", "https://imagine.gsfc.nasa.gov/science/toolbox/cool_dwarf_fact2.html"],
+  ["plain", "No fuel burns inside, and the star shines only with leftover heat.", "https://astronomy.swin.edu.au/cosmos/*/White+Dwarf"],
+  ["plain", "Our Sun will become one after its time as a red giant.", "https://science.nasa.gov/universe/stars/types/"],
+  ["scale", "A teaspoon of its matter would weigh between one and several tons on Earth.", "https://imagine.gsfc.nasa.gov/science/toolbox/cool_dwarf_fact2.html"],
+  ["measure", "Old white dwarfs slowly turn solid inside, from a hot fluid to a crystal.", "https://www.esa.int/Science_Exploration/Space_Science/Gaia/Gaia_reveals_how_Sun-like_stars_turn_solid_after_their_demise"],
+  ["ultraviolet", "Fresh from a dying star, it is so hot that it shines very brightly in the ultraviolet.", "https://www.cfa.harvard.edu/research/topic/planetary-nebulas"],
+  ["measure", "None can hold more than about 1.4 times the mass of the Sun without collapsing or exploding.", "https://astronomy.swin.edu.au/cosmos/*/White+Dwarf"]
+ ],
+ "neutron-star": [
+  ["plain", "A neutron star packs more than the Sun's mass into a ball about 20 kilometres wide.", "https://imagine.gsfc.nasa.gov/science/objects/neutron_stars1.html"],
+  ["plain", "One sugar cube of its matter would weigh about a billion tons on Earth.", "https://imagine.gsfc.nasa.gov/science/objects/neutron_stars1.html"],
+  ["plain", "Born when a massive star's core collapses, it is what a supernova can leave behind.", "https://en.wikipedia.org/wiki/Neutron_star"],
+  ["xray", "Surfaces near 700,000 degrees Celsius make some of them shine in X-rays.", "https://science.nasa.gov/missions/hubble/hubble-sees-bare-neutron-star-streaking-across-space/"],
+  ["motion", "Pictures taken years apart show a lone neutron star racing across the sky.", "https://science.nasa.gov/missions/hubble/hubble-sees-bare-neutron-star-streaking-across-space/"],
+  ["measure", "To escape its gravity you would need over half the speed of light.", "https://en.wikipedia.org/wiki/Neutron_star"]
+ ],
+ "pulsar": [
+  ["plain", "Like a lighthouse, a pulsar seems to blink because its beam sweeps past us as it turns.", "https://en.wikipedia.org/wiki/Pulsar"],
+  ["plain", "The first pulsar was nicknamed LGM, for little green men, after its discovery in 1967.", "https://en.wikipedia.org/wiki/PSR_B1919%2B21"],
+  ["radio", "Most known pulsars can be detected only by radio telescopes.", "https://www.atnf.csiro.au/resources/education/pulsars/"],
+  ["motion", "Fastest of all is one that turns about 43,000 times a minute.", "https://science.nasa.gov/universe/stories/quick-reads/neutron-stars-are-weird/"],
+  ["measure", "Over long times the ticks of some pulsars rival an atomic clock.", "https://science.nasa.gov/universe/stories/quick-reads/neutron-stars-are-weird/"],
+  ["measure", "Spin fades little by little as the pulsar pays for its beam and wind with its rotation.", "https://en.wikipedia.org/wiki/Pulsar"],
+  ["xray", "Only a few, such as a young one in a famous nebula, also flash in visible light and X-rays.", "https://en.wikipedia.org/wiki/Pulsar"]
+ ],
+ "magnetar": [
+  ["plain", "About 30 magnetars are known in the whole Milky Way.", "https://science.nasa.gov/missions/hubble/nasas-hubble-tracks-a-roaming-magnetar-of-unknown-origin/"],
+  ["plain", "If one passed at half the Moon's distance, it would wipe every credit card on Earth.", "https://science.nasa.gov/missions/hubble/nasas-hubble-tracks-a-roaming-magnetar-of-unknown-origin/"],
+  ["plain", "Its field fades after about 10,000 years, and the star then falls quiet.", "https://en.wikipedia.org/wiki/Magnetar"],
+  ["xray", "Decay of the magnetic field, rather than burning fuel, powers its X-rays.", "https://en.wikipedia.org/wiki/Magnetar"],
+  ["moment", "Cracks in the crust can set off giant gamma-ray flares, as recorded in 1979, 1998 and 2004.", "https://en.wikipedia.org/wiki/Magnetar"],
+  ["measure", "Slow for a neutron star, a magnetar takes several seconds to turn once.", "https://astronomy.swin.edu.au/cosmos/M/Magnetar"]
+ ],
+ "pulsating-star": [
+  ["plain", "Up to 100,000 times as luminous as the Sun, these stars can be seen in other galaxies.", "https://en.wikipedia.org/wiki/Classical_Cepheid_variable"],
+  ["plain", "Helium in the outer layers traps heat, then lets it go, and so keeps the star swelling and shrinking.", "https://en.wikipedia.org/wiki/Cepheid_variable"],
+  ["motion", "Its light rises and falls in a steady rhythm of about 1 to 100 days.", "https://en.wikipedia.org/wiki/Cepheid_variable"],
+  ["measure", "Henrietta Leavitt found that the slower the rhythm, the brighter the star truly is.", "https://en.wikipedia.org/wiki/Henrietta_Swan_Leavitt"],
+  ["measure", "Timing the rhythm gives the true brightness, and from that the distance.", "https://www.atnf.csiro.au/resources/education/senior-astrophysics/binary-variable/variable-cepheids/"],
+  ["measure", "One long-rhythm example changes its radius by about a quarter in each cycle.", "https://en.wikipedia.org/wiki/Cepheid_variable"]
+ ],
+ "young-star": [
+  ["plain", "Stars of this sort are less than about ten million years old.", "https://www.cfa.harvard.edu/news/t-tauri-stars"],
+  ["plain", "Shrinking under its own weight, the star shines before hydrogen has begun to burn.", "https://astronomy.swin.edu.au/cosmos/T/T+Tauri+Stars"],
+  ["infrared", "Warm dust circling the star gives it an extra infrared glow.", "https://www.cfa.harvard.edu/news/t-tauri-stars"],
+  ["xray", "Bright X-ray flares break out close to the surface.", "https://science.nasa.gov/3d-resources/bp-tauri/"],
+  ["motion", "Uneven brightness comes from gas falling in, flares, or dust drifting in front.", "https://science.nasa.gov/missions/hubble/hubble-views-the-dawn-of-a-sun-like-star/"],
+  ["motion", "Giant dark spots turn in and out of view and make the light vary in a regular way.", "https://science.nasa.gov/missions/hubble/hubble-views-the-dawn-of-a-sun-like-star/"],
+  ["near", "Gaps in the disc may be lanes swept clean by growing planets.", "https://www.cfa.harvard.edu/news/t-tauri-stars"]
+ ],
+ "double-star": [
+  ["plain", "Some pairs only look close, with one star far behind the other.", "https://science.nasa.gov/image-article/apod-2022-february-24-beautiful-albireo-ab/"],
+  ["plain", "Strong colour contrast, such as amber beside blue-green, shows two stars of different temperature.", "https://en.wikipedia.org/wiki/Albireo"],
+  ["measure", "Astronomers weigh stars mainly by watching how two of them circle each other.", "https://www.atnf.csiro.au/outreach/education/senior/astrophysics/binary_mass.html"],
+  ["measure", "Close to half of all stars like the Sun have at least one companion.", "https://en.wikipedia.org/wiki/Binary_star"],
+  ["motion", "Wide pairs may need hundreds or thousands of years to go around once.", "https://en.wikipedia.org/wiki/Binary_star"],
+  ["moment", "When one star passes in front of the other, the total light drops.", "https://www.eso.org/public/news/eso0133/"],
+  ["plain", "Planets can circle both stars at once and would have two suns in the sky.", "https://astrobiology.nasa.gov/news/tatooine-worlds/"]
+ ],
+ "touching-stars": [
+  ["plain", "Two stars here share a single outer layer of gas.", "https://arxiv.org/html/astro-ph/0304420"],
+  ["plain", "Over time the pair may spiral together and merge into one star.", "https://arxiv.org/pdf/2404.03821"],
+  ["plain", "Heat flows through the shared gas and gives both stars nearly the same temperature.", "https://archive.aavso.org/vsots_wuma/"],
+  ["motion", "Brightness changes all the time, because the stretched stars keep turning a different side to us.", "https://en.wikipedia.org/wiki/W_Ursae_Majoris_variable"],
+  ["measure", "Each lap takes only about a quarter of a day to one day.", "https://en.wikipedia.org/wiki/W_Ursae_Majoris_variable"],
+  ["measure", "Both dips in the light curve are almost equally deep.", "https://en.wikipedia.org/wiki/W_Ursae_Majoris_variable"]
+ ],
+ "grand-spiral": [
+  ["plain", "Only about one spiral galaxy in ten has two arms as clean as these.", "https://en.wikipedia.org/wiki/Flocculent_spiral_galaxy"],
+  ["plain", "Young blue stars and glowing gas light up the arms, and dark dust runs along them.", "https://astronomy.swin.edu.au/cosmos/S/Spiral+Arm"],
+  ["plain", "Stars and gas move through the arms, staying longer there, much as cars bunch in slow traffic.", "https://adsabs.harvard.edu/pdf/1974PASP...86..341W"],
+  ["infrared", "Infrared light shows whether the older stars follow the same two arms.", "https://astronomy.swin.edu.au/cosmos/S/Spiral+Arm"],
+  ["measure", "On average these galaxies are about one and a half times larger than patchy spirals.", "https://adsabs.harvard.edu/pdf/1987ApJ...314....3E"],
+  ["measure", "To test how arms work, astronomers measure how far young stars have drifted from the arm where they were born.", "https://ui.adsabs.harvard.edu/abs/2019NatAs...3..178P/abstract"]
+ ],
+ "barred-spiral": [
+  ["plain", "Our own Milky Way is a barred spiral, though we see the bar badly from inside.", "https://en.wikipedia.org/wiki/Spiral_galaxy"],
+  ["plain", "Up to two thirds of spiral galaxies have a bar.", "https://en.wikipedia.org/wiki/Barred_spiral_galaxy"],
+  ["plain", "Gas slides inward along the bar and feeds the birth of stars near the centre.", "https://en.wikipedia.org/wiki/Barred_spiral_galaxy"],
+  ["infrared", "Infrared surveys gave the best evidence for the Milky Way's bar, which dust and our position hide from us.", "https://en.wikipedia.org/wiki/Spiral_galaxy"],
+  ["near", "Where the inflowing gas stalls, a small ring of new stars can form around the centre.", "https://ned.ipac.caltech.edu/level5/March10/Kormendy/Kormendy2.html"],
+  ["measure", "Seven billion years ago only about one spiral in five had a bar.", "https://science.nasa.gov/missions/hubble/barred-spiral-galaxies-are-latecomers-to-the-universe/"]
+ ],
+ "patchy-spiral": [
+  ["plain", "About three spirals in ten have short, broken arms like these.", "https://en.wikipedia.org/wiki/Flocculent_spiral_galaxy"],
+  ["plain", "Flocculent, the astronomers' word for this look, simply means fluffy.", "https://astronomy.swin.edu.au/cosmos/F/Flocculent+Spiral"],
+  ["plain", "Regions of new stars are stretched into short arcs because the inner disc turns ahead of the outer disc.", "https://astronomy.swin.edu.au/cosmos/O/Origin+Of+Spiral+Arms"],
+  ["infrared", "Behind the patchy look, infrared images sometimes reveal two smooth hidden arms.", "https://astronomy.swin.edu.au/cosmos/S/Spiral+Arm"],
+  ["near", "One exploding star can press on nearby gas and start the next patch of star birth.", "https://astronomy.swin.edu.au/cosmos/O/Origin+Of+Spiral+Arms"],
+  ["motion", "Each patch fades long before the galaxy has aged much, and new ones take its place.", "https://astronomy.swin.edu.au/cosmos/O/Origin+Of+Spiral+Arms"]
+ ],
+ "lens-galaxy": [
+  ["plain", "It has the disc and central bulge of a spiral but no arms.", "https://science.nasa.gov/universe/galaxies/types/"],
+  ["plain", "Most of its gas has been used up or lost, so few new stars form.", "https://en.wikipedia.org/wiki/Lenticular_galaxy"],
+  ["plain", "Edwin Hubble placed this type in his scheme before any had been confirmed.", "https://en.wikipedia.org/wiki/Hubble_sequence"],
+  ["near", "Dust can still be present, sometimes as dark lanes across the light.", "https://en.wikipedia.org/wiki/Lenticular_galaxy"],
+  ["scale", "In crowded clusters, hot gas can sweep a spiral clean and leave a galaxy like this.", "https://arxiv.org/html/1912.08845"],
+  ["measure", "Spectra show mostly old stars, much like those of an elliptical galaxy.", "https://en.wikipedia.org/wiki/Lenticular_galaxy"]
+ ],
+ "elliptical": [
+  ["plain", "Old stars give the galaxy its yellow to red colour.", "https://en.wikipedia.org/wiki/Elliptical_galaxy"],
+  ["plain", "Little cold gas is left, so hardly any stars are being born.", "https://en.wikipedia.org/wiki/Elliptical_galaxy"],
+  ["plain", "Many probably formed when spiral galaxies collided and merged.", "https://astronomy.swin.edu.au/cosmos/E/elliptical+galaxy"],
+  ["measure", "Its stars swarm in all directions on long, stretched orbits.", "https://astronomy.swin.edu.au/cosmos/E/elliptical+galaxy"],
+  ["xray", "Hot gas around the largest ones glows in X-rays.", "https://ui.adsabs.harvard.edu/abs/2016ApJ...826..167G"],
+  ["near", "Around one giant example roughly 15,000 globular star clusters have been estimated.", "https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-87/"],
+  ["scale", "From dwarfs with tens of millions of stars, the range runs to giants with over a hundred trillion.", "https://en.wikipedia.org/wiki/Elliptical_galaxy"]
+ ],
+ "irregular": [
+  ["plain", "About one galaxy in four has no regular shape.", "https://en.wikipedia.org/wiki/Irregular_galaxy"],
+  ["plain", "Some were once spirals and were pulled out of shape by a neighbour's gravity.", "https://en.wikipedia.org/wiki/Irregular_galaxy"],
+  ["plain", "Bright knots mark the places where new stars are forming.", "https://astronomy.swin.edu.au/cosmos/i/Irregular+Galaxy"],
+  ["radio", "Radio maps of one small irregular show hydrogen gas reaching seven times wider than its stars.", "https://ui.adsabs.harvard.edu/abs/1984AJ.....89.1319K"],
+  ["measure", "Small irregulars contain fewer heavy elements than the Sun does.", "https://ui.adsabs.harvard.edu/abs/2024ARA&A..62..113H"],
+  ["scale", "With a large neighbour in the picture, you may see the likely cause of the odd shape.", "https://science.nasa.gov/centers-and-facilities/goddard/hubble-paints-a-spattering-of-blue/"]
+ ],
+ "dwarf-round": [
+  ["plain", "This is a small, faint and roundish galaxy with old stars and almost no dust.", "https://en.wikipedia.org/wiki/Dwarf_spheroidal_galaxy"],
+  ["plain", "Many of them circle the Milky Way or the Andromeda galaxy as companions.", "https://en.wikipedia.org/wiki/Dwarf_spheroidal_galaxy"],
+  ["radio", "Searches for hydrogen gas in the faintest ones have found less than one Sun's mass.", "https://arxiv.org/pdf/1901.05465"],
+  ["measure", "Stars inside move so fast that most of the mass must be something unseen.", "https://en.wikipedia.org/wiki/Dwarf_spheroidal_galaxy"],
+  ["measure", "Some astronomers argue instead that tides from the Milky Way stir up those fast motions.", "https://arxiv.org/abs/2009.11935"],
+  ["scale", "Although it may hold few stars, it spreads far wider than a globular cluster.", "https://arxiv.org/pdf/1901.05465"]
+ ],
+ "ring-galaxy": [
+  ["plain", "A smaller galaxy punched through the middle and sent a ripple outward.", "https://en.wikipedia.org/wiki/Ring_galaxy"],
+  ["plain", "Rings of this kind last only tens to hundreds of millions of years.", "https://en.wikipedia.org/wiki/Ring_galaxy"],
+  ["plain", "Collisions are common, but one that hits the centre and makes a ring is rare.", "https://www.esa.int/ESA_Multimedia/Images/2026/01/An_anomaly_from_Hubble_s_archive_Collisional_ring_galaxy"],
+  ["xray", "Black holes or neutron stars left by short-lived giants dot some rings with X-ray sources.", "https://chandra.harvard.edu/photo/2018/ring/"],
+  ["measure", "Colours change from the ring inward because older stars are left behind as the ripple moves on.", "https://ned.ipac.caltech.edu/level5/Sept01/Appleton/Appleton2.html"],
+  ["scale", "Look nearby for the culprit, since the galaxy that made the hole may still be in view.", "https://esahubble.org/news/heic1218/"]
+ ],
+ "edge-on": [
+  ["plain", "The dark stripe is dust in the disc blocking the starlight behind it.", "https://science.nasa.gov/missions/hubble/hubble-sees-galaxy-on-edge/"],
+  ["plain", "From inside our own flat disc we get a similar view, the band of the Milky Way.", "https://www.esa.int/ESA_Multimedia/Images/2018/05/Anatomy_of_the_Milky_Way"],
+  ["measure", "Our galaxy's thin disc is about 1,000 light-years thick and roughly a hundred times as wide.", "https://science.nasa.gov/missions/webb/nasas-webb-digs-into-structural-origins-of-disk-galaxies/"],
+  ["near", "A bent dust lane can be the mark of an old brush with another galaxy.", "https://science.nasa.gov/missions/hubble/nasas-hubble-spies-spirals-edge/"],
+  ["xray", "Hot gas can reach some 25,000 light-years above the disc of such a galaxy.", "https://chandra.harvard.edu/press/01_releases/press_071901.html"],
+  ["infrared", "Infrared light slips through dust more easily, so it can show stars hidden behind the stripe.", "https://science.nasa.gov/missions/webb/webb-snaps-highly-detailed-infrared-image-of-actively-forming-stars/"]
+ ],
+ "merger": [
+  ["plain", "Stars almost never hit each other, because the gaps between them are so vast.", "https://en.wikipedia.org/wiki/Galaxy_merger"],
+  ["plain", "Gas clouds do collide, and that can start a burst of star birth.", "https://en.wikipedia.org/wiki/Galaxy_merger"],
+  ["plain", "Large elliptical galaxies are often the result of mergers like this.", "https://en.wikipedia.org/wiki/Galaxy_merger"],
+  ["infrared", "Two separate hearts can show up in infrared light when dust hides them from view.", "https://esahubble.org/images/potw1323a/"],
+  ["near", "In one late merger the two nuclei are only about 3,000 light-years apart.", "https://esahubble.org/images/opo1828a/"],
+  ["measure", "Our own galaxy has about an even chance of merging with Andromeda within 10 billion years.", "https://esahubble.org/news/heic2508/"]
+ ],
+ "tidal-tail": [
+  ["plain", "Uneven gravity from a passing galaxy drew out this thin stream of stars and gas.", "https://en.wikipedia.org/wiki/Tidal_tail"],
+  ["plain", "Clusters of new stars can form all along the tail.", "https://en.wikipedia.org/wiki/Tidal_tail"],
+  ["scale", "Tips of such tails can lie 65,000 to 330,000 light-years from the colliding galaxies.", "https://arxiv.org/html/astro-ph/0510821"],
+  ["near", "Bluish clumps near the end may be new small galaxies in the making.", "https://arxiv.org/html/astro-ph/0406169"],
+  ["radio", "Hydrogen gas seen by radio telescopes often follows the tail farther than the starlight does.", "https://arxiv.org/html/astro-ph/0401557"],
+  ["measure", "Most of the gas in it is plain atomic hydrogen.", "https://en.wikipedia.org/wiki/Tidal_tail"]
+ ],
+ "starburst": [
+  ["plain", "New stars form here tens to hundreds of times faster than in a normal galaxy.", "https://chandra.harvard.edu/xray_sources/starburst.html"],
+  ["plain", "At this pace the gas would run out in about 100 million years.", "https://en.wikipedia.org/wiki/Starburst_galaxy"],
+  ["plain", "A close encounter or collision with another galaxy is the most likely trigger.", "https://chandra.harvard.edu/xray_sources/starburst.html"],
+  ["infrared", "Dust soaks up the light of the new stars and gives it back as infrared.", "https://chandra.harvard.edu/xray_sources/starburst.html"],
+  ["xray", "Many exploding stars together can blow a wind of hot gas right out of the galaxy.", "https://chandra.harvard.edu/xray_sources/starburst.html"],
+  ["measure", "By comparison, the Milky Way makes only a few Suns' worth of stars a year.", "https://en.wikipedia.org/wiki/Starburst_galaxy"]
+ ],
+ "active-nucleus": [
+  ["plain", "A black hole pulling in gas makes the centre of this galaxy so bright.", "https://en.wikipedia.org/wiki/Active_galactic_nucleus"],
+  ["plain", "Roughly one galaxy in ten has a bright active core of the Seyfert kind.", "https://en.wikipedia.org/wiki/Seyfert_galaxy"],
+  ["measure", "Gas near the centre races at 500 to 4,000 kilometres per second.", "https://en.wikipedia.org/wiki/Seyfert_galaxy"],
+  ["xray", "Above the disc, a very hot haze turns some of its light into X-rays.", "https://en.wikipedia.org/wiki/Seyfert_galaxy"],
+  ["infrared", "Warm dust near the core soaks up light and glows in infrared.", "https://en.wikipedia.org/wiki/Active_galactic_nucleus"],
+  ["motion", "Light from the innermost gas varies quickly, while the light from farther out stays steady.", "https://en.wikipedia.org/wiki/Seyfert_galaxy"]
+ ],
+ "faint-giant": [
+  ["plain", "So little light comes from each patch that the disc barely stands out from the night sky.", "https://astronomy.swin.edu.au/cosmos/l/Low+Surface+Brightness+Galaxy"],
+  ["plain", "The best-known giant of this type was found by accident in a search for faint objects.", "https://arxiv.org/html/astro-ph/0702551"],
+  ["plain", "It can hold as much matter as the Milky Way, thinly spread over a much larger disc.", "https://arxiv.org/abs/1610.00918"],
+  ["scale", "One example has been estimated at about six times the width of the Milky Way.", "https://en.wikipedia.org/wiki/Malin_1"],
+  ["radio", "Radio telescopes found huge amounts of hydrogen gas in a disc that is hard to see.", "https://arxiv.org/html/astro-ph/0702551"],
+  ["measure", "Stars have formed slowly for billions of years, at about two Suns' worth a year in one case.", "https://arxiv.org/abs/1610.00918"],
+  ["near", "Very long exposures bring out faint spiral arms around an ordinary-looking centre.", "https://arxiv.org/html/1512.01095v1"]
+ ],
+ "glowing-nebula": [
+  ["plain", "Hydrogen gas gives the cloud its red glow.", "https://en.wikipedia.org/wiki/H_II_region"],
+  ["plain", "Ultraviolet light from hot young stars is what makes the gas shine.", "https://en.wikipedia.org/wiki/H_II_region"],
+  ["plain", "After a few million years the glow ends, because the hot stars die and the gas is blown away.", "https://en.wikipedia.org/wiki/H_II_region"],
+  ["scale", "Small ones are a light-year wide or less, and giants reach several hundred light-years.", "https://en.wikipedia.org/wiki/H_II_region"],
+  ["measure", "The glowing gas is at about 10,000 kelvin, hotter than the surface of the Sun.", "https://astronomy.swin.edu.au/cosmos/h/HII+Region"],
+  ["near", "Thousands of stars may be born in one such cloud, yet they use less than a tenth of its gas.", "https://en.wikipedia.org/wiki/H_II_region"],
+  ["infrared", "Dust hides the newest stars from our eyes, though infrared light can get through.", "https://en.wikipedia.org/wiki/H_II_region"]
+ ],
+ "dark-nebula": [
+  ["plain", "Dust in this cloud blocks the light of everything behind it.", "https://astronomy.swin.edu.au/cosmos/*/Dark+Nebula"],
+  ["plain", "Astronomers once called the smallest of these clouds holes in the heavens.", "https://www.cfa.harvard.edu/news/bok-globules"],
+  ["infrared", "In infrared light the dust thins out, and stars far behind the cloud appear.", "https://science.nasa.gov/missions/webb/webb-snaps-highly-detailed-infrared-image-of-actively-forming-stars/"],
+  ["near", "More than half of the small round ones contain stars that are just forming.", "https://www.cfa.harvard.edu/news/bok-globules"],
+  ["measure", "Its coldest parts are only about 10 degrees above absolute zero.", "https://science.nasa.gov/mission/webb/science-overview/science-explainers/webbs-star-formation-discoveries/"],
+  ["radio", "Carbon monoxide in the cloud sends out radio waves that let astronomers map the hidden gas.", "https://en.wikipedia.org/wiki/Molecular_cloud"]
+ ],
+ "reflection-nebula": [
+  ["plain", "Fine dust scatters blue light best, so the cloud looks blue for much the same reason as our sky.", "https://www.eso.org/public/news/eso1105/"],
+  ["plain", "Stars lighting it are too weak in ultraviolet to make the gas glow by itself.", "https://www.eso.org/public/news/eso1105/"],
+  ["plain", "Sometimes star and dust meet by chance, as the cloud drifts past.", "https://science.nasa.gov/asset/hubble/ghostly-reflections-in-the-pleiades/"],
+  ["measure", "A spectrum taken in 1912 showed that one such nebula copies the light of its star.", "https://ui.adsabs.harvard.edu/abs/1912LowOB...2...26S"],
+  ["infrared", "Dust that glows weakly to our eyes can be a bright source of infrared.", "https://en.wikipedia.org/wiki/Reflection_nebula"],
+  ["motion", "When the star flares up, the light can be seen sweeping outward through the dust.", "https://esahubble.org/news/heic0304/"]
+ ],
+ "planetary-nebula": [
+  ["plain", "Despite the name, it has nothing to do with planets.", "https://www.cfa.harvard.edu/research/topic/planetary-nebulas"],
+  ["plain", "William Herschel thought these round, fuzzy patches looked like planets in his small telescope.", "https://science.nasa.gov/wp-content/uploads/2023/07/hubble-litho-cats-eye-nebula-ngc6543.pdf"],
+  ["plain", "A star like the Sun sheds its outer layers near the end, and this cloud is the result.", "https://www.cfa.harvard.edu/research/topic/planetary-nebulas"],
+  ["plain", "Such clouds last only about ten thousand years before they fade.", "https://science.nasa.gov/wp-content/uploads/2023/07/hubble-litho-cats-eye-nebula-ngc6543.pdf"],
+  ["ultraviolet", "Ultraviolet light from the hot core left in the middle makes the gas glow.", "https://www.cfa.harvard.edu/research/topic/planetary-nebulas"],
+  ["measure", "One well-known example is about a light-year wide and grows by 20 to 30 kilometres every second.", "https://en.wikipedia.org/wiki/Ring_Nebula"],
+  ["xray", "In about three out of ten surveyed, a fast wind has heated gas until it shines in X-rays.", "https://chandra.si.edu/photo/2012/pne/"]
+ ],
+ "supernova-remnant": [
+  ["plain", "This is the wreck of an exploded star ploughing into the gas around it.", "https://heasarc.gsfc.nasa.gov/docs/objects/snrs/snrstext.html"],
+  ["plain", "Elements made inside the star, up to iron, are mixed into the galaxy here.", "https://heasarc.gsfc.nasa.gov/docs/objects/snrs/snrstext.html"],
+  ["xray", "Gas heated to millions of degrees can glow in X-rays for thousands of years.", "https://chandra.harvard.edu/xray_sources/supernovas.html"],
+  ["radio", "Fast electrons circling in magnetic fields make many remnants bright in radio waves.", "https://en.wikipedia.org/wiki/Supernova_remnant"],
+  ["motion", "Pictures taken about 15 years apart show one remnant still growing 450 years after its explosion.", "https://chandra.cfa.harvard.edu/photo/2016/tycho/"],
+  ["measure", "Early on, the debris flies out at about 10,000 kilometres per second.", "https://astronomy.swin.edu.au/cosmos/s/supernova+remnant"]
+ ],
+ "pulsar-wind": [
+  ["plain", "A spinning neutron star powers the whole cloud and slows down as it does so.", "https://arxiv.org/html/astro-ph/0012362"],
+  ["plain", "Blue light in the inner part comes from electrons spiralling around magnetic field lines.", "https://science.nasa.gov/missions/hubble/space-movie-reveals-shocking-secrets-of-the-crab-pulsar/"],
+  ["xray", "X-ray images show rings around the star's middle and jets along its spin axis.", "https://arxiv.org/html/astro-ph/0012362"],
+  ["motion", "Bright wisps have been filmed moving outward at about half the speed of light.", "https://science.nasa.gov/missions/hubble/space-movie-reveals-shocking-secrets-of-the-crab-pulsar/"],
+  ["radio", "Usually the cloud looks larger in radio waves than in X-rays.", "https://arxiv.org/html/astro-ph/0012362"],
+  ["measure", "Electrons that make X-rays lose their energy fastest, so they do not get far from the star.", "https://chandra.harvard.edu/photo/2018/crab/"]
+ ],
+ "pillars": [
+  ["plain", "Ultraviolet light from hot young stars is slowly boiling these columns away.", "https://science.nasa.gov/missions/hubble/embryonic-stars-emerge-from-interstellar-eggs/"],
+  ["plain", "Dense knots resist the light and shade the gas behind them, which leaves a pillar.", "https://science.nasa.gov/missions/hubble/embryonic-stars-emerge-from-interstellar-eggs/"],
+  ["near", "Small dense lumps near the tips can hold stars that are still forming.", "https://science.nasa.gov/missions/hubble/embryonic-stars-emerge-from-interstellar-eggs/"],
+  ["scale", "One famous pillar is about four light-years long.", "https://en.wikipedia.org/wiki/Pillars_of_Creation"],
+  ["infrared", "In infrared light the columns look half transparent, and young stars show up inside.", "https://en.wikipedia.org/wiki/Pillars_of_Creation"],
+  ["measure", "A well-studied group loses about 70 Suns' worth of matter every million years.", "https://www.eso.org/public/news/eso1518/"],
+  ["measure", "At that rate it may be gone in about three million years.", "https://www.eso.org/public/news/eso1518/"]
+ ],
+ "bubble": [
+  ["plain", "A single hot, massive star can blow a bubble like this with its wind.", "https://science.nasa.gov/missions/hubble/hubble-sees-a-star-inflating-a-giant-bubble/"],
+  ["plain", "The star may sit off centre, because thicker gas on one side slows the bubble's growth there.", "https://science.nasa.gov/missions/hubble/hubble-sees-a-star-inflating-a-giant-bubble/"],
+  ["near", "Along the rim, gas piles up as snow does in front of a snowplough.", "https://science.nasa.gov/missions/hubble/hubble-sees-a-star-inflating-a-giant-bubble/"],
+  ["measure", "Wind from one such star rushes out at more than 6 million kilometres per hour.", "https://science.nasa.gov/missions/hubble/hubble-sees-a-star-inflating-a-giant-bubble/"],
+  ["xray", "Inside, the wind can heat gas to about a million degrees, hot enough for X-rays.", "https://en.wikipedia.org/wiki/Stellar-wind_bubble"],
+  ["scale", "One known example is about seven light-years wide, more than the gap to the nearest star.", "https://science.nasa.gov/missions/hubble/hubble-sees-a-star-inflating-a-giant-bubble/"]
+ ],
+ "bow-shock": [
+  ["plain", "A fast star pushes up this arc as a ship pushes up a wave at its bow.", "https://science.nasa.gov/photojournal/zeta-ophiuchi-runaway-star-plowing-through-space-dust/"],
+  ["plain", "The curve lies ahead of the star and shows which way it is going.", "https://science.nasa.gov/photojournal/zeta-ophiuchi-runaway-star-plowing-through-space-dust/"],
+  ["infrared", "Gas and dust squeezed by the star's wind warm up and glow in infrared.", "https://www.jpl.nasa.gov/news/speed-demon-creates-a-shock/"],
+  ["measure", "One famous runaway star moves at about 24 kilometres per second.", "https://science.nasa.gov/image-article/apod-2024-january-4-zeta-oph-runaway-star/"],
+  ["measure", "More than 700 likely arcs of this kind were listed in one infrared search of our galaxy.", "https://ui.adsabs.harvard.edu/abs/2016ApJS..227...18K/abstract"],
+  ["plain", "Some of these stars were flung away when a heavier partner exploded.", "https://science.nasa.gov/image-article/apod-2024-january-4-zeta-oph-runaway-star/"]
+ ],
+ "young-jet": [
+  ["plain", "Gas shot out by a newborn star slams into the cloud around it and lights up.", "https://en.wikipedia.org/wiki/Herbig%E2%80%93Haro_object"],
+  ["plain", "Often two jets leave the star in opposite directions along its spin axis.", "https://en.wikipedia.org/wiki/Herbig%E2%80%93Haro_object"],
+  ["infrared", "Thick dust usually hides the star itself, but infrared can find it.", "https://en.wikipedia.org/wiki/Herbig%E2%80%93Haro_object"],
+  ["motion", "Bright knots can move, brighten or fade within a few years.", "https://astronomy.swin.edu.au/cosmos/H/Herbig-Haro+Object"],
+  ["measure", "The gas travels at several hundred kilometres per second.", "https://en.wikipedia.org/wiki/Herbig%E2%80%93Haro_object"],
+  ["plain", "Jets like this may last only a few thousand years.", "https://science.nasa.gov/image-article/apod-2014-february-4-a-particle-beam-jet-forms-hh-24/"],
+  ["scale", "Longest of all known, one outflow from a young star stretches over 32 light-years.", "https://esahubble.org/images/potw2135a/"]
+ ],
+ "open-cluster": [
+  ["plain", "All its stars formed from the same cloud of gas and dust.", "https://science.nasa.gov/mission/hubble/science/universe-uncovered/hubble-star-clusters/"],
+  ["plain", "Most open clusters have a few hundred stars within about 30 light-years.", "https://simple.wikipedia.org/wiki/Open_star_cluster"],
+  ["plain", "Our Sun may have been born in a group like this.", "https://science.nasa.gov/universe/star-clusters-inside-the-universes-stellar-collections/"],
+  ["motion", "Even after a cluster loosens, its stars keep drifting in roughly the same direction.", "https://en.wikipedia.org/wiki/Star_cluster"],
+  ["measure", "Since the stars share one age and distance, astronomers use them to test how stars grow old.", "https://chandra.harvard.edu/xray_sources/young_stars.html"],
+  ["plain", "More than 1,100 are known in the Milky Way, and there may be ten times as many.", "https://en.wikipedia.org/wiki/Open_cluster"],
+  ["plain", "Few hold together for longer than a few hundred million years.", "https://simple.wikipedia.org/wiki/Open_star_cluster"]
+ ],
+ "globular-cluster": [
+  ["plain", "Tens of thousands to millions of stars are packed into this ball.", "https://en.wikipedia.org/wiki/Globular_cluster"],
+  ["plain", "About 150 of them are known around the Milky Way.", "https://en.wikipedia.org/wiki/Globular_cluster"],
+  ["plain", "Old, reddish stars make up most of the light.", "https://en.wikipedia.org/wiki/Globular_cluster"],
+  ["measure", "Its faintest white dwarfs can reveal an age of more than 12 billion years.", "https://en.wikipedia.org/wiki/Globular_cluster"],
+  ["ultraviolet", "Ultraviolet pictures pick out odd blue stars that seem too young to belong here.", "https://science.nasa.gov/missions/hubble/nasas-hubble-space-telescope-finds-blue-straggler-stars-in-the-core-of-a-globular-cluster/"],
+  ["xray", "Crowding brings stars close enough to pair up, which makes X-ray sources far more common than elsewhere.", "https://en.wikipedia.org/wiki/Globular_cluster"]
+ ],
+ "young-group": [
+  ["plain", "Gravity between these stars is too weak to hold the group together.", "https://en.wikipedia.org/wiki/Stellar_association"],
+  ["plain", "The hottest members explode as supernovae within about 1 to 15 million years.", "https://en.wikipedia.org/wiki/Stellar_association"],
+  ["plain", "Because they are so young, groups like this mark out the spiral arms of our galaxy.", "https://arxiv.org/html/2508.07599"],
+  ["motion", "Members are recognised by moving through space in the same direction.", "https://en.wikipedia.org/wiki/Stellar_association"],
+  ["measure", "Such a group can spread over tens to hundreds of parsecs, up to a thousand light-years or so.", "https://arxiv.org/pdf/2011.09483"],
+  ["measure", "Exact star positions suggest that many of these groups were never tight clusters.", "https://arxiv.org/html/1910.06974"]
+ ],
+ "galaxy-group": [
+  ["plain", "Fewer than about 50 galaxies, held together by gravity, make up a group.", "https://en.wikipedia.org/wiki/Galaxy_group"],
+  ["plain", "At least half of the galaxies near us live in groups.", "https://en.wikipedia.org/wiki/Galaxy_group"],
+  ["plain", "Our Milky Way belongs to one, together with Andromeda and many dwarf galaxies.", "https://en.wikipedia.org/wiki/Local_Group"],
+  ["scale", "From side to side a group measures a few million light-years.", "https://en.wikipedia.org/wiki/Galaxy_group"],
+  ["xray", "Thin, hot gas between the galaxies can be seen in X-rays.", "https://www.cfa.harvard.edu/news/hot-gas-compact-galaxy-groups"],
+  ["measure", "In one crowded group a galaxy is crashing through at about 3 million kilometres per hour.", "https://chandra.harvard.edu/photo/2009/stephq/"]
+ ],
+ "galaxy-cluster": [
+  ["plain", "Hundreds to thousands of galaxies are held here by gravity.", "https://en.wikipedia.org/wiki/Galaxy_cluster"],
+  ["plain", "About four fifths of the cluster's mass is dark matter that no telescope can see.", "https://www.cfa.harvard.edu/research/topic/galaxy-clusters"],
+  ["xray", "Gas at 10 to 100 million degrees fills the space between the galaxies and shines in X-rays.", "https://imagine.gsfc.nasa.gov/science/objects/clusters.html"],
+  ["measure", "That hot gas weighs more than all the stars in the cluster.", "https://imagine.gsfc.nasa.gov/science/objects/clusters.html"],
+  ["measure", "In 1933 Fritz Zwicky saw galaxies moving too fast for the visible matter to hold them.", "https://science.nasa.gov/dark-matter/"],
+  ["near", "Look for thin curved streaks, which are background galaxies bent by the cluster's gravity.", "https://science.nasa.gov/asset/hubble/gravity-of-galaxy-cluster-abell-2218-creates-giant-lens/"]
+ ],
+ "void": [
+  ["plain", "Voids fill most of the universe but hold few of its galaxies.", "https://arxiv.org/html/2602.21292v1"],
+  ["plain", "Galaxies that do live in a void tend to be bluer and busier making stars.", "https://arxiv.org/html/1103.4156"],
+  ["plain", "One astronomer said that from the middle of a big void we might have found other galaxies only in the 1960s.", "https://asd.gsfc.nasa.gov/blueshift/index.php/2013/07/30/jasons-blog-next-stop-voids/"],
+  ["measure", "Matter there is only about a tenth as dense as the average for the universe.", "https://arxiv.org/html/2602.21292v1"],
+  ["measure", "To find a void you must measure the distances of very many galaxies.", "https://arxiv.org/html/2602.21292v1"],
+  ["scale", "The best-known one is roughly 250 to 330 million light-years across.", "https://asd.gsfc.nasa.gov/blueshift/index.php/2013/07/30/jasons-blog-next-stop-voids/"]
+ ],
+ "black-hole": [
+  ["plain", "Nothing that crosses its edge can come back, and that includes light.", "https://www.cfa.harvard.edu/research/topic/black-holes"],
+  ["plain", "When a star 20 or more times as heavy as the Sun collapses, it can leave one behind.", "https://chandra.harvard.edu/xray_sources/blackholes_stellar.html"],
+  ["plain", "Our galaxy may hold as many as a hundred million of them.", "https://www.cfa.harvard.edu/research/topic/black-holes"],
+  ["measure", "The edge lies about 3 kilometres from the centre for each Sun's worth of mass.", "https://chandra.harvard.edu/xray_sources/blackholes_stellar.html"],
+  ["motion", "Visible stars that circle an unseen heavy partner can give a black hole away.", "https://chandra.harvard.edu/xray_sources/blackholes_stellar.html"],
+  ["moment", "In 2022 a lone black hole was reported because its gravity had briefly brightened a star behind it.", "https://en.wikipedia.org/wiki/Gravitational_microlensing"],
+  ["xray", "Matter pulled from a companion star heats up and shines in X-rays.", "https://chandra.harvard.edu/xray_sources/blackholes_stellar.html"]
+ ],
+ "black-hole-disc": [
+  ["plain", "The light comes from gas circling the hole, since the hole itself gives none.", "https://www.nasa.gov/universe/nasa-visualization-shows-a-black-holes-warped-world/"],
+  ["plain", "One side looks brighter because the gas there is rushing towards us.", "https://www.nasa.gov/universe/nasa-visualization-shows-a-black-holes-warped-world/"],
+  ["near", "Gravity bends light so strongly that the far side of the disc seems to arch over the hole.", "https://www.nasa.gov/universe/nasa-visualization-shows-a-black-holes-warped-world/"],
+  ["near", "A thin ring at the centre is light that looped around the hole before escaping.", "https://www.nasa.gov/universe/nasa-visualization-shows-a-black-holes-warped-world/"],
+  ["xray", "Near the inner edge the gas reaches millions of degrees and glows in X-rays.", "https://science.nasa.gov/svs/nasa-led-study-explains-how-black-holes-shine-in-hard-x-rays/"],
+  ["measure", "Falling into a black hole can free over ten times more energy than fusing the same hydrogen.", "https://chandra.harvard.edu/chronicle/0105/bh_ce/index.html"]
+ ],
+ "giant-black-hole": [
+  ["plain", "Most large galaxies have one of these at the centre.", "https://www.cfa.harvard.edu/research/topic/black-holes"],
+  ["plain", "It weighs as much as millions or billions of Suns.", "https://www.cfa.harvard.edu/research/topic/black-holes"],
+  ["radio", "Eight radio observatories working as one Earth-sized telescope imaged the one in our galaxy.", "https://www.eso.org/public/news/eso2208-eht-mw/"],
+  ["motion", "Stars near our galaxy's centre were followed for over 20 years as they circled something unseen.", "https://www.jpl.nasa.gov/edu/resources/teachable-moment/telescopes-get-extraordinary-view-of-milky-ways-black-hole/"],
+  ["scale", "Ours would fit inside the orbit of Mercury.", "https://www.cfa.harvard.edu/big-questions/what-do-black-holes-look"],
+  ["measure", "The first one ever imaged weighs about 6.5 billion Suns.", "https://jpl.nasa.gov/news/news.php?feature=7372"]
+ ],
+ "long-jet": [
+  ["plain", "A giant black hole in the galaxy's centre drives the jets.", "https://en.wikipedia.org/wiki/Radio_galaxy"],
+  ["plain", "Most of the great lobes cannot be seen in visible light at all.", "https://en.wikipedia.org/wiki/Radio_galaxy"],
+  ["radio", "Fast electrons in magnetic fields make the lobes glow in radio waves.", "https://en.wikipedia.org/wiki/Radio_galaxy"],
+  ["scale", "From tip to tip the largest known pair spans about 16 million light-years.", "https://en.wikipedia.org/wiki/Radio_galaxy"],
+  ["near", "Bright spots at the ends mark where the jets slam into thin gas and stop.", "https://en.wikipedia.org/wiki/Radio_galaxy"],
+  ["measure", "In powerful sources the gas in a jet still moves at half the speed of light or more.", "https://en.wikipedia.org/wiki/Radio_galaxy"]
+ ],
+ "quasar": [
+  ["plain", "It looks like a plain star, yet it lies billions of light-years away.", "https://www.caltech.edu/about/news/fifty-years-quasars-38937"],
+  ["plain", "A giant black hole swallowing gas makes all this light.", "https://en.wikipedia.org/wiki/Quasar"],
+  ["plain", "Quasars were far more common when the universe was young.", "https://www.caltech.edu/about/news/fifty-years-quasars-38937"],
+  ["measure", "Its spectrum gives the distance, as Maarten Schmidt first showed in 1963.", "https://www.caltech.edu/about/news/fifty-years-quasars-38937"],
+  ["motion", "Changes in brightness within weeks mean the source is at most a few light-weeks wide.", "https://en.wikipedia.org/wiki/Quasar"],
+  ["xray", "X-rays come from a hot haze just above the gas disc.", "https://chandra.harvard.edu/blog/node/772"],
+  ["near", "One quasar outshines all the stars of the galaxy around it by about 16 times.", "https://en.wikipedia.org/wiki/3C_273"]
+ ],
+ "einstein-ring": [
+  ["plain", "The ring is the light of one distant object, bent by a galaxy in front of it.", "https://en.wikipedia.org/wiki/Einstein_ring"],
+  ["plain", "Source, lens and viewer must lie almost exactly in line for the circle to close.", "https://en.wikipedia.org/wiki/Einstein_ring"],
+  ["plain", "Einstein himself thought such a line-up was too unlikely ever to be seen.", "https://www.nrao.edu/pr/2000/vla20/background/ering/"],
+  ["radio", "Radio astronomers found the first example in 1987.", "https://www.nrao.edu/pr/2000/vla20/background/ering/"],
+  ["measure", "From the size of the ring astronomers can weigh the galaxy in front.", "https://www.cfa.harvard.edu/news/einsteins-rings-space"],
+  ["near", "Most rings are tiny, about as wide as a coin seen from several kilometres away.", "https://en.wikipedia.org/wiki/Einstein_ring"],
+  ["plain", "Bending also brightens the far object, which might otherwise be too faint to see.", "https://en.wikipedia.org/wiki/Einstein_ring"]
+ ],
+ "arc": [
+  ["plain", "Each arc is a distant galaxy whose light has been bent and stretched by the cluster.", "https://www.eso.org/public/news/eso8716/"],
+  ["plain", "Clusters work as natural telescopes and show galaxies that would be too faint to see.", "https://esahubble.org/news/heic1711/"],
+  ["near", "One long arc has turned out to hold several images of the same galaxies.", "https://en.wikipedia.org/wiki/Abell_370"],
+  ["measure", "Spectra settled the matter in 1987 by showing an arc twice as far away as its cluster.", "https://www.eso.org/public/news/eso8716/"],
+  ["measure", "The shape and position of arcs show how much mass the cluster has.", "https://science.nasa.gov/missions/hubble/nasas-hubble-spots-rare-gravitational-arc-from-distant-hefty-galaxy-cluster/"],
+  ["moment", "In 2015 the same exploding star appeared again beside a cluster, as astronomers had predicted.", "https://esahubble.org/static/archives/releases/science_papers/heic1525a.pdf"]
+ ],
+ "microlensing": [
+  ["plain", "A star seems to brighten because another object passes in front and bends its light towards us.", "https://science.nasa.gov/mission/roman-space-telescope/microlensing/"],
+  ["plain", "The object in front may be completely dark, such as a lone black hole.", "https://en.wikipedia.org/wiki/Gravitational_microlensing"],
+  ["motion", "Brightness rises and falls evenly, usually over some weeks.", "https://arxiv.org/pdf/1002.0332"],
+  ["moment", "Short extra spikes can betray a planet beside the star in front.", "https://arxiv.org/html/2407.06689v1"],
+  ["measure", "Free-floating planets with the mass of Earth would cause a rise lasting only a few hours.", "https://arxiv.org/pdf/1002.0332"],
+  ["measure", "Because gravity bends all light equally, the effect works at every wavelength.", "https://en.wikipedia.org/wiki/Gravitational_microlensing"]
+ ],
+ "supernova": [
+  ["plain", "At its peak one exploding star can rival the light of its whole galaxy.", "https://en.wikipedia.org/wiki/Supernova"],
+  ["plain", "The last one in our galaxy clearly seen with the naked eye appeared in 1604.", "https://en.wikipedia.org/wiki/Kepler%27s_Supernova"],
+  ["plain", "Many of the elements heavier than iron can be made in the seconds of the explosion.", "https://imagine.gsfc.nasa.gov/educators/elements/imagine/06.html"],
+  ["motion", "Within weeks to months the light fades away.", "https://en.wikipedia.org/wiki/Supernova"],
+  ["moment", "It takes only about a second for the core of a massive star to fall in.", "https://imagine.gsfc.nasa.gov/educators/elements/imagine/06.html"],
+  ["measure", "One type has nearly the same peak brightness each time, so it serves to measure distance.", "https://en.wikipedia.org/wiki/Supernova"],
+  ["plain", "Some are white dwarfs that burn up in about a second and leave no star behind.", "https://chandra.harvard.edu/edu/formal/snr/bg.pdf"]
+ ],
+ "nova": [
+  ["plain", "Hydrogen stolen from a partner star explodes on the surface of a white dwarf.", "https://science.nasa.gov/mission/hubble/science/science-behind-the-discoveries/hubble-stellar-explosions/"],
+  ["plain", "Unlike a supernova, the outburst leaves the star in one piece.", "https://en.wikipedia.org/wiki/Nova"],
+  ["plain", "About 10 a year are found in our galaxy, though dust probably hides several times more.", "https://en.wikipedia.org/wiki/Nova"],
+  ["motion", "It brightens within days and stays bright for weeks to months.", "https://ui.adsabs.harvard.edu/abs/2016PASP..128e1001S"],
+  ["moment", "The same white dwarf can do this again, though often only after thousands of years.", "https://science.nasa.gov/mission/hubble/science/science-behind-the-discoveries/hubble-stellar-explosions/"],
+  ["measure", "At its brightest a typical nova gives off about 200,000 times as much light as the Sun.", "https://science.nasa.gov/mission/hubble/science/science-behind-the-discoveries/hubble-stellar-explosions/"],
+  ["xray", "Long after the flash, the blown-off gas can still be seen in X-rays.", "https://chandra.harvard.edu/photo/2015/gkper/"]
+ ],
+ "flare": [
+  ["plain", "A flare is magnetic energy near sunspots being let go all at once.", "https://www.noaa.gov/explainers/space-weather-storms-from-sun"],
+  ["plain", "The first one on record was seen in 1859 as a patch of white light on the Sun.", "https://research.noaa.gov/2012/02/23/the-serendipitous-discovery-of-solar-flares/"],
+  ["moment", "Some stages last only seconds, and others go on for an hour.", "https://hesperia.gsfc.nasa.gov/sftheory/flare.htm"],
+  ["xray", "Flares send out every kind of light, from radio waves to X-rays and gamma rays.", "https://hesperia.gsfc.nasa.gov/sftheory/flare.htm"],
+  ["moment", "Radio links on the sunny side of Earth can fail when a strong one strikes.", "https://www.noaa.gov/explainers/space-weather-storms-from-sun"],
+  ["motion", "They come more often when the Sun's 11-year cycle is near its peak.", "https://en.wikipedia.org/wiki/Solar_flare"]
+ ],
+ "eclipse": [
+  ["plain", "By chance the Moon is 400 times smaller than the Sun and also 400 times nearer.", "https://science.nasa.gov/solar-system/skywatching/eclipses/solar-eclipses/2024-solar-eclipse/total-solar-eclipse-2024-the-moons-moment-in-the-sun/"],
+  ["plain", "The pale crown around the dark disc is the Sun's outer atmosphere, a million times fainter than its surface.", "https://science.nasa.gov/solar-system/skywatching/eclipses/solar-eclipses/2024-solar-eclipse/total-solar-eclipse-2024-the-moons-moment-in-the-sun/"],
+  ["plain", "Any one place on Earth sees this only about once in 375 years.", "https://spaceplace.nasa.gov/eclipses/en/"],
+  ["moment", "Beads of light at the edge are sunlight shining through valleys on the Moon.", "https://science.nasa.gov/resource/baileys-beads/"],
+  ["moment", "Total darkness never lasts longer than about seven minutes.", "https://www.exploratorium.edu/eclipse/what-to-see-during-eclipse"],
+  ["measure", "Air temperature can fall by about 8 degrees Celsius while the Sun is covered.", "https://www.exploratorium.edu/eclipse/what-to-see-during-eclipse"],
+  ["motion", "Drifting about 4 centimetres farther each year, the Moon will look too small for total eclipses in some 600 million years.", "https://eclipse2017.nasa.gov/how-long-will-we-continue-be-able-see-total-eclipses-sun"]
+ ],
+ "ring-eclipse": [
+  ["plain", "On Earth this happens when the Moon is near its farthest point and looks too small to cover the Sun.", "https://svs.gsfc.nasa.gov/vis/a010000/a014300/a014325/script_34193_00.html"],
+  ["plain", "Unlike in a total eclipse, the sky stays bright and the Sun's pale crown stays hidden.", "https://www.exploratorium.edu/eclipse/three-kinds-solar-eclipses"],
+  ["plain", "Even the thin ring is bright enough to injure your eyes without a proper filter.", "https://science.nasa.gov/eclipses/future-eclipses/oct-2-annular-eclipse/"],
+  ["moment", "Depending on the eclipse, the ring lasts from a few seconds to more than 12 minutes.", "https://www.exploratorium.edu/eclipse/three-kinds-solar-eclipses"],
+  ["motion", "Before and after the ring, the Sun looks like a crescent.", "https://science.nasa.gov/eclipses/future-eclipses/oct-2-annular-eclipse/"],
+  ["moment", "Some eclipses are total in one place and ring-shaped in another.", "https://www.exploratorium.edu/eclipse/three-kinds-solar-eclipses"]
+ ],
+ "transit": [
+  ["plain", "The small round black dot is a planet passing in front of its star.", "https://en.wikipedia.org/wiki/Transit_of_Venus"],
+  ["plain", "Venus will not cross the Sun again until December 2117.", "https://en.wikipedia.org/wiki/Transit_of_Venus"],
+  ["moment", "Mercury does it about 13 times in a century.", "https://blogs.esa.int/venustransit/2012/05/29/transits-of-mercury/"],
+  ["measure", "Early timings of these crossings gave the first good measure of the distance to the Sun.", "https://sci.esa.int/web/venus-express/-/47284-venus-transits"],
+  ["measure", "Planets of other stars are found by the slight dimming when they cross in front.", "https://science.nasa.gov/solar-system/skywatching/night-sky-network/may2025-night-sky-notes/"],
+  ["motion", "A crossing by Venus takes about six hours.", "https://en.wikipedia.org/wiki/Transit_of_Venus"],
+  ["scale", "In a May crossing, Mercury looks 158 times smaller than the Sun.", "https://blogs.esa.int/venustransit/2012/05/29/transits-of-mercury/"]
+ ],
+ "aurora": [
+  ["plain", "Green, the most common colour, comes from oxygen about 100 kilometres up and higher.", "https://science.nasa.gov/sun/auroras/"],
+  ["plain", "Red light comes from oxygen much higher still, above about 300 kilometres.", "https://swpc-drupal.woc.noaa.gov/content/aurora-tutorial"],
+  ["plain", "Electrons guided by Earth's magnetic field strike the air and make it glow.", "https://swpc-drupal.woc.noaa.gov/content/aurora-tutorial"],
+  ["near", "From space the lights form an oval ring around each magnetic pole.", "https://swpc-drupal.woc.noaa.gov/content/aurora-tutorial"],
+  ["moment", "During a magnetic storm the ring spreads, and people farther from the poles can see it.", "https://swpc-drupal.woc.noaa.gov/content/aurora-tutorial"],
+  ["xray", "Jupiter has X-ray aurorae, and those near its south pole have been seen to pulse every 11 minutes.", "https://www.esa.int/Science_Exploration/Space_Science/Surprisingly_erratic_X-ray_auroras_discovered_at_Jupiter"],
+  ["ultraviolet", "In ultraviolet light, aurorae have been seen on Mars, Jupiter and Saturn.", "https://scied.ucar.edu/learning-zone/sun-space-weather/aurora"]
+ ],
+ "comet": [
+  ["plain", "Sunlight and the solar wind push the tails, so they always point away from the Sun.", "https://en.wikipedia.org/wiki/Comet"],
+  ["plain", "Comets are leftovers from the time when the planets formed, 4.6 billion years ago.", "https://stardust.jpl.nasa.gov/comets/comets.html"],
+  ["plain", "A yellowish tail is dust in sunlight, and a blue one is glowing gas.", "https://en.wikipedia.org/wiki/Comet"],
+  ["near", "At the heart is a solid lump, usually only a few kilometres wide and blacker than fresh asphalt.", "https://en.wikipedia.org/wiki/Comet_nucleus"],
+  ["scale", "Its cloud of gas can grow to thousands or even millions of kilometres across.", "https://en.wikipedia.org/wiki/Comet"],
+  ["measure", "Gas tails can stretch for more than 100 million kilometres.", "https://www.esa.int/Science_Exploration/Space_Science/Rosetta/Comets_an_overview"]
+ ],
+ "meteor-shower": [
+  ["plain", "Most of these streaks come from grains smaller than a grain of sand.", "https://www.nasa.gov/wp-content/uploads/2021/08/741990main_ten_meteor_facts.pdf"],
+  ["plain", "A world is crossing a trail of dust here, usually one left behind by a comet.", "https://astronomy.swin.edu.au/cosmos/*/Meteor+Shower"],
+  ["plain", "The same showers return around the same dates each year.", "https://www.amsmeteors.org/faq/"],
+  ["motion", "Paths seem to spread from one point, as parallel rails seem to meet in the distance.", "https://en.wikipedia.org/wiki/Radiant_(meteor_shower)"],
+  ["measure", "Meteors usually glow about 80 to 120 kilometres above the ground.", "https://www.amsmeteors.org/faq/"],
+  ["measure", "August's best-known shower hits the air at about 59 kilometres per second.", "https://science.nasa.gov/solar-system/meteors-meteorites/perseids/"],
+  ["radio", "Each trail can reflect radio waves for a moment, so meteors can also be heard on a receiver.", "https://www.amsmeteors.org/ams-programs/radio-observing/"]
+ ],
+ "ring-shadow": [
+  ["plain", "The dark bands on the planet are the shadows of its rings on the cloud tops.", "https://science.nasa.gov/missions/cassini/spectacular-eclipses-in-the-saturn-system/"],
+  ["plain", "Standing in the shadow you would still see the Sun, because the rings are thin and let light through.", "https://science.nasa.gov/missions/cassini/spectacular-eclipses-in-the-saturn-system/"],
+  ["motion", "As the seasons change, the shadow creeps north or south across the planet.", "https://science.nasa.gov/image-article/apod-2011-october-12-saturn-shadows-of-a-seasonal-sundial/"],
+  ["moment", "At equinox it shrinks to a thin line along the equator.", "https://science.nasa.gov/missions/cassini/saturns-seasons-are-made-in-the-shade/"],
+  ["infrared", "Shaded air is cooler, and it warms again after the shadow moves on.", "https://science.nasa.gov/missions/cassini/saturns-seasons-are-made-in-the-shade/"],
+  ["near", "In most places the rings are less than 100 metres thick, although they are wider than many Earths.", "https://science.nasa.gov/mission/cassini/science/rings/"]
+ ],
+ "background": [
+  ["radio", "This light has travelled since about 380,000 years after the Big Bang.", "https://www.esa.int/Science_Exploration/Space_Science/Planck/Planck_and_the_cosmic_microwave_background"],
+  ["plain", "Before then the universe was a hot fog that light could not cross.", "https://www.esa.int/Science_Exploration/Space_Science/Planck/Planck_and_the_cosmic_microwave_background"],
+  ["plain", "Two radio astronomers found it by accident in 1965, as noise coming from every direction.", "https://science.nasa.gov/ems/06_microwaves/"],
+  ["plain", "About 400 of its light particles fill every cubic centimetre of space.", "https://lambda.gsfc.nasa.gov/product/suborbit/POLAR/cmb.physics.wisc.edu/tutorial/cmb.html"],
+  ["measure", "Its temperature is now just 2.7 degrees above absolute zero.", "https://www.esa.int/Science_Exploration/Space_Science/Planck/Planck_and_the_cosmic_microwave_background"],
+  ["measure", "Hotter and colder spots differ by only about one part in 100,000.", "https://ned.ipac.caltech.edu/level5/March10/Garrett/Garrett3.html"],
+  ["measure", "Slightly denser spots grew over time into clusters of galaxies.", "https://ned.ipac.caltech.edu/level5/March10/Garrett/Garrett3.html"]
+ ],
+ "first-galaxies": [
+  ["plain", "These galaxies are only a small fraction of the size of the Milky Way.", "https://www.esa.int/ESA_Multimedia/Images/2022/11/Webb_draws_back_curtain_on_Universe_s_early_galaxies"],
+  ["plain", "Many looked long and flat, like surfboards or pool noodles.", "https://science.nasa.gov/missions/webb/webb-shows-many-early-galaxies-looked-like-pool-noodles-surfboards/"],
+  ["infrared", "Their light left as ultraviolet and visible light and reaches us as infrared.", "https://science.nasa.gov/mission/webb/early-universe/"],
+  ["measure", "One was already shining less than 300 million years after the Big Bang.", "https://science.nasa.gov/blogs/webb/2024/05/30/nasas-james-webb-space-telescope-finds-most-distant-known-galaxy/"],
+  ["measure", "Early ones turned out to be much brighter than astronomers had expected.", "https://esawebb.org/news/weic2220/"],
+  ["plain", "Small galaxies like these helped to clear the fog of gas that filled the young universe.", "https://science.nasa.gov/svs/nasas-webb-reveals-galaxy-population-driving-cosmic-renovation/"],
+  ["near", "Bright clumps in them are knots where many stars are forming at once.", "https://science.nasa.gov/mission/webb/early-universe/"]
+ ],
+ "redshift": [
+  ["plain", "Space has stretched while the light was on its way, and stretched light is redder.", "https://science.nasa.gov/mission/hubble/science/science-behind-the-discoveries/hubble-cosmological-redshift/"],
+  ["plain", "Billions of years may pass before the light of such a galaxy arrives.", "https://www.esa.int/Science_Exploration/Space_Science/What_is_red_shift"],
+  ["plain", "The galaxy itself may be blue, since the red colour was added on the journey.", "https://science.nasa.gov/mission/hubble/science/science-behind-the-discoveries/hubble-cosmological-redshift/"],
+  ["measure", "Known lines in the spectrum are all shifted by the same factor, which gives the distance.", "https://astronomy.swin.edu.au/cosmos/c/cosmological+redshift"],
+  ["infrared", "Ultraviolet light from the most distant galaxies reaches us as infrared.", "https://science.nasa.gov/mission/webb/early-universe/"],
+  ["near", "In blue filters the galaxy vanishes, because hydrogen has absorbed its shortest wavelengths.", "https://en.wikipedia.org/wiki/Lyman-break_galaxy"],
+  ["measure", "Dust can redden a nearer galaxy too, so a red dot needs a spectrum to be sure.", "https://ui.adsabs.harvard.edu/abs/2023ApJ...943L...9Z/abstract"]
+ ]
+}

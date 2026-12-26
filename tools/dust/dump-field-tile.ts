@@ -2,7 +2,7 @@
 // float32 for the offline lab: npx vite-node tools/dust/dump-field-tile.ts OUT_DIR
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bakeDustTile, dustTileLogFields } from '../../src/photometric/physics/dust/field';
+import { bakeDustTile, dustTileLogFields } from '../../src/makers/galaxy/physics/dust/field';
 
 const out = process.argv[2] ?? '.';
 let t = performance.now();

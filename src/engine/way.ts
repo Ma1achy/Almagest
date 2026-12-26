@@ -6,7 +6,7 @@ import { phase, rate, type Moment, type Rate } from '../universe/clock';
 import { along, anomaly, orbitAxes } from '../universe/systems/orbit';
 import { kepler3, massOf, type Orbit, type StarSystem } from '../universe/systems/record';
 import type { Place } from './kind';
-import type { V3 } from './matter/types';
+import type { V3 } from '../core/matter-types';
 import { inFrame, turnBy } from './stand';
 
 /** `phase`: share of the round done at the clock's zero. */
@@ -30,7 +30,7 @@ export interface LandWay extends Round {
 }
 export type Way = OrbitWay | LandWay;
 
-/** A satellite's way in the frame of a body that does not turn with it: elements as a moon's, from the body's equator. `flip`: from the record's axes to the scene's (body/system.ts, outward). */
+/** A satellite's way in the frame of a body that does not turn with it: elements as a moon's, from the body's equator. `flip`: from the record's axes to the scene's (engine/body/system.ts, outward). */
 export function orbitWay(s: StarSystem, about: string, o: Orbit, flip: (v: readonly number[]) => V3, keeps: OrbitWay['keeps'] = 'world'): OrbitWay {
   const [near, on] = orbitAxes(s, about, o);
   return { way: 'orbit', a: o.a, e: o.e, periodS: kepler3(o.a, massOf(s, about)), phase: o.phase, near: flip(near), on: flip(on), keeps };

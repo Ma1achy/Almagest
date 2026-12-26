@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PRESETS } from '../../src/photometric/procedural';
-import { findScenario } from '../../src/photometric/presets';
-import { unevenAt, UNEVEN_PHI, UNEVEN_R, UNEVEN_REACH, type UnevenTable } from '../../src/photometric/physics/gas/uneven';
-import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
-import { withUneven } from '../../src/photometric/volume/uneven-gpu';
+import { PRESETS } from '../../src/makers/galaxy/procedural';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { unevenAt, UNEVEN_PHI, UNEVEN_R, UNEVEN_REACH, type UnevenTable } from '../../src/makers/galaxy/physics/gas/uneven';
+import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { withUneven } from '../../src/engine/volume/uneven-gpu';
 
 const disc = (uneven: number | undefined, seed = 42, p = PRESETS.spiral) => buildGalaxyStructureContext({ ...p, seed, uneven });
 /** m = 1 amplitude of a channel on the ring at r. */
@@ -54,7 +54,7 @@ describe('uneven discs', () => {
     expect(at.height).toBeCloseTo(t.cells[4 * (i * UNEVEN_PHI + j) + 2]!, 5);
   });
   it('adds one read to the star map, in a shader of its own', () => {
-    const source = readFileSync(new URL('../../src/shaders/photometric/stellar-source.wgsl', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('../../src/engine/volume/shaders/stellar-source.wgsl', import.meta.url), 'utf8');
     expect(source).not.toContain('un_at');
     expect(withUneven(source)).toContain('un_at(gid.z, p).y');
     expect(() => withUneven('')).toThrow();

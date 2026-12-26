@@ -1,8 +1,8 @@
 /** The meshes of one small plant at one thinning, in three forms, as words for flora.wgsl. A corner keeps: which of the plant's materials, its tone, how far it is tinted, how open to the sky. */
 import type { Made } from '../../engine/kind';
-import { bunches, type Put } from '../../flora/pack';
-import { Mesh, sat } from '../../flora/kit';
-import { FORMS, gone, made, plain } from '../../flora/herbs/slots';
+import { bunches, type Put } from '../../makers/flora/pack';
+import { Mesh, sat } from '../../makers/flora/kit';
+import { FORMS, gone, made, plain } from '../../makers/flora/herbs/slots';
 import { PLANT, type PlantId } from './plants';
 
 /** Each corner belongs to one material: those that two share are doubled. */

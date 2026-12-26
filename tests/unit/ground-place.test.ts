@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it } from 'vitest';
-import { aboutPlace, baseAt, classM, EACH, GROUND, GROUND_MAKER, groundAt, PIECE, piecesIn, SKIN, skinOf } from '../../src/ground/core';
+import { aboutPlace, baseAt, classM, EACH, GROUND, GROUND_MAKER, groundAt, PIECE, piecesIn, SKIN, skinOf } from '../../src/makers/ground/core';
 import { groundOfCell, fieldsWith } from '../../src/engine/fields/near';
 import { cellLevel, placeContext, settingsOf } from '../../src/engine/place';
 import type { AnyKind } from '../../src/engine/kind';
@@ -10,10 +10,10 @@ import { inFrame } from '../../src/engine/stand';
 import { ballMesh } from '../../src/engine/surface/ball';
 import { groundPieces, CLASSES, lumpOf } from '../../src/kinds/ground-pieces/index';
 import { looseStones } from '../../src/kinds/loose-stones/index';
-import { CELLS, STORE, faceOf, direction, nodeAt, texelM } from '../../src/photometric/body/land/cube';
-import { makePage, type Page } from '../../src/photometric/body/land/page';
-import { PAINTED, onPlace, paintIn } from '../../src/photometric/body/land/placed';
-import { groundHeight, world, type Land } from '../../src/photometric/body/land/relief';
+import { CELLS, STORE, faceOf, direction, nodeAt, texelM } from '../../src/core/cube';
+import { makePage, type Page } from '../../src/kinds/planet/land/page';
+import { PAINTED, onPlace, paintIn } from '../../src/kinds/planet/land/placed';
+import { groundHeight, world, type Land } from '../../src/kinds/planet/land/relief';
 
 afterEach(() => new Promise(r => setTimeout(r, 0)));
 const R = 3.3895e6, SITE: [number, number, number] = [0, -0.3085, -0.61244], land: Land = { seed: 4, gravity: 3.71, oldestGyr: 3.85, place: { maker: 'mars', at: SITE, heading: 0.7 } }, W = world(land, R), WILD = world({ ...land, place: undefined }, R);
@@ -83,8 +83,8 @@ it('puts every piece of the maker down once, where the maker has it, and no loos
   expect(found / (w.length / PIECE)).toBeGreaterThan(0.97);
 }, 100000);
 it('says which maker made what is kept between visits', () => {
-  const made = createHash('sha256').update(readFileSync(new URL('../../src/ground/ground.wasm', import.meta.url))).digest('hex').slice(0, 12);
-  expect(GROUND_MAKER, 'ground.wasm has changed: write this into GROUND_MAKER (src/ground/core.ts)').toBe(made);
+  const made = ['ground', 'rivers'].map(f => createHash('sha256').update(readFileSync(new URL(`../../src/makers/ground/${f}.wasm`, import.meta.url))).digest('hex').slice(0, 12)).join('.');
+  expect(GROUND_MAKER, 'a core has changed: write its new name into src/makers/ground/core.ts (tools/build-ground.sh does)').toBe(made);
   expect(Object.values(groundPieces.jobs!).every(j => j.keep?.startsWith(GROUND_MAKER))).toBe(true); expect(new Set(Object.values(groundPieces.jobs!).map(j => j.keep)).size).toBe(4);
 });
 it('has a rough body of the right shape with every piece, before any is made', () => {

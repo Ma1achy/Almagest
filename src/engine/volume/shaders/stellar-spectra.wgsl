@@ -1,0 +1,111 @@
+// #import ../../points/shaders/splat-types.wgsl
+// #import ./dust-volume-common.wgsl
+
+// Band SED of each of the eight stellar populations (peak[8 + 3 pop ..]):
+// the summed band flux of its catalogue packets. The star map and the march
+// apply them to the populations' unit-luminosity profiles (stellar-field.wgsl
+// spectrum). Each active word has a single writer.
+@group(0) @binding(0) var<uniform> obs: ObsUniform;
+@group(0) @binding(1) var<uniform> clips: array<DustClip,4>;
+@group(0) @binding(3) var<storage, read> base_splats: array<RadiativeSplat3D>;
+@group(0) @binding(5) var<storage, read> lod_weights: array<f32>;
+@group(0) @binding(6) var<storage, read_write> dust_emit: array<vec4<f32>>;
+@group(0) @binding(11) var<storage, read_write> peak: array<u32, 256>;
+@group(0) @binding(12) var<storage, read_write> partial_sums: array<vec4f>;
+
+// The catalogue retains the mass/age quadrature, heating samples and
+// resolved member anchors. Only its integrated spectra enter host fields.
+// IDs above the host ranges belong to satellites and tidal structures.
+fn population(sp: RadiativeSplat3D) -> u32 {
+  // A transformed system has no single axis or origin. Deposit its
+  // transported sites on the same 3D grid in their world coordinates.
+  if (clips[0].spheroid.w > 0.) { return 8u; }
+  let c = meta_component(sp.meta_word);
+  let a = meta_archetype(sp.meta_word);
+  if (population_member(sp.meta_word)) {
+    if (c == COMPONENT_BULGE) { return 0u; }
+    if (c == COMPONENT_HALO) { return 1u; }
+    if (c == COMPONENT_BAR) { return 2u; }
+    return select(3u, 5u, c == COMPONENT_CLUMP);
+  }
+  if (a == VOLUME_CLUSTER && c == COMPONENT_CLUMP) { return 5u; }
+  if (a != VOLUME_STELLAR || (sp.seed_id & 0xffffffu) >= 500000u) { return 8u; }
+  if (c == COMPONENT_BULGE) { return 0u; }
+  if (c == COMPONENT_HALO) { return 1u; }
+  if (c == COMPONENT_BAR) { return 2u; }
+  if (c == COMPONENT_DISC) { return select(3u, 4u, (sp.seed_id & 0xffffffu) % 5u == 0u); }
+  return 8u;
+}
+
+// The thin disc's stars by age: knots under 10 Myr (5), the skirt they leave
+// behind them to 100 Myr (7), 100 Myr-1 Gyr (6) and older (3). The disc's field
+// slots (3 of 5) hold the skirt's dispersed stars. The margins take in the
+// rounding of the packed age. Same rule as makers/galaxy/scene/young-map.ts youngClass.
+fn population_aged(sp: RadiativeSplat3D) -> u32 {
+  let pop = population(sp);
+  let age = unpack2x16float(sp.spec01).x;
+  if (pop == 5u || (pop == 3u && (sp.seed_id & 0xffffffu) % 5u == 3u && age < 8.002)) { return select(7u, 5u, age < 7.); }
+  return select(pop, 6u, pop == 3u && age < 9.002);
+}
+
+// Read the catalogue once per system for all ten sums (eight populations,
+// two gas), in 32 slices, then add the slices in a fixed order.
+const SLICES: u32 = 32u;
+var<workgroup> sums: array<vec3f, 256>;
+
+@compute @workgroup_size(256)
+fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
+  let sys = group.y;
+  let size = (obs.counts_pad.x + SLICES - 1u) / SLICES;
+  let end = min((group.x + 1u) * size, obs.counts_pad.x);
+  let filter_id = i32(obs.k_ext_flags.w);
+  var total: array<vec3f, 10>;
+  for (var i = group.x * size + lane; i < end; i += 256u) {
+    if (lod_weights[i] <= 0.) { continue; }
+    let light = dust_emit[2u*i].xyz;
+    if (all(light == vec3f(0))) { continue; }
+    let sp = base_splats[i];
+    if (sys != min(sp.seed_id >> 24u,u32(clips[0].cfg.z)-1u)) { continue; }
+    if (filter_id >= 0 && i32(meta_provenance(sp.meta_word)) != filter_id) { continue; }
+    // The gas catalogue partitions compact fronts and escaped photons
+    // before band projection. Keep its two sums out of stellar populations.
+    if (meta_archetype(sp.meta_word) == ARCHETYPE_HII_NEBULA) {
+      // Compact gas and its associated continuum are evaluated on
+      // their cluster primitive, never again on the smooth sheet.
+      if (splat_scores(sp).w < 2.0) { total[select(9u, 8u, sp.dust_or_neb < 1.0)] += light; }
+      continue;
+    }
+    if (clips[sys].disc.y > 0.) {
+      // The accepted look: its disc has an outer (3) and an inner (6) spectrum, by radius, and so have its star clusters (5, 7).
+      // Where its groups are placed (makers/galaxy/generator/index.ts) those go by their age, like anyone's.
+      let placed = clips[sys].disc.y >= 8.;
+      let pop = select(population(sp), population_aged(sp), placed && population(sp) == 5u);
+      if (pop == 3u || (pop == 5u && !placed)) {
+        let inner = 1. - smoothstep(.33,.73,length(local_position(sys,sp.pos.xyz).xy));
+        total[pop] += (1.-inner)*light;
+        total[select(7u, 6u, pop == 3u)] += inner*light;
+      } else if (pop < 8u) { total[pop] += light; }
+      continue;
+    }
+    let pop = population_aged(sp);
+    if (pop < 8u) { total[pop] += light; }
+  }
+  for (var k = 0u; k < 10u; k++) {
+    workgroupBarrier();
+    sums[lane] = total[k];
+    for (var stride = 128u; stride > 0u; stride >>= 1u) {
+      workgroupBarrier();
+      if (lane < stride) { sums[lane] += sums[lane + stride]; }
+    }
+    if (lane == 0u) { partial_sums[(sys*SLICES+group.x)*10u+k] = vec4f(sums[0], 0.); }
+  }
+}
+
+@compute @workgroup_size(10)
+fn spectra_merge(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) k: u32) {
+  let sys = group.y;
+  var flux = vec3f(0);
+  for (var i = 0u; i < SLICES; i++) { flux += partial_sums[(sys*SLICES+i)*10u+k].xyz; }
+  let offset = 32u*sys + select(8u+3u*k, 3u*(k-8u), k >= 8u);
+  for (var c = 0u; c < 3u; c++) { peak[offset+c] = bitcast<u32>(flux[c]); }
+}

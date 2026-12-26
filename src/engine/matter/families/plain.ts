@@ -1,6 +1,6 @@
 /** One even surface without pieces. */
 import { matterOf } from '../bare';
-import type { Family } from '../types';
+import type { Family } from '../../../core/matter-types';
 
 export const plain: Family = {
   id: 'plain',

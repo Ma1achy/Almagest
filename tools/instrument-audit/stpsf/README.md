@@ -1,6 +1,6 @@
 # STPSF pupil reduction
 
-The committed table in `src/photometric/generated/stpsf.json` derives from
+The committed table in `src/generated/stpsf.json` derives from
 **STScI STPSF data 2.3.0**, with STPSF 2.3.1 and POPPY. It contains no FITS,
 detector images or reference PSFs. The [STPSF documentation](https://stpsf.readthedocs.io/)
 describes the optical models. The source bundle is separate from the Python package.

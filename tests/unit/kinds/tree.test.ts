@@ -3,7 +3,7 @@ import { STANDS, crown, formOf, leaves, timber } from '../../../src/kinds/tree/f
 import { cover, handOverM, tree } from '../../../src/kinds/tree/index';
 import { library } from '../../../src/kinds/fern/frond';
 import { fern } from '../../../src/kinds/fern/index';
-import { SPECIES, suits } from '../../../src/flora/species';
+import { SPECIES, suits } from '../../../src/makers/flora/species';
 import { fieldsWith, LEVEL_GROUND } from '../../../src/engine/fields/near';
 import { inPixels, wanted } from '../../../src/engine/choose';
 import { MOST_CORNERS } from '../../../src/engine/surface/draws';

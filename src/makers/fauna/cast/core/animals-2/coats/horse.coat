@@ -1,0 +1,34 @@
+# Horse, bay, summer: hairs 7 to 9 mm, 0.045 mm wide, about 8 a square mm (SEARCH: 814 a cm2 and 6.6 mm; pith 0.3), lying close, so the hide's folds, veins and muscles show. Black points, mane and tail.
+coat horse pith=.28 murk=1.6 along=.30 round=.42
+all all len=8 thick=48 dense=8.5 wool=0 wooldense=0 lift=9 curl=.02 clump=.10 sag=0 eu=.38,.29,.29,.34 ph=2.5,2.5,2.4,2.1 hide=.05,.040,.036 vary=.28 mud=.05 white=0 bare=0
+area neck* len=8.5 eu=0.612,0.51,0.51,0.612
+area head,jaw len=6.5 lift=9 eu=0.646,0.544,0.544,0.646 ph=2.36,2.36,2.23,1.98
+area radius,tibia len=8 eu=0.816,0.714,0.714,0.816 ph=2.23,2.23,2.11,1.86
+area carpus,mcarp,tarsus,mtars len=9 thick=60 eu=7.5,7.2,7.2,7.5 ph=1 mud=.45
+area pastern,toe,hpastern,htoe len=14 thick=70 lift=13 clump=.35 eu=7.5,7.2,7.2,7.5 ph=1 mud=.8
+area ear len=6
+spot leg-fade~ radius .55 0 0 : radius 1.0 0 0 r=.075,.090 soft=.7 rough=.35 eu=5.5,5.2,5.2,5.8 ph=0.992
+spot leg-fade-h~ tibia .80 0 0 : tibia 1.0 0 0 r=.055,.075 soft=.7 rough=.35 eu=5.5,5.2,5.2,5.8 ph=0.992
+spot fetlock-hair~ pastern .15 -.030 0 r=.035 soft=.6 len=30 lift=24 clump=.6 sag=1.5
+spot hfetlock-hair~ hpastern .15 -.030 0 r=.035 soft=.6 len=30 lift=24 clump=.6 sag=1.5
+spot flank-light~ lumbar3 .5 -.30 .20 : femur .7 .05 0 r=.13,.09 soft=.9 rough=.3 eu=0.374,0.289,0.289,0.34 ph=2.23,2.23,2.11,1.86
+spot belly thorax2 .5 -.60 0 : lumbar3 .5 -.46 0 r=.16 soft=.9 rough=.3 eu=0.374,0.289,0.289,0.34 ph=2.11,2.11,1.98,1.74
+spot muzzle head .97 0 0 r=.105 soft=.45 rough=.2 eu=6.5,6.3,6.3,6.5 ph=1 len=4 dense=4.5
+spot nostril~ head .965 .012 .048 r=.030 soft=.4 bare=.85 hide=.022,.019,.018
+spot lips head 1.02 -.045 0 : head .97 -.050 0 r=.030 soft=.4 bare=.7 hide=.020,.017,.016
+spot eye-skin~ head .35 .018 .092 r=.019 soft=.5 len=4 eu=3,2.8,2.8,3 ph=1.6
+spot star head .30 .080 0 r=.026 soft=.18 rough=.55 eu=.02 ph=.05 hide=.35,.25,.22 len=9
+ear out len=6 thick=50 dense=11 lift=9 eu=0.646,0.544,0.544,0.68 ph=2.23 hide=.05,.04,.035
+ear in len=17 thick=55 dense=7 wool=0 lift=24 eu=0.68,0.51,0.476,0.476 ph=1.12 hide=.10,.07,.06 clump=.5
+ear rim len=7 thick=55 dense=14 lift=15 eu=7 ph=1 hide=.03,.025,.02
+nose wet=.25 grain=.0030
+eyes iris=.030,.013,.006 white=.10,.06,.045 pupil=level open=1.15
+hoof colour=.050,.043,.036
+lashes n=70 len=.022 thick=1.8
+whiskers muzzle~ head 1.0 -.03 .035 : head .90 -.04 .050 n=26 len=.045,.030 band=.014 thick=140 eu=6 rise=1 back=.1 sag=.4 wild=.6
+whiskers chin jaw .95 -.03 0 n=22 len=.045 band=.02 thick=140 eu=6 rise=1 back=.1 sag=.4 wild=.6
+mane crest neck6 .75 .080 .004 : neck5 .5 .115 .004 : neck4 .5 .145 .004 : neck3 .5 .165 .004 : neck2 .5 .185 .004 : neck1 .5 .20 .004 : thorax6 .9 .21 .004 n=9000 len=.22,.32,.36,.36,.30,.18,.05 band=.013 thick=110 eu=7.5 ph=.8 rise=.8 back=-.1 throw=-1.1 part=.5 sag=5 curl=.10 wild=.35 locks=90 parts=6
+mane forelock head .02 .062 0 : head .05 .070 0 n=1100 len=.26,.20 band=.026 thick=100 eu=7 ph=.8 rise=.7 back=-1.1 sag=4 curl=.16 wild=.95 locks=5 parts=6
+mane tail tail1 .1 .025 0 : tail3 .5 .020 0 : tail6 .9 0 0 n=9000 len=.70,.85,.62 band=.030 thick=170 eu=7.5 ph=.9 rise=.45 back=.9 sag=5 curl=.09 wild=.35 locks=60 parts=8
+mod winter all,neck*,head,jaw len 3
+mod winter all lift 1.8

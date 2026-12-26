@@ -1,8 +1,8 @@
 // A graphics chip made of arithmetic: each frame costs what the scene asks, times what the machine does to it.
-import type { Block } from '../../../src/measure/compare';
-import { turns, type Turn } from '../../../src/measure/compare';
-import type { Probe } from '../../../src/measure/contention';
-import { chance } from '../../../src/measure/stats';
+import type { Block } from '../../../src/app/measure/compare';
+import { turns, type Turn } from '../../../src/app/measure/compare';
+import type { Probe } from '../../../src/app/measure/contention';
+import { chance } from '../../../src/app/measure/stats';
 
 export interface Machine {
   /** Cost of version B over A, 1.05 is a planted 5 %. */ b?: number;

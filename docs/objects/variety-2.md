@@ -19,7 +19,7 @@ No paper, survey or image host could be opened from this machine, so nothing bel
 
 **What there is to vary.** A camera sees these lines in few places: 656-673 and 630 nm (red), 501 (blue-green), 486 and 434 (hydrogen's blue), 469 (He II, blue). So a true-colour remnant can be deep red, pink, blue-green, or their mixture, which is a pale grey-pink. It can never be yellow or violet. The ratios decide which, and they are computed.
 
-**The shock table** (`tools/shocks/shock.py` to `physics/data/shock-lines.json`). Published tables (MAPPINGS III, Raymond 1979) could not be opened, so the shock is computed: gas behind the jump cools at even pressure, H, He, C, N, O, Ne and S are ionised and recombine out of balance, and lines use PyNeb's atomic data. A warm tail kept ionised by the shock's own ultraviolet follows; it fills at the recombination time. Its H-beta is what the total of Dopita & Sutherland (1996) leaves.
+**The shock table** (`tools/shocks/shock.py` to `makers/galaxy/physics/data/shock-lines.json`). Published tables (MAPPINGS III, Raymond 1979) could not be opened, so the shock is computed: gas behind the jump cools at even pressure, H, He, C, N, O, Ne and S are ionised and recombine out of balance, and lines use PyNeb's atomic data. A warm tail kept ionised by the shock's own ultraviolet follows; it fills at the recombination time. Its H-beta is what the total of Dopita & Sutherland (1996) leaves.
 
 | Check | Published | Ours (M) |
 |---|---|---|

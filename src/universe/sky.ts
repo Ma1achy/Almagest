@@ -1,12 +1,12 @@
 // The catalogue as the sky behind the scene. Every galaxy listed is one entry of the catalogue; it goes into the
-// buffers of the painted deep field (photometric/deep-field.ts, light-cone.ts), in the same form, so the sky's shaders
+// buffers of the painted deep field (makers/galaxy/deep-field.ts, light-cone.ts), in the same form, so the sky's shaders
 // draw it as they stand. Data only: no device, no page.
 //
 // A galaxy is at most two rows, its spheroid and its disc, each a smooth profile with the tilt of its own axis. Smaller
 // than a pixel the same row is a point of the same light. Colours come from the entry's light in eight bands, shifted
 // and dimmed by distance, and past them from its dust, its fast electrons and its X-ray stars.
-import { addLight } from '../photometric/census/starlight';
-import { sharpReach } from '../photometric/light-cone';
+import { addLight } from './census/starlight';
+import { sharpReach } from '../makers/galaxy/light-cone';
 import { ENTRY_BYTES, type FarEntries, type Place, type Vec3 } from './interface';
 import { hydrogen, lightAt, readFlux } from './light';
 import { T0, zAtChi } from './cosmology';
@@ -78,7 +78,7 @@ export function readEntries(e: FarEntries, from: Place, most = MOST_GALAXIES): S
   }
   return out;
 }
-/** Light by band of stars of the last billion years over that of older ones, both 1 in r and of solar metals (census/starlight.ts). */
+/** Light by band of stars of the last billion years over that of older ones, both 1 in r and of solar metals (universe/census/starlight.ts). */
 const YOUNG = (() => {
   const young = new Float64Array(8), old = new Float64Array(8);
   addLight(1, 0, 1e9, 0, young); addLight(1, 1e9, 1.2e10, 0, old);
@@ -140,6 +140,10 @@ export interface Listing { from: Place; galaxies: Seen[] }
 /** Counts of the last list made, for the cost table. */
 export interface Counts { galaxies: number; rows: number; listed: number; sharp: number; most: number; bytes: number }
 
+/**
+ * How much larger on the sky a galaxy stands than its size over its distance of today: it was nearer when the light left, by 1 + z. Its light is the same on a face (1 + z)^2 as large, so per frequency it is (1 + z)^3 fainter for its area.
+ */
+const nearer = (s: Seen) => 1 + s.z;
 const halfLight = (s: Seen) => Math.max(s.discKpc * (1 - s.ball[4]!) + s.ballKpc * s.ball[4]!, 1e-3);
 /** Where a galaxy stands in the picture, or null behind the eye. */
 export function project(v: View, at: Vec3): { x: number; y: number; depth: number; d: Vec3; distance: number } | null {
@@ -155,7 +159,7 @@ export function spots(v: View, list: readonly Seen[], um = 0.55): Spot[] {
   for (const s of list) {
     const p = project(v, s.at);
     if (!p) continue;
-    const size = halfLight(s) / 1000 / p.distance * v.focal, reach = 6 * size;
+    const size = halfLight(s) * nearer(s) / 1000 / p.distance * v.focal, reach = 6 * size;
     if (p.x < -reach || p.y < -reach || p.x > v.width + reach || p.y > v.height + reach) continue;
     out.push({ seen: s, x: p.x, y: p.y, size, distance: p.distance, flux: spectrumAt(s, um / (1 + s.z)) * dimming(p.distance, s.z) });
   }
@@ -186,7 +190,7 @@ export function skyTable(v: View, list: readonly Seen[], waves: readonly number[
     const depth = -(dx * r6! + dy * r7! + dz * r8!), distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (!(depth > 1e-3 * distance)) continue;
     const px = v.width / 2 + v.focal * (dx * r0! + dy * r1! + dz * r2!) / depth, py = v.height / 2 + v.focal * (dx * r3! + dy * r4! + dz * r5!) / depth;
-    const half = halfLight(s), farthest = 3.25 + 5.5 * Math.max(half, s.ballKpc, s.discKpc) * v.focal / distance / 1000;
+    const half = halfLight(s), farthest = 3.25 + 5.5 * Math.max(half, s.ballKpc, s.discKpc) * nearer(s) * v.focal / distance / 1000;
     if (px + farthest < 0 || py + farthest < 0 || px - farthest >= v.width || py - farthest >= v.height || hidden.has(s.key)) continue;
     const look = coloursOf(s, waves, key), dim = dimming(distance, s.z) * s.fade;
     const [sx, sy, sz] = s.axis, tx = A[0] * sx + A[1] * sy + A[2] * sz, ty = B[0] * sx + B[1] * sy + B[2] * sz, tz = C[0] * sx + C[1] * sy + C[2] * sz;
@@ -195,7 +199,7 @@ export function skyTable(v: View, list: readonly Seen[], waves: readonly number[
     const nx3 = dy * tz - dz * ty, ny3 = dz * tx - dx * tz, nz3 = dx * ty - dy * tx;
     let ax = nx3 * r0! + ny3 * r1! + nz3 * r2!, ay = nx3 * r3! + ny3 * r4! + nz3 * r5!;
     const l = Math.sqrt(ax * ax + ay * ay); if (l > 1e-9 * distance) { ax /= l; ay /= l; } else { ax = 1; ay = 0; }
-    const arcsec = ARCSEC / distance / 1000, thin = Math.sqrt(m2 + (1 - m2) * s.flat ** 2), ball = Math.sqrt(m2 + (1 - m2) * s.round ** 2), phase = s.turn * 2 * Math.PI;
+    const arcsec = ARCSEC / distance / 1000 * nearer(s), thin = Math.sqrt(m2 + (1 - m2) * s.flat ** 2), ball = Math.sqrt(m2 + (1 - m2) * s.round ** 2), phase = s.turn * 2 * Math.PI;
     // Smaller than a pixel, one row holds both parts.
     const small = half * arcsec < 0.7 * pitch;
     let shown = false;
@@ -284,6 +288,8 @@ export function pickSpot(all: readonly Spot[], x: number, y: number, slack = 12)
 /** What the renderer asks of whoever holds the listing (session/universe.ts). */
 export interface SkySource {
   /** Nothing of the scene is drawn: the eye is between galaxies, or the next one is still being made. */ readonly empty: boolean;
+  /** Where the eye stands from home, Mpc in the universe's axes, and the scene's axes there: for the first light. */
+  stands?(position: ArrayLike<number>, unitKpc: number): { at: Vec3; /** The same from the universe's own zero. */ place: Vec3; axes: readonly [Vec3, Vec3, Vec3] } | null;
   /** Density of the painted field for the uniform. */ readonly density: number;
   /** `position`: the eye in scene units; `unitKpc`: comoving kpc in one. `key` changes with the data. */
   sky(eye: { width: number; height: number; focal: number; rotation: ArrayLike<number>; position: ArrayLike<number>; unitKpc: number }, waves: readonly number[], base: number): { key: string; mean: number[]; data: Float32Array<ArrayBuffer> };

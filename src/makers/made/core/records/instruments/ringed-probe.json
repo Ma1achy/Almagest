@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "ringed-probe",
+ "base": "a long way out: a great dish, warmth from decay, a magnet sensor far from its own iron",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 9667,
+ "step": "now",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 0.8,
+  "field": 0.35,
+  "aim": "near",
+  "rate": 120000.0,
+  "work": 280,
+  "magnet": 1e-10
+ },
+ "place": {
+  "where": "deep",
+  "sun": 15,
+  "home": 1420000000000.0
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

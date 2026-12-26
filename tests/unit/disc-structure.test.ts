@@ -1,15 +1,15 @@
-import { SAMPLE_WGSL as vtSampleSrc } from '../../src/photometric/volume/sample-wgsl';
-import { VT_CALM } from '../../src/photometric/volume/sample-twin';
-import { CALM } from '../../src/photometric/physics/dust/gas-maps';
+import { SAMPLE_WGSL as vtSampleSrc } from '../../src/engine/volume/sample-wgsl';
+import { VT_CALM } from '../../src/engine/volume/sample-twin';
+import { CALM } from '../../src/makers/galaxy/physics/dust/gas-maps';
 import { describe, expect, it } from 'vitest';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { barFront } from '../../src/photometric/physics/gas/gas-field';
-import shader from '../../src/shaders/photometric/gas-maps.wgsl?raw';
-import { findScenario } from '../../src/photometric/presets';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { PRESETS } from '../../src/engine/config';
+import { barFront } from '../../src/makers/galaxy/physics/gas/gas-field';
+import shader from '../../src/makers/galaxy/physics/dust/gas-maps.wgsl?raw';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import {
   COMPLEX_PEAK, COMPLEX_SHARE, COMPLEX_SIZES, COMPLEX_TWIST, armScatter, discStructure, laneWidth, LOG_GAIN, patchGain, SHIFT_GAIN, holesAt, HOLE_RIM, HOLE_FULL, HOLE_SUN, holeSetting, STRUCTURE_LOCAL, STRUCTURE_PERIODS, structureAt, wanderWidth,
-} from '../../src/photometric/physics/gas/disc-structure';
+} from '../../src/makers/galaxy/physics/gas/disc-structure';
 
 const mw = buildGalaxyStructureContext(findScenario('milky_way')!.params);
 describe('kiloparsec structure of the gas disc', () => {

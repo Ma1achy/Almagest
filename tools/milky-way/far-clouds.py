@@ -1,6 +1,6 @@
 """Clouds 430-1250 pc from the Sun, from the 3D dust map Bayestar19 (Green+2019, doi:10.7910/DVN/2EJ9TX, CC0).
 
-Run in photoreal: python tools/milky-way/far-clouds.py <bayestar2019.h5> > src/photometric/physics/data/far-clouds.json
+Run in photoreal: python tools/milky-way/far-clouds.py <bayestar2019.h5> > src/makers/galaxy/physics/data/far-clouds.json
 A file that was cut off reads too: pieces that are missing count as not covered.
 
 The map covers declinations over -30 degrees: here l = SECTOR, faded over 10 degrees at both ends. Beyond the

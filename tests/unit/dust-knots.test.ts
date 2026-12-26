@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import knots from '../../src/shaders/photometric/dust-knots.wgsl?raw';
+import knots from '../../src/engine/volume/shaders/dust-knots.wgsl?raw';
 
 // The knots the march writes depths at, and the steps the star pass reads them with.
 it('steps between the dust knots add up to the knots, and to all of the dust', () => {

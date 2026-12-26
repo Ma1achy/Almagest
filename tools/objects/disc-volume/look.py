@@ -1,4 +1,4 @@
-"""The app's shared look (src/graph/looks.ts, shaders look*.wgsl, meter in auto-exposure-hist.wgsl) for pictures made here: glare, exposure, local contrast,
+"""The app's shared look (src/engine/camera/graph/looks.ts, shaders look*.wgsl, meter in auto-exposure-hist.wgsl) for pictures made here: glare, exposure, local contrast,
 curve and colour come from the look and the frame, none from the object. Port of those files; input is linear light in display primaries, white 6500 K."""
 import numpy as np
 from scipy.ndimage import convolve1d, map_coordinates

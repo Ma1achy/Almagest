@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DustVolume } from '../../src/photometric/dust-volume';
+import { DustVolume } from '../../src/engine/volume/dust-volume';
 
 // Record the actual bindings and encoded work across two row submits.
 // A frame-zero layer cache must capture the tent, not the raw march.
