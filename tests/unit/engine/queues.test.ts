@@ -8,7 +8,7 @@ import { Jobs, jobKey, madeBytes, type Crew } from '../../../src/engine/jobs';
 import { answer, workerCrew, type CrewCall, type CrewReply } from '../../../src/engine/crew';
 import { cellKey, kind, type AnyKind, type Cell, type Item, type Made } from '../../../src/engine/kind';
 import { groundOfCell } from '../../../src/engine/fields/near';
-import { groundHeight, world } from '../../../src/photometric/body/land/relief';
+import { groundHeight, world } from '../../../src/kinds/planet/land/relief';
 import { Placer, placing, cellMiddle, cellsRound, inCell, type NearGround } from '../../../src/engine/place';
 import { greyBall, template } from '../../../src/kinds/template/index';
 
@@ -35,10 +35,17 @@ describe('the choice', () => {
     expect([want(1), want(12), want(200)]).toEqual([2, 1, 0]);
     expect(choose(template, d, inPixels(1, 1000, 1), () => false)).toEqual({ want: 2, draw: 0 }); expect(choose(template, d, inPixels(1, 1000, 1), l => l < 2)).toEqual({ want: 2, draw: 1 }); expect(choose(template, d, inPixels(0, 1000, 1), () => true).draw).toBe(2);
   });
-  it('gives the same picture from any order, with the farthest left out over the cap', () => {
+  it('gives the same picture from any order, with the smallest in it left out over the cap', () => {
     const x = new ItemIndex(); x.put(cell(0), template, Array.from({ length: 300 }, (_, i) => ball(i, .5 + random())));
     const all = [...x.all()].map(e => at(e, [(random() - .5) * 200, (random() - .5) * 200, -random() * 300])), a = pick(all, view, 900, 50), b = pick(shuffled(all), view, 900, 50);
     expect(b.items.map(s => s.entry.key)).toEqual(a.items.map(s => s.entry.key)); expect(a.items).toHaveLength(50); expect(a.over).toBeGreaterThan(0); expect(a.over).toBe(pick(all, view, 900, 1e9).items.length - 50);
+  });
+  it('keeps the tree in front and the wood behind a meadow with more blades than there is room for', () => {
+    const x = new ItemIndex(), wood = 5; x.put(cell(0), template, [ball(0, 6), ...Array.from({ length: wood }, (_, i) => ball(1 + i, 9)), ...Array.from({ length: 200 }, (_, i) => ball(10 + i, .05))]);
+    const all = [...x.all()].map(e => at(e, e.item.n === 0 ? [2, 0, -14] : e.item.n <= wood ? [20 * (e.item.n - 3), 0, -140] : [random() - .5, -1, -2 - 6 * random()])), { items, over } = pick(all, view, 900, 60), seen = pick(all, view, 900, 1e9).items;
+    expect(items).toHaveLength(60); expect(over).toBe(seen.length - 60); expect(over).toBeGreaterThan(100); for (let n = 0; n <= wood; n++) expect(items.some(s => s.entry.item.n === n), `${n}`).toBe(true);
+    // What is left out looks no larger than anything that stays, and the nearest are still drawn first.
+    const size = (s: (typeof all)[number]) => s.entry.reachM / s.originM, stays = new Set(items); expect(Math.max(...seen.filter(s => !stays.has(s)).map(size))).toBeLessThanOrEqual(Math.min(...items.map(size))); expect(items.every((s, i) => !i || items[i - 1]!.distM <= s.distM)).toBe(true);
   });
   it('leaves out only what cannot be in the picture', () => {
     const x = new ItemIndex(); x.put(cell(0), template, [ball(0, 2)]); const e = [...x.all()][0]!;
@@ -107,6 +114,10 @@ describe('workers', () => {
     expect(w.map(x => x.sent.map(m => m.data))).toEqual([[0, 2], [1, 3]]); w[0]!.onerror!({ message: 'broken' }); await later(); expect(out).toEqual(['0 broken']); expect(w[0]!.gone).toBe(true); expect(w[2]!.sent.map(m => m.data)).toEqual([2]);
     for (const x of [w[1]!, w[2]!]) for (const m of x.sent) x.onmessage!({ data: { id: m.id, made: { v: 10 } } }); await later(); expect(out.sort()).toEqual(['0 broken', '1 10', '2 10', '3 10']); crew.stop(); expect(w.every(x => x.gone)).toBe(true);
   });
+  it('send all work of a maker too large for more than one worker to the same one', () => {
+    const { crew, made: w } = crewWith(); for (let i = 0; i < 5; i++) void crew.run('s', 'j', i, 1, i % 2 ? undefined : 'large').catch(() => {});
+    const of = (n: number) => w.findIndex(x => x.sent.some(m => m.data === n)); expect(new Set([0, 2, 4].map(of)).size).toBe(1); expect(of(1)).not.toBe(of(0)); crew.stop();
+  });
 });
 
 describe('the queue of builds', () => {
@@ -128,6 +139,9 @@ describe('placing', () => {
       }
     }
     expect(cellsRound(ground([0, 0, 1], 5000), 200, 1500)).toEqual([]);
+  });
+  it('counts the eye\'s height from the ground under it, however high that lies', () => {
+    const low = ground([0, 0, 1], 1.6), high = { ...ground([0, 0, 1], 226.6), highM: 225 }; expect(cellsRound(low, 4, 9).length).toBeGreaterThan(4); expect(cellsRound(high, 4, 9).map(cellKey)).toEqual(cellsRound(low, 4, 9).map(cellKey)); expect(cellsRound({ ...high, highM: 0 }, 4, 9)).toEqual([]);
   });
   it('keeps what is placed in a cell inside it', () => { const c = cellsRound(ground([1, 1, 1]), 200, 500)[0]!, m = cellMiddle(c, R); for (let i = 0; i < 50; i++) expect(Math.hypot(...inCell(c, random(), random()).map((x, k) => (x - m.dir[k]!) * R))).toBeLessThanOrEqual(m.reachM * 1.000001); });
   const placer = (kinds: AnyKind[], reverse = false) => {

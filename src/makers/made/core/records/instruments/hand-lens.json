@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "id": "hand-lens",
+ "base": "a brass tube on wooden legs: moons beside a planet",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 6972,
+ "step": "brass",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 5,
+  "field": 0.6
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

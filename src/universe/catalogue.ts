@@ -1,13 +1,15 @@
+import { blank, pickRows, slice } from './entries';
+export { pickRows, slice } from './entries';
 // The universe, asked. See interface.ts for what each question means.
 //
 // A search walks one octree: tiles of level 6 (512 Mpc wide, haloes over 1.4e15 Suns)
 // down to level 12 (8 Mpc, 4e9 Suns). A tile is opened only if the brightest galaxy its
 // haloes could hold would pass the cut at its nearest point, and only if its haloes can
 // lie in the region asked about. So a far view needs the coarse levels alone.
-import { child, uniform, normal, type Name } from '../photometric/census/chance';
-import { expansion, HUBBLE_GYR } from '../photometric/census/cosmos';
-import { LAW, haloPath, type Galaxy, type Path } from '../photometric/census/galaxy';
-import { BAND_NAMES, NB } from '../photometric/census/starlight';
+import { child, uniform, normal, type Name } from './census/chance';
+import { expansion, HUBBLE_GYR } from './census/cosmos';
+import { LAW, haloPath, type Galaxy, type Path } from './census/galaxy';
+import { BAND_NAMES, NB } from './census/starlight';
 import { mostLight } from './bounds';
 import { chiAt, COSMOLOGY, ETA_NOW, etaOf, growth, growth2, haloCount, radiusOf, zOfEta } from './cosmology';
 import { COARSEST, sample, spacing, TIDE } from './field';
@@ -76,7 +78,8 @@ function judgeOf(cut: Cut): Judge {
   const w = cut.bandWeights ?? Float32Array.from({ length: NB }, (_, i) => i === 4 ? 1 : 0);
   return { cut: -2.5 * Math.log10(cut.flux!), flux: true, of: (l, at, _r, dl) => { let s = 0; for (let b = 0; b < NB; b++) s += w[b]! * l[at + b]!; return -2.5 * Math.log10(s / (4 * Math.PI * dl * dl)); } };
 }
-interface Found { t: HostTile; i: number; l: Lit; x: Vec3; eta: number; z: number; a: number; rank: number }
+export interface Found { t: HostTile; i: number; l: Lit; x: Vec3; eta: number; z: number; a: number; rank: number }
+export const LIT_BYTES = 260;
 /** A galaxy is in view while any of its light is: out to this many half-light radii (99 % of a disc, 90 % of a spheroid). */
 const REACH_OF_LIGHT = 6;
 /** Is a thing at p (distance r, reaching `size`) inside a cone? */
@@ -99,8 +102,9 @@ export interface Options { seed?: number; /** Bytes for haloes and light, and fo
 export class Sky implements Catalogue {
   readonly cosmology = COSMOLOGY;
   readonly web: Web;
-  private tiles = new Map<string, HostTile>();
-  private families = new Map<HostTile, Map<number, Family>>();
+  declare trace?: { asked: Map<string, LatticeCell>; made: Set<string>; missed: Found[]; faint: Found[] };
+  readonly tiles = new Map<string, HostTile>();
+  readonly families = new Map<HostTile, Map<number, Family>>();
   private hostBytes = 0; private litBytes = 0;
   private changes = new Map<string, Edit>();
   private readonly seed: number; private readonly room: number;
@@ -109,6 +113,8 @@ export class Sky implements Catalogue {
   constructor(o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); }
 
   // --- tiles -------------------------------------------------------------------
+  /** A tile's fields, for the matter between the galaxies (kinds/early/web.ts). */
+  knot(level: number, cell: Vec3) { return this.web.knot(level, cell); }
   hosts(level: number, cell: Vec3): HostTile {
     const k = `${level}/${cell[0]}/${cell[1]}/${cell[2]}`, old = this.tiles.get(k);
     if (old) return old;
@@ -139,9 +145,10 @@ export class Sky implements Catalogue {
     stack.sort((a, b) => Math.hypot(...b[1].map((v, i) => (v + 0.5) * h - g.from[i]!)) - Math.hypot(...a[1].map((v, i) => (v + 0.5) * h - g.from[i]!)));
     while (stack.length) {
       const [level, cell] = stack.pop()!, k = `${level}/${cell[0]}/${cell[1]}/${cell[2]}`;
+      this.trace?.asked.set(k, { level, cell });
       let t = this.tiles.get(k);
       if (t) this.touch(k, t);
-      else if (make) t = this.hosts(level, cell);
+      else if (make) { t = this.hosts(level, cell); this.trace?.made.add(k); }
       else { this.missing++; continue; }
       const mine = !g.share || part(level, cell, g.share[1]) === g.share[0];
       if (mine && t.count && meets(g, t.box, 0, more(level, wide(t.box, 0, g.from).near))) yield t;
@@ -203,8 +210,8 @@ export class Sky implements Catalogue {
       const one = this.shine(q, t, i, m, base);
       if (one) lit.push(one);
     }
-    if (old) this.litBytes -= old.lit.length * 260;
-    kept.set(i, { eta, least, lit }); this.litBytes += lit.length * 260;
+    if (old) this.litBytes -= old.lit.length * LIT_BYTES;
+    kept.set(i, { eta, least, lit }); this.litBytes += lit.length * LIT_BYTES;
     return lit;
   }
   private shine(q: Member, t: HostTile, i: number, m: Moment, base: Vec3): Lit | null {
@@ -278,8 +285,9 @@ export class Sky implements Catalogue {
         for (const l of this.light(t, i, m, eta, Math.max(10 ** least, LEAST[2]!))) {
           const lx = px + l.at[0], ly = py + l.at[1], lz = pz + l.at[2], r = Math.sqrt(lx * lx + ly * ly + lz * lz), close = Math.max(1e-6, r - slack);
           if (r + slack < g.near || close > g.far || !inCone(lx, ly, lz, r, 2 * slack + l.reach, g.axis, minCos, open)) continue;
-          if (judge ? !(judge.of(l.light, 0, ratio * (slack ? 1.0005 : 1), close * dim, m.z) <= judge.cut + (slack ? 0.01 : 0)) : l.halo < leastHalo) continue;
-          found.push({ t, i, l, x: [x[0] + l.at[0], x[1] + l.at[1], x[2] + l.at[2]], eta, z: m.z, a: m.a, rank: 0 });
+          const dimmer = judge ? !(judge.of(l.light, 0, ratio * (slack ? 1.0005 : 1), close * dim, m.z) <= judge.cut + (slack ? 0.01 : 0)) : l.halo < leastHalo;
+          if (dimmer && !this.trace) continue;
+          (dimmer ? this.trace!.missed : found).push({ t, i, l, x: [x[0] + l.at[0], x[1] + l.at[1], x[2] + l.at[2]], eta, z: m.z, a: m.a, rank: 0 });
         }
       }
     }
@@ -290,15 +298,20 @@ export class Sky implements Catalogue {
   /** Exact test of candidates, order, and the arrays. */
   private finish(all: Found[], g: Region, judge: Judge | null): FarEntries {
     const found: Found[] = [], open = Math.acos(g.cos);
-    for (const f of all) {
+    const candidates = this.trace ? all.concat(this.trace.missed) : all;
+    for (let index = 0; index < candidates.length; index++) {
+      const f = candidates[index]!;
       const c = f.t.corner, lx = f.x[0] + (c[0] - g.from[0]), ly = f.x[1] + (c[1] - g.from[1]), lz = f.x[2] + (c[2] - g.from[2]), r = Math.max(1e-6, Math.sqrt(lx * lx + ly * ly + lz * lz));
       if (r < g.near || r > g.far || !inCone(lx, ly, lz, r, f.l.reach, g.axis, g.cos, open)) continue;
       const rank = judge ? judge.of(f.l.light, 0, g.clock.s ? Math.min(1, f.a / g.aCam) : 1, r * g.aCam * Math.max(1, g.aCam / f.a), f.z) : f.l.halo;
-      if (judge && !(rank <= judge.cut)) continue;
-      found.push({ ...f, rank });
+      if (judge && !(rank <= judge.cut)) { this.trace?.faint.push(f); continue; }
+      if (index < all.length) found.push({ ...f, rank });
     }
     // brightest first; ties by name, so the order never depends on how it was found
     found.sort((a, b) => (judge ? a.rank - b.rank : b.rank - a.rank) || a.l.name.hi - b.l.name.hi || a.l.name.lo - b.l.name.lo);
+    return this.pack(found, judge);
+  }
+  pack(found: Found[], judge: Judge | null) {
     const e = blank(found.length), view = new DataView(e.gpu), out = new Uint8Array(e.gpu), cell: Vec3 = [0, 0, 0], off: Vec3 = [0, 0, 0];
     e.missing = this.missing;
     found.forEach((f, n) => {
@@ -318,15 +331,18 @@ export class Sky implements Catalogue {
   /** The whole answer at once, for callers in the same thread. After a small move only the candidates of the last answer are looked at. */
   look(c: Cone, max = Infinity): FarEntries {
     const l = Math.hypot(...c.axis), g: Region = { from: mpcOf(c.apex), axis: c.axis.map(v => v / l) as Vec3, cos: c.cosHalf, near: c.chi[0], far: c.chi[1], clock: c, aCam: this.scaleAt(c, c.apex), share: c.share }, judge = judgeOf(c.cut);
-    const key = [c.etaNow, c.s, ...c.origin.cell, ...c.origin.offset, ...c.chi, judge.cut, judge.flux, c.cut.bandWeights, c.share].join(), old = this.last;
+    const key = [!!this.trace, c.etaNow, c.s, ...c.origin.cell, ...c.origin.offset, ...c.chi, judge.cut, judge.flux, c.cut.bandWeights, c.share].join(), old = this.last;
     const turned = (a: Vec3, b: Vec3) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
     // the opening may close, turn or both, as long as it stays within the wider one
     const near = old && old.key === key && Math.hypot(...g.from.map((v, i) => v - old.from[i]!)) <= SLACK && Math.abs(old.aCam / g.aCam - 1) < 4e-4
       && (old.cos <= -1 || Math.acos(g.cos) + turned(g.axis, old.axis) <= Math.acos(old.cos));
-    if (!near || old.missing) {
+    if (!near || old.missing || this.trace && !this.trace.asked.size) {
+      this.trace?.asked.clear(); this.trace?.made.clear(); if (this.trace) this.trace.missed.length = 0;
       const open = Math.acos(g.cos), cos = g.cos <= -1 ? -1 : Math.cos(Math.min(Math.PI, open + Math.min(TURN, Math.max(0.002, open)))), all = this.candidates({ ...g, cos }, judge, c.cut, 0, !c.heldOnly, SLACK);
       this.last = { key, from: g.from, axis: g.axis, cos, aCam: g.aCam, all, missing: this.missing };
     }
+    else this.trace?.made.clear();
+    if (this.trace) this.trace.faint.length = 0;
     this.missing = this.last!.missing;
     const e = this.finish(this.last!.all, g, judge);
     return e.count > max ? slice(e, 0, max) : e;
@@ -546,20 +562,5 @@ function zAtAge(t: number) { let a = 0, b = 60; for (let i = 0; i < 50; i++) { c
 export const keyOf = (a: Address) => `${a.level}/${a.cell.join('/')}/${a.path.join('/')}`;
 export const addressRow = (e: FarEntries, i: number): Address => ({ level: e.address[7 * i]!, cell: [e.address[7 * i + 1]!, e.address[7 * i + 2]!, e.address[7 * i + 3]!], path: [...e.address.subarray(7 * i + 4, 7 * i + 7)].filter(v => v >= 0) });
 
-const ROWS = { name: 2, light: NB, rank: 1, eta: 1, address: 7, offset: 3, velocity: 3 } as const;
-function blank(n: number): FarEntries {
-  return { count: n, missing: 0, gpu: new ArrayBuffer(n * ENTRY_BYTES), name: new Uint32Array(2 * n), light: new Float32Array(NB * n), rank: new Float32Array(n), eta: new Float64Array(n), address: new Int32Array(7 * n), offset: new Float64Array(3 * n), velocity: new Float32Array(3 * n) };
-}
-export function slice(e: FarEntries, a: number, b: number): FarEntries {
-  const out = { ...e, count: b - a, gpu: e.gpu.slice(a * ENTRY_BYTES, b * ENTRY_BYTES) } as unknown as Record<string, unknown>;
-  for (const [k, w] of Object.entries(ROWS)) out[k] = (e as unknown as Record<string, Float32Array>)[k]!.slice(a * w, b * w);
-  return out as unknown as FarEntries;
-}
-export function pickRows(e: FarEntries, rows: number[]): FarEntries {
-  const out = blank(rows.length), g = new Uint8Array(e.gpu), h = new Uint8Array(out.gpu);
-  out.missing = e.missing;
-  rows.forEach((r, n) => { h.set(g.subarray(r * ENTRY_BYTES, (r + 1) * ENTRY_BYTES), n * ENTRY_BYTES); for (const [k, w] of Object.entries(ROWS)) { const a = (e as unknown as Record<string, Float32Array>)[k]!, b = (out as unknown as Record<string, Float32Array>)[k]!; for (let i = 0; i < w; i++) b[n * w + i] = a[r * w + i]!; } });
-  return out;
-}
 export const openCatalogue = (o: Options = {}) => new Sky(o);
 export { lightAt };

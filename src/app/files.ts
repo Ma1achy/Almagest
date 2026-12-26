@@ -2,7 +2,7 @@
  * The engine's files, fetched before they are asked for as modules, so that the way they have come is known. The build writes their list
  * into the page (tools/page/file-list.ts); without one (a development server) there is nothing to count.
  */
-import { tellProgress, type Progress } from '../progress';
+import { tellProgress, type Progress } from './progress';
 
 /** [file, bytes unpacked, bytes as sent, 1 when the first picture needs it, name in the source] */
 export type Listed = [file: string, bytes: number, sent: number, first: 0 | 1, name: string];

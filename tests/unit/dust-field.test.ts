@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
+import field from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
 import { readFileSync } from 'node:fs';
-import { digest, gamerFormula, gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../src/photometric/physics/dust/gamer-lut';
-import { dustAnchor } from '../../src/photometric/physics/dust/anchor';
+import { digest, gamerFormula, gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../src/makers/galaxy/physics/dust/gamer-lut';
+import { dustAnchor } from '../../src/makers/galaxy/physics/dust/anchor';
 import { anchorWgsl } from './anchor-wgsl';
-import { defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/photometric/physics/dust/field';
+import { defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/makers/galaxy/physics/dust/field';
 import {
   gamerMeanKey, gamerRow, gamerTable, GAMER_BANDS, GAMER_DEFAULTS, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerG, gamerLogPhi, gamerLutCoord, gamerMean,
   gamerNoise, gamerSum, gamerT, gamerBandOf, gamerLengthMass, gamerWeights, RG,
-} from '../../src/photometric/physics/dust/gamer';
+} from '../../src/makers/galaxy/physics/dust/gamer';
 
 const P: DustFieldParams = defaultDustFieldParams(4.737963903587083);
 const G = GAMER_DEFAULTS;
@@ -142,7 +142,7 @@ describe('GAMER dust field', () => {
     // exp(read) is a quadrature with no Monte Carlo error. The read is the
     // shader's: f16 texels, bilinear in (u, sigma_u) between rows as well as on them.
     const f16 = (h: number) => { const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023; return e === 0 ? s * m * 2 ** -24 : s * (1 + m / 1024) * 2 ** (e - 15); };
-    const lut = Float64Array.from(new Uint16Array(readFileSync(new URL('../../src/photometric/physics/data/gamer-lut.r16f', import.meta.url)).buffer.slice(0)), f16);
+    const lut = Float64Array.from(new Uint16Array(readFileSync(new URL('../../src/makers/galaxy/physics/data/gamer-lut.r16f', import.meta.url)).buffer.slice(0)), f16);
     const read = (zr: number, su: number, b: number) => {
       const u = Math.sqrt(Math.min(Math.abs(zr), LUT_ZMAX) / LUT_ZMAX);
       const x = Math.min(LUT_N - 1, Math.max(0, u * LUT_N - 0.5)), y = Math.min(LUT_N - 1, Math.max(0, su * (LUT_N - 1)));
@@ -166,11 +166,11 @@ describe('GAMER dust field', () => {
   });
 
   test('the shipped LUT asset is the bake of the calibrated parameters', () => {
-    const meta = JSON.parse(readFileSync(new URL('../../src/photometric/physics/data/gamer-lut.json', import.meta.url), 'utf8'));
+    const meta = JSON.parse(readFileSync(new URL('../../src/makers/galaxy/physics/data/gamer-lut.json', import.meta.url), 'utf8'));
     expect(meta).toEqual({ ...GAMER_LUT_ASSET_PARAMS, formula: gamerFormula(), table: digest(new Uint8Array(gamerLutR16().buffer)) });
     // Another transform must give another name.
     expect(gamerFormula({ ...GAMER_DEFAULTS, floor: .11 })).not.toBe(gamerFormula());
-    const asset = new Uint16Array(readFileSync(new URL('../../src/photometric/physics/data/gamer-lut.r16f', import.meta.url)).buffer.slice(0));
+    const asset = new Uint16Array(readFileSync(new URL('../../src/makers/galaxy/physics/data/gamer-lut.r16f', import.meta.url)).buffer.slice(0));
     const fresh = gamerLutR16();
     expect(asset.length).toBe(fresh.length);
     let diff = 0;
@@ -189,7 +189,7 @@ describe('GAMER dust field', () => {
 });
 
 test('ships the means of the filter as they are measured, and makes a row as gamerG gives it', async () => {
-  const baked = (await import('../../src/photometric/physics/data/gamer-mean.json')).default;
+  const baked = (await import('../../src/makers/galaxy/physics/data/gamer-mean.json')).default;
   for (let b = 0; b < GAMER_BANDS; b++) {
     const g = gamerBandOf(GAMER_DEFAULTS, b), table = gamerTable(g, 2, b);
     expect(baked.of[b]).toBe(gamerMeanKey(g, 2));

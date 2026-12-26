@@ -2,8 +2,8 @@
 import { VISIBLE, SPECTRA, sample as lib } from '../planet-surfaces/materials.ts';
 import { Air, AIR, type AirKind } from '../planet-surfaces/air.ts';
 import { sat } from './lib.ts';
-import { type Mineral, type RGB, MINERAL, NB, M, at7, toRgb } from '../../../src/photometric/body/land/history/minerals.ts';
-export { type Mineral, type RGB, MINERAL, blend, toRgb } from '../../../src/photometric/body/land/history/minerals.ts';
+import { type Mineral, type RGB, MINERAL, NB, M, at7, toRgb } from '../../../src/makers/land/history/minerals.ts';
+export { type Mineral, type RGB, MINERAL, blend, toRgb } from '../../../src/makers/land/history/minerals.ts';
 /** A library spectrum of planet-surfaces. */
 export const spectrum = (n: keyof typeof SPECTRA): RGB => toRgb(um => lib(SPECTRA[n], um));
 /** Absorption by a thin coat of iron oxide or other pigment, per unit amount: a surface of colour c under a coat t shows c exp(-t k). */

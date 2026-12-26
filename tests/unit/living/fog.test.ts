@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { cooled, fogAt, nightAt, toDew } from '../../../src/photometric/body/living/fog';
-import { LAKE, readAt, A } from '../../../src/photometric/body/living/globe';
-import { globeOf, livingSheet } from '../../../src/photometric/body/living/relief';
-import { LandUnder } from '../../../src/photometric/body/living/under';
-import { WORLDS } from '../../../src/photometric/body/living/record';
-import { faceOf } from '../../../src/photometric/body/land/cube';
-import { livingScene } from '../../../src/photometric/body/living/scenes';
-import { systemFrames } from '../../../src/photometric/body/scene';
-import { dayOf } from '../../../src/photometric/body/warm';
+import { cooled, fogAt, nightAt, toDew } from '../../../src/kinds/planet/living/fog';
+import { LAKE, readAt, A } from '../../../src/kinds/planet/living/globe';
+import { globeOf, livingSheet } from '../../../src/kinds/planet/living/relief';
+import { LandUnder } from '../../../src/kinds/planet/living/under';
+import { WORLDS } from '../../../src/kinds/planet/living/record';
+import { faceOf } from '../../../src/core/cube';
+import { livingScene } from '../../../src/kinds/planet/living/scenes';
+import { systemFrames } from '../../../src/engine/body/scene';
+import { dayOf } from '../../../src/engine/body/warm';
 import { convertVector } from '../../../src/core/frames';
 import { steps } from '../../../src/universe/clock';
-import type { V3 } from '../../../src/photometric/body/light';
+import type { V3 } from '../../../src/core/sunlight';
 
 const P = WORLDS.wet, R = 6.2e6, g = globeOf(P, R), rad = Math.PI / 180, under = new LandUnder({ planet: P, radiusM: R, globe: g });
 const at = (la: number, lo: number): V3 => [Math.cos(la * rad) * Math.cos(lo * rad), Math.cos(la * rad) * Math.sin(lo * rad), Math.sin(la * rad)];

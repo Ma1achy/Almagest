@@ -13,11 +13,11 @@ import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
-import { defaultDustFieldParams, dustFieldUniform } from '../src/photometric/physics/dust/field';
-import type { GamerParams } from '../src/photometric/physics/dust/gamer';
+import { defaultDustFieldParams, dustFieldUniform } from '../src/makers/galaxy/physics/dust/field';
+import type { GamerParams } from '../src/makers/galaxy/physics/dust/gamer';
 import { openBrowser } from './soft-browser.mjs';
 
-const FIELD = readFileSync(path.resolve(import.meta.dirname, '../src/shaders/photometric/dust-field.wgsl'), 'utf8');
+const FIELD = readFileSync(path.resolve(import.meta.dirname, '../src/engine/volume/shaders/dust-field.wgsl'), 'utf8');
 const TZ = 512, TS = 64, ZT = 8;
 
 const TABLE = `

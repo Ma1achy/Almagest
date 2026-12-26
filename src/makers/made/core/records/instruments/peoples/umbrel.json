@@ -1,0 +1,230 @@
+{
+ "v": 1,
+ "id": "umbrel",
+ "base": "a city before engines under a sun that never moves: light is owned, streets climb",
+ "seed": 433,
+ "body": {
+  "height": 2.75,
+  "mass": 80,
+  "door": [
+   0.8,
+   3.1
+  ],
+  "reach": 2.6,
+  "step": 0.45,
+  "limbs": 4,
+  "plan": "two",
+  "room": 7
+ },
+ "senses": {
+  "sight": 0.86,
+  "smell": 0.02,
+  "sound": 0.08,
+  "touch": 0.04,
+  "band": [
+   500,
+   1050
+  ]
+ },
+ "stands": {
+  "T": [
+   2,
+   16
+  ],
+  "medium": "air",
+  "solvent": "water",
+  "plough": 0.2
+ },
+ "time": {
+  "now": 2600,
+  "came": 0,
+  "age": 30,
+  "here": true
+ },
+ "number": {
+  "dense": 70,
+  "grow": 0.006,
+  "house": 6,
+  "town": 0.32,
+  "rank": 0.9
+ },
+ "food": {
+  "grain": 0.35,
+  "paddy": 0,
+  "herd": 0.15,
+  "garden": 0.2,
+  "orchard": 0.2,
+  "fish": 0.1,
+  "brought": 0,
+  "land": 0.8,
+  "water": 0.4
+ },
+ "craft": {
+  "earth": 0.5,
+  "wood": 0.2,
+  "stone": 0.85,
+  "brick": 0.4,
+  "lime": 0.6,
+  "glass": 0.3,
+  "iron": 0.25,
+  "concrete": 0.1,
+  "steel": 0.03,
+  "beyond": 0
+ },
+ "carry": [
+  "foot",
+  "pack",
+  "boat"
+ ],
+ "piece": 25,
+ "power": 420,
+ "lift": false,
+ "share": {
+  "enclosed": 0.6,
+  "split": 0.6,
+  "order": 0.75,
+  "rich": 0.7,
+  "war": 0.25
+ },
+ "sacred": {
+  "much": 0.12,
+  "high": 0.9,
+  "water": 0.1,
+  "face": 0,
+  "dead": "apart"
+ },
+ "habits": {
+  "green": 0.2,
+  "closed": 0.95,
+  "yard": 0,
+  "straight": 0.6,
+  "hedge": 0,
+  "curl": 0,
+  "avenue": 0.3,
+  "open": 0.15
+ },
+ "other": {
+  "world": "vesper",
+  "level": 0.45,
+  "by": "light: the bright side is always the same side, so nobody needs a word for lost",
+  "movers": [
+   "stilt",
+   "boat"
+  ],
+  "heat": 400,
+  "lamps": 0.05,
+  "band": {
+   "name": "thermal infrared",
+   "micron": 10,
+   "why": "sunlit fronts stay warm for ever, the strips between hold frost as old as the walls"
+  },
+  "grow": {
+   "want": {
+    "sun": 3,
+    "high": 0.6,
+    "water": 0.4
+   },
+   "gap": 1.2,
+   "near": [
+    2.6,
+    34
+   ],
+   "file": 1,
+   "cone": {
+    "to": 180,
+    "slope": 0.249,
+    "share": 0.25,
+    "side": 0
+   },
+   "per": 9,
+   "kinds": [
+    {
+     "form": "faces",
+     "use": "home-block",
+     "share": 0.56,
+     "size": [
+      4,
+      10
+     ],
+     "foot": [
+      14,
+      2.7
+     ],
+     "high": 8.0
+    },
+    {
+     "form": "sun room",
+     "use": "home-shop",
+     "share": 0.18,
+     "size": [
+      2,
+      5
+     ],
+     "foot": [
+      10,
+      2.7
+     ],
+     "high": 3.6
+    },
+    {
+     "form": "cold house",
+     "use": "store-barn",
+     "share": 0.12,
+     "size": [
+      8,
+      14
+     ],
+     "foot": [
+      1.1,
+      0.62
+     ],
+     "high": 0.35,
+     "want": {
+      "sun": -6,
+      "high": 0,
+      "water": 0
+     }
+    },
+    {
+     "form": "mirror mast",
+     "use": "work-shed",
+     "share": 0.1,
+     "size": [
+      12,
+      19
+     ],
+     "foot": [
+      0.18,
+      0.25
+     ],
+     "high": 1.05,
+     "want": {
+      "sun": 1,
+      "high": 2
+     },
+     "from": 0.4
+    },
+    {
+     "form": "noon",
+     "use": "sacred-great",
+     "share": 0.04,
+     "size": [
+      9,
+      12
+     ],
+     "foot": [
+      6.2,
+      7.4
+     ],
+     "high": 0.9,
+     "most": 1,
+     "want": {
+      "sun": 5,
+      "high": 1
+     },
+     "from": 0.3
+    }
+   ]
+  }
+ }
+}

@@ -1,24 +1,25 @@
 import { heard } from '../core/spawn';
 import { seedOf } from '../names/universe';
-import { CHANGES_DISC, keepPlaces } from '../photometric/physics/gas/place-disc';
-import { leadBands, paletteProblems, type BandColour } from '../photometric/observe/band-colours';
+import { CHANGES_DISC, keepPlaces } from '../makers/galaxy/physics/gas/place-disc';
+import { leadBands, paletteProblems, type BandColour } from '../engine/camera/observe/band-colours';
 import { UniverseClock } from '../universe/clock';
-import { isDisplaced, RING_LAST_MYR, RING_MYR } from '../photometric/scene/displaced';
-import { GROUP_MYR, isGroup } from '../photometric/scene/galaxy-spec';
-import { GROUP_LAST_MYR } from '../photometric/sim/group-sim';
-import { MergerTimeline, MyrTimeline, STAGE_SECONDS } from '../photometric/sim/merger-time';
-import { filmDevice } from '../photometric/film/device';
-import { setFocalLength, optics } from '../core/optical-zoom';
-import { installIdeal, installLook } from '../graph/observe';
-import { DEFAULT_LOOK } from '../graph/looks';
-import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
-import { bindCamera, instrumentFor, placeTarget } from '../core/camera-state';
-import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
-import { flightFrames } from '../photometric/scene/frames';
-import { systemFrames, type BodyScene } from '../photometric/body/scene';
+import { isDisplaced, RING_LAST_MYR, RING_MYR } from '../makers/galaxy/scene/displaced';
+import { GROUP_MYR, isGroup } from '../makers/galaxy/scene/galaxy-spec';
+import { GROUP_LAST_MYR } from '../makers/galaxy/sim/group-sim';
+import { MergerTimeline, MyrTimeline, STAGE_SECONDS } from '../makers/galaxy/sim/merger-time';
+import { filmDevice } from '../engine/film/device';
+import { setFocalLength, optics } from '../engine/camera/optical-zoom';
+import { installIdeal, installLook } from '../engine/camera/graph/observe';
+import { DEFAULT_LOOK } from '../engine/camera/graph/looks';
+import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../makers/galaxy/physics/galaxy-model';
+import { bindCamera, instrumentFor, placeTarget } from '../engine/camera/camera-state';
+import { openedAs, pageFraming } from '../engine/drawn/first/page';
+import { luminosityDistanceMpc } from '../universe/scene-cosmology';
+import { flightFrames } from '../universe/scene-frames';
+import { systemFrames, type BodyScene } from '../engine/body/scene';
 import { StarSystemHost } from './star-system';
-import { galaxyScale, renderGrid } from '../photometric/scene/units';
-import { INITIAL_SCENARIO } from '../photometric/generated/config';
+import { galaxyScale, renderGrid } from '../makers/galaxy/scene/units';
+import { INITIAL_SCENARIO } from '../engine/config';
 // One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
 // they draw and the frame cadence that draws it. It touches no DOM beyond its canvas, so the app
 // (main.ts, the lil-gui shell) and the headless entry (headless.ts, the batch tools) are both thin
@@ -40,30 +41,31 @@ import {
   type CameraState,
   type FlyInputState,
 } from '../core/camera';
-import { anyVectorOverlayActive } from '../photometric/debug-overlay';
-import { FramePerformanceMonitor } from '../photometric/perf-monitor';
-import { ALL_SCENARIOS, findScenario, type GalaxyScenarioSpec } from '../photometric/presets';
-import { type CorePresetId } from '../photometric/procedural';
+import { anyVectorOverlayActive } from '../engine/debug-overlay';
+import { FramePerformanceMonitor } from '../engine/perf-monitor';
+import { InputSnapshot } from '../core/input-snapshot';
+import { findScenario, type GalaxyScenarioSpec } from '../makers/galaxy/presets';
+import { type CorePresetId } from '../makers/galaxy/procedural';
 import {
   PhotometricGalaxyRenderer,
   type FrameTelemetry,
   type LinearSceneStage,
-} from '../photometric/renderer';
-import { parseSceneConditioning } from '../photometric/scene-conditioning';
+} from '../engine/renderer';
+import { parseSceneConditioning } from '../makers/galaxy/scene-conditioning';
 import {
   isDynamicalMergerEnabled,
   MERGER_DEFAULT_MTIME,
-} from '../photometric/sim/merger-sim';
-import { REGISTERED_BANDS, SURVEY_PRESETS } from '../photometric/spectra';
-import { CENTRE_UM, channelBand, wavelengthLabel } from '../photometric/physics/spectrum/passband';
-import { tierBudgets } from '../photometric/subsystems/galaxy-field';
+} from '../makers/galaxy/sim/merger-sim';
+import { REGISTERED_BANDS, SURVEY_PRESETS } from '../makers/galaxy/spectra';
+import { CENTRE_UM, channelBand, wavelengthLabel } from '../makers/galaxy/physics/spectrum/passband';
+import { tierBudgets } from '../makers/galaxy/subsystems/galaxy-field';
 import type {
   DebugOverlayConfig,
   ObsState,
   ProceduralGalaxyParams,
   QualityTierId,
   SurveyPresetId,
-} from '../photometric/types';
+} from '../makers/galaxy/types';
 import {
   continuousWavelengthTriplet,
   ensureParamDefaults,
@@ -140,8 +142,8 @@ export function defaultSessionState(width: number, height: number, scenarioId: s
 
 /** Exposure and display levels go two thirds of the way to a new light in this time, or slower where the picture would step (auto-exposure-hist.wgsl). */
 const LIGHT_SECONDS = .45;
-/** All of the display's range at that pace. */
-const LIGHT_ARRIVES = 9;
+/** Seconds of pictures in which light that is to be kept is read. */
+const LIGHT_READ = 1;
 
 /** Stages of a merger that pass in a second of play. */
 const TIMELINE_PACE = 2.1;
@@ -150,6 +152,9 @@ const TIMELINE_PACE = 2.1;
 const PICTURE_WAITS = 4000;
 /** Why an opening ended that a later one took the place of. */
 const CALLED_OFF = 'Another universe was asked for';
+
+/** All that a lens is: a scene sets some of it, and the next one starts from the defaults again. */
+const LENS = ['lensMode', 'einsteinRadius', 'lensAxisRatioQ', 'lensCoreRadius', 'lensPaDeg', 'lensLock', 'shearGamma', 'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ'] as const satisfies readonly (keyof ObsState)[];
 
 export class RendererSession {
   readonly params: ProceduralGalaxyParams;
@@ -160,7 +165,7 @@ export class RendererSession {
 
   activeScenario: GalaxyScenarioSpec = findScenario(INITIAL_SCENARIO);
   /** Earth-foreground sky layers and observer distance the loaded scenario set for itself; a saved link sets none. */
-  private scenarioSky: Partial<Pick<ObsState, 'enableForegroundStars' | 'cirrusStrength' | 'distanceMpc' | 'redshiftZ'>> = {};
+  private scenarioSky: Partial<Pick<ObsState, 'enableForegroundStars' | 'cirrusStrength' | 'distanceMpc' | 'redshiftZ' | 'deepFieldDensity'>> = {};
   /** The tier a scenario change keeps; params.qualityTier can be patched apart from it. */
   qualityTier: QualityTierId;
   /** Red, green and blue channel band ids that the 'custom_bands' filter set uses. */
@@ -181,12 +186,14 @@ export class RendererSession {
   timelinePlaying = false;
   /** The universe's time (docs/clock.md). Only a playing timeline moves it yet. */
   readonly clock = new UniverseClock();
+  /** Views by echo and laser may be chosen (senses/): off until their pictures have been judged. */
+  senses = false;
   readonly merger = new MergerTimeline();
   private readonly myr = new MyrTimeline();
   lastTelemetry: FrameTelemetry | null = null;
   private bootTimes?: {firstFrameMs: number | null; settledMs: number | null};
   private adaptUntil = 0;
-  private lastOpticalView?: string;
+  private readonly lastOpticalView = new InputSnapshot();
   private lastPattern?: ObsState['meteringMode'];
   private lastDevelopment?: number;
   private lastTemperature?: number;
@@ -231,9 +238,9 @@ export class RendererSession {
   /** The opening under way: for which settings, and how to stop it. A later one always stops the earlier. */
   private coming: { wish: string; stop(why: string): void } | null = null;
   /** Settings for which no universe could be opened: they are not tried again at every frame. */
-  private refused = '';
+  refused = '';
   /** What the settings name. */
-  private universeWish() { return `${seedOf(this.obs)} ${this.obs.universeAt ?? ''}`; }
+  private universeWish() { return `${seedOf(this.obs)} ${this.obs.began ?? ''} ${this.obs.universeAt ?? ''}`; }
   /** Opens the universe that the settings name anew, in a galaxy of this kind. Settles when one is there. */
   beginUniverse(start: import('./universe').Start): Promise<void> {
     if (typeof Worker === 'undefined') return Promise.reject(new Error('No workers here'));
@@ -299,14 +306,18 @@ export class RendererSession {
   private systemOf: BodyScene | null = null;
   flightFrames() {
     // Ground whose heights were not known when the scene was set: they may be by now, and the clock may stand.
-    if (this.systemOf && this.system?.solid.some(s => s.waits)) this.system = systemFrames(this.systemOf);
+    if (this.systemOf && this.system?.solid.some(s => s.waits)) {
+      this.system = systemFrames(this.systemOf);
+      // What stands on land whose height has just become known is lifted onto it, and an eye beside it goes along.
+      if (this.system.near && !this.system.solid.some(s => s.waits)) ride(this.camera, flightFrames(galaxyScale(this.params), this.system));
+    }
     return flightFrames(galaxyScale(this.params), this.system);
   }
 
   private useScenario(scenario: GalaxyScenarioSpec): void {
     this.activeScenario = scenario;
-    const {enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ} = scenario.obsPatch ?? {};
-    this.scenarioSky = Object.fromEntries(Object.entries({enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ})
+    const {enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ, deepFieldDensity} = scenario.obsPatch ?? {};
+    this.scenarioSky = Object.fromEntries(Object.entries({enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ, deepFieldDensity})
       .filter(([, value]) => value !== undefined));
   }
 
@@ -412,14 +423,16 @@ export class RendererSession {
     Object.assign(camera, structuredClone(specCam.pose));
 
     // Reset transient overlay/lens overrides cleanly while preserving user's active survey & sky toggle
+    for (const key of LENS) Object.assign(obs, {[key]: sky[key]});
     obs.enableLensing = false;
-    obs.lensMode = 'single';
-    obs.lensLock = true;
+    obs.lensedDrawing = undefined;
     obs.artefactMode = 'none';
     obs.ccdBleed = 0.0;
     if (specObsPatch) {
       this.setObs(specObsPatch);
     }
+    if (obs.drawn) obs.drawn = openedAs(obs.drawn, scenarioId);
+    if (!specCam.pose) pageFraming(camera,obs,params);
     bindCamera(camera,params,obs);
     this.universe?.edited();
     this.markDirty();
@@ -483,6 +496,8 @@ export class RendererSession {
     if (!patch.bandIds && patch.look && patch.look !== this.obs.look) installLook(this.obs, patch.look);
     else if (!patch.bandIds && 'look' in patch && !patch.look && this.obs.look) installIdeal(this.obs);
     Object.assign(this.obs, patch);
+    // One look by its name is a choice; whole settings say themselves whether they were chosen.
+    if (patch.look && !patch.bandIds) this.obs.lookChosen = true;
     if (patch.redshiftZ !== undefined || patch.distanceMpc !== undefined) {
       if (patch.redshiftZ === undefined) this.obs.redshiftZ = 0;
       if (this.obs.redshiftZ) this.obs.distanceMpc = luminosityDistanceMpc(this.obs.redshiftZ);
@@ -529,6 +544,7 @@ export class RendererSession {
     delete obs.showAtRest;
     obs.surveyPreset = pid;
     delete obs.bandPalette;
+    delete obs.bandWhiteK; delete obs.bandTint;
     delete obs.gainEPerAdu;
     delete obs.surveyReplay;
     if (pid !== 'custom_lambda' && pid !== 'custom_bands') {
@@ -585,7 +601,7 @@ export class RendererSession {
   }
 
   /**
-   * Any number of registered bands at once, each in its own colour (observe/band-colours.ts: PALETTES, paletteOfSurvey, gradientPalette).
+   * Any number of registered bands at once, each in its own colour (engine/camera/observe/band-colours.ts: PALETTES, paletteOfSurvey, gradientPalette).
    * Returns what is wrong with them; then nothing has changed.
    */
   applyBandPalette(bands: readonly BandColour[]): string[] {
@@ -609,12 +625,14 @@ export class RendererSession {
    * Observe any three channels: a centre (um) and a width in ln(wavelength)
    * each, from 100 Hz radio to 1e20 eV gamma rays, in any mix. Without a
    * width the filter is the default 14 % Gaussian. Throws outside that range.
+   * `whiteK`: the heat of a black body that shows as white in them; `tint`: the colour that white is printed in, as observatories print one band.
    */
-  observeBands(channels: readonly [ChannelChoice, ChannelChoice, ChannelChoice]): void {
+  observeBands(channels: readonly [ChannelChoice, ChannelChoice, ChannelChoice], whiteK?: number, tint?: [number, number, number]): void {
     for (const { um, width } of channels) channelBand(um, width);
     const obs = this.obs;
     obs.surveyPreset = 'custom_lambda';
     delete obs.bandPalette;
+    obs.bandWhiteK = whiteK; obs.bandTint = tint;
     obs.halphaNarrowbandWeight = 0;
     obs.bandIds = ['custom_r', 'custom_g', 'custom_b'];
     obs.bandWavelengthsUm = channels.map((c) => c.um) as [number, number, number];
@@ -657,9 +675,9 @@ export class RendererSession {
 
   /**
    * Advance time-dependent state by one display frame: the merger timeline when it plays, and
-   * the fly camera under `fly` input. Returns whether the timeline moved.
+   * the fly camera under `fly` input, unless it has been `flown` already, step by step. Returns whether the timeline moved.
    */
-  advance(dtSec: number, fly: FlyInputState): boolean {
+  advance(dtSec: number, fly: FlyInputState, flown = false): boolean {
     const params = this.params;
     let timelineMoved = false;
     if (this.timelinePlaying) {
@@ -677,17 +695,19 @@ export class RendererSession {
       }
     }
 
-    if (this.camera.mode === 'fly') {
-      // Between galaxies the way to the nearest sets the pace.
-      const pace = this.universe?.pace() ?? 1, speed = this.camera.flySpeed;
-      if (pace > 1) this.camera.flySpeed = (speed ?? 1.8) * pace;
-      const moved = stepFlyCamera(this.camera, fly, dtSec, this.renderer.getStructureAnchors(),
-        this.flightFrames());
-      if (pace > 1) this.camera.flySpeed = speed;
-      if (moved) this.dirty = true;
-    }
+    if (!flown) this.fly(dtSec, fly);
     this.followUniverse(dtSec, fly);
     return timelineMoved;
+  }
+  /** One step of flying. `fast`: how many times the speed that is set. */
+  fly(dtSec: number, fly: FlyInputState, fast = 1): void {
+    const c = this.camera; if (c.mode !== 'fly') return;
+    // Between galaxies the way to the nearest sets the pace.
+    const pace = this.universe?.pace() ?? 1, speed = c.flySpeed;
+    if (pace > 1) c.flySpeed = (speed ?? 1.8) * pace;
+    const moved = stepFlyCamera(c, fly, dtSec, this.renderer.getStructureAnchors(), this.flightFrames(), fast);
+    if (pace > 1) c.flySpeed = speed;
+    if (moved) this.dirty = true;
   }
 
   /**
@@ -697,10 +717,13 @@ export class RendererSession {
   /** Seconds a changed frame stands for, instead of the clock's: a film whose frames take longer to draw. */
   frameSeconds?: number;
   private lastDrawn = 0;
-  private lightLeft = 0;
-  private lightKey = '';
+  private following = false;
+  private lightKey?: InputSnapshot;
   private lightCut = false;
-  private lightCamera?: CameraState;
+  private lightCamera?: InputSnapshot<CameraState>;
+  /** The light is held as it is read now: far out on the map our galaxy grows small, and the picture must not be opened up to the empty sky for it. */
+  keepLight = false;
+  private lightKept = 0;
 
   /**
    * How far this frame's exposure and display levels go towards its light. All the way at rest and after a cut: a new place, instrument or
@@ -709,15 +732,24 @@ export class RendererSession {
   private lightShare(now: number, snapshot: boolean): number {
     const seconds = this.frameSeconds === undefined ? Math.min(.1, Math.max(0, now - this.lastDrawn) / 1000) : this.dirty ? this.frameSeconds : 0;
     this.lastDrawn = now;
-    const key = JSON.stringify([this.obs, this.activeScenario?.id, !!this.renderer.bodies && !this.starSystem?.system]), from = this.lightCamera;
-    const cut = snapshot || key !== this.lightKey || !from || jumped(from, this.camera, this.flightFrames()) ||
+    const from = (this.lightCamera ??= new InputSnapshot<CameraState>()).value;
+    const again = (this.lightKey ??= new InputSnapshot()).changed([this.obs, this.activeScenario?.id, !!this.renderer.bodies && !this.starSystem?.system]) || snapshot;
+    const cut = again || !from || jumped(from, this.camera, this.flightFrames()) ||
       (this.lightCut && this.refining && cameraViewKey(from) === cameraViewKey(this.camera));
-    this.lightKey = key;
     this.lightCut = cut;
-    this.lightCamera = structuredClone(this.camera);
+    this.lightCamera.changed(this.camera);
+    // Read for a moment after it was asked for or a setting changed, and then kept, however the eye moves.
+    this.lightKept = !this.keepLight || (cut && again) ? 0 : this.lightKept + (seconds || 1 / 60);
+    if (this.lightKept > LIGHT_READ) { this.renderer.frameSeconds = seconds; this.following = false; return 0; }
     this.renderer.frameSeconds = cut ? Infinity : seconds;
-    this.lightLeft = cut || this.frameSeconds !== undefined ? 0 : this.dirty || this.moreToCome ? LIGHT_ARRIVES : this.lightLeft - seconds;
-    return cut || (this.frameSeconds === undefined && this.lightLeft <= 0) ? 1 : 1 - Math.exp(-seconds / LIGHT_SECONDS);
+    this.following = !cut && this.frameSeconds === undefined && this.obs.exposureGlide !== false &&
+      (this.dirty || this.moreToCome || this.needsLight);
+    if (this.keepLight && !cut && !this.following) this.lightKept = LIGHT_READ + 1;
+    return cut || (this.frameSeconds === undefined && !this.following) ? 1 : 1 - Math.exp(-seconds / LIGHT_SECONDS);
+  }
+
+  private get needsLight() {
+    return this.following && !this.refining && this.lastTelemetry?.exposure?.settled === false;
   }
 
   /** The next frame brings something this one had not. */
@@ -729,7 +761,7 @@ export class RendererSession {
     if (this.lastTelemetry?.held && !this.dirty) return false;
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const adapting = film && this.obs.filmAutomatic && this.obs.presentMode===1 && now<this.adaptUntil;
-    return Boolean(this.dirty || this.moreToCome || this.continuousRender || adapting || this.lightLeft > 0);
+    return Boolean(this.dirty || this.moreToCome || this.continuousRender || adapting || this.needsLight);
   }
 
   private again = false;
@@ -769,6 +801,7 @@ export class RendererSession {
     this.syncInstrument();
     const wantOverlay = anyVectorOverlayActive(this.debug);
     // From here on this frame uses the state: whoever asks later asks for the next one.
+    const refineOnly = !snapshot && !this.dirty && this.moreToCome && !this.continuousRender && !this.again;
     this.asked = this.again = false;
     const scene = !snapshot && this.dirty && this.renderer.prepareEdit
       ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
@@ -782,17 +815,17 @@ export class RendererSession {
     if (!detectorOnly) {
       const {meteringMode, filmDevelopmentMin, filmTemperatureC, ...optics} = this.obs;
       const view = !snapshot && (film || metering) && scene === this.params
-        ? JSON.stringify([this.paramsEpoch, this.camera, optics, this.debug])
+        ? [this.paramsEpoch, this.camera, optics, this.debug]
         : undefined;
       const patternChanged = meteringMode !== this.lastPattern;
       const developmentChanged = film && (filmDevelopmentMin !== this.lastDevelopment || filmTemperatureC !== this.lastTemperature);
-      detectorOnly = canReuse && !!view && view === this.lastOpticalView && !!(patternChanged || developmentChanged);
+      const sameOptics = !this.lastOpticalView.changed(view);
+      detectorOnly = canReuse && !!view && sameOptics && !!(patternChanged || developmentChanged);
       // Processing the same negative does not restart metering. Preserve
       // any existing adaptation window if the camera moved recently.
       if (film && this.dirty && (!detectorOnly || patternChanged)) {
         this.adaptUntil = now + .85*5000;
       }
-      this.lastOpticalView = view;
       this.lastPattern = meteringMode;
       this.lastDevelopment = filmDevelopmentMin;
       this.lastTemperature = filmTemperatureC;
@@ -812,21 +845,8 @@ export class RendererSession {
       detectorOnly ? this.lastTelemetry : null,
       // The session redraws while the dust march refines (telemetry
       // dustAccumulating), so it may show the first frame of the mean.
-      !snapshot,
+      !snapshot, refineOnly,
     );
-    // Once at startup, use the interval after the first submission to
-    // prepare the next gallery entry at the actual session quality.
-    if (!this.lastTelemetry && !snapshot && this.renderer.prefetchScenario) {
-      const next = ALL_SCENARIOS[ALL_SCENARIOS.indexOf(this.activeScenario) + 1];
-      if (next && next.family === this.activeScenario.family) {
-        const params = ensureParamDefaults(structuredClone(next.params));
-        const tier = tierBudgets(this.qualityTier);
-        params.qualityTier = this.qualityTier;
-        params.nStellar = tier.nStellarMacro;
-        params.nDustEmit = params.dust > .01 ? tier.nDustMacro : 0;
-        this.renderer.prefetchScenario(params);
-      }
-    }
     this.lastTelemetry = tel;
     this.perfMonitor.recordRenderedRafFrame(
       now,
@@ -842,7 +862,7 @@ export class RendererSession {
       tel.hierarchy.spawnsThisFrame > 0 ||
       Boolean(tel.dustAccumulating);
     // The exposure's jump to a new instrument belongs to the first frame that shows it.
-    if (tel.held) this.lightKey = '';
+    if (tel.held) this.lightKey?.clear();
     if (!tel.held) this.boot.firstFrameMs ??= performance.now();
     if (!this.refining && !this.dirty) this.boot.settledMs ??= performance.now();
     return tel;

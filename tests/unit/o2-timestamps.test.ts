@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { decodeGpuTimestamps } from '../../src/photometric/renderer';
+import { decodeGpuTimestamps } from '../../src/engine/renderer';
 
 it('separates filter work and overlapping Metal tiler timestamps from fragment time', () => {
   const data = new BigUint64Array(64);

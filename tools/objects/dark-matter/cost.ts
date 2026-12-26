@@ -1,9 +1,9 @@
 // Operations a pixel for the dark matter view, counted from the shader and the bodies each pixel really meets.
 // npx vite-node tools/objects/dark-matter/cost.ts
-import { apply3, bodyReach, CLUMP_COLUMN, REACH_COLUMN, type DarkBody, type Vec3 } from '../../../src/photometric/physics/dark-matter';
-import { findScenario } from '../../../src/photometric/presets';
-import { buildDarkScene, type DarkScene } from '../../../src/photometric/scene/dark-matter-scene';
-import { WEB_FLOATS } from '../../../src/photometric/scene/dark-surroundings';
+import { apply3, bodyReach, CLUMP_COLUMN, REACH_COLUMN, type DarkBody, type Vec3 } from '../../../src/makers/galaxy/physics/dark-matter';
+import { findScenario } from '../../../src/makers/galaxy/presets';
+import { buildDarkScene, type DarkScene } from '../../../src/makers/galaxy/scene/dark-matter-scene';
+import { WEB_FLOATS } from '../../../src/makers/galaxy/scene/dark-surroundings';
 
 // fs_column by hand: ray 26, map 15, closest approach 25, edge and scale 11; a term costs 12 for a whole chord, 32 from inside (atan as 12).
 const BODY = 77, CHORD = 12, PART = 32, TONE = 40, WEB = 75;

@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { mappedStars } from '../../src/photometric/volume/starlight';
+import { mappedStars } from '../../src/engine/volume/starlight';
 import { cameraFocalPx, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
-import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection, sunPose } from '../../src/photometric/milky-way';
-import { findScenario, withGenerator } from '../../src/photometric/presets';
-import { galaxyInput, stellarBudget } from '../../src/photometric/physics/galaxy-model';
-import { params as physics } from '../../src/photometric/physics/data/params';
-import { galaxyScale } from '../../src/photometric/scene/units';
-import { buildGalaxyStructureContext, evalSpiralResponse, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, VolumeKind, Word, metaArchetype } from '../../src/photometric/types';
-import { f16BitsToF32 } from '../../src/photometric/procedural';
-import sed from '../../src/photometric/default_sed_v2.json';
+import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection, sunPose } from '../../src/makers/galaxy/milky-way';
+import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
+import { galaxyInput, stellarBudget } from '../../src/makers/galaxy/physics/galaxy-model';
+import { params as physics } from '../../src/makers/galaxy/physics/data/params';
+import { galaxyScale } from '../../src/makers/galaxy/scene/units';
+import { buildGalaxyStructureContext, evalSpiralResponse, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, VolumeKind, Word, metaArchetype } from '../../src/makers/galaxy/types';
+import { f16BitsToF32 } from '../../src/makers/galaxy/procedural';
+import sed from '../../src/generated/default_sed_v2.json';
 import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
 
 const mw = findScenario('milky_way');
-// These tests hold the measured laws (generator/index.ts), not the accepted look's.
+// These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
 const p = withGenerator(mw.params, 'measured');
 const kpc = (units: number) => units * MILKY_WAY_KPC_PER_UNIT;
 
@@ -74,7 +74,7 @@ describe('Milky Way scenario', () => {
     // Galactic longitude increases to the left on the rendered sky.
     const camera = {...defaultSessionState(960, 640).camera, ...sunPose(0, 0)} as CameraState;
     expect(projectPoint3DToScreen(camera, end[0]!, end[1]!, end[2]!)![0]).toBeLessThan(480);
-    // The emitter spins about -winding z (scene/deformation.ts).
+    // The emitter spins about -winding z (makers/galaxy/scene/deformation.ts).
     const spin = [0, 0, -(p.winding ?? 1)];
     const velocity = [spin[1]! * SUN_POSITION[2] - spin[2]! * SUN_POSITION[1], spin[2]! * SUN_POSITION[0] - spin[0]! * SUN_POSITION[2], 0];
     const toward90 = galacticDirection(90, 0);

@@ -1,7 +1,7 @@
 // All galaxies of a slab of the web, for pictures and counts: rows of 20 numbers as float64.
 // Bundle with esbuild and run as: node slice.mjs X Y Z NX NY NZ (tiles of level 9, 64 Mpc) REDSHIFT LEAST_HALO OUT.f64
 import { writeFileSync } from 'node:fs';
-import { BAND_NAMES } from '../../../src/photometric/census/starlight';
+import { BAND_NAMES } from '../../../src/universe/census/starlight';
 import { growth2 } from '../../../src/universe/cosmology';
 import { openCatalogue } from '../../../src/universe/catalogue';
 import { D2_NOW, pathFor, type HostTile } from '../../../src/universe/hosts';

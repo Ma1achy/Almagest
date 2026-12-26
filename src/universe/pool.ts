@@ -1,3 +1,4 @@
+import type { Survey } from './survey';
 // The catalogue behind workers. `pool.look(cone)` splits a search between them and joins the
 // parts; the answer is the same to the last bit for any number of workers.
 //
@@ -59,12 +60,16 @@ export class Pool {
     if (++this.failures[i]! <= TRIES) this.crew[i] = this.hire(i);
   }
   private ask<T>(i: number, method: string, ...args: unknown[]) {
+    if (this.closed) return Promise.reject<T>(new Error('Catalogue closed'));
     const who = i % this.crew.length;
     if (this.failures[who]! > TRIES) return Promise.reject<T>(new Error('A worker of the catalogue failed too often'));
     return new Promise<T>((yes, no) => { const id = this.next++; this.waiting.set(id, [yes as (v: unknown) => void, no, who]); this.crew[who]!.postMessage({ id, method, args } satisfies Call); });
   }
-  async look(c: Cone, max = Infinity): Promise<FarEntries> {
-    const n = this.crew.length, e = join(await Promise.all(this.crew.map((_, i) => this.ask<FarEntries>(i, 'look', { ...c, share: [i, n] }))), c.cut.magnitude !== undefined);
+  async look(c: Cone, max = Infinity, report?: (parts: Survey[], all: FarEntries) => void): Promise<FarEntries> {
+    const n = this.crew.length;
+    const parts = await Promise.all(this.crew.map((_, i) => this.ask<FarEntries & { survey?: Survey }>(i, report ? 'survey' : 'look', { ...c, share: [i, n] })));
+    const e = join(parts, c.cut.magnitude !== undefined);
+    report?.(parts.map(p => p.survey!), e);
     return e.count > max ? pickRows(e, Array.from({ length: max }, (_, i) => i)) : e;
   }
   within(at: Place, radius: number, clock: Clock, leastHalo?: number) { return this.ask<FarEntries>(0, 'within', at, radius, clock, leastHalo); }
@@ -74,6 +79,12 @@ export class Pool {
   }
   /** How many workers there are: a search is split among them, so tiles kept by one are of use to the same one of as many. */
   get size() { return this.crew.length; }
-  close() { this.closed = true; for (const w of this.crew) w.terminate?.(); }
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    for (const [, reject] of this.waiting.values()) reject(new Error('Catalogue closed'));
+    this.waiting.clear();
+    for (const w of this.crew) w.terminate?.();
+  }
 }
 export { addressRow, type Address };

@@ -1,0 +1,11 @@
+# and in its glide, sinking half a metre a second
+camera aim=a,trunk2 off=1.55,-1.25,-.62 shift=-.03,0,0 fov=44 size=960,540
+view sun 318 24
+view spp 5
+view cloud .4
+view shaded 1
+animal a kind=microraptor:glide rest=1 move=6,-.5 at=0,0,9 seed=2 fine=1.4 coarse=1.2
+sway a humerus 3 4 0 .9 .1
+sway a ulna,hand 2 3 0 .9 .25
+sway a tail* .5 0 0 1.7 .3
+sway a neck* .6 .9 0 2.3 .6

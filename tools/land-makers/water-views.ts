@@ -1,16 +1,16 @@
 /**
- * Writes the old pictures' cameras of the water landforms (src/land-makers/landforms-water/water/scenes.ts) into src/land-makers/views-water.json, where each stands on its made ground.
+ * Writes the old pictures' cameras of the water landforms (src/makers/land/landforms-water/water/scenes.ts) into src/makers/land/views-water.json, where each stands on its made ground.
  * The rules for standing on a cover and at a brink are the old picture maker's (landforms-water/draw.ts). Makes every map: some minutes. node --experimental-strip-types tools/land-makers/water-views.ts [names]
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { type V3, cross, dot, unit } from '../../src/land-makers/planet-surfaces/core.ts';
-import { EAST, NORTH, PLACE } from '../../src/land-makers/landforms/scene.ts';
-import { DRY, type Region } from '../../src/land-makers/landforms-water/region.ts';
-import { waterPlace } from '../../src/land-makers/landforms-water/place.ts';
-import { WATER } from '../../src/land-makers/landforms-water/water/scenes.ts';
-import type { View } from '../../src/land-makers/landforms-water/view.ts';
+import { type V3, cross, dot, unit } from '../../src/makers/land/planet-surfaces/core.ts';
+import { EAST, NORTH, PLACE } from '../../src/makers/land/landforms/scene.ts';
+import { DRY, type Region } from '../../src/makers/land/landforms-water/region.ts';
+import { waterPlace } from '../../src/makers/land/landforms-water/place.ts';
+import { WATER } from '../../src/makers/land/landforms-water/water/scenes.ts';
+import type { View } from '../../src/makers/land/landforms-water/view.ts';
 
-const file = new URL('../../src/land-makers/views-water.json', import.meta.url), only = process.argv.slice(2);
+const file = new URL('../../src/makers/land/views-water.json', import.meta.url), only = process.argv.slice(2);
 let views = JSON.parse(readFileSync(file, 'utf8')) as { id: string }[];
 const NAMES: Record<string, string> = { meander: 'Winding river', braid: 'Braided river', glacier: 'Glacier', fjord: 'Fjord', snout: 'Glacier snout', karst: 'Karst towers', coast: 'Cliff coast', delta: 'Delta', arch: 'Sea arch', terraces: 'River terraces', incised: 'Cut-in river bends', travertine: 'Travertine pools', calving: 'Calving ice front', shelf: 'Ice shelf', joined: 'Joined valleys', badlands: 'Badlands', scabland: 'Flood-scoured land', marspolar: 'Layered polar ice, thin air', pluto: 'Nitrogen ice plain', frozen: 'Frozen ground', atoll: 'Atoll', barrier: 'Barrier reef', fan: 'Alluvial fans', lagoon: 'Lagoon', falls: 'Waterfall', till: 'Glacial hills', titan: 'Methane rivers', marspits: 'Pits in dry ice', canyon: 'Layered canyon' };
 const round = (v: V3, n: number) => v.map(x => +x.toFixed(n));
@@ -44,7 +44,7 @@ for (const [id, s] of Object.entries(WATER)) {
     const eye = v.eye[2] + z(v.eye[0], v.eye[1]), fwd = way(v.at[0] - v.eye[0], v.at[1] - v.eye[1], v.at[2] + z(v.at[0], v.at[1]) - eye), az = v.sun[0] / 57.29578, el = v.sun[1] / 57.29578, high = q.height(v.eye[0], v.eye[1], 0.05) - q.lift;
     const level = unit([0, 1, 2].map(i => up[i]! - dot(up, fwd) * fwd[i]!) as V3), name = `water-${id}-${v.name}`;
     if (eye < high + 0.3) console.log(`${name}: its eye was ${(high - eye).toFixed(1)} m under what the finest page shows`);
-    views = views.filter(x => x.id !== name); views.push({ id: name, name: NAMES[id] ?? id, made: { site: `water-${id}`, radiusM: r.R, gravity: r.g, ...(air ? { air } : {}), ...(wet && air === 'earth' ? { wet: true } : {}) },
+    views = views.filter(x => x.id !== name); views.push({ id: name, name: NAMES[id] ?? id, made: { site: `water-${id}`, radiusM: r.R, gravity: r.g, ...(air ? { air } : {}), ...(wet && (air === 'earth' || air === 'titan') ? { wet: true } : {}) },
       eye: round(up.map(x => x * (r.R + eye + q.lift)) as V3, 3), fwd: round(fwd, 9), up: round(level, 9), sun: round(way(Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el)), 9), fov: v.fov } as { id: string });
   }
   console.log(id, ((performance.now() - t) / 1e3).toFixed(1), 's', wet ? 'wet' : 'dry');

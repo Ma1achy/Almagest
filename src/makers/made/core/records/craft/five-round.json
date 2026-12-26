@@ -1,0 +1,42 @@
+{
+ "v": 1,
+ "id": "five-round",
+ "base": "five of everything, because they are five of everything",
+ "step": 2,
+ "people": "five-hands",
+ "seed": 103,
+ "kind": "rocket",
+ "when": 1968,
+ "craft": {
+  "join": "bolt",
+  "sym": 5,
+  "side": 5,
+  "core": 0.18,
+  "fuel": [
+   "kero",
+   "hydrogen"
+  ],
+  "lean": 0.45
+ },
+ "need": {
+  "load": 6000,
+  "crew": 5,
+  "days": 6
+ },
+ "place": {
+  "g": 5.6,
+  "r": 4900000.0,
+  "air": 2.1,
+  "p": 100000.0,
+  "h": 13500,
+  "t": 284,
+  "turn": 250
+ },
+ "look": {
+  "tank": "brass",
+  "skirt": "ribg",
+  "nose": "black",
+  "frame": "brass"
+ },
+ "state": {}
+}

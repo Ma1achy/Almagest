@@ -1,18 +1,18 @@
 // The shared table: a galaxy's rows stay where they are, whoever else is in the scene.
 import { afterEach, expect, it, vi } from 'vitest';
-import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
+import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
 import { findScenario } from './measured';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { FlowLibrary, FlowScene } from '../../src/photometric/volume/flow';
-import { HII_TABLE_ROWS } from '../../src/photometric/volume/hii-gpu';
-import { VT_FILL_COMP_FLOATS, VT_FILL_ROWS, vtFillData } from '../../src/photometric/volume/fill-tables';
-import { VtHost } from '../../src/photometric/volume/host';
-import { VT_EYE_ROWS, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_SHELL_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtPrimKind, VtSystemFloat } from '../../src/photometric/volume/layout';
-import { VT_IDENTITY } from '../../src/photometric/volume/placement';
-import { PN_TABLE_ROWS } from '../../src/photometric/volume/pn-gpu';
-import { SHELLS_MAX } from '../../src/photometric/volume/remnants';
-import { MAX_SYSTEMS, vtSceneVolume, type VtScene } from '../../src/photometric/volume/scene';
-import { eyeRow, gasRow, HII_ROW, PN_ROW, SHELL_ROW, systemRow, TABLE_ROWS } from '../../src/photometric/volume/table-rows';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { FlowLibrary, FlowScene } from '../../src/engine/volume/flow';
+import { HII_TABLE_ROWS } from '../../src/kinds/nebula/hii-gpu';
+import { VT_FILL_COMP_FLOATS, VT_FILL_ROWS, vtFillData } from '../../src/engine/volume/fill-tables';
+import { VtHost } from '../../src/engine/volume/host';
+import { VT_EYE_ROWS, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_SHELL_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtPrimKind, VtSystemFloat } from '../../src/engine/volume/layout';
+import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
+import { PN_TABLE_ROWS } from '../../src/kinds/nebula/pn-gpu';
+import { SHELLS_MAX } from '../../src/kinds/remnant/population';
+import { MAX_SYSTEMS, vtSceneVolume, type VtScene } from '../../src/engine/volume/scene';
+import { eyeRow, gasRow, HII_ROW, PN_ROW, SHELL_ROW, systemRow, TABLE_ROWS } from '../../src/engine/volume/table-rows';
 import { madeUpGpu } from './made-up-gpu';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });

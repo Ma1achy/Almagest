@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "three-arm-array",
+ "base": "bowls on three arms that turn together: one bowl as wide as a county",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 3305,
+ "step": "now",
+ "need": {
+  "signal": "radio",
+  "wave": 0.036,
+  "sharp": 0.2,
+  "faint": 8e-06,
+  "field": 0.1
+ },
+ "place": {
+  "where": "valley"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

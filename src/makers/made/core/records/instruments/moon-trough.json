@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "id": "moon-trough",
+ "base": "level water in a long trench: moons nobody has seen lift it by a hair",
+ "people": "fogward",
+ "switch": "imaginedPeople",
+ "seed": 9420,
+ "step": "brass",
+ "need": {
+  "signal": "tide",
+  "wave": 40000000.0,
+  "sharp": 36000.0,
+  "faint": 5e-07,
+  "field": 360,
+  "reach": 6
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}
