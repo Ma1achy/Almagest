@@ -1,10 +1,11 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
-import {GpuContext, Lease, MemoryPressure, devicePlan, sanitise, sanitiseSplats, viewport} from '../../src/photometric/gpu/context';
-import {loadDisplayLut} from '../../src/photometric/gpu/display';
-import {RendererOwner} from '../../src/photometric/renderer-owner';
-import type {RenderResources} from '../../src/photometric/renderer';
+import {GpuContext, Lease, MemoryPressure, devicePlan, viewport} from '../../src/engine/gpu/context';
+import {sanitise, sanitiseSplats} from '../../src/engine/gpu/finite';
+import {loadDisplayLut} from '../../src/engine/gpu/display';
+import {RendererOwner} from '../../src/engine/renderer-owner';
+import type {RenderResources} from '../../src/engine/renderer';
 import {defaultSessionState} from '../../src/session/renderer-session';
-import {Prefetch} from '../../src/photometric/prefetch';
+import {Prefetch} from '../../src/engine/prefetch';
 import {readLink} from '../../src/ui/history';
 
 function deferred<T>() {
@@ -120,6 +121,10 @@ it('selects compatible features and limits and caps canvas allocations', () => {
   const {adapter} = fakeAdapter();
   const a = adapter as unknown as GPUAdapter;
   expect(devicePlan(a, 0).descriptor.requiredFeatures).toEqual(['timestamp-query']);
+  // A lower level keeps the clock and gives up the rest; a device without a clock is asked for none.
+  const all = { ...a, features: new Set(['timestamp-query', 'float32-blendable']) } as unknown as GPUAdapter, none = { ...a, features: new Set() } as unknown as GPUAdapter;
+  expect([0, 1, 2].map(t => devicePlan(all, t).descriptor.requiredFeatures)).toEqual([['timestamp-query', 'float32-blendable'], ['timestamp-query'], ['timestamp-query']]);
+  expect(devicePlan(none, 1).descriptor.requiredFeatures).toEqual([]);
   Object.assign(adapter, {isFallbackAdapter:true});
   expect(devicePlan(a, 0).tier).toBe(0);
   Object.assign(adapter.limits,{maxStorageBufferBindingSize: 48 << 20});
@@ -335,6 +340,14 @@ it('waits for consecutive slow capture frames but reports real device loss acros
   // Nothing was drawn yet (no render area): the quality tier stays.
   expect(owner.telemetry).toMatchObject({gpuTier: 0, recoveryCount: 1});
   expect(console.warn).toHaveBeenCalledWith('[Almagest GPU]', expect.stringContaining('Graphics device lost (unknown)'));
+});
+
+it('asks for the clock again after a loss, and does without where that is refused', async () => {
+  const {owner, adapters, requestAdapter} = harness(); await owner.connect(); owner.renderArea = 1920 * 1080;
+  const refusing = fakeAdapter(); refusing.adapter.requestDevice.mockRejectedValueOnce(Error('no clock')); requestAdapter.mockResolvedValueOnce(refusing.adapter);
+  adapters[0]!.lost.resolve({reason: 'unknown', message: ''} as GPUDeviceLostInfo); await vi.advanceTimersByTimeAsync(5000);
+  expect(owner.phase).toBe('ready'); expect(refusing.adapter.requestDevice.mock.calls[0]![0].requiredFeatures).toEqual(['timestamp-query']);
+  expect(owner.telemetry).toMatchObject({gpuTier: 1, reducedFeatures: true}); expect(adapters.at(-1)!.adapter.requestDevice.mock.calls[0]![0].requiredFeatures).toEqual([]);
 });
 
 it('reports a feature retry even when the replacement still has tier zero', async () => {

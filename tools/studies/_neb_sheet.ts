@@ -1,5 +1,5 @@
 import { writeFileSync, readFileSync } from 'node:fs';
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');const {mat3ToQuat}=await import('/src/core/camera') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');const {mat3ToQuat}=await import('/src/core/camera') as any;
 const V=new Map(JSON.parse(readFileSync(process.argv[2]!,'utf8')).map((o:any)=>[o.id,o])) as Map<string,any>;
 const s=generateProceduralSplats({...findScenario('milky_way')!.params}),c=s.structureCtx,pc=1000*c.gas!.kpcPerUnit;
 const look=(from:number[],to:number[],up=[0,0,1])=>{const f=to.map((x,i)=>x-from[i]!),n=Math.hypot(...f);for(let i=0;i<3;i++)f[i]!/=n;const a=up.reduce((q,x,i)=>q+x*f[i]!,0),u=up.map((x,i)=>x-a*f[i]!),m=Math.hypot(...u);for(let i=0;i<3;i++)u[i]!/=m;

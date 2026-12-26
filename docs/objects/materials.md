@@ -102,7 +102,7 @@ So a near surface costs about 100 hash reads a pixel, a far one almost none; no 
 
 ## On the ground
 
-Switched off by default: a land says `close: true` (body/land/relief.ts), and only then are its shader text and its buffer there (the part `close` of the trace, `body/land/close.ts`). Close by such a ground is made of these rows too (`ground.ts`, `body/ground-matter.wgsl`); there is no second way. The pages of the ground say, from the place's history, which soils lie there and how much of each; `groundRows` says how each is built on that world: its pull, its age, whether there is air to carry sand and rain to round stones.
+Switched off by default: a land says `close: true` (kinds/planet/land/relief.ts), and only then are its shader text and its buffer there (the part `close` of the trace, `kinds/planet/land/close.ts`). Close by such a ground is made of these rows too (`ground.ts`, `kinds/planet/land/shaders/ground-matter.wgsl`); there is no second way. The pages of the ground say, from the place's history, which soils lie there and how much of each; `groundRows` says how each is built on that world: its pull, its age, whether there is air to carry sand and rain to round stones.
 
 - Where a pixel is narrower than 0.6 m, soils lie in patches beside one another instead of being mixed, and each has its grains, crystals or beds. Level bedrock shows its joints, steep bedrock its beds. Pebbles finer than a hand lie over it, as many as the pages count.
 - Each soil's colour, openness and roughness are taken over the mean of its own row. So the mean of the ground stays what the pages give it, at every distance.
@@ -151,10 +151,10 @@ Switched off by default: a land says `close: true` (body/land/relief.ts), and on
 |---|---|---|
 | Minerals, lichens, moss, 0.45 to 0.65 um | `cloud/ground-close` `src/kinds.rs` | from memory there |
 | White paint, red lead, burnt clay, leaf, black silica | `cloud/spacecraft` `src/mats.rs` | from memory there |
-| Six grounds | `body/land/spectra.ts` | from memory, it says so |
+| Six grounds | `kinds/planet/land/spectra.ts` | from memory, it says so |
 | All others, all beyond 0.7 um, metals' n and k | general knowledge | PRIOR |
 | Thermal inertia of brick, granite, ice, dry sand, iron, steel, aluminium, copper | [thermal effusivity tables](https://en.wikipedia.org/wiki/Thermal_effusivity), seen as a search result | SECONDHAND |
-| Bumps as length to the 0.8 on broken rock | `cloud/rock-look` `land-kinds/matter.ts`, which names Bouchaud | from memory there |
+| Bumps as length to the 0.8 on broken rock | `cloud/rock-look` `makers/land/land-kinds/matter.ts`, which names Bouchaud | from memory there |
 | Pebbles, boards, brick and stone sizes | the offline makers' records | OURS |
 
 The planned 30 sources were **not read**: the machine could not open the sites, and searches gave names without numbers.

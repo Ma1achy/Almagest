@@ -1,0 +1,58 @@
+# A pigeon-sized bird without its feathers: keel, breast muscle, folded wing, leg with a feathered shank. For birds-2 to start from. PRIOR sizes.
+body pigeon cell=.0018
+bone root - from=0,0,.105 len=.004 dir=30
+chain back root n=2 len=.055 dir=28,34 from=0,0,0 range=-4,4,-3,3,-3,3
+chain neck back2 n=6 len=.085 dir=70,110,100,70,40,10 range=-45,45,-35,35,-30,30
+bone head neck6 len=.022 dir=-8 range=-50,50,-40,40,-60,60
+bone bill head from=1,0,0 len=.022 dir=-14 range=-2,2,-1,1,-1,1
+bone pelvis root from=0,0,0 len=.045 dir=205 range=-5,8,-3,3,-3,3
+bone tail pelvis len=.018 dir=200 range=-40,30,-30,30,-20,20
+bone keel back1 from=.9,-.030,0 len=.062 dir=232 range=-1,1,-1,1,-1,1
+bone humerus~ back2 from=.55,-.006,.016 len=.045 dir=208 splay=12 r=.0032,.0024,.0032 front=0,0,1 range=-90,90,-20,120,-90,90
+bone ulna~ humerus~ len=.054 dir=20 splay=4 r=.0026,.0020,.0026 front=0,0,1 range=-160,10,-20,20,-60,60
+bone wrist~ ulna~ len=.036 dir=196 splay=-3 r=.0026,.0018,.0010 front=0,0,1 range=-10,170,-20,20,-60,60
+bone femur~ pelvis from=.15,-.012,.012 len=.040 dir=-28 splay=14 r=.0028,.0022,.0030 range=-60,60,-10,40,-20,20
+bone tibia~ femur~ len=.058 dir=-122 splay=-4 r=.0030,.0020,.0026 range=-90,60
+bone shank~ tibia~ len=.032 dir=-72 r=.0024,.0019,.0024 range=-90,60
+bone toes~ shank~ len=.012 dir=-5 r=.0022,.0018,.0016 range=-60,60
+mark foot-toes~ toes~ .5 -.002 0
+loft bulk k=.010
+  back2 .95 .008 .014 .011
+  back2 .40 .009 .030 .021
+  back1 .50 .009 .042 .026
+  root .5 .009 .046 .027
+  pelvis .45 .008 .036 .024
+  pelvis .95 .006 .016 .014
+  tail .80 .004 .005 .010
+muscle breast~ keel .02 .002 .003 : keel .30 -.004 .017 : back2 .70 -.012 .022 : humerus .20 -.002 .001  w=.018,.028,.018,.006 t=.013 tend=.0,.15 belly=.35 k=.006
+muscle breast-low~ keel .95 .001 .002 : keel .55 -.003 .014 : humerus .15 0 0  w=.010,.024,.006 t=.010 tend=0,.25 belly=.4 k=.008
+loft neckflesh k=.008
+  back2 .70 .008 .012 .010
+  neck1 .5 .0075 .0085 .0085
+  neck3 .5 .0055 .0065 .0062
+  neck6 .5 .0050 .0062 .0060
+loft crop k=.010
+  neck1 .2 .006 .010 .010 f=-.012
+  back2 .7 .006 .010 .012 f=-.024
+loft skull kind=bone k=.003
+  head -.15 .0062 .0070 .0072
+  head .30 .0090 .0080 .0088
+  head .75 .0068 .0060 .0066
+  head 1.05 .0034 .0036 .0036
+muscle arm~ back2 .50 -.002 .018 : humerus .35 .004 .002 : ulna .08 .002 0  w=.008,.007,.003 t=.0055 k=.003
+muscle arm-back~ back1 .8 0 .018 : humerus .5 -.004 .001 : ulna -.04 -.002 0  w=.007 t=.0045 k=.003
+muscle forearm~ humerus .9 .002 .001 : ulna .35 .002 .002 : wrist .1 .001 0  w=.0055,.0060,.002 t=.0042 tend=0,.35 k=.002
+muscle skin-fold~ humerus .15 .003 0 : ulna .45 .012 0 : wrist .05 .003 0  w=.006,.009,.004 t=.0007 tend=0,0 k=.002
+muscle thigh~ pelvis .10 -.004 .012 : femur .55 -.001 .003 : tibia .12 .002 .001  w=.012,.014,.007 t=.0085 k=.004
+muscle thigh-back~ pelvis .55 -.004 .013 : femur .75 -.012 .004 : tibia .30 -.003 .001  w=.010,.012,.006 t=.0065 k=.004
+muscle drum~ femur .92 0 .001 : tibia .32 .001 .001 : tibia .85 0 0  w=.0075,.0085,.0028 t=.0072 tend=0,.35 k=.003
+eye eye~ head .48 .0018 .0062 r=.0036 yaw=74 pitch=4 open=.86 h=.80,.78 lid=.0005
+horn upper-bill bill 0 .0006 0 len=.022 r=.0033 dir=0,0 curve=-26 flat=.8
+horn lower-bill bill .02 -.0014 0 len=.018 r=.0024 dir=-2,0 curve=-4 flat=.8
+claw toe-mid~ toes~ .7 0 0 len=.026 r=.0019 dir=0,2 curve=-14
+claw toe-in~ toes~ .3 0 -.001 len=.020 r=.0018 dir=0,-34 curve=-14
+claw toe-out~ toes~ .3 0 .001 len=.020 r=.0018 dir=0,34 curve=-14
+claw toe-hind~ toes~ 0 -.001 0 len=.014 r=.0018 dir=182,0 curve=14
+skin * thick=.0004 gap=.004 slide=.9 edge=.0026
+skin head,bill thick=.0003 gap=.0008 slide=.2 edge=.0014
+skin shank,toes thick=.0004 gap=.0002 slide=.1 edge=.0012

@@ -3,16 +3,16 @@
 // anchor rows; tests/noise-origin.spec.ts holds the same on a GPU in f32.
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
-import { SAMPLE_WGSL as sample } from '../../src/photometric/volume/sample-wgsl';
-import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import { DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_ROWS, DUST_ANCHOR_SET, DUST_ANCHOR_TURN, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../src/photometric/physics/dust/anchor';
-import { defaultDustFieldParams, dustFieldUniform, dustFrame } from '../../src/photometric/physics/dust/field';
-import { GAMER_K, GAMER_OFFSETS, GAMER_DEFAULTS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies, gamerNoise, gamerSum, type Drawn } from '../../src/photometric/physics/dust/gamer';
-import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSysRows, VtSystemFloat } from '../../src/photometric/volume/layout';
-import { CELL_BIAS, originIn, placedFrame, splitCell, systemAnchor, VT_ANCHOR_LEVEL, viewSystems } from '../../src/photometric/volume/origin';
-import { sceneFrame } from '../../src/photometric/scene/frames';
-import { VtTree } from '../../src/photometric/volume/tree';
+import field from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
+import { SAMPLE_WGSL as sample } from '../../src/engine/volume/sample-wgsl';
+import traverse from '../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
+import { DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_ROWS, DUST_ANCHOR_SET, DUST_ANCHOR_TURN, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../src/makers/galaxy/physics/dust/anchor';
+import { defaultDustFieldParams, dustFieldUniform, dustFrame } from '../../src/makers/galaxy/physics/dust/field';
+import { GAMER_K, GAMER_OFFSETS, GAMER_DEFAULTS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies, gamerNoise, gamerSum, type Drawn } from '../../src/makers/galaxy/physics/dust/gamer';
+import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSysRows, VtSystemFloat } from '../../src/engine/volume/layout';
+import { CELL_BIAS, originIn, placedFrame, splitCell, systemAnchor, VT_ANCHOR_LEVEL, viewSystems } from '../../src/engine/volume/origin';
+import { sceneFrame } from '../../src/universe/scene-frames';
+import { VtTree } from '../../src/engine/volume/tree';
 import { cameraFrame, defaultCamera, type CameraState } from '../../src/core/camera';
 import { lcg } from './vt-fixture';
 

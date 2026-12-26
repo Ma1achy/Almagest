@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Instruments } from '../../../src/app/instruments';
+import { Console } from '../../../src/ui/console';
+import { historyText } from '../../../src/ui/console-history';
 import { cameraEye } from '../../../src/core/camera';
-import { galaxyScale } from '../../../src/photometric/scene/units';
+import { galaxyScale } from '../../../src/makers/galaxy/scene/units';
 import { rig } from './rig';
 
 const tools = { cameraEye, galaxyScale };
@@ -40,10 +42,13 @@ it('gives the place in units that agree in every frame', () => {
   session.camera.flyPos = [900, 0, 0]; const far = read(); expect(Math.hypot(...far.slice(1, 4).map(Number)) / (900 * k)).toBeCloseTo(1, 3);
 });
 it('tells where one stands in a star system, in its frame', () => { const { t, engine } = made(); engine.loadScene('two-suns'); expect(say(t.read(false, false))).toMatch(/km\nFrame two-suns/); });
-it('keeps what went wrong for the overlay and the report, without addresses and paths', () => {
+it('writes the console out without addresses and paths', () => {
+  const c = new Console(() => 0, () => 0); c.error('Broken in /Users/someone/thing.js'); c.error('Refused by https://a.b/c?d');
+  const text = historyText(c); expect(text).toContain('Broken in <path>'); expect(text).toContain('Refused by <address>'); expect(text).not.toMatch(/someone|https?:/);
+});
+it('keeps what went wrong for the report, without addresses and paths', () => {
   const { t } = made();
-  win.dispatchEvent(Object.assign(new Event('error'), { message: 'Broken in $HOME/thing.js' })); win.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: new Error('Refused by https://a.b/c?d') }));
-  expect(t.read(false, false).lines.filter(l => l.tone === 'bad').map(l => l.text)).toEqual(['Broken in <path>', 'Refused by <address>']);
+  win.dispatchEvent(Object.assign(new Event('error'), { message: 'Broken in /Users/someone/thing.js' })); win.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: new Error('Refused by https://a.b/c?d') }));
   const r = t.report(); expect(r).toContain('Test 1.0'); expect(r).toContain('maker, a1'); expect(r).toContain('passes left out: film'); expect(r).toContain('said once'); expect(r).toContain('Last loss: gone at <address>'); expect(r).toContain('Left out after losses: film');
   expect(r).toContain('1970-01-01 00:00:00 UTC; unknown: at <address>; build old1; 1920 × 1080, tier 0, 2000 MB; star system with living planet; last sent: frame (body-trace), passes joined'); expect(r).not.toMatch(/someone|https?:|secret/);
 });

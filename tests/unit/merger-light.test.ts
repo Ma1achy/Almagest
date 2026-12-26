@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { generateGalaxySplats } from '../../src/photometric/procedural';
-import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatFlags, Word } from '../../src/photometric/types';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { generateGalaxySplats } from '../../src/makers/galaxy/procedural';
+import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatFlags, Word } from '../../src/makers/galaxy/types';
 
 // A merger's galaxies were .35 % fainter than the same galaxies alone. Nothing is lost: alone, a galaxy with gas has regions with
 // maps, whose lines shine beside their stars' whole light; in a scene its regions are packets, whose lines are a part of theirs.

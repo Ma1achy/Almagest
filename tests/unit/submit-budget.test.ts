@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GpuClock, MARCH_MS_PER_PIXEL, SUBMIT_BUDGET_MS, bandRows, carefulSubmits, marchGroups, marchPlan } from '../../src/photometric/gpu/submit-budget';
+import { GpuClock, MARCH_MS_PER_PIXEL, SUBMIT_BUDGET_MS, bandRows, carefulSubmits, marchGroups, marchPlan } from '../../src/engine/gpu/submit-budget';
 
 describe('submit budget', () => {
   it('fits marches per submit to the budget and bands a march that alone exceeds it', () => {

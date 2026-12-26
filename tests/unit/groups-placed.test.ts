@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import source from '../../src/shaders/photometric/stellar-field.wgsl?raw';
-import { groupsPlaced, isAccepted, showcaseRegions } from '../../src/photometric/generator';
-import { namedClouds } from '../../src/photometric/generator/accepted/named-clouds';
-import { ALL_SCENARIOS, findScenario } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { stellarPattern } from '../../src/photometric/stellar-volume';
-import { youngFace } from '../../src/photometric/volume/young-map';
-import { mergerProgenitorParams } from '../../src/photometric/scene/galaxy-spec';
+import source from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
+import { groupsPlaced, isAccepted, showcaseRegions } from '../../src/makers/galaxy/generator';
+import { namedClouds } from '../../src/makers/galaxy/generator/accepted/named-clouds';
+import { ALL_SCENARIOS, findScenario } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { stellarPattern } from '../../src/engine/volume/stellar-volume';
+import { youngFace } from '../../src/makers/galaxy/scene/young-map';
+import { mergerProgenitorParams } from '../../src/makers/galaxy/scene/galaxy-spec';
 
 const fn = (name: string) => { const m = source.match(new RegExp(`\\nfn ${name}\\((.*\\}\\n|[\\s\\S]*?\\n\\}\\n)`)); if (!m) throw Error(name); return m[0]; };
 /** The accepted disc's own light under 100 Myr on its plane, as the march asks for it: al_disc with the map's knots and skirt. */

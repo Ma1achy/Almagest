@@ -1,0 +1,6 @@
+# Microraptor at a run
+camera aim=a,trunk2 steady=1 off=.35,-1.25,.12 shift=-.03,0,-.05 fov=42 size=960,540
+view sun 318 20
+view spp 5
+view shaded 1
+animal a kind=microraptor go=1.9,2 seed=2 fine=1.4 coarse=1.2

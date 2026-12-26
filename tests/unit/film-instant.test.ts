@@ -2,16 +2,18 @@ import {it, expect} from 'vitest';
 import {createHash} from 'node:crypto';
 import instantData from '../../data/parts/instant.json';
 import hardware from '../../data/parts/cameras.json';
-import {filmDevice, library, stockOptions, type FilmId, type Hardware, type Medium} from '../../src/photometric/film/device';
-import {catalogue, check, rigId, rigOf} from '../../src/photometric/film/rig';
-import {developAt, development, effectiveAge, transferSigma, filmParameters, transfer, type FilmFrame} from '../../src/photometric/film/parameters';
-import {ejectionTransmission, instantParameters, leakFamilies} from '../../src/photometric/film/instant';
+import {filmDevice, library, stockOptions, type FilmId, type Hardware, type Medium} from '../../src/engine/film/device';
+import {catalogue, check, rigId, rigOf} from '../../src/engine/film/rig';
+import {developAt, development, effectiveAge, transferSigma, filmParameters, transfer, type FilmFrame} from '../../src/engine/film/parameters';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import leakShader from '../../src/engine/film/shaders/leak.wgsl?raw';
+import {ejectionTransmission, instantParameters, leakFamilies} from '../../src/engine/film/instant';
 
 const frame = (id: FilmId, extra: Partial<FilmFrame> = {}): FilmFrame => ({id, cdPerUnit:2, skyCd:.001, seconds:1/125,
   fNumber:Math.max(8, filmDevice(id).lens.fRange![0]!), automatic:false, tracking:false, crop:1, frame:3, ...extra});
 
 it('keeps sealed roll-film bodies bit-identical to the audited parameters', () => {
-  // SHA-1 of filmParameters. Last renewed when row 465 got the longest shutter time and the room for highlights; no other cell changed.
+  // SHA-1 of filmParameters. Last renewed when row 469 got the aim of the brightest tenth in its last place; no other cell changed.
   const d = filmParameters({...frame('portra'),program:'Av',automatic:true} as FilmFrame,640,480);
   expect(createHash('sha1').update(Buffer.from(d.buffer)).digest('hex').slice(0,12)).toBe(BASE_PORTRA);
   for (const id of ['portra','trix','cinestill','ektar','velvia_50'] as FilmId[]) {
@@ -20,7 +22,7 @@ it('keeps sealed roll-film bodies bit-identical to the audited parameters', () =
     expect(instantParameters(frame(id))[7], id).toBe(0);
   }
 });
-const BASE_PORTRA = '4a038bdf064c';
+const BASE_PORTRA = 'c76d692c8716';
 
 it('leaves roll-film parameters untouched by the instant and leak controls', () => {
   // Invariant behind the pinned hash above (re-pin it if portra's data changes).
@@ -200,4 +202,17 @@ it('sizes large-format prints, grain and view from the format', () => {
   // Each 4×5 emulsion sold as 55x pack fits the 550 holder as well as the 545.
   expect(check({lens:'lf_150',body:'lf_550',stock:'polacolor_59',reader:'print'}).filter(i=>!i.note)).toEqual([]);
   expect(check({lens:'lf_150',body:'lf_550',stock:'polaroid_57',reader:'print'}).filter(i=>!i.note)).not.toEqual([]);
+});
+
+it('fogs a print by the second of its ejection, however long the shutter was open', () => {
+  // Counted through a 25 hour exposure, the ejection made every long print white.
+  expect(leakFamilies.indexOf('ejection')).toBe(6);
+  const from = leakShader.indexOf('fn leak_seconds'), run = (family: number, waits: number, effective: number) => {
+    const out = new Float32Array(1);
+    new WgslExec(new WgslParser().parse(`@group(0) @binding(0) var<storage,read_write> out: array<f32>;
+      ${leakShader.slice(from, leakShader.indexOf('\n', from))}
+      @compute @workgroup_size(1) fn main() { out[0] = leak_seconds(${family}, ${waits.toFixed(3)}, ${effective.toFixed(3)}); }`)).dispatchWorkgroups('main', 1, { 0: [out] });
+    return out[0];
+  };
+  expect(run(6, 1, 9192)).toBe(1); expect(run(0, 2, 9192)).toBe(9194);
 });

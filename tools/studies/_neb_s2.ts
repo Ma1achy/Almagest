@@ -1,5 +1,5 @@
 // Why [S II] is too strong: M16 and M20 step by step. R pc, slit offset / R, hottest star Msun, measured N II, S II
-const P='/src/photometric/';const h=await import(P+'volume/hii-clusters') as any,{spitzer}=await import(P+'physics/nebular/front') as any,{nebularLines}=await import(P+'physics/gas/nebula') as any,{params}=await import(P+'physics/data/params') as any;
+const P='/src/';const h=await import(P+'makers/galaxy/scene/hii-clusters') as any,{spitzer}=await import(P+'makers/galaxy/physics/nebular/front') as any,{nebularLines}=await import(P+'makers/galaxy/physics/gas/nebula') as any,{params}=await import(P+'makers/galaxy/physics/data/params') as any;
 for(const [n,q,R,m,b,N,S,SH] of [['M20',.7,3.5,30,.05,.387,.158,-.33],['M16',7,9,55,.06,.527,.178,-.25]] as any){
  let a=0,z=40;for(let i=0;i<40;i++){const c=(a+z)/2;if(1.4*spitzer(q*1e49,100,c)<R)a=c;else z=c;}
  const r=h.lineMix({q:q*1e49,ageMyr:Math.min(a,3),logZ:0,massMsun:50*(m/8)**1.35,others:[]});

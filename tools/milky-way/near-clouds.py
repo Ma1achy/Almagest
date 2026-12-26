@@ -1,6 +1,6 @@
 """Clouds within 430 pc of the Sun, from the 3D dust map of Edenhofer+2024 (doi:10.5281/zenodo.10658339, CC BY 4.0).
 
-Run in photoreal: python tools/milky-way/near-clouds.py <mean_and_std_healpix.fits> > src/photometric/physics/data/near-clouds.json
+Run in photoreal: python tools/milky-way/near-clouds.py <mean_and_std_healpix.fits> > src/makers/galaxy/physics/data/near-clouds.json
 The file on disk may be cut off: the shells present are used (69-422 pc in ours).
 
 What is fitted: the map, less the complexes already named (local-ism.json, their Planck masses), less the smooth
@@ -62,8 +62,8 @@ def read_map(path, x, y, z):
 
 
 def named(x, y, z):
-    clouds = json.load(open('src/photometric/physics/data/local-ism.json'))['clouds']
-    parts = json.load(open('src/photometric/physics/data/cloud-mixture.json'))
+    clouds = json.load(open('src/makers/galaxy/physics/data/local-ism.json'))['clouds']
+    parts = json.load(open('src/makers/galaxy/physics/data/cloud-mixture.json'))
     out = np.zeros(x.shape)
     for c in clouds:
         l, b, pa = np.radians([c['l'], c['b'], c['paDeg']])

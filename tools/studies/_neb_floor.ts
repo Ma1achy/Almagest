@@ -1,6 +1,6 @@
 // All clouds, gas within 5/10/20 pc of the birthplace against Larson's m(r) = 460 Msun r^1.9 (r: radius; Kauffmann+2010b), for three floors.
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural') as any;
-const hc=await import(P+'volume/hii-clusters') as any,{sceneDust,sceneField}=await import(P+'physics/gas/birthplace') as any,Ga=await import(P+'physics/gas/gather') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural') as any;
+const hc=await import(P+'makers/galaxy/scene/hii-clusters') as any,{sceneDust,sceneField}=await import(P+'makers/galaxy/physics/gas/birthplace') as any,Ga=await import(P+'makers/galaxy/physics/gas/gather') as any;
 const c=generateProceduralSplats({...findScenario('milky_way')!.params}).structureCtx,pc=1000*c.gas!.kpcPerUnit,dust=sceneDust(c),lay=hc.discLayers(c.gas!,dust.plane),field=sceneField(dust),n=(p:number[],w:number)=>lay.mean(p)*field(p,w),o=new Float64Array(5);
 const q=(a:number[],p:number)=>[...a].sort((x,y)=>x-y)[Math.floor(p*(a.length-1))]!,s=(a:number[])=>[.16,.5,.84].map(p=>q(a,p).toPrecision(3)).join('/');
 const hosts=(c.hii!.clusters as any[]).filter(x=>x.gather),want=(R:number)=>460*R**1.9/(4/3*Math.PI*R**3)/.03463;

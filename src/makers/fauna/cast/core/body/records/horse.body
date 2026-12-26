@@ -1,0 +1,135 @@
+# Horse, Equus caballus, riding type, 1.63 m at the withers, 540 kg. Lengths: docs/objects/animals-2.md. Skin and muscles from the shared hoofed list at 1.55 times.
+body horse cell=.0066
+use hoofed scale=1.55
+bone root - from=0,0,1.42 len=.03 dir=0
+chain thorax root n=6 len=.80 dir=0,-6,-16,-24 from=0,0,0 range=-4,4,-5,5,-5,5
+chain neck thorax6 n=6 len=.76 dir=30,46,56,58,50,36 range=-34,34,-28,28,-20,20
+bone head neck6 len=.600 dir=-54 range=-45,60,-35,35,-40,40
+bone jaw head from=.17,-.098,0 len=.400 dir=-49 range=-25,1,-3,3,-1,1
+chain lumbar root n=3 len=.36 dir=178,176,175 from=0,0,0 range=-9,9,-6,6,-4,4
+bone pelvis lumbar3 len=.53 dir=194 range=-10,20,-5,5,-5,5
+chain tail pelvis n=6 len=.44 dir=206,238,258,266 from=.78,.085,0 range=-30,80,-40,40,-10,10
+bone scapula~ thorax4 from=.60,.100,.085 len=.375 dir=-60 splay=11 range=-20,24,-6,10,-6,6
+bone humerus~ scapula~ len=.290 dir=-133 splay=-5 r=.036,.028,.034 k=.010 range=-55,50,-10,16,-12,12
+bone radius~ humerus~ len=.402 dir=-90 splay=-1 r=.034,.023,.030 k=.008 range=-30,95,-3,3,-4,4
+bone carpus~ radius~ len=.070 dir=-90 range=-70,4,-2,2,-2,2
+bone mcarp~ carpus~ len=.275 dir=-90 r=.0235,.0175,.0215 k=.006 range=-75,2,-3,3,-3,3
+bone pastern~ mcarp~ len=.110 dir=-54 range=-85,38,-3,3,-3,3
+bone toe~ pastern~ len=.072 dir=-52 range=-45,30,-4,4,-4,4
+bone femur~ pelvis from=.62,-.110,.150 len=.400 dir=-62 splay=7 r=.036,.027,.038 k=.010 range=-40,55,-12,28,-15,15
+bone tibia~ femur~ len=.388 dir=-121 splay=-4 r=.034,.022,.028 k=.008 range=-75,45,-4,4,-6,6
+bone tarsus~ tibia~ len=.105 dir=-92 range=-35,80,-2,2,-3,3
+bone mtars~ tarsus~ len=.318 dir=-88 r=.0235,.0180,.0215 k=.006 range=-6,6,-2,2,-3,3
+bone hpastern~ mtars~ len=.105 dir=-56 range=-85,38,-3,3,-3,3
+bone htoe~ hpastern~ len=.070 dir=-53 range=-45,30,-4,4,-4,4
+mark foot-fore~ toe~ .92 0 0
+mark foot-hind~ htoe~ .92 0 0
+bone ear~ head from=.015,.064,.042 len=.165 dir=62 splay=13 front=.85,.42,.0 range=-90,40,-50,50,-90,90
+loft chest k=.03
+  thorax6 1.10 .05 .34 .080
+  thorax6 .20 .12 .420 .125 1.7 2.1
+  thorax5 .20 .205 .475 .160 1.4 2.1
+  thorax4 .20 .230 .545 .195 1.3 2.1
+  thorax3 .20 .200 .575 .235 1.35 2.2
+  thorax2 .20 .140 .590 .275 1.6 2.2
+  thorax1 .20 .125 .585 .296 1.8 2.2
+  lumbar1 .40 .125 .560 .298 1.9 2.2
+  lumbar2 .40 .130 .510 .285 1.9 2.2
+  lumbar3 .40 .140 .450 .255 1.9 2.1
+  pelvis .12 .155 .370 .215 1.9 2.0
+  pelvis .50 .150 .290 .175 1.9 2.0
+  pelvis .80 .110 .210 .125 2 2
+  pelvis .94 .065 .150 .085
+loft tailflesh kind=bone k=.03
+  pelvis .62 .040 .050 .055 f=.072
+  tail1 .50 .037 .035 .038
+  tail4 .50 .024 .023 .025
+  tail6 1.0 .012 .012 .013
+loft neckflesh k=.04
+  thorax4 .30 .185 .34 .090 1.7 2
+  thorax5 .40 .215 .36 .115 1.6 2
+  thorax6 .50 .215 .370 .125 1.6 2
+  neck1 .50 .205 .315 .115 1.6 2
+  neck2 .60 .190 .250 .102 1.6 2
+  neck3 .70 .170 .198 .092 1.6 2
+  neck4 .80 .148 .158 .082 1.6 2
+  neck5 .80 .118 .132 .076 1.7 2
+  neck6 .80 .076 .110 .074 1.9 2
+loft windpipe k=.03
+  neck6 .60 .026 .028 .030 f=-.100
+  neck5 .40 .032 .032 .034 f=-.122
+  neck4 .30 .026 .026 .030 f=-.150
+  neck3 .10 .020 .020 .024 f=-.186
+loft skull kind=bone k=.016
+  head -.03 .040 .050 .050
+  head .07 .068 .070 .070 2 2.2
+  head .18 .082 .080 .086 2 2.2
+  head .30 .084 .092 .098 2.4 2.2
+  head .42 .074 .092 .084 2.5 2.2
+  head .56 .060 .078 .064 2.4 2.2
+  head .70 .050 .064 .052 2.3 2.2
+  head .84 .047 .058 .052 2.3 2.2
+  head .95 .043 .054 .052 2.4 2.3
+  head 1.00 .032 .044 .044 2.4 2.3
+  head 1.03 .014 .020 .026 2.4 2.3
+loft mandible kind=bone k=.016
+  jaw -.10 .080 .046 .062
+  jaw .08 .075 .064 .066 2.2 2.1
+  jaw .28 .056 .058 .056 2.2 2
+  jaw .52 .042 .040 .040
+  jaw .78 .030 .030 .036
+  jaw .95 .026 .030 .036 2.3 2.2
+  jaw 1.04 .015 .018 .024
+muscle chewer~ head .36 -.040 .086 : jaw .02 -.020 .062  w=.082,.072 t=.017 tend=.05,.05 belly=.5 k=.012
+muscle temple~ head .10 .056 .040 : head .28 .000 .082  w=.040,.026 t=.014 tend=.02,.1 k=.014
+knob cheekbone~ head .50 -.012 .070 r=.105,.0095,.013 k=.018
+knob brow~ head .345 .050 .076 r=.034,.015,.014 k=.020
+knob brow-hind~ head .255 .020 .094 r=.018,.018,.009 k=.020
+ball cheek~ head .60 -.074 .040 r=.105,.034,.020 k=.040
+ball ear-root~ head .025 .054 .040 r=.032,.034,.026 k=.024
+eye eye~ head .350 .018 .083 r=.0215 yaw=58 pitch=8 tilt=-4 open=1.05 h=.74,.58 lid=.0030
+swell lid-top~ head .350 .043 .088 r=.022,.010,.016 amp=.0035
+dent temple-pit~ head .235 .046 .076 r=.022,.014,.018 amp=.0065
+dent nose-side~ head .72 .018 .050 r=.075,.012,.012 amp=.0055
+cut nostril~ k=.007
+  head 1.012 .0090 .0140 .0100 f=.0050 o=.0270
+  head .975 .0110 .0150 .0120 f=.0100 o=.0400
+  head .925 .0050 .0070 .0110 f=.0200 o=.0520
+swell nostril-wing~ head .950 .0260 .0420 r=.032,.012,.014 amp=.0065
+swell nostril-low~ head .965 -.0080 .0480 r=.026,.010,.012 amp=.0045
+groove lip~ head 1.022 -.0400 .000 : head .965 -.0430 .0330 : head .88 -.0470 .0460 : head .80 -.0490 .0510  w=.0070 t=.0022 tend=.0,.2 roll=90 k=.0035
+swell upper-lip~ head .945 -.028 .044 r=.045,.014,.016 amp=.0050
+swell chin head .94 -.080 .000 r=.030,.018,.024 amp=.0070
+fine nose head .97 0 0 r=.070 edge=.0024
+fine mouth~ head .88 -.045 .040 r=.045 edge=.0030
+hoof hoof~ toe~ .62 0 0 len=.135 wide=.063 high=.082 slope=51
+hoof hhoof~ htoe~ .62 0 0 len=.128 wide=.057 high=.080 slope=53
+ear ear~ ear~ 0 0 0 len=.185 wide=.046 roll=168,138,85 bend=.10 tip=1.35 t=.0045
+skin * thick=.0030 gap=.009 slide=.6 edge=.0110
+skin thorax*,lumbar* thick=.0036 gap=.030 slide=.9 edge=.0130
+skin neck* thick=.0038 gap=.024 slide=.8 edge=.0115
+skin head,jaw thick=.0020 gap=.0034 slide=.35 edge=.0062
+skin scapula,humerus thick=.0034 gap=.028 slide=.9 edge=.0110
+skin pelvis,femur thick=.0034 gap=.026 slide=.85 edge=.0115
+skin tibia thick=.0026 gap=.012 slide=.5 edge=.0080
+skin radius thick=.0026 gap=.004 slide=.5 edge=.0075
+skin carpus,mcarp,tarsus,mtars thick=.0020 gap=.0020 slide=.3 edge=.0056
+skin pastern,toe,hpastern,htoe thick=.0024 gap=.0014 slide=.2 edge=.0052
+fat all t=.0020
+pad rump-fat~ pelvis .30 .100 .110 r=.24,.10,.15 amp=.010
+mod fat all t 5
+mod thin all t .1
+mod thin chest w .90
+mod thin rump*,thigh*,gracilis,long-back,triceps*,infraspinatus,supraspinatus t .62
+vein face~ jaw .24 -.050 .050 : head .60 -.040 .062 : head .52 .012 .062 r=.0032 show=.7
+vein milk~ thorax4 .2 -.520 .110 : thorax2 .2 -.500 .160 : lumbar1 .4 -.440 .200 r=.0060 show=.6
+vein side~ thorax3 .4 -.420 .215 : thorax1 .3 -.380 .275 : lumbar2 .2 -.340 .270 r=.0036 show=.45
+vein arm~ radius .15 .034 -.010 : radius .55 .030 -.020 : radius .92 .016 -.030 r=.0040 show=.6
+vein thigh~ mtars .10 .016 .026 : tibia .80 .022 .022 : tibia .35 -.018 .034 : femur .75 -.085 .062 r=.0042 show=.6
+mod male neckflesh up 1.12
+mod male neckflesh w 1.08
+mod young * len .64
+mod young * girth .50
+mod young * from .62
+mod young * w .52
+mod young * t .48

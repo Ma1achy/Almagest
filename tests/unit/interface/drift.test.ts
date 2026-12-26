@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filmParameters } from '../../../src/photometric/film/parameters';
+import { filmParameters } from '../../../src/engine/film/parameters';
 import { rig } from './rig';
 
 describe('stars that drift', () => {

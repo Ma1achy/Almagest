@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "id": "long-arms",
+ "base": "two straight arms on a plain that feel space stretch",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 1676,
+ "step": "now",
+ "need": {
+  "signal": "strain",
+  "wave": 1.064e-06,
+  "faint": 1e-23,
+  "field": 180
+ },
+ "place": {
+  "where": "valley"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

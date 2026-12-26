@@ -1,7 +1,7 @@
 /** Ferns as living-ground/plants.ts `fern` makes them (cloud/living-places adea8756b): fronds in a ring, each cut twice into leaflets with lobes. Lost and torn leaflets (photo-real/src/plant.rs `frond`) are still to come. */
-import { GOLD, Mesh, Rand, type V3, along, sat, scale } from '../../flora/kit';
-import { leaf } from '../../flora/leaf';
-import { type Put, bunches } from '../../flora/pack';
+import { GOLD, Mesh, Rand, type V3, along, sat, scale } from '../../makers/flora/kit';
+import { leaf } from '../../makers/flora/leaf';
+import { type Put, bunches } from '../../makers/flora/pack';
 import type { Made } from '../../engine/kind';
 
 export const FERNS = 4;

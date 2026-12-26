@@ -46,13 +46,13 @@ The kernel (`numbers.wgsl`) is added after the march's own text and uses the sam
 
 Cost, set by `numbersDetail` (pixels a ray is wide, default 2). At 3024 x 1890 with 2: 1.43 million rays, 44 steps each on average and 51 at most in a spiral seen whole, one sample a step, 22.9 MB for the sums and up to 5.7 MB for the coarse first picture. A ray ends after 1536 steps whatever happens; from step 384 on they grow. The rays are cut into rows by the measured speed, at most half the budget of one submission each. A view that stands still is not marched again.
 
-Hooks: `dust-volume.ts` (`kernelText`, `kernelGroup`), `volume/host.ts` (`gasLayers`), `renderer.ts` (the pass after the dark matter), `types.ts`, `export.ts`, `graph/observe.ts`, `ui/schema.ts`, `ui/digicam.ts`.
+Hooks: `dust-volume.ts` (`kernelText`, `kernelGroup`), `engine/volume/host.ts` (`gasLayers`), `renderer.ts` (the pass after the dark matter), `types.ts`, `export.ts`, `engine/camera/graph/observe.ts`, `ui/schema.ts`, `ui/digicam.ts`.
 
 Weak points: each phase has one temperature (15, 80, 8000 and 8000 K), so the temperature view shows the mix of phases, nothing finer. Gas that was gathered into star-forming clouds is shown where it was before. Dust of the halo does not count as gas. The normal picture is still drawn underneath. Ellipticals hold no gas tree and stay empty in gas views. Not on film.
 
 ## 3. Colours of the bands
 
-Up to twelve bands in one picture, each with a colour and a strength. Data: `observe/band-colours.ts`; call: `session.applyBandPalette(bands)`; state: `obs.bandPalette`. `paletteProblems` says in words what is wrong with a palette, `paletteOfSurvey` gives a survey's own as a start, `gradientPalette` spreads bands over a gradient (four are there).
+Up to twelve bands in one picture, each with a colour and a strength. Data: `engine/camera/observe/band-colours.ts`; call: `session.applyBandPalette(bands)`; state: `obs.bandPalette`. `paletteProblems` says in words what is wrong with a palette, `paletteOfSurvey` gives a survey's own as a start, `gradientPalette` spreads bands over a gradient (four are there).
 
 Three palettes follow published lists: JWST NIRCam wide bands of the Cosmic Cliffs, JWST NIRCam narrow bands of the Carina jets (the colour keys printed on the NASA and STScI compass images), and the five bands of PHANGS-HST. Oxygen III and sulphur II filters are not registered, so the well known Hubble palette is missing.
 
@@ -62,7 +62,7 @@ Cost: bands cost rows in tables, not marches. A channel's four strongest bands k
 
 ## 4. The camera's node graph as data
 
-`graph/chain.ts`: `chainOf(obs)` reads the chain in force, `add`, `remove`, `connect`, `move` and `route` return a new chain with what is wrong with it in words, `faults` checks one, `lower` writes a sound chain back into the settings. Four stages can be put in and taken out: Artefacts, Dark matter, Numbers, Drawing. The last three can be ordered; the engine follows (`obs.overlays`).
+`engine/camera/graph/chain.ts`: `chainOf(obs)` reads the chain in force, `add`, `remove`, `connect`, `move` and `route` return a new chain with what is wrong with it in words, `faults` checks one, `lower` writes a sound chain back into the settings. Four stages can be put in and taken out: Artefacts, Dark matter, Numbers, Drawing. The last three can be ordered; the engine follows (`obs.overlays`).
 
 The physical stages cannot be reordered: light passes the optics before the detector, and a wrong edge is refused with a reason. The interface still draws its old picture of the graph; it has to call this file to show more. No cost on the graphics card.
 
@@ -74,7 +74,7 @@ Switch: `obs.dustShafts`, the number of regions with shadows (0 to 32, off by de
 
 Cost at 3024 x 1890 with 16: once a scene and region 4356 directions of 46 samples (3.2 million samples for all), in rows cut to half the budget of a submission; a map of 13.4 MB; and 95 x 60 x 192 cells for the light (8.8 MB, once a camera) in place of 48 x 30 x 128 (1.5 MB). The march of the picture itself takes the same steps.
 
-Hooks: `dust-volume.ts` (`setShafts`, the pass in `fillRegions`, keys), `volume/host.ts` (`brightRegions`), `renderer.ts` (one line before the planes are sized), `types.ts`, `export.ts`, `ui/schema.ts`.
+Hooks: `dust-volume.ts` (`setShafts`, the pass in `fillRegions`, keys), `engine/volume/host.ts` (`brightRegions`), `renderer.ts` (one line before the planes are sized), `types.ts`, `export.ts`, `ui/schema.ts`.
 
 Weak points: only star-forming regions throw shadows, not older clusters or single field stars, whose light is in the smooth table. A direction is 3 degrees wide, so a shaft 500 pc out is no sharper than 30 pc. Light scattered twice is left out, as before. Shadows of named clouds (the Milky Way's) are missing, and the shadows stand still while the eddies move.
 
@@ -84,7 +84,7 @@ A record `dust: [{ star, level, pole, centre?, inner?, outer? }]` in a star syst
 
 Switch: the record. Without one the body shader's text is the old one, line for line. Cost: 24 steps a pixel and star with a record (at most four), inside the picture of the star system only; one buffer of 2.4 KB. Bound: `ZODI_STEPS`.
 
-Hooks: `body/trace.wgsl` (marked lines), `body/pass.ts`, `body/frame.ts`, `body/scene.ts`. Weak points: no asteroid bands, no ring of the Earth, no gap a planet clears; the cloud does not dim what lies behind it.
+Hooks: `engine/body/shaders/trace.wgsl` (marked lines), `engine/body/pass.ts`, `engine/body/frame.ts`, `engine/body/scene.ts`. Weak points: no asteroid bands, no ring of the Earth, no gap a planet clears; the cloud does not dim what lies behind it.
 
 ## 8. Young clusters keep their places
 

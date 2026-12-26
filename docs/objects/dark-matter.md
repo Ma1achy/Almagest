@@ -18,13 +18,13 @@ In code: `obs.darkMatter = true`, `obs.darkMatterMix` 0 to 1, `darkMatterRange` 
 
 | Piece | Where |
 |---|---|
-| Mass formula, profile, contraction, rotation curve | `src/photometric/physics/dark-matter.ts` |
-| Corrected halo in the galaxy model | `ContractedHalo` in `physics/potential.ts` |
-| Clumps in the octree | `scene/dark-clumps.ts` |
-| Haloes, companion, trail, mergers | `scene/dark-matter-scene.ts` |
-| Clusters, collision, threads, web | `scene/dark-surroundings.ts` |
-| Passes and shader | `gpu/dark-matter.ts`, `src/shaders/photometric/dark-matter.wgsl` |
-| Colours, ranges, legend | `observe/dark-matter-look.ts` |
+| Mass formula, profile, contraction, rotation curve | `src/makers/galaxy/physics/dark-matter.ts` |
+| Corrected halo in the galaxy model | `ContractedHalo` in `makers/galaxy/physics/potential.ts` |
+| Clumps in the octree | `makers/galaxy/scene/dark-clumps.ts` |
+| Haloes, companion, trail, mergers | `makers/galaxy/scene/dark-matter-scene.ts` |
+| Clusters, collision, threads, web | `makers/galaxy/scene/dark-surroundings.ts` |
+| Passes and shader | `engine/gpu/dark-matter.ts`, `src/engine/shaders/dark-matter.wgsl` |
+| Colours, ranges, legend | `engine/camera/observe/dark-matter-look.ts` |
 | Tests | `tests/unit/dark-matter.test.ts`, `dark-matter-scene.test.ts` |
 | Pictures, operation counts, curve | `tools/objects/dark-matter/` |
 

@@ -2,7 +2,7 @@
 import { pcg4d } from '../../core/rng';
 import * as det from '../det';
 
-export const S = { stars: 1, giant: 2, inner: 3, outer: 4, planet: 5, orbit: 6, spin: 7, moon: 8, ring: 9, belt: 10, comet: 11, air: 12, plane: 13 } as const;
+export const S = { stars: 1, giant: 2, inner: 3, outer: 4, planet: 5, orbit: 6, spin: 7, moon: 8, ring: 9, belt: 10, comet: 11, air: 12, plane: 13, dead: 14, twin: 15 } as const;
 
 export class Chance {
   constructor(readonly lo: number, readonly hi = 0) {}

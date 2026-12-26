@@ -1,0 +1,15 @@
+# Standing, weight on the left hind leg, the right one eased; head turned to the watcher, ears apart
+root -.012 .012 -.004 0 0 1.2
+foot fore.l .05 0
+foot fore.r -.04 .004
+foot hind.r .13 -.006
+foot hind.l -.06 .006
+neck1 2 -4
+neck2 0 -6 -6
+neck3 0 -4 -9
+neck4 0 -2 -11
+neck5 2 -2 -11
+neck6 4 -4 -10
+head 12 -14 0
+ear.l 4 -6 10
+ear.r -16 8 -20

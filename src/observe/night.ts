@@ -24,6 +24,8 @@ export interface NightInput {
   noMoon?: boolean;
   /** Leaves the faint stars out, where a picture draws them itself. */
   noStars?: boolean;
+  /** Another world's sky (ours.ts) in place of the Sun and Moon of Earth's calendar. */
+  ours?: { sun: Horizontal; moon: Night['moon'] | null; /** Its full light over our full Moon's. */ moonGain: number; /** Air over Earth's, 0 to 1: how much there is to glow and to carry dusk. */ air: number; /** Angle from the sun, and from the plane its dust lies in. */ from(h: Horizontal): { sunDeg: number; planeDeg: number }; stars: readonly [blue: number, red: number] };
 }
 
 /** V surface brightness of one S10 unit: a star of magnitude 10 in a square degree. */
@@ -133,7 +135,7 @@ export interface Night { sunAlt: number; moon: { altDeg: number; azDeg: number; 
 export interface SkyLight { all: Spectrum; airglow: Spectrum; zodiacal: Spectrum; stars: Spectrum; moon: Spectrum; twilight: Spectrum; town: Spectrum }
 
 export function night(o: NightInput): Night {
-  const T = centuries(o.jd), s = sunFor(o.place, o.jd), m = moonFor(o.place, o.jd), d = depths(o.air), sunLon = sun(T).lonDeg;
+  const T = centuries(o.jd), x = o.ours, s = x?.sun ?? sunFor(o.place, o.jd), m = x ? x.moon ?? { altDeg: -90, azDeg: 0, phaseDeg: 180, lit: 0 } : moonFor(o.place, o.jd), d = depths(o.air), sunLon = sun(T).lonDeg;
   const glow = scaled(GLOW, airglowS10(o.solarFlux ?? 130) / dex(-.4 * (surfaceMagnitude(GLOW) - S10)));
   const dusk = ofSurface(DUSK, twilightV(s.altDeg));
   const led = o.town?.led ?? .5, lamps = ofSurface(add(ofSurface(SODIUM, 0).map(x => x * (1 - led)), ofSurface(LED, 0), led), 0);
@@ -143,11 +145,11 @@ export function night(o: NightInput): Night {
       const q = fromHorizontal(h, o.place, o.jd), mass = airMass(h.altDeg), e = toEcliptic(q, T), g = toGalactic(q);
       const kept = veiled(d, mass);
       const lit = (spec: Spectrum) => spec.map((x, i) => x * kept[i]!);
-      const airglow = lit(scaled(glow, shell(h.altDeg)));
-      const zodiacal = lit(ofSurface(SUNLIGHT, fromS10(zodiacalS10(e.lonDeg - sunLon, e.latDeg))));
-      const stars = o.noStars ? spectrum(() => 0) : lit(between2(...starlightS10(g.lDeg, g.bDeg)));
-      const moon = o.noMoon || m.altDeg < -.8 ? spectrum(() => 0) : moonSky(d, m.phaseDeg, betweenOnSky(h, m), Math.max(0, m.altDeg), h.altDeg);
-      const near = cos(half(h.azDeg - s.azDeg) * DEG) * cos(Math.max(0, h.altDeg) * DEG), twilight = scaled(dusk, exp((.35 + 1.1 * clamp(-s.altDeg / 12, 0, 1)) * near));
+      const airglow = lit(scaled(glow, shell(h.altDeg) * (x?.air ?? 1))), way = x?.from(h);
+      const zodiacal = lit(ofSurface(SUNLIGHT, fromS10(way ? zodiacalS10(way.sunDeg, way.planeDeg) : zodiacalS10(e.lonDeg - sunLon, e.latDeg))));
+      const stars = o.noStars ? spectrum(() => 0) : lit(between2(...(x?.stars ?? starlightS10(g.lDeg, g.bDeg))));
+      const moon = o.noMoon || m.altDeg < -.8 ? spectrum(() => 0) : scaled(moonSky(d, m.phaseDeg, betweenOnSky(h, m), Math.max(0, m.altDeg), h.altDeg), x?.moonGain ?? 1);
+      const near = cos(half(h.azDeg - s.azDeg) * DEG) * cos(Math.max(0, h.altDeg) * DEG), twilight = scaled(dusk, (x?.air ?? 1) * exp((.35 + 1.1 * clamp(-s.altDeg / 12, 0, 1)) * near));
       const v = o.town?.zenithV ?? Infinity, side = o.town?.azDeg == null ? 1 : 1 + (o.town.lean ?? 1) * cos(half(h.azDeg - o.town.azDeg) * DEG) * cos(Math.max(0, h.altDeg) * DEG);
       const town = v === Infinity ? spectrum(() => 0) : scaled(lamps, dex(-.4 * v) * townRise(h.altDeg) * Math.max(.1, side));
       const all = spectrum(() => 0);

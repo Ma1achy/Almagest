@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { summariseTiles } from '../../src/photometric/gpu/tile-diagnostics';
-import abi from '../../src/shaders/photometric/generated/abi.wgsl?raw';
-import types from '../../src/shaders/photometric/splat-types.wgsl?raw';
-import prefix from '../../src/shaders/photometric/tile-prefix-scatter.wgsl?raw';
-import sort from '../../src/shaders/photometric/tile-sort.wgsl?raw';
-import raster from '../../src/shaders/photometric/tile-radiative-raster.wgsl?raw';
+import { summariseTiles } from '../../src/engine/gpu/tile-diagnostics';
+import abi from '../../src/generated/shaders/abi.wgsl?raw';
+import types from '../../src/engine/points/shaders/splat-types.wgsl?raw';
+import slots from '../../src/engine/points/shaders/tile-slot.wgsl?raw';
+import prefix from '../../src/engine/points/shaders/tile-prefix-scatter.wgsl?raw';
+import sort from '../../src/engine/points/shaders/tile-sort.wgsl?raw';
+import raster from '../../src/engine/points/shaders/tile-radiative-raster.wgsl?raw';
 
 // As in wide-indices, exercise the shader functions directly without emulating barriers.
 function fn(source: string, name: string) {
@@ -175,9 +176,9 @@ it('scatters each clipped row once across lane, group and slot boundaries', () =
   const unused = new Uint32Array(1);
   // wgsl_reflect iterates the characters of a single size ('64' becomes
   // 6 by 4). Spell out the two default dimensions for the interpreter.
-  const code = [abi, types, prefix.replace('@workgroup_size(64)', '@workgroup_size(64,1,1)')].join('\n');
+  const code = [abi, types, slots, prefix.replace('@workgroup_size(64)', '@workgroup_size(64,1,1)')].join('\n');
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('scatter_tiles', [2,16,1], {
-    0: [obs, bounds, unused, offsets, unused, cursors, entries, unused],
+    0: [obs, bounds, unused, offsets, unused, cursors, entries, unused, unused, new Float32Array(3)],
   });
   for (let i = 0; i < width; i++) {
     expect(cursors[i]).toBe(i === 7 ? 0 : count);
@@ -199,9 +200,9 @@ it('scatters Gaussian axes once across clipped tiles without touching the counts
   prim.set([5-16, 21], 12);
   const cache = new Uint32Array(38).fill(deferred);
   const unused = new Uint32Array(1);
-  const code = [abi, types, prefix.replace('@workgroup_size(64)', '@workgroup_size(64,1,1)')].join('\n');
+  const code = [abi, types, slots, prefix.replace('@workgroup_size(64)', '@workgroup_size(64,1,1)')].join('\n');
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('scatter_tiles', [1, 32, 1], {
-    0: [obs, bounds, cache, new Uint32Array(2), unused, new Uint32Array(2), new Uint32Array(1), unused, prim],
+    0: [obs, bounds, cache, new Uint32Array(2), unused, new Uint32Array(2), new Uint32Array(1), unused, prim, new Float32Array(3)],
   });
   const weights = new Float32Array(cache.buffer);
   expect(cache.slice(0, 5).every(x => x === deferred)).toBe(true);
@@ -209,4 +210,20 @@ it('scatters Gaussian axes once across clipped tiles without touching the counts
   expect(weights.slice(5, 21)).toEqual(weights.slice(21, 37));
   expect(weights[12]).toBeCloseTo(.198953, 5); // 2 erf(0.5 / (4 sqrt(2)))
   expect(weights[5]).toBeLessThan(weights[12]!);
+});
+
+it('keeps spill scratch off every list retained for a later march', () => {
+  const out = new Uint32Array(4);
+  execute(`
+    ${fn(prefix, 'retained_words')}
+    ${fn(prefix, 'spill_workers')}
+    @group(0) @binding(0) var<storage,read_write> out: array<u32>;
+    @compute @workgroup_size(1) fn main() {
+      out[0] = retained_words(16u, 16u, 4u);
+      out[1] = spill_workers(4u, 16u-out[0], 20u);
+      out[2] = retained_words(128u, 18002u, 9001u);
+      out[3] = retained_words(128u, 20000u, 100u);
+    }`, [out]);
+  expect([...out]).toEqual([8, 1, 0, 128]);
+  expect(raster).toContain('let off = start + wid.x');
 });

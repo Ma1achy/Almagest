@@ -1,12 +1,12 @@
-/** Heights that the page's own thread reads from pages made elsewhere (body/land/held.ts), against the maker's own. */
+/** Heights that the page's own thread reads from pages made elsewhere (kinds/planet/land/held.ts), against the maker's own. */
 import { expect, it } from 'vitest';
-import { geoHeights } from '../../src/land-makers/geology';
-import { faceOf } from '../../src/photometric/body/land/cube';
-import { heldHeight, heldWhole, holdPage } from '../../src/photometric/body/land/held';
-import { onOld } from '../../src/photometric/body/land/made';
-import { makePage } from '../../src/photometric/body/land/page';
-import { world } from '../../src/photometric/body/land/relief';
-import type { V3 } from '../../src/photometric/body/light';
+import { geoHeights } from '../../src/makers/land/geology';
+import { faceOf } from '../../src/core/cube';
+import { heldHeight, heldWhole, holdPage } from '../../src/kinds/planet/land/held';
+import { onOld } from '../../src/kinds/planet/land/made';
+import { makePage } from '../../src/kinds/planet/land/page';
+import { world } from '../../src/kinds/planet/land/relief';
+import type { V3 } from '../../src/core/sunlight';
 
 it('are the ground itself, finer as pages come', () => {
   const made = { geology: 'anvil', cells: 64 } as const, R = 2.1e6, land = { seed: 33, gravity: 2.6, oldestGyr: 4.3, made }, w = world(land, R), H = heldHeight(land, R), l = Math.hypot(.8, .5, .33), d: V3 = [.8 / l, .5 / l, .33 / l];

@@ -1,10 +1,10 @@
-import {fieldTable} from '../src/photometric/deep-field';
-import {hardware} from '../src/graph/hardware';
+import {fieldTable} from '../src/makers/galaxy/deep-field';
+import {hardware} from '../src/engine/camera/graph/hardware';
 import {test,expect} from '@playwright/test';
 import {appendFileSync,mkdirSync,writeFileSync} from 'node:fs';
-import {PHYSICAL_CAMERA_PRESETS,REGISTERED_BANDS,SURVEY_PRESETS} from '../src/photometric/generated/config';
-import {computeCameraPixelScaleArcsec} from '../src/photometric/camera-optics';
-import {photonBudget} from '../src/photometric/observe/budget';
+import {PHYSICAL_CAMERA_PRESETS,REGISTERED_BANDS,SURVEY_PRESETS} from '../src/engine/config';
+import {computeCameraPixelScaleArcsec} from '../src/engine/camera/camera-optics';
+import {photonBudget} from '../src/engine/camera/observe/budget';
 import {cameraFocalPx} from '../src/core/camera';
 import type {GalaxyViewerApi} from '../src/app/viewer-api';
 

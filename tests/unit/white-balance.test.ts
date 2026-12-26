@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import meter from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
-import display from '../../src/shaders/photometric/sky-and-lensing/look.wgsl?raw';
-import common from '../../src/shaders/photometric/look-common.wgsl?raw';
-import { LOOKS, LUMA, STARLIGHT, SUNLIGHT, lookMatrix, rebalance, whiteFor, type LookId } from '../../src/graph/looks';
-import { installIdeal, installLook } from '../../src/graph/observe';
-import { lookUniform } from '../../src/photometric/gpu/look';
+import meter from '../../src/engine/camera/shaders/auto-exposure-hist.wgsl?raw';
+import display from '../../src/engine/light/sky/look.wgsl?raw';
+import common from '../../src/engine/camera/shaders/look-common.wgsl?raw';
+import { LOOKS, LUMA, STARLIGHT, SUNLIGHT, lookMatrix, rebalance, whiteFor, type LookId } from '../../src/engine/camera/graph/looks';
+import { installIdeal, installLook } from '../../src/engine/camera/graph/observe';
+import { lookUniform } from '../../src/engine/gpu/look';
 import { defaultSessionState } from '../../src/session/renderer-session';
 
 const part = (s: string, from: string, to: string) => s.slice(s.indexOf(from), s.indexOf(to, s.indexOf(from)));
