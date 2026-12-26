@@ -1,0 +1,286 @@
+// Writes the processor's side of a shader's law that the running page needs on both sides: the WGSL is the one source.
+//   node tools/twin.mjs           writes every .twin file of TWINS
+//   node tools/twin.mjs --could   which of the laws written twice this could take
+//   node tools/twin.mjs --list    each law written twice: needed by a page or by tests alone, and which way fits it
+// Takes scalars and vectors of f32, u32, i32 and bool, arrays of them, constants and calls between the named functions.
+// Every step of f32 is rounded and u32 wraps, as on a chip. No bindings, textures, structs, matrices or workgroups.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, posix, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WgslParser } from '../node_modules/wgsl_reflect/wgsl_reflect.module.js';
+
+export const TWINS = {
+  'src/engine/surface/ball.twin.ts': { from: 'src/engine/kind.wgsl', functions: ['ball_corner', 'unfolded'] },
+};
+
+/** The text of one top-level `fn` or `const`, with no more of the file around it. */
+function declaration(text, name) {
+  const start = new RegExp(`^(fn|const)\\s+${name}\\b`, 'm').exec(text);
+  if (!start) return null;
+  let depth = 0, open = false;
+  for (let i = start.index; i < text.length; i++) {
+    const c = text[i];
+    if (c === '/' && text[i + 1] === '/') { i = text.indexOf('\n', i); if (i < 0) break; continue; }
+    if (c === '(' || c === '{') { depth++; open ||= c === '{'; } else if (c === ')' || c === '}') depth--;
+    if (start[1] === 'const' ? c === ';' && !depth : open && c === '}' && !depth) return text.slice(start.index, i + 1);
+  }
+  throw Error(`${name}: no end found`);
+}
+
+const camel = name => /^[A-Z0-9_]+$/.test(name) ? name : name.replace(/_(\w)/g, (_, c) => c.toUpperCase());
+const SHORT = { f: 'f32', u: 'u32', i: 'i32' };
+function typeOf(node) {
+  const name = node.name, vec = /^vec([234])([fui])?$/.exec(name);
+  if (vec) return { kind: 'vec', n: +vec[1], of: vec[2] ? SHORT[vec[2]] : node.format?.name ?? 'f32' };
+  if (name === 'array') return { kind: 'array', of: typeOf(node.format), n: node.count };
+  if (['f32', 'u32', 'i32', 'bool'].includes(name)) return { kind: name };
+  throw Error(`type ${name}`);
+}
+const scalar = t => t.kind === 'vec' ? t.of : t.kind;
+const tsType = t => t.kind === 'vec' ? `readonly ${t.of === 'bool' ? 'boolean' : 'number'}[]` : t.kind === 'array' ? `readonly (${tsType(t.of)})[]` : t.kind === 'bool' ? 'boolean' : 'number';
+
+/** One operation on numbers of one type. */
+function op(o, t, a, b) {
+  if (['==', '!=', '<', '>', '<=', '>=', '&&', '||'].includes(o)) return `(${a} ${o === '==' ? '===' : o === '!=' ? '!==' : o} ${b})`;
+  if (t === 'bool') throw Error(`${o} of booleans`);
+  if (t === 'f32') { if (!'+-*/%'.includes(o)) throw Error(`${o} of f32`); return `Math.fround(${a} ${o} ${b})`; }
+  const wrap = x => t === 'u32' ? `(${x} >>> 0)` : `(${x} | 0)`;
+  if (o === '*') return wrap(`Math.imul(${a}, ${b})`);
+  // By zero a whole number is left as it is.
+  if (o === '/') return wrap(`Math.trunc(${a} / ${/^[1-9]\d*$/.test(b) ? b : `(${b} || 1)`})`);
+  if (o === '>>') return wrap(`${a} ${t === 'u32' ? '>>>' : '>>'} ${b}`);
+  return wrap(`(${a} ${o} ${b})`);
+}
+
+export function translate(source, functions) {
+  const out = [], constants = new Map(), made = new Map(), wanted = new Set(functions);
+  const parse = name => {
+    const text = declaration(source, name);
+    if (!text) throw Error(`${name} is not at the top of the source`);
+    return text;
+  };
+  // Constants that a text names, and those that they name, as one text the parser can take.
+  const needs = text => [...new Set(text.replace(/\/\/.*$/gm, '').match(/\b[A-Za-z_]\w*\b/g))].filter(n => declaration(source, n)?.startsWith('const'));
+  const together = name => {
+    const all = [], seen = new Set();
+    const add = n => { if (seen.has(n)) return; seen.add(n); const text = parse(n); for (const m of needs(text)) if (m !== n) add(m); all.push([n, text]); };
+    add(name);
+    return all;
+  };
+  function constant(name) {
+    if (constants.has(name)) return constants.get(name);
+    // The array and number constants are read from the text: the parser folds them into bytes.
+    const text = parse(name).replace(/\/\/.*$/gm, ''), m = /^const\s+\w+\s*(?::\s*[\w<>, ]+?)?\s*=\s*([\s\S]+);$/.exec(text);
+    if (!m) throw Error(`constant ${name}`);
+    const probe = new WgslParser().parse(`${together(name).filter(([n]) => n !== name).map(([, t]) => t).join('\n')}\nfn probe_() { var v_ = ${m[1]}; }`);
+    const found = expression(probe.at(-1).body[0].value, new Map());
+    constants.set(name, { type: found.type, code: camel(name) });
+    out.push(`const ${camel(name)}: ${tsType(found.type)} = ${found.code};`);
+    return constants.get(name);
+  }
+  function number(value, kind) { return kind === 'f32' ? `${Math.fround(value)}` : kind === 'bool' ? `${!!value}` : `${value}`; }
+  function convert(x, to) {
+    if (x.type.kind === to) return x.code;
+    if (to === 'f32') return `Math.fround(${x.code})`;
+    if (to === 'u32') return x.type.kind === 'f32' ? `Math.trunc(Math.min(Math.max(${x.code}, 0), 4294967295))` : `(${x.code} >>> 0)`;
+    if (to === 'i32') return x.type.kind === 'f32' ? `Math.trunc(${x.code})` : `(${x.code} | 0)`;
+    throw Error(`to ${to}`);
+  }
+  /** Work done on each part of vectors and scalars, each worked out once. */
+  function each(parts, type, work) {
+    if (type.kind !== 'vec') return { type, code: work(...parts.map(p => p.code)) };
+    const names = parts.map((_, k) => `p${k}`);
+    const items = Array.from({ length: type.n }, (_, i) => work(...parts.map((p, k) => p.type.kind === 'vec' ? `${names[k]}[${i}]!` : names[k])));
+    return { type, code: `((${names.map((n, k) => `${n}: ${tsType(parts[k].type)}`).join(', ')}) => [${items.join(', ')}])(${parts.map(p => p.code).join(', ')})` };
+  }
+  function postfix(x, node, scope) {
+    for (let p = node.postfix; p; p = p.postfix) {
+      if (p.astNodeType === 'stringExpr') {
+        const at = [...p.value].map(c => 'xyzw'.includes(c) ? 'xyzw'.indexOf(c) : 'rgba'.indexOf(c));
+        if (x.type.kind !== 'vec' || at.includes(-1)) throw Error(`member ${p.value}`);
+        x = at.length === 1 ? { type: { kind: x.type.of }, code: `${x.code}[${at[0]}]!` }
+          : { type: { kind: 'vec', n: at.length, of: x.type.of }, code: `((v: readonly number[]) => [${at.map(i => `v[${i}]!`).join(', ')}])(${x.code})` };
+      } else if (p.index) {
+        const i = expression(p.index, scope);
+        x = { type: x.type.kind === 'array' ? x.type.of : { kind: x.type.of }, code: `${x.code}[${i.code}]!` };
+        if (p.postfix) x = postfix(x, p, scope);
+        break;
+      } else throw Error(`postfix ${p.astNodeType}`);
+    }
+    return x;
+  }
+  function call(name, args, typeArg, scope) {
+    const a = args.map(x => expression(x, scope));
+    const conversion = { f32: 'f32', u32: 'u32', i32: 'i32' }[name];
+    if (conversion) return { type: { kind: conversion }, code: convert(a[0], conversion) };
+    if (/^vec[234]/.test(name)) {
+      const t = typeOf(typeArg ?? { name });
+      const parts = a.flatMap(x => x.type.kind === 'vec' ? Array.from({ length: x.type.n }, (_, i) => `${x.code}[${i}]!`) : [convert(x, t.of)]);
+      return { type: t, code: parts.length === 1 ? `Array<number>(${t.n}).fill(${parts[0]})` : `[${parts.join(', ')}]` };
+    }
+    if (name === 'array') return { type: { kind: 'array', of: a[0].type, n: a.length }, code: `[${a.map(x => x.code).join(', ')}]` };
+    const widest = a.find(x => x.type.kind === 'vec')?.type ?? a[0]?.type, f = widest && scalar(widest);
+    const one = { kind: f }, dot = (x, y) => `[${Array.from({ length: x.type.n }, (_, i) => op('*', f, `p[${i}]!`, `q[${i}]!`)).reduce((s, v) => op('+', f, s, v))}]`;
+    if (name === 'abs') return each(a, widest, x => `Math.abs(${x})`);
+    if (name === 'sqrt') return each(a, widest, x => `Math.fround(Math.sqrt(${x}))`);
+    if (name === 'floor') return each(a, widest, x => `Math.floor(${x})`);
+    if (name === 'min' || name === 'max') return each(a, widest, (x, y) => `Math.${name}(${x}, ${y})`);
+    if (name === 'clamp') return each(a, widest, (x, lo, hi) => `Math.min(Math.max(${x}, ${lo}), ${hi})`);
+    if (name === 'select') { const t = a[1].type.kind === 'vec' ? a[1].type : a[0].type; return each(a, t, (no, yes, c) => `(${c} ? ${yes} : ${no})`); }
+    if (name === 'dot') return { type: one, code: `((p: readonly number[], q: readonly number[]) => ${dot(a[0], a[1])}[0]!)(${a[0].code}, ${a[1].code})` };
+    if (name === 'length' || name === 'normalize') {
+      const sum = dot(a[0], a[0]).slice(1, -1), length = `Math.fround(Math.sqrt(${sum}))`;
+      return name === 'length' ? { type: one, code: `((p: readonly number[], q = p) => ${length})(${a[0].code})` }
+        : { type: a[0].type, code: `((p: readonly number[], q = p, l = ${length}) => p.map(x => Math.fround(x / l)))(${a[0].code})` };
+    }
+    if (made.has(name) || wanted.has(name) || declaration(source, name)?.startsWith('fn')) {
+      const g = fn(name);
+      return { type: g.type, code: `${camel(name)}(${a.map(x => x.code).join(', ')})` };
+    }
+    throw Error(`the builtin ${name}`);
+  }
+  function expression(node, scope) {
+    let x;
+    switch (node.astNodeType) {
+      case 'literalExpr': {
+        const t = typeOf(node.type?.name && !/^x/.test(node.type.name) ? node.type : { name: 'i32' });
+        x = { type: t, code: number(node.value.data[0], t.kind), literal: true };
+        if (/^x/.test(node.type?.name ?? '')) x.abstract = true;
+        break;
+      }
+      case 'varExpr': case 'constExpr': {
+        const local = scope.get(node.name);
+        x = local ?? constant(node.name);
+        break;
+      }
+      case 'binaryOp': {
+        let l = expression(node.left, scope), r = expression(node.right, scope);
+        if (l.abstract && !r.abstract) l = { ...l, type: { kind: scalar(r.type) } };
+        if (r.abstract && !l.abstract) r = { ...r, type: { kind: scalar(l.type) } };
+        const o = node.operator, shape = l.type.kind === 'vec' ? l.type : r.type.kind === 'vec' ? r.type : l.type;
+        const compare = ['==', '!=', '<', '>', '<=', '>='].includes(o);
+        const type = compare ? shape.kind === 'vec' ? { kind: 'vec', n: shape.n, of: 'bool' } : { kind: 'bool' } : shape;
+        const done = each([l, r], shape, (p, q) => op(o, scalar(l.type), p, q));
+        x = { type, code: done.code };
+        if (compare && shape.kind === 'vec') x.code = x.code.replace(/=> \[/, '=> [').replace(`p0: ${tsType(l.type)}`, `p0: ${tsType(l.type)}`);
+        break;
+      }
+      case 'unaryOp': {
+        const r = expression(node.right, scope);
+        x = node.operator === '!' ? each([r], r.type, v => `!${v}`) : each([r], r.type, v => `(-${v})`);
+        x.abstract = r.abstract;
+        break;
+      }
+      case 'callExpr': x = call(node.name, node.args, undefined, scope); break;
+      case 'createExpr': x = call(node.type.name, node.args ?? [], node.type, scope); break;
+      default: throw Error(`expression ${node.astNodeType}`);
+    }
+    return postfix(x, node, scope);
+  }
+  function statements(list, scope, indent) {
+    const lines = [], inner = new Map(scope), pad = '  '.repeat(indent);
+    const one = s => {
+      switch (s.astNodeType) {
+        case 'let': case 'var': {
+          let v = s.value ? expression(s.value, inner) : null;
+          const type = s.type && !/^x/.test(s.type.name) ? typeOf(s.type) : v.type;
+          if (v?.abstract) v = { ...v, type };
+          inner.set(s.name, { type, code: camel(s.name) });
+          return `${s.astNodeType === 'var' ? 'let' : 'const'} ${camel(s.name)}: ${tsType(type)} = ${v?.code ?? '0'};`;
+        }
+        case 'assign': case 'increment': {
+          const target = expression(s.variable, inner);
+          if (s.variable.postfix) throw Error('a write into a part');
+          if (s.astNodeType === 'increment') return `${target.code} = ${op(s.operator[0], target.type.kind, target.code, '1')};`;
+          let v = expression(s.value, inner);
+          if (v.abstract) v = { ...v, type: { kind: scalar(target.type) } };
+          return `${target.code} = ${s.operator === '=' ? v.code : each([target, v], target.type, (a, b) => op(s.operator.slice(0, -1), scalar(target.type), a, b)).code};`;
+        }
+        case 'return': return `return ${expression(s.value, inner).code};`;
+        case 'if': {
+          const block = b => `{\n${statements(b, inner, indent + 1)}\n${pad}}`;
+          let text = `if (${expression(s.condition, inner).code}) ${block(s.body)}`;
+          for (const e of s.elseif ?? []) text += ` else if (${expression(e.condition, inner).code}) ${block(e.body)}`;
+          return s.else ? `${text} else ${block(s.else)}` : text;
+        }
+        case 'for': {
+          const init = one(s.init).slice(0, -1), condition = expression(s.condition, inner).code, step = one(s.increment).slice(0, -1);
+          return `for (${init}; ${condition}; ${step}) {\n${statements(s.body, inner, indent + 1)}\n${pad}}`;
+        }
+        default: throw Error(`statement ${s.astNodeType}`);
+      }
+    };
+    for (const s of list) lines.push(pad + one(s));
+    return lines.join('\n');
+  }
+  function fn(name) {
+    if (made.has(name)) return made.get(name);
+    const consts = needs(parse(name)).flatMap(together).map(([, t]) => t);
+    const node = new WgslParser().parse([...new Set(consts), parse(name)].join('\n')).at(-1);
+    const type = typeOf(node.returnType), scope = new Map(node.args.map(a => [a.name, { type: typeOf(a.type), code: camel(a.name) }]));
+    const made_ = { type };
+    made.set(name, made_);
+    const body = statements(node.body, scope, 1);
+    out.push(`${wanted.has(name) ? 'export ' : ''}function ${camel(name)}(${node.args.map(a => `${camel(a.name)}: ${tsType(typeOf(a.type))}`).join(', ')}): ${tsType(type)} {\n${body}\n}`);
+    return made_;
+  }
+  for (const name of functions) fn(name);
+  return out.join('\n');
+}
+
+export function write(root, path) {
+  const { from, functions } = TWINS[path];
+  return `// Generated by tools/twin.mjs from ${from} (${functions.join(', ')}). Do not edit.\n${translate(readFileSync(join(root, from), 'utf8'), functions)}\n`;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  if (process.argv.includes('--list')) await list(root);
+  else if (!process.argv.includes('--could')) for (const path of Object.keys(TWINS)) writeFileSync(join(root, path), write(root, path));
+  else {
+    // Of every function written in both languages: does this tool take it as it stands?
+    const list = JSON.parse(readFileSync(join(root, 'tools/rules.json'), 'utf8')), { read } = await import('./rules.mjs');
+    const files = read(root), why = new Map();
+    let all = 0, taken = 0;
+    for (const { rule, key } of list) {
+      const m = rule === 'twice' && /: (\w+) also in (\S+)$/.exec(key);
+      if (!m) continue;
+      const plain = s => s.replace(/_/g, '').toLowerCase();
+      for (const [file, text] of files) {
+        if (!file.endsWith(posix.normalize(m[2])) || !file.endsWith('.wgsl')) continue;
+        const name = [...text.matchAll(/^fn\s+(\w+)/gm)].map(x => x[1]).find(n => plain(n) === plain(m[1]));
+        if (!name) continue;
+        all++;
+        try { translate(text, [name]); taken++; console.log(`takes ${file} ${name}`); } catch (e) { const k = String(e.message).slice(0, 60); why.set(k, (why.get(k) ?? 0) + 1); }
+        break;
+      }
+    }
+    console.log(`${taken} of ${all} functions written twice can be written by this tool.`);
+    for (const [k, n] of [...why].sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`  ${n}: ${k}`);
+  }
+}
+
+/** The list of tools/rules.json, sorted by who needs each entry. Printed, not kept: it follows from the code. */
+async function list(root) {
+  const [{ read }, { pageReach, resolvedIn: resolved }, { default: ts }] = await Promise.all([import('./rules.mjs'), import('./suffixes.mjs'), import('typescript')]);
+  const files = read(root), trees = new Map([...files].filter(([f]) => f.endsWith('.ts')).map(([f, t]) => [f, ts.createSourceFile(f, t, ts.ScriptTarget.Latest, true)]));
+  const page = pageReach(files, resolved, trees), rows = new Map(), near = f => f.split('/').slice(-2).join('/');
+  for (const { rule, key } of JSON.parse(readFileSync(join(root, 'tools/rules.json'), 'utf8'))) {
+    if (rule !== 'twice' && rule !== 'twin') continue;
+    const [where, what] = [key.slice(0, key.indexOf(': ')), key.slice(key.indexOf(': ') + 2)];
+    const file = [...files.keys()].find(f => near(f) === where);
+    const named = /^(\w+) also in (\S+)$/.exec(what);
+    let way = 'read it: a note or a whole file';
+    if (named) {
+      const [, name, other] = named, plain = x => x.replace(/_/g, '').toLowerCase();
+      const found = [...files].find(([f, t]) => f.endsWith(other) && f.endsWith('.wgsl') && [...t.matchAll(/^(?:fn|const)\s+(\w+)/gm)].some(m => plain(m[1]) === plain(name)));
+      const [kind, real] = found ? [...found[1].matchAll(/^(fn|const)\s+(\w+)/gm)].find(m => plain(m[2]) === plain(name)).slice(1) : [];
+      if (kind === 'const') way = 'number: one tool-written .gen for both sides';
+      else if (kind === 'fn') try { translate(found[1], [real]); way = 'function: .twin from the WGSL today'; } catch { way = 'function: hand the answer over, or teach the tool'; }
+    }
+    const who = page.has(file) ? 'page' : 'tests';
+    const row = `${who}\t${who === 'tests' ? 'goes when the test runs the real shader' : way}`;
+    rows.set(row, [...rows.get(row) ?? [], key]);
+  }
+  for (const [row, keys] of [...rows].sort()) console.log(`\n${row}\t${keys.length}\n  ${keys.join('\n  ')}`);
+}

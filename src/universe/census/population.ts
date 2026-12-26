@@ -5,13 +5,13 @@ import { child, uniform, type Name } from './chance';
 import { arrivals, galaxy, growthSpeed, haloPath, type Galaxy, type Path } from './galaxy';
 
 /** Halo of a name at mass m and redshift z, with its own speed of growth. */
-export const pathOf = (n: Name, m: number, z: number): Path => haloPath(m, z, growthSpeed(n));
+export const pathOf = (n: Name, m: number, z: number, causes?: Path['causes']): Path => haloPath(m, z, growthSpeed(n), causes);
 
 /** The satellites still orbiting in a halo at time t (Gyr), above a halo mass at infall. */
 export function satellites(host: Name, path: Path, t: number, least: number, keep = 1): Galaxy[] {
   const now = path.mass(redshiftAt(t));
   return arrivals(host, path, t, { bins: 15, least, keep, alive: true })
-    .map(a => galaxy({ name: a.name, path: pathOf(a.name, a.halo, a.z), t, infall: a.t, host: now }));
+    .map(a => galaxy({ name: a.name, path: pathOf(a.name, a.halo, a.z, path.causes), t, infall: a.t, host: now }));
 }
 
 export interface Weighed { galaxy: Galaxy; /** Galaxies like this per comoving Mpc^3. */ weight: number }

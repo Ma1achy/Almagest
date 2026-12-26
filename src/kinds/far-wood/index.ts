@@ -14,7 +14,10 @@ import floraWgsl from '../../makers/flora/flora.wgsl?raw';
 import { grownFor, type Stem, type Turn } from '../../makers/flora/sites/wood';
 import { TREES } from '../../makers/flora/trees/all';
 import { matterOf } from '../tree/index';
-import { formOf, gathered } from '../tree/form';
+import { formOf, gathered, grownOf, type FormKey } from '../tree/form';
+import { skeletonOf } from '../../makers/flora/axes';
+import { evenly } from '../../core/evenly';
+import { atOnce } from '../../makers/galaxy/slices';
 import { HAND, formsOf, handOverM, tallOf, treesIn, type FarSet, type Standing } from '../tree/sown';
 import wgsl from './wood.wgsl?raw';
 
@@ -106,23 +109,26 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
   yield* patches(0, { frame: cell.frame, offset: [...origin], turn }, shown.map(({ t, at, more }) => ({ at, turn: about(t), size: t.size, far: t.far, own: t.own, more, tallM: t.tallM, set: t.set, bare: t.bare, turned: t.turned })), layer >= 2 ? 2 : 1, layer === 3 ? AFLOAT_M : layer === 2 ? FAR_M : 0);
 }
 
-/** The order in which the first few of `n` things in a row lie evenly among all: numbers with their bits read backwards. */
-export function evenly(n: number): number[] { const bits = Math.ceil(Math.log2(n)), back = (x: number) => { let y = 0; for (let b = 0; b < bits; b++) y |= (x >> b & 1) << bits - 1 - b; return y; }; return Array.from({ length: 2 ** bits }, (_, i) => back(i)).filter(x => x < n); }
-/** All forms of a set: for each its crown and trunk, m, and its blades. */
-export function library(set: FarSet): Made {
+/** All forms of a set: for each its crown and trunk, m, and its blades. A pause after each tree: a set of a rich species takes many seconds, and what is near does not wait so long. */
+export function* grownForms(set: FarSet): Generator<void, Made> {
   const forms = formsOf(set), order = evenly(BLADES), words = new Uint32Array(HEAD + forms.length * (FORM + BLADES * BLADE)), f = new Float32Array(words.buffer);
   words.set([BLADES, forms.length, HEAD, HEAD + forms.length * FORM]);
-  forms.forEach((k, i) => {
+  for (const [i, k] of forms.entries()) {
+    if (i) yield;
     const o = HEAD + i * FORM, dead = k.as?.snag, { K } = formOf(k), top = dead ? K.P.reduce((a, p, j) => K.r[j]! > 0 ? Math.max(a, p[2]) : a, 0.01) : K.H, { puts, all } = gathered(k, BLADES, 2);
     f.set([dead ? 0.8 * top : K.base, top, dead ? 0 : K.R, K.D / 2, dead ? 0 : all], o);
     order.forEach((from, j) => { const p = puts[from]!, at = HEAD + forms.length * FORM + (i * BLADES + j) * BLADE; f.set(p.at, at); words[at + 3] = packNormal(p.along); words[at + 4] = packNormal(p.up); words[at + 5] = (Math.round(255 * p.tone) | Math.round(255 * p.lit) << 8 | p.variant << 16) >>> 0; });
-  });
+  }
   return { index: Uint32Array.from({ length: TRUNK + 6 * BLADES }, (_, i) => i), words };
 }
+
+export const library = (set: FarSet): Made => atOnce(grownForms(set));
 
 const leafKeys = Array.from({ length: LEAVES }, (_, i) => `leaf${i}`);
 /** Off by these shares of the tallest tree's height: where a blade of the level is some ten pixels wide. */
 const OFF = [0.1, 0.0137, 0.0061, 0.0035] as const;
+const FORMS = new WeakMap<FarSet, FormKey[]>();
+const grownIn = (set: FarSet) => { let all = FORMS.get(set); if (!all) FORMS.set(set, all = formsOf(set)); return all; };
 export const farWood = kind({
   id: 'far-wood',
   under: ['body'],
@@ -131,12 +137,14 @@ export const farWood = kind({
   settings: { amount: { default: 1, range: [0, 1], help: 'As for trees.' }, sorts: { default: 'oak', choices: ['oak', 'all', 'river'], help: 'As for trees.' } },
   place: { layers: LAYERS, items: sow },
   reachM: item => item.data.reachM,
+  heightM: (wood, tree) => tree?.tallM ?? wood.tallM,
+  grows: { of: (wood, tree) => tree ? { from: grownIn(wood.set)[tree.far]!, size: tree.size, turn: [0, 0, Math.sin(tree.turn / 2), Math.cos(tree.turn / 2)] } : null, grow: (k: FormKey) => skeletonOf(grownOf(k)) },
   rangeM: w => [w.fromM, w.seenM || (w.gather === 1 ? gatherM(w.tallM) : Infinity)],
   levels: OFF.map((share, l) => ({ error: (w: Wood) => ({ lengthM: share * w.tallM, light: 0.01 }), bytes: () => l ? 5e5 : 0, ...l ? { corners: TRUNK + 6 * SOME[l - 1]!, needs: { job: 'forms' } } : { corners: TRUNK + BLOB } })),
   row: { fixed: { open: 'f32', seen: 'f32', gather: 'u32', bark: 'material', ...Object.fromEntries(leafKeys.map(k => [k, 'material' as const])) as Record<'leaf0' | 'leaf1' | 'leaf2' | 'leaf3' | 'leaf4', 'material'> } },
   fixed: (w: Wood) => ({ open: 1 - w.bare, seen: w.seenM, gather: w.gather, bark: matterOf(w.set.species).ridge, ...Object.fromEntries(leafKeys.map((k, i): [string, MaterialRow] => [k, matterOf(w.set.species, w.turned[i] ?? w.turned[0]!).leaf])) }) as never,
   piece: { row: { fixed: { at: 'vec3f', turn: 'f32', size: 'f32', tall: 'f32', what: 'u32' } }, values: (t: FarTree) => ({ at: t.at, turn: t.turn, size: t.size, tall: t.tallM, what: (t.far | Math.round(255 * t.own) << 8 | t.leaf << 16 | Math.round(t.more * 31) << 20) >>> 0 }) },
-  jobs: { forms: { estimateMs: 7000, keep: FORMS_VERSION, of: (w: Wood) => w.set, run: (s: FarSet) => library(s) } },
+  jobs: { forms: { estimateMs: 7000, keep: FORMS_VERSION, of: (w: Wood) => w.set, run: library, steps: grownForms } },
   fields: { reads: ['land.height', 'water.level', 'climate', 'cover'] },
   gpu: { wgsl: `const FAR_WOOD_OWN = vec3f(${[OWN_M, OWN_HEIGHTS, HAND].map(x => x.toFixed(1)).join(', ')});\nconst FAR_WOOD_SOME = vec4f(${[0, ...SOME].map(x => x.toFixed(1)).join(', ')});
 ${floraWgsl}

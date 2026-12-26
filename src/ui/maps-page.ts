@@ -70,7 +70,7 @@ export class MapsPage {
   /** Where one is over this world. */
   here(): Place | null { const o = this.m.engine!.overWorld(); return o && [o.lat, o.lon]; }
   /** Goes to a place by the way a typed one goes. */
-  go([lat, lon]: Place) { const m = this.m, to = m.found(`${lat.toFixed(2)} ${lon.toFixed(2)}`).find(r => r.spot); if (!to) { m.sound('no'); return; } this.picking = false; m.mode = 'fly'; to.run!(); m.touch(); }
+  go([lat, lon]: Place) { const m = this.m, to = m.found(`${lat.toFixed(2)} ${lon.toFixed(2)}`).find(r => r.spot); if (!to) { m.sound('no'); return; } this.picking = false; m.mode = 'fly'; to.land!(); m.touch(); }
   duty(): Record<Dir, Duty> {
     const m = this.m, p = m.page!, n = this.rows().length, none: Duty = ['', null], go = (d: number) => () => { p.row += d; m.sound('move'); m.touch(); };
     const map = this.now, near = (d: number) => { const g = this.groups, i = g.indexOf(this.open_!) + d; return g[i]; }, side = (d: number): Duty => !map ? none : map.along && this.open_ !== OVER ? [d > 0 ? ({ depth: 'Deeper', month: 'Later', age: 'Earlier' } as const)[map.along.of] : '', map.along.names[this.at(map) + d] ? () => this.walk(map, d) : null] : [d > 0 && near(1) ? 'Group' : '', near(d) ? () => this.group(near(d)) : null];

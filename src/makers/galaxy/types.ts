@@ -1,3 +1,4 @@
+import type { Settings as UniverseSettings } from '../../universe/common';
 import type { FirstLightObs } from '../../kinds/early/settings';
 import type { WebObs } from '../../kinds/early/web-view';
 import type { CameraState } from '../../core/camera';
@@ -88,7 +89,16 @@ export type ShaderDebugMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'stars' | 'whole';
 
+/** Fields of the register shown by the bare picture, at most six. */
+export interface FieldChoice {
+  /** Side by side, or the first as colour and the second as height. */
+  layout: 'side' | 'height';
+  list: readonly { id: string; name: string; unit: string; shape: string; why?: string }[];
+  /** Picture pixel whose value is asked. */
+  pointer?: [number, number];
+}
 export interface DebugOverlayConfig {
+  fields?: FieldChoice;
   shaderDebugMode: ShaderDebugMode;
   showAxesAndDustBox: boolean;
   showOctree: boolean;
@@ -344,7 +354,7 @@ export interface ProceduralGalaxyParams {
 
 /** A map of the world one is at, laid on it (body/maps). `over`: maps whose lines lie on it too; `at`: which step of one that has several. */
 export interface WorldMapObs { id: string; over?: string[]; at?: number }
-export interface ObsState extends DarkObs, NumbersObs, FirstLightObs, WebObs, SenseObs {
+export interface ObsState extends UniverseSettings, DarkObs, NumbersObs, FirstLightObs, WebObs, SenseObs {
   worldMap?: WorldMapObs;
   surveyPreset: SurveyPresetId;
   bandIds: [string, string, string];
@@ -391,9 +401,6 @@ export interface ObsState extends DarkObs, NumbersObs, FirstLightObs, WebObs, Se
   enableDeepField?: boolean; skyBudgetBytes?: number; skyBudgetMs?: number;
   /** Seed of that universe (names/universe.ts); absent for the usual one. */
   universeSeed?: number;
-  /** How common imagined life and peoples are in it, 0 to 1; absent for none (universe/common.ts). */
-  imagined?: number; peoples?: number;
-  /** Causes that are not ours in it (universe/common.ts, LAWS). */ planets?: number; wet?: number; metals?: number; began?: number;
   /** Address of the catalogue's galaxy that the scene is, as text; absent for a scene that is no record. */
   universeAt?: string;
   /** Near a star, planet or hole the galaxy round the camera is read from a store by direction (engine/volume/far-sky.ts). */

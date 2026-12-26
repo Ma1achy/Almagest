@@ -19,7 +19,7 @@ it('speaks newline JSON-RPC on stdio with the same structured answer as the CLI'
   const replies=response.stdout.trim().split('\n').map(line=>JSON.parse(line));
   expect(replies).toHaveLength(5);
   expect(replies[0].result.protocolVersion).toBe('2025-06-18');
-  expect(replies[1].result.tools.map(t=>t.name)).toEqual(['open','do','look','read','help','close']);
+  expect(replies[1].result.tools.map(t=>t.name)).toEqual(['open','do','look','read','help','job','close']);
   expect(replies[2].result.structuredContent.ok).toBe(true);
   const result=replies[3].result;
   expect(result.structuredContent).toEqual(JSON.parse(run(['read','counts.bodies']).stdout));

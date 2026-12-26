@@ -1,8 +1,8 @@
-import { child, uniform, normal } from './census/chance';
-import { LAW, haloPath } from './census/galaxy';
+import { child, uniform } from './census/chance';
+import type { Path } from './census/galaxy';
 import { BAND_NAMES, NB } from './census/starlight';
 import { chiAt, haloCount } from './cosmology';
-import { LEAST } from './hosts';
+import { LEAST, sampleHost } from './hosts';
 import { KNOTS, type Cut } from './interface';
 import { magnitudeOf, recordOf } from './light';
 import { family, momentAt } from './members';
@@ -17,6 +17,7 @@ export function judgeOf(cut: Cut): Judge {
   return { cut: -2.5 * Math.log10(cut.flux!), flux: true, of: (l, at, _r, dl) => { let s = 0; for (let b = 0; b < NB; b++) s += w[b]! * l[at + b]!; return -2.5 * Math.log10(s / (4 * Math.PI * dl * dl)); } };
 }
 export class SkyMean {
+  constructor(private readonly causes?: Path['causes']) {}
   private fair: ({ light: Float32Array; weight: Float32Array } | undefined)[] = [];
   sampleAt(k: number, seed: number) {
     const old = this.fair[k];
@@ -25,7 +26,7 @@ export class SkyMean {
     const m = momentAt(KNOTS[k]!), light: number[] = [], weight: number[] = [], N = 260, lo = Math.log10(LEAST[2]!), hi = 15.4, step = (hi - lo) / N;
     for (let i = 0; i < N; i++) {
       const n = child({ hi: 7000 + seed, lo: k }, i), logM = lo + (i + uniform(n, 70)) * step, w = haloCount(10 ** logM, 1) * step * Math.LN10;
-      const path = haloPath(10 ** logM, 0, Math.exp(LAW.growthSpread * Math.max(-2.6, Math.min(2.6, normal(n, 76))) - LAW.growthSpread ** 2 / 2)), keep = Math.min(1, 30 / (0.15 * (10 ** logM / LEAST[2]!) ** 0.95));
+      const { path, keep } = sampleHost(n, logM, this.causes);
       family(n, path, m, LEAST[2]!, keep).forEach((q, j) => { const g = recordOf(q, m); for (const b of BAND_NAMES) light.push(g.seen[b]); weight.push(j ? w / keep : w); });
     }
     return this.fair[k] = { light: Float32Array.from(light), weight: Float32Array.from(weight) };

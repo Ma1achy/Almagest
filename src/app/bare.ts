@@ -1,11 +1,12 @@
 import { bareControls } from './bare-controls';
-import { orbitDragScreenDelta, zoomOrbitAtScreenPoint } from '../core/camera';
 import { heard } from '../core/spawn';
 import { USUAL_UNIVERSE } from '../names/universe';
 import { BareSession } from '../session/bare/session';
 import { runFrameLoop } from '../session/frame-loop';
 import { read } from '../universe/clock';
 import { barePanel, pictureMode } from './bare-picture';
+import type {} from '../ui/commands';
+import { barePlace } from './place-reading';
 
 const canvas = document.querySelector('canvas')!, status = document.querySelector('output')!;
 const query = new URLSearchParams(location.search);
@@ -14,33 +15,38 @@ const seed = query.has('seed') ? Number(query.get('seed')) : USUAL_UNIVERSE;
 const session = new BareSession(canvas, { at: query.get('at'), seed }, font, text => { status.value = text; });
 const panel = barePanel(session);
 session.uncapped = uncapped;
-bareControls(session, canvas, query);
+const controls = bareControls(session, canvas, query);
+Object.assign(globalThis, { almagestPlace: () => barePlace(session) });
+let hands: import('./bare-hands').BareHands | undefined, fetching = false;
 
-canvas.onpointerdown = event => canvas.setPointerCapture(event.pointerId);
-canvas.onpointermove = event => {
-  if (!canvas.hasPointerCapture(event.pointerId)) return;
-  orbitDragScreenDelta(session.camera, event.movementX, event.movementY);
-  session.travel?.place();
-  session.markDirty();
-};
-canvas.onwheel = event => {
-  event.preventDefault();
-  const factor = Math.exp(-event.deltaY / canvas.clientHeight);
-  if (session.travel) session.travel.zoom(factor);
-  else zoomOrbitAtScreenPoint(session.camera, factor, event.offsetX * devicePixelRatio, event.offsetY * devicePixelRatio,
-    session.flat?.structure?.anchors);
-  session.markDirty();
-};
+/** Nothing of the steering is fetched before the first picture. */
+function fetchHands() {
+  if (fetching || session.flat?.numbers.firstMs == null) return;
+  fetching = true;
+  heard(import('./bare-hands').then(({ bareHands }) => { hands = bareHands(session, canvas, controls); }), 'The controls could not be loaded');
+}
 async function open() {
   if (!navigator.gpu) throw Error('WebGPU is unavailable');
   if (query.has('time')) session.clock.now = read(query.get('time')!);
-  runFrameLoop(session, canvas, () => {
+  runFrameLoop(session, canvas, now => {
+    hands?.frame(now);
     const frame = session.frame(Math.round(canvas.clientWidth * devicePixelRatio), Math.round(canvas.clientHeight * devicePixelRatio));
     const flat = session.flat;
     if (flat?.numbers.error) status.value = 'Not in yet. ' + flat.numbers.error;
     else if (frame) status.value = frame.held ? 'Making the galaxy' : flat?.answer?.reading.eye.address ?? '';
     if (frame && query.get('numbers') !== '0') panel();
+    fetchHands();
   });
   await session.gpu.connect();
 }
+// The door of agents, loaded when one asks (ui/bare-agent.ts).
+window.almagest = {
+  get ready() { return !!session.flat?.answer; },
+  console: { entries: [] },
+  run: async line => JSON.stringify(await window.almagest!.ask(line.split(' '))),
+  ask: async (words, signal, waits?: { settle(): Promise<void> }) => {
+    signal?.throwIfAborted();
+    return (await import('../ui/bare-agent')).askBare(session, words, waits);
+  },
+};
 heard(open().catch((error: unknown) => { status.value = String(error); throw error; }), 'The universe could not open');

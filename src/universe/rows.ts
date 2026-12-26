@@ -21,4 +21,4 @@ export function compareAddress(a: Address, b: Address) {
 }
 
 export const keyOf = (a: Address) => `${a.level}/${a.cell.join('/')}/${a.path.join('/')}`;
-export const addressRow = (e: FarEntries, i: number): Address => ({ level: e.address[7 * i]!, cell: [e.address[7 * i + 1]!, e.address[7 * i + 2]!, e.address[7 * i + 3]!], path: [...e.address.subarray(7 * i + 4, 7 * i + 7)].filter(v => v >= 0) });
+export const addressRow = (e: Pick<FarEntries, 'address'>, i: number): Address => ({ level: e.address[7 * i]!, cell: [e.address[7 * i + 1]!, e.address[7 * i + 2]!, e.address[7 * i + 3]!], path: [...e.address.subarray(7 * i + 4, 7 * i + 7)].filter(v => v >= 0) });

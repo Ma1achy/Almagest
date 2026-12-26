@@ -20,6 +20,15 @@ The general rules are adapted from Lauren Tan's talk "All Code Is Slop (Except M
 - A check's message says what to do instead.
 - Tell the plan before a large change.
 
+## One world
+
+- LODs all the way down, and everything exists all the time.
+- The web of galaxies, a galaxy, its stars, their systems, worlds, ground and things are one tree. What is drawn of each follows from its size on the picture, by one rule and one budget. As many are open at once as that asks for.
+- Nothing is swapped in or out: no current galaxy, system or scene that another replaces, no part of the world left out because the eye is elsewhere, no fade from one scene to another.
+- What opens grows out of the place and light of what stood for it. What is not made yet leaves that standing.
+- The eye has a frame near it so that numbers stay exact. Nobody sees it change.
+- A field that holds "the" galaxy, system or planet is a fault. The old renderer still has some; nothing new may depend on them.
+
 ## Where code goes
 
 Each folder imports only from those above it.
@@ -45,8 +54,7 @@ The code is being moved into this layout one kind at a time. Until a folder has 
 - Joining things for speed needs a measurement on the chip, named beside it.
 - Put new code in the folder it fits. Ask before adding a folder. No README to explain one.
 - A move is a commit of its own and changes no behaviour. After it run `tools/moves/check.mjs` and every check below. Keep no old copy beside the new one.
-- A suffix is a promise about the file, one suffix to a file. It arrives when the file is moved, with a check that holds it:
-  `.gen` is written by a tool; `.gpu` talks to the graphics device; `.twin` has the same rule in a shader, and a test compares the two; `.dev` never reaches the page; `.worker` runs in a worker; `.hot` runs every frame and allocates nothing, added only after profiling.
+- A suffix is a promise about the file, one suffix to a file (checked). `.gpu` talks to the graphics device and `.worker` is started as a worker, and no other file does either; `.gen` is written by the tool its first line names; `.dev` is a tool on the published page, loaded only by `import()` when asked for; `.twin` is the processor's side of a shader's law that the running page needs, written by `tools/twin.mjs`; `.hot` runs every frame and its functions not named `make...` allocate nothing, added only after profiling.
 
 ## Joining
 

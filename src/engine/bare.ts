@@ -26,13 +26,14 @@ export interface Visit {
   debug: DebugOverlayConfig;
   address: string;
   clock: { now: Moment };
+  obs?: { universeSeed?: number };
   flightFrames(): FlightFrames;
 }
 
 export class BareRenderer {
   readonly scene = new FlatScene();
   readonly numbers = { framesPerSecond: 0, worstMs: 0, p99Ms: 0, late: 0, error: '', workerMs: 0, advanceMs: 0, prepareMs: 0, chooseMs: 0, receiveMs: 0, pageMs: 0, firstMs: null as number | null,
-    visited: 0, galaxies: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0 };
+    visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0 };
   readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, aroundMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0 };
   private readonly telemetry: FrameTelemetry = {
     backend: 'webgpu', baseSplatCount: 0, activeSplatCount: 0, modelRebuilds: 0, cpuMs: 0, frameMs: 0, hasFloat32Blendable: false,
@@ -58,6 +59,7 @@ export class BareRenderer {
   private lastEye = '';
   private leftMs = 0;
   private measure = false;
+  /** The next request asks how its frame was made. */ look = false;
   /** Bytes by who holds them, once they were asked for. */ memory?: Record<string, number>;
   onOpen?: (opening: Opening) => void;
   private failed = false;
@@ -129,6 +131,8 @@ export class BareRenderer {
   }
 
   get ready() { return (this.directed || !!this.answer) && !this.failed; }
+  /** An answer is on its way, or a picture is at the chip. */
+  get waiting() { return !this.failed && (this.busy || !!this.queued || this.pending > 0 || !this.answer); }
   get saturated() { return this.directing || this.pending >= 2; }
   *heldStars() { yield this.base; yield this.dynamic; }
 
@@ -170,6 +174,7 @@ export class BareRenderer {
     this.answer = data;
     const { scene, numbers, telemetry } = this;
     scene.apply(data);
+    if (data.web) this.host.catalogue.update(data.web, scene.marks.stride);
     if (data.structure) { this.structure = data.structure; telemetry.modelRebuilds++; }
     if (data.base) this.base = data.base;
     if (data.dynamic) this.dynamic = data.dynamic;
@@ -179,8 +184,9 @@ export class BareRenderer {
     }) };
     if (data.stars) telemetry.starfield = data.stars;
     telemetry.baseSplatCount = data.stars?.baseStarCount ?? 0;
-    telemetry.activeSplatCount = scene.marks.count;
-    numbers.visited = data.visited; numbers.galaxies = data.galaxies; numbers.patches = data.patches; numbers.things = data.things;
+    telemetry.activeSplatCount = this.host.catalogue.count + scene.marks.count;
+    numbers.visited = data.visited; numbers.galaxies = data.galaxies; numbers.standsFor = data.standsFor ?? data.galaxies;
+    numbers.patches = data.patches; numbers.things = data.things;
     if (numbers.firstMs === null) this.startup.firstReceiveMs += performance.now() - start;
   }
 
@@ -202,14 +208,16 @@ export class BareRenderer {
       if (performance.now() - this.leftMs < NEIGHBOURS_MS) { this.queued = visit; this.gpu.onOpticsReady?.(); return; }
       catalogue = 'clear';
     }
-    const key = [address, eye, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, universe?.empty].join('/');
-    if (!this.measure && !this.wake && key === this.sent && epoch === this.epoch && bodies === this.bodies &&
+    const key = [address, eye, debug.showOctree, debug.fillCells, debug.octreeChannel, debug.showAxesAndDustBox, universe?.empty, debug.fields && JSON.stringify(debug.fields)].join('/');
+    if (!this.measure && !this.look && !this.wake && key === this.sent && epoch === this.epoch && bodies === this.bodies &&
         !catalogue && edits === this.edits && time === this.time) return;
     this.leftMs = 0;
     const request: BareRequest = { address, time, epoch, viewChanged: key !== this.sent || this.epoch !== epoch,
       camera, room: TURN_ROOM, frames: { scene: frames.scene, known: frames.known }, debug, empty: !!universe?.empty };
+    if (debug.fields) request.seed = visit.obs?.universeSeed;
     if (this.measure) request.measure = true;
     if (this.wake) request.wake = true;
+    if (this.look) request.look = true;
     if (this.epoch === undefined) request.font = this.parts.font;
     if (this.epoch !== epoch) request.params = params;
     if (catalogue === 'clear') request.catalogue = empty;
@@ -221,7 +229,7 @@ export class BareRenderer {
     this.numbers.requests++;
     this.sent = key; this.address = address; this.epoch = epoch; this.bodies = bodies; this.edits = edits; this.time = time;
     this.busy = true;
-    this.wake = this.measure = false;
+    this.wake = this.measure = this.look = false;
     this.queued = undefined;
   }
 

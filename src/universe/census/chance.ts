@@ -43,3 +43,10 @@ export function wave(n: Name, lane: number, tau: number) {
     return (a * (1 - w) + b * w) / Math.sqrt((1 - w) ** 2 + w * w);
   };
 }
+
+export function poisson(mean: number, u: number) {
+  if (mean > 60) return Math.max(0, Math.round(mean + Math.sqrt(mean) * normal({ hi: 0, lo: (u * 4294967296) >>> 0 }, 3)));
+  let p = Math.exp(-mean), s = p, k = 0;
+  while (u > s && k < 200) { k++; p *= mean / k; s += p; }
+  return k;
+}

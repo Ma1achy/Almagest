@@ -1,0 +1,337 @@
+/** The hands on the bare page. Looking, orbiting, flying and walking are one mode of one camera, by the rules of the full page. */
+import { heard } from '../core/spawn';
+import { cameraEye, cameraPlace, cameraRotationMatrix, enterFlyFromOrbit, enterOrbitFromFly, orbitDragScreenDelta, panOrbitScreenDelta, stepFlyCamera, zoomOrbitAtScreenPoint } from '../core/camera';
+import { convert, PC_PER_KM, type Frame } from '../core/frames';
+import { drawnOf, type Sphere } from '../engine/body/scene';
+import { Feet } from '../engine/solid/feet';
+import { heldCount } from '../kinds/planet/land/held';
+import { galaxyScale } from '../makers/galaxy/scene/units';
+import type { BareSession } from '../session/bare/session';
+import type { BareTravel } from '../session/bare/travel';
+import { STEPS, type Said } from '../ui/controls/hands';
+import { moveOf, type Move } from '../ui/controls/pilot';
+import { Pace } from '../ui/pace';
+import { add, dot, facing, flight, len, looked, round, turned, hand, unit, upright, type Flight, type Pose, type Rows, type V3 } from '../ui/travel';
+import { EYES, footing, walked } from '../ui/walk';
+
+// source: ui/engine.ts near(), ground is underfoot below a fifth of the world's radius
+const NEAR_GROUND = .2;
+// source: a flight waits here for the first page of the ground, m over the ball
+const WAIT_HIGH_M = 30_000;
+
+const rowsOf = (flat: ArrayLike<number>) => [0, 3, 6].map(k => [flat[k]!, flat[k + 1]!, flat[k + 2]!]) as Rows;
+const level = (v: V3, up: V3): V3 => add(v, up, -dot(v, up));
+
+/** Towards where one looked, level with the ground and a little down, so the horizon is in the picture. */
+function horizon(r: Rows, up: V3): Rows {
+  // What is ahead, or, looking straight down, what is at the top of the picture.
+  let ahead = level(add([-r[2][0], -r[2][1], -r[2][2]], r[1], -1), up);
+  if (len(ahead) < 1e-6) ahead = level(r[0], up);
+  return facing(add(unit(ahead), up, -.08), up);
+}
+
+interface Under { sphere: Sphere; ground: Frame; up: V3; heightM: number }
+
+export class BareSteer {
+  walking = false;
+  /** The body one circles, '' for the whole system; none in free flight. */ about?: string;
+  /** What the page says of what it is doing. */ message = '';
+  private trip?: { way: Flight; u: number; end?: () => void };
+  private descending = false;
+  private glide = 0;
+  private cursor: [number, number] = [0, 0];
+  private yaw = 0;
+  private pitch = 0;
+  private feet?: Feet;
+  readonly pace: Pace;
+
+  constructor(private readonly session: BareSession) {
+    this.pace = new Pace({
+      camera: () => session.camera, frames: () => session.flightFrames(), walking: () => this.walking, inSystem: () => !!this.travel?.stars.system,
+      unitM: () => galaxyScale(session.params) * 1000 * 1000 / PC_PER_KM, gravityMs2: () => this.under()?.sphere.gravity ?? 9.81,
+      anchors: () => session.flat?.structure?.anchors ?? [], changed: () => session.markDirty(),
+    });
+  }
+
+  private get travel() { return this.session.travel; }
+  private get camera() { return this.session.camera; }
+  get mode(): 'orbit' | 'fly' {
+    if (this.walking) return 'fly';
+    if (this.travel) return this.about === undefined ? 'fly' : 'orbit';
+    return this.camera.mode ?? 'orbit';
+  }
+  get flying() { return !!this.trip; }
+  /** Something goes on by itself. */
+  get moving() { return !!this.trip || this.descending || !!this.glide || this.walking && !!this.feet?.speed || Math.hypot(...this.camera.flyVel ?? [0, 0, 0]) > 0; }
+
+  private rows() { return rowsOf(cameraRotationMatrix(this.camera)); }
+  private pose(frame?: Frame): Pose { const p = this.travel!.place(frame); return { at: p.at, rows: rowsOf(p.rows) }; }
+  private put(p: Pose, frame?: Frame) { this.travel!.put({ at: p.at, rows: p.rows.flat() }, frame); }
+
+  /** The world with ground that is underfoot or nearly. */
+  private under(): Under | undefined {
+    const travel = this.travel;
+    if (!travel?.stars.system) return;
+    let best: Under | undefined;
+    for (const { id } of travel.grounded) {
+      const sphere = travel.sphere(id), ground = sphere?.land && travel.ground(id);
+      if (!sphere || !ground) continue;
+      const eye = travel.place(ground).at, way = unit(eye);
+      const heightM = len(eye) - sphere.radiusM - (travel.heightM(id, way) ?? 0);
+      if (heightM > NEAR_GROUND * sphere.radiusM || best && heightM >= best.heightM) continue;
+      best = { sphere, ground, heightM, up: unit(add(travel.place().at, sphere.position, -1)) };
+    }
+    return best;
+  }
+
+  /** One step of the hands (ui/controls/hands.ts). */
+  take(said: Said, dt: number) {
+    if (said.toggleFly) this.toggleFly();
+    for (const id of said.struck) heard(this.act(id, said.at), 'That could not be done');
+    this.step(moveOf(said, this.mode === 'orbit'), dt);
+  }
+
+  step(v: Move, dt: number) {
+    const held = Math.abs(v.forward) + Math.abs(v.right) + Math.abs(v.up) > 1e-4;
+    if (this.trip) {
+      if (!held) { this.advance(dt); return; }
+      this.halt();
+    }
+    if (this.descending && !held) this.descend();
+    else if (held) this.descending = false;
+    if (this.trip) return;
+    if (v.turn[0] || v.turn[1]) this.look(v.turn[0], v.turn[1]);
+    if (v.pan[0] || v.pan[1]) this.look(v.pan[0], v.pan[1], true);
+    if (v.near) this.approach(v.near, v.at && [v.at[0], v.at[1]]);
+    if (this.walking) { this.walkOn(dt, v); return; }
+    if (this.mode === 'orbit') { this.turnRound(dt, v, held); return; }
+    this.glide = 0;
+    const travel = this.travel;
+    if (travel && v.roll) {
+      const r = this.rows(), a = v.roll * 1.2 * dt * hand(r);
+      this.put({ ...this.pose(), rows: r.map(x => turned(x, r[2], -a)) as Rows });
+    }
+    const moved = stepFlyCamera(this.camera, { forward: v.forward, right: v.right, up: v.up, roll: travel ? 0 : v.roll, yawDeltaRad: this.yaw, pitchDeltaRad: this.pitch },
+      dt, this.session.flat?.structure?.anchors, this.session.flightFrames(), v.fast && held ? 4 : 1);
+    this.yaw = this.pitch = 0;
+    if (!moved) return;
+    travel?.stars.update();
+    this.session.markDirty();
+  }
+
+  /** A drag or a stick: pixels of the picture. */
+  look(dx: number, dy: number, pan = false) {
+    const camera = this.camera, travel = this.travel;
+    if (!travel && this.mode === 'orbit') {
+      if (pan) panOrbitScreenDelta(camera, dx, dy); else orbitDragScreenDelta(camera, dx, dy);
+      this.session.markDirty();
+      return;
+    }
+    if (travel && this.mode === 'orbit') { this.turnAbout(-dx * .006, -dy * .006, 1); return; }
+    // source: ui/engine.ts look(), radians a pixel
+    const k = .0024;
+    if (!travel) { this.yaw += dx * k; this.pitch += dy * k; this.session.markDirty(); return; }
+    const under = this.under(), r = this.rows(), up: V3 = under ? under.up : [-r[1][0], -r[1][1], -r[1][2]];
+    this.put({ ...this.pose(), rows: looked(r, dx * k, dy * k, up, under ? this.walking ? 1 : .15 : 0) });
+  }
+
+  /** Nearer (above 0) or farther; in flight and on foot, the speed. */
+  approach(by: number, at?: [number, number]) {
+    if (this.mode !== 'orbit') { this.pace.faster(by); return; }
+    this.glide += by;
+    this.cursor = at ?? [this.camera.width / 2, this.camera.height / 2];
+    this.session.markDirty();
+  }
+
+  private turnAbout(yaw: number, pitch: number, zoom: number) {
+    const ball = this.about ? this.travel!.sphere(this.about) : undefined;
+    if (this.about && !ball) return;
+    const centre: V3 = ball ? ball.position : [0, 0, 0], radius = ball?.radiusM ?? 0;
+    this.put(round(this.pose(), centre, yaw, pitch, zoom, radius * 1.001, ball ? radius * .002 : 1));
+  }
+
+  private turnRound(dt: number, v: Move, held: boolean) {
+    const camera = this.camera, travel = this.travel, pace = v.fast ? 4 : 1;
+    if (held) {
+      if (travel) this.turnAbout(-v.right * dt * pace, v.up * dt * pace, Math.exp(-v.forward * dt * 1.4 * pace));
+      else { orbitDragScreenDelta(camera, -v.right * 260 * dt * pace, v.up * 260 * dt * pace); this.glide += v.forward * dt * 1.4 * pace; this.session.markDirty(); }
+    }
+    if (!this.glide) return;
+    // source: ui/engine.ts turnRound(), the glide of a wheel dies in 85 ms
+    const rest = Math.abs(this.glide) < 5e-4 ? 0 : this.glide * Math.exp(-dt / .085), now = this.glide - rest;
+    this.glide = rest;
+    if (travel) this.turnAbout(0, 0, Math.exp(-now));
+    else zoomOrbitAtScreenPoint(camera, Math.exp(now), ...this.cursor, this.session.flat?.structure?.anchors);
+    this.session.markDirty();
+  }
+
+  private walkOn(dt: number, v: Move) {
+    const under = this.under(), travel = this.travel;
+    if (!under || !travel) { this.walking = false; return; }
+    const { sphere, ground } = under, solid = this.session.flightFrames().solid?.find(s => s.frame.id.endsWith('/' + sphere.id));
+    if (solid?.waits) return;
+    if (this.feet?.name !== ground.id) this.feet = new Feet(ground.id, footing(sphere, way => {
+      const now = travel.sphere(sphere.id);
+      return (now?.land ? drawnOf(now.land, sphere.radiusM, way)?.high : undefined) ?? solid?.height?.(way) ?? 0;
+    }, () => 0, () => heldCount), EYES);
+    const to = walked(this.feet, travel.stars.frame!, ground, travel.place(ground).at, this.rows(), { ...v, pace: this.pace.walkingMs }, [], dt * STEPS);
+    if (to) this.put(to, ground);
+  }
+
+  private fly(to: Pose, centre: V3, radius: number, end?: () => void) {
+    this.trip = { way: flight(this.pose(), to, { centre, radius }), u: 0, end };
+    this.session.markDirty();
+  }
+
+  private advance(dt: number) {
+    const trip = this.trip!;
+    trip.u = Math.min(1, trip.u + dt / trip.way.seconds);
+    this.put(trip.way.at(trip.u));
+    if (trip.u < 1) return;
+    this.trip = undefined;
+    trip.end?.();
+  }
+
+  halt() {
+    this.trip = undefined;
+    this.descending = false;
+    this.glide = 0;
+    if (this.camera.flyVel) this.camera.flyVel = [0, 0, 0];
+  }
+
+  private still() { this.halt(); this.walking = false; this.about = undefined; this.feet = undefined; }
+
+  /** Flies to a body of the system, or with no id out to where all of it is seen; `from`: the side it is seen from, else the one one comes from. */
+  go(id: string, from?: V3) {
+    const travel = this.travel!;
+    travel.choose(id);
+    this.still();
+    const berth = travel.berth(id, from ?? this.pose().at), ball = id ? travel.sphere(id)! : undefined;
+    this.fly({ at: berth.at, rows: rowsOf(berth.rows) }, ball?.position ?? [0, 0, 0], ball?.radiusM ?? 0, () => { this.about = id; });
+  }
+
+  /** Down to the ground of the body gone to, or of the nearest world here that has ground. */
+  land() {
+    const travel = this.travel;
+    if (!travel) return false;
+    if (!travel.land) {
+      const id = this.nearestHere();
+      if (!id) { this.message = 'No ground here'; return false; }
+      travel.choose(id);
+    }
+    this.still();
+    this.descending = true;
+    this.message = 'Landing';
+    this.session.markDirty();
+    return true;
+  }
+
+  private descend() {
+    const travel = this.travel!, id = travel.target, sphere = travel.sphere(id), ground = travel.ground(id);
+    if (!sphere?.land || !ground) return;
+    const eye = travel.place(ground).at, highM = travel.heightM(id, unit(eye)), altitudeM = len(eye) - sphere.radiusM;
+    if (highM !== undefined && altitudeM - highM <= 3 * EYES) {
+      this.descending = false;
+      this.walking = true;
+      this.pace.ontoFeet();
+      this.message = 'Ground';
+      this.session.markDirty();
+      return;
+    }
+    // Before the ground has a page there, the eye waits high over it.
+    if (highM === undefined && altitudeM <= 1.2 * WAIT_HIGH_M) { this.message = 'Waiting for ground'; this.session.markDirty(); return; }
+    const from = this.pose(), up = unit(add(from.at, sphere.position, -1)), radiusM = sphere.radiusM + (highM ?? 0);
+    const overM = highM === undefined ? WAIT_HIGH_M : EYES;
+    this.fly({ at: add(sphere.position, up, radiusM + overM), rows: horizon(from.rows, up) }, sphere.position, radiusM);
+  }
+
+  toggleFly() {
+    if (this.walking) {
+      this.walking = false;
+      this.feet = undefined;
+      this.camera.flyVel = [0, 0, 0];
+      this.pace.fromFeet();
+    } else if (this.under() && this.mode === 'fly') {
+      this.halt();
+      this.walking = true;
+      this.pace.ontoFeet();
+    }
+    this.session.markDirty();
+  }
+
+  /** What a key or a button asks for by name. */
+  async act(said: Said['struck'][number], at?: readonly [number, number]) {
+    const travel = this.travel;
+    if (said === 'orbit') {
+      this.still();
+      if (travel) this.go(travel.target);
+      else if (this.camera.mode === 'fly') enterOrbitFromFly(this.camera);
+    } else if (said === 'fly') {
+      this.still();
+      if (!travel) enterFlyFromOrbit(this.camera);
+    } else if (said === 'stop') this.halt();
+    else if (said === 'level') {
+      const under = this.under();
+      if (under) this.put({ ...this.pose(), rows: upright(this.rows(), under.up, 1) });
+    } else if (said === 'centre' && at && !travel) await this.pick(at[0], at[1]);
+    this.session.markDirty();
+  }
+
+  /** Opens the system of the star under a point and flies to it. */
+  async pick(xPx: number, yPx: number) {
+    if (this.travel) return false;
+    const travel = await this.session.visit(), star = travel.find(xPx, yPx);
+    if (!star) { this.session.leave(); this.message = 'No star here'; return false; }
+    this.enter(travel, star);
+    this.arrive();
+    this.message = '';
+    return true;
+  }
+
+  /** Out to the whole system with the galaxy behind it: from a star at the rim, any other way looks past it into a nearly empty sky. */
+  private arrive() {
+    const centre = this.travel!.galaxyCentre();
+    this.go('', [-centre[0], -centre[1], -centre[2]]);
+  }
+
+  private enter(travel: BareTravel, star: Parameters<BareTravel['stars']['open']>[0]) {
+    travel.stars.open(star);
+    travel.choose('');
+  }
+
+  private nearestHere() {
+    const travel = this.travel!, eye = travel.place().at;
+    let best: string | undefined, bestM = Infinity;
+    for (const { id } of travel.grounded) {
+      const ball = travel.sphere(id)!, distanceM = len(add(eye, ball.position, -1)) - ball.radiusM;
+      if (distanceM < bestM) { best = id; bestM = distanceM; }
+    }
+    return best;
+  }
+
+  /** Flies to the nearest world that can be landed on: of this system, or else of the nearest star that has one. */
+  async nearestGround() {
+    let id = this.travel?.stars.system ? this.nearestHere() : undefined;
+    if (!id) {
+      const travel = await this.session.visit(), at = cameraPlace(this.camera, this.session.flightFrames());
+      const star = travel.nearestGroundedStar(this.camera.mode === 'fly' ? convert(at, this.session.flightFrames().scene).offset : cameraEye(this.camera));
+      if (!star) { if (!travel.stars.system) this.session.leave(); this.message = 'No world with ground found near'; return false; }
+      this.still();
+      this.enter(travel, star);
+      id = this.nearestHere();
+      if (!id) { this.arrive(); this.message = 'No ground here'; return false; }
+    }
+    this.go(id);
+    this.message = '';
+    return true;
+  }
+
+  /** Flies back to where the galaxy was looked at from, and leaves the system. */
+  leave() {
+    const travel = this.travel;
+    if (!travel) return;
+    this.still();
+    const home = travel.homePlace();
+    this.fly({ at: home.at, rows: rowsOf(home.rows) }, [0, 0, 0], 0, () => { this.session.leave(); });
+  }
+}

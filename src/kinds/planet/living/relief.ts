@@ -3,6 +3,7 @@
  * substances as the dry world's (kinds/planet/land/relief.ts), which hands over to this when its land knows a planet. Every value depends on its place only.
  */
 import { CELLS, direction, nodeAt, texelM } from '../../../core/cube';
+import { tape } from '../../../core/tape';
 import { add, clamp, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../makers/land/noise';
 import type { Sheet } from '../land/relief';
 import type { V3 } from '../../../core/sunlight';
@@ -64,6 +65,8 @@ export function livingSheet(w: Living, face: number, level: number, x0: number, 
       for (let q = 0; q < 4; q++) for (let c = 0; c < 4; c++) { const z = wx[c]! * wy[q]!, i = ((b - gy + q - 1) * kx + a - gx + c - 1) * F; for (let k = 0; k < F; k++) m[o + k]! += z * g[i + k]!; }
     }
   }
+  // The height after each stage, while the recorder runs.
+  const plates = tape && new Float64Array(n), ranged = tape && new Float64Array(n), watered = tape && new Float64Array(n);
   const { reaches, lakes } = near(w, at, x0, y0, nx, ny, texel), at_ = new Float64Array(3 * (reaches.length + lakes.length));
   for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const i = y * nx + x, o = i * F, d = at(x0 + x, y0 + y), q = scale(d, R), range = sat(m[o + 1]!), rough = sat(m[o + 2]!), base = broad({ land: m[o]!, range, rough }, w.globe.shore, p);
@@ -71,6 +74,7 @@ export function livingSheet(w: Living, face: number, level: number, x0: number, 
     // Ranges are cut deep and hills are low; the sea floor is smoother. All fade towards the shore, where the finest of it draws the coast.
     const land = smooth(-250, 500, base), high = up * mix(90, 2300 * range ** 1.3 + 260 * rough, land) * smooth(-3500, 200, base + 400) + 30;
     let h = base + ridges(q, 34000, 0.72 * high, 0.79, texel, s + 600, 14) + 0.35 * high + fbm(q, 21000, 0.09 * high + 26, 0.8, texel, s + 640, 90) + fbm(q, 60, 0.28 * (0.3 + rough), 0.85, texel, s + 670, 0.02);
+    if (plates) { plates[i] = base; ranged![i] = h; }
     // Hollows of low land near the shore may be lagoons; farther in, sand and mud have filled them.
     if (h < 1 && base > 0) h = mix(h, 8 - 0.02 * h, smooth(0, 45, base));
     let water = 0, damp = 0;
@@ -116,9 +120,17 @@ export function livingSheet(w: Living, face: number, level: number, x0: number, 
       // Rivers end at the sea: what lies lower is its business.
       if (water > 0) { if (bed <= 0.5 && h < 0.5) water = 0; else h = mix(h, bed, Math.min(1, 2 * water)); }
     }
+    if (watered) watered[i] = h;
     // A flat shore: sand lies where waves reach.
     if (Math.abs(h) < 40 && water === 0) h = h < 0 ? h * (0.35 + 0.65 * smooth(0, 40, -h)) : h * (0.3 + 0.7 * smooth(0, 40, h));
     out.h[i] = h; out.lost[i] = lost.v; out.water[i] = water; out.warm[i] = m[o + 3]!; out.rain[i] = Math.max(m[o + 4]!, 0); out.damp[i] = damp; out.rubble[i] = 0.4 * range; out.age[i] = 1;
+  }
+  if (tape) {
+    const rough = (values: Float64Array) => ({ kind: 'height' as const, width: nx, height: ny, values });
+    tape.step('plates', { seed: p.seed, shore: w.globe.shore }, { height: plates }, rough(plates!));
+    tape.step('wear: ranges, hills and coast', { texelM: texel }, { height: ranged }, rough(ranged!));
+    tape.step('water: rivers and lakes', { reaches: reaches.length, lakes: lakes.length }, { height: watered, water: out.water }, rough(watered!));
+    tape.step('flat shore', undefined, { height: out.h }, rough(out.h.slice()));
   }
   return out;
 }

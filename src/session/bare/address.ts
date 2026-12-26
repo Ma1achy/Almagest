@@ -12,7 +12,7 @@ import { SCENE_RADIUS } from '../../universe/scene-frames';
 import { axesOf, readEntries } from '../../universe/sky';
 import { addressOf, galaxyScene } from '../galaxy-scene';
 
-export interface Destination { at: string | null; seed: number }
+export interface Destination { at: string | null; seed: number; web?: boolean }
 
 /** The galaxy at an address as a scene, and the galaxies round it. */
 export function openAddress({ at, seed }: Destination) {
@@ -23,8 +23,7 @@ export function openAddress({ at, seed }: Destination) {
   const record = sky.recordNow(address, NOW.etaNow);
   const params = galaxyScene(record.galaxy, drawnSeed(seed, address));
   const axes = axesOf(record.axis, record.turn), unitKpc = galaxyScale(params), key = keyOf(address);
-  const scene = childFrame(universeFrame(), { id: 'scene', kind: 'galaxy', unitPc: unitKpc * PC_PER_KPC,
-    ...record.place, rotation: axes.flat(), radius: SCENE_RADIUS });
+  const scene = childFrame(universeFrame(), { ...record.place, id: key, kind: 'galaxy', unitPc: unitKpc * PC_PER_KPC, rotation: axes.flat(), radius: SCENE_RADIUS });
   const opened: Opening = { address: key, params, frames: { scene, known: [scene] }, catalogueMs: { record: performance.now() - start } };
   function* around() {
     const nearby = readEntries(sky.around(record.place, spacing(address.level), NOW), record.place);

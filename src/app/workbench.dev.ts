@@ -4,15 +4,12 @@ import type { Engine } from '../ui/engine';
 import type { FrameTelemetry } from '../engine/renderer';
 import { downloadBlob } from '../ui/download';
 import { heard } from '../core/spawn';
-import { sceneSources } from '../engine/renderer';
-import * as surface from '../engine/surface/pipes';
 import { recorder } from '../../tools/page/fault';
 import { panel } from '../../tools/page/panel';
-import type { Edit } from '../../tools/page/hot';
 import type { Fault } from '../../tools/page/flight';
 import type { BenchRequest } from '../../tools/kinds/bench';
 
-type Request = { action: 'keep' | 'uncapped' } | { action: 'thing' } & BenchRequest | { action: 'replay'; fault: Fault };
+export type Request = { action: 'keep' | 'uncapped' } | { action: 'thing' } & BenchRequest | { action: 'replay'; fault: Fault };
 
 async function photograph(session: RendererSession) {
   session.setBare(false);
@@ -23,18 +20,11 @@ async function photograph(session: RendererSession) {
 }
 
 export function workbench(session: RendererSession, ui: Interface, engine: Engine, canvas: HTMLCanvasElement, draw: (now: number) => FrameTelemetry | null) {
-  const hot = import.meta.hot!, query = new URLSearchParams(location.search);
+  const query = new URLSearchParams(location.search);
   const show = panel(), flight = recorder(engine, ui, canvas, query.has('fault'));
   const error = (e: unknown) => { console.error(e); show(String(e)); };
   let rateKey = query.has('bare') || query.has('uncapped');
-  let edits = Promise.resolve(), previous = { surface, sceneSources }, running: AbortController | undefined;
-  hot.on('almagest:edit', (edit: Edit) => {
-    edits = edits.then(async () => {
-      const { reload } = await import('../../tools/page/reload');
-      previous = await reload(session, edit, previous);
-      show('');
-    }).catch(e => error(`${edit.file} · ${e}`));
-  });
+  let running: AbortController | undefined;
   const toggle = async () => {
     rateKey = true;
     if (session.renderer.bare) {
@@ -75,20 +65,12 @@ export function workbench(session: RendererSession, ui: Interface, engine: Engin
     }
     throw Error('Unknown development command');
   };
-  const focus = () => hot.send('almagest:focus');
-  focus();
-  window.addEventListener('focus', focus);
-  hot.on('almagest:command', (c: Request) => {
-    heard(command(c).then(result => hot.send('almagest:answer', result), e => {
-      error(e);
-      hot.send('almagest:answer', { error: String(e) });
-    }), 'Development command failed');
-  });
+  const keep = () => heard(flight.keep().then(f => downloadBlob(JSON.stringify(f), 'fault.json', 'application/json')), 'Could not keep this moment');
   window.addEventListener('keydown', e => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.shiftKey) return;
     if (e.altKey && e.code === 'KeyK') {
       e.preventDefault();
-      heard(flight.keep().then(f => downloadBlob(JSON.stringify(f), 'fault.json', 'application/json')), 'Could not keep this moment');
+      keep();
     } else if (!e.altKey && e.code === 'KeyU' && rateKey) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -97,5 +79,5 @@ export function workbench(session: RendererSession, ui: Interface, engine: Engin
   }, true);
   if (query.has('bare')) show('Bare mode not in yet · U to measure the full picture');
   if (query.has('uncapped')) heard(toggle().catch(error), 'Measurement failed');
-  return flight;
+  return { frame: flight.frame, keep, command, show, error };
 }

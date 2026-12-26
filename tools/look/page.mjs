@@ -37,7 +37,7 @@ export async function startPage(on, flags, settings) {
   if (lock) process.once('exit', lock.release);
   try {
     if (!target || target==='local') {
-    server = await createServer({ ...settings, plugins:target ? [] : [...chip ? [handMarch()] : [], {
+    server = await createServer({ ...settings, plugins:target || flags.bare ? [] : [...chip ? [handMarch()] : [], {
       name:'local-cli', enforce:'pre',
       transform(code,id) {
         if (id.split('?')[0].endsWith('/src/engine/table.ts')) return recordTables(code);
@@ -77,7 +77,7 @@ export async function startPage(on, flags, settings) {
       const target = new URL(route.request().url());
       return target.origin === new URL(url).origin ? route.continue() : route.abort();
     });
-    if (target) return await (await import('./remote.mjs')).published(page,url,flags,close);
+    if (target || flags.bare) return await (await import('./remote.mjs')).published(page,url,flags,close);
     page.on('crash', () => console.error('Page crashed'));
     console.error('Waiting for the renderer');
     await waitForEngine(page,url + '?menu=0&scenario=spiral',timeout(flags));

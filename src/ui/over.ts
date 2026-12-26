@@ -2,6 +2,8 @@
 import type { ActionId } from './controls/actions';
 import type { Digicam } from './digicam';
 import type { Engine } from './engine';
+import { brackets, toDots } from './map-mark';
+export { brackets, skyMark, toDots } from './map-mark';
 import { cap, room, type Frame, type Laid, type Zone } from './paint';
 import type { Row } from './rows';
 import { follow, scrollBar } from './scroll-bar';
@@ -143,19 +145,13 @@ export function firstKeys(d: Dots, m: Digicam, f: Frame) {
   const lines: [string[], string][] = [[go, 'Move'], ...([['shutter', 'Picture'], ['find', 'Find'], ['hide', 'Hide'], ['keys', 'Keys']] as const).map(([id, text]): [string[], string] => [[m.sign(id)].filter(Boolean), text])];
   lines.filter(l => l[0].length).forEach(([caps, text], i, all) => { let x = 24; const y = f.H - 31 - (all.length - 1 - i) * 17; for (const c of caps) x += cap(d, c, x, y - 2) + 2; d.text(text, x + 3, y); });
 }
-export const toDots = (d: Dots, e: Engine, p: readonly number[]): [number, number] => { const c = e.session.camera; return [p[0]! * d.w / c.width, p[1]! * d.h / c.height]; };
-
-/** Green corners round what is meant. */
-export function brackets(d: Dots, x: number, y: number, w: number, h: number, arm: number, c = GREEN) {
-  for (const a of [-1, 1]) for (const b of [-1, 1]) { d.line(x + a * w, y + b * h, x + a * (w - arm), y + b * h, c); d.line(x + a * w, y + b * h, x + a * w, y + b * (h - arm), c); }
-}
 
 /**
  * The horizon as the ball below draws it: two pieces beside the middle, their ends pointing to the ground. Every point is looked for by
  * itself, so it is right however low it lies and however wide the lens.
  */
 function horizon(d: Dots, e: Engine, r: readonly V3[], up: V3, dip: number) {
-  const k = e.focal() / e.session.camera.height * d.h, a = dot(r[0]!, up), b = dot(r[1]!, up), c = -dot(r[2]!, up), n = Math.hypot(a, b), mx = d.w / 2, my = d.h / 2;
+  const k = e.drawnFocal() / e.drawnCamera().height * d.spanH, a = dot(r[0]!, up), b = dot(r[1]!, up), c = -dot(r[2]!, up), n = Math.hypot(a, b), mx = d.spanW / 2 - .5, my = d.spanH / 2 - .5;
   if (n < .05) return;
   const [nx, ny] = [a / n, b / n], at = (q: number): [number, number] | null => {
     let t = -k * c / n; for (let i = 0; i < 12; i++) t = (dip * Math.sqrt(t * t + q * q + k * k) - k * c) / n;
@@ -173,7 +169,7 @@ export function corners(d: Dots, e: Engine) {
 }
 
 export function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
-  const c = e.session.camera, r = e.axes(), x = Math.round(d.w / 2), y = Math.round(d.h / 2), n = e.system && e.nearest(), high = n && n.albedo !== undefined ? e.over(n).height : null;
+  const c = e.drawnCamera(), r = e.axes(), x = Math.round(d.w / 2), y = Math.round(d.h / 2), n = e.system && e.nearest(), high = n && n.albedo !== undefined ? e.over(n).height : null;
   d.ring(x, y, 5, WHITE); d.line(x - 16, y, x - 7, y, WHITE); d.line(x + 7, y, x + 16, y, WHITE);
   if (m.mode !== 'orbit' || e.trip) {
     d.textEnd(say.speed(e.speed()), x - 24, y - 3);
@@ -187,7 +183,7 @@ export function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
     if (Math.abs(climb) > Math.max(1, .02 * e.speed())) { d.icon(climb < 0 ? 'tri-down' : 'tri-up', x + 25, y + 10); d.text(say.speed(Math.abs(climb)), x + 33, y + 9); }
   }
   if (m.mode !== 'orbit' || e.trip) aimed(d, m, e);
-  if (!e.trip && len(v) > 0 && !e.walking) { const u = unit(v), z = -dot(r[2], u); if (z > .2) { const k = e.focal() / c.height * d.h, px = x + dot(r[0], u) / z * k, py = y + dot(r[1], u) / z * k; d.ring(px, py, 3, GREEN); d.dot(px, py - 5, GREEN); d.dot(px - 5, py, GREEN); d.dot(px + 5, py, GREEN); } }
+  if (!e.trip && len(v) > 0 && !e.walking) { const u = unit(v), z = -dot(r[2], u); if (z > .2) { const k = e.drawnFocal() / c.height * d.spanH, px = (d.spanW / 2 - .5) + dot(r[0], u) / z * k, py = (d.spanH / 2 - .5) + dot(r[1], u) / z * k; d.ring(px, py, 3, GREEN); d.dot(px, py - 5, GREEN); d.dot(px - 5, py, GREEN); d.dot(px + 5, py, GREEN); } }
   if (m.settings.marks >= 2) ball(d, m, e, f, r, v);
 }
 
@@ -195,7 +191,7 @@ export function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
 function aimed(d: Dots, m: Digicam, e: Engine) {
   if (!e.system || e.walking || m.aimed()) return;
   const near = e.targets().filter(t => t.at).map(t => ({ t, p: toDots(d, e, t.at!) })), goal = e.trip ? near.find(x => x.t.name === e.trip!.name) : near.filter(x => Math.hypot(x.p[0] - d.w / 2, x.p[1] - d.h / 2) < 40).sort((a, b) => Math.hypot(a.p[0] - d.w / 2, a.p[1] - d.h / 2) - Math.hypot(b.p[0] - d.w / 2, b.p[1] - d.h / 2))[0];
-  if (!goal) return;
+  if (!goal || m.mapPick?.id && m.mapPick.id === goal.t.id) return;
   const { t, p } = goal, s = Math.min(d.h * .4, Math.max(11, e.size(t.id) * d.h + 5)), pace = e.speed(), time = pace > 0 && !e.trip ? t.distance / pace : 0;
   // So near that its brackets would frame the whole picture: then it needs none.
   if (s >= d.h * .4) return;
@@ -250,7 +246,7 @@ export function says(d: Dots, e: Engine, f: Frame) {
 const NICE = [1, 2, 5];
 /** A round length no longer than `most` dots at the distance looked at. */
 export function scaleBar(d: Dots, e: Engine, x: number, y: number) {
-  const each = e.perPixel() * e.session.camera.height / d.h;
+  const each = e.perPixel() * e.drawnCamera().height / d.spanH;
   if (!(each > 0) || !Number.isFinite(each)) return;
   const LY = 9.4607304725808e15, u = each * 80 > .5 * LY ? LY : each * 80 > 3e10 ? 149597870700 : each * 80 > 1000 ? 1000 : 1, most = each * 80 / u, ten = 10 ** Math.floor(Math.log10(most)), n = [...NICE].reverse().find(k => k * ten <= most)! * ten, w = Math.round(n * u / each);
   d.rect(x, y + 4, w, 1, WHITE); d.rect(x, y, 1, 5, WHITE); d.rect(x + w, y, 1, 5, WHITE);

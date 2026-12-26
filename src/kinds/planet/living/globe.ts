@@ -7,6 +7,7 @@
  * latitude and height, belts of wind whose edge goes with spin^-0.4 (Kaspi and Showman 2015), vapour carried with the wind, and rain
  * exp(11.4 (r - 0.522)) mm a day with r the vapour over what the column holds (Bretherton, Peters and Back 2004).
  */
+import { tape } from '../../../core/tape';
 import { atOnce } from '../../../makers/galaxy/slices';
 import { direction } from '../../../core/cube';
 import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../../makers/land/noise';
@@ -130,10 +131,13 @@ export function* globeSteps(p: Planet, radiusM: number): Generator<void, Globe> 
   let shore = p.outlines ? 0 : all[by[0]!]! - 1, run = 0;
   if (!p.outlines) for (const i of by) { run += area(i); if (run > p.water * whole) break; shore = all[i]!; }
   for (let i = 0; i < n1; i++) h[i] = broad(parts[i]!, shore, p);
+  tape?.step('globe: plates and shore', { water: p.water, seed: p.seed }, { shore, height: h }, { kind: 'height', width: N + 1, height: h.length / (N + 1), values: h.slice() });
   yield;
   const air = yield* climate(p, h);
+  tape?.step('globe: winds, warmth and rain', { pressure: p.pressure, day: p.day, tilt: p.tilt }, air);
   yield;
   const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.rain, air.warmth) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
+  tape?.step('globe: rivers and lakes', { rivers: p.rivers !== false }, water);
   return { shore, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), ms: performance.now() - t0 };
 }
 

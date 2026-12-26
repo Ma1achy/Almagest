@@ -1,3 +1,4 @@
+import { MapSelection } from './map-state';
 /**
  * The interface as a state: what is open, what the four arrows and the middle do, what each list holds. No page, no canvas, no clock of
  * its own; `paint.ts` draws it and `hands.ts` feeds it keys, pointers and pads.
@@ -8,7 +9,7 @@ import { Hands } from './controls/hands';
 import { Layout, hintFor, words } from './controls/names';
 import type { Family, Learn } from './controls/pads';
 import { PLACE, Profile, type Feel } from './controls/profile';
-import type { Engine, SavedView } from './engine';
+import type { Engine, MapPick, SavedView } from './engine';
 import type { UniversePage } from './universe-page';
 import type { MenuPage } from './menu-page';
 import type { DatePage, HomeKept } from './date-page';
@@ -151,7 +152,11 @@ export class Digicam {
   /** Id of the ball chosen in the scene by a click. */ aim: string | null = null;
   /** A star of the galaxy, chosen likewise. */ star: HeldStar | null = null;
   corners = false;
-  mapPick: { id?: string; at?: V3; name: string; distance: number } | null = null;
+  private marked = new MapSelection();
+  get mapPick() { return this.marked.get(this.engine); }
+  set mapPick(pick: MapPick | null) { this.marked.set(this, pick); }
+  mapLegend = false;
+  /** The mode the map was opened from. */ playerMode: Mode = 'orbit';
   pictures: Picture[] = [];
   taking = false;
   running: { text: string; share: number; /** For tools. */ stage?: string; stop: () => void } | null = null;
@@ -293,9 +298,11 @@ export class Digicam {
     else if (this.page) this.page = this.back.pop() ?? null;
     else if (this.measure) this.measure = null;
     else if (this.journey?.list) this.journey.list = null;
-    else if (this.engine?.mapped) { this.engine.closeMap(); this.mapPick = null; }
+    else if (this.engine?.mapped && this.mapPick) this.mapPick = null;
+    else if (this.engine?.mapped) { this.engine.closeMap(); this.mode = this.playerMode; }
     else if (this.engine?.trip || this.engine?.again) this.engine.halt();
     else if (this.aimed()) this.aim = null; else if (this.starred()) this.star = null;
+    else if (this.mapPick) this.mapPick = null;
     else if (this.looking) this.looking = false;
     else if (this.awake) { this.rest(); this.sound('back'); return true; }
     else if (this.menu && !this.running) { this.menu.out(); return true; }
@@ -317,10 +324,12 @@ export class Digicam {
     this.page = null; this.back = []; this.typing = null; this.listen = null; this.hands.grab = undefined; this.measure = null; this.cruise = false;
     if (mode === 'settings') { this.mode = mode; this.open('settings'); return; }
     this.mode = mode;
-    if (e && !e.mapped) {
+    if (e && e.mapped) {
+      if (mode === 'orbit' || mode === 'fly') e.setMode(mode);
+    } else if (e) {
       if (mode === 'orbit' || mode === 'fly') { e.setMode(mode); if (mode === 'fly' && !this.settings.marksSet) this.change({ marks: 1, marksSet: true }); }
     }
-    if (mode === 'make') this.open('edit');
+    if (mode === 'make') e?.mapped && this.mapPick?.id && e.record ? this.open('body', { slot: this.mapPick.id }) : this.open('edit');
     if (e?.mode === 'orbit') this.out.holdPointer?.(false); else this.catchPointer();
     this.touch();
   }
@@ -436,7 +445,7 @@ export class Digicam {
   }
   /** The picture a page is about. */
   pictureOf(p = this.page): Picture | undefined { return p?.slot === undefined ? undefined : this.pictures.find(x => x.id === Number(p.slot)); }
-  view(p: Picture, onTop = true) { this.fresh = null; this.open('picture', { slot: String(p.id), row: -1 }, onTop); this.ring = false; }
+  view(p: Picture, onTop = true) { const e = this.engine; if (e?.mapped) return e.mapInput.mark(this, e.mapInput.picturePick(this, p)); this.fresh = null; this.open('picture', { slot: String(p.id), row: -1 }, onTop); this.ring = false; }
   private leaf(d: number) { const p = this.page!, i = this.pictures.findIndex(x => x.id === Number(p.slot)), to = this.pictures[i + d]; if (to) { p.slot = String(to.id); this.sound('move'); this.touch(); } else this.sound('no'); }
   syncView() { const p = this.page?.id === 'picture' || this.page?.id === 'share' || this.page?.id === 'when' ? this.pictureOf() ?? null : this.outside ? this.universe?.shown() ?? null : null; if (p !== this.viewed) { this.viewed = p; this.out.show?.(p?.file ?? null); } }
   albumLines() { return this.engine ? this.engine.lays.albumLines(this.pictures, this.page?.sub === 1) : []; }
@@ -512,7 +521,7 @@ export class Digicam {
   deviceRow(): Row { return this.engine!.lays.deviceRow(this); }
   programRow(): Row { return this.engine!.lays.programRow(this); }
   nextDevice(d: number) { this.engine!.lays.nextDevice(this, d); }
-  goTo(id: string, name: string) { this.page = null; this.back = []; this.sound('ok'); this.engine!.go(id); this.tell(name); if (this.settings.marks === 0 && !this.settings.marksSet) this.change({ marks: 1, marksSet: true }); }
+  goTo(id: string, name: string) { if (this.engine?.mapped && this.page) return this.engine.mapInput.markBody(this, id, name); this.page = null; this.back = []; this.sound('ok'); this.engine!.go(id); this.tell(name); if (this.settings.marks === 0 && !this.settings.marksSet) this.change({ marks: 1, marksSet: true }); }
   sceneRows(): Row[] { return this.engine!.lays.sceneRows(this); }
   found(q: string): Row[] { return this.search?.typed(q) ?? []; }
   await(s: Slot, device: Device) { this.engine?.lays.awaitInput(this, s, device); }
@@ -597,7 +606,7 @@ export class Digicam {
       this.touch();
       return;
     }
-    if (this.typing?.id === 'place') { const to = this.found(this.typing.text).find(r => r.spot); this.sound(to ? 'ok' : 'no'); if (to) { this.typing = null; this.looking = false; to.run!(); } this.touch(); return; }
+    if (this.typing?.id === 'place') { const to = this.found(this.typing.text).find(r => r.spot); this.sound(to ? 'ok' : 'no'); if (to) { this.typing = null; this.looking = false; to.land!(); } this.touch(); return; }
     if (this.typing) {
       const r = this.rows().find(x => x.id === this.typing!.id), ok = r?.type?.(this.typing.text) ?? false;
       this.sound(ok ? 'ok' : 'no'); if (ok) this.typing = null; this.touch();
@@ -658,7 +667,7 @@ export class Digicam {
   get measures() { return this.engine?.hasHeights ? [...MEASURES, 'Profile'] : MEASURES; }
   measureBy(kind: number) { const m = this.measure!; m.kind = (kind + this.measures.length) % this.measures.length; m.points = []; this.sound('move'); this.touch(); }
   goPick() { this.engine!.lays.goPick(this); }
-  get perPoint() { return (this.engine?.session.camera.width ?? 1) / (globalThis.innerWidth || this.engine?.session.camera.width || 1); }
+  get perPoint() { return (this.engine?.drawnCamera().width ?? 1) / (globalThis.innerWidth || this.engine?.drawnCamera().width || 1); }
   point(at: [number, number]) { this.engine!.lays.pointAt(this, at); }
   press(d: Dir, again = false) {
     this.known();
@@ -696,7 +705,6 @@ export class Digicam {
     if (e.preparing) return ['Preparing', ''];
     const P = this.photos; if (P?.dropped) return ['', ''];
     if (e.riden && this.awake) return this.journey!.state();
-    if (e.mapped && e.trip?.name === 'Map') return [e.mapName(), ''];
     if (e.trip) return P?.going ? [P.going.picture.system ? say.brief(e.unix()) : e.trip.name, ''] : [e.trip.name, say.speed(e.speed())];
     if (e.before) return ['Before', ''];
     if (e.again && !this.page) return ['Flight', this.flights!.left];

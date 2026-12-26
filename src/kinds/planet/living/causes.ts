@@ -75,6 +75,16 @@ export class Causes {
     if (takes && !takes(warmth, water, years)) return null;
     return { x, y, h: r(0), gx: r(1), gy: r(2), T: r(3), wet: r(4), soil: r(5), whole: r(6), snow: r(7), rock: r(8), swing: r(9), bank: r(10), salt: r(11), age: r(12), warmth, water, years, floraA: r(16), floraB: r(17), floraC: r(18), grass: r(19) };
   }
+  /** Between what the nodes about a box have of some causes: least and most of each. What `at` says in the box lies between. */
+  span(face: number, x0: number, y0: number, x1: number, y1: number, fields: readonly Field[]): { low: number[]; high: number[] } {
+    const [u0, v0] = this.uv(face, x0, y0), [u1, v1] = this.uv(face, x1, y1), n = CELLS / 2 * 2 ** this.level, low = fields.map(() => Infinity), high = fields.map(() => -Infinity);
+    const from = (a: number, b: number) => Math.floor((Math.min(a, b) + 1) * n), to = (a: number, b: number) => Math.floor((Math.max(a, b) + 1) * n) + 1;
+    for (let Y = from(v0, v1); Y <= to(v0, v1); Y++) for (let X = from(u0, u1); X <= to(u0, u1); X++) {
+      const i = Math.floor(X / CELLS), j = Math.floor(Y / CELLS), t = this.tile(face, i, j), o = ((Y - j * CELLS) * SIDE + X - i * CELLS) * MANY;
+      fields.forEach((f, k) => { const v = t[o + F[f]]!; if (v < low[k]!) low[k] = v; if (v > high[k]!) high[k] = v; });
+    }
+    return { low, high };
+  }
   private tile(face: number, i: number, j: number): Tile {
     if (this.last && this.last[0] === face && this.last[1] === i && this.last[2] === j) return this.last[3];
     const k = `${face},${i},${j}`; let t = this.tiles.get(k);

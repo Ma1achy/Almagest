@@ -18,11 +18,12 @@ function unroll(m: Digicam) {
 }
 
 export async function shoot(m: Digicam, bookmark = false) {
-  const e = m.engine!;
-  if (m.taking || e.mapped) { m.sound('no'); return; }
+  const e = m.engine!, mark = bookmark && e.mapped && m.mapPick;
+  if (m.taking || e.mapped && !mark) { m.sound('no'); return; }
   m.taking = true; m.sound(bookmark ? 'ok' : 'shutter'); m.touch();
   try {
     const seen = bookmark ? null : m.guide!.look(), { file, view, eye } = await e.take(), p: Picture = { ...view, id: 0, file, bookmark, at: view.system ? undefined : eye, scene: e.session.activeScenario.id + '/' + e.session.params.seed };
+    if (mark) p.name = mark.name;
     p.id = await m.out.keepPicture(p);
     m.pictures = [p, ...m.pictures]; const news = seen ? m.guide!.keep(seen, p.id).find(n => n.opened) : undefined;
     m.sound('saved'); m.tell(bookmark ? 'Place kept' : news ? 'New in the guide: ' + news.name : 'Picture kept', 'green'); m.fresh = p; m.freshPart = 0; unroll(m); m.later('fresh', 7000, () => { m.fresh = null; });
@@ -72,8 +73,10 @@ export function comeDown(m: Digicam) {
 
 export function toggleMap(m: Digicam) {
   const e = m.engine!;
-  m.wake(); m.page = null; m.back = []; m.measure = null; m.looking = false; m.mapPick = null; m.journey!.list = null;
-  if (e.mapped) e.closeMap(); else e.openMap();
+  m.wake(); m.ring = false; m.cruise = false; m.page = null; m.back = []; m.measure = null; m.looking = false; m.journey!.list = null;
+  e.mapInput.reset(m);
+  if (e.mapped) { e.closeMap(); m.mode = m.playerMode; }
+  else { m.playerMode = m.mode; e.openMap(); m.mode = e.mode; }
   m.sound('motor');
 }
 
@@ -95,11 +98,7 @@ export function engineDeeds(m: Digicam): Record<Dir, Duty> {
   if (m.measure) { const r = m.measure, by = (x: number, y: number) => (again: boolean) => { const k = again ? 8 : 2, c = e.session.camera; r.at = [Math.min(c.width - 1, Math.max(0, r.at[0] + x * k)), Math.min(c.height - 1, Math.max(0, r.at[1] + y * k))]; m.touch(); };
     return { left: ['', by(-1, 0)], right: ['Move', by(1, 0)], up: ['', by(0, -1)], down: ['', by(0, 1)], set: ['Set point', () => m.point(r.at)] }; }
   if (m.journey?.list || e.riden) return m.journey!.duty();
-  if (e.mapped) {
-    const t = e.targets(), at = t.findIndex(x => x.id === m.mapPick?.id), n = e.mapSteps().length, hop = (d: number) => t.length ? () => { const x = t[(at < 0 ? d > 0 ? 0 : t.length - 1 : at + d + t.length) % t.length]!; m.mapPick = { id: x.id, name: x.name, distance: e.fromYou(x.id) }; m.sound('move'); m.touch(); } : null, pick = m.mapPick;
-    return { left: ['', hop(-1)], right: [t.length ? 'Next' : '', hop(1)], up: [e.mapStep ? 'In' : '', e.mapStep ? () => { e.toStep(e.mapStep - 1); m.mapPick = null; } : null, 'motor'], down: [e.mapStep < n - 1 ? 'Out' : '', e.mapStep < n - 1 ? () => { e.toStep(e.mapStep + 1); m.mapPick = null; } : null, 'motor'],
-      set: [pick ? 'Go' : '', pick ? () => m.goPick() : null, 'ok'] };
-  }
+  if (e.mapped) return e.mapInput.mapDuty(m, e);
   if (e.trip) return { ...all, set: ['Stop', () => e.halt(), 'detent'] };
   const mode = m.mode;
   if (m.looking && e.system && e.onGround) return { ...m.typing ? all : { ...all, left: ['', neighbours(m).next && (() => neighbours(m).next!(-1))], right: ['Next', neighbours(m).next && (() => neighbours(m).next!(1))], up: e.walking || !e.landable ? none : ['Ground', () => { m.heard(e.landWell(), 'The landing did not begin'); m.tell('Ground'); }, 'ok'], down: ['Planet', () => m.act('orbit')] } as Record<Dir, Duty>, set: m.typing ? ['Go', () => m.enter(), 'ok'] : ['Place', () => { m.typing = { id: 'place', text: e.placeText(true) }; m.sound('open'); m.touch(); }] };
@@ -118,21 +117,12 @@ export function engineDeeds(m: Digicam): Record<Dir, Duty> {
   return all;
 }
 
-export function goPick(m: Digicam) {
-  const e = m.engine!, p = m.mapPick!; if (p.id && m.journey!.open(p.id, p.name)) return;
-  m.mapPick = null; e.leaveMap();
-  if (p.id) m.goTo(p.id, p.name); else if (p.at) { e.goPoint(p.at); m.tell(p.name); }
-}
+export function goPick(m: Digicam) { m.engine!.mapInput.goPick(m); }
 
 export function pointAt(m: Digicam, at: [number, number]) {
-  const e = m.engine!, hit = e.pick(...at);
-  if (m.measure) { m.measure.at = at; if (!hit) return m.sound('no'); const most = m.measure.kind === 2 ? 3 : 2; if (!m.measure.kind) m.measure.kind = 1; if (m.measure.points.length >= most) m.measure.points = []; m.measure.points.push(hit); m.sound('ok'); }
-  else if (e.mapped) {
-    const least = m.hand === 'touch' ? 22 * m.perPoint : 24, off = (x: { at: [number, number] | null }) => Math.hypot(x.at![0] - at[0], x.at![1] - at[1]), near = e.targets().filter(x => x.at && off(x) < Math.max(least, e.size(x.id) * e.session.camera.height) && !e.hides(e.sphere(x.id)!.position)), you = e.you();
-    const t = near.sort((a, b) => off(a) / Math.max(least, e.size(a.id) * e.session.camera.height) - off(b) / Math.max(least, e.size(b.id) * e.session.camera.height))[0];
-    if (t) m.mapPick = { id: t.id, name: t.name, distance: e.fromYou(t.id) }; else if (!e.system && hit) m.mapPick = { at: hit, name: 'Here', distance: you ? e.span(you, hit) : 0 }; else m.mapPick = null;
-    m.sound(m.mapPick ? 'move' : 'back');
-  }
+  const e = m.engine!;
+  if (m.measure) { const hit = e.mapped ? e.mapInput.measurePoint(m, at) : e.pick(...at); m.measure.at = at; if (!hit) return m.sound('no'); const most = m.measure.kind === 2 ? 3 : 2; if (!m.measure.kind) m.measure.kind = 1; if (m.measure.points.length >= most) m.measure.points = []; m.measure.points.push(hit); m.sound('ok'); }
+  else if (e.mapped) e.mapInput.select(m, at);
   m.touch();
 }
 

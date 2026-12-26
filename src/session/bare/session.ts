@@ -1,3 +1,4 @@
+import { heard } from '../../core/spawn';
 import { defaultCamera } from '../../core/camera';
 import { BareRenderer } from '../../engine/bare';
 import type { Opening } from '../../engine/bare-choice';
@@ -9,6 +10,7 @@ import { PictureHosts } from '../../engine/picture-hosts';
 import { UniverseClock } from '../../universe/clock';
 import type { BareTravel } from './travel';
 import type { Destination } from './address';
+import type { BareWeb } from './web';
 
 /** The bare page's own session: one galaxy of the universe, without the photograph and what belongs to it. */
 export class BareSession {
@@ -16,7 +18,7 @@ export class BareSession {
   readonly clock = new UniverseClock();
   readonly camera = defaultCamera();
   readonly debug = { ...DEBUG };
-  readonly obs: ViewHost['obs'] = { shaderDebugMode: 0 };
+  readonly obs: ViewHost['obs'] & { universeSeed?: number } = { shaderDebugMode: 0 };
   readonly gpu: GpuContext;
   readonly hosts: PictureHosts;
   private opening?: Opening;
@@ -24,21 +26,23 @@ export class BareSession {
   readonly scriptedRafActive = false;
   readonly timelinePlaying = false;
   uncapped = false;
+  /** Stopped: a frame is made only when one is asked for. */ held = false;
   onWake?: () => void;
   readonly paramsEpoch = 0;
   get params() { return this.opening!.params; }
   get address() { return this.opening!.address; }
   travel?: BareTravel;
+  web?: BareWeb;
+  private webAsked = false;
   flightFrames() { return this.travel?.flightFrames() ?? this.opening!.frames; }
 
-  async visitStar(xPx: number, yPx: number) {
-    if (!this.opening || !this.flat?.structure || this.travel) return false;
-    const { BareTravel } = await import('./travel');
-    if (this.travel || !this.opening || !this.flat) return false;
-    const travel = new BareTravel(this, this.destination.seed);
-    if (!travel.pick(xPx, yPx)) { travel.leave(); return false; }
-    this.travel = travel;
-    return true;
+  /** The visit to a star system: what knows of systems is fetched with the first one. */
+  async visit() {
+    if (!this.travel) {
+      const { BareTravel } = await import('./travel');
+      this.travel ??= new BareTravel(this, this.destination.seed);
+    }
+    return this.travel;
   }
 
   leave() {
@@ -52,11 +56,12 @@ export class BareSession {
 
   constructor(canvas: HTMLCanvasElement, private readonly destination: Destination, font: BitmapFont, notice: (why: string) => void) {
     const start = performance.now();
+    this.obs.universeSeed = destination.seed;
     this.hosts = new PictureHosts({
       font,
       worker() {
         const worker = new Worker(new URL('./address.worker.ts', import.meta.url), { type: 'module' });
-        worker.postMessage(destination);
+        worker.postMessage({ ...destination, web: true } satisfies Destination);
         return worker;
       },
       learn: news => { this.travel?.learn(news); },
@@ -71,6 +76,9 @@ export class BareSession {
       }
     }, () => {
       this.leave();
+      this.web?.destroy();
+      this.web = undefined;
+      this.webAsked = false;
       this.hosts.destroy();
       this.opening = undefined;
     }, notice, notice);
@@ -78,7 +86,21 @@ export class BareSession {
   }
 
   markDirty() { this.dirty = true; this.onWake?.(); }
-  wantsFrame() { return this.dirty || this.uncapped && !!this.flat?.ready; }
+
+  /** Nothing of it is fetched or made before the first picture is up. */
+  private followWeb() {
+    const { flat, web } = this;
+    if (web) web.follow(this.camera, this.flightFrames());
+    else if (flat && flat.numbers.firstMs !== null && !this.webAsked) {
+      this.webAsked = true;
+      heard(import('./web').then(({ BareWeb }) => {
+        if (this.flat !== flat) return;
+        this.web = new BareWeb(this.destination.seed, flat.host.catalogue, () => this.markDirty());
+        this.markDirty();
+      }), 'The web did not load');
+    }
+  }
+  wantsFrame() { return !this.held && (this.dirty || this.uncapped && !!this.flat?.ready); }
 
   frame(width: number, height: number) {
     const began = performance.now(), { flat, camera, opening } = this;
@@ -90,6 +112,8 @@ export class BareSession {
     if (!this.ready || !this.wantsFrame() || !flat || flat.saturated) return;
     this.dirty = false;
     if (!opening) return;
-    return flat.render(this, this.uncapped, began);
+    const drawn = flat.render(this, this.uncapped, began);
+    this.followWeb();
+    return drawn;
   }
 }

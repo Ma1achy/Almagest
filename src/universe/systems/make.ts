@@ -9,9 +9,11 @@ import { birthDisc } from './birth-disc';
 import { BACK, ground, planet } from './planet';
 import { feedSeeds, type Seedling } from './seeds';
 import * as det from '../det';
+import { tape } from '../../core/tape';
 import { childOf } from '../../core/chain';
 import { balance, dwarf, redLight, solid, starOf } from './bodies';
 import { planetChances, satelliteChances, type SystemBirth } from './ingredients';
+import { variableSystem } from './frequency';
 import { KEPT } from './kept';
 import { fedHeat, feeding, leavings, spunUp, widowed } from './remnant';
 import { acos, Chance, clamp, lg, poisson, power, rayleigh, S, smooth, ten } from './chance';
@@ -42,8 +44,8 @@ function lasting(spec: Spec): { planets: number; pairs: number } {
 
 /** One star has company in half of all cases; heavy ones oftener. Periods: a wide bell in the logarithm round 10^5 days (Raghavan and others 2010). */
 export const companionShare = (mass: number) => clamp(.46 * pow(mass, .45), .2, .9);
-function starCount(c: Chance, mass: number, birth?: SystemBirth): number {
-  const u = c.u(S.stars, 0, 0), more = companionShare(mass), k = (u - (1 - more)) / more;
+function starCount(c: Chance, mass: number, multiples = 1, birth?: SystemBirth): number {
+  const u = c.u(S.stars, 0, 0), more = Math.min(1, companionShare(mass) * multiples), k = (u - (1 - more)) / more;
   if (birth) birth.companion = more;
   return u < 1 - more ? 1 : k < .74 ? 2 : k < .93 ? 3 : k < .975 ? 4 : k < .99 ? 5 : 6;
 }
@@ -57,7 +59,7 @@ function shared(light: number, age: number, parts: readonly number[]): ReturnTyp
 }
 
 function makeStars(c: Chance, spec: Spec, birth?: SystemBirth): { bodies: Body[]; pairs: Pair[]; root: string } {
-  const seen = spec.light === undefined || spec.dead ? undefined : starOf(spec.light, spec.age), n0 = seen?.mass ?? spec.mass, n = spec.dead ? 1 : clamp(Math.round(spec.stars ?? starCount(c, n0, birth)), 1, 6), wide = lasting(spec).pairs, old = pow(10 / Math.max(spec.age, 1e-3), .4);
+  const seen = spec.light === undefined || spec.dead ? undefined : starOf(spec.light, spec.age), n0 = seen?.mass ?? spec.mass, n = spec.dead ? 1 : clamp(Math.round(spec.stars ?? starCount(c, n0, spec.multiples, birth)), 1, 6), wide = lasting(spec).pairs, old = pow(10 / Math.max(spec.age, 1e-3), .4);
   // The second star may have been the first: heavier, and at its end by now.
   const widow = n > 1 ? widowed(n0, spec.age) : null, gone = spec.dead ?? (widow && c.u(S.dead, 0, 0) < widow.share ? widow.birth(c.u(S.dead, 0, 1)) : 0), lost = spec.dead ? 0 : 1;
   for (let go = 0; go < (spec.crowd === undefined ? 200 : 40); go++) {
@@ -209,7 +211,7 @@ function company(c: Chance, p: Body, j: number, host: number, watts: number, spe
 }
 
 /** A kept record goes by the numbers its system was made from. */
-export const keptAs = (s: Spec) => s.dead || s.crowd !== undefined || s.planets !== undefined || s.wet !== undefined ? '' : JSON.stringify([s.seed, s.mass, s.age, s.metals, s.stars ?? null, s.light ?? null]);
+export const keptAs = (s: Spec) => variableSystem(s) ? '' : JSON.stringify([s.seed, s.mass, s.age, s.metals, s.stars ?? null, s.light ?? null]);
 export const makeSystem = (spec: Spec): StarSystem => formSystem(spec);
 export function formSystem(spec: Spec, birth?: SystemBirth): StarSystem {
   if (spec.fed) return holeSystem(spec);
@@ -218,6 +220,7 @@ export function formSystem(spec: Spec, birth?: SystemBirth): StarSystem {
   // What people were led to stays as it was: a record laid over the address.
   const known = KEPT[keptAs(spec)]; if (known) return { spec, ...structuredClone(known) };
   const c = new Chance(spec.seed >>> 0, Math.floor(spec.seed / 4294967296) >>> 0), { bodies, pairs } = makeStars(c, spec, birth), s: StarSystem = { spec, bodies, pairs, belts: [] };
+  tape?.step('stars', spec, { bodies, pairs });
   // A second star nearer than an AU: planets go round both. Else round either, each in the room the other leaves it.
   const close = pairs.filter(p => p.orbit.a < AU && p.members.every(m => bodies.some(b => b.id === m))), taken = new Set(close.flatMap(p => p.members)), hosts = [...close.map(p => p.id), ...bodies.filter(b => !taken.has(b.id)).map(b => b.id)].sort((a, b) => massOf(s, b) - massOf(s, a));
   const elements = spec.elements ?? enrich(solar, spec.metals);
@@ -232,11 +235,13 @@ export function formSystem(spec: Spec, birth?: SystemBirth): StarSystem {
     // Close company robs a star of the disc that planets grow in (Moe and Kratter 2021).
     if (h && widest < 1e30 && sub.u(S.plane, 0, 0) > clamp(.15 + .85 * lg(widest / AU / 3) / 1.3, .1, 1)) continue;
     const massSuns = Math.min(suns * drift, 8), disc = discs[id] = birthDisc(massSuns, spec.age, elements);
-    const chances = planetChances(massSuns, spec.metals, spec.planets ?? 1, disc);
+    const chances = planetChances(massSuns, spec.metals, spec.planets ?? 1, disc, spec.giants);
     birth?.hosts.set(id, chances);
+    tape?.step('disc of ' + id, { mass: massSuns, age: spec.age, elements }, { disc, chances });
     const seeds = plan(sub, massSuns, chances, id, birth).map(p => ({ ...p, a: p.a * drift })).filter(p => p.a * AU > lo && p.a * AU < hi && p.a * AU > 2.5 * Math.max(...under.map(b => b.radius))), n = Math.max(1, seeds.filter(p => p.sort === 'tight' || p.sort === 'rocky').length);
     const sway = Math.min(.2, .031 * pow(n / 5, -1.74)), tip = clamp(.0314 * pow(n / 5, -1.9), .009, .2);
     const fed = feedSeeds(seeds, sub, disc, drift, spec.wet ?? 1, OWN.twin, TWINS);
+    tape?.step('seeds of ' + id, { chances, inner: lo / AU, outer: hi / AU }, { seeds: fed });
     const bodySeed = (own: number) => childOf(spec.seed, 'body', WORLDS + 128 * letter + own);
     const settled = settle(fed.map(p => {
       const b = planet(sub, p, bodySeed(p.own), id, host, watts, spec, sway, tip);
@@ -252,8 +257,10 @@ export function formSystem(spec: Spec, birth?: SystemBirth): StarSystem {
       if (twin) bodies.push(b, Object.assign(twin, { id: `${b.id}-a`, name: `Twin of planet ${count}`, about: b.id }));
       else bodies.push(b, ...company(sub, b, p.own, host, watts, spec, birth));
     }
+    tape?.step('planets of ' + id, { inner: lo / AU, outer: hi / AU, watts }, { bodies });
     s.belts.push(...belts(sub, s, id, letter, suns, watts, made, hi));
     if (h === 0) guests(sub, s, id, letter, watts, Math.min(hi, 60 * AU));
+    tape?.step('belts and comets of ' + id, { suns, watts }, { bodies: s.bodies, belts: s.belts });
   }
   return s;
 }

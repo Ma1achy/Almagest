@@ -40,7 +40,7 @@ export interface Formation {
 /** The past of a record made from the closed growth law: asked again by its own name. Trees of your own: call `formation`. */
 export function recall(g: Galaxy): Formation {
   const z = g.satellite ? redshiftAt(g.infall) : g.z;
-  return formation({ name: g.name, path: haloPath(g.halo, z, growthSpeed(g.name)), t: g.t, infall: g.satellite ? g.infall : undefined, host: g.host });
+  return formation({ name: g.name, path: haloPath(g.halo, z, growthSpeed(g.name), g.causes), t: g.t, infall: g.satellite ? g.infall : undefined, host: g.host });
 }
 
 /** Light of the four groups, and where they lie. */

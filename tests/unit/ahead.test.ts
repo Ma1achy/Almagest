@@ -1,0 +1,105 @@
+import { expect, it, vi } from 'vitest';
+import { CELLS, direction, faceOf, nodeAt } from '../../src/core/cube';
+import { FlatScene } from '../../src/engine/flat-scene';
+import { ItemIndex } from '../../src/engine/items';
+import { Jobs, PERHAPS_PX, type JobSource } from '../../src/engine/jobs';
+import type { AnyKind } from '../../src/engine/kind';
+import { inCell, placing, Placer, type NearGround } from '../../src/engine/place';
+import { drawnHeight, holdPage } from '../../src/kinds/planet/land/held';
+import type { GroundView } from '../../src/kinds/planet/land/ask';
+import type { PageMaker } from '../../src/kinds/planet/land/page-maker';
+import { samplePatch, type Patch } from '../../src/kinds/planet/land/patch';
+import { makePage } from '../../src/kinds/planet/land/page';
+import { world } from '../../src/kinds/planet/land/relief';
+import { clumps, within, type Pt } from '../../src/makers/flora/sites/causes/points';
+import { FlatGround, SIDE } from '../../src/session/bare/ground';
+import { eyesAhead } from '../../src/session/flight-ahead';
+
+const later = () => new Promise(r => setImmediate(r));
+
+it('makes the ground of a view to come once nothing is lacking here, and shows it whole on arriving', () => {
+  const R = 6.4e6, asked: { errorPx: number; tell(): void }[] = [];
+  const maker: PageMaker<Patch> = { stop() {}, ask: (_job, done, _failed, _reason, errorPx) => {
+    asked.push({ errorPx: errorPx!(), tell: () => done({ heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0, shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined }, 0) });
+  } };
+  const view = (upKm: number): GroundView => ({ eye: [0, 0, R / 1e3 + upKm], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 800, widthPx: 1512, heightPx: 945 });
+  const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, R, () => {}, maker), out = new FlatScene(), ahead = [view(20)];
+  const drawn = (at: GroundView, soon: GroundView[]) => {
+    const names: string[] = [];
+    ground.draw(out, 0, at, { add: (_f, _p, level, page) => { names.push(`${level}`); void page; } });
+    ground.end(soon);
+    return names;
+  };
+  const settle = (at: GroundView, soon: GroundView[]) => { let names: string[] = []; for (let i = 0; i < 400; i++) { names = drawn(at, soon); if (!asked.length) return names; for (const { tell } of asked.splice(0)) tell(); } throw Error('Never whole'); };
+  const alone = settle(view(2000), []);
+  expect(drawn(view(2000), ahead)).toEqual(alone);
+  expect(asked.length).toBeGreaterThan(0);
+  // Behind everything that a picture lacks now.
+  expect(asked.every(a => a.errorPx < 1)).toBe(true);
+  expect(settle(view(2000), ahead)).toEqual(alone);
+  drawn(view(20), ahead);
+  expect(ground.late).toBe(0);
+  expect(ground.count).toBeGreaterThan(20);
+  expect(asked).toHaveLength(0);
+  ground.close();
+});
+
+it('makes what stands where the eye will be, and keeps it back until it is there', async () => {
+  const R = 6e6, ground = (x: number): NearGround => { const l = Math.hypot(x, R); return { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [x / l * (R + 2), 0, R / l * (R + 2)] }; };
+  const kind = { id: 'post', place: { layers: [{ cellM: 100, reachM: 150 }], *items(_: unknown, c: Parameters<typeof inCell>[0]) { yield { n: 0, place: { frame: c.frame, offset: inCell(c, .5, .5).map(x => x * R), turn: [0, 0, 0, 1] }, data: {} }; } }, reachM: () => 1 } as unknown as AnyKind;
+  const source = placing([kind]), index = new ItemIndex(), placer = new Placer(index), jobs = new Jobs({ size: 2, stop() {}, run: async (_s, _j, data) => source.jobs!.cell!.run(data) as object });
+  const soon = [ground(5000)], update = (at: NearGround, ahead?: NearGround[]) => { placer.update([kind], [at], () => ({}), () => jobs, source, undefined, 1, ahead); };
+  for (let i = 0; i < 100; i++) { update(ground(0), soon); await later(); }
+  expect(placer.missing).toBe(0);
+  const here = index.size, made = jobs.count.made;
+  expect(here).toBeGreaterThan(4);
+  expect(made).toBeGreaterThan(here + 4);
+  update(ground(5000), soon);
+  expect(placer.missing).toBe(0);
+  expect(jobs.count.made).toBe(made);
+  expect(index.size).toBe(made - here);
+  jobs.stop();
+});
+
+it('gives what may never be seen half of the makers and no more', () => {
+  const source = { id: 'wood', jobs: { cell: { estimateMs: 5000, run: () => ({}) } } } as JobSource, run = vi.fn(() => new Promise<object>(() => {}));
+  const jobs = new Jobs({ size: 6, stop() {}, run });
+  for (let i = 0; i < 20; i++) jobs.ask(source, 'cell', i, PERHAPS_PX / 2);
+  jobs.begin(source);
+  expect(run).toHaveBeenCalledTimes(3);
+  jobs.stop();
+});
+
+it('looks ahead by the same list until a second has gone', () => {
+  const eyes = eyesAhead(index => ({ camera: index, frames: {} }) as never, 10);
+  const list = eyes(3);
+  expect(eyes(9)).toBe(list);
+  expect(eyes(10)).not.toBe(list);
+  expect(list.map(e => Number(e.camera) - 3)).toEqual(list.map(e => 10 * e.inS));
+});
+
+it('stands on the ground that a patch draws, and a patch does not take the place of a whole page', () => {
+  const land = { seed: 33, gravity: 3.7, oldestGyr: 4 }, R = 3.4e6, w = world(land, R), d = direction(2, .31, -.22), f = faceOf(d), level = 9, n = 2 ** level;
+  const name = { face: f.face, level, i: Math.floor((f.u + 1) / 2 * n), j: Math.floor((f.v + 1) / 2 * n) };
+  const patch = samplePatch(w, { land, radiusM: R, ...name }, SIDE), at = drawnHeight(land, R);
+  holdPage(land, R, name, patch);
+  for (const [x, y] of [[0, 0], [2, 1], [3, 3]] as const) {
+    const p = direction(name.face, nodeAt(level, name.i * CELLS + x * CELLS / SIDE + 1e-4), nodeAt(level, name.j * CELLS + y * CELLS / SIDE + 1e-4));
+    expect(at(p)!.high).toBeCloseTo(patch.heightM[y * (SIDE + 1) + x]!, 1);
+  }
+  const page = makePage(w, name.face, level, name.i, name.j);
+  holdPage(land, R, name, page);
+  const whole = at(d);
+  holdPage(land, R, name, patch);
+  expect(at(d)).toEqual(whole);
+});
+
+it('throws the same young into the ground that is wanted as if all of them were asked for', () => {
+  const box = [40, -30, 90, 25] as const, all = [-100, -100, 160, 160] as const;
+  for (const [kids, wideM] of [[4.5, 5], [7, 12]] as const) {
+    const inBox = (p: Pt) => p.x >= box[0] && p.y >= box[1] && p.x < box[2] && p.y < box[3];
+    const whole = [...clumps(7, 3, .05, kids, wideM, ...all)].filter(inBox);
+    expect(whole.length).toBeGreaterThan(50);
+    expect([...clumps(7, 3, .05, kids, wideM, ...all, within(box))]).toEqual(whole);
+  }
+});

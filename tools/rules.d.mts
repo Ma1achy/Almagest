@@ -1,5 +1,6 @@
-export type Rule = 'layer' | 'place' | 'kinds' | 'chance' | 'clock' | 'storage' | 'bare';
-export interface Listed { rule: Rule; key: string }
+export type Rule = 'layer' | 'place' | 'kinds' | 'chance' | 'clock' | 'storage' | 'bare' | 'stage' | 'frame'
+  | 'suffix' | 'gpu' | 'gpu-idle' | 'worker' | 'worker-idle' | 'worker-import' | 'worker-window' | 'gen' | 'gen-tool' | 'dev' | 'twin' | 'twin-idle' | 'twice' | 'hot' | 'hot-import';
+export interface Listed { rule: Rule; key: string; /** Who had the file when it was listed: it moves after that branch has joined. */ held?: string }
 export interface Place extends Listed { file: string; line: number; what: string }
 export const LAYERS: string[][];
 export const SAYS: Record<Rule, string>;
