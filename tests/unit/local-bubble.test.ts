@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
-import { localBubble, localDust } from '../../src/photometric/physics/gas/gas-field';
-import { galacticDirection, SUN_POSITION } from '../../src/photometric/milky-way';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { emitGasFieldDust } from '../../src/makers/galaxy/subsystems/gas-dust';
+import { localBubble, localDust } from '../../src/makers/galaxy/physics/gas/gas-field';
+import { galacticDirection, SUN_POSITION } from '../../src/makers/galaxy/milky-way';
 
 // The Sun sits in the Local Bubble (Zucker+2022 arXiv:2201.05124: radius
 // 165 pc; open to the north, O'Neill+2024 arXiv:2403.04961). SFD give

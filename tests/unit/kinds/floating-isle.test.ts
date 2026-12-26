@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { HOLM, body, isles, thickest } from '../../../src/ground/isles/isles';
+import { HOLM, body, isles, thickest } from '../../../src/makers/ground/isles/isles';
 import { boxesOf, colourAt, mesh } from '../../../src/kinds/floating-isle/index';
 import { scenes } from '../../../src/kinds/floating-isle/scenes';
 

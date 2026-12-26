@@ -5,8 +5,8 @@ export interface CrewCall { id: number; source: string; job: string; data: unkno
 /** Something to know, in place of a call. */
 export interface CrewNews { topic: string; value: unknown }
 export type CrewReply = { id: number; made: object } | { id: number; error: string };
-interface Call { source: string; job: string; data: unknown; estimateMs: number; yes: (made: object) => void; no: (e: Error) => void }
-interface Hand { worker: Worker; calls: Map<number, Call>; timer?: ReturnType<typeof setTimeout> }
+interface Call { source: string; job: string; data: unknown; estimateMs: number; alone?: string | undefined; yes: (made: object) => void; no: (e: Error) => void }
+interface Hand { worker: Worker; calls: Map<number, Call>; /** Whose jobs all come here (Job.alone). */ holds: Set<string>; timer?: ReturnType<typeof setTimeout> }
 
 const EACH = 2;
 /** Longer than this, or than twenty times its own estimate, and a job is taken for hung. */
@@ -31,7 +31,7 @@ export function workerCrew(make: () => Worker, hands = Math.max(1, Math.min(4, (
     if (c) { const ms = Math.max(LONGEST_MS, 20 * c.estimateMs); h.timer = setTimeout(() => lose(h, `no answer after ${ms} ms`), ms); }
   };
   const start = (): Hand => {
-    const h: Hand = { worker: make(), calls: new Map() };
+    const h: Hand = { worker: make(), calls: new Map(), holds: new Set() };
     h.worker.onmessage = ({ data: r }: MessageEvent<CrewReply>) => {
       const c = h.calls.get(r.id);
       h.calls.delete(r.id); watch(h);
@@ -44,7 +44,9 @@ export function workerCrew(make: () => Worker, hands = Math.max(1, Math.min(4, (
   };
   const give = (c: Call) => {
     try {
-      const h = all.find(x => !x.calls.size) ?? (all.length < hands ? start() : all.reduce((a, b) => b.calls.size < a.calls.size ? b : a)), id = next++;
+      const own = c.alone === undefined ? undefined : all.find(x => x.holds.has(c.alone!));
+      const h = own ?? all.find(x => !x.calls.size) ?? (all.length < hands ? start() : all.reduce((a, b) => b.calls.size < a.calls.size ? b : a)), id = next++;
+      if (c.alone !== undefined) h.holds.add(c.alone);
       h.calls.set(id, c);
       if (h.calls.size === 1) watch(h);
       h.worker.postMessage({ id, source: c.source, job: c.job, data: c.data } satisfies CrewCall);
@@ -58,8 +60,17 @@ export function workerCrew(make: () => Worker, hands = Math.max(1, Math.min(4, (
       news.push({ topic, name, value });
       for (const h of all) h.worker.postMessage({ topic, value } satisfies CrewNews);
     },
-    run: (source, job, data, estimateMs) => new Promise((yes, no) => give({ source, job, data, estimateMs, yes, no })),
-    stop: () => { for (const h of all.splice(0)) { clearTimeout(h.timer); h.worker.terminate(); } },
+    run: (source, job, data, estimateMs, alone) => new Promise((yes, no) => give({ source, job, data, estimateMs, alone, yes, no })),
+    stop: () => {
+      news.length = 0;
+      for (const h of all.splice(0)) {
+        clearTimeout(h.timer);
+        h.worker.onmessage = h.worker.onerror = null;
+        h.worker.terminate();
+        for (const c of h.calls.values()) c.no(new Error('Worker stopped'));
+        h.calls.clear();
+      }
+    },
   };
 }
 

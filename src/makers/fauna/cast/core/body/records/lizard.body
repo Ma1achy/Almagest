@@ -1,0 +1,52 @@
+# A monitor-like lizard, about 1.1 m long: sprawling limbs, long tail. A test of the plan, not a finished kind.
+body lizard cell=.0028
+bone root - from=0,0,.085 len=.01 dir=0
+chain trunk root n=5 len=.20 dir=2,0,-2 from=0,0,0 range=-6,6,-14,14,-6,6
+chain neck trunk5 n=3 len=.11 dir=12,18,8 range=-25,25,-30,30,-20,20
+bone head neck3 len=.085 dir=-6 range=-30,30,-30,30,-20,20
+chain loin root n=3 len=.12 dir=180,181 from=0,0,0 range=-6,6,-14,14,-6,6
+chain tail loin3 n=12 len=.60 dir=182,186,181,178 range=-14,14,-22,22,-6,6
+bone humerus~ trunk4 from=.5,-.012,.026 len=.055 dir=175 splay=68 r=.008,.006,.007 front=0,0,1 range=-60,60,-50,50,-60,60
+bone radius~ humerus~ len=.050 dir=-62 splay=20 r=.0065,.005,.006 range=-100,40
+bone hand~ radius~ len=.030 dir=-14 splay=22 r=.005,.004,.004 range=-60,60
+bone femur~ loin3 from=.3,-.010,.024 len=.065 dir=5 splay=66 r=.010,.007,.008 front=0,0,1 range=-60,60,-50,50,-60,60
+bone tibia~ femur~ len=.055 dir=-118 splay=12 r=.008,.005,.006 range=-100,40
+bone foot~ tibia~ len=.042 dir=-10 splay=24 r=.006,.004,.004 range=-60,60
+mark foot-hand~ hand~ 1 0 0
+mark foot-foot~ foot~ 1 0 0
+loft bulk k=.014
+  neck3 .7 .015 .017 .020
+  neck2 .5 .018 .020 .021
+  neck1 .3 .022 .026 .026
+  trunk5 .5 .026 .036 .036
+  trunk3 .5 .028 .046 .052 2.2 2.4
+  trunk1 .5 .028 .048 .058 2.2 2.4
+  loin2 .5 .026 .040 .046 2.2 2.3
+  loin3 .8 .024 .032 .034
+  tail2 .5 .024 .026 .026
+  tail5 .5 .018 .017 .016
+  tail9 .5 .010 .009 .008
+  tail12 .9 .003 .003 .003
+loft skull kind=bone k=.006
+  neck3 .6 .015 .016 .018
+  head .10 .018 .016 .024 2.4 2.4
+  head .35 .018 .015 .023 2.4 2.4
+  head .70 .012 .011 .015 2.4 2.3
+  head .97 .006 .006 .008 2.4 2.3
+muscle arm-front~ trunk5 .2 -.010 .030 : humerus .5 .008 0 : radius .15 .006 0  w=.012 t=.010 k=.006
+muscle arm-back~ trunk3 .6 -.004 .042 : humerus .5 -.008 0 : radius -.05 -.007 0  w=.013 t=.010 k=.006
+muscle forearm~ humerus .8 0 .004 : radius .4 .002 .003 : hand .2 0 0  w=.008,.009,.004 t=.007 tend=0,.3 k=.004
+muscle thigh~ loin2 .8 -.004 .036 : femur .5 .006 .003 : tibia .15 .008 0  w=.016 t=.013 k=.007
+muscle thigh-tail~ tail3 .5 -.006 .014 : femur .4 -.008 -.004 : tibia .15 -.007 0  w=.013 t=.012 k=.007
+muscle calf~ femur .9 -.004 0 : tibia .35 -.007 .002 : foot -.05 -.006 0  w=.010,.011,.004 t=.009 tend=0,.35 k=.004
+eye eye~ head .42 .009 .017 r=.0052 yaw=78 pitch=12 open=.8 h=.6,.5 lid=.0012
+groove lip~ head .99 -.0025 0 : head .80 -.004 .0115 : head .45 -.0055 .0215  w=.003 t=.0008 roll=90 tend=0,.2 k=.001
+claw finger1~ hand~ .95 0 .008 len=.022 r=.0026 dir=0,28 curve=-22
+claw finger2~ hand~ 1 0 .002 len=.026 r=.0026 dir=0,8 curve=-22
+claw finger3~ hand~ .95 0 -.006 len=.022 r=.0026 dir=0,-20 curve=-22
+claw toe1~ foot~ .95 0 .009 len=.026 r=.0028 dir=0,28 curve=-22
+claw toe2~ foot~ 1 0 .002 len=.032 r=.0028 dir=0,8 curve=-22
+claw toe3~ foot~ .95 0 -.007 len=.024 r=.0028 dir=0,-22 curve=-22
+skin * thick=.0008 gap=.006 slide=.7 edge=.005
+skin head thick=.0005 gap=.0006 slide=.1 edge=.003
+skin hand,foot,radius,tibia thick=.0005 gap=.001 slide=.3 edge=.003

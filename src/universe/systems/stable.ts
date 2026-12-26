@@ -71,7 +71,7 @@ export function trouble(s: StarSystem): string[] {
       if (b.orbit!.a * (1 + b.orbit!.e) > hi) out.push(`${name(b)} goes out too far to be held`);
     }
     // Caught moons, dark and light, are taken as strays that pass one another by.
-    const kept = near.filter(b => b.kind === 'planet' || b.make !== 'soot').map(b => ({ mass: b.mass, orbit: b.orbit!, name: name(b) })), i = crowded(kept, massOf(s, host), planet ? 5 : 6);
+    const kept = near.filter(b => b.kind === 'planet' || b.make !== 'soot').map(b => ({ mass: b.mass + (planet ? 0 : s.bodies.reduce((a, m) => a + (m.about === b.id && m.twin ? m.mass : 0), 0)), orbit: b.orbit!, name: name(b) })), i = crowded(kept, massOf(s, host), planet ? 5 : 6);
     if (i >= 0) out.push(`${kept[i]!.name} and ${kept[i + 1]!.name} would disturb each other`);
   }
   return out;

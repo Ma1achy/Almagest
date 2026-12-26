@@ -2,11 +2,11 @@
 import { filmMoment } from '../../src/universe/clock';
 import { aimCamera, cameraPlace, flyBy, mat3ToQuat, ride, type CameraState, type FlightFrames } from '../../src/core/camera';
 import { convert, convertVector, settle, type Frame, type FramePosition } from '../../src/core/frames';
-import { flightFrames } from '../../src/photometric/scene/frames';
-import { AU_M, systemFrames, type BodyScene } from '../../src/photometric/body/scene';
-import { finestLevel } from '../../src/photometric/body/land/cube';
-import { groundHeight, world as landOf } from '../../src/photometric/body/land/relief';
-import type { V3 } from '../../src/photometric/body/light';
+import { flightFrames } from '../../src/universe/scene-frames';
+import { AU_M, systemFrames, type BodyScene } from '../../src/engine/body/scene';
+import { finestLevel } from '../../src/core/cube';
+import { groundHeight, world as landOf } from '../../src/kinds/planet/land/relief';
+import type { V3 } from '../../src/core/sunlight';
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
 export const unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };

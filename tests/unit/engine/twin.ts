@@ -5,7 +5,7 @@ import { FAMILIES } from '../../../src/engine/matter/families/index';
 import { KINDS } from '../../../src/engine/matter/kinds';
 import { packMaterial, unpackMaterial } from '../../../src/engine/matter/row';
 import { MatterTable } from '../../../src/engine/matter/table';
-import { NONE, materialRow, type Cause, type Matter, type MaterialRow, type V3 } from '../../../src/engine/matter/types';
+import { NONE, materialRow, type Cause, type Matter, type MaterialRow, type V3 } from '../../../src/core/matter-types';
 
 /** The interpreter multiplies in doubles and loses low bits: the same product in halves, which it keeps. */
 export const exact = (code: string) => { const out = code.replace('{ return a * b; }', '{ let lo = (a & 65535u) * (b & 65535u); let hi = ((a >> 16u) & 65535u) * (b & 65535u) + (a & 65535u) * ((b >> 16u) & 65535u); return lo + (hi & 65535u) * 65536u; }'); if (out === code) throw new Error('no mm to replace'); return out; };

@@ -1,0 +1,61 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'vite';
+import { profileTimes } from './profile.mjs';
+import { settings } from './driver.mjs';
+import { usage } from '../../src/ui/verbs.mjs';
+
+export function changes(a,b,path='') {
+  if (a === b) return [];
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap(k =>
+      changes(a[k],b[k],path ? path + '.' + k : k));
+  }
+  return [{ path, before:a, after:b, delta:typeof a === 'number' && typeof b === 'number' ? b-a : undefined }];
+}
+export async function pictures(work) {
+  const server = await createServer({...settings, server:{...settings.server,middlewareMode:true}});
+  try {
+    const { readPng, writePng, pngBytes } = await server.ssrLoadModule('/tools/drawn/files.ts');
+    const {median}=await server.ssrLoadModule('/src/app/measure/stats.ts');
+    const { difference, differencePicture, linear, LUMA } = await server.ssrLoadModule('/src/app/measure/picture.ts');
+    const read = file => {
+      const { w:width,h:height,ch,data } = readPng(file);
+      if (!width || !height || ch < 3) usage('Choose RGB or RGBA PNGs');
+      const rgba = ch === 4 ? data : Uint8Array.from({length:4*width*height},(_,i) => i%4 === 3 ? 255 : data[i-(i>>2)]);
+      return {width,height,data:rgba};
+    };
+    const write = (out, {width,height,data}) => writePng(out,width,height,data.filter((_,i)=>i%4!==3));
+    return work({read,write,difference,differencePicture,median,pngBytes,linear,LUMA});
+  } finally { await server.close(); }
+}
+export function mapPicture({rgba,width,height},out) {
+  return pictures(({write}) => {
+    const data = new Uint8Array(4*width*height);
+    new Uint32Array(data.buffer).set(rgba);
+    write(out,{width,height,data});
+  });
+}
+export function strip(names,out) {
+  return pictures(({read,write})=>{
+    const frames = names.map(read), {width:w,height} = frames[0];
+    const width = w * frames.length, data = new Uint8Array(4*width*height);
+    frames.forEach((frame,i)=>{
+      if (frame.width !== w || frame.height !== height) usage('Use equal sizes for strip frames');
+      for (let y=0; y<height; ++y) data.set(frame.data.subarray(4*y*w,4*(y+1)*w),4*(y*width+i*w));
+    });
+    write(out,{width,height,data});
+  });
+}
+export function compare(args, {out}) {
+  if (args.length !== 2) usage('Give two JSON files or two PNGs');
+  if (args.every(file => /\.png$/i.test(file))) return pictures(({read,write,difference,differencePicture})=>{
+    const [first,second] = args.map(read), metrics = difference(first,second);
+    out ??= 'difference.png';
+    write(out,differencePicture(first,second,1));
+    return {out, ...metrics};
+  });
+  const [a,b] = args.map(file => { const data = JSON.parse(readFileSync(file,'utf8')); return data.ok === true ? data.data ?? data.result : data; });
+  const result = [a,b].every(p=>p?.nodes && p?.timeDeltas) ? changes(profileTimes(a),profileTimes(b)) : changes(a,b);
+  if (out) writeFileSync(out,JSON.stringify(result));
+  return result;
+}

@@ -1,0 +1,10 @@
+/** Writes src/makers/fauna/cast/casts.ts from the casts beside the makers, so that the page knows who stands where without asking them: node tools/fauna/casts.mjs. */
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+const core = 'src/makers/fauna/cast/core/', FROM = ['dinosaurs/casts/', 'animals-2/casts/'], pull = n => n.startsWith('w34') || n.startsWith('ossar') || n === 'scale-elsewhere' ? 5.6 : n.startsWith('w30') ? 7 : 9.81, out = {};
+for (const d of FROM) for (const f of readdirSync(core + d).filter(f => f.endsWith('.cast') && !/^(deer|hind|stag|pair)/.test(f)).sort()) { const name = f.slice(0, -5), text = readFileSync(core + d + f, 'utf8').replace(/\n{2,}/g, '\n'); if (text.includes('\nanimal')) out[name] = { pull: pull(name), ...pull(name) !== 9.81 && { imagined: true }, ...d.startsWith('animals-2') && { pelts: true }, text }; }
+// Portraits from 3 m (near.sh with near.txt): who, pull, the bone looked at and from which side, and what else the picture was asked with.
+for (const l of readFileSync(core + 'dinosaurs/near.txt', 'utf8').trim().split('\n')) {
+  const [n, g, aim, opt] = l.split('|'), [bone, side] = aim.split(' '), a = side * Math.PI / 180, o = Object.fromEntries((opt.match(/[A-Z]+=[^A-Z]*/g) ?? []).map(x => { const i = x.indexOf('='); return [x.slice(0, i), x.slice(i + 1).trim()]; }));
+  out[`near-${n}`] = { pull: +g, ...+g !== 9.81 && { imagined: true }, text: `camera aim=a,${bone} off=${(2.95 * Math.cos(a)).toFixed(3)},${(2.95 * Math.sin(a)).toFixed(3)},${o.UP ?? '.25'} shift=${o.SHIFT ?? '0,0,0'} fov=${o.FOV ?? 50} size=1600,1000\nview sun ${o.SUN ?? '300 24'}\nview spp 16\nview cloud .3\nview shaded 1\nanimal a kind=${n} seed=3 ${o.GO ?? 'rest=1'} fine=.7\n` };
+}
+writeFileSync('src/makers/fauna/cast/casts.ts', `/** The casts of cloud/dinosaurs and of cloud/animals-2 (pelts: beasts with hair; those of deer wait). \`pull\`: of their world, m/s2. Written by tools/fauna/casts.mjs. */\nexport interface Cast { pull: number; imagined?: true; pelts?: true; text: string }\nexport const CASTS: Readonly<Record<string, Cast>> = ${JSON.stringify(out, null, 1)};\n`);

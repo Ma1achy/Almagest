@@ -4,10 +4,10 @@
 // down to level 12 (8 Mpc, 4e9 Suns). A tile is opened only if the brightest galaxy its
 // haloes could hold would pass the cut at its nearest point, and only if its haloes can
 // lie in the region asked about. So a far view needs the coarse levels alone.
-import { child, uniform, normal, type Name } from '../photometric/census/chance';
-import { expansion, HUBBLE_GYR } from '../photometric/census/cosmos';
-import { LAW, haloPath, type Galaxy, type Path } from '../photometric/census/galaxy';
-import { BAND_NAMES, NB } from '../photometric/census/starlight';
+import { child, uniform, normal, type Name } from './census/chance';
+import { expansion, HUBBLE_GYR } from './census/cosmos';
+import { LAW, haloPath, type Galaxy, type Path } from './census/galaxy';
+import { BAND_NAMES, NB } from './census/starlight';
 import { mostLight } from './bounds';
 import { chiAt, COSMOLOGY, ETA_NOW, etaOf, growth, growth2, haloCount, radiusOf, zOfEta } from './cosmology';
 import { COARSEST, sample, spacing, TIDE } from './field';
@@ -22,6 +22,8 @@ import { FINEST, Web } from './web';
 const PC = 1e6;
 /** Furthest any halo is ever moved, Mpc: only for tiles whose parent is not known yet. */
 const FAR_PULL = 32;
+// source: Sky.squeezed density cap at shell crossing.
+export const minimumWebVolumeRatio=0.02;
 /** Time is asked for in steps of 1 Mpc of conformal time (3.3 Myr today), so that the same galaxy asked for twice is the same to the last bit. */
 export const snap = (eta: number) => Math.min(ETA_NOW, Math.round(eta - ETA_NOW) + ETA_NOW);
 const less = (a: Place, b: Place): Vec3 => [0, 1, 2].map(i => a.cell[i]! - b.cell[i]! + (a.offset[i]! - b.offset[i]!) / PC) as Vec3;
@@ -109,6 +111,8 @@ export class Sky implements Catalogue {
   constructor(o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); }
 
   // --- tiles -------------------------------------------------------------------
+  /** A tile's fields, for the matter between the galaxies (kinds/early/web.ts). */
+  knot(level: number, cell: Vec3) { return this.web.knot(level, cell); }
   hosts(level: number, cell: Vec3): HostTile {
     const k = `${level}/${cell[0]}/${cell[1]}/${cell[2]}`, old = this.tiles.get(k);
     if (old) return old;
@@ -419,7 +423,7 @@ export class Sky implements Catalogue {
       for (let i = 0; i < 3; i++) { const p = A[a]![i]!, r = A[b]![i]!; A[a]![i] = c * p - s * r; A[b]![i] = s * p + c * r; const u = V[i]![a]!, v = V[i]![b]!; V[i]![a] = c * u - s * v; V[i]![b] = s * u + c * v; }
     }
     const order = [0, 1, 2].sort((a, b) => A[a]![a]! - A[b]![b]!), lengths = order.map(a => A[a]![a]!) as Vec3;
-    return { density: 1 / Math.max(0.02, Math.abs(lengths[0] * lengths[1] * lengths[2])), lengths, axis: V.map(r => r[order[0]!]!) as Vec3 };
+    return { density: 1 / Math.max(minimumWebVolumeRatio, Math.abs(lengths[0] * lengths[1] * lengths[2])), lengths, axis: V.map(r => r[order[0]!]!) as Vec3 };
   }
   shapeAt(x: Vec3, D = 1) { const n = this.squeezed(x, D).lengths.filter(l => l < 0.55).length; return (['void', 'wall', 'filament', 'node'] as const)[n]!; }
   async density(key: LatticeCell, eta: number) {

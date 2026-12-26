@@ -1,6 +1,6 @@
 // vite-node tools/film/halation-audit.ts
-import {filmDevice} from '../../src/photometric/film/device';
-import {cameraGate, gate, support, transport, type Plate} from '../../src/photometric/film/halation-mc';
+import {filmDevice} from '../../src/engine/film/device';
+import {cameraGate, gate, support, transport, type Plate} from '../../src/engine/film/halation-mc';
 
 const stock=filmDevice('cinestill').stock;
 const sum=(a:Float64Array)=>a.reduce((s,v)=>s+v,0);

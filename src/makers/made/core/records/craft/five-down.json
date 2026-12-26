@@ -1,0 +1,35 @@
+{
+ "v": 1,
+ "id": "five-down",
+ "base": "five hands, five legs, no front door",
+ "step": 2,
+ "people": "five-hands",
+ "seed": 106,
+ "kind": "lander",
+ "when": 1971,
+ "craft": {
+  "join": "grown",
+  "sym": 5,
+  "fuel": [
+   "storable"
+  ]
+ },
+ "need": {
+  "load": 200,
+  "crew": 3,
+  "days": 4
+ },
+ "place": {
+  "g": 1.1,
+  "r": 1400000.0,
+  "air": 0,
+  "p": 0,
+  "turn": 0,
+  "h": 10000.0
+ },
+ "look": {
+  "tank": "brass",
+  "frame": "shell"
+ },
+ "state": {}
+}

@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { COSTS, LivingClouds, type CloudView } from '../../../src/photometric/body/living/clouds';
-import { WORLDS } from '../../../src/photometric/body/living/record';
-import { STRIDES, WEATHER_STEP_H, strideFor, type CloudJob } from '../../../src/photometric/body/living/weather';
-import { AIR_FLOATS } from '../../../src/photometric/body/air';
+import { COSTS, LivingClouds, type CloudView } from '../../../src/kinds/planet/living/clouds';
+import { WORLDS } from '../../../src/kinds/planet/living/record';
+import { STRIDES, WEATHER_STEP_H, strideFor, type CloudJob } from '../../../src/kinds/planet/living/weather';
+import { AIR_FLOATS } from '../../../src/engine/body/air';
 import { RendererSession, defaultSessionState } from '../../../src/session/renderer-session';
-import { Planet as Passes } from '../../../src/photometric/planet/planet';
+import { Planet as Passes } from '../../../src/kinds/planet/planet';
 
 afterEach(() => vi.restoreAllMocks());
 const P = { ...WORLDS.wet, clouds: 'cheap' as const }, R = 6.2e6, unit = (v: number[]) => v.map(x => x / Math.hypot(...v)) as [number, number, number];

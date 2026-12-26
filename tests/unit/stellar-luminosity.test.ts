@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { compileBandLut, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR, observedFluxScale } from '../../src/photometric/spectra';
-import { sampleStarPowerLawLf, fluctuationLuminosity, stellarGpuTable, unresolvedMoment } from '../../src/photometric/scene/stellar-luminosity';
-import { instrumentFor, bindCamera } from '../../src/core/camera-state';
-import { detectorUniforms } from '../../src/photometric/observe/detector';
+import { compileBandLut, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR, observedFluxScale } from '../../src/makers/galaxy/spectra';
+import { sampleStarPowerLawLf, fluctuationLuminosity, stellarGpuTable, unresolvedMoment } from '../../src/makers/galaxy/scene/stellar-luminosity';
+import { instrumentFor, bindCamera } from '../../src/engine/camera/camera-state';
+import { detectorUniforms } from '../../src/engine/camera/observe/detector';
 import { defaultCamera } from '../../src/core/camera';
-import { PRESETS, PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/generated/config';
+import { PRESETS, PHYSICAL_CAMERA_PRESETS } from '../../src/engine/config';
 
 it('removes the bright tail once and leaves the CPU bolometric corrections intact', () => {
   const {lut} = compileBandLut(makeDefaultObs());
@@ -75,8 +75,8 @@ it('keeps the evolved DECam continuum near independent solar E-MILES colours', (
 // r at some ages. Dividing the spectra by their own r on this grid hides it there and puts it in every other band instead
 // (rms against the full spectra: i .21 to .29 %, H .15 to .40 %, 2 um .25 to .57 %, far ultraviolet 1.6 to 1.8 %).
 it('reads broad bands within 1.5 % of the full-resolution integrals at every age and abundance', async () => {
-  const { default: sed } = await import('../../src/photometric/default_sed_v2.json');
-  const { REGISTERED_BANDS } = await import('../../src/photometric/generated/config');
+  const { default: sed } = await import('../../src/generated/default_sed_v2.json');
+  const { REGISTERED_BANDS } = await import('../../src/engine/config');
   for (const [id, worst, typical] of [['sdss.g', .015, .006], ['sdss.r', .01, .005], ['sdss.i', .01, .003], ['euclid.nisp.h', .01, .003], ['jwst.nircam.f200w', .01, .003]] as const) {
     const weights = REGISTERED_BANDS.find(b => b.id === id)!.weights, off: number[] = [];
     sed.bands[id].star_cont_by_z[0]!.forEach((row, z) => row.forEach((full, a) =>

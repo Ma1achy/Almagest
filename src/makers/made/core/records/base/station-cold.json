@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "id": "station-cold",
+ "base": "the same need for cold climbers who see warmth: cells hung in a spun net in its own shade",
+ "people": "cold-spinner",
+ "seed": 14,
+ "kind": "station",
+ "craft": {
+  "strength": 1300000000.0,
+  "density": 1300,
+  "piece": 2.2,
+  "join": "spun",
+  "cell": 0.18,
+  "trad": 205
+ },
+ "need": {
+  "crew": 120,
+  "each": 260,
+  "work": 20000,
+  "pressure": 15000.0,
+  "supply": 60
+ },
+ "place": {
+  "sink": 60
+ },
+ "state": {
+  "worn": 0.5
+ }
+}

@@ -1,6 +1,6 @@
 import { add, blank, camera, clumpNormal, cross, dot, enc, fbm3, hitBall, hitClump, hitLand, land, len, mul, noise3, norm, relief, smooth, tree, type Ball, type Cam, type Eye3, type Land, type Look, type Tree, type V } from './solid';
-import { name, unit } from '../../src/photometric/drawn/chance';
-import type { P3, Skin } from '../../src/photometric/drawn/hatch';
+import { name, unit } from '../../src/engine/drawn/chance';
+import type { P3, Skin } from '../../src/engine/drawn/hatch';
 
 export const RING = { in: 1.35, out: 2.25 };
 export const POLE = norm([.18, -.42, .9]);

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { galaxyInput } from '../../src/photometric/physics/galaxy-model';
-import { GalaxyPotential } from '../../src/photometric/physics/potential';
-import { fitRmol, leroyPressure, rmolFromPressure } from '../../src/photometric/physics/gas/pressure';
+import { PRESETS } from '../../src/engine/config';
+import { galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
+import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
+import { fitRmol, leroyPressure, rmolFromPressure } from '../../src/makers/galaxy/physics/gas/pressure';
 
 it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('fits M14b independently for $seed', p => {
   const m = new GalaxyPotential(galaxyInput(p, true));

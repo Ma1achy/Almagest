@@ -4,7 +4,7 @@
  */
 import { vnoise3d } from '../../core/noise';
 import { randF32 } from '../../core/rng';
-import type { V3 } from '../../engine/matter/types';
+import type { V3 } from '../../core/matter-types';
 import { ballMesh, packNormal } from '../../engine/surface/ball';
 
 export const SHAPES = 8, PLANES = 12, BITES = 6;

@@ -7,7 +7,7 @@ and the plan disagree, the code is described here. Section numbers are the plan'
 
 | Section | Plan | Built | Why |
 |---|---|---|---|
-| 2.4, 2.11 | Eight spectral nodes in a band set, and a `scale` per channel | Three channels in nMgy a pixel, packed as `packed-light.wgsl`. Each channel is the sum over its wavelengths of a temperature's light | `spectrum/` is not in the live base. The packed word spans 2^-50 to 2^76, so the suns fit without a scale. Step 0 can replace `Bands` in `body/frame.ts` alone |
+| 2.4, 2.11 | Eight spectral nodes in a band set, and a `scale` per channel | Three channels in nMgy a pixel, packed as `packed-light.wgsl`. Each channel is the sum over its wavelengths of a temperature's light | `spectrum/` is not in the live base. The packed word spans 2^-50 to 2^76, so the suns fit without a scale. Step 0 can replace `Bands` in `engine/body/frame.ts` alone |
 | 2.5 | Near the horizon the strips lie level | They run up from the horizon, which cuts each one at an end | A level strip is wholly in or out, so the share would go in steps. Level strips are needed once each reads its own air: change this in step 5, with a part-covered strip at the edge |
 | 2.5, 3.4 | A near limit per frame | The march keeps its near limit, which is part of its cache key. Only the star raster's start follows the system | Moving the limit would throw the march away in every frame of a flight. The light nearer than the system is `F`, from four rays |
 | 7 | A real star's system | Two invented suns (1.2 Sun radii at 6500 K, 1.9 at 4300 K) at the place of alpha Centauri | The real pair is nearly one colour, and its planets are not known well enough |
@@ -32,7 +32,7 @@ its **ground**, which turns with it, inside 1.05 radii. `systemFrames(scene)` li
 a camera on the ground to a new moment. Nothing in `body/` knows a galaxy or its scale: it takes `FlightFrames`.
 
 - The system's own metres round to 0.03 mm at 2 AU, five pixels for ground seen from 1 cm. So near a sphere the eye is taken in the sphere's frame.
-- `body/ground.ts` and `ground.wgsl` give places on the ground from an origin near the camera. Pages (step 3) should use these.
+- `engine/body/ground.ts` and `ground.wgsl` give places on the ground from an origin near the camera. Pages (step 3) should use these.
 - From 1 cm to 100,000 km and back in 1,800 frames, the planet turning once an hour: a mark on the ground is drawn within 0.0015 pixels of
   double precision and the ground under a pixel is read within 0.0023 (picture 1890 high, 60 degrees). The largest change of the error in
   one frame is 0.0018. The origin moves 86 times and the camera changes frame twice. Run `node tools/body/check.mjs`.
@@ -47,7 +47,7 @@ exposed for the planet, so there those wings show.
 `telescope-wings.wgsl` adds them, for any light and any instrument with a real pupil; the ideal camera has none by design. The bright pixels
 are listed by cells of 16 pixels, each with its light and centre, so glare starts from what is left of a bitten or half-covered sun.
 Bright means that the wings of a whole picture as bright could reach 2% of white. Each point of a 4-pixel grid sums the wings of the cells by the
-laws in `observe/wings.ts` (straight and curved edges of the pupil, struts, the scatter of the glass or the eye), only outside the square the
+laws in `engine/camera/observe/wings.ts` (straight and curved edges of the pupil, struts, the scatter of the glass or the eye), only outside the square the
 kernels already fill, and the source gives up the same light. The transforms cannot do this: single floats hold 7 digits, a sun needs 14.
 
 It follows the light meter, which therefore does not see it and cannot swing with it. Pictures of several filters and film do not have it yet;
@@ -106,7 +106,7 @@ It replaces `M`, and needs nothing else changed: the raster already takes `throu
 
 ## Heat
 
-Every lit place has its own temperature, and sends out (1 - share sent back) x the Planck law at each wavelength; a band adds up the product (`body/warm.ts`, `body/land/heat.ts`).
+Every lit place has its own temperature, and sends out (1 - share sent back) x the Planck law at each wavelength; a band adds up the product (`engine/body/warm.ts`, `kinds/planet/land/heat.ts`).
 The balance uses the same spectra: a star's light is taken by the star's own colour, heat goes out by the ground's. Loose ground, rock and the soil of an airless moon keep heat through the day.
 
 - Check: with the Moon's published thermal inertia of 55 (Hayne et al. 2017), 0.88 of sunlight taken and an emissivity of 0.95 (round numbers, not measured), the equator has 385 K at noon and 96 K before sunrise. Diviner: about 387 to 397 K and 95 K.
@@ -116,12 +116,12 @@ The balance uses the same spectra: a star's light is taken by the star's own col
   - Fitted cases (inertia 55 to 2000, day of 24 h, shadows from -0.7, 0 and 0.7 rad of noon): 5.9 K rms. Loose ground, shadow from noon: 11 K too cold after 30 minutes, 9 K too warm after four hours, 9 K too cold at dawn.
   - Cases left out of the fit (inertia 30, 150, 1000; other hours; days of 6 h, 24 h, 10 and 29.5 days): 5.6 to 7.8 K rms, at worst 25 K.
   - Strong sun is the weak spot: 8.7 K rms and at worst 30 K at 1361 W m-2, against 4.9 K at 295. The worst cases are shadows that fall in the morning and last into the evening.
-- PROVISIONAL: the reflectance of every substance beyond 5 um, and so its emissivity in the thermal infrared, is one round number (`land/spectra.ts`). Every thermal picture depends on it.
+- PROVISIONAL: the reflectance of every substance beyond 5 um, and so its emissivity in the thermal infrared, is one round number (`kinds/planet/land/spectra.ts`). Every thermal picture depends on it.
 - Not there: the heat of air; light and heat from hills near by; an eclipse's effect on a sphere without ground.
 
 ## Air
 
-`body/air.ts` makes the tables, `body/air.wgsl` marches one scattering along each ray, 24 steps, through them. Dust is solved
+`engine/body/air.ts` makes the tables, `engine/body/shaders/air.wgsl` marches one scattering along each ray, 24 steps, through them. Dust is solved
 as spheres (Mie), so its colour and its glow about a sun follow from its size and what it absorbs; the later light is even in
 all directions (Hillaire 2020). It stands in for the solver of planet-air-2 (harmonics, order 4), which is right in thicker dust.
 Not there: air beyond 3 um (its bands and glow), light bent by the air, ridges' shadows in the haze, dust that varies from place to place.

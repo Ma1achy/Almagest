@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "id": "orbit-wide-ear",
+ "base": "bowls all round an orbit: one ear as wide as the path of a world",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 6325,
+ "step": "far",
+ "need": {
+  "signal": "radio",
+  "wave": 0.001,
+  "sharp": 7e-10,
+  "faint": 1e-09,
+  "field": 0.01,
+  "rate": 1000000000.0
+ },
+ "place": {
+  "where": "deep",
+  "home": 150000000000.0
+ },
+ "craft": {
+  "dish": 400,
+  "least": 60
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

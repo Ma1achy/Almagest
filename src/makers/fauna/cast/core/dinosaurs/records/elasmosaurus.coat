@@ -1,0 +1,9 @@
+# Smooth skin with small scales at the paddles' edges at most (source 27 and PRIOR). Dark above, white below, as sea hunters are: likely, and seen in pigment of its age in other sea reptiles.
+air 1.0
+skin * grain=.004 high=.03 net=.05 deep=.012 wave=.006 mel=2.2 yel=.02 red=.2 belly=.02 rough=.42 blue=.0
+skin neck* under=.0
+skin fore*,hind* belly=.35 rough=.44
+skin head,jaw belly=.10 rough=.38
+mark a as=spots step=.16 width=.20 edge=.12 from=-.3 to=.3 mel=.5 much=.6
+mark b as=back from=-.10 to=.35 step=.5 mel=2.6 wild=1.4 much=.8
+eye iris=.05,.05,.04 rim=.02,.02,.02 pupil=1.6

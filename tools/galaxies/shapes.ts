@@ -1,15 +1,15 @@
 /**
- * Where the carried gas of a scene lies, without a graphics card: the mean columns of its discs laid down by volume/carried.ts,
+ * Where the carried gas of a scene lies, without a graphics card: the mean columns of its discs laid down by engine/volume/carried.ts,
  * summed along x, y and z. A check of shape, not a picture: no light, no arms, no noise.
  *   npx vite-node tools/galaxies/shapes.ts PRESET OUT.pgm [NAME=VALUE ...]     (SIZE pixels a view, SPAN units across)
  */
 import { writeFileSync } from 'node:fs';
-import { PRESETS } from '../../src/photometric/procedural';
-import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { CARRY_CELLS, CARRY_MOST, CARRY_STORED, carriedGas, type CarriedField } from '../../src/photometric/volume/carried';
-import { vtPlace, type VtPlace } from '../../src/photometric/volume/placement';
-import type { ProceduralGalaxyParams } from '../../src/photometric/types';
+import { PRESETS } from '../../src/makers/galaxy/procedural';
+import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { CARRY_CELLS, CARRY_MOST, CARRY_STORED, carriedGas, type CarriedField } from '../../src/engine/volume/carried';
+import { vtPlace, type VtPlace } from '../../src/makers/galaxy/scene/placement';
+import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 
 const [preset, out, ...set] = process.argv.slice(2), n = +(process.env.SIZE ?? 256), span = +(process.env.SPAN ?? 16);
 const f16 = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return e ? s * 2 ** (e - 15) * (1 + m / 1024) : s * 2 ** -14 * m / 1024; };

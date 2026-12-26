@@ -1,0 +1,118 @@
+# Lacerta bilineata, grown male, snout to vent 105 mm, tail 212. MILLIMETRES (the builder only asks that `cell` goes with them).
+# Lengths: docs/objects/reptiles.md, section Records. x forward, y left, z up.
+body green-lizard cell=.26
+bone root - from=0,0,11 len=.5 dir=0
+chain trunk root n=6 len=31 dir=2,0,2 from=0,0,0 range=-8,8,-14,14,-6,6
+chain neck trunk6 n=3 len=12.5 dir=6,8,4 range=-25,25,-30,30,-20,20
+bone head neck3 len=25.5 dir=-4 range=-40,40,-40,40,-20,20
+chain loin root n=7 len=35.5 dir=180,181 from=0,0,0 range=-8,8,-14,14,-6,6
+chain tail loin7 n=36 len=212 dir=181,182,180,180 range=-14,14,-22,22,-6,6
+bone humerus~ trunk6 from=.55,-2.4,5.6 len=15.5 dir=172 splay=62 r=2.5,1.75,1.75 front=0,0,1 range=-90,90,-90,90,-90,90
+bone radius~ humerus~ len=13 dir=-58 splay=22 r=1.6,1.25,1.2 front=1,0,0 range=-120,60
+bone hand~ radius~ len=5.2 dir=-6 splay=24 front=0,0,1 range=-90,90,-90,90,-90,90
+bone femur~ loin7 from=.15,-2.2,4.2 len=18.5 dir=8 splay=62 r=3.1,2.2,2.1 front=0,0,1 range=-90,90,-90,90,-90,90
+bone tibia~ femur~ len=16 dir=-122 splay=14 r=1.95,1.4,1.3 front=1,0,0 range=-120,60
+bone foot~ tibia~ len=8.6 dir=-6 splay=30 front=0,0,1 range=-90,90,-90,90,-90,90
+# digits: 1 is the inner one
+chain fingera~ hand~ n=2 len=5.0 from=.45,-.1,-1.5 dir=8,-12 splay=-34 r=.74,.60,.66 k=.35
+chain fingerb~ hand~ n=3 len=7.6 from=.92,0,-1.1 dir=14,-6,-14 splay=-4 r=.74,.60,.66 k=.35
+chain fingerc~ hand~ n=4 len=9.4 from=1,0,-.1 dir=14,0,-12 splay=22 r=.74,.60,.66 k=.35
+chain fingerd~ hand~ n=4 len=9.6 from=.95,0,1.0 dir=14,0,-12 splay=46 r=.74,.60,.66 k=.35
+chain fingere~ hand~ n=3 len=6.6 from=.55,-.1,1.5 dir=10,-4,-14 splay=78 r=.72,.58,.62 k=.35
+chain toea~ foot~ n=2 len=5.4 from=.62,-.1,-1.7 dir=8,-12 splay=-22 r=.80,.64,.70 k=.38
+chain toeb~ foot~ n=3 len=8.8 from=.92,0,-1.2 dir=14,-4,-14 splay=2 r=.80,.64,.70 k=.38
+chain toec~ foot~ n=4 len=12.8 from=1,0,-.2 dir=14,0,-12 splay=20 r=.80,.64,.70 k=.38
+chain toed~ foot~ n=5 len=17.2 from=1,0,1.0 dir=14,2,-4,-12 splay=36,44 r=.82,.64,.70 k=.38
+chain toee~ foot~ n=4 len=10.4 from=.25,-.1,1.7 dir=10,0,-12 splay=84,92 r=.78,.62,.66 k=.38
+loft palm~ k=.5
+  hand .0 1.15 1.0 1.35
+  hand .5 1.05 .85 2.0 2.3 2.6
+  hand .95 .80 .65 1.75 2.3 2.6
+loft sole~ k=.5
+  foot .0 1.35 1.1 1.55
+  foot .45 1.25 .95 2.2 2.3 2.6
+  foot .95 .90 .70 1.9 2.3 2.6
+loft bulk k=2
+  neck3 .9 6.0 5.8 7.9
+  neck2 .5 6.3 6.1 8.1
+  neck1 .5 6.6 6.6 8.2 2.1 2.2
+  trunk6 .5 7.0 7.4 9.2 2.1 2.3
+  trunk4 .5 7.4 8.2 10.8 2.1 2.5
+  trunk2 .5 7.6 8.6 11.8 2.1 2.6
+  loin1 .5 7.6 8.7 12.0 2.1 2.6
+  loin3 .5 7.4 8.4 11.4 2.1 2.6
+  loin5 .5 7.0 7.8 9.6 2.1 2.4
+  loin7 .5 6.6 7.0 7.4
+  tail1 .5 5.6 5.9 6.2
+  tail3 .2 3.6 3.8 4.0
+loft whip k=1.6
+  loin6 .5 4.6 4.8 5.2
+  loin7 .8 6.1 6.5 6.9
+  tail2 .5 6.0 6.3 6.7
+  tail5 .5 5.0 5.2 5.4
+  tail9 .5 3.8 3.9 4.0
+  tail14 .5 2.9 2.95 3.0
+  tail20 .5 2.1 2.1 2.15
+  tail27 .5 1.35 1.35 1.35
+  tail33 .5 .72 .72 .72
+  tail36 .9 .28 .28 .28
+loft skull kind=bone k=2.4
+  neck3 .2 5.7 5.0 7.3
+  head .06 5.7 4.6 7.7 2.3 2.1
+  head .20 5.9 4.5 7.9 2.7 2.1
+  head .38 6.1 4.0 7.6 3.1 2.2
+  head .52 5.8 3.4 6.5 3.2 2.2
+  head .66 4.8 3.0 4.9 3.0 2.2
+  head .80 3.35 2.5 3.45 2.8 2.2
+  head .90 2.15 2.0 2.4 2.6 2.3
+  head .955 1.55 1.75 1.75 2.4 2.3
+loft jaw kind=bone k=.35
+  neck3 .2 2.0 2.2 4.6 f=-3.0
+  head .06 2.2 2.8 6.3 2 2.4 f=-3.8
+  head .30 2.0 2.9 6.7 2 2.5 f=-3.9
+  head .55 1.7 2.5 5.4 2 2.5 f=-3.5
+  head .78 1.3 1.9 3.75 2 2.4 f=-3.1
+  head .90 .95 1.2 2.2 2 2.3 f=-2.35
+  head .95 .7 .85 1.55 2 2.2 f=-2.05
+muscle jawmus~ head .02 0 5.6 : head .22 -.6 6.8 : head .46 -1.6 6.2  w=3.6,4.4,2.4 t=2.0 k=2.2 tend=0,.1
+muscle throat~ neck2 .3 -3.0 3.4 : head .10 -4.6 3.0 : head .45 -4.8 2.4  w=2.6 t=1.4 k=2.6 tend=0,.1
+muscle shoulder~ trunk4 .4 2.0 7.2 : humerus .12 1.0 0 : humerus .55 1.2 0  w=4.8,4.0,1.9 t=2.6 k=2.4
+muscle breast~ trunk5 .3 -4.2 2.0 : humerus .15 -1.0 .6 : humerus .5 -.8 .4  w=4.6,3.6,1.6 t=2.3 k=2.4
+muscle biceps~ humerus -.02 .5 1.1 : humerus .55 .5 1.5 : radius .18 .9 0  w=1.9 t=1.9 k=1
+muscle triceps~ humerus -.02 .3 -1.3 : humerus .5 .3 -1.8 : radius -.04 -1.1 0  w=2.1 t=2.1 k=1
+muscle forearm~ humerus .88 0 .8 : radius .35 .5 .8 : hand .15 0 0  w=1.5,1.6,.8 t=1.25 tend=0,.3 k=.7
+muscle foreback~ humerus .88 0 -.8 : radius .35 -.5 -.8 : hand .15 0 -.3  w=1.4,1.5,.8 t=1.15 tend=0,.3 k=.7
+muscle thigh~ loin5 .8 -.6 6.0 : femur .45 1.2 1.2 : tibia .12 1.3 0  w=4.2,3.8,1.6 t=3.2 k=2.2
+muscle ham~ tail1 .6 -1.8 5.0 : femur .45 -.2 -2.2 : tibia .16 -1.0 -.3  w=3.8,3.4,1.5 t=2.8 k=2.2
+muscle tailthigh~ tail7 .5 -1.6 2.0 : tail2 .5 -2.0 4.2 : femur .28 -1.2 -1.2  w=2.4,3.2,1.6 t=2.2 k=1.6
+muscle calf~ femur .92 -.6 0 : tibia .32 -1.4 .3 : foot .04 -.6 0  w=2.1,2.5,.9 t=2.0 tend=0,.35 k=.8
+muscle shin~ femur .95 .5 .4 : tibia .32 1.0 .4 : foot .2 .5 0  w=1.3,1.4,.8 t=1.1 tend=0,.35 k=.8
+muscle brow~ head .34 4.6 4.8 : head .55 4.9 5.15 : head .74 3.5 3.7  w=1.6,2.0,1.0 t=.95 roll=60 k=.7 tend=0,0
+muscle lip~ head .30 -2.4 6.5 : head .60 -2.1 5.4 : head .93 -1.5 2.6  w=1.15 t=.75 k=.5 tend=0,0
+eye eye~ head .535 1.75 4.55 r=2.55 yaw=74 pitch=8 open=.98 h=.50,.52 lid=.24
+cut nostril~ k=.12
+  head .905 .36 .36 .46 f=.45 o=1.6
+  head .905 .36 .36 .46 f=.55 o=3.2
+cut ear~ k=.30
+  head .035 1.8 1.9 1.15 f=-1.0 o=5.6
+  head .02 2.0 2.1 1.35 f=-1.0 o=12
+groove lipline~ head 1.04 -1.5 0 : head .985 -1.6 1.3 : head .90 -1.85 2.5 : head .62 -2.8 5.8 : head .33 -3.1 8.0  w=.8 t=.09 roll=90 tend=0,.12 k=.10
+claw nfingera~ fingera2~ .92 0 0 len=2.1 r=.46 dir=16,0 curve=-52
+claw nfingerb~ fingerb3~ .92 0 0 len=2.2 r=.46 dir=16,0 curve=-52
+claw nfingerc~ fingerc4~ .92 0 0 len=2.3 r=.46 dir=16,0 curve=-52
+claw nfingerd~ fingerd4~ .92 0 0 len=2.3 r=.46 dir=16,0 curve=-52
+claw nfingere~ fingere3~ .92 0 0 len=2.1 r=.46 dir=16,0 curve=-52
+claw ntoea~ toea2~ .92 0 0 len=2.2 r=.48 dir=16,0 curve=-52
+claw ntoeb~ toeb3~ .92 0 0 len=2.4 r=.48 dir=16,0 curve=-52
+claw ntoec~ toec4~ .92 0 0 len=2.5 r=.48 dir=16,0 curve=-52
+claw ntoed~ toed5~ .92 0 0 len=2.5 r=.48 dir=16,0 curve=-52
+claw ntoee~ toee4~ .92 0 0 len=2.3 r=.48 dir=16,0 curve=-52
+fine nose head .92 0 0 r=3.5 edge=.20
+fine earhole~ head .03 -.9 8 r=2.4 edge=.24
+fine mouth~ head .62 -2.9 5.9 r=5 edge=.24
+skin * thick=.12 gap=.5 slide=.6 edge=.52
+skin head thick=.06 gap=.05 slide=.1 edge=.32
+skin tail* thick=.08 gap=.2 slide=.3 edge=.45
+skin finger*,toe* thick=.02 gap=.02 slide=.1 edge=.22
+skin hand,foot thick=.04 gap=.06 slide=.2 edge=.28
+skin radius,tibia,humerus,femur thick=.08 gap=.25 slide=.5 edge=.36

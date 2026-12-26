@@ -1,18 +1,18 @@
 /**
- * Red deer in small herds on cool open ground. A few grown forms are shared by all of them (src/fauna); each has its own size, place and moment in its round of feeding,
+ * Red deer in small herds on cool open ground. A few grown forms are shared by all of them (src/makers/fauna); each has its own size, place and moment in its round of feeding,
  * walking and looking about. All of it follows from the record and the clock.
  */
 import { stream } from '../../core/stream';
 import { kind, type Item, type Made } from '../../engine/kind';
 import { substance } from '../../engine/matter/substances';
-import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
+import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter-types';
 import { inCell } from '../../engine/place';
 import { inFrame, standing } from '../../engine/stand';
-import type { Fine, Who } from '../../fauna/core';
-import { BUILDER, CLIP_S } from '../../fauna/core';
-import faunaWgsl from '../../fauna/fauna.wgsl?raw';
-import { skin, tufts } from '../../fauna/mesh';
-import { roundFor, wayOf, type Living } from '../../fauna/round';
+import type { Fine, Who } from '../../makers/fauna/core';
+import { BUILDER, CLIP_S } from '../../makers/fauna/core';
+import faunaWgsl from '../../makers/fauna/fauna.wgsl?raw';
+import { skin, tufts } from '../../makers/fauna/mesh';
+import { roundFor, wayOf, type Living } from '../../makers/fauna/round';
 import { phase, rate } from '../../universe/clock';
 import deerWgsl from './deer.wgsl?raw';
 

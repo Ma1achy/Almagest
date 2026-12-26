@@ -1,0 +1,37 @@
+{
+ "v": 1,
+ "id": "snow-lantern",
+ "base": "oxygen is their rare fuel and the sea burns: a small thing hung from a balloon until the air is thin",
+ "step": 2,
+ "people": "cold-spinner",
+ "seed": 105,
+ "kind": "rocket",
+ "when": 1968,
+ "craft": {
+  "join": "spun",
+  "sym": 3,
+  "thin": 5,
+  "open": 1
+ },
+ "need": {
+  "load": 1800,
+  "crew": 1,
+  "days": 6
+ },
+ "place": {
+  "g": 1.35,
+  "r": 2575000.0,
+  "air": 5.4,
+  "p": 146700.0,
+  "h": 21000,
+  "t": 94,
+  "turn": 12,
+  "start": 45000
+ },
+ "look": {
+  "tank": "amber",
+  "skirt": "silk",
+  "nose": "amber"
+ },
+ "state": {}
+}

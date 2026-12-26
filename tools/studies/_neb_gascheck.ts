@@ -1,8 +1,8 @@
 // The gas the chip read round a region (capture job {gas: true}) against the processor's, at the same points. argv: files
 import { readFileSync } from 'node:fs';
 import { scene } from '../nebular/craft/region';
-import { birthGas } from '../../src/photometric/volume/hii-clusters';
-import { sceneDust, sceneField } from '../../src/photometric/physics/gas/birthplace';
+import { birthGas } from '../../src/makers/galaxy/scene/hii-clusters';
+import { sceneDust, sceneField } from '../../src/makers/galaxy/physics/gas/birthplace';
 const s = scene() as any, exact = sceneField(sceneDust(s.ctx)), N = 32, S = 48;
 const dir = (x: number, y: number) => { const a = 2 * x - 1, b = 2 * y - 1, z = 1 - Math.abs(a) - Math.abs(b), q = z >= 0 ? [a, b, z] : [(1 - Math.abs(b)) * (a >= 0 ? 1 : -1), (1 - Math.abs(a)) * (b >= 0 ? 1 : -1), z], l = Math.hypot(...q); return { d: q.map(v => v / l) as [number, number, number], solid: l ** -3 }; };
 for (const file of process.argv.slice(2)) {

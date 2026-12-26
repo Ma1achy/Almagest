@@ -1,0 +1,296 @@
+{
+ "v": 1,
+ "what": "Instruments: borrow, bend and mix. Off by default; `switch` names the option each stands under.",
+ "records": [
+  {
+   "id": "sight-avenue",
+   "group": "ancient",
+   "base": "two files of stones and a far mark: where the Sun rises on one day of the year"
+  },
+  {
+   "id": "sun-passage",
+   "group": "ancient",
+   "base": "a dark room that one sunrise a year lights to its back wall"
+  },
+  {
+   "id": "shade-scale",
+   "group": "ancient",
+   "base": "a building that is a clock: a wall whose shadow climbs two quarter rings"
+  },
+  {
+   "id": "ring-sphere",
+   "group": "ancient",
+   "base": "rings for the circles of the sky, with sights: places of stars to two minutes of arc"
+  },
+  {
+   "id": "hand-lens",
+   "group": "brass and wood",
+   "base": "a brass tube on wooden legs: moons beside a planet"
+  },
+  {
+   "id": "mast-lens",
+   "group": "brass and wood",
+   "base": "a lens so weak that its tube is a mast long: the only cure for false colours in its day"
+  },
+  {
+   "id": "ladder-mirror",
+   "group": "brass and wood",
+   "base": "a metal mirror between timber ladders on a turning floor: faint clouds of stars"
+  },
+  {
+   "id": "noon-lens",
+   "group": "brass and wood",
+   "base": "a lens on a level axis between two pillars: it times the stars as they cross the meridian"
+  },
+  {
+   "id": "great-lens",
+   "group": "great domes",
+   "base": "the widest lens glass will bear, in a turning house"
+  },
+  {
+   "id": "horseshoe-mirror",
+   "group": "great domes",
+   "base": "one great ribbed mirror in a yoke that lets it reach the pole"
+  },
+  {
+   "id": "sun-tower",
+   "group": "great domes",
+   "base": "mirrors on a tower send the Sun down to still air below ground"
+  },
+  {
+   "id": "great-ear",
+   "group": "great domes",
+   "base": "the widest bowl of its day, on wheels: hydrogen between the stars"
+  },
+  {
+   "id": "hex-giant",
+   "group": "today",
+   "base": "eight hundred small mirrors held as one, 39 m wide"
+  },
+  {
+   "id": "hex-ten",
+   "group": "today",
+   "base": "a ten metre mirror of small ones in a white dome"
+  },
+  {
+   "id": "three-arm-array",
+   "group": "today",
+   "base": "bowls on three arms that turn together: one bowl as wide as a county"
+  },
+  {
+   "id": "valley-bowl",
+   "group": "today",
+   "base": "a bowl too wide to turn, laid in a round valley"
+  },
+  {
+   "id": "long-arms",
+   "group": "today",
+   "base": "two straight arms on a plain that feel space stretch"
+  },
+  {
+   "id": "eye-tank",
+   "group": "today",
+   "base": "a lake under a mountain lined with eyes: flashes from neutrinos"
+  },
+  {
+   "id": "ice-strings",
+   "group": "today",
+   "base": "strings of glass balls frozen in a cubic kilometre of clear ice"
+  },
+  {
+   "id": "wire-field",
+   "group": "today",
+   "base": "thousands of crossed wires that are pointed by arithmetic"
+  },
+  {
+   "id": "weather-eye",
+   "group": "satellites and probes",
+   "base": "hangs over one place and maps the warmth of cloud: one wing, so that its cold eyes see no warm plate"
+  },
+  {
+   "id": "time-bearer",
+   "group": "satellites and probes",
+   "base": "carries clocks and calls out the time to all below"
+  },
+  {
+   "id": "word-bearer",
+   "group": "satellites and probes",
+   "base": "passes words on between two halves of a world"
+  },
+  {
+   "id": "radar-plank",
+   "group": "satellites and probes",
+   "base": "sees the ground through cloud and night by its own radio light"
+  },
+  {
+   "id": "flat-swarmer",
+   "group": "satellites and probes",
+   "base": "one of thousands: a flat plate and one wing, packed like cards"
+  },
+  {
+   "id": "ringed-probe",
+   "group": "satellites and probes",
+   "base": "a long way out: a great dish, warmth from decay, a magnet sensor far from its own iron"
+  },
+  {
+   "id": "tube-eye",
+   "group": "satellites and probes",
+   "base": "a tube with a lid above the air: sharp because nothing stirs before it"
+  },
+  {
+   "id": "cold-mirror",
+   "group": "satellites and probes",
+   "base": "a bare gold mirror behind five veils, colder than any shade on Earth"
+  },
+  {
+   "id": "crater-net",
+   "group": "the next hundred years",
+   "base": "a net let down into a crater on the far side of a moon, where no radio from home can reach"
+  },
+  {
+   "id": "far-wires",
+   "group": "the next hundred years",
+   "base": "wires rolled out over the dust of the far side: the age before stars"
+  },
+  {
+   "id": "petal-shade",
+   "group": "the next hundred years",
+   "base": "a flower-edged screen far before a telescope: it hides a star and leaves its planets"
+  },
+  {
+   "id": "spin-pool",
+   "group": "the next hundred years",
+   "base": "a lake of bright liquid that spins into a perfect bowl, at the pole of a moon"
+  },
+  {
+   "id": "sun-lens-eye",
+   "group": "the next hundred years",
+   "base": "a small eye beyond 650 au: the star itself is the lens"
+  },
+  {
+   "id": "three-lights",
+   "group": "the next hundred years",
+   "base": "three craft and three lines of light, millions of km long"
+  },
+  {
+   "id": "orbit-wide-ear",
+   "group": "far beyond",
+   "base": "bowls all round an orbit: one ear as wide as the path of a world"
+  },
+  {
+   "id": "star-lens-fleet",
+   "group": "far beyond",
+   "base": "forty eyes on the line behind their star, each reading one part of the ring of light"
+  },
+  {
+   "id": "sea-of-eyes",
+   "group": "far beyond",
+   "base": "the whole ocean of an ice moon as one detector"
+  },
+  {
+   "id": "night-flower",
+   "group": "far beyond",
+   "base": "a cold mirror four hundred metres wide behind eight veils"
+  },
+  {
+   "id": "cold-well",
+   "group": "by warmth",
+   "base": "a silvered bowl sunk in ice, ringed by lips that keep side warmth out: the first sky map of a people who see heat"
+  },
+  {
+   "id": "gilt-bowl",
+   "group": "by warmth",
+   "base": "the same bowl grown wide, gilded, and read by eight at once"
+  },
+  {
+   "id": "silk-veils",
+   "group": "by warmth",
+   "base": "spun veils and a spun mirror in open sky, where all is cold"
+  },
+  {
+   "id": "warm-map",
+   "group": "by warmth",
+   "base": "looks down and keeps account of every warm den"
+  },
+  {
+   "id": "ear-wall",
+   "group": "by sound",
+   "base": "a curved wall that brings the horizon to seven posts"
+  },
+  {
+   "id": "whisper-bowl",
+   "group": "by sound",
+   "base": "a bowl laid on its back: rain a day away, the calls of high fliers"
+  },
+  {
+   "id": "stone-conch",
+   "group": "by sound",
+   "base": "a horn coiled in stone that hears one mountain"
+  },
+  {
+   "id": "wind-star",
+   "group": "by sound",
+   "base": "a hundred small mouths on the ground, one deep voice: storms beyond the horizon"
+  },
+  {
+   "id": "pole-crown",
+   "group": "by charge",
+   "base": "rings of bright-tipped poles that feel a storm bend the field between them"
+  },
+  {
+   "id": "snout-shell",
+   "group": "by charge",
+   "base": "a shell that stops charge, with many small mouths: each sees one way"
+  },
+  {
+   "id": "charge-web",
+   "group": "by charge",
+   "base": "a web of bright cord across a strait: whatever swims through leaves its mark"
+  },
+  {
+   "id": "storm-crown",
+   "group": "by charge",
+   "base": "the same crown, tall as a wood: lightning on the far side of the world"
+  },
+  {
+   "id": "reed-ring",
+   "group": "by touch",
+   "base": "blades of rising length: each shakes to one tone of the ground, and is read by leaning on it"
+  },
+  {
+   "id": "skin-pits",
+   "group": "by touch",
+   "base": "skins over pits, from wide to small: the ground heard with the belly"
+  },
+  {
+   "id": "shake-web",
+   "group": "by touch",
+   "base": "a leaning web with a seat in its middle: which spoke pulls tells where"
+  },
+  {
+   "id": "plumb-hall",
+   "group": "by touch",
+   "base": "a weight on a long line whose slow lean tells of hollows and ore below"
+  },
+  {
+   "id": "moon-trough",
+   "group": "under a shut sky",
+   "base": "level water in a long trench: moons nobody has seen lift it by a hair"
+  },
+  {
+   "id": "turn-weight",
+   "group": "under a shut sky",
+   "base": "a weight that keeps its swing while the world turns: the first proof that there is a sky to turn in"
+  },
+  {
+   "id": "cloud-kite",
+   "group": "under a shut sky",
+   "base": "an eye on a gas bag above the cloud, with a line down to those who never saw a star"
+  },
+  {
+   "id": "hiss-field",
+   "group": "under a shut sky",
+   "base": "poles that hear the galaxy hiss straight through the cloud"
+  }
+ ]
+}

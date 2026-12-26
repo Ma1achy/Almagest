@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "id": "snout-shell",
+ "base": "a shell that stops charge, with many small mouths: each sees one way",
+ "people": "glim",
+ "switch": "imaginedPeople",
+ "seed": 1501,
+ "step": "bronze",
+ "need": {
+  "signal": "electric",
+  "wave": 10,
+  "sharp": 50000,
+  "faint": 1e-05,
+  "field": 180,
+  "aim": "near",
+  "reach": 4.5
+ },
+ "place": {
+  "where": "sea"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

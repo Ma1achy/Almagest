@@ -128,11 +128,11 @@ try {
           const s = window.__galaxySession;
           if (x.survey) s.setInstrument({ surveyPreset: x.survey });
           else s.setInstrument({ obs: { pressProcessing: undefined, tonemapMode: undefined, stackCount: undefined, look: undefined, ...window.__ideal } });
-          if (x.look) { const g = await import('/src/graph/observe.ts'), o = {}; g.installLook(o, x.look); s.setInstrument({ obs: o }); }
-          if (x.press) { const p = await import('/src/graph/press.ts'), o = {}; p.installRelease(o, x.survey); s.setInstrument({ obs: { surveyStretch: true, ...o } }); }
+          if (x.look) { const g = await import('/src/engine/camera/graph/observe.ts'), o = {}; g.installLook(o, x.look); s.setInstrument({ obs: o }); }
+          if (x.press) { const p = await import('/src/engine/camera/graph/press.ts'), o = {}; p.installRelease(o, x.survey); s.setInstrument({ obs: { surveyStretch: true, ...o } }); }
           if (x.obs) s.setInstrument({ obs: x.obs });
           s.setCamera(window.__pose);
-          const { currentGraph } = await import('/src/graph/observe.ts'); console.log('SHOT ' + x.id + ' = ' + currentGraph(s.state().obs).device.name);
+          const { currentGraph } = await import('/src/engine/camera/graph/observe.ts'); console.log('SHOT ' + x.id + ' = ' + currentGraph(s.state().obs).device.name);
         }, shot);
         await page.waitForTimeout(800);
         await ready(page);
@@ -145,7 +145,7 @@ try {
       // and beside it what reading the canvas from the page gave: [mean, whether that tick drew a frame].
       for (const shot of job.clip ?? []) {
         const { frames, canvas, pictures, idle } = await page.evaluate(async ([j, x]) => {
-          const m = await import('/tests/motion-paths.ts'), g = await import('/src/graph/observe.ts'), s = window.__galaxySession, o = {};
+          const m = await import('/tests/motion-paths.ts'), g = await import('/src/engine/camera/graph/observe.ts'), s = window.__galaxySession, o = {};
           s.setInstrument({ obs: { look: undefined, ...window.__ideal } });
           if (x.look) { g.installLook(o, x.look); s.setInstrument({ obs: o }); }
           const path = m.trajectory(j.view, structuredClone(window.__origin)), size = { width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio };
@@ -190,7 +190,7 @@ try {
         const row = await page.evaluate(async (x) => {
           const s = window.__galaxySession, look = [], compose = [], total = [], whole = [];
           s.setInstrument({ obs: { look: undefined, ...window.__ideal, ...x.obs } });
-          if (x.look) { const g = await import('/src/graph/observe.ts'), o = {}; g.installLook(o, x.look); s.setInstrument({ obs: o }); }
+          if (x.look) { const g = await import('/src/engine/camera/graph/observe.ts'), o = {}; g.installLook(o, x.look); s.setInstrument({ obs: o }); }
           s.setCamera(window.__pose);
           for (let i = 0; i < 150; i++) {
             // A fly camera ignores the orbit angle: step it sideways instead.
