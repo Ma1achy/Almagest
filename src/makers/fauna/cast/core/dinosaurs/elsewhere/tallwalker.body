@@ -1,0 +1,94 @@
+# Tallwalker. INVENTED. Home as spanneck (w34; outline of seed 23 of w30). Bold idea: height without weight. Air-filled bones and weak pull let a body of nine tonnes stand on legs of nine metres and feed at the top of the wood.
+body tallwalker cell=0.024
+bone root - from=0,0,9.3000 len=0.034 dir=0
+chain trunk root n=5 len=3.4 dir=12,18,20,16 from=0,0,0 range=-4,4,-6,6,-3,3
+chain loin root n=2 len=0.8 dir=188 from=0,0,0 range=-3,3,-3,3,-2,2
+chain tail loin2 n=9 len=3 dir=200,214,212,200,188 range=-9,9,-10,10,-4,4 
+loft bulk k=0.18
+  trunk5 0.9 0.3848 0.6136 0.37 1.9 2.1
+  trunk5 0 0.4472 0.8732 0.518 1.9 2.1
+  trunk4 0.1 0.494 1.086 0.6512 1.9 2.1
+  trunk3 0.1 0.52 1.18 0.74 1.9 2.1
+  trunk2 0.1 0.52 1.156 0.7252 1.9 2.1
+  trunk1 0.25 0.5096 1.015 0.6364 1.9 2.1
+  loin1 0.5 0.494 0.7316 0.4884
+  loin2 0.7 0.4248 0.556 0.3614
+  tail1 0.5 0.4148 0.488 0.366
+  tail2 0.5 0.3332 0.392 0.294
+  tail3 0.5 0.2516 0.296 0.222
+  tail4 0.5 0.1836 0.216 0.162
+  tail6 0.5 0.1258 0.148 0.111
+  tail8 0.5 0.0782 0.092 0.069
+  tail9 0.5 0.0442 0.052 0.039
+  tail9 0.96 0.017 0.02 0.015
+chain neck trunk5 n=12 len=4.7 dir=40,60,72,76,72,60,40,18 range=-16,16,-18,18,-9,9
+loft neckflesh k=0.1
+  trunk5 0.55 0.38 0.66 0.44
+  neck2 0.44 0.356 0.4595 0.3215
+  neck4 0.6 0.3084 0.394 0.2798
+  neck7 0 0.2622 0.3305 0.2394
+  neck9 0.4 0.2196 0.2719 0.2021
+  neck11 0.32 0.1873 0.2275 0.1739
+  neck12 0.82 0.1629 0.194 0.1525
+bone head neck12 len=1.1 dir=-18 range=-60,50,-45,45,-30,30
+bone jaw head from=0.1,-0.11,0 len=0.968 dir=-17 range=-40,1,-2,2,-1,1
+loft skull kind=bone k=0.0308 by=edges
+  head -0.04 0.143 -0.154 0.143 2.2 2.3
+  head 0.1 0.187 -0.187 0.187 2.2 2.3
+  head 0.24 0.1925 -0.1925 0.1815 2.2 2.3
+  head 0.4 0.1595 -0.1815 0.1375 2.2 2.3
+  head 0.56 0.11 -0.1705 0.1012 2.2 2.3
+  head 0.74 0.0495 -0.165 0.077 2.2 2.3
+  head 0.9 -0.033 -0.165 0.0528 2.2 2.3
+  head 1 -0.11 -0.165 0.0242 2.2 2.3
+loft mandible kind=bone k=0.0132 by=edges
+  jaw -0.06 0.044 -0.055 0.11 2.2 2.2
+  jaw 0.15 0.022 -0.11 0.154 2.2 2.2
+  jaw 0.45 0 -0.099 0.1045 2.2 2.2
+  jaw 0.75 -0.022 -0.077 0.0682 2.2 2.2
+  jaw 0.98 -0.0495 -0.066 0.0264 2.2 2.2
+eye eye~ head 0.3 0.066 0.165 r=0.044 yaw=78 pitch=4 tilt=0 open=1.05 h=.54,.50 lid=0.0044
+knob brow~ head 0.32 0.1254 0.1617 r=0.077,0.0198,0.0242 k=0.022
+cut nostril~ k=0.0044
+  head 0.86 0.022 0.022 0.022 f=0.055 o=0.0396
+  head 0.86 0.022 0.022 0.0242 f=0.055 o=0.0924
+groove lipline~ head 1.0 -0.1562 0.0066 : head 0.88 -0.1606 0.0495 : head 0.7 -0.1628 0.077 : head 0.5 -0.1716 0.1078 : head 0.32 -0.1738 0.154  w=0.0176 t=0.0264 roll=90 tend=0,.1 k=0.0055
+fine face~ head .5 0 0.11 r=0.682 edge=0.0176
+fine eyes~ head 0.3 0.066 0.165 r=0.088 edge=0.00638
+bone hinda~ loin1 from=.5,-.20,.52 len=3.05 dir=-80 splay=9 r=0.264,0.1901,0.22 front=1,0,0 k=0.1232 range=-60,60,-14,24,-10,10
+bone hindb~ hinda~ len=4.05 dir=-99 splay=-9 r=0.22,0.1514,0.1584 front=1,0,0 k=0.088 range=-75,75,-3,3,-4,4
+bone hindc~ hindb~ len=1.95 dir=-82 splay=4 r=0.1619,0.1478,0.1971 front=1,0,0 k=0.0792 range=-60,60,-3,3,-4,4
+bone hindd~ hindc~ len=0.4224 dir=-9 splay=4 r=0.1672,0.1496,0.1267 front=.2,0,1 k=0.0616 range=-60,50
+mark foot-hind~ hindd~ .5 -0.1795 0
+ball hindpad~ hindd .15 -0.0968 0 r=0.2992,0.1091,0.2376 k=0.0616
+muscle hindm1~ loin1 .5 0.061 0.5304 : hinda .42 0.1232 0.088 : hindb .07 0.1408 0  w=0.5673,0.4727,0.176 t=0.2458 k=0.176
+muscle hindm2~ loin1 .5 -0.366 0.4472 : hinda .48 -0.2112 0.0528 : hindb .18 -0.1232 0  w=0.3782,0.416,0.1584 t=0.208 k=0.176
+muscle hindm3~ hinda .90 -0.1056 0.0176 : hindb .30 -0.176 0.0176 : hindc .04 -0.1056 0  w=0.2112,0.2816,0.1232 t=0.2376 tend=0,.35 k=0.1056
+ball hindknee~ hindb .02 0.0704 0 r=0.2024,0.2376,0.1936 k=0.1056
+chain hindtoe0~ hindd~ n=2 len=0.5685 from=.35,0,-0.09664 dir=-7,-5 splay=-20 r=0.1056,0.09152,0.0704 k=0.044 range=-20,40
+claw hindk0~ hindtoe02~ .82 0.0088 0 len=0.2376 r=0.05984 dir=2 curve=-30 flat=.75
+chain hindtoe1~ hindd~ n=2 len=0.6702 from=.35,0,0 dir=-7,-5 splay=4 r=0.1056,0.09152,0.0704 k=0.044 range=-20,40
+claw hindk1~ hindtoe12~ .82 0.0088 0 len=0.2376 r=0.05984 dir=2 curve=-30 flat=.75
+chain hindtoe2~ hindd~ n=2 len=0.5685 from=.35,0,0.09664 dir=-7,-5 splay=28 r=0.1056,0.09152,0.0704 k=0.044 range=-20,40
+claw hindk2~ hindtoe22~ .82 0.0088 0 len=0.2376 r=0.05984 dir=2 curve=-30 flat=.75
+bone forea~ trunk5 from=.5,-1.0040,.56 len=3.05 dir=-98 splay=9 r=0.243,0.175,0.2025 front=1,0,0 k=0.1134 range=-60,60,-14,24,-10,10
+bone foreb~ forea~ len=4.35 dir=-84 splay=-9 r=0.2025,0.1393,0.1458 front=1,0,0 k=0.081 range=-75,75,-3,3,-4,4
+bone forec~ foreb~ len=1.75 dir=-84 splay=4 r=0.149,0.1361,0.1814 front=1,0,0 k=0.0729 range=-60,60,-3,3,-4,4
+bone fored~ forec~ len=0.3888 dir=-9 splay=4 r=0.1539,0.1377,0.1166 front=.2,0,1 k=0.0567 range=-60,50
+mark foot-fore~ fored~ .5 -0.1652 0
+ball forepad~ fored .15 -0.0891 0 r=0.2754,0.1004,0.2187 k=0.0567
+muscle forem1~ trunk5 .5 0.061 0.5712 : forea .42 0.1134 0.081 : foreb .07 0.1296 0  w=0.5032,0.4194,0.162 t=0.2181 k=0.162
+muscle forem2~ trunk5 .5 -0.366 0.4816 : forea .48 -0.1944 0.0486 : foreb .18 -0.1134 0  w=0.3355,0.369,0.1458 t=0.1845 k=0.162
+muscle forem3~ forea .90 -0.0972 0.0162 : foreb .30 -0.162 0.0162 : forec .04 -0.0972 0  w=0.1944,0.2592,0.1134 t=0.2187 tend=0,.35 k=0.0972
+ball foreknee~ foreb .02 0.0648 0 r=0.1863,0.2187,0.1782 k=0.0972
+chain foretoe0~ fored~ n=2 len=0.5233 from=.35,0,-0.08895 dir=-7,-5 splay=-20 r=0.0972,0.08424,0.0648 k=0.0405 range=-20,40
+claw forek0~ foretoe02~ .82 0.0081 0 len=0.2187 r=0.05508 dir=2 curve=-30 flat=.75
+chain foretoe1~ fored~ n=2 len=0.6169 from=.35,0,0 dir=-7,-5 splay=4 r=0.0972,0.08424,0.0648 k=0.0405 range=-20,40
+claw forek1~ foretoe12~ .82 0.0081 0 len=0.2187 r=0.05508 dir=2 curve=-30 flat=.75
+chain foretoe2~ fored~ n=2 len=0.5233 from=.35,0,0.08895 dir=-7,-5 splay=28 r=0.0972,0.08424,0.0648 k=0.0405 range=-20,40
+claw forek2~ foretoe22~ .82 0.0081 0 len=0.2187 r=0.05508 dir=2 curve=-30 flat=.75
+skin * thick=0.0171 gap=0.057 slide=.6 edge=0.095
+skin trunk*,loin* thick=0.0209 gap=0.152 slide=.85 edge=0.114
+skin neck* thick=0.0171 gap=0.095 slide=.8 edge=0.076
+skin head,jaw thick=0.00665 gap=0.0152 slide=.15 edge=0.0399
+skin *toe* thick=0.0095 gap=0.0114 slide=.3 edge=0.0399

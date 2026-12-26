@@ -1,8 +1,8 @@
-// Between the string of points and the volume (volume/flow.ts flowWeight).
+// Between the string of points and the volume (engine/volume/flow.ts flowWeight).
 import fs from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { cameraFocalPx, defaultCamera } from '../../src/core/camera';
-import { FLOW_FAR, FLOW_NEAR, FLOW_SLOTS, FlowLibrary, FlowScene, flowWeight, placeFlow, type FlowSpec } from '../../src/photometric/volume/flow';
+import { FLOW_FAR, FLOW_NEAR, FLOW_SLOTS, FlowLibrary, FlowScene, flowWeight, placeFlow, type FlowSpec } from '../../src/engine/volume/flow';
 import { loadPiece, spec } from './flow-fixture';
 
 it('moves from points to volume without a gap', async () => {
@@ -29,7 +29,7 @@ describe('a scene of flows', () => {
     await s.ready();
     return s;
   };
-  const file = async () => new Response(fs.readFileSync(new URL('../../src/photometric/physics/data/flow-young-star.flow', import.meta.url)));
+  const file = async () => new Response(fs.readFileSync(new URL('../../src/makers/galaxy/physics/data/flow-young-star.flow', import.meta.url)));
   const run = (s: FlowScene, px: number) => {
     const cam = { ...defaultCamera(1600, 900), sensorShortMm: undefined, focalLength_mm: undefined, orbitDistance: undefined, mode: 'fly' as const, fovYDeg: 40, flyQuat: [0, 0, 0, 1] as [number, number, number, number] };
     const length = spec.lengthPc! / 4000, d = length * cameraFocalPx(cam) / px;
@@ -37,6 +37,18 @@ describe('a scene of flows', () => {
     const weights = new Float32Array(4096), wb = {} as GPUBuffer;
     return { slots: s.upload(queue as unknown as GPUQueue, {} as GPUBuffer, wb, weights, 100, cam), weights: weights.subarray(100) };
   };
+
+  it('uploads a flow uniform only when its projected record changes', async () => {
+    const s = await scene([spec], file);
+    s.marchReady = true;
+    s.holds = () => true;
+    const count = () => written.filter(w => w.buffer === s.library.uniforms).length;
+    run(s, 50);
+    const before = count();
+    expect(before).toBeGreaterThan(0);
+    run(s, 50); expect(count()).toBe(before);
+    run(s, 55); expect(count()).toBe(before + 1);
+  });
 
   it('keeps every flow whole at every size, and leaves it points where the octree has no room', async () => {
     const s = await scene([spec, { ...spec, seed: 8 }], file);

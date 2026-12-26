@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
-import { airTables } from '../../../src/photometric/body/air';
-import { airFor } from '../../../src/photometric/body/pass';
-import { livingScene } from '../../../src/photometric/body/living/scenes';
-import type { Bands } from '../../../src/photometric/body/frame';
-import type { V3 } from '../../../src/photometric/body/light';
+import { airTables } from '../../../src/engine/body/air';
+import { airFor } from '../../../src/engine/body/air-for';
+import { livingScene } from '../../../src/kinds/planet/living/scenes';
+import type { Bands } from '../../../src/engine/body/frame';
+import type { V3 } from '../../../src/core/sunlight';
 
 const HEAT: Bands = { channels: [[[12, 1]], [[11, 1]], [[10, 1]]], z: 0 }, ground: V3 = [.1, .1, .1];
 const world = (name: 'wet' | 'dry') => livingScene(name).spheres.find(s => s.id === 'world')!;

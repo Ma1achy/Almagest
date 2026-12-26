@@ -1,0 +1,20 @@
+# Scratching behind the jaw with a hind hoof, balanced on three legs, back curled round
+root .02 -.02 -.015 0 0 -2
+lumbar* -6 7
+thorax* -3 5
+foot fore.l .06 .03
+foot fore.r .02 -.03
+foot hind.r .03 -.048
+free hind.l
+femur.l 48 14
+tibia.l 34
+tarsus.l 38
+hpastern.l -20
+neck1 -10 14
+neck2 -8 14
+neck3 -6 14
+neck4 -4 13
+neck5 0 12
+neck6 0 10
+head -10 8 12
+ear.l 40 0 0

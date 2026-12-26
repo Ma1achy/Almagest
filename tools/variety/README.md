@@ -9,7 +9,7 @@ Pictures, counts and checks of remnants, wind bubbles and planetary nebulae, all
 - `flight.ts`, `views.mjs`, `frames.py`: the whole renderer flown up to one object inside the galaxy, frame by frame; `views.mjs` also takes another checkout to compare with, pixel by pixel.
 - `steady.py`: light at every distance and the change from one frame to the next, out of such a flight.
 - `population.ts`, `score.py`: the scene's remnants and bubbles as numbers beside the published ones. `measure.py`: shapes as numbers.
-- Shock lines: `../shocks/shock.py` (needs PyNeb) writes `src/photometric/physics/data/shock-lines.json`.
+- Shock lines: `../shocks/shock.py` (needs PyNeb) writes `src/makers/galaxy/physics/data/shock-lines.json`.
 
 ```sh
 node tools/variety/gallery.mjs OUT/ 400 '{"class":"remnants","count":100}'    # or "wind", "planetary"

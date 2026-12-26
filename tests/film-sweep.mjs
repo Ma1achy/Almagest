@@ -60,7 +60,7 @@ async function sweep(name){
       return [adapter.info?.vendor,adapter.info?.architecture,window.__galaxyViewer.getState().camera.orbitDistance];
     }));
     // Keep a live reference to the same Vite module used by the renderer.
-    const diagnostics=await page.evaluateHandle(()=>import('/src/photometric/gpu/context.ts'));
+    const diagnostics=await page.evaluateHandle(()=>import('/src/engine/gpu/context.ts'));
     // Keep all controls mounted and preserve the actual viewport layout.
     await page.addStyleTag({content:'body *:not(#galaxy-canvas){visibility:hidden!important} #galaxy-canvas{visibility:visible!important}'});
     const click=label=>page.getByRole('button',{name:label,exact:true,includeHidden:true}).evaluate(b=>b.click());

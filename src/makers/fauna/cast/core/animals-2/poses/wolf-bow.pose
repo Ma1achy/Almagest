@@ -1,0 +1,17 @@
+# Play bow: elbows near the ground, rump high, tail up
+root .0 0 -.13 -17 0 0
+foot fore.l .20 .02
+foot fore.r .20 -.02
+foot hind.l .02 .02
+foot hind.r -.02 -.02
+neck1 16
+neck2 14
+neck3 12
+neck4 8
+neck5 4
+neck6 0
+head 6 -6 14
+ear 0 -6 0
+tail1 70
+tail2 24
+tail3 10

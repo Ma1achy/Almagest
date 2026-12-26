@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import lib from '../../src/shaders/photometric/volume/neb-fields.wgsl?raw';
-import probe from '../../src/shaders/photometric/volume/neb-fields-probe.wgsl?raw';
-import grid from '../../src/photometric/physics/data/nebular-lines.json';
-import { alphaFePrior, composition, depletionStrength } from '../../src/photometric/physics/abundances';
-import { gridLogU, lineBandFlux, nebularLines, nebularRestUm } from '../../src/photometric/physics/gas/nebula';
-import { caseBPerPhoton } from '../../src/photometric/physics/gas/lines';
+import lib from '../../src/kinds/nebula/shaders/neb-fields.wgsl?raw';
+import probe from '../../src/kinds/nebula/shaders/neb-fields-probe.wgsl?raw';
+import grid from '../../src/makers/galaxy/physics/data/nebular-lines.json';
+import { alphaFePrior, composition, depletionStrength } from '../../src/makers/galaxy/physics/abundances';
+import { gridLogU, lineBandFlux, nebularLines, nebularRestUm } from '../../src/makers/galaxy/physics/gas/nebula';
+import { caseBPerPhoton } from '../../src/makers/galaxy/physics/gas/lines';
 import {
   COMP_NF, COMP_NOH, DIG_AGE_YR, ION_FATE, compDust, recombinationFromQ, DIG_LOG_U, NEB_LOG_AGE, NEB_LOG_U, NEB_LOG_Z, compSample, compositionTable,
   gasPhaseOH, meanLogU, nebBandTable, nebEmit3, nebWeight, type NebSystem,
-} from '../../src/photometric/physics/nebular/fields';
+} from '../../src/makers/galaxy/physics/nebular/fields';
 
 const BANDS = ['hst.acs.f814w', 'hst.acs.f658n', 'hst.acs.f435w'] as const;
 const comp = compositionTable();

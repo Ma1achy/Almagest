@@ -1,7 +1,7 @@
 // Numbers that would leave a ray without an end are refused before any upload, by name.
 import { describe, expect, it } from 'vitest';
-import { rayParts, unsound } from '../../src/photometric/volume/sound';
-import { VtTree } from '../../src/photometric/volume/tree';
+import { rayParts, unsound } from '../../src/engine/volume/sound';
+import { VtTree } from '../../src/engine/volume/tree';
 
 const galaxy = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0] as [number, number, number], aabbLo: [-5, -5, -2] as [number, number, number],
   aabbHi: [5, 5, 2] as [number, number, number], rootLevel: -1, maxLevel: 10, kpcPerUnit: 4, tableRow: 0, eyeRow: 0 };

@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "tube-eye",
+ "base": "a tube with a lid above the air: sharp because nothing stirs before it",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 2345,
+ "step": "now",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 0.058,
+  "field": 0.05,
+  "rate": 1000000.0,
+  "work": 1500
+ },
+ "place": {
+  "where": "orbit",
+  "home": 540000.0
+ },
+ "craft": {
+  "fast": 4.2
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

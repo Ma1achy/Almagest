@@ -1,7 +1,7 @@
 /** A material as 16 words and back. The shader reads the same words: `material_row` in matter.wgsl. */
-import { f32ToF16Bits } from '../../photometric/types';
-import { f16BitsToF32 } from '../../photometric/procedural-half';
-import { NONE, NONE16, type Answers, type MaterialRow } from './types';
+import { f32ToF16Bits } from '../../makers/galaxy/types';
+import { f16BitsToF32 } from '../../makers/galaxy/procedural-half';
+import { NONE, NONE16, type Answers, type MaterialRow } from '../../core/matter-types';
 
 export const MATERIAL_WORDS = 16;
 /** Numbers a family has for itself. */

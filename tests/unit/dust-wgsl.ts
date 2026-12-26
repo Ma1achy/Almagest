@@ -1,6 +1,6 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
-import raster from '../../src/shaders/photometric/tile-radiative-raster.wgsl?raw';
+import { MARCH_WGSL as march } from '../../src/engine/volume/march-wgsl';
+import raster from '../../src/engine/points/shaders/tile-radiative-raster.wgsl?raw';
 
 // Seven equal column intervals, one optical depth per scene unit.
 export function sampleDust(depth: number): Float32Array {

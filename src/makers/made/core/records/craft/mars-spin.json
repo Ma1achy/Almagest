@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "id": "mars-spin",
+ "base": "the same six with a third of their weight on the way",
+ "step": 5,
+ "people": "harbour-city-now",
+ "seed": 52,
+ "kind": "ship",
+ "when": 2055,
+ "craft": {
+  "join": "bolt",
+  "drive": "nuclear",
+  "sym": 3,
+  "spin": 4
+ },
+ "need": {
+  "load": 30000,
+  "crew": 6,
+  "days": 700,
+  "speed": 5200,
+  "burn": 0.06,
+  "gravity": 3.7
+ },
+ "place": {
+  "sun": 600,
+  "shade": 0
+ },
+ "look": {},
+ "state": {}
+}

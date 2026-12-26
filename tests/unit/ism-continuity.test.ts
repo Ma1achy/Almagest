@@ -1,29 +1,29 @@
 import { legacyCatalogueBytes } from './volume-catalogue';
 import { createHash } from 'node:crypto';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
-import { mapColumn } from '../../src/photometric/physics/dust/density';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { buildGasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { mapColumn } from '../../src/makers/galaxy/physics/dust/density';
 import { describe, expect, it } from 'vitest';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { shockSite } from '../../src/photometric/physics/gas/gas-field';
-import { featherPaths } from '../../src/photometric/physics/gas/feathers';
+import { PRESETS } from '../../src/engine/config';
+import { shockSite } from '../../src/makers/galaxy/physics/gas/gas-field';
+import { featherPaths } from '../../src/makers/galaxy/physics/gas/feathers';
 import { randF32 } from '../../src/core/rng';
-import { molecularSite } from '../../src/photometric/physics/gas/clouds';
-import { columnArea } from '../../src/photometric/physics/dust-budget';
+import { molecularSite } from '../../src/makers/galaxy/physics/gas/clouds';
+import { columnArea } from '../../src/makers/galaxy/physics/dust-budget';
 import {
   evalSpiralKinematics, spiralArmAngleAtR, buildGalaxyStructureContext as build,
-} from '../../src/photometric/subsystems/galaxy-field';
-import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
-import { emitGasFieldDust } from '../../src/photometric/subsystems/gas-dust';
-import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
-import { nebularFraction, recombination, stromgrenPc } from '../../src/photometric/physics/gas/ionisation';
-import { sfActivityOf } from '../../src/photometric/scene/populations';
+} from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { emitHiiNebulaeSubsystem } from '../../src/makers/galaxy/subsystems/hii-nebulae';
+import { emitGasFieldDust } from '../../src/makers/galaxy/subsystems/gas-dust';
+import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/makers/galaxy/subsystems/writer';
+import { nebularFraction, recombination, stromgrenPc } from '../../src/makers/galaxy/physics/gas/ionisation';
+import { sfActivityOf } from '../../src/makers/galaxy/scene/populations';
 import { defaultCamera } from '../../src/core/camera';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { attenuationKLambda, haPerMillionLsunR } from '../../src/photometric/spectra';
-import { lineRestUm } from '../../src/photometric/physics/gas/lines';
-import { VolumetricLightingCompiler } from '../../src/photometric/volumetric-lighting';
-import { catalogueMetrics } from '../../src/photometric/dust-metrics';
+import { attenuationKLambda, haPerMillionLsunR } from '../../src/makers/galaxy/spectra';
+import { lineRestUm } from '../../src/makers/galaxy/physics/gas/lines';
+import { VolumetricLightingCompiler } from '../../src/engine/volume/volumetric-lighting';
+import { catalogueMetrics } from '../../src/makers/galaxy/dust-metrics';
 
 const p = PRESETS.spiral;
 
@@ -485,18 +485,20 @@ describe('gas-backed catalogue', () => {
   // from shear by age (DESIGN.md R4), and the gas layer, H II regions and
   // young clusters follow one corrugated mid-plane (evalYoungMidplaneZ).
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
-  // Composition: D/G from the depleted solid phase (physics/abundances.ts).
+  // Composition: D/G from the depleted solid phase (makers/galaxy/physics/abundances.ts).
   // 24 December: the arm table in single precision.
   it.each([
     ['spiral', '6154a3920626463e78671f6ae92df17f832005d416a4e8f5f4e47a96b62d5353', 'measured'],
     ['barred', '08ce6f26e9d20cacf089e340fd0597d8add70bff5b40487da95eb429c8f2276a', 'measured'],
-    // The accepted look (src/photometric/generator): changed with the makers of the 23 December showcase, whose
-    // pictures were accepted. Bulge, halo, bar and ring rows are word for word the ones before. New are the star clusters (born in dense
-    // gas; their mapped light went to the regions), the compact regions, 440 of the 2200 disc rows (they hold the clusters' share again)
-    // and the dust's glow, which follows them. All starlight together is the same to .1 %.
-    ['spiral', '5343369c488354798a4a0e61581b678bbfe8d1b43b4cca269e520f3a4ddbeca5', 'accepted', 'pattern'],
-    ['barred', '85e8853ac36c93eed81ab2fd4e77aa06a1683d5f149595237b85c66a635773a4', 'accepted', 'pattern'],
-    // With its young groups at their places (generator/index.ts groupsPlaced), what a galaxy gets when nothing is asked: the clusters' and the
+    // The accepted look (src/makers/galaxy/generator). Changed twice on 25 December, each time for a named cause:
+    // 1. The makers of the 23 December showcase, whose pictures were accepted. Bulge, halo, bar and ring rows are word for word the ones
+    //    before. New are the star clusters (born in dense gas; their mapped light went to the regions), the compact regions, 440 of the
+    //    2200 disc rows (they hold the clusters' share again) and the dust's glow, which follows them. All starlight together: .1 %.
+    // 2. Births are looked for from the gas layer's height before the stars have settled it, as that engine did (makers/galaxy/generator/accepted/birthplace.ts):
+    //    every cluster but one of the spiral stands where the showcase build has it, where some stood up to 500 pc away.
+    ['spiral', '5c50a7abe5b8eae3ceb953a2ad52d7e17bdd0f4019d3cb8a1df3f77d938a2073', 'accepted', 'pattern'],
+    ['barred', '89cf1f9154780c416f21346c7023cede81c6afc24be79c68f97e8b00558109e7', 'accepted', 'pattern'],
+    // With its young groups at their places (makers/galaxy/generator/index.ts groupsPlaced), what a galaxy gets when nothing is asked: the clusters' and the
     // regions' shares of light are those of the gas, and the disc's stars give way to them.
     ['spiral', 'a698419ab9f028a50e8328b36ce1db2cb0af1feffb48bcd04e039d1804be5364', 'accepted'],
     ['barred', 'b27531d002a02d3d66b0f161401d26b98ef418139f608a1be7cf860efbd3a69f', 'accepted'],

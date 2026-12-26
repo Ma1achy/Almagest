@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { fromVotesPhotometricFull, votedBar } from '../../src/photometric/from-votes-photometric';
-import { defaultParams } from '../../src/photometric/procedural';
-import { mergerProgenitorInputs } from '../../src/photometric/sim/merger-sim';
+import { fromVotesPhotometricFull, votedBar } from '../../src/makers/galaxy/from-votes-photometric';
+import { defaultParams } from '../../src/makers/galaxy/procedural';
+import { mergerProgenitorInputs } from '../../src/makers/galaxy/sim/merger-sim';
 import {
   buildGalaxyStructureContext, spiralArmAngleAtR,
-} from '../../src/photometric/subsystems/galaxy-field';
+} from '../../src/makers/galaxy/subsystems/galaxy-field';
 
 it('maps joint star/artefact votes without turning on overlays', () => {
   for (let seed = 1; seed <= 64; seed++) {

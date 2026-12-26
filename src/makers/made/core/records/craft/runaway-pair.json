@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "runaway-pair",
+ "base": "one end weighs less than nothing, so both fall the same way for ever",
+ "step": 7,
+ "people": "harbour-city-now",
+ "seed": 73,
+ "kind": "ship",
+ "when": 3000,
+ "craft": {
+  "join": "bolt",
+  "drive": "bent",
+  "bend": "minus",
+  "size": 420,
+  "sym": 4
+ },
+ "need": {},
+ "place": {},
+ "look": {},
+ "state": {},
+ "rule": "mass can be less than nothing"
+}

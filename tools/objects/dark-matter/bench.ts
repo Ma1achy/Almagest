@@ -1,9 +1,9 @@
 // The dark matter pass alone, with the renderer's own scene and camera code: quick look rounds without the other pipelines.
-import { DarkMatterPass } from '../../../src/photometric/gpu/dark-matter';
-import { darkSettings } from '../../../src/photometric/observe/dark-matter-look';
-import { findScenario } from '../../../src/photometric/presets';
-import { buildDarkScene, type DarkScene } from '../../../src/photometric/scene/dark-matter-scene';
-import { bodyColumn, type Vec3 } from '../../../src/photometric/physics/dark-matter';
+import { DarkMatterPass } from '../../../src/engine/gpu/dark-matter';
+import { darkSettings } from '../../../src/engine/camera/observe/dark-matter-look';
+import { findScenario } from '../../../src/makers/galaxy/presets';
+import { buildDarkScene, type DarkScene } from '../../../src/makers/galaxy/scene/dark-matter-scene';
+import { bodyColumn, type Vec3 } from '../../../src/makers/galaxy/physics/dark-matter';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera } from '../../../src/core/camera';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;

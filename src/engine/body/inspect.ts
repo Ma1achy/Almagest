@@ -1,0 +1,53 @@
+import { computePipeline } from '../gpu/pipelines';
+
+const fields = ['balls', 'air', 'mist', 'bounces', 'part'];
+export function bodyCounts(source: string, field: string) {
+  if (!fields.includes(field)) throw new RangeError('Choose a body view');
+  let code = source;
+  function mark(needle: string, change: string, start = 'body_trace') {
+    const begin = code.indexOf('fn ' + start + '(');
+    const at = code.indexOf(needle, begin);
+    if (begin < 0 || at === -1 || at > code.indexOf('\n}', begin)) throw Error('Update the body counter at ' + needle);
+    code = code.slice(0, at + needle.length) + ' ' + change + code.slice(at + needle.length);
+  }
+  const part = (n: number) => `tally.part = max(tally.part, ${n}u);`;
+  mark('let b = balls[i];', 'tally.balls += 1u; ' + part(1));
+  mark('c = 3.14159265 * r_px * r_px * spline(o.x) * spline(o.y);', part(2));
+  mark('if (c <= 0.0) { continue; }', part(3));
+  mark('if (hit.cover > 0.0) {', part(4));
+  mark('else if (land_gloss.w > 1e-4) {', 'tally.bounces += 1u; ' + part(7));
+  mark('for (var i = 0u; i < AIR_STEPS; i++) {', 'tally.air += 1u; ' + part(5), 'air_on');
+  if (code.includes('fn life_air(')) mark('if (dt <= 0.0) { continue; }', 'tally.air += 1u; ' + part(5), 'life_air');
+  if (code.includes('got.left >')) mark('for (var i = 0u; i < steps && got.left > 0.005; i++) {', 'tally.mist += 1u; ' + part(6), 'mist_walk');
+  const packed = 'textureStore(layer_light, id.xy, vec4u(pack_light(light * shot),';
+  if (!code.includes(packed)) throw Error('Update the body view at layer_light');
+  return code.replace(packed, 'textureStore(layer_light, id.xy, vec4u(tally.' + field + ',') +
+    '\nstruct BodyCounts { balls: u32, air: u32, mist: u32, bounces: u32, part: u32 }\nvar<private> tally: BodyCounts;\n';
+}
+
+export async function inspectBody(d: GPUDevice, code: string, field: string, width: number, height: number,
+  draw: (enc: GPUCommandEncoder, pipe: GPUComputePipeline, targets: GPUTexture[], mirror?: GPUTextureView) => void) {
+  const label = 'body trace counts';
+  const module = d.createShaderModule({ code: bodyCounts(code, field), label });
+  const pipe = await computePipeline(d, label, { layout: 'auto', label, compute: { module, entryPoint: 'body_trace' } });
+  const bytesPerRow = 256 * Math.ceil(width / 64);
+  const read = d.createBuffer({ size: bytesPerRow * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const targets: GPUTexture[] = [];
+  try {
+    const formats: GPUTextureFormat[] = ['r32uint', 'rgba8unorm', 'r32float'];
+    if (code.includes('textureStore(water_mirror,')) formats.push('rgba32uint');
+    for (const format of formats) targets.push(d.createTexture({ size: [width, height], format,
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC }));
+    const enc = d.createCommandEncoder({ label });
+    draw(enc, pipe, targets.slice(0, 3), targets[3]?.createView());
+    enc.copyTextureToBuffer({ texture: targets[0]! }, { buffer: read, bytesPerRow }, [width, height]);
+    d.queue.submit([enc.finish()]);
+    await read.mapAsync(GPUMapMode.READ);
+    const values = new Uint32Array(width * height), raw = read.getMappedRange();
+    for (let y = 0; y < height; y++) values.set(new Uint32Array(raw, y * bytesPerRow, width), y * width);
+    return { width, height, values };
+  } finally {
+    read.destroy();
+    for (const t of targets) t.destroy();
+  }
+}

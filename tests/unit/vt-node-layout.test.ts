@@ -1,17 +1,17 @@
-// VolumeSampler v1 layouts: the WGSL structs and bindings match volume/layout.ts and volume/bindings.ts.
+// VolumeSampler v1 layouts: the WGSL structs and bindings match engine/volume/layout.ts and engine/volume/bindings.ts.
 import { describe, expect, test } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
-import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import { SAMPLE_WGSL as sample } from '../../src/photometric/volume/sample-wgsl';
-import flow from '../../src/shaders/photometric/volume/flow.wgsl?raw';
-import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
-import neb from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
-import dustIr from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
-import { CLIPMAP_CELL } from '../../src/photometric/generated/config';
-import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_GROUP, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VT_BINDINGS } from '../../src/photometric/volume/bindings';
-import { GAS_TABLE, GasParams } from '../../src/photometric/physics/dust/gas-rows';
-import { VtFrameRow, VtGasBlock, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtPrimKind, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
-import { VT_LEVEL_BIAS } from '../../src/photometric/volume/lattice';
+import traverse from '../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
+import { SAMPLE_WGSL as sample } from '../../src/engine/volume/sample-wgsl';
+import flow from '../../src/engine/volume/shaders/flow.wgsl?raw';
+import field from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
+import neb from '../../src/engine/volume/shaders/vt-neb.wgsl?raw';
+import dustIr from '../../src/engine/volume/shaders/dust-ir.wgsl?raw';
+import { CLIPMAP_CELL } from '../../src/engine/config';
+import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_GROUP, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VT_BINDINGS } from '../../src/engine/volume/bindings';
+import { GAS_TABLE, GasParams } from '../../src/makers/galaxy/physics/dust/gas-rows';
+import { VtFrameRow, VtGasBlock, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtPrimKind, VtSysRow, VtSystemFloat } from '../../src/engine/volume/layout';
+import { VT_LEVEL_BIAS } from '../../src/universe/lattice';
 
 const code = [field, traverse, neb, dustIr, sample].map(s => s.replace(/^\/\/\s*#import.*$/gm, '')).join('\n');
 const reflect = new WgslReflect(code);

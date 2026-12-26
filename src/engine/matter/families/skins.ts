@@ -1,6 +1,6 @@
 /** Thin on top of something: a coat that is put on and comes off, bare metal, a leaf. */
 import { add, bend, bumps, cells2, cells3, flatOf, lineOf, lose, matterOf, mh, mix, mix4, mixRough, mr, mul, own, patches, patchesOf, seen, slot, sum4, wave3 } from '../laws';
-import type { Family, V3 } from '../types';
+import type { Family, V3 } from '../../../core/matter-types';
 
 const sat = (x: number) => Math.min(Math.max(x, 0), 1);
 

@@ -12,6 +12,7 @@ it('goes round the balls of a system, down to the ground and out to the galaxy',
   for (let i = 1; i < ids.length; i++) { m.wake(); m.press('right'); expect(m.duty().right[1]).toBeNull(); run(40); seen.add(engine.nearest()!.id); }
   expect([...seen].sort()).toEqual([...ids].sort()); expect(m.duty().down[0]).toBe('Galaxy');
   engine.go(engine.targets().find(t => !t.sun)!.id); run(40); m.wake(); expect(m.duty().up[0]).toBe('Land');
+  expect(m.duty().down[0]).toBe('Star system'); m.press('down'); run(60); expect(engine.nearest()!.albedo).toBeUndefined(); m.wake(); expect(m.duty().down[0]).toBe('Galaxy');
   m.press('down'); run(60); expect(engine.system).toBeFalsy();
 });
 it('still turns and comes nearer by keys', () => {

@@ -1,10 +1,10 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { describe, expect, it } from 'vitest';
-import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
-import field from '../../src/shaders/photometric/stellar-field.wgsl?raw';
-import { compileBandLut, galaxyRedshifts, observationAt } from '../../src/photometric/spectra';
-import { VT_FRAME_ROWS, VT_SYSTEM_ROWS, VtBandRows, VtSysRow, VtSysRows } from '../../src/photometric/volume/layout';
-import { LUT_FLUX } from '../../src/photometric/generated/config';
+import { MARCH_WGSL as march } from '../../src/engine/volume/march-wgsl';
+import field from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
+import { compileBandLut, galaxyRedshifts, observationAt } from '../../src/makers/galaxy/spectra';
+import { VT_FRAME_ROWS, VT_SYSTEM_ROWS, VtBandRows, VtSysRow, VtSysRows } from '../../src/engine/volume/layout';
+import { LUT_FLUX } from '../../src/engine/config';
 import { makeDefaultObs } from '../../src/session/defaults';
 
 const source = field + march;

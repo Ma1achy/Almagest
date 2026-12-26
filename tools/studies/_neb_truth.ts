@@ -1,6 +1,6 @@
 // The gas density at which stars form if they form as n^1.5 everywhere in a cloud: brute sampling, against the places the clusters got.
 import { scene } from '../nebular/craft/region';
-import { drawnGas } from '../../src/photometric/physics/gas/gather';
+import { drawnGas } from '../../src/makers/galaxy/physics/gas/gather';
 const s = scene() as any, seen = new Set(), out: number[][] = [[], [], []], W = Number(process.env.WIDTH ?? 1);
 const all = s.clusters.flatMap((c: any) => c.gather?.pull > 0 ? [c.gather] : []);
 const clouds = all.filter((_: any, i: number) => i % Math.ceil(all.length / 25) === 0);

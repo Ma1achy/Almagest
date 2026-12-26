@@ -13,7 +13,7 @@ import { hashCell, oneNoise } from '../../src/universe/noise';
 import { HOME as HOME_GALAXY } from '../../src/session/universe';
 import { Pool, type Post } from '../../src/universe/pool';
 import { serve } from '../../src/universe/worker';
-import { haloPath } from '../../src/photometric/census/galaxy';
+import { haloPath } from '../../src/universe/census/galaxy';
 import { Web } from '../../src/universe/web';
 
 const HOME: Place = { cell: [96, 224, 96], offset: [0, 0, 0] };

@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "charge-web",
+ "base": "a web of bright cord across a strait: whatever swims through leaves its mark",
+ "people": "glim",
+ "switch": "imaginedPeople",
+ "seed": 9545,
+ "step": "iron",
+ "need": {
+  "signal": "electric",
+  "wave": 100,
+  "sharp": 20000,
+  "faint": 2e-06,
+  "field": 180,
+  "aim": "web",
+  "reach": 14
+ },
+ "place": {
+  "where": "sea"
+ },
+ "craft": {
+  "volt": 1.2e-05
+ },
+ "state": {
+  "worn": 0.3
+ }
+}
