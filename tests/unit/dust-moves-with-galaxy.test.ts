@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { PRESETS } from '../../src/photometric/procedural';
-import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
-import { vtPlace, vtPose, type VtPlace } from '../../src/photometric/volume/placement';
-import { VT_DUST, VT_GAMER, VtTwin, type V3 } from '../../src/photometric/volume/sample-twin';
+import { PRESETS } from '../../src/makers/galaxy/procedural';
+import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
+import { vtPlace, vtPose, type VtPlace } from '../../src/makers/galaxy/scene/placement';
+import { VT_DUST, VT_GAMER, VtTwin, type V3 } from '../../src/engine/volume/sample-twin';
 import { buildFixture, lcg } from './vt-fixture';
 
 /** Dust at points fixed in a galaxy that stands at `place`: the pattern's factor, and the density in the galaxy's own units. */

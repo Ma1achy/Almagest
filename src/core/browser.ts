@@ -7,3 +7,8 @@ export function browserOf(agent: string): { name: string; chromium: boolean; web
   const chromium = /Chrome\//.test(agent);
   return { name, chromium, webkit: !chromium && /AppleWebKit\//.test(agent) };
 }
+/** A phone or a tablet; an iPad says it is a Mac, but has fingers. */
+export function isMobile(nav: { userAgent?: string; maxTouchPoints?: number } = globalThis.navigator ?? {}): boolean {
+  const agent = nav.userAgent ?? '';
+  return /iPhone|iPad|iPod|Android|Mobile/i.test(agent) || (/Macintosh/.test(agent) && (nav.maxTouchPoints ?? 0) > 1);
+}

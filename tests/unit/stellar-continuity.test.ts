@@ -1,17 +1,17 @@
-import { BAR_Q, barShape } from '../../src/photometric/physics/stellar-bar';
-import { ClusterFrame } from '../../src/photometric/subsystems/cluster-frame';
+import { BAR_Q, barShape } from '../../src/makers/galaxy/physics/stellar-bar';
+import { ClusterFrame } from '../../src/makers/galaxy/subsystems/cluster-frame';
 import { defaultCamera } from '../../src/core/camera';
-import { VolumeKind } from '../../src/photometric/types';
+import { VolumeKind } from '../../src/makers/galaxy/types';
 import { expect, it } from 'vitest';
-import { f16BitsToF32, generateGalaxySplats, generateProceduralSplats, PRESETS as ACCEPTED } from '../../src/photometric/procedural';
-import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
-import { GalaxyPotential } from '../../src/photometric/physics/potential';
-import { findScenario as accepted, withGenerator } from '../../src/photometric/presets';
-import { stellarLight } from '../../src/photometric/scene/populations';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { galaxyInput, lightOfMass, stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
-import { associationClock } from '../../src/photometric/subsystems/star-clusters';
-import { metaArchetype, metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
+import { f16BitsToF32, generateGalaxySplats, generateProceduralSplats, PRESETS as ACCEPTED } from '../../src/makers/galaxy/procedural';
+import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
+import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
+import { findScenario as accepted, withGenerator } from '../../src/makers/galaxy/presets';
+import { stellarLight } from '../../src/makers/galaxy/scene/populations';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { galaxyInput, lightOfMass, stellarBudget, stellarML } from '../../src/makers/galaxy/physics/galaxy-model';
+import { associationClock } from '../../src/makers/galaxy/subsystems/star-clusters';
+import { metaArchetype, metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 
 const controls = {
   pitchDeg: 1, intrinsicLum1e6LsunR: 2928, gasFraction: .02, knots: .025, bar: .03,
@@ -23,7 +23,7 @@ const controls = {
   boxyA4: .002, coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
   polarTiltDeg: 1, ramAngleDeg: 1, companions: .02,
 } satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
-// These tests hold the measured laws (generator/index.ts), not the accepted look's.
+// These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
 const PRESETS = Object.fromEntries(Object.entries(ACCEPTED).map(([k, p]) => [k, { ...p, generator: 'measured' as const }])) as unknown as typeof ACCEPTED;
 const findScenario = (id: string) => ({ params: withGenerator(accepted(id)!.params, 'measured') });
 const host = { ...PRESETS.spiral, bar: .58, barWidth: .34, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
@@ -81,7 +81,8 @@ it('advances an association in Myr and extinguishes it before slot reuse', () =>
 
 it('recovers the assigned spheroid mass regardless of the other light pools', () => {
   for (const enableCameraStars of [false, true]) for (const bulge of [.04, .2, .63, .86]) {
-    const p = {...host, bulge, enableCameraStars};
+    // A polar ring is a second disc with its part of the light: the share is that of the galaxy it goes round.
+    const p = {...host, polarRing: 0, bulge, enableCameraStars};
     let luminosity = 0;
     for (const [key, point] of catalogue(p)) {
       if (Math.floor(key / 1e7) === SplatComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
@@ -207,7 +208,7 @@ it('gives the bar its measured width, and light at both orbital turning points',
     if (x < -.6) left += light;
     if (x > .6) right += light;
   }
-  // The profile of physics/stellar-bar.ts over the same slice.
+  // The profile of makers/galaxy/physics/stellar-bar.ts over the same slice.
   let s0 = 0, s2 = 0;
   for (let i = 0; i < 40; i++) for (let j = 0; j < 100; j++) {
     const v = (j + .5) / 250, s = barShape((i + .5) / 100, v, BAR_Q);

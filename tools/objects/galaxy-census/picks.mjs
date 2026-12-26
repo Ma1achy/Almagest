@@ -1,8 +1,8 @@
 // Names to draw: node picks.mjs <true|show|cluster|empty|group|pairs> <Gyr back> <count> <seed> <least log stars>
 import './hooks.mjs';
-const src = new URL('../../../src/photometric/census/', import.meta.url).href;
-const { sampleSpace, satellites, pathOf, interest } = await import(src + 'population.ts'), { galaxy } = await import(src + 'galaxy.ts');
-const { redshiftAt, AGE_NOW, haloBias, growth } = await import(src + 'cosmos.ts'), { uniform } = await import(src + 'chance.ts');
+const src = new URL('../../../src/', import.meta.url).href;
+const { sampleSpace, satellites, pathOf, interest } = await import(src + 'universe/census/population.ts'), { galaxy } = await import(src + 'universe/census/galaxy.ts');
+const { redshiftAt, AGE_NOW, haloBias, growth } = await import(src + 'universe/census/cosmos.ts'), { uniform } = await import(src + 'universe/census/chance.ts');
 const [mode, back, count, seed, least] = [process.argv[2], ...process.argv.slice(3).map(Number)], z = back ? redshiftAt(AGE_NOW - back) : 0, t = AGE_NOW - back;
 let all;
 if (mode === 'cluster' || mode === 'group') {

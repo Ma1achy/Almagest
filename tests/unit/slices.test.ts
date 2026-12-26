@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { atOnce, breath, inSlices } from '../../src/photometric/slices';
+import { atOnce, breath, inSlices } from '../../src/makers/galaxy/slices';
 function* count(n: number, ms: number): Generator<void, number> { let k = 0; for (let i = 0; i < n; i++) { yield; for (const t = performance.now(); performance.now() - t < ms;); k += i; } return k; }
 it('gives the same result as in one go, and lets others in between', async () => {
   let others = 0, on = true; void (async () => { while (on) { await breath(); others++; } })();
@@ -8,7 +8,7 @@ it('gives the same result as in one go, and lets others in between', async () =>
 it('hands on what the work throws', async () => { await expect(inSlices((function* () { yield; throw Error('no gas'); })())).rejects.toThrow('no gas'); });
 
 it('stirs the gas in slices, to the same tile and flow as at once', async () => {
-  const { stirFlow, stirTile } = await import('../../src/photometric/physics/nebular/stir'), { STIR_STRETCH, stirNow, stirReady } = await import('../../src/photometric/volume/tiles');
+  const { stirFlow, stirTile } = await import('../../src/makers/galaxy/physics/nebular/stir'), { STIR_STRETCH, stirNow, stirReady } = await import('../../src/engine/volume/tiles');
   let turns = 0; const clock = setInterval(() => turns++, 0);
   const made = await stirReady(); clearInterval(clock);
   expect(turns).toBeGreaterThan(5);

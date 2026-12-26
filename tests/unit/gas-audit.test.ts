@@ -1,8 +1,8 @@
 import { it, vi, expect } from 'vitest';
-import { PRESETS, generateProceduralSplats } from '../../src/photometric/procedural';
-import { gasMetrics } from '../../src/photometric/dust-metrics';
-vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
-  ...await original<typeof import('../../src/photometric/physics/galaxy-model')>(), USE_GAS_FIELD: true,
+import { PRESETS, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { gasMetrics } from '../../src/makers/galaxy/dust-metrics';
+vi.mock('../../src/makers/galaxy/physics/galaxy-model', async original => ({
+  ...await original<typeof import('../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: true,
 }));
 it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks the final emitted layer on $seed', p => {
   const g = gasMetrics(generateProceduralSplats(p))!;

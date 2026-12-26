@@ -1,0 +1,3 @@
+wing leg bones=femur,tibia,mtars first=.080,.108,.130,.142,.146,.144,.136,.126,.114,.102 second=.088,.080,.074,.070,.066,.062,.058,.054,.050,.046 third=.040,.034 slim=.105 lead=.35 open=1 up=1 eu=26 ph=.1 film=.5 peak=470
+wing arm bones=humerus,ulna,hand first=.118,.150,.172,.182,.180,.170,.158,.146,.134,.124 second=.116,.110,.105,.102,.099,.096,.093,.090,.086,.080,.074,.068 third=.112,.112,.112,.110,.108,.104,.100,.095,.090,.084,.078,.070 slim=.115 lead=.4 open=1 eu=26 ph=.1 film=.55 peak=470
+plume humerus len=.052 half=.22 gap=.0046 lift=.05 eu=26 ph=.1 film=.5 peak=475 loose=.2

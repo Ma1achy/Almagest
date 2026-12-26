@@ -1,6 +1,6 @@
 /** Rock: crystals grown into one another, and beds laid on one another. Both asked in space, so a wall is never a drawn-out plan. */
 import { add, bend, bumps, cells3, dot, ease, lineOf, lose, matterOf, mix, mix4, mixRough, mh, mr, mul, oneOf, own, patchesOf, seen, slot, wave3 } from '../laws';
-import type { Family, V3 } from '../types';
+import type { Family, V3 } from '../../../core/matter-types';
 
 const mhBed = (k: number, what: number, seed: number) => mh(k, what, 0, seed);
 

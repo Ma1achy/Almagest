@@ -1,13 +1,13 @@
 // Inputs and CPU answers for parity.mjs: crafted density, small bodies and the second front pair of one made-up region.
-import { craftDensity, craftGas, sweptGas } from '../../../src/photometric/physics/nebular/crafted';
-import { craftRay } from '../../../src/photometric/physics/nebular/crafted-front';
-import { buildFrontMap, octDecode } from '../../../src/photometric/physics/nebular/front';
-import { STIR_N, stirTile } from '../../../src/photometric/physics/nebular/stir';
-import { youngAt } from '../../../src/photometric/physics/nebular/young';
-import { VT_HII_BUILD_WGSL } from '../../../src/photometric/volume/fill';
-import { packCraft } from '../../../src/photometric/volume/crafted-gpu';
-import craftGasSrc from '../../../src/shaders/photometric/volume/crafted-gas.wgsl?raw';
-import craftMarchSrc from '../../../src/shaders/photometric/volume/crafted-march.wgsl?raw';
+import { craftDensity, craftGas, sweptGas } from '../../../src/makers/galaxy/physics/nebular/crafted';
+import { craftRay } from '../../../src/makers/galaxy/physics/nebular/crafted-front';
+import { buildFrontMap, octDecode } from '../../../src/makers/galaxy/physics/nebular/front';
+import { STIR_N, stirTile } from '../../../src/makers/galaxy/physics/nebular/stir';
+import { youngAt } from '../../../src/makers/galaxy/physics/nebular/young';
+import { VT_HII_BUILD_WGSL } from '../../../src/engine/volume/fill';
+import { packCraft } from '../../../src/kinds/nebula/crafted-gpu';
+import craftGasSrc from '../../../src/kinds/nebula/shaders/crafted-gas.wgsl?raw';
+import craftMarchSrc from '../../../src/kinds/nebula/shaders/crafted-march.wgsl?raw';
 import { tileReader } from './region';
 
 const gas = (d: readonly number[], r: number) => 300 * Math.exp(0.8 * [0, 1, 2].reduce((s, a) => s + Math.sin(r * d[a]! * (0.7 + 0.4 * a) + a), 0) - 0.6);

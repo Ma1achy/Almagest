@@ -12,10 +12,10 @@
 
 | Piece | Where |
 |---|---|
-| Faces, tiles in view, what to renew, the store | `src/photometric/volume/far-sky.ts` |
-| The one layout and the one reader by direction (`fs_read`) | `src/shaders/photometric/far-sky.wgsl` |
-| Reader for the dust planes | `src/shaders/photometric/far-sky-read.wgsl` |
-| Light and dust from one direction, for bent rays and mirrors (`far_light`) | `src/shaders/photometric/far-sky-light.wgsl` |
+| Faces, tiles in view, what to renew, the store | `src/engine/volume/far-sky.ts` |
+| The one layout and the one reader by direction (`fs_read`) | `src/engine/volume/shaders/far-sky.wgsl` |
+| Reader for the dust planes | `src/engine/volume/shaders/far-sky-read.wgsl` |
+| Light and dust from one direction, for bent rays and mirrors (`far_light`) | `src/engine/volume/shaders/far-sky-light.wgsl` |
 | March of a tile | `cl_build` of `dust-closure-march.wgsl`, unchanged |
 
 1. **Tile:** 64 x 64 texels with a border of 2, for one level of detail, with the eye it was made for. Its texels are a page's: light, column and distance for each of four layers.
@@ -51,10 +51,10 @@ How far one can go before a renewal: half a texel at 1.3 pc is about 260 au in t
 
 | File | Hook |
 |---|---|
-| `photometric/dust-volume.ts` | `fromSky()`, called by one line in `encode()`; `usesSky()` is the one condition; `dropSky()` where pages are dropped; one term in `accumulating` |
-| `photometric/volume/closure.ts` | three constants exported |
-| `photometric/renderer.ts` | shader texts; the switch handed on |
-| `photometric/types.ts`, `export.ts`, `graph/observe.ts`, `ui/schema.ts` | the setting |
+| `engine/volume/dust-volume.ts` | `fromSky()`, called by one line in `encode()`; `usesSky()` is the one condition; `dropSky()` where pages are dropped; one term in `accumulating` |
+| `engine/volume/closure.ts` | three constants exported |
+| `engine/renderer.ts` | shader texts; the switch handed on |
+| `makers/galaxy/types.ts`, `export.ts`, `engine/camera/graph/observe.ts`, `ui/schema.ts` | the setting |
 | `tools/gpu-safe/hook.mjs`, `docs/gpu-work.json` | the new march site |
 
 ## Missing

@@ -4,12 +4,12 @@ import { onLand, orbitWay, placeAt, type LandWay } from '../../../src/engine/way
 import { FramesNow, seen } from '../../../src/engine/items';
 import { template, greyBall } from '../../../src/kinds/template/index';
 import { Things } from '../../../src/engine/things';
-import { outward, placed } from '../../../src/photometric/body/system';
+import { outward, placed } from '../../../src/engine/body/system';
 import { SECOND, steps } from '../../../src/universe/clock';
 import { makeSystem } from '../../../src/universe/systems/make';
 import { periodOf } from '../../../src/universe/systems/record';
 import { places } from '../../../src/universe/systems/orbit';
-import { sceneFrame } from '../../../src/photometric/scene/frames';
+import { sceneFrame } from '../../../src/universe/scene-frames';
 import { childFrame } from '../../../src/core/frames';
 import { host, later, stage } from './stage';
 type V3 = readonly [number, number, number];
@@ -18,7 +18,8 @@ const det = ([a, b, c]: [V3, V3, V3]) => a[0] * (b[1] * c[2] - b[2] * c[1]) - a[
 const FLAT = [0, 0, 0, 1] as const;
 
 describe('on an ellipse', () => {
-  const s = makeSystem({ seed: 11, mass: 1, age: 4.5, metals: 0 }), moon = s.bodies.find(b => b.kind === 'moon' && b.orbit!.e > 0)!, flip = outward(s);
+  // The first system with a moon on an oval way that is drawn.
+  const [s, moon] = (() => { for (let seed = 11; seed < 200; seed++) { const s = makeSystem({ seed, mass: 1, age: 4.5, metals: 0 }), moon = s.bodies.find(b => b.kind === 'moon' && b.orbit!.e > 0); if (moon && placed(s, childFrame(sceneFrame(10), { id: 'sys', kind: 'system', unitPc: 3.2407792894443648e-17, offset: [0, 0, 0], radius: 1e14 }), 0n, null, 99).spheres.some(b => b.id === moon.id)) return [s, moon] as const; } throw new Error('No such moon'); })(), flip = outward(s);
   it('goes the way a moon with the same elements goes, at any time', () => {
     // A moon has a mass of its own, which shortens its year: that alone is taken over.
     const w = { ...orbitWay(s, moon.about!, moon.orbit!, flip), periodS: periodOf(s, moon.id) };

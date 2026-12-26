@@ -1,0 +1,14 @@
+# Skin of borealopelta: chemical traces read as red brown pigment, dense on the back and thin low on the sides, the great spines pale (source 15; both the colour and the shading are doubted by others). Scutes in horn sheaths with small polygons between.
+air .92
+skin * grain=.013 high=.18 net=.05 deep=.030 wave=.006 mel=1.15 yel=0.38 red=.80 belly=.12 rough=.68 blue=.03
+skin trunk*,loin*,neck*,tail* grain=.016 big=.034 share=.22 nip=.08
+skin head,jaw grain=.012 big=.035 share=.45 nip=.02 net=.04 wave=.003 rough=.6 mel=1.5
+skin femur,humerus,tibia,radius net=.05 deep=.050
+skin mtars,sole,mcarp,palm grain=.014 net=.035 deep=.06 mud=.55
+fold tibia,radius at=0 n=7 deep=.007 wide=.24 out=.20
+fold mtars,mcarp at=0 n=6 deep=.006 wide=.5 out=.16
+mark a as=blotch step=.5 from=.2 to=1 mel=1.9 much=.4
+mark beak as=patch on=head,jaw at=head,.97,-.06,0 r=.07 edge=.3 mel=2.6 red=.5
+horn mel=1.7 yel=.45 red=.78 rough=.50
+tip mel=.95 yel=.55 red=.70 rough=.42
+eye iris=.16,.07,.02 rim=.06,.03,.012 pupil=1.4

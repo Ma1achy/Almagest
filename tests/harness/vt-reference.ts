@@ -5,13 +5,13 @@
 // arbitrary rays by brute force, so brick error and model change separate
 // (BRICKS.md R1).
 import refSrc from './vt-reference.wgsl?raw';
-import fieldSrc from '../../src/shaders/photometric/dust-field.wgsl?raw';
-import densitySrc from '../../src/shaders/photometric/dust-density.wgsl?raw';
-import { dustAnchor } from '../../src/photometric/physics/dust/anchor';
+import fieldSrc from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
+import densitySrc from '../../src/engine/volume/shaders/dust-density.wgsl?raw';
+import { dustAnchor } from '../../src/makers/galaxy/physics/dust/anchor';
 import { anchorWgsl } from '../unit/anchor-wgsl';
-import { LUT_N, LUT_NA } from '../../src/photometric/physics/dust/gamer';
-import { calmLoss } from '../../src/photometric/volume/fill-tables';
-import { galacticDirection } from '../../src/photometric/milky-way';
+import { LUT_N, LUT_NA } from '../../src/makers/galaxy/physics/dust/gamer';
+import { calmLoss } from '../../src/engine/volume/fill-tables';
+import { galacticDirection } from '../../src/makers/galaxy/milky-way';
 
 export interface ReferenceInputs {
   /** dust-field.wgsl DustFieldParams, 32 floats (live dustFieldUniform). */

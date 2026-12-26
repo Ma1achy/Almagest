@@ -1,4 +1,4 @@
-// Still water, sea and pool alike: the ray that the water sends on (body/living/world.wgsl `mirrored`) goes into what is there. First the picture already drawn, land
+// Still water, sea and pool alike: the ray that the water sends on (kinds/planet/living/shaders/world.wgsl `mirrored`) goes into what is there. First the picture already drawn, land
 // and things by their distance; then the things' own bodies, also those outside the picture (rays.wgsl); where neither is met the sky's light stays, which the
 // spheres' trace has put there. Follows on what item-light.wgsl names, on it, and on packed-light. The whole picture is written anew: nothing is read that is written.
 @group(0) @binding(5) var<storage, read> pool: array<u32>;   // the list of rays.ts
@@ -82,6 +82,53 @@ fn mirror_thing(h: ThingHit, p: vec3f, way: vec3f) -> vec3f {
   return item_light(it, m, (at + h.n * one.across) / 1000.0, max(length(at / 1000.0 - b.dir * b.dist) - b.radius, 0.0), way);
 }
 
+// The world whose surface or air a place is nearest to.
+fn mirror_world(p: vec3f) -> u32 {
+  var world = 0u;
+  var least = 1e30;
+  for (var i = 0u; i < arrayLength(&balls); i++) { let off = abs(length(p - balls[i].dir * balls[i].dist) - balls[i].radius); if (off < least) { least = off; world = i; } }
+  return world;
+}
+// What a world sends up from the place under a normal: its mean ground, in suns and sky.
+fn mirror_ground(world: u32, up: vec3f) -> vec3f {
+  let b = balls[world];
+  if (b.star > 0.5) { return vec3f(0.0); }
+  var on = vec3f(0.0);
+  for (var k = 0u; k < min(view.sources, 8u); k++) {
+    let l = light_at(BodyPoint(world, up, 0.0, 0.0), k);
+    let rise = dot(up, l.dir);
+    if (has_air(world)) { on += l.light * air_beam(0.0, rise, b.radius) * max(rise, 0.0) + l.soft * air_sky(0.0, rise); } else { on += l.light * max(rise, 0.0); }
+  }
+  return b.albedo * on / 3.14159265;
+}
+// Radiance that comes along `way` to a place p, km from the eye, from the open sky or the world below. told: the even sky's light that was drawn there for these shares: what is less than an open place has is hidden there
+// by walls, and hides this as well.
+fn mirror_open(p: vec3f, way: vec3f, d: vec3f, told: vec3f, shares: vec3f) -> vec3f {
+  let world = mirror_world(p);
+  let b = balls[world];
+  let from_ = p - b.dir * b.dist;
+  let r = length(from_);
+  let up = from_ / r;
+  let along = dot(from_, way);
+  let q = along * along - (r - b.radius) * (r + b.radius);
+  let hits = along < 0.0 && q > 0.0;
+  let t = max(-along - sqrt(max(q, 0.0)), 0.0);
+  var seen = vec3f(0.0);
+  if (hits) { seen = mirror_ground(world, normalize(from_ + way * t)); }
+  let below = mirror_ground(world, up);
+  var sky = vec3f(0.0);
+  if (has_air(world)) {
+    let haze = air_on(b, from_, way, 0.0, select(1e30, t, hits));
+    seen = seen * haze.soft + haze.light;
+    let h = max(r - b.radius, 0.0);
+    for (var k = 0u; k < min(view.sources, 8u); k++) { let l = light_at(BodyPoint(world, up, -1.0, h), k); sky += l.soft * air_sky(h, dot(up, l.dir)); }
+  }
+  let tilt = 0.5 + 0.5 * dot(normalize(way - d), up);
+  let dip = min(b.radius / r, 1.0);
+  let even = sky * tilt / 3.14159265 + below * (1.0 - tilt) * dip * dip;
+  return seen * clamp(dot(told, vec3f(1.0)) / max(dot(shares * even, vec3f(1.0)), 1e-30), 0.0, 1.0);
+}
+
 @compute @workgroup_size(8, 8) fn water_mirrors(@builtin(global_invocation_id) id0: vec3u) {
   let id = vec2u(id0.x, id0.y + mirror_now.y);
   if (id0.y >= mirror_now.z || any(vec2f(id) >= view.size)) { return; }
@@ -94,6 +141,7 @@ fn mirror_thing(h: ThingHit, p: vec3f, way: vec3f) -> vec3f {
   if (water.x != 0u && far > 0.0 && far > own * 0.9999) {
     let root = f32(water.x >> 24u) / 255.0;
     let share = root * root;
+    var shares = vec3f(share);
     let q = vec2f(id) + 0.5;
     let len = mirror_len(q);
     let d = vec3f((q - 0.5 * view.size) / view.focal, -1.0) / len;
@@ -110,15 +158,12 @@ fn mirror_thing(h: ThingHit, p: vec3f, way: vec3f) -> vec3f {
       hidden = seen.share;
     }
     if (hidden < 1.0 && ray_count() > 0u) {
-      // The world whose surface this pixel is on.
-      var world = 0u;
-      var least = 1e30;
-      for (var i = 0u; i < arrayLength(&balls); i++) { let off = abs(length(p - balls[i].dir * balls[i].dist) - balls[i].radius); if (off < least) { least = off; world = i; } }
+      let world = mirror_world(p);   // whose surface this pixel is on
       let b = balls[world];
       let h = things_hit(p * 1000.0, way, normalize(p - b.dir * b.dist), world, 20000.0);
       if (h.t >= 0.0) { let w = (1.0 - hidden) * h.share; light += w * mirror_thing(h, p * 1000.0, way) * unit_; hidden += w; }
     }
-    if (hidden > 0.0) { out = pack_light(max(unpack_light(word) - hidden * unpack_light(water.y), vec3f(0.0)) + share * light); }
+    if (hidden > 0.0) { out = pack_light(max(unpack_light(word) - hidden * unpack_light(water.y), vec3f(0.0)) + shares * light); }
   }
   textureStore(out_light, id, vec4u(out, 0u, 0u, 0u));
 }

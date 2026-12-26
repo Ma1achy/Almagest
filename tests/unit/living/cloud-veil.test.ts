@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-const at = 'src/shaders/photometric', read = (f: string) => readFileSync(`${at}/${f}`, 'utf8'), shade = read('body/living/shade.wgsl'), march = read('planet/cloud-march.wgsl');
+const at = 'src', read = (f: string) => readFileSync(`${at}/${f}`, 'utf8'), shade = read('kinds/planet/living/shaders/shade.wgsl'), march = read('kinds/planet/shaders/cloud-march.wgsl');
 const ENDS = Number(/const CLOUD_ENDS = ([\d.]+);/.exec(shade)![1]);
 /** The shader's own lines, run here for one band. */
 const veil = (() => {
@@ -22,5 +22,5 @@ it('goes down without a step', () => { let last = veil(1e-4); for (let x = 1e-4;
 it('knows where the march ends, and nothing beside it reads the planes with a floor of its own', () => {
   const q2 = 1 - Number(/const Q2 = 1\.0 - ([\d.]+);/.exec(march)![1]), stop = Number(/tc \* Q2 < ([\d.]+)/.exec(march)![1]);
   expect(ENDS).toBeCloseTo(stop / q2, 1);
-  for (const f of ['body/living/shade.wgsl', 'body/living/world.wgsl']) expect(read(f)).not.toMatch(/clamp\((cloud|v)\.a/);
+  for (const f of ['kinds/planet/living/shaders/shade.wgsl', 'kinds/planet/living/shaders/world.wgsl']) expect(read(f)).not.toMatch(/clamp\((cloud|v)\.a/);
 });

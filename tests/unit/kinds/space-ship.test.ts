@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { K } from '../../../src/craft/stuff';
+import { K } from '../../../src/makers/craft/stuff';
 import { onSite } from '../../../src/engine/scene';
 import { SECOND } from '../../../src/universe/clock';
 import { HOME, MESHES, build, plan } from '../../../src/kinds/space-ship/form';

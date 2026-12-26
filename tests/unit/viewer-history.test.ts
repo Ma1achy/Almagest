@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { encodeStateToHash } from '../../src/photometric/export';
-import type { PersistentGalaxyState } from '../../src/photometric/types';
-import { MERGER_DEFAULT_MTIME } from '../../src/photometric/sim/merger-sim';
+import { encodeStateToHash } from '../../src/engine/export';
+import type { PersistentGalaxyState } from '../../src/makers/galaxy/types';
+import { MERGER_DEFAULT_MTIME } from '../../src/makers/galaxy/sim/merger-sim';
 import { migration, readLink } from '../../src/ui/history';
 
 test('legacy stage and bleed migrate only when their replacement is absent', () => {

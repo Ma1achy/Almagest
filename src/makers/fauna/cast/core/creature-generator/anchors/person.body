@@ -1,0 +1,50 @@
+# person, from aliens-2. Written by anchors.ts; do not edit.
+body person cell=0.0074
+bone root - from=0,0,0 len=.001 dir=0
+bone trunka-0 root len=0.5 dir=90 splay=0 place=0,0,0.92 r=0.036,0.036 range=-10,10,-12,12,-8,8
+bone heada-0 trunka-0 len=0.1 dir=90 splay=0 place=0,0,1.42 r=0.017,0.017 range=-35,35,-35,35,-25,25
+bone heada-1 heada-0 len=0.2 dir=88 splay=0 r=0.017,0.017 range=-35,35,-35,35,-25,25
+bone limba-0~ trunka-0 len=0.44 dir=-90 splay=0 place=0,0.0827,0.93 r=0.011,0.011 range=-110,110,-30,40,-30,30
+bone limba-1~ limba-0 len=0.42 dir=-90 splay=0 r=0.011,0.011 range=-110,110,-30,40,-30,30
+bone limba-2~ limba-1 len=0.2 dir=-12 splay=0 r=0.011,0.011 range=-110,110,-30,40,-30,30
+bone arma-0~ trunka-0 len=0.3 dir=-90 splay=12 place=0,0.1054,1.38 r=0.0084,0.0084 range=-35,35,-35,35,-25,25
+bone arma-1~ arma-0 len=0.27 dir=-87.9976 splay=3.4634 r=0.0084,0.0084 range=-35,35,-35,35,-25,25
+bone arma-2~ arma-1 len=0.17 dir=-88.4677 splay=1.2854 r=0.0084,0.0084 range=-35,35,-35,35,-25,25
+mark foot-limba-~ limba-2 1 0 0
+mark hand-arma-~ arma-2 1 0 0
+loft f-trunka- k=0.042
+  trunka-0 0 0.11 0.11 0.15
+  trunka-0 0.35 0.1074 0.1074 0.1763
+  trunka-0 0.65 0.1175 0.1175 0.2033
+  trunka-0 1 0.07 0.07 0.08
+loft f-heada- k=0.0198
+  heada-0 0 0.06 0.06 0.055
+  heada-0 0.35 0.0577 0.0577 0.0558
+  heada-0 0.65 0.0581 0.0581 0.0583
+  heada-0 1 0.0719 0.0719 0.0676
+  heada-1 0.35 0.1039 0.1039 0.0889
+  heada-1 0.65 0.0983 0.0983 0.0885
+  heada-1 1 0.06 0.06 0.05
+loft f-limba-~ k=0.0129
+  limba-0 0 0.085 0.085 0.085
+  limba-0 0.35 0.0745 0.0745 0.0745
+  limba-0 0.65 0.0644 0.0644 0.0644
+  limba-0 1 0.0543 0.0543 0.0543
+  limba-1 0.35 0.0513 0.0513 0.0513
+  limba-1 0.65 0.0465 0.0465 0.0465
+  limba-1 1 0.0396 0.0396 0.0396
+  limba-2 0.35 0.0375 0.0375 0.0375
+  limba-2 0.65 0.0361 0.0361 0.0361
+  limba-2 1 0.035 0.035 0.035
+loft f-arma-~ k=0.0098
+  arma-0 0 0.05 0.05 0.05
+  arma-0 0.35 0.0477 0.0477 0.0477
+  arma-0 0.65 0.0446 0.0446 0.0446
+  arma-0 1 0.0392 0.0392 0.0392
+  arma-1 0.35 0.0352 0.0352 0.0352
+  arma-1 0.65 0.0337 0.0337 0.0337
+  arma-1 1 0.0315 0.0315 0.0315
+  arma-2 0.35 0.0291 0.0291 0.0291
+  arma-2 0.65 0.0268 0.0268 0.0268
+  arma-2 1 0.025 0.025 0.025
+skin * thick=0.0025 gap=0.0101 slide=.6 edge=0.0154

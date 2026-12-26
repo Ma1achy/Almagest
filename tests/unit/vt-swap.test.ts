@@ -1,16 +1,16 @@
 // Another scene is shown: galaxies that are in both keep what they have on the card, and nothing of those that left can be read.
 import { expect, it, vi } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { VT_NODE_WORDS, VtNodeWord } from '../../src/photometric/volume/layout';
-import { VT_IDENTITY } from '../../src/photometric/volume/placement';
-import type { VtContent } from '../../src/photometric/volume/residency';
-import type { VtBuilt, VtScene, VtSceneInput } from '../../src/photometric/volume/scene';
-import { buildScene, staying } from '../../src/photometric/volume/scene-build';
-import { uploadNodes } from '../../src/photometric/volume/scene-upload';
-import type { Starlight } from '../../src/photometric/volume/starlight';
-import { VtStore } from '../../src/photometric/volume/store';
-import type { VtSystemDesc } from '../../src/photometric/volume/tree';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { VT_NODE_WORDS, VtNodeWord } from '../../src/engine/volume/layout';
+import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
+import type { VtContent } from '../../src/engine/volume/residency';
+import type { VtBuilt, VtScene, VtSceneInput } from '../../src/engine/volume/scene';
+import { buildScene, staying } from '../../src/engine/volume/scene-build';
+import { uploadNodes } from '../../src/engine/volume/scene-upload';
+import type { Starlight } from '../../src/engine/volume/starlight';
+import { VtStore } from '../../src/engine/volume/store';
+import type { VtSystemDesc } from '../../src/engine/volume/tree';
 import { madeUpGpu } from './made-up-gpu';
 
 const all: VtContent = { holds: () => true, level: () => 6, full: () => false }, half: Record<string, number> = { a: 2, b: 3, c: 4 };

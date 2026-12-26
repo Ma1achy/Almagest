@@ -1,11 +1,11 @@
-import { keepPlaces } from '../../src/photometric/physics/gas/place-disc';
+import { keepPlaces } from '../../src/makers/galaxy/physics/gas/place-disc';
 import { expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
-import { deformSplatRange, placeBaseCatalogue, TidalMap } from '../../src/photometric/scene/deformation';
-import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/photometric/types';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { CameraStarfieldRefiner, joinStars, placedStars, regionStars } from '../../src/photometric/subsystems/camera-starfield';
+import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
+import { deformSplatRange, placeBaseCatalogue, TidalMap } from '../../src/makers/galaxy/scene/deformation';
+import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/makers/galaxy/types';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { CameraStarfieldRefiner, joinStars, placedStars, regionStars } from '../../src/makers/galaxy/subsystems/camera-starfield';
 
 it.each(['spiral', 'barred', 'elliptical'] as const)(
   'matches serial %s stars word for word at the worker handoff', preset => {

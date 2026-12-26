@@ -1,0 +1,24 @@
+[package]
+name = "niches"
+version = "0.1.0"
+edition = "2021"
+description = "What grows where, from the conditions of a place, and the made-up lands that show it. The maker of cloud/niches, on the climate of cloud/planet-climate"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+strip = true
+
+[profile.test]
+opt-level = 3
+
+[workspace]
+
+[features]
+# What the page asks; left out where another maker only takes the rules.
+default = ["door"]
+door = []
