@@ -1,12 +1,12 @@
 import { steps } from '../../src/universe/clock';
 import { describe, expect, it } from 'vitest';
 import { cameraPlace, cameraRotationMatrix, defaultCamera, flyBy, jumped, ride, stepFlyCamera, type CameraState } from '../../src/core/camera';
-import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
-import { BALL_FLOATS, bodyFrame, lightAtPoint, starsFrom, type Bands, type BodyFrame } from '../../src/photometric/body/frame';
-import { radiance } from '../../src/photometric/body/planck';
-import { AU_M, limbDarkening, systemFrames, twoSuns, type BodyScene } from '../../src/photometric/body/scene';
-import type { V3 } from '../../src/photometric/body/light';
-import { flightFrames } from '../../src/photometric/scene/frames';
+import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
+import { BALL_FLOATS, bodyFrame, lightAtPoint, starsFrom, type Bands, type BodyFrame } from '../../src/engine/body/frame';
+import { radiance } from '../../src/core/planck';
+import { AU_M, limbDarkening, systemFrames, twoSuns, type BodyScene } from '../../src/engine/body/scene';
+import type { V3 } from '../../src/core/sunlight';
+import { flightFrames } from '../../src/universe/scene-frames';
 import { convert, convertVector } from '../../src/core/frames';
 import { distant, place, poses, sphere, unit } from '../body/poses';
 

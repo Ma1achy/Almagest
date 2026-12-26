@@ -1,7 +1,7 @@
 // Test-only column march through VolumeSampler v1 (the tree side of the R1 /
 // brick-error gate). Same rays and the same log-spaced sample grid as
 // vt-reference.wgsl, so per-ray differences are brick error, not quadrature.
-// #import ../../src/shaders/photometric/volume/vt-sample.wgsl
+// #import ../../src/engine/volume/shaders/vt-sample.wgsl
 
 struct RefRay { o: vec4f, d: vec4f, f: vec4f }
 @group(0) @binding(0) var<storage, read> c_rays: array<RefRay>;

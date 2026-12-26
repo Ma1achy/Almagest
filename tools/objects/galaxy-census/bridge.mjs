@@ -3,9 +3,9 @@
 //     infall time (NaN: none), k times Gyr, k log10 masses]. Out: FIELDS per row, then the past when --past is given.
 import './hooks.mjs';
 import { readFileSync, writeSync } from 'node:fs';
-const src = new URL('../../../src/photometric/census/', import.meta.url).href;
-const { galaxy, haloPath, growthSpeed, tablePath, newPast, STEPS, TIMES } = await import(src + 'galaxy.ts');
-const { BAND_NAMES } = await import(src + 'starlight.ts');
+const src = new URL('../../../src/', import.meta.url).href;
+const { galaxy, haloPath, growthSpeed, tablePath, newPast, STEPS, TIMES } = await import(src + 'universe/census/galaxy.ts');
+const { BAND_NAMES } = await import(src + 'universe/census/starlight.ts');
 const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger', 'disc'];
 const plain = ['z', 't', 'halo', 'growth', 'infall', 'stars', 'sfr', 'smoothSfr', 'quietSince', 'offset', 'hi', 'h2', 'dust', 'oxygen', 'metals', 'gradient', 'age', 'lightAge',
   'bulge', 'discScale', 'bulgeRadius', 'radius', 'gasScale', 'spin', 'speed', 'dispersion', 'settled', 'clumpy', 'thickness', 'spheroidAxis', 'arms', 'pitch', 'armStrength', 'flocculence',

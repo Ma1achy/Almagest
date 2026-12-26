@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest';
-import sed from '../../src/photometric/default_sed_v2.json';
+import sed from '../../src/generated/default_sed_v2.json';
 import { findScenario } from './measured';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { PRESETS } from './measured';
-import { ABSORBED_SHARE, absorbedRate, HA_PER_PHOTON, IONISING_PER_SFR } from '../../src/photometric/physics/gas/ionisation';
-import { galaxyInput, lightPerFormed, youngPlace } from '../../src/photometric/physics/galaxy-model';
-import { stellarLight } from '../../src/photometric/scene/populations';
-import { undrawnShares } from '../../src/photometric/volume/hii-clusters';
-import { haPerMillionLsunR } from '../../src/photometric/spectra';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { ABSORBED_SHARE, absorbedRate, HA_PER_PHOTON, IONISING_PER_SFR } from '../../src/makers/galaxy/physics/gas/ionisation';
+import { galaxyInput, lightPerFormed, youngPlace } from '../../src/makers/galaxy/physics/galaxy-model';
+import { stellarLight } from '../../src/makers/galaxy/scene/populations';
+import { undrawnShares } from '../../src/makers/galaxy/scene/hii-clusters';
+import { haPerMillionLsunR } from '../../src/makers/galaxy/spectra';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 
 // FSPS (python-fsps 0.5.0, MIST, C3K, Kroupa 0.08-120 Msun, solar, no gas): r light, Lsun per Msun formed,
 // averaged over a steady rate that has lasted this many Myr.
@@ -42,7 +42,7 @@ it('has the young light per mass of a published population', () => {
 it.each([['milky_way'], ['real_m31'], ['barred']])('gives %s the H alpha of its star formation rate', id => {
   const p = findScenario(id)!.params, ctx = generateProceduralSplats(p).structureCtx, gas = galaxyInput(p).phases!;
   // Kennicutt & Evans 2012: 1.86e41 erg/s per Msun/yr when hydrogen takes every ionising photon. Dust in the
-  // regions takes the rest, by the laws of nebular/leaks.ts: brighter regions lose more, so it hangs a little on the clusters drawn.
+  // regions takes the rest, by the laws of makers/galaxy/physics/nebular/leaks.ts: brighter regions lose more, so it hangs a little on the clusters drawn.
   const sfr = gas.mH2 / gas.depletion, h = ctx.hii!, bright = h.clusters.reduce((a, c) => a + c.q, 0);
   // Every photon the rate implies is paid out: drawn clusters, and the light of regions too small to draw for the rest.
   expect((bright + h.smoothQ) / (IONISING_PER_SFR * sfr)).toBeCloseTo(1, 4); expect(h.q / (bright + h.smoothQ)).toBeCloseTo(1, 4);

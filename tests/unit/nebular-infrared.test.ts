@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { compileBandLut } from '../../src/photometric/spectra';
-import { REGISTERED_BANDS } from '../../src/photometric/generated/config';
-import { caseBPerPhoton, lineFilterWeight, lineRestUm } from '../../src/photometric/physics/gas/lines';
+import { compileBandLut } from '../../src/makers/galaxy/spectra';
+import { REGISTERED_BANDS } from '../../src/engine/config';
+import { caseBPerPhoton, lineFilterWeight, lineRestUm } from '../../src/makers/galaxy/physics/gas/lines';
 import { makeDefaultObs } from '../../src/session/defaults';
-import raw from '../../src/photometric/default_sed_v2.json';
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR } from '../../src/photometric/generated/config';
+import raw from '../../src/generated/default_sed_v2.json';
+import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR } from '../../src/engine/config';
 
 /** Nebular light of a 1 Myr solar population per band (the table's units). */
 const IZ = raw.grids.log10_z_solar.indexOf(0);

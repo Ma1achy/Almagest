@@ -1,12 +1,12 @@
 /** The way down to a world whose ground is drawn late: heights over it fall without a jump, and the eye never goes under what is drawn. */
 import { expect, it } from 'vitest';
 import { convertVector } from '../../../src/core/frames';
-import { groundHeight, world } from '../../../src/photometric/body/land/relief';
-import { holdPage } from '../../../src/photometric/body/land/held';
-import { makePage } from '../../../src/photometric/body/land/page';
-import { CELLS, faceOf, finestLevel } from '../../../src/photometric/body/land/cube';
-import { drawnOf, systemFrames } from '../../../src/photometric/body/scene';
-import { wet } from '../../../src/photometric/body/living/record';
+import { groundHeight, world } from '../../../src/kinds/planet/land/relief';
+import { holdPage } from '../../../src/kinds/planet/land/held';
+import { makePage } from '../../../src/kinds/planet/land/page';
+import { CELLS, faceOf, finestLevel } from '../../../src/core/cube';
+import { drawnOf, systemFrames } from '../../../src/engine/body/scene';
+import { wet } from '../../../src/kinds/planet/living/record';
 import type { Engine } from '../../../src/ui/engine';
 import { rig } from './rig';
 
@@ -34,12 +34,14 @@ async function land(id: string, late: number, hours = 0) {
     }
     const drawn = drawnOf(q.w.land!, q.w.radiusM, q.d); heights.push(q.high - exact.at(q.d)); highs.push(q.high); where.push(q.d); if (drawn) under.push(q.high - Math.max(drawn.high, q.w.planet && wet(q.w.planet) ? 0 : -Infinity));
   }
-  return { engine, session, heights, highs, where, under, came: came.size };
+  // The last of it is for the feet.
+  run(2); const left = eye(engine), stands = left ? left.high - exact.at(left.d) : Infinity;
+  return { engine, session, stands, heights, highs, where, under, came: came.size };
 }
 it.each<[string, number, number?]>([['wet-world', 1], ['wet-world', .15], ['wet-world', .04], ['wet-world', .15, 8], ['wet-world', .15, 16], ['orbit-anvil', .4], ['orbit-anvil', .1]])('comes down to %s where a page comes with chance %f a picture', async (id, late, hours = 0) => {
-  const { engine, heights, highs, where, under, came } = await land(id, late, hours); console.log(id, late, hours, engine.over(engine.system!.spheres.find(s => s.id === 'world')!).height.toFixed(2), 'pictures', heights.length, 'pages', came, heights.filter((_, i) => i % 20 === 0).map(h => h.toFixed(h < 100 ? 1 : 0)).join(' '));
+  const { engine, stands, heights, highs, where, under, came } = await land(id, late, hours); console.log(id, late, hours, engine.over(engine.system!.spheres.find(s => s.id === 'world')!).height.toFixed(2), 'pictures', heights.length, 'pages', came, heights.filter((_, i) => i % 20 === 0).map(h => h.toFixed(h < 100 ? 1 : 0)).join(' '));
   expect(engine.trip).toBeNull(); expect(engine.walking).toBe(true); expect(heights.length).toBeGreaterThan(60); expect(came).toBeGreaterThan(5);
-  expect(Math.min(...heights)).toBeGreaterThan(.2); expect(Math.min(...under)).toBeGreaterThan(.2); expect(heights.at(-1)!).toBeLessThan(3);
+  expect(Math.min(...heights)).toBeGreaterThan(.2); expect(Math.min(...under)).toBeGreaterThan(.2); expect(heights.at(-1)!).toBeLessThan(1.7 + 3); expect(stands).toBeLessThan(2.2); expect(stands).toBeGreaterThan(1.2);
   // The eye itself goes down and never up by more than a little, whatever comes late. Its height over the ground does the same once it is over its spot; while it still crosses the world, far up, the ground may fall away under it by a crater's wall in one picture.
   const spot = where.at(-1)!, over = where.map(d => d[0] * spot[0] + d[1] * spot[1] + d[2] * spot[2] > 1 - 1e-12);
   for (let i = 1; i < heights.length; i++) {

@@ -60,8 +60,8 @@ try {
     writeFileSync(join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')));
   await page.exposeFunction('emit', (id, json) => writeFileSync(join(out, id + '.json'), json));
   const done = await page.evaluate(async ({chart, only, timing, sheets, grain, halation, chartsOn, night, nightPx, sourcesOn, measured, sceneOnly, scales, stops, defectsOn}) => {
-    const {FilmPass} = await import('/src/photometric/film/pass.ts');
-    const {filmDevice, layerBasis, stockOptions, sample} = await import('/src/photometric/film/device.ts');
+    const {FilmPass} = await import('/src/engine/film/pass.ts');
+    const {filmDevice, layerBasis, stockOptions, sample} = await import('/src/engine/film/device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
     const errors = [];
     device.onuncapturederror = e => { errors.push(e.error.message); console.error(e.error.message); };

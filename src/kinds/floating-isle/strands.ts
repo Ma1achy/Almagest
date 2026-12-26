@@ -1,7 +1,7 @@
 /** The strands of a piece in patches for the small-plant kind: one sort of one length in one part of the rim, so that each part has its detail by its own distance. */
-import type { V3 } from '../../flora/kit';
-import { strandsOf } from '../../ground/isles/growth';
-import type { Isle } from '../../ground/isles/isles';
+import type { V3 } from '../../makers/flora/kit';
+import { strandsOf } from '../../makers/ground/isles/growth';
+import type { Isle } from '../../makers/ground/isles/isles';
 
 /** Width of a part, m; how far a strand is drawn, in its own lengths. */
 const PART = 90, SEEN = 60;

@@ -1,0 +1,19 @@
+# Skin of edmontosaurus: thin, small pebbles with larger ones in clusters, and a fleshy crest (source 12). Colour not known; its mummies hint only at bands (PRIOR). Ours: sand and brown bands, pale below.
+air .92
+skin * grain=.009 high=.16 net=.06 deep=.035 wave=.010 mel=1.15 yel=.12 red=.62 belly=.22 rough=.66 blue=.05
+skin trunk*,loin* grain=.010 big=.040 share=.12 nip=.03 net=.08 wave=.015 under=.10
+skin tail* grain=.012 big=.035 share=.10 net=.06
+skin neck* grain=.007 net=.050 deep=.060 under=.055
+skin head,jaw grain=.006 net=.03 deep=.03 wave=.003 rough=.58
+skin femur,humerus net=.07 deep=.045
+skin tibia,radius grain=.011 net=.045 deep=.050
+skin mtars,sole,toe*,mcarp,palm grain=.014 net=.045 deep=.055 mel=1.4 mud=.5 belly=.7
+fold tibia,radius at=0 n=8 deep=.009 wide=.18 out=.26
+fold mtars,mcarp at=0 n=7 deep=.008 wide=.35 out=.20
+mark a as=bands on=trunk*,loin*,tail*,neck* along=trunk3 step=.52 width=.42 from=-.15 to=.45 edge=.2 wild=.9 slope=.25 mel=2.6 yel=.20
+mark b as=blotch step=.8 from=.2 to=1 mel=.7 much=.4
+mark bill as=patch on=head,jaw at=head,.97,-.14,0 r=.17 edge=.3 wild=.2 mel=2.1 yel=.35
+mark face as=line on=head at=head,.16,.06,.17 along=head r=.62 width=.11 edge=.5 mel=2.4 much=.85
+mark cheek as=patch on=head,jaw at=head,.22,-.14,.17 r=.13 edge=.5 mel=.30 yel=.55 red=.65 much=.7
+horn mel=1.9 yel=.3 red=.4 rough=.42
+eye iris=.24,.12,.03 rim=.08,.04,.015 pupil=1.4

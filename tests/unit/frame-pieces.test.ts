@@ -1,9 +1,9 @@
 // A frame in several submissions (exp/paced) on a device that is kept after errors of our own (exp/steady).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { GpuContext } from '../../src/photometric/gpu/context';
-import { PassGraph, type TimedContext } from '../../src/photometric/gpu/pass-graph';
-import { FramePieces } from '../../src/photometric/gpu/pieces';
-import { GpuClock, SUBMIT_BUDGET_MS, splitEncoder } from '../../src/photometric/gpu/submit-budget';
+import { GpuContext } from '../../src/engine/gpu/context';
+import { PassGraph, type TimedContext } from '../../src/engine/gpu/pass-graph';
+import { FramePieces } from '../../src/engine/gpu/pieces';
+import { GpuClock, SUBMIT_BUDGET_MS, splitEncoder } from '../../src/engine/gpu/submit-budget';
 
 type Commands = { passes: string[]; bad: string };
 /** Like a real one: a wrong command shows when its encoder is finished, and the submission of it does nothing. */

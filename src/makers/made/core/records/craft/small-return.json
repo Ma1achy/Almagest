@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "id": "small-return",
+ "base": "three hundred kilos, wound of black fibre, caught again",
+ "step": 4,
+ "people": "harbour-city-now",
+ "seed": 45,
+ "kind": "rocket",
+ "when": 2022,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "kero",
+   "kero"
+  ],
+  "thin": 18,
+  "unit": 26000.0,
+  "sym": 4
+ },
+ "need": {
+  "load": 300,
+  "back": "legs"
+ },
+ "place": {},
+ "look": {
+  "tank": "wound",
+  "skirt": "wound",
+  "nose": "wound",
+  "band": "white"
+ },
+ "state": {}
+}

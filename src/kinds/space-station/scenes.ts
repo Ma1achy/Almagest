@@ -1,5 +1,5 @@
 import { onSite, type KindScene } from '../../engine/scene';
-import type { Piece } from '../../craft/pieces';
+import type { Piece } from '../../makers/craft/pieces';
 import type { Station } from './form';
 import { stationItem, stationNow, stationOf } from './index';
 

@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "id": "yard-tug",
+ "base": "one person, two arms, shoves twenty tonnes",
+ "step": 5,
+ "people": "harbour-city-now",
+ "seed": 124,
+ "kind": "tug",
+ "when": 2038,
+ "craft": {
+  "join": "bolt"
+ },
+ "need": {
+  "load": 20000,
+  "crew": 1,
+  "speed": 500
+ },
+ "place": {},
+ "look": {},
+ "state": {}
+}

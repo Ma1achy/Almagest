@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "id": "crater-net",
+ "base": "a net let down into a crater on the far side of a moon, where no radio from home can reach",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 3655,
+ "step": "next",
+ "need": {
+  "signal": "radio",
+  "wave": 10,
+  "sharp": 6000,
+  "faint": 0.003,
+  "field": 20,
+  "aim": "zenith"
+ },
+ "place": {
+  "where": "dark"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

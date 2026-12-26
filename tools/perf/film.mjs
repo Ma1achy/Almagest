@@ -14,8 +14,8 @@ import { openBrowser } from '../soft-browser.mjs';
 const [mode,dir,...flags]=process.argv.slice(2);
 const dense=flags.includes('--dense'), tall=flags.includes('--tall');
 if (!dir || !['baseline','after'].includes(mode)) throw Error('Expected baseline|after DIRECTORY');
-const bundle=await build({stdin:{contents:`export {FilmPass} from './src/photometric/film/pass';
-  export {filmDevice} from './src/photometric/film/device';`,resolveDir:process.cwd()},bundle:true,write:false,
+const bundle=await build({stdin:{contents:`export {FilmPass} from './src/engine/film/pass';
+  export {filmDevice} from './src/engine/film/device';`,resolveDir:process.cwd()},bundle:true,write:false,
   loader:{'.wgsl':'text'},globalName:'filmModule'});
 const browser=await openBrowser(chromium);
 try {

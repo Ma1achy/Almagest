@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "id": "valley-bowl",
+ "base": "a bowl too wide to turn, laid in a round valley",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 4446,
+ "step": "now",
+ "need": {
+  "signal": "radio",
+  "wave": 0.21,
+  "sharp": 160,
+  "faint": 8.7e-07,
+  "field": 0.05,
+  "aim": "zenith"
+ },
+ "place": {
+  "where": "valley"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

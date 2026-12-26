@@ -1,8 +1,8 @@
 import { vi } from 'vitest';
 
 // These measurements were made on D1, before S0 became the control.
-vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
-  ...await original<typeof import('../../src/photometric/physics/galaxy-model')>(), USE_D1_DUST: true,
+vi.mock('../../src/makers/galaxy/physics/galaxy-model', async original => ({
+  ...await original<typeof import('../../src/makers/galaxy/physics/galaxy-model')>(), USE_D1_DUST: true,
 }));
 
 import { expect, it } from 'vitest';
@@ -13,9 +13,9 @@ import {
   edge,
   radialSummary,
   renderMetrics,
-} from '../../src/photometric/dust-metrics';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { kpcPerUnit } from '../../src/photometric/physics/units';
+} from '../../src/makers/galaxy/dust-metrics';
+import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { kpcPerUnit } from '../../src/core/dynamics-units';
 import { defaultCamera } from '../../src/core/camera';
 
 it('keeps scene geometry fixed as the physical disc size varies', () => {

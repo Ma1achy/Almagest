@@ -12,8 +12,8 @@ Every star has a system: suns, planets, moons, rings, belts and comets on Kepler
 | From a seed | `make.ts`, `bodies.ts` | Rules of `cloud/planet-discs-3` (giants, tight families, loose rocky worlds, ice beyond the snow line, moons from discs, impacts and capture) and of `cloud/many-suns` (how many stars, how wide). About 0.5 ms a system |
 | What lasts | `stable.ts` | Holman and Wiegert 1999, Mardling and Aarseth 2001, spacing in Hill radii, and Laskar and Petit 2017 for the swings planets can ever get. Asked when a system is made, never later |
 | Positions | `orbit.ts` | Closed forms of `clock.ts`. Phases in whole numbers, so a date a billion years off is as exact as today. The planet's equator is the plane its moons keep to; a locked moon keeps one face to it |
-| Picture | `src/photometric/body/system.ts` | The record as spheres for one moment and one eye. Eclipses, transits, phases and shadows come from the light law that was there |
-| Rings | `body/ring.ts`, `ring.wgsl` | A flat sheet with its depth by radius in a texture: single scattering and an estimate of the rest, lit and unlit side, the planet's shadow on it and its shadow on the planet, own heat |
+| Picture | `src/engine/body/system.ts` | The record as spheres for one moment and one eye. Eclipses, transits, phases and shadows come from the light law that was there |
+| Rings | `kinds/ring/ring.ts`, `ring.wgsl` | A flat sheet with its depth by radius in a texture: single scattering and an estimate of the rest, lit and unlit side, the planet's shadow on it and its shadow on the planet, own heat |
 | Session | `src/session/star-system.ts` | Holds the one system a session is at; picks stars; gives the map its orbits, belts and names |
 | Interface | `src/ui/engine.ts`, `digicam.ts` | Go to, follow, orbits on the map, a page for every number of every body |
 
@@ -33,11 +33,11 @@ There is none to turn: with no system in the scene nothing of this runs, and the
 
 | File | Hook |
 |---|---|
-| `body/scene.ts` | `Sphere.reflects`, `.ring`, `spin.axes`, `spin.way`; `BodyScene.calm`; `sentAt` |
-| `body/frame.ts`, `body/warm.ts` | read `reflects`; heat of far bodies by `brisk.ts` when `calm` is set |
-| `body/pass.ts` | rings are an optional part of the trace (`body/parts.ts`, `ringPart`) with two bindings (17, 18); its pipeline is made only for a scene that has them |
+| `engine/body/scene.ts` | `Sphere.reflects`, `.ring`, `spin.axes`, `spin.way`; `BodyScene.calm`; `sentAt` |
+| `engine/body/frame.ts`, `engine/body/warm.ts` | read `reflects`; heat of far bodies by `brisk.ts` when `calm` is set |
+| `engine/body/pass.ts` | rings are an optional part of the trace (`engine/body/parts.ts`, `ringPart`) with two bindings (17, 18); its pipeline is made only for a scene that has them |
 | `renderer.ts`, `renderer-owner.ts` | `prepareBodies`, `heldStars`. The error road wrote the scene as JSON and could not write its time (a whole number of 96 bits): mended in two places |
-| `subsystems/camera-starfield.ts` | `held()`: the stars now in memory, to pick one |
+| `makers/galaxy/subsystems/camera-starfield.ts` | `held()`: the stars now in memory, to pick one |
 | `session/renderer-session.ts` | `starSystem`, `showSystem`, one line in `frame` |
 | `ui/engine.ts`, `ui/digicam.ts`, `ui/schema.ts` | names, flights and time for any system; pages `bodies` and `body`; `systemBodies` |
 | `headless.ts` | `starSystem` for tools |
@@ -46,7 +46,7 @@ There is none to turn: with no system in the scene nothing of this runs, and the
 
 Joined at 4f6580d5d6: records from a seed, orbits by the clock, a star of the galaxy opened as a system, values to change, rings. To mend on the port's branch, most important first:
 
-1. Done: rings hang on fixed places of the trace (`body/parts.ts`).
-2. The tables of reflected light (`REFLECT` in `body/system.ts`) are the port's own. They move into the shared material rows when the spine brings them (`src/engine`); until then add no second list of them elsewhere.
+1. Done: rings hang on fixed places of the trace (`engine/body/parts.ts`).
+2. The tables of reflected light (`REFLECT` in `engine/body/system.ts`) are the port's own. They move into the shared material rows when the spine brings them (`src/engine`); until then add no second list of them elsewhere.
 3. A star clicked in the sky comes before a galaxy behind it. When the eye enters another galaxy the star system is closed (`universe.ts`, `arrive`), as its place is in the old galaxy's units.
 4. `update()` builds a JSON key a frame. Compare numbers instead; it runs in every moving picture.

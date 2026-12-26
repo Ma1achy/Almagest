@@ -5,9 +5,9 @@
  * Three blocks, always in this order, by how long they hold: `fixed` (record and settings), `time` (written each frame), `band` (made again when the
  * bands change).
  */
-import { f32ToF16Bits } from '../photometric/types';
-import { f16BitsToF32 } from '../photometric/procedural-half';
-import type { MaterialRow } from './matter/types';
+import { f32ToF16Bits } from '../makers/galaxy/types';
+import { f16BitsToF32 } from '../makers/galaxy/procedural-half';
+import type { MaterialRow } from '../core/matter-types';
 
 type Two = readonly [number, number];
 type Three = readonly [number, number, number];
