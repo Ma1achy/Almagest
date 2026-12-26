@@ -1,6 +1,6 @@
 // Gas round each cluster as the maps see it: disc alone, cloud, clump and cloud.
 import { scene, unpicked } from '../nebular/craft/region';
-import { drawnGas } from '../../src/photometric/physics/gas/gather';
+import { drawnGas } from '../../src/makers/galaxy/physics/gas/gather';
 const s = scene() as any, seen = unpicked(s, Number(process.env.COUNT ?? 6)) as any[];
 for (const c of seen) {
   const all = c.gathers ?? [], own = c.clump, clouds = all.filter((g: any) => !g.edge);

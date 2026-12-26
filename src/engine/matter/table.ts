@@ -1,9 +1,9 @@
 /** The one buffer of matter: substances in the bands in use, materials, and a black body's light. Laid out as matter.wgsl reads it. */
-import type { Bands } from '../../photometric/body/frame';
-import { radiance } from '../../photometric/body/planck';
+import type { Bands } from '../body/frame';
+import { radiance } from '../../core/planck';
 import { MATERIAL_WORDS, packMaterial } from './row';
 import { SUBSTANCES } from './substances';
-import type { MaterialRow, Substance } from './types';
+import type { MaterialRow, Substance } from '../../core/matter-types';
 
 export const SUBSTANCE_FLOATS = 16;
 /** Black body: ln of the radiance at even steps of ln kelvin, from the first light to the hottest gas. Read between two steps in 1 / T, in
@@ -12,7 +12,7 @@ export const PLANCK = { steps: 256, from: 2, to: 3e8 } as const;
 /** ln of what counts as no light. */
 export const DARK = -80;
 
-const mean3 = (bands: Bands, f: (um: number) => number): [number, number, number] => [0, 1, 2].map(c => {
+export const mean3 = (bands: Bands, f: (um: number) => number): [number, number, number] => [0, 1, 2].map(c => {
   let sum = 0, all = 0;
   // The observed wavelength was shorter where the thing stands.
   for (const [um, w] of bands.channels[c]!) { sum += w * f(um / (1 + bands.z)); all += w; }

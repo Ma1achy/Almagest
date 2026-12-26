@@ -42,7 +42,7 @@ From coarse to fine. Each says what it gets wrong **at worst**: a length in metr
 - `corners`: how many the shader is asked for, for each piece, three to a triangle.
 - `more: [...]`: further meshes of the same thing, as wood and leaves of a tree. A group of pieces says with `mesh` which one draws it; in the shader it is `it.mesh`. A mesh that has no part in a level has `corners: 0` there.
 - `whole: true` on the first levels: they are chosen for the thing as one, by its nearest point. So a far form can take the place of all groups at once.
-- `wanted(scene)`: whether the kind is there by itself, and with which settings, from the scene's own record: its worlds with their land, air and climate. This is the only place that switches a kind on; the page has no list. `things.chosen` of a tool or a test goes before it. Give a world a field in its record (`body/system.ts`, `living/record.ts`) and ask for that field here.
+- `wanted(scene)`: whether the kind is there by itself, and with which settings, from the scene's own record: its worlds with their land, air and climate. This is the only place that switches a kind on; the page has no list. `things.chosen` of a tool or a test goes before it. Give a world a field in its record (`engine/body/system.ts`, `kinds/planet/living/record.ts`) and ask for that field here.
 - `size` of an item scales its groups, so that things of one form can share one list. Do the same to the corners in `_pose`.
 - `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. When a job needs only a part of the record, or nothing of it, say so with `of`: then it is done once for all. The queue is shared by everybody: what is wrong by most pixels goes first.
 
@@ -131,9 +131,9 @@ The free tests pass. The engine's own picture of each scene, from the graphics c
 
 `tree` and `fern` were added by this page as a test of it (24 December). Two folders, one line each in the two lists, and the free tests passed without a change to the host, the pool or the queues. What the engine or this page did not give:
 
-- **Engine files touched for the plants:** `matter/substances.ts` (six rows at the end, as section 5 says) and `matter/pigment.ts` (new: a leaf's spectrum from its pigments).
-- **Code shared by kinds** has no place in this page. It lies in `src/flora/`; a kind may import from there, never from another kind.
-- **Small meshes put many times in a thing** (shoots in a crown) have no form of their own. `src/flora/pack.ts` does it in the job's words, so that all trees of one form share it.
+- **Engine files touched for the plants:** `matter/substances.ts` (six rows at the end, as section 5 says) and `core/pigment.ts` (new: a leaf's spectrum from its pigments).
+- **Code shared by kinds** has no place in this page. It lies in `src/makers/flora/`; a kind may import from there, never from another kind.
+- **Small meshes put many times in a thing** (shoots in a crown) have no form of their own. `src/makers/flora/pack.ts` does it in the job's words, so that all trees of one form share it.
 - **`error` is a length.** Leaves gathered into larger ones are not off by a length. The tree's far levels are held to what they cover and how open they lie (its tests); its near ones are chosen by cost and say so.
 
 Four things were too small and are now part of the interface (sections 4 to 6): several meshes a thing, mixing at a point, light through thin things, and the field `cover`.

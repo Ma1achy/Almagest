@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ageAt } from '../../src/photometric/census/cosmos';
-import { CLUMPED, COLUMNS, formation, formationTable } from '../../src/photometric/census/formation';
-import { AGE_GROUPS, galaxy } from '../../src/photometric/census/galaxy';
-import { pathOf } from '../../src/photometric/census/population';
-import { EXPONENTIAL, packSprite, sprite, spriteLight, SPRITE_FLOATS, VAUCOULEURS } from '../../src/photometric/census/sprite';
-import { mixedDisc, packAges, starAges } from '../../src/photometric/physics/star-ages';
-import { drawnParams } from '../../src/photometric/census/drawn';
-import { addLight, BAND_NAMES, NB } from '../../src/photometric/census/starlight';
+import { ageAt } from '../../src/universe/census/cosmos';
+import { CLUMPED, COLUMNS, formation, formationTable } from '../../src/universe/census/formation';
+import { AGE_GROUPS, galaxy } from '../../src/universe/census/galaxy';
+import { pathOf } from '../../src/universe/census/population';
+import { EXPONENTIAL, packSprite, sprite, spriteLight, SPRITE_FLOATS, VAUCOULEURS } from '../../src/universe/census/sprite';
+import { mixedDisc, packAges, starAges } from '../../src/makers/galaxy/physics/star-ages';
+import { drawnParams } from '../../src/makers/galaxy/census-drawn';
+import { addLight, BAND_NAMES, NB } from '../../src/universe/census/starlight';
 
 const name = (i: number) => ({ hi: 91, lo: i }), ask = (i: number, m = 1.2e12, z = 0) => ({ name: name(i), path: pathOf(name(i), m, z), t: ageAt(z) });
 const median = (x: number[]) => x.sort((a, b) => a - b)[x.length >> 1]!;

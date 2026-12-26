@@ -1,13 +1,13 @@
-import { MARCH_WGSL } from '../../src/photometric/volume/march-wgsl';
+import { MARCH_WGSL } from '../../src/engine/volume/march-wgsl';
 import { describe, expect, it } from 'vitest';
 import {
   BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A, BAND_LUT_N_STAR as N, SURVEY_PRESETS, channelExposure, channelGrainOptics, channelNotes, compileBandLut, hydrogenLineFlux,
-} from '../../src/photometric/spectra';
-import type { ObsState } from '../../src/photometric/types';
-import { grainK } from '../../src/photometric/physics/dust/grain';
-import { nuOfUm, umOfNu } from '../../src/photometric/physics/spectrum/domain';
-import { freeFreeEmissivity } from '../../src/photometric/physics/spectrum/freefree';
-import { CENTRE_UM, channelBand, wavelengthLabel } from '../../src/photometric/physics/spectrum/passband';
+} from '../../src/makers/galaxy/spectra';
+import type { ObsState } from '../../src/makers/galaxy/types';
+import { grainK } from '../../src/makers/galaxy/physics/dust/grain';
+import { nuOfUm, umOfNu } from '../../src/core/spectrum-domain';
+import { freeFreeEmissivity } from '../../src/makers/galaxy/physics/spectrum/freefree';
+import { CENTRE_UM, channelBand, wavelengthLabel } from '../../src/makers/galaxy/physics/spectrum/passband';
 
 const obs = (um: [number, number, number], widths?: ObsState['bandWidths']) => ({
   surveyPreset: 'custom_lambda', bandIds: ['custom_r', 'custom_g', 'custom_b'], bandWavelengthsUm: um, bandWidths: widths,

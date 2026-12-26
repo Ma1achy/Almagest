@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { MILKY_WAY, sunPose } from '../src/photometric/milky-way';
+import { MILKY_WAY, sunPose } from '../src/makers/galaxy/milky-way';
 
 // The Milky Way reference harness. Render the default scenario from the Sun
 // at fixed Galactic pointings and measure the statistics that

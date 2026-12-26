@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { decodePq, decodeSrgb, encodePq, encodeSrgb } from '../../src/photometric/gpu/display';
+import { decodePq, decodeSrgb, encodePq, encodeSrgb } from '../../src/engine/gpu/display';
 
 it('round trips SDR and PQ across both transfer functions including the knees', () => {
   let srgb = 0, pq = 0;
@@ -14,7 +14,7 @@ it('round trips SDR and PQ across both transfer functions including the knees', 
   expect(encodeSrgb(0.18)).toBeCloseTo(0.46135613, 7);
 });
 
-import { configureOutput, wantsExtended } from '../../src/photometric/gpu/display';
+import { configureOutput, wantsExtended } from '../../src/engine/gpu/display';
 
 it('keeps unity headroom, SDR displays and opt-outs on the SDR pipeline', () => {
   expect(wantsExtended(true, true, 1)).toBe(false);
@@ -46,8 +46,8 @@ it('confirms PQ and extended P3 independently and recovers from ignored HDR dict
 });
 
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import display from '../../src/shaders/photometric/sky-and-lensing/display.wgsl?raw';
-import { SURVEY_PRESETS } from '../../src/photometric/generated/config';
+import display from '../../src/engine/light/sky/display.wgsl?raw';
+import { SURVEY_PRESETS } from '../../src/engine/config';
 
 it('stretches integrated Legacy grz flux without a second pixel-area correction', () => {
   const weights = SURVEY_PRESETS.legacy_grz.displayWeightsRgb;
@@ -64,7 +64,7 @@ it('stretches integrated Legacy grz flux without a second pixel-area correction'
   planes.forEach((p,i) => expect(result[i]).toBeCloseTo(p*Math.asinh(20*mean)/(Math.sqrt(20)*mean),6));
 });
 
-import aces from '../../src/shaders/photometric/sky-and-lensing/aces.wgsl?raw';
+import aces from '../../src/engine/light/sky/aces.wgsl?raw';
 
 for (const cinematic of [false,true]) it('preserves the disc hierarchy and highlight headroom in '+(cinematic?'Cinematic':'Ideal'),()=>{
   const levels = [0,0.00009,0.002,0.014,0.068,0.35,1,100];

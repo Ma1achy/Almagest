@@ -8,8 +8,8 @@
 // et al. (2010). W and the clustering of each a are averages over the share of space left
 // by the peaks, measured on 64 tiles of level 9 (1.7e7 Mpc^3): tools/objects/universe/cal.ts.
 // It costs a thousandth of finding them as peaks.
-import { child, uniform, type Name } from '../photometric/census/chance';
-import { LAW, haloPath, type Path } from '../photometric/census/galaxy';
+import { child, uniform, type Name } from './census/chance';
+import { LAW, haloPath, type Path } from './census/galaxy';
 import { TILE, type Vec3 } from './interface';
 import { growth2, haloBias, haloCount, massIn, radiusOf } from './cosmology';
 import { exp, log, pow } from './det';

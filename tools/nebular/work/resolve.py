@@ -10,7 +10,7 @@ def sub(t, pairs):
     for a,b in pairs:
         assert t.count(a)==1,(a,t.count(a)); t=t.replace(a,b)
     return t
-g='src/photometric/physics/dust/gamer.ts'
+g='src/makers/galaxy/physics/dust/gamer.ts'
 G=sub(res(g,['t']),[
  ("  const { q, stretch } = dustFrame(p, world, shear);\n  const { f, band } = gamerSpectrum(g, p.ratio);\n  let x = q[0] / p.topPeriod, y = q[1] / p.topPeriod, zq = q[2] / p.topPeriod;\n",
   "  const { f, band } = gamerSpectrum(g, p.ratio);\n  const twist = eddyShear(p, world, shear);\n  // The coarser strands' shift, added in each octave's own frame.\n  let x = 0, y = 0, zq = 0;\n"),
@@ -18,7 +18,7 @@ G=sub(res(g,['t']),[
  ("        const path = (1 +","        const { q, stretch } = eddyFrame(p, world, twist, f[k]!);\n        const squeeze = Math.max(stretch, p.vertical) * (b ? GAMER_SQUEEZE : 1) / p.topPeriod;\n        const path = (1 +"),
  ("        const px = x * f[k]!, py = y * f[k]!, pz = zq * f[k]!;\n","        const px = (q[0] / p.topPeriod + x) * f[k]!, py = (q[1] / p.topPeriod + y) * f[k]!, pz = (q[2] / p.topPeriod + zq) * f[k]!;\n"),
 ])
-d='src/shaders/photometric/dust-field.wgsl'
+d='src/engine/volume/shaders/dust-field.wgsl'
 band='''    let h = (j ^ (j >> 1u)) & 1u;
     let frame = dust_eddy_frame(p, sh, frequency);
     let ak = u_dust_field.amp[b][j] * gamer_drive(b, length(p.xy) * scale.x, u_dust_field.shape.zw, frequency);
@@ -55,7 +55,7 @@ D=sub(res(d,[band,gsum,ln,pair]),[
  ("    q += r.shift;\n    if (b == 0u) { stretch *= GAMER_SQUEEZE; }\n","    moved += r.shift;\n    if (b == 0u) { fp *= GAMER_SQUEEZE; }\n"),
  ("fn gamer_band(p: vec3f, fp: vec2f,","fn gamer_band(p: vec3f, moved: vec3f, fp: vec2f,"),
  ("gamer_band(p, fp, sh, b, f0);\n    if (r.next","gamer_band(p, moved, fp, sh, b, f0);\n    if (r.next")])
-v='src/shaders/photometric/volume/vt-sample.wgsl'
+v='src/engine/volume/shaders/vt-sample.wgsl'
 vb='''      let frame = dust_eddy_frame(p, sh, frequency);
       let w = gamer_resolve(fp * max(frame.w, scale.w) * frequency);
       driven[h] += ak * ak;

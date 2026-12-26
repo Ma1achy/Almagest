@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { findScenario } from './measured';
 import { PRESETS } from './measured';
-import { molecularSite } from '../../src/photometric/physics/gas/clouds';
-import type { GasMasses } from '../../src/photometric/physics/gas/masses';
-import { GasProfiles } from '../../src/photometric/physics/gas/profiles';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { molecularSite } from '../../src/makers/galaxy/physics/gas/clouds';
+import type { GasMasses } from '../../src/makers/galaxy/physics/gas/masses';
+import { GasProfiles } from '../../src/makers/galaxy/physics/gas/profiles';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 
 it.each([['milky_way', findScenario('milky_way')!.params], ['spiral', PRESETS.spiral]] as const)(
   'births and clouds of %s follow its molecular mass with radius', (_, params) => {

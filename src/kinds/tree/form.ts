@@ -1,11 +1,11 @@
 /** A few grown trees of each species, shared by all that stand anywhere: skeleton, and its shoots in bunches that lie close together. Growing one takes some 0.3 s: workers only. */
-import { type Place, type ShootAt, Skel, type Species, grow, leafArea, wood } from '../../flora/grow';
-import { GOLD, Mesh, Rand, type V3, dot, mad, noise, sat, unit } from '../../flora/kit';
-import { type Shoot, drawShoot, shoot } from '../../flora/leaf';
-import { type Put, bunches, corners, triangles } from '../../flora/pack';
-import type { Skin } from '../../flora/bark';
-import { TREES } from '../../flora/trees/all';
-import { skinOf } from '../../flora/trees/bark';
+import { type Place, type ShootAt, Skel, type Species, grow, leafArea, wood } from '../../makers/flora/grow';
+import { GOLD, Mesh, Rand, type V3, dot, mad, noise, sat, unit } from '../../makers/flora/kit';
+import { type Shoot, drawShoot, shoot } from '../../makers/flora/leaf';
+import { type Put, bunches, corners, triangles } from '../../makers/flora/pack';
+import type { Skin } from '../../makers/flora/bark';
+import { TREES } from '../../makers/flora/trees/all';
+import { skinOf } from '../../makers/flora/trees/bark';
 import type { Made } from '../../engine/kind';
 
 /** How the tree stood: share of its age, and 0 in the open to 1 in a closed wood. */
@@ -17,7 +17,7 @@ export const nameOf = (k: FormKey): string => JSON.stringify([k.species, k.stand
 export const EACH = 64;
 const WOOD = 0, LEAF = 1, TIP = 2, VARIANTS = 4;
 export const speciesOf = (id: string): Species => { const S = TREES[id]; if (!S) throw new Error(`No tree '${id}'`); return S; };
-/** The oak has bark of its own (flora/bark.ts); all others the bark of their kind. */
+/** The oak has bark of its own (makers/flora/bark.ts); all others the bark of their kind. */
 const barkOf = (id: string, seed: number) => id === 'oak' ? undefined : skinOf(TREES[id]!.bark, seed);
 const tipOf = (S: Species) => S.shoot.extra;
 

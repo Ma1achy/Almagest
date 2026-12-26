@@ -1,4 +1,4 @@
-// Points of light in a strip, each spread over 4 x 4 pixels as the spheres' own are (body/trace.wgsl): the sum over the pixels does not depend on where between
+// Points of light in a strip, each spread over 4 x 4 pixels as the spheres' own are (engine/body/shaders/trace.wgsl): the sum over the pixels does not depend on where between
 // them it lies. They are added up, so their order does not matter. Follows on the head and POINT, with `pool` the rows of the points.
 struct Eye { size: vec2f, focal: f32, near: f32, top: f32, height: f32, white: f32, pad1: f32 }
 @group(0) @binding(0) var<uniform> eye: Eye;
@@ -61,5 +61,5 @@ fn spline(offset: f32) -> f32 {
   let slant = 1.0 + dot(p, p);
   let cover = min(s.far.z * slant * sqrt(slant), 30.0) * part;
   let light = select(s.hazed, s.bare * passes, behind) * part * open / eye.white;
-  return Spread(vec4f(min(light, vec3f(6e4)), 0.0), vec4f(select(cover, 0.0, behind) * open, cover * open, cover * over, cover * open * log2(km)));
+  return Spread(vec4f(fit_light(light, 6e4), 0.0), vec4f(select(cover, 0.0, behind) * open, cover * open, cover * over, cover * open * log2(km)));
 }

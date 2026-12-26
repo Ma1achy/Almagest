@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { ALL_SCENARIOS } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { stellarPattern } from '../../src/photometric/stellar-volume';
-import { starLayerFace } from '../../src/photometric/physics/stellar-layers';
-import { NearGroups } from '../../src/photometric/subsystems/near-groups';
+import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { stellarPattern } from '../../src/engine/volume/stellar-volume';
+import { starLayerFace } from '../../src/makers/galaxy/physics/stellar-layers';
+import { NearGroups } from '../../src/makers/galaxy/subsystems/near-groups';
 
 // The frame works on contexts a worker sent: plain data, no methods. One throw there drops the graphics device.
 it.each(['star_bright', 'artefact_trail', 'gz2_merger', 'layered_lensed_merger', 'deep_field', 'jellyfish_rps'])('draws %s from the worker\'s copy', (id) => {

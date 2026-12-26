@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { columnMips, columnSigma, logVariance, turbulentCube } from '../../src/photometric/physics/gas/turbulence';
+import { columnMips, columnSigma, logVariance, turbulentCube } from '../../src/makers/galaxy/physics/gas/turbulence';
 
 it('has a reproducible Gaussian log field and unit mean projected column', () => {
   const field = turbulentCube();

@@ -258,7 +258,7 @@ def condition(j, obs):
         bar = incidence * np.clip((obs["bar"] - 0.045) * 4, 0, 0.85)
     if not s4:
         # Axis ratio with the transverse dispersion of the earlier fit: the
-        # profile of physics/stellar-bar.ts has a dispersion of .35 b.
+        # profile of makers/galaxy/physics/stellar-bar.ts has a dispersion of .35 b.
         p["barWidth"] = float(
             np.clip(
                 0.533

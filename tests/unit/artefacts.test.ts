@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
-import { ghostPupil, trailSigmaPx } from '../../src/photometric/observe/artefacts';
+import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/camera/camera-optics';
+import { ghostPupil, trailSigmaPx } from '../../src/engine/camera/observe/artefacts';
 
 describe('optical artefacts', () => {
   const hst = PHYSICAL_CAMERA_PRESETS.hst_acs;

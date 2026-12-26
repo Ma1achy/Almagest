@@ -1,6 +1,6 @@
 /** The stars: 8785 real ones down to V 6.5 (Hipparcos, already in the engine), and fainter ones as numbers. */
-import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from '../photometric/scene/hipparcos-data';
-import { meanExtinctionV } from '../photometric/scene/solar-neighbourhood';
+import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from '../generated/hipparcos-data';
+import { meanExtinctionV } from '../makers/galaxy/scene/solar-neighbourhood';
 import { clamp, dex, log10 } from './light';
 import { Chance, seedOf } from './chance';
 import { fromGalactic, toGalactic, type Equatorial } from './ephemeris';

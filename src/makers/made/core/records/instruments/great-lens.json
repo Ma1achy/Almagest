@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "id": "great-lens",
+ "base": "the widest lens glass will bear, in a turning house",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 9817,
+ "step": "iron",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 0.8,
+  "faint": 14.2,
+  "field": 0.2
+ },
+ "place": {
+  "where": "peak"
+ },
+ "craft": {
+  "wait": 0.1
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

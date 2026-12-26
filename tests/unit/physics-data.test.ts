@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { params, sources } from '../../src/photometric/physics/data/params';
+import { params, sources } from '../../src/makers/galaxy/physics/data/params';
 
 it('keeps G2 priors traceable and flags assumptions as soft', () => {
   const keys = new Set<string>();

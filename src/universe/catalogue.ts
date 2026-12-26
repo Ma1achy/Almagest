@@ -4,10 +4,10 @@
 // down to level 12 (8 Mpc, 4e9 Suns). A tile is opened only if the brightest galaxy its
 // haloes could hold would pass the cut at its nearest point, and only if its haloes can
 // lie in the region asked about. So a far view needs the coarse levels alone.
-import { child, uniform, normal, type Name } from '../photometric/census/chance';
-import { expansion, HUBBLE_GYR } from '../photometric/census/cosmos';
-import { LAW, haloPath, type Galaxy, type Path } from '../photometric/census/galaxy';
-import { BAND_NAMES, NB } from '../photometric/census/starlight';
+import { child, uniform, normal, type Name } from './census/chance';
+import { expansion, HUBBLE_GYR } from './census/cosmos';
+import { LAW, haloPath, type Galaxy, type Path } from './census/galaxy';
+import { BAND_NAMES, NB } from './census/starlight';
 import { mostLight } from './bounds';
 import { chiAt, COSMOLOGY, ETA_NOW, etaOf, growth, growth2, haloCount, radiusOf, zOfEta } from './cosmology';
 import { COARSEST, sample, spacing, TIDE } from './field';
@@ -109,6 +109,8 @@ export class Sky implements Catalogue {
   constructor(o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); }
 
   // --- tiles -------------------------------------------------------------------
+  /** A tile's fields, for the matter between the galaxies (kinds/early/web.ts). */
+  knot(level: number, cell: Vec3) { return this.web.knot(level, cell); }
   hosts(level: number, cell: Vec3): HostTile {
     const k = `${level}/${cell[0]}/${cell[1]}/${cell[2]}`, old = this.tiles.get(k);
     if (old) return old;

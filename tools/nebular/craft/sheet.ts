@@ -5,8 +5,8 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { random } from '../../../src/photometric/physics/gas/clouds';
-import { hasCrafted } from '../../../src/photometric/physics/nebular/crafted';
+import { random } from '../../../src/makers/galaxy/physics/gas/clouds';
+import { hasCrafted } from '../../../src/makers/galaxy/physics/nebular/crafted';
 import { Painter } from './march';
 import { region, scene, unpicked, type V3 } from './region';
 

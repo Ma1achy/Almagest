@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../../src/core/camera';
-import { decodeStateFromHash, encodeStateToHash } from '../../../src/photometric/export';
-import { ALL_SCENARIOS } from '../../../src/photometric/presets';
-import type { PersistentGalaxyState } from '../../../src/photometric/types';
+import { decodeStateFromHash, encodeStateToHash } from '../../../src/engine/export';
+import { ALL_SCENARIOS } from '../../../src/makers/galaxy/presets';
+import type { PersistentGalaxyState } from '../../../src/makers/galaxy/types';
 import { defaultSessionState } from '../../../src/session/renderer-session';
-import { seedOf, type SavedSystem } from '../../../src/session/star-system';
+import type { SavedSystem } from '../../../src/session/star-system';
+import { BORN } from '../../../src/universe/systems/remnant';
+import { starPlace, starSeed } from '../../../src/universe/address';
 import { HOME } from '../../../src/session/universe';
 import { fromLayers, fromSaved, fromText, layersOf, placeHash, readHash, readPlace, sceneKeys, toSaved, toText, WORLD, writePlace, type PlaceRecord, type SavedPlace } from '../../../src/names/place';
 import { ROOM } from '../../../src/names/picture/tile';
@@ -15,7 +17,7 @@ const state = (scene: string, cam: Partial<CameraState> = {}, seed?: number): Pe
 const saved = (s: PersistentGalaxyState, more: Partial<SavedPlace> = {}): SavedPlace => ({ hash: encodeStateToHash(s, true), moment: '0', ...more });
 /** As the star field hands a star over: 32-bit places and amplitude, 16-bit age and metals. */
 const half = (h: number) => { const e = h >> 10 & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15)); };
-const star = (): SavedSystem => { const at = [to(2), to(2), to(.05)].map(Math.fround) as V3, a = Math.fround(-20 + 15 * rnd()), age = Math.min(13.5, Math.max(1e-3, 10 ** (half(15360 + Math.floor(4000 * rnd())+2000) - 9))); return { seed: seedOf(7, Math.floor(rnd() * 2 ** 32), at), mass: 1, light: Math.log1p(Math.exp(a)) * 1e6, age: Number(age.toPrecision(6)), metals: Number(half(rnd() < .5 ? 48000 : 14000).toPrecision(4)), at, star: true }; };
+const star = (): SavedSystem => { const at = [to(2), to(2), to(.05)].map(Math.fround) as V3, a = Math.fround(-20 + 15 * rnd()), age = Math.min(13.5, Math.max(1e-3, 10 ** (half(15360 + Math.floor(4000 * rnd())+2000) - 9))); return { seed: starSeed(7, starPlace(Math.floor(rnd() * 2 ** 32), at)), mass: 1, light: Math.log1p(Math.exp(a)) * 1e6, age: Number(age.toPrecision(6)), metals: Number(half(rnd() < .5 ? 48000 : 14000).toPrecision(4)), at, star: true, ...rnd() < .8 ? { crowd: Math.floor(32 * rnd()), ...rnd() < .2 ? { dead: BORN[Math.floor(256 * rnd())]! } : {} } : {} }; };
 const turn = () => { const v = [to(1), to(1), to(1), to(1)], n = Math.hypot(...v); return v.map(x => x / n) as [number, number, number, number]; };
 const samePose = (a: CameraState, b: CameraState, near = 1) => {
   const ea = cameraEye(a), eb = cameraEye(b), fa = cameraFocalPx(a) * (a.digitalZoom ?? 1), fb = cameraFocalPx(b) * (b.digitalZoom ?? 1); expect(Math.hypot(...ea.map((x, i) => x - eb[i]!)) / near * fa).toBeLessThan(.1);
@@ -46,7 +48,7 @@ describe('the core of a place', () => {
   });
   it('with the first layer alone the place stands, and it says what is lost', () => {
     const r: PlaceRecord = { world: WORLD, scene: { id: 'spiral', seed: 7 }, changed: true, moment: (12345n << 32n) + 99n, camera: { offset: [1, 2, 3], turn: turn(), fov: 12, mode: 'orbit', pivot: [0, 0, 0] } }, got = fromLayers({ core: layersOf(r).core })!;
-    expect(got.missing).toEqual(['lens', 'fraction', 'settings']); expect(got.record.moment).toBe(12345n << 32n); expect(got.record.camera.offset[2]).toBeCloseTo(3, 9); expect(fromLayers(layersOf({ ...r, world: WORLD + 1 }))!.missing).toContain('world');
+    expect(got.missing).toEqual(['lens', 'common', 'fraction', 'settings']); expect(got.record.moment).toBe(12345n << 32n); expect(got.record.camera.offset[2]).toBeCloseTo(3, 9); expect(fromLayers(layersOf({ ...r, world: WORLD + 1 }))!.missing).toContain('world');
     // A record from before the last change of the universe says so: its galaxy may be another one now.
     expect(fromLayers(layersOf({ ...r, world: WORLD - 1 }))!.missing).toContain('world');
   });
@@ -96,7 +98,7 @@ describe('the bytes are frozen', () => {
   it('a system of the scene list goes by its name, and no other word does', () => {
     const r: PlaceRecord = { ...foot, system: 'wet-world', state: undefined, camera: { ...foot.camera, frame: 'wet-world/world/ground' } };
     for (const size of ['whole', 'core'] as const) expect(readPlace(writePlace(r, size))!.record).toMatchObject({ system: 'wet-world', camera: { frame: 'wet-world/world/ground', walking: true } });
-    for (const system of ['Wet world', 'system-5', '', 'x', '../a', 'a'.repeat(16)]) if (system) expect(() => writePlace({ ...r, system }, 'core')).toThrow();
+    for (const system of ['Wet world', 'system-5', '', 'x', '../a', 'Wet-world', 'a'.repeat(32)]) if (system) expect(() => writePlace({ ...r, system }, 'core')).toThrow();
     const v: SavedPlace = saved(state('spiral'), { system: 'wet-world', place: { frame: 'wet-world/world', offset: [1, 2, 3] } }); expect(toSaved(readPlace(writePlace(fromSaved(v, 'spiral')!, 'whole'))!.record, state('barred'))).toEqual(v);
   });
   it('the seed of another universe comes back in both sizes and in a link; the usual one costs nothing and is never written', () => {

@@ -1,14 +1,14 @@
-import { VolumeKind } from '../../src/photometric/types';
+import { VolumeKind } from '../../src/makers/galaxy/types';
 import { describe, expect, it } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { emissionSettings, generateGalaxySplats, generateProceduralSplats } from '../../src/photometric/procedural';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { emissionSettings, generateGalaxySplats, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import {
   collideDust, deformSplatRange, newMapSample, quatToMat3, symEigen3, type DeformationMap,
-} from '../../src/photometric/scene/deformation';
-import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
-import { evaluateDynamicalMerger } from '../../src/photometric/sim/merger-sim';
+} from '../../src/makers/galaxy/scene/deformation';
+import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
+import { evaluateDynamicalMerger } from '../../src/makers/galaxy/sim/merger-sim';
 import { orbitRotationMatrix } from '../../src/core/camera';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, metaArchetype, metaComponent } from '../../src/photometric/types';
+import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, metaArchetype, metaComponent } from '../../src/makers/galaxy/types';
 
 // Splats in a merger must follow the flow that carries them, and the timeline must move them
 // continuously. Every check here measures the output buffer or the map's own positions, never the

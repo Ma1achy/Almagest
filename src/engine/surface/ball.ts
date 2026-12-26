@@ -1,5 +1,5 @@
 /** A ball of 20 n x n triangles: twin of ball_corner in ../kind.wgsl, and a mesh of it for jobs. */
-import type { V3 } from '../matter/types';
+import type { V3 } from '../../core/matter-types';
 
 const A = 0.525731112, B = 0.850650808;
 const POINTS: readonly V3[] = [[-A, B, 0], [A, B, 0], [-A, -B, 0], [A, -B, 0], [0, -A, B], [0, A, B], [0, -A, -B], [0, A, -B], [B, 0, -A], [B, 0, A], [-B, 0, -A], [-B, 0, A]];
