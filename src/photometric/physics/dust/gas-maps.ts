@@ -15,7 +15,7 @@ import { GAS_MAP_R, GAS_MAP_PHI, HALPHA_PER_SFR, HALPHA_UNIT, DIG_FRACTION, DIG_
 export { GAS_MAP_R, GAS_MAP_PHI, CLOUD_ROWS, HALPHA_PER_SFR, HALPHA_UNIT, DIG_FRACTION, DIG_GRID, logVariance, TAU_PER_H, packClouds } from './gas-map-parts';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../spectrum/domain';
 import { leakedPhotons } from '../nebular/leaks';
-import { atomicColumn, molecularColumn } from '../gas/profiles';
+import { dustColumns } from './dust-columns';
 import { cloudComponents, nearClouds, measuredShare, NEAR_WARM } from '../../subsystems/local-ism';
 import { namedClouds } from './named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
@@ -191,18 +191,13 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   const rows = Array.from({ length: nR }, (_, i) => {
     const r = rMinKpc * Math.exp(lnSpan * (i + .5) / nR);
     const offset = shiftAt((i + .5) / nR);
-    const pair = radialPair(t, r);
-    const hi = atomicColumn(g, r);
-    const h2 = molecularColumn(g, r) / g.masses.mH2;
-    const lift = (1 - pair.f) * pair.a.lift + pair.f * pair.b.lift;
-    const kd = KAPPA_D * pair.dg, ep = t.ep;
+    const { atomic, molecular, lifted, h2 } = dustColumns(t, r);
     const area = rowArea(i);
-    const molecular = kd * (1 - ep) * h2 * t.mH2;
     const sfr = h2 * t.mH2 * 1e6 / t.depletion * k * k;
     rowMass[i] = area * (1 - p.diffuseH2) * molecular;
     sfrTotal += area * sfr;
-    return { r, offset, atomic: kd * (1 - ep) * hi, diffuse: p.diffuseH2 * molecular,
-      clumped: (1 - p.diffuseH2) * molecular, lifted: pair.dg ? KAPPA_D * h2 * lift * ep * t.dustMass : 0,
+    return { r, offset, atomic, diffuse: p.diffuseH2 * molecular,
+      clumped: (1 - p.diffuseH2) * molecular, lifted,
       young: sfr, digNorm: 0 };
   });
   for (const c of clouds) {

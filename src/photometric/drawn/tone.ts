@@ -2,6 +2,10 @@
 export const MOST = .92;
 /** Cover wanted, from the light the engine would show (0 to 1, as encoded for the screen). */
 export const coverOf = (shown: number, inkIsLight: boolean) => MOST * Math.min(Math.max(inkIsLight ? shown : 1 - shown, 0), 1);
+/** Where dots begin to run together, and how much further their cover may go. In the good drawings 97 of 100 inked squares are at most .77 full; the heart is black by its own scribble. */
+export const DOTS = { ink: [.45, .27], dry: [.3, .2] } as const;
+/** Cover that dots are asked for: all of it while they stand apart, ever less of what is beyond. However hard the light, a bright arm stays stipple and its pen line is seen. */
+export const dotted = (cover: number, [from, room]: readonly [number, number]) => cover <= from ? cover : from + room * (1 - Math.exp((from - cover) / room));
 /** Marks fall on each other: the area of ink to put down for a cover. */
 export const areaFor = (cover: number) => -Math.log(1 - Math.min(cover, .985));
 

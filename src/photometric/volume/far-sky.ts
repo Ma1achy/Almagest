@@ -127,7 +127,7 @@ export class FarSky {
   readonly dist: GPUTexture;
   readonly map: GPUBuffer;
   readonly eyes: GPUBuffer;
-  readonly stats = { frames: 0, tiles: 0, rays: 0, fromStore: 0 };
+  readonly stats = { frames: 0, lists: 0, tiles: 0, rays: 0, fromStore: 0 };
   /** Something in view is still to be marched: draw on. */
   pending = false;
   private readonly tiles = new Map<number, Kept>();
@@ -212,7 +212,7 @@ export class FarSky {
    * March the tiles this frame may, then draw the planes. False: the store cannot show this view yet, and the caller marches.
    * `key`: what the tiles depend on beside the eye. `version`: of the tree they were marched through; `settled`: it is whole for this eye.
    */
-  frame(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, key: string, version: string | number, settled: boolean, vt: GPUBindGroup, by?: Pieces): boolean {
+  frame(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, key: string, version: string | number, settled: boolean, vt: GPUBindGroup, by?: Pieces, draws = true): boolean {
     this.clock++; this.stats.frames++;
     if (key !== this.key) { this.clear(); this.key = key; this.versions.clear(); }
     const eye = cameraEye(camera), now = this.versionOf(version);
@@ -222,11 +222,14 @@ export class FarSky {
     const asked = this.asked(), list = settled ? wanted(this.tiles, { ...view, asked }, eye, now) : [], todo = list.slice(0, this.builders.length);
     for (const name of [...view.seen, ...floorTiles, ...asked, ...view.round]) { const t = this.tiles.get(name); if (t) t.used = this.clock; }
     this.march(enc, camera, obs, todo, eye, now, vt, by);
-    this.pending = list.length > todo.length || !settled;
+    // Readers by direction are drawn before the tiles of a frame: they need one more to show the last of them.
+    this.pending = list.length > (draws ? todo.length : 0) || !settled;
     const far = (name: number) => { const t = this.tiles.get(name); return !t || Math.hypot(...eye.map((x, i) => x - t.eye[i]!)) * TILE / 2 * 2 ** level > HELD_AT; };
     const whole = !view.seen.some(far) && !floorTiles.some(name => !this.tiles.has(name));
     this.tell(obs, whole, Math.max(level, ...asked.map(name => partsOf(name).level)));
-    if (!whole) return false;
+    this.list(eye);
+    // Kept for bent rays only: the view itself is marched as ever.
+    if (!whole || !draws) return false;
     this.show(enc, camera, obs, eye, level);
     this.stats.fromStore++;
     return true;
@@ -242,6 +245,17 @@ export class FarSky {
     this.told = now;
     u.set([...CUTS, FAR, obs[36]!, obs[37]!, obs[38]!, sr]); new Uint32Array(u.buffer).set([fine, FLOOR, +whole, 0], 8);
     this.dev.queue.writeBuffer(this.viewU, 0, u);
+  }
+  private listed = '';
+  /** Which slot holds which direction, and each tile's eye less this frame's: for every reader, also when the view itself is marched. */
+  private list(eye: readonly number[]): void {
+    const at = `${eye}|${this.stats.tiles}|${[...this.tiles.keys()].join()}`;
+    if (at === this.listed) return;
+    this.listed = at; this.stats.lists++;
+    const eyes = new Float32Array(this.eyes.size / 4);
+    for (const t of this.tiles.values()) eyes.set(t.eye.map((x, i) => x - eye[i]!), 4 * t.slot);
+    this.dev.queue.writeBuffer(this.eyes, 0, eyes);
+    this.dev.queue.writeBuffer(this.map, 0, tileMap(new Map([...this.tiles].map(([name, t]) => [name, t.slot]))) as Uint32Array<ArrayBuffer>);
   }
   /** The camera has left what the store is for: its readers show what they did without it. */
   rest(): void { this.pending = false; if (this.told) this.tell(new Float32Array(80), false, FLOOR); }
@@ -309,10 +323,7 @@ export class FarSky {
     // The planes of the frame before stand.
     if (at === this.drawn) return;
     this.drawn = at;
-    const eyes = new Float32Array(this.eyes.size / 4);
-    for (const t of this.tiles.values()) eyes.set(t.eye.map((x, i) => x - eye[i]!), 4 * t.slot);
-    this.dev.queue.writeBuffer(this.u, 0, u); this.dev.queue.writeBuffer(this.eyes, 0, eyes);
-    this.dev.queue.writeBuffer(this.map, 0, tileMap(new Map([...this.tiles].map(([name, t]) => [name, t.slot]))) as Uint32Array<ArrayBuffer>);
+    this.dev.queue.writeBuffer(this.u, 0, u);
     const pass = enc.beginComputePass({ label: 'far sky read' });
     pass.setPipeline(this.readPipe); pass.setBindGroup(0, this.readBg!);
     pass.dispatchWorkgroups(Math.ceil(Math.ceil(camera.width / 2) / 8), Math.ceil(Math.ceil(camera.height / 2) / 8));

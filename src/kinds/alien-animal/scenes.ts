@@ -1,12 +1,20 @@
 import type { KindScene } from '../../engine/scene';
 import { onSite } from '../../engine/scene';
+import { PICTURES } from '../../fauna/aloft/pictures.ts';
+import { CLIPS } from '../../fauna/aloft/picture';
+import { airClip, airScene } from '../../fauna/aloft/scenes';
+import { CASTS } from '../../fauna/cast/casts';
+import { GROUPS } from '../../fauna/cast/groups';
+import { castScene, groupScene, sheetScene, spotScene } from '../../fauna/cast/scenes';
+import { SPOTS } from '../../fauna/cast/spots';
 import { animalsOf } from '../../alien/animals';
 import { ANIMAL_PLACES, alienScene, type AnimalPlace } from '../../alien/places';
+import { COUSINS, type CousinId } from '../../alien/cousins';
 import { DESIGNS } from '../../fauna/plans/bodies';
 import type { V3 } from '../../fauna/plans/kit';
 import type { Being } from '../../fauna/plans/words';
-import { STUDIES } from './counts';
-import { after, animalAt, sizeTurn, type Animal, type Part } from './index';
+import { STUDIES } from '../../fauna/counts';
+import { after, animalAt, sizeTurn, type Animal, type Part } from '../../fauna/kind';
 
 const HERE = onSite(0, [0, 0, 0], 0).place, rad = Math.PI / 180, SHAPE = 10 / 16;
 /** Pictures of the old makers were given by their width. */
@@ -21,11 +29,11 @@ function study(design: string, pose: string, name: string, more: Partial<Being> 
 }
 const TEN_WORLD = Object.fromEntries(Object.entries(DESIGNS).filter(([, d]) => d.soil).map(([n]) => [n, 1]));
 /** The animals of an old place, on a level site: the whole place, with ground, plants and sky, is a scene of src/alien. */
-function placed(id: AnimalPlace, cam?: 'body' | 'face'): KindScene<Animal, Part> {
+function placed(id: AnimalPlace | CousinId, cam?: 'body' | 'face' | 'wide' | 'eye' | 'close'): KindScene<Animal, Part> {
   const at = { id, ...cam && { cam } }, view = () => alienScene(at).view; let made: KindScene<Animal, Part>['items'] | undefined;
   return {
     name: cam ? `${id} ${cam}` : `in ${id}`, get items() { return made ??= animalsOf(alienScene(at).scene).map(({ being, m }, n) => { const { size, turn } = sizeTurn(m); return animalAt(n, { frame: HERE.frame, offset: [m[3]!, m[7]!, m[11]!], turn: after(HERE.turn, turn) }, being, { size }); }); },
-    get eye() { return view().eye; }, get to() { return view().look; }, get fovDeg() { const { fov, size } = view(); return high(fov, size[1] / size[0]); }, get sun() { const [az, el] = view().sun as [number, number]; return { heightDeg: el, azimuthDeg: bearing(az) }; }, ...id in LIKE && { like: [LIKE[id]!] },
+    get eye() { return view().eye; }, get to() { return view().look; }, get fovDeg() { const { fov, size } = view(); return high(fov, size[1] / size[0]); }, get sun() { const [az, el] = view().sun as [number, number]; return { heightDeg: el, azimuthDeg: bearing(az) }; }, ...(id in LIKE || cam) && { like: [(LIKE as Record<string, string>)[id] ?? `earth-cousins-images/${id}-${cam}`] },
   };
 }
 const LIKE: Partial<Record<AnimalPlace, string>> = Object.fromEntries(['grazers', 'ringer', 'browsers', 'leapers', 'drink', 'nest', 'rollers', 'giant', 'hider', 'fliers', 'drifters', 'colony'].map(n => [n, `alien-beasts-images/${n}-place`]));
@@ -36,7 +44,8 @@ export const scenes: readonly KindScene<Animal, Part>[] = [
   ...drawn.flatMap(([n, d]) => Object.keys(d.poses).map(p => study(n, p, `${n} ${p}`))),
   ...drawn.map(([n]) => study(n, 'clip', `${n} moving`)),
   ...Object.keys(DESIGNS).filter(n => n.startsWith('first ')).map(n => study(n, 'stand', n)),
-  ...ANIMAL_PLACES.map(id => placed(id)),
+  ...ANIMAL_PLACES.map(id => placed(id)), ...COUSINS.flatMap(id => (['wide', 'eye', 'close'] as const).map(cam => placed(id, cam))),
   ...(['grazers', 'ringer', 'browsers', 'leapers', 'rollers', 'giant', 'hider', 'fliers', 'drifters', 'colony'] as const).map(id => placed(id, 'body')), ...(['grazers', 'browsers', 'rollers', 'hider'] as const).map(id => placed(id, 'face')),
   ].map(heavy),
+  ...Object.keys(CASTS).filter(c => CASTS[c]!.imagined).map(c => castScene(c, `dinosaurs-images/finished/${c}`)), ...Object.keys(SPOTS).map(spotScene), ...['lyre', 'sel', 'vesper'].flatMap(w => [sheetScene(w), sheetScene(w, true)]), ...Object.keys(GROUPS).map(groupScene), ...Object.keys(PICTURES).map(airScene), ...Object.keys(CLIPS).map(airClip),
 ];

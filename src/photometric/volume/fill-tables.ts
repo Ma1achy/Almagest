@@ -5,6 +5,8 @@
  * version from the galaxy's field contracts, never from packets.
  */
 import { defaultDustFieldParams, dustFieldUniform, inverseWeight } from '../physics/dust/field';
+import { VT_IDENTITY, vtLocal } from './placement';
+import type { VtGalaxy } from './scene';
 import { solarLayer } from '../physics/dust/density';
 import { CALM_LOSS, GAS_PARAM_VEC4, HALPHA_PER_SFR, HALPHA_UNIT, GAS_TABLE } from '../physics/dust/gas-maps';
 import { SFR_SUN } from '../physics/gas/disc-structure';
@@ -171,12 +173,15 @@ export function vtFillComp(out: Float32Array, i: number, c: { rotation: number[]
   const R = c.rotation, k = 1 / c.scale, from = new Float32Array(16);
   // mat4x3f columns: column j = R[:, j] / s; translation = -R centre / s.
   for (let j = 0; j < 3; j++) for (let r = 0; r < 3; r++) from[4 * j + r] = R[3 * r + j]! * k;
-  for (let r = 0; r < 3; r++) {
-    let v = 0;
-    for (let j = 0; j < 3; j++) v -= R[3 * r + j]! * c.centre[j]! * k;
-    from[12 + r] = v;
-  }
+  from.set(vtLocal(c, 0, 0, 0), 12);
   VtPartRows.write({ from, info: { layer: c.layer, flags: c.primary ? 1 : 0, block: 0, count: 0 }, geom: { length: k, amplitude: 1 } }, out, i * VtPartRows.rows);
+}
+
+export function vtGalaxyComp({ ctx, carried }: VtGalaxy, layer: number) {
+  const comp = new Float32Array(VT_FILL_COMP_FLOATS);
+  vtFillComp(comp, 0, { ...VT_IDENTITY, layer, primary: true });
+  comp[VtPartRows.float('geom', 'amplitude')] = ctx.gasFree ? 0 : carried?.left ?? 1;
+  return comp;
 }
 
 /**

@@ -2,12 +2,12 @@
 import { bil, mix, quad, rnd, sat, shared, smooth } from './fast.ts';
 
 // ---- terrain: nested height grids, finest first, with block maxima to skip empty air
-export interface Grid { n: number; size: number; cx: number; cy: number; h: Float32Array; max: Float32Array; b: number }
+export interface Grid { n: number; size: number; cx: number; cy: number; h: Float32Array; max: Float32Array; b: number; /** Edge share over which the next grid takes over. */ blend?: number }
 export const BLOCK = 16;
 export function grid(n: number, size: number, h: Float32Array, cx = 0, cy = 0): Grid { return { n, size, cx, cy, h, max: shared(Math.ceil(n / BLOCK) ** 2), b: Math.ceil(n / BLOCK) }; }
 export function blockMax(g: Grid): Grid { const { n, b } = g; g.max.fill(-1e9); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const v = g.h[j * n + i]!, q0 = Math.max(0, ((i - 2) / BLOCK) | 0), q1 = Math.min(b - 1, ((i + 2) / BLOCK) | 0), r0 = Math.max(0, ((j - 2) / BLOCK) | 0), r1 = Math.min(b - 1, ((j + 2) / BLOCK) | 0); for (let r = r0; r <= r1; r++) for (let q = q0; q <= q1; q++) if (v > g.max[r * b + q]!) g.max[r * b + q] = v; } return g; }
 export function ground(gs: Grid[], x: number, y: number): number {
-  let H = 0, w = 1; for (let k = 0; k < gs.length; k++) { const g = gs[k]!, c = g.size / g.n, u = (x - g.cx + g.size / 2) / c - 0.5, v = (y - g.cy + g.size / 2) / c - 0.5, last = k === gs.length - 1, e = Math.min(u, v, g.n - 1 - u, g.n - 1 - v) / (g.n * 0.06); if (e <= 0 && !last) continue; const h = quad(g.h, g.n, g.n, u, v), a = last ? 1 : e > 1 ? 1 : e * e * (3 - 2 * e); H += w * a * h; w *= 1 - a; if (w <= 0) break; } return H;
+  let H = 0, w = 1; for (let k = 0; k < gs.length; k++) { const g = gs[k]!, c = g.size / g.n, u = (x - g.cx + g.size / 2) / c - 0.5, v = (y - g.cy + g.size / 2) / c - 0.5, last = k === gs.length - 1, e = Math.min(u, v, g.n - 1 - u, g.n - 1 - v) / (g.n * (g.blend ?? 0.06)); if (e <= 0 && !last) continue; const h = quad(g.h, g.n, g.n, u, v), a = last ? 1 : e > 1 ? 1 : e * e * (3 - 2 * e); H += w * a * h; w *= 1 - a; if (w <= 0) break; } return H;
 }
 
 // ---- lights: patches of melt. 10 numbers each: place, normal (0 = shines all ways), radiance x area in three bands, area

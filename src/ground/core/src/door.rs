@@ -3,7 +3,7 @@ use crate::{lay::*, m::V, place::Stone, scenes::place};
 /// The places the engine may ask for, by their number.
 pub const PLACES: [&str; 2] = ["mars", "moon"];
 /// All other places of the old maker, from number 4 on. Those with plants (places3.rs) need a file that is not here.
-pub const OTHERS: [&str; 21] = ["titan", "europa", "io", "river-bed", "shingle", "pavement", "clay", "salt", "karst", "honeycomb", "columns", "tor", "glacier", "snow", "obsidian", "slate", "cinder", "scree-middle", "kinds-a", "kinds-b", "minerals"];
+pub const OTHERS: [&str; 22] = ["titan", "europa", "io", "river-bed", "shingle", "pavement", "clay", "salt", "karst", "honeycomb", "columns", "tor", "glacier", "snow", "obsidian", "slate", "cinder", "scree-middle", "kinds-a", "kinds-b", "minerals", "lava cinder"];
 fn named(i: usize) -> &'static str { if i < 4 { PLACES[i % 2] } else { OTHERS[i - 4] } }
 static mut SITE: Option<(usize, Site)> = None; static mut HELD: Vec<u32> = vec![]; static mut ROOM: Vec<f32> = vec![];
 fn hold(v: Vec<u32>) { unsafe { *std::ptr::addr_of_mut!(HELD) = v } }

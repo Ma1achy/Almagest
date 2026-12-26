@@ -53,7 +53,7 @@ it('is there before the engine, tells of faults, and takes keys, clicks and typi
   win.dispatchEvent(new CustomEvent('almagest:engine', { detail: { state: 'running', text: '' } })); win.dispatchEvent(new CustomEvent('almagest:engine', { detail: { state: 'running', text: '', note: 'Film is left out.' } })); frame(); expect(m.fault).toBeNull(); expect(m.told?.text).toBe('Film is left out.'); m.told = null;
 
   const { engine, session } = rig(); m.attach(engine); glass.ask(); frame(200); frame();
-  key('Enter'); expect(m.awake).toBe(true); expect(hands().map(b => b.dataset.id)).toEqual(expect.arrayContaining(['mode-fly', 'pad-set', 'tool-map', 'line-find', 'line-places']));
+  key('Enter'); expect(m.awake).toBe(true); expect(hands().map(b => b.dataset.id)).toEqual(expect.arrayContaining(['mode-fly', 'pad-set', 'tool-map'])); expect(hands().some(b => /^line-(find|places|keys|marks)$/.test(b.dataset.id!))).toBe(false);
   key('Slash', '/'); expect(m.page?.id).toBe('find');
   const field = hands().find(b => b.dataset.id === 'find-field') as Input; expect(field instanceof Input).toBe(true);
   field.value = 'barred'; field.dispatchEvent(new Event('input')); frame(); expect(m.rows()[0]!.name).toMatch(/barred/i);
@@ -67,7 +67,7 @@ it('is there before the engine, tells of faults, and takes keys, clicks and typi
   glass.read(now += 50); glass.read(now += 50); expect(session.camera.azDeg).not.toBe(az);
   const nearer: number[] = [], was = engine.approach.bind(engine); engine.approach = (by, at) => { nearer.push(by); was(by, at); }; ids['viewport-root']!.dispatchEvent(ev('wheel', { deltaY: -120, deltaX: 0, deltaMode: 0, ctrlKey: false, shiftKey: false, clientX: 300, clientY: 400, target: scene })); scene.dispatchEvent(ev('wheel', { deltaY: -120, deltaX: 0, deltaMode: 0, ctrlKey: false, shiftKey: false, clientX: 300, clientY: 400 }));
   glass.read(now += 50); expect(nearer[0]).toBeGreaterThan(0);
-  key('KeyY', 'y'); expect(engine.mode).toBe('fly'); win.dispatchEvent(ev('keydown', { code: 'KeyW', key: 'w' })); glass.read(now += 30); expect(glass.read(now += 30).forward).toBe(1); win.dispatchEvent(ev('keyup', { code: 'KeyW', key: 'w' })); glass.read(now += 30); expect(glass.read(now += 30).forward).toBe(0);
+  key('KeyY', 'y'); expect(engine.mode).toBe('fly'); win.dispatchEvent(ev('keydown', { code: 'KeyW', key: 'w' })); glass.read(now += 30); glass.read(now += 30); expect(Math.hypot(...session.camera.flyVel!)).toBeGreaterThan(0); win.dispatchEvent(ev('keyup', { code: 'KeyW', key: 'w' })); for (let i = 0; i < 90; i++) glass.read(now += 30); expect(Math.hypot(...session.camera.flyVel!)).toBeLessThan(1e-5);
   key('KeyL', 'l'); expect(hands().some(b => b.dataset.id === 'gauge')).toBe(true);
 
   // At rest nothing is drawn.

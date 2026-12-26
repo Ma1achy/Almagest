@@ -697,7 +697,7 @@ export function emitHiiNebulaeSubsystem(
       u1: rLogZ,
       // Keep dust extinction strictly in `ARCHETYPE_FRACTAL_DUST` so H II module toggling conserves 100.00% stellar luminosity!
       tauV0: 0,
-      microDetail: p.tidalProgenitor ? 2.85 : 1.32,
+      microDetail: p.tidalProgenitor || ctx.placedPopulations ? 2.85 : 1.32,
       dustOrNeb: 0.96,
       clsId: 2,
       component: SplatComponent.CLUMP,

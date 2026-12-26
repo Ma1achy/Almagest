@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "sun-tower",
+ "base": "mirrors on a tower send the Sun down to still air below ground",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 7516,
+ "step": "iron",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 0.8,
+  "field": 0.6,
+  "aim": "sun"
+ },
+ "place": {
+  "where": "peak"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

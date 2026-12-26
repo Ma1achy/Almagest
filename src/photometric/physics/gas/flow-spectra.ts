@@ -19,7 +19,20 @@ const SHOCK: Groups = [
     [.37284, .45], [.51998, .1], [1.25702, .3], [1.64400, .24]]),
   norm([[.50082, .749], [.49603, .251], [.43642, .03]]),
 ];
-export const FLOW_SPECTRA = { shock: SHOCK } as const satisfies Record<string, Groups>;
+/**
+ * Light of electrons in the field of a radio galaxy's jets: no lines but a continuum, stored as L_nu at three frequencies (tools/objects/jets-2/radio.py). Between them it is read along its
+ * power law; past them the slope of fresh gas holds [A]. Shorter than SHORTEST it gives nothing: how far the electrons reach there is not in the pieces.
+ * The light of a piece, FlowSpec.lumLsun, is here nu L_nu at 1.4 GHz as if all three groups sent there.
+ */
+export const RADIO = { ghz: [.15, 1.4, 8], slope: .65, shortestUm: 3000 } as const;
+const um = (ghz: number) => 299792.458 / ghz;
+/** Weight of each stored frequency in L_nu at a rest wavelength, um. */
+export function radioWeights(restUm: number): [number, number, number] {
+  if (!(restUm >= RADIO.shortestUm)) return [0, 0, 0];
+  const nu = um(restUm), x = Math.log(nu), at = RADIO.ghz.map(Math.log), i = x < at[1]! ? 0 : 1, f = Math.min(Math.max((x - at[i]!) / (at[i + 1]! - at[i]!), 0), 1), out: [number, number, number] = [0, 0, 0];
+  out[i] = (1 - f) * (RADIO.ghz[i]! / nu) ** RADIO.slope; out[i + 1] = f * (RADIO.ghz[i + 1]! / nu) ** RADIO.slope; return out;
+}
+export const FLOW_SPECTRA = { shock: SHOCK, radio: RADIO.ghz.map(g => [[um(g), 1]] as const) } as const satisfies Record<string, Groups>;
 export type FlowSpectrum = keyof typeof FLOW_SPECTRA;
 /** Place of a spectrum in the band buffer and in a packet's fourth score. */
 export const flowSpectrumIndex = (name: FlowSpectrum) => Object.keys(FLOW_SPECTRA).indexOf(name);

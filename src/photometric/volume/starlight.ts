@@ -24,7 +24,7 @@ import { VT_SAMPLER_WGSL } from './fill';
 import { GasParams } from '../physics/dust/gas-rows';
 import { VtEyeRows } from './layout';
 import type { VtGasMaps } from './gas';
-import type { VtPlace } from './placement';
+import { vtLocal, type VtPlace } from './placement';
 import { smoothstep01 } from '../physics/smooth';
 import { starLayers } from '../physics/stellar-layers';
 import { half, youngClass, youngPolar, youngSources } from './young-map';
@@ -142,7 +142,7 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
     else if (kind === VolumeKind.CLUSTER && part === SplatComponent.CLUMP) pop = 5;
     else if (kind === VolumeKind.STELLAR && id < 500000) {
       pop = part === SplatComponent.BULGE ? 0 : part === SplatComponent.HALO ? 1 : part === SplatComponent.BAR ? 2
-        : part === SplatComponent.DISC ? (id % 5 === 0 ? 4 : 3) : -1;
+        : part === SplatComponent.DISC || part === SplatComponent.TIDAL ? (id % 5 === 0 ? 4 : 3) : -1;
     }
     if (pop < 0) continue;
     const spec = words[o + Word.spec01]!, [ia, fa] = axis(ages, half(spec & 0xffff)), [iz, fz] = axis(zs, half(spec >>> 16));
@@ -157,8 +157,8 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
       t[b]! += l * (1 - fa) * fz; t[b + 1]! += l * fa * fz;
     };
     if (at && (pop === 3 || pop === 5 && !at.placed)) {
-      const d = [0, 1, 2].map(k => splats[o + k]! - at.centre[k]!), along = (k: number) => at.rotation[3 * k]! * d[0]! + at.rotation[3 * k + 1]! * d[1]! + at.rotation[3 * k + 2]! * d[2]!;
-      const inner = 1 - smoothstep01(.33, .73, Math.hypot(along(0), along(1)) / at.scale);
+      const [x, y] = vtLocal(at, splats[o]!, splats[o + 1]!, splats[o + 2]!);
+      const inner = 1 - smoothstep01(.33, .73, Math.hypot(x, y));
       add(pop, (1 - inner) * lr); add(pop === 3 ? 6 : 7, inner * lr);
     } else add(pop, lr);
   }
@@ -417,10 +417,10 @@ export class Starlight {
     const leaves = budget.compact.map(() => 1);
     if (!regions.length) return { regions: [] as StarlightScene['glow'], leaves };
     const dev = this.device, size = 8 * regions.length, S = GPUBufferUsage.STORAGE;
-    const list = dev.createBuffer({ size: 2 * size, usage: S | GPUBufferUsage.COPY_DST });
+    const list = dev.createBuffer({ label: 'starlight probe, list', size: 2 * size, usage: S | GPUBufferUsage.COPY_DST });
     dev.queue.writeBuffer(list, 0, Float32Array.from(regions.flatMap(r => [...r.centre, r.system])));
-    const found = dev.createBuffer({ size, usage: S | GPUBufferUsage.COPY_SRC });
-    const read = dev.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const found = dev.createBuffer({ label: 'starlight probe', size, usage: S | GPUBufferUsage.COPY_SRC });
+    const read = dev.createBuffer({ label: 'starlight probe, read', size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const enc = dev.createCommandEncoder({ label: 'starlight regions' }), p = enc.beginComputePass();
     p.setPipeline(this.dustAt);
     p.setBindGroup(0, dev.createBindGroup({ layout: this.dustAt.getBindGroupLayout(0), entries: [

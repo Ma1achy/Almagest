@@ -14,8 +14,8 @@ import type { GasTextures } from '../../physics/dust/gas-compute';
 
 const turn = Math.PI * 2;
 
-function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: number) {
-  const { rows, ...header } = prepareGasMaps(gas, ctx, n, n, true);
+function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: number, named: boolean) {
+  const { rows, ...header } = prepareGasMaps(gas, ctx, n, n, named);
   const { bar, profiles: g } = gas.tables, model = gas.model;
   const patterns = armPatterns(ctx);
   const data: number[] = [], list: number[] = [];
@@ -85,9 +85,9 @@ export async function acceptedGasPasses(device: GPUDevice, outputs: (n: number, 
   const module = device.createShaderModule({ code: source, label: 'Gas map rasteriser, accepted' });
   const pipeline = (entryPoint: string) => computePipeline(device, `gas accepted ${entryPoint}`, { layout: 'auto', compute: { module, entryPoint }, label: entryPoint });
   const [rings, finish] = await Promise.all([pipeline('rings'), pipeline('finish')]);
-  return (gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: number): GasTextures => {
-    const { data, list, params, clouds, count } = descriptors(gas, ctx, n), rows = upload(data), sparse = upload(list);
-    const weights = device.createBuffer({ size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE }), result = outputs(n, params, clouds), encoder = device.createCommandEncoder();
+  return (gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: number, named = true): GasTextures => {
+    const { data, list, params, clouds, count } = descriptors(gas, ctx, n, named), rows = upload(data), sparse = upload(list);
+    const weights = device.createBuffer({ label: 'gas map weights', size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE }), result = outputs(n, params, clouds), encoder = device.createCommandEncoder();
     const dispatch = (pipe: GPUComputePipeline, entries: GPUBindGroupEntry[], x: number, y: number) => {
       const pass = encoder.beginComputePass();
       pass.setPipeline(pipe);

@@ -125,6 +125,7 @@ fn thrown_disc(X: vec3f, t: f32, sun: vec3f, L: vec3f, ang: f32) -> ThrownHaze {
 // All of it before the ball or the sky behind it.
 fn thrown_over(b: Ball, d: vec3f, id: vec2u, ang: f32) -> ThrownHaze {
   let head = thrown_row(THROWN_HEAD);
+  if (head.z > 2.5) { return ThrownHaze(vec3f(0.0), vec3f(1.0)); }
   let X = normalize(thrown_axis(d));
   let E = thrown_row(THROWN_EYE).xyz;
   let B = dot(E, X);
@@ -133,7 +134,106 @@ fn thrown_over(b: Ball, d: vec3f, id: vec2u, ang: f32) -> ThrownHaze {
   let l = light_at(BodyPoint(b.id, -b.dir, -1.0, 0.0), 0u);
   let sun = normalize(thrown_axis(l.dir));
   var o = ThrownHaze(vec3f(0.0), vec3f(1.0));
+  if (head.z > 1.5) { return fell_orbit(X, t, sun, l.whole, id); }
   if (head.z > 0.0) { ground = u32(max(b.land, 1.0)) - 1u; o = thrown_disc(X, t, sun, l.whole, ang); }
   for (var k = 0u; k < min(u32(head.y), 4u); k++) { let h = thrown_plume(k, X, t, sun, l.whole, id); o.light += o.through * h.light; o.through *= h.through; }
   return o;
+}
+
+// The day a stone fell (cloud/dinosaurs, impact.py; body/fall.ts makes the tables). Rows, where those of plumes stand: way to the place, thickness; a way across, seconds since; the other way across, most
+// that came down anywhere; light of the hot middle; light of the rays.
+const FELL_HEIGHTS = 112.0;
+const FELL_ANGLES = 160.0;
+const FELL_BEARINGS = 256.0;
+const FELL_FAR = 14.0;
+const FELL_STEPS = 72u;
+fn fell_texel(i: u32) -> vec2f { return table_texel(textureNumLayers(ball_warm) - THROWN_LAYERS, i).xy; }
+// How much hangs at p, hot and rays; p in the world's radius from its middle.
+fn fell_at(p: vec3f) -> vec2f {
+  let r = length(p);
+  if (r >= FELL_FAR || r < 1.0) { return vec2f(0.0); }
+  let a = thrown_row(THROWN_PLUMES).xyz;
+  let u = clamp(log(1.0 + 8.0 * (r - 1.0)) / log(1.0 + 8.0 * (FELL_FAR - 1.0)) * (FELL_HEIGHTS - 1.0), 0.0, FELL_HEIGHTS - 1.001);
+  let x = dot(p, thrown_row(THROWN_PLUMES + 1u).xyz);
+  let y = dot(p, thrown_row(THROWN_PLUMES + 2u).xyz);
+  let v = clamp(sqrt(atan2(length(vec2f(x, y)), dot(p, a)) / 3.14159265) * (FELL_ANGLES - 1.0), 0.0, FELL_ANGLES - 1.001);
+  let i = u32(v) * u32(FELL_HEIGHTS) + u32(u);
+  let h = u32(FELL_HEIGHTS);
+  let n = mix(mix(fell_texel(i), fell_texel(i + 1u), fract(u)), mix(fell_texel(i + h), fell_texel(i + h + 1u), fract(u)), fract(v));
+  return n * vec2f(1.0, fell_round(x, y));
+}
+// Share of the rays by bearing.
+fn fell_round(x: f32, y: f32) -> f32 {
+  let w = fract(atan2(y, x) / 6.28318531 + 1.0) * FELL_BEARINGS;
+  let first = u32(FELL_HEIGHTS * FELL_ANGLES + FELL_ANGLES);
+  return mix(fell_texel(first + u32(w) % 256u).x, fell_texel(first + (u32(w) + 1u) % 256u).x, fract(w));
+}
+// All along a ray from `o`: hot and rays, each piece of the way counted `far` to the power given: 0 for how thick it is, 2 for how many a solid angle holds, by which `ground` went.
+fn fell_along(o: vec3f, X: vec3f, t: f32, wide: bool, id: vec2u) -> vec2f {
+  let b = dot(o, X);
+  // The last rays of the old pictures reach some three radii up in the first half hour.
+  let top = 1.0 + min(FELL_FAR - 1.0, 0.004 * thrown_row(THROWN_PLUMES + 1u).w);
+  let q = b * b - dot(o, o) + top * top;
+  if (q <= 0.0) { return vec2f(0.0); }
+  let t0 = max(0.0, -b - sqrt(q));
+  let t1 = min(t, -b + sqrt(q));
+  if (t1 <= t0) { return vec2f(0.0); }
+  let dt = (t1 - t0) / f32(FELL_STEPS);
+  let jit = thrown_chance(id.x, id.y, 78u);
+  var n = vec2f(0.0);
+  for (var i = 0u; i < FELL_STEPS; i++) { let s = t0 + (f32(i) + jit) * dt; n += fell_at(o + X * s) * dt * select(1.0, s * s, wide); }
+  return n;
+}
+// From orbit (`orbit`): what hangs there, its dust lit by the sun and its own glow; under it the closing soot, what comes down and shines, and the place itself. `sun`: the way to it, `L` its light.
+fn fell_orbit(X: vec3f, t: f32, sun: vec3f, L: vec3f, id: vec2u) -> ThrownHaze {
+  let E = thrown_row(THROWN_EYE).xyz;
+  let S = thrown_row(THROWN_PLUMES);
+  let T = thrown_row(THROWN_PLUMES + 1u).w;
+  let card = L / 3.14159265;
+  let n = fell_along(E, X, t, false, id) * S.w;
+  let dust = 1.0 - exp(-(n.x + n.y));
+  // The old picture held its glow down to what its paper could show: 34 cards for the sun's face, which is of 46 000.
+  let own = (n.x * thrown_row(THROWN_PLUMES + 3u).rgb + n.y * thrown_row(THROWN_PLUMES + 4u).rgb) / max(n.x + n.y, 1e-9) * 34.0 / 46200.0 * exp(-T / 900.0);
+  var o = ThrownHaze(dust * (vec3f(0.16, 0.13, 0.105) * 0.9 * card + own), vec3f(1.0 - 0.8 * dust));
+  if (t > 1e8) { return o; }
+  let p = E + X * t;
+  let ang = acos(clamp(dot(p, S.xyz), -1.0, 1.0));
+  let mu = pow(max(dot(p, sun), 0.0), 0.9);
+  let shade = thrown_fbm(p, 0.5, 5, 0.6, 0.01);
+  let soot = select(0.0, (0.55 + 0.45 * min(1.0, T / 9000.0)) / (1.0 + exp((ang - min(3.2, 0.02 + 7800.0 * max(0.0, T - 500.0) / 6371e3)) / 0.10)), T > 600.0);
+  let j = clamp(sqrt(ang / 3.14159265) * (FELL_ANGLES - 1.0), 0.0, FELL_ANGLES - 1.001);
+  let first = u32(FELL_HEIGHTS * FELL_ANGLES) + u32(j);
+  let down = mix(fell_texel(first), fell_texel(first + 1u), fract(j));
+  let falls = (down.x + down.y * fell_round(dot(p, thrown_row(THROWN_PLUMES + 1u).xyz), dot(p, thrown_row(THROWN_PLUMES + 2u).xyz))) / thrown_row(THROWN_PLUMES + 2u).w;
+  let under = soot * vec3f(0.050, 0.040, 0.032) * (1.0 + 0.35 * shade * 3.0) * mu * card
+    + select(0.0, min(1.0, falls) * min(1.0, 1.6 * exp(-T / 7000.0)), T > 400.0) * vec3f(1.5, 0.34, 0.06) * 1.1 * card
+    + exp(-pow(ang / 0.035, 2.0)) * vec3f(1.6, 0.55, 0.16) * 2.2 * exp(-T / 5000.0) * card;
+  o.light += o.through * under;
+  o.through *= 1.0 - 0.93 * soot;
+  return o;
+}
+// Noise in the angle round the foot of the plume and in height, so that columns rise and fan out (`rag`).
+fn fell_rag(side: f32, high: f32) -> f32 {
+  let a = atan2(side, max(high, 0.0) + 0.10) / 3.14159265 + 0.5;
+  let r = min(length(vec2f(side, high + 0.1)), 1.2) / 1.2;
+  var s = 0.0;
+  var k = 5.0;
+  var amp = 0.9;
+  for (var i = 0u; i < 5u; i++) { s += amp * 2.2 * thrown_n3(vec3f(a * k * 2.0, r * k * 0.9, 7.3 * f32(i))); k *= select(2.0, 1.8, i == 0u); amp *= select(0.58, 0.77, i == 0u); }
+  return exp(1.15 * s);
+}
+// From the ground (`ground`): behind the land and its air. A third of the front shows hot droplets, the rest is their own cooled dust.
+fn fell_sky(d: vec3f, id: vec2u) -> ThrownHaze {
+  let X = normalize(thrown_axis(d));
+  let E = thrown_row(THROWN_EYE).xyz;
+  let S = thrown_row(THROWN_PLUMES);
+  let n = fell_along(E, X, 1e9, true, id) * S.w;
+  if (n.x + n.y < 1e-4) { return ThrownHaze(vec3f(0.0), vec3f(1.0)); }
+  let up = normalize(E);
+  let foot = normalize(S.xyz - up * dot(S.xyz, up));
+  let el = dot(X, up);
+  let ahead = max(dot(X, foot), 1e-3);
+  let cover = 1.0 - exp(-(n.x + n.y) * fell_rag(dot(X, cross(foot, up)) / ahead, el / ahead));
+  let own = (n.x * thrown_row(THROWN_PLUMES + 3u).rgb + n.y * thrown_row(THROWN_PLUMES + 4u).rgb) / (n.x + n.y);
+  return ThrownHaze(0.30 * cover * own, vec3f(1.0 - 0.8 * cover));
 }

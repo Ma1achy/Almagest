@@ -1,17 +1,11 @@
-import { BAR_Q, barPoint, barShape } from '../physics/stellar-bar';
+import { BAR_Q, barPoint } from '../physics/stellar-bar';
 import { faintCeiling, sampleLocalStar } from '../scene/star-counts';
 import { encodeCellKey53, hashCellKey } from '../volume/lattice';
 import { EditCache } from '../scene/edit-cache';
 import { mainSequenceWeight, relativeStarLuminosity, maxPhysicalStarLum1e6LsunR } from '../scene/stellar-luminosity';
-import { LOCAL_DUST_RD_RATIO, SCENE_RD } from '../physics/units';
+import { SCENE_RD } from '../physics/units';
 import {
   STREAM_OCTREE_BASE,
-  MERGER_GRID_N,
-  MERGER_GRID_BOUND,
-  VOL_NR,
-  VOL_NPHI,
-  VOL_R_MAX,
-  VOL_Z,
   CLIPMAP_DEPTH,
   CLIPMAP_CELL,
 } from '../generated/config';
@@ -26,9 +20,11 @@ import {
 } from '../../core/camera';
 import { pcg4d } from '../../core/rng';
 import { placeBaseCatalogue, type DeformationMap } from '../scene/deformation';
-import { buildGalaxyScene, type GalaxyScene } from '../scene/galaxy-spec';
+import { evalLocalGalaxyDensity3D } from './stellar-density';
+export { evalLocalGalaxyDensity3D } from './stellar-density';
+import { starCellPeak, starFocus, starInLayer } from './starfield-frames';
+import { buildGalaxyScene, isComposed } from '../scene/galaxy-spec';
 import { resolvedStarLumOf } from '../scene/populations';
-import { isDynamicalMergerEnabled } from '../sim/merger-sim';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatArchetype,
@@ -46,7 +42,6 @@ import {
   evalDiscWarpZ,
   evalCorrugationZ,
   evalSpiralKinematics,
-  evalSpiralResponse,
   evalTngStellarPopulation,
   smoothstep01,
   spiralArmAngleAtR,
@@ -90,316 +85,10 @@ function u32ToF01(u: number): number {
 }
 
 
-// World-space 32^3 density / star-forming lookup for a composed (multi-galaxy) scene, used
-// only by dynamic octree refinement, which asks "how much galaxy is here?" at world positions.
-// It is built by forward-mapping each galaxy's own canonical fields through its deformation map,
-// so it inherits the one galaxy model and needs no inverse map. Interim until canonical-space star
-// streaming (track G4) removes it.
-
-interface MergerDensityVolume {
-  dens: Float32Array;
-  sf: Float32Array;
-}
-
-// Canonical sampling grid: radius (area-weighted midpoints), azimuth, and height levels dense near
-// the mid-plane but reaching the bulge and thick disc.
-
-function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStructureContext[]): MergerDensityVolume {
-  const N = MERGER_GRID_N;
-  const tot = N * N * N;
-  const dens = new Float32Array(tot);
-  const sf = new Float32Array(tot);
-  const invSpan = N / (2.0 * MERGER_GRID_BOUND);
-  const voxelVol = Math.pow((2.0 * MERGER_GRID_BOUND) / N, 3);
-  const dZ = VOL_Z.map((_, k) => {
-    const lo = k === 0 ? VOL_Z[0]! - (VOL_Z[1]! - VOL_Z[0]!) * 0.5 : 0.5 * (VOL_Z[k - 1]! + VOL_Z[k]!);
-    const hi =
-      k === VOL_Z.length - 1
-        ? VOL_Z[k]! + (VOL_Z[k]! - VOL_Z[k - 1]!) * 0.5
-        : 0.5 * (VOL_Z[k]! + VOL_Z[k + 1]!);
-    return hi - lo;
-  });
-  const smp = { x: [0, 0, 0] as [number, number, number], J: new Float64Array(9), stretch: 1, unbound: false };
-
-  // Cloud-in-cell deposit of a canonical mass element at world position (wx, wy, wz).
-  const deposit = (wx: number, wy: number, wz: number, wD: number, wSf: number): void => {
-    const fx = (wx + MERGER_GRID_BOUND) * invSpan - 0.5;
-    const fy = (wy + MERGER_GRID_BOUND) * invSpan - 0.5;
-    const fz = (wz + MERGER_GRID_BOUND) * invSpan - 0.5;
-    const ix = Math.floor(fx);
-    const iy = Math.floor(fy);
-    const iz = Math.floor(fz);
-    const tx = fx - ix;
-    const ty = fy - iy;
-    const tz = fz - iz;
-    for (let dz = 0; dz <= 1; dz++) {
-      const jz = iz + dz;
-      if (jz < 0 || jz >= N) continue;
-      const wz2 = dz === 0 ? 1 - tz : tz;
-      for (let dy = 0; dy <= 1; dy++) {
-        const jy = iy + dy;
-        if (jy < 0 || jy >= N) continue;
-        const wy2 = (dy === 0 ? 1 - ty : ty) * wz2;
-        for (let dx = 0; dx <= 1; dx++) {
-          const jx = ix + dx;
-          if (jx < 0 || jx >= N) continue;
-          const w = (dx === 0 ? 1 - tx : tx) * wy2;
-          const idx = (jz * N + jy) * N + jx;
-          dens[idx] = dens[idx]! + wD * w;
-          sf[idx] = sf[idx]! + wSf * w;
-        }
-      }
-    }
-  };
-
-  scene.galaxies.forEach((g, gi) => {
-    const ctx = ctxs[gi]!;
-    const map = g.map;
-    const s = map?.scale ?? 1;
-    // Canonical density per canonical volume -> the same density in the galaxy's own units.
-    const norm = (s * s * s) / voxelVol;
-    for (let ir = 0; ir < VOL_NR; ir++) {
-      const r0 = (ir / VOL_NR) * VOL_R_MAX;
-      const r1 = ((ir + 1) / VOL_NR) * VOL_R_MAX;
-      const r = Math.sqrt(0.5 * (r0 * r0 + r1 * r1));
-      const area = (Math.PI * (r1 * r1 - r0 * r0)) / VOL_NPHI;
-      for (let ip = 0; ip < VOL_NPHI; ip++) {
-        const phi = ((ip + 0.5) * 2.0 * Math.PI) / VOL_NPHI;
-        const cx = r * Math.cos(phi);
-        const cy = r * Math.sin(phi);
-        const column = evalSpiralResponse(ctx, r, phi, 0);
-        for (let iz = 0; iz < VOL_Z.length; iz++) {
-          const cz = VOL_Z[iz]!;
-          const loc = evalLocalGalaxyDensity3D(ctx, cx, cy, cz, null, column);
-          if (loc.totalDens <= 1e-6) continue;
-          const m = area * dZ[iz]! * norm;
-          if (!map) {
-            deposit(cx, cy, cz, loc.totalDens * m, loc.totalDens * loc.sfFrac * m);
-            continue;
-          }
-          // The bulge follows the rigid core. Only the disc carries star formation.
-          const bulge = loc.bulgeDens ?? 0;
-          if (bulge > 0) {
-            map.map(cx, cy, cz, true, smp);
-            deposit(smp.x[0], smp.x[1], smp.x[2], bulge * m, 0);
-          }
-          const disc = loc.totalDens - bulge;
-          map.map(cx, cy, cz, false, smp);
-          deposit(smp.x[0], smp.x[1], smp.x[2], disc * m, disc * loc.sfFrac * m);
-        }
-      }
-    }
-  });
-  return { dens, sf };
-}
-
-function sampleMergerVolume(
-  vol: MergerDensityVolume,
-  x: number,
-  y: number,
-  z: number,
-): { totalDens: number; sfFrac: number } {
-  const N = MERGER_GRID_N;
-  const invSpan = N / (2.0 * MERGER_GRID_BOUND);
-  const fx = (x + MERGER_GRID_BOUND) * invSpan - 0.5;
-  const fy = (y + MERGER_GRID_BOUND) * invSpan - 0.5;
-  const fz = (z + MERGER_GRID_BOUND) * invSpan - 0.5;
-  let gD = 0;
-  let gSf = 0;
-  if (fx >= 0 && fx < N - 1 && fy >= 0 && fy < N - 1 && fz >= 0 && fz < N - 1) {
-    const ix = Math.floor(fx);
-    const iy = Math.floor(fy);
-    const iz = Math.floor(fz);
-    const tx = fx - ix;
-    const ty = fy - iy;
-    const tz = fz - iz;
-    for (let dz = 0; dz <= 1; dz++) {
-      const wz = dz === 0 ? 1 - tz : tz;
-      for (let dy = 0; dy <= 1; dy++) {
-        const wy = (dy === 0 ? 1 - ty : ty) * wz;
-        for (let dx = 0; dx <= 1; dx++) {
-          const w = (dx === 0 ? 1 - tx : tx) * wy;
-          const idx = ((iz + dz) * N + (iy + dy)) * N + (ix + dx);
-          gD += vol.dens[idx]! * w;
-          gSf += vol.sf[idx]! * w;
-        }
-      }
-    }
-  }
-  return {
-    totalDens: gD,
-    sfFrac: gD > 1e-6 ? Math.min(1.0, gSf / gD) : 0,
-  };
-}
-
-/** Stellar density and star-forming fraction at (x, y, z). */
-export function evalLocalGalaxyDensity3D(
-  ctx: GalaxyStructureContext,
-  x: number,
-  y: number,
-  z: number,
-  mergerVol?: MergerDensityVolume | null,
-  column?: ReturnType<typeof evalSpiralResponse>,
-): { totalDens: number; bulgeDens?: number; sfFrac: number } {
-  const p = ctx.params;
-  if (p.subjectMode === 'star' || p.subjectMode === 'artefact') {
-    return { totalDens: 0, sfFrac: 0 };
-  }
-  if (mergerVol) {
-    return sampleMergerVolume(mergerVol, x, y, z);
-  }
-
-  const rCyl = Math.hypot(x, y);
-  const phi = Math.atan2(y, x);
-  const zWarp = evalDiscWarpZ(ctx, rCyl, phi);
-  const dz = z - zWarp;
-
-  const rEff = Math.max(p.bulgeSize * (1.0 + 0.45 * ctx.wEllip), 0.06);
-  const qFlat = Math.min(Math.max(p.bulgeFlat, 0.22), 1.0);
-  const cB = Math.cos(ctx.barAngleRad);
-  const sB = Math.sin(ctx.barAngleRad);
-  const lx = cB * x + sB * y;
-  const ly = -sB * x + cB * y;
-  const rSph = p.prolate
-    ? Math.hypot(lx, ly / qFlat, z / (qFlat * 0.96))
-    : Math.hypot(lx, ly / 0.93, z / qFlat);
-  const bulgeD =
-    p.bulge *
-    2.35 *
-    Math.exp(-2.05 * Math.pow(rSph / rEff, 1.0 / Math.max(Math.min(p.sersicN, 4.5) * 0.55, 0.85)));
-
-  let discD = 0;
-  let sfFrac = 0;
-  const qRad = p.quenchRadius ?? 0;
-  const qAct = smoothstep01(0.0, 0.22, qRad);
-  const qGate = 1.0 - qAct * (1.0 - 1.0 / (1.0 + Math.exp(-(rCyl - qRad) / 0.16)));
-  const knotsCont = Math.min(Math.max(p.knots, 0.0), 1.2);
-
-  if (ctx.wEllip < 0.98 && rCyl < 5.2) {
-    const hz = Math.max(p.thick * 0.68, 0.015);
-    const vert = Math.exp(-Math.abs(dz) / hz);
-    const dustRadial = ctx.gas ? 0 : Math.exp(-rCyl / (LOCAL_DUST_RD_RATIO * SCENE_RD));
-    const radial = ctx.potential || ctx.gas ? Math.exp(-rCyl / SCENE_RD) : dustRadial;
-    const sp = column ?? evalSpiralResponse(ctx, rCyl, phi, 0);
-    const barGap = evalBarSweptGap(ctx, x, y);
-    const armMod =
-      1.0 - 0.55 * p.armStrength + p.armStrength * (2.6 * sp.ridge + 0.85 * sp.spurRidge);
-    discD = (1.0 - p.bulge) * (1.0 - ctx.wEllip) * radial * vert * Math.max(armMod, 0.18) * barGap;
-
-    // Bar shaft + orthogonal x2 ILR nuclear ring + leading bar dust shocks!
-    const bLen = Math.max(p.barLen, 0.25);
-    const aX2 = ctx.rings?.x2 ?? 0.17 * bLen;
-    // The ILR can extend beyond the old bar-shaft bounding box.
-    const halfWidth = ctx.rings ? Math.max(bLen, 1.7 * aX2) : bLen;
-    if (p.bar > 1e-3 && Math.abs(lx) < bLen * 1.08 && Math.abs(ly) < halfWidth) {
-      const barEnv =
-        p.bar *
-        0.95 *
-        barShape(lx / bLen, ly / bLen, p.barWidth ?? BAR_Q) *
-        Math.exp(-Math.abs(dz) / (hz * 1.25));
-      discD += barEnv * (1.0 - p.bulge);
-
-      // The camera sees the same orthogonal x2 ring as the macro catalogue.
-      const bX2 = 0.76 * aX2;
-      const rX2 = Math.hypot(lx / Math.max(bX2, 0.02), ly / Math.max(aX2, 0.02));
-      const dNuc = p.bar * Math.exp(-Math.pow((rX2 - 1.0) / 0.22, 2)) * Math.exp(-Math.abs(dz) / (hz * 0.7));
-      discD += 1.35 * dNuc;
-      sfFrac = Math.max(sfFrac, Math.min(1.0, 0.85 * dNuc * knotsCont * qGate));
-    }
-
-    sfFrac = Math.max(
-      sfFrac,
-      Math.min(1.0, (0.14 + 0.86 * Math.max(sp.ridge, sp.spurRidge * 0.72)) * knotsCont * qGate * barGap),
-    );
-  }
-
-  if (ctx.wEllip > 0.02 && p.dust > 1e-3) {
-    // Cen A orthogonal (~78 deg minor-axis) S-warped dust ring density for deep zoom!
-    const laneTilt = p.prolate ? 1.34 : 1.24 + 0.18 * Math.min(p.warpStrength ?? 0.35, 1.0);
-    const ct = Math.cos(laneTilt);
-    const st = Math.sin(laneTilt);
-    const lyL = ct * y + st * z;
-    const lzL = -st * y + ct * z;
-    const rL = Math.hypot(x, lyL);
-    const phiL = Math.atan2(lyL, x);
-    if (rL < 1.75 * rEff) {
-      const wAmp = 0.18 + 0.42 * (p.warpStrength ?? 0.35);
-      const warpZ = wAmp * Math.pow(rL / rEff, 1.38) * rEff * Math.sin(phiL - 0.42);
-      const dLane =
-        ctx.wEllip *
-        Math.exp(-Math.abs(lzL - warpZ) / Math.max(0.032 * rEff, 0.008)) *
-        Math.exp(-Math.pow((rL / rEff - 0.88) / 0.55, 2));
-      sfFrac = Math.max(sfFrac, Math.min(1.0, 0.75 * dLane * knotsCont * qGate));
-    }
-  }
-
-  const coll = p.collisionalRing ?? 0;
-  if (coll > 1e-3) {
-    const dRim = Math.exp(-Math.pow((rCyl - 2.38) / 0.16, 2)) * Math.exp(-Math.abs(z) / 0.06);
-    discD += dRim * 1.6 * coll;
-    sfFrac = Math.max(sfFrac, dRim * 0.9 * coll);
-  }
-  const polar = p.polarRing ?? 0;
-  if (polar > 1e-3) {
-    const tilt = ((p.polarTiltDeg ?? 84) * Math.PI) / 180;
-    const lyP = Math.cos(tilt) * y + Math.sin(tilt) * z;
-    const lzP = -Math.sin(tilt) * y + Math.cos(tilt) * z;
-    const rP = Math.hypot(x, lyP);
-    if (rP > 1.25 && rP < 2.6 && Math.abs(lzP) < 0.18) {
-      const wP = polar * Math.exp(-Math.abs(lzP) / 0.055);
-      discD += 0.95 * wP;
-      sfFrac = Math.max(sfFrac, 0.65 * wP * Math.max(knotsCont, 0.35));
-    }
-  }
-  const sep = p.mergerSep ?? 0;
-  if (sep > 1e-3) {
-    const sepGate = smoothstep01(0.0, 0.45, sep);
-    const mAng = ((p.mergerAngleDeg ?? 38) * Math.PI) / 180;
-    const cx = sep * Math.cos(mAng);
-    const cy = sep * Math.sin(mAng);
-    const cz = sep * 0.16 * Math.sin(mAng * 1.5);
-    const dComp = Math.hypot(x - cx, y - cy, (z - cz) * 2.2);
-    if (dComp < 2.2) {
-      discD += 1.15 * sepGate * Math.exp(-dComp / 0.75);
-      sfFrac = Math.max(sfFrac, 0.65 * sepGate * Math.exp(-dComp / 0.9));
-    }
-  }
-  const ram = p.ramPressure ?? 0;
-  if (ram > 1e-3) {
-    const cRam = Math.cos(ctx.ramAngleRad);
-    const sRam = Math.sin(ctx.ramAngleRad);
-    const along = x * cRam + y * sRam;
-    const lat = Math.abs(-x * sRam + y * cRam);
-    if (along > 0.4 && along < 4.5 && lat < 1.25 && Math.abs(z + 0.14 * along) < 0.25) {
-      const wWake = ram * Math.exp(-0.35 * along) * Math.exp(-lat * 1.2);
-      discD += 0.55 * wWake;
-      sfFrac = Math.max(sfFrac, 0.88 * wWake);
-    }
-  }
-
-  return {
-    totalDens: Math.min(bulgeD + discD, 4.2),
-    // Preserve the bulge fraction when the combined density saturates.
-    bulgeDens: bulgeD * (4.2 / Math.max(4.2, bulgeD + discD)),
-    sfFrac: Math.min(Math.max(sfFrac, 0), 1),
-  };
-}
-
 /**
  * 15-level SpaceEngine geometric clipmap covering 1.35x .. 16,384x+ zoom
  * Cell sizes run from 0.80 to 4.88e-5 scene units. Multiply by kpcPerUnit for kpc.
  */
-// Intersect the optical axis with the disc in double precision. Near
-// grazing incidence smoothly favour closest approach to the nucleus.
-function stellarFocus(camera:CameraState) {
-  const {eye,axial}=cameraFrame(camera);
-  const z=cameraRotationMatrix(camera)[8]!;
-  const tOrigin=Math.max(0,axial);
-  const plane=Math.max(0,eye[2]/(z || 1));
-  const tRayTarget=tOrigin+smoothstep01(.05,.35,Math.abs(z))*(plane-tOrigin);
-  return {tOrigin,tRayTarget};
-}
-
 // Companions can be 0.03 cells outside their primary's cell. Include
 // that reach in the broad phase while keeping the 1.96 radial taper.
 const binaryLevel = 8;
@@ -565,6 +254,9 @@ export function generateBaseStars(
   const ellipMult = 0.22 + 0.78 * smoothstep01(0.0, 0.45, sfSignal);
   const countMult = ctx.wEllip * ellipMult + (1.0 - ctx.wEllip) * 1.0;
   const nStars = Math.round(rawTarget * countMult * countShare);
+  // How bright a star is does not hang on how many are drawn: all settings share out the light as the usual one does, and
+  // scene/stellar-partition.ts brings those that are drawn to the light the picture has for them.
+  const nShared = rawTarget ? Math.round(tierBudgets(undefined).baseResolvedStars * countMult * countShare) : 0, nMade = Math.max(nStars, nShared);
 
   const catalogue = p.solarNeighbourhood ? catalogueStars(p.kpcPerUnit ?? 1) : [];
   if (nStars <= 0 && !catalogue.length) {
@@ -586,8 +278,8 @@ export function generateBaseStars(
     drift: evalSpiralKinematics(ctx, hub.rShock).driftPerUnitTime,
     cos: Math.cos(hub.tangentAngle), sin: Math.sin(hub.tangentAngle),
   }));
-  const scratch = ensureBaseStarScratch(nStars);
-  const draws = baseDraws(seed, nStars);
+  const scratch = ensureBaseStarScratch(nMade);
+  const draws = baseDraws(seed, nMade);
   let wSum = 0;
 
   const sep = p.mergerSep ?? 0;
@@ -601,7 +293,7 @@ export function generateBaseStars(
   const rMin = 0.12 + ctx.wBar * (barTipRadius(ctx) - 0.12);
   const haloShare = ctx.wEllip * (1 - .45 * polar);
 
-  for (let i = 0; i < nStars; i++) {
+  for (let i = 0; i < nMade; i++) {
     const j = i * DRAW_STRIDE;
     const u0 = draws[j]!, u1 = draws[j+1]!, u2 = draws[j+2]!, u3 = draws[j+3]!;
     const g1 = draws[j+4]!, g2 = draws[j+5]!, relative = draws[j+6]!;
@@ -831,12 +523,11 @@ export function generateBaseStars(
     scratch[o + 4] = age;
     scratch[o + 5] = logZ;
     scratch[o + 6] = comp;
-    wSum += w;
+    if (i < nShared) wSum += w;
   }
 
   if (wSum > 1e-12) {
-    // Exact single-pass power-law LF normalization (`sum(lum1e6Lsun) === resolvedStarLum1e6LsunR` to 0.0000%):
-    // One common scale preserves the LF and the reserved field luminosity.
+    // One common scale preserves the LF: the first `nShared` stars together have the light reserved for them.
     const scaleNorm = resolvedStarLum1e6LsunR / wSum;
 
     for (let i = 0; i < nStars; i++) {
@@ -914,21 +605,12 @@ export function joinStars(parts: { buf: Float32Array<ArrayBuffer>; count: number
   return buf;
 }
 
-/** World-space octree density for a composed scene (see `buildSceneDensityVolume`). */
-function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
-  const scene = buildGalaxyScene(p);
-  return buildSceneDensityVolume(
-    scene,
-    scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params, !scene.dynamics)),
-  );
-}
-
 // Foreground counts and dust sampling do not affect stellar kinematics,
 // birth anchors or the LF. Mergers split budgets, so retain all inputs.
 // The worker uses this as a placement hint. The renderer still checks
 // the generated luminosity and the ordered anchors before accepting a hit.
 export function starInputs(p: ProceduralGalaxyParams, gasColumn = false) {
-  return JSON.stringify(isDynamicalMergerEnabled(p) || p.placements?.length ? p : {
+  return JSON.stringify(isComposed(p) ? p : {
     ...p, nFgStars: 0, nDustEmit: 0, enableFractalDust: undefined,
     dust: gasColumn ? undefined : p.dust,
   });
@@ -939,17 +621,6 @@ export class CameraStarfieldRefiner {
   past = 0;
   private modelKey = '';
   private ctx: GalaxyStructureContext | null = null;
-  // The global view draws the mapped base catalogue without querying
-  // octree density. Construct the identical grid on its first real query.
-  private volume: MergerDensityVolume | null = null;
-  private buildVolume: (() => MergerDensityVolume) | null = null;
-  private get mergerVol() {
-    if (this.buildVolume) {
-      this.volume = this.buildVolume();
-      this.buildVolume = null;
-    }
-    return this.volume;
-  }
   private anchorBuckets = new Map<number, ClusterNebulaAnchor[]>();
   private readonly anchorGridInv = 1.0 / 0.35; // 0.35 u 3D spatial anchor buckets
 
@@ -991,8 +662,6 @@ export class CameraStarfieldRefiner {
     this.lastPoseKey = '';
     this.lastMemoStats = null;
     this.anchorBuckets.clear();
-    this.volume = null;
-    this.buildVolume = isDynamicalMergerEnabled(ctx.params) || ctx.params.placements?.length ? () => sceneDensityVolumeFor(ctx.params) : null;
   }
 
   /** Ingest zero-copy prefetched octree cell blocks computed off-thread by `lod-worker.ts`. */
@@ -1049,16 +718,7 @@ export class CameraStarfieldRefiner {
       const fwdY = -r21;
       const fwdZ = -r22;
 
-      const pCtx = this.ctx.params;
-      const rCylEye = Math.hypot(eyeX, eyeY);
-      const phiEye = Math.atan2(eyeY, eyeX);
-      const zMidEye = evalDiscWarpZ(this.ctx, Math.min(rCylEye, 4.5), phiEye);
-      const hzEnv = Math.max(pCtx.thick * 1.35, 0.085);
-      const dDisc = Math.hypot(Math.max(rCylEye - 3.4, 0.0), Math.max(Math.abs(eyeZ - zMidEye) - hzEnv, 0.0));
-      const rSphEnv = this.ctx.wEllip > 0.5 ? 2.4 : Math.max(pCtx.bulgeSize * 1.4, 0.22);
-      const dGalEye = Math.min(dDisc, Math.max(Math.hypot(rCylEye, eyeZ) - rSphEnv, 0.0));
-
-      const {tOrigin,tRayTarget} = stellarFocus(camera);
+      const { dGalEye, tOrigin, tRayTarget, coreScale, centre: [coreX, coreY, coreZ] } = starFocus(camera, this.ctx);
 
       const levels = stellarLevels(focalPx,tRayTarget,dGalEye,nearClip);
 
@@ -1074,19 +734,19 @@ export class CameraStarfieldRefiner {
         const ciy = Math.floor(fy / cs);
         const ciz = Math.floor(fz / cs);
         let hasBulgeLobe = false;
-        if (lIdx <= 2 && dGalEye < 0.45 && tOrigin > 1.10 * cs && tOrigin < 3.6) {
-          const bOrigin = Math.hypot(eyeX + tOrigin * fwdX, eyeY + tOrigin * fwdY, eyeZ + tOrigin * fwdZ);
+        if (lIdx <= 2 && dGalEye < 0.45 * coreScale && tOrigin > 1.10 * cs && tOrigin < 3.6 * coreScale) {
+          const bOrigin = Math.hypot(eyeX + tOrigin * fwdX - coreX, eyeY + tOrigin * fwdY - coreY, eyeZ + tOrigin * fwdZ - coreZ) / coreScale;
           const bulgeCellPx = (focalPx / Math.max(tOrigin, nearClip)) * cs;
           hasBulgeLobe = bOrigin < 1.35 && bulgeCellPx > 24 && bulgeCellPx < 2900;
         }
         const nLobes = hasBulgeLobe ? 2 : 1;
         for (let lobe = 0; lobe < nLobes && out.length < maxNewCells; lobe++) {
-          const lFx = lobe === 0 ? fx : 0.0;
-          const lFy = lobe === 0 ? fy : 0.0;
-          const lFz = lobe === 0 ? fz : 0.0;
-          const lCix = lobe === 0 ? cix : 0;
-          const lCiy = lobe === 0 ? ciy : 0;
-          const lCiz = lobe === 0 ? ciz : 0;
+          const lFx = lobe === 0 ? fx : coreX;
+          const lFy = lobe === 0 ? fy : coreY;
+          const lFz = lobe === 0 ? fz : coreZ;
+          const lCix = lobe === 0 ? cix : Math.floor(coreX / cs);
+          const lCiy = lobe === 0 ? ciy : Math.floor(coreY / cs);
+          const lCiz = lobe === 0 ? ciz : Math.floor(coreZ / cs);
           for (let oIdx = 0; oIdx < SORTED_CELL_OFFSETS_5X5X5.length && out.length < maxNewCells; oIdx++) {
             const off = SORTED_CELL_OFFSETS_5X5X5[oIdx]!;
             const ix = lCix + off[0];
@@ -1174,7 +834,7 @@ export class CameraStarfieldRefiner {
     prepared?: Float32Array<ArrayBuffer>,
   ): { baseStars: Float32Array<ArrayBuffer>; baseCount: number } {
     const p = ctx.params;
-    const merger = isDynamicalMergerEnabled(p) || !!p.placements?.length;
+    const merger = isComposed(p);
     // The elliptical dust lane also controls the young-star fraction.
     const independent = !merger && !!ctx.gas && ctx.useDustColumn && ctx.wEllip <= .02;
     const key = JSON.stringify([resolvedStarLum1e6LsunR, starInputs(p, independent),
@@ -1200,7 +860,6 @@ export class CameraStarfieldRefiner {
       p.subjectMode === 'artefact' ||
       resolvedStarLum1e6LsunR <= 0
     ) {
-      this.volume = this.buildVolume = null;
       this.baseStarsBuf = new Float32Array(new ArrayBuffer(0));
       this.baseStarCount = 0;
       return { baseStars: this.baseStarsBuf, baseCount: 0 };
@@ -1209,29 +868,15 @@ export class CameraStarfieldRefiner {
     const cached = this.stars.get(key) ?? prepared;
     if (prepared && prepared === cached) this.stars.put(key, prepared, prepared.buffer.byteLength);
     if (cached) {
-      this.volume = null;
-      this.buildVolume = merger ? () => sceneDensityVolumeFor(p) : null;
       this.baseStarsBuf = cached;
-      this.baseStarCount = cached.length / RADIATIVE_SPLAT_3D_FLOATS;
-      return {baseStars: cached, baseCount: this.baseStarCount};
-    }
-    if (merger) {
-      // Composed scene: every galaxy's resolved stars come from its own spec, sampled in its
-      // canonical frame and pushed through its deformation map, exactly like its macro splats.
+    } else if (merger) {
       const scene = buildGalaxyScene(p);
-      const ctxs = scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params, !scene.dynamics));
-      this.volume = null;
-      this.buildVolume = () => buildSceneDensityVolume(scene, ctxs);
-      this.baseStarsBuf = joinStars(scene.galaxies.map((g, gi) =>
-        placedStars(ctxs[gi]!, g.map, p.nStellar)));
-      this.stars.put(key, this.baseStarsBuf, this.baseStarsBuf.byteLength);
-      this.baseStarCount = this.baseStarsBuf.length / RADIATIVE_SPLAT_3D_FLOATS;
-      return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
+      this.baseStarsBuf = joinStars(scene.galaxies.map(g =>
+        placedStars(buildGalaxyStructureContext(g.spec.params, false), g.map, p.nStellar)));
+    } else {
+      this.baseStarsBuf = joinStars([generateBaseStars(ctx, resolvedStarLum1e6LsunR - clusterStarLum(ctx), p.nStellar, 1), regionStars(ctx)], false);
     }
-
-    this.volume = this.buildVolume = null;
-    this.baseStarsBuf = joinStars([generateBaseStars(ctx, resolvedStarLum1e6LsunR - clusterStarLum(ctx), p.nStellar, 1), regionStars(ctx)], false);
-    this.stars.put(key, this.baseStarsBuf, this.baseStarsBuf.byteLength);
+    if (!cached) this.stars.put(key, this.baseStarsBuf, this.baseStarsBuf.byteLength);
     this.baseStarCount = this.baseStarsBuf.length / RADIATIVE_SPLAT_3D_FLOATS;
     return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
   }
@@ -1239,6 +884,9 @@ export class CameraStarfieldRefiner {
   // One primary and at most one companion per rank. Cache a private
   // slice of the populated prefix and recycle the fixed-size staging area.
   private readonly cellWriter = new SplatBufferWriter(maxFieldStars * 2);
+
+  /** The stars of one cell of level 1 and finer, wherever one looks from. */
+  cell(level: number, ix: number, iy: number, iz: number): Float32Array { return this.ctx ? this.getOrGenerateOctreeCell(level, ix, iy, iz, CLIPMAP_CELL * 2 ** (1 - level)).block : EMPTY_CELL_F32; }
 
   private getOrGenerateOctreeCell(
     level: number,
@@ -1266,11 +914,7 @@ export class CameraStarfieldRefiner {
     const cy = minY + 0.5 * cellSize;
     const cz = minZ + 0.5 * cellSize;
 
-    const rMid = Math.hypot(cx, cy);
-    const phiMid = Math.atan2(cy, cx);
-    const zMidplane = evalDiscWarpZ(ctx, rMid, phiMid);
-    const zProbe = Math.min(Math.max(zMidplane, minZ), maxZ);
-    const peakDens = evalLocalGalaxyDensity3D(ctx, cx, cy, zProbe, this.mergerVol);
+    const { peakDens, zProbe, zMidplane, host } = starCellPeak(ctx, cx, cy, cz, cellSize);
 
     // Anchors only affect admission in low-density cells. ClusterFrame
     // resolves their King ranks separately, with no duplicate emitters.
@@ -1287,7 +931,7 @@ export class CameraStarfieldRefiner {
     }
 
     const cellHash = hashCellKey(level, ix, iy, iz);
-    const hzDisc = Math.max(p.thick * 0.62, 0.018);
+    const hzDisc = Math.max((host?.ctx ?? ctx).params.thick * 0.62, 0.018) * (host?.place.scale ?? 1);
     const slabFill = Math.min(1.0, (2.2 * hzDisc) / Math.max(cellSize, 1e-5));
     const effectiveDens = peakDens.totalDens * (0.35 + 0.65 * slabFill);
     // Multiscale volume-density taper at fine shells (level >= 7): keeps S3-S5 (L1..L6) densely populated
@@ -1328,7 +972,7 @@ export class CameraStarfieldRefiner {
     let starsEmitted = 0;
     for (let trial = 0; trial < maxTrials && starsEmitted < fieldTargetStars; trial++) {
       const [h0, h1, h2, h3] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + level, trial, 0);
-      const [h4, h5] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + level, trial, 1);
+      const [h4, h5, h6] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + level, trial, 1);
       const uPop = u32ToF01(h4);
 
       let x = minX + u32ToF01(h0) * cellSize;
@@ -1345,32 +989,31 @@ export class CameraStarfieldRefiner {
         x = Math.min(Math.max(hub[0] + rEffHub * szH * Math.cos(thH), minX), minX + cellSize * 0.999);
         y = Math.min(Math.max(hub[1] + rEffHub * szH * Math.sin(thH), minY), minY + cellSize * 0.999);
         z = Math.min(Math.max(hub[2] + rEffHub * czH * 0.7, minZ), maxZ);
-      } else if (
-        cellSize > 2.5 * hzDisc &&
-        zMidplane >= minZ - hzDisc &&
-        zMidplane <= maxZ + hzDisc &&
-        (h0 & 3) !== 0
-      ) {
-        const uLap = u32ToF01(h2) * 2.0 - 1.0;
-        const zCand =
-          zMidplane +
-          Math.sign(uLap) * hzDisc * 0.85 * Math.log(Math.max(1.0 - Math.abs(uLap) * 0.96, 1e-3));
-        if (zCand >= minZ && zCand <= maxZ) z = zCand;
+      } else if (cellSize > 2.5 * hzDisc && (h0 & 3) !== 0 &&
+          (host || zMidplane >= minZ - hzDisc && zMidplane <= maxZ + hzDisc)) {
+        const candidate = starInLayer(host, x, y, z, zMidplane, u32ToF01(h2), hzDisc);
+        if (candidate && candidate[0] >= minX && candidate[0] < minX + cellSize &&
+            candidate[1] >= minY && candidate[1] < minY + cellSize && candidate[2] >= minZ && candidate[2] <= maxZ) {
+          [x, y, z] = candidate;
+        }
       }
 
       const uAccept = u32ToF01(h3);
-      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, this.mergerVol);
+      const loc = evalLocalGalaxyDensity3D(ctx, x, y, z, u32ToF01(h6));
       const acceptProb = loc.totalDens / Math.max(peakDens.totalDens * 1.05, 0.02);
       if (uAccept > acceptProb) continue;
 
       const uLum = u32ToF01(h5);
-      const rCyl = Math.hypot(x, y);
-      const [baseAge, logZ, qGateLoc] = evalTngStellarPopulation(ctx, rCyl, Math.abs(z), loc.sfFrac, uPop);
+      const popCtx = loc.system === undefined ? ctx : ctx.galaxies![loc.system]!.ctx;
+      const [qx, qy, qz] = loc.at ?? [x, y, z];
+      const rCyl = Math.hypot(qx, qy), zAbs = Math.abs(qz);
+      const pointId = (id: number) => loc.system === undefined ? id : (loc.system << 24) | (id & 0xffffff);
+      const [baseAge, logZ, qGateLoc] = evalTngStellarPopulation(popCtx, rCyl, zAbs, loc.sfFrac, uPop);
       let age = baseAge;
       const sfCut = loc.sfFrac > 0.05 ? loc.sfFrac * 0.62 : 0.0;
       if (sfCut > 0.0 && uPop < sfCut) {
         age = 6.42 + 1.45 * (uPop / Math.max(sfCut, 1e-3));
-      } else if (ctx.wEllip < 0.5 && Math.abs(z) < hzDisc * 1.65 && uPop < sfCut + 0.24 * qGateLoc) {
+      } else if (popCtx.wEllip < 0.5 && zAbs < Math.max(popCtx.params.thick * .62, .018) * 1.65 && uPop < sfCut + 0.24 * qGateLoc) {
         age = Math.min(baseAge, 7.68 + 1.08 * ((uPop - sfCut) / Math.max(0.24 * qGateLoc, 1e-3)));
       } else if (uPop > 0.68) {
         age = 9.55 + 0.52 * (uPop - 0.68);
@@ -1391,7 +1034,7 @@ export class CameraStarfieldRefiner {
       const primary = Math.max(lum, 1e-10);
       if (!keep || keep(x, y, z, primary)) {
         writePoint(writer, x, y, z, primary, age, logZ, .00015,
-          dynamicMeta[metaOffset + +(age < 7.6)]!, cellHash + trial);
+          dynamicMeta[metaOffset + +(age < 7.6)]!, pointId(cellHash + trial));
       }
       // Count the rank even if the catalogue owned this primary. Its
       // companion has its own independent catalogue test.
@@ -1409,7 +1052,7 @@ export class CameraStarfieldRefiner {
         const companion = Math.max(lum * Math.pow(qB, 2.2), 1e-10);
         if (!keep || keep(bx, by, bz, companion)) {
           writePoint(writer, bx, by, bz, companion, ageB, logZ, .00015,
-            dynamicMeta[metaOffset + +(ageB < 7.6)]!, cellHash + 1500 + trial);
+            dynamicMeta[metaOffset + +(ageB < 7.6)]!, pointId(cellHash + 1500 + trial));
         }
       }
     }
@@ -1474,7 +1117,7 @@ export class CameraStarfieldRefiner {
       this.ctx.params.scaffoldOnly ||
       this.ctx.params.subjectMode === 'star' ||
       this.ctx.params.subjectMode === 'artefact' ||
-      maxDynamicSlots <= 0 || (local === 0 && !!this.ctx.gas)
+      maxDynamicSlots <= 0 || (local === 0 && !!(this.ctx.gas || this.ctx.galaxies))
     ) {
       const changed = this.prevCopiedCount !== 0;
       this.prevCopiedCount = 0;
@@ -1545,18 +1188,7 @@ export class CameraStarfieldRefiner {
     const fwdY = -r21;
     const fwdZ = -r22;
 
-    // Unified mode-invariant smooth 3D galaxy-volume distance (`0.0000` inside the disc/bulge -> SO(3) eye-centred;
-    // smoothly tracks the damped central ray-galaxy intersection when outside the galaxy in BOTH Orbit and Fly!).
-    const pCtx = this.ctx.params;
-    const rCylEye = Math.hypot(eyeX, eyeY);
-    const phiEye = Math.atan2(eyeY, eyeX);
-    const zMidEye = evalDiscWarpZ(this.ctx, Math.min(rCylEye, 4.5), phiEye);
-    const hzEnv = Math.max(pCtx.thick * 1.35, 0.085);
-    const dDisc = Math.hypot(Math.max(rCylEye - 3.4, 0.0), Math.max(Math.abs(eyeZ - zMidEye) - hzEnv, 0.0));
-    const rSphEnv = this.ctx.wEllip > 0.5 ? 2.4 : Math.max(pCtx.bulgeSize * 1.4, 0.22);
-    const dGalEye = Math.min(dDisc, Math.max(Math.hypot(rCylEye, eyeZ) - rSphEnv, 0.0));
-
-    const {tOrigin,tRayTarget} = stellarFocus(camera);
+    const { dGalEye, tOrigin, tRayTarget, coreScale, centre: [coreX, coreY, coreZ] } = starFocus(camera, this.ctx);
 
     const levels = stellarLevels(focalPx,tRayTarget,dGalEye,nearClip);
 
@@ -1574,7 +1206,7 @@ export class CameraStarfieldRefiner {
     const stride = RADIATIVE_SPLAT_3D_FLOATS;
     for (let lobe = 0; lobe < 2; lobe++) {
       const maxLIdx = lobe === 0 ? levels - 1 : 2;
-      if (lobe === 1 && (dGalEye >= 0.45 || tOrigin >= 3.6)) break;
+      if (lobe === 1 && (dGalEye >= 0.45 * coreScale || tOrigin >= 3.6 * coreScale)) break;
 
       for (let lIdx = 0; lIdx <= maxLIdx; lIdx++) {
         const lt = CLIPMAP_LEVELS[lIdx]!;
@@ -1595,31 +1227,31 @@ export class CameraStarfieldRefiner {
         const cellBoundingRad = (lt.level >= binaryLevel ? .897 : .867) * cs;
 
         let wBulgeLobe = 0.0;
-        if (lIdx <= 2 && dGalEye < 0.45 && tOrigin > 1.10 * cs && tOrigin < 3.6) {
+        if (lIdx <= 2 && dGalEye < 0.45 * coreScale && tOrigin > 1.10 * cs && tOrigin < 3.6 * coreScale) {
           const bOrigin = Math.hypot(
-            eyeX + tOrigin * fwdX,
-            eyeY + tOrigin * fwdY,
-            eyeZ + tOrigin * fwdZ,
-          );
+            eyeX + tOrigin * fwdX - coreX,
+            eyeY + tOrigin * fwdY - coreY,
+            eyeZ + tOrigin * fwdZ - coreZ,
+          ) / coreScale;
           const bulgeCellPx = (focalPx / Math.max(tOrigin, nearClip)) * cs;
           if (bOrigin < 1.35 && bulgeCellPx > 24 && bulgeCellPx < 2900) {
             wBulgeLobe =
               smoothstep01(24, 26, bulgeCellPx) *
               (1 - smoothstep01(2600, 2900, bulgeCellPx)) *
-              (1 - smoothstep01(3.25, 3.6, tOrigin)) *
+              (1 - smoothstep01(3.25 * coreScale, 3.6 * coreScale, tOrigin)) *
               smoothstep01(1.10 * cs, 1.85 * cs, tOrigin) *
               (1.0 - smoothstep01(0.65, 1.35, bOrigin)) *
-              (1.0 - smoothstep01(0.15, 0.45, dGalEye));
+              (1.0 - smoothstep01(0.15 * coreScale, 0.45 * coreScale, dGalEye));
           }
         }
         if (lobe === 1 && wBulgeLobe <= 0) continue;
 
-        const lFx = lobe === 0 ? fx : 0.0;
-        const lFy = lobe === 0 ? fy : 0.0;
-        const lFz = lobe === 0 ? fz : 0.0;
-        const lCix = lobe === 0 ? cix : 0;
-        const lCiy = lobe === 0 ? ciy : 0;
-        const lCiz = lobe === 0 ? ciz : 0;
+        const lFx = lobe === 0 ? fx : coreX;
+        const lFy = lobe === 0 ? fy : coreY;
+        const lFz = lobe === 0 ? fz : coreZ;
+        const lCix = lobe === 0 ? cix : Math.floor(coreX / cs);
+        const lCiy = lobe === 0 ? ciy : Math.floor(coreY / cs);
+        const lCiz = lobe === 0 ? ciz : Math.floor(coreZ / cs);
         const lobeScale = lobe === 0 ? 1.0 : wBulgeLobe;
 
         for (let oIdx = 0; oIdx < SORTED_CELL_OFFSETS_5X5X5.length; oIdx++) {
@@ -1640,9 +1272,9 @@ export class CameraStarfieldRefiner {
           const primary = bx * bx + by * by + bz * bz < (cellReach(lt.level) * cs) ** 2;
           if (lobe === 0 ? !primary : primary && lIdx < levels) continue;
           if (lobe === 1) {
-            const dx = Math.max(ix, 0, -ix - 1);
-            const dy = Math.max(iy, 0, -iy - 1);
-            const dz = Math.max(iz, 0, -iz - 1);
+            const dx = Math.max(ix * cs - coreX, 0, coreX - (ix + 1) * cs) / cs;
+            const dy = Math.max(iy * cs - coreY, 0, coreY - (iy + 1) * cs) / cs;
+            const dz = Math.max(iz * cs - coreZ, 0, coreZ - (iz + 1) * cs) / cs;
             if (dx * dx + dy * dy + dz * dz >= 1.96 ** 2) continue;
           }
 
@@ -1709,7 +1341,7 @@ export class CameraStarfieldRefiner {
             const pz = block[bo + 2] ?? 0;
             let wRad = (1.0 - smoothstep01(1.16, 1.96, distance(px - lFx, py - lFy, pz - lFz) * invCs)) * lobeScale;
             if (wBulgeLobe > 0 && lobe === 0) {
-              const wBulgePrim = wBulgeLobe * (1.0 - smoothstep01(1.16, 1.96, distance(px, py, pz) * invCs));
+              const wBulgePrim = wBulgeLobe * (1.0 - smoothstep01(1.16, 1.96, distance(px - coreX, py - coreY, pz - coreZ) * invCs));
               if (wBulgePrim > wRad) wRad = wBulgePrim;
             }
             if (wRad <= 0.0) {

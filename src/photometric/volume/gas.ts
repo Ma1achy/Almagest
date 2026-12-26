@@ -92,7 +92,7 @@ fn main(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) lane: 
 const BOUNDS_BYTES = 1024 * 32;
 
 /** `layer`: where its maps go; absent: its place in the list. */
-export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext; layer?: number }
+export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext; layer?: number; named?: boolean }
 
 const levelPipes = perDevice(async (device: GPUDevice) => {
   const pipe = (code: string, label: string) => computePipeline(device, label, { layout: 'auto', compute: { module: device.createShaderModule({ code, label }), entryPoint: 'main' } });
@@ -148,11 +148,11 @@ export class VtGasMaps {
     const { device, n, maps, params } = this, levels = Math.log2(n) + 1;
     const build = await createGasMapBuilder(device), { mip, copy, bounds } = await levelPipes(device);
     const view = (l: number, a: number) => maps.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 });
-    const prep = prepareGasMaps(c.gas, c.ctx, n, n, true);
+    const prep = prepareGasMaps(c.gas, c.ctx, n, n, c.named ?? true);
     const midplane = vtMidplaneRows(c.gas, c.ctx, prep.rows, n);
     this.layers[layer] = { kept: prep.kept, lent: (prep as { lent?: number }).lent ?? 0, params: prep.params, hydrogen: hydrogenPerDust(c.gas, prep.rMin, prep.lnSpan), clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane };
     device.queue.writeBuffer(params, layer * GAS_PARAM_VEC4 * 16, prep.params);
-    const g = build(c.gas, c.ctx, n);
+    const g = build(c.gas, c.ctx, n, c.named);
     const uneven = c.ctx.uneven && { pipe: await unevenGasPipe(device), made: [unevenRows(c.ctx.uneven), Float32Array.from(prep.rows.flatMap(q => [q.r / c.gas.tables.kpcPerUnit, q.offset, 0, 0]))].map(data => {
       const b = device.createBuffer({ label: 'uneven', size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(b, 0, data);

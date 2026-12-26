@@ -1,5 +1,6 @@
 /** Carried gas (carried.ts) in the scene's octree and in the texture of small 3d tiles (carried.wgsl reads both). */
 import { CARRY_GRID, CARRY_STORED, type CarriedField } from './carried';
+import { carriedIndex, carriedOffsets } from './sample-carried';
 import { VT_LEVEL_BIAS } from './lattice';
 import { packSlotWord, VT_NO_SLOT, VtKey, VtNodeWord } from './layout';
 import type { V3, VtContent } from './residency';
@@ -7,14 +8,14 @@ import { SUM_AT, type VtTiles } from './tiles';
 import { floatBits, type VtTree } from './tree';
 
 export interface HaloBound { c: V3; r: number; z: number }
-const inHalo = (halo: HaloBound, lo: V3, e: number) => {
+export const inHalo = (halo: HaloBound, lo: V3, e: number) => {
   const d = [0, 1, 2].map(k => Math.max(lo[k]! - halo.c[k]!, 0, halo.c[k]! - lo[k]! - e));
   return (d[0]! ** 2 + d[1]! ** 2) / halo.r ** 2 + d[2]! ** 2 / halo.z ** 2 < 1;
 };
 /** The cells that hold bricks, at their own level and at every coarser one. */
 function pyramid(f: CarriedField) {
   const levels = new Map<number, Set<string>>();
-  let cells = [...new Set(Array.from({ length: f.cells.length / 3 }, (_, i) => f.cells.subarray(3 * i, 3 * i + 3).join()))];
+  let cells = [...carriedIndex(f).keys()];
   for (let l = f.level; l >= f.level - 16; l--) {
     levels.set(l, new Set(cells));
     cells = [...new Set(cells.map(c => c.split(',').map(x => Math.floor(+x / 2)).join()))];
@@ -26,6 +27,7 @@ export function carriedContent(f: CarriedField, halo: HaloBound): VtContent {
   const levels = pyramid(f);
   const brick = (lo: V3, e: number) => {
     // The level of a box from its edge: an edge halves with each.
+    if (e < f.edge) return carriedIndex(f).has(lo.map(x => Math.floor((x + e / 2) / f.edge)).join());
     const level = f.level - Math.round(Math.log2(e / f.edge));
     return !!levels.get(level)?.has(lo.map(x => Math.round(x / e)).join());
   };
@@ -36,18 +38,17 @@ export function carriedContent(f: CarriedField, halo: HaloBound): VtContent {
   };
 }
 
-/** VtSystem.key of a galaxy with carried gas: how far it reaches from the core, and the level of its bricks. */
-export function carriedKey(system: number, f: CarriedField): [number, number, number, number] {
+/** VtSystem.key of a galaxy with carried gas: whether its young need no weight, one over all its gas (negative where the old stars stay), how far it reaches from the core, and the level of its bricks. */
+export function carriedKey(f: CarriedField): [number, number, number, number] {
   const key: [number, number, number, number] = [0, 0, 0, 0];
-  key[VtKey.system] = system; key[VtKey.starsStay] = f.starsStay ? 1 : 0; key[VtKey.level] = f.level + VT_LEVEL_BIAS;
+  key[VtKey.born] = f.born ? 1 : 0; key[VtKey.gas] = floatBits((f.starsStay ? -1 : 1) / Math.max(f.given, 1e-30)); key[VtKey.level] = f.level + VT_LEVEL_BIAS;
   key[VtKey.reach] = floatBits(Math.hypot(...[0, 1, 2].map(k => Math.max(Math.abs(f.lo[k]!), Math.abs(f.hi[k]!)))));
   return key;
 }
 
 /** Split the galaxy's nodes down to its bricks and write each brick's place into its node. */
 export function hangBricks(tree: VtTree, system: number, f: CarriedField, first: number, halo: HaloBound): void {
-  const at = new Map<string, number>();
-  for (let i = 0; i < f.cells.length / 3; i++) at.set(f.cells.subarray(3 * i, 3 * i + 3).join(), i);
+  const at = carriedIndex(f);
   const levels = pyramid(f), { first: root, dims } = tree.roots[system]!;
   const visit = (n: number) => {
     const level = tree.level(n), key = tree.cell(n).join();
@@ -58,6 +59,7 @@ export function hangBricks(tree: VtTree, system: number, f: CarriedField, first:
     }
     if (level === f.level) { tree.setWord(n, VtNodeWord.carried, 1 + first + at.get(key)!); return; }
     const c = tree.split(n);
+    if (!c) return;
     for (let o = 0; o < 8; o++) visit(c + o);
   };
   for (let i = 0; i < dims[0] * dims[1] * dims[2]; i++) visit(root + i);
@@ -68,8 +70,7 @@ export class CarriedBricks {
   private at = -1;
   private constructor(readonly first: number[], private data: Uint16Array<ArrayBuffer>, private layers: number) {}
   static of(fields: (CarriedField | undefined)[]): CarriedBricks | null {
-    let n = 0;
-    const first = fields.map(f => { const at = n; n += (f?.cells.length ?? 0) / 3; return at; });
+    const { first, count: n } = carriedOffsets(fields);
     if (!n) return null;
     const S = CARRY_STORED, [gx, gy] = CARRY_GRID, wide = 2 * S * gx, deep = S * gy, layers = Math.ceil(n / (gx * gy));
     const data = new Uint16Array(4 * wide * deep * S * layers), row = 4 * S;

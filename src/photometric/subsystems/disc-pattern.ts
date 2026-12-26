@@ -150,9 +150,12 @@ export function barWindingCpu(pRad: number, u: number, wBar = 1.0): number {
   return (Math.log(Math.sin(p0 + b * uc)) - Math.log(Math.sin(p0))) / b + tail;
 }
 
+export const useDustColumn = (equilibriumGas: boolean) => USE_D1_DUST || equilibriumGas || USE_GALAXY_POTENTIAL;
+
 export interface GalaxyStructureContext {
   /** Population sites already transported by independent progenitor maps. */
   placedPopulations?: boolean;
+  galaxies?: import('../volume/scene').VtGalaxy[];
   /** The galaxy has no gas: its tables only give the octree a frame and scales, and nothing is read from them (procedural.ts withFrame). */
   gasFree?: boolean;
   /** What makes this disc uneven (physics/gas/uneven.ts); absent where it is even. */
@@ -309,13 +312,14 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
   // A single axisymmetric equilibrium cannot describe an expanding
   // collision front, an inclined second disc or an accelerating ICM wake.
   // Keep the host and the displaced gas on the same mass convention.
-  const equilibrium = isolated && !params.collisionalRing && !params.polarRing && !params.ramPressure;
-  const model = new GalaxyPotential(galaxyInput(params, equilibrium && USE_GAS_FIELD));
+  const gasBacked = USE_GAS_FIELD && !params.collisionalRing && !params.polarRing && !params.ramPressure;
+  const equilibrium = isolated && gasBacked;
+  const model = new GalaxyPotential(galaxyInput(params, gasBacked));
   const potential = USE_GALAXY_POTENTIAL ? model : null;
   const requested = Math.min(Math.max(params.pitchDeg, 4.5), 58) * Math.PI / 180;
   // Where the molecular model supplies a rotation curve, partially
   // couple the pattern to its swing pitch. G1b carries its own residual.
-  const pitchRad = potential?.pitchRad ?? (model.profiles ? .8 * requested + .2 * model.pitchRad : requested);
+  const pitchRad = potential?.pitchRad ?? (model.profiles && !params.tidalProgenitor ? .8 * requested + .2 * model.pitchRad : requested);
   const tanPitch = Math.tan(pitchRad);
 
   // Combine params.vary AND params.flocc continuously so the Flocculence slider is NEVER dead!
@@ -459,11 +463,11 @@ export function discPattern(given: ProceduralGalaxyParams, isolated = true, patt
   }
 
   const ctxObj: GalaxyStructureContext = {
-    useDustColumn: USE_D1_DUST || !!model.profiles || USE_GALAXY_POTENTIAL,
+    useDustColumn: useDustColumn(equilibrium && !!model.profiles),
     gas: null,
     // A settled gas layer can orbit a spheroid. The stellar arm weight
     // must not switch an isolated dusty host to the merger sampler.
-    equilibriumGas: !!model.profiles,
+    equilibriumGas: equilibrium && !!model.profiles,
     ...(model.profiles?.ring ? { warpStart: MILKY_WAY.warp.startKpc / scale, warpLimit: MILKY_WAY.warp.limit }
       : model.profiles ? { warpStart: model.profiles.r25 / scale } : {}),
     units: { kpcPerUnit: scale, m200Solar: model.halo.m200 },

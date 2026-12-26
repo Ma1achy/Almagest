@@ -73,7 +73,7 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
       span.sys[span.n] = sys;
       span.node[span.n] = n;
       span.n += 1u;
-      if ((vt_nodes[n].dust & VT_EMPTY) == 0u || vt_nodes[n].prims != 0u) { all_empty = false; }
+      if ((vt_nodes[n].dust & VT_EMPTY) == 0u || vt_nodes[n].prims != 0u || vt_nodes[n].spare != 0u) { all_empty = false; }
     }
     span.t1 = max(t1, tq);
     (*c).t = span.t1;

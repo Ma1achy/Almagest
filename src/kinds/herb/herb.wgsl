@@ -2,7 +2,8 @@
 fn herb_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = herb_piece_read(piece);
   let row = herb_read(it.row);
-  let own = f32(one.form >> 8u) / 255.0;
+  let own = f32((one.form >> 8u) & 255u) / 255.0;
+  corner_sky = f32((one.form >> 16u) & 255u) / 255.0;
   let middle = it.at + it.x * one.at.x + it.y * one.at.y + it.z * one.at.z;
   let far = length(middle);
   // Two bands: the wide thin plants of the outer one shrink away where the near ones stand.

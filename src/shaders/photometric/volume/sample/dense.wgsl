@@ -113,13 +113,13 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   let h = hs.h;
   var phi = vec2f(1.0);
   vt_drawn = vec2f(1.0, 0.0);
-  if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-    phi = vt_dust_field(vt_sys_row, dust_point(at, pl.z - d), fpl);
+  if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped + gd.looseDust) > 0.0) {
+    phi = vt_dust_field(vt_sys_row, dust_point(at + (gd.at - pl), gd.at.z - d), fpl);
     vt_drawn = vec2f(phi.x, vt_noise);
     phi = mix(vec2f(1.0), phi, vt_noise);
   }
   let s0 = vt_sech2(d, h.x);
-  let disc = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w));
+  let disc = vt_phase_density(gd, h, s0);
   let ksum = dot(disc, vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi.x;
   let kd = (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
   vt_smooth = (dot(disc, vec4f(1.0)) + gd.clumped * s0) * lw;
@@ -129,8 +129,8 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
     neb = vec3f(vt_glowing(gd, d, h.x, hs.dig, fpl) * l3, 0.0);
   }
   if ((mask & VT_HI) != 0u) {
-    let g = vt_hi_gain(pl);
-    neb.z = (gd.a.y * vt_sech2(d, h.y) * g.x * phi.x + gd.a.z * vt_sech2(d, h.z) * g.y * vt_phase_phi(phi, gd.calm).z) * lw;
+    let g = vt_hi_gain(gd.at);
+    neb.z = (disc.y * g.x * phi.x + disc.z * g.y * vt_phase_phi(phi, gd.calm).z) * lw;
   }
   vt_hint = vec3f(0.0, 1.0, bound);
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
@@ -192,13 +192,13 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     let h = hs.h;
     var phi = vec2f(1.0);
     vt_drawn = vec2f(1.0, 0.0);
-    if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-      phi = vt_dust_field(vt_sys_row, dust_point(at, pl.z - d), fpl);
+    if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped + gd.looseDust) > 0.0) {
+      phi = vt_dust_field(vt_sys_row, dust_point(at + (gd.at - pl), gd.at.z - d), fpl);
       vt_drawn = vec2f(phi.x, vt_noise);
       phi = mix(vec2f(1.0), phi, vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
-    let disc = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w));
+    let disc = vt_phase_density(gd, h, s0);
     let ksum = dot(disc, vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi.x;
     kd += (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
     smooth_k += (dot(disc, vec4f(1.0)) + gd.clumped * s0) * lw;
@@ -207,8 +207,8 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
       neb += vec3f(vt_glowing(gd, d, h.x, hs.dig, fpl) * l3, 0.0);
     }
     if ((mask & VT_HI) != 0u) {
-      let g = vt_hi_gain(pl);
-      neb.z += (gd.a.y * vt_sech2(d, h.y) * g.x * phi.x + gd.a.z * vt_sech2(d, h.z) * g.y * vt_phase_phi(phi, gd.calm).z) * lw;
+      let g = vt_hi_gain(gd.at);
+      neb.z += (disc.y * g.x * phi.x + disc.z * g.y * vt_phase_phi(phi, gd.calm).z) * lw;
     }
   }
   vt_hint = vec3f(0.0, 1.0, bound);
@@ -281,9 +281,10 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
       fine = max(fpl, hii_fine);
       // Large eddies are read where the gas came from, small ones where it is now, over one midplane.
-      let mid = gk.p.z - d;
-      let pair = dust_pair_drawn(dust_point(at + gk.by, mid), vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))),
-        dust_point(at, mid), gk.inner, gk.stretch);
+      let mid = gd.at.z - d;
+      let origin = at + (gd.at - gk.p);
+      let pair = dust_pair_drawn(dust_point(origin + gk.by, mid), vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))),
+        dust_point(origin, mid), gk.inner, gk.stretch);
       vt_lag = dust_lag * vt_noise;
       vt_drawn = vec2f(pair.x, vt_noise);
       phi = mix(vec2f(1.0), pair.xz, vt_noise);
@@ -295,7 +296,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     let s0 = vt_sech2(d, h.x);
     let w_map = gk.dense * phi.x * (1.0 - cav.blend);
     let own = vt_phase_phi(phi, gd.calm) * (gk.dense * (1.0 - cav.blend));
-    let disc = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w));
+    let disc = vt_phase_density(gd, h, s0);
     var ksum = dot(disc, own) + gd.clumped * s0 * w_map;
     if (cav.blend > 0.0) {
       let lay = vt_solar_layer(cav, pl.z, h.w) * vt_phase_phi(detail, gd.calm);
@@ -308,8 +309,8 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
       neb += vec3f(vt_glowing(gd, d, h.x, hs.dig, fine) * (l3 * gk.dense), 0.0);
     }
     if ((mask & VT_HI) != 0u) {
-      let g = vt_hi_gain(pl);
-      var hi = vec2f(gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z)) * own.yz;
+      let g = vt_hi_gain(gd.at);
+      var hi = disc.yz * own.yz;
       if (cav.blend > 0.0) { hi += vt_solar_layer(cav, pl.z, h.w).yz * vt_phase_phi(detail, gd.calm).yz; }
       neb.z += dot(hi, g) * (cav.f * lw);
     }
@@ -327,7 +328,7 @@ fn vt_smooth_dust(sys: u32, snode: u32, pl: vec3f, fpl: f32) -> f32 {
   let gd = gh.gd;
   let h = gh.hs.h;
   let s0 = vt_sech2(gd.d, h.x);
-  var k = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(gd.d, h.y), gd.a.z * vt_sech2(gd.d, h.z), gd.a.w * vt_expp(gd.d, h.w)), vec4f(1.0)) + gd.clumped * s0;
+  var k = dot(vt_phase_density(gd, h, s0), vec4f(1.0)) + gd.clumped * s0;
   let cav = vt_cavity(snode, pl);
   k *= 1.0 - cav.blend;
   if (cav.blend > 0.0) { k += dot(vt_solar_layer(cav, pl.z, h.w), vec4f(1.0)); }

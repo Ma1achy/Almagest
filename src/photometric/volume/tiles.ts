@@ -6,6 +6,7 @@
 import { STIR_N, stirFlowSteps, stirTileSteps } from '../physics/nebular/stir';
 import { f32ToF16Bits } from '../types';
 import { atOnce, inSlices } from '../slices';
+import { retire } from '../gpu/retired';
 
 /** The field's own Alfven Mach number (turbulence.ts, 1.33 at 1.5) sets how far eddies are drawn out. */
 export const STIR_STRETCH = 1.33;
@@ -45,18 +46,21 @@ export class VtTiles {
     this.texture = this.make();
     this.ready = stir ? Promise.resolve() : stirReady().then(() => { if (!this.gone) this.write(); });
   }
-  /** Makes the texture at least this large. A larger one is new: whatever else it held must be written again. */
+  /** Makes the texture at least this large. A larger one is new, with what the old one held. Not while a frame is being recorded that writes to it. */
   room(size: Size) {
     if (size.every((x, i) => x <= this.size[i]!)) return;
     this.size = [Math.max(size[0], this.size[0]), Math.max(size[1], this.size[1]), Math.max(size[2], this.size[2])];
-    this.texture.destroy();
-    this.texture = this.make();
+    const old = this.texture, d = this.device, enc = d.createCommandEncoder({ label: 'small 3d tiles' });
+    this.texture = this.make(false);
+    enc.copyTextureToTexture({ texture: old }, { texture: this.texture }, [old.width, old.height, old.depthOrArrayLayers]);
+    d.queue.submit([enc.finish()]);
+    retire(d, old);
     this.version++;
   }
-  private make() {
+  private make(fill = true) {
     const t = this.device.createTexture({ label: 'small 3d tiles', size: [...this.size], dimension: '3d', format: 'rgba16float',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    if (stir) this.write(t);
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC });
+    if (stir && fill) this.write(t);
     return t;
   }
   private write(texture = this.texture) {

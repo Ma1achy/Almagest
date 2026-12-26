@@ -62,7 +62,7 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       var phi = vec2f(1.0);
       var detail = vec2f(1.0);
       if ((mask & VT_GAMER) != 0u && (mask & VT_DUST) != 0u) {
-        let pair = dust_pair(dust_point(at, pl.z - d), vec2f(fpl, max(fpl, cav.wall)));
+        let pair = dust_pair(dust_point(at + (gd.at - pl), gd.at.z - d), vec2f(fpl, max(fpl, cav.wall)));
         phi = pair.xz;
         detail = pair.xz / max(vec2f(1e-3), pair.yw);
       }
@@ -70,7 +70,7 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       if ((mask & VT_DUST) != 0u) {
         let s0 = vt_sech2(d, h.x);
         let w_map = phi.x * (1.0 - cav.blend);
-        let kap = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * vt_phase_phi(phi, gd.calm) * (1.0 - cav.blend);
+        let kap = vt_phase_density(gd, h, s0) * vt_phase_phi(phi, gd.calm) * (1.0 - cav.blend);
         var layer = vec4f(0.0);
         if (cav.blend > 0.0) { layer = vt_solar_layer(cav, pl.z, hs.h.w) * vt_phase_phi(detail, gd.calm); }
         x.kappa += (kap + layer) * (cav.f * lw);
@@ -80,7 +80,7 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       }
       if ((mask & VT_NEB) != 0u) {
         let l3 = lw * lw * lw;
-        x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.dig * vt_expp(d, hs.dig) * l3, 0.0, 0.0);
+        x.neb += vec4f((gd.young * vt_gauss(d, h.x) + gd.looseGlow) * l3, (gd.dig * vt_expp(d, hs.dig) + gd.looseGlow) * l3, 0.0, 0.0);
       }
     }
   }

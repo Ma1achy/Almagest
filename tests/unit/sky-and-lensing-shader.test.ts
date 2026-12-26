@@ -48,7 +48,8 @@ describe('sky-and-lensing shader modules', () => {
     expect(code).toMatch(/@vertex\s+fn vs_main\(/);
     expect(code).toMatch(/@fragment\s+fn fs_main\(/);
     const bindings = [...code.matchAll(/@group\(0\) @binding\((\d+)\)/g)].map((m) => Number(m[1]));
-    expect(bindings).toEqual([0, 1, 2, 3, 4, 6, 7, 12, 14, 15, 27, 28, 29, 19, 20, 16, 17, 18, 23, 24, 25, 26]);
+    // 30 is the first light behind everything (first_plane), one black point when no band shows it.
+    expect(bindings).toEqual([0, 1, 2, 3, 4, 6, 7, 12, 14, 15, 27, 28, 29, 30, 19, 20, 16, 17, 18, 23, 24, 25, 26]);
   });
 
   it('keeps the cirrus gate used when Milky Way stars were disabled', () => {

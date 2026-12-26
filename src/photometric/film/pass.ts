@@ -80,6 +80,9 @@ type Workspace = { readonly input: GPUBuffer; readonly result: GPUBuffer };
 /** One timestamp pair around the whole film chain: written by its first compute pass and its scan draw. */
 export interface FilmTimestamps {querySet: GPUQuerySet; begin: number; end: number}
 
+/** Seconds the shutter was open, in whole stops: the last value stays until the meter is well past the next, so that a scene drawn for it is not drawn anew at every breath of the light. */
+export const steadySeconds = (metered: number, last = 0): number => metered>0 && Number.isFinite(metered) && !(last>0 && Math.abs(Math.log2(metered/last))<.75) ? 2**Math.round(Math.log2(metered)) : last;
+
 export class FilmPass {
   private pipelines: Map<Kernel,GPUComputePipeline>;
   private display: GPURenderPipeline;
@@ -112,20 +115,21 @@ export class FilmPass {
               private readonly foreground?: () => GPUBuffer) {
     this.stride = Math.ceil(width/16)*16;
     const allocate = (size = this.stride*height*16) => device.createBuffer({
+      label: 'film plane',
       size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     });
     this.transport = new HalationPass(device);
-    this.parameters = device.createBuffer({size:16384,usage:GPUBufferUsage.UNIFORM | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
+    this.parameters = device.createBuffer({ label: 'film settings',size:16384,usage:GPUBufferUsage.UNIFORM | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
     const texture = grainTexture();
     this.grain = allocate(texture.byteLength);
     device.queue.writeBuffer(this.grain,0,texture);
-    this.meter = device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC});
+    this.meter = device.createBuffer({ label: 'film meter',size:16,usage:GPUBufferUsage.UNIFORM | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC});
     this.density = allocate();
     const { input, result } = borrowed?.() ?? {input:allocate(),result:allocate()};
     this.workspace = { input, result };
     this.sceneInput = allocate();
     this.state = allocate(544);
-    this.dispatch = device.createBuffer({size:21*16,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
+    this.dispatch = device.createBuffer({ label: 'film dispatch',size:21*16,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
     if (!deviceMemoryBudget().mobile) this.fieldNoise = allocate();
     this.instant = allocate(4*4*instantRows);
     this.ambient = allocate(16);
@@ -172,6 +176,10 @@ export class FilmPass {
   private pending = false;
   private nextPoll = 0;
   reading = '';
+  /** What automatic exposure came to, by steadySeconds; 0 before the first reading. */
+  seconds = 0;
+  /** Called when that changes: which stars are seen one by one depends on it. */
+  onSeconds?: () => void;
 
   // Keep the UI asynchronous. Metering itself never waits for this copy.
   pollMeter() {
@@ -179,7 +187,7 @@ export class FilmPass {
     if (this.pending || now < this.nextPoll) return;
     this.nextPoll = now+400;
     this.pending = true;
-    const buf = this.device.createBuffer({size:16, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
+    const buf = this.device.createBuffer({ label: 'film meter, read',size:16, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
     const enc = this.device.createCommandEncoder();
     enc.copyBufferToBuffer(this.meter,0,buf,0,16);
     this.device.queue.submit([enc.finish()]);
@@ -188,6 +196,8 @@ export class FilmPass {
       this.lease?.check();
       const v = new Float32Array(buf.getMappedRange());
       this.reading = exposureText(v[0]!,v[1]!,v[3]!,longest);
+      const now = steadySeconds(v[1]!,this.seconds);
+      if (now !== this.seconds) { this.seconds = now; this.onSeconds?.(); }
     }).catch(() => { this.reading = ''; }).finally(() => {
       buf.destroy();
       this.pending = false;
@@ -267,7 +277,7 @@ export class FilmPass {
     }
     if (layered && !this.extra.length) {
       if (raster) this.extra = [raster,this.sceneInput];
-      else for (let i=0;i<2;i++) this.extra.push(this.device.createBuffer({size:a.size,usage:GPUBufferUsage.STORAGE}));
+      else for (let i=0;i<2;i++) this.extra.push(this.device.createBuffer({ label: 'film plane',size:a.size,usage:GPUBufferUsage.STORAGE}));
       this.groups.clear();
     }
     if (layered) params[1006*4]=1;
@@ -375,7 +385,7 @@ export class FilmPass {
       run('negative',b,a);
       if (params[40]) {
         pass.end();
-        this.unprocessed ??= this.device.createBuffer({size:a.size,
+        this.unprocessed ??= this.device.createBuffer({ label: 'film, not developed',size:a.size,
           usage:GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST});
         enc.copyBufferToBuffer(a,0,this.unprocessed,0,a.size);
         pass = enc.beginComputePass();

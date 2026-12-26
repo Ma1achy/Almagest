@@ -2,19 +2,36 @@
  * A star system: spheres that shine and spheres that are lit (docs/planet-architecture.md, step 1). Positions are metres in
  * the system's own frame, on scene axes, in double precision. Colours are not stored: every band's light comes from a temperature.
  */
+import type { AuroraOver } from '../../aurora/index';
+import type { OrbitWay } from '../../engine/way';
+import type { Fell } from './fall';
+import type { SenseObs } from '../../senses/sense';
+import type { LookId, OldFilmId } from '../../graph/looks';
 import { phase, rate, type Moment } from '../../universe/clock';
 import { PC_PER_KM, childFrame, type Frame } from '../../core/frames';
+import { LADDERS } from '../../small/ladder';
+import { onSheet, smallFrame, wayTo, type SmallThing } from '../../small/thing';
 import type { FlightFrames } from '../../core/camera';
 import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milky-way';
 import { sceneFrame } from '../scene/frames';
 import { thinAir, type Air } from './air';
 import { radiance } from './planck';
 import type { V3 } from './light';
+import type { Lamp } from './lamps';
 import type { StarLook } from './star';
+import type { CompactLook } from './neutron';
+import type { ShellLook } from './nova-shell';
+import type { FeedingLook } from './feeding';
+import type { GasStarLook } from './gas-star';
 import { DISC_RG, FEEDING } from '../../universe/systems/hole';
 import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from './hole/index';
+import { BELTS, type BeltKind } from './birth/belts';
+import { FIELDS, isField, type FieldKind } from './birth/field';
+import { BIRTH_KINDS, birthOf, type Birth, type BirthKind } from './birth/record';
 import type { SystemDust } from './zodiac';
+import type { Bent } from '../lens/scene';
 import type { Ring } from '../../universe/systems/record';
+import type { Tilted } from './rings/tilted';
 import { finestLevel } from './land/cube';
 import { waitsForPlace } from './land/placed';
 import { drawnHeight, heldHeight, heldWhole, type Drawn } from './land/held';
@@ -31,8 +48,18 @@ export interface Sphere {
   temperatureK: number;
   /** Of a star: what covers it, drawn where it is wide enough (star.ts). Without it a star is an even disc. */
   star?: StarLook;
+  /** Of a neutron star or a white dwarf: its field, heat and what falls on it (neutron.ts). */
+  compact?: CompactLook;
+  /** What an old nova on it threw off. */
+  shell?: ShellLook;
+  /** What falls on it from a star beside it (feeding.ts). */
+  eats?: FeedingLook;
+  /** Of a star whose look is its gas or dust (gas-star.ts). */
+  gassy?: GasStarLook;
   /** Of a black hole with a disc of gas (hole/layer.ts). `axes`: the disc's own, right-handed as one sees them, as rows on the scene's axes; its pole last, and its gas turns from the first to the second. */
   hole?: { disc: HoleDisc; axes: number[] };
+  /** Of a young star: the disc in which its planets form (birth/layer.ts). `axes`: as of a hole. `since`: the moment its record holds for. */
+  birth?: { disc: Birth | 'boiled' | BeltKind | FieldKind; axes: number[]; since: Moment };
   /** Share of light a lit sphere sends back, the same in all directions and bands. A sphere without it is a star. */
   albedo?: number;
   /** Thermal inertia of a lit sphere without ground, J m-2 K-1 s-1/2; as the Moon's soil when absent. */
@@ -43,16 +70,25 @@ export interface Sphere {
   land?: Land;
   /** Its air, held by this gravity (m s-2). */
   air?: Air; gravity?: number;
+  /** What people or lava light there: on where the sun is down (lamps.ts). */
+  lamps?: readonly Lamp[];
   /** A living planet: sea, weather, thick air or belts, all from this record (living/). One is drawn at a time; `land` and `air` follow from it (living/scenes.ts). */
   planet?: Planet;
   /** Flat rings about its equator, with the temperature of their grains (ring.ts). */
   ring?: Ring & { kelvin: number };
-  /** What a world of planet-lava has thrown up: the plumes of its vents, or the disc of a giant impact (thrown.ts). */
-  thrown?: 'plumes' | 'disc';
+  /** Rings that need not lie flat: tilted, warped, oval, through one another (rings/tilted.ts). */
+  tilted?: Tilted;
+  /** Aurora over it (src/aurora). */
+  aurora?: AuroraOver;
+  /** What a world of planet-lava has thrown up: the plumes of its vents, or the disc of a giant impact (thrown.ts); or what a fallen stone threw up over a world with air (fall.ts). */
+  thrown?: 'plumes' | 'disc' | Fell;
   /** Turning about `pole` (system axes) once in `periodS`. */
   spin?: { pole: V3; periodS: number; /** Its own axes now, as rows on the system's: given where the clock alone does not say them (system.ts). */ axes?: number[]; /** Which way it turns about them: the sign of `Day.spin`. */ way?: 1 | -1 };
 }
+/** Things of a whole scene that an old maker laid (src/made): plain words, made in a worker by the kind they name. */
+export interface LaidRecord { kind: string; /** What the maker is asked. */ line: string; /** The sphere they stand on or over. */ body: string; /** Where the scene's origin lies, m from the sphere's middle on the axes of its ground, and how its axes lie there (engine/stand.ts). */ offset: V3; turn: readonly [number, number, number, number]; /** Words of the pool it may use where all of it is near; absent: as any other. */ poolWords?: number; /** It goes round its world (engine/way.ts), in the world's frame that does not turn with it. */ way?: OrbitWay; /** That way is round the system's sun, in the system's own frame; `body` is then only the world that is asked for it, the nearest. */ alone?: true; /** A small find of a world (src/nods/stand.ts): its place on the ground is sought by the kind that makes it; `offset` and `turn` say nothing. */ find?: { id: string; address: string } }
 export interface BodyScene {
+  laid?: readonly LaidRecord[];
   frame: Frame;
   /** The moment shown, on the universe's clock: what repeats asks for its phase, never for seconds in a double. After a change the camera must `ride` to it (core/camera.ts). */
   time: Moment;
@@ -63,6 +99,27 @@ export interface BodyScene {
   dust?: SystemDust[];
   /** From where it is first seen: m and directions on the system's axes, degrees from the picture's bottom to its top. Absent: beside its first world. */
   look?: { eye: V3; fwd: V3; up: V3; fov: number };
+  /** What bends its light, or how fast the eye flies in it (lens/scene.ts). */
+  bent?: Bent;
+  /** Things of the small world: a leaf or a drop whose picture goes on down to atoms (small.ts). */
+  small?: SmallThing[];
+  /** The camera look its first picture was made in (graph/looks.ts): opening the scene puts it on, unless the visitor has chosen one. Absent: `world` for a scene with a world, else the look in use stays. */
+  seenIn?: LookId;
+  /** Its picture is made by another sense than sight (senses/): opening the scene asks for that, and leaving takes it back. */
+  sensed?: SenseObs;
+  /** Exposure of its first picture, stops over the old programs' own (observe/scene-exposure.ts); it holds in the look `seenIn`. Absent: the meter's. */
+  exposed?: number;
+  /** The same as the light that its first picture showed as middle grey, .18 before the film's curve, cd m-2. */
+  greyAt?: number;
+  /** The share of the pixels under the film's key, where its first picture had another than the film's usual one (looks.ts OldFilm.meter). */
+  share?: number;
+  /** What its first picture showed as white, in place of the look's own: `star`, a white card in its sun; a black body, K; or the screen's own. It holds in the look `seenIn`. Absent: the look's. */
+  white?: number | 'star' | 'screen';
+  /** The development of its first picture by the old program's own numbers (looks.ts OLD_FILMS), in place of the look's; it holds in the look `seenIn`. Absent: the look's. */
+  film?: OldFilmId;
+  /** Its first picture was drawn in brightness, every place as bright as it is; our light is counted a pixel, and a flat picture loses some toward its corners (45 degrees wide: a quarter). Set it only with the line
+   * of the old program that shows it (land/views.ts). It holds in the look `seenIn`. Absent: a pixel's light. */
+  drew?: 'brightness';
   /** Hours of the made weather at the scene's moment, where a scene fixes them. */
   hours?: number;
   /** Heat maps are made again only when a sun's light has changed by more than this share (warm.ts). Absent: at every watt. */
@@ -87,6 +144,20 @@ export function holeSphere(id: string, position: V3, disc: HoleDisc, axes: numbe
 export function fedHole(massSun = 4.5e10, eddington = FEEDING, seed = 1): BodyScene {
   const disc = thinDisc(massSun, eddington, DISC_RG, seed), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: 'fed-hole', kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [0, 0, 0], radius: 1e4 * gravityM(massSun) });
   return { frame, time: 0n, detailed: 2, spheres: [holeSphere('hole', [0, 0, 0], disc, [1, 0, 0, 0, -1, 0, 0, 0, 1])] };
+}
+
+/** Radius of a star of so many suns of light and this heat, m. */
+export const starRadius = (lum: number, kelvin: number) => Math.sqrt(lum) * (5772 / kelvin) ** 2 * SUN_RADIUS_M;
+/** A disc by its name: a record of its own, or a name whose record its march holds. */
+export type DiscKind = BirthKind | 'boiled' | BeltKind | FieldKind;
+export const isDisc = (x: unknown): x is DiscKind => x === 'boiled' || (BIRTH_KINDS as readonly unknown[]).includes(x) || typeof x === 'string' && Object.hasOwn(BELTS, x) || isField(x);
+export const youngDisc = (kind: DiscKind, params: Readonly<Record<string, number>> = {}) => (BIRTH_KINDS as readonly string[]).includes(kind) ? birthOf(kind as BirthKind, params) : kind as 'boiled' | BeltKind | FieldKind;
+/** Light (suns) and heat of its star. That of the boiled one is not known: its light in the picture is a point of its own (birth/boiled.ts). */
+export const starOf = (d: ReturnType<typeof youngDisc>): { lum: number; teff: number } => d === 'boiled' ? { lum: 1, teff: 4000 } : isField(d) ? FIELDS[d] : typeof d === 'string' ? BELTS[d] : d;
+/** One young star with its disc, near the Sun, the disc's pole toward the galaxy's north. */
+export function birthScene(kind: DiscKind, params: Readonly<Record<string, number>> = {}): BodyScene {
+  const disc = youngDisc(kind, params), star = starOf(disc), k = 1 / (1e3 * MILKY_WAY_KPC_PER_UNIT), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: 'young-disc', kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [SUN_POSITION[0] + k, SUN_POSITION[1], SUN_POSITION[2] + k], radius: 2e5 * AU_M });
+  return { frame, time: 0n, detailed: 2, spheres: [{ id: 'star', position: [0, 0, 0], radiusM: starRadius(star.lum, star.teff), temperatureK: star.teff, birth: { disc, axes: [1, 0, 0, 0, -1, 0, 0, 0, 1], since: 0n } }] };
 }
 
 /** Share sent back at a wavelength, um, by a table of a sphere. */
@@ -134,13 +205,17 @@ export function drawnOf(land: Land, radiusM: number, d: V3): Drawn & { known: bo
 }
 
 /** Every frame a camera may enter in this system now, and its solid spheres. */
-export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> {
+export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> & Pick<FlightFrames, 'near'> {
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
     const waits = !!s.land && (waitsForMap(s.land, s.radiusM) || waitsForPlace(s.land) || inWorker(s.land) && !heldWhole(s.land, s.radiusM));
     return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
   });
-  return { known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground])], solid };
+  const sheets = (scene.small ?? []).flatMap(thing => {
+    const s = solid.find(s => s.frame.id === `${scene.frame.id}/${thing.on}`), l = Math.hypot(...thing.up), up = thing.up.map(x => x / l) as V3;
+    return s ? [{ thing, frame: smallFrame(s.ground, thing, s.radius + ('height' in s ? s.height?.(up) ?? 0 : 0)) }] : [];
+  });
+  return { known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground]), ...sheets.map(s => s.frame)], solid, ...sheets.length ? { near: sheets.map(({ thing, frame }) => ({ frame, way: (p: V3) => wayTo(thing.id, onSheet(p)), least: LADDERS[thing.id].least * 0.2 })) } : {} };
 }
 
 /**

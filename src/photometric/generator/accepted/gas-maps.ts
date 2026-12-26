@@ -10,9 +10,8 @@ import { GAS_TABLE, GasParams } from '../../physics/dust/gas-rows';
 import { DIG_FRACTION, DIG_GRID, GAS_MAP_PHI, GAS_MAP_R, HALPHA_PER_SFR, HALPHA_UNIT, logVariance, packClouds, TAU_PER_H } from '../../physics/dust/gas-map-parts';
 import type { GasMaps } from '../../physics/dust/gas-maps';
 import type { AnalyticDiscGas } from '../../physics/gas/gas-field';
-import { armPatterns, localBubble, radialPair, ringWeights } from './gas-field';
-import { KAPPA_D } from '../../physics/gas/metallicity';
-import { atomicColumn, molecularColumn } from '../../physics/gas/profiles';
+import { armPatterns, localBubble, ringWeights } from './gas-field';
+import { dustColumns } from '../../physics/dust/dust-columns';
 import { cloudComponents } from '../../subsystems/local-ism';
 import { cloudsGoBack } from '../index';
 import { namedClouds } from './named-clouds';
@@ -60,18 +59,13 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   const rows = Array.from({ length: nR }, (_, i) => {
     const r = rMinKpc * Math.exp(lnSpan * (i + .5) / nR);
     const offset = shiftAt((i + .5) / nR);
-    const pair = radialPair(t, r);
-    const hi = atomicColumn(g, r);
-    const h2 = molecularColumn(g, r) / g.masses.mH2;
-    const lift = (1 - pair.f) * pair.a.lift + pair.f * pair.b.lift;
-    const kd = KAPPA_D * pair.dg, ep = t.ep;
+    const { atomic, molecular, lifted, h2 } = dustColumns(t, r);
     const area = rowArea(i);
-    const molecular = kd * (1 - ep) * h2 * t.mH2;
     const sfr = h2 * t.mH2 * 1e6 / t.depletion * k * k;
     rowMass[i] = area * (1 - p.diffuseH2) * molecular;
     sfrTotal += area * sfr;
-    return { r, offset, atomic: kd * (1 - ep) * hi, diffuse: p.diffuseH2 * molecular,
-      clumped: (1 - p.diffuseH2) * molecular, lifted: pair.dg ? KAPPA_D * h2 * lift * ep * t.dustMass : 0,
+    return { r, offset, atomic, diffuse: p.diffuseH2 * molecular,
+      clumped: (1 - p.diffuseH2) * molecular, lifted,
       young: sfr, digNorm: 0 };
   });
   for (const c of clouds) {

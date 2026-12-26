@@ -127,6 +127,9 @@ fn scene_radiance(pos: vec2<f32>, em: vec4f) -> vec4<f32> {
       i_total = select(i_total,i_fg,(vec3u(unmodelled) & vec3u(1u,2u,4u)) != vec3u(0u));
     }
 
+    // Behind all of them and in every band that sees it; bent like the deep field.
+    i_total += t_fg * first_light(p_px - alpha_px) * omega;
+
     if (u_sky.artefact_cfg.x == 1.0) {
       i_total += satellite_trail(p_px, seed);
     }

@@ -65,7 +65,7 @@ fn ks_classify_multi(g: KsGeom, k_hi: f32, dust_on: f32) -> u32 {
       sp_node[sn] = n;
       sn += 1u;
       let nd = vt_nodes[n];
-      if ((nd.dust & VT_EMPTY) == 0u || nd.prims != 0u) { all_empty = false; }
+      if ((nd.dust & VT_EMPTY) == 0u || nd.prims != 0u || nd.spare != 0u) { all_empty = false; }
     }
     let st1 = max(t1, tq);
     if (!any_ahead) { break; }
@@ -191,7 +191,7 @@ fn ks_classify(
               let t1 = max(t_ex, tq);
               if (c_node != VT_NONE) {
                 let nd = vt_nodes[c_node];
-                if ((nd.dust & VT_EMPTY) == 0u || nd.prims != 0u) {
+                if ((nd.dust & VT_EMPTY) == 0u || nd.prims != 0u || nd.spare != 0u) {
                   if (ks_node_hits_prim(c_node, ol, dl, t, t1, g.fp0, g.fp_rate, lw)) { any_prims = true; break; }
                   if (!any_dense) {
                     let owner = nd.dust & VT_SLOT_MASK;

@@ -38,3 +38,9 @@ it('meets the next page, on the plain and by the place', () => {
     expect(h).toBeLessThan(0.01); expect(c).toBeLessThanOrEqual(1);
   }
 }, 200000);
+
+it('keeps nothing of one place when it goes to another on the same planet', () => {
+  const place = (at: V3) => ({ geology: 'anvil' as const, cells: 64, site: { at, halves: [90000, 20000], cells: 128, steps: 6 } }), A = unit([0.6, 0.3, 0.2]), B = unit([0.6, 0.31, 0.2]), dirs = Array.from({ length: 200 }, (_, i) => unit([A[0] + 1e-3 * Math.sin(i), A[1] + 1e-3 * Math.cos(1.7 * i), A[2] + 1e-3 * Math.sin(2.3 * i)])).flat();
+  const first = geoHeights(place(A), dirs, 200), between = geoHeights(place(B), dirs, 200), again = geoHeights(place(A), dirs, 200), bare = geoHeights({ geology: 'anvil', cells: 64 }, dirs, 200), last = geoHeights(place(A), dirs, 200);
+  expect(again).toEqual(first); expect(last).toEqual(first); expect(between).not.toEqual(first); expect(bare).not.toEqual(first);
+}, 200000);

@@ -8,6 +8,8 @@ var<private> m_dir: vec3f;
 // What H II regions add to the light on the dust round them (region_froxel).
 @group(0) @binding(34) var t_froxel: texture_3d<f32>;
 @group(0) @binding(35) var out_froxel: texture_storage_3d<rgba16float, write>;
+// #wraps light_position
+fn dv_light_position(sys: u32, p: vec3f) -> vec3f { return vt_to_local(sys, p); }
 fn dv_table_light(sys: u32, pl: vec3f) -> Light {
   return l_table(sfe_uvw(sys, pl)) * (1.0 / sfe_flatten(pl));
 }
@@ -16,11 +18,11 @@ fn dv_table_light(sys: u32, pl: vec3f) -> Light {
 // are averaged, each by the dust its galaxy is likely to have at the point.
 fn dv_star_light(t: f32) -> Light {
   let p = m_eye + m_dir * t;
-  if (vt_frame.epoch.z < 2u) { return dv_table_light(0u, vt_to_local(0u, p)); }
+  if (vt_frame.epoch.z < 2u) { return dv_table_light(0u, dv_light_position(0u, p)); }
   var sum = l_zero();
   var total = 0.0;
   for (var s = 0u; s < vt_frame.epoch.z; s++) {
-    let q = vt_to_local(s, p);
+    let q = dv_light_position(s, p);
     let w = sfe_share(s, q);
     if (w > 0.0) { sum += dv_table_light(s, q) * w; total += w; }
   }
@@ -103,6 +105,8 @@ fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
 fn l_nebula(i: u32) -> Light { return vt_tables[vt_systems[m_sys].tables.x + VT_SYS_COLOUR + i].xyz; }
 // ... and the lines of the last of the light, [S II] and [O I].
 fn l_rim() -> Light { let r = vt_systems[m_sys].tables.x + VT_SYS_COLOUR; return vec3f(vt_tables[r].w, vt_tables[r + 1u].w, vt_tables[r + 2u].w); }
+// 1 in a layer whose filter's band table has this number, else 0 (renderer.ts: the last number of the colour rows).
+fn l_block(b: u32) -> Light { return vec3f(select(0.0, 1.0, u32(vt_tables[vt_systems[m_sys].tables.x + VT_SYS_COLOUR + 3u].w) == b)); }
 fn l_mix(a: Light, b: Light, u: f32) -> Light { return mix(a, b, u); }
 fn l_dust_ir(p_abs: f32, power: f32, q_pah: f32) -> Light { return dust_ir_emit3(m_sys, p_abs, power, q_pah); }
 // Componentwise operations.

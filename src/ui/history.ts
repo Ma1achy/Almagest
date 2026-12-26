@@ -106,6 +106,8 @@ export function createHistory(session: RendererSession, schema: Control[], refre
       redo.length = 0;
       change();
     },
+    /** The last step is none that somebody took. */
+    forget() { undo.pop(); },
     undo: () => move(undo, redo),
     redo: () => move(redo, undo),
     /** Open a link as one step that can be undone. */

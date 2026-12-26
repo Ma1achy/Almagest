@@ -16,7 +16,12 @@ fn vt_gas_block_row(gb: u32, u: f32, k: u32) -> vec4f {
   return mix(vt_tables[gb + GAS_PARAM_PROFILE + 2u * i + k], vt_tables[gb + GAS_PARAM_PROFILE + 2u * (i + 1u) + k], x - f32(i));
 }
 // young: star-forming weight; dig: the same light spread over the diffuse ionised layer (gas-maps.ts spreadDig).
-struct VtGasDirect { a: vec4f, clumped: f32, d: f32, young: f32, dig: f32, calm: f32 }
+struct VtGasDirect { a: vec4f, clumped: f32, d: f32, young: f32, dig: f32, calm: f32, looseGlow: f32, looseDust: f32, at: vec3f }
+
+fn vt_phase_density(gd: VtGasDirect, h: vec4f, s0: f32) -> vec4f {
+  let warm = gd.a.z * vt_sech2(gd.d, h.z) + gd.looseDust;
+  return vec4f(gd.a.x * s0, gd.a.y * vt_sech2(gd.d, h.y), warm, gd.a.w * vt_expp(gd.d, h.w));
+}
 // Step hint for a host march (private, not part of the contract): set
 // vt_hint_dl to the ray's local direction before vt_sample; vt_gas_direct
 // leaves the smallest |distance to a sheet| / |rate the ray crosses it| over
@@ -33,7 +38,7 @@ fn vt_afar_most(sys: u32) -> f32 { return 1.0 + vt_tables[vt_systems[sys].tables
 // Face-on amplitudes per phase (H2, cold, warm, lifted; local units), clumped
 // H2, and d = z - z0 of the primary sheet at local pl, footprint fpl (local).
 fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
-  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0, 0.0);
+  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pl);
   let r0 = vt_systems[sys].tables.x + VT_SYS_COMP;
   let nc = min(bitcast<u32>(vt_tables[r0 + VT_PART_INFO].w), VT_MAX_COMP);
   for (var c = 0u; c < nc; c++) {
@@ -120,7 +125,7 @@ fn vt_heights(pl: vec3f) -> VtHeights {
 struct VtGasAndHeights { gd: VtGasDirect, hs: VtHeights }
 // #wraps gas
 fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights {
-  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0, 0.0);
+  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, pl);
   let r0 = vt_sys_row + VT_SYS_COMP;
   let nc = min(bitcast<u32>(vt_tables[r0 + VT_PART_INFO].w), VT_MAX_COMP);
   let g_sys = vt_tables[vt_sys_row + VT_SYS_GEOM];
@@ -162,7 +167,8 @@ fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights 
     if ((info.y & 1u) != 0u) { g.d = (q.z - aux.x) / geo.x; }
   }
   if (!got_h) { hs = vt_heights(pl); }
-  g.calm = VT_CALM * exp(-own.y * g.young);
+  // The accepted look gives the warm layer the whole pattern, as the old march did.
+  g.calm = select(VT_CALM * exp(-own.y * g.young), 0.0, vt_tables[vt_sys_row + VT_SYS_FIELD_PHASE].w > 0.5);
   vt_hint = vec3f(hx, hy, min(hs.h.x, min(hs.h.y, hs.h.z)));
   return VtGasAndHeights(g, hs);
 }

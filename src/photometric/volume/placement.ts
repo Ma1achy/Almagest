@@ -7,7 +7,7 @@
  * progenitor's centre, orientation and scale): the frame its carried gas is
  * told in (carried.ts).
  */
-import type { DeformationMap } from '../scene/deformation';
+import type { DeformationMap, Vec3 } from '../scene/deformation';
 
 export interface VtPlace {
   /** canonical = rotation (row-major) * (world - centre) / scale */
@@ -35,8 +35,18 @@ export function vtPlace(map: DeformationMap | null): VtPlace {
     centre: [0, 1, 2].map(k => (t.coreSim[k]! - t.frameCentre[k]!) * t.frameScale) as [number, number, number] };
 }
 
-/** A galaxy's frame in the tree: local = rotation * p / scale + translation. The dust pattern lives in that frame. */
-export function vtPose({ rotation, scale, centre }: VtPlace) {
-  const translation = [0, 1, 2].map(j => -(rotation[3 * j]! * centre[0] + rotation[3 * j + 1]! * centre[1] + rotation[3 * j + 2]! * centre[2]) / scale);
-  return { rotation, scale, translation: translation as [number, number, number] };
+export function vtLocal(place: Pick<VtPlace, 'rotation' | 'scale' | 'centre'>, x: number, y: number, z: number): Vec3 {
+  const { rotation, scale, centre } = place;
+  x -= centre[0];
+  y -= centre[1];
+  z -= centre[2];
+  return [
+    (rotation[0]! * x + rotation[1]! * y + rotation[2]! * z) / scale,
+    (rotation[3]! * x + rotation[4]! * y + rotation[5]! * z) / scale,
+    (rotation[6]! * x + rotation[7]! * y + rotation[8]! * z) / scale,
+  ];
+}
+
+export function vtPose(place: VtPlace) {
+  return { rotation: place.rotation, scale: place.scale, translation: vtLocal(place, 0, 0, 0) };
 }

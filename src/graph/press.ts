@@ -62,7 +62,6 @@ export function presentationSettings(o: ObsState) {
 
 export function installRelease(o: ObsState, survey: SurveyPresetId) {
   const r=releases.find(r=>r.survey===survey)!;
-  Object.assign(o,{pressProcessing:true, compactBackground:true, enableDeepField:true, deepFieldDensity:2,
-    pressShoulder:undefined, pressDetail:undefined, pressSaturation:undefined,
+  Object.assign(o,{pressProcessing:true, pressShoulder:undefined, pressDetail:undefined, pressSaturation:undefined,
     presentMode:1, stackCount:16, exposureTimeSec:r.seconds, autoExposure:false, displayGainMult:1});
 }

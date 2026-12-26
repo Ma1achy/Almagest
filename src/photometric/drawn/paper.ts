@@ -1,4 +1,5 @@
 /** The surface under the marks and the medium on it. Fields, blends and the fifteen inks are the first engine's (src/render/surface.ts, palette.ts). */
+import { SLIPPED } from './first/plates';
 import type { Bite, InkPage, Rgb } from './page';
 
 const hex = (h: string): Rgb => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
@@ -54,13 +55,15 @@ export const biteOf = (tooth: Float32Array, size: number, k: number, ox = 0, oy 
 };
 
 /** Marks over paper, encoded sRGB, 8 bits. `wash`: for each pixel how much of the medium's ink lies there as a flat tone. */
-export function compose(page: InkPage, mode: Mode, paper: Texture, dpr = 1, wash?: Float32Array): Uint8Array {
-  const { w, h, ink } = page, out = new Uint8Array(3 * w * h), k = paper.w / (512 * dpr);
+export function compose(page: InkPage, mode: Mode, paper: Texture, dpr = 1, wash?: Float32Array, slip = false): Uint8Array {
+  const { w, h, ink } = page, plate = Math.min(w, h) / 800, near = (x: number, y: number) => ink[4 * (Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) + 3]!, cover = (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j; return (near(i, j) * (1 - f) + near(i + 1, j) * f) * (1 - g) + (near(i, j + 1) * (1 - f) + near(i + 1, j + 1) * f) * g; }, out = new Uint8Array(3 * w * h), k = paper.w / (512 * dpr);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const p = 4 * (y * w + x), o = 3 * (y * w + x), ex = Math.min(x, w - 1 - x), ey = Math.min(y, h - 1 - y), v = mode.vignette * (1 - (1 - Math.exp(-((ex / 60) ** 1.4))) * (1 - Math.exp(-((ey / 60) ** 1.4)))) * .7;
+    const under = slip ? SLIPPED.map(s => s.gain * cover(x - plate * s.off[0], y - plate * s.off[1])) : [];
     for (let c = 0; c < 3; c++) {
       const t = 1 + (at(paper, x * k, y * k, c) - 1) * mode.grain; let b = mode.blend === 'multiply' ? mode.field[c]! * t : soft(mode.field[c]!, t);
       b *= 1 - v; if (wash) b *= 1 - wash[y * w + x]! * (1 - mode.ink[c]!);
+      under.forEach((a, i) => { b += (SLIPPED[i]!.ink[c]! - b) * a; });
       out[o + c] = Math.round(255 * Math.min(Math.max(b * (1 - ink[p + 3]!) + ink[p + c]!, 0), 1));
     }
   }

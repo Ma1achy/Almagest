@@ -1,8 +1,10 @@
 // Mist in the march of the air (surface/mist.ts, body/mist.wgsl), its shader's own functions run by the wgsl_reflect interpreter.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { inlined } from './inlined';
 import mistWgsl from '../../../src/shaders/photometric/body/mist.wgsl?raw';
 import { bodyTraceCode } from '../../../src/photometric/body/pass';
+import { mistAt, mistNext, mistPart } from '../../../src/photometric/body/mist-part';
 import { livingPart } from '../../../src/photometric/body/living/compose';
 import { MIST_FLOATS, MOST_MIST, mistRows, mistsOf, type Mist } from '../../../src/engine/surface/mist';
 import type { Seen } from '../../../src/engine/items';
@@ -13,7 +15,7 @@ const thing = (mists: readonly Mist[], at = [0, 0, -500], key = 'a') => ({ at, a
 const HAZE = 'struct Haze { light: vec3f, soft: vec3f, sharp: vec3f }', forms = mistWgsl.slice(mistWgsl.indexOf('const MIST_FALL_STEPS'), mistWgsl.indexOf('// Depth of all mist')), met = mistWgsl.slice(mistWgsl.indexOf('fn mist_met('));
 function run(m: Mist | null, points: number[][], main: string): Float32Array {
   const rows = mistRows(m ? mistsOf([thing([m])]) : [], () => 1, 100), out = new Float32Array(points.length * 4), at = new Float32Array(points.flatMap(p => [...p, 0].slice(0, 4)));
-  new WgslExec(new WgslParser().parse(`struct AirData { mist: vec4f, mists: array<vec4f, ${MOST_MIST * 6}> }
+  new WgslExec(new WgslParser().parse(`struct AirData { mist: vec4f, mists: array<vec4f, ${MOST_MIST * 6}>, store: array<u32> }
 ${HAZE}
 @group(0) @binding(0) var<storage, read> air: AirData;
 @group(0) @binding(1) var<storage, read> at: array<vec4f>;
@@ -62,9 +64,44 @@ it('the march takes a body in once, where it comes to it, and not when a cloud o
   [1, 0.8, 0.8].forEach((x, i) => expect(o[i]).toBeCloseTo(x, 6)); [1 + 0.8 * 0.25, 0.4, 0.4].forEach((x, i) => expect(o[4 + i]).toBeCloseTo(x, 6));
 });
 it('a world without mist pays comparisons only: every use of the list stands behind one', () => {
-  const t = bodyTraceCode([livingPart]), uses = [...t.matchAll(/\b(mist_depth|mist_met|mist_walk|mist_body)\(/g)].map(m => t.slice(t.lastIndexOf('\n', m.index) + 1, t.indexOf('\n', m.index)).trim()).filter(l => !l.startsWith('fn '));
+  const t = bodyTraceCode([livingPart, mistPart]), uses = [...t.matchAll(/\b(mist_depth|mist_met|mist_walk|mist_body)\(/g)].map(m => t.slice(t.lastIndexOf('\n', m.index) + 1, t.indexOf('\n', m.index)).trim()).filter(l => !l.startsWith('fn '));
   for (const l of uses.filter(x => /mist_depth|mist_met/.test(x))) expect(l).toMatch(/if \((air\.mist\.x > 0\.0|mist_hits > 0u)/);
   for (const f of ['mist_gather', 'life_mist']) expect(new RegExp(`fn ${f}\\([^{]*\\{\\s*mist_hits = 0u;\\s*if \\(air\\.mist\\.x < 1\\.0[^\\n]*return; \\}`).test(t), f).toBe(true);
-  // The mirror in water and the sky of the picture both ask for theirs.
-  expect(t.match(/life_mist\(b, eye/g)!.length).toBe(2);
+  // The mirror in water, the way out of the sea and the ray of the eye ask for theirs in one place, a turn each.
+  expect(t.match(/\blife_mist\(/g)!.length).toBe(2);
+});
+it('a scene that has seen no mist compiles none of its forms, and is walked by all the same', () => {
+  const t = bodyTraceCode([livingPart]), m = bodyTraceCode([livingPart, mistPart]);
+  expect(t).toContain('-> MistHit { return MistHit(vec3f(0.0), 1.0, 0.0); }'); expect(t).toMatch(/fn mist_depth\([^{]*\{ return 0\.0; \}/); expect(m).not.toContain('{ return MistHit(vec3f(0.0), 1.0, 0.0); }');
+  // An empty walk leaves a body out of the list: nothing of the light or the share changes.
+  expect(t).toContain('if (one.left >= 0.9999 && all(one.light <= vec3f(0.0))) { continue; }');
+  expect(inlined(t, 'body_trace').calls.has('mist_look')).toBe(false); expect(inlined(m, 'body_trace').calls.get('mist_look')).toBeGreaterThan(0);
+});
+it('low fog takes from a ray what the old plant maker took: full below its level, thinning over it', () => {
+  // draw/main.rs `fogged`, its `col`: from height z0 over the level, climbing dz a metre, l metres.
+  const old = (h: number, z0: number, dz: number, l: number) => { if (Math.abs(dz) < 1e-4) return l * Math.exp(-Math.max(z0, 0) / h); const z1 = z0 + dz * l, a = Math.min(z0, z1), b = Math.max(z0, z1); return (Math.max(Math.min(b, 0) - Math.min(a, 0), 0) + h * (Math.exp(-Math.max(a, 0) / h) - Math.exp(-Math.max(b, 0) / h))) / Math.abs(dz); };
+  const rays = [[1, 0, 900], [1, -0.05, 60], [1, 0.2, 400], [-0.5, 0.03, 300], [0.2, -0.001, 1500], [-1, 0, 50]];
+  for (const [loss, falls] of [[0.004, 1], [0.022, 9], [0.0022, 40]] as const) {
+    const m: Mist = { is: 'low', at: [0, 0, 0], half: [4000, 4000, Math.max(12, 6 * falls)], loss, falls };
+    const o = run(m, rays, 'let m = mist_body(0u); let r = at[id.x].xyz; let w = vec3f(sqrt(1.0 - r.y * r.y), 0.0, r.y); let dt = r.z / 16.0; var s = 0.0; for (var i = 0u; i < 16u; i++) { s += dt * mist_low_mean(m, vec3f(0.0, 0.0, r.x) + w * ((f32(i) + 0.5) * dt), w, dt); } out[id.x] = vec4f(s, mist_span(m, vec3f(0.0, 0.0, r.x), w), 0.0);');
+    rays.forEach(([z0, dz, l], i) => { const want = loss * old(falls, z0!, dz!, l!); expect(Math.abs(o[4 * i]! - want), `${falls} ${i}`).toBeLessThan(0.004 * want + 1e-5); expect(o[4 * i + 1]).toBe(0); });
+  }
+  // The round edge is soft, and what is left above its box is next to nothing.
+  const m: Mist = { is: 'low', at: [0, 0, 0], half: [4000, 4000, 12], loss: 0.004, falls: 1 }, [mid, edge, top] = loss(m, [[0, 0, -1], [3999, 0, -1], [0, 0, 12]]); expect(mid).toBeCloseTo(0.004, 6); expect(edge).toBeLessThan(1e-6); expect(top).toBeLessThan(1e-7);
+});
+it('mist that comes after the first picture of a place comes in softly, and is whole at once after a cut', () => {
+  const m: Mist = { is: 'low', at: [0, 0, 0], half: [40, 40, 12], loss: 0.004, falls: 1 }, rows = mistRows(mistsOf([thing([m])]), () => 0.5, 0), last = 4 + 24 - 1;
+  expect(rows[last]).toBe(0.5); expect(mistAt(rows, 1)).toBe(rows); expect(mistAt(rows, 0)[last]).toBe(0); expect(mistAt(rows, 0.5)[last]).toBeCloseTo(0.25, 6); expect(rows[last]).toBe(0.5);
+  let was = 0; for (let x = 0; x <= 1; x += 0.02) { const now = mistAt(rows, x)[last]!; expect(now).toBeGreaterThanOrEqual(was); expect(now - was).toBeLessThan(0.02); was = now; }
+  // Every form is scaled by it: losses in the walk and in the shade, and what is no loss a metre where the walk ends.
+  expect(mistWgsl).toMatch(/m\.there < 1\.0 && m\.sort == 8u[^\n]*one\.left = mix\(1\.0, one\.left, m\.there\)/); expect(mistWgsl).toContain('depth += dt * m.there * mist_loss(');
+});
+it('the fade begins at nothing once the trace has mist, ends whole within two seconds, and never jumps', () => {
+  expect(mistNext(0.7, false, 0.016)).toBe(0);
+  for (const dt of [0.008, 0.016, 0.05, 3]) {
+    let x = 0, t = 0, n = 0, shown = 0;
+    while (x < 1) { const next = mistNext(x, true, dt), now = next * next * (3 - 2 * next); expect(next).toBeGreaterThan(x); expect(now - shown).toBeLessThan(0.14); shown = now; x = next; t += Math.min(dt, 0.1); expect(++n).toBeLessThan(400); }
+    expect(x).toBe(1); expect(shown).toBe(1); expect(t).toBeLessThan(2); expect(mistNext(x, true, dt)).toBe(1);
+  }
+  expect(mistNext(0.3, true, Infinity)).toBe(1);
 });

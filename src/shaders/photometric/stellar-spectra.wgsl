@@ -33,7 +33,7 @@ fn population(sp: RadiativeSplat3D) -> u32 {
   if (c == COMPONENT_BULGE) { return 0u; }
   if (c == COMPONENT_HALO) { return 1u; }
   if (c == COMPONENT_BAR) { return 2u; }
-  if (c == COMPONENT_DISC) { return select(3u, 4u, (sp.seed_id & 0xffffffu) % 5u == 0u); }
+  if (c == COMPONENT_DISC || c == COMPONENT_TIDAL) { return select(3u, 4u, (sp.seed_id & 0xffffffu) % 5u == 0u); }
   return 8u;
 }
 

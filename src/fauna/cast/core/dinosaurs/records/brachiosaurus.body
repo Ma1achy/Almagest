@@ -1,0 +1,97 @@
+# Brachiosaurus altithorax, size of the type FMNH P25107: humerus 2.04, femur 2.03 (PRIOR, Riggs 1904). What the type lacks is taken from Giraffatitan MB.R.2181 (humerus 2.13, femur 1.96, ulna 1.30, tibia 1.12, longest metacarpal .63, neck 8.5: femur source 5, others PRIOR). METRES.
+# Shoulders higher than hips, tail short, neck carried raised (argued: sources 24, 25). Hands are columns with one claw, feet broad pads.
+body brachiosaurus cell=.045
+bone root - from=0,0,3.0120 len=.05 dir=0
+chain trunk root n=6 len=4.5 dir=12,19,21,18 from=0,0,0 range=-3,3,-4,4,-2,2
+chain neck trunk6 n=13 len=8.5 dir=22,40,56,66,69,66,58,46 range=-12,12,-14,14,-6,6
+bone head neck13 len=.80 dir=-22 range=-60,40,-40,40,-25,25
+bone jaw head from=.10,-.195,0 len=.66 dir=-22 range=-40,1,-2,2,-1,1
+chain loin root n=2 len=1.0 dir=186,190 from=0,0,0 range=-2,2,-2,2,-2,2
+chain tail loin2 n=20 len=6.9 dir=194,192,188,184,181,181 range=-8,8,-9,9,-3,3
+bone humerus~ trunk5 from=.75,-0.7820,.90 len=2.04 dir=-100 splay=1 r=.30,.225,.25 front=1,0,0 k=.12 range=-45,45,-10,16,-8,8
+bone radius~ humerus~ len=1.27 dir=-84 splay=-3 r=.235,.18,.18 front=1,0,0 k=.09 range=-30,70,-3,3,-4,4
+bone mcarp~ radius~ len=.63 dir=-88 splay=0 r=.18,.18,.20 front=1,0,0 k=.06 range=-60,40,-3,3,-3,3
+bone palm~ mcarp~ len=.12 dir=-60 splay=0 r=.17,.17,.16 front=1,0,0 k=.05 range=-50,40
+mark foot-fore~ palm~ .9 -.10 0
+bone femur~ root from=0,-.10,.72 len=2.03 dir=-86 splay=3 r=.37,.27,.29 front=1,0,0 k=.14 range=-40,45,-8,14,-6,6
+bone tibia~ femur~ len=1.16 dir=-98 splay=-3 r=.27,.20,.20 front=1,0,0 k=.10 range=-60,40,-3,3,-4,4
+bone mtars~ tibia~ len=.30 dir=-60 splay=4 r=.20,.215,.24 front=1,0,0 k=.07 range=-40,50,-3,3,-3,3
+bone sole~ mtars~ len=.22 dir=-22 splay=8 r=.17,.16,.12 front=.2,0,1 k=.06 range=-50,40
+mark foot-hind~ sole~ .35 -.165 0
+loft bulk k=.30
+  neck2 .5 .50 .74 .46
+  neck1 .5 .62 1.02 .60
+  trunk6 .6 .74 1.42 .82 2 2.0
+  trunk5 .5 .82 1.78 1.04 2 2.1
+  trunk4 .5 .84 1.94 1.20 2 2.2
+  trunk3 .5 .84 1.94 1.26 2 2.2
+  trunk2 .5 .84 1.82 1.22 2 2.1
+  trunk1 .5 .82 1.60 1.10 1.9 2.1
+  loin1 .4 .80 1.46 1.00 1.9 2.0
+  loin2 .6 .72 1.10 .78 2 2
+  tail2 .4 .58 .78 .56
+  tail4 .5 .46 .56 .44
+  tail7 .5 .33 .37 .32
+  tail10 .5 .235 .25 .225
+  tail13 .5 .165 .17 .155
+  tail16 .5 .110 .112 .105
+  tail19 .3 .066 .066 .060
+  tail20 .96 .028 .028 .026
+loft neckloft k=.12
+  neck1 .8 .52 .80 .50
+  neck2 .8 .43 .64 .42
+  neck4 .5 .345 .48 .34
+  neck6 .5 .280 .38 .285
+  neck8 .5 .235 .31 .24
+  neck10 .5 .205 .26 .205
+  neck12 .5 .180 .225 .180
+  neck13 .8 .160 .200 .165
+loft skull kind=bone k=.03 by=edges
+  head -.12 .15 -.16 .150 2.1 2.1
+  head .04 .19 -.19 .185 2.2 2.2
+  head .18 .22 -.21 .205 2.2 2.4
+  head .30 .285 -.215 .185 2.0 2.5
+  head .42 .315 -.215 .160 1.8 2.6
+  head .52 .275 -.215 .150 1.8 2.6
+  head .62 .170 -.210 .150 2.2 2.7
+  head .74 .080 -.200 .158 2.4 2.8
+  head .88 .030 -.190 .150 2.5 2.8
+  head .97 -.030 -.175 .115 2.4 2.6
+loft mandible kind=bone k=.012 by=edges
+  jaw -.10 .03 -.06 .13
+  jaw .08 .04 -.13 .175 2.3 2.2
+  jaw .35 .035 -.13 .152 2.4 2.3
+  jaw .65 .030 -.125 .148 2.5 2.4
+  jaw .90 .025 -.12 .138 2.5 2.4
+  jaw 1.02 .005 -.09 .098 2.4 2.3
+ball chewer~ head .18 -.10 .14 r=.11,.10,.075 k=.05
+knob brow~ head .30 .12 .165 r=.07,.03,.025 k=.03
+eye eye~ head .285 .055 .170 r=.046 yaw=80 pitch=2 tilt=0 open=1.05 h=.56,.52 lid=.007
+cut nostril~ k=.005
+  head .74 .024 .024 .024 f=.030 o=.075
+  head .74 .024 .024 .026 f=.024 o=.150
+groove lipline~ head 1.00 -.180 0 : head .97 -.186 .075 : head .88 -.198 .125 : head .70 -.214 .142 : head .50 -.222 .145 : head .34 -.215 .165  w=.012 t=.014 roll=90 tend=0,.1 k=.005
+muscle neckside~ trunk5 .4 .10 .72 : neck3 .5 -.05 .36 : neck8 .5 0 .20  w=.42,.28,.14 t=.14 k=.18
+muscle shoulder~ trunk4 .8 -.10 1.05 : trunk6 .2 -1.10 .95 : humerus .40 .05 .06  w=.50,.44,.18 t=.20 k=.20
+muscle triceps~ trunk4 .9 -.95 1.12 : humerus .30 -.24 .02 : radius .06 -.16 0  w=.36,.34,.13 t=.20 k=.17
+muscle breast~ trunk5 .9 -1.60 .45 : trunk6 .2 -1.45 .70 : humerus .40 .12 .02  w=.36,.30,.14 t=.15 k=.20
+muscle forearm~ humerus .90 -.02 .04 : radius .30 -.03 .05 : mcarp .04 -.02 0  w=.20,.215,.11 t=.20 tend=0,.3 k=.09
+muscle thigh~ loin1 .2 -.10 .82 : femur .36 .10 .08 : tibia .08 .12 0  w=.66,.50,.20 t=.26 k=.20
+muscle thighfront~ trunk1 .4 -.75 .86 : femur .40 .24 .04 : tibia .05 .14 0  w=.40,.36,.15 t=.20 k=.18
+muscle ham~ tail1 .5 -.20 .55 : femur .45 -.22 .04 : tibia .16 -.14 0  w=.44,.42,.18 t=.22 k=.20
+muscle tailthigh~ tail8 .5 -.12 .18 : tail3 .5 -.25 .34 : femur .30 -.18 0  w=.18,.36,.18 t=.20 k=.20
+muscle calf~ femur .93 -.08 0 : tibia .30 -.12 .02 : mtars .05 -.06 0  w=.21,.23,.13 t=.20 tend=0,.35 k=.10
+ball foot~ mtars .80 -.03 0 r=.27,.17,.25 k=.09
+ball pad~ sole .10 -.10 0 r=.34,.095,.27 k=.06
+ball handpad~ palm .55 0 0 r=.17,.185,.195 k=.05
+claw thumb~ mcarp~ .86 .04 -.13 len=.17 r=.042 dir=20,-40 curve=-50 flat=.7
+claw toe1~ sole~ .80 -.05 -.15 len=.24 r=.055 dir=-8,-10 curve=-40 flat=.55
+claw toe2~ sole~ .95 -.055 -.02 len=.21 r=.052 dir=-8,8 curve=-40 flat=.55
+claw toe3~ sole~ .85 -.060 .11 len=.17 r=.046 dir=-8,28 curve=-40 flat=.55
+fine face~ head .45 0 .12 r=.55 edge=.013
+fine eyes~ head .285 .055 .17 r=.09 edge=.006
+skin * thick=.012 gap=.08 slide=.6 edge=.11
+skin trunk*,loin* thick=.02 gap=.20 slide=.8 edge=.13
+skin neck* thick=.012 gap=.10 slide=.7 edge=.075
+skin head,jaw thick=.004 gap=.010 slide=.2 edge=.022
+skin mtars,sole,mcarp,palm thick=.012 gap=.02 slide=.3 edge=.045

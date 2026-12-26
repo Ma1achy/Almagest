@@ -20,7 +20,7 @@ import type { SunWay } from './fog';
 import type { Globe } from './globe';
 import type { LivingStore } from './living';
 import type { Planet } from './record';
-import { CLOUD_PAGES, WEATHER_STEP_H, finestKm, strideFor, widthKm } from './weather';
+import { CLOUD_PAGES, WEATHER_STEP_H, aimed, strideFor, widthKm } from './weather';
 
 /** `clouds` of the record: this names all that bounds their cost, and no pass takes more than a sixteenth of its rays or a few slices of shadow a frame. `still` breaks that rule: every ray at once, for tools that draw one picture in software. `scale`: planes over the picture; `settle`: still pictures until the view stands. */
 export const COSTS: Record<'cheap' | 'usual' | 'fine' | 'still', { scale: number; side: number; settle: number; set: Settings }> = {
@@ -117,12 +117,13 @@ export class LivingClouds {
 
   /** Pages by what they are of: state of the weather, page, place. Two states side by side make a moment. */
   private cells = new Map<string, PageData>(); private shown: { key: string; step: number; stride: number } | null = null; private steps = NaN; private stride = 1; private speed = 0;
-  /** Where the pages lie for an eye: the nearest points of lattices of their own, so that they hang on where it is and not on how it came there. */
+  /** Where the pages lie for an eye (`aimed`): the nearest points of lattices of their own, so that they hang on where it is and looks and not on how it came there. */
   private lie(R: number, v: CloudView, side: number): { at: V3[]; finest: number; side: number; way: SunWay } {
-    const finest = finestKm(v.altKm, R, side), turn = 2 * Math.PI, rate = v.turn ?? 0, noon = Math.atan2(v.sun[1], v.sun[0]) - rate * v.hours;
+    const climb = v.fwd.reduce((a, x, i) => a + x * v.at[i]!, 0), flat = v.fwd.map((x, i) => x - climb * v.at[i]!), long = Math.hypot(...flat), { turn: ahead, finest } = aimed(v.altKm, climb, Math.atan(Math.max(v.width, v.height) / 2 / v.focalPx), R, side);
+    const middle = long > 1e-4 ? v.at.map((x, i) => x * Math.cos(ahead) + flat[i]! / long * Math.sin(ahead)) : v.at, turn = 2 * Math.PI, rate = v.turn ?? 0, noon = Math.atan2(v.sun[1], v.sun[0]) - rate * v.hours;
     // The sun's course as the clock's hour 0 has it, in steps of a few minutes: a year moves it, a frame does not.
     const way = { noon: Math.round((noon - turn * Math.floor(noon / turn)) * 100) / 100, high: Math.round(Math.asin(Math.min(Math.max(v.sun[2], -1), 1)) * 100) / 100, turn: rate };
-    return { finest, side, way, at: Array.from({ length: CLOUD_PAGES }, (_, i) => { const step = i === CLOUD_PAGES - 1 ? 0.08 : 0.25 * widthKm(i, R, side, finest) * side / 2 / R; return unit(v.at.map(x => Math.round(x / step) * step) as V3); }) };
+    return { finest, side, way, at: Array.from({ length: CLOUD_PAGES }, (_, i) => { const step = i === CLOUD_PAGES - 1 ? 0.08 : 0.25 * widthKm(i, R, side, finest) * side / 2 / R; return unit((i === CLOUD_PAGES - 1 ? v.at : middle).map(x => Math.round(x / step) * step) as V3); }) };
   }
   /** The two states about a moment, once all their pages are there. */
   private show(place: ReturnType<LivingClouds['lie']>, step: number, stride: number, R: number): boolean {

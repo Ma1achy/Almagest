@@ -13,6 +13,9 @@ export function half(x: number): number {
   if (e >= 31) return s | 0x7bff; if (e <= 0) return e < -10 ? s : s | (m | 0x800000) >> (14 - e); return (s | e << 10 | m >> 13) + (m >> 12 & 1);
 }
 
+/** The number a half stands for. */
+export function whole(h: number): number { const e = h >> 10 & 31, m = h & 1023; return (h & 0x8000 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : m * 2 ** -24); }
+
 export interface AirData { raw: Float32Array; radius: number; top: number; offsets: Uint32Array; sun: Uint16Array; mean: Uint16Array; phase: Uint16Array; look: Float32Array }
 /** Light is kept in 1/16 of cd/m2 and lux: sunlight, 133,000 lux, would not fit 16-bit floats. */
 export const LIGHT = 1 / 16;

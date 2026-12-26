@@ -34,7 +34,7 @@ fn vt_ion_clumps(fp: f32) -> f32 {
 var<private> vt_wisp: f32 = 1.0;
 fn vt_glowing(gd: VtGasDirect, d: f32, h: f32, hd: f32, fpl: f32) -> vec2f {
   vt_wisp = vt_ion_clumps(1000.0 * fpl / max(hd, 1e-9));
-  return vec2f(gd.young * vt_gauss(d, h), gd.dig * vt_expp(d, hd)) * vt_wisp;
+  return (vec2f(gd.young * vt_gauss(d, h), gd.dig * vt_expp(d, hd)) + gd.looseGlow) * vt_wisp;
 }
 
 struct VtMarchSample { kd: f32, neb: vec3f }
@@ -231,6 +231,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   (*hits).n = 0u;
   (*hits).glows = 0u;
   (*hits).nebs = 0u;
+  // #place prims_begin
   for (var k = 0u; k < s.n; k++) {
     let pr = vt_prim_range(s.node[k]);
     if (pr.y == 0u) { continue; }
@@ -250,6 +251,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
         vt_sum_glow(hits, s, q.params, q.rows[1].y, pr.x + i, ol - q.centre, dl, ray, lw);
         continue;
       }
+      // #place prim_glow
       if (kind == VT_PRIM_PN) { pn_glow(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); continue; }
       if (kind == VT_PRIM_SHELL) { rm_shell(hits, s, q, vt_from_centre(sys, ray.o, q), dl, ray, lw); continue; }
       if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }

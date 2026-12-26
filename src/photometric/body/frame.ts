@@ -8,6 +8,8 @@ import { AU_M, limbDarkening, sentAt, type BodyScene, type Sphere } from './scen
 import { farAt } from './hole/far';
 import { gravityM, reachRg } from './hole/index';
 import { leaves } from './star';
+import { gasScaleM } from './air';
+import { SOFT, softReach, softRows } from './wander';
 import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from './light';
 
 /** Struct Ball of body/light.wgsl. */
@@ -17,12 +19,21 @@ export const BallRows = new Table('BALL', {
 } as const);
 /** Struct Source. */
 export const SourceRows = new Table('SOURCE', { flux: ['r', 'g', 'b', 'ball:u32'], limb: ['r', 'g', 'b', 'strips:u32'] } as const);
-export const BALL_FLOATS = 4 * BallRows.rows, SOURCE_FLOATS = 4 * SourceRows.rows;
+export const BALL_FLOATS = 4 * BallRows.rows, SOURCE_FLOATS = 4 * SourceRows.rows, PAIR_FLOATS = 4;
 const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! }), rgb = (v: ArrayLike<number>) => ({ r: v[0]!, g: v[1]!, b: v[2]! });
 const each = (f: (i: number) => number): V3 => [f(0), f(1), f(2)];
 
 /** Per channel, the observed wavelengths (um) it adds up and their weights (spectra.ts channelBands). */
-export interface Bands { channels: [um: number, weight: number][][]; z: number }
+export interface Bands {
+  channels: [um: number, weight: number][][]; z: number;
+  /** Width of each channel's filter in ln(wavelength) where the observer has set one (spectra.ts channelWidths); null or absent: a broad one. */
+  widths?: readonly (number | null)[];
+}
+/** Whether channel c is a filter no wider than `most` (ln wavelength) with this line of the source (um, at rest) in it. */
+export const onLine = (b: Bands, c: number, um: number, most: number) => {
+  const width = b.widths?.[c];
+  return width != null && width <= most && b.channels[c]!.some(([at]) => Math.abs(Math.log(at / (um * (1 + b.z)))) <= width / 2);
+};
 export interface BodyFrame {
   /** Spheres from the nearest outward, as drawn; `pairs` and `cover` count by this order. */
   order: Sphere[];
@@ -104,6 +115,28 @@ function moonOver(order: readonly Sphere[], eyeKm: readonly V3[], stars: readonl
   return best;
 }
 
+/** Words of a source's rows behind `cover`, and the number they begin with (body/light.wgsl SOFT_WORDS, SOFT_MARK). */
+const SOFT_WORDS = 4 + 6 * SOFT, SOFT_MARK = 1397704192;
+const softMade: { key: string; rows: Float32Array }[] = [];
+/** For the ball with air that is nearest: how dark its sky is where a moon stands before a star (wander.ts), a set of rows for each star; null while none does. */
+function skyShade(order: readonly Sphere[], stars: readonly { row: number; limb: V3 }[], pairs: Float32Array, cover: Uint32Array): Uint32Array | null {
+  const n = order.length, i = order.findIndex(s => s.air && s.gravity); if (i < 0) return null;
+  const at = (j: number): V3 => each(k => pairs[4 * (i * n + j) + k]!), R = pairs[4 * (i * n + i) + 3]!; let out: Uint32Array | null = null;
+  stars.forEach(({ row, limb }, k) => {
+    const mask = cover[i * stars.length + k]!; if (!mask) return;
+    // Of several the one that hides most: all but one are nearly always far smaller.
+    const S = at(row), cs = order.flatMap((_, j) => mask >>> j & 1 ? [j] : []).sort((a, b) => pairs[4 * (i * n + b) + 3]! / Math.hypot(...at(b)) - pairs[4 * (i * n + a) + 3]! / Math.hypot(...at(a))), j = cs[0]!, C = at(j), to = each(q => S[q]! - C[q]!), l = Math.hypot(...to); if (!(l > 0)) return;   // two suns in one place: neither throws a shadow
+    const dir = each(q => to[q]! / l);
+    // Where the middle line of the shadow meets the ground, or passes nearest to it.
+    const b = C[0] * dir[0] + C[1] * dir[1] + C[2] * dir[2], near2 = Math.hypot(...C) ** 2 - b * b, t = b - Math.sqrt(Math.max(R * R - near2, 0)), foot = each(q => C[q]! - dir[q]! * t), h = Math.hypot(...foot), up = Math.asin(Math.min(1, Math.max(-1, (foot[0] * dir[0] + foot[1] * dir[1] + foot[2] * dir[2]) / h))) * 180 / Math.PI; if (t <= 0) return;
+    const e = { star: Math.asin(Math.min(1, pairs[4 * (i * n + row) + 3]! / (l + t))), cover: Math.asin(Math.min(1, pairs[4 * (i * n + j) + 3]! / t)), farM: 1e3 * t, limb }, H = gasScaleM(order[i]!.air!, order[i]!.gravity!);
+    // Steps too small to see: the moon's way over minutes does not make them anew at each picture.
+    const grain = (x: number, s: number) => Math.round(Math.log(x) / s), key = [grain(e.star, 2e-3), grain(e.cover, 2e-3), grain(e.farM, 2e-3), Math.round(Math.max(up, 0) / 2), Math.round(H / 50), ...limb.map(x => Math.round(50 * x))].join();
+    let made = softMade.find(m => m.key === key); if (!made) { made = { key, rows: softRows(e, Math.max(up, 0), H) }; softMade.unshift(made); softMade.length = Math.min(softMade.length, 8); }
+    out ??= new Uint32Array(stars.length * SOFT_WORDS); const o = k * SOFT_WORDS, f = new Float32Array(out.buffer); out[o] = SOFT_MARK + i; out[o + 1] = j; f[o + 2] = softReach(e) / 1e3; f.set(made.rows, o + 4);
+  });
+  return out;
+}
 /** `means`: for spheres with ground, the share of light the whole of it sends back in each channel, and its row among the grounds (land/store.ts). */
 export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightFrames, bands: Bands, means: ReadonlyMap<string, { mean: V3; row: number }> = new Map()): BodyFrame {
   // In the camera's own frame near a sphere: the system's metres are too coarse there (0.03 mm at 2 AU).
@@ -155,9 +188,11 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
       if (c !== body && c !== s.sphere && between(body, s.sphere, c)) cover[i * stars.length + k]! |= 1 << j;
     }));
   });
+  const shade = skyShade(order, stars.map(s => ({ row: s.row, limb: limb(s.sphere) })), pairs, cover), covers = shade ? new Uint32Array(cover.length + shade.length) : cover;
+  if (shade) { covers.set(cover); covers.set(shade, cover.length); }
   days.forEach(({ sphere, day }, k) => BallRows.writeSome({ pole: { ...xyz(view(day.pole)), warm: k }, noon: xyz(view(day.noon)), side: xyz(view(day.side)) }, balls, order.indexOf(sphere) * BallRows.rows));
   const centre = each(i => order.reduce((a, s) => a + s.position[i]! / n, 0));
-  return { width: camera.width, height: camera.height, focal: cameraFocalPx(camera), view: v => view(v as V3), order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover, days, sourceRow: stars.map(s => s.row),
+  return { width: camera.width, height: camera.height, focal: cameraFocalPx(camera), view: v => view(v as V3), order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover: covers, days, sourceRow: stars.map(s => s.row),
     distanceM: Math.hypot(...fromEye(centre)),
     extentM: Math.max(...order.map(s => Math.hypot(...each(i => s.position[i]! - centre[i]!)) + s.radiusM)) };
 }

@@ -15,9 +15,11 @@ import { CLIPMAP_CELL } from '../generated/config';
 import { dustPoint, type DustFieldParams, type ShearFn } from '../physics/dust/field';
 import { GAMER_DEFAULTS, gamerPhi, gamerSum, type GamerParams, type GamerSample } from '../physics/dust/gamer';
 import { VT_INTERIOR, VT_LEVEL_BIAS } from './lattice';
+import type { CarriedField } from './carried';
+import { carriedAt, carriedGasSample, carriedOffsets } from './sample-carried';
 import {
   VT_EMPTY, VT_FLAT, VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_RESIDENT, VT_SLOT_MASK,
-  VT_GAS_TABLE, VT_MAX_COMP, VT_SYSTEM_FLOATS, VtNodeWord, VtPartRows, VtPrimKind, VtSysRow, VtSystemFloat,
+  VT_GAS_TABLE, VT_MAX_COMP, VT_SYSTEM_FLOATS, VtKey, VtNodeWord, VtPartRows, VtPrimKind, VtSysRow, VtSystemFloat,
 } from './layout';
 import { GasParams } from '../physics/dust/gas-rows';
 
@@ -44,6 +46,7 @@ export interface VtTwinTree {
   gas: { levels: number; texel(layer: number, lod: number, i: number, j: number): V4 };
   /** Dust IR band table (binding 21; dust-ir.ts dustIrTable). */
   dustIr?: Float32Array;
+  carried?: (CarriedField | undefined)[];
 }
 export interface VtStats { contentMiss: number; overlapDrop: number; spans: number; samples: number }
 export const vtStats = (): VtStats => ({ contentMiss: 0, overlapDrop: 0, spans: 0, samples: 0 });
@@ -95,11 +98,13 @@ export class VtTwin {
   private readonly sysU32: Uint32Array;
   private readonly sysI32: Int32Array;
   private readonly primU32: Uint32Array;
+  private readonly carriedFirst: number[];
   constructor(readonly tree: VtTwinTree) {
     const v = <T>(C: new (b: ArrayBufferLike, o: number, n: number) => T, a: Float32Array) => new C(a.buffer, a.byteOffset, a.length);
     this.sysU32 = v(Uint32Array, tree.systems);
     this.sysI32 = v(Int32Array, tree.systems);
     this.primU32 = v(Uint32Array, tree.prims);
+    this.carriedFirst = carriedOffsets(tree.carried ?? []).first;
   }
 
   // Integer fields through integer views of the same buffer (never via a float number: NaN payloads are not kept).
@@ -321,8 +326,9 @@ export class VtTwin {
     return a.map((v, c) => mix(v, b[c]!, x - i)) as V4;
   }
   /** vt_gas_direct: amplitudes per phase, clumped H2 and d at local pl, footprint fpl (local). */
-  gasDirect(sys: number, pl: V3, fpl: number): { a: V4; clumped: number; d: number; young: number; dig: number } {
-    const g = { a: [0, 0, 0, 0] as V4, clumped: 0, d: 0, young: 0, dig: 0 };
+  gasDirect(sys: number, pl: V3, fpl: number): { a: V4; clumped: number; d: number; young: number; dig: number; looseGlow: number; looseDust: number; at: V3 } {
+    this.load(sys);
+    const g = { a: [0, 0, 0, 0] as V4, clumped: 0, d: 0, young: 0, dig: 0, looseGlow: 0, looseDust: 0, at: pl };
     const r0 = this.sysU(sys, VtSystemFloat.tables) + VtSysRow.comp;
     const tu = new Uint32Array(this.tree.tables.buffer, this.tree.tables.byteOffset, this.tree.tables.length);
     const nc = Math.min(tu[4 * r0 + VtPartRows.float('info', 'count')]!, VT_MAX_COMP);
@@ -361,6 +367,26 @@ export class VtTwin {
     const u = Math.log(Math.max(Math.hypot(pl[0], pl[1]), 1e-9) / g[0]) / g[1];
     const row = this.gasRow(u, 0);
     return { h: [Math.max(row[0], 1e-9), Math.max(row[1], 1e-9), Math.max(row[2], 1e-9), g[3]], dig: this.row(this.sysRow + VtSysRow.dig)[0] };
+  }
+
+  cgHas(sys: number): boolean {
+    return this.sysU(sys, VtSystemFloat.key + VtKey.level) !== 0 && !!this.tree.carried?.[sys];
+  }
+
+  cgRead(sys: number, pl: V3) {
+    const field = this.tree.carried?.[sys];
+    const level = this.sysU(sys, VtSystemFloat.key + VtKey.level) - VT_LEVEL_BIAS;
+    const node = this.locate(sys, VT_NONE, pl, level);
+    const slot = node !== VT_NONE && this.level(node) === level && this.nodeW(node, VtNodeWord.carried);
+    const sample = field && slot ? carriedAt(field, pl, slot - 1 - this.carriedFirst[sys]!) : undefined;
+    return sample ?? { one: 0, at: pl, thin: 0, gas: 0, stars: 0, still: 0 };
+  }
+
+  private gasDirectWithHeights(sys: number, pl: V3, fpl: number) {
+    if (!this.cgHas(sys)) return { gd: this.gasDirect(sys, pl, fpl), hs: this.heights(pl) };
+    const amp = this.row(this.sysRow + VtSysRow.comp + VtPartRows.at.geom)[1];
+    const gas = Math.abs(this.sysF(sys, VtSystemFloat.key + VtKey.gas));
+    return carriedGasSample(this, sys, pl, fpl, amp, gas);
   }
 
   // ---------------------------------------------------------- bricks
@@ -495,7 +521,7 @@ export class VtTwin {
         if (n === VT_NONE) continue;
         if (span.n === VT_MAX_OVERLAP) { this.stats.overlapDrop++; continue; }
         span.sys.push(s); span.node.push(n); span.n++;
-        if (!(this.nodeW(n, VtNodeWord.dust) & VT_EMPTY) || this.nodeW(n, VtNodeWord.prims)) allEmpty = false;
+        if (!(this.nodeW(n, VtNodeWord.dust) & VT_EMPTY) || this.nodeW(n, VtNodeWord.prims) || this.nodeW(n, VtNodeWord.carried)) allEmpty = false;
       }
       span.t1 = Math.max(t1, tq);
       c.t = span.t1;
@@ -503,7 +529,7 @@ export class VtTwin {
       if (span.n === 0 || (allEmpty && !seeEmpty)) continue;
       const s0 = span.sys[0]!, n0 = span.node[0]!, lw = this.localPerWorld(s0);
       const kb = f16Unpack(this.nodeW(n0, VtNodeWord.kappa)), cv = f16Unpack(this.nodeW(n0, VtNodeWord.curv));
-      span.kappaMin = kb[0] * lw; span.kappaMax = kb[1] * lw * (1 + this.row(this.sysU(s0, VtSystemFloat.tables) + VtSysRow.afar)[0]);
+      span.kappaMin = kb[0] * lw; span.kappaMax = this.cgHas(s0) ? 1e30 : kb[1] * lw * (1 + this.row(this.sysU(s0, VtSystemFloat.tables) + VtSysRow.afar)[0]);
       span.emisMax = f16Unpack(this.nodeW(n0, VtNodeWord.emis))[0];
       span.stepDust = cv[0] / lw; span.stepStar = cv[1] / lw;
       span.level = this.vtLevel(fp * lw, s0);
@@ -533,19 +559,19 @@ export class VtTwin {
         if (w > 0) {
           haloC1 = mix(haloC1, this.fetchDust(up, pl), w);
         }
-        const hs = this.heights(pl), gd = this.gasDirect(sys, pl, fpl), d = gd.d;
+        const { gd, hs } = this.gasDirectWithHeights(sys, pl, fpl), d = gd.d;
         const h = hs.h;
         const cav = this.cavity(s.node[k]!, pl);
         let phi = [1, 1], detail = [1, 1];
         if ((mask & VT_GAMER) && (mask & VT_DUST)) {
-          const pair = this.dustPair(dustPoint(pl, this.field!.flat ? pl[2] : d), [fpl, Math.max(fpl, cav.wall)]);
+          const pair = this.dustPair(dustPoint(gd.at, this.field!.flat ? gd.at[2] : d), [fpl, Math.max(fpl, cav.wall)]);
           phi = [pair[0], pair[2]]; detail = [pair[0] / Math.max(1e-3, pair[1]), pair[2] / Math.max(1e-3, pair[3])];
         }
         if (k === 0) x.phi = [mix(phi[0]!, detail[0]!, cav.blend), phi[0]!];
         if (mask & VT_DUST) {
-          const kap = [gd.a[0] * VtTwin.sech2(d, h[0]), gd.a[1] * VtTwin.sech2(d, h[1]), gd.a[2] * VtTwin.sech2(d, h[2]), gd.a[3] * VtTwin.expp(d, h[3])];
+          const kap = [gd.a[0] * VtTwin.sech2(d, h[0]), gd.a[1] * VtTwin.sech2(d, h[1]), gd.a[2] * VtTwin.sech2(d, h[2]) + gd.looseDust, gd.a[3] * VtTwin.expp(d, h[3])];
           const layer = cav.blend > 0 ? VtTwin.solarLayer(cav, pl[2], hs.h[3]) : [0, 0, 0, 0];
-          const calm = [0, 0, VT_CALM * Math.exp(-this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.dig)[1] * gd.young), 0];
+          const calm = [0, 0, this.field!.flat ? 0 : VT_CALM * Math.exp(-this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.dig)[1] * gd.young), 0];
           const of = (f: number[], i: number) => mix(f[0]!, f[1]!, calm[i]!);   // vt_phase_phi
           kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + (v * of(phi, i) * (1 - cav.blend) + layer[i]! * of(detail, i)) * cav.f * lw; });
           x.kappaClumped += gd.clumped * VtTwin.sech2(d, h[0]) * phi[0]! * (1 - cav.blend) * cav.f * lw;
@@ -553,8 +579,8 @@ export class VtTwin {
         }
         if (mask & VT_NEB) {
           const l3 = lw ** 3;
-          x.neb[0] += gd.young * VtTwin.gauss(d, h[0]) * l3;
-          x.neb[1] += gd.dig * VtTwin.expp(d, hs.dig) * l3;
+          x.neb[0] += (gd.young * VtTwin.gauss(d, h[0]) + gd.looseGlow) * l3;
+          x.neb[1] += (gd.dig * VtTwin.expp(d, hs.dig) + gd.looseGlow) * l3;
         }
       }
     }

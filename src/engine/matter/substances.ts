@@ -7,7 +7,8 @@
 import { SUBSTANCES as LAND, reflectance } from '../../photometric/body/land/spectra';
 import { absorb, type Pigment } from './pigment';
 import { hairSubstance } from './hair';
-import { growing, slabOf, treeMatter } from './growing';
+import { growing, one as thinOne, opaque, slabOf, treeMatter } from './growing';
+import { WILD_LEAVES, WILD_PAINTS } from './wild';
 import type { Substance } from './types';
 import { PAINT_UM, paintIn } from '../../photometric/body/land/placed';
 
@@ -142,6 +143,8 @@ export const SUBSTANCES: readonly Substance[] = [
   ...treeMatter(LEAF_M, leaf),
   // Leaves in a maker's three colours: half of a colour sent back by one leaf, and of that share so much let through as photo-real/src/draw.rs has it (0.70, 0.90 and 0.40, times the leaf's own share).
   ...makerLeaf('leaf', 0.95), ...makerLeaf('dry leaf', 0.25),
+  // The ends of what leaves, barks and petals can be, which species without a list are mixed from (wild.ts).
+  ...WILD_LEAVES.map((l): Substance => ({ ...leaf(l.pigment), id: l.id, index: 1.42, inertia: 600, source: LEAVES, measured: false })), ...WILD_PAINTS.map(p => p.petal ? thinOne(p.id, p.refl, p.refl.map(x => 0.45 * x), LEAF_M) : opaque(p.id, p.refl)),
 ];
 
 const rows = new Map(SUBSTANCES.map((s, i) => [s.id, i]));

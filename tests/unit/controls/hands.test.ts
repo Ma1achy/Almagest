@@ -118,8 +118,8 @@ describe('feel', () => {
     const { hands } = make(), s = run(hands, 40, { kind: 'drag', input: 'mouse:move', x: 400, y: 0 }), t = s.map(x => pair(x, 'turn')[0]);
     expect(Math.max(...t)).toBeLessThanOrEqual(0.1200001); expect(t.reduce((a, b) => a + b)).toBeCloseTo(0.96, 5); expect(t[1]).toBeGreaterThan(0.1);
   });
-  it('counts a long frame as a tenth of a second', () => {
-    const { hands } = make(); let n = 0; hands.frame(0, () => n++); hands.frame(3000, () => n++); expect(n).toBe(12); hands.frame(3016.7, () => n++); expect(n).toBe(14);
+  it('counts a long frame as a quarter of a second', () => {
+    const { hands } = make(); let n = 0; hands.frame(0, () => n++); hands.frame(3000, () => n++); expect(n).toBe(30); hands.frame(3016.7, () => n++); expect(n).toBe(32);
   });
   it('gives every frame of a steady screen the same number of steps although its times shiver', () => {
     for (const [hz, want] of [[30, 4], [60, 2], [120, 1], [40, 3]] as const) {

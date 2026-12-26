@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "id": "tall-fins",
+ "base": "one tonne to ninety kilometres, the first to leave the air",
+ "step": 1,
+ "people": "harbour-city-now",
+ "seed": 12,
+ "kind": "rocket",
+ "when": 1944,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "alcohol"
+  ],
+  "thin": 6.5,
+  "span": 1.15
+ },
+ "need": {
+  "load": 975,
+  "to": "high",
+  "more": 90000,
+  "speed": 2850
+ },
+ "place": {},
+ "look": {
+  "roll": 4,
+  "tank": "white",
+  "skirt": "white",
+  "band": "black"
+ },
+ "state": {}
+}
