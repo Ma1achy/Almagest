@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "great-ear",
+ "base": "the widest bowl of its day, on wheels: hydrogen between the stars",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 1107,
+ "step": "iron",
+ "need": {
+  "signal": "radio",
+  "wave": 0.21,
+  "sharp": 590,
+  "faint": 1,
+  "field": 0.2
+ },
+ "place": {
+  "where": "valley"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

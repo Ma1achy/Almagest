@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "id": "hex-giant",
+ "base": "eight hundred small mirrors held as one, 39 m wide",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 4324,
+ "step": "now",
+ "need": {
+  "signal": "light",
+  "wave": 1.2e-06,
+  "sharp": 0.00775,
+  "faint": 0,
+  "field": 0.16
+ },
+ "place": {
+  "where": "peak"
+ },
+ "craft": {
+  "calm": 1
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

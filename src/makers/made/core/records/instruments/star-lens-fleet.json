@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "id": "star-lens-fleet",
+ "base": "forty eyes on the line behind their star, each reading one part of the ring of light",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 3008,
+ "step": "far",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 1e-12,
+  "field": 1e-06,
+  "rate": 1000000.0
+ },
+ "place": {
+  "where": "lens",
+  "sun": 0.0032,
+  "home": 97000000000000.0
+ },
+ "craft": {
+  "vanes": 12,
+  "vane": 600
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

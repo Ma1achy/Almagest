@@ -6,7 +6,7 @@
 // sheared period for <= 1 level; this test measures it. The S2b near-eye
 // coarse-octave cache stays in reserve; its go/no-go reads this number.
 import { describe, expect, test } from 'vitest';
-import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerNoise, gamerT } from '../../src/photometric/physics/dust/gamer';
+import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerNoise, gamerT } from '../../src/makers/galaxy/physics/dust/gamer';
 
 const srgb = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
 const level = (lin: number) => Math.round(255 * srgb(Math.min(Math.max(lin, 0), 1)));

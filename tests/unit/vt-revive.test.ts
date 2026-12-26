@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { SCENARIO_BY_ID } from '../../src/photometric/presets';
-import { AnalyticDiscGas } from '../../src/photometric/physics/gas/gas-field';
-import { reviveGas } from '../../src/photometric/volume/revive';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { SCENARIO_BY_ID } from '../../src/makers/galaxy/presets';
+import { AnalyticDiscGas } from '../../src/makers/galaxy/physics/gas/gas-field';
+import { reviveGas } from '../../src/engine/volume/revive';
 
 // The catalogue worker posts the structure context: the tree host gets a
 // structured clone of the gas and must read the same field from it.

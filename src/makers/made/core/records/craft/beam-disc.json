@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "id": "beam-disc",
+ "base": "a tonne pushed by a light at home, braked on a loop of current",
+ "step": 6,
+ "people": "harbour-city-now",
+ "seed": 64,
+ "kind": "ship",
+ "when": 2150,
+ "craft": {
+  "join": "bolt",
+  "drive": "beam",
+  "film": 0.0008,
+  "flux": 20000000.0,
+  "loop": 90,
+  "dish": 0.22
+ },
+ "need": {
+  "load": 1000,
+  "push": 20
+ },
+ "place": {},
+ "look": {},
+ "state": {}
+}

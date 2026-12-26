@@ -1,0 +1,15 @@
+tyrannosaurus|9.81|head -42||KNOWN: length, skull, small scales on neck and tail, tail carried level. LIKELY: lips over the teeth, eyes forward. INVENTED: stripes and the red by the eye.
+brachiosaurus|9.81|head -52|FOV=46 SUN=318 26|KNOWN: skull shape after Giraffatitan, spoon-shaped teeth. LIKELY: nostrils low on the snout, neck held high. INVENTED: colour.
+triceratops|9.81|head -48||KNOWN: horns, frill, large many-sided scales, some with a raised point. LIKELY: horn sheaths longer than the bone. INVENTED: red in the frill.
+edmontosaurus|9.81|head -50||KNOWN from dried bodies: small scales, fleshy crest on neck and back, hoofs. INVENTED: stripes, cheek colour.
+stegosaurus|9.81|trunk3 -55|FOV=74|KNOWN: plates in two rows, tail spikes, small head. LIKELY: horn over the plates, blood in them for show. INVENTED: their red.
+borealopelta|9.81|trunk4 -66|FOV=70 GO=go=.7,2.2|KNOWN: the armour in place, scale by scale. LIKELY, disputed: red-brown back and pale belly.
+microraptor|9.81|trunk2 -62|FOV=17|KNOWN: long feathers on arms, legs and tail; black with a gloss. LIKELY: how it ran with leg feathers folded.
+quetzalcoatlus|9.81|head -58|UP=.2 SHIFT=.2,0,0|NOT a dinosaur. KNOWN: skull, neck, span of about ten metres. LIKELY: short fuzz. INVENTED: colours.
+elasmosaurus|9.81|head -52|FOV=34 UP=.35 SHIFT=-.25,0,0|NOT a dinosaur. KNOWN: 72 neck bones, needle teeth that lock. LIKELY: smooth skin, dark above and pale below.
+spanneck|5.6|head -58||INVENTED. The mouth at the end of eleven metres of bridge.
+twintail|5.6|trunk4 -52|FOV=74 SHIFT=.4,0,.1|INVENTED. Two tails instead of a third pair of limbs.
+kilnback|7|trunk5 -52|FOV=76 SHIFT=-.2,0,.4|INVENTED. Thin fins full of blood stand in two rows on a ridge of muscle.
+reedhorn|5.6|head -60|FOV=56 SHIFT=-.3,0,.1|INVENTED. Pipes of unlike length joined to the nose: each a note.
+tallwalker|5.6|head -58||INVENTED. Banded neck, a small head at fifteen metres.
+ossar|5.6|trunk4 -56|FOV=44|INVENTED. Two strong arms, two fine ones, down on neck and trunk only.

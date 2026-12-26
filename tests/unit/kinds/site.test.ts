@@ -1,17 +1,20 @@
 // The scene tool's site (tools/kinds/site.ts): the first sun stands where a scene asks, and the eye looks where it asks.
 import { afterEach, expect, it, vi } from 'vitest';
-import { hold } from '../../../src/photometric/body/living/relief';
+import { hold } from '../../../src/kinds/planet/living/relief';
 import { defaultCamera, type CameraState } from '../../../src/core/camera';
-import { bodyFrame } from '../../../src/photometric/body/frame';
-import { systemFrames, twoSuns } from '../../../src/photometric/body/scene';
-import { livingScene } from '../../../src/photometric/body/living/scenes';
-import { flightFrames } from '../../../src/photometric/scene/frames';
+import { bodyFrame } from '../../../src/engine/body/frame';
+import { systemFrames, twoSuns } from '../../../src/engine/body/scene';
+import { livingScene } from '../../../src/kinds/planet/living/scenes';
+import { flightFrames } from '../../../src/universe/scene-frames';
 import { FramesNow, seen } from '../../../src/engine/items';
 import { onSite, type KindScene } from '../../../src/engine/scene';
 import { worldOf } from '../../../src/engine/surface/frame';
 import { Things } from '../../../src/engine/things';
 import { greyBall, template } from '../../../src/kinds/template/index';
 import { onWorld } from '../../../tools/kinds/site';
+import { spotOn } from '../../../tools/ground/spots';
+import { direction, finestLevel } from '../../../src/core/cube';
+import { groundHeight, world } from '../../../src/kinds/planet/land/relief';
 
 it.each([[35, 250], [10, 40], [80, 180]])('sun %i degrees high, at %i', (heightDeg, azimuthDeg) => {
   const s: KindScene = { name: 'x', items: [onSite(0, [0, 0, 1], greyBall(1)), onSite(1, [2, 0, 1], greyBall(1)), onSite(2, [0, 0, 3], greyBall(1))], eye: [0, -8, 1], to: [0, 0, 1], fovDeg: 40, sun: { heightDeg, azimuthDeg } };
@@ -28,6 +31,12 @@ it('a scene says where its moon stands, and by night it lights the ground there'
   expect(Math.asin(on[2]!) * 180 / Math.PI).toBeCloseTo(12.5, 2); expect(Math.atan2(on[0]!, on[1]!) * 180 / Math.PI).toBeCloseTo(38, 2);
   expect(f.sourceRow.map(r => f.order[r]!.id)).toEqual(['moon', 'sun a']);
 });
+it('stands on dry, level ground where there is a sea, and says so when a spot named by hand lies under it', () => {
+  const s = (more: object) => ({ name: 'x', items: [], eye: [0, -8, 1], to: [0, 0, 1], fovDeg: 40, sun: { heightDeg: 30, azimuthDeg: 218 }, maker: 'meadow', ...more }) as unknown as KindScene, scene = livingScene('wet');
+  onWorld(scene, 10, template, s({}), new Things()); const { land, radiusM } = scene.spheres.find(x => x.id === 'world')!, { place, ...bare } = land!, high = groundHeight(world(bare, radiusM), finestLevel(radiusM))(direction(...place!.at)); expect(high).toBeGreaterThan(50); expect(high).toBeLessThan(700);
+  expect(() => onWorld(livingScene('wet'), 10, template, s({ site: [0, 0.31, 0.27] }), new Things())).toThrow(/under the sea/); expect(() => onWorld(livingScene('wet'), 10, template, s({ site: [0, 0.31, 0.27], underWater: true }), new Things())).not.toThrow();
+  expect(() => spotOn(bare, radiusM, true, [[0, 0, 1]])).toThrow(/No dry, level ground/);
+}, 120000);
 afterEach(() => { vi.unstubAllGlobals(); });
 it('puts the eye at the same height whether the planet\'s map has come or not', () => {
   const s = { name: 'x', items: [], eye: [0, 0, 1.148], to: [20.3, 45.6, -1.5], fovDeg: 39.9, sun: { heightDeg: -20, azimuthDeg: 218 }, maker: 'bog', site: [4, 0.815677, -0.731512] } as unknown as KindScene;

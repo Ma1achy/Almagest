@@ -1,14 +1,14 @@
 // Engine observables of a real-galaxy preset, measured in node from the
 // parameters and from the emitted splats (no GPU). Shared by the unit test
 // (tests/unit/real-galaxies.test.ts) and the solver (solve.ts).
-import { galaxyInput, stellarBudget } from '../../src/photometric/physics/galaxy-model';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { galaxyScale } from '../../src/photometric/scene/units';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { galaxyInput, stellarBudget } from '../../src/makers/galaxy/physics/galaxy-model';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { galaxyScale } from '../../src/makers/galaxy/scene/units';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import {
   RADIATIVE_SPLAT_3D_FLOATS, SplatComponent, Word, metaComponent, metaFlags, SplatFlags,
   type ProceduralGalaxyParams,
-} from '../../src/photometric/types';
+} from '../../src/makers/galaxy/types';
 
 const softplus = (x: number) => x > 20 ? x : Math.log1p(Math.exp(x));
 

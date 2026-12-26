@@ -1,7 +1,7 @@
-const P='/src/photometric/';
-const {findScenario,PRESETS}=await import(P+'presets') as any;
-const {generateProceduralSplats}=await import(P+'procedural');const {catalogueMetrics}=await import(P+'dust-metrics');
-const {evalSpiralKinematics,spiralArmAngleAtR}=await import(P+'subsystems/galaxy-field');
+const P='/src/';
+const {findScenario,PRESETS}=await import(P+'makers/galaxy/presets') as any;
+const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');const {catalogueMetrics}=await import(P+'makers/galaxy/dust-metrics');
+const {evalSpiralKinematics,spiralArmAngleAtR}=await import(P+'makers/galaxy/subsystems/galaxy-field');
 for(const id of ['spiral','barred','milky_way'])for(const seed of [0,42,628,1365,3627]){const p={...findScenario(id)!.params};if(seed)p.seed=seed;
  const t0=performance.now();const s=generateProceduralSplats(p,{obRootDonorSceneRevision:'x'});const ms=performance.now()-t0;const c=s.structureCtx,g=c.gas!,k=g.kpcPerUnit;const d=s.obRootDonors!;
  const L=d.reduce((a:number,x:any)=>a+x.luminosity1e6LsunR,0);const rs=d.map((x:any)=>[Math.hypot(x.positionHr[0],x.positionHr[1])*k,x.luminosity1e6LsunR/L]).sort((a:any,b:any)=>a[0]-b[0]);

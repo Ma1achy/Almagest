@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { PIECE, VALLEY_MAKER, WALL_POINT, aboutPlace, baseAt, groundAt, piecesIn, wallAt, wallsOf, tuftsIn } from '../../../src/ground/core';
+import { PIECE, VALLEY_MAKER, WALL_POINT, aboutPlace, baseAt, groundAt, piecesIn, wallAt, wallsOf, tuftsIn } from '../../../src/makers/ground/core';
 import { mesh, tilesOf } from '../../../src/kinds/rock-wall/index';
 
-it('the file and its version belong together, and it holds no path of whoever built it', () => { const b = readFileSync('src/ground/valley.wasm'); expect(createHash('sha256').update(b).digest('hex').slice(0, 12)).toBe(VALLEY_MAKER); expect(b.includes('/Users/')).toBe(false); });
+it('the file and its version belong together, and it holds no path of whoever built it', () => { const b = readFileSync('src/makers/ground/valley.wasm'); expect(createHash('sha256').update(b).digest('hex').slice(0, 12)).toBe(VALLEY_MAKER); expect(b.includes('/Users/')).toBe(false); });
 it('the camera stands 1.65 m over the ground, between walls as high as the maker made them', () => {
   const a = aboutPlace('valley'); expect(a.eye[2] - groundAt('valley', [0, 0], 0.05)[0]!).toBeCloseTo(1.65, 3); expect(wallsOf('valley').map(w => w.top)).toEqual([560, 430, 1000, 1700]);
 });

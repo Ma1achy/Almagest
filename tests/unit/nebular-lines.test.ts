@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   alphaB, alphaEff, caseBEmissivity, caseBPerPhoton, hasNativeCurve, lineFilterWeight, lineRestUm, throughputAt,
-} from '../../src/photometric/physics/gas/lines';
-import { REGISTERED_BANDS } from '../../src/photometric/generated/config';
+} from '../../src/makers/galaxy/physics/gas/lines';
+import { REGISTERED_BANDS } from '../../src/engine/config';
 
 describe('Case-B hydrogen lines (Storey & Hummer 1995)', () => {
   it('reproduces the standard 10^4 K, 100 cm^-3 values', () => {

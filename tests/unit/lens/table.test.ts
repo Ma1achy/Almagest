@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { paths } from '../../../src/photometric/lens/paths';
-import { RayTable } from '../../../src/photometric/lens/table';
+import { paths } from '../../../src/engine/light/lens/paths';
+import { RayTable } from '../../../src/engine/light/lens/table';
 
 const table = (r: number) => new RayTable(Float32Array.from(paths(r, 256, 128).all), r);
 describe('single stars behind a hole', () => {

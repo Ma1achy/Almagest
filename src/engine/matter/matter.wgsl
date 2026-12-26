@@ -19,6 +19,8 @@ struct Matter {
   below: u32,      // material to show where this one is worn through, or NO_ROW
   lamp: vec2f,     // light of its own, from what burns behind or in it: colour temperature, K, and share of a black body's light at that heat
 }
+// What a sound meets there, a row of SKINS (engine/camera/senses/sense.ts), 1 to 6; 0: not told. A kind's matter sets it beside what it returns.
+var<private> heard_as: u32 = 0u;
 // Near an edge, this piece's own number, cosine to straight up, share of its life that has gone.
 struct Cause { edge: f32, own: f32, up: f32, age: f32 }
 
@@ -151,5 +153,8 @@ struct TissueLight {
   front: f32,       // mirrored straight on by its clear surface; 0: by its substances' index
   plain: vec3f,     // the slope it then leaves by, on the item's axes
   strand: vec3f,    // a hair: the way it runs, on the item's axes
+  // A hair whose light is worked out from what is in it (matter-light.wgsl, `fur_light`): what its cortex takes on the way of one radius, of each of three colours; spread along and round it, share of
+  // its width that is pith, how that scatters; lean of its scales, water on it, how far across it one looks, 1 if this is one; and what the three colours are in the bands.
+  takes: vec3f, spread: vec4f, film: vec4f, colours: mat3x3f,
 }
 var<private> tissue: TissueLight;

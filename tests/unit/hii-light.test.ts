@@ -1,17 +1,17 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import front from '../../src/shaders/photometric/volume/hii-front.wgsl?raw';
-import marchOnly from '../../src/shaders/photometric/volume/hii-march.wgsl?raw';
-import { findScenario, withGenerator } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { leakedPhotons, meanFront, RIM_MEAN, shareFronts, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
-import { hiiScene, regionScore, rowShares } from '../../src/photometric/volume/hii-gpu';
-import { nebularGroupLight } from '../../src/photometric/spectra';
+import front from '../../src/kinds/nebula/shaders/hii-front.wgsl?raw';
+import marchOnly from '../../src/kinds/nebula/shaders/hii-march.wgsl?raw';
+import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { leakedPhotons, meanFront, RIM_MEAN, shareFronts, type HiiCluster } from '../../src/makers/galaxy/scene/hii-clusters';
+import { hiiScene, regionScore, rowShares } from '../../src/kinds/nebula/hii-gpu';
+import { nebularGroupLight } from '../../src/makers/galaxy/spectra';
 import { defaultSessionState } from '../../src/session/renderer-session';
-import { HiiRows, VT_HII_ROWS } from '../../src/photometric/volume/layout';
-import type { GalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { regionSums, type RegionLight, type VtPrimSource } from '../../src/photometric/volume/prims';
-import { vtVoxel } from '../../src/photometric/volume/lattice';
+import { HiiRows, VT_HII_ROWS } from '../../src/engine/volume/layout';
+import type { GalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { regionSums, type RegionLight, type VtPrimSource } from '../../src/engine/volume/prims';
+import { vtVoxel } from '../../src/universe/lattice';
 
 const march = front + marchOnly;
 const fn = (name: string) => { const i = march.indexOf(`fn ${name}(`); return march.slice(i, march.indexOf('\n}', i) + 2); };

@@ -1,9 +1,9 @@
-/** Writes src/engine/matter/paints.json from the makers of small plants. Bundle with esbuild and run with node; the first argument is the file to write. */
+/** Writes src/core/paints.json from the makers of small plants. Bundle with esbuild and run with node; the first argument is the file to write. */
 import { writeFileSync } from 'node:fs';
-import { FAR, FORMS, made, plain, slotsOf } from '../../src/flora/herbs/slots';
-import { PLANTS } from '../../src/flora/herbs/plants';
-import { TREES, tipPaint } from '../../src/flora/trees/all';
-import { colour, slab } from '../../src/engine/matter/pigment';
+import { FAR, FORMS, made, plain, slotsOf } from '../../src/makers/flora/herbs/slots';
+import { PLANTS } from '../../src/makers/flora/herbs/plants';
+import { TREES, tipPaint } from '../../src/makers/flora/trees/all';
+import { colour, slab } from '../../src/core/pigment';
 
 /** How far the year has gone in the autumn places (living-ground/scenes.ts `wood-autumn`). */
 const AUTUMN = 0.42;

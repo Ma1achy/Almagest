@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { MILKY_WAY } from '../../src/photometric/milky-way';
-import { DIG_FRACTION } from '../../src/photometric/physics/dust/gas-maps';
-import { absorbedRate } from '../../src/photometric/physics/gas/ionisation';
-import { reynoldsLayer } from '../../src/photometric/physics/gas/reynolds';
-import { findScenario } from '../../src/photometric/presets';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { emitHiiNebulaeSubsystem } from '../../src/photometric/subsystems/hii-nebulae';
-import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
+import { MILKY_WAY } from '../../src/makers/galaxy/milky-way';
+import { DIG_FRACTION } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { absorbedRate } from '../../src/makers/galaxy/physics/gas/ionisation';
+import { reynoldsLayer } from '../../src/makers/galaxy/physics/gas/reynolds';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { emitHiiNebulaeSubsystem } from '../../src/makers/galaxy/subsystems/hii-nebulae';
+import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/makers/galaxy/subsystems/writer';
 
 const params = findScenario('milky_way')!.params;
 

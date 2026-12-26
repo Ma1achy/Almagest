@@ -163,7 +163,7 @@ With u = 1/r, n = unit direction (x, y, cos θ), Mino time τ, photon energy 1, 
 | Scale | Drawn | Cost |
 |---|---|---|
 | Whole galaxy | **nucleus = one point** through the star pass: band table by (M, λ, a, inclination), × damped random walk, × clumpy escape chance exp(−N₀ e^(−β²/σ²)) (β = angle from the equator), with polar dust | 1 star |
-| Same, wider | ionisation cone and narrow lines through the existing `gas/agn.ts`, with Q from the spectrum; jet and lobes as octree emission | ordinary march |
+| Same, wider | ionisation cone and narrow lines through the existing `makers/galaxy/physics/gas/agn.ts`, with Q from the spectrum; jet and lobes as octree emission | ordinary march |
 | 0.01–100 pc | torus as ordinary clumpy dust from R_d outward; broad lines as an unresolved ring source, line width from v = √(GM/R) | march, 1 local node |
 | 10³–10⁶ r_g | outer disc as a thin sheet: analytic crossing, limb darkening | 1–2 hits per ray |
 | < 10³ r_g | Kerr rays; thin sheet at n_z = 0 (up to 3 hits); hot flow and jet base as media | below |

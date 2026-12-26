@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { deviceMemoryBudget } from '../../src/photometric/gpu/memory-budget';
+import { deviceMemoryBudget } from '../../src/engine/gpu/memory-budget';
 
 afterEach(() => vi.unstubAllGlobals());
 it('counts no more than 8 GB of what the browser says: it is not the memory of the card', () => {

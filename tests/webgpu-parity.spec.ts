@@ -8,8 +8,8 @@ import {
   ABI_VERSION,
   RADIATIVE_SPLAT_3D_BYTES,
   SPLAT_RESIDUAL_FLOATS,
-} from '../src/photometric/generated/abi';
-import type { ParityFixtureInput } from '../src/photometric/renderer';
+} from '../src/generated/abi';
+import type { ParityFixtureInput } from '../src/engine/renderer';
 import { drawn } from './interface';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -300,7 +300,7 @@ test('ABI v2 WGSL reads adjacent 64-byte records and preserves every integer pay
   // A secure localhost context without the viewer's render loop or a second GPU device.
   await page.route('**/abi-probe', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await page.goto('/abi-probe');
-  const abi = fs.readFileSync(path.join(__dirname, '../src/shaders/photometric/generated/abi.wgsl'), 'utf8');
+  const abi = fs.readFileSync(path.join(__dirname, '../src/generated/shaders/abi.wgsl'), 'utf8');
   const shader = `${abi}
     @group(0) @binding(0) var<storage, read> input_splats: array<RadiativeSplat3D>;
     @group(0) @binding(1) var<storage, read_write> output_words: array<vec4<u32>>;

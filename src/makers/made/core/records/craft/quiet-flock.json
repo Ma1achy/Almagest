@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "quiet-flock",
+ "base": "a people that left bodies behind travels as a thousand stones",
+ "step": 7,
+ "people": "kiln-folk",
+ "seed": 113,
+ "kind": "ship",
+ "when": 9000,
+ "craft": {
+  "join": "grown",
+  "drive": "bent",
+  "bend": "loose",
+  "size": 900,
+  "count": 420,
+  "sym": 5
+ },
+ "need": {},
+ "place": {},
+ "look": {
+  "tank": "nacre",
+  "skirt": "slag",
+  "nose": "scale"
+ },
+ "state": {},
+ "rule": "inertia can be switched off"
+}

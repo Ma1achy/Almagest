@@ -1,0 +1,13 @@
+[package]
+name = "sea"
+version = "0.2.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib", "rlib"]
+[dependencies]
+planet-water = { path = "water" }
+[profile.release]
+opt-level = 3
+debug-assertions = false
+panic = "abort"
+codegen-units = 4

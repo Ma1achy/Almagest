@@ -1,11 +1,11 @@
-/** Writes the old pictures' cameras of the fire landforms (src/land-makers/landforms-fire/shots.ts) into src/land-makers/views-fire.json, where each stands on its solved ground. Some minutes. node --experimental-strip-types tools/land-makers/fire-views.ts [names] */
+/** Writes the old pictures' cameras of the fire landforms (src/makers/land/landforms-fire/shots.ts) into src/makers/land/views-fire.json, where each stands on its solved ground. Some minutes. node --experimental-strip-types tools/land-makers/fire-views.ts [names] */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { type V3, cross, dot, unit } from '../../src/land-makers/planet-surfaces/core.ts';
-import { EAST, NORTH, PLACE } from '../../src/land-makers/landforms/scene.ts';
-import { firePlace } from '../../src/land-makers/landforms-fire/place.ts';
-import { SHOTS } from '../../src/land-makers/landforms-fire/shots.ts';
+import { type V3, cross, dot, unit } from '../../src/makers/land/planet-surfaces/core.ts';
+import { EAST, NORTH, PLACE } from '../../src/makers/land/landforms/scene.ts';
+import { firePlace } from '../../src/makers/land/landforms-fire/place.ts';
+import { SHOTS } from '../../src/makers/land/landforms-fire/shots.ts';
 
-const file = new URL('../../src/land-makers/views-fire.json', import.meta.url), only = process.argv.slice(2), round = (v: V3, n: number) => v.map(x => +x.toFixed(n));
+const file = new URL('../../src/makers/land/views-fire.json', import.meta.url), only = process.argv.slice(2), round = (v: V3, n: number) => v.map(x => +x.toFixed(n));
 const NAMES: Record<string, string> = { strato: 'Stratovolcano', cinder: 'Cinder cone', 'caldera-lake': 'Caldera lake', helens: 'Volcano opened by a landslide', shield: 'Shield volcano', maar: 'Maar', causeway: 'Basalt columns by the sea', neck: 'Volcanic neck', granite: 'Granite domes', traps: 'Stepped lava plateau', spring: 'Hot spring', terraces: 'Sinter terraces', olympus: 'Giant shield, thin air', pancakes: 'Pancake domes', patera: 'Lava crater on a sulphur moon', 'ice-mount': 'Ice volcano', stripes: 'Cracks in an ice moon', triton: 'Nitrogen frost plain', island: 'Volcanic island', 'hot-caldera': 'Caldera with hot springs', spine: 'Lava dome with a spine', smoker: 'Sea-floor chimneys', tuff: 'Tuff cone', sill: 'Sill', layered: 'Layered intrusion', atoll: 'Atoll', chain: 'Island chain', fissure: 'Row of craters', geyser: 'Geyser basin', solfatara: 'Mud pots', tube: 'Lava tube with a fallen roof', corona: 'Corona', tessera: 'Tessera', eruption: 'Stratovolcano, the ground of the eruption' };
 const views = new Map((JSON.parse(readFileSync(file, 'utf8')) as { id: string }[]).map(v => [v.id, v]));
 for (const [id, o] of Object.entries(SHOTS)) {

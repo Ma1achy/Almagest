@@ -1,7 +1,7 @@
 // A frame that only develops kept light again, or shows dark matter alone, has an encoder of its own: what the frame before left behind would finish that frame's a second time.
 import { expect, it } from 'vitest';
-import { Faults } from '../../src/photometric/gpu/faults';
-import { RenderResources } from '../../src/photometric/renderer';
+import { Faults } from '../../src/engine/gpu/faults';
+import { RenderResources } from '../../src/engine/renderer';
 
 function world() {
   const submitted: string[][] = [];

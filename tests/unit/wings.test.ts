@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
-import { wingAt, wingShare, wingsOf } from '../../src/photometric/observe/wings';
+import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/camera/camera-optics';
+import { wingAt, wingShare, wingsOf } from '../../src/engine/camera/observe/wings';
 
 describe('far wings of an instrument', () => {
   for (const id of ['hst_acs', 'jwst_nircam', 'amateur_cmos'] as const) it(`gives up the light it draws: ${id}`, () => {

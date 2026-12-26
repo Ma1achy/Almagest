@@ -2,7 +2,7 @@
 
 Reference: none, it draws nothing; missing: a place that is found again beside the picture that was kept of it.
 
-24 December 2026, from `unify-pub` 5eaccb66e. Sources: `cloud/names-and-search`, `cloud/share-links`, `cloud/picture-codes`. MEASURED: by the test or script named, on a busy M3 Pro. **Functions only: no page calls them yet.**
+24 December 2026, from `unify-pub` 5eaccb66e. Sources: `cloud/names-and-search`, `cloud/share-links`, `cloud/picture-codes`. MEASURED: by the test or script named, on a busy M3 Pro. 
 
 ## Addresses
 
@@ -69,15 +69,19 @@ The layout of the mark is frozen by a test: a change makes every marked picture 
 
 The bytes of the place record are frozen by a test too, as written by 76ad8c710: albums and links hold them. `about`, the ball a view turns about, is handed back by `toSaved`; `restore()` passes over an id that the system does not have.
 
+## Codes that can be seen (`src/names/print/`)
+
+From `cloud/share-links`: the QR writer and reader, the strip of dots, the letters and the search for targets are the files of that branch. The strip was made for its short code; here it holds the first layer of the place record (60 or 84 bytes), so it is 102 or 130 columns wide in place of 62 or 78. The QR code holds the short link. Read after the hidden mark, by `picture/index.ts`.
+
+On the page, under Share: `Code on it` (Off, Hidden, Dots, QR) and `Short link`. A saved picture keeps its own pixels unless a code is asked for. A copied one has the hidden mark, because a clipboard drops the file's text. A link `#at=...` opens the place.
+
 ## Hooks
 
 None in shared files. For the interface: the search's `Look` needs the stars at hand (`renderer.heldStars()`, turned by `starAt` and `ofStar` as a click is now), and the place in the universe (`Universe`).
 
 ## Missing
 
-1. Everything on the page: search field, short link, reading a dropped picture, names shown.
-2. From `cloud/share-links`: codes for print (QR and strips) and the shorter code with a word check. Not brought over.
-3. Names shown by the engine are still `Planet 3`; `bodyNames` gives the new ones.
-4. A place in a galaxy of the catalogue is written and read, but arriving there from a link was not tried in a session.
-5. No list of the user's own names, marks and visits (`book.ts` of the study).
-6. Whether a name exists is worked out with the catalogue of this version; a change to halo masses renames galaxies, numbers stay.
+1. From `cloud/share-links`: the code to be read aloud (an object and a rounded view of it), and its table of what each messenger does to a picture.
+2. A place in a galaxy of the catalogue is written and read, but arriving there from a link was not tried in a session.
+3. No list of the user's own names, marks and visits (`book.ts` of the study).
+4. Whether a name exists is worked out with the catalogue of this version; a change to halo masses renames galaxies, numbers stay.

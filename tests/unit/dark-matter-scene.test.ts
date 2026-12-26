@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { bodyColumn, densityOf, massOf, type Vec3 } from '../../src/photometric/physics/dark-matter';
-import { findScenario } from '../../src/photometric/presets';
-import { buildDarkScene, LMC, mainHalo, pastOrbit, shareOut } from '../../src/photometric/scene/dark-matter-scene';
-import { countAbove, clumpTerms, partMass, survival } from '../../src/photometric/scene/dark-clumps';
-import { collision, cosmicWeb, MAX_NEIGHBOURS, surroundingGalaxies, WEB_FLOATS } from '../../src/photometric/scene/dark-surroundings';
-import { darkRamp, darkShutter, darkSettings, darkOnly, gasRamp, oklabLightness } from '../../src/photometric/observe/dark-matter-look';
-import { neighbours } from '../../src/photometric/deep-field';
-import { VtTree } from '../../src/photometric/volume/tree';
+import { bodyColumn, densityOf, massOf, type Vec3 } from '../../src/makers/galaxy/physics/dark-matter';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { buildDarkScene, LMC, mainHalo, pastOrbit, shareOut } from '../../src/makers/galaxy/scene/dark-matter-scene';
+import { countAbove, clumpTerms, partMass, survival } from '../../src/makers/galaxy/scene/dark-clumps';
+import { collision, cosmicWeb, MAX_NEIGHBOURS, surroundingGalaxies, WEB_FLOATS } from '../../src/makers/galaxy/scene/dark-surroundings';
+import { darkRamp, darkShutter, darkSettings, darkOnly, gasRamp, oklabLightness } from '../../src/engine/camera/observe/dark-matter-look';
+import { neighbours } from '../../src/makers/galaxy/deep-field';
+import { VtTree } from '../../src/engine/volume/tree';
 
 const params = findScenario('milky_way').params, tree = new VtTree(), scene = buildDarkScene(params, { tree }), host = scene.groups[0]!;
 const massOfBody = (b: typeof scene.bodies[number]) => b.scale*massOf(b.terms)/Math.abs(b.map[0]!*(b.map[4]!*b.map[8]!-b.map[5]!*b.map[7]!)-b.map[1]!*(b.map[3]!*b.map[8]!-b.map[5]!*b.map[6]!)+b.map[2]!*(b.map[3]!*b.map[7]!-b.map[4]!*b.map[6]!));

@@ -4,12 +4,13 @@
  * None of them is measured here. Where each comes from stands in its `source`; most is typed from memory (PRIOR), as is nearly everything past 0.7 um.
  * docs/objects/materials.md says what to replace first.
  */
-import { SUBSTANCES as LAND, reflectance } from '../../photometric/body/land/spectra';
-import { absorb, type Pigment } from './pigment';
+import { SUBSTANCES as LAND, reflectance } from '../../kinds/planet/land/spectra';
+import { absorb, type Pigment } from '../../core/pigment';
 import { hairSubstance } from './hair';
-import { growing, slabOf, treeMatter } from './growing';
-import type { Substance } from './types';
-import { PAINT_UM, paintIn } from '../../photometric/body/land/placed';
+import { growing, one as thinOne, opaque, slabOf, treeMatter } from './growing';
+import { WILD_LEAVES, WILD_PAINTS } from './wild';
+import type { Substance } from '../../core/matter-types';
+import { PAINT_UM, paintIn } from '../../kinds/planet/land/placed';
 
 const UM = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2, 5];
 /** Three numbers in the visible, as the building tools had them, the red one held on to 2.2 um; beyond 8 um few such things send anything back. */
@@ -127,14 +128,14 @@ export const SUBSTANCES: readonly Substance[] = [
   one('salt', CLOSE, [.68, .77, .80, .81, .82, .80, .74, .68, .10], 1.54, 1500, { scatterPerM: 800 }),
   one('dry mud', PRIOR, [.12, .19, .27, .34, .41, .47, .48, .40, .05], 1.55, 700),
   one('green paint', PRIOR, [.03, .045, .085, .050, .20, .30, .28, .22, .09], 1.5, 700),
-  // Of animals (src/fauna).
+  // Of animals (src/makers/fauna).
   { id: 'pale hair', ...hairSubstance('pale'), index: 1.55, inertia: 150, source: HAIR, measured: false },
   { id: 'red hair', ...hairSubstance('red'), index: 1.55, inertia: 150, source: HAIR, measured: false },
   { id: 'dark hair', ...hairSubstance('dark'), index: 1.55, inertia: 150, source: HAIR, measured: false },
   { id: 'dark hide', um: [0.46, 0.55, 0.64, 1.2, 1.9, 8], sent: [0.02, 0.021, 0.024, 0.25, 0.05, 0.04], index: 1.42, inertia: 1100, source: BEASTS, measured: false },
   { id: 'horn', um: [0.46, 0.55, 0.64, 1.2, 1.9, 8], sent: [0.032, 0.038, 0.045, 0.3, 0.1, 0.05], index: 1.54, inertia: 700, source: BEASTS, measured: false },
   { id: 'antler', um: [0.46, 0.55, 0.64, 1.2, 1.9, 8], sent: [0.058, 0.105, 0.17, 0.4, 0.15, 0.05], index: 1.55, inertia: 900, source: BEASTS, measured: false },
-  // The three colours a maker brought its picture in, and none: together any colour it gave (ground/core.ts). Not things of nature; to give way to the substances of its rocks.
+  // The three colours a maker brought its picture in, and none: together any colour it gave (makers/ground/core.ts). Not things of nature; to give way to the substances of its rocks.
   ...PAINT_UM.map((_, k): Substance => ({ id: `maker colour ${k + 1}`, um: MAKER_UM, sent: MAKER_UM.map(um => um > 5 ? 0.05 : paintIn(um)[k]!), index: 1.5, inertia: 1500, source: MAKERS, measured: false })),
   { id: 'maker dark', um: MAKER_UM, sent: MAKER_UM.map(() => 0), index: 1.5, inertia: 1500, source: MAKERS, measured: false },
   // Leaves and petals of small plants.
@@ -142,10 +143,13 @@ export const SUBSTANCES: readonly Substance[] = [
   ...treeMatter(LEAF_M, leaf),
   // Leaves in a maker's three colours: half of a colour sent back by one leaf, and of that share so much let through as photo-real/src/draw.rs has it (0.70, 0.90 and 0.40, times the leaf's own share).
   ...makerLeaf('leaf', 0.95), ...makerLeaf('dry leaf', 0.25),
+  // The ends of what leaves, barks and petals can be, which species without a list are mixed from (wild.ts).
+  ...WILD_LEAVES.map((l): Substance => ({ ...leaf(l.pigment), id: l.id, index: 1.42, inertia: 600, source: LEAVES, measured: false })), ...WILD_PAINTS.map(p => p.petal ? thinOne(p.id, p.refl, p.refl.map(x => 0.45 * x), LEAF_M) : opaque(p.id, p.refl)),
 ];
 
 const rows = new Map(SUBSTANCES.map((s, i) => [s.id, i]));
 if (rows.size !== SUBSTANCES.length) throw new Error('Two substances of one name');
+export const hasSubstance = (id: string): boolean => rows.has(id);
 export function substance(id: string): number {
   const row = rows.get(id);
   if (row === undefined) throw new Error(`No substance '${id}'`);

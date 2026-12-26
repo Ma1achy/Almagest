@@ -4,18 +4,18 @@
  */
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { lightLayers } from '../../src/photometric/light-layers';
-import { resolveShaderImports } from '../../src/photometric/renderer';
-import { VT_MARCH_WGSL } from '../../src/photometric/volume/fill';
-import { MARCH_WGSL } from '../../src/photometric/volume/march-wgsl';
-import { withCarried } from '../../src/photometric/volume/carried-wgsl';
-import { UNEVEN_GAS_WGSL, withUneven } from '../../src/photometric/volume/uneven-gpu';
+import { lightLayers } from '../../src/engine/volume/light-layers';
+import { resolveShaderImports } from '../../src/engine/renderer';
+import { VT_MARCH_WGSL } from '../../src/engine/volume/fill';
+import { marchWith } from '../../src/engine/volume/march-wgsl';
+import { withCarried } from '../../src/engine/volume/carried-wgsl';
+import { UNEVEN_GAS_WGSL, withUneven } from '../../src/engine/volume/uneven-gpu';
 // @ts-expect-error a plain script
 import { softBrowser } from '../soft-browser.mjs';
 
-const read = (n: string) => readFileSync(new URL(`../../src/shaders/photometric/${n}`, import.meta.url), 'utf8');
-const march = resolveShaderImports(MARCH_WGSL.replace('// #import ./volume/vt-sample.wgsl', `// #import ./dust-field.wgsl\n${VT_MARCH_WGSL}`)), carried = withCarried(march, read('volume/carried.wgsl'));
-const sources = { 'march': march, 'march, carried gas': carried, 'march, carried gas, 3 layers': lightLayers(carried, 3), 'gas of uneven discs': UNEVEN_GAS_WGSL, 'star map of uneven discs': withUneven(resolveShaderImports(read('stellar-source.wgsl'))) };
+const read = (n: string) => readFileSync(new URL(`../../src/${n}`, import.meta.url), 'utf8');
+const march = resolveShaderImports(marchWith(VT_MARCH_WGSL), 'engine/volume/shaders/dust-volume-march.wgsl'), carried = withCarried(march, read('engine/volume/shaders/carried.wgsl'));
+const sources = { 'march': march, 'march, carried gas': carried, 'march, carried gas, 3 layers': lightLayers(carried, 3), 'gas of uneven discs': UNEVEN_GAS_WGSL, 'star map of uneven discs': withUneven(resolveShaderImports(read('engine/volume/shaders/stellar-source.wgsl'), 'engine/volume/shaders/stellar-source.wgsl')) };
 const browser = await softBrowser(chromium), page = await browser.newPage();
 await page.route('http://localhost/x', (r: { fulfill: (o: object) => void }) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
 await page.goto('http://localhost/x');
