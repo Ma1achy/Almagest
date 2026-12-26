@@ -1,8 +1,8 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { describe, expect, it } from 'vitest';
-import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
-import field from '../../src/shaders/photometric/stellar-field.wgsl?raw';
-import { lightLayers } from '../../src/photometric/light-layers';
+import { MARCH_WGSL as march } from '../../src/engine/volume/march-wgsl';
+import field from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
+import { lightLayers } from '../../src/engine/volume/light-layers';
 
 // The renderer inlines the stellar field ahead of the march.
 const source = field + march;

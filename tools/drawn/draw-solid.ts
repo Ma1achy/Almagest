@@ -1,10 +1,10 @@
-import { InkPage, type Bite, type Rgb } from '../../src/photometric/drawn/page';
-import { biteOf, type Mode } from '../../src/photometric/drawn/paper';
-import { coverOf, MOST } from '../../src/photometric/drawn/tone';
-import { hatch, outline, type P3, type Pen, type Skin } from '../../src/photometric/drawn/hatch';
-import { byHand } from '../../src/photometric/drawn/hand';
-import { broad, dryFor, settle, side } from '../../src/photometric/drawn/dry';
-import { name, noise3, unit } from '../../src/photometric/drawn/chance';
+import { InkPage, type Bite, type Rgb } from '../../src/engine/drawn/page';
+import { biteOf, type Mode } from '../../src/engine/drawn/paper';
+import { coverOf, MOST } from '../../src/engine/drawn/tone';
+import { hatch, outline, type P3, type Pen, type Skin } from '../../src/engine/drawn/hatch';
+import { byHand } from '../../src/engine/drawn/hand';
+import { broad, dryFor, settle, side } from '../../src/engine/drawn/dry';
+import { name, noise3, unit } from '../../src/engine/drawn/chance';
 import { add, cross, dot, hitBall, len, mul, norm, smooth, clumpNormal, type Eye3, type Look, type V, type Ball, type Clump } from './solid';
 import { along, ballSkin, slanted, POLE, RING, type LandScene, type PlanetScene } from './scenes';
 import type { Kit } from './draw-galaxy';

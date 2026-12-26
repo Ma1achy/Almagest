@@ -1,4 +1,4 @@
-import { GalaxyPotential } from '../../src/photometric/physics/potential';
+import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
 
 // A compact, low-spin MW analogue on the all-galaxy Moster median.
 export const milkyWay = { stellarMass: 5.5e10, gasMass: 1e10, lambda: 0.016 };

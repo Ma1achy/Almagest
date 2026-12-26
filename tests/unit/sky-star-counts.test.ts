@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import sky from '../../src/shaders/photometric/sky-and-lensing/sky-layers.wgsl?raw';
+import sky from '../../src/engine/light/sky/sky-layers.wgsl?raw';
 
 it('inverts the Gaia counts at each magnitude edge for both release sightlines', () => {
   const code = `

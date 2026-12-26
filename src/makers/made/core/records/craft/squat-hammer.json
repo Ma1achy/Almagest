@@ -1,0 +1,37 @@
+{
+ "v": 1,
+ "id": "squat-hammer",
+ "base": "from a world of double weight: wide, low, four stages for two tonnes",
+ "step": 2,
+ "people": "heavy-folk",
+ "seed": 104,
+ "kind": "rocket",
+ "when": 1969,
+ "craft": {
+  "join": "cast",
+  "sym": 4,
+  "thin": 2.4,
+  "lift": 1.35,
+  "pipes": 7
+ },
+ "need": {
+  "load": 1500,
+  "crew": 0
+ },
+ "place": {
+  "g": 19.5,
+  "r": 10200000.0,
+  "air": 2.6,
+  "p": 240000.0,
+  "h": 4100,
+  "t": 295,
+  "turn": 500
+ },
+ "look": {
+  "tank": "slag",
+  "skirt": "blue",
+  "nose": "sinter",
+  "frame": "brass"
+ },
+ "state": {}
+}

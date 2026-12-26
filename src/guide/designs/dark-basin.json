@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "id": "design/dark-basin/l",
+ "layer": "life",
+ "title": "Life in the dark basin",
+ "base": "worlds without light where life is heard and not seen; an example of a guide written by hand",
+ "pages": [
+  {
+   "id": "knocker", "kind": "tank", "group": "On the ground", "name": "Knocker", "size": 1.4, "hides": true,
+   "rule": { "across": 0.05, "proof": ["sound", "motion"] },
+   "lines": [
+    { "text": "What stood here as a boulder has moved.", "needs": "motion" },
+    { "text": "It knocks, waits, and knocks again. The answer tells it where the walls are.", "needs": "sound" },
+    { "text": "Its plates are stone, grown one over the other." }
+   ],
+   "facts": [
+    { "key": "weighs", "v": { "kg": 900, "biggest": 0 }, "needs": "scale" },
+    { "key": "legs", "v": { "n": 5 } },
+    { "key": "years", "v": { "years": 600 }, "needs": "measure", "odd": 0.9 }
+   ]
+  },
+  {
+   "id": "vent-glass", "kind": "tree", "group": "What grows", "name": "Vent Glass", "size": 6,
+   "lines": [{ "text": "It grows where the ground is hottest, a finger's breadth in a hundred years.", "needs": "measure" }],
+   "facts": [{ "key": "grows-tall", "v": { "m": 6 } }, { "key": "grows-where", "v": { "where": "the vents" } }],
+   "hints": ["Something rings when the ground shakes."]
+  }
+ ]
+}

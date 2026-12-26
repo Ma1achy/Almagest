@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "id": "moon-lander",
+ "base": "two people down to a world without air, three days, and up again",
+ "step": 2,
+ "people": "harbour-city-now",
+ "seed": 5,
+ "kind": "lander",
+ "when": 1969,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "storable"
+  ]
+ },
+ "need": {
+  "load": 300,
+  "crew": 2,
+  "days": 3
+ },
+ "place": {
+  "g": 1.62,
+  "r": 1737000.0,
+  "air": 0,
+  "p": 0,
+  "turn": 0,
+  "h": 10000.0
+ },
+ "look": {},
+ "state": {}
+}

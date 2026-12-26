@@ -32,8 +32,8 @@ try {
   await page.exposeFunction('save', (name, url) =>
     writeFileSync(join(out, name + '.png'), Buffer.from(url.split(',')[1], 'base64')));
   await page.evaluate(async ({scenes, runs}) => {
-    const {FilmPass} = await import('/src/photometric/film/pass.ts');
-    const {filmDevice, layerBasis} = await import('/src/photometric/film/device.ts');
+    const {FilmPass} = await import('/src/engine/film/pass.ts');
+    const {filmDevice, layerBasis} = await import('/src/engine/film/device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
     const errors = [];
     device.onuncapturederror = e => { errors.push(e.error.message); console.error(e.error.message); };

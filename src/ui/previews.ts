@@ -3,10 +3,10 @@
  * after each stage of the camera. Only what the list shows is made, one at a time, and it is thrown away when the view changes.
  */
 import { heard } from '../core/spawn';
-import { filmCamera } from '../photometric/film/camera';
-import { automaticSeconds, filmDevice, type FilmId } from '../photometric/film/device';
-import { loadTableQuietly } from '../photometric/film/halation';
-import type { Tap } from '../graph/observe';
+import { filmCamera } from '../engine/film/camera';
+import { automaticSeconds, filmDevice, type FilmId } from '../engine/film/device';
+import { loadTableQuietly } from '../engine/film/halation';
+import type { Tap } from '../engine/camera/graph/observe';
 import type { RendererSession } from '../session/renderer-session';
 
 /** A frame may take many seconds on a slow chip. */

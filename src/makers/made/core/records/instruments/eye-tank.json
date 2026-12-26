@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "eye-tank",
+ "base": "a lake under a mountain lined with eyes: flashes from neutrinos",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 6453,
+ "step": "now",
+ "need": {
+  "signal": "neutrino",
+  "wave": 4e-07,
+  "sharp": 36000,
+  "faint": 50000000.0,
+  "field": 180
+ },
+ "place": {
+  "where": "under"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

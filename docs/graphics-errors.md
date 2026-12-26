@@ -2,7 +2,7 @@
 
 The rule: **only the browser's own `device.lost` is a loss.** Everything else happens on a healthy device, which is kept. WebKit gives a page no second device once it had one, so throwing one away ourselves forced a reload.
 
-Code: `gpu/faults.ts` (our own errors), `gpu/context.ts` (what follows from each kind), `gpu/last-picture.ts` (what is shown meanwhile), `gpu/recovery.ts` (what outlives the page). Tests: `tests/unit/graphics-errors.test.ts`, on a device that refuses commands as the standard says.
+Code: `engine/gpu/faults.ts` (our own errors), `engine/gpu/context.ts` (what follows from each kind), `engine/gpu/last-picture.ts` (what is shown meanwhile), `engine/gpu/recovery.ts` (what outlives the page). Tests: `tests/unit/graphics-errors.test.ts`, on a device that refuses commands as the standard says.
 
 ## Every road
 
@@ -23,7 +23,7 @@ Code: `gpu/faults.ts` (our own errors), `gpu/context.ts` (what follows from each
 | The resources cannot be made (exception, a table that does not load) | device destroyed | again on the same device up to three times, then a sentence and a button |
 | Making the resources takes more than 15 s | "connection timed out", device destroyed, three more tries, then "Graphics unavailable" | the clock covers only the browser's answer. After 15 s the page goes on and says that it waits; it does not ask twice, and takes a device that comes late. After 60 s there is a button |
 | No adapter, or no device, at the start | four tries, then a button | unchanged |
-| `device.lost`, unexplained | new device; one tier down for the page's life; area divided by 2.25 and stored without a date, in fact for every later build too, since the build's name was the package version | new device, last picture on screen, scene, camera and settings untouched. Area divided by 2.25 (never under 960 x 600), for three days, whatever the build, or until ten minutes of good drawing; one tier down for the page's life; submissions of 40 ms for as long as the smaller area. None of these when an error of ours came less than 10 s before, or the tab was hidden. The new device is asked for after 3 s. See "Two losses" |
+| `device.lost`, unexplained | new device; one tier down for the page's life; area divided by 2.25 and stored without a date, in fact for every later build too, since the build's name was the package version | new device, last picture on screen, scene, camera and settings untouched. Area divided by 2.25 (never under 960 x 600), for three days, whatever the build; one tier down (fewer pixels, and of the stars found for the view the 14,000 brightest; the galaxy itself stays the same); submissions of 40 ms for as long as the smaller area. After ten minutes of good drawing one level is given back, and with the last the full size, but only while the tab is hidden or when another scene comes, on the same device and without new resources; if a loss follows within ten more minutes the page stays down. None of these when an error of ours came less than 10 s before, or the tab was hidden. The new device is asked for after 3 s. See "Two losses" |
 | `device.lost`, reason "destroyed" (a test, a tool) | new device | the same, nothing learned |
 | The browser refuses a new adapter | up to three reloads in five minutes | in WebKit and Firefox after the third refusal one reload in ten minutes, with the view and the picture kept, then a sentence and a Reload button. In Chromium no reload, which would not help: a sentence and a button |
 | `memorypressure` event | as out of memory | as out of memory |
@@ -35,12 +35,12 @@ Chromium gives a host no adapter for two minutes after two deaths of its graphic
 
 - After two losses within two minutes nothing is asked for until 125 s after the first. A line on the screen counts down (`EngineNews.seconds`).
 - The count of attempts begins anew after 30 s of drawing with the march in the picture, or when the last loss is ten minutes old. The fourth loss, or refusal, in one count stops with a button.
-- Each loss is kept (`gpu/losses.ts`, local storage, the last five): time, reason, message, build, canvas, tier, memory held, the last submission with its passes, what kind of scene, whether the passes were joined. The report has them, also after a reload, and there is a "Copy report" key while a fault is on the screen.
+- Each loss is kept (`engine/gpu/losses.ts`, local storage, the last five): time, reason, message, build, canvas, tier, memory held, the last submission with its passes, what kind of scene, whether the passes were joined. The report has them, also after a reload, and there is a "Copy report" key while a fault is on the screen.
 - A living planet, a black hole, a film or dark matter that was on the screen at two losses within ten minutes is left out, on the next page too. Both are then drawn as they are while their shader is still being made: the planet plain, the hole as a black ball without its disc. Choosing the place or the film again, or switching the part off and on, brings it back.
 
 ### A pass that is left out
 
-Every pass says in its declaration what the picture is without it (`without`, `gpu/pass-graph.ts`):
+Every pass says in its declaration what the picture is without it (`without`, `engine/gpu/pass-graph.ts`):
 
 - `less`: still true, without what the pass adds (far wings, things on the ground, their shadows, stars taken out of the raster).
 - a stand-in that writes the same resources truly: for the telescope the same light without the blur, copied without a shader, so the exposure is read from real light; for a look the plain development.
@@ -48,17 +48,17 @@ Every pass says in its declaration what the picture is without it (`without`, `g
 
 A refusal arrives after the frame has been sent, so the passes behind the refused one have drawn from what an earlier frame left. The last whole picture therefore covers the screen at every refusal, also of a pass sent alone; without a kept one the screen goes dark. This was the white screen in Safari: its compiler refused a shader of the telescope, and the frames that found the pass out metered and showed an empty image.
 
-A telescope shader that cannot be made is known before it is used: the stand-in takes its place without a refused frame. Reports keep both ends of what a compiler says (`gpu/last-words.ts`), since WebKit puts the shader first and the error last, and repeat it where the device later only calls the pipeline invalid.
+A telescope shader that cannot be made is known before it is used: the stand-in takes its place without a refused frame. Reports keep both ends of what a compiler says (`engine/gpu/last-words.ts`), since WebKit puts the shader first and the error last, and repeat it where the device later only calls the pipeline invalid.
 
 A frame refused as a whole takes with it what later frames count on: spawned packets, bricks, maps, sums. `RenderResources.forget()` has all of it made again.
 
 ## For an interface
 
-One window event, `almagest:engine`, sent when the state or its sentence changes. `detail` is `EngineNews` (`gpu/context.ts`): `state` is `starting`, `running`, `recovering` or `stopped`; `text` is a short sentence, empty while running; `act` and `label` are there when only a click can help, `seconds` while it waits before it asks for a device again, `note` for a line in passing. `renderer.gpu.engine` holds the latest for listeners that come later.
+One window event, `almagest:engine`, sent when the state or its sentence changes. `detail` is `EngineNews` (`engine/gpu/context.ts`): `state` is `starting`, `running`, `recovering` or `stopped`; `text` is a short sentence, empty while running; `act` and `label` are there when only a click can help, `seconds` while it waits before it asks for a device again, `note` for a line in passing. `renderer.gpu.engine` holds the latest for listeners that come later.
 
 ## In normal running
 
-A frame goes in as many submissions as the budget asks for (`gpu/submit-budget.ts`). A piece that holds one pass is finished and sent in an error scope of its own (`gpu/pieces.ts`), so its refusal names the pass; the whole frame counts as missing even so, and the clock learns nothing from it. The pieces after a refused one still run: until the browser reports the refusal, and the last picture covers the canvas, that frame can be seen without the pass. A frame in one submission has no scope a pass. New is a copy of the finished picture, at most 1600 pixels wide, when the view has settled or every 8 s while it changes; it goes with the frame's own commands and is read back without waiting.
+A frame goes in as many submissions as the budget asks for (`engine/gpu/submit-budget.ts`). A piece that holds one pass is finished and sent in an error scope of its own (`engine/gpu/pieces.ts`), so its refusal names the pass; the whole frame counts as missing even so, and the clock learns nothing from it. The pieces after a refused one still run: until the browser reports the refusal, and the last picture covers the canvas, that frame can be seen without the pass. A frame in one submission has no scope a pass. New is a copy of the finished picture, at most 1600 pixels wide, when the view has settled or every 8 s while it changes; it goes with the frame's own commands and is read back without waiting.
 
 ## Other machines
 

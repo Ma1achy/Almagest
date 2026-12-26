@@ -8,7 +8,7 @@
  */
 import { matterCode } from './compose';
 import { FAMILIES } from './families/index';
-import type { MaterialRow, Matter } from './types';
+import type { MaterialRow, Matter } from '../../core/matter-types';
 
 export const TILE = 128;
 export const TILE_BYTES = TILE * TILE * 8;

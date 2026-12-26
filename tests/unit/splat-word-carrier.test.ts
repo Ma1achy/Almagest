@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { FourArySplatHierarchy } from '../../src/photometric/lod-cache';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
-import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/photometric/subsystems/writer';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../../src/photometric/types';
+import { FourArySplatHierarchy } from '../../src/engine/points/lod-cache';
+import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
+import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/makers/galaxy/subsystems/writer';
+import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../../src/makers/galaxy/types';
 import { defaultCamera } from '../../src/core/camera';
 
 const seedWitnesses = [0, 0x80000000, 0x7f800000, 0xff800000, 0x7f800001, 0xff802342, 0x7fc08302];

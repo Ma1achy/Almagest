@@ -1,0 +1,10 @@
+# A horse at rest: one hind leg eased, ears to either side, head a little low
+root 0 .02 -.01 0 0 1
+foot fore.l .06 0
+foot fore.r -.05 0
+foot hind.l -.10 .02
+foot hind.r .16 -.01 0 4
+neck* -3 -3
+head -4 -4
+ear.l 6 0 12
+ear.r -20 8 -20

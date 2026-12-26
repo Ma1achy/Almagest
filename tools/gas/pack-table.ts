@@ -2,7 +2,7 @@
 // To make the whole one again, give its driver the place: vite-node tools/gas/roberts-table.ts tools/gas/roberts-table.json
 // (the table holds a hash of that driver, so its own older default is left as it was).
 import { readFileSync, writeFileSync } from 'node:fs';
-import { pack } from '../../src/photometric/physics/gas/arm-table';
+import { pack } from '../../src/makers/galaxy/physics/gas/arm-table';
 
 const { axes, rows } = JSON.parse(readFileSync('tools/gas/roberts-table.json', 'utf8')) as { axes: number[][]; rows: number[][] };
-writeFileSync('src/photometric/physics/data/roberts-table.txt', pack(axes, rows) + '\n');
+writeFileSync('src/makers/galaxy/physics/data/roberts-table.txt', pack(axes, rows) + '\n');

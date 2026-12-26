@@ -35,7 +35,7 @@ const QUERIES = ['', '?g2=0'];
 function record(dir, name) {
   return QUERIES.map((query, i) => {
     const file = join(work, `${name}-${i}.json`);
-    const r = spawnSync(process.execPath, [join(here, 'record.mjs'), dir, file, query], { encoding: 'utf8', maxBuffer: 2 ** 28 });
+    const own = join(dir, 'tools/moves/record.mjs'), r = spawnSync(process.execPath, [existsSync(own) ? own : join(here, 'record.mjs'), dir, file, query], { encoding: 'utf8', maxBuffer: 2 ** 28 });
     if (r.status) { console.error(`${name}${query}: the shaders could not be read.\n${r.stdout}${r.stderr}`); process.exitCode = 2; }
     if (!existsSync(file)) throw Error(`${name}${query}: no record`);
     return JSON.parse(readFileSync(file, 'utf8'));

@@ -1,0 +1,28 @@
+// @ts-nocheck
+// The old makers' own text (cloud/buildings 18d744f11, photoreal/tools/objects/living-places/far.ts): only where it imports from is changed, and what it asked of files. Do not edit; ask it from outside.
+// Woods past the last single tree: squares of the very same trees, as cells of leaf cover, laid over the land. A hillside 10 km off is still made of crowns, with their gaps, tops and shadows.
+import { type Part, Scene, UNIT, type V3, hash4, noise, smooth } from '../living-ground/kit.ts';
+import { grown } from '../living-ground/place.ts';
+import { ready, type Kit, type Look } from '../living-ground/tree.ts';
+import { volume } from '../living-ground/levels.ts';
+import type { Species, Place } from '../../../flora/old/grow';
+import { keep, spell } from '../living-ground/keep.ts';
+import type { Stem } from '../living-ground/place.ts';
+import { type Land, type Recipe, wood } from './stand.ts';
+import { closure } from '../../../flora/sites/causes/cause';
+const U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000, AGE = [0.06, 0.2, 0.45, 0.8, 1.05];
+export interface Tiles { sides: [number, number, number][]; count: number; trees: number }
+/** A far tree of the shared set: its cells, once for each kind, age and shape. */
+export class Crowns { sc: Scene; kits = new Map<string, Kit>(); vols = new Map<string, number>(); constructor(sc: Scene) { this.sc = sc; }
+  part(s: Stem, look: Look, n: number): Part { if (!s.bush && n > 9 && s.S.H * s.age ** 0.5 > 26) n = 32; else if (!s.bush && n > 9 && s.S.H * s.age ** 0.5 > 15) n = 24; const kk = s.S.name + JSON.stringify(look); let k = this.kits.get(kk); if (!k) { k = ready(this.sc, s.S, look); this.kits.set(kk, k); } let ag = 0; while (ag < 4 && s.age > (AGE[ag]! + AGE[ag + 1]!) / 2) ag++; if (s.bush) ag = 3; const cr = s.crowd > 0.45 ? 1 : 0, v = s.id % 3, key = `${kk}/${ag}/${cr}/${v}/${n}/${s.snag ? 1 : 0}`, mid = s.bush ? 0.8 : AGE[ag]!; let id = this.vols.get(key); if (id === undefined) { const E: Place = { age: mid, seed: v * 37 + ag + 5, crowd: cr * 0.8, ...(s.snag ? { snag: true } : {}) } as Place, off = s.S.evergreen ? 0 : look.bare ?? 0, q = keep('vol4' + spell(s.S) + spell(E) + n + '/' + off + '/' + spell(look), () => volume(k, { obj: 0, K: grown(s.S as Species, E), tris: 0, shoots: 0 }, n, off)); this.sc.vol.push({ ...q, leaf: k.leaf, wood: k.plain }); id = this.sc.vol.length - 1; this.vols.set(key, id); }
+    const f = Math.max(0.6, Math.min(1.35, (s.age / mid) ** 0.45)), a = s.yaw, C = Math.cos(a) * f, S = Math.sin(a) * f, t = 0.80 + 0.40 * U(s.id, 21), y = U(s.id, 22); return { vol: id, m: [C, -S, 0, s.x, S, C, 0, s.y, 0, 0, f, s.z - 0.05], tint: [t * (0.88 + 0.30 * y), t, t * (1.08 - 0.22 * y)] }; } }
+/** Lays squares of wood from r0 to r1 round the eye. `share(x, y)`: how much of the full wood stands there. Bushes too, where a place is made of them. */
+export function tiles(sc: Scene, L: Land, r: Recipe, o: { eye: V3; dir: number; half: number; r0: number; r1: number; look: (s: Stem) => Look; share: (x: number, y: number) => number; high: (x: number, y: number) => number; crowns: Crowns; below?: number }): Tiles {
+  const out: Tiles = { sides: [], count: 0, trees: 0 }, c = L.cause, flat: Land = { cause: c, seed: L.seed + 900, cover: 1, at: (x, y) => ({ z: 0, gx: 0, gy: 0, T: c.T, wet: c.wet + 0.08 * noise(x / 20, y / 20, 1, 5), soil: c.soil }) }, LEVEL = [1, 0.55, 0.25, 0.08], cx = Math.cos(o.dir), cy = Math.sin(o.dir), cs = Math.cos(Math.min(3.1, o.half + 0.05)), plan: [number, number, number, number][] = [[32, o.r0, Math.min(o.r1, 3600), 16], [96, 3600, o.r1, 9]]; if (closure(c) < 0.01 && !(r.brush ?? 0)) return out;
+  for (const [side, a, b, cells] of plan) { if (b <= a) continue; const lib = LEVEL.map((f, q) => [0, 1, 2].map(v => { const X = (v * 7 + q * 31 + 3) * 160, w = wood({ ...flat, land: () => f }, { ...r, where: undefined, young: (r.young ?? 300) * (side > 40 ? 0.1 : 0.3) }, X, X, X + side, X + side), parts = w.stems.filter(s => side < 40 ? s.S.H * Math.min(1, s.age ** 0.5) > (c.T < 2 || s.bush ? 0.4 : 2.5) : !s.bush && s.S.H * s.age ** 0.5 > 5).map(s => o.crowns.part({ ...s, x: s.x - X - side / 2, y: s.y - X - side / 2, z: 0 }, o.look(s), cells)); return parts.length ? { id: sc.object(parts), n: parts.length } : null; }));
+    const e = o.eye; let n = 0; for (let j = Math.floor((e[1] - b) / side); j * side < e[1] + b; j++) for (let i = Math.floor((e[0] - b) / side); i * side < e[0] + b; i++) { const x = (i + 0.5) * side, y = (j + 0.5) * side, dx = x - e[0], dy = y - e[1], d = Math.hypot(dx, dy); if (d < a || d >= b || (dx * cx + dy * cy) / d < cs && d > side) continue; const f = o.share(x, y); if (f < 0.02) continue; const h = hash4(i, j, 41, L.seed), u = U(h, 1); let q = 0; for (let z = 0; z < LEVEL.length; z++) if (f < LEVEL[z]!) q = z; const hi = LEVEL[q]!, lo = LEVEL[q + 1] ?? 0; if (f < hi && u > (f - lo) / (hi - lo)) q++; if (q >= LEVEL.length) continue; const t = lib[q]![Math.floor(U(h, 2) * 3)]; if (!t) continue; const p = side * 0.4, z = o.high(x, y), gx = (o.high(x + p, y) - o.high(x - p, y)) / (2 * p), gy = (o.high(x, y + p) - o.high(x, y - p)) / (2 * p), k = Math.floor(U(h, 3) * 4) * Math.PI / 2, C = Math.cos(k), S = Math.sin(k), tone = (0.9 + 0.2 * U(h, 4)) * (1 + 0.10 * noise(x / 300, y / 300, 2, 44)), yl = 1 + 0.07 * noise(x / 180, y / 180, 8, 45);
+      // squares follow the slope by leaning up and down only: trunks stay upright
+      sc.put(t.id, [C, -S, 0, x, S, C, 0, y, gx * C + gy * S, -gx * S + gy * C, 1, z - (o.below ?? 0.3)], [tone * yl, tone, tone / yl]); n++; out.trees += t.n; } out.sides.push([side, a, b]); out.count += n; }
+  return out;
+}
+export { UNIT, smooth };

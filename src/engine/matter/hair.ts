@@ -1,6 +1,6 @@
 /**
  * The colour of hair from its two pigments. A coat sends back what is left after light has gone through many hairs that throw it about (Kubelka and Munk's thick layer).
- * Absorption by pigment: the table of d'Eon 2011 for red, green and blue as typed from memory in animals-2/light/hair.rs; how much of it a coat shows is ours, set so that the summer
+ * Absorption by pigment: the table of d'Eon 2011 for red, green and blue as typed from memory in makers/fauna/cast/core/animals-2/light/hair.rs; how much of it a coat shows is ours, set so that the summer
  * coat of a red deer sends back about a quarter of the red light and a fourteenth of the blue.
  */
 export const HAIR_AT = [0.46, 0.55, 0.62] as const, DARK = [1.37, 0.697, 0.419] as const, RED = [1.05, 0.4, 0.187] as const, SEEN = 1.8, BARE = 0.03;

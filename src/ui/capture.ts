@@ -1,6 +1,6 @@
 import type { RendererSession } from '../session/renderer-session';
-import type { FrameTelemetry } from '../photometric/renderer';
-import { embedViewportMetadata, snapshotViewportState } from '../photometric/export';
+import type { FrameTelemetry } from '../engine/renderer';
+import { embedViewportMetadata, snapshotViewportState } from '../engine/export';
 import type { SavedView } from './engine';
 
 /** What of a place goes into a file. Its name and the date on this device stay in the album. */

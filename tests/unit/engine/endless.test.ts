@@ -1,6 +1,6 @@
 // Endless materials and kept tiles.
 import { describe, expect, it } from 'vitest';
-import type { Bands } from '../../../src/photometric/body/frame';
+import type { Bands } from '../../../src/engine/body/frame';
 import { matterAt } from '../../../src/engine/matter/compose';
 import { between, material } from '../../../src/engine/matter/endless';
 import { FAMILIES } from '../../../src/engine/matter/families/index';
@@ -9,7 +9,7 @@ import { matterSkin } from '../../../src/engine/matter/light';
 import { packMaterial, unpackMaterial } from '../../../src/engine/matter/row';
 import { SUBSTANCES, substance } from '../../../src/engine/matter/substances';
 import { TileStore, bakeCode, levelOf, mayTile, packTexel, texelM, tilesWgsl, unpackTexel, type TileAddress } from '../../../src/engine/matter/tiles';
-import { NO_CAUSE, NONE, type MaterialRow, type PlaceFacts } from '../../../src/engine/matter/types';
+import { NO_CAUSE, NONE, type MaterialRow, type PlaceFacts } from '../../../src/core/matter-types';
 
 const EYE: Bands = { channels: [[[.61, 1]], [[.55, 1]], [[.465, 1]]], z: 0 };
 const place = (more: Partial<PlaceFacts> = {}): PlaceFacts => ({ kelvin: 285, rainMm: 2, gravity: 9.8, ground: ['quartz', 'orthoclase', 'biotite', 'illite'].map(substance), imagined: false, ...more });

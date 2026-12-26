@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { PassGraph } from '../../src/photometric/gpu/pass-graph';
-import { splitEncoder } from '../../src/photometric/gpu/submit-budget';
+import { PassGraph } from '../../src/engine/gpu/pass-graph';
+import { splitEncoder } from '../../src/engine/gpu/submit-budget';
 
 it('a pass keeps its name when its work is cut into several submissions', () => {
   const sent: string[][] = [], device = { createCommandEncoder: () => { const list: string[] = []; return { beginComputePass(d?: { label?: string }) { if (!Array.isArray(list)) throw Error('lost'); list.push(d?.label ?? ''); return { end() {} }; }, finish: () => list }; } } as unknown as GPUDevice;

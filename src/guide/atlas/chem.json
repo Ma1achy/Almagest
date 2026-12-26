@@ -1,0 +1,27 @@
+{
+ "note": "Rows marked other-life are copied number for number from tools/objects/other-life/chem.ts, which owns the table; take them from there once both are on one branch. Rows marked worlds are proposed by this job for that table. All proposed numbers are OURS. from, best, to in K; low, high in bar; quick: speed beside a warm animal at its best heat; barrier: eV.",
+ "rows": [
+  {"id":"water-carbon","of":"other-life","from":258,"best":310,"to":395,"low":0.006,"high":1100,"quick":1,"barrier":0.65},
+  {"id":"silicone","of":"other-life","from":330,"best":520,"to":640,"low":0.05,"high":300,"quick":1.6,"barrier":0.55},
+  {"id":"sulphur","of":"other-life","from":392,"best":425,"to":700,"low":0.0002,"high":180,"quick":0.8,"barrier":0.5},
+  {"id":"electride","of":"other-life","from":196,"best":232,"to":330,"low":0.06,"high":100,"quick":0.35,"barrier":0.45},
+  {"id":"methane","of":"other-life","from":90.7,"best":95,"to":118,"low":0.1,"high":40,"quick":0.004,"barrier":0.09},
+  {"id":"spar","of":"other-life","from":255,"best":330,"to":400,"low":0.01,"high":500,"quick":2e-5,"barrier":0.6},
+  {"id":"dust","of":"other-life","from":3,"best":150,"to":1500,"low":0,"high":2e-6,"quick":0.5,"barrier":0},
+  {"id":"dense-gas","of":"other-life","from":305,"best":350,"to":420,"low":74,"high":900,"quick":60,"barrier":0.6},
+  {"id":"acid","of":"worlds","from":283,"best":330,"to":420,"low":0.05,"high":60,"quick":0.3,"barrier":0.6,"known":"concentrated sulphuric acid dissolves and keeps many carbon ring compounds","guess":"it could carry life (Bains and others 2021)","ours":"dry spores that wait below the cloud"},
+  {"id":"peroxide","of":"worlds","from":217,"best":270,"to":320,"low":0.004,"high":50,"quick":0.4,"barrier":0.6,"known":"water with peroxide stays liquid far below freezing and gives heat and oxygen when it breaks up; one beetle uses it as a gun","guess":"cells filled with it on a cold dry world (Houtkooper and Schulze-Makuch 2007, PRIOR)","ours":"bodies that travel by it"},
+  {"id":"chlorine","of":"worlds","from":262,"best":305,"to":370,"low":0.1,"high":40,"quick":1.3,"barrier":0.6,"known":"chlorine takes electrons more greedily than oxygen","guess":"breathing it could feed large active bodies (Haas 2010, PRIOR)","ours":"leaves of white plastic"},
+  {"id":"melt","of":"worlds","from":1300,"best":1500,"to":2200,"low":0,"high":5000,"quick":0.02,"barrier":1.5,"known":"crystals grow, sort and re-melt in moving magma","guess":"life in molten silicate (Feinberg and Shapiro 1980)","ours":"rafts of cool crystal that keep their own cold spot"},
+  {"id":"persist","of":"worlds","from":3,"best":30,"to":45,"low":0,"high":10,"quick":0.000001,"barrier":0,"known":"some solids carry current without loss when cold","guess":"none in print that we found","ours":"films that hold ring currents as memory, and need almost no food"},
+  {"id":"para","of":"worlds","from":14,"best":20,"to":33,"low":0.05,"high":30,"quick":0.00002,"barrier":0,"known":"hydrogen comes in two spin forms that turn into each other slowly and give heat","guess":"life fed by it in liquid hydrogen (Feinberg and Shapiro 1980)","ours":"its forms"},
+  {"id":"vigil","of":"worlds","from":0.0000001,"best":0.5,"to":3,"low":0,"high":10,"quick":1e-13,"barrier":0,"known":"colder thought costs less; helium flows without friction under 2.2 K","guess":"life that lengthens its sleep for ever (Dyson 1979)","ours":"films of helium as bodies"},
+  {"id":"nuclei","of":"worlds","from":100000,"best":1000000,"to":10000000,"low":0,"high":1e30,"quick":1e9,"barrier":0,"known":"atoms in fields of 1e8 T are drawn out along the lines and join in chains","guess":"life of bound nuclei on a dead star (Drake 1973, half in jest)","ours":"its forms"},
+  {"id":"plasma","of":"worlds","from":5000,"best":1000000,"to":20000000,"low":0,"high":1,"quick":1000,"barrier":0,"known":"twisted loops of field stand on stars, join, split and keep their number of twists","guess":"plasma that stores and copies pattern (Feinberg and Shapiro 1980)","ours":"loops that breed true"},
+  {"id":"radical","of":"worlds","from":5,"best":10,"to":60,"low":0,"high":1e-6,"quick":1e-7,"barrier":0,"known":"frozen grains in dark clouds store broken molecules that burn when warmed","guess":"life of cold clouds (Feinberg and Shapiro 1980)","ours":"its slow light signals"},
+  {"id":"flame","of":"worlds","from":240,"best":300,"to":350,"low":0.1,"high":10,"quick":1,"barrier":0,"known":"fire feeds, grows and spawns, but inherits little","guess":"plants shape the fire that spreads them (fire ecology)","ours":"fires that carry the ash that makes the next forest burn their way"},
+  {"id":"storm","of":"worlds","from":60,"best":150,"to":400,"low":0.1,"high":100,"quick":0.00001,"barrier":0,"known":"long-lived whirls on giants merge and split","guess":"order fed by flow can come to look alive (England 2013, SEARCH)","ours":"whirls that pass on their ring pattern"},
+  {"id":"machine","of":"worlds","from":60,"best":290,"to":500,"low":0,"high":100,"quick":0.5,"barrier":0,"known":"self-copying machines were worked out on paper (von Neumann)","guess":"they would change over generations","ours":"what became of them"},
+  {"id":"flake","of":"worlds","from":230,"best":257,"to":273,"low":0.05,"high":5,"quick":0.01,"barrier":0,"known":"ice breaks into splinters that seed new ice; crystal faults can be passed on when a crystal grows and breaks","guess":"crystals as genes (Cairns-Smith; Schulman and Winfree)","ours":"snow that breeds true for a season"}
+ ]
+}

@@ -1,15 +1,15 @@
-// Starlight on dust (volume/starlight.ts): the scene's light is counted once,
+// Starlight on dust (engine/volume/starlight.ts): the scene's light is counted once,
 // its absorbed power never sees the displayed bands, and the numbers shared
 // between the host and the shaders agree.
 import { expect, it } from 'vitest';
-import { SFE_DIM, SF_DIM, SF_HEAT_K, SF_LAYERS, SF_POP_GROUP, SF_WORDS, STARLIGHT_FILL_WGSL, STARLIGHT_PASS_WGSL, eyeRows, mappedStars, starlightBudget } from '../../src/photometric/volume/starlight';
-import { findScenario, withGenerator } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { clusterPrims } from '../../src/photometric/volume/cluster';
-import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
-import { grainOptics } from '../../src/photometric/physics/dust/grain';
-import { RED_GLOW, compileBandLut, observedFluxScale } from '../../src/photometric/spectra';
-import { DIR_AXES, dustIrTable } from '../../src/photometric/volume/dust-ir';
+import { SFE_DIM, SF_DIM, SF_HEAT_K, SF_LAYERS, SF_POP_GROUP, SF_WORDS, STARLIGHT_FILL_WGSL, STARLIGHT_PASS_WGSL, eyeRows, mappedStars, starlightBudget } from '../../src/engine/volume/starlight';
+import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { clusterPrims } from '../../src/engine/volume/cluster';
+import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { grainOptics } from '../../src/makers/galaxy/physics/dust/grain';
+import { RED_GLOW, compileBandLut, observedFluxScale } from '../../src/makers/galaxy/spectra';
+import { DIR_AXES, dustIrTable } from '../../src/engine/volume/dust-ir';
 import { makeDefaultObs } from '../../src/session/defaults';
 
 const list = (src: string, name: string) => src.match(new RegExp(`${name}\\b[^=]*= [^(]*\\(([^)]*)\\)`))![1]!.split(',').map(v => parseFloat(v));

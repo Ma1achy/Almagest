@@ -4,13 +4,13 @@
  * blades. At ten times its height a tree comes over from ../tree blade by blade. Farther on still, the tallest of each square of ground bears the leaves of all.
  */
 import { kind, type Cell, type Item, type Made, type PieceGroup, type PlaceContext } from '../../engine/kind';
-import type { MaterialRow, V3 } from '../../engine/matter/types';
+import type { MaterialRow, V3 } from '../../core/matter-types';
 import { cellMiddle } from '../../engine/place';
 import { inFrame, standing } from '../../engine/stand';
 import { packNormal } from '../../engine/surface/ball';
-import floraWgsl from '../../flora/flora.wgsl?raw';
-import { grownFor, type Stem, type Turn } from '../../flora/sites/wood';
-import { TREES } from '../../flora/trees/all';
+import floraWgsl from '../../makers/flora/flora.wgsl?raw';
+import { grownFor, type Stem, type Turn } from '../../makers/flora/sites/wood';
+import { TREES } from '../../makers/flora/trees/all';
 import { matterOf } from '../tree/index';
 import { formOf, gathered } from '../tree/form';
 import { HAND, formsOf, handOverM, tallOf, treesIn, type FarSet, type Standing } from '../tree/sown';
@@ -45,13 +45,13 @@ const SETS = new Map<string, FarSet>(), setOf = (s: FarSet): FarSet => { const k
 function patch(n: number, place: Item<Wood>['place'], set: FarSet, bare: number, turned: readonly number[], trees: readonly FarTree[], gather: 0 | 1 | 2, seenM: number): Item<Wood, FarTree> {
   const runs = new Map<string, FarTree[]>();
   for (const t of trees) { const k = `${Math.floor(t.at[0] / RUN)},${Math.floor(t.at[1] / RUN)}`, l = runs.get(k); if (l) l.push(t); else runs.set(k, [t]); }
-  const wide = (t: FarTree) => 0.8 * t.tallM, pieces: FarTree[] = [], groups: PieceGroup[] = [];
+  const reachM = (t: FarTree) => t.tallM + 0.8 * t.tallM, pieces: FarTree[] = [], groups: PieceGroup[] = [];
   for (const l of runs.values()) {
     const at = [0, 1, 2].map(i => { const v = l.map(t => t.at[i]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as V3;
-    groups.push({ count: l.length, at, reachM: Math.max(...l.map(t => 1.25 * t.tallM + Math.hypot(t.at[0] - at[0], t.at[1] - at[1], t.at[2] - at[2]))) }); pieces.push(...l);
+    groups.push({ count: l.length, at, reachM: Math.max(...l.map(t => reachM(t) + Math.hypot(t.at[0] - at[0], t.at[1] - at[1], t.at[2] - at[2]))) }); pieces.push(...l);
   }
   const tall = trees.map(t => t.tallM), most = Math.max(...tall), least = Math.min(...tall);
-  return { n, place, data: { set: setOf(set), bare, turned, tallM: most, fromM: 0.75 * (gather === 2 ? gatherM(least) : handOverM(least)), seenM, gather, reachM: Math.max(...trees.map(t => wide(t) + t.tallM + Math.hypot(...t.at))) }, pieces, groups };
+  return { n, place, data: { set: setOf(set), bare, turned, tallM: most, fromM: 0.75 * (gather === 2 ? gatherM(least) : handOverM(least)), seenM, gather, reachM: Math.max(...trees.map(t => reachM(t) + Math.hypot(...t.at))) }, pieces, groups };
 }
 /** Things for trees that are already on a patch's axes: one for each set, bareness and handful of leaf colours. */
 function patches(n: number, place: Item<Wood>['place'], trees: readonly (Omit<FarTree, 'leaf'> & { set: FarSet; bare: number; turned: number })[], gather: 0 | 1 | 2, seenM: number): Item<Wood, FarTree>[] {
@@ -65,7 +65,7 @@ function patches(n: number, place: Item<Wood>['place'], trees: readonly (Omit<Fa
   }
   return [...by.values()].map((p, i) => patch(n + i, place, p.set, p.bare, p.turned, p.trees, gather, seenM));
 }
-/** Far wood for stems that somebody has (flora/sites/wood.ts `wood`): `at` is a foot on the patch's axes, m. Near by, `treeOf` of ../tree shows the same ones. Without `seenM` it has no end. */
+/** Far wood for stems that somebody has (makers/flora/sites/wood.ts `wood`): `at` is a foot on the patch's axes, m. Near by, `treeOf` of ../tree shows the same ones. Without `seenM` it has no end. */
 export function patchesAt(n: number, place: Item<Wood>['place'], trees: readonly { stem: Stem; at: V3; look?: Turn }[], seenM = 0): Item<Wood, FarTree>[] {
   return patches(n, place, trees.map(({ stem, at, look }) => { const t = grownFor(stem, undefined, false), species = stem.S.name; return { at, turn: t.turn, size: t.size, far: t.far, own: (stem.id >>> 7 & 255) / 255, more: 1, tallM: tallOf({ species, stand: 0, g: 10, as: t.E }) * t.size, set: { species, style: stem.bush ? 'bush' : 'tree', g: 10 } as const, bare: look?.bare ?? 0, turned: Math.round(8 * (look?.autumn ?? 0)) }; }), 0, seenM);
 }

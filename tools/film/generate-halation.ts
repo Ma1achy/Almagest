@@ -1,7 +1,7 @@
 // node_modules/.bin/vite-node tools/film/generate-halation.ts [stock ...]
 import {mkdirSync,writeFileSync} from 'node:fs';
-import {library,type Medium} from '../../src/photometric/film/device';
-import {bands,edgeSlope,cameraGate,tableId,legacyStocks,type Plate,type SupportEra,vision,negative800,coating,support,transport} from '../../src/photometric/film/halation-mc';
+import {library,type Medium} from '../../src/engine/film/device';
+import {bands,edgeSlope,cameraGate,tableId,legacyStocks,type Plate,type SupportEra,vision,negative800,coating,support,transport} from '../../src/engine/film/halation-mc';
 
 const out='data/halation';
 mkdirSync(out,{recursive:true});
@@ -47,7 +47,7 @@ function pack(a:Float64Array,smooth=true) {
 // Second invocation, after Vite has read the new tables. Pre-integrate
 // the continuum used on the ordinary renderer's first frame.
 if (process.argv.includes('--reference')) {
-  const {loadTable,projectKernels}=await import('../../src/photometric/film/halation');
+  const {loadTable,projectKernels}=await import('../../src/engine/film/halation');
   await loadTable('cinestill');
   const stock=library.find(s=>s.id==='cinestill') as Medium;
   const reference=[0,1,2].map(speed=>projectKernels(stock,undefined,undefined,speed).out.map(

@@ -4,16 +4,17 @@
  * (points-draw.wgsl) and joined with the rest (points-join.wgsl). Without such a thing in the picture nothing here is made.
  */
 import type { CameraState } from '../../core/camera';
-import type { BodyFrame } from '../../photometric/body/frame';
-import { retire } from '../../photometric/gpu/retired';
-import { KM_PER_AU } from '../../photometric/body/light';
+import type { BodyFrame } from '../body/frame';
+import { retire } from '../gpu/retired';
+import { KM_PER_AU } from '../../core/sunlight';
 import { POINT_PX } from '../choose';
 import type { Entry, Seen } from '../items';
 import type { PointForm } from '../kind';
-import type { V3 } from '../matter/types';
+import type { V3 } from '../../core/matter-types';
 import { RowLayout, type MaterialRowOf } from '../rows';
 import { HEAD } from './head';
-import type { Pipes, PointPipes } from './pipes';
+import { LooseThings } from './loose';
+import type { LoosePipes, Pipes, PointPipes } from './pipes';
 import type { Planes } from './planes';
 
 /** A point's own words, after a head in the same row. The last three are written by points.wgsl. */
@@ -59,7 +60,7 @@ export function farOnes(all: Iterable<Seen>, camera: Pick<CameraState, 'width' |
 }
 
 /** The light of a white thing that fills a pixel there, the brightest there is among them: what the strip's half floats count in. */
-export function whiteOf(far: readonly Far[], f: BodyFrame, solidAngle: number): number {
+export function whiteOf(far: readonly { seen: { at: V3 } }[], f: BodyFrame, solidAngle: number): number {
   let white = 0;
   for (const { seen } of far) {
     let here = 0;
@@ -70,20 +71,24 @@ export function whiteOf(far: readonly Far[], f: BodyFrame, solidAngle: number): 
 }
 
 /** What the rest of the host has, for the bindings. */
-export interface Shared { eyes: readonly GPUBuffer[]; view: GPUBuffer; bodies: readonly GPUBuffer[]; matter: GPUBuffer; air: GPUBuffer; pool: GPUBuffer; sun: { uniform: GPUBuffer; depth: GPUTexture; sampler: GPUSampler }; light: GPUTexture; through: GPUTexture; dist: GPUTexture; planes: Planes; join: (more: GPUBindGroupEntry[], strip: number) => GPUBindGroup }
+export interface Shared { eyes: readonly GPUBuffer[]; view: GPUBuffer; bodies: readonly GPUBuffer[]; matter: GPUBuffer; air: GPUBuffer; pool: GPUBuffer; sun: { uniform: GPUBuffer; depth: GPUTexture; sampler: GPUSampler }; light: GPUTexture; through: GPUTexture; dist: GPUTexture; water: GPUTexture; planes: Planes; /** What the join writes. */ joined: GPUTexture; join: (more: GPUBindGroupEntry[], strip: number) => GPUBindGroup }
 
 export class Points {
   count = 0;
+  /** Loose things on the wind, drawn with them. */
+  readonly loose: LooseThings;
+  /** Something of either is in the picture. */
+  get any(): boolean { return this.count > 0 || this.loose.count > 0; }
   private words = new Uint32Array(0);
   private rows: GPUBuffer | null = null;
   private light: GPUTexture | null = null; private cover: GPUTexture | null = null;
   private groups: { lit: GPUBindGroup; draw: GPUBindGroup[]; join: GPUBindGroup[] } | null = null; private groupsOf: unknown[] = [];
-  constructor(private readonly device: GPUDevice) {}
+  constructor(private readonly device: GPUDevice) { this.loose = new LooseThings(device); }
 
   /** `head`: the values of a thing's head; `own`: its mesh's place among the heads, from 1, or 0. */
   write(far: readonly Far[], head: (s: Seen) => Record<string, unknown>, own: (s: Seen) => number, there: (s: Seen) => number, material: MaterialRowOf): void {
     this.count = far.length;
-    if (!far.length) return;
+    if (!far.length) { this.words = new Uint32Array(0); return; }
     this.words = new Uint32Array(far.length * POINT.words);
     far.forEach(({ of, seen, form, share }, i) => {
       const at = i * POINT.words, zero = [0, 0, 0];
@@ -93,18 +98,19 @@ export class Points {
   }
 
   upload(pipes: Pipes, s: Shared): void {
-    if (!this.count) return;
+    if (!this.any) return;
+    this.loose.upload();
     const d = this.device, P = s.planes;
     if (!this.rows || this.rows.size < this.words.byteLength) { retire(d, this.rows); this.rows = d.createBuffer({ label: 'points', size: Math.max(2 * this.words.byteLength, 4096), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); }
-    d.queue.writeBuffer(this.rows, 0, this.words as Uint32Array<ArrayBuffer>);
+    if (this.words.length) d.queue.writeBuffer(this.rows, 0, this.words as Uint32Array<ArrayBuffer>);
     if (this.light?.width !== P.width || this.light.height !== P.rows) {
       retire(d, this.light); retire(d, this.cover);
       const of = (label: string) => d.createTexture({ label, format: LIGHTS, size: [P.width, P.rows], usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
       this.light = of('points, light'); this.cover = of('points, cover');
     }
-    const of = [this.rows, this.light, P, s.view, ...s.bodies, s.matter, s.air, s.pool, s.sun.depth, s.light, s.through, s.dist, ...s.eyes];
+    const of = [this.loose.count > 0, this.rows, this.light, P, s.view, ...s.bodies, s.matter, s.air, s.pool, s.sun.depth, s.light, s.through, s.dist, s.water, s.joined, ...s.eyes];
     if (this.groups && of.length === this.groupsOf.length && of.every((x, i) => x === this.groupsOf[i])) return;
-    this.groupsOf = of;
+    this.groupsOf = of; this.loose.bind(pipes, s);
     const L = pipes.layout, buffer = (binding: number, b: GPUBuffer): GPUBindGroupEntry => ({ binding, resource: { buffer: b } }), texture = (binding: number, t: GPUTexture, v?: GPUTextureViewDescriptor): GPUBindGroupEntry => ({ binding, resource: t.createView(v) });
     this.groups = {
       lit: d.createBindGroup({ layout: L.points, entries: [buffer(0, s.view), ...s.bodies.map((b, i) => buffer(1 + i, b)), buffer(5, this.rows), buffer(6, s.matter), buffer(13, s.sun.uniform), texture(14, s.sun.depth, { dimension: '2d-array' }), buffer(15, s.air), { binding: 16, resource: s.sun.sampler }] }),
@@ -113,19 +119,22 @@ export class Points {
     };
   }
 
-  encodeLit(enc: GPUCommandEncoder, p: PointPipes): void {
+  encodeLit(enc: GPUCommandEncoder, p: PointPipes, l: LoosePipes | null): void {
+    if (l) this.loose.make(enc, l);
+    if (!this.count) return;
     const pass = enc.beginComputePass({ label: 'points lit' });
     pass.setPipeline(p.lit); pass.setBindGroup(0, this.groups!.lit); pass.dispatchWorkgroups(this.count);
     pass.end();
   }
   /** After what stands in the strip is seen. */
-  encodeStrip(enc: GPUCommandEncoder, p: PointPipes, strip: number, width: number, rows: number): void {
+  encodeStrip(enc: GPUCommandEncoder, p: PointPipes, l: LoosePipes | null, strip: number, width: number, rows: number): void {
     const pass = enc.beginRenderPass({ label: 'points seen', colorAttachments: [this.light!, this.cover!].map(t => ({ view: t.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] })) });
     pass.setViewport(0, 0, width, rows, 0, 1); pass.setScissorRect(0, 0, width, rows);
-    pass.setPipeline(p.draw); pass.setBindGroup(0, this.groups!.draw[strip]!); pass.draw(4, this.count);
+    if (this.count) { pass.setPipeline(p.draw); pass.setBindGroup(0, this.groups!.draw[strip]!); pass.draw(4, this.count); }
+    if (l) this.loose.strokes(pass, l, strip);
     pass.end();
   }
   joinGroup(strip: number): GPUBindGroup { return this.groups!.join[strip]!; }
   forget(): void { this.groups = null; }
-  destroy(): void { for (const x of [this.rows, this.light, this.cover]) x?.destroy(); }
+  destroy(): void { this.loose.destroy(); for (const x of [this.rows, this.light, this.cover]) x?.destroy(); }
 }
