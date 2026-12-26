@@ -1,6 +1,7 @@
 /** A drawn look: how it is laid, and as a file, an SVG for pen plotters and a GIF of the galaxy turning once. Shown only while a drawn look is chosen. It comes with the engine. */
 import { gifFile, svgFile } from '../engine/drawn/export';
-import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../makers/galaxy/sim/merger-sim';
+import { timeOf } from '../session/scene-time';
+import { MERGER_MAX_MTIME } from '../makers/galaxy/sim/merger-sim';
 import { gifFileName } from '../engine/drawn/first/record';
 import type { Digicam } from './digicam';
 import { readLink } from './history';
@@ -56,12 +57,13 @@ export class DrawingPage {
   }
   /** One turn, or a merger from its beginning to its end. */
   private async gif(merger = false) {
-    const e = this.m.engine!, s = e.session, c = s.camera, from = c.azDeg, time = s.params.mTime ?? MERGER_DEFAULT_MTIME, at = (t: number) => { s.params.mTime = t; s.markModelDirty(); }, w = c.width, h = c.height, k = Math.min(1, GIF.side / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k);
+    const e = this.m.engine!, s = e.session, c = s.camera, from = c.azDeg, time = s.clock.now, playing = s.timelinePlaying, w = c.width, h = c.height, k = Math.min(1, GIF.side / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k);
     try {
+      s.timelinePlaying = false;
       const file = await gifFile({ settings: s.obs.drawn!, width: W, height: H, frames: GIF.frames, seconds: GIF.seconds,
-        at: async share => { if (this.stop) throw new Error('Stopped'); if (merger) at(MERGER_MAX_MTIME * share); else { c.azDeg = from + 360 * share; s.markDirty(); } await e.take(); },
+        at: async share => { if (this.stop) throw new Error('Stopped'); if (merger) e.setMoment(timeOf(s, 'mTime', MERGER_MAX_MTIME * share)); else { c.azDeg = from + 360 * share; s.markDirty(); } await e.take(); },
         ink: async () => { const p = await this.stage().inkPixels(); if (p.length !== 4 * w * h) throw new Error('The window changed while it was drawn'); return smaller(p, w, h, W, H); }, progress: (n, all) => { this.m.tell(`Drawing ${n} of ${all}`, 'white', 60000); } });
       this.saved(file, gifFileName(s.params.seed));
-    } catch (e) { if (!this.stop) throw e; this.m.tell('Stopped'); } finally { if (merger) at(time); else { c.azDeg = from; s.markDirty(); } }
+    } catch (e) { if (!this.stop) throw e; this.m.tell('Stopped'); } finally { s.timelinePlaying = playing; if (merger) e.setMoment(time); else { c.azDeg = from; s.markDirty(); } }
   }
 }

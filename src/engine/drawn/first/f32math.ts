@@ -14,7 +14,7 @@
  * claimed (ADR 0004: ≥ 99.9% of instances within tolerance, counts within 0.1%), and the parity
  * test falls back to it there (ADR 0015).
  */
-import { randF32 } from './rng';
+import { randF32 } from '../../../core/rng';
 
 const f = Math.fround;
 const TWO_PI = f(2 * Math.PI);

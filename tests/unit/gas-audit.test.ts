@@ -1,6 +1,6 @@
 import { it, vi, expect } from 'vitest';
 import { PRESETS, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
-import { gasMetrics } from '../../src/makers/galaxy/dust-metrics';
+import { gasMetrics } from '../../tools/dust/dust-metrics';
 vi.mock('../../src/makers/galaxy/physics/galaxy-model', async original => ({
   ...await original<typeof import('../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: true,
 }));

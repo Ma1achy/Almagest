@@ -10,6 +10,7 @@
 // and of the pattern; from 100 Myr the drift is wound up and only a broad wake is left.
 import { AGE_EDGES, AGE_GROUPS, galaxy, growthSpeed, haloPath, LAW, newLitPast, TIMES, type Ask, type Galaxy, type Past } from './galaxy';
 import { redshiftAt } from './cosmos';
+import { births, gradientShare, type BirthStep } from './returns';
 import { NB } from './starlight';
 
 /** Rigid turning of the arms: they keep step with the disc at this many scale lengths. PRIOR: the Sun's distance over the Milky Way's scale length. */
@@ -28,6 +29,7 @@ export interface Group {
 }
 export interface Formation {
   galaxy: Galaxy;
+  births: BirthStep[];
   /** Spheroid: r light (Lsun), log10 age, metals. */ spheroid: { light: number; logAge: number; metals: number };
   /** Light of each group in the disc, all radii, by band: AGE_GROUPS rows of NB. */ disc: Float64Array;
   /** Hydrogen-ionising share: r light under 10 Myr over all. */ ionising: number;
@@ -82,7 +84,7 @@ export function arrange(g: Galaxy, past: Past): Formation {
   for (const p of parts) for (const [d, L] of p) { sum += L!; sumR += L! * Math.log(d!); }
   const stretch = sum ? g.discScale / Math.exp(sumR / sum) : 1;
   const Rd = g.discScale, inner = g.bar ? g.barLength : 0.4 * Rd, corotation = g.bar ? Math.max(1.2 * g.barLength, 0.8 * COROTATION * Rd) : COROTATION * Rd;
-  const slopeOf = (i: number) => 1.15 * g.gradient * [1, 1, 0.8, 0.45][i]!;
+  const slopeOf = (i: number) => 1.15 * g.gradient * gradientShare(i);
   const layers = parts.map((p, i) => {
     let L = 0, a = 0, m = 0, h = 0;
     for (const [d, l, age, fe] of p) { L += l!; a += l! * age!; m += l! * fe!; h += l! * Math.log(d! * stretch); }
@@ -90,7 +92,7 @@ export function arrange(g: Galaxy, past: Past): Formation {
     return { light: L, logAge: L ? a / L : [6.6, 7.5, 8.6, 9.7][i]!, metals: (L ? m / L : 0) - slopeOf(i) * 1.678 * Rd, slope: slopeOf(i), scale };
   });
   return {
-    galaxy: g, disc, layers, ionising: g.byAge[r]! / g.light.r,
+    galaxy: g, births: births(past, now, 1.12 * stretch), disc, layers, ionising: g.byAge[r]! / g.light.r,
     spheroid: { light: ball, logAge: ball ? ballAge / ball : 10, metals: ball ? ballIron / ball : 0 },
     at(R) {
       const turn = g.speed * KPC_PER_KMS_GYR * (1 / Math.max(R, inner) - 1 / corotation), half = Math.PI / Math.max(1, g.arms);

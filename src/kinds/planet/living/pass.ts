@@ -37,10 +37,15 @@ export class LivingPass implements PartLayer {
   private pipe: GPUComputePipeline | null = null;
   /** Maps, clouds or waves are still being made. */
   waits = false;
+  holding = false;
+  get count() { return Number(this.store.active); }
+  get seaDrawn() { return !!this.count && wet(this.store.ball!.planet); }
+  get cloudsDrawn() { return this.showing || !!this.oldOn; }
   readonly clouds: LivingClouds; readonly waves: LivingWaves; readonly stream: LivingStream; private sea?: GPUBindGroup;
   /** Group 2 of the trace, by the parity of the clouds' frame. */
   private bgs: (GPUBindGroup | undefined)[] = []; private showing = false;
   /** The old makers' weather, for a planet that names it, and the distances of the trace's last picture. */
+  private lookingAtWeather = false;
   private old: { of: string; layer: WeatherLayer } | null = null; private oldOn: GPUTexture | null = null; private was: Carried | undefined; ends: GPUTexture | null = null;
   constructor(private readonly device: GPUDevice, private readonly again: () => void) { this.store = new LivingStore(device, again); this.clouds = new LivingClouds(device, this.store, again); this.waves = new LivingWaves(device, this.store, again);
     this.stream = new LivingStream(device, maker => { const b = this.store.ball!; return this.store.ask<{ river: River }>({ planet: b.planet, radiusM: b.radiusM, river: { maker, n: SIDE, sideM: WIDE_M } }).then(r => r.river); }, again);
@@ -55,15 +60,15 @@ export class LivingPass implements PartLayer {
 
   write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { camera: CameraState; frames: FlightFrames; seconds?: number }, { tables, key: airKey, ground }: AirNow): boolean {
     const { camera, frames } = from, air = () => tables, s = this.store, ball = s.ball, p = ball?.planet, was = this.showing;
-    this.showing = false; let looked = false;
+    this.showing = this.lookingAtWeather = false; let looked = false;
     if (ball && p && s.globe && wet(p) && p.clouds !== 'off' && ball.air) {
       const solid = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${ball.id}`)!.ground, k = solid.unitPc / PC_PER_KM, eye = convert(cameraPlace(camera, frames), solid).offset.map(x => x * k) as V3, far = Math.hypot(...eye), axes = viewAxes(camera, frames, solid);
       const star = f.order[f.sourceRow[0]!]!, to = convertVector(star.position.map((x, i) => x - ball.position[i]!) as V3, scene.frame, solid), l = Math.hypot(...to), minus = (v: V3) => v.map(x => -x) as V3;
       // Clouds count for nothing where the planet is a few pixels wide.
       if (ball.radiusM / 1e3 / far * cameraFocalPx(camera) > 6) {
         looked = true;
-        this.clouds.update(p, s.globe, ball.radiusM, { at: eye.map(x => x / far) as V3, altKm: far - ball.radiusM / 1e3, right: axes[0]!, up: minus(axes[1]!), fwd: minus(axes[2]!), focalPx: cameraFocalPx(camera), width: camera.width, height: camera.height, sun: to.map(x => x / l) as V3, turn: p.still ? 0 : -3600 * dayOf(scene, ball, [star]).spin, hours: seconds(scene.time) / 3600, seconds: from.seconds }, air, airKey, ground);
-        this.showing = this.clouds.ready && !!this.clouds.passes;
+        const current = this.clouds.update(p, s.globe, ball.radiusM, { at: eye.map(x => x / far) as V3, altKm: far - ball.radiusM / 1e3, right: axes[0]!, up: minus(axes[1]!), fwd: minus(axes[2]!), focalPx: cameraFocalPx(camera), width: camera.width, height: camera.height, sun: to.map(x => x / l) as V3, turn: p.still ? 0 : -3600 * dayOf(scene, ball, [star]).spin, hours: seconds(scene.time) / 3600, seconds: from.seconds }, air, airKey, ground);
+        this.showing = current && this.clouds.ready;
         if (this.showing) this.device.queue.writeBuffer(s.suns, 0, this.clouds.suns(axes));
       }
     }
@@ -75,13 +80,14 @@ export class LivingPass implements PartLayer {
     if (!!p?.giant !== this.gas) { this.gas = !!p?.giant; this.bgs = []; this.sea = undefined; }
     if (this.waves.changed || this.stream.changed) { this.waves.changed = this.stream.changed = false; this.sea = undefined; }
     // Its map, its waves, or clouds that are looked at: a planet of a few pixels has none, and those of the planet before do not count for it.
-    this.waits = this.waves.building || this.stream.building || !!this.old?.layer.waiting || !!ball && (s.waiting || looked && this.clouds.settling);
+    this.holding = !!ball && (s.missing || !!p?.giant && s.giant.holding || looked && !this.showing && this.clouds.settling || this.lookingAtWeather && !this.oldOn && !!this.old?.layer.waiting);
+    this.waits = this.waves.building || this.stream.building || this.lookingAtWeather && !!this.old?.layer.waiting || !!ball && (s.waiting || looked && this.clouds.settling);
     Object.assign(globalThis, { __livingReady: !this.waits, __livingSeen: this.clouds.seen && !this.waves.building });
     return this.sized(camera.width, camera.height);
   }
   /** The planes of the old weather for this view, where they are there. */
   private weather(f: BodyFrame, bands: Bands, scene: BodyScene, camera: CameraState, frames: FlightFrames): GPUTexture | null {
-    const ball = this.store.ball, name = ball?.planet.weather, of = ball && name ? JSON.stringify([ball.id, name, ball.radiusM, scene.hours]) : '';
+    const ball = this.store.ball, name = ball?.planet.weather, of = ball && name ? JSON.stringify([ball.id, name, ball.planet.seed, ball.radiusM, scene.hours]) : '';
     if (of !== (this.old?.of ?? '')) { this.old?.layer.destroy(); this.old = ball && name ? { of, layer: new WeatherLayer(this.device, { key: name, made: name, seed: ball.planet.seed, like: [0, 0, 0, 0, 0], hours: scene.hours ?? 48, radiusKm: ball.radiusM / 1e3, topKm: TOP_KM }, FILES[name], this.again) } : null; }
     this.was = undefined;
     // Only while its clouds are drawn: the present ones go by the globe's map.
@@ -91,6 +97,7 @@ export class LivingPass implements PartLayer {
     const star = f.order[f.sourceRow[0]!]!, to = convertVector(star.position.map((x, i) => x - ball.position[i]!) as V3, scene.frame, solid), l = Math.hypot(...to), R = ball.radiusM / 1e3;
     if (R / far * cameraFocalPx(camera) < 6) return null;
     const now: Eye = { at: onOld(eye.map(x => x / far) as V3), altKm: far - R, axes: [onOld(axes[0]! as V3), onOld(axes[1]! as V3), onOld(axes[2]! as V3)], focalPx: cameraFocalPx(camera), width: camera.width, height: camera.height, star: onOld(to.map(x => x / l) as V3), shares: sharesOf(bands, star.temperatureK) };
+    this.lookingAtWeather = true;
     this.old.layer.update(now); this.waves.dome = this.old.layer.dome; this.waves.shares = waterShares(bands, star.temperatureK); const p = this.old.layer.picture; if (!p) return null;
     this.was = { ...carried(p.eye, now, R), size: [p.eye.focalPx, p.eye.width, p.eye.height], same: p.same, ...(this.waves.mirrors ? { over: this.old.layer.domeWays(now) } : {}) };
     return p.texture;

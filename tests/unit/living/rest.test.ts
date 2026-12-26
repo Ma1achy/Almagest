@@ -86,8 +86,12 @@ it('the page draws until the clouds are whole, sleeps while their worker is slow
   const { r, s, clouds, turn } = page(300); await turn(150);
   const early = r.drawn; expect(clouds.settling).toBe(true); expect(s.atRest(performance.now())).toBe(false);
   await turn(100); expect(r.drawn).toBe(early);   // nothing new to show
-  for (let i = 0; i < 60 && clouds.settling; i++) { await turn(50); expect(s.atRest(performance.now())).toBe(!clouds.settling); }
-  expect(clouds.settling).toBe(false); expect(clouds.ready).toBe(true); const all = r.drawn; await turn(100); expect(r.drawn).toBe(all);
+  // The clouds may become whole between two pictures. The page rests with the one that shows them: not before it, and none comes after.
+  let whole = -1;
+  for (const end = performance.now() + 20000; !s.atRest(performance.now()) && performance.now() < end; await turn(1)) if (!clouds.settling && whole < 0) whole = r.drawn;
+  expect(s.atRest(performance.now())).toBe(true); expect(clouds.settling).toBe(false); expect(clouds.ready).toBe(true);
+  if (whole >= 0) expect(r.drawn - whole).toBeLessThanOrEqual(1);
+  const all = r.drawn; await turn(100); expect(r.drawn).toBe(all);
 }, 30000);
 it('the page comes to rest where the clouds cannot be made', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});

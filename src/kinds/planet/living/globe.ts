@@ -7,6 +7,7 @@
  * latitude and height, belts of wind whose edge goes with spin^-0.4 (Kaspi and Showman 2015), vapour carried with the wind, and rain
  * exp(11.4 (r - 0.522)) mm a day with r the vapour over what the column holds (Bretherton, Peters and Back 2004).
  */
+import { atOnce } from '../../../makers/galaxy/slices';
 import { direction } from '../../../core/cube';
 import { clamp, cross, dot, hash4, mix, noise, sat, scale, add, smooth, unit, slope } from '../../../makers/land/noise';
 import type { V3 } from '../../../core/sunlight';
@@ -113,16 +114,26 @@ export function meanWind(p: Planet, d: V3): [number, number] {
 }
 export const eastOf = (d: V3): V3 => { const l = Math.hypot(d[0], d[1]); return l > 1e-6 ? [-d[1] / l, d[0] / l, 0] : [0, 1, 0]; };
 
-export function globe(p: Planet, radiusM: number): Globe {
+export function globe(p: Planet, radiusM: number): Globe { return atOnce(globeSteps(p, radiusM)); }
+
+export function* globeSteps(p: Planet, radiusM: number): Generator<void, Globe> {
   const t0 = performance.now(), n1 = NODES(N), h = new Float32Array(n1), dirs = new Float32Array(3 * n1), all = new Float32Array(n1), parts: Large[] = new Array(n1);
-  for (let i = 0; i < n1; i++) { const d = place(N, i), l = large(p, d); parts[i] = l; all[i] = l.land; dirs.set(d, 3 * i); }
+  for (let i = 0; i < n1; i++) {
+    const d = place(N, i), l = large(p, d);
+    parts[i] = l; all[i] = l.land;
+    dirs[3 * i] = d[0]; dirs[3 * i + 1] = d[1]; dirs[3 * i + 2] = d[2];
+    if ((i + 1) % (NODES(N) / 6) === 0) yield;
+  }
   // The wanted share of the surface lies below the shore. The nodes crowd at the corners by at most 5: each counts by its own area.
-  const by = [...all.keys()].filter(i => i % 7 === 0).sort((a, b) => all[a]! - all[b]!), area = (i: number) => { const m = Math.max(Math.abs(dirs[3 * i]!), Math.abs(dirs[3 * i + 1]!), Math.abs(dirs[3 * i + 2]!)); return m * m * m; };
+  const by = Array.from({ length: Math.ceil(n1 / 7) }, (_, i) => i * 7).sort((a, b) => all[a]! - all[b]!), area = (i: number) => { const m = Math.max(Math.abs(dirs[3 * i]!), Math.abs(dirs[3 * i + 1]!), Math.abs(dirs[3 * i + 2]!)); return m * m * m; };
   const whole = by.reduce((a, i) => a + area(i), 0);
   let shore = p.outlines ? 0 : all[by[0]!]! - 1, run = 0;
   if (!p.outlines) for (const i of by) { run += area(i); if (run > p.water * whole) break; shore = all[i]!; }
   for (let i = 0; i < n1; i++) h[i] = broad(parts[i]!, shore, p);
-  const air = climate(p, h), water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.rain, air.warmth) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
+  yield;
+  const air = yield* climate(p, h);
+  yield;
+  const water = wet(p) && p.rivers !== false ? rivers(p, radiusM, h, dirs, air.rain, air.warmth) : { rivers: new Float32Array(0), lakes: new Float32Array(0) };
   return { shore, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), ms: performance.now() - t0 };
 }
 
@@ -139,7 +150,7 @@ export function currents(p: Planet, h: Float32Array, d: V3): number {
   return Math.min(spun, 1) * (turn * (5 * west - 8 * east) + back * (5 * east - 4 * west));
 }
 
-function climate(p: Planet, h: Float32Array) {
+function* climate(p: Planet, h: Float32Array) {
   const n = NODES(A), f = () => new Float32Array(n), warmth = f(), rain = f(), heaps = f(), decks = f(), high = f(), east = f(), north = f(), at = Array.from({ length: n }, (_, i) => place(A, i)), sea = at.map(d => readAt(h, N, d) < 0), H = at.map(d => Math.max(readAt(h, N, d), 0));
   const from: V3[] = [], rise = f(), slopes = f(), flows = f(), shores = f(), moist = f(), wetWorld = wet(p), edge = cellEdge(p);
   for (let i = 0; i < n; i++) {
@@ -159,21 +170,29 @@ function climate(p: Planet, h: Float32Array) {
   }
   if (!wetWorld) { for (let i = 0; i < n; i++) high[i] = p.pressure > 3000 ? 0.12 : 0.03; return { warmth, rain, heaps, decks, high, east, north, moist, flows, inland: shores }; }
   let q = f().map((_, i) => sea[i] ? 0.6 * holds(warmth[i]!) : 0.2 * holds(warmth[i]!)), next = f();
-  const total = f();
+  const total = f(), saturation = new Float64Array(n), evaporation = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const T = warmth[i]! - lapse(p) * H[i]!;
+    saturation[i] = holds(T);
+    evaporation[i] = Math.exp(0.06 * clamp(T - 288, -40, 20));
+  }
   const ROUNDS = 60;
   for (let k = 0; k < ROUNDS; k++) {
     for (let i = 0; i < n; i++) {
-      const T = warmth[i]! - lapse(p) * H[i]!, full = holds(T), was = readAt(q, A, from[i]!), dry = sat(1 - was / full), damp = sea[i] ? 1 : 0.25 + 0.45 * sat(rain[i]! / 1.2);
+      const full = saturation[i]!, was = readAt(q, A, from[i]!), dry = sat(1 - was / full), damp = sea[i] ? 1 : 0.25 + 0.45 * sat(rain[i]! / 1.2);
       // Half a day a step: kg/m2 taken up by the sea, less where the air is full, and what falls.
-      const up = 7 * damp * dry * Math.exp(0.06 * clamp(T - 288, -40, 20)), r = clamp((was + up) / full + 0.22 * rise[i]!, 0, 1.05), fall = Math.min(0.5 * Math.min(Math.exp(11.4 * (r - 0.6)), 40), 0.7 * (was + up));
+      const up = 7 * damp * dry * evaporation[i]!, r = clamp((was + up) / full + 0.22 * rise[i]!, 0, 1.05), fall = Math.min(0.5 * Math.min(Math.exp(11.4 * (r - 0.6)), 40), 0.7 * (was + up));
       next[i] = Math.max(was + up - fall, 0.02 * full);
       if (k >= ROUNDS / 2) total[i]! += fall;
     }
     [q, next] = [next, q];
-    if (k % 6 === 5) for (let i = 0; i < n; i++) rain[i] = k >= ROUNDS / 2 ? total[i]! / (k + 1 - ROUNDS / 2) * 2 * 365 / 1000 : 0.8;
+    if (k % 6 === 5) {
+      for (let i = 0; i < n; i++) rain[i] = k >= ROUNDS / 2 ? total[i]! / (k + 1 - ROUNDS / 2) * 2 * 365 / 1000 : 0.8;
+      yield;
+    }
   }
   for (let i = 0; i < n; i++) {
-    const T = warmth[i]! - lapse(p) * H[i]!, r = moist[i] = q[i]! / holds(T), wetness = sat(rain[i]! / 1.8), x = Math.abs(d2(at[i]!)) / edge;
+    const T = warmth[i]! - lapse(p) * H[i]!, r = moist[i] = q[i]! / saturation[i]!, wetness = sat(rain[i]! / 1.8), x = Math.abs(d2(at[i]!)) / edge;
     // Heaps over warm wet ground and trades, most over the land behind a shore, where the sea's wind rises, and few over the water before it; high ice where it rains.
     // Layers in the storms' belts, and over cold currents under sinking air (Klein and Hartmann 1993). Air that climbs a range hangs its cloud there and comes down clear.
     const up = Math.max(slopes[i]!, 0), lee = 1 - 0.9 * sat(-slopes[i]!), shore = 4 * shores[i]! * (1 - shores[i]!), cold = sat(-flows[i]! / 4);

@@ -15,7 +15,7 @@
  * | grids | 2 galaxies × 49 × 49 vertices × 3: the map sampled once (plate x, y and the mark scale of the depth, ADR 0088) |
  * | depth scales | 1 word per star: the perspective scale of its depth in this view (1 without `persp`) |
  */
-import type { StructLayout } from '../instance';
+
 
 const f = Math.fround;
 
@@ -30,28 +30,6 @@ export const TIDE_VW = 3;
 /** v21's tear thresholds: along or across a ribbon (L834), and the ribbons' SEAMMAX (L1250) */
 export const TEAR = 1.8;
 export const SEAMMAX = 30;
-
-/** The `TJob` uniform of tide-apply.wgsl. */
-export const TJOB_LAYOUT: StructLayout = {
-  name: 'TJob',
-  size: 32,
-  align: 4,
-  fields: [
-    ['g', 'u32'],
-    ['n', 'u32'],
-    ['use_args', 'u32'],
-    ['args_index', 'u32'],
-    ['r2', 'f32'],
-    ['pad0', 'u32'],
-    ['pad1', 'u32'],
-    ['pad2', 'u32'],
-  ].map(([name, type], i) => ({
-    name: name as string,
-    type: type as 'u32' | 'f32',
-    offset: i * 4,
-    size: 4,
-  })),
-};
 
 export interface TideWords {
   total: number;

@@ -15,6 +15,7 @@ const MOST = 600, DEEP = 21;
 interface Held { mid: number; h: Float32Array; /** How far under what it says the ground may be, m: a texel's width on its steepest slope. */ slack: number; /** Width of a sample, m. */ sampleM: number; /** What the ground is, at every fourth texel (as in a page): shares, the fifth of them, water. */ names: Page['names']; soil: Uint8Array }
 interface At { face: number; level: number; i: number; j: number }
 const grounds = new Map<string, Map<number, Held>>();
+export const heldGrounds = () => grounds as ReadonlyMap<string, ReadonlyMap<number, Held>>;
 /** Goes up whenever a page of any ground came: heights kept from before may be coarser. */
 export let heldCount = 0;
 const keyOf = (land: Land, radiusM: number) => JSON.stringify([land, radiusM]);

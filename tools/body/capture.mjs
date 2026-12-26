@@ -14,6 +14,7 @@
 //   clip? {secs, fps}: the frames of a thing's scene from its moment on, its eye going as the old clip's did (KindScene.pan), under the exposure of the first,
 //   sights? [[l, b]] with distances [pc], obs?, params?, preset?, width?, height?, hash? (keeps the linear light), png?, time?: frames, root? (another checkout, without bodies)}.
 // Prints one JSON line a job: SHA-256 of the linear light, and median GPU ms of every pass.
+import { continuity } from './continuity.mjs';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { createHash } from 'node:crypto';
@@ -22,7 +23,7 @@ import { join, resolve } from 'node:path';
 import { STOPPED, buildId, guardPage, judge, mayStart } from '../gpu-safe/guard.mjs';
 import { handMarch } from '../gpu-safe/hook.mjs';
 import { fileURLToPath } from 'node:url';
-import { flightJob, recordFlight, recordLevels } from '../universe/flight.mjs';
+import { flightJob, flightQuery, recordFlight, recordLevels, watchFlight } from '../universe/flight.mjs';
 import { freePort } from '../free-port.mjs';
 import { openBrowser } from '../soft-browser.mjs';
 
@@ -54,7 +55,7 @@ let browser, polls, bad = 0, gone = false;
 async function shot(page, path, jpeg) {
   if (!await page.evaluate(() => !!globalThis.paced?.pixels)) return page.screenshot({ path, ...jpeg && { type: 'jpeg', quality: 92 } });
   writeFileSync(path, Buffer.from(await page.evaluate(async (type) => {
-    const from = document.getElementById('galaxy-canvas'), px = await globalThis.paced.pixels(from), to = new OffscreenCanvas(from.width, from.height);
+    const from = document.getElementById('galaxy-canvas'), px = window.__flightPixels ?? await globalThis.paced.pixels(from), to = new OffscreenCanvas(from.width, from.height);
     to.getContext('2d').putImageData(new ImageData(px, from.width, from.height), 0, 0);
     const url = await to.convertToBlob({ type, quality: 0.92 }).then((b) => new Promise((d) => { const f = new FileReader(); f.onload = () => d(f.result); f.readAsDataURL(b); }));
     return url.slice(url.indexOf(',') + 1);
@@ -62,7 +63,9 @@ async function shot(page, path, jpeg) {
 }
 process.on('SIGTERM', () => { void browser?.close(); process.exit(1); });
 try {
-  const input = jobFile === '--universe' ? [flightJob(process.argv.slice(4))] : JSON.parse(readFileSync(jobFile, 'utf8'));
+  const input = jobFile === '--universe' ? [flightJob(process.argv.slice(4))]
+    : jobFile === '--continuity' ? [{ id: 'continuity', continuity: true, width: 960, height: 600 }]
+    : JSON.parse(readFileSync(jobFile, 'utf8'));
   browser = await openBrowser(chromium);
   const jobs = input.flatMap((job) => (job.time || software ? [1] : [0.25, 0.5, 1]).map((size) => ({ job, size })));
   for (const { job, size } of jobs) {
@@ -79,16 +82,18 @@ try {
     if (job.init) await page.addInitScript({ path: job.init });
     let guard;
     try {
-      guard = await guardPage(page, { lane: 'planet', job: view, build: buildId(join(root, 'src')) + buildId(join(root, 'tests/body')), probing: software || (size < 1 && size), march: job.march !== false,
-        pace: !job.time && !software, ...software && { stop: 1e9 } });
+      guard = await guardPage(page, { lane: 'planet', job: view, build: buildId(join(root, 'src')) + buildId(join(root, 'tests/body')), probing: software || (size < 1 && size), march: !job.universe && job.march !== false,
+        pace: !job.time && !software && !(job.universe?.live && size === 1), ...software && { stop: 1e9 } });
       await guard.race((async () => {
-      await page.goto(await serve(root) + `headless.html${job.query ? job.query + '&' : '?'}submitBudgetMs=50`, { timeout: 120000 });
+      const query = job.universe ? flightQuery(job.universe) : job.query;
+      await page.goto(await serve(root) + `headless.html${query ? query + '&' : '?'}submitBudgetMs=50`, { timeout: 120000 });
       await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
       const debug = async action => {
         const result = await action, sent = await guard.finish();
         if (size < 1) judge(await page.evaluate(() => globalThis.paced.costs()), size, { state: guard });
         console.log(JSON.stringify({ id: job.id, size, result, sent }));
       };
+      if (job.universe?.live) return debug(watchFlight(page));
       if (job.universe) return debug(recordFlight(page, width, height, job.universe, size === 1 && out));
       if (job.poll) polls = setInterval(() => page.evaluate(job.poll).then((x) => console.log(job.id, 'so far', JSON.stringify(x)), () => {}), 5000);
       const at = await page.evaluate(async (j) => {
@@ -158,6 +163,13 @@ try {
       await ready(page);
       await page.waitForTimeout(job.settle ?? 1200);
       const row = { id: job.id, fov: at }, costs = () => page.evaluate(() => globalThis.paced.costs());
+      if (job.continuity) {
+        row.issues = await continuity(page, size === 1 ? out : null, shot);
+        row.sent = await guard.finish();
+        if (size < 1) judge(await costs(), size, { state: guard });
+        console.log(JSON.stringify({ ...row, size }));
+        return;
+      }
       if (size < 1 && !job.film && !job.clip) { row.sent = await guard.finish(); judge(await costs(), size, { state: guard }); console.log(JSON.stringify({ ...row, probe: size })); return; }
       if (job.hash) {
         const raw = Buffer.from(await page.evaluate(async (bands) => (await window.__galaxySession.readback({ stage: 'optics', ...bands && { bandIds: bands } })).b64, job.bands), 'base64');

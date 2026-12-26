@@ -5,14 +5,10 @@
  * The web's own names stay 64 bits wide and are mixed where it is made (hosts.ts): it holds more galaxies than 32 bits can tell apart. They and the seeds here follow from the same address.
  */
 import { byName, childOf, inSpace, wideChild } from '../core/chain';
-import led from './led-to.json';
 import type { Address } from './interface';
 import type { GalaxyAt } from '../names/where';
 import { binaryLevel, binarySeparationCells, binaryVerticalScale, companionRank, hashCellKey, vtCellSize } from './lattice';
 import { CLIPMAP_DEPTH } from '../engine/config';
-
-/** Seeds of the galaxies of the first universe that a visitor is led to, by address: its named scenes and where it begins (scenes.json, session/universe.ts STARTS), as they were on 25 December 2026. */
-const LED_TO = led as Readonly<Record<string, number | undefined>>;
 
 /** Where a star stands in its galaxy: level of the lattice, cell, rank there. At level 0 are the stars a galaxy has one by one: x says which list (LISTS), y which galaxy of a scene of several. */
 export type StarPlace = readonly [level: number, x: number, y: number, z: number, n: number];
@@ -32,11 +28,9 @@ function born(universe: number, g: GalaxyAt): [parent: number, index: number] {
 }
 /** What a galaxy's stars hang on. */
 export const galaxySeed = (universe: number, g: GalaxyAt): number => { const [parent, i] = born(universe, g); return childOf(parent, 'galaxy', i); };
-export const keptDrawingSeed = (universe: number, g: Address) => universe === 1 ? LED_TO[`${g.level}/${g.cell.join('/')}/${g.path.join('/')}`] : undefined;
-/** The seed a galaxy of the catalogue is drawn from: the same in its lower 32 bits, 53 in all. Those that people were led to keep the one they had. */
 export function drawnSeed(universe: number, g: Address): number {
-  const kept = keptDrawingSeed(universe, g), [parent, i] = born(universe, g);
-  return kept ?? wideChild(parent, 'galaxy', i);
+  const [parent, i] = born(universe, g);
+  return wideChild(parent, 'galaxy', i);
 }
 const cellSeed = (galaxy: number, [level, x, y, z]: StarPlace) => inSpace(galaxy, 'place', level, x, y, z);
 export const starSeed = (galaxy: number, p: StarPlace): number => wideChild(cellSeed(galaxy, p), 'system', p[4]);

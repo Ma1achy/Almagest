@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Kept } from '../../src/engine/body/kept';
 import { atOnce } from '../../src/makers/galaxy/slices';
-import { ANGLES, AIR_FLOATS, DEPTH, DEPTHS, LATERS, SKIES, SKY, airOver, airSteps, airTables, channelsOf, gasScaleM, grains, mie, thinAir } from '../../src/engine/body/air';
+import { ANGLES, AIR_FLOATS, DEPTH, DEPTHS, LATERS, SKIES, SKY, airOver, airSteps, airTables, channelsOf, grains, mie, thinAir } from '../../src/engine/body/air';
+import { gasScaleM } from '../../src/core/gas-scale';
 import type { Bands } from '../../src/engine/body/frame';
 
 const bands: Bands = { channels: [[[0.63, 1]], [[0.53, 1]], [[0.45, 1]]], z: 0 };

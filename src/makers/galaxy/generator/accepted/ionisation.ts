@@ -1,5 +1,5 @@
 /** As in f69cebb74, for the accepted look (makers/galaxy/generator/index.ts). */
-import { attenuationKLambda, haPerMillionLsunR } from '../../spectra';
+import { attenuationKLambda, haPerMillionLsunR } from '../../stellar-spectra';
 import { alphaB, caseBPerPhoton, lineRestUm } from '../../physics/gas/lines';
 import type { ObRootDonor } from './star-clusters';
 import { molecularSite } from './clouds';

@@ -7,8 +7,9 @@ import { systemFrames } from '../../src/engine/body/scene';
 import { flightFrames } from '../../src/universe/scene-frames';
 import { place, unit } from '../body/poses';
 import type { V3 } from '../../src/core/sunlight';
+import { stopWork, supplyWorkers } from '../../src/engine/work';
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { stopWork(); vi.unstubAllGlobals(); });
 /** A card whose shaders come when the test says so, by their label; the rest are never done. */
 function card() {
   const waits = new Map<string, () => void>(), thing = (): object => ({ size: 0, width: 1, height: 1, destroy() {}, createView: () => ({}), getMappedRange: () => new ArrayBuffer(16), unmap() {}, getBindGroupLayout: () => ({}) });
@@ -20,6 +21,7 @@ const asked: { url: string; data: Record<string, unknown> }[] = [];
 function stage() {
   asked.length = 0;
   vi.stubGlobal('Worker', class { constructor(private readonly url: URL) {} postMessage(data: Record<string, unknown>) { asked.push({ url: String(this.url), data }); } terminate() {} });
+  stopWork(); supplyWorkers(() => new Worker(new URL('../../src/kinds/worker.ts', import.meta.url)));
   for (const n of ['GPUBufferUsage', 'GPUTextureUsage', 'GPUShaderStage', 'GPUMapMode']) vi.stubGlobal(n, {});
   const scene = livingScene('wet'), ball = scene.spheres.find(s => s.planet)!, sun = scene.spheres.find(s => !s.planet)!, to = unit(sun.position.map((x, i) => x - ball.position[i]!) as V3), eye = ball.position.map((x, i) => x + 2 * ball.radiusM * to[i]!) as V3;
   const camera = Object.assign(defaultCamera(400, 240), place(scene, K, eye, to.map(x => -x) as V3, [0, 0, 1], 45)) as CameraState, frames = flightFrames(K, systemFrames(scene)), c = card(), pass = new BodyPass(c.device);
@@ -32,7 +34,7 @@ it('a living world is shown and asks for its map while the shaders of its parts 
   await Promise.resolve(); expect(shown).toBe(false);
   await ready('body trace'); await vi.waitFor(() => { expect(shown).toBe(true); }, 20000);
   pass.scene = scene; expect(draw()).toEqual([]); expect(pass.tracing).toBe(true);
-  expect(asked.filter(a => a.data.planet && !a.data.pages && a.url.includes('living')).length).toBe(1);
+  await vi.waitFor(() => { expect(asked.filter(a => a.data.source === 'planet' && a.data.job === 'globe')).toHaveLength(1); });
 }, 60000);
 it('it goes over to its own trace, and to the whole one, each when that stands, and never back', async () => {
   const { scene, pass, ready, draw, waits } = stage(); void pass.prepare(scene); await ready('body trace'); pass.scene = scene; draw();

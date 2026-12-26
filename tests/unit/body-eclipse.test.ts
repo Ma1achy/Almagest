@@ -2,7 +2,8 @@
 import { expect, it } from 'vitest';
 import kept from '../../src/engine/body/wander.json';
 import { KEPT_H, PARTS, SOFT, partOf, softReach, softRows, wander, type Wander } from '../../src/engine/body/wander';
-import { channelsOf, gasScaleM } from '../../src/engine/body/air';
+import { channelsOf } from '../../src/engine/body/air';
+import { gasScaleM } from '../../src/core/gas-scale';
 import { WORLDS, airOf } from '../../src/kinds/planet/living/record';
 import lightWgsl from '../../src/engine/body/shaders/light.wgsl?raw';
 

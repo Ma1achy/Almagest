@@ -5,8 +5,6 @@ import wgsl from '../../kinds/small/swarm.wgsl?raw';
 import { renderPipeline, computePipeline } from '../gpu/pipelines';
 import { retire } from '../gpu/retired';
 import type { V3 } from '../../core/sunlight';
-
-export const SWARM_CODE = wgsl;
 interface Held { px: number; pool: Pool; texture: GPUTexture; came: number }
 /** `field`, `reach`: um; `a`, `b`: half the picture at distance one; `eye`: from the view's middle in widths of the view. */
 export interface SwarmView { field: number; reach: number; a: number; b: number; eye: V3; axes: readonly [V3, V3, V3] }

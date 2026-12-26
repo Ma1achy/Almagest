@@ -5,7 +5,7 @@ import { SplatBufferWriter } from '../../src/makers/galaxy/subsystems/writer';
 import { MIN_VOLUME_SIGMA } from '../../src/core/dynamics-units';
 import { afterEach, expect, it, vi } from 'vitest';
 import { generateProceduralSplats, PRESETS, f16BitsToF32 } from '../../src/makers/galaxy/procedural';
-import { catalogueMetrics } from '../../src/makers/galaxy/dust-metrics';
+import { catalogueMetrics } from '../../tools/dust/dust-metrics';
 import { columnArea } from '../../src/makers/galaxy/physics/dust-budget';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word, SplatArchetype, metaArchetype } from '../../src/makers/galaxy/types';
 

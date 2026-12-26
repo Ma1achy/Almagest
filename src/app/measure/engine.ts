@@ -14,7 +14,7 @@ type Patch = { obs?: Partial<ObsState>; params?: Partial<ProceduralGalaxyParams>
 /** Modules and terms that a setting can take away. Once kinds carry their own settings, the list comes from them. */
 const SWITCHES: Record<string, { what: string; off: Patch }> = {
   dust: { what: 'All dust', off: { obs: { enableDust: false } } },
-  scattering: { what: 'Light scattered by dust', off: { obs: { volumetricScattering: 0, godRayStrength: 0 } } },
+  scattering: { what: 'Light scattered by dust', off: { obs: { volumetricScattering: 0 } } },
   'deep field': { what: 'Background galaxies', off: { obs: { enableDeepField: false } } },
   'foreground stars': { what: 'Foreground stars', off: { obs: { enableForegroundStars: false } } },
   cirrus: { what: 'Cirrus', off: { obs: { cirrusStrength: 0 } } },

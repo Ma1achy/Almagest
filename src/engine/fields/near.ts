@@ -2,7 +2,7 @@
 import { CELLS, faceOf } from '../../core/cube';
 import { groundHeight, sheet, world, type Land, type Sheet, type World } from '../../kinds/planet/land/relief';
 import { A, lapse, readAt } from '../../kinds/planet/living/globe';
-import { DEEP_M, globeOf, type LivingSheet } from '../../kinds/planet/living/relief';
+import { DEEP_M, type LivingSheet } from '../../kinds/planet/living/relief';
 import { wet } from '../../kinds/planet/living/record';
 import type { AnyKind, Cell } from '../kind';
 import type { Fields } from './index';
@@ -33,31 +33,51 @@ export function fieldsWith(on: readonly AnyKind[], ground: GroundNow): Fields {
 
 /** The last few worlds of this thread: making one takes a while. */
 const worlds = new Map<string, World>();
+export const heldWorlds = (): ReadonlyMap<string, World> => worlds;
 export function worldFor(land: Land, radiusM: number): World {
   const key = JSON.stringify([land, radiusM]), w = worlds.get(key) ?? world(land, radiusM);
   worlds.delete(key); worlds.set(key, w);
   if (worlds.size > 4) worlds.delete(worlds.keys().next().value!);
   return w;
 }
+const pages = new WeakMap<World, Map<string, GroundNow>>();
+
+export function groundOfCell(land: Land | undefined, radiusM: number, cell: Cell): GroundNow {
+  if (!land) return LEVEL_GROUND;
+  const w = worldFor(land, radiusM);
+  let cache = pages.get(w);
+  if (!cache) pages.set(w, cache = new Map());
+  const key = `${cell.level},${cell.at.join()}`;
+  const page = cache.get(key) ?? groundPage(w, cell);
+  cache.delete(key);
+  cache.set(key, page);
+  if (cache.size > 64) cache.delete(cache.keys().next().value!);
+  return page;
+}
+
 /**
  * The ground of one cell from a sheet of 65 x 65 places, straight between them: some 40 times as quick as asking place by place. Between two of them, a 64th of the
  * cell apart, small bumps are missed: sink what stands there a little. Places outside the cell are worked out one by one.
  */
-export function groundOfCell(land: Land | undefined, radiusM: number, cell: Cell): GroundNow {
-  if (!land) return LEVEL_GROUND;
-  const w = worldFor(land, radiusM), [face, i, j] = cell.at, nodes = CELLS / 2 * 2 ** cell.level, side = CELLS + 1;
-  let s: Sheet | null = null, outside: ((d: [number, number, number]) => number) | null = null;
-  const read = (d: V3, from: (s: Sheet) => ArrayLike<number>): number | null => {
+function groundPage(w: World, cell: Cell): GroundNow {
+  const [face, i, j] = cell.at, nodes = CELLS / 2 * 2 ** cell.level, side = CELLS + 1;
+  type Samples = Pick<Sheet, 'h' | 'rubble'> & Partial<Pick<LivingSheet, 'water'>>;
+  let s: Samples | null = null, outside: ((d: [number, number, number]) => number) | null = null;
+  const read = (d: V3, field: keyof Samples): number | null => {
     const at = faceOf([...d]), x = (at.u + 1) * nodes - CELLS * i, y = (at.v + 1) * nodes - CELLS * j;
     if (at.face !== face || x < -1e-6 || y < -1e-6 || x > CELLS + 1e-6 || y > CELLS + 1e-6) return null;
-    const v = from(s ??= sheet(w, face, cell.level, CELLS * i, CELLS * j, side, side)), a = Math.min(CELLS - 1, Math.max(0, Math.floor(x))), b = Math.min(CELLS - 1, Math.max(0, Math.floor(y))), p = x - a, q = y - b, o = b * side + a;
+    if (!s) {
+      const { h, rubble, water }: Samples = sheet(w, face, cell.level, CELLS * i, CELLS * j, side, side);
+      s = { h, rubble, water };
+    }
+    const v = s[field]!, a = Math.min(CELLS - 1, Math.max(0, Math.floor(x))), b = Math.min(CELLS - 1, Math.max(0, Math.floor(y))), p = x - a, q = y - b, o = b * side + a;
     return (v[o]! * (1 - p) + v[o + 1]! * p) * (1 - q) + (v[o + side]! * (1 - p) + v[o + side + 1]! * p) * q;
   };
-  const height = (d: V3) => read(d, x => x.h) ?? (outside ??= groundHeight(w, cell.level))([...d]), broken = (d: V3) => read(d, x => x.rubble) ?? 0;
-  if (!land.planet || !wet(land.planet)) return { height, broken };
+  const height = (d: V3) => read(d, 'h') ?? (outside ??= groundHeight(w, cell.level))([...d]), broken = (d: V3) => read(d, 'rubble') ?? 0;
+  if (!w.living || !wet(w.living.planet)) return { height, broken };
   // Under the sea, or where fresh water covers a quarter of the place or more (LivingSheet.water).
   // The sheet keeps share and depth of fresh water in one number: 0 to 0.5 the share, on to 1 the root of the depth over DEEP_M.
-  const depth = (d: V3) => { const h = height(d); if (h < 0) return -h; const v = read(d, x => (x as LivingSheet).water) ?? 0; return v <= 0.125 ? 0 : Math.max(0.05, DEEP_M * Math.max(0, 2 * v - 1) ** 2); };
-  const globe = globeOf(land.planet, radiusM), cooler = lapse(land.planet), climate = (d: V3) => ({ kelvin: readAt(globe.warmth, A, [...d]) - cooler * Math.max(height(d), 0), rainMm: Math.max(readAt(globe.rain, A, [...d]), 0) * 1e3 / 365 });
-  return { height, broken, depth, climate, water: d => { const h = height(d); return h < 0 ? 0 : (read(d, x => (x as LivingSheet).water) ?? 0) > 0.125 ? h : null; } };
+  const depth = (d: V3) => { const h = height(d); if (h < 0) return -h; const v = read(d, 'water') ?? 0; return v <= 0.125 ? 0 : Math.max(0.05, DEEP_M * Math.max(0, 2 * v - 1) ** 2); };
+  const { globe, planet } = w.living, cooler = lapse(planet), climate = (d: V3) => ({ kelvin: readAt(globe.warmth, A, [...d]) - cooler * Math.max(height(d), 0), rainMm: Math.max(readAt(globe.rain, A, [...d]), 0) * 1e3 / 365 });
+  return { height, broken, depth, climate, water: d => { const h = height(d); return h < 0 ? 0 : (read(d, 'water') ?? 0) > 0.125 ? h : null; } };
 }

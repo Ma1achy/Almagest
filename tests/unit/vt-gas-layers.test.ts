@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
 import { buildGalaxyStructureContext, type GalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { VtGasMaps } from '../../src/engine/volume/gas';
+import { gasLayerInputs, VtGasMaps } from '../../src/engine/volume/gas';
 import { buildScene } from '../../src/engine/volume/scene-build';
 import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
 import type { VtBuilt } from '../../src/engine/volume/scene';
@@ -14,6 +14,28 @@ import { withFrame } from '../../src/makers/galaxy/procedural';
 import { madeUpGpu } from './made-up-gpu';
 
 const N = 64, BOUNDS = 32 * 1024, PARAMS = 16 * GAS_PARAM_VEC4;
+
+it('uses the catalogue worker’s gas rows only at the resolution they were prepared for', async () => {
+  const { device } = madeUpGpu(), store = new VtStore(device, { dustSlots: 8 });
+  const ctx = buildGalaxyStructureContext(findScenario('milky_way')!.params, true);
+  const inputs = gasLayerInputs(ctx, N);
+  const catalogue = { splats: new Float32Array(0), count: 0, gasLayers: [inputs] };
+  for (const gasMapPx of [N, 2 * N]) {
+    const fill = vi.fn(async (_galaxies: unknown, _catalogue: unknown, gas: VtGasMaps) => {
+      const layer = gas.layers[0]!;
+      expect(gas.maps.width).toBe(gasMapPx);
+      if (gasMapPx === N) expect(layer.midplane).toBe(inputs.midplane);
+      else expect(layer.midplane).toEqual(gasLayerInputs(ctx, gasMapPx).midplane);
+      return null;
+    });
+    await buildScene(device, store, { fill } as unknown as Starlight, {
+      key: String(gasMapPx), galaxies: [{ ctx, place: VT_IDENTITY }], catalogue, gasMapPx,
+      kpcPerUnit: ctx.gas!.tables.kpcPerUnit, vol: new Float32Array(256), ism: {},
+    }, () => false, () => true, () => {});
+    expect(fill).toHaveBeenCalledOnce();
+  }
+  store.destroy();
+});
 
 it('writes one galaxy\'s maps, parameters and bounds, and nothing of its neighbour\'s', async () => {
   const { device } = madeUpGpu(), views: GPUTextureViewDescriptor[] = [], parts: { label?: string; at: number; size: number }[] = [];

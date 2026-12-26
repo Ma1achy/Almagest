@@ -78,7 +78,7 @@ test('derives the emissionNoDust and lineHa taps from the raster', async ({ page
   // Extinction is monotone only for the direct beam. In-scattering
   // redistributes light into neighbouring pixels, even in the raw raster.
   // Keep the full raster repeatability and integrated flux checks above.
-  await page.evaluate(() => window.__galaxyViewer!.setObs({ volumetricScattering: 0, godRayStrength: 0 }));
+  await page.evaluate(() => window.__galaxyViewer!.setObs({ volumetricScattering: 0 }));
   const direct = await read(page, { stage: 'raster', ...size });
   let darker = 0;
   for (let i = 0; i < direct.length; i++) if (clear[i]! < direct[i]! * (1 - 1e-3) - 1e-9) darker++;

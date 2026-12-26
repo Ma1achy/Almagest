@@ -4,8 +4,6 @@ import curvesWgsl from './shaders/curves.wgsl?raw';
 import shellWgsl from './shaders/nova-shell.wgsl?raw';
 import keepWgsl from './shaders/threads-keep.wgsl?raw';
 import threadsWgsl from './shaders/threads.wgsl?raw';
-import { steps, window, words, YEAR_S, type Moment } from '../../universe/clock';
-import { draw } from '../../core/chain';
 import { computePipeline, renderPipeline } from '../../engine/gpu/pipelines';
 import { retire } from '../../engine/gpu/retired';
 import type { Bands, BodyFrame } from '../../engine/body/frame';
@@ -15,25 +13,29 @@ import type { PartLayer, TracePart } from '../../engine/body/parts';
 import type { BodyScene } from '../../engine/body/scene';
 import { ALONG, shellJobs, SIX, type ShellMade } from './shell-points';
 import { PIECES_A_PASS, ThreadRows } from './thread-rows';
+import { shellRadius } from '../../universe/systems/nova';
 
-/** Years since it was thrown off, m s-1, W in its lines, its seed and its axes as rows on the scene's. */
-export interface ShellLook { years: number; speed: number; power: number; seed: number; axes: number[] }
-export const shellRadius = (s: ShellLook) => s.years * YEAR_S * s.speed;
-/** Light of its lines, W: as the shells of well watched novae a century old have [M, from memory: 1e31 to 1e33 erg/s], falling with the square of its age, as gas that thins cools. */
-export const shellPower = (years: number) => 1e25 * Math.min(1, (100 / Math.max(years, 20)) ** 2);
-/** The shell round a white dwarf fed so fast, kg/s: it throws one off each time 3e-5 suns have fallen on it; seen for 400 years [A]. */
-export function novaShell(rate: number, seed: number, axes: number[], t: Moment): ShellLook | null {
-  const every = 3e-5 * 1.98847e30 / rate; if (!(every < 1e6 * YEAR_S)) return null; const w = window(t, steps(every)), [n] = words(w.number), years = ((w.share - draw(seed, 'nova.at', n) + 1) % 1) * every / YEAR_S; if (years < 15 || years > 400) return null;
-  return { years, speed: 6e5 * 5 ** draw(seed, 'nova.speed', n), power: shellPower(years), seed: n % 65536, axes };
-}
 export const shellPart: TracePart = { id: 'novashell', module: shellWgsl, at: { end: 'light += through * nv_light(id.xy);' } };
 export class NovaShellLayer implements PartLayer {
   readonly part = shellPart; readonly brief = true as const; waits = false; jobs: (() => Jobs) | null = null;
   private drawn: { key: string; sets: { buffer: GPUBuffer; pieces: number; points: number }[] } | null = null; private stop?: () => void; private draw?: GPURenderPipeline; private keep?: GPUComputePipeline; private light!: GPUTexture; private kept!: GPUTexture; private rows: Float32Array<ArrayBuffer> | null = null; private unit = 0;
   constructor(private readonly device: GPUDevice, private readonly ready: () => void) {
-    this.size(1, 1); const d = device, module = d.createShaderModule({ label: 'shell threads', code: `${curvesWgsl}\n${threadsWgsl}` }), add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
+    this.size(1, 1);
+  }
+  private pending = false;
+  private failed?: string;
+  get holding() { return this.failed === undefined && (this.pending || this.waits); }
+  get count() { return Number(!!this.rows && !!this.draw && !!this.keep); }
+  private ask(system: string) {
+    if (this.draw || this.pending || this.failed === system) return;
+    this.pending = true;
+    this.failed = undefined;
+    const d = this.device, module = d.createShaderModule({ label: 'shell threads', code: `${curvesWgsl}\n${threadsWgsl}` }), add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
     void Promise.all([renderPipeline(d, 'shell threads', { label: 'shell threads', layout: 'auto', vertex: { module, entryPoint: 'thread_corner' }, fragment: { module, entryPoint: 'thread_pixel', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] }, primitive: { topology: 'triangle-strip' } }),
-      computePipeline(d, 'shell kept', { label: 'shell kept', layout: 'auto', compute: { module: d.createShaderModule({ label: 'shell kept', code: keepWgsl }), entryPoint: 'keep' } })]).then(([a, b]) => { this.draw = a; this.keep = b; this.ready(); }, (e: unknown) => console.error('The shell of a nova cannot be drawn.', e));
+      computePipeline(d, 'shell kept', { label: 'shell kept', layout: 'auto', compute: { module: d.createShaderModule({ label: 'shell kept', code: keepWgsl }), entryPoint: 'keep' } })]).then(([a, b]) => { this.draw = a; this.keep = b; }, (e: unknown) => {
+        this.failed = system;
+        console.error('The shell of a nova cannot be drawn.', e);
+      }).finally(() => { this.pending = false; this.ready(); });
   }
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.shell); }
   wanted(scene: BodyScene) { return NovaShellLayer.wanted(scene); }
@@ -43,7 +45,8 @@ export class NovaShellLayer implements PartLayer {
     this.light = make('shell drawn', 'rgba16float', GPUTextureUsage.RENDER_ATTACHMENT); this.kept = make('shell', 'rgba32uint', GPUTextureUsage.STORAGE_BINDING); return true;
   }
   private set(data: Float32Array<ArrayBuffer>, points: number) { const n = data.length / SIX, buffer = this.device.createBuffer({ label: 'shell points', size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.device.queue.writeBuffer(buffer, 0, data); return { buffer, points, pieces: n / points * (points - 1) }; }
-  write(f: BodyFrame, bands: Bands, _scene: BodyScene): boolean {
+  write(f: BodyFrame, bands: Bands, scene: BodyScene): boolean {
+    this.ask(scene.frame.id);
     const fresh = this.size(f.width, f.height), row = f.order.findIndex(s => s.shell), s = f.order[row]?.shell, jobs = this.jobs?.(); this.rows = null; this.waits = false; if (!s || !jobs) return fresh;
     const ask = { seed: s.seed, density: 1 }, key = `${shellJobs.id}|points|${JSON.stringify(ask)}`; this.stop ??= jobs.onDone(this.ready);
     for (const d of jobs.take<ShellMade>(shellJobs, 2e8)) if (d.key === key) { for (const x of this.drawn?.sets ?? []) retire(this.device, x.buffer); this.drawn = { key, sets: [this.set(d.made.threads, ALONG), this.set(d.made.dots, 2)] }; }

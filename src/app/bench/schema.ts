@@ -272,7 +272,12 @@ export interface BenchmarkReport {
   quality: QualityRecord;
   /** Reserved for automatic quality tiers set from these measurements. */
   qualityTiers: null | Record<string, unknown>;
-  boot: {firstFrameMs: number | null; settledMs: number | null};
+  boot: {
+    firstFrameMs: number | null; settledMs: number | null;
+    stagesMs?: Record<string, number>;
+    files?: { file: string; by: string; startMs: number; endMs: number; transferred: number; bytes: number }[];
+    shaders?: { asked: number; made: number };
+  };
   memory: {peakTrackedBytes: number | null; liveTrackedBytes: number | null};
   profilingOverhead: OverheadRecord | null;
   runs: RunRecord[];

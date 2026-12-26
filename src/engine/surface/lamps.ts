@@ -1,3 +1,4 @@
+import { Places } from '../visible';
 /**
  * Small lamps of things: glowing plants, midges, windows. A kind says where its own are (`Kind.lamps`); they light the ground and all things near, a face by how it is turned to each. Of those
  * that say so the strongest few near the eye have a view of their own and throw shadows (engine/light/lamp-view.ts). Those that are far off stand together as one, where the strongest of them is. The list lies behind that of the mist (mist.ts) in the air's buffer.
@@ -25,7 +26,7 @@ export function coneOf(to: V3, hot: number, edge: number): number {
 /** Lamps in one box a seventh as wide as it is far off count as one. */
 const TOGETHER = 7;
 /** Rows of the list from the eye on the view's axes, those that give most light first; `at`: where lights of three colours go in the bands. */
-export function lampsOf(all: Iterable<Seen>, most = MOST_LAMPS): Group[] {
+export function lampsOf(all: Iterable<Seen>, most = MOST_LAMPS, places = new Places(), focalPx = 1): Group[] {
   const boxes = new Map<string, Group>();
   for (const { entry, at, axes } of all) for (const l of entry.kind.lamps?.(entry.item.data) ?? []) {
     const p = [0, 1, 2].map(k => at[k]! + l.p[0] * axes[0][k]! + l.p[1] * axes[1][k]! + l.p[2] * axes[2][k]!) as Group['at'], d = Math.hypot(...p), wide = 2 ** Math.floor(Math.log2(Math.max(d, 0.5) / TOGETHER)), w = l.i[0] + l.i[1] + l.i[2];
@@ -43,7 +44,10 @@ export function lampsOf(all: Iterable<Seen>, most = MOST_LAMPS): Group[] {
     if (w > g.top) { g.top = w; g.at = p; if (view) g.view = view; else delete g.view; }
   }
   const worth = (g: Group) => g.w / (g.at[0] ** 2 + g.at[1] ** 2 + g.at[2] ** 2 + g.r2 + 1);
-  return [...boxes.values()].sort((a, b) => worth(b) - worth(a)).slice(0, most);
+  const chosen = places.take([...boxes], most, ([key, g]) => ({
+    key, radiusPx: focalPx * Math.sqrt(g.r2) / Math.max(Math.hypot(...g.at), Math.sqrt(g.r2)),
+  }));
+  return chosen.map(([, group]) => group).sort((a, b) => worth(b) - worth(a));
 }
 /** So near a lamp nothing is drawn into its picture: what holds the flame does not hide it. */
 const nearOf = (r: number) => Math.max(0.05, 2.5 * r);

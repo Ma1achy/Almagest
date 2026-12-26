@@ -98,9 +98,10 @@ export async function inspectMarch(r: Replay, request: MarchRequest) {
     const read = keep(d.createBuffer({ label: 'march readings', size: bytes + 64, usage: use.MAP_READ | use.COPY_DST }));
     const stamps = timed ? keep(d.createQuerySet({ type: 'timestamp', count: 8 })) : undefined;
     const clock = timed ? keep(d.createBuffer({ size: 64, usage: use.QUERY_RESOLVE | use.COPY_SRC })) : undefined;
-    const scratch = timed ? keep(d.createTexture({ label: 'timed march', size: [width, height, 4],
+    const scratch = timed ? keep(d.createTexture({ label: 'timed march', size: [width, height, 3],
       format: 'rgba32float', usage: GPUTextureUsage.STORAGE_BINDING })) : undefined;
-    const bg = scratch ? r.outputs([0, 1, 2, 3].map(baseArrayLayer => scratch.createView({ dimension: '2d', baseArrayLayer, arrayLayerCount: 1 }))) : r.frame;
+    const bg = scratch ? r.outputs(Array.from({ length: scratch.depthOrArrayLayers }, (_, baseArrayLayer) =>
+      scratch.createView({ dimension: '2d', baseArrayLayer, arrayLayerCount: 1 }))) : r.frame;
     for (const { y, rows, centre } of stripes) {
       check();
       d.queue.writeBuffer(stats, VT_STATS_BYTES, Uint32Array.of(pixel?.[0] ?? -1, pixel?.[1] ?? -1, y, room, 0, 0, 0, 0, centre, 0));

@@ -1,3 +1,5 @@
+import { meshLevels } from '../../engine/surface/mesh-levels';
+import { compareShoots } from '../../engine/surface/bunches';
 /**
  * Small plants of the ground: grasses, reeds, flowers, mosses, fungi, by their makers in src/makers/flora/herbs. One thing is a patch of one sort. They stand where the place gives
  * what they want: warmth, light under the trees, and wetness from the rain and the nearness of water. The law of sowing is living-ground/place.ts `floor`.
@@ -26,7 +28,7 @@ import { library } from './library';
 import { PLANT, type PlantId } from './plants';
 import herbWgsl from './herb.wgsl?raw';
 
-export interface Bed { plant: PlantId; /** Its leaves have turned. */ autumn?: boolean; reachM: number; /** Seen from `fromM` (0: from the eye on) to `seenM`. */ seenM: number; fromM: number }
+export interface Bed { largest?: number; plant: PlantId; /** Its leaves have turned. */ autumn?: boolean; reachM: number; /** Seen from `fromM` (0: from the eye on) to `seenM`. */ seenM: number; fromM: number }
 /** `at`: its foot, m on the patch's axes. */
 export interface Herb { at: V3; turn: Quat; size: number; form: number; own: number; /** Share of the sky that trees leave open over it; all of it when left out. */ open?: number }
 
@@ -59,7 +61,7 @@ export function bed(n: number, plant: PlantId, place: Item<Bed>['place'], blocks
     const at = [0, 1, 2].map(i => { const v = b.map(f => f.at[i]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as V3;
     return { count: b.length, at, reachM: Math.max(...b.map(f => reach * f.size + Math.hypot(f.at[0] - at[0], f.at[1] - at[1], f.at[2] - at[2]))) };
   });
-  return { n, place, data: { plant, ...autumn && { autumn }, seenM, fromM, reachM: Math.max(...pieces.map(f => reach * f.size + Math.hypot(...f.at))) }, pieces, groups };
+  return { n, place, data: { plant, largest: Math.max(...pieces.map(p => p.size)), ...autumn && { autumn }, seenM, fromM, reachM: Math.max(...pieces.map(f => reach * f.size + Math.hypot(...f.at))) }, pieces, groups };
 }
 
 /** How well a place suits a plant, 0 to 1. */
@@ -160,10 +162,7 @@ function* sown(ctx: PlaceContext<{ amount: number; river: number }>, cell: Cell,
   for (const [q, tree] of place.sheds.entries()) yield* put(LITTER + q, `${place.autumn > 0.3 ? 'fallen' : 'litter'}-${tree}` as PlantId, fallen.filter(s => s.tree === tree), late);
 }
 
-/** Off by, m, from far to near: chosen like the fern's, not measured. */
-const OFF = [0.04, 0.015, 0.006, 0.0025, 0.0007];
-/** A strand hangs: it is as long as a tree is high, and may be off by as much more. */
-const hangs = (id: PlantId) => PLANT[id].low < -1, large = (id: PlantId) => hangs(id) ? Math.max(1, PLANT[id].reach / 2) : 1;
+const hangs = (id: PlantId) => PLANT[id].low < -1;
 export const herb = kind({
   id: 'herb',
   under: ['body'],
@@ -173,13 +172,22 @@ export const herb = kind({
     amount: { default: 0, range: [0, 2], help: 'Small plants where they can grow, times what the place would bear.' },
     river: { default: 0, range: [0, 1], help: 'Share of the river bank\'s own company: reeds, iris, loosestrife.' },
   },
-  place: { layers: [NEAR, WIDE, ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to })), { ...ISLE_CELL, reachM: 3500 }], items: sow },
+  place: { layers: [
+    ...[NEAR, WIDE].map(l => ({ ...l, applies: (land: Parameters<typeof grows>[0]) => !grows(land) })),
+    ...BANDS.map((b, i) => ({ cellM: MADE_CELL[i]!, reachM: b.to, fromM: b.from })),
+    { ...ISLE_CELL, reachM: 3500, applies: land => (land?.floats ?? 0) > 0 },
+  ], items: sow },
   reachM: item => item.data.reachM,
-  levels: OFF.map((lengthM, l) => ({ error: (b: Bed) => ({ lengthM: lengthM * large(b.plant), light: 0.01 }), bytes: (b: Bed) => l ? FORMS * 90 * PLANT[b.plant].tris[l - 1]! : 0, ...l ? { needs: { job: `mesh${l}` } } : { corners: 24 } })),
+  distributed: true,
+  ...meshLevels<Bed, { plant: PlantId }>({
+    version: 'herb-1', of: keyOf, scale: b => b.largest ?? 1, start: [{ corners: [24] }],
+    featureM: (b, l) => PLANT[b.plant].reach / 4 ** l,
+    meshes: [{ names: FAR.map((_, i) => 'mesh' + (i + 1)), estimateMs: 200,
+      make: (b, l) => library(b.plant, FAR[l - 1]!), compare: (a, b) => compareShoots(a, b, true) }],
+  }),
   row: { fixed: { seen: 'f32', begins: 'f32', high: 'f32', across: 'f32', flower: 'u32', a: 'material', b: 'material', c: 'material', d: 'material', a2: 'material', b2: 'material', c2: 'material', d2: 'material' } },
   fixed: (b: Bed) => { const p = PLANT[b.plant], high = hangs(b.plant) ? p.low : Math.max(p.high, 0.02); return { seen: b.seenM, begins: b.fromM, high, across: high < 0 ? Math.min(0.03 * -high, 0.5) : Math.min(0.5 * p.reach, 0.35, 1.9 * Math.sqrt(Math.max(0, p.reach ** 2 - 0.96 * high ** 2))), flower: flowerOf(b.plant), ...matterOf(b.plant, b.autumn) } as never; },
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Herb) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 | Math.round(255 * Math.min(1, Math.max(0, f.open ?? 1))) << 16 }) },
-  jobs: Object.fromEntries(FAR.map((far, i) => [`mesh${i + 1}`, { estimateMs: [10, 20, 60, 200][i]!, of: keyOf, run: (b: { plant: PlantId }) => library(b.plant, far) }])),
   fields: { reads: ['land.height', 'water.level', 'water.depth', 'climate', 'cover'] },
   gpu: { wgsl: `${floraWgsl}\n${herbWgsl}`, sky: true },
 });

@@ -96,8 +96,6 @@ export interface DebugOverlayConfig {
   octreeChannel: OctreeChannel;
   /** The bare engine leaves the catalogue's galaxies out. */
   hideGalaxies?: boolean;
-  /** Retired: the flight reticle is no longer drawn. Kept so generated configs still type-check. */
-  showFlyReticle: boolean;
   showCriticalCaustics?: boolean;
 }
 
@@ -176,7 +174,6 @@ export interface ProceduralGalaxyParams {
   knots: number;
   /** Intrinsic rest-frame SDSS r-band luminosity in units of 10^6 L_{sun,r}. */
   intrinsicLum1e6LsunR: number;
-  photometricLit: boolean;
   scaffoldOnly: boolean;
   unrestricted: boolean;
 
@@ -230,6 +227,7 @@ export interface ProceduralGalaxyParams {
   gasOH?: readonly [number, number];
   /** Starlight by age, from a known history (makers/galaxy/physics/star-ages.ts gives the layout). Sets the scene's mass, and the shares of its bulge and of stars under a billion years; where they stand comes from star-history.ts. */
   ages?: readonly number[];
+  births?: readonly import('../../universe/census/returns').BirthStep[];
   /** Outer disc 3D integral-sign S-warp amplitude in [0, 1.5] h_R. */
   warpStrength?: number;
   /** Azimuthal line of nodes of outer disc warp (deg). */
@@ -280,8 +278,6 @@ export interface ProceduralGalaxyParams {
   vary?: number;
   /** Prolate 3D spheroid flag for E6/E7 cigar ellipticals (two short axes = bulgeFlat, one long axis). */
   prolate?: boolean;
-  /** Generalized-ellipse boxy (< 0) / discy (> 0) isophote parameter a4/a in [-0.06, +0.08]. */
-  boxyA4?: number;
   /** Radial isophotal twist amplitude (deg) across 3D MGE elliptical shells. */
   isophoteTwistDeg?: number;
   /** Core-Sérsic break suppression in [0, 0.8] for core-scoured cD ellipticals. */
@@ -365,7 +361,6 @@ export interface ObsState extends DarkObs, NumbersObs, FirstLightObs, WebObs, Se
   /** Luminosity distance D_L in Mpc (converts intrinsic L_r -> observed nMgy). */
   distanceMpc: number;
   redshiftZ: number;
-  exposureScale: number;
   enableDust: boolean;
   /** 0 = canonical linear fg splat output; 1 = HDR display tonemap; 2 = linear full-scene Mode A readback. */
   presentMode: 0 | 1 | 2;
@@ -374,8 +369,6 @@ export interface ObsState extends DarkObs, NumbersObs, FirstLightObs, WebObs, Se
   /** Optional Mode A idealised space-telescope screen-pixel PSF + spider spikes ('off' = perfect 0-PSF optics). */
   telescopeOptics?: ModeATelescopeOpticsId;
   provenanceFilter: -1 | 0 | 1 | 2;
-  /** Legacy compatibility field. */
-  dustStepsPerSlab?: number;
   /** Shadows of the dust in the light of this many of the brightest star-forming regions (engine/gpu/dust-shafts.ts); unset or 0: none. */
   dustShafts?: number;
   /** Presentation Lupton brightness gain multiplier (default 1.0). */
@@ -449,8 +442,6 @@ export interface ObsState extends DarkObs, NumbersObs, FirstLightObs, WebObs, Se
   // --- Stage S0 v5 3D Volumetric Dust/Gas In-Scattering & Crepuscular God-Rays ---
   /** Tier-A 3D dust/PDR forward Mie + reflection-nebula in-scattering strength in [0, 2.5] (default 1.0). */
   volumetricScattering?: number;
-  /** Extraplanar dust and ionization cone scattering gain in [0, 2.5] (default 0.85). */
-  godRayStrength?: number;
   /** Wrenninge 3-octave multiple-scattering internal cloud glow multiplier in [0.2, 1.6] (default 1.0). */
   multiScatterBoost?: number;
 
@@ -569,8 +560,6 @@ export interface ObsState extends DarkObs, NumbersObs, FirstLightObs, WebObs, Se
   autoExposure?: boolean;
   /** Metering pattern for every automatic exposure, film bodies included. */
   meteringMode?: 'matrix' | 'centre' | 'spot' | 'highlight';
-  /** Legacy saved observation field. The telescope meters each image directly. */
-  adaptationTimeSec?: number;
   /** Request float16 extended-range HDR WebGPU swapchain where supported by browser/display. */
   preferHdrDisplay?: boolean;
   /** Optional host measurement of peak / reference white. Unity forces SDR. */

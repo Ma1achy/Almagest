@@ -37,7 +37,8 @@ import {
   type ProceduralGalaxyParams,
 } from '../types';
 import { associationClock } from './star-clusters';
-import { clusterStarLum, clusterStars } from '../scene/hii-clusters';
+import { regionMembers } from '../scene/region-members';
+import { clusterStarLum } from '../scene/hii-clusters';
 import {
   barTipRadius,
   boxMullerF32,
@@ -813,10 +814,10 @@ export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | n
 
 /** The brightest stars of the clusters that light nebulae, in the galaxy's own frame. */
 export function regionStars(ctx: GalaxyStructureContext): { buf: Float32Array<ArrayBuffer>; count: number } {
-  const seed = ctx.params.seed >>> 0, hii = ctx.hii, gas = ctx.gas;
+  const hii = ctx.hii, gas = ctx.gas;
   if (!hii || !gas || ctx.params.enableCameraStars === false) return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
   // By cluster, not by region: which clusters share a front changes with the disc's height, a star's number may not.
-  const pc = 1000 * gas.kpcPerUnit, all = hii.clusters.flatMap(c => clusterStars(c, seed, pc).stars.map(s => ({ c, s }))).sort((a, b) => a.s.key - b.s.key);
+  const pc = 1000 * gas.kpcPerUnit, all = regionMembers(ctx);
   const writer = new SplatBufferWriter(all.length);
   for (const { c, s } of all) writePoint(writer, c.centre[0] + s.at[0] / pc, c.centre[1] + s.at[1] / pc, c.centre[2] + s.at[2] / pc,
       gas.ionised.mappedStars * c.massMsun / hii.mass * s.light, 6 + Math.log10(Math.max(c.ageMyr, 1)), c.logZ, .0005, pointMeta[2 * SplatComponent.DISC + 1]!, 500000 + writer.count);
@@ -896,6 +897,8 @@ export class CameraStarfieldRefiner {
   private compactWords = new Uint32Array(0);
   private compactCount = 0;
   readonly cells: TreeCell[] = [];
+  /** Where the records of each cell of the last cut end; the first begins at 0. */
+  readonly spans: { end: number; cell: TreeCell }[] = [];
   drawn = 0;
   private lastPoseKey = '';
   private lastMemoStats: CameraStarfieldStats | null = null;
@@ -1345,7 +1348,7 @@ export class CameraStarfieldRefiner {
       maxDynamicSlots <= 0 || (local === 0 && !!this.ctx.gas)
     ) {
       const changed = this.prevCopiedCount !== 0;
-      this.prevCopiedCount = this.drawn = 0;
+      this.prevCopiedCount = this.drawn = this.spans.length = 0;
       const key = this.ctx?.params.solarNeighbourhood ? cameraFrame(camera).eye.join('/') : '';
       const weightsUnchanged = !changed && key === this.lastPoseKey;
       this.lastPoseKey = key;
@@ -1392,7 +1395,8 @@ export class CameraStarfieldRefiner {
     let records = outSplats;
     let weights = outWeights;
     let owners = outSourceAnchors;
-    const spans: { end: number; cell: TreeCell }[] | undefined = collectDebug ? [] : undefined;
+    const spans = this.spans;
+    spans.length = 0;
     const stride = RADIATIVE_SPLAT_3D_FLOATS;
     const distance = (x: number, y: number, z: number) => Math.sqrt(x*x + y*y + z*z);
     const taper = (r: number) => r <= CORE_CELLS ? 1 : r >= 1.96 ? 0 : 1 - smoothstep01(CORE_CELLS, 1.96, r);
@@ -1474,7 +1478,7 @@ export class CameraStarfieldRefiner {
       copiedCellCount++;
       written += nPrims;
 
-      spans?.push({ end, cell: { level, lo: [ix * cs, iy * cs, iz * cs], edge: cs, missing: false, owner } });
+      spans.push({ end, cell: { level, lo: [ix * cs, iy * cs, iz * cs], edge: cs, missing: false, owner } });
       return true;
     }, walk);
 
@@ -1498,7 +1502,7 @@ export class CameraStarfieldRefiner {
       let n = 0;
       let span = 0;
       for (let i = 0; i < written; i++) {
-        if (spans && i === spans[span]!.end) {
+        if (i === spans[span]!.end) {
           spans[span]!.end = n;
           span++;
         }
@@ -1510,10 +1514,10 @@ export class CameraStarfieldRefiner {
         if (outSourceAnchors) outSourceAnchors[n] = owners![i]!;
         n++;
       }
-      if (spans?.length) spans[span]!.end = n;
+      if (spans.length) spans[span]!.end = n;
       written = n;
     }
-    if (spans) {
+    if (collectDebug) {
       let first = 0;
       for (const { end, cell } of spans) {
         for (let i = first; i < end; i++) if (outWeights[weightStartIdx + i]! > 1e-4) {

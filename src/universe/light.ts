@@ -1,3 +1,4 @@
+import { cellIndex } from './rows';
 // From a member of a family to its record, its light, and the 64 bytes a renderer takes.
 import { type Name, uniform } from './census/chance';
 import { galaxy, type Galaxy } from './census/galaxy';
@@ -86,7 +87,7 @@ export function packEntry(g: Galaxy, out: DataView, o: number, merging: boolean)
   out.setUint16(o + 56, put(b.dustPower), true); out.setUint16(o + 58, put(b.radio), true); out.setUint16(o + 60, put(b.xray / 1e30) , true); out.setUint16(o + 62, put(b.nucleus / 1e30), true);
 }
 export function placeEntry(out: DataView, o: number, cell: Vec3, offset: Vec3, z: number, fade: number) {
-  for (let a = 0; a < 3; a++) out.setInt32(o + 4 * a, cell[a]!, true);
+  for (let a = 0; a < 3; a++) out.setInt32(o + 4 * a, cellIndex(cell[a]!), true);
   for (let a = 0; a < 3; a++) out.setUint16(o + 12 + 2 * a, Math.max(0, Math.min(65535, Math.floor((offset[a]! + 0.5) * 65536))), true);
   out.setUint16(o + 30, Math.min(65535, Math.round(Math.log2(1 + z) * 5000)), true);
   out.setUint8(o + 19, byte(fade * 255));

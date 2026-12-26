@@ -1,3 +1,4 @@
+import { fakeSession } from './interface/rig';
 import { describe, expect, it } from 'vitest';
 import { mappedStars } from '../../src/engine/volume/starlight';
 import { cameraFocalPx, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
@@ -11,7 +12,7 @@ import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, VolumeKind, Word, metaArchetype } from '../../src/makers/galaxy/types';
 import { f16BitsToF32 } from '../../src/makers/galaxy/procedural';
 import sed from '../../src/generated/default_sed_v2.json';
-import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
+import { defaultSessionState } from '../../src/session/renderer-session';
 
 const mw = findScenario('milky_way');
 // These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
@@ -100,13 +101,8 @@ describe('Milky Way scenario', () => {
   });
 
   it('returns the foreground sky layers when another scenario follows it, but not after a link', () => {
-    const open = (scenarioId?: string, state = defaultSessionState(640, 480)) => {
-      const session = Object.assign(Object.create(RendererSession.prototype), state,
-        {activeScenario: mw, scenarioSky: {}, qualityTier: 'desktop_96k', renderer: {freshScene() {}}}) as RendererSession;
-      if (scenarioId) (session as unknown as {useScenario(s: unknown): void}).useScenario(findScenario(scenarioId));
-      return session;
-    };
-    const session = open('milky_way');
+    const session = fakeSession('milky_way', 640, 480);
+    session.applyPreset('milky_way');
     expect(session.obs.enableForegroundStars).toBe(false);
     // Only a galaxy seen from Earth has the Milky Way's stars before it.
     session.applyPreset('spiral');
@@ -121,7 +117,7 @@ describe('Milky Way scenario', () => {
     expect(session.obs.enableForegroundStars).toBe(false);
     expect(session.camera.flyPos).toEqual(SUN_POSITION);
     // A saved link carries the user's own sky toggles; a preset change keeps them.
-    const link = open(undefined, defaultSessionState(640, 480, 'barred'));
+    const link = fakeSession('barred', 640, 480);
     link.obs.enableForegroundStars = true;
     link.obs.cirrusStrength = .5;
     link.applyPreset('spiral');

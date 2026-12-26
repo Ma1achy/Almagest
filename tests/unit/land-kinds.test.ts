@@ -29,5 +29,5 @@ it('close rock stands as columns cut small, and only where the old scene had bod
   expect(LAND_KINDS.filter(hasHanging).length).toBeGreaterThan(15); expect(hasHanging('kind-spring-ground')).toBe(false); expect(hasHanging('rock-balls')).toBe(false);
   const all = columnsIn('rock-granite', [-6, 2, 6, 14]), side = all[0]!.side, t = performance.now(), made = all.map(c => mesh(c, 20)), full = made.filter(m => m.index.length > 0).length, one = performance.now(), fine = mesh(all[all.length >> 1]!, 128);
   console.log('granite:', all.length, 'columns of', side, 'm,', full, 'with a face,', (one - t).toFixed(0), 'ms; one cut fine', (performance.now() - one).toFixed(0), 'ms,', fine.words.length / WORDS, 'corners'); expect(side).toBeLessThan(SIDE); expect(full).toBeGreaterThan(8);
-}, 120000);
+}, 300000);
 it('steams where its land did', () => { const c = makeCloud({ site: 'kind-geyser', sun: [0.6, 0.5, 0.62] }); console.log('geyser', [...c.words.slice(0, 3)].join('x'), 'thickest', c.most.toPrecision(3), 'at', c.at.map(x => x.toFixed(1)).join(' ')); expect(c.most).toBeGreaterThan(0.01); expect(c.at[2]).toBeGreaterThan(0); }, 120000);

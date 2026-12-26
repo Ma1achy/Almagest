@@ -23,7 +23,7 @@
 import type { Params } from '../params';
 import { Stream } from '../streams';
 import { LIVE_DISC, LiveSystem, liveCount, liveSplit, type LiveGalaxy } from './live';
-import { randF32 } from '../rng';
+import { randF32 } from '../../../../core/rng';
 
 /** The leapfrog step (`dt`, app23.js:L360). */
 export const MERGER_DT = 0.012;
@@ -560,30 +560,6 @@ export function liveSystemOf(
   });
 }
 
-/** The cores' positions at snapshot `s` of a phase (6 numbers: core 0 then core 1). */
-export function snapshotCores(ph: CorePhase, s: number): number[] {
-  const o = s * 12;
-  const a = ph.snaps;
-  return [
-    a[o] as number,
-    a[o + 1] as number,
-    a[o + 2] as number,
-    a[o + 6] as number,
-    a[o + 7] as number,
-    a[o + 8] as number,
-  ];
-}
-
-/** The step (kick index) at which snapshot `s` of the chosen phase is taken (`s · every`). */
-export function chosenSnapshotStep(ph: CorePhase, s: number): number {
-  return s * ph.every;
-}
-
-/** The step of snapshot `s` of the future phase: `(s + 1) · every` (v21 keeps none at its start). */
-export function futureSnapshotStep(ph: CorePhase, s: number): number {
-  return (s + 1) * ph.every;
-}
-
 /**
  * Snapshot budget (ADR 0009): the number of f16 timeline snapshots the stars keep, and what they cost.
  * The reference keeps about 90 for the way in and up to 420 for the horizon; here a cap on the
@@ -833,12 +809,6 @@ export function initialCore(p: MergerParams, g: number): CoreState {
   }
   return c as CoreState;
 }
-
-// ---------------------------------------------------------------------------------------------
-// The timeline: mTime to snapshots, and the framing
-
-/** Where the state at `mTime` comes from. */
-export type SnapSource = 'timeline' | 'chosen' | 'future' | 'horizon';
 
 /**
  * A fractional snapshot index of one table, and the blend between its two neighbours: the state at
@@ -1232,19 +1202,4 @@ export function describeMerger(
     rows,
     picks,
   };
-}
-
-/** The memory the stars take on the GPU, in bytes (ADR 0009's budget). */
-export function memoryBudget(d: MergerDesc): Record<string, number> {
-  const N = d.total;
-  const out = {
-    state: N * 16 * 2,
-    ic: N * 16,
-    timelineF16: d.rows[0] * N * 8,
-    futureF16: d.rows[1] * N * 8,
-    closingF32: 2 * N * 16,
-    cores: d.cores.byteLength,
-    current: N * 16,
-  };
-  return { ...out, total: Object.values(out).reduce((a, b) => a + b, 0) };
 }

@@ -1,3 +1,4 @@
+import { fakeSession } from './interface/rig';
 import { describe, expect, it } from 'vitest';
 import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
 import { stellarBudget } from '../../src/makers/galaxy/physics/galaxy-model';
@@ -7,7 +8,7 @@ import {
 } from '../../src/makers/galaxy/real-galaxies';
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
-import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
+import { defaultSessionState } from '../../src/session/renderer-session';
 import { emittedObservables, engineGas, engineSfr } from '../../tools/real-galaxies/observables';
 
 // Measured inputs, copied from the cited papers in real-galaxies.ts. A change
@@ -211,8 +212,7 @@ describe('real galaxies', () => {
   });
 
   it('returns the default distance when another scenario follows a real galaxy', () => {
-    const session: RendererSession = Object.assign(Object.create(RendererSession.prototype),
-      defaultSessionState(640, 480, 'spiral'), { activeScenario: findScenario('spiral'), scenarioSky: {}, qualityTier: 'desktop_96k', renderer: { freshScene() {} } });
+    const session = fakeSession('spiral', 640, 480);
     const initial = { ...defaultSessionState(640, 480, 'spiral').obs };
     session.applyPreset('real_m31');
     expect(session.obs.distanceMpc).toBe(M31.distanceMpc);

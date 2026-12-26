@@ -228,7 +228,6 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
               bandLabels: arg.sc.obs.band_names,
               distanceMpc: arg.sc.obs.distance_mpc,
               redshiftZ: arg.sc.obs.redshift_z,
-              exposureScale: arg.sc.obs.exposure_scale,
               enableDust: arg.sc.obs.enable_dust,
               presentMode: 0,
               provenanceFilter: arg.sc.obs.provenance_filter,
@@ -419,7 +418,6 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
       shaderDebugMode: 0,
       showAxesAndDustBox: true,
       showOctree: true,
-      showFlyReticle: true,
     });
   });
   await page.waitForTimeout(450);
@@ -433,7 +431,6 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
       shaderDebugMode: 0,
       showAxesAndDustBox: false,
       showOctree: false,
-      showFlyReticle: false,
       showCriticalCaustics: false,
     });
   });
@@ -749,11 +746,11 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
     'v5_vol_01_edge_on_no_godrays.png',
     `window.__galaxyViewer.setPreset('Edge-on with dust');
      window.__galaxyViewer.setSurveyPreset('hst_true_halpha');
-     window.__galaxyViewer.setObs({ volumetricScattering: 0.0, godRayStrength: 0.0 });`,
+     window.__galaxyViewer.setObs({ volumetricScattering: 0.0 });`,
   );
   const edgeWithVol = await captureV4(
     'v5_vol_02_edge_on_volumetric_godrays.png',
-    `window.__galaxyViewer.setObs({ volumetricScattering: 1.25, godRayStrength: 1.35 });`,
+    `window.__galaxyViewer.setObs({ volumetricScattering: 1.25 });`,
   );
   // Enabling 3D volumetric scattering & crepuscular god-rays measurably illuminates backlit dust & extra-planar shafts!
   expect(edgeWithVol.meanR + edgeWithVol.meanG + edgeWithVol.meanB).toBeGreaterThan(
@@ -769,17 +766,17 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
      window.__galaxyViewer.setPreset('quenched_s0');
      window.__galaxyViewer.setParams({ dust: 0.72, agnStrength: 0.95, agnConeDeg: 28 });
      window.__galaxyViewer.setCamera({ inclDeg: 78, azDeg: 22, paDeg: 0, zoom: 1.18 });
-     window.__galaxyViewer.setObs({ volumetricScattering: 1.2, godRayStrength: 1.45 });`,
+     window.__galaxyViewer.setObs({ volumetricScattering: 1.2 });`,
   );
   await captureV4(
     'v5_vol_05_cen_a_warped_torus_godrays.png',
     `window.__galaxyViewer.setPreset('centaurus_a');
-     window.__galaxyViewer.setObs({ volumetricScattering: 1.2, godRayStrength: 1.35 });`,
+     window.__galaxyViewer.setObs({ volumetricScattering: 1.2 });`,
   );
   await captureV4(
     'v5_vol_06_spiral_arm_48x_pillars_reflection.png',
     `window.__galaxyViewer.setPreset('Grand design');
-     window.__galaxyViewer.setObs({ volumetricScattering: 1.15, godRayStrength: 1.0 });
+     window.__galaxyViewer.setObs({ volumetricScattering: 1.15 });
      window.__galaxyViewer.setCamera({ inclDeg: 38, azDeg: 20, paDeg: 10 });
      window.__galaxyViewer.setZoom(48.0, [0.94, 0.38, 0.0]);`,
   );
@@ -788,7 +785,6 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
     window.__galaxyViewer!.setDebugOverlay({ shaderDebugMode: 0 });
     window.__galaxyViewer!.setObs({
       volumetricScattering: 1.0,
-      godRayStrength: 0.85,
     });
   });
 

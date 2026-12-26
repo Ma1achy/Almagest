@@ -1,4 +1,5 @@
 /** The map: the world's net of degrees, the orbits, the things in it, and you. It is drawn once the engine is there, and comes with it. */
+import { warmBody } from './warm';
 import type { Digicam } from './digicam';
 import type { Engine } from './engine';
 import { brackets, dotted, toDots } from './over';
@@ -75,5 +76,6 @@ export function chart(d: Dots, m: Digicam, e: Engine, f: Frame) {
   }
   if (m.journey!.draw(d, e, f)) return;
   const p = m.mapPick;
+  warmBody(e, p?.id, 'marked');
   if (p) { d.textEnd(p.name, f.edge, f.top); d.textEnd(p.id && p.distance < .01 * e.sphere(p.id)!.radiusM ? 'Here' : say.length(p.distance) + ' from you', f.edge, f.top + 13, GREY); }
 }

@@ -50,7 +50,7 @@ export interface VtSceneInput {
   key: string;
   galaxies: VtGalaxy[];
   gasMapPx?: number;
-  catalogue?: { splats: Float32Array; count: number };
+  catalogue?: { splats: Float32Array; count: number; gasLayers?: import('./gas').GasLayerInputs[] };
   /** kpc per world unit of the scene. */
   kpcPerUnit: number;
   /** The compiled VolumetricUniform (all floats). */

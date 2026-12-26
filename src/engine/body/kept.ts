@@ -26,3 +26,25 @@ export class Kept<T> {
     for (;;) { if (this.held.has(key)) return null; const step = work.next(); if (step.done) return { is: step.value }; yield; }
   }
 }
+
+export class RequiredTable<T> {
+  private requested = '';
+  private refused = '';
+  constructor(private readonly kept: Kept<T>, private readonly fault: (error: unknown) => void) {}
+
+  ask(key: string, work: () => Generator<void, T>, again: () => void): { value?: T; holding: boolean } {
+    if (key !== this.refused) this.refused = '';
+    const value = this.kept.peek(key);
+    if (value !== undefined || this.refused === key) return { value, holding: false };
+    if (this.requested !== key) {
+      this.requested = key;
+      this.kept.soon(key, work).catch((error: unknown) => {
+        if (key === this.requested) this.refused = key;
+        this.fault(error);
+      }).finally(() => {
+        if (key === this.requested) { this.requested = ''; again(); }
+      });
+    }
+    return { holding: true };
+  }
+}

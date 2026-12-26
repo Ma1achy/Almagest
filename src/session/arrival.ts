@@ -1,0 +1,61 @@
+import { spawn } from '../core/spawn';
+import type { Post } from '../universe/pool';
+import { recordBuild } from '../core/build';
+import { workShelf } from '../engine/work';
+import { nowIn } from '../universe/now';
+import { firstSky } from '../universe/first-sky';
+import { seedOf } from '../names/universe';
+import { commonIn, type Common } from '../universe/common';
+import { type Host, Universe, type Start } from './universe';
+
+interface Opening {
+  universe: Universe;
+  start?: Start;
+  ready: Promise<void>;
+}
+
+const waiting = new WeakMap<Host, Opening>();
+
+function begin(host: Host, seed: number, how: Common, start?: Start): Opening {
+  const universe = createUniverse(host, seed, how);
+  const build = recordBuild(), shelf = workShelf();
+  const ready = build && shelf ? universe.remember(build, shelf) : Promise.resolve();
+  return { universe, start, ready };
+}
+
+export function prepareOpening(host: Host, seed: number, start: Start, how: Common) {
+  if (typeof Worker === 'undefined') return;
+  waiting.get(host)?.universe.close();
+  const item = begin(host, seed, how, start);
+  waiting.set(host, item);
+  const stop = () => {
+    if (waiting.get(host) !== item) return;
+    waiting.delete(host);
+    item.universe.close();
+  };
+  void item.ready.then(() => {
+    if (waiting.get(host) === item) return item.universe.prepareStart(start);
+  }).catch(stop);
+  return stop;
+}
+
+export async function openUniverse(host: Host, at?: string, start?: Start, made?: (u: Universe) => void): Promise<Universe> {
+  const seed = seedOf(host.obs), how = commonIn(host.obs), ahead = waiting.get(host);
+  const use = ahead && !at && start && start === ahead.start && ahead.universe.seed === seed && ahead.universe.now === nowIn(how, host.clock?.now);
+  const { universe, ready } = use ? ahead : begin(host, seed, how, start);
+  if (use) waiting.delete(host);
+  made?.(universe);
+  try {
+    await ready;
+    await universe.open(at, start, firstSky);
+    return universe;
+  } catch (error) {
+    universe.close();
+    throw error;
+  }
+}
+
+function createUniverse(host: Host, seed: number, how: Common) {
+  const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
+  return new Universe(host, failed => spawn('universe', () => new Worker(new URL('../universe/worker.ts', import.meta.url), { type: 'module' }), failed) as unknown as Post, Math.max(1, Math.min(4, cores - 2)), seed, how);
+}

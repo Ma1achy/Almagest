@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import comp from '../../src/engine/volume/shaders/dust-composition.wgsl?raw';
+import comp from './dust-composition.wgsl?raw';
 import {
   draineAlbedo, draineG, dustCompositionUniform, f99, f99Relative, qPAH, rVFromDensity,
 } from '../../src/makers/galaxy/physics/dust/composition';

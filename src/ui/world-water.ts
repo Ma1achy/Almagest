@@ -1,0 +1,20 @@
+import { faceOf } from '../core/cube';
+import { groundOfCell, type GroundNow } from '../engine/fields/near';
+import type { Land } from '../kinds/planet/land/relief';
+import type { V3 } from './travel';
+
+export function waterDepth(land: Land,radiusM:number,frame:string,level:number) {
+  const cells=new Map<string,GroundNow>();
+  const n=2**level, index=(x:number)=>Math.min(n-1,Math.floor((x+1)*n/2));
+  return (p:V3)=>{
+    const {face,u,v}=faceOf(p);
+    const at=[face,index(u),index(v)] as const,key=at.join('/');
+    let cell=cells.get(key);
+    if (!cell) {
+      cell=groundOfCell(land,radiusM,{frame,level,at});
+      if (cells.size>=6) cells.delete(cells.keys().next().value!);
+      cells.set(key,cell);
+    }
+    return cell.depth!(p);
+  };
+}

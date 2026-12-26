@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { bareImports } from './bare-imports.mjs';
 
 /** The layers of src, lowest first: each imports only from its own and from those before it. */
 export const LAYERS = [['core'], ['generated'], ['universe'], ['makers'], ['engine'], ['kinds'], ['session', 'journey', 'names', 'search', 'guide', 'observe'], ['ui', 'app', 'main.ts', 'headless.ts']];
@@ -18,6 +19,7 @@ export const SAYS = {
   kinds: 'A kind imports no other kind. Move what both need into src/engine or a folder of its own beside the kinds.',
   chance: 'Math.random gives another world each time. Draw from a seeded stream (src/core/streams.ts).',
   clock: 'Time is an input. Take the moment as an argument from the caller; the page reads the clock.',
+  bare: 'The base loads a photographic pass or its data. Put it behind an enabled guest and pass the base plain records.',
   storage: 'Only the page keeps things in the browser. Take a small store { get, set } as an argument.',
 };
 
@@ -27,12 +29,14 @@ function resolved(files, from, spec) {
   return [path, `${path}.ts`, `${path}/index.ts`, path.replace(/\.js$/, '.ts')].find(p => files.has(p)) ?? null;
 }
 
-function* imports(tree) {
+function* imports(tree, urls = false) {
   const stack = [tree];
   while (stack.length) {
     const n = stack.pop();
     if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier) yield [n.moduleSpecifier.text, n];
     else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments[0] && ts.isStringLiteralLike(n.arguments[0])) yield [n.arguments[0].text, n];
+    else if (urls && ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) yield [null, n];
+    else if (urls && ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'URL' && n.arguments?.[0] && ts.isStringLiteralLike(n.arguments[0])) yield [n.arguments[0].text, n];
     else if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument) && ts.isStringLiteral(n.argument.literal)) yield [n.argument.literal.text, n];
     ts.forEachChild(n, c => { stack.push(c); });
   }
@@ -51,7 +55,9 @@ function* uses(tree) {
 }
 
 /** Every place that breaks a rule. `files`: path from the root -> text. `key` names a place by its last folder and its text, not by its line or its place in the tree, so that moving folders changes nothing. */
-export function places(files) {
+export function barePage(files) { return bareImports(files, imports, resolved); }
+
+export function places(files, bare = barePage(files)) {
   const out = [], near = f => f.split('/').slice(-2).join('/');
   for (const [file, text] of files) {
     if (!/\.(ts|wgsl)$/.test(file) || file.endsWith('.d.ts')) continue;
@@ -69,7 +75,7 @@ export function places(files) {
     for (const [spec, node] of imports(tree)) goes(spec, tree.getLineAndCharacterOfPosition(node.getStart()).line + 1);
     for (const [rule, node] of uses(tree)) if (rule === 'chance' || !page) put(rule, node, node.getText().slice(0, 60));
   }
-  return out;
+  return out.concat(bare.violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */
@@ -81,8 +87,10 @@ export function against(list, found) {
 
 export function read(root) {
   const files = new Map();
+  const entry = join(root, 'bare.html');
+  if (existsSync(entry)) files.set('bare.html', readFileSync(entry, 'utf8'));
   for (const d of readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })) {
-    if (!d.isFile() || !/\.(ts|wgsl)$/.test(d.name)) continue;
+    if (!d.isFile() || !/\.(ts|wgsl|json|txt)$/.test(d.name)) continue;
     const path = join(d.parentPath, d.name); files.set(relative(root, path).split(sep).join('/'), readFileSync(path, 'utf8'));
   }
   return files;
@@ -90,7 +98,9 @@ export function read(root) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), path = join(root, 'tools/rules.json'), less = process.argv.includes('--less');
-  const found = places(read(root)), entry = ({ rule, key }) => ({ rule, key });
+  const files = read(root), bare = barePage(files);
+  console.log(`Bare page and workers: ${bare.bytes} source bytes across ${bare.files.length} files`);
+  const found = places(files, bare), entry = ({ rule, key }) => ({ rule, key });
   const order = l => [...l].sort((a, b) => a.rule.localeCompare(b.rule) || a.key.localeCompare(b.key)), write = l => writeFileSync(path, `[\n${order(l).map(x => ' ' + JSON.stringify(x)).join(',\n')}\n]\n`);
   if (!existsSync(path)) { write(found.map(entry)); console.log(`${found.length} places of today listed`); process.exit(0); }
   const list = JSON.parse(readFileSync(path, 'utf8')), { fresh, mended } = against(list, found);

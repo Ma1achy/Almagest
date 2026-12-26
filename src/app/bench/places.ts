@@ -6,14 +6,15 @@
 // so Node tools can bundle this file without WASM or WebGPU.
 
 import { USUAL_UNIVERSE } from '../../names/universe';
-import { numberOf } from '../../names/number';
-import type { StarAt, Where } from '../../names/where';
+import { numberOf, readNumber } from '../../names/number';
+import type { Where } from '../../names/where';
+import { galaxySeed, starSeed, type StarPlace } from '../../universe/address';
 import type { Address } from '../../universe/interface';
 import { SCENE_RD } from '../../core/dynamics-units';
 import type { FrameTelemetry } from '../../engine/renderer';
 import type { FlightFrames } from '../../core/camera';
 
-export const BENCH_PLACE_SET_VERSION = '2026-12-26.1';
+export const BENCH_PLACE_SET_VERSION = '2026-12-26.2';
 
 export type PlaceId = 'disc' | 'galaxy' | 'cluster' | 'merger' | 'system' | 'planet' | 'ground' | 'plants';
 export type PlaceGroup = 'galaxy' | 'universe' | 'system' | 'surface';
@@ -35,7 +36,7 @@ export interface UniversePlace {
   /** Seed of the universe (USUAL_UNIVERSE = 1). */
   seed: number;
   /** Address in the one universe (`galaxy`, optional `star`, `body`, `point`). */
-  where: Where & { galaxy: Address };
+  where: Pick<Where, 'body' | 'point'> & { galaxy: Address; star?: { in: StarPlace; seed: number } };
   /** Human-readable universe number (`UnG ...` or `UnS ...`). */
   number: string;
   /** Fixed universe clock moment (steps since epoch) so orbits and spin match every run. */
@@ -54,37 +55,20 @@ const FIELD_GALAXY: Address = { level: 10, cell: [209, 459, 220], path: [0] };
 const CLUSTER_GALAXY: Address = { level: 7, cell: [35, 51, 17], path: [1] };
 const MERGER_GALAXY: Address = { level: 10, cell: [203, 436, 210], path: [0] };
 
-// Stars in HOME_GALAXY (seed 1) found by Finder.ask over HOME_GALAXY's real StarField.
-// Verified bit-for-bit against FarStars.star(HOME_GALAXY, star.in) in tests/unit/bench-places.test.ts.
-const SYSTEM_STAR: StarAt = {
-  seed: 4592249732145359,
-  at: [1.0999784469604492, 0.00020585469610523432, 0.004097516182810068],
-  light: 0.4228518340096317,
-  age: 4.45079,
-  metals: 0.001268,
-  crowd: 7,
-  in: [8, 175, 0, 0, 31],
-};
+function worldAt(number: string) {
+  const target = readNumber(number);
+  if ('wrong' in target || !target.star || !target.body) throw new Error('No world at ' + number);
+  const { galaxy, star, body } = target;
+  const seed = starSeed(galaxySeed(USUAL_UNIVERSE, galaxy), star);
+  return { galaxy, star: { in: star, seed }, body };
+}
 
-const GROUND_STAR: StarAt = {
-  seed: 5372340235267580,
-  at: [1.0988723039627075, -0.0015137131558731198, 0.0044626519083976746],
-  light: 0.01944217351671847,
-  age: 1.45902,
-  metals: -0.0578,
-  crowd: 7,
-  in: [8, 175, -1, 0, 1520],
-};
-
-const PLANTS_STAR: StarAt = {
-  seed: 1035877921211375,
-  at: [1.0966746807098389, 0.002561250003054738, 0.005004905164241791],
-  light: 2.1717749796455474,
-  age: 3.99542,
-  metals: -0.01639,
-  crowd: 7,
-  in: [8, 175, 0, 0, 37],
-};
+// source: FarStars.ring in the proof tour's disc.
+const SEA = worldAt('UnS 4Q6Q VGG4-ACPJMGG01DED-A5-Z');
+const ROCK = worldAt('UnS 4Q6Q VGG4-MSEJM88000Y-A1-W');
+// source: Growth.causes on sunlit land above sea level. The rock faces its star at zero longitude.
+const TREES = { lat: -35, lon: -25 };
+const GROUND = { lat: 0, lon: 0 };
 
 function place(spec: Omit<UniversePlace, 'seed' | 'number' | 'moment'> & { moment?: bigint }): UniversePlace {
   const num = numberOf(spec.where);
@@ -145,17 +129,17 @@ export const UNIVERSE_PLACES: readonly UniversePlace[] = [
     id: 'system',
     group: 'system',
     label: 'Star system',
-    where: { galaxy: HOME_GALAXY, star: SYSTEM_STAR },
+    where: { galaxy: SEA.galaxy, star: SEA.star },
     view: { kind: 'system', distAu: 1.05, elevDeg: 24, sweepDeg: 28, fov: 50 },
-    search: { kind: 'star', query: 'planet with moons' },
+    search: { kind: 'star', query: 'star with at least three planets' },
     edit: DUST_EDIT,
   }),
   place({
     id: 'planet',
     group: 'system',
     label: 'Orbit over a planet',
-    where: { galaxy: HOME_GALAXY, star: SYSTEM_STAR, body: 'A4' },
-    view: { kind: 'planet', body: 'A4', altitudeRadii: 1.55, sweepDeg: 26, fov: 48 },
+    where: SEA,
+    view: { kind: 'planet', body: SEA.body, altitudeRadii: 1.55, sweepDeg: 26, fov: 48 },
     search: { kind: 'star', query: 'ocean world' },
     edit: DUST_EDIT,
   }),
@@ -163,8 +147,8 @@ export const UNIVERSE_PLACES: readonly UniversePlace[] = [
     id: 'ground',
     group: 'surface',
     label: 'Low flight over ground',
-    where: { galaxy: HOME_GALAXY, star: GROUND_STAR, body: 'A1', point: { lat: -6.8686, lon: 88.3388 } },
-    view: { kind: 'ground', body: 'A1', lat: -6.8686, lon: 88.3388, altitudeM: 160, distanceM: 1200, pitchDownDeg: 10, fov: 55 },
+    where: { ...ROCK, point: GROUND },
+    view: { kind: 'ground', body: ROCK.body, ...GROUND, altitudeM: 160, distanceM: 1200, pitchDownDeg: 10, fov: 55 },
     search: { kind: 'star', query: 'rock world' },
     edit: DUST_EDIT,
   }),
@@ -172,9 +156,9 @@ export const UNIVERSE_PLACES: readonly UniversePlace[] = [
     id: 'plants',
     group: 'surface',
     label: 'Standing among plants',
-    where: { galaxy: HOME_GALAXY, star: PLANTS_STAR, body: 'A1', point: { lat: 5.8935, lon: 3.2904 } },
-    view: { kind: 'plants', body: 'A1', lat: 5.8935, lon: 3.2904, eyeHeightM: 1.7, walkM: 8, panDeg: 22, fov: 55 },
-    search: { kind: 'surface', query: 'ocean world with o2 > 0.02, sunlit land, T 8..24 C, wet > 0.42, trees >= 20' },
+    where: { ...SEA, point: TREES },
+    view: { kind: 'plants', body: SEA.body, ...TREES, eyeHeightM: 1.7, walkM: 8, panDeg: 22, fov: 55 },
+    search: { kind: 'surface', query: 'ocean world with o2 > 0.02, sunlit land, trees >= 20' },
     edit: DUST_EDIT,
   }),
 ];

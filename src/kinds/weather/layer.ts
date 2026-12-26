@@ -10,15 +10,13 @@ import { retire } from '../../engine/gpu/retired';
 import { takeTurn } from '../../engine/gpu/turns';
 import { noteFault, spawn } from '../../core/spawn';
 import { deviceMemoryBudget } from '../../engine/gpu/memory-budget';
-import { fromMaps, MapMaker, pageBytes, ROOM, ROOMS, wordRooms, type Box, type Source } from './columns/maps';
+import { MapMaker, pageBytes, ROOM, ROOMS, wordRooms, type Box, type Source } from './columns/maps';
 import { FINE_WIDE } from './core';
 import { LAND_FINE, type Ask, type Tell, type World } from './desk';
 import { hillsAt, placed, shareFor } from './place';
 import { frameAt, marchWords, MARCH_BYTES, pictureCode, pictureWords, PICTURE_BYTES, PICTURE_LAYERS, skyWords, SKY_BYTES, spanCount, type SheetAt, type V3, type VolAt } from './march/sky';
 import { DomeMaker } from './march/dome-maker';
 import { TowardMaker, volBytes } from './march/toward';
-
-export { fromMaps };
 /** Rays a pixel of a view that stands; pixels across a tile, a pass each. A tile of 32 took 113 ms on the chip from a plane at 9 km, where low rays run through whole decks of cloud; no piece may take 100. */
 export const RAYS = 16, ACROSS = 16;
 /** Tiles in a row of the sheet (picture.wgsl SHEET). */

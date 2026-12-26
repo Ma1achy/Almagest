@@ -227,6 +227,7 @@ fn ks_classify(
     }
   }
   // #place ray_class
+  // #count ray_classed
   ks_wg_cls[li] = ks_pixel_bits(cls, n_hit);
   workgroupBarrier();
   if (li == 0u) {

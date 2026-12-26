@@ -19,12 +19,15 @@ export interface Read { name: PageName; slot: number; when: number }
 interface Chosen { reads: Read[]; texelPx: number; heights: Heights; floorKm: number }
 export const chosenPages = new WeakMap<PageTable, Map<number, Chosen>>();
 
+/** How low a face may lie while its page is not made: deeper than any ground (relief.ts BOTTOM_M). */
+export const UNMADE_KM = -30;
+
 const levelOf = (table: PageTable, slot: number) => table.names[3 * slot]! >>> 11 & 31;
-/** `views`: the picture, then what is likely seen after it. At most `most` pages: what is seen last goes first, and of that the finest. */
+/** `views`: the picture, then what is likely seen after it. At most `most` pages, the four finer ones of a page all or none: what is seen last goes first, and of that the finest. */
 export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3), enough = Infinity): Read[] {
   const out: Read[] = [], width = texelKm(radiusKm);
   let floor = Infinity;
-  for (let face = 0; face < 6; face++) { const s = table.find({ ball, face, level: 0, i: 0, j: 0 }); floor = Math.min(floor, s < 0 ? -30 : heights.low[s]!); }
+  for (let face = 0; face < 6; face++) { const s = table.find({ ball, face, level: 0, i: 0, j: 0 }); floor = Math.min(floor, s < 0 ? UNMADE_KM : heights.low[s]!); }
   let row: (Read & { from: number })[] = Array.from({ length: 6 }, (_, face) => { const name = { ball, face, level: 0, i: 0, j: 0 }, slot = table.find(name); return { name, slot, from: slot, when: 0 }; });
   while (row.length && out.length < 4 * table.capacity) {
     const next: typeof row = [];
@@ -45,7 +48,8 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
     row = next;
   }
   // A coarser page is never seen later than its finer ones, so none loses it here.
-  const chosen = out.length <= most ? out : out.sort((a, b) => a.when - b.when || a.name.level - b.name.level).slice(0, most);
+  const whole = most < 6 ? most : most - (most - 6) % 4;
+  const chosen = out.length <= most ? out : out.sort((a, b) => a.when - b.when || a.name.level - b.name.level).slice(0, whole);
   if (Number.isFinite(most)) {
     if (!chosenPages.has(table)) chosenPages.set(table, new Map());
     chosenPages.get(table)!.set(ball, { reads: chosen, texelPx, heights, floorKm: radiusKm + floor });

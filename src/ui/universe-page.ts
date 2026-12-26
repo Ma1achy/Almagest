@@ -2,6 +2,7 @@
  * The pages where universes are made and found again; the main menu leads to them (menu-page.ts). They come with the engine and are entered in one
  * place, `Digicam.attach`: without the `UNIVERSES` there, there is no menu and no file is taken.
  */
+import { mark } from '../core/start';
 import type { Digicam } from './digicam';
 import type { Picture, Row } from './rows';
 import type { Made } from './universes';
@@ -25,7 +26,7 @@ export class UniversePage {
   draft: { name: string; seed: number; words: string; start: Made['start'] } & Settings | null = null;
   /** Which of the two settings have a row. */ settings = new Set<Kind>(ANSWERED);
   /** What stands behind the page of a new one, or is on its way: for which choice. */
-  private seen: { key: string; there: boolean; comes: Promise<void> | null } | null = null;
+  private seen: { stop?: () => void; key: string; there: boolean; comes: Promise<void> | null } | null = null;
   /** One is being made. */
   making = false;
   constructor(private readonly m: Digicam) {}
@@ -116,9 +117,15 @@ export class UniversePage {
   /** Called with every change: a choice that rests for a moment is shown, and what was there before comes back when the page is left. */
   follow() {
     const m = this.m, d = this.draft; if (this.making) return;
-    if (!d || !m.outside || m.page?.id !== 'universe' && m.page?.id !== 'causes') { if (this.seen) { this.seen = null; m.menu!.putBack(); } return; }
-    const key = d.seed + ' ' + d.start; if (this.seen?.key === key) return;
-    const s = this.seen = { key, there: false, comes: null };
+    if (!d || !m.outside || m.page?.id !== 'universe' && m.page?.id !== 'causes') { if (this.seen) { this.seen.stop?.(); this.seen = null; m.menu!.putBack(); } return; }
+    const how = commonIn(d), key = [d.seed, d.start, how.began].join(' ');
+    if (this.seen?.key === key) return;
+    this.seen?.stop?.();
+    const s: NonNullable<typeof this.seen> = { key, there: false, comes: null };
+    this.seen = s;
+    if (typeof Worker !== 'undefined') void import('../session/arrival').then(({ prepareOpening }) => {
+      if (this.seen === s && !s.comes) s.stop = prepareOpening(m.engine!.session, d.seed, d.start, how);
+    }).catch((error: unknown) => console.warn('Could not prepare the first galaxy', error));
     m.later('preview', 900, () => { if (this.seen === s && !this.making) this.show().catch((x: unknown) => { if (this.seen === s && !this.making) this.none(x); }); });
   }
   /** The galaxy it begins in, behind the page. */
@@ -133,7 +140,7 @@ export class UniversePage {
   /** Into what stands behind the page; it is made first where it is not there yet. */
   private create() {
     const m = this.m, e = m.engine!, d = this.draft!, how = commonIn(d), u: Omit<Made, 'id'> = { name: d.name || (d.words || 'Universe ' + d.seed), seed: d.seed, start: d.start }; setCommon(u, how);
-    if (this.making) return m.sound('no'); this.follow(); if (!this.seen) return; this.making = true; if (!this.seen.there) m.tell('Making ' + u.name, 'white', 120000);
+    if (this.making) return m.sound('no'); this.follow(); if (!this.seen) return; mark('Create'); this.making = true; if (!this.seen.there) m.tell('Making ' + u.name, 'white', 120000);
     this.show().then(() => {
       this.making = false; this.seen = this.draft = null; e.entered = e.shelf.add(u).id; setCommon(e.session.obs, how); m.menu!.goInto(); m.sound('ok'); m.tell(u.name, 'green');
     }, (x: unknown) => { this.making = false; this.none(x, u.name); });

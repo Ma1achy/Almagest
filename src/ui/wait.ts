@@ -19,6 +19,9 @@ export class Wait {
   private usual: Measured = USUAL; private began: Partial<Record<Step, number>> = {}; private ended: Partial<Record<Step, number>> = {};
   constructor(private readonly now: () => number, private readonly store?: Store) {}
 
+  get visited() {
+    try { return !!this.store?.getItem(KEY); } catch { return false; }
+  }
   /** The page opens. `stored`: its files are in the browser's store, and loading takes no time worth a share. */
   begin(stored = false) {
     try { const m = JSON.parse(this.store?.getItem(KEY) ?? 'null') as Partial<Measured> | null; if (m && Object.keys(USUAL).every(k => Number.isFinite(m[k as 'load']) && m[k as 'load']! >= 0)) this.usual = m as Measured; } catch { /* the usual times */ }
@@ -36,7 +39,10 @@ export class Wait {
   }
   /** The first whole picture is drawn behind the screen. */
   stands() {
-    if (this.at !== 'begun') return;
+    if (this.at !== 'begun') {
+      if (!this.visited) try { this.store?.setItem(KEY, JSON.stringify({ opened: true })); } catch {}
+      return;
+    }
     const t = this.now(), took = (a = t, b = t) => Math.max(0, b - a) / 1000, m = { load: took(this.began.load, this.ended.load), make: took(this.began.make, this.ended.make), prepare: took(this.ended.load, t), rest: this.usual.rest, shaders: this.steps.get('prepare')!.of };
     try { this.store?.setItem(KEY, JSON.stringify(m)); } catch { /* next time as usual */ }
     this.measured = m; this.stood = t; this.at = 'rest';

@@ -43,7 +43,6 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
       let e = l_mul(l_mul(m_trans, phi), add);
       m_emis += e;
       sg_light(l_show(phi) * l_show(add), tm, detail);
-      dv_moment(e, tm);
     }
     sg_dust(dtau, l_show(step_t), tm);
     m_trans = l_mul(m_trans, step_t);
@@ -52,7 +51,6 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
       let e = l_mul(m_trans, add);
       m_emis += e;
       sg_light(l_show(add), tm, detail);
-      dv_moment(e, tm);
     }
     return;
   }

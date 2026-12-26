@@ -82,7 +82,6 @@ fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, 
     let add = star_emis(eye + dir * tm, max(fp, u_acc.cfg.x * dt * d_len)) * (dt * d_len);
     j += add;
     sg_light(l_show(add), tm, 0.0);
-    dv_moment(l_mul(add, gap_trans), tm);
     t += dt;
   }
   return l_mul(j, gap_trans);

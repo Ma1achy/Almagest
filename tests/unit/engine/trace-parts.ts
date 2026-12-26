@@ -1,6 +1,6 @@
 /** Every mix of the body trace's optional parts that a scene can have (a hole with its disc, bent light, a star's corona and a nova's shell never stand in one, engine/body/pass.ts), for the parser (tools/kinds/naga.mjs) and for tests/unit/body-parts.test.ts. */
 import { shortTrace, sortCode } from '../../../src/engine/body/tile-code';
-import { bodyTraceCode } from '../../../src/engine/body/pass';
+import { bodyTraceCode, markedTrace } from '../../../src/engine/body/pass';
 import type { TracePart } from '../../../src/engine/body/parts';
 import { birthPart } from '../../../src/kinds/young-disc/layer';
 import { holePart } from '../../../src/kinds/black-hole/layer';
@@ -35,13 +35,13 @@ const one = [bentPart, holePart, coronaPart, shellPart];
 const later = [smallPart, birthPart, sunviewPart, townsPart, thingSunPart, neutronPart, feedingPart, gasPart, coronaPart, shellPart, bentPart, auroraPart, miragePart, gasBallPart, tiltedPart, ringFormsPart, mistPart], first = parts.filter(p => !later.includes(p));
 /** Everything at once: with the hole, and with bent light in its place. */
 export const whole = one.map(o => parts.filter(p => p === o || !one.includes(p)));
-export const mixes = (): Record<string, string> => Object.fromEntries([...Array.from({ length: 1 << first.length }, (_, m) => first.filter((_, i) => m >> i & 1)), ...later.map(p => [p]), ...later.flatMap(p => parts.filter(q => parts.indexOf(q) > parts.indexOf(p) || first.includes(q)).map(q => parts.filter(x => x === p || x === q))), ...whole]
-  .filter(on => one.filter(p => on.includes(p)).length < 2).map(on => [`trace${on.map(p => `-${p.id}`).join('')}`, bodyTraceCode(on)]));
+export const mixes = (text = bodyTraceCode): Record<string, string> => Object.fromEntries([...Array.from({ length: 1 << first.length }, (_, m) => first.filter((_, i) => m >> i & 1)), ...later.map(p => [p]), ...later.flatMap(p => parts.filter(q => parts.indexOf(q) > parts.indexOf(p) || first.includes(q)).map(q => parts.filter(x => x === p || x === q))), ...whole]
+  .filter(on => one.filter(p => on.includes(p)).length < 2).map(on => [`trace${on.map(p => `-${p.id}`).join('')}`, text(on)]));
 /** With fire and smoke in the air: alone, on a living world, close to its ground, and with everything. */
-export const smoky = (): Record<string, string> => Object.fromEntries([[], [livingPart], [livingPart, closePart], ...whole].map(on => [`trace-fume${on.map(p => `-${p.id}`).join('')}`, bodyTraceCode([...on, fumePart])]));
+export const smoky = (text = bodyTraceCode): Record<string, string> => Object.fromEntries([[], [livingPart], [livingPart, closePart], ...whole].map(on => [`trace-fume${on.map(p => `-${p.id}`).join('')}`, text([...on, fumePart])]));
 
 export function* tileKernels(): Generator<[string, string]> {
-  const bare = bodyTraceCode();
+  const bare = markedTrace();
   for (const kind of ['clear', 'points', 'faces'] as const) for (const mirror of [false, true]) yield [kind + (mirror ? '-mirror' : ''), shortTrace(bare, kind, mirror)];
   const bounds = [ringPart, zodiacPart, sunPart, giantPart];
   for (let mask = 0; mask < 1 << bounds.length; mask++) {

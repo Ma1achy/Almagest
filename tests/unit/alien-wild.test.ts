@@ -87,4 +87,22 @@ describe('a plant', () => {
       }
     }
   }, 300_000);
+  it('bounds multi-stem and gilled plants across all six forms and all four fineness levels', () => {
+    for (const want of ['salina', 'fungus'] as const) {
+      const { l } = landed.find(x => x.l.name === want)!;
+      const key = { name: l.name, seed: l.seed, home: l.home, ...l.still && { still: l.still } };
+      for (const [q, s] of l.sorts.entries()) {
+        if (s.sister || (s.g.plant?.stems ?? 1) < 2) continue;
+        for (let form = 0; form < FORMS; form++) {
+          const f = formOf(key, q, form);
+          for (const level of [0, 1, 2, 3]) {
+            const w = wordsOf(wildMaker, f.shape.of, level), p = new Float32Array(w.words.buffer);
+            let off = 0;
+            for (let i = 0; i < w.words.length; i += 6) for (let c = 0; c < 3; c++) off = Math.max(off, Math.abs(p[i + c]! - f.shape.mid[c]!) - f.shape.half[c]!);
+            expect(off, `${l.name} ${s.g.id} form ${form} level ${level}`).toBeLessThan(0.2 * Math.max(...f.shape.half));
+          }
+        }
+      }
+    }
+  }, 180_000);
 });

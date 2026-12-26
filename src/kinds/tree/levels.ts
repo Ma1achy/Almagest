@@ -1,0 +1,36 @@
+import { meshLevels } from '../../engine/surface/mesh-levels';
+import { compareCrowns, compareShoots } from '../../engine/surface/bunches';
+import { CORNER } from '../../makers/flora/pack';
+import { treeErrorM } from './detail';
+import { crown, formOf, leaves, timber, type FormKey } from './form';
+import type { Tree } from './index';
+import { partsOf } from './parts';
+
+const names = (name: string, from: number, to: number) =>
+  Array.from({ length: 7 }, (_, i) => i + 1 >= from && i + 1 <= to ? name + (i + 1) : null);
+
+export const treeLevels = meshLevels<Tree, FormKey>({
+  version: 'tree-3', of: t => t.form, scale: t => t.size,
+  start: [{ corners: [24, 0, 240] }], whole: 4,
+  // source: tree/index.ts nominal crown and shoot errors and declared mesh bytes.
+  featureM: (t, level) => level < 4
+    ? Math.max(treeErrorM[level]! * Math.min(1, t.tallM / 20), treeErrorM[4] * 1.2 ** (4 - level))
+    : treeErrorM[level]!,
+  bytes: (_, level) => level ? 2e6 : 0,
+  meshes: [
+    { names: names('wood', 1, 7), estimateMs: 400, rows: { stride: CORNER, keep: [] },
+      make(key, level) {
+        const made = timber(key, level);
+        if (!key.log) made.parts = partsOf(key);
+        return made;
+      },
+      radiusPx: l => l === 1 ? 8 : undefined,
+      compare: (near, other, key, reference) => {
+        const shoots = reference(1);
+        return compareCrowns(shoots, shoots, near, other, formOf(key).reachM);
+      } },
+    { names: names('leaves', 4, 7), estimateMs: 400, make: leaves, compare: (a, b) => compareShoots(a, b) },
+    { names: names('crown', 1, 3), estimateMs: 400, make: crown, referenceSlot: 1,
+      together: { base: 0, compare: (a, b, trunk, wood, k) => compareCrowns(a, b, trunk, wood, formOf(k).reachM) } },
+  ],
+});

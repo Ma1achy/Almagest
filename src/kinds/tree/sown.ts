@@ -67,17 +67,23 @@ type Sowing = { amount: number; sorts: string };
 /** All trees whose foot is in a cell, in an order that does not change. Cells of any width give the same ones. `large`: without the young ones, for where they would not be seen under the others. */
 /** Farther from the middle of its place no stem is large enough in a picture for the sky at its foot to be worked out, m. */
 const SHADED_M = 250;
-export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false): Iterable<Standing> {
+export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0, toM = Infinity): Iterable<Standing> {
   const body = ctx.body;
   if (!body) return;
   // A place made by hand has its own trees, each grown as its maker says.
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), madeShareAt = madeShare(body), R = body.radiusM;
-  const maker = made?.maker, stems: Iterable<Grown & { up?: V3 }> = !made || !maker ? [] : made.grown ? made.grown.trees(...made.box, large) : grownAt(maker) ? grownAt(maker)!.trees(...made.box, large) : isAlien(maker) && body.land?.place?.alien ? alienTrees(body.land.place.alien, R, ...made.box) : [];
+  const g = Math.max(1, Math.round(body.gravity / 0.981));
+  // source: sharedForm() gives bushes age 0.8, zero crowd and at most 1.25 times their shared height.
+  const minimumBushM = large ? Math.min(fromM, 20) / (1.25 * (g / 10) ** -0.33) : 0;
+  const maker = made?.maker, stems: Iterable<Grown & { up?: V3 }> = !made || !maker ? [] : made.grown ? made.grown.trees(...made.box, large, minimumBushM, (species, t) => {
+    const heightM = tallOf({ species, g, as: t.E, stand: t.variant }) * t.size;
+    return heightM >= fromM && heightM < toM;
+  }) : grownAt(maker) ? grownAt(maker)!.trees(...made.box, large) : isAlien(maker) && body.land?.place?.alien ? alienTrees(body.land.place.alien, R, ...made.box) : [];
   const grown = made?.grown ?? (maker && grownAt(maker));
   if (made) for (const t of stems) {
     const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), up = p.map(x => x / l) as unknown as V3;
     if (!made.uv(p) || madeShareAt(up) < 0.5) continue;
-    const r = !t.up && Math.hypot(t.x, t.y) > made.wholeM ? R + ctx.fields.at('land.height', { body: body.id, dir: up, radiusM: R }) - 0.05 : l, bare = t.look?.bare ?? 0, gees = isAlien(made.maker) || made.grown ? Math.max(1, Math.round(body.gravity / 0.981)) : 10, form: FormKey = { species: t.stem.S.name, stand: t.variant, g: gees, as: t.E, ...bare && { bare } };
+    const r = !t.up && Math.hypot(t.x, t.y) > made.wholeM ? R + ctx.fields.at('land.height', { body: body.id, dir: up, radiusM: R }) - 0.05 : l, bare = t.look?.bare ?? 0, gees = isAlien(made.maker) || made.grown ? g : 10, form: FormKey = { species: t.stem.S.name, stand: t.variant, g: gees, as: t.E, ...bare && { bare } };
     const q = t.up && made.there(t.x + t.up[0], t.y + t.up[1], t.z + t.up[2]);
     yield { at: [up[0] * r, up[1] * r, up[2] * r], up: q ? [q[0] - p[0], q[1] - p[1], q[2] - p[2]] : up, turn: made.heading + t.turn, form, size: t.size, own: (t.stem.id >>> 7 & 255) / 255, turned: Math.round(8 * (t.look?.autumn ?? 0)), bare, tallM: tallOf(form) * t.size, set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: gees }, far: t.far, ...t.up && { afloat: true as const }, ...grown && grown.open && Math.hypot(t.x, t.y) < SHADED_M && { open: grown.open(t.x, t.y) } };
   }

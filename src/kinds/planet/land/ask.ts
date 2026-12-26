@@ -22,7 +22,9 @@ export function reads(v: GroundView, radius: number, floor: number, texelPx: num
   const near = Math.max(l - r, 0), width = voxel * Math.max(...g.mid.map(Math.abs)) ** 1.5, fine = (angle: number) => width > 0.5 * angle * near;
   if (!fine(texelPx / v.focalPx)) return false;
   if (l <= r) return true;
-  const bottom = radius + floor, off = Math.acos(Math.min(1, Math.max(-1, dot(v.eye, g.mid) / d))) - g.reach / radius;
+  // source: a chord of length 2 r sin(angle / 2) on a sphere of radius r
+  const reachRad = 2 * Math.asin(Math.min(1, g.reach / (2 * radius)));
+  const bottom = radius + floor, off = Math.acos(Math.min(1, Math.max(-1, dot(v.eye, g.mid) / d))) - reachRad;
   if (off > Math.acos(Math.min(1, bottom / d)) + Math.acos(Math.min(1, bottom / (radius + g.high)))) return false;
   // How far beside the picture all of it lies, radians.
   const ahead = -dot(to, v.axes[2]), wide = Math.asin(Math.min(1, r / l)), beside = (across: number, half: number) => Math.atan2(Math.abs(across), ahead) - Math.atan(MARGIN * half / v.focalPx) - wide;

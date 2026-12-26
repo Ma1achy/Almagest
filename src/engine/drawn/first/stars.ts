@@ -409,32 +409,6 @@ export const STAR_JOB_LAYOUT: StructLayout = (() => {
 })();
 export const STAR_JOB_WORDS = STAR_JOB_LAYOUT.size / 4;
 
-/** The `StarU` uniform of compute/star-marks.wgsl. */
-export const STAR_UNIFORM_LAYOUT: StructLayout = {
-  name: 'StarU',
-  size: 48,
-  align: 4,
-  fields: [
-    'n_jobs',
-    'n_slots',
-    'key',
-    'n_dot_pool',
-    'pen_dot',
-    'wobble',
-    'out_base',
-    'pad0',
-    'pad1',
-    'pad2',
-    'pad3',
-    'pad4',
-  ].map((name, i) => ({
-    name,
-    type: i < 4 || i === 6 || i > 6 ? ('u32' as const) : ('f32' as const),
-    offset: i * 4,
-    size: 4,
-  })),
-};
-
 /** A job, as numbers. */
 export interface StarJob {
   c: [number, number];

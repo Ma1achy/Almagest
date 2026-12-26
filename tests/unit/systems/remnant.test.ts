@@ -60,6 +60,15 @@ describe('close to a living star', () => {
 });
 describe('moons are worlds', () => {
   const moons = many.flatMap(s => s.bodies.filter(b => b.kind === 'moon').map(b => ({ s, b })));
+  it('uses the atmosphere the elements can supply for the surface of a planet or its twin', () => {
+    for (const system of many) for (const body of system.bodies) {
+      if (!body.mix) continue;
+      expect(body.air).toBe(body.mix.pressurePa);
+      expect(!!body.mix.climate).toBe(body.make === 'sea');
+      if (body.make === 'cloud' || body.make === 'sea') expect(body.air).toBeGreaterThan(2e4);
+      if (body.make !== 'sea') expect(body.mix.layers.sea.H).toBe(0);
+    }
+  });
   it('have air and warmth by the law of planets; seas only where light and tide keep them warm', () => {
     for (const { b } of moons) { if (b.make === 'sea') { expect(b.air).toBeGreaterThan(2e4); expect(b.warmth).toBeGreaterThan(200); expect(b.warmth).toBeLessThan(330); } if (b.air > 2e4) expect(b.mass).toBeGreaterThan(1e22); }
     expect(moons.some(m => (m.b.tide ?? 0) > .5)).toBe(true); console.log('MOONS', moons.length, 'air', moons.filter(m => m.b.air > 2e4 && !m.b.twin).length, 'sea', moons.filter(m => m.b.make === 'sea').map(m => (m.b.mass / EARTH_KG).toFixed(3) + (m.b.twin ? ' twin' : '')).join());

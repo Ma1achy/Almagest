@@ -3,11 +3,22 @@ import { ItemIndex } from './items';
 import type { AnyKind, Cell, Item } from './kind';
 import { Placer } from './place';
 import type { BodyScene } from './body/scene';
+import type { Draw } from './surface/draws';
+import { remember } from './surface/decisions';
 
 export type Chosen = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
 const landsOf = (scene: BodyScene): unknown[] => [scene.laid, ...scene.spheres.flatMap(s => [s.land, s.planet, s.air])];
 export class Things {
+  private visible: readonly Draw[] = [];
+  shown(draws: readonly Draw[]) {
+    this.visible = draws;
+    if (draws.length) remember(draws);
+  }
+  get decisions() {
+    return this.visible.map(d => ({ key: d.seen.entry.key, mesh: d.mesh, region: d.region,
+      first: d.first, count: d.count, ...d.decision! }));
+  }
   readonly index = new ItemIndex();
   readonly placer = new Placer(this.index);
   private on: Chosen | null = null; private own: Chosen = {}; private from: readonly unknown[] | null = null;
