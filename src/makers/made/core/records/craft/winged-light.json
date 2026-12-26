@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "id": "winged-light",
+ "base": "a small hold, no cabin, months aloft",
+ "step": 3,
+ "people": "harbour-city-now",
+ "seed": 33,
+ "kind": "rocket",
+ "when": 2010,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "solid",
+   "hydrogen"
+  ],
+  "side": 2,
+  "core": 0.17,
+  "lift": 1.5,
+  "engines": 1
+ },
+ "need": {
+  "load": 3500,
+  "back": "wings",
+  "packed": 60
+ },
+ "place": {},
+ "look": {
+  "tank": "foam"
+ },
+ "state": {}
+}

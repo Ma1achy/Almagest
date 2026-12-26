@@ -21,7 +21,7 @@ Parts shared by every kind of thing, as [`docs/modules.md`](../../docs/modules.m
 | `scene` | scenes of kinds, for tests and tools |
 | `matter/` | what surfaces are made of, and the one law for the light that leaves them |
 
-The ground close by is made of the same materials: `matter/ground.ts` and `body/ground-matter.wgsl` ([`docs/objects/materials.md`](../../docs/objects/materials.md)).
+The ground close by is made of the same materials: `matter/ground.ts` and `kinds/planet/land/shaders/ground-matter.wgsl` ([`docs/objects/materials.md`](../../docs/objects/materials.md)).
 
 `matter/`: a **substance** (`substances.ts`) is a set of spectra with a source; a **material** (`row.ts`, 64 bytes) names up to four substances and a **family** (`families/`), the law by which they lie. `table.ts` puts both and the black body into the one buffer that `matter.wgsl` reads. Numbers of families and substances are places in their lists: add at the end. The named materials are in `kinds.ts`, the maker of others from seed and place in `endless.ts`, what years do in `age.ts`. How to add a kind or a family, costs and faults: [`docs/objects/materials.md`](../../docs/objects/materials.md). A film's index and its thickness are read; light through a thin thing (`thick_m`) and the material `below` are carried but not drawn yet.
 
@@ -29,10 +29,10 @@ Check the joined shader texts with `node tools/kinds/naga.mjs` (needs `naga`), a
 
 ## The host in one picture
 
-After the spheres are traced (`body/pass.ts`), for each of eight strips of the picture:
+After the spheres are traced (`engine/body/pass.ts`), for each of eight strips of the picture:
 
 1. **See.** The depth of the ground where it covers a pixel whole, then one draw a thing, or one a level where its groups of pieces need several: a corner comes from the kind's `K_pose`. Kept a sample: thing, part, edge, own number, normal, uv, depth. Four samples a pixel, 80 bytes, for one strip only (58 MB at 3024 x 1890).
-2. **Light.** One compute shader a kind, over the rectangle its things may touch. Samples of one surface are lit once. Suns, their eclipses and the air come from the spheres' own shaders (`body/light.wgsl`, `body/air.wgsl`).
+2. **Light.** One compute shader a kind, over the rectangle its things may touch. Samples of one surface are lit once. Suns, their eclipses and the air come from the spheres' own shaders (`engine/body/shaders/light.wgsl`, `engine/body/shaders/air.wgsl`).
    **Points.** What has become too small for its mesh and has `Kind.point` (`points.ts`): lit once a picture by the same `item_light`, then spread over 4 x 4 pixels in each strip and added up in half floats, with the share of the pixel it covers. Made only when there is one.
 3. **Join.** What the things hide is taken out of the spheres' light, their own light put in, into three planes of the same formats. The galaxy's passes read those in place of the spheres'.
 
@@ -44,4 +44,4 @@ On ground without air the join darkens the spheres' light by itself, as for leve
 
 What is put on the ground while somebody looks comes in over 0.8 s (`there` in the head, `arrived` in `kind.wgsl`); until then only the ground is to be seen. **For the ground's own shader:** it should carry what is not there yet from the same record, the field `land.matter` (`broken`; how much of it each width of stones covers is `share` in `src/kinds/loose-stones/index.ts`). `carried_there(layer, face, uv)` in `light/view.wgsl` says whether a width of stones (layer 0: 4 m, each further one half) stands there as bodies by now. It does not do so yet.
 
-Not there yet: the shadow of a planet's rings on things (`surface/pipes.ts` reads `body/light.wgsl` as plain text, so its `light_at` knows no rings; it must take the text with the scene's parts, by one function shared with the body trace, and their bindings: no second copy of the law), the ground's own shadow on things (a stone in the shade of a hill is lit), shadows of any but the strongest sun, light that has come through one leaf and falls on the next (the sun view takes every thing for opaque), a light list away from star systems, and the ink and chalk modes, which draw the spheres only.
+Not there yet: the shadow of a planet's rings on things (`surface/pipes.ts` reads `engine/body/shaders/light.wgsl` as plain text, so its `light_at` knows no rings; it must take the text with the scene's parts, by one function shared with the body trace, and their bindings: no second copy of the law), the ground's own shadow on things (a stone in the shade of a hill is lit), shadows of any but the strongest sun, light that has come through one leaf and falls on the next (the sun view takes every thing for opaque), a light list away from star systems, and the ink and chalk modes, which draw the spheres only.

@@ -1,5 +1,5 @@
 """The galaxy record from Python. One law, one code: this calls the
-renderer's own TypeScript (src/photometric/census) through Node 22.15+,
+renderer's own TypeScript (src) through Node 22.15+,
 which runs it as it stands. No install, no copy, no second version.
 
     import census

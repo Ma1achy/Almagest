@@ -1,0 +1,10 @@
+# Two and a half minutes after the stone fell, 3100 km off: Hell Creek in the late afternoon, looking south-east over the river
+place hell-creek-south
+camera eye=2.6,23.6,1.5 look=3.15,22.76,1.68 size=1600,900 fov=58
+view spp 12
+view sun 142 17
+animal near kind=triceratops at=8.2,17.6 yaw=168 seed=4 go=0,1
+bend near neck1,neck2,neck3 7 0 0
+bend near head 10 0 0
+animal calf kind=triceratops at=11.0,17.8 yaw=200 seed=12 go=0,1.4 size=.42
+animal duck kind=edmontosaurus at=11,3 yaw=62 seed=6 go=0,1 coarse=1.3

@@ -1,0 +1,104 @@
+# Ossar, the thinking people. INVENTED. Home as spanneck (w34, seed 6), where no great dying came. Level back, long tail as counterweight and seat, two strong arms to carry and hold, two slight ones by the throat for fine work: the middle and the first pair of the six limbs all its kin have.
+body ossar cell=0.0062
+bone root - from=0,0,1.0600 len=0.0052 dir=0
+chain trunk root n=5 len=0.52 dir=16,26,34,34 from=0,0,0 range=-4,4,-6,6,-3,3
+chain loin root n=2 len=0.16 dir=182 from=0,0,0 range=-3,3,-3,3,-2,2
+chain tail loin2 n=12 len=1.35 dir=182,186,188,186,182 range=-9,9,-10,10,-4,4 
+loft bulk k=0.035
+  trunk5 0.9 0.06512 0.117 0.0675 1.9 2.1
+  trunk5 0 0.07568 0.1665 0.0945 1.9 2.1
+  trunk4 0.1 0.0836 0.207 0.1188 1.9 2.1
+  trunk3 0.1 0.088 0.225 0.135 1.9 2.1
+  trunk2 0.1 0.088 0.2205 0.1323 1.9 2.1
+  trunk1 0.25 0.08624 0.1935 0.1161 1.9 2.1
+  loin1 0.5 0.0836 0.1485 0.0945
+  loin2 0.7 0.0719 0.1129 0.06993
+  tail1 0.5 0.1 0.1196 0.0915
+  tail2 0.5 0.08036 0.09604 0.0735
+  tail4 0.5 0.06068 0.07252 0.0555
+  tail6 0.5 0.04428 0.05292 0.0405
+  tail8 0.5 0.03034 0.03626 0.02775
+  tail10 0.5 0.01886 0.02254 0.01725
+  tail11 0.5 0.01066 0.01274 0.00975
+  tail12 0.96 0.0041 0.0049 0.00375
+chain neck trunk5 n=6 len=0.46 dir=58,72,74,58,34,12 range=-16,16,-18,18,-9,9
+loft neckflesh k=0.022
+  trunk5 0.6 0.066 0.125 0.082
+  neck1 0.72 0.06833 0.0914 0.0647
+  neck2 0.8 0.06437 0.08426 0.06113
+  neck4 0 0.06051 0.07732 0.05766
+  neck5 0.2 0.05696 0.07094 0.05447
+  neck6 0.16 0.05427 0.06609 0.05205
+  neck6 0.91 0.05224 0.06243 0.05022
+bone head neck6 len=0.3 dir=-12 range=-60,50,-45,45,-30,30
+bone jaw head from=0.1,-0.03,0 len=0.264 dir=-11 range=-40,1,-2,2,-1,1
+loft skull kind=bone k=0.0084 by=edges
+  head -0.05 0.066 -0.048 0.051 2.2 2.3
+  head 0.06 0.09 -0.057 0.066 2.2 2.3
+  head 0.2 0.0975 -0.0585 0.0705 2.2 2.3
+  head 0.34 0.084 -0.057 0.06 2.2 2.3
+  head 0.5 0.0525 -0.054 0.0435 2.2 2.3
+  head 0.68 0.027 -0.051 0.03 2.2 2.3
+  head 0.86 0.006 -0.0495 0.0198 2.2 2.3
+  head 1 -0.021 -0.0465 0.0078 2.2 2.3
+loft mandible kind=bone k=0.0036 by=edges
+  jaw -0.06 0.012 -0.015 0.03 2.2 2.2
+  jaw 0.15 0.006 -0.03 0.042 2.2 2.2
+  jaw 0.45 0 -0.027 0.0285 2.2 2.2
+  jaw 0.75 -0.006 -0.021 0.0186 2.2 2.2
+  jaw 0.98 -0.0135 -0.018 0.0072 2.2 2.2
+eye eye~ head 0.36 0.03 0.0555 r=0.021 yaw=58 pitch=4 tilt=0 open=1.05 h=.54,.50 lid=0.0021
+knob brow~ head 0.38 0.05835 0.05439 r=0.021,0.0054,0.0066 k=0.006
+cut nostril~ k=0.0012
+  head 0.86 0.0054 0.0054 0.0054 f=-0.009 o=0.0108
+  head 0.86 0.0054 0.0054 0.00594 f=-0.009 o=0.0252
+groove lipline~ head 1.0 -0.045 0.0018 : head 0.88 -0.0474 0.0174 : head 0.7 -0.0492 0.0276 : head 0.5 -0.0516 0.039 : head 0.32 -0.0528 0.054  w=0.0048 t=0.0072 roll=90 tend=0,.1 k=0.0015
+fine face~ head .5 0 0.03 r=0.186 edge=0.0048
+fine eyes~ head 0.36 0.03 0.0555 r=0.042 edge=0.00174
+bone hinda~ root from=0,-.04,.078 len=0.44 dir=-58 splay=4 r=0.039,0.02808,0.0325 front=1,0,0 k=0.0182 range=-60,60,-14,24,-10,10
+bone hindb~ hinda~ len=0.47 dir=-114 splay=-4 r=0.0325,0.02236,0.0234 front=1,0,0 k=0.013 range=-75,75,-3,3,-4,4
+bone hindc~ hindb~ len=0.25 dir=-66 splay=0.0 r=0.02392,0.02184,0.02912 front=1,0,0 k=0.0117 range=-60,60,-3,3,-4,4
+bone hindd~ hindc~ len=0.0624 dir=-9 splay=0.0 r=0.0247,0.0221,0.01872 front=.2,0,1 k=0.0091 range=-60,50
+mark foot-hind~ hindd~ .5 -0.02652 0
+ball hindpad~ hindd .15 -0.0143 0 r=0.0442,0.01612,0.0351 k=0.0091
+muscle hindm1~ root 0 0.0088 0.07956 : hinda .42 0.0182 0.013 : hindb .07 0.0208 0  w=0.165,0.1375,0.026 t=0.0715 k=0.026
+muscle hindm2~ root 0 -0.0528 0.06708 : hinda .48 -0.0312 0.0078 : hindb .18 -0.0182 0  w=0.11,0.121,0.0234 t=0.0605 k=0.026
+muscle hindm3~ hinda .90 -0.0156 0.0026 : hindb .30 -0.026 0.0026 : hindc .04 -0.0156 0  w=0.0312,0.0416,0.0182 t=0.0351 tend=0,.35 k=0.0156
+ball hindknee~ hindb .02 0.0104 0 r=0.0299,0.0351,0.0286 k=0.0156
+chain hindtoe0~ hindd~ n=2 len=0.08398 from=.35,0,-0.01428 dir=-7,-5 splay=-24.0 r=0.0156,0.01352,0.0104 k=0.0065 range=-20,40
+claw hindk0~ hindtoe02~ .82 0.0013 0 len=0.0351 r=0.00884 dir=2 curve=-30 flat=.75
+chain hindtoe1~ hindd~ n=2 len=0.09901 from=.35,0,0 dir=-7,-5 splay=0.0 r=0.0156,0.01352,0.0104 k=0.0065 range=-20,40
+claw hindk1~ hindtoe12~ .82 0.0013 0 len=0.0351 r=0.00884 dir=2 curve=-30 flat=.75
+chain hindtoe2~ hindd~ n=2 len=0.08398 from=.35,0,0.01428 dir=-7,-5 splay=24.0 r=0.0156,0.01352,0.0104 k=0.0065 range=-20,40
+claw hindk2~ hindtoe22~ .82 0.0013 0 len=0.0351 r=0.00884 dir=2 curve=-30 flat=.75
+bone arma~ trunk4 from=.5,-.13,.085 len=0.33 dir=-100 splay=16 r=0.023,0.01656,0.01794 front=1,0,0 k=0.01035 range=-80,120,-40,80,-60,60
+bone armb~ arma~ len=0.31 dir=-30 splay=-12 r=0.01794,0.01288,0.01242 front=1,0,0 k=0.00828 range=-60,130,-20,20,-80,80
+bone armp~ armb~ len=0.078 dir=-36 splay=-10 r=0.015,0.0195,0.021 front=1,0,0 k=0.009 range=-60,60,-30,30,-20,20
+chain armt~ armp~ n=2 len=0.093 from=.30,-0.006,-0.0285 dir=-70,-78 splay=-46 r=0.0135,0.012,0.009 k=0.00525 range=-60,60,-60,60
+mark hand-arm~ armp~ 1 0 0
+muscle armm1~ trunk4 0.15 -0.078 0.102 : arma .35 -0.00414 0.00575 : armb .08 0 0 w=0.0529,0.0414,0.0161 t=0.02645 k=0.0207
+muscle armm2~ arma .9 0 0.0046 : armb .32 0 0.00575 : armp .05 0 0 w=0.0207,0.02645,0.0115 t=0.02185 tend=0,.35 k=0.0115
+chain armf0~ armp~ n=3 len=0.132 from=.96,0,-0.02175 dir=-38,-54,-70 splay=-26 r=0.0132,0.0117,0.009 k=0.00525 range=-60,60
+claw armk0~ armf03~ .88 .002 0 len=0.0225 r=0.0069 dir=0 curve=-30 flat=.9
+chain armf1~ armp~ n=3 len=0.15 from=.96,0,0.006 dir=-38,-54,-70 splay=-8 r=0.0132,0.0117,0.009 k=0.00525 range=-60,60
+claw armk1~ armf13~ .88 .002 0 len=0.0225 r=0.0069 dir=0 curve=-30 flat=.9
+chain armf2~ armp~ n=3 len=0.129 from=.96,0,0.0285 dir=-38,-54,-70 splay=12 r=0.0132,0.0117,0.009 k=0.00525 range=-60,60
+claw armk2~ armf23~ .88 .002 0 len=0.0225 r=0.0069 dir=0 curve=-30 flat=.9
+bone finea~ trunk5 from=.80,-.060,.058 len=0.21 dir=-64 splay=16 r=0.0125,0.009,0.00975 front=1,0,0 k=0.005625 range=-80,120,-40,80,-60,60
+bone fineb~ finea~ len=0.22 dir=-4 splay=-12 r=0.00975,0.007,0.00675 front=1,0,0 k=0.0045 range=-60,130,-20,20,-80,80
+bone finep~ fineb~ len=0.0494 dir=-10 splay=-10 r=0.0095,0.01235,0.0133 front=1,0,0 k=0.0057 range=-60,60,-30,30,-20,20
+chain finet~ finep~ n=2 len=0.0589 from=.30,-0.0038,-0.01805 dir=-44,-52 splay=-46 r=0.00855,0.0076,0.0057 k=0.003325 range=-60,60,-60,60
+mark hand-fine~ finep~ 1 0 0
+muscle finem1~ trunk5 0.45 -0.036 0.0696 : finea .35 -0.00225 0.003125 : fineb .08 0 0 w=0.02875,0.0225,0.00875 t=0.01437 k=0.01125
+muscle finem2~ finea .9 0 0.0025 : fineb .32 0 0.003125 : finep .05 0 0 w=0.01125,0.01437,0.00625 t=0.01188 tend=0,.35 k=0.00625
+chain finef0~ finep~ n=3 len=0.0836 from=.96,0,-0.01377 dir=-12,-28,-44 splay=-26 r=0.00836,0.00741,0.0057 k=0.003325 range=-60,60
+claw finek0~ finef03~ .88 .002 0 len=0.01425 r=0.00437 dir=0 curve=-30 flat=.9
+chain finef1~ finep~ n=3 len=0.095 from=.96,0,0.0038 dir=-12,-28,-44 splay=-8 r=0.00836,0.00741,0.0057 k=0.003325 range=-60,60
+claw finek1~ finef13~ .88 .002 0 len=0.01425 r=0.00437 dir=0 curve=-30 flat=.9
+chain finef2~ finep~ n=3 len=0.0817 from=.96,0,0.01805 dir=-12,-28,-44 splay=12 r=0.00836,0.00741,0.0057 k=0.003325 range=-60,60
+claw finek2~ finef23~ .88 .002 0 len=0.01425 r=0.00437 dir=0 curve=-30 flat=.9
+skin * thick=0.00342 gap=0.0114 slide=.6 edge=0.019
+skin trunk*,loin* thick=0.00418 gap=0.0304 slide=.85 edge=0.0228
+skin neck* thick=0.00342 gap=0.019 slide=.8 edge=0.0152
+skin head,jaw thick=0.00133 gap=0.00304 slide=.15 edge=0.00798
+skin *toe* thick=0.0019 gap=0.00228 slide=.3 edge=0.00798

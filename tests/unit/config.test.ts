@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CLIPMAP_CELL, DEBUG, ELLIPTICAL_BASE, INITIAL_SCENARIO, OBS, PARAMS, PHYSICAL_CAMERA_PRESETS, PRESETS, REGISTERED_BANDS, SCENARIO_ALIASES, SCENARIO_RECIPES, SURVEY_PRESETS, TIERS } from '../../src/photometric/generated/config';
-import { ALL_SCENARIOS } from '../../src/photometric/presets';
+import { CLIPMAP_CELL, DEBUG, ELLIPTICAL_BASE, INITIAL_SCENARIO, OBS, PARAMS, PHYSICAL_CAMERA_PRESETS, PRESETS, REGISTERED_BANDS, SCENARIO_ALIASES, SCENARIO_RECIPES, SURVEY_PRESETS, TIERS } from '../../src/engine/config';
+import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
 
 // The settings are edited by hand: what one part says of another must be there.
 describe('the engine\'s settings', () => {

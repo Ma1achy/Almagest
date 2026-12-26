@@ -8,7 +8,7 @@ import { GROWS } from './age';
 import { FAMILIES, family } from './families/index';
 import { mr, mh } from './laws';
 import { SUBSTANCES, substance } from './substances';
-import { NONE, NO_ANSWERS, materialRow, type MaterialRow, type PlaceFacts } from './types';
+import { NONE, NO_ANSWERS, materialRow, type MaterialRow, type PlaceFacts } from '../../core/matter-types';
 
 const isWater = (row: number) => /snow|ice/.test(SUBSTANCES[row]?.id ?? '');
 

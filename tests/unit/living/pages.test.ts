@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { choose } from '../../../src/photometric/body/land/choose';
-import { PageTable } from '../../../src/photometric/body/land/table';
-import { world } from '../../../src/photometric/body/land/relief';
-import { sheet } from '../../../src/photometric/body/land/relief';
-import { DROWNED_KM, WORLDS, landOf, wetGround } from '../../../src/photometric/body/living/record';
+import { choose } from '../../../src/kinds/planet/land/choose';
+import { PageTable } from '../../../src/kinds/planet/land/table';
+import { world } from '../../../src/kinds/planet/land/relief';
+import { sheet } from '../../../src/kinds/planet/land/relief';
+import { DROWNED_KM, WORLDS, landOf, wetGround } from '../../../src/kinds/planet/living/record';
 import { viewOf } from '../../living/alone';
-import { viewAxes } from '../../../src/photometric/body/frame';
-import { systemFrames } from '../../../src/photometric/body/scene';
-import { flightFrames } from '../../../src/photometric/scene/frames';
+import { viewAxes } from '../../../src/engine/body/frame';
+import { systemFrames } from '../../../src/engine/body/scene';
+import { flightFrames } from '../../../src/universe/scene-frames';
 import { cameraFocalPx, cameraPlace } from '../../../src/core/camera';
 import { convert } from '../../../src/core/frames';
-import { MILKY_WAY_KPC_PER_UNIT as k } from '../../../src/photometric/milky-way';
-import type { GroundView } from '../../../src/photometric/body/land/ask';
-import type { V3 } from '../../../src/photometric/body/light';
+import { MILKY_WAY_KPC_PER_UNIT as k } from '../../../src/makers/galaxy/milky-way';
+import type { GroundView } from '../../../src/kinds/planet/land/ask';
+import type { V3 } from '../../../src/core/sunlight';
 
 describe('pages under a deep sea', () => {
   it('are not made finer: a boat needs a tenth of what it asked for', () => {

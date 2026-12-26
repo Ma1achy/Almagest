@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as psf from '../../src/photometric/observe/psf';
-import { cellKernel, seeingLevels, splitSharpKernel } from '../../src/photometric/gpu/telescope-split';
-import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/photometric/generated/config';
-import * as plans from '../../src/photometric/gpu/telescope-plan';
-import { type Kernel } from '../../src/photometric/observe/psf';
-import { TELESCOPE_PRESETS } from '../../src/photometric/observe/telescope';
-import { coarseKernel, trimWings, WING_EPSILON } from '../../src/photometric/gpu/telescope-plan';
+import * as psf from '../../src/engine/camera/observe/psf';
+import { cellKernel, seeingLevels, splitSharpKernel } from '../../src/engine/gpu/telescope-split';
+import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/engine/config';
+import * as plans from '../../src/engine/gpu/telescope-plan';
+import { type Kernel } from '../../src/engine/camera/observe/psf';
+import { TELESCOPE_PRESETS } from '../../src/engine/camera/observe/telescope';
+import { coarseKernel, trimWings, WING_EPSILON } from '../../src/engine/gpu/telescope-plan';
 
 afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 

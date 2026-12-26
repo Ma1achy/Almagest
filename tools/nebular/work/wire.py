@@ -4,7 +4,7 @@ def ed(p,rs):
         assert t.count(a)==1,(p,a,t.count(a)); t=t.replace(a,c)
     return p,t
 W=[]
-p='src/photometric/volume/hii-clusters.ts'
+p='src/makers/galaxy/scene/hii-clusters.ts'
 q,t=ed(p,[
 ("import { random } from","import { gather, gathered, gatherPoint, type Gather } from '../physics/gas/gather';\nimport { random } from"),
 ("export interface HiiCluster extends Cluster {","export interface HiiCluster extends Cluster {\n  /** Its complex's cloud, gathered from the disc's gas (gather.ts): on the widest region, which draws it. */\n  gather?: Gather;\n  /** Every such cloud its gas may come from, in the order of the list. */\n  gathers?: Gather[];"),
@@ -68,25 +68,25 @@ export const discMean = (ctx: GalaxyStructureContext, gas: AnalyticDiscGas): Sce
 '''
 t=t.replace("import { clump, type SceneDust }","import { clump, sceneField, type SceneDust }").replace("MSUN_PC3_PER_H, spitzer, type GasDensity","MSUN_PC3_PER_H, spitzer, T_ASSEMBLE, type GasDensity")
 W.append((q,t))
-W.append(ed('src/photometric/physics/gas/gather.ts',[("  mass: number; radius: number; column: number; from: number;\n}","  mass: number; radius: number; column: number; from: number;\n  /** Farthest another cloud may move a point before it meets this one, pc. */\n  pad?: number;\n}")]))
-W.append(ed('src/photometric/physics/gas/birthplace.ts',[
+W.append(ed('src/makers/galaxy/physics/gas/gather.ts',[("  mass: number; radius: number; column: number; from: number;\n}","  mass: number; radius: number; column: number; from: number;\n  /** Farthest another cloud may move a point before it meets this one, pc. */\n  pad?: number;\n}")]))
+W.append(ed('src/makers/galaxy/physics/gas/birthplace.ts',[
 ("pc: number, levels: readonly Level[]): V3 {","pc: number, levels: readonly Level[],\n  density: (p: V3, width: number) => number = (p, width) => dustField(dust, null, p, width, dust.turn)): V3 {"),
 ("const w = dustField(dust, null, c, width * pc, dust.turn) ** 1.5;","const w = density(c, width * pc) ** 1.5;"),
 ]))
-W.append(ed('src/photometric/volume/hii-gpu.ts',[
+W.append(ed('src/kinds/nebula/hii-gpu.ts',[
 ("    const e = (r.c.cloudGas ? Math.max(reach, Math.hypot(...r.cloud.giantAt) + r.cloud.wide) : reach) / r.pc;","    const g = r.c.gather, e = (r.c.cloudGas || g ? Math.max(reach, Math.hypot(...r.cloud.giantAt) + r.cloud.wide + (g?.pad ?? 0)) : reach) / r.pc;"),
 ("...b.giantAt, r.c.cloudPc], o + 4);","...b.giantAt, g ? g.pull : r.c.cloudPc], o + 4);"),
 (" : [0, 0, 0, reach], o + 20);"," : [0, g && g.pull > 0 ? g.reach : 0, g?.pad ?? 0, reach], o + 20);"),
 ("cloud.wide, 0, r.spread], o + 19);","cloud.wide, 0, r.spread], o + 19);\n      (c.gathers ?? []).slice(0, BUILD_CLOUDS).forEach((g, i) => F.set([...g.at, g.pull / pc, g.reach / pc], o + 28 + 8 * i));"),
 ("const JOB_BYTES = 256;","const JOB_BYTES = 512;\n/** Gathered clouds a map's gas may come from (hii-build.wgsl, gk). */\nconst BUILD_CLOUDS = 6;"),
 ]))
-t=open('src/photometric/procedural.ts').read()
+t=open('src/makers/galaxy/procedural.ts').read()
 a="sceneDust(ctx), capture.records);";assert t.count(a)==1
 i=t.rfind("export function generateProceduralSplats");print(t[i:i+200])
-W.append(('src/photometric/procedural.ts',t.replace(a,"sceneDust(ctx), capture.records, ctx.params.gatheredClouds !== false);")))
-W.append(ed('src/photometric/types.ts',[("  craftedGas?: boolean;","  craftedGas?: boolean;\n  /** Star-forming clouds drawn together from the disc's own gas (physics/gas/gather.ts); off: smooth birth clouds added to it. */\n  gatheredClouds?: boolean;")]))
-W.append(ed('src/photometric/export.ts',[("'craftedGas',","'craftedGas', 'gatheredClouds',")]))
+W.append(('src/makers/galaxy/procedural.ts',t.replace(a,"sceneDust(ctx), capture.records, ctx.params.gatheredClouds !== false);")))
+W.append(ed('src/makers/galaxy/types.ts',[("  craftedGas?: boolean;","  craftedGas?: boolean;\n  /** Star-forming clouds drawn together from the disc's own gas (makers/galaxy/physics/gas/gather.ts); off: smooth birth clouds added to it. */\n  gatheredClouds?: boolean;")]))
+W.append(ed('src/engine/export.ts',[("'craftedGas',","'craftedGas', 'gatheredClouds',")]))
 W.append(ed('src/session/defaults.ts',[("  p.craftedGas ??= false;","  p.craftedGas ??= false;\n  p.gatheredClouds ??= true;")]))
 W.append(ed('src/ui/schema.ts',[("  o('enableDust',","  p('gatheredClouds', 'Clouds gathered from the disc', {help: 'Star-forming clouds are drawn together from the gas around them. Off, smooth clouds are added instead.'});\n  o('enableDust',")]))
-W.append(ed('src/shaders/photometric/dust-volume-march.wgsl',[("        vt_prims_march(span, ray, &mhits);\n        let np = mhits.n;\n","        vt_prims_march(span, ray, &mhits);\n        gk_begin(span, ray);\n        let np = mhits.n;\n")]))
+W.append(ed('src/engine/volume/shaders/dust-volume-march.wgsl',[("        vt_prims_march(span, ray, &mhits);\n        let np = mhits.n;\n","        vt_prims_march(span, ray, &mhits);\n        gk_begin(span, ray);\n        let np = mhits.n;\n")]))
 for p,t in W: open(p,'w').write(t)

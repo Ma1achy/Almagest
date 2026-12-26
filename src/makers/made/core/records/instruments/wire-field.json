@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "wire-field",
+ "base": "thousands of crossed wires that are pointed by arithmetic",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 438,
+ "step": "now",
+ "need": {
+  "signal": "radio",
+  "wave": 3,
+  "sharp": 6,
+  "faint": 0.001,
+  "field": 40
+ },
+ "place": {
+  "where": "valley"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

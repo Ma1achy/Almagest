@@ -3,7 +3,7 @@
  * cloud/architecture 3b760193d; more matters and shapes of openings come with the content jobs. Metres, z up.
  */
 import { randF32 } from '../../core/rng';
-import type { V3 } from '../../engine/matter/types';
+import type { V3 } from '../../core/matter-types';
 import { packNormal } from '../../engine/surface/ball';
 
 /** What a face or a piece is made of: the parts of the record's materials (index.ts), as the shader counts them. */

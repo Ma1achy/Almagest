@@ -1,0 +1,33 @@
+{
+ "v": 1,
+ "id": "one-hop",
+ "base": "one person up out of the air for five minutes and down on cloth",
+ "step": 1,
+ "people": "harbour-city-now",
+ "seed": 15,
+ "kind": "rocket",
+ "when": 1961,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "alcohol"
+  ],
+  "thin": 9,
+  "span": 0.7,
+  "cabin_r": 0.94,
+  "lean": 0.35
+ },
+ "need": {
+  "load": 200,
+  "crew": 1,
+  "days": 0.02,
+  "to": "high",
+  "more": 187000,
+  "speed": 2650
+ },
+ "place": {},
+ "look": {
+  "roll": 4
+ },
+ "state": {}
+}

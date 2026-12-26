@@ -1,12 +1,12 @@
 // Does a ray's walk through the tree always end? In the page (compile-wgsl.mjs calls it, in software): the march's own vt_begin and
 // vt_walk on sound and on spoiled rows of one system. `open` walks the same ray without the caps, up to 1000 answers, to show which
 // of the cases would go on for ever.
-import { VT_SAMPLER_WGSL } from '/src/photometric/volume/fill.ts';
-import field from '/src/shaders/photometric/dust-field.wgsl?raw';
-import { VT_BINDINGS, VT_FRAME_BYTES, VT_STATS_BYTES, VtStatsWord } from '/src/photometric/volume/bindings.ts';
-import { VT_NODE_WORDS, VtSystemFloat } from '/src/photometric/volume/layout.ts';
-import { vtRootLevel } from '/src/photometric/volume/lattice.ts';
-import { VtTree } from '/src/photometric/volume/tree.ts';
+import { VT_SAMPLER_WGSL } from '/src/engine/volume/fill.ts';
+import field from '/src/engine/volume/shaders/dust-field.wgsl?raw';
+import { VT_BINDINGS, VT_FRAME_BYTES, VT_STATS_BYTES, VtStatsWord } from '/src/engine/volume/bindings.ts';
+import { VT_NODE_WORDS, VtSystemFloat } from '/src/engine/volume/layout.ts';
+import { vtRootLevel } from '/src/universe/lattice.ts';
+import { VtTree } from '/src/engine/volume/tree.ts';
 
 const code = `${field.replace(/^\/\/\s*#import.*$/gm, '')}
 ${VT_SAMPLER_WGSL}

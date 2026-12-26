@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LF_DM, LF_M0, LF_N, LF_TOP, faintCeiling, starCountTables, sampleLocalStar } from '../../src/photometric/scene/star-counts';
+import { LF_DM, LF_M0, LF_N, LF_TOP, faintCeiling, starCountTables, sampleLocalStar } from '../../src/makers/galaxy/scene/star-counts';
 
 describe('resolved stars of the diffuse population', () => {
   const { brighter, light, square } = starCountTables;

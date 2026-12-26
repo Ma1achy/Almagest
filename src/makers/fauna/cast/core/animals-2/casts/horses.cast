@@ -1,0 +1,13 @@
+# Wild horses on the steppe toward evening. The near mare has heard something; her foal stands behind her, another grazes on.
+land out/steppe.land
+camera eye=-1.2,-1.0,1.25 look=-5.4,-4.4,1.25 fov=40 size=1600,1000
+view sun 118 9
+view spp 24
+view cloud .35
+view haze .16
+view rad 4
+view soft .5
+view shaded 1
+animal mare kind=horse pose=horse-alert seed=4 cond=.1 at=-5.0,-4.6 yaw=152 budget=1.6
+animal grazer kind=horse go=0,6 graze=1 seed=9 cond=.2 at=-9.9,-3.9 yaw=70 budget=.9 mass=520
+animal foal kind=horse age=.22 pose=horse-stand seed=12 at=-6.3,-7.0 yaw=-20 budget=.9

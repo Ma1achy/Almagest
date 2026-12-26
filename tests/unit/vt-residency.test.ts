@@ -2,15 +2,15 @@
 // grows by footprint to the content level only, every brick is flat for an
 // isolated disc, and the pinned set fits the desktop dust pool.
 import { describe, expect, it } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { prepareGasMaps } from '../../src/photometric/physics/dust/gas-maps';
-import { SUN_POSITION } from '../../src/photometric/milky-way';
-import { vtRootLevel } from '../../src/photometric/volume/lattice';
-import { VtTree } from '../../src/photometric/volume/tree';
-import { VtResidency, discContent } from '../../src/photometric/volume/residency';
-import { VT_BUDGET_DESKTOP, type VtPool, type VtSlot } from '../../src/photometric/volume/pool';
-import { vtMidplaneRange, vtMidplaneRows } from '../../src/photometric/volume/gas';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { prepareGasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { SUN_POSITION } from '../../src/makers/galaxy/milky-way';
+import { vtRootLevel } from '../../src/universe/lattice';
+import { VtTree } from '../../src/engine/volume/tree';
+import { VtResidency, discContent } from '../../src/engine/volume/residency';
+import { VT_BUDGET_DESKTOP, type VtPool, type VtSlot } from '../../src/engine/volume/pool';
+import { vtMidplaneRange, vtMidplaneRows } from '../../src/engine/volume/gas';
 
 function countingPool(slots: number) {
   let full = 0, flat = 0;

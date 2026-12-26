@@ -1,18 +1,18 @@
 /** The shared fields of one piece of ground, with the present ground as owner of what no kind owns yet. The same in a worker, where things are placed, and on the page. */
-import { CELLS, faceOf } from '../../photometric/body/land/cube';
-import { groundHeight, sheet, world, type Land, type Sheet, type World } from '../../photometric/body/land/relief';
-import { A, lapse, readAt } from '../../photometric/body/living/globe';
-import { DEEP_M, globeOf, type LivingSheet } from '../../photometric/body/living/relief';
-import { wet } from '../../photometric/body/living/record';
+import { CELLS, faceOf } from '../../core/cube';
+import { groundHeight, sheet, world, type Land, type Sheet, type World } from '../../kinds/planet/land/relief';
+import { A, lapse, readAt } from '../../kinds/planet/living/globe';
+import { DEEP_M, globeOf, type LivingSheet } from '../../kinds/planet/living/relief';
+import { wet } from '../../kinds/planet/living/record';
 import type { AnyKind, Cell } from '../kind';
 import type { Fields } from './index';
-import { materialRow, type V3 } from '../matter/types';
+import { materialRow, type V3 } from '../../core/matter-types';
 import { substance } from '../matter/substances';
 import { newFields } from './stubs';
 
 /** What the present ground says of a place: metres over the sphere, and broken rock, 0 to 1. */
 export interface GroundNow { height(d: V3): number; broken(d: V3): number; /** Level of the sea, a lake or a river over this place, m; null where it is dry. */ water?(d: V3): number | null; /** Of that water, m; 0 where it is dry. */ depth?(d: V3): number; /** Mean of the year: warmth, K, and rain, mm a day. */ climate?(d: V3): { kelvin: number; rainMm: number } }
-/** Under this topic the workers that place things are told the maps of living planets (living/relief.ts, MapNote). */
+/** Under this topic the workers that place things are told the maps of living planets (kinds/planet/living/relief.ts, MapNote). */
 export const GROUND_MAP = 'ground map';
 /** The solid rock of the present ground's worlds. Its loose cover is known to the ground's own shader only. */
 const ROCK = materialRow({ sub: [substance('basalt'), 0xffffffff, 0xffffffff, 0xffffffff], rough: 0.5 });

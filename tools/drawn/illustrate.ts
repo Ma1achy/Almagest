@@ -3,7 +3,7 @@
  * The drawing comes first and stands alone. Colour is thin and loose: it runs past the line, leaves paper bare, and round the thing it fades out.
  */
 import { writePng } from './files'; import { kit } from './draw-galaxy'; import { Lead, onPaper, type Seed } from './pencil'; import { galaxy, project, shown, dustPlane, type Eye } from './galaxy'; import { bent } from './hole'; import { POLE, RING, lookPlanet, planet } from './scenes'; import { add, camera, cross, dot, mul, norm, smooth, type V } from './solid';
-import { blurred, wash, type Picture, type Place } from '../../src/photometric/drawn/paint'; import { fbm3, name, noise3, unit } from '../../src/photometric/drawn/chance'; import { evenOrder } from '../../src/photometric/drawn/order';
+import { blurred, wash, type Picture, type Place } from '../../src/engine/drawn/paint'; import { fbm3, name, noise3, unit } from '../../src/engine/drawn/chance'; import { evenOrder } from '../../src/engine/drawn/order';
 const [out, scenes = 'galaxy,hole,planet', w0 = '1400', h0 = '980'] = process.argv.slice(2) as string[], W = +w0!, H = +h0!, K = kit(), N = W * H, U = H / 980;
 type Rgb = readonly number[]; interface Sketch { lead: Lead; /** Colour of each pigment and how much of it lies there, 0 to 1. */ colour: { ink: Rgb; at: Float32Array }[]; place: Place }
 const field = (f: (x: number, y: number, i: number) => number) => Float32Array.from({ length: N }, (_, i) => f(i % W + .5, Math.floor(i / W) + .5, i)), clamp = (v: number) => Math.min(1, Math.max(0, v)), read = (a: Float32Array, x: number, y: number) => a[Math.min(H - 1, Math.max(0, Math.floor(y))) * W + Math.min(W - 1, Math.max(0, Math.floor(x)))]!;

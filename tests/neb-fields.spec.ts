@@ -1,6 +1,6 @@
 // Real-GPU check of the brick volume's composition and nebular field
 // functions (neb-fields.wgsl through its probe host) against the CPU twin
-// (physics/nebular/fields.ts). The unit suite runs the same WGSL on the
+// (makers/galaxy/physics/nebular/fields.ts). The unit suite runs the same WGSL on the
 // interpreter; this one compiles it with the browser's WGSL compiler.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const dir = path.resolve(here, '../src/shaders/photometric/volume');
-const CODE = fs.readFileSync(path.join(dir, 'neb-fields.wgsl'), 'utf8') +
-  fs.readFileSync(path.join(dir, 'neb-fields-probe.wgsl'), 'utf8').replace(/^\/\/\s*#import.*$/m, '');
+const dir = path.resolve(here, '../src');
+const CODE = fs.readFileSync(path.join(dir, 'kinds/nebula/shaders/neb-fields.wgsl'), 'utf8') +
+  fs.readFileSync(path.join(dir, 'kinds/nebula/shaders/neb-fields-probe.wgsl'), 'utf8').replace(/^\/\/\s*#import.*$/m, '');
 
 test('nebular field functions match their CPU twin on the GPU', async ({ page }) => {
   const twin = JSON.parse(execFileSync('npx', ['vite-node', 'tools/nebular/neb-fields-twin.ts'],

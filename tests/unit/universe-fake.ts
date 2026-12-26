@@ -1,9 +1,9 @@
 // A small universe that answers like the workers of pool.ts, at once: four galaxies of the census at places given by hand.
 import { HOME } from '../../src/session/universe';
 import { readFileSync } from 'node:fs';
-import { galaxy } from '../../src/photometric/census/galaxy';
-import { pathOf } from '../../src/photometric/census/population';
-import { BAND_NAMES } from '../../src/photometric/census/starlight';
+import { galaxy } from '../../src/universe/census/galaxy';
+import { pathOf } from '../../src/universe/census/population';
+import { BAND_NAMES } from '../../src/universe/census/starlight';
 import { ETA_NOW } from '../../src/universe/cosmology';
 import { ENTRY_BYTES, KNOTS, type Address, type FarEntries, type GalaxyRecord, type Vec3 } from '../../src/universe/interface';
 import { axisOf, beyond, packEntry, placeEntry, turnOf } from '../../src/universe/light';

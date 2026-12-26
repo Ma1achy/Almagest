@@ -17,8 +17,8 @@ try {
   for (const name of ['srgb', 'p3']) {
     const data = readFileSync(resolve(process.argv[2], name+'.f32'));
     const stats = await page.evaluate(async ({name, values}) => {
-      const {loadDisplayLut} = await import('/src/photometric/gpu/display.ts');
-      const shader = (await import('/src/shaders/photometric/sky-and-lensing/aces.wgsl?raw')).default;
+      const {loadDisplayLut} = await import('/src/engine/gpu/display.ts');
+      const shader = (await import('/src/engine/light/sky/aces.wgsl?raw')).default;
       const device = await (await navigator.gpu.requestAdapter()).requestDevice();
       const module = device.createShaderModule({code: shader + `
         @group(0) @binding(0) var<storage, read_write> pixels: array<vec4f>;
@@ -73,7 +73,7 @@ try {
       const slopes = grey.slice(0,-64).map((v,i)=>Math.log(grey[i+64]/v)/(64*step));
       const half = slopes[Math.round(Math.log(.18*2**15)/step)-32]/2;
       const shoulders = slopes.filter((v,i)=>v<half && slopes[i-1]>=half).length;
-      const {decodeSrgb} = await import('/src/photometric/gpu/display.ts');
+      const {decodeSrgb} = await import('/src/engine/gpu/display.ts');
       const linear = Array.from(result.slice(40960,40963),decodeSrgb);
       const rows = name==='srgb'
         ? [[.412390799,.357584339,.180480788],[.212639006,.715168679,.072192315],[.019330819,.11919478,.950532152]]
@@ -85,7 +85,7 @@ try {
       const lab = [500*(x-y),200*(y-z)];
       const peak = decodeSrgb(extended.at(-1));
       const hdrDeclines = extended.filter((v,i)=>i && v<extended[i-1]).length;
-      const {configureOutput} = await import('/src/photometric/gpu/display.ts');
+      const {configureOutput} = await import('/src/engine/gpu/display.ts');
       const ctx = document.createElement('canvas').getContext('webgpu');
       const canvas = configureOutput(ctx,device,navigator.gpu.getPreferredCanvasFormat(),
         name==='p3'?'display-p3':'srgb',true);

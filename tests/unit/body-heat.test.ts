@@ -1,11 +1,11 @@
 import { steps } from '../../src/universe/clock';
 import { describe, expect, it } from 'vitest';
-import { COLUMNS, ROWS, STEFAN, groundHeat, type Soil } from '../../src/photometric/body/land/heat';
-import { dayOf, glowMap, greySoil } from '../../src/photometric/body/warm';
-import { radiance } from '../../src/photometric/body/planck';
-import { systemFrames, twoSuns } from '../../src/photometric/body/scene';
+import { COLUMNS, ROWS, STEFAN, groundHeat, type Soil } from '../../src/kinds/planet/land/heat';
+import { dayOf, glowMap, greySoil } from '../../src/engine/body/warm';
+import { radiance } from '../../src/core/planck';
+import { systemFrames, twoSuns } from '../../src/engine/body/scene';
 import { convertVector } from '../../src/core/frames';
-import { sentBack } from '../../src/photometric/body/land/spectra';
+import { sentBack } from '../../src/kinds/planet/land/spectra';
 
 const day = (h: Float32Array, soils = 1, k = 0, row = (ROWS - 1) / 2) => Array.from({ length: COLUMNS }, (_, c) => h[(row * COLUMNS + c) * soils + k]!);
 

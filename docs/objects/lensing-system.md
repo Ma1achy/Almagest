@@ -23,19 +23,19 @@ All of it is private to the background sky. Gas, dust, stars and the galaxy itse
 
 | Where | What | Fate |
 |---|---|---|
-| `src/shaders/photometric/sky-and-lensing/lens-model.wgsl:9-93` | elliptical lens in screen pixels, companion, seven fixed sub-lenses | delete |
+| `src/engine/light/sky/lens-model.wgsl:9-93` | elliptical lens in screen pixels, companion, seven fixed sub-lenses | delete |
 | `lens-model.wgsl:96-106` | critical-line overlay | keep the idea; draw from the path's stretch matrix |
-| `sky-and-lensing/lensed-sources.wgsl:12-155` | private source galaxies, four lens modes, bends scaled by made-up factors (0.86, 1.02, 1.14) | delete; sources become ordinary galaxies |
+| `engine/light/sky/lensed-sources.wgsl:12-155` | private source galaxies, four lens modes, bends scaled by made-up factors (0.86, 1.02, 1.14) | delete; sources become ordinary galaxies |
 | `lensed-sources.wgsl:157-181` | private cluster members | delete; members become ordinary galaxies |
-| `sky-and-lensing/sky-layers.wgsl:485-500` | bend applied to the sky lookup. **Lines 493-500 bend the deep field by up to 0.5″ when lensing is off** | replace by the path's direction |
+| `engine/light/sky/sky-layers.wgsl:485-500` | bend applied to the sky lookup. **Lines 493-500 bend the deep field by up to 0.5″ when lensing is off** | replace by the path's direction |
 | `field-tiles.wgsl:7-13, 23` | the same hidden lens again, for the tiled deep field | delete |
 | `sky-and-lensing.wgsl:84-98, 178-183` | calls to the above | replace |
-| `sky-and-lensing/bindings.wgsl:5-14`, `splat-types.wgsl:100` | lens uniforms | delete |
-| `src/photometric/lensing.ts:87-107, 128-257` | Einstein radius as a slider in pixels, distance ratio clamped to 0.05–0.98 | delete the lens part, keep the sky part |
+| `engine/light/sky/bindings.wgsl:5-14`, `splat-types.wgsl:100` | lens uniforms | delete |
+| `src/engine/light/lens/lensing.ts:87-107, 128-257` | Einstein radius as a slider in pixels, distance ratio clamped to 0.05–0.98 | delete the lens part, keep the sky part |
 | `src/ui/schema.ts:504-525` | sliders | replace by the exaggeration factor (section 9) |
-| `src/photometric/lens/{fields,mass,planes,compact}.ts` | tested physical lens maths, now under the one face `lens/bend.ts`; the renderer uses it for the hole only | **keep as the CPU truth**; add the terms of 3.1 |
+| `src/photometric/lens/{fields,mass,planes,compact}.ts` | tested physical lens maths, now under the one face `engine/light/lens/bend.ts`; the renderer uses it for the hole only | **keep as the CPU truth**; add the terms of 3.1 |
 
-The lens presets in `generated/config.ts` must become real scenes: a lens galaxy at its distance and a source galaxy behind it.
+The lens presets in `engine/config.ts` must become real scenes: a lens galaxy at its distance and a source galaxy behind it.
 
 ## 3. Design
 
@@ -200,7 +200,7 @@ Tested: positions and both images' brightness against the exact lens (total with
 |---|---|
 | New passes after `cull-count`, before `dust-volume` (`frame-graph.ts:271, 281`) | `lens-grid` (trace every 8th pixel), `lens-refine` (trace cells that fail the check), `lens-images` (points), `stored-sky` (tile rebuild). All off when the lens list is empty |
 | `dust-volume-march.wgsl:819` `ks_ray_geom_basic` | returns the leg for this pixel; `KsGeom` (806) gains leg count and first leg |
-| `volume/vt-sample.wgsl:451` `vt_begin`, `:486` `vt_next` | unchanged: call once per leg with that leg's origin, direction and `t1`. Accumulators `m_tau`, `m_emis`, `m_cross` run on across legs |
+| `engine/volume/shaders/vt-sample.wgsl:451` `vt_begin`, `:486` `vt_next` | unchanged: call once per leg with that leg's origin, direction and `t1`. Accumulators `m_tau`, `m_emis`, `m_cross` run on across legs |
 | `vt-traverse.wgsl:186` `vt_slab`, callers at march 1514–1640 | classification must take the **worst class over the legs**, else a bent ray is skipped as empty |
 | `dust-volume-march.wgsl:109` `dv_froxel` | **Hidden trap.** Light is stored in a grid aligned with the screen. A bent leg leaves it, even behind the camera. Project the sample point into the grid; outside it read the tree's light pages (`vt_fetch_light`, `vt-sample.wgsl:350`) |
 | `span_fp` 736, `fp0`, `fp_rate` | footprint from the stretch matrix: narrow side picks the level, never finer than the pages held. Prefetch by magnification |
