@@ -1,10 +1,10 @@
 // The clouds measured round the Sun hold the gas the smooth layer leaves out there.
 import { expect, it } from 'vitest';
 import { findScenario } from './measured';
-import { MILKY_WAY } from '../../src/photometric/milky-way';
-import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
-import { mapColumn, dustSmooth, dustPhases, cloudDensity } from '../../src/photometric/physics/dust/density';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { MILKY_WAY } from '../../src/makers/galaxy/milky-way';
+import { buildGasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { mapColumn, dustSmooth, dustPhases, cloudDensity } from '../../src/makers/galaxy/physics/dust/density';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 
 it('stand for the local layer: same mean column out to the seam, broken up in the plane', () => {
   const p = findScenario('milky_way')!.params as Parameters<typeof buildGalaxyStructureContext>[0];

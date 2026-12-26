@@ -1,0 +1,140 @@
+# Tyrannosaurus rex, a grown one of the size of FMNH PR2081. METRES. Femur 1.321, tibia 1.14 without the ankle (sources 1 and 2), third metatarsal .67, humerus .385, skull 1.40 (sources 1, 2; the rest PRIOR). Whole length 12.3.
+# Rest: standing, thigh forward, back level, tail held off the ground.
+body tyrannosaurus cell=.020
+bone root - from=0,0,3.4700 len=.03 dir=0
+chain trunk root n=6 len=2.55 dir=2,6,5,-2 from=0,0,0 range=-5,5,-6,6,-3,3
+chain neck trunk6 n=7 len=1.55 dir=24,46,48,30,6,-10 range=-14,14,-16,16,-8,8
+bone head neck7 len=1.36 dir=-9 range=-50,40,-40,40,-25,25
+bone jaw head from=.075,-.300,0 len=1.275 dir=-6 range=-45,1,-2,2,-1,1
+chain loin root n=2 len=.62 dir=180 from=0,0,0 range=-3,3,-3,3,-2,2
+chain tail loin2 n=18 len=5.75 dir=178,177,179,181,183,181,178 range=-9,9,-9,9,-3,3
+bone femur~ root from=0,-.40,.40 len=1.321 dir=-60 splay=4 r=.12,.095,.115 front=1,0,0 k=.06 range=-55,60,-10,20,-10,10
+bone tibia~ femur~ len=1.18 dir=-113 splay=-4 r=.135,.095,.105 front=1,0,0 k=.05 range=-75,50,-3,3,-4,4
+bone mtars~ tibia~ len=.70 dir=-66 splay=0 r=.115,.105,.130 front=1,0,0 k=.05 range=-50,60,-3,3,-4,4
+bone toe~ mtars~ len=.27 dir=-7 front=.2,0,1 range=-60,50,-4,4,-3,3
+chain toec~ toe~ n=2 len=.34 dir=-7,-5 r=.072,.062,.050 k=.03 range=-20,40
+chain toeb~ toe~ n=3 len=.50 from=-.02,-.012,-.105 dir=-6,-7,-4 splay=-23 r=.078,.066,.050 k=.03 range=-20,40
+chain toed~ toe~ n=4 len=.52 from=-.05,-.012,.105 dir=-6,-7,-4 splay=21 r=.074,.062,.047 k=.03 range=-20,40
+chain toea~ mtars~ n=2 len=.17 from=.62,-.10,-.075 dir=-70,-40 splay=-28 r=.040,.030,.024 k=.02
+mark foot~ toe~ .62 -.105 0
+bone humerus~ trunk6 from=-.05,-.93,.50 len=.385 dir=-128 splay=10 r=.075,.055,.052 front=1,0,0 k=.04 range=-60,60,-20,40,-20,20
+bone radius~ humerus~ len=.21 dir=-46 splay=-12 r=.052,.042,.036 front=1,0,0 k=.02 range=-40,60
+bone hand~ radius~ len=.11 dir=-62 splay=-8 r=.036,.036,.034 front=1,0,0 k=.015 range=-40,40
+chain fingera~ hand~ n=2 len=.10 from=.95,0,-.022 dir=-70,-85 splay=-12 r=.021,.019,.016 k=.01
+chain fingerb~ hand~ n=3 len=.15 from=.95,0,.020 dir=-66,-85 splay=4 r=.022,.019,.016 k=.01
+mark hand~ hand~ .9 0 0
+loft bulk k=.12
+  trunk6 .95 .40 .72 .36
+  trunk6 .30 .44 1.02 .54 2.1 2
+  trunk5 .40 .46 1.24 .66 2.1 2
+  trunk4 .40 .47 1.33 .73 2.0 2.1
+  trunk2 .90 .47 1.30 .75 2.0 2.1
+  trunk1 .90 .49 1.12 .67 1.8 2.0
+  loin1 .3 .51 .86 .50 1.8 1.9
+  loin2 .6 .47 .74 .43 1.9 1.9
+  tail2 .2 .40 .57 .395 2 2
+  tail4 .2 .345 .455 .355 2 2
+  tail6 .4 .285 .36 .290 2 2.1
+  tail8 .4 .235 .28 .225
+  tail10 .4 .185 .21 .165
+  tail12 .4 .140 .155 .120
+  tail14 .4 .100 .108 .085
+  tail16 .4 .070 .073 .060
+  tail18 .3 .042 .044 .038
+  tail18 .97 .020 .020 .018
+loft neckflesh k=.10
+  trunk5 .8 .44 .80 .44
+  trunk6 .6 .46 .78 .42
+  neck1 .6 .44 .66 .40
+  neck2 .6 .40 .56 .37
+  neck3 .6 .36 .49 .345
+  neck4 .6 .325 .44 .325
+  neck5 .6 .295 .41 .315
+  neck6 .6 .270 .40 .310
+  neck7 .8 .250 .38 .300
+loft skull kind=bone k=.030 by=edges
+  head -.03 .19 -.30 .24 2.2 2.2
+  head .06 .25 -.325 .325 2.3 2.4
+  head .16 .270 -.330 .370 2.4 2.6
+  head .28 .280 -.325 .335 2.6 2.6
+  head .38 .275 -.320 .262 2.6 2.6
+  head .47 .262 -.315 .205 2.6 2.7
+  head .58 .245 -.308 .178 2.4 2.8
+  head .70 .228 -.300 .168 2.4 2.8
+  head .82 .195 -.294 .157 2.3 2.7
+  head .90 .155 -.290 .143 2.2 2.6
+  head .955 .095 -.284 .122 2.2 2.5
+  head .992 -.005 -.268 .086 2.1 2.3
+loft mandible kind=bone k=.012 by=edges
+  jaw -.09 .06 -.08 .20 2.2 2.2
+  jaw .02 .08 -.17 .28 2.4 2.2
+  jaw .16 .06 -.255 .310 2.4 2.2
+  jaw .30 .03 -.260 .262 2.4 2.2
+  jaw .46 .010 -.235 .192 2.4 2.2
+  jaw .64 -.005 -.208 .150 2.4 2.2
+  jaw .82 .000 -.198 .130 2.4 2.2
+  jaw .93 -.004 -.190 .108 2.3 2.2
+  jaw .985 -.012 -.165 .082
+ball throat jaw .16 -.12 0 r=.26,.12,.17 k=.10
+ball chewer~ head .13 -.10 .24 r=.24,.22,.115 k=.09
+knob browa~ head .432 .235 .185 r=.085,.036,.050 k=.030
+knob browb~ head .300 .205 .262 r=.090,.036,.046 k=.030
+
+dent before-eye~ head .55 .02 .175 r=.150,.105,.05 amp=.050
+dent nose-side~ head .74 .03 .165 r=.10,.05,.03 amp=.018
+knob jugal~ head .36 -.165 .295 r=.115,.040,.035 k=.035
+knob jawhinge~ head .115 -.235 .315 r=.075,.085,.035 k=.05
+knob nasal~ head .60 .222 .070 r=.27,.022,.030 k=.030
+swell lipup~ head .74 -.255 .150 r=.36,.032,.05 amp=.016
+swell lipdown~ jaw .66 .000 .140 r=.36,.032,.05 amp=.012
+dent behind-eye~ head .215 .10 .36 r=.055,.075,.03 amp=.016
+eye eye~ head .360 .118 .250 r=.056 yaw=56 pitch=0 tilt=4 open=1.0 h=.40,.46 lid=.009
+cut nostril~ k=.006
+  head .925 .022 .022 .022 f=.055 o=.080
+  head .920 .022 .022 .024 f=.050 o=.160
+groove lipline~ head 1.01 -.268 0 : head .97 -.280 .070 : head .88 -.296 .125 : head .70 -.318 .158 : head .50 -.330 .200 : head .34 -.325 .285 : head .22 -.300 .350 w=.020 t=.022 roll=90 tend=0,.1 k=.008
+muscle neckside~ trunk6 .2 .10 .34 : neck3 .5 .12 .27 : head .03 .06 .22  w=.20,.17,.10 t=.10 k=.10
+muscle nape~ trunk5 .5 .30 .14 : neck3 .4 .27 .12 : head .02 .17 .09  w=.13,.12,.08 t=.09 k=.09
+muscle thigh~ loin1 .1 .06 .40 : femur .42 .11 .07 : tibia .07 .12 0  w=.44,.38,.12 t=.20 k=.12
+muscle thighfront~ trunk1 .5 -.20 .44 : femur .45 .20 .04 : tibia .05 .13 0  w=.26,.26,.10 t=.17 k=.11
+muscle ham~ loin2 .7 -.18 .36 : femur .50 -.20 .05 : tibia .20 -.10 0  w=.30,.32,.12 t=.17 k=.12
+muscle tailthigh~ tail8 .5 -.12 .13 : tail3 .5 -.17 .25 : femur .34 -.14 0  w=.13,.24,.13 t=.15 k=.13
+muscle inner~ loin1 .4 -.50 .14 : femur .55 -.06 -.08 : tibia .06 -.02 -.06  w=.28,.22,.10 t=.13 k=.11
+muscle calf~ femur .90 -.08 .02 : tibia .34 -.17 .01 : mtars .03 -.08 0  w=.20,.28,.10 t=.22 tend=0,.35 k=.07
+muscle shin~ femur .97 .08 .01 : tibia .30 .115 .02 : mtars .05 .07 0  w=.13,.16,.075 t=.11 tend=0,.35 k=.06
+ball knee~ tibia .02 .07 0 r=.12,.13,.11 k=.07
+ball hock~ mtars .02 -.02 0 r=.09,.115,.095 k=.05
+ball ankle~ mtars .93 0 0 r=.10,.10,.14 k=.06
+muscle breast~ trunk5 .5 -.80 .30 : trunk6 .2 -.82 .44 : humerus .40 .03 .02  w=.18,.15,.06 t=.08 k=.10
+muscle shoulder~ trunk4 .4 -.30 .62 : trunk6 .0 -.70 .50 : humerus .35 -.03 .04  w=.16,.16,.07 t=.08 k=.09
+muscle upperarm~ humerus .05 -.05 .01 : humerus .55 -.055 .01 : radius .1 -.03 0  w=.055,.060,.03 t=.045 k=.03
+ball heelpad~ toe .02 -.060 0 r=.15,.075,.13 k=.04
+ball padc1~ toe .70 -.045 0 r=.105,.062,.080 k=.02
+ball padc2~ toec1 .75 -.030 0 r=.085,.050,.066 k=.02
+ball padb1~ toeb1 .70 -.034 0 r=.10,.056,.074 k=.02
+ball padb2~ toeb2 .85 -.026 0 r=.085,.046,.062 k=.02
+ball padd1~ toed1 .75 -.034 0 r=.090,.054,.070 k=.02
+ball padd2~ toed2 .95 -.026 0 r=.080,.046,.060 k=.02
+ball padd3~ toed3 .95 -.022 0 r=.066,.038,.052 k=.02
+claw nc~ toec2~ .80 .006 0 len=.20 r=.046 dir=2 curve=-32 flat=.8
+claw nb~ toeb3~ .80 .006 0 len=.20 r=.046 dir=2 curve=-32 flat=.8
+claw nd~ toed4~ .80 .006 0 len=.18 r=.043 dir=2 curve=-32 flat=.8
+claw na~ toea2~ .80 0 0 len=.10 r=.023 dir=0 curve=-45 flat=.8
+claw fa~ fingera2~ .85 0 0 len=.095 r=.017 dir=0 curve=-70 flat=.6
+claw fb~ fingerb3~ .85 0 0 len=.105 r=.018 dir=0 curve=-70 flat=.6
+fine face~ head .55 0 .15 r=.75 edge=.016
+fine eyes~ head .360 .115 .268 r=.12 edge=.007
+fine nose~ head .92 .03 .12 r=.08 edge=.008
+skin * thick=.008 gap=.030 slide=.6 edge=.055
+skin trunk*,loin* thick=.012 gap=.10 slide=.85 edge=.065
+skin neck* thick=.010 gap=.07 slide=.8 edge=.050
+skin head,jaw thick=.004 gap=.012 slide=.2 edge=.024
+skin toe*,mtars,hand,finger* thick=.005 gap=.006 slide=.2 edge=.022
+# young: long shanks, light trunk, low narrow head (growth series: source 28; proportions PRIOR)
+mod young bulk girth .74
+mod young neckflesh girth .78
+mod young tibia len 1.22
+mod young mtars len 1.36
+mod young skull up .72
+mod young skull w .80
+mod young thigh*,calf,ham w .80

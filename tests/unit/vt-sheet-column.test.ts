@@ -1,7 +1,7 @@
 // Sheet factorisation (BRICKS.md 4.2): the closed-form column of a step
 // equals a 10^4-step quadrature of the reconstructed density.
 import { describe, expect, test } from 'vitest';
-import { VtTwin } from '../../src/photometric/volume/sample-twin';
+import { VtTwin } from '../../src/engine/volume/sample-twin';
 
 const kernels = [
   ['sech2', VtTwin.sech2, VtTwin.sech2Cdf],

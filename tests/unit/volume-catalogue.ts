@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { metaArchetype, SplatArchetype, VolumeKind, withArchetype, Word } from '../../src/photometric/types';
+import { metaArchetype, SplatArchetype, VolumeKind, withArchetype, Word } from '../../src/makers/galaxy/types';
 
 // Compare every pre-migration byte except the two repurposed catalogue
 // tags. Fail if a legacy diffuse record escapes the procedural writer.

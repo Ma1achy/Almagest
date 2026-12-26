@@ -1,14 +1,15 @@
 // A small universe that answers like the workers of pool.ts, at once: four galaxies of the census at places given by hand.
 import { HOME } from '../../src/session/universe';
 import { readFileSync } from 'node:fs';
-import { galaxy } from '../../src/photometric/census/galaxy';
-import { pathOf } from '../../src/photometric/census/population';
-import { BAND_NAMES } from '../../src/photometric/census/starlight';
+import { galaxy } from '../../src/universe/census/galaxy';
+import { pathOf } from '../../src/universe/census/population';
+import { BAND_NAMES } from '../../src/universe/census/starlight';
 import { ETA_NOW } from '../../src/universe/cosmology';
 import { ENTRY_BYTES, KNOTS, type Address, type FarEntries, type GalaxyRecord, type Vec3 } from '../../src/universe/interface';
 import { axisOf, beyond, packEntry, placeEntry, turnOf } from '../../src/universe/light';
 import type { Call, Post, Reply } from '../../src/universe/pool';
 import { keyOf } from '../../src/universe/sky';
+import { pickRows } from '../../src/universe/catalogue';
 
 const eight = JSON.parse(readFileSync('tools/objects/galaxy-census/eight.json', 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];
 export interface Kept { at: Address; what: string; /** Mpc from home. */ place: Vec3 }
@@ -35,12 +36,14 @@ export function entries(): FarEntries {
   });
   return e;
 }
-export function fake(asked: Call[] = []): Post {
+/** `most`: what a stream answers with; it comes in two parts, as from a worker. */
+export function fake(asked: Call[] = [], most: () => FarEntries = entries): Post {
   const p: Post = { postMessage(m) {
     const { id, method, args } = m as Call; asked.push(m as Call);
     if (method === 'open') return;
     queueMicrotask(() => {
       const reply = (r: Omit<Reply, 'id'>) => p.onmessage?.({ data: { id, ...r } });
+      if (method === 'stream') { const e = most(), half = Math.ceil(e.count / 2), rows = Array.from({ length: e.count }, (_, i) => i); for (const some of [rows.slice(0, half), rows.slice(half)]) if (some.length) reply({ value: pickRows(e, some), more: true }); reply({}); return; }
       try { reply({ value: method === 'look' ? entries() : method === 'record' ? record(args[0] as Address) : method === 'mean' ? new Float32Array(8 * KNOTS.length).fill(1e6) : null }); } catch (e) { reply({ error: (e as Error).message }); }
     });
   }, onmessage: null };

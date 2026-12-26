@@ -1,22 +1,31 @@
 /** Kept pictures outside the album: the strip of the last ones, going back to one, and a picture that was dropped on the page. It comes with the engine. */
+import { ANSWERED } from './universe-page';
 import { spawn } from '../core/spawn';
 import type { Answer } from '../names/picture/index';
 import type { Ask, Reply } from '../names/picture/worker';
-import type { Missing } from '../names/place';
+import { fromSaved, placeHash, type Missing, type PlaceRecord } from '../names/place';
+import type { Design } from '../names/print/print';
+import { clean } from './clean';
 import { readPlace } from './album';
 import type { Digicam } from './digicam';
 import type { Engine, SavedView } from './engine';
-import { brackets, toDots, type Frame, type Laid } from './paint';
+import { brackets, toDots } from './over';
+import { type Frame, type Laid } from './paint';
 import type { Picture, Row } from './rows';
 import * as say from './say';
 import { AMBER, BLACK, FAINT, GREEN, GREY, WHITE, fit, type Dots } from './screen';
 
 /** A minute of the scene's clock: nearer than that, then and now are the same. */
 const SAME = 60_000;
-const LOST: Record<Missing, string> = { settings: 'settings', edits: 'edits', lens: 'lens', fraction: 'moment', world: 'version' };
+const LOST: Record<Missing, string> = { settings: 'settings', edits: 'edits', lens: 'lens', common: 'life and peoples', fraction: 'moment', world: 'version' };
+/** What a cut picture has lost, in words. How common life is counts only where a visitor can set it. */
+export const lostWords = (missing: readonly Missing[], set = ANSWERED.length > 0): string => { const l = missing.filter(x => x !== 'common' || set).map(x => LOST[x]); return l.length ? l.join(', ') + ' lost' : ''; };
 export interface Dropped { image?: CanvasImageSource; share: number; found?: SavedView; lost?: string; /** Nothing in it, or it could not be read. */ none?: string }
 export interface Reader { postMessage(m: Ask, t?: Transferable[]): void; onmessage: ((e: { data: Reply }) => void) | null; terminate?(): void }
+/** What may be put on a picture that goes out, beside the text in its file: nothing, the place in its colours (a faint grain), dots in a strip under it, or a code that a phone's camera can follow. */
+export const CODES: readonly [string, Design | 'hidden' | null][] = [['Off', null], ['Hidden', 'hidden'], ['Dots', 'edge'], ['QR', 'qr']];
 export class PicturesPage {
+  /** Place in CODES. */ code = 0;
   dropped: Dropped | null = null;
   /** The picture one is on the way to, and what the clock said before. */
   going: { picture: SavedView & Partial<Picture>; before: number } | null = null;
@@ -37,7 +46,7 @@ export class PicturesPage {
       if (place) d.found = place;
       else {
         const a = await this.read(await file.arrayBuffer(), s => { if (there()) { d.share = s; m.touch(); } }); if (!there()) return;
-        if (a) { d.found = e.fromPlace(a.record); if (a.missing.length) d.lost = a.missing.map(x => LOST[x]).join(', ') + ' lost'; }
+        if (a) { d.found = e.fromPlace(a.record); const gone = lostWords(a.missing); if (gone) d.lost = gone; }
         else d.none = 'No place in this picture';
       }
     } catch (x) { if (!there()) return; console.error(x); d.none = 'That picture did not open'; }
@@ -53,6 +62,35 @@ export class PicturesPage {
   private stopReading() { this.reader?.terminate?.(); this.reader = null; }
   shut() { this.turn++; this.stopReading(); this.dropped = null; this.m.touch(); }
   go() { const v = this.dropped?.found; if (!v) return; this.shut(); this.m.openPicture(v); }
+
+  // ---------------------------------------------------------------- going out
+
+  /** The record of a kept view, where one can be made. */
+  private record(p: Picture): PlaceRecord | null { try { return fromSaved(p, p.scene?.split('/')[0] ?? this.m.engine!.session.activeScenario.id); } catch { return null; } }
+  /** A picture as it leaves: without its name and date, and with the code that was asked for. `copied`: a clipboard drops the file's text, so there the place goes into the colours too. */
+  async outgoing(p: Picture, copied = false): Promise<{ file: Blob; sure: boolean }> {
+    const m = this.m, c = await clean(p.file!, m.placeInside), r = m.placeInside ? this.record(p) : null, code = CODES[this.code]![1]; if (!r || !code && !copied) return c;
+    const design = code === 'hidden' ? null : code, how = { record: r, hidden: copied || code === 'hidden', ...design ? { print: { design, name: p.name, base: globalThis.location?.href.split('#')[0] ?? '' } } : {} };
+    try { const b = await this.dress(await c.file.arrayBuffer(), how); if (b) return { file: new Blob([b], { type: 'image/png' }), sure: c.sure }; } catch (e) { console.error(e); }
+    // Without the code that was asked for it does not go out as if it had one.
+    if (design) throw new Error('The code could not be put on the picture'); return c;
+  }
+  private dress(file: ArrayBuffer, how: Extract<Ask, { do: 'dress' }>['how']): Promise<ArrayBuffer | null> {
+    return new Promise((yes, no) => {
+      const w = this.make(() => no(new Error('The worker for pictures did not start'))); if (!w) { yes(null); return; }
+      w.onmessage = ({ data }) => { w.terminate?.(); if ('file' in data) yes(data.file); else no(new Error('error' in data ? data.error : 'No picture came back')); };
+      w.postMessage({ id: 1, do: 'dress', file, how }, [file]);
+    });
+  }
+  /** Lines of the share page that the first screen does not need. */
+  shareRows(p: Picture): Row[] {
+    const m = this.m, step = (d: number) => { this.code = (this.code + d + CODES.length) % CODES.length; m.sound('detent'); m.touch(); };
+    return [...m.placeInside && p.file ? [{ id: 'code', name: 'Code on it', text: CODES[this.code]![0], step: (d: number) => step(d < 0 ? -1 : 1), run: () => step(1), does: 'Change' }] : [], ...m.out.copyView ? [{ id: 'short-link', name: 'Short link', text: 'Place only', run: () => { m.heard(this.shortLink(p), 'Not copied'); }, does: 'Copy' }] : []];
+  }
+  async shortLink(p: Picture) {
+    let hash: string | null = null; try { const r = this.record(p); hash = r && placeHash(r); } catch { /* a place that cannot be told so shortly */ }
+    const ok = !!hash && await this.m.out.copyView!(hash); this.m.sound(ok ? 'ok' : 'no'); this.m.tell(ok ? 'Link copied' : hash ? 'Not copied' : 'Too long for a short link', ok ? 'green' : 'amber'); this.m.touch();
+  }
 
   // ---------------------------------------------------------------- then or now
 
@@ -112,7 +150,7 @@ export class PicturesPage {
     if (p.row < p.top) p.top = p.row; if (p.row >= p.top + n) p.top = p.row - n + 1; p.top = Math.max(0, Math.min(p.top, all.length - n));
     const shown = all.slice(p.top, p.top + n), x0 = edge - shown.length * step + 2;
     shown.forEach((q, k) => {
-      const i = p.top + k, x = x0 + k * step, on = i === p.row; d.rect(x, y, w, h, BLACK); if (q.small) d.insets.push({ image: q.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2 }); d.frame(x, y, w, h, on ? GREEN : GREY);
+      const i = p.top + k, x = x0 + k * step, on = i === p.row; d.rect(x, y, w, h, BLACK); if (q.small) d.insets.push({ image: q.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2 }); else if (q.missing) for (let a = -4; a <= 4; a++) { d.dot(x + w / 2 + a, y + h / 2 + a, AMBER); d.dot(x + w / 2 + a, y + h / 2 - a, AMBER); } d.frame(x, y, w, h, on ? GREEN : GREY);
       laid.zones.push({ id: 'strip-' + q.id, label: q.name + ', ' + say.date(q.when, false), x, y, w, h, on, act: () => { const again = p.row === i; m.choose(i); if (again) m.press('set'); } });
     });
     if (p.top > 0) d.icon('tri-left', x0 - 10, y + 9, GREY); if (p.top + n < all.length) d.icon('tri-right', edge + 4, y + 9, GREY);

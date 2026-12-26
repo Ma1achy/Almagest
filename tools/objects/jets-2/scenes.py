@@ -69,7 +69,7 @@ class RadioJets:
     Newtonian flow; the beam's speed stands for its momentum, and beaming is applied afterwards."""
     tmax = 0.; dim = .06  # electrons shining in a beam no shock has touched (PRIOR)
     PRE = dict(double=dict(shape=(.5, .5), length=36., v=24., rho=.009, rj=.75, core=14., beta=.5, wob=.13, bj=.3),
-               plume=dict(shape=(.5, .5), length=60., v=9., rho=.03, rj=1.1, core=9., beta=.42, wob=.10, bj=.35),
+               plume=dict(shape=(.5, .5), length=60., v=5.5, rho=.055, rj=1.1, core=6., beta=.5, wob=.12, bj=.3, uneven=.18, dim=.5),
                kpc=dict(shape=(.16, .16), length=80., v=20., rho=.12, rj=.95, core=24., beta=.4, wob=.022, bj=.6, thin=.15, uneven=.16, dim=.2, tmax=9.))  # runs inside the hot hollow its own lobes left
     def __init__(s, n=256, seed=1, kind='double', loss0=.0014, over=1.4, **kw):
         p = dict(s.PRE[kind]); p.update(kw); g = s.g = np.random.default_rng(seed + 100); s.p, s.kind = p, kind; nx = n; ny, nz = [int(round(n * a / 16)) * 16 for a in p['shape']]; dx = p['length'] / nx
@@ -168,6 +168,6 @@ def vary(kind, seed):
     g = np.random.default_rng(seed * 7919 + 13); L = lambda a, b: float(np.exp(g.uniform(np.log(a), np.log(b)))); Un = lambda a, b: float(g.uniform(a, b))
     if kind == 'YoungStar': return dict(v=Un(2.2, 4.), amp=L(.09, .32), period=L(4.5, 18.), fast=L(1.3, 3.6), turn=L(.012, .13), amb=L(.03, .22), clump=Un(.45, 1.15), contrast=Un(.4, 1.7), rj=L(.8, 1.7), cav=L(.5, 1.7))
     if kind == 'double': return dict(v=Un(18, 28), rho=L(.005, .03), wob=L(.03, .22), core=L(8, 30), beta=Un(.4, .7), rj=Un(.8, 1.3), bj=Un(.3, .8))
-    if kind == 'plume': return dict(v=Un(6, 11), rho=L(.02, .08), wob=L(.05, .22), core=L(5, 16), beta=Un(.35, .55), rj=Un(.9, 1.5), over=Un(1., 2.2))
+    if kind == 'plume': return dict(v=Un(4.4, 5.8), rho=L(.03, .06), wob=L(.07, .24), core=L(4, 9), beta=Un(.42, .6), rj=Un(1., 1.2), over=Un(1., 1.6))
     if kind == 'tail': return dict(wind=Un(.9, 2.6), tilt=Un(-.7, .7), gust=Un(.2, .8), v=Un(12, 20), rho=L(.012, .04), wob=L(.05, .2))
     return {}

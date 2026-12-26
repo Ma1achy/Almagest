@@ -1,10 +1,10 @@
-// The light of a stored flow: packets, points, bands (volume/flow.ts, spectra.ts).
+// The light of a stored flow: packets, points, bands (engine/volume/flow.ts, spectra.ts).
 import { beforeAll, describe, expect, it } from 'vitest';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, Word, metaArchetype } from '../../src/photometric/generated/abi';
-import { lineFilterWeight } from '../../src/photometric/physics/gas/lines';
-import { FLOW_SPECTRA } from '../../src/photometric/physics/gas/flow-spectra';
-import { bandRedshift, flowLineRows } from '../../src/photometric/spectra';
-import { FLOW_SLOTS, flowPackets, flowPoint, placeFlow, type FlowHead, type FlowPiece } from '../../src/photometric/volume/flow';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, Word, metaArchetype } from '../../src/generated/abi';
+import { lineFilterWeight } from '../../src/makers/galaxy/physics/gas/lines';
+import { FLOW_SPECTRA } from '../../src/makers/galaxy/physics/gas/flow-spectra';
+import { bandRedshift, flowLineRows } from '../../src/makers/galaxy/spectra';
+import { FLOW_SLOTS, flowPackets, flowPoint, placeFlow, type FlowHead, type FlowPiece } from '../../src/engine/volume/flow';
 import { defaultSessionState } from '../../src/session/renderer-session';
 import { loadPiece, spec } from './flow-fixture';
 

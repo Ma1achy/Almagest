@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { AGE_ROWS, AGE_ROW_STEP, middleDepth, reduction, lightByAge, shapeOf, sigmaU } from '../../src/photometric/physics/stellar-ages';
-import { historyOf, MIDDLE, YOUNG_LIFE, youngParts } from '../../src/photometric/physics/galaxy-model';
-import { stellarLight } from '../../src/photometric/scene/populations';
+import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { AGE_ROWS, AGE_ROW_STEP, middleDepth, reduction, lightByAge, shapeOf, sigmaU } from '../../src/makers/galaxy/physics/stellar-ages';
+import { historyOf, MIDDLE, YOUNG_LIFE, youngParts } from '../../src/makers/galaxy/physics/galaxy-model';
+import { stellarLight } from '../../src/makers/galaxy/scene/populations';
 
 it('answers a density wave less the faster the stars move', () => {
   // (1 - e^-x I0(x)) / x, I0(1) = 1.2660659, I0(5) = 27.2398718.

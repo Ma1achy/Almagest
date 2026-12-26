@@ -1,5 +1,5 @@
-import { type SeaCamera, type SeaPlan, SeaRender, type SeaSky, type SeaSources } from '../../../src/photometric/planet/sea';
-import { resolveWgslModule } from '../../../src/photometric/gpu/wgsl-modules';
+import { type SeaCamera, type SeaPlan, SeaRender, type SeaSky, type SeaSources } from '../../../src/kinds/planet/sea';
+import { resolveWgslModule } from '../../../src/engine/gpu/wgsl-modules';
 declare const WGSL: Record<string, string>;
 export function unpack(b: ArrayBuffer): any { const [n, p] = new Uint32Array(b, 0, 2) as unknown as [number, number], base = 8 + n + p; return JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n)), (_, v) => (v && v.$ ? (v.$ === 'f' ? new Float32Array(b, base + v.at, v.n / 4) : new Uint16Array(b, base + v.at, v.n / 2)) : v)); }
 const F = (x: number) => { const e = x >> 10 & 31, m = x & 1023, v = e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * m / 1024; return x & 0x8000 ? -v : v; };

@@ -5,7 +5,7 @@
 23 Dec 2026. Tags as in `dying-stars.md`: R read, S search extract, M measured here, A assumed, U unchecked.
 
 ## The object
-One generator, twice: `tools/planetary/pn.cpp` (pictures at full detail) and `src/photometric/physics/planetary/shape.ts` (maps for the march). Same hash, noise, draws and formulas; a unit test holds their densities together to 1e-5.
+One generator, twice: `tools/planetary/pn.cpp` (pictures at full detail) and `src/makers/galaxy/physics/planetary/shape.ts` (maps for the march). Same hash, noise, draws and formulas; a unit test holds their densities together to 1e-5.
 
 1. **Surfaces.** The slow wind's density law gives round, elliptical and bipolar shells; pairs of lobes give multipolar and narrow bipolar ones; turning the axis with radius gives point symmetry. One to three shells per object.
 2. **Gas.** A bright uneven rim, a thick body behind it, thin gas inside, a slow wind with rings outside. Eddies displace it, then clumps, threads and large-scale lumps change its density. Older ones are pushed by the gas they move through.
@@ -22,7 +22,7 @@ One generator, twice: `tools/planetary/pn.cpp` (pictures at full detail) and `sr
 - Brightness in [O III] follows that function over 8 mag (A), ranked by hydrogen brightness. The oldest then have [O III]/H-beta of about 2, lower than most real ones: the two measured laws do not agree there.
 
 ## In the march
-A nebula is a prim (`VtPrimKind.PN`) on the octree's nodes. It is far smaller than any structure in the disc's dust, so its light joins the ray at its own depth and the main march takes no extra step for it. `shaders/photometric/volume/pn-march.wgsl`:
+A nebula is a prim (`VtPrimKind.PN`) on the octree's nodes. It is far smaller than any structure in the disc's dust, so its light joins the ray at its own depth and the main march takes no extra step for it. `kinds/nebula/shaders/pn-march.wgsl`:
 
 | On the screen | Drawn as | Cost for a ray that meets it |
 |---|---|---|

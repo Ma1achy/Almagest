@@ -1,7 +1,7 @@
 // The proof pictures. A scene is a world, a rock, a shape of ground and a camera; what the ground looks like follows.
 import { f2, n2, r2, sat, smooth } from '../land-kinds/lib.ts'; import type { Land } from '../land-kinds/render.ts'; import type { Entry } from '../land-kinds/scenes.ts'; import type { SkyKind } from '../land-kinds/light.ts';
-import { crest, wave } from '../land-kinds/lib.ts'; import { type Carved, carve, readMap } from '../land-kinds/carve.ts'; import type { Spot } from '../../../src/photometric/body/land/history/conditions.ts';
-import { DAY, EARTH, LIQUID, WORLDS, type World, derive } from '../../../src/photometric/body/land/history/world.ts'; import { STONES, type Stone } from '../../../src/photometric/body/land/history/stone.ts'; import { type Body, type Page, coverAt, heightAt, makePage, stateAt } from './page.ts'; import { body, ground } from './ground.ts'; import { G as G_, NG } from '../../../src/photometric/body/land/history/state.ts';
+import { crest, wave } from '../land-kinds/lib.ts'; import { type Carved, carve, readMap } from '../land-kinds/carve.ts'; import type { Spot } from '../../../src/makers/land/history/conditions.ts';
+import { DAY, EARTH, LIQUID, WORLDS, type World, derive } from '../../../src/makers/land/history/world.ts'; import { STONES, type Stone } from '../../../src/makers/land/history/stone.ts'; import { type Body, type Page, coverAt, heightAt, makePage, stateAt } from './page.ts'; import { body, ground } from './ground.ts'; import { G as G_, NG } from '../../../src/makers/land/history/state.ts';
 export interface Maps { near: Page; far: Page; /** share of snow and salt: a camera's meter stops down for it */ bright: number }
 const OVER: SkyKind = { kind: 'glow', top: [0.33, 0.34, 0.36], low: [0.20, 0.215, 0.235], beam: 0.3, size: 0.16, beta: [0.8e-4, 0.95e-4, 1.2e-4] };
 /** Uneven underside of a cloud deck: rolls seen in perspective, soft. */

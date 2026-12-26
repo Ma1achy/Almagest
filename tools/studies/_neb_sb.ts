@@ -1,5 +1,5 @@
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');
-const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'physics/gas/birthplace') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const hc=await import(P+'makers/galaxy/scene/hii-clusters') as any,Fr=await import(P+'makers/galaxy/physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'makers/galaxy/physics/gas/birthplace') as any;
 const c=generateProceduralSplats({...findScenario('milky_way')!.params}).structureCtx,pc=1000*c.gas!.kpcPerUnit,field=sceneField(sceneDust(c)),mean=hc.discMean(c,c.gas!);
 const L=c.hii!.clusters.filter((x:any)=>x.ageMyr>.25&&x.ageMyr<6),st=Math.max(1,Math.floor(L.length/60));const o:any[]=[];
 for(let i=0;i<L.length;i+=st){const x=L[i]!,b=hc.birthGas(x,pc,field,mean),m=Fr.buildFrontMap({q:x.q,ageMyr:x.ageMyr,rMax:hc.frontReach(x),spread:hc.sourceSpread(x,pc),dustToGas:10**x.logZ},b.density,32,48);

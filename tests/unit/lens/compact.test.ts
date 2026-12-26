@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { criticalImpactM, gravitationalRadiusKpc, kerrBoundary, schwarzschild, shadowAngle } from '../../../src/photometric/lens/compact';
+import { criticalImpactM, gravitationalRadiusKpc, kerrBoundary, schwarzschild, shadowAngle } from '../../../src/engine/light/lens/compact';
 
 it('locates the Schwarzschild shadow, separates capture and resolves winding and the weak tail', () => {
   expect(gravitationalRadiusKpc(1)).toBeCloseTo(4.7854e-17, 21);

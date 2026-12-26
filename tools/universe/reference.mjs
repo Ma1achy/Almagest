@@ -90,7 +90,7 @@ try {
           if (scene.placements) s.setScene({ params: { placements: m.placements } });
           if (scene.path) s.setCamera(m.origin(scene.path, s.state().params));
           if (params) s.setScene({ params });
-          s.setInstrument({ obs: { look: 'signature', detectorFrame: seed, deepFieldDensity: 1 } });
+          s.setInstrument({ obs: { look: 'signature', detectorFrame: seed } });
           s.setCamera({ width: innerWidth, height: innerHeight });
           window.__pose = structuredClone(s.state().camera);
           const o = s.state().obs; window.__sky = { enableDeepField: true, enableForegroundStars: o.enableForegroundStars, cirrusStrength: o.cirrusStrength };

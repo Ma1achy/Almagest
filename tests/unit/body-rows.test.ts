@@ -3,18 +3,18 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import type { Table, TableShape } from '../../src/engine/table';
-import { AirRows } from '../../src/photometric/body/air';
-import { BallRows, SourceRows } from '../../src/photometric/body/frame';
-import { BentRows, HoleRows, HoleViewRows } from '../../src/photometric/body/hole/layer';
-import { listOf } from '../../src/photometric/body/land/relief';
-import { HeadRows, LandBodyRows, LandsRows, SoilRows } from '../../src/photometric/body/land/store';
-import { LivingRows } from '../../src/photometric/body/living/living';
-import { WORLDS } from '../../src/photometric/body/living/record';
-import { ViewRows } from '../../src/photometric/body/pass';
-import { RingRows, RingsRows } from '../../src/photometric/body/ring';
-import { FlareRows, StarRows } from '../../src/photometric/body/star';
+import { AirRows } from '../../src/engine/body/air';
+import { BallRows, SourceRows } from '../../src/engine/body/frame';
+import { BentRows, HoleRows, HoleViewRows } from '../../src/kinds/black-hole/layer';
+import { listOf } from '../../src/kinds/planet/land/relief';
+import { HeadRows, LandBodyRows, LandsRows, SoilRows } from '../../src/kinds/planet/land/store';
+import { LivingRows } from '../../src/kinds/planet/living/living';
+import { WORLDS } from '../../src/kinds/planet/living/record';
+import { ViewRows } from '../../src/engine/body/pass';
+import { RingRows, RingsRows, TiltRows } from '../../src/kinds/ring/ring';
+import { FlareRows, StarRows } from '../../src/kinds/star/star';
 
-const read = (f: string) => readFileSync(new URL(`../../src/shaders/photometric/body/${f}.wgsl`, import.meta.url), 'utf8');
+const read = (f: string) => readFileSync(new URL(`../../src/${f}.wgsl`, import.meta.url), 'utf8');
 /** Structs of a file, with the constants that size them; where each member begins, in floats. */
 function structs(...files: string[]) {
   const text = files.map(read).join('\n').replace(/\/\/.*$/gm, ''), consts = [...text.matchAll(/^const \w+(?:: \w+)? = [\d.]+u?;/gm)].map(m => m[0]).join('\n');
@@ -35,22 +35,24 @@ function lies<S extends TableShape>(s: { name: string; size: number; members: { 
 }
 
 it('spheres, suns and the picture', () => {
-  const s = structs('light', 'trace');
+  const s = structs('engine/body/shaders/light', 'engine/body/shaders/trace');
   lies(s.get('Ball')!, BallRows, { dir: 'dir', dist: 'dir.dist', sin_a: 'disc.sin', cos_a: 'disc.cos', radius: 'disc.radius', power: 'disc.power', at: 'plane', ahead: 'plane.ahead', id: 'plane.id',
     glow: 'glow', star: 'glow.star', albedo: 'albedo', land: 'albedo.land', pole: 'pole', warm: 'pole.warm', noon: 'noon', side: 'side' });
   lies(s.get('Source')!, SourceRows, { flux: 'flux', body: 'flux.ball', limb: 'limb', strips: 'limb.strips' });
-  lies(s.get('View')!, ViewRows, { size: 'size', focal: 'size.focal', omega: 'size.omega', balls: 'count', sources: 'count.sources' });
+  lies(s.get('View')!, ViewRows, { size: 'size', focal: 'size.focal', omega: 'size.omega', balls: 'count', sources: 'count.sources', sun: 'count.sun', giant: 'count.giant', towns: 'first', birth: 'first.birth', things: 'first.things', aurora: 'first.aurora', remnants: 'more.remnants', tile_flags: 'more.tile_flags', live_row: 'more.live_row', live_sky: 'more.live_sky' });
 });
-it('air', () => lies(structs('air').get('AirData')!, AirRows, { body: 'head', top: 'head.top', scale: 'head.scale', low: 'head.low', gas: 'gas', dust: 'dust', scatter: 'scatter', taken: 'taken', ground: 'ground', phase: 'phase', depth: 'depth', later: 'later', sky: 'sky', mist: 'mist', mists: 'mists', lamps: 'lamps', water: 'water' }));
+it('air', () => lies(structs('engine/body/shaders/air').get('AirData')!, AirRows, { body: 'head', top: 'head.top', scale: 'head.scale', low: 'head.low', gas: 'gas', dust: 'dust', scatter: 'scatter', taken: 'taken', ground: 'ground', phase: 'phase', depth: 'depth', later: 'later', sky: 'sky', mist: 'mist', mists: 'mists', lamps: 'lamps', water: 'water' }, 'store'));
 it('rings and stars', () => {
-  const r = structs('ring'), s = structs('star');
-  lies(r.get('Ring')!, RingRows, { pole: 'plane', inner: 'plane.inner', outer: 'edge', ball: 'edge.ball', bright: 'bright', dark: 'dark', glow: 'glow' });
-  lies(r.get('Rings')!, RingsRows, { count: 'head', first: 'head.first', list: 'list' });
+  const r = structs('kinds/ring/shaders/ring'), s = structs('kinds/star/shaders/star');
+  lies(r.get('Ring')!, RingRows, { pole: 'pole', ball: 'pole.ball', east: 'east', kind: 'east.kind', r0: 'size', wide: 'size.wide', across: 'size.across', thick: 'size.thick', part: 'part', law: 'law', dust: 'dust', haze: 'dust.haze', glow: 'glow', age: 'glow.age',
+    means: 'texels', edge: 'texels.edge', shine: 'texels.shine', gap: 'texels.gap', looks: 'first', near: 'near', near_at: 'nearAt', near_looks: 'nearFirst' });
+  lies(r.get('Rings')!, RingsRows, { count: 'head', first: 'head.first', tilted: 'head.tilted', list: 'list', tilts: 'tilts' });
+  lies(r.get('Tilt')!, TiltRows, { pole: 'pole', ball: 'pole.ball', east: 'east', seed: 'east.seed', a0: 'size', da: 'size.da', rows: 'size.rows', first: 'size.first', way: 'way', spin: 'way.spin', inv: 'way.inv' });
   lies(s.get('StarFlare')!, FlareRows, { at: 'at', along: 'along' });
   lies(s.get('Star')!, StarRows, { x: 'x', y: 'y', z: 'z', grain: 'grain', boil: 'grain.boil', quiet: 'grain.quiet', seed: 'grain.seed', clock: 'clock', dark: 'dark', hot: 'hot', spot: 'spot', flare: 'flare', heat: 'heat' });
 });
 it('ground', () => {
-  const s = structs('land');
+  const s = structs('kinds/planet/land/shaders/land');
   lies(s.get('Soil')!, SoilRows, { sent: 'sent', inertia: 'sent.inertia', takes: 'takes' });
   lies(s.get('LandBody')!, LandBodyRows, { axes: 'axes', pole: 'pole', radius: 'pole.radius', noon: 'noon', top: 'noon.top', bottom: 'measure', pixel: 'measure.pixel', levels: 'measure.levels', shade: 'measure.shade',
     under: 'under', above: 'under.above', texel: 'texel', surge: 'texel.surge', width: 'texel.width', hot: 'texel.hot', watts: 'watts', on: 'on', cells: 'cells', soils: 'soils', heat: 'heat', glow: 'glow' });
@@ -58,14 +60,14 @@ it('ground', () => {
   lies(s.get('Head')!, HeadRows, { mid: 'page', names: 'page.names', high: 'page.high', steep: 'page.steep', rest: 'rest', name: 'name', i: 'name.i', j: 'name.j', since: 'name.since' });
 });
 it('a living planet, and its soils by name', () => {
-  lies(structs('living/world').get('Living')!, LivingRows, { body: 'head', kind: 'head.giant', clouds: 'head.clouds', waves: 'head.waves',
-    ...Object.fromEntries(['axes', 'soak', 'murk', 'veil', 'spent', 'wind', 'seconds', 'band', 'pale', 'dark', 'red', 'gusts', 'eye', 'east', 'north', 'sand'].map(x => [x, x])) }, 'tabs');
-  const world = read('living/world'), rows = listOf({ planet: WORLDS.wet });
+  lies(structs('kinds/planet/living/shaders/world').get('Living')!, LivingRows, { body: 'head', kind: 'head.giant', clouds: 'head.clouds', waves: 'head.waves',
+    ...Object.fromEntries(['axes', 'soak', 'murk', 'veil', 'spent', 'wind', 'seconds', 'band', 'pale', 'dark', 'red', 'gusts', 'eye', 'east', 'north', 'sand', 'gas', 'deep', 'turquoise', 'floe', 'was', 'moved', 'over', 'rims'].map(x => [x, x])), place_x: 'placeX', place_y: 'placeY' }, 'tabs');
+  const world = read('kinds/planet/living/shaders/world'), rows = listOf({ planet: WORLDS.wet });
   for (const [name, soil] of [['SANDSTONE', 'sandstone'], ['STAINED', 'stained soil'], ['LEAVES', 'leaves'], ['SNOW', 'snow']] as const) expect(world, name).toContain(`const SOIL_${name} = ${rows.indexOf(soil)}u;`);
 });
 it('a hole', () => {
-  lies(structs('hole/look').get('Hole')!, HoleRows, { unit: 'unit', ball: 'unit.ball', corner: 'place', texel: 'place.texel', km: 'place.km', used: 'used', ready: 'used.ready' });
-  lies(structs('../lens/sky').get('Bent')!, BentRows, { x: 'x', k: 'x.k', y: 'y', z: 'z' });
-  lies(structs('hole/bent-host').get('View')!, HoleViewRows, { eye: 'eye', w: 'eye.width', right: 'right', h: 'right.height', up: 'up', pixel: 'up.pixel', fwd: 'fwd', reach: 'fwd.reach', step: 'step', depth: 'step.depth', row: 'step.row', first: 'step.first',
+  lies(structs('kinds/black-hole/shaders/look').get('Hole')!, HoleRows, { unit: 'unit', ball: 'unit.ball', corner: 'place', texel: 'place.texel', km: 'place.km', used: 'used', ready: 'used.ready' });
+  lies(structs('engine/light/lens/shaders/sky').get('Bent')!, BentRows, { x: 'x', k: 'x.k', y: 'y', z: 'z' });
+  lies(structs('kinds/black-hole/shaders/bent-host').get('View')!, HoleViewRows, { eye: 'eye', w: 'eye.width', right: 'right', h: 'right.height', up: 'up', pixel: 'up.pixel', fwd: 'fwd', reach: 'fwd.reach', step: 'step', depth: 'step.depth', row: 'step.row', first: 'step.first',
     unit: 'unit', rays: 'unit.rays', frame: 'frame', finest: 'frame.finest', aside: 'frame.x' });
 });

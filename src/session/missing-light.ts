@@ -1,7 +1,7 @@
 import type { RendererSession } from './renderer-session';
-import { channelNotes } from '../photometric/spectra';
-import { seenObs } from '../photometric/scene/units';
-import { noteText } from '../photometric/physics/spectrum/passband';
+import { channelNotes } from '../makers/galaxy/spectra';
+import { seenObs } from '../makers/galaxy/scene/units';
+import { noteText } from '../makers/galaxy/physics/spectrum/passband';
 
 /** What the drawn channels leave out, one line each; empty when nothing is. */
 export const missingLight = (session: RendererSession) => {

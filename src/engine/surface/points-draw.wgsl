@@ -1,4 +1,4 @@
-// Points of light in a strip, each spread over 4 x 4 pixels as the spheres' own are (body/trace.wgsl): the sum over the pixels does not depend on where between
+// Points of light in a strip, each spread over 4 x 4 pixels as the spheres' own are (engine/body/shaders/trace.wgsl): the sum over the pixels does not depend on where between
 // them it lies. They are added up, so their order does not matter. Follows on the head and POINT, with `pool` the rows of the points.
 struct Eye { size: vec2f, focal: f32, near: f32, top: f32, height: f32, white: f32, pad1: f32 }
 @group(0) @binding(0) var<uniform> eye: Eye;

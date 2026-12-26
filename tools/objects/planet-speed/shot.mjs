@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { buildSync } from 'esbuild'; import { baker } from './baker.ts';
 import { softBrowser } from '../../soft-browser.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '../../..'), [work, view, ...a] = process.argv.slice(2), arg = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; };
-const dir = path.join(root, 'src/shaders/photometric/planet'), WGSL = JSON.stringify(Object.fromEntries(fs.readdirSync(dir).map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8')])));
+const dir = path.join(root, 'src/kinds/planet/shaders'), WGSL = JSON.stringify(Object.fromEntries(fs.readdirSync(dir).map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8')])));
 export const bundle = () => buildSync({ entryPoints: [path.join(here, 'page.ts')], bundle: true, write: false, format: 'iife', target: 'es2022', define: { WGSL } }).outputFiles[0].text;
 const js = bundle(), v = JSON.parse(fs.readFileSync(path.join(here, 'views.json')))[view]; if (!v) throw new Error('no view ' + view);
 const surf = arg('ground') && path.resolve(arg('ground')), B = surf ? baker(surf, 'earth') : null;

@@ -23,7 +23,7 @@ const PAGES = name => `
     paced.march(p, key, paced.weight ?? 1, y0, rows, draw);
   }; }
 `
-const FILES = [['/photometric/dust-volume.ts', ['ksMarch', 'mainMarch'], DUST], ['/photometric/volume/closure.ts', ['marchRows'], PAGES], ['/photometric/volume/far-sky.ts', ['marchRows'], PAGES]]
+const FILES = [['/engine/volume/dust-volume.ts', ['ksMarch', 'mainMarch'], DUST], ['/engine/volume/closure.ts', ['marchRows'], PAGES], ['/engine/volume/far-sky.ts', ['marchRows'], PAGES]]
 export const handMarch = () => ({ name: 'hand-march', enforce: 'pre', transform(code, id) {
   const [f, methods, add] = FILES.find(([f]) => id.split('?')[0].endsWith(f)) ?? []; if (!add) return
   // An older build may have fewer of these. A march that is not handed over is never drawn whole: paced.js ends the job (its `marches`).

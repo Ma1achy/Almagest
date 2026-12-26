@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "id": "hung-reef",
+ "base": "a ball of sea carried between worlds, hung in a net",
+ "step": 5,
+ "people": "water-ring",
+ "seed": 110,
+ "kind": "ship",
+ "when": 2055,
+ "craft": {
+  "join": "spun",
+  "drive": "nuclear",
+  "sym": 6
+ },
+ "need": {
+  "load": 20000,
+  "crew": 8,
+  "days": 500,
+  "speed": 4500,
+  "burn": 0.06
+ },
+ "place": {
+  "sun": 900,
+  "shade": 0
+ },
+ "look": {
+  "tank": "foil",
+  "nose": "nacre"
+ },
+ "state": {}
+}

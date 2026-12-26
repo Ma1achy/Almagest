@@ -7,8 +7,8 @@ import { softBrowser } from '../soft-browser.mjs';
 const root=new URL('../..',import.meta.url).pathname.replace(/%20/g,' '),rq=createRequire(join(root,'package.json'))
 const {chromium}=await import(rq.resolve('playwright').replace(/index\.js$/,'index.mjs')),esbuild=rq('esbuild')
 const expand=(f,seen=new Set())=>{f=join(f);if(seen.has(f))return'';seen.add(f);return read(f,'utf8').replace(/^\/\/\s*#import\s+(.+)$/gm,(_,x)=>expand(join(f,'..',x.trim()),seen))}
-const one=expand(join(root,'src/shaders/photometric/dust-volume-march.wgsl'))
-const m={exports:{}};new Function('module','exports',esbuild.transformSync(read(join(root,'src/photometric/light-layers.ts'),'utf8'),{loader:'ts',format:'cjs'}).code)(m,m.exports)
+const one=expand(join(root,'src/engine/volume/shaders/dust-volume-march.wgsl'))
+const m={exports:{}};new Function('module','exports',esbuild.transformSync(read(join(root,'src/engine/volume/light-layers.ts'),'utf8'),{loader:'ts',format:'cjs'}).code)(m,m.exports)
 const srv=createServer((q,r)=>{r.setHeader('content-type','text/html');r.end('<p>')}).listen(0,'127.0.0.1');await new Promise(r=>srv.once('listening',r))
 const b=await softBrowser(chromium)
 let bad=0

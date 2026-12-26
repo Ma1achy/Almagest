@@ -1,7 +1,7 @@
 // One mountain range that shows many biomes: sea wind drops its rain on one side; the other side is dry down to dunes and a salt pan.
 import { f2, n2, r2, smooth, wave, crest, W } from '../lib.ts'; import { type Env, leafFor, takeUp } from '../biomes.ts'; import type { Entry } from '../scenes.ts'; import type { Land } from '../render.ts'; import { blank } from '../tiles.ts';
 import { lay } from '../matter.ts'; import { LEAF, bushes, fresh, forest } from './ground.ts'; import { type Carved, carve, readMap } from '../carve.ts';
-import { EARTH as EARTH_, type World } from '../../../../src/photometric/body/land/history/world.ts'; import { STONES } from '../../../../src/photometric/body/land/history/stone.ts'; import { type Page, makePage, stateAt } from '../../ground-history/page.ts'; import { body, ground } from '../../ground-history/ground.ts'; import { NG } from '../../../../src/photometric/body/land/history/state.ts';
+import { EARTH as EARTH_, type World } from '../../../../src/makers/land/history/world.ts'; import { STONES } from '../../../../src/makers/land/history/stone.ts'; import { type Page, makePage, stateAt } from '../../ground-history/page.ts'; import { body, ground } from '../../ground-history/ground.ts'; import { NG } from '../../../../src/makers/land/history/state.ts';
 const B1 = blank();
 const T0 = 23, range = (x: number, y: number) => Math.exp(-(((x + 0.12 * y - 600 * n2(y / 5000, 1, 801)) / 5200) ** 2));
 const height = (m: Carved, x: number, y: number, fp: number) => high(readMap(m, x, y), x, y, fp) + 6 * f2(x, y, 240, 0.95, fp, 802, 6) + (x > 5000 ? sandAt(x, y) * 34 * crest(wave(x / 420, y / 900, 0.95, 0.3, 0.4, 803), 0.6) * smooth(0.05, 0.5, W.a) : 0);

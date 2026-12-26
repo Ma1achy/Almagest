@@ -17,7 +17,7 @@
 
 World -> conditions at a place -> history -> ground state -> picture. Import these; do not copy them.
 
-`world`, `conditions`, `laws`, `state`, `stone`, `history`, `operators` and `minerals.ts` are in `src/photometric/body/land/history`; the tools import them from there.
+`world`, `conditions`, `laws`, `state`, `stone`, `history`, `operators` and `minerals.ts` are in `src/makers/land/history`; the tools import them from there.
 
 | Step | Call | File | Gives |
 |---|---|---|---|
@@ -63,7 +63,7 @@ To add a process: write one operator, add its name to `Process` and to the order
 
 ## 2. Audit: what was typed in by hand
 
-From `land-kinds/matter.ts`, `biomes.ts`, `tiles.ts`, the lands, and `terrain/`.
+From `makers/land/land-kinds/matter.ts`, `biomes.ts`, `tiles.ts`, the lands, and `terrain/`.
 
 | Property | Where it was set | Process that should make it | Now |
 |---|---|---|---|
@@ -242,7 +242,7 @@ These are counts turned into sums, not timings. Only the reference was drawn. Th
 | Page maker | `page.ts` | `det.ts` powers in place of engine ones, for equal bits on all machines; Rust | body, seed | working arrays 10 MB | 4.4 s at 512, 0.8 s at 256 | cells of 0.1 to 4 m | 256 cells |
 | State textures | 71 planes of floats | packing to 8 bit; most ground uses 25 to 40 | page | table above | 4 to 6 texture reads | under 1 km | 32 numbers |
 | Pattern library | `lib.ts`, `cells.ts` | WGSL copy, tested number for number | seed | none | table above | under 1 km | drop the third size of each |
-| Tile maker | `land-kinds/tiles.ts` | compute passes, moving rows | state, patterns | as in `land-kinds.md` | one ask a cell | under 1 km | - |
+| Tile maker | `makers/land/land-kinds/tiles.ts` | compute passes, moving rows | state, patterns | as in `land-kinds.md` | one ask a cell | under 1 km | - |
 | Rock and stones as solids | height only | reads in the octree cell, as `terrain-shared` says | same patterns | brick | - | under 30 m | height |
 | Shares from maps | `Spot` | area, sink, sand, vents from `planet-land`; waves from `ocean-2` | maps | in maps | 1 read | all | - |
 

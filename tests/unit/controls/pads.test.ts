@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Learn, Pads, QUESTIONS, identify, standard, type PadLike } from '../../../src/controls/pads';
-import type { Event } from '../../../src/controls/hands';
-import type { PadMap } from '../../../src/controls/profile';
+import { Learn, Pads, QUESTIONS, identify, standard, type PadLike } from '../../../src/ui/controls/pads';
+import type { Event } from '../../../src/ui/controls/hands';
+import type { PadMap } from '../../../src/ui/controls/profile';
 
 const pad = (o: Partial<PadLike> & { down?: number[]; value?: Record<number, number> } = {}): PadLike => ({ index: 0, id: 'Fake (STANDARD GAMEPAD Vendor: 045e Product: 0b12)', mapping: 'standard', connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: !!o.down?.includes(i), value: o.value?.[i] ?? (o.down?.includes(i) ? 1 : 0) })), ...o });
 const reader = (maps: Record<string, PadMap> = {}) => { const got: Event[] = [], p = new Pads(e => got.push(e), () => maps), log: string[] = []; p.onChange = (w, x) => log.push(`${w} ${x.name}`); return { p, log, read: (...l: (PadLike | null)[]) => { got.length = 0; p.read(l, 5); return got.map(({ at: _, ...e }) => e); } }; };

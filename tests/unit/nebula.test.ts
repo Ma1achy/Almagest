@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import sedTable from '../../src/photometric/default_sed_v2.json';
-import { continuumOverHa, electronTemperature, lineBandFlux, nebularLines, nebularRestUm, stromgrenLogU, type NebularState } from '../../src/photometric/physics/gas/nebula';
-import { caseBEmissivity, caseBPerPhoton, lineFilterWeight } from '../../src/photometric/physics/gas/lines';
-import { ABSORBED_PER_SFR, HA_PER_PHOTON } from '../../src/photometric/physics/gas/ionisation';
+import sedTable from '../../src/generated/default_sed_v2.json';
+import { continuumOverHa, electronTemperature, lineBandFlux, nebularLines, nebularRestUm, stromgrenLogU, type NebularState } from '../../src/makers/galaxy/physics/gas/nebula';
+import { caseBEmissivity, caseBPerPhoton, lineFilterWeight } from '../../src/makers/galaxy/physics/gas/lines';
+import { ABSORBED_PER_SFR, HA_PER_PHOTON } from '../../src/makers/galaxy/physics/gas/ionisation';
 
 const region = (oh: number, log10U = -3, ageYr = 2e6): NebularState => ({ q: 1e50, log10U, oh, ageYr, neCm3: 100 });
 const lg = Math.log10;
@@ -148,7 +148,7 @@ describe('nebular lines from physical state', () => {
   });
 });
 
-import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR, compileBandLut } from '../../src/photometric/spectra';
+import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR, compileBandLut } from '../../src/makers/galaxy/spectra';
 import { makeDefaultObs } from '../../src/session/defaults';
 
 describe('band tables carry the physical line spectrum', () => {

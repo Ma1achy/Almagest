@@ -9,6 +9,7 @@ out.mkdir(parents=True, exist_ok=True)
 subprocess.run(['node', str(root / 'tools/nebular/craft/run.mjs'), '../../stars/rows.ts', str(out), hours], check=True)
 subprocess.run([sys.executable, str(root / 'tools/transport-split/wgsl2cpp.py'), str(here), 'face.wgsl', str(out / 'face.gen.hpp'), 'face,Star,stars,view'], check=True)
 (out / 'face.cpp').write_text('''#include "%s/tools/transport-split/rt.hpp"
+static inline unsigned firstTrailingBit(unsigned bits){return bits ? __builtin_ctz(bits) : 0xffffffffu;}
 static inline int3 mk3i(int a,int b,int c){return int3{a,b,c};}
 namespace w{static inline float3 cross(float3 a,float3 b){return float3{a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}static inline float3 normalize(float3 a){return a/::sqrtf(a.x*a.x+a.y*a.y+a.z*a.z);}}
 #include "face.gen.hpp"

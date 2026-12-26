@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import cull from '../../../src/shaders/photometric/tile-cull-count.wgsl?raw';
-import { starsMoved } from '../../../src/photometric/body/hole/layer';
-import { paths } from '../../../src/photometric/lens/paths';
-import { bentStars, STAR_BEND_BYTES } from '../../../src/photometric/lens/stars';
-import { RayTable } from '../../../src/photometric/lens/table';
+import cull from '../../../src/engine/points/shaders/tile-cull-count.wgsl?raw';
+import { starsMoved } from '../../../src/kinds/black-hole/layer';
+import { paths } from '../../../src/engine/light/lens/paths';
+import { bentStars, STAR_BEND_BYTES } from '../../../src/engine/light/lens/stars';
+import { RayTable } from '../../../src/engine/light/lens/table';
 
 const f = { focal: 1000, width: 1600, height: 900 }, table = (r: number) => new RayTable(Float32Array.from(paths(r, 256, 128).all), r);
 type V = [number, number, number];

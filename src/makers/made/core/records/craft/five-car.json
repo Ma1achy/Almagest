@@ -1,0 +1,33 @@
+{
+ "v": 1,
+ "id": "five-car",
+ "base": "seats for three with five arms; a wheel for each side it may choose to call front",
+ "step": 2,
+ "people": "five-hands",
+ "seed": 125,
+ "kind": "rover",
+ "when": 1971,
+ "craft": {
+  "join": "grown",
+  "sym": 5,
+  "wheels": 6
+ },
+ "need": {
+  "load": 150,
+  "crew": 3,
+  "stone": 0.3
+ },
+ "place": {
+  "g": 1.1,
+  "r": 1737000.0,
+  "air": 0,
+  "p": 0,
+  "turn": 0,
+  "h": 10000.0
+ },
+ "look": {
+  "frame": "shell",
+  "skirt": "brass"
+ },
+ "state": {}
+}

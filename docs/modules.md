@@ -17,21 +17,21 @@ Status: 24 December 2026, design, no code changed. It fits `universe-architectur
 
 **Where the pieces went (24 December, evening).** For every port that still changes the old big files:
 
-- **The sampler**, `volume/vt-sample.wgsl`, is only a list now. Its text is in `src/shaders/photometric/volume/sample/`: types, system, gas, bricks, halo, cursor, glow, dense, sample, columns, bounds. TypeScript and tests take the joined text from `volume/sample-wgsl.ts` (`SAMPLE_WGSL`), never from the list.
-- **The march**, `dust-volume-march.wgsl`, is only a list too. Its text is in `src/shaders/photometric/march/`: bindings, ray, light, regions, stars, segments, state, whole, tiles, subspans, classify, tail, starlit, dense, prim. Joined text: `volume/march-wgsl.ts` (`MARCH_WGSL`). Moving a change over: find the function's name in the new files; no function was renamed.
-- **From a pixel to its ray** there is one function, `pixel_ray` in `march/ray.wgsl`.
-- **Optional parts** of the march, the sampler and the star map (carried gas, uneven discs) stand at places with names: comment lines `#wraps`, `#place`, `#instead`, listed in `volume/marks.ts`. No part may look for its place by other text. Parts of the body trace (rings, stars, holes, living worlds) do the same through `body/parts.ts`.
-- **Rows of tables** are declared once, in TypeScript (`engine/table.ts`; `HiiRows` in `volume/layout.ts`, the frame's, a galaxy's, the bands' and the eye's rows there too, the gas's in `physics/dust/gas-rows.ts`). Write them by name, read them in shaders by the constants (`HII_MAP`) that `node tools/rows/write.mjs` puts there. A bare row number is refused in review; `tests/unit/shader-rows.test.ts` fails when a block is out of date.
-- **The black-body law** is `radiance` in `body/planck.ts`, no longer in `body/scene.ts`.
-- **Lensing** has one folder, `src/photometric/lens/` with `src/shaders/photometric/lens/`. `physics/lensing` and the hole's path files moved in.
+- **The sampler**, `engine/volume/shaders/vt-sample.wgsl`, is only a list now. Its text is in `src/engine/volume/shaders/sample/`: types, system, gas, bricks, halo, cursor, glow, dense, sample, columns, bounds. TypeScript and tests take the joined text from `engine/volume/sample-wgsl.ts` (`SAMPLE_WGSL`), never from the list.
+- **The march**, `dust-volume-march.wgsl`, is only a list too. Its text is in `src/engine/volume/shaders/march/`: bindings, ray, light, regions, stars, segments, state, whole, tiles, subspans, classify, tail, starlit, dense, prim. Joined text: `engine/volume/march-wgsl.ts` (`MARCH_WGSL`). Moving a change over: find the function's name in the new files; no function was renamed.
+- **From a pixel to its ray** there is one function, `pixel_ray` in `engine/volume/shaders/march/ray.wgsl`.
+- **Optional parts** of the march, the sampler and the star map (carried gas, uneven discs) stand at places with names: comment lines `#wraps`, `#place`, `#instead`, listed in `engine/volume/marks.ts`. No part may look for its place by other text. Parts of the body trace (rings, stars, holes, living worlds) do the same through `engine/body/parts.ts`.
+- **Rows of tables** are declared once, in TypeScript (`engine/table.ts`; `HiiRows` in `engine/volume/layout.ts`, the frame's, a galaxy's, the bands' and the eye's rows there too, the gas's in `makers/galaxy/physics/dust/gas-rows.ts`). Write them by name, read them in shaders by the constants (`HII_MAP`) that `node tools/rows/write.mjs` puts there. A bare row number is refused in review; `tests/unit/shader-rows.test.ts` fails when a block is out of date.
+- **The black-body law** is `radiance` in `core/planck.ts`, no longer in `engine/body/scene.ts`.
+- **Lensing** has one folder, `src/photometric/lens/` with `src/engine/light/lens/shaders/`. `physics/lensing` and the hole's path files moved in.
 - **Settings** have no Engine tab: what is for developers is behind F3 (`app/instruments.ts`, `ui/overlay.ts`).
 - **Every new dispatch** goes into `docs/gpu-work.json` with its bound. **Moves are proved** by `node tools/moves/check.mjs`: it compares the finished shaders of two commits.
-- **The volume's host**, `volume/host.ts`, keeps the life of the scene. Its types are in `scene.ts`, building it in `scene-build.ts`, the bind group in `group.ts`, the rows of a frame in `frame-rows.ts`, uploads in `scene-upload.ts`, tree view and counters in `scene-look.ts`, all in `src/photometric/volume/`.
+- **The volume's host**, `engine/volume/host.ts`, keeps the life of the scene. Its types are in `scene.ts`, building it in `scene-build.ts`, the bind group in `group.ts`, the rows of a frame in `frame-rows.ts`, uploads in `scene-upload.ts`, tree view and counters in `scene-look.ts`, all in `src/photometric/volume/`.
 - Next to be split: `dust-volume.ts` (H5). A port that changes it does well to hand that part over soon.
 
 **When a port is done (24 December).** Not when its tests pass, but when the engine's own picture stands beside the best old one of this project, at the same view, seed, light and time, and holds; for what moves, a clip beside the clip.
 
-- **From 25 December: the old code itself comes in, and must give the old numbers at the old camera.** A maker in Rust runs unchanged as wasm in a worker (`src/engine/wasm.ts` is the one way to load, hold and version it); TypeScript and WGSL come over whole; what was Python or C++ is ported line by line. A test holds points, sizes, counts, colours or light along rays against the old program's output, with the tolerance said. Without that proof a port is not done, and is not joined as done.
+- **From 25 December: the old code itself comes in, and must give the old numbers at the old camera.** A maker in Rust runs unchanged as wasm in a worker (`src/core/wasm.ts` is the one way to load, hold and version it); TypeScript and WGSL come over whole; what was Python or C++ is ported line by line. A test holds points, sizes, counts, colours or light along rays against the old program's output, with the tolerance said. Without that proof a port is not done, and is not joined as done.
 - Makers that several things share (matter, stone, plants, bodies) are in the engine once.
 - A port may be joined when its code is sound and, switched off, it costs nothing and changes no pixel. It is switched on for visitors only when its verdict is "holds".
 - Each file in `docs/ports` has a line `Reference: name; verdict; missing: ...`. It names the reference by its file name, never by a path on somebody's machine. Verdicts: holds, falls short, not drawn by the engine.
@@ -108,11 +108,11 @@ A kind writes functions with its own id in front. **Hard rule: a kind binds noth
 | Disc and halo | 3 | gas maps, halo bricks, noise table |
 | H II regions | 1 | front maps; stirring and the stored sum are among the tiles |
 | Remnants, wind shells | 1 | shapes and light in one atlas |
-| Planetary nebulae | 0 | their maps are among the tiles (`volume/tiles.ts`) |
+| Planetary nebulae | 0 | their maps are among the tiles (`engine/volume/tiles.ts`) |
 | Stored flows | 2 | the index holds whole numbers, so it cannot share with half floats |
 | Dark matter, crafted gas, clouds, clusters | 0 | rows, or a layer of the front maps |
 
-**Texture budget of the body trace.** 12 with all its parts, held by `tests/unit/body-budget.test.ts`; four stay free for the maps of shadows and what comes. A part's small tables go into the shared ones (`body/tables.ts`).
+**Texture budget of the body trace.** 13 with all its parts, held by `tests/unit/body-budget.test.ts`; three stay free; the views from the suns have the thirteenth. A part's small tables go into the shared ones (`engine/body/tables.ts`).
 
 A new kind gets **no texture of its own**: it asks for room among the tiles (3d, rgba16float), adds a layer to the front maps (2d array, rgba16float) or keeps to rows. An atlas that grows is made only for a scene that needs it. What a volume stores ([volumes.md](volumes.md), `K_fill`) goes among the tiles too, so that volumes that overlap can share one loop without a binding each.
 
@@ -293,7 +293,7 @@ Same records from any order and thread count · bounds contain everything drawn 
 
 ### 2.1 Who owns the frame
 
-`engine/frame.ts` owns it: a fixed list of stages on today's `PassGraph` (`gpu/pass-graph.ts`), which already checks who reads and writes what. Kinds hand in passes for a stage; they cannot add a stage or change the order.
+`engine/frame.ts` owns it: a fixed list of stages on today's `PassGraph` (`engine/gpu/pass-graph.ts`), which already checks who reads and writes what. Kinds hand in passes for a stage; they cannot add a stage or change the order.
 
 | # | Stage | Does |
 |---|---|---|
@@ -380,7 +380,7 @@ One owner writes a field; the others read it by the same function on the process
 
 | Blocker | Answer |
 |---|---|
-| Spheres | Exact share of the disc (built, `body/light.wgsl`) |
+| Spheres | Exact share of the disc (built, `engine/body/shaders/light.wgsl`) |
 | Ground | Horizon from the pages, march for a half-set sun (built for one land) |
 | Instances: leaves, animals, walls | A **sun view** for each strong source: distance and cover, a few squares round the eye |
 | Volumes: cloud, water, dust, rain | The same sun view: depth in light by distance |
@@ -412,9 +412,9 @@ Only after the engine merges of the checkpoint, and before any port except the p
 
 | Step | Move | Proof |
 |---|---|---|
-| **H1 Named rows** | `volume/layout.ts`, `vt_tables`, regions' rows and band rows are declared once (`RowSpec`, blocks `fixed`, `time`, `band`); names, offsets and the shader's row constants are generated; shaders read `table[row + NAME].x`, and a reader function comes only where a row is packed. First, because hand-numbered rows are where merges break silently | Same bytes in the buffers |
+| **H1 Named rows** | `engine/volume/layout.ts`, `vt_tables`, regions' rows and band rows are declared once (`RowSpec`, blocks `fixed`, `time`, `band`); names, offsets and the shader's row constants are generated; shaders read `table[row + NAME].x`, and a reader function comes only where a row is packed. First, because hand-numbered rows are where merges break silently | Same bytes in the buffers |
 | **H2 Pure moves** | `vt-sample.wgsl` (1457 lines) into traverse, bricks, gas maps, prims, columns, bounds; `dust-volume-march.wgsl` (2323) into light cells, segments, classify, dense, tail, regions | Function by function the joined text is unchanged (small script to write); every entry compiles (`tools/compile-wgsl.mjs`) |
-| **H3 Slots** | `volume/host.ts` (660) into slot builder, frame uniforms, pool client. Bands and unit per system. **This is U1, and `scratch/universe-u1` 289c51b0a already gives each galaxy its own slot:** bring that over | Pictures within one 8-bit step |
+| **H3 Slots** | `engine/volume/host.ts` (660) into slot builder, frame uniforms, pool client. Bands and unit per system. **This is U1, and `scratch/universe-u1` 289c51b0a already gives each galaxy its own slot:** bring that over | Pictures within one 8-bit step |
 | **H4 Glue, first kind** | `compose-wgsl.ts` with nebula as the only plugged kind, through `K_at`, `K_most`, `K_stride`, `K_over`; then remnants, planetary nebulae, crafted gas, jets | Same pictures; compile time and frame time not worse than 5 % |
 | **H5 March as a service** | `dust-volume.ts` (1368) into kernels, planes and history, kept-tile store, light cells. `march(tiles ...)` | Whole frame as tiles equals the frame |
 | **H6 Renderer** | `renderer.ts` (3585) into frame, catalogue and stars (kind `stars`), metering, read-back, benchmark. `FrameBindings` goes: a pass holds its own | Same pictures and pass names |
@@ -423,14 +423,14 @@ Only after the engine merges of the checkpoint, and before any port except the p
 
 **H2 in detail.** It starts when `port-galaxies` has joined. Two commits of moves first, then two small changes:
 
-1. *Named hooks.* Today some optional parts find their place in the march by its exact text: carried gas (`volume/carried-wgsl.ts`, six functions renamed and three lines) and uneven discs (`volume/uneven-gpu.ts`, one line of `stellar-source.wgsl`). Stored flows and light layers have marked places already. Those places become marked lines, as `body/parts.ts` has them for the body trace, and a test fails if a mark is missing or stands twice. Without optional parts the text stays byte for byte the same.
+1. *Named hooks.* Today some optional parts find their place in the march by its exact text: carried gas (`engine/volume/carried-wgsl.ts`, six functions renamed and three lines) and uneven discs (`engine/volume/uneven-gpu.ts`, one line of `stellar-source.wgsl`). Stored flows and light layers have marked places already. Those places become marked lines, as `engine/body/parts.ts` has them for the body trace, and a test fails if a mark is missing or stands twice. Without optional parts the text stays byte for byte the same.
 2. *One function from pixel to ray*, used by every kernel (`ks_ray_geom_basic`, `dv_cell_ray`, `cl_ray_march`), so that rays bent by a mass can reach the gas later.
 
 **Passes that nothing cuts.** The raster, the tile spill and the scene pass each go to the graphics card as one job, however much is in the picture. That is a likely cause of the lost device in a scene of three galaxies, not a proven one; the bench times them first. They are then cut into strips with `between`, as the body trace and the march are. This belongs to the renderer (H6), but does not wait for it if the times show that it is the cause.
 
 Kept as they are for the far sky: `closurePipes().buildPipe`, `cl_build`, `ClosureU`, `DvAcc.at` and the march's bind group layout.
 
-H7 also changes the layer's readers: `renderer.ts`, `frame-graph.ts`, `scene-tiles.wgsl`, `sky-and-lensing/bindings.wgsl`, `telescope-bright.wgsl`, `tile-radiative-raster.wgsl`. It can run beside H2 to H5, **not beside H6**. `dist.wgsl` comes first of all: three lanes wait for it. Check `volume/layers.ts` and `tile-move.wgsl` on `exp/galaxy-pages` before writing it. `spectra.ts` is not split now: `exp/full-spectrum-near` already rebuilds it.
+H7 also changes the layer's readers: `renderer.ts`, `frame-graph.ts`, `scene-tiles.wgsl`, `engine/light/sky/bindings.wgsl`, `telescope-bright.wgsl`, `tile-radiative-raster.wgsl`. It can run beside H2 to H5, **not beside H6**. `dist.wgsl` comes first of all: three lanes wait for it. Check `volume/layers.ts` and `tile-move.wgsl` on `exp/galaxy-pages` before writing it. `spectra.ts` is not split now: `exp/full-spectrum-near` already rebuilds it.
 
 ## 4. One planet in the engine
 

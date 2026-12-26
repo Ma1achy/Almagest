@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { localDust, radialPair } from '../../src/photometric/physics/gas/gas-field';
-import { buildGalaxyStructureContext as build, evalDiscWarpZ } from '../../src/photometric/subsystems/galaxy-field';
+import { PRESETS } from '../../src/engine/config';
+import { localDust, radialPair } from '../../src/makers/galaxy/physics/gas/gas-field';
+import { buildGalaxyStructureContext as build, evalDiscWarpZ } from '../../src/makers/galaxy/subsystems/galaxy-field';
 
-vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
-  ...await original<typeof import('../../src/photometric/physics/galaxy-model')>(), USE_GAS_FIELD: true, USE_GALAXY_POTENTIAL: false,
+vi.mock('../../src/makers/galaxy/physics/galaxy-model', async original => ({
+  ...await original<typeof import('../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: true, USE_GALAXY_POTENTIAL: false,
 }));
 
 it('conserves both phase means and survives worker transfer without G1b', () => {
