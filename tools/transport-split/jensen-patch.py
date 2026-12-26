@@ -2,7 +2,7 @@
 walk.y = mode: 1: w = walk.z (from the noise's statistics, jensen-stats.cpp); 2: V from the last step, (y - y_last)^2 / 2, times walk.z.
 With the walk on, w = cfg.w for each of its samples. walk.w > 0 caps the extra depth at walk.w y. Starlight in the step uses its mean transmittance; dust light is raised so S (1 - T) still holds."""
 import sys
-p=sys.argv[1]+'/src/shaders/photometric/dust-volume-march.wgsl'; s=open(p).read()
+p=sys.argv[1]+'/src/engine/volume/shaders/dust-volume-march.wgsl'; s=open(p).read()
 i=s.index("fn ks_interval("); j=s.index("  let next = m_tau + dtau;",i); a=s[i:j]
 b=a.replace("let step_t = l_attn(k_ext, dtau, 60.0);",'''var y = k_ext * dtau; var more = vec3f(0.0);
     if (u_acc.walk.x == 0.0 && u_acc.walk.y > 0.0) {

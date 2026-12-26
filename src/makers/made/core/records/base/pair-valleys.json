@@ -1,0 +1,9 @@
+{
+ "v": 1, "id": "pair-valleys",
+ "base": "two long drums side by side, turning against each other; three valleys and three windows each, day thrown in by opened mirrors",
+ "people": "people-2130", "seed": 74, "kind": "pair",
+ "craft": { "strength": 1.2e9, "density": 7850, "piece": 60, "join": "weld", "cell": 0.35, "trad": 310 },
+ "need": { "crew": 400000, "each": 8000, "work": 2.0e9, "gravity": 8.0, "radius": 1600, "length": 9000, "pressure": 50700, "ground": 5000, "supply": 60, "sunlight": 3.5e10 },
+ "shape": { "windows": 3, "open": 38, "hill": 70 },
+ "place": { "sun": 1361, "shade": 0.0, "sink": 150 }, "state": { "worn": 0.35, "done": 1 }
+}

@@ -1,6 +1,6 @@
 /** A grey ball. Copy this folder to begin a kind: it shows every part one needs, and nothing else (docs/adding-a-kind.md). */
 import { kind, type Made } from '../../engine/kind';
-import { materialRow, type MaterialRow } from '../../engine/matter/types';
+import { materialRow, type MaterialRow } from '../../core/matter-types';
 import { FAMILIES } from '../../engine/matter/families/index';
 import { substance } from '../../engine/matter/substances';
 import { ballMesh, ballSwell } from '../../engine/surface/ball';

@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { boil, FLARES, flaresAt, granule, HEATS, heatRow, hotGas, leaves, POLES, spotLight, spotsAt, spotsSeen, spotted, STAR_ROWS, StarLayer, starRows, STARS, type StarLook } from '../../src/photometric/body/star';
-import { radiance } from '../../src/photometric/body/planck';
-import { twoSuns } from '../../src/photometric/body/scene';
-import { placed, systemFrame } from '../../src/photometric/body/system';
-import { sceneFrame } from '../../src/photometric/scene/frames';
+import { boil, FLARES, flaresAt, granule, HEATS, heatRow, hotGas, leaves, POLES, spotLight, spotsAt, spotsSeen, spotted, STAR_ROWS, StarLayer, starRows, STARS, type StarLook } from '../../src/kinds/star/star';
+import { radiance } from '../../src/core/planck';
+import { twoSuns } from '../../src/engine/body/scene';
+import { placed, systemFrame } from '../../src/engine/body/system';
+import { sceneFrame } from '../../src/universe/scene-frames';
 import { makeSystem } from '../../src/universe/systems/make';
 import { steps } from '../../src/universe/clock';
 
@@ -56,7 +56,7 @@ describe('what covers a star', () => {
     for (let c = 0; c < 3; c++) { expect(sun[c]).toBeGreaterThan(0); expect(young[c]! / sun[c]!).toBeGreaterThan(50); }
   });
   it('agrees with the shader on how many of each there are', () => {
-    const w = readFileSync('src/shaders/photometric/body/star.wgsl', 'utf8');
+    const w = readFileSync('src/kinds/star/shaders/star.wgsl', 'utf8');
     for (const [n, v] of [['STARS', STARS], ['STAR_SPOTS', POLES], ['STAR_FLARES', FLARES], ['STAR_HEATS', HEATS]] as const) expect(w).toContain(`const ${n} = ${v}u;`);
     expect(STARS * STAR_ROWS * 16).toBeLessThan(65536);
   });

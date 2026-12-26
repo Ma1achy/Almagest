@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { FourArySplatHierarchy } from '../../src/photometric/lod-cache';
-import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../src/photometric/generated/abi';
+import { FourArySplatHierarchy } from '../../src/engine/points/lod-cache';
+import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../src/generated/abi';
 import { defaultCamera } from '../../src/core/camera';
 
 it('returns child light to its parent when the user changes depth', () => {

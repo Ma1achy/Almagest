@@ -1,0 +1,159 @@
+import { elementMaps } from '../../tools/universe/element-maps';
+import { totalMass } from '../../src/universe/elements';
+import { beforeAll, expect, it } from 'vitest';
+import { sheet } from '../../src/kinds/planet/land/relief';
+import { scales } from '../../src/search/field';
+import { CELLS, direction, texelM } from '../../src/core/cube';
+import { causeLevel } from '../../src/kinds/planet/living/causes';
+import { leftByDust } from '../../src/makers/galaxy/physics/nebular/leaks';
+import { mpcOf } from '../../src/universe/catalogue';
+import { SECOND } from '../../src/universe/clock';
+import { TIDE, spacing } from '../../src/universe/field';
+import { colourSamples } from '../../src/search/field-colours';
+import { fieldAnswer, fieldOf, fields } from '../../src/search/fields';
+import { fieldPage, type FieldPage, type FieldView } from '../../src/search/field-page';
+import { serveSearch, type FromSearch } from '../../src/search/worker';
+import { writeFieldSheet } from '../../tools/universe/field-sheet';
+import { FieldSource } from '../../src/search/field-site';
+
+it('keeps zero, missing data, labels and powers of ten distinct', () => {
+  const f = fieldOf('galaxy.HI'), p = colourSamples(f, [null, 0, 1, 10, 100], [1, 100]);
+  expect(p.rgba[3]).toBe(0);
+  expect(p.rgba[7]).toBe(255);
+  expect(p.key.map(k => k.value)).toEqual([0, ...Array.from({ length: 9 }, (_, i) => 10 ** (i / 4))]);
+  expect([...p.rgba.slice(12, 16)]).toEqual(p.key[5]!.rgba);
+  expect(() => colourSamples(f, [-1])).toThrow('positive');
+  const labels = colourSamples(fieldOf('universe.shape'), ['wall', null, 'node']);
+  expect(labels.labels[labels.values[0]!]).toBe('wall');
+  expect(labels.labels[labels.values[2]!]).toBe('node');
+});
+
+it('returns the same shared nodes across detail, borders and independent worker handlers', async () => {
+  const receive = () => {
+    const replies: FromSearch[] = [];
+    const run = serveSearch(m => replies.push(structuredClone(m)));
+    return async (x: number, side: number) => {
+      const view: FieldView = { side, centre: { webMpc: [x, 20, 20] }, halfMpc: 4, limits: [-10, 10] };
+      await run({ do: 'field', id: side, request: { address: { seed: 1, ticks: '0' }, field: 'universe.initial', view } });
+      const answer = replies.pop()!;
+      expect(answer.error).toBeUndefined();
+      return answer.page!;
+    };
+  };
+  const a = receive(), b = receive(), left = await a(12, 5), right = await b(20, 5);
+  const fine = await b(12, 9);
+  expect(await b(12, 5)).toEqual(left);
+  for (let j = 0; j < 5; j++) {
+    expect(left.values[j * 5 + 4]).toBe(right.values[j * 5]);
+    for (let i = 0; i < 5; i++) expect(left.values[j * 5 + i]).toBe(fine.values[2 * j * 9 + 2 * i]);
+  }
+}, 120000);
+
+function fixture() {
+  // source: seed 1 catalogueSample().findWorld() in field-register.test.ts
+  const host = new FieldSource(1).host({
+    galaxy: { level: 10, cell: [12, -14, -17], path: [0] },
+    star: [9, 0, 0, 0, 76], ticks: '0', body: 'A1', region: '0.0.0', belt: 'A~1',
+  });
+  expect(host.body()?.make).toBe('sea');
+  expect(host.regions().has(host.address.region!)).toBe(true);
+  expect(host.system()!.belts.some(b => b.id === host.address.belt)).toBe(true);
+  const level = causeLevel(host.body()!.radius), step = 2 / (CELLS * 2 ** level);
+  const u = .75 + 8 * step, v = -.5 + 8 * step;
+  const radius = host.record()!.galaxy.discScale;
+  const point = {
+    webMpc: mpcOf(host.record()!.place), discKpc: [radius, 0, 0] as [number, number, number],
+    systemM: host.where()!.get(host.body()!.id)!, dir: direction(0, u, v), groundLevel: level,
+  };
+  const pages = new Map<string, FieldPage[]>();
+  function read(id: string) {
+    const old = pages.get(id);
+    if (old) return old[0]!;
+    const field = fieldOf(id);
+    const surface = field.shape === 'ground';
+    const view: FieldView = {
+      side: surface ? 5 : 13, halfKpc: radius * 4, halfMpc: 4 * spacing(TIDE), halfM: 2 * host.body()!.orbit!.a,
+      centre: { webMpc: point.webMpc, groundLevel: level }, pointer: point, eye: { ...point, discKpc: [0, 0, 0] },
+      ...surface && { face: 0, u, v, halfFace: 2 * step },
+    };
+    const first = fieldPage(host, field.id, view), list = [first];
+    if (first.pointer?.state === 'not in yet') expect(first.pointer.value).toBeNull();
+    if (field.shape === 'disc' && field.sample) list.push(fieldPage(host, field.id, { ...view, edge: true }));
+    for (const p of list) {
+      expect(p.values.every(Number.isFinite) && p.positions.every(Number.isFinite), field.id).toBe(true);
+      expect(p.positions).toHaveLength(3 * p.values.length);
+      expect(p.rgba).toHaveLength(4 * p.values.length);
+      if (!field.sample) expect(p.key).toHaveLength(0);
+      if (p.side) expect(p.values).toHaveLength(p.side ** 2);
+      if (surface && p.pointer?.value != null) expect(p.values[12]).toBe(p.pointer.value);
+    }
+    pages.set(field.id, list);
+    return first;
+  }
+  return { host, point, u, v, level, step, read, pages };
+}
+let sample: ReturnType<typeof fixture>;
+beforeAll(() => { sample = fixture(); }, 180000);
+
+it.each(scales)('samples the %s fields into finite colour and position buffers', async scale => {
+  const { read } = sample;
+  for (const field of fields) if (field.scale === scale) {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const web = sample.host.source.sky.web, before = web.made;
+    read(field.id);
+    if (field.id === 'universe.pull0' || field.id === 'universe.shape') expect(web.made).toBe(before);
+  }
+}, 180000);
+
+it('checks the budgets, clock and terrain against their makers and exports the sample', () => {
+  const { host, point, u, v, level, step, read, pages } = sample;
+  const gas = host.disc()!.gas!, { profiles, rings } = gas.tables;
+  for (const k of ['mHI', 'mH2'] as const) {
+    expect(rings.reduce((sum, r) => sum + r[k], 0) / profiles.masses[k]).toBeCloseTo(1, 9);
+  }
+  expect(read('universe.density').pointer!.value).toBe(host.source.sky.densityAt(point.webMpc, host.source.growth));
+  expect(read('universe.shape').labels.length).toBeGreaterThan(0);
+  expect([...read('universe.halo').positions]).toEqual(point.webMpc);
+  expect(read('galaxy.HI').eye!.value).toBeTypeOf('number');
+  expect(read('planet.height').rgba[3]).toBe(0);
+  expect(read('system.axis').geometry).toBe('line');
+  expect(read('ground.matter0').key.length).toBeGreaterThan(0);
+  expect(read('things.trees').key.length).toBeGreaterThan(0);
+  expect(read('things.trees').pointer!.value).toBeGreaterThan(0);
+  const photons = read('nebula.photons').values;
+  for (let i = 0; i < photons.length; i++) {
+    const total = read('nebula.absorbed').values[i]! + read('nebula.leaks').values[i]!;
+    expect(total / leftByDust(photons[i]!)).toBeCloseTo(1, 13);
+  }
+  const t = (seconds: bigint) => {
+    const h = host.source.host({ ...host.address, ticks: String(seconds * SECOND) });
+    return ['x', 'y', 'z'].map(k => fieldAnswer(h, 'system.' + k, {}).value as number);
+  };
+  const before = t(-1n), now = t(0n), after = t(1n);
+  expect(after).not.toEqual(before);
+  const delta = Math.hypot(...now.map((x, i) => after[i]! + before[i]! - 2 * x));
+  expect(delta / host.body()!.orbit!.a).toBeLessThan(1e-8);
+  const dir = direction(0, u, v);
+  const height = (groundLevel: number) => fieldAnswer(host, 'ground.height', { dir, groundLevel }).value as number;
+  for (const l of [level, level + 1]) {
+    const n = CELLS / 2 * 2 ** l, x = Math.round((u + 1) * n), y = Math.round((v + 1) * n);
+    const own = sheet(host.world()!, 0, l, x, y, 1, 1);
+    expect(height(l)).toBeCloseTo(own.h[0]!, 5);
+  }
+  expect(Math.abs(height(level) - height(level + 1))).toBeLessThan(texelM(host.body()!.radius, level + 1));
+  const fine = fieldPage(host, 'ground.height', { side: 9, u, v, halfFace: 2 * step, centre: { groundLevel: level } });
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
+    expect(read('ground.height').values[j * 5 + i]).toBe(fine.values[j * 18 + i * 2]);
+  }
+  const proof = elementMaps(host, read('galaxy.ironOxygen'));
+  expect(Math.max(...proof.ratio.massRatio)).toBeGreaterThan(Math.min(...proof.ratio.massRatio));
+  expect(proof.discMap.planets.map(p => p.id)).toEqual(['A1', 'A2', 'A3']);
+  expect(proof.discMap.rings[0]!.temperatureK).toBeGreaterThan(1400);
+  expect(proof.discMap.rings.at(-1)!.temperatureK).toBeLessThan(20);
+  expect(Object.values(proof.inside).reduce((sum, part) => sum + totalMass(part), 0)).toBeCloseTo(1, 12);
+  expect(JSON.parse(JSON.stringify(proof.maps))).toEqual(proof.maps);
+  if (process.env.FIELD_SHEET === '1') {
+    for (const field of fields) read(field.id);
+    writeFieldSheet(pages, host);
+  }
+}, 180000);

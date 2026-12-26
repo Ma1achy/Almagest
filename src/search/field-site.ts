@@ -1,0 +1,140 @@
+import { livingPlanet } from '../kinds/planet/living/of-body';
+import { faceOf } from '../core/cube';
+import { fieldsWith, groundOfCell, worldFor } from '../engine/fields/near';
+import { landOf, lives } from '../engine/body/system';
+import { causeLevel } from '../kinds/planet/living/causes';
+import { growthOf } from '../makers/flora/sites/grown';
+import { recall } from '../universe/census/formation';
+import { openCatalogue } from '../universe/catalogue';
+import { moment } from '../universe/clock';
+import { NONE, specIn, withLife, type Common } from '../universe/common';
+import { growth, zOfEta } from '../universe/cosmology';
+import { TIDE, type Packed } from '../universe/field';
+import type { StarPlace } from '../universe/address';
+import type { Address, Vec3 } from '../universe/interface';
+import { nowIn } from '../universe/now';
+import { formSystem } from '../universe/systems/make';
+import { SystemBirth } from '../universe/systems/ingredients';
+import { bodyOf, stars } from '../universe/systems/record';
+import { places } from '../universe/systems/orbit';
+import { FarStars } from './far';
+import { specOf } from './find';
+
+export interface FieldAddress {
+  seed: number;
+  how?: Common;
+  ticks: string;
+  galaxy?: Address;
+  star?: StarPlace;
+  sun?: string;
+  body?: string;
+  region?: string;
+  belt?: string;
+}
+export interface FieldPoint {
+  webMpc?: Vec3;
+  discKpc?: Vec3;
+  systemM?: Vec3;
+  altitudeM?: number;
+  dir?: Vec3;
+  groundLevel?: number;
+}
+
+function once<T>(make: () => T) {
+  let result: { value: T } | undefined;
+  return () => (result ??= { value: make() }).value;
+}
+
+export class FieldSource {
+  readonly sky;
+  readonly far;
+  private readonly tiles = new Map<string, Packed>();
+  readonly pullTile = (cell: Vec3) => {
+    const key = cell.join('/');
+    const packed = this.tiles.get(key) ?? this.sky.web.knot(TIDE, cell).total;
+    this.tiles.delete(key);
+    this.tiles.set(key, packed);
+    // source: a slice near a corner can touch two cells along each of three axes
+    if (this.tiles.size > 2 ** 3) this.tiles.delete(this.tiles.keys().next().value!);
+    return packed;
+  };
+  readonly etaMpc;
+  readonly growth;
+  constructor(readonly seed: number, readonly how: Common = NONE) {
+    this.sky = openCatalogue({ seed });
+    this.far = new FarStars(this.sky, seed, how);
+    this.etaMpc = nowIn(how).eta;
+    this.growth = growth(zOfEta(this.etaMpc));
+  }
+
+  host(at: Omit<FieldAddress, 'seed' | 'how'>) {
+    const address = { ...at, seed: this.seed, how: this.how };
+    const time = moment(BigInt(at.ticks));
+    const record = once(() => at.galaxy && this.sky.recordNow(at.galaxy, this.etaMpc));
+    const history = once(() => at.galaxy && recall(record()!.galaxy));
+    const field = once(() => at.galaxy && this.far.field(at.galaxy));
+    const disc = () => field()?.ctx;
+    const regions = once(() => new Map(disc()?.hii?.clusters.map(c => [c.id, c])));
+    const star = once(() => at.star && field()?.star(at.star));
+    const birth = new SystemBirth();
+    const made = once(() => {
+      const entry = star();
+      if (!entry) return;
+      return formSystem(specIn(specOf(entry), this.how), birth);
+    });
+    const system = once(() => made() && withLife(made()!, this.how));
+    const where = once(() => system() && places(system()!, time));
+    const suns = once(() => system() && stars(system()!));
+    const sun = once(() => at.sun ? suns()?.find(b => b.id === at.sun) : suns()?.[0]);
+    const body = once(() => {
+      const b = at.body && system() ? bodyOf(system()!, at.body) : undefined;
+      return b && b.kind !== 'star' ? b : undefined;
+    });
+    const mix = () => body()?.mix;
+    const orbitHost = () => body()?.about ?? sun()?.id;
+    const planet = once(() => {
+      const b = body();
+      if (b) return b.mix ? livingPlanet(system()!, b) : lives(system()!, b)?.planet;
+    });
+    const land = once(() => {
+      const b = body();
+      if (!b || planet()?.giant) return;
+      return lives(system()!, b)?.land ?? landOf(system()!, b);
+    });
+    const world = once(() => land() && worldFor(land()!, body()!.radius));
+    const living = () => world()?.living;
+    const plants = once(() => living()?.grown ? growthOf(living()!) : undefined);
+    const cells = new Map<string, ReturnType<typeof fieldsWith>>();
+    function ground(dir: Vec3, level = causeLevel(body()!.radius)) {
+      const { face, u, v } = faceOf(dir), side = 2 ** level;
+      const cell = (x: number) => Math.min(side - 1, Math.floor((x + 1) * side / 2));
+      const at = [face, cell(u), cell(v)] as const, frame = body()!.id, radiusM = body()!.radius;
+      const key = [level, ...at].join('/');
+      if (!cells.has(key)) {
+        const ground = groundOfCell(land(), radiusM, { frame, level, at });
+        cells.set(key, fieldsWith([], ground));
+        if (cells.size > 8) cells.delete(cells.keys().next().value!);
+      }
+      return { fields: cells.get(key)!, point: { body: frame, radiusM, dir } };
+    }
+    return { address, time, source: this, record, history, disc, regions, star, birth, system, where,
+      sun, suns, body, orbitHost, mix, planet, land, world, living, plants, ground };
+  }
+}
+
+export type FieldHost = ReturnType<FieldSource['host']>;
+export function fieldSite(host: FieldHost, point: FieldPoint) {
+  const disc = host.disc;
+  const radiusKpc = () => Math.hypot(point.discKpc![0], point.discKpc![1]);
+  const scene = once(() => point.discKpc!.map(x => x / disc()!.units.kpcPerUnit) as Vec3);
+  const forest = once(() => {
+    const plants = host.plants();
+    if (!plants || !point.dir) return;
+    const { face, u, v } = faceOf(point.dir);
+    const [x, y] = plants.causes.onFace(face, u, v);
+    return { plants, face, x, y, here: plants.causes.at(face, x, y) };
+  });
+  const region = () => host.address.region ? host.regions().get(host.address.region) : undefined;
+  return { ...host, point, radiusKpc, scene, forest, region };
+}
+export type FieldSite = ReturnType<typeof fieldSite>;

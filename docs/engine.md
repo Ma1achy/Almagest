@@ -16,15 +16,15 @@ One pipeline renders every scene. Morphologies, mergers, the Milky Way and obser
 | # | Stage | What happens | Where |
 |---|---|---|---|
 | 1 | Catalogue | Each galaxy is a `GalaxySpec` emitted by one component model in its own frame and placed by a deformation map, so mergers use the same code as isolated galaxies. Components: stellar populations, clusters, H II regions, dust and gas parameters. Galaxy Zoo 2 vote rows map to parameters. Built in a worker. | `src/photometric/scene/`, `procedural.ts`, `subsystems/`, `presets.ts`, `from-votes-photometric.ts`, `milky-way.ts`, `catalogue-worker.ts` |
-| 2 | Grids | Gas and dust fields from the galaxy model (gas response, ionisation, GAMER dust structure) are deposited into a clipmap that follows the camera. Unresolved stellar light goes into stellar grids that share its spacing and stay centred on the galaxy. | `physics/gas/`, `physics/dust/`, `dust-volume.ts`, `stellar-volume.ts`, `scene/stellar-tree.ts`, `src/shaders/photometric/dust-volume-*.wgsl`, `src/shaders/photometric/gas-maps.wgsl` |
-| 3 | Volume march | One front-to-back march integrates gas, dust and unresolved starlight together. It also records the optical-depth profile along each ray so point sources get the transmittance at their own depth. | `src/shaders/photometric/dust-volume-march.wgsl`, `dust-volume.ts` |
-| 4 | Points | Resolved stars and cluster members are binned into screen tiles, sorted and drawn, each attenuated by the marched column in front of it. Only resolved sources reach the tile lists. | `subsystems/camera-starfield.ts`, `subsystems/star-clusters.ts`, `subsystems/cluster-king.ts`, `src/shaders/photometric/tile-*.wgsl` |
-| 5 | Optics / PSF | Strong lensing of background light, then one unit-integral PSF per band applied to the whole linear scene. PSFs are fitted to measured instrument responses (STPSF pupils, published effective PSFs). | `lensing.ts`, `observe/psf.ts`, `stpsf.ts`, `camera-optics.ts`, `gpu/telescope.ts`, `src/shaders/photometric/telescope.wgsl` |
-| 6 | Detector | Electrons per native pixel: sky, dark current, read noise, full well and saturation. Each instrument lists its artefacts with the stage they belong to (cosmic rays, bleed and persistence at the detector). Device and survey data in `data/instruments/`. | `observe/detector.ts`, `observe/budget.ts`, `observe/telescope.ts`, `observe/artefacts.ts`, `src/shaders/photometric/sky-and-lensing/detector.wgsl` |
-| 7 | Film | Optional film emulation: exposure, halation, grain, development and scanning for measured stocks and camera bodies. | `src/photometric/film/`, `src/shaders/photometric/film.wgsl`, `src/shaders/photometric/halation.wgsl`, `data/devices/`, `data/parts/`, `data/halation/` |
-| 8 | Display | Survey palettes map bands to colour; tone families (survey, press, photo) set black and white from the frame; ACES 2 output to sRGB or Display P3; metering and auto-exposure. | `observe/tone.ts`, `gpu/display.ts`, `data/instruments/surveys.json` |
+| 2 | Grids | Gas and dust fields from the galaxy model (gas response, ionisation, GAMER dust structure) are deposited into a clipmap that follows the camera. Unresolved stellar light goes into stellar grids that share its spacing and stay centred on the galaxy. | `physics/gas/`, `physics/dust/`, `dust-volume.ts`, `stellar-volume.ts`, `makers/galaxy/scene/stellar-tree.ts`, `src/shaders/photometric/dust-volume-*.wgsl`, `src/makers/galaxy/physics/dust/gas-maps.wgsl` |
+| 3 | Volume march | One front-to-back march integrates gas, dust and unresolved starlight together. It also records the optical-depth profile along each ray so point sources get the transmittance at their own depth. | `src/engine/volume/shaders/dust-volume-march.wgsl`, `dust-volume.ts` |
+| 4 | Points | Resolved stars and cluster members are binned into screen tiles, sorted and drawn, each attenuated by the marched column in front of it. Only resolved sources reach the tile lists. | `makers/galaxy/subsystems/camera-starfield.ts`, `makers/galaxy/subsystems/star-clusters.ts`, `makers/galaxy/subsystems/cluster-king.ts`, `src/shaders/photometric/tile-*.wgsl` |
+| 5 | Optics / PSF | Strong lensing of background light, then one unit-integral PSF per band applied to the whole linear scene. PSFs are fitted to measured instrument responses (STPSF pupils, published effective PSFs). | `lensing.ts`, `engine/camera/observe/psf.ts`, `stpsf.ts`, `camera-optics.ts`, `engine/gpu/telescope.ts`, `src/engine/camera/shaders/telescope.wgsl` |
+| 6 | Detector | Electrons per native pixel: sky, dark current, read noise, full well and saturation. Each instrument lists its artefacts with the stage they belong to (cosmic rays, bleed and persistence at the detector). Device and survey data in `data/instruments/`. | `engine/camera/observe/detector.ts`, `engine/camera/observe/budget.ts`, `engine/camera/observe/telescope.ts`, `engine/camera/observe/artefacts.ts`, `src/engine/light/sky/detector.wgsl` |
+| 7 | Film | Optional film emulation: exposure, halation, grain, development and scanning for measured stocks and camera bodies. | `src/engine/film/`, `src/engine/film/shaders/film.wgsl`, `src/engine/film/shaders/halation.wgsl`, `data/devices/`, `data/parts/`, `data/halation/` |
+| 8 | Display | Survey palettes map bands to colour; tone families (survey, press, photo) set black and white from the frame; ACES 2 output to sRGB or Display P3; metering and auto-exposure. | `engine/camera/observe/tone.ts`, `engine/gpu/display.ts`, `data/instruments/surveys.json` |
 
-Paths without a directory are under `src/photometric/`. The per-frame GPU work is a pass graph (`src/photometric/gpu/frame-graph.ts`). `RendererSession` (`src/session/`) drives it with no UI; `headless.html` is the entry the batch and perf tools use. Linear readbacks are available at the `raster`, `scene` and `optics` taps in nMgy per render pixel; `src/photometric/observe/stages.ts` reserves names for the later stages.
+Paths without a directory are under `src/photometric/`. The per-frame GPU work is a pass graph (`src/engine/gpu/frame-graph.ts`). `RendererSession` (`src/session/`) drives it with no UI; `headless.html` is the entry the batch and perf tools use. Linear readbacks are available at the `raster`, `scene` and `optics` taps in nMgy per render pixel; `src/engine/camera/observe/stages.ts` reserves names for the later stages.
 
 ## Design rules
 
@@ -54,7 +54,7 @@ npm run test:parity          # every Playwright suite in playwright.config.ts (h
 npm run generate:instruments # after editing data/instruments/
 ```
 
-The engine's settings are in `src/photometric/generated/config.ts`. It is ordinary source of this repository: edit it by hand, except for the cameras, bands and survey presets, which the last command writes.
+The engine's settings are in `src/engine/config.ts`. It is ordinary source of this repository: edit it by hand, except for the cameras, bands and survey presets, which the last command writes.
 
 Playwright builds and serves a fresh preview itself (`tools/test-preview.mjs`) and needs Chrome with WebGPU. On the shared Mac, run GPU work inside the GPU lock (`LAB` is the folder that holds the shared `tmp/` and `refs/`), for example `zsh "$LAB/tmp/gpulock.sh" npx playwright test dust.spec.ts`; set `GPU_EXCLUSIVE=1` for timing runs. [tests/psf/README.md](../tests/psf/README.md) shows the full pattern.
 
@@ -84,7 +84,7 @@ Instruments and optics:
 - [tools/auto-exposure.md](../tools/auto-exposure.md): first light, metering and deep-field checks.
 
 Dust, gas and the Milky Way:
-- [src/photometric/physics/dust/GAMER-DESIGN.md](../src/photometric/physics/dust/GAMER-DESIGN.md): dust structure model and its calibration.
+- [src/makers/galaxy/physics/dust/GAMER-DESIGN.md](../src/makers/galaxy/physics/dust/GAMER-DESIGN.md): dust structure model and its calibration.
 - [tools/dust/](../tools/dust/): gas and dust studies (`G0`–`G2`, `ISM` to `ISM14`).
 - [tools/milky-way/acceptance.md](../tools/milky-way/acceptance.md), [locks.md](../tools/milky-way/locks.md), [local-structure.md](../tools/milky-way/local-structure.md), [gpu-measurements.md](../tools/milky-way/gpu-measurements.md): the Milky Way seen from the Sun, checked against the sky.
 

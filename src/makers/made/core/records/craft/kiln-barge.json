@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "id": "kiln-barge",
+ "base": "silicate bodies need no cooling and no hurry: a stone hull with its own fire",
+ "step": 5,
+ "people": "kiln-folk",
+ "seed": 109,
+ "kind": "ship",
+ "when": 2050,
+ "craft": {
+  "join": "cast",
+  "drive": "nuclear",
+  "sym": 3,
+  "trad": 1300
+ },
+ "need": {
+  "load": 60000,
+  "crew": 5,
+  "days": 3000,
+  "speed": 5000,
+  "burn": 0.2
+ },
+ "place": {
+  "sun": 1361,
+  "shade": 0
+ },
+ "look": {
+  "tank": "sinter",
+  "skirt": "slag",
+  "nose": "slag",
+  "frame": "brass"
+ },
+ "state": {}
+}

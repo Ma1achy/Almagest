@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "id": "winged-four",
+ "base": "thirty tonnes, four liquid boosters",
+ "step": 3,
+ "people": "harbour-city-now",
+ "seed": 32,
+ "kind": "rocket",
+ "when": 1988,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "kero",
+   "hydrogen"
+  ],
+  "side": 4,
+  "core": 0.2,
+  "lift": 1.45,
+  "engines": 4
+ },
+ "need": {
+  "load": 30000,
+  "crew": 4,
+  "days": 7,
+  "back": "wings"
+ },
+ "place": {},
+ "look": {
+  "tank": "white"
+ },
+ "state": {}
+}

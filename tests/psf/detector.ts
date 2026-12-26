@@ -1,8 +1,8 @@
-import detector from '../../src/shaders/photometric/sky-and-lensing/detector.wgsl?raw';
-import types from '../../src/shaders/photometric/splat-types.wgsl?raw';
-import { detectorUniforms } from '../../src/photometric/observe/detector';
-import type { OpticalGrid } from '../../src/photometric/observe/psf';
-import { REGISTERED_BANDS } from '../../src/photometric/generated/config';
+import detector from '../../src/engine/light/sky/detector.wgsl?raw';
+import types from '../../src/engine/points/shaders/splat-types.wgsl?raw';
+import { detectorUniforms } from '../../src/engine/camera/observe/detector';
+import type { OpticalGrid } from '../../src/engine/camera/observe/psf';
+import { REGISTERED_BANDS } from '../../src/engine/config';
 
 // Compile the native pixel integration and exposure path up to the mean
 // source charge. No well, brighter-fatter, random draws, ADC or sky pedestal.

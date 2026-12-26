@@ -1,9 +1,9 @@
 // Pipe stdout to arm-mask.json alongside morphology.py's scene readbacks.
 // Use the same kinematic arm definition as ism-continuity.test.ts.
-import { PRESETS } from '../../src/photometric/generated/config';
+import { PRESETS } from '../../src/engine/config';
 import {
   buildGalaxyStructureContext, evalSpiralKinematics, spiralArmAngleAtR,
-} from '../../src/photometric/subsystems/galaxy-field';
+} from '../../src/makers/galaxy/subsystems/galaxy-field';
 
 function mask(name: 'spiral' | 'barred') {
   const c = buildGalaxyStructureContext(PRESETS[name]);

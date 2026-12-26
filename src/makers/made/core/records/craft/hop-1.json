@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "id": "hop-1",
+ "base": "a man-high tube that flew for two seconds",
+ "step": 1,
+ "people": "harbour-city-now",
+ "seed": 11,
+ "kind": "rocket",
+ "when": 1926,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "alcohol"
+  ],
+  "unit": 400,
+  "fins": 0,
+  "thin": 14
+ },
+ "need": {
+  "load": 1.5,
+  "to": "high",
+  "more": 300,
+  "speed": 420
+ },
+ "place": {},
+ "look": {
+  "tank": "alu",
+  "skirt": "alu"
+ },
+ "state": {}
+}

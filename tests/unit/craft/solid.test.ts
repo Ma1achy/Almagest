@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { madeAt } from '../../../src/craft/pieces';
-import { Solid, TAU, at, face, needed, on } from '../../../src/craft/solid';
+import { madeAt } from '../../../src/makers/craft/pieces';
+import { Solid, TAU, at, face, needed, on } from '../../../src/makers/craft/solid';
 
 it('a piece is turned as its frame says', () => {
   const t = face([1, 2, 3], [.3, -.5, .8], [0, 1, .2]), { at: p, turn: q } = madeAt(t), v = [.4, -1.1, .7] as const;

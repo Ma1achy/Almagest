@@ -45,7 +45,7 @@ export function sample(t: readonly number[], um: number): number {
 export const planck = (um: number, T: number) => (T < 2 ? 0 : 1.191043e8 / (um ** 5 * Math.expm1(14387.77 / (um * T))));
 export const SIGMA = 5.670374e-8;
 
-export { VISIBLE, cie, eye } from '../../../src/photometric/body/land/history/minerals.ts';
+export { VISIBLE, cie, eye } from '../../../src/makers/land/history/minerals.ts';
 
 // ---- how ground reflects. All return radiance over irradiance on a surface facing the light, times pi.
 /** Hapke's law for soil: w single scattering, backward lobe, surge B0 and width hs. mu0, mu cosines, g phase angle.

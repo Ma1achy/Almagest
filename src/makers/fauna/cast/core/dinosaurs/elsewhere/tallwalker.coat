@@ -1,0 +1,12 @@
+# Fine down over the trunk against the wind of the crowns, bare grey legs.
+air .60
+straight .3
+skin * grain=.014 high=.13 net=.075 deep=.040 wave=.014 mel=1.35 yel=.05 red=.35 belly=.25 rough=.72 blue=.10 peak=475
+skin neck* under=.08 mel=.55
+skin head,jaw grain=.010 net=.04 wave=.004 mel=1.6 rough=.5
+skin hind*,fore* mel=1.7 belly=.9 net=.06 deep=.05
+fold hindb,foreb,hindc,forec at=0 n=9 deep=.013 wide=.14 out=.6
+mark a as=bands on=neck* along=neck8 step=1.3 width=.36 from=-1.5 to=-1 edge=.12 wild=.4 mel=2.8
+mark b as=patch on=head at=head,.2,.15,0 r=.36 edge=.35 mel=.7 yel=.5 red=.95
+horn mel=2 yel=.3 red=.3
+eye iris=.30,.22,.05 rim=.10,.07,.02 pupil=1.2

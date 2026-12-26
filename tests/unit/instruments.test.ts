@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { defaultCamera } from '../../src/core/camera';
-import { PHYSICAL_CAMERA_PRESETS as devices, REGISTERED_BANDS as bands, SURVEY_PRESETS as surveys, PRESETS } from '../../src/photometric/generated/config';
-import { computeCameraPixelScaleArcsec as scale, evaluateDetectorElectronsAndSnr, resolveCameraPresetForState } from '../../src/photometric/camera-optics';
-import { compileBandLut, displaySupplements } from '../../src/photometric/spectra';
-import { detectorUniforms } from '../../src/photometric/observe/detector';
+import { PHYSICAL_CAMERA_PRESETS as devices, REGISTERED_BANDS as bands, SURVEY_PRESETS as surveys, PRESETS } from '../../src/engine/config';
+import { computeCameraPixelScaleArcsec as scale, evaluateDetectorElectronsAndSnr, resolveCameraPresetForState } from '../../src/engine/camera/camera-optics';
+import { compileBandLut, displaySupplements } from '../../src/makers/galaxy/spectra';
+import { detectorUniforms } from '../../src/engine/camera/observe/detector';
 
 it('resolves every survey, including display layers and automatic camera selection', () => {
   const ids = new Set(bands.map(b => b.id));
@@ -59,8 +59,8 @@ it('packs GALEX count rates without a second area or QE factor or CCD saturation
 });
 
 it('integrates a wide energy response and narrow photon band against the actual SED grid', async () => {
-  const { default: sed } = await import('../../src/photometric/default_sed_v2.json');
-  const { BAND_LUT_HEADER_VEC4S, observedFluxScale } = await import('../../src/photometric/spectra');
+  const { default: sed } = await import('../../src/generated/default_sed_v2.json');
+  const { BAND_LUT_HEADER_VEC4S, observedFluxScale } = await import('../../src/makers/galaxy/spectra');
   const obs = {...makeDefaultObs(), presentMode:2 as const, redshiftZ:0,
     surveyPreset:'custom_bands' as const, bandIds:['wise.w3','hst.acs.f658n','jwst.nircam.f200w'] as [string,string,string]};
   const {lut} = compileBandLut(obs);

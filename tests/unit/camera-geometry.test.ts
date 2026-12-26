@@ -1,17 +1,17 @@
-import { bandKernel } from '../../src/photometric/observe/psf';
+import { bandKernel } from '../../src/engine/camera/observe/psf';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { cameraEye, enterFlyFromOrbit, enterOrbitFromFly, cameraRotationMatrix, cameraFocalPx, cameraScalePx, defaultCamera, projectPoint3DToScreen, resolveCameraGeometry,
   screenPointToGalaxyTarget3D, zoomOrbitAtScreenPoint, type CameraState } from '../../src/core/camera';
-import { bindCamera, migrateCameraV1, restoreCamera, placeTarget } from '../../src/core/camera-state';
+import { bindCamera, migrateCameraV1, restoreCamera, placeTarget } from '../../src/engine/camera/camera-state';
 import { defaultSessionState } from '../../src/session/renderer-session';
-import { luminosityDistanceMpc } from '../../src/photometric/scene/cosmology';
-import { seenObs, displayAreaRatio, galaxyScale, renderGrid } from '../../src/photometric/scene/units';
-import { findScenario } from '../../src/photometric/presets';
-import { observedFluxScale } from '../../src/photometric/spectra';
-import { decodeStateFromHash, encodeStateToHash, serializeGalaxyState } from '../../src/photometric/export';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/generated/config';
-import { computeCameraFRatio, computeCameraPixelScaleArcsec } from '../../src/photometric/camera-optics';
+import { luminosityDistanceMpc } from '../../src/universe/scene-cosmology';
+import { seenObs, displayAreaRatio, galaxyScale, renderGrid } from '../../src/makers/galaxy/scene/units';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { observedFluxScale } from '../../src/makers/galaxy/spectra';
+import { decodeStateFromHash, encodeStateToHash, serializeGalaxyState } from '../../src/engine/export';
+import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/config';
+import { computeCameraFRatio, computeCameraPixelScaleArcsec } from '../../src/engine/camera/camera-optics';
 
 describe('physical camera', () => {
   it('agrees with astropy.cosmology.Planck18 luminosity_distance (Mpc)', () => {

@@ -4,13 +4,13 @@
 // down to level 12 (8 Mpc, 4e9 Suns). A tile is opened only if the brightest galaxy its
 // haloes could hold would pass the cut at its nearest point, and only if its haloes can
 // lie in the region asked about. So a far view needs the coarse levels alone.
-import { child, uniform, normal, type Name } from '../photometric/census/chance';
-import { expansion, HUBBLE_GYR } from '../photometric/census/cosmos';
-import { LAW, haloPath, type Galaxy, type Path } from '../photometric/census/galaxy';
-import { BAND_NAMES, NB } from '../photometric/census/starlight';
+import { child, uniform, normal, type Name } from './census/chance';
+import { expansion, HUBBLE_GYR } from './census/cosmos';
+import { LAW, haloPath, type Galaxy, type Path } from './census/galaxy';
+import { BAND_NAMES, NB } from './census/starlight';
 import { mostLight } from './bounds';
 import { chiAt, COSMOLOGY, ETA_NOW, etaOf, growth, growth2, haloCount, radiusOf, zOfEta } from './cosmology';
-import { COARSEST, sample, spacing, TIDE } from './field';
+import { COARSEST, sample, spacing, TIDE, type Packed } from './field';
 import { D2_NOW, DEEPEST, hostBytes, lawHosts, LEAST, peakHosts, pathFor, SUBS, type HostTile } from './hosts';
 import { ENTRY_BYTES, KNOTS, TILE, type Address, type Catalogue, type Clock, type Cone, type Cut, type Edit, type FarEntries, type GalaxyRecord, type HaloTile, type LatticeCell, type Pair, type Place, type Vec3, type Wish } from './interface';
 import { axisOf, beyond, lightAt, magnitudeOf, packEntry, placeEntry, recordOf, turnOf } from './light';
@@ -19,6 +19,7 @@ import { release } from './kernels';
 import { massOfRung } from './peaks';
 import { FINEST, Web } from './web';
 
+type PullTile = (cell: Vec3) => Packed;
 const PC = 1e6;
 /** Furthest any halo is ever moved, Mpc: only for tiles whose parent is not known yet. */
 const FAR_PULL = 32;
@@ -109,6 +110,8 @@ export class Sky implements Catalogue {
   constructor(o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); }
 
   // --- tiles -------------------------------------------------------------------
+  /** A tile's fields, for the matter between the galaxies (kinds/early/web.ts). */
+  knot(level: number, cell: Vec3) { return this.web.knot(level, cell); }
   hosts(level: number, cell: Vec3): HostTile {
     const k = `${level}/${cell[0]}/${cell[1]}/${cell[2]}`, old = this.tiles.get(k);
     if (old) return old;
@@ -400,12 +403,12 @@ export class Sky implements Catalogue {
 
   // --- matter -----------------------------------------------------------------------
   /** Matter over the mean at a place, smoothed over about 4 Mpc: how much the early matter now there was squeezed. */
-  densityAt(x: Vec3, D = 1): number { return this.squeezed(x, D).density; }
+  densityAt(x: Vec3, D = 1, tile?: PullTile): number { return this.squeezed(x, D, tile).density; }
   /** Density, and the change of length along the three axes of the squeezing, least first. */
-  squeezed(x: Vec3, D = 1): { density: number; lengths: Vec3; axis: Vec3 } {
+  squeezed(x: Vec3, D = 1, tile: PullTile = cell => this.web.knot(TIDE, cell).total): { density: number; lengths: Vec3; axis: Vec3 } {
     const h = spacing(TIDE), w = h * TILE;
     let q: Vec3 = [...x];
-    const knot = (p: Vec3) => this.web.knot(TIDE, p.map(v => Math.floor(v / w)) as Vec3).total;
+    const knot = (p: Vec3) => tile(p.map(v => Math.floor(v / w)) as Vec3);
     let f = knot(q);
     const pull = (p: Vec3): Vec3 => [sample(f, 1, p[0] / h, p[1] / h, p[2] / h), sample(f, 2, p[0] / h, p[1] / h, p[2] / h), sample(f, 3, p[0] / h, p[1] / h, p[2] / h)];
     for (let i = 0; i < 14; i++) { const p = pull(q); q = q.map((v, a) => 0.4 * v + 0.6 * (x[a]! - D * p[a]!)) as Vec3; if (i === 6) f = knot(q); }
@@ -421,7 +424,7 @@ export class Sky implements Catalogue {
     const order = [0, 1, 2].sort((a, b) => A[a]![a]! - A[b]![b]!), lengths = order.map(a => A[a]![a]!) as Vec3;
     return { density: 1 / Math.max(0.02, Math.abs(lengths[0] * lengths[1] * lengths[2])), lengths, axis: V.map(r => r[order[0]!]!) as Vec3 };
   }
-  shapeAt(x: Vec3, D = 1) { const n = this.squeezed(x, D).lengths.filter(l => l < 0.55).length; return (['void', 'wall', 'filament', 'node'] as const)[n]!; }
+  shapeAt(x: Vec3, D = 1, tile?: PullTile) { const n = this.squeezed(x, D, tile).lengths.filter(l => l < 0.55).length; return (['void', 'wall', 'filament', 'node'] as const)[n]!; }
   async density(key: LatticeCell, eta: number) {
     const h = spacing(key.level), D = momentOf(snap(eta)).D, out = new Float32Array(TILE ** 3), step = key.level > 8 ? 4 : key.level === 8 ? 2 : 1, n = TILE / step;
     // finer tiles than the smoothing are filled in blocks

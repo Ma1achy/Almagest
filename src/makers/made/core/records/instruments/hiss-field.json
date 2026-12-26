@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "hiss-field",
+ "base": "poles that hear the galaxy hiss straight through the cloud",
+ "people": "fogward",
+ "switch": "imaginedPeople",
+ "seed": 438,
+ "step": "iron",
+ "need": {
+  "signal": "radio",
+  "wave": 6,
+  "sharp": 3000,
+  "faint": 1,
+  "field": 90
+ },
+ "place": {
+  "where": "valley"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

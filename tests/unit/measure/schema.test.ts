@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCamera } from '../../../src/core/camera';
-import { apart, faults, judgeBudget, read, trust, type Budgets } from '../../../src/measure/schema';
+import { apart, faults, judgeBudget, read, trust, type Budgets } from '../../../src/app/measure/schema';
 import { result as made, run } from './made-up-result';
-import { MOVES, SCENES, cameraAt, editAt, find, type Move } from '../../../src/measure/scenes';
+import { MOVES, SCENES, cameraAt, editAt, find, type Move } from '../../../src/app/measure/scenes';
 
 describe('result', () => {
   it('goes through JSON, and faults are named by their place', () => {
@@ -22,13 +22,13 @@ describe('result', () => {
   });
 });
 describe('budget', () => {
-  const budgets: Budgets = { version: 1, size: { width: 3024, height: 1890 }, machines: { 'Apple M3 Pro': { '*': { p95Ms: 16.67, detail: .9, memoryMb: 2000 }, inside: { p95Ms: 14 }, 'inside/fast': { ghost: .05 } } } };
+  const budgets: Budgets = { version: 1, size: { width: 3024, height: 1890 }, machines: { 'Apple M3 Pro': { '*': { p95Ms: 16.67, detail: .9, memoryMb: 2000 }, disc: { p95Ms: 14 }, 'disc/fast': { ghost: .05 } } } };
   it('takes the closest line, field by field, and holds speed and look apart', () => {
     const l = judgeBudget(made(), run, budgets); expect(l.map(x => [x.what, x.limit, x.state])).toEqual([['p95Ms', 14, 'over'], ['detail', .9, 'over'], ['memoryMb', 2000, 'within'], ['ghost', .05, 'within']]);
   });
-  it('judges no time from a shared chip or a small picture, and guesses nothing for another machine', () => {
+  it('judges no time from a shared chip or a small drawn picture, and guesses nothing for another machine', () => {
     const r = made(); r.chip.state = 'contended'; expect(judgeBudget(r, run, budgets)[0]).toMatchObject({ state: 'not judged', why: 'others used the chip' });
-    expect(judgeBudget(made(), { ...run, size: { width: 756, height: 472 } }, budgets).every(x => x.state === 'not judged')).toBe(true);
+    expect(judgeBudget(made(), { ...run, drawnSize: { width: 756, height: 472 } }, budgets).every(x => x.state === 'not judged')).toBe(true);
     r.machine.gpu = 'Apple M3'; expect(judgeBudget(r, run, budgets)).toEqual([]);
   });
 });

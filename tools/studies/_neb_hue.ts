@@ -1,9 +1,9 @@
 // Hydrogen's own colour behind dust: SH95 line by line through the CIE curves, beside the renderer's three bands. Then O III against computed balances.
 import fs from 'node:fs';
-import { caseBEmissivity, lineRestUm } from '../../src/photometric/physics/gas/lines';
-import { observer, HALPHA_GAIN } from '../../src/photometric/physics/cones';
-import { attenuationKLambda } from '../../src/photometric/spectra';
-import { denseO3, gridLogU, nebularLines } from '../../src/photometric/physics/gas/nebula';
+import { caseBEmissivity, lineRestUm } from '../../src/makers/galaxy/physics/gas/lines';
+import { observer, HALPHA_GAIN } from '../../src/makers/galaxy/physics/cones';
+import { attenuationKLambda } from '../../src/makers/galaxy/spectra';
+import { denseO3, gridLogU, nebularLines } from '../../src/makers/galaxy/physics/gas/nebula';
 import { scene } from '../nebular/craft/region';
 const M = [[3.2406, -1.5372, -.4986], [-.9689, 1.8758, .0415], [.0557, -.2040, 1.0570]];
 const show = (v: number[]) => { const t = Math.max(...v.map(Math.abs)); return v.map(x => (x / t).toFixed(2)).join(':'); };

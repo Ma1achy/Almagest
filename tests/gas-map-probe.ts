@@ -1,8 +1,8 @@
-import { PRESETS } from '../src/photometric/generated/config';
-import { findScenario } from '../src/photometric/presets';
-import { buildGalaxyStructureContext } from '../src/photometric/subsystems/galaxy-field';
-import { buildGasMaps } from '../src/photometric/physics/dust/gas-maps';
-import { createGasMapProducer } from '../src/photometric/physics/dust/gas-compute';
+import { PRESETS } from '../src/engine/config';
+import { findScenario } from '../src/makers/galaxy/presets';
+import { buildGalaxyStructureContext } from '../src/makers/galaxy/subsystems/galaxy-field';
+import { buildGasMaps } from '../src/makers/galaxy/physics/dust/gas-maps';
+import { createGasMapProducer } from '../src/makers/galaxy/physics/dust/gas-compute';
 
 // Relative L1 error separately for every channel. H-alpha alone would
 // otherwise dominate the auxiliary plane by ~40 orders of magnitude.

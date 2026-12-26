@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "id": "petal-shade",
+ "base": "a flower-edged screen far before a telescope: it hides a star and leaves its planets",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 2714,
+ "step": "next",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 0.072,
+  "field": 0.01,
+  "block": "star",
+  "rate": 1000000.0
+ },
+ "place": {
+  "where": "deep",
+  "home": 1500000000.0
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

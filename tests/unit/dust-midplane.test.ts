@@ -1,8 +1,8 @@
 // The dust pattern belongs to the disc: the same place in the disc (radius,
 // azimuth, height above its midplane) keeps its density when the warp changes.
 import { expect, test } from 'vitest';
-import { VtTwin, VT_DUST, VT_GAMER, type VtSpan, type V3 } from '../../src/photometric/volume/sample-twin';
-import { VT_FRAME_ROWS, VtNodeWord } from '../../src/photometric/volume/layout';
+import { VtTwin, VT_DUST, VT_GAMER, type VtSpan, type V3 } from '../../src/engine/volume/sample-twin';
+import { VT_FRAME_ROWS, VtNodeWord } from '../../src/engine/volume/layout';
 import { buildFixture, gasTexel, lcg } from './vt-fixture';
 
 /** The fixture's tilted disc with its pattern on, no prims, and an extra warp (local units) on the midplane. */

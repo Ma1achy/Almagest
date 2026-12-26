@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "ladder-mirror",
+ "base": "a metal mirror between timber ladders on a turning floor: faint clouds of stars",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 6647,
+ "step": "brass",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 2,
+  "faint": 14.7,
+  "field": 0.25
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}
