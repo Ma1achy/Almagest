@@ -37,6 +37,8 @@ export interface GalaxyBands {
   tables: readonly Float32Array[];
   /** For each of those, the colours of the nebular line groups and of young stars (spectra.ts nebularGroupLight). */
   nebula: readonly Float32Array[];
+  /** The same for the channels of the scene's studied nebula, if it has one (spectra.ts studyLight). */
+  study?: readonly Float32Array[];
 }
 /** Galaxies one scene holds. */
 export const MAX_SYSTEMS = 4;
@@ -50,6 +52,8 @@ export interface VtSceneInput {
   /** The compiled VolumetricUniform (all floats). */
   vol: Float32Array;
   ism: VtIsm;
+  /** Remnants or bubbles shown beside the first galaxy (study/shells.ts). */
+  shells?: readonly { shell: import('./remnants').Shell; at: V3 }[];
 }
 
 /**

@@ -7,12 +7,21 @@ struct Skin {
   mirror: vec3f, open: f32,  // mirrored straight on by its metal
   warm: vec3f, clear: f32,   // share of a black body's light; share of the surface that is not metal
   through: vec3f,            // let through by a thin thing, all ways on its far side
+  told: vec2f,               // of a maker's own law (told_sun): 1 told, loose dust
+  told_front: vec3f,
 }
 
 // What a maker of whole scenes gives outright (src/craft/laid/dress.wgsl), in the bands; nothing for all others. Shares let through, and light given off, as radiance.
 var<private> maker_through: vec3f;
 var<private> maker_glow: vec3f;
+// Of a maker that knows its colour in the bands in use (src/kinds/made-thing): sent back, or mirrored by a metal, and its w 1; mirrored straight on by its clear surface; then metal 0 or 1,
+// the share that goes through, loose dust 0 or 1.
+var<private> maker_told: vec4f;
+var<private> maker_front: vec3f;
+var<private> maker_way: vec3f;
 var<private> maker_mirror: vec3f;   // mirrored straight on: then it is all metal, or a film as thin
+// Stone and soil of a world without air by the old maker's own law (airless-law.wgsl); false for all others.
+var<private> maker_airless: bool;
 
 const WATER_INDEX = 1.33;
 const LEAST_ROUGH = 0.02;
@@ -31,7 +40,38 @@ fn thin_layer(s: SubstanceRow, thick: f32) -> Layer {
   return Layer((1.0 - e * e) / under, 2.0 * b * e / under);
 }
 
+// A surface whose maker told its colour: the shared tracer of cloud/space-builders (trace.rs, `bsdf`), whole. Its clear front grows less at the rim when it is dull.
+fn told_skin(m: Matter) -> Skin {
+  let metal = maker_way.x;
+  let sent = maker_told.xyz * (1.0 - metal);
+  let front = (maker_front.x + maker_front.y + maker_front.z) / 3.0;
+  return Skin(m.n, clamp(m.rough, 0.02, 1.0), sent * (1.0 - maker_way.y), front * (1.0 - metal), maker_told.xyz * metal, clamp(m.open, 0.0, 1.0), clamp(vec3f(1.0) - maker_told.xyz, vec3f(0.0), vec3f(1.0)),
+    1.0 - metal, sent * maker_way.y, vec2f(1.0, maker_way.z), mix(maker_front, maker_told.xyz, metal));
+}
+fn told_grow(s: Skin, c: f32) -> vec3f { return s.told_front + (vec3f(1.0) - s.told_front) * (pow(max(1.0 - c, 0.0), 5.0) * (1.0 - s.rough * 0.7)); }
+fn told_hidden(a2: f32, c: f32) -> f32 { return 2.0 * c / (c + sqrt(a2 + (1.0 - a2) * c * c)); }
+fn told_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
+  let nl = dot(s.n, to);
+  let nv = max(dot(s.n, out), 0.01);
+  let kd = s.clear * (vec3f(1.0) - told_grow(s, nv));
+  if (nl <= 0.0) { return s.through * kd * -nl / 3.14159265; }
+  // The tracer met the sun's disc ray by ray; here its width goes to the dullness.
+  let a = min(max(s.rough * s.rough, 0.0012) + 0.5 * width, 1.0);
+  let a2 = a * a;
+  var o = s.sent * kd * nl / 3.14159265;
+  if (s.told.y > 0.5) {
+    let al = acos(clamp(dot(out, to), -1.0, 1.0));
+    o = s.sent * ((0.5 * nl + nl / (nl + nv) * 1.1) / 3.14159265 * (0.75 + 0.75 * exp(-al / 0.35)));
+  }
+  let hv = normalize(to + out);
+  let nh = max(dot(s.n, hv), 0.0);
+  let q = nh * nh * (a2 - 1.0) + 1.0;
+  if (max(s.told_front.x, max(s.told_front.y, s.told_front.z)) > 0.0) { o += told_grow(s, max(dot(hv, to), 0.0)) * (a2 / max(3.14159265 * q * q, 1e-30) * told_hidden(a2, nl) * told_hidden(a2, nv) / (4.0 * nv)); }
+  return o;
+}
+
 fn matter_skin(m: Matter) -> Skin {
+  if (maker_told.w > 0.5) { return told_skin(m); }
   var sent = vec3f(0.0);
   var mirror = vec3f(0.0);
   var warm = vec3f(0.0);
@@ -78,7 +118,7 @@ fn matter_skin(m: Matter) -> Skin {
   warm += sent - seen;
   front = mix(front, clear * mirror_front(WATER_INDEX), wet);
   return Skin(m.n, clamp(m.rough * (1.0 - 0.7 * wet), LEAST_ROUGH, 1.0), clamp(seen, vec3f(0.0), vec3f(1.0)), front,
-    clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0) - seen, vec3f(0.0))));
+    clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0) - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0));
 }
 
 // How the mirrored share grows from `front` straight on to `whole` along the surface.
@@ -118,8 +158,87 @@ fn tissue_strand(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   return pith + sheen + shaft + select(0.0, mirror_glass(s, dot(normalize(to + out), out)) * glint(s, to, width, out, l, v), l > 0.0);
 }
 
+// Light on one animal hair (animals-2/light/hair.rs): a clear cuticle, a cortex with two pigments, and a pith full of air that scatters. Off the cuticle, straight through, once round inside, and what the
+// pith throws about; lobes along and round it after Marschner, d'Eon, Chiang and Yan.
+fn fur_log_i0(x: f32) -> f32 {
+  if (x > 12.0) { return x + 0.5 * (-1.837877 + log(1.0 / x) + 1.0 / (8.0 * x)); }
+  let q = x * x;
+  var v = 1.0;
+  var t = 1.0;
+  for (var i = 1; i < 10; i++) { t *= q / (4.0 * f32(i * i)); v += t; }
+  return log(v);
+}
+fn fur_along(ci: f32, co: f32, si: f32, so: f32, v: f32) -> f32 {
+  let a = ci * co / v;
+  let b = si * so / v;
+  if (v <= 0.1) { return exp(fur_log_i0(a) - b - 1.0 / v + 0.6931 + log(1.0 / (2.0 * v))); }
+  return exp(fur_log_i0(a) - b) / (sinh(1.0 / v) * 2.0 * v);
+}
+fn fur_logistic(x: f32, s: f32) -> f32 { return 1.0 / (1.0 + exp(-x / s)); }
+fn fur_round(phi: f32, p: f32, s: f32, go: f32, gt: f32) -> f32 {
+  var d = phi - (2.0 * p * gt - 2.0 * go + p * 3.14159265);
+  d -= 6.2831853 * floor((d + 3.14159265) / 6.2831853);
+  let e = exp(-abs(d) / s);
+  return e / (s * (1.0 + e) * (1.0 + e)) / (fur_logistic(3.14159265, s) - fur_logistic(-3.14159265, s));
+}
+fn fur_front(c: f32) -> f32 {
+  let s2 = (1.0 - c * c) / 2.4025;
+  let t = sqrt(max(1.0 - s2, 0.0));
+  let a = (c - 1.55 * t) / (c + 1.55 * t);
+  let b = (1.55 * c - t) / (1.55 * c + t);
+  return 0.5 * (a * a + b * b);
+}
+// Sent to `out` for light from `to`, times the cosine at the hair, of the three colours.
+fn fur_light(to: vec3f, out: vec3f) -> vec3f {
+  let x = tissue.strand;
+  let y0 = out - x * dot(out, x);
+  let y = y0 / max(length(y0), 1e-4);
+  let z = cross(x, y);
+  let i = vec3f(dot(to, x), dot(to, y), dot(to, z));
+  let bm = tissue.spread.x;
+  let bn = tissue.spread.y;
+  let wet = tissue.film.y;
+  let so = clamp(dot(out, x), -0.999, 0.999);
+  let co = sqrt(1.0 - so * so);
+  let go = asin(clamp(tissue.film.z, -0.999, 0.999));
+  let st = so / 1.55;
+  let ct = sqrt(1.0 - st * st);
+  let bent = sqrt(2.4025 - so * so) / co;
+  let sg = clamp(tissue.film.z / bent, -1.0, 1.0);
+  let gt = asin(sg);
+  let f0 = fur_front(co * cos(go));
+  let f = f0 + (1.0 - f0) * 0.12 * wet;
+  let k = min(tissue.spread.z, 0.95);
+  let lm = select(0.0, 2.0 * sqrt(max(k * k - sg * sg, 0.0)) / ct, abs(sg) < k);
+  let lc = max(2.0 * cos(gt) / ct - lm, 0.0);
+  let t = exp(-tissue.takes * lc);
+  let u = exp(-tissue.spread.w * lm);
+  let a1 = t * ((1.0 - f) * (1.0 - f) * u);
+  let a2 = a1 * t * (f * u) / (1.0 - t * f * u);
+  let inside = exp(-tissue.takes * (1.35 * max(1.0 - k, 0.05) * 2.0 / ct + 0.35)) * ((1.0 - f) * (1.0 - u));
+  let b = bm * (1.0 - 0.45 * wet);
+  let w0 = 0.726 * b + 0.812 * b * b + 3.7 * pow(b, 20.0);
+  let v0 = w0 * w0;
+  let s = max(0.626657 * (0.265 * bn + 1.194 * bn * bn + 5.372 * pow(bn, 22.0)), 0.02);
+  let si = clamp(i.x, -0.999, 0.999);
+  let ci = sqrt(1.0 - si * si);
+  let phi = atan2(i.z, i.y);
+  let tilt = tissue.film.x;
+  let lean = vec3f(-2.0, 1.0, 4.0) * tilt;
+  let cs = cos(lean);
+  let sn = sin(lean);
+  let so3 = so * cs - co * sn;
+  let co3 = abs(co * cs + so * sn);
+  var r = vec3f(f) * (fur_along(ci, co3.x, si, so3.x, v0) * fur_round(phi, 0.0, s, go, gt));
+  r += a1 * (fur_along(ci, co3.y, si, so3.y, 0.25 * v0) * fur_round(phi, 1.0, s, go, gt));
+  r += a2 * (fur_along(ci, co3.z, si, so3.z, 4.0 * v0) * fur_round(phi, 2.0, s, go, gt));
+  return r + inside * (fur_along(ci, co, si, so, 0.55) * (1.0 - 0.35 * cos(phi)) / 6.2831853);
+}
+
 // Radiance sent to `out` for each unit of light on a face turned to the source. `to`: unit vector to it; `width`: its angular radius.
 fn matter_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
+  if (s.told.x > 0.5) { return told_sun(s, to, width, out); }
+  if (tissue.film.w > 0.0) { return tissue.colours * fur_light(to, out); }
   if (any(tissue.strand != vec3f(0.0))) { return tissue_strand(s, to, width, out); }
   let l = dot(s.n, to);
   let v = max(dot(s.n, out), 1e-3);
@@ -131,6 +250,7 @@ fn matter_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   }
   // From behind only what a thin thing lets through, evenly to all sides.
   if (l <= 0.0) { return s.through * past_front(s, -l) * past_front(s, v) * -l / 3.14159265; }
+  if (maker_airless) { return airless_law(s.n, to, out, s.sent) / 3.14159265; }
   // A wide source blurs its mirror image as roughness does.
   let a = min(s.rough + 0.5 * width, 1.0);
   let a2 = a * a;

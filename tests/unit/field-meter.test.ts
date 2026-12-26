@@ -11,7 +11,7 @@ function fieldMean(samples: number[]) {
     const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0;
     @group(0) @binding(0) var<storage, read> samples: array<f32>;
     @group(0) @binding(1) var<storage, read_write> result: array<f32>;
-    var<private> sh_counts: array<u32, 192>;
+    var<private> sh_counts: array<u32, 256>;
     fn wide_meter() -> bool { return false; }
     ${bins.slice(bins.indexOf('fn level_width'))}
     ${shader.slice(shader.indexOf('// A dark lane can cover'),shader.indexOf('fn level_percentile'))}

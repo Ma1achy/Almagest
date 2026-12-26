@@ -1,6 +1,6 @@
 /** One person's bindings: changes over the defaults, clashes, and the small file they are kept in. Nothing here throws on bad data. */
 import { SLOTS, action, meet, slot, type ActionId, type Slot } from './actions';
-import { DEFAULTS, FIXED, type Bindings } from './defaults';
+import { DEFAULTS, FIXED, SETS, type Bindings } from './defaults';
 import { DEVICES, binding, deviceOf, kept, text, touches, unfit, type Binding, type Device } from './inputs';
 
 export interface Feel {
@@ -24,9 +24,10 @@ export class Profile {
   feel: Feel = structuredClone(FEEL);
   /** Raw places of pads that do not follow the standard layout, by the name the browser gives (pads.ts). */
   pads: Record<string, PadMap> = {};
+  /** All bindings within reach of one hand. */ set?: 'left' | 'right';
   /** Changes with every edit. */ version = 0;
 
-  private base(id: string): Bindings[string] { return DEFAULTS[id] ?? {}; }
+  private base(id: string): Bindings[string] { return (this.set && SETS[this.set][id]) || DEFAULTS[id] || {}; }
   list(id: string, device: Device): readonly string[] { return this.own[id]?.[device] ?? this.base(id)[device] ?? []; }
   /** Everything that works, the fixed ones too. */
   all(id: string): Binding[] {
@@ -35,7 +36,7 @@ export class Profile {
     return out.map(t => binding(t)!);
   }
   changed(id: string, device: Device) { return this.own[id]?.[device] !== undefined; }
-  get touched() { return Object.keys(this.own).length > 0; }
+  get touched() { return Object.keys(this.own).length > 0 || !!this.set; }
 
   /** Other slots that this binding already drives where this one would work. */
   clashes(id: string, b: Binding): Clash[] {
@@ -92,13 +93,15 @@ export class Profile {
       for (const t of this.list(id, d)) for (const c of this.clashes(id, binding(t)!)) this.clear(c.slot.id, d, this.list(c.slot.id, d).indexOf(c.text));
     }
   }
-  resetAll(): void { this.own = {}; this.feel = structuredClone(FEEL); this.version++; }
+  resetAll(): void { this.own = {}; this.set = undefined; this.feel = structuredClone(FEEL); this.version++; }
+  /** One's own changes go with the set they were made in. */
+  useSet(set?: 'left' | 'right'): void { this.own = {}; this.set = set; this.version++; }
   copy(): Profile { return Profile.read(this.file()).profile; }
 
   /** The whole of it as text: only what differs from the defaults. */
   file(): string {
     const feel = Object.fromEntries(Object.entries(this.feel).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(FEEL[k as keyof Feel])));
-    return JSON.stringify({ almagest: 'controls', version: 1, bindings: this.own, feel, pads: this.pads }, null, 1);
+    return JSON.stringify({ almagest: 'controls', version: 1, ...(this.set ? { set: this.set } : {}), bindings: this.own, feel, pads: this.pads }, null, 1);
   }
   /** Reads text from anywhere. What is not understood is left out and counted; hopeless text gives the defaults. */
   static read(source: string | null | undefined): { profile: Profile; dropped: number; broken: boolean } {
@@ -106,6 +109,7 @@ export class Profile {
     if (source === null || source === undefined) return { profile, dropped, broken: false };
     try { data = source.length <= MOST ? JSON.parse(source) : undefined; } catch { data = undefined; }
     if (!isRecord(data) || data.almagest !== 'controls' || data.version !== 1) return { profile, dropped, broken: true };
+    if (data.set === 'left' || data.set === 'right') profile.set = data.set;
     const later: [string, Device, Binding][] = [];
     for (const [id, set] of entries(data.bindings)) {
       const s = slot(id); if (!s || !isRecord(set)) { dropped++; continue; }

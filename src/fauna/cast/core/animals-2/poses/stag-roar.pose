@@ -1,0 +1,16 @@
+# The rutting roar: neck stretched forward and up, jaw open, antlers laid back over the shoulders, belly drawn in
+root .03 0 -.012 -2.5 0 0
+foot fore.l .09 .01
+foot fore.r -.02 -.01
+foot hind.l -.12 .01
+foot hind.r .05 -.01
+neck1 -14
+neck2 -12
+neck3 -8
+neck4 -2
+neck5 6
+neck6 14
+head 40 -4
+ear 30 0 0
+tone neck* 1
+tone femur .5

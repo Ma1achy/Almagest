@@ -4,9 +4,10 @@ import type { MaterialRow, V3 } from '../../engine/matter/types';
 import { worldFor } from '../../engine/fields/near';
 import { cellMiddle, inCell } from '../../engine/place';
 import { onPlace } from '../../photometric/body/land/placed';
+import { facesOf, turnedRows } from '../../engine/solid/bodies';
 import { inFrame, standing, turnTo } from '../../engine/stand';
 import { BLOCKS, BODIES, CELL, STONES, WIDTHS as ALL, chanceOf, covered, lattice, lying } from '../../engine/strewn';
-import { REACH, cut, planesWgsl } from './shape';
+import { POINT_WORDS, REACH, SHAPES, cut, planesWgsl, pointsOf } from './shape';
 import wgsl from './stones.wgsl?raw';
 
 /** `widthM`: long axis of the largest in the patch; the smallest is half of it. `reachM`: of the whole patch. `seenM`: how far from the eye stones of this size are drawn. */
@@ -87,6 +88,11 @@ export const looseStones = kind({
   row: { fixed: { reach: 'f32', mat: 'material' } },
   fixed: (p: Patch) => ({ reach: p.seenM, mat: p.material }),
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', shape: 'u32' } }, values: (s: Stone) => ({ at: s.at, turn: s.turn, size: s.sizeM, shape: s.shape | Math.round(s.own * 255) << 8 }) },
+  // A foot goes over those smaller than a hand.
+  solid: {
+    estimateMs: 100, of: () => LIBRARY_KEY, at: (s: Stone) => s.sizeM < 0.12 ? null : { rows: turnedRows(s.turn, s.sizeM, s.at), part: s.shape },
+    faces: () => { const made = cut(12), n = made.index.length, all = new Uint32Array(SHAPES * n), each = pointsOf(12); for (let k = 0; k < SHAPES; k++) for (let i = 0; i < n; i++) all[k * n + i] = made.index[i]! + k * each; return { ...facesOf({ words: made.words, index: all }, POINT_WORDS), parts: Uint32Array.from({ length: SHAPES + 1 }, (_, k) => k * n) }; },
+  },
   jobs: { cut: { estimateMs: 150, of: () => LIBRARY_KEY, run: () => cut(12) }, fine: { estimateMs: 1000, of: () => LIBRARY_KEY, run: () => cut(32) } },
   fields: { reads: ['land.height', 'land.matter', 'water.level'] },
   gpu: { wgsl: `${planesWgsl()}\n${wgsl}` },

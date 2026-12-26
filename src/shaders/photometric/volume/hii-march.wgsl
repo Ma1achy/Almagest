@@ -227,7 +227,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let warm = sqrt(3.0 * g.y / (12.566371 * HII_RECOMB * max(rs * rs * rs, 1e-6)));
     let y = here_n / (1.6 * here_n / max(hii_x, 1e-3) + 4.0 * warm + 1e-20);
     let ion = 1.0 / (1.0 + y * y * y * y);
-    let glow = ion * cr.glow * window * max(glow0, 0.0) * J * hii_clumps(vt_phi, vt_phi_fp * (*h).pc, R);
+    let glow = ion * cr.glow * window * max(glow0, 0.0) * J * hii_clumps(vt_phi, vt_phi_fp * (*h).pc, R, vt_tables[row + HII_LINES].z < 0.0);
     if (cr.skin > 0.0) {
       let L = hii_layers(row, cr.left, 1.0, 3.0);
       o.add += hii_lines(row, L) * ((*h).show * window * lum.z * cr.skin * ds * per_world * per_world);

@@ -7,12 +7,15 @@ import { FramesNow, seen } from '../../../src/engine/items';
 import { Detail, within, type Draw } from '../../../src/engine/surface/draws';
 import { boxOf, headOf, restKelvin, worldOf } from '../../../src/engine/surface/frame';
 import { HEAD } from '../../../src/engine/surface/head';
-import { seeCode } from '../../../src/engine/surface/pipes';
+import { hasFilms, lightCode, seeCode } from '../../../src/engine/surface/pipes';
+import { KINDS } from '../../../src/kinds/index';
 import { Pool, Room } from '../../../src/engine/surface/pool';
 import { inFrame, standing } from '../../../src/engine/stand';
 import { Things } from '../../../src/engine/things';
 import { newFields } from '../../../src/engine/fields/stubs';
 import { greyBall, template } from '../../../src/kinds/template/index';
+import { AIR_BYTES } from '../../../src/photometric/body/air';
+import { freeRetired } from '../../../src/photometric/gpu/retired';
 import { device, host, later, stage } from './stage';
 
 /** The sun view's few bytes and its one texel, which the ground's shaders bind. */
@@ -23,6 +26,38 @@ describe('without a thing', () => {
     const t = host(stage(20)); expect(t.write()).toBe(false); expect([t.h.on, t.made, t.crews(), t.h.ready]).toEqual([false, SUN, 0, true]); expect(t.h.layer).toBe(t.body); expect(t.h.layer.light).toBe(t.body.light);
   });
   it('things without a star system near say why they are not drawn', () => { const s = stage(20), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.body.scene = null; expect(t.write()).toBe(false); expect(t.h.state.why).toContain('star system'); expect(t.made).toEqual(SUN); });
+});
+
+describe('the gas grid of an old place (photometric/body/cloud.ts)', () => {
+  /** Every buffer of the air that the host makes, and which of them are gone. */
+  const watched = (t: ReturnType<typeof host>) => { const airs: { size: number; gone: boolean }[] = [], make = t.dev.createBuffer.bind(t.dev); t.dev.createBuffer = (d => { const b = make(d); if (d.label !== 'items, air') return b; const a = { size: d.size, gone: false }; airs.push(a); return { ...b, destroy() { a.gone = true; } } as unknown as GPUBuffer; }) as typeof t.dev.createBuffer; return airs; };
+  const drawn = async () => { const s = stage(4), t = host(s), airs = watched(t); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); t.write(); return { t, airs }; };
+  const gas = (version: number, bytes: number) => ({ version, words: new Uint32Array(bytes / 4) });
+  it('costs a scene without gas sixteen bytes and nothing else', async () => { const { t, airs } = await drawn(); expect(airs).toEqual([{ size: AIR_BYTES + 16, gone: false }]); t.write(); await later(); t.write(); expect(airs).toHaveLength(1); });
+  it('comes with the first gas, and the air is written anew behind its tables', async () => {
+    const { t, airs } = await drawn(); t.body.gas = gas(1, 4096); t.wrote.delete('items, air'); t.write(); freeRetired(t.dev);
+    expect(airs).toEqual([{ size: AIR_BYTES + 16, gone: true }, { size: AIR_BYTES + 16 + 4096, gone: false }]); expect(t.wrote.has('items, air')).toBe(true);
+    t.write(); expect(airs).toHaveLength(2); t.body.gas = gas(2, 8192); t.write(); freeRetired(t.dev); expect(airs.map(a => a.gone)).toEqual([true, true, false]); expect(airs[2]!.size).toBe(AIR_BYTES + 16 + 8192);
+  });
+  it('is given back when the gas goes', async () => { const { t, airs } = await drawn(); t.body.gas = gas(1, 4096); t.write(); t.body.gas = null; t.write(); freeRetired(t.dev); expect(airs.map(a => [a.size - AIR_BYTES, a.gone])).toEqual([[16, true], [16 + 4096, true], [16, false]]); });
+});
+
+describe('panes (surface/more.ts, panes.wgsl)', () => {
+  const glass = { ...template, gpu: { ...template.gpu, sky: true, panes: true } } as typeof template;
+  it('have the ways of their mirrors noted strip by strip, before the mirror runs over the joined picture', async () => {
+    const s = stage(4), t = host(s); t.things.put(s.cell, glass, [s.ball(0)]); for (let i = 0; i < 4; i++) { t.write(); await later(); }
+    expect(t.made).toContain('mirrored ways'); expect(t.made).toContain('panes noted'); t.log.length = 0; t.h.encode(t.enc);
+    const uses = t.log.filter(x => x.startsWith('use ')), noted = uses.filter(x => x === 'use panes noted').length, mirror = uses.filter(x => x === 'use mirror in water and panes').length;
+    expect(noted).toBeGreaterThan(5); expect(mirror).toBe(noted); expect(uses.lastIndexOf('use panes noted')).toBeLessThan(uses.indexOf('use mirror in water and panes'));
+    expect(t.h.layer.light).not.toBe(t.body.light);
+  });
+  it('of a kind that has soap films too keep the samples of both, and stand for no more of a pixel than the films leave', () => {
+    const both = KINDS.filter(k => k.gpu.panes && hasFilms(k)); expect(both.map(k => k.id)).toEqual(['old-works']);
+    const see = seeCode(both[0]!), light = lightCode(both[0]!); expect(see.match(/@builtin\(sample_mask\)/g)).toHaveLength(2); expect(see).toContain('SeenFilm(s.what, s.form, select(s.mask, 1u <<');
+    // One sample of `solid`, times `solid`: a whole pixel; the rest hold (solid - 1) / solid of it, which the glass is divided by.
+    expect(light).toContain('weight = select(1.0 / max(solid, 1.0), 1.0, clear)'); expect(light).toContain('weight *= max(solid, 1.0);'); expect(light).toContain('* max(solid, 1.0) / max(solid - 1.0, 1.0), t)');
+  });
+  it('cost a scene without any nothing', async () => { const s = stage(4), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); for (let i = 0; i < 4; i++) { t.write(); await later(); } t.h.encode(t.enc); expect([...t.made, ...t.log].filter(x => /pane|mirror/.test(x) && !x.startsWith('items, '))).toEqual([]); });
 });
 
 describe('a ball', () => {

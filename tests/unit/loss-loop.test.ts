@@ -1,6 +1,6 @@
 // A machine whose graphics process dies whenever the whole scene is drawn, in a browser that counts the deaths as Chromium does.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ENGINE_EVENT, GpuContext, type EngineNews } from '../../src/photometric/gpu/context';
+import { ENGINE_EVENT, GpuContext, MemoryPressure, type EngineNews } from '../../src/photometric/gpu/context';
 import { LeftOut, Losses, lossLines, type Loss, type Part } from '../../src/photometric/gpu/losses';
 import { SUBMIT_BUDGET_MS, carefulSubmits } from '../../src/photometric/gpu/submit-budget';
 
@@ -70,6 +70,43 @@ it('gives a smaller picture, one tier less and shorter submits at the first loss
   // The next page has it from the start, whatever build it is.
   b.gpu.close(); const next = browser(CHROME, () => Infinity); next.gpu.buildId = 'another'; await next.gpu.connect(); expect(next.gpu.safeArea).toBe(Math.floor(1920 * 1080 / 2.25)); expect(SUBMIT_BUDGET_MS).toBe(40);
 });
+it('gives back one level after three good minutes, before the eyes of the visitor, and all of them in time', async () => {
+  const b = browser(CHROME, n => n < 3 ? 32 : Infinity), tier = () => b.gpu.telemetry.gpuTier, full = b.gpu.renderArea = 3840 * 2160;
+  await b.gpu.connect(); await b.draw(5); b.gpu.renderArea = b.gpu.safeArea!; await b.draw(135); expect(b.deaths).toHaveLength(2); expect(tier()).toBe(2); const { device } = b.gpu.lease!, { rebuilds } = b.gpu;
+  await b.draw(100); expect(tier()).toBe(2); expect(SUBMIT_BUDGET_MS).toBe(40);
+  await b.draw(110); expect(tier()).toBe(1); expect(b.gpu.safeArea! / (full / 2.25)).toBeCloseTo(1, 4); expect(SUBMIT_BUDGET_MS).toBe(40);
+  await b.draw(190); expect(tier()).toBe(0); expect(b.gpu.safeArea).toBeNull(); expect(b.gpu.smaller).toBe(false); expect(SUBMIT_BUDGET_MS).toBe(120);
+  // On the device and the resources there are: nothing is set up again.
+  expect(b.gpu.lease!.device).toBe(device); expect(b.gpu.rebuilds).toBe(rebuilds); expect(b.gpu.lease!.active).toBe(true);
+}, 30_000);
+it('stays down for the visit when a loss follows soon after it went up, and not when it follows late', async () => {
+  for (const [lives, stays] of [[400, true], [1000, false]] as const) {
+    localStorage.removeItem('almagest.gpu.losses'); localStorage.removeItem('almagest.gpu.heldArea');
+    const b = browser(CHROME, n => n === 1 ? 32 : n === 2 ? lives * 16 : Infinity), tier = () => b.gpu.telemetry.gpuTier; await b.gpu.connect(); await b.draw(6); expect(tier()).toBe(1);
+    await b.draw(200); expect(tier()).toBe(0);
+    await b.draw(lives - 180); expect(b.deaths).toHaveLength(2); expect(tier()).toBe(1);
+    await b.draw(200); expect(tier(), `after ${lives} s`).toBe(stays ? 1 : 0); b.gpu.close();
+  }
+}, 30_000);
+it('gives back what went for want of memory once half of it is free, and at once when asked', async () => {
+  const b = browser(CHROME, () => Infinity); await b.gpu.connect(); await b.draw(1); b.gpu.fail(new MemoryPressure('no room')); await b.draw(5); expect(b.gpu.telemetry.gpuTier).toBe(1); expect(b.gpu.smaller).toBe(true);
+  const most = b.gpu.mostBytes; b.gpu.mostBytes = -1; await b.draw(200); expect(b.gpu.telemetry.gpuTier).toBe(1);
+  b.gpu.mostBytes = most; await b.draw(3); expect(b.gpu.telemetry.gpuTier).toBe(0);
+  // Short again soon: it stays, until the visitor asks.
+  b.gpu.fail(new MemoryPressure('no room')); await b.draw(220); expect(b.gpu.telemetry.gpuTier).toBe(1);
+  b.gpu.fullAgain(); expect(b.gpu.telemetry.gpuTier).toBe(0); expect(b.gpu.smaller).toBe(false);
+}, 30_000);
+it('waits after the second loss for nothing but the rest of the 125 seconds', async () => {
+  // 55 s apart, as on the bench: 70 s of rest, and the device is asked for at once.
+  const b = browser(CHROME, n => n === 1 ? 32 : n === 2 ? 16 * 52 : Infinity); await b.gpu.connect(); await b.draw(62); expect(b.deaths).toHaveLength(2);
+  const apart = (b.deaths[1]! - b.deaths[0]!) / 1000; expect(apart).toBeGreaterThan(50); await b.draw(80);
+  expect(b.asked).toHaveLength(3); expect((b.asked[2]! - b.deaths[1]!) / 1000 - (125 - apart)).toBeLessThan(.2); expect(b.gpu.phase).toBe('ready');
+});
+it('keeps its workers after a loss, and gives them up only for want of memory', async () => {
+  const b = browser(CHROME, n => n < 2 ? 32 : Infinity); await b.gpu.connect(); expect(b.gpu.short).toBe(false);
+  await b.draw(8); expect(b.gpu.telemetry.gpuTier).toBe(1); expect(b.gpu.short).toBe(false);
+  b.gpu.fail(new MemoryPressure('no room')); await b.draw(1); expect(b.gpu.telemetry.gpuTier).toBe(2); expect(b.gpu.short).toBe(true);
+});
 it('counts attempts anew only after half a minute of drawing with the march in it', async () => {
   const failures = (g: GpuContext) => (g as unknown as { failures: number }).failures;
   const b = browser(CHROME, n => n < 2 ? 32 : Infinity); await b.gpu.connect(); await b.draw(6); expect(b.gpu.phase).toBe('ready');
@@ -93,7 +130,7 @@ it('keeps the last five losses with what was drawn, and nothing of the person', 
   const [l] = new Losses().all(); expect(l).toMatchObject({ reason: 'unknown', message: 'GPU connection lost', build: '1.0 abc', width: 1920, height: 1080, tier: 0, scene: 'star system', parts: ['living planet'], sent: { kind: 'rest', passes: ['body-trace'], joined: false } });
   expect(l!.at).toBe(b.deaths[0]);
   expect(lossLines([l!])[0]).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC; unknown: GPU connection lost; build 1\.0 abc; 1920 × 1080, tier 0, 0 MB; star system with living planet; last sent: rest \(body-trace\), passes cut apart$/);
-  const all = new Losses(); for (let i = 0; i < 7; i++) all.keep({ ...l!, at: l!.at + i, message: 'at https://a.b/c in $HOME/x' });
+  const all = new Losses(); for (let i = 0; i < 7; i++) all.keep({ ...l!, at: l!.at + i, message: 'at https://a.b/c in /Users/someone/x' });
   expect(all.all()).toHaveLength(5); expect(JSON.stringify(all.all())).not.toMatch(/someone|https/);
 });
 it('reads a damaged record as none, and keeps count in a browser that stores nothing', () => {
@@ -115,7 +152,7 @@ it('leaves out what was there at two losses within ten minutes, and says so once
   const b = browser(CHROME, n => n < 3 ? 32 : Infinity); await b.gpu.connect(); b.gpu.shown = { scene: 'galaxy', width: 9, height: 9, parts: ['film', 'dark matter'] }; b.gpu.parts = new Map<Part, string>([['film', 'portra'], ['dark matter', 'on']]);
   await b.draw(4); expect(b.gpu.leftOut.parts).toEqual([]); b.gpu.shown = { ...b.gpu.shown, parts: ['film'] };
   await b.draw(6); expect(b.deaths).toHaveLength(2); expect(b.gpu.leftOut.parts).toEqual(['film']); expect(b.news.at(-1)!.text).toBe('The graphics card stopped twice in two minutes.');
-  await b.draw(130); expect(b.news.filter(n => n.note).map(n => n.note)).toEqual(['Film is left out. Choose the film again to use it.']);
+  await b.draw(130); expect(b.news.filter(n => n.note).map(n => n.note)).toEqual(['The picture is smaller after a graphics fault. Settings, Video: Try full size.', 'Film is left out. Choose the film again to use it.']);
   // The next page leaves it out too, until somebody asks.
   const next = new GpuContext(() => {}, () => {}, () => {}, () => {}); expect(next.leftOut.parts).toEqual(['film']); next.leftOut.ask('film'); expect(next.leftOut.parts).toEqual([]);
   expect(new GpuContext(() => {}, () => {}, () => {}, () => {}).leftOut.parts).toEqual([]);

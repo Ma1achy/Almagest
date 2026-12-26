@@ -85,7 +85,7 @@ export function photonBudget(out:Float32Array,cam:PhysicalCameraConfig,obs:ObsSt
       exposureTimeSec:cam.exposureTimeSec, darkCurrentEPerSec:dark,
       skyMagArcsec2: obs.skyMagArcsec2 ?? 22.5 - 2.5*Math.log10(surface)},
       1, b, 1, band?.zeroPoint);
-    out[16+b] = budget.signalElectrons;
+    out[16+b] = budget.signalElectrons * (cam.finder ?? 1) ** 2;
     out[20+b] = (budget.skyElectronsPerPx + budget.darkElectronsPerPx)*area;
   }
 }

@@ -9,7 +9,6 @@ const DV_N: u32 = 128u;
 const DV_NZ: u32 = 64u;
 const DV_LEVELS: u32 = 6u;
 // Galaxies a scene may hold; the star map keeps the layer of system s at s + this.
-const DV_SYSTEMS: i32 = 4;
 // Fixed point of the atomic emission accumulator.
 const DV_EMIT_COUNTS: f32 = 4194304.0;
 // Stored emission = emissivity * 2048 / (brightest single-packet voxel

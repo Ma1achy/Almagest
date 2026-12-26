@@ -186,6 +186,8 @@ export class VtResidency {
       }
       if (!read) return;
       const c = this.tree.split(n);
+      // Breadth first: with a full tree the finest go without, and are read from this one.
+      if (!c) return;
       for (let o = 0; o < 8; o++) queue.push(c + o);
     };
     for (let i = 0; i < dims[0] * dims[1] * dims[2]; i++) queue.push(first + i);

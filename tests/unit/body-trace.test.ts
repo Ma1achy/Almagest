@@ -22,7 +22,7 @@ const card = () => {
   Object.assign(globalThis, { GPUTextureUsage: { TEXTURE_BINDING: 4, COPY_DST: 2 }, GPUBufferUsage: { STORAGE: 128, COPY_DST: 8 } });
   const none = () => {};
   return { createTexture: ({ size: [width, height, depthOrArrayLayers] }: { size: number[] }) => ({ width, height, depthOrArrayLayers, destroy: none }), createBuffer: ({ size }: { size: number }) => ({ size, destroy: none }), createSampler: none,
-    queue: { writeTexture: none, writeBuffer: none } } as unknown as GPUDevice;
+    createCommandEncoder: () => ({ copyTextureToTexture: none, finish: none }), queue: { writeTexture: none, writeBuffer: none, submit: none } } as unknown as GPUDevice;
 };
 /** Hills of every width from 500 km to 2 m, waves in space and so the same from every face; a level holds those its texels can show. m */
 const r = dice(21), WAVES = Array.from({ length: 19 }, (_, k) => { const wide = 5e5 / 2 ** k, a = 2 * Math.PI / wide, n = unit([r() - .5, r() - .5, r() - .5]); return { wide, k: n.map(x => x * a) as V3, high: Math.min(900, .035 * wide), at: 6.283 * r() }; });

@@ -7,9 +7,10 @@ export interface Patera { d: number[]; r: number; T: number; kind: number; seed:
 /** What the law reads: the vents and mountains near by, and on a world locked to a wide star its way and the warmth by the star's height. */
 export interface LavaGlobe { kind: WorldKind; seed: number; pats: Patera[]; mounts: Patera[]; axis: number[]; Tn: Float32Array }
 /** Io's vents: 420 paterae, log-normal sizes about 40 km across; about 1 in 6 is hot now. The first ones are named types: Pele, Loki, Prometheus, Tvashtar. */
-export function vents(seed: number): { pats: Patera[]; mounts: Patera[] } {
+export function vents(seed: number, /** The four named ones lie anywhere too. */ anywhere = false): { pats: Patera[]; mounts: Patera[] } {
   const u = (k: number, a: number) => rnd(k, a, seed), dir = (k: number, a: number) => { const z = 2 * u(k, a) - 1, p = 6.283 * u(k, a + 1), r = Math.sqrt(1 - z * z); return [r * Math.cos(p), r * Math.sin(p), z]; }, at = (la: number, lo: number) => { const a = la / 57.296, b = lo / 57.296; return [Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a)]; };
   const pats: Patera[] = [{ d: at(-18, 10), r: 24e3, T: 1500, kind: 1, seed: 1, big: 600e3 }, { d: at(12, -42), r: 101e3, T: 700, kind: 2, seed: 2, big: 0 }, { d: at(-3, 42), r: 26e3, T: 1100, kind: 3, seed: 3, big: 130e3 }, { d: at(52, 36), r: 45e3, T: 1450, kind: 1, seed: 4, big: 420e3 }];
+  if (anywhere) pats.forEach((p, k) => { p.d = dir(k + 1200, 1); });
   for (let k = 4; k < 420; k++) { const r = Math.min(85e3, 19e3 * Math.exp(0.55 * Math.sqrt(-2 * Math.log(1 - u(k, 3))) * Math.cos(6.283 * u(k, 4)))), t = u(k, 5); pats.push({ d: dir(k, 1), r, T: t < 0.07 ? 1250 : t < 0.2 ? 700 : 260, kind: u(k, 6) < 0.16 ? 3 : u(k, 6) < 0.24 ? 1 : 0, seed: k * 17, big: u(k, 6) < 0.24 ? r * (2.2 + 4 * u(k, 7)) : 0 }); }
   const mounts: Patera[] = []; for (let k = 0; k < 115; k++) mounts.push({ d: dir(k + 900, 1), r: (35 + 90 * u(k, 21)) * 1e3, T: 0, kind: 0, seed: k, big: 2500 + 11000 * u(k, 22) ** 1.6 }); return { pats, mounts };
 }
@@ -30,6 +31,17 @@ export function lavaGlobe(kind: WorldKind): LavaGlobe {
     const { pats, mounts } = vents(11), w = LAVA_WORLDS[kind], n = 512, Tn = new Float32Array(n);
     for (let i = 0; i < n; i++) Tn[i] = (w.warmth ** 4 * wide(-1 + 2 * i / (n - 1), w.sunR) / wide(1, w.sunR) + 180 ** 4) ** 0.25;                         // local balance under a wide star
     known.set(kind, g = { kind, seed: 4, pats: kind === 'io' ? pats : [], mounts: kind === 'io' ? mounts : [], axis: w.axis, Tn });
+  }
+  return g;
+}
+const grown = new Map<string, LavaGlobe>();
+/** The same laws for a world that a seed made: its vents and mountains where the seed puts them; on a locked one the warmth that its own star gives. */
+export function grownGlobe(kind: 'io' | 'magma', seed: number, star: { T: number; radius: number }, axis = [1, 0, 0]): LavaGlobe {
+  const key = JSON.stringify([kind, seed, star, axis]); let g = grown.get(key);
+  if (!g) {
+    const { pats, mounts } = kind === 'io' ? vents(seed, true) : { pats: [], mounts: [] }, n = 512, Tn = new Float32Array(n), warmth = 0.985 * star.T * Math.sqrt(star.radius);
+    for (let i = 0; i < n; i++) Tn[i] = (warmth ** 4 * wide(-1 + 2 * i / (n - 1), star.radius) / wide(1, star.radius) + 180 ** 4) ** 0.25;
+    if (grown.size > 3) grown.clear(); grown.set(key, g = { kind, seed: seed % 997, pats, mounts, axis, Tn });
   }
   return g;
 }

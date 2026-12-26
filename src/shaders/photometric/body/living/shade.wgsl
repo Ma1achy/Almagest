@@ -8,13 +8,13 @@ fn mean_cloud(p: vec3f, mu: f32) -> vec2f {
   return vec2f(clear, mix(0.45, 1.0, clear));
 }
 fn shade_pass(p: vec3f, l: vec3f, k: u32) -> f32 {
-  if (living.clouds == 0u || k > 0u || living.kind == 1u) { return 1.0; }
+  if (living.clouds != 1u || k > 0u || living.kind == 1u) { return 1.0; }
   return exp(-min(0.45 * living.veil.g * cloud_depth(p), 60.0));
 }
 // x: share of the beam that comes straight through; y: share that comes down at all, spread out below cloud (two streams, Meador and Weaver 1980, no loss).
 fn cloud_over(p: vec3f, l: vec3f, k: u32) -> vec2f {
   if (living.kind == 1u) { return vec2f(1.0); }
-  if (living.clouds == 0u || k > 0u) { return select(mean_cloud(p, 1.0), vec2f(1.0), living.clouds == 0u && living.wind.y > 0.5); }
+  if (living.clouds != 1u || k > 0u) { return select(mean_cloud(p, 1.0), vec2f(1.0), living.clouds == 0u && living.wind.y > 0.5); }
   let mu = max(dot(normalize(p), l), 0.05);
   // The table holds the depth along the way to the sun; half the light goes on nearly straight.
   let slant = living.veil.g * cloud_depth(p);
@@ -38,7 +38,7 @@ fn cloud_mirror(b: Ball, p: vec3f, r: vec3f, spread: f32, f: Fall) -> Mirrored {
   let up = normalize(p);
   let ru = max(dot(up, r), 0.05);
   var drawn = 0.0;
-  if (living.clouds != 0u && r.z < -0.05) {
+  if (living.clouds == 1u && r.z < -0.05) {
     let uv = 0.5 + r.xy / -r.z * view.focal / view.size;
     let rim = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     drawn = smoothstep(0.0, 0.1, rim);
@@ -52,7 +52,7 @@ fn cloud_mirror(b: Ball, p: vec3f, r: vec3f, spread: f32, f: Fall) -> Mirrored {
       for (var i = 0u; i < 5u; i++) {
         let o = array<vec2f, 5>(vec2f(0.0), vec2f(0.35, 1.0), vec2f(-0.35, 0.5), vec2f(0.2, -0.5), vec2f(-0.2, -1.0))[i];
         let at = clamp(uv + (side * o.x + rise * o.y) * wide, 0.5 / across, 1.0 - 0.5 / across);
-        let one = textureSampleLevel(t_cloud, smooth_wrap, at, 0.0);
+        let one = textureSampleLevel(t_cloud, smooth_wrap, at, 0, 0.0);
         v += 0.2 * one;
         let much = max(1.0 - one.a, 0.0);
         place += much * vec2f(cloud_place(textureLoad(t_cloud_place, vec2u(at * across), 0).x), 1.0);
@@ -82,9 +82,9 @@ fn cloud_mirror(b: Ball, p: vec3f, r: vec3f, spread: f32, f: Fall) -> Mirrored {
 fn cloud_suns(b: Ball, p: vec3f) -> vec3f {
   let up = normalize(p);
   let h = length(p) - b.radius;
-  var o = light_at(BodyPoint(b.id, up, -1.0, h), 0u).light;
+  var o = vec3f(0.0);
   let first = max(dot(up, sun_way(BodyPoint(b.id, up, 0.0, h), 0u)), 0.05);
-  for (var k = 1u; k < min(view.sources, LIFE_SUNS); k++) { let l = light_at(BodyPoint(b.id, up, -1.0, h), k); o += l.light * min(max(dot(up, l.dir), 0.0) / first, 20.0); }
+  for (var k = 0u; k < max(min(view.sources, LIFE_SUNS), 1u); k++) { let l = light_at(BodyPoint(b.id, up, -1.0, h), k); if (k == 0u) { o = l.light; continue; } o += l.light * min(max(dot(up, l.dir), 0.0) / first, 20.0); }
   return o;
 }
 fn cloud_place(v: u32) -> f32 { return exp2(f32(v >> 8u) / 16777215.0 * 36.0 - 10.0); }

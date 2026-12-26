@@ -187,7 +187,6 @@ export class VtPn {
 
   /** `stays`: for each galaxy, its number in the scene before, where it is the same one: its nebulae keep their maps, also those still being made. Their rows are written with the next eye. */
   setScene(galaxies: (PnGalaxy | null)[], firstRow: number, stays: readonly (number | undefined)[] = []) {
-    if (galaxies.some(Boolean)) this.tiles.room([PN_ATLAS[0], NEBULAE_AT + PN_ATLAS[1], PN_ATLAS[2]]);
     this.galaxies = galaxies; this.firstRow = firstRow; this.eyes = []; this.choice = galaxies.map(() => null); this.rowOf = galaxies.map(() => new Map()); this.withGlobules = 0;
     for (const s of this.slots) {
       const now = s.id < 0 ? -1 : stays.indexOf(s.system);
@@ -299,6 +298,8 @@ export class VtPn {
       const t = e.data, s = this.waiting.get(t.job);
       if (!s) { this.tell(); return; }
       this.waiting.delete(t.job);
+      // Room for them with the first that is large enough to have a map: from most places none is.
+      this.tiles.room([PN_ATLAS[0], NEBULAE_AT + PN_ATLAS[1], PN_ATLAS[2]]);
       this.device.queue.writeTexture({ texture: this.tiles.texture, origin: [s.x, NEBULAE_AT + s.y, 0] }, t.texels, { bytesPerRow: 8 * (t.n + 2), rowsPerImage: t.n + 2 }, [t.n + 2, t.n + 2, t.m]);
       const c = PN_COARSE, w = c.n + 2, [cx, cy, cz] = coarseAt(this.slots.indexOf(s));
       this.device.queue.writeTexture({ texture: this.tiles.texture, origin: [cx, NEBULAE_AT + cy, cz] }, t.coarse, { bytesPerRow: 8 * w, rowsPerImage: w }, [w, w, c.m]);

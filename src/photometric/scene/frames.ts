@@ -10,14 +10,14 @@ export function sceneFrame(kpcPerUnit: number): Frame {
   return childFrame(universeFrame(), { id: 'scene', kind: 'galaxy', unitPc: PC_PER_KPC * kpcPerUnit, radius: SCENE_RADIUS });
 }
 
-type System = Pick<FlightFrames, 'known' | 'solid'>;
+type System = Pick<FlightFrames, 'known' | 'solid' | 'near'>;
 let held: { k: number; system: System; frames: FlightFrames } | undefined;
 const NONE: System = { known: [] };
 /** What the fly camera moves through: the scene, the space around it and a star system in it. */
 export function flightFrames(kpcPerUnit: number, system: System = NONE): FlightFrames {
   if (held?.k !== kpcPerUnit || held.system !== system) {
     const scene = sceneFrame(kpcPerUnit);
-    held = { k: kpcPerUnit, system, frames: { scene, known: [scene, ...system.known], solid: system.solid } };
+    held = { k: kpcPerUnit, system, frames: { scene, known: [scene, ...system.known], solid: system.solid, ...system.near && { near: system.near } } };
   }
   return held.frames;
 }

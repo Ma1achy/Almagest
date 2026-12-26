@@ -12,7 +12,7 @@ const { exp, sin, cos, sqrt, abs, floor, min, max, PI } = Math;
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const mad = (a: V3, b: V3, s: number): V3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
-const unit = (a: V3): V3 => { const l = 1 / max(sqrt(dot(a, a)), 1e-30); return [a[0] * l, a[1] * l, a[2] * l]; };
+export const unit = (a: V3): V3 => { const l = 1 / max(sqrt(dot(a, a)), 1e-30); return [a[0] * l, a[1] * l, a[2] * l]; };
 const sstep = (a: number, b: number, x: number) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export function mix(h: number): number {
@@ -35,7 +35,7 @@ export function noise(px: number, py: number, pz: number, s: number): number {
   }
   return t;
 }
-function fbm(x: number, y: number, z: number, s: number, oct: number, gain = 0.5) {
+export function fbm(x: number, y: number, z: number, s: number, oct: number, gain = 0.5) {
   let a = 1, t = 0;
   for (let o = 0; o < oct; o++) { t += a * noise(x, y, z, s + 101 * o); x = x * 2.03 + 17.1; y = y * 2.03 + 9.2; z = z * 2.03 + 5.7; a *= gain; }
   return t;
@@ -65,11 +65,11 @@ export interface Nebula {
   rOut: number; edge: number;
 }
 function randDir(s: number, k: number): V3 { const z = 2 * rnd(s, k) - 1, f = 2 * PI * rnd(s, k + 1), r = sqrt(max(0, 1 - z * z)); return [r * cos(f), r * sin(f), z]; }
-function rotate(p: V3, k: V3, t: number): V3 { const c = cos(t), s = sin(t), q = cross(k, p), d = dot(k, p) * (1 - c); return [p[0] * c + q[0] * s + k[0] * d, p[1] * c + q[1] * s + k[1] * d, p[2] * c + q[2] * s + k[2] * d]; }
+export function rotate(p: V3, k: V3, t: number): V3 { const c = cos(t), s = sin(t), q = cross(k, p), d = dot(k, p) * (1 - c); return [p[0] * c + q[0] * s + k[0] * d, p[1] * c + q[1] * s + k[1] * d, p[2] * c + q[2] * s + k[2] * d]; }
 const p8 = (x: number) => { x *= x; x *= x; return x * x; };
 
 function windLaw(s: Shell, c: number) { return 1 - s.a * (1 - exp(-2 * s.b * c * c)) / (1 - exp(-2 * s.b)); }
-function surface(s: Shell, n: V3) {
+export function surface(s: Shell, n: V3) {
   const r = s.core * windLaw(s, dot(n, s.axis)) ** -0.2;
   if (!s.lobes.length) return s.scale * r;
   let sum = p8(r);

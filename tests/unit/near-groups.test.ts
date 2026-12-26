@@ -72,9 +72,14 @@ it('keeps stars and glow in step while a list is on its way', () => {
   near.update(at([1, .5, 0]), false); expect(near.inverseReach).toBe(0);
   reply(50); near.update(at([1, .5, 0]), false); expect(near.inverseReach).toBe(0); expect(posted.length).toBe(4);
   reply(70); near.update(at([1, .5, 0]), false); expect(near.upload(device, target, 12, weights)).toBe(70);
-  // Turning inside the cone asks ahead of time and keeps the stars; past it, glow alone.
-  near.update(at([1, .5, 0], { ahead: [Math.cos(.12), Math.sin(.12), 0] }), false); expect(near.inverseReach).toBeGreaterThan(0); expect(posted.length).toBe(5);
-  near.update(at([1, .5, 0], { ahead: [0, 1, 0] }), false); expect(near.inverseReach).toBe(0);
+  // Who stands and looks about has them all round: no other list, and every star stays.
+  near.update(at([1, .5, 0], { ahead: [Math.cos(.12), Math.sin(.12), 0] }), false); near.update(at([1, .5, 0], { ahead: [0, 1, 0] }), false);
+  expect(near.inverseReach).toBeGreaterThan(0); expect(near.pending).toBe(false); expect(posted.length).toBe(4);
+  // Through a long lens it is a cone: a turn asks ahead of time and keeps the stars that can be in the picture; past them, glow alone.
+  const far = (a: number) => at([1, .5, 0], { half: .1, ahead: [Math.cos(a), Math.sin(a), 0] });
+  near.update(far(0), false); expect(posted.length).toBe(5); reply(60); near.update(far(0), false); expect(near.pending).toBe(false);
+  near.update(far(.06), false); expect(near.inverseReach).toBeGreaterThan(0); expect(posted.length).toBe(6);
+  near.update(far(.25), false); expect(near.inverseReach).toBeGreaterThan(0); near.update(far(.5), false); expect(near.inverseReach).toBe(0);
   vi.unstubAllGlobals();
 });
 
@@ -236,3 +241,11 @@ it('takes from the glow what the points bring, band by band', async () => {
   // At .36 um near young stars outshine what their glow has to give: a bound of nothing left, .04 over all.
   ratio.forEach((v, n) => v.forEach((x, c) => expect(Math.abs(x - 1)).toBeLessThan((n + c ? .01 : .05) + 3 * luck[n]![c]!)));
 }, 120000);
+it('keeps a copy of its stars for a sky read by direction, and asks once also where there are none', () => {
+  let answer: (e: object) => void = () => {}; let asked = 0;
+  vi.stubGlobal('Worker', class { postMessage(m: { view?: unknown }) { if (m.view) asked++; } terminate() {} set onmessage(f: (e: object) => void) { answer = f; } });
+  const ctx = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured')).structureCtx, near = new NearGroups(ctx), view: NearView = { eye: [2.5, 0, 2.9], ahead: [1, 0, 0], half: Math.PI, limit: 11 }, reply = (count: number) => { answer({ data: { records: new Float32Array(count * STRIDE + 40).fill(3), count, limit: 11 } }); near.update(view, false); };
+  near.copies = true; near.update(view, false); expect(asked).toBe(1); reply(0); expect(near.copy!.length).toBe(0); expect(near.pending).toBe(false); near.update(view, false); expect(asked).toBe(1);
+  // The list is still here: it need not be asked for again.
+  near.copies = false; near.update(view, false); expect(near.copy).toBeNull(); near.copies = true; near.update(view, false); expect(near.copy!.length).toBe(0); expect(asked).toBe(1);
+});

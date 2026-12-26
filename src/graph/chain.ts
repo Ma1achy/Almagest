@@ -17,7 +17,7 @@ import type { NumberId } from '../photometric/observe/numbers';
 import { compile, currentGraph, graph, type Device, type Stage } from './observe';
 
 export type Port = 'Radiance' | 'Irradiance' | 'Filtered' | 'Dose' | 'Charge' | 'Density' | 'Colour' | 'Encoded';
-export type OptionalId = 'Artefacts' | 'DarkMatter' | 'Numbers' | 'Drawing';
+export type OptionalId = 'Artefacts' | 'DarkMatter' | 'Numbers' | 'WorldMap' | 'Senses' | 'Drawing';
 export type StageId = Stage | OptionalId;
 export interface Link {
   id: StageId; name: string;
@@ -44,11 +44,15 @@ export const OPTIONAL: Record<OptionalId, Kind> = {
   Numbers: { name: 'Numbers', port: 'Encoded', film: false, after: 'Display',
     controls: ['numbers', 'numbersElement', 'numbersForm', 'numbersPhase', 'numbersRamp', 'numbersLight', 'numbersDetail', 'numbersLegend'],
     on: o => !!o.numbers, put: o => { o.numbers ??= 'gas' satisfies NumberId; }, take: o => { delete o.numbers; } },
-  Drawing: { name: 'Drawn by hand', port: 'Encoded', film: true, after: 'Display', controls: ['drawn'],
+  WorldMap: { name: 'Map of a world', port: 'Encoded', film: true, after: 'Display', controls: ['worldMap'],
+    on: o => !!o.worldMap, put: o => { o.worldMap ??= { id: 'height' }; }, take: o => { delete o.worldMap; } },
+  Senses: { name: 'Other senses', port: 'Encoded', film: false, after: 'Display', controls: ['sense', 'senseAt', 'senseCold', 'senseWarm', 'senseLegend', 'night'],
+    on: o => !!o.sense, put: o => { o.sense ??= 'sound'; }, take: o => { delete o.sense; delete o.night; delete o.senseCold; delete o.senseWarm; } },
+  Drawing: { name: 'Drawn by hand', port: 'Encoded', film: true, after: 'Display', controls: ['drawn', 'drawnLines', 'drawnDots', 'drawnSketch', 'drawnPen', 'drawnSlip'],
     on: o => !!o.drawn, put: o => { o.drawn ??= { mode: 'ink' } as ObsState['drawn']; }, take: o => { delete o.drawn; } },
 };
 /** Stages laid over the finished picture, in the order the engine takes when nothing is said (ObsState.overlays). */
-export const OVERLAYS: readonly OptionalId[] = ['DarkMatter', 'Numbers', 'Drawing'];
+export const OVERLAYS: readonly OptionalId[] = ['DarkMatter', 'Numbers', 'WorldMap', 'Senses', 'Drawing'];
 const isOptional = (id: StageId): id is OptionalId => id in OPTIONAL;
 const NAMES: Partial<Record<StageId, string>> = { Propagation: 'Lens in the sky' };
 const nameOf = (id: StageId) => isOptional(id) ? OPTIONAL[id].name : NAMES[id] ?? id;
@@ -156,6 +160,7 @@ export function faults(c: Chain): Fault[] {
   }
   if (!out.length) { const on = new Set(route(c)); for (const l of c.links) if (!on.has(l.id)) out.push({ stage: l.id, text: `The light does not go through ${l.name}.` }); }
   if (!out.length && at(c, 'DarkMatter') && at(c, 'Numbers')) out.push({ stage: 'Numbers', text: 'Dark matter and Numbers would cover each other. Take one out.' });
+  if (!out.length && at(c, 'Senses') && (at(c, 'DarkMatter') || at(c, 'Numbers'))) out.push({ stage: 'Senses', text: `Other senses and ${at(c, 'Numbers') ? 'Numbers' : 'Dark matter'} would cover each other. Take one out.` });
   return out;
 }
 const words = (p: Port | null) => p ? { Radiance: 'light from the sky', Irradiance: 'light on the sensor', Filtered: 'filtered light', Dose: 'exposed light', Charge: 'a sensor\'s signal', Density: 'a film\'s density', Colour: 'colours', Encoded: 'a finished picture' }[p] : 'nothing';

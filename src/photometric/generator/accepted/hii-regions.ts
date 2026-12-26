@@ -82,7 +82,7 @@ export function hiiRegions(gas: AnalyticDiscGas, dust: SceneDust, donors: readon
     q += drawn + rest;
     if (rest > 0) { const n = Math.max(1, rest / HII_MIN_Q); smooth({ q: rest / n, ageMyr: d.ageMyr }, n); }
   }
-  for (const c of clusters) c.lines = linesOf(c);
+  for (const c of clusters) { c.lines = linesOf(c); c.plain = true; }
   const mass = clusters.reduce((a, c) => a + c.massMsun, 0), leaked = clusters.reduce((a, c) => a + leakedPhotons(c), 0);
   const all = { clusters, q, smoothQ, smoothUsed, smoothLeaked, diffuseQ: leaked + smoothLeaked, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
   return total === undefined ? all : balanced(all, total, leaked);

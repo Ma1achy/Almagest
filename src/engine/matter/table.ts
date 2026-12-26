@@ -12,7 +12,7 @@ export const PLANCK = { steps: 256, from: 2, to: 3e8 } as const;
 /** ln of what counts as no light. */
 export const DARK = -80;
 
-const mean3 = (bands: Bands, f: (um: number) => number): [number, number, number] => [0, 1, 2].map(c => {
+export const mean3 = (bands: Bands, f: (um: number) => number): [number, number, number] => [0, 1, 2].map(c => {
   let sum = 0, all = 0;
   // The observed wavelength was shorter where the thing stands.
   for (const [um, w] of bands.channels[c]!) { sum += w * f(um / (1 + bands.z)); all += w; }

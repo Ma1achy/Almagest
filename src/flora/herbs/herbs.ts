@@ -2,6 +2,7 @@
 // Sizes and colours are PRIOR (field guides from memory); reflectances kept below 0.7.
 import { GOLD, Mesh, Rand, TAU, type V3, add, along, basis, cross, mad, mix, noise as noise4, resmooth, sat, scale, smooth, sub, tube, unit } from '../kit';
 import { type LeafSpec, blade, leaf } from '../leaf';
+import type { Pigment } from '../../engine/matter/pigment';
 import { type Bloom, bell, bloom, dome, globe, petal } from './bloom';
 import { type Make, type Mats, PLANTS, UP, basal, ring, spike, stalk, tuft } from './plants';
 const noise = (x: number, y: number, z = 0, s = 1): number => noise4(x, y, z, s);
@@ -10,7 +11,7 @@ export interface Herb {
   /** Leaves: a rosette, up the stem in a spiral, in pairs, in whorls, or a grass-like tuft. */ sit: 'rosette' | 'spiral' | 'pairs' | 'whorl' | 'tuft'; n: number; leaf: LeafSpec; g?: Green; lift?: number; /** Leaf size falls up the stem to this share. */ top?: number;
   stems: number; H: [number, number]; r: number; lean?: number; bend?: number; spread?: number;
   /** How flowers are gathered, how many to a stem, and from which height share. */ set: 'one' | 'spike' | 'umbel' | 'head' | 'spray' | 'none'; many?: number; from?: number; nod?: number;
-  bloom?: Bloom; bell?: { L: number; R: number; lobes: number; flare: number; prof?: (v: number) => number }; c?: V3; thin?: number; mid?: V3; /** Wants for `place.ts`. */ want: Want;
+  bloom?: Bloom; bell?: { L: number; R: number; lobes: number; flare: number; prof?: (v: number) => number }; c?: V3; thin?: number; mid?: V3; /** Leaf pigments of its own, for kinds of other worlds. */ pigment?: Pigment; /** Wants for `place.ts`. */ want: Want;
 }
 export interface Want { n: number; wet: [number, number]; light: [number, number]; T: [number, number]; patch: number; s?: number }
 const W = (n: number, wet: [number, number], light: [number, number], T: [number, number], patch: number, s?: number): Want => ({ n, wet, light, T, patch, s }), pt = (L: number, w: number, open: number, curl: number, o: Partial<Bloom['p']> = {}): Bloom['p'] => ({ L, W: w, open, curl, ...o }), SUN: [number, number] = [1, 0.28], HALF: [number, number] = [0.45, 0.3], DIM: [number, number] = [0.12, 0.28];
@@ -72,11 +73,11 @@ export const HERBS: Record<string, Herb> = {
 };
 function flowerAt(M: Mesh, R: Rand, h: Herb, p: V3, d: V3, m: number, mid: number, f: number, size: number): void { if (h.bell) { const b = h.bell; bell(M, p, d, b.L * size, b.prof ?? (v => 0.5 + 0.5 * v), b.R * size, b.lobes, b.flare, m, f, [0.75, 0.75, 0.75], [1.1, 1.1, 1.1]); } else if (h.bloom) bloom(M, R, p, d, h.bloom, m, mid, f, size); }
 /** Any herb of the table. */
-function herb(name: string, h: Herb): Make {
+export function herb(name: string, h: Herb): Make {
   return (M, R0, m, f) => {
     // Each stem has numbers of its own, so that a thinner level is the same plant.
     let R = R0; const own = 1e6 * R0.u();
-    const g = m[h.g ?? 'green'], c = h.c ? m.petal(name, h.c, h.thin ?? 0.5) : g, mid = h.mid ? m.skin(name + '-mid', h.mid, 0.8) : m.stem, lv = f > 1 ? 1 : 0, one = (z: V3, up: V3, o: V3, k: number) => { const t = 0.82 + 0.36 * R.u(), y = R.u(); leaf(M, h.leaf, along(z, up, o), g, k * (0.85 + 0.3 * R.u()), [t * (0.95 + 0.2 * y), t, t * (1.05 - 0.2 * y)], lv, m.stem); };
+    const g = h.pigment ? m.leaf(name, h.pigment) : m[h.g ?? 'green'], c = h.c ? m.petal(name, h.c, h.thin ?? 0.5) : g, mid = h.mid ? m.skin(name + '-mid', h.mid, 0.8) : m.stem, lv = f > 1 ? 1 : 0, one = (z: V3, up: V3, o: V3, k: number) => { const t = 0.82 + 0.36 * R.u(), y = R.u(); leaf(M, h.leaf, along(z, up, o), g, k * (0.85 + 0.3 * R.u()), [t * (0.95 + 0.2 * y), t, t * (1.05 - 0.2 * y)], lv, m.stem); };
     if (h.sit === 'tuft' && h.n) tuft(M, R, f, { n: h.n, h: [h.leaf.L * 0.55, h.leaf.L * 1.1], w: h.leaf.W, r: 0.014 + 0.0009 * h.n, lean: 0.45, curl: [0.3, 1.3], mat: g, dead: 0.08, deadMat: m.straw });
     if (h.sit === 'rosette') for (let i = 0; i < h.n; i++) { const a = i * GOLD + 0.5 * R.u(), e = (h.lift ?? 0.5) * (0.6 + 0.6 * R.u()), s = (h.spread ?? 0.008) * Math.sqrt(R.u()); one(ring(a, e), UP, [Math.cos(a) * s, Math.sin(a) * s, 0], 1); }
     for (let i = 0; i < Math.max(h.stems ? 1 : 0, Math.round(h.stems / Math.max(1, f * 0.6))); i++) { R = new Rand(Math.floor(own) + 97 * i); const a = i * GOLD + R.u(), s = stalk(M, R, [0.012 * Math.cos(a), 0.012 * Math.sin(a), 0], ring(a, Math.PI / 2 - (h.lean ?? 0.3) * (0.4 + 0.8 * R.u())), mix(h.H[0], h.H[1], R.u()), h.r, m.stem, h.bend ?? 0.3, f > 1 ? 3 : 5), e = s[s.length - 1]!;

@@ -27,6 +27,7 @@ import { bentTo, Lenses } from '../../lens/bend';
 import { paths } from '../../lens/paths';
 import { RayTable } from '../../lens/table';
 import { HEAD, ROW, rowsWgsl } from './rows';
+import { FEED_ROWS, feedRows, feedTime, TORN_STAR } from './feed';
 
 /** Struct Hole of look.wgsl. */
 export const HoleRows = new Table('HOLE', { unit: ['r', 'g', 'b', 'ball'], place: ['x', 'y', 'texel', 'km'], used: ['width', 'height', 'ready'] } as const);
@@ -48,9 +49,12 @@ export const CELLS = [512, 1024, 32] as const, SLICES = 32;
 /** Rows of the layer in a pass: the wider, the fewer, so that none has more than 16384 texels. */
 export const rowsFor = (side: number) => Math.floor(16384 / side / 4) * 4;
 const HEATS = 2048, HEAT_FROM = 300, HEAT_SPAN = 1e6, PATHS = 256;
-export const fillCode = () => `${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n${fillWgsl}`;
+/** At rest the disc's gas is read whole, pattern and all, at every step; in motion from the store, coarser and cheaper. `on` false: always from the store. */
+export const WHOLE = { on: true };
+const how = (whole: boolean, fed = false) => `const HD_WHOLE = ${whole};\nconst HD_FED = ${fed};`;
+export const fillCode = () => `${how(false)}\n${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n${fillWgsl}`;
 /** The march; with a sky to read by direction, also what the bent rays bring from behind. Light of the sky takes the place of what is drawn straight: the ray lets nothing more through. */
-export const marchCode = (sky = '') => `${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n${lensWgsl}\n${hostWgsl.replace('  // #sky\n', sky && '  if (!path.falls && T > 1e-3) { let s = sky_seen(path, d); I += T * s.xyz; T *= s.w; }\n')}${sky && `\n${skyWgsl}\n${sky}`}`;
+export const marchCode = (sky = '', whole: boolean = WHOLE.on, fed = false) => `${how(whole, fed)}\n${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n${lensWgsl}\n${hostWgsl.replace('  // #sky\n', sky && '  if (!path.falls && T > 1e-3) { let s = sky_seen(path, d); I += T * s.xyz; T *= s.w; }\n')}${sky && `\n${skyWgsl}\n${sky}`}`;
 /** A sky that can be read by direction (volume/far-sky.ts). `code` declares its bindings, group 0 from SKY_FROM on, in the order of `bindings`, and `far_light(d)`. */
 export interface SkyReader { code: string; bindings: () => GPUBindingResource[]; /** Changes with what is in it. */ stamp: () => string | number; /** Directions wanted, scene axes, and the width of a pixel, radians. None: no more. */ ask: (who: string, directions: V3[], radians: number) => void }
 export const SKY_FROM = 14;
@@ -106,7 +110,7 @@ export function planckRows(bands: Bands): Float32Array<ArrayBuffer> {
   return out;
 }
 /** Bytes of a row of cells in the buffer a slice is made in. */
-const stride = (level: number) => Math.ceil((CELLS[0] >> level) * 2 / 256) * 256;
+const stride = (level: number) => Math.ceil((CELLS[0] >> level) * 4 / 256) * 256;
 
 interface Made { key: string; tables: DiscTables; rows: GPUBuffer; /** When each slice was made; null: never. */ at: (Moment | null)[] }
 type Bound = GPUBuffer | GPUBindingResource;
@@ -117,8 +121,8 @@ export class HoleLayer implements PartLayer {
   private store?: GPUTexture[]; private staging?: GPUBuffer[]; private sampler?: GPUSampler;
   /** What stands behind the hole, or null: it is then drawn straight, as without a hole. */
   sky: SkyReader | null = null;
-  private readonly bent: GPUBuffer; private withSky: GPUComputePipeline | null = null; /** What `withSky` was made from: another sky makes another march. */ private skyCode = ''; private rays: RayTable | null = null; private asking = false; private skyMaking = false;
-  private fill?: GPUComputePipeline; private march?: GPUComputePipeline; private asked = false; private failed = false;
+  private readonly bent: GPUBuffer; private withSky: GPUComputePipeline | null = null; private wholeSky: GPUComputePipeline | null = null; /** The key of the last picture, and of the last one read whole. */ private asOf = ''; private wholeOf = ''; /** What `withSky` was made from: another sky makes another march. */ private skyCode = ''; private rays: RayTable | null = null; private asking = false; private skyMaking = false;
+  private fill?: GPUComputePipeline; private march?: GPUComputePipeline; private marchWhole?: GPUComputePipeline; private asked = false; private failed = false;
   /** Slices of another moment are still in the picture, and the clock stands. */
   private uneven = false; private last: Moment | null = null;
   /** When each slice of the gas was made: for tests. */
@@ -126,7 +130,7 @@ export class HoleLayer implements PartLayer {
   private tries = 0;
   private made: Made | null = null; private making = ''; private bandsOf = ''; private tableOf = 0; private next = 0; private shown = '';
   /** What encode() is to do for this picture. `rows` 0: the layer is still right. */
-  private jobs: { slices: number[]; rows: number; width: number; view: Float32Array<ArrayBuffer> } | null = null;
+  private jobs: { slices: number[]; rows: number; width: number; view: Float32Array<ArrayBuffer>; whole: boolean } | null = null;
 
   /** Which sphere of the frame last written has its disc in the picture; -1: none, or it is still being made. */
   row = -1;
@@ -147,22 +151,23 @@ export class HoleLayer implements PartLayer {
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.hole); }
   wanted(scene: BodyScene) { return HoleLayer.wanted(scene); }
   /** Still being made. */
-  get waits() { return !this.failed && (this.uneven || this.skyMaking || !!this.making || this.asked && !this.march); }
+  get waits() { return !this.failed && (this.uneven || WHOLE.on && !!this.asOf && this.wholeOf !== this.asOf || this.skyMaking || !!this.making || this.asked && !this.march); }
   entries(): GPUBindGroupEntry[] { return [{ binding: 20, resource: { buffer: this.head } }, { binding: 21, resource: this.seen.createView() }]; }
 
   private fail(what: string, e: unknown): void { this.failed = true; console.error(`The black hole's disc cannot be drawn: ${what}.`, e); this.ready(); }
   private ask(): void {
     if (this.asked) return;
-    this.asked = true;
+    this.asked = true; const fed = this.fed;
     const d = this.device, make = (label: string, code: string, entryPoint: string) => computePipeline(d, label, { label, layout: 'auto', compute: { module: d.createShaderModule({ label, code }), entryPoint } });
-    void Promise.all([make('hole gas', fillCode(), 'store_fill'), make('hole march', marchCode(), 'bent')]).then(([f, m]) => { this.fill = f; this.march = m; this.ready(); }, (e: unknown) => this.fail('its shaders', e));
+    void Promise.all([make('hole gas', fillCode(), 'store_fill'), make('hole march', marchCode('', false, fed), 'bent'), WHOLE.on ? make('hole march whole', marchCode('', true, fed), 'bent') : undefined]).then(([f, m, w]) => { if (fed !== this.fed) return; this.fill = f; this.march = m; this.marchWhole = w; this.ready(); }, (e: unknown) => this.fail('its shaders', e));
   }
   /** The march with this sky in it, once it is made; the one without goes on until then. */
   private skyReady(): boolean {
     if (!this.sky) return false;
     if (this.skyCode !== this.sky.code) {
-      const mine = this.skyCode = this.sky.code; this.withSky = null; this.skyMaking = true; const label = 'hole march with sky', code = marchCode(this.sky.code);
-      void computePipeline(this.device, label, { label, layout: 'auto', compute: { module: this.device.createShaderModule({ label, code }), entryPoint: 'bent' } }).then(p => { if (this.skyCode === mine) this.withSky = p; }, (e: unknown) => console.error('The sky behind the hole stays straight.', e)).finally(() => { if (this.skyCode === mine) this.skyMaking = false; this.ready(); });
+      const mine = this.skyCode = this.sky.code, fed = this.fed; this.withSky = this.wholeSky = null; this.skyMaking = true;
+      const make = (label: string, whole: boolean) => computePipeline(this.device, label, { label, layout: 'auto', compute: { module: this.device.createShaderModule({ label, code: marchCode(mine, whole, fed) }), entryPoint: 'bent' } });
+      void Promise.all([make('hole march with sky', false), WHOLE.on ? make('hole march whole with sky', true) : null]).then(([p, w]) => { if (this.skyCode === mine && fed === this.fed) { this.withSky = p; this.wholeSky = w; } }, (e: unknown) => console.error('The sky behind the hole stays straight.', e)).finally(() => { if (this.skyCode === mine) this.skyMaking = false; this.ready(); });
     }
     return !!this.withSky;
   }
@@ -182,8 +187,8 @@ export class HoleLayer implements PartLayer {
     void makeTables(disc).then(tables => {
       if (this.making !== key) { tables.free(); return; }
       this.making = '';
-      const rows = this.device.createBuffer({ label: 'hole rows', size: 16 * ROW.all, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }), o = tables.rows();
-      o[HEAD.indexOf('contrast')] = 1; this.device.queue.writeBuffer(rows, 0, o as Float32Array<ArrayBuffer>);
+      const rows = this.device.createBuffer({ label: 'hole rows', size: 16 * (ROW.all + FEED_ROWS), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }), o = tables.rows();
+      o[HEAD.indexOf('contrast')] = 1; this.device.queue.writeBuffer(rows, 0, o as Float32Array<ArrayBuffer>); this.device.queue.writeBuffer(rows, 16 * ROW.law, tables.law() as Float32Array<ArrayBuffer>); if (disc.state === 'torn') this.device.queue.writeBuffer(rows, 16 * ROW.all, feedRows(TORN_STAR, disc.outerRg));
       if (this.made) { this.made.tables.free(); retire(this.device, this.made.rows); }
       this.made = { key, tables, rows, at: Array.from({ length: SLICES }, () => null) }; this.ready();
       this.tries = 0;
@@ -197,15 +202,17 @@ export class HoleLayer implements PartLayer {
   private room(): void {
     if (this.store) return;
     const d = this.device, [X, Y, Z] = CELLS;
-    this.store = [0, 1].map(l => d.createTexture({ label: `hole gas ${l}`, dimension: '3d', format: 'r16float', size: [X >> l, Y >> l, Z], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }));
+    this.store = [0, 1].map(l => d.createTexture({ label: `hole gas ${l}`, dimension: '3d', format: 'rg16float', size: [X >> l, Y >> l, Z], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }));
     this.staging = [0, 1].map(l => d.createBuffer({ label: `hole slice ${l}`, size: stride(l) * (Y >> l) / SLICES * Z, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
     this.sampler = d.createSampler({ addressModeU: 'repeat', magFilter: 'linear', minFilter: 'linear' });
   }
 
   write(f: BodyFrame, bands: Bands, scene: BodyScene): boolean {
     this.jobs = null; this.starBend = null; this.row = -1;
-    const q = this.device.queue, row = f.order.findIndex(s => s.hole), hole = f.order[row]?.hole, out = new Float32Array(4 * HoleRows.rows), none = () => { q.writeBuffer(this.head, 0, out); if (this.asking) { this.asking = false; this.sky?.ask('hole', [], 0); } return false; };
+    const q = this.device.queue, row = f.order.findIndex(s => s.hole), hole = f.order[row]?.hole, out = new Float32Array(4 * HoleRows.rows), none = () => { this.asOf = this.wholeOf = ''; q.writeBuffer(this.head, 0, out); if (this.asking) { this.asking = false; this.sky?.ask('hole', [], 0); } return false; };
     if (!hole) return none();
+    // A stream that falls in is read at every step: its march is another program.
+    const fed = hole.disc.state === 'torn'; if (fed !== this.fed) { this.fed = fed; this.asked = false; this.skyCode = ''; this.fill = this.march = this.marchWhole = undefined; this.withSky = this.wholeSky = null; }
     this.ask();
     const bend = this.skyReady(), disc = hole.disc, key = this.tables(disc), made = this.made;
     if (made?.key !== key || !this.fill || !this.march) return none();
@@ -221,6 +228,7 @@ export class HoleLayer implements PartLayer {
     const bandKey = JSON.stringify(bands);
     if (bandKey !== this.bandsOf) { this.bandsOf = bandKey; q.writeBuffer(this.heats, 0, planckRows(bands)); }
     q.writeBuffer(made.rows, 16 * ROW.clocks, made.tables.clocks(scene.time) as Float32Array<ArrayBuffer>);
+    if (fed) q.writeBuffer(made.rows, 16 * (ROW.all + 3), Float32Array.of(feedTime(TORN_STAR, seconds(scene.time), made.tables.unitS)));
     // Slices farther from this moment than the shortest life of a patch near the inner edge are all made now; else one a picture, in turn.
     const age = (i: number) => made.at[i] === null ? Infinity : seconds(scene.time - made.at[i]!) / made.tables.unitS, slices = Array.from({ length: SLICES }, (_, i) => i).filter(i => Math.abs(age(i)) > 21);
     if (!slices.length) { const old = Array.from({ length: SLICES }, (_, i) => (this.next + i) % SLICES).find(i => age(i) !== 0); if (old !== undefined) { slices.push(old); this.next = (old + 1) % SLICES; } }
@@ -242,7 +250,10 @@ export class HoleLayer implements PartLayer {
     HoleRows.writeSome({ unit: { ...rgb(units), ball: row }, place: { x: w.x, y: w.y, texel, km: rgKm / k }, used: { width: wide, height: high, ready: 1 } }, out); q.writeBuffer(this.head, 0, out);
     // Nothing moved: the layer is still right.
     const now = `${key} ${bandKey} ${scene.time} ${v.join()} ${bend ? this.sky!.stamp() : ''}`;
-    this.jobs = { slices, rows: now === this.shown && !slices.length ? 0 : high, width: wide, view: v }; this.shown = now;
+    // The same twice running is at rest: then the pattern itself, once. What moves is drawn from the store.
+    const rest = WHOLE.on && now === this.asOf, done = rest && this.wholeOf === now;
+    this.jobs = { slices, rows: done || !rest && now === this.shown && !slices.length ? 0 : high, width: wide, view: v, whole: rest }; this.shown = this.asOf = now;
+    if (rest) this.wholeOf = now; else if (WHOLE.on) queueMicrotask(this.ready);
     return fresh;
   }
   /** New slices of gas and the march, before the trace that reads them. */
@@ -258,7 +269,7 @@ export class HoleLayer implements PartLayer {
       for (const l of [0, 1]) {
         const y = (Y >> l) / SLICES, words = d.createBuffer({ label: 'hole fill', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         d.queue.writeBuffer(words, 0, new Uint32Array([X >> l, Y >> l, Z, y, 0, s * y, stride(l) / 4, 0])); retire(d, words);
-        run(this.fill, 'hole gas', { 0: made.rows, 8: words, 9: this.staging![l]! }, [Math.ceil((X >> l) / 8), Math.ceil(y / 4), Z / 4]);
+        run(this.fill, 'hole gas', { 0: made.rows, 8: words, 9: this.staging![l]! }, [Math.ceil((X >> l) / 4), Math.ceil(y / 4), Z / 4]);
         enc.copyBufferToTexture({ buffer: this.staging![l]!, bytesPerRow: stride(l), rowsPerImage: y }, { texture: this.store![l]!, origin: [0, s * y, 0] }, [X >> l, y, Z]);
       }
       between?.();
@@ -266,15 +277,15 @@ export class HoleLayer implements PartLayer {
     for (let y = 0; y < j.rows; y += ROWS) {
       const strip = this.strips[y / ROWS] ??= d.createBuffer({ label: 'hole strip', size: j.view.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), v = j.view.slice();
       new Uint32Array(v.buffer)[HoleViewRows.float('step', 'first')] = y; d.queue.writeBuffer(strip, 0, v);
-      const sky = this.sky && this.withSky;
+      const sky = this.sky && this.withSky ? j.whole ? this.wholeSky ?? this.withSky : this.withSky : null;
       const behind: Record<number, Bound> = sky ? { 13: this.bent, ...Object.fromEntries(this.sky!.bindings().map((b, i) => [SKY_FROM + i, b])) } : {};
-      run(sky || this.march, 'hole march', { ...behind, 0: made.rows, 1: this.store![0]!.createView(), 2: this.store![1]!.createView(), 3: this.sampler!, 4: this.table, 5: this.swept, 6: strip, 7: this.seen.createView(), 10: this.heats, 11: this.ages },
+      run(sky ?? (j.whole ? this.marchWhole ?? this.march : this.march), /* a name of its own: it costs far more, and whoever paces the work learns by name */ j.whole ? 'hole march whole' : 'hole march', { ...behind, 0: made.rows, 1: this.store![0]!.createView(), 2: this.store![1]!.createView(), 3: this.sampler!, 4: this.table, 5: this.swept, 6: strip, 7: this.seen.createView(), 10: this.heats, 11: this.ages },
         [Math.ceil(j.width / 8), Math.ceil(Math.min(ROWS, j.rows - y) / 4), 1]);
       between?.();
     }
   }
   starBend: StarBend | null = null;
-  private gone = false;
+  private gone = false; /** A stream falls into the disc in the picture. */ private fed = false;
   destroy(): void {
     this.gone = true;
     this.made?.tables.free();

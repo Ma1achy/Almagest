@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import { cameraPlace } from '../../../src/core/camera';
 import { convert } from '../../../src/core/frames';
+import { AFLOAT } from '../../../src/engine/solid/visitor';
 import { rig } from './rig';
 
 const HIGH = 1.7;
@@ -16,8 +17,8 @@ it.each([0, 12, 20])('stands on the sea where it comes down over one, at hour %i
   const { r, e, state } = begun(hour); e.land(); let least = Infinity;
   for (let i = 0; i < 400 && (i < 5 || e.trip); i++) { r.run(.1); least = Math.min(least, state().high); }
   const s = state(); expect(s.floor).toBeLessThan(-1000); expect(s.high).toBeCloseTo(HIGH, 1); expect(s.height).toBeCloseTo(HIGH, 1); expect(least).toBeGreaterThan(0); expect(e.onGround).toBe(true);
-  // And walks on it.
-  r.run(3, { forward: 1 }); expect(state().high).toBeCloseTo(HIGH, 1);
+  // As on a small boat, until one steps in: then one swims.
+  r.run(2); expect(state().high).toBeCloseTo(HIGH, 1); r.run(3, { forward: 1 }); expect(state().high).toBeCloseTo(AFLOAT, 1);
 }, 60000);
 it('stands on land where there is some, and comes to a place that is named', () => {
   const { r, e, state } = begun(6); let land: [number, number] | null = null, sea: [number, number] | null = null; const solid = r.session.flightFrames().solid!.find(x => x.frame.id.endsWith('/world'))!;

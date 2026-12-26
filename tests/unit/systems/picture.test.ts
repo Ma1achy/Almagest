@@ -4,7 +4,7 @@ import { briskHeat } from '../../../src/photometric/body/brisk';
 import { groundHeat } from '../../../src/photometric/body/land/heat';
 import { dayOf } from '../../../src/photometric/body/warm';
 import { bodyTraceCode } from '../../../src/photometric/body/pass';
-import { profile } from '../../../src/photometric/body/ring';
+import { ringsOf } from '../../../src/photometric/body/rings/record';
 import { MOST_EVER, outward, placed, systemFrame } from '../../../src/photometric/body/system';
 import { bodyFrame, lightAtPoint, type Bands } from '../../../src/photometric/body/frame';
 import { AU_M, systemFrames, twoSuns, type BodyScene } from '../../../src/photometric/body/scene';
@@ -71,7 +71,7 @@ describe('the quick heat of far bodies', () => {
 });
 describe('rings', () => {
   it('lie between their edges, with gaps, by their seed alone', () => {
-    const r = { inner: 7e7, outer: 1.4e8, depth: 1, ice: .9, seed: 9 }, p = profile(r), d = [...p].filter((_, i) => i % 4 === 0), mean = d.reduce((a, b) => a + b, 0) / d.length;
-    expect(profile(r)).toEqual(p); expect(d[0]).toBeLessThan(.02); expect(d.at(-1)).toBeLessThan(.02); expect(mean).toBeGreaterThan(.4); expect(mean).toBeLessThan(2.5); expect(Math.min(...d.slice(150, 950))).toBeLessThan(.1); expect(p.every(Number.isFinite)).toBe(true);
+    const r = { inner: 7e7, outer: 1.4e8, depth: 1, ice: .9, seed: 9 }, p = ringsOf(r, 6e7).sheets[0]!, d = [...p.tau], mean = d.reduce((a, b) => a + b, 0) / d.length;
+    expect(ringsOf(r, 6e7).sheets[0]).toEqual(p); expect(d[0]).toBeLessThan(.02); expect(d.at(-1)).toBeLessThan(.02); expect(mean).toBeGreaterThan(.4); expect(mean).toBeLessThan(2.5); expect(Math.min(...d.slice(1200, 7600))).toBeLessThan(.1); expect([...d, ...p.w].every(Number.isFinite)).toBe(true);
   });
 });

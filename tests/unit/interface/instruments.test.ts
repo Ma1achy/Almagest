@@ -42,7 +42,7 @@ it('gives the place in units that agree in every frame', () => {
 it('tells where one stands in a star system, in its frame', () => { const { t, engine } = made(); engine.loadScene('two-suns'); expect(say(t.read(false, false))).toMatch(/km\nFrame two-suns/); });
 it('keeps what went wrong for the overlay and the report, without addresses and paths', () => {
   const { t } = made();
-  win.dispatchEvent(Object.assign(new Event('error'), { message: 'Broken in $HOME/thing.js' })); win.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: new Error('Refused by https://a.b/c?d') }));
+  win.dispatchEvent(Object.assign(new Event('error'), { message: 'Broken in /Users/someone/thing.js' })); win.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: new Error('Refused by https://a.b/c?d') }));
   expect(t.read(false, false).lines.filter(l => l.tone === 'bad').map(l => l.text)).toEqual(['Broken in <path>', 'Refused by <address>']);
   const r = t.report(); expect(r).toContain('Test 1.0'); expect(r).toContain('maker, a1'); expect(r).toContain('passes left out: film'); expect(r).toContain('said once'); expect(r).toContain('Last loss: gone at <address>'); expect(r).toContain('Left out after losses: film');
   expect(r).toContain('1970-01-01 00:00:00 UTC; unknown: at <address>; build old1; 1920 × 1080, tier 0, 2000 MB; star system with living planet; last sent: frame (body-trace), passes joined'); expect(r).not.toMatch(/someone|https?:|secret/);

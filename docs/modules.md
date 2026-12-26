@@ -112,7 +112,7 @@ A kind writes functions with its own id in front. **Hard rule: a kind binds noth
 | Stored flows | 2 | the index holds whole numbers, so it cannot share with half floats |
 | Dark matter, crafted gas, clouds, clusters | 0 | rows, or a layer of the front maps |
 
-**Texture budget of the body trace.** 12 with all its parts, held by `tests/unit/body-budget.test.ts`; four stay free for the maps of shadows and what comes. A part's small tables go into the shared ones (`body/tables.ts`).
+**Texture budget of the body trace.** 13 with all its parts, held by `tests/unit/body-budget.test.ts`; three stay free; the views from the suns have the thirteenth. A part's small tables go into the shared ones (`body/tables.ts`).
 
 A new kind gets **no texture of its own**: it asks for room among the tiles (3d, rgba16float), adds a layer to the front maps (2d array, rgba16float) or keeps to rows. An atlas that grows is made only for a scene that needs it. What a volume stores ([volumes.md](volumes.md), `K_fill`) goes among the tiles too, so that volumes that overlap can share one loop without a binding each.
 

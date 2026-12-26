@@ -22,10 +22,11 @@ export function uploadDisplayLut(device: GPUDevice, bytes: ArrayBuffer, withCube
   const cubeBytes = size ** 3 * 8;
   const tableBytes = 2 * 2 * 363 * 16;
   if (bytes.byteLength !== cubeBytes + tableBytes) throw new Error('Invalid ACES LUT length');
-  const table = device.createBuffer({size: tableBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
+  const table = device.createBuffer({ label: 'tone table',size: tableBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
   device.queue.writeBuffer(table, 0, bytes, cubeBytes);
   if (!withCube) return [{binding: 18, resource: {buffer: table}}];
   const cube = device.createTexture({
+    label: 'tone cube',
     dimension: '3d', size: [size, size, size], format: 'rgba16float',
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   });

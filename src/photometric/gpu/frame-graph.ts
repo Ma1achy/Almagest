@@ -311,7 +311,7 @@ export const cullCountPass: FramePass = {
 export const bodyTracePass: FramePass = {
   name: 'body-trace',
   without: 'none',
-  reads: ['bodies'],
+  reads: ['bodies', 'sunView'],
   writes: ['layer'],
   timestampSlots: [7],
   enabled: (ctx) => !!ctx.b.body.scene,

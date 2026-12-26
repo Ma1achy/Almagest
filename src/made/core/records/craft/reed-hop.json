@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "id": "reed-hop",
+ "base": "fliers lift a dart from a soaring wing: wound reed, no pad",
+ "step": 1,
+ "people": "wing-folk",
+ "seed": 101,
+ "kind": "rocket",
+ "when": 1944,
+ "craft": {
+  "join": "spun",
+  "sym": 6,
+  "fuel": [
+   "alcohol"
+  ],
+  "fins": 6,
+  "span": 1.5,
+  "thin": 7
+ },
+ "need": {
+  "load": 60,
+  "to": "high",
+  "more": 100000,
+  "speed": 2300
+ },
+ "place": {
+  "g": 5.6,
+  "r": 4900000.0,
+  "air": 2.1,
+  "p": 100000.0,
+  "h": 13500,
+  "t": 284,
+  "turn": 250,
+  "start": 9000
+ },
+ "look": {},
+ "state": {}
+}

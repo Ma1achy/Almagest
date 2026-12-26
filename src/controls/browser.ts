@@ -72,7 +72,8 @@ export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<
     say({ at: e.timeStamp, kind: 'tap', input: again ? 'touch:double' : 'touch:tap' });
   };
   on(window, 'pointerup', (e: PointerEvent) => lift(e, false)); on(window, 'pointercancel', (e: PointerEvent) => lift(e, true));
-  on(document, 'pointerlockchange', () => { if (locked()) skip = 2; });
+  // A held pointer points at the middle of the picture.
+  on(document, 'pointerlockchange', () => { if (!locked()) return; skip = 2; const r = el.getBoundingClientRect(); point(performance.now(), r.left + r.width / 2, r.top + r.height / 2); });
   on(el, 'wheel', (e: WheelEvent) => {
     e.preventDefault(); point(e.timeStamp, e.clientX, e.clientY);
     const unit = e.deltaMode === 2 ? el.clientHeight : e.deltaMode === 1 ? parseFloat(getComputedStyle(el).fontSize) || 16 : 1;

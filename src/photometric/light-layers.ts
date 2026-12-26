@@ -54,6 +54,7 @@ fn l_cluster(tag: u32) -> Light {
 }
 fn l_nebula(i: u32) -> Light { return ${light(i => bands(i, `${LAYER_NEBULA_WORDS}u + 16u * m_sys + 4u * i`))}; }
 fn l_rim() -> Light { return ${light(i => `bitcast<vec3f>(vec3u(${[3, 7, 11].map(w => word(i, `${LAYER_NEBULA_WORDS + w}u + 16u * m_sys`)).join(', ')}))`)}; }
+fn l_block(b: u32) -> Light { return ${light(i => `vec3f(select(0.0, 1.0, u32(bitcast<f32>(${word(i, `${LAYER_NEBULA_WORDS + 15}u + 16u * m_sys`)})) == b))`)}; }
 fn l_mix(a: Light, b: Light, u: f32) -> Light { return ${light(i => `mix(a[${i}], b[${i}], u)`)}; }
 fn l_any(a: Light) -> bool { return ${each(i => `any(a[${i}] != vec3f(0.0))`).join(' || ')}; }
 fn l_lo(a: Light) -> f32 { return ${fold('min', 'b_lo')}; }

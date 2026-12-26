@@ -26,9 +26,8 @@ import {
 } from '../../core/camera';
 import { pcg4d } from '../../core/rng';
 import { placeBaseCatalogue, type DeformationMap } from '../scene/deformation';
-import { buildGalaxyScene, type GalaxyScene } from '../scene/galaxy-spec';
+import { buildGalaxyScene, isComposed, type GalaxyScene } from '../scene/galaxy-spec';
 import { resolvedStarLumOf } from '../scene/populations';
-import { isDynamicalMergerEnabled } from '../sim/merger-sim';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatArchetype,
@@ -565,6 +564,9 @@ export function generateBaseStars(
   const ellipMult = 0.22 + 0.78 * smoothstep01(0.0, 0.45, sfSignal);
   const countMult = ctx.wEllip * ellipMult + (1.0 - ctx.wEllip) * 1.0;
   const nStars = Math.round(rawTarget * countMult * countShare);
+  // How bright a star is does not hang on how many are drawn: all settings share out the light as the usual one does, and
+  // scene/stellar-partition.ts brings those that are drawn to the light the picture has for them.
+  const nShared = rawTarget ? Math.round(tierBudgets(undefined).baseResolvedStars * countMult * countShare) : 0, nMade = Math.max(nStars, nShared);
 
   const catalogue = p.solarNeighbourhood ? catalogueStars(p.kpcPerUnit ?? 1) : [];
   if (nStars <= 0 && !catalogue.length) {
@@ -586,8 +588,8 @@ export function generateBaseStars(
     drift: evalSpiralKinematics(ctx, hub.rShock).driftPerUnitTime,
     cos: Math.cos(hub.tangentAngle), sin: Math.sin(hub.tangentAngle),
   }));
-  const scratch = ensureBaseStarScratch(nStars);
-  const draws = baseDraws(seed, nStars);
+  const scratch = ensureBaseStarScratch(nMade);
+  const draws = baseDraws(seed, nMade);
   let wSum = 0;
 
   const sep = p.mergerSep ?? 0;
@@ -601,7 +603,7 @@ export function generateBaseStars(
   const rMin = 0.12 + ctx.wBar * (barTipRadius(ctx) - 0.12);
   const haloShare = ctx.wEllip * (1 - .45 * polar);
 
-  for (let i = 0; i < nStars; i++) {
+  for (let i = 0; i < nMade; i++) {
     const j = i * DRAW_STRIDE;
     const u0 = draws[j]!, u1 = draws[j+1]!, u2 = draws[j+2]!, u3 = draws[j+3]!;
     const g1 = draws[j+4]!, g2 = draws[j+5]!, relative = draws[j+6]!;
@@ -831,12 +833,11 @@ export function generateBaseStars(
     scratch[o + 4] = age;
     scratch[o + 5] = logZ;
     scratch[o + 6] = comp;
-    wSum += w;
+    if (i < nShared) wSum += w;
   }
 
   if (wSum > 1e-12) {
-    // Exact single-pass power-law LF normalization (`sum(lum1e6Lsun) === resolvedStarLum1e6LsunR` to 0.0000%):
-    // One common scale preserves the LF and the reserved field luminosity.
+    // One common scale preserves the LF: the first `nShared` stars together have the light reserved for them.
     const scaleNorm = resolvedStarLum1e6LsunR / wSum;
 
     for (let i = 0; i < nStars; i++) {
@@ -928,7 +929,7 @@ function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
 // The worker uses this as a placement hint. The renderer still checks
 // the generated luminosity and the ordered anchors before accepting a hit.
 export function starInputs(p: ProceduralGalaxyParams, gasColumn = false) {
-  return JSON.stringify(isDynamicalMergerEnabled(p) || p.placements?.length ? p : {
+  return JSON.stringify(isComposed(p) ? p : {
     ...p, nFgStars: 0, nDustEmit: 0, enableFractalDust: undefined,
     dust: gasColumn ? undefined : p.dust,
   });
@@ -992,7 +993,7 @@ export class CameraStarfieldRefiner {
     this.lastMemoStats = null;
     this.anchorBuckets.clear();
     this.volume = null;
-    this.buildVolume = isDynamicalMergerEnabled(ctx.params) || ctx.params.placements?.length ? () => sceneDensityVolumeFor(ctx.params) : null;
+    this.buildVolume = isComposed(ctx.params) ? () => sceneDensityVolumeFor(ctx.params) : null;
   }
 
   /** Ingest zero-copy prefetched octree cell blocks computed off-thread by `lod-worker.ts`. */
@@ -1174,7 +1175,7 @@ export class CameraStarfieldRefiner {
     prepared?: Float32Array<ArrayBuffer>,
   ): { baseStars: Float32Array<ArrayBuffer>; baseCount: number } {
     const p = ctx.params;
-    const merger = isDynamicalMergerEnabled(p) || !!p.placements?.length;
+    const merger = isComposed(p);
     // The elliptical dust lane also controls the young-star fraction.
     const independent = !merger && !!ctx.gas && ctx.useDustColumn && ctx.wEllip <= .02;
     const key = JSON.stringify([resolvedStarLum1e6LsunR, starInputs(p, independent),
@@ -1239,6 +1240,9 @@ export class CameraStarfieldRefiner {
   // One primary and at most one companion per rank. Cache a private
   // slice of the populated prefix and recycle the fixed-size staging area.
   private readonly cellWriter = new SplatBufferWriter(maxFieldStars * 2);
+
+  /** The stars of one cell of level 1 and finer, wherever one looks from. */
+  cell(level: number, ix: number, iy: number, iz: number): Float32Array { return this.ctx ? this.getOrGenerateOctreeCell(level, ix, iy, iz, CLIPMAP_CELL * 2 ** (1 - level)).block : EMPTY_CELL_F32; }
 
   private getOrGenerateOctreeCell(
     level: number,

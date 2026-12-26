@@ -7,8 +7,9 @@ import { cameraEye, cameraFocalPx, cameraViewKey, type CameraState } from '../..
 import { f32ToF16Bits } from '../types';
 import { GAS_TABLE } from '../physics/dust/gas-maps';
 import { PC } from '../physics/spectrum/domain';
-import { IONISED_SHARES, NM_PHASES, NUMBER_RAMPS, drawNumbersLegend, gasWeights, numbersLegend, numbersSettings, readsGas, readsStars, starMasses, starWeights,
+import { IONISED_SHARES, NM_PHASES, NUMBER_RAMPS, gasWeights, numbersKey, numbersSettings, readsGas, readsStars, starMasses, starWeights,
   type NumberRamp, type NumbersObs, type NumbersSettings } from '../observe/numbers';
+import { keyPicture, keyZoom } from '../observe/key';
 import type { DustVolume } from '../dust-volume';
 
 /** Work of one ray against one of the march, which looks fewer things up: assumed. */
@@ -176,7 +177,7 @@ export class NumbersPass {
   }
 
   private colour(enc: GPUCommandEncoder, target: GPUTextureView, format: GPUTextureFormat, s: NumbersSettings, sums: Sums, camera: CameraState, kpcPerUnit: number, w: number, h: number) {
-    const dev = this.device, zoom = Math.max(1, h / 900), size = numbersLegend(s.mix).map(x => Math.round(x * zoom)) as [number, number], pad = Math.round(20 * zoom);
+    const dev = this.device, zoom = keyZoom(h), pad = 12 * zoom;
     if (this.rampNow !== s.ramp) {
       this.rampNow = s.ramp;
       const texels = new Uint16Array(4 * RAMP), f = NUMBER_RAMPS[s.ramp] ?? NUMBER_RAMPS.embers;
@@ -184,15 +185,16 @@ export class NumbersPass {
       dev.queue.writeTexture({ texture: this.ramp }, texels, { bytesPerRow: 8 * RAMP }, [RAMP, 1]);
     }
     const kpcPerPx = Math.max(1e-3, Math.hypot(...cameraEye(camera)) * kpcPerUnit) / (cameraFocalPx(camera) * (camera.digitalZoom ?? 1));
-    const key = JSON.stringify([size, s, kpcPerPx.toPrecision(3)]);
+    const key = JSON.stringify([zoom, s, kpcPerPx.toPrecision(3)]);
     if (s.legend && key !== this.legendKey) {
-      this.legendKey = key;
+      this.legendKey = key; const canvas = keyPicture(numbersKey(s, kpcPerPx * zoom), zoom), size = [canvas.width, canvas.height] as const;
       if (this.legend?.width !== size[0] || this.legend.height !== size[1]) {
         retire(dev, this.legend);
         this.legend = dev.createTexture({ label: 'numbers legend', size, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
       }
-      dev.queue.copyExternalImageToTexture({ source: drawNumbersLegend(size, zoom, s, kpcPerPx) }, { texture: this.legend }, size);
+      dev.queue.copyExternalImageToTexture({ source: canvas }, { texture: this.legend }, size);
     }
+    const size = this.legend ? [this.legend.width, this.legend.height] as const : [0, 0] as const;
     const c = (i: number) => s.parts[i], of = (f: (p: NonNullable<ReturnType<typeof c>>) => number, none = 0) => [0, 1, 2].map(i => c(i) ? f(c(i)!) : none);
     const first = s.parts[0]!, how = !first.mean ? 0 : first.of === 'abundance' || first.of === 'metallicity' ? 3 : first.of === 'starMetals' ? 2 : 1;
     // Under a mean: 1e19 atoms per cm² or 1 sun per pc².
@@ -214,7 +216,7 @@ export class NumbersPass {
     const s = this.fine;
     if (!s || s.rows < s.texture.height) return null;
     const { width, height } = s.texture, row = Math.ceil(16 * width / 256) * 256, dev = this.device;
-    const buffer = dev.createBuffer({ size: row * height, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), enc = dev.createCommandEncoder();
+    const buffer = dev.createBuffer({ label: 'numbers, read', size: row * height, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), enc = dev.createCommandEncoder();
     enc.copyTextureToBuffer({ texture: s.texture }, { buffer, bytesPerRow: row }, [width, height]);
     dev.queue.submit([enc.finish()]);
     await buffer.mapAsync(GPUMapMode.READ);

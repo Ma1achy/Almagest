@@ -31,8 +31,8 @@ fn star_map(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2f(-r) + (vec2f(gid.xy) + 0.5) * texel;
   // #instead star_map_disc
   let disc = stellar_disc_surface(p, texel);
-  textureStore(out_map, vec2i(gid.xy), i32(gid.z), vec4f(disc.x, young[(gid.z*SS_MAP + gid.y)*SS_MAP + gid.x], disc.y));
-  textureStore(out_map, vec2i(gid.xy), i32(gid.z) + DV_SYSTEMS, young_tall[(gid.z*SS_MAP + gid.y)*SS_MAP + gid.x]);
+  textureStore(out_map, vec2i(gid.xy), 2 * i32(gid.z), vec4f(disc.x, young[(gid.z*SS_MAP + gid.y)*SS_MAP + gid.x], disc.y));
+  textureStore(out_map, vec2i(gid.xy), 2 * i32(gid.z) + 1, young_tall[(gid.z*SS_MAP + gid.y)*SS_MAP + gid.x]);
 }
 
 // One mip from the level above (t_map is that level's view).
@@ -41,7 +41,7 @@ fn star_mip(@builtin(global_invocation_id) gid: vec3u) {
   let dims = textureDimensions(out_map);
   if (gid.x >= dims.x || gid.y >= dims.y) { return; }
   let s = vec2i(gid.xy) * 2;
-  for (var z = i32(gid.z); z < 2 * DV_SYSTEMS; z += DV_SYSTEMS) {
+  for (var z = 2 * i32(gid.z); z < 2 * i32(gid.z) + 2; z++) {
     let v = textureLoad(t_map, s, z, 0) + textureLoad(t_map, s + vec2i(1, 0), z, 0)
           + textureLoad(t_map, s + vec2i(0, 1), z, 0) + textureLoad(t_map, s + vec2i(1, 1), z, 0);
     textureStore(out_map, vec2i(gid.xy), z, 0.25 * v);

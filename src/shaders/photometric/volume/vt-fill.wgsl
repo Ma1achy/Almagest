@@ -44,8 +44,8 @@ struct VtFillJob { node: u32, slot: u32, kind: u32, system: u32 }
 //   VT_FILL_ROWS a system     fill rows (VT_FILL_ROWS per system, below)
 //   then VT_PART_ROWS per component (VtFillComp), then GAS_PARAM_ROWS per gas layer (GasMapParams)
 // and the per-job results live after the accumulator (VT_RESULT_BASE).
-const VT_FILL_BATCH: u32 = 128u;
-const VT_RESULT_BASE: u32 = 8957952u;    // VT_FILL_BATCH * VT_ACC_JOB
+const VT_FILL_BATCH: u32 = 32u;
+const VT_RESULT_BASE: u32 = 2239488u;    // VT_FILL_BATCH * VT_ACC_JOB
 // One preimage source of a system (rigid or identity map): canonical point
 // q = canon_from_local * p; `len` canonical length per local length. A face-on
 // column (tau_V) is invariant under a rigid map, so `amp` is 1 there; it is

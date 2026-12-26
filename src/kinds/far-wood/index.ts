@@ -45,13 +45,13 @@ const SETS = new Map<string, FarSet>(), setOf = (s: FarSet): FarSet => { const k
 function patch(n: number, place: Item<Wood>['place'], set: FarSet, bare: number, turned: readonly number[], trees: readonly FarTree[], gather: 0 | 1 | 2, seenM: number): Item<Wood, FarTree> {
   const runs = new Map<string, FarTree[]>();
   for (const t of trees) { const k = `${Math.floor(t.at[0] / RUN)},${Math.floor(t.at[1] / RUN)}`, l = runs.get(k); if (l) l.push(t); else runs.set(k, [t]); }
-  const wide = (t: FarTree) => 0.8 * t.tallM, pieces: FarTree[] = [], groups: PieceGroup[] = [];
+  const reachM = (t: FarTree) => t.tallM + 0.8 * t.tallM, pieces: FarTree[] = [], groups: PieceGroup[] = [];
   for (const l of runs.values()) {
     const at = [0, 1, 2].map(i => { const v = l.map(t => t.at[i]!); return (Math.min(...v) + Math.max(...v)) / 2; }) as unknown as V3;
-    groups.push({ count: l.length, at, reachM: Math.max(...l.map(t => 1.25 * t.tallM + Math.hypot(t.at[0] - at[0], t.at[1] - at[1], t.at[2] - at[2]))) }); pieces.push(...l);
+    groups.push({ count: l.length, at, reachM: Math.max(...l.map(t => reachM(t) + Math.hypot(t.at[0] - at[0], t.at[1] - at[1], t.at[2] - at[2]))) }); pieces.push(...l);
   }
   const tall = trees.map(t => t.tallM), most = Math.max(...tall), least = Math.min(...tall);
-  return { n, place, data: { set: setOf(set), bare, turned, tallM: most, fromM: 0.75 * (gather === 2 ? gatherM(least) : handOverM(least)), seenM, gather, reachM: Math.max(...trees.map(t => wide(t) + t.tallM + Math.hypot(...t.at))) }, pieces, groups };
+  return { n, place, data: { set: setOf(set), bare, turned, tallM: most, fromM: 0.75 * (gather === 2 ? gatherM(least) : handOverM(least)), seenM, gather, reachM: Math.max(...trees.map(t => reachM(t) + Math.hypot(...t.at))) }, pieces, groups };
 }
 /** Things for trees that are already on a patch's axes: one for each set, bareness and handful of leaf colours. */
 function patches(n: number, place: Item<Wood>['place'], trees: readonly (Omit<FarTree, 'leaf'> & { set: FarSet; bare: number; turned: number })[], gather: 0 | 1 | 2, seenM: number): Item<Wood, FarTree>[] {
