@@ -11,7 +11,7 @@ import { FlatGround, SIDE, type Patch } from '../../src/session/bare/ground';
 const flat: PageMaker<Patch> = {
   ask: (_job, done) => done({
     heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0,
-    shares: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined,
+    shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined,
   }, 0),
   stop() {},
 };

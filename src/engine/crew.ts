@@ -1,17 +1,19 @@
 /** Workers for jobs.ts. Each holds two jobs, so that it need not wait for the page between them; one that hangs is stopped and replaced. */
 import { isMobile } from '../core/browser';
-import { arraysOf, type Crew, type JobSource, type Slice } from './jobs';
+import { arraysOf, SHORT_MS, type Crew, type JobSource, type Slice } from './jobs';
 
 export interface CrewCall { id: number; source: string; job: string; data: unknown; slices?: boolean }
 export interface CrewStep { id: number; step: 'resume' | 'drop' }
 export interface Paused { id: number; paused: true }
 /** Something to know, in place of a call. */
 export interface CrewNews { topic: string; value: unknown }
-export type CrewReply = { id: number; made: object } | { id: number; error: string };
+export type CrewReply = { id: number; made: object; /** How long it took. */ ms?: number } | { id: number; error: string };
 interface Call { sector?: number; source: string; job: string; data: unknown; estimateMs: number; alone?: string; move?: ArrayBuffer[]; pause?: (slice: Slice) => void; yes: (made: object) => void; no: (e: Error) => void }
 interface Hand { worker: Worker; paused: Map<number, Call>; calls: Map<number, Call>; /** Whose jobs all come here (Job.alone). */ holds: Set<string>; timer?: ReturnType<typeof setTimeout> }
 
 const EACH = 2;
+/** Work that a worker may have waiting behind what it does, ms. source: tools/perf/filling.test.ts, a slow frame of whoever holds the queue: until it is over nobody hands on the next job. */
+export const AHEAD_MS = 100;
 /** Longer than this, or than twenty times its own estimate, and a job is taken for hung. */
 const LONGEST_MS = 20000;
 
@@ -56,7 +58,10 @@ export function workerCrew(make: () => Worker, hands = handCount()): Crew {
           catch (error) { lose(h, String(error)); }
         };
         c.pause({ ready: () => !h.calls.size, resume: () => send('resume'), drop: () => send('drop') });
-      } else if ('made' in r) c.yes(r.made);
+      } else if ('made' in r) {
+        if (r.ms !== undefined && c.estimateMs <= SHORT_MS) took.set(c.source + '|' + c.job, (3 * costMs(c.source, c.job, c.estimateMs) + r.ms) / 4);
+        c.yes(r.made);
+      }
       else c.no(new Error('error' in r ? r.error : 'Unexpected pause'));
     };
     h.worker.onerror = e => lose(h, e.message || 'the worker did not start');
@@ -65,12 +70,24 @@ export function workerCrew(make: () => Worker, hands = handCount()): Crew {
     for (const { topic, value } of news) h.worker.postMessage({ topic, value } satisfies CrewNews);
     return h;
   };
+  /** What each sort of short job took of late, ms: its own estimate is right for one world and four times off on another. */
+  const took = new Map<string, number>();
+  const costMs = (source: string, job: string, estimateMs: number) => took.get(source + '|' + job) ?? estimateMs;
+  const load = (h: Hand) => { let ms = 0; for (const c of h.calls.values()) ms += costMs(c.source, c.job, c.estimateMs); return ms; };
+  /** Hands that short jobs may lie at. The others run empty, so that a long job finds one. */
+  let shortHands = hands;
+  const isLong = (c: Call) => c.estimateMs > SHORT_MS;
+  const forShort = () => {
+    const free = all.filter(h => ![...h.calls.values()].some(isLong)), held = free.filter(h => h.calls.size);
+    return held.length < shortHands ? free : held.slice(0, shortHands);
+  };
   const preferred = (sector?: number) => sector === undefined ? undefined : all[Math.floor(sector * hands)];
   const give = (c: Call, hand?: Hand) => {
     try {
       const own = c.alone === undefined ? undefined : all.find(x => x.holds.has(c.alone!));
-      const local = preferred(c.sector);
-      const h = hand ?? own ?? (local && !local.calls.size ? local : undefined) ?? all.find(x => !x.calls.size) ?? (all.length < hands ? start() : all.reduce((a, b) => b.calls.size < a.calls.size ? b : a)), id = next++;
+      const local = preferred(c.sector), at = isLong(c) ? all : forShort(), from = at.length ? at : all;
+      const more = all.length < hands && (isLong(c) || at.filter(x => x.calls.size).length < shortHands);
+      const h = hand ?? own ?? (local && !local.calls.size ? local : undefined) ?? from.find(x => !x.calls.size) ?? (more || !from.length ? start() : from.reduce((a, b) => load(b) < load(a) ? b : a)), id = next++;
       if (c.alone !== undefined) h.holds.add(c.alone);
       h.calls.set(id, c);
       if (h.calls.size === 1) watch(h);
@@ -88,6 +105,11 @@ export function workerCrew(make: () => Worker, hands = handCount()): Crew {
       if (own) return !own.calls.size;
       const local = preferred(sector);
       return local ? !local.calls.size : all.length < hands || all.some(h => !h.calls.size);
+    },
+    spare: most => { shortHands = Math.max(1, most); },
+    ahead: (source, job, estimateMs) => {
+      const ms = costMs(source, job, estimateMs), at = forShort();
+      return at.some(h => load(h) + ms <= AHEAD_MS) || all.length < hands && at.filter(h => h.calls.size).length < shortHands;
     },
     know: (topic, name, value) => {
       if (news.some(n => n.topic === topic && n.name === name)) return;
@@ -115,8 +137,8 @@ export function answer(sources: readonly JobSource[], prepared?: (source: JobSou
     try {
       const owner = sources.find(k => k.id === source), work = owner?.jobs?.[job];
       if (!work) throw new Error(`No job '${job}' of '${source}'`);
-      const made = prepared?.(owner!, job, data) ?? work.run(data);
-      return { reply: { id, made }, move: arraysOf(made) };
+      const start = performance.now(), made = prepared?.(owner!, job, data) ?? work.run(data);
+      return { reply: { id, made, ms: performance.now() - start }, move: arraysOf(made) };
     } catch (e) { return { reply: { id, error: e instanceof Error ? e.stack ?? e.message : String(e) }, move: [] }; }
   };
 }

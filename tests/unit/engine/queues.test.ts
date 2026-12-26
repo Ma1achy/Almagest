@@ -4,8 +4,8 @@ import { childFrame, universeFrame } from '../../../src/core/frames';
 import { Builds } from '../../../src/engine/builds';
 import { choose, inPixels, inView, pick, wanted } from '../../../src/engine/choose';
 import { ItemIndex, type Entry, type Seen } from '../../../src/engine/items';
-import { Jobs, jobKey, madeBytes, type Crew } from '../../../src/engine/jobs';
-import { answer, workerCrew, type CrewCall, type CrewReply } from '../../../src/engine/crew';
+import { Jobs, jobKey, PERHAPS_PX, madeBytes, type Crew } from '../../../src/engine/jobs';
+import { AHEAD_MS, answer, workerCrew, type CrewCall, type CrewReply } from '../../../src/engine/crew';
 import { cellKey, kind, type AnyKind, type Cell, type Item, type Made } from '../../../src/engine/kind';
 import { groundOfCell } from '../../../src/engine/fields/near';
 import { groundHeight, world } from '../../../src/kinds/planet/land/relief';
@@ -103,6 +103,66 @@ describe('one queue for several askers', () => {
   it('leaves the wishes of one alone when another asks anew', async () => {
     const begun: string[] = [], yes: ((m: object) => void)[] = [], jobs = new Jobs({ size: 1, stop() {}, run: (s, j, d) => { begun.push(`${s} ${j} ${d}`); return new Promise(r => yes.push(r)); } });
     jobs.ask(ground, 'page', 1, 9); jobs.ask(ground, 'page', 2, 1); jobs.begin(ground); jobs.ask(template, 'fine', 3, .5); jobs.begin(template); yes[0]!({}); await later(); yes[1]!({}); await later(); expect(begun).toEqual(['ground page 1', 'ground page 2', 'template fine 3']); expect(jobs.idle(template)).toBe(false); yes[2]!({}); await later(); jobs.take(template, 1); expect(jobs.idle(template)).toBe(true);
+  });
+});
+
+describe('short jobs behind long ones', () => {
+  const told = new Set<CrewCall>();
+  const short = { id: 'short', jobs: { patch: { estimateMs: 2, run: () => ({}) } } }, long = { id: 'long', jobs: { cell: { estimateMs: 15000, run: () => ({}) } } };
+  const each = AHEAD_MS / short.jobs.patch.estimateMs;
+  const crewed = (hands: number) => {
+    const sent: CrewCall[][] = [], reply: ((id: number, ms: number) => void)[] = [];
+    const crew = workerCrew(() => {
+      const w = { onmessage: (_: unknown) => {}, terminate() {}, postMessage(m: CrewCall) { sent[at]!.push(m); } }, at = sent.push([]) - 1;
+      reply.push((id, ms) => w.onmessage({ data: { id, made: {}, ms } }));
+      return w as unknown as Worker;
+    }, hands);
+    return { jobs: new Jobs(crew), sent, reply, of: (source: string) => sent.map(l => l.filter(c => c.source === source).length) };
+  };
+  it('hands out as many as fill a slow frame of the page, the most wanted first', () => {
+    const { jobs, sent, of } = crewed(2);
+    for (let i = 0; i < 4 * each; i++) jobs.ask(short, 'patch', i, i + 1);
+    jobs.begin(short);
+    expect(of('short')).toEqual([each, each]);
+    expect(sent.flat().map(c => c.data)).not.toContain(2 * each - 1); expect(sent.flat().map(c => c.data)).toContain(2 * each);
+    jobs.stop();
+  });
+  it('hands out fewer where they take longer than their estimate', async () => {
+    const { jobs, sent, reply, of } = crewed(1);
+    for (let i = 0; i < each; i++) jobs.ask(short, 'patch', i, 9);
+    jobs.begin(short);
+    for (const { id } of [...sent[0]!]) reply[0]!(id, 10);
+    await later();
+    for (let i = each; i < 4 * each; i++) jobs.ask(short, 'patch', i, 9);
+    jobs.begin(short);
+    expect(of('short')[0]! - each).toBe(AHEAD_MS / 10);
+    jobs.stop();
+  });
+  it('leaves makers empty for the long jobs that are due, however much ground waits', async () => {
+    const { jobs, of, sent, reply } = crewed(4);
+    for (let i = 0; i < 40 * each; i++) jobs.ask(short, 'patch', i, 9);
+    jobs.begin(short);
+    expect(of('short').every(n => n === each)).toBe(true);
+    for (let i = 0; i < 8; i++) jobs.ask(long, 'cell', i, PERHAPS_PX / 2);
+    jobs.begin(long);
+    // The hands work off what lies with them; two are not filled again.
+    for (let round = 0; round < 3 * each; round++) { sent.forEach((calls, hand) => { const next = calls.find(c => c.source === 'short' && !told.has(c)); if (next) { told.add(next); reply[hand]!(next.id, 2); } }); await later(); }
+    expect(of('long').sort()).toEqual([0, 0, 1, 1]);
+    expect(of('short').filter(n => n > 3 * each)).toHaveLength(2);
+    jobs.stop();
+  });
+  it('keeps one worker free of long jobs, and puts no short one behind them', () => {
+    const { jobs, of, reply } = crewed(4);
+    jobs.ask(short, 'patch', -1, 9);
+    jobs.begin(short);
+    reply[0]!(1, 2);
+    for (let i = 0; i < 8; i++) jobs.ask(long, 'cell', i, 9);
+    jobs.begin(long);
+    for (let i = 0; i < 2 * each; i++) jobs.ask(short, 'patch', i, 1);
+    jobs.begin(short);
+    expect(of('long').sort()).toEqual([0, 1, 1, 1]);
+    expect(of('short').sort()).toEqual([0, 0, 1, each].sort());
+    jobs.stop();
   });
 });
 

@@ -9,6 +9,7 @@ import { pageMaker } from '../kinds/planet/land/page-maker';
 import { SIDE } from '../session/bare/ground';
 import { supplyKinds } from '../session/bare/kind-crew';
 import { BareSelection } from '../session/bare/selection';
+import { CROWN, LEAF, WOOD } from '../session/bare/skeletons';
 import { FlatThings } from '../session/bare/things';
 import { makeDefaultDebugConfig } from '../session/defaults';
 import { flightOverlay } from '../session/flight-label';
@@ -41,7 +42,7 @@ export class FlightScene {
   private webEdges = 0;
   private readonly seen = new Set<string>();
 
-  /** `live`: the page draws on with what it has, so nothing is waited for but the end, and the choice reaches beyond the picture's edges. */
+  /** `live`: the page draws on with what it has, so nothing is waited for, and the choice reaches beyond the picture's edges. */
   constructor(private readonly film: Film, private readonly web: FlatSpace, private readonly font: BitmapFont, private readonly live = false) {
     const { wake } = this.wait;
     supplyKinds();
@@ -61,10 +62,10 @@ export class FlightScene {
       octreeChannel: starCells ? 'whole' : 'dust' } as const;
     const request = { address: shot.row.address ?? 'web', time: bodies?.time ?? 0n, camera, frames, bodies: bodies ?? null, params: changed ? galaxy : undefined,
       font: this.previous ? undefined : this.font, epoch: this.epoch, viewChanged: true, empty: !galaxy, debug,
-      room: this.live ? TURN_ROOM : 0 };
+      ...this.live ? { room: TURN_ROOM, ahead: this.film.ahead(index) } : { room: 0 } };
     const mode = { view, things, web: this.web };
     let selected = this.selection.select(request, mode);
-    if (selected.late && (!this.live || index === this.film.last)) {
+    if (selected.late && !this.live) {
       const repeat = { ...request, params: undefined, font: undefined, viewChanged: false };
       selected = await this.wait.settle(selected, () => this.selection.select(repeat, mode));
     }
@@ -97,6 +98,7 @@ export class FlightScene {
       if (sun) key.push({ label: 'Sun', colour: heatColour(sun.temperatureK) });
       key.push({ label: 'Planets and moons', colour: planetColour });
     }
+    if (view === 'where things stand') key.push(...WOOD, LEAF, CROWN);
     flightPanel(out, camera, row, key, previous);
     this.previous = shot;
     return { camera, frames: { scene: frames.scene, known: frames.known }, row };

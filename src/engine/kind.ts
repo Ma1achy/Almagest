@@ -15,6 +15,7 @@ import type { Bands } from './body/frame';
 import type { Moment } from '../universe/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
 import type { Job } from './jobs';
+import type { Growing } from './skeleton';
 import type { Joints } from './joints';
 import type { MaterialRow } from '../core/matter-types';
 import type { Solid } from './solid/bodies';
@@ -155,6 +156,10 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   place?: { layers: readonly { cellM: number; reachM: number; fromM?: number; applies?(land?: Land): boolean; /** Belongs to the ground's own surface until it stands there: that is told which cells are filled (light/carried.ts). */ carried?: true }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
   /** Radius round the item's origin that holds all it draws, m; never too small. */
   reachM(item: Item<R, P>): number;
+  /** For whoever draws it as its axes, in lines. */
+  grows?: Growing<R, P>;
+  /** How high it, or a piece of it, stands over its foot, m: for whoever draws it as a mark. */
+  heightM?(r: R, piece?: P): number;
   /** From how far to how far it, or a group of its pieces, can be seen, m; outside it takes no room in the picture, and no level is asked for that only a nearer one would need. */
   rangeM?(r: R): readonly [from: number, until: number];
   /** What stands for it when it is too small to be seen as a thing: then it stays, as a point of light. Without this it is left out. */

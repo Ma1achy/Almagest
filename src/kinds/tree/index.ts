@@ -19,8 +19,9 @@ import { grows } from '../planet/land/relief';
 import floraWgsl from '../../makers/flora/flora.wgsl?raw';
 import { TREES, tipPaint } from '../../makers/flora/trees/all';
 import { treeLevels } from './levels';
-import { formOf, type FormKey } from './form';
+import { formOf, grownOf, type FormKey } from './form';
 import { partsOf, wholeOf, type Part } from './parts';
+import { skeletonOf } from '../../makers/flora/axes';
 import { CELL, cover, handOverM, tallOf, treesIn } from './sown';
 import treeWgsl from './tree.wgsl?raw';
 export { cover, handOverM } from './sown';
@@ -77,6 +78,7 @@ function firm(key: FormKey) {
   for (const t of K.roots) for (let i = 1; i < t.p.length; i++) put(t.p[i - 1]!, t.p[i]!, t.r[i - 1]!, t.r[i]!);
   return { p: new Float32Array(0), f: new Uint32Array(0), cones: Float32Array.from(c) };
 }
+const UPRIGHT = [0, 0, 0, 1] as const;
 export const tree = kind({
   id: 'tree',
   under: ['body'],
@@ -89,7 +91,7 @@ export const tree = kind({
       const body = ctx.body, band = BANDS[cell.layer ?? 0]!;
       if (!body) return;
       let k = 0;
-      for (const t of treesIn(ctx, cell, band.from >= 20, band.from, band.to)) if (t.tallM >= band.from && t.tallM < band.to) yield treeAt(k++, { frame: cell.frame, offset: [t.at[0], t.at[1], t.at[2]], turn: standing(t.up, t.turn) }, t.form, t.size, t.own, t.turned, t.open, ctx.whole && grows(body.land) && !t.form.as?.snag);
+      for (const t of treesIn(ctx, cell, band.from >= 20, band.from, band.to)) if (t.tallM >= band.from && t.tallM < band.to) yield treeAt(k++, { frame: cell.frame, offset: [t.at[0], t.at[1], t.at[2]], turn: standing(t.up, t.turn) }, t.form, t.size, t.own, t.turned, t.open, ctx.whole && grows(body.land));
       const place = body.land?.place;
       // Logs lie with the trees of the middle band.
       if (cell.layer !== LOGS || !place && !grows(body.land)) return;
@@ -103,6 +105,8 @@ export const tree = kind({
   refine: (item, parts) => treeAt(item.n, item.place, item.data.form, item.data.size, item.data.own, item.data.turned, item.data.open, false, parts as ReturnType<typeof partsOf>),
   rangeM: t => [0, t.seenM],
   reachM: item => item.data.reachM,
+  heightM: t => t.tallM,
+  grows: { of: t => t.form.log ? null : { from: t.form, size: t.size, turn: UPRIGHT }, grow: (k: FormKey) => skeletonOf(grownOf(k)) },
   mean: t => ({ halfM: [0.85 * t.size * t.crown[0], 0.85 * t.size * t.crown[0], 0.5 * t.size * (t.crown[2] - t.crown[1])], at: [0, 0, 0.5 * t.size * (t.crown[1] + t.crown[2])], material: matterOf(t.form.species, t.turned).leaf, filled: 0.8 }),
   ...treeLevels, distributed: true,
   row: { fixed: { crown: 'vec3f', thick: 'f32', size: 'f32', own: 'f32', seen: 'f32', log: 'f32', open: 'f32', leaf: 'material', twig: 'material', ridge: 'material', furrow: 'material', crust: 'material', moss: 'material', tip: 'material' } },

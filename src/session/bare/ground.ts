@@ -6,7 +6,7 @@ import type { Page } from '../../kinds/planet/land/pack';
 import type { Land } from '../../kinds/planet/land/relief';
 import type { PageMaker } from '../../kinds/planet/land/page-maker';
 import type { Patch } from '../../kinds/planet/land/patch';
-import { PageTable, type PageName } from '../../kinds/planet/land/table';
+import { ENTRIES, PageTable, type PageName } from '../../kinds/planet/land/table';
 import { groundColour } from '../../engine/flat-cells';
 import type { FlatScene } from '../../engine/flat-scene';
 import { grid } from '../../engine/flat-sphere';
@@ -14,9 +14,11 @@ import type { Extent } from '../../engine/world-level';
 
 // source: requested 2,000 ground patches, plus space for their parents
 const ROOM = 3072;
+/** With what the eye is about to see: as many as the table takes. */
+const KEPT = ENTRIES / 4;
 export const SIDE = 4;
-// source: six faces of a cube, the first ground pages requested together
-const BATCH = 6;
+// source: tools/perf/filling.test.ts, pages of 1.7 ms from six makers in the 45 ms that a slow frame takes, and half as many again
+const MOST_ASKED = 256;
 export function patchMesh(radiusM: number, { face, level, i, j }: PageName, page: Pick<Page, 'height' | 'midM'> | Patch) {
   const positions: Vec3[] = [];
   for (let y = 0; y <= CELLS; y += CELLS / SIDE) for (let x = 0; x <= CELLS; x += CELLS / SIDE) {
@@ -28,7 +30,9 @@ export function patchMesh(radiusM: number, { face, level, i, j }: PageName, page
   return positions;
 }
 
-export interface GroundDelivery { land: Land; radiusM: number; name: PageName; page: Page }
+export interface GroundDelivery { land: Land; radiusM: number; name: PageName; page: Page | Patch }
+/** Patches that are shown together, or less when none is missing any more. */
+const TOGETHER = 64;
 
 export type { Patch };
 
@@ -59,18 +63,27 @@ export function squaresPx(points: readonly Vec3[], { eye, axes, focalPx, widthPx
 }
 
 export class FlatGround {
-  private readonly table = new PageTable(ROOM);
-  private readonly heights = { low: new Float32Array(ROOM), high: new Float32Array(ROOM) };
+  private readonly table = new PageTable(KEPT);
+  private readonly heights = { low: new Float32Array(KEPT), high: new Float32Array(KEPT) };
   private readonly points: Vec3[][] = [];
   private readonly fields: (Patch | undefined)[] = [];
-  private readonly split = new Uint8Array(ROOM);
+  private readonly split = new Uint8Array(KEPT);
   private picture = 0;
-  private readonly pending: PageName[] = [];
-  private readonly answers: { name: PageName; page: Page | Patch }[] = [];
+  /** By name. */
+  private readonly pending = new Map<string, Asked>();
+  private asks = 0;
+  private wanted = 0;
+  private readonly answers: { name: PageName; page: Page | Patch; ahead: boolean }[] = [];
+  private ahead: readonly GroundView[] = [];
+  /** Which of the views ahead is being made, and the picture that last looked. */
+  private turn = 0;
+  private looked = 0;
+  /** Made, and not told of yet. */
+  private fresh: GroundDelivery[] = [];
   error = '';
   late = 0;
   count = 0;
-  constructor(readonly land: Land, readonly radiusM: number, private readonly wake: (page?: GroundDelivery) => void,
+  constructor(readonly land: Land, readonly radiusM: number, private readonly wake: (pages?: GroundDelivery[]) => void,
     private readonly maker: PageMaker<Page | Patch>) {}
 
   /** Everything of one view at once. */
@@ -81,9 +94,11 @@ export class FlatGround {
   /** The patches that this view shows, and after them those it lacks, the nearest first. */
   select(view: GroundView): GroundPatch[] {
     const { radiusM, table, answers } = this;
-    for (const { name, page } of answers) {
+    for (const { name, page, ahead } of answers) {
       const slot = table.take(name, this.picture, true);
       if (slot < 0) {
+        // What this picture shows comes before what a later one may.
+        if (ahead) continue;
         this.error = 'Ground page could not be stored';
         continue;
       }
@@ -94,13 +109,9 @@ export class FlatGround {
     }
     answers.length = 0;
     this.picture++;
-    // What is made, and what can be made next: under a page that is not there yet nothing is known, and nothing of it counts.
-    const next = ({ slot, name }: Read) => slot >= 0 || !name.level || table.find({ ...name, level: name.level - 1, i: name.i >> 1, j: name.j >> 1 }) >= 0;
-    const ask = (texelPx: number) => choose(table, this.heights, 0, radiusM / 1000, [view], texelPx, Infinity).filter(next);
-    let texelPx = TEXEL_PX, pages = ask(texelPx);
-    // All of the picture a little coarser, not the ground at one's feet alone.
-    while (pages.length > ROOM) pages = ask(texelPx = fitted(texelPx, pages.length, ROOM));
-    this.count = this.late = 0;
+    const pages = this.read(view);
+    this.wanted = pages.length;
+    this.count = this.late = this.asks = 0;
     this.split.fill(0);
     for (const { name, slot } of pages) {
       if (slot < 0) { this.late++; continue; }
@@ -122,6 +133,17 @@ export class FlatGround {
     return [...shown, ...lacking.sort((a, b) => a.distanceM - b.distanceM)];
   }
 
+  /** The pages that a view reads: what is made, and what can be made next. Under a page that is not there yet nothing is known, and nothing of it counts. */
+  private read(view: GroundView) {
+    const { table } = this;
+    const next = ({ slot, name }: Read) => slot >= 0 || !name.level || table.find({ ...name, level: name.level - 1, i: name.i >> 1, j: name.j >> 1 }) >= 0;
+    const ask = (texelPx: number) => choose(table, this.heights, 0, this.radiusM / 1000, [view], texelPx, Infinity).filter(next);
+    let texelPx = TEXEL_PX, pages = ask(texelPx);
+    // All of the picture a little coarser, not the ground at one's feet alone.
+    while (pages.length > ROOM) pages = ask(texelPx = fitted(texelPx, pages.length, ROOM));
+    return pages;
+  }
+
   /** Draws a patch that is there and asks for one that is not. */
   flat(out: FlatScene, frame: number, { name, slot }: GroundPatch, errorPx: number, view: GroundView, patches?: PatchView) {
     if (slot >= 0) {
@@ -131,22 +153,61 @@ export class FlatGround {
       this.count++;
       return;
     }
-    const { pending, land, radiusM, answers } = this;
-    if (this.error || pending.length >= BATCH) return;
-    if (pending.some(p => p.face === name.face && p.level === name.level && p.i === name.i && p.j === name.j)) return;
-    pending.push(name);
-    this.maker.ask({ land, radiusM, ...name }, page => {
-      pending.splice(pending.indexOf(name), 1);
-      answers.push({ name, page });
-      if (!('heightM' in page)) this.wake({ land, radiusM, name, page });
-      else if (!pending.length) this.wake();
+    // The nearest of this picture; what is farther waits or is taken back.
+    if (this.asks++ < MOST_ASKED) this.ask(name, errorPx, false);
+  }
+
+  private ask(name: PageName, errorPx: number, ahead: boolean) {
+    const { pending, land, radiusM, answers, picture } = this;
+    if (this.error) return;
+    const key = [name.face, name.level, name.i, name.j].join('/'), had = pending.get(key);
+    if (had) {
+      if (ahead && !had.ahead) return;
+      Object.assign(had, { picture, errorPx, ahead });
+      return;
+    }
+    const asked: Asked = { picture, errorPx, ahead };
+    pending.set(key, asked);
+    asked.drop = this.maker.ask({ land, radiusM, ...name }, page => {
+      pending.delete(key);
+      answers.push({ name, page, ahead: asked.ahead });
+      this.fresh.push({ land, radiusM, name, page });
+      if ('heightM' in page && this.fresh.length < TOGETHER && (asked.ahead || [...pending.values()].some(p => !p.ahead))) return;
+      this.wake(this.fresh);
+      this.fresh = [];
     }, why => {
-      pending.splice(pending.indexOf(name), 1);
+      pending.delete(key);
       this.error = why;
       this.wake();
-    }, 'screen', errorPx);
+    }, 'screen', () => asked.errorPx);
+  }
+  /** Takes back what this picture no longer asks for, and has made what the eye is about to see. */
+  end(views: readonly GroundView[] = []) {
+    this.foresee(views);
+    for (const [key, { picture, ahead, drop }] of this.pending) if (picture < (ahead ? this.looked : this.picture)) { this.pending.delete(key); drop?.(); }
+  }
+
+  /** One view a picture, and the next once that one is whole. */
+  private foresee(views: readonly GroundView[]) {
+    const { table, picture, pending } = this;
+    if (views !== this.ahead) { this.ahead = views; this.turn = 0; }
+    const view = views[this.turn];
+    if (!view || pending.size > MOST_ASKED / 4) return;
+    this.looked = picture;
+    let room = KEPT - this.wanted, asks = 0;
+    for (const { name, slot } of this.read(view)) {
+      if (slot >= 0 && table.wanted[slot] === picture) continue;
+      if (!room--) break;
+      if (slot >= 0) { table.want(slot, picture); continue; }
+      // Less than a pixel: behind all that this picture lacks.
+      if (asks++ < MOST_ASKED) this.ask(name, 1 / (2 + this.turn + asks / MOST_ASKED), true);
+    }
+    if (!asks) this.turn++;
   }
   close() { this.maker.stop(); }
 }
+
+/** Asked for and not here yet. `picture`: the last one that lacked it. */
+interface Asked { picture: number; errorPx: number; ahead: boolean; drop?: (() => void) | void }
 
 export interface GroundPatch extends Extent { name: PageName; /** Where it is kept; below 0: not made yet. */ slot: number }

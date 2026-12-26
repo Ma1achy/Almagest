@@ -1,4 +1,5 @@
 import { Namer } from '../names/name';
+import { eyesAhead } from '../session/flight-ahead';
 import { flightFrame } from '../session/flight-frame';
 import { flightField } from '../session/flight-fields';
 import { flightLabel, type Times } from '../session/flight-label';
@@ -39,6 +40,7 @@ export function flightFrames(sky: Sky, goal: Route, stars: RouteStars, width: nu
   let counted = 0;
   return {
     last: path.totalFrames, route: goal,
+    ahead: eyesAhead(index => flightFrame(goal, path.step(index), width, height), fps),
     frame(index: number, times?: Times) {
       const step = path.step(index);
       const made = preparation[Math.floor(preparation.length * step.frame / firstCell)];

@@ -55,7 +55,7 @@ export class BareSelection {
     const model = () => this.stars ??= new FlatStars(this.made!.scene, this.made!.params!, this.made!.epoch);
     const fields = shot && new FlatFields(), byKind: ByKind | undefined = shot && new Map();
     const world = worldLevels(data, { model, selection, catalogue, bodies, ground, things }, shot && { ...shot, patches: fields!, byKind: byKind! });
-    ground?.begin();
+    ground?.begin(data.ahead);
     const reading = makeFrame(world, { address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out);
     ground?.end();
     if (shot && things?.failed) reading.faults.push('things — Placement failed');

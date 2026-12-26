@@ -16,7 +16,7 @@ import type { ByKind, FlatThings } from './things';
 export interface BareShot {
   web?: FlatSpace;
   view: string;
-  things: boolean;
+  /** Whether they are drawn. They are placed round the eye in any case, so that they stand once they are shown. */ things: boolean;
 }
 
 /** The other galaxies. A mark each, whose rows change where the catalogue does and nowhere else: from here none has anything finer. */
@@ -43,7 +43,7 @@ export function worldLevels(request: BareRequest, { model, selection, catalogue,
   // Ground beside the picture is there already, only coarser (kinds/planet/land/ask.ts); the rest is chosen a little beyond its edges.
   const camera = widened(request.camera, request.room ?? 0);
   return {
-    roots: ['galaxy', 'web', 'systems', ...things && (!shot || shot.things) ? ['things'] : []],
+    roots: ['galaxy', 'web', 'systems', ...things ? ['things'] : []],
     spaces: [...shot?.web ? [shot.web] : [], { frame: request.frames.scene, cell: [0, 0, 0] }],
     levels: {
       galaxy: galaxy(request.empty),
@@ -51,7 +51,7 @@ export function worldLevels(request: BareRequest, { model, selection, catalogue,
       web: web(catalogue),
       systems: systems(bodies, shot && (sun => sun ? 9 : 6)),
       ...ground && { ground: ground.level(shot?.patches) },
-      ...things && { things: things.level(bodies, camera, () => !shot || !ground?.late, shot?.byKind) },
+      ...things && { things: things.level(bodies, camera, request.ahead, !shot || shot.things, shot?.byKind) },
     },
   };
 }
