@@ -8,8 +8,8 @@
 // closed-form Gaussian columns, and the halo (live halo_density with the wisp
 // texture at its mean).
 // Never imported by the renderer. Hosted by tests/harness/vt-reference.ts.
-// #import ../../src/shaders/photometric/dust-field.wgsl
-// #import ../../src/shaders/photometric/dust-density.wgsl
+// #import ../../src/engine/volume/shaders/dust-field.wgsl
+// #import ../../src/engine/volume/shaders/dust-density.wgsl
 
 struct RefRay { o: vec4f, d: vec4f, f: vec4f }   // o.w t0, d.w t1 (unit d); f.x footprint per unit distance, f.y steps
 @group(0) @binding(0) var<uniform> u_dust_field: DustFieldParams;

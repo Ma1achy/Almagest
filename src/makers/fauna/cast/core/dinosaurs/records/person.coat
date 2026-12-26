@@ -1,0 +1,4 @@
+# plain cloth
+air .97
+skin * grain=.004 high=.02 net=.02 deep=.01 wave=.0005 mel=1.0 yel=.02 red=.25 belly=1 rough=.8
+skin trunk*,arm* mel=.5 blue=.15

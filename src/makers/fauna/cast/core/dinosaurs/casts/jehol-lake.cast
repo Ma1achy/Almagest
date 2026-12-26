@@ -1,0 +1,7 @@
+# 120 million years ago. A four-winged glider crosses from tree to tree over the lake shore
+place jehol-lake
+camera eye=8,-6,1.8 look=8.52,-5.13,1.98 over=0 fov=40 size=1600,900
+view spp 12
+view sun 262 26
+animal glider kind=microraptor:glide rest=1 at=8.9,-4.55,2.22 yaw=291 seed=2
+bend glider root 0 0 22

@@ -1,0 +1,15 @@
+# Howling: throat a straight line up from the chest, lips a round, ears laid back, tail low
+root -.02 0 0 3 0 0
+foot fore.l .03 0
+foot fore.r -.03 0
+foot hind.l .06 .01
+foot hind.r .00 -.01
+neck1 12
+neck2 10
+neck3 8
+neck4 6
+neck5 6
+neck6 8
+head 46
+ear -34 0 0
+tail1 -8

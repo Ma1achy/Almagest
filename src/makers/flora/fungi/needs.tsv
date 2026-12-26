@@ -1,0 +1,19 @@
+# What the shared table has no column for: how a fungus feeds and when it fruits.
+# eats: partner (roots of a living tree), litter, wood, killer (wood, and roots of weak trees). hosts: trees it takes, commas; * any.
+# rot: stage of the wood's decay it likes, 0 fresh .. 1 gone : tolerance. bark: 1 through bark, 0 on bare wood too. warm: mean of the fortnight C : tolerance. drop: 1 needs a fall in warmth first. wet: how full the ground must be, 0..1 (least).
+# stand: ring, troop, tuft, shelf, few. gap: mm between bodies. many: bodies from one thread body in a good year. crawl: mm a year the threads spread. lasts: days a body stands (over 300: seen all year)
+name	eats	hosts	rot	bark	warm	drop	wet	stand	gap	many	crawl	lasts
+fly-agaric	partner	birch,spruce,pine	-	0	10:4	1	.55	ring	170	9	120	14
+cep	partner	spruce,beech,oak,birch,pine	-	0	13:4	0	.55	few	420	4	120	12
+chanterelle	partner	beech,oak,birch,spruce,pine	-	0	15:4	0	.6	troop	70	22	90	30
+honey	killer	beech,oak,birch,spruce,willow	.35:.35	0	11:3.5	1	.5	tuft	14	26	1000	10
+turkey-tail	wood	beech,oak,birch,willow	.4:.3	1	12:12	0	.2	shelf	24	70	60	365
+belted-bracket	wood	spruce,pine,birch	.35:.3	1	12:14	0	.1	shelf	300	4	60	3000
+comb-tooth	wood	beech,oak	.7:.2	0	12:3.5	1	.65	few	900	1	60	20
+coral	litter	beech,oak	-	0	13:3.5	0	.6	ring	160	7	150	18
+inkcap	litter	*	-	0	12:4	0	.5	troop	110	12	200	4
+puffball	litter	*	-	0	14:4.5	0	.45	troop	45	16	200	40
+morel	litter	*	-	0	11:3	0	.55	few	260	6	200	16
+elf-cup	wood	willow,beech,oak	.6:.25	0	5:3.5	0	.7	troop	35	9	40	40
+yellow-brain	wood	oak,beech,birch	.15:.2	1	7:6	0	.65	few	60	4	40	30
+night-bonnet	wood	*	.7:.25	0	24:4	0	.75	troop	16	40	60	3

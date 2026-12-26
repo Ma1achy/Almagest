@@ -1,0 +1,209 @@
+{
+ "v": 1,
+ "id": "weft",
+ "base": "a city that is grown and fed in a sea current: walls like gills, tools that are alive",
+ "seed": 1999,
+ "body": {
+  "height": 0.35,
+  "mass": 95,
+  "door": [
+   1.2,
+   0.7
+  ],
+  "reach": 1.1,
+  "step": 0,
+  "limbs": 10,
+  "plan": "two",
+  "room": 12
+ },
+ "senses": {
+  "sight": 0.6,
+  "smell": 0.15,
+  "sound": 0.1,
+  "touch": 0.15,
+  "band": [
+   380,
+   600
+  ]
+ },
+ "stands": {
+  "T": [
+   8,
+   22
+  ],
+  "medium": "water",
+  "solvent": "water",
+  "plough": 0
+ },
+ "time": {
+  "now": 14000,
+  "came": 0,
+  "age": 60,
+  "here": true
+ },
+ "number": {
+  "dense": 300,
+  "grow": 0.003,
+  "house": 7,
+  "town": 0.6,
+  "rank": 1
+ },
+ "food": {
+  "grain": 0,
+  "paddy": 0,
+  "herd": 0.2,
+  "garden": 0.5,
+  "orchard": 0.1,
+  "fish": 0.2,
+  "brought": 0,
+  "land": 0.1,
+  "water": 1
+ },
+ "craft": {
+  "earth": 0.8,
+  "wood": 0.3,
+  "stone": 0.4,
+  "brick": 0,
+  "lime": 1.4,
+  "glass": 0.6,
+  "iron": 0.1,
+  "concrete": 0.6,
+  "steel": 0,
+  "beyond": 1.8
+ },
+ "carry": [
+  "boat",
+  "swim"
+ ],
+ "piece": 900,
+ "power": 3000,
+ "lift": false,
+ "share": {
+  "enclosed": 0.05,
+  "split": 0.7,
+  "order": 0.5,
+  "rich": 0.1,
+  "war": 0.02
+ },
+ "sacred": {
+  "much": 0.08,
+  "high": 0.1,
+  "water": 0.6,
+  "face": null,
+  "dead": "beside"
+ },
+ "habits": {
+  "green": 0.3,
+  "closed": 0,
+  "yard": 0,
+  "straight": 0.1,
+  "hedge": 0,
+  "curl": 0.9,
+  "avenue": 0,
+  "open": 0.6
+ },
+ "other": {
+  "world": "sea",
+  "level": 1.7,
+  "by": "taste and stream: water always comes from the same side, and each quarter flavours it",
+  "movers": [
+   "scull",
+   "hull"
+  ],
+  "heat": 3000,
+  "lamps": 0.5,
+  "band": {
+   "name": "colour of the sea",
+   "micron": 0.44,
+   "why": "downstream of each city the fed water blooms in bands that follow the currents, written over a whole ocean"
+  },
+  "grow": {
+   "want": {
+    "stream": 2.5,
+    "level": 0.8,
+    "light": 0.9
+   },
+   "gap": 2.2,
+   "near": [
+    1.5,
+    45
+   ],
+   "file": 0,
+   "up": [
+    0,
+    0
+   ],
+   "cone": {
+    "to": 180,
+    "slope": 0.16,
+    "share": 0.6,
+    "side": 1
+   },
+   "per": 30,
+   "kinds": [
+    {
+     "form": "gill house",
+     "use": "home",
+     "share": 0.6,
+     "size": [
+      4,
+      8
+     ],
+     "foot": [
+      1.7,
+      1.35
+     ],
+     "high": 1.0
+    },
+    {
+     "form": "hall",
+     "use": "rule-hall",
+     "share": 0.08,
+     "size": [
+      20,
+      34
+     ],
+     "foot": [
+      1.0,
+      0.45
+     ],
+     "high": 0.42,
+     "from": 0.3,
+     "most": 3
+    },
+    {
+     "form": "nursery",
+     "use": "learn",
+     "share": 0.17,
+     "size": [
+      3,
+      6
+     ],
+     "foot": [
+      1.7,
+      1.9
+     ],
+     "high": 1.2
+    },
+    {
+     "form": "loom",
+     "use": "work-shed",
+     "share": 0.15,
+     "size": [
+      6,
+      11
+     ],
+     "foot": [
+      1.0,
+      0.3
+     ],
+     "high": 0.6,
+     "want": {
+      "stream": 5,
+      "level": 0.5
+     }
+    }
+   ]
+  }
+ }
+}

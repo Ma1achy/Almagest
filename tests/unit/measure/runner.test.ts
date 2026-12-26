@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Picture } from '../../../src/measure/picture';
-import { Runner, clock } from '../../../src/measure/runner';
-import type { Drawn, Subject } from '../../../src/measure/subject';
+import type { Picture } from '../../../src/app/measure/picture';
+import { Runner, clock } from '../../../src/app/measure/runner';
+import type { Drawn, Subject } from '../../../src/app/measure/subject';
 
 /** A subject whose frames take the time they are told, one after another on one queue. */
 class Made {

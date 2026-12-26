@@ -1,0 +1,10 @@
+{
+ "v": 1, "id": "vault-town",
+ "base": "a town in a cave that lava left under a moon; the roof of rock outweighs the air, day comes down a pit by mirrors",
+ "people": "people-2130", "seed": 16, "kind": "vault",
+ "craft": { "strength": 1.5e8, "density": 2800, "piece": 9, "join": "weld", "cell": 0.3, "trad": 320 },
+ "need": { "crew": 3500, "each": 5000, "work": 6.0e6, "gravity": 0, "pull": 1.62, "radius": 0, "length": 1400, "pressure": 50000, "supply": 80 },
+ "shape": { "wide": 215, "high": 185, "roof": 48, "pit": 62, "steps": 3 },
+ "uses": ["park", "town", "town", "farm"], "ages": [0.5, 1, 0.5, 0],
+ "place": { "sun": 1361, "shade": 0.5, "sink": 200 }, "state": { "worn": 0.4, "done": 1 }
+}

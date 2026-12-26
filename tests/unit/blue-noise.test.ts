@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blueNoiseRanks, BLUE_NOISE_SIZE } from '../../src/photometric/generated/blue-noise';
+import { blueNoiseRanks, BLUE_NOISE_SIZE } from '../../src/generated/blue-noise';
 
 describe('march step blue noise', () => {
   const n = BLUE_NOISE_SIZE;

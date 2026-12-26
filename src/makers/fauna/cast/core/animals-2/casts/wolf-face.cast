@@ -1,0 +1,5 @@
+camera aim=wolf,eye.r off=.55,-.80,.06 shift=.03,.05,-.03 fov=26 size=1600,1000
+view sun 300 20
+view spp 24
+view cloud .2
+animal wolf kind=wolf male=1 winter=1 pose=wolf-stand seed=5 budget=1.8

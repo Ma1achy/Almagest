@@ -1,21 +1,21 @@
 // One lit region of the real scene, ready to draw: its gas, front map and crafted pieces.
-import { EYE_BANDS, EYE_HA_BANDS, CONE_XYZ } from '../../../src/photometric/physics/cones';
+import { EYE_BANDS, EYE_HA_BANDS, CONE_XYZ } from '../../../src/makers/galaxy/physics/cones';
 import fs from 'node:fs';
 import path from 'node:path';
-import { generateProceduralSplats } from '../../../src/photometric/procedural';
+import { generateProceduralSplats } from '../../../src/makers/galaxy/procedural';
 import { defaultSessionState } from '../../../src/session/renderer-session';
-import { sceneDust } from '../../../src/photometric/physics/gas/birthplace';
-import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../src/photometric/physics/dust/gas-maps';
-import { HA_PER_PHOTON } from '../../../src/photometric/physics/gas/ionisation';
-import { buildFrontMap, octEncode, type FrontMap } from '../../../src/photometric/physics/nebular/front';
-import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../src/photometric/spectra';
-import { birthGas, frontAge, clusterStars, frontReach, sourceSpread, discMean, type HiiCluster } from '../../../src/photometric/volume/hii-clusters';
-import { stirFlow, stirTile, STIR_N } from '../../../src/photometric/physics/nebular/stir';
-import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../src/photometric/physics/nebular/crafted';
-import { buildCraftMap, type CraftMap } from '../../../src/photometric/physics/nebular/crafted-front';
-import { youngBodies, type YoungBodies } from '../../../src/photometric/physics/nebular/young';
-import { drawnGas } from '../../../src/photometric/physics/gas/gather';
-import { fastField } from '../../../src/photometric/physics/dust/fast-field';
+import { sceneDust } from '../../../src/makers/galaxy/physics/gas/birthplace';
+import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../src/makers/galaxy/physics/dust/gas-maps';
+import { HA_PER_PHOTON } from '../../../src/makers/galaxy/physics/gas/ionisation';
+import { buildFrontMap, octEncode, type FrontMap } from '../../../src/makers/galaxy/physics/nebular/front';
+import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../src/makers/galaxy/spectra';
+import { birthGas, frontAge, clusterStars, frontReach, sourceSpread, discMean, type HiiCluster } from '../../../src/makers/galaxy/scene/hii-clusters';
+import { stirFlow, stirTile, STIR_N } from '../../../src/makers/galaxy/physics/nebular/stir';
+import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../src/makers/galaxy/physics/nebular/crafted';
+import { buildCraftMap, type CraftMap } from '../../../src/makers/galaxy/physics/nebular/crafted-front';
+import { youngBodies, type YoungBodies } from '../../../src/makers/galaxy/physics/nebular/young';
+import { drawnGas } from '../../../src/makers/galaxy/physics/gas/gather';
+import { fastField } from '../../../src/makers/galaxy/physics/dust/fast-field';
 
 export type V3 = [number, number, number];
 /** Trilinear periodic read of the turbulence tile into one shared array. */

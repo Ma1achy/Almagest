@@ -2,8 +2,9 @@
  * Broken stones lying about on the ground, of every size: which places of a cell hold one, and how it lies. One lattice for all who show them. Near the eye a
  * stone is a body (kinds/loose-stones), farther off a bump of the ground (photometric/body/land/fine.ts), and under a texel its share of the colour.
  */
+import { octave } from '../makers/land/planet-land/rocks';
 import { randF32 } from '../core/rng';
-import { direction } from '../photometric/body/land/cube';
+import { direction } from '../core/cube';
 import type { Cell } from './kind';
 
 /** Number 0 to 1 for thing `n` of a cell and a question about it. */
@@ -30,7 +31,15 @@ export const LATTICE = 0.95, AREA = 0.36;
 export const BLOCKS = 8;
 
 /** Share of the ground under stones between half of `d` and `d` wide (counts from landers on Mars: Golombek and Rapp 1997). `k`: share under all of them. */
-export const share = (d: number, k: number): number => { if (k < 1e-4) return 0; const q = 1.79 + 0.152 / k; return k * (Math.exp(-q * d / 2) - Math.exp(-q * d)); };
+export const share = (d: number, k: number): number => octave(k, d);
+// source: Golombek and Rapp (1997), same cumulative distribution as share. The final bin starts below the smallest body.
+export function stoneShares(k: number): [number, number, number, number] {
+  if (k <= 0) return [0, 0, 0, 0];
+  const over = (widthM: number) => k * Math.exp(-(1.79 + .152 / k) * widthM);
+  const blocks = over(2), stones = over(.5), bodies = over(WIDTHS[BODIES]);
+  return [blocks, stones - blocks, bodies - stones, k - bodies];
+}
+
 /** From smooth ground to the rubble about a young crater. */
 export const covered = (broken: number) => 0.02 + 0.18 * broken;
 /** Chance that a place of the lattice holds a stone, where stones of all sizes cover the share `k`. */

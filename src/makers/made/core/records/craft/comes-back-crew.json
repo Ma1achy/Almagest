@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "id": "comes-back-crew",
+ "base": "four people on a used booster",
+ "step": 4,
+ "people": "harbour-city-now",
+ "seed": 42,
+ "kind": "rocket",
+ "when": 2020,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "kero",
+   "kero"
+  ],
+  "thin": 16,
+  "unit": 920000.0,
+  "lean": 0.26,
+  "escape": 0
+ },
+ "need": {
+  "load": 3000,
+  "crew": 4,
+  "days": 5,
+  "back": "legs"
+ },
+ "place": {},
+ "look": {
+  "skirt": "black"
+ },
+ "state": {
+  "flights": 2
+ }
+}

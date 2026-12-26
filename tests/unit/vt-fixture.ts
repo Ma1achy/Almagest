@@ -1,15 +1,15 @@
-import { DIR_AXES, DIR_ROWS } from '../../src/photometric/volume/dust-ir';
+import { DIR_AXES, DIR_ROWS } from '../../src/engine/volume/dust-ir';
 // A small synthetic tree for the VolumeSampler v1 unit tests: one tilted,
 // scaled system with full, flat, inherited and missing bricks,
 // a cavity and named clouds. Atlas values are smooth functions, f16-rounded.
-import { f32ToF16Bits } from '../../src/photometric/types';
-import { vtRootLevel } from '../../src/photometric/volume/lattice';
+import { f32ToF16Bits } from '../../src/makers/galaxy/types';
+import { vtRootLevel } from '../../src/universe/lattice';
 import {
   VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NO_SLOT, VT_PRIM_FLOATS, VT_SYSTEM_ROWS, VtNodeWord, VtPrimKind, VtSysRow, packSlotWord,
-} from '../../src/photometric/volume/layout';
-import { VtTree, floatBits, packPrim } from '../../src/photometric/volume/tree';
-import { VT_FILL_COMP_FLOATS, vtFillComp, vtSystemComps } from '../../src/photometric/volume/fill-tables';
-import type { VtTwinTree, V3 } from '../../src/photometric/volume/sample-twin';
+} from '../../src/engine/volume/layout';
+import { VtTree, floatBits, packPrim } from '../../src/engine/volume/tree';
+import { VT_FILL_COMP_FLOATS, vtFillComp, vtSystemComps } from '../../src/engine/volume/fill-tables';
+import type { VtTwinTree, V3 } from '../../src/engine/volume/sample-twin';
 
 export function f16(x: number) {
   const h = f32ToF16Bits(x), s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;

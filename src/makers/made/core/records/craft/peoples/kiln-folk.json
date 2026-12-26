@@ -1,0 +1,104 @@
+{
+ "v": 1,
+ "id": "kiln-folk",
+ "base": "slow bodies of silicate that live at the heat of an oven and think for a week",
+ "seed": 63,
+ "body": {
+  "height": 2.6,
+  "mass": 2400,
+  "door": [
+   2.2,
+   2.9
+  ],
+  "reach": 1.8,
+  "step": 0.1,
+  "limbs": 3,
+  "plan": "three",
+  "room": 60
+ },
+ "senses": {
+  "sight": 0.1,
+  "smell": 0,
+  "sound": 0.7,
+  "touch": 0,
+  "band": [
+   340,
+   690
+  ]
+ },
+ "stands": {
+  "T": [
+   380,
+   520
+  ],
+  "medium": "air",
+  "solvent": "water",
+  "plough": 0.12
+ },
+ "time": {
+  "now": 2020,
+  "came": -1000,
+  "age": 32,
+  "here": true
+ },
+ "number": {
+  "dense": 70,
+  "grow": 0.012,
+  "house": 2.7,
+  "town": 0.97,
+  "rank": 1.15
+ },
+ "food": {
+  "grain": 0.04,
+  "paddy": 0.06,
+  "herd": 0.03,
+  "garden": 0.07,
+  "orchard": 0.03,
+  "fish": 0.05,
+  "brought": 0.72,
+  "land": 0.25,
+  "water": 0.6
+ },
+ "craft": {
+  "earth": 1,
+  "wood": 0.7,
+  "stone": 0.5,
+  "brick": 0.6,
+  "lime": 1,
+  "glass": 1,
+  "iron": 1,
+  "concrete": 1,
+  "steel": 1,
+  "beyond": 1.4
+ },
+ "carry": [
+  "wing"
+ ],
+ "piece": 600,
+ "power": 9000,
+ "lift": true,
+ "share": {
+  "enclosed": 0.9,
+  "split": 0.5,
+  "order": 0.75,
+  "rich": 0.55,
+  "war": 0.02
+ },
+ "sacred": {
+  "much": 0.004,
+  "high": 0.4,
+  "water": 0.4,
+  "face": null,
+  "dead": "apart"
+ },
+ "habits": {
+  "green": 0.1,
+  "closed": 0.5,
+  "yard": 0.3,
+  "straight": 0.7,
+  "hedge": 0.4,
+  "curl": 0,
+  "avenue": 0.8,
+  "open": 0.3
+ }
+}

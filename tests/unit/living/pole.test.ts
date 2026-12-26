@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { convertVector } from '../../../src/core/frames';
-import type { V3 } from '../../../src/photometric/body/light';
-import { livingScene } from '../../../src/photometric/body/living/scenes';
-import { systemFrames, twoSuns } from '../../../src/photometric/body/scene';
+import type { V3 } from '../../../src/core/sunlight';
+import { livingScene } from '../../../src/kinds/planet/living/scenes';
+import { systemFrames, twoSuns } from '../../../src/engine/body/scene';
 import { steps } from '../../../src/universe/clock';
 
 it('a living planet turns about the pole its climate goes by: over a day the sun keeps its height over the equator', () => {

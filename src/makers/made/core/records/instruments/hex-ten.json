@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "id": "hex-ten",
+ "base": "a ten metre mirror of small ones in a white dome",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 4474,
+ "step": "now",
+ "need": {
+  "signal": "light",
+  "wave": 8e-07,
+  "sharp": 0.0201,
+  "field": 0.2
+ },
+ "place": {
+  "where": "peak"
+ },
+ "craft": {
+  "calm": 1,
+  "fast": 1.75
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

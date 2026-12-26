@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import paints from '../../../src/engine/matter/paints.json';
+import paints from '../../../src/core/paints.json';
 import { back, slabOf } from '../../../src/engine/matter/growing';
 import { fieldsWith } from '../../../src/engine/fields/near';
 import { cellsRound, placeContext, settingsOf } from '../../../src/engine/place';
-import { PLANTS } from '../../../src/flora/herbs/plants';
-import { slotsOf } from '../../../src/flora/herbs/slots';
-import { RIVER, WANTS } from '../../../src/flora/herbs/wants';
-import { wetness } from '../../../src/flora/wet';
+import { PLANTS } from '../../../src/makers/flora/herbs/plants';
+import { slotsOf } from '../../../src/makers/flora/herbs/slots';
+import { RIVER, WANTS } from '../../../src/makers/flora/herbs/wants';
+import { wetness } from '../../../src/makers/flora/wet';
 import { herb, type Bed, type Herb } from '../../../src/kinds/herb/index';
 import { PLANT, type PlantId } from '../../../src/kinds/herb/plants';
 import type { AnyKind, Item } from '../../../src/engine/kind';

@@ -63,6 +63,21 @@ export function flight(from: Pose, to: Pose, ball: { centre: V3; radius: number 
     return { at: add(ball.centre, rel), rows };
   } };
 }
+/**
+ * A way down that from `u0` on is steered to another end: the place `up` over the same ball, looking as `rows`. It keeps the heights, over `radius`, and the time of the first way. It swings over while it is high and has
+ * done so when its height is a sixteenth of the distance between the two ends, so that nobody slides along over the ground; the gaze turns about the upright with it.
+ */
+export function steered(way: Flight, u0: number, ball: { centre: V3; radius: number }, to: { up: V3; rows: Rows }): Flight {
+  const end = way.at(1), a = unit(add(end.at, ball.centre, -1)), side = cross(a, to.up), sin = len(side), angle = Math.atan2(sin, dot(a, to.up)), axis = sin > 1e-12 ? unit(side) : a, over = (p: Pose) => Math.max(1e-3, len(add(p.at, ball.centre, -1)) - ball.radius);
+  const h0 = over(way.at(u0)), low = Math.max(over(end) * 1.5, Math.min(h0 / 2, angle * ball.radius / 16)), span = Math.log(h0 / Math.min(low, h0 * .9));
+  // The gazes at the two ends, laid flat, differ by a turn about the upright.
+  const flat = (r: Rows) => { const g = add([0, 0, 0], r[2], -1); return add(g, to.up, -dot(g, to.up)); }, g0 = flat(end.rows.map(r => turned(r, axis, angle)) as Rows), g1 = flat(to.rows), yaw = Math.atan2(dot(cross(g0, g1), to.up), dot(g0, g1));
+  return { seconds: way.seconds, at(u) {
+    const p = way.at(u); if (u <= u0) return p; if (u >= 1) return { at: add(ball.centre, to.up, len(add(end.at, ball.centre, -1))), rows: to.rows };
+    const w = smooth(Math.log(h0 / over(p)) / span), rel = turned(add(p.at, ball.centre, -1), axis, w * angle), up = unit(rel), rows = p.rows.map(r => turned(turned(r, axis, w * angle), up, w * yaw)) as Rows;
+    return { at: add(ball.centre, rel), rows: u > .6 ? between(rows, to.rows, w * smooth((u - .6) / .4)) : rows };
+  } };
+}
 /** Round `centre` by a drag: `yaw` about the picture's upright, `pitch` about its right. The rows turn along. */
 export function round(p: Pose, centre: V3, yaw: number, pitch: number, zoom = 1, radius = 0, least = 0): Pose {
   const go = (v: V3) => turned(turned(v, p.rows[1], yaw), p.rows[0], pitch), rel = go(add(p.at, centre, -1)), d = len(rel) || 1;

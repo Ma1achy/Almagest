@@ -2,7 +2,7 @@
 import {readFileSync,writeFileSync,readdirSync,mkdirSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
 import {join} from 'node:path';
-import {REGISTERED_BANDS, PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS} from '../src/photometric/generated/config.ts';
+import {REGISTERED_BANDS, PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS} from '../src/engine/config.ts';
 import {check,compareNative,miriDrift,missingResponses,opticalFailures} from '../tests/psf/compare.ts';
 
 const [, , input, out] = process.argv;
