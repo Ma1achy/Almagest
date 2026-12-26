@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { phase, rate, SECOND, steps, turns, UniverseClock, window } from '../../src/universe/clock';
 import { MOMENTS, sameMoment } from './same-moment';
-import { findScenario } from '../../src/photometric/presets';
-import { evaluateMergerCores } from '../../src/photometric/sim/merger-sim';
-import { MergerTimeline, stageAt, STAGE_SECONDS, stageStart } from '../../src/photometric/sim/merger-time';
-import { systemFrames, twoSuns } from '../../src/photometric/body/scene';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { evaluateMergerCores } from '../../src/makers/galaxy/sim/merger-sim';
+import { MergerTimeline, stageAt, STAGE_SECONDS, stageStart } from '../../src/makers/galaxy/sim/merger-time';
+import { systemFrames, twoSuns } from '../../src/engine/body/scene';
 
 describe('the same moment is the same, however it was reached', () => {
   it('phases and windows', () => sameMoment(() => { const r = rate(5025.7), l = steps(31.7); return { at: t => [phase(t, r), turns(t, r), window(t, l)] }; }, 1 / 60));

@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { sampleDust, terminationRates } from './dust-wgsl';
 import { PRESETS } from './measured';
-import { emitFractalDustSubsystem } from '../../src/photometric/subsystems/fractal-dust';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { SplatBufferWriter } from '../../src/photometric/subsystems/writer';
+import { emitFractalDustSubsystem } from '../../src/makers/galaxy/subsystems/fractal-dust';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { SplatBufferWriter } from '../../src/makers/galaxy/subsystems/writer';
 
 // These pre-G2 byte/height oracles describe the explicit g2=0 control.
-vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
-  ...await original<typeof import('../../src/photometric/physics/galaxy-model')>(), USE_GAS_FIELD: false,
+vi.mock('../../src/makers/galaxy/physics/galaxy-model', async original => ({
+  ...await original<typeof import('../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: false,
 }));
 
 describe('volumetric dust', () => {

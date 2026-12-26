@@ -33,6 +33,8 @@ export default defineConfig(({ command }) => ({
   server: {
     port: 5178,
   },
+  // A worker loads what is seldom asked of it only then.
+  worker: { format: 'es' },
   build: {
     target: 'es2022',
     sourcemap: true,

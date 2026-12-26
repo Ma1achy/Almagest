@@ -1,12 +1,12 @@
 import { writeFileSync } from 'node:fs';
-const P='/src/photometric/';
-const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');
-const {spitzer}=await import(P+'physics/nebular/front');const {mat3ToQuat}=await import('/src/core/'+(process.env.Q3??'camera')) as any;const M=await import(P+'milky-way');
+const P='/src/';
+const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const {spitzer}=await import(P+'makers/galaxy/physics/nebular/front');const {mat3ToQuat}=await import('/src/core/'+(process.env.Q3??'camera')) as any;const M=await import(P+'makers/galaxy/milky-way');
 const sc=process.env.SC??'milky_way';const s=generateProceduralSplats({...findScenario(sc)!.params});const c=s.structureCtx,pc=1000*c.gas!.kpcPerUnit;
 const L=c.hii!.clusters;console.log(sc,L.length);
 const look=(from:number[],to:number[],up=[0,0,1])=>{const f=to.map((x,i)=>x-from[i]!),n=Math.hypot(...f);for(let i=0;i<3;i++)f[i]!/=n;const a=up.reduce((q,x,i)=>q+x*f[i]!,0),u=up.map((x,i)=>x-a*f[i]!),m=Math.hypot(...u);for(let i=0;i<3;i++)u[i]!/=m;
  const r=[u[1]!*f[2]!-u[2]!*f[1]!,u[2]!*f[0]!-u[0]!*f[2]!,u[0]!*f[1]!-u[1]!*f[0]!];return mat3ToQuat(new Float32Array([...r,...u.map(x=>-x),...f.map(x=>-x)]));};
-const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics/nebular/front') as any,{sceneDust}=await import(P+'physics/gas/birthplace') as any,{dustField}=await import(P+'physics/dust/field') as any;
+const hc=await import(P+'makers/galaxy/scene/hii-clusters') as any,Fr=await import(P+'makers/galaxy/physics/nebular/front') as any,{sceneDust}=await import(P+'makers/galaxy/physics/gas/birthplace') as any,{dustField}=await import(P+'makers/galaxy/physics/dust/field') as any;
 const dd=sceneDust(c),mean=hc.discMean(c,c.gas!);
 const trueR=(x:any)=>{const b=hc.birthGas(x,pc,(p:any,w:number)=>dustField(dd,null,p,w),mean);return Fr.buildFrontMap({q:x.q,ageMyr:x.ageMyr,rMax:Math.max(8*x.sigmaPc,2.5*x.cloudPc,30),dustToGas:10**x.logZ},b.density,32,48).meanR;};
 const jobs:any[]=[];const W=+(process.env.W??1000),H=+(process.env.H??1000),dpr=+(process.env.DPR??1),settle=+(process.env.SETTLE??6000);

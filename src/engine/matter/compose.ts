@@ -1,10 +1,11 @@
 /** The shader text of matter with every family in it. `mat_at` is the only way from a row to a surface. */
 import matterWgsl from './matter.wgsl?raw';
 import lightWgsl from './matter-light.wgsl?raw';
+import airlessWgsl from './airless-law.wgsl?raw';
 import { ageWgsl, aged } from './age';
 import { lawsWgsl } from './laws';
 import { FAMILIES } from './families/index';
-import { NONE, type Cause, type Family, type Matter, type MaterialRow, type V3 } from './types';
+import { NONE, type Cause, type Family, type Matter, type MaterialRow, type V3 } from '../../core/matter-types';
 
 /** `only`: ids of the families a shader can meet; a row of another is drawn as the first, plain. Their numbers stay. */
 export function matterCode(families: readonly Family[] = FAMILIES, only?: ReadonlySet<string>): string {
@@ -38,7 +39,7 @@ fn mat_mixed(rows: vec4u, weights: vec4f, p: vec3f, n: vec3f, fp: f32, cause: Ca
   if (all == 0.0) { m = mat_at(rows.x, p, n, fp, cause); }
   return m;
 }
-${lightWgsl}`;
+${airlessWgsl}${lightWgsl}`;
 }
 
 export const matterAt = (r: MaterialRow, p: V3, n: V3, fp: number, c: Cause, families: readonly Family[] = FAMILIES): Matter =>

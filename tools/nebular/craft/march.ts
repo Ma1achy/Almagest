@@ -1,14 +1,14 @@
 // CPU picture of one region: hii_begin / hii_limit / hii_step of hii-march.wgsl for one region seen from far away,
 // with the crafted gas hooked in as crafted-march.wgsl does it.
-import { octEncode, octWrap, shellDepth, shellVolume } from '../../../src/photometric/physics/nebular/front';
-import { craftDensity, type CraftSample } from '../../../src/photometric/physics/nebular/crafted';
-import { refill, SKIN } from '../../../src/photometric/physics/nebular/crafted-front';
-import { youngRay } from '../../../src/photometric/physics/nebular/young';
-import { edgeIntegral, edgeValue } from '../../../src/photometric/volume/hii-map';
-import { EDDY_MOST, EDDY_NEAR, eddyStrain, KMS_MYR, stirFine, stirLength, stirPush } from '../../../src/photometric/physics/nebular/stir';
+import { octEncode, octWrap, shellDepth, shellVolume } from '../../../src/makers/galaxy/physics/nebular/front';
+import { craftDensity, type CraftSample } from '../../../src/makers/galaxy/physics/nebular/crafted';
+import { refill, SKIN } from '../../../src/makers/galaxy/physics/nebular/crafted-front';
+import { youngRay } from '../../../src/makers/galaxy/physics/nebular/young';
+import { edgeIntegral, edgeValue } from '../../../src/kinds/nebula/hii-map';
+import { EDDY_MOST, EDDY_NEAR, eddyStrain, KMS_MYR, stirFine, stirLength, stirPush } from '../../../src/makers/galaxy/physics/nebular/stir';
 import type { Region, Scene, V3 } from './region';
-import { highShare, lineMix, lowShare, RIM_MEAN, rimShare } from '../../../src/photometric/volume/hii-clusters';
-import { lagOut } from '../../../src/photometric/physics/dust/fast-field';
+import { highShare, lineMix, lowShare, RIM_MEAN, rimShare } from '../../../src/makers/galaxy/scene/hii-clusters';
+import { lagOut } from '../../../src/makers/galaxy/physics/dust/fast-field';
 // HII_ANGLE and hii_shift of hii-march.wgsl.
 const ANGLE = 0.028, shift = (R: number, lag: number) => R * (Math.exp(clamp(-0.5 * lag / R, -0.7, 0.35)) - 1);
 const RECOMB = 7.61e-7, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x;

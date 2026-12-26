@@ -1,0 +1,107 @@
+# Edmontosaurus annectens, a grown one 9.5 m long. METRES. Femur 1.15 (source 13), others PRIOR: tibia 1.02, third metatarsal .37, humerus .60, ulna .62, longest metacarpal .27, skull 1.05. Fleshy crest over neck and trunk, one row of spikes over hips and tail, hoofed hands, heel pad behind the hind hooves (source 12). Tail stiffened by bony tendons.
+body edmontosaurus cell=.018
+bone root - from=0,0,2.3600 len=.03 dir=0
+chain trunk root n=6 len=2.30 dir=-4,-8,-14,-20 from=0,0,0 range=-3,3,-4,4,-2,2
+chain neck trunk6 n=9 len=1.55 dir=-10,20,42,48,40,24,4 range=-18,18,-20,20,-10,10
+bone head neck9 len=1.12 dir=-22 range=-60,45,-40,40,-25,25
+bone jaw head from=.12,-.17,0 len=.88 dir=-22 range=-40,1,-2,2,-1,1
+chain loin root n=2 len=.65 dir=180 from=0,0,0 range=-2,2,-2,2,-2,2
+chain tail loin2 n=16 len=4.55 dir=181,184,184,182,180,180 range=-4,4,-6,6,-2,2
+bone humerus~ trunk6 from=.05,-0.9160,.34 len=.60 dir=-118 splay=3 r=.090,.065,.066 front=1,0,0 k=.045 range=-50,50,-10,22,-12,12
+bone radius~ humerus~ len=.62 dir=-76 splay=-3 r=.066,.046,.044 front=1,0,0 k=.03 range=-30,80,-3,3,-5,5
+bone mcarp~ radius~ len=.27 dir=-84 splay=0 r=.044,.044,.052 front=1,0,0 k=.025 range=-70,40,-3,3,-3,3
+bone palm~ mcarp~ len=.13 dir=-46 splay=4 r=.056,.060,.052 front=.5,0,1 k=.02 range=-60,40
+mark foot-fore~ palm~ .75 -.055 0
+bone femur~ root from=0,-.14,.32 len=1.15 dir=-68 splay=4 r=.12,.085,.10 front=1,0,0 k=.06 range=-50,55,-10,18,-8,8
+bone tibia~ femur~ len=1.06 dir=-106 splay=-4 r=.100,.066,.070 front=1,0,0 k=.045 range=-75,50,-3,3,-4,4
+bone mtars~ tibia~ len=.39 dir=-66 splay=0 r=.072,.075,.095 front=1,0,0 k=.04 range=-50,60,-3,3,-3,3
+bone sole~ mtars~ len=.20 dir=-16 splay=2 r=.085,.080,.060 front=.2,0,1 k=.03 range=-60,45
+mark foot-hind~ sole~ .55 -.095 0
+chain toeb~ sole~ n=2 len=.24 from=.10,-.01,-.085 dir=-12,-6 splay=-22 r=.062,.056,.048 k=.03
+chain toec~ sole~ n=2 len=.20 from=.95,0,0 dir=-10,-6 splay=0 r=.068,.062,.052 k=.03
+chain toed~ sole~ n=2 len=.24 from=.10,-.01,.085 dir=-12,-6 splay=24 r=.060,.054,.046 k=.03
+loft bulk k=.11
+  trunk6 .9 .30 .52 .26
+  trunk6 .3 .36 .72 .36 2 2
+  trunk5 .4 .41 .92 .49 1.9 2.1
+  trunk4 .4 .45 1.06 .58 1.8 2.2
+  trunk3 .4 .48 1.12 .61 1.8 2.2
+  trunk2 .4 .50 1.08 .59 1.8 2.1
+  trunk1 .4 .51 .96 .53 1.7 2.1
+  loin1 .4 .51 .82 .43 1.7 2.0
+  loin2 .6 .47 .64 .35 1.8 2
+  tail1 .6 .42 .53 .295 1.9 2
+  tail3 .4 .35 .43 .245 1.9 2
+  tail5 .4 .285 .345 .200 1.9 2
+  tail7 .4 .230 .275 .155 1.9 2
+  tail9 .4 .180 .215 .115 1.9 2
+  tail11 .4 .135 .16 .083
+  tail13 .4 .095 .11 .057
+  tail15 .4 .058 .066 .036
+  tail16 .95 .022 .024 .018
+loft neckflesh k=.08
+  trunk6 .6 .30 .54 .28
+  neck1 .5 .30 .46 .25
+  neck3 .5 .29 .37 .215
+  neck5 .5 .265 .30 .190
+  neck7 .5 .225 .25 .170
+  neck9 .6 .165 .20 .150
+loft skull kind=bone k=.030 by=edges
+  head -.05 .14 -.17 .14 2.1 2.1
+  head .06 .19 -.21 .185 2.2 2.2
+  head .16 .205 -.225 .195 2.3 2.4
+  head .28 .195 -.225 .175 2.3 2.5
+  head .40 .155 -.215 .145 2.2 2.6
+  head .52 .105 -.205 .110 2.1 2.6
+  head .64 .055 -.195 .092 2.1 2.6
+  head .76 .005 -.190 .112 2.2 2.6
+  head .87 -.045 -.190 .158 2.4 2.6
+  head .95 -.085 -.198 .172 2.5 2.6
+  head 1.00 -.130 -.215 .140 2.3 2.4
+loft mandible kind=bone k=.012 by=edges
+  jaw -.08 .05 -.07 .12
+  jaw .10 .04 -.14 .165 2.2 2.2
+  jaw .30 .03 -.14 .145 2.3 2.2
+  jaw .55 .02 -.115 .100 2.3 2.2
+  jaw .78 .015 -.080 .105 2.4 2.3
+  jaw .95 .01 -.060 .138 2.4 2.3
+  jaw 1.04 -.005 -.045 .110 2.2 2.2
+ball chewer~ head .16 -.10 .13 r=.13,.11,.07 k=.05
+knob brow~ head .28 .155 .145 r=.075,.022,.022 k=.025
+eye eye~ head .275 .085 .163 r=.040 yaw=76 pitch=4 tilt=0 open=1.08 h=.56,.52 lid=.005
+cut nostril~ k=.010
+  head .60 .012 .012 .016 f=-.035 o=.070
+  head .72 .026 .026 .024 f=-.075 o=.095
+  head .82 .016 .016 .018 f=-.095 o=.115
+groove lipline~ head 1.02 -.205 .02 : head .96 -.196 .160 : head .84 -.188 .145 : head .68 -.188 .092 : head .50 -.198 .108 : head .34 -.208 .155 w=.012 t=.018 roll=90 tend=0,.1 k=.005
+muscle neckside~ trunk6 .2 .02 .26 : neck5 .5 .04 .15 : head .03 .05 .11  w=.16,.13,.07 t=.06 k=.07
+muscle shoulder~ trunk5 .2 -.05 .46 : trunk6 .2 -.40 .38 : humerus .42 .02 .03  w=.18,.14,.055 t=.065 k=.08
+muscle triceps~ trunk5 .6 -.42 .46 : humerus .35 -.08 .01 : radius .05 -.05 0  w=.11,.12,.045 t=.07 k=.06
+muscle breast~ trunk6 .5 -.56 .12 : humerus .20 .06 .01 : humerus .60 .045 0  w=.16,.13,.05 t=.08 k=.08
+muscle forearm~ humerus .88 -.01 .015 : radius .28 -.015 .02 : mcarp .05 -.01 0  w=.070,.078,.035 t=.07 tend=0,.35 k=.035
+muscle thigh~ loin1 .2 .06 .38 : femur .42 .09 .07 : tibia .08 .10 0  w=.46,.40,.13 t=.20 k=.11
+muscle thighfront~ trunk1 .5 -.30 .40 : femur .44 .16 .03 : tibia .05 .10 0  w=.24,.23,.09 t=.13 k=.10
+muscle ham~ loin2 .8 -.10 .28 : femur .50 -.17 .03 : tibia .20 -.09 0  w=.28,.29,.10 t=.14 k=.11
+muscle tailthigh~ tail6 .5 -.10 .09 : tail2 .5 -.15 .19 : femur .38 -.12 0  w=.11,.21,.11 t=.12 k=.12
+muscle calf~ femur .90 -.06 .01 : tibia .30 -.105 .01 : mtars .04 -.06 0  w=.14,.175,.065 t=.14 tend=0,.35 k=.06
+muscle shin~ femur .97 .06 .01 : tibia .28 .075 .01 : mtars .05 .05 0  w=.08,.095,.045 t=.065 tend=0,.35 k=.05
+ball heel~ sole .05 -.050 0 r=.13,.058,.115 k=.035
+hoof ha~ toeb2~ .75 0 0 len=.12 wide=.052 high=.065 slope=48 turn=-20
+hoof hb~ toec2~ .75 0 0 len=.13 wide=.058 high=.070 slope=48 turn=0
+hoof hc~ toed2~ .75 0 0 len=.12 wide=.050 high=.065 slope=48 turn=22
+hoof hand~ palm~ .85 0 .005 len=.11 wide=.055 high=.070 slope=58
+fine face~ head .55 -.05 .10 r=.55 edge=.014
+fine eyes~ head .275 .085 .163 r=.075 edge=.0045
+skin * thick=.008 gap=.03 slide=.6 edge=.045
+skin trunk*,loin* thick=.010 gap=.08 slide=.85 edge=.055
+skin neck* thick=.008 gap=.045 slide=.8 edge=.038
+skin head,jaw thick=.003 gap=.006 slide=.15 edge=.020
+skin mtars,sole,toe*,mcarp,palm thick=.005 gap=.006 slide=.3 edge=.019
+# hatchling: big head and eyes, short snout, neck and tail (growth of duck-bills: PRIOR)
+mod young skull girth 1.45
+mod young mandible girth 1.45
+mod young head len 1.18
+mod young eye r 1.7
+mod young neck len .72
+mod young tail len .72
+mod young neckflesh girth 1.12

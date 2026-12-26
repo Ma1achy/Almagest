@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/photometric/generated/config';
-import { calibratedPupil } from '../../src/photometric/stpsf';
-import { computeMonochromaticFourierPsf, computePolychromaticBandPsf } from '../../src/photometric/camera-optics';
+import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/engine/config';
+import { calibratedPupil } from '../../src/engine/camera/stpsf';
+import { computeMonochromaticFourierPsf, computePolychromaticBandPsf } from '../../src/engine/camera/camera-optics';
 
 it('selects each WFI cold pupil by filter, including the overlapping F129 and F146 bands', () => {
   for (const b of REGISTERED_BANDS.filter(b => b.instrument === cameras.roman_wfi.instrument)) {

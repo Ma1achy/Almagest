@@ -1,13 +1,13 @@
-import { TelescopePass } from '../../src/photometric/gpu/telescope';
-import { resolveWgslModule } from '../../src/photometric/gpu/wgsl-modules';
-import { PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS } from '../../src/photometric/generated/config';
-import packed from '../../src/shaders/photometric/packed-light.wgsl?raw';
-import histogram from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
-import lightReading from '../../src/shaders/photometric/light-reading.wgsl?raw';
-import bins from '../../src/shaders/photometric/meter-bins.wgsl?raw';
-import splats from '../../src/shaders/photometric/splat-types.wgsl?raw';
-import abi from '../../src/shaders/photometric/generated/abi.wgsl?raw';
-import constants from '../../src/shaders/photometric/generated/constants.wgsl?raw';
+import { TelescopePass } from '../../src/engine/gpu/telescope';
+import { resolveWgslModule } from '../../src/engine/gpu/wgsl-modules';
+import { PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS } from '../../src/engine/config';
+import packed from '../../src/engine/volume/shaders/packed-light.wgsl?raw';
+import histogram from '../../src/engine/camera/shaders/auto-exposure-hist.wgsl?raw';
+import lightReading from '../../src/engine/camera/shaders/light-reading.wgsl?raw';
+import bins from '../../src/engine/camera/shaders/meter-bins.wgsl?raw';
+import splats from '../../src/engine/points/shaders/splat-types.wgsl?raw';
+import abi from '../../src/generated/shaders/abi.wgsl?raw';
+import constants from '../../src/generated/shaders/constants.wgsl?raw';
 import { read } from './read';
 
 /** The image and the light meter's bins, from the telescope's metering last
@@ -33,8 +33,8 @@ export async function meter(survey:keyof typeof SURVEY_PRESETS, pixelScaleArcsec
   for (let i=0; i<plane.length; i+=4) plane.set([1,2,3].map(k=>k*random()**8*20*(random()<.002?500:1)).concat(random()),i);
   device.queue.writeBuffer(pass.input,0,plane);
   const pipe = device.createComputePipeline({layout:'auto',compute:{entryPoint:'build_lum_histogram',module:device.createShaderModule({
-    code:resolveWgslModule('hist.wgsl',{'hist.wgsl':histogram,'light-reading.wgsl':lightReading,'meter-bins.wgsl':bins,'packed-light.wgsl':packed,'splat-types.wgsl':splats,
-      'generated/abi.wgsl':abi,'generated/constants.wgsl':constants})})}});
+    code:resolveWgslModule('hist.wgsl',{'hist.wgsl':histogram,'engine/camera/shaders/light-reading.wgsl':lightReading,'engine/camera/shaders/meter-bins.wgsl':bins,'engine/volume/shaders/packed-light.wgsl':packed,'engine/points/shaders/splat-types.wgsl':splats,
+      'generated/shaders/abi.wgsl':abi,'generated/shaders/constants.wgsl':constants})})}});
   const group = device.createBindGroup({layout:pipe.getBindGroupLayout(0),
     entries:[obs,program,pass.result,hist].map((buffer,binding)=>({binding,resource:{buffer}}))});
   const draw = async (fused:boolean) => {

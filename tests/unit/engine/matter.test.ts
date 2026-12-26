@@ -1,15 +1,15 @@
 // Matter (src/engine/matter): the row, the table, the families and the light. The shader is run by the wgsl_reflect interpreter; no graphics chip has run it.
 import { describe, expect, it } from 'vitest';
 import { LOOK, flat, run } from './twin';
-import type { Bands } from '../../../src/photometric/body/frame';
-import { radiance } from '../../../src/photometric/body/planck';
+import type { Bands } from '../../../src/engine/body/frame';
+import { radiance } from '../../../src/core/planck';
 import { matterAt } from '../../../src/engine/matter/compose';
 import { matterOver } from '../../../src/engine/matter/bare';
 import { matterSkin, matterSky, matterSkyBehind, matterSun, thinLayer } from '../../../src/engine/matter/light';
 import { packMaterial, unpackMaterial } from '../../../src/engine/matter/row';
 import { SUBSTANCES } from '../../../src/engine/matter/substances';
 import { MatterTable, PLANCK, substanceFloats } from '../../../src/engine/matter/table';
-import { NONE, NO_CAUSE, materialRow, type Matter, type MaterialRow, type Substance, type V3 } from '../../../src/engine/matter/types';
+import { NONE, NO_CAUSE, materialRow, type Matter, type MaterialRow, type Substance, type V3 } from '../../../src/core/matter-types';
 
 let state = 7;
 const random = () => (state = (state * 48271) % 2147483647) / 2147483647;

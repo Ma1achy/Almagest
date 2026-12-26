@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/photometric/generated/config';
-import { effectiveProfile, effectiveValue } from '../../src/photometric/observe/effective';
-import { bandKernel } from '../../src/photometric/observe/psf';
+import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/engine/config';
+import { effectiveProfile, effectiveValue } from '../../src/engine/camera/observe/effective';
+import { bandKernel } from '../../src/engine/camera/observe/psf';
 
 // Finite-aperture measurements from the libraries in data/instruments/EFFECTIVE.md.
 // Pixel-centred EE(1), EE(3), outer normalization radius in native pixels.

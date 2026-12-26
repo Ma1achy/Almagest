@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { encodeNodeKey32 } from '../../src/photometric/lod-cache';
-import { brightSpikeBytes, checkPrimitiveCapacity } from '../../src/photometric/gpu/primitive-capacity';
-import abi from '../../src/shaders/photometric/generated/abi.wgsl?raw';
-import types from '../../src/shaders/photometric/splat-types.wgsl?raw';
-import sort from '../../src/shaders/photometric/tile-sort.wgsl?raw';
-import scatter from '../../src/shaders/photometric/tile-prefix-scatter.wgsl?raw';
+import { encodeNodeKey32 } from '../../src/engine/points/lod-cache';
+import { brightSpikeBytes, checkPrimitiveCapacity } from '../../src/engine/gpu/primitive-capacity';
+import abi from '../../src/generated/shaders/abi.wgsl?raw';
+import types from '../../src/engine/points/shaders/splat-types.wgsl?raw';
+import sort from '../../src/engine/points/shaders/tile-sort.wgsl?raw';
+import scatter from '../../src/engine/points/shaders/tile-prefix-scatter.wgsl?raw';
 
 const indices = [65535, 65536, 524279, 524280, 524287, 524288, 524289, 1048575];
 const bank = 1 << 19;

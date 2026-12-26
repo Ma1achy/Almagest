@@ -6,13 +6,13 @@ import { inFrame } from '../../src/engine/stand';
 import { Things } from '../../src/engine/things';
 import { groundPieces } from '../../src/kinds/ground-pieces/index';
 import { KINDS } from '../../src/kinds/index';
-import { CELLS, STORE, direction, faceOf, texelM } from '../../src/photometric/body/land/cube';
-import { makePage } from '../../src/photometric/body/land/page';
-import { PAINTED } from '../../src/photometric/body/land/placed';
-import { groundHeight } from '../../src/photometric/body/land/relief';
-import { blockLevel } from '../../src/photometric/body/land/strewn';
-import { twoSuns } from '../../src/photometric/body/scene';
-import type { V3 } from '../../src/photometric/body/light';
+import { CELLS, STORE, direction, faceOf, texelM } from '../../src/core/cube';
+import { makePage } from '../../src/kinds/planet/land/page';
+import { PAINTED } from '../../src/kinds/planet/land/placed';
+import { groundHeight } from '../../src/kinds/planet/land/relief';
+import { blockLevel } from '../../src/kinds/planet/land/strewn';
+import { twoSuns } from '../../src/engine/body/scene';
+import type { V3 } from '../../src/core/sunlight';
 
 const R = 3.3895e6, dry = { seed: 4, gravity: 3.71, oldestGyr: 3.85, strewn: 'mars' as const }, bare = { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, levelOf = (m: number) => Math.round(Math.log2(texelM(R, 0) / m));
 const at = (u: number, v: number): V3 => [...direction(2, u, v)] as V3, n = 2 ** blockLevel(R);
@@ -47,8 +47,9 @@ it('puts the maker\'s stones on that ground at any place, each in one cell', () 
   expect(count).toBeGreaterThan(20);
 }, 120000);
 it('is switched on by the scene\'s own record, and a tool\'s word goes before it', () => {
-  const t = new Things(), s = twoSuns(), w = s.spheres.find(x => x.id === 'world')!; t.follow(KINDS, s); expect(t.chosen).toEqual({});
-  w.land = { ...w.land!, strewn: 'mars' }; t.follow(KINDS, s); expect(Object.keys(t.chosen)).toEqual(['ground-pieces']); expect(t.none).toBe(false);
+  const t = new Things(), s = twoSuns(), w = s.spheres.find(x => x.id === 'world')!; t.follow(KINDS, s); expect(Object.keys(t.chosen!)).toEqual(['loose-stones']);
+  const land = w.land!; delete w.land; t.follow(KINDS, s); expect(t.chosen).toEqual({});
+  w.land = { ...land, strewn: 'mars' }; t.follow(KINDS, s); expect(Object.keys(t.chosen)).toEqual(['ground-pieces']); expect(t.none).toBe(false);
   t.chosen = {}; expect(t.none).toBe(true); t.chosen = null; expect(t.none).toBe(false); t.follow(KINDS, null); expect(t.none).toBe(true);
   expect(KINDS.some(k => k.id === 'red-deer')).toBe(false);
 });

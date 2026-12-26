@@ -84,7 +84,7 @@ Interface with `exp/full-spectrum`: their "local lights" should be `ctx.hii` (po
 
 Conditions, then history, then the picture. Each step has its own parameter, and off gives the older result.
 
-### Birth gas (`gatheredClouds`, `gas/gather.ts`, `gather.wgsl`)
+### Birth gas (`gatheredClouds`, `makers/galaxy/physics/gas/gather.ts`, `gather.wgsl`)
 
 The birth clump and giant cloud of section 2 were smooth gas laid on top. A complex's cloud is now drawn together from the disc's own gas. Gas now at distance y from the birthplace came from x on the same line:
 
@@ -106,7 +106,7 @@ The birth clump and giant cloud of section 2 were smooth gas laid on top. A comp
 - **How far it stirs the disc**: outside the cloud is the place the gas left. Every part of it keeps at least half its gas (A), so L is at most 1.7 times the radius the gas came from: median 312 pc, 95 % under 1.1 kpc. The first form went on past R as if the cloud had no end; L was 600 pc in the median and up to 4.1 kpc, and moved gas 1 kpc away by another 1 kpc. The longest, 1.37 kpc, is what the disc demands: a cloud of 1.8e7 Msun at 3.5 kpc, where the gas has 9.4 Msun/pc^2, holds all the gas of a disc within 785 pc; it comes from 822. Over the 14 clouds above 5e6 Msun the gas comes from 1.09 times that least radius in the median (1.23 at 1 to 5e6, 1.39 below, where the cloud is thinner than the layer, so a ball must be wider than a disc), and L is 1.8 to 2.3 times it, which is the price of leaving half. Clouds go between 9 and 12 Myr.
 - Clusters form only inside the bound cloud, by density^1.5.
 
-### Eddies (`liveEddies`, `nebular/stir.ts`, `hii_stir`)
+### Eddies (`liveEddies`, `makers/galaxy/physics/nebular/stir.ts`, `hii_stir`)
 
 How far the front is moved is the eddy's speed over the front's own. Eddies: s = s1 L^0.5 with s1^2 / 3 = 2 pi G S / 5 from the cloud's column (D; Heyer+2009 find s ~ S^0.5 L^0.5, M). Front: cII sqrt(nII / n0), equal pressures (D). At most as far as the region is old.
 
@@ -297,7 +297,7 @@ H II regions (this branch) and remnants, wind shells and planetary nebulae (`clo
 | Free step | `hii_limit` | in `rm_side` (`RM_LEAN`, `RM_STRIDE`) | gap over (c + lean sqrt(1 - c^2)), c the cosine between ray and radius; the lean read from the map, not a constant |
 | Light of a piece | `hii_edge_mean`, `hii_volume`: filled volume, wind hollow, ionisation layers, wall | `rm_piece`, `rm_layer`: thin sheet | the parameter: a profile kind per region |
 | Where the light goes | into the step (`hii_step`), which the dust reads | a list of glows per span (`rm_glow`) | open: a thick volume needs the step, a sheet is cheaper as a glow |
-| CPU twin | `volume/hii-map.ts` `sampleHii`, `walkHii` | `volume/remnant-map.ts` `sampleShell`, `walkShell` | one sampler, one walk, two profiles |
+| CPU twin | `kinds/nebula/hii-map.ts` `sampleHii`, `walkHii` | `volume/remnant-map.ts` `sampleShell`, `walkShell` | one sampler, one walk, two profiles |
 
 Order: the shared free step first, then the read, the atlas last. Not to be merged before the remnant code runs on this engine.
 

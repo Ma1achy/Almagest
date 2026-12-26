@@ -1,0 +1,17 @@
+# Pawing at the ground
+root -.03 0 -.01 0 0 0
+foot fore.r .20 0 .16 30
+foot fore.l .02 0
+foot hind.l -.06 .01
+foot hind.r .10 -.01
+neck1 -8
+neck2 -8
+neck3 -6
+neck4 -4
+neck5 -4
+neck6 -8
+head -8
+ear -30 6 -10
+tail1 14
+tone humerus .8
+tone femur .4

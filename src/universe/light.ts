@@ -1,7 +1,7 @@
 // From a member of a family to its record, its light, and the 64 bytes a renderer takes.
-import { type Name, uniform } from '../photometric/census/chance';
-import { galaxy, type Galaxy } from '../photometric/census/galaxy';
-import { BAND_NAMES, BANDS, NB } from '../photometric/census/starlight';
+import { type Name, uniform } from './census/chance';
+import { galaxy, type Galaxy } from './census/galaxy';
+import { BAND_NAMES, BANDS, NB } from './census/starlight';
 import { ENTRY_BYTES, LOG_STEP, LOG_ZERO, type GalaxyRecord, type Vec3 } from './interface';
 import { exp, log } from './det';
 import { direction, type Member, type Moment } from './members';

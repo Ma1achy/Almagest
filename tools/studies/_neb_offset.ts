@@ -1,7 +1,7 @@
 // How far young regions stand downstream of the molecular ridge, by age, and that gathering keeps the gas.
 import { scene } from '../nebular/craft/region';
-import { gathered } from '../../src/photometric/physics/gas/gather';
-import { evalSpiralKinematics } from '../../src/photometric/subsystems/galaxy-field';
+import { gathered } from '../../src/makers/galaxy/physics/gas/gather';
+import { evalSpiralKinematics } from '../../src/makers/galaxy/subsystems/galaxy-field';
 const s = scene() as any, k = s.gas.kpcPerUnit, N = 1440;
 const rows: { age: number; off: number; law: number; r: number }[] = [];
 for (const c of s.clusters) {

@@ -8,8 +8,8 @@
 // readback agrees only to the filter's precision; that is a separate test.
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import { VtTwin, VT_DUST, VT_GAMER, VT_NEB, type VtRay, type VtSpan, type V3 } from '../../src/photometric/volume/sample-twin';
+import traverse from '../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
+import { VtTwin, VT_DUST, VT_GAMER, VT_NEB, type VtRay, type VtSpan, type V3 } from '../../src/engine/volume/sample-twin';
 import { buildFixture, lcg } from './vt-fixture';
 import { samplerSource } from './vt-sampler-source';
 

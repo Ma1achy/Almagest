@@ -1,0 +1,77 @@
+# Rana temporaria, grown, snout to vent 75 mm. MILLIMETRES. Resting stance: legs half open, so that thigh, shin and foot grow as separate flesh; a sitting frog is a pose. Lengths: docs/objects/reptiles.md, Records.
+body common-frog cell=.23
+bone root - from=0,0,24 len=.5 dir=0
+chain trunk root n=4 len=30 dir=26,14 from=0,0,0 range=-10,10,-10,10,-6,6
+bone head trunk4 len=22.5 dir=2 range=-30,30,-10,10,-10,10
+chain loin root n=3 len=25 dir=206,236 from=0,0,0 range=-20,20,-10,10,-6,6
+bone humerus~ trunk4 from=.2,-9,8.5 len=17 dir=205 splay=52 r=3.2,2.7,2.6 front=0,0,1 range=-120,120,-120,120,-120,120 k=1.4
+bone radius~ humerus~ len=15 dir=-52 splay=8 r=2.9,3.0,2.1 front=1,0,0 range=-120,120,-120,120,-120,120 k=1.2
+bone hand~ radius~ len=5.5 dir=-12 splay=6 front=0,0,1 range=-120,120,-120,120,-120,120
+bone femur~ loin3 from=.55,-1.5,5.5 len=36 dir=6 splay=46 r=5.6,6.6,3.6 front=0,0,1 range=-120,120,-120,120,-120,120 k=2.4
+bone tibia~ femur~ len=40 dir=190 splay=38 r=3.6,4.3,3.1 front=0,0,1 range=-120,120,-120,120,-120,120 k=1.6
+bone tarsus~ tibia~ len=20 dir=-14 splay=44 r=3.0,2.25,2.4 front=0,0,1 range=-120,120,-120,120,-120,120 k=1
+bone foot~ tarsus~ len=5 dir=-4 splay=36 front=0,0,1 range=-120,120,-120,120,-120,120
+chain fingera~ hand~ n=2 len=7.0 from=.8,0,-2.0 dir=6,-10 splay=-34 r=1.05,0.95,0.90 k=.7
+chain fingerb~ hand~ n=2 len=6.6 from=1,0,-.8 dir=8,-10 splay=-8 r=1.0,0.90,0.86 k=.7
+chain fingerc~ hand~ n=3 len=10.5 from=1,0,.8 dir=10,0,-10 splay=20 r=1.05,0.95,0.90 k=.7
+chain fingerd~ hand~ n=3 len=8.0 from=.8,0,2.0 dir=8,0,-10 splay=52 r=1.0,0.90,0.86 k=.7
+chain toea~ foot~ n=2 len=9 from=.6,0,-1.9 dir=4,-6 splay=8 r=1.0,0.90,0.86 k=.7
+chain toeb~ foot~ n=3 len=15 from=.9,0,-1.2 dir=6,-6 splay=20 r=1.05,0.95,0.90 k=.7
+chain toec~ foot~ n=4 len=23 from=1,0,-.3 dir=6,0,-6 splay=31 r=1.1,0.99,0.95 k=.7
+chain toed~ foot~ n=5 len=33 from=1,0,.6 dir=6,2,-6 splay=43 r=1.15,1.03,0.99 k=.7
+chain toee~ foot~ n=4 len=23 from=.8,0,1.6 dir=6,0,-6 splay=57 r=1.1,0.99,0.95 k=.7
+loft palm~ k=1
+  radius .97 2.0 2.0 2.1
+  hand .45 1.5 1.5 2.9 2.2 2.5
+  hand 1.0 1.1 1.1 2.5 2.2 2.5
+loft sole~ k=1
+  tarsus .95 1.9 1.7 2.0
+  foot .5 1.3 1.2 2.5 2.2 2.5
+  foot 1.0 1.1 1.0 2.4 2.2 2.5
+loft bulk k=3
+  head .10 5.4 7.5 11.6 2.5 2.2
+  trunk4 .35 5.6 11.0 13.0 2.5 2.2
+  trunk3 .5 5.8 13.8 14.6 2.5 2.3
+  trunk2 .5 5.8 15.6 15.8 2.5 2.4
+  trunk1 .4 5.6 16.4 15.8 2.4 2.4
+  loin1 .3 5.4 15.6 14.2 2.3 2.4
+  loin2 .4 5.0 12.4 11.4 2.2 2.3
+  loin3 .3 4.4 8.4 8.2 2.2 2.2
+  loin3 .95 2.4 3.6 3.8
+loft skull kind=bone k=1.6
+  trunk4 .8 5.2 7.0 11.0 2.4 2.2
+  head .10 5.4 6.4 12.6 2.8 2.2
+  head .32 5.1 5.4 12.2 3.0 2.3
+  head .55 4.5 4.6 10.2 3.0 2.3
+  head .76 3.7 3.9 7.2 2.8 2.3
+  head .905 2.5 2.9 4.3 2.4 2.4
+loft jaw kind=bone k=.5
+  trunk4 .8 2.4 3.4 9.0 2 2.3 f=-5.4
+  head .08 2.0 3.2 10.7 2 2.4 f=-5.6
+  head .32 1.7 2.9 10.5 2 2.4 f=-5.4
+  head .58 1.3 2.4 8.3 2 2.4 f=-4.8
+  head .80 1.0 1.8 5.3 2 2.3 f=-4.0
+  head .90 .9 1.2 4.0 2 2.2 f=-3.4
+muscle shoulder~ trunk3 .5 -5 11.5 : humerus .15 .8 0 : humerus .6 .8 0  w=5.0,4.2,2.0 t=2.6 k=2
+muscle breast~ trunk3 .5 -8.5 4 : humerus .15 -1 0 : humerus .6 -1 0  w=5.0,3.8,1.8 t=2.0 k=2.6
+muscle forearm~ humerus .85 0 .8 : radius .35 .6 1.0 : hand .1 0 0  w=2.2,2.7,1.2 t=2.1 tend=0,.3 k=1
+muscle quad~ loin2 .7 -2.5 7.0 : femur .42 1.6 2.6 : tibia .06 1.2 0  w=4.6,5.2,2.2 t=3.8 k=2.4 tend=0,.12
+muscle ham~ loin3 .8 -1.8 3.2 : femur .45 -1.6 -2.8 : tibia .08 -1.0 -.8  w=4.6,5.4,2.0 t=3.9 k=2.4 tend=0,.12
+muscle calf~ femur .95 -1.2 0 : tibia .28 -2.0 1.2 : tarsus .02 -1.6 0  w=3.4,4.4,2.0 t=3.5 tend=0,.35 k=1.6
+muscle shin~ femur .97 1.2 0 : tibia .30 1.6 -.6 : tarsus .1 1.0 0  w=2.4,3.0,1.2 t=2.3 tend=0,.35 k=1.4
+ball orbit~ head .46 2.9 6.9 r=4.9,4.2,4.3 k=1.8
+swell hump root 0 5 0 r=9,5,8 amp=1.1
+swell snoutside~ head .74 -.6 6.6 r=5,3,3 amp=.5
+eye eye~ head .47 4.35 8.05 r=3.75 yaw=66 pitch=20 open=.97 h=.66,.54 lid=.42 tilt=0
+cut nostril~ k=.2
+  head .885 .50 .50 .55 f=2.0 o=3.2
+  head .885 .50 .50 .55 f=3.4 o=4.6
+groove lipline~ head 1.04 -2.05 0 : head .985 -2.1 1.9 : head .88 -2.3 4.8 : head .60 -3.0 9.4 : head .30 -3.5 12.3 : head .06 -4.4 13.1  w=1.0 t=.13 roll=90 tend=0,.10 k=.18
+fine nose head .92 0 0 r=5 edge=.32
+fine mouth~ head .5 -3 11 r=7 edge=.42
+skin * thick=.15 gap=.6 slide=.6 edge=.75
+skin head thick=.08 gap=.08 slide=.1 edge=.48
+skin finger*,toe* thick=.03 gap=.03 slide=.1 edge=.32
+skin hand,foot,tarsus thick=.05 gap=.1 slide=.2 edge=.42
+skin radius,tibia,humerus,femur thick=.10 gap=.4 slide=.5 edge=.60
+knob heel~ tibia .985 -1.2 0 r=3.0,3.2,2.9 k=2

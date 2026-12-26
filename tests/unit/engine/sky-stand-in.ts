@@ -12,4 +12,5 @@ fn far_light(d: vec3f) -> FarLight {
   let band = exp(-abs(z) * 7.0) * (0.35 + exp(2.0 * n.x - 2.0)); let dust = exp(-3.0 * exp(-pow(z / 0.05, 2.0)) * max(0.6 + 1.6 * clouds, 0.0)); var light = fs_view.bright * (band * dust * (1.0 + 0.6 * clouds) * vec3f(1.0, 0.86, 0.72) + 0.02 * vec3f(0.7, 0.8, 1.0));
   if (fs_view.net > 0.5) { let a = vec2f(atan2(n.y, n.x), asin(clamp(n.z, -1.0, 1.0))) * 18.0 / 3.14159265; let g = abs(fract(a + 0.5) - 0.5); light = fs_view.bright * (0.05 + select(0.0, 1.0, min(g.x * sqrt(1.0 - n.z * n.z), g.y) < 0.03)) * vec3f(1.0); }
   return FarLight(light, vec3f(1.0), true);
-}`;
+}
+fn far_veil(d: vec3f, far: f32) -> vec3f { return vec3f(1.0); }`;

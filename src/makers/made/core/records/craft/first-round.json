@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "id": "first-round",
+ "base": "one person once round the world",
+ "step": 2,
+ "people": "harbour-city-now",
+ "seed": 22,
+ "kind": "rocket",
+ "when": 1961,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "kero",
+   "kero",
+   "kero"
+  ],
+  "side": 4,
+  "core": 0.2,
+  "fins": 0,
+  "lean": 0.12
+ },
+ "need": {
+  "load": 600,
+  "crew": 1,
+  "days": 1
+ },
+ "place": {},
+ "look": {
+  "tank": "grey",
+  "skirt": "ribg",
+  "nose": "white"
+ },
+ "state": {}
+}

@@ -21,7 +21,7 @@ const sizeOf = (p: Packed) => p.data.reduce((s, d) => s + d.byteLength, 0);
 
 /** Makes knots and keeps the last few, each with its whole line of parents. */
 export class Web {
-  private held = new Map<string, Knot>();
+  readonly held = new Map<string, Knot>();
   bytes = 0; made = 0; seconds = 0; readonly byLevel = new Array(FINEST + 1).fill(0) as number[];
   constructor(readonly seed: number, public room = 30e6) {}
 

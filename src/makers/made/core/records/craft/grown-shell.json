@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "id": "grown-shell",
+ "base": "a shell of ribs that carries a still sea",
+ "step": 7,
+ "people": "reef-mind",
+ "seed": 114,
+ "kind": "ship",
+ "when": 9000,
+ "craft": {
+  "join": "grown",
+  "drive": "bent",
+  "bend": "shell",
+  "size": 600,
+  "sym": 1
+ },
+ "need": {},
+ "place": {},
+ "look": {
+  "tank": "scale",
+  "nose": "nacre",
+  "frame": "shell"
+ },
+ "state": {},
+ "rule": "matter may be packed to the weight of a star in a wall a few metres thick, and hold"
+}

@@ -1,0 +1,9 @@
+{
+ "v": 1, "id": "bag-roost",
+ "base": "a heap of loose rock taken in a net and spun until it opened: its own rubble is ground and shield",
+ "people": "wing-folk", "seed": 22, "kind": "bag",
+ "craft": { "strength": 2.4e9, "density": 1600, "piece": 25, "join": "spun", "cell": 0.3, "trad": 300 },
+ "need": { "crew": 60000, "each": 900, "work": 6.0e7, "gravity": 2.6, "radius": 900, "length": 1100, "pressure": 60000, "ground": 45000, "supply": 20, "sunlight": 5.0e8 },
+ "shape": { "hill": 34, "spill": 260 },
+ "place": { "sun": 700, "shade": 0.0, "sink": 120 }, "state": { "worn": 0.6, "done": 1 }
+}
