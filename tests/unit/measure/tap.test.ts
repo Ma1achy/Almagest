@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { belongs } from '../../../src/measure/modules';
-import { Tap, caller, type TapOptions } from '../../../src/measure/tap';
-import { account, cover, frameGpuMs } from '../../../src/measure/timeline';
+import { belongs } from '../../../src/app/measure/modules';
+import { Tap, caller, type TapOptions } from '../../../src/app/measure/tap';
+import { account, cover, frameGpuMs } from '../../../src/app/measure/timeline';
 import { madeUpDevice } from './made-up-device';
 
 function engine(d: GPUDevice) {

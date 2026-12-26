@@ -1,0 +1,17 @@
+# Nosing its own flank at a fly
+root 0 .02 -.008 0 0 0
+thorax* 0 -3
+foot fore.l .05 0
+foot fore.r -.03 0
+foot hind.l -.05 0
+foot hind.r .06 0
+neck1 -14 -24
+neck2 -14 -26
+neck3 -12 -26
+neck4 -8 -24
+neck5 -4 -20
+neck6 0 -16
+head 6 -18
+ear -40 0 0
+tail1 6 -24
+tail2 0 -20

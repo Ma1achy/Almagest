@@ -1,0 +1,5 @@
+camera aim=horse,eye.r off=.75,-1.25,.10 shift=.03,.05,-.03 fov=30 size=1600,1000
+view sun 300 24
+view spp 24
+view cloud .2
+animal horse kind=horse pose=horse-stand seed=4 cond=-.1 budget=1.8

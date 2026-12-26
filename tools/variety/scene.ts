@@ -2,39 +2,40 @@
 // renderer's shaders (lab.js): npx vite-node tools/variety/scene.ts '{"class":"remnants","from":0,"count":100,"n":256}' > scene.json
 // n: size of the largest map. march: '{"name":"RM_KNOTS=90u,RM_STRIDE=0.4"}' adds a march with other constants, to compare step rules.
 // Objects are ordered by a hash of their seed, so a sheet is a fair draw from the whole population.
-import fieldSrc from '../../src/shaders/photometric/dust-field.wgsl?raw';
-import traverseSrc from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import nebSrc from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
-import dustIrSrc from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
-import gatherSrc from '../../src/shaders/photometric/volume/gather.wgsl?raw';
-import { SAMPLE_WGSL as sampleSrc } from '../../src/photometric/volume/sample-wgsl';
-import pnSrc from '../../src/shaders/photometric/volume/pn-march.wgsl?raw';
-import marchSrc from '../../src/shaders/photometric/volume/remnant-march.wgsl?raw';
+import { readFileSync } from 'node:fs';
+import fieldSrc from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
+import traverseSrc from '../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
+import nebSrc from '../../src/engine/volume/shaders/vt-neb.wgsl?raw';
+import dustIrSrc from '../../src/engine/volume/shaders/dust-ir.wgsl?raw';
+import gatherSrc from '../../src/engine/volume/shaders/gather.wgsl?raw';
+import { SAMPLE_WGSL as sampleSrc } from '../../src/engine/volume/sample-wgsl';
+import pnSrc from '../../src/kinds/nebula/shaders/pn-march.wgsl?raw';
+import marchSrc from '../../src/kinds/remnant/march.wgsl?raw';
 import probeSrc from './probe.wgsl?raw';
-import { dustFieldUniform } from '../../src/photometric/physics/dust/field';
-import { gamerLut, GAMER_DEFAULTS } from '../../src/photometric/physics/dust/gamer';
-import { STIR_N, stirFlow, stirTile } from '../../src/photometric/physics/nebular/stir';
-import { NEBULAE_AT, STIR_STRETCH } from '../../src/photometric/volume/tiles';
-import { findScenario } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { VT_SHELL_BUILD_WGSL } from '../../src/photometric/volume/fill';
-import { PnRows, ShellRows, VT_FRAME_ROWS as F, VT_PN_ROWS, VT_SHELL_ROWS, VT_SYSTEM_ROWS, VtFrameRow } from '../../src/photometric/volume/layout';
-import { lightBox, lightRow, SHELL_ATLAS, shapeBox, shapeRow, SHELL_SIZES, shellCellBytes, shellJob, shellPasses, shellRows, shellWorkFloats, sizeRow } from '../../src/photometric/volume/remnant-gpu';
-import { coarseAt, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, PN_GLOBULE_ROWS } from '../../src/photometric/volume/pn-gpu';
-import { PN_FLOATS } from '../../src/photometric/physics/planetary/population';
-import { pnTexels } from '../../src/photometric/volume/pn-map';
-import { fineCentre } from '../../src/photometric/volume/prims';
-import type { Shell } from '../../src/photometric/volume/remnants';
-import { sceneDust, sceneField } from '../../src/photometric/physics/gas/birthplace';
-import { discMean } from '../../src/photometric/physics/gas/scene-gas';
-import { haPerMillionLsunR, nebulaGroupRatio, nebulaUnit, NEBULA_LOG_AGE } from '../../src/photometric/spectra';
-import { VtTree } from '../../src/photometric/volume/tree';
+import { dustFieldUniform } from '../../src/makers/galaxy/physics/dust/field';
+import { gamerLut, GAMER_DEFAULTS } from '../../src/makers/galaxy/physics/dust/gamer';
+import { STIR_N, stirFlow, stirTile } from '../../src/makers/galaxy/physics/nebular/stir';
+import { NEBULAE_AT, STIR_STRETCH } from '../../src/engine/volume/tiles';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { VT_SHELL_BUILD_WGSL } from '../../src/engine/volume/fill';
+import { PnRows, ShellRows, VT_FRAME_ROWS as F, VT_NODE_WORDS, VT_PN_ROWS, VT_SHELL_ROWS, VT_SYSTEM_ROWS, VtFrameRow } from '../../src/engine/volume/layout';
+import { lightBox, lightRow, SHELL_ATLAS, shapeBox, shapeRow, SHELL_SIZES, shellCellBytes, shellJob, shellPasses, shellRows, shellWorkFloats, sizeRow } from '../../src/kinds/remnant/maps.gpu';
+import { coarseAt, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, PN_GLOBULE_ROWS } from '../../src/kinds/nebula/pn-gpu';
+import { PN_FLOATS } from '../../src/makers/galaxy/physics/planetary/population';
+import { pnTexels } from '../../src/kinds/nebula/pn-map';
+import { fineCentre } from '../../src/engine/volume/prims';
+import type { Shell } from '../../src/kinds/remnant/population';
+import { sceneDust, sceneField } from '../../src/makers/galaxy/physics/gas/birthplace';
+import { discMean } from '../../src/makers/galaxy/physics/gas/scene-gas';
+import { haPerMillionLsunR, nebulaGroupRatio, nebulaUnit, NEBULA_LOG_AGE } from '../../src/makers/galaxy/spectra';
+import { VtTree } from '../../src/engine/volume/tree';
 
-const want = { class: 'remnants', from: 0, count: 100, n: 256, march: {}, ...JSON.parse(process.argv[2] ?? '{}') } as { class: 'remnants' | 'wind' | 'planetary' | 'bench'; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean; march: Record<string, string> };
+const want = { class: 'remnants', from: 0, count: 100, n: 256, march: {}, ...JSON.parse(process.argv[2] ?? '{}') } as { class: 'remnants' | 'wind' | 'planetary' | 'bench'; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean; /** A file of shells to draw in the place of the scene's (src/engine/study/shells.json). */ records?: string; march: Record<string, string> };
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 const ctx = generateProceduralSplats(findScenario('milky_way')!.params).structureCtx, kpc = ctx.gas!.kpcPerUnit, pc = 1000 * kpc;
 const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x7feb352d); h = Math.imul(h ^ h >>> 15, 0x846ca68b); return (h ^ h >>> 16) >>> 0; };
-const shells = ctx.remnants!.shells, wind = (s: Shell) => s.id[0] === 'w';
+const shells = want.records ? Object.values(JSON.parse(readFileSync(want.records, 'utf8')) as Record<string, { shells: Shell[] }>).flatMap(o => o.shells) : ctx.remnants!.shells, wind = (s: Shell) => s.id[0] === 'w';
 const objects = new Map<string, Shell[]>();
 for (const s of shells) if ((want.class === 'wind') === wind(s)) { const id = (wind(s) ? 'w' : 's') + /\d+/.exec(s.id)![0]; objects.set(id, [...objects.get(id) ?? [], s]); }
 const ids = [...objects.keys()].sort((a, b) => mix(+a.slice(1)) - mix(+b.slice(1))), picked = want.only ?? Array.from({ length: want.count }, (_, i) => want.from + i);
@@ -85,7 +86,7 @@ const pnOrder = pn ? Array.from({ length: pn.count }, (_, i) => i).sort((a, b) =
 const FAR = 30;
 function pnObject(index: number) {
   const i = pnOrder[index]!, id = pn!.ids[i]!, o = i * PN_FLOATS, d = pn!.data, c: V3 = [d[o]!, d[o + 1]!, d[o + 2]!], r = d[o + 3]!, slots3 = pnSlots(), slot = slots3[want.n >= 256 ? 0 : 1]!;
-  const { rows, prims } = pnPrims(pn!, { singles: Uint32Array.of(i), groups: new Float64Array(0) }, base), t = pnTexels(id, slot.n, slot.m), u = (k: number) => mix(id + 977 * (k + 1) + 7919 * (want.view ?? 0)) / 2 ** 32;
+  const { rows, prims } = pnPrims(pn!, { singles: Uint32Array.of(i), shown: Float32Array.of(1) }, base), t = pnTexels(id, slot.n, slot.m), u = (k: number) => mix(id + 977 * (k + 1) + 7919 * (want.view ?? 0)) / 2 ** 32;
   const z = 2 * u(0) - 1, a = 2 * Math.PI * u(1), q = Math.sqrt(1 - z * z), view = [q * Math.cos(a), q * Math.sin(a), z], roll = 2 * Math.PI * u(2);
   PnRows.writeSome({ map: { x: slot.x, y: slot.y, n: t.n, m: t.m }, size: { grid: t.rOutPc, rms: t.rmsPc, outer: r, globules: 0 } }, rows);
   const reachPc = t.rOutPc, first = base + VT_PN_ROWS, knots = globuleRows(id, view.map(x => -x * FAR * reachPc / r) as V3, want.n >= 256 ? 2.5 / 1000 / (FAR * reachPc / r) * reachPc / r : 1);
@@ -116,5 +117,5 @@ tables.set(dustFieldUniform(sceneDust(ctx)), 4 * F); tables.set([0, 1, kpc, 1], 
 const tree = new VtTree();
 tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0], aabbLo: [-4, -4, -1], aabbHi: [4, 4, 1], rootLevel: -2, maxLevel: 4, kpcPerUnit: kpc, tableRow: F, eyeRow: F });
 process.stdout.write(JSON.stringify({ common: [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc].map(strip).join('\n') + '\n', march: marches, build: VT_SHELL_BUILD_WGSL, objects: list, pcPerUnit: pc, far: FAR, units: lightUnits(),
-  tables: b64(tables), tableRows: base + Math.max(VT_SHELL_ROWS * slots.length, VT_PN_ROWS + PN_GLOBULE_ROWS), primsMax: slots.length, placeRow: VtFrameRow.places, shellAtlas: [SHELL_ATLAS.width, SHELL_ATLAS.height], tiles: [PN_ATLAS[0], NEBULAE_AT + PN_ATLAS[1], Math.max(NEBULAE_AT, PN_ATLAS[2])], nebulaeAt: NEBULAE_AT,
+  tables: b64(tables), tableRows: base + Math.max(VT_SHELL_ROWS * slots.length, VT_PN_ROWS + PN_GLOBULE_ROWS), primsMax: slots.length, nodeWords: VT_NODE_WORDS, placeRow: VtFrameRow.places, shellAtlas: [SHELL_ATLAS.width, SHELL_ATLAS.height], tiles: [PN_ATLAS[0], NEBULAE_AT + PN_ATLAS[1], Math.max(NEBULAE_AT, PN_ATLAS[2])], nebulaeAt: NEBULAE_AT,
   systems: Array.from(new Uint32Array(tree.systemBuffer().buffer)), lut: Array.from(gamerLut(GAMER_DEFAULTS)), stir: Array.from(stirTile(STIR_STRETCH)), flow: Array.from(stirFlow(stirTile(STIR_STRETCH))), stirN: STIR_N }));

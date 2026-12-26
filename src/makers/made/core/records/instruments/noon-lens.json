@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "noon-lens",
+ "base": "a lens on a level axis between two pillars: it times the stars as they cross the meridian",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 3136,
+ "step": "iron",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 1,
+  "field": 0.4,
+  "aim": "meridian"
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

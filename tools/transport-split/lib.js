@@ -9,7 +9,7 @@ if (!window.__draw) { window.__draw = r.render.bind(r); r.render = () => v.getSt
 const draw = window.__draw;
 const idle = () => Q.onSubmittedWorkDone();
 const mp = await import(args.motionUrl ?? '/tests/motion-paths.ts');
-const scen = await import(args.scenUrl ?? '/src/bench/scenarios.ts');
+const scen = await import(args.scenUrl ?? '/src/app/bench/scenarios.ts');
 const canvas = document.querySelector('#galaxy-canvas');
 const W = args.W ?? (args.inPage ? canvas.width : 1512), H = args.H ?? (args.inPage ? canvas.height : 945);
 const copy = document.createElement('canvas');

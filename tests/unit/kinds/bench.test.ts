@@ -1,0 +1,46 @@
+import { expect, it } from 'vitest';
+import { changeAtPx, edges, lineup } from '../../../tools/kinds/levels';
+import { benchWorld, sample } from '../../../tools/kinds/example';
+import { template } from '../../../src/kinds/template';
+import { scenes } from '../../../src/kinds/template/scenes';
+import { choose, inPixels } from '../../../src/engine/choose';
+import { ballMesh } from '../../../src/engine/surface/ball';
+import { onWorld } from '../../../tools/kinds/site';
+import { Things } from '../../../src/engine/things';
+import { groundOf } from '../../../src/engine/surface/frame';
+
+it('draws all levels at the same distance and still waits for the real mesh', () => {
+  const { item } = sample(template, scenes, 0);
+  const { shown, pose } = lineup(template, item, 1, scenes[0]!.sun);
+  const row = pose(0), off = inPixels(200, 1000, 1);
+  expect(row.items.map(i => choose(shown, i.data, off, () => true).draw)).toEqual([0, 1, 2]);
+  expect(choose(shown, row.items[2]!.data, off, () => false)).toEqual({ want: 2, draw: 0 });
+  expect(choose(template, item.data, off, () => true).draw).toBe(0);
+  expect(pose(Math.PI).items[0]!.place.turn[2]).toBeCloseTo(1);
+  const r = shown.reachM(item);
+  expect(changeAtPx(template, item, 0, 1000, 1)).toBeCloseTo(2 * r * 1000 / (146 + r));
+  expect(changeAtPx(template, item, 2, 1000, 1)).toBeNull();
+  expect(benchWorld().spheres.map(s => s.id)).toEqual(['sun a', 'world']);
+  expect(benchWorld().spheres[1]!.land).toBeUndefined();
+  const things = new Things(), world = benchWorld();
+  const eye = onWorld(world, 1, shown, pose(0), things);
+  expect(eye.place?.at.frame.id).toBe(groundOf(world, 'world'));
+  expect(eye.flyPos?.every(Number.isFinite)).toBe(true);
+  expect([...things.index.all()].map(e => choose(e.kind, e.item.data, off, () => true).draw)).toEqual([0, 1, 2]);
+});
+
+it('keeps the chosen seed and rejects missing addresses', () => {
+  expect(sample(template, scenes, 1)).not.toEqual(sample(template, scenes, 0));
+  expect(sample(template, scenes, 1)).toEqual(sample(template, scenes, 1));
+  expect(() => sample(template, scenes, 0, 'missing')).toThrow('address');
+  const k = { ...template, place: { layers: [{ cellM: 1, reachM: 1 }], items: function* () { yield scenes[0]!.items[0]!; } } };
+  expect(sample(k, scenes, 0, 'site|0|0,0,0|0|template|0').item.data).toEqual(scenes[0]!.items[0]!.data);
+  expect(() => sample(k, scenes, 0, 'site|0|0,0,0|0|template|1')).toThrow('No such item');
+});
+
+it('finds a missing face and a doubled face', () => {
+  const { index } = ballMesh(1);
+  expect(edges(index)).toEqual({ open: 0, shared: 0 });
+  expect(edges(index.slice(3)).open).toBe(3);
+  expect(edges(new Uint32Array([...index, ...index.slice(0, 3)])).shared).toBe(3);
+});

@@ -9,7 +9,7 @@ export const LIGHT_ERROR = 0.01;
 export const LEAST_PX = 0.4;
 /** Radius in pixels between which the mesh of a thing that can be a point fades into it: over `point` there is only the mesh, under `mesh` only the point. */
 export const POINT_PX = { point: 3, mesh: 1.5 } as const;
-/** Most things in one picture; over it the farthest are left out, and counted. */
+/** Most things in one picture; over it those that look smallest are left out, and counted. */
 export const MOST_ITEMS = 4096;
 
 /** How far a level may be off here: a length, m, and a share of its light. */
@@ -23,7 +23,7 @@ export function wanted(levels: readonly Level<any>[], data: unknown, off: LevelC
 }
 /** That level, or the finest ready one below it. Level 0 is always ready. */
 export function choose(kind: AnyKind, data: unknown, off: LevelChoice, ready: (level: number) => boolean): { want: number; draw: number } {
-  const want = wanted(kind.levels, data, off);
+  const want = (import.meta.env.DEV ? kind.previewLevel?.(data) : undefined) ?? wanted(kind.levels, data, off);
   let draw = want;
   while (draw > 0 && !ready(draw)) draw--;
   return { want, draw };
@@ -40,7 +40,12 @@ export function inView(s: Seen, camera: Pick<CameraState, 'width' | 'height'>, f
 
 /** Not where the kind shows it at all. */
 export const outOfRange = (s: Seen): boolean => { const r = s.entry.kind.rangeM?.(s.entry.item.data); return !!r && (s.originM + s.entry.reachM < r[0] || s.distM > r[1]); };
-/** What goes into the picture: large enough, in view, the nearest first up to the cap. Same outcome for any order of `all`. */
+/** Radius a thing seems to have, over its distance; without end for what the eye is in. */
+const wide = (s: Seen) => s.originM <= s.entry.reachM ? Infinity : s.entry.reachM / s.originM;
+/**
+ * What goes into the picture, the nearest first: large enough and in view. Over the cap the largest in the picture stay: a wood at the far side of a meadow and the tree in front of it, before
+ * the smallest of the blades between. Same outcome for any order of `all`.
+ */
 export function pick(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, most = MOST_ITEMS): { items: Seen[]; small: number; over: number } {
   let small = 0;
   const kept: Seen[] = [];
@@ -51,6 +56,7 @@ export function pick(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'h
     if (s.entry.reachM * focalPx < LEAST_PX * s.originM) { small++; continue; }
     if (inView(s, camera, focalPx)) kept.push(s);
   }
-  kept.sort((a, b) => a.distM - b.distM || a.originM - b.originM || (a.entry.key < b.entry.key ? -1 : 1));
-  return { items: kept.slice(0, most), small, over: Math.max(0, kept.length - most) };
+  const near = (a: Seen, b: Seen) => a.distM - b.distM || a.originM - b.originM || (a.entry.key < b.entry.key ? -1 : 1), over = Math.max(0, kept.length - most);
+  if (over) { const size = new Map(kept.map(s => [s, wide(s)])); kept.sort((a, b) => { const x = size.get(a)!, y = size.get(b)!; return x === y ? near(a, b) : y - x; }); kept.length = most; }
+  return { items: kept.sort(near), small, over };
 }

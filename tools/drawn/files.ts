@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
-import type { Sheet } from '../../src/photometric/drawn/page';
-import type { Texture } from '../../src/photometric/drawn/paper';
+import type { Sheet } from '../../src/engine/drawn/page';
+import type { Texture } from '../../src/engine/drawn/paper';
 
 export const ROOT = process.cwd();
 /** 8-bit PNG without interlace: values, channels. */

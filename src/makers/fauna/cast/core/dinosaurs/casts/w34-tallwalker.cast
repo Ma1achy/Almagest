@@ -1,0 +1,8 @@
+# Tallwalkers at the edge of the wood. INVENTED, world w34
+place w34-river
+camera size=1600,900 fov=62
+view spp 14
+view sun 262 24
+animal near kind=tallwalker at=54,64 yaw=140 seed=3 go=1.6,2.2 coarse=1.2
+animal far kind=tallwalker at=74,92 yaw=95 seed=8 go=1.4,3.1 coarse=1.6 size=.95
+animal herd kind=reedhorn at=36.5,58.5 yaw=160 seed=2 go=.9,1.2

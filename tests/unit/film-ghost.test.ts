@@ -1,5 +1,5 @@
 import {expect, it} from 'vitest';
-import {filmParameters} from '../../src/photometric/film/parameters';
+import {filmParameters} from '../../src/engine/film/parameters';
 
 // Ren Ng, CS184/284A, Camera Lenses, slide 118, double Gauss (mm).
 // https://cs184.eecs.berkeley.edu/sp25/assets/lectures/15-16-camera-lenses.pdf#page=118

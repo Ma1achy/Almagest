@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { composition } from '../../src/photometric/physics/abundances';
-import { params } from '../../src/photometric/physics/data/params';
-import { topHat } from '../../src/photometric/physics/spectrum/band';
-import { EV, H, evOfNu, integrateLog, nuOfEv, umOfNu } from '../../src/photometric/physics/spectrum/domain';
-import { ElementEmissivity, SOLAR, elementWeights } from '../../src/photometric/physics/spectrum/element-emissivity';
-import { freeFreeEmissivity } from '../../src/photometric/physics/spectrum/freefree';
+import { composition } from '../../src/makers/galaxy/physics/abundances';
+import { params } from '../../src/makers/galaxy/physics/data/params';
+import { topHat } from '../../src/makers/galaxy/physics/spectrum/band';
+import { EV, H, evOfNu, integrateLog, nuOfEv, umOfNu } from '../../src/core/spectrum-domain';
+import { ElementEmissivity, SOLAR, elementWeights } from '../../src/makers/galaxy/physics/spectrum/element-emissivity';
+import { freeFreeEmissivity } from '../../src/makers/galaxy/physics/spectrum/freefree';
 
-const b = readFileSync(new URL('../../src/photometric/physics/data/element-emissivity.u16', import.meta.url));
+const b = readFileSync(new URL('../../src/makers/galaxy/physics/data/element-emissivity.u16', import.meta.url));
 const raw = new Uint16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
 const umOfEv = (ev: number) => umOfNu(nuOfEv(ev));
 const only = (z: number) => new ElementEmissivity(raw, SOLAR.map((_, i) => +(i === z - 1)));

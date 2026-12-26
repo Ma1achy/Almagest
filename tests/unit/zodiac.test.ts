@@ -1,12 +1,12 @@
-// Dust between the planets (body/zodiac.ts, body/zodiac.wgsl): the Sun's own zodiacal light, other stars by their record, and nothing without one.
+// Dust between the planets (engine/body/zodiac.ts, engine/body/shaders/zodiac.wgsl): the Sun's own zodiacal light, other stars by their record, and nothing without one.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { bodyTraceCode } from '../../src/photometric/body/pass';
-import { zodiLight, zodiTable, zodiWgsl, ZODI_CLOUDS, ZODI_HEAT, ZODI_ROWS, ZODI_STEPS, zodiacPart } from '../../src/photometric/body/zodiac';
-import { AU_M, SUN_RADIUS_M, type BodyScene } from '../../src/photometric/body/scene';
-import { radiance } from '../../src/photometric/body/planck';
-import type { BodyFrame } from '../../src/photometric/body/frame';
-import type { V3 } from '../../src/photometric/body/light';
+import { bodyTraceCode } from '../../src/engine/body/pass';
+import { zodiLight, zodiTable, zodiWgsl, ZODI_CLOUDS, ZODI_HEAT, ZODI_ROWS, ZODI_STEPS, zodiacPart } from '../../src/engine/body/zodiac';
+import { AU_M, SUN_RADIUS_M, type BodyScene } from '../../src/engine/body/scene';
+import { radiance } from '../../src/core/planck';
+import type { BodyFrame } from '../../src/engine/body/frame';
+import type { V3 } from '../../src/core/sunlight';
 
 const SR = (Math.PI / 648000) ** 2, bands = (um: number) => ({ channels: [0, 1, 2].map(() => [[um, 1]]) as [number, number][][], z: 0 });
 const mag = (nmgyPerSr: number) => 22.5 - 2.5 * Math.log10(nmgyPerSr * SR);

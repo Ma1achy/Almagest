@@ -1,6 +1,6 @@
 /** How a point of light far over white is shown with a kernel: telescope-wings.wgsl adds the laws outside the kernel's square and takes their light from the source's own pixel. */
-import type { Kernel } from '../../src/photometric/observe/psf';
-import { wingAt, wingShare, type Wings } from '../../src/photometric/observe/wings';
+import type { Kernel } from '../../src/engine/camera/observe/psf';
+import { wingAt, wingShare, type Wings } from '../../src/engine/camera/observe/wings';
 
 /** Pixels a point of the shader's glare: its GRID. */
 export const GLARE = 4;

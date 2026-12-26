@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test';
 import {readFileSync} from 'node:fs';
-import {validateReport,type BenchmarkReport} from '../src/bench/schema';
+import {validateReport,type BenchmarkReport} from '../src/app/bench/schema';
 
 const ready = () => Boolean(window.__galaxyViewer?.getState().lastTelemetry);
 
@@ -20,7 +20,7 @@ test('benchmark short suite downloads a valid report',async({page})=>{
   expect(validateReport(report)).toEqual([]);
   expect(report.completed).toBe(true);
   expect(report.suite).toBe('short');
-  expect(report.runs.map(r=>r.id)).toEqual(['i60/survey/dpr1','i60/survey/native','i60/film/dpr1']);
+  expect(report.runs.map(r=>r.id)).toEqual(['galaxy/survey/dpr1','galaxy/survey/native','galaxy/film/dpr1']);
   expect(report.errors).toEqual([]);
   const webgpu=report.device.backend==='webgpu';
   // A DPR 1 page skips native as a duplicate; a high-DPR page runs it after calibrating canvas memory.
@@ -37,11 +37,11 @@ test('benchmark short suite downloads a valid report',async({page})=>{
     if (webgpu && report.device.timestampQuery) expect(run.phases.flight!.gpu.coverage).toBeGreaterThan(0);
     expect(run.phases.hold?.fps ?? null).toBeNull();
   }
-  // The gate judges the survey flight at native size, DPR 1 as a second line; this suite covers one outside scene.
+  // The gate judges the survey flight at native size, DPR 1 as a second line; this suite covers one galaxy place.
   for (const gate of [report.summary.gate,report.summary.gateDpr1]) {
-    expect(gate.scenes.i60).toMatchObject({status:'ok',group:'outside'});
-    expect(gate.scenes.i60!.frames).toBeGreaterThan(0);
-    expect(gate.groups.outside!.missing).toEqual(['close','edge','face']);
+    expect(gate.scenes.galaxy).toMatchObject({status:'ok',group:'galaxy'});
+    expect(gate.scenes.galaxy!.frames).toBeGreaterThan(0);
+    expect(gate.groups.galaxy!.missing).toEqual(['disc']);
   }
   expect([report.summary.gate.canvas,report.summary.gateDpr1.canvas]).toEqual(['native','dpr1']);
   if (webgpu && report.device.timestampQuery) {
@@ -89,7 +89,7 @@ test('benchmark resumes after a real loss when no adapter comes back',async({pag
   // A real device loss (destroy) with every later adapter request refused, as
   // WebKit does: the runner ends at once (no recovery wait), the page reloads
   // with the suite's checkpoint and continues. The stub does not survive the reload.
-  await page.goto('./?benchmark=short&benchScenes=i60&benchOptics=survey');
+  await page.goto('./?benchmark=short&benchScenes=galaxy&benchOptics=survey');
   await page.waitForFunction(ready,null,{timeout:90000});
   await page.waitForFunction(()=>window.__interface?.digicam.running?.stage?.includes('dpr1 · flight'),null,{timeout:120000});
   const lostAt=Date.now();

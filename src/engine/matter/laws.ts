@@ -3,7 +3,7 @@
  * it falls under a pixel. A pattern never just stops: its slope goes on as roughness, its shares as their mean.
  * All of it is asked in metres, on the item's own axes, in space; `flat_of` is the one place where a surface is laid flat.
  */
-import { NONE, type MaterialRow, type V3 } from './types';
+import { NONE, type MaterialRow, type V3 } from '../../core/matter-types';
 
 export const lawsWgsl = /* wgsl */`
 // The offline interpreter keeps a product as a double and loses its low bits: tests put an exact one in this place.

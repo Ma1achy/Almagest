@@ -1,0 +1,35 @@
+// The atlas of worlds: its records, laws, sketches and mixes, as the old program had them.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'vitest';
+import order from '../../../src/guide/atlas/order.json';
+import { all, shown, write } from '../../../src/guide/atlas/record';
+import { faults, idle, open, SOURCES, together } from '../../../src/guide/atlas/check';
+import * as L from '../../../src/guide/atlas/laws';
+import { exp, ln, sin, atan, pow } from '../../../src/guide/atlas/num';
+import { asks, unfit } from '../../../src/guide/atlas/asks';
+import { blend, drawn, lend } from '../../../src/guide/atlas/mix';
+import { mark, panel, sheet } from '../../../src/guide/atlas/sketch';
+import { toClimate, toHome, toLand, toSite } from '../../../src/guide/atlas/adapt';
+const ws = all(), near = (a: number, b: number, e: number) => assert.ok(Math.abs(a / b - 1) < e, `${a} ${b}`), base = ws[0]!;
+const solar = (mass: number, radius: number, far: number, p: number, gas: string, T: number, albedo: number) => ({ ...base, host: undefined, moons: [], body: { ...base.body, kind: 'planet' as const, mass, radius, albedo, inner: 0 }, stars: [{ kind: 'sun', mass: 1, lum: 1, teff: 5772, far }], air: { p, mix: { [gas]: 1 } }, T });
+test('sums agree with the usual ones', () => { for (const x of [0.001, 0.5, 1, 3, 700]) { near(ln(x) + 100, Math.log(x) + 100, 1e-13); near(exp(ln(x)), x, 1e-12); near(atan(x), Math.atan(x), 1e-12); } for (let x = -9; x < 9; x += 0.37) assert.ok(Math.abs(sin(x) - Math.sin(x)) < 1e-12); near(pow(2, 0.5), Math.SQRT2, 1e-13); });
+test('laws give Earth, Venus, Mars and Titan', () => { const e = solar(1, 1, 1, 1.013, 'N2', 15, 0.3); near(L.gravity(1, 1), 9.82, 0.01); near(L.year(e), 365.25, 0.002); near(L.bare(e), 255, 0.01); assert.ok(L.tauWanted(e) < L.tauMost(e)); assert.ok(L.grip(e) > 6); assert.ok(L.grip({ ...e, air: { p: 1, mix: { H2: 1 } } }) < 6); near(L.tide({ ...e, stars: [], moons: [{ mass: 0.0123, radius: 0.27, far: 384.4 }] }), 0.54, 0.02);
+  const v = solar(0.815, 0.95, 0.723, 92, 'CO2', 464, 0.77); assert.ok(L.tauWanted(v) < L.tauMost(v)); const m = solar(0.107, 0.532, 1.524, 0.006, 'CO2', -60, 0.25); assert.ok(L.tauWanted(m) < L.tauMost(m)); assert.ok(L.grip(m) > 5.5); const t = solar(0.0225, 0.404, 9.58, 1.5, 'N2', -179, 0.3); assert.ok(L.tauWanted(t) < L.tauMost(t)); assert.ok(L.grip(t) > 5.5); near(L.span('water', 1.013)![1], 373, 0.005); assert.equal(L.span('carbonic', 1), null); near(L.kardashev(1e16), 1, 1e-9); near(L.sunWidth(e), 0.533, 0.01); });
+test('256 worlds, 64 in each group', () => { assert.ok(ws.length >= 256); for (const g of ['quiet', 'strange', 'life', 'people']) assert.ok(ws.filter(w => w.group === g).length >= 64, g); });
+test('no fault that a record does not own up to', () => { for (const w of ws) { assert.deepEqual(open(w), [], w.id); assert.deepEqual(idle(w), [], w.id); } });
+test('names, seeds and ideas are never shared', () => { assert.deepEqual(together(ws).filter(s => !s.startsWith('close')), []); });
+test('names of worlds elsewhere in the project are not used again', () => { const taken = 'tethra halyard nox limn dyad mere salina ebb aloft holm sel vesper lyre rove pane keel umbra terra swift eyeball dune twins winter kiln reef brim clang mast tallow thicket rope fly moor earth moon mars venus'.split(' '); for (const w of ws) assert.ok(!taken.includes(w.id), w.id); });
+test('the checker catches a broken world', () => { const w = ws.find(w => w.id === 'skerry')!; const r = (o: object) => faults({ ...w, ...o }).map(f => f.rule); assert.deepEqual(r({}), []); assert.ok(r({ T: 200 }).includes('warmth')); assert.ok(r({ air: { p: 1, mix: { H2: 1 } } }).includes('air-kept')); assert.ok(r({ body: { ...w.body, age: 30 } }).includes('star-age')); assert.ok(r({ body: { ...w.body, day: 1 } }).includes('spin')); assert.ok(r({ life: { ...w.life!, stand: 1e4 } }).includes('energy')); assert.ok(r({ idea: 'A majestic world.' }).includes('form')); });
+test('life and builders are off by default', () => { for (const w of ws) { const s = shown(w); assert.equal(s.life, null); assert.equal(s.people, null); } assert.ok(shown(ws.find(w => w.life)!, { imaginedLife: true }).life); });
+test('each part is at home in its own world', () => { for (const w of ws) { for (const k of ['ground', 'life', 'people'] as const) assert.equal(unfit(w.asks[k], w), null, w.id + ' ' + k); assert.deepEqual(asks(w), w.asks); } });
+test('the same bits twice: sketches and mixes', () => { assert.equal(panel(ws[5]!), panel(ws[5]!)); assert.equal(sheet(ws.slice(0, 8), 'x'), sheet(ws.slice(0, 8), 'x')); assert.deepEqual(drawn(ws, 40, 3).map(x => x.out), drawn(ws, 40, 3).map(x => x.out)); });
+test('a mix leaves its parents alone and keeps the place', () => { const [a, b] = [ws.find(w => w.id === 'haar')!, ws.find(w => w.id === 'grit')!], A = write(a), m = lend(a, b, 'life'); assert.equal(write(a), A); assert.equal(m.world.life!.plans, b.life!.plans); assert.equal(m.world.ground, a.ground); assert.deepEqual(m.left, []); assert.equal(blend(a, b, 0.5).world.air.p > 0, true); });
+test('no sketch holds a number that is not one', () => { for (const w of ws) assert.ok(!/NaN|undefined|Infinity/.test(panel(w)), w.id); });
+test('every record turns into the others', () => { for (const w of ws) for (const r of [toLand(w), toClimate(w), toHome(w), toSite(w)]) for (const [k, v] of Object.entries(r)) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${w.id} ${k}`); });
+test('sources are named and used words exist', () => { for (const w of ws) for (const s of w.sources) assert.ok(s in SOURCES); assert.ok(Object.keys(SOURCES).length >= 40); const o = order as unknown as [string][]; assert.equal(o.length, 24); for (const [n] of o) assert.ok(ws.some(w => w.name === n), n); assert.ok(o.filter(([n]) => ws.find(w => w.name === n)!.group === 'quiet').length >= 6); });
+test('draws the same sketches and marks and makes the same mixes as the old program', () => {
+  const sha = (l: string[]) => createHash('sha256').update(l.join('\n')).digest('hex');
+  assert.equal(sha(ws.map(w => panel(w))), '310717bec951d877dc106843c62864da6d1e4b1d5920e666887cbfd9655c813e'); assert.equal(sha(ws.map(w => mark(w))), '0f005e28b00fe1eb511e9b2e4755143b05f250e06fd8458d707a437faecdce8e');
+  assert.equal(sha([sheet(ws.slice(0, 32), 'x')]), '6890d6b4aee92a2ba0c139f71fe16e9c7251094522b50694435348e5600efb43'); assert.equal(drawn(ws, 2000, 7).filter(x => !x.out.left.length).length, 1495);
+}, 60000);

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SCENES } from '../../../src/kinds/scenes';
 import { kindCode, layoutsOf, rowValues } from '../../../src/engine/compose';
 import { FAMILIES } from '../../../src/engine/matter/families/index';
-import type { MaterialRow } from '../../../src/engine/matter/types';
+import type { MaterialRow } from '../../../src/core/matter-types';
 import { newFields } from '../../../src/engine/fields/stubs';
 import { cellKey, type Cell, type Item, type PlaceContext, type SettingsSpec } from '../../../src/engine/kind';
 import { cellLevel } from '../../../src/engine/place';
@@ -17,6 +17,8 @@ const BANDS = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]] as [number, numbe
 const LONG = 3000;
 const jobsOf = (l: AnyKind['levels'][number]) => [l, ...l.more ?? []].flatMap(m => m.needs?.job ? [m.needs.job] : []);
 export const isSlow = (k: AnyKind) => Object.values(k.jobs ?? {}).some(j => j.estimateMs > LONG);
+/** Kinds whose smallest scene takes minutes to make: these tests see nothing of them. alien-places.test.ts holds the islands; fungi.test.ts holds the fungi, niches.test.ts the cave's roof; nothing holds the dark world's places yet. */
+const ONLY_HEAVY: readonly string[] = ['rock-place', 'sea-isle', 'fungi', 'rock-roof'];
 export function freeTests(kinds: readonly AnyKind[], slow: boolean): void {
 // All of this runs without a pause, a minute and more on a busy machine: let the runner hear from it between two tests, or it gives up.
 afterEach(() => new Promise<void>(r => { setTimeout(r); }));
@@ -30,7 +32,7 @@ describe.each(kinds.map(k => [k.id, k] as const))('%s', (id, k) => {
     return [...by].filter(([m]) => { const use = m ? k.levels[level]!.more![m - 1]! : k.levels[level]!; return use.corners || use.needs?.job; }).map(([m, pieces]) => [m, { ...item, pieces, groups: undefined }]);
   };
   const scenes = (SCENES[id] ?? []).filter(s => !s.heavy), items = scenes.flatMap(s => s.items);
-  if (!slow) it('has scenes', () => expect(items.length).toBeGreaterThan(0));
+  if (!slow) it('has scenes', () => { if (ONLY_HEAVY.includes(id)) expect((SCENES[id] ?? []).length).toBeGreaterThan(0); else expect(items.length).toBeGreaterThan(0); });
 
   if (!slow) it('writes a whole row, the same twice', () => {
     const { row } = layoutsOf(k);
@@ -80,10 +82,14 @@ describe.each(kinds.map(k => [k.id, k] as const))('%s', (id, k) => {
   });
 
   it('gives the same work back from its jobs', () => {
-    for (const [name, job] of Object.entries(k.jobs ?? {}).filter(([n]) => mine(n))) for (const { data } of items.slice(0, 2)) {
-      const of = job.of?.(data) ?? data, a = job.run(structuredClone(of)), b = job.run(of);
-      expect(a.words.length === b.words.length && a.words.every((x, i) => x === b.words[i]) && a.index.every((x, i) => x === b.index[i]), name).toBe(true);
-      const drawn = a.index.length || a.corners || 0; expect(drawn % 3).toBe(0); expect(drawn).toBeGreaterThan(0);
+    for (const [name, job] of Object.entries(k.jobs ?? {}).filter(([n]) => mine(n))) {
+      // Things that ask for the same work are one: the first two patches of ground ask for the same stones, a minute's work each time.
+      const asks = new Map(items.slice(0, 2).map(({ data }) => { const of = job.of?.(data) ?? data; return [plain(of), of] as const; }));
+      for (const of of asks.values()) {
+        const a = job.run(structuredClone(of)), b = job.run(of);
+        expect(a.words.length === b.words.length && a.words.every((x, i) => x === b.words[i]) && a.index.every((x, i) => x === b.index[i]), name).toBe(true);
+        const drawn = a.index.length || a.corners || 0; expect(drawn % 3).toBe(0); expect(drawn).toBeGreaterThan(0);
+      }
     }
   }, 300_000);
 

@@ -1,8 +1,8 @@
 // One line in: JSON of LAW changes. One line out: the relations the fit compares.
 import './hooks.mjs';
 import { createInterface } from 'node:readline';
-const src = new URL('../../../src/photometric/census/', import.meta.url).href;
-const { LAW, forgetMeans } = await import(src + 'galaxy.ts'), { sampleSpace } = await import(src + 'population.ts');
+const src = new URL('../../../src/', import.meta.url).href;
+const { LAW, forgetMeans } = await import(src + 'universe/census/galaxy.ts'), { sampleSpace } = await import(src + 'universe/census/population.ts');
 const start = structuredClone(LAW), hosts = Number(process.argv[2] ?? 420);
 const erf = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x)), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x < 0 ? -y : y; };
 for await (const line of createInterface({ input: process.stdin })) {

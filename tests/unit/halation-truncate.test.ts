@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { loadTable, stencils } from '../../src/photometric/film/halation';
-import { library } from '../../src/photometric/film/device';
-import { truncateTaps } from '../../src/photometric/film/halation-pass';
-import type { Medium } from '../../src/photometric/film/device';
+import { loadTable, stencils } from '../../src/engine/film/halation';
+import { library } from '../../src/engine/film/device';
+import { truncateTaps } from '../../src/engine/film/halation-pass';
+import type { Medium } from '../../src/engine/film/device';
 
 it('keeps the same strongest halation taps at every speed and each level sum', async () => {
   await loadTable('cinestill');

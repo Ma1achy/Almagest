@@ -1,4 +1,4 @@
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');const {spiralArmAngleAtR,evalSpiralKinematics}=await import(P+'subsystems/galaxy-field') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');const {spiralArmAngleAtR,evalSpiralKinematics}=await import(P+'makers/galaxy/subsystems/galaxy-field') as any;
 const s=generateProceduralSplats({...findScenario('milky_way')!.params}),c=s.structureCtx,g=c.gas!,k=g.kpcPerUnit;const t=c.hii!.clusters.find((x:any)=>x.id==='104.0.0');
 const r=Math.hypot(t.centre[0],t.centre[1]),ph=Math.atan2(t.centre[1],t.centre[0]);
 console.log('target R',(r*k).toFixed(3),'arms',c.arms.map((_:any,j:number)=>{const a=spiralArmAngleAtR(c,j,r,evalSpiralKinematics(c,r).dustPhaseRad);const d=Math.atan2(Math.sin(ph-a),Math.cos(ph-a));return (d*r*k*1000*Math.sin(Math.atan(c.tanPitch))).toFixed(0)+' pc'}));

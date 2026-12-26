@@ -4,10 +4,11 @@
  */
 import { kind, type Item } from '../../engine/kind';
 import { randF32 } from '../../core/rng';
-import craftWgsl from '../../craft/craft.wgsl?raw';
-import { PIECE_ROW, jobsOf, meshesOf, pieceValues, type Piece } from '../../craft/pieces';
-import { MATTER, ROOM_K, STUFF_ROW, STUFF_WORDS, stuffCode } from '../../craft/stuff';
+import craftWgsl from '../../makers/craft/craft.wgsl?raw';
+import { PIECE_ROW, jobsOf, meshesOf, pieceValues, type Piece } from '../../makers/craft/pieces';
+import { MATTER, ROOM_K, STUFF_ROW, STUFF_WORDS, stuffCode } from '../../makers/craft/stuff';
 import { phase, rate } from '../../universe/clock';
+import { going } from '../../makers/craft/going';
 import { MESHES, build, parts } from './form';
 import { work, type Ship } from './work';
 import wgsl from './ship.wgsl?raw';
@@ -18,6 +19,7 @@ export const spaceShip = kind({
   id: 'space-ship',
   under: ['body', 'system', 'galaxy'],
   imagined: true,
+  ...going<Ship, Piece>('space-ship', (n, place, t) => shipItem(n, place, shipOf(t.seed, { sunWm2: t.sunWm2 }))),
   reachM: (item: Item<Ship, Piece>) => parts(item.data).reachM * 1.001,
   levels: OFF.map((lengthM, l) => { const { own, more } = meshesOf(MESHES, l); return { error: () => ({ lengthM, light: 0.01 }), bytes: () => [0, 2e5, 1.2e6, 4.5e6, 9e6][l]!, ...own, more, ...l === 0 && { whole: true as const } }; }),
   row: { fixed: { ...STUFF_ROW, warm_k: 'f32', lit: 'f32' }, time: { way: 'f32' } },
@@ -25,7 +27,7 @@ export const spaceShip = kind({
   time: (s, t) => ({ way: 2 * Math.PI * phase(t, rate(60 / s.spinRpm)) }),
   piece: { row: PIECE_ROW, values: pieceValues },
   jobs: jobsOf(MESHES, OFF, 100, build),
-  gpu: { wgsl: `${STUFF_WORDS}\n${craftWgsl}\n${stuffCode('space_ship')}\n${wgsl}` },
+  gpu: { gloss: true, wgsl: `${STUFF_WORDS}\n${craftWgsl}\n${stuffCode('space_ship')}\n${wgsl}` },
 });
 
 /** The makers' own one, `mars-spin`: six people, 30 t of goods, 700 days, a third of their weight on the way. */

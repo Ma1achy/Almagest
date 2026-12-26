@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "sight-avenue",
+ "base": "two files of stones and a far mark: where the Sun rises on one day of the year",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 2614,
+ "step": "stone",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 900,
+  "field": 1,
+  "aim": "rise"
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

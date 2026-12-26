@@ -27,8 +27,8 @@ try {
       console.log(i, job.id, mode);
       const {frames, ...meta} = await page.evaluate(async ({j,mode})=>{
         const s = window.__galaxySession;
-        const flags = await import('/src/photometric/physics/galaxy-model.ts');
-        const {instrumentFor} = await import('/src/core/camera-state.ts');
+        const flags = await import('/src/makers/galaxy/physics/galaxy-model.ts');
+        const {instrumentFor} = await import('/src/engine/camera/camera-state.ts');
         if (+flags.USE_GAS_FIELD!==mode || +(flags.USE_D1_DUST || flags.USE_GALAXY_POTENTIAL)!==mode)
           throw Error('Experiment flags changed');
         s.setScene({preset:j.preset, params:j.params});
@@ -44,7 +44,7 @@ try {
           }
           let bar = {};
           if (j.barPrior) {
-            const {votedBar} = await import('/src/photometric/from-votes-photometric.ts');
+            const {votedBar} = await import('/src/makers/galaxy/from-votes-photometric.ts');
             const {incidence, a2, extent} = j.barPrior;
             bar = votedBar(p, incidence, a2, extent);
             bar.bpPseudobulge = .46 * bar.bar;
@@ -56,7 +56,7 @@ try {
           enableDeepField:j.part==='deep field', freezeDetectorNoise:true,
         }});
         if (j.survey==='custom_bands') {
-          const {REGISTERED_BANDS} = await import('/src/photometric/generated/config.ts');
+          const {REGISTERED_BANDS} = await import('/src/engine/config.ts');
           const bands = j.rgb.map(b=>REGISTERED_BANDS.find(v=>v.id==='jwst.nircam.'+b));
           s.setInstrument({obs:{bandIds:bands.map(b=>b.id),
             bandWavelengthsUm:bands.map(b=>b.effectiveWavelengthUm)}});
