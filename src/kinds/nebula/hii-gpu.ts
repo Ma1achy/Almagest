@@ -20,6 +20,7 @@ import type { SumRegion } from './hii-sum';
 import { CRAFT_BLOCK, CRAFT_MIN_MAP, craftRegion, type CraftedRegion } from './crafted-gpu';
 import { birthCloud, birthGas, CLOUD_N, CLUSTER_PC, clusterStars, discMean, frontAge, frontPast, frontReach, leakedPhotons, meanFront, lineMix, regionPast, RIM_MEAN, sourceSpread, type BirthCloud, type HiiCluster } from '../../makers/galaxy/scene/hii-clusters';
 import { Table } from '../../engine/table';
+import { mapSizes } from '../../engine/visible';
 import { HiiRows, VT_FRAME_ROWS, VT_HII_ROWS, VT_SYSTEM_ROWS, VtPrimKind, VtSysRows } from '../../engine/volume/layout';
 import { sumRecord, type RegionLight, type VtPrimSource } from '../../engine/volume/prims';
 
@@ -233,6 +234,7 @@ export class VtHii {
   built = 0;
   /** Some regions wait for a later frame's maps. */
   waiting = false;
+  omitted = 0;
 
   constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
     this.atlas = new Shelves(device, 'hii front maps', ATLAS_WIDTH, 3);
@@ -262,7 +264,7 @@ export class VtHii {
       kept.push({ from: before!.firstRow + VT_HII_ROWS * old.row, r });
       r.slot = old.slot; r.slot!.region = r; r.map = old.map; r.known = old.known; r.front = old.front; r.far = old.far; r.craft = old.craft;
     }
-    this.scene = scene; this.built = 0; this.from = '';
+    this.scene = scene; this.built = this.omitted = 0; this.from = '';
     if (!kept.length) { this.atlas.clear(); write(); return; }
     // With more regions than seats, those were given by number, before the eye is known: one that has a map takes the seat of one that has none.
     const late = kept.filter(k => k.r.row < 0), spare = late.length ? scene!.regions.filter(r => r.row >= 0 && !r.slot) : [];
@@ -334,16 +336,13 @@ export class VtHii {
     const sc = this.scene;
     if (!sc) return 0;
     this.seat(tables, eyes);
-    const seen = sc.regions.filter(r => r.row >= 0 && r.share > 0).map(r => {
+    const seen = sc.regions.filter(r => r.row >= 0 && r.share > 0);
+    const { want, omitted } = mapSizes(SIZES, seen, r => {
       const e = eyes[r.system]!, c = r.c.centre;
-      return { r, px: r.radius / r.pc / Math.max(pix * Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2]), 1e-12) };
-    }).filter(s => s.px > SIZES[SIZES.length - 1]!.px).sort((a, b) => b.px - a.px);
-    const room = new Map<number, number>(SIZES.map(s => [s.n, s.count])), want = new Map<Region, number>();
-    for (const { r, px } of seen) for (const s of SIZES) {
-      // A held map stays until its region is well below the size's threshold: no rebuilding back and forth.
-      if (px < s.px * (r.slot?.n === s.n ? 0.7 : 1) || !room.get(s.n)) continue;
-      room.set(s.n, room.get(s.n)! - 1); want.set(r, s.n); break;
-    }
+      const radiusPx = r.radius / r.pc / Math.max(pix * Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2]), 1e-12);
+      return { key: r.system + '/' + r.c.id, radiusPx, held: r.slot?.n ?? 0 };
+    });
+    this.omitted = omitted;
     const Q = this.device.queue, rowAt = (r: Region) => sc.firstRow + VT_HII_ROWS * r.row;
     const lost: Region[] = [];
     for (const s of this.slots) if (s.region && want.get(s.region) !== s.n) { lost.push(s.region); s.region.slot = null; s.region = null; }
@@ -353,7 +352,10 @@ export class VtHii {
     for (const [r, n] of want) if (!r.slot) {
       // One whose map only changes size is built at once: it is on screen already.
       if (texels + n * n > TEXELS_A_FRAME && !lost.includes(r)) { this.waiting = true; continue; }
-      if (r.crafted && r.craft === undefined && n >= CRAFT_MIN_MAP) { if (crafted++ >= CRAFT_A_FRAME) continue; r.craft = this.craftOf(r); }
+      if (r.crafted && r.craft === undefined && n >= CRAFT_MIN_MAP) {
+        if (crafted++ >= CRAFT_A_FRAME) { this.waiting = true; continue; }
+        r.craft = this.craftOf(r);
+      }
       const s = this.slots.find(x => x.n === n && !x.region)!;
       s.region = r; r.slot = s; jobs.push(r); texels += n * n;
       Object.assign(s, this.atlas.at(String(n), n + n / 2 + 4, n + 8, s.i));

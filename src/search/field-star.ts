@@ -1,3 +1,4 @@
+import { elements } from '../universe/elements';
 import { granule, spotted, boilS, spotsAt } from '../kinds/star/star';
 import { sunLike, sunSpots } from '../kinds/star/sun';
 import { placed, systemFrame } from '../engine/body/system';
@@ -20,7 +21,13 @@ export const starFields = [
   star('physics', 'day', 'Spin period', 's', s => Math.abs(s.sun()!.day), [], log),
   star('physics', 'gravity', 'Surface gravity', 'm/s²', s => gravity(s.sun()!), ['star.mass', 'star.radius'], log),
   star('physics', 'light', 'Luminosity', 'W', s => luminosity(s.sun()!), ['star.radius', 'star.temperature'], log),
-  star('chemistry', 'metals', 'Metals of the catalogue star', 'dex', s => s.star()!.metals),
+  star('chemistry', 'metals', 'Birth iron over solar', 'dex', s => s.star()!.metals, ['star.Fe', 'star.H']),
+  star('chemistry', 'elements', 'Birth mass in heavy elements', 'mass share', s => {
+    const mix = s.star()!.elements;
+    return mix && 1 - mix.H - mix.He;
+  }, ['star.H', 'star.He'], log, true),
+  ...elements.map(e => star('chemistry', e, e + ' at birth', 'mass share', s => s.star()!.elements?.[e],
+    ['galaxy.' + e, 'system.age', 'galaxy.gradient', 'galaxy.yields', 'galaxy.winds'], log)),
   surface('physics', 'granule', 'Granule size', 'stellar radii', s => live(s)
     ? granule(s.sun()!.temperature, gravity(s.sun()!), s.sun()!.radius) : null, [...inputs, 'star.radius']),
   surface('physics', 'boil', 'Cell turnover time', 's', s => live(s) ? boilS(s.sun()!.temperature, gravity(s.sun()!)) : null, inputs),
@@ -32,8 +39,8 @@ export const starFields = [
     if (!sphere?.star) return null;
     return sunLike(sphere) ? sunSpots(sphere, s.time).length : spotsAt(sphere.star, sphere.temperatureK, s.time).spots.length;
   }, ['star.spots', 'star.gravity']),
-  ...missing('star', 'sun', 'chemistry', 'The atmosphere uses fixed helium and scaled electron donors', {
-    elements: 'Individual birth elements', burning: 'Elements by depth and age',
+  ...missing('star', 'sun', 'chemistry', 'No nuclear evolution profile', {
+    burning: 'Elements by depth and age',
   }),
   ...missing('star', 'sun', 'physics', 'No local catalogue reading', {
     pressure: 'Surface gas pressure', magnetic: 'Surface magnetic map', rays: 'Cosmic rays', ionising: 'Ionising spectrum by surface point',

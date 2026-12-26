@@ -1,5 +1,3 @@
-// Follows column.wgsl, whose text is that of cloud/planet-clouds-4. A page made in tiles: the same column at the same place as `pages` there, but what goes in and
-// comes out is only the tile's, so that a page of any size fits. A dispatch makes a piece of it, 32 texels wide, so that no work is long.
 struct Tile { from_: vec2i, wide: u32, piece: u32 }     // the tile's first texel, which may lie before the page; its width; the piece's first texel in it, two halves
 @group(0) @binding(6) var<uniform> tile: Tile;
 @compute @workgroup_size(8, 8) fn tiles(@builtin(global_invocation_id) g0: vec3u) {

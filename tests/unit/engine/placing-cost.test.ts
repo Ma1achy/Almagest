@@ -1,0 +1,92 @@
+import { expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { layoutsOf } from '../../../src/engine/compose';
+import { fieldsWith, groundOfCell, worldFor } from '../../../src/engine/fields/near';
+import { growthOf } from '../../../src/makers/flora/sites/grown';
+import { treesIn } from '../../../src/kinds/tree/sown';
+import { cellsRound, placeContext, settingsOf, type Placed } from '../../../src/engine/place';
+import { herb } from '../../../src/kinds/herb';
+import { tree } from '../../../src/kinds/tree';
+import { farWood } from '../../../src/kinds/far-wood';
+import { filmGround } from './film-ground';
+import { start, program } from './placing-worker';
+
+const digest = (data: unknown) => createHash('sha256').update(JSON.stringify(data)).digest('hex');
+const positions = (items: Placed['items']) => items.map(({ n, place, data }) => [n, place, data.form, data.size, data.own, data.open, data.tallM]);
+
+it('measures cold and repeated cells and keeps individual trees and herbs bit for bit', async () => {
+  const { ground, note } = filmGround(), code = await program(true);
+  for (const [kind, layer] of [[farWood, 2], [herb, 4], [tree, 2]] as const) {
+    const worker = await start(code);
+    try {
+      worker.postMessage({ topic: 'map', value: note });
+      const l = kind.place!.layers[layer]!, cell = { ...cellsRound(ground, l.cellM, l.reachM)[0]!, layer };
+      async function ask(whole: boolean) {
+        const data = { whole, kind: kind.id, cell, ground, settings: settingsOf(kind, { amount: 1 }), on: ['herb', 'tree', 'far-wood'] };
+        worker.postMessage({ source: 'place', job: 'cell', id: 1, data });
+        const [r] = await once(worker, 'message');
+        if (r.error) throw Error(r.error);
+        return { items: r.made.items as Placed['items'], ms: r.ms, parts: r.parts };
+      }
+      let hash: string | undefined;
+      for (const pass of ['cold', 'warm']) {
+        const { items, ms, parts } = await ask(true);
+        const startRows = performance.now(), { row, piece } = layoutsOf(kind), words = new Uint32Array(row.words + piece.words);
+        for (const item of items) {
+          row.write(kind.fixed(item.data), words, 0, () => 1);
+          for (const part of item.pieces!) piece.write(kind.piece!.values(part), words, row.words, () => 1);
+        }
+        console.log(kind.id, layer, pass, JSON.stringify({ ms, ...parts, rowsMs: performance.now() - startRows }));
+        expect(items.length).toBeGreaterThan(0);
+        if (hash) expect(digest(items)).toBe(hash);
+        hash = digest(items);
+        if (kind === farWood) {
+          expect(parts.woodN).toBeGreaterThan(0);
+          expect(parts.climateN).toBeLessThan(2000);
+          expect(items.every(t => t.data.gather === 2)).toBe(true);
+        }
+        if (kind === herb) {
+          expect(parts.groundN ?? 0).toBeLessThan(10);
+          const beds = items.map(item => {
+            const { largest, ...bed } = item.data;
+            expect(largest).toBe(Math.max(...item.pieces!.map(p => p.size)));
+            return { ...item, data: bed };
+          });
+          expect(digest(beds)).toBe('9c0e2a114b82cc353b06521de116befc85bf68b398d796405e3f39eab1877a3d');
+          expect(hash).toBe('979e457e89c822ec39d4bc5fdf7d191702aa941af08a896908b291410f8a9b36');
+        }
+        if (kind === tree && pass === 'warm') {
+          const full = await ask(false);
+          expect(digest(full.items)).toBe('976bb6faebe41ebdfb5b07038da0dd12603dd48adb192d0c736e80911184bed9');
+          expect(digest(positions(items))).toBe(digest(positions(full.items)));
+          expect(items.some(t => t.whole)).toBe(true);
+        }
+      }
+    } finally { await worker.terminate(); }
+  }
+}, 120000);
+
+it('shares the ground across layers and filters by height before reading tree feet', () => {
+  const { ground: g } = filmGround(), land = g.land!, radiusM = g.radiusM;
+  const cell = { ...cellsRound(g, 130, 600)[0]!, layer: 5 };
+  const page = groundOfCell(land, radiusM, cell);
+  expect(groundOfCell(structuredClone(land), radiusM, { ...cell, layer: 1 })).toBe(page);
+  expect(groundOfCell({ ...land, grown: false }, radiusM, cell)).not.toBe(page);
+  const fields = fieldsWith([tree], page), ctx = placeContext(tree, cell, g, fields, settingsOf(tree));
+  const high = vi.spyOn(page, 'height');
+  const tall = [...treesIn(ctx, cell, true, 28, 60)];
+  expect(tall.length).toBeGreaterThan(0);
+  expect(high.mock.calls.length).toBe(tall.length + 1);
+  high.mockRestore();
+  expect(tall).toEqual([...treesIn(ctx, cell, true)].filter(t => t.tallM >= 28 && t.tallM < 60));
+
+  const group = { ...cellsRound(g, 260, 1400)[0]!, layer: 2 };
+  const growth = growthOf(worldFor(land, radiusM).living!);
+  const stand = vi.spyOn(growth, 'stand');
+  const area = fieldsWith([tree], groundOfCell(land, radiusM, group));
+  const ask = placeContext(farWood, group, g, area, settingsOf(farWood));
+  expect([...farWood.place!.items(ask, group)].length).toBeGreaterThan(0);
+  expect(stand).not.toHaveBeenCalled();
+  stand.mockRestore();
+}, 60000);

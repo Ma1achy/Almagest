@@ -31,11 +31,23 @@ const PUT = 6;
  */
 export function bunches(forms: readonly { mesh: Mesh; four: (i: number) => readonly [number, number, number, number] }[], puts: readonly (Put | null)[], each: number): Made {
   const lists = forms.map(f => triangles(f.mesh)), most = Math.max(...lists.map(l => l.length)), made = forms.map(f => corners(f.mesh, f.four)), sum = made.reduce((a, m) => a + m.length, 0);
-  const listAt = HEAD_WORDS, cornerAt = listAt + most * forms.length, putAt = cornerAt + sum, words = new Uint32Array(putAt + puts.length * PUT), f = new Float32Array(words.buffer);
+  const listAt = HEAD_WORDS, cornerAt = listAt + most * forms.length, putAt = cornerAt + sum, words = new Uint32Array(putAt + puts.length * PUT);
   words.set([most, each, listAt, cornerAt, putAt, puts.length], 0);
   let first = 0;
   lists.forEach((l, k) => { for (let i = 0; i < most; i++) words[listAt + k * most + i] = first + (l[i] ?? l[0]!); words.set(made[k]!, cornerAt + first * CORNER); first += made[k]!.length / CORNER; });
+  return placeBunches(words, puts, forms.length);
+}
+
+export function repeatBunches(forms: Made, puts: readonly (Put | null)[], variants: number): Made {
+  const putAt = forms.words[4]!, words = new Uint32Array(putAt + puts.length * PUT);
+  words.set(forms.words.subarray(0, putAt));
+  words[5] = puts.length;
+  return placeBunches(words, puts, variants, forms.index.slice());
+}
+
+function placeBunches(words: Uint32Array<ArrayBuffer>, puts: readonly (Put | null)[], variants: number, index?: Made['index']): Made {
+  const f = new Float32Array(words.buffer), most = words[0]!, each = words[1]!, putAt = words[4]!;
   // An empty place lies where the one before it does, so that a bunch stays inside its own bounds.
-  puts.forEach((p, i) => { const o = putAt + i * PUT; if (!p) { if (i) f.copyWithin(o, o - PUT, o - PUT + 3); return; } f.set(p.at, o); words[o + 3] = packNormal(p.along); words[o + 4] = packNormal(p.up); words[o + 5] = (Math.round(Math.min(p.size / 4, 1) * 65535) | p.variant % forms.length << 16 | Math.round(p.tone * 15) << 24 | Math.round(p.lit * 15) << 28) >>> 0; });
-  return { index: Uint32Array.from({ length: each * most }, (_, i) => i), words };
+  puts.forEach((p, i) => { const o = putAt + i * PUT; if (!p) { if (i) f.copyWithin(o, o - PUT, o - PUT + 3); return; } f.set(p.at, o); words[o + 3] = packNormal(p.along); words[o + 4] = packNormal(p.up); words[o + 5] = (Math.round(Math.min(p.size / 4, 1) * 65535) | p.variant % variants << 16 | Math.round(p.tone * 15) << 24 | Math.round(p.lit * 15) << 28) >>> 0; });
+  return { index: index ?? Uint32Array.from({ length: each * most }, (_, i) => i), words };
 }

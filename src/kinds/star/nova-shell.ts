@@ -31,9 +31,22 @@ export class NovaShellLayer implements PartLayer {
   readonly part = shellPart; readonly brief = true as const; waits = false; jobs: (() => Jobs) | null = null;
   private drawn: { key: string; sets: { buffer: GPUBuffer; pieces: number; points: number }[] } | null = null; private stop?: () => void; private draw?: GPURenderPipeline; private keep?: GPUComputePipeline; private light!: GPUTexture; private kept!: GPUTexture; private rows: Float32Array<ArrayBuffer> | null = null; private unit = 0;
   constructor(private readonly device: GPUDevice, private readonly ready: () => void) {
-    this.size(1, 1); const d = device, module = d.createShaderModule({ label: 'shell threads', code: `${curvesWgsl}\n${threadsWgsl}` }), add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
+    this.size(1, 1);
+  }
+  private pending = false;
+  private failed?: string;
+  get holding() { return this.failed === undefined && (this.pending || this.waits); }
+  get count() { return Number(!!this.rows && !!this.draw && !!this.keep); }
+  private ask(system: string) {
+    if (this.draw || this.pending || this.failed === system) return;
+    this.pending = true;
+    this.failed = undefined;
+    const d = this.device, module = d.createShaderModule({ label: 'shell threads', code: `${curvesWgsl}\n${threadsWgsl}` }), add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one' };
     void Promise.all([renderPipeline(d, 'shell threads', { label: 'shell threads', layout: 'auto', vertex: { module, entryPoint: 'thread_corner' }, fragment: { module, entryPoint: 'thread_pixel', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] }, primitive: { topology: 'triangle-strip' } }),
-      computePipeline(d, 'shell kept', { label: 'shell kept', layout: 'auto', compute: { module: d.createShaderModule({ label: 'shell kept', code: keepWgsl }), entryPoint: 'keep' } })]).then(([a, b]) => { this.draw = a; this.keep = b; this.ready(); }, (e: unknown) => console.error('The shell of a nova cannot be drawn.', e));
+      computePipeline(d, 'shell kept', { label: 'shell kept', layout: 'auto', compute: { module: d.createShaderModule({ label: 'shell kept', code: keepWgsl }), entryPoint: 'keep' } })]).then(([a, b]) => { this.draw = a; this.keep = b; }, (e: unknown) => {
+        this.failed = system;
+        console.error('The shell of a nova cannot be drawn.', e);
+      }).finally(() => { this.pending = false; this.ready(); });
   }
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.shell); }
   wanted(scene: BodyScene) { return NovaShellLayer.wanted(scene); }
@@ -43,7 +56,8 @@ export class NovaShellLayer implements PartLayer {
     this.light = make('shell drawn', 'rgba16float', GPUTextureUsage.RENDER_ATTACHMENT); this.kept = make('shell', 'rgba32uint', GPUTextureUsage.STORAGE_BINDING); return true;
   }
   private set(data: Float32Array<ArrayBuffer>, points: number) { const n = data.length / SIX, buffer = this.device.createBuffer({ label: 'shell points', size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.device.queue.writeBuffer(buffer, 0, data); return { buffer, points, pieces: n / points * (points - 1) }; }
-  write(f: BodyFrame, bands: Bands, _scene: BodyScene): boolean {
+  write(f: BodyFrame, bands: Bands, scene: BodyScene): boolean {
+    this.ask(scene.frame.id);
     const fresh = this.size(f.width, f.height), row = f.order.findIndex(s => s.shell), s = f.order[row]?.shell, jobs = this.jobs?.(); this.rows = null; this.waits = false; if (!s || !jobs) return fresh;
     const ask = { seed: s.seed, density: 1 }, key = `${shellJobs.id}|points|${JSON.stringify(ask)}`; this.stop ??= jobs.onDone(this.ready);
     for (const d of jobs.take<ShellMade>(shellJobs, 2e8)) if (d.key === key) { for (const x of this.drawn?.sets ?? []) retire(this.device, x.buffer); this.drawn = { key, sets: [this.set(d.made.threads, ALONG), this.set(d.made.dots, 2)] }; }

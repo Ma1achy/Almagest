@@ -50,5 +50,3 @@ export const Stream = {
   /** The deep field's dots: one index per galaxy and dot (src/fallback/kernels/sky.ts). */
   skyDots: 17,
 } as const;
-
-export type StreamName = keyof typeof Stream;

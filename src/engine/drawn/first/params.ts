@@ -7,7 +7,7 @@
  * camera (src/view/camera.ts). Hidden state of the reference (`homeFor`, app23.js:L445) becomes
  * explicit parameters when lensing and overlays arrive (M7, M9).
  */
-import { randF32 } from './rng';
+import { randF32 } from '../../../core/rng';
 import { Stream } from './streams';
 
 export const DEF = {
@@ -163,16 +163,6 @@ type Widen<T> = T extends number ? number : T extends string ? string : T;
  * (`dustAuto`, ADR 0075; `bulgeAuto`, ADR 0076; `starsAuto`, ADR 0077; `cosmicAuto`, ADR 0078; `lineWorld`, ADR 0081; `strokesAuto`, ADR 0082; `thinAuto`, ADR 0083; `popAuto`, ADR 0090; `depthAuto`, ADR 0084; `lensLock`, ADR 0072; `occlAuto`, ADR 0086; `peanut`, ADR 0076), whose defaults leave v21's behaviour as it is.
  */
 export type Params = { -readonly [K in keyof typeof DEF]: Widen<(typeof DEF)[K]> };
-
-export type ParamKey = keyof Params;
-
-/** The keys, in `DEF` order. */
-export const PARAM_KEYS = Object.keys(DEF) as ParamKey[];
-
-/** A fresh copy of the defaults. */
-export function defaults(): Params {
-  return { ...DEF };
-}
 
 /**
  * Parameters from a partial set laid over the defaults, as the reference builds `P`

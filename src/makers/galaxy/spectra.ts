@@ -16,12 +16,8 @@ import {
 } from '../../engine/config';
 export {
   BAND_LUT_HEADER_VEC4S,
-  BAND_LUT_N_Z,
   BAND_LUT_N_AGE,
   BAND_LUT_N_STAR,
-  BAND_LUT_N_QPAH,
-  BAND_LUT_N_UMIN,
-  BAND_LUT_N_DUST,
   BAND_LUT_TOTAL_VEC4S,
   REGISTERED_BANDS,
   SURVEY_PRESETS,
@@ -140,14 +136,12 @@ export interface SurveyPresetConfig {
   bandCameras?: Record<string, import('../../engine/config').PhysicalCameraPresetId>;
   stretch?: 'sdss_rgb';
   stackCount?: number;
-  recipe?: string;
   halphaBandId?: string;
   label: string;
   /** Canonical primary registry band IDs ordered [R=long, G=mid, B=short] (used directly in linear forward-model mode). */
   bandIds: [string, string, string];
   bandLabels: [string, string, string];
   wavelengthsUm: [number, number, number];
-  displayPsfSigmaPx: number;
   /** Presentation-only white-balance weights [w_R, w_G, w_B] (ignored in canonical linear mode). */
   displayWeightsRgb: [number, number, number];
   displayGain: number;

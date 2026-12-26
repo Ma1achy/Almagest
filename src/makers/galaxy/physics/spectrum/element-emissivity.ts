@@ -1,3 +1,6 @@
+import { atomsPerH, atomicMassU, type Atom, type Inventory } from '../../../../universe/elements';
+import { SOLAR } from '../../../../universe/solar';
+export { SOLAR };
 import meta from '../data/element-emissivity.json';
 import { ELEMENTS, type Composition } from '../abundances';
 import { EV, H, evOfNu } from '../../../../core/spectrum-domain';
@@ -9,20 +12,17 @@ import { hotGasContinuum } from './sources';
 // 3.1.3 by tools/spectrum/bake_emissivity.py; metadata in the JSON beside it.
 // Gas ionised by starlight is not in equilibrium: nebular/ covers that.
 
-/** Asplund, Amarsi & Grevesse 2021 (A&A 653, A141) photosphere, 12 + log(X/H), H to Zn. */
-export const SOLAR = [12, 10.914, 0.96, 1.38, 2.70, 8.46, 7.83, 8.69, 4.40, 8.06, 6.22, 7.55, 6.43, 7.51, 5.41, 7.12, 5.31,
-  6.38, 5.07, 6.30, 3.14, 4.97, 3.90, 5.62, 5.42, 7.46, 4.94, 6.20, 4.18, 4.56] as const;
-
 /**
  * n_X / n_H, H to Zn. The scene's composition gives its ten elements; the
  * rest keep their solar ratio to iron, which carries 1 % or less of the
  * light through them. `phase`: `total` when the grains are destroyed, as in
  * hot gas; `gas` leaves out what is still in dust.
  */
-export function elementWeights(c: Composition, phase: 'total' | 'gas' = 'total') {
+export function elementWeights(c: Composition, phase: 'total' | 'gas' = 'total', inherited?: Inventory) {
   const fe = c[phase].Fe / 10 ** (SOLAR[25] - 12);
   return meta.elements.map((el, i) => el === 'H' ? 1
-    : (ELEMENTS as readonly string[]).includes(el) ? c[phase][el as typeof ELEMENTS[number]] : fe * 10 ** (SOLAR[i]! - 12));
+    : (ELEMENTS as readonly string[]).includes(el) ? c[phase][el as typeof ELEMENTS[number]]
+    : inherited && el in atomicMassU ? atomsPerH(inherited, el as Atom) : fe * 10 ** (SOLAR[i]! - 12));
 }
 
 export class ElementEmissivity {

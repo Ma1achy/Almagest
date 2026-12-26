@@ -1,7 +1,6 @@
 import type { CameraState, FlightFrames } from '../../src/core/camera';
 import type { Vec3 } from '../../src/core/frames';
-import { written } from '../../src/universe/clock';
-import { savedMoment } from '../../src/ui/history';
+import { validMoment, written } from '../../src/universe/clock';
 import type { SavedView } from '../../src/ui/engine';
 import type { Chosen } from '../../src/engine/things';
 
@@ -70,12 +69,12 @@ export function validate(fault: Fault) {
   if (fault?.format !== 'almagest-fault-1' || !Array.isArray(fault.frames) || !fault.frames.length ||
     ![fault.settings, fault.debug, fault.held, fault.asked].every(record) ||
     fault.held.chosen !== null && !record(fault.held.chosen) ||
-    fault.frames.length > HISTORY || typeof fault.view?.hash !== 'string' || savedMoment(fault.view.moment) === undefined)
+    fault.frames.length > HISTORY || typeof fault.view?.hash !== 'string' || !validMoment(fault.view.moment))
     throw Error('Expected an Almagest fault recording');
   if (fault.pictures && !/^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(fault.pictures)) throw Error('Invalid reference picture');
   let last = -Infinity;
   for (const s of fault.frames) {
-    if (!record(s?.eye) || !Number.isFinite(s.timeMs) || s.timeMs < last || savedMoment(s.clock) === undefined ||
+    if (!record(s?.eye) || !Number.isFinite(s.timeMs) || s.timeMs < last || !validMoment(s.clock) ||
       s.place && (typeof s.place.frame !== 'string' || ![s.place.cell, s.place.offset, s.place.flyPos].every(
         a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite))) ||
       ![s.eye.width, s.eye.height].every(v => Number.isInteger(v) && v > 0 && v <= 32768) ||

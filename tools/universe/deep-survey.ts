@@ -3,7 +3,7 @@ import { serialize } from 'node:v8';
 import { NOW, openCatalogue, placeOf } from '../../src/universe/catalogue';
 import { HOME } from '../../src/universe/home';
 import type { Cone, FarEntries, Vec3 } from '../../src/universe/interface';
-import { FIELD_AXIS, FIELD_HALF_RAD, FIELD_SEARCH_R } from '../../src/universe/survey';
+import { FIELD_AXIS, FIELD_HALF_RAD, FIELD_SEARCH_R } from '../../src/universe/field-survey';
 import { FAR_MPC } from '../../src/session/sky-search';
 
 for (const seed of process.argv.length > 2 ? process.argv.slice(2).map(Number) : [1]) {

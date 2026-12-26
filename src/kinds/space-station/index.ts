@@ -2,27 +2,27 @@
  * A crewed space station of our day: launched pieces, a bolted beam, wide wings. Its power gives the wings, its heat the coolers. Its wings turn to the sun, its
  * windows are lit, and it goes round its world on an orbit (craft/orbit.ts). NEEDS.md says what is still missing.
  */
+import { craftLevels } from '../../engine/surface/craft-levels';
 import { kind, type Item } from '../../engine/kind';
 import { randF32 } from '../../core/rng';
 import craftWgsl from '../../makers/craft/craft.wgsl?raw';
-import { PIECE_ROW, jobsOf, meshesOf, pieceValues, type Piece } from '../../makers/craft/pieces';
+import { PIECE_ROW, pieceValues, type Piece } from '../../makers/craft/pieces';
 import { MATTER, ROOM_K, STUFF_ROW, STUFF_WORDS, stuffCode } from '../../makers/craft/stuff';
 import { going } from '../../makers/craft/going';
 import { MESHES, build, parts, type Station } from './form';
 import wgsl from './station.wgsl?raw';
 
 /** Off by at most this, m, from far to near: what is thinner is left out, but for the bars of the beams. */
-const OFF = [1.5, 0.25, 0.06, 0.015, 0.003] as const;
+const cutsM = [1.5, 0.25, 0.06, 0.015, 0.003] as const;
 export const spaceStation = kind({
   id: 'space-station',
   under: ['body', 'system', 'galaxy'],
   ...going<Station, Piece>('space-station', (n, place, t) => stationItem(n, place, stationOf(t.seed, { sunWm2: t.sunWm2, shade: t.shade }))),
   reachM: (item: Item<Station, Piece>) => parts(item.data).reachM * 1.001,
-  levels: OFF.map((lengthM, l) => { const { own, more } = meshesOf(MESHES, l); return { error: () => ({ lengthM, light: 0.01 }), bytes: () => [0, 2e5, 1.2e6, 4.5e6, 9e6][l]!, ...own, more, ...l === 0 && { whole: true as const } }; }),
+  ...craftLevels('station', MESHES, cutsM, build),
   row: { fixed: { ...STUFF_ROW, lit: 'f32' } },
   fixed: (s: Station) => ({ ...MATTER, lit: s.crew ? ROOM_K : 0 }),
   piece: { row: PIECE_ROW, values: pieceValues },
-  jobs: jobsOf(MESHES, OFF, 100, build),
   gpu: { gloss: true, wgsl: `${STUFF_WORDS}\n${craftWgsl}\n${stuffCode('space_station')}\n${wgsl}` },
 });
 

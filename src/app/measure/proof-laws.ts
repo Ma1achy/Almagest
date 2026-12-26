@@ -1,7 +1,7 @@
 import { perMicron, radiance } from '../../core/planck';
 import { integrate } from '../../core/quadrature';
 import { lightAtPoint, type BodyFrame } from '../../engine/body/frame';
-import { gasScaleM } from '../../engine/body/air';
+import { gasScaleM } from '../../core/gas-scale';
 import { outward } from '../../engine/body/system';
 import type { BodyScene } from '../../engine/body/scene';
 import { dot, len, sub, unit } from '../../engine/solid/vec';

@@ -14,7 +14,6 @@ import type { Params } from '../params';
 import type { StructLayout } from '../instance';
 import {
   DRAWING_WORDS,
-  VECTOR_ATLASES,
   packVectors,
   type PackedVectors,
   type VectorLibrary,
@@ -122,35 +121,6 @@ export const STREAM_SEG_LAYOUT: StructLayout = words('StreamSeg', [
   ['pad0', 'u32'],
 ]);
 export const STREAM_SEG_WORDS = STREAM_SEG_LAYOUT.size / 4;
-
-/** The `Vec` uniform of vector-expand.wgsl. */
-export const VEC_LAYOUT: StructLayout = words('Vec', [
-  ['n_inst', 'u32'],
-  ['n_cap_slots', 'u32'],
-  ['n_dots', 'u32'],
-  ['n_blobs', 'u32'],
-  ['n_stream_segs', 'u32'],
-  ['n_stream_slots', 'u32'],
-  ['key', 'u32'],
-  ['n_dot_pool', 'u32'],
-  ['pen_line', 'f32'],
-  ['wobble', 'f32'],
-  ['stream_keep', 'f32'],
-  ['pen_dot', 'f32'],
-]);
-
-/** The `Job` uniform of one compaction (vector-expand.wgsl `scan_local` …). */
-export const JOB_LAYOUT: StructLayout = words('Job', [
-  ['n', 'u32'],
-  ['blocks', 'u32'],
-  ['cap', 'u32'],
-  ['mode', 'u32'],
-]);
-/** Job modes: capsules (one class, draw args [6n, 1, 0, 0]) or marks (dots, knots: [4, n, 0, 0]). */
-export const JobMode = { caps: 0, marks: 1 } as const;
-
-/** Stream mark classes, the compaction's keys. */
-export const MarkClass = { dot: 0, knot: 1, none: 0xffffffff } as const;
 
 /**
  * The index of a stream mark on the `partMarks` stream: its stream, its segment and its place on
@@ -474,12 +444,4 @@ export function vectorView(
       pen_dot: f(D.penDot),
     },
   };
-}
-
-/** Every sheet, by name, for statistics: how many drawings of each are placed. */
-export function placedBySheet(rows: readonly VectorRow[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const a of VECTOR_ATLASES) out[a] = 0;
-  for (const r of rows) out[r.atlas] = (out[r.atlas] ?? 0) + 1;
-  return out;
 }

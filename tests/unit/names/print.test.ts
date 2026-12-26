@@ -62,6 +62,9 @@ describe('codes that can be seen', () => {
     const p = ground(1280, 800), text = Uint8Array.from('Almagest viewport', c => c.charCodeAt(0)), { chunk } = await import('../../../src/names/picture/png'), file = await encodePng(p, [chunk('iTXt', text)]), r = places[1]!;
     const plain = (await dress(file, { record: r, hidden: false }))!; expect(same((await decodePng(plain))!.data, p.data)).toBe(true); expect(new TextDecoder('latin1').decode(plain)).toContain('Almagest viewport');
     const out = (await dress(file, { record: r, hidden: true, print: { design: 'edge', name: 'Here', base: BASE } }))!, q = (await decodePng(out))!; expect(q.height).toBeGreaterThan(800); expect(read(q)!.record.scene).toEqual(r.scene); expect(readPrint(q)!.record.scene).toEqual(r.scene);
-    expect((await readFile(out, async () => null))!.from).not.toBe('text'); expect(await dress(new Uint8Array(100), { record: r, hidden: true })).toBeNull();
+    const readPng = (bytes: Uint8Array) => readFile(bytes, async () => null);
+    expect(await readPng(out)).toEqual({ from: 'text', record: r, missing: [] });
+    expect(await readPng(await encodePng(q))).toEqual({ from: 'transparency', record: r, missing: [] });
+    expect(await dress(new Uint8Array(100), { record: r, hidden: true })).toBeNull();
   });
 });

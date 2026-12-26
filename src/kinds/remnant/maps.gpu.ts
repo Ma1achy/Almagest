@@ -13,6 +13,7 @@ import { aroundRows, paces } from '../../makers/galaxy/physics/nebular/surroundi
 import { ShellKind, SHELLS_MAX, type Shell } from './population';
 import { Shelves } from '../../engine/volume/shelves';
 import { retire } from '../../engine/gpu/retired';
+import { mapSizes } from '../../engine/visible';
 
 type V3 = [number, number, number];
 /** Maps held at once: directions per edge of the light's map, how many, and the radius in march pixels that asks for one. */
@@ -65,14 +66,7 @@ export function shellPx(r: number, c: V3, { eye, ahead, half }: Look, pix: numbe
 }
 /** Which size of map each shell gets, the biggest first; `held`: the size it has. `least`: pixels of the largest one left without: shells fade into theirs from there on. */
 export function shellMaps(px: readonly number[], held: (i: number) => number) {
-  const small = SHELL_SIZES[SHELL_SIZES.length - 1]!.px, room = SHELL_SIZES.map(s => s.count as number), want = new Map<number, number>();
-  let least: number = small;
-  for (const i of px.map((_, i) => i).filter(i => px[i]! > small * 0.7).sort((a, b) => px[b]! - px[a]!)) {
-    // A held map stays until its shell is well below the size's threshold: no rebuilding back and forth.
-    const k = SHELL_SIZES.findIndex((s, k) => room[k]! > 0 && px[i]! >= s.px * (held(i) === s.n ? 0.7 : 1));
-    if (k >= 0) { room[k]!--; want.set(i, SHELL_SIZES[k]!.n); } else if (px[i]! > small) { least = px[i]!; break; }
-  }
-  return { want, least };
+  return mapSizes(SHELL_SIZES, px.map((_, i) => i), i => ({ key: String(i), radiusPx: px[i]!, held: held(i) }));
 }
 
 const phase = (key: number): V3 => [0.6180339, 0.7548777, 0.5698403].map(x => 97 * ((key * x) % 1)) as V3;
@@ -159,10 +153,12 @@ export class VtShells {
   private work: GPUBuffer | null = null; private cells!: GPUBuffer; private state!: GPUBuffer; private jobs!: GPUBuffer;
   private bind!: GPUBindGroup;
   private scene: ShellScene | null = null;
+  get count() { return this.slots.filter(s => s.shell).length; }
   /** Maps built for the current scene. */
   built = 0;
   /** Maps still to be built from here. */
   waiting = 0;
+  omitted = 0;
 
   constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
     this.maps = new Shelves(device, 'shell maps', SHELL_ATLAS_WIDTH);
@@ -181,7 +177,7 @@ export class VtShells {
   setScene(scene: ShellScene | null, tables?: GPUBuffer, write: () => void = () => {}, stays: readonly (number | undefined)[] = []) {
     const before = this.scene, held = new Map<string, { slot: Slot; from: number }>(), kept: { from: number; p: Placed; to: number }[] = [];
     if (before && scene && tables) before.shells.forEach((p, i) => { if (p.slot) held.set(`${p.system}/${p.s.id}`, { slot: p.slot, from: before.firstRow + VT_SHELL_ROWS * i }); });
-    this.scene = scene; this.built = 0; this.waiting = 0;
+    this.scene = scene; this.built = 0; this.waiting = this.omitted = 0;
     for (const s of this.slots) s.shell = null;
     for (const [i, p] of (scene?.shells ?? []).entries()) {
       const old = stays[p.system] === undefined ? undefined : held.get(`${stays[p.system]}/${p.s.id}`);
@@ -228,6 +224,7 @@ export class VtShells {
     const sc = this.scene;
     if (!sc?.shells.length) return { built: 0, least: 1 };
     const chosen = shellMaps(sc.shells.map(p => shellPx(p.s.radiusPc / p.pc, p.at, looks[p.system]!, pix)), i => sc.shells[i]!.slot?.n ?? 0), least = chosen.least;
+    this.omitted = chosen.omitted;
     const want = new Map<Placed, number>(), index = new Map<Placed, number>();
     for (const [i, n] of chosen.want) { want.set(sc.shells[i]!, n); index.set(sc.shells[i]!, i); }
     const Q = this.device.queue, rowAt = (i: number) => sc.firstRow + VT_SHELL_ROWS * i, lost: Placed[] = [], jobs: Placed[] = [];

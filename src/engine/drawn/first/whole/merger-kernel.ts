@@ -9,9 +9,8 @@
  */
 import { cosF, randGaussF, sinF } from '../f32math';
 import { packHalf2, unpackHalf2 } from './f16';
-import { randF32 } from '../rng';
+import { randF32 } from '../../../../core/rng';
 import { Stream } from '../streams';
-import type { StructLayout } from '../instance';
 import type { MergerDesc, SnapSelect } from './merger-sim';
 import {
   MERGER_DISC_BOOST,
@@ -26,85 +25,6 @@ import type { GalaxyIC } from './merger-sim';
 import { SelfTree, selfGravityDirect, type SelfGravity } from './selfgrav';
 
 const f = Math.fround;
-
-const layout = (name: string, fields: [string, 'u32' | 'f32' | 'vec4<f32>'][]): StructLayout => {
-  let off = 0;
-  const out = fields.map(([n, type]) => {
-    const size = type === 'vec4<f32>' ? 16 : 4;
-    const e = { name: n, type, offset: off, size };
-    off += size;
-    return e;
-  });
-  return {
-    name,
-    size: off,
-    align: fields.some(([, t]) => t === 'vec4<f32>') ? 16 : 4,
-    fields: out,
-  };
-};
-
-/** The `MSim` uniform: what is fixed for the whole simulation. */
-export const MSIM_LAYOUT = layout('MSim', [
-  ['seed', 'u32'],
-  ['n', 'u32'],
-  ['n0', 'u32'],
-  ['dt', 'f32'],
-  ['m0', 'f32'],
-  ['m1', 'f32'],
-  ['a0sq', 'f32'],
-  ['a1sq', 'f32'],
-  // the dark halos' squared circular speeds (mass · halo) and their shared core radius squared (ADR 0096)
-  ['h0', 'f32'],
-  ['h1', 'f32'],
-  ['hrc2', 'f32'],
-  // the gas's relaxation rate (ADR 0098)
-  ['gas', 'f32'],
-  // every star live (ADR 0100): the flag, each galaxy's star mass, the stars' softening squared
-  ['live', 'u32'],
-  ['ms0', 'f32'],
-  ['ms1', 'f32'],
-  ['eps2', 'f32'],
-  // `mergerLit` (ADR 0131): the second galaxy's halo core radius squared (`hrc2` is the first's)
-  ['hrc2b', 'f32'],
-  // `mergerLit`: 1 when the gas's circular speed follows the halo's per-kick strength (a core's w)
-  ['wcirc', 'u32'],
-  ['h1o', 'f32'],
-]);
-
-/** The `MGal` uniform, one per galaxy. */
-export const MGAL_LAYOUT = layout('MGal', [
-  ['n', 'vec4<f32>'],
-  ['e1', 'vec4<f32>'],
-  ['e2', 'vec4<f32>'],
-  ['c', 'vec4<f32>'],
-  ['v', 'vec4<f32>'],
-  ['p', 'vec4<f32>'],
-  ['w', 'vec4<f32>'],
-]);
-
-/** The `MJob` uniform: one dispatch's steps. */
-export const MJOB_LAYOUT = layout('MJob', [
-  ['st0', 'u32'],
-  ['st1', 'u32'],
-  ['steps', 'u32'],
-  ['every', 'u32'],
-  ['flags', 'u32'],
-  ['core_off', 'u32'],
-  ['pad0', 'u32'],
-  ['pad1', 'u32'],
-]);
-
-/** The `MSel` uniform: the state to blend. */
-export const MSEL_LAYOUT = layout('MSel', [
-  ['kind0', 'u32'],
-  ['idx0', 'u32'],
-  ['kind1', 'u32'],
-  ['idx1', 'u32'],
-  ['a', 'f32'],
-  ['snapc1', 'u32'],
-  ['snapc2', 'u32'],
-  ['n_stars', 'u32'],
-]);
 
 /** Where a snapshot's state comes from (`KIND_*` in merger.wgsl). */
 export const SnapKind = { snap1: 0, chosen: 1, snap2: 2, horizon: 3 } as const;
@@ -141,8 +61,6 @@ export function circularSpeed(G: GalaxyIC, r: number, hw = 1): number {
   return f(Math.sqrt(v2));
 }
 
-const GALAXY_TYPE = { spiral: 0, lenticular: 1, elliptical: 2 } as const;
-
 /** The `MSim` values of a description. */
 export function simUniform(d: MergerDesc): Record<string, number> {
   // with live stars the core keeps the rest of the mass (ADR 0100)
@@ -168,33 +86,6 @@ export function simUniform(d: MergerDesc): Record<string, number> {
     wcirc: d.p.mergerLit ? 1 : 0,
     h1o: f(f(d.gals[1].haloOut) * f(d.gals[1].mass)),
   };
-}
-
-/** The `MGal` values of galaxy `g`. */
-export function galUniform(d: MergerDesc, g: 0 | 1): Record<string, number[]> {
-  const G = d.gals[g];
-  const v = (a: readonly number[], w: number) => [...a.map(f), f(w)];
-  return {
-    n: v(G.n, GALAXY_TYPE[G.type]),
-    e1: v(G.e1, G.rd),
-    e2: v(G.e2, G.rmax),
-    c: v(G.core.slice(0, 3), G.mass),
-    v: v(G.core.slice(3, 6), G.soft),
-    p: [f(G.arms), f(G.pitch), G.bar ? 1 : 0, f(G.crisp)],
-    w: [f(G.warm), 0, 0, 0],
-  };
-}
-
-/** The pair of `MGal`, packed (the uniform is `array<MGal, 2>`). */
-export function packGals(d: MergerDesc): ArrayBuffer {
-  const buf = new ArrayBuffer(MGAL_LAYOUT.size * 2);
-  const fl = new Float32Array(buf);
-  for (const g of [0, 1] as const) {
-    const u = galUniform(d, g);
-    for (const fd of MGAL_LAYOUT.fields)
-      fl.set(u[fd.name] as number[], (g * MGAL_LAYOUT.size + fd.offset) / 4);
-  }
-  return buf;
 }
 
 /** What a snapshot selection reads: the `MSel` values. */

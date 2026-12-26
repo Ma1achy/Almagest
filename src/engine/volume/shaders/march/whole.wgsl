@@ -211,9 +211,6 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   let dims = textureDimensions(out_t);
   if (gid.x >= dims.x || gid.y >= dims.y) { return; }
   m_aim(vec2f(0.0), 0.0);
-  dv_mom = vec3f(0.0);
-  dv_ref = 0.0;
-  var emis_scale = 0.0;
   var ka = vec4<f32>(0.0);
   var kb = vec4<f32>(0.0);
   let n = u32(clips[0].cfg.x);
@@ -222,12 +219,11 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     let xp = vec2f(f32(gid.x) * 2.0 + 2.0 * jit.y, f32(gid.y) * 2.0 + 2.0 * jit.z);
     m_aim(xp, jit.x);
     let near = obs.reserved0.z - obs.screen_cfg.z;
-    dv_ref = near;
     let steps = m_march(xp, near, 1e20);
     if (steps >= DV_MAX_STEPS) { atomicAdd(&vt_stats.step_cut, 1u); }
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.rays, 1u); atomicAdd(&vt_stats.steps, steps); }
     // The deposit and the light rows are per unit source area.
-    emis_scale = obs.flux_cfg.y / (m_dlen * m_dlen * m_dlen);
+    let emis_scale = obs.flux_cfg.y / (m_dlen * m_dlen * m_dlen);
     m_emis *= emis_scale;
     // Depth at each knot of the column (dv_knot), interpolating the crossings.
     var knots = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);
@@ -278,9 +274,6 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   textureStore(out_a, vec2<i32>(gid.xy), ka);
   textureStore(out_b, vec2<i32>(gid.xy), kb);
   l_store(vec2<i32>(gid.xy), ot, m_emis);
-  let m = dv_mom.yz / max(dv_mom.x, 1e-30);
-  let sd = sqrt(max(m.y - m.x * m.x, 0.0));
-  textureStore(out_d, vec2<i32>(gid.xy), select(vec4f(0.0), vec4f(dv_ref + m.x, sd, dv_mom.x * emis_scale, 0.0), dv_mom.x > 0.0));
 }
 
 fn dv_tree_level_color(l: i32) -> vec3<f32> {

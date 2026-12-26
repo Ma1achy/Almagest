@@ -63,7 +63,7 @@ fn scene_radiance(pos: vec2<f32>, em: vec4f) -> vec4<f32> {
     return vec4<f32>(t_fg, 1.0);
   }
   if (debug_mode == 5u) {
-    return vec4<f32>(colormap_turbo(clamp(fg_trans[pix_idx].w / 240.0, 0.0, 1.0)), 1.0);
+    return vec4<f32>(colormap_turbo(clamp(fg_overdraw[pix_idx] / 240.0, 0.0, 1.0)), 1.0);
   }
 
   let p_px = vec2<f32>(pos.x, pos.y);

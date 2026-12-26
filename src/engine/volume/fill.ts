@@ -5,6 +5,7 @@
  * is the sampler's own, so the fill reads the same system tables.
  */
 import { computePipeline, perDevice } from '../gpu/pipelines';
+import { plainWgsl } from '../gpu/wgsl-modules';
 import fillSrc from './shaders/vt-fill.wgsl?raw';
 import { SAMPLE_WGSL as sampleSrc } from './sample-wgsl';
 import frontSrc from '../../kinds/nebula/shaders/hii-front.wgsl?raw';
@@ -31,7 +32,8 @@ import { VT_FLAT, VT_SLOT_MASK, VT_SUB_SHIFT } from './layout';
 import type { VtPool } from './pool';
 import type { VtFillJob } from './residency';
 
-const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
+const joined = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
+const strip = (s: string) => plainWgsl(joined(s));
 /** vt-fill.wgsl source with its imports inlined (dependency order). */
 /** Light of small nebulae, which the sampler's prims call: every module that holds the sampler needs it. */
 const small = [pnSrc, shellSrc];
@@ -42,9 +44,10 @@ export const VT_HII_SUM_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gather
 /** The build of a shell's maps (kinds/remnant/maps.gpu.ts). */
 export const VT_SHELL_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, ...small, SHOCK_WGSL, shellBuildSrc].map(strip).join('\n');
 /** The VolumeSampler library without dust-field.wgsl (for hosts whose resolver supplies it). */
-export const VT_SAMPLER_WGSL = [traverseSrc, nebSrc, dustIrSrc, gatherSrc, starlightViewSrc, sampleSrc, ...small].map(strip).join('\n');
-/** ... and the regions' own march. It counts in the march's Light and l_ functions, so only the march takes it. */
-export const VT_MARCH_WGSL = `${VT_SAMPLER_WGSL}\n${[frontSrc, sumSrc, hiiSrc, craftGasSrc, craftMarchSrc].map(strip).join('\n')}`;
+const SAMPLER = [traverseSrc, nebSrc, dustIrSrc, gatherSrc, starlightViewSrc, sampleSrc, ...small].map(joined).join('\n');
+export const VT_SAMPLER_WGSL = plainWgsl(SAMPLER);
+/** ... and the regions' own march. It counts in the march's Light and l_ functions, so only the march takes it. The names of the sampler's parts stand in it still. */
+export const VT_MARCH_WGSL = `${SAMPLER}\n${[frontSrc, sumSrc, hiiSrc, craftGasSrc, craftMarchSrc].map(strip).join('\n')}`;
 
 const STAGE_BRICK_BYTES = 18 * 18 * 256;
 const ACC_JOB_BYTES = 5832 * 12 * 4;

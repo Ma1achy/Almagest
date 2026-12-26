@@ -1,15 +1,5 @@
 // Smooth starlight, the rules of a step, and starlight in front of and behind the tree. Part of dust-volume-march.wgsl.
-// Luminance moments of the emission over depth: sum w, w t, w t^2. Moments
-// are about dv_ref (the ray's entry), so the variance keeps f32 precision
-// when the column is thin against its distance.
-var<private> dv_mom: vec3<f32>;
-var<private> dv_ref: f32;
 fn dv_lum(c: vec3f) -> f32 { return (c.x + c.y + c.z) / 3.0; }
-fn dv_moment(c: Light, t: f32) {
-  let w = dv_lum(l_show(c));
-  let x = t - dv_ref;
-  dv_mom += vec3f(w, w * x, w * x * x);
-}
 
 // Where galaxy i can shine: the ellipsoid of in-plane radius cfg.w that both
 // spheroids fade to zero on (stellar-volume.ts spheroidFit; the discs end well
@@ -282,8 +272,6 @@ fn ks_star_gap_outer(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, t
         let add1 = star_emis(eye + dir * t1, fp1) * hw;
         let add2 = star_emis(eye + dir * t2, fp2) * hw;
         j += add1 + add2;
-        dv_moment(l_mul(add1, atten), t1);
-        dv_moment(l_mul(add2, atten), t2);
         t += dt_macro;
         continue;
       }
@@ -292,7 +280,6 @@ fn ks_star_gap_outer(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, t
     let tm = t + jitter * dt;
     let add = star_emis(eye + dir * tm, max(fp, u_acc.cfg.x * dt * d_len)) * (dt * d_len);
     j += add;
-    dv_moment(l_mul(add, atten), tm);
     t += dt;
   }
   return l_mul(j, atten);

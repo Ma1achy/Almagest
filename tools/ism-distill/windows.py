@@ -11,7 +11,7 @@ import numpy as np
 import ism_stats as S
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REF = os.path.join(HERE, '..', '..', 'src', 'photometric', 'physics', 'data', 'ism-reference')
+REF = HERE
 SPEC = json.load(open(os.path.join(REF, 'earth-windows.json')))
 FWHM_ARCMIN = 6.0  # Finkbeiner 2003 composite beam; renders are smoothed to it
 MAX_CLIPPED = 0.25  # windows with more pixels below the floor carry no log statistics

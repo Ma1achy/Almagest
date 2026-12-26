@@ -159,6 +159,7 @@ struct VtStats {
   most_single: atomic<u32>, single_cut: atomic<u32>, // the same two of the march through one galaxy (ks_dense1), which has a cap of its own
   rays: atomic<u32>,                                 // rays marched to their end (VT_FLAG_COUNT)
   steps: atomic<u32>,                                // steps of those rays (VT_FLAG_COUNT)
+  // #count stats_room
 }
 
 @group(1) @binding(0) var<storage, read> vt_systems: array<VtSystem>;

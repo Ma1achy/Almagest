@@ -90,8 +90,6 @@ const TABLE = [
 
 export type ActionId = typeof TABLE[number]['id'];
 export const ACTIONS: readonly (Action & { id: ActionId })[] = TABLE;
-const byId = new Map<string, Action & { id: ActionId }>(ACTIONS.map(a => [a.id, a]));
-export const action = (id: ActionId) => byId.get(id)!;
 
 /** What one binding drives: a whole action, or one end of it. `whole`: a stick or a pointer drives both axes. */
 export type End = '' | '-' | '+' | 'left' | 'right' | 'up' | 'down' | 'whole';

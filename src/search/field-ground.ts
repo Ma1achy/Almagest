@@ -1,3 +1,4 @@
+import { crustFields } from './field-crust';
 import { CELLS, direction, faceOf, FINEST_TEXEL_M, nodeAt, texelM } from '../core/cube';
 import { density } from '../kinds/planet/land/craters';
 import { steep } from '../kinds/planet/land/page';
@@ -67,13 +68,14 @@ export const groundFields = [
   roots('physics', 'warmth', 'Temperature at roots', '°C', s => s.forest()?.here.T, ['planet.warmth']),
   roots('physics', 'swing', 'Seasonal temperature range', 'K', s => s.forest()?.here.swing, ['planet.inland', 'planet.pressure']),
   roots('physics', 'bank', 'Distance to bank', 'm', s => s.forest()?.here.bank),
-  roots('chemistry', 'salt', 'Sea salt near roots', 'index', s => s.forest()?.here.salt, ['ground.bank'], share),
+  roots('chemistry', 'salt', 'Sea salt near roots', 'index', s => s.forest()?.here.salt, ['ground.bank', 'planet.salt'], share),
   roots('generation', 'wet', 'Water for roots', 'index', s => s.forest()?.here.wet, ['ground.warmth', 'ground.slope'], share),
   roots('generation', 'soil', 'Soil depth', 'index', s => s.forest()?.here.soil, ['ground.warmth', 'ground.swing', 'ground.slope'], share),
   roots('generation', 'snow', 'Snow cover', 'share', s => s.forest()?.here.snow, ['ground.warmth', 'ground.slope'], share),
   roots('generation', 'whole', 'Unbroken wood and daylight', 'weight', s => s.forest()?.here.whole, [], share),
-  ...missing('ground', 'ground', 'chemistry', 'Surface materials and mineral spectra carry no elemental inventory', {
-    minerals: 'Mineral mass shares', elements: 'Soil elements', nutrients: 'Available nutrients',
+  ...crustFields,
+  ...missing('ground', 'ground', 'chemistry', 'Weathered soil has no local balance yet', {
+    elements: 'Soil elements',
   }),
   ...missing('ground', 'ground', 'physics', 'No local catalogue reading', { stress: 'Rock stress', pressure: 'Pore pressure' }),
 ];

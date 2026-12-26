@@ -7,17 +7,17 @@ import { atmosphere, LAM, MU } from './atmosphere';
 import type { Bands } from '../../engine/body/frame';
 import type { SunLaws } from './sun-rows';
 
-export interface SurfaceAsk { /** K, to a tenth */ teff: number; /** log10 cm s-2, to a hundredth */ logg: number; feh: number }
+export interface SurfaceAsk { /** K, to a tenth */ teff: number; /** log10 cm s-2, to a hundredth */ logg: number; feh: number; elements?: import('../../universe/elements').Inventory }
 export interface SurfaceLight { light: Float32Array }
 export const starLight: JobSource & { jobs: { surface: { estimateMs: number; keep: string; run(r: SurfaceAsk): SurfaceLight } } } = {
-  id: 'star-light', jobs: { surface: { estimateMs: 800, keep: 'star-light-1', run: r => ({ light: Float32Array.from(atmosphere(r.teff, r.logg, r.feh).light) }) } },
+  id: 'star-light', jobs: { surface: { estimateMs: 800, keep: 'star-light-1', run: r => ({ light: Float32Array.from(atmosphere(r.teff, r.logg, r.elements ?? r.feh).light) }) } },
 };
 export const SURFACES = 14, ANGLES = MU.length;
 const to = (x: number, n: number) => Math.round(x * 10 ** n) / 10 ** n;
 /** The surfaces a star needs, hottest first, even in 1/T. */
-export function surfacesOf(laws: SunLaws, logg: number, feh = 0): SurfaceAsk[] {
+export function surfacesOf(laws: SunLaws, logg: number, feh = 0, elements?: SurfaceAsk['elements']): SurfaceAsk[] {
   const T = laws.teff, low = 1 / Math.max(Math.min(laws.tu, T * .62) * .96, 250), high = 1 / (T * 1.3), g = to(Math.min(Math.max(logg, -.5), 9), 2);
-  return Array.from({ length: SURFACES }, (_, i) => ({ teff: to(1 / (high + (low - high) * i / (SURFACES - 1)), 1), logg: g, feh: to(Math.min(Math.max(feh, -4), .5), 2) }));
+  return Array.from({ length: SURFACES }, (_, i) => ({ teff: to(1 / (high + (low - high) * i / (SURFACES - 1)), 1), logg: g, ...elements && { elements }, feh: to(Math.min(Math.max(feh, -4), .5), 2) }));
 }
 /** Light at one wavelength, um: straight between the solver's, as the study reads it; past its ends as the ends. */
 function at(light: ArrayLike<number>, um: number, m: number): number {

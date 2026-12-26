@@ -7,7 +7,7 @@ import { CAM, PLATE, UNIT_SCALE } from './camera';
 import { KNOT_POOL } from './classes';
 import { cosF, randGaussF, sinF } from './f32math';
 import type { NoiseField } from './noise';
-import { randF32 } from './rng';
+import { randF32 } from '../../../core/rng';
 import { LIT_DISC_MAX, LIT_DOT_FILL, LIT_DRAWN_MIN, LIT_SPIKE_LEN, LIT_SPIKE_SLOTS, LIT_SPIKE_W, SKY_NP_MAX, SKY_NP_MIN, type BgGalaxy, type FgStar, type SkyCatalogue, type skyItems } from './sky';
 import { Stream } from './streams';
 import { smWarp } from './warp';

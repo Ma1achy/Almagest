@@ -1,3 +1,4 @@
+import { birthGas } from '../birth-gas';
 import { params as p } from '../data/params';
 import type { GalaxyPotential } from '../potential';
 import { MYR_PER_KPC_PER_KMS } from '../../../../core/dynamics-units';
@@ -691,7 +692,7 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
 // dwarfs and outside the optical disc.
 function discDustRatioBudget(g: GasProfiles, r: number, dust: number) {
   const x = oh12(g, r);
-  const prior = dustToGas(x, dust);
+  const prior = dustToGas(x, dust, birthGas(g, r)?.elements);
   // Anchor enriched neutral gas at the local Milky Way dust-to-gas mass
   // ratio (Draine+2007, M_dust/M_H 0.010 over helium 1.36) at the local
   // abundance, on the same Pilyugin & Thuan scale as oh12, and scale it

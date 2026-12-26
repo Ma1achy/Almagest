@@ -129,46 +129,6 @@ export function lensModel(P: Params, factor: number, picks?: LensPicks): LensMod
   };
 }
 
-/** The deflection α(x, y) of the model, in f64 (v21's `alpha`, L599–605). Test oracle and the weak lens. */
-export function deflection(M: LensModel, x: number, y: number): [number, number] {
-  let ax = 0;
-  let ay = 0;
-  for (const h of M.halos) {
-    const dx = x - h.x;
-    const dy = y - h.y;
-    const ca = Math.cos(h.ang);
-    const sa = Math.sin(h.ang);
-    const u = dx * ca + dy * sa;
-    const v = -dx * sa + dy * ca;
-    const q = clamp(h.q, 0.2, 0.995);
-    const e = Math.sqrt(1 - q * q);
-    const ps = Math.sqrt(q * q * (h.s * h.s + u * u) + v * v);
-    const kk = (h.b * q) / e;
-    const au = kk * Math.atan((e * u) / (ps + h.s));
-    const av = kk * Math.atanh(clamp((e * v) / (ps + q * q * h.s), -0.999999, 0.999999));
-    ax += au * ca - av * sa;
-    ay += au * sa + av * ca;
-  }
-  ax += M.g * (M.c2 * x + M.s2 * y);
-  ay += M.g * (M.s2 * x - M.c2 * y);
-  return [ax * M.f, ay * M.f];
-}
-
-/** The lensing potential, approximate (v21's `psi`, L606): enough to order the time delays. */
-export function potential(M: LensModel, x: number, y: number): number {
-  let pp = 0;
-  for (const h of M.halos) {
-    const dx = x - h.x;
-    const dy = y - h.y;
-    const ca = Math.cos(h.ang);
-    const sa = Math.sin(h.ang);
-    const u = dx * ca + dy * sa;
-    const v = -dx * sa + dy * ca;
-    pp += h.b * Math.sqrt(h.q * u * u + (v * v) / h.q + h.s * h.s);
-  }
-  return (pp + 0.5 * M.g * (M.c2 * (x * x - y * y) + 2 * M.s2 * x * y)) * M.f;
-}
-
 // ---------------------------------------------------------------------------------------------
 // The solver's geometry, as the kernels read it
 
@@ -842,58 +802,6 @@ export function memberRows(L: LensScene, cam: Camera): VectorRow[] {
       alpha: 1,
     };
   });
-}
-
-/**
- * Weak lensing of one deep-field drawing round a cluster (app23.js:L1273–1278): the 2 × 2 that
- * stretches it tangentially, from finite differences of the 1.3-strength deflection. `null` where
- * the field's magnification is too strong to trust (|det| < 0.25). The M7 deep field calls this
- * for each of its `bg` drawings and applies the result as a `post` warp about the drawing's own
- * centre (`c + S (q − c)`, the hook of src/model/vectors.ts); until the deep field exists nothing
- * calls it. `X, Y` is the drawing's plate position.
- *
- * v21 parity: a cluster's deep field is sheared twice (open question Q13). `bgsprites` already
- * applies the field's own shear at app23.js:L902, and this warp (L1273–1278) follows on top of it.
- * The M7 deep field draws both, in that order; this function is only the second.
- */
-export function weakLensing(
-  M: LensModel,
-  X: number,
-  Y: number,
-  cam: Camera,
-): [number, number, number, number] | null {
-  const Uw = viewScale(cam.zoom);
-  const paw = cam.pa * DEG;
-  const cw = Math.cos(paw);
-  const sw = Math.sin(paw);
-  const dx = (X - PLATE / 2) / Uw;
-  const dy = (Y - PLATE / 2) / Uw;
-  const x = dx * cw + dy * sw;
-  const y = -dx * sw + dy * cw;
-  const h = 0.01;
-  const a0 = deflection(M, x, y);
-  const ax1 = deflection(M, x + h, y);
-  const ay1 = deflection(M, x, y + h);
-  const axx = (ax1[0] - a0[0]) / h;
-  const axy = (ay1[0] - a0[0]) / h;
-  const ayx = (ax1[1] - a0[1]) / h;
-  const ayy = (ay1[1] - a0[1]) / h;
-  const A11 = 1 - axx;
-  const A12 = -axy;
-  const A21 = -ayx;
-  const A22 = 1 - ayy;
-  const det = A11 * A22 - A12 * A21;
-  if (Math.abs(det) < 0.25) return null;
-  const M11 = A22 / det;
-  const M12 = -A12 / det;
-  const M21 = -A21 / det;
-  const M22 = A11 / det;
-  const S11 = cw * (M11 * cw - M12 * sw) - sw * (M21 * cw - M22 * sw);
-  const S12 = cw * (M11 * sw + M12 * cw) - sw * (M21 * sw + M22 * cw);
-  const S21 = sw * (M11 * cw - M12 * sw) + cw * (M21 * cw - M22 * sw);
-  const S22 = sw * (M11 * sw + M12 * cw) + cw * (M21 * sw + M22 * cw);
-  // column-major, as every 2 × 2 here: out = c + S·(q − c)
-  return [S11, S21, S12, S22];
 }
 
 /**

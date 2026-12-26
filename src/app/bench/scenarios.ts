@@ -6,7 +6,6 @@
 import {
   BENCH_PLACE_SET_VERSION,
   UNIVERSE_PLACES,
-  type PlaceGroup,
   type UniversePlace,
 } from './places';
 
@@ -14,8 +13,6 @@ export const SCENARIO_SET_VERSION = BENCH_PLACE_SET_VERSION;
 
 /** Poses per second of the scripted flights (src/app/bench/load-place.ts). */
 export const POSE_RATE_HZ = 60;
-
-export type SceneGroup = PlaceGroup;
 export type BenchScene = UniversePlace;
 
 export const SCENES: readonly BenchScene[] = UNIVERSE_PLACES;

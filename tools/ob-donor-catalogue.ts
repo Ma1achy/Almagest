@@ -139,8 +139,8 @@ export function buildCanonicalObDonorCatalogue(request: OfflineDonorRequest): Ca
     nStellar: budget.nStellarMacro,
     nDustEmit: edited.dust > 0.01 ? budget.nDustMacro : 0,
   }));
-  // This flag belongs to the viewer and is unused by the macro donor allocation.
-  const { photometricLit: _photometricLit, ...identityParams } = canonicalParams;
+  const identityParams = { ...canonicalParams };
+  Reflect.deleteProperty(identityParams, 'photometricLit');
   const digest = createHash('sha256')
     .update(JSON.stringify([RECIPE_VERSION, GENERATOR_SEMANTICS, preset.id, identityParams]))
     .digest('hex');

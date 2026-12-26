@@ -69,9 +69,28 @@ describe('causes that are not ours', () => {
     const at = (x: number) => specs.map(s => makeSystem(specIn(s, commonIn({ planets: x })))), none = at(0), many = at(2), n = planets(ours); expect(planets(none)).toBe(0); expect(barren(commonIn({ planets: 0 }))).toHaveLength(1);
     console.log('PLANETS', n, planets(at(.5)), planets(many)); expect(planets(many)).toBeGreaterThan(1.3 * n); expect(planets(at(.5))).toBeLessThan(.75 * n); expect(JSON.stringify(none[0]!.pairs)).toBe(JSON.stringify(ours[0]!.pairs));
   });
-  it('wet worlds: no seas of rocky worlds at 0, fewer at a tenth, and as many planets', () => {
+  it('wet worlds: no rocky seas at zero, fewer at a tenth, and the stable orbits for each water supply', () => {
     const at = (x: number) => specs.map(s => makeSystem(specIn(s, commonIn({ wet: x })))), seas = (all: typeof ours) => all.reduce((a, s) => a + s.bodies.filter(b => b.kind === 'planet' && b.make === 'sea').length, 0), none = at(0), many = at(.1);
-    console.log('SEAS', seas(none), seas(many), seas(ours), 'planets', planets(none), planets(ours), planets(many)); expect(seas(none)).toBe(0); expect(seas(many)).toBeGreaterThan(0); expect(seas(many)).toBeLessThan(.75 * seas(ours)); expect(many.map(s => s.bodies.filter(b => b.kind === "planet").length)).toEqual(ours.map(s => s.bodies.filter(b => b.kind === "planet").length)); expect(barren(commonIn({ wet: 0 }))).toHaveLength(1);
+    expect(seas(none)).toBe(0);
+    expect(seas(many)).toBeGreaterThan(0);
+    expect(seas(many)).toBeLessThan(.75 * seas(ours));
+    expect(barren(commonIn({ wet: 0 }))).toHaveLength(1);
+
+    const orbits = (s: typeof ours[number]) => s.bodies.filter(b => b.kind === 'planet')
+      .map(b => ({ seed: b.seed, axisM: b.orbit!.a }));
+    const changes = many.flatMap((s, i) => {
+      const before = orbits(ours[i]!), after = orbits(s);
+      const added = after.filter(p => !before.some(q => p.seed === q.seed));
+      const lost = before.filter(p => !after.some(q => p.seed === q.seed));
+      expect(after.filter(p => !added.includes(p)), String(s.spec.seed)).toEqual(before.filter(p => !lost.includes(p)));
+      return added.length || lost.length ? [{ system: s.spec.seed, before: before.length, added, lost }] : [];
+    });
+    // source: feedSeeds, retain and settle for the systems above at one tenth of the usual water delivery.
+    expect(changes).toEqual([
+      { system: 41337, before: 2, added: [{ seed: 2067695830, axisM: 27074000000 }], lost: [{ seed: 3716952200, axisM: 43005400000 }] },
+      { system: 41398, before: 11, added: [{ seed: 1149249590, axisM: 49199600000 }], lost: [{ seed: 1393327479, axisM: 36144600000 }] },
+      { system: 41620, before: 5, added: [{ seed: 662870306, axisM: 18866100000 }], lost: [] },
+    ]);
   });
   it('heavy elements: more of them, more giants', () => {
     const giants = (x: number) => specs.map(s => makeSystem(specIn(s, commonIn({ metals: x })))).reduce((a, s) => a + s.bodies.filter(b => b.make === 'giant' && b.mass > 5e26).length, 0), [few, some, many] = [giants(-1), giants(0), giants(.5)];

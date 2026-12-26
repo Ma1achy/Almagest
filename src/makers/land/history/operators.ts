@@ -1,12 +1,12 @@
 // One operator for each process. Each reads the conditions, how long it went on, the rock, and what earlier processes left; it changes the ground state and nothing else.
 // Rule: with no means (no liquid, no air, no swing, no time) an operator returns with the state untouched. tests/ holds each to it.
-import { type RGB, blend } from './minerals.ts';
+import { type RGB, blend, parentRock } from './minerals.ts';
 import { type World } from './world.ts'; import { type Cond, type Spot } from './conditions.ts'; import type { Stone } from './stone.ts'; import * as L from './laws.ts'; import { G, type Ground, type Key, get, lg, set, up } from './state.ts';
 export type Process = 'cool' | 'rot' | 'run' | 'frost' | 'heat' | 'wind' | 'drift' | 'settle' | 'spring' | 'hits' | 'dry' | 'salts' | 'grow' | 'snow' | 'dustfall';
 /** Colours a page needs, worked out once from minerals. */
 export interface Pal { rock: RGB; rest: RGB; dust: RGB; lime: RGB; salt: RGB; silica: RGB; iron: RGB; turf: RGB; humus: RGB; sulphur: RGB; sand: RGB; mats: { lo: number; hi: number; c: RGB }[] }
 export function palette(w: World, r: Stone, sand: Partial<Record<string, number>> = r.of): Pal { const sum = Object.values(r.rest).reduce((a, b) => a + b!, 0)!, iron = w.o2 > 0.005 || w.wetPast > 0 ? 1 : 0, rest = iron ? r.rest : r.of; void sum;
-  return { rock: blend(r.of, 1.6), rest: blend(rest, 1.6), dust: blend(w.dust), lime: blend({ calcite: 0.93, clay: 0.05, goethite: 0.01 }), salt: blend({ halite: 0.9, gypsum: 0.06, clay: 0.04 }), silica: blend({ opal: 0.95, clay: 0.05 }), iron: blend({ goethite: 0.7, haematite: 0.2, clay: 0.3 }), turf: blend({ grass: 0.5, dryGrass: 0.5 }), humus: blend({ humus: 0.35, clay: 0.2, quartz: 0.3, goethite: 0.1 }), sulphur: blend({ sulphur: 0.5, clay: 0.5 }), sand: blend(sand, 1.6),
+  return { rock: parentRock(w.crust, r.of), rest: blend(rest, 1.6), dust: blend(w.dust), lime: blend({ calcite: 0.93, clay: 0.05, goethite: 0.01 }), salt: blend({ halite: 0.9, gypsum: 0.06, clay: 0.04 }), silica: blend({ opal: 0.95, clay: 0.05 }), iron: blend({ goethite: 0.7, haematite: 0.2, clay: 0.3 }), turf: blend({ grass: 0.5, dryGrass: 0.5 }), humus: blend({ humus: 0.35, clay: 0.2, quartz: 0.3, goethite: 0.1 }), sulphur: blend({ sulphur: 0.5, clay: 0.5 }), sand: blend(sand, 1.6),
     mats: [{ lo: 325, hi: 346, c: blend({ matYellow: 1 }) }, { lo: 319, hi: 337, c: blend({ matOrange: 1 }) }, { lo: 311, hi: 326, c: blend({ matRust: 1 }) }, { lo: 302, hi: 317, c: blend({ matBrown: 1 }) }, { lo: 283, hi: 307, c: blend({ matGreen: 1 }) }] }; }
 export interface Step { w: World; c: Cond; p: Spot; r: Stone; pal: Pal; /** how long, yr */ years: number }
 const { clamp } = L, mix = (a: number, b: number, t: number) => a + (b - a) * t, sm = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };

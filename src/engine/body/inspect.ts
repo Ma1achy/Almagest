@@ -1,28 +1,31 @@
 import { computePipeline } from '../gpu/pipelines';
+import { plainWgsl, withWgslCount, withWgslPart } from '../gpu/wgsl-modules';
 
 const fields = ['balls', 'air', 'mist', 'bounces', 'part'];
+/** `source` is the trace with the names of its parts in it (`markedTrace`). */
 export function bodyCounts(source: string, field: string) {
   if (!fields.includes(field)) throw new RangeError('Choose a body view');
-  let code = source;
-  function mark(needle: string, change: string, start = 'body_trace') {
-    const begin = code.indexOf('fn ' + start + '(');
-    const at = code.indexOf(needle, begin);
-    if (begin < 0 || at === -1 || at > code.indexOf('\n}', begin)) throw Error('Update the body counter at ' + needle);
-    code = code.slice(0, at + needle.length) + ' ' + change + code.slice(at + needle.length);
-  }
   const part = (n: number) => `tally.part = max(tally.part, ${n}u);`;
-  mark('let b = balls[i];', 'tally.balls += 1u; ' + part(1));
-  mark('c = 3.14159265 * r_px * r_px * spline(o.x) * spline(o.y);', part(2));
-  mark('if (c <= 0.0) { continue; }', part(3));
-  mark('if (hit.cover > 0.0) {', part(4));
-  mark('else if (land_gloss.w > 1e-4) {', 'tally.bounces += 1u; ' + part(7));
-  mark('for (var i = 0u; i < AIR_STEPS; i++) {', 'tally.air += 1u; ' + part(5), 'air_on');
-  if (code.includes('fn life_air(')) mark('if (dt <= 0.0) { continue; }', 'tally.air += 1u; ' + part(5), 'life_air');
-  if (code.includes('got.left >')) mark('for (var i = 0u; i < steps && got.left > 0.005; i++) {', 'tally.mist += 1u; ' + part(6), 'mist_walk');
-  const packed = 'textureStore(layer_light, id.xy, vec4u(pack_light(light * shot),';
-  if (!code.includes(packed)) throw Error('Update the body view at layer_light');
-  return code.replace(packed, 'textureStore(layer_light, id.xy, vec4u(tally.' + field + ',') +
-    '\nstruct BodyCounts { balls: u32, air: u32, mist: u32, bounces: u32, part: u32 }\nvar<private> tally: BodyCounts;\n';
+  let code = source;
+  for (const [name, does] of Object.entries({
+    ball: `tally.balls += 1u; ${part(1)}`, tiny: part(2), edge: part(3), land: `if (hit.cover > 0.0) { ${part(4)} }`,
+    air_way: `if (k == 1u) { tally.bounces += 1u; ${part(7)} }`,
+  })) code = withWgslCount(code, name, does);
+  code = withWgslPart(code, 'store_light', lines => once(lines, 'pack_light(light * shot)', 'tally.' + field));
+  const loop = (name: string, needle: string, does: string) => {
+    const begin = code.indexOf(`fn ${name}(`), end = code.indexOf('\n}', begin);
+    if (begin < 0) throw Error('Update the body counter for ' + name);
+    code = code.slice(0, begin) + once(code.slice(begin, end), needle, `${needle} ${does}`) + code.slice(end);
+  };
+  loop('air_on', 'for (var i = 0u; i < AIR_STEPS; i++) {', 'tally.air += 1u; ' + part(5));
+  if (code.includes('fn life_air(')) loop('life_air', 'if (dt <= 0.0) { continue; }', 'tally.air += 1u; ' + part(5));
+  if (code.includes('got.left >')) loop('mist_walk', 'for (var i = 0u; i < steps && got.left > 0.005; i++) {', 'tally.mist += 1u; ' + part(6));
+  return plainWgsl(code) + '\nstruct BodyCounts { balls: u32, air: u32, mist: u32, bounces: u32, part: u32 }\nvar<private> tally: BodyCounts;\n';
+}
+function once(text: string, from: string, to: string) {
+  const parts = text.split(from);
+  if (parts.length !== 2) throw Error(`Update the body counter at "${from}"`);
+  return parts.join(to);
 }
 
 export async function inspectBody(d: GPUDevice, code: string, field: string, width: number, height: number,

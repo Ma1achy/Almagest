@@ -51,6 +51,7 @@ export function globeWords(g: Globe, m: GlobeMap, rows: Float32Array): Uint32Arr
 /** No two are ever of one number, whichever layer laid them. */
 let laidEver = 0;
 export class AuroraLayer implements PartLayer {
+  get count() { return Number(!!this.laid); }
   readonly part = auroraPart; readonly cutInto = 48; waits = false;
   jobs: (() => Jobs) | null = null;
   /** What stands in the air's store, and which it is; null until its first maps have come. */ now: SkyNow | null = null;
@@ -71,17 +72,20 @@ export class AuroraLayer implements PartLayer {
     const m = this.globes.get(key); this.waits = !m && !jobs?.hopeless(key); return m ?? null;
   }
   private of = '';
+  private making = false;
+  get holding() { return this.making && !this.laid; }
   private readonly globes = new Map<string, GlobeMap>();
   private lay(words: Uint32Array<ArrayBuffer>, key: string): void { this.now = { words, version: ++laidEver }; this.laid = key; this.waits = false; this.lamps = []; this.head.fill(0); this.head.set(words.subarray(0, HEAD)); this.made.clear(); this.globes.clear(); }
   write(f: BodyFrame, bands: Bands, scene: BodyScene, { camera, frames }: { camera: CameraState; frames: FlightFrames }): boolean {
-    const s = scene.spheres.find(x => x.aurora)!, a = s.aurora!, key = JSON.stringify([a, bands]); let other = false;
+    const s = scene.spheres.find(x => x.aurora)!, a = s.aurora!, key = JSON.stringify([a, bands]); let other = false; this.making = false;
+    const host = scene.frame.id + '/' + s.id;
     if (key !== this.laid && 'globe' in a) {
-      const here = auroraHere(this.ready), m = this.globe(a.globe); this.waits ||= !here;
-      if (m && here) { this.of = s.id; this.lay(globeWords(globeNamed(a.globe), m, globeTables(globeNamed(a.globe), bands)), key); other = true; }
+      const here = auroraHere(this.ready), m = this.globe(a.globe); this.making = this.waits; this.waits ||= !here;
+      if (m && here) { this.of = host; this.lay(globeWords(globeNamed(a.globe), m, globeTables(globeNamed(a.globe), bands)), key); other = true; }
       // The oval of an hour ago stays until the next has come; another world's does not.
-      else if (this.laid && this.of !== s.id) { this.laid = ''; this.lamps = []; }
+      else if (this.laid && this.of !== host) { this.laid = ''; this.lamps = []; }
     } else if (key !== this.laid && 'show' in a) {
-      const here = auroraHere(this.ready), maps = this.maps(a.show); this.waits ||= !here;
+      const here = auroraHere(this.ready), maps = this.maps(a.show); this.making = this.waits; this.waits ||= !here;
       if (maps && here) {
         const tables = auroraTables(bands), words = auroraWords(maps, tables, (CURTAINS[a.show] as Curtains).below); this.lay(words, key); other = true;
         this.lamps = Array.from({ length: LAMP_WAYS }, (_, w) => { const at = LAMP * w, sum: V3 = [0, 0, 0], way: [number, number, number] = [0, 0, 0]; for (const m of maps.slice(1)) { const all = m.lamps.subarray(at + 3, at + LAMP); let much = 0; for (let q = 0; q < SORTS; q++) for (let c = 0; c < 3; c++) { const l = all[q]! * tables.sums[3 * q + c]!; (sum as [number, number, number])[c]! += l; much += l; } for (let c = 0; c < 3; c++) way[c]! += much * m.lamps[at + c]!; } const l = Math.hypot(...way) || 1; return { way: way.map(x => x / l) as unknown as V3, light: sum }; }).filter(l => l.light.some(x => x > 0));

@@ -127,7 +127,9 @@ export class HoleLayer implements PartLayer {
   private uneven = false; private last: Moment | null = null;
   /** When each slice of the gas was made: for tests. */
   get moments(): readonly (Moment | null)[] { return this.made?.at ?? []; }
-  private tries = 0;
+  private request = '';
+  get holding() { return !this.failed && (!!this.making || this.asked && !this.march); }
+  get count() { return Number(this.row >= 0); }
   private made: Made | null = null; private making = ''; private bandsOf = ''; private tableOf = 0; private next = 0; private shown = '';
   /** What encode() is to do for this picture. `rows` 0: the layer is still right. */
   private jobs: { slices: number[]; rows: number; width: number; view: Float32Array<ArrayBuffer>; whole: boolean } | null = null;
@@ -159,7 +161,7 @@ export class HoleLayer implements PartLayer {
     if (this.asked) return;
     this.asked = true; const fed = this.fed;
     const d = this.device, make = (label: string, code: string, entryPoint: string) => computePipeline(d, label, { label, layout: 'auto', compute: { module: d.createShaderModule({ label, code }), entryPoint } });
-    void Promise.all([make('hole gas', fillCode(), 'store_fill'), make('hole march', marchCode('', false, fed), 'bent'), WHOLE.on ? make('hole march whole', marchCode('', true, fed), 'bent') : undefined]).then(([f, m, w]) => { if (fed !== this.fed) return; this.fill = f; this.march = m; this.marchWhole = w; this.ready(); }, (e: unknown) => this.fail('its shaders', e));
+    void Promise.all([make('hole gas', fillCode(), 'store_fill'), make('hole march', marchCode('', false, fed), 'bent'), WHOLE.on ? make('hole march whole', marchCode('', true, fed), 'bent') : undefined]).then(([f, m, w]) => { if (fed !== this.fed) return; this.fill = f; this.march = m; this.marchWhole = w; this.ready(); }, (e: unknown) => { if (fed === this.fed && !this.gone) this.fail('its shaders', e); });
   }
   /** The march with this sky in it, once it is made; the one without goes on until then. */
   private skyReady(): boolean {
@@ -182,7 +184,8 @@ export class HoleLayer implements PartLayer {
   }
   private tables(disc: HoleDisc): string {
     const key = JSON.stringify(disc);
-    if (this.made?.key === key || this.making === key || this.failed) return key;
+    if (this.made?.key === key) { this.making = ''; return key; }
+    if (this.making === key || this.failed) return key;
     this.making = key;
     void makeTables(disc).then(tables => {
       if (this.making !== key) { tables.free(); return; }
@@ -191,11 +194,8 @@ export class HoleLayer implements PartLayer {
       o[HEAD.indexOf('contrast')] = 1; this.device.queue.writeBuffer(rows, 0, o as Float32Array<ArrayBuffer>); this.device.queue.writeBuffer(rows, 16 * ROW.law, tables.law() as Float32Array<ArrayBuffer>); if (disc.state === 'torn') this.device.queue.writeBuffer(rows, 16 * ROW.all, feedRows(TORN_STAR, disc.outerRg));
       if (this.made) { this.made.tables.free(); retire(this.device, this.made.rows); }
       this.made = { key, tables, rows, at: Array.from({ length: SLICES }, () => null) }; this.ready();
-      this.tries = 0;
     }, (e: unknown) => {
-      // The core may not have come over the net: again after 1, 4 and 16 seconds.
-      if (this.tries < 3) setTimeout(() => { if (this.making === key && !this.gone) { this.making = ''; this.ready(); } }, 1000 * 4 ** this.tries++);
-      else if (this.making === key) { this.making = ''; this.fail('its numbers', e); }
+      if (this.making === key) { this.making = ''; this.fail('its numbers', e); }
     });
     return key;
   }
@@ -213,6 +213,11 @@ export class HoleLayer implements PartLayer {
     if (!hole) return none();
     // A stream that falls in is read at every step: its march is another program.
     const fed = hole.disc.state === 'torn'; if (fed !== this.fed) { this.fed = fed; this.asked = false; this.skyCode = ''; this.fill = this.march = this.marchWhole = undefined; this.withSky = this.wholeSky = null; }
+    const request = JSON.stringify([scene.frame.id, hole.disc]);
+    if (this.request !== request) {
+      if (this.failed && !this.march) this.asked = false;
+      this.request = request; this.failed = false;
+    }
     this.ask();
     const bend = this.skyReady(), disc = hole.disc, key = this.tables(disc), made = this.made;
     if (made?.key !== key || !this.fill || !this.march) return none();
@@ -287,7 +292,7 @@ export class HoleLayer implements PartLayer {
   starBend: StarBend | null = null;
   private gone = false; /** A stream falls into the disc in the picture. */ private fed = false;
   destroy(): void {
-    this.gone = true;
+    this.gone = true; this.making = '';
     this.made?.tables.free();
     for (const x of [this.bent, this.head, this.ages, this.heats, this.table, this.swept, this.seen, ...this.strips, ...this.store ?? [], ...this.staging ?? [], ...this.made ? [this.made.rows] : []]) x.destroy();
   }

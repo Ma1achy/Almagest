@@ -13,7 +13,7 @@ static void counts(double*c){long v[NC]={N_gamer_noise,N_stellar_emissivity,N_vt
 int main(int c,char**v){if(c<7)return 1;loadScene(v[1],v[2]);loadFrame(atoi(v[3]));std::vector<std::array<int,4>>bl;{std::istringstream s(v[4]);std::string b;while(std::getline(s,b,';')){std::array<int,4>q;sscanf(b.c_str(),"%d:%d:%d:%d",&q[0],&q[1],&q[2],&q[3]);q[0]=q[0]/16*16;q[1]=q[1]/8*8;q[2]=(q[2]+15)/16*16;q[3]=(q[3]+1)/2*2;bl.push_back(q);}}
  std::vector<Set>es;for(int i=6;i<c;i++)es.push_back(parse(v[i]));const int SQ=getenv("SQ")?atoi(getenv("SQ")):0; /* mean squared light (1) or mean log light and mean T (2) in place of counters 4-6 */ size_t NP=getenv("NP")?atoi(getenv("NP")):1;
  int gx=(W2+15)/16,gy=(H2+1)/2;uint stride=gx*gy;band=uint4{0,(uint)H2,stride,(uint)W2};ks.data=(uint*)mmap(0,(size_t)(773*(size_t)stride+stride*5)*4,3,MAP_PRIVATE|MAP_ANON|MAP_NORESERVE,-1,0);
- for(Img*t:{&out_a,&out_b,&out_d,&out_t,&prev_a,&prev_b,&prev_t}){t->w=W2;t->h=H2;t->p=(float4*)mmap(0,(size_t)W2*H2*16,3,MAP_PRIVATE|MAP_ANON|MAP_NORESERVE,-1,0);}
+ for(Img*t:{&out_a,&out_b,&out_t,&prev_a,&prev_b,&prev_t}){t->w=W2;t->h=H2;t->p=(float4*)mmap(0,(size_t)W2*H2*16,3,MAP_PRIVATE|MAP_ANON|MAP_NORESERVE,-1,0);}
  struct T{int tx,ty;size_t o;int w;};std::vector<T>ts;size_t R=0;for(auto&b:bl){for(int y=0;y<b[3];y+=2)for(int x=0;x<b[2];x+=16)ts.push_back({(b[0]+x)/16,(b[1]+y)/2,R+(size_t)y*b[2]+x,b[2]});R+=(size_t)b[2]*b[3];}
  const size_t F=4+NC,NE=es.size();float*o=(float*)mmap(0,R*NE*F*4+64,3,MAP_SHARED|MAP_ANON,-1,0);std::vector<pid_t>kids;DvAcc base=u_acc;
  for(size_t p=0;p<NP;p++){pid_t k=NP>1?fork():0;if(k){kids.push_back(k);continue;}

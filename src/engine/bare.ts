@@ -3,6 +3,7 @@ import { spawn } from '../core/spawn';
 import type { DebugOverlayConfig, ProceduralGalaxyParams } from '../makers/galaxy/types';
 import type { BareAnswer, BareMessage, BareParts, BareRequest } from './bare-choice';
 import type { BodyScene } from './body/scene';
+import { FlatTransfer } from './flat-transfer';
 import { FlatScene } from './flat-scene';
 import type { FlatHost } from './flat';
 import type { GpuContext } from './gpu/context';
@@ -20,11 +21,17 @@ export class BareRenderer {
       cacheHits: 0, cacheMisses: 0, spawnsThisFrame: 0, visibleBricks: 0, culledBricks: 0 },
     starfield: { baseStarCount: 0, dynamicPrimCount: 0, activeOctreeLevels: 0, cachedCells: 0, cellHits: 0, cellMisses: 0 },
   };
-  private readonly worker: Worker;
+  private worker?: Worker;
+  directed = false;
+  directing = false;
   private sent = '';
   private epoch?: number;
   private bodies?: BodyScene | null;
-  private catalogue?: Float64Array;
+  private readonly catalogue = new FlatTransfer(this.scene.marks, edit => {
+    if (this.closed) return;
+    if (!this.worker) this.start();
+    this.worker!.postMessage(edit, [edit.positions.buffer]);
+  });
   private edits = -1;
   private busy = false;
   private failed = false;
@@ -63,16 +70,25 @@ export class BareRenderer {
 
   constructor(readonly host: FlatHost, private readonly gpu: GpuContext, private readonly parts: BareParts) {
     this.telemetry.hasTimestampQuery = !!host.time;
-    this.worker = spawn('Bare', () => parts.worker(), why => {
+    gpu.things.onChange = () => gpu.onOpticsReady?.();
+  }
+
+  direct(make: () => Worker, failed: (reason: string) => void) {
+    this.worker?.terminate();
+    this.directed = true;
+    return this.worker = spawn('Bare', make, failed);
+  }
+
+  private start() {
+    this.worker = spawn('Bare', () => this.parts.worker(), why => {
       this.failed = true; this.busy = false; this.numbers.error = why;
       this.gpu.onOpticsReady?.();
     });
     this.worker.onmessage = ({ data }: MessageEvent<BareMessage>) => this.receive(data);
-    gpu.things.onChange = () => gpu.onOpticsReady?.();
   }
 
-  get ready() { return !!this.structure && !this.failed; }
-  get saturated() { return this.pending >= 2; }
+  get ready() { return (this.directed || !!this.structure) && !this.failed; }
+  get saturated() { return this.directing || this.pending >= 2; }
   *heldStars() { yield this.base; yield this.dynamic; }
 
   private receive(data: BareMessage) {
@@ -85,12 +101,7 @@ export class BareRenderer {
       this.busy = false;
       this.answer = data;
       const { scene, numbers, telemetry } = this;
-      scene.spaces.length = 0;
-      for (const space of data.spaces) scene.spaces.push(space);
-      for (let i = 0; i < data.edits.length; i++) {
-        const edit = data.edits[i];
-        if (edit) scene.groups[i]!.apply(edit);
-      }
+      scene.apply(data);
       if (data.structure) { this.structure = data.structure; telemetry.modelRebuilds++; }
       if (data.base) this.base = data.base;
       if (data.dynamic) this.dynamic = data.dynamic;
@@ -108,11 +119,11 @@ export class BareRenderer {
   private choose(params: ProceduralGalaxyParams, epoch: number, camera: CameraState, frames: FlightFrames, debug: DebugOverlayConfig) {
     if (this.busy || this.failed) return;
     const { bodies, things, universe } = this.gpu;
-    const catalogue = !debug.hideGalaxies && universe?.flatCatalogue?.() || empty;
+    const catalogue = this.catalogue.choose(debug.hideGalaxies ? undefined : universe?.flatRows?.());
     const key = [cameraViewKey(camera), debug.showOctree, debug.fillCells, debug.octreeChannel,
       debug.showAxesAndDustBox, universe?.empty].join('/');
     if (!this.wake && key === this.sent && epoch === this.epoch && bodies === this.bodies &&
-        catalogue === this.catalogue && things.edits === this.edits) return;
+        !catalogue && things.edits === this.edits) return;
     const request: BareRequest = { epoch, viewChanged: key !== this.sent || this.epoch !== epoch,
       camera, frames: { scene: frames.scene, known: frames.known }, debug, empty: !!universe?.empty };
     if (this.epoch === undefined) request.font = this.parts.font;
@@ -121,18 +132,20 @@ export class BareRenderer {
       request.params = params;
       this.structure = undefined;
     }
-    if (this.catalogue !== catalogue) request.catalogue = catalogue;
+    if (catalogue === 'clear') request.catalogue = empty;
+    if (catalogue === 'publish') request.publishCatalogue = true;
     if (this.bodies !== bodies) request.bodies = bodies;
     if (this.edits !== things.edits) request.items = { override: things.override,
       entries: Array.from(things.index.all(), ({ cell, kind, item }) => ({ cell, kind: kind.id, item })) };
-    this.worker.postMessage(request);
-    this.sent = key; this.epoch = epoch; this.bodies = bodies; this.catalogue = catalogue; this.edits = things.edits;
+    if (!this.worker) this.start();
+    this.worker!.postMessage(request);
+    this.sent = key; this.epoch = epoch; this.bodies = bodies; this.edits = things.edits;
     this.busy = true;
     this.wake = false;
   }
 
   render(params: ProceduralGalaxyParams, epoch: number, camera: CameraState, frames: FlightFrames, debug: DebugOverlayConfig, force: boolean) {
-    const start = performance.now(), { numbers, host, telemetry, gpu } = this;
+    const start = performance.now(), { numbers, telemetry } = this;
     this.choose(params, epoch, camera, frames, debug);
     numbers.receiveMs = this.receivedMs;
     this.receivedMs = 0;
@@ -142,21 +155,25 @@ export class BareRenderer {
     telemetry.stands = shown;
     telemetry.held = !shown;
     telemetry.waiting = telemetry.unfinished = !!numbers.late;
-    if (shown && host.draw(this.scene, camera, frames, force)) {
-      this.rate(start);
-      numbers.firstMs ??= performance.now() - this.started;
-      const done = gpu.lease!.device.queue.onSubmittedWorkDone();
-      this.pending++;
-      void done.then(this.finished, this.finished);
-      gpu.submitted(done, shown, !numbers.late);
-    }
+    if (shown) void this.draw(this.scene, camera, frames, force, start)?.then(undefined, () => { /* `finished` and the context hear it. */ });
     telemetry.cpuMs = telemetry.frameMs = numbers.pageMs = performance.now() - start + numbers.receiveMs + numbers.prepareMs + numbers.advanceMs;
     return telemetry;
   }
 
+  draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force: boolean, start: number) {
+    if (!this.host.draw(scene, camera, frames, force)) return;
+    this.rate(start);
+    this.numbers.firstMs ??= performance.now() - this.started;
+    const done = this.gpu.lease!.device.queue.onSubmittedWorkDone();
+    this.pending++;
+    void done.then(this.finished, this.finished);
+    this.gpu.submitted(done, true, !this.numbers.late);
+    return done;
+  }
+
   destroy() {
     this.closed = true;
-    this.worker.terminate();
+    this.worker?.terminate();
     this.host.destroy();
     this.gpu.things.onChange = undefined;
   }

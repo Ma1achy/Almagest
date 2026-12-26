@@ -62,7 +62,7 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
   var total: array<vec3f, 10>;
   for (var i = group.x * size + lane; i < end; i += 256u) {
     if (lod_weights[i] <= 0.) { continue; }
-    let light = dust_emit[2u*i].xyz;
+    let light = dust_emit[i].xyz;
     if (all(light == vec3f(0))) { continue; }
     let sp = base_splats[i];
     if (sys != min(sp.seed_id >> 24u,u32(clips[0].cfg.z)-1u)) { continue; }

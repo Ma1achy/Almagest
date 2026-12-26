@@ -98,7 +98,25 @@ export function startInterface(script = ''): Interface {
   });
   // Route all global messages and worker faults into the one console.
   connectConsole(digicam.console);
-  window.almagest = { run: async line => { const answer = await digicam.runCommand(line); glass.ask(); return answer; }, console: digicam.console };
+  window.almagest = {
+    get ready() { return !!(digicam.engine || digicam.fault); },
+    ask: async (words, signal) => {
+      const { askEngine } = await import('./agent-hook');
+      const reply = await askEngine(digicam, words, signal);
+      glass.ask();
+      return reply;
+    },
+    run: async line => {
+      const { pageRequest } = await import('../ui/agent-verbs.mjs');
+      const { wordsOf } = await import('../ui/verbs.mjs');
+      const words = wordsOf(line.trim().replace(/^\//, ''));
+      if (words[0] !== 'clear') pageRequest(words);
+      const answer = await digicam.runCommand(line);
+      glass.ask();
+      return answer;
+    },
+    console: { get entries() { return digicam.console.entries.map(({kind,text})=>({kind,text})); } },
+  };
   if (opens) digicam.begin(seenBefore(script));
   glass.draw();
   return window.__interface = { digicam, glass, album, files };

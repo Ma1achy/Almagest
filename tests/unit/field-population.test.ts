@@ -1,3 +1,7 @@
+import { elements, inventory, totalMass } from '../../src/universe/elements';
+import { layers } from '../../src/universe/systems/layers';
+import { discAt } from '../../src/universe/systems/birth-disc';
+import { readSystem } from '../../src/session/star-system';
 import { expect, it } from 'vitest';
 import { drawnParams } from '../../src/makers/galaxy/census-drawn';
 import { ELEMENTS, MASS } from '../../src/makers/galaxy/physics/abundances';
@@ -64,6 +68,30 @@ it('keeps formation evidence without changing 200 catalogue systems and checks t
     const site = fieldSite(host, {});
     expect(host.star(), JSON.stringify(star.in)).toEqual(star);
     expect(system).toEqual(makeSystem(specOf(star)));
+    expect(readSystem({ ...system.spec, at: star.at })?.elements).toEqual(star.elements);
+    for (const [id, disc] of Object.entries(system.discs!)) {
+      expect(disc.elements).toEqual(star.elements);
+      const takenKg = inventory(() => 0);
+      for (const body of system.bodies) {
+        const mix = body.mix;
+        if (!mix) continue;
+        const about = body.twin ? system.bodies.find(p => p.id === body.about)!.about : body.about;
+        if (about !== id) continue;
+        expect(totalMass(mix.elements)).toBeCloseTo(1, 12);
+        expect(mix.rock + mix.iron + mix.water + mix.co).toBeCloseTo(1, 12);
+        const ring = discAt(disc, mix.formedAu);
+        for (const e of elements) {
+          const retained = layers.reduce((sum, layer) => sum + mix.layers[layer][e], 0);
+          expect(layers.every(layer => mix.layers[layer][e] >= 0)).toBe(true);
+          expect(retained).toBeCloseTo(mix.elements[e], 13);
+          expect(retained + mix.lostPerKg[e]).toBeCloseTo(mix.gatheredPerKg[e], 12);
+          expect(ring.solid[e] + ring.gas[e]).toBeCloseTo(star.elements![e], 13);
+          takenKg[e] += mix.gatheredPerKg[e] * body.mass;
+        }
+      }
+      // source: makeSystem rounds body mass to six significant figures
+      for (const e of elements) expect(takenKg[e]).toBeLessThanOrEqual(disc.massKg * disc.elements[e] * (1 + 5e-6));
+    }
     expect(readField(fieldOf('system.metals'), site)).toBe(star.metals);
     expect(readField(fieldOf('system.star'), site)).toBe(host.suns()!.length);
     for (const b of system.bodies) if (b.kind === 'planet') {
@@ -85,5 +113,9 @@ it('keeps formation evidence without changing 200 catalogue systems and checks t
     }
   }
   console.log('Planets checked', planets);
-  expect(planets).toBeGreaterThanOrEqual(200);
+  expect(planets).toBeGreaterThanOrEqual(800);
+  for (const star of [...sample].reverse()) {
+    const again = source.host({ galaxy, star: star.in!, ticks: '0' });
+    expect(again.system()).toEqual(makeSystem(specOf(star)));
+  }
 }, 120000);
