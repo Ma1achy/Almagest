@@ -1,8 +1,8 @@
 // Runs in the browser: builds the planet from exported maps and draws frames. Used by shot.mjs (software driver) and timing.html (real hardware).
-import { type PageData, type V3, LIGHT, billowBlock, eastNorth, lin, lonlat, readAir, readPage, skipMaps } from '../../../src/photometric/planet/data';
-import { CHEAP, type Camera, DEFAULT, Planet, REFERENCE, type Settings, type Sources } from '../../../src/photometric/planet/planet';
-import { type BakedPage, type PageKey, PAGE, Solid, type SolidSources, wanted } from '../../../src/photometric/planet/solid';
-import { resolveWgslModule } from '../../../src/photometric/gpu/wgsl-modules';
+import { type PageData, type V3, LIGHT, billowBlock, eastNorth, lin, lonlat, readAir, readPage, skipMaps } from '../../../src/kinds/planet/data';
+import { CHEAP, type Camera, DEFAULT, Planet, REFERENCE, type Settings, type Sources } from '../../../src/kinds/planet/planet';
+import { type BakedPage, type PageKey, PAGE, Solid, type SolidSources, wanted } from '../../../src/kinds/planet/solid';
+import { resolveWgslModule } from '../../../src/engine/gpu/wgsl-modules';
 declare const WGSL: Record<string, string>;
 export interface ViewSpec { w: number; h: number; lon: number; lat: number; alt: number; fov: number; pitch: number; head: number; el: number; az: number; gpu: string }
 const SETS: Record<string, Settings> = { reference: REFERENCE, default: DEFAULT, cheap: CHEAP };

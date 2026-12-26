@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "id": "pair-in-orbit",
+ "base": "two people for two weeks, on fuels that wait",
+ "step": 2,
+ "people": "harbour-city-now",
+ "seed": 23,
+ "kind": "rocket",
+ "when": 1965,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "storable",
+   "storable"
+  ],
+  "escape": 0,
+  "lean": 0.36,
+  "fins": 0
+ },
+ "need": {
+  "load": 900,
+  "crew": 2,
+  "days": 14
+ },
+ "place": {},
+ "look": {
+  "tank": "alu",
+  "skirt": "ribk",
+  "band": "black"
+ },
+ "state": {}
+}

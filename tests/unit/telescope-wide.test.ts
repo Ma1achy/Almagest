@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { autoExposurePass } from '../../src/photometric/gpu/frame-graph';
-import { TelescopePass } from '../../src/photometric/gpu/telescope';
-import { SUMS_CORE, buildSumsTable, sumsStrideFor } from '../../src/photometric/gpu/telescope-pyramid';
-import { TELESCOPE_PRESETS } from '../../src/photometric/observe/telescope';
-import bright from '../../src/shaders/photometric/telescope-bright.wgsl?raw';
-import pyramid from '../../src/shaders/photometric/telescope-pyramid.wgsl?raw';
+import { autoExposurePass } from '../../src/engine/gpu/frame-graph';
+import { TelescopePass } from '../../src/engine/gpu/telescope';
+import { SUMS_CORE, buildSumsTable, sumsStrideFor } from '../../src/engine/gpu/telescope-pyramid';
+import { TELESCOPE_PRESETS } from '../../src/engine/camera/observe/telescope';
+import bright from '../../src/engine/camera/shaders/telescope-bright.wgsl?raw';
+import pyramid from '../../src/engine/camera/shaders/telescope-pyramid.wgsl?raw';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 

@@ -1,6 +1,6 @@
 /** Made of pieces by somebody: laid stone, brick and tile, and sawn boards. */
 import { add, bend, bumps, cells2, ease, flatOf, lineOf, lose, matterOf, mh, mix, mix4, mr, mul, oneOf, own, patches, seen, slot, wave3 } from '../laws';
-import type { Family, V3 } from '../types';
+import type { Family, V3 } from '../../../core/matter-types';
 
 
 /** Form 0: half over half, as brick; 1: courses of stones of many lengths; 2: straight over one another, as tiles; 3: rubble. Joints are substance 3. */

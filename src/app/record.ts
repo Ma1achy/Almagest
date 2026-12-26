@@ -3,10 +3,12 @@
  * nothing of the person, the address or the scene goes into it: only what the machine is, how long frames took and what went wrong.
  */
 import { workerFaults } from '../core/spawn';
-import { ENGINE_EVENT, type EngineNews } from '../photometric/gpu/context';
-import { plain } from '../photometric/gpu/losses';
+import { ENGINE_EVENT, type EngineNews } from '../engine/gpu/context';
+import { plain } from '../engine/gpu/losses';
+import { downloadBlob } from '../ui/download';
+import { logMessage } from '../core/messages';
 export { plain };
-import type { PhotometricGalaxyRenderer } from '../photometric/renderer';
+import type { PhotometricGalaxyRenderer } from '../engine/renderer';
 
 const MOST = 200, LIMITS = ['maxTextureDimension2D', 'maxTextureDimension3D', 'maxTextureArrayLayers', 'maxBufferSize', 'maxStorageBufferBindingSize', 'maxUniformBufferBindingSize',
   'maxStorageBuffersPerShaderStage', 'maxStorageTexturesPerShaderStage', 'maxSampledTexturesPerShaderStage', 'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup',
@@ -45,10 +47,12 @@ export function record(renderer: PhotometricGalaxyRenderer, seconds: number, off
   }, seconds * 1000);
 }
 
-/** A line with a button that saves the file. */
+/** Offers the finished recording through the console without adding a separate DOM banner. */
 export function offerFile(text: string, name: string) {
-  const line = document.createElement('div'), save = document.createElement('a'), away = document.createElement('button');
-  line.id = 'recording'; line.style.cssText = 'position:fixed;right:12px;bottom:12px;padding:10px 12px;background:rgba(0,0,0,.8);color:#eee;font:13px/1.4 system-ui,sans-serif;z-index:1000;border-radius:6px';
-  save.textContent = 'Save recording'; save.download = name; save.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); save.style.cssText = 'color:#fff;margin:0 10px'; away.textContent = 'Close';
-  away.onclick = () => { URL.revokeObjectURL(save.href); line.remove(); }; line.append('The recording is finished. It stays on this machine until you save it.', save, away); document.body.append(line);
+  logMessage('Recording finished. Save recording to keep it.', 'info', {
+    ms: 15_000,
+    label: 'Save',
+    actionId: 'save-recording',
+    act: () => downloadBlob(text, name, 'application/json'),
+  });
 }

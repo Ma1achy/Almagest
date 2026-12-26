@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { computeMonochromaticFourierPsf } from '../../src/photometric/camera-optics';
-import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../src/photometric/generated/config';
-import { bandKernel, integralImage, telescopeKernels } from '../../src/photometric/observe/psf';
+import { computeMonochromaticFourierPsf } from '../../src/engine/camera/camera-optics';
+import { PHYSICAL_CAMERA_PRESETS as cameras } from '../../src/engine/config';
+import { bandKernel, integralImage, telescopeKernels } from '../../src/engine/camera/observe/psf';
 import { measure, transfer, sample, crossing } from '../psf/measure';
 
 const pi = Math.PI;

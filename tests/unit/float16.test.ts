@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { f32ToF16Bits, packHalf2x16AsF32 } from '../../src/photometric/types';
+import { f32ToF16Bits, packHalf2x16AsF32 } from '../../src/makers/galaxy/types';
 
 describe('CPU binary16 packing', () => {
   it('carries a rounded mantissa into the exponent', () => {

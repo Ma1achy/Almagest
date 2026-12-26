@@ -1,4 +1,4 @@
-const P='/src/photometric/';const h=await import(P+'volume/hii-clusters') as any;const {readFileSync}=await import('node:fs');
+const P='/src/';const h=await import(P+'makers/galaxy/scene/hii-clusters') as any;const {readFileSync}=await import('node:fs');
 const D=process.env.LAB+'/tmp/bakeoff/nebulae/scratch/cpu/S24/';
 console.log('region  Msun Q49 age R | hottest | log U | [OIII]/Ha [NII]/Ha  O++ share | the same if one cluster holds a half, a quarter of the mass');
 for(const n of ['02a','07a','11a','16a','19a','21a']){const j=JSON.parse(readFileSync(D+n+'.json','utf8'));

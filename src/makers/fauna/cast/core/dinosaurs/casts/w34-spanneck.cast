@@ -1,0 +1,8 @@
+# Spannecks cross the fern flat; a tallwalker behind them feeds in the crowns. INVENTED, world w34
+place w34-river
+camera size=1600,900 fov=58
+view spp 14
+view sun 262 19
+animal near kind=spanneck at=52,59 yaw=146 seed=3 go=1.0,2.2 coarse=1.2
+animal small kind=spanneck at=37,57 yaw=142 seed=9 go=1.0,1.2 size=.42 coarse=1.2
+bend near neck8,neck9,neck10 0 -9 0

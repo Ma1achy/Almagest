@@ -8,10 +8,10 @@
 // moment the record gains its stars. Before it falls in, it is a galaxy of its own on
 // the shell of early matter that comes in at that moment. Nothing appears or vanishes
 // but by merging.
-import { child, uniform, type Name } from '../photometric/census/chance';
-import { ageAt as censusAge, expansion, HUBBLE_GYR, redshiftAt } from '../photometric/census/cosmos';
-import { arrivalAt, arrivals, type Arrival, type Path } from '../photometric/census/galaxy';
-import { pathOf } from '../photometric/census/population';
+import { child, uniform, type Name } from './census/chance';
+import { ageAt as censusAge, expansion, HUBBLE_GYR, redshiftAt } from './census/cosmos';
+import { arrivalAt, arrivals, type Arrival, type Path } from './census/galaxy';
+import { pathOf } from './census/population';
 import type { Vec3 } from './interface';
 import { growth, radiusOf } from './cosmology';
 import { cos, exp, log, sin } from './det';
@@ -69,13 +69,13 @@ export function family(name: Name, path: Path, m: Moment, least: number, keep = 
   if (top * 0.999 < least) return out;
   for (const a of arrivals(name, path, T_NOW, { bins: binsFor(top, least), least, keep })) {
     if (a.merges <= m.t) continue;
-    const own = pathOf(a.name, a.halo, a.z), at = orbit(a, path, m);
+    const own = pathOf(a.name, a.halo, a.z, path.causes), at = orbit(a, path, m);
     out.push({ name: a.name, path: own, slots: [a.slot], from: a, into: path, at });
     // what fell into it before it fell in itself comes along
     if (a.halo > 3 * least) for (const b of arrivals(a.name, own, a.t, { bins: binsFor(a.halo, least), least })) {
       if (b.merges <= m.t) continue;
       const w = orbit(b, own, m);
-      out.push({ name: b.name, path: pathOf(b.name, b.halo, b.z), slots: [a.slot, b.slot], from: b, into: own, at: [at[0] + w[0], at[1] + w[1], at[2] + w[2]] });
+      out.push({ name: b.name, path: pathOf(b.name, b.halo, b.z, path.causes), slots: [a.slot, b.slot], from: b, into: own, at: [at[0] + w[0], at[1] + w[1], at[2] + w[2]] });
     }
   }
   return out;
@@ -87,7 +87,7 @@ export function memberAt(name: Name, path: Path, slots: readonly number[], m: Mo
     const a: Arrival | undefined = arrivalAt(n, p, s);
     if (!a || a.t >= until) return null;
     const w = orbit(a, p, m);
-    at = [at[0] + w[0], at[1] + w[1], at[2] + w[2]]; from = a; into = p; until = a.t; n = a.name; p = pathOf(a.name, a.halo, a.z);
+    at = [at[0] + w[0], at[1] + w[1], at[2] + w[2]]; from = a; into = p; until = a.t; n = a.name; p = pathOf(a.name, a.halo, a.z, path.causes);
   }
   return { name: n, path: p, slots: [...slots], from, into, at };
 }

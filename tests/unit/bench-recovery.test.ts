@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { validateReport, type BenchmarkReport } from '../../src/bench/schema';
-import { findSuite, planRuns } from '../../src/bench/scenarios';
-import { BenchmarkRunner, type BenchCheckpoint, type BenchEngine, type BenchHost } from '../../src/bench/runner';
+import { BENCH_SCHEMA_VERSION, validateReport, type BenchmarkReport } from '../../src/app/bench/schema';
+import { findSuite, planRuns } from '../../src/app/bench/scenarios';
+import { BenchmarkRunner, type BenchCheckpoint, type BenchEngine, type BenchHost } from '../../src/app/bench/runner';
 
 const files: BenchmarkReport[] = [];
 vi.mock('../../src/ui/download', () => ({downloadBlob: (data: string) => { files.push(JSON.parse(data)); }}));
 /** What the page has: a graphics device or none, and a card that dies in one run. */
 const card = {ok: true, dies: '', hangs: false, asked: [] as number[], comesBackAfter: Infinity, late: false};
 let drawing = '';
-vi.mock('../../src/bench/browser-host', () => ({BrowserHost: class { constructor() { return host; } }}));
-vi.mock('../../src/bench/session-engine', () => ({SessionEngine: class { constructor() { return engine; } }}));
+vi.mock('../../src/app/bench/browser-host', () => ({BrowserHost: class { constructor() { return host; } }}));
+vi.mock('../../src/app/bench/session-engine', () => ({SessionEngine: class { constructor() { return engine; } }}));
 
 const name = {vendor: 'nvidia', architecture: 'turing', device: null, description: null, isFallbackAdapter: false};
 const host = {
@@ -38,23 +38,23 @@ const engine = {
 describe('a run that ends the page', () => {
   it('is on record at once, so that a second death does not bring it back', async () => {
     card.ok = true; card.dies = ''; card.hangs = false;
-    const suite = {...findSuite('standard'), overhead: null, edits: false}, plan = planRuns(suite).map(r => r.id), at = plan.indexOf('sun/hst/dpr1');
-    expect(at).toBe(20);
+    const suite = {...findSuite('standard'), overhead: null, edits: false}, plan = planRuns(suite).map(r => r.id), at = plan.indexOf('disc/hst/dpr1');
+    expect(at).toBe(16);
     vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => setTimeout(() => f(performance.now()), 0));
     const saved: BenchCheckpoint[] = [], started: string[] = [];
-    const first = {schemaVersion: 5, suite: 'standard', createdAt: 'then', elapsedMs: 0, nextRun: at, runs: plan.slice(0, at).map(id => ({id, scene: id.split('/')[0], group: 'inside', optics: 'survey', canvas: 'dpr1', status: 'ok', reason: null,
-      requested: {width: 640, height: 400}, actual: null, load: null, edits: null, phases: {}, peakTrackedBytes: null, limit: null, frames: null})), errors: [], deviceEvents: [], flightIntervals: [], refreshMs: 16, interrupted: false,
-      inProgress: 'sun/hst/dpr1', editedScenes: [], baseBytes: 1, perPixelBytes: 1, reloads: 1} as unknown as BenchCheckpoint;
+    const first = {schemaVersion: BENCH_SCHEMA_VERSION, suite: 'standard', createdAt: 'then', elapsedMs: 0, nextRun: at, runs: plan.slice(0, at).map(id => ({id, scene: id.split('/')[0], address: 'UnG 4P6B EHH4-D', group: 'galaxy', optics: 'survey', canvas: 'dpr1', status: 'ok', reason: null,
+      requested: {width: 640, height: 400}, actual: null, load: null, edits: null, phases: {}, partsMs: null, stillLoading: [], peakTrackedBytes: null, limit: null, frames: null})), errors: [], deviceEvents: [], flightIntervals: [], refreshMs: 16, interrupted: false,
+      inProgress: 'disc/hst/dpr1', editedScenes: [], baseBytes: 1, perPixelBytes: 1, reloads: 1} as unknown as BenchCheckpoint;
     // The page dies again in the very next run that draws: nothing is over, only what was kept until then counts.
     let end = false;
     await new BenchmarkRunner(host, engine, {suite, resume: first, cancelled: () => end, onCheckpoint: c => { if (!end) saved.push(structuredClone(c)); }, onRunStart: id => { started.push(id); end = true; }}).run();
     const kept = saved.at(-1)!;
     expect(kept.nextRun).toBeGreaterThan(at);
-    expect(kept.runs[at]).toMatchObject({id: 'sun/hst/dpr1', status: 'failed', limit: {kind: 'deviceLost'}});
-    expect(started).not.toContain('sun/hst/dpr1');
+    expect(kept.runs[at]).toMatchObject({id: 'disc/hst/dpr1', status: 'failed', limit: {kind: 'deviceLost'}});
+    expect(started).not.toContain('disc/hst/dpr1');
     const again: string[] = []; end = false;
     await new BenchmarkRunner(host, engine, {suite, resume: {...kept, inProgress: started[0]!}, cancelled: () => again.length > 2, onRunStart: id => again.push(id)}).run();
-    expect(again).not.toContain('sun/hst/dpr1');
+    expect(again).not.toContain('disc/hst/dpr1');
     expect(again).not.toContain(started[0]);
     vi.unstubAllGlobals();
   });
@@ -87,12 +87,12 @@ describe('the benchmark on a page', () => {
   });
 
   it('fails a run once, reloads once, and ends with words and a file when there is still no card', async () => {
-    card.dies = 'sun/hst/dpr1';
+    card.dies = 'disc/hst/dpr1';
     (await install()).run('standard');
     await vi.advanceTimersByTimeAsync(200); console.error('D3D12 device removed');
     await wait(() => reload.mock.calls.length, 400000);
     const kept = JSON.parse(store.get('almagest.benchmark.checkpoint')!) as BenchCheckpoint;
-    expect(kept.runs.filter(r => r.id === 'sun/hst/dpr1').map(r => r.status)).toEqual(['failed']);
+    expect(kept.runs.filter(r => r.id === 'disc/hst/dpr1').map(r => r.status)).toEqual(['failed']);
     expect(files).toEqual([]);
     // The new page gets no card either.
     await install();
@@ -110,9 +110,9 @@ describe('the benchmark on a page', () => {
     ui.fault.retry();
     const file = files[0]!;
     expect(validateReport(file)).toEqual([]);
-    expect(file.runs).toHaveLength(38);
-    expect(file.runs[20]).toMatchObject({id: 'sun/hst/dpr1', status: 'failed'});
-    expect(file.runs[20]!.reason).toMatch(/device lost/);
+    expect(file.runs).toHaveLength(34);
+    expect(file.runs[16]).toMatchObject({id: 'disc/hst/dpr1', status: 'failed'});
+    expect(file.runs[16]!.reason).toMatch(/device lost/);
     expect(file.device.adapter?.architecture).toBe('turing');
     expect(file.consoleErrors!.join()).toContain('D3D12 device removed');
   });
@@ -127,41 +127,41 @@ describe('the benchmark on a page', () => {
   });
 
   it('asks again with growing waits, and goes on without a reload when the card comes back', async () => {
-    card.dies = 'arm/survey/dpr1'; card.comesBackAfter = 3; (await install()).run('standard');
+    card.dies = 'galaxy/survey/dpr1'; card.comesBackAfter = 3; (await install()).run('standard');
     await wait(() => card.asked.length === 3, 400000);
     const [a, b, c] = card.asked as [number, number, number]; expect(c - b).toBeGreaterThan(1.8 * (b - a));
     await wait(() => files.length, 900000);
     expect(reload).not.toHaveBeenCalled(); expect(files[0]!.completed).toBe(true);
-    expect(files[0]!.runs.filter(r => r.reason?.startsWith('device lost')).map(r => r.id)).toEqual(['arm/survey/dpr1']);
+    expect(files[0]!.runs.filter(r => r.reason?.startsWith('device lost')).map(r => r.id)).toEqual(['galaxy/survey/dpr1']);
   });
 
   it('names the run that killed the card, not the one that was next', async () => {
     // The loss shows only when the run is on record: it is found before the next one draws.
-    card.dies = 'triple/survey/native'; card.late = true; const keep = (globalThis as any).sessionStorage.setItem; // eslint-disable-line @typescript-eslint/no-explicit-any
+    card.dies = 'plants/survey/native'; card.late = true; const keep = (globalThis as any).sessionStorage.setItem; // eslint-disable-line @typescript-eslint/no-explicit-any
     (globalThis as any).sessionStorage.setItem = (k: string, v: string) => { keep(k, v); if (k.endsWith('checkpoint') && (JSON.parse(v) as BenchCheckpoint).runs.at(-1)?.id === card.dies) card.ok = false; }; // eslint-disable-line @typescript-eslint/no-explicit-any
     (await install()).run('standard'); await wait(() => reload.mock.calls.length, 900000);
     const kept = JSON.parse(store.get('almagest.benchmark.checkpoint')!) as BenchCheckpoint;
-    expect(kept.nextRun).toBe(20);
-    expect(kept.runs[19]).toMatchObject({id: 'triple/survey/native', status: 'failed'}); expect(kept.runs[19]!.reason).toMatch(/device lost/);
-    expect(kept.deviceEvents.find(e => e.kind === 'lost')!.run).toBe('triple/survey/native');
+    expect(kept.nextRun).toBe(16);
+    expect(kept.runs[15]).toMatchObject({id: 'plants/survey/native', status: 'failed'}); expect(kept.runs[15]!.reason).toMatch(/device lost/);
+    expect(kept.deviceEvents.find(e => e.kind === 'lost')!.run).toBe('plants/survey/native');
   });
 
   it('stops while it waits for a card after a reload', async () => {
-    card.dies = 'sun/hst/dpr1'; (await install()).run('standard'); await wait(() => reload.mock.calls.length, 400000);
+    card.dies = 'disc/hst/dpr1'; (await install()).run('standard'); await wait(() => reload.mock.calls.length, 400000);
     await install(); await vi.advanceTimersByTimeAsync(1000);
     ui.running.stop();
     expect(store.size).toBe(0);
     await wait(() => !ui.running);
-    expect(files).toHaveLength(1); expect(files[0]!.cancelled).toBe(true); expect(files[0]!.runs[20]!.status).toBe('failed');
+    expect(files).toHaveLength(1); expect(files[0]!.cancelled).toBe(true); expect(files[0]!.runs[16]!.status).toBe('failed');
     expect(ui.fault).toBeNull(); expect(store.size).toBe(0); expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('stops when nothing answers any more, and still gives the file', async () => {
-    (await install()).run('standard'); await vi.advanceTimersByTimeAsync(3000); expect(ui.running.text).toMatch(/of 38/);
+    (await install()).run('standard'); await vi.advanceTimersByTimeAsync(3000); expect(ui.running.text).toMatch(/of 34/);
     card.hangs = true; await vi.advanceTimersByTimeAsync(1000); ui.running.stop();
     expect(ui.running.text).toBe('Stopping');
     await wait(() => !ui.running, 7000);
-    expect(files).toHaveLength(1); expect(validateReport(files[0])).toEqual([]); expect(files[0]!.runs).toHaveLength(38); expect(store.size).toBe(0);
+    expect(files).toHaveLength(1); expect(validateReport(files[0])).toEqual([]); expect(files[0]!.runs).toHaveLength(34); expect(store.size).toBe(0);
     // The page is given back without waiting for an answer that may never come.
     expect(done.filter(x => x === 'end')).toHaveLength(1);
     // It comes after all, ten seconds late: nothing in the page changes any more.

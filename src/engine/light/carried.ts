@@ -2,7 +2,7 @@
  * What the ground's own shader must carry itself: small things, as stones, belong to its surface until their cell is filled and they stand there as bodies. One bit a
  * cell, for the layers that say so (`carried` in Kind.place), after the sun view in the same uniform: whoever lights ground binds that already. Read by view.wgsl `carried_there`.
  */
-import { faceOf } from '../../photometric/body/land/cube';
+import { faceOf } from '../../core/cube';
 import type { Vec3 } from '../../core/frames';
 import type { Cell } from '../kind';
 

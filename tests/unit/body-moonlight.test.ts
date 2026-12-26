@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
-import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
-import { ballPhase, bodyFrame, lightAtPoint, type Bands } from '../../src/photometric/body/frame';
-import { livingScene } from '../../src/photometric/body/living/scenes';
-import { systemFrames, type BodyScene } from '../../src/photometric/body/scene';
-import type { V3 } from '../../src/photometric/body/light';
-import { flightFrames } from '../../src/photometric/scene/frames';
+import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
+import { ballPhase, bodyFrame, lightAtPoint, type Bands } from '../../src/engine/body/frame';
+import { livingScene } from '../../src/kinds/planet/living/scenes';
+import { systemFrames, type BodyScene } from '../../src/engine/body/scene';
+import type { V3 } from '../../src/core/sunlight';
+import { flightFrames } from '../../src/universe/scene-frames';
 import { place, sphere, unit } from '../body/poses';
 
 const bands: Bands = { channels: [0.63, 0.53, 0.45].map(x => [[x, 1]]), z: 0 }, rad = Math.PI / 180;

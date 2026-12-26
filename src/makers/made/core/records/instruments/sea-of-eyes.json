@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "sea-of-eyes",
+ "base": "the whole ocean of an ice moon as one detector",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 9198,
+ "step": "far",
+ "need": {
+  "signal": "neutrino",
+  "wave": 4e-07,
+  "sharp": 600,
+  "faint": 1e+18,
+  "field": 180
+ },
+ "place": {
+  "where": "under"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

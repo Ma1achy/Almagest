@@ -4,14 +4,14 @@
 // down to level 12 (8 Mpc, 4e9 Suns). A tile is opened only if the brightest galaxy its
 // haloes could hold would pass the cut at its nearest point, and only if its haloes can
 // lie in the region asked about. So a far view needs the coarse levels alone.
-import { child, uniform, normal, type Name } from '../photometric/census/chance';
-import { expansion, HUBBLE_GYR } from '../photometric/census/cosmos';
-import { LAW, haloPath, type Galaxy, type Path } from '../photometric/census/galaxy';
-import { BAND_NAMES, NB } from '../photometric/census/starlight';
+import { child, uniform, type Name } from './census/chance';
+import { expansion, HUBBLE_GYR } from './census/cosmos';
+import type { Galaxy, Path } from './census/galaxy';
+import { BAND_NAMES, NB } from './census/starlight';
 import { mostLight } from './bounds';
 import { chiAt, COSMOLOGY, ETA_NOW, etaOf, growth, growth2, haloCount, radiusOf, zOfEta } from './cosmology';
 import { COARSEST, sample, spacing, TIDE } from './field';
-import { D2_NOW, DEEPEST, hostBytes, lawHosts, LEAST, peakHosts, pathFor, SUBS, type HostTile } from './hosts';
+import { D2_NOW, DEEPEST, hostBytes, lawHosts, LEAST, peakHosts, pathFor, sampleHost, SUBS, type HostTile } from './hosts';
 import { ENTRY_BYTES, KNOTS, TILE, type Address, type Catalogue, type Clock, type Cone, type Cut, type Edit, type FarEntries, type GalaxyRecord, type HaloTile, type LatticeCell, type Pair, type Place, type Vec3, type Wish } from './interface';
 import { axisOf, beyond, lightAt, magnitudeOf, packEntry, placeEntry, recordOf, turnOf } from './light';
 import { family, memberAt, momentAt, orbit, T_NOW, type Member, type Moment } from './members';
@@ -94,7 +94,7 @@ const SLACK = 0.25, TURN = 0.05;    // a narrow view gets no more room than its 
 /** Weight of an entry near the cut: from 0 to 1 over a factor 2 in light. The mean light uses the same. */
 const fadeOf = (rank: number, cut: number) => { const f = Math.max(0, Math.min(1, (10 ** (0.4 * (cut - rank)) - 1))); return f * f * (3 - 2 * f); };
 
-export interface Options { seed?: number; /** Bytes for haloes and light, and for the fields they are made from. */ hostRoom?: number; fieldRoom?: number }
+export interface Options { seed?: number; causes?: Path['causes']; /** Bytes for haloes and light, and for the fields they are made from. */ hostRoom?: number; fieldRoom?: number }
 
 export class Sky implements Catalogue {
   readonly cosmology = COSMOLOGY;
@@ -106,9 +106,11 @@ export class Sky implements Catalogue {
   private readonly seed: number; private readonly room: number;
   /** Tiles a search wanted and was not allowed to make. */
   private missing = 0;
-  constructor(o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); }
+  constructor(private readonly o: Options = {}) { this.seed = o.seed ?? 1; this.room = o.hostRoom ?? 26e6; this.web = new Web(this.seed, o.fieldRoom ?? 30e6); }
 
   // --- tiles -------------------------------------------------------------------
+  /** A tile's fields, for the matter between the galaxies (kinds/early/web.ts). */
+  knot(level: number, cell: Vec3) { return this.web.knot(level, cell); }
   hosts(level: number, cell: Vec3): HostTile {
     const k = `${level}/${cell[0]}/${cell[1]}/${cell[2]}`, old = this.tiles.get(k);
     if (old) return old;
@@ -181,7 +183,7 @@ export class Sky implements Catalogue {
     }
     return m;
   }
-  private pathOf(t: HostTile, i: number): Path { return pathFor(t.logM[i]!, t.speed[i]!); }
+  private pathOf(t: HostTile, i: number): Path { return pathFor(t.logM[i]!, t.speed[i]!, this.o.causes); }
   private nameOf(t: HostTile, i: number): Name { return { hi: t.name[2 * i]!, lo: t.name[2 * i + 1]! }; }
   private addressOf(t: HostTile, i: number, slots: number[]): Address { return { level: t.level, cell: [t.lattice[3 * i]!, t.lattice[3 * i + 1]!, t.lattice[3 * i + 2]!], path: [t.slot[i]!, ...slots] }; }
   private velocity(t: HostTile, i: number, m: Moment): Vec3 {
@@ -440,7 +442,7 @@ export class Sky implements Catalogue {
     const m = momentAt(KNOTS[k]!), light: number[] = [], weight: number[] = [], N = 260, lo = Math.log10(LEAST[2]!), hi = 15.4, step = (hi - lo) / N;
     for (let i = 0; i < N; i++) {
       const n = child({ hi: 7001, lo: k }, i), logM = lo + (i + uniform(n, 70)) * step, w = haloCount(10 ** logM, 1) * step * Math.LN10;
-      const path = haloPath(10 ** logM, 0, Math.exp(LAW.growthSpread * Math.max(-2.6, Math.min(2.6, normal(n, 76))) - LAW.growthSpread ** 2 / 2)), keep = Math.min(1, 30 / (0.15 * (10 ** logM / LEAST[2]!) ** 0.95));
+      const { path, keep } = sampleHost(n, logM, this.o.causes);
       family(n, path, m, LEAST[2]!, keep).forEach((q, j) => { const g = recordOf(q, m); for (const b of BAND_NAMES) light.push(g.seen[b]); weight.push(j ? w / keep : w); });
     }
     return this.fair[k] = { light: Float32Array.from(light), weight: Float32Array.from(weight) };

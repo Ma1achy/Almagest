@@ -1,0 +1,8 @@
+[package]
+name = "creature-generator"
+version = "0.1.0"
+edition = "2021"
+description = "A world in, its animals and plants out, moving. Bodies from ../body, laws of movement from ../motion. No packages."
+[dependencies]
+body = { path = "../body" }
+motion = { package = "rosse-motion", path = "../../../motion/core" }

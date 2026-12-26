@@ -12,8 +12,8 @@ import { bandColour } from '../objects/one-world/colour';
 import { brightT, writeShot, lookAt, type Region } from '../objects/one-world/shots';
 import { galaxyFrame } from '../objects/one-world/address';
 import { at } from '../../src/core/frames';
-import { systemAnchor } from '../../src/photometric/volume/origin';
-import { VT_FRAME_ROWS, VT_SYSTEM_ROWS } from '../../src/photometric/volume/layout';
+import { systemAnchor } from '../../src/engine/volume/origin';
+import { VT_FRAME_ROWS, VT_SYSTEM_ROWS } from '../../src/engine/volume/layout';
 
 /** Where one-world's home planet is (journey.ts HOME, NIGHT), scene units; aim.ts prints it. */
 export const HERE: V3 = [1.4622566805003276, -0.706309622416897, -0.02692161409492662];

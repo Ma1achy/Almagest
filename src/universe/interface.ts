@@ -9,8 +9,8 @@
 //   for await (const e of sky.find(cone, 100000)) device.queue.writeBuffer(b, at, e.gpu);
 //
 // The same galaxy has the same bits whichever question found it.
-import type { Name } from '../photometric/census/chance';
-import type { Galaxy } from '../photometric/census/galaxy';
+import type { Name } from './census/chance';
+import type { Galaxy } from './census/galaxy';
 
 export type { Name };
 export type Vec3 = [number, number, number];

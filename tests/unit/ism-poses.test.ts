@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { galaxyScale } from '../../src/photometric/scene/units';
-import type { ProceduralGalaxyParams } from '../../src/photometric/types';
-import { buildGalaxyStructureContext, evalCorrugationZ } from '../../src/photometric/subsystems/galaxy-field';
+import { PRESETS } from '../../src/engine/config';
+import { galaxyScale } from '../../src/makers/galaxy/scene/units';
+import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
+import { buildGalaxyStructureContext, evalCorrugationZ } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { MILKY_WAY_LIKE, SPIRAL_KPC_PER_UNIT, SPIRAL_SCENE, SUN_LAYER_PC, SUN_POS, earthWindows, skyQuat } from '../ism-poses';
 
 it('pins the spiral scale used to place the 10 pc patches', () => {

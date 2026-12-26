@@ -1,12 +1,12 @@
 // Shells and planetary nebulae of a galaxy that stays when the scene changes keep their maps.
 import { afterEach, expect, it, vi } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { PN_FLOATS } from '../../src/photometric/physics/planetary/population';
-import { PnRows, ShellRows, VT_SHELL_ROWS } from '../../src/photometric/volume/layout';
-import { VtPn, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
-import { shellScene, VtShells, type ShellScene } from '../../src/photometric/volume/remnant-gpu';
-import type { VtTiles } from '../../src/photometric/volume/tiles';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { PN_FLOATS } from '../../src/makers/galaxy/physics/planetary/population';
+import { PnRows, ShellRows, VT_SHELL_ROWS } from '../../src/engine/volume/layout';
+import { VtPn, type PnGalaxy } from '../../src/kinds/nebula/pn-gpu';
+import { shellScene, VtShells, type ShellScene } from '../../src/kinds/remnant/maps.gpu';
+import type { VtTiles } from '../../src/engine/volume/tiles';
 import { madeUpGpu } from './made-up-gpu';
 
 afterEach(() => { vi.unstubAllGlobals(); });

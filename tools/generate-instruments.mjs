@@ -98,7 +98,7 @@ for (const [id, style] of Object.entries({...surveys, ...proposals})) {
 }
 
 // Only the instruments' sections are written; the rest of the file is ordinary source and stays byte for byte.
-const path = 'src/photometric/generated/config.ts';
+const path = 'src/engine/config.ts';
 const json = value => JSON.stringify(value,null,2);
 const union = keys => keys.map(key => JSON.stringify(key)).join(' | ');
 function replace(text, start, end, value) {

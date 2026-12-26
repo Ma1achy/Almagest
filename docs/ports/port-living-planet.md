@@ -8,13 +8,13 @@ A planet with sea, weather, air and rivers, or a ball of gas with belts, drawn b
 
 ## The record
 
-`src/photometric/body/living/record.ts`, `Planet`: seed, gravity, age, share of sea, warmth, pressure, gases, haze, day, tilt, lean, `giant`. Everything else follows. `fromBody()` reads one from a body of `cloud/port-systems` (`universe/systems/record.ts`) by its fields alone; neither file imports the other. `WORLDS` holds the first four: wet, dry, thick air, ringed giant.
+`src/kinds/planet/living/record.ts`, `Planet`: seed, gravity, age, share of sea, warmth, pressure, gases, haze, day, tilt, lean, `giant`. Everything else follows. `fromBody()` reads one from a body of `cloud/port-systems` (`universe/systems/record.ts`) by its fields alone; neither file imports the other. `WORLDS` holds the first four: wet, dry, thick air, ringed giant.
 
 | Follows from the record | File | How |
 |---|---|---|
 | Slow map: sea share, ranges, warmth, wind, rain, cloud cover, rivers, lakes | `globe.ts` | In the living worker, once, 1.4 s here; the workers of ground and of placing are handed it (`MapNote`). Vapour is carried with the wind for 60 half days; rain after Bretherton 2004; a flood from the sea inward finds every river's way (Barnes 2014) |
 | Pages of ground | `relief.ts` | Same sheets, pages and store as the dry world. Valleys, rivers, lakes, beaches, snow line, leaves by warmth and rain |
-| Weather map and cloud columns | `weather.ts` | In a worker, a state for every half hour of the clock. A moment is the mix of the two states about it by the clock's share (`planet/cloud-blend.wgsl`): nothing of an earlier picture is needed |
+| Weather map and cloud columns | `weather.ts` | In a worker, a state for every half hour of the clock. A moment is the mix of the two states about it by the clock's share (`kinds/planet/shaders/cloud-blend.wgsl`): nothing of an earlier picture is needed |
 | Cloud passes | `clouds.ts` | `planet/cloud-light`, `cloud-march`, `cloud-resolve` |
 | Waves | `sea.ts`, `waves.ts` | Spectrum of Elfouhaily 1997 into `planet/sea-fft`, `sea-mips`, `sea-patch` |
 | Gas, water, drops by band | `gas.ts` | Tables from UV to radio |
@@ -24,25 +24,25 @@ A planet with sea, weather, air and rivers, or a ball of gas with belts, drawn b
 
 ## The switch
 
-- A sphere with `planet` is alive (`Sphere.planet`, `body/scene.ts`). In any star system the ball one is at wakes, if it is a liquid sea, a rock under thick air or a ball of gas (`body/system.ts`, `lives`). Scene list: *Wet world*, *Dry world*, *Thick air*, *Ringed giant* (ids `wet-world` and so on).
+- A sphere with `planet` is alive (`Sphere.planet`, `engine/body/scene.ts`). In any star system the ball one is at wakes, if it is a liquid sea, a rock under thick air or a ball of gas (`engine/body/system.ts`, `lives`). Scene list: *Wet world*, *Dry world*, *Thick air*, *Ringed giant* (ids `wet-world` and so on).
 - **`Planet.clouds` is the one setting that bounds the cost:** `off`, `cheap`, `usual`, `fine`. `COSTS` in `clouds.ts` names all it changes. `still` marches every ray at once and is for tools only.
 - `waves: 'off'` and `rivers: false` switch those parts.
 
-**Without a living planet nothing of it is there:** no shader text, buffer or pass. The living ball is the part `living` of the body trace (`body/parts.ts`, `living/compose.ts`), at the place `surface`; with rings the shader is `living+rings`. It is made in the background; until then the ball is drawn as without. `tests/unit/body-parts.test.ts` holds the plain trace to its old text, and `tests/unit/living/trace.test.ts` counts the bindings.
+**Without a living planet nothing of it is there:** no shader text, buffer or pass. The living ball is the part `living` of the body trace (`engine/body/parts.ts`, `kinds/planet/living/compose.ts`), at the place `surface`; with rings the shader is `living+rings`. It is made in the background; until then the ball is drawn as without. `tests/unit/body-parts.test.ts` holds the plain trace to its old text, and `tests/unit/living/trace.test.ts` counts the bindings.
 
 ## Hooks in shared files
 
 | File | Change |
 |---|---|
-| `body/scene.ts` | `Sphere.planet`; height of living ground is 0 until its map is there |
-| `body/parts.ts`, `body/pass.ts` | A part may have bind groups 2 and on (`groups`) and ask for more strips (`cutInto`: 32 in place of 8); `write` also gets the camera and the tables of the air (`AirNow`); `prepare` waits for the living trace |
-| `body/system.ts` | `lives()`: `planet`, `land` and `air` of the ball one is at, from its record |
-| `body/air.ts` | `longest` in `airSteps`, `airTables` and `channelsOf`; in `airKey` for living planets |
-| `body/land/relief.ts`, `page.ts` | Hand over to `living/relief.ts`; `listOf()`; wetness and fresh water in the two state channels that were 0 |
-| `body/land/store.ts`, `choose.ts` | Two more rows of substances on living ground; its own warmth, by `heatOf` with `planet` in `heatKey`; no fine pages under deep sea |
+| `engine/body/scene.ts` | `Sphere.planet`; height of living ground is 0 until its map is there |
+| `engine/body/parts.ts`, `engine/body/pass.ts` | A part may have bind groups 2 and on (`groups`) and ask for more strips (`cutInto`: 32 in place of 8); `write` also gets the camera and the tables of the air (`AirNow`); `prepare` waits for the living trace |
+| `engine/body/system.ts` | `lives()`: `planet`, `land` and `air` of the ball one is at, from its record |
+| `engine/body/air.ts` | `longest` in `airSteps`, `airTables` and `channelsOf`; in `airKey` for living planets |
+| `kinds/planet/land/relief.ts`, `page.ts` | Hand over to `kinds/planet/living/relief.ts`; `listOf()`; wetness and fresh water in the two state channels that were 0 |
+| `kinds/planet/land/store.ts`, `choose.ts` | Two more rows of substances on living ground; its own warmth, by `heatOf` with `planet` in `heatKey`; no fine pages under deep sea |
 | `names/place.ts` | A system of the scene list goes by its name; older records keep their bytes |
-| `body/land/spectra.ts` | `leaves`, `snow` |
-| `planet/planet.ts`, `planet/sea.ts` | `part`: only the passes used here |
+| `kinds/planet/land/spectra.ts` | `leaves`, `snow` |
+| `kinds/planet/planet.ts`, `kinds/planet/sea.ts` | `part`: only the passes used here |
 | `ui/engine.ts`, `ui/digicam.ts` | The scene list reads `SYSTEMS` |
 | `tools/compile-wgsl.mjs`, `compile-wgsl-known.json` | One more state, over a living sea |
 
@@ -76,7 +76,7 @@ The portable limit is 16 sampled textures a stage. A star's surface takes none, 
 | living, hole | 15 | 12 |
 | living, rings, hole | 16 | 12 |
 
-Small tables of parts share one texture with the heat of spheres (`body/tables.ts`): a part names how many layers it takes (`TracePart.tables`) and reads texels by number (`table_texel`). The hole's light and distance lie in one texel. The waves' movement, slopes and spreads lie in one array. With all parts four textures stay free. In reserve: share, state and cover of the ground are alike in size and format and could be one array, which frees two more.
+Small tables of parts share one texture with the heat of spheres (`engine/body/tables.ts`): a part names how many layers it takes (`TracePart.tables`) and reads texels by number (`table_texel`). The hole's light and distance lie in one texel. The waves' movement, slopes and spreads lie in one array. With all parts four textures stay free. In reserve: share, state and cover of the ground are alike in size and format and could be one array, which frees two more.
 
 **Shadows of things.** `view_share(p, n, src)` in `world.wgsl` returns 1 until `src/engine/light/view.wgsl` takes its place. It darkens `o.beams[k]` in `falls()` and nothing else; the sky's light is added after.
 
@@ -104,18 +104,18 @@ Small tables of parts share one texture with the heat of spheres (`body/tables.t
 |---|---|---|
 | 1 | `view_share`, room for one texture array and one uniform buffer | done, returns 1 |
 | 2 | Direct and sky light added after it | done |
-| 3 | One light, one clock, one store of pages, no long pass, shaders by `gpu/pipelines.ts`, off changes nothing | done |
-| 4 | One law for rings | done: `body/ring.ts` alone |
+| 3 | One light, one clock, one store of pages, no long pass, shaders by `engine/gpu/pipelines.ts`, off changes nothing | done |
+| 4 | One law for rings | done: `kinds/ring/ring.ts` alone |
 | 5 | Rings and a living ball in one trace | done: both are parts at fixed places |
 | 6 | `view_share` in `falls()` on `o.beams[k]` only | done |
-| 7 | `planet` filled in `body/system.ts` | done |
+| 7 | `planet` filled in `engine/body/system.ts` | done |
 | 8 | Nothing made on the spot | done for the living trace |
 | 9 | Clouds at rest end at one picture | done: one view from 900 km, reached straight and by two others, is the same in every bit |
 | 10 | Substances | later |
 
 ## Faults still seen
 
-- **The air is dear.** Up to 58 steps of some 14 reads on every pixel. The fast table of `planet/air-view.wgsl` is not joined; it should be, before anyone times this.
+- **The air is dear.** Up to 58 steps of some 14 reads on every pixel. The fast table of `kinds/planet/shaders/air-view.wgsl` is not joined; it should be, before anyone times this.
 - **Clouds:** the sides of a heap are flat where a page's texel ends, and small heaps at the horizon stand in rows. Between two states of the weather the mix is 6 to 8 % off the true one half way (rms of what clouds hide). A running clock mixes states farther apart the faster it goes (`STRIDES`, `strideFor` in `weather.ts`): the half hours up to ten minutes a second, three hours at an hour a second, four days at a day a second. Clouds then fade more than they move; when the clock stops, the half hours take over. The winds of the sea and the weather map are means and do not change with the hour. Only the first sun lights them; others add by a factor.
 - **Climate has no seasons:** the tilt turns the light, not the warmth.
 - **Thick air** is worked out with one scattering and an even rest, which is too dark and too clear. Pressing of gases on each other is missing, so its heat view beyond 5 um is wrong.
@@ -124,7 +124,7 @@ Small tables of parts share one texture with the heat of spheres (`body/tables.t
 - **Close ground** is smooth: no stones, no plants.
 - **On arrival** a ball changes from its plain colour to its living one when its shader and its map are there. Until the map is there its heights count as not known: a landing goes down to 30 km and on when the map comes, nobody walks, and no page of ground and no stone is asked for.
 - **Typed from memory (PRIOR):** gas bands, water's and sand's and leaves' reflectance, colours of giants. Good to a factor of two in the bands, no better.
-- Its own warmth on an airless or thin-aired world (`dry`) is the simple climate, not the heat law of `land/heat.ts`.
+- Its own warmth on an airless or thin-aired world (`dry`) is the simple climate, not the heat law of `kinds/planet/land/heat.ts`.
 
 ## Clouds do not travel yet
 
@@ -162,7 +162,7 @@ The resources are `SunView.uniform`, `.depth` and `.sampler` (`src/engine/light/
 
 ## The store of ground pages
 
-The width of ground texels is being mended on `exp/seamless`, in `ask()` and `follow()` of `src/photometric/body/land/store.ts`. The one line this port changes there, the call of `choose()` with `drowned`, stays free for it. Please leave the rest of those two functions alone.
+The width of ground texels is being mended on `exp/seamless`, in `ask()` and `follow()` of `src/kinds/planet/land/store.ts`. The one line this port changes there, the call of `choose()` with `drowned`, stays free for it. Please leave the rest of those two functions alone.
 
 ## The ground carries the stones it does not show
 
@@ -171,10 +171,10 @@ Nothing may pop. Loose stones are bodies near the eye (`src/kinds/loose-stones`)
 - `broken`, 0 to 1, comes from the field `land.matter`, the number the placing reads (`src/engine/fields/near.ts`).
 - The share of ground under stones between d/2 and d wide is `share(d, k)` in `src/kinds/loose-stones/index.ts`, with k = 0.02 + 0.18 `broken`, times the setting `amount`, for d = 4, 2, 1, 0.5, 0.25 and 0.125 m.
 - For each width whose stones are not drawn as bodies, mix the rock into the ground by that share, colour and roughness: `matter_over(ground, rock, share)`. The bodies sink away between 0.48 and 1 of 450 d; the ground's share comes up over the same stretch.
-- Which cells are filled says `carried_there(layer: u32, face: u32, uv: vec2f) -> bool` in `src/engine/light/view.wgsl`: layer 0 is stones of 4 m, each further one half as wide, 5 the last; `face` and `uv` (-1 to 1) of the cube as in `land/cube.ts`. True: the bodies stand there, and the ground carries nothing of that width within their reach. It turns true when a cell is filled; its stones then grow in over 0.8 s, and the ground's share must go down over the same time. False also on another face of the cube than the eye's, and where stones are switched off.
+- Which cells are filled says `carried_there(layer: u32, face: u32, uv: vec2f) -> bool` in `src/engine/light/view.wgsl`: layer 0 is stones of 4 m, each further one half as wide, 5 the last; `face` and `uv` (-1 to 1) of the cube as in `core/cube.ts`. True: the bodies stand there, and the ground carries nothing of that width within their reach. It turns true when a cell is filled; its stones then grow in over 0.8 s, and the ground's share must go down over the same time. False also on another face of the cube than the eye's, and where stones are switched off.
 - It lies in the sun view's own uniform, so there is no new binding. That buffer is 976 bytes, and `SunView` has a last member `carried`: a shader that writes the struct by hand needs it too.
 
-The air: `airFor(sphere, bands, ground)` in `body/pass.ts` (from the spine) is the one way to the tables. `airNow` goes in there after `??`.
+The air: `airFor(sphere, bands, ground)` in `engine/body/pass.ts` (from the spine) is the one way to the tables. `airNow` goes in there after `??`.
 
 ## Scales in thin cloud near the sun (24 December 2026)
 

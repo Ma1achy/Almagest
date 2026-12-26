@@ -1,0 +1,7 @@
+# 66 million years ago. The great flier over the river meadow, seen from below
+place hell-creek
+camera eye=-3.2,37.7,2.4 look=9.0,43.4,7.0 over=0 size=1600,900 fov=50
+view spp 14
+view sun 262 24
+animal a kind=quetzalcoatlus rest=1 at=14.5,45.2,7.2 yaw=238 seed=3
+bend a root 0 0 16

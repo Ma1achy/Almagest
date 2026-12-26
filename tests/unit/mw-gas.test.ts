@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest';
-import { localCavity } from '../../src/photometric/subsystems/local-ism';
+import { localCavity } from '../../src/makers/galaxy/subsystems/local-ism';
 import { findScenario } from './measured';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { discDustRatio } from '../../src/photometric/physics/gas/gas-field';
-import { dispersionHI, dispersionH2 } from '../../src/photometric/physics/gas/vertical';
-import { atomicColumn } from '../../src/photometric/physics/gas/profiles';
-import { KPC, M_H, MSUN, TAU_V_PER_H } from '../../src/photometric/physics/spectrum/domain';
-import { buildGasMaps, GAS_PARAM_VEC4, GAS_TABLE, hydrogenPerDust, HALPHA_PER_SFR, HALPHA_UNIT } from '../../src/photometric/physics/dust/gas-maps';
-import { bubble, cloudDensity, dustSmooth, solarLayer } from '../../src/photometric/physics/dust/density';
-import { radialSummary } from '../../src/photometric/dust-metrics';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { discDustRatio } from '../../src/makers/galaxy/physics/gas/gas-field';
+import { dispersionHI, dispersionH2 } from '../../src/makers/galaxy/physics/gas/vertical';
+import { atomicColumn } from '../../src/makers/galaxy/physics/gas/profiles';
+import { KPC, M_H, MSUN, TAU_V_PER_H } from '../../src/core/spectrum-domain';
+import { buildGasMaps, GAS_PARAM_VEC4, GAS_TABLE, hydrogenPerDust, HALPHA_PER_SFR, HALPHA_UNIT } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { bubble, cloudDensity, dustSmooth, solarLayer } from '../../src/makers/galaxy/physics/dust/density';
+import { radialSummary } from '../../src/makers/galaxy/dust-metrics';
 
 it('limits the measured Milky Way CO dispersion to the ring model', () => {
   const gas = (id: string) => buildGalaxyStructureContext(findScenario(id)!.params).gas!.tables.profiles;

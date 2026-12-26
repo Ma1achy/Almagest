@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "id": "starling",
+ "base": "nothing in it is hard to move, so nothing needs to be joined",
+ "step": 7,
+ "people": "harbour-city-now",
+ "seed": 74,
+ "kind": "ship",
+ "when": 3000,
+ "craft": {
+  "join": "bolt",
+  "drive": "bent",
+  "bend": "loose",
+  "size": 500
+ },
+ "need": {},
+ "place": {},
+ "look": {},
+ "state": {},
+ "rule": "inertia can be switched off"
+}

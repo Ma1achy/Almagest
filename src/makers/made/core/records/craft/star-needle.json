@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "id": "star-needle",
+ "base": "instruments past a near star in fifty years, never stopping",
+ "step": 6,
+ "people": "harbour-city-now",
+ "seed": 62,
+ "kind": "ship",
+ "when": 2190,
+ "craft": {
+  "join": "bolt",
+  "drive": "fusion",
+  "sym": 6
+ },
+ "need": {
+  "load": 450000,
+  "days": 18000,
+  "speed": 30000000.0,
+  "burn": 1200
+ },
+ "place": {
+  "sun": 0.01,
+  "shade": 0,
+  "sink": 20
+ },
+ "look": {},
+ "state": {}
+}

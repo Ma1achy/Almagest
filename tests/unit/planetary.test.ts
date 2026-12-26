@@ -1,17 +1,17 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { stellarBudget } from '../../src/photometric/physics/galaxy-model';
-import { haLum, o3Lum, planetaryNebulae, pnlfCount, pnlfMag, PN_CUTOFF, PN_FLOATS, PNLF_SLOPE, PNLF_SPAN, type PnPopulation } from '../../src/photometric/physics/planetary/population';
-import { drawNebula, globules, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, sliceVolumes, texelShare } from '../../src/photometric/physics/planetary/shape';
-import { choosePn, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, VtPn, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
-import { f16BitsToF32 } from '../../src/photometric/procedural-half';
-import { PN_COARSE, PN_UNIT, pnChord, pnSteps, pnTexels } from '../../src/photometric/volume/pn-map';
-import { VT_PN_ROWS, VtNodeWord } from '../../src/photometric/volume/layout';
-import { attachPrims } from '../../src/photometric/volume/prims';
-import type { VtTiles } from '../../src/photometric/volume/tiles';
-import { VtTree } from '../../src/photometric/volume/tree';
-import { evalDiscWarpZ, type GalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { stellarBudget } from '../../src/makers/galaxy/physics/galaxy-model';
+import { haLum, o3Lum, planetaryNebulae, pnlfCount, pnlfMag, PN_CUTOFF, PN_FLOATS, PNLF_SLOPE, PNLF_SPAN, type PnPopulation } from '../../src/makers/galaxy/physics/planetary/population';
+import { drawNebula, globules, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, sliceVolumes, texelShare } from '../../src/makers/galaxy/physics/planetary/shape';
+import { choosePn, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, VtPn, type PnGalaxy } from '../../src/kinds/nebula/pn-gpu';
+import { f16BitsToF32 } from '../../src/makers/galaxy/procedural-half';
+import { PN_COARSE, PN_UNIT, pnChord, pnSteps, pnTexels } from '../../src/kinds/nebula/pn-map';
+import { VT_PN_ROWS, VtNodeWord } from '../../src/engine/volume/layout';
+import { attachPrims } from '../../src/engine/volume/prims';
+import type { VtTiles } from '../../src/engine/volume/tiles';
+import { VtTree } from '../../src/engine/volume/tree';
+import { evalDiscWarpZ, type GalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 
 describe('one nebula', () => {
   it('is the same object as in tools/planetary/pn.cpp (./pn probe SEED)', () => {

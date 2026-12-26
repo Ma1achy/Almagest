@@ -1,14 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../src/core/camera';
-import { EDGE, faceAxes, FAR_SKY, FarSky, floorTiles, levelOf, nameOf, partsOf, placeOf, SLOT, TILE, tileMap, tileObs, tilesInView, wanted } from '../../src/photometric/volume/far-sky';
-import { sunPose } from '../../src/photometric/milky-way';
-import { resolveShaderImports } from '../../src/photometric/renderer';
-import { DustVolume } from '../../src/photometric/dust-volume';
-import { defaultParams } from '../../src/photometric/procedural';
-import { renderGrid } from '../../src/photometric/scene/units';
-import type { ObsState } from '../../src/photometric/types';
-import { LIGHT } from '../../src/photometric/volume/closure';
+import { EDGE, faceAxes, FAR_SKY, FarSky, floorTiles, levelOf, nameOf, partsOf, placeOf, SLOT, TILE, tileMap, tileObs, tilesInView, wanted } from '../../src/engine/volume/far-sky';
+import { sunPose } from '../../src/makers/galaxy/milky-way';
+import { resolveShaderImports } from '../../src/engine/renderer';
+import { DustVolume } from '../../src/engine/volume/dust-volume';
+import { defaultParams } from '../../src/makers/galaxy/procedural';
+import { renderGrid } from '../../src/makers/galaxy/scene/units';
+import type { ObsState } from '../../src/makers/galaxy/types';
+import { LIGHT } from '../../src/engine/volume/closure';
 
 const g = globalThis as Record<string, unknown>;
 beforeAll(() => { g.GPUBufferUsage ??= { UNIFORM: 64, COPY_DST: 8, COPY_SRC: 4, STORAGE: 128 }; g.GPUTextureUsage ??= { STORAGE_BINDING: 8, TEXTURE_BINDING: 4, COPY_DST: 2, COPY_SRC: 1 }; });
@@ -50,7 +50,7 @@ describe('the far sky: directions and tiles', () => {
     for (const t of floorTiles) { const p = partsOf(t); expect(nameOf(p.level, p.face, p.x, p.y)).toBe(t); expect(p.face).toBeLessThan(6); expect(Math.max(p.x, p.y)).toBeLessThan(2); }
   });
   it('writes a table in which the shader finds every tile within its search', () => {
-    const src = readFileSync(new URL('../../src/shaders/photometric/far-sky.wgsl', import.meta.url), 'utf8'), word = (n: string) => Number(new RegExp(`const ${n}: \\w+ = ([\\d.]+)`).exec(src)![1]);
+    const src = readFileSync(new URL('../../src/engine/volume/shaders/far-sky.wgsl', import.meta.url), 'utf8'), word = (n: string) => Number(new RegExp(`const ${n}: \\w+ = ([\\d.]+)`).exec(src)![1]);
     expect([word('FS_TILE'), word('FS_EDGE'), word('FS_ACROSS')]).toEqual([TILE, EDGE, 16]);
     const size = word('FS_MAP'), probe = word('FS_PROBE'), level = 12;
     for (let run = 0; run < 50; run++) {
@@ -74,13 +74,13 @@ describe('the far sky: what is marched, and when', () => {
   function world(options = {}) {
     const log: string[] = [], pass = { setPipeline() { }, setBindGroup() { }, dispatchWorkgroups() { }, end() { log.push('end'); } };
     const texture = (d: GPUTextureDescriptor) => { const s = d.size as number[]; return { label: d.label, width: s[0], height: s[1], depthOrArrayLayers: s[2], createView: () => ({}), destroy() { } }; };
-    const views: Uint32Array[] = [], dev = { createTexture: texture, createBuffer: (d: GPUBufferDescriptor) => ({ label: d.label, size: d.size, destroy() { } }), createBindGroup: () => ({}),
-      queue: { writeBuffer(b: { label: string }, _at: number, x: Float32Array) { if (b.label === 'far sky view') views.push(new Uint32Array(x.buffer.slice(0))); } } };
+    const views: Uint32Array[] = [], maps: Uint32Array[] = [], dev = { createTexture: texture, createBuffer: (d: GPUBufferDescriptor) => ({ label: d.label, size: d.size, destroy() { } }), createBindGroup: () => ({}),
+      queue: { writeBuffer(b: { label: string }, _at: number, x: Float32Array) { if (b.label === 'far sky view') views.push(new Uint32Array(x.buffer.slice(0))); if (b.label === 'far sky map') maps.push(new Uint32Array(x.buffer.slice(0))); } } };
     const host = { halton: () => .5, light: () => log.push('light'), regions: { grid: () => ({ texture: texture({ size: [1, 1, 1] } as unknown as GPUTextureDescriptor), tile: 1 }), group: () => ({}), fill() { } } };
     const thing = { createView: () => ({}) }, sky = new FarSky(dev as never, host as never, { starMap: thing, starLayers: thing } as never, {} as never, { getBindGroupLayout: () => ({}) } as never, { ...FAR_SKY, on: true, ...options });
     sky.bind(thing as never, {} as never, [{}, {}, {}] as never);
     const enc = { beginComputePass: (d: GPUComputePassDescriptor) => { log.push(d.label!); return pass; }, copyTextureToTexture: (a: { texture: { label: string } }, _b: object, n: number[]) => log.push(`copy ${a.texture.label} ${n}`) };
-    return { sky, log, views, frame: (c = camera, key = 'k', version = 'v', settled = true, by?: object) => { log.length = 0; return sky.frame(enc as never, c, new Float32Array(80), key, version, settled, {} as never, by as never); } };
+    return { sky, log, views, maps, frame: (c = camera, key = 'k', version = 'v', settled = true, by?: object, draws = true) => { log.length = 0; return sky.frame(enc as never, c, new Float32Array(80), key, version, settled, {} as never, by as never, draws); } };
   }
   it('marches a few tiles a frame, shows nothing before the view is whole, then stands still at no cost', () => {
     const w = world(); let n = 0, most = 0;
@@ -115,6 +115,13 @@ describe('the far sky: what is marched, and when', () => {
     let k = 0; while (w.sky.pending && k++ < 200) expect(w.frame()).toBe(true); expect(k).toBeLessThan(40);
     w.sky.ask('hole', [], 1); w.frame(); expect(w.views.at(-1)![8]).toBe(levelOf(camera));
   });
+  it('gives bent rays its table of tiles also when the view itself is marched, and one more picture after the last tile', () => {
+    const w = world(), only = () => w.frame(camera, 'k', 'v', true, undefined, false); let last = 0; expect(only()).toBe(false);
+    while (w.sky.pending) { last = w.sky.stats.tiles; expect(only()).toBe(false); }
+    expect(w.sky.stats.tiles).toBe(last); expect(w.views.at(-1)![10]).toBe(1);
+    const names = new Set(w.maps.at(-1)!.filter((_, i) => i % 2 === 0)); for (const t of [...view.seen, ...floorTiles]) expect(names.has(t)).toBe(true);
+    const lists = w.maps.length; only(); expect(w.maps.length).toBe(lists); expect(w.log).toEqual([]);
+  });
   it('tells readers by direction when there is nothing to read', () => {
     const w = world(); w.frame(); expect(w.views.at(-1)![10]).toBe(0); while (!w.frame() || w.sky.pending); expect(w.views.at(-1)![10]).toBe(1);
     w.sky.rest(); expect(w.views.at(-1)![10]).toBe(0); expect(w.frame()).toBe(true); expect(w.views.at(-1)![10]).toBe(1);
@@ -136,16 +143,16 @@ describe('the far sky: what is marched, and when', () => {
 });
 
 describe('the far sky switched off', () => {
-  const read = (f: string) => readFileSync(new URL(`../../src/shaders/photometric/${f}`, import.meta.url), 'utf8');
+  const read = (f: string) => readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8');
   /** A volume of which every word that is asked for is noted. */
   const off = (more: object = {}) => {
-    const asked: string[] = [], own: Record<string, unknown> = { farSky: { ...FAR_SKY }, sky: null, ...more }, proto = DustVolume.prototype as unknown as Record<string, unknown>;
+    const asked: string[] = [], own: Record<string, unknown> = { farSky: { ...FAR_SKY }, bentRays: false, sky: null, ...more }, proto = DustVolume.prototype as unknown as Record<string, unknown>;
     const self: unknown = new Proxy(own, { get: (t, k) => { asked.push(String(k)); if (k in t) return t[k as string]; if (typeof k === 'string' && ['usesSky', 'dropSky'].includes(k)) return proto[k]; throw Error(`off, and yet it wants ${String(k)}`); }, set: (t, k, v) => { t[k as string] = v; return true; } });
     return { asked, own, call: (name: string, ...a: unknown[]) => (proto[name] as (...x: unknown[]) => unknown).apply(self, a) };
   };
   it('is off unless asked for', () => { expect(FAR_SKY.on).toBe(false); });
   it('touches no device, buffer, pass or pipeline, and lets the march go on', () => {
-    const v = off(); expect(v.call('fromSky', {})).toBe(false); expect(new Set(v.asked)).toEqual(new Set(['farSky', 'dropSky', 'sky'])); expect(v.call('usesSky')).toBe(false);
+    const v = off(); expect(v.call('fromSky', {})).toBe(false); expect(new Set(v.asked)).toEqual(new Set(['farSky', 'bentRays', 'dropSky', 'sky'])); expect(v.call('usesSky')).toBe(false);
   });
   it('gives back its memory when it is switched off', () => {
     let gone = 0; const v = off({ sky: { destroy: () => gone++ } }); expect(v.call('fromSky', {})).toBe(false); expect(gone).toBe(1); expect(v.own.sky).toBe(null);
@@ -156,10 +163,10 @@ describe('the far sky switched off', () => {
     for (const no of [{ converge: true }, { drawsFlows: true }, { vt: { carries: true } }, { enabled: false }, { camera: null }, { camera: { ...camera, mode: 'orbit', flyPos: undefined, flyQuat: undefined, orbitDistance: 1e5 } }]) expect(off({ ...on, ...no }).call('usesSky')).toBe(false);
   });
   it('leaves every other shader without a word of it', () => {
-    const own = ['far-sky.wgsl', 'far-sky-read.wgsl', 'far-sky-light.wgsl'];
-    for (const f of readdirSync(new URL('../../src/shaders/photometric/', import.meta.url), { recursive: true, encoding: 'utf8' })) if (f.endsWith('.wgsl') && !own.includes(f)) expect(read(f), f).not.toMatch(/\bfs_(read|find|map|light|dist|eye|view)\b|far-sky/);
+    const own = ['engine/volume/shaders/far-sky.wgsl', 'engine/volume/shaders/far-sky-read.wgsl', 'engine/volume/shaders/far-sky-light.wgsl'];
+    for (const f of readdirSync(new URL('../../src/', import.meta.url), { recursive: true, encoding: 'utf8' })) if (f.endsWith('.wgsl') && !own.includes(f)) expect(read(f), f).not.toMatch(/\bfs_(read|find|map|light|dist|eye|view)\b|far-sky/);
   });
   it('has readers that stand alone', () => {
-    expect(resolveShaderImports(read('far-sky-read.wgsl'))).toContain('fn fs_read('); expect(resolveShaderImports(read('far-sky-light.wgsl'))).toContain('fn far_light(');
+    expect(resolveShaderImports(read('engine/volume/shaders/far-sky-read.wgsl'), 'engine/volume/shaders/far-sky-read.wgsl')).toContain('fn fs_read('); expect(resolveShaderImports(read('engine/volume/shaders/far-sky-light.wgsl'), 'engine/volume/shaders/far-sky-light.wgsl')).toContain('fn far_light(');
   });
 });

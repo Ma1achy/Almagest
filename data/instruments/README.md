@@ -1,6 +1,6 @@
 # Instrument data
 
-Run `npm run generate:instruments` from `photoreal/` after editing this directory or rerunning Galaxy-JEPA's `galaxy_jepa.splats.generate_config`. The local pass replaces the instrument unions and three tables in `src/photometric/generated/config.ts` and updates its integrity hash. The upstream config digest still describes the upstream YAML. No network or external checkout is needed for the local pass.
+Run `npm run generate:instruments` from `photoreal/` after editing this directory or rerunning Galaxy-JEPA's `galaxy_jepa.splats.generate_config`. The local pass replaces the instrument unions and three tables in `src/engine/config.ts` and updates its integrity hash. The upstream config digest still describes the upstream YAML. No network or external checkout is needed for the local pass.
 
 * `registry.json` is the 12 December 2026 source snapshot. Join devices to `instruments[].instrument_id`, and bands to `filters[].id`. Each measurement retains its original value, unit, source URL, locator, status and notes. SVO metadata shares the filter's `source`. Some source values are limits, ranges or estimates. The old renderer values in `existing_registry_checks` are audit history. X-ray and radio records remain in `spec_only_instruments`.
 * `filters/*.csv` are native SVO wavelength (Å) and response pairs. Keep the response units in `throughput_kind`. The companion notes mention `absolute_check`, absent in this JSON snapshot. Never infer absolute calibration from peak throughput.

@@ -1,7 +1,7 @@
 import type { KindScene } from '../../engine/scene';
 import { SITE } from '../../engine/scene';
-import { gentle } from '../../flora/sites/site';
-import { wood } from '../../flora/sites/wood';
+import { gentle } from '../../makers/flora/sites/site';
+import { wood } from '../../makers/flora/sites/wood';
 import { patchesAt, type FarTree, type Wood } from './index';
 
 /** Trees of a mild wood on level ground, in a strip `deep` m wide that begins `from` m from the eye. */

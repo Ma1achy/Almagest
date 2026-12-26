@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { atRotator, ocularRmsNm, evaluatePupilSample, pupilPhaseScale } from '../../src/photometric/camera-optics';
-import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/photometric/generated/config';
+import { atRotator, ocularRmsNm, evaluatePupilSample, pupilPhaseScale } from '../../src/engine/camera/camera-optics';
+import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/engine/config';
 
 it('projects six one-sided WFI struts and resolves the wide F146 response', () => {
   const cam = cameras.roman_wfi;
@@ -97,7 +97,7 @@ it('maps the posterior pole scale to an equal-area foveal cone sample',()=>{
 });
 
 it('uses local MCP pulse height independently on each ultraviolet detector',async()=>{
-  const {registeredFwhm}=await import('../../src/photometric/observe/psf');
+  const {registeredFwhm}=await import('../../src/engine/camera/observe/psf');
   const uv=cameras.galex_uv;
   expect(registeredFwhm(uv,.155)).toBe(4.2);
   expect(registeredFwhm({...uv,pulseFuv:7},.155)).toBe(5.58);
@@ -133,7 +133,7 @@ it('applies foveal directionality to intensity at physical pupil radii', () => {
 });
 
 it('delivers one unresolved ridge per ground spike beyond the pupil FFT and conserves flux', async () => {
-  const {bandKernel} = await import('../../src/photometric/observe/psf');
+  const {bandKernel} = await import('../../src/engine/camera/observe/psf');
   for (const [cam, um, degrees] of [
     [cameras.rubin_lsstcam, .61604, 45],
     [cameras.subaru_hsc, .616633, 38.25],
@@ -151,7 +151,7 @@ it('delivers one unresolved ridge per ground spike beyond the pupil FFT and cons
 });
 
 it('resolves a compact foveal core with faint wings on the native grid', async () => {
-  const {bandKernel, kernelFwhm} = await import('../../src/photometric/observe/psf');
+  const {bandKernel, kernelFwhm} = await import('../../src/engine/camera/observe/psf');
   const k = bandKernel(cameras.human_eye, .55);
   const i = (k.flux.length-1)/2;
   expect(kernelFwhm(k)).toBeLessThan(2);

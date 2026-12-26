@@ -51,7 +51,7 @@ try {
       });
     }
     // Per-pass GPU timestamps are recorded only on request (?profile=1).
-    await page.goto(server.url + (process.argv.includes('--g2') ? '?g2=1&profile=1' : '?profile=1'));
+    await page.goto(server.url + (process.argv.includes('--g2') ? '?menu=0&g2=1&profile=1' : '?menu=0&profile=1'));
     await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, {
       timeout: 90000,
     });

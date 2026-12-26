@@ -1,13 +1,13 @@
 // Poses for a flight up to one of the scene's own objects, with the disc's dust between: views for views.mjs.
 //   npx vite-node tools/variety/flight.ts '{"class":"remnants","frames":24,"from":60,"to":1.6,"width":320,"height":180}' > VIEWS.json
 // class: remnants, wind or planetary. from, to: distance in radii. id: which one (else the one of highest surface brightness near the disc's middle with 0.5 to 2 mag in front).
-import { sceneDust, sceneField } from '../../src/photometric/physics/gas/birthplace';
-import { discMean } from '../../src/photometric/physics/gas/scene-gas';
-import { PN_FLOATS } from '../../src/photometric/physics/planetary/population';
-import { findScenario } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { pnGalaxy } from '../../src/photometric/volume/pn-gpu';
-import { ShellKind } from '../../src/photometric/volume/remnants';
+import { sceneDust, sceneField } from '../../src/makers/galaxy/physics/gas/birthplace';
+import { discMean } from '../../src/makers/galaxy/physics/gas/scene-gas';
+import { PN_FLOATS } from '../../src/makers/galaxy/physics/planetary/population';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { pnGalaxy } from '../../src/kinds/nebula/pn-gpu';
+import { ShellKind } from '../../src/kinds/remnant/population';
 import { mat3ToQuat } from '../../src/core/camera';
 
 type V3 = [number, number, number];

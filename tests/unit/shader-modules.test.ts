@@ -2,9 +2,9 @@
 // compile is the first to notice. Every function of the text must have been read.
 import { expect, it } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
-import * as volume from '../../src/photometric/volume/fill';
-import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
-import { STARLIGHT_PASS_WGSL } from '../../src/photometric/volume/starlight';
+import * as volume from '../../src/engine/volume/fill';
+import field from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
+import { STARLIGHT_PASS_WGSL } from '../../src/engine/volume/starlight';
 
 const own: Record<string, string> = { fill: volume.VT_FILL_WGSL, regions: volume.VT_HII_BUILD_WGSL, 'stored sum': volume.VT_HII_SUM_WGSL,
   shells: volume.VT_SHELL_BUILD_WGSL, starlight: STARLIGHT_PASS_WGSL, sampler: `${field}\n${volume.VT_SAMPLER_WGSL}` };

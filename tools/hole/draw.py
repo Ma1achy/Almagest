@@ -37,10 +37,10 @@ int main(int c,char**v){std::string o=v[1];int W=atoi(v[2]),H=atoi(v[3]),T=atoi(
  auto rows=get(o+"/rows.bin"),table=get(o+"/table.bin"),swept=get(o+"/swept.bin"),ages=get(o+"/ages.bin"),fills=get(o+"/fills.bin"),strips=get(o+"/strips.bin"),head=get(o+"/head.bin"),heats=get(o+"/heats.bin");
  fill_::rows=(float4*)rows.data();march_::rows=(float4*)rows.data();march_::path_table=(float4*)table.data();march_::path_all=(float*)swept.data();march_::slice_age=(float*)ages.data();march_::planck_rows=(float4*)heats.data();
  w::Tex*st[2]={&march_::store_0,&march_::store_1};int nf=(fills.size()-64)/32;
- for(int l=0;l<2;l++){st[l]->ch=1;st[l]->data.assign((size_t)(X>>l)*(Y>>l)*Z,0);st[l]->m={{X>>l,Y>>l,Z,st[l]->data.data()}};}
+ for(int l=0;l<2;l++){st[l]->ch=4;st[l]->data.assign((size_t)4*(X>>l)*(Y>>l)*Z,0);st[l]->m={{X>>l,Y>>l,Z,st[l]->data.data()}};}
  for(int i=0;i<nf;i++){auto&F=fill_::fill;uint*q8=(uint*)(fills.data()+32*i);F.cells=uint3{q8[0],q8[1],q8[2]};F.slice=q8[3];F.row=q8[4];F.first=q8[5];F.stride=q8[6];int l=F.cells.x==(uint)X?0:1;std::vector<uint>made((size_t)F.stride*F.slice*Z);fill_::made=made.data();
-  all(Z,T,[&](int z){for(uint y=0;y<F.slice;y++)for(uint x=0;2*x<F.cells.x;x++)fill_::store_fill(uint3{x,y,(uint)z});});
-  for(int z=0;z<Z;z++)for(uint y=0;y<F.slice;y++)for(uint x=0;x<F.cells.x;x++){uint q=made[(z*F.slice+y)*F.stride+x/2];st[l]->data[((size_t)z*F.cells.y+F.first+y)*F.cells.x+x]=w::h2f(x&1?q>>16:q&0xffff);}}
+  all(Z,T,[&](int z){for(uint y=0;y<F.slice;y++)for(uint x=0;x<F.cells.x;x++)fill_::store_fill(uint3{x,y,(uint)z});});
+  for(int z=0;z<Z;z++)for(uint y=0;y<F.slice;y++)for(uint x=0;x<F.cells.x;x++){uint q=made[(z*F.slice+y)*F.stride+x];float*e=&st[l]->data[4*(((size_t)z*F.cells.y+F.first+y)*F.cells.x+x)];e[0]=w::h2f(q&0xffff);e[1]=w::h2f(q>>16);}}
  fprintf(stderr,"store filled in %%d pieces\\n",nf);march_::store_s.u=1;
  std::vector<uint4>seen((size_t)side*side);march_::out_seen.w=march_::out_seen.h=side;march_::out_seen.p=seen.data();
  int ns=(strips.size()-64)/112;{auto&V=march_::view;float*q=(float*)strips.data();uint*n=(uint*)q;auto v=[&](int i){return float3{q[i],q[i+1],q[i+2]};};V.eye=v(0);V.w=q[3];V.right=v(4);V.h=q[7];V.up=v(8);V.pixel=q[11];V.fwd=v(12);V.reach=q[15];V.step=q[16];V.depth=q[17];V.row=n[18];V.unit=v(20);V.rays=q[23];V.frame=n[24];V.finest=q[25];V.aside=float2{q[26],q[27]};}int sw=march_::view.w,sh=march_::view.h;uint second;memcpy(&second,strips.data()+(ns>1?112+76:76),4);

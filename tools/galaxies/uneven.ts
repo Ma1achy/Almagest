@@ -1,14 +1,14 @@
 /**
  * Discs from above at several settings of `uneven`, without a graphics card: the mean gas column of the engine's own processor maps
- * (gas-maps.ts) times the table of physics/gas/uneven.ts. No light, no fine noise. A check of shape, not a picture.
+ * (gas-maps.ts) times the table of makers/galaxy/physics/gas/uneven.ts. No light, no fine noise. A check of shape, not a picture.
  *   npx vite-node tools/galaxies/uneven.ts OUT.pgm PRESET[:SEED] ...      (a row a disc, a column a setting: 0, 1, 2)
  */
 import { writeFileSync } from 'node:fs';
-import { PRESETS } from '../../src/photometric/procedural';
-import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
-import { unevenAt } from '../../src/photometric/physics/gas/uneven';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import type { ProceduralGalaxyParams } from '../../src/photometric/types';
+import { PRESETS } from '../../src/makers/galaxy/procedural';
+import { buildGasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { unevenAt } from '../../src/makers/galaxy/physics/gas/uneven';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 
 const [out, ...discs] = process.argv.slice(2), n = 300, settings = [0, 1, 2], image = Buffer.alloc(n * settings.length * n * discs.length);
 discs.forEach((name, row) => settings.forEach((uneven, col) => {

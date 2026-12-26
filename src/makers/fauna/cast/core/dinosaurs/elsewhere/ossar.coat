@@ -1,0 +1,15 @@
+# Skin like a hand's back, down on nape and tail; the face bare and mobile. Paint and cloth are theirs to choose, not ours.
+air .86
+skin * grain=.0022 high=.11 net=.011 deep=.030 wave=.0012 mel=1.9 yel=.04 red=.42 belly=.30 rough=.58 blue=.08 peak=480
+skin head,jaw grain=.0022 net=.010 deep=.035 wave=.0008 belly=.5 rough=.50
+skin arm*,fine* grain=.0024 net=.008 deep=.06 belly=.8
+skin hindc,hindd,*toe* grain=.0045 long=.6 belly=.8
+fold armb,fineb,hindb,hindc at=0 n=7 deep=.0022 wide=.20 out=.10
+plume neck* len=.030 half=.16 gap=.0075 lift=.16 eu=7 ph=6 loose=.9
+plume trunk*,loin* len=.026 half=.16 gap=.0075 lift=.12 eu=7 ph=6 loose=.9
+plume tail1,tail2,tail3,hinda len=.018 half=.16 gap=.0072 lift=.10 eu=6 ph=5 loose=.8
+fan tail bones=tail n=9 from=.72 to=1 len=.10,.13,.16,.19 half=.13 spread=30 eu=12 ph=.6 film=.3 peak=520
+mark a as=line on=head at=head,.30,.02,.2 along=head r=.6 width=.10 edge=.5 mel=3.4 much=.8
+mark b as=patch on=neck*,jaw at=neck3,.5,-.07,0 r=.13 edge=.6 mel=.5 yel=.35 red=.9
+horn mel=2.4 yel=.3 red=.3
+eye iris=.38,.24,.05 rim=.13,.07,.02 pupil=1.2

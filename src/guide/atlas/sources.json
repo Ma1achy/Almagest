@@ -1,0 +1,470 @@
+{
+ "lingam-subsurface": {
+  "title": "Lingam, Loeb: Subsurface exolife (2017/2019)",
+  "url": "https://arxiv.org/abs/1711.09908",
+  "taken": "energy, not water, is what life under ice lacks",
+  "label": "SEARCH"
+ },
+ "stevenson99": {
+  "title": "Stevenson: Life-sustaining planets in interstellar space (1999)",
+  "url": "https://www.nature.com/articles/21811",
+  "taken": "thick hydrogen keeps a lost planet warm (as used by wild-worlds)",
+  "label": "SEARCH"
+ },
+ "coldsuper": {
+  "title": "Mol Lous and others: Long-term liquid water under primordial atmospheres (2022)",
+  "url": "https://www.nature.com/articles/s41550-022-01699-8",
+  "taken": "1 to 10 Earths, 100 to 1000 bar of hydrogen, thousands of millions of years",
+  "label": "SEARCH"
+ },
+ "hycean": {
+  "title": "Madhusudhan, Piette, Constantinou: Habitability and biosignatures of Hycean worlds (2021)",
+  "url": "https://arxiv.org/abs/2108.10888",
+  "taken": "sea under hydrogen, wide warm zone",
+  "label": "SEARCH"
+ },
+ "drake": {
+  "title": "Neutron star life, encyclopedia page on Drake 1973",
+  "url": "https://daviddarling.info/encyclopedia/N/neutronstarlife.html",
+  "taken": "bound nuclei, fast lives, half in jest",
+  "label": "SEARCH"
+ },
+ "strings": {
+  "title": "Anchordoqui, Chudnovsky: Can self-replicating species flourish in the interior of a star? (2020), press page",
+  "url": "https://phys.org/news/2020-09-life-stars.pdf",
+  "taken": "knots on strings as copied pattern",
+  "label": "SEARCH"
+ },
+ "aestivation": {
+  "title": "Sandberg, Armstrong, Cirkovic: That is not dead which can eternal lie (2017)",
+  "url": "https://arxiv.org/abs/1705.03394",
+  "taken": "sleep until it is cold and thinking is cheap",
+  "label": "SEARCH"
+ },
+ "dyson79": {
+  "title": "Dyson: Time without end (1979), as told in the paper above",
+  "url": "https://ar5iv.arxiv.org/html/1705.03394",
+  "taken": "ever longer sleep on a finite store",
+  "label": "SEARCH"
+ },
+ "submoon": {
+  "title": "Kollmeier, Raymond: Can moons have moons? (2019)",
+  "url": "https://ar5iv.labs.arxiv.org/html/1810.03304",
+  "taken": "10 km bodies round 1000 km moons on wide paths",
+  "label": "SEARCH"
+ },
+ "rockrain": {
+  "title": "Nguyen, Cowan, Banerjee, Moores: Modelling the atmosphere of lava planet K2-141b (2020)",
+  "url": "https://arxiv.org/pdf/2010.14101.pdf",
+  "taken": "rock vapour, supersonic wind, rock rain",
+  "label": "SEARCH"
+ },
+ "deepslow": {
+  "title": "Jorgensen and others on life under the sea floor, review",
+  "url": "https://link.springer.com/article/10.1038/nrmicro2939",
+  "taken": "cells renewed in hundreds to thousands of years",
+  "label": "SEARCH"
+ },
+ "redclay": {
+  "title": "Roy and others 2012, news page",
+  "url": "https://www.nature.com/doifinder/10.1038/nature.2012.10669",
+  "taken": "breath too slow to measure but by geology",
+  "label": "SEARCH"
+ },
+ "radiolysis": {
+  "title": "Atri and others: Radiolysis for microbial metabolism (2022)",
+  "url": "https://arxiv.org/pdf/2207.14675",
+  "taken": "cosmic rays as food just under a surface",
+  "label": "SEARCH"
+ },
+ "audax": {
+  "title": "Desulforudis audaxviator, page",
+  "url": "https://microbewiki.kenyon.edu/index.php/Desulforudis_audaxviator",
+  "taken": "one species alone on radioactive decay",
+  "label": "SEARCH"
+ },
+ "liquidbrains": {
+  "title": "Sole, Moses, Forrest: Liquid brains, solid brains (2019)",
+  "url": "https://pubmed.ncbi.nlm.nih.gov/31006374/",
+  "taken": "minds without fixed wiring",
+  "label": "SEARCH"
+ },
+ "stellarengine": {
+  "title": "Stellar engines, page (Shkadov, Caplan, Svoronos)",
+  "url": "https://en.wikipedia.org/wiki/Stellar_engine",
+  "taken": "a mirror or a jet that tows a star",
+  "label": "SEARCH"
+ },
+ "feinshap": {
+  "title": "Feinberg, Shapiro: Possible forms of life in environments very different from the Earth",
+  "url": "https://www.cambridge.org/core/books/extraterrestrials/possible-forms-of-life-in-environments-very-different-from-the-earth/23E92A55508492988AC32F6AC6BFAC44",
+  "taken": "life as ordered flow of energy in any matter",
+  "label": "SEARCH"
+ },
+ "habitats": {
+  "title": "Wordsworth, Cockell: Self-sustaining living habitats in extraterrestrial environments (2024)",
+  "url": "https://arxiv.org/abs/2409.14477v1",
+  "taken": "grown walls that hold air and warmth in space",
+  "label": "SEARCH"
+ },
+ "dysontree": {
+  "title": "Dyson tree, page",
+  "url": "https://en.wikipedia.com/wiki/Dyson_tree",
+  "taken": "a tree rooted in a comet",
+  "label": "SEARCH"
+ },
+ "centauri-dyson": {
+  "title": "Centauri Dreams on Dyson and warm-blooded plants",
+  "url": "https://www.centauri-dreams.org/?p=28321",
+  "taken": "leaves with mirrors far from a sun",
+  "label": "SEARCH"
+ },
+ "seager-venus": {
+  "title": "Seager and others: The Venusian lower atmosphere haze as a depot for desiccated microbial life (2021)",
+  "url": "https://arxiv.org/abs/2009.06474",
+  "taken": "spores that wait below the cloud and ride up",
+  "label": "SEARCH"
+ },
+ "whitedwarf": {
+  "title": "Whyte and others: Potential for life on Earth-like planets orbiting white dwarfs (2024)",
+  "url": "https://arxiv.org/abs/2411.18934v1",
+  "taken": "0.012 au, 7 thousand million years, light enough for leaves",
+  "label": "SEARCH"
+ },
+ "pulsar": {
+  "title": "Patruno, Kama: Neutron star planets (2017), news page",
+  "url": "https://www.cam.ac.uk/research/news/habitable-planets-could-exist-around-pulsars",
+  "taken": "thick air as a shield",
+  "label": "SEARCH"
+ },
+ "rose17": {
+  "title": "Rose, Cronin, Bitz: Ice caps and ice belts (2017)",
+  "url": "https://doi.org/10.3847/1538-4357/AA8306",
+  "taken": "beyond 55 degrees of tilt the ice may lie on the equator",
+  "label": "SEARCH"
+ },
+ "highecc": {
+  "title": "Superhabitability of high-obliquity and high-eccentricity planets (2023)",
+  "url": "https://arxiv.org/pdf/2303.02188",
+  "taken": "strong seasons can feed more life",
+  "label": "SEARCH"
+ },
+ "miller": {
+  "title": "Schnittman: Life on Miller's planet (2019)",
+  "url": "https://arxiv.org/abs/1910.00940",
+  "taken": "sky light raised by a black hole",
+  "label": "SEARCH"
+ },
+ "blacksun": {
+  "title": "Opatrny, Richterek, Bakala: Life under a black sun (2017)",
+  "url": "https://arxiv.org/abs/1601.02897v2",
+  "taken": "a hot sky and a cold sun give work as well",
+  "label": "SEARCH"
+ },
+ "blacksun2": {
+  "title": "Bakala and others: Habitable zones around almost extremely spinning black holes (2020)",
+  "url": "https://arxiv.org/abs/2001.10991v1",
+  "taken": "at least 1.6e8 Suns",
+  "label": "SEARCH"
+ },
+ "purple": {
+  "title": "DasSarma, Schwieterman: Early evolution of purple retinal pigments (2018)",
+  "url": "https://arxiv.org/pdf/1810.05150",
+  "taken": "purple cells before green ones",
+  "label": "SEARCH"
+ },
+ "schulze": {
+  "title": "Schulze-Makuch, Irwin: Life in the Universe, book",
+  "url": "https://link.springer.com/book/10.1007/978-3-540-76817-3",
+  "taken": "heat, salt, pressure, fields and motion as food",
+  "label": "SEARCH"
+ },
+ "thermosynth": {
+  "title": "Muller, Schulze-Makuch: Thermal energy as a source for life (2006)",
+  "url": "https://link.springer.com/content/pdf/10.1007/s11084-005-9003-4.pdf",
+  "taken": "cells that ride between hot and cold",
+  "label": "SEARCH"
+ },
+ "ghat": {
+  "title": "Wright and others: The G infrared search (2014)",
+  "url": "https://www.arxiv.org/abs/1408.1133",
+  "taken": "builders seen by waste heat",
+  "label": "SEARCH"
+ },
+ "osmanov": {
+  "title": "Osmanov: On the search for artificial Dyson-like structures around pulsars (2015)",
+  "url": "https://arxiv.org/abs/1505.05131v3",
+  "taken": "a ring in the beam, not a shell",
+  "label": "SEARCH"
+ },
+ "silurian": {
+  "title": "Schmidt, Frank: The Silurian hypothesis (2018)",
+  "url": "https://arxiv.org/abs/1804.03748v1",
+  "taken": "industry leaves a thin odd layer",
+  "label": "SEARCH"
+ },
+ "crystals": {
+  "title": "Schulman, Winfree: How crystals that sense and respond could evolve",
+  "url": "https://resolver.caltech.edu/CaltechAUTHORS:20111020-140158137",
+  "taken": "crystal layers as genes",
+  "label": "SEARCH"
+ },
+ "cairnssmith": {
+  "title": "Cairns-Smith, page",
+  "url": "https://en.wikipedia.org/wiki/Graham_Cairns-Smith",
+  "taken": "clay first, carbon later",
+  "label": "SEARCH"
+ },
+ "oxygen": {
+  "title": "Balbi, Frank: The oxygen bottleneck for technospheres (2023)",
+  "url": "https://arxiv.org/abs/2308.01160v1",
+  "taken": "no open flame under 18 parts in a hundred",
+  "label": "SEARCH"
+ },
+ "stern": {
+  "title": "Stern on civilisations under ice (2017), page",
+  "url": "https://www.space.com/38577-fermi-paradox-alien-life-buried-oceans.html",
+  "taken": "a people with a ceiling",
+  "label": "SEARCH"
+ },
+ "cable": {
+  "title": "Meysman and others: Conductive fibres in cable bacteria (2019)",
+  "url": "https://www.nature.com/articles/s41467-019-12115-7",
+  "taken": "life as centimetres of wire",
+  "label": "SEARCH"
+ },
+ "quartz": {
+  "title": "Grant and others: Quartz clouds in WASP-17b (2023)",
+  "url": "https://arxiv.org/pdf/2310.08637",
+  "taken": "clouds of quartz crystals",
+  "label": "SEARCH"
+ },
+ "corundum": {
+  "title": "Armstrong and others: Variability of HAT-P-7b (2016)",
+  "url": "https://arxiv.org/pdf/1612.04225",
+  "taken": "clouds that may be corundum",
+  "label": "SEARCH"
+ },
+ "magicisles": {
+  "title": "Magic islands of Titan, news page",
+  "url": "https://www.aol.com/news/magic-islands-saturn-moon-titan-194840116.html",
+  "taken": "things that float for hours, then sink",
+  "label": "SEARCH"
+ },
+ "sputnik": {
+  "title": "McKinnon and others: Convection in Pluto's nitrogen ice (2016)",
+  "url": "https://www.nature.com/articles/nature18016",
+  "taken": "ice cells tens of km wide, renewed in a million years",
+  "label": "SEARCH"
+ },
+ "planetmind": {
+  "title": "Frank, Grinspoon, Walker: Intelligence as a planetary scale process (2022)",
+  "url": "https://www.cambridge.org/core/product/5077C784D7FAC55F96072F7A7772C5E5",
+  "taken": "knowing held by a whole world",
+  "label": "SEARCH"
+ },
+ "agn": {
+  "title": "Lingam, Ginsburg, Bialy: Active galactic nuclei, boon or bane (2019)",
+  "url": "https://arxiv.org/pdf/1903.09768",
+  "taken": "leaves lit by a galaxy's core",
+  "label": "SEARCH"
+ },
+ "globular": {
+  "title": "Di Stefano, Ray: Globular clusters as cradles of life (2016)",
+  "url": "https://ar5iv.arxiv.org/html/1601.03455",
+  "taken": "a crowded sky, short hops",
+  "label": "SEARCH"
+ },
+ "solvents": {
+  "title": "Bains, Petkowski, Seager: Alternative solvents for life (2024)",
+  "url": "https://arxiv.org/pdf/2401.07296",
+  "taken": "acid good, liquid CO2 open, very cold liquids poor",
+  "label": "SEARCH"
+ },
+ "acid": {
+  "title": "Bains and others: Evaluating sulphuric acid (2021)",
+  "url": "https://dspace.mit.edu/handle/1721.1/133191",
+  "taken": "the strongest rival of water",
+  "label": "SEARCH"
+ },
+ "soda": {
+  "title": "Natrocarbonatite, page",
+  "url": "https://en.wikipedia.org/wiki/Natrocarbonatite",
+  "taken": "lava at 500 to 600 C, black, then white",
+  "label": "SEARCH"
+ },
+ "oklo": {
+  "title": "Oklo, page",
+  "url": "https://en.wikipedia.com/wiki/Oklo_Mine",
+  "taken": "sixteen natural reactors run by groundwater",
+  "label": "SEARCH"
+ },
+ "graeber": {
+  "title": "Wengrow, Graeber: Farewell to the childhood of man (2015)",
+  "url": "https://discovery-pp.ucl.ac.uk/id/eprint/1468427/1/FINAL-Wengrow%26GraeberJRAI.pdf",
+  "taken": "peoples who change their order with the season",
+  "label": "SEARCH"
+ },
+ "termites": {
+  "title": "Martin and others: A vast 4000-year-old pattern of termite mounds (2018), news page",
+  "url": "https://news.mongabay.com/2018/11/these-4000-year-old-termite-mounds-are-visible-from-space-and-still-in-use",
+  "taken": "200 million mounds by rule, no plan",
+  "label": "SEARCH"
+ },
+ "khipu": {
+  "title": "Khipu, page",
+  "url": "https://www.worldhistory.org/quipu/",
+  "taken": "records in knots",
+  "label": "SEARCH"
+ },
+ "matrioshka": {
+  "title": "Bradbury: Matrioshka brains (1999)",
+  "url": "https://www.gwern.net/doc/ai/scaling/hardware/1999-bradbury-matrioshkabrains.pdf",
+  "taken": "shells that think on each other's waste heat",
+  "label": "SEARCH"
+ },
+ "starlift": {
+  "title": "Star lifting, page (Criswell)",
+  "url": "https://en.wikipedia.com/wiki/Star_lifting",
+  "taken": "a star mined through its poles",
+  "label": "SEARCH"
+ },
+ "astroeng": {
+  "title": "Astronomical engineering, page (Birch and others)",
+  "url": "https://www.wikipedia.org/wiki/Astroengineering",
+  "taken": "floors held up over a giant, moved planets",
+  "label": "SEARCH"
+ },
+ "nacre": {
+  "title": "Nacreous clouds, WMO cloud atlas",
+  "url": "https://cloudatlas.wmo.int/en/nacreous-clouds.html",
+  "taken": "colour from small even ice",
+  "label": "SEARCH"
+ },
+ "specbio": {
+  "title": "Speculative evolution, page",
+  "url": "https://en.wikipedia.com/wiki/Speculative_biology",
+  "taken": "the method: world, then ways to live, then families",
+  "label": "SEARCH"
+ },
+ "umwelt": {
+  "title": "Yong on animal senses, interview",
+  "url": "https://www.npr.org/2022/06/21/1105793891/ed-yong-an-immense-world-animal-senses",
+  "taken": "each animal in its own bubble of sense",
+  "label": "SEARCH"
+ },
+ "dissipate": {
+  "title": "England and others in review, Nautilus",
+  "url": "https://nautil.us/how-do-you-say-life-in-physics-235839/",
+  "taken": "order driven by flow",
+  "label": "SEARCH"
+ },
+ "coorbital": {
+  "title": "Raymond and others: Constellations of co-orbital planets (2023)",
+  "url": "https://arxiv.org/pdf/2304.09209",
+  "taken": "up to 24 Earths on one path",
+  "label": "SEARCH"
+ },
+ "rubble": {
+  "title": "Bennu's surface, OSIRIS-REx",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/pmid/35857450",
+  "taken": "gravel held by almost nothing",
+  "label": "SEARCH"
+ },
+ "shoreline": {
+  "title": "Zahnle, Catling: The cosmic shoreline (2017)",
+  "url": "https://arxiv.org/abs/1702.03386",
+  "taken": "which bodies keep air",
+  "label": "SEARCH"
+ },
+ "nematophyte": {
+  "title": "Retallack: Ordovician to Devonian lichens and nematophytes",
+  "url": "https://blogs.uoregon.edu/gregr/files/2022/02/Retallack-2022-age-of-lichens.pdf",
+  "taken": "before trees, other towers",
+  "label": "SEARCH"
+ },
+ "hotice": {
+  "title": "Hernandez and others: Salt through high pressure ice (2022)",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9213484",
+  "taken": "the ice floor of a deep sea lets salt through",
+  "label": "SEARCH"
+ },
+ "crystaldwarf": {
+  "title": "A white dwarf starts to crystallise, news page",
+  "url": "https://www.universetoday.com/articles/a-white-dwarf-is-starting-to-crystallize-into-diamond",
+  "taken": "dead stars set from the middle",
+  "label": "SEARCH"
+ },
+ "ecodust": {
+  "title": "Tsytovich and others 2007, as used by other-life",
+  "url": "https://iopscience.iop.org/article/10.1088/1367-2630/9/8/263/meta",
+  "taken": "wound strings of charged dust",
+  "label": "SEARCH"
+ },
+ "sagan76": {
+  "title": "Sagan, Salpeter: Particles, environments and possible ecologies in the Jovian atmosphere (1976), as used by wild-worlds",
+  "url": "https://ntrs.nasa.gov/citations/19760019038",
+  "taken": "sinkers, floaters, hunters",
+  "label": "SEARCH"
+ },
+ "loeb14": {
+  "title": "Loeb: The habitable epoch of the early Universe (2014)",
+  "url": null,
+  "taken": "the sky itself at 0 to 100 C, 15 million years after the start",
+  "label": "PRIOR"
+ },
+ "torus": {
+  "title": "Sandberg: Torus-Earth, essay (2014)",
+  "url": null,
+  "taken": "a ring-shaped planet is allowed by physics, though nothing would make one",
+  "label": "PRIOR"
+ },
+ "synestia": {
+  "title": "Lock, Stewart: The structure of terrestrial bodies: synestias (2017)",
+  "url": null,
+  "taken": "a planet knocked into a spinning ring of rock vapour",
+  "label": "PRIOR"
+ },
+ "peroxide": {
+  "title": "Houtkooper, Schulze-Makuch: A possible biogenic origin for hydrogen peroxide on Mars (2007)",
+  "url": null,
+  "taken": "cells with peroxide in their water",
+  "label": "PRIOR"
+ },
+ "chlorine": {
+  "title": "Haas: The potential feasibility of chlorinic photosynthesis on exoplanets (2010)",
+  "url": null,
+  "taken": "leaves that split salt water for chlorine",
+  "label": "PRIOR"
+ },
+ "arnold": {
+  "title": "Arnold: Transit light-curve signatures of artificial objects (2005)",
+  "url": null,
+  "taken": "shaped screens as signals",
+  "label": "PRIOR"
+ },
+ "silenttrade": {
+  "title": "Silent trade, anthropology (Herodotus, Grierson 1903)",
+  "url": null,
+  "taken": "two peoples barter without meeting",
+  "label": "PRIOR"
+ },
+ "topopolis": {
+  "title": "Gunkel: Topopolis, 1970s",
+  "url": null,
+  "taken": "a spinning tube without end round a star",
+  "label": "PRIOR"
+ },
+ "hallett": {
+  "title": "Hallett, Mossop: Production of secondary ice particles (1974)",
+  "url": null,
+  "taken": "ice that breeds by splinters",
+  "label": "PRIOR"
+ },
+ "kipping": {
+  "title": "Kipping: The halo drive and self-lensing binaries, various",
+  "url": null,
+  "taken": "a dark companion that magnifies its star",
+  "label": "PRIOR"
+ }
+}

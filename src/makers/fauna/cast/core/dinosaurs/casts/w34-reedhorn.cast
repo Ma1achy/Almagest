@@ -1,0 +1,11 @@
+# Reedhorns call along the wood's edge. INVENTED, world w34
+place w34-river
+camera size=1600,900 fov=46
+view spp 14
+view sun 262 15
+animal near kind=reedhorn at=27.6,46.4 yaw=162 seed=3 go=0,1
+bend near neck3,neck4,neck5 7 0 0
+animal b kind=reedhorn at=31.5,53.5 yaw=140 seed=6 go=.8,2.1
+animal c kind=reedhorn at=36.5,51.0 yaw=262 seed=7 go=0,2 size=.95
+animal young kind=reedhorn at=27.0,51.5 yaw=190 seed=8 go=.9,1.4 size=.5
+bend b neck2,neck3,neck4 0 16 0
