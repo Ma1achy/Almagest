@@ -10,16 +10,18 @@ import surfaceWgsl from './shaders/star-sun.wgsl?raw';
 import sunWgsl from './shaders/sun.wgsl?raw';
 import { seconds, steps, window, type Moment } from '../../universe/clock';
 import { Chance } from '../../universe/systems/chance';
-import { DAY, SUN_K, SUN_M } from '../../universe/systems/record';
+import { DAY } from '../../universe/systems/record';
 import { onLine, type Bands, type BodyFrame } from '../../engine/body/frame';
 import type { V3 } from '../../core/sunlight';
 import type { PartLayer, TracePart } from '../../engine/body/parts';
 import type { BodyScene, Sphere } from '../../engine/body/scene';
 import { ANGLES, lightTable, readLight, starLight, SURFACES, surfacesOf, type SurfaceAsk, type SurfaceLight } from './star-light';
-import { FlareRows, FLARES, flaresAt, leaves, spotsSeen, type Flare, type Spot } from './star';
-import { starPairs, type Draw } from './sun-groups';
+import { FlareRows, FLARES, flaresAt, leaves, type Flare } from './star';
+import type { Draw } from './sun-groups';
+import { groupsAt, LAID, sunLike, sunSpots, sunStar } from './sun-spots';
+export { sunLike, sunSpots, sunStar } from './sun-spots';
 import { LAYER_TEXELS, type TableRoom } from '../../engine/body/tables';
-import { SOURCE, sunAt, sunLaws, type SunNow, type SunStar } from './sun-rows';
+import { SOURCE, sunAt, sunLaws, type SunNow } from './sun-rows';
 
 export const SUN_POLES = 1536, PROMS = 14;
 /** The red hydrogen line, um, and its width in ln(wavelength): the study's picture is the middle .05 nm of it. */
@@ -34,18 +36,8 @@ export const SunRows = new Table('SUN', {
   x: ['x', 'y', 'z', 'ball'], y: ['x', 'y', 'z', 'from'], z: ['x', 'y', 'z', 'step'], m: ['x', 'y', 'z', 'rss'], size: ['mm', 'gran', 'rms', 'life'], heat: ['super', 't0', 'tu', 'tp'], peak: ['b', 'net', 't', 'seed'],
   count: ['poles', 'pad0', 'pad1', 'pad2'], relief: ['high', 'pad0', 'pad1', 'pad2'], light: SURFACES * ANGLES, pole: SUN_POLES, flare: FlareRows.rows * FLARES, hot: ['r', 'g', 'b', 'flares'], line: ['fib', 'spic', 'proms', 'curves'], share: ['r', 'g', 'b', 'any'], middle: ['r', 'g', 'b', 'pad4'], prom: 3 * PROMS,
 } as const);
-/** The star's record for the study's laws. */
-export function sunStar(s: Sphere): SunStar {
-  return { seed: s.star!.seed, teff: s.temperatureK, logg: Math.log10(100 * s.star!.gravity), radius: s.radiusM / SUN_M, lum: (s.radiusM / SUN_M) ** 2 * (s.temperatureK / SUN_K) ** 4, period: s.star!.day / DAY };
-}
-/** Dwarfs whose outer layer boils, down to where the study's red dwarf has rules of its own [A: 3700 K]. */
-export const sunLike = (s: Sphere) => !!s.star && s.temperatureK > 3700 && s.star.gravity > 30 && sunLaws(sunStar(s)).convective > .5;
 /** Hours for the patterns: over after 65536 turns of the granules' clock, 1.7 years on the Sun, or a float could not tell the minutes. */
 const hours = (t: Moment, life: number) => window(t, steps(2 * life * 3600 * 65536)).share * 2 * life * 65536;
-/** Groups are laid out anew each quarter of an hour of the clock. */
-const LAID = steps(900);
-/** The clock of its groups: a kept star's stands `cycle` of its cycle and three days in at its record's moment, as the study's pictures do (scenes.py, `sun`). */
-const groupsAt = (s: Sphere, t: Moment): Moment => s.star!.cycle === undefined ? t : t - (s.star!.since ?? 0n) + steps((s.star!.cycle * sunLaws(sunStar(s)).cycle + 3) * DAY);
 export function sunNow(s: Sphere, at: Moment): SunNow {
   const t = groupsAt(s, at);
   const star = sunStar(s), now = sunAt(star, seconds(window(t, LAID).number * LAID) / DAY, uid => { const c = new Chance(star.seed >>> 0, Math.imul(uid + 1, 0x85ebca6b) >>> 0); let k = 0; return { u: () => c.u(1, k++), n: () => c.n(2, k++) } satisfies Draw; });
@@ -58,12 +50,6 @@ export function overDisc(all: readonly SurfaceLight[], asks: readonly SurfaceAsk
   const t = lightTable(all, bands), n = 400;
   for (let c = 0; c < 3; c++) { let mean = 0; for (let i = 0; i < n; i++) { const mu = (i + .5) / n; mean += 2 * mu / n * Math.exp(readLight(t, asks, kelvin, mu, c)); } const l = Math.log(mean); for (let i = c; i < t.length; i += 4) t[i]! -= l; }
   return t;
-}
-/** The groups of spots as flares take them, widest first: the middle of a pair, and the radius of one of its two spots. In a quiet time with none, those star.ts would have, so that no flare is lost. */
-export function sunSpots(s: Sphere, at: Moment): Spot[] {
-  const t = groupsAt(s, at);
-  const star = sunStar(s), pairs = starPairs(star.seed, seconds(window(t, LAID).number * LAID) / DAY, sunLaws(star)), out = pairs.map(p => { const m = p.plus.map((x, i) => x + p.minus[i]!) as V3, l = Math.hypot(...m); return { at: m.map(x => x / l) as V3, radius: Math.sqrt(2 * p.area) }; }).sort((a, b) => b.radius - a.radius);
-  return out.length ? out : spotsSeen(s.star!, s.temperatureK, at).spots;
 }
 export interface Prominence { mid: V3; ax: V3; long: number; high: number; wide: number; tilt: number; seed: number }
 /** Filaments and prominences (scenes.py, `proms`): mostly at middle latitudes, leaning as the old fields do. They stand for about a month of 27 days, then others; the chance is ours. */

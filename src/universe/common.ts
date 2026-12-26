@@ -8,10 +8,18 @@ import { enrich } from './elements';
  * opened by its name does not ask here. The settings stand in ObsState beside the universe's seed; links, pictures and kept views bring them along (engine/export.ts, names/place.ts), ui/universes.ts keeps them.
  */
 import { byName, draw } from '../core/chain';
+import { FIRST_OXYGEN_GYR, PEOPLE_AGE_GYR } from './systems/oxygen';
 import { worldSeed, type Body, type Spec, type StarSystem } from './systems/record';
 
 export const KINDS = ['imagined', 'peoples'] as const;
 export type Kind = (typeof KINDS)[number];
+// source: oldestStar, the first stars shone some 200 million years after the beginning.
+const FIRST_STARS_GYR = .2;
+function tooYoung(ageGyr: number) {
+  const oldest = ageGyr - FIRST_STARS_GYR;
+  if (oldest <= FIRST_OXYGEN_GYR) return 'Too young for land plants or peoples';
+  return oldest <= PEOPLE_AGE_GYR ? 'Too young for peoples' : null;
+}
 /**
  * Causes that a universe may have otherwise than ours: `usual` is ours and is never written, so that a universe without them stays the very record it was. `name`, `unit` and range are what the page shows; `none`: the plain line for a value at which nothing can live.
  * In whole steps from `least`, so that a picture can hold them (names/place.ts): their order there is this one, and a new one goes last.
@@ -24,7 +32,13 @@ export const LAWS = {
   /** Heavy elements of every star over ours, powers of ten, for what is made round it: giants above all, and how much a dying star keeps. The galaxies' own gas, dust and light do not follow. */
   metals: { name: 'Heavy elements', unit: 'powers of ten over ours', usual: 0, least: -1, most: .5, step: .05, none: () => null },
   /** How old the universe is when one enters it (now.ts): its galaxies are as they were then, and no star is older. Only back from today. */
-  began: { name: 'Age', unit: 'billion years', usual: 13.8, least: 1, most: 13.8, step: .2, none: v => v < 3 ? 'Too young for plants on land' : null },
+  began: { name: 'Age', unit: 'billion years', usual: 13.8, least: 1, most: 13.8, step: .2, none: tooYoung },
+  // source: ratios of the census and system laws. The ranges are choices for the controls.
+  mergers: { name: 'Mergers', unit: 'times ours', usual: 1, least: 0, most: 2, step: .05, none: () => null },
+  gas: { name: 'Cold gas', unit: 'times ours', usual: 1, least: .25, most: 2, step: .05, none: () => null },
+  cooling: { name: 'Cooling limit', unit: 'times ours', usual: 1, least: .25, most: 2, step: .05, none: () => null },
+  giants: { name: 'Gas giants', unit: 'times ours', usual: 1, least: 0, most: 2, step: .05, none: () => null },
+  multiples: { name: 'Star pairs', unit: 'times ours', usual: 1, least: 0, most: 2, step: .05, none: () => null },
 } as const satisfies Record<string, Law>;
 export interface Law { name: string; unit: string; usual: number; least: number; most: number; step: number; none(v: number): string | null }
 export type LawKey = keyof typeof LAWS;
@@ -37,16 +51,27 @@ export type Settings = { -readonly [K in Kind | LawKey]?: number };
 export function lawful(k: LawKey, x: unknown): number { const l: Law = LAWS[k]; return typeof x === 'number' && Number.isFinite(x) ? Number((l.least + l.step * Math.round((Math.min(l.most, Math.max(l.least, x)) - l.least) / l.step)).toFixed(4)) : l.usual; }
 /** The causes that are not ours, for what a system is made from. */
 export function lawsOf(how: Common): { [K in LawKey]?: number } { const out: { [K in LawKey]?: number } = {}; for (const k of LAW_KEYS) if (how[k] !== undefined) out[k] = how[k]; return out; }
+export type GalaxyCauses = Pick<Common, 'mergers' | 'gas' | 'cooling'>;
+export function galaxiesOf({ mergers, gas, cooling }: GalaxyCauses): GalaxyCauses | undefined {
+  return mergers === undefined && gas === undefined && cooling === undefined ? undefined : { mergers, gas, cooling };
+}
+export const sameSky = (a: Common, b: Common) => a.began === b.began && a.mergers === b.mergers && a.gas === b.gas && a.cooling === b.cooling;
 export const sameLaws = (a: Common, b: Common) => LAW_KEYS.every(k => a[k] === b[k]);
 /** One plain line for each setting at which nothing can live. */
 export const barren = (how: Common): string[] => LAW_KEYS.flatMap(k => { const t = (LAWS[k] as Law).none(how[k] ?? LAWS[k].usual); return t ? [t] : []; });
 /** No star is older, Gyr: the first ones shone some 200 million years after the beginning. */
-export const oldestStar = (how: Common) => how.began === undefined ? Infinity : how.began - .2;
+export const oldestStar = (how: Common) => how.began === undefined ? Infinity : how.began - FIRST_STARS_GYR;
 /** What a star's system is made from in this universe. The very same object where all causes are ours. */
 export function specIn(spec: Spec, how: Common): Spec {
   if (spec.fed || spec.birth || spec.compact || !LAW_KEYS.some(k => how[k] !== undefined)) return spec;
-  const metals = Number(Math.min(.5, Math.max(-3, spec.metals + (how.metals ?? 0))).toPrecision(4));
-  return { ...spec, ...(how.planets !== undefined ? { planets: how.planets } : {}), ...(how.wet !== undefined ? { wet: how.wet } : {}), ...(how.metals !== undefined ? { metals, ...spec.elements && { elements: enrich(spec.elements, metals - spec.metals) } } : {}), ...(spec.age > oldestStar(how) ? { age: oldestStar(how) } : {}) };
+  const out = { ...spec };
+  for (const key of ['planets', 'wet', 'giants', 'multiples'] as const) if (how[key] !== undefined) out[key] = how[key];
+  if (how.metals !== undefined) {
+    out.metals = Number(Math.min(.5, Math.max(-3, spec.metals + how.metals)).toPrecision(4));
+    if (spec.elements) out.elements = enrich(spec.elements, out.metals - spec.metals);
+  }
+  if (spec.age > oldestStar(how)) out.age = oldestStar(how);
+  return out;
 }
 export const NONE: Common = { imagined: 0, peoples: 0 };
 /** Share of the worlds fit for it that have it at 1. OUR choice: peoples are never everywhere. */

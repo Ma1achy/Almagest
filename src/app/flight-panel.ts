@@ -2,7 +2,7 @@ import type { CameraState } from '../core/camera';
 import { cellColour, flatGround, groundColour } from '../engine/flat-cells';
 import { SCREEN, type FlatScene } from '../engine/flat-scene';
 import type { Times } from '../session/flight-label';
-import { webColour } from './flight-marks';
+import { webColour } from '../session/flight-marks';
 import type { FlightRow } from './flight-scene';
 
 export interface Reading extends Times {
@@ -65,8 +65,8 @@ export function flightPanel(out: FlatScene, { width, height }: Pick<CameraState,
     }
   }
   else metric('Chip not in yet   Page not in yet');
-  metric('Galaxies ' + row.galaxies + '   Stars ' + row.stars);
-  metric('Patches ' + row.patches + '   Things ' + row.things);
+  metric('galaxies drawn ' + row.galaxies + ', stand for ' + (row.standsFor ?? row.galaxies));
+  metric('Stars ' + row.stars + '   Patches ' + row.patches + '   Things ' + row.things);
   const patches = Object.keys(patchesByLevel).length > 0;
   const table = Object.entries(patches ? patchesByLevel : cellsByLevel).sort(([a], [b]) => Number(a) - Number(b));
   const dotPx = width >= 1100 && height >= 620 ? 2 : 1;

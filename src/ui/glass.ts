@@ -2,6 +2,7 @@
  * The interface on the page: one small canvas enlarged by a whole number, and over it plain buttons and fields that cannot be seen, for
  * fingers, the Tab key and screen readers. It draws when something changed and does nothing otherwise.
  */
+import { trackScene } from './map-pointer';
 import { Dots, EDGE } from './screen';
 import { paint, type Laid, type Zone } from './paint';
 import { MODES, type Digicam, type Dir } from './digicam';
@@ -10,7 +11,7 @@ import { pair, type Said } from './controls/hands';
 import type { AutoSize } from './auto-size';
 import { listenKeys, listenPointer } from './controls/browser';
 import type { Pads } from './controls/pads';
-import type { Move, Pilot } from './controls/pilot';
+import { moveOf, type Move, type Pilot } from './controls/pilot';
 
 /** Screen pixels a dot is wide: 2 points on a window of 1440 by 900, whole on every screen. */
 export function dotSize(width: number, height: number, ratio: number, size = 0): number {
@@ -19,7 +20,6 @@ export function dotSize(width: number, height: number, ratio: number, size = 0):
 }
 
 /** Radians the engine's own drag turns for a pixel. */
-const DRAG = .0024;
 
 export class Glass {
   private canvas = document.createElement('canvas');
@@ -50,6 +50,13 @@ export class Glass {
     m.onTouch = () => { if (performance.now() - this.led > 100) this.ask(); };
     this.listen();
     this.resize();
+    Object.assign(globalThis, { almagestWords: () => this.words() });
+  }
+  /** What is written on the interface now, each with its middle on the screen: drawn once more with the writing kept. */
+  words() {
+    const written: NonNullable<Dots['written']> = [];
+    this.dots.written = written; this.draw(); this.dots.written = undefined;
+    return written.filter(w => w.text.trim()).map(w => ({ text: w.text, at: [Math.round(w.x * this.each), Math.round(w.y * this.each)] }));
   }
   /** Something changed: draw before the next picture. */
   ask() { if (!this.asked) this.asked = requestAnimationFrame(now => {
@@ -62,8 +69,8 @@ export class Glass {
   }); }
   /** Called with every picture of the engine. `moved`: the eye did. */
   follow(moved: boolean) {
-    const m = this.m, e = m.engine;
-    if (m.rev !== this.drawn || moved && (m.awake || e?.moving || e?.mapped || m.measure || m.settings.marks && !m.hidden && m.mode === 'fly')) this.draw();
+    const m = this.m, e = m.engine, sky = !!(m.mapPick || m.aim || m.star || m.settings.marks && !m.settings.hiding[4]);
+    if (m.rev !== this.drawn || moved && (m.awake || e?.moving || e?.mapped || m.measure || !m.hidden && sky)) this.draw();
   }
   /** The engine's picture in dots of its own: the window's size by the resolution chosen. */
   pictureSize(): [number, number] { const { dots } = this.m.settings, k = dots < 0 ? this.auto?.now.picture ?? 1 : dots || devicePixelRatio || 1; return [Math.max(256, Math.round(innerWidth * k)), Math.max(256, Math.round(innerHeight * k))]; }
@@ -71,6 +78,7 @@ export class Glass {
   private fitPicture() {
     const s = this.m.engine?.session, at = this.m.measure?.at; if (!s) return;
     const c = s.camera, was = [c.width, c.height] as const; [c.width, c.height] = this.pictureSize(); this.share(s);
+    if (c.width * was[1] !== c.height * was[0]) this.m.engine!.fitMap();
     if (at) this.m.measure!.at = [at[0] * c.width / was[0], at[1] * c.height / was[1]];
     s.markDirty();
   }
@@ -96,6 +104,7 @@ export class Glass {
     this.each = px / ratio;
     const W = Math.max(1, Math.ceil(w * ratio / px)), H = Math.max(1, Math.ceil(h * ratio / px));
     if (W !== this.dots.w || H !== this.dots.h) { this.dots = new Dots(W, H); this.canvas.width = W; this.canvas.height = H; this.before = null; }
+    this.dots.spanW = w / this.each; this.dots.spanH = h / this.each;
     this.canvas.style.width = W * this.each + 'px'; this.canvas.style.height = H * this.each + 'px';
     this.sizeKey = this.m.settings.size;
     this.m.touch(); this.ask();
@@ -222,7 +231,7 @@ export class Glass {
 
   // ---------------------------------------------------------------- hands
 
-  private point(x: number, y: number): [number, number] { const r = this.scene.getBoundingClientRect(), c = this.m.engine?.session.camera; return [(x - r.left) / Math.max(1, r.width) * (c?.width ?? 1), (y - r.top) / Math.max(1, r.height) * (c?.height ?? 1)]; }
+  private point(x: number, y: number): [number, number] { const r = this.scene.getBoundingClientRect(), c = this.m.engine?.drawnCamera(); return [(x - r.left) / Math.max(1, r.width) * (c?.width ?? 1), (y - r.top) / Math.max(1, r.height) * (c?.height ?? 1)]; }
   private shift = false;
   private listen() {
     const m = this.m, scene = this.scene, h = m.hands, say: typeof h.say = e => { h.say(e); m.stirred(); this.ask(); };
@@ -246,8 +255,7 @@ export class Glass {
       settling = setTimeout(() => this.fitPicture(), 120);
     });
     m.out.resized = () => this.fitPicture();
-    scene.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && !e.button) m.catchPointer(); if (document.activeElement instanceof HTMLElement && document.activeElement !== scene) document.activeElement.blur(); });
-    scene.addEventListener('pointermove', e => { if (m.measure && !e.buttons) { m.measure.at = this.point(e.clientX, e.clientY); m.touch(); this.ask(); } });
+    trackScene(scene, m, (x, y) => this.point(x, y), () => this.ask());
     // Over a list the wheel walks it, over the gauge it moves the needle; anywhere else it is the scene's.
     let rolled = 0;
     this.root.addEventListener('wheel', e => {
@@ -325,10 +333,7 @@ export class Glass {
   }
   /** After the picture: the view is on its step again. */
   settle() { this.pilot?.settle(); }
-  private move(s: Said): Move {
-    const m = this.m, sign = m.context() === 'orbit' ? -1 : 1, [x, y] = pair(s, 'move'), [tx, ty] = pair(s, 'turn'), [px, py] = pair(s, 'pan');
-    return { forward: m.cruise ? 1 : 0 - y, right: x, up: s.axes.rise ?? 0, roll: s.axes.roll ?? 0, fast: s.held.includes('fast'), glance: s.held.includes('glance'), turn: [tx / DRAG * sign, ty / DRAG * sign], pan: [0 - px, 0 - py], near: s.axes.nearer ?? 0, zoom: s.axes.zoom ?? 0, ...s.at ? { at: s.at } : {} };
-  }
+  private move(s: Said): Move { return moveOf(s, this.m.context() === 'orbit', this.m.cruise); }
   private said(s: Said) {
     if (this.m.opening) return;
     const m = this.m, e = m.engine, at = s.at ? [...s.at] as [number, number] : null, p = s.pairs;
@@ -344,7 +349,10 @@ export class Glass {
   private struck(id: ActionId, at: [number, number] | null) {
     const m = this.m, h = m.hands, e = m.engine;
     if (id === 'pick') { if (at) m.pick(at); }
-    else if (id === 'centre') { if (at && e && !m.page && !m.measure && !e.mapped && !m.running) e.centre(...at); }
+    else if (id === 'centre' && at && e && !m.page && !m.measure && !m.running) {
+      if (!e.mapped) e.centre(...at);
+      else if (m.hand === 'touch') m.pick(at);
+    }
     else if (id === 'undo' && this.shift && h.isDown('Mod')) m.act('redo');
     else {
       // The same arrow, asked for by being held.

@@ -4,6 +4,7 @@ import { RendererSession, defaultSessionState } from '../../../src/session/rende
 import { StarSystemHost } from '../../../src/session/star-system';
 import { FramePerformanceMonitor } from '../../../src/engine/perf-monitor';
 import { makeDefaultDebugConfig } from '../../../src/session/defaults';
+import { InputSnapshot } from '../../../src/core/input-snapshot';
 import { UniverseClock } from '../../../src/universe/clock';
 import { MergerTimeline } from '../../../src/makers/galaxy/sim/merger-time';
 import { findScenario } from '../../../src/makers/galaxy/presets';
@@ -20,7 +21,7 @@ import { STILL } from '../../../src/ui/controls/pilot';
 export function fakeSession(id = 'spiral', w = 1440, h = 900): RendererSession {
   const renderer = { bodies: null, ready: true, getStructureAnchors: () => [], getHierarchy: () => ({ maxLevel: 4, setRuntimeConfig() {} }), complete: async () => {}, filmFetched: async () => {}, isGpuQueueSaturated: () => true, telemetry: {}, filmReading: '', splatBuffers: null, gpu: {} };
   const s = Object.assign(Object.create(RendererSession.prototype), defaultSessionState(w, h, id), {
-    renderer, debug: makeDefaultDebugConfig(), perfMonitor: new FramePerformanceMonitor(60), clock: new UniverseClock(), merger: new MergerTimeline(), activeScenario: findScenario(id), scenarioSky: {}, qualityTier: 'desktop_96k',
+    renderer, debug: makeDefaultDebugConfig(), perfMonitor: new FramePerformanceMonitor(60), lastOpticalView: new InputSnapshot(), clock: new UniverseClock(), merger: new MergerTimeline(), activeScenario: findScenario(id), scenarioSky: {}, qualityTier: 'desktop_96k',
     paramsEpoch: 1, dirty: true, timelinePlaying: false, interactiveScrub: false, scrubSettleTimer: null, lastTelemetry: null }) as RendererSession;
   Object.assign(s, { starSystem: new StarSystemHost(s) });
   s.customBands = [...s.obs.bandIds];

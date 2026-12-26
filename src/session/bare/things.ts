@@ -1,104 +1,139 @@
 import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera';
 import { KINDS } from '../../kinds/index';
 import type { BodyScene } from '../../engine/body/scene';
-import { inPixels, pick, wanted } from '../../engine/choose';
+import { pick } from '../../engine/choose';
 import type { Jobs } from '../../engine/jobs';
 import { levelColour } from '../../engine/flat-cells';
 import { FlatScene, Shape } from '../../engine/flat-scene';
 import { FramesNow, seen, type Seen } from '../../engine/items';
 import type { Cell, WorldLevel } from '../../engine/world-level';
+import type { AnyKind, Cell as GroundCell } from '../../engine/kind';
 import { placing, settingsOf } from '../../engine/place';
 import { nearGrounds } from '../../engine/surface/near-grounds';
+import type { Vec3 } from '../../core/frames';
+import { MARK_PX, Skeletons, type Plant } from './skeletons';
 import { Things } from '../../engine/things';
-import type { FlatItems } from '../../engine/bare-choice';
+import type { EyeThen, FlatItems } from '../../engine/bare-choice';
+import type { NearGround } from '../../engine/place';
+
+const PIN_PX = 5;
 
 export type ByKind = Map<string, { count: number; colour: number }>;
 
 export class FlatThings {
-  private things = new Things();
+  private readonly things = new Things();
+  /** What was put by hand, as the page sent it last. */
+  private hand = new Map<string, { cell: GroundCell; kind: AnyKind; text: string }>();
   private readonly places = placing(KINDS);
   private batch = false;
+  readonly skeletons: Skeletons;
+  private ahead?: { eyes?: readonly EyeThen[]; grounds: NearGround[] };
   constructor(private readonly jobs: Jobs, wake: () => void) {
+    this.skeletons = new Skeletons(KINDS, jobs);
     jobs.onDone(() => { if (!this.batch || !jobs.active) wake(); });
   }
 
+  /** Only what differs from the last time is taken away or put: all else stays as it stands. */
   set({ override, entries }: FlatItems) {
-    const things = this.things = new Things();
-    things.chosen = override;
+    const { things } = this;
+    if (JSON.stringify(override) !== JSON.stringify(things.override)) things.chosen = override;
     const byCell = new Map<string, typeof entries>();
     for (const e of entries) {
       const key = JSON.stringify([e.kind, e.cell]);
       if (!byCell.has(key)) byCell.set(key, []);
       byCell.get(key)!.push(e);
     }
-    for (const list of byCell.values()) {
+    const hand: FlatThings['hand'] = new Map();
+    for (const [key, list] of byCell) {
       const { cell, kind } = list[0]!, found = KINDS.find(k => k.id === kind);
-      if (found) things.put(cell, found, list.map(e => e.item));
+      if (!found) continue;
+      const items = list.map(e => e.item), text = JSON.stringify(items);
+      if (this.hand.get(key)?.text !== text) things.put(cell, found, items);
+      hand.set(key, { cell, kind: found, text });
     }
+    for (const [key, { cell, kind }] of this.hand) if (!hand.has(key)) { things.drop(cell, kind); things.placer.forget(cell, kind); }
+    this.hand = hand;
   }
 
-  get failed() { return this.jobs.count.failed; }
+  get faults() { return this.jobs.faults; }
   count = 0;
 
-  /** All things of the system at once: which of them are drawn, and how fine, engine/choose.ts says. `may`: whether the ground they stand on is there. */
-  level(scene: BodyScene | null, camera: CameraState, may: () => boolean, byKind?: ByKind): WorldLevel<Cell> {
+  /** All things of the system at once: which of them are drawn, and how fine, engine/choose.ts says. `shown`: else they are placed and not drawn. */
+  level(scene: BodyScene | null, camera: CameraState, ahead: readonly EyeThen[] | undefined, shown: boolean, byKind?: ByKind): WorldLevel<Cell> {
     this.count = 0;
     return {
       here: (_, eye) => scene ? [{ address: `${eye.address}/${scene.frame.id}/things` }] : [],
       size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }),
       children: () => [],
       flat: ({ address }, { frames }, out) => {
-        if (!may()) return;
-        this.count = this.draw(out, camera, frames, scene, byKind);
-        return Array.from({ length: this.things.placer.missing }, (_, i) => `${address}/cell ${i + 1}`);
+        this.batch = !!byKind;
+        const now = scene && this.place(scene, camera, frames, ahead);
+        if (!now || !shown) return;
+        this.count = this.draw(out, camera, now, byKind ?? new Map());
+        return [...Array.from({ length: this.things.placer.missing }, (_, i) => `${address}/cell ${i + 1}`), ...Array.from({ length: this.skeletons.missing }, (_, i) => `${address}/plant ${i + 1}`)];
       },
     };
   }
 
-  private draw(out: FlatScene, camera: CameraState, frames: FlightFrames, scene: BodyScene | null, byKind?: ByKind) {
+  /** Asks for what stands round the eye, and round where it will be. */
+  private place(scene: BodyScene, camera: CameraState, frames: FlightFrames, eyes?: readonly EyeThen[]) {
     const { things, jobs } = this;
-    this.batch = !!byKind;
     things.follow(KINDS, scene);
-    if (!scene || things.none) return 0;
-    const now = new FramesNow(camera, frames, scene.time), focal = cameraFocalPx(camera);
+    if (things.none) return;
+    const now = new FramesNow(camera, frames, scene.time);
     const { on, grounds } = nearGrounds(scene, now, frames, KINDS, things.chosen, () => jobs);
-    things.placer.update(on, grounds, k => settingsOf(k, things.chosen[k.with ?? k.id]), () => jobs, this.places, undefined, focal);
+    if (this.ahead?.eyes !== eyes) this.ahead = { eyes, grounds: (eyes ?? []).flatMap(({ bodies, camera, frames }) => bodies ?
+      nearGrounds(bodies, new FramesNow(camera, frames, bodies.time), frames, KINDS, things.chosen, () => jobs).grounds : []) };
+    things.placer.update(on, grounds, k => settingsOf(k, things.chosen[k.with ?? k.id]), () => jobs, this.places, undefined, cameraFocalPx(camera), this.ahead?.grounds);
+    return now;
+  }
+
+  private draw(out: FlatScene, camera: CameraState, now: FramesNow, byKind: ByKind) {
+    const { things } = this, focal = cameraFocalPx(camera);
     const candidates: Seen[] = [];
     for (const entry of things.index.all()) {
       const item = seen(entry, now);
       if (item) candidates.push(item);
     }
     const { items } = pick(candidates, camera, focal);
+    const plants: Plant[] = [], marks = new Map<Plant, () => void>();
     let count = 0;
-    for (const { entry, offset, distM, at, axes, own } of items) {
+    for (const { entry, offset, at, axes, own } of items) {
       const { kind, item } = entry;
       const frame = out.space(now.frame(item.place.frame)!);
-      if (!byKind) {
-        const level = wanted(kind.levels, item.data, inPixels(distM, focal, 1));
-        out.mark(frame, ...offset, levelColour(level, 0, kind.levels.length - 1), 4, 2, Shape.diamond);
-        count++;
-        continue;
-      }
       const row = byKind.get(kind.id) ?? { count: 0, colour: levelColour(KINDS.indexOf(kind), 0, KINDS.length - 1) };
       const metres = now.in(item.place.frame)!.metres;
-      const pin = (x: number, y: number, z: number) => {
-        const delta = (basis: Seen['own'], i: number) => x*basis[0][i]! + y*basis[1][i]! + z*basis[2][i]!;
-        const depthM = -at[2] - delta(axes, 2);
-        if (depthM <= 0 || Math.abs(at[0] + delta(axes, 0))*focal > camera.width*depthM/2 ||
-            Math.abs(at[1] + delta(axes, 1))*focal > camera.height*depthM/2) return;
-        const position = (i: number) => offset[i]! + delta(own, i) / metres;
-        out.mark(frame, position(0), position(1), position(2), row.colour, 5, 2, Shape.pin);
-        row.count++;
-        count++;
+      const pin = (at0: Vec3, piece?: object) => {
+        const [x, y, z] = at0, delta = (basis: Seen['own'], i: number) => x*basis[0][i]! + y*basis[1][i]! + z*basis[2][i]!;
+        const depthM = -at[2] - delta(axes, 2), heightM = kind.heightM?.(item.data, piece) ?? 0;
+        if (depthM <= 0) return;
+        const pxPerM = focal / depthM, besidePx = Math.abs(at[0] + delta(axes, 0)) * pxPerM - camera.width / 2, overPx = Math.abs(at[1] + delta(axes, 1)) * pxPerM - camera.height / 2;
+        const heightPx = heightM * pxPerM, outPx = Math.max(besidePx, overPx), inPicture = outPx <= 0;
+        if (inPicture) { row.count++; count++; }
+        const grown = heightPx >= MARK_PX && outPx < heightPx && kind.grows?.of(item.data, piece);
+        if (grown) {
+          const plant = { ...grown, kind, at: at0, heightM, pxPerM, frame, offset, axes: own, metres };
+          plants.push(plant);
+          if (inPicture) marks.set(plant, () => mark(at0, heightM, heightPx));
+        } else if (inPicture) mark(at0, heightM, heightPx);
+      };
+      const mark = ([x, y, z]: Vec3, heightM: number, heightPx: number) => {
+        const position = (i: number) => offset[i]! + (x*own[0][i]! + y*own[1][i]! + z*own[2][i]!) / metres;
+        out.mark(frame, position(0), position(1), position(2), row.colour, PIN_PX, 2, Shape.pin);
+        // Its own height, where that is more than the pin's.
+        if (heightPx > PIN_PX) {
+          const top = (i: number) => position(i) + own[2]![i]! * heightM / metres;
+          out.line(frame, [position(0), position(1), position(2)], [top(0), top(1), top(2)], row.colour);
+        }
       };
       if (item.pieces && kind.piece?.row.fixed?.at === 'vec3f') {
         for (const piece of item.pieces) {
-          const p = kind.piece.values(piece).at as readonly [number, number, number];
-          pin(...p);
+          pin(kind.piece.values(piece).at as Vec3, piece);
         }
-      } else pin(0, 0, 0);
+      } else pin([0, 0, 0]);
       if (row.count) byKind.set(kind.id, row);
     }
+    for (const plant of this.skeletons.draw(out, plants)) marks.get(plant)?.();
     return count;
   }
 }

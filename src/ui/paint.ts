@@ -1,3 +1,4 @@
+import { bottomSheet } from './map-state';
 /** Draws the interface into its field of dots and lists what can be pressed, where. Everything in dots; the same for tests and browsers. */
 import { ICONS, type Icon } from './dots';
 import type { ActionId } from './controls/actions';
@@ -39,7 +40,7 @@ function drawConsole(d: Dots, m: Digicam, f: Frame, laid: Laid, onlyErrors = fal
 }
 
 export function paint(d: Dots, m: Digicam): Laid {
-  d.clear(); d.pale = !!m.engine?.pale;
+  d.clear(); d.pale = !!m.engine?.pale; d.edgeText = !!m.engine?.mapped;
   const laid: Laid = { zones: [], areas: [], list: null, said: '' }, menu = m.menu?.shown ? m.menu : null, plain = frameOf(d.w, d.h), f = menu ? menu.frame(plain) : plain, e = m.engine;
   if (m.opening && !m.fault) { opens(d, m, laid); drawConsole(d, m, f, laid, true); d.finish(); return laid; }
   if (m.running) { running(d, m, f, laid); drawConsole(d, m, f, laid); d.finish(); return laid; }
@@ -47,8 +48,8 @@ export function paint(d: Dots, m: Digicam): Laid {
   if (m.hidden) { const k = m.sign('hide'), end = f.narrow ? f.W - 8 : f.cx - 66, y = f.narrow ? f.cy - 74 : f.H - 31, w = measure('Show') + (k ? measure(k) + 10 : 0); laid.zones.push({ id: 'show', label: 'Show the interface', x: end - w - 6, y: y - 8, w: w + 12, h: 24, act: () => m.act('hide') }); drawConsole(d, m, f, laid); d.finish(); return laid; }
   if (menu && m.page && menu.draw(d, f, laid)) { drawConsole(d, m, f, laid); d.finish(); return laid; }
   if (e) {
-    if (e.mapped) e.chart(d, m, e, f);
-    else { if (m.settings.marks && (m.awake || !m.settings.hiding[4]) && (e.trip || m.mode === 'fly' || m.mode === 'orbit' && e.system) && !m.page) e.lays.marks(d, m, e, f); if (m.corners && !m.page) e.lays.corners(d, e); }
+    if (e.mapped) e.chart(d, m, e, f, laid);
+    else { if (m.mapPick && !m.page && !m.measure) e.lays.skyMark(d, m, e); if (m.settings.marks && (m.awake || !m.settings.hiding[4]) && (e.trip || m.mode === 'fly' || m.mode === 'orbit' && e.system) && !m.page) e.lays.marks(d, m, e, f); if (m.corners && !m.page) e.lays.corners(d, e); }
     if (m.measure) m.rule!.draw(d, e, f, laid);
     if (m.page?.id === 'body' || m.page?.id === 'edit') m.changes!.draw(d, e, laid);
     if (m.awake && m.mode === 'camera' && (!m.page || m.page.beside) && !m.measure && !m.fresh && !e.mapped) m.camera!.draw(d, f, laid);
@@ -57,7 +58,7 @@ export function paint(d: Dots, m: Digicam): Laid {
       const t = e.time(), w = measure(t.text); d.textEnd(t.text, f.edge, f.top, t.playing ? GREEN : WHITE);
       if (t.kind === 'system') { const z: Zone = { id: 'date', label: 'Date', x: f.edge - w - 4, y: f.top - 5, w: w + 8, h: 17, act: () => m.open('date') }; laid.zones.push(z); laid.areas.push(room(z)); }
     }
-    if (m.page?.id === 'find' && !e.mapped) m.search!.mark(d, e, f);
+    if (m.page?.id === 'find') m.search!.mark(d, e, f);
     if (m.awake && e.riden && !m.page) m.journey!.riding(d, e, f);
     if (m.awake) m.observe!.draw(d, f, laid);
     if (m.looking) m.facts!.draw(d, e, f, laid);
@@ -70,22 +71,20 @@ export function paint(d: Dots, m: Digicam): Laid {
   const listed = laid.zones.length;
   if (m.page && ['picture', 'share', 'when'].includes(m.page.id)) {
     for (const [X, Y, a, b] of [[12, 12, 1, 1], [f.W - 13, 12, -1, 1], [12, f.H - 13, 1, -1], [f.W - 13, f.H - 13, -1, -1]] as const) { d.line(X, Y, X + 10 * a, Y, WHITE); d.line(X, Y, X, Y + 10 * b, WHITE); }
-    // The sign that the place is inside.
     if (m.placeInside && m.page.id !== 'when') { d.frame(25, 23, 13, 13, GREEN); d.rect(30, 25, 3, 1, GREEN); d.rect(29, 26, 5, 3, GREEN); d.rect(31, 27, 1, 1, BLACK); d.rect(30, 29, 3, 2, GREEN); d.rect(31, 31, 1, 2, GREEN); }
   }
   if (m.page?.id === 'leaf') m.guide!.draw(d, f, laid);
   else if (m.page?.id === 'maps') m.worlds!.draw(d, f, laid);
-  else if (m.page && m.page.id !== 'strip' && !e?.mapped && !m.camera?.open && !m.lettered(f.W, f.H)) {
+  else if (m.page && m.page.id !== 'strip' && !m.camera?.open && !m.lettered(f.W, f.H)) {
     list(d, m, f, laid);
-    // From the title to the last line, as wide as the lines may get.
     const own = laid.zones.slice(listed), { x, w } = laid.list!, end = Math.max(f.top + 12, ...own.map(z => z.y + z.h));
     laid.areas.push(room({ x, y: f.top - 44, w, h: end - f.top + 44 }), ...own.filter(z => z.x < x).map(room));
-  } else if (begun) laid.areas.push(room(round(laid.zones.slice(0, begun))));
+  } else if (begun && !e?.mapped) laid.areas.push(room(round(laid.zones.slice(0, begun))));
   if (e && m.hand === 'touch' && !menu && e.mode === 'fly' && !m.page && !m.measure && !e.mapped) touchMove(d, m, f, laid);
   if (e) m.photos?.draw(d, e, f, laid);
-  const wheels = laid.zones.length;
-  if (!menu) { wheel(d, m, f, laid); laid.areas.push(room(round(laid.zones.slice(wheels)))); }
-  bottom(d, m, f, laid); drawConsole(d, m, f, laid);
+  const wheels = laid.zones.length, sheet = bottomSheet(m, f.W, f.H);
+  if (!menu && !sheet) { wheel(d, m, f, laid); laid.areas.push(room(round(laid.zones.slice(wheels)))); }
+  if (!sheet) { bottom(d, m, f, laid); drawConsole(d, m, f, laid); }
   laid.said = [m.console.latest()?.text, ...m.state()].filter(Boolean).join(', ');
   d.finish();
   return laid;

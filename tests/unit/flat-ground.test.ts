@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { CELLS, direction, nodeAt } from '../../src/core/cube';
 import { groundColour } from '../../src/engine/flat-cells';
 import { seenRange } from '../../src/session/bare/fields';
@@ -11,7 +11,7 @@ import { FlatGround, SIDE, type Patch } from '../../src/session/bare/ground';
 const flat: PageMaker<Patch> = {
   ask: (_job, done) => done({
     heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0,
-    shares: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined,
+    shares: new Float32Array(), waters: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined,
   }, 0),
   stop() {},
 };
@@ -75,4 +75,27 @@ it('takes the colours of a field from the ground in the picture alone, and a fin
   for (const [low, most] of ranges) { expect(-low!).toBeLessThan(.107); expect(-low!).toBeGreaterThan(.09); expect(most).toBeLessThan(.088); expect(most).toBeGreaterThan(.074); }
   ground.close();
   for (let level = 0; level < 25; level++) expect(groundColour(level)).not.toBe(groundColour(level + 1));
+});
+
+it('lets the patch above stand where one fails, makes all others, and never stops trying', () => {
+  vi.useFakeTimers();
+  try {
+    let broken = true, tries = 0, woken = 0;
+    const maker: PageMaker<Patch> = { ...flat, ask: (job, done, failed) => {
+      const bad = job.level === 3 && job.i === 4 && job.j === 4 && job.face === 4;
+      if (bad) tries++;
+      if (bad && broken) failed('no answer'); else flat.ask(job, done, failed);
+    } };
+    const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, 6.4e6, pages => { if (!pages) woken++; }, maker);
+    const view: GroundView = { eye: [0, 0, 7000], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 800, widthPx: 1500, heightPx: 900 };
+    const look = () => { for (let i = 0; i < 60; i++) { ground.draw(new FlatScene(), 0, view); ground.end(); } };
+    look();
+    expect(tries).toBe(1); expect(ground.late).toBe(1); expect(ground.count).toBeGreaterThan(20); expect(ground.faults).toEqual([]);
+    for (const [s, sofar] of [[1, 2], [2, 3], [4, 4], [8, 5], [16, 6], [30, 7], [30, 8]] as const) { vi.advanceTimersByTime(s * 1000 + 1); expect(woken).toBe(tries); look(); expect(tries).toBe(sofar); }
+    expect(ground.faults).toEqual(['ground 4/3/4/4: no answer (8 times, tried again)']);
+    broken = false;
+    vi.advanceTimersByTime(30001); look(); look();
+    expect(ground.late).toBe(0); expect(ground.faults).toEqual([]);
+    ground.close();
+  } finally { vi.useRealTimers(); }
 });

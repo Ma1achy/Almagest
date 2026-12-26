@@ -6,12 +6,15 @@ import { planetJobs } from './planet/living/work';
 import { giantJobs } from './planet/giants/jobs';
 import { stirring } from '../engine/volume/tiles';
 import { slices } from '../engine/slices';
-import type { CrewCall, CrewNews, CrewStep } from '../engine/crew';
+import { READY, type CrewCall, type CrewNews, type CrewStep } from '../engine/crew';
 import { prebuilt } from '../engine/surface/prebuilt';
 import { GROUND_MAP } from '../engine/fields/near';
 import { takeMap, type MapNote } from './planet/living/relief';
 import type { JobSource } from '../engine/jobs';
 import { placing } from '../engine/place';
+import { growing } from '../engine/skeleton';
+import { galaxyJobs } from '../engine/galaxy-work';
+import { webTileJobs } from '../engine/web-work';
 import { auroraSource } from './aurora/index';
 import { EARLY, WEB } from './early/jobs';
 import { smallWork } from './small/pages';
@@ -25,7 +28,7 @@ import { threadJobs } from './star/corona';
 import { KINDS } from './index';
 
 const sourcesOf = (kinds: typeof KINDS, place: typeof placing): JobSource[] => [
-  ...kinds, place(kinds), ...solidsOf(kinds), stirring, EARLY, WEB, smallWork, starLight, auroraSource,
+  ...kinds, place(kinds), growing(kinds), galaxyJobs, webTileJobs, ...solidsOf(kinds), stirring, EARLY, WEB, smallWork, starLight, auroraSource,
   crustJobs, feedingJobs, threadJobs, lineJobs, shellJobs, planetJobs, giantJobs, systemJobs, cloudJobs,
 ];
 const sources = sourcesOf(KINDS, placing);
@@ -57,3 +60,4 @@ self.onmessage = async ({ data }: MessageEvent<CrewCall | CrewNews | CrewStep>) 
   const result = await run(data);
   if (result) self.postMessage(result.reply, { transfer: result.move });
 };
+self.postMessage(READY);

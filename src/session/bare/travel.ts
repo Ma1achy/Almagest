@@ -1,24 +1,35 @@
-import { cameraFocalPx, mat3ToQuat, orbitRotationMatrix, type FlightFrames } from '../../core/camera';
-import { at, convert, convertVector, type Frame, type Vec3 } from '../../core/frames';
+import { cameraFocalPx, cameraPlace, cameraRotationMatrix, mat3ToQuat, orbitRotationMatrix, type FlightFrames } from '../../core/camera';
+import { convert, settle, type Frame, type Vec3 } from '../../core/frames';
 import { drawnOf, systemFrames, type BodyScene } from '../../engine/body/scene';
+import { surfaceOf } from '../../engine/body/system';
 import { groundOf } from '../../engine/surface/frame';
+import { cross, dot, len, spin, unit } from '../../journey/vec';
+import type { Body, StarSystem } from '../../universe/systems/record';
+import { commonIn } from '../../universe/common';
 import { makeDefaultObs } from '../defaults';
-import { StarSystemHost } from '../star-system';
+import { seedSystem, StarSystemHost, type SavedSystem } from '../star-system';
 import { groundHeld } from './held-ground';
 import type { BareSession } from './session';
 
-// source: ui/engine.ts EYES, standing eye height
-const EYE_M = 1.7;
+/** Where the eye is in a frame, and the picture's right, down and way back on the scene's axes. */
+export interface Place { at: Vec3; rows: number[] }
 
-/** A visit to a star of the scene, its worlds and their ground, from the bare page. */
+/** Has this body ground to stand on? A ball of gas has none. */
+export function hasGround(system: StarSystem, body: Body) {
+  if (body.kind === 'star' || body.make === 'giant' || body.make === 'neptune') return false;
+  const { land, planet } = surfaceOf(system, body);
+  return !!land && !planet?.giant;
+}
+
+// source: nearest star systems looked through for a world with ground
+const STARS_SEARCHED = 200;
+
+/** A visit to a star of the scene and its worlds, from the bare page. */
 export class BareTravel {
   readonly stars = new StarSystemHost(this);
   readonly obs = makeDefaultObs();
   private frames: FlightFrames;
   private body = '';
-  private heightM = 0;
-  private landing = false;
-  landed?: () => void;
   private readonly outside;
   private readonly home;
   get camera() { return this.session.camera; }
@@ -32,7 +43,9 @@ export class BareTravel {
   }
   get targets() { return this.stars.system?.bodies ?? []; }
   get target() { return this.body; }
-  get land() { return this.stars.scene?.spheres.find(s => s.id === this.body)?.land; }
+  get land() { return this.sphere(this.body)?.land; }
+  /** The worlds of this system that can be landed on. */
+  get grounded() { const s = this.stars.system; return s ? s.bodies.filter(b => hasGround(s, b)) : []; }
 
   constructor(private readonly session: BareSession, seed: number) {
     this.obs.universeSeed = seed;
@@ -42,10 +55,7 @@ export class BareTravel {
   }
 
   /** Ground that the worker made, to stand on. */
-  learn(news: unknown) {
-    groundHeld.learn(news);
-    if (this.land) this.place();
-  }
+  learn(news: unknown) { groundHeld.learn(news); }
   buffers() { return groundHeld.buffers(); }
 
   flightFrames() { return this.frames; }
@@ -66,72 +76,99 @@ export class BareTravel {
     }
   }
 
-  pick(xPx: number, yPx: number) {
+  /** The star under a point of the picture, as its system is made from. */
+  find(xPx: number, yPx: number) {
     const star = this.stars.starAt(xPx, yPx);
+    return star ? this.stars.ofStar(star) : undefined;
+  }
+
+  pick(xPx: number, yPx: number) {
+    const star = this.find(xPx, yPx);
     if (!star) return false;
-    this.stars.open(this.stars.ofStar(star));
+    this.stars.open(star);
     this.go('');
     return true;
   }
 
-  go(id: string) {
-    const sphere = id && this.stars.ball(id);
-    if (id && !sphere) throw Error('Choose a body in this system');
-    this.body = id;
-    this.landing = false;
-    const reachM = sphere ? sphere.radiusM : Math.max(...this.stars.balls()!.map(b => Math.hypot(...b.position) + b.radiusM));
-    const { camera } = this;
-    camera.mode = 'fly';
-    camera.winding = 1;
-    // source: tangent cone of a sphere fitted to the short side of the canvas
-    const half = Math.atan(Math.min(camera.width, camera.height) / (2 * cameraFocalPx(camera)));
-    this.heightM = reachM / Math.sin(half) - (sphere ? reachM : 0);
-    if (sphere) this.stars.keep(id);
-    this.place();
-  }
-
-  zoom(factor: number) {
-    this.landing = false;
-    this.heightM = Math.max(EYE_M, this.heightM / factor);
-    this.place();
-  }
-
-  landHere() {
-    if (!this.land) return false;
-    this.landing = true;
-    this.place();
-    return !this.landing;
-  }
-
-  place() {
-    const { camera, stars, body } = this;
-    if (!stars.frame) return;
-    const rotation = orbitRotationMatrix(camera);
-    const up: Vec3 = [rotation[6]!, rotation[7]!, rotation[8]!];
-    const sphere = stars.scene?.spheres.find(s => s.id === body);
-    const own = sphere && this.frames.known.find(f => f.id === groundOf(stars.scene!, body));
-    const frame = own ?? stars.frame;
-    const height = sphere?.land && drawnOf(sphere.land, sphere.radiusM, up);
-    if (this.landing) {
-      if (!height) return;
-      this.heightM = EYE_M;
-      this.landing = false;
-      this.landed?.();
+  /** The nearest star about whose worlds there is ground, but for the one one is at. */
+  nearestGroundedStar(eye: readonly number[]): SavedSystem | undefined {
+    const how = commonIn(this.obs), own = this.stars.saved?.seed;
+    for (const star of this.stars.stars(eye, STARS_SEARCHED)) {
+      if (star.seed === own) continue;
+      const saved = this.stars.withElements({ ...star, mass: 1, star: true });
+      const system = seedSystem(saved, how);
+      if (system.bodies.some(body => hasGround(system, body))) return saved;
     }
-    const distanceM = this.heightM + (sphere?.radiusM ?? 0) + (height?.high ?? 0);
-    const origin = own || !sphere ? [0, 0, 0] : sphere.position;
-    const eye = at(frame, up.map((x, i) => origin[i]! + x * distanceM) as Vec3);
-    const flyPos = convert(eye, this.frames.scene).offset;
-    camera.flyPos = flyPos;
-    camera.place = { at: eye, flyPos: [...flyPos] };
-    camera.flyQuat = mat3ToQuat([0, 3, 6].flatMap(i => this.axis(frame, [rotation[i]!, rotation[i + 1]!, rotation[i + 2]!])));
-    stars.update();
+  }
+
+  sphere(id: string) { return this.stars.scene?.spheres.find(s => s.id === id) ?? (id ? this.stars.ball(id) : undefined); }
+  ground(id: string): Frame | undefined {
+    const scene = this.stars.scene;
+    return scene ? this.frames.known.find(f => f.id === groundOf(scene, id)) : undefined;
+  }
+
+  /** The eye in a frame, the system's by default. */
+  place(frame: Frame = this.stars.frame!): Place {
+    const at = convert(cameraPlace(this.camera, this.frames), frame).offset;
+    return { at: [...at] as Vec3, rows: Array.from(cameraRotationMatrix(this.camera)) };
+  }
+
+  /** Height of the ground, m over the ball, under a way from its middle on its own axes; none until a page of it is there. */
+  heightM(id: string, way: Vec3) {
+    const sphere = this.sphere(id);
+    return sphere?.land ? drawnOf(sphere.land, sphere.radiusM, way)?.high : undefined;
+  }
+
+  put({ at, rows }: Place, frame: Frame = this.stars.frame!) {
+    const { camera } = this, place = settle({ frame, cell: [0, 0, 0], offset: [...at] }, this.frames.known);
+    const flyPos = [...convert(place, this.frames.scene).offset] as Vec3;
+    Object.assign(camera, { mode: 'fly', winding: 1, flyPos, place: { at: place, flyPos: [...flyPos] }, flyQuat: mat3ToQuat(rows), flyVel: [0, 0, 0], goToFlight: null, aim: undefined, flyBankRad: 0 });
+    this.stars.update();
     this.session.markDirty();
   }
 
-  private axis(frame: Frame, v: Vec3) {
-    const axis = convertVector(v, frame, this.frames.scene);
-    return axis.map(x => x / Math.hypot(...axis));
+  /** From where a body, or with no id the whole system, is seen whole; `from`: the side it is seen from. */
+  berth(id: string, from?: readonly number[]): Place {
+    const sphere = id ? this.stars.ball(id) : undefined;
+    if (id && !sphere) throw Error('Choose a body in this system');
+    const reachM = sphere ? sphere.radiusM : Math.max(...this.stars.balls()!.map(b => Math.hypot(...b.position) + b.radiusM));
+    const { camera } = this, rotation = orbitRotationMatrix(camera);
+    // source: tangent cone of a sphere fitted to the short side of the canvas
+    const half = Math.atan(Math.min(camera.width, camera.height) / (2 * cameraFocalPx(camera)));
+    const distanceM = reachM / Math.sin(half), centre = sphere?.position ?? [0, 0, 0];
+    let rows = Array.from(rotation), back = rows.slice(6, 9) as Vec3;
+    if (from) {
+      // The least turn from the usual side to that one: the picture keeps its hand.
+      const to = unit(from.map((x, i) => x - centre[i]!) as Vec3), axis = cross(back, to), sin = len(axis);
+      if (len(to) > 0) {
+        const about = sin > 1e-9 ? unit(axis) : rows.slice(0, 3) as Vec3, angle = Math.atan2(sin, dot(back, to));
+        rows = [0, 3, 6].flatMap(k => spin(rows.slice(k, k + 3) as Vec3, about, angle));
+        back = to;
+      }
+    }
+    return { at: back.map((x, i) => centre[i]! + x * distanceM) as Vec3, rows };
+  }
+
+  /** Where the galaxy was looked at from before the visit. */
+  homePlace(): Place {
+    return { at: [...convert(cameraPlace(this.home, this.outside), this.stars.frame!).offset] as Vec3, rows: Array.from(cameraRotationMatrix(this.home)) };
+  }
+
+  /** Where the middle of the galaxy is, in the system's frame. */
+  galaxyCentre() { return convert({ frame: this.outside.scene, cell: [0, 0, 0], offset: [0, 0, 0] }, this.stars.frame!).offset; }
+
+  /** A body as the one gone to, held in the picture faint or not. */
+  choose(id: string) {
+    if (id && !this.stars.ball(id)) throw Error('Choose a body in this system');
+    this.body = id;
+    if (id) this.stars.keep(id);
+  }
+
+  /** At once beside a body; the page flies there instead (app/bare-steer.ts). */
+  go(id: string) {
+    const berth = this.berth(id);
+    this.choose(id);
+    this.put(berth);
   }
 
   leave() {

@@ -485,6 +485,10 @@ export function flyBy(cam: CameraState, step: [number, number, number], frames?:
   cam.place = { at: to, flyPos: [...flyPos] };
 }
 
+function sameAxes(a: Frame | null, b: Frame | null): boolean {
+  return a === b || !!a && !!b && a.rotation.every((x, i) => x === b.rotation[i]) && sameAxes(a.parent, b.parent);
+}
+
 /**
  * Frames that turn or move carry what is in them. Call when `frames` are those of a new moment: a camera on the
  * ground of a turning planet keeps its place on it, and its view turns along.
@@ -493,10 +497,12 @@ export function ride(cam: CameraState, frames: FlightFrames): void {
   if (cam.mode !== 'fly' || !cam.place) return;
   const p = cameraPlace(cam, frames), now = frames.known.find(f => sameFrame(f, p.frame));
   if (!now || now === p.frame) return;
-  const r = cameraRotationMatrix(cam), turned = [0, 3, 6].flatMap(k =>
-    convertVector(convertVector([r[k]!, r[k + 1]!, r[k + 2]!], frames.scene, p.frame), now, frames.scene));
+  if (!sameAxes(p.frame, now)) {
+    const r = cameraRotationMatrix(cam), turned = [0, 3, 6].flatMap(k =>
+      convertVector(convertVector([r[k]!, r[k + 1]!, r[k + 2]!], frames.scene, p.frame), now, frames.scene));
+    cam.flyQuat = mat3ToQuat(turned.map(x => x / Math.hypot(turned[0]!, turned[1]!, turned[2]!)));
+  }
   const to = { ...p, frame: now }, flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
-  cam.flyQuat = mat3ToQuat(turned.map(x => x / Math.hypot(turned[0]!, turned[1]!, turned[2]!)));
   cam.flyPos = flyPos;
   cam.place = { at: to, flyPos: [...flyPos] };
 }
@@ -799,6 +805,13 @@ export function startGoToPoint3D(
   const endQuat = buildLookAtHorizonQuat(startPos, targetPos, 0);
   const durationSec = opts?.durationSec ?? Math.min(Math.max(0.85 + 0.32 * Math.log1p(dist), 0.75), 2.2);
   cam.flyVel = [0, 0, 0];
+  if (durationSec === 0) {
+    cam.flyPos = endPos;
+    cam.flyQuat = endQuat;
+    cam.flyBankRad = 0;
+    cam.goToFlight = null;
+    return;
+  }
   cam.goToFlight = {
     startPos,
     endPos,

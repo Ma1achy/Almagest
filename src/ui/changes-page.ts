@@ -4,6 +4,7 @@ import type { Edits } from '../universe/systems/edit';
 import type { Digicam, Dir, Duty } from './digicam';
 import type { Engine } from './engine';
 import { fitsMap } from './chart';
+import { drawLimits } from './map-lines';
 import { dotted, toDots } from './over';
 import { frameOf, type Laid } from './paint';
 import { SeedsPage } from './seeds-page';
@@ -141,9 +142,11 @@ export class ChangesPage {
     if (!e.record) return;
     if (this.m.page!.id === 'edit' && this.m.page!.tab === 1) this.adder.draw(d, e, laid);
     const p = this.m.page!, id = p.id === 'body' ? p.slot! : e.nearest()?.id, z = id && e.mild(id); if (!z) return;
-    // From close by such a way would only be a straight line.
-    const way = (l: [number, number, number][], c: number) => { const w = l.map(q => { const s = e.project(q); return s && toDots(d, e, s); }); if (fitsMap(w, d.w)) dotted(d, w, c); };
-    for (const l of z.edges) way(l, GREEN); way(z.way, GREY);
+    drawLimits(d, e, z.edges, GREEN);
+    if (!e.mapped) {
+      const way = z.way.map(q => { const s = e.project(q); return s && toDots(d, e, s); });
+      if (fitsMap(way, d.w)) dotted(d, way, GREY);
+    }
   }
 
   // ---------------------------------------------------------------- changes

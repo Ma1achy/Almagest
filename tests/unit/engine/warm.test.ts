@@ -17,7 +17,7 @@ import { solar } from '../../../src/universe/solar';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
-import { handCount, workerCrew, answerJobs, type CrewCall } from '../../../src/engine/crew';
+import { READY, handCount, workerCrew, answerJobs, type CrewCall } from '../../../src/engine/crew';
 import { arraysOf, Jobs, madeBytes, type Crew } from '../../../src/engine/jobs';
 import { Memory, memoryBytes } from '../../../src/engine/memory';
 import { planetJobs } from '../../../src/kinds/planet/living/work';
@@ -77,7 +77,7 @@ it('joins a frame to a preview and takes a warm result through the ordinary fram
   expect(run).toHaveBeenCalledTimes(1);
 });
 
-it('replaces a hung hand, ignores late replies and releases its fixed maker', async () => {
+it('replaces a hung hand, ignores its late reply and gives its work to another', async () => {
   vi.useFakeTimers();
   try {
     const made: { sent: CrewCall[]; terminate: ReturnType<typeof vi.fn>; onmessage?: (e: unknown) => void }[] = [];
@@ -94,12 +94,17 @@ it('replaces a hung hand, ignores late replies and releases its fixed maker', as
       const w = made[hand]!;
       w.onmessage!({ data: { id: w.sent.at(-1)!.id, made: { m } } });
     };
+    for (const w of made) w.onmessage!({ data: READY });
     reply(1, 3); await free;
     vi.advanceTimersByTime(20000);
-    await expect(stuck).rejects.toThrow('no answer');
     expect(made[0]!.terminate).toHaveBeenCalledOnce();
-    reply(0, 4); reply(1, 2);
-    expect(await after).toEqual({ m: 2 });
+    reply(0, 4);
+    const seedOf = ({ data }: CrewCall) => (data as { seed: number }).seed;
+    for (const seed of [1, 2]) {
+      const hand = made.findIndex((w, i) => i > 0 && w.sent.length > 0 && seedOf(w.sent.at(-1)!) === seed);
+      reply(hand, 10 * seed);
+      expect(await (seed === 1 ? stuck : after)).toEqual({ m: 10 * seed });
+    }
     jobs.stop();
   } finally { vi.useRealTimers(); }
 });

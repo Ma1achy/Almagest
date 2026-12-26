@@ -29,12 +29,12 @@ export function ingredients(c: Chance, sort: Sort, j: number, orbitAu: number, d
 }
 export type Ingredients = ReturnType<typeof ingredients>;
 
-export function planetChances(massSuns: number, metalsDex: number, often: number, disc: BirthDisc) {
+export function planetChances(massSuns: number, metalsDex: number, often: number, disc: BirthDisc, giants = 1) {
   const m = massSuns, z = clamp(metalsDex, -1, .5);
   // source: make.plan, giant occurrence normalised to Fulton et al. 2021
   return {
-    hot: .0055 * ten(1.7 * z) * Math.min(m, 1.2) * often,
-    giant: clamp(.167 * pow(Math.min(m, 2), 1.1) * (m < 2 ? 1 : pow(m / 2, -1.5)) * ten(1.7 * z) * often, 0, .85),
+    hot: .0055 * ten(1.7 * z) * Math.min(m, 1.2) * (often * giants),
+    giant: clamp(.167 * pow(Math.min(m, 2), 1.1) * (m < 2 ? 1 : pow(m / 2, -1.5)) * ten(1.7 * z) * (often * giants), 0, .85),
     rocky: clamp(.8 * pow(m, -.6) * often, 0, .9),
     tight: (giantNearby: boolean) => clamp((m < 1.4 ? clamp(.29 * pow(m, -1.15), .05, .95) : .197 * pow(m / 1.4, -2.5))
       * ten(.35 * z) * (giantNearby ? 1.75 : .87) * often, 0, .95),

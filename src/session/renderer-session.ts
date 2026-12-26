@@ -1,11 +1,9 @@
 import { mark } from '../core/start';
-import { bareParts } from './bare/parts';
+import { bareParts } from './old-stage/parts';
 import { heard } from '../core/spawn';
-import { seedOf } from '../names/universe';
+import { universeWish } from './universe-wish';
 import { CHANGES_DISC, keepPlaces } from '../makers/galaxy/physics/gas/place-disc';
 import { leadBands, paletteProblems, type BandColour } from '../engine/camera/observe/band-colours';
-import { commonIn } from '../universe/common';
-import { nowIn } from '../universe/now';
 import { UniverseClock } from '../universe/clock';
 import { isDisplaced } from '../makers/galaxy/scene/displaced';
 import { isGroup } from '../makers/galaxy/scene/galaxy-spec';
@@ -34,6 +32,7 @@ import { INITIAL_SCENARIO } from '../engine/config';
 import {
   defaultCamera,
   enterFlyFromOrbit,
+  cameraEye,
   cameraViewKey,
   enterOrbitFromFly,
   jumped,
@@ -45,6 +44,7 @@ import {
   type FlyInputState,
 } from '../core/camera';
 import { anyVectorOverlayActive } from '../engine/debug-overlay';
+import { viewCamera } from '../engine/film/camera';
 import { FramePerformanceMonitor } from '../engine/perf-monitor';
 import { InputSnapshot } from '../core/input-snapshot';
 import { findScenario, type GalaxyScenarioSpec } from '../makers/galaxy/presets';
@@ -239,7 +239,6 @@ export class RendererSession {
   /** Settings for which no universe could be opened: they are not tried again at every frame. */
   refused = '';
   /** What the settings name. */
-  private universeWish() { return `${seedOf(this.obs)} ${this.obs.began ?? ''} ${nowIn(commonIn(this.obs), this.clock.now).eta} ${this.obs.universeAt ?? ''}`; }
   /** Opens the universe that the settings name anew, in a galaxy of this kind. Settles when one is there. */
   beginUniverse(start: import('./universe').Start): Promise<void> {
     if (typeof Worker === 'undefined') return Promise.reject(new Error('No workers here'));
@@ -252,7 +251,7 @@ export class RendererSession {
     this.universeAsked = false; this.refused = '';
   }
   private openUniverse(): void {
-    const begin = this.beginning, wish = this.universeWish(); this.beginning = null;
+    const begin = this.beginning, wish = universeWish(this.obs, this.clock.now); this.beginning = null;
     let made: import('./universe').Universe | undefined, over = false;
     const mine = this.coming = { wish, stop: (why: string) => { if (over) return; over = true; if (this.coming === mine) this.coming = null; made?.close(); begin?.done(why); } };
     import('./arrival').then(async ({ openUniverse }) => {
@@ -276,7 +275,7 @@ export class RendererSession {
       return;
     }
     // Undone, or another link, while one is on its way or after one was refused.
-    if (this.coming ? this.coming.wish !== this.universeWish() : this.refused && this.refused !== this.universeWish()) this.leaveUniverse(CALLED_OFF);
+    if (this.coming ? this.coming.wish !== universeWish(this.obs, this.clock.now) : this.refused && this.refused !== universeWish(this.obs, this.clock.now)) this.leaveUniverse(CALLED_OFF);
     if (!this.universeAsked) { this.universeAsked = true; this.openUniverse(); }
     // A link or an undone step names another galaxy.
     if (this.universe?.elsewhere()) { this.leaveUniverse(CALLED_OFF); this.markDirty(); return; }
@@ -689,11 +688,18 @@ export class RendererSession {
     if (flat) flat.numbers.advanceMs = performance.now() - start;
     return timelineMoved;
   }
+  /** What the last picture shown was made with: overlays are drawn to it and not to the camera, which may be ahead of it. */
+  shownCamera?: CameraState;
+  shownTime?: typeof this.clock.now;
+  shownFrames?: ReturnType<typeof flightFrames>;
+  shownBodies?: BodyScene | null;
+  /** The scene stays as it is while the eye moves: the map's own camera flies out over it. */
+  holdScene = false;
   /** One step of flying. `fast`: how many times the speed that is set. */
   fly(dtSec: number, fly: FlyInputState, fast = 1): void {
     const c = this.camera; if (c.mode !== 'fly') return;
     // Between galaxies the way to the nearest sets the pace.
-    const pace = this.universe?.pace() ?? 1, speed = c.flySpeed;
+    const pace = this.holdScene ? Math.max(1, Math.hypot(...cameraEye(c)) / 45) : this.universe?.pace() ?? 1, speed = c.flySpeed;
     if (pace > 1) c.flySpeed = (speed ?? 1.8) * pace;
     const moved = stepFlyCamera(c, fly, dtSec, this.renderer.getStructureAnchors(), this.flightFrames(), fast);
     if (pace > 1) c.flySpeed = speed;
@@ -748,6 +754,7 @@ export class RendererSession {
   uncapped = false;
   setBare(on: boolean) {
     this.renderer.setBare(on);
+    this.shownCamera = this.shownTime = this.shownFrames = this.shownBodies = undefined;
     this.lastTelemetry = null;
     this.refining = this.following = false;
     this.lightKey?.clear();
@@ -794,7 +801,6 @@ export class RendererSession {
 
   frame(now: number, snapshot = false): FrameTelemetry | null {
     const start = performance.now();
-    if (this.starSystem?.system && (this.dirty || snapshot)) this.starSystem.update();
     if (!(this.wantsFrame(now) || this.again || snapshot)) {
       this.perfMonitor.notifyIdleTick();
       return null;
@@ -803,15 +809,21 @@ export class RendererSession {
     // coalesce input onto the next rAF instead of blocking on CAMetalLayer 3-drawable swapchain exhaustion!
     if (this.renderer.isGpuQueueSaturated(this.dirty)) return null;
     if (this.renderer.mayDraw && !this.renderer.mayDraw(this.params, this.camera, this.obs)) return null;
+    if (this.starSystem?.system && (this.dirty || snapshot)) this.starSystem.update();
     this.syncInstrument();
     const { again } = this, { flat } = this.renderer;
     // From here on this frame uses the state: whoever asks later asks for the next one.
     this.asked = this.again = false;
+    const drawn = { camera: structuredClone(this.camera), time: this.clock.now, bodies: this.systemOf, frames: this.flightFrames() };
     const tel = flat ? flat.render(this, snapshot || again, start) : this.photograph(now, snapshot, again);
     if (!tel) return null;
     this.dirty = this.asked;
     this.lastTelemetry = tel;
     if (!tel.held) {
+      this.shownCamera = flat ? drawn.camera : viewCamera({ ...drawn.camera, ...this.renderer.drawnSize }, this.obs);
+      this.shownTime = drawn.time;
+      this.shownBodies = drawn.bodies;
+      this.shownFrames = drawn.frames;
       this.boot.firstFrameMs ??= performance.now();
       if (this.universe?.ready) mark('universe picture');
     }

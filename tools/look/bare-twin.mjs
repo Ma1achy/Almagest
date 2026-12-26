@@ -1,0 +1,99 @@
+// The bare page in node: its own script, controls and workers, on a graphics device that keeps what it is given and draws nothing.
+import { resolve } from 'node:path';
+import { keepingDevice } from './bare-device.mjs';
+import { fakePage } from './bare-dom.mjs';
+import { bundle } from './twin.mjs';
+import { pageHost } from './remote.mjs';
+import { pageWords } from '../../src/ui/agent-verbs.mjs';
+
+const workers = [
+  ['/address.worker.ts', 'src/session/bare/address.worker.ts'], ['/crew.worker.ts', 'src/session/bare/crew.worker.ts'],
+  ['kinds/worker.ts', 'src/kinds/worker.ts'], ['/stage.worker.ts', 'src/session/old-stage/stage.worker.ts'],
+];
+
+export async function bareTwin(flags, define) {
+  const [width, height] = (flags.size ?? '320x240').split('x').map(Number);
+  const graphics = keepingDevice(), page = fakePage(graphics.context, width, height);
+  const due = [], faults = [], scopes = [], live = new Set();
+  let flying = 0;
+  const later = f => { flying++; setImmediate(() => { flying--; f(); }); };
+  const before = new Map();
+  function set(name, value) {
+    if (!before.has(name)) before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  }
+  class Worker {
+    constructor(url) {
+      const found = workers.find(([end]) => String(url).endsWith(end));
+      if (!found) throw Error('This worker is not in the twin: ' + String(url).split('/').at(-1));
+      const id = scopes.length, waiting = [];
+      const scope = scopes[id] = {
+        onmessage: null,
+        postMessage: (data, options) => {
+          const copy = structuredClone(data, options?.transfer ? { transfer: options.transfer } : undefined);
+          later(() => { if (live.has(this)) this.onmessage?.({ data: copy }); });
+        },
+      };
+      live.add(this);
+      const failed = e => { faults.push(e.message); this.onerror?.({ message: e.message, preventDefault() {} }); };
+      this.send = data => later(() => { try { scope.onmessage?.({ data }); } catch (e) { failed(e); } });
+      // What a worker throws after a wait ends that worker, not this server.
+      scope.setTimeout = (f, ms, ...a) => setTimeout(() => { try { f(...a); } catch (e) { failed(e); } }, ms);
+      this.waiting = waiting;
+      flying++;
+      bundle(`import './${found[1]}';`, define, `\nconst self = globalThis.__bareWorkers[${id}], setTimeout = self.setTimeout;`)
+        .then(() => { for (const data of waiting) this.send(data); this.waiting = null; })
+        .catch(e => { faults.push(e.message); this.onerror?.({ message: e.message, preventDefault() {} }); })
+        .finally(() => { flying--; });
+    }
+    postMessage(data, transfer) {
+      const copy = structuredClone(data, transfer ? { transfer: Array.isArray(transfer) ? transfer : transfer.transfer } : undefined);
+      if (this.waiting) this.waiting.push(copy); else this.send(copy);
+    }
+    terminate() { live.delete(this); }
+  }
+  const window = { addEventListener() {}, removeEventListener() {} };
+  set('addEventListener', window.addEventListener); set('removeEventListener', window.removeEventListener);
+  set('__bareWorkers', scopes); set('window', window); set('document', page.document); set('Worker', Worker);
+  set('navigator', { gpu: graphics.gpu, userAgent: 'twin', hardwareConcurrency: 1 });
+  set('location', { search: flags.view ? '?view=' + encodeURIComponent(flags.view) : '', hash: '', href: 'twin:/bare.html' });
+  set('devicePixelRatio', 1); set('ResizeObserver', class { observe() {} disconnect() {} });
+  set('MessageChannel', class { port1 = { onmessage: null }; port2 = { postMessage: () => { due.push(() => this.port1.onmessage?.()); } }; });
+  set('requestAnimationFrame', f => due.push(f)); set('cancelAnimationFrame', () => {});
+  set('Option', function Option(text, value) { return { textContent: text, value }; });
+  set('GPUBufferUsage', { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, UNIFORM: 64, STORAGE: 128, QUERY_RESOLVE: 512 });
+  set('GPUTextureUsage', { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 });
+  set('GPUShaderStage', { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 }); set('GPUMapMode', { READ: 1, WRITE: 2 });
+  set('__bareDraws', graphics.draws);
+  /** The frames that are due are run and the workers' answers come in, until nothing more is on its way. */
+  async function settle(mostMs = 30000) {
+    const until = performance.now() + mostMs;
+    let still = 0;
+    while (still < 3) {
+      await new Promise(r => setImmediate(r));
+      const now = due.splice(0);
+      for (const f of now) f(performance.now());
+      still = !now.length && !flying && !due.length ? still + 1 : 0;
+      if (performance.now() > until) break;
+    }
+  }
+  const close = () => {
+    live.clear();
+    for (const [name, was] of before) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name];
+  };
+  try {
+    // The page's own naps and waits do not hold a command that has its answer.
+    await bundle(`import './src/app/bare.ts';`, define, `\nconst setTimeout = (f, ms, ...a) => { const t = globalThis.setTimeout(f, ms, ...a); t.unref?.(); return t; };`);
+    await settle();
+    if (!window.almagest) throw Error('The bare page did not open. ' + [page.output.value, ...faults].join(' '));
+    const host = await pageHost({
+      close,
+      async call(ask) {
+        const result = await window.almagest.ask(pageWords(ask), undefined, { settle });
+        await settle();
+        return result;
+      },
+    }, { graphics: false, engine: 'bare' });
+    return { ...host, bare: true, faults, settle, directory: resolve('.') };
+  } catch (error) { close(); throw error; }
+}

@@ -1,6 +1,12 @@
 import { cameraFocalPx, TOO_SHORT, type CameraState } from '../../core/camera';
 import { filmDevice, viewExtentMm, type FilmId, type Presentation } from './device';
 
+/** The camera the picture is made with: a film camera's own where one is in use, else the camera as it is. */
+export function viewCamera(camera: CameraState, obs: { filmDevice?: FilmId | 'telescope'; filmCrop?: number; filmPresentation?: Presentation; shaderDebugMode?: number }): CameraState {
+  const id = obs.filmDevice;
+  return id && id !== 'telescope' && !obs.shaderDebugMode ? filmCamera(camera, id, obs.filmCrop, obs.filmPresentation) : camera;
+}
+
 // Keep the dolly position. A telescope's mosaic, sensor and focal length
 // do not travel with the observer when they pick up a film camera.
 export function filmCamera(camera: CameraState, id: FilmId, crop = 1, presentation?: Presentation): CameraState {
