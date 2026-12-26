@@ -7,6 +7,7 @@
 import { WATER_ROWS } from '../../kinds/planet/living/water';
 import { Table } from '../table';
 import type { Bands } from './frame';
+import { gasScaleM } from '../../core/gas-scale';
 import type { V3 } from '../../core/sunlight';
 import { atOnce } from '../../makers/galaxy/slices';
 
@@ -84,7 +85,6 @@ export function grains(d: Air['dust'], um: number): { extinction: number; scatte
 
 /** What a channel sees of the air at the height of level ground, per metre. `peak`: share of the dust's scattered light that counts as not scattered. */
 export interface Channel { gas: number; dust: number; scatter: number; phase: Float64Array; peak: number }
-export const gasScaleM = (a: Air, gravity: number) => 8.314462618 * a.temperatureK / (a.molarKg * gravity);
 /** Density of dust over that at the ground: mixed with the gas, thinning out above (Conrath 1975, nu = 0.03). */
 export const dustAt = (h: number, scale: number) => Math.exp(-h / scale + 0.03 * (1 - Math.exp(Math.max(h, 0) / scale)));
 

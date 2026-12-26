@@ -27,8 +27,8 @@ override nearM: f32;
 fn pixels() -> vec2f { return vec2f(views[0].pixelX, views[0].pixelY); }
 
 fn clip(p: Point) -> vec4f {
-  if p.frame == 0xffffffffu {
-    return vec4f(p.high.xy * pixels() + vec2f(-1, 1), 1, 1);
+  if p.frame == 0xffffffffu {   // pixels, and how far back among what lies on the picture's plane, 0 to 1
+    return vec4f(p.high.xy * pixels() + vec2f(-1, 1), 1 - p.high.z, 1);
   }
   let v = views[p.frame];
   let d = (p.high - v.origin) + (p.low - v.residual);

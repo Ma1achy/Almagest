@@ -1,10 +1,11 @@
+import { elements } from '../universe/elements';
 import { nebularTemperature } from '../makers/galaxy/physics/gas/nebula';
 import { leakedPhotons, lineMix, regionOxygen, regionPhotons, starTeff } from '../makers/galaxy/scene/hii-clusters';
 import { entries, log, missing } from './field';
 
 const region = entries('nebula', 'region', 'one region', 'one record', 'HiiCluster → nebular fronts');
 const lines = entries('nebula', 'region', 'one region', 'one line mix', 'lineMix → emission');
-const inputs = ['nebula.photons', 'nebula.age', 'nebula.metals', 'nebula.mass'];
+const inputs = ['nebula.photons', 'nebula.age', 'nebula.metals', 'nebula.mass', 'nebula.N', 'nebula.O', 'nebula.S'];
 export const nebulaFields = [
   region('generation', 'clusters', 'Clusters sharing a front', 'count', s => 1 + s.region()!.others.length),
   region('generation', 'mass', 'Stellar mass in this front', 'solar masses', s => s.region()!.massMsun, [], log),
@@ -16,7 +17,13 @@ export const nebulaFields = [
   region('physics', 'size', 'Clump width', 'pc', s => s.region()!.sigmaPc, ['nebula.density'], log),
   region('physics', 'eddy', 'Eddy speed at one parsec', 'km/s', s => s.region()!.eddy),
   region('physics', 'pressure', 'External pressure over Boltzmann constant', 'K/cm³', s => s.region()!.pressure),
-  region('chemistry', 'metals', 'Cloud metals', 'dex', s => s.region()!.logZ),
+  region('chemistry', 'metals', 'Cloud oxygen over solar', 'dex', s => s.region()!.logZ, ['galaxy.oh']),
+  region('chemistry', 'elements', 'Cloud mass in heavy elements', 'mass share', s => {
+    const mix = s.region()!.elements;
+    return mix && 1 - mix.H - mix.He;
+  }, ['nebula.H', 'nebula.He'], log, true),
+  ...elements.map(e => region('chemistry', e, e + ' in the birth cloud', 'mass share',
+    s => s.region()!.elements?.[e], ['galaxy.' + e, 'nebula.age'], log)),
   region('physics', 'birthDensity', 'Gas at birth', 'H/cm³', s => s.region()!.bornIn?.[0]),
   region('physics', 'cloud', 'Giant cloud width', 'pc', s => s.region()!.cloudPc),
   lines('chemistry', 'oh', 'Oxygen used for emission', '12 + log₁₀(O/H)', s => regionOxygen(s.region()!.logZ), ['nebula.metals']),
@@ -28,7 +35,7 @@ export const nebulaFields = [
   lines('chemistry', 'sulphur', 'Sulphur lines over H-alpha', 'ratio', s => lineMix(s.region()!).s2, inputs),
   lines('chemistry', 'nitrogen', 'Nitrogen line over H-alpha', 'ratio', s => lineMix(s.region()!).n2, inputs),
   ...missing('nebula', 'region', 'chemistry', 'Line ratios do not specify abundances', {
-    elements: 'Local elemental shares', ice: 'Ice in grains', molecules: 'Molecular species',
+    ice: 'Ice in grains', molecules: 'Molecular species',
   }),
   ...missing('nebula', 'region', 'physics', 'No reading on the region record', {
     cosmic: 'Cosmic rays', magnetic: 'Magnetic field',

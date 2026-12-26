@@ -9,6 +9,7 @@ export { atLimit } from './units';
 
 /** One galaxy of the store. */
 export interface Held extends Seen {
+  source: 'survey' | 'companions' | { packedFrom: Place };
   /** Observed r magnitude from where it was asked for, and how far that was, Mpc. */ rank: number; far: number;
   /** When it came, ms. */ since: number;
 }
@@ -44,14 +45,14 @@ export class Found {
   get(key: string): Held | undefined { return this.all.get(key); }
 
   /** Entries of a part of an answer, asked for from `eye` (Mpc from `from`). One that is known takes its newer place and light and does not come in again. */
-  add(e: FarEntries, eye: Vec3, change: (s: Seen) => Seen = s => s, packed = false): number {
+  add(e: FarEntries, eye: Vec3, change: (s: Seen) => Seen = s => s, source: Held['source'] = 'survey'): number {
     if (!e.count) return 0;
     const t = this.now(); let fresh = 0;
     for (const s of readEntries(e, this.from, Infinity).map(change)) {
       const old = this.all.get(s.key), far = Math.hypot(s.at[0] - eye[0], s.at[1] - eye[1], s.at[2] - eye[2]);
-      if (old && packed) continue;
+      if (old && (typeof source === 'object' || source === 'companions' && old.source === 'survey')) continue;
       if (!old) fresh++;
-      this.all.set(s.key, { ...s, fade: 1, rank: e.rank[s.row]!, far, since: old?.since ?? t });
+      this.all.set(s.key, { ...s, source, fade: 1, rank: e.rank[s.row]!, far, since: old?.since ?? t });
     }
     this.version++;
     return fresh;

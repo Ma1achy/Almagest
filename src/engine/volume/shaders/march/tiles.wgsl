@@ -132,6 +132,7 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
 
 // Interval accumulator writing m_cross directly to Tile-SoA ks.data (zero m_cross[24] in regs).
 fn ks_interval(tile_wg: u32, li: u32, a: f32, b: f32, dtau: f32, add: Light, tm: f32) {
+  // #count interval
   let k_ext = l_ext();
   if (dtau > 0.0) {
     let step_t = l_attn(k_ext, dtau, 60.0);
@@ -180,6 +181,7 @@ fn ks_hidden(gid: vec2<u32>) -> bool {
 }
 
 fn ks_write_empty(gid: vec2<u32>) {
+  // #part ray_empty
   var ka = vec4f(0.0);
   var kb = vec4f(0.0);
   var ot = vec4f(0.0);
@@ -196,9 +198,11 @@ fn ks_write_empty(gid: vec2<u32>) {
   textureStore(out_b, vec2<i32>(gid), kb);
   l_store(vec2<i32>(gid), ot, l_zero());
   textureStore(out_d, vec2<i32>(gid), vec4f(0.0));
+  // #end ray_empty
 }
 
 fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom) {
+  // #part ray_out
   let deep = 11.0 / max(g.k_term, 1e-12);
   if (g.k_term * m_tau > g.term_tau && m_tau < deep) {
     let k0 = m_k;
@@ -270,6 +274,7 @@ fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom)
   let m = dv_mom.yz / max(dv_mom.x, 1e-30);
   let sd = sqrt(max(m.y - m.x * m.x, 0.0));
   textureStore(out_d, vec2<i32>(gid), select(vec4f(0.0), vec4f(dv_ref + m.x, sd, dv_mom.x * emis_scale, 0.0), dv_mom.x > 0.0));
+  // #end ray_out
 }
 
 fn ks_tile_gid(q: u32, wg_x: u32, lid: vec2<u32>) -> vec2<u32> {

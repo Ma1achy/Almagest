@@ -4,7 +4,8 @@
  */
 import type { Bands, BodyFrame } from './frame';
 import { AU_M } from './scene';
-import { channelsOf, dustAt, gasScaleM, type Air, type Channel } from './air';
+import { channelsOf, dustAt, type Air, type Channel } from './air';
+import { gasScaleM } from '../../core/gas-scale';
 
 /** Suns a square parsec, seen from inside: of a galaxy's bright middle. Some old, dense cores have more, over a small part of the sky. */
 const GALAXY = 1e4;

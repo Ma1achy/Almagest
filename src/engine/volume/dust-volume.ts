@@ -30,6 +30,7 @@ import { KS_PREP_WGSL } from './kernel-prep';
 import { MAX_SYSTEMS, PN_SMOOTH_ROWS } from './scene';
 import { deviceMemoryBudget } from '../gpu/memory-budget';
 import { FlowLibrary, FlowScene } from './flow';
+import { plainWgsl } from '../gpu/wgsl-modules';
 import { withFlow } from './flow-wgsl';
 import { withCarried } from './carried-wgsl';
 import { withStudy } from '../study/study-wgsl';
@@ -107,7 +108,7 @@ export function dvJitter(j: number): [number, number, number] {
 export interface DustVolumeShaders {
   spectra: string;
   source: string;
-  march: string;
+  /** With the names of its parts (`markedShader`). */ march: string;
   spatial: string;
   /** Closure pages (engine/volume/closure.ts): what they append to the march, and their reader. */
   closureMarch: string;
@@ -263,6 +264,8 @@ export class DustVolume {
     return made;
   }
   private readonly studyFailed = (e: unknown) => noteFault('The march for a studied nebula did not compile; the galaxy is drawn without it.', e instanceof Error ? e.stack ?? e.message : String(e));
+  /** The march with the names of its parts, for the view of its work; and as the device compiles it. */
+  private markedMarch = '';
   private marchCode = '';
   private marchLayout: GPUBindGroupLayout | null = null;
   private bandLayout: GPUBindGroupLayout | null = null;
@@ -537,7 +540,8 @@ export class DustVolume {
       Promise.all([sp('star_map'), sp('star_mip')]).then(([map, mip]) => { this.sourcePipes = { map, mip }; if (!this.gone) this.sourceBgs = sourceBgs(this.sourcePipes); }),
       computePipeline(device, 'dust tent', { layout: 'auto', compute: { module: device.createShaderModule({ code: shaders.spatial, label: 'dust tent' }), entryPoint: 'main' } }).then(p => { this.spatialPipe = p; }),
     ];
-    this.marchCode = shaders.march;
+    this.markedMarch = shaders.march;
+    this.marchCode = plainWgsl(shaders.march);
     this.sourceCode = shaders.source;
     this.frontCode = shaders.front;
     this.flowCode = shaders.flow;
@@ -545,7 +549,7 @@ export class DustVolume {
     this.studyCode = shaders.study;
     this.flows = new FlowScene(new FlowLibrary(device, deviceMemoryBudget().mobile ? 1 : 0));
     this.skyCode = shaders.farSky;
-    this.closureCode = { march: `${shaders.march}\n${shaders.closureMarch}`, read: shaders.closureRead };
+    this.closureCode = { march: `${this.marchCode}\n${shaders.closureMarch}`, read: shaders.closureRead };
     const tex = (binding: number, sampleType: GPUTextureSampleType, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry =>
       ({ binding, visibility: C, texture: { sampleType, viewDimension } });
     const store = (binding: number): GPUBindGroupLayoutEntry =>
@@ -982,8 +986,8 @@ export class DustVolume {
       throw new RangeError('A complete split dust march is not in yet');
     const state = () => [this.marchKeyIn, this.depKeyIn, this.dataVersion, vt.version, this.hiddenKey, this.halfW, this.halfH, this.deposits].join('|');
     const key = state(), active = this.carries ? this.carriedPipes : this.studyKernels ?? (this.drawsFlows ? this.flowPipes : null);
-    const code = this.carries ? withCarried(this.marchCode, this.carriedCode) : this.studyKernels ? withStudy(this.marchCode, this.studyCode, vt.study.build!.kind)
-      : this.drawsFlows ? withFlow(this.marchCode, this.flowCode) : this.marchCode;
+    const code = this.carries ? withCarried(this.markedMarch, this.carriedCode) : this.studyKernels ? withStudy(this.markedMarch, this.studyCode, vt.study.build!.kind)
+      : this.drawsFlows ? withFlow(this.markedMarch, this.flowCode) : this.markedMarch;
     const bands: typeof this.ksStripeBufs = new Map();
     return inspectMarch({ device: this.device!, width: this.halfW, height: this.halfH, scale, frame, code, entries: KERNELS,
       bandHeight: this.bandCount > 1 ? this.bandHeight : this.halfH, stripeRows: this.ksStripeRows,

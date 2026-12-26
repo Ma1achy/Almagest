@@ -1,3 +1,6 @@
+import { starElements } from './star-elements';
+import { atomsPerH } from '../universe/elements';
+import { solarPerH } from '../universe/solar';
 /** A star of a galaxy as its star field has it: its numbers, its address and seed, and the dead one beside it. Apart from the session, so that a worker can ask for the stars of galaxies nobody is in. */
 import { draw } from '../core/chain';
 import type { StarAt } from '../names/where';
@@ -22,7 +25,9 @@ export function held(b: Float32Array, words: Uint32Array, o: number): HeldStar {
 /** What a star of a galaxy is, as the star field hands it over: its address and seed, and what its place gives it. The page and the search both ask here. */
 export function starOf(galaxy: number, ctx: GalaxyStructureContext | null, s: Omit<HeldStar, 'pixels' | 'distance'>): StarAt & { in: StarPlace } {
   const place = starPlace(s.word, s.at), crowd = ctx ? { crowd: crowdAt(ctx, s.at) } : {};
-  return { seed: starSeed(galaxy, place), at: s.at, light: s.light, age: Number(s.age.toPrecision(6)), metals: Number(s.metals.toPrecision(4)), ...crowd, in: place };
+  const age = Number(s.age.toPrecision(6)), elements = starElements(galaxy, ctx, place, s.at, age);
+  const metals = elements ? Math.log10(atomsPerH(elements, 'Fe') / solarPerH('Fe')) : s.metals;
+  return { seed: starSeed(galaxy, place), at: s.at, light: s.light, age, metals: Number(metals.toPrecision(4)), ...elements && { elements }, ...crowd, in: place };
 }
 
 /** From this level on a star of the field stands for itself, not for many. */
@@ -31,10 +36,14 @@ const SINGLE = 6;
  * The lone dead star that goes with a star of a cell, if there is one: somewhere in the same cell, as rich in metals. Its time is its own: that a disc bore stars evenly over ten billion years is OUR assumption, not a measurement; the star
  * field draws mostly young ones. Beside an old star all are old, and none is older than `oldest` (universe/common.ts oldestStar). How many there are follows from that age (systems/remnant.ts).
  */
-export function deadBeside(galaxy: number, s: StarAt & { in: StarPlace }, oldest = Infinity): StarAt & { in: StarPlace } | null {
+export function deadBeside(galaxy: number, s: StarAt & { in: StarPlace }, oldest = Infinity, ctx: GalaxyStructureContext | null = null): StarAt & { in: StarPlace } | null {
   const [level, x, y, z, n] = s.in; if (level < SINGLE || n >= DEAD) return null;
   const place: StarPlace = [level, x, y, z, n + DEAD], seed = starSeed(galaxy, place), age = s.age > 5 ? Math.min(s.age, oldest) : Number(Math.max(.05, Math.min(10, oldest) * draw(seed, 'star.time')).toPrecision(4)), { each, birth } = lone(age);
   if (draw(seed, 'star.gone') >= each) return null;
-  const mass = birth(draw(seed, 'star.born')), born = BORN.find(m => m >= mass) ?? 150, b = remnant(born, age, s.metals, draw(seed, 'star.left')), wide = vtCellSize(level), crowd = s.crowd ?? 8;
-  return { age, metals: s.metals, crowd, seed, in: place, at: [x, y, z].map((c, i) => Math.fround((c + draw(seed, 'star.at', i)) * wide)) as V3, dead: born, light: b.temperature ? redLight(b.radius / SUN_M, b.temperature) : 0 };
+  const mass = birth(draw(seed, 'star.born')), born = BORN.find(m => m >= mass) ?? 150, wide = vtCellSize(level), crowd = s.crowd ?? 8;
+  const at = [x, y, z].map((c, i) => Math.fround((c + draw(seed, 'star.at', i)) * wide)) as V3;
+  const elements = starElements(galaxy, ctx, place, at, age);
+  const metals = elements ? Number(Math.log10(atomsPerH(elements, 'Fe') / solarPerH('Fe')).toPrecision(4)) : s.metals;
+  const b = remnant(born, age, metals, draw(seed, 'star.left'));
+  return { age, metals, ...elements && { elements }, crowd, seed, in: place, at, dead: born, light: b.temperature ? redLight(b.radius / SUN_M, b.temperature) : 0 };
 }

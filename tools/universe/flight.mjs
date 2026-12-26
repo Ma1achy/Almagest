@@ -58,10 +58,9 @@ export async function recordLevels(page, job, out) {
   }, null, wait);
   const { png, rows } = await page.evaluate(async name => {
     const s = window.__galaxySession, canvas = document.createElement('canvas');
-    const m = await import('/src/ui/level-view.ts');
+    const m = await import('/src/ui/level-view.ts'), { levelRows } = await import('/src/ui/level-picture.ts');
     const march = name === 'march' ? await s.march(true) : undefined;
     const frame = await m.showLevels(s.session, name, canvas, march);
-    const { levelRows } = await import('/src/ui/level-picture.ts');
     const rows = name === 'universe' ? frame.catalogue.levels : levelRows(frame.marks);
     return { png: canvas.toDataURL().split(',')[1], rows: march ? { rows, march } : rows };
   }, job.levels);

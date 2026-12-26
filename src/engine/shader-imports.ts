@@ -16,12 +16,13 @@ import farSkyWgsl from './volume/shaders/far-sky.wgsl?raw';
 import farSkyLightWgsl from './volume/shaders/far-sky-light.wgsl?raw';
 import dustFieldWgsl from './volume/shaders/dust-field.wgsl?raw';
 import { SKY_AND_LENSING_SOURCES } from './light/sky/sky-and-lensing-shader';
-import { resolveWgslModule } from './gpu/wgsl-modules';
+import { plainWgsl, resolveWgslModule } from './gpu/wgsl-modules';
 import tileSortWgsl from './points/shaders/tile-sort.wgsl?raw';
 import tileSlotWgsl from './points/shaders/tile-slot.wgsl?raw';
 
-/** A pass's shader with every file it imports. `at` is the shader's own file, from which its imports count. A new import needs its entry here (renderer-shaders.test.ts). */
-export function resolveShaderImports(src: string, at: string): string {
+/** A pass's shader with every file it imports. `at` is the shader's own file, from which its imports count. A new import needs its entry here (renderer-shaders.test.ts).
+ * The names of its parts stand in it still (`wgslPart`), for a shader that is made from this one. */
+export function markedShader(src: string, at: string): string {
   return resolveWgslModule(at, {
     ...SKY_AND_LENSING_SOURCES,
     'engine/points/shaders/field-tiles.wgsl': fieldTiles,
@@ -44,3 +45,5 @@ export function resolveShaderImports(src: string, at: string): string {
     [at]: gasShader(src, USE_GAS_FIELD),
   });
 }
+/** The same as the device compiles it. */
+export const resolveShaderImports = (src: string, at: string): string => plainWgsl(markedShader(src, at));

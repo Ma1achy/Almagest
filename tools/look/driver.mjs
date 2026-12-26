@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { parse, usage, devices } from '../../src/ui/verbs.mjs';
 
 export const settings = {
@@ -8,7 +9,7 @@ export const settings = {
   server: { host: '127.0.0.1', watch: null, hmr: false, ws: false },
 };
 
-export async function start(ask) {
+export async function start(ask, connected) {
   const { flags, name } = ask;
   const on = flags.on ?? (devices(ask).includes('twin') ? 'twin' : 'soft');
   function validate(request) {
@@ -16,22 +17,32 @@ export async function start(ask) {
     if (!supported.includes(on)) usage(`${request.name} needs --on ${supported.join(' or --on ')}`);
   }
   validate(ask);
-  const host = name === 'compare' || name === 'shader' && on === 'twin' ? { close() {} }
-    : on === 'twin' ? await (await import('./twin.mjs')).twin(flags,settings.define) : await (await import('./page.mjs')).startPage(on, flags, settings);
+  const host = connected ?? (flags.file || ['compare','sheet','diff'].includes(name) || name==='stats' && ask.args.length || name === 'shader' && on === 'twin' ? { close() {} }
+    : on === 'twin' ? await (await import('./twin.mjs')).twin(flags,settings.define) : await (await import('./page.mjs')).startPage(on, flags, settings));
   const run = async request => {
     validate(request);
     host.guardRequest?.();
     const { flags, name, args } = request;
+    if (name==='look' && flags.previous && resolve(flags.previous)===resolve(flags.out ?? 'look.png'))
+      usage('Save the new picture separately from --previous with --out');
+    if (name==='read' && flags.file) return (await import('./part.mjs')).readPart(flags);
+    if (name==='compare' && flags.a) return (await import('./builds.mjs')).compareBuilds(flags,start);
+    if (name==='sheet') return (await import('./evidence.mjs')).sheet(args,flags.out);
+    if (name==='diff' || name==='stats' && args.length) return (await import('./metrics.mjs')).readRecordings(args);
     if (name === 'compare' || name === 'gen' && args[0] === 'diff' && args.slice(1).every(x=>x.endsWith('.json')))
       return (await import('./compare.mjs')).compare(name==='compare'?args:args.slice(1), flags);
     if (flags.scene && host.run) await host.run(parse(['go', flags.scene]));
+    if (name==='record' || name==='watch') return (await import('./metrics.mjs')).recordFrames(host,flags);
+    if (name==='shader' && !host.page && on!=='twin') usage('Shader inspection not in yet on this page');
     if (name === 'shader') {
       const result = await (await import('./shader.mjs')).shader(host, on, args, flags);
       if (flags.out && args[0] !== 'text') writeFileSync(flags.out,JSON.stringify(result));
       return result;
     }
+    if (name==='texture' && args[0]==='read' && !flags.out) usage('Use --out FILE.png or FILE.f32');
     if (name === 'check') await host.begin?.();
     let result = await host.run(request);
+    if (name==='look' && flags.describe) result=await (await import('./evidence.mjs')).describeLook(result,flags,host);
     if (name === 'gen') {
       const {changes, mapPicture} = await import('./compare.mjs');
       if (args[0] === 'diff') result = changes(...result);
@@ -57,13 +68,13 @@ export async function start(ask) {
       }
       if (!result.pass) throw Object.assign(Error(`Check failed: ${result.condition}, got ${JSON.stringify(result.actual)}`),{status:4});
     }
-    if (flags.out && !['look','film','buffer','texture','profile','export','gen'].includes(name)) writeFileSync(flags.out, JSON.stringify(result, (_,v) => typeof v === 'bigint' ? String(v) : v));
+    if (flags.out && !['look','film','buffer','texture','profile','export','gen','dump','doctor','survey'].includes(name)) writeFileSync(flags.out, JSON.stringify(result, (_,v) => typeof v === 'bigint' ? String(v) : v));
     return result;
   };
   try {
     if (name === 'open' && flags.scene) await run(parse(['go', flags.scene]));
     if (name === 'open' && flags.view) await run(parse(['view',flags.view]));
-    return { ...host, on, run: host.pause ? async request => {
+    return { ...host, on, setRegister(register) {host.register=register;}, run: host.pause ? async request => {
       try { return await run(request); }
       finally { await host.pause(); }
     } : run };

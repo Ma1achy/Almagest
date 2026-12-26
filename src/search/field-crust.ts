@@ -1,0 +1,32 @@
+import { crustOf, nutrients, phases } from '../makers/land/history/crust';
+import { elements } from '../universe/elements';
+import { A, readAt } from '../kinds/planet/living/globe';
+import type { FieldSite } from './field-site';
+import { entries, log } from './field';
+
+const rock = entries('ground', 'body', 'parent rock', 'one mineral balance', 'crustOf → parentRock and weathered');
+const release = entries('ground', 'globe', 'climate grid', 'two climate readings', 'nutrients → relative weathering rate');
+function parent(s: FieldSite) {
+  const mix = s.mix();
+  return mix && !s.planet()?.giant ? crustOf(mix.layers.crust) : undefined;
+}
+function supply(s: FieldSite) {
+  const material = parent(s), living = s.living();
+  if (!material || !living) return;
+  const read = (values: Float32Array) => readAt(values, A, s.point.dir!);
+  return nutrients(material.shares, read(living.globe.warmth), read(living.globe.rain));
+}
+export const crustFields = [
+  rock('chemistry', 'minerals', 'Rock in identified minerals', 'mass share', s => {
+    const material = parent(s);
+    return material && 1 - material.unassigned;
+  }, ['planet.crust'], log, true),
+  ...phases.map(name => rock('chemistry', name, name + ' in parent rock', 'mass share', s => parent(s)?.minerals[name],
+    ['planet.crust'], log)),
+  ...elements.map(e => rock('chemistry', 'rock' + e, e + ' in parent rock', 'mass share', s => parent(s)?.shares[e],
+    ['planet.crust' + e, 'planet.crust'], log)),
+  release('chemistry', 'nutrients', 'Calcium release from rock', 'relative rate', s => supply(s)?.calcium,
+    ['ground.rockCa', 'planet.warmth', 'planet.rain'], log, true),
+  release('chemistry', 'magnesium', 'Magnesium release from rock', 'relative rate', s => supply(s)?.magnesium,
+    ['ground.rockMg', 'planet.warmth', 'planet.rain'], log, true),
+];

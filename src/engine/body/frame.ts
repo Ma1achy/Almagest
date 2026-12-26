@@ -8,7 +8,7 @@ import { AU_M, limbDarkening, sentAt, type BodyScene, type Sphere } from './scen
 import { farAt } from '../../kinds/black-hole/far';
 import { gravityM, reachRg } from '../../kinds/black-hole/index';
 import { leaves } from '../../kinds/star/star';
-import { gasScaleM } from './air';
+import { gasScaleM } from '../../core/gas-scale';
 import { SOFT, softReach, softRows } from './wander';
 import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from '../../core/sunlight';
 

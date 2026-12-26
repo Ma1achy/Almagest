@@ -137,6 +137,7 @@ fn ks_span_can_bound(span: VtSpan, ray: VtRay, d_len: f32) -> bool {
 }
 
 fn ks_emit_block(tile_wg: u32, li: u32, g: KsGeom, span: VtSpan, ray: VtRay, ta: f32, tb: f32, pure_halo: bool, dust_on: f32) {
+  // #count block
   let c = vt_block_column_dense(span, ray, ta, tb, pure_halo);
   let add = dv_col_light(g.stars_on);
   let tm = dv_col_t(ta + g.jit_x * (tb - ta));

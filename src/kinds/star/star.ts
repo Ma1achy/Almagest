@@ -20,6 +20,7 @@ import type { Eruption } from './white-corona';
 import { type BodyScene, type Sphere } from '../../engine/body/scene';
 
 export interface StarLook {
+  elements?: import('../../universe/elements').Inventory;
   seed: number;
   /** m s-2 at the surface. */
   gravity: number;

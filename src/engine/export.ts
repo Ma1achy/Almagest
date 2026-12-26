@@ -32,7 +32,7 @@ const sceneFields = [
   'haloModel', 'irregularMode', 'mergerActive', 'mStage', 'mTime', 'mPeri', 'mSpin1', 'mSpin2', 'mTilt', 'mEcc',
   'mFriction', 'mType1', 'mType2', 'mArms1', 'mArms2', 'mBar1', 'mBar2', 'companions',
   'subjectMode', 'starSubjectBright', 'alfvenMach', 'drivingB',
-  'generator', 'starGroups', 'regionMaker', 'scatteredLight', 'cloudThreads', 'gasFraction', 'molecularFraction', 'starFormationRate', 'gasOH', 'ages',
+  'generator', 'starGroups', 'regionMaker', 'scatteredLight', 'cloudThreads', 'gasFraction', 'molecularFraction', 'starFormationRate', 'gasOH', 'ages', 'births',
   'mNode1Deg', 'mNode2Deg', 'localIsm', 'localBubble', 'solarNeighbourhood', 'molecularRing', 'outerRing', 'nuclearRing', 'nuclearBar', 'barAgeGyr',
   'lookbackGyr', 'stellarTimeMyr', 'tidalProgenitor', 'enablePopulationStars', 'placements', 'flows',
 ] as const satisfies readonly (keyof ProceduralGalaxyParams)[];
@@ -71,9 +71,9 @@ const DRAWN_MODES: Record<NonNullable<ObsState['drawn']>['mode'], true> = { ink:
 const drawnOf = (d: ObsState['drawn']) => d && typeof d === 'object' && Object.hasOwn(DRAWN_MODES, d.mode) ? captureFields(d, drawnFields) as NonNullable<ObsState['drawn']> : undefined;
 
 export const cameraFields = [
-  'inclDeg', 'azDeg', 'paDeg', 'winding', 'zoom', 'width', 'height', 'baseScale256', 'sensorShortMm', 'orbitDistance', 'ownFraming', 'panGal', 'deviceId', 'filmFocalMm', 'focalLength_mm', 'framingCrop', 'digitalZoom',
+  'inclDeg', 'azDeg', 'paDeg', 'winding', 'zoom', 'width', 'height', 'baseScale256', 'sensorShortMm', 'orbitDistance', 'ownFraming', 'aim', 'panGal', 'deviceId', 'filmFocalMm', 'focalLength_mm', 'framingCrop', 'digitalZoom',
   'mode', 'flyPos', 'flyQuat', 'fovYDeg', 'flySpeed', 'nearClip', 'flyBankRad', 'freeZeroGFly',
-  'flyVel', 'autoDistanceSpeed', 'goToFlight', 'aim',
+  'flyVel', 'autoDistanceSpeed', 'goToFlight',
 ] as const satisfies readonly (keyof CameraState)[];
 
 const flightFields = [
@@ -130,6 +130,7 @@ export function snapshotViewportState(state: PersistentGalaxyState, overlay: Deb
   const torch = torchOf(state.obs.torch); if (torch) obs.torch = torch;
   const worldMap = mapOver(state.obs.worldMap); if (worldMap) obs.worldMap = worldMap;
   const camera = captureFields(state.camera, cameraFields);
+  if (state.camera.ownFraming) camera.ownFraming = captureFields(state.camera.ownFraming, ['was', 'digital', 'set']) as CameraState['ownFraming'];
   if (state.camera.goToFlight && typeof state.camera.goToFlight === 'object') {
     Object.assign(camera, { goToFlight: captureFields(state.camera.goToFlight, flightFields) });
   }
@@ -179,6 +180,10 @@ function persistent(state: PersistentGalaxyState) {
 /** Encode state into a shareable URL hash string. */
 export function encodeStateToHash(state: PersistentGalaxyState, graph = false): string {
   const saved = persistent(state);
+  if (graph && state.obs.filmDevice && state.obs.filmDevice !== 'telescope') {
+    const { deviceId, focalLength_mm, framingCrop, sensorShortMm, digitalZoom, zoom, fovYDeg } = state.camera;
+    saved.camera.scene = { ...saved.camera.scene, deviceId, focalLength_mm, framingCrop, sensorShortMm, digitalZoom, zoom, fovYDeg };
+  }
   const bytes = new TextEncoder().encode(JSON.stringify(graph ? {...graphLink(state), camera:saved.camera} : saved));
   let bin = '';
   for (let i = 0; i < bytes.length; i++) {

@@ -8,6 +8,7 @@ const KS_ASKS_PRIM: u32 = 2u;
 // Checks exact ellipsoid qq <= 30 for clouds/clusters.
 // begin: where the ray starts. A cloud passed before that stands there, as cloud_screen_meet has it.
 fn ks_node_asks(node_idx: u32, ol: vec3f, dl: vec3f, begin: f32, t0: f32, t1: f32, fp0: f32, fp_rate: f32, lw: f32) -> u32 {
+  // #part node_asks
   var asks = KS_ASKS_NOTHING;
   let pr = vt_prim_range(node_idx);
   if (pr.y == 0u) { return asks; }
@@ -94,6 +95,7 @@ fn ks_node_asks(node_idx: u32, ol: vec3f, dl: vec3f, begin: f32, t0: f32, t1: f3
     if (ts + reach >= t0 && ts - reach < t1) { return KS_ASKS_PRIM; }
   }
   return asks;
+  // #end node_asks
 }
 fn ks_screen(tile_wg: u32, li: u32, screen: VtMarchHit, dust_on: f32, stars_on: bool) {
   ks_interval(tile_wg, li, screen.t, screen.t, screen.val * dust_on, dv_hit_light(screen, stars_on), screen.t);

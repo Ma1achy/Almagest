@@ -15,10 +15,17 @@ import { NET } from '../../src/kinds/planet/living/stream';
 import { starMarks, volumeMarks } from '../../src/session/space-levels';
 import { RADIATIVE_SPLAT_3D_FLOATS as stride, Word } from '../../src/makers/galaxy/types';
 import { behind } from '../../src/engine/level-depth';
+import { FlatScene } from '../../src/engine/flat-scene';
+import { GLYPHS } from '../../src/ui/dots';
 import { covered, paintLevels } from '../../src/ui/level-picture';
-import { png } from '../../tools/observe/png';
+import type { LevelFrame } from '../../src/session/level-views';
 
 const screen = { width: 800, height: 480, focal: 400 };
+function painted(frame: LevelFrame) {
+  const out = new FlatScene(GLYPHS);
+  paintLevels(out, frame);
+  return { lines: out.lines.count / 2, letters: out.letters.count, boxes: out.patches.count / 6, colours: new Set([...out.lines.words].filter((_, i) => i % 8 === 3 && i < 8 * out.lines.count)).size };
+}
 
 describe('level views of the hosts', () => {
   it('keeps the error used by the draw before easing the budget for the next one', () => {
@@ -54,8 +61,7 @@ describe('level views of the hosts', () => {
     expect(covered(moon, covers)).toBe(true);
     expect(covered(marks[1]!, covers)).toBe(false);
     const frame = { ...screen, marks: [moon], covers, name: 'moons' as const };
-    const without = paintLevels({ ...frame, marks: [{ ...moon, label: undefined }] }).dots.data;
-    expect(paintLevels(frame).dots.data.every((v,i) => v === without[i])).toBe(true);
+    expect(painted(frame)).toEqual(painted({ ...frame, marks: [{ ...moon, label: undefined }] }));
   });
   it('clips at the sides and uses the volume probe at each sample', () => {
     expect(segment(screen, [-2,0,-1], [2,0,-1])).toEqual([[{ x: 0, y: 240 }, { x: 800, y: 240 }]]);
@@ -64,8 +70,7 @@ describe('level views of the hosts', () => {
       probeOctree: (_, d) => ({ distance: 2, contentLevel: d[0] < 0 ? 1 : 2, footprintLevel: 2, rootLevel: 0 }) }, camera, 1, true, 3);
     expect(marks.length).toBeGreaterThan(1);
     for (const m of marks) expect(m.answer.why).toBe(m.answer.level < 2 ? 'budget' : 'size');
-    const { dots } = paintLevels({ ...screen, name: 'march', marks, covers: [] });
-    expect(new Set(dots.data).size).toBeGreaterThan(3);
+    expect(painted({ ...screen, name: 'march', marks, covers: [] }).letters).toBeGreaterThan(20);
   });
   it('draws the held and missing nodes returned by the volume host relative to its root', () => {
     const camera = { ...defaultCamera(800, 480), mode: 'fly' as const, flyPos: [0,0,0] as [number,number,number],
@@ -91,8 +96,9 @@ describe('level views of the hosts', () => {
     expect(marks.length).toBeGreaterThan(4);
     expect(marks.every(m => m.answer.level > 0)).toBe(true);
     expect(marks.every(m => m.answer.allowedPx === 1.5 && m.answer.why === 'budget')).toBe(true);
-    const { dots } = paintLevels({ width: v.widthPx, height: v.heightPx, name: 'ground', marks, covers: [] });
-    if (process.env.LEVEL_PICTURES) png('ground-view.png', dots.w, dots.h, new Uint8Array(dots.data.buffer).filter((_, i) => i % 4 !== 3));
+    const ground = painted({ width: v.widthPx, height: v.heightPx, name: 'ground', marks, covers: [] });
+    expect(ground.lines).toBe(marks.reduce((n, m) => n + m.lines!.length, 0));
+    expect(ground.colours).toBe(new Set(marks.map(m => m.answer.level)).size);
   });
   it('counts both the list and the uploaded field at the same pixel but skips unused capacity', () => {
     const camera = { ...defaultCamera(800, 480), mode: 'fly' as const, flyPos: [0,0,0] as [number,number,number],
@@ -117,8 +123,8 @@ describe('level views of the hosts', () => {
       what: 'tree', level: 0, levels: 2, why: 'error' as const, errorPx: 1, bytes: 10 } };
     const plane = { ...screen, stride: screen.width, km: new Float32Array(screen.width * screen.height) };
     const frame = { ...screen, name: 'tree' as const, marks: [m], covers: [], depth: plane };
-    const unlabelled = paintLevels({ ...frame, marks: [{ ...m, label: undefined }] }).dots.data;
-    const visible = () => paintLevels(frame).dots.data.some((p,i) => p !== unlabelled[i]);
+    const unlabelled = painted({ ...frame, marks: [{ ...m, label: undefined }] });
+    const visible = () => painted(frame).letters === unlabelled.letters + m.label.length && painted(frame).boxes === unlabelled.boxes + 1;
     expect(visible()).toBe(true);
     for (let y = 126; y < 155; y++) plane.km[y * screen.width + 64] = .45;
     expect(visible()).toBe(false);

@@ -77,7 +77,7 @@ import { pointRows, starSky } from './light/lens/points';
 import { readsSky } from './light/lens/scene';
 import { slideOf } from './light/lens/slide';
 import type { SkyReader } from '../kinds/black-hole/layer';
-import { resolveShaderImports } from './shader-imports';
+import { markedShader, resolveShaderImports } from './shader-imports';
 import { MarchView } from './march-view';
 import { FAR_SKY, faceAxes, placeOf, type FarSky } from './volume/far-sky';
 import farSkyLightWgsl from './volume/shaders/far-sky-light.wgsl?raw';
@@ -1006,7 +1006,7 @@ export class RenderResources {
       spectra: resolveShaderImports(stellarSpectraWgsl, 'engine/volume/shaders/stellar-spectra.wgsl'),
       source: resolveShaderImports(stellarSourceWgsl, 'engine/volume/shaders/stellar-source.wgsl'),
       // The VolumeSampler library is inlined (dust-field.wgsl through the resolver).
-      march: resolveShaderImports(marchWith(VT_MARCH_WGSL), 'engine/volume/shaders/dust-volume-march.wgsl'),
+      march: markedShader(marchWith(VT_MARCH_WGSL), 'engine/volume/shaders/dust-volume-march.wgsl'),
       spatial: dustVolumeSpatialWgsl,
       closureMarch: resolveShaderImports(dustClosureMarchWgsl, 'engine/volume/shaders/dust-closure-march.wgsl'),
       closureRead: resolveShaderImports(dustClosureReadWgsl, 'engine/volume/shaders/dust-closure-read.wgsl'),

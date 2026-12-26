@@ -1,27 +1,19 @@
 import { BALL_FLOATS, BallRows, type BodyFrame } from './frame';
 import type { TracePart } from './parts';
 import tables from './shaders/tables.wgsl?raw';
+import { plainWgsl, wgslPart, withWgslPart } from '../gpu/wgsl-modules';
 
 export const TILE_LIST = 4096;
 export const TILE_KINDS = ['clear', 'points', 'faces', 'ground', 'all'] as const;
 export type TileKind = typeof TILE_KINDS[number];
 
+/** Declarations of the files that the trace imports, from one to another. The trace's own lines go by name. */
 function span(code: string, start: string, stop: string): string {
   const i = code.indexOf(start), j = code.indexOf(stop, i + start.length);
   if (i < 0 || j < 0) throw new Error(`Keep the shared trace between "${start}" and "${stop}"`);
   return code.slice(i, j);
 }
-const group = '@compute @workgroup_size(8, 8)';
-const plane = '  var p = (vec2f(id.xy)';
-const light = '  var light = vec3f(0.0);';
-const offset = '    var m = cross(d, b.dir);';
-const ramp = '        c = clamp(0.5 + inside';
-const stores = '  textureStore(layer_light';
-const view = (code: string) => span(code, 'struct View {', '@group(1) @binding(0)');
 const balls = (code: string) => span(code, 'struct Ball {', 'struct Source {') + span(code, '@group(0) @binding(1) var<storage, read> balls:', '@group(0) @binding(2)');
-const disc = (code: string) => span(code, offset, '    var c = 1.0;');
-const tiny = (code: string) => span(code, '      let o = (p - b.at)', '      c = 3.14159265');
-
 const flags = { star: 1, rings: 2, towns: 4, thingsun: 8, sky: 16, sunview: 32, points: 64 };
 const groundParts = ['close', 'living', 'mist', 'sunview', 'thingsun', 'towns', 'rings', 'gas', 'ringforms', 'tilted'];
 const local = [...groundParts, 'star', 'sun', 'giant', 'zodiac'];
@@ -42,46 +34,41 @@ export function tileFlags(parts: readonly TracePart[], view?: Pick<BodyFrame, 'b
   return mask | flags.points;
 }
 
+/** From here on `code` is the trace with the names of its parts in it (`markedTrace`), and what comes back is a shader without them. */
 export function listedTrace(code: string): string {
-  const lines = span(code, '@group(1) @binding(0) var<uniform> strip:', '@group(0) @binding(5)');
-  const place = span(code, '  let id = place +', '  if (any(vec2f(id.xy)');
-  return code.replace(lines, `@group(1) @binding(0) var<uniform> body_tiles: array<vec4u, ${TILE_LIST / 4}>;\n`)
-    .replace(place, `  let tile = place.x / 8u;
+  const strip = withWgslPart(code, 'strip', () => `@group(1) @binding(0) var<uniform> body_tiles: array<vec4u, ${TILE_LIST / 4}>;\n`);
+  return plainWgsl(withWgslPart(strip, 'pixel', () => `  let tile = place.x / 8u;
   let origin = body_tiles[tile / 4u][tile % 4u];
   let id = vec3u(origin & 65535u, origin >> 16u, 0u) + vec3u(place.x % 8u, place.y, 0u);
-`);
+`));
 }
 
 export function shortTrace(code: string, kind: 'clear' | 'points' | 'faces', mirror: boolean): string {
-  const setup = span(code, 'const PACKED_BLACK', 'fn unpack_light') + view(code) +
-    span(code, '@group(1) @binding(0) var<uniform> strip:', 'const EDGE_PX');
-  const start = span(code, group, plane);
+  const part = (name: string) => wgslPart(code, name);
+  const setup = span(code, 'const PACKED_BLACK', 'fn unpack_light') + part('view') + `// #part strip\n${part('strip')}// #end strip\n` + part('layers');
   const water = mirror ? '@group(0) @binding(25) var water_mirror: texture_storage_2d<rgba32uint, write>;\n' : '';
   const end = `
   if ((view.tile_flags & ${flags.thingsun}u) != 0u) { part = 0.0315; }
   ${mirror ? 'textureStore(water_mirror, id.xy, vec4u(0u, PACKED_BLACK, PACKED_BLACK, 0u));' : ''}
-` + span(code, '  textureStore(layer_through', '\n}') + '\n}';
-  if (kind === 'clear') return listedTrace(setup + water + start + `
+${part('store_rest')}}`;
+  if (kind === 'clear') return listedTrace(setup + water + part('entry') + `
   textureStore(layer_light, id.xy, vec4u(PACKED_BLACK, 0u, 0u, 0u));
   let through = vec3f(1.0);
   var part = 0.0;
   let dist = 0.0;` + end);
-  const face = span(code, 'struct Ball {', 'struct AirData {') +
-    span(code, 'struct AirData {', 'fn air_phase') + span(code, 'const EDGE_PX', group);
-  const finish = span(code, '    light += through * c * seen;', stores) + span(code, stores, '  textureStore(layer_through');
-  const loop = span(code, plane, offset);
-  if (kind === 'points') return listedTrace(setup + water + face + start + loop + `
+  const face = span(code, 'struct Ball {', 'struct AirData {') + span(code, 'struct AirData {', 'fn air_phase') + part('sizes') + part('face');
+  const start = setup + water + face + part('entry') + part('ray') + part('each_ball');
+  const finish = part('lay_over') + part('store_light');
+  if (kind === 'points') return listedTrace(start + `
     let r_px = asin(b.sin_a) / pixel;
     if (r_px >= POINT_PX) { continue; }
-${tiny(code)}
-    let ${span(code, 'c = 3.14159265', '\n')}
+${part('tiny_reach')}
+    let ${part('tiny_cover').trim()}
     let seen = face_light(b, FACE_WHOLE, vec3f(0.0), 1.0, vec3f(0.0), d, 0.0, pixel).mean;
     let far = b.dist;
 ` + finish + end);
-  return listedTrace(setup + water + face + start + loop +
-    span(code, offset, '    var hazed =') + span(code, '    if (tiny)', '      // Air lies') +
-    '      if (r_px > LAND_PX && b.land > 0.5) { continue; }\n' + span(code, ramp, '\n      }') + `
-    }
+  return listedTrace(start + part('disc') + part('face_state') + part('small_or_near') +
+    '      if (r_px > LAND_PX && b.land > 0.5) { continue; }\n' + part('face_cover') + `    }
     let face = face_light(b, asked, normal, mu, side, d, inside, pixel);
     seen = select(face.mean, face.point, asked == FACE_POINT);
 ` + finish + end);
@@ -122,13 +109,14 @@ fn across_dust(d: vec3f) -> bool {
 export function sortCode(code: string, parts: readonly TracePart[]): string {
   const rings = parts.find(p => p.id === 'rings'), dust = parts.find(p => p.id === 'zodiac');
   const sun = parts.find(p => p.id === 'sun')?.module, giant = parts.find(p => p.id === 'giant')?.module;
+  const part = (name: string) => wgslPart(code, name);
   const row = (module: string, start: string) => span(module, start, '\n') + '\n';
   const land = span(code, 'struct Soil {', '@group(0) @binding(9)') +
     span(code, 'const LAND_TABLE', 'const LAND_PROBES') + span(code, 'var<private> ground:', 'const LAND_STEPS') +
     span(code, 'struct Path {', 'fn path_height') + span(code, 'fn path_at(', '// The place at `v`');
   const air = span(code, 'struct AirData {', 'fn air_dust');
-  return view(code) + balls(code) + land + air + span(code, 'const EDGE_PX', 'fn spline') +
-    (sun || giant ? row(code, '@group(0) @binding(16)') + tables : '') +
+  return plainWgsl(part('view') + balls(code) + land + air + part('sizes') +
+    (sun || giant ? part('warm_table') + tables : '') +
     (sun ? ['const SUN_LINE =', 'const SUN_PX =', 'fn sun_row(', 'fn sun_here('].map(key => row(sun, key)).join('') : '') +
     (giant ? row(giant, 'fn giant_row(') + row(giant, 'fn giant_turned(') + span(giant, 'fn gi_sphere(', 'fn gi_veil(') : '') +
     (rings ? ringBounds(rings.module) : '') + (dust ? span(code, 'const KM_PER_AU', 'const COVERS_MAX') + dustBounds(dust.module) : '') + `
@@ -143,17 +131,17 @@ fn reaches_air(b: Ball, eye: vec3f, d: vec3f) -> bool {
 fn body_class(id: vec3u) -> u32 {
   let flags = view.tile_flags;
   if ((flags & ${flags.sky}u) != 0u) { return 4u; }
-${span(code, plane, light)}
+${part('ray')}
   ${rings ? 'if (across_rings(d, p, len, pixel)) { return 4u; }' : ''}
   ${dust ? 'if (across_dust(d)) { return 4u; }' : ''}
   var kind = 0u;
   for (var i = 0u; i < view.balls; i++) {
     let b = balls[i];
-${disc(code)}
+${part('disc')}
     let star = b.star > 0.5;
     let shaded = !star && (flags & ${flags.rings | flags.towns | flags.sunview}u) != 0u;
     if (tiny) {
-${tiny(code)}
+${part('tiny_reach')}
       kind = max(kind, select(1u, 3u, shaded));
       continue;
     }
@@ -226,5 +214,5 @@ fn sort_body(@builtin(workgroup_id) tile: vec3u, @builtin(local_invocation_id) l
   if (slot == 0u) { commands[kind].y = 1u; commands[kind].z = 1u; }
   lists[kind * ${TILE_LIST}u + slot] = origin.x | (origin.y << 16u);
 }
-`;
+`);
 }

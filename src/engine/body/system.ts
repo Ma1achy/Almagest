@@ -14,7 +14,7 @@ import { thinAir, type Air } from './air';
 import { EJECTION } from '../../kinds/star/white-corona';
 import { novaShell, shellPower } from '../../kinds/star/nova-shell';
 import type { Land } from '../../kinds/planet/land/relief';
-import { airOf as livingAir, landOf as livingLand, wet, type Planet } from '../../kinds/planet/living/record';
+import { airOf as livingAir, landOf as livingLand, molar, rayleigh, wet, type Planet } from '../../kinds/planet/living/record';
 import { drawnLiving, hasPlants, landSeed, livingPlanet, magnetOf, mayShine } from '../../kinds/planet/living/of-body';
 import { bond, colour } from './reflect';
 import { groundLaw } from './grown';
@@ -44,24 +44,46 @@ const AIRLESS_PA = 50;
 /** Whether every dry world has the old ground close by (kinds/planet/land/strewn.ts). Off until a landing on it was drawn beside the old pictures and its cost on a graphics card is known. */
 const STREWN_LANDINGS: boolean = false;
 /** Kept for as long as the body's record is: the pages of a ground go by the land's own object. */
-const lands = new WeakMap<Body, Land>(), airs = new WeakMap<Body, Air>();
+const lands = new WeakMap<Body, Land>();
 export function landOf(s: StarSystem, b: Body): Land {
   let l = lands.get(b);
   if (l) return l;
   const seed = landSeed(s, b), oldestGyr = Math.min(3.9, Math.max(.1, .9 * s.spec.age)), made = groundLaw(s, b, oldestGyr);
-  lands.set(b, l = { seed, gravity: Number(gravity(b).toPrecision(4)), oldestGyr, ...made ? { made } : { inside: worldSeed(s, b) }, ...STREWN_LANDINGS ? { strewn: b.air > AIRLESS_PA ? 'mars' as const : 'moon' as const } : made ? {} : { close: true } });
+  lands.set(b, l = { ...b.mix && { crust: b.mix.layers.crust }, seed, gravity: Number(gravity(b).toPrecision(4)), oldestGyr, ...made ? { made } : { inside: worldSeed(s, b) }, ...STREWN_LANDINGS ? { strewn: b.air > AIRLESS_PA ? 'mars' as const : 'moon' as const } : made ? {} : { close: true } });
   return l;
 }
-/** Thin air of carbon dioxide with dust; thicker, of nitrogen, with little. Beyond two bars the tables do not hold and none is drawn. */
-function airOf(s: StarSystem, b: Body): Air | undefined {
-  if (b.make === 'cloud') return airs.get(b) ?? (airs.set(b, { ...thinAir, pressurePa: 1.9e5, temperatureK: Math.max(300, b.warmth), molarKg: .044, dust: { ...thinAir.dust, depth: 3, radiusUm: 1 } }), airs.get(b));
-  if (!(b.air > 50 && b.air < 2e5) || b.make !== 'rock' && b.make !== 'sea' && b.make !== 'ice') return undefined;
-  let a = airs.get(b);
-  // Over ice in the cold: nitrogen with methane, and the tar that sunlight makes of it, as deep as the column of gas is over that of Titan.
-  if (!a && b.make === 'ice' && b.warmth < 150) { const cold = livingAir(livingPlanet(s, b))!; airs.set(b, a = { ...cold, dust: { ...cold.dust, depth: Number((3 * Math.min(1.5, b.air / gravity(b) / (1.467e5 / 1.352))).toPrecision(3)) } }); }
-  if (!a) airs.set(b, a = b.air < 5000 ? { ...thinAir, pressurePa: b.air, temperatureK: Math.max(120, b.warmth), dust: { ...thinAir.dust, depth: .4 * Math.min(1, b.air / 700) } }
-    : { ...thinAir, pressurePa: b.air, temperatureK: Math.max(120, b.warmth), molarKg: .029, rayleighM2: 4.6e-31, dust: { ...thinAir.dust, depth: .06, radiusUm: .5 } });
-  return a;
+const airs = new WeakMap<Body, Air>();
+
+export function airOf(system: StarSystem, body: Body): Air | undefined {
+  const saved = airs.get(body);
+  if (saved) return saved;
+  const { air, warmth, make, mix } = body;
+  let result: Air;
+  if (make === 'cloud') {
+    // source: body pass cloud deck, tables valid below two bars
+    result = { ...thinAir, pressurePa: 1.9e5, temperatureK: Math.max(300, warmth), molarKg: .044,
+      dust: { ...thinAir.dust, depth: 3, radiusUm: 1 } };
+  } else {
+    if (!(air > 50 && air < 2e5) || make !== 'rock' && make !== 'sea' && make !== 'ice') return;
+    if (make === 'ice' && warmth < 150) {
+      // source: body pass haze column relative to Titan
+      const cold = livingAir(livingPlanet(system, body))!;
+      const depth = Number((3 * Math.min(1.5, air / gravity(body) / (1.467e5 / 1.352))).toPrecision(3));
+      result = { ...cold, dust: { ...cold.dust, depth } };
+    } else {
+      // source: body pass dust law and optical constants of preset worlds
+      result = air < 5000
+        ? { ...thinAir, pressurePa: air, temperatureK: Math.max(120, warmth), dust: { ...thinAir.dust, depth: .4 * Math.min(1, air / 700) } }
+        : { ...thinAir, pressurePa: air, temperatureK: Math.max(120, warmth), molarKg: .029, rayleighM2: 4.6e-31,
+          dust: { ...thinAir.dust, depth: .06, radiusUm: .5 } };
+    }
+  }
+  if (mix) {
+    result.molarKg = molar(mix.gases);
+    result.rayleighM2 = rayleigh(mix.gases);
+  }
+  airs.set(body, result);
+  return result;
 }
 
 /** What lies and grows on a planet's ground close by follows from its record: life where its air has the oxygen that leaves made (kinds/planet/living/relief.ts paints them by the same), the old dry ground where nothing grows. */
@@ -128,7 +150,7 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null
     if (gas) return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature, gassy: { gas, seed: b.pattern?.seed ?? own, axes: [...x, ...y, ...z], mass: b.mass, day: Math.abs(b.day), t: b.pattern?.t ?? 0, since: s.spec.since ? BigInt(s.spec.since) : 0n } };
     const now = beat(b, own, time);
     return { id: b.id, position: pos(b.id), radiusM: b.radius * now.wide, temperatureK: b.temperature * now.heat,
-      star: { seed: (s.spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0, gravity: gravity(b), day: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z], ...(b.staged ? { mask: b.staged.mask, thrown: b.staged.thrown && EJECTION, flare: b.staged.flare, cycle: b.staged.cycle, deep: b.staged.deep, since: s.spec.since ? BigInt(s.spec.since) : 0n } : {}) } };
+      star: { ...s.spec.elements && { elements: s.spec.elements }, seed: (s.spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0, gravity: gravity(b), day: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z], ...(b.staged ? { mask: b.staged.mask, thrown: b.staged.thrown && EJECTION, flare: b.staged.flare, cycle: b.staged.cycle, deep: b.staged.deep, since: s.spec.since ? BigInt(s.spec.since) : 0n } : {}) } };
   });
   // A star that fills its lobe, and what it feeds.
   for (const b of suns) {

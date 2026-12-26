@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { resolveShaderImports } from '../../src/engine/shader-imports';
+import { markedShader, resolveShaderImports } from '../../src/engine/shader-imports';
 import { VT_MARCH_WGSL } from '../../src/engine/volume/fill';
 import { marchWith } from '../../src/engine/volume/march-wgsl';
 
+const marked = markedShader(marchWith(VT_MARCH_WGSL), 'engine/volume/shaders/dust-volume-march.wgsl');
 const photo = resolveShaderImports(marchWith(VT_MARCH_WGSL), 'engine/volume/shaders/dust-volume-march.wgsl');
 
 it('keeps the photographic march byte for byte', () => {
@@ -14,7 +15,7 @@ import { WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { heatCode } from '../../src/engine/volume/heat-shaders';
 
 it('builds a private counter variant of the resolved shader', () => {
-  const code = heatCode(photo);
+  const code = heatCode(marked);
   expect(photo).not.toContain('heat_index');
   expect(code).toContain('heat_index');
   expect(new WgslParser().parse(code).length).toBeGreaterThan(0);
@@ -99,7 +100,7 @@ it('gives the bare host numeric values and a labelled scale from the same list',
 });
 
 it('executes the WGSL counters on a tiny ray and recovers the ordered cell, reads and contributions', () => {
-  const code = heatCode(photo);
+  const code = heatCode(marked);
   const helpers = code.slice(code.indexOf('const HEAT_requested'));
   const shader = `
     alias Light = vec3f;

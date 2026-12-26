@@ -1,3 +1,4 @@
+import { initialHelium, heliumYield } from '../../../universe/elements';
 import data from './data/elements.json';
 
 // Every element from a few numbers per place (docs/objects/elements.md). A place holds the amounts of its SOURCES, not
@@ -15,7 +16,7 @@ const SUN = (() => { const m = data.solarPerH.map((n, i) => n * data.mass[i]!), 
 /** Amounts of the four sources, solar = 1. */
 export interface Sources { cc: number; ia: number; agb: number; r: number }
 /** Primordial helium by mass, and helium made per unit of new metals. */
-const HE0 = 0.247, DY_DZ = 1.4;
+const HE0 = initialHelium, DY_DZ = heliumYield;
 
 /** Mass fractions of every element for a mixture of sources. Linear, except that nitrogen needs the C and O a star was born with. */
 export function mixture(s: Sources): Float64Array {

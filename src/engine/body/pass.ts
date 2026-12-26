@@ -18,7 +18,7 @@ import landAboutWgsl from '../../kinds/planet/land/shaders/land-about.wgsl?raw';
 import lightWgsl from './shaders/light.wgsl?raw';
 import packedLightWgsl from '../volume/shaders/packed-light.wgsl?raw';
 import { cameraFocalPx, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../core/camera';
-import { resolveWgslModule } from '../gpu/wgsl-modules';
+import { plainWgsl, resolveWgslModule } from '../gpu/wgsl-modules';
 import { airOver } from './air';
 import { DARK_SKY, skyFrom } from './day-sky';
 import { AirBuffer, type GasNow } from './air-buffer';
@@ -65,9 +65,12 @@ import type { SunView } from '../light/sun';
 /** Struct View of engine/body/shaders/trace.wgsl. */
 export const ViewRows = new Table('VIEW', { size: ['width', 'height', 'focal', 'omega'], count: ['balls:u32', 'sources:u32', 'sun:u32', 'giant:u32'], first: ['towns:u32', 'birth:u32', 'things:u32', 'aurora:u32'], more: ['remnants:u32', 'tile_flags:u32', 'live_row:u32', 'live_sky:u32'] } as const);
 
-export const bodyTraceCode = (parts: readonly TracePart[] = []) => (t => parts.includes(fumePart) ? withFume(t) : t)(cutTo(withParts(resolveWgslModule('engine/body/shaders/trace.wgsl', {
+/** The trace with the names of its parts in it (`wgslPart`), for the shaders that are made from pieces of it. */
+export const markedTrace = (parts: readonly TracePart[] = []) => (t => parts.includes(fumePart) ? withFume(t) : t)(cutTo(withParts(resolveWgslModule('engine/body/shaders/trace.wgsl', {
   'engine/body/shaders/trace.wgsl': traceWgsl, 'engine/body/shaders/light.wgsl': lightWgsl, 'engine/body/shaders/air.wgsl': airWgsl, 'engine/body/shaders/mist.wgsl': mistWgsl, 'kinds/planet/land/shaders/land.wgsl': landWgsl, 'kinds/planet/land/shaders/land-about.wgsl': landAboutWgsl, 'engine/volume/shaders/packed-light.wgsl': packedLightWgsl,
 }), parts), parts.map(p => p.id)));
+/** The trace as the device compiles it. */
+export const bodyTraceCode = (parts: readonly TracePart[] = []) => plainWgsl(markedTrace(parts));
 const M_PER_PC = 3.0856775814913673e16, SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 /** How long pages of ground are kept when no star system is in the scene. */
 const GROUND_KEPT_MS = 30_000;
@@ -190,14 +193,14 @@ export class BodyPass {
     this.view = device.createBuffer({ label: 'body view', size: 16 * ViewRows.rows, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.cloud = new SiteCloud(onLand);
     this.air = new AirBuffer(device, 'air');
-    this.tiles = new BodyTiles(device, bodyTraceCode, parts => parts.length ? this.sets.get(partsKey(parts)) : this.plain);
+    this.tiles = new BodyTiles(device, markedTrace, parts => parts.length ? this.sets.get(partsKey(parts)) : this.plain);
     this.front = device.createTexture({ label: 'layer front', size: [1, 1], format: 'rgba32float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     this.size(1, 1);
   }
 
   private get plan(): GPUComputePipelineDescriptor {
-    return { label: 'body trace', layout: 'auto', compute: { module: this.device.createShaderModule({ code: listedTrace(bodyTraceCode()), label: 'body trace' }), entryPoint: 'body_trace' } };
+    return { label: 'body trace', layout: 'auto', compute: { module: this.device.createShaderModule({ code: listedTrace(markedTrace()), label: 'body trace' }), entryPoint: 'body_trace' } };
   }
   /** Compiled at the first system, not before. compile() does it in the background; who draws without having waited pays for it there. */
   private get pipe(): GPUComputePipeline { return this.drawn.length ? this.sets.get(partsKey(this.drawn.map(l => l.part)))! : this.plain; }
@@ -240,7 +243,7 @@ export class BodyPass {
     const key = partsKey(parts), label = `body trace, ${key}`;
     if (key && !this.sets.has(key)) {
       this.sets.set(key, null); this.waiting++;
-      this.makings.set(key, computePipeline(this.device, label, { layout: 'auto', label, compute: { module: this.device.createShaderModule({ code: listedTrace(bodyTraceCode(parts)), label }), entryPoint: 'body_trace' } }, true)
+      this.makings.set(key, computePipeline(this.device, label, { layout: 'auto', label, compute: { module: this.device.createShaderModule({ code: listedTrace(markedTrace(parts)), label }), entryPoint: 'body_trace' } }, true)
         .then(p => { this.sets.set(key, p); this.bg = null; }, (e: unknown) => { console.error(`Cannot be drawn: ${key}.`, e); }).finally(() => { this.waiting--; this.makings.delete(key); this.onLand(); }));
     }
   }
@@ -481,7 +484,7 @@ export class BodyPass {
     const { inspectBody } = await import('./inspect');
     const frame = this.frame, key = this.parts;
     if (!frame || !this.light) throw new RangeError('Body trace is not in yet');
-    return inspectBody(this.device, bodyTraceCode(this.drawn.map(l => l.part)), field, this.light.width, this.light.height, (pass, pipe, out, mirror) => {
+    return inspectBody(this.device, markedTrace(this.drawn.map(l => l.part)), field, this.light.width, this.light.height, (pass, pipe, out, mirror) => {
       if (frame !== this.frame || key !== this.parts) throw new RangeError('The body view changed during the reading');
       pass.setBindGroup(0, this.device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: this.entries(out, mirror) }));
       for (const l of this.drawn) l.groups?.(pipe).forEach((g, i) => pass.setBindGroup(2 + i, g));

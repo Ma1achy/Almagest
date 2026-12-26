@@ -230,6 +230,7 @@ export interface ProceduralGalaxyParams {
   gasOH?: readonly [number, number];
   /** Starlight by age, from a known history (makers/galaxy/physics/star-ages.ts gives the layout). Sets the scene's mass, and the shares of its bulge and of stars under a billion years; where they stand comes from star-history.ts. */
   ages?: readonly number[];
+  births?: readonly import('../../universe/census/returns').BirthStep[];
   /** Outer disc 3D integral-sign S-warp amplitude in [0, 1.5] h_R. */
   warpStrength?: number;
   /** Azimuthal line of nodes of outer disc warp (deg). */

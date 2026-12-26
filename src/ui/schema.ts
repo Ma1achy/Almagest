@@ -1,3 +1,4 @@
+import { seekScene } from '../session/scene-time';
 import { viewControl } from '../engine/view-choice';
 import { LIT, isLit } from '../kinds/early/first-gas-view';
 import { FPS, SPAN, flightWords } from '../kinds/early/flight';
@@ -21,7 +22,7 @@ import ageing from '../../data/parts/ageing.json';
 import { defects, type Defect } from '../engine/film/parameters';
 import type { RendererSession } from '../session/renderer-session';
 import { onTurningGround, type CameraControlMode } from '../core/camera';
-import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../makers/galaxy/sim/merger-sim';
+import { timeControls } from './time-controls';
 import { RING_LAST_MYR, RING_MYR } from '../makers/galaxy/scene/displaced';
 import { GROUP_MYR } from '../makers/galaxy/scene/galaxy-spec';
 import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../makers/galaxy/presets';
@@ -38,7 +39,7 @@ import { ELEMENT_NAMES, NUMBERS, NUMBER_ELEMENTS } from '../engine/camera/observ
 export type Value = string | number | boolean;
 type Scope = 'params' | 'obs' | 'camera' | 'debug';
 type Range = [number, number, number];
-interface Settings {
+export interface Settings {
   unit?: string;
   range?: Range;
   deviceOptions?: () => string[];
@@ -108,6 +109,7 @@ export function createSchema(session: RendererSession, actions: {
       add(id, label, {
         read: () => target[id] as Value,
         write: value => {
+          if (id === 'groupTimeMyr' || id === 'encounterMyr' || id === 'webAge') return seekScene(session, id, Number(value));
           if (id === 'pitchDeg' && USE_GALAXY_POTENTIAL) {
             session.setParams({pitchDeg: Number(value)});
             return;
@@ -205,20 +207,7 @@ export function createSchema(session: RendererSession, actions: {
   p('mergerMassRatio', 'Mass ratio', {range: [.1, 1, .05], help: 'Partner mass divided by primary mass.'});
   p('mPeri', 'Pericentre', {range: [.5, 2.5, .05], help: 'Closest approach in ' + scale + '.'});
   p('mTilt', 'Orbital tilt', {range: [0, 90, 1], unit: degrees});
-  const timeline = () => session.hasTimeline() && (!!params.mergerActive || !!obs.enableLensedSource);
-  p('mTime', 'Time', {range: [0, MERGER_MAX_MTIME, .05], help: 'Simulation time. Reset returns to the preset encounter stage.',
-    visibleWhen: timeline, write: value => {
-      session.timelinePlaying = false;
-      params.mTime = Number(value);
-      session.markScrubDirty();
-    }});
-  const plays = () => timeline() || session.hasTimeline() && !obs.enableLensedSource;
-  add('play', 'Play', {visibleWhen: plays, caption: () => session.timelinePlaying ? 'Pause' : 'Play',
-    action: () => { session.timelinePlaying = !session.timelinePlaying; }});
-  add('resetTime', 'Reset', {visibleWhen: timeline, action: () => {
-    session.timelinePlaying = false;
-    session.setParams({mTime: MERGER_DEFAULT_MTIME});
-  }});
+  timeControls(session, p, add);
 
   const group = () => (params.groupMembers ?? 0) >= 3;
   p('groupMembers', 'Group', {visibleWhen: () => !params.mergerActive, options: {None: 0, 'Three galaxies': 3, 'Four galaxies': 4},
@@ -563,7 +552,7 @@ export function createSchema(session: RendererSession, actions: {
     help:'Labelled view: matter between the galaxies, violet where its gas is cool, amber where it is hot. Galaxies in their own light, drawn too large. The first view takes minutes.'});
   const pair = () => obs.web==='by-eye'||obs.web==='by-camera';
   o('webRedshift', 'Web, redshift', {visibleWhen:()=>obs.web==='picture'||obs.web==='here'||pair(), range:[0,14,.1], read:()=>obs.webRedshift ?? (pair() ? 1.6 : 0), help:'By eye, a far galaxy turns red and then dark, because its light is stretched. Bands that follow the redshift see its own visible light. Dimming with distance is taken out, and the nearest of six redshifts is shown.'});
-  o('webMoment', 'Flight, moment', {visibleWhen:()=>obs.web==='flight', range:[SPAN[0],+SPAN[1].toFixed(2),1/FPS], unit:'s', read:()=>obs.webMoment ?? 0, write:v=>{ delete obs.webGone; obs.webMoment=Number(v); }, caption:()=>flightWords(obs.webMoment ?? 0),
+  o('webMoment', 'Flight, moment', {visibleWhen:()=>obs.web==='flight', range:[SPAN[0],+SPAN[1].toFixed(2),1/FPS], unit:'s', read:()=>obs.webMoment ?? 0, write:v=>seekScene(session,'webMoment',Number(v)), caption:()=>flightWords(obs.webMoment ?? 0),
     help:'The flight outward as a film: out of a galaxy like ours, along one line of sight to the first stars, through the dark ages and into the glow of the last scattering. Slow where there is much to see, fast in between.'});
   o('webGone', 'Web, distance', {visibleWhen:()=>obs.web==='flight', range:[8,9700,1], unit:'Mpc', read:()=>obs.webGone ?? 17, write:v=>{ delete obs.webMoment; obs.webGone=Number(v); }, help:'Outward with the clock stopped: each place is shown at the age its light left.'});
   o('webAge', 'Galaxy, age', {visibleWhen:()=>obs.web==='one-galaxy', range:[AGES[0]!,AGES.at(-1)!,.05], unit:'billion years', read:()=>obs.webAge ?? AGES.at(-1)!, help:'One galaxy from 450 million years after the start to today, all at one scale. The nearest of ten ages is shown.'});

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { openHome } from '../../src/app/flight-frames';
 import { bindCamera } from '../../src/engine/camera/camera-state';
+import { FlatScene } from '../../src/engine/flat-scene';
+import { GLYPHS } from '../../src/ui/dots';
 import { paintLevels } from '../../src/ui/level-picture';
-import { png } from '../../tools/observe/png';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
@@ -170,9 +171,11 @@ describe('the universe view', () => {
     expect(catalogue.levels.reduce((n,c) => n + c.galaxies, 0)).toBe(first.count + first.survey.faint.count);
     expect(catalogue.galaxies.length).toBeGreaterThan(0);
     expect(catalogue.galaxies.find(m => m.home)?.label).toBe('Home  ' + new Namer(sky).name({ galaxy: HOME })!.name);
-    const { dots } = paintLevels({ ...camera, catalogue, name: 'universe', marks: catalogue.galaxies, covers: [] });
-    expect(new Set(dots.data).size).toBeGreaterThan(6);
-    if (process.env.LEVEL_PICTURES) png('universe-view.png', dots.w, dots.h, new Uint8Array(dots.data.buffer).filter((_, i) => i % 4 !== 3));
+    const out = new FlatScene(GLYPHS);
+    paintLevels(out, { ...camera, catalogue, name: 'universe', marks: catalogue.galaxies, covers: [] });
+    expect(out.marks.count).toBe(catalogue.field.length + catalogue.galaxies.length);
+    expect(out.lines.count / 2).toBeGreaterThanOrEqual(catalogue.links.length + catalogue.rings.reduce((n, r) => n + r.lines.length, 0));
+    expect(out.letters.count).toBeGreaterThan(100);
     expect(again.gpu).toEqual(sky.look(cone).gpu);
   }, 120000);
   it('uses the age of the emitting universe for distant rings', () => {
@@ -267,8 +270,11 @@ describe('the universe view', () => {
     expect(star.answer.form).toBe('disc');
     expect(Math.hypot(star.x - camera.width/2, star.y - camera.height/2)).toBeLessThan(1);
     expect(star.radiusPx / cameraFocalPx(camera)).toBeCloseTo(Math.asin(1/5), 2);
-    const { dots } = paintLevels({ ...camera, name: 'stars', marks, covers });
-    if (process.env.LEVEL_PICTURES) png('arrival-view.png', dots.w, dots.h, new Uint8Array(dots.data.buffer).filter((_, i) => i % 4 !== 3));
+    const out = new FlatScene(GLYPHS);
+    paintLevels(out, { ...camera, name: 'stars', marks, covers });
+    // The star's outline on the flat picture: the tangent of its angle, a little more than the angle that `radiusPx` counts.
+    const x = [...out.lines.floats.subarray(0, 8 * out.lines.count)].filter((_, i) => i % 8 === 0);
+    expect((Math.max(...x) - Math.min(...x)) / 2).toBeCloseTo(cameraFocalPx(camera) * Math.tan(star.radiusPx / cameraFocalPx(camera)), 0);
     u.close();
   }, 120000);
   it('keeps the altered hosts inside the project size limits', () => {

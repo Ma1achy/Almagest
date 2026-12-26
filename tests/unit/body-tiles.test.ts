@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { counted, tileRow } from '../body/loops';
 import { expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { bodyTraceCode } from '../../src/engine/body/pass';
+import { bodyTraceCode, markedTrace } from '../../src/engine/body/pass';
 import { bodyStrips, BodyTiles } from '../../src/engine/body/tiles';
 import { groundTrace, listedTrace, shortTrace, sortCode, TILE_LIST, tileFlags } from '../../src/engine/body/tile-code';
 import { livingScene } from '../../src/kinds/planet/living/scenes';
@@ -20,7 +20,7 @@ import { opticalView, repeatOptics } from '../../src/engine/gpu/optical-frame';
 import type { FrameTelemetry } from '../../src/engine/renderer';
 import { ladder, ladderGroups, groupZero } from '../../tools/perf/body-ladder';
 
-const bare = bodyTraceCode();
+const bare = markedTrace();
 const choose = (...ids: string[]) => parts.filter(p => ids.includes(p.id));
 it('allocates one list slot even for the last partial tile, within a portable uniform block', () => {
   expect(4 * TILE_LIST).toBeLessThanOrEqual(16384);
@@ -122,7 +122,7 @@ it('resets counts before each sort and reuses history only for the same trace an
     dispatchWorkgroups() { calls.push('sort'); }, dispatchWorkgroupsIndirect(_: unknown, at: number) { calls.push(String(at)); } }) } as unknown as GPUCommandEncoder;
   vi.stubGlobal('GPUBufferUsage', {});
   try {
-    const tiles = new BodyTiles(device, bodyTraceCode, () => pipeline as unknown as GPUComputePipeline);
+    const tiles = new BodyTiles(device, markedTrace, () => pipeline as unknown as GPUComputePipeline);
     const plane = { width: 756, height: 426 } as GPUTexture;
     const draw = (light: GPUTexture) => tiles.encode(enc, light, undefined, [], () => [], pipeline as unknown as GPUComputePipeline, {} as GPUBindGroup);
     draw(plane); draw(plane); draw({ ...plane } as GPUTexture);

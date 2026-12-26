@@ -3,7 +3,7 @@ import { Table } from '../../../engine/table';
 import type { CameraState, FlightFrames } from '../../../core/camera';
 import { noteFault, spawn } from '../../../core/spawn';
 import { seconds } from '../../../universe/clock';
-import { gasScaleM } from '../../../engine/body/air';
+import { gasScaleM } from '../../../core/gas-scale';
 import { viewAxes, type Bands, type BodyFrame } from '../../../engine/body/frame';
 import type { V3 } from '../../../core/sunlight';
 import { radiance } from '../../../core/planck';

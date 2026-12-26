@@ -16,6 +16,7 @@ export const FAR_MPC = 9600;
 interface Field { at: Place; eye: Vec3; axis: Vec3; half: number }
 export interface SkyWatch {
   survey: NonNullable<Parameters<Pool['stream']>[3]>;
+  reset?(): void;
   /** The depth to search to, whatever the picture asks for. */ magnitude?: number;
 }
 interface Question { look: Look; stop: AbortController; key: string; startedMs: number }
@@ -48,11 +49,20 @@ export class SkySearch {
   last = { seconds: 0, magnitude: 0, count: 0 };
   readonly unfound: UnfoundLight;
   private closed = false;
+  private received = false;
+  get ready() { return this.received || this.completeTo >= this.goal; }
+  get limited() { return this.reached === 'bytes' || this.reached === 'time'; }
+  inherit(previous: SkySearch) {
+    this.detected = previous.detected;
+    this.measuredDepth = previous.measuredDepth ?? previous.watch?.magnitude;
+    this.shownTo = previous.shownTo;
+  }
 
   constructor(private readonly pool: Pool, private readonly settings: SkySettings, private readonly now: Now,
-    private readonly change: (s: Seen) => Seen, private readonly dirty: () => void, private readonly fail: (message: string) => void) {
+    private readonly change: (s: Seen) => Seen, private readonly dirty: () => void, private readonly fail: (message: string) => void,
+    private readonly current: () => boolean = () => true) {
     this.unfound = new UnfoundLight(magnitude => pool.to(0).mean({ magnitude }), () => {
-      if (this.closed) return;
+      if (this.closed || !this.current()) return;
       if (this.unfound.trouble) this.fail(this.unfound.trouble);
       this.dirty();
     });
@@ -66,12 +76,12 @@ export class SkySearch {
     return { reached: this.reached || (limited ? 'profile bytes' : ''), pending: !!this.question,
       detected: this.detected, completeTo: this.completeTo, allSkyTo: this.allSkyTo, ...this.limits, listBytes: size * LIST_BYTES };
   }
-  private cancel() { this.question?.stop.abort(); this.question = undefined; }
+  cancel() { this.question?.stop.abort(); this.question = undefined; }
   close() { this.closed = true; this.cancel(); }
 
   give(store: Found, f: FirstSky) {
     const eye = between(store.from, f.from);
-    store.add(f.entries, eye, undefined, true);
+    if (store.add(f.entries, eye, undefined, { packedFrom: f.from })) this.received = true;
     for (const l of f.looks) store.answered({ ...l, eye });
     const q = this.question;
     if (q && store.depth(q.look.eye, q.look.axis, q.look.half) >= q.look.magnitude) this.cancel();
@@ -144,7 +154,9 @@ export class SkySearch {
     const time = () => performance.now() - mine.startedMs;
     let full = false;
     const { watch } = this;
+    const active = () => this.question === mine && this.current();
     this.pool.stream(cone, e => {
+      if (!active()) return;
       if (time() >= this.limits.ms) { this.stop(key, 'time'); return; }
       if (!e.count) return;
       store.add(e, eye, this.change);
@@ -155,9 +167,10 @@ export class SkySearch {
         this.reached = 'bytes';
         store.retain(capacity, view);
       }
+      this.received = true;
       this.dirty();
-    }, stop.signal, watch?.survey).then(() => {
-      if (stop.signal.aborted) return;
+    }, stop.signal, watch && (parts => { if (active()) watch.survey(parts); })).then(() => {
+      if (!active()) return;
       this.again = false;
       if (time() >= this.limits.ms) { this.stop(key, 'time'); return; }
       if (full) { this.stop(key, 'bytes'); return; }
@@ -167,7 +180,7 @@ export class SkySearch {
       this.dirty();
       if (this.last.seconds > 5) keep();
     }).catch((error: unknown) => {
-      if (this.question !== mine) return;
+      if (!active()) return;
       this.stop(key, 'error');
       this.fail(`The sky was not listed. ${error instanceof Error ? error.message : String(error)}`);
     });

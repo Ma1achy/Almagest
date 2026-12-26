@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { bodyTraceCode } from '../../src/engine/body/pass';
+import { bodyTraceCode, markedTrace } from '../../src/engine/body/pass';
 import { bodyCounts } from '../../src/engine/body/inspect';
 import { byThing, countFragments } from '../../src/engine/surface/inspect';
 import { pathReading } from '../../src/engine/light/lens/path-view';
 import { pathHole, trace, DENSE, unit } from '../../src/engine/light/lens/path';
+import { plainWgsl, wgslPart, withWgslCount, withWgslPart } from '../../src/engine/gpu/wgsl-modules';
 import { livingPart } from '../../src/kinds/planet/living/compose';
 import { mistPart } from '../../src/engine/body/mist-part';
 import see from '../../src/engine/surface/see.wgsl?raw';
@@ -14,10 +15,10 @@ it('keeps the normal trace hash and only counts the active air and cloud loops i
   const normal = bodyTraceCode();
   expect(createHash('sha256').update(normal).digest('hex').slice(0, 16)).toBe('c25bed488b210f10');
   expect(normal).not.toContain('tally.');
-  const bare = bodyCounts(normal, 'balls');
+  const bare = bodyCounts(markedTrace(), 'balls');
   expect(bare).toContain('textureStore(layer_light, id.xy, vec4u(tally.balls');
   expect(bare).not.toContain('tally.mist +=');
-  const living = bodyCounts(bodyTraceCode([livingPart, mistPart]), 'mist');
+  const living = bodyCounts(markedTrace([livingPart, mistPart]), 'mist');
   expect(living.match(/tally.air \+=/g)).toHaveLength(2);
   expect(living).toContain('tally.mist += 1u');
   expect(living).toContain('tally.bounces += 1u');
@@ -45,4 +46,17 @@ it('reports the path twin’s steps, turn and direction, and leaves captured err
   expect(actual.turns).toBeGreaterThan(0);
   expect(actual.errorRad).toBeLessThan(.01);
   expect(pathReading([0,0,-1], masses, true).errorRad).toBeNaN();
+});
+
+it('gives a named part of a shader, and says when its name is lost or doubled', () => {
+  const code = 'a\n  // #part one\nb\n// #count here\n  // #part two\nc\n  // #end one\nd\n  // #end two\n';
+  expect(plainWgsl(wgslPart(code, 'one'))).toBe('b\nc\n');
+  expect(plainWgsl(code)).toBe('a\nb\nc\nd\n');
+  expect(plainWgsl(withWgslPart(code, 'two', () => 'e\n'))).toBe('a\nb\ne\n');
+  expect(plainWgsl(withWgslCount(code, 'here', 'n++;'))).toBe('a\nb\nn++;\nc\nd\n');
+  expect(() => wgslPart(code, 'three')).toThrow('0 lines "#part three"');
+  expect(() => wgslPart(code + code, 'one')).toThrow('2 lines "#part one"');
+  expect(() => wgslPart('// #end x\n// #part x\n', 'x')).toThrow('ends before');
+  expect(markedTrace()).toMatch(/#part /);
+  expect(bodyTraceCode()).not.toMatch(/\/\/ #/);
 });

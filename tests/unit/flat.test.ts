@@ -13,6 +13,7 @@ import { FlatScene, SCREEN, Shape } from '../../src/engine/flat-scene';
 import { FlatView, NEAR_M } from '../../src/engine/flat-view';
 import code from '../../src/engine/shaders/flat.wgsl?raw';
 import { GLYPHS } from '../../src/ui/dots';
+import { FlatPen } from '../../src/ui/flat-pen';
 import { flightFrames } from '../../src/universe/scene-frames';
 
 const camera: CameraState = { ...defaultCamera(1512, 945), mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [0, 0, 0], winding: 1 };
@@ -197,4 +198,27 @@ it('fits the requested scene and times packing 200000 moving marks in reserved s
   expect(out.lines.count).toBe(200000);
   expect(out.patches.count).toBe(192000);
   expect(out.marks.count).toBe(200000);
+});
+
+it('lays boxes over lines and lines over the ground on the picture\'s own plane, all before what is far', () => {
+  const out = new FlatScene(GLYPHS), pen = new FlatPen(out, 100, 50, 2);
+  pen.ground(white);
+  pen.line(10, 5, 20, 5, white);
+  pen.rect(0, 0, 100, 50, white);
+  const [ground, box] = [0, 6].map(i => out.patches.floats[8 * i + 2]!);
+  const planes = new FlatScene();
+  for (const z of [ground!, out.lines.floats[2]!, box!]) planes.line(SCREEN, [200, 100, z], [200, 100, z], white);
+  const depth = clip(planes).filter((_, i) => i % 8 === 2);
+  expect(depth[0]).toBe(0);
+  expect(depth[1]).toBeGreaterThan(depth[0]!);
+  expect(depth[2]).toBeGreaterThan(depth[1]!);
+  expect([...out.lines.floats.slice(0, 2)]).toEqual([20, 10]);
+  const key = new FlatScene(GLYPHS);
+  key.text(SCREEN, [0, 0, 0], 'Level 1', white, 12, 12, 2);
+  flatGround(key, 200, 40);
+  const words = [key.patches.floats[2]!, key.letters.floats[2]!];
+  // Equal, and letters come after patches: the black ground of the octree's key hides lines and not words.
+  expect(words).toEqual([box, box]);
+  pen.text('Čá’', 1, 1, white);
+  expect(out.letters.count).toBe(3);
 });

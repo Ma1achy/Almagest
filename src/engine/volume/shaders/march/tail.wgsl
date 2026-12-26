@@ -26,7 +26,9 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
   var dense = false;
   for (var i = 0u; i < rows; i++) { dense = dense || ks.data[(row + i) * gx + id.x] >= 2u; }
   if (!dense) { return; }
+  // #part fade_ray
   let g = ks_ray_geom(vec2<u32>(min(id.x * 16u + 8u, band.w - 1u), band.x + min(2u * row + rows, band.y - 1u)));
+  // #end fade_ray
   let ns = vt_frame.epoch.z;
   var sw = array<f32, 5>(g.near, g.near, g.near, g.near, g.near);
   // Column views and scenes with more systems than the sums below hold keep all noise.
