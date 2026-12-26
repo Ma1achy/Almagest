@@ -11,7 +11,7 @@ export const diagnostics = [
   ['watch','','Read consecutive engine frames, optionally selecting named metrics','watch --n 10 --fields counts.bodies','n fields out'],
   ['record','','Save consecutive frames and their named metrics','record --n 60 --out frames.json','n fields out'],
   ['diff','first second','Compare recorded medians against measured variation','diff before.json after.json','out'],
-  ['survey','KIND','Measure generated systems and their multiplicity law','survey system --n 200 --seeds 1:200 --fail-if invalid>0','n seeds fail-if out'],
+  ['survey','KIND','Measure generated systems or cosmic web tile seams','survey system --n 200 --seeds 1:200 --fail-if invalid>0','n seeds fail-if out'],
   ['sheet','files...','Put PNGs or saved answers and their keys on a printable page','sheet a.png b.png --out sheet.html','out'],
   ['doctor','[address]','Check the frame, camera and generated bodies. Start here.','doctor system:42','out'],
   ['mcp','','Serve JSON-RPC on standard input and output. Add --attach to accept a code from the engine menu.','mcp','attach'],

@@ -1,4 +1,5 @@
 import type { Moment } from '../universe/clock';
+import type { WebDraw } from './level-web';
 import type { FrameReading } from './world-level';
 import type { CameraState, FlightFrames } from '../core/camera';
 import type { CameraStarfieldStats } from '../makers/galaxy/subsystems/camera-starfield';
@@ -51,6 +52,8 @@ export interface BareAnswer {
   dynamic?: Float32Array;
   visited: number;
   galaxies: number;
+  standsFor?: number;
+  web?: WebDraw;
   patches: number;
   things: number;
   late: number;

@@ -1,16 +1,162 @@
 import type { FlatScene } from './flat-scene';
-import type { Cell, Choice, Eye, FrameReading, Limits, World } from './world-level';
+import type { Cell, Eye, FrameReading, Limits, World } from './world-level';
 
-interface Candidate { item: Cell; choice: Choice; order: number }
-
-function near(a: Candidate, b: Candidate) {
-  const x = a.choice, y = b.choice;
-  return x.distanceM - y.distanceM || (x.address < y.address ? -1 : x.address > y.address ? 1 :
-    x.level < y.level ? -1 : x.level > y.level ? 1 : 0);
+interface SlottedCell extends Cell {
+  readonly slot?: number;
 }
 
-function important(a: Candidate, b: Candidate) {
-  return b.choice.errorPx - a.choice.errorPx || b.choice.radiusPx - a.choice.radiusPx || near(a, b);
+class ChoicePool {
+  busy = false;
+  private cap = 16384;
+  items: Cell[] = new Array(16384);
+  levels: string[] = new Array(16384);
+  levelRank = new Int32Array(16384);
+  levelSteady = new Uint8Array(16384);
+  distanceM = new Float64Array(16384);
+  radiusPx = new Float64Array(16384);
+  errorPx = new Float64Array(16384);
+  chosenMask = new Uint8Array(16384);
+  pendingBuf = new Int32Array(16384);
+  nextBuf = new Int32Array(16384);
+  chosenBuf = new Int32Array(16384);
+  openedSlots = new Int32Array(65536);
+  private slotStampBase = 0;
+  rankByLevel = new Map<string, number>();
+  steadyByRank: Uint8Array = new Uint8Array(16);
+  levelCount = 0;
+  count = 0;
+
+  begin(world: World) {
+    this.busy = true;
+    this.count = 0;
+    this.rankByLevel.clear();
+    const names = Object.keys(world.levels);
+    this.levelCount = names.length;
+    if (this.steadyByRank.length < names.length) this.steadyByRank = new Uint8Array(names.length);
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i]!;
+      this.rankByLevel.set(name, i);
+      this.steadyByRank[i] = world.levels[name]!.steady ? 1 : 0;
+    }
+    if (this.slotStampBase > 0x7000000) {
+      this.openedSlots.fill(0);
+      this.slotStampBase = 0;
+    }
+    this.slotStampBase += names.length + 1;
+  }
+
+  markOpenedSlot(slot: number, rank: number): boolean {
+    if (slot >= this.openedSlots.length) {
+      let next = this.openedSlots.length;
+      while (next <= slot) next *= 2;
+      const grown = new Int32Array(next);
+      grown.set(this.openedSlots);
+      this.openedSlots = grown;
+    }
+    const tag = this.slotStampBase + rank;
+    if (this.openedSlots[slot] === tag) return false;
+    this.openedSlots[slot] = tag;
+    return true;
+  }
+
+  add(item: Cell, level: string, rank: number, steady: number, distanceM: number, radiusPx: number, errorPx: number) {
+    const id = this.count++;
+    if (id >= this.cap) this.grow();
+    this.items[id] = item;
+    this.levels[id] = level;
+    this.levelRank[id] = rank;
+    this.levelSteady[id] = steady;
+    this.distanceM[id] = distanceM;
+    this.radiusPx[id] = radiusPx;
+    this.errorPx[id] = errorPx;
+    this.chosenMask[id] = 0;
+    return id;
+  }
+
+  private grow() {
+    const next = this.cap * 2;
+    this.items.length = next;
+    this.levels.length = next;
+    const growI32 = (old: Int32Array) => { const a = new Int32Array(next); a.set(old); return a; };
+    const growU8 = (old: Uint8Array) => { const a = new Uint8Array(next); a.set(old); return a; };
+    const growF64 = (old: Float64Array) => { const a = new Float64Array(next); a.set(old); return a; };
+    this.levelRank = growI32(this.levelRank);
+    this.levelSteady = growU8(this.levelSteady);
+    this.distanceM = growF64(this.distanceM);
+    this.radiusPx = growF64(this.radiusPx);
+    this.errorPx = growF64(this.errorPx);
+    this.chosenMask = growU8(this.chosenMask);
+    this.pendingBuf = growI32(this.pendingBuf);
+    this.nextBuf = growI32(this.nextBuf);
+    this.chosenBuf = growI32(this.chosenBuf);
+    this.cap = next;
+  }
+
+  release() {
+    for (let i = 0; i < this.count; i++) this.items[i] = undefined!;
+    this.count = 0;
+    this.busy = false;
+  }
+}
+
+const sharedPool = new ChoicePool();
+
+interface PoolSlice {
+  pool: ChoicePool;
+  start: number;
+  end: number;
+}
+
+function nearId(pool: ChoicePool, a: number, b: number) {
+  const d = pool.distanceM[a]! - pool.distanceM[b]!;
+  if (d !== 0) return d;
+  const addrA = pool.items[a]!.address, addrB = pool.items[b]!.address;
+  if (addrA !== addrB) return addrA < addrB ? -1 : 1;
+  const levA = pool.levels[a]!, levB = pool.levels[b]!;
+  return levA < levB ? -1 : levA > levB ? 1 : 0;
+}
+
+function importantId(pool: ChoicePool, a: number, b: number) {
+  const e = pool.errorPx[b]! - pool.errorPx[a]!;
+  if (e !== 0) return e;
+  const r = pool.radiusPx[b]! - pool.radiusPx[a]!;
+  if (r !== 0) return r;
+  return nearId(pool, a, b);
+}
+
+function sortIds(ids: Int32Array, lo: number, hi: number, cmp: (a: number, b: number) => number) {
+  while (hi - lo > 16) {
+    const mid = (lo + hi) >> 1;
+    const pivot = ids[mid]!;
+    let i = lo, j = hi;
+    while (i <= j) {
+      while (cmp(ids[i]!, pivot) < 0) i++;
+      while (cmp(ids[j]!, pivot) > 0) j--;
+      if (i <= j) {
+        const tmp = ids[i]!;
+        ids[i] = ids[j]!;
+        ids[j] = tmp;
+        i++;
+        j--;
+      }
+    }
+    if (j - lo < hi - i) {
+      if (lo < j) sortIds(ids, lo, j, cmp);
+      lo = i;
+    } else {
+      if (i < hi) sortIds(ids, i, hi, cmp);
+      hi = j;
+    }
+  }
+  for (let i = lo + 1; i <= hi; i++) {
+    const key = ids[i]!;
+    let j = i - 1;
+    while (j >= lo && cmp(ids[j]!, key) > 0) {
+      ids[j + 1] = ids[j]!;
+      j--;
+    }
+    ids[j + 1] = key;
+  }
 }
 
 function fault(reading: FrameReading, level: string, item: Cell, error: unknown) {
@@ -21,84 +167,179 @@ function pixels(lengthM: number, distanceM: number, eye: Eye) {
   return lengthM === 0 ? 0 : lengthM * eye.focalPx / distanceM;
 }
 
-export function ask(world: World, reading: FrameReading, cell: Cell, names: readonly string[]) {
-  const { eye } = reading, found: Candidate[] = [];
-  for (const level of names) {
+function askInto(pool: ChoicePool, world: World, reading: FrameReading, cell: Cell, names: readonly string[]) {
+  const { eye } = reading;
+  for (let n = 0; n < names.length; n++) {
+    const level = names[n]!;
     try {
       const source = world.levels[level];
       if (!source) throw Error('Register this level');
-      for (const item of source.here(cell, eye)) {
-        reading.asked++;
-        try {
-          const { radiusM, distanceM, errorM } = source.size(item, eye);
-          if (!(distanceM >= 0 && radiusM >= 0 && errorM >= 0)) throw Error('Supply non-negative distances in metres');
-          found.push({ item, order: reading.asked, choice: { level, address: item.address, distanceM,
-            radiusPx: pixels(radiusM, distanceM, eye), errorPx: pixels(errorM, distanceM, eye) } });
-        } catch (error) { fault(reading, level, item, error); }
+      const rank = pool.rankByLevel.get(level) ?? 0;
+      const steady = pool.steadyByRank[rank]!;
+      const items = source.here(cell, eye);
+      if (Array.isArray(items)) {
+        for (let k = 0; k < items.length; k++) {
+          const item = items[k]!;
+          reading.asked++;
+          try {
+            const { radiusM, distanceM, errorM } = source.size(item, eye);
+            if (!(distanceM >= 0 && radiusM >= 0 && errorM >= 0)) throw Error('Supply non-negative distances in metres');
+            pool.add(item, level, rank, steady, distanceM, pixels(radiusM, distanceM, eye), pixels(errorM, distanceM, eye));
+          } catch (error) { fault(reading, level, item, error); }
+        }
+      } else {
+        for (const item of items) {
+          reading.asked++;
+          try {
+            const { radiusM, distanceM, errorM } = source.size(item, eye);
+            if (!(distanceM >= 0 && radiusM >= 0 && errorM >= 0)) throw Error('Supply non-negative distances in metres');
+            pool.add(item, level, rank, steady, distanceM, pixels(radiusM, distanceM, eye), pixels(errorM, distanceM, eye));
+          } catch (error) { fault(reading, level, item, error); }
+        }
       }
     } catch (error) { fault(reading, level, cell, error); }
   }
-  return found;
 }
 
-export function choose(world: World, reading: FrameReading, roots: Candidate[], limits: Limits) {
-  const chosen: Candidate[] = [];
-  let pending = roots.sort(important);
-  reading.over = Math.max(0, pending.length - limits.budget);
-  pending.length -= reading.over;
-  const opened = new Set<string>();
-  while (pending.length) {
-    const next: Candidate[] = [];
-    let room = limits.budget - chosen.length - pending.length;
-    for (const parent of pending) {
-      const { item, choice: { level, errorPx } } = parent;
-      if (errorPx > limits.errorPx) {
+export function ask(world: World, reading: FrameReading, cell: Cell, names: readonly string[]): PoolSlice {
+  const pool = sharedPool.busy ? new ChoicePool() : sharedPool;
+  pool.begin(world);
+  askInto(pool, world, reading, cell, names);
+  return { pool, start: 0, end: pool.count };
+}
+
+export function choose(world: World, reading: FrameReading, roots: PoolSlice, limits: Limits): PoolSlice {
+  const { pool } = roots;
+  let pendingLen = roots.end - roots.start;
+  for (let i = 0; i < pendingLen; i++) pool.pendingBuf[i] = roots.start + i;
+  if (pendingLen > 1) sortIds(pool.pendingBuf, 0, pendingLen - 1, (a, b) => importantId(pool, a, b));
+  reading.over = Math.max(0, pendingLen - limits.budget);
+  pendingLen -= reading.over;
+
+  let chosenLen = 0;
+  let openedStrings: Map<string, Set<string>> | undefined;
+  const errorLimit = limits.errorPx;
+
+  while (pendingLen > 0) {
+    let nextLen = 0;
+    let room = limits.budget - chosenLen - pendingLen;
+    for (let p = 0; p < pendingLen; p++) {
+      const parentId = pool.pendingBuf[p]!;
+      const item = pool.items[parentId]!;
+      const level = pool.levels[parentId]!;
+      if (pool.errorPx[parentId]! > errorLimit) {
         try {
           const branches = world.levels[level]!.children(item, reading.eye);
           if (branches.length) {
-            const key = level + '/' + item.address;
-            if (opened.has(key)) throw Error('A child returned to its parent');
-            opened.add(key);
-            const children = ask(world, reading, item, branches);
-            if (children.length && children.length <= room + 1) {
-              room -= children.length - 1;
-              for (const child of children) next.push(child);
+            const slot = (item as SlottedCell).slot;
+            if (slot !== undefined && slot >= 0) {
+              if (!pool.markOpenedSlot(slot, pool.levelRank[parentId]!)) throw Error('A child returned to its parent');
+            } else {
+              openedStrings ??= new Map();
+              let set = openedStrings.get(level);
+              if (!set) openedStrings.set(level, set = new Set());
+              if (set.has(item.address)) throw Error('A child returned to its parent');
+              set.add(item.address);
+            }
+            const childStart = pool.count;
+            askInto(pool, world, reading, item, branches);
+            const childCount = pool.count - childStart;
+            if (childCount && childCount <= room + 1) {
+              room -= childCount - 1;
+              for (let id = childStart; id < pool.count; id++) {
+                if (pool.errorPx[id]! > errorLimit) {
+                  pool.nextBuf[nextLen++] = id;
+                } else {
+                  pool.chosenMask[id] = 1;
+                  pool.chosenBuf[chosenLen++] = id;
+                }
+              }
               continue;
             }
-            reading.over += children.length;
+            reading.over += childCount;
           }
         } catch (error) { fault(reading, level, item, error); }
       }
-      chosen.push(parent);
+      pool.chosenMask[parentId] = 1;
+      pool.chosenBuf[chosenLen++] = parentId;
     }
-    pending = next.sort(important);
+    if (nextLen > 1) sortIds(pool.nextBuf, 0, nextLen - 1, (a, b) => importantId(pool, a, b));
+    const swap = pool.pendingBuf;
+    pool.pendingBuf = pool.nextBuf;
+    pool.nextBuf = swap;
+    pendingLen = nextLen;
   }
-  const rank = new Map(Object.keys(world.levels).map((name, i) => [name, i]));
-  chosen.sort((a, b) => {
-    const { level } = a.choice;
-    return rank.get(level)! - rank.get(b.choice.level)! || (world.levels[level]!.steady ? a.order - b.order : near(a, b));
-  });
-  for (const { choice } of chosen) {
-    reading.choices.push(choice);
-    reading.chosen[choice.level] = (reading.chosen[choice.level] ?? 0) + 1;
+
+  const chosenIds = pool.chosenBuf;
+  if (chosenLen > 0) {
+    let singleRank = pool.levelRank[chosenIds[0]!]!;
+    for (let i = 1; i < chosenLen; i++) {
+      if (pool.levelRank[chosenIds[i]!] !== singleRank) { singleRank = -1; break; }
+    }
+    if (singleRank >= 0) {
+      const levelName = pool.levels[chosenIds[0]!]!;
+      if (pool.steadyByRank[singleRank]) {
+        if (chosenLen > 1) {
+          let w = 0;
+          const total = pool.count, mask = pool.chosenMask;
+          for (let id = 0; id < total; id++) {
+            if (mask[id]) chosenIds[w++] = id;
+          }
+        }
+      } else if (chosenLen > 1) {
+        sortIds(chosenIds, 0, chosenLen - 1, (a, b) => nearId(pool, a, b));
+      }
+      reading.chosen[levelName] = chosenLen;
+    } else {
+      sortIds(chosenIds, 0, chosenLen - 1, (a, b) => {
+        const dr = pool.levelRank[a]! - pool.levelRank[b]!;
+        if (dr !== 0) return dr;
+        return pool.levelSteady[a] ? a - b : nearId(pool, a, b);
+      });
+      for (let i = 0; i < chosenLen; i++) {
+        const lev = pool.levels[chosenIds[i]!]!;
+        reading.chosen[lev] = (reading.chosen[lev] ?? 0) + 1;
+      }
+    }
+    const { choices } = reading;
+    for (let i = 0; i < chosenLen; i++) {
+      const id = chosenIds[i]!;
+      choices.push({
+        level: pool.levels[id]!,
+        address: pool.items[id]!.address,
+        distanceM: pool.distanceM[id]!,
+        radiusPx: pool.radiusPx[id]!,
+        errorPx: pool.errorPx[id]!,
+      });
+    }
   }
-  return chosen;
+  return { pool, start: 0, end: chosenLen };
 }
 
-export function make(world: World, reading: FrameReading, chosen: Candidate[], out: FlatScene) {
-  out.clear();
-  for (const { frame, cell } of world.spaces ?? []) out.space(frame, cell);
-  const before = out.groups.map(() => 0);
-  for (const { item, choice: { level, radiusPx, errorPx } } of chosen) {
-    const spaces = out.spaces.length;
-    for (let i = 0; i < before.length; i++) before[i] = out.groups[i]!.count;
-    try {
-      const late = world.levels[level]!.flat(item, reading.eye, out, radiusPx, errorPx);
-      if (late) for (const name of late) reading.late.push(level + ' ' + name);
-    } catch (error) {
-      out.spaces.length = spaces;
-      for (let i = 0; i < before.length; i++) out.groups[i]!.discardAfter(before[i]!);
-      fault(reading, level, item, error);
+export function make(world: World, reading: FrameReading, chosen: PoolSlice, out: FlatScene) {
+  const { pool, end } = chosen;
+  try {
+    out.clear();
+    for (const { frame, cell } of world.spaces ?? []) out.space(frame, cell);
+    const groups = out.groups;
+    const before = new Int32Array(groups.length);
+    const chosenIds = pool.chosenBuf;
+    for (let c = 0; c < end; c++) {
+      const id = chosenIds[c]!;
+      const item = pool.items[id]!;
+      const level = pool.levels[id]!;
+      const spaces = out.spaces.length;
+      for (let i = 0; i < groups.length; i++) before[i] = groups[i]!.count;
+      try {
+        const late = world.levels[level]!.flat(item, reading.eye, out, pool.radiusPx[id]!, pool.errorPx[id]!);
+        if (late) for (const name of late) reading.late.push(level + ' ' + name);
+      } catch (error) {
+        out.spaces.length = spaces;
+        for (let i = 0; i < groups.length; i++) groups[i]!.discardAfter(before[i]!);
+        fault(reading, level, item, error);
+      }
     }
+  } finally {
+    pool.release();
   }
 }

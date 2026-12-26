@@ -59,18 +59,31 @@ struct Sign {
   @location(2) @interpolate(flat) shape: u32,
 }
 
+fn markPoint(m: Mark) -> Point {
+  if ((m.shape & 8u) == 0u) { return m.point; }
+  let p = m.point;
+  let v = views[p.frame];
+  let toOwn = (p.high - v.origin) - v.residual - v.shift * v.back;
+  let distanceM = max(nearM, length(toOwn) * v.metres);
+  let emerge = saturate(m.diameterM * v.focalPx / distanceM - 1.0);
+  return Point(p.high + (1.0 - emerge) * p.low, p.colour, vec3f(0.0), p.frame);
+}
+
 fn markPosition(m: Mark) -> vec4f {
-  var pos = clip(m.point);
-  if (m.shape == 4u && pos.w >= nearM) { pos.z = 0.5 * pos.w; }
+  var pos = clip(markPoint(m));
+  if ((m.shape & 7u) == 4u && pos.w >= nearM) { pos.z = 0.5 * pos.w; }
   return pos;
 }
 
 @vertex fn markVertex(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Sign {
   let m = marks[n];
   let pos = markPosition(m);
-  let size = max(max(m.sizePx, m.leastPx) * pos.w, m.diameterM * views[0].focalPx);
+  let emerging = (m.shape & 8u) != 0u;
+  let diameterM = select(m.diameterM, 0.0, emerging);
+  let size = max(max(m.sizePx, m.leastPx) * pos.w, diameterM * views[0].focalPx);
   let uv = 2.0 * corner(i) - 1.0;
-  return Sign(pos + vec4f(uv * pixels() * (0.5 * size), 0, 0), uv, m.point.colour, select(m.shape, 2u, m.shape == 4u));
+  let shape = m.shape & 7u;
+  return Sign(pos + vec4f(uv * pixels() * (0.5 * size), 0, 0), uv, m.point.colour, select(shape, 2u, shape == 4u));
 }
 
 @fragment fn markPixel(s: Sign) -> @location(0) vec4f {
