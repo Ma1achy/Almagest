@@ -2,9 +2,9 @@
  * Land as a pen draws it: by leaving out. Light is bare paper. Ink goes, in this order, to the one dark mass, to shade near by, to edges, to shade far off; and it
  * is a budget: a share of the page, solved for the frame. On a dark board the same rules hold for light instead of shade.
  */
-import { hatch, outline, type P3, type Pen, type Skin } from '../../src/photometric/drawn/hatch';
-import { byHand } from '../../src/photometric/drawn/hand';
-import { name, noise3, unit } from '../../src/photometric/drawn/chance';
+import { hatch, outline, type P3, type Pen, type Skin } from '../../src/engine/drawn/hatch';
+import { byHand } from '../../src/engine/drawn/hand';
+import { name, noise3, unit } from '../../src/engine/drawn/chance';
 import { add, cross, dot, norm, smooth, clumpNormal, type Clump, type Tree, type V } from './solid';
 import { calm, clumpSkin, dryOf, finish, ridges, stick, type Setup } from './draw-solid';
 import type { LandScene } from './scenes';

@@ -1,0 +1,33 @@
+{
+ "v": 1,
+ "id": "moon-hauler",
+ "base": "ten tonnes at a time from orbit to a grey moon",
+ "step": 5,
+ "people": "harbour-city-now",
+ "seed": 54,
+ "kind": "lander",
+ "when": 2032,
+ "craft": {
+  "join": "weld",
+  "fuel": [
+   "methane"
+  ]
+ },
+ "need": {
+  "load": 10000,
+  "crew": 4,
+  "days": 20
+ },
+ "place": {
+  "g": 1.62,
+  "r": 1737000.0,
+  "air": 0,
+  "p": 0,
+  "turn": 0,
+  "h": 10000.0
+ },
+ "look": {
+  "frame": "alu"
+ },
+ "state": {}
+}

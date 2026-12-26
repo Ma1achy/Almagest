@@ -1,11 +1,11 @@
 // Young clusters keep their places when the disc's thickness or warp are changed: they go steadily up and down, and none jumps
-// (physics/gas/place-disc.ts). A scene that was not edited is drawn as ever.
+// (makers/galaxy/physics/gas/place-disc.ts). A scene that was not edited is drawn as ever.
 import { expect, it } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { keepPlaces, placeContext, placeParams } from '../../src/photometric/physics/gas/place-disc';
-import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, metaArchetype } from '../../src/photometric/generated/abi';
-import { VolumeKind } from '../../src/photometric/types';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { keepPlaces, placeContext, placeParams } from '../../src/makers/galaxy/physics/gas/place-disc';
+import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, metaArchetype } from '../../src/generated/abi';
+import { VolumeKind } from '../../src/makers/galaxy/types';
 
 const base = findScenario('spiral')!.params;
 it.each([

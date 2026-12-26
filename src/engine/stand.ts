@@ -1,10 +1,10 @@
 /**
- * How a thing's own axes lie in a frame. A thing is made on right-handed axes; the frames of the scene are left-handed (core/frames.ts, body/scene.ts). The one
+ * How a thing's own axes lie in a frame. A thing is made on right-handed axes; the frames of the scene are left-handed (core/frames.ts, engine/body/scene.ts). The one
  * mirror between them is here, so that a screw stays a screw and writing can be read: no kind and no shader sees it.
  */
 import { mat3ToQuat } from '../core/camera';
 import type { Quat } from './kind';
-import type { V3 } from './matter/types';
+import type { V3 } from '../core/matter-types';
 
 const mirrored = (v: V3): V3 => [v[0], v[1], -v[2]];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

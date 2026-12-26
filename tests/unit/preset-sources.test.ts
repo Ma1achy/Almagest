@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ELLIPTICAL_BASE, MERGER_BASE, PRESETS, SCENARIO_RECIPES } from '../../src/photometric/generated/config';
+import { ELLIPTICAL_BASE, MERGER_BASE, PRESETS, SCENARIO_RECIPES } from '../../src/engine/config';
 
 type Values = Record<string, unknown>;
 type Table = Record<string, Record<string, [unknown, string]>>;

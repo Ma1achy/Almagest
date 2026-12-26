@@ -4,7 +4,7 @@ cd "$LAB/rosse-worktrees/exp-nebulae"
 git add src tests
 python3 - <<'P'
 import re,subprocess
-for f in ['src/photometric/volume/hii-gpu.ts','src/photometric/renderer.ts']:
+for f in ['src/kinds/nebula/hii-gpu.ts','src/engine/renderer.ts']:
     s=open(f).read()
     t=re.sub(r"    \(globalThis as any\)\.__hiiRows = async.*?\n    \};\n","",s,flags=re.S)
     t=re.sub(r"[^\n]*TEMP-DEBUG[^\n]*\n","",t)

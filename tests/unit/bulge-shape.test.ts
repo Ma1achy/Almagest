@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import source from '../../src/shaders/photometric/stellar-field.wgsl?raw';
-import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT as KPC, MILKY_WAY_STRUCTURE as P } from '../../src/photometric/milky-way';
-import { barShare } from '../../src/photometric/physics/stellar-bar';
+import source from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
+import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT as KPC, MILKY_WAY_STRUCTURE as P } from '../../src/makers/galaxy/milky-way';
+import { barShare } from '../../src/makers/galaxy/physics/stellar-bar';
 
 const fn = (name: string) => source.match(new RegExp(`fn ${name}\\((.*\\}\\n|[\\s\\S]*?\\n\\}\\n)`))![0];
 const vec = (...v: number[]) => `vec4f(${v.map(x => x.toFixed(8)).join(',')})`;

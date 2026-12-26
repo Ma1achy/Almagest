@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { GpuMemoryTracker, textureBytes } from '../../src/photometric/gpu/memory-tracker';
+import { GpuMemoryTracker, textureBytes } from '../../src/engine/gpu/memory-tracker';
 
 it('sizes textures with mips, layers, volumes and samples', () => {
   expect(textureBytes({size: [16, 8], format: 'rgba16float', usage: 0})).toBe(16 * 8 * 8);

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { SCENARIO_BY_ID } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { sunPose } from '../../src/photometric/milky-way';
+import { SCENARIO_BY_ID } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { sunPose } from '../../src/makers/galaxy/milky-way';
 import { defaultCamera, toUnifiedPinholeCamera } from '../../src/core/camera';
-import { populationWeights } from '../../src/photometric/scene/stellar-partition';
-import { Word } from '../../src/photometric/types';
-import { ClusterFrame, clusterLuminosityFunction, detectionLimit, memberRankStep } from '../../src/photometric/subsystems/cluster-frame';
-import { associationOffset, clusterUnresolvedEmissivity, clusterUnresolvedSources, kingTable, kingTidalPerSigma, sampleKingRadius } from '../../src/photometric/subsystems/cluster-king';
+import { populationWeights } from '../../src/makers/galaxy/scene/stellar-partition';
+import { Word } from '../../src/makers/galaxy/types';
+import { ClusterFrame, clusterLuminosityFunction, detectionLimit, memberRankStep } from '../../src/makers/galaxy/subsystems/cluster-frame';
+import { associationOffset, clusterUnresolvedEmissivity, clusterUnresolvedSources, kingTable, kingTidalPerSigma, sampleKingRadius } from '../../src/makers/galaxy/subsystems/cluster-king';
 
 const softplus = (x: number) => (x > 20 ? x : Math.log1p(Math.exp(x)));
 

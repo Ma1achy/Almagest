@@ -1,0 +1,80 @@
+# engineer: a little green engineer, about 1 m with boots and hair. Upright rounded-box head as wide as the shoulders and a little over two fifths of the height, no neck to speak of,
+# short stout body, short legs, short arms with mittens (one pad and a thumb). Grown by the shared body builder. x forward, y left, z up.
+body engineer cell=.0055
+bone root - from=0,0,0 len=.001 dir=0
+bone hips root len=.092 dir=90 front=1,0,0 place=0,0,.265 range=-30,30,-20,20,-20,20
+bone chest hips len=.202 dir=90 front=1,0,0 range=-35,25,-25,25,-30,30
+bone neck chest len=.006 dir=90 front=1,0,0 range=-15,15,-12,12,-20,20
+bone head neck len=.400 dir=90 front=1,0,0 range=-35,30,-28,28,-60,60
+bone thigh~ hips from=.10,.0,.066 len=.108 dir=-89 splay=4 range=-30,115,-15,60,-40,40
+bone shin~ thigh~ len=.106 dir=-91 splay=1 range=-130,5
+bone foot~ shin~ front=0,0,1 len=.115 dir=-4 splay=9 range=-40,45,-15,15
+bone upper~ chest from=.76,-.004,.110 len=.102 dir=-86 splay=30 range=-180,60,-25,155,-90,90
+bone lower~ upper~ len=.098 dir=-74 splay=18 range=-5,140
+bone hand~ lower~ len=.062 dir=-72 splay=14 range=-60,60,-35,35,-90,90
+bone thumb~ hand~ from=.12,.016,-.004 len=.040 dir=-30 splay=2 range=-40,60
+mark foot-l~ foot~ .4 -.046 0
+mark grip~ hand~ .8 .015 0
+# the builder closes a loft with a dome as long as the last section is thick, so chin and crown are those domes
+loft skull k=.02
+  head .14 .137 .137 .177 3.3 3.3 f=.003
+  head .40 .143 .143 .184 3.2 3.2 f=.003
+  head .54 .140 .140 .175 3.0 3.0 f=.002
+  head .665 .130 .130 .160 2.7 2.7 f=0
+loft trunk k=.04
+  hips -.02 .088 .088 .104
+  hips .10 .094 .090 .112
+  hips .80 .108 .094 .121
+  chest .40 .102 .090 .118
+  chest .76 .092 .088 .114
+  chest .96 .084 .082 .102
+loft leg~ k=.030
+  thigh -.10 .046 .046 .044
+  thigh .6 .049 .049 .049
+  shin .1 .046 .046 .046
+  shin .6 .043 .043 .043
+  shin 1.0 .040 .040 .040
+loft sole~ k=.014
+  foot -.10 .036 .036 .036 2.4 2.4 f=-.004
+  foot .20 .040 .040 .045 2.5 2.5 f=-.004
+  foot .55 .035 .035 .050 2.5 2.5 f=-.009
+  foot .82 .029 .029 .046 2.5 2.5 f=-.015
+loft arm~ k=.012
+  upper -.02 .037 .037 .038
+  upper .5 .033 .033 .033
+  lower .1 .030 .030 .030
+  lower .6 .028 .028 .028
+  lower 1.0 .025 .025 .025
+loft mitt~ k=.010
+  hand .05 .025 .024 .023
+  hand .45 .036 .033 .024
+  hand .85 .035 .032 .023
+  hand 1.12 .021 .020 .015
+loft pad~ k=.010
+  thumb .1 .015 .015 .015
+  thumb .7 .0155 .015 .015
+  thumb 1.05 .009 .009 .009
+skin * thick=.0012 gap=.008 slide=.5 edge=.0095
+fine face head .4 .13 0 r=.13 edge=.0050
+fine mittfine~ hand .6 0 0 r=.05 edge=.0060
+# who it is
+mod fat trunk girth 1.30
+mod fat arm,leg girth 1.13
+mod fat skull w 1.05
+mod thin trunk girth .84
+mod thin arm,leg girth .86
+mod thin skull w .95
+mod female trunk girth .95
+mod old chest len .93
+mod young thigh,shin len .80
+mod young chest,hips len .82
+mod young upper,lower len .84
+mod young skull girth .95
+# seeded differences; the third word is needed: the shared reader fails without it
+vary skull w .0060 add
+vary skull up .0045 add
+vary head len .0110 add
+vary trunk w .0055 add
+vary hips len .0050 add
+vary shin len .0060 add
+vary thigh len .0050 add

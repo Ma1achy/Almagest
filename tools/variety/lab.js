@@ -14,7 +14,7 @@ export async function lab(sc) {
   for (let i = 0; i < N ** 3; i++) { const o = i % N % n + n * (Math.floor(i / N) % N % n + n * (Math.floor(i / N / N) % n)); const to = i % N + 2 * N * Math.floor(i / N); for (let c = 0; c < 4; c++) stir[4 * to + c] = sc.stir[4 * o + c]; for (let c = 0; c < 3; c++) stir[4 * (to + N) + c] = sc.flow[3 * o + c]; }
   const shells = d.createTexture({ size: sc.shellAtlas, format: 'rgba16float', usage: T }), tiles = tex3(sc.tiles);
   d.queue.writeTexture({ texture: tiles }, Uint16Array.from(stir, f16), { bytesPerRow: 16 * N, rowsPerImage: N }, [2 * N, N, N]);
-  const tables = d.createBuffer({ size: 16 * sc.tableRows, usage: S }), nodes = d.createBuffer({ size: 64, usage: S }), prims = d.createBuffer({ size: 96 * sc.primsMax, usage: S });
+  const tables = d.createBuffer({ size: 16 * sc.tableRows, usage: S }), nodes = d.createBuffer({ size: 4 * sc.nodeWords, usage: S }), prims = d.createBuffer({ size: 96 * sc.primsMax, usage: S });
   d.queue.writeBuffer(tables, 0, new Float32Array(words(sc.tables)));
   const un = b => ({ buffer: { type: 'uniform' }, resource: { buffer: b } }), ro = b => ({ buffer: { type: 'read-only-storage' }, resource: { buffer: b } }), t2 = t => ({ texture: {}, resource: t.createView() }), t3 = t => ({ texture: { viewDimension: '3d' }, resource: t.createView() });
   const items = { 0: ro(buf(Uint32Array.from(sc.systems), S)), 1: ro(nodes), 2: ro(prims), 3: ro(tables), 6: un(buf(new Uint32Array(12), U.UNIFORM)),
@@ -53,7 +53,7 @@ export async function lab(sc) {
     const all = new Float32Array(24 * o.prims.length), kinds = new Uint32Array(all.buffer);
     o.prims.forEach((p, i) => { all.set(p.prim, 24 * i); kinds[24 * i + 3] = p.kind === 'shell' ? 7 : 8; d.queue.writeBuffer(tables, own(p), new Float32Array(p.rows)); });
     d.queue.writeBuffer(prims, 0, all);
-    const nd = new Uint32Array(16); nd[8] = o.prims.length << 20 >>> 0; d.queue.writeBuffer(nodes, 0, nd);
+    const nd = new Uint32Array(sc.nodeWords); nd[8] = o.prims.length << 20 >>> 0; d.queue.writeBuffer(nodes, 0, nd);
     for (const p of o.prims) await build(p);
     return o.prims.map(p => p.state);
   }

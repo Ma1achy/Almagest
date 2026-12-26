@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "id": "plumb-hall",
+ "base": "a weight on a long line whose slow lean tells of hollows and ore below",
+ "people": "loam",
+ "switch": "imaginedPeople",
+ "seed": 8060,
+ "step": "iron",
+ "need": {
+  "signal": "touch",
+  "wave": 1,
+  "sharp": 36000,
+  "faint": 1e-08,
+  "field": 360,
+  "aim": "sway",
+  "high": 15,
+  "reach": 10
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

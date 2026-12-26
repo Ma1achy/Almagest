@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import source from '../../src/shaders/photometric/stellar-field.wgsl?raw';
+import source from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
 
 const fn = (name: string) => source.match(new RegExp(`fn ${name}\\((.*\\}\\n|[\\s\\S]*?\\n\\}\\n)`))![0];
 

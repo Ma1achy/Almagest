@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "far-wires",
+ "base": "wires rolled out over the dust of the far side: the age before stars",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 1676,
+ "step": "next",
+ "need": {
+  "signal": "radio",
+  "wave": 12,
+  "sharp": 120,
+  "faint": 0.003,
+  "field": 90
+ },
+ "place": {
+  "where": "dark"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

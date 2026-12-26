@@ -1,9 +1,9 @@
 import { legacyCatalogueBytes } from './volume-catalogue';
-import { VolumeKind } from '../../src/photometric/types';
+import { VolumeKind } from '../../src/makers/galaxy/types';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { generateGalaxySplats, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { generateGalaxySplats, generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
 import {
   canonicalToDiscBasis,
   clampDeformation,
@@ -16,15 +16,15 @@ import {
   DUST_TAU_GAIN_MAX,
   type DeformationMap,
   type MapSample,
-} from '../../src/photometric/scene/deformation';
-import { buildGalaxyScene, simPerCanonical } from '../../src/photometric/scene/galaxy-spec';
+} from '../../src/makers/galaxy/scene/deformation';
+import { buildGalaxyScene, simPerCanonical } from '../../src/makers/galaxy/scene/galaxy-spec';
 import {
   evaluateDynamicalMerger,
   GAS_DEPLETION_TIME_MYR,
   MERGER_TIME_UNIT_MYR,
-} from '../../src/photometric/sim/merger-sim';
-import { tierBudgets } from '../../src/photometric/subsystems/galaxy-field';
-import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../../src/photometric/types';
+} from '../../src/makers/galaxy/sim/merger-sim';
+import { tierBudgets } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent } from '../../src/makers/galaxy/types';
 
 const F = RADIATIVE_SPLAT_3D_FLOATS;
 const softplus = (x: number): number => (x > 20 ? x : Math.log1p(Math.exp(x)));
@@ -53,8 +53,8 @@ const f16 = (h: number): number => {
 const frob = (A: Float64Array): number => Math.sqrt(A.reduce((a, v) => a + v * v, 0));
 
 // These pre-G2 byte/height oracles describe the explicit g2=0 control.
-vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
-  ...await original<typeof import('../../src/photometric/physics/galaxy-model')>(), USE_GAS_FIELD: false,
+vi.mock('../../src/makers/galaxy/physics/galaxy-model', async original => ({
+  ...await original<typeof import('../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: false,
 }));
 
 describe('N galaxies, one system: GalaxySpec progenitors placed by deformation maps', () => {

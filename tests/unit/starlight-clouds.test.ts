@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import source from '../../src/shaders/photometric/volume/starlight-fill.wgsl?raw';
+import source from '../../src/engine/volume/shaders/starlight-fill.wgsl?raw';
 
 it('keeps the mass of clouds on the coarse grid the starlight reads its dust from', () => {
   // A tilted cloud far smaller than a cell, and one as wide as three, 1.7 units from the centre.

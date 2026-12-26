@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "id": "cloud-kite",
+ "base": "an eye on a gas bag above the cloud, with a line down to those who never saw a star",
+ "people": "fogward",
+ "switch": "imaginedPeople",
+ "seed": 1898,
+ "step": "iron",
+ "need": {
+  "signal": "tide",
+  "wave": 5.5e-07,
+  "sharp": 0.5,
+  "faint": 0.0001,
+  "field": 1,
+  "aim": "above",
+  "reach": 2.6
+ },
+ "place": {
+  "where": "aloft"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

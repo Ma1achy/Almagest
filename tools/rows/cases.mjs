@@ -1,14 +1,14 @@
 // What bytes.mjs runs. Each case drives the engine's own writers through every way they write: made whole, patched, given up again. A private name in
 // here that a change renames must be renamed here too: the case then fails, it is never passed over.
 const galaxies = async (load, seeds, more = {}) => {
-  const { generateProceduralSplats } = await load('photometric/procedural.ts'), { findScenario } = await load('photometric/presets.ts');
+  const { generateProceduralSplats } = await load('makers/galaxy/procedural.ts'), { findScenario } = await load('makers/galaxy/presets.ts');
   return seeds.map(seed => ({ ctx: generateProceduralSplats({ ...findScenario('milky_way').params, ...more, seed }).structureCtx, kept: 1 }));
 };
 
 export const cases = {
   async regions({ load, device, encoder, thing, stage }) {
-    const { VtHii, hiiScene, hiiFrameRow, HII_TABLE_ROWS, VT_HII_MAX } = await load('photometric/volume/hii-gpu.ts'), { VtSum } = await load('photometric/volume/hii-sum.ts');
-    const { VtTiles } = await load('photometric/volume/tiles.ts');
+    const { VtHii, hiiScene, hiiFrameRow, HII_TABLE_ROWS, VT_HII_MAX } = await load('kinds/nebula/hii-gpu.ts'), { VtSum } = await load('kinds/nebula/hii-sum.ts');
+    const { VtTiles } = await load('engine/volume/tiles.ts');
     for (const [what, seeds, more] of [['more regions than seats', [101, 202], {}], ['crafted gas, eddies at rest', [101], { craftedGas: true, liveEddies: false }]]) {
       const many = seeds.length > 1, sc = hiiScene(await galaxies(load, seeds, more), 500), hii = new VtHii(device, thing()), sum = new VtSum(device, thing(), new VtTiles(device));
       if (many && sc.regions.length <= VT_HII_MAX) throw Error(`only ${sc.regions.length} regions: the seats are never dealt`);
@@ -32,9 +32,9 @@ export const cases = {
 
   /** The frame's rows, a galaxy's block, its gas, the eye's rows and the fill's, and what the camera and the bands write into them. */
   async systems({ load, device, stage }) {
-    const fill = await load('photometric/volume/fill-tables.ts'), layout = await load('photometric/volume/layout.ts'), { eyeRows } = await load('photometric/volume/starlight.ts');
-    const { systemAnchor } = await load('photometric/volume/origin.ts'), { buildGasMaps, hydrogenPerDust } = await load('photometric/physics/dust/gas-maps.ts'), density = await load('photometric/physics/dust/density.ts');
-    const { hiiScene } = await load('photometric/volume/hii-gpu.ts'), { VtHost } = await load('photometric/volume/host.ts');
+    const fill = await load('engine/volume/fill-tables.ts'), layout = await load('engine/volume/layout.ts'), { eyeRows } = await load('engine/volume/starlight.ts');
+    const { systemAnchor } = await load('engine/volume/origin.ts'), { buildGasMaps, hydrogenPerDust } = await load('makers/galaxy/physics/dust/gas-maps.ts'), density = await load('makers/galaxy/physics/dust/density.ts');
+    const { hiiScene } = await load('kinds/nebula/hii-gpu.ts'), { VtHost } = await load('engine/volume/host.ts');
     const all = await galaxies(load, [101, 202], { localBubble: 1 }), { VT_FRAME_ROWS: F, VT_SYSTEM_ROWS: S } = layout, comps = new Float32Array(2 * fill.VT_FILL_COMP_FLOATS);
     const made = all.map(({ ctx }, i) => {
       const gas = ctx.gas, maps = buildGasMaps(gas, ctx, 64, 64), ism = { alfvenMach: 0.8, drivingB: 0.5, localIsm: 1, localBubble: 1 };
@@ -48,9 +48,9 @@ export const cases = {
     fill.vtSystemComps(made[1].rows, comps.slice(0, fill.VT_FILL_COMP_FLOATS), () => 77);
     const whole = Object.fromEntries(made.flatMap(({ maps, rows, filled, seen }, i) => [[`params ${i}`, maps.params], [`block ${i}`, rows.slice()], [`fill ${i}`, filled], [`gas ${i}`, seen],
       [`gas block ${i}`, fill.vtGasBlock(maps.params, hydrogenPerDust(all[i].ctx.gas, maps.rMin, maps.lnSpan))], [`eye in ${i}`, eyeRows([-1.7, 0.2, 0.004], 0.6)], [`eye out ${i}`, eyeRows([3, 9, 20])]]));
-    const { packPrim } = await load('photometric/volume/tree.ts'), { carriedKey } = await load('photometric/volume/carried-gpu.ts'), prim = new Float32Array(3 * layout.VT_PRIM_FLOATS);
+    const { packPrim } = await load('engine/volume/tree.ts'), { carriedKey } = await load('engine/volume/carried-gpu.ts'), prim = new Float32Array(3 * layout.VT_PRIM_FLOATS);
     packPrim(prim, 0, { centre: [1, 2, 3], kind: 3, rows: [[4, 5, 6], [7, 8, 9], [10, 11, 12]], params: [13, 14, 15, 16], params2: [17, 18, 19, 20] }); packPrim(prim, 2, { centre: [1, 2, 3], kind: 0x105 });
-    const key = Uint32Array.from(carriedKey(1, { starsStay: true, lo: [-1, -2, -0.1], hi: [3, 1, 0.2], level: 4 }));
+    const key = Uint32Array.from(carriedKey({ starsStay: true, given: 1, lo: [-1, -2, -0.1], hi: [3, 1, 0.2], level: 4 }));
     await stage('made', { ...whole, prim, key, comps, 'fill data': fill.vtFillData(made.map((m, i) => ({ rows: m.filled, comps: comps.slice(24 * i, 24 * (i + 1)) })), made.map(m => m.maps.params)), anchor: systemAnchor(made[0].rows, [1.7, -0.3, 0.004]) });
     // The host's own writes: bands, bounds, the camera's origin, the colours of another filter.
     const host = Object.create(VtHost.prototype), hii = hiiScene(all, 1200), lots = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
@@ -70,7 +70,7 @@ export const cases = {
 
   /** Remnants and wind shells, planetary nebulae and their globules: made, given maps, given up. */
   async shells({ load, device, encoder, thing, stage }) {
-    const { VtShells, shellScene } = await load('photometric/volume/remnant-gpu.ts'), pn = await load('photometric/volume/pn-gpu.ts'), { VtTiles } = await load('photometric/volume/tiles.ts');
+    const { VtShells, shellScene } = await load('kinds/remnant/maps.gpu.ts'), pn = await load('kinds/nebula/pn-gpu.ts'), { VtTiles } = await load('engine/volume/tiles.ts');
     const all = (await galaxies(load, [101, 202])).map(g => g.ctx), sc = shellScene(all, 300), shells = new VtShells(device, thing());
     const buffer = (label, rows) => device.createBuffer({ label, size: 16 * rows, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
     const tables = buffer('shell tables', 300 + sc.rows.length / 4);
@@ -97,8 +97,8 @@ export const cases = {
 
   /** Single stars of a view, bit for bit: light, spectrum and seed are what a star's system is made from. */
   async stars({ load, device, stage }) {
-    const { generateProceduralSplats } = await load('photometric/procedural.ts'), { defaultSessionState } = await load('session/renderer-session.ts');
-    const { StellarField } = await load('photometric/scene/stellar-footprint.ts'), { resolvedStarFracOf } = await load('photometric/scene/populations.ts');
+    const { generateProceduralSplats } = await load('makers/galaxy/procedural.ts'), { defaultSessionState } = await load('session/renderer-session.ts');
+    const { StellarField } = await load('makers/galaxy/scene/stellar-footprint.ts'), { resolvedStarFracOf } = await load('makers/galaxy/scene/populations.ts');
     for (const name of ['spiral', 'barred']) {
       const { camera, params } = defaultSessionState(384, 320, name), data = generateProceduralSplats(params), reserved = resolvedStarFracOf(params, data.structureCtx);
       Object.assign(camera, { orbitDistance: 20912.27, panGal: [0.95, 0.42, 0], inclDeg: 22, azDeg: 18, paDeg: 0, sensorShortMm: 6.4, framingCrop: 1 });
@@ -112,13 +112,13 @@ export const cases = {
   },
   /** The body trace: two suns over a world with ground, systems with rings, starspots and a living planet, a fed hole. */
   async body({ load, device, stage }) {
-    const { BodyPass } = await load('photometric/body/pass.ts'), { twoSuns, systemFrames, fedHole } = await load('photometric/body/scene.ts'), { flightFrames, sceneFrame } = await load('photometric/scene/frames.ts');
-    const { makeSystem } = await load('universe/systems/make.ts'), { placed, systemFrame } = await load('photometric/body/system.ts'), { defaultCamera } = await load('core/camera.ts'), { place } = await load('../tests/body/poses.ts');
-    const { makePage } = await load('photometric/body/land/page.ts'), { useCore } = await load('photometric/body/hole/index.ts'), { readFileSync } = await import('node:fs');
+    const { BodyPass } = await load('engine/body/pass.ts'), { twoSuns, systemFrames, fedHole } = await load('engine/body/scene.ts'), { flightFrames, sceneFrame } = await load('universe/scene-frames.ts');
+    const { makeSystem } = await load('universe/systems/make.ts'), { placed, systemFrame } = await load('engine/body/system.ts'), { defaultCamera } = await load('core/camera.ts'), { place } = await load('../tests/body/poses.ts');
+    const { makePage } = await load('kinds/planet/land/page.ts'), { useCore } = await load('kinds/black-hole/index.ts'), { readFileSync } = await import('node:fs');
     globalThis.Worker ??= class { postMessage() {} terminate() {} };
-    const wasm = readFileSync(new URL('../../src/photometric/body/hole/hole-disc.wasm', import.meta.url)); useCore(wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength));
+    const wasm = readFileSync(new URL('../../src/kinds/black-hole/hole-disc.wasm', import.meta.url)); useCore(wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength));
     const K = 10, bands = { channels: [[[.65, 1]], [[.55, .6], [.5, .4]], [[.45, 1]]], z: 0 }, unit = v => v.map(x => x / Math.hypot(...v));
-    const { places } = await load('universe/systems/orbit.ts'), { outward } = await load('photometric/body/system.ts'), { world } = await load('photometric/body/land/relief.ts'), worlds = new Map();
+    const { places } = await load('universe/systems/orbit.ts'), { outward } = await load('engine/body/system.ts'), { world } = await load('kinds/planet/land/relief.ts'), worlds = new Map();
     // The first system with such a body, as it is seen from beside that body: only there does a planet live.
     const time = 5n << 40n, beside = want => {
       for (let seed = 1; seed < 200; seed++) {

@@ -28,7 +28,7 @@ async function through(data: Uint8Array, by: { readable: ReadableStream; writabl
 }
 export interface Picture { width: number; height: number; /** Red, green, blue, alpha; not multiplied. */ data: Uint8ClampedArray }
 
-export async function encodePng(p: Picture, extra: Uint8Array[] = []): Promise<Uint8Array> {
+export async function encodePng(p: Picture, extra: Uint8Array[] = [], srgb = true): Promise<Uint8Array> {
   const { width: w, height: h, data } = p, line = w * 4, raw = new Uint8Array((line + 1) * h);
   for (let y = 0; y < h; y++) {
     // Each row as its difference from the one above: cheap, and good for smooth pictures.
@@ -37,7 +37,7 @@ export async function encodePng(p: Picture, extra: Uint8Array[] = []): Promise<U
   }
   const head = new Uint8Array(13), v = new DataView(head.buffer); v.setUint32(0, w); v.setUint32(4, h); head.set([8, 6, 0, 0, 0], 8);
   const z = await through(raw, new CompressionStream('deflate'), Infinity);
-  return join([Uint8Array.from(SIGN), chunk('IHDR', head), chunk('sRGB', new Uint8Array(1)), ...extra, chunk('IDAT', z), chunk('IEND', new Uint8Array(0))]);
+  return join([Uint8Array.from(SIGN), chunk('IHDR', head), ...srgb ? [chunk('sRGB', new Uint8Array(1))] : [], ...extra, chunk('IDAT', z), chunk('IEND', new Uint8Array(0))]);
 }
 /** The plain kinds only (8 bits, not interlaced, no palette); null for others: let the browser decode those. */
 export async function decodePng(file: Uint8Array): Promise<Picture | null> {

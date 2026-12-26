@@ -1,0 +1,12 @@
+# Pale hide that throws the sun back; the fins dark, with blood near the surface.
+air .84
+skin * grain=.014 high=.16 net=.07 deep=.045 wave=.012 mel=.62 yel=.14 red=.40 belly=.75 rough=.74 blue=.03 big=.045 share=.16 nip=.06
+skin head,jaw grain=.010 net=.04 wave=.004 mel=1.1 rough=.5
+skin *c,*d,*toe* grain=.018 net=.045 deep=.06 mud=.6
+fold hindb,foreb,hindc at=0 n=8 deep=.012 wide=.25 out=.35
+fold neck1,neck2 at=0 n=6 deep=.014 wide=.8 out=.6
+mark a as=back from=.1 to=.9 step=.7 mel=1.5 red=.6 much=.7
+mark b as=patch on=head,jaw at=head,.9,-.1,0 r=.3 edge=.5 mel=2.4
+horn mel=1.9 yel=.35 red=.8 rough=.42
+tip mel=.8 yel=.75 red=.95 rough=.38
+eye iris=.10,.05,.02 rim=.05,.02,.01 pupil=1.4

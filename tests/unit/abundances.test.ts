@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { alphaFePrior, composition, gasPhase, relativeDustToGas, totalAbundances, depletionStrength, CONCORDANCE, ISM_OFFSET } from '../../src/photometric/physics/abundances';
-import { params as p } from '../../src/photometric/physics/data/params';
+import { alphaFePrior, composition, gasPhase, relativeDustToGas, totalAbundances, depletionStrength, CONCORDANCE, ISM_OFFSET } from '../../src/makers/galaxy/physics/abundances';
+import { params as p } from '../../src/makers/galaxy/physics/data/params';
 
 describe('one elemental composition for gas and dust', () => {
   it('reproduces the Concordance N, C, He, Ne, Ar and the Hensley & Draine refractories', () => {
