@@ -7,9 +7,10 @@ import { cameraEye, cameraPlace, cameraRotationMatrix, computeAdaptiveNearClipHr
 import { convert, type Frame } from '../core/frames';
 import { commonIn, KINDS, NONE, oldestStar, sameLaws, share, specIn, withLife, type Common } from '../universe/common';
 import { origins, type Law, type Origin } from '../universe/origins';
-import { galaxySeed, placeOf, type StarPlace } from '../universe/address';
+import { lawsAt, nowIn } from '../universe/now';
+import { galaxySeed, isPlace, placeOf, type StarPlace } from '../universe/address';
 import { seedOf as universeSeed } from '../names/universe';
-import { isCrowd } from '../names/where';
+import { compareStars, isCrowd } from '../names/where';
 import { BORN } from '../universe/systems/remnant';
 import { galaxyOf } from './galaxy-scene';
 import { MOST, MOST_EVER, outward, placed, systemFrame } from '../engine/body/system';
@@ -35,7 +36,7 @@ import { bentScene, readBent } from '../engine/light/lens/places';
 import type { Bent } from '../engine/light/lens/scene';
 
 /** What a link keeps of a system: the seed's numbers, where it stands (scene units), and what was changed. */
-export interface SavedSystem extends Spec { at: V3; edits?: Edits; /** Most bodies in a picture of it, where a person chose. */ most?: number; /** Its star is one of the galaxy's own points, seen until one is near. */ star?: boolean; /** What bends its light or how one flies through it (engine/light/lens/scene.ts). */ bent?: Bent; /** A bookmark of a world with imagined life has it, 0 to 1, whatever the universe's own setting is; that stays as it was. */ imagined?: number }
+export interface SavedSystem extends Spec { at: V3; in?: StarPlace; edits?: Edits; /** Most bodies in a picture of it, where a person chose. */ most?: number; /** Its star is one of the galaxy's own points, seen until one is near. */ star?: boolean; /** What bends its light or how one flies through it (engine/light/lens/scene.ts). */ bent?: Bent; /** A bookmark of a world with imagined life has it, 0 to 1, whatever the universe's own setting is; that stays as it was. */ imagined?: number }
 
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
@@ -46,7 +47,8 @@ export function readSystem(x: unknown): SavedSystem | null {
   if (!Array.isArray(s.at) || s.at.length !== 3 || !s.at.every(v => finite(v) && Math.abs(v) < 1e3)) return null;
   const bent = s.bent === undefined ? undefined : readBent(s.bent);
   if (bent === null) return null;
-  return { ...(bent ? { bent } : {}), seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(isCrowd(s.crowd) ? { crowd: s.crowd } : {}), ...(finite(s.dead) && BORN.includes(s.dead) ? { dead: s.dead } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(share(s.imagined) ? { imagined: share(s.imagined) } : {}), ...(s.fed ? { fed: s.fed } : {}), ...(s.disc !== undefined ? { disc: s.disc } : {}), ...(s.birth ? { birth: s.birth, ...(s.since ? { since: s.since } : {}) } : {}), ...(s.compact ? { compact: s.compact, ...(s.since ? { since: s.since } : {}) } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}), edits: readEdits(s.edits) };
+  if (s.in !== undefined && !isPlace(s.in)) return null;
+  return { ...s.in && { in: s.in }, ...(bent ? { bent } : {}), seed: Math.floor(s.seed), mass: s.mass, age: s.age, metals: s.metals, at: [s.at[0], s.at[1], s.at[2]], ...(finite(s.stars) ? { stars: s.stars } : {}), ...(isCrowd(s.crowd) ? { crowd: s.crowd } : {}), ...(finite(s.dead) && BORN.includes(s.dead) ? { dead: s.dead } : {}), ...(finite(s.light) && s.light > 0 ? { light: s.light } : {}), ...(s.star ? { star: true } : {}), ...(share(s.imagined) ? { imagined: share(s.imagined) } : {}), ...(s.fed ? { fed: s.fed } : {}), ...(s.disc !== undefined ? { disc: s.disc } : {}), ...(s.birth ? { birth: s.birth, ...(s.since ? { since: s.since } : {}) } : {}), ...(s.compact ? { compact: s.compact, ...(s.since ? { since: s.since } : {}) } : {}), ...(finite(s.most) ? { most: Math.min(MOST_EVER, Math.max(2, Math.round(s.most))) } : {}), edits: readEdits(s.edits) };
 }
 export const seedSystem = (saved: SavedSystem, how: Common) => makeSystem(saved.star ? specIn(saved,how) : saved);
 
@@ -72,10 +74,10 @@ export class StarSystemHost {
   }
   private how: Common = NONE;
   /** A star of the galaxy goes by the causes of its universe; a system somebody set up is as it was set up. */
-  private make(saved: SavedSystem): void { this.how = this.common; this.made = seedSystem(saved,this.how); }
-  private get common(): Common { const how = commonIn(this.session.obs), own = share(this.saved?.imagined); return own > how.imagined ? { ...how, imagined: own } : how; }
+  private make(saved: SavedSystem): void { this.how = this.common; this.made = seedSystem(saved, this.how); }
+  private get common(): Common { const base = commonIn(this.session.obs), how = lawsAt(base, nowIn(base, this.session.clock.now)), own = share(this.saved?.imagined); return own > how.imagined ? { ...how, imagined: own } : how; }
   private build(): void {
-    this.how = this.common; this.system = withLife(edited(this.made!, this.saved!.edits ?? {}), this.how);
+    this.all.balls = []; this.how = this.common; this.system = withLife(edited(this.made!, this.saved!.edits ?? {}), this.how);
     this.frame = systemFrame(this.system, sceneFrame(galaxyScale(this.session.params)), this.saved!.at);
     this.key = ''; this.update();
   }
@@ -143,9 +145,11 @@ export class StarSystemHost {
       if (off > reach) continue;
       const lum = lightOf(block[o + Word.log_amp]!), seen = lum / (d * d) / (1 + (off / 4) ** 2);
       rivals.push(seen);
-      if (!(seen > most)) continue;
+      if (!(seen > 0 && seen >= most)) continue;
+      const star = held(block, new Uint32Array(block.buffer, block.byteOffset, block.length), o);
+      if (seen === most && best && compareStars(this.ofStar(star), this.ofStar(best)) >= 0) continue;
       most = seen;
-      best = { ...held(block, new Uint32Array(block.buffer, block.byteOffset, block.length), o), pixels: off, distance: d };
+      best = { ...star, pixels: off, distance: d };
     }
     return best && rivals.filter(x => x > .25 * most).length <= crowd ? best : null;
   }
@@ -153,30 +157,32 @@ export class StarSystemHost {
   stars(near: readonly number[], most = 4000): StarAt[] {
     const blocks = [...this.session.renderer.heldStars?.() ?? []], n = blocks.reduce((s, b) => s + Math.floor(b.length / RADIATIVE_SPLAT_3D_FLOATS), 0), far = new Float32Array(n); let k = 0;
     for (const b of blocks) for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= b.length; o += RADIATIVE_SPLAT_3D_FLOATS) far[k++] = Math.hypot(b[o]! - near[0]!, b[o + 1]! - near[1]!, b[o + 2]! - near[2]!);
-    const limit = n > most ? far.slice().sort()[most - 1]! : Infinity, out: StarAt[] = [], galaxy = this.galaxy, oldest = oldestStar(commonIn(this.session.obs)); k = 0;
+    const limit = n > most ? far.slice().sort()[most - 1]! : Infinity, out: StarAt[] = [], galaxy = this.galaxy, oldest = oldestStar(this.common); k = 0;
     for (const b of blocks) {
       const words = new Uint32Array(b.buffer, b.byteOffset, b.length);
       for (let o = 0; o + RADIATIVE_SPLAT_3D_FLOATS <= b.length; o += RADIATIVE_SPLAT_3D_FLOATS) {
-        if (far[k++]! > limit || out.length >= most) continue;
+        if (far[k++]! > limit) continue;
         const s = starOf(galaxy, this.ctx, held(b, words, o)); if (s.light > 0) out.push(s);
         // A hole alone gives no light to find it by.
         const d = deadBeside(galaxy, s, oldest); if (d?.light) out.push(d);
       }
     }
-    return out;
+    const distance = (s: StarAt) => Math.hypot(...s.at.map((v, i) => v - near[i]!));
+    return out.map(s => ({ s, distance: distance(s) })).sort((a, b) => a.distance - b.distance || compareStars(a.s, b.s))
+      .slice(0, most).map(x => x.s);
   }
   /** What a system of a star seen in the galaxy is made from. */
-  ofStar(s: HeldStar): SavedSystem { const { in: _in, ...star } = starOf(this.galaxy, this.ctx, s); void _in; return { ...star, mass: 1, star: true }; }
+  ofStar(s: HeldStar): SavedSystem { return { ...starOf(this.galaxy, this.ctx, s), mass: 1, star: true }; }
   /** Seed of the galaxy one is in. */
   private get galaxy() { return galaxySeed(universeSeed(this.session.obs), galaxyOf(this.session)); }
   private get ctx() { return this.session.renderer.structure ?? null; }
   /** Where life that spreads began near a star of this galaxy, `at` in scene units (universe/origins.ts): in the last `agoS` seconds of the clock. */
   origins(law: Law, at: readonly number[], reachPc: number, agoS: number): Origin[] { const pc = 1000 * galaxyScale(this.session.params); return origins(this.galaxy, law, [at[0]! * pc, at[1]! * pc, at[2]! * pc], reachPc, this.session.clock.now, agoS, commonIn(this.session.obs)); }
-  private found: { seed: number; place: StarPlace | null } | null = null;
+  private found: { saved: SavedSystem; place: StarPlace | null } | null = null;
   /** The star one is at as an address of its galaxy, also where a link led there. */
   get star(): StarAt | undefined {
     const s = this.saved; if (!s?.star || !s.light) return undefined;
-    if (this.found?.seed !== s.seed) this.found = { seed: s.seed, place: placeOf(this.galaxy, s.seed, s.at) };
+    if (this.found?.saved !== s) this.found = { saved: s, place: s.in ?? placeOf(this.galaxy, s.seed, s.at) };
     const { place } = this.found; return { seed: s.seed, at: s.at, light: s.light, age: s.age, metals: s.metals, ...(s.crowd !== undefined ? { crowd: s.crowd } : {}), ...(s.dead ? { dead: s.dead } : {}), ...(place ? { in: place } : {}) };
   }
 

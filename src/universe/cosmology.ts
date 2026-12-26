@@ -83,6 +83,11 @@ export const growth2 = (z: number) => { const a = 1 + z, e = E(z), D = growth(z)
 export const ETA_NOW = CHI[N]! + DH / Math.sqrt(OR) / 1e6;
 export const etaOf = (z: number) => ETA_NOW - chiAt(z);
 export const zOfEta = (eta: number) => zAtChi(ETA_NOW - eta);
+/** Time is asked for in steps of 1 Mpc of conformal time (3.3 Myr today), so that the same galaxy asked for twice is the same to the last bit. */
+export const snap = (eta: number) => Math.min(ETA_NOW, Math.round(eta - ETA_NOW) + ETA_NOW);
+// source: the catalogue's original inversion range, 0 ≤ redshift ≤ 40.
+const lookback = Float64Array.from(AGE, t => -t);
+export const zAtAge = (ageGyr: number) => Math.min(40, exp(seek(lookback, -ageGyr) * DL) - 1);
 export const COSMOLOGY: Cosmology = {
   eta: a => etaOf(1 / a - 1), a: eta => 1 / (1 + zOfEta(eta)), age: a => ageAt(1 / a - 1), growth: a => growth(1 / a - 1),
   etaNow: ETA_NOW, chiMax: chiAt(1090),

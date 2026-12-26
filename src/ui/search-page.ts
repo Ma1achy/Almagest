@@ -1,3 +1,4 @@
+import { sameStar } from '../names/where';
 import { onScreen, targetAt } from './target-at';
 /** Find: what is near, galaxies, planets and what was visited, and whatever a word or a question leads to. It comes with the engine. */
 import { heard, spawn } from '../core/spawn';
@@ -138,7 +139,7 @@ export class SearchPage {
   found(text: string): Row[] {
     const kind = GALAXIES.find(g => g[1] === text)?.[1], of = kind ? this.things('Galaxies').filter(r => { const f = this.formOf(r.id), k = f && kindOf(f); return k === kind || kind === 'spiral' && k === 'barred spiral'; }).map(r => ({ ...r, apart: false })) : [];
     this.begin(); this.ask(text.length > 1 ? text : '', 24);
-    const e = this.m.engine!, here = e.surroundings().star, near = new Map(e.targets().map(t => [t.id, t])), out = this.hits.map((h, i) => { const w = h.where, t = w.star && here && w.star.seed === here.seed ? near.get(w.body ?? '') : undefined; return t ? this.ball(t) : this.hit(h, i); });
+    const e = this.m.engine!, here = e.surroundings(), near = new Map(e.targets().map(t => [t.id, t])), out = this.hits.map((h, i) => { const w = h.where, t = sameStar(w, here) ? near.get(w.body ?? '') : undefined; return t ? this.ball(t) : this.hit(h, i); });
     out.unshift(...of); out.push(...this.again());
     return this.note && !of.length && !/^Looked|^Among/.test(this.note) && this.note !== 'Nothing found' ? [...out, { id: 'note', name: this.note, head: true }] : out;
   }
@@ -168,7 +169,7 @@ export class SearchPage {
     const seed = /^(?:seed |galaxy )?(\d{1,6})$/.exec(text);
     if (seed && Number(seed[1]) > 0) out.push({ id: 'seed-found', name: 'Galaxy ' + Number(seed[1]), lead: 'Seed', sign: { kind: 'galaxy', form: this.formOf('scene-' + e.session.activeScenario.id) ?? FORMS.spiral! }, run: () => { m.page = null; m.sound('ok'); e.setSeed(Number(seed[1])); }, does: 'Make' });
     const score = (r: string) => { const n = r.toLowerCase(); return n.startsWith(text) ? 0 : n.split(/[\s·,(]+/).some(w => w.startsWith(text)) ? 1 : text.split(/\s+/).every(w => n.includes(w)) ? 2 : 9; };
-    const here = e.surroundings().star?.seed, mine = e.own.list().filter(o => o.where.star.seed !== here).map((o, i): Row => ({ id: 'own-' + i, name: o.name, lead: 'Your name', sign: { kind: o.where.body.includes('-') ? 'moon' : /\d/.test(o.where.body) ? 'rock' : 'star' }, run: () => { this.shut(); if (!e.goWhere(o.where)) return m.tell('No way there', 'amber'); m.mode = e.mode; m.tell(o.name); }, does: 'Go' }));
+    const here = e.surroundings(), mine = e.own.list().filter(o => !sameStar(o.where, here)).map((o, i): Row => ({ id: 'own-' + i, name: o.name, lead: 'Your name', sign: { kind: o.where.body.includes('-') ? 'moon' : /\d/.test(o.where.body) ? 'rock' : 'star' }, run: () => { this.shut(); if (!e.goWhere(o.where)) return m.tell('No way there', 'amber'); m.mode = e.mode; m.tell(o.name); }, does: 'Go' }));
     const pool: Row[] = [...near, ...this.places(), ...mine, ...text.length > 2 ? this.nebulae() : [], ...(e.system ? [] : [{ id: 'go-world', name: 'World', lead: 'Star system', sign: { kind: 'sea' } as const, run: () => m.goTo('world', 'World'), does: 'Go' }]),
       ...m.sceneRows().map(r => this.scene({ ...r, apart: false })), ...m.pictures.map(x => this.visited(x)),
       ...ACTIONS.filter(a => NAMED.has(a.id)).map((a): Row => ({ id: 'do-' + a.id, name: a.label, text: m.sign(a.id), run: () => { m.page = null; m.act(a.id); }, does: 'Do' })),

@@ -1,7 +1,7 @@
 import { numberOf, readNumber } from '../../names/number';
 import { USUAL_UNIVERSE } from '../../names/universe';
 import { FarStars } from '../../search/far';
-import { keptDrawingSeed } from '../../universe/address';
+import { drawnSeed, galaxySeed } from '../../universe/address';
 import { keyOf, openCatalogue } from '../../universe/catalogue';
 import { findPlace, type PlaceId, type UniversePlace } from '../bench/places';
 import { Unverified } from './proof';
@@ -26,8 +26,8 @@ export class ProofPlaces {
     if (id === 'cluster' || id === 'merger') throw new Unverified('No catalogue target for this camera.');
     const target = address(id === 'galaxy' ? field : id === 'ground' ? rock : sea);
     const { galaxy } = target;
-    if (keptDrawingSeed(USUAL_UNIVERSE, galaxy) !== undefined)
-      throw new Unverified('Galaxy ' + keyOf(galaxy) + ' uses a drawing seed from led-to.json.');
+    if (drawnSeed(USUAL_UNIVERSE, galaxy) >>> 0 !== galaxySeed(USUAL_UNIVERSE, galaxy))
+      throw new Unverified('Galaxy ' + keyOf(galaxy) + ' has a drawing seed that does not match its address.');
     const where: UniversePlace['where'] = { galaxy };
     if (id !== 'disc' && id !== 'galaxy') {
       const star = target.star && this.stars.star(galaxy, target.star);

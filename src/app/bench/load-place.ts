@@ -10,7 +10,8 @@ import { galaxyScene } from '../../session/galaxy-scene';
 import type { SavedSystem } from '../../session/star-system';
 import { drawnSeed } from '../../universe/address';
 import { keyOf, openCatalogue, type Sky } from '../../universe/catalogue';
-import { ETA_NOW } from '../../universe/cosmology';
+import { commonIn } from '../../universe/common';
+import { nowIn } from '../../universe/now';
 import type { Address, GalaxyRecord } from '../../universe/interface';
 import type { StarSystem } from '../../universe/systems/record';
 import type { Galaxy } from '../../universe/census/galaxy';
@@ -42,7 +43,7 @@ export interface PlaceSession {
     readonly frame: Frame | null;
     readonly scene: BodyScene | null;
   };
-  universe?: { record(where: { galaxy: Address }): Promise<GalaxyRecord> } | null;
+  universe?: { record(where: { galaxy: Address }, eta?: number): Promise<GalaxyRecord> } | null;
   setBodies(scene: BodyScene | null): void;
   setObs(patch: Partial<ObsState>): void;
   setCamera(patch: Partial<CameraState>): void;
@@ -155,14 +156,14 @@ export async function loadUniversePlace(
   place: UniversePlace,
   options: { sky?: Pick<Sky, 'recordNow'> } = {},
 ): Promise<LoadedPlace> {
-  const sky = options.sky;
+  const sky = options.sky, { eta } = nowIn(commonIn(session.obs), place.moment);
   const record = sky
-    ? sky.recordNow(place.where.galaxy, ETA_NOW)
+    ? sky.recordNow(place.where.galaxy, eta, true)
     : session.universe
-      ? await session.universe.record({ galaxy: place.where.galaxy })
-      : sharedCatalogue(place.seed).recordNow(place.where.galaxy, ETA_NOW);
+      ? await session.universe.record({ galaxy: place.where.galaxy }, eta)
+      : sharedCatalogue(place.seed).recordNow(place.where.galaxy, eta, true);
 
-  const galaxyParams = galaxyScene(record.galaxy as Galaxy, drawnSeed(place.seed, place.where.galaxy), session.qualityTier);
+  const galaxyParams = galaxyScene(record.galaxy as Galaxy, drawnSeed(place.seed, record.address), session.qualityTier, record.eta);
   const { width, height } = session.camera;
 
   // Clear previous system and switch the session to this real universe galaxy.
@@ -239,7 +240,7 @@ export async function loadUniversePlace(
   // Star-system, planet, ground, and plants places: open the real star system.
   const star = place.where.star;
   if (!star) throw new Error(`Benchmark place '${place.id}' requires a star address`);
-  session.starSystem.open({ ...specOf(star), at: star.at, star: true });
+  session.starSystem.open({ ...specOf(star), at: star.at, in: star.in, star: true });
   if (place.where.body) session.starSystem.keep(place.where.body);
   session.starSystem.update();
 

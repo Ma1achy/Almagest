@@ -1,3 +1,4 @@
+import { keyOf, addressRow } from './rows';
 // The catalogue as the sky behind the scene. Every galaxy listed is one entry of the catalogue; it goes into the
 // buffers that the sky's shaders read (sky-and-lensing/sky-layers.wgsl, field-tiles.wgsl). There is no other sky of galaxies. Data only: no device, no page.
 //
@@ -31,7 +32,7 @@ export function axesOf(z: Vec3, turn: number): [Vec3, Vec3, Vec3] {
 
 /** One listed galaxy. */
 export interface Seen {
-  /** `keyOf` its address. */ key: string; row: number; name: [hi: number, lo: number];
+  /** `keyOf` its address. */ key: string; eta?: number; row: number; name: [hi: number, lo: number];
   /** Mpc from `Listing.from`. */ at: Vec3; axis: Vec3; turn: number; z: number; kind: number; satellite: boolean;
   /** Light after dust in the eight bands, r-band Suns. */ light: Float32Array;
   /** Share of the r light in the spheroid, by band 0..7. */ ball: Float32Array;
@@ -47,9 +48,7 @@ const octahedral = (u: number, v: number): Vec3 => {
 /** Kinds with no smooth disc (light.ts KINDS). */
 const PATCHY = new Set([4, 5, 7]);
 
-/** A galaxy's address as text: the key of lists and links (as catalogue.ts keyOf, without loading it). */
-export const keyOf = (a: { level: number; cell: Vec3; path: number[] }) => `${a.level}/${a.cell.join('/')}/${a.path.join('/')}`;
-
+export { keyOf } from './rows';
 /** Mpc from a to b: cells first, so nothing large is rounded. */
 export const between = (a: Place, b: Place): Vec3 => [0, 1, 2].map(i => b.cell[i]! - a.cell[i]! + (b.offset[i]! - a.offset[i]!) / MPC_PC) as Vec3;
 
@@ -59,13 +58,13 @@ export function readEntries(e: FarEntries, from: Place, most = Infinity): Seen[]
   for (let i = 0; i < Math.min(e.count, most); i++) {
     const o = i * ENTRY_BYTES, flags = v.getUint16(o + 18, true), L = (w: number) => readFlux(v, o, w);
     const at = [0, 1, 2].map(a => v.getInt32(o + 4 * a, true) - from.cell[a]! + (e.offset[3 * i + a]! - from0[a]!)) as Vec3;
-    const address = e.address.subarray(7 * i, 7 * i + 7), light = e.light.slice(8 * i, 8 * i + 8);
+    const light = e.light.slice(8 * i, 8 * i + 8);
     const old = L(32), disc = L(34), mid = L(36), young = L(38), all = Math.max(1e-9, old + disc + mid + young);
     // The spheroid is made of old stars only: its share of each band is its share of the old light, thinned by the young light there.
     const recent = (mid + young) / all, ball = new Float32Array(8);
     for (let b = 0; b < 8; b++) { const y = recent * YOUNG[b]!; ball[b] = Math.min(1, old / Math.max(1e-9, old + disc) * (1 - recent) / (1 - recent + y)); }
     out.push({
-      key: keyOf({ level: address[0]!, cell: [address[1]!, address[2]!, address[3]!], path: [...address.subarray(4)].filter(x => x >= 0) }),
+      key: keyOf(addressRow(e, i)), eta: e.eta[i],
       row: i, name: [e.name[2 * i]!, e.name[2 * i + 1]!], at, light, ball,
       axis: octahedral(v.getInt16(o + 24, true) / 32767, v.getInt16(o + 26, true) / 32767), turn: v.getUint16(o + 28, true) / 65536,
       z: 2 ** (v.getUint16(o + 30, true) / 5000) - 1, kind: flags >> 4 & 15, satellite: !!(flags & 1), fade: (flags >> 8) / 255,

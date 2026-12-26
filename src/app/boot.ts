@@ -29,7 +29,7 @@ import { Engine } from '../ui/engine';
 import { Overlay } from '../ui/overlay';
 import { Instruments } from './instruments';
 import { onFilm } from '../ui/film-parts';
-import { besideLink, createHistory, readLink } from '../ui/history';
+import { createHistory, readLink } from '../ui/history';
 import { duration } from '../ui/say';
 import { createSchema } from '../ui/schema';
 import { readHash } from '../names/place';
@@ -122,8 +122,7 @@ export async function boot(ui: Interface): Promise<void> {
   });
   const history = createHistory(session, schema, changed, fromHash, {save: () => engine.extra(), load: x => engine.putExtra(x as ReturnType<Engine['extra']>)});
   engine.connect(schema, history);
-  const beside = besideLink(opened);
-  if (fromHash && beside) engine.putExtra(beside as ReturnType<Engine['extra']>);
+  if (fromHash?.extra) engine.putExtra(fromHash.extra as ReturnType<Engine['extra']>);
 
   const setGuiVisible = (visible: boolean) => { if (digicam.hidden === visible) digicam.act('hide'); glass.ask(); };
   installViewerApi(session, digicam, {syncModeUi: changed, applyPreset: id => engine.loadScene(id), runSurprise: () => engine.surprise(), setAllGuiVisible: setGuiVisible, switchCameraMode: mode => engine.setMode(mode)});
@@ -195,7 +194,7 @@ export async function boot(ui: Interface): Promise<void> {
     else session.markDirty();
   };
   const tick = (now: number) => {
-    const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
+    const dtSec = Math.max(0, (now - lastFrameTime) * 0.001);
     lastFrameTime = now;
     // The hands in steps of their own, then what goes by itself.
     engine.given = NO_FLY_INPUT; glass.read(now);

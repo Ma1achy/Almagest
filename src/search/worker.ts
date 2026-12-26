@@ -24,8 +24,8 @@ const askFar = <T>(q: AskFar): Promise<T | null> => {
   }));
   before = mine; return mine;
 };
-const far = (universe: number): Far | undefined => typeof Worker === 'undefined' ? undefined : (galaxy, star, how) => askFar<StarAt>({ universe, how, galaxy, star });
-const rings = (universe: number): Rings | undefined => typeof Worker === 'undefined' ? undefined : (l, k) => askFar<StarAt[]>({ universe, how: l.how ?? NONE, galaxy: l.galaxy, ring: { at: l.at, k, ...l.params && { params: l.params } } });
+const far = (universe: number): Far | undefined => typeof Worker === 'undefined' ? undefined : (galaxy, star, how, now) => askFar<StarAt>({ universe, how, now, galaxy, star });
+const rings = (universe: number): Rings | undefined => typeof Worker === 'undefined' ? undefined : (l, k) => askFar<StarAt[]>({ universe, how: l.how ?? NONE, now: l.now, galaxy: l.galaxy, ring: { at: l.at, k, ...l.params && { params: l.params } } });
 /** `outside`: who has the stars that are not in the picture; else it is asked in a worker of its own. */
 export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
   let pages: Promise<ReturnType<typeof fieldService>> | undefined;

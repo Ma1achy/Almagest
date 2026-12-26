@@ -6,13 +6,13 @@ import { CameraStarfieldRefiner } from '../makers/galaxy/subsystems/camera-starf
 import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
 import { RADIATIVE_SPLAT_3D_FLOATS as N, Word, type ProceduralGalaxyParams } from '../makers/galaxy/types';
 import type { Galaxy } from '../universe/census/galaxy';
-import { isAddress, type GalaxyAt, type StarAt, type V3 } from '../names/where';
+import { compareStars, isAddress, type GalaxyAt, type StarAt, type V3 } from '../names/where';
 import { vtCellSize } from '../universe/lattice';
 import { deadBeside, held, starOf } from '../session/star';
 import { DEAD, drawnSeed, galaxySeed, wordOf, type StarPlace } from '../universe/address';
 import type { Sky } from '../universe/catalogue';
 import { NONE, oldestStar, type Common } from '../universe/common';
-import { nowIn } from '../universe/now';
+import { lawsAt, nowIn } from '../universe/now';
 import type { Address } from '../universe/interface';
 
 export class StarField {
@@ -30,7 +30,7 @@ export class StarField {
         for (let o = 0; o + N <= block.length; o += N) add(starOf(this.galaxy, this.ctx, held(block, words, o)));
       }
     }
-    const far = (s: StarAt) => Math.hypot(...s.at.map((v, i) => v - at[i]!)); return out.map(s => [far(s), s] as const).sort((p, q) => p[0] - q[0] || p[1].seed - q[1].seed).map(p => p[1]);
+    const far = (s: StarAt) => Math.hypot(...s.at.map((v, i) => v - at[i]!)); return out.map(s => [far(s), s] as const).sort((p, q) => p[0] - q[0] || p[1].seed - q[1].seed || compareStars(p[1], q[1])).map(p => p[1]);
   }
   star(p: StarPlace): StarAt | null {
     if (p[4] >= DEAD && p[0]) {
@@ -53,13 +53,13 @@ export class StarField {
 const SINGLE = 6, SMALLEST = 15;
 export class FarStars {
   private readonly fields = new Map<string, StarField | null>();
-  constructor(private readonly sky: Pick<Sky, 'recordNow'>, private readonly universe: number, private readonly how: Common = NONE) {}
+  constructor(private readonly sky: Pick<Sky, 'recordNow'>, private readonly universe: number, private readonly how: Common = NONE, private readonly now = nowIn(how)) {}
   /** The star field of a galaxy; null in galaxies that are merging. `params`: of a scene that is no record of the catalogue, as it stands. */
   field(g: GalaxyAt, params?: ProceduralGalaxyParams): StarField | null {
     const key = JSON.stringify([g, params ?? null]); let f = this.fields.get(key);
     if (f === undefined) {
-      const p = isAddress(g) ? galaxyScene(this.sky.recordNow(g, nowIn(this.how).eta).galaxy as Galaxy, drawnSeed(this.universe, g)) : params ? tiered(params, 'desktop_96k') : null;
-      f = !p || isComposed(p) ? null : new StarField(p, galaxySeed(this.universe, g), oldestStar(this.how));
+      const p = isAddress(g) ? galaxyScene(this.sky.recordNow(g, this.now.eta).galaxy as Galaxy, drawnSeed(this.universe, g), undefined, this.now.eta) : params ? tiered(params, 'desktop_96k') : null;
+      f = !p || isComposed(p) ? null : new StarField(p, galaxySeed(this.universe, g), oldestStar(lawsAt(this.how, this.now)));
       if (this.fields.size > 2) this.fields.delete(this.fields.keys().next().value!);
       this.fields.set(key, f);
     }

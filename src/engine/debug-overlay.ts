@@ -26,7 +26,7 @@ import { flatBox, flatCells, flatGround } from './flat-cells';
 
 export function treeUse({ nodes, used, room }: TreePicture) {
   return [`${nodes.length} cells`, `Nodes ${used.nodes} / ${room.nodes}   Brick slots ${used.dustSlots} / ${room.dustSlots}`,
-    `Stars in cells ${used.stars} / ${room.stars}   Bytes ${used.bytes} / ${room.bytes}`];
+    `Stars ${used.stars} / ${room.stars}   Bytes ${used.bytes} / ${room.bytes}`];
 }
 
 export function anyVectorOverlayActive(cfg: DebugOverlayConfig): boolean {

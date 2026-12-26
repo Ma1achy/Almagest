@@ -4,7 +4,9 @@ import type { Survey } from './survey';
 //
 //   const sky = new Pool(4, failed => spawn('universe', () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), failed));
 import { noteFault } from '../core/spawn';
-import { pickRows, addressRow, type Options } from './catalogue';
+import { pickRows } from './entries';
+import { addressRow, compareAddress } from './rows';
+import type { Options } from './catalogue';
 import { ENTRY_BYTES, type Address, type Catalogue, type Clock, type Cone, type FarEntries, type Haloes, type Place } from './interface';
 
 /** What pool and worker say to each other. */
@@ -27,7 +29,7 @@ export function join(parts: FarEntries[], low: boolean): FarEntries {
     (all as unknown as Record<string, unknown>)[k] = whole;
   }
   const rows = Array.from({ length: n }, (_, i) => i), r = all.rank, m = all.name, s = low ? 1 : -1;
-  rows.sort((a, b) => s * (r[a]! - r[b]!) || m[2 * a]! - m[2 * b]! || m[2 * a + 1]! - m[2 * b + 1]!);
+  rows.sort((a, b) => s * (r[a]! - r[b]!) || m[2 * a]! - m[2 * b]! || m[2 * a + 1]! - m[2 * b + 1]! || compareAddress(addressRow(all, a), addressRow(all, b)));
   return pickRows(all, rows);
 }
 
