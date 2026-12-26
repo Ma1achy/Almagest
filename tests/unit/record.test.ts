@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { plain, record, spread } from '../../src/app/record';
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 it('keeps addresses and places out of what it writes down', () => {
-  expect(plain('at f (https://some.site/a/b.js?x=1:3:4) in $HOME/x.ts and C:\\Users\\somebody\\y')).toBe('at f (<address>) in <path> and <path>');
+  expect(plain('at f (https://some.site/a/b.js?x=1:3:4) in /Users/somebody/x.ts and C:\\Users\\somebody\\y')).toBe('at f (<address>) in <path> and <path>');
 });
 it('tells the usual and the longest frame', () => { expect(spread([10, 12, 11, 300])).toEqual({ count: 4, median: 12, p95: 300, p99: 300, longest: 300 }); expect(spread([])).toMatchObject({ count: 0, median: null }); });
 it('hands over one file with the machine, the errors and the state, and puts the console back', () => {

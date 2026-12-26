@@ -8,13 +8,13 @@ Numbers are **counted**, **measured** (on software WebGPU, so never as a time) o
 
 | Step | What | Where |
 |---|---|---|
-| Primitive | fifth kind of octree prim, `FLOW` | `src/photometric/volume/layout.ts:62`, record `src/photometric/volume/flow.ts:242` |
-| Shader | box, steps, reads, light | `src/shaders/photometric/volume/flow.wgsl` |
-| Texture | one rgba8 3D texture for all pieces (three light channels, one dust), six levels; one r8 block map | `src/photometric/volume/flow.ts:312` |
-| Library piece | 768x128x128 cells, two lobes; **3.1 MB file, 57 MB on the GPU** (7 MB without the finest level, used on phones) | `src/photometric/physics/data/flow-young-star.flow`, maker `tools/objects/live-jets/bake.py` |
-| Light | three line groups through the engine's band tables | `src/photometric/spectra.ts:672`, `physics/gas/flow-spectra.ts` |
-| Far view | 64 points in the star pass, and one for the star | `src/photometric/volume/flow.ts:256` |
-| Seeded jets | `params.jets = n`, one per young cluster; or `params.flows = [...]` placed by hand | `src/photometric/volume/flow.ts:298` |
+| Primitive | fifth kind of octree prim, `FLOW` | `src/engine/volume/layout.ts:62`, record `src/engine/volume/flow.ts:242` |
+| Shader | box, steps, reads, light | `src/engine/volume/shaders/flow.wgsl` |
+| Texture | one rgba8 3D texture for all pieces (three light channels, one dust), six levels; one r8 block map | `src/engine/volume/flow.ts:312` |
+| Library piece | 768x128x128 cells, two lobes; **3.1 MB file, 57 MB on the GPU** (7 MB without the finest level, used on phones) | `src/makers/galaxy/physics/data/flow-young-star.flow`, maker `tools/objects/live-jets/bake.py` |
+| Light | three line groups through the engine's band tables | `src/makers/galaxy/spectra.ts:672`, `makers/galaxy/physics/gas/flow-spectra.ts` |
+| Far view | 64 points in the star pass, and one for the star | `src/engine/volume/flow.ts:256` |
+| Seeded jets | `params.jets = n`, one per young cluster; or `params.flows = [...]` placed by hand | `src/engine/volume/flow.ts:298` |
 
 **Not in the first load:** the file is fetched when a scene first asks for a piece, and the two extra kernels are compiled then. Before the file arrives nothing of the jet is drawn; before the kernels are ready it is its points, with all its light.
 
@@ -22,21 +22,21 @@ Numbers are **counted**, **measured** (on software WebGPU, so never as a time) o
 
 | Joint | Line |
 |---|---|
-| Shader comments uncommented only for a scene with a flow | `src/photometric/volume/flow-wgsl.ts:6` |
-| Module goes into the march | `src/shaders/photometric/dust-volume-march.wgsl:7` |
-| Tile goes to the prim kernel if its ray crosses a box | `src/shaders/photometric/dust-volume-march.wgsl:1026` |
-| A span collects its flows | `src/shaders/photometric/dust-volume-march.wgsl:2235` |
-| Thin spans: one column of dust, the flow stepped inside it | `src/shaders/photometric/dust-volume-march.wgsl:2252` |
-| Dense spans: the flow stepped inside each dust step | `src/shaders/photometric/dust-volume-march.wgsl:2317` |
-| The same two in the undivided march | `src/shaders/photometric/dust-volume-march.wgsl:680`, `src/shaders/photometric/dust-volume-march.wgsl:748` |
-| Packets become band flux | `src/shaders/photometric/tile-cull-count.wgsl:133` |
-| Two extra kernels compiled | `src/photometric/dust-volume.ts:546` |
-| Kernels chosen for the frame | `src/photometric/dust-volume.ts:1256` |
-| Distant-camera pages stand aside while a flow is drawn | `src/photometric/dust-volume.ts:1101` |
-| Boxes attached to octree nodes | `src/photometric/volume/host.ts:452` |
-| Texture, map and records in the one bind group | `src/photometric/volume/host.ts:515` |
-| Packets written behind the catalogue | `src/photometric/renderer.ts:1692` |
-| Near plane pulled in front of a close flow | `src/photometric/renderer.ts:2118` |
+| Shader comments uncommented only for a scene with a flow | `src/engine/volume/flow-wgsl.ts:6` |
+| Module goes into the march | `src/engine/volume/shaders/dust-volume-march.wgsl:7` |
+| Tile goes to the prim kernel if its ray crosses a box | `src/engine/volume/shaders/dust-volume-march.wgsl:1026` |
+| A span collects its flows | `src/engine/volume/shaders/dust-volume-march.wgsl:2235` |
+| Thin spans: one column of dust, the flow stepped inside it | `src/engine/volume/shaders/dust-volume-march.wgsl:2252` |
+| Dense spans: the flow stepped inside each dust step | `src/engine/volume/shaders/dust-volume-march.wgsl:2317` |
+| The same two in the undivided march | `src/engine/volume/shaders/dust-volume-march.wgsl:680`, `src/engine/volume/shaders/dust-volume-march.wgsl:748` |
+| Packets become band flux | `src/engine/points/shaders/tile-cull-count.wgsl:133` |
+| Two extra kernels compiled | `src/engine/volume/dust-volume.ts:546` |
+| Kernels chosen for the frame | `src/engine/volume/dust-volume.ts:1256` |
+| Distant-camera pages stand aside while a flow is drawn | `src/engine/volume/dust-volume.ts:1101` |
+| Boxes attached to octree nodes | `src/engine/volume/host.ts:452` |
+| Texture, map and records in the one bind group | `src/engine/volume/host.ts:515` |
+| Packets written behind the catalogue | `src/engine/renderer.ts:1692` |
+| Near plane pulled in front of a close flow | `src/engine/renderer.ts:2118` |
 
 No second march, tree or pipeline: a flow's steps are sub-intervals of the march's own step on the same ray, and go into the same sums (`ks_interval`), so the galaxy's dust in front, between and behind is applied by the code that was there.
 
@@ -94,8 +94,8 @@ Beside `youngstar-6.png` at full size the live jet holds fronts as thin and edge
 ## 6. For the next object
 
 1. Make the volume: any `[4][z][y][x]` array, three light channels per volume and one of dust (tau_V a cell), sides multiples of 32. Call `write` in `bake.py`; it makes the levels, equalises their light, packs the blocks and picks the far points.
-2. Put the file beside the jet's and name it in `FLOW_PIECES` (`src/photometric/volume/flow.ts:44`).
-3. If its light is not shock lines, add its three groups to `FLOW_SPECTRA` (`physics/gas/flow-spectra.ts`) and name them in the file's header. A header's `source` puts a star at the origin.
+2. Put the file beside the jet's and name it in `FLOW_PIECES` (`src/engine/volume/flow.ts:44`).
+3. If its light is not shock lines, add its three groups to `FLOW_SPECTRA` (`makers/galaxy/physics/gas/flow-spectra.ts`) and name them in the file's header. A header's `source` puts a star at the origin.
 4. Place it: `params.flows = [{ piece, centre, seed, axis?, lengthPc?, lumLsun?, dust? }]`.
 
 Nothing else is needed: march, octree, hand-over, filters and conservation come with it. A remnant or planetary nebula fits as it is. A disc needs its dust channel (`dust: 1`), which is stepped and tested but which no piece uses yet; a disc that scatters starlight needs one more term where `fl_step` adds light.

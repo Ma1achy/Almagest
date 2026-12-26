@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 APP = Path(__file__).resolve().parents[2]
-PHOTO = APP / "src/photometric"
+PHOTO = APP / "src"
 
 
 def photometry(folder, star="standard"):
@@ -13,14 +13,14 @@ def photometry(folder, star="standard"):
     fnu = flam * wave**2 / 2.99792458e18
     grid = (
         np.array(
-            json.loads((PHOTO / "default_sed_v2.json").read_text())["scrubber"][
+            json.loads((PHOTO / "generated/default_sed_v2.json").read_text())["scrubber"][
                 "wavelength_um"
             ]
         )
         * 1e4
     )
     bands = {}
-    for line in (PHOTO / "generated/config.ts").read_text().splitlines():
+    for line in (PHOTO / "engine/config.ts").read_text().splitlines():
         if '"svoFilterId"' in line and '"weights"' in line:
             b = json.loads(line.strip().rstrip(","))
             bands[b["id"]] = b

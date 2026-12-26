@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { grainAlbedo, grainG, grainK } from '../../src/photometric/physics/dust/grain';
+import { grainAlbedo, grainG, grainK } from '../../src/makers/galaxy/physics/dust/grain';
 import {
   H, KB, KPC, MEC2_EV, NU_MAX, NU_MIN, PC, RYDBERG, SIGMA_T, SpectralDomainError, integrateLog, nuOfEv, nuOfUm, planck,
-} from '../../src/photometric/physics/spectrum/domain';
+} from '../../src/core/spectrum-domain';
 import {
   ATOMIC, CMB, bethellBergin, breitWheeler, dustOptics, gasCrossSection, kleinNishina, pairOnAtom, photoionisation, photonPairOpacity,
-} from '../../src/photometric/physics/spectrum/opacity';
+} from '../../src/makers/galaxy/physics/spectrum/opacity';
 import {
   freeFreeEmissivity, freeFreeOpacity, freeFreeSlab, gauntFF, plasmaFrequency, plasmaPropagation,
-} from '../../src/photometric/physics/spectrum/freefree';
-import { apertureFor, channelTransport, topHat } from '../../src/photometric/physics/spectrum/band';
-import { channelBand } from '../../src/photometric/physics/spectrum/passband';
-import { coEinsteinA, coFrequency, h21OpacityPerColumn, lineExcess, H21, annihilationPhotons } from '../../src/photometric/physics/spectrum/lines';
+} from '../../src/makers/galaxy/physics/spectrum/freefree';
+import { apertureFor, channelTransport, topHat } from '../../src/makers/galaxy/physics/spectrum/band';
+import { channelBand } from '../../src/makers/galaxy/physics/spectrum/passband';
+import { coEinsteinA, coFrequency, h21OpacityPerColumn, lineExcess, H21, annihilationPhotons } from '../../src/makers/galaxy/physics/spectrum/lines';
 
 const near = (a: number, b: number, rel: number) => expect(Math.abs(a / b - 1), `${a} against ${b}`).toBeLessThan(rel);
 /** Ratio of a function just above and just below x. */

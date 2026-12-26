@@ -4,20 +4,20 @@
 // itself: the keys by which DustVolume and the renderer keep a deposit, a layer or a table are not tested here. Only
 // drawn pictures of the same bands after different ones test those.
 import { afterEach, expect, it, vi } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { bandScattering, compileBandLut, displaySupplements, hydrogenLineFlux, nebularGroupLight } from '../../src/photometric/spectra';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { bandScattering, compileBandLut, displaySupplements, hydrogenLineFlux, nebularGroupLight } from '../../src/makers/galaxy/spectra';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
-import { DIR_BLOCKS, DIR_ROWS } from '../../src/photometric/volume/dust-ir';
-import type { VtGasMaps } from '../../src/photometric/volume/gas';
-import { sceneFrame } from '../../src/photometric/scene/frames';
-import { placedFrame } from '../../src/photometric/volume/origin';
-import { FlowLibrary, FlowScene } from '../../src/photometric/volume/flow';
-import { VtHost, type GalaxyBands } from '../../src/photometric/volume/host';
-import { VT_IDENTITY } from '../../src/photometric/volume/placement';
-import { starlightBudget, type Starlight } from '../../src/photometric/volume/starlight';
-import type { ObsState } from '../../src/photometric/types';
+import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { DIR_BLOCKS, DIR_ROWS } from '../../src/engine/volume/dust-ir';
+import type { VtGasMaps } from '../../src/engine/volume/gas';
+import { sceneFrame } from '../../src/universe/scene-frames';
+import { placedFrame } from '../../src/engine/volume/origin';
+import { FlowLibrary, FlowScene } from '../../src/engine/volume/flow';
+import { VtHost, type GalaxyBands } from '../../src/engine/volume/host';
+import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
+import { starlightBudget, type Starlight } from '../../src/engine/volume/starlight';
+import type { ObsState } from '../../src/makers/galaxy/types';
 import { madeUpGpu } from './made-up-gpu';
 
 afterEach(() => { vi.restoreAllMocks(); });

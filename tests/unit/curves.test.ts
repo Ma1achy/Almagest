@@ -13,7 +13,7 @@ it('conserves SVO pivots and absolute AB photon integrals on the SED grid', () =
 });
 
 it('uses verified instrumental calibrations for counts, including NISP and CASU', async () => {
-  const { REGISTERED_BANDS } = await import('../../src/photometric/generated/config');
+  const { REGISTERED_BANDS } = await import('../../src/engine/config');
   for (const filter of registry.filters) {
     const b = REGISTERED_BANDS.find(b => b.id === filter.id)!;
     expect(b.pivotWavelengthUm).toBe(filter.lambda_pivot_um);
@@ -28,7 +28,7 @@ it('uses verified instrumental calibrations for counts, including NISP and CASU'
 });
 
 it('selects the matching CFHT generation rather than its raw throughput estimate', async () => {
-  const { REGISTERED_BANDS } = await import('../../src/photometric/generated/config');
+  const { REGISTERED_BANDS } = await import('../../src/engine/config');
   for (const [id,zp] of Object.entries({'megacam.u':25.74,'megacam.g':27.11,'megacam.r':26.74,
     'megacam.i':26.22,'megacam.z':25.02,'megacam.u_gen1':25.74,'megacam.g_gen1':27,
     'megacam.r_gen1':26.5,'megacam.i_gen1':26.38,'megacam.z_gen1':25.34}))

@@ -1,0 +1,126 @@
+# Reedhorn. INVENTED. Home as spanneck (w34, seed 12). Bold idea: a crest of seven air pipes joined to the nose, each with its own note; a herd sounds chords through forest where nothing is seen beyond thirty metres.
+body reedhorn cell=0.0095
+bone root - from=0,0,1.9800 len=0.0155 dir=0
+chain trunk root n=6 len=1.55 dir=2,8,12,10 from=0,0,0 range=-4,4,-6,6,-3,3
+chain loin root n=2 len=0.4 dir=180 from=0,0,0 range=-3,3,-3,3,-2,2
+chain tail loin2 n=12 len=2.3 dir=176,172,172,176 range=-9,9,-10,10,-4,4 
+loft bulk k=0.08
+  trunk6 0.88 0.1998 0.312 0.185 1.9 2.1
+  trunk5 0.8 0.2322 0.444 0.259 1.9 2.1
+  trunk4 0.72 0.2565 0.552 0.3256 1.9 2.1
+  trunk3 0.52 0.27 0.6 0.37 1.9 2.1
+  trunk2 0.32 0.27 0.588 0.3626 1.9 2.1
+  trunk1 0.3 0.2646 0.516 0.3182 1.9 2.1
+  loin1 0.5 0.2565 0.384 0.2516
+  loin2 0.7 0.2206 0.2918 0.1862
+  tail1 0.5 0.2074 0.244 0.183
+  tail2 0.5 0.1666 0.196 0.147
+  tail4 0.5 0.1258 0.148 0.111
+  tail6 0.5 0.0918 0.108 0.081
+  tail8 0.5 0.0629 0.074 0.0555
+  tail10 0.5 0.0391 0.046 0.0345
+  tail11 0.5 0.0221 0.026 0.0195
+  tail12 0.96 0.0085 0.01 0.0075
+chain neck trunk6 n=6 len=1.1 dir=38,58,60,44,24,8 range=-16,16,-18,18,-9,9
+loft neckflesh k=0.06
+  trunk6 0.55 0.19 0.36 0.22
+  neck1 0.72 0.2026 0.2743 0.1853
+  neck2 0.8 0.1837 0.2466 0.1695
+  neck4 0 0.1654 0.2196 0.1541
+  neck5 0.2 0.1486 0.1948 0.1399
+  neck6 0.16 0.1358 0.1759 0.1291
+  neck6 0.91 0.1261 0.1617 0.121
+bone head neck6 len=0.72 dir=-20 range=-60,50,-45,45,-30,30
+bone jaw head from=0.1,-0.072,0 len=0.6336 dir=-19 range=-40,1,-2,2,-1,1
+loft skull kind=bone k=0.02016 by=edges
+  head -0.04 0.0936 -0.1008 0.0936 2.2 2.3
+  head 0.1 0.1224 -0.1224 0.1224 2.2 2.3
+  head 0.24 0.126 -0.126 0.1188 2.2 2.3
+  head 0.4 0.1044 -0.1188 0.09 2.2 2.3
+  head 0.56 0.072 -0.1116 0.06624 2.2 2.3
+  head 0.74 0.0324 -0.108 0.0504 2.2 2.3
+  head 0.9 -0.0216 -0.108 0.03456 2.2 2.3
+  head 1 -0.072 -0.108 0.01584 2.2 2.3
+loft mandible kind=bone k=0.00864 by=edges
+  jaw -0.06 0.0288 -0.036 0.072 2.2 2.2
+  jaw 0.15 0.0144 -0.072 0.1008 2.2 2.2
+  jaw 0.45 0 -0.0648 0.0684 2.2 2.2
+  jaw 0.75 -0.0144 -0.0504 0.04464 2.2 2.2
+  jaw 0.98 -0.0324 -0.0432 0.01728 2.2 2.2
+eye eye~ head 0.26 0.0396 0.1094 r=0.0288 yaw=78 pitch=4 tilt=0 open=1.05 h=.54,.50 lid=0.00288
+knob brow~ head 0.28 0.07848 0.1073 r=0.0504,0.01296,0.01584 k=0.0144
+cut nostril~ k=0.00288
+  head 0.86 0.0144 0.0144 0.0144 f=0.036 o=0.02592
+  head 0.86 0.0144 0.0144 0.01584 f=0.036 o=0.06048
+groove lipline~ head 1.0 -0.1022 0.00432 : head 0.88 -0.1051 0.0324 : head 0.7 -0.1066 0.0504 : head 0.5 -0.1123 0.07056 : head 0.32 -0.1138 0.1008  w=0.01152 t=0.01728 roll=90 tend=0,.1 k=0.0036
+fine face~ head .5 0 0.072 r=0.4464 edge=0.01152
+fine eyes~ head 0.26 0.0396 0.1094 r=0.0576 edge=0.004176
+chain pipe0 head n=4 len=1.62 from=0.22,0.105,0 dir=118,134,150,162 splay=0 range=-3,3
+loft pf0 kind=bone k=.022
+  pipe01 -0.2 0.085 0.085 0.07
+  pipe01 0.12 0.066 0.066 0.058
+  pipe01 0.5 0.05 0.05 0.05
+  pipe02 0.5 0.038 0.038 0.038
+  pipe03 0.5 0.031 0.031 0.031
+  pipe04 0.5 0.028 0.028 0.028
+  pipe04 0.97 0.031 0.031 0.031
+chain pipe1~ head n=4 len=1.18 from=0.145,0.095,0.05 dir=124,138,152,162 splay=6 range=-3,3
+loft pf1~ kind=bone k=.022
+  pipe11 -0.2 0.085 0.085 0.07
+  pipe11 0.12 0.066 0.066 0.058
+  pipe11 0.5 0.046 0.046 0.046
+  pipe12 0.5 0.035 0.035 0.035
+  pipe13 0.5 0.028 0.028 0.028
+  pipe14 0.5 0.025 0.025 0.025
+  pipe14 0.97 0.028 0.028 0.028
+chain pipe2~ head n=4 len=1.02 from=0.07,0.0866,0.092 dir=130,142,154,162 splay=13 range=-3,3
+loft pf2~ kind=bone k=.022
+  pipe21 -0.2 0.085 0.085 0.07
+  pipe21 0.12 0.066 0.066 0.058
+  pipe21 0.5 0.042 0.042 0.042
+  pipe22 0.5 0.032 0.032 0.032
+  pipe23 0.5 0.025 0.025 0.025
+  pipe24 0.5 0.022 0.022 0.022
+  pipe24 0.97 0.025 0.025 0.025
+chain pipe3~ head n=4 len=0.6 from=-0.005,0.079,0.13 dir=136,146,156,162 splay=21 range=-3,3
+loft pf3~ kind=bone k=.022
+  pipe31 -0.2 0.085 0.085 0.07
+  pipe31 0.12 0.066 0.066 0.058
+  pipe31 0.5 0.038 0.038 0.038
+  pipe32 0.5 0.029 0.029 0.029
+  pipe33 0.5 0.022 0.022 0.022
+  pipe34 0.5 0.019 0.019 0.019
+  pipe34 0.97 0.022 0.022 0.022
+bone hinda~ root from=0,-.10,.22 len=0.82 dir=-62 splay=4 r=0.0855,0.06156,0.07125 front=1,0,0 k=0.0399 range=-60,60,-14,24,-10,10
+bone hindb~ hinda~ len=0.92 dir=-112 splay=-4 r=0.07125,0.04902,0.0513 front=1,0,0 k=0.0285 range=-75,75,-3,3,-4,4
+bone hindc~ hindb~ len=0.5 dir=-72 splay=0.0 r=0.05244,0.04788,0.06384 front=1,0,0 k=0.02565 range=-60,60,-3,3,-4,4
+bone hindd~ hindc~ len=0.1368 dir=-9 splay=0.0 r=0.05415,0.04845,0.04104 front=.2,0,1 k=0.01995 range=-60,50
+mark foot-hind~ hindd~ .5 -0.05814 0
+ball hindpad~ hindd .15 -0.03135 0 r=0.0969,0.03534,0.07695 k=0.01995
+muscle hindm1~ root 0 0.0164 0.2244 : hinda .42 0.0399 0.0285 : hindb .07 0.0456 0  w=0.2829,0.2357,0.057 t=0.1226 k=0.057
+muscle hindm2~ root 0 -0.0984 0.1892 : hinda .48 -0.0684 0.0171 : hindb .18 -0.0399 0  w=0.1886,0.2075,0.0513 t=0.1037 k=0.057
+muscle hindm3~ hinda .90 -0.0342 0.0057 : hindb .30 -0.057 0.0057 : hindc .04 -0.0342 0  w=0.0684,0.0912,0.0399 t=0.07695 tend=0,.35 k=0.0342
+ball hindknee~ hindb .02 0.0228 0 r=0.06555,0.07695,0.0627 k=0.0342
+chain hindtoe0~ hindd~ n=2 len=0.09576 from=.35,0,-0.01862 dir=-7,-5 splay=-14.0 r=0.0342,0.02964,0.0228 k=0.01425 range=-20,40
+hoof hindh0~ hindtoe02~ .8 0 0 len=0.07695 wide=0.03192 high=0.04845 slope=52 turn=-14
+chain hindtoe1~ hindd~ n=2 len=0.09576 from=.35,0,0.01862 dir=-7,-5 splay=14.0 r=0.0342,0.02964,0.0228 k=0.01425 range=-20,40
+hoof hindh1~ hindtoe12~ .8 0 0 len=0.07695 wide=0.03192 high=0.04845 slope=52 turn=14
+bone forea~ trunk6 from=.2,-0.5940,.24 len=0.66 dir=-112 splay=4 r=0.075,0.054,0.0625 front=1,0,0 k=0.035 range=-60,60,-14,24,-10,10
+bone foreb~ forea~ len=0.74 dir=-80 splay=-4 r=0.0625,0.043,0.045 front=1,0,0 k=0.025 range=-75,75,-3,3,-4,4
+bone forec~ foreb~ len=0.42 dir=-84 splay=0.0 r=0.046,0.042,0.056 front=1,0,0 k=0.0225 range=-60,60,-3,3,-4,4
+bone fored~ forec~ len=0.12 dir=-9 splay=0.0 r=0.0475,0.0425,0.036 front=.2,0,1 k=0.0175 range=-60,50
+mark foot-fore~ fored~ .5 -0.051 0
+ball forepad~ fored .15 -0.0275 0 r=0.085,0.031,0.0675 k=0.0175
+muscle forem1~ trunk6 .2 0.0132 0.2448 : forea .42 0.035 0.025 : foreb .07 0.04 0  w=0.1584,0.132,0.05 t=0.06864 k=0.05
+muscle forem2~ trunk6 .2 -0.0792 0.2064 : forea .48 -0.06 0.015 : foreb .18 -0.035 0  w=0.1056,0.1162,0.045 t=0.05808 k=0.05
+muscle forem3~ forea .90 -0.03 0.005 : foreb .30 -0.05 0.005 : forec .04 -0.03 0  w=0.06,0.08,0.035 t=0.0675 tend=0,.35 k=0.03
+ball foreknee~ foreb .02 0.02 0 r=0.0575,0.0675,0.055 k=0.03
+chain foretoe0~ fored~ n=2 len=0.084 from=.35,0,-0.01633 dir=-7,-5 splay=-14.0 r=0.03,0.026,0.02 k=0.0125 range=-20,40
+hoof foreh0~ foretoe02~ .8 0 0 len=0.0675 wide=0.028 high=0.0425 slope=52 turn=-14
+chain foretoe1~ fored~ n=2 len=0.084 from=.35,0,0.01633 dir=-7,-5 splay=14.0 r=0.03,0.026,0.02 k=0.0125 range=-20,40
+hoof foreh1~ foretoe12~ .8 0 0 len=0.0675 wide=0.028 high=0.0425 slope=52 turn=14
+skin * thick=0.00648 gap=0.0216 slide=.6 edge=0.036
+skin trunk*,loin* thick=0.00792 gap=0.0576 slide=.85 edge=0.0432
+skin neck* thick=0.00648 gap=0.036 slide=.8 edge=0.0288
+skin head,jaw thick=0.00252 gap=0.00576 slide=.15 edge=0.01512
+skin *toe* thick=0.0036 gap=0.00432 slide=.3 edge=0.01512

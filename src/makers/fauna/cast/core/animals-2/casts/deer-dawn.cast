@@ -1,0 +1,12 @@
+# First sun through the mist: a stag roars, his hinds take little notice
+land out/day-dawn.land
+camera eye=23.71,-16.58,1.25 look=25.98,-8.90,1.05 fov=36 size=1600,1000
+view sun 96 9
+view spp 24
+view cloud .1
+view haze .15
+view fog .010 .3 1.2
+view shaded 1
+animal stag kind=red-deer male=1 rut=.9 winter=.5 cond=.1 pose=stag-roar gape=1 seed=8 at=25.27,-10.37 yaw=172 budget=1.7
+animal grazer kind=red-deer go=0,6 graze=1 winter=.4 seed=3 at=28.61,-7.95 yaw=205 budget=.9
+animal looker kind=red-deer pose=deer-look winter=.4 seed=14 at=24.00,-5.47 yaw=285 budget=.8

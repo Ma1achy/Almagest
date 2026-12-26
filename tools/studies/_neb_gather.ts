@@ -1,6 +1,6 @@
 // Clouds gathered from the scene's own gas: mass kept, density against the size relation, time. argv: number of complexes
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');
-const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'physics/gas/birthplace') as any,Ga=await import(P+'physics/gas/gather') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const hc=await import(P+'makers/galaxy/scene/hii-clusters') as any,Fr=await import(P+'makers/galaxy/physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'makers/galaxy/physics/gas/birthplace') as any,Ga=await import(P+'makers/galaxy/physics/gas/gather') as any;
 const c=generateProceduralSplats({...findScenario('milky_way')!.params}).structureCtx,pc=1000*c.gas!.kpcPerUnit,dust=sceneDust(c),lay=hc.discLayers(c.gas!,dust.plane),mean=lay.mean,press=lay.pressure,field=sceneField(dust);
 const all=c.hii!.clusters as any[],most=+(process.argv[2]??40),hosts=all.filter(x=>x.gather),pick=hosts.filter((_,i)=>i%Math.max(1,Math.floor(hosts.length/most))===0).slice(0,most);
 const q=(a:number[],p:number)=>{a=[...a].sort((x,y)=>x-y);return a[Math.floor(p*(a.length-1))]!;},s3=(a:number[])=>[.16,.5,.84].map(p=>q(a,p).toPrecision(3)).join('/');

@@ -3,6 +3,7 @@ name: Checks and page
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -28,6 +29,7 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npm run typecheck
       - run: npm run validate:wgsl
+      - run: npm run bindings
 
   # By itself: no other job needs it, so a fault here, or in the lint tool, holds up no page.
   promises:
@@ -41,9 +43,11 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm run promises
+      - run: npm run rules
 
+  # Only a tag puts a page out: git tag v0.2.0 <commit of main> && git push origin v0.2.0
   page:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: check
     runs-on: ubuntu-24.04
     permissions:
@@ -55,6 +59,10 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: The tag stands on main
+        run: git merge-base --is-ancestor HEAD origin/main
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -65,6 +73,8 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npx vite build
         env:
+          # Every worker is bundled with all it uses, side by side: more than Node's own 4 GB.
+          NODE_OPTIONS: --max-old-space-size=8192
           PHOTOREAL_BASE: /Almagest/engine/
       # The front page at the top; the engine beside it, started only by a press.
       - run: |

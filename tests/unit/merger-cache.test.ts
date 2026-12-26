@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import type { ProceduralGalaxyParams } from '../../src/photometric/types';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 
 async function evaluatePair(a: ProceduralGalaxyParams, b: ProceduralGalaxyParams) {
   vi.resetModules();
-  const { evaluateDynamicalMerger } = await import('../../src/photometric/sim/merger-sim');
+  const { evaluateDynamicalMerger } = await import('../../src/makers/galaxy/sim/merger-sim');
   return [a, b].map((params) => createHash('sha256')
     .update(JSON.stringify(evaluateDynamicalMerger(params))).digest('hex'));
 }

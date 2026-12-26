@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { STAGES } from '../../../src/measure/chip';
+import { STAGES } from '../../../src/app/measure/chip';
 import { STAGE_MINUTES, minutesFor, outerLimit } from '../../../tools/measure/limit.mjs';
 
 beforeEach(() => { vi.useFakeTimers(); }); afterEach(() => { vi.useRealTimers(); });

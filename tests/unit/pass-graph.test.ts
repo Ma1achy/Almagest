@@ -10,8 +10,8 @@ import {
   lodWarmupGraph,
   type FrameBindings,
   type FrameContext,
-} from '../../src/photometric/gpu/frame-graph';
-import { PassGraph, type PassDecl, type TimedContext } from '../../src/photometric/gpu/pass-graph';
+} from '../../src/engine/gpu/frame-graph';
+import { PassGraph, type PassDecl, type TimedContext } from '../../src/engine/gpu/pass-graph';
 
 /** Each GPU object is a string tag so a trace reads as the commands encoded. */
 function fakeBindings(): FrameBindings {

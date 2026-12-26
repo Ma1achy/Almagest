@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "id": "station-now",
+ "base": "a crewed station of our day: launched pieces, bolted beam, wide wings",
+ "people": "harbour-city-now",
+ "seed": 11,
+ "kind": "station",
+ "craft": {
+  "strength": 120000000.0,
+  "density": 2800,
+  "piece": 4.4,
+  "join": "bolt",
+  "cell": 0.2,
+  "trad": 277
+ },
+ "need": {
+  "crew": 7,
+  "each": 5500,
+  "work": 36000,
+  "supply": 2900
+ },
+ "place": {},
+ "state": {
+  "worn": 0.6
+ }
+}

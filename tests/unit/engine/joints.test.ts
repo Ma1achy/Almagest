@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { JOINT_WORDS, jointed, setJoint, turned } from '../../../src/engine/joints';
 import { kind } from '../../../src/engine/kind';
-import type { V3 } from '../../../src/engine/matter/types';
+import type { V3 } from '../../../src/core/matter-types';
 import { Residents } from '../../../src/engine/surface/residents';
 import { Things } from '../../../src/engine/things';
 import { phase, rate, steps, type Moment } from '../../../src/universe/clock';

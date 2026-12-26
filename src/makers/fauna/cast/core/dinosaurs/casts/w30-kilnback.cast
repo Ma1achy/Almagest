@@ -1,0 +1,9 @@
+# Kilnbacks stand with their fins edge on to the sun. INVENTED, world w30
+place w30-stones
+camera size=1600,900 fov=46
+view spp 14
+view sun 292 26
+animal near kind=kilnback at=7.6,8.6 yaw=172 seed=3 go=.7,2.2
+animal b kind=kilnback at=12.5,21.5 yaw=140 seed=7 go=.8,1.2 size=.95
+bend b neck1,neck2 -14 0 0
+bend b head -12 0 0

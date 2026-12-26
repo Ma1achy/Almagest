@@ -1,18 +1,18 @@
 // What a person typed, as a question: `ocean world with two suns`, `biggest galaxy`, `ringed planet warmer than 300 K`. Words that are not
 // understood are given back, so that the text can be taken as a name instead. English, a fixed set of phrases. Only things the engine makes.
-import type { Kind } from '../photometric/census/galaxy';
+import type { Kind } from '../universe/census/galaxy';
 import type { WorldKind } from '../names/where';
 
 export type Order = 'near' | 'bright' | 'faint' | 'big' | 'small' | 'hot' | 'cold' | 'heavy' | 'light';
 export type Prop = 'kelvin' | 'mass' | 'radius' | 'moons' | 'suns' | 'distance';
-export type StarKind = 'red dwarf' | 'sunlike star' | 'white star' | 'blue star' | 'giant star';
+export type StarKind = 'red dwarf' | 'sunlike star' | 'white star' | 'blue star' | 'giant star' | 'white dwarf' | 'neutron star' | 'black hole';
 export type Aim = { of: 'galaxy'; kinds?: Kind[] } | { of: 'star'; kinds?: StarKind[] } | { of: 'world'; kinds?: WorldKind[]; moon?: boolean } | { of: 'comet' };
 export interface Question { aim: Aim; order: Order; /** [least, most]: K; Suns or Earths; how many; pc. */ range: Partial<Record<Prop, [number, number]>>; ringed?: boolean }
 
 const G = (...kinds: Kind[]): Aim => ({ of: 'galaxy', ...kinds.length ? { kinds } : {} }), S = (...kinds: StarKind[]): Aim => ({ of: 'star', ...kinds.length ? { kinds } : {} }), W = (...kinds: WorldKind[]): Aim => ({ of: 'world', ...kinds.length ? { kinds } : {} }), M = (...kinds: WorldKind[]): Aim => ({ of: 'world', moon: true, ...kinds.length ? { kinds } : {} });
 const AIMS: Record<string, Aim> = {
   galaxy: G(), 'barred spiral': G('barred spiral'), spiral: G('spiral', 'barred spiral'), elliptical: G('elliptical'), lenticular: G('lenticular'), irregular: G('irregular', 'clumpy'), merger: G('merger'), 'compact galaxy': G('compact'),
-  star: S(), sun: S(), 'red dwarf': S('red dwarf'), 'sunlike star': S('sunlike star'), 'white star': S('white star'), 'blue star': S('blue star'), 'giant star': S('giant star'), 'red giant': S('giant star'),
+  star: S(), sun: S(), 'red dwarf': S('red dwarf'), 'white dwarf': S('white dwarf'), 'neutron star': S('neutron star'), 'black hole': S('black hole'), 'dead star': S('white dwarf', 'neutron star', 'black hole'), 'sunlike star': S('sunlike star'), 'white star': S('white star'), 'blue star': S('blue star'), 'giant star': S('giant star'), 'red giant': S('giant star'),
   planet: W(), world: W(), moon: M(), 'gas giant': W('gas giant', 'hot giant'), 'giant planet': W('gas giant', 'hot giant', 'ice giant'), 'hot giant': W('hot giant'), 'hot jupiter': W('hot giant'), 'ice giant': W('ice giant'),
   'ocean world': W('ocean world'), 'water world': W('ocean world'), 'ice world': W('ice world'), 'frozen world': W('ice world'), 'lava world': W('lava world'), 'rock world': W('rock world'), 'rocky planet': W('rock world', 'lava world'), 'cloud world': W('cloud world'), 'small world': W('small world'), 'dwarf planet': W('small world'),
   'ocean moon': M('ocean world'), 'ice moon': M('ice world'), 'lava moon': M('lava world'), comet: { of: 'comet' },

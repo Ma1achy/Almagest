@@ -1,8 +1,8 @@
-import { catalogueKey, RenderResources } from '../../src/photometric/renderer';
+import { catalogueKey, RenderResources } from '../../src/engine/renderer';
 import { expect, it, vi } from 'vitest';
-import { EditCache } from '../../src/photometric/scene/edit-cache';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { CameraStarfieldRefiner, generateBaseStars, regionStars } from '../../src/photometric/subsystems/camera-starfield';
+import { EditCache } from '../../src/makers/galaxy/scene/edit-cache';
+import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { CameraStarfieldRefiner, generateBaseStars, regionStars } from '../../src/makers/galaxy/subsystems/camera-starfield';
 
 it('evicts by bytes and recency, including when replacing entries', () => {
   const cache = new EditCache<number>(10, 2);

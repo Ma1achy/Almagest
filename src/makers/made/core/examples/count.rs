@@ -1,0 +1,4 @@
+//! cargo run --release --example count -- "craft over id=winged-carrier ..." : what a scene holds, to be laid beside the maker's own program. Lines from standard input when none is given.
+use made::door::{grow, Set};
+fn main() { let a: Vec<String> = std::env::args().skip(1).collect(); let lines = if a.is_empty() { std::io::stdin().lines().map(|l| l.unwrap()).collect() } else { a };
+    for l in lines { let s = grow(&l); macro_rules! say { ($s:expr) => {{ let (own, all) = $s.tris(); let most = $s.meshes.iter().map(|m| { let mut k: Vec<u16> = m.t.iter().map(|t| t.mat).collect(); k.sort(); k.dedup(); k.len() }).max().unwrap_or(0); println!("{}: {} meshes, {} placed, {own} own triangles, {all} seen; {} stuffs, at most {most} in a shape", l.split(' ').take(2).collect::<Vec<_>>().join(" "), $s.meshes.len(), $s.inst.len(), $s.mats.len()) }} } match &s { Set::Base(s, _) => say!(s), Set::Craft(s, _) => say!(s) } } }

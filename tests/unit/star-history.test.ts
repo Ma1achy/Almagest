@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { SCENARIO_BY_ID } from '../../src/photometric/presets';
-import { galaxyInput, stellarBudget } from '../../src/photometric/physics/galaxy-model';
-import { drawPool } from '../../src/photometric/census/history-pool';
-import { bakedPool, BAKED_STEP, FIELDS, HEAD, shapeAt, starHistory } from '../../src/photometric/physics/star-history';
+import { SCENARIO_BY_ID } from '../../src/makers/galaxy/presets';
+import { galaxyInput, stellarBudget } from '../../src/makers/galaxy/physics/galaxy-model';
+import { drawPool } from '../../src/makers/galaxy/census-history-pool';
+import { bakedPool, BAKED_STEP, FIELDS, HEAD, shapeAt, starHistory } from '../../src/makers/galaxy/physics/star-history';
 
 it('is baked from the census as it stands', () => {
   const live = drawPool(), baked = bakedPool();

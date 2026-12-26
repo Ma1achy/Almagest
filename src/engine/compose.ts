@@ -1,6 +1,6 @@
 /** Joins a kind's few functions with what the engine gives them. A kind is compiled by itself: a new one makes nobody else's shader again. */
 import kindWgsl from './kind.wgsl?raw';
-import type { Bands } from '../photometric/body/frame';
+import type { Bands } from './body/frame';
 import type { Moment } from '../universe/clock';
 import type { AnyKind } from './kind';
 import { wgslName } from './kind';

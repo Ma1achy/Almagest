@@ -1,4 +1,4 @@
-// A red deer: mesh 0 its skin and hard parts, 1 the tufts of its coat. Part: what it is there (core/src/form.rs). On a coat uv holds the shares of red and of dark hair, and edge how bare it is.
+// A red deer: mesh 0 its skin and hard parts, 1 the tufts of its coat. Part: what it is there (makers/fauna/core/src/form.rs). On a coat uv holds the shares of red and of dark hair, and edge how bare it is.
 fn red_deer_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let deer = red_deer_read(it.row);
   let size = deer.size * arrived(it, it.at, 2.0, deer.seen, deer.own);

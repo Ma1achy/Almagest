@@ -1,6 +1,6 @@
 // Draws galaxies into a linear picture from their records alone, with sprite.ts as the light profile.
 // Reference painter for the catalogue's own pictures: slow, on one core. Not part of the renderer.
-import { EXPONENTIAL, sprite, VAUCOULEURS } from '../../../src/photometric/census/sprite';
+import { EXPONENTIAL, sprite, VAUCOULEURS } from '../../../src/universe/census/sprite';
 import type { GalaxyRecord, Vec3 } from '../../../src/universe/interface';
 import { hydrogen, lightAt } from '../../../src/universe/light';
 

@@ -1,8 +1,8 @@
 // Stored sum of the regions against the live sum, in the densest complex and round the brightest region. No clumps: the
 // hardest case for cells, since nothing hides a soft edge. argv: out dir
 import { writeFileSync, mkdirSync } from 'node:fs';
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');
-const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'physics/gas/birthplace') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const hc=await import(P+'makers/galaxy/scene/hii-clusters') as any,Fr=await import(P+'makers/galaxy/physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'makers/galaxy/physics/gas/birthplace') as any;
 const c=generateProceduralSplats({...findScenario('milky_way')!.params}).structureCtx,pc=1000*c.gas!.kpcPerUnit,mean=hc.discMean(c,c.gas!),field=sceneField(sceneDust(c));
 const all=c.hii!.clusters as any[],out=process.argv[2]!;mkdirSync(out,{recursive:true});
 const near=(a:any,b:any)=>Math.hypot(...a.centre.map((x:number,i:number)=>x-b.centre[i]))*pc,reach=(b:any)=>2*hc.meanFront(b);

@@ -1,0 +1,77 @@
+# Quetzalcoatlus northropi: NOT a dinosaur, a flying reptile (pterosaur). Span near 10 m (source 26), mass argued from 200 to 250 kg and more. METRES. Bones by the shares of its smaller kin Q. lawsoni (PRIOR): humerus .54, ulna .80, wrist .10, wing metacarpal 1.30, wing finger 1.05 .60 .32 .10, neck 2.0, skull 1.9 with the bill, femur .62, tibia .95. Grown as it soars.
+body quetzalcoatlus cell=.011
+bone root - from=0,0,0 len=.02 dir=0
+chain trunk root n=5 len=.68 dir=6,10 from=0,0,0 range=-3,3,-4,4,-2,2
+chain neck trunk5 n=7 len=2.05 dir=16,16,12,8,4,0 range=-16,16,-14,14,-8,8
+bone head neck7 len=1.90 dir=-13 range=-50,45,-40,40,-25,25
+bone jaw head from=.12,-.085,0 len=1.62 dir=-12 range=-35,1,-2,2,-1,1
+chain loin root n=2 len=.22 dir=184 from=0,0,0
+chain tail loin2 n=2 len=.12 dir=190
+bone wing0~ trunk5 from=.2,.02,.16 len=.54 dir=22 splay=72 r=.050,.034,.040 front=0,0,1 k=.03 range=-60,60,-60,60,-40,40
+bone wing1~ wing0~ len=.88 dir=8 splay=68 r=.036,.026,.026 front=0,0,1 k=.015 range=-60,60,-60,60,-40,40
+bone wing2~ wing1~ len=1.50 dir=2 splay=72 r=.028,.022,.026 front=0,0,1 k=.012 range=-60,60,-60,60,-40,40
+bone wing3~ wing2~ len=1.18 dir=176 splay=82 r=.026,.018,.016 front=0,0,1 k=.010 range=-60,60,-60,60,-40,40
+bone wing4~ wing3~ len=.62 dir=178 splay=72 r=.016,.011,.010 front=0,0,1 k=.006 range=-60,60,-60,60,-40,40
+bone wing5~ wing4~ len=.42 dir=180 splay=60 r=.010,.006,.004 front=0,0,1 k=.004 range=-60,60,-60,60,-40,40
+bone fingera~ wing2~ from=.97,.0,-.03 len=.13 dir=-20 splay=30 r=.012,.010,.007
+bone fingerb~ wing2~ from=.99,.0,-.02 len=.15 dir=-14 splay=48 r=.012,.010,.007
+bone body0~ trunk5 from=.1,-.05,.14 len=.60 dir=186 splay=-5 r=.01,.01
+bone body1~ body0~ len=.62 dir=186 splay=17 r=.01,.01
+bone body2~ body1~ len=.90 dir=184 splay=5 r=.01,.01
+bone femur~ root from=0,.02,.085 len=.62 dir=186 splay=17 r=.040,.028,.030 front=0,0,1 k=.02
+bone tibia~ femur~ len=.95 dir=184 splay=5 r=.030,.017,.018 front=0,0,1 k=.012
+bone foot~ tibia~ len=.24 dir=190 splay=4 r=.020,.022,.014 front=0,0,1 k=.01
+chain toea~ foot~ n=2 len=.13 dir=195 splay=-8 r=.010,.008,.006
+chain toeb~ foot~ n=2 len=.14 dir=195 splay=6 r=.010,.008,.006
+loft bulk k=.05
+  neck1 .8 0.1456 0.168 0.1288
+  trunk5 .5 0.2016 0.336 0.2352
+  trunk4 .5 0.2128 0.4032 0.2632 2 1.8
+  trunk3 .5 0.2016 0.4032 0.252 2 1.8
+  trunk1 .8 0.1792 0.3136 0.2072
+  loin1 .5 0.1344 0.2128 0.1456
+  loin2 .8 0.0784 0.112 0.084
+  tail2 .8 0.0224 0.028 0.02464
+loft neckflesh k=.03
+  neck1 .5 .135 .155 .12
+  neck2 .5 .110 .125 .098
+  neck4 .5 .095 .105 .085
+  neck6 .5 .090 .100 .080
+  neck7 .8 .085 .100 .078
+loft skull kind=bone k=.014 by=edges
+  head -.03 .085 -.105 .075
+  head .06 .125 -.115 .095
+  head .14 .165 -.115 .095 1.8 2.2
+  head .22 .175 -.112 .075 1.6 2.3
+  head .32 .125 -.105 .055 1.7 2.3
+  head .48 .070 -.090 .040 1.8 2.3
+  head .68 .030 -.070 .027 1.9 2.2
+  head .88 -.005 -.050 .015
+  head 1.00 -.028 -.040 .004
+loft mandible kind=bone k=.006 by=edges
+  jaw -.05 .02 -.035 .065
+  jaw .10 .02 -.055 .070
+  jaw .30 .012 -.055 .042
+  jaw .60 .010 -.042 .026
+  jaw .98 .006 -.012 .005
+loft crest kind=bone k=.018
+  head .30 .02 .02 .014 f=.12
+  head .20 .055 .05 .014 f=.20
+  head .08 .065 .05 .012 f=.235
+  head -.02 .030 .03 .010 f=.225
+eye eye~ head .135 .035 .078 r=.030 yaw=80 pitch=2 tilt=0 open=1.05 h=.56,.52 lid=.004
+groove lipline~ head .97 -.044 .003 : head .70 -.066 .022 : head .45 -.090 .036 : head .24 -.108 .062 w=.006 t=.008 roll=90 tend=0,.1 k=.003
+muscle breast~ trunk4 .5 -.34 .04 : trunk5 .5 -.20 .17 : wing0 .40 -.03 0  w=.17,.13,.05 t=.09 k=.05
+muscle shoulder~ trunk3 .5 .12 .12 : trunk5 .3 .09 .17 : wing0 .40 .03 0  w=.12,.09,.04 t=.05 k=.04
+muscle forearm~ wing0 .85 0 0 : wing1 .30 .010 0 : wing2 .02 0 0  w=.045,.050,.022 t=.04 k=.02
+muscle thigh~ loin1 .4 .02 .09 : femur .40 .01 0 : tibia .05 0 0  w=.09,.07,.028 t=.05 k=.03
+muscle calf~ femur .92 0 0 : tibia .30 -.012 0 : foot .05 0 0  w=.034,.042,.018 t=.03 tend=0,.4 k=.015
+claw ka~ fingera~ .9 0 0 len=.055 r=.011 dir=0 curve=-60 flat=.6
+claw kb~ fingerb~ .9 0 0 len=.055 r=.011 dir=0 curve=-60 flat=.6
+web membrane~ wing body hollow=.24 sag=-.04
+fine face~ head .3 0 .05 r=.6 edge=.011
+fine eyes~ head .135 .035 .078 r=.05 edge=.004
+skin * thick=.003 gap=.01 slide=.6 edge=.026
+skin trunk*,loin* thick=.004 gap=.03 slide=.85 edge=.032
+skin head,jaw thick=.002 gap=.003 slide=.15 edge=.014
+skin wing*,finger*,toe* thick=.002 gap=.003 slide=.3 edge=.014

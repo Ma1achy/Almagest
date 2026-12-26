@@ -1,0 +1,404 @@
+{
+ "v": 1,
+ "records": [
+  {
+   "id": "hop-1",
+   "step": 1,
+   "people": "harbour-city-now",
+   "base": "a man-high tube that flew for two seconds",
+   "good": "a man-high tube that flew for two seconds"
+  },
+  {
+   "id": "tall-fins",
+   "step": 1,
+   "people": "harbour-city-now",
+   "base": "one tonne to ninety kilometres, the first to leave the air",
+   "good": "one tonne to ninety kilometres, the first to leave the air"
+  },
+  {
+   "id": "weather-dart",
+   "step": 1,
+   "people": "harbour-city-now",
+   "base": "thermometers to a hundred and thirty kilometres on a stick of solid fuel",
+   "good": "thermometers to a hundred and thirty kilometres on a stick of solid fuel"
+  },
+  {
+   "id": "two-step-dart",
+   "step": 1,
+   "people": "harbour-city-now",
+   "base": "the first upper stage: a slim one on an old broad one",
+   "good": "the first upper stage: a slim one on an old broad one"
+  },
+  {
+   "id": "one-hop",
+   "step": 1,
+   "people": "harbour-city-now",
+   "base": "one person up out of the air for five minutes and down on cloth",
+   "good": "one person up out of the air for five minutes and down on cloth"
+  },
+  {
+   "id": "first-moonlet",
+   "step": 2,
+   "people": "harbour-city-now",
+   "base": "eighty-four kilos round the world: four stages beside one",
+   "good": "eighty-four kilos round the world: four stages beside one"
+  },
+  {
+   "id": "first-round",
+   "step": 2,
+   "people": "harbour-city-now",
+   "base": "one person once round the world",
+   "good": "one person once round the world"
+  },
+  {
+   "id": "pair-in-orbit",
+   "step": 2,
+   "people": "harbour-city-now",
+   "base": "two people for two weeks, on fuels that wait",
+   "good": "two people for two weeks, on fuels that wait"
+  },
+  {
+   "id": "three-to-the-moon",
+   "step": 2,
+   "people": "harbour-city-now",
+   "base": "three people to a grey moon and back, once, in the year it was first done",
+   "good": "three people to a grey moon and back, once, in the year it was first done"
+  },
+  {
+   "id": "heavy-throw",
+   "step": 2,
+   "people": "harbour-city-now",
+   "base": "ten tonnes toward the high ring, solids beside a cold core",
+   "good": "ten tonnes toward the high ring, solids beside a cold core"
+  },
+  {
+   "id": "moon-lander",
+   "step": 2,
+   "people": "harbour-city-now",
+   "base": "two people down to a world without air, three days, and up again",
+   "good": "two people down to a world without air, three days, and up again"
+  },
+  {
+   "id": "winged-carrier",
+   "step": 3,
+   "people": "harbour-city-now",
+   "base": "a hold of twenty-five tonnes that flies home on wings, a tank that does not, two solids fished from the sea",
+   "good": "a hold of twenty-five tonnes that flies home on wings, a tank that does not, two solids fished from the sea"
+  },
+  {
+   "id": "winged-small",
+   "step": 3,
+   "people": "harbour-city-now",
+   "base": "six people and three tonnes, with wings",
+   "good": "six people and three tonnes, with wings"
+  },
+  {
+   "id": "winged-four",
+   "step": 3,
+   "people": "harbour-city-now",
+   "base": "thirty tonnes, four liquid boosters",
+   "good": "thirty tonnes, four liquid boosters"
+  },
+  {
+   "id": "winged-light",
+   "step": 3,
+   "people": "harbour-city-now",
+   "base": "a small hold, no cabin, months aloft",
+   "good": "a small hold, no cabin, months aloft"
+  },
+  {
+   "id": "winged-great",
+   "step": 3,
+   "people": "harbour-city-now",
+   "base": "sixty tonnes and wings to match",
+   "good": "sixty tonnes and wings to match"
+  },
+  {
+   "id": "comes-back",
+   "step": 4,
+   "people": "harbour-city-now",
+   "base": "sixteen tonnes to orbit and the lower part stands on its legs again",
+   "good": "sixteen tonnes to orbit and the lower part stands on its legs again"
+  },
+  {
+   "id": "comes-back-crew",
+   "step": 4,
+   "people": "harbour-city-now",
+   "base": "four people on a used booster",
+   "good": "four people on a used booster"
+  },
+  {
+   "id": "whole-ship",
+   "step": 4,
+   "people": "harbour-city-now",
+   "base": "a hundred and fifty tonnes, nothing thrown away",
+   "good": "a hundred and fifty tonnes, nothing thrown away"
+  },
+  {
+   "id": "methane-seven",
+   "step": 4,
+   "people": "harbour-city-now",
+   "base": "forty tonnes, seven engines, a wide lid",
+   "good": "forty tonnes, seven engines, a wide lid"
+  },
+  {
+   "id": "small-return",
+   "step": 4,
+   "people": "harbour-city-now",
+   "base": "three hundred kilos, wound of black fibre, caught again",
+   "good": "three hundred kilos, wound of black fibre, caught again"
+  },
+  {
+   "id": "mars-atom",
+   "step": 5,
+   "people": "harbour-city-now",
+   "base": "six people to a red neighbour on hydrogen through a reactor",
+   "good": "six people to a red neighbour on hydrogen through a reactor"
+  },
+  {
+   "id": "mars-spin",
+   "step": 5,
+   "people": "harbour-city-now",
+   "base": "the same six with a third of their weight on the way",
+   "good": "the same six with a third of their weight on the way"
+  },
+  {
+   "id": "slow-freight",
+   "step": 5,
+   "people": "harbour-city-now",
+   "base": "eighty tonnes a year on sunlight and patience",
+   "good": "eighty tonnes a year on sunlight and patience"
+  },
+  {
+   "id": "moon-hauler",
+   "step": 5,
+   "people": "harbour-city-now",
+   "base": "ten tonnes at a time from orbit to a grey moon",
+   "good": "ten tonnes at a time from orbit to a grey moon"
+  },
+  {
+   "id": "bomb-ship",
+   "step": 5,
+   "people": "harbour-city-now",
+   "base": "pushed by small suns under a steel plate; legal nowhere",
+   "good": "pushed by small suns under a steel plate; legal nowhere"
+  },
+  {
+   "id": "torch",
+   "step": 6,
+   "people": "harbour-city-now",
+   "base": "a hundred and seventy tonnes of home to the great planet in four months",
+   "good": "a hundred and seventy tonnes of home to the great planet in four months"
+  },
+  {
+   "id": "star-needle",
+   "step": 6,
+   "people": "harbour-city-now",
+   "base": "instruments past a near star in fifty years, never stopping",
+   "good": "instruments past a near star in fifty years, never stopping"
+  },
+  {
+   "id": "sun-sail",
+   "step": 6,
+   "people": "harbour-city-now",
+   "base": "two hundred kilos on light alone",
+   "good": "two hundred kilos on light alone"
+  },
+  {
+   "id": "beam-disc",
+   "step": 6,
+   "people": "harbour-city-now",
+   "base": "a tonne pushed by a light at home, braked on a loop of current",
+   "good": "a tonne pushed by a light at home, braked on a loop of current"
+  },
+  {
+   "id": "long-home",
+   "step": 6,
+   "people": "harbour-city-now",
+   "base": "twelve hundred at the start, four hundred years, a whole valley rolled up",
+   "good": "twelve hundred at the start, four hundred years, a whole valley rolled up"
+  },
+  {
+   "id": "last-word",
+   "step": 6,
+   "people": "harbour-city-now",
+   "base": "matter and its mirror; a hoop, a shield, and kilometres of glowing cooler",
+   "good": "matter and its mirror; a hoop, a shield, and kilometres of glowing cooler"
+  },
+  {
+   "id": "still-heart",
+   "step": 7,
+   "people": "harbour-city-now",
+   "base": "the middle never moves; the shell moves round it",
+   "good": "the middle never moves; the shell moves round it"
+  },
+  {
+   "id": "mountain-lamp",
+   "step": 7,
+   "people": "harbour-city-now",
+   "base": "a hole the size of an atom, shining like a sun into a bowl",
+   "good": "a hole the size of an atom, shining like a sun into a bowl"
+  },
+  {
+   "id": "runaway-pair",
+   "step": 7,
+   "people": "harbour-city-now",
+   "base": "one end weighs less than nothing, so both fall the same way for ever",
+   "good": "one end weighs less than nothing, so both fall the same way for ever"
+  },
+  {
+   "id": "starling",
+   "step": 7,
+   "people": "harbour-city-now",
+   "base": "nothing in it is hard to move, so nothing needs to be joined",
+   "good": "nothing in it is hard to move, so nothing needs to be joined"
+  },
+  {
+   "id": "carried-door",
+   "step": 7,
+   "people": "harbour-city-now",
+   "base": "a hoop that is also at home; what flies is only the frame",
+   "good": "a hoop that is also at home; what flies is only the frame"
+  },
+  {
+   "id": "moon-car",
+   "step": 2,
+   "people": "harbour-city-now",
+   "base": "two seats, four wire wheels, a day of batteries",
+   "good": "two seats, four wire wheels, a day of batteries"
+  },
+  {
+   "id": "red-crawler",
+   "step": 4,
+   "people": "harbour-city-now",
+   "base": "six wheels and no one to help",
+   "good": "six wheels and no one to help"
+  },
+  {
+   "id": "moon-home-car",
+   "step": 5,
+   "people": "harbour-city-now",
+   "base": "four people for a month under pressure",
+   "good": "four people for a month under pressure"
+  },
+  {
+   "id": "yard-tug",
+   "step": 5,
+   "people": "harbour-city-now",
+   "base": "one person, two arms, shoves twenty tonnes",
+   "good": "one person, two arms, shoves twenty tonnes"
+  },
+  {
+   "id": "five-car",
+   "step": 2,
+   "people": "five-hands",
+   "base": "seats for three with five arms; a wheel for each side it may choose to call front",
+   "good": "seats for three with five arms; a wheel for each side it may choose to call front"
+  },
+  {
+   "id": "reed-hop",
+   "step": 1,
+   "people": "wing-folk",
+   "base": "fliers lift a dart from a soaring wing: wound reed, no pad",
+   "good": "fliers lift a dart from a soaring wing: wound reed, no pad"
+  },
+  {
+   "id": "float-up",
+   "step": 2,
+   "people": "water-ring",
+   "base": "swimmers rise from the sea floor and light the fire at the surface; the cabin is full of water",
+   "good": "swimmers rise from the sea floor and light the fire at the surface; the cabin is full of water"
+  },
+  {
+   "id": "five-round",
+   "step": 2,
+   "people": "five-hands",
+   "base": "five of everything, because they are five of everything",
+   "good": "five of everything, because they are five of everything"
+  },
+  {
+   "id": "squat-hammer",
+   "step": 2,
+   "people": "heavy-folk",
+   "base": "from a world of double weight: wide, low, four stages for two tonnes",
+   "good": "from a world of double weight: wide, low, four stages for two tonnes"
+  },
+  {
+   "id": "snow-lantern",
+   "step": 2,
+   "people": "cold-spinner",
+   "base": "oxygen is their rare fuel and the sea burns: a small thing hung from a balloon until the air is thin",
+   "good": "oxygen is their rare fuel and the sea burns: a small thing hung from a balloon until the air is thin"
+  },
+  {
+   "id": "five-down",
+   "step": 2,
+   "people": "five-hands",
+   "base": "five hands, five legs, no front door",
+   "good": "five hands, five legs, no front door"
+  },
+  {
+   "id": "kite-home",
+   "step": 3,
+   "people": "wing-folk",
+   "base": "fliers glide home in a craft that is mostly wing",
+   "good": "fliers glide home in a craft that is mostly wing"
+  },
+  {
+   "id": "ice-return",
+   "step": 4,
+   "people": "reef-mind",
+   "base": "a grown hull that comes back and heals",
+   "good": "a grown hull that comes back and heals"
+  },
+  {
+   "id": "kiln-barge",
+   "step": 5,
+   "people": "kiln-folk",
+   "base": "silicate bodies need no cooling and no hurry: a stone hull with its own fire",
+   "good": "silicate bodies need no cooling and no hurry: a stone hull with its own fire"
+  },
+  {
+   "id": "hung-reef",
+   "step": 5,
+   "people": "water-ring",
+   "base": "a ball of sea carried between worlds, hung in a net",
+   "good": "a ball of sea carried between worlds, hung in a net"
+  },
+  {
+   "id": "seed-of-many",
+   "step": 6,
+   "people": "reef-mind",
+   "base": "one mind in a shell it grew, pushed by a small star in its tail",
+   "good": "one mind in a shell it grew, pushed by a small star in its tail"
+  },
+  {
+   "id": "wind-petal",
+   "step": 6,
+   "people": "wing-folk",
+   "base": "fliers still trust a wing: twelve blades of film, each as long as a town",
+   "good": "fliers still trust a wing: twelve blades of film, each as long as a town"
+  },
+  {
+   "id": "quiet-flock",
+   "step": 7,
+   "people": "kiln-folk",
+   "base": "a people that left bodies behind travels as a thousand stones",
+   "good": "a people that left bodies behind travels as a thousand stones"
+  },
+  {
+   "id": "grown-shell",
+   "step": 7,
+   "people": "reef-mind",
+   "base": "a shell of ribs that carries a still sea",
+   "good": "a shell of ribs that carries a still sea"
+  },
+  {
+   "id": "stone-boat",
+   "step": 1,
+   "people": "heavy-folk",
+   "base": "far below us: a jar of black powder and a stick, for a feast",
+   "good": "far below us: a jar of black powder and a stick, for a feast"
+  }
+ ]
+}

@@ -5,7 +5,7 @@
 // node faces, right across the galaxies, which averaging frames keeps.
 import { expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
+import { MARCH_WGSL as march } from '../../src/engine/volume/march-wgsl';
 import { samplerSource } from './vt-sampler-source';
 import { buildFixture } from './vt-fixture';
 

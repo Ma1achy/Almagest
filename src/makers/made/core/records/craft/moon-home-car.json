@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "id": "moon-home-car",
+ "base": "four people for a month under pressure",
+ "step": 5,
+ "people": "harbour-city-now",
+ "seed": 123,
+ "kind": "rover",
+ "when": 2040,
+ "craft": {
+  "join": "bolt",
+  "closed": 1
+ },
+ "need": {
+  "load": 1500,
+  "crew": 4,
+  "stone": 0.5
+ },
+ "place": {
+  "g": 1.62,
+  "r": 1737000.0,
+  "air": 0,
+  "p": 0,
+  "turn": 0,
+  "h": 10000.0
+ },
+ "look": {},
+ "state": {}
+}
