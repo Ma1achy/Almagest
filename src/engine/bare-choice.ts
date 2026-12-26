@@ -1,4 +1,5 @@
 import type { Moment } from '../universe/clock';
+import type { WebDraw } from './level-web';
 import type { FrameReading } from './world-level';
 import type { CameraState, FlightFrames } from '../core/camera';
 import type { CameraStarfieldStats } from '../makers/galaxy/subsystems/camera-starfield';
@@ -17,6 +18,8 @@ export interface FlatItems {
 }
 // source: two answers of 10 ms under a turn of 290 degrees a second, in a view 60 degrees high
 export const TURN_ROOM = 1 / 8;
+/** An eye that is expected soon, and the bodies as they stand then. */
+export interface EyeThen { /** Seconds from now. */ inS: number; camera: CameraState; frames: FlightFrames; bodies?: BodyScene | null }
 /** One frame asked for. What did not change since the last one is left out. */
 export interface BareRequest {
   /** The galaxy that is the scene, and how often its model was made anew. */ address: string; epoch: number;
@@ -29,6 +32,7 @@ export interface BareRequest {
   camera: CameraState;
   /** Share of the picture that is chosen beyond each of its edges: the eye turns on before the answer comes. */ room?: number;
   frames: FlightFrames;
+  /** Where the eye will be, the nearest time first: what is lacking there is made while nothing is lacking here. The same list while it says the same. */ ahead?: readonly EyeThen[];
   debug: DebugOverlayConfig;
   empty: boolean;
   catalogue?: Float64Array;
@@ -51,6 +55,8 @@ export interface BareAnswer {
   dynamic?: Float32Array;
   visited: number;
   galaxies: number;
+  standsFor?: number;
+  web?: WebDraw;
   patches: number;
   things: number;
   late: number;

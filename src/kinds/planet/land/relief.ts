@@ -119,6 +119,33 @@ function drawn(p: V3, to: V3, l0: number, H: number, texel: number, seed: number
 const WAKE = 9, WAKES = 8000;
 
 const BLOCK = 9, COARSE = 8;
+interface Round { texel: number; c: V3; r: number; craters: Crater[]; behind: Crater[] }
+const near = (k: Crater, c: V3, r: number) => len(add(k.c, scale(c, -1))) < r + REACH * k.R;
+/** The craters that touch a ball, largest first, and those whose streaks may. */
+function cratersRound(w: World, texel: number, c: V3, r: number): Round {
+  const craters = w.basins.filter(k => near(k, c, r)), behind = w.basins.filter(k => k.R < 1.5e5), oldest = exposure(w.oldestGyr), R = w.radiusM;
+  gather(c, r, R, oldest, w.law, w.seed + 901, 2 * texel, craters);
+  for (const k of [...craters]) secondaries(k, w.law, R, c, r, 2 * texel, craters);
+  // Largest first; equal ones by name, so that the order is the same whatever rectangle they were gathered for.
+  craters.sort((a, b) => b.R - a.R || a.id - b.id);
+  gather(c, r, R, oldest, w.law, w.seed + 901, Math.max(WAKES, 4 * texel), behind, WAKE);
+  return { texel, c, r, craters, behind };
+}
+const rounds = new WeakMap<World, Round>();
+/** Gathers once for many small sheets in a rectangle of nodes: they are the same as each by itself. */
+export function gatherFor(w: World, face: number, level: number, x0: number, y0: number, wide: number): void {
+  if (w.made || w.living) return;
+  const R = w.radiusM, at = (x: number, y: number) => scale(direction(face, nodeAt(level, x), nodeAt(level, y)), R), c = at(x0 + wide / 2, y0 + wide / 2);
+  const r = 1.02 * Math.max(...[[0, 0], [wide, 0], [0, wide], [wide, wide]].map(([a, b]) => len(add(at(x0 + a!, y0 + b!), scale(c, -1)))));
+  rounds.set(w, cratersRound(w, texelM(R, level), c, r));
+}
+function cratersOf(w: World, texel: number, c: V3, r: number): Pick<Round, 'craters' | 'behind'> {
+  const round = rounds.get(w);
+  if (round?.texel !== texel || len(add(c, scale(round.c, -1))) + r > round.r) return cratersRound(w, texel, c, r);
+  const touches = (k: Crater): boolean => (!k.of || touches(k.of)) &&
+    (k.within === undefined ? near(k, c, r) : Math.hypot(k.c[0] - c[0], k.c[1] - c[1], k.c[2] - c[2]) <= r + k.within);
+  return { craters: round.craters.filter(touches), behind: round.behind.filter(k => k.within === undefined || touches(k)) };
+}
 export function sheet(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
   const s = wild(w, face, level, x0, y0, nx, ny);
   if (w.strewn && showsStrewn(w.radiusM, level)) strew(w.strewn, w.seed, w.radiusM, nx * ny, i => direction(face, nodeAt(level, x0 + i % nx), nodeAt(level, y0 + Math.floor(i / nx))), s.h);
@@ -151,14 +178,8 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
     for (const [a, b] of [[0, 0], [wx, 0], [0, wy], [wx, wy]]) r = Math.max(r, len(add(scale(at(x + a!, y + b!), R), scale(c, -1))));
     return { c, r: 1.02 * r };
   };
-  const all = reach(x0, y0, nx - 1, ny - 1), near = (k: Crater, c: V3, r: number) => len(add(k.c, scale(c, -1))) < r + REACH * k.R;
-  const craters = w.basins.filter(k => near(k, all.c, all.r)), oldest = exposure(w.oldestGyr);
-  gather(all.c, all.r, R, oldest, w.law, w.seed + 901, 2 * texel, craters);
-  for (const k of [...craters]) secondaries(k, w.law, R, all.c, all.r, 2 * texel, craters);
-  // Largest first; equal ones by name, so that the order is the same whatever rectangle they were gathered for.
-  craters.sort((a, b) => b.R - a.R || a.id - b.id);
-  const tails: { k: Crater; to: V3; side: V3; long: number }[] = [], behind = w.basins.filter(k => k.R < 1.5e5);
-  gather(all.c, all.r, R, oldest, w.law, w.seed + 901, Math.max(WAKES, 4 * texel), behind, WAKE);
+  const all = reach(x0, y0, nx - 1, ny - 1), { craters, behind } = cratersOf(w, texel, all.c, all.r);
+  const tails: { k: Crater; to: V3; side: V3; long: number }[] = [];
   for (const k of behind) if (k.left > 0.2 && len(add(k.c, scale(all.c, -1))) < all.r + WAKE * k.R) {
     const c = unit(k.c), blows = wind(c, w.seed), to = unit(blows), u = hash4(k.id | 0, 1, 1, w.seed) / 2 ** 32;
     if (u < 0.55 * len(blows)) tails.push({ k, to, side: cross(c, to), long: 3 + (WAKE - 3) * u / 0.55 });

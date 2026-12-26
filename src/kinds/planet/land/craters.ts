@@ -67,6 +67,7 @@ const bite = (n: number) => { const q = Math.sqrt(n * n + 0.03); return 0.45 - 0
 export interface Crater {
   /** width in km of the lunar crater of the same type */ size: number;
   c: V3; R: number; n1: number; depth: number; rim: number; complex: number; left: number; /** share of the depth filled in the wet age */ fill: number; fresh: number; id: number; ph: number;
+  /** Gathered for a ball if it lies no farther from it, m; and only with the one it was thrown out of. */ within?: number; of?: Crater;
 }
 export const REACH = 3;          // ejecta drawn to three radii
 
@@ -118,7 +119,8 @@ export function gather(c: V3, rad: number, R: number, n1: number, l: CraterLaw, 
         if (Math.hypot(v[0] - c[0], v[1] - c[1], v[2] - c[2]) > q) continue;
         const d = draw(D, u, l);
         if (d < l.dmin) continue;
-        out.push(make(v, d, a * Math.min(n1, lifetime(D * 1.35, l)), l, hash4(id | 0, k, o, 3)));
+        const one = make(v, d, a * Math.min(n1, lifetime(D * 1.35, l)), l, hash4(id | 0, k, o, 3));
+        one.within = reaches * D; out.push(one);
       }
     }
   }
@@ -134,7 +136,7 @@ export function secondaries(k: Crater, l: CraterLaw, R: number, c: V3, rad: numb
     for (let i = 0; i < m; i++) {
       const d = D * big * (1 - r.u() * 0.75) ** 1.2 * Math.sqrt(3 / r0), t = r0 + run * i / m + 0.02 * r.n(), b = a + turn * 0.2 * i / m + 0.012 * r.n() / r0; if (d < dmin) continue;
       const x = k.R * t * Math.cos(b) / R, y = k.R * t * Math.sin(b) / R, p: V3 = [n[0] + E[0] * x + N[0] * y, n[1] + E[1] * x + N[1] * y, n[2] + E[2] * x + N[2] * y], v = scale(p, R / len(p));
-      if (Math.hypot(v[0] - c[0], v[1] - c[1], v[2] - c[2]) > rad + 1.5 * d) continue; const s = make(v, d, k.n1 * 0.999, l, hash4(q, i, 6, k.id | 0)); s.depth *= 0.6; s.rim *= 0.7; s.fresh *= 0.3; out.push(s);
+      if (Math.hypot(v[0] - c[0], v[1] - c[1], v[2] - c[2]) > rad + 1.5 * d) continue; const s = make(v, d, k.n1 * 0.999, l, hash4(q, i, 6, k.id | 0)); s.depth *= 0.6; s.rim *= 0.7; s.fresh *= 0.3; s.within = 1.5 * d; s.of = k; out.push(s);
     }
   }
 }

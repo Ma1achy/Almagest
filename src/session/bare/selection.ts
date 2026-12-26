@@ -5,6 +5,7 @@ import { debugGeometry } from '../../engine/debug-overlay';
 import { FlatScene } from '../../engine/flat-scene';
 import { FlatStars } from '../../engine/flat-stars';
 import type { StarSelection } from '../../engine/level-stars';
+import { emptyWebSelection } from '../../engine/level-web';
 import { ownerBytes } from '../../engine/owner-bytes';
 import { makeFrame } from '../../engine/world-frame';
 import type { FlatBodies } from './bodies';
@@ -53,21 +54,24 @@ export class BareSelection {
     if (data.items) this.things?.set(data.items);
     const { out, selection, catalogue, bodies, ground, things } = this;
     const model = () => this.stars ??= new FlatStars(this.made!.scene, this.made!.params!, this.made!.epoch);
-    const fields = shot && new FlatFields(), byKind: ByKind | undefined = shot && new Map();
-    const world = worldLevels(data, { model, selection, catalogue, bodies, ground, things }, shot && { ...shot, patches: fields!, byKind: byKind! });
-    ground?.begin();
+    const fields = shot && new FlatFields(), byKind: ByKind | undefined = shot && new Map(), web = emptyWebSelection();
+    const world = worldLevels(data, { model, selection, webSelection: web, catalogue, bodies, ground, things }, shot && { ...shot, patches: fields!, byKind: byKind! });
+    ground?.begin(data.ahead);
     const reading = makeFrame(world, { address, time, camera, frames }, coarse ? { ...LIMITS, errorPx: Infinity } : LIMITS, out);
     ground?.end();
-    if (shot && things?.failed) reading.faults.push('things — Placement failed');
+    if (ground) reading.faults.push(...ground.faults);
+    if (things) reading.faults.push(...things.faults);
     const { tree, stats, visited } = selection;
     /** What lies over the picture: the fields of the ground, the cells and their key. */
     const finish = () => {
       if (shot) fields!.draw(out, shot.view);
       debugGeometry(out, out.space(frames.scene), debug, tree ? { ...tree, cursor: null } : null, frames.scene.unitPc / 1000, !shot);
+      web.finish?.();
       reading.bytes = out.groups.reduce((sum, rows) => sum + rows.bytes, 0);
     };
     return { reading, tree, stats, visited, late: reading.late.length, groundLate: ground?.late ?? 0, error: reading.faults.join('\n'),
-      count: things?.count ?? 0, patches: ground?.patches ?? 0, galaxies: catalogue.count, ground: fields, byKind, finish };
+      count: things?.count ?? 0, patches: ground?.patches ?? 0, galaxies: web.drawnMarks, standsFor: web.standsFor, web,
+      ground: fields, byKind, finish };
   }
 
   /** Nothing it is told of is new, and nothing is on its way. */
@@ -83,7 +87,7 @@ export class BareSelection {
       return { result: { ...last, reading: { ...last.reading, allocatedRowBytes: 0, ms }, workerMs: performance.now() - start }, transfer: [] };
     }
     const had = this.stars;
-    const { reading, tree, stats, late, error, count, visited, patches, galaxies, finish } = this.select(data, undefined, coarse);
+    const { reading, tree, stats, late, error, count, visited, patches, galaxies, standsFor, web, finish } = this.select(data, undefined, coarse);
     finish();
     const transfer: ArrayBuffer[] = [], { out, stars } = this, fresh = !!stars && stars !== had;
     const edits = out.take(transfer);
@@ -92,10 +96,16 @@ export class BareSelection {
       stars.dynamic.slice(0, (stats?.dynamicPrimCount ?? 0) * RADIATIVE_SPLAT_3D_FLOATS) : undefined;
     if (base) transfer.push(base.buffer);
     if (dynamic) transfer.push(dynamic.buffer);
+    if (web.update) {
+      if (web.update.spans) transfer.push(web.update.spans.buffer);
+      if (web.update.words) transfer.push(web.update.words.buffer);
+      transfer.push(web.update.drawn.buffer);
+    }
     const result: BareAnswer = { epoch: data.epoch, coarse, reading: data.measure ? reading : { ...reading, choices: [] }, spaces: out.spaces, edits,
-      stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, patches, things: count, late, error,
+      stars: stats, tree, visited, structure: fresh ? stars.data.structureCtx : undefined, base, dynamic, galaxies, standsFor,
+      web: web.update, patches, things: count, late, error,
       workerMs: performance.now() - start };
-    this.previous = { ...result, edits: edits.map(() => undefined), structure: undefined, base: undefined, dynamic: undefined };
+    this.previous = { ...result, edits: edits.map(() => undefined), web: undefined, structure: undefined, base: undefined, dynamic: undefined };
     return { result, transfer };
   }
 }

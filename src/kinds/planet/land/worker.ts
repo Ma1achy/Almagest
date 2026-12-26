@@ -1,5 +1,5 @@
 /** The worker of a page that draws ground and none of the kinds that stand on it: the planet's jobs for ground, by the same words as src/kinds/worker.ts. */
-import type { CrewCall, CrewNews, CrewStep } from '../../../engine/crew';
+import { READY, type CrewCall, type CrewNews, type CrewStep } from '../../../engine/crew';
 import { GROUND_MAP } from '../../../engine/fields/near';
 import { slices } from '../../../engine/slices';
 import { takeMap, type MapNote } from '../living/relief';
@@ -12,3 +12,4 @@ self.onmessage = async ({ data }: MessageEvent<CrewCall | CrewNews | CrewStep>) 
   const result = await run(data);
   if (result) self.postMessage(result.reply, { transfer: result.move });
 };
+self.postMessage(READY);

@@ -1,5 +1,5 @@
 /** A few grown trees of each species, shared by all that stand anywhere: skeleton, and its shoots in bunches that lie close together. Growing one takes some 0.3 s: workers only. */
-import { type Place, type ShootAt, Skel, type Species, grow, leafArea, wood } from '../../makers/flora/grow';
+import { type Place, Skel, type Species, grow, leafArea, wood } from '../../makers/flora/grow';
 import { GOLD, Mesh, Rand, type V3, dot, mad, noise, sat, unit } from '../../makers/flora/kit';
 import { type Shoot, shoot } from '../../makers/flora/leaf';
 import { shootForm, shootMaterial, shootRadiiM } from './detail';
@@ -26,6 +26,8 @@ const tipOf = (S: Species) => S.shoot.extra;
 
 export interface Bunch { at: V3; reachM: number }
 export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunch[]; /** Radius round the foot that holds all of it, m. */ reachM: number; shoots: Shoot[]; /** For each of `puts` four numbers: how open it lies, and the clearest way out. */ sky: Float64Array }
+/** The tree itself, grown anew: `formOf` lets its shoots go once they lie in bunches. */
+export const grownOf = (k: FormKey): Skel => grow(speciesOf(k.species), placeOf(k));
 export const placeOf = (k: FormKey): Place => ({ ...(k.as ?? { ...STANDS[k.stand]!, seed: 17 + 31 * k.stand }), g: k.g / 10 });
 const variants = new WeakMap<Species, Shoot[]>();
 const held = new Map<string, Form>();
@@ -82,20 +84,34 @@ function logged(k: FormKey, size: number): { mesh: Mesh; skins: Map<number, Skin
 }
 /** The crown halved along its longest side until each part is one bunch: neighbours lie together. Within a bunch in any order, so that the first few stand for all. */
 function gather(K: Skel, radiiM: number[]): Pick<Form, 'puts' | 'bunches' | 'reachM'> {
-  const parts: ShootAt[][] = [], out: (Put | null)[] = [], list: Bunch[] = [];
-  const halve = (all: ShootAt[]): void => {
-    if (all.length <= EACH) { if (all.length) parts.push(all); return; }
-    const wide = [3, 7, 11].map(q => { const v = all.map(a => a.m[q]!); return v.reduce((a, b) => Math.max(a, b)) - v.reduce((a, b) => Math.min(a, b)); }), q = 3 + 4 * wide.indexOf(Math.max(...wide));
+  const out: (Put | null)[] = [], list: Bunch[] = [], n = K.at.length;
+  const places = [3, 7, 11].map(q => Float64Array.from(K.at, a => a.m[q]!));
+  // Numbers of the shoots, and where each lies among them: numbers alone, for a large tree has tens of thousands and is halved ten times.
+  const order = Uint32Array.from({ length: n }, (_, i) => i), rank = new Uint32Array(n), parts: [number, number][] = [];
+  const halve = (from: number, to: number): void => {
+    if (to - from <= EACH) { if (to > from) parts.push([from, to]); return; }
+    let along = places[0]!, most = -1;
+    for (const v of places) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = from; i < to; i++) { const x = v[order[i]!]!; if (x < lo) lo = x; if (x > hi) hi = x; }
+      if (hi - lo > most) { most = hi - lo; along = v; }
+    }
+    for (let i = from; i < to; i++) rank[order[i]!] = i;
+    order.subarray(from, to).sort((a, b) => along[a]! - along[b]! || rank[a]! - rank[b]!);
     // Whole bunches on the left: only the last one is not full.
-    const at = EACH * Math.ceil(all.length / EACH / 2), order = all.map((a, i) => ({ a, i })).sort((x, y) => x.a.m[q]! - y.a.m[q]! || x.i - y.i).map(x => x.a);
-    halve(order.slice(0, at)); halve(order.slice(at));
+    const at = from + EACH * Math.ceil((to - from) / EACH / 2);
+    halve(from, at); halve(at, to);
   };
-  halve(K.at);
+  halve(0, n);
+  const chance = new Float64Array(EACH);
   let reach = 0;
-  for (const [n, part] of parts.entries()) {
-    const R = new Rand(n + 5), some = part.map(a => ({ a, u: R.u() })).sort((p, q) => p.u - q.u), at = [3, 7, 11].map(q => some.reduce((t, x) => t + x.a.m[q]!, 0) / some.length) as V3;
+  for (const [n, [from, to]] of parts.entries()) {
+    const R = new Rand(n + 5), some = Array.from(order.subarray(from, to), (_, i) => { chance[i] = R.u(); return i; }).sort((p, q) => chance[p]! - chance[q]!).map(i => K.at[order[from + i]!]!);
+    const at: V3 = [0, 0, 0];
+    for (const { m } of some) { at[0] += m[3]!; at[1] += m[7]!; at[2] += m[11]!; }
+    for (let q = 0; q < 3; q++) at[q]! /= some.length;
     let far = 0;
-    for (const { a } of some) {
+    for (const a of some) {
       const m = a.m, size = Math.hypot(m[2]!, m[6]!, m[10]!), p: V3 = [m[3]!, m[7]!, m[11]!];
       out.push({ at: p, along: [m[2]! / size, m[6]! / size, m[10]! / size], up: [m[0]! / size, m[4]! / size, m[8]! / size], size, tone: sat((a.tint[1] - 0.8) / 0.4), lit: a.lit, variant: a.kind % VARIANTS });
       far = Math.max(far, Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) + radiiM[a.kind % VARIANTS]! * size);
@@ -126,13 +142,20 @@ function openings(f: Pick<Form, 'S' | 'K' | 'puts'>): Float64Array {
   const at = (x: number, y: number, z: number) => { const i = Math.floor(x / c + n / 2), j = Math.floor(y / c + n / 2), l = Math.floor(z / c); return i < 0 || j < 0 || l < 0 || i >= n || j >= n || l >= m ? -1 : (l * n + j) * n + i; };
   for (const p of f.puts) if (p) { const q = at(...p.at); if (q >= 0) dens[q]! += 0.5 * area * p.size ** 2 / c ** 3; }
   const ways = Array.from({ length: 26 }, (_, i): V3 => { const z = 1 - (2 * i + 1) / 26 * 0.85, a = GOLD * i, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
+  // The middle of each cell's length along a way, m: as long as the longest way through the grid. A log has no crown and no grid.
+  const far = c > 0 ? Math.ceil(Math.hypot(n, n, m)) + 1 : 0, along = ways.map(w => w.map(x => Float64Array.from({ length: far }, (_, s) => x * (s + 0.5) * c))), half = n / 2;
   const seen = new Float64Array(4 * f.puts.length);
   f.puts.forEach((p, i) => {
     const out: V3 = [0, 0, 1e-6];
     let open = 0;
-    if (p) for (const w of ways) {
+    if (p) for (let k = 0; k < ways.length; k++) {
+      const w = ways[k]!, [ax, ay, az] = along[k]! as [Float64Array, Float64Array, Float64Array], [px, py, pz] = p.at;
       let depth = 0;
-      for (let s = 0.5; ; s++) { const q = at(p.at[0] + w[0] * s * c, p.at[1] + w[1] * s * c, p.at[2] + w[2] * s * c); if (q < 0) break; depth += dens[q]! * c; }
+      for (let s = 0; s < far; s++) {
+        const x = Math.floor((px + ax[s]!) / c + half), y = Math.floor((py + ay[s]!) / c + half), z = Math.floor((pz + az[s]!) / c);
+        if (x < 0 || y < 0 || z < 0 || x >= n || y >= n || z >= m) break;
+        depth += dens[(z * n + y) * n + x]! * c;
+      }
       const t = Math.exp(-depth);
       open += t / ways.length;
       for (let q = 0; q < 3; q++) out[q]! += t * w[q]!;

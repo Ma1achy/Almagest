@@ -32,7 +32,7 @@ export interface Visit {
 export class BareRenderer {
   readonly scene = new FlatScene();
   readonly numbers = { framesPerSecond: 0, worstMs: 0, p99Ms: 0, late: 0, error: '', workerMs: 0, advanceMs: 0, prepareMs: 0, chooseMs: 0, receiveMs: 0, pageMs: 0, firstMs: null as number | null,
-    visited: 0, galaxies: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0 };
+    visited: 0, galaxies: 0, standsFor: 0, patches: 0, things: 0, requests: 0, replies: 0, movingFrames: 0, skipped: 0 };
   readonly startup = { deviceMs: 0, openMs: 0, recordMs: 0, aroundMs: 0, firstWorkerMs: 0, firstReceiveMs: 0, firstDrawMs: 0, detailMs: 0 };
   private readonly telemetry: FrameTelemetry = {
     backend: 'webgpu', baseSplatCount: 0, activeSplatCount: 0, modelRebuilds: 0, cpuMs: 0, frameMs: 0, hasFloat32Blendable: false,
@@ -170,6 +170,7 @@ export class BareRenderer {
     this.answer = data;
     const { scene, numbers, telemetry } = this;
     scene.apply(data);
+    if (data.web) this.host.catalogue.update(data.web, scene.marks.stride);
     if (data.structure) { this.structure = data.structure; telemetry.modelRebuilds++; }
     if (data.base) this.base = data.base;
     if (data.dynamic) this.dynamic = data.dynamic;
@@ -179,8 +180,9 @@ export class BareRenderer {
     }) };
     if (data.stars) telemetry.starfield = data.stars;
     telemetry.baseSplatCount = data.stars?.baseStarCount ?? 0;
-    telemetry.activeSplatCount = scene.marks.count;
-    numbers.visited = data.visited; numbers.galaxies = data.galaxies; numbers.patches = data.patches; numbers.things = data.things;
+    telemetry.activeSplatCount = this.host.catalogue.count + scene.marks.count;
+    numbers.visited = data.visited; numbers.galaxies = data.galaxies; numbers.standsFor = data.standsFor ?? data.galaxies;
+    numbers.patches = data.patches; numbers.things = data.things;
     if (numbers.firstMs === null) this.startup.firstReceiveMs += performance.now() - start;
   }
 

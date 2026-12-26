@@ -23,7 +23,7 @@ export function bareReading(flat: BareRenderer) {
     'Choose ' + n.chooseMs.toFixed(2) + '   Receive ' + n.receiveMs.toFixed(2) + '   Worker ' + n.workerMs.toFixed(2) + ' ms',
     'View ' + s.viewMs.toFixed(2) + '   Upload ' + s.uploadMs.toFixed(2) + '   Submit ' + s.submitMs.toFixed(2) + ' ms',
     s.marks + ' marks   ' + s.lines + ' lines   ' + n.patches + ' patches   ' + s.letters + ' letters',
-    n.visited + ' cells   ' + n.galaxies + ' galaxies   ' + n.things + ' things',
+    n.visited + ' cells   galaxies drawn ' + n.galaxies + ', stand for ' + (n.standsFor ?? n.galaxies) + '   ' + n.things + ' things',
     s.written + ' bytes written   ' + s.bytes + ' bytes used',
     ...flat.memory ? ['Buffer bytes ' + Object.values(flat.memory).reduce((a, b) => a + b, 0),
       ...Object.entries(flat.memory).map(([name, bytes]) => name.replace(/[A-Z]/g, c => ' ' + c.toLowerCase()) + ' ' + bytes)] : [],

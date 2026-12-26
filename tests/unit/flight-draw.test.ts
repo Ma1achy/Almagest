@@ -88,10 +88,13 @@ async function landingFrames({ film, web, sample }: Awaited<ReturnType<typeof pr
   const { frame } = sample.find(s => s.view === 'where things stand')!;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
-    const moving = scene.move(frame);
-    await Promise.race([crew.placingStarted, moving]);
-    vi.advanceTimersByTime(1000);
+    crew.hold();
+    let there = false;
+    const moving = scene.move(frame).finally(() => { there = true; });
+    // The second begins when the ground is whole.
+    while (!there) { await new Promise(done => setImmediate(done)); if (crew.cells) vi.advanceTimersByTime(1000); }
     const early = await moving;
+    crew.release();
     const settled = await scene.move(frame);
     return { FlightScene, early, settled, cells: crew.cells };
   } finally {

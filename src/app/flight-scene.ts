@@ -9,6 +9,7 @@ import { pageMaker } from '../kinds/planet/land/page-maker';
 import { SIDE } from '../session/bare/ground';
 import { supplyKinds } from '../session/bare/kind-crew';
 import { BareSelection } from '../session/bare/selection';
+import { CROWN, LEAF, WOOD } from '../session/bare/skeletons';
 import { FlatThings } from '../session/bare/things';
 import { makeDefaultDebugConfig } from '../session/defaults';
 import { flightOverlay } from '../session/flight-label';
@@ -22,13 +23,17 @@ type Film = ReturnType<typeof flightFrames>;
 type Shot = ReturnType<Film['frame']>;
 export type FlightRow = ReturnType<typeof counts>;
 
-function counts(shot: Shot, selected: ReturnType<BareSelection['select']>, stars: number) {
-  const { ground, byKind, tree, patches, late, count } = selected;
+const showsWeb = (shot: Shot) => !shot.galaxy || shot.row.view === 'galaxy forms' || shot.row.stage === 'leaving galaxy A';
+
+function counts(shot: Shot, selected: ReturnType<BareSelection['select']>, stars: number, hasTree: boolean) {
+  const { ground, byKind, tree, patches, late, count, web } = selected;
   const { row, webLevels, deliveries } = shot;
-  const cellsByLevel: Record<number, number> = shot.galaxy ? {} : webLevels;
+  const activeWeb = showsWeb(shot);
+  const cellsByLevel: Record<number, number> = shot.galaxy ? {} : hasTree ? { ...web.levels } : webLevels;
   for (const { level } of tree?.nodes ?? []) cellsByLevel[level] = (cellsByLevel[level] ?? 0) + 1;
-  const galaxies = !shot.galaxy || row.view === 'galaxy forms' || row.stage === 'leaving galaxy A' ? shot.galaxies : 0;
-  return { ...row, address: row.address ?? null, deliveries, galaxies, stars, cellsByLevel,
+  const galaxies = activeWeb ? (hasTree ? selected.galaxies : shot.galaxies) : 0;
+  const standsFor = activeWeb ? (hasTree ? selected.standsFor : shot.galaxies) : 0;
+  return { ...row, address: row.address ?? null, deliveries, galaxies, standsFor, stars, cellsByLevel,
     cells: Object.values(cellsByLevel).reduce((sum, n) => sum + n, 0), patches, patchesByLevel: ground!.levels,
     things: count, byKind: Object.fromEntries(byKind!), late };
 }
@@ -40,14 +45,18 @@ export class FlightScene {
   private readonly wait = new FlightWait();
   private webEdges = 0;
   private readonly seen = new Set<string>();
+  private readonly webSent = new Set<number>();
 
-  /** `live`: the page draws on with what it has, so nothing is waited for but the end, and the choice reaches beyond the picture's edges. */
+  /** `live`: the page draws on with what it has, so nothing is waited for, and the choice reaches beyond the picture's edges. */
   constructor(private readonly film: Film, private readonly web: FlatSpace, private readonly font: BitmapFont, private readonly live = false) {
     const { wake } = this.wait;
     supplyKinds();
+    work().open();
     this.selection = new BareSelection(new FlatBodies(wake, () => pageMaker(SIDE)), new FlatThings(work(), wake));
     if (live) for (const { frame, params } of [film.route.first, film.route.disc]) this.selection.prepare(frame, params);
   }
+
+  private told = '';
 
   get out() { return this.selection.out; }
 
@@ -61,16 +70,25 @@ export class FlightScene {
       octreeChannel: starCells ? 'whole' : 'dust' } as const;
     const request = { address: shot.row.address ?? 'web', time: bodies?.time ?? 0n, camera, frames, bodies: bodies ?? null, params: changed ? galaxy : undefined,
       font: this.previous ? undefined : this.font, epoch: this.epoch, viewChanged: true, empty: !galaxy, debug,
-      room: this.live ? TURN_ROOM : 0 };
-    const mode = { view, things, web: this.web };
+      ...this.live ? { room: TURN_ROOM, ahead: this.film.ahead(index) } : { room: 0 } };
+    const { webTree } = this.film;
+    const mode = {
+      view, things, web: this.web,
+      webTree,
+      webSent: webTree ? this.webSent : undefined,
+      webDeliveries: showsWeb(shot) ? shot.row.cells : 0,
+    };
     let selected = this.selection.select(request, mode);
-    if (selected.late && (!this.live || index === this.film.last)) {
+    if (selected.late && !this.live) {
       const repeat = { ...request, params: undefined, font: undefined, viewChanged: false };
       selected = await this.wait.settle(selected, () => this.selection.select(repeat, mode));
     }
-    if (selected.error) throw Error(selected.error);
+    if (selected.error) {
+      if (!this.live) throw Error(selected.error);
+      if (selected.error !== this.told) console.warn(this.told = selected.error);
+    }
     selected.finish();
-    const out = this.out, row = counts(shot, selected, this.selection.starCount);
+    const out = this.out, row = counts(shot, selected, this.selection.starCount, !!webTree);
     if (boxes) {
       const space = out.space(this.web.frame);
       let first = this.previous?.boxes?.length ?? 0;
@@ -97,8 +115,9 @@ export class FlightScene {
       if (sun) key.push({ label: 'Sun', colour: heatColour(sun.temperatureK) });
       key.push({ label: 'Planets and moons', colour: planetColour });
     }
+    if (view === 'where things stand') key.push(...WOOD, LEAF, CROWN);
     flightPanel(out, camera, row, key, previous);
     this.previous = shot;
-    return { camera, frames: { scene: frames.scene, known: frames.known }, row };
+    return { camera, frames: { scene: frames.scene, known: frames.known }, row, web: selected.web.update, chosenWeb: selected.web.chosenCells };
   }
 }

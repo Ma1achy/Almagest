@@ -1,5 +1,12 @@
-import type { FlatChange } from '../../universe/flat-catalogue';
+import type { CameraState } from '../../core/camera';
+import type { Frame } from '../../core/frames';
 import { type FlatScene, Shape } from '../../engine/flat-scene';
+import { webLevel, type WebSelection } from '../../engine/level-web';
+import { WebTree } from '../../engine/web-tree';
+import type { Cell, WorldLevel } from '../../engine/world-level';
+import type { FlatChange } from '../../universe/flat-catalogue';
+
+const DIRECT_NEIGHBOURS = 256;
 
 export class CatalogueMarks {
   private pending: FlatChange[] = [];
@@ -9,6 +16,8 @@ export class CatalogueMarks {
   private start = -1;
   private frame = -1;
   private dirty: number[] = [];
+  private tree?: WebTree;
+  private treeUnitPc = 0;
   count = 0;
 
   stage(edit: FlatChange) {
@@ -23,6 +32,7 @@ export class CatalogueMarks {
     this.dirty.length = 0;
     this.positions = positions;
     this.count = positions.length / 3;
+    this.tree = undefined;
   }
 
   publish() {
@@ -60,6 +70,7 @@ export class CatalogueMarks {
         this.positions.set(positions.subarray(3 * i, 3 * i + 3), 3 * slot);
       });
     }
+    this.tree = undefined;
   }
 
   draw(out: FlatScene, frame: number) {
@@ -77,5 +88,30 @@ export class CatalogueMarks {
       out.marks.count = start + this.count;
     }
     this.dirty.length = 0;
+  }
+
+  level(camera: CameraState, sceneFrame: Frame, selection: WebSelection): WorldLevel<Cell> {
+    if (this.count > DIRECT_NEIGHBOURS) {
+      if (!this.tree || this.treeUnitPc !== sceneFrame.unitPc) {
+        this.tree = new WebTree([0, 0, 0], sceneFrame.unitPc, 'neighbours');
+        this.treeUnitPc = sceneFrame.unitPc;
+        this.tree.setPositions(this.positions, this.count, this.keys.length ? this.keys : undefined);
+      }
+      return webLevel({
+        tree: this.tree,
+        space: { frame: sceneFrame, cell: [0, 0, 0] },
+        camera,
+        selection,
+      });
+    }
+    return {
+      here: () => this.count ? [{ address: 'web' }] : [],
+      size: () => ({ distanceM: 0, radiusM: 0, errorM: 0 }),
+      children: () => [],
+      flat: (_, eye, out) => {
+        this.draw(out, out.space(eye.frames.scene));
+        selection.drawnMarks = selection.standsFor = this.count;
+      },
+    };
   }
 }

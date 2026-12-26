@@ -218,7 +218,7 @@ it('asks the shared planet queue for bare ground and reuses its pages', async ()
       ground.draw(out, 0, view);
       await new Promise(r => setImmediate(r));
       ground.draw(out, 0, view);
-      expect(ground.error).toBe('');
+      expect(ground.faults).toEqual([]);
       expect(ground.count).toBe(6);
       ground.close();
     }

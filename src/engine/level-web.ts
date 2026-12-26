@@ -1,0 +1,304 @@
+import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from '../core/camera';
+import { convert, UNIVERSE_CELL_PC, type Vec3 } from '../core/frames';
+import { viewAxes } from '../core/view-axes';
+import { DEEPEST } from '../universe/hosts';
+import type { FlatSpace } from './flat-scene';
+import { mpcToMetres, type WebCell, type WebNode, type WebTree } from './web-tree';
+import type { Cell, Eye, WorldLevel } from './world-level';
+
+export interface WebDraw {
+  spans?: Uint32Array<ArrayBuffer>;
+  words?: Uint32Array<ArrayBuffer>;
+  drawn: Uint32Array<ArrayBuffer>;
+}
+
+export interface WebSelection {
+  drawnMarks: number;
+  standsFor: number;
+  chosenCells: WebCell[];
+  levels: Record<number, number>;
+  update?: WebDraw;
+  finish?: () => WebDraw | undefined;
+}
+
+interface Plane {
+  nx: number; ny: number; nz: number;
+  ax: number; ay: number; az: number;
+}
+
+interface Frustum {
+  eyeMpc: Vec3;
+  planes: readonly Plane[];
+}
+
+function makePlane(nx: number, ny: number, nz: number): Plane {
+  const len = Math.hypot(nx, ny, nz) || 1;
+  const ux = nx / len, uy = ny / len, uz = nz / len;
+  return { nx: ux, ny: uy, nz: uz, ax: Math.abs(ux), ay: Math.abs(uy), az: Math.abs(uz) };
+}
+
+export function webFrustum(camera: CameraState, frames: FlightFrames, space: FlatSpace, originCell: Vec3): Frustum {
+  const focalPx = cameraFocalPx(camera);
+  let frame = space.frame;
+  if (frame.id !== frames.scene.id) {
+    for (const known of frames.known) if (known.id === frame.id) { frame = known; break; }
+  }
+  const place = convert(cameraPlace(camera, frames), frame);
+  const axes = viewAxes(camera, frames, frame);
+  const cellMpc = (frame.cellSize * frame.unitPc) / UNIVERSE_CELL_PC;
+  const unitMpc = frame.unitPc / UNIVERSE_CELL_PC;
+  const eyeMpc: Vec3 = [
+    (place.cell[0] - originCell[0]) * cellMpc + place.offset[0] * unitMpc,
+    (place.cell[1] - originCell[1]) * cellMpc + place.offset[1] * unitMpc,
+    (place.cell[2] - originCell[2]) * cellMpc + place.offset[2] * unitMpc,
+  ];
+  const right: Vec3 = [axes[0]![0]!, axes[0]![1]!, axes[0]![2]!];
+  const down: Vec3 = [axes[1]![0]!, axes[1]![1]!, axes[1]![2]!];
+  const back: Vec3 = [axes[2]![0]!, axes[2]![1]!, axes[2]![2]!];
+  const fx = -back[0], fy = -back[1], fz = -back[2];
+  // source: 4 px screen margin so a 3.2 px mark whose centre just leaves the edge is not clipped early
+  const tx = (0.5 * camera.width + 4) / focalPx;
+  const ty = (0.5 * camera.height + 4) / focalPx;
+  const planes: Plane[] = [
+    makePlane(fx, fy, fz),
+    makePlane(tx * fx + right[0], tx * fy + right[1], tx * fz + right[2]),
+    makePlane(tx * fx - right[0], tx * fy - right[1], tx * fz - right[2]),
+    makePlane(ty * fx + down[0], ty * fy + down[1], ty * fz + down[2]),
+    makePlane(ty * fx - down[0], ty * fy - down[1], ty * fz - down[2]),
+  ];
+  return { eyeMpc, planes };
+}
+
+const NONE: readonly WebCell[] = [];
+const NONE_BRANCH: readonly string[] = [];
+const WEB_BRANCH: readonly string[] = ['web'];
+const sharedExtent = { distanceM: 0, radiusM: 0, errorM: 0 };
+
+function classifyFrustum(node: WebNode, { eyeMpc, planes }: Frustum): -1 | 1 | 2 {
+  const dx = node.midX - eyeMpc[0], dy = node.midY - eyeMpc[1], dz = node.midZ - eyeMpc[2];
+  let state: 1 | 2 = 2;
+  for (let i = 0; i < planes.length; i++) {
+    const p = planes[i]!;
+    const dist = dx * p.nx + dy * p.ny + dz * p.nz;
+    const extent = node.halfX * p.ax + node.halfY * p.ay + node.halfZ * p.az;
+    if (dist + extent < 0) return -1;
+    if (dist - extent < 0) state = 1;
+  }
+  return state;
+}
+
+interface WebLevelOptions {
+  tree: WebTree;
+  space: FlatSpace;
+  camera: CameraState;
+  selection: WebSelection;
+  sent?: Set<number>;
+  maxDelivery?: number;
+}
+
+export function emptyWebSelection(): WebSelection {
+  return { drawnMarks: 0, standsFor: 0, chosenCells: [], levels: {} };
+}
+
+class WebWorldLevel implements WorldLevel<WebCell, Cell> {
+  readonly steady = true as const;
+  private readonly tree: WebTree;
+  private readonly space: FlatSpace;
+  private readonly camera: CameraState;
+  private readonly selection: WebSelection;
+  private readonly sent?: Set<number>;
+  private readonly sentMask?: Uint8Array;
+  private readonly maxDelivery: number;
+  private readonly stamp: number;
+  private readonly visStamp: Int32Array;
+  private readonly visState: Int8Array;
+  private readonly scratchOut: WebCell[] = [];
+  private readonly singleOut: WebCell[] = [undefined!];
+  private readonly newSpans: number[] = [];
+  private readonly newChunks: Uint32Array[] = [];
+  private newWordCount = 0;
+  private drawnBuf = new Uint32Array(8192);
+  private drawnCount = 0;
+  private readonly levelCounts = new Int32Array(DEEPEST + 1);
+  private cachedFrustum?: Frustum;
+  private spaceIndex = -1;
+
+  constructor({ tree, space, camera, selection, sent, maxDelivery = Infinity }: WebLevelOptions) {
+    tree.ensureBuilt();
+    this.tree = tree;
+    this.space = space;
+    this.camera = camera;
+    this.selection = selection;
+    this.sent = sent;
+    this.maxDelivery = maxDelivery;
+    this.stamp = tree.nextVisibilityStamp();
+    this.visStamp = tree.visStamp;
+    this.visState = tree.visState;
+    this.sentMask = sent ? tree.sentMaskFor(sent) : undefined;
+    selection.drawnMarks = 0;
+    selection.standsFor = 0;
+    selection.chosenCells = [];
+    selection.levels = {};
+    selection.update = undefined;
+    selection.finish = () => this.finish();
+  }
+
+  private frustumOf(eye: Eye) {
+    return this.cachedFrustum ??= webFrustum(this.camera, eye.frames, this.space, this.tree.originCell);
+  }
+
+  private boxFit(node: WebNode, frustum: Frustum): -1 | 1 | 2 {
+    const idx = node.index;
+    const { visStamp, visState, stamp, maxDelivery } = this;
+    if (visStamp[idx] === stamp) return visState[idx]! as -1 | 1 | 2;
+    visStamp[idx] = stamp;
+    if (node.firstDelivery >= maxDelivery) return visState[idx] = -1;
+    const fit = classifyFrustum(node, frustum);
+    if (fit < 0) return visState[idx] = -1;
+    if (fit === 2 && node.lastDelivery < maxDelivery) return visState[idx] = 2;
+    return visState[idx] = 1;
+  }
+
+  private meetsView(node: WebNode, frustum: Frustum): -1 | 1 | 2 {
+    const fit = this.boxFit(node, frustum);
+    if (fit !== 1 || !node.children.length) return fit;
+    for (let i = 0; i < node.children.length; i++) {
+      if (this.boxFit(node.children[i]!, frustum) > 0) return 1;
+    }
+    return this.visState[node.index] = -1;
+  }
+
+  private finish() {
+    if (!this.sent) return undefined;
+    let words: Uint32Array<ArrayBuffer> | undefined;
+    let spans: Uint32Array<ArrayBuffer> | undefined;
+    if (this.newSpans.length) {
+      spans = new Uint32Array(this.newSpans);
+      words = new Uint32Array(this.newWordCount);
+      let offset = 0;
+      for (const chunk of this.newChunks) {
+        words.set(chunk, offset);
+        offset += chunk.length;
+      }
+    }
+    return this.selection.update = { spans, words, drawn: this.drawnBuf.slice(0, this.drawnCount) };
+  }
+
+  here(parent: Cell, eye: Eye): readonly WebCell[] {
+    const { tree } = this;
+    if (!tree.count || this.maxDelivery <= 0) return NONE;
+    const frustum = this.frustumOf(eye);
+    if (!('node' in parent)) {
+      const out = this.scratchOut;
+      out.length = 0;
+      for (let i = 0; i < tree.roots.length; i++) {
+        const root = tree.roots[i]!;
+        if (this.meetsView(root, frustum) > 0) out.push(tree.cellOf(root, false));
+      }
+      return out;
+    }
+    const cell = parent as WebCell;
+    const { node } = cell;
+    if (node.level === DEEPEST) {
+      if (!cell.resolved && node.errorMpc > 0) {
+        this.singleOut[0] = tree.cellOf(node, true);
+        return this.singleOut;
+      }
+      return NONE;
+    }
+    const { visStamp, visState, stamp } = this;
+    if (visStamp[node.index] === stamp && visState[node.index] === 2) {
+      for (let i = 0; i < node.children.length; i++) {
+        const ci = node.children[i]!.index;
+        visStamp[ci] = stamp;
+        visState[ci] = 2;
+      }
+      return tree.closedChildrenOf(node);
+    }
+    const out = this.scratchOut;
+    out.length = 0;
+    for (let i = 0; i < node.children.length; i++) {
+      const child = node.children[i]!;
+      if (this.meetsView(child, frustum) > 0) out.push(tree.cellOf(child, false));
+    }
+    return out;
+  }
+
+  size(item: WebCell, eye: Eye) {
+    const { node, resolved } = item;
+    const { eyeMpc } = this.frustumOf(eye);
+    const ax = Math.max(0, node.loX - eyeMpc[0], eyeMpc[0] - node.hiX);
+    const ay = Math.max(0, node.loY - eyeMpc[1], eyeMpc[1] - node.hiY);
+    const az = Math.max(0, node.loZ - eyeMpc[2], eyeMpc[2] - node.hiZ);
+    const nearMpc = Math.hypot(ax, ay, az);
+    // source: 1 pc minimum distance floor so a camera inside a cell has finite non-negative distance and opens it
+    const distanceM = mpcToMetres(Math.max(1e-6, nearMpc));
+    const { radiusM } = node;
+    const splitLoading = node.lastDelivery >= this.maxDelivery && node.children.length > 0;
+    sharedExtent.distanceM = distanceM;
+    sharedExtent.radiusM = radiusM;
+    sharedExtent.errorM = resolved ? 0 : splitLoading ? radiusM * 1e6 : node.errorM;
+    return sharedExtent;
+  }
+
+  children(item: WebCell, eye: Eye) {
+    if (item.resolved) return NONE_BRANCH;
+    const { node } = item;
+    if (node.level === DEEPEST) return node.errorMpc > 0 ? WEB_BRANCH : NONE_BRANCH;
+    if (!node.children.length) return NONE_BRANCH;
+    if (this.visStamp[node.index] === this.stamp && this.visState[node.index] === 2) return WEB_BRANCH;
+    const frustum = this.frustumOf(eye);
+    for (let i = 0; i < node.children.length; i++) {
+      if (this.meetsView(node.children[i]!, frustum) > 0) return WEB_BRANCH;
+    }
+    return NONE_BRANCH;
+  }
+
+  flat(item: WebCell, _eye: Eye, out: Parameters<WorldLevel<WebCell>['flat']>[2]) {
+    if (this.spaceIndex < 0) this.spaceIndex = out.space(this.space.frame, this.space.cell);
+    const slot = item.slot;
+    const { sent, sentMask, selection } = this;
+    const alreadySent = sentMask !== undefined && sentMask[slot] === 1;
+    const cached = alreadySent ? (item.resolved ? item.node.openMarks : item.node.closedMarks) : undefined;
+    const built = cached ?? this.tree.marksFor(item, this.spaceIndex);
+    selection.drawnMarks += built.markCount;
+    selection.standsFor += built.standsFor;
+    selection.chosenCells.push(item);
+    selection.levels[item.level] = ++this.levelCounts[item.level]!;
+
+    if (!sent) {
+      const dst = out.marks;
+      const start = dst.count * dst.stride;
+      dst.reserve(dst.count + built.markCount);
+      const src = built.words;
+      let changed = false;
+      for (let i = 0; i < src.length; i++) {
+        if (dst.words[start + i] !== src[i]) {
+          dst.words[start + i] = src[i]!;
+          changed = true;
+        }
+      }
+      dst.count += built.markCount;
+      if (changed) dst.dirty(start, start + src.length);
+      return;
+    }
+
+    if (this.drawnCount >= this.drawnBuf.length) {
+      const grown = new Uint32Array(this.drawnBuf.length * 2);
+      grown.set(this.drawnBuf);
+      this.drawnBuf = grown;
+    }
+    this.drawnBuf[this.drawnCount++] = slot;
+    if (!alreadySent) {
+      sentMask![slot] = 1;
+      sent.add(slot);
+      this.newSpans.push(slot, built.markCount);
+      this.newChunks.push(built.words);
+      this.newWordCount += built.words.length;
+    }
+  }
+}
+
+export function webLevel(options: WebLevelOptions): WorldLevel<WebCell, Cell> {
+  return new WebWorldLevel(options);
+}

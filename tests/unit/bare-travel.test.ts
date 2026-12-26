@@ -73,7 +73,7 @@ it('uses the benchmark star with its own age and light, enters a turning ground 
   const name = { face: faceOf(up).face, level: 0, i: 0, j: 0, ball: 0 };
   const land = trip.land!, radiusM = solid.radius;
   const page = makePage(landWorld(land, radiusM), name.face, 0, 0, 0);
-  trip.learn({ page: { land, radiusM, name, page } });
+  trip.learn({ pages: [{ land, radiusM, name, page }] });
   expect(landed).toHaveBeenCalledOnce();
   const groundM = drawnOf(land, radiusM, up)!.high;
   const at = cameraPlace(camera, trip.flightFrames());
