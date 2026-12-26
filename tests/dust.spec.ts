@@ -222,7 +222,7 @@ test('flattens inside-disc dust along the plane, without columns', async ({ page
 // The live march uses the per-band field exercised by dust-gamer.spec.ts.
 test('preserves mean dust density across the detector footprints', async ({ page }) => {
   const read = (name: string) =>
-    readFileSync(new URL('../src/shaders/photometric/' + name + '.wgsl', import.meta.url), 'utf8');
+    readFileSync(new URL('../src/' + name + '.wgsl', import.meta.url), 'utf8');
   const probe = readFileSync(new URL('./fixtures/turbulence-probe.wgsl', import.meta.url), 'utf8');
   await page.route('**/dust-test', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<title>Dust</title>' }),
@@ -312,7 +312,7 @@ test('preserves mean dust density across the detector footprints', async ({ page
         };
       });
     },
-    [read('bake-turbulence-3d'), probe] as const,
+    [read('engine/volume/shaders/bake-turbulence-3d'), probe] as const,
   );
   for (const profile of profiles) {
     expect(Math.abs(profile.mean - 1)).toBeLessThan(0.025);

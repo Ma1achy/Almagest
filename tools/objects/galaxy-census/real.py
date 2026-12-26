@@ -1,5 +1,5 @@
 """Do real galaxies fit in? Where each measured one stands among census galaxies of its own mass (percentile).
-Values: src/photometric/real-galaxies.ts, and Bland-Hawthorn & Gerhard 2016 for the Milky Way. python3 real.py <folder with z0.05.f32>"""
+Values: src/makers/galaxy/real-galaxies.ts, and Bland-Hawthorn & Gerhard 2016 for the Milky Way. python3 real.py <folder with z0.05.f32>"""
 import json, sys
 import numpy as np
 m = json.load(open(sys.argv[1] + "/z0.05.json")); a = np.fromfile(sys.argv[1] + "/z0.05.f32", "<f4").reshape(-1, len(m["columns"])).astype(float); c = {k: a[:, i] for i, k in enumerate(m["columns"])}

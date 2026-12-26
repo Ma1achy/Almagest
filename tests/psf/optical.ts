@@ -1,5 +1,5 @@
-import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/photometric/generated/config';
-import { computePolychromaticBandPsf } from '../../src/photometric/camera-optics';
+import { PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS } from '../../src/engine/config';
+import { computePolychromaticBandPsf } from '../../src/engine/camera/camera-optics';
 import reference from './reference.json' with { type: 'json' };
 import { crossing } from './measure';
 

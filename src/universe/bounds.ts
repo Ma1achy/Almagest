@@ -2,7 +2,7 @@
 // pass over whole tiles. Largest of 160 records in each box (tools/objects/universe/bounds.ts),
 // with a margin; tests/unit/universe.test.ts looks for any it would have missed.
 import table from './bounds.json';
-import { NB } from '../photometric/census/starlight';
+import { NB } from './census/starlight';
 
 export const MASS_FROM = 9.2, MASS_STEP = 0.2, MASSES = 32;
 export const SHIFTS = [0, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 11, 15, 20] as const;

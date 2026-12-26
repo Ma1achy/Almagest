@@ -1,17 +1,17 @@
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { SAMPLE_WGSL as sampleSrc } from '../../src/photometric/volume/sample-wgsl';
-import gatherSrc from '../../src/shaders/photometric/volume/gather.wgsl?raw';
+import { SAMPLE_WGSL as sampleSrc } from '../../src/engine/volume/sample-wgsl';
+import gatherSrc from '../../src/engine/volume/shaders/gather.wgsl?raw';
 import { describe, expect, it } from 'vitest';
-import { birthColumn, boundColumn, drawnGas, gather, gathered, gatherPoint } from '../../src/photometric/physics/gas/gather';
-import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, octDecode, PAST_LIGHT, type FrontPast, type GasDensity } from '../../src/photometric/physics/nebular/front';
-import { ALPHA_B, PC_CM } from '../../src/photometric/physics/gas/ionisation';
-import { discMean, regionPast, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
-import { fastField } from '../../src/photometric/physics/dust/fast-field';
-import { sceneDust, sceneField } from '../../src/photometric/physics/gas/birthplace';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { withGenerator } from '../../src/photometric/presets';
+import { birthColumn, boundColumn, drawnGas, gather, gathered, gatherPoint } from '../../src/makers/galaxy/physics/gas/gather';
+import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, octDecode, PAST_LIGHT, type FrontPast, type GasDensity } from '../../src/makers/galaxy/physics/nebular/front';
+import { ALPHA_B, PC_CM } from '../../src/makers/galaxy/physics/gas/ionisation';
+import { discMean, regionPast, type HiiCluster } from '../../src/makers/galaxy/scene/hii-clusters';
+import { fastField } from '../../src/makers/galaxy/physics/dust/fast-field';
+import { sceneDust, sceneField } from '../../src/makers/galaxy/physics/gas/birthplace';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { withGenerator } from '../../src/makers/galaxy/presets';
 import { defaultSessionState } from '../../src/session/renderer-session';
-import { boundEddy, EDDY_MOST, eddyStrain, stirFlow, stirTile, STIR_N } from '../../src/photometric/physics/nebular/stir';
+import { boundEddy, EDDY_MOST, eddyStrain, stirFlow, stirTile, STIR_N } from '../../src/makers/galaxy/physics/nebular/stir';
 
 const even = () => 5;
 describe('clouds gathered from the disc', () => {

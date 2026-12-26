@@ -1,9 +1,9 @@
 /** The nebula in its three layers, and the cases where both ink rules meet: node tools/drawn/run.mjs tools/drawn/cross.ts <out> [names] */
-import { MODES, type Mode, type ModeId } from '../../src/photometric/drawn/paper';
-import { areaFor, coverOf } from '../../src/photometric/drawn/tone';
-import { fbm3, name, noise3, unit } from '../../src/photometric/drawn/chance';
-import { byHand } from '../../src/photometric/drawn/hand';
-import { hatch, outline, type P3, type Skin } from '../../src/photometric/drawn/hatch';
+import { MODES, type Mode, type ModeId } from '../../src/engine/drawn/paper';
+import { areaFor, coverOf } from '../../src/engine/drawn/tone';
+import { fbm3, name, noise3, unit } from '../../src/engine/drawn/chance';
+import { byHand } from '../../src/engine/drawn/hand';
+import { hatch, outline, type P3, type Skin } from '../../src/engine/drawn/hatch';
 import { add, blank, camera, dot, enc, hitBall, land, norm, smooth, type Ball, type Cam, type V } from './solid';
 import { ballSkin, along, slanted, lookPlanet, planet, POLE } from './scenes';
 import { drawPlanet, dryOf, finish, limb, setup, stars, stick, type Setup } from './draw-solid';

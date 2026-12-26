@@ -65,7 +65,7 @@ The live app flies through two frames today, the scene and the space around it. 
 
 The origin is `cameraFrame(camera).origin`: the eye in flight, or the foot of the eye on the pivot plane for a distant telescope view. It is computed in doubles every frame, so it moves continuously and there is no re-basing event to hide.
 
-Uploaded per frame (`VtHost.setOrigin`, `volume/origin.ts`, `DustVolume.writeUniforms`):
+Uploaded per frame (`VtHost.setOrigin`, `engine/volume/origin.ts`, `DustVolume.writeUniforms`):
 
 - per system, the two transforms with the origin taken out of their translations, in a second buffer (`vt systems (view)`);
 - per system, 65 rows of `vt_tables`: the origin's noise address per octave, once for the gas and once for the named clouds (which shear less), and its lattice cell;
@@ -125,9 +125,9 @@ A segment's origin must be kept as an offset from the camera origin, and the foo
 
 ## 8. What the first slice contains
 
-- `core/frames.ts`: frame types and conversions. `scene/frames.ts`: the scene's frame.
+- `core/frames.ts`: frame types and conversions. `universe/scene-frames.ts`: the scene's frame.
 - `camera.ts`: `flyBy`, `cameraPlace`, `CameraState.place`, used by `stepFlyCamera`.
-- `physics/dust/anchor.ts`, `volume/origin.ts`: the origin as cells and remainders.
+- `makers/galaxy/physics/dust/anchor.ts`, `engine/volume/origin.ts`: the origin as cells and remainders.
 - `dust-field.wgsl`, `vt-sample.wgsl`, `vt-traverse.wgsl`, `dust-volume-march.wgsl`: origin-relative points.
 - Tests: `tests/unit/frames.test.ts`, `tests/unit/noise-origin.test.ts`, and `tests/noise-origin.spec.ts` on a GPU.
 

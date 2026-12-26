@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { cloudComponents, localClouds, localParents } from '../../src/photometric/subsystems/local-ism';
-import { columnTargets, inverseWeight } from '../../src/photometric/physics/dust/field';
+import { cloudComponents, localClouds, localParents } from '../../src/makers/galaxy/subsystems/local-ism';
+import { columnTargets, inverseWeight } from '../../src/makers/galaxy/physics/dust/field';
 
 it('preserves each Planck integral through the Edenhofer fit in both density representations', () => {
   const k = 2.6 / .55;

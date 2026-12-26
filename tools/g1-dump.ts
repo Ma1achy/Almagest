@@ -1,5 +1,5 @@
 // Run with node_modules/.bin/vite-node tools/g1-dump.ts | python -I tools/g1-sheet.py output.png
-import { GalaxyPotential } from '../src/photometric/physics/potential';
+import { GalaxyPotential } from '../src/makers/galaxy/physics/potential';
 import { btfr, milkyWay, sequence } from '../tests/unit/g1-sample';
 
 function curve(p: GalaxyPotential) {

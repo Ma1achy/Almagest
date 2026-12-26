@@ -2,17 +2,17 @@
 // MHD_256 summary statistics, the disc column tile, shear by age, and the
 // one corrugation shared by the gas and its young stars.
 import { describe, expect, it } from 'vitest';
-import mhd from '../../src/photometric/physics/data/ism-reference/mhd256.json';
-import { params as p } from '../../src/photometric/physics/data/params';
-import { eddyStrain, localDust, SHEAR_SAMPLES } from '../../src/photometric/physics/gas/gas-field';
+import mhd from '../../src/makers/galaxy/physics/data/ism-reference/mhd256.json';
+import { params as p } from '../../src/makers/galaxy/physics/data/params';
+import { eddyStrain, localDust, SHEAR_SAMPLES } from '../../src/makers/galaxy/physics/gas/gas-field';
 import {
   columnMips, columnSigma, columnTile, discSigma, fieldStretch, logVariance, MACH_CNM, regimeWeight, size,
-} from '../../src/photometric/physics/gas/turbulence';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { buildGalaxyStructureContext, evalCorrugationZ } from '../../src/photometric/subsystems/galaxy-field';
-import { shearShape } from '../../src/photometric/subsystems/gas-dust';
-import type { ProceduralGalaxyParams } from '../../src/photometric/types';
+} from '../../src/makers/galaxy/physics/gas/turbulence';
+import { PRESETS } from '../../src/engine/config';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { buildGalaxyStructureContext, evalCorrugationZ } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { shearShape } from '../../src/makers/galaxy/subsystems/gas-dust';
+import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 import { powerStats, std } from './ism-stats';
 
 const half = (h: number) => {

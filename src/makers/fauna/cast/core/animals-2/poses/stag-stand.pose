@@ -1,0 +1,11 @@
+# A stag in the rut: chest over the forelegs, neck forward and up, one hind leg back
+root .02 0 -.006 -1.5 0 0
+foot fore.l .07 0
+foot fore.r -.06 0
+foot hind.l -.14 .01
+foot hind.r .06 -.01
+neck* 1 -3
+head 16 -10 0
+ear.l -30 6 10
+ear.r -18 6 -10
+tone femur 0.5

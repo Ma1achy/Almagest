@@ -1,14 +1,15 @@
-/** What the engine's own layer sends to the graphics card for one picture of a hole, for draw.py: dump.mjs OUT WIDTH ABOVE DISTANCE FOV_HIGH [none|band|net]: the last is a stand-in sky behind it. Run in the folder of the repository. */
+/** What the engine's own layer sends to the graphics card for one picture of a hole, for draw.py: dump.mjs OUT WIDTH ABOVE DISTANCE FOV_HIGH [none|band|net]: the last is a stand-in sky behind it. AROUND=90 looks from the side of the study's pictures. DISC=opaque or thick shows the study's other discs. Run in the folder of the repository. */
 import fs from 'node:fs';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
-import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
-import { bodyFrame, type Bands } from '../../src/photometric/body/frame';
-import { gravityM, makeTables, useCore } from '../../src/photometric/body/hole/index';
-import { CELLS, fillCode, HoleLayer, marchCode, planckRows, SLICES } from '../../src/photometric/body/hole/layer';
-import lookWgsl from '../../src/shaders/photometric/body/hole/look.wgsl?raw';
-import type { V3 } from '../../src/photometric/body/light';
-import { fedHole, systemFrames } from '../../src/photometric/body/scene';
-import { flightFrames } from '../../src/photometric/scene/frames';
+import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
+import { bodyFrame, type Bands } from '../../src/engine/body/frame';
+import { discOf, gravityM, makeTables, useCore } from '../../src/kinds/black-hole/index';
+import { DISCS, type DiscState } from '../../src/universe/systems/hole';
+import { CELLS, fillCode, HoleLayer, marchCode, planckRows, SLICES } from '../../src/kinds/black-hole/layer';
+import lookWgsl from '../../src/kinds/black-hole/shaders/look.wgsl?raw';
+import type { V3 } from '../../src/core/sunlight';
+import { fedHole, systemFrames } from '../../src/engine/body/scene';
+import { flightFrames } from '../../src/universe/scene-frames';
 import { skyStandIn } from '../../tests/unit/engine/sky-stand-in';
 import { place } from '../../tests/body/poses';
 
@@ -20,7 +21,8 @@ const device = { limits: {}, queue: { writeBuffer(b: Buffer_, at: number, d: Arr
   createComputePipelineAsync: async (d: { label: string }) => thing(d.label), createBindGroup: (d: { entries: { binding: number; resource: { buffer?: Buffer_ } }[] }) => Object.fromEntries(d.entries.map(e => [e.binding, e.resource.buffer ?? e.resource])) } as unknown as GPUDevice;
 const enc = { beginComputePass({ label }: { label: string }) { let bound = {}; return { setPipeline() {}, setBindGroup(_: number, b: object) { bound = b; }, dispatchWorkgroups(...groups: number[]) { sent.push({ label, bound, groups }); }, end() {} }; }, copyBufferToTexture() {} } as unknown as GPUCommandEncoder;
 
-const s = fedHole(), hole = s.spheres[0]!.hole!, rg = gravityM(hole.disc.massSun), to: V3 = [Math.cos(a), 0, Math.sin(a)], bands: Bands = { channels: [[[.62, 1]], [[.54, 1]], [[.45, 1]]], z: 0 }, wasm = fs.readFileSync('src/photometric/body/hole/hole-disc.wasm');
+const state = (process.env.DISC ?? 'thin') as DiscState, s = fedHole(DISCS[state].massSun, DISCS[state].eddington), hole = s.spheres[0]!.hole!; hole.disc = discOf(state, DISCS[state].massSun, DISCS[state].eddington, 1);
+const rg = gravityM(hole.disc.massSun), round = +(process.env.AROUND ?? 0) * Math.PI / 180, /* the disc's y axis is the scene's, turned over (scene.ts, fedHole) */ to: V3 = [Math.cos(a) * Math.cos(round), -Math.cos(a) * Math.sin(round), Math.sin(a)], bands: Bands = { channels: [[[.62, 1]], [[.54, 1]], [[.45, 1]]], z: 0 }, wasm = fs.readFileSync('src/kinds/black-hole/hole-disc.wasm');
 useCore(wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) as ArrayBuffer);
 // A moment some turns after the clock's zero, as in look.ts.
 const own = await makeTables(hole.disc); s.time = BigInt(Math.round(1e5 * own.unitS)) << 32n;
@@ -28,8 +30,8 @@ const camera = Object.assign(defaultCamera(w, h), place(s, K, to.map(x => x * +f
 // Of the sky: a net or not, its light at the brightest over that of a 6500 K surface times 1e-6, its tilt.
 const skyView = new Buffer_('stand-in sky', 16); skyView.data.set(new Uint8Array(new Float32Array([+(behind === 'net'), +(process.env.SKY ?? 3e-5) * Math.exp(planckRows(bands)[4 * 456 + 1]!), .35, 0]).buffer));
 if (behind !== 'none') layer.sky = { code: skyStandIn, bindings: () => [{ buffer: skyView as unknown as GPUBuffer }, thing('a') as never, thing('b') as never, { buffer: skyView as unknown as GPUBuffer }, { buffer: skyView as unknown as GPUBuffer }], stamp: () => 0, ask: (_, d) => { if (d.some(v => Math.abs(Math.hypot(...v) - 1) > 1e-3)) throw new Error('A direction asked for has not length 1'); } };
-layer.write(f, bands, s); for (let i = 0; i < 400 && layer.waits; i++) await new Promise(r => setTimeout(r, 25)); layer.write(f, bands, s); layer.encode(enc);
-const fills = sent.filter(x => x.label === 'hole gas'), strips = sent.filter(x => x.label === 'hole march'), one = strips[0]!.bound, save = (n: string, ...b: Uint8Array[]) => fs.writeFileSync(`${out}/${n}.bin`, Buffer.concat(b));
+layer.write(f, bands, s); for (let i = 0; i < 400 && layer.waits; i++) { await new Promise(r => setTimeout(r, 25)); layer.write(f, bands, s); layer.encode(enc); }
+const fills = sent.filter(x => x.label === 'hole gas'), last = sent.at(-1)!.label, strips = sent.filter(x => x.label === last && last.startsWith('hole march')), one = strips[0]!.bound, save = (n: string, ...b: Uint8Array[]) => fs.writeFileSync(`${out}/${n}.bin`, Buffer.concat(b));
 if (!strips.length) throw new Error('The layer marched nothing');
 const bytes = (b: unknown) => (b as Buffer_).data;
 save('rows', bytes(one[0])); save('table', bytes(one[4])); save('swept', bytes(one[5])); save('ages', bytes(one[11])); save('fills', ...fills.map(x => bytes(x.bound[8]))); save('strips', ...strips.map(x => bytes(x.bound[6]))); save('head', bytes((layer.entries()[0]!.resource as unknown as { buffer: Buffer_ }).buffer));

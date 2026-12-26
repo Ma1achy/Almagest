@@ -1,13 +1,13 @@
 /** What the engine can say about itself while it runs: the lines of the overlay, a report to send, a minute written down. */
-import { FrameNumbers } from '../measure/frame-numbers';
-import { ENGINE_EVENT, type EngineNews } from '../photometric/gpu/context';
-import { shaders } from '../photometric/gpu/pipelines';
+import { FrameNumbers } from './measure/frame-numbers';
+import { ENGINE_EVENT, type EngineNews } from '../engine/gpu/context';
+import { shaders } from '../engine/gpu/pipelines';
 import type { RendererSession } from '../session/renderer-session';
 import type { Engine } from '../ui/engine';
 import { downloadBlob } from '../ui/download';
 import type { Numbers, Told } from '../ui/overlay';
 import { grouped, value } from '../ui/say';
-import { lossLines } from '../photometric/gpu/losses';
+import { lossLines } from '../engine/gpu/losses';
 import { plain, record } from './record';
 
 const dash = (n: number | null | undefined, unit = '', digits = 1) => n === null || n === undefined || !Number.isFinite(n) ? '-' : n.toFixed(digits) + unit;
@@ -45,7 +45,6 @@ export class Instruments {
     ];
     if (stages) lines.push(...(r.stages ? (Object.keys(STAGES) as (keyof typeof STAGES)[]).map((k): Told => ({ text: `${STAGES[k]} ${dash(r.stages![k], ' ms', 2)}` })) : [{ text: r.hasClock ? 'Parts: not timed yet' : 'Parts: no clock in this browser' }]));
     if (this.recording) lines.push({ text: `Recording, ${Math.max(0, Math.ceil((this.recording - performance.now()) / 1000))} s` });
-    for (const w of this.wrong.slice(-3)) lines.push({ text: w.text, tone: 'bad' });
     return { lines, ...(graph ? { times: this.numbers } : {}), beat: r.screen ? 1000 / r.screen : null };
   }
   /** Plain text to send: the lines above, the machine, and all that went wrong. Nothing of the person or of the address. */

@@ -1,4 +1,4 @@
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural') as any;const G=await import(P+'physics/dust/gas-maps') as any;const H=await import(P+'volume/hii-clusters') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural') as any;const G=await import(P+'makers/galaxy/physics/dust/gas-maps') as any;const H=await import(P+'makers/galaxy/scene/hii-clusters') as any;
 const s=generateProceduralSplats({...findScenario('milky_way')!.params}),c=s.structureCtx,g=c.gas!,k=g.kpcPerUnit;const m=G.buildGasMaps(g,c,256,256,true),nR=256,n=256,rows=G.prepareGasMaps(g,c,nR,n,true).rows;
 const Qd=c.hii.diffuseQ,pc=3.0857e18,toR=(w:number)=>Qd*w/k/k/(2*2.59e-13*pc*(1000*pc)**2)/2.25;
 let tot=0;const at=(r:number,phi:number,ch:number)=>{let i=rows.findIndex((x:any)=>x.r>r);const o=rows[i].offset,j=((Math.floor((phi-o)/(2*Math.PI)*n)%n)+n)%n;return m.aux[4*(i*n+j)+ch];};

@@ -2,12 +2,12 @@
 // bulge and a narrow bar: a cusp that falls between the grid's samples lights the dust round it too little.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { findScenario } from '../../src/photometric/presets';
-import { STELLAR_PATTERN_FLOATS, stellarPattern } from '../../src/photometric/stellar-volume';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import common from '../../src/shaders/photometric/dust-volume-common.wgsl?raw';
-import field from '../../src/shaders/photometric/stellar-field.wgsl?raw';
-import fill from '../../src/shaders/photometric/volume/starlight-fill.wgsl?raw';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { STELLAR_PATTERN_FLOATS, stellarPattern } from '../../src/engine/volume/stellar-volume';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import common from '../../src/engine/volume/shaders/dust-volume-common.wgsl?raw';
+import field from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
+import fill from '../../src/engine/volume/shaders/starlight-fill.wgsl?raw';
 
 it('keeps the light of a compact bulge and of a bar on the grid the rays read', () => {
   const height = fill.match(/fn sfb_height[^\n]*\n/)![0], numbers = fill.match(/const SFB(_\w+)?: \w+ = [^\n]*\n/g)!.join('');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { compileBandLut, displayStretch, transportKey } from '../../src/photometric/spectra';
+import { compileBandLut, displayStretch, transportKey } from '../../src/makers/galaxy/spectra';
 import { makeDefaultObs } from '../../src/session/defaults';
-import type { ObsState } from '../../src/photometric/types';
+import type { ObsState } from '../../src/makers/galaxy/types';
 
 // Display parameters act after the detector. Changing one must leave the band
 // tables, and so the dust volume's deposit key, untouched (audit F1: dragging
