@@ -38,18 +38,23 @@ export function strike(P: Plan, rest: Limb[], s: Stance = {}): Limb[] {
 }
 /** A stance as a plain record: its numbers, and the name of the design's pose that has the joints outright. */
 function told(design: string, s: Stance): Pick<Being, 'pose' | 'stance'> {
-  const poses = DESIGNS[design]!.poses, { ground: _, joints, ...stance } = s; if (!joints) return { pose: Object.keys(poses)[0]!, stance };
+  const poses = DESIGNS[design]!.poses, { ground: _, joints, ...stance } = s; if (!joints) {
+    // A stance goes over a named one: what that one has and this one has not is said to be none.
+    const pose = Object.keys(poses)[0]!, none = Object.fromEntries(Object.keys(poses[pose]!).filter(k => !(k in s)).map(k => [k, null])); return { pose, stance: { ...none, ...stance } as typeof stance };
+  }
   const pose = Object.keys(poses).find(n => poses[n]!.joints === joints); if (!pose) throw new Error(`A stance of ${design} that nobody named`);
   return { pose, stance };
 }
+/** Notes an animal that stands by itself at `m`. */
+export function note(sc: Scene, being: Being, m: Affine): void { const obj = sc.object([]), own = OBJECTS.get(sc) ?? new Map<number, Being>(); OBJECTS.set(sc, own); own.set(obj, being); sc.put(obj, m); }
 export interface Worn { obj: number; limbs: Limb[] }
 function dress(sc: Scene, P: Plan, L: Limb[], o: Wear): Worn {
   const of = OF.get(P), how = HOW.get(L); if (!of || !how) throw new Error('An animal whose plan or stance is not known');
   const being: Being = { design: of.design, ...of.who && { who: of.who }, ...told(of.design, how.stance), heights: how.heights, ...o.wet && { wet: o.wet }, ...o.dust && { dust: o.dust }, ...o.soil && { soil: o.soil }, ...o.seed && { coatSeed: o.seed } }, obj = sc.object([]), own = OBJECTS.get(sc) ?? new Map<number, Being>(); OBJECTS.set(sc, own); own.set(obj, being); return { obj, limbs: L };
 }
 export const wear = (sc: Scene, R: Body, _: Coat | undefined, L: Limb[], o: Wear = {}): Worn => dress(sc, R.P, L, o);
-/** aliens-vesper/views.ts, `dressed`. */
-export const dressed = (sc: Scene, _: string, R: Body, L: Limb[], o: Readonly<Record<string, string>> = {}): Worn => dress(sc, R.P, L, { wet: +(o.wet ?? 0), dust: +(o.dust ?? 0), seed: +(o.seed ?? 1), soil: [0.115, 0.082, 0.062] });
+/** aliens-vesper/views.ts, `dressed`: all of a kind wear the coat of the same seed, whoever they are. */
+export const dressed = (sc: Scene, _: string, R: Body, L: Limb[], o: Readonly<Record<string, string>> = {}): Worn => dress(sc, R.P, L, { wet: +(o.wet ?? 0), dust: +(o.dust ?? 0), soil: [0.115, 0.082, 0.062] });
 /** Lamps inside a lantern bell: her belly, in three places, so that ribs and young throw shadows on the skin (aliens-vesper/views.ts). */
 export function kindle(sc: Scene, L: Limb[], m: Affine = UNIT, power = 1): void { const b = L.find(l => l.a.id === 'body')!; for (const t of [0.35, 0.6, 0.85]) { const p = b.st[Math.round(t * (b.st.length - 1))]!.p; const q: V3 = [p[0] - 0.085, p[1] + (t - 0.6) * 0.1, p[2]]; const s = Math.hypot(m[0]!, m[4]!, m[8]!); sc.lamps.push({ p: [0, 1, 2].map(i => m[4 * i]! * q[0] + m[4 * i + 1]! * q[1] + m[4 * i + 2]! * q[2] + m[4 * i + 3]!) as V3, r: 0.012 * s, i: GLOW.map(v => v * 0.55 * power * s * s) as V3 }); } sc.lampCell = 0.5; }
 

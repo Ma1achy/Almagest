@@ -1,0 +1,52 @@
+# Grey wolf in winter fur. Guard hairs 60 to 110 mm over a dense wool (SEARCH: back 60-90 mm, shoulders to 110-130, wool 12-20 mm summer; widths 0.06-0.14 mm; pith 0.42). Every guard hair is banded: grey root, pale band, black tip.
+coat wolf pith=.45 murk=2.0 along=.34 round=.42
+all all len=52 thick=78 dense=5 wool=30 wooldense=34 lift=27 curl=.10 clump=.62 sag=.12 eu=.3,.05,1.2,6 ph=.07,.03,.03,.05 hide=.16,.12,.10 vary=.40 mud=.1 white=.12 bare=0
+area thorax*,lumbar* len=66 lift=26 eu=.55,.06,1.2,6
+area neck* len=74 lift=33 wool=38 eu=.55,.06,1.6,6 ph=.07,.03,.03,.05
+area pelvis,femur len=48 lift=24 eu=.5,.06,.6,4 ph=.10,.05,.04,.05
+area humerus,scapula len=56 lift=26 eu=.5,.06,.8,4.5 ph=.08,.04,.04,.05
+area head,jaw len=11 thick=70 dense=7 wool=6 wooldense=16 lift=15 clump=.35 eu=.45,.07,.5,3 ph=.14,.08,.06,.05
+area radius,tibia len=24 thick=75 dense=7 wool=10 wooldense=16 lift=17 clump=.4 eu=0.099,0.032,0.032,0.099 ph=0.21,0.17,0.14,0.09 mud=.35
+area carpus,mcarp,tarsus,mtars len=15 thick=75 dense=9 wool=6 wooldense=12 lift=15 clump=.35 eu=0.072,0.0256,0.0256,0.0384 ph=0.15,0.108,0.09,0.072 mud=.6
+area pastern,toe,hpastern,htoe len=14 thick=80 dense=9 wool=5 lift=17 clump=.4 eu=0.09,0.0384,0.0384,0.081 ph=0.15,0.108,0.09,0.072 mud=.9
+area tail* len=82 thick=100 dense=5 wool=34 wooldense=24 lift=33 clump=.62 sag=.4 eu=.5,.06,1.0,5 ph=.10,.05,.05,.05
+area ear len=14
+# saddle: longest and blackest along the back; pale flank below; cream belly, legs' insides, cheeks and throat
+spot saddle neck4 .5 .06 0 : neck1 .5 .08 0 : thorax4 .5 .08 0 : thorax1 .5 .05 0 : lumbar3 .5 .045 0 : pelvis .8 .035 0 r=.10,.12,.13,.10,.085,.06 soft=.75 rough=.35 eu=.8,.10,2.6,7.5 ph=.07 len=88 lift=31
+spot cape-edge~ scapula .30 -.075 .02 : scapula .95 -.085 .03 r=.030 soft=.9 rough=.5 eu=.8,.3,2.8,7
+spot shoulder-light~ humerus .3 -.045 .05 : thorax3 .3 -.12 .095 r=.055 soft=.9 rough=.5 eu=.35,.05,.25,2.2 ph=.10,.05,.04,.04
+spot belly thorax5 .5 -.22 0 : thorax3 .5 -.29 0 : lumbar1 .5 -.23 0 : lumbar3 .5 -.17 0 : pelvis .5 -.12 0 r=.085,.10,.10,.08,.07 soft=.7 rough=.3 eu=0.09,0.0192,0.016,0.0192 ph=0.072,0.032,0.0256,0.0192 len=50 lift=34 sag=.7
+spot thigh-in~ femur .3 -.02 -.04 : tibia .2 -.02 -.02 r=.07,.04 soft=.7 eu=0.072,0.0192,0.016,0.0192 ph=0.072,0.032,0.0256,0.0192 len=30
+spot thigh-back~ femur .5 -.10 .02 : tibia .3 -.045 0 r=.050,.030 soft=.8 rough=.4 eu=0.225,0.0384,0.032,0.225 ph=0.2,0.16,0.13,0.072 len=48 lift=34
+spot throat jaw .1 -.03 0 : neck5 .5 -.08 0 : neck2 .5 -.11 0 r=.055,.075,.07 soft=.7 rough=.35 eu=0.09,0.0192,0.016,0.0384 ph=0.072,0.032,0.0256,0.0192 len=62 lift=36 sag=.7
+spot ruff~ jaw -.05 .01 .050 : head -.05 -.03 .055 r=.045 soft=.8 rough=.35 len=52 lift=36 eu=.2,.04,.2,2.2 ph=.07,.04,.03,.03
+spot cheek~ head .60 -.022 .028 : jaw .25 .008 .042 r=.022,.030 soft=.55 rough=.3 eu=0.0256,0.0096,0.0096,0.0096 ph=0.032,0.0224,0.0192,0.016 len=15
+spot lips~ head .92 -.012 .020 : head .60 -.018 .028 r=.0125,.014 soft=.5 rough=.25 eu=0.016,0.0096,0.0096,0.0096 ph=0.0256,0.0192,0.016,0.0128 len=8
+spot chin jaw 1.0 -.004 0 : jaw .5 -.012 0 r=.018,.022 soft=.6 eu=0.0192,0.0096,0.0096,0.0096 ph=0.0256,0.0192,0.016,0.0128 len=11
+spot bridge head .92 .018 0 : head .55 .026 0 r=.011,.015 soft=.8 rough=.3 eu=.5,.3,.8,1.6 ph=.32,.26,.2,.12 len=8
+spot forehead head .44 .034 0 : head .12 .038 0 r=.026,.040 soft=.8 rough=.4 eu=.6,.10,1.6,6 ph=.12,.07,.05,.05 len=15
+spot brow~ head .455 .024 .026 r=.0095 soft=.5 rough=.3 eu=0.0256,0.0128,0.0096,0.0128 ph=0.0384,0.0288,0.0256,0.0192 len=11
+spot eye-line~ head .500 .006 .031 : head .425 .012 .040 r=.0065 soft=.5 rough=.3 eu=3.8,3.2,3.6,5 ph=.6 len=7
+spot tail-tip tail7 .3 0 0 : tail8 1.0 0 0 r=.05 soft=.5 rough=.4 eu=3.65,3.1,3.65,5.3 ph=0.168
+spot tail-gland tail2 .6 .02 0 r=.028 soft=.6 rough=.4 eu=3.65,3.1,3.65,5.3 ph=0.168
+spot nose head .995 .004 0 r=.0165 soft=.10 rough=.08 bare=1 hide=.020,.018,.018 len=3
+spot lip-line~ head .97 -.0175 .010 : head .80 -.0205 .0225 : head .62 -.0225 .0285 r=.0032 soft=.4 bare=1 hide=.012,.010,.010
+spot pads~ pastern .75 -.024 0 r=.020 soft=.2 bare=1 hide=.018,.016,.015
+spot hpads~ hpastern .75 -.023 0 r=.019 soft=.2 bare=1 hide=.018,.016,.015
+spot mouth jaw .25 .016 0 : jaw .60 .016 0 : jaw .95 .010 0 r=.017,.015,.012 soft=.2 rough=.1 on=0 bare=1 hide=.19,.055,.05
+spot palate head .99 -.020 0 : head .60 -.028 0 r=.013,.018 soft=.2 rough=.1 on=0 bare=1 hide=.10,.035,.035
+mod gape palate on +1
+mod gape mouth on +1
+ear out len=9 thick=65 dense=11 wool=8 wooldense=14 lift=16 eu=0.45,0.225,0.225,0.6 ph=0.375,0.325,0.275,0.15 hide=.14,.09,.07 clump=.15
+ear in len=17 thick=60 dense=7 wool=0 lift=27 eu=0.081,0.0288,0.0256,0.032 ph=0.0403,0.0336,0.0296,0.0269 hide=.28,.18,.15 clump=.5 sag=.05
+ear rim len=6 thick=65 dense=20 lift=20 eu=1.86,1.78,1.78,2.04 ph=0.147 hide=.05,.035,.03 clump=.1 wool=0
+nose wet=.75 grain=.0016
+eyes iris=.27,.175,.060 white=.16,.10,.075 pupil=round open=1.25
+hoof colour=.030,.024,.020
+lashes n=36 len=.006 thick=1.2
+whiskers muzzle~ head .88 -.006 .022 : head .70 -.008 .027 n=22 len=.065,.085 band=.006 thick=190 eu=5 ph=.3 rise=.9 back=.55 sag=.4 wild=.35 curl=.05
+whiskers brow~ head .43 .030 .026 n=5 len=.045 band=.004 thick=150 eu=5 rise=1 back=.3 sag=.2 wild=.4
+mod summer all len .62
+mod summer thorax*,lumbar*,neck*,pelvis,femur,tail* len .62
+mod summer saddle,belly,throat,ruff len .62
+mod summer all wooldense .3

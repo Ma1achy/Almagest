@@ -115,7 +115,7 @@ export class HalationPass {
       const {flat,levels}=plans[0]!;
       this.flat=flat;
       const buffer=(size:number,usage:number=GPUBufferUsage.STORAGE)=>{
-        const b=this.device.createBuffer({size,usage:usage|GPUBufferUsage.COPY_DST});
+        const b=this.device.createBuffer({ label: 'halation',size,usage:usage|GPUBufferUsage.COPY_DST});
         this.owned.push(b);
         return b;
       };

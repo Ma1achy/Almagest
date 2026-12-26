@@ -7,7 +7,9 @@ import { REACH, basins, exposure, gather, lostCraterSlope, secondaries, stamp, t
 import { add, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from './noise';
 import type { Substance } from './spectra';
 import { climateOf, lies, weathered, type Weathered } from './weathered';
+import { globeLevel } from '../../../alien/globe';
 import { broaden, lieOf, type Lie, type PlacedLand } from './placed';
+import { FIRST, insideOf, type Inside } from './inside';
 import { showsStrewn, strew, type Strewn } from './strewn';
 import type { V3 } from '../light';
 import { madeList, madeWorld, painted, type MadeKind, type MadeWorld } from './made';
@@ -16,20 +18,23 @@ import type { Planet } from '../living/record';
 import { LIVE, globeOf, livingMatter, livingSheet, type Living, type LivingSheet } from '../living/relief';
 
 /** What a sphere's land is made from; everything else follows. */
-export interface Land { seed: number; gravity: number; oldestGyr: number; /** Drawn with the grain of its soils close by (close.ts). Off when left out: then neither shader nor pages know of it. */ close?: boolean; /** Wet or under thick air: living/relief.ts makes the ground. */ planet?: Planet; /** A piece of land made by hand, somewhere on it. */ place?: PlacedLand; /** One of the old made worlds, by its own makers (made.ts): height, soils, light law. Its record says seed, gravity and age. */ made?: MadeKind; /** The old ground close by, all over it: whose causes are this world's (strewn.ts). */ strewn?: Strewn; /** An imagined thing: a magnetic field, over the Earth's, that holds up pieces of ore-bearing land (src/ground/isles). Left out: none floats. */ floats?: number }
-export interface World extends Omit<Land, 'made'> { made?: MadeWorld; /** Where `place` lies, and its level, m. */ placed?: { lie: Lie; level: number }; radiusM: number; law: CraterLaw; low: V3; basins: Crater[]; weathered: Weathered; living?: Living }
+export interface Land { seed: number; gravity: number; oldestGyr: number; /** The world's seed in the chain (core/chain.ts), from which its swells, volcanoes and rift come. Left out: those of the first dry world. */ inside?: number; /** Drawn with the grain of its soils close by (close.ts), as every world is whose ground no maker laid by hand (living/record.ts `landOf`, system.ts). Off when left out: then neither shader nor pages know of it. */ close?: boolean; /** Wet or under thick air: living/relief.ts makes the ground. */ planet?: Planet; /** A piece of land made by hand, somewhere on it. */ place?: PlacedLand; /** One of the old made worlds, by its own makers (made.ts): height, soils, light law. Its record says seed, gravity and age. */ made?: MadeKind; /** The old ground close by, all over it: whose causes are this world's (strewn.ts). */ strewn?: Strewn; /** What its planet's maps call for grows all over it (flora/sites/grown.ts). */ grown?: boolean; /** An imagined thing: a magnetic field, over the Earth's, that holds up pieces of ore-bearing land (src/ground/isles). Left out: none floats. */ floats?: number }
+/** Whether what its maps call for grows all over it. A place made by hand has its land to itself, and what lies round it stays as its picture had it. */
+export const grows = (land: Pick<Land, 'grown' | 'place'> | undefined): boolean => !!land?.grown && !land.place;
+export interface World extends Omit<Land, 'made' | 'inside'> { inside: Inside; made?: MadeWorld; /** Where `place` lies, and its level, m. */ placed?: { lie: Lie; level: number }; radiusM: number; law: CraterLaw; low: V3; basins: Crater[]; weathered: Weathered; living?: Living }
 export function world(land: Land, radiusM: number): World {
   if (land.made) return { ...land, radiusM, made: madeWorld(land.made, radiusM, land.seed) } as unknown as World;
-  if (land.planet) return settled({ ...land, radiusM, living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM) } } as unknown as World);
+  if (land.planet) return settled({ ...land, radiusM, living: { planet: land.planet, radiusM, globe: globeOf(land.planet, radiusM), ...grows(land) && { grown: true } } } as unknown as World);
   const law: CraterLaw = { g: land.gravity, mars: true, wear: 2, dmin: 6, wet: [exposure(3.55), exposure(3.75)] };
+  const inside = land.inside === undefined ? FIRST : insideOf(land.inside, land.gravity);
   // What digs the widest basins ran out early, on every body we know: none is younger than 3.7 billion years.
   const wide = basins(radiusM, exposure(land.oldestGyr), law, land.seed + 900).filter(k => k.R < 2e5 || k.n1 > exposure(3.7));
-  return settled({ ...land, made: undefined, radiusM, law, low: unit([0.25, -0.1, 0.95]), basins: wide, weathered: weathered(climateOf(land)) });
+  return settled({ ...land, made: undefined, radiusM, law, inside, low: inside.low, basins: wide, weathered: weathered(climateOf(land)) });
 }
 /** With the place made by hand, if there is one. */
 function settled(w: World): World {
   // The place stands as high as the land round its middle, taken over some hundred metres.
-  if (w.place) { const lie = lieOf(w.place, direction), { radiusM } = w; w.placed = { lie, level: groundHeight(w, Math.max(0, Math.round(Math.log2(texelM(radiusM, 0) / 100))))(lie.mid) }; }
+  if (w.place) { const lie = lieOf(w.place, direction), { radiusM } = w; w.placed = { lie, level: w.place.level ?? (w.place.alien && globeLevel(w.place.alien.id)) ?? groundHeight(w, Math.max(0, Math.round(Math.log2(texelM(radiusM, 0) / 100))))(lie.mid) }; }
   return w;
 }
 /** Bounds of the height, m: the shell in which a ray looks for the ground. */
@@ -48,32 +53,30 @@ const warp = (d: V3, f: number, a: number, s: number): V3 => {
   return unit(add(d, scale(o, a)));
 };
 
-const bulgeAt = unit([-0.62, -0.75, 0.12]), east = unit(cross([0, 0, 1], bulgeAt)), north = cross(bulgeAt, east);
-/** East and north of the bulge's middle, height (m), radius (radians). */
-const SHIELDS = [[-0.46, 0.3, 15500, 0.088], [-0.05, -0.12, 11500, 0.062], [0.03, 0.05, 10500, 0.058], [0.12, 0.22, 11000, 0.064], [-0.1, 0.62, 5200, 0.12]]
-  .map(([x, y, height, radius]) => ({ at: unit(add(bulgeAt, add(scale(east, x!), scale(north, y!)))), height: height!, radius: radius! }));
-const riftPole = unit(cross(bulgeAt, unit(add(east, scale(north, -0.12))))), riftAhead = unit(cross(riftPole, bulgeAt));
-
 function macro(w: World, d: V3, o: Float64Array, i: number): void {
   const s = w.seed, n = (f: number, seed: number) => noise(d[0] * f, d[1] * f, d[2] * f, s + seed);
   const low = smooth(0.03, 0.17, dot(warp(d, 2.2, 0.16, s), w.low) - 0.12);           // old highlands and young lowlands
   let h = mix(1800, -3900, low) + mix(500, 180, low) * fbm(d, 0.7, 1, 0.8, 0.02, s + 5, 0.01);
   let age = exposure(mix(w.oldestGyr, w.oldestGyr - 0.6, low)), relief = mix(0.35, 0.05, low);
-  const bulge = Math.exp(-((Math.acos(clamp(dot(d, bulgeAt), -1, 1)) / 0.62) ** 2));
-  h += 5600 * bulge; age = mix(age, exposure(2.6), smooth(0.25, 0.7, bulge)); relief *= 1 - 0.8 * smooth(0.2, 0.7, bulge);
-  for (const v of SHIELDS) {
+  let bulge = 0;
+  for (const v of w.inside.swells) { const b = Math.exp(-((Math.acos(clamp(dot(d, v.at), -1, 1)) / v.wide) ** 2)); h += v.high * b; bulge = Math.max(bulge, b); }
+  age = mix(age, exposure(2.6), smooth(0.25, 0.7, bulge)); relief *= 1 - 0.8 * smooth(0.2, 0.7, bulge);
+  for (const v of w.inside.shields) {
     const t = Math.acos(clamp(dot(d, v.at), -1, 1)) / v.radius * (1 + 0.05 * n(20, 33));
     if (t > 1.25) continue;
     // The foot runs out into the plain: no edge in the height.
     const up = 0.5 * (1 - t + Math.sqrt((1 - t) ** 2 + 0.006)) * smooth(1.25, 1.05, t), cone = v.height * up ** 0.85, pit = v.height * (0.13 * smooth(0.17, 0.13, t) + 0.04 * smooth(0.09, 0.07, t));
     h += Math.min(cone, v.height * 0.86 ** 0.85) - pit; age = mix(age, exposure(0.6), smooth(1.2 + 0.15 * n(14, 34), 0.8, t)); relief *= smooth(0.9, 1.2, t);
   }
-  // One great rift, running away from the bulge along a gentle arc.
-  const along = Math.atan2(dot(d, riftAhead), dot(d, bulgeAt)), off = Math.asin(clamp(dot(d, riftPole), -1, 1)) + 0.016 * n(9, 55) + 0.008 * n(23, 56);
-  const half = 0.028 * smooth(0.3, 0.55, along) * smooth(1.32, 0.9, along) * (1 + 0.45 * noise(along * 9, 0.5, 0.5, s + 57));
-  const cut = half > 0.001 ? smooth(half + 0.0035, half - 0.0055, Math.abs(off) + 0.0032 * n(90, 65) + 0.0016 * Math.abs(n(260, 66))) : 0;
-  h -= 6800 * cut * smooth(0.3, 0.6, along); age = mix(age, exposure(0.7), cut);
-  relief = Math.max(relief, 0.55 * smooth(0, 0.2, cut) * smooth(1, 0.7, cut));
+  // A great rift, running away from the swell along a gentle arc.
+  let cut = 0; const r = w.inside.rift;
+  if (r) {
+    const along = Math.atan2(dot(d, r.ahead), dot(d, r.from)), off = Math.asin(clamp(dot(d, r.pole), -1, 1)) + 0.016 * n(9, 55) + 0.008 * n(23, 56);
+    const half = r.wide * smooth(r.begins, r.begins + 0.25, along) * smooth(r.ends, r.closes, along) * (1 + 0.45 * noise(along * 9, 0.5, 0.5, s + 57));
+    cut = half > 0.001 ? smooth(half + 0.0035, half - 0.0055, Math.abs(off) + 0.0032 * n(90, 65) + 0.0016 * Math.abs(n(260, 66))) : 0;
+    h -= r.deep * cut * smooth(r.begins, r.begins + 0.3, along); age = mix(age, exposure(0.7), cut);
+    relief = Math.max(relief, 0.55 * smooth(0, 0.2, cut) * smooth(1, 0.7, cut));
+  }
   o[i] = h; o[i + M.relief] = relief; o[i + M.age] = age; o[i + M.rift] = cut; o[i + M.low] = low;
   o[i + M.sand] = 0.9 * smooth(0.75, 1.9, 0.6 * n(9, 59) + 0.6 * n(34, 60) + 0.4 * n(110, 61) + 0.28 * n(330, 62) + 1.2 * cut);
 }

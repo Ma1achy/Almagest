@@ -1,0 +1,142 @@
+# Imagined (imaginedLife), see docs/objects/reptiles.md. Written by imagined/four.py
+body cistern cell=0.55
+bone root - from=0,0,0 len=1 dir=0
+bone a1x0 root len=7.870 dir=178.57 splay=0.00 from=46.000,36.000,0.000
+bone a1x1 a1x0 len=7.870 dir=-179.45 splay=0.00
+bone a1x2 a1x1 len=7.870 dir=-175.66 splay=0.00
+bone a1x3 a1x2 len=7.871 dir=-173.75 splay=0.00
+bone a1x4 a1x3 len=7.871 dir=-173.30 splay=0.00
+bone a1x5 a1x4 len=7.870 dir=-173.81 splay=0.00
+bone a1x6 a1x5 len=7.870 dir=-175.63 splay=0.00
+bone a1x7 a1x6 len=7.871 dir=-176.10 splay=0.00
+bone a1x8 a1x7 len=7.869 dir=-174.17 splay=0.00
+bone a1x9 a1x8 len=7.864 dir=-168.55 splay=0.00
+bone a1x10 a1x9 len=7.865 dir=-160.41 splay=0.00
+bone a1x11 a1x10 len=7.870 dir=-155.09 splay=0.00
+bone a1x12 a1x11 len=7.870 dir=-154.81 splay=0.00
+bone a1x13 a1x12 len=7.870 dir=-153.74 splay=0.00
+bone a1x14 a1x13 len=7.871 dir=-152.60 splay=0.00
+loft l1 kind=organ k=4
+  a1x0 0 9.000 11.000 12.000 2.5 2.5
+  a1x1 0 10.000 13.333 16.000 2.5 2.5
+  a1x2 0 11.000 15.667 20.000 2.5 2.5
+  a1x3 0 12.000 18.000 24.000 2.5 2.5
+  a1x4 0 12.333 18.667 26.667 2.5 2.5
+  a1x5 0 12.667 19.333 29.333 2.5 2.5
+  a1x6 0 13.000 20.000 32.000 2.5 2.5
+  a1x7 0 12.333 19.000 30.000 2.5 2.5
+  a1x8 0 11.667 18.000 28.000 2.5 2.5
+  a1x9 0 11.000 17.000 26.000 2.5 2.5
+  a1x10 0 9.333 14.000 20.333 2.5 2.5
+  a1x11 0 7.667 11.000 14.667 2.5 2.5
+  a1x12 0 6.000 8.000 9.000 2.5 2.5
+  a1x13 0 4.467 5.800 6.467 2.5 2.5
+  a1x14 0 2.933 3.600 3.933 2.5 2.5
+  a1x14 1 1.400 1.400 1.400 2.5 2.5
+bone a2x0~ root len=7.367 dir=149.83 splay=77.75 from=29.000,45.863,0.000 front=0,0,1
+bone a2x1~ a2x0~ len=7.309 dir=-177.95 splay=64.62 front=0,0,1
+bone a2x2~ a2x1~ len=7.350 dir=-168.73 splay=47.21 front=0,0,1
+bone a2x3~ a2x2~ len=7.354 dir=-168.56 splay=33.35 front=0,0,1
+bone a2x4~ a2x3~ len=7.352 dir=-172.59 splay=21.78 front=0,0,1
+bone a2x5~ a2x4~ len=7.357 dir=-178.58 splay=10.62 front=0,0,1
+bone a2x6~ a2x5~ len=7.353 dir=175.94 splay=-0.09 front=0,0,1
+bone a2x7~ a2x6~ len=7.360 dir=171.05 splay=-10.64 front=0,0,1
+bone a2x8~ a2x7~ len=7.356 dir=171.02 splay=-21.77 front=0,0,1
+bone a2x9~ a2x8~ len=7.349 dir=172.97 splay=-33.79 front=0,0,1
+bone a2x10~ a2x9~ len=7.346 dir=-177.26 splay=-47.95 front=0,0,1
+bone a2x11~ a2x10~ len=7.320 dir=-162.93 splay=-63.98 front=0,0,1
+bone a2x12~ a2x11~ len=7.368 dir=-132.96 splay=-74.67 front=0,0,1
+loft l2~ kind=organ k=5
+  a2x0 0 6.000 7.000 3.400 2 2
+  a2x1 0 6.000 7.000 3.400 2 2
+  a2x2 0 6.000 7.000 3.400 2 2
+  a2x3 0 6.000 7.000 3.400 2 2
+  a2x4 0 6.000 7.000 3.400 2 2
+  a2x5 0 6.000 7.000 3.400 2 2
+  a2x6 0 6.000 7.000 3.400 2 2
+  a2x7 0 6.000 7.000 3.400 2 2
+  a2x8 0 6.000 7.000 3.400 2 2
+  a2x9 0 6.000 7.000 3.400 2 2
+  a2x10 0 6.000 7.000 3.400 2 2
+  a2x11 0 6.000 7.000 3.400 2 2
+  a2x12 0 6.000 7.000 3.400 2 2
+  a2x12 1 6.000 7.000 3.400 2 2
+bone a3x0~ root len=5.069 dir=-45.16 splay=62.43 from=26.000,28.000,16.000 front=0,0,1
+bone a3x1~ a3x0~ len=5.070 dir=-45.38 splay=62.36 front=0,0,1
+bone a3x2~ a3x1~ len=5.066 dir=-52.49 splay=59.80 front=0,0,1
+bone a3x3~ a3x2~ len=5.022 dir=-68.22 splay=50.34 front=0,0,1
+bone a3x4~ a3x3~ len=5.013 dir=-88.78 splay=22.16 front=0,0,1
+bone a3x5~ a3x4~ len=5.064 dir=-95.85 splay=6.56 front=1,0,0
+bone a3x6~ a3x5~ len=5.067 dir=-97.18 splay=3.41 front=1,0,0
+loft l3~ kind=organ k=5
+  a3x0 0 9.000 10.000 10.000 2 2
+  a3x1 0 8.600 9.429 9.543 2 2
+  a3x2 0 8.200 8.857 9.086 2 2
+  a3x3 0 7.800 8.286 8.629 2 2
+  a3x4 0 7.457 7.800 8.257 2 2
+  a3x5 0 7.171 7.400 7.971 2 2
+  a3x6 0 6.886 7.000 7.686 2 2
+  a3x6 1 6.600 6.600 7.400 2 2
+bone a4x0~ root len=4.956 dir=-50.45 splay=68.88 from=-26.000,26.000,15.000 front=0,0,1
+bone a4x1~ a4x0~ len=4.957 dir=-50.30 splay=68.92 front=0,0,1
+bone a4x2~ a4x1~ len=4.954 dir=-58.45 splay=66.53 front=0,0,1
+bone a4x3~ a4x2~ len=4.927 dir=-74.84 splay=57.76 front=0,0,1
+bone a4x4~ a4x3~ len=4.872 dir=-96.91 splay=23.16 front=0,0,1
+bone a4x5~ a4x4~ len=4.949 dir=-103.76 splay=2.67 front=1,0,0
+bone a4x6~ a4x5~ len=4.954 dir=-104.99 splay=-1.23 front=1,0,0
+loft l4~ kind=organ k=5
+  a4x0 0 10.000 11.000 11.000 2 2
+  a4x1 0 9.486 10.314 10.429 2 2
+  a4x2 0 8.971 9.629 9.857 2 2
+  a4x3 0 8.457 8.943 9.286 2 2
+  a4x4 0 8.000 8.343 8.800 2 2
+  a4x5 0 7.600 7.829 8.400 2 2
+  a4x6 0 7.200 7.314 8.000 2 2
+  a4x6 1 6.800 6.800 7.600 2 2
+bone head root len=38 dir=-2 from=45,38,0
+loft skull kind=bone k=2.16
+  head 0.0 8.86 7.43 11.61 2.1 2.2
+  head 0.2 10.00 8.64 13.50 2.3 2.2
+  head 0.42 9.76 8.38 13.09 2.6 2.2
+  head 0.62 8.20 6.74 10.53 2.6 2.2
+  head 0.8 6.11 4.67 7.29 2.4 2.2
+  head 0.93 4.22 2.94 4.59 2.3 2.2
+loft jaw kind=bone k=0.61
+  head 0.05 3.60 4.33 10.45 2 2.4 f=-6.90
+  head 0.35 3.60 4.84 11.66 2 2.4 f=-7.29
+  head 0.65 3.60 3.63 8.75 2 2.4 f=-6.31
+  head 0.9 3.60 1.81 4.37 2 2.4 f=-4.46
+muscle brow~ head .28 7.20 8.37 : head .50 7.80 9.18 : head .74 4.80 6.21  w=3.24,3.89,1.76 t=1.78 roll=60 k=1.35 tend=0,0
+eye eye~ head .50 2.20 8.91 r=3.9 yaw=70 pitch=10 open=.98 h=.62,.55 lid=0.35
+groove lipline~ head 1.02 -3.60 0 : head .90 -3.96 4.05 : head .62 -5.28 9.99 : head .30 -5.52 13.23  w=1.49 t=0.189 roll=90 tend=0,.12 k=0.202
+cut nostril~ k=0.270
+  head .90 0.61 0.61 0.81 f=1.20 o=2.70
+  head .90 0.61 0.61 0.81 f=1.40 o=5.67
+chain faa~ root n=3 len=8.84 from=32,3,36 dir=14,0,-16 splay=-48.0 r=2.2,1.72,1.80 front=0,0,1 k=1.10
+claw nfaa~ faa3~ .92 0 0 len=5.72 r=1.21 dir=14,0 curve=-46
+chain fab~ root n=3 len=10.92 from=32,3,36 dir=14,0,-16 splay=-18.0 r=2.2,1.72,1.80 front=0,0,1 k=1.10
+claw nfab~ fab3~ .92 0 0 len=5.72 r=1.21 dir=14,0 curve=-46
+chain fac~ root n=3 len=13.00 from=32,3,36 dir=14,0,-16 splay=12.0 r=2.2,1.72,1.80 front=0,0,1 k=1.10
+claw nfac~ fac3~ .92 0 0 len=5.72 r=1.21 dir=14,0 curve=-46
+chain fad~ root n=3 len=10.92 from=32,3,36 dir=14,0,-16 splay=42.0 r=2.2,1.72,1.80 front=0,0,1 k=1.10
+claw nfad~ fad3~ .92 0 0 len=5.72 r=1.21 dir=14,0 curve=-46
+chain fae~ root n=3 len=8.84 from=32,3,36 dir=14,0,-16 splay=72.0 r=2.2,1.72,1.80 front=0,0,1 k=1.10
+claw nfae~ fae3~ .92 0 0 len=5.72 r=1.21 dir=14,0 curve=-46
+chain haa~ root n=3 len=8.84 from=-23,3,35 dir=14,0,-16 splay=-46.0 r=2.2,1.72,1.80 front=0,0,1 k=1.10
+claw nhaa~ haa3~ .92 0 0 len=5.72 r=1.21 dir=14,0 curve=-46
+chain hab~ root n=3 len=10.92 from=-23,3,35 dir=14,0,-16 splay=-16.0 r=2.2,1.72,1.80 front=0,0,1 k=1.10
+claw nhab~ hab3~ .92 0 0 len=5.72 r=1.21 dir=14,0 curve=-46
+chain hac~ root n=3 len=13.00 from=-23,3,35 dir=14,0,-16 splay=14.0 r=2.2,1.72,1.80 front=0,0,1 k=1.10
+claw nhac~ hac3~ .92 0 0 len=5.72 r=1.21 dir=14,0 curve=-46
+chain had~ root n=3 len=10.92 from=-23,3,35 dir=14,0,-16 splay=44.0 r=2.2,1.72,1.80 front=0,0,1 k=1.10
+claw nhad~ had3~ .92 0 0 len=5.72 r=1.21 dir=14,0 curve=-46
+chain hae~ root n=3 len=8.84 from=-23,3,35 dir=14,0,-16 splay=74.0 r=2.2,1.72,1.80 front=0,0,1 k=1.10
+claw nhae~ hae3~ .92 0 0 len=5.72 r=1.21 dir=14,0 curve=-46
+cut basin k=3
+  root -30 4 9 21 2.4 2.4 f=49
+  root -14 4 11.5 26 2.4 2.4 f=50
+  root 6 4 11.5 26 2.4 2.4 f=50
+  root 22 4 9 20 2.4 2.4 f=49
+skin * thick=.2 gap=0.3 slide=.2 edge=1.3
+skin head thick=.1 gap=.1 slide=.1 edge=.8
+skin fa*,ha* thick=.05 gap=.05 slide=.1 edge=.7

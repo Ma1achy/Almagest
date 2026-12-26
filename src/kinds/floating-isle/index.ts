@@ -2,6 +2,7 @@
  * Floating land: pieces of rock that a strong magnetic field holds up (src/ground/isles, the maker of cloud/alien-lands). An imagined thing, off unless a world or a scene asks for it.
  * A large piece is cut into boxes, each with a skin of its own, so that only what is near is made fine. Here: rock, its beds, and turf on its upper side.
  */
+import { facesOf } from '../../engine/solid/bodies';
 import { kind, type Made, type Quat } from '../../engine/kind';
 import { islesOver, ISLE_CELL } from '../../engine/isles-over';
 import { substance } from '../../engine/matter/substances';
@@ -88,6 +89,7 @@ export const floatingIsle = kind({
   ],
   row: { fixed: { side: 'f32' } },
   fixed: (b: Box) => ({ side: b.sideM }),
+  solid: { estimateMs: 350, keep: MAKER, of: bare, faces: (b: Box) => facesOf(mesh(b, FINE[2]), WORDS) },
   jobs: Object.fromEntries(FINE.map((n, i) => [`skin${i}`, job(n, [10, 60, 350, 1600][i]!)])),
   gpu: { wgsl: `const ISLE_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);\n${wgsl}` },
 });

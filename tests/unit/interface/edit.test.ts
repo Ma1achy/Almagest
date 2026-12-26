@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { discPattern } from '../../../src/photometric/subsystems/disc-pattern';
 import { GREEN } from '../../../src/ui/screen';
 import { png, rig } from './rig';
 
@@ -17,7 +18,7 @@ it('says what follows from more gas, and takes it back without a trace', () => {
   expect(row(r, 'gasFraction').text).toBe('45 %'); expect(row(r, 'gasFraction').was!.text).toBe(was + ' %'); expect(r.m.tabs()[1]).toBe('Changes 1');
   const born = row(r, 'result-births'); expect(born.result).toBe(true); expect(parseFloat(born.text!)).toBeGreaterThan(1.2 * parseFloat(born.was!.text)); shot(r, 'gas');
   // What follows is read, never lit.
-  r.m.page!.row = 5; r.m.press('down'); expect(r.m.rows()[r.m.page!.row]!.id).toBe('more');
+  r.m.page!.row = 5; r.m.press('down'); expect(r.m.duty().set[0]).toBe('Gas'); r.m.press('down'); expect(r.m.rows()[r.m.page!.row]!.id).toBe('more');
   // The mass is a cause of its own: it stays, and the light of the stars follows.
   expect(row(r, 'intrinsicLum1e6LsunR').was).toBeUndefined(); expect(row(r, 'intrinsicLum1e6LsunR').text).toBe(mass); expect(r.session.params.intrinsicLum1e6LsunR).not.toBe(light);
   r.engine.history.undo(); r.m.touch(); expect(r.session.params.intrinsicLum1e6LsunR).toBe(light); expect(r.m.tabs()[1]).toBe('Changes'); expect(row(r, 'result-births')).toBeUndefined();
@@ -27,10 +28,13 @@ it('does not count a value that only follows as a change', () => {
 });
 it('changes the world one is at: old and new value, warmth and year, and where water would stay', () => {
   const r = begun('system:1719'), id = r.engine.nearest()!.id, at = `value-${id}.orbit.a`; expect(r.m.title()).toBe(r.engine.targets().find(t => t.id === id)!.name); expect(r.m.rows()[0]!.id).toBe(at); expect(r.m.rows().at(-1)!.name).toBe('More'); expect(r.engine.mild(id)).not.toBeNull();
-  const old = Number(row(r, at).typed); row(r, at).type!(String(old * 1.5)); r.run(1); r.m.wake(); r.m.touch(); expect(Number(row(r, at).typed)).toBeCloseTo(old * 1.5, 5); expect(row(r, at).was).toBeTruthy(); expect(r.m.tabs()[1]).toBe('Changes 1');
+  const old = Number(row(r, at).typed); row(r, at).type!(String(old * 1.5)); r.run(1); r.m.wake(); r.m.touch(); expect(Number(row(r, at).typed)).toBeCloseTo(old * 1.5, 5); expect(row(r, at).was).toBeTruthy(); expect(r.m.tabs()[2]).toBe('Changes 1');
   expect(num(row(r, 'result-warmth').text!)).toBeLessThan(num(row(r, 'result-warmth').was!.text)); expect(num(row(r, 'result-year').text!) / num(row(r, 'result-year').was!.text)).toBeCloseTo(1.5 ** 1.5, 1); shot(r, 'world');
   const wide = (l: number[][]) => Math.max(...l.map(p => p[0]!)) - Math.min(...l.map(p => p[0]!)), band = r.engine.mild(id)!.edges.map(l => wide(l)); expect(band[1]! / band[0]!).toBeCloseTo((373.15 / 273.15) ** 2, 2);
-  r.m.tab(0, 1); expect(r.m.rows()[0]!.name).toContain('distance'); r.m.rows().at(-1)!.run!(); expect(Object.keys(r.engine.edits)).toEqual([]); expect(r.m.rows()).toEqual([]); r.m.tab(0, 2); expect(r.m.rows()[0]).toMatchObject({ name: 'Seed', text: '1719' });
+  r.m.tab(0, 2); expect(r.m.rows()[0]!.name).toBe('Distance'); expect(r.m.rows()[0]!.lead).toBe(r.engine.targets().find(t => t.id === id)!.name); expect(r.m.rows()[0]!.chosen).toBe(true); r.m.page!.row = 0; r.m.touch(); expect(r.m.duty().set[0]).toBe('Off'); expect(r.m.duty().right[0]).toBe('Go there'); shot(r, 'worlds'); r.m.press('set'); expect(Object.keys(r.engine.edits)).toEqual([]); expect(r.m.rows()[0]!.chosen).toBe(false); r.m.press('set'); expect(Number(r.engine.valuesOf(id).find(v => v.path.endsWith('orbit.a'))!.value)).toBeCloseTo(old * 1.5, 5);
+  r.m.rows().find(x => x.id === 'undo-all')!.run!(); r.m.touch(); expect(Object.keys(r.engine.edits)).toEqual([]); expect(r.m.rows()).toEqual([]);
+  // A result leads to its cause.
+  r.m.tab(0, 0); r.m.touch(); expect(row(r, 'result-gravity').was).toBeUndefined(); r.m.page!.row = r.m.rows().findIndex(x => x.id === 'result-gravity'); r.m.touch(); expect(r.m.duty().set[0]).toBe('Mass'); shot(r, 'gravity'); r.m.press('set'); expect(r.m.rows()[r.m.page!.row]!.id).toBe(`value-${id}.mass`); r.m.page!.more = true; r.m.touch(); expect(r.m.rows().find(x => x.name === 'Seed')).toMatchObject({ text: '1719' });
 });
 it('draws the mild band seen from outside', () => {
   const r = begun('system:1719'); r.m.closePage(); r.m.act('map'); r.run(20); r.engine.toStep(1); r.run(20); r.engine.mapped = false; r.m.open('body', { slot: r.engine.targets().find(t => r.engine.mild(t.id))!.id }); shot(r, 'band'); expect([...r.dots.data].filter(c => c === GREEN).length).toBeGreaterThan(15);
@@ -56,4 +60,14 @@ it('lets seas freeze and boil with the distance of a sea world', () => {
   r.m.closePage(); r.m.open('body', { slot: id }); const at = `value-${id}.orbit.a`, a = Number(row(r, at).typed), first = r.engine.waters(id)!.was; expect(first.seas).toBeGreaterThan(.2); expect(row(r, 'result-seas')).toBeUndefined();
   row(r, at).type!(String(a * 1.6)); r.m.touch(); expect(row(r, 'result-seas').text).toBe('0 %'); expect(row(r, 'result-ice').text).toBe('100 %'); shot(r, 'frozen');
   row(r, at).type!(String(a * .5)); r.m.touch(); expect(row(r, 'result-seas').text).toBe('0 %'); expect(r.engine.waters(id)!.now.ice).toBe(0);
+});
+it('tilts a world by its axis, and winds an arm by its end', () => {
+  const pull = (r: ReturnType<typeof begun>, id: string, dx: number, dy: number) => { const zone = () => r.draw().zones.find(z => z.id === id)!, z = zone(); expect(z.loose).toBe(true); z.slide!(.5, .5, false); zone().slide!(.5 + dx / z.w, .5 + dy / z.h, true); r.m.touch(); return [zone().x - z.x, zone().y - z.y]; };
+  const r = begun('system:33'), id = r.engine.nearest()!.id, at = `value-${id}.tilt`, tilt = () => Number(row(r, at).typed); r.m.page!.row = r.m.rows().findIndex(x => x.id === at); r.m.touch(); const first = tilt(), zone = r.draw().zones.find(z => z.id === 'axis')!; shot(r, 'axis-before');
+  // Towards the way that a further tilt takes it.
+  const b = r.engine.sphere(id)!, far = [1.25, 1.2, 1.15, 1.1, 1.06].find(k => { const p = r.engine.project(b.position.map((x, i) => x + r.engine.poleOf(id)![i]! * k * b.radiusM) as [number, number, number]); return p && p[1] / 2 >= 9; })!, to = (v: number) => { const p = r.engine.project(b.position.map((x, i) => x + r.engine.poleOf(id, v)![i]! * far * b.radiusM) as [number, number, number])!; return [p[0] / 2, p[1] / 2]; }, p = to(first), q = to(first + 40);
+  const went = pull(r, 'axis', q[0]! - p[0]!, q[1]! - p[1]!); expect(tilt()).toBeCloseTo(first + 40, -0.5); expect(went[0]).toBeCloseTo(q[0]! - p[0]!, -0.5); shot(r, 'axis'); expect(zone.x).toBeGreaterThan(0);
+  r.engine.history.undo(); r.m.touch(); expect(tilt()).toBeCloseTo(first, 5);
+  const g = begun('spiral'); Object.defineProperty(g.session.renderer, 'structure', { get: () => discPattern(g.session.params).ctx }); row(g, 'more').run!(); g.m.touch(); const n = g.m.rows().findIndex(x => x.id === 'pitchDeg'); expect(n).toBeGreaterThan(-1); g.m.page!.row = n; g.m.touch(); const was = g.session.params.pitchDeg; shot(g, 'arm-before');
+  pull(g, 'arm', 25, 40); expect(Math.abs(g.session.params.pitchDeg - was)).toBeGreaterThan(1); shot(g, 'arm'); g.engine.history.undo(); expect(g.session.params.pitchDeg).toBe(was);
 });

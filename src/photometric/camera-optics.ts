@@ -83,6 +83,8 @@ export interface PhysicalCameraConfig {
   apertureDiameterM: number;
   /** Effective focal length f in metres (pixel scale = 0.206265 * pixelSizeUm / focalLengthM). */
   focalLengthM: number;
+  /** An eye that sees finer than its own cones looks through a finder of this power, with the pupil filled: its blur and its light by angle stay its own. */
+  finder?: number;
   /** Bare telescope focal length before the detector relay, when specified. */
   primaryFocalLengthM?: number;
   /** Detector pixel pitch in micrometres. */

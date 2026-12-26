@@ -3,21 +3,22 @@
 import { bell, bloom, globe, petal } from '../herbs/bloom';
 import { type V3, type Affine, Mesh, Rand, GOLD, TAU, along, at, basis, cross, dot, frame, mad, rot, scale, sub, tube, unit, mix, sat } from './kit';
 
-export type Outline = 'ovate' | 'lance' | 'obovate' | 'lobed' | 'round' | 'triangle' | 'linear' | 'needle' | 'fan' | 'scale' | 'feather' | 'petal' | 'heart' | 'spoon' | 'pinna';
+export type Outline = 'ovate' | 'lance' | 'obovate' | 'lobed' | 'round' | 'triangle' | 'linear' | 'needle' | 'fan' | 'scale' | 'feather' | 'petal' | 'heart' | 'spoon' | 'pinna' | /* any outline between them, by p, q, lobes and teeth (trees/wild.ts) */ 'drawn';
 export interface LeafSpec {
-  shape: Outline; /** Length and width of the blade, m. */ L: number; W: number; /** Stalk, share of the length. */ stalk?: number; /** Lobes a side, or teeth. */ lobes?: number; deep?: number;
+  shape: Outline; /** Of a drawn outline: how fast it widens from the foot and narrows to the tip, and teeth a side. */ p?: number; q?: number; teeth?: number; /** Length and width of the blade, m. */ L: number; W: number; /** Stalk, share of the length. */ stalk?: number; /** Lobes a side, or teeth. */ lobes?: number; deep?: number;
   /** How far the halves are raised, rad; how far the blade bends down along its length, rad; ripple of the edge. */ fold?: number; curl?: number; wave?: number; /** Leaflets a side of a feather leaf; second order if `twice`. */ pairs?: number; twice?: boolean;
 }
 /** Half width at v along the blade, 1 at its widest. */
 export function half(s: LeafSpec, v: number): number {
   const b = (p: number, q: number) => { const m = p / (p + q); return v ** p * (1 - v) ** q / (m ** p * (1 - m) ** q); }, n = s.lobes ?? 0, d = s.deep ?? 0;
   switch (s.shape) {
+    case 'drawn': { const e = b(s.p ?? 0.55, s.q ?? 0.95), f = n ? 1 - d * (1 - (0.5 + 0.5 * Math.cos(TAU * (v * n - 0.3))) ** 0.55) * Math.min(1, 4 * (1 - v)) : 1, t = s.teeth ? 1 - 0.13 * (v * s.teeth % 1) : 1; return e * f * t; }
     case 'ovate': return b(0.55, 0.95) * (n ? 1 - d * (v * n * 2 % 1) : 1); case 'lance': return b(0.6, 1.1); case 'obovate': return b(1.1, 0.42); case 'round': return Math.sqrt(Math.max(0, 1 - (2 * v - 1) ** 2)); case 'triangle': return (v < 0.22 ? Math.sqrt(v / 0.22) : ((1 - v) / 0.78) ** 0.95) * (n ? 1 - d * (v * n * 2 % 1) : 1);
     case 'lobed': { const e = b(0.95, 0.42), w = v * n - 0.25, f = 0.5 + 0.5 * Math.cos(TAU * w); return e * (1 - d * (v > 0.93 ? 0.3 : 1) * (1 - f ** 0.45)); } case 'linear': return Math.min(1, v * 8 + 0.4) * (1 - v ** 3); case 'petal': return b(1.0, 0.3); case 'heart': return b(0.30, 0.95) * (n ? 1 - d * (v * n * 2 % 1) : 1); case 'pinna': { const f = Math.abs(Math.cos(Math.PI * v * n)); return Math.min(1, 0.55 + v * 8) * (1 - v) ** 0.7 * (1 - d * (1 - f ** 0.6)); } case 'spoon': return b(1.6, 0.35); default: return b(0.5, 0.5);
   }
 }
 /** Rows of the blade at a level: 0 whole, 1 four triangles, 2 two triangles. */
-const ROWS = (s: LeafSpec, level: number) => level ? (level === 1 ? 2 : 1) : s.shape === 'lobed' ? 7 * (s.lobes ?? 4) : s.lobes ? 2 * s.lobes : s.shape === 'linear' ? 6 : 6;
+const ROWS = (s: LeafSpec, level: number) => level ? (level === 1 ? 2 : 1) : s.shape === 'lobed' ? 7 * (s.lobes ?? 4) : s.shape === 'drawn' ? s.lobes ? 6 * s.lobes : s.teeth ? Math.min(28, 2 * s.teeth) : 8 : s.lobes ? 2 * s.lobes : s.shape === 'linear' ? 6 : 6;
 /** Mean of `half` over the length, by which a simple blade must be narrowed to keep the area. */
 export function fill(s: LeafSpec): number { const n = ROWS(s, 0), h = (i: number) => half(s, Math.min(Math.max(i / n, 1e-4), 1 - 1e-4)); let a = 0; for (let i = 0; i < n; i++) a += (h(i) + h(i + 1)) / 2 / n; return a; }
 /** Puts one leaf at m: z along the leaf, x its upper face. k scales it. */

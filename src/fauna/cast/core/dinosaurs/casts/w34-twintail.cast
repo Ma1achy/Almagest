@@ -1,0 +1,7 @@
+# A twintail turns after a reedhorn, its tails thrown apart. INVENTED, world w34
+place w34-river
+camera size=1600,900 fov=46
+view spp 14
+view sun 262 17
+animal hunter kind=twintail at=27.0,46.6 yaw=66 seed=3 go=5.0,1.7
+animal prey kind=reedhorn at=37,60 yaw=120 seed=5 go=5.0,1.3

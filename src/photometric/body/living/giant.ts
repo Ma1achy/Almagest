@@ -1,4 +1,4 @@
-/** Colours of the cloud tops of a ball of gas, as light sent back by wavelength: shapes of the spectra of Jupiter, Neptune and Venus in round numbers (PRIOR, typed from memory). */
+/** Light sent back by wavelength of the cloud tops of balls of gas, where the solved columns (giants/columns.ts) end: past the visible. Shapes of the spectra of Jupiter, Neptune and Venus in round numbers (PRIOR, typed from memory). */
 import type { Planet } from './record';
 
 export type Tint = readonly (readonly [um: number, share: number])[];

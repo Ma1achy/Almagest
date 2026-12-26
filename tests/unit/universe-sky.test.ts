@@ -18,6 +18,16 @@ describe('the catalogue as rows of the sky', () => {
       WAVES.forEach((um, c) => expect(got[c]! / (spectrumAt(g, um) * dimming(d, 0))).toBeCloseTo(1, 1.8));
     }
   });
+  it('shows a far one as large as its size over the distance it had then, and so much fainter for its area', () => {
+    // The disc's row of a large galaxy at 3000 Mpc of today: half-light radius in arcseconds, and its light.
+    const at = (z: number) => { const g = galaxyAt([0, 0, -3000], undefined, { z, discKpc: 400, ballKpc: 300 }), { data } = skyTable(view({ focal: 6000 }), [g], WAVES, BASE, new Set()), first = data[2]!, row = [0, 1].map(i => 4 * (data[4 * first + 8 * i + 3]! - BASE)).find(o => data[o + 5] === 1)!, s = spots(view({ focal: 6000 }), [g])[0]!; return { arcsec: data[row + 3]!, light: fluxOf(data, BASE)[1]! / spectrumAt(g, WAVES[1]! / (1 + z)), px: s.size }; }, here = at(0);
+    expect(here.arcsec).toBeCloseTo(400 / 3e6 * 648000 / Math.PI, 3);
+    for (const z of [.1, 1, 2.5]) {
+      const there = at(z), then = 3000 / (1 + z); expect(there.arcsec / (.4 / then * 648000 / Math.PI)).toBeCloseTo(1, 5); expect(there.px / here.px).toBeCloseTo(1 + z, 9);
+      // Per frequency, at the wavelength it left with: (1 + z)^-3. Shorter light than hydrogen lets through is not asked for here.
+      if (z < 2) expect(there.light / there.arcsec ** 2 / (here.light / here.arcsec ** 2) * (1 + z) ** 3).toBeCloseTo(1, 1.8);
+    }
+  });
   it('lists a galaxy in every tile its light reaches, and in no other', () => {
     const { data } = skyTable(view(), [galaxyAt([0, 0, -300]), galaxyAt([20, -30, -300])], WAVES, BASE, new Set());
     expect(listed(data)).toBe(true);

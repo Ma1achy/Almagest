@@ -6,7 +6,7 @@ interface Exports {
   memory: WebAssembly.Memory;
   room(n: number): number; free_room(p: number, n: number): void; out_len(d: number): number;
   disc_make(p: number): number; disc_free(d: number): void; disc_unit(d: number): number;
-  disc_rows(d: number): number; disc_clocks(d: number, hi: bigint, lo: bigint): number; disc_bands(d: number, p: number, n0: number, n1: number, n2: number, scale: number): number;
+  disc_rows(d: number): number; disc_law(d: number): number; disc_clocks(d: number, hi: bigint, lo: bigint): number; disc_bands(d: number, p: number, n0: number, n1: number, n2: number, scale: number): number;
   disc_gas(d: number, p: number, n: number): number; disc_look(d: number, p: number, n: number, step: number, dtau: number, frozen: number, pixel: number): number; disc_far(d: number, above: number, n: number, rays: number, time: number): number;
 }
 /** W m-2 Hz-1 sr-1 for each erg s-1 cm-2 Hz-1 sr-1. */
@@ -14,11 +14,11 @@ const SI = 1e-3;
 
 export class DiscTables {
   private constructor(private readonly x: Exports, private readonly d: number) {}
-  /** `numbers`: the twelve of `disc_make` (core/src/ffi.rs). */
+  /** `numbers`: the thirteen of `disc_make` (core/src/ffi.rs). */
   static async make(wasm: BufferSource, numbers: readonly number[]): Promise<DiscTables> {
     const { instance } = await WebAssembly.instantiate(wasm), x = instance.exports as unknown as Exports;
-    const p = x.room(12); new Float64Array(x.memory.buffer, p, 12).set(numbers);
-    const d = x.disc_make(p); x.free_room(p, 12);
+    const p = x.room(13); new Float64Array(x.memory.buffer, p, 13).set(numbers);
+    const d = x.disc_make(p); x.free_room(p, 13);
     return new DiscTables(x, d);
   }
   private take(p: number): Float32Array { return new Float32Array(this.x.memory.buffer, p, this.x.out_len(this.d)).slice(); }
@@ -29,6 +29,8 @@ export class DiscTables {
   /** Seconds in one GM/c^3. */
   get unitS(): number { return this.x.disc_unit(this.d); }
   rows(): Float32Array { return this.take(this.x.disc_rows(this.d)); }
+  /** The skin's law on its grid, four numbers each. */
+  law(): Float32Array { return this.take(this.x.disc_law(this.d)); }
   clocks(t: Time): Float32Array { return this.take(this.x.disc_clocks(this.d, t >> 64n, BigInt.asUintN(64, t))); }
   /** Colours for the twin only, the shader reads the engine's `planck`: ln light by ln temperature, W m-2 Hz-1 sr-1; `null`: the eye, cd m-2. The wavelengths are as seen here, so a far disc's own are shorter by 1 + z. */
   bands(b: Bands | null): Float32Array {

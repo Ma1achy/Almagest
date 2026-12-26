@@ -8,8 +8,10 @@ import { COLUMNS, ROWS } from './land/heat';
 
 /** Texels of a layer: four 32-bit numbers each, read whole and not between. */
 export const LAYER_TEXELS = COLUMNS * ROWS;
+/** Numbers in whole layers, the rest zero. */
+export const layers = (data: Float32Array, n: number): Float32Array<ArrayBuffer> => { const out = new Float32Array(4 * LAYER_TEXELS * n); out.set(data); return out; };
 /** A part's run of layers. `fresh`: nothing of what was put there before is there any more. */
-export interface TableRoom { readonly first: number; readonly fresh: boolean; put(layer: number, data: Float32Array<ArrayBuffer>): void }
+export interface TableRoom { readonly first: number; readonly fresh: boolean; put(layer: number, data: Float32Array<ArrayBuffer>): void; /** The first few texels of a layer, at most a row, for numbers that change with every picture. */ few(layer: number, data: Float32Array<ArrayBuffer>): void }
 
 export class BodyTables {
   texture!: GPUTexture;
@@ -38,6 +40,10 @@ export class BodyTables {
       const n = data.length / 4 / LAYER_TEXELS;
       if (!Number.isInteger(n)) throw new RangeError('Tables are written in whole layers');
       this.device.queue.writeTexture({ texture: this.texture, origin: [0, 0, first + layer] }, data, n > 1 ? { bytesPerRow: COLUMNS * 16, rowsPerImage: ROWS } : { bytesPerRow: COLUMNS * 16 }, n > 1 ? [COLUMNS, ROWS, n] : [COLUMNS, ROWS]);
+    }, few: (layer, data) => {
+      const n = data.length / 4;
+      if (!Number.isInteger(n) || n > COLUMNS) throw new RangeError('A few texels are at most one row');
+      this.device.queue.writeTexture({ texture: this.texture, origin: [0, 0, first + layer] }, data, {}, [n, 1]);
     } };
   }
   destroy(): void { this.texture?.destroy(); }

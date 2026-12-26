@@ -177,6 +177,7 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
       if (dot(near, near) <= lim * lim) { return true; }
       continue;
     }
+    // #place prim_near
     if (kind == VT_PRIM_SHELL || kind == VT_PRIM_PN) {
       let oc = ol - q.centre;
       let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);

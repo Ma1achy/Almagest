@@ -13,7 +13,8 @@ import type { LandStore } from './store';
 export const closePart: TracePart = { id: 'close', module: groundMatterCode(groundMatterWgsl), at: { lie: 'o = ground_near(o, off);' } };
 /** Higher than this over a sphere no pixel is as small as a pebble, m: over the highest ground and what a long lens sees from there. */
 const NEAR_M = 1e5, NOWHERE: GroundPlace = { seed: 0, gravity: 1, ageGyr: 0, air: false, rainMm: 0 };
-export const placeOf = (s: Pick<Sphere, 'land' | 'air'>): GroundPlace => ({ seed: s.land!.seed, gravity: s.land!.gravity, ageGyr: s.land!.oldestGyr, air: !!s.air, rainMm: 0 });
+/** Rain is as on the Earth where a planet has a sea: enough that lichen and dirt hold, and that water rounds what lies loose. */
+export const placeOf = (s: Pick<Sphere, 'land' | 'air'>): GroundPlace => ({ seed: s.land!.seed, gravity: s.land!.gravity, ageGyr: s.land!.oldestGyr, air: !!s.air, rainMm: s.land!.planet && s.land!.planet.water > 0 ? 2 : 0 });
 
 export class CloseGround implements PartLayer {
   readonly part = closePart;

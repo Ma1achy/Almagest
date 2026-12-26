@@ -8,8 +8,8 @@ import { nature, deviceOf, touches, type Binding, type Device } from './inputs';
 import type { Feel, Profile } from './profile';
 
 export const STEPS = 120, DT = 1 / STEPS, STEP_MS = 1000 / STEPS;
-/** The longest part of a frame that counts, in steps: a tenth of a second. */
-export const LONGEST = 12;
+/** The longest part of a frame that counts, in steps: a quarter of a second. */
+export const LONGEST = 30;
 
 export type Event = { at: number } & (
   | { kind: 'down' | 'up' | 'tap'; input: string } | { kind: 'push'; input: string; x: number } | { kind: 'step'; input: string; x: number }
@@ -276,7 +276,7 @@ export class Hands {
   private kept: ActionId[] = [];
 
   /**
-   * The whole steps between the last frame and this one. A frame that took longer than a tenth of a second counts as that long: what was held
+   * The whole steps between the last frame and this one. A frame that took longer than a quarter of a second counts as that long: what was held
    * goes on for that time and no longer, and what was turned by hand is given in full, but spread.
    */
   frame(now: number, each: (s: Said) => void): number {

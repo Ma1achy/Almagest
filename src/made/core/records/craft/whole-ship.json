@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "id": "whole-ship",
+ "base": "a hundred and fifty tonnes, nothing thrown away",
+ "step": 4,
+ "people": "harbour-city-now",
+ "seed": 43,
+ "kind": "rocket",
+ "when": 2026,
+ "craft": {
+  "join": "weld",
+  "fuel": [
+   "methane",
+   "methane"
+  ],
+  "whole": 1,
+  "thin": 9.5,
+  "girth": 4.5,
+  "unit": 2300000.0
+ },
+ "need": {
+  "load": 150000,
+  "back": "legs"
+ },
+ "place": {},
+ "look": {
+  "tank": "steel",
+  "skirt": "steel"
+ },
+ "state": {}
+}

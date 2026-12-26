@@ -262,6 +262,8 @@ export class StellarField {
   // Remaining first moment and RMS in units of the original SSP.
   residual = 1;
   readonly fades = new Float64Array(fieldLF(0).length);
+  /** The stars of the last upload, a record each. */
+  get list(): Float32Array { return this.records; }
   upload(
     device: GPUDevice,
     buffer: GPUBuffer,

@@ -85,6 +85,8 @@ export interface HiiCluster extends Cluster {
   cloudGas?: number;
   /** Its line light where the maker has set it (generator/accepted/hii-regions.ts); otherwise lineMix works it out. */
   lines?: LineMix;
+  /** Its front by the solver of the accepted pictures (FrontSource.plain). */
+  plain?: boolean;
   /** Light (1e6 Lsun r) of its association's other stars, drawn elsewhere (star-clusters.ts), which light its gas and dust too. */
   around?: number;
 }
@@ -199,8 +201,8 @@ const lifetime = (m: number) => 3 * (Math.min(m, 120) / 120) ** -0.75;
 /** The same as FrontSource takes it. */
 export const frontPast = (c: HiiCluster, p: ReturnType<typeof regionPast>): FrontPast => ({ light: p.light, blasts: p.blasts, coast: true, vent: true, outside: { eddy: c.eddy, pressure: c.pressure! } });
 /** Age and past of a region's front, for FrontSource. */
-export function frontAge(c: HiiCluster): { ageMyr: number; past?: FrontPast } {
-  if (c.pressure === undefined) return { ageMyr: Math.max(c.ageMyr, 0.02) };
+export function frontAge(c: HiiCluster): { ageMyr: number; past?: FrontPast; plain?: boolean } {
+  if (c.pressure === undefined) return { ageMyr: Math.max(c.ageMyr, 0.02), ...(c.plain ? { plain: true } : {}) };
   const p = regionPast(c);
   return { ageMyr: p.ageMyr, past: frontPast(c, p) };
 }
@@ -498,7 +500,7 @@ export function clusterStarLum(ctx: GalaxyStructureContext) {
 }
 
 /** How far a front map looks, pc: past the clouds, and past where thin gas lets the light go (fronts reach 0.6-3.6 times the even-gas radius [M, 100 maps]). */
-export const frontReach = (c: HiiCluster) => Math.max(8 * c.sigmaPc, 2.5 * c.cloudPc, 30, 5 * spitzer(c.q, CLOUD_N, c.ageMyr));
+export const frontReach = (c: HiiCluster) => Math.max(8 * c.sigmaPc, 2.5 * c.cloudPc, 30, c.plain ? 0 : 5 * spitzer(c.q, CLOUD_N, c.ageMyr));
 
 /** The scene's density structure: unit-mean field at a scene point and footprint (scene units). */
 export type SceneField = (p: V3, footprint: number, drawn?: Drawn) => number;

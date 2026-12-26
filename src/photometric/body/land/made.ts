@@ -6,9 +6,12 @@
  */
 import { CHANNELS, Patch } from '../../../land-makers/planet-surfaces/height.ts';
 import { Colour } from '../../../land-makers/planet-surfaces/colour.ts';
-import type { Material } from '../../../land-makers/planet-surfaces/materials.ts';
+import { SPECTRA, sample, type Material } from '../../../land-makers/planet-surfaces/materials.ts';
+import { waterColour } from '../../../land-makers/planet-surfaces/sea.ts';
+import { PAINT_UM } from './paint';
 import { FIELDS as BROAD, WORLDS, macro, prepare, type Kind } from '../../../land-makers/planet-surfaces/worlds.ts';
 import { CHANNELS as FIRST_CHANNELS, Patch as FirstPatch } from '../../../land-makers/planet-surfaces-1/height.ts';
+import { FirstColour } from '../../../land-makers/planet-surfaces-1/colour.ts';
 import { WORLDS as FIRST, macro as firstMacro, prepare as firstPrepare } from '../../../land-makers/planet-surfaces-1/worlds.ts';
 import { GEOLOGY, type GeoWorld } from '../../../land-makers/geology';
 import { LAVA_WORLDS, type WorldKind } from '../../../land-makers/planet-lava/globe.ts';
@@ -19,23 +22,38 @@ import type { Substance } from './spectra';
 
 /** Worlds whose ground is a mix of a few soils, and those whose makers give three colours: `first-earth`, the land under the old clouds (land-makers/cloud-land.ts). */
 export type SoilKind = Exclude<Kind, 'earth' | 'ocean'>;
-export type PaintKind = 'first-earth' | WorldKind;
+/** Worlds by the first version of the maker (cloud/planet-surfaces), whose pictures of globes are its own: whole plains, many short lines in the ice. */
+export type FirstKind = `first-${SoilKind}`;
+export type PaintKind = 'first-earth' | 'earth' | WorldKind;
 /** `GeoWorld`: a world of cloud/planet-geology (land-makers/geology). */
-export type MadeKind = SoilKind | PaintKind | GeoWorld | SiteWorld;
+export type MadeKind = SoilKind | FirstKind | PaintKind | GeoWorld | SiteWorld | GrownWorld;
+/** One of the old laws for a world that a seed made: its own size, pull, age of the ground (Gyr), star over it (T in K, W/m2, angular radius) and, on a locked world, the way to the star on the ground's axes. Which law follows from its causes (body/grown.ts); where its craters, cracks, vents and mountains lie, from its seed. */
+export interface GrownWorld { grown: 'ice' | 'moon' | 'lava' | 'io' | 'magma'; radiusM: number; gravity: number; age: number; star: { T: number; flux: number; radius: number }; axis?: V3 }
 /** An old landform laid on a world of this size (land-makers/site.ts). `soil`: its ground sends light back as loose soil does. */
-export interface SiteWorld { site: string; radiusM: number; gravity: number; star?: { T: number; radius: number; flux: number }; soil?: true; /** It has water, whose colour from below is painted; and its air, where it is not thin as on Mars or none. */ wet?: true; /** Some of it glows. */ hot?: true; air?: 'earth' | 'dusty' | 'titan' | 'mars' }
+export interface SiteWorld { site: string; radiusM: number; gravity: number; star?: { T: number; radius: number; flux: number }; soil?: true; /** It has water, whose colour from below is painted; and its air, where it is not thin as on Mars or none. */ wet?: true; /** Some of it glows. */ hot?: true; air?: 'earth' | 'dusty' | 'titan' | 'thick' | 'mars' }
 /** What a maker has for a round piece of ground: its height, m, and channels at a direction on its own axes, from the broad fields there. */
 interface Piece { focus(d: V3, rad: number): void; at(d: V3, fields: Float64Array, out: { h: number; c: Float64Array }): void; broad?(d: V3, fields: Float64Array, ask?: boolean): number | null; known?: number | null }
-export interface MadeWorld { kind: MadeKind; old: { R: number; kind: Kind }; channels: number; broad: (d: V3, out: Float64Array, at?: number) => void; piece: (mid: V3, rad: number, texel: number) => Piece; /** Of a mix of soils. */ colour?: Colour }
+export interface MadeWorld { kind: MadeKind; seed?: number; old: { R: number; kind: Kind }; channels: number; broad: (d: V3, out: Float64Array, at?: number) => void; piece: (mid: V3, rad: number, texel: number) => Piece; /** Of a mix of soils. */ colour?: Pick<Colour, 'ground'> }
+const isFirst = (k: MadeKind): k is FirstKind => typeof k === 'string' && k.startsWith('first-') && k !== 'first-earth';
+/** Which sort of world it is, whichever version of the maker says its ground. */
+const isGrown = (k: MadeKind): k is GrownWorld => typeof k === 'object' && 'grown' in k;
+export const sortOf = (k: MadeKind): MadeKind => isGrown(k) ? k.grown : isFirst(k) ? k.slice(6) as SoilKind : k;
 const isSite = (k: MadeKind): k is SiteWorld => typeof k === 'object' && 'site' in k && !('geology' in k);
+/** The old law it goes by, where it is one of theirs; the first version keeps its own name. */
+const lawName = (k: MadeKind): MadeKind => isGrown(k) ? k.grown : k;
 const isGeo = (k: MadeKind): k is GeoWorld => typeof k === 'object' && 'geology' in k;
-export const painted = (m: MadeKind | MadeWorld): boolean => { const k = kindOf(m); return typeof k === 'object' || k === 'first-earth' || k in LAVA_WORLDS; };
+export const painted = (m: MadeKind | MadeWorld): boolean => { const k = lawName(kindOf(m)); return typeof k === 'object' || k === 'first-earth' || k === 'earth' || k in LAVA_WORLDS; };
 export const geologyOf = (m: MadeKind | MadeWorld): GeoWorld | null => { const k = kindOf(m); return isGeo(k) ? k : null; };
 export const siteOf = (m: MadeKind | MadeWorld): SiteWorld | null => { const k = kindOf(m); return isSite(k) ? k : null; };
-/** Only a worker can say its heights: a core or a solve that takes seconds. The page reads them from the pages that came (held.ts). */
-export const inWorker = (land: { made?: MadeKind }): boolean => !!land.made && (isGeo(land.made) || isSite(land.made));
+/** Only a worker can say its heights: a core, a solve or a place with a maker of its own, which take up to minutes. The page reads them from the pages that came (held.ts). */
+export const inWorker = (land: { made?: MadeKind; place?: unknown }): boolean => !!land.made && (isGeo(land.made) || isSite(land.made) || land.made === 'earth') || !!land.place;
 /** Rows of its materials and the soils they are here; the last is what dims them. */
-const LISTS: Record<SoilKind, readonly (readonly [Material, Substance])[]> = {
+const LISTS: Record<SoilKind | FirstKind, readonly (readonly [Material, Substance])[]> = {
+  'first-mars': [['marsRock', 'first grey-red rock'], ['marsDust', 'first dust'], ['marsSand', 'dark sand'], ['co2Ice', 'dry ice']],
+  'first-moon': [['highland', 'highland'], ['mare', 'lunar plain'], ['fresh', 'fresh rock']],
+  'first-rock': [['highland', 'highland'], ['mare', 'lunar plain'], ['fresh', 'fresh rock']],
+  'first-ice': [['oldIce', 'old ice'], ['stain', 'first ice stain'], ['blueIce', 'blue ice']],
+  'first-lava': [['lavaRock', 'lava rock'], ['ash', 'sulphur ash']],
   mars: [['marsRock', 'grey-red rock'], ['marsDust', 'dust'], ['marsSand', 'dark sand'], ['shale', 'shale'], ['redRock', 'sandstone'], ['co2Ice', 'dry ice']],
   moon: [['highland', 'highland'], ['mare', 'lunar plain'], ['fresh', 'fresh rock']],
   rock: [['highland', 'highland'], ['mare', 'lunar plain'], ['fresh', 'fresh rock']],
@@ -44,37 +62,51 @@ const LISTS: Record<SoilKind, readonly (readonly [Material, Substance])[]> = {
 };
 /** The makers raise some ground over its soils' own brightness, by 1.55 at most: shares are kept over this, and the soils sent back as much more (store.ts). */
 export const BRIGHT = 1.6;
-const kindOf = (m: MadeKind | MadeWorld): MadeKind => typeof m === 'string' || 'geology' in m || 'site' in m ? m : m.kind;
-export const madeList = (m: MadeKind | MadeWorld): readonly Substance[] => [...LISTS[kindOf(m) as SoilKind].map(x => x[1]), 'shade'];
+const kindOf = (m: MadeKind | MadeWorld): MadeKind => typeof m === 'string' || 'geology' in m || 'site' in m || 'grown' in m ? m : m.kind;
+export const madeList = (m: MadeKind | MadeWorld): readonly Substance[] => [...LISTS[lawName(kindOf(m)) as SoilKind | FirstKind].map(x => x[1]), 'shade'];
 export const brightOf = (land: { made?: MadeKind }) => land.made && !painted(land.made) ? BRIGHT : 1;
 /** The light law of its ground (planet-surfaces/render.ts, ground): surge and width of Hapke's; a width below 0: plain matte facets. `hot`: K where the sun stands overhead. */
-export function lawOf(land: { made?: MadeKind }): { surge: number; width: number; hot: number } {
-  const k = land.made;
-  if (!k) return { surge: 0, width: 0, hot: 0 };
-  if (k === 'first-earth') return { surge: 0, width: -1, hot: 0 };
+export function lawOf(land: { made?: MadeKind; place?: { maker: string } }): { surge: number; width: number; hot: number } {
+  const k = land.made && sortOf(land.made);
+  // The Moon's ground from near (src/ground, `way` 1): a law without parameters of its own.
+  if (!k) return { surge: land.place?.maker === 'moon' ? -1 : 0, width: 0, hot: 0 };
+  if (k === 'first-earth' || k === 'earth') return { surge: 0, width: -1, hot: 0 };
   // planet-lava/scene-globe.ts, strip: matte ground, its glow, and rock cloud whose tops have this share of the warmth below.
   if (typeof k === 'string' && k in LAVA_WORLDS) return { surge: 0, width: -1, hot: -2 - LAVA_WORLDS[k as WorldKind].dims };
   // planet-geology/src/view.rs, lit: rough matte ground, `surge` its spread; where there is no air the plains keep their light to the rim. A `hot` of -1: warmth stands in the page alone.
   if (isSite(k)) return k.soil ? { surge: 0.8, width: 0.06, hot: 0 } : { surge: k.wet ? 1 : 0, width: -1, hot: k.hot ? -1 : 0 };
   if (isGeo(k)) return { surge: k.geology === 'terra' ? 0.16 : 0.30, width: -2, hot: k.geology === 'ember' || k.geology === 'forge' ? -1 : 0 };
-  if (k === 'lava') { const s = WORLDS.lava.star; return { surge: 0, width: -1, hot: 0.985 * s.T * Math.sqrt(s.radius) }; }
+  if (k === 'lava') { const s = isGrown(land.made!) ? land.made.star : WORLDS.lava.star; return { surge: 0, width: -1, hot: 0.985 * s.T * Math.sqrt(s.radius) }; }
   return { ...k === 'mars' ? { surge: 0.9, width: 0.07 } : k === 'ice' ? { surge: 0.5, width: 0.02 } : { surge: 1.6, width: 0.06 }, hot: 0 };
 }
 const worlds = new Map<string, MadeWorld>();
 /** Its size, seed and star in the old program. */
 const isLava = (k: MadeKind): k is WorldKind => typeof k === 'string' && k in LAVA_WORLDS;
-export const oldWorld = (kind: MadeKind) => kind === 'first-earth' ? FIRST.earth : isSite(kind) ? { ...WORLDS.earth, R: kind.radiusM, g: kind.gravity, ...(kind.star ? { star: kind.star } : {}) } : isGeo(kind) ? { ...WORLDS.moon, R: GEOLOGY[kind.geology].radiusM, g: GEOLOGY[kind.geology].gravity } : isLava(kind) ? { ...WORLDS.moon, R: LAVA_WORLDS[kind].radiusM, star: LAVA_WORLDS[kind].star } : WORLDS[kind];
+const grownOf = (k: GrownWorld) => { const law = k.grown === 'io' || k.grown === 'magma' ? WORLDS.moon : WORLDS[k.grown]; return { ...law, R: k.radiusM, g: k.gravity, age: k.age, star: k.star, ...law.craters ? { craters: { ...law.craters, g: k.gravity } } : {}, ...k.axis ? { axis: k.axis } : {} }; };
+export const oldWorld = (kind: MadeKind) => isGrown(kind) ? grownOf(kind) : kind === 'first-earth' ? FIRST.earth : isFirst(kind) ? FIRST[sortOf(kind) as SoilKind] : isSite(kind) ? { ...WORLDS.earth, R: kind.radiusM, g: kind.gravity, ...(kind.star ? { star: kind.star } : {}) } : isGeo(kind) ? { ...WORLDS.moon, R: GEOLOGY[kind.geology].radiusM, g: GEOLOGY[kind.geology].gravity } : isLava(kind) ? { ...WORLDS.moon, R: LAVA_WORLDS[kind].radiusM, star: LAVA_WORLDS[kind].star } : WORLDS[kind];
 export function madeWorld(kind: MadeKind, radiusM: number, seed = oldWorld(kind).seed): MadeWorld {
   const key = `${typeof kind === 'object' ? JSON.stringify(kind) : kind} ${radiusM} ${seed}`, had = worlds.get(key);
   if (had) return had;
   // Its core says all of its ground (geology-page.ts); nothing is asked of the other makers.
-  if (typeof kind === 'object' || isLava(kind)) return { kind, old: { R: radiusM, kind: 'rock' }, channels: 0, broad: () => {}, piece: () => { throw new Error('This world has a maker of its own'); } };
+  if (typeof kind === 'object' && !isGrown(kind) || isLava(lawName(kind))) return { kind, seed, old: { R: radiusM, kind: 'rock' }, channels: 0, broad: () => {}, piece: () => { throw new Error('This world has a maker of its own'); } };
   if (kind === 'first-earth') {
     const old = firstPrepare({ ...FIRST.earth, R: radiusM, seed }), w: MadeWorld = { kind, old, channels: FIRST_CHANNELS, broad: (d, o, i) => firstMacro(old, d, o, i), piece: (mid, rad, texel) => new FirstPatch(old, mid, rad, texel) };
     worlds.set(key, w);
     return w;
   }
-  const old = prepare({ ...WORLDS[kind], R: radiusM, seed }), rows = LISTS[kind], n = rows.length;
+  if (kind === 'earth') {
+    // The Earth of cloud/planet-land-2: rivers, ranges, glaciers and coasts solved in tiles; its substances at the three wavelengths of a page that holds colours.
+    const old = prepare({ ...WORLDS.earth, R: radiusM, seed }), mats = Object.fromEntries((Object.keys(SPECTRA) as Material[]).map(m => [m, Float64Array.from(PAINT_UM, um => sample(SPECTRA[m], um))]));
+    const w: MadeWorld = { kind, old, channels: CHANNELS, broad: (d, o, i) => macro(old, d, o, i), piece: (mid, rad, texel) => new Patch(old, mid, rad, texel), colour: new Colour(old, 3, mats, [0.05, 0.4, 3].map(c => Float64Array.from(PAINT_UM, um => waterColour(um, c, 1e4, 0)))) }; worlds.set(key, w);
+    return w;
+  }
+  if (isFirst(kind)) {
+    const old = firstPrepare({ ...FIRST[sortOf(kind) as SoilKind], R: radiusM, seed }), rows = LISTS[kind], n = rows.length, colour = new FirstColour(old, n, Object.fromEntries(rows.map(([m], i) => [m, Float64Array.from({ length: n }, (_, k) => Number(k === i))])));
+    colour.shares = true;
+    const w: MadeWorld = { kind, old, channels: FIRST_CHANNELS, broad: (d, o, i) => firstMacro(old, d, o, i), piece: (mid, rad, texel) => new FirstPatch(old, mid, rad, texel), colour }; worlds.set(key, w);
+    return w;
+  }
+  const old = prepare({ ...(isGrown(kind) ? grownOf(kind) : WORLDS[kind as SoilKind]), R: radiusM, seed }), rows = LISTS[lawName(kind) as SoilKind], n = rows.length;
   const colour = new Colour(old, n, Object.fromEntries(rows.map(([m], i) => [m, Float64Array.from({ length: n }, (_, k) => Number(k === i))])));
   const w: MadeWorld = { kind, old, channels: CHANNELS, broad: (d, o, i) => macro(old, d, o, i), piece: (mid, rad, texel) => new Patch(old, mid, rad, texel), colour };
   colour.shares = true;

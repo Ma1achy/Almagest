@@ -328,7 +328,7 @@ export class ClosurePages {
     const { buildL, uL } = pipes;
     this.buildPipe = pipes.buildPipe; this.fillPipe = pipes.fillPipe; this.nearPipe = pipes.nearPipe; this.readPipe = pipes.readPipe;
     const linear = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
-    const uniform = (size: number) => dev.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const uniform = (size: number) => dev.createBuffer({ label: 'page settings', size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const arr = { dimension: '2d-array' as const };
     const strip = (label: string, format: GPUTextureFormat) => dev.createTexture({ label, size: [this.pw, 2 * Math.ceil(this.ph / 2 / STRIP), PLANES], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
     this.strip = { seg: strip('closure light strip', 'rgba16float'), dist: strip('closure depth strip', 'r32float') };

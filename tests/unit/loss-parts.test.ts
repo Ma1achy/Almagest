@@ -30,9 +30,10 @@ async function made() {
 }
 
 it('sends waves and clouds of a living planet apart, and nothing where there are none', () => {
-  const run = (waves: boolean, showing: boolean) => { const did: string[] = [];
-    LivingPass.prototype.encode.call({ waves: { encode: () => { if (waves) did.push('waves'); return waves; } }, clouds: { encode: () => did.push('clouds') }, showing } as never, {} as never, () => did.push('|')); return did.join(' '); };
+  const run = (waves: boolean, showing: boolean, river = false) => { const did: string[] = [];
+    LivingPass.prototype.encode.call({ waves: { encode: () => { if (waves) did.push('waves'); return waves; } }, stream: { encode: () => { if (river) did.push('river'); return river; } }, clouds: { encode: () => did.push('clouds') }, showing } as never, {} as never, () => did.push('|')); return did.join(' '); };
   expect(run(true, true)).toBe('waves | clouds |'); expect(run(false, true)).toBe('clouds |'); expect(run(true, false)).toBe('waves |'); expect(run(false, false)).toBe('');
+  expect(run(false, true, true)).toBe('river | clouds |');
 });
 
 it('knows which spheres are in the picture', () => {

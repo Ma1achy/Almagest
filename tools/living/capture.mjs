@@ -1,7 +1,9 @@
 // Living planets in the real engine, without a page: SOFT=1 node tools/living/capture.mjs OUTPUT_DIR jobs.json [WIDTHxHEIGHT]
 // A job: {id, world: 'wet' | 'dry' | 'thick' | 'giant' | null (no system) | 'two-suns' (the built-in one), change? (fields of the record), hours? (of the clock),
 //   sun? (degrees of the sun over the horizon at the place below the eye) with north? (degrees towards the pole), or place? [longitude, latitude] on the ground, height (km over the ground there, or over the sea),
+//   or old? (a picture of tests/giants/old-camera.ts: its own scene and camera, nothing else asked),
 //   or scene (the id of a scene with its own camera: living/scenes.ts systemOf) instead of world,
+//   or small (a scene of the small world: small/scenes.ts) with field? (m across), off? (the middle moved aside, in widths) and bare? (its world a plain ball: the sheet alone, much sooner),
 //   turn? (degrees from the sun's side), pitch? (degrees up from level; absent: at the ball's middle), fov?, pose? (tests/body/poses.ts, for two-suns), obs?, wait?, read? (an expression for the line printed)}.
 // WATCH=1: stays, and does jobs.json again each time it is written, on a page loaded anew; a file `stop` beside it ends that.
 // The way of tools/systems/capture.mjs (cloud/port-systems): one page for all jobs; the galaxy's long shaders get empty bodies unless WHOLE=1, so the sky has stars but no glow.
@@ -45,7 +47,7 @@ try { for (let turn = 0, done = 0; !turn || process.env.WATCH === '1' && !exists
   await page.waitForFunction(() => window.__galaxySession, null, { timeout: 180000 });
   console.log(`engine up after ${Math.round((Date.now() - loaded) / 1000)} s`);
   const ready = (wait) => page.waitForFunction(() => { const s = window.__galaxySession, t = s.telemetry(), now = performance.now();
-    const ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && globalThis.__landReady !== false && globalThis.__livingReady !== false && t?.dustAccumulating === false && !t.opticsPending;
+    const ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && globalThis.__landReady !== false && globalThis.__livingReady !== false && globalThis.__smallReady !== false && t?.dustAccumulating === false && !t.opticsPending;
     if (!ok) globalThis.__since = 0; else globalThis.__since ||= now; return ok && now - globalThis.__since > 1500; }, null, { timeout: wait ?? 300000, polling: 250 });
   for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
     const t0 = Date.now(); let note = '';
@@ -56,9 +58,15 @@ try { for (let turn = 0, done = 0; !turn || process.env.WATCH === '1' && !exists
         // um: three wavelengths, red to blue on the screen, in place of the eye's.
         if (j.um) Object.assign(seenAs, { look: undefined, surveyPreset: 'custom_lambda', bandWavelengthsUm: j.um }); else if (seenAs.surveyPreset === 'custom_lambda') seenAs.surveyPreset = 'custom_bands';
         s.setInstrument({ obs: { ...seenAs, freezeDetectorNoise: true, redshiftZ: 0, ...j.obs } });
+        if (j.old) { const v = (await import('/tests/giants/old-camera.ts')).oldScene(j.old, innerWidth, innerHeight); s.setBodies(v.scene); s.setCamera({ ...s.state().camera, ...v.camera, width: innerWidth, height: innerHeight, focalLength_mm: undefined }); return { old: j.old }; }
         if (j.scene) {
           const own = l.systemOf(j.scene), k = u.galaxyScale(s.state().params), v = own.look; globalThis.__scene = own; globalThis.__framesAt = s.renderer.gpu.frames;
           s.setBodies(own); s.setCamera({ ...s.state().camera, ...o.place(own, k, v.eye, v.fwd, v.up, j.fov ?? v.fov), width: innerWidth, height: innerHeight, focalLength_mm: undefined }); return { scene: j.scene };
+        }
+        if (j.small) {
+          const m = await import('/src/small/scenes.ts'), { LADDERS } = await import('/src/small/ladder.ts'), { poseAt } = await import('/src/small/way.ts'), { flightFrames } = await import('/src/photometric/scene/frames.ts');
+          const S = m.sceneOf(j.small), own = m.smallScene(S), k = u.galaxyScale(s.state().params), fov = j.fov ?? S.fov; if (j.bare) for (const x of own.spheres) { delete x.planet; delete x.land; delete x.air; } const frames = flightFrames(k, b.systemFrames(own)); globalThis.__scene = own; globalThis.__framesAt = s.renderer.gpu.frames;
+          if (!j.look) s.setInstrument({ obs: { look: 'bench' } }); s.setBodies(own); s.setCamera({ ...s.state().camera, ...m.cameraAt(poseAt(LADDERS[S.thing], j.field ?? S.field, m.halfOf(innerWidth, innerHeight, fov), j.off), m.frameOf(own, frames, own.small[0]), frames), fovYDeg: fov, width: innerWidth, height: innerHeight, focalLength_mm: undefined }); return { small: j.small, field: j.field ?? S.field };
         }
         if (!j.world) { s.setBodies(null); return null; }
         const scene = j.world === 'two-suns' ? b.twoSuns() : l.livingScene(j.world, j.change), k = u.galaxyScale(s.state().params), sized = { width: innerWidth, height: innerHeight, focalLength_mm: undefined };
@@ -74,6 +82,13 @@ try { for (let turn = 0, done = 0; !turn || process.env.WATCH === '1' && !exists
         else { const h = (90 - (j.sun ?? 40)) * rad, e = (j.north ?? 20) * rad; up = o.unit(add(add(sun.map(x => x * Math.cos(h)), side, Math.sin(h) * Math.cos(e) * (j.west ? -1 : 1)), north0, Math.sin(h) * Math.sin(e))); }
         const down = o.unit([...frames.convertVector(up, scene.frame, solid.ground)]);
         let high = 0; if (w.land && j.height < 60) high = Math.max(0, relief.groundHeight(relief.world(w.land, R), cube.finestLevel(R) - 8)(down));
+        // sand: m across the picture. From that place straight down into the sand its own ground makes (small/ground.ts).
+        if (j.sand) {
+          const m = await import('/src/small/scenes.ts'), { sandUnder, withSand } = await import('/src/small/ground.ts'), { ladderOf } = await import('/src/small/ladder.ts'), { poseAt } = await import('/src/small/way.ts'), { flightFrames } = await import('/src/photometric/scene/frames.ts');
+          const h = relief.groundHeight(relief.world(w.land, R), cube.finestLevel(R))(down), t = sandUnder(w, down, h); if (!t) throw new Error(`no sand there, ${h} m`);
+          scene.small = withSand(scene.small, t); const fov = j.fov ?? 19.3, fr = flightFrames(k, b.systemFrames(scene)); if (!j.look) s.setInstrument({ obs: { look: 'bench' } }); s.setBodies(scene);
+          s.setCamera({ ...s.state().camera, ...m.cameraAt(poseAt(ladderOf(t), j.sand, m.halfOf(innerWidth, innerHeight, fov)), m.frameOf(scene, fr, t), fr), fovYDeg: fov, ...sized }); return { sand: t.name, over: h };
+        }
         const eye = add(w.position, up, R + high + j.height * 1e3);
         let look = up.map(x => -x), top = Math.abs(dot(up, pole)) > 0.95 ? side : pole;
         if (j.pitch !== undefined) { const to = o.unit(add(sun, up, -dot(sun, up))), left = o.unit(o.cross(up, to)), a = (j.turn ?? 0) * rad, q = j.pitch * rad, way = add(to.map(x => x * Math.cos(a)), left, Math.sin(a)); look = add(way.map(x => x * Math.cos(q)), up, Math.sin(q)); top = up; }

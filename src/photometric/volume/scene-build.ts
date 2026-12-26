@@ -14,11 +14,13 @@ import { SUN_POSITION } from '../milky-way';
 import { carriedContent, carriedKey, CarriedBricks, hangBricks } from './carried-gpu';
 import { placedFrame } from './origin';
 import { sceneFrame } from '../scene/frames';
+import { carriedReach, discReach, partRegions, pointReach, reachOf, together } from './box';
 import { clusterPrims, placeCluster } from './cluster';
 import { Starlight, type StarlightRegion, mappedStars, starlightBudget } from './starlight';
 import { breath, inSlices } from '../slices';
 import { hiiSceneSteps } from './hii-gpu';
 import { pnGalaxy } from './pn-gpu';
+import { PN_FLOATS } from '../physics/planetary/population';
 import { shellScene } from './remnant-gpu';
 import { reviveGas } from './revive';
 import { contentKeySteps } from './galaxy-key';
@@ -31,6 +33,8 @@ const AT = { rMin: GasParams.float('geom', 'rMin'), lnSpan: GasParams.float('geo
 
 /** Radius of a galaxy's halo of dust, scene units. */
 const HALO_R = 5;
+/** Height over its middle to which a layer of gas is followed, from the scale height of its lifted part. */
+const discThick = (lifted: number) => Math.max(8 * lifted, 0.05);
 
 /** Union of the components' disc content in the system (world) frame, plus the halo ellipsoid. */
 function sceneContent(parts: { content: VtContent; R: number[]; s: number; c: V3 }[], halo: { c: V3; r: number; z: number } | null, cap: number): VtContent {
@@ -113,14 +117,14 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
     };
     parts.push({ R: c.rotation, s: c.scale, c: c.centre, content: discContent({
       rMin: P[AT.rMin]!, lnSpan: P[AT.lnSpan]!, nR: 512, nPhi: 512, rMax, heights: r => ({ warm: rowAt(r), lifted: P[AT.lifted]! }),
-      haloZ: Math.max(8 * P[AT.lifted]!, 0.05), haloR: 0, midplane: (r0, r1) => gas.midplaneRange(i, r0, r1), coarse: -64 }) });
+      haloZ: discThick(P[AT.lifted]!), haloR: 0, midplane: (r0, r1) => gas.midplaneRange(i, r0, r1), coarse: -64 }) });
   });
   const systems: VtRooted[] = [], maxLevel = 10;
   const carried = CarriedBricks.of(gals.map(g => g.carried));
   // Over a second of work for a large spiral: in slices.
   const hii = await inSlices(hiiSceneSteps(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), HII_ROW));
   await breath();
-  const shells = shellScene(gals.map(g => g.ctx), SHELL_ROW);
+  const shells = shellScene(gals.map(g => g.ctx), SHELL_ROW, inp.shells);
   const pn = gals.map(g => pnGalaxy(g.ctx));
   await breath();
   const tables = new Float32Array(4 * SHELL_ROW + shells.rows.length);
@@ -136,11 +140,27 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
       R[3*j]! * v[0]! + R[3*j+1]! * v[1]! + R[3*j+2]! * v[2]!) as V3;
     const transform = (v:V3) => rotate(v.map((x,j)=>(x-centre[j]!)/scale));
     const own = gals[i]!.carried;
-    const radius = Math.max(HALO_R, ctx.gas!.tables.maxR / ctx.gas!.tables.kpcPerUnit, ...own ? [...own.lo, ...own.hi].map(Math.abs) : []);
-    const height = Math.max(haloZ, ...own ? [Math.abs(own.lo[2]), Math.abs(own.hi[2])] : []);
-    const rootLevel = vtRootLevel(radius);
     const tableRow = systemRow(i);
     const layer = gas.layers[i]!;
+    const list:VtPrimSource[]=[];
+    const solar = vtSolarLayer(ctx);
+    // The Sun's cavity and the named clouds, whose gas the maps leave out. Not in torn gas, which is no longer where they stand.
+    if (solar && !own) {
+      const cav=cavityPrim(localCavity(k,inp.ism.localIsm??0,inp.ism.localBubble),solar);
+      if(cav)list.push(cav);
+      list.push(...cloudPrims(layer.clouds,layer.params[AT.count]!,cav?[...SUN_POSITION] as V3:null,layer.params[AT.near]!,isAccepted(ctx.params),Number(cloudThreads(ctx.params))));
+    }
+    const glows = clusters.filter(q => Math.min(gals.length - 1, q.params![2]!) === i).map(q => placeCluster(q, place));
+    list.push(...glows);
+    list.push(...hii.prims[i]!);
+    list.push(...shells.prims.filter(q => q.params![3] === i));
+    prims.push(list);
+    // The box a ray is followed through holds all that is marched: the halo, the layer with its warp or the gas carried out of it, every prim.
+    const rMax = ctx.gas!.tables.maxR / ctx.gas!.tables.kpcPerUnit, dying = pn[i];
+    const { across: radius, up: height } = together([{ across: Math.max(HALO_R, rMax), up: haloZ }, reachOf(list),
+      ...own ? [carriedReach(own)] : ctx.gasFree ? [] : [discReach(rMax, gas.midplaneRange(i, 0, rMax), discThick(layer.params[AT.lifted]!))],
+      ...dying ? [pointReach(dying.data, dying.count, PN_FLOATS, 0)] : []]);
+    const rootLevel = vtRootLevel(radius, height);
     const comp = new Float32Array(VT_FILL_COMP_FLOATS);
     vtFillComp(comp,0,{rotation:identity, scale:1, centre:[0,0,0], layer:i, primary:true});
     const sysRows = vtSystemRows({ctx,ism:inp.ism,lutReady:true,gasParams:layer.params,localPerWorld:1/scale,
@@ -153,24 +173,10 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
     tables.set(sysRows,4*tableRow);
     tables.set(vtGasBlock(layer.params,layer.hydrogen),4*gasRow(i));
     const desc = {rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height] as V3,
-      aabbHi:[radius,radius,height] as V3,rootLevel,maxLevel,kpcPerUnit:k,tableRow,eyeRow:eyeRow(i),...own && {key:carriedKey(i,own)}};
-    systems.push({ desc, ...own && { hang: (tree, system) => { hangBricks(tree, system, own, carried!.first[i]!, {c:haloC,r:HALO_R,z:haloZ}); } } });
+      aabbHi:[radius,radius,height] as V3,rootLevel,maxLevel,kpcPerUnit:k,tableRow,eyeRow:eyeRow(i),...own && {key:carriedKey(own)}};
+    systems.push({ desc, hang: (tree, system) => { if (own) hangBricks(tree, system, own, carried!.first[i]!, {c:haloC,r:HALO_R,z:haloZ}); partRegions(tree, system, content[i]!, glows); } });
     if (own) { content.push(carriedContent(own, {c:haloC,r:HALO_R,z:haloZ})); }
     else content.push(ctx.gasFree ? sceneContent([],null,-1) : sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:haloC,r:HALO_R,z:haloZ},VT_CONTENT_CAP));
-    const list:VtPrimSource[]=[];
-    const solar = vtSolarLayer(ctx);
-    // The Sun's cavity and the named clouds, whose gas the maps leave out. Not in torn gas, which is no longer where they stand.
-    if (solar && !own) {
-      const cav=cavityPrim(localCavity(k,inp.ism.localIsm??0,inp.ism.localBubble),solar);
-      if(cav)list.push(cav);
-      list.push(...cloudPrims(layer.clouds,layer.params[AT.count]!,cav?[...SUN_POSITION] as V3:null,layer.params[AT.near]!,isAccepted(ctx.params),Number(cloudThreads(ctx.params))));
-    }
-    for(const q of clusters){
-      if(Math.min(gals.length-1,q.params![2]!)===i)list.push(placeCluster(q,place));
-    }
-    list.push(...hii.prims[i]!);
-    list.push(...shells.prims.filter(q => q.params![3] === i));
-    prims.push(list);
     const rows=vtFillRows({ctx,ism:inp.ism,halo:{strength:vol[3]??0,centre:haloC,agn:vol[39]??0,
       cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:HALO_R},wisp:{frequency:.34,on:true}});
     return {rows,comps:comp};

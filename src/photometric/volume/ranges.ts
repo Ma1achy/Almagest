@@ -3,6 +3,11 @@ export class Ranges {
   private free: { first: number; n: number }[] = [];
   end = 0;
 
+  /** Whether a run of `n` that begins at `least` or later ends within `room`. */
+  fits(n: number, room: number, least = 0): boolean {
+    return Math.max(this.end, least) + n <= room || this.free.some(f => f.first + f.n - Math.max(f.first, least) >= n);
+  }
+
   /** A run of `n` that begins at `least` or later. */
   take(n: number, least = 0): number {
     const i = this.free.findIndex(f => f.first + f.n - Math.max(f.first, least) >= n);

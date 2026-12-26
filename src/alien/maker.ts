@@ -1,5 +1,6 @@
 /** The old alien places as a maker of laid scenes (src/craft/laid): their things as they are, and the solids that stand on their land, cut finer the nearer one is. */
-import type { LaidCopy, LaidMaker, LaidMesh, LaidScene, V3 } from '../craft/laid/scene';
+import type { LaidCopy, LaidMaker, LaidScene, V3 } from '../craft/laid/scene';
+import { laidMesh, times } from '../craft/laid/kit';
 import { type Copy, type Laid, cutShape, shapesOf } from '../craft/laid/kind';
 import { net } from './old/alien-lands/net.ts';
 import type { Affine, Mesh, Scene } from './old/living-ground/kit.ts';
@@ -8,13 +9,13 @@ import type { Rock, Shape as Solid } from './old/wild-worlds/solids.ts';
 import { stuffOf } from './old/studio-life/grow.ts';
 import { readPlace } from './old/studio-life/place.ts';
 import { at as lawAt } from './stuff';
-import { type AlienId, type AlienScene, type AlienView, type OldView, alienScene, isLife } from './places';
+import { isWarm, warmed } from './warm';
+import { type AlienScene, type AlienView, type OldView, alienScene, isLife } from './places';
+import { isOther } from './others';
 import type { Lamp } from '../engine/surface/lamps';
 import type { Mist } from '../engine/surface/mist';
 import type { Fog } from './old/living-ground/kit.ts';
 
-export const laidMesh = (M: Mesh): LaidMesh => ({ corners: M.nv, triangles: M.nt, p: M.p.a, n: M.q.a, t: M.t.a, c: M.c.a, f: M.f.a, m: M.m });
-const times = (a: Affine, b: Affine): Affine => { const o: number[] = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) o.push(a[4 * r]! * b[c]! + a[4 * r + 1]! * b[4 + c]! + a[4 * r + 2]! * b[8 + c]! + (c === 3 ? a[4 * r + 3]! : 0)); return o; };
 const laid = new WeakMap<Scene, LaidScene>();
 /** Of a view of living light: its resting share, and what has just touched it: place, reach, strength. */
 type Waking = Readonly<Record<string, unknown>> | OldView;
@@ -44,7 +45,8 @@ export function laidScene(s: Scene, view: Waking = {}): LaidScene {
       return n;
     };
     s.copies((obj, m, tint) => { for (const p of s.obj[obj]!) if (p.mesh !== undefined && !cloudy[p.mesh]) { const t = p.tint ?? [1, 1, 1], own = times(m, p.m); copies.push({ mesh: at(first[p.mesh]!, own), m: own, tint: [tint[0] * t[0], tint[1] * t[1], tint[2] * t[2]] }); } });
-    laid.set(s, l = { meshes, materials, copies });
+    l = { meshes, materials, copies }; if (s.people && isWarm(s.people)) l = warmed(s.people, s, l);
+    laid.set(s, l);
   }
   return l;
 }
@@ -92,10 +94,37 @@ export function alienLaid(view: AlienView): Laid[] { const { scene, view: old } 
 export const mistOf = (f: Fog): Mist => { const at = [...f.c] as unknown as V3, q = f.q ?? []; return f.kind === 1 ? { is: 'fall', at, out: [q[0]!, q[1]!, 0], half: f.r[0]!, high: f.r[2]!, flow: f.dens, speed: f.size, pull: q[2]!, wind: [q[4]!, q[5]!], seed: f.seed } : f.kind === 2 ? { is: 'layer', at, half: f.r, loss: f.dens, lumps: f.size, seed: f.seed } : { is: 'puff', at, half: f.r, loss: f.dens, lumps: f.size, seed: f.seed, under: q[0] ?? 0 }; };
 /** The even mist of a view, as far from its eye as the old program followed it: 160 m (living-ground/draw main.rs `beam`). */
 export function hazeOf({ eye, mist, mistg }: OldView): Mist[] { const m = mist as number[] | undefined; return m ? [{ is: 'even', at: [...eye], half: [160, 160, 160], loss: (m[0]! + m[1]! + m[2]!) / 3, g: (mistg as number | undefined) ?? 0.72 }] : []; }
+/** The cloud deck of a view: its floor and top, loss for each metre, width of its heaps, seed, colour of three, cover (wild-worlds/draw/wild.rs `Deck`), out to where the air has taken it. */
+export function decksOf({ eye, deck }: OldView, radiusM: number): Mist[] {
+  if (typeof deck !== 'string') return [];
+  const [low, top, loss, lumps, seed, , , , cover] = deck.split(' ').map(Number) as [number, number, number, number, number, number, number, number, number];
+  return [{ is: 'deck', at: [eye[0], eye[1], (low + top) / 2], half: [30000, 30000, (top - low) / 2], loss, lumps, seed, cover, radiusM }];
+}
 /** Its small lamps, as awake as they are in the picture. */
 export const lampsIn = ({ scene, view }: AlienScene): Lamp[] => scene.lamps.map(l => { const a = awake(view, ...(l.p as unknown as [number, number, number])); return { p: l.p, r: l.r, i: l.i.map(x => x * a) as unknown as V3 }; });
+/** Smoke that a place of other life built of balls, each with a substance of its own (other-life/land.ts `smoke`): each ball a body of mist, or a few neighbours as one that holds as much. The air has room for 64. */
+const BALLS = 60;
+function smokeOf(s: Scene): Mist[] {
+  const balls: { lo: number[]; hi: number[]; loss: number }[] = [];
+  s.copies((obj, m) => { for (const { mesh, m: own } of s.obj[obj]!) {
+    const M = mesh === undefined ? undefined : s.mesh[mesh]; if (!M || s.mat[M.m[0]!]?.kind !== 13) continue;
+    const a = times(m, own); let last = -1;
+    for (let t = 0; t < M.nt; t++) {
+      if (M.m[t] !== last) { last = M.m[t]!; const c = s.mat[last]!; balls.push({ lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], loss: c.refl[1] + (c.tran?.[1] ?? 0) }); }
+      const b = balls.at(-1)!;
+      for (let k = 0; k < 3; k++) { const v = 3 * M.f.a[3 * t + k]!; for (let c = 0; c < 3; c++) { const x = a[4 * c]! * M.p.a[v]! + a[4 * c + 1]! * M.p.a[v + 1]! + a[4 * c + 2]! * M.p.a[v + 2]! + a[4 * c + 3]!; b.lo[c] = Math.min(b.lo[c]!, x); b.hi[c] = Math.max(b.hi[c]!, x); } }
+    }
+  } });
+  const many = Math.ceil(balls.length / BALLS), out: Mist[] = [], size = (b: { lo: number[]; hi: number[] }) => b.hi.reduce((v, x, c) => v * (x - b.lo[c]!), 1);
+  for (let i = 0; i < balls.length; i += many) {
+    const l = balls.slice(i, i + many), all = { lo: [0, 1, 2].map(c => Math.min(...l.map(b => b.lo[c]!))), hi: [0, 1, 2].map(c => Math.max(...l.map(b => b.hi[c]!))) }, half = all.hi.map((x, c) => (x - all.lo[c]!) / 2) as [number, number, number];
+    out.push({ is: 'puff', at: all.lo.map((x, c) => x + half[c]!) as [number, number, number], half, loss: l.reduce((v, b) => v + b.loss * size(b), 0) / size(all), lumps: 0.7 * Math.min(...half), seed: 70 + i, under: 0 });
+  }
+  return out;
+}
 /** Clouds that a place of studio-life strewed as many puffs, each cloud as one body that holds as much. */
-export function lifeMist(id: AlienId): Mist[] {
+export function lifeMist(view: AlienView): Mist[] {
+  const { id } = view; if (isOther(id)) return smokeOf(alienScene(view).scene);
   if (!isLife(id)) return [];
   const p = readPlace(id);
   return (p.mist ?? []).map((m, i): Mist => {

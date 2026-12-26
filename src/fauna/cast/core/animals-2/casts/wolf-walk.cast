@@ -1,0 +1,7 @@
+camera off=.4,-2.5,.18 fov=36 size=960,540
+view sun 305 20
+view spp 10
+view cloud .2
+view shaded 1
+animal wolf kind=wolf male=1 winter=1 pose=rest seed=5 at=0,0 budget=.9 mass=38
+act 0 speed=1.2

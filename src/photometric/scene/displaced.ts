@@ -9,6 +9,8 @@
 import type { ProceduralGalaxyParams } from '../types';
 import type { VtPlace } from '../volume/placement';
 import { SCENE_RD } from '../physics/units';
+import { randF32 } from '../../core/rng';
+import { STREAM_PHOTO_VARIATION } from '../../core/streams';
 import type { DeformationMap, MapSample, RelaxRole, Vec3 } from './deformation';
 
 /** kpc a km/s covers in a Myr. */
@@ -32,6 +34,7 @@ function ripple(x: number, y: number, seed: number): number {
 /** A map given as a place in the galaxy's own frame, and where that frame stands. Its derivatives are taken from the places. */
 abstract class PlaceMap implements DeformationMap {
   readonly kind = 'tidal' as const;
+  readonly smooth = true;
   readonly scale: number;
   readonly tailAgeYr: number = 0;
   constructor(readonly place: VtPlace) { this.scale = place.scale; }
@@ -74,7 +77,7 @@ export class RingMap extends PlaceMap {
     const { kick, size, at: c, time, speed, kpcPerUnit, core } = this.o, dx = x - c[0], dy = y - c[1], q = Math.hypot(dx, dy) / size;
     const kappa = Math.SQRT2 / Math.hypot(Math.hypot(x, y), core), phase = kappa * time * speed * KPC_PER_KMS_MYR / kpcPerUnit;
     // Gas that has swung in and out more than once has met its neighbours and lost the motion.
-    const swing = Math.sin(phase) * Math.exp(-((phase / 9) ** 2));
+    const swing = Math.sin(phase) * Math.exp(-((phase / 7.5) ** 2));
     const move = kick * 2 / (1 + q * q) / size * swing / kappa;
     out[0] = x - dx * move; out[1] = y - dy * move; out[2] = z;
   }
@@ -97,6 +100,8 @@ export class OpenMap extends PlaceMap {
  */
 export class WindMap extends PlaceMap {
   readonly starsStay = true;
+  // The wind presses ten to twenty times as hard as an outer disc's own weight, and gas turns molecular as the pressure rises (Blitz & Rosolowsky 2006).
+  readonly molecularAt = 5;
   private readonly to: Vec3;
   constructor(place: VtPlace, readonly o: { strength: number; angle: number; dip: number; reach: number; seed: number; winding: 1 | -1 }) {
     super(place);
@@ -137,7 +142,10 @@ export const RING_LAST_MYR = 500;
 export interface DisplacedPart { key: number; params: ProceduralGalaxyParams; map: DeformationMap | null; share: number }
 /** The scene's discs, each with its share of the light and its map. `kpc`: kpc a unit of the scene. */
 export function displacedParts(p: ProceduralGalaxyParams, kpc: number): DisplacedPart[] {
-  const plain: ProceduralGalaxyParams = { ...p, collisionalRing: 0, polarRing: 0, ramPressure: 0, kpcPerUnit: kpc };
+  // A disc that was hit or blown on is not even, unless that is asked for.
+  const plain: ProceduralGalaxyParams = { ...p, collisionalRing: 0, polarRing: 0, ramPressure: 0, kpcPerUnit: kpc, uneven: p.uneven ?? (p.collisionalRing || p.ramPressure ? 1 : 0) };
+  // Where the other galaxy crossed the disc: .75 of a scale length off its middle, on any side.
+  const way = TURN * randF32(p.seed >>> 0, STREAM_PHOTO_VARIATION, 15300, 0);
   const ring = Math.min(1, p.collisionalRing ?? 0), polar = Math.min(1, p.polarRing ?? 0), ram = Math.min(1, p.ramPressure ?? 0), winding = (p.winding ?? 1) < 0 ? -1 : 1;
   // Tully & Fisher: speed as the fourth root of the light, 200 km/s at 2e10 suns.
   const speed = 200 * (p.intrinsicLum1e6LsunR / 20000) ** .25;
@@ -145,7 +153,7 @@ export function displacedParts(p: ProceduralGalaxyParams, kpc: number): Displace
   const parts: DisplacedPart[] = [];
   if (ram > 1e-3) map = new WindMap(REST, { strength: ram, angle: (p.ramAngleDeg ?? 32) * Math.PI / 180, dip: .5, reach: 6 * ram, seed: p.seed >>> 0, winding });
   else if (ring > 1e-3) {
-    map = new RingMap(REST, { kick: .62 * ring, size: 1.5, at: [.3 * ring, -.12 * ring], time: p.encounterMyr ?? RING_MYR, speed, kpcPerUnit: kpc, core: .2 });
+    map = new RingMap(REST, { kick: .7 * ring, size: 1.5, at: [.42 * ring * Math.cos(way), .42 * ring * Math.sin(way)], time: p.encounterMyr ?? RING_MYR, speed, kpcPerUnit: kpc, core: .2 });
     parts.push({ key: 1, share: .08 * ring, map: null, params: { ...plain, bulge: .86, bulgeSize: .4, bulgeFlat: .78, sersicN: 3, arms: 0, armStrength: 0, flocc: 0, bar: 0, ring: 0, dust: 0, knots: 0, gasFraction: 0 } });
   }
   if (polar > 1e-3) {

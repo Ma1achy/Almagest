@@ -104,5 +104,5 @@ export function during(w: Way, u: number): Moment3 {
   const j = w.journey, { t, rate } = paceAt(j, clamp(u, 0, watch(j))), root = rootOf(w.sys), s = seenFrom(j, root, t, w.sys), own = stateAt(j, t, w.sys), { q } = gazeAt(j.gaze, u), piece = j.pieces.find(p => t < p.t1) ?? j.pieces[j.pieces.length - 1]!;
   return { at: s.r, look: rotate(q, [0, 0, -1]), up: rotate(q, [0, 1, 0]), t, rate, speed: len(own.v), piece, burn: piece.kind === 'burn' ? thrust(piece as Burn, t) : null };
 }
-/** The whole way as places from the middle of `about`, each at its own time. */
-export function line(w: Way, about: string, points = 160): V3[] { const [a, b] = span(w.journey); return Array.from({ length: points + 1 }, (_, i) => seenFrom(w.journey, about, a + (b - a) * i / points, w.sys).r); }
+/** The whole way as places from the middle of `about`, each at its own time; or what is left of it from `from` on, s. */
+export function line(w: Way, about: string, points = 160, from = -Infinity): V3[] { const [start, b] = span(w.journey), a = Math.min(b, Math.max(start, from)); return Array.from({ length: points + 1 }, (_, i) => seenFrom(w.journey, about, a + (b - a) * i / points, w.sys).r); }

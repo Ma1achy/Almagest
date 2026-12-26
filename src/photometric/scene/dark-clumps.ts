@@ -108,7 +108,7 @@ function draw(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: numbe
   let nodes = Array.from({ length: dims[0]*dims[1]*dims[2] }, (_, i) => first+i);
   BANDS.forEach((low, band) => {
     const high = band ? BANDS[band-1]! : .1*M50*m200;
-    if (band) nodes = nodes.flatMap(n => { const a = tree.split(n); return Array.from({ length: 8 }, (_, i) => a+i); });
+    if (band) nodes = nodes.flatMap(n => { const a = tree.split(n); return a ? Array.from({ length: 8 }, (_, i) => a+i) : [n]; });
     const lowAt = Math.max(low, 1e-6*m200*1e-2);
     if (lowAt >= high) return;
     const hi = countAbove(high, m200), lo = countAbove(lowAt, m200), number = (lo-hi)*kept/whole;

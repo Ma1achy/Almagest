@@ -122,7 +122,7 @@ struct VtSystem {
   root: vec4u,               // x first root node, yzw root grid dims
   root_lo: vec4i,            // lattice index of the root grid corner, w = root level
   tables: vec4u,             // x system table row, y first row of the eye's table (starlight-view.wgsl), z prim offset, w flags (x: content max level in bits 0..7)
-  key: vec4u,                // layout.ts VtKey: its number; of its carried gas: whether the stars stay, reach (a float's bits), level + VT_LEVEL_BIAS (0: none)
+  key: vec4u,                // layout.ts VtKey, of its carried gas: whether its young need no weight, one over all of it (a float's bits, negative where the stars stay), reach (a float's bits), level + VT_LEVEL_BIAS (0: none)
 }
 struct VtNode {
   cell: vec4i,      // ix, iy, iz; w = (parent << 8) | (level + VT_LEVEL_BIAS)
@@ -225,6 +225,10 @@ fn vt_box_rel(sys: u32, n: VtNode) -> vec3f {
   let r = vt_systems[sys].tables.x + VT_SYS_CELL;
   let cell = bitcast<vec3i>(vt_tables[r].xyz) - VT_CELL_BIAS;
   let level = vt_node_level(n);
+  if (VT_ANCHOR_LEVEL - level >= 32) {
+    let origin = vec3f(cell) * vt_edge(VT_ANCHOR_LEVEL) + vt_tables[r + 1u].xyz;
+    return vt_box_lo(n) - origin;
+  }
   let shift = vec3u(u32(VT_ANCHOR_LEVEL - level));
   let up = cell >> shift;
   let rest = vec3f(cell - (up << shift)) * vt_edge(VT_ANCHOR_LEVEL) + vt_tables[r + 1u].xyz;
