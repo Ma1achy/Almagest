@@ -2,7 +2,7 @@
  * Joints: how the parts of a thing lie now, worked out from its record and the clock (Kind.joints), eight words each, in the pool behind its row. The shader has
  * `joint`, `jointed` and `skinned` (kind.wgsl); the same here, for whoever must know where a part is.
  */
-import type { V3 } from './matter/types';
+import type { V3 } from '../core/matter-types';
 
 /** Turn (a quaternion, 4), then the way moved, m (3), then a factor on its size. */
 export const JOINT_WORDS = 8;

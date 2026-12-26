@@ -1,15 +1,15 @@
 import { expect, it } from 'vitest';
 import type { CameraState } from '../../src/core/camera';
-import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
-import { encodeCellKey53, hashCellKey } from '../../src/photometric/volume/lattice';
+import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
+import { encodeCellKey53, hashCellKey } from '../../src/universe/lattice';
 import {
   packPopulationBits, packSplatFlags, RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype,
   SplatComponent, SplatProvenance, Word,
-} from '../../src/photometric/types';
+} from '../../src/makers/galaxy/types';
 
 it('packs independent coarse and binary cells when reusing the point writer', async () => {
-  const { MILKY_WAY_STRUCTURE, MILKY_WAY_FREE, sunPose } = await import('../../src/photometric/milky-way');
+  const { MILKY_WAY_STRUCTURE, MILKY_WAY_FREE, sunPose } = await import('../../src/makers/galaxy/milky-way');
   const model = generateProceduralSplats({ ...PRESETS.spiral, ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE });
   const camera: CameraState = {
     inclDeg: 0, azDeg: 0, paDeg: 0, winding: 1, zoom: 1, width: 1280, height: 860,
@@ -117,7 +117,7 @@ it('reuses only seed variates across tier, population and geometry edits', () =>
 });
 
 it('reuses gas-backed stars across dust edits only with identical luminosity and anchors', async () => {
-  const {MILKY_WAY_STRUCTURE, MILKY_WAY_FREE, sunPose} = await import('../../src/photometric/milky-way');
+  const {MILKY_WAY_STRUCTURE, MILKY_WAY_FREE, sunPose} = await import('../../src/makers/galaxy/milky-way');
   const p = {...PRESETS.spiral, ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE};
   const camera: CameraState = {
     inclDeg: 0, azDeg: 0, paDeg: 0, winding: 1, zoom: 1, width: 1280, height: 800,
@@ -159,7 +159,7 @@ it('reuses gas-backed stars across dust edits only with identical luminosity and
 });
 
 it('publishes the same disc cut on a cold jump, a prefetched flight and a revisit', async () => {
-  const { MILKY_WAY_STRUCTURE, MILKY_WAY_FREE, sunPose } = await import('../../src/photometric/milky-way');
+  const { MILKY_WAY_STRUCTURE, MILKY_WAY_FREE, sunPose } = await import('../../src/makers/galaxy/milky-way');
   const { trajectory } = await import('../motion-paths');
   const model = generateProceduralSplats({ ...PRESETS.spiral, ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE });
   const flight = trajectory('disc', {

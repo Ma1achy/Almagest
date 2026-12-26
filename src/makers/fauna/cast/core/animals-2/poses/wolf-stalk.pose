@@ -1,0 +1,18 @@
+# Stalking: body let down between the shoulder blades, head below the back, one forefoot reaching
+root 0 0 -.085 0 0 0
+foot fore.l .15 0
+foot fore.r -.10 0
+foot hind.l -.10 0
+foot hind.r .11 0
+neck1 -30
+neck2 -24
+neck3 -12
+neck4 0
+neck5 6
+neck6 10
+head 16
+ear 12 0 0
+tail1 16
+tone scapula 1
+tone humerus 1
+tone femur .8

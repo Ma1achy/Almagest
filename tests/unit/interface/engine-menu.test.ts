@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { KEPT } from '../../../src/measure/frame-numbers';
+import { KEPT } from '../../../src/app/measure/frame-numbers';
 import type { Tools } from '../../../src/ui/digicam';
 import { paintNumbers, roomFor, type Numbers } from '../../../src/ui/overlay';
 import { Dots } from '../../../src/ui/screen';

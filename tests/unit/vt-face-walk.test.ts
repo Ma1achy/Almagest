@@ -2,10 +2,10 @@
 // precision, so what rounding does is tried on a model of the same lines that rounds after every step.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import { MARCH_WGSL } from '../../src/photometric/volume/march-wgsl';
-import { SAMPLE_WGSL } from '../../src/photometric/volume/sample-wgsl';
-import { VtTwin, type V3 } from '../../src/photometric/volume/sample-twin';
+import traverse from '../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
+import { MARCH_WGSL } from '../../src/engine/volume/march-wgsl';
+import { SAMPLE_WGSL } from '../../src/engine/volume/sample-wgsl';
+import { VtTwin, type V3 } from '../../src/engine/volume/sample-twin';
 import { buildFixture } from './vt-fixture';
 
 const { twin: data, tree } = buildFixture(), root = tree.roots[0]!, E = VtTwin.edge(root.level);

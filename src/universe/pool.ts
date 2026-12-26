@@ -59,6 +59,7 @@ export class Pool {
     if (++this.failures[i]! <= TRIES) this.crew[i] = this.hire(i);
   }
   private ask<T>(i: number, method: string, ...args: unknown[]) {
+    if (this.closed) return Promise.reject<T>(new Error('Catalogue closed'));
     const who = i % this.crew.length;
     if (this.failures[who]! > TRIES) return Promise.reject<T>(new Error('A worker of the catalogue failed too often'));
     return new Promise<T>((yes, no) => { const id = this.next++; this.waiting.set(id, [yes as (v: unknown) => void, no, who]); this.crew[who]!.postMessage({ id, method, args } satisfies Call); });
@@ -74,6 +75,12 @@ export class Pool {
   }
   /** How many workers there are: a search is split among them, so tiles kept by one are of use to the same one of as many. */
   get size() { return this.crew.length; }
-  close() { this.closed = true; for (const w of this.crew) w.terminate?.(); }
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    for (const [, reject] of this.waiting.values()) reject(new Error('Catalogue closed'));
+    this.waiting.clear();
+    for (const w of this.crew) w.terminate?.();
+  }
 }
 export { addressRow, type Address };

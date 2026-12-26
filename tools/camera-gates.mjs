@@ -16,9 +16,9 @@ try {
   await page.goto(server.resolvedUrls.local[0]+'?scenario=spiral');
   await page.waitForFunction(() => window.__galaxyRenderer);
   const results = await page.evaluate(async () => {
-    const { SplatBufferWriter } = await import('/src/photometric/subsystems/writer.ts');
+    const { SplatBufferWriter } = await import('/src/makers/galaxy/subsystems/writer.ts');
     const { defaultCamera } = await import('/src/core/camera.ts');
-    const { SplatArchetype, SPLAT_RESIDUAL_FLOATS } = await import('/src/photometric/generated/abi.ts');
+    const { SplatArchetype, SPLAT_RESIDUAL_FLOATS } = await import('/src/generated/abi.ts');
     const obs = {
       surveyPreset: 'custom_bands', bandIds: ['sdss.r','sdss.r','sdss.r'],
       bandWavelengthsUm: [.618,.618,.618], redshiftZ: 0, distanceMpc: 100,

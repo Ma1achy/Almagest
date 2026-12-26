@@ -1,16 +1,16 @@
 // Gas maps are made one galaxy at a time, each whole and only in its own layers.
 import { expect, it, vi } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
-import { buildGalaxyStructureContext, type GalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { VtGasMaps } from '../../src/photometric/volume/gas';
-import { buildScene } from '../../src/photometric/volume/scene-build';
-import { VT_IDENTITY } from '../../src/photometric/volume/placement';
-import type { VtBuilt } from '../../src/photometric/volume/scene';
-import type { VtSystemDesc } from '../../src/photometric/volume/tree';
-import { VtStore } from '../../src/photometric/volume/store';
-import type { Starlight } from '../../src/photometric/volume/starlight';
-import { withFrame } from '../../src/photometric/procedural';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { buildGalaxyStructureContext, type GalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { VtGasMaps } from '../../src/engine/volume/gas';
+import { buildScene } from '../../src/engine/volume/scene-build';
+import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
+import type { VtBuilt } from '../../src/engine/volume/scene';
+import type { VtSystemDesc } from '../../src/engine/volume/tree';
+import { VtStore } from '../../src/engine/volume/store';
+import type { Starlight } from '../../src/engine/volume/starlight';
+import { withFrame } from '../../src/makers/galaxy/procedural';
 import { madeUpGpu } from './made-up-gpu';
 
 const N = 64, BOUNDS = 32 * 1024, PARAMS = 16 * GAS_PARAM_VEC4;

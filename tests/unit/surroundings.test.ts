@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import buildSrc from '../../src/shaders/photometric/volume/remnant-build.wgsl?raw';
-import { aroundRows, carryFront, evenGas, lnAround, lnBlast, SECTORS, paces, sectorLight, type Surroundings } from '../../src/photometric/physics/nebular/surroundings';
+import buildSrc from '../../src/kinds/remnant/build.wgsl?raw';
+import { aroundRows, carryFront, evenGas, lnAround, lnBlast, SECTORS, paces, sectorLight, type Surroundings } from '../../src/makers/galaxy/physics/nebular/surroundings';
 
 const plain: Surroundings = { layer: { z: 0, height: 1e6 }, grain: 1 };
 describe('a front in its surroundings', () => {

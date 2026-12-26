@@ -1,8 +1,8 @@
 // Run with vite-node. Fit the native centred detector kernel to JDox MIRI
 // Zero-Magnitude Flux Densities, Aperture Corrections, and Color Corrections,
 // Table 2. These are calibration targets, not independent validation data.
-import {PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS} from '../../src/photometric/generated/config';
-import {bandKernel} from '../../src/photometric/observe/psf';
+import {PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS} from '../../src/engine/config';
+import {bandKernel} from '../../src/engine/camera/observe/psf';
 
 import {radii, enclosed} from './miri-apertures';
 

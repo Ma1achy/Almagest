@@ -1,10 +1,10 @@
-// The stored flow's library file and frame (volume/flow.ts).
+// The stored flow's library file and frame (engine/volume/flow.ts).
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cameraFrame, cameraRotationMatrix, defaultCamera, mat3ToQuat, type CameraState } from '../../src/core/camera';
-import { catalogueKey } from '../../src/photometric/renderer';
-import { clearance, flowPoint, flowPrim, flowRecord, placeFlow, seededJets, type FlowHead, type FlowPiece } from '../../src/photometric/volume/flow';
-import { attachPrims } from '../../src/photometric/volume/prims';
-import { VtTree } from '../../src/photometric/volume/tree';
+import { catalogueKey } from '../../src/engine/renderer';
+import { clearance, flowPoint, flowPrim, flowRecord, placeFlow, seededJets, type FlowHead, type FlowPiece } from '../../src/engine/volume/flow';
+import { attachPrims } from '../../src/engine/volume/prims';
+import { VtTree } from '../../src/engine/volume/tree';
 import { defaultSessionState } from '../../src/session/renderer-session';
 import { flowBytes, loadPiece, spec } from './flow-fixture';
 

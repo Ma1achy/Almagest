@@ -1,8 +1,8 @@
 /** Floating land over one cell of a world: the same pieces for every kind that has a part in them, rock, strands and trees alike. */
-import { HOLM, isles, type Isle, type World } from '../ground/isles/isles';
-import { wetness } from '../flora/wet';
+import { HOLM, isles, type Isle, type World } from '../makers/ground/isles/isles';
+import { wetness } from '../makers/flora/wet';
 import type { Cell, PlaceContext, Quat } from './kind';
-import type { V3 } from './matter/types';
+import type { V3 } from '../core/matter-types';
 import { cellMiddle } from './place';
 import { inFrame, standing } from './stand';
 

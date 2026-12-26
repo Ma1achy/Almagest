@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { packHalf2x16AsU32, RADIATIVE_SPLAT_3D_FLOATS as N, Word } from '../../../src/photometric/types';
+import { packHalf2x16AsU32, RADIATIVE_SPLAT_3D_FLOATS as N, Word } from '../../../src/makers/galaxy/types';
 import { cameraEye } from '../../../src/core/camera';
 import { places } from '../../../src/universe/systems/orbit';
 import { rig } from '../interface/rig';
 import { len, type V3 } from '../../../src/ui/travel';
 import { luminosity, stars } from '../../../src/universe/systems/record';
-import { MOST_EVER } from '../../../src/photometric/body/system';
+import { MOST_EVER } from '../../../src/engine/body/system';
 
 const DAY = 86400000;
 describe('a system of its own in the engine', () => {

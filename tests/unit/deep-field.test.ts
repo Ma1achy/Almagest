@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { angularDistance, census, fieldPopulation, fieldTable } from '../../src/photometric/deep-field';
+import { angularDistance, census, fieldPopulation, fieldTable } from '../../src/makers/galaxy/deep-field';
 
 const filters = ['hst.acs.f814w', 'hst.acs.f606w', 'hst.acs.f435w'];
 const table = fieldTable(filters, []);

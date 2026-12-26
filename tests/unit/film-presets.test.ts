@@ -3,10 +3,10 @@ import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {it, expect} from 'vitest';
 import documents from '../../data/devices/film.json';
 import {imaxDocuments} from '../../data/devices/imax';
-import {filmDevice, stockOptions, trackedSeconds, type FilmId} from '../../src/photometric/film/device';
-import {filmParameters} from '../../src/photometric/film/parameters';
-import {filmCamera} from '../../src/photometric/film/camera';
-import {compileBandLut} from '../../src/photometric/spectra';
+import {filmDevice, stockOptions, trackedSeconds, type FilmId} from '../../src/engine/film/device';
+import {filmParameters} from '../../src/engine/film/parameters';
+import {filmCamera} from '../../src/engine/film/camera';
+import {compileBandLut} from '../../src/makers/galaxy/spectra';
 import {makeDefaultObs} from '../../src/session/defaults';
 import {defaultCamera} from '../../src/core/camera';
 
@@ -39,7 +39,7 @@ it('renders every named film device exactly as before', () => {
 });
 
 it('selects the nearest available aperture by exposure difference', async () => {
-  const {filmStop} = await import('../../src/photometric/film/device');
+  const {filmStop} = await import('../../src/engine/film/device');
   const go = filmDevice('polaroid_go_color' as FilmId).lens;
   expect(go.stops).toEqual([12,52]);
   expect(filmStop(go,24)).toBe(12);

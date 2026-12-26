@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "id": "mountain-lamp",
+ "base": "a hole the size of an atom, shining like a sun into a bowl",
+ "step": 7,
+ "people": "harbour-city-now",
+ "seed": 72,
+ "kind": "ship",
+ "when": 3000,
+ "craft": {
+  "join": "bolt",
+  "drive": "bent",
+  "bend": "hole",
+  "size": 700,
+  "sym": 4
+ },
+ "need": {
+  "crew": 300
+ },
+ "place": {},
+ "look": {},
+ "state": {},
+ "rule": "a mirror can turn gamma rays"
+}
