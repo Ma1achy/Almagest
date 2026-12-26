@@ -3,17 +3,17 @@ import { rig } from '../interface/rig';
 import { len, unit, type V3 } from '../../../src/ui/travel';
 import { PLACES } from '../../../src/ui/places';
 import { FEEDING, SHADOW_RG } from '../../../src/universe/systems/hole';
-import { flaresAt, spotsSeen } from '../../../src/photometric/body/star';
-import { gravityM } from '../../../src/photometric/body/hole/index';
+import { flaresAt, spotsSeen } from '../../../src/kinds/star/star';
+import { gravityM } from '../../../src/kinds/black-hole/index';
 import { cameraPlace } from '../../../src/core/camera';
 import { convert } from '../../../src/core/frames';
 
 const eyeOf = (r: ReturnType<typeof rig>) => convert(cameraPlace(r.session.camera, r.session.flightFrames()), r.engine.system!.frame).offset as V3;
 describe('ready scenes at a star or a hole', () => {
   it('opens a hole at each height above its disc', () => {
-    for (const p of PLACES.filter(p => p.system.fed)) {
+    for (const p of PLACES.filter(p => p.system.fed && !p.view)) {
       const r = rig(); r.engine.loadScene(p.id); const s = r.engine.system!.spheres[0]!, eye = eyeOf(r), up = s.hole!.axes.slice(6, 9), d = unit(eye);
-      expect(Math.asin(d[0] * up[0]! + d[1] * up[1]! + d[2] * up[2]!) * 180 / Math.PI).toBeCloseTo(p.above, 3); expect(len(eye) / gravityM(4.5e10)).toBeCloseTo(p.radii * SHADOW_RG, 2);
+      expect(Math.asin(d[0] * up[0]! + d[1] * up[1]! + d[2] * up[2]!) * 180 / Math.PI).toBeCloseTo(p.above, 3); expect(len(eye) / gravityM(p.system.mass)).toBeCloseTo(p.radii * SHADOW_RG, 2);
       expect(r.engine.name()).toBe('Black hole'); expect(r.engine.kind()).toBe('Black hole');
     }
   });

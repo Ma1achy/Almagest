@@ -1,9 +1,9 @@
 // The rules in use today, measured the same way: Surprise, and the deep field.
 import { writeFileSync } from 'node:fs';
-import { generateSurpriseGalaxy } from '../../../src/photometric/surprise';
-import { galaxyInput, stellarBudget } from '../../../src/photometric/physics/galaxy-model';
-import { galaxyScale } from '../../../src/photometric/scene/units';
-import { fieldPopulation } from '../../../src/photometric/deep-field';
+import { generateSurpriseGalaxy } from '../../../src/makers/galaxy/surprise';
+import { galaxyInput, stellarBudget } from '../../../src/makers/galaxy/physics/galaxy-model';
+import { galaxyScale } from '../../../src/makers/galaxy/scene/units';
+import { fieldPopulation } from '../../../src/makers/galaxy/deep-field';
 let s = 12345;
 const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
 const near: number[][] = [];

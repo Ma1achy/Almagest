@@ -33,7 +33,7 @@ try {
     const description=await page.evaluate(async({id,width,height})=>{
       const s=window.__galaxySession;
       if(s.backend!=='webgpu') throw Error(s.backend);
-      const {trackedSeconds}=await import('/src/photometric/film/device.ts');
+      const {trackedSeconds}=await import('/src/engine/film/device.ts');
       const seconds=id==='vision3_500t_remjet'?920:id?trackedSeconds(id):30;
       s.setCamera({width,height,inclDeg:28,azDeg:18,panGal:[0,0,0],orbitDistance:14});
       s.setInstrument({surveyPreset:id?'hst_true_halpha':'alexa65_rgb',obs:{

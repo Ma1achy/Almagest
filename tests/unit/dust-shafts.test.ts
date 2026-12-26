@@ -1,12 +1,12 @@
-// Shafts of light in the dust (gpu/dust-shafts.ts): the map's directions, the choice of sources, and that unset they change nothing.
+// Shafts of light in the dust (engine/gpu/dust-shafts.ts): the map's directions, the choice of sources, and that unset they change nothing.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { chooseSources, shaftText, SHAFT_CELLS, SHAFT_FINE, SHAFT_MOST, SHAFT_RADII, SHAFT_SIDE } from '../../src/photometric/gpu/dust-shafts';
-import { DustVolume } from '../../src/photometric/dust-volume';
+import { chooseSources, shaftText, SHAFT_CELLS, SHAFT_FINE, SHAFT_MOST, SHAFT_RADII, SHAFT_SIDE } from '../../src/engine/gpu/dust-shafts';
+import { DustVolume } from '../../src/engine/volume/dust-volume';
 import { makeDefaultObs } from '../../src/session/defaults';
-import shafts from '../../src/shaders/photometric/dust-shafts.wgsl?raw';
-import march from '../../src/shaders/photometric/volume/hii-march.wgsl?raw';
-import front from '../../src/shaders/photometric/volume/hii-front.wgsl?raw';
+import shafts from '../../src/engine/volume/shaders/dust-shafts.wgsl?raw';
+import march from '../../src/kinds/nebula/shaders/hii-march.wgsl?raw';
+import front from '../../src/kinds/nebula/shaders/hii-front.wgsl?raw';
 
 const body = (text: string, name: string) => { const i = text.indexOf(`fn ${name}(`); return text.slice(i, text.indexOf('\n}', i) + 2); };
 

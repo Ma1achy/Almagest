@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { bend, pointMass, sis, type Lens, type Vec } from '../../../src/photometric/lens/fields';
+import { bend, pointMass, sis, type Lens, type Vec } from '../../../src/engine/light/lens/fields';
 import {
   efficiency, images, local, pointEinstein, sisEinstein, survey, trace,
-} from '../../../src/photometric/lens/planes';
-import { luminosityDistanceMpc } from '../../../src/photometric/scene/cosmology';
-import { ARCSEC_PER_RAD } from '../../../src/photometric/scene/units';
+} from '../../../src/engine/light/lens/planes';
+import { luminosityDistanceMpc } from '../../../src/universe/scene-cosmology';
+import { ARCSEC_PER_RAD } from '../../../src/makers/galaxy/scene/units';
 
 const l = local(1e6), s = local(2e6);
 const mass = 1e11;

@@ -59,3 +59,6 @@ tmp-scratch/
 /node_modules
 # Linked dependencies are directories to Node but files to git.
 /node_modules
+
+# Rust makers' own build folder
+src/photometric/lens/metric/core/target/

@@ -1,11 +1,11 @@
-import { computeCameraPixelScaleArcsec, PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
-import { compileLensAndSkyUniforms } from '../../src/photometric/lensing';
-import { detectorUniforms } from '../../src/photometric/observe/detector';
-import { bandKernel } from '../../src/photometric/observe/psf';
-import { findScenario } from '../../src/photometric/presets';
-import { renderGrid } from '../../src/photometric/scene/units';
+import { computeCameraPixelScaleArcsec, PHYSICAL_CAMERA_PRESETS } from '../../src/engine/camera/camera-optics';
+import { compileLensAndSkyUniforms } from '../../src/engine/light/lens/lensing';
+import { detectorUniforms } from '../../src/engine/camera/observe/detector';
+import { bandKernel } from '../../src/engine/camera/observe/psf';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { renderGrid } from '../../src/makers/galaxy/scene/units';
 import { cameraFocalPx, cameraRotationMatrix, cameraScalePx } from '../../src/core/camera';
-import { bindCamera } from '../../src/core/camera-state';
+import { bindCamera } from '../../src/engine/camera/camera-state';
 import { defaultSessionState } from '../../src/session/renderer-session';
 import { expect, it } from 'vitest';
 

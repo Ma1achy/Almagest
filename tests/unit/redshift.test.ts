@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import sed from '../../src/photometric/default_sed_v2.json';
-import { BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A } from '../../src/photometric/generated/config';
-import { compileBandLut, observationAt } from '../../src/photometric/spectra';
-import { bandGrainOptics } from '../../src/photometric/physics/dust/grain';
+import sed from '../../src/generated/default_sed_v2.json';
+import { BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A } from '../../src/engine/config';
+import { compileBandLut, observationAt } from '../../src/makers/galaxy/spectra';
+import { bandGrainOptics } from '../../src/makers/galaxy/physics/dust/grain';
 import { makeDefaultObs } from '../../src/session/defaults';
 
 const um = sed.scrubber.wavelength_um;

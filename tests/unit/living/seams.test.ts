@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { A, broad, large, readAt } from '../../../src/photometric/body/living/globe';
-import { globeOf } from '../../../src/photometric/body/living/relief';
-import { column, weatherMap, whirls, MAP } from '../../../src/photometric/body/living/weather';
-import { WORLDS } from '../../../src/photometric/body/living/record';
-import type { V3 } from '../../../src/photometric/body/light';
+import { A, broad, large, readAt } from '../../../src/kinds/planet/living/globe';
+import { globeOf } from '../../../src/kinds/planet/living/relief';
+import { column, weatherMap, whirls, MAP } from '../../../src/kinds/planet/living/weather';
+import { WORLDS } from '../../../src/kinds/planet/living/record';
+import type { V3 } from '../../../src/core/sunlight';
 
 const P = WORLDS.wet, g = globeOf(P, 6.2e6), unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
 it('nothing in the maps jumps at the edges of the cube, nor anywhere else', () => {

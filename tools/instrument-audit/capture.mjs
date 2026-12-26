@@ -35,7 +35,7 @@ try {
       const t0 = Date.now();
       const result = await page.evaluate(async ({ j, kind, size }) => {
         const s = window.__galaxySession;
-        const { instrumentFor } = await import('/src/core/camera-state.ts');
+        const { instrumentFor } = await import('/src/engine/camera/camera-state.ts');
         s.setScene({ preset: 'spiral', params: kind === 'star'
           ? { subjectMode: 'star', starSubjectBright: 1.5, intrinsicLum1e6LsunR: 2.4e7 } : { subjectMode: 'galaxy' } });
         s.setInstrument({ surveyPreset: j.survey, obs: {

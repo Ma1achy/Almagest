@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, SLOTS, type Context } from '../../../src/controls/actions';
-import { DEVICES, binding, deviceOf, nature, text } from '../../../src/controls/inputs';
-import { DT, Hands, STEP_MS, axis, pair, stick, type Event, type Said } from '../../../src/controls/hands';
-import { Profile } from '../../../src/controls/profile';
+import { ACTIONS, SLOTS, type Context } from '../../../src/ui/controls/actions';
+import { DEVICES, binding, deviceOf, nature, text } from '../../../src/ui/controls/inputs';
+import { DT, Hands, STEP_MS, axis, pair, stick, type Event, type Said } from '../../../src/ui/controls/hands';
+import { Profile } from '../../../src/ui/controls/profile';
 
 const make = (context: Context = 'fly', profile = new Profile()) => { const c = { now: context }; return { c, profile, hands: new Hands(profile, () => c.now) }; };
 let clock = 0;
@@ -81,7 +81,7 @@ describe('steps', () => {
     run(hands, 200); run(hands, 2, ...click); expect(struck(run(hands, 2, down('mouse:0'), { kind: 'drag', input: 'mouse:drag0', x: 30, y: 0 }, up('mouse:0')))).toEqual([]);
   });
   it('holds or toggles', () => {
-    const { hands, profile } = make('foot');
+    const { hands, profile } = make('fly');
     expect(run(hands, 2, down('Shift'))[1]!.held).toEqual(['fast']); expect(run(hands, 2, up('Shift'))[1]!.held).toEqual([]);
     profile.feel.toggle.fast = true;
     run(hands, 2, down('Shift'), up('Shift')); expect(run(hands, 5)[4]!.held).toEqual(['fast']);
@@ -93,7 +93,7 @@ describe('steps', () => {
   });
   it('does not carry a press from a menu into the world', () => {
     const { hands, c } = make('menu'); expect(struck(run(hands, 2, down('pad:0')))).toEqual(['accept']);
-    c.now = 'foot'; const s = run(hands, 5); expect(s.every(x => !x.held.length)).toBe(true); expect(struck(run(hands, 2, up('pad:0')))).toEqual([]);
+    c.now = 'fly'; const s = run(hands, 5); expect(s.every(x => !x.held.length)).toBe(true); expect(struck(run(hands, 2, up('pad:0')))).toEqual([]);
   });
   it('walks through a list while a key is held', () => { expect(struck(run(make('menu').hands, 120, down('ArrowDown'))).length).toBe(1 + Math.floor((119 - 48) / 11) + 1); });
   it('stops at once when the pad goes in the middle of a turn', () => {
@@ -118,8 +118,8 @@ describe('feel', () => {
     const { hands } = make(), s = run(hands, 40, { kind: 'drag', input: 'mouse:move', x: 400, y: 0 }), t = s.map(x => pair(x, 'turn')[0]);
     expect(Math.max(...t)).toBeLessThanOrEqual(0.1200001); expect(t.reduce((a, b) => a + b)).toBeCloseTo(0.96, 5); expect(t[1]).toBeGreaterThan(0.1);
   });
-  it('counts a long frame as a tenth of a second', () => {
-    const { hands } = make(); let n = 0; hands.frame(0, () => n++); hands.frame(3000, () => n++); expect(n).toBe(12); hands.frame(3016.7, () => n++); expect(n).toBe(14);
+  it('counts a long frame as a quarter of a second', () => {
+    const { hands } = make(); let n = 0; hands.frame(0, () => n++); hands.frame(3000, () => n++); expect(n).toBe(30); hands.frame(3016.7, () => n++); expect(n).toBe(32);
   });
   it('gives every frame of a steady screen the same number of steps although its times shiver', () => {
     for (const [hz, want] of [[30, 4], [60, 2], [120, 1], [40, 3]] as const) {

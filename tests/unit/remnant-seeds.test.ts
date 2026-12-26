@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { findScenario } from '../../src/photometric/presets';
-import { balmerHalpha, blastRadius, blastSpeed, HA_PER_HB, opticalUntil, OPTICAL_KMS, shellLight, shellRadius, shellTime, shockHbeta } from '../../src/photometric/physics/nebular/remnant';
-import { haPerMillionLsunR, nebulaGroupRatio, NEBULA_LOG_AGE } from '../../src/photometric/spectra';
-import { VT_SHELL_ROWS, VtPrimKind } from '../../src/photometric/volume/layout';
-import { lightBox, shapeBox, SHELL_ATLAS, shellJob, shellMaps, shellPasses, shellPx, shellScene, SHELL_SIZES, O3_DOUBLET } from '../../src/photometric/volume/remnant-gpu';
-import { ShellKind } from '../../src/photometric/volume/remnants';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { balmerHalpha, blastRadius, blastSpeed, HA_PER_HB, opticalUntil, OPTICAL_KMS, shellLight, shellRadius, shellTime, shockHbeta } from '../../src/kinds/remnant/laws';
+import { haPerMillionLsunR, nebulaGroupRatio, NEBULA_LOG_AGE } from '../../src/makers/galaxy/spectra';
+import { VT_SHELL_ROWS, VtPrimKind } from '../../src/engine/volume/layout';
+import { lightBox, shapeBox, SHELL_ATLAS_WIDTH, shellJob, shellMaps, shellPasses, shellPx, shellScene, SHELL_SIZES, O3_DOUBLET } from '../../src/kinds/remnant/maps.gpu';
+import { Shelves } from '../../src/engine/volume/shelves';
+import { ShellKind } from '../../src/kinds/remnant/population';
 
 const median = (x: number[]) => [...x].sort((a, b) => a - b)[Math.floor(x.length / 2)]!;
 
@@ -78,12 +79,25 @@ describe('remnants of a Milky Way scene', () => {
 });
 
 it('fits its maps into their atlas without overlap, and its passes into their uniform blocks', () => {
-  const sizes = SHELL_SIZES.flatMap(({ n, count }) => Array<number>(count).fill(n));
-  const slots = ([[SHELL_ATLAS.shape, shapeBox], [SHELL_ATLAS.light, lightBox]] as const).flatMap(([at, box]) => sizes.map((n, i) => ({ ...at[i]!, w: box(n)[0], h: box(n)[1] })));
+  Object.assign(globalThis, { GPUTextureUsage: { TEXTURE_BINDING: 4, COPY_DST: 2, COPY_SRC: 1 } });
+  const made: { size: number[]; height: number; gone?: boolean }[] = [], copies: number[][] = [];
+  const device = { createTexture: ({ size }: { size: number[] }) => { const t = { size, width: size[0]!, height: size[1]!, destroy() { made.find(x => x === t)!.gone = true; } }; made.push(t); return t; } } as never as GPUDevice;
+  const enc = { copyTextureToTexture: (_: unknown, __: unknown, size: number[]) => copies.push(size) } as never as GPUCommandEncoder, maps = new Shelves(device, 'maps', SHELL_ATLAS_WIDTH);
+  const slots = SHELL_SIZES.flatMap(({ n, count }) => Array.from({ length: count }, (_, i) => i).flatMap(i => {
+    const both = [['shape', shapeBox(n)], ['light', lightBox(n)]] as const, put = both.map(([k, [w, h]]) => ({ ...maps.at(`${k} ${n}`, w, h, i), w, h }));
+    // The texture is as high as what has a place so far, and what was in it is copied over.
+    const was = maps.texture, tex = maps.fit(enc);
+    if (was && tex !== was) expect(copies.at(-1)!.slice(0, 2)).toEqual([was.width, was.height]);
+    for (const b of put) expect(b.y + b.h).toBeLessThanOrEqual(tex.height);
+    return put;
+  }));
   // The size every WebGPU device can make.
-  expect(SHELL_ATLAS.height).toBeLessThanOrEqual(8192);
+  const all = maps.fit(enc);
+  expect(all.height).toBeLessThanOrEqual(8192);
+  // A place once given stays.
+  expect(maps.at(`shape ${SHELL_SIZES[0]!.n}`, ...shapeBox(SHELL_SIZES[0]!.n), 0)).toEqual({ x: slots[0]!.x, y: slots[0]!.y });
   slots.forEach((a, i) => {
-    expect(a.x + a.w).toBeLessThanOrEqual(SHELL_ATLAS.width); expect(a.y + a.h).toBeLessThanOrEqual(SHELL_ATLAS.height);
+    expect(a.x + a.w).toBeLessThanOrEqual(all.width); expect(a.y + a.h).toBeLessThanOrEqual(all.height);
     for (const b of slots.slice(0, i)) expect(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h).toBe(true);
   });
   for (const { n } of SHELL_SIZES) for (const k of Object.values(ShellKind)) { const p = shellPasses(k, n); expect(Math.max(...[...p.shape, ...p.light].map(q => q.block))).toBeLessThan(88); }

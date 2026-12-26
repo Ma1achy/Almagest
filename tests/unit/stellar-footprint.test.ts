@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { defaultSessionState } from '../../src/session/renderer-session';
-import { erf } from '../../src/photometric/observe/psf';
-import { StellarField } from '../../src/photometric/scene/stellar-footprint';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { fieldLF, stellarBins, stellarSample, SOLAR_R } from '../../src/photometric/scene/stellar-luminosity';
-import { hash, SIDE, splitCounts, StellarTree } from '../../src/photometric/scene/stellar-tree';
-import { resolvedStarFracOf } from '../../src/photometric/scene/populations';
+import { erf } from '../../src/engine/camera/observe/psf';
+import { StellarField } from '../../src/makers/galaxy/scene/stellar-footprint';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { fieldLF, stellarBins, stellarSample, SOLAR_R } from '../../src/makers/galaxy/scene/stellar-luminosity';
+import { hash, SIDE, splitCounts, StellarTree } from '../../src/makers/galaxy/scene/stellar-tree';
+import { resolvedStarFracOf } from '../../src/makers/galaxy/scene/populations';
 
 // Integrate the finite detector response including partial stars on both
 // sides of the aperture. Interior stars have unit weight by partition of

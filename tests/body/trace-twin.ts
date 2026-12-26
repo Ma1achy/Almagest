@@ -1,13 +1,13 @@
 /**
- * The ray of body/land.wgsl (land_hit) on the processor, in double precision, on the pages of a real store, against an even march of small steps
+ * The ray of kinds/planet/land/shaders/land.wgsl (land_hit) on the processor, in double precision, on the pages of a real store, against an even march of small steps
  * over the same drawn ground. The shader's constants are read from its own text.
  */
-import landWgsl from '../../src/shaders/photometric/body/land.wgsl?raw';
-import { STORE, faceOf } from '../../src/photometric/body/land/cube';
-import type { LandStore } from '../../src/photometric/body/land/store';
-import type { Page } from '../../src/photometric/body/land/page';
-import type { PageName } from '../../src/photometric/body/land/table';
-import type { V3 } from '../../src/photometric/body/light';
+import landWgsl from '../../src/kinds/planet/land/shaders/land.wgsl?raw';
+import { STORE, faceOf } from '../../src/core/cube';
+import type { LandStore } from '../../src/kinds/planet/land/store';
+import type { Page } from '../../src/kinds/planet/land/page';
+import type { PageName } from '../../src/kinds/planet/land/table';
+import type { V3 } from '../../src/core/sunlight';
 
 const constant = (name: string) => { const m = new RegExp(`const ${name} = ([0-9.]+)u?;`).exec(landWgsl); if (!m) throw Error(`no ${name} in land.wgsl`); return Number(m[1]); };
 const UNDER = constant('LAND_UNDER');

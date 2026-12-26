@@ -22,10 +22,10 @@ const args = process.argv.slice(2);
 
 async function plan([conditions, out, count, seed, near]) {
   const bundle = await build({stdin: {resolveDir: process.cwd(), contents: `
-    export {generateSurpriseGalaxy} from './src/photometric/surprise';
-    export {galaxyInput} from './src/photometric/physics/galaxy-model';
-    export {GalaxyPotential} from './src/photometric/physics/potential';
-    export {luminosityDistanceMpc} from './src/photometric/scene/cosmology';`},
+    export {generateSurpriseGalaxy} from './src/makers/galaxy/surprise';
+    export {galaxyInput} from './src/makers/galaxy/physics/galaxy-model';
+    export {GalaxyPotential} from './src/makers/galaxy/physics/potential';
+    export {luminosityDistanceMpc} from './src/universe/scene-cosmology';`},
     bundle: true, platform: 'node', format: 'esm', write: false, loader: {'.wgsl': 'text'}});
   const {generateSurpriseGalaxy, luminosityDistanceMpc, galaxyInput, GalaxyPotential} =
     await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));

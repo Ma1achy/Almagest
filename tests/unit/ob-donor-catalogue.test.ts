@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { SCENARIO_BY_ID } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { emitStarClustersSubsystem } from '../../src/photometric/subsystems/star-clusters';
-import { SplatBufferWriter } from '../../src/photometric/subsystems/writer';
-import { packHalf2x16AsU32 } from '../../src/photometric/types';
+import { SCENARIO_BY_ID } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { emitStarClustersSubsystem } from '../../src/makers/galaxy/subsystems/star-clusters';
+import { SplatBufferWriter } from '../../src/makers/galaxy/subsystems/writer';
+import { packHalf2x16AsU32 } from '../../src/makers/galaxy/types';
 import {
   buildCanonicalObDonorCatalogue,
   type OfflineDonorRequest,
@@ -75,7 +75,9 @@ describe('offline canonical OB donor catalogue', () => {
     const smaller = buildCanonicalObDonorCatalogue({ presetId: 'spiral', sourceBudget: 'laptop_32k' });
     expect(smaller.canonicalSceneKey).not.toBe(standard.canonicalSceneKey);
     expect(smaller.canonicalParams.nStellar).toBe(4600);
-    expect(smaller.donors.length).toBeLessThan(standard.donors.length);
+    // Clusters stand where they stand, however many stars are drawn between them.
+    expect(smaller.donors.length).toBe(standard.donors.length);
+    expect(smaller.donors.map(d => d.positionHr)).toEqual(standard.donors.map(d => d.positionHr));
     const differentLuminosity = buildCanonicalObDonorCatalogue({
       presetId: 'spiral', model: { intrinsicLum1e6LsunR: 22500 },
     });

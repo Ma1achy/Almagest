@@ -1,0 +1,119 @@
+# Muscles, tendons and bony points shared by hoofed animals. Offsets are metres for an animal 1.05 m high at the withers; `use hoofed scale=` for others.
+# --- shoulder and upper arm
+loft blade~ kind=bone k=0.012
+  scapula .00 .062 .062 .010
+  scapula .25 .055 .050 .012
+  scapula .60 .034 .030 .013
+  scapula .95 .024 .022 .020
+muscle supraspinatus~ scapula .08 .038 .012 : scapula .60 .030 .018 : humerus .00 .024 .012  w=.028,.036,.020 t=.019 belly=.5 tend=.0,.0 k=.008
+muscle infraspinatus~ scapula .06 -.030 .012 : scapula .60 -.020 .018 : humerus .10 -.004 .030  w=.036,.036,.014 t=.018 belly=.45 tend=.0,.1 k=.008
+muscle deltoid~ scapula .45 -.020 .026 : humerus .35 .006 .034  w=.026,.022,.012 t=.010 belly=.5 tend=.05,.1 k=.008
+muscle triceps-long~ scapula .30 -.055 .006 : scapula .85 -.085 .012 : radius -.10 -.036 .006  w=.055,.068,.022 t=.034 belly=.45 tend=.0,.1 k=.010
+muscle triceps-side~ humerus .10 -.006 .034 : radius -.08 -.030 .016  w=.022,.036,.018 t=.018 belly=.5 tend=.05,.08 k=.007
+muscle biceps-arm~ scapula .97 .020 .0 : humerus .55 .034 .004 : radius .08 .020 -.004  w=.018,.020,.010 t=.018 belly=.5 tend=.1,.12
+muscle arm~ humerus .15 .004 .024 : radius .06 .018 .010  w=.022 t=.018
+knob shoulder-point~ humerus .02 .020 .022 r=.022,.020,.018 k=.02
+# --- neck to arm, ribs to arm
+muscle arm-head~ neck6 .5 -.012 .046 : neck3 .0 -.050 .052 : humerus -.35 .055 .035 : humerus .40 .030 .026  w=.020,.028,.036,.020 t=.012 tend=.05,.05 k=.004 lie=neckflesh,chest hold=0,.72
+muscle breast-head~ jaw .02 -.012 .030 : neck4 .5 -.074 .030 : neck1 .4 -.132 .022  w=.014,.018,.024 t=.013 tend=.1,.02 k=.004 lie=neckflesh
+sheet trapezius-neck~ neck2 .5 .052 .012 : scapula .30 .012 .026  w=.10,.05 t=.007 tend=.0,.1 k=.004 lie=neckflesh,chest
+sheet trapezius-back~ thorax2 .5 .070 .016 : scapula .35 -.006 .026  w=.09,.035 t=.007 tend=.0,.1 k=.004 lie=chest
+sheet broad-back~ lumbar1 .5 .030 .060 : thorax2 .4 -.110 .135 : humerus .45 -.030 -.012  w=.075,.080,.020 t=.009 tend=.15,.1 k=.004 lie=chest hold=0,.6
+sheet saw~ thorax1 .0 -.220 .150 : thorax3 .5 -.190 .125 : scapula .35 -.02 -.030  w=.06,.08,.05 t=.014 tend=.02,.02 k=.004 lie=chest
+muscle breast~ thorax5 .4 -.300 .022 : humerus .55 .010 -.020  w=.055,.040 t=.026 tend=.0,.05 k=.016
+muscle breast-deep~ thorax2 .0 -.350 .040 : thorax4 .5 -.320 .055 : humerus .20 -.01 -.024  w=.045,.055,.030 t=.022 tend=.05,.05 k=.018
+muscle long-back~ pelvis .10 .030 .040 : lumbar2 .5 .026 .042 : thorax2 .5 .030 .040 : thorax5 .5 .040 .030  w=.036,.040,.036,.020 t=.028 tend=.05,.15 k=.014
+# --- forearm
+knob elbow-point~ radius -.10 -.038 .004 r=.020,.013,.011 k=.012
+muscle wrist-stretcher~ humerus .82 .014 .024 : radius .30 .022 .014 : carpus .2 .017 .0  w=.017,.020,.006 t=.017 belly=.30 tend=.02,.52 k=.006
+muscle toe-stretcher~ humerus .92 .004 .028 : radius .35 .006 .024 : carpus .3 .010 .013  w=.012,.015,.005 t=.012 belly=.30 tend=.02,.50 k=.005
+muscle wrist-bender~ humerus .95 -.022 .014 : radius .30 -.022 .012 : carpus .1 -.022 .010  w=.014,.018,.006 t=.015 belly=.28 tend=.02,.45 k=.006
+muscle wrist-bender-in~ humerus .95 -.018 -.014 : radius .30 -.020 -.010 : carpus .1 -.022 -.006  w=.014,.018,.006 t=.015 belly=.28 tend=.02,.45 k=.006
+loft wrist~ kind=bone k=.008
+  radius .90 .0175 .0145 .0170 2.4
+  radius .97 .0205 .0165 .0215 2.6
+  carpus .50 .0205 .0165 .0205 2.6
+  mcarp .02 .0175 .0140 .0185 2.4
+  mcarp .10 .0140 .0110 .0150 2.3
+knob wrist-heel~ carpus .10 -.024 .004 r=.014,.011,.008 k=.010
+muscle bender-cord~ carpus .3 -.021 .0 : mcarp .45 -.0185 .0 : mcarp .92 -.024 .0 : pastern .55 -.018 .0  w=.0095,.0080,.0110,.010 t=.0068 tend=.0,.0 belly=.5 k=.004
+muscle front-cord~ carpus .5 .017 .0 : mcarp .5 .0135 .0 : pastern .8 .012 .0  w=.006 t=.0030 tend=.0,.0 k=.004
+loft fetlock~ kind=bone k=.007
+  mcarp .88 .0125 .0125 .0150 2.3
+  mcarp .97 .0155 .0165 .0200 2.4
+  pastern .12 .0150 .0170 .0195 2.4
+  pastern .40 .0130 .0130 .0165 2.3
+  pastern .95 .0150 .0150 .0185 2.4
+  toe .35 .0160 .0170 .0215 2.4
+# --- hip and thigh
+knob hip-point~ pelvis .02 -.012 .098 r=.026,.018,.014 k=.026
+knob croup~ pelvis .06 .048 .022 r=.036,.018,.016 k=.022
+knob seat~ pelvis .97 .000 .052 r=.026,.022,.017 k=.022
+muscle rump~ lumbar3 .55 .024 .050 : pelvis .30 .022 .062 : femur .02 -.030 .036  w=.040,.062,.024 t=.034 belly=.52 tend=.02,.10 k=.012
+muscle thigh-broad~ pelvis .72 .030 .042 : femur .38 -.088 .050 : tibia .16 -.012 .028 : tibia .46 -.014 .020  w=.042,.076,.056,.022 t=.028 belly=.36 tend=.02,.18 k=.012
+muscle thigh-hind~ pelvis .98 .010 .046 : femur .62 -.140 .036 : tibia .30 -.052 .014 : tibia .62 -.040 .006  w=.026,.036,.028,.012 t=.031 belly=.36 tend=.02,.22 k=.014
+muscle thigh-inner~ pelvis .99 -.018 .030 : femur .55 -.112 -.002 : femur .97 -.022 -.026  w=.038,.056,.030 t=.032 belly=.5 tend=.02,.05 k=.014
+muscle gracilis~ pelvis .80 -.075 .006 : femur .70 -.050 -.038 : tibia .22 -.010 -.022  w=.055,.062,.034 t=.012 tend=.04,.08 k=.014
+muscle thigh-front~ femur .04 .018 .010 : femur .55 .040 .016 : tibia .02 .034 .004  w=.030,.044,.018 t=.034 belly=.48 tend=.02,.10 k=.010
+muscle thigh-side~ femur .06 .008 .034 : femur .60 .026 .036 : tibia -.02 .030 .010  w=.028,.036,.014 t=.018 belly=.5 tend=.05,.10 k=.009
+muscle thigh-sheet~ pelvis .03 -.018 .098 : femur .35 .066 .040 : femur .92 .042 .024  w=.022,.044,.022 t=.0085 belly=.35 tend=.02,.15 k=.004 lie=thigh-front hold=.35,1
+knob kneecap~ femur .97 .034 .002 r=.019,.013,.015 k=.012
+muscle knee-cord~ femur .99 .036 .002 : tibia .09 .026 .002  w=.007 t=.005 tend=.0,.0 k=.007
+loft knee~ kind=bone k=.014
+  femur .82 .020 .024 .024
+  femur .98 .024 .027 .030
+  tibia .05 .024 .024 .030
+  tibia .20 .021 .016 .018
+# --- deep flesh under the seen muscles
+loft haunch~ k=.016
+  femur -.12 .045 .060 .030
+  femur .10 .055 .075 .036
+  femur .50 .055 .085 .040
+  femur .92 .035 .050 .028
+ball groin-a~ lumbar3 .60 -.135 .076 r=.085,.070,.052 k=.045
+ball elbow-pit~ thorax3 .10 -.215 .100 r=.075,.075,.038 k=.05
+ball groin-b~ femur .30 .042 .006 r=.085,.040,.036 k=.040
+loft neck-pit~ kind=fat k=.035
+  neck2 .2 .030 .030 .022 f=-.050 o=.040
+  thorax6 .6 .040 .045 .026 f=-.080 o=.056
+  thorax6 .0 .040 .045 .024 f=-.110 o=.062
+loft shoulder-core~ k=.016
+  scapula .80 .030 .055 .016
+  humerus .20 .034 .050 .022
+  humerus .80 .026 .040 .020
+# --- lower hind leg
+loft shank~ kind=bone k=.010
+  tibia .12 .020 .034 .013
+  tibia .45 .021 .034 .0095
+  tibia .75 .020 .036 .0070
+  tibia .93 .019 .034 .0070
+  tarsus .10 .016 .030 .0070
+muscle calf~ femur .85 -.034 .014 : tibia .38 -.044 .010 : tarsus -.02 -.052 .000  w=.028,.033,.008 t=.029 belly=.34 tend=.0,.42 k=.012
+muscle calf-in~ femur .85 -.034 -.014 : tibia .38 -.042 -.010 : tarsus -.02 -.051 .000  w=.024,.028,.008 t=.024 belly=.34 tend=.0,.42 k=.012
+muscle shin~ tibia .02 .016 .022 : tibia .38 .020 .014 : mtars .02 .018 .000  w=.022,.026,.009 t=.021 belly=.32 tend=.02,.38 k=.010
+muscle shin-side~ tibia .06 -.002 .026 : tibia .45 -.006 .018 : tarsus .6 .004 .016  w=.014,.015,.005 t=.012 belly=.35 tend=.02,.45 k=.005
+muscle deep-bender~ tibia .10 -.020 -.002 : tibia .55 -.020 -.002 : tarsus .10 -.022 -.012  w=.016,.014,.007 t=.015 belly=.35 tend=.02,.35 k=.006
+loft hock~ kind=bone k=.015
+  tibia .90 .0165 .0150 .0170 2.3
+  tibia .99 .0195 .0170 .0225 2.6
+  tarsus .45 .0190 .0190 .0205 2.6
+  mtars .02 .0175 .0165 .0185 2.4
+  mtars .12 .0145 .0135 .0150 2.3
+knob hock-front~ tibia .93 .013 .002 r=.030,.011,.011 k=.014
+loft heel~ kind=bone k=.008
+  tarsus -.08 .012 .008 .0095 f=-.044
+  tarsus .20 .016 .011 .0105 f=-.036
+  tarsus .60 .015 .013 .0110 f=-.024
+  mtars .04 .012 .011 .0110 f=-.012
+  mtars .16 .008 .009 .0095 f=-.010
+muscle hind-bender-cord~ tarsus .3 -.044 .0 : mtars .02 -.026 .0 : mtars .25 -.0205 .0 : mtars .60 -.0190 .0 : mtars .93 -.0240 .0 : hpastern .55 -.018 .0  w=.0090,.0085,.0080,.0110,.010 t=.0068 tend=.0,.0 belly=.5 k=.004
+muscle hind-front-cord~ tarsus .5 .017 .0 : mtars .5 .0140 .0 : hpastern .8 .012 .0  w=.006 t=.0030 tend=.0,.0 k=.004
+loft hfetlock~ kind=bone k=.007
+  mtars .89 .0125 .0125 .0148 2.3
+  mtars .97 .0155 .0165 .0195 2.4
+  hpastern .12 .0150 .0170 .0190 2.4
+  hpastern .40 .0130 .0130 .0162 2.3
+  hpastern .95 .0150 .0150 .0180 2.4
+  htoe .35 .0158 .0165 .0205 2.4
+# --- skin between flank and knee
+muscle flank-fold~ lumbar2 .3 -.215 .110 : lumbar3 .9 -.250 .108 : femur .80 .046 .010  w=.030,.040,.024 t=.0075 tend=.25,.05 k=.030

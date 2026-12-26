@@ -1,3 +1,3 @@
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');const {stellarLight}=await import(P+'scene/populations') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');const {stellarLight}=await import(P+'makers/galaxy/scene/populations') as any;
 const s=generateProceduralSplats({...findScenario('milky_way')!.params}) as any,c=s.structureCtx,p=c.params,l=stellarLight(p,c);console.log('L',p.intrinsicLum1e6LsunR,JSON.stringify(l));
 const h=2.6,disc=p.intrinsicLum1e6LsunR*1e6*(1-l.bulgeLight);for(const r of [3,4,5,6,8,10,12]){const S=disc*Math.exp(-r/h)/(2*Math.PI*(h*1000)**2);console.log(r,'kpc',S.toFixed(1),'Lsun/pc2 mu_r',(4.65+21.572-2.5*Math.log10(S)).toFixed(2));}

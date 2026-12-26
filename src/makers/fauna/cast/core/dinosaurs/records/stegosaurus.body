@@ -1,0 +1,122 @@
+# Stegosaurus stenops, size of NHMUK PV R36730: about 5.6 long, 1.6 t (source 14). METRES. Femur .87, tibia .51, humerus .46, ulna .36 (PRIOR). Plates are two rows out of step, 17 to 18 in all; four tail spikes that point out and back.
+body stegosaurus cell=.013
+bone root - from=0,0,1.5730 len=.02 dir=0
+chain trunk root n=6 len=1.45 dir=2,-10,-22,-32 from=0,0,0 range=-3,3,-4,4,-2,2
+chain neck trunk6 n=6 len=.80 dir=-22,-4,12,14,4,-8 range=-16,16,-18,18,-10,10
+bone head neck6 len=.40 dir=-26 range=-50,45,-40,40,-25,25
+bone jaw head from=.10,-.075,0 len=.32 dir=-25 range=-40,1,-2,2,-1,1
+chain loin root n=2 len=.36 dir=178 from=0,0,0 range=-2,2,-2,2,-2,2
+chain tail loin2 n=15 len=2.45 dir=172,176,184,188,186,182,178 range=-9,9,-11,11,-3,3
+bone humerus~ trunk6 from=.28,-0.5400,.27 len=.46 dir=-116 splay=12 r=.075,.054,.060 front=1,0,0 k=.035 range=-50,50,-14,26,-14,14
+bone radius~ humerus~ len=.37 dir=-80 splay=-8 r=.060,.045,.045 front=1,0,0 k=.03 range=-35,70,-3,3,-5,5
+bone mcarp~ radius~ len=.11 dir=-82 splay=3 r=.048,.050,.058 front=1,0,0 k=.025 range=-60,40,-3,3,-3,3
+bone palm~ mcarp~ len=.08 dir=-30 splay=6 r=.052,.050,.040 front=.2,0,1 k=.02 range=-60,40
+mark foot-fore~ palm~ .45 -.048 0
+bone femur~ root from=0,-.10,.25 len=.87 dir=-83 splay=4 r=.088,.060,.072 front=1,0,0 k=.04 range=-45,45,-10,16,-8,8
+bone tibia~ femur~ len=.54 dir=-99 splay=-4 r=.070,.050,.050 front=1,0,0 k=.03 range=-60,45,-3,3,-4,4
+bone mtars~ tibia~ len=.13 dir=-64 splay=2 r=.052,.054,.066 front=1,0,0 k=.025 range=-50,55,-3,3,-3,3
+bone sole~ mtars~ len=.11 dir=-20 splay=4 r=.058,.054,.042 front=.2,0,1 k=.02 range=-60,45
+mark foot-hind~ sole~ .45 -.056 0
+loft bulk k=.07
+  trunk6 .9 .15 0.297 0.176
+  trunk6 .3 .20 0.462 0.275 1.9 2
+  trunk5 .4 .26 0.594 0.341 1.8 2.1
+  trunk4 .4 .30 0.737 0.429 1.8 2.2
+  trunk3 .4 .33 0.836 0.495 1.7 2.2
+  trunk2 .4 .34 0.825 0.484 1.7 2.2
+  trunk1 .4 .34 0.737 0.44 1.7 2.1
+  loin1 .4 .33 0.594 0.385 1.7 2.0
+  loin2 .6 .30 0.451 0.297 1.8 2
+  tail2 .4 .25 0.33 0.22 1.9 2
+  tail4 .4 .20 0.242 0.1705
+  tail6 .4 .155 0.1815 0.1265
+  tail8 .4 .115 0.132 0.0935
+  tail10 .4 .085 0.0968 0.0682
+  tail12 .4 .062 0.0682 0.0506
+  tail14 .4 .040 0.044 0.0352
+  tail15 .95 .016 0.0176 0.0154
+loft neckflesh k=.045
+  trunk6 .6 .16 .28 .17
+  neck1 .5 .135 .215 .145
+  neck3 .5 .105 .155 .115
+  neck5 .5 .085 .125 .095
+  neck6 .7 .075 .110 .085
+loft skull kind=bone k=.012 by=edges
+  head -.06 .050 -.065 .055
+  head .10 .062 -.080 .070 2.3 2.3
+  head .28 .064 -.085 .070 2.4 2.4
+  head .45 .054 -.083 .055 2.3 2.5
+  head .62 .042 -.078 .044 2.2 2.5
+  head .80 .024 -.074 .036 2.2 2.4
+  head .93 -.002 -.074 .028 2.1 2.2
+  head 1.00 -.032 -.070 .018
+loft mandible kind=bone k=.006 by=edges
+  jaw -.08 .02 -.025 .045
+  jaw .15 .018 -.050 .062 2.3 2.2
+  jaw .45 .014 -.045 .046 2.3 2.2
+  jaw .75 .012 -.036 .033 2.3 2.2
+  jaw .98 .010 -.020 .020
+eye eye~ head .34 .022 .066 r=.0165 yaw=78 pitch=5 tilt=0 open=1.05 h=.54,.52 lid=.0025
+cut nostril~ k=.002
+  head .84 .009 .009 .009 f=-.018 o=.018
+  head .84 .009 .009 .010 f=-.020 o=.042
+groove lipline~ head 1.00 -.070 .004 : head .90 -.074 .027 : head .70 -.077 .040 : head .50 -.081 .050 : head .32 -.078 .066 w=.005 t=.006 roll=90 tend=0,.1 k=.0025
+muscle shoulder~ trunk5 .3 -.02 .33 : trunk6 .2 -.32 .27 : humerus .40 .015 .025  w=.15,.13,.055 t=.055 k=.06
+muscle triceps~ trunk5 .5 -.30 .33 : humerus .38 -.06 .01 : radius .05 -.045 0  w=.10,.105,.04 t=.065 k=.05
+muscle breast~ trunk6 .5 -.40 .10 : humerus .20 .05 .01 : humerus .60 .035 0  w=.14,.11,.045 t=.07 k=.06
+muscle forearm~ humerus .88 0 .01 : radius .30 -.01 .02 : mcarp .05 -.005 0  w=.062,.068,.036 t=.06 tend=0,.3 k=.03
+muscle thigh~ loin1 .2 .04 .29 : femur .36 .045 .04 : tibia .08 .055 0  w=.28,.215,.075 t=.115 k=.08
+muscle thighfront~ trunk1 .5 -.20 .30 : femur .42 .10 .02 : tibia .05 .06 0  w=.17,.15,.06 t=.085 k=.07
+muscle ham~ loin2 .8 -.06 .20 : femur .46 -.10 .02 : tibia .16 -.055 0  w=.18,.18,.07 t=.095 k=.08
+muscle tailthigh~ tail6 .5 -.05 .06 : tail2 .5 -.09 .13 : femur .34 -.075 0  w=.06,.13,.07 t=.08 k=.08
+muscle calf~ femur .92 -.035 0 : tibia .30 -.055 .005 : mtars .05 -.03 0  w=.080,.092,.042 t=.075 tend=0,.35 k=.04
+ball pad~ sole .10 -.034 0 r=.105,.036,.085 k=.022
+ball handpad~ palm .15 -.030 0 r=.080,.032,.072 k=.02
+hoof h1~ sole~ .85 0 -.045 len=.066 wide=.027 high=.042 slope=50 turn=-12
+hoof h2~ sole~ 1.05 0 0 len=.072 wide=.029 high=.044 slope=50
+hoof h3~ sole~ .85 0 .045 len=.066 wide=.027 high=.042 slope=50 turn=14
+hoof g1~ palm~ .80 0 -.032 len=.054 wide=.024 high=.036 slope=52 turn=-10
+hoof g2~ palm~ .95 0 .016 len=.056 wide=.024 high=.036 slope=52 turn=16
+ball foot-plate1 neck5 0.5 0.062 -0.015 r=0.028,0.033,0.026 k=0.023
+ball foot-plate2 neck4 0.2 0.077 0.021 r=0.037,0.034,0.028 k=0.025
+ball foot-plate3 neck2 0.8 0.092 -0.028 r=0.050,0.035,0.030 k=0.026
+ball foot-plate4 neck1 0.6 0.107 0.036 r=0.062,0.036,0.032 k=0.028
+ball foot-plate5 trunk6 0.6 0.152 -0.045 r=0.077,0.038,0.034 k=0.029
+ball foot-plate6 trunk5 0.75 0.212 0.055 r=0.095,0.040,0.037 k=0.031
+ball foot-plate7 trunk4 0.8 0.257 -0.055 r=0.113,0.041,0.040 k=0.034
+ball foot-plate8 trunk3 0.8 0.292 0.055 r=0.128,0.043,0.042 k=0.035
+ball foot-plate9 trunk2 0.75 0.307 -0.055 r=0.140,0.044,0.044 k=0.037
+ball foot-plate10 trunk1 0.65 0.312 0.055 r=0.155,0.045,0.047 k=0.039
+ball foot-plate11 loin1 0.4 0.302 -0.055 r=0.165,0.046,0.048 k=0.040
+ball foot-plate12 tail1 0.2 0.257 0.055 r=0.155,0.045,0.047 k=0.039
+ball foot-plate13 tail2 0.9 0.212 -0.055 r=0.135,0.043,0.044 k=0.036
+ball foot-plate14 tail4 0.5 0.172 0.055 r=0.110,0.041,0.040 k=0.033
+ball foot-plate15 tail6 0.2 0.137 -0.051 r=0.083,0.038,0.035 k=0.030
+ball foot-plate16 tail8 0.0 0.102 0.036 r=0.058,0.036,0.031 k=0.027
+ball foot-plate17 tail9 0.6 0.077 -0.023 r=0.037,0.034,0.028 k=0.025
+plate plate1 neck5 0.5 0.040 -0.015 len=0.145 wide=0.055 t=0.0142 foot=.50 at=.42 sweep=0.1 sharp=.95 dir=90,-9 turn=-4
+plate plate2 neck4 0.2 0.055 0.021 len=0.185 wide=0.075 t=0.0150 foot=.50 at=.42 sweep=0.1 sharp=.95 dir=90,9 turn=4
+plate plate3 neck2 0.8 0.070 -0.028 len=0.235 wide=0.1 t=0.0160 foot=.50 at=.42 sweep=0.1 sharp=.95 dir=90,-9 turn=-4
+plate plate4 neck1 0.6 0.085 0.036 len=0.295 wide=0.125 t=0.0172 foot=.50 at=.42 sweep=0.1 sharp=.95 dir=90,9 turn=4
+plate plate5 trunk6 0.6 0.130 -0.045 len=0.365 wide=0.155 t=0.0186 foot=.50 at=.42 sweep=0.1 sharp=.95 dir=90,-9 turn=-4
+plate plate6 trunk5 0.75 0.190 0.055 len=0.445 wide=0.19 t=0.0202 foot=.50 at=.42 sweep=0.1 sharp=.95 dir=90,9 turn=4
+plate plate7 trunk4 0.8 0.235 -0.055 len=0.525 wide=0.225 t=0.0218 foot=.50 at=.42 sweep=0.1 sharp=.95 dir=90,-9 turn=-4
+plate plate8 trunk3 0.8 0.270 0.055 len=0.595 wide=0.255 t=0.0232 foot=.50 at=.42 sweep=0.1 sharp=.95 dir=90,9 turn=4
+plate plate9 trunk2 0.75 0.285 -0.055 len=0.655 wide=0.28 t=0.0244 foot=.50 at=.42 sweep=0.1 sharp=.95 dir=90,-9 turn=-4
+plate plate10 trunk1 0.65 0.290 0.055 len=0.715 wide=0.31 t=0.0256 foot=.50 at=.42 sweep=0.1 sharp=.95 dir=90,9 turn=4
+plate plate11 loin1 0.4 0.280 -0.055 len=0.755 wide=0.33 t=0.0264 foot=.50 at=.42 sweep=0.22 sharp=.95 dir=90,-9 turn=-4
+plate plate12 tail1 0.2 0.235 0.055 len=0.715 wide=0.31 t=0.0256 foot=.50 at=.42 sweep=0.22 sharp=.95 dir=90,9 turn=4
+plate plate13 tail2 0.9 0.190 -0.055 len=0.635 wide=0.27 t=0.0240 foot=.50 at=.42 sweep=0.22 sharp=.95 dir=90,-9 turn=-4
+plate plate14 tail4 0.5 0.150 0.055 len=0.525 wide=0.22 t=0.0218 foot=.50 at=.42 sweep=0.22 sharp=.95 dir=90,9 turn=4
+plate plate15 tail6 0.2 0.115 -0.051 len=0.405 wide=0.165 t=0.0194 foot=.50 at=.42 sweep=0.22 sharp=.95 dir=90,-9 turn=-4
+plate plate16 tail8 0.0 0.080 0.036 len=0.295 wide=0.115 t=0.0172 foot=.50 at=.42 sweep=0.22 sharp=.95 dir=90,9 turn=4
+plate plate17 tail9 0.6 0.055 -0.023 len=0.205 wide=0.075 t=0.0154 foot=.50 at=.42 sweep=0.22 sharp=.95 dir=90,-9 turn=-4
+horn spikea~ tail12~ .40 .035 .030 len=.62 r=.036 dir=16,58 curve=8
+horn spikeb~ tail14~ .30 .025 .022 len=.54 r=.032 dir=14,50 curve=8
+fine face~ head .55 -.01 .04 r=.22 edge=.0055
+fine eyes~ head .34 .022 .066 r=.032 edge=.002
+skin * thick=.006 gap=.02 slide=.6 edge=.030
+skin trunk*,loin* thick=.008 gap=.05 slide=.85 edge=.036
+skin neck* thick=.006 gap=.025 slide=.8 edge=.022
+skin head,jaw thick=.002 gap=.003 slide=.15 edge=.008
+skin mtars,sole,mcarp,palm thick=.004 gap=.006 slide=.3 edge=.014

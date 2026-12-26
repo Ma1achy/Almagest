@@ -1,19 +1,19 @@
 // Parts of a picture that take the graphics card long: which are on the screen, how they are cut, and how they are left out.
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraFocalPx, cameraFrame, defaultCamera, type CameraState } from '../../src/core/camera';
-import { filmCamera } from '../../src/photometric/film/camera';
-import { BallRows, SourceRows, bodyFrame, pixelsOf, withoutDiscs, type BodyFrame } from '../../src/photometric/body/frame';
-import { fedHole, systemFrames, type BodyScene } from '../../src/photometric/body/scene';
-import { SYSTEMS } from '../../src/photometric/body/living/scenes';
-import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
-import { flightFrames } from '../../src/photometric/scene/frames';
+import { filmCamera } from '../../src/engine/film/camera';
+import { BallRows, SourceRows, bodyFrame, pixelsOf, withoutDiscs, type BodyFrame } from '../../src/engine/body/frame';
+import { fedHole, systemFrames, type BodyScene } from '../../src/engine/body/scene';
+import { SYSTEMS } from '../../src/kinds/planet/living/scenes';
+import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/makers/galaxy/milky-way';
+import { flightFrames } from '../../src/universe/scene-frames';
 import { place } from '../body/poses';
-import { LivingPass } from '../../src/photometric/body/living/pass';
-import type { Part } from '../../src/photometric/gpu/losses';
-import { RendererOwner } from '../../src/photometric/renderer-owner';
-import type { RenderResources } from '../../src/photometric/renderer';
-import type { ObsState } from '../../src/photometric/types';
-import { compile, graph, library } from '../../src/graph/observe';
+import { LivingPass } from '../../src/kinds/planet/living/pass';
+import type { Part } from '../../src/engine/gpu/losses';
+import { RendererOwner } from '../../src/engine/renderer-owner';
+import type { RenderResources } from '../../src/engine/renderer';
+import type { ObsState } from '../../src/makers/galaxy/types';
+import { compile, graph, library } from '../../src/engine/camera/graph/observe';
 import { useFilm } from '../../src/ui/film-parts';
 import { fakeSession } from './interface/rig';
 import { defaultSessionState } from '../../src/session/renderer-session';
@@ -30,9 +30,10 @@ async function made() {
 }
 
 it('sends waves and clouds of a living planet apart, and nothing where there are none', () => {
-  const run = (waves: boolean, showing: boolean) => { const did: string[] = [];
-    LivingPass.prototype.encode.call({ waves: { encode: () => { if (waves) did.push('waves'); return waves; } }, clouds: { encode: () => did.push('clouds') }, showing } as never, {} as never, () => did.push('|')); return did.join(' '); };
+  const run = (waves: boolean, showing: boolean, river = false) => { const did: string[] = [];
+    LivingPass.prototype.encode.call({ waves: { encode: () => { if (waves) did.push('waves'); return waves; } }, stream: { encode: () => { if (river) did.push('river'); return river; } }, clouds: { encode: () => did.push('clouds') }, showing } as never, {} as never, () => did.push('|')); return did.join(' '); };
   expect(run(true, true)).toBe('waves | clouds |'); expect(run(false, true)).toBe('clouds |'); expect(run(true, false)).toBe('waves |'); expect(run(false, false)).toBe('');
+  expect(run(false, true, true)).toBe('river | clouds |');
 });
 
 it('knows which spheres are in the picture', () => {

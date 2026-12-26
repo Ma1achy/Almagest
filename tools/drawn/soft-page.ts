@@ -1,13 +1,13 @@
 // The drawn stage alone, on a software device: the picture comes from the anchors themselves, the page is compared with the processor twin's.
-import { DrawnStage, DRAWN, type DrawnSettings } from '../../src/photometric/drawn/stage';
-import { drawnScene } from '../../src/photometric/drawn/anchors';
-import { drawPoints, keyedLight, penOf, toneError, type Drawings, type See } from '../../src/photometric/drawn/draw';
-import { keyed } from '../../src/photometric/drawn/paint';
-import { Hand } from '../../src/photometric/drawn/grow';
-import { setHand } from '../../src/photometric/drawn/hand';
-import { InkPage, type Sheet } from '../../src/photometric/drawn/page';
-import { MODES, compose, toothOf, type Texture } from '../../src/photometric/drawn/paper';
-import { defaultParams, generateProceduralSplats } from '../../src/photometric/procedural';
+import { DrawnStage, DRAWN, type DrawnSettings } from '../../src/engine/drawn/stage';
+import { drawnScene } from '../../src/engine/drawn/anchors';
+import { drawPoints, keyedLight, penOf, toneError, type Drawings, type See } from '../../src/engine/drawn/draw';
+import { keyed } from '../../src/engine/drawn/paint';
+import { Hand } from '../../src/engine/drawn/grow';
+import { setHand } from '../../src/engine/drawn/hand';
+import { InkPage, type Sheet } from '../../src/engine/drawn/page';
+import { MODES, compose, toothOf, type Texture } from '../../src/engine/drawn/paper';
+import { defaultParams, generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 import { cameraEye, defaultCamera, projectPoint3DToScreen } from '../../src/core/camera';
 
 const image = async (u: string) => { const b = await createImageBitmap(await (await fetch(u)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(b.width, b.height).getContext('2d')!; c.drawImage(b, 0, 0); return c.getImageData(0, 0, b.width, b.height); };

@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
-import { A, N, currents, eastOf, meanWind, readAt } from '../../../src/photometric/body/living/globe';
-import { globeOf } from '../../../src/photometric/body/living/relief';
-import { WORLDS } from '../../../src/photometric/body/living/record';
-import { broad, large } from '../../../src/photometric/body/living/globe';
-import { add, cross, scale, unit } from '../../../src/photometric/body/land/noise';
-import { direction } from '../../../src/photometric/body/land/cube';
-import type { V3 } from '../../../src/photometric/body/light';
+import { A, N, currents, eastOf, meanWind, readAt } from '../../../src/kinds/planet/living/globe';
+import { globeOf } from '../../../src/kinds/planet/living/relief';
+import { WORLDS } from '../../../src/kinds/planet/living/record';
+import { broad, large } from '../../../src/kinds/planet/living/globe';
+import { add, cross, scale, unit } from '../../../src/makers/land/noise';
+import { direction } from '../../../src/core/cube';
+import type { V3 } from '../../../src/core/sunlight';
 
 const P = WORLDS.wet, mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
 const at = (lat: number, lon: number): V3 => { const a = lat * Math.PI / 180, o = lon * Math.PI / 180; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]; };

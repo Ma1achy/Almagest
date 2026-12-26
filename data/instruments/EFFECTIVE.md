@@ -1,6 +1,6 @@
 # Delivered point responses
 
-[effective.json](../../src/photometric/generated/effective.json) stores fitted profiles indexed by registered band ID. These are stationary effective PSFs, including the detector. They describe the observed light distribution without identifying unique vane widths, wavefronts, or charge diffusion coefficients.
+[effective.json](../../src/generated/effective.json) stores fitted profiles indexed by registered band ID. These are stationary effective PSFs, including the detector. They describe the observed light distribution without identifying unique vane widths, wavefronts, or charge diffusion coefficients.
 
 ## Inputs and sampling
 

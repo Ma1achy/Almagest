@@ -1,10 +1,10 @@
 // The one lattice (BRICKS.md 3.1): keys, levels, root grid and the descent.
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import { CLIPMAP_CELL } from '../../src/photometric/generated/config';
-import { encodeCellKey53, vtCellSize, vtLevel, vtRootLevel, vtVoxel } from '../../src/photometric/volume/lattice';
-import { VtTwin, type V3 } from '../../src/photometric/volume/sample-twin';
+import traverse from '../../src/engine/volume/shaders/vt-traverse.wgsl?raw';
+import { CLIPMAP_CELL } from '../../src/engine/config';
+import { encodeCellKey53, vtCellSize, vtLevel, vtRootLevel, vtVoxel } from '../../src/universe/lattice';
+import { VtTwin, type V3 } from '../../src/engine/volume/sample-twin';
 import { buildFixture, lcg } from './vt-fixture';
 
 describe('vt lattice', () => {

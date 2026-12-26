@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { globeOf, livingSheet } from '../../../src/photometric/body/living/relief';
-import { faceOf, texelM } from '../../../src/photometric/body/land/cube';
-import { REACH, LAKE } from '../../../src/photometric/body/living/globe';
-import { WORLDS } from '../../../src/photometric/body/living/record';
-import type { V3 } from '../../../src/photometric/body/light';
+import { globeOf, livingSheet } from '../../../src/kinds/planet/living/relief';
+import { faceOf, texelM } from '../../../src/core/cube';
+import { REACH, LAKE } from '../../../src/kinds/planet/living/globe';
+import { WORLDS } from '../../../src/kinds/planet/living/record';
+import type { V3 } from '../../../src/core/sunlight';
 
 it('no river or lake stands on a wall: the ground beside them has no cliff of its own making', () => {
   const R = 6.2e6, g = globeOf(WORLDS.wet, R), w = { planet: WORLDS.wet, radiusM: R, globe: g }, level = 11, texel = texelM(R, level), steepest: number[] = [];

@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "slow-freight",
+ "base": "eighty tonnes a year on sunlight and patience",
+ "step": 5,
+ "people": "harbour-city-now",
+ "seed": 53,
+ "kind": "ship",
+ "when": 2040,
+ "craft": {
+  "join": "bolt",
+  "drive": "electric",
+  "cell": 0.32
+ },
+ "need": {
+  "load": 80000,
+  "days": 400,
+  "speed": 7000,
+  "burn": 300
+ },
+ "place": {
+  "sun": 900,
+  "shade": 0
+ },
+ "look": {},
+ "state": {}
+}

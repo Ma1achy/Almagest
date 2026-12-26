@@ -1,0 +1,26 @@
+# A person of 1.75 m as a plain figure, only to give the scale of the animals beside. PRIOR body shares.
+body person cell=0.008
+bone root - from=0,0,0.9500 len=.01 dir=90
+chain trunk root n=4 len=.50 dir=88,92,96,90 from=0,0,0 range=-4,4,-6,6,-3,3
+loft bulk k=.03
+  root 0 .10 .11 .165 2.2 2.2
+  trunk1 .4 .10 .11 .145 2.2 2.2
+  trunk2 .5 .095 .11 .135 2.2 2.2
+  trunk3 .6 .11 .115 .155 2.2 2.2
+  trunk4 .4 .10 .095 .165 2.2 2.2
+  trunk4 .95 .06 .05 .09 2.1 2.1
+chain neck trunk4 n=2 len=.13 dir=84,80 range=-16,16,-18,18,-9,9
+bone head neck2 len=.17 dir=90 range=-60,50,-45,45,-30,30
+loft neckflesh k=.02
+  trunk4 .8 .06 .055 .065
+  neck1 .5 .055 .055 .055
+  neck2 .9 .055 .06 .055
+ball skull head .55 .015 0 r=.10,.125,.078 k=.02
+bone hinda~ root from=0,0,.095 len=.43 dir=-88 splay=1 r=.085,.062,.056 front=1,0,0 k=.03 range=-60,60,-14,24,-10,10
+bone hindb~ hinda~ len=.43 dir=-92 splay=-1 r=.057,.045,.038 front=1,0,0 k=.02 range=-75,75,-3,3,-4,4
+bone hindd~ hindb~ len=.19 dir=-14 splay=6 r=.042,.040,.028 front=.2,0,1 k=.02 range=-60,50
+mark foot-hind~ hindd~ .4 -.04 0
+bone arma~ trunk4 from=.62,0,.17 len=.29 dir=-88 splay=9 r=.048,.040,.036 front=1,0,0 k=.02 range=-80,120,-40,80,-60,60
+bone armb~ arma~ len=.26 dir=-74 splay=-2 r=.036,.030,.026 front=1,0,0 k=.012 range=-60,130,-20,20,-80,80
+bone armp~ armb~ len=.17 dir=-78 splay=-2 r=.028,.034,.020 front=1,0,0 k=.012 range=-60,60,-30,30,-20,20
+skin * thick=.003 gap=.004 slide=.4 edge=.006

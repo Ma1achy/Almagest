@@ -4,16 +4,17 @@ import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import struct from '../../../src/engine/light/view-struct.wgsl?raw';
 import view from '../../../src/engine/light/view.wgsl?raw';
-import { DEEP_M, SQUARES, TEXELS, inSquare, middle, noView, sunAxes, viewWords } from '../../../src/engine/light/view';
+import carried from '../../../src/engine/light/carried.wgsl?raw';
+import { DEEP_M, SQUARES, TEXELS, inSquare, leftOf, middle, type Before, noView, sunAxes, viewWords } from '../../../src/engine/light/view';
 import { CARRIED_BYTES, carriedWords } from '../../../src/engine/light/carried';
 import { cellsRound } from '../../../src/engine/place';
-import type { V3 } from '../../../src/engine/matter/types';
+import type { V3 } from '../../../src/core/matter-types';
 
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Shares at `points` under a plate `high` m above the plane z = 0 that covers x < 0, the sun straight above. The depth lookups run on that plate itself. */
 function shares(points: V3[], wide: number, high: number, src = 0, words?: Float32Array<ArrayBuffer>): Float32Array {
   const a = sunAxes([0, 0, 1]), eye: V3 = [0, 0, 0], u = words ?? viewWords(0, wide, a, SQUARES.map(w => middle(eye, a, w)), eye, v => v, 0, false), out = new Float32Array(points.length);
-  const code = view.replace(/textureLoad\(sun_depth, t, i32\(k\), 0\)/, 'plate((vec2f(t) + 0.5) / SUN_TEXELS, k)').replace(/textureSampleCompareLevel\(sun_depth, sun_near, (.*), i32\(k\), depth\)/, 'compare($1, k, depth)');
+  const code = view.replace(/textureLoad\(sun_depth, t, i32\(k\), 0\)/, 'plate((vec2f(t) + 0.5) / SUN_TEXELS, k)').replace(/textureSampleCompareLevel\(sun_depth, sun_near, (.*), i32\(k\), depth\)/g, 'compare($1, k, depth)');
   expect(code).not.toMatch(/\((sun_depth|sun_near)/);
   new WgslExec(new WgslParser().parse(`${struct}
 @group(0) @binding(0) var<storage, read> words: array<u32>;
@@ -38,7 +39,7 @@ fn f(i: u32) -> f32 { return bitcast<f32>(words[i]); }
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   sun_view.x = vec3f(f(0u), f(1u), f(2u)); sun_view.src = words[3]; sun_view.y = vec3f(f(4u), f(5u), f(6u)); sun_view.wide = f(7u); sun_view.z = vec3f(f(8u), f(9u), f(10u)); sun_view.deep = f(11u);
   for (var k = 0u; k < 3u; k++) { sun_view.squares[k] = vec4f(f(12u + 4u * k), f(13u + 4u * k), f(14u + 4u * k), f(15u + 4u * k)); }
-  sun_view.most = vec4f(f(24u), 0.0, 0.0, 0.0);
+  sun_view.most = vec4f(f(24u), 0.0, 0.0, 0.0); sun_view.moon = vec4f(f(28u), f(29u), f(30u), f(31u));
   out[id.x] = view_share(points[id.x].xyz, vec3f(0.0, 0.0, 1.0), ${src}u);
 }`)).dispatchWorkgroups('main', [points.length, 1, 1], { 0: { 0: new Uint32Array(u.buffer), 1: new Float32Array(points.flatMap(p => [...p, 0])), 2: out } });
   return out;
@@ -57,11 +58,11 @@ describe('the squares', () => {
 describe('what the ground carries', () => {
   it('is asked for by the same place as the cells are named by, and only where no body stands', () => {
     const R = 6e6, eye = [.3 * R, -.8 * R, .5 * R] as [number, number, number], g = { body: 'a', frame: 'g', radiusM: R, gravity: 9, seed: 1, eyeM: eye.map(x => x * (R + 2) / Math.hypot(...eye)) as typeof eye }, cells = cellsRound(g, 200, 700), level = cells[0]!.level, full = cells.filter((_, i) => i % 3), w = carriedWords([{ level, cells: full }, { level, cells: [] }], g.eyeM), at = cells.map(c => { const n = 2 ** level; return [c.at[0], 2 * (c.at[1] + .3) / n - 1, 2 * (c.at[2] + .6) / n - 1, 0]; });
-    expect(w.byteLength).toBe(CARRIED_BYTES); const out = new Float32Array(3 * at.length), words = new Uint32Array(28 + w.length); words.set(w, 28);
+    expect(w.byteLength).toBe(CARRIED_BYTES); const out = new Float32Array(3 * at.length), words = new Uint32Array(32 + w.length); words.set(w, 32);
     new WgslExec(new WgslParser().parse(`struct Carried { window: vec4u, rows: array<vec4u, 8> }
 @group(0) @binding(0) var<storage, read> words: array<u32>; @group(0) @binding(1) var<storage, read> points: array<vec4f>; @group(0) @binding(2) var<storage, read_write> out: array<f32>;
-fn window(l: u32) -> vec4u { let o = 28u + l * 36u; return vec4u(words[o], words[o + 1u], words[o + 2u], words[o + 3u]); }
-${view.slice(view.indexOf('fn carried_there'), view.indexOf('// Points spread')).replace('sun_view.carried[layer].window', 'window(layer)').replace(/  let row = .*\n/, '').replace('row[u32(cell.y) % 4u]', 'words[28u + layer * 36u + 4u + u32(cell.y)]')}
+fn window(l: u32) -> vec4u { let o = 32u + l * 36u; return vec4u(words[o], words[o + 1u], words[o + 2u], words[o + 3u]); }
+${carried.slice(carried.indexOf('fn carried_there')).replace('sun_view.carried[layer].window', 'window(layer)').replace(/  let row = .*\n/, '').replace('row[u32(cell.y) % 4u]', 'words[32u + layer * 36u + 4u + u32(cell.y)]')}
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = points[id.x]; for (var l = 0u; l < 3u; l++) { out[3u * id.x + l] = select(0.0, 1.0, carried_there(l, u32(p.x), p.yz)); } }`)).dispatchWorkgroups('main', [at.length, 1, 1], { 0: { 0: words, 1: new Float32Array(at.flat()), 2: out } });
     cells.forEach((c, i) => expect([...out.subarray(3 * i, 3 * i + 3)], c.at.join()).toEqual([i % 3 ? 1 : 0, 0, 0]));
   });
@@ -79,4 +80,15 @@ describe('the share of the sun', () => {
     const got = (to - from) / n * 2 * half, want = 1.38 * wide * high; expect(got / want).toBeGreaterThan(.6); expect(got / want).toBeLessThan(1.5); expect(Math.abs(mid)).toBeLessThan(.35 * wide * high + 2 * SQUARES[0] / TEXELS);
     for (let i = 1; i < n; i++) expect(s[i]! - s[i - 1]!).toBeGreaterThan(-.02);
   });
+  it('is that of the crescent that a moon leaves', () => {
+    const a = sunAxes([0, 0, 1]), eye: V3 = [0, 0, 0], wide = .0047, high = 40, half = 1.6 * wide * high, seen = (b: Before | null) => shares(line(60, half), wide, high, 0, viewWords(0, wide, a, SQUARES.map(w => middle(eye, a, w)), eye, v => v, 0, false, b));
+    // The plate covers what lies at x < 0; its edge crosses a sun whose left part is hidden, or whose right part is, on the ground's own x.
+    const x = (b: V3) => a.x[0] * b[0] + a.x[1] * b[1], y = (b: V3) => a.y[0] * b[0] + a.y[1] * b[1], off = (s: number): Before => [x([s, 0, 0]), y([s, 0, 0]), 1], at = (s: Float32Array) => s.findIndex(v => v >= .5) / 60 * 2 * half - half;
+    const whole = at(seen(null)), left = at(seen(off(-.5))), right = at(seen(off(.5)));
+    // A place sees past the edge by what the sun has to the right: with only that left, the light begins sooner.
+    expect(left).toBeLessThan(whole - .25 * wide * high); expect(right).toBeGreaterThan(whole + .25 * wide * high);
+    // Nothing left of it: there is no light to share out.
+    expect([...seen([0, 0, 1.1])].every(v => v === 1)).toBe(true); expect([...seen([9, 0, 0])]).toEqual([...seen(null)]);
+  });
+  it('knows how much of a disc another one leaves', () => { expect(leftOf([3, 0, 1])).toBe(1); expect(leftOf([0, 0, 1.1])).toBe(0); expect(leftOf([.1, 0, .5])).toBeCloseTo(.75, 9); expect(leftOf([1, 0, 1])).toBeCloseTo(1 - .39100, 4); });
 });

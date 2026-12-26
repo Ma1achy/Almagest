@@ -1,0 +1,74 @@
+# Working on Almagest
+
+A rule marked (checked) fails `npm run rules` or `npm run promises`. The rest need your judgement.
+The general rules are adapted from Lauren Tan's talk "All Code Is Slop (Except Mine)".
+
+## Order of preference
+
+1. Design the code so the mistake is hard to make.
+2. Add a check that always gives the same answer: types, lint, a test.
+3. Verify the running result.
+4. Write a rule here, only where judgement is needed.
+5. Leave it to a person's review.
+
+## Fixing
+
+- Mend the cause. No timer, special case or fallback that hides a fault.
+- When you are corrected, or a mistake comes back, propose a change of design or a check.
+- Do not copy a workaround you find in the code. Point it out.
+- A new check lists the places that break it today and fails new ones, as `tools/promises.mjs` and `tools/rules.mjs` do. The list only shrinks. Never weaken a check to pass it.
+- A check's message says what to do instead.
+- Tell the plan before a large change.
+
+## Where code goes
+
+Each folder imports only from those above it.
+
+| Folder | Holds |
+|---|---|
+| `src/core` | maths, seeds, frames, units, colour |
+| `src/generated` | written by tools, never by hand |
+| `src/universe` | catalogue, census, systems, orbits |
+| `src/makers/<name>` | grows shapes and records, draws nothing |
+| `src/engine` | hosts for surface, volume, points and light; gpu, camera, film |
+| `src/kinds/<name>` | one kind of thing, its TypeScript and shaders together |
+| `src/session` | the visit; `journey`, `names`, `search`, `guide`, `observe` stand beside it |
+| `src/ui`, `src/app` | the page |
+
+The code is being moved into this layout one kind at a time. Until a folder has moved, its old place stands.
+
+- `core` imports nothing higher (checked). Kinds do not import each other (checked). Only the page imports the interface or keeps things in the browser (checked).
+- Randomness comes from a seeded stream (checked). Time is an input (checked).
+- A large file does not grow (checked). Put new work in a file of its own.
+- Put new code in the folder it fits. Ask before adding a folder. No README to explain one.
+- A move is a commit of its own and changes no behaviour. After it run `tools/moves/check.mjs` and every check below. Keep no old copy beside the new one.
+- A suffix is a promise about the file, one suffix to a file. It arrives when the file is moved, with a check that holds it:
+  `.gen` is written by a tool; `.gpu` talks to the graphics device; `.twin` has the same rule in a shader, and a test compares the two; `.dev` never reaches the page; `.worker` runs in a worker; `.hot` runs every frame and allocates nothing, added only after profiling.
+
+## Names and units
+
+- The length of a name follows its reach. `i`, `x`, `p` within a few lines; plain words within a function (`totalWeight`); descriptive names across files (`distanceToCameraM`).
+- One idea has one name, in TypeScript and in WGSL.
+- Symbols from physics stay inside a formula with a `// source:` comment.
+- Drop words that add nothing. Split a dense line whose short names hide what happens.
+- Use unit types on values that cross module boundaries. Convert only through named functions. Keep unit suffixes in WGSL and in local names where units could be confused.
+- Rename old code only in the part you are moving or changing, in a commit of its own. First search the name as text: shaders, tests and tools find code by name.
+
+## Comments
+
+Write only the source of a number, formula or table, credit, and comments the code depends on: `// #import`, `// #place`, `// #wraps`, `// #instead`, `/*legacy: ... */`, and text a test or tool searches for. Look for those uses before removing a comment. Do not move removed comments into Markdown. Write no documentation that was not asked for.
+
+## Before saying it is done
+
+```sh
+npm run typecheck
+npm run validate:wgsl
+npm run test:unit
+npm run promises
+npm run rules
+```
+
+- Run the checks that apply, and say which could not run.
+- For a change that can be seen, compare before and after at the same seed, view and time. A passing test does not prove the picture.
+- Open a browser or a graphics device only through `tools/gpu-safe`.
+- Nothing merges without review until the checks have proved that they catch problems.
