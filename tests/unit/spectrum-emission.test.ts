@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
+import { findScenario } from '../../src/makers/galaxy/presets';
 import {
   bremsEmissivity, electronLIS, inverseComptonEmissivity, kelnerGamma, nucleonFlux, pionEmissivity, protonLIS, sigmaPi0, synchrotronEmissivity, synchrotronG,
-} from '../../src/photometric/physics/spectrum/cosmic-rays';
-import { C, EV, KPC, MEC2, NU_MAX, SIGMA_T, SpectralDomainError, brightnessK, integrateLog, nuOfEv, nuOfUm, planck, thermal } from '../../src/photometric/physics/spectrum/domain';
-import { CMB } from '../../src/photometric/physics/spectrum/opacity';
-import { HALO_GAS, haloSoftEmissivity, lineDeficit, spinningDust, xrayBinarySpectrum } from '../../src/photometric/physics/spectrum/sources';
-import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, slabEscape } from '../../src/photometric/physics/spectrum/galaxy-spectrum';
+} from '../../src/makers/galaxy/physics/spectrum/cosmic-rays';
+import { C, EV, KPC, MEC2, NU_MAX, SIGMA_T, SpectralDomainError, brightnessK, integrateLog, nuOfEv, nuOfUm, planck, thermal } from '../../src/core/spectrum-domain';
+import { CMB } from '../../src/makers/galaxy/physics/spectrum/opacity';
+import { HALO_GAS, haloSoftEmissivity, lineDeficit, spinningDust, xrayBinarySpectrum } from '../../src/makers/galaxy/physics/spectrum/sources';
+import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, slabEscape } from '../../src/makers/galaxy/physics/spectrum/galaxy-spectrum';
 
 const near = (a: number, b: number, rel: number) => expect(Math.abs(a / b - 1), `${a} against ${b}`).toBeLessThan(rel);
 /** A narrow electron population about kinetic energy t0 (GeV), and its number density. */

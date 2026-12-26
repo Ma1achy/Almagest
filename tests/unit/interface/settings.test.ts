@@ -10,6 +10,23 @@ it('has the tabs and nothing of the engine room', () => {
   const r = begun(); r.m.open('settings'); expect(r.m.tabs()).toEqual(['Controls', 'Video', 'Audio', 'About']); expect(r.m.subs()).toEqual(['Keyboard', 'Gamepad', 'Touch']); shot(r, 'controls');
   for (let i = 0; i < 4; i++) { r.m.tab(0, i); expect(r.m.rows().map(x => x.name).join('|')).not.toMatch(/enchmark|rofiler|Graph|splat|octree/i); }
 });
+it('puts Bare with the picture and makes filling the cells a separate choice', () => {
+  const r = begun();
+  let bare = false;
+  r.session.setBare = on => { bare = on; };
+  r.m.open('settings', { tab: 1 });
+  const find = (id: string) => r.m.rows().find(x => x.id === id);
+  expect(find('bare')?.name).toBe('Bare');
+  find('bare')!.run!();
+  expect(bare).toBe(true);
+  expect(r.session.debug.showOctree).toBe(false);
+  find('showOctree')!.run!();
+  expect(r.session.debug.showOctree).toBe(true);
+  expect(r.session.debug.fillCells).toBeFalsy();
+  find('fillCells')!.run!();
+  expect(r.session.debug.fillCells).toBe(true);
+});
+
 it('writes lengths, heat and numbers as chosen, and keeps the choice', () => {
   const r = begun(); r.m.open('settings', { tab: 1 }); const set = (id: string) => r.m.rows().find(x => x.id === id)!; expect(set('unit-length').text).toBe('km');
   expect([say.length(12742e3), say.heat(288.15), say.value(1234.5)]).toEqual(['12,700 km', '15 °C', '1,235']);
@@ -22,7 +39,12 @@ it('shows the first five keys until something is pressed, and never again', () =
   expect(r.draw().zones.filter(z => /^(line|mode)-/.test(z.id))).toHaveLength(1); r.m.act('look'); r.m.act('look'); expect(r.m.settings.first).toBe(false); expect(lit()).toBeLessThan(20); expect(JSON.parse(r.kept.get('almagest.settings')!).first).toBe(false);
 });
 it('lists the films by name, each with a strip of the present view', () => {
-  const r = begun(); r.m.open('devices', { tab: 2 }); const rows = r.m.rows(); expect(rows.length).toBeGreaterThan(5); expect(rows.map(x => x.name)).toContain('Kodak Portra 400'); expect(rows.map(x => x.name).join()).not.toMatch(/estimated|AE-1/); expect(new Set(rows.map(x => x.name)).size).toBe(rows.length); expect(rows.every(x => x.sign?.kind === 'picture' && x.image)).toBe(true); shot(r, 'films');
+  const r = begun(); r.m.open('devices', { tab: 2 }); const rows = r.m.rows(); expect(rows.length).toBeGreaterThan(5); expect(rows.map(x => x.name)).toContain('Kodak Portra 400'); expect(rows.map(x => x.name).join()).not.toMatch(/estimated|AE-1/); expect(new Set(rows.map(x => x.name)).size).toBe(rows.length); expect(rows[0]!.name).toBe('Automatic'); expect(rows.slice(1).every(x => x.sign?.kind === 'picture' && x.image)).toBe(true); shot(r, 'films');
   const image = { width: 42, height: 15 } as unknown as HTMLCanvasElement; r.engine.previews.film = () => image; r.draw(); expect(r.dots.insets.length).toBeGreaterThan(4); expect(r.dots.insets.every(i => i.image === image)).toBe(true);
   r.m.choose(1); r.m.press('set'); expect(r.engine.film.onFilm(r.session)).toBe(true);
+});
+it('names the camera a film brings along, where its own name does not, and Find knows it by that name', () => {
+  const r = rig(720, 450, 'barred'); r.m.attach(r.engine); r.m.wake(); const films = r.engine.film.devices(r.session).filter(d => d.group === 'Film').map(d => d.name);
+  expect(films).toContain('Kodak Portra 400'); expect(films).toContain('Vision3 500T Remjet with IMAX MSM 15/70'); expect(films).toContain('Polaroid SX-70 colour'); expect(films.filter(n => /with (\S+).*/.test(n) && n.split(' ')[0] === n.split(' with ')[1]!.split(' ')[0])).toEqual([]);
+  r.m.open('find'); r.m.typed('IMAX'); expect(r.m.rows().filter(x => /IMAX MSM/.test(x.name)).length).toBeGreaterThan(3);
 });

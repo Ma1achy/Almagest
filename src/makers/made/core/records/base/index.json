@@ -1,0 +1,54 @@
+{
+ "v": 1,
+ "what": "Things built beyond the ground: use as they are, mix or change",
+ "records": [
+  {
+   "id": "drum-city",
+   "kind": "drum",
+   "people": "people-2130",
+   "base": "a city that turns: ground inside a drum, day from a pipe of sunlight"
+  },
+  {
+   "id": "great-ring",
+   "kind": "ring",
+   "people": "people-2130",
+   "base": "a ring of 5 000 km radius that turns to press its people to the ground"
+  },
+  {
+   "id": "pole-base",
+   "kind": "moonbase",
+   "people": "people-2130",
+   "base": "a base on the rim of an ever-dark crater at a pole"
+  },
+  {
+   "id": "sea-base",
+   "kind": "seabase",
+   "people": "people-2130",
+   "base": "an outpost on the floor of a deep alien sea, held at the pressure round it"
+  },
+  {
+   "id": "station-cold",
+   "kind": "station",
+   "people": "cold-spinner",
+   "base": "the same need for cold climbers who see warmth: cells hung in a spun net in its own shade"
+  },
+  {
+   "id": "station-now",
+   "kind": "station",
+   "people": "harbour-city-now",
+   "base": "a crewed station of our day: launched pieces, bolted beam, wide wings"
+  },
+  {
+   "id": "station-water",
+   "kind": "station",
+   "people": "water-ring",
+   "base": "the same need for a sea people: pressed globes full of water"
+  },
+  {
+   "id": "station-wing",
+   "kind": "station",
+   "people": "wing-folk",
+   "base": "the same need for fliers: one tall room with perches"
+  }
+ ]
+}

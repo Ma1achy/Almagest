@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "station-water",
+ "base": "the same need for a sea people: pressed globes full of water",
+ "people": "water-ring",
+ "seed": 12,
+ "kind": "station",
+ "craft": {
+  "strength": 250000000.0,
+  "density": 4400,
+  "piece": 9,
+  "join": "grown",
+  "cell": 0.32,
+  "trad": 281
+ },
+ "need": {
+  "crew": 24,
+  "each": 9000,
+  "work": 60000,
+  "pressure": 220000.0,
+  "supply": 900
+ },
+ "place": {},
+ "state": {
+  "worn": 0.4
+ }
+}

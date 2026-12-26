@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { fadeIn } from '../../src/photometric/gpu/telescope-fade';
-import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/photometric/generated/config';
-import type { Kernel, OpticalGrid } from '../../src/photometric/observe/psf';
-import { wingShare, wingsOf } from '../../src/photometric/observe/wings';
-import { wingsCode } from '../../src/photometric/gpu/telescope-wings';
+import { fadeIn } from '../../src/engine/gpu/telescope-fade';
+import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/engine/config';
+import type { Kernel, OpticalGrid } from '../../src/engine/camera/observe/psf';
+import { wingShare, wingsOf } from '../../src/engine/camera/observe/wings';
+import { wingsCode } from '../../src/engine/gpu/telescope-wings';
 import { GLARE, seen } from '../psf/seen';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 

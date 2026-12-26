@@ -1,10 +1,10 @@
-import { library, type Device } from '../graph/observe';
-import { stockOptions, type FilmId } from '../photometric/film/device';
-import { PHYSICAL_CAMERA_PRESETS } from '../photometric/camera-optics';
-import { SURVEY_PRESETS } from '../photometric/spectra';
-import type { SurveyPresetId, ViewSurveyModeId } from '../photometric/types';
+import { library, type Device } from '../engine/camera/graph/observe';
+import { stockOptions, type FilmId } from '../engine/film/device';
+import { PHYSICAL_CAMERA_PRESETS } from '../engine/camera/camera-optics';
+import { SURVEY_PRESETS } from '../makers/galaxy/spectra';
+import type { SurveyPresetId, ViewSurveyModeId } from '../makers/galaxy/types';
 
-import { surveys } from '../graph/link';
+import { surveys } from '../engine/camera/graph/link';
 
 export const films: Record<string,string> = {
   ...stockOptions,

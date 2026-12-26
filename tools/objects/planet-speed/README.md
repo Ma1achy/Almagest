@@ -1,6 +1,6 @@
 # Planet passes: checks and timing
 
-Design, results and faults: `docs/objects/planet-speed.md`. The shaders are in `src/shaders/photometric/planet/`, the host in `src/photometric/planet/`. Nothing here ships.
+Design, results and faults: `docs/objects/planet-speed.md`. The shaders are in `src/kinds/planet/shaders/`, the host in `src/kinds/planet/`. Nothing here ships.
 
 **Timing on a real graphics card, one command** (after the maps exist, about 6 minutes on four cores the first time):
 

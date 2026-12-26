@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { Kept } from '../../src/photometric/body/kept';
-import { airFor } from '../../src/photometric/body/pass';
-import { thinAir } from '../../src/photometric/body/air';
+import { Kept } from '../../src/engine/body/kept';
+import { airFor } from '../../src/engine/body/air-for';
+import { thinAir } from '../../src/engine/body/air';
 
 /** Work of `steps` steps that takes a while; `count.steps` says how many were done in all. */
 const work = (count: { begun: number; steps: number }, steps = 40) => function* (): Generator<void, number> { count.begun++; for (let i = 0; i < steps; i++) { const end = performance.now() + 1; while (performance.now() < end); count.steps++; yield; } return 7; };

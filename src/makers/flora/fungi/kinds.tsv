@@ -1,0 +1,16 @@
+# Fungi as rows of the shared table (columns as in ../niches/kinds.tsv: read there). Ranges after field guides (SEARCH, PRIOR); none measured by us.
+name	layer	on	T	L	F	R	N	S	cold	hum	met	gyp	snow	wind	fire	st	C	H	r	clump	life	heat	shape	scale	src
+fly-agaric	fungus	soil	6.5:4.6	4:2.4	6:1.5	3.2:1.8	2.6:2.0	0	-28	.6	.1	0	7	.3	0	.4	.5	.14	.06	5	.03	-	fly-agaric	1	P
+cep	fungus	soil	8:4.4	3.6:2.2	5.6:1.5	3.2:1.8	2.8:2.0	0	-25	.6	.1	0	7	.3	0	.6	.45	.12	.07	6	.03	-	cep	1	P
+chanterelle	fungus	soil	7:4.2	2.8:2.2	6.4:1.3	3.2:1.7	2.8:2.0	0	-24	.62	.05	0	7	.2	0	.8	.45	.05	.03	6	.05	-	chanterelle	1	P
+honey	fungus	wood	9:5.0	3:2.8	6:1.7	5:3.0	5.5:3.0	0	-25	.6	0	0	7	.3	0	.6	.55	.08	.03	4	.03	-	honey	1	P
+turkey-tail	fungus	wood	10:7	4:3.4	5.4:2.4	5:4	5:4	0	-34	.45	0	0	8	.6	0	.5	.55	.02	.03	3	1	-	turkey-tail	1	P
+belted-bracket	fungus	wood	5.5:4.5	4:3.0	5.6:2.0	4:3	4:3	0	-40	.5	0	0	9	.6	0	.7	.5	.08	.09	4	8	-	belted-bracket	1	P
+comb-tooth	fungus	wood	8:4.0	2.6:1.8	6.4:1.3	5:3	5:3	0	-25	.66	0	0	7	.2	0	.95	.35	.12	.1	8	.05	-	comb-tooth	1	P
+coral	fungus	soil	8:4.2	2.6:2.0	6:1.4	4.5:2.4	3.5:2.4	0	-24	.62	0	0	7	.2	0	.85	.35	.11	.05	6	.04	-	coral	1	P
+inkcap	fungus	soil	9.5:4.6	7:2.4	5.6:1.7	6:2.4	7:2.0	0	-25	.5	0	0	7	.6	.1	.2	.5	.15	.03	4	.01	-	inkcap	1	P
+puffball	fungus	soil	8.5:5.0	3.6:2.8	5.8:1.7	5:2.8	5:2.8	0	-28	.55	0	0	7	.4	0	.6	.5	.05	.03	4	.06	-	puffball	1	P
+morel	fungus	soil	9:3.8	4.5:2.2	6:1.5	7:1.6	6:2.0	0	-22	.55	0	.1	6	.4	.4	.4	.4	.11	.03	5	.04	-	morel	1	P
+elf-cup	fungus	wood	8.5:3.4	3:2.2	7:1.4	6:2.4	6:2.4	0	-16	.68	0	0	5	.2	0	.6	.45	.02	.02	3	.08	-	elf-cup	1	P
+yellow-brain	fungus	wood	9.5:4.6	4:2.8	6.4:1.8	5:3	5:3	0	-24	.6	0	0	6	.5	0	.5	.45	.02	.02	3	.06	-	yellow-brain	1	P
+night-bonnet	fungus	wood	21:5.0	2:2.0	7.2:1.4	5:3	5:3	0	2	.78	0	0	0	.1	0	.8	.5	.03	.01	2	.01	-	night-bonnet	1	P

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import lib from './dust-ir-reference.wgsl?raw';
-import dustIr from '../../src/photometric/physics/data/dust-ir.json';
-import { DUST_IR_Q_PAH, DUST_MASS_PER_H, dustIrBandTable, dustIrEmit3 } from '../../src/photometric/physics/nebular/fields';
+import dustIr from '../../src/makers/galaxy/physics/data/dust-ir.json';
+import { DUST_IR_Q_PAH, DUST_MASS_PER_H, dustIrBandTable, dustIrEmit3 } from '../../src/makers/galaxy/physics/nebular/fields';
 
 // S4: dust emission from the radiation field with local energy balance.
 describe('dust IR field', () => {

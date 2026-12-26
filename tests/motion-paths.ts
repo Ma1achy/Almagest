@@ -1,8 +1,8 @@
-import {sunPose} from '../src/photometric/milky-way';
+import {sunPose} from '../src/makers/galaxy/milky-way';
 import {armPose} from '../src/ui/arm-pose';
 import {stepFlyCamera, type CameraState} from '../src/core/camera';
-import {evaluateMergerCores} from '../src/photometric/sim/merger-sim';
-import type {ProceduralGalaxyParams} from '../src/photometric/types';
+import {evaluateMergerCores} from '../src/makers/galaxy/sim/merger-sim';
+import type {ProceduralGalaxyParams} from '../src/makers/galaxy/types';
 
 type Pose = Partial<CameraState>;
 const orbit = (inclDeg:number,azDeg:number,zoom:number):Pose =>

@@ -1,8 +1,8 @@
 // vite-node tools/film/transport-audit.ts > audit.json
 // Keep plate-tagged paths and overflow separate for fixed-gain comparisons.
-import {filmDevice} from '../../src/photometric/film/device';
-import {filmParameters} from '../../src/photometric/film/parameters';
-import {bands,gate,negative800,transport,vision} from '../../src/photometric/film/halation-mc';
+import {filmDevice} from '../../src/engine/film/device';
+import {filmParameters} from '../../src/engine/film/parameters';
+import {bands,gate,negative800,transport,vision} from '../../src/engine/film/halation-mc';
 
 const {stock}=filmDevice('cinestill');
 const cfg=filmParameters({id:'cinestill',cdPerUnit:100,skyCd:0,seconds:.01,fNumber:2,

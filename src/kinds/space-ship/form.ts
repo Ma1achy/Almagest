@@ -3,11 +3,11 @@
  * cabins stand on three arms and turn, so that their floors have weight. Forms and measures: ship.rs, kit.rs and grow.rs on cloud/spacecraft b4b2229cd, for builders who bolt.
  */
 import type { Made } from '../../engine/kind';
-import type { V3 } from '../../engine/matter/types';
-import { box, dish, port, tank, window } from '../../craft/parts';
-import { assembled, body, madeAt } from '../../craft/pieces';
-import { Chance, HERE, Solid, TAU, add, at, face, joined, long, mix, on, round, sub, times, way, type Frame3, type Profile } from '../../craft/solid';
-import { K } from '../../craft/stuff';
+import type { V3 } from '../../core/matter-types';
+import { box, dish, port, tank, window } from '../../makers/craft/parts';
+import { assembled, body, madeAt } from '../../makers/craft/pieces';
+import { Chance, HERE, Solid, TAU, add, at, face, joined, long, mix, on, round, sub, times, way, type Frame3, type Profile } from '../../makers/craft/solid';
+import { K } from '../../makers/craft/stuff';
 import { work, type Ship } from './work';
 
 const X: V3 = [1, 0, 0], Z: V3 = [0, 0, 1];

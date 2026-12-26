@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "id": "mast-lens",
+ "base": "a lens so weak that its tube is a mast long: the only cure for false colours in its day",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 3433,
+ "step": "brass",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 0.8,
+  "field": 0.2
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

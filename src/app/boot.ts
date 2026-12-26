@@ -1,23 +1,28 @@
+import { barePanel, pictureMode } from './bare-picture';
+import { isMobile } from '../core/browser';
+import { AutoSize } from '../ui/auto-size';
 import { heard as said } from '../core/spawn';
 import { Fade } from './fade';
 import { installFaults } from './debug-faults';
 import type { Interface } from './interface';
 import { runFrameLoop } from '../session/frame-loop';
-import { buildName, showStatus } from '../status-banner';
+import { logMessage } from '../core/messages';
+import { buildName } from '../core/build';
 import { ensureParamDefaults, makeDefaultObs } from '../session/defaults';
 import { NO_FLY_INPUT, RendererSession, defaultSessionState } from '../session/renderer-session';
 import { cameraViewKey, defaultCamera } from '../core/camera';
-import { instrumentFor } from '../core/camera-state';
-import { renderDebugOverlay, screenRay, type OctreeDebug } from '../photometric/debug-overlay';
-import { INITIAL_SCENARIO } from '../photometric/generated/config';
-import { allowReload, keepState, takeState } from '../photometric/gpu/recovery';
+import { instrumentFor } from '../engine/camera/camera-state';
+import { renderDebugOverlay } from './debug-overlay';
+import { screenRay, type OctreeDebug } from '../engine/debug-overlay';
+import { INITIAL_SCENARIO } from '../engine/config';
+import { allowReload, keepState, takeState } from '../engine/gpu/recovery';
 import { installViewerApi } from './viewer-api';
 import { installBenchmark } from '../ui/benchmark';
 import { capture } from '../ui/capture';
-import { exposureLimits } from '../photometric/observe/exposure';
-import { tellProgress } from '../progress';
-import { shaders } from '../photometric/gpu/pipelines';
-import { ahead } from '../photometric/film/halation';
+import { exposureLimits } from '../engine/camera/observe/exposure';
+import { tellProgress } from './progress';
+import { shaders } from '../engine/gpu/pipelines';
+import { ahead } from '../engine/film/halation';
 import { Engine } from '../ui/engine';
 import { Overlay } from '../ui/overlay';
 import { Instruments } from './instruments';
@@ -25,10 +30,12 @@ import { onFilm } from '../ui/film-parts';
 import { besideLink, createHistory, readLink } from '../ui/history';
 import { duration } from '../ui/say';
 import { createSchema } from '../ui/schema';
+import { readHash } from '../names/place';
 
 /** Starts the engine and joins the interface to it. */
 export async function boot(ui: Interface): Promise<void> {
   const {digicam, glass} = ui;
+  glass.auto = new AutoSize(() => isMobile() ? 1 : devicePixelRatio || 1);
   tellProgress({ step: 'load', done: 1, of: 1 });
   ahead.fetch = (name, quiet) => ui.files.named(name, quiet);
   // The bar is for the start alone. After the first true picture nothing tells of a wait: the picture before stays until the next is there.
@@ -41,18 +48,12 @@ export async function boot(ui: Interface): Promise<void> {
     // The bar's last part goes on while the picture comes to rest.
     if (standing && digicam.opening === 'shut') { digicam.touch(); glass.ask(); }
     // A file that failed for a film no longer in the camera is nobody's concern.
-    if (standing && !tel.held && !digicam.opening && digicam.wait.forget()) { digicam.touch(); glass.ask(); }
+    if (standing && !tel.held && !digicam.opening && digicam.wait.forget()) { digicam.console.clearAction('retry-file'); digicam.touch(); glass.ask(); }
   };
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
   const overlayCanvas = document.getElementById('debug-overlay') as HTMLCanvasElement;
   // The octree view's cursor (camera pixels), for its content / footprint level readout.
   let octreeCursor: [number, number] | null = null;
-  canvas.addEventListener('pointermove', e => {
-    if (!debugCfg.showOctree) return;
-    const r = canvas.getBoundingClientRect();
-    octreeCursor = [(e.clientX - r.left) * camera.width / r.width, (e.clientY - r.top) * camera.height / r.height];
-  });
-  canvas.addEventListener('pointerleave', () => { octreeCursor = null; });
   const octreeDebug = (): OctreeDebug | null => {
     if (!debugCfg.showOctree) return null;
     const ch = debugCfg.octreeChannel;
@@ -64,14 +65,14 @@ export async function boot(ui: Interface): Promise<void> {
         ? `content root+${hit.contentLevel} · pixel footprint root+${hit.footprintLevel} · ${hit.distance.toFixed(2)} u`
         : 'no content on this ray' };
     }
-    const tree = ch === 'stars' ? { nodes: [], rootLevel: 0 } : renderer.getDebugOctree(ch);
-    return { ...tree, stars: ch === 'stars' ? renderer.getDebugOctreeBoxes() : [], cursor };
+    const tree = ch === 'stars' ? { nodes: [], rootLevel: 0 } : renderer.getDebugOctree(ch === 'whole' ? 'dust' : ch);
+    return { ...tree, stars: ch === 'stars' || ch === 'whole' ? renderer.getDebugOctreeBoxes() : [], cursor };
   };
 
   // A page that reloaded to recover its graphics device continues the same view.
   const recovered = takeState();
   const opened = recovered ?? window.location.hash;
-  const fromHash = readLink(opened, showStatus);
+  const fromHash = readLink(opened, message => logMessage(message, 'warning'));
   // ?scenario=<id> opens another scenario's first frame, e.g. the former spiral default.
   const scenarioId = new URLSearchParams(location.search).get('scenario') ?? INITIAL_SCENARIO;
   const session = await RendererSession.create(canvas, () => {
@@ -88,15 +89,26 @@ export async function boot(ui: Interface): Promise<void> {
       },
       obs: { ...makeDefaultObs(), ...fromHash.obs },
     };
-  }, fromHash ? undefined : scenarioId);
+  }, fromHash ? undefined : scenarioId, pictureMode(new URLSearchParams(location.search)));
+  const showBare = barePanel(session);
   const { renderer, camera, debug: debugCfg } = session;
+  canvas.addEventListener('pointermove', e => {
+    if (renderer.bare || !debugCfg.showOctree) return;
+    const r = canvas.getBoundingClientRect();
+    session.markDirty();
+    octreeCursor = [(e.clientX - r.left) * camera.width / r.width, (e.clientY - r.top) * camera.height / r.height];
+  });
+  canvas.addEventListener('pointerleave', () => { if (octreeCursor) session.markDirty(); octreeCursor = null; });
   window.__galaxyRenderer = renderer;
   installFaults(renderer);
   addEventListener('almagest:dust-field-ready', () => session.markDirty());
   addEventListener('almagest:vt-ready', () => session.markDirty());
 
   const engine = new Engine(session);
-  engine.travels = new URLSearchParams(location.search).get('travel') === '1';
+  engine.observes = new URLSearchParams(location.search).get('observe') === '1';
+  engine.guides = new URLSearchParams(location.search).get('guide') === '1';
+  engine.all = new URLSearchParams(location.search).get('all') === '1';
+  session.senses = new URLSearchParams(location.search).get('senses') === '1';
   const changed = () => engine.changed();
   const schema = createSchema(session, {
     applyPreset: id => session.applyPreset(id),
@@ -114,10 +126,24 @@ export async function boot(ui: Interface): Promise<void> {
   digicam.out.benchmark = installBenchmark(session, canvas, digicam, () => glass.ask(), () => keepState(history.hash()));
   // The developer's numbers (docs/controls.md). Hidden, they count nothing.
   const tools = new Instruments(session, engine, buildName()), overlay = new Overlay(document.getElementById('viewport-root')!, () => tools.read(digicam.tools.stages, digicam.tools.graph), () => glass.grid());
+  digicam.instruments = tools;
+  digicam.console.meta.graphics = () => {
+    const i = renderer.gpu.adapter?.info;
+    return [i?.vendor, i?.architecture, i?.device, i?.description].filter(Boolean).join(', ') || 'Unknown';
+  };
   digicam.out.numbers = t => { if (t.on) tools.numbers.open(); else tools.numbers.close(); overlay.show(t.on); };
   digicam.out.report = () => tools.copy();
-  digicam.out.record = () => { if (tools.recording) return false; tools.record(60, () => { digicam.tell('Recording saved', 'green'); glass.ask(); }); return true; };
+  digicam.out.record = () => { if (tools.recording) return false; tools.record(60, () => { digicam.console.info('Recording saved', { tone: 'green' }); glass.ask(); }); return true; };
   digicam.attach(engine);
+  // A short link holds the place alone (names/place.ts); the settings stay as they are here.
+  const goTo = (hash: string) => { const at = readHash(hash); if (!at || !engine.restore(engine.fromPlace(at.record))) digicam.tell('This link holds no place', 'amber'); else if (at.missing.includes('settings')) digicam.tell('Its settings were changed; the link does not hold them', 'amber', 8000); glass.ask(); };
+  // ?place=<name> opens a place that stands in no list (ui/by-name.ts), or any scene by its id.
+  const asked = new URLSearchParams(location.search), wanted = asked.get('place');
+  if (opened.startsWith('#at=')) goTo(opened);
+  else if (wanted && !fromHash) engine.loadScene(wanted);
+  // With no place in the address one begins in the menu. `?menu=0` leaves it out, for tools.
+  else if (!opened && !renderer.bare && !['place', 'scenario', 'record', 'measure'].some(k => asked.has(k)) && asked.get('menu') !== '0') digicam.menu?.begin();
+  engine.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   glass.ask();
   // WebKit gives a page no adapter after its device is lost: reload once, keeping
   // the view and the picture, then only when asked. A running benchmark reloads itself with its checkpoint.
@@ -128,11 +154,11 @@ export async function boot(ui: Interface): Promise<void> {
     location.reload();
     return true;
   };
-  addEventListener('hashchange', () => { if (location.hash.startsWith('#state=') && location.hash !== opened) { history.open(location.hash); glass.ask(); } });
+  addEventListener('hashchange', () => { if (location.hash.startsWith('#at=')) goTo(location.hash); else if (location.hash.startsWith('#state=') && location.hash !== opened) { digicam.menu?.leave(); history.open(location.hash); glass.ask(); } });
 
   // Each pass is timed only while its numbers are on screen, during the benchmark, or with ?profile=1.
   if (new URLSearchParams(location.search).get('profile') === '1') renderer.setProfiling('url', true);
-  if (new URLSearchParams(location.search).get('measure') === 'live') said(import('../measure/live').then(({startLive}) => startLive(() => renderer.device)), 'The live measurement did not start');
+  if (new URLSearchParams(location.search).get('measure') === 'live') said(import('./measure/live').then(({startLive}) => startLive(() => renderer.device)), 'The live measurement did not start');
 
   const minute = new URLSearchParams(location.search).get('record');
   if (minute !== null) said(import('./record').then(({ record, offerFile }) => record(renderer, Math.min(600, Number(minute) || 60), offerFile)), 'The recording did not start');
@@ -140,7 +166,7 @@ export async function boot(ui: Interface): Promise<void> {
   let lastFrameTime = performance.now(), view = '', readAt = 0, reading = false;
   const readExposure = (now: number) => {
     // The exposure is read back only while the camera is in the hand.
-    if (digicam.mode !== 'camera' || !digicam.awake || reading || now - readAt < 400) return;
+    if (renderer.bare || digicam.mode !== 'camera' || !digicam.awake || reading || now - readAt < 400) return;
     readAt = now;
     const show = (text: string) => { if (text !== digicam.exposure) { digicam.exposure = text; digicam.touch(); glass.ask(); } };
     if (onFilm(session)) return show(renderer.filmReading ?? '');
@@ -152,28 +178,37 @@ export async function boot(ui: Interface): Promise<void> {
       .catch(() => {}).finally(() => { reading = false; });
   };
   const fade = new Fade(canvas, () => session.markDirty(), () => !!engine.trip);
-  digicam.out.hold = then => fade.hold(then);
+  digicam.out.hold = then => fade.hold(then); digicam.out.drop = () => fade.drop();
+  digicam.out.drawn = () => { const k = session.telemetry?.renderScale; return k ? { size: [Math.floor(camera.width * k), Math.floor(camera.height * k)], less: renderer.gpu.smaller } : null; };
+  digicam.out.again = () => { renderer.gpu.fullAgain(); digicam.touch(); glass.ask(); };
+  digicam.out.peek = then => fade.peek(then); digicam.out.small = () => fade.small ?? undefined;
   const tick = (now: number): void => {
     if (session.scriptedRafActive) return;
     const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
     lastFrameTime = now;
-    const {fast, ...keys} = glass.read(now);
-    if (session.advance(dtSec, digicam.running || digicam.opening ? NO_FLY_INPUT : engine.tick(dtSec, keys, fast))) digicam.touch();
+    // The hands in steps of their own, then what goes by itself.
+    engine.given = NO_FLY_INPUT; glass.read(now);
+    if (!digicam.running && !digicam.opening) engine.pass(dtSec);
+    if (session.advance(dtSec, engine.given, true)) digicam.touch();
     const picture = engine.wantsPicture ? session.pictureFrame(now, engine.askedAt(now)) : null;
     const tel = picture ? picture.tel : engine.previews.busy && !session.dirty ? null : session.frame(now);
     if (tel) {
+      showBare();
       heard(tel);
       if (!tel.held) engine.previews.drawn(canvas);
-      renderDebugOverlay(overlayCanvas, camera, debugCfg, 4.5, 0.6, octreeDebug());
+      renderDebugOverlay(overlayCanvas, session, octreeDebug);
       if (picture?.keep) { const view = engine.saved(); engine.captured(capture(session, canvas, tel, view), view); }
       if (!tel.held) fade.drawn();
     }
     // At rest with nothing on its way: this is the picture, whatever the engine calls it.
     else if ((!standing || digicam.opening === 'shut') && session.lastTelemetry && !session.lastTelemetry.held && !session.lastTelemetry.waiting && !session.wantsFrame(now)) heard({ stands: true });
     readExposure(now);
-    const key = cameraViewKey(camera);
+    // The view, whatever the size of the picture.
+    const key = cameraViewKey({ ...camera, width: 1000, height: 1000 });
     glass.follow(key !== view);
     view = key;
+    glass.suit(now, key, !!tel && !tel.held, session.atRest(now), !fade.busy && !picture && !engine.previews.busy && !engine.trip);
+    glass.settle();
   };
   runFrameLoop(session, canvas, tick, () => digicam.settings.frames);
 }

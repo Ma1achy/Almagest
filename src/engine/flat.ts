@@ -1,0 +1,166 @@
+import type { CameraState, FlightFrames } from '../core/camera';
+import { renderPipeline } from './gpu/pipelines';
+import { FlatTargets } from './flat-targets';
+import { FlatTime } from './flat-time';
+import { FlatView, NEAR_M } from './flat-view';
+import type { FlatRows } from './flat-rows';
+import type { FlatScene } from './flat-scene';
+import code from './shaders/flat.wgsl?raw';
+
+export { FlatScene, Shape, SCREEN } from './flat-scene';
+
+const kinds = [
+  ['Patches', 'triangle-list', 'solid', 1],
+  ['Lines', 'line-list', 'solid', 1],
+  ['Marks', 'triangle-strip', 'mark', 2],
+  ['Letters', 'triangle-strip', 'letter', 3],
+] as const;
+
+const pipelines = new WeakMap<GPUDevice, Map<GPUTextureFormat, Promise<GPURenderPipeline[]>>>();
+export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
+  let formats = pipelines.get(device);
+  if (!formats) pipelines.set(device, formats = new Map());
+  const previous = formats.get(format);
+  if (previous) return previous;
+  const module = device.createShaderModule({ label: 'Flat', code });
+  const blend: GPUBlendState = {
+    color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+    alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+  };
+  const made = Promise.all(kinds.map(([name, topology, stage]) => renderPipeline(device, name, {
+    label: name, layout: 'auto', primitive: { topology },
+    vertex: { module, entryPoint: stage + 'Vertex', constants: { nearM: NEAR_M } },
+    fragment: { module, entryPoint: stage + 'Pixel', targets: [{ format, blend }] },
+    depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' },
+  })));
+  formats.set(format, made);
+  return made;
+}
+
+class Storage {
+  buffer?: GPUBuffer;
+  group?: GPUBindGroup;
+  upload(device: GPUDevice, rows: FlatRows, name: string) {
+    const fresh = !this.buffer || rows.bytes > this.buffer.size;
+    if (fresh && rows.count) {
+      if (rows.bytes > device.limits.maxStorageBufferBindingSize) throw new RangeError('Reduce the number of ' + name + ' to fit this device');
+      this.buffer?.destroy();
+      this.buffer = device.createBuffer({ label: name, size: Math.min(rows.words.byteLength, device.limits.maxStorageBufferBindingSize),
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      this.group = undefined;
+    }
+    return rows.upload(device.queue, this.buffer!, fresh);
+  }
+}
+
+export class FlatHost {
+  readonly view = new FlatView();
+  readonly stats = { frame: 0, bytes: 0, written: 0, marks: 0, lines: 0, triangles: 0, letters: 0, viewMs: 0, uploadMs: 0, submitMs: 0 };
+  readonly time?: FlatTime;
+  private readonly camera = new Storage();
+  private readonly groups = kinds.map(() => new Storage());
+  private readonly context: GPUCanvasContext;
+  private depth?: GPUTexture;
+  private readonly colour: GPURenderPassColorAttachment;
+  private readonly stencil: GPURenderPassDepthStencilAttachment;
+  private readonly pass: GPURenderPassDescriptor;
+  private readonly commands = new Array<GPUCommandBuffer>(1);
+  private constructor(private readonly device: GPUDevice, private readonly canvas: HTMLCanvasElement,
+    private readonly format: GPUTextureFormat, private readonly pipes: GPURenderPipeline[], overlay: boolean, timing: boolean) {
+    const context = canvas.getContext('webgpu');
+    if (!context) throw Error('WebGPU canvas unavailable');
+    this.context = context;
+    context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
+    this.colour = { view: null!, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, overlay ? 0 : 1] };
+    this.stencil = { view: null!, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'discard' };
+    this.pass = { label: 'Flat', colorAttachments: [this.colour], depthStencilAttachment: this.stencil };
+    if (timing && device.features.has('timestamp-query')) this.time = new FlatTime(device);
+  }
+
+  static async create(device: GPUDevice, canvas: HTMLCanvasElement, overlay = false, timing = true) {
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    return new FlatHost(device, canvas, format, await flatPipelines(device, format), overlay, timing);
+  }
+
+  private targets?: FlatTargets;
+  get latest() { return this.targets?.latest; }
+  get offscreen() { return !!this.targets; }
+  set offscreen(on: boolean) {
+    if (on === this.offscreen) return;
+    this.targets?.destroy();
+    this.targets = on ? new FlatTargets(this.device, this.format) : undefined;
+    this.redirected = true;
+  }
+  private redirected = false;
+  present() { this.targets?.present(this.context); }
+  onTime?: () => void;
+  externalTiming = false;
+  draw(scene: FlatScene, camera: CameraState, frames: FlightFrames, force = false) {
+    const start = performance.now(), stats = this.stats, { device, canvas } = this;
+    const { width, height } = camera;
+    const resize = this.depth?.width !== width || this.depth.height !== height || canvas.width !== width || canvas.height !== height;
+    this.view.update(camera, frames, scene.spaces);
+    const views = this.view.rows;
+    let changed = force || resize || this.redirected || views.changed;
+    for (let i = 0; i < scene.groups.length; i++) changed ||= scene.groups[i]!.changed;
+    if (!changed) { stats.written = 0; return false; }
+    const upload = performance.now();
+    stats.viewMs = upload - start;
+    if (resize) {
+      canvas.width = width; canvas.height = height;
+      this.depth?.destroy();
+      this.depth = device.createTexture({ label: 'Flat depth', size: [width, height], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+      this.stencil.view = this.depth.createView();
+    }
+    const previous = this.camera.buffer;
+    stats.written = this.camera.upload(device, views, 'Flat view');
+    stats.bytes = views.bytes;
+    for (let i = 0; i < kinds.length; i++) {
+      const group = this.groups[i]!, rows = scene.groups[i]!, kind = kinds[i]!;
+      stats.bytes += rows.bytes;
+      stats.written += group.upload(device, rows, kind[0]);
+      if (previous !== this.camera.buffer) group.group = undefined;
+      if (rows.count && !group.group) group.group = device.createBindGroup({
+        layout: this.pipes[i]!.getBindGroupLayout(0), entries: [
+          { binding: 0, resource: { buffer: this.camera.buffer! } },
+          { binding: kind[3], resource: { buffer: group.buffer! } },
+        ],
+      });
+    }
+    stats.marks = scene.marks.count; stats.lines = scene.lines.count / 2;
+    stats.triangles = scene.patches.count / 3; stats.letters = scene.letters.count;
+    const submit = performance.now();
+    stats.uploadMs = submit - upload;
+    const encoder = device.createCommandEncoder();
+    this.colour.view = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
+    this.redirected = false;
+    const time = !this.externalTiming && this.time?.available ? this.time : undefined;
+    this.pass.timestampWrites = time?.stamps;
+    const pass = encoder.beginRenderPass(this.pass);
+    for (let i = 0; i < kinds.length; i++) {
+      const count = scene.groups[i]!.count;
+      if (!count) continue;
+      pass.setPipeline(this.pipes[i]!);
+      pass.setBindGroup(0, this.groups[i]!.group!);
+      if (kinds[i]![1] === 'triangle-strip') pass.draw(4, count);
+      else pass.draw(count);
+    }
+    pass.end();
+    time?.resolve(encoder);
+    this.commands[0] = encoder.finish();
+    device.queue.submit(this.commands);
+    stats.frame++;
+    time?.measure(stats.frame, this.onTime);
+    stats.submitMs = performance.now() - submit;
+    return true;
+  }
+
+  destroy() {
+    this.targets?.destroy();
+    this.context.unconfigure();
+    this.depth?.destroy();
+    this.time?.destroy();
+    this.camera.buffer?.destroy();
+    for (const group of this.groups) group.buffer?.destroy();
+  }
+}

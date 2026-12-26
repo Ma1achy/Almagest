@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import buildSrc from '../../src/shaders/photometric/volume/remnant-build.wgsl?raw';
-import table from '../../src/photometric/physics/data/shock-lines.json';
-import { shockLines, SHOCK_WGSL } from '../../src/photometric/physics/nebular/shock';
-import { sectorLight, type Surroundings } from '../../src/photometric/physics/nebular/surroundings';
-import { nebulaGroupRatio } from '../../src/photometric/spectra';
+import buildSrc from '../../src/kinds/remnant/build.wgsl?raw';
+import table from '../../src/makers/galaxy/physics/data/shock-lines.json';
+import { shockLines, SHOCK_WGSL } from '../../src/kinds/remnant/shock';
+import { sectorLight, type Surroundings } from '../../src/makers/galaxy/physics/nebular/surroundings';
+import { nebulaGroupRatio } from '../../src/makers/galaxy/spectra';
 
 const whole = (v: number) => shockLines(v, 1);
 describe('lines of a cooling shock', () => {

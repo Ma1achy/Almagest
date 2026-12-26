@@ -2,14 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { resolveWgslModule } from '../../src/photometric/gpu/wgsl-modules';
+import { resolveWgslModule } from '../../src/engine/gpu/wgsl-modules';
 import {
   SKY_AND_LENSING_ENTRY,
   SKY_AND_LENSING_SOURCES,
   skyAndLensingShaderCode,
-} from '../../src/photometric/sky-and-lensing-shader';
+} from '../../src/engine/light/sky/sky-and-lensing-shader';
 
-const shadersRoot = fileURLToPath(new URL('../../src/shaders/photometric/', import.meta.url));
+const shadersRoot = fileURLToPath(new URL('../../src/', import.meta.url));
 
 function readDiskModule(rel: string): string {
   return fs.readFileSync(path.join(shadersRoot, rel), 'utf8');
@@ -18,9 +18,9 @@ function readDiskModule(rel: string): string {
 describe('sky-and-lensing shader modules', () => {
   it('bundles every module on disk, byte for byte', () => {
     const onDisk = fs
-      .readdirSync(path.join(shadersRoot, 'sky-and-lensing'))
+      .readdirSync(path.join(shadersRoot, 'engine/light/sky'))
       .filter((f) => f.endsWith('.wgsl'))
-      .map((f) => `sky-and-lensing/${f}`);
+      .map((f) => `engine/light/sky/${f}`);
     for (const rel of onDisk) expect(Object.keys(SKY_AND_LENSING_SOURCES)).toContain(rel);
     for (const [rel, src] of Object.entries(SKY_AND_LENSING_SOURCES)) expect(src).toBe(readDiskModule(rel));
   });
@@ -48,7 +48,8 @@ describe('sky-and-lensing shader modules', () => {
     expect(code).toMatch(/@vertex\s+fn vs_main\(/);
     expect(code).toMatch(/@fragment\s+fn fs_main\(/);
     const bindings = [...code.matchAll(/@group\(0\) @binding\((\d+)\)/g)].map((m) => Number(m[1]));
-    expect(bindings).toEqual([0, 1, 2, 3, 4, 6, 7, 12, 14, 15, 27, 28, 29, 19, 20, 16, 17, 18, 23, 24, 25, 26]);
+    // 30 is the first light behind everything (first_plane), one black point when no band shows it.
+    expect(bindings).toEqual([0, 1, 2, 3, 4, 6, 7, 12, 14, 15, 27, 28, 29, 30, 19, 20, 16, 17, 18, 23, 24, 25, 26]);
   });
 
   it('keeps the cirrus gate used when Milky Way stars were disabled', () => {

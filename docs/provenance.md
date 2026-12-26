@@ -18,7 +18,7 @@ Sixteen galaxies are kept for evaluation only. They must not be a source, a pres
 | `merger_parallel_tails` | 4676 | Merger: the Mice (NGC 4676 Straight Tails) | all unchanged |
 
 - 11 December, b46871bba: the first import, with these names. The research note in the same commit gives the pitch angle of NGC 628 as 17 degrees and of M51 as 14. The spiral preset has 17.5.
-- 12 December, 2b21005ba: the numbers move to `generated/config.ts`.
+- 12 December, 2b21005ba: the numbers move to `engine/config.ts`.
 - 13 December, 4307bb28d: three bulge values each of `spiral` and `barred` are derived anew, by the note in `tools/phase0/README.md` from NGC 4254 and NGC 7479.
 - 19 December, cc94642a7: the held-out names leave the labels and notes. Its message says "no shipped number changes here (the re-derivations follow separately)". For the presets they did not follow.
 
@@ -26,7 +26,7 @@ Four more scenarios have the number of a held-out galaxy as their seed. Their fi
 
 ## The spiral preset is under everything
 
-`baseGal` in `src/photometric/presets.ts` starts from a copy of the spiral preset. The elliptical and merger bases, the Milky Way and the measured galaxies go through it. Whatever they do not set themselves is a value of the spiral preset.
+`baseGal` in `src/makers/galaxy/presets.ts` starts from a copy of the spiral preset. The elliptical and merger bases, the Milky Way and the measured galaxies go through it. Whatever they do not set themselves is a value of the spiral preset.
 
 ## Presets and scenarios of unknown origin
 

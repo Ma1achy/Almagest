@@ -1,6 +1,6 @@
 // Length of the noise's structure along the radius over its length across it, by scale: the field smoothed to eddies of a
 // length l and more, rms slope of ln density across the radius over that along it. No light. Also: the two CPU fields against each other. argv: clouds, points per cloud
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any,{generateProceduralSplats}=await import(P+'procedural') as any,{sceneDust,sceneField}=await import(P+'physics/gas/birthplace') as any,Ga=await import(P+'physics/gas/gather') as any,{fastField}=await import('/tools/nebular/craft/field') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any,{generateProceduralSplats}=await import(P+'makers/galaxy/procedural') as any,{sceneDust,sceneField}=await import(P+'makers/galaxy/physics/gas/birthplace') as any,Ga=await import(P+'makers/galaxy/physics/gas/gather') as any,{fastField}=await import('/tools/nebular/craft/field') as any;
 const c=generateProceduralSplats({...findScenario('milky_way')!.params}).structureCtx,pc=1000*c.gas!.kpcPerUnit,dust=sceneDust(c),field=sceneField(dust),fast=fastField(dust);
 const N=+(process.argv[2]??40),K=+(process.argv[3]??400),all=c.hii!.clusters.map((x:any)=>x.gather).filter((g:any)=>g&&g.pull>0),step=Math.max(1,Math.floor(all.length/N)),clouds=all.filter((_:any,i:number)=>i%step===0).slice(0,N);
 let seed=11;const rnd=()=>{seed=(seed+0x6D2B79F5)|0;let q=Math.imul(seed^seed>>>15,1|seed);q=q+Math.imul(q^q>>>7,61|q)^q;return((q^q>>>14)>>>0)/4294967296;};

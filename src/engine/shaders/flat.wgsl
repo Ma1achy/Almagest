@@ -1,0 +1,98 @@
+struct View {
+  origin: vec3f, pixelX: f32,
+  residual: vec3f, pixelY: f32,
+  right: vec3f, focalPx: f32,
+  down: vec3f, metres: f32,
+  back: vec3f, shift: f32,
+}
+struct Point {
+  high: vec3f, colour: u32,
+  low: vec3f, frame: u32,
+}
+struct Mark {
+  point: Point,
+  sizePx: f32, leastPx: f32, shape: u32, diameterM: f32,
+}
+struct Letter {
+  point: Point,
+  offsetPx: vec2f, dotPx: f32, size: u32, bits: vec4u,
+}
+@group(0) @binding(0) var<storage, read> views: array<View>;
+@group(0) @binding(1) var<storage, read> vertices: array<Point>;
+@group(0) @binding(2) var<storage, read> marks: array<Mark>;
+@group(0) @binding(3) var<storage, read> letters: array<Letter>;
+
+override nearM: f32;
+
+fn pixels() -> vec2f { return vec2f(views[0].pixelX, views[0].pixelY); }
+
+fn clip(p: Point) -> vec4f {
+  if p.frame == 0xffffffffu {
+    return vec4f(p.high.xy * pixels() + vec2f(-1, 1), 1, 1);
+  }
+  let v = views[p.frame];
+  let d = (p.high - v.origin) + (p.low - v.residual);
+  let xy = vec2f(dot(v.right, d), dot(v.down, d));
+  return vec4f(xy * pixels() * v.focalPx * v.metres, nearM, (v.shift - dot(v.back, d)) * v.metres);
+}
+
+struct Solid {
+  @builtin(position) pos: vec4f,
+  @location(0) @interpolate(flat) colour: u32,
+}
+
+@vertex fn solidVertex(@builtin(vertex_index) i: u32) -> Solid {
+  let v = vertices[i];
+  return Solid(clip(v), v.colour);
+}
+
+@fragment fn solidPixel(s: Solid) -> @location(0) vec4f {
+  return unpack4x8unorm(s.colour);
+}
+
+fn corner(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)); }
+
+struct Sign {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) @interpolate(flat) colour: u32,
+  @location(2) @interpolate(flat) shape: u32,
+}
+
+@vertex fn markVertex(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Sign {
+  let m = marks[n];
+  let pos = clip(m.point);
+  let size = max(max(m.sizePx, m.leastPx) * pos.w, m.diameterM * views[0].focalPx);
+  let uv = 2.0 * corner(i) - 1.0;
+  return Sign(pos + vec4f(uv * pixels() * (0.5 * size), 0, 0), uv, m.point.colour, m.shape);
+}
+
+@fragment fn markPixel(s: Sign) -> @location(0) vec4f {
+  let a = abs(s.uv);
+  if ((s.shape == 0u && dot(a, a) > 1.0) ||
+     (s.shape == 2u && a.x + a.y > 1.0) ||
+     (s.shape == 3u && min(a.x, a.y) > 0.25)) { discard; }
+  return unpack4x8unorm(s.colour);
+}
+
+struct Glyph {
+  @builtin(position) pos: vec4f,
+  @location(0) dotAt: vec2f,
+  @location(1) @interpolate(flat) colour: u32,
+  @location(2) @interpolate(flat) bits: vec4u,
+}
+
+@vertex fn letterVertex(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Glyph {
+  let g = letters[n];
+  let pos = clip(g.point);
+  let dots = corner(i) * vec2f(f32(g.size & 255u), f32(g.size >> 8u));
+  let offset = (g.offsetPx + g.dotPx * dots) * pixels() * pos.w;
+  return Glyph(pos + vec4f(offset, 0, 0), dots, g.point.colour, g.bits);
+}
+
+@fragment fn letterPixel(g: Glyph) -> @location(0) vec4f {
+  let p = vec2u(g.dotAt);
+  let bit = (p.y & 3u) * 8u + p.x;
+  if ((g.bits[p.y >> 2u] & (1u << bit)) == 0u) { discard; }
+  return unpack4x8unorm(g.colour);
+}

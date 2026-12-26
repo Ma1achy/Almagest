@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import shader from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
-import bins from '../../src/shaders/photometric/meter-bins.wgsl?raw';
-import { AUTO_EXPOSURE_MIN_LOG2 } from '../../src/photometric/camera-optics';
+import shader from '../../src/engine/camera/shaders/auto-exposure-hist.wgsl?raw';
+import bins from '../../src/engine/camera/shaders/meter-bins.wgsl?raw';
+import { AUTO_EXPOSURE_MIN_LOG2 } from '../../src/engine/camera/camera-optics';
 import { defaultSessionState } from '../../src/session/renderer-session';
-import { installIdeal, installLook } from '../../src/graph/observe';
-import { meterWeights } from '../../src/photometric/observe/tone';
-import { EYE_BANDS, EYE_HA_BANDS } from '../../src/photometric/physics/cones';
-import { bandMean, lineFilterWeight } from '../../src/photometric/physics/gas/lines';
+import { installIdeal, installLook } from '../../src/engine/camera/graph/observe';
+import { meterWeights } from '../../src/engine/camera/observe/tone';
+import { EYE_BANDS, eyeBands } from '../../src/makers/galaxy/physics/cones';
+import { bandMean, lineFilterWeight } from '../../src/makers/galaxy/physics/gas/lines';
 
 // Stops taken off white for a frame of blocks, given in log2 surface brightness.
 function patchExcess(stops: number[]) {
@@ -18,7 +18,7 @@ function patchExcess(stops: number[]) {
     @group(0) @binding(0) var<storage, read> samples: array<f32>;
     @group(0) @binding(1) var<storage, read_write> result: array<f32>;
     @group(0) @binding(2) var<storage, read> u_ae: Tone;
-    var<private> sh_counts: array<u32, 192>;
+    var<private> sh_counts: array<u32, 256>;
     fn wide_meter() -> bool { return false; }
     ${bins.slice(bins.indexOf('fn level_width'))}
     ${part('fn level_percentile', '// Meter each optical image')}
@@ -51,12 +51,12 @@ describe('meter of a developed look', () => {
     installLook(obs, 'eye'); expect(meterWeights(obs)).toEqual(plain);
     installLook(obs, 'signature');
     const w = meterWeights(obs), line = (ids: readonly string[], um: number) => ids.map(id => lineFilterWeight(id, um));
-    expect(dot(w, line(EYE_HA_BANDS, .6563))).toBeCloseTo(dot(plain, line(EYE_BANDS, .6563)), 6);
+    expect(dot(w, line(eyeBands(5), .6563))).toBeCloseTo(dot(plain, line(EYE_BANDS, .6563)), 6);
     for (const k of [3500, 5000, 10000, 30000]) {
       const star = EYE_BANDS.map(id => bandMean(id, um => 1/(um**3*Math.expm1(14387.769/(um*k)))));
       expect(Math.abs(dot(w, star)/dot(plain, star)-1)).toBeLessThan(.03);
     }
     // H-beta and [O III] stay positive and close.
-    for (const um of [.4861, .5007]) expect(Math.abs(dot(w, line(EYE_HA_BANDS, um))/dot(plain, line(EYE_BANDS, um))-1)).toBeLessThan(.45);
+    for (const um of [.4861, .5007]) expect(Math.abs(dot(w, line(eyeBands(5), um))/dot(plain, line(EYE_BANDS, um))-1)).toBeLessThan(.45);
   });
 });

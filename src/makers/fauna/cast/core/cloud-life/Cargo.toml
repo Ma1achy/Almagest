@@ -1,0 +1,7 @@
+[package]
+name = "cloud-life"
+version = "0.1.0"
+edition = "2021"
+description = "Bodies of life with no ground under it (cloud/cloud-life): films, cells and cords from the shared builder. Its light is in being.wgsl; the march of the giant's air is not here."
+[dependencies]
+body = { path = "../body" }

@@ -1,3 +1,4 @@
+import { barePanel, pictureMode } from './app/bare-picture';
 import { missingLight, runFrameLoop } from './session/frame-loop';
 // Headless entry (headless.html): one RendererSession on a bare canvas, with no UI, banner or
 // stamp. Batch tools drive it through window.__galaxySession; Galaxy-JEPA's
@@ -6,9 +7,9 @@ import { missingLight, runFrameLoop } from './session/frame-loop';
 // headless render settles exactly as the app does.
 
 import type { CameraControlMode, CameraState } from './core/camera';
-import type { ObsState, ProceduralGalaxyParams, SurveyPresetId } from './photometric/types';
-import type { BodyScene } from './photometric/body/scene';
-import { INITIAL_SCENARIO } from './photometric/generated/config';
+import type { ObsState, ProceduralGalaxyParams, SurveyPresetId } from './makers/galaxy/types';
+import type { BodyScene } from './engine/body/scene';
+import { INITIAL_SCENARIO } from './engine/config';
 import {
   NO_FLY_INPUT,
   RendererSession,
@@ -32,7 +33,7 @@ export interface HeadlessSessionApi {
   setInstrument: (instrument: { surveyPreset?: SurveyPresetId; obs?: Partial<ObsState> }) => void;
   setCameraMode: (mode: CameraControlMode) => void;
   setCamera: (patch: Partial<CameraState>) => void;
-  /** Put a star system in the scene (photometric/body/scene.ts), or take it out. */
+  /** Put a star system in the scene (engine/body/scene.ts), or take it out. */
   setBodies: (scene: BodyScene | null) => void;
   /** The scene's place in the catalogue's universe, while `obs.universeSky` is on. */
   universe: () => RendererSession['universe'];
@@ -46,7 +47,7 @@ export interface HeadlessSessionApi {
   exposure: () => Promise<number[]>;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
   picture: () => Promise<string>;
-  /** Any number of registered bands, each with a colour (photometric/observe/band-colours.ts); returns what is wrong, if anything. */
+  /** Any number of registered bands, each with a colour (engine/camera/observe/band-colours.ts); returns what is wrong, if anything. */
   bandPalette: RendererSession['applyBandPalette'];
   /** The renderer itself, for tools that must reach inside it. */
   renderer: RendererSession['renderer'];
@@ -62,16 +63,28 @@ declare global {
   interface Window {
     __galaxySession?: HeadlessSessionApi;
     /** Set by a tool before the page loads: called once with the session, before its first frame. */
-    __beforeFrames?: (session: HeadlessSessionApi) => void;
+    __beforeFrames?: (api: HeadlessSessionApi, session: RendererSession) => void;
   }
 }
 
 async function boot(): Promise<void> {
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
-  const scenarioId = new URLSearchParams(location.search).get('scenario') ?? INITIAL_SCENARIO;
+  const query = new URLSearchParams(location.search), picture = pictureMode(query);
+  const scenarioId = query.get('scenario') ?? INITIAL_SCENARIO;
   const session = await RendererSession.create(canvas, () =>
     defaultSessionState(Math.max(256, window.innerWidth), Math.max(256, window.innerHeight), scenarioId),
-  scenarioId);
+  scenarioId, picture);
+  const showBare = barePanel(session);
+  if (picture.bare && query.has('place')) {
+    const { loadUniversePlace } = await import('./app/bench/load-place');
+    const { findPlace } = await import('./app/bench/places');
+    await loadUniversePlace(session, findPlace(query.get('place')!));
+  }
+  if (picture.bare && query.has('cells')) {
+    const channel = query.get('cells');
+    if (channel !== 'dust' && channel !== 'stars' && channel !== 'ionised' && channel !== 'gas' && channel !== 'whole') throw Error('Choose dust, gas, ionised, stars or whole');
+    Object.assign(session.debug, { showOctree: true, octreeChannel: channel, fillCells: query.get('fill') === '1' });
+  }
   // The batch perf tools read per-pass GPU timings from this entry.
   session.renderer.setProfiling('headless', true);
 
@@ -132,7 +145,7 @@ async function boot(): Promise<void> {
     },
   };
 
-  window.__beforeFrames?.(window.__galaxySession);
+  window.__beforeFrames?.(window.__galaxySession, session);
 
   let lastFrameTime = performance.now();
   const tick = (now: number): void => {
@@ -140,7 +153,7 @@ async function boot(): Promise<void> {
       const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
       lastFrameTime = now;
       session.advance(dtSec, NO_FLY_INPUT);
-      session.frame(now);
+      if (session.frame(now) && picture.bare && query.get('numbers') !== '0') showBare();
     }
   };
   runFrameLoop(session, canvas, tick);

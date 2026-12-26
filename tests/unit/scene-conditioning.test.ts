@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { parseSceneConditioning } from '../../src/photometric/scene-conditioning';
+import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { parseSceneConditioning } from '../../src/makers/galaxy/scene-conditioning';
 
 describe('versioned scene conditioning', () => {
   it('preserves a seeded scene for a no-op and replays a mock model edit deterministically', () => {

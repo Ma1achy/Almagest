@@ -56,7 +56,7 @@ try {
   const guard = chip ? await guardPage(page, { job: `soak ${W}x${H} seed ${seed}${errors ? ' errors' : ''}`, build: buildId(join(root, 'src')), probing: .25, own: errors, end: () => { void close().finally(() => process.exit(STOPPED)); } }) : null;
   if (!chip) {
     // Without a chip the first frame shown on a canvas loses the device, and starting takes minutes.
-    const own = 'src/measure/offscreen.ts', { code } = await transformWithEsbuild(readFileSync(join(here, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
+    const own = 'src/app/measure/offscreen.ts', { code } = await transformWithEsbuild(readFileSync(join(here, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
     await page.addInitScript(`${code}\n__offscreen.drawOffscreen();`);
     await page.addInitScript(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 || ms === 60000 ? 9e5 : ms, ...a); });
   }
@@ -93,7 +93,7 @@ try {
     setting: () => set({ obs: pick([{ enableDust: false }, { enableDust: true }, { exposureScale: .5 + random() }, { filmDevice: 'portra_lab' }, { filmDevice: 'telescope' }]) }),
     resize: async () => { for (let i = 0; i < 8; i++) { await page.setViewportSize({ width: Math.round(W * (.5 + most * random())), height: Math.round(H * (.5 + most * random())) }); await page.waitForTimeout(chip ? 30 : 100); } await page.setViewportSize({ width: W, height: H }); },
     hide: async () => { await page.evaluate(() => dispatchEvent(new Event('pagehide'))); const a = (await read()).frames; await page.waitForTimeout(1500); const b = (await read()).frames; if (b > a + 2) bad.push(`${b - a} frames while hidden`); await page.evaluate(() => dispatchEvent(new Event('pageshow'))); },
-    planet: async () => { await page.evaluate(async () => { const [t, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map(f => import(f))), g = window.__galaxySession, scene = b.twoSuns(); g.setBodies(scene); g.setCamera(t.poses(scene, u.galaxyScale(g.state().params)).near); }); await frames(3, slow); await page.evaluate(() => window.__galaxySession.setBodies(null)); await set({ scene: { preset: 'spiral' } }); },
+    planet: async () => { await page.evaluate(async () => { const [t, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/engine/body/scene.ts', '/src/makers/galaxy/scene/units.ts'].map(f => import(f))), g = window.__galaxySession, scene = b.twoSuns(); g.setBodies(scene); g.setCamera(t.poses(scene, u.galaxyScale(g.state().params)).near); }); await frames(3, slow); await page.evaluate(() => window.__galaxySession.setBodies(null)); await set({ scene: { preset: 'spiral' } }); },
   };
   const spoilt = {
     refuse: async () => { const pass = pick(['cull-count', 'dust-volume', 'raster-tiles', 'scene', 'auto-exposure']); await page.evaluate(p => { globalThis.__spoil.refuse = p; }, pass); await set({ camera: { azDeg: random() * 360 } }); await frames(6, slow); const r = await note(`refused ${pass}`); if (!r.out.includes(pass)) bad.push(`${pass} was refused and not left out`); await page.evaluate(() => { globalThis.__spoil.refuse = null; }); await set({ obs: { exposureScale: .5 + random() } }); await frames(3, slow); if ((await read()).out.length) bad.push(`${pass} did not come back`); },

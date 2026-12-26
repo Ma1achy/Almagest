@@ -1,7 +1,7 @@
 import rays from './rays.json' with { type: 'json' };
 import {sample} from './measure';
-import {PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS} from '../../src/photometric/generated/config';
-import {bandKernel} from '../../src/photometric/observe/psf';
+import {PHYSICAL_CAMERA_PRESETS as cameras, REGISTERED_BANDS} from '../../src/engine/config';
+import {bandKernel} from '../../src/engine/camera/observe/psf';
 
 // Use the same radii and folded angles as the empirical fits. These faint
 // wings can approach the f32 FFT noise floor, so also evaluate the double

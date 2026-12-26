@@ -1,2 +1,2 @@
-const {nebularLines}=await import('/src/photometric/physics/gas/nebula') as any,{params}=await import('/src/photometric/physics/data/params') as any;
+const {nebularLines}=await import('/src/makers/galaxy/physics/gas/nebula') as any,{params}=await import('/src/makers/galaxy/physics/data/params') as any;
 for(const U of [-4,-3.7,-3.5,-3])for(const a of [2,4]){const l=nebularLines({q:1,log10U:U,oh:params.solarOH,ageYr:a*1e6,neCm3:.1});console.log('U',U,a,'Myr N',(l.NII6584/l.Ha).toFixed(2),'S6716',(l.SII6716/l.Ha).toFixed(2),'S6731',(l.SII6731/l.Ha).toFixed(2),'x.56',(.56*l.SII6716/l.Ha).toFixed(2));}

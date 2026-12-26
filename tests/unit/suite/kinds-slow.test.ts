@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import type { Made } from '../../../src/engine/kind';
 import { onSite } from '../../../src/engine/scene';
-import { form } from '../../../src/fauna/core';
+import { form } from '../../../src/makers/fauna/core';
 import { KINDS } from '../../../src/kinds/index';
 import { redDeer, someDeer } from '../../../src/kinds/red-deer/index';
 import { freeTests, isSlow } from '../kinds/free';

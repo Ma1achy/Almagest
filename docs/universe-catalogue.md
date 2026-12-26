@@ -156,7 +156,7 @@ MEASURED by `time.ts`, one core of a 2.1 GHz server chip, Node 22, nothing else 
 3. Four workers: nearly four times.
 4. The noise is a third of a tile, and neighbours make much of it twice. Tiles made in blocks of eight would save more than half. Not done.
 
-**Small changes outside `src/universe/`,** both in `census/galaxy.ts`: an arrival carries its number (`slot`), and `arrivalAt` works out one arrival without listing the rest. No record changes. Nothing in the renderer, the shaders or the deep field was touched.
+**Small changes outside `src/universe/`,** both in `universe/census/galaxy.ts`: an arrival carries its number (`slot`), and `arrivalAt` works out one arrival without listing the rest. No record changes. Nothing in the renderer, the shaders or the deep field was touched.
 
 ## 7. Scenes
 

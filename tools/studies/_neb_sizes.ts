@@ -1,7 +1,7 @@
 // The regions measured the way catalogues are: light on the sky, not the map's own front. argv: out.json
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';const T0=Date.now(),file=process.argv[2]!+'l',done=new Set(existsSync(file)?readFileSync(file,'utf8').trim().split('\n').map(l=>JSON.parse(l).id):[]);
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');
-const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'physics/gas/birthplace') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const hc=await import(P+'makers/galaxy/scene/hii-clusters') as any,Fr=await import(P+'makers/galaxy/physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'makers/galaxy/physics/gas/birthplace') as any;
 const s=generateProceduralSplats({...findScenario('milky_way')!.params,gatheredClouds:process.env.GATHER!=='0',regionHistory:process.env.PAST!=='0'}),c=s.structureCtx,pc=1000*c.gas!.kpcPerUnit,dd=sceneDust(c),mean=hc.discMean(c,c.gas!),field=sceneField(dd);
 const A=2.59e-13,PC=3.0857e18,n=+(process.env.DIRS||48),out:any[]=[],all=c.hii!.clusters;
 // one in k of all, and every bright one on top (weight says how many each stands for)
