@@ -91,7 +91,7 @@ export class LivingClouds {
         (block ? Promise.resolve({ lumps: block }) : this.store.ask<{ lumps: Int8Array }>({ planet: p, radiusM, lumps: true })).then(({ lumps }) => CloudPasses.create(this.device, cloudSources(), light, pages, block = lumps, w, h, { ...cost.set, top })).then(x => {
           this.building = false;
           // Gone, or its pages are of another size by now: the next picture asks again.
-          if (this.gone || x.pageSide !== this.pages[0]!.size) { x.destroy(); this.again(); return; }
+          if (this.gone || this.globeOf !== globe || x.pageSide !== this.pages[0]?.size) { x.destroy(); this.again(); return; }
           this.passes?.destroy(); this.passes = x; x.setStates(this.pages, this.states!); this.key = key; this.airKey = airKey; this.n = 0; this.last = ''; this.fresh = true; this.darken(); this.again();
         }, e => { this.building = false; this.failed = true; console.error('The clouds cannot be drawn.', e); this.again(); });
       }
@@ -148,7 +148,10 @@ export class LivingClouds {
     // Evened out over some pictures, whose times are never quite even. A clock that stands mixes the half hours, whatever ran before: a moment is one picture.
     const now = on ? gone * WEATHER_STEP_H / v.seconds! : 0; this.speed = on && this.speed ? this.speed + (now - this.speed) * 0.1 : now;
     const stride = this.stride = strideFor(this.speed), step = Math.floor(this.steps / stride) * stride;
-    if (globe !== this.globeOf) { this.globeOf = globe; this.cells.clear(); this.shown = null; }
+    if (globe !== this.globeOf) {
+      this.globeOf = globe; this.cells.clear(); this.shown = null; this.pages = []; this.states = null;
+      this.failed = false; this.refusedPages = ''; this.last = '';
+    }
     const there = this.show(place, step, stride, R);
     if (this.job) return;
     // While the clock goes on, the state after next is made ahead, or the one before where it runs back: at the step it is there.
@@ -156,6 +159,9 @@ export class LivingClouds {
     const keep = new Set(wanted.map(c => c.key)); for (const k of this.cells.keys()) if (!keep.has(k)) this.cells.delete(k);
     const missing = wanted.filter(c => !this.cells.has(c.key));
     if (!missing.length) return;
+    const request = JSON.stringify(missing.map(x => x.key));
+    if (request === this.refusedPages) return;
+    if (this.refusedPages) { this.failed = false; this.refusedPages = ''; }
     this.job = true;
     this.store.ask<{ pages: PageData[] }>({ planet: p, radiusM, pages: { ...place, cells: missing.map(({ step, page }) => ({ step, page })) } }).then(({ pages }) => {
       this.job = false;
@@ -164,9 +170,16 @@ export class LivingClouds {
       missing.forEach((c, i) => this.cells.set(c.key, pages[i]!));
       // Shown even where the clock has run on in the meantime: a fast clock would else never see any.
       this.show(place, step, stride, R); this.again();
-    // `job` stays set: a worker that fails once is not asked again in every picture. The clouds stay as they are.
-    }).catch((e: unknown) => { this.failed = true; noteFault('The clouds of the living planet could not be laid out.', String(e)); this.again(); });
+    }).catch((e: unknown) => {
+      this.job = false;
+      if (globe === this.globeOf) {
+        this.refusedPages = request; this.failed = true;
+        noteFault('The clouds of the living planet could not be laid out.', String(e));
+      }
+      this.again();
+    });
   }
+  private refusedPages = '';
   private globeOf: Globe | null = null;
 
   encode(enc: GPUCommandEncoder): void {

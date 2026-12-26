@@ -26,7 +26,7 @@ async function built(t, change = () => {}) {
 /** The march and all that belongs to a galaxy, over the start. */
 async function marched(t, change) {
   const s = await built(t, change), v = s.r.dustVolume;
-  v.bind(...Array.from({ length: 7 }, () => t.thing()));
+  v.bind(...Array.from({ length: v.bind.length }, () => t.thing()));
   await v.vt.ready;
   return { ...s, v };
 }
@@ -96,7 +96,10 @@ for (const f of [F, HDR]) p.pipelines(f);
   // Rings, a star's surface, a black hole: alone and together.
   ...Object.fromEntries([['ring'], ['star'], ['hole'], ['ring', 'star'], ['ring', 'star', 'hole']].map(parts => [`worlds with ${parts.join(', ')}`, async t => {
     const { BodyPass } = await t.load('engine/body/pass.ts'), p = new BodyPass(t.device());
-    p.choose({ frame: { id: 'here' }, spheres: [Object.fromEntries(parts.map(k => [k, {}]))] }); if (!p.sets.size) throw Error('No part was asked for'); for (const l of p.layers) { l?.ask?.(); if (l?.skyReady) { l.sky = { code: '' }; l.skyReady(); } }
+    p.choose({ frame: { id: 'here' }, spheres: [Object.fromEntries(parts.map(k => [k, {}]))] });
+    await p.whole();
+    if (!p.sets.size) throw Error('No body trace was built');
+    for (const l of p.layers) { l?.ask?.(); if (l?.skyReady) { l.sky = { code: '' }; l.skyReady(); } }
   }])),
   'things on worlds': async t => {
     const { Pipes } = await t.load('engine/surface/pipes.ts'), { KINDS } = await t.load('kinds/index.ts'), p = new Pipes(t.device(), () => {});

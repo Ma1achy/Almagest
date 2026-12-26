@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import lib from '../../src/kinds/nebula/shaders/neb-fields.wgsl?raw';
-import probe from '../../src/kinds/nebula/shaders/neb-fields-probe.wgsl?raw';
+import lib from './neb-fields.wgsl?raw';
+import probe from './neb-fields-probe.wgsl?raw';
 import grid from '../../src/makers/galaxy/physics/data/nebular-lines.json';
 import { alphaFePrior, composition, depletionStrength } from '../../src/makers/galaxy/physics/abundances';
 import { gridLogU, lineBandFlux, nebularLines, nebularRestUm } from '../../src/makers/galaxy/physics/gas/nebula';

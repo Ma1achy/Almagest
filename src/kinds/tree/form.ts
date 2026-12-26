@@ -24,15 +24,26 @@ const tipOf = (S: Species) => S.shoot.extra;
 
 export interface Bunch { at: V3; reachM: number }
 export interface Form { S: Species; K: Skel; puts: (Put | null)[]; bunches: Bunch[]; /** Radius round the foot that holds all of it, m. */ reachM: number; shoots: Shoot[]; /** For each of `puts`: how open it lies, and the clearest way out. */ sky: { open: number; out: V3 }[] }
+export const placeOf = (k: FormKey): Place => ({ ...(k.as ?? { ...STANDS[k.stand]!, seed: 17 + 31 * k.stand }), g: k.g / 10 });
+const variants = new WeakMap<Species, Shoot[]>();
 const held = new Map<string, Form>(), HELD = 24;
 export function formOf(k: FormKey): Form {
   const name = nameOf(k), had = held.get(name);
   if (had) { held.delete(name); held.set(name, had); return had; }
   const own = speciesOf(k.species), S = k.bare && !own.evergreen && tipOf(own) ? { ...own, shoot: { ...own.shoot, extra: undefined } as Species['shoot'] } : own;
-  const K = k.log ? lying(k.log) : grow(S, k.as ? { ...k.as, g: k.g / 10 } : { ...STANDS[k.stand]!, seed: 17 + 31 * k.stand, g: k.g / 10 });
-  const shoots = Array.from({ length: VARIANTS }, (_, i) => shoot(S.shoot, S.leaf, 31 * i + 7));
+  const K = k.log ? lying(k.log) : grow(S, placeOf(k));
+  let shoots = variants.get(S);
+  if (!shoots) {
+    shoots = Array.from({ length: VARIANTS }, (_, i) => shoot(S.shoot, S.leaf, 31 * i + 7));
+    variants.set(S, shoots);
+  }
   const made = { S, K, shoots, ...gather(K, K.at.length ? shootRadiiM(own, shoots, k.bare) : []) };
-  const sky = openings(made), f: Form = { ...made, sky, puts: made.puts.map((p, i) => p && { ...p, lit: litBy(sky[i]!.open) }) };
+  let sky: Form['sky'] | undefined, puts: Form['puts'] | undefined;
+  const f: Form = {
+    ...made,
+    get sky() { return sky ??= openings(made); },
+    get puts() { return puts ??= made.puts.map((p, i) => p && { ...p, lit: litBy(f.sky[i]!.open) }); },
+  };
   held.set(name, f); if (held.size > HELD) held.delete(held.keys().next().value!);
   return f;
 }

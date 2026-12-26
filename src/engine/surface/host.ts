@@ -17,30 +17,30 @@ import type { Bands, BodyFrame } from '../body/frame';
 import { airFor } from '../body/air-for';
 import type { BodyPass } from '../body/pass';
 import type { BodyScene } from '../body/scene';
-import { nearGrounds } from './near-grounds';
+import { carriedGround, nearGrounds } from './near-grounds';
 import { retire } from '../gpu/retired';
 import { Builds } from '../builds';
-import { ERROR_PX, MOST_ITEMS, inPixels, outOfRange, pick } from '../choose';
+import { ERROR_PX, MOST_ITEMS, inPixels, outOfRange } from '../choose';
 import type { Fields } from '../fields/index';
 import { LEVEL_GROUND, fieldsWith } from '../fields/near';
 import { FramesNow, seen, type Seen } from '../items';
 import type { JobSource, Jobs } from '../jobs';
 import type { AnyKind, Made } from '../kind';
 import { MatterTable } from '../matter/table';
-import { cellLevel, placing, settingsOf, type NearGround } from '../place';
+import { placing, settingsOf } from '../place';
 import type { Things } from '../things';
-import { carriedWords } from '../light/carried';
 import { inLight, sunNow, SunView, type SunNow } from '../light/sun';
 import { SQUARES, TEXELS, inSquare, reaches } from '../light/view';
 import { SECOND } from '../../universe/clock';
 import { Closing, soon } from '../ahead';
-import { Chooser, Detail, NEAR_M, PART_CORNERS, Refused, cornersOf, each, levelKey, sizeOf, within, type Draw } from './draws';
+import { Chooser, Detail, NEAR_M, PART_CORNERS, Refused, cornersOf, each, levelKey, sizeOf, type Draw } from './draws';
 import { around, boxOf, cut, headOf, worldOf, type Box, type SoilAt } from './frame';
 import { HEAD } from './head';
 import { POOL_MOST_WORDS } from './pool';
+import { Visible, packLevels } from './visible';
 import { LEVEL_ROWS, Pipes } from './pipes';
 import { Planes, type Layer } from './planes';
-import { Points, asPoint, farOnes, whiteOf, type Far } from './points';
+import { Points, asPoint, whiteOf, type Far } from './points';
 import { Residents, type Resident } from './residents';
 
 /** Most that made meshes may bring to the graphics card in one frame, bytes; for builds, ms. */
@@ -63,6 +63,8 @@ export interface HostOptions {
 export class ItemHost {
   /** For the debug panel: things drawn, too small, over the cap, without room, pixels of error allowed, and why nothing is drawn. */
   readonly state = { drawn: 0, points: 0, casting: 0, small: 0, over: 0, noRoom: 0, waiting: 0, cut: 0, errorPx: ERROR_PX, why: '' };
+  readonly visible = new Visible();
+  holding = false;
   on = false;
   ready = true;
 
@@ -106,6 +108,8 @@ export class ItemHost {
     // After a pause or a jump nothing has been seen in between: what comes then still comes in slowly.
     this.clock += Math.min(Math.max(seconds, 0), 0.05);
     const was = this.layer.light;
+    this.visible.reset(); this.holding = false;
+    this.state.over = this.state.cut = this.state.noRoom = 0;
     this.draws = []; this.casters = [[], [], []]; this.lights = [];
     this.things.follow(this.o.kinds, this.body.scene);
     const wants = !this.things.none;
@@ -113,6 +117,7 @@ export class ItemHost {
     if (this.body.life) this.body.life.mirrors = wants;
     this.mirrors = false;
     this.on = wants && this.prepare(camera, flight, bands, solidAngle);
+    this.holding ||= wants && !!this.body.scene && this.pipes?.idle === false;
     if (!this.on) { this.sun.off(); this.sun.carry(null); }
     this.body.shade();
     if (!wants) { this.lampViews = []; this.layLamps(camera, flight, bands); this.body.fume(null); this.state.why = ''; this.settled(true); }
@@ -135,16 +140,20 @@ export class ItemHost {
     if (!scene || !f?.order.length) return no('Things are drawn only near a star system: there is no light for them elsewhere yet.');
     if (this.o.leftOut('items')) return no('The pass that draws things was left out after an error.');
     const now = new FramesNow(camera, flight, scene.time), focal = cameraFocalPx(camera);
-    const fields = this.fieldsNow();
-    const near = this.fill(scene, now, flight);
+    const { on, grounds } = nearGrounds(scene, now, flight, this.o.kinds, this.things.chosen, () => this.jobs);
+    const fields = this.fieldsNow(on);
+    const placer = this.things.placer;
+    placer.update(on, grounds, k => settingsOf(k, this.things.chosen[k.with ?? k.id]), () => this.jobs, this.places, this.clock, focal);
+    this.visible.dropped.groundCells = placer.omitted;
+    this.holding = placer.holding;
     const all = [...this.around(now)];
     this.layMist(scene, all, f, bands, this.carriedNow(camera));
-    const picked = pick(all, camera, focal), far = farOnes(all, camera, focal), sun = this.sunLast = sunNow(scene, f, now, this.sunLast);
+    const { picked, far } = this.visible.pick(all, camera, focal), sun = this.sunLast = sunNow(scene, f, now, this.sunLast);
     // What stands beside the picture or behind the eye may still throw its shadow into it.
-    const inPicture = new Set(picked.items), lamps = this.o.leftOut('sun-view') ? [] : this.lampViews, beside = sun || lamps.length ? all.filter(s => !inPicture.has(s) && !outOfRange(s) && (sun && SQUARES.some((w, k) => inSquare(inLight(s, sun, k), s.entry.reachM, w)) || lamps.some(l => inLamp(l, s.at, s.entry.reachM)))).slice(0, MOST_ITEMS - picked.items.length) : [];
+    const inPicture = new Set(picked.items), lamps = this.o.leftOut('sun-view') ? [] : this.lampViews, beside = sun || lamps.length ? this.visible.beside.take(all.filter(s => !inPicture.has(s) && !outOfRange(s) && (sun && SQUARES.some((w, k) => inSquare(inLight(s, sun, k), s.entry.reachM, w)) || lamps.some(l => inLamp(l, s.at, s.entry.reachM)))), MOST_ITEMS - picked.items.length, s => ({ key: s.entry.key, radiusPx: s.entry.reachM * focal / s.originM })) : [];
     Object.assign(this.state, { small: picked.small, over: picked.over });
     if (!picked.items.length && !beside.length && !far.length && !this.body.loose) return no('', this.things.placer.idle);
-    const pipes = (this.pipes ??= new Pipes(this.device, this.o.onReady)).with(!!this.fume), R = this.residents ??= new Residents(this.device, MOST_ITEMS, m => this.table.add(m)), S = this.sun;
+    const pipes = (this.pipes ??= new Pipes(this.device, this.o.onReady)).with(!!this.fume, scene.frame.id, this.things.edits), R = this.residents ??= new Residents(this.device, MOST_ITEMS, m => this.table.add(m)), S = this.sun;
     R.next();
     R.pool.allow(this.roomOf(scene));
     // Until its shaders are here a thing stays a mesh as long as that is large enough.
@@ -167,16 +176,18 @@ export class ItemHost {
       R.pool.touch(at, HEAD.words);
       return resident;
     };
-    const chooser = new Chooser(R, () => this.jobs, this.builds, this.noRoom), served = new Map<Seen, Resident>(), cutOne = () => { this.state.cut++; };
+    const chooser = new Chooser(R, () => this.jobs, this.builds, this.noRoom), served = new Map<Seen, Resident>(), limit = this.visible.limit(focal, () => { this.state.cut++; });
     for (const s of [...picked.items, ...beside]) { const r = serve(s); if (r) served.set(s, r); }
-    this.draws = within(this.detail.of(e => picked.items.flatMap(s => { const r = served.get(s); return r ? chooser.of(s, r, d => inPixels(d, focal, ERROR_PX * e), p => boxOf(p, camera, focal, NEAR_M)) : []; }).filter(d => d.box)), cutOne);
+    this.draws = limit(this.detail.of(e => picked.items.flatMap(s => { const r = served.get(s); return r ? chooser.of(s, r, d => inPixels(d, focal, ERROR_PX * e), p => boxOf(p, camera, focal, NEAR_M)) : []; }).filter(d => d.box)));
     this.state.errorPx = ERROR_PX * this.detail.allowed;
     for (const s of served.keys()) { const { kind, item: { data } } = s.entry; for (const j of soon(kind, data, Math.max(s.distM, NEAR_M), this.closing.of(s.entry, s.distM, this.clock), d => inPixels(d, focal, this.state.errorPx))) chooser.early(kind, data, j); }
     // Of a thing only the groups that reach the square: a crown over the eye is not drawn whole for the 32 m about it.
     // In the sun view a thing need be no better than a texel shows, however near it is.
-    this.casters = SQUARES.map((w, k) => sun && !this.o.leftOut('sun-view') ? within([...served].flatMap(([s, r]) => inSquare(inLight(s, sun, k), s.entry.reachM, w) ? chooser.of(s, r, () => ({ lengthM: w / TEXELS, light: 1 }), p => reaches(inLight(p, sun, k), p.entry.reachM, w) ? HERE : null) : []).filter(d => d.box), cutOne) : []);
+    this.casters = SQUARES.map((w, k) => sun && !this.o.leftOut('sun-view') ? limit([...served].flatMap(([s, r]) => inSquare(inLight(s, sun, k), s.entry.reachM, w) ? chooser.of(s, r, () => ({ lengthM: w / TEXELS, light: 1 }), p => reaches(inLight(p, sun, k), p.entry.reachM, w) ? HERE : null) : []).filter(d => d.box)) : []);
     // A lamp's picture is finer near it: a part need be no better than a texel shows at its own distance.
-    for (const l of lamps) this.casters.push(within([...served].flatMap(([s, r]) => inLamp(l, s.at, s.entry.reachM) ? chooser.of(s, r, () => ({ lengthM: lampTexel(l, Math.max(Math.hypot(...s.at.map((x, i) => x - l.at[i]!)) - s.entry.reachM, 0.5)), light: 1 }), p => inLamp(l, p.at, p.entry.reachM) ? HERE : null) : []).filter(d => d.box), cutOne));
+    for (const l of lamps) this.casters.push(limit([...served].flatMap(([s, r]) => inLamp(l, s.at, s.entry.reachM) ? chooser.of(s, r, () => ({ lengthM: lampTexel(l, Math.max(Math.hypot(...s.at.map((x, i) => x - l.at[i]!)) - s.entry.reachM, 0.5)), light: 1 }), p => inLamp(l, p.at, p.entry.reachM) ? HERE : null) : []).filter(d => d.box)));
+    this.visible.fit(this.draws, this.casters, focal, 2 * LEVEL_ROWS);
+    this.visible.record(this.draws, points, this.points.loose.count);
     this.pointsOf(points, s => headOf(s, row(s), f, fields, flight, soilAt), new Map(this.draws.map(x => [x.seen, x.resident.slot + 1])), there, f, solidAngle);
     this.waiting = chooser.waiting; this.asked = chooser.asked;
     this.jobsMade?.begin(...this.o.kinds);
@@ -199,7 +210,7 @@ export class ItemHost {
     const rays = this.mirrored(pipes, panes) ? rayThings(all) : null, rows = rays && rayRows(rays, row, there, m => this.table.add(m));
     this.upload(camera, focal, solidAngle, f, bands, bandsKey, sorts);
     if (rows) this.lay(rows, rays.length);
-    this.sun.carry(this.carried(near));
+    this.sun.carry(carriedGround(grounds, on, placer));
     return true;
   }
 
@@ -221,8 +232,8 @@ export class ItemHost {
   private *around(now: FramesNow): Iterable<Seen> { for (const e of this.things.index.all()) { const s = seen(e, now); if (s) yield s; } }
 
   /** The shared fields as the page itself asks them, for the head of a thing. */
-  private fieldsNow(): Fields {
-    const on = this.o.kinds.filter(k => this.things.chosen[k.with ?? k.id]), key = on.map(k => k.id).join();
+  private fieldsNow(on: AnyKind[]): Fields {
+    const key = on.map(k => k.id).join();
     if (this.fields && this.fieldsOf === key) return this.fields;
     this.fieldsOf = key;
     return this.fields = fieldsWith(on, LEVEL_GROUND);
@@ -231,18 +242,6 @@ export class ItemHost {
   private roomOf(scene: BodyScene): number {
     const asked = Math.max(0, ...scene.laid?.map(l => l.poolWords ?? 0) ?? []);
     return asked <= POOL_MOST_WORDS ? POOL_MOST_WORDS : Math.max(POOL_MOST_WORDS, Math.min(asked, Math.floor(this.device.limits.maxStorageBufferBindingSize / 4)));
-  }
-  private fill(scene: BodyScene, now: FramesNow, flight: FlightFrames): NearGround | null {
-    const { on, grounds } = nearGrounds(scene, now, flight, this.o.kinds, this.things.chosen, () => this.jobs);
-    this.things.placer.update(on, grounds, k => settingsOf(k, this.things.chosen[k.with ?? k.id]), () => this.jobs, this.places, this.clock);
-    // The lowest over its ground: the world whose surface may have to carry what is not there yet.
-    const over = (g: NearGround) => Math.hypot(...g.eyeM) - g.radiusM;
-    return grounds.reduce<NearGround | null>((a, g) => !a || over(g) < over(a) ? g : a, null);
-  }
-  /** For the ground's shader: the cells that need nothing from it any more. */
-  private carried(g: NearGround | null): Uint32Array<ArrayBuffer> | null {
-    const layers = g ? this.o.kinds.flatMap(k => this.things.chosen[k.with ?? k.id] ? (k.place?.layers ?? []).flatMap((l, i) => l.carried ? [{ level: cellLevel(g.radiusM, l.cellM), cells: this.things.placer.filled(k, i, g.frame) }] : []) : []) : [];
-    return g && layers.length ? carriedWords(layers, g.eyeM) : null;
   }
 
   private upload(camera: CameraState, focal: number, solidAngle: number, f: BodyFrame, bands: Bands, bandsKey: string, sorts: Map<string, number>): void {
@@ -269,19 +268,9 @@ export class ItemHost {
     this.lights.forEach(l => parts.set([l.box.x0, l.box.y0, strips[l.strip]!.top, sorts.get(l.kind.id)!, l.box.x1 - l.box.x0, l.box.y1 - l.box.y0, planes.width * planes.rows], l.offset / 4));
     if (!this.parts || this.parts.size < parts.byteLength) this.parts = fit(this.parts, 'items, parts', 2 * parts.byteLength, usage);
     q.writeBuffer(this.parts, 0, parts);
-    // One entry for each level of each thing made, however many draws share it.
-    this.levels.clear();
-    for (const x of [...this.draws, ...this.casters.flat()]) if (!this.levels.has(levelKey(x))) this.levels.set(levelKey(x), this.levels.size * PART_BYTES);
-    const levels = new Uint32Array(Math.max(1, this.levels.size) * PART_BYTES / 4);
-    // The same list, close together, for the light pass: the draws come first in it.
-    const told = new Uint32Array(4 * LEVEL_ROWS);
-    for (const x of [...this.draws, ...this.casters.flat()]) {
-      const at = this.levels.get(levelKey(x))!, row = at / PART_BYTES;
-      levels.set([x.level, x.made?.wordsAt ?? 0, x.mesh, row], at / 4);
-      if (row < 2 * LEVEL_ROWS) told.set([x.level | x.mesh << 8, x.made?.wordsAt ?? 0], 2 * row);
-    }
+    const { levels, told } = packLevels(this.draws, this.casters, this.levels, PART_BYTES);
     this.toldBuffer = fit(this.toldBuffer, 'items, levels lit', 16 * LEVEL_ROWS, usage);
-    q.writeBuffer(this.toldBuffer, 0, told, 0, Math.min(told.length, 4 * Math.ceil(this.levels.size / 2)));
+    if (told.length) q.writeBuffer(this.toldBuffer, 0, told);
     if (!this.levelBuffer || this.levelBuffer.size < levels.byteLength) this.levelBuffer = fit(this.levelBuffer, 'items, levels', 2 * levels.byteLength, usage);
     q.writeBuffer(this.levelBuffer, 0, levels);
     this.bind();
@@ -297,8 +286,8 @@ export class ItemHost {
     const rows = mistRows([], () => 1, 0); lampRows(rows, lamps, bands); this.body.mist(rows);
   }
   private layMist(scene: BodyScene, all: readonly Seen[], f: BodyFrame, bands: Bands, carried: readonly Group[]): void {
-    const air = this.body.airy(f, bands).row, there = (s: Seen) => Math.min(1, (this.clock - s.entry.came) / ARRIVE_S), list = air < 0 ? [] : mistsOf(all.filter(s => s.entry.kind.mist && worldOf(s, scene, f) === air));
-    const first = viewed([...carried, ...lampsOf(all.filter(s => s.entry.kind.lamps && (air < 0 || worldOf(s, scene, f) === air)), MOST_LAMPS - carried.length)], this.lampViews.map(v => v.key)), lamps = first.list; this.lampViews = first.views;
+    const air = this.body.airy(f, bands).row, there = (s: Seen) => Math.min(1, (this.clock - s.entry.came) / ARRIVE_S), list = air < 0 ? [] : mistsOf(all.filter(s => s.entry.kind.mist && worldOf(s, scene, f) === air), undefined, this.visible.mist, f.focal);
+    const first = viewed([...carried, ...lampsOf(all.filter(s => s.entry.kind.lamps && (air < 0 || worldOf(s, scene, f) === air)), MOST_LAMPS - carried.length, this.visible.lamps, f.focal)], this.lampViews.map(v => v.key)), lamps = first.list; this.lampViews = first.views;
     this.mist = list.length || lamps.length ? mistRows(list, there, Number(scene.time % (3600n * SECOND)) / Number(SECOND)) : null;
     if (lamps.length) lampRows(this.mist!, lamps, bands);
     this.fume = air < 0 ? null : fumesNow(all.filter(s => s.entry.kind.fume && worldOf(s, scene, f) === air), there, bands);
@@ -384,8 +373,6 @@ export class ItemHost {
 
   private record(pass: GPURenderPassEncoder, x: Draw): void {
     const { resident: r, made, corners } = x;
-    // More different meshes in one picture than the light pass can be told of: the last are left out.
-    if (this.levels.get(levelKey(x))! / PART_BYTES >= 2 * LEVEL_ROWS) return;
     // A piece's place in the pool is a whole number of pieces: that number is its instance.
     const first = r.piecesAt / r.pieceWords + x.first;
     pass.setBindGroup(1, this.groups!.drawn, [this.levels.get(levelKey(x))!]);
@@ -411,18 +398,16 @@ export class ItemHost {
       S.took(stale);
     }
   }
-  /** Draws a list, a kind at a time, in passes of no more than PART_CORNERS each; `begin(again)` opens the next one. The first is opened even for an empty list. */
   async inspect(corners: boolean) {
     const { byThing, inspectTriangles } = await import('./inspect');
     const { planes, groups, draws, pipes } = this;
     if (!this.on || !planes || !groups || !pipes || !draws.length) throw new RangeError('Surface draws are not in yet');
-    const visible = draws.filter(x => this.levels.get(levelKey(x))! / PART_BYTES < 2 * LEVEL_ROWS);
-    const things = byThing(visible);
+    const things = byThing(draws);
     if (corners) return { width: things.length, height: 1, values: Float64Array.from(things, x => x.corners), things };
-    const image = await inspectTriangles(this.device, pipes, visible, planes.width, planes.height, (enc, view, counts, variants) => {
+    const image = await inspectTriangles(this.device, pipes, draws, planes.width, planes.height, (enc, view, counts, variants) => {
       if (draws !== this.draws || groups !== this.groups) throw new RangeError('The surface changed during the reading');
       planes.strips.forEach(({ top, rows }, i) => {
-        this.inParts(visible.filter(x => x.box && cut(x.box, top, rows)), variants, () => {
+        this.inParts(draws.filter(x => x.box && cut(x.box, top, rows)), variants, () => {
           const pass = enc.beginRenderPass({ label: 'surface triangles', colorAttachments: [{ view, loadOp: 'clear', storeOp: 'discard' }] });
           pass.setViewport(0, 0, planes.width, rows, 0, 1);
           pass.setScissorRect(0, 0, planes.width, rows);
@@ -435,6 +420,7 @@ export class ItemHost {
     return { ...image, things };
   }
 
+  /** Draws a list, a kind at a time, in passes of no more than PART_CORNERS each; `begin(again)` opens the next one. The first is opened even for an empty list. */
   private inParts(list: readonly Draw[], pipe: 'see' | 'shade' | Map<AnyKind, GPURenderPipeline>, begin: (again: boolean) => GPURenderPassEncoder): void {
     let pass = begin(false), inPass = 0;
     for (const kind of new Set(list.map(x => x.seen.entry.kind))) {
@@ -454,6 +440,7 @@ export class ItemHost {
   encode(enc: GPUCommandEncoder, between?: () => void): void {
     const P = this.planes!, G = this.groups!, pipes = this.pipes!, shared = pipes.shared!;
     const far = this.points.any ? pipes.points : null, loose = this.points.loose.count ? pipes.loose : null, still = this.mirrors ? pipes.mirror(this.glazed) : null;
+    this.visible.submitted = true;
     this.builds.run(enc, BUILD_MS);
     if (far) this.points.encodeLit(enc, far, loose);
     P.strips.forEach((strip, i) => {

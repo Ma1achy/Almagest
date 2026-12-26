@@ -191,7 +191,8 @@ fn tilts_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
           let tau = g.tau * tilt_bunch(T, q, n, a, g.more.w, (to + middle) * pixel);
           let at = (nearest + to * d) * b.radius;
           var sum = vec3f(0.0);
-          for (var s = 0u; s < min(view.sources, 2u); s++) {
+          for (var s = rings.firstSun; s < min(view.sources, rings.firstSun + 2u); s++) {
+            if (balls[sources[s].body].star < 0.5) { break; }
             let star = pairs[b.id * view.balls + sources[s].body];
             let sun = star.xyz - at;
             let off = length(sun);
@@ -208,12 +209,12 @@ fn tilts_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
       }
       was = e;
     }
-    if (met.x > 0.0 && ring_many < RING_HITS && view.sources > 0u) {
+    if (met.x > 0.0 && ring_many < RING_HITS && view.sources > rings.firstSun) {
       // A cloud of dust, so thin that it hides nothing.
       let t = met.y / met.x;
-      let sun = pairs[b.id * view.balls + sources[0].body].xyz - (nearest + t * d) * b.radius;
+      let sun = pairs[b.id * view.balls + sources[rings.firstSun].body].xyz - (nearest + t * d) * b.radius;
       let near = KM_PER_AU / length(sun);
-      ring_hits[ring_many] = RingHit((t + middle) * b.radius, vec3f(0.30, 0.24, 0.19) * 0.25 * met.x * tilt_dust(-dot(d, normalize(sun))) * sources[0].flux * near * near / 3.14159265, 1.0);
+      ring_hits[ring_many] = RingHit((t + middle) * b.radius, vec3f(0.30, 0.24, 0.19) * 0.25 * met.x * tilt_dust(-dot(d, normalize(sun))) * sources[rings.firstSun].flux * near * near / 3.14159265, 1.0);
       ring_many += 1u;
       rings_left += 1u;
     }

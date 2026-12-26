@@ -17,22 +17,22 @@
  * Near the Sun the real stars stand in for those they own (makers/galaxy/scene/solar-neighbourhood.ts).
  * Dust itself is applied to the points in the raster, like to every other.
  */
+import { NearRows } from './near-limit';
 import { nearStars } from '../generator';
 import { faintest, inReach, nearThreshold, NEAR_REACH_KPC as REACH, shownToKpc, NEAR_LIMIT as LIMIT } from '../scene/near-light';
-import { localShare, nearFraction, nearMotion, nearWeight, NearWord } from './near-view';
+import { localShare, nearFraction, nearMotion, nearWeight } from './near-view';
 import { NEAR_ROWS } from '../../../engine/volume/stellar-volume';
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../../core/streams';
 import { GROUP_LIGHT } from '../physics/young-stars';
 import { historyOf, KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from '../physics/galaxy-model';
-import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../types';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent } from '../types';
 import { clusterLuminosityFunction, memberRankStep } from './cluster-frame';
 import { smoothstep01, type GalaxyStructureContext } from './galaxy-field';
 import { brighter, drawnShares, fieldInput, fieldShare, lightOf, magnitudeOf, NearField, type FieldCell, type FieldInput } from './near-field';
 import { SplatBufferWriter } from './writer';
 import type { NearRequest } from './near-groups-worker';
 
-export { faintest } from '../scene/near-light';
 export const NEAR_CAP = 131072;
 /** Faintest point, r magnitude, where a pixel is PIXEL arcsec wide: as many stars a pixel at any zoom, were their number to rise tenfold in 2.5 mag. */
 const PIXEL = 47.6;
@@ -131,12 +131,13 @@ export function nearInput(ctx?: GalaxyStructureContext, splats?: Float32Array, c
     short: how.short, field: how.older && splats ? fieldInput(ctx, splats, count) : undefined };
 }
 
-export interface NearList { records: Float32Array<ArrayBuffer>; count: number; limit: number; /** The faintest point the picture could show: what the glow gives up goes by this one. */ deep: number }
+export interface NearList { omitted: number; records: Float32Array<ArrayBuffer>; count: number; limit: number; /** The faintest point the picture could show: what the glow gives up goes by this one. */ deep: number }
 
 /** The stars themselves. Groups that stay in reach keep those already drawn. */
 export class NearStars {
   near: Group[] = [];
   private held = new Map<number, Group>();
+  private previous = new Set<number>();
   private centre?: [number, number, number];
   private readonly writer = new SplatBufferWriter(1);
   /** Light (1e6 Lsun) of the last list's stars that real ones stand in for, and of those there was no room for. */
@@ -192,7 +193,6 @@ export class NearStars {
       held.set(i, g);
     }
     this.held = held;
-    // Nearest first: were there ever no room, the farthest go without.
     this.near = [...held.values()].sort((a, b) => Math.hypot(a.x - eye[0]!, a.y - eye[1]!) - Math.hypot(b.x - eye[0]!, b.y - eye[1]!));
   }
 
@@ -228,9 +228,7 @@ export class NearStars {
     };
     const deep = this.fit(view, inside), limit = this.limit = deep - (this.n.short ?? 0);
     const { kpcPerUnit: kpc, reach } = this.n;
-    let records = out?.length ? out : new Float32Array(16384 * STRIDE), count = 0;
-    // Copied as words: packed fields need not be valid floats.
-    let to = new Uint32Array(records.buffer);
+    const selected = new NearRows(NEAR_CAP, this.previous, eye, d => faintest(d * kpc, limit), out);
     this.owned = this.lost = this.left = 0;
     // One star, if it shows: light over the limit, less what fades at the edge of the reach.
     const put = (from: Uint32Array, r: Float32Array, o: number, raw: number) => {
@@ -239,18 +237,8 @@ export class NearStars {
       if (!fraction || !inside(sx, sy, sz, 0)) return;
       const share = localShare(this.n, r, o, raw, own * kpc, sz * kpc);
       this.owned += raw * fraction * (1 - share);
-      const light = raw * fraction * share;
-      if (!(light > 1e-4 * raw)) return;
-      if (count === NEAR_CAP) { this.lost += light; return; }
-      const at = count++ * STRIDE;
-      if (at === records.length) {
-        const more = new Float32Array(2 * at);
-        new Uint32Array(more.buffer).set(to); records = more; to = new Uint32Array(more.buffer);
-      }
-      for (let w = 0; w < STRIDE; w++) to[at + w] = from[o + w]!;
-      records[at + NearWord.lum1e6LsunR] = raw;
-      records[at + NearWord.fraction] = fraction * share;
-      records[at + Word.log_amp] = light < 1e-8 ? Math.log(light) : Math.log(Math.expm1(light));
+      const listed = fraction * share;
+      if (listed > 1e-4) selected.put(from, o, raw, listed);
     };
     for (const g of this.near) {
       const d = Math.hypot(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!), size = 4 * g.sigma;
@@ -266,13 +254,15 @@ export class NearStars {
         put(from, g.records, j * STRIDE, raw);
       }
     }
-    const young = count;
+    selected.startField();
     this.field?.visit(eye, l => shownToKpc(l, limit) / kpc, inside, (c: FieldCell) => {
       const from = new Uint32Array(c.records.buffer);
       for (let j = 0; j < c.raw.length; j++) put(from, c.records, j * STRIDE, c.raw[j]!);
     });
-    this.older = count - young;
-    return { records, count, limit, deep };
+    const list = selected.finish();
+    this.older = selected.older;
+    this.lost = selected.lost;
+    return { ...list, limit, deep };
   }
 }
 
@@ -293,7 +283,7 @@ export class NearGroups {
   private slot = -1;
   private on?: { device: GPUDevice; target: GPUBuffer };
 
-  constructor(ctx?: GalaxyStructureContext, splats?: Float32Array, count = 0) { this.input = nearInput(ctx, splats, count); }
+  constructor(ctx?: GalaxyStructureContext, splats?: Float32Array, count = 0, private readonly again?: () => void) { this.input = nearInput(ctx, splats, count); }
 
   /** 1 / reach in scene units while the stars stand in for the glow, even if the look leaves all of them out; 0 while they do not. */
   get inverseReach() { return this.shown && (this.shown.count || this.input!.short) ? 1 / this.input!.reach : 0; }
@@ -328,6 +318,9 @@ export class NearGroups {
   private stood?: number[];
   /** A list for the present view is still to come. */
   pending = false;
+  submitted = 0;
+  get omitted() { return this.shown?.omitted ?? 0; }
+  get holding() { return this.pending && !this.shown; }
 
   /** Ask for the list of a picture that reaches `half` from `ahead`, or make it now if the frame may not wait. */
   update(picture: NearView, now: boolean) {
@@ -366,7 +359,8 @@ export class NearGroups {
       }
       this.moved = distance(shown.view) > 0 || limit !== shown.limit;
     }
-    this.key = this.shown ? `${this.shown.view.eye},${this.shown.visibleLimit},${this.shown.count},${this.part}` : '';
+    this.key = shown && this.inverseReach
+      ? `${shown.view.eye},${shown.view.ahead},${shown.view.half},${shown.limit},${shown.visibleLimit},${shown.count},${this.part}` : '';
   }
 
   private receive(view: NearView, list: NearList) {
@@ -387,18 +381,31 @@ export class NearGroups {
     try {
       const worker = this.worker = new Worker(new URL('./near-groups-worker.ts', import.meta.url), { type: 'module' });
       worker.onmessage = ({ data }: MessageEvent<NearList>) => {
-        this.receive(this.asked!, data);
+        if (this.worker !== worker || !this.asked) return;
+        this.receive(this.asked, data);
         this.asked = undefined;
+        this.again?.();
       };
-      worker.onerror = worker.onmessageerror = (e: Event) => { e.preventDefault(); this.stop(); this.here = new NearStars(this.input!); };
+      worker.onerror = worker.onmessageerror = (e: Event) => {
+        if (this.worker !== worker) return;
+        e.preventDefault();
+        console.error('Cannot list nearby stars in the worker.', e);
+        this.stop(); this.here = new NearStars(this.input!);
+        this.again?.();
+      };
       worker.postMessage(this.input);
       return true;
-    } catch { return false; }
+    } catch (error) {
+      this.stop();
+      console.error('Cannot start the nearby star worker.', error);
+      return false;
+    }
   }
 
   /** Put the stars into the frame's list from slot `start`. */
   upload(device: GPUDevice, target: GPUBuffer, start: number, weights: Float32Array): number {
     const n = this.shown?.count ?? 0, bytes = STRIDE * 4;
+    this.submitted = n;
     if (!n) return 0;
     if (this.on?.target !== target) this.slot = -1;
     if (this.on && this.on.device !== device) {

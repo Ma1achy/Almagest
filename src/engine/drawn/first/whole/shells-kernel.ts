@@ -5,9 +5,8 @@
  * here, as on the GPU. The detection of the shells is `detectArcsCpu` (src/sim/shells.ts).
  */
 import { cosF, randGaussF, sinF } from '../f32math';
-import { randF32 } from '../rng';
+import { randF32 } from '../../../../core/rng';
 import { Stream } from '../streams';
-import type { StructLayout } from '../instance';
 import {
   SHELL_AUTO_ENVELOPE,
   SHELL_AUTO_HALF,
@@ -25,92 +24,6 @@ import { rotationOf, type Camera } from '../camera';
 import { INSTANCE_WORDS } from './project-kernel';
 
 const f = Math.fround;
-
-/** The `SSim` uniform of shells.wgsl. */
-export const SSIM_LAYOUT: StructLayout = {
-  name: 'SSim',
-  size: 148,
-  align: 4,
-  fields: [
-    ['seed', 'u32'],
-    ['n', 'u32'],
-    ['st0', 'u32'],
-    ['st1', 'u32'],
-    ['dt', 'f32'],
-    ['rc2', 'f32'],
-    ['ca', 'f32'],
-    ['sn', 'f32'],
-    ['cx', 'f32'],
-    ['cy', 'f32'],
-    ['scale', 'f32'],
-    ['n_dot_pool', 'u32'],
-    // ADR 0095: 1 draws the stars in the scene, through the camera below
-    ['mode', 'u32'],
-    ['cos_i', 'f32'],
-    ['sin_i', 'f32'],
-    ['cos_az', 'f32'],
-    ['sin_az', 'f32'],
-    ['cos_pa', 'f32'],
-    ['sin_pa', 'f32'],
-    ['spread', 'u32'],
-    // `dynAuto` (ADR 0128): the first rung's turning-point number, and sixteen rung radii
-    ['rung_m0', 'u32'],
-    ...Array.from({ length: 16 }, (_, k) => [`r${String(k).padStart(2, '0')}`, 'f32']),
-  ].map(([name, type], i) => ({
-    name: name as string,
-    type: type as 'u32' | 'f32',
-    offset: i * 4,
-    size: 4,
-  })),
-};
-
-function rungUniform(p: ShellParams): Record<string, number> {
-  const out: Record<string, number> = { rung_m0: 0 };
-  for (let k = 0; k < 16; k++) out[`r${String(k).padStart(2, '0')}`] = 0;
-  if (!p.auto) return out;
-  const rg = shellRungs(p);
-  out.rung_m0 = rg.m0;
-  for (let k = 0; k < 16; k++) out[`r${String(k).padStart(2, '0')}`] = rg.r[k] as number;
-  return out;
-}
-
-/** The values of the `SSim` uniform for steps `st0 … st1` and a view (`scale`, plate px per unit). */
-export function ssimUniform(
-  p: ShellParams,
-  key: number,
-  st0: number,
-  st1: number,
-  scale: number,
-  nDotPool: number,
-  /** the camera, for shells in the scene (ADR 0095); without it the stars are v21's flat image */
-  cam?: Camera,
-): Record<string, number> {
-  const R = cam ? rotationOf(cam) : null;
-  const ax = (p.shellAxis * Math.PI) / 180;
-  return {
-    seed: key >>> 0,
-    n: p.shellStars,
-    st0,
-    st1,
-    dt: f(SHELL_DT),
-    rc2: f(SHELL_RC2),
-    ca: f(Math.cos(ax)),
-    sn: f(Math.sin(ax)),
-    cx: 400,
-    cy: 400,
-    scale: f(scale),
-    n_dot_pool: nDotPool,
-    mode: R ? 1 : 0,
-    cos_i: f(R?.ci ?? 1),
-    sin_i: f(R?.si ?? 0),
-    cos_az: f(R?.cz ?? 1),
-    sin_az: f(R?.sz ?? 0),
-    cos_pa: f(R?.cp ?? 1),
-    sin_pa: f(R?.sp ?? 0),
-    spread: p.auto ? 1 : 0,
-    ...rungUniform(p),
-  };
-}
 
 /** The satellite's stars on the CPU. */
 export class CpuShells {

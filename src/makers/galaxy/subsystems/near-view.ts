@@ -31,6 +31,8 @@ export function nearWeight(input: NearInput, records: Float32Array, index: numbe
 const ROUND = .12, STANDS = 1e-5;
 /** Ways of the eye from the place of a list, as shares of the reach, between which its stars pass over into the glow. */
 const PASSES = [.1, .5] as const;
+// source: NearGroups' magnitude step for rebuilding the cone.
+export const LIMIT_STEP_MAG = .05;
 const turn = (a: readonly number[], b: readonly number[]) => Math.acos(Math.max(-1, Math.min(1, a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!)));
 
 export function nearMotion(picture: NearView, was: NearView | undefined, stood: number[] | undefined, reach: number, step: number) {
@@ -43,7 +45,7 @@ export function nearMotion(picture: NearView, was: NearView | undefined, stood: 
   const view = { eye: [...eye], ahead: [...ahead], half: wide, limit };
   const angle = was ? turn(was.ahead, ahead) : 0;
   const stale = !was || distance(was) > step || was.half < Math.PI && (was.half - half - angle < .5 * room || wide >= Math.PI)
-    || was.half > 1.5 * wide || Math.abs(was.limit - limit) > .05;
+    || was.half > 1.5 * wide || Math.abs(was.limit - limit) > LIMIT_STEP_MAG;
   const part = was && angle <= was.half + half ? 1 - smoothstep01(...PASSES, distance(was)) : 0;
   return { stale, view, distance, part };
 }

@@ -7,7 +7,7 @@
 @group(0) @binding(1) var<storage, read> proj_prims: array<TileProjectedPrim>;
 // Light and tau_V. One vec2 per pixel on live frames, the light packed; two otherwise.
 @group(0) @binding(5) var<storage, read_write> fg_emission: array<vec2f>;
-@group(0) @binding(6) var<storage, read_write> fg_trans: array<vec4<f32>>;
+@group(0) @binding(6) var<storage, read_write> fg_overdraw: array<f32>;
 @group(0) @binding(8) var<storage, read> axis_cache: array<f32>;
 var<workgroup> sh_axes: array<vec2f,64>;
 const CHUNK_SIZE = 64u;
@@ -197,7 +197,6 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
     }
     workgroupBarrier();
   }
-  let trans_rgb = exp(-k_ext * dv_pixel.x);
   accum_rgb += dv_pixel.yzw;
   let accum_tau_v = dv_pixel.x;
   if (inside) {
@@ -208,8 +207,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
       fg_emission[2u*pix_idx] = accum_rgb.xy;
       fg_emission[2u*pix_idx+1u] = vec2f(accum_rgb.z,accum_tau_v);
     }
-    // The scene derives transmittance from tau_V; only the overdraw view reads this.
-    if (obs.counts_pad.w == 5u) { fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw); }
+    if (obs.counts_pad.w == 5u) { fg_overdraw[pix_idx] = overdraw; }
   }
 }
 

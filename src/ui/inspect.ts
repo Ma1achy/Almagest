@@ -78,7 +78,7 @@ function set(e: Engine, [path, ...parts]: string[]) {
   e.changed();
   return c.read!();
 }
-function pixel(e: Engine, x: number, y: number, why: boolean) {
+export function pixel(e: Engine, x: number, y: number, why: boolean) {
   const c = e.view();
   if (!Number.isInteger(x) || x < 0 || x >= c.width || !Number.isInteger(y) || y < 0 || y >= c.height) usage(`Choose a pixel inside ${c.width}x${c.height}`);
   const ray = screenRay(c, x + .5, y + .5), scene = e.system;
@@ -101,6 +101,8 @@ export function inspect({ name, args, flags }: Request, env: CommandEnv): unknow
   if (!e) throw Error('Engine not ready');
   const s = e.session, word = args.join(' ');
   switch (name) {
+    case 'doctor': case 'survey': case 'dump':
+      return import('./inspect-data').then(m=>m.inspectData(e,env,{name,args,flags}));
     case 'physics': return physics(e,{name,args,flags});
     case 'gen': return generate(e,{name,args,flags});
     case 'where': return locationOf(e);

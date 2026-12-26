@@ -1,3 +1,4 @@
+import { largest } from '../visible';
 /**
  * From things to draws: which runs of a thing's pieces go with which mesh, at which level, for the eye and for the sun view. What a better level needs is asked for here.
  */
@@ -111,9 +112,25 @@ export class Chooser {
   }
 }
 /** As many as the corners of one picture allow, in their order. One draw may never have more than a submission's worth. */
-export function within(list: readonly Draw[], cut: () => void): Draw[] {
+export function within(list: readonly Draw[], cut: () => void, focalPx?: number, previous?: Set<string>): Draw[] {
   let sum = 0;
-  return list.filter(x => { const n = cornersOf(x), ok = n <= PART_CORNERS && sum + n <= MOST_CORNERS; if (ok) sum += n; else cut(); return ok; });
+  const key = (x: Draw) => x.seen.entry.key + '/' + x.mesh + '/' + x.first;
+  let order = list;
+  if (focalPx && list.reduce((total, x) => total + cornersOf(x), 0) > MOST_CORNERS) {
+    const sizes = list.map(x => ({ x, key: key(x), radiusPx: x.seen.entry.reachM * focalPx / x.seen.originM }));
+    order = largest(sizes, sizes.length, previous).map(v => v.x);
+  }
+  previous?.clear();
+  const kept = order.filter(x => {
+    const n = cornersOf(x);
+    if (n > PART_CORNERS || sum + n > MOST_CORNERS) { cut(); return false; }
+    sum += n;
+    previous?.add(key(x));
+    return true;
+  });
+  if (list === order) return kept;
+  const members = new Set(kept);
+  return list.filter(x => members.has(x));
 }
 /** Error allowed goes up in such steps when a picture has too many corners, and down again by one a picture when there is room for the finer one. */
 const STEP = 1.19, COARSEST = 8, ROOM = 0.6;

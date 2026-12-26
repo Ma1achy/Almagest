@@ -28,7 +28,7 @@ export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement
   };
   const schedule = () => {
     clearTimeout(nap);
-    if (!renderer.ready || raf || queued) return;
+    if (!renderer.ready || raf || queued || renderer.flat?.directed && session.scriptedRafActive) return;
     if (!uncapped()) { raf = requestAnimationFrame(tick); return; }
     if (renderer.flat!.saturated) return;
     if (!channel) { channel = new MessageChannel(); channel.port1.onmessage = next; }
@@ -44,7 +44,7 @@ export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement
     if (!renderer.ready) return;
     // A quarter of a frame early is on time: the screen's own rhythm is never quite even.
     const free = !!uncapped(), flat = renderer.flat;
-    if (flat) {
+    if (flat && !(flat.directed && session.scriptedRafActive)) {
       flat.host.offscreen = free;
       flat.onFree = free ? schedule : undefined;
     }

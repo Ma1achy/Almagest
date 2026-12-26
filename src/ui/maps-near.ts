@@ -1,5 +1,5 @@
 /** The maps of the world one is at: its ground is asked of a worker once, and kept. It comes with the engine. */
-import { spawn } from '../core/spawn';
+import { groundPort } from './planet-port';
 import '../kinds/planet/maps/worlds';
 import { starMaps } from '../kinds/planet/maps/bodies';
 import { sunny } from '../kinds/planet/maps/derived';
@@ -9,7 +9,7 @@ import { canMap, type Ground } from '../kinds/planet/maps/ground';
 import { grouped, mapsOf, type Known, type WorldMap } from '../kinds/planet/maps/record';
 import type { Globe } from '../kinds/planet/living/globe';
 import { mapNote, waitsForMap } from '../kinds/planet/living/relief';
-import type { GroundJob } from '../kinds/planet/living/worker';
+import type { GroundJob } from '../kinds/planet/living/work';
 
 export interface GroundPort { postMessage(m: GroundJob): void; onmessage: ((e: { data: { id: number; ground: Ground; globe?: Globe } }) => void) | null; terminate?(): void }
 export type Ball = Pick<Known, 'land' | 'planet' | 'radiusM' | 'icy' | 'star' | 'suns'>;
@@ -20,7 +20,7 @@ const STEP = steps(6 * 3600);
 export class MapsNear {
   private kept = new Map<string, WorldMap[]>(); private made: { key: string; maps: WorldMap[] } | null = null; private asked = new Set<string>(); private port: GroundPort | null = null; private last = 0;
   /** `ready`: an answer has come. */
-  constructor(private readonly ready: () => void, private readonly make: (failed: () => void) => GroundPort | null = failed => typeof Worker === 'undefined' ? null : spawn('maps', () => new Worker(new URL('../kinds/planet/living/worker.ts', import.meta.url), { type: 'module' }), failed) as unknown as GroundPort) {}
+  constructor(private readonly ready: () => void, private readonly make: (failed: () => void) => GroundPort | null = groundPort) {}
   /** Whether there are any, without making them. */
   any(w: Ball) { return !!w.land && canMap(w.land) || !!w.planet?.giant || sunny(w).length > 0 || starMaps(w).length > 0; }
   /** Null while they are worked out. */

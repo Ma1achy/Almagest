@@ -1,0 +1,68 @@
+import { add, dot, len, scale, sub, unit, type V3 } from '../journey/vec';
+import { addressRow, keyOf, mpcOf, NOW, placeOf, type Sky } from '../universe/catalogue';
+import { r200 } from '../universe/census/cosmos';
+import { spacing, TIDE } from '../universe/field';
+import { TILE, type GalaxyRecord } from '../universe/interface';
+
+// source: owner's opening field of 300 Mpc, centred on the first tide tile
+export const webRadiusMpc = 150;
+const pitchMpc = spacing(TIDE);
+export const webCentreMpc = scale([1, 1, 1], TILE * pitchMpc / 2);
+
+export const insideWeb = (r: GalaxyRecord) => len(sub(mpcOf(r.place), webCentreMpc)) <= webRadiusMpc;
+export const virialMpc = (r: GalaxyRecord) => r200(r.galaxy.halo, r.galaxy.z) / 1000;
+
+function crossing(sky: Sky, clusterMpc: V3, shape: 'filament' | 'void') {
+  // source: universe/interface Wish.density and the smoothing length of Sky.squeezed
+  const inside = (sample: ReturnType<Sky['squeezed']>) =>
+    sample.shape === shape && (shape !== 'void' || sample.density < .3);
+  const stepMpc = pitchMpc / 4;
+  let bestMpc = 0, best;
+  for (let x = -5; x <= 5; x++) for (let y = -5; y <= 5; y++) for (let z = -5; z <= 5; z++) {
+    const mid = add(clusterMpc, [x, y, z], pitchMpc);
+    const sample = sky.squeezed(mid);
+    if (!inside(sample)) continue;
+    const along = sample.longest;
+    const end = (sign: number) => {
+      let p = mid;
+      for (let i = 0; i < TILE / 2; i++) {
+        const q = add(p, along, sign * stepMpc);
+        if (!inside(sky.squeezed(q))) break;
+        p = q;
+      }
+      return p;
+    };
+    const a = end(-1), b = end(1), spanMpc = len(sub(a, b));
+    if (spanMpc <= bestMpc) continue;
+    bestMpc = spanMpc;
+    const toward = dot(sub(clusterMpc, mid), along) > 0;
+    const [startMpc, endMpc] = toward === (shape === 'filament') ? [a, b] : [b, a];
+    best = { startMpc, endMpc, midMpc: mid, spanMpc };
+  }
+  if (!best) throw Error(shape + ' crossing not in yet');
+  return best;
+}
+
+function smallGroup(sky: Sky, nearMpc: V3) {
+  const hosts = sky.search({ logHost: [12, 13], satellite: false, reach: 24 }, placeOf(nearMpc), 24);
+  for (const host of hosts) {
+    const galaxy = sky.recordNow(host, NOW.etaNow);
+    if (!insideWeb(galaxy)) continue;
+    const rows = sky.around(galaxy.place, virialMpc(galaxy), NOW);
+    const members = Array.from({ length: rows.count }, (_, i) => addressRow(rows, i))
+      .filter(a => keyOf({ ...a, path: a.path.slice(0, 1) }) === keyOf(host));
+    if (members.length >= 3) return { galaxy, members };
+  }
+  throw Error('A group with companions is not in yet');
+}
+
+export function webRoute(sky: Sky) {
+  // source: owner’s cluster threshold of 1e14 solar masses
+  const [host] = sky.search({ logHost: [14, Infinity], satellite: false, reach: webRadiusMpc / 3 }, placeOf(webCentreMpc), 1);
+  if (!host) throw Error('A cluster is not in yet');
+  const cluster = sky.recordNow(host, NOW.etaNow), centre = mpcOf(cluster.place);
+  const filament = crossing(sky, centre, 'filament'), voidPath = crossing(sky, centre, 'void');
+  const group = smallGroup(sky, voidPath.endMpc);
+  const through = unit(sub(centre, filament.endMpc));
+  return { filament, cluster, through, voidPath, group };
+}

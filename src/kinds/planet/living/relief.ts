@@ -18,7 +18,7 @@ export function globeOf(p: Planet, radiusM: number): Globe {
   hold(k, g);
   return g;
 }
-export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.giant, p.rivers, ...p.outlines ? [p.outlines] : [], ...p.still ? ['still'] : []]);
+export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.giant, p.rivers, ...p.solution ? [p.solution.saltGKg] : [], ...p.outlines ? [p.outlines] : [], ...p.still ? ['still'] : []]);
 export function hold(k: string, g: Globe): void { made.delete(k); made.set(k, g); if (made.size > 2) made.delete(made.keys().next().value!); }
 export const held = (p: Planet, radiusM: number): Globe | undefined => made.get(keyOf(p, radiusM));
 const without = new Set<string>();

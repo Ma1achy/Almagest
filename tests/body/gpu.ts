@@ -29,7 +29,7 @@ import { KM_PER_AU, lightAt } from '../../src/core/sunlight';
 import { CELLS, STORE, nodeAt } from '../../src/core/cube';
 import { bounds, type Page } from '../../src/kinds/planet/land/page';
 import { reflectance } from '../../src/kinds/planet/land/spectra';
-import type { PageJob } from '../../src/kinds/planet/land/worker';
+import type { PageJob } from '../../src/kinds/planet/land/work';
 import { cross, flight, place, poses, sphere, turn, unit } from './poses';
 
 /** The built-in system with plain spheres, no ground. */

@@ -52,7 +52,7 @@ var<private> steps: u32;
 fn l_zero() -> vec3f { return vec3f(0.0); }
 fn l_cluster(tag: u32) -> vec3f { return vec3f(f32(tag == 5u), f32(tag == 6u), f32(tag == 7u)); }
 fn vt_prim_range(n: u32) -> vec2u { return vec2u(0u, 1u); }
-fn ks_interval(p0: u32, p1: u32, p2: f32, p3: f32, p4: f32, p5: vec3f, p6: f32) { sum += p5; m_tau += p4; steps += 1u; }
+fn ks_interval(p0: u32, p1: u32, p2: f32, p3: f32, p4: f32, p5: vec3f) { sum += p5; m_tau += p4; steps += 1u; }
 fn m_interval(p2: f32, p3: f32, p4: f32, p5: vec3f, p6: f32, p7: bool, p8: f32) { sum += p5; m_tau += p4; }
 fn map_at(p: vec3i) -> vec4u { let c = abs(vec3f(p) * 8.0 + 4.0 - 32.0); return vec4u(select(0u, 17u, max(c.x, max(c.y, c.z)) > 27.0)); }
 fn field(uvw: vec3f) -> vec4f { let q = (uvw * 64.0 - 32.0) / 6.0; let v = 1.0 - 0.5 * dot(q, q) / (2.302585 * ${decades}.0); return max(vec4f(v, v, v, v), vec4f(0.0)); }

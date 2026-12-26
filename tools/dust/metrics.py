@@ -26,7 +26,7 @@ def morphology_jobs(out, size):
                    linearWidth=size, linearHeight=size, pngOutPath=str(directory / 'display.png'))
         if zoom is not None:
             job.update(preset='barred', params=dict(seed=1300),
-                       obs=dict(autoExposure=False, exposureScale=0.2, motionBlurStrength=0),
+                       obs=dict(autoExposure=False, motionBlurStrength=0),
                        camera=dict(inclDeg=0, azDeg=0, paDeg=0, zoom=zoom, persp=0,
                                    panGal=[0, 0, 0], autoPersp=True))
         yield job
@@ -79,7 +79,7 @@ def render(out, morphology=False, ir=False, review=False):
             jobs.append(dict(id=name, preset=preset, surveyPreset='hst_true_halpha',
                              params=dict(seed=891) if preset == 'edge_on' else {},
                              cameraMode='orbit', settleFrames=60, geometryPolicy='literal', echoState=True,
-                             obs=dict(autoExposure=False, exposureScale=.2, motionBlurStrength=0),
+                             obs=dict(autoExposure=False, motionBlurStrength=0),
                              camera=dict(inclDeg=angle, azDeg=0, paDeg=0, zoom=zoom, persp=0,
                                          panGal=[pan, 0, 0], autoPersp=True),
                              linearWidth=cfg.resolution, linearHeight=cfg.resolution,
@@ -89,7 +89,7 @@ def render(out, morphology=False, ir=False, review=False):
         name = f'base_i{angle}'
         close.append(dict(id=name, preset='spiral', surveyPreset='hst_true_halpha',
                           params=dict(seed=628), cameraMode='orbit', settleFrames=60,
-                          obs=dict(autoExposure=False, exposureScale=0.2, motionBlurStrength=0),
+                          obs=dict(autoExposure=False, motionBlurStrength=0),
                           camera=dict(inclDeg=angle, azDeg=-22, paDeg=0, zoom=4, persp=0,
                                       panGal=[0, 0, 0], autoPersp=True),
                           linearWidth=1920, linearHeight=1080, geometryPolicy='literal',

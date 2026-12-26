@@ -1,54 +1,88 @@
 import { CELLS, STORE, direction, nodeAt } from '../../core/cube';
 import type { Vec3 } from '../../core/frames';
-import { TEXEL_PX, type GroundView } from '../../kinds/planet/land/ask';
-import { boundsKm, choose } from '../../kinds/planet/land/choose';
+import { TEXEL_PX, fitted, type GroundView } from '../../kinds/planet/land/ask';
+import { boundsKm, choose, type Read } from '../../kinds/planet/land/choose';
 import type { Page } from '../../kinds/planet/land/pack';
 import type { Land } from '../../kinds/planet/land/relief';
-import { workerMaker, type PageMaker } from '../../kinds/planet/land/store';
+import type { Jobs } from '../../engine/jobs';
+import type { PageMaker, Patch } from '../../kinds/planet/land/store';
+import { pageMaker } from '../../kinds/planet/requests';
 import { PageTable, type PageName } from '../../kinds/planet/land/table';
-import { levelColour } from '../../engine/flat-cells';
+import { groundColour } from '../../engine/flat-cells';
 import type { FlatScene } from '../../engine/flat-scene';
 
 // source: requested 2,000 ground patches, plus space for their parents
 const ROOM = 3072;
-const SIDE = 4;
+export const SIDE = 4;
 // source: six faces of a cube, the first ground pages requested together
 const BATCH = 6;
-export function patchMesh(radiusM: number, { face, level, i, j }: PageName, page: Pick<Page, 'height' | 'midM'>) {
+export function patchMesh(radiusM: number, { face, level, i, j }: PageName, page: Pick<Page, 'height' | 'midM'> | Patch) {
   const positions: Vec3[] = [];
   for (let y = 0; y <= CELLS; y += CELLS / SIDE) for (let x = 0; x <= CELLS; x += CELLS / SIDE) {
     const d = direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y));
-    const r = radiusM + page.midM + page.height[2 * ((y + 1) * STORE + x + 1)]!;
+    const h = 'heightM' in page ? page.heightM[positions.length]! : page.midM + page.height[2 * ((y + 1) * STORE + x + 1)]!;
+    const r = radiusM + h;
     positions.push([d[0] * r, d[1] * r, d[2] * r]);
   }
   return positions;
 }
 
-export function grid(out: FlatScene, frame: number, points: Vec3[], side: number, colour: number) {
+export function grid(out: FlatScene, frame: number, points: Vec3[], side: number, colour: number | ((at: number) => number)) {
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
     const a = y * (side + 1) + x, b = a + side + 1;
-    out.triangle(frame, points[a]!, points[a + 1]!, points[b]!, colour);
-    out.triangle(frame, points[b]!, points[a + 1]!, points[b + 1]!, colour);
+    const ink = typeof colour === 'number' ? colour : colour(a);
+    out.triangle(frame, points[a]!, points[a + 1]!, points[b]!, ink);
+    out.triangle(frame, points[b]!, points[a + 1]!, points[b + 1]!, ink);
   }
 }
 
 export interface GroundDelivery { land: Land; radiusM: number; name: PageName; page: Page }
 
+export const patchMaker = (side: number, jobs?: Jobs) => pageMaker(side, jobs);
+export type { Patch };
+
+export interface PatchView {
+  add(frame: number, points: Vec3[], level: number, page: Patch, squares: Float64Array): void;
+}
+
+/** Pixels that each small square of a patch covers in the picture; none where it lies beside it, behind the eye or beyond the horizon. */
+export function squaresPx(points: readonly Vec3[], { eye, axes, focalPx, widthPx, heightPx }: GroundView) {
+  const [right, down, back] = axes, side = SIDE + 1, out = new Float64Array(SIDE * SIDE), xy = new Float64Array(2 * points.length).fill(NaN);
+  points.forEach((p, i) => {
+    const d = p.map((x, k) => x / 1000 - eye[k]!), z = -(d[0]! * back[0] + d[1]! * back[1] + d[2]! * back[2]);
+    // The ground's up there points away from the eye: it is seen from below.
+    if (z <= 0 || p[0] * d[0]! + p[1] * d[1]! + p[2] * d[2]! >= 0) return;
+    xy[2 * i] = focalPx * (d[0]! * right[0] + d[1]! * right[1] + d[2]! * right[2]) / z;
+    xy[2 * i + 1] = focalPx * (d[0]! * down[0] + d[1]! * down[1] + d[2]! * down[2]) / z;
+  });
+  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
+    const a = y * side + x, ring = [a, a + 1, a + side + 1, a + side];
+    let twice = 0, u = 0, v = 0;
+    for (let i = 0; i < 4; i++) {
+      const p = 2 * ring[i]!, q = 2 * ring[(i + 1) % 4]!;
+      twice += xy[p]! * xy[q + 1]! - xy[p + 1]! * xy[q]!; u += xy[p]! / 4; v += xy[p + 1]! / 4;
+    }
+    if (Math.abs(u) <= widthPx / 2 && Math.abs(v) <= heightPx / 2) out[y * SIDE + x] = Math.min(Math.abs(twice) / 2, widthPx * heightPx);
+  }
+  return out;
+}
+
 export class FlatGround {
   private readonly table = new PageTable(ROOM);
   private readonly heights = { low: new Float32Array(ROOM), high: new Float32Array(ROOM) };
   private readonly points: Vec3[][] = [];
+  private readonly fields: (Patch | undefined)[] = [];
   private readonly split = new Uint8Array(ROOM);
   private picture = 0;
   private readonly pending: PageName[] = [];
-  private readonly answers: { name: PageName; page: Page }[] = [];
+  private readonly answers: { name: PageName; page: Page | Patch }[] = [];
   error = '';
   late = 0;
   count = 0;
   constructor(readonly land: Land, readonly radiusM: number, private readonly wake: (page?: GroundDelivery) => void,
-    private readonly maker: PageMaker = workerMaker()) {}
+    private readonly maker: PageMaker<Page | Patch> = pageMaker()) {}
 
-  draw(out: FlatScene, frame: number, view: GroundView) {
+  draw(out: FlatScene, frame: number, view: GroundView, patches?: PatchView) {
     const { radiusM, land, table, pending, answers } = this;
     for (const { name, page } of answers) {
       const slot = table.take(name, this.picture, true);
@@ -58,14 +92,19 @@ export class FlatGround {
       }
       const bounds = boundsKm(page);
       this.heights.low[slot] = bounds.low; this.heights.high[slot] = bounds.high;
+      if ('heightM' in page) this.fields[slot] = page;
       this.points[slot] = patchMesh(radiusM, name, page);
     }
     answers.length = 0;
     this.picture++;
-    const pages = choose(table, this.heights, 0, radiusM / 1000, [view], TEXEL_PX, ROOM);
+    // What is made, and what can be made next: under a page that is not there yet nothing is known, and nothing of it counts.
+    const next = ({ slot, name }: Read) => slot >= 0 || !name.level || table.find({ ...name, level: name.level - 1, i: name.i >> 1, j: name.j >> 1 }) >= 0;
+    const ask = (texelPx: number) => choose(table, this.heights, 0, radiusM / 1000, [view], texelPx, Infinity).filter(next);
+    let texelPx = TEXEL_PX, pages = ask(texelPx);
+    // All of the picture a little coarser, not the ground at one's feet alone.
+    while (pages.length > ROOM) pages = ask(texelPx = fitted(texelPx, pages.length, ROOM));
     this.count = this.late = 0;
     this.split.fill(0);
-    let finest = 0;
     for (const { name, slot } of pages) {
       if (slot < 0) {
         this.late++;
@@ -76,7 +115,8 @@ export class FlatGround {
         this.maker.ask({ land, radiusM, ...name }, page => {
           pending.splice(pending.indexOf(name), 1);
           answers.push({ name, page });
-          this.wake({ land, radiusM, name, page });
+          if (!('heightM' in page)) this.wake({ land, radiusM, name, page });
+          else if (!pending.length) this.wake();
         }, why => {
           pending.splice(pending.indexOf(name), 1);
           this.error = why;
@@ -86,14 +126,14 @@ export class FlatGround {
       }
       table.want(slot, this.picture);
       if (name.level) this.split[table.above(slot)]!++;
-      finest = Math.max(finest, name.level);
     }
     for (const { name, slot } of pages) {
       if (slot < 0 || this.split[slot] === 4) continue;
       let parent = table.above(slot);
       while (parent >= 0 && this.split[parent] === 4) parent = table.above(parent);
       if (parent >= 0) continue;
-      grid(out, frame, this.points[slot]!, SIDE, levelColour(name.level, 0, finest));
+      if (patches) patches.add(frame, this.points[slot]!, name.level, this.fields[slot]!, squaresPx(this.points[slot]!, view));
+      else grid(out, frame, this.points[slot]!, SIDE, groundColour(name.level));
       this.count++;
     }
   }

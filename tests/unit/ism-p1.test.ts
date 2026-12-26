@@ -2,7 +2,7 @@
 // MHD_256 summary statistics, the disc column tile, shear by age, and the
 // one corrugation shared by the gas and its young stars.
 import { describe, expect, it } from 'vitest';
-import mhd from '../../src/makers/galaxy/physics/data/ism-reference/mhd256.json';
+import mhd from '../../tools/ism-distill/mhd256.json';
 import { params as p } from '../../src/makers/galaxy/physics/data/params';
 import { eddyStrain, localDust, SHEAR_SAMPLES } from '../../src/makers/galaxy/physics/gas/gas-field';
 import {

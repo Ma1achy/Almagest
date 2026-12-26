@@ -1,3 +1,4 @@
+import { startReport } from '../start-times';
 // The web benchmark engine: the runner's BenchEngine over one RendererSession.
 // Every benchmark scene is a real place in the one universe (places.ts / load-place.ts).
 // Optics modes install Observe-library devices exactly as the device picker does.
@@ -237,6 +238,6 @@ export class SessionEngine implements BenchEngine<CameraState> {
   }
 
   boot() {
-    return {...this.session.boot};
+    return {...this.session.boot, ...startReport()};
   }
 }

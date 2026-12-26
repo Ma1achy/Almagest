@@ -246,7 +246,7 @@ test('same sensor and pose in Orbit and Fly across the device library',async({pa
       const v=window.__galaxyViewer!, renderer=window.__galaxyRenderer!;
       v.setCameraMode('orbit');
       window.__interface!.digicam.rows({id:'devices',tab,row:0,top:0}).find(r=>r.name===name)!.run!();
-      v.setObs({freezeDetectorNoise:true,adaptationTimeSec:.1});
+      v.setObs({freezeDetectorNoise:true});
       const {params,camera:c,obs}=v.getState();
       const automatic=obs.filmDevice && obs.filmDevice!=='telescope' ? obs.filmAutomatic : obs.exposureProgram==='Auto';
       const {width:w,height:h}=c;

@@ -43,13 +43,16 @@ export function flightLabel(cam: CameraState, scale?: number): string {
   return `FLY (${xyz}) ${unit} · ${format(cam.flySpeed ?? 2.2)} ${unit}/s`;
 }
 
-export function debugGeometry(out: FlatScene, frame: number, cfg: DebugOverlayConfig, tree: OctreeDebug | null, kpcPerUnit?: number) {
+export function debugGeometry(out: FlatScene, frame: number, cfg: DebugOverlayConfig, tree: OctreeDebug | null, kpcPerUnit?: number, legend = true) {
   const origin: FlatPoint = [0, 0, 0];
   if (cfg.showOctree && tree) {
     const before = out.letters.count;
-    let y = flatCells(out, frame, tree.nodes, !!cfg.fillCells, kpcPerUnit, tree.bounds) + 8;
-    for (const line of treeUse(tree)) { out.text(SCREEN, origin, line, 0xffffffff, 12, y, 2); y += 20; }
-    flatGround(out, out.lettersEnd(before) + 12, y);
+    let y = flatCells(out, frame, tree.nodes, !!cfg.fillCells, kpcPerUnit, tree.bounds, legend);
+    if (legend) {
+      y += 8;
+      for (const line of treeUse(tree)) { out.text(SCREEN, origin, line, 0xffffffff, 12, y, 2); y += 20; }
+      flatGround(out, out.lettersEnd(before) + 12, y);
+    }
     const cursor = tree.cursor;
     if (cursor) out.text(SCREEN, origin, cursor.text, 0xffffffff, cursor.x + 12, cursor.y - 8);
   }

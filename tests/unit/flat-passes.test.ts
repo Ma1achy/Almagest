@@ -1,0 +1,90 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { defaultCamera } from '../../src/core/camera';
+import { FlatHost, FlatScene } from '../../src/engine/flat';
+import { SCREEN } from '../../src/engine/flat-scene';
+import { GLYPHS } from '../../src/ui/dots';
+import { flightFrames } from '../../src/universe/scene-frames';
+import { simulated } from './bare-device';
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('keeps colour and depth across twelve catalogue passes and sums only the measured intervals', async () => {
+  const { device, canvas, encoder, draw, write, submit, buffers } = simulated(true);
+  const passes: { colour: GPULoadOp; depth?: GPULoadOp; store?: GPUStoreOp; start?: number; end?: number; draws: number[] }[] = [];
+  const begin = encoder.beginRenderPass;
+  Object.assign(encoder, { beginRenderPass(descriptor: GPURenderPassDescriptor) {
+    const { colorAttachments, depthStencilAttachment, timestampWrites } = descriptor;
+    const draws: number[] = [];
+    passes.push({ colour: [...colorAttachments][0]!.loadOp, depth: depthStencilAttachment?.depthLoadOp,
+      store: depthStencilAttachment?.depthStoreOp, start: timestampWrites?.beginningOfPassWriteIndex,
+      end: timestampWrites?.endOfPassWriteIndex, draws });
+    draw.mockImplementation((vertices, instances) => draws.push(instances ?? vertices));
+    return begin();
+  } });
+  const stamps = BigUint64Array.from({ length: 24 }, (_, i) => BigInt(10 * Math.floor(i / 2) + i % 2) * 1000000n);
+  const make = buffers.getMockImplementation()!;
+  buffers.mockImplementation(desc => {
+    const buffer = make(desc);
+    if (desc.label === 'Flat readback') buffer.getMappedRange = () => stamps.buffer;
+    return buffer;
+  });
+  const host = await FlatHost.create(device, canvas);
+  const scene = new FlatScene(GLYPHS), frames = flightFrames(1), camera = defaultCamera();
+  const frame = scene.space(frames.scene);
+  scene.triangle(frame, [0,0,0], [1,0,0], [1,1,0], 0xffffffff);
+  scene.line(frame, [0,0,0], [1,0,0], 0xffffffff);
+  scene.mark(frame, 1, 1, 0, 0xffffffff, 2);
+  scene.text(SCREEN, [0,0,0], 'Late', 0xffffffff);
+  const chunk = new Uint32Array(65536 * scene.marks.stride);
+  for (let i = 0; i < 6_000_000; i += 65536) host.catalogue.add(chunk, scene.marks.stride);
+  host.catalogue.count = 6_000_000;
+  host.draw(scene, camera, frames);
+  await host.time!.pending;
+  expect(host.time!.ms).toBe(12);
+  expect(passes).toHaveLength(12);
+  expect(submit).toHaveBeenCalledOnce();
+  expect(passes[0]!.draws.splice(0, 2)).toEqual([3, 2]);
+  expect(passes.at(-1)!.draws.splice(-2)).toEqual([1, 4]);
+  for (const [i, pass] of passes.entries()) {
+    expect(pass.draws.reduce((a, n) => a + n, 0)).toBe(500_000);
+    expect(pass).toMatchObject({ colour: i ? 'load' : 'clear', depth: i ? 'load' : 'clear',
+      store: i === 11 ? 'discard' : 'store', start: i * 2, end: i * 2 + 1 });
+  }
+  expect(encoder.resolveQuerySet.mock.calls[0]!.slice(1,3)).toEqual([0,24]);
+  expect(encoder.copyBufferToBuffer.mock.calls[0]![4]).toBe(stamps.byteLength);
+  passes.length = 0;
+  write.mockClear();
+  host.catalogue.count = 500_001;
+  host.draw(scene, camera, frames);
+  await host.time!.pending;
+  expect(passes).toHaveLength(2);
+  expect(passes[1]!.draws).toEqual([1, 1, 4]);
+  expect(host.time!.ms).toBe(2);
+  expect(write).not.toHaveBeenCalled();
+  passes.length = 0;
+  host.catalogue.count = 500_000;
+  host.draw(scene, camera, frames);
+  await host.time!.pending;
+  expect(passes).toHaveLength(1);
+  expect(passes[0]).toMatchObject({ colour: 'clear', depth: 'clear', store: 'discard' });
+  expect(host.time!.ms).toBe(1);
+  host.destroy();
+});
+
+it('splits across worker deliveries and preserves every mark in order without timestamps', async () => {
+  const { device, canvas, encoder, draw, write } = simulated();
+  const host = await FlatHost.create(device, canvas), scene = new FlatScene();
+  const stride = scene.marks.stride;
+  const rows = new Uint32Array(500_002 * stride);
+  rows[499_999 * stride] = 41;
+  rows[500_000 * stride] = 42;
+  host.catalogue.add(rows.subarray(0, 499_999 * stride), stride);
+  host.catalogue.add(rows.subarray(499_999 * stride), stride);
+  expect(write.mock.calls.map(call => call[2][0])).toEqual([0, 41, 42]);
+  host.catalogue.count = 500_002;
+  host.draw(scene, defaultCamera(), flightFrames(1));
+  expect(draw.mock.calls).toEqual([[4, 499_999], [4, 1], [4, 2]]);
+  expect(encoder.beginRenderPass).toHaveBeenCalledTimes(2);
+  expect(encoder.resolveQuerySet).not.toHaveBeenCalled();
+  host.destroy();
+});

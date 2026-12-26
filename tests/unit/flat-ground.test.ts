@@ -1,0 +1,78 @@
+import { expect, it } from 'vitest';
+import { CELLS, direction, nodeAt } from '../../src/core/cube';
+import { groundColour } from '../../src/engine/flat-cells';
+import { seenRange } from '../../src/session/bare/fields';
+import { FlatScene } from '../../src/engine/flat-scene';
+import { patchOf, reads, TEXEL_PX, type GroundView } from '../../src/kinds/planet/land/ask';
+import type { PageMaker } from '../../src/kinds/planet/land/store';
+import { heatColour } from '../../src/session/bare/bodies';
+import { FlatGround, SIDE, type Patch } from '../../src/session/bare/ground';
+
+const flat: PageMaker<Patch> = {
+  ask: (_job, done) => done({
+    heightM: new Float64Array((SIDE + 1) ** 2), lowM: 0, highM: 0,
+    shares: new Float32Array(), names: [], warmthK: undefined, rainMYear: undefined,
+  }, 0),
+  stop() {},
+};
+
+it('gives the ground at the feet as much as the horizon when there are not patches for all', () => {
+  const levels = new Map<number, number>();
+  const ground = new FlatGround({ seed: 1, gravity: 9.8, oldestGyr: 4 }, 6.4e6, () => {}, flat);
+  const view: GroundView = { eye: [0, 0, 6400.002], axes: [[0, 1, 0], [0, 0, -1], [-1, 0, 0]], focalPx: 4000, widthPx: 7680, heightPx: 4320 };
+  for (let i = 0; i < 4000; i++) {
+    levels.clear();
+    ground.draw(new FlatScene(), 0, view, { add: (_frame, _points, level) => { levels.set(level, (levels.get(level) ?? 0) + 1); } });
+    if (!ground.late) break;
+  }
+  const finest = Math.max(...levels.keys());
+  expect(ground.late).toBe(0);
+  expect(ground.count).toBeLessThanOrEqual(2304);
+  expect(ground.count).toBeGreaterThan(1000);
+  expect(2 * ground.radiusM / 2 ** finest).toBeLessThan(8);
+  ground.close();
+});
+
+it('keeps a face whose corner just reaches the horizon along the sphere', () => {
+  const face = { ...patchOf(1, 4, 0, 0, 0), low: 0, high: 0 };
+  const distance = 1.01, horizon = Math.acos(1 / distance);
+  const corner = Math.acos(1 / Math.sqrt(3));
+  const visible = (angle: number) => {
+    const across = distance * Math.sin(angle) / Math.SQRT2;
+    return reads({ eye: [across, across, distance * Math.cos(angle)], axes: [[1,0,0], [0,-1,0], [0,0,-1]],
+      focalPx: 4000, widthPx: 7680, heightPx: 4320 }, 1, 0, TEXEL_PX, face, 1 / 64);
+  };
+  expect(visible(corner + horizon - .001)).toBe(true);
+  expect(visible(corner + horizon + .001)).toBe(false);
+});
+
+it('gives a cool sun and a hot one their own colours', () => {
+  const channels = (c: number) => [c & 255, c >> 8 & 255, c >> 16 & 255] as const;
+  const red = channels(heatColour(3000)), white = channels(heatColour(6500)), blue = channels(heatColour(20000));
+  expect(red[0]).toBe(255);
+  expect(red[2]).toBeLessThan(red[1]);
+  expect(red[1]).toBeLessThan(230);
+  for (const x of white) expect(x).toBeGreaterThan(253);
+  expect(blue[2]).toBe(255);
+  expect(blue[0]).toBeLessThan(blue[1]);
+});
+it('takes the colours of a field from the ground in the picture alone, and a finer level moves them little', () => {
+  // A ball with a slope of 1 in 10 along x and land far higher all round; the eye 500 m over it looks straight down, then a little lower.
+  const R = 6.4e6, high = (d: readonly number[]) => Math.min(Math.abs(d[0]!) * R, 5e4) * .1 * Math.sign(d[0]!);
+  const maker: PageMaker<Patch> = { stop() {}, ask: ({ face, level, i, j }, done) => {
+    const heightM = new Float64Array(25);
+    for (let y = 0, n = 0; y < 5; y++) for (let x = 0; x < 5; x++, n++) heightM[n] = high(direction(face, nodeAt(level, i * CELLS + x * CELLS / 4), nodeAt(level, j * CELLS + y * CELLS / 4)));
+    done({ heightM, lowM: Math.min(...heightM), highM: Math.max(...heightM), shares: new Float32Array(25), names: [''] } as unknown as Patch, 0);
+  } };
+  const ground = new FlatGround({} as never, R, () => {}, maker), ranges: number[][] = [];
+  for (const upM of [500, 470, 440, 410, 380, 350, 320, 290, 260]) {
+    const view: GroundView = { eye: [0, 0, R / 1e3 + upM / 1e3], axes: [[1, 0, 0], [0, -1, 0], [0, 0, 1]], focalPx: 1000, widthPx: 1920, heightPx: 1080 };
+    let tiles: { squares: Float64Array; values: Float64Array }[] = [];
+    for (let n = 0; n < 200; n++) { tiles = []; ground.draw(new FlatScene(), 0, view, { add: (_f, _p, _l, page, squares) => { tiles.push({ squares, values: page.heightM }); } }); if (!ground.late) break; }
+    expect(ground.late).toBe(0); const [low, most] = seenRange(tiles)!; ranges.push([low / upM, most / upM]);
+  }
+  // Half the picture spans .96 of the height over the ground there; on a slope of .1 that is .096 / (1 - .096) down and .096 / (1 + .096) up, less the outer fiftieth.
+  for (const [low, most] of ranges) { expect(-low!).toBeLessThan(.107); expect(-low!).toBeGreaterThan(.09); expect(most).toBeLessThan(.088); expect(most).toBeGreaterThan(.074); }
+  ground.close();
+  for (let level = 0; level < 25; level++) expect(groundColour(level)).not.toBe(groundColour(level + 1));
+});

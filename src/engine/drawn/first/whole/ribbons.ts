@@ -132,9 +132,6 @@ const RIB_FIELDS = [
   ['pad0', 'u32'],
 ] as const;
 
-/** The `Rib` uniform of ribbons.wgsl: counts of the model tier, and the view's numbers. */
-export const RIB_LAYOUT: StructLayout = u32Layout('Rib', 64, 4, RIB_FIELDS);
-
 /** The `Rib` uniform's values by field, typed from its layout (`ribUniform`). */
 export type RibUniform = { [K in (typeof RIB_FIELDS)[number][0]]: number };
 
@@ -426,11 +423,6 @@ export function describeRibbons(
     strokePieces: pcs.count,
     noise,
   };
-}
-
-/** Whether the stipple has view culls besides the dust's optical depth: lanes or carving lines. */
-export function hasDustCulls(R: RibbonDesc): boolean {
-  return R.nLane > 0 || R.nCarve > 0;
 }
 
 /** The `Rib` uniform for a view. */

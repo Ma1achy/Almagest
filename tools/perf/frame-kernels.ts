@@ -9,7 +9,7 @@ import { STARLIGHT_FILL_WGSL, STARLIGHT_PASS_WGSL } from '../../src/engine/volum
 import { KINDS } from '../../src/kinds';
 import * as host from '../../src/engine/surface/pipes';
 import { partsKey } from '../../src/engine/body/parts';
-import { bodyTraceCode } from '../../src/engine/body/pass';
+import { markedTrace } from '../../src/engine/body/pass';
 import { groundTrace, listedTrace } from '../../src/engine/body/tile-code';
 import { sets as visited } from '../../tests/unit/engine/trace-sets';
 import { mixes, parts, smoky, tileKernels } from '../../tests/unit/engine/trace-parts';
@@ -37,9 +37,9 @@ export function* frameKernels(all = false, sets: string[] = [], combinations = f
   for (const key of keys) {
     const on = traceParts(key);
     keys.add(partsKey(groundTrace(on)) || 'bare');
-    yield ['body-' + key, listedTrace(bodyTraceCode(on))];
+    yield ['body-' + key, listedTrace(markedTrace(on))];
   }
-  if (combinations) for (const group of [mixes, smoky]) for (const [key, code] of Object.entries(group())) yield [key, listedTrace(code)];
+  if (combinations) for (const group of [mixes, smoky]) for (const [key, code] of Object.entries(group(markedTrace))) yield [key, listedTrace(code)];
   yield ['march', resolveShaderImports(marchWith(VT_MARCH_WGSL), 'engine/volume/shaders/dust-volume-march.wgsl')];
   yield ['prep', KS_PREP_WGSL];
   yield ['starlight-fill', STARLIGHT_FILL_WGSL];

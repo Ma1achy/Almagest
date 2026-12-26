@@ -21,4 +21,3 @@ export function deepView(seed: number): WebView {
 /** Share of hydrogen not yet lit through, by redshift from 5 in steps of a half (gas.py, ionised_mean). */
 const NEUTRAL = [0, .0373, .389, .609, .747, .834, .89, .926, .948, .962, .971, .977, .982, .985, .989, .991, .994, .995, .997, .998, .998] as const;
 export const neutralAt = (z: number): number => { const q = Math.max(0, Math.min(NEUTRAL.length - 1.001, 2 * (z - 5))), i = Math.floor(q); return NEUTRAL[i]! + (NEUTRAL[i + 1]! - NEUTRAL[i]!) * (q - i); };
-export const deepWords = `Infrared deep field, ${DEEP.arcsec} by ${Math.round(DEEP.arcsec * 9 / 16)} seconds of arc: red 4.4, green 2.0, blue 0.9 to 1.15 micron, to redshift ${DEEP.z}`;

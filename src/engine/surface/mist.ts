@@ -1,3 +1,4 @@
+import { Places } from '../visible';
 /**
  * Mist: bodies of drops that light goes into and comes back out of, thinner than a thing and thicker than the air: falling water, and cloud that hangs about one thing.
  * A kind says where its own are (`Kind.mist`); the march of the air takes them in (engine/body/shaders/mist.wgsl), for the ground, the sky, the water's mirror and things alike.
@@ -34,14 +35,23 @@ const lipOf = (m: { lip: V3; one: boolean }) => 2 * (Math.round(64 * m.lip[2]) *
 const spread = (m: Extract<Mist, { is: 'fall' }>) => 1.4 * m.half + 0.16 * m.high + Math.hypot(...m.wind) * 0.55 * 60 + 2;
 export interface MistSeen { seen: Seen; mist: Mist; /** Its middle from the eye on the view's axes, m, and a radius round it that holds it. */ mid: V3; reach: number; held: number }
 /** Those that look largest, the nearest first. The last of a full list are thin, so that none is seen to enter or leave it. */
-export function mistsOf(all: Iterable<Seen>, most = MOST_MIST): MistSeen[] {
-  const out: (MistSeen & { size: number })[] = [];
-  for (const seen of all) for (const mist of seen.entry.kind.mist?.(seen.entry.item.data) ?? []) {
+export function mistsOf(all: Iterable<Seen>, most = MOST_MIST, places = new Places(), focalPx = Infinity): MistSeen[] {
+  const out: (MistSeen & { size: number; key: string })[] = [];
+  for (const seen of all) for (const [index, mist] of (seen.entry.kind.mist?.(seen.entry.item.data) ?? []).entries()) {
     const own: V3 = mist.is === 'fall' || mist.is === 'drop' ? [mist.at[0], mist.at[1], mist.at[2] - mist.high / 2] : mist.at, mid = on(seen, own), reach = mist.is === 'drop' ? Math.hypot(aside(mist), Math.max(ahead(mist), 1.2), mist.high / 2 + 2) : mist.is === 'fall' ? Math.hypot(spread(mist) * Math.SQRT2, mist.high / 2 + 1) : mist.is === 'layer' || mist.is === 'low' || mist.is === 'deck' ? Math.hypot(Math.max(mist.half[0], mist.half[1]), mist.half[2]) : Math.max(...mist.half);
-    out.push({ seen, mist, mid, reach, held: 1, size: reach / Math.max(Math.hypot(...mid), reach) });
+    out.push({ seen, mist, mid, reach, key: seen.entry.key + '/' + index, held: 1, size: reach / Math.max(Math.hypot(...mid), reach) });
   }
-  out.sort((a, b) => b.size - a.size || (a.seen.entry.key < b.seen.entry.key ? -1 : 1));
-  const least = out[most]?.size, kept = out.slice(0, most).map(x => { if (least === undefined) return x; const t = Math.min(1, Math.max(0, (x.size / least - 1) / 0.3)); return { ...x, held: t * t * (3 - 2 * t) }; });
+  const kept = places.take(out, most, x => ({ key: x.key, radiusPx: Number.isFinite(focalPx) ? x.size * focalPx : x.size }));
+  if (places.dropped && kept.length) {
+    const chosen = new Set(kept);
+    const least = out.reduce((r, x) => chosen.has(x) ? r : Math.max(r, x.size), 0);
+    const edge = .5 / focalPx, width = Math.min(.3 * least, Math.max(...kept.map(x => x.size)) - least);
+    for (const x of kept) {
+      if (width <= 0) continue;
+      const t = Math.min(1, Math.max(0, (x.size - least + edge) / width));
+      x.held = t * t * (3 - 2 * t);
+    }
+  }
   return kept.sort((a, b) => Math.hypot(...a.mid) - Math.hypot(...b.mid));
 }
 const turned = (s: Seen, v: V3): V3 => [0, 1, 2].map(k => v[0] * s.axes[0][k]! + v[1] * s.axes[1][k]! + v[2] * s.axes[2][k]!) as unknown as V3;

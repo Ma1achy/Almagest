@@ -48,9 +48,3 @@ export class ColumnPass {
     try { await back.mapAsync(GPUMapMode.READ); return new Float32Array(back.getMappedRange().slice(0)); } finally { for (const b of own) b.destroy(); }
   }
 }
-/** Light a column sends back, by its whole depth: what match.mjs of the old branch compares, with its bounds (mean .004, 3 texels in a hundred by over .02). */
-export function apart(want: Float32Array, got: Float32Array): { mean: number; far: number; worst: number } {
-  const light = (a: Float32Array, o: number) => { let t = 0; for (const l of [0, 3, 12, 6]) t += a[o + l + 2]! * (a[o + l + 1]! - a[o + l]!); return t / (t + 7.7); }, n = want.length / COLUMN; let sum = 0, far = 0, worst = 0;
-  for (let i = 0; i < n; i++) { const e = Math.abs(light(want, i * COLUMN) - light(got, i * COLUMN)); sum += e; if (!(e <= 0.02)) far++; worst = Math.max(worst, e); }
-  return { mean: sum / n, far: far / n, worst };
-}

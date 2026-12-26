@@ -23,7 +23,7 @@
  * alpha 1 and the one ink, so the order does not show and is not kept.
  */
 import { cosF, randGaussF, sinF } from '../f32math';
-import { randF32 } from '../rng';
+import { randF32 } from '../../../../core/rng';
 import { Stream } from '../streams';
 import type { NoiseField } from '../noise';
 import { CAM, PLATE } from '../camera';
@@ -611,18 +611,6 @@ export function skyInputs(
     dotBase,
     noise,
   };
-}
-
-/**
- * How many galaxies a view can show, with a margin: the number of those a slightly relaxed cull
- * keeps, at most the capacity. The view tier sizes its dispatches with it (the buffers are sized
- * for the capacity), so a view at zoom 1 expands the few dozen galaxies it shows and not the few
- * hundred of the widest. The CPU reads the catalogue's entries (a few thousand) and no marks.
- */
-export function skyBound(X: SkyInputs): number {
-  let n = 0;
-  for (let b = 0; b < X.S.nBg; b++) if (cullGalaxy(X, b, 0.03)) n++;
-  return Math.min(X.S.visCap, n + 4);
 }
 
 /** Runs the sky for a view. */

@@ -1,0 +1,20 @@
+import { parentPort } from 'node:worker_threads';
+import { answer, type CrewCall, type CrewNews } from '../../../src/engine/crew';
+import { placing } from '../../../src/engine/place';
+import { takeMap, type MapNote } from '../../../src/kinds/planet/living/relief';
+import { tree } from '../../../src/kinds/tree';
+import { herb } from '../../../src/kinds/herb';
+import { farWood } from '../../../src/kinds/far-wood';
+
+const work = answer([placing([tree, herb, farWood])]);
+parentPort!.on('message', (data: CrewNews | CrewCall) => {
+  if ('topic' in data) {
+    takeMap(data.value as MapNote);
+    return;
+  }
+  const start = performance.now();
+  const { reply } = work(data);
+  parentPort!.postMessage({ ...reply, ms: performance.now() - start, parts: (globalThis as any).parts });
+  (globalThis as any).parts = {};
+});
+parentPort!.postMessage('ready');

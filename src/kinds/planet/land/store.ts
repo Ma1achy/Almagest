@@ -1,12 +1,11 @@
 /** The grounds of all spheres on the graphics card: one store of pages, made by workers, and what turns substances into light. Layouts: kinds/planet/land/shaders/land.wgsl. */
 import { Table } from '../../../engine/table';
-import { SOURCE_FLOATS, SourceRows } from '../../../engine/body/frame';
 import { retire } from '../../../engine/gpu/retired';
 import { takeTurn, turnFree } from '../../../engine/gpu/turns';
-import { heard, noteFault, spawn } from '../../../core/spawn';
+import { heard, noteFault } from '../../../core/spawn';
 import { PC_PER_KM, convert, convertVector } from '../../../core/frames';
 import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from '../../../core/camera';
-import { viewAxes, type Bands, type BodyFrame } from '../../../engine/body/frame';
+import { SOURCE_FLOATS, SourceRows, viewAxes, type Bands, type BodyFrame } from '../../../engine/body/frame';
 import { radiance } from '../../../core/planck';
 import { AU_M, type BodyScene, type Sphere } from '../../../engine/body/scene';
 import type { V3 } from '../../../core/sunlight';
@@ -19,15 +18,20 @@ import { Kept } from '../../../engine/body/kept';
 import { unit } from '../../../makers/land/noise';
 import { shareOf, type Page } from './page';
 import { livingHeat } from '../living/heat';
-import { mapNote, waitsForMap } from '../living/relief';
+import { pageMaker } from '../requests';
+import { work } from '../../../engine/work';
+import type { Reason } from '../../../engine/jobs';
+import { waitsForMap } from '../living/relief';
 import { PAINTED, PAINT_UM, paintIn } from './placed';
 import { DROWNED_KM, wetGround } from '../living/record';
 import { BOTTOM_M, TOP_M, listOf, type Land } from './relief';
-import { brightOf, geologyOf, lawOf, siteOf } from './made';
+import { brightOf, lawOf } from './made';
 import { holdPage } from './held';
 import { SUBSTANCES, groundSent, reflectance, sentBack, type Substance } from './spectra';
 import { BALLS, PageTable, type PageName } from './table';
-import type { PageJob } from './worker';
+import type { Patch } from './patch';
+export type { Patch };
+import type { PageJob } from './work';
 
 /** Pages a side of an atlas layer, and the most layers: 66 MB each. It begins with one and grows when the views at hand want more pages than fit. */
 const SIDE = 30, PER_LAYER = SIDE * SIDE, LAYERS = 4, GLOWS = 64, COLDEST = 20, HOTTEST = 4000;
@@ -63,27 +67,7 @@ const TILES = ['height', 'share', 'state', 'cover'] as const;
 const text = (n: PageName) => `${n.ball}/${n.face}/${n.level}/${n.i}/${n.j}`;
 
 /** Makes a page away from the frame and says so when it is done. */
-export interface PageMaker { ask(job: PageJob, done: (page: Page, ms: number) => void, failed: (why: string) => void): void; stop(): void }
-export function workerMaker(): PageMaker {
-  const waits = new Map<number, { done: (page: Page, ms: number) => void; failed: (why: string) => void }>();
-  let last = 0, worker: Worker | undefined, told: string[] = [];
-  // One that is gone gives back all it was asked for; the next asking starts another.
-  const lose = (why: string) => { worker?.terminate(); worker = undefined; told = []; const all = [...waits.values()]; waits.clear(); for (const w of all) w.failed(why); };
-  const start = () => {
-    const w = spawn('ground', () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), lose);
-    w.onmessage = ({ data }: MessageEvent<{ id: number; page: Page; ms: number } | { id: number; error: string }>) => {
-      const wait = waits.get(data.id); waits.delete(data.id);
-      if ('error' in data) wait?.failed(data.error); else wait?.done(data.page, data.ms);
-    };
-    return w;
-  };
-  return { ask: (job, done, failed) => { waits.set(++last, { done, failed }); try {
-    const w = worker ??= start(), note = mapNote(job.land, job.radiusM);
-    // A living planet's map was made once, by its own worker. One of ground keeps the last two, as here.
-    if (note && note.map !== told.at(-1)) { if (!told.includes(note.map)) w.postMessage(note); told = [...told.filter(x => x !== note.map), note.map].slice(-2); }
-    w.postMessage({ id: last, job });
-  } catch (e) { lose(String(e)); } }, stop: () => worker?.terminate() };
-}
+export interface PageMaker<P = Page> { ask(job: PageJob, done: (page: P, ms: number) => void, failed: (why: string) => void, reason?: Reason): void; stop(): void }
 export interface LandOptions {
   /** Layers of the store, 900 pages and 66 MB each. With fewer, texels are wider where a picture reads more than fits. */
   layers?: number;
@@ -161,6 +145,7 @@ export class LandStore {
   private readonly head: Float32Array<ArrayBuffer>; private readonly bits: Uint32Array;
   private readonly makers: { maker: PageMaker; given: number }[] = [];
   private queue: PageName[] = [];
+  private soon = new Set<string>();
   /** Asked for: when. Made and not yet in the store. */
   private readonly asked = new Set<string>(); private given = 0;
   /** How often a page failed. */
@@ -226,18 +211,30 @@ export class LandStore {
   /** The spheres that have ground now. What stays keeps its pages. */
   scene(spheres: readonly Sphere[]): void {
     if (spheres.length > BALLS) throw new RangeError(`At most ${BALLS} spheres with ground`);
-    const keyOf = (s: Sphere) => JSON.stringify([s.id, s.radiusM, s.land]), keys = spheres.map(keyOf);
-    for (const g of this.grounds) if (!keys.includes(g.key)) this.table.dropBall(g.row);
-    this.grounds = this.grounds.filter(g => keys.includes(g.key));
+    const keys = spheres.map(s => JSON.stringify([s.id, s.radiusM, s.land]));
+    let same = Boolean(this.data) && keys.length === this.grounds.length, removed = false;
+    this.grounds = this.grounds.filter(g => {
+      if (keys.includes(g.key)) return true;
+      same = false; removed = true; this.table.dropBall(g.row);
+      return false;
+    });
     spheres.forEach((sphere, n) => {
       const old = this.grounds.find(g => g.key === keys[n]);
       if (old) { old.sphere = sphere; return; }
+      same = false;
       let row = 0;
-      while (this.grounds.some(g => g.row === row)) row++;
+      while (this.byRow(row)) row++;
       this.grounds.push({ sphere, key: keys[n]!, row, faces: 0, sum: new Float64Array(listOf(sphere.land!).length), heat: null, heatKey: '', glowKey: '', f32: new Float32Array(BODY), before: null });
     });
+    if (same) return;
     // Asked for by a sphere that is gone, whose row another may have now.
-    this.queue = []; this.early = []; this.asked.clear(); this.failed.clear();
+    if (removed) {
+      if (!this.options.maker) {
+        for (const w of this.makers.splice(0)) w.maker.stop();
+        this.given = 0;
+      }
+      this.queue = []; this.early = []; this.asked.clear(); this.failed.clear();
+    }
     const rows = Math.max(1, ...this.grounds.map(g => g.row + 1)), size = 4 * (SHARED + rows * BODY);
     if (this.data?.size !== size) {
       retire(this.device, this.data);
@@ -248,14 +245,18 @@ export class LandStore {
     this.changed = true;
     this.tell();
   }
-  private of(id: string): Ground | undefined { return this.grounds.find(g => g.sphere.id === id); }
+  private of(id: string) { return this.grounds.find(g => g.sphere.id === id); }
+  private byRow(row: number) { return this.grounds.find(g => g.row === row); }
   /** The shader's number for a sphere's ground, once its six faces are there; else undefined, and it is drawn as a plain sphere. */
   row(id: string): number | undefined { const g = this.of(id); return g && g.faces === 6 ? g.row : undefined; }
 
   /** Everything the last picture read is here, and nothing still comes or goes. */
-  get ready() { return !this.grounds.length || !this.changed && !this.moving && !this.queue.length && !this.given && !this.early.length && this.grounds.every(g => g.faces === 6 || this.bare(g)); }
-  /** One of its six faces cannot be made: it stays a plain sphere. */
-  private bare(g: Ground): boolean { return [0, 1, 2, 3, 4, 5].some(face => this.hopeless({ ball: g.row, face, level: 0, i: 0, j: 0 })); }
+  private get busy() { return this.queue.length || this.given || this.early.length; }
+  get holding() {
+    return this.grounds.some(({ faces, row: ball }) => faces < 6 &&
+      [0, 1, 2, 3, 4, 5].every(face => !this.hopeless({ ball, face, level: 0, i: 0, j: 0 })));
+  }
+  get ready() { return !this.grounds.length || !this.changed && !this.moving && !this.busy && !this.holding; }
 
   /** For tools that wait for a finished picture. */
   private tell(): void { Object.assign(globalThis, { __landReady: this.ready, __landMade: this.made }); }
@@ -283,7 +284,7 @@ export class LandStore {
       if (key !== this.viewKey || this.changed || came) this.ask(views, cut || make ? Infinity : seconds, rest);
       this.viewKey = key;
       if (!make || !this.queue.length && !this.changed || turn > 2 * DEEPEST) break;
-      for (const name of this.queue.splice(0)) this.early.push({ name, page: make(this.job(name)!) });
+      for (const name of this.queue.splice(0)) this.early.push({ name, page: make(this.job(name)) });
     }
     if (cut) table.settle();
     this.moving = table.tend(this.picture, Math.ceil(SPARE * table.limit));
@@ -353,6 +354,7 @@ export class LandStore {
     const wanted = new Set(missing.map(r => text(r.name))), early = new Set(this.early.map(e => text(e.name)));
     this.early = this.early.filter(e => wanted.has(text(e.name)));
     // What this picture lacks first, then what is seen soonest; coarse pages before finer ones.
+    this.soon = new Set(missing.filter(r => r.when > 0).map(r => text(r.name)));
     this.queue = missing.filter(r => !early.has(text(r.name)) && !this.asked.has(text(r.name))).sort((a, b) => a.when - b.when || a.name.level - b.name.level).map(r => r.name);
   }
   /** What says which pages of a ground are read, besides the view: the same for the picture and for the width at rest. */
@@ -371,7 +373,7 @@ export class LandStore {
     };
     let step = Math.max(0, Math.round(Math.log(this.fits / TEXEL_PX) / Math.log(1.1))), more = true;
     // Each page that comes may change which are read by a few. The width found stands until the last one is here, and is counted again then.
-    if (this.found && (this.given || this.queue.length || this.early.length)) return TEXEL_PX * 1.1 ** step;
+    if (this.found && this.busy) return TEXEL_PX * 1.1 ** step;
     for (let k = 0; k < counts && more; k++) {
       // This width is known to fit: does the next narrower one? If not, this is it.
       if (this.narrower) { if (step > 0 && fits(step - 1)) step--; else more = this.narrower = false; }
@@ -383,27 +385,26 @@ export class LandStore {
     if (more) this.changed = true;
     return TEXEL_PX * 1.1 ** step;
   }
-  private job(name: PageName): PageJob | undefined {
-    const g = this.grounds.find(x => x.row === name.ball);
-    return g && { land: g.sphere.land!, radiusM: g.sphere.radiusM, face: name.face, level: name.level, i: name.i, j: name.j };
+  private job({ ball, face, level, i, j }: PageName) {
+    const { land, radiusM } = this.byRow(ball)!.sphere;
+    return { land: land!, radiusM, face, level, i, j };
   }
   private next(): void {
     if (this.options.make) return;
-    // A landform solves its own ground first, once in each worker. A world of planet-geology takes a core of its own in each worker, some hundreds of MB and up to a minute.
-    const heavy = this.grounds.some(g => g.sphere.land!.made && (geologyOf(g.sphere.land!.made) || siteOf(g.sphere.land!.made))), count = this.options.makers ?? (heavy ? 1 : Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3)));
+    const count = this.options.makers ?? work().hands;
     while (this.queue.length) {
       let w = this.makers.find(x => x.given === 0) ?? this.makers.find(x => x.given < AHEAD);
-      if (this.makers.length < count && w?.given !== 0) this.makers.push(w = { maker: (this.options.maker ?? workerMaker)(), given: 0 });
+      if (this.makers.length < count && w?.given !== 0) this.makers.push(w = { maker: (this.options.maker ?? pageMaker)(), given: 0 });
       if (!w) return;
-      const name = this.queue.shift()!, to = w, key = this.grounds.find(g => g.row === name.ball)!.key, clock = this.table.now, since = performance.now();
+      const name = this.queue.shift()!, to = w, key = this.byRow(name.ball)!.key, clock = this.table.now, since = performance.now();
       to.given++; this.given++;
-      this.asked.add(text(name));
-      const here = () => this.grounds.some(g => g.row === name.ball && g.key === key);
-      to.maker.ask(this.job(name)!, (page, ms) => {
+      const pageKey = text(name); this.asked.add(pageKey);
+      const here = () => this.byRow(name.ball)?.key === key;
+      to.maker.ask(this.job(name), (page, ms) => {
         to.given--; this.given--;
         this.made.workMs += ms;
         if (here()) {
-          this.asked.delete(text(name)); this.failed.delete(text(name));
+          this.asked.delete(pageKey); this.failed.delete(pageKey);
           this.early.push({ name, page });
           this.made.longestMs = Math.max(this.made.longestMs, performance.now() - since);
           this.wait += 0.1 * (this.table.now - clock - this.wait);
@@ -413,13 +414,13 @@ export class LandStore {
       }, why => {
         to.given--; this.given--;
         if (here()) {
-          const n = (this.failed.get(text(name)) ?? 0) + 1;
+          const n = (this.failed.get(pageKey) ?? 0) + 1;
           // The next picture asks for it again, or no more.
-          this.asked.delete(text(name)); this.failed.set(text(name), n); this.changed = true;
-          if (n >= TRIES) noteFault(`The page of ground ${text(name)} failed ${n} times; ${name.level ? 'the coarser one stands' : 'the ball is drawn without ground'}.`, why);
+          this.asked.delete(pageKey); this.failed.set(pageKey, n); this.changed = true;
+          if (n >= TRIES) noteFault(`The page of ground ${pageKey} failed ${n} times; ${name.level ? 'the coarser one stands' : 'the ball is drawn without ground'}.`, why);
         }
         this.onPage();
-      });
+      }, this.soon.has(text(name)) ? 'going' : name.level === 0 ? 'standing' : 'screen');
     }
   }
 
@@ -430,7 +431,7 @@ export class LandStore {
     const wait: typeof this.early = [];
     let came = 0;
     for (const e of this.early) {
-      const g = this.grounds.find(x => x.row === e.name.ball);
+      const g = this.byRow(e.name.ball);
       if (!g || this.table.find(e.name) >= 0) continue;
       if (came >= most || e.name.level && this.table.find({ ...e.name, level: e.name.level - 1, i: e.name.i >> 1, j: e.name.j >> 1 }) < 0) { wait.push(e); continue; }
       // Before the ball has all its faces it is a plain sphere, and what comes is no change of the picture.
@@ -554,7 +555,7 @@ export class LandStore {
     const stars = suns.filter(x => x.albedo === undefined), key = heatKey(day, stars, s.land!), warmed = key !== g.heatKey;
     if (warmed) {
       g.heatKey = key;
-      const heat = g.heat = HEATS.get(key, () => heatOf(day, stars, s.land!)), kinds = listOf(s.land!).length;
+      const heat = g.heat = HEATS.get(key, () => heatOf(day, stars, s.land!)), kinds = list.length;
       for (let at = 0; at < ROWS * COLUMNS; at++) for (let n = 0; n < kinds; n++) d[HEAT_AT + at * SOILS + n] = heat[at * kinds + n]!;
     }
     this.device.queue.writeBuffer(this.data, 4 * (SHARED + g.row * BODY), d, 0, fresh ? BODY : warmed ? GLOW_AT : HEAT_AT);

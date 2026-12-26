@@ -13,7 +13,7 @@ import {
   edge,
   radialSummary,
   renderMetrics,
-} from '../../src/makers/galaxy/dust-metrics';
+} from '../../tools/dust/dust-metrics';
 import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
 import { kpcPerUnit } from '../../src/core/dynamics-units';
 import { defaultCamera } from '../../src/core/camera';

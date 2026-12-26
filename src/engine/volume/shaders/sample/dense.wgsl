@@ -101,7 +101,9 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
     n = vt_locate(sys, n, pl, lv);
     if (n == VT_NONE) {
       vt_hint = vec3f(0.0, 1.0, 1e30);
+      // #part dense1_sample_outside
       if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+      // #end dense1_sample_outside
       return VtMarchSample(0.0, vec3f(0.0));
     }
     let node = vt_nodes[n];
@@ -155,7 +157,9 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
     neb.z = dot(hi, g) * (cav.f * lw);
   }
   vt_hint = vec3f(0.0, 1.0, bound);
+  // #part dense1_sample
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+  // #end dense1_sample
   return VtMarchSample(kd, neb);
 }
 
@@ -241,7 +245,9 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
   }
   vt_hint = vec3f(0.0, 1.0, bound);
   vt_smooth = smooth_k;
+  // #part denseN_sample
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+  // #end denseN_sample
   return VtMarchSample(kd, neb);
 }
 
@@ -344,7 +350,9 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
   }
   vt_hint = vec3f(0.0, 1.0, bound);
   vt_smooth = smooth_k;
+  // #part prim_sample
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+  // #end prim_sample
   return VtMarchSample(kd, neb);
 }
 

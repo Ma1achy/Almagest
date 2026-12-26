@@ -7,13 +7,14 @@ import type { Moment } from '../../universe/clock';
 import { layoutsOf, materialsOf, rowValues } from '../compose';
 import type { Entry } from '../items';
 import { JOINT_WORDS } from '../joints';
-import type { Made } from '../kind';
+import { jobKey } from '../jobs';
+import type { Made, MadeParts } from '../kind';
 import type { MaterialRowOf } from '../rows';
 import { HEAD } from './head';
 import { Pool } from './pool';
 
 export interface Resident { entry: Entry; slot: number; rowAt: number; piecesAt: number; pieces: number; pieceWords: number; /** Of its joints; 0 without any. */ jointsAt: number; joints: number; bands: string; moment: Moment; last: number; /** In the last picture it was drawn in. */ size: number; /** Another number each time a thing is brought in. */ serial: number }
-export interface MadeAt { words: number; wordsAt: number; index: number; indexAt: number; /** Drawn without a list, for each piece. */ corners: number; last: number; size: number }
+export interface MadeAt { parts?: MadeParts; words: number; wordsAt: number; index: number; indexAt: number; /** Drawn without a list, for each piece. */ corners: number; last: number; size: number }
 
 /** Pictures a thing is kept for that nobody draws. */
 const KEEP = 240;
@@ -39,6 +40,20 @@ export class Residents {
   /** The thing's rows, written where they are new. Null: no room, and it is left out of this picture. */
   item(entry: Entry, t: Moment, bands: Bands, bandsKey: string, size = 0): Resident | null {
     let r = this.items.get(entry.key);
+    if (entry.item.whole && entry.kind.refine) {
+      const { kind, item } = entry;
+      for (const level of kind.levels) {
+        const name = level.needs?.job;
+        if (!name) continue;
+        const input = kind.jobs![name]!.of?.(item.data) ?? item.data;
+        const parts = this.made.get(jobKey(kind, name, input))?.parts;
+        if (!parts) continue;
+        entry.item = kind.refine!(item, parts);
+        entry.reachM = kind.reachM(entry.item);
+        if (r) { this.leave(entry.key, r); r = undefined; }
+        break;
+      }
+    }
     if (r && r.entry !== entry) { this.leave(entry.key, r); r = undefined; }
     const { row, piece } = layoutsOf(entry.kind), k = entry.kind, materialRow = materialsOf(k, this.materialRow), data = entry.item.data as object, words = this.pool;
     if (!r) {
@@ -90,7 +105,7 @@ export class Residents {
       const wordsAt = made.words.length ? this.pool.take(made.words.length) : 0, indexAt = wordsAt < 0 ? -1 : made.index.length ? this.pool.take(made.index.length) : 0;
       if (indexAt >= 0) {
         this.pool.put(wordsAt, made.words); this.pool.put(indexAt, made.index);
-        this.made.set(key, { words: made.words.length, wordsAt, index: made.index.length, indexAt, corners: made.corners ?? 0, last: this.picture, size });
+        this.made.set(key, { parts: made.parts, words: made.words.length, wordsAt, index: made.index.length, indexAt, corners: made.corners ?? 0, last: this.picture, size });
         return true;
       }
       if (wordsAt > 0) this.pool.give(wordsAt, made.words.length);

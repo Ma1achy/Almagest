@@ -4,7 +4,6 @@ import { defaultParams } from '../../src/makers/galaxy/procedural';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { VolumetricLightingCompiler } from '../../src/engine/volume/volumetric-lighting';
 import { makeDefaultObs } from '../../src/session/defaults';
-import type { CameraState } from '../../src/core/camera';
 import { VtHost, vtSceneVolume } from '../../src/engine/volume/host';
 import { VtPrimKind } from '../../src/engine/volume/layout';
 import { VtTree } from '../../src/engine/volume/tree';
@@ -100,11 +99,10 @@ it('hides cluster prims while a tree of another catalogue is still building', ()
 
 it('builds the tree from the same volume whether the dust is shown or not', () => {
   const params = defaultParams({ dust: .7 }), ctx = buildGalaxyStructureContext(params);
-  const camera = { inclDeg: 40, azDeg: 0, paDeg: 0, zoom: 1, width: 640, height: 480, baseScale256: 58, panGal: [0, 0, 0], flyPos: [0, 0, 0] } as unknown as CameraState;
   const compiler = new VolumetricLightingCompiler();
-  const shown = compiler.compile(params, ctx, camera, { ...makeDefaultObs(), enableDust: true });
+  const shown = compiler.compile(params, ctx, { ...makeDefaultObs(), enableDust: true });
   const on = vtSceneVolume(shown, params.dust);
-  const hidden = compiler.compile(params, ctx, camera, { ...makeDefaultObs(), enableDust: false });
+  const hidden = compiler.compile(params, ctx, { ...makeDefaultObs(), enableDust: false });
   expect(hidden[3]).toBe(0);
   // The compiler reuses its array; a build reads its input after an await.
   expect(on[3]).toBeCloseTo(.7);

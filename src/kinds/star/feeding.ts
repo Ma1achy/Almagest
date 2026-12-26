@@ -118,6 +118,8 @@ export const feedingPart: TracePart = { id: 'feeding', shares: [noiseWgsl], modu
 /** Narrower than this in the picture, pixels from one to the other, a pair stays two balls. */
 export const LEAST_PX = 4;
 export class FeedingLayer implements PartLayer {
+  count = 0;
+  get holding() { return !this.count && this.waits; }
   readonly part = feedingPart; readonly brief = true as const; readonly cutInto = 48; waits = false; /** Given by the pass before each picture. */ jobs: (() => Jobs) | null = null;
   private readonly none = new Float32Array(4 * LAYER_TEXELS).fill(-1); private pair?: { key: string; p: Pair }; private readonly in: Record<string, string> = {}; private readonly made = new Map<string, FlowMade | StarMaps>(); private stop?: () => void;
   constructor(private readonly ready: () => void) {}
@@ -127,7 +129,7 @@ export class FeedingLayer implements PartLayer {
   write(f: BodyFrame, bands: Bands, scene: BodyScene, _from?: unknown, _air?: unknown, room?: TableRoom): void {
     if (!room) throw new Error('A feeding pair needs its place among the tables');
     if (room.fresh) for (const k of Object.keys(this.in)) delete this.in[k];
-    const row = f.order.findIndex(s => s.eats), eats = f.order[row]?.eats, giver = eats ? f.order.findIndex(s => s.id === eats.giver) : -1, jobs = this.jobs?.(); this.waits = false;
+    const row = f.order.findIndex(s => s.eats), eats = f.order[row]?.eats, giver = eats ? f.order.findIndex(s => s.id === eats.giver) : -1, jobs = this.jobs?.(); this.waits = false; this.count = 0;
     if (!eats || giver < 0 || !jobs) { room.put(0, this.none); return; }
     const { burst, ...calm } = eats.feeds, key = JSON.stringify([calm, burst ? Math.round(10 * burst.push) : 0, eats.seed]); if (this.pair?.key !== key) this.pair = { key, p: pairOf(eats.feeds, eats.seed) };
     const { p } = this.pair, eye = f.eyeKm[row]!, far = Math.hypot(...eye), put = (name: string, key: string, at: number, data: () => Float32Array<ArrayBuffer>) => { if (this.in[name] !== key) { this.in[name] = key; room.put(at, data()); } };
@@ -142,6 +144,7 @@ export class FeedingLayer implements PartLayer {
     this.waits = names.some((n, i) => this.in[i ? 'star' : 'flow'] !== n && !jobs.hopeless(n));
     if (this.in.star !== names[1]) { room.put(0, this.none); return; }
     put('light', JSON.stringify(bands), AT.light, () => glowRows(bands)); put('near', key, AT.near, () => layers(p.near, 3));
+    this.count = 1;
     room.put(0, feedingRows(p, eats, [row, giver], f.view, eye, bands, scene.time));
   }
   destroy(): void { this.stop?.(); }

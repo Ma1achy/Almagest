@@ -1,3 +1,4 @@
+import { atomicMassU, atomsPerH, type Inventory } from '../../../universe/elements';
 import { params as p } from './data/params';
 
 // One elemental composition for gas and dust, per position in the gas field.
@@ -29,10 +30,7 @@ const HD21_ISM = { O: 682, Mg: 52.9, Si: 44.6, S: 17.2, Fe: 43.7 };
 /** Physical 12 + log(O/H) of the gas the renderer's scale calls solar. */
 export const ISM_OFFSET = 12 + Math.log10(HD21_ISM.O * 1e-6) - p.solarOH;
 
-/** Atomic masses (u). */
-export const MASS: Record<Element | 'H', number> = {
-  H: 1.008, He: 4.0026, C: 12.011, N: 14.007, O: 15.999, Ne: 20.180, Mg: 24.305, Si: 28.085, S: 32.06, Ar: 39.948, Fe: 55.845,
-};
+export const MASS = atomicMassU;
 
 /**
  * Jenkins (2009, ApJ 700, 1299) Table 4: [X/H]_gas = B_X + A_X (F* - z_X), as
@@ -119,22 +117,22 @@ export interface Composition {
   carbon: number;
 }
 
-export function composition(oh: number, phase: Phase, nH: number, alphaFe: number): Composition {
+export function composition(oh: number, phase: Phase, nH: number, alphaFe: number, inherited?: Inventory): Composition {
   const fStar = depletionStrength(phase, nH);
   const growth = growthEfficiency(oh);
-  const logTotal = totalAbundances(oh, alphaFe);
+  const logTotal = inherited ? undefined : totalAbundances(oh, alphaFe);
   const total = {} as Record<Element, number>, gas = {} as Record<Element, number>, solid = {} as Record<Element, number>;
   for (const el of ELEMENTS) {
-    total[el] = 10 ** (logTotal[el] - 12);
+    total[el] = inherited ? atomsPerH(inherited, el) : 10 ** (logTotal![el] - 12);
     const j = JENKINS[el];
     const condensed = j ? (1 - Math.min(1, 10 ** (j.B + j.A * (fStar - j.z)))) * growth : 0;
     solid[el] = total[el] * condensed;
     gas[el] = total[el] - solid[el];
   }
-  let dust = 0, gasMass = MASS.H;
+  let dust = 0, gasMass = inherited ? MASS.H / inherited.H : MASS.H;
   for (const el of ELEMENTS) {
     dust += solid[el] * MASS[el];
-    gasMass += gas[el] * MASS[el];
+    gasMass += (inherited ? -solid[el] : gas[el]) * MASS[el];
   }
   const carbon = solid.C * MASS.C / Math.max(dust, 1e-30);
   return { oh, fStar, total, gas, solid, dustToGas: dust / gasMass, silicate: 1 - carbon, carbon };
@@ -147,6 +145,6 @@ export function gasPhase(oh: number, alphaFe: number, phase: Phase = 'ionised', 
 }
 
 /** Dust-to-gas mass ratio relative to its value at the Rémy-Ruyer et al. (2014) solar O/H. */
-export function relativeDustToGas(oh: number, alphaFe: number, phase: Phase = 'warm', nH = 0.3) {
-  return composition(oh, phase, nH, alphaFe).dustToGas / composition(p.solarOH, phase, nH, 0).dustToGas;
+export function relativeDustToGas(oh: number, alphaFe: number, phase: Phase = 'warm', nH = 0.3, elements?: Inventory) {
+  return composition(oh, phase, nH, alphaFe, elements).dustToGas / composition(p.solarOH, phase, nH, 0).dustToGas;
 }

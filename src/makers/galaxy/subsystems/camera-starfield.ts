@@ -37,7 +37,8 @@ import {
   type ProceduralGalaxyParams,
 } from '../types';
 import { associationClock } from './star-clusters';
-import { clusterStarLum, clusterStars } from '../scene/hii-clusters';
+import { regionMembers } from '../scene/region-members';
+import { clusterStarLum } from '../scene/hii-clusters';
 import {
   barTipRadius,
   boxMullerF32,
@@ -813,10 +814,10 @@ export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | n
 
 /** The brightest stars of the clusters that light nebulae, in the galaxy's own frame. */
 export function regionStars(ctx: GalaxyStructureContext): { buf: Float32Array<ArrayBuffer>; count: number } {
-  const seed = ctx.params.seed >>> 0, hii = ctx.hii, gas = ctx.gas;
+  const hii = ctx.hii, gas = ctx.gas;
   if (!hii || !gas || ctx.params.enableCameraStars === false) return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
   // By cluster, not by region: which clusters share a front changes with the disc's height, a star's number may not.
-  const pc = 1000 * gas.kpcPerUnit, all = hii.clusters.flatMap(c => clusterStars(c, seed, pc).stars.map(s => ({ c, s }))).sort((a, b) => a.s.key - b.s.key);
+  const pc = 1000 * gas.kpcPerUnit, all = regionMembers(ctx);
   const writer = new SplatBufferWriter(all.length);
   for (const { c, s } of all) writePoint(writer, c.centre[0] + s.at[0] / pc, c.centre[1] + s.at[1] / pc, c.centre[2] + s.at[2] / pc,
       gas.ionised.mappedStars * c.massMsun / hii.mass * s.light, 6 + Math.log10(Math.max(c.ageMyr, 1)), c.logZ, .0005, pointMeta[2 * SplatComponent.DISC + 1]!, 500000 + writer.count);

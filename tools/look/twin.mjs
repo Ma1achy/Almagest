@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export async function twin(flags,define) {
+async function bundle(contents,define) {
   const inputs = {
     name:'engine-inputs',
     setup(b) {
@@ -15,12 +15,6 @@ export async function twin(flags,define) {
       b.onLoad({filter:/.*/,namespace:'url'},a=>({contents:pathToFileURL(a.path).href,loader:'text'}));
     },
   };
-  const contents = `
-    export { rig } from './tests/unit/interface/rig';
-    export { STILL } from './src/ui/controls/pilot';
-    export { NO_FLY_INPUT } from './src/session/renderer-session';
-    export { execute, environmentOf } from './src/ui/commands';
-  `;
   const tables = readdirSync('data/halation').filter(f=>f.endsWith('.json'));
   const banner = `const filmTables = () => Object.fromEntries(${JSON.stringify(tables)}.map(file => [
     '../../../data/halation/'+file, async () => JSON.parse(readTable('data/halation/'+file,'utf8'))
@@ -30,7 +24,19 @@ export async function twin(flags,define) {
     plugins:[inputs],loader:{'.wgsl':'text'},banner:{js:banner},logLevel:'error',
     define:{...define,'import.meta.env':'{}','import.meta.glob':'filmTables','import.meta.url':JSON.stringify(import.meta.url)},
   });
-  const {rig,execute,environmentOf,NO_FLY_INPUT,STILL} = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+  return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+}
+
+export async function twin(flags,define) {
+  const contents = `
+    export { answerPlace } from './src/ui/answer-place';
+    export { rig } from './tests/unit/interface/rig';
+    export { STILL } from './src/ui/controls/pilot';
+    export { NO_FLY_INPUT } from './src/session/renderer-session';
+    export { execute, environmentOf } from './src/ui/commands';
+  `;
+  const {rig,execute,environmentOf,NO_FLY_INPUT,STILL,answerPlace}=await bundle(contents,define);
+  let makers;
   const {engine,m,session} = rig();
   m.attach(engine);
   const env = environmentOf(m);
@@ -40,7 +46,7 @@ export async function twin(flags,define) {
   }
   const advancing = () => !!(engine.playing || engine.trip || engine.landing || engine.arriving || engine.onward || session.timelinePlaying);
   let then = performance.now();
-  return { close() {}, advancing, info:{graphics:false}, run(ask) {
+  return { close() {}, context:()=>answerPlace(engine), advancing, info:{graphics:false}, run(ask) {
     const now = performance.now();
     if (advancing() || engine.walking) {
       const seconds = (now-then)/1000;
@@ -49,6 +55,10 @@ export async function twin(flags,define) {
       if (session.timelinePlaying) session.advance(seconds,NO_FLY_INPUT,true);
     }
     then = now;
+    if (ask.name==='dump' && !['items','system','chain','bodies','orbits','galaxy','web','world'].includes(ask.args[0])) {
+      makers ??= bundle("export {makerDump} from './tools/look/maker';",define);
+      return makers.then(({makerDump})=>makerDump(ask,session.clock.now));
+    }
     return execute(ask,env);
   } };
 }

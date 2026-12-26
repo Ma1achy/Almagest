@@ -26,10 +26,12 @@ import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/gala
 import { GpuClock, SUBMIT_BUDGET_MS, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from '../gpu/submit-budget';
 import { lightLayers, LAYER_PEAK_WORDS, LAYER_NEBULA_WORDS, LAYER_SPECTRA_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
 import { VtHost, type GalaxyBands, type VtSceneInput } from './host';
+import { marchLayouts } from './march-layouts';
 import { KS_PREP_WGSL } from './kernel-prep';
 import { MAX_SYSTEMS, PN_SMOOTH_ROWS } from './scene';
 import { deviceMemoryBudget } from '../gpu/memory-budget';
 import { FlowLibrary, FlowScene } from './flow';
+import { plainWgsl } from '../gpu/wgsl-modules';
 import { withFlow } from './flow-wgsl';
 import { withCarried } from './carried-wgsl';
 import { withStudy } from '../study/study-wgsl';
@@ -41,7 +43,7 @@ import { FAR_SKY, FarSky, farSkyPipe, roomFor } from './far-sky';
 import { DV_HII_READS, DV_READS } from './reads';
 
 export const DV_N = 128;
-export const DV_NZ = 64;
+const EMIT_BYTES = 4 * Float32Array.BYTES_PER_ELEMENT;
 export const DV_LEVELS = 6;
 /** Max 16x2 tiles per kernel-split stripe (778 * 4 * 24000 = 71.2 MiB < 128 MiB default WebGPU limit). */
 const KS_MAX_TILES = 24000;
@@ -107,7 +109,7 @@ export function dvJitter(j: number): [number, number, number] {
 export interface DustVolumeShaders {
   spectra: string;
   source: string;
-  march: string;
+  /** With the names of its parts (`markedShader`). */ march: string;
   spatial: string;
   /** Closure pages (engine/volume/closure.ts): what they append to the march, and their reader. */
   closureMarch: string;
@@ -263,12 +265,12 @@ export class DustVolume {
     return made;
   }
   private readonly studyFailed = (e: unknown) => noteFault('The march for a studied nebula did not compile; the galaxy is drawn without it.', e instanceof Error ? e.stack ?? e.message : String(e));
+  /** The march with the names of its parts, for the view of its work; and as the device compiles it. */
+  private markedMarch = '';
   private marchCode = '';
   private marchLayout: GPUBindGroupLayout | null = null;
   private bandLayout: GPUBindGroupLayout | null = null;
   private layersLayout: GPUBindGroupLayout | null = null;
-  /** Reprojection depth of this frame's march (reconstruction contract; not accumulated). */
-  depth: GPUTexture | null = null;
   private frontPipe: GPUComputePipeline | null = null;
   private front: { out: GPUTexture; bg: GPUBindGroup; band: GPUBuffer; bandBg: GPUBindGroup } | null = null;
   private frontCode = '';
@@ -307,7 +309,8 @@ export class DustVolume {
   private closureKey = '';
   private camera: CameraState | null = null;
   /** The raster shows planes read from a page until the still camera's mean is whole. */
-  private paged = false;
+  paged = false;
+  skyShown = false;
   /** The galaxy round a camera near a star, planet or hole, kept by direction (engine/volume/far-sky.ts). Off: nothing of it is made. */
   readonly farSky = { ...FAR_SKY };
   /** Keep the far sky for rays that a hole bends, whether or not the view is drawn from it. */
@@ -478,12 +481,13 @@ export class DustVolume {
       magFilter: 'linear', minFilter: 'linear',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge',
     });
-    const C = GPUShaderStage.COMPUTE;
-    const buf = (binding: number, type: GPUBufferBindingType): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type } });
-    this.spectraLayout = device.createBindGroupLayout({ label: 'stellar spectra', entries: [
-      buf(0, 'uniform'), buf(1, 'uniform'), buf(3, 'read-only-storage'), buf(5, 'read-only-storage'),
-      buf(6, 'storage'), buf(11, 'storage'), buf(12, 'storage'),
-    ] });
+    const layouts = marchLayouts(device);
+    this.spectraLayout = layouts.spectra;
+    this.marchLayout = layouts.march;
+    this.layersLayout = layouts.layers;
+    this.regionLayout = layouts.region;
+    this.bandLayout = layouts.band;
+    this.ksBandLayout = layouts.ksBand;
     const spectraModule = device.createShaderModule({ code: shaders.spectra, label: 'stellar spectra' });
     const spectraPipes = device.createPipelineLayout({ bindGroupLayouts: [this.spectraLayout] });
     const spectraPipe = (entryPoint: string) => computePipeline(device, entryPoint, { layout: spectraPipes, compute: { module: spectraModule, entryPoint } });
@@ -537,7 +541,8 @@ export class DustVolume {
       Promise.all([sp('star_map'), sp('star_mip')]).then(([map, mip]) => { this.sourcePipes = { map, mip }; if (!this.gone) this.sourceBgs = sourceBgs(this.sourcePipes); }),
       computePipeline(device, 'dust tent', { layout: 'auto', compute: { module: device.createShaderModule({ code: shaders.spatial, label: 'dust tent' }), entryPoint: 'main' } }).then(p => { this.spatialPipe = p; }),
     ];
-    this.marchCode = shaders.march;
+    this.markedMarch = shaders.march;
+    this.marchCode = plainWgsl(shaders.march);
     this.sourceCode = shaders.source;
     this.frontCode = shaders.front;
     this.flowCode = shaders.flow;
@@ -545,31 +550,7 @@ export class DustVolume {
     this.studyCode = shaders.study;
     this.flows = new FlowScene(new FlowLibrary(device, deviceMemoryBudget().mobile ? 1 : 0));
     this.skyCode = shaders.farSky;
-    this.closureCode = { march: `${shaders.march}\n${shaders.closureMarch}`, read: shaders.closureRead };
-    const tex = (binding: number, sampleType: GPUTextureSampleType, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry =>
-      ({ binding, visibility: C, texture: { sampleType, viewDimension } });
-    const store = (binding: number): GPUBindGroupLayoutEntry =>
-      ({ binding, visibility: C, storageTexture: { access: 'write-only', format: 'rgba32float', viewDimension: '2d' } });
-    const marchEntries: GPUBindGroupLayoutEntry[] = [
-      buf(0, 'uniform'), buf(1, 'uniform'),
-      { binding: 9, visibility: C, sampler: { type: 'filtering' } },
-      buf(6, 'read-only-storage'), buf(10, 'read-only-storage'),
-      store(12), store(13), store(14),
-      tex(20, 'float', '2d-array'), tex(33, 'float', '2d-array'), { binding: 21, visibility: C, sampler: { type: 'filtering' } },
-      buf(26, 'uniform'),
-      tex(27, 'unfilterable-float', '2d-array'),
-      store(30), buf(31, 'uniform'),
-      tex(32, 'float', '3d'), tex(34, 'float', '3d'),
-    ];
-    this.marchLayout = device.createBindGroupLayout({ label: 'dust march', entries: marchEntries });
-    this.layersLayout = device.createBindGroupLayout({ label: 'dust march, layers', entries: marchEntries.map(e => e.binding === 14
-      ? { ...e, storageTexture: { ...e.storageTexture!, viewDimension: '2d-array' } } : e) });
-    this.regionLayout = device.createBindGroupLayout({ label: 'region froxel', entries: [
-      buf(0, 'uniform'), buf(10, 'read-only-storage'), buf(26, 'uniform'), { binding: 9, visibility: C, sampler: { type: 'filtering' } }, tex(32, 'float', '3d'),
-      { binding: 35, visibility: C, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '3d' } },
-    ] });
-    this.bandLayout = device.createBindGroupLayout({ label: 'dust march band', entries: [buf(0, 'uniform')] });
-    this.ksBandLayout = device.createBindGroupLayout({ label: 'dust march ks band', entries: [buf(0, 'uniform'), buf(1, 'storage')] });
+    this.closureCode = { march: `${this.marchCode}\n${shaders.closureMarch}`, read: shaders.closureRead };
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ label: 'dust jitter', size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the
@@ -693,8 +674,7 @@ export class DustVolume {
   ensureEmit(cap: number): boolean {
     if (this.dustEmit && this.emitCap >= cap) return false;
     retire(this.device!, this.dustEmit);
-    // Two words per packet: emission (and the scattered light, once added), then F and S.
-    this.dustEmit = this.device!.createBuffer({ label: 'dust light by splat', size: Math.max(cap, 1) * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.dustEmit = this.device!.createBuffer({ label: 'dust light by splat', size: Math.max(cap, 1) * EMIT_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     this.emitCap = cap;
     this.invalidate();
     return true;
@@ -718,9 +698,6 @@ export class DustVolume {
     this.paged = false;
     this.half = make();
     this.mean = make();
-    this.depth?.destroy();
-    this.depth = this.device!.createTexture({ label: 'dust march, depth', size: [w, h, 1], format: 'rgba32float',
-      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     this.regionTex?.destroy();
     const cells = this.regionGrid(w, h);
     this.regionTex = cells.texture;
@@ -868,7 +845,7 @@ export class DustVolume {
   }
 
   /** `marchObs`: the observation of the march's own picture, which may be smaller than the one that is shown. */
-  bind(obs: GPUBuffer, marchObs: GPUBuffer, _vol: GPUBuffer, splats: GPUBuffer, _residuals: GPUBuffer, lodWeights: GPUBuffer,
+  bind(obs: GPUBuffer, marchObs: GPUBuffer, splats: GPUBuffer, lodWeights: GPUBuffer,
     turbulence: GPUTextureView, repeat: GPUSampler): void {
     const dev = this.device!;
     if (this.marchBgs.length) return;
@@ -968,7 +945,7 @@ export class DustVolume {
     const { pageSource } = await import('./ray-reuse');
     const camera = this.camera;
     if (!camera || !this.enabled || !this.vt) throw new RangeError('Dust rays are not in yet');
-    const sky = this.lastMarch === '' && this.accFrames === DV_ACC_FRAMES && this.farSky.on && this.usesSky() && this.sky;
+    const sky = this.skyShown && this.sky;
     const page = this.paged && this.pages?.pageView(camera);
     const at = sky ? sky.sources(camera, this.vt.version) : page ? (x: number, y: number) => pageSource(page, x, y)
       : () => ({ source: held ? 7 : 0, age: held ? NaN : 0, motionPx: NaN, stale: false });
@@ -982,15 +959,15 @@ export class DustVolume {
       throw new RangeError('A complete split dust march is not in yet');
     const state = () => [this.marchKeyIn, this.depKeyIn, this.dataVersion, vt.version, this.hiddenKey, this.halfW, this.halfH, this.deposits].join('|');
     const key = state(), active = this.carries ? this.carriedPipes : this.studyKernels ?? (this.drawsFlows ? this.flowPipes : null);
-    const code = this.carries ? withCarried(this.marchCode, this.carriedCode) : this.studyKernels ? withStudy(this.marchCode, this.studyCode, vt.study.build!.kind)
-      : this.drawsFlows ? withFlow(this.marchCode, this.flowCode) : this.marchCode;
+    const code = this.carries ? withCarried(this.markedMarch, this.carriedCode) : this.studyKernels ? withStudy(this.markedMarch, this.studyCode, vt.study.build!.kind)
+      : this.drawsFlows ? withFlow(this.markedMarch, this.flowCode) : this.markedMarch;
     const bands: typeof this.ksStripeBufs = new Map();
     return inspectMarch({ device: this.device!, width: this.halfW, height: this.halfH, scale, frame, code, entries: KERNELS,
       bandHeight: this.bandCount > 1 ? this.bandHeight : this.halfH, stripeRows: this.ksStripeRows,
       screen: [Math.round(c.width / scale), Math.round(c.height / scale)], layouts: [this.marchLayout!, vt.layout, this.ksBandLayout!],
       current: () => !this.gone && state() === key && frame === this.marchBgs[0],
       tree: stats => vt.bindGroup(false, stats)!,
-      outputs: views => this.marchBindGroup(this.marchLayout!, this.accBufs[0]!, views.slice(0, 3), this.half, this.dustEmit!, this.starPeak!, vt.eyeLight, views[3]),
+      outputs: views => this.marchBindGroup(this.marchLayout!, this.accBufs[0]!, views, this.half, this.dustEmit!, this.starPeak!, vt.eyeLight),
       marchRows: (pass, bg, y, n, pipes, tree, only) => this.ksMarch(pass, bg, y, n, this.halfW, pipes ?? active ?? undefined, tree, only, bands),
     }, request).finally(() => { for (const { buf } of bands.values()) buf.destroy(); });
   }
@@ -1008,7 +985,7 @@ export class DustVolume {
   private spareOut?: GPUTexture;
 
   private marchBindGroup(layout: GPUBindGroupLayout, acc: GPUBuffer, out: GPUTextureView[], prev: Plane[],
-    emit: GPUBuffer, peak: GPUBuffer, table: GPUTexture, depth = this.depth!.createView()): GPUBindGroup {
+    emit: GPUBuffer, peak: GPUBuffer, table: GPUTexture): GPUBindGroup {
     return this.device!.createBindGroup({ layout, entries: [
       { binding: 0, resource: { buffer: this.obsBuffer! } },
       { binding: 1, resource: { buffer: this.clipBuf! } },
@@ -1022,7 +999,6 @@ export class DustVolume {
       { binding: 26, resource: { buffer: acc } },
       { binding: 27, resource: prev[0]!.texture.createView({ dimension: '2d-array' }) },
       { binding: 31, resource: { buffer: this.blue! } },
-      { binding: 30, resource: depth },
       { binding: 32, resource: table.createView() },
       { binding: 34, resource: (table === this.layerSet?.table ? this.layerSet.regions : this.regionTex!).createView() },
     ] });
@@ -1076,7 +1052,7 @@ export class DustVolume {
   /** The buffers and kernels of an n-layer march, or null while they compile or where they cannot fit. */
   private layersReady(n: number): { set: LayerSet; pipes: MarchKernels } | null {
     const dev = this.device!, eye = this.vt!.eyeLight;
-    if (n > MAX_LIGHT_LAYERS || n * this.emitCap * 32 > dev.limits.maxStorageBufferBindingSize
+    if (n > MAX_LIGHT_LAYERS || n * this.emitCap * EMIT_BYTES > dev.limits.maxStorageBufferBindingSize
       || n * eye.depthOrArrayLayers > dev.limits.maxTextureDimension3D) return null;
     // With a stored flow in view the shared march carries it too.
     const flow = this.drawsFlows, carried = !!this.vt!.carries, study = this.vt!.studied ? this.vt!.study.build!.kind : null, kind = `${study ?? (carried ? 'carried' : flow ? 'flow' : '')}${n}`;
@@ -1099,7 +1075,7 @@ export class DustVolume {
       this.freeLayerSet();
       this.layerSet = {
         key, bg: null,
-        emit: dev.createBuffer({ label: 'layer emission', size: n * Math.max(this.emitCap, 1) * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
+        emit: dev.createBuffer({ label: 'layer emission', size: n * Math.max(this.emitCap, 1) * EMIT_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
         peak: dev.createBuffer({ label: 'layer spectra', size: n * LAYER_PEAK_WORDS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
         table: dev.createTexture({ label: 'layer starlight on dust', dimension: '3d', format: 'rgba16float',
           size: [eye.width, eye.height, n * eye.depthOrArrayLayers], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
@@ -1152,7 +1128,7 @@ export class DustVolume {
         [eye.width, eye.height, eye.depthOrArrayLayers]);
       const cells = this.regionTex!;
       enc.copyTextureToTexture({ texture: cells }, { texture: set.regions, origin: [0, 0, i * cells.depthOrArrayLayers] }, [cells.width, cells.height, cells.depthOrArrayLayers]);
-      if (activeSlots) enc.copyBufferToBuffer(this.dustEmit!, 0, set.emit, i * this.emitCap * 32, activeSlots * 32);
+      if (activeSlots) enc.copyBufferToBuffer(this.dustEmit!, 0, set.emit, i * this.emitCap * EMIT_BYTES, activeSlots * EMIT_BYTES);
       const words = 4 * i * LAYER_PEAK_WORDS;
       enc.copyBufferToBuffer(this.starPeak!, 0, set.peak, words, 4 * LAYER_SPECTRA_WORDS);
       this.vt!.copyNebula(enc, layer < 0 ? 0 : layer + 1, set.peak, words + 4 * LAYER_NEBULA_WORDS);
@@ -1416,6 +1392,7 @@ export class DustVolume {
     cut?: SubmitCut,
     defer = false,
   ): { deposited: boolean; marched: boolean } {
+    if (layer < 0) this.skyShown = false;
     if (!this.regionPipe) return { deposited: false, marched: false };
     const depKey = this.depositKey(activeSlots, layer);
     const marchKey = this.marchKey(depKey);
@@ -1458,7 +1435,7 @@ export class DustVolume {
     // A page holds light by direction and four depths, too coarse for a stored flow near the eye.
     if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge && !this.drawsFlows && !this.vt!.carries && !this.vt!.studied) {
       this.pages.discs = this.pendingScene?.galaxies.map(g => g.place) ?? [];
-      const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}${this.shafts?.key ?? ''}`;
+      const key = this.closureKey = this.dustKey();
       if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.closureFillBg!, this.closureNearBg!, this.pagePieces(cut))) {
         // The still camera's own mean starts from here, shown as far as it improves on the page.
         this.paged = true;
@@ -1522,7 +1499,7 @@ export class DustVolume {
       this.skyAsked ??= farSkyPipe(this.device!, this.skyCode).then(p => { this.skyPipe = p; this.onReady?.(); }, (e: unknown) => console.error('The reader of the far sky did not compile; every camera marches.', e));
       return false;
     }
-    const vt = this.vt!, key = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.nearKey}|${this.dustKey()}`;
+    const vt = this.vt!, key = this.dustKey();
     const room = roomFor(this.camera!.width * this.camera!.height / this.marchScale ** 2, this.farSky.slots);
     if (this.sky && this.sky.room < room) this.dropSky();
     if (!this.sky) {
@@ -1537,6 +1514,7 @@ export class DustVolume {
     if (bound.some((x, i) => x !== this.skyBound[i])) { this.sky.bind(vt.eyeLight, this.dustEmit!, this.half.map(p => p.view)); this.skyBound = bound; }
     this.sky.scale = this.marchScale;
     if (!this.sky.frame(enc, this.camera!, this.obsNow, key, vt.version, vt.settled, vt.bindGroup()!, this.pagePieces(cut), this.farSky.on)) return false;
+    this.skyShown = true;
     this.publish(enc);
     // Nothing is left to average; a frame that marches again begins anew.
     this.accFrames = DV_ACC_FRAMES; this.stillFrames = 0; this.filtered = false; this.lastMarch = '';
@@ -1748,6 +1726,7 @@ export class DustVolume {
   /** What a page depends on besides the camera and the tree's refinement. */
   private dustKey(): string {
     const o = this.obsNow!, counts = new Uint32Array(o.buffer, o.byteOffset + 240, 4);
-    return [o[27], o[31], o[36], o[37], o[38], o[39], counts[2], counts[3], this.halfW, this.halfH].join();
+    return [String(this.lutKey), this.pendingScene?.key, this.vt?.sceneKey, this.tileReady, this.nearKey, this.shafts?.key,
+      o[27], o[31], o[36], o[37], o[38], o[39], counts[2], counts[3], this.halfW, this.halfH].join('|');
   }
 }

@@ -195,14 +195,14 @@ async function rasterDigest({ fly, frame }) {
     v.setContinuousRender(false);
   }
   const { width, height } = r.canvas;
-  const size = width * height * 16;
+  const { fgEmissionBuf, telescope } = r.resources;
+  const size = width * height * (telescope.packed ? 8 : 16);
   const staging = r.device.createBuffer({
-    size: 2 * size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+    size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
   });
   try {
     const encoder = r.device.createCommandEncoder();
-    encoder.copyBufferToBuffer(r.resources.fgEmissionBuf, 0, staging, 0, size);
-    encoder.copyBufferToBuffer(r.resources.fgTransBuf, 0, staging, size, size);
+    encoder.copyBufferToBuffer(fgEmissionBuf, 0, staging, 0, size);
     r.device.queue.submit([encoder.finish()]);
     await staging.mapAsync(GPUMapMode.READ);
     const digest = async data => {

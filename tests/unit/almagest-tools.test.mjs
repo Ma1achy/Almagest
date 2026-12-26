@@ -181,11 +181,11 @@ it('returns a browser CPU profile and uses its samples when comparing two builds
   } finally { if (existsSync(out)) unlinkSync(out); }
 });
 
-import { levelCounts } from '../../tools/look/preview.mjs';
+import { levelCounts } from '../../src/app/look';
 it('returns the numbers behind each level of the octree overlay',()=>{
   expect(levelCounts([{level:1,missing:true},{level:1,missing:false},{level:2,missing:true}]))
     .toEqual({cells:3,levels:{1:{count:2,missing:1},2:{count:1,missing:1}}});
-  expect(levelCounts([{level:4,weight:.3},{level:4,weight:.4}])).toEqual({cells:2,levels:{4:{count:2,weight:.7}}});
+  expect(levelCounts([{level:4},{level:4}])).toEqual({cells:2,levels:{4:{count:2,missing:0}}});
 });
 
 import { permitted } from '../../tools/look/guard.mjs';

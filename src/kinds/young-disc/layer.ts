@@ -116,10 +116,10 @@ export class BirthLayer implements PartLayer {
   readonly part = birthPart;
   private readonly points: GPUBuffer; private readonly none3: GPUTexture; private readonly none2: GPUTexture; private readonly sampler: GPUSampler;
   private seen: GPUTexture[] = []; private readonly strips: GPUBuffer[] = [];
-  private pipes?: { march: GPUComputePipeline; second: GPUComputePipeline; clear: GPUComputePipeline }; private asked = false; private failed = false; private readonly own: Partial<Record<Alone, GPUComputePipeline>> = {}; private readonly ownAsked = new Set<string>();
+  private pipes?: { march: GPUComputePipeline; second: GPUComputePipeline; clear: GPUComputePipeline }; private asked = false; private failed = false; private request = ''; private readonly own: Partial<Record<Alone, GPUComputePipeline>> = {}; private readonly ownAsked = new Set<string>();
   private tables: BirthTables | null = null; private next: BirthTables | null = null; private of = '';
   private fields: FieldTables | null = null;
-  private jet: JetPiece | null = null; private jetV: GPUTexture | null = null; private jetAsked = false; private jetTries = 0; private jetLost = false;
+  private jet: JetPiece | null = null; private jetV: GPUTexture | null = null; private jetAsked = false; private jetLost = ''; private needsJet = false;
   private shown = ''; private done = 0; private most = PASSES; private last = ''; private turn = 0; private job: Job | null = null;
 
   /** `tables`: a test or tool hands in its own. */
@@ -132,7 +132,17 @@ export class BirthLayer implements PartLayer {
   }
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.birth); }
   wanted(scene: BodyScene) { return BirthLayer.wanted(scene); }
-  get waits() { return !this.failed && (!!this.fields && !this.fields.done && !this.fields.failed || (this.alone ? !this.own[this.alone] : this.asked && (!this.pipes || !this.tables?.done && !this.tables?.failed || this.jetAsked && !this.jet && !this.jetLost || this.done < this.most)) || !!this.alone && this.done < this.most); }
+  count = 0;
+  private get building() {
+    if (this.alone) return !this.own[this.alone] || !!this.fields && !this.fields.done && !this.fields.failed;
+    return this.asked && (!this.pipes || !this.tables?.done && !this.tables?.failed);
+  }
+  private get loadingJet() { return this.needsJet && this.jetAsked && !this.jet; }
+  get holding() { return !this.failed && (!this.count && this.building || this.loadingJet); }
+  get waits() {
+    return !this.failed && (this.building || (this.alone || this.asked) && this.done < this.most ||
+      this.loadingJet);
+  }
   /** The shader of the one in the scene, where it needs no grid. */
   private alone: Alone | null = null;
   entries(): GPUBindGroupEntry[] { return [{ binding: 31, resource: this.seen[this.turn]!.createView() }]; }
@@ -145,22 +155,24 @@ export class BirthLayer implements PartLayer {
     this.seen = [0, 1].map(i => this.device.createTexture({ label: `birth light seen ${i}`, format: 'rgba32uint', size, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING })); this.shown = '';
     return true;
   }
-  private ask(): void {
+  private ask() {
     if (this.asked) return;
     this.asked = true; const d = this.device, module = d.createShaderModule({ label: 'birth march', code: birthMarchCode() }), make = (entryPoint: string) => computePipeline(d, `birth ${entryPoint}`, { label: `birth ${entryPoint}`, layout: 'auto', compute: { module, entryPoint } });
     void Promise.all([make('march'), make('second'), make('clear')]).then(([march, second, clear]) => { this.pipes = { march, second, clear }; this.ready(); }, (e: unknown) => { this.failed = true; console.error('A disc in which planets form cannot be drawn: its shaders.', e); this.ready(); });
   }
-  private askJet(): void {
-    if (this.jetAsked) return;
+  private askJet() {
+    if (this.jetAsked || this.jetLost === this.request) return;
+    const request = this.request;
     this.jetAsked = true;
     void loadJet().then(j => { this.jet = j; this.jetV = this.device.createTexture({ label: 'birth jet', format: 'rgba16float', dimension: '3d', size: j.cells, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
       this.device.queue.writeTexture({ texture: this.jetV }, j.half, { bytesPerRow: 8 * j.cells[0], rowsPerImage: j.cells[1] }, j.cells); this.ready(); }, (e: unknown) => {
-      // It may not have come over the net: again after 1, 4 and 16 seconds, then the disc is drawn without it.
-      if (this.jetTries < 3) setTimeout(() => { this.jetAsked = false; this.ready(); }, 1000 * 4 ** this.jetTries++); else { this.jetLost = true; console.error('The jet of a young star did not come.', e); this.ready(); }
+      this.jetAsked = false; this.jetLost = request;
+      console.error('The jet of a young star did not come.', e);
+      this.ready();
     });
   }
   /** Tables of the system of this moment. While those of another moment are made the earlier ones stand; when they are whole they are let go. */
-  private system(b: Birth, um: number[], sand: boolean): BirthTables {
+  private system(b: Birth, um: number[], sand: boolean) {
     const key = JSON.stringify([b.kind, b.params]);
     if (!this.tables || this.tables.birth.kind !== b.kind) { this.tables?.destroy(); this.next?.destroy(); this.next = null; this.tables = this.tablesOf(b); this.of = key; }
     else if (key !== this.of && !this.next && this.tables.done) { this.next = this.tablesOf(b); this.next.ask(um, sand); }
@@ -188,6 +200,7 @@ export class BirthLayer implements PartLayer {
       const to = p.at.map((x, k) => x - v.e.eye[k]!), a = (u: V3) => to[0]! * u[0] + to[1]! * u[1] + to[2]! * u[2], z = a(v.e.fwd);
       return [z > 0 ? a(v.e.right) / z : 1e6, z > 0 ? -a(v.e.up) / z : 1e6, p.which, shown, ...p.flux.map(x => x / Math.max(z * z, 1e-12)), 0];
     });
+    this.count = 1;
     this.tell(BirthRows.patch({ unit: { ...rgb(light), ball: row }, place: { x: v.w.x, y: v.w.y, texel: v.texel, km: AU_M / 1e3 }, used: { width: v.wide, height: v.high, ready: 1, points: points.length }, points: [...on, ...Array<number>(96).fill(0)].slice(0, 96) }).data as Float32Array<ArrayBuffer>);
     if (this.done < this.most) {
       this.job = { width: v.wide, height: v.high, done: this.done, data, points: !alone, alone, sand }; this.turn = 1 - this.turn; this.done++;
@@ -201,9 +214,16 @@ export class BirthLayer implements PartLayer {
   private table?: TableRoom;
   write(f: BodyFrame, bands: Bands, scene: BodyScene, _from?: unknown, _air?: unknown, room?: TableRoom): boolean {
     if (!room) throw new Error('A disc needs its place among the tables');
-    this.table = room;
+    this.table = room; this.count = 0; this.needsJet = false;
     this.job = null; const row = f.order.findIndex(s => s.birth), birth = f.order[row]?.birth, none = () => { this.tell(new Float32Array(4 * BirthRows.rows)); return false; };
     if (!birth) return none();
+    const request = JSON.stringify([scene.frame.id, birth.disc]);
+    if (this.request !== request && this.failed) {
+      if (!this.pipes) this.asked = false;
+      if (this.alone && !this.own[this.alone]) this.ownAsked.delete(this.alone);
+      this.failed = false;
+    }
+    this.request = request;
     const um = waves(bands), W = white(bands); this.alone = typeof birth.disc !== 'string' ? null : birth.disc === 'boiled' ? 'boiled' : isField(birth.disc) ? 'field' : 'belts';
     if (this.fields && this.fields.kind !== birth.disc) { this.fields.destroy(); this.fields = null; }
     if (isField(birth.disc)) {
@@ -224,7 +244,8 @@ export class BirthLayer implements PartLayer {
     }
     this.ask();
     const sandOnly = Math.min(...um) >= SAND_UM, t = this.system(birthAt(birth.disc, seconds(scene.time - birth.since) / YEAR_S), um, sandOnly), b = t.birth;
-    if (b.jet && !sandOnly) this.askJet();
+    this.needsJet = !!b.jet && !sandOnly;
+    if (this.needsJet) this.askJet();
     if (!this.pipes || (sandOnly ? !t.sand : !t.light || !t.dust)) return none();
     const v = this.seenFrom(f, row, birth.axes, sandOnly ? 1.87 * at(b, 'rd') : b.rmax);
     if (!v) return none();
@@ -234,7 +255,7 @@ export class BirthLayer implements PartLayer {
       at: [...pts.flatMap(p => [...p.at, 0]), ...Array<number>(24).fill(0)].slice(0, 24) }).data as Float32Array<ArrayBuffer>);
     return this.give(v, row, m.data, m.unit.map((x, c) => x * W[c]!), pts.map((p, i) => ({ at: p.at, flux: p.flux.map((x, c) => x * W[c]!), which: i })), m.sand ? 0 : shownOf(b, um), `${t.dust?.which} ${t.light?.key} ${this.of} ${!!this.jet}`, null, m.sand);
   }
-  private askOwn(which: Alone, code: () => string): void {
+  private askOwn(which: Alone, code: () => string) {
     if (this.ownAsked.has(which)) return;
     this.ownAsked.add(which); const d = this.device, label = `birth ${which}`;
     void computePipeline(d, label, { label, layout: 'auto', compute: { module: d.createShaderModule({ label, code: code() }), entryPoint: which } }).then(p => { this.own[which] = p; this.ready(); }, (e: unknown) => { this.failed = true; console.error(`Dust round a star cannot be drawn: ${which}.`, e); this.ready(); });

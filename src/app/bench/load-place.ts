@@ -4,13 +4,15 @@
 
 import { defaultCamera, mat3ToQuat, type CameraState, type FlightFrames } from '../../core/camera';
 import { convert, convertVector, settle, type Frame } from '../../core/frames';
+import type { StarAt } from '../../names/where';
 import { USUAL_UNIVERSE } from '../../names/universe';
 import { specOf } from '../../search/find';
 import { galaxyScene } from '../../session/galaxy-scene';
 import type { SavedSystem } from '../../session/star-system';
 import { drawnSeed } from '../../universe/address';
 import { keyOf, openCatalogue, type Sky } from '../../universe/catalogue';
-import { ETA_NOW } from '../../universe/cosmology';
+import { commonIn } from '../../universe/common';
+import { nowIn } from '../../universe/now';
 import type { Address, GalaxyRecord } from '../../universe/interface';
 import type { StarSystem } from '../../universe/systems/record';
 import type { Galaxy } from '../../universe/census/galaxy';
@@ -25,6 +27,7 @@ import type { ObsState, ProceduralGalaxyParams } from '../../makers/galaxy/types
 import { axesOf } from '../../universe/sky';
 import { facing, type Rows, type V3 } from '../../ui/travel';
 import type { UniversePlace } from './places';
+import { resolveStar } from './resolve-star';
 
 /** Minimal session interface required to load a benchmark place (satisfied by RendererSession and unit-test hosts). */
 export interface PlaceSession {
@@ -42,7 +45,7 @@ export interface PlaceSession {
     readonly frame: Frame | null;
     readonly scene: BodyScene | null;
   };
-  universe?: { record(where: { galaxy: Address }): Promise<GalaxyRecord> } | null;
+  universe?: { record(where: { galaxy: Address }, eta?: number): Promise<GalaxyRecord> } | null;
   setBodies(scene: BodyScene | null): void;
   setObs(patch: Partial<ObsState>): void;
   setCamera(patch: Partial<CameraState>): void;
@@ -53,6 +56,7 @@ export interface PlaceSession {
 
 export interface LoadedPlace {
   place: UniversePlace;
+  star?: StarAt;
   record: GalaxyRecord;
   start: CameraState;
   to: CameraState;
@@ -155,15 +159,17 @@ export async function loadUniversePlace(
   place: UniversePlace,
   options: { sky?: Pick<Sky, 'recordNow'> } = {},
 ): Promise<LoadedPlace> {
-  const sky = options.sky;
+  const sky = options.sky, { eta } = nowIn(commonIn(session.obs), place.moment);
   const record = sky
-    ? sky.recordNow(place.where.galaxy, ETA_NOW)
+    ? sky.recordNow(place.where.galaxy, eta, true)
     : session.universe
-      ? await session.universe.record({ galaxy: place.where.galaxy })
-      : sharedCatalogue(place.seed).recordNow(place.where.galaxy, ETA_NOW);
+      ? await session.universe.record({ galaxy: place.where.galaxy }, eta)
+      : sharedCatalogue(place.seed).recordNow(place.where.galaxy, eta, true);
 
-  const galaxyParams = galaxyScene(record.galaxy as Galaxy, drawnSeed(place.seed, place.where.galaxy), session.qualityTier);
+  const galaxyParams = galaxyScene(record.galaxy as Galaxy, drawnSeed(place.seed, record.address), session.qualityTier, record.eta);
   const { width, height } = session.camera;
+  const star = place.where.star && resolveStar(place, sky ?? sharedCatalogue(place.seed), commonIn(session.obs));
+  if (place.where.star && !star) throw new Error('No star at ' + place.number);
 
   // Clear previous system and switch the session to this real universe galaxy.
   session.starSystem.close();
@@ -237,9 +243,8 @@ export async function loadUniversePlace(
   }
 
   // Star-system, planet, ground, and plants places: open the real star system.
-  const star = place.where.star;
   if (!star) throw new Error(`Benchmark place '${place.id}' requires a star address`);
-  session.starSystem.open({ ...specOf(star), at: star.at, star: true });
+  session.starSystem.open({ ...specOf(star), at: star.at, in: star.in, star: true });
   if (place.where.body) session.starSystem.keep(place.where.body);
   session.starSystem.update();
 
@@ -267,7 +272,7 @@ export async function loadUniversePlace(
     const cut = flyPose(width, height, view.fov, sysFrame, cutOffset, facing(sub(sun.position, cutOffset), [0, 0, 1]), frames, true);
     session.setCamera(structuredClone(start));
     session.starSystem.update();
-    return { place, record, start, to, cut, at: t => poseAt(clamp01(t)) };
+    return { place, record, star, start, to, cut, at: t => poseAt(clamp01(t)) };
   }
 
   // Planet, ground, and plants: move the camera near the target body FIRST so
@@ -307,7 +312,7 @@ export async function loadUniversePlace(
     const cut = flyPose(width, height, view.fov, sysFrame, cutOffset, facing(sub(ball.position, cutOffset), normal), frames, true);
     session.setCamera(structuredClone(start));
     session.starSystem.update();
-    return { place, record, start, to, cut, at: t => poseAt(clamp01(t)) };
+    return { place, record, star, start, to, cut, at: t => poseAt(clamp01(t)) };
   }
 
   // Surface places (ground & plants): operate in the body's rotating ground frame.
@@ -363,7 +368,7 @@ export async function loadUniversePlace(
     const cut = poseOnGround(cutDir, view.altitudeM * 1.4, cutLook, view.fov);
     session.setCamera(structuredClone(start));
     session.starSystem.update();
-    return { place, record, start, to, cut, at: t => poseAt(clamp01(t)) };
+    return { place, record, star, start, to, cut, at: t => poseAt(clamp01(t)) };
   }
 
   // view.kind === 'plants': standing at eye height among real trees and herbs.
@@ -379,7 +384,7 @@ export async function loadUniversePlace(
   const cut = poseOnGround(baseDir, view.eyeHeightM, north, view.fov);
   session.setCamera(structuredClone(start));
   session.starSystem.update();
-  return { place, record, start, to, cut, at: t => poseAt(clamp01(t)) };
+  return { place, record, star, start, to, cut, at: t => poseAt(clamp01(t)) };
 }
 
 /** Flight, hold, and reverse counts at 60 Hz for the in-page benchmark runner. */

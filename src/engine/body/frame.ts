@@ -8,7 +8,7 @@ import { AU_M, limbDarkening, sentAt, type BodyScene, type Sphere } from './scen
 import { farAt } from '../../kinds/black-hole/far';
 import { gravityM, reachRg } from '../../kinds/black-hole/index';
 import { leaves } from '../../kinds/star/star';
-import { gasScaleM } from './air';
+import { gasScaleM } from '../../core/gas-scale';
 import { SOFT, softReach, softRows } from './wander';
 import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from '../../core/sunlight';
 
@@ -195,6 +195,11 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
   return { width: camera.width, height: camera.height, focal: cameraFocalPx(camera), view: v => view(v as V3), order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover: covers, days, sourceRow: stars.map(s => s.row),
     distanceM: Math.hypot(...fromEye(centre)),
     extentM: Math.max(...order.map(s => Math.hypot(...each(i => s.position[i]! - centre[i]!)) + s.radiusM)) };
+}
+
+export function firstSun(f: BodyFrame): number {
+  const i = f.sourceRow.findIndex(row => f.order[row]!.albedo === undefined);
+  return i < 0 ? f.sourceRow.length : i;
 }
 
 /** A disc narrower than this, pixels, is a point. */

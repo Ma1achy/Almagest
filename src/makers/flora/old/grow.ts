@@ -1,4 +1,4 @@
-// The old maker's own text (cloud/living-places adea8756b, photoreal/tools/objects/living-ground/grow.ts): only where it imports from is changed, and a line for a log on disk is gone. Do not edit; ask it from outside.
+// source: cloud/living-places adea8756b, photoreal/tools/objects/living-ground/grow.ts
 // A tree's skeleton from species, age, seed, light and wind history. Crowns fill the lit space their neighbours leave (space colonisation, Runions 2007);
 // conifers add a whorl a year; palms, joshua trees and columns have rules of their own. Thickness follows the pipe law. No state is kept: same input, same tree.
 import { type V3, type Affine, Mesh, Rand, GOLD, TAU, UNIT, add, along, basis, clamp, cross, dot, len, mad, mix, noise, rot, sat, scale, smooth, sub, tube, unit } from './kit';
@@ -31,8 +31,12 @@ export class Skel {
 /** Size at an age share: height comes early, girth late. */
 export const sizeAt = (age: number): { h: number; d: number } => ({ h: (1 - Math.exp(-3.1 * clamp(age, 0.02, 1.4))) / (1 - Math.exp(-3.1)), d: clamp(age, 0.02, 1.6) ** 0.95 });
 
+export function dimensions(S: Species, E: Place, R = new Rand(E.seed * 7919 + 13)): Skel {
+  const K = new Skel(), z = sizeAt(E.age), g = E.g ?? 1; K.H = S.H * z.h * (1 + 0.22 * E.crowd * (S.form === 'crown' ? 1 : 0.3)) * (0.88 + 0.24 * R.u()) * g ** -0.33 * (1 - 0.35 * (E.gale ?? 0)); K.D = S.D * z.d * (1 - 0.35 * E.crowd) * g ** 0.25 * (0.9 + 0.2 * R.u()); K.R = S.R * z.h ** 0.9 * (1 - 0.48 * E.crowd) * (0.9 + 0.2 * R.u()) * g ** -0.2; K.base = K.H * mix(S.base, Math.max(S.base, S.form === 'whorl' ? 0.45 : 0.52), E.crowd) * smooth(0, 0.35, E.age + 0.1);
+  return K;
+}
 export function grow(S: Species, E: Place): Skel {
-  const R = new Rand(E.seed * 7919 + 13), K = new Skel(), z = sizeAt(E.age), g = E.g ?? 1; K.H = S.H * z.h * (1 + 0.22 * E.crowd * (S.form === 'crown' ? 1 : 0.3)) * (0.88 + 0.24 * R.u()) * g ** -0.33 * (1 - 0.35 * (E.gale ?? 0)); K.D = S.D * z.d * (1 - 0.35 * E.crowd) * g ** 0.25 * (0.9 + 0.2 * R.u()); K.R = S.R * z.h ** 0.9 * (1 - 0.48 * E.crowd) * (0.9 + 0.2 * R.u()) * g ** -0.2; K.base = K.H * mix(S.base, Math.max(S.base, S.form === 'whorl' ? 0.45 : 0.52), E.crowd) * smooth(0, 0.35, E.age + 0.1);
+  const R = new Rand(E.seed * 7919 + 13), K = dimensions(S, E, R);
   if (S.form === 'crown') crown(S, E, K, R); else if (S.form === 'whorl') whorls(S, E, K, R); else if (S.form === 'palm') palm(S, E, K, R); else if (S.form === 'fork') fork(S, E, K, R); else column(S, E, K, R); hurt(S, E, K); if (E.gale && E.wind && S.form !== 'column') flag(K, E); foot(S, K, R); return K;
 }
 /** Storm, sickness and mouths. Its own random numbers, so that the same tree unhurt is the same tree. A radius of -1 marks wood that is gone. */

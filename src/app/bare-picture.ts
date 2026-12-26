@@ -3,7 +3,7 @@ import type { RendererSession } from '../session/renderer-session';
 import { GLYPHS } from '../ui/dots';
 
 export function pictureMode(query: URLSearchParams) {
-  return { bare: query.get('bare') === '1', uncapped: query.get('uncapped') === '1', font: GLYPHS };
+  return { bare: query.get('bare') === '1' || query.get('flight') === '1', uncapped: query.get('uncapped') === '1', font: GLYPHS };
 }
 
 export function bareReading(flat: BareRenderer) {

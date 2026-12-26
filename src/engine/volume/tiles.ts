@@ -6,6 +6,8 @@
 import { STIR_N, stirFlowSteps, stirTileSteps } from '../../makers/galaxy/physics/nebular/stir';
 import { f32ToF16Bits } from '../../makers/galaxy/types';
 import { atOnce, inSlices } from '../../makers/galaxy/slices';
+import { recordBuild } from '../../core/build';
+import { hasWorkers, work } from '../work';
 import { retire } from '../gpu/retired';
 
 /** The field's own Alfven Mach number (turbulence.ts, 1.33 at 1.5) sets how far eddies are drawn out. */
@@ -27,9 +29,17 @@ export function* stirSteps(): Generator<void, Stir> {
   }
   return { tile, texels: out };
 }
+// source: the 0.5 s measured for stirSteps at stirReady.
+export const stirring = { id: 'stir', jobs: { tile: {
+  estimateMs: 500, keep: recordBuild(), run: () => atOnce(stirSteps()),
+} } };
+
 let stir: Stir | undefined, making: Promise<Stir> | undefined;
-/** Once a page, in slices (0.5 s of work): a scene that reads it waits for it, the first picture does not. */
-export const stirReady = () => making ??= inSlices(stirSteps()).then(s => stir = s);
+export function stirReady() {
+  if (making) return making;
+  const next = hasWorkers() ? work().request<Stir>(stirring, 'tile', STIR_STRETCH, 'screen') : inSlices(stirSteps());
+  return making = next.then(s => stir = s, error => { making = undefined; throw error; });
+}
 /** Its tile, for what is worked out here once a scene stands. */
 export function stirNow(): Float32Array { return (stir ??= atOnce(stirSteps())).tile; }
 

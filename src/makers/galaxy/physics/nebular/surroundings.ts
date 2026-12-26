@@ -54,7 +54,12 @@ export function lnAround(e: Surroundings, p: V3): number {
   return l;
 }
 export const lnBlast = (e: Surroundings, d: V3) => (e.lopsided ? dot(e.lopsided, d) : 0) + (e.jets ? e.jets.ln * exp((abs(dot(e.jets.axis, d)) - 1) / 0.05) : 0);
-const lnLayer = (e: Surroundings, z: number) => { const at = (x: number) => -2 * log(Math.cosh(clamp(x / max(e.layer.height, 1), -20, 20))); return at(e.layer.z + z) - at(e.layer.z); };
+function layerContrast({ layer }: Surroundings) {
+  const height = max(layer.height, 1);
+  const at = (z: number) => -2 * log(Math.cosh(clamp(z / height, -20, 20)));
+  const origin = at(layer.z);
+  return (z: number) => at(layer.z + z) - origin;
+}
 
 const sphere = (n: number): V3[] => Array.from({ length: n }, (_, i) => { const z = 1 - (2 * i + 1) / n, a = 2.39996323 * i, r = sqrt(1 - z * z); return [r * cos(a), r * sin(a), z]; });
 /** Directions a front is followed on: SECTORS for a map, FEW for a whole population. */
@@ -65,6 +70,8 @@ export interface Front { radius: number; speed: number; r: Float64Array; ln: Flo
 export function carryFront(e: Surroundings, t: number, n: number, E: number, M: number, dirs = SECTORS): Front {
   const k = dirs.length, r = new Float64Array(k), v = new Float64Array(k), ln = new Float64Array(k), col = new Float64Array(k), cool = new Float64Array(k), f = dirs.map(d => exp(lnBlast(e, d)));
   const mean = f.reduce((s, x) => s + x, 0) / k, free = 1.0227e-3 * sqrt(10 * E * 1e51 / (3 * M * 1.989e33)) / 1e5;   // pc per kyr
+  const weights = f.map(x => sqrt(x / mean)), contrast = layerContrast(e);
+  const p: V3 = [0, 0, 0];
   r.fill(max(1e-3, free * min(t, 0.02)));
   for (let i = 0; i < k; i++) col[i] = r[i]! / 3;
   let now = min(t, 0.02);
@@ -74,9 +81,10 @@ export function carryFront(e: Surroundings, t: number, n: number, E: number, M: 
     const R = Math.cbrt(V / k), push = 22.36 * sqrt(E * (1 - 0.7 * lost) / n) * R ** -1.5;
     let top = 1e-9;
     for (let i = 0; i < k; i++) {
-      const d = dirs[i]!, p: V3 = [d[0] * r[i]!, d[1] * r[i]!, d[2] * r[i]!];
-      ln[i] = clamp(lnAround(e, p) + lnLayer(e, p[2]), -6, 7);
-      const q = sqrt(f[i]! / mean), a = push * q * exp(-0.5 * ln[i]!), b = free * q;
+      const d = dirs[i]!, distance = r[i]!;
+      p[0] = d[0] * distance; p[1] = d[1] * distance; p[2] = d[2] * distance;
+      ln[i] = clamp(lnAround(e, p) + contrast(p[2]), -6, 7);
+      const q = weights[i]!, a = push * q * exp(-0.5 * ln[i]!), b = free * q;
       v[i] = a * b / sqrt(a * a + b * b) * (cool[i] ? cool[i]! / r[i]! : 1);
       top = max(top, v[i]! / r[i]!);
     }
@@ -100,17 +108,33 @@ export const cooled = (column: number, v: number) => log10(max(column, 1e-6)) + 
  */
 export function paces(e: Surroundings, R: number, steps: number, stretch = 0, axis: V3 = [0, 0, 1], dirs = SECTORS) {
   const k = dirs.length, r = new Float64Array(k).fill(R / 4), v = new Float64Array(k).fill(1), ln = new Float64Array(k), col = new Float64Array(k).fill(R / 12), out: number[] = [];
+  const contrast = layerContrast(e);
+  const gain = dirs.map(d => 1 + stretch * (1.5 * dot(d, axis) * dot(d, axis) - 0.5));
+  const blast = dirs.map(d => lnBlast(e, d));
+  const density = new Float64Array(k), eq = new Float64Array(k), next = new Float64Array(k), p: V3 = [0, 0, 0];
   for (let s = 0; s < steps; s++) {
-    const want = R * 4 ** ((s + 1) / steps - 1), have = r.reduce((a, x) => a + x, 0) / k, eq = dirs.map((d, i) => {
-      const p: V3 = [d[0] * r[i]!, d[1] * r[i]!, d[2] * r[i]!], g = clamp(lnAround(e, p) + lnLayer(e, p[2]), -5, 7), al = dot(d, axis);
-      return [g, clamp(exp(0.5 * (lnBlast(e, d) - g)) * (1 + stretch * (1.5 * al * al - 0.5)), 0.04, 6)] as const;
-    });
-    let pace = (want - have) / (v.reduce((a, x) => a + x, 0) / k);
-    // The speeds of this step hang on its own length: twice is enough.
-    let next = v;
-    for (let q = 0; q < 2; q++) { next = v.map((x, i) => s ? x + (1 - exp(-pace * x / (FRONT_DEPTH * r[i]!))) * (eq[i]![1] - x) : eq[i]![1]); pace = max(1e-6, (want - have) / (next.reduce((a, x) => a + x, 0) / k)); }
+    const want = R * 4 ** ((s + 1) / steps - 1);
+    let radii = 0, speeds = 0;
     for (let i = 0; i < k; i++) {
-      const w = s ? 1 - exp(-pace * v[i]! / (FRONT_DEPTH * r[i]!)) : 1, g = eq[i]![0], dr = next[i]! * pace, a = r[i]! / (r[i]! + dr);
+      const d = dirs[i]!, distance = r[i]!;
+      radii += distance; speeds += v[i]!;
+      p[0] = d[0] * distance; p[1] = d[1] * distance; p[2] = d[2] * distance;
+      density[i] = clamp(lnAround(e, p) + contrast(p[2]), -5, 7);
+      eq[i] = clamp(exp(0.5 * (blast[i]! - density[i]!)) * gain[i]!, 0.04, 6);
+    }
+    const advance = want - radii / k;
+    let pace = advance / (speeds / k);
+    for (let q = 0; q < 2; q++) {
+      speeds = 0;
+      for (let i = 0; i < k; i++) {
+        const x = v[i]!;
+        next[i] = s ? x + (1 - exp(-pace * x / (FRONT_DEPTH * r[i]!))) * (eq[i]! - x) : eq[i]!;
+        speeds += next[i]!;
+      }
+      pace = max(1e-6, advance / (speeds / k));
+    }
+    for (let i = 0; i < k; i++) {
+      const w = s ? 1 - exp(-pace * v[i]! / (FRONT_DEPTH * r[i]!)) : 1, g = density[i]!, dr = next[i]! * pace, a = r[i]! / (r[i]! + dr);
       ln[i] = ln[i]! + w * (g - ln[i]!);
       col[i] = (s ? col[i]! * a * a * min(1, next[i]! / v[i]!) ** FORGET : r[i]! / 3 * exp(g)) + dr * exp(g); r[i]! += dr;
     }

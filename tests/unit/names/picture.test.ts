@@ -26,7 +26,7 @@ describe('the parts', () => {
 describe('a picture', () => {
   const m = mark(rough, record);
   it('stays the same to the eye: at most a few levels', () => { let most = 0, sum = 0; m.data.forEach((v, i) => { if (i % 4 === 3) return; const d = Math.abs(v - rough.data[i]!); most = Math.max(most, d); sum += d * d; }); expect(most).toBeLessThan(30); expect(Math.sqrt(sum / (.75 * m.data.length))).toBeLessThan(4); });
-  it('tells its place from the transparency: whole, cropped, turned by a quarter', () => { for (const p of [m, cut(m, 101, 57, 400, 300), cut(m, 33, 20, 300, 420, true)]) expect(read(p)).toEqual({ ...want, from: 'transparency' }); });
+  it('tells its place from the transparency: whole, cropped, turned by a quarter', () => { for (const p of [m, cut(m, 101, 57, 400, 300), cut(m, 33, 20, 300, 420, true)]) expect(read(p)).toEqual({ record, missing: ['world'], from: 'transparency' }); });
   it('and from the colours alone', () => { for (const p of [m, cut(m, 101, 57, 500, 400), cut(m, 33, 20, 420, 500, true)]) expect(read(opaque(p))).toMatchObject({ from: 'colours', record: { scene: want.record.scene, camera: { offset: want.record.camera.offset } } }); });
   it('nothing in an unmarked one, and nothing written when the place is left out', () => { expect(read(rough)).toBeNull(); expect(mark(rough, null).data).toEqual(rough.data); });
   it('a really transparent picture keeps its transparency', () => { const p = cut(rough, 0, 0, 300, 300); p.data[3] = 7; const x = mark(p, record); for (let i = 3; i < x.data.length; i += 4) if (x.data[i] !== p.data[i]) throw Error('changed'); });

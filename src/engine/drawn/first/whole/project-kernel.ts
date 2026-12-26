@@ -18,9 +18,8 @@
  * while the radius is under 16 px (zoom ≤ 2.4 at the default `dustScribble`).
  */
 import { cosF, sinF } from '../f32math';
-import { randF32 } from '../rng';
+import { randF32 } from '../../../../core/rng';
 import { Stream } from '../streams';
-import type { StructLayout } from '../instance';
 import type { ViewDesc } from '../camera';
 import { smWarp } from '../warp';
 import type { NoiseField } from '../noise';
@@ -29,32 +28,6 @@ import { Cls, SAMPLE_WORDS, SampleFlag } from './stipple-kernel';
 const f = Math.fround;
 
 export const INSTANCE_WORDS = 8;
-
-/** The `Culls` uniform of project.wgsl: the dust culls and the wobble of one view. */
-export const CULLS_LAYOUT: StructLayout = {
-  name: 'Culls',
-  size: 48,
-  align: 4,
-  fields: [
-    ['key', 'u32'],
-    ['n_lane', 'u32'],
-    ['lane_first', 'u32'],
-    ['n_carve', 'u32'],
-    ['lane_r2', 'f32'],
-    ['lane_p', 'f32'],
-    ['carve_w2', 'f32'],
-    ['carve_p', 'f32'],
-    ['wobble', 'f32'],
-    ['pen_dot', 'f32'],
-    ['tau_floor', 'f32'],
-    ['incl_dim', 'f32'],
-  ].map(([name, type], i) => ({
-    name: name as string,
-    type: type as 'u32' | 'f32',
-    offset: i * 4,
-    size: 4,
-  })),
-};
 
 /** The view's dust culls: the uniform and the projected points they test against. */
 export interface CullsDesc {

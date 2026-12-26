@@ -2,7 +2,7 @@ import { browserOf } from '../../core/browser';
 import { heard } from '../../core/spawn';
 import type { Progress } from '../../app/progress';
 import { sanitise } from './finite';
-import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../config';
+import { askDevice, takeDevice, mark } from './first';
 import type { BodyScene } from '../body/scene';
 import { GpuMemoryTracker } from './memory-tracker';
 import { deviceSignature, easeUnsafe, forgetUnsafe, markUnsafe, safeArea } from './recovery';
@@ -24,31 +24,7 @@ export type Phase = 'starting' | 'ready' | 'reconnecting' | 'failed' | 'closed';
 export type Fault = 'unknown' | 'destroy' | 'adapter' | 'fallback' | 'limits' | 'pipeline' |
   'canvas' | 'hdr' | 'oom' | 'heap' | 'map' | 'slow';
 
-export function devicePlan(adapter: GPUAdapter, pressure: number) {
-  const l = adapter.limits;
-  // Spill sorting and the telescope FFT use the full baseline compute profile.
-  const minimum = {
-    maxStorageBuffersPerShaderStage: 8, maxComputeWorkgroupStorageSize: 16384,
-    maxComputeInvocationsPerWorkgroup: 256, maxComputeWorkgroupSizeX: 256,
-    maxComputeWorkgroupSizeY: 16, maxTextureDimension3D: TURB_3D_RES,
-    maxTextureDimension2D: 1024, maxBufferSize: 32 << 20,
-    maxStorageBufferBindingSize: 32 << 20, maxComputeWorkgroupsPerDimension: 8192,
-  };
-  for (const [name, required] of Object.entries(minimum)) {
-    if (l[name as keyof typeof minimum] < required) throw new Error(`Graphics limit ${name} requires ${required}`);
-  }
-  const storage = Math.min(l.maxBufferSize, l.maxStorageBufferBindingSize, TARGET_MAX_TILE_PAIRS * 4);
-  const tier = pressure;
-  // The clock on every level: a machine that has just lost its device is the one whose times matter.
-  const optional: GPUFeatureName[] = tier ? ['timestamp-query'] : ['timestamp-query', 'float32-blendable'];
-  return {
-    tier,
-    descriptor: {
-      requiredFeatures: optional.filter(f => adapter.features.has(f)),
-      requiredLimits: { maxStorageBufferBindingSize: storage, maxBufferSize: Math.min(l.maxBufferSize, 256 << 20) },
-    },
-  };
-}
+export { devicePlan } from './first';
 
 /** The render size for a canvas: device limits, the quality tier and a learned safe area (pixels). */
 export function viewport(width: number, height: number, limits: GPUSupportedLimits, tier: number, maxArea = Infinity) {
@@ -148,9 +124,6 @@ export class Lease {
     }
   }
 }
-
-/** Where the start's time goes, for ?record, tools and the browser's own timeline. */
-const mark = (what: string) => { try { performance.mark(`engine: ${what}`); } catch { /* No timeline here. */ } };
 
 /** Clean drawing after which a loss or a refusal has nothing to do with the one before. */
 export const GOOD_MS = 10 * 60_000;
@@ -412,9 +385,9 @@ export class GpuContext {
   private async acquire(current: () => boolean): Promise<Lease | undefined> {
     // Adapters are single-use, even if the previous requestDevice failed.
     const injected = this.fault === 'adapter';
-    const adapter = injected ? null :
-      await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    if (!current()) return;
+    const request = injected ? null : takeDevice() ?? askDevice(this.pressure, this.reducedFeatures);
+    const adapter = await request?.adapter;
+    if (!current()) { request?.discard(); return; }
     if (!adapter && !injected && this.leased) {
       this.adapterGone = true;
       // A browser that restarts its graphics process has none for a moment. Asked twice in vain, only a new page helps; not in Chromium,
@@ -426,16 +399,13 @@ export class GpuContext {
       }
     }
     if (!adapter) throw new Error('No graphics adapter available');
-    if (this.fault === 'limits') throw new Error('Graphics limit maxComputeWorkgroupStorageSize');
-    mark('adapter');
-    const {descriptor} = devicePlan(adapter, this.pressure);
-    if (this.reducedFeatures) descriptor.requiredFeatures = [];
-    const device = await adapter.requestDevice(descriptor).catch(error => {
-      if (current()) this.reducedFeatures = true;
+    if (this.fault === 'limits') { request?.discard(); throw new Error('Graphics limit maxComputeWorkgroupStorageSize'); }
+    const device = await request!.device.catch(error => {
+      if (current() && request!.asked()) this.reducedFeatures = true;
       throw error;
     });
+    if (!device) throw new Error('No graphics device available');
     if (!current()) { device.destroy(); return; }
-    mark('device');
     this.devices++;
     this.memory = new GpuMemoryTracker(device);
     this.adapter = adapter;
@@ -701,6 +671,7 @@ export class GpuContext {
     void done.then(() => lease.settled()).then(() => {
       if (!lease.active || !shown) return;
       if (!this.frames++) mark('first picture');
+      if (whole) mark('whole picture');
       if (lease.refusals !== refusals) return;
       this.faults.clean();
       if (!this.faults.stopped) this.tell('running', '');

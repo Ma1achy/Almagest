@@ -23,7 +23,6 @@ export const BLOCKS: readonly Block[] = ['fixed', 'time', 'band'];
 type Of<F> = F extends Fields ? { -readonly [K in keyof F]: FieldValue[F[K]] } : unknown;
 /** The values of one block, or of a whole row. */
 export type BlockValues<S extends RowSpec, B extends Block> = Of<S[B]>;
-export type RowValues<S extends RowSpec> = Of<S['fixed']> & Of<S['time']> & Of<S['band']>;
 
 interface Way { words: number; wgsl: string; read: (at: (i: number) => string) => string }
 // Word by word: the offline interpreter rounds a vector of whole numbers.

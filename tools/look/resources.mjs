@@ -147,7 +147,9 @@ export async function resource(page,{name,args,flags},ready) {
   },{item,buffer,flags,size,stride,from});
   const bytes = Uint8Array.from(Buffer.from(base64,'base64')).buffer;
   if (buffer) {
-    const result = { ...item, as, first:from/layout.size, ...decodeRows(bytes,layout) };
+    const first=from/layout.size, count=Math.floor(item.bytes/layout.size), end=first+size/layout.size;
+    const result = { ...item, as, first, shape:[count], rowBytes:layout.size,
+      omitted:count-(end-first), nextRows:end<count ? end+':'+Math.min(count,end+end-first) : null, ...decodeRows(bytes,layout) };
     if (flags.out) writeFileSync(flags.out,JSON.stringify(result));
     return result;
   }

@@ -1,7 +1,8 @@
+import { diagnostics, diagnosticOptions, validateDiagnostics } from './diagnostic-options.mjs';
 const all = ['twin', 'soft', 'chip'], picture = ['soft', 'chip'];
 const fields = {
-  on: 'twin|soft|chip', session: 'session name', soft: 'flag', json: 'flag', idle: 'seconds',
-  march: 'split|whole on software startup', size: 'widthxheight px', view: 'view name', out: 'file', page: 'flag', band: 'band id or three comma-separated ids',
+  ...diagnosticOptions, on: 'twin|soft|chip', session: 'session name', soft: 'flag', json: 'flag', idle: 'seconds',
+  march: 'split|whole on software startup', size: 'widthxheight px', view: 'view name', out: 'file', page: 'URL, live or local. Alone on look or film, include the interface', band: 'band id or three comma-separated ids',
   within: 'seconds', why: 'flag', as: 'WGSL struct or scalar', rows: 'first:end (exclusive)',
   before: 'pass label', after: 'pass label', with: 'input JSON file', seconds: 'seconds', at: 'seconds',
   kind: 'kind or body id', distance: 'metres', height: 'metres', strip: 'flag', settled: 'flag', scene: 'place or address',
@@ -17,7 +18,7 @@ const entries = [
   ['view', '[name]', 'Choose a shader, mode or viewpoint', 'view orbit'],
   ['debug', '[on|off]', 'Toggle debug logging and numbers', 'debug on'],
   ['fps', '', 'Show frame rate and frame time', 'fps'],
-  ['stats', '', 'Show engine statistics', 'stats'],
+  ['stats', '[recording]', 'Show engine statistics or analyse a recording', 'stats','out'],
   ['copy', '', 'Copy console history to clipboard', 'copy', '', picture],
   ['export', '', 'Export console history as text', 'export', 'out', picture],
   ['clear', '', 'Clear console history', 'clear'],
@@ -32,15 +33,15 @@ const entries = [
   ['orbit', '[body]', 'Orbit here or travel to a body', 'orbit'],
   ['walk', '', 'Walk on the ground here', 'walk'],
   ['set', 'field value', 'Write a setting in its listed units', 'set params.seed 27'],
-  ['read', '[field]', 'Read a dotted state path or list settings with units', 'read camera.width'],
+  ['read', '[field]', 'Read a state path, list settings, or read part of a dump as base64', 'read camera.width','file offset count'],
   ['near', '[kind]', 'Find nearby bodies by surface distance', 'near --distance 100000000', 'kind distance'],
   ['frame', '', 'Read counts, timings, outstanding work and errors', 'frame', 'out'],
   ['lod', '[dust|gas|ionised|stars|ground]', 'Read resident cells, levels and changes', 'lod ground', 'out'],
   ['views', '', 'List debug colours, numbers and availability', 'views'],
   ['check', 'field[operator value]', 'Require a true field or compare using = != > >= < <=', 'check ground.settled --within 30', 'within'],
-  ['look', '[place or address]', 'Save a PNG of the engine or the page', 'look two-suns --size 128x96 --view patches --out a.png', capture, picture],
+  ['look', '[place or address]', 'Save a PNG of the engine or the page', 'look two-suns --size 128x96 --view patches --out a.png', capture + ' describe previous', picture],
   ['film', 'path.json', 'Draw a JSON array of command strings or arrays of commands, one frame per entry', 'film path.json --strip --out strip.png', capture + ' strip', picture],
-  ['compare', 'first second', 'Compare JSON answers, profiles or two PNG files', 'compare a.png b.png --out diff.png', 'out'],
+  ['compare', 'first second', 'Compare JSON answers, profiles or two PNG files', 'compare a.png b.png --out diff.png', 'out a b verb'],
   ['buffer', 'list|read name', 'List buffers or decode rows by WGSL type or table prefix', 'buffer read "tile counts" --as u32 --rows 0:4', read + ' as rows out', picture],
   ['texture', 'list|read name', 'Read layer zero as PNG or interleaved .f32', 'texture read "layer distance" --out depth.f32', read + ' out', picture],
   ['shader', 'list|text kernel|run kernel', 'Inspect shaders or dispatch {entry,groups,bindings:{"0":{"0":{type:"f32",data:[1]}}}}', 'shader list', 'with out'],
@@ -50,12 +51,14 @@ const entries = [
   ['physics', '[orbits|ground|light [x y]|ray [x y]|frames|shapes|sweep dx dy dz]', 'Inspect orbits and frames at a clock time, light at a pixel or a sweep in ground metres', 'physics orbits --at 3600', 'at out'],
   ['page', '', 'Read interface, focus, held keys, log and storage', 'page', '', picture],
   ['proof', '', 'Open the engine proof tour', 'proof', '', picture],
+  ...diagnostics,
   ['hunt', '[arguments]', 'Reserved for the vanishing hunter', 'hunt', '', []],
 ];
 const subcommands = {
   gen: { map:picture, trace:picture }, shader: { run:['twin','soft'] },
 };
 const parameters = {
+  dump:'kind address?', survey:'kind', diff:'first:file second:file', sheet:'files:file',
   goto: 'destination', go: 'destination|latitude:number:deg longitude?:number:deg height?:number:m',
   tp: 'X:number:m-or-scene Y?:number:m-or-scene Z?:number:m-or-scene', time: 'action? seconds?:number:s',
   speed: 'speed?:number:ratio', seed: 'seed?:integer|random', turn: 'dx:number:px dy?:number:px',
@@ -80,15 +83,15 @@ const actions = {
 };
 export const verbs = entries.map(([name, words, help, example, options = '', on = all]) => ({
   name, words, help, example, on, arguments: argumentsOf(name,words),
-  options: Object.fromEntries(options.split(' ').filter(Boolean).map(k => [k, fields[k]])),
+  options: Object.fromEntries(options.split(' ').filter(Boolean).map(k => [k, name==='dump' && k==='as' ? 'json|csv|f32|png' : fields[k]])),
   ...(actions[name] && {actions:Object.keys(actions[name])}),
   ...(subcommands[name] && {devices:subcommands[name]}),
 }));
 export function devices({name,args}) {
   const v = verbs.find(v=>v.name===name);
-  return v.devices?.[args[0]] ?? v.on;
+  return v.devices && Object.hasOwn(v.devices,args[0]) ? v.devices[args[0]] : v.on;
 }
-export const common = Object.fromEntries(['on','soft','session','json','scene'].map(k => [k, fields[k]]));
+export const common = Object.fromEntries(['on','soft','session','json','scene','schema','page'].map(k => [k, fields[k]]));
 export const wordsOf = (s) => (s.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(w => w.replace(/^(['"])(.*)\1$/, '$2'));
 export function nearest(word, choices) {
   const distance = candidate => {
@@ -111,7 +114,8 @@ export function parse(argv) {
     const [key, value] = token.slice(2).split(/=(.*)/s);
     if (!Object.hasOwn(fields,key)) usage(`Unknown --${key}. Try --${nearest(key, Object.keys(fields))}`);
     if (key in flags) usage(`Use --${key} only once`);
-    if (fields[key] === 'flag') {
+    if (key === 'page' && value === undefined && (!argv[i+1] || argv[i+1].startsWith('--')) && ['look','film'].includes(args[0])) flags.page = true;
+    else if (fields[key] === 'flag') {
       if (value !== undefined) usage(`Use --${key} alone`);
       flags[key] = true;
     } else {
@@ -124,6 +128,8 @@ export function parse(argv) {
   if (!verb) usage(`Unknown command ${name}. Try ${nearest(name, verbs.map(v => v.name))}`);
   const allowed = { ...common, ...verb.options };
   for (const k of Object.keys(flags)) if (!Object.hasOwn(allowed,k)) usage(`Use ${name} with ${Object.keys(allowed).map(k=>'--'+k).join(', ')}`);
+  if (flags.schema) return {name,args,flags};
+  validateDiagnostics(name,args,flags,usage);
   if (flags.soft && flags.on && flags.on !== 'soft') usage('Choose --soft or --on, not both');
   if (flags.soft) flags.on = 'soft';
   if (name === 'open' && flags.view && !flags.on) flags.on = 'soft';
@@ -141,7 +147,7 @@ export function parse(argv) {
   if (flags.on && verb.on.length && !verb.on.includes(flags.on)) usage(name+' needs --on '+verb.on.join(' or --on '));
   if (args.some(a=>!a.trim())) usage('Give a non-empty value. Try '+verb.example);
   if (!verb.on.length) usage(`${name} is reserved. Run help for available commands`);
-  if ((!verb.words || name === 'close') && args.length || !args.length && verb.words && !verb.words.startsWith('[')) usage(`Try ${verb.example}`);
+  if ((!verb.words || name === 'close') && args.length || !args.length && !(name==='compare' && flags.a) && verb.words && !verb.words.startsWith('[')) usage(`Try ${verb.example}`);
   if (actions[name] && args.length) {
     const [action,...values] = args;
     if (!Object.hasOwn(actions[name],action)) usage(`Try ${name} ${nearest(action,verb.actions)}`);
@@ -157,7 +163,7 @@ export function parse(argv) {
     if (action === 'run' && (!flags.with || flags.on === 'chip')) usage('Use shader run KERNEL --with rows.json --on twin or --on soft');
     if (name === 'texture' && action === 'read' && !/\.(png|f32)$/.test(flags.out ?? '')) usage('Use --out FILE.png or FILE.f32');
   }
-  if (['turn','lens','pixel','compare','film','help','speed','seed','debug','read','lod','near'].includes(name)) {
+  if (!(name==='compare' && flags.a) && ['dump','survey','diff','doctor','stats','turn','lens','pixel','compare','film','help','speed','seed','debug','read','lod','near'].includes(name)) {
     if (args.length > verb.arguments.length || args.length < verb.arguments.filter(x=>!x.optional).length) usage('Try '+verb.example);
     for (const [i,arg] of args.entries()) {
       const {type,unit} = verb.arguments[i];

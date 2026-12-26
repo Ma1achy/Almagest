@@ -61,10 +61,19 @@ export class Causes {
     const had = this.here; if (had && had.x === x && had.y === y && this.on === face) return had;
     this.on = face; return this.here = this.read(face, x, y);
   }
-  private read(face: number, x: number, y: number): Here {
+  forWood(face: number, x: number, y: number, takes: (warmth: number, water: number, years: number) => boolean): Here | null {
+    const h = this.read(face, x, y, takes);
+    if (h) { this.on = face; this.here = h; }
+    return h;
+  }
+  private read(face: number, x: number, y: number): Here;
+  private read(face: number, x: number, y: number, takes: (warmth: number, water: number, years: number) => boolean): Here | null;
+  private read(face: number, x: number, y: number, takes?: (warmth: number, water: number, years: number) => boolean): Here | null {
     const [u, v] = this.uv(face, x, y), n = CELLS / 2 * 2 ** this.level, X = (u + 1) * n, Y = (v + 1) * n, i = Math.floor(X / CELLS), j = Math.floor(Y / CELLS), t = this.tile(face, i, j);
     const fx = X - i * CELLS, fy = Y - j * CELLS, a = Math.min(CELLS - 1, Math.floor(fx)), b = Math.min(CELLS - 1, Math.floor(fy)), p = fx - a, q = fy - b, o = b * SIDE + a, A = o * MANY, B = A + SIDE * MANY, w0 = (1 - p) * (1 - q), w1 = p * (1 - q), w2 = (1 - p) * q, w3 = p * q, r = (k: number) => t[A + k]! * w0 + t[A + MANY + k]! * w1 + t[B + k]! * w2 + t[B + MANY + k]! * w3;
-    return { x, y, h: r(0), gx: r(1), gy: r(2), T: r(3), wet: r(4), soil: r(5), whole: r(6), snow: r(7), rock: r(8), swing: r(9), bank: r(10), salt: r(11), age: r(12), warmth: r(13), water: r(14), years: r(15), floraA: r(16), floraB: r(17), floraC: r(18), grass: r(19) };
+    const warmth = r(13), water = r(14), years = r(15);
+    if (takes && !takes(warmth, water, years)) return null;
+    return { x, y, h: r(0), gx: r(1), gy: r(2), T: r(3), wet: r(4), soil: r(5), whole: r(6), snow: r(7), rock: r(8), swing: r(9), bank: r(10), salt: r(11), age: r(12), warmth, water, years, floraA: r(16), floraB: r(17), floraC: r(18), grass: r(19) };
   }
   private tile(face: number, i: number, j: number): Tile {
     if (this.last && this.last[0] === face && this.last[1] === i && this.last[2] === j) return this.last[3];
@@ -75,6 +84,8 @@ export class Causes {
   }
   private make(face: number, i: number, j: number): Tile {
     const w = this.living, R = w.radiusM, level = this.level, W = SIDE + 2 * ROUND, x0 = i * CELLS - ROUND, y0 = j * CELLS - ROUND, s = livingSheet(w, face, level, x0, y0, W, W), t: Tile = new Float32Array(SIDE * SIDE * MANY), more: Parameters<Steps>[4] = [0, 0, 0, 0, 0, 0], texel = texelM(R, level), seed = stream(this.seed, 'land.felled') >>> 8;
+    // source: Earth sea salt reference, 35 g/kg
+    const salinity = w.planet.solution ? w.planet.solution.saltGKg / 35 : 1;
     const bank = banks(s, W, (x, y) => { const u = nodeAt(level, x0 + x), v = nodeAt(level, y0 + y), l = 1 + u * u + v * v; return [texel * Math.sqrt(1 + v * v) / l, texel * Math.sqrt(1 + u * u) / l]; });
     const h = (x: number, y: number) => s.h[y * W + x]!;
     for (let b = 0; b < SIDE; b++) for (let a = 0; a < SIDE; a++) {
@@ -88,7 +99,7 @@ export class Causes {
       t[k + F.h] = z; t[k + F.gx] = dot(rise, ax.x); t[k + F.gy] = dot(rise, ax.y); t[k + F.T] = C; t[k + F.wet] = wet; const day = daylight(w.planet, d); t[k + F.whole] = g.whole * day; t[k + F.snow] = g.snow; t[k + F.grass] = z < 0 ? 0 : Math.max(g.grass, 0.9 * smooth(0.04, 0.3, dry) * smooth(1, 8, C + 0.32 * swingAt(w, d)) * smooth(1.15, 0.55, g.tan) * (1 - g.snow) * day); t[k + F.rock] = g.rock; t[k + F.swing] = swingAt(w, d);
       // Soil is made by warmth and water, lies on flat ground, and rivers bring more; waves leave none.
       t[k + F.soil] = sat((0.3 + 0.65 * smooth(0.02, 0.4, dry) * smooth(-14, 4, C + 0.32 * t[k + F.swing]!)) * smooth(1.05, 0.4, g.tan) + 0.3 * g.damp) * (z < 6 ? smooth(1.5, 6, z + (bank.sea[o] ? 0 : 6)) : 1);
-      t[k + F.bank] = bank.inside[o] ? -5 - 40 * smooth(1.1, 1.6, bank.inside[o]!) : bank.far[o]!; t[k + F.salt] = bank.sea[o] ? smooth(0, 0.7, near) * Math.exp(-over / 1.5) : 0;
+      t[k + F.bank] = bank.inside[o] ? -5 - 40 * smooth(1.1, 1.6, bank.inside[o]!) : bank.far[o]!; t[k + F.salt] = bank.sea[o] ? sat(salinity * smooth(0, 0.7, near) * Math.exp(-over / 1.5)) : 0;
       // Years since the wood was felled by wind or fire, in pieces of some hundred metres: chance of an even hazard, with a mean by how often it burns or blows down.
       const burn = fireOf(C, dry), mean = burn > 12 ? Math.min(burn * 1.5, 170) : 170, luck = 0.5 + 0.5 * Math.tanh(1.2 * noise(q[0] / 760, q[1] / 760, q[2] / 760, seed) + 0.3 * noise(q[0] / 240 + 70, q[1] / 240, q[2] / 240, seed));
       const age = t[k + F.age] = Math.max(4, -mean * Math.log(1 - 0.97 * luck)), [px, py] = this.onFace(face, u, v);

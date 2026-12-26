@@ -1,4 +1,4 @@
-import { drawCollisions } from './inspect-collisions';
+import { collisionLines, collisions } from './inspect-collisions';
 import { cameraPlace } from '../core/camera';
 import { convert } from '../core/frames';
 import { heldSoil } from '../kinds/planet/land/held';
@@ -11,6 +11,7 @@ import { showChosen } from './level-view';
 import { illumination, materialOf, residentLevel, surfaceNormal } from './surface-reading';
 import { add, unit, type V3 } from './travel';
 import type { Engine } from './engine';
+import type { Fill } from './flat-canvas';
 
 export { residentLevel };
 const palette = [[255,0,0],[255,255,0],[0,255,0],[0,255,255],[0,0,255],[255,0,255]];
@@ -112,11 +113,12 @@ async function picture(e: Engine, name: string) {
 
 const measured = new WeakMap<Engine,{key:string; numbers:unknown}>();
 const pending = new WeakMap<Engine,Promise<unknown>>();
-export function paintView(e: Engine, canvas: HTMLCanvasElement): Promise<unknown> | undefined {
+/** A view of its own light goes on `canvas`; one of lines is given to `lay`, which puts it over the picture. */
+export function paintView(e: Engine, canvas: HTMLCanvasElement, lay: (fill: Fill) => Promise<void>): Promise<unknown> | undefined {
   const s = e.session, view = liveView(s);
   if (!view) return;
   const { id: name, levels } = view;
-  if (name === 'collisions') return Promise.resolve(drawCollisions(e,canvas));
+  if (name === 'collisions') return lay(collisionLines(e)).then(()=>collisions(e));
   const reading = ['invalid','stops','exposure'].includes(name);
   const key = JSON.stringify([name,s.camera,s.obs,s.paramsEpoch,String(s.clock.now),s.renderer.bodies?.frame.id]);
   const last = measured.get(e);
@@ -124,7 +126,7 @@ export function paintView(e: Engine, canvas: HTMLCanvasElement): Promise<unknown
   const underway = pending.get(e);
   if (underway) return underway;
   if (levels) {
-    const shown = showChosen(s,levels,canvas).finally(()=>pending.delete(e));
+    const shown = showChosen(s,levels,lay).finally(()=>pending.delete(e));
     pending.set(e,shown);
     return shown;
   }

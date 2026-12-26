@@ -27,13 +27,13 @@ it('publishes the first tent directly and keeps the right layer across phases', 
     device: { createBindGroup: ({ entries }: GPUBindGroupDescriptor) =>
       Object.fromEntries(Array.from(entries, e => [e.binding, e.resource])) },
     spatialPipe: { getBindGroupLayout() {} }, vt: { bindGroup() {}, lightFrame() {}, eyeLight: tex('light') },
-    half, mean, starMap: tex('star'), starLayers: tex('layers'), depth: tex('depth'),
+    half, mean, starMap: tex('star'), starLayers: tex('layers'),
     regionTex: tex('regions'), regionLayout: {},
     accBufs: [{}, {}, {}], bandCount: 2, bandHeight: 2, halfW: 4, halfH: 4,
     bandBgs: { get: () => ({}) }, kept: new Map([[0, { tex: plane('saved') }]]),
   });
   const b = {} as GPUBuffer;
-  dust.bind(b, b, b, b, b, b, {} as GPUTextureView, {} as GPUSampler);
+  dust.bind(b, b, b, b, {} as GPUTextureView, {} as GPUSampler);
   const volume = dust as unknown as {
     lastFrame: number;
     encodeUnits(e: typeof enc, groups: [number, number][]): void;

@@ -1,9 +1,11 @@
 import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera';
 import { direction } from '../../core/cube';
 import type { Vec3 } from '../../core/frames';
+import { radiance } from '../../core/planck';
 import { globeOf, mapNote, type MapNote } from '../../kinds/planet/living/relief';
 import type { BodyScene } from '../../engine/body/scene';
-import { FlatGround, grid, type GroundDelivery } from './ground';
+import type { Jobs } from '../../engine/jobs';
+import { FlatGround, grid, patchMaker, SIDE, type GroundDelivery, type PatchView } from './ground';
 import { FlatScene, Shape } from '../../engine/flat-scene';
 import { FramesNow } from '../../engine/items';
 import { inFrame, standing } from '../../engine/stand';
@@ -12,6 +14,14 @@ import { groundOf } from '../../engine/surface/frame';
 // source: body/shaders/trace.wgsl, radius at which land is read
 const LAND_PX = 6;
 const centre: Vec3 = [0, 0, 0];
+export const planetColour = 0xffffac68;
+
+export function heatColour(temperatureK: number) {
+  // source: film's sRGB samples in micrometres, white near 6500 K and display gamma 2.2
+  const linear = [.612, .549, .464].map(um => radiance(temperatureK, um) / radiance(6500, um));
+  const most = Math.max(...linear);
+  return linear.reduce((ink, x, i) => (ink | Math.round(255 * (x / most) ** (1 / 2.2)) << (8 * i)) >>> 0, 0xff000000);
+}
 
 export function ball(out: FlatScene, frame: number, at: Vec3, radiusM: number, colour: number, side: number) {
   for (let face = 0; face < 6; face++) {
@@ -42,9 +52,9 @@ export class FlatBodies {
   late = 0;
   patches = 0;
   error = '';
-  constructor(private readonly wake: (page?: GroundDelivery, map?: MapNote) => void) {}
+  constructor(private readonly wake: (page?: GroundDelivery, map?: MapNote) => void, private readonly jobs?: Jobs) {}
 
-  draw(out: FlatScene, camera: CameraState, frames: FlightFrames, scene: BodyScene | null) {
+  draw(out: FlatScene, camera: CameraState, frames: FlightFrames, scene: BodyScene | null, patches?: PatchView) {
     const keep = new Set<string>();
     this.late = this.patches = 0;
     this.error = '';
@@ -56,9 +66,11 @@ export class FlatBodies {
         const own = now.frame(groundOf(scene, sphere.id)), inGround = own && now.in(own.id);
         const distanceM = inGround ? Math.hypot(...inGround.eye) : Math.hypot(position[0] - eye[0], position[1] - eye[1], position[2] - eye[2]);
         const radiusPx = radiusM * focalPx / distanceM;
-        const colour = sphere.albedo === undefined ? 0xff80dcff : 0xffffac68;
-        if (radiusPx < 1) {
-          out.mark(system, ...position, colour, 0, 3, Shape.disc, 2 * radiusM);
+        const sun = sphere.albedo === undefined;
+        const colour = sun ? heatColour(sphere.temperatureK) : planetColour;
+        const leastPx = patches ? sun ? 9 : 6 : 3;
+        if (radiusPx < (patches ? leastPx / 2 : 1)) {
+          out.mark(system, ...position, colour, 0, leastPx, Shape.disc, 2 * radiusM);
           continue;
         }
         const frame = own ? out.space(own) : system, at = own ? centre : position;
@@ -78,11 +90,11 @@ export class FlatBodies {
             const map = mapNote(land, radiusM);
             if (map) this.wake(undefined, map);
           }
-          ground = new FlatGround(land, radiusM, this.wake);
+          ground = new FlatGround(land, radiusM, this.wake, patches && patchMaker(SIDE, this.jobs));
           this.grounds.set(key, ground);
         }
         ground.draw(out, frame, { eye: inGround.eye.map(x => x / 1000) as Vec3, axes: inGround.axes as [Vec3, Vec3, Vec3],
-          widthPx: camera.width, heightPx: camera.height, focalPx });
+          widthPx: camera.width, heightPx: camera.height, focalPx }, patches);
         this.patches += ground.count;
         this.late += ground.late;
         this.error ||= ground.error;

@@ -1,13 +1,15 @@
+import { mark } from '../core/start';
 import { bareParts } from './bare/parts';
 import { heard } from '../core/spawn';
 import { seedOf } from '../names/universe';
 import { CHANGES_DISC, keepPlaces } from '../makers/galaxy/physics/gas/place-disc';
 import { leadBands, paletteProblems, type BandColour } from '../engine/camera/observe/band-colours';
+import { commonIn } from '../universe/common';
+import { nowIn } from '../universe/now';
 import { UniverseClock } from '../universe/clock';
-import { isDisplaced, RING_LAST_MYR, RING_MYR } from '../makers/galaxy/scene/displaced';
-import { GROUP_MYR, isGroup } from '../makers/galaxy/scene/galaxy-spec';
-import { GROUP_LAST_MYR } from '../makers/galaxy/sim/group-sim';
-import { MergerTimeline, MyrTimeline, STAGE_SECONDS } from '../makers/galaxy/sim/merger-time';
+import { isDisplaced } from '../makers/galaxy/scene/displaced';
+import { isGroup } from '../makers/galaxy/scene/galaxy-spec';
+import { syncScene, TIMELINE_RATE } from './scene-time';
 import { filmDevice } from '../engine/film/device';
 import { setFocalLength, optics } from '../engine/camera/optical-zoom';
 import { installIdeal, installLook } from '../engine/camera/graph/observe';
@@ -55,7 +57,6 @@ import {
 import { parseSceneConditioning } from '../makers/galaxy/scene-conditioning';
 import {
   isDynamicalMergerEnabled,
-  MERGER_DEFAULT_MTIME,
 } from '../makers/galaxy/sim/merger-sim';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../makers/galaxy/spectra';
 import { CENTRE_UM, channelBand, wavelengthLabel } from '../makers/galaxy/physics/spectrum/passband';
@@ -146,8 +147,6 @@ const LIGHT_SECONDS = .45;
 /** Seconds of pictures in which light that is to be kept is read. */
 const LIGHT_READ = 1;
 
-/** Stages of a merger that pass in a second of play. */
-const TIMELINE_PACE = 2.1;
 
 /** Milliseconds that the shutter waits for a standing view to settle. */
 const PICTURE_WAITS = 4000;
@@ -185,12 +184,11 @@ export class RendererSession {
   paramsEpoch = 1;
   interactiveScrub = false;
   timelinePlaying = false;
-  /** The universe's time (docs/clock.md). Only a playing timeline moves it yet. */
+  /** The universe's time (docs/clock.md). */
   readonly clock = new UniverseClock();
   /** Views by echo and laser may be chosen (senses/): off until their pictures have been judged. */
   senses = false;
-  readonly merger = new MergerTimeline();
-  private readonly myr = new MyrTimeline();
+  private applied?: bigint;
   lastTelemetry: FrameTelemetry | null = null;
   private bootTimes?: {firstFrameMs: number | null; settledMs: number | null};
   private adaptUntil = 0;
@@ -244,7 +242,7 @@ export class RendererSession {
   /** Settings for which no universe could be opened: they are not tried again at every frame. */
   refused = '';
   /** What the settings name. */
-  private universeWish() { return `${seedOf(this.obs)} ${this.obs.began ?? ''} ${this.obs.universeAt ?? ''}`; }
+  private universeWish() { return `${seedOf(this.obs)} ${this.obs.began ?? ''} ${nowIn(commonIn(this.obs), this.clock.now).eta} ${this.obs.universeAt ?? ''}`; }
   /** Opens the universe that the settings name anew, in a galaxy of this kind. Settles when one is there. */
   beginUniverse(start: import('./universe').Start): Promise<void> {
     if (typeof Worker === 'undefined') return Promise.reject(new Error('No workers here'));
@@ -260,7 +258,7 @@ export class RendererSession {
     const begin = this.beginning, wish = this.universeWish(); this.beginning = null;
     let made: import('./universe').Universe | undefined, over = false;
     const mine = this.coming = { wish, stop: (why: string) => { if (over) return; over = true; if (this.coming === mine) this.coming = null; made?.close(); begin?.done(why); } };
-    import('./universe').then(async ({ openUniverse }) => {
+    import('./arrival').then(async ({ openUniverse }) => {
       if (over) return;
       const u = await openUniverse(this, this.obs.universeAt, begin?.start, x => { made = x; });
       if (over) return;
@@ -437,7 +435,7 @@ export class RendererSession {
     if (!specCam.pose) pageFraming(camera,obs,params);
     bindCamera(camera,params,obs);
     this.universe?.edited();
-    this.markDirty();
+    syncScene(this);
   }
 
   applyPreset(idOrName: string | CorePresetId): void {
@@ -680,23 +678,15 @@ export class RendererSession {
    * the fly camera under `fly` input, unless it has been `flown` already, step by step. Returns whether the timeline moved.
    */
   advance(dtSec: number, fly: FlyInputState, flown = false): boolean {
-    const params = this.params, flat = this.renderer.flat, start = flat ? performance.now() : 0;
-    let timelineMoved = false;
-    if (this.timelinePlaying) {
-      const from = this.clock.now;
-      this.clock.pass(dtSec, TIMELINE_PACE * STAGE_SECONDS);
-      const group = isGroup(params), ring = !group && isDisplaced(params) && (params.collisionalRing ?? 0) > 0;
-      if (group) params.groupTimeMyr = this.myr.play(from, this.clock.now, params.groupTimeMyr ?? GROUP_MYR, GROUP_LAST_MYR);
-      else if (ring) params.encounterMyr = this.myr.play(from, this.clock.now, params.encounterMyr ?? RING_MYR, RING_LAST_MYR);
-      else params.mTime = this.merger.play(from, this.clock.now, params.mTime ?? MERGER_DEFAULT_MTIME);
-      timelineMoved = true;
-      if (group || ring || isDynamicalMergerEnabled(params)) {
-        this.markScrubDirty();
-      } else {
-        this.dirty = true;
-      }
+    const flat = this.renderer.flat, start = flat ? performance.now() : 0;
+    const timelineMoved = this.timelinePlaying;
+    if (timelineMoved) this.clock.pass(dtSec, TIMELINE_RATE);
+    if (this.applied !== this.clock.now) {
+      this.applied = this.clock.now;
+      syncScene(this);
+      if (this.starSystem?.system) this.starSystem.update();
+      else if (this.systemOf && this.systemOf.time !== this.clock.now) this.setBodies({ ...this.systemOf, time: this.clock.now });
     }
-
     if (!flown) this.fly(dtSec, fly);
     this.followUniverse(dtSec, fly);
     if (flat) flat.numbers.advanceMs = performance.now() - start;
@@ -889,8 +879,11 @@ export class RendererSession {
       Boolean(tel.dustAccumulating);
     // The exposure's jump to a new instrument belongs to the first frame that shows it.
     if (tel.held) this.lightKey?.clear();
-    if (!tel.held) this.boot.firstFrameMs ??= performance.now();
-    if (!this.refining && !this.dirty) this.boot.settledMs ??= performance.now();
+    if (!tel.held) {
+      this.boot.firstFrameMs ??= performance.now();
+      if (this.universe?.ready) mark('universe picture');
+    }
+    if (this.boot.settledMs === null && tel.stands && !tel.opticsPending && !tel.waiting && this.atRest(now)) { this.boot.settledMs = performance.now(); mark('rest'); }
     return tel;
   }
 

@@ -73,3 +73,7 @@ export function common(r: Ready, mu0s: readonly number[]): Float32Array<ArrayBuf
   }
   return halves(out, across, COMMON);
 }
+
+export function ringLevels(row: Float32Array, across: number): Float32Array {
+  return row.subarray(-2 * across * LOOK);
+}

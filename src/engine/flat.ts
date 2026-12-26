@@ -1,5 +1,7 @@
 import type { CameraState, FlightFrames } from '../core/camera';
 import { renderPipeline } from './gpu/pipelines';
+import { FlatCatalogue } from './flat-catalogue';
+import { FlatPasses } from './flat-passes';
 import { FlatTargets } from './flat-targets';
 import { FlatTime } from './flat-time';
 import { FlatView, NEAR_M } from './flat-view';
@@ -7,13 +9,14 @@ import type { FlatRows } from './flat-rows';
 import type { FlatScene } from './flat-scene';
 import code from './shaders/flat.wgsl?raw';
 
-export { FlatScene, Shape, SCREEN } from './flat-scene';
+export { FlatScene } from './flat-scene';
 
+const solid = ['solidVertex', 'solidPixel'] as const;
 const kinds = [
-  ['Patches', 'triangle-list', 'solid', 1],
-  ['Lines', 'line-list', 'solid', 1],
-  ['Marks', 'triangle-strip', 'mark', 2],
-  ['Letters', 'triangle-strip', 'letter', 3],
+  ['Patches', 'triangle-list', solid, 1],
+  ['Lines', 'line-list', solid, 1],
+  ['Marks', 'triangle-strip', ['markVertex', 'markPixel'], 2],
+  ['Letters', 'triangle-strip', ['letterVertex', 'letterPixel'], 3],
 ] as const;
 
 const pipelines = new WeakMap<GPUDevice, Map<GPUTextureFormat, Promise<GPURenderPipeline[]>>>();
@@ -27,10 +30,10 @@ export function flatPipelines(device: GPUDevice, format: GPUTextureFormat) {
     color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
     alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
   };
-  const made = Promise.all(kinds.map(([name, topology, stage]) => renderPipeline(device, name, {
+  const made = Promise.all(kinds.map(([name, topology, [vertex, fragment]]) => renderPipeline(device, name, {
     label: name, layout: 'auto', primitive: { topology },
-    vertex: { module, entryPoint: stage + 'Vertex', constants: { nearM: NEAR_M } },
-    fragment: { module, entryPoint: stage + 'Pixel', targets: [{ format, blend }] },
+    vertex: { module, entryPoint: vertex, constants: { nearM: NEAR_M } },
+    fragment: { module, entryPoint: fragment, targets: [{ format, blend }] },
     depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater-equal' },
   })));
   formats.set(format, made);
@@ -54,6 +57,7 @@ class Storage {
 }
 
 export class FlatHost {
+  readonly catalogue: FlatCatalogue;
   readonly view = new FlatView();
   readonly stats = { frame: 0, bytes: 0, written: 0, marks: 0, lines: 0, triangles: 0, letters: 0, viewMs: 0, uploadMs: 0, submitMs: 0 };
   readonly time?: FlatTime;
@@ -61,19 +65,16 @@ export class FlatHost {
   private readonly groups = kinds.map(() => new Storage());
   private readonly context: GPUCanvasContext;
   private depth?: GPUTexture;
-  private readonly colour: GPURenderPassColorAttachment;
-  private readonly stencil: GPURenderPassDepthStencilAttachment;
-  private readonly pass: GPURenderPassDescriptor;
+  private readonly passes: FlatPasses;
   private readonly commands = new Array<GPUCommandBuffer>(1);
   private constructor(private readonly device: GPUDevice, private readonly canvas: HTMLCanvasElement,
     private readonly format: GPUTextureFormat, private readonly pipes: GPURenderPipeline[], overlay: boolean, timing: boolean) {
+    this.catalogue = new FlatCatalogue(device);
     const context = canvas.getContext('webgpu');
     if (!context) throw Error('WebGPU canvas unavailable');
     this.context = context;
     context.configure({ device, format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST, alphaMode: overlay ? 'premultiplied' : 'opaque' });
-    this.colour = { view: null!, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, overlay ? 0 : 1] };
-    this.stencil = { view: null!, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'discard' };
-    this.pass = { label: 'Flat', colorAttachments: [this.colour], depthStencilAttachment: this.stencil };
+    this.passes = new FlatPasses(overlay);
     if (timing && device.features.has('timestamp-query')) this.time = new FlatTime(device);
   }
 
@@ -101,7 +102,7 @@ export class FlatHost {
     const resize = this.depth?.width !== width || this.depth.height !== height || canvas.width !== width || canvas.height !== height;
     this.view.update(camera, frames, scene.spaces);
     const views = this.view.rows;
-    let changed = force || resize || this.redirected || views.changed;
+    let changed = this.catalogue.count + scene.marks.count !== stats.marks || force || resize || this.redirected || views.changed;
     for (let i = 0; i < scene.groups.length; i++) changed ||= scene.groups[i]!.changed;
     if (!changed) { stats.written = 0; return false; }
     const upload = performance.now();
@@ -110,7 +111,7 @@ export class FlatHost {
       canvas.width = width; canvas.height = height;
       this.depth?.destroy();
       this.depth = device.createTexture({ label: 'Flat depth', size: [width, height], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
-      this.stencil.view = this.depth.createView();
+      this.passes.depthView = this.depth.createView();
     }
     const previous = this.camera.buffer;
     stats.written = this.camera.upload(device, views, 'Flat view');
@@ -127,17 +128,25 @@ export class FlatHost {
         ],
       });
     }
-    stats.marks = scene.marks.count; stats.lines = scene.lines.count / 2;
+    stats.marks = this.catalogue.count + scene.marks.count; stats.lines = scene.lines.count / 2;
     stats.triangles = scene.patches.count / 3; stats.letters = scene.letters.count;
     const submit = performance.now();
     stats.uploadMs = submit - upload;
     const encoder = device.createCommandEncoder();
-    this.colour.view = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
+    this.passes.colourView = this.targets ? this.targets.next(width, height) : this.context.getCurrentTexture().createView();
     this.redirected = false;
     const time = !this.externalTiming && this.time?.available ? this.time : undefined;
-    this.pass.timestampWrites = time?.stamps;
-    const pass = encoder.beginRenderPass(this.pass);
+    const passes = Math.max(1, this.catalogue.passCount);
+    time?.begin(passes);
+    let pass = this.passes.begin(encoder, 0, passes, time);
     for (let i = 0; i < kinds.length; i++) {
+      if (kinds[i]![0] === 'Marks') for (let p = 0; p < this.catalogue.passCount; p++) {
+        if (p) {
+          pass.end();
+          pass = this.passes.begin(encoder, p, passes, time);
+        }
+        this.catalogue.draw(pass, this.pipes[i]!, this.camera.buffer!, p);
+      }
       const count = scene.groups[i]!.count;
       if (!count) continue;
       pass.setPipeline(this.pipes[i]!);
@@ -156,6 +165,7 @@ export class FlatHost {
   }
 
   destroy() {
+    this.catalogue.destroy();
     this.targets?.destroy();
     this.context.unconfigure();
     this.depth?.destroy();
