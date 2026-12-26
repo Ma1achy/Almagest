@@ -1,12 +1,12 @@
 /** The dry landforms (cloud/landforms-dry) and those of fire (cloud/landforms-fire) as made ground, against what the old picture makers had at the same places. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { firePlace } from '../../src/land-makers/landforms-fire/place';
-import { type Painting, siteMaker } from '../../src/land-makers/site';
-import { CELLS, STORE } from '../../src/photometric/body/land/cube';
-import { lawOf } from '../../src/photometric/body/land/made';
-import { makePage } from '../../src/photometric/body/land/page';
-import { world } from '../../src/photometric/body/land/relief';
+import { firePlace } from '../../src/makers/land/landforms-fire/place';
+import { type Painting, siteMaker } from '../../src/makers/land/site';
+import { CELLS, STORE } from '../../src/core/cube';
+import { lawOf } from '../../src/kinds/planet/land/made';
+import { makePage } from '../../src/kinds/planet/land/page';
+import { world } from '../../src/kinds/planet/land/relief';
 
 interface Old { id: string; um: number[]; at: number[][] }
 const old = JSON.parse(readFileSync(new URL('../fixtures/land-makers/landforms.json', import.meta.url), 'utf8')) as { dry: Old[]; fire: Old[] };

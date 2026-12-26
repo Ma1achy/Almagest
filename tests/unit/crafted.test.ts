@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { craftDensity, craftGas, hasCrafted, pieceHydrogen, sweptGas, CRAFT_PIECES, CRAFT_SEGMENTS, type CraftSample, type CraftSite } from '../../src/photometric/physics/nebular/crafted';
-import { buildCraftMap, craftRay, lightWithin, refill } from '../../src/photometric/physics/nebular/crafted-front';
-import { buildFrontMap, octDecode } from '../../src/photometric/physics/nebular/front';
-import { readTile, stirTile } from '../../src/photometric/physics/nebular/stir';
-import { youngAt, youngBodies, youngRay, youngUnit, YoungKind } from '../../src/photometric/physics/nebular/young';
+import { craftDensity, craftGas, hasCrafted, pieceHydrogen, sweptGas, CRAFT_PIECES, CRAFT_SEGMENTS, type CraftSample, type CraftSite } from '../../src/makers/galaxy/physics/nebular/crafted';
+import { buildCraftMap, craftRay, lightWithin, refill } from '../../src/makers/galaxy/physics/nebular/crafted-front';
+import { buildFrontMap, octDecode } from '../../src/makers/galaxy/physics/nebular/front';
+import { readTile, stirTile } from '../../src/makers/galaxy/physics/nebular/stir';
+import { youngAt, youngBodies, youngRay, youngUnit, YoungKind } from '../../src/makers/galaxy/physics/nebular/young';
 
 const tile = stirTile(1.33), read = (u: readonly number[]) => readTile(tile, u);
 /** Lumpy gas: a few waves in log density. */

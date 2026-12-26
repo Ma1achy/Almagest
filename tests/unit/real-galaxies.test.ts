@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCamera, projectPoint3DToScreen, type CameraState } from '../../src/core/camera';
-import { stellarBudget } from '../../src/photometric/physics/galaxy-model';
-import { findScenario, withGenerator } from '../../src/photometric/presets';
+import { stellarBudget } from '../../src/makers/galaxy/physics/galaxy-model';
+import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
 import {
   INEXPRESSIBLE, M31, M106, NGC4565, REAL_GALAXIES, THIN_HZ_PER_THICK, discOrientation, skyOffsetArcsec, type MeasuredGalaxy,
-} from '../../src/photometric/real-galaxies';
-import { galaxyScale } from '../../src/photometric/scene/units';
-import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
+} from '../../src/makers/galaxy/real-galaxies';
+import { galaxyScale } from '../../src/makers/galaxy/scene/units';
+import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
 import { emittedObservables, engineGas, engineSfr } from '../../tools/real-galaxies/observables';
 

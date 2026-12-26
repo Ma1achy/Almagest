@@ -1,0 +1,17 @@
+# The hall of those before: a ring walked round once; in its court stands a bridge-necked giant of an older age
+place ossar-town
+camera eye=-18.4,29.0,1.7 look=-25.9,40.6,2.5 size=1600,900 fov=70
+view spp 12
+view sun 285 52
+animal giant kind=spanneck bones=1 rest=1 seed=3 size=.8 at=-21.4,38.1 yaw=160
+animal hunter kind=twintail bones=1 rest=1 seed=4 size=.95 at=-27.0,52.4 yaw=186
+animal teacher kind=ossar rest=1 seed=5 at=-23.6,36.2 yaw=118
+bend teacher neck1,neck2 10 0 0
+bend teacher head 14 0 0
+bend teacher arma.r 70 0 0
+bend teacher armb.r 60 0 0
+animal pupil kind=ossar rest=1 seed=22 size=.5 at=-25.4,36.3 yaw=95
+bend pupil neck1,neck2,neck3 8 0 0
+bend pupil head 18 0 0
+animal pupilb kind=ossar rest=1 seed=25 size=.56 at=-22.0,36.0 yaw=140
+bend pupilb neck2 6 10 0

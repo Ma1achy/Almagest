@@ -5,15 +5,17 @@
  */
 import type { Lamp } from './surface/lamps';
 import type { Mist } from './surface/mist';
-import type { Land } from '../photometric/body/land/relief';
+import type { Fume } from './surface/fume';
+import type { Land } from '../kinds/planet/land/relief';
 import type { FrameKind, Vec3 } from '../core/frames';
-import type { BodyScene } from '../photometric/body/scene';
-import type { Bands } from '../photometric/body/frame';
+import type { BodyScene } from './body/scene';
+import type { Bands } from './body/frame';
 import type { Moment } from '../universe/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
 import type { Job } from './jobs';
 import type { Joints } from './joints';
-import type { MaterialRow } from './matter/types';
+import type { MaterialRow } from '../core/matter-types';
+import type { Solid } from './solid/bodies';
 import type { Way } from './way';
 import type { BlockValues, RowSpec, RowValues } from './rows';
 
@@ -113,7 +115,13 @@ export interface Level<R> extends LevelMesh {
  *   fn K_matter(it: Head, h: Hit, fp: f32) -> Matter        // what is there: only through mat_at
  * Given: K_read(it.row) and K_piece_read(piece), made from the two rows below. Piece i of a thing is at it.pieces + i * PIECE_WORDS.
  */
-export interface GpuPart { wgsl: string }
+/**
+ * `sky`: K_pose also says what share of the sky a corner sees (`corner_sky`, worked out by light/open.ts), and the engine lights it by that. `panes`: K_pose says whether a corner belongs
+ * to a pane (`corner_pane`), and K_matter of a pane what light it lets through (`pane_through`). A pane is drawn into one of a pixel's four samples and stands for all of it; the others
+ * show what is behind.
+ */
+/** `veil`: text for the light alone, with fn K_veil(it: Head, m: Matter, light: vec3f, p: vec3f, d: vec3f, far: f32) -> vec3f: what lies between the eye and the kind's own surface (m on the view's axes). It may use all that lights things. */
+export interface GpuPart { wgsl: string; sky?: true; panes?: true; /** It may be smooth, as metal, ice, polished stone or a wet skin: what it mirrors is looked for in the picture, among the things and in the sky (surface/mirror.wgsl). */ gloss?: true; veil?: string }
 
 export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P extends object = object, T extends SettingsSpec = SettingsSpec> {
   id: string;
@@ -127,6 +135,8 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
    * climate). Left out: only where a scene, a tool or a test names it (`Things.chosen`).
    */
   wanted?(scene: BodyScene): Partial<SettingsOf<T>> | null;
+  /** Its maker holds so much memory that only one worker may have it: its placing goes there too. Its own jobs say so by `alone`. */
+  alone?: true;
   /** Off by default, and may not write a shared field while off. */
   imagined?: true;
 
@@ -145,8 +155,12 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   mean?(r: R): PointForm;
   /** Falling water, and cloud that belongs to the thing (surface/mist.ts): taken in by the march of the air. */
   mist?(r: R): readonly Mist[];
+  /** Fire and smoke of the thing (surface/fume.ts), taken in by the march of the air too. */
+  fume?(r: R): readonly Fume[];
   /** Small lamps that belong to the thing (surface/lamps.ts): they light the ground and the things about them. */
   lamps?(r: R): readonly Lamp[];
+  /** What of it stops a body and bears a foot (solid/bodies.ts): the forms that are drawn. Left out: one goes through it, as through leaves and grass. */
+  solid?: Solid<R, P>;
   /** Families of matter that its materials belong to (engine/matter/families), besides `plain`: only these are in its shaders. */
   matter?: readonly string[];
   /** Coarse to fine. Level 0 is always there: no job, no build. */

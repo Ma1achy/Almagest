@@ -1,12 +1,12 @@
-const P='/src/photometric/';
-const {buildGalaxyStructureContext}=await import(P+'subsystems/galaxy-field');
-const {findScenario}=await import(P+'presets');
-const {generateProceduralSplats}=await import(P+'procedural');
-const {associationClock}=await import(P+'subsystems/star-clusters');
-const {vtDustField}=await import(P+'volume/fill-tables');
-const {dustField}=await import(P+'physics/dust/field');
-const {molecularSite,random,cloudCatalogue}=await import(P+'physics/gas/clouds');
-const {verticalAt}=await import(P+'physics/gas/vertical');
+const P='/src/';
+const {buildGalaxyStructureContext}=await import(P+'makers/galaxy/subsystems/galaxy-field');
+const {findScenario}=await import(P+'makers/galaxy/presets');
+const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const {associationClock}=await import(P+'makers/galaxy/subsystems/star-clusters');
+const {vtDustField}=await import(P+'engine/volume/fill-tables');
+const {dustField}=await import(P+'makers/galaxy/physics/dust/field');
+const {molecularSite,random,cloudCatalogue}=await import(P+'makers/galaxy/physics/gas/clouds');
+const {verticalAt}=await import(P+'makers/galaxy/physics/gas/vertical');
 for(const id of ['milky_way','spiral']){
  const params=findScenario(id)!.params;
  const g=generateProceduralSplats(params,{obRootDonorSceneRevision:'x'});

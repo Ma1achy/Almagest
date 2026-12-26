@@ -4,7 +4,7 @@ import {
   universeFrame, type Frame, type FramePosition, type Vec3,
 } from '../../src/core/frames';
 import { cameraPlace, defaultCamera, flyBy, stepFlyCamera, type CameraState } from '../../src/core/camera';
-import { flightFrames, sceneFrame } from '../../src/photometric/scene/frames';
+import { flightFrames, sceneFrame } from '../../src/universe/scene-frames';
 
 /** A proper rotation about a skew axis. */
 function rotation(a: number, b: number): number[] {

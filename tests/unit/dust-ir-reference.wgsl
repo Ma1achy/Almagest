@@ -1,7 +1,7 @@
 // Dust infrared emission as a field function for the brick volume (S4,
 // BRICKS.md 5.5): a voxel emits exactly the power its dust absorbs from the
 // light groups, with the spectrum of Draine & Li (2007) dust heated by one
-// MMP83 intensity U. Twin: physics/nebular/fields.ts dustIrEmit3.
+// MMP83 intensity U. Twin: makers/galaxy/physics/nebular/fields.ts dustIrEmit3.
 //
 // The host declares
 //   vt_dust_ir: array<vec4f>  dustIrBandTable(frame bands): (log U, q_PAH) -> band L_nu per unit power, P(U=1)/H

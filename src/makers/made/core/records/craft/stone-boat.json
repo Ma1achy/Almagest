@@ -1,0 +1,43 @@
+{
+ "v": 1,
+ "id": "stone-boat",
+ "base": "far below us: a jar of black powder and a stick, for a feast",
+ "step": 1,
+ "people": "heavy-folk",
+ "seed": 115,
+ "kind": "rocket",
+ "when": 1300,
+ "craft": {
+  "join": "cast",
+  "sym": 3,
+  "fuel": [
+   "solid"
+  ],
+  "fins": 0,
+  "unit": 900,
+  "thin": 5,
+  "heavy": 1,
+  "lift": 3
+ },
+ "need": {
+  "load": 0.4,
+  "to": "high",
+  "more": 300,
+  "speed": 60
+ },
+ "place": {
+  "g": 19.5,
+  "r": 10200000.0,
+  "air": 2.6,
+  "p": 240000.0,
+  "h": 4100,
+  "t": 295,
+  "turn": 500
+ },
+ "look": {
+  "tank": "sinter",
+  "skirt": "slag",
+  "nose": "brass"
+ },
+ "state": {}
+}

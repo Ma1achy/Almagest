@@ -2,10 +2,11 @@
 import { ItemIndex } from './items';
 import type { AnyKind, Cell, Item } from './kind';
 import { Placer } from './place';
-import type { BodyScene } from '../photometric/body/scene';
+import type { BodyScene } from './body/scene';
 
 export type Chosen = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
+const landsOf = (scene: BodyScene): unknown[] => [scene.laid, ...scene.spheres.flatMap(s => [s.land, s.planet, s.air])];
 export class Things {
   readonly index = new ItemIndex();
   readonly placer = new Placer(this.index);
@@ -20,13 +21,25 @@ export class Things {
   set chosen(c: Chosen | null) { this.on = c; this.changed(); }
   /** Asks each kind whether it belongs into the scene shown now. A scene is a new record every moment, its worlds' land is not. */
   follow(kinds: readonly AnyKind[], scene: BodyScene | null): void {
-    const of = scene?.spheres.flatMap(s => [s.land, s.planet, s.air]) ?? [];
+    const of = scene ? landsOf(scene) : [];
     if (this.from?.length === of.length && of.every((x, i) => x === this.from![i])) return;
     this.from = of;
-    const own: Record<string, Readonly<Record<string, unknown>>> = {};
-    if (scene) for (const k of kinds) { const w = k.wanted?.(scene); if (w) own[k.id] = w; }
+    const own = this.ownOf(kinds, scene, of);
     if (JSON.stringify(own) === JSON.stringify(this.own)) return;
     this.own = own; this.changed();
+  }
+  /** What each kind wants in a scene; the last one asked for is kept. */
+  private ownOf(kinds: readonly AnyKind[], scene: BodyScene | null, of: readonly unknown[]): Chosen {
+    if (this.asked?.of.length === of.length && of.every((x, i) => x === this.asked!.of[i])) return this.asked.own;
+    const own: Record<string, Readonly<Record<string, unknown>>> = {};
+    if (scene) for (const k of kinds) { const w = k.wanted?.(scene); if (w) own[k.id] = w; }
+    this.asked = { of, own };
+    return own;
+  }
+  private asked: { of: readonly unknown[]; own: Chosen } | null = null;
+  /** Will anything stand in this scene, which need not be the one shown? */
+  wantedIn(kinds: readonly AnyKind[], scene: BodyScene): boolean {
+    return this.index.size > 0 || Object.keys(this.on ?? this.ownOf(kinds, scene, landsOf(scene))).length > 0;
   }
   /** Things put by hand: a scene, a test, an edit. */
   put(cell: Cell, kind: AnyKind, items: readonly Item<any, any>[]): void { this.index.put(cell, kind, items); this.changed(); }

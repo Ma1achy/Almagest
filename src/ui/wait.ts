@@ -1,5 +1,5 @@
 /** The one bar, for the start alone: how full it is. After the first whole picture only a file that failed speaks. No page and no clock of its own. */
-import type { Progress, Step } from '../progress';
+import type { Progress, Step } from '../app/progress';
 
 const WORDS: Record<Step, string> = { load: 'Loading', make: 'Making the galaxy', prepare: 'Preparing' };
 const FIRST = ['load', 'make', 'prepare'] as const;

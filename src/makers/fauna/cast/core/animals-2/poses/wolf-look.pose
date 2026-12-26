@@ -1,0 +1,15 @@
+# A wolf stopped in mid-step: head low and level, one forefoot ahead, eyes on something
+root -.01 0 -.006 0 0 0
+foot fore.l .09 .004
+foot fore.r -.05 0
+foot hind.l -.08 0
+foot hind.r .07 0
+neck1 0 -4
+neck2 2 -3 -3
+neck3 0 -6 -3
+neck4 0 -6 -3
+neck5 0 -5
+neck6 0 -4
+head 4 -8 0
+ear 4 -4 0
+tail1 -6

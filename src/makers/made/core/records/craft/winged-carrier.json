@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "id": "winged-carrier",
+ "base": "a hold of twenty-five tonnes that flies home on wings, a tank that does not, two solids fished from the sea",
+ "step": 3,
+ "people": "harbour-city-now",
+ "seed": 8,
+ "kind": "rocket",
+ "when": 1981,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "solid",
+   "hydrogen"
+  ],
+  "side": 2,
+  "core": 0.17,
+  "lift": 1.5
+ },
+ "need": {
+  "load": 25000,
+  "crew": 7,
+  "days": 10,
+  "back": "wings"
+ },
+ "place": {},
+ "look": {
+  "tank": "foam"
+ },
+ "state": {}
+}

@@ -1,9 +1,9 @@
 /** The studies of docs/drawn-modes.md, part 5: node tools/drawn/run.mjs tools/drawn/studies.ts <out> <s1..s8|cross|neb> */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { InkPage } from '../../src/photometric/drawn/page';
-import { areaFor, coverOf } from '../../src/photometric/drawn/tone';
-import { MODES, biteOf, type Mode } from '../../src/photometric/drawn/paper';
-import { unit } from '../../src/photometric/drawn/chance';
+import { InkPage } from '../../src/engine/drawn/page';
+import { areaFor, coverOf } from '../../src/engine/drawn/tone';
+import { MODES, biteOf, type Mode } from '../../src/engine/drawn/paper';
+import { unit } from '../../src/engine/drawn/chance';
 import { camera, dot, enc, len, norm, add, mul, smooth, type Cam, type Eye3, type Look, type V } from './solid';
 import { landEye, landscape, lookLand, lookPlanet, planet, POLE } from './scenes';
 import { calm, drawLand, drawPlanet, setup, stars, type Setup, type Way } from './draw-solid';

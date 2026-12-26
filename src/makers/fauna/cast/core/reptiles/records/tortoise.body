@@ -1,0 +1,69 @@
+# Testudo hermanni, grown female, shell 160 mm long, 122 wide, 80 high (0.76 and 0.50 of the length). MILLIMETRES. Rest is a slow walk: weight on three legs.
+body tortoise cell=.62
+bone root - from=0,0,40 len=1 dir=0
+chain trunk root n=4 len=76 dir=0 from=0,0,0
+chain loin root n=4 len=78 dir=180 from=0,0,0
+chain neck trunk4 n=3 len=27 dir=10,16,4 from=.55,-6,0
+bone head neck3 len=33 dir=-8
+bone humerus~ trunk4 from=.15,-10,24 len=29 dir=-24 splay=46 r=13,11.5,10.5 front=0,0,1 k=3
+bone radius~ humerus~ len=19 dir=-72 splay=2 r=10.5,10,9.5 front=1,0,0 k=3
+bone hand~ radius~ len=7 dir=-56 splay=8 r=9.6,9.4 front=1,0,0 k=3
+bone femur~ loin3 from=.7,-10,24 len=28 dir=196 splay=40 r=14,12.5,11 front=0,0,1 k=3
+bone tibia~ femur~ len=18 dir=-88 splay=2 r=11,10,10 front=1,0,0 k=3
+bone foot~ tibia~ len=7 dir=-72 splay=6 r=10,10.5 front=1,0,0 k=3
+chain tail loin4 n=3 len=26 dir=215,250 from=.9,-8,0 r=6,4,2 k=2
+mark foot-hand~ hand~ 1.35 0 0
+mark foot-foot~ foot~ 1.6 0 0
+loft carapace kind=bone k=.8
+  trunk4 1.0 9 5 24 2.1 2.6
+  trunk4 .55 25 5.5 38 2.1 2.6
+  trunk3 .5 40 6 50 2.1 2.6
+  trunk2 .5 49 6.5 56.5 2.1 2.6
+  trunk1 .3 53.5 7 59 2.1 2.6
+  loin1 .5 53.5 7 61 2.1 2.6
+  loin2 .5 49.5 7 61 2.1 2.6
+  loin3 .5 39 6.5 55 2.1 2.6
+  loin4 .4 22 6 41 2.1 2.6
+  loin4 .95 8 6 22 2.1 2.6
+loft plastron kind=bone k=.8
+  trunk4 .75 4 6 27 2.2 3 f=-13
+  trunk3 .5 6 9 42 2.2 3 f=-12
+  trunk1 .5 8 11 50 2.2 3.2 f=-10
+  loin2 .5 8 11 49 2.2 3.2 f=-10
+  loin3 .8 6 9 38 2.2 3 f=-12
+  loin4 .75 4 6 24 2.2 3 f=-13
+loft neckskin k=3
+  trunk4 .6 10 11 13 f=-4
+  neck1 .5 10 10.5 12
+  neck2 .5 9.4 9.8 11
+  neck3 .6 8.8 9.0 10.4
+loft skull kind=bone k=1.4
+  neck3 .6 7.4 7.4 9
+  head .08 8.4 7.6 10.4 2.3 2.2
+  head .30 9.2 7.4 11.4 2.6 2.3
+  head .52 8.8 7.0 10.6 2.7 2.4
+  head .74 7.0 6.4 8.4 2.5 2.4
+  head .90 4.8 5.8 5.8 2.3 2.3
+loft jaw kind=bone k=.5
+  head .08 3 4.2 8.6 2 2.4 f=-5.6
+  head .40 2.8 3.8 8.8 2 2.4 f=-6.0
+  head .70 2.2 3.0 6.6 2 2.3 f=-5.8
+  head .88 1.6 2.0 4.0 2 2.2 f=-5.0
+eye eye~ head .60 2.6 7.8 r=4.0 yaw=66 pitch=4 open=.98 h=.62,.50 lid=.42
+cut nostril~ k=.2
+  head .935 .55 .55 .6 f=2.2 o=1.9
+  head .935 .55 .55 .6 f=2.3 o=1.0
+groove beak~ head 1.06 -4.4 0 : head .98 -4.3 3.0 : head .80 -3.6 6.8 : head .55 -3.2 9.6 : head .34 -4.2 11.0  w=1.0 t=.18 roll=90 tend=0,.1 k=.2
+claw cfa~ hand~ 1.0 1.5 -6 len=8.5 r=1.9 dir=4,-14 curve=-30
+claw cfb~ hand~ 1.05 2.5 -3 len=9.5 r=2.0 dir=4,-6 curve=-30
+claw cfc~ hand~ 1.08 3 0 len=10 r=2.0 dir=4,0 curve=-30
+claw cfd~ hand~ 1.05 2.5 3 len=9.5 r=2.0 dir=4,6 curve=-30
+claw cfe~ hand~ 1.0 1.5 6 len=8.5 r=1.9 dir=4,14 curve=-30
+claw cha~ foot~ .95 3 -5 len=8.5 r=1.9 dir=10,-10 curve=-24
+claw chb~ foot~ 1.0 4 -1.7 len=9.5 r=2.0 dir=10,-3 curve=-24
+claw chc~ foot~ 1.0 4 1.7 len=9.5 r=2.0 dir=10,3 curve=-24
+claw chd~ foot~ .95 3 5 len=8.5 r=1.9 dir=10,10 curve=-24
+skin * thick=.2 gap=.6 slide=.2 edge=1.5
+skin trunk*,loin* thick=.05 gap=.05 slide=0 edge=1.5
+skin head thick=.1 gap=.1 slide=.1 edge=.7
+skin neck* thick=.2 gap=.8 slide=.6 edge=1.0

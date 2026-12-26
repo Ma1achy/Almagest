@@ -1,4 +1,4 @@
-"""Build the solar-neighbourhood star catalogue (src/photometric/scene/hipparcos-data.ts).
+"""Build the solar-neighbourhood star catalogue (src/generated/hipparcos-data.ts).
 
 Source: the Hipparcos catalogue (ESA 1997, ESA SP-1200), table public.hipparcos of
 the ESA Gaia archive (https://gea.esac.esa.int/tap-server/tap), queried as

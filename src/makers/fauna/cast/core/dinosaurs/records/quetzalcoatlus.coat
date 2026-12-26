@@ -1,0 +1,15 @@
+# Fuzz of single hairs over body and neck, as in other pterosaurs (PRIOR); bare wings, horn bill. Colour not known: grey back, pale belly, a rust red crest.
+air .55
+skin * grain=.004 high=.08 long=2.5 net=.02 deep=.03 wave=.003 mel=1.0 yel=.12 red=.35 belly=.10 rough=.8
+skin neck* mel=.55 belly=.25
+skin head,jaw grain=.004 long=1 high=.05 mel=.8 yel=.5 red=.35 belly=.8 rough=.42 horn=.9
+skin wing*,finger* grain=.003 long=1 mel=1.3 belly=.8 rough=.6
+plume trunk*,loin* len=.040 half=.16 gap=.013 lift=.14 eu=1.6 ph=.25 loose=1
+plume neck* len=.034 half=.16 gap=.012 lift=.16 eu=.55 ph=.15 loose=1
+plume wing0,femur len=.026 half=.16 gap=.011 lift=.10 eu=1.8 ph=.3 loose=1
+mark crest as=patch on=head at=head,.10,.24,0 r=.26 edge=.5 mel=.55 yel=.8 red=.9
+mark tip as=patch on=head,jaw at=head,.98,-.03,0 r=.55 edge=.5 mel=1.8 much=.6
+mark eye as=patch on=head at=head,.135,.035,.078 r=.085 edge=.4 mel=2.2
+web mel=1.3 yel=.35 red=.5
+horn mel=1.6 yel=.3 red=.3 rough=.4
+eye iris=.30,.20,.04 rim=.10,.06,.02 pupil=1.2

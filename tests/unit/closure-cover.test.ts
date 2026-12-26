@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CLOSURE_DEFAULTS, ClosurePages, type ClosurePipes, type ClosureHost, type ClosureScene } from '../../src/photometric/volume/closure';
+import { CLOSURE_DEFAULTS, ClosurePages, type ClosurePipes, type ClosureHost, type ClosureScene } from '../../src/engine/volume/closure';
 import { defaultCamera } from '../../src/core/camera';
 
 Object.assign(globalThis, { GPUTextureUsage: { STORAGE_BINDING: 8, TEXTURE_BINDING: 4, COPY_DST: 2, COPY_SRC: 1 }, GPUBufferUsage: { UNIFORM: 64, COPY_DST: 8, STORAGE: 128 }, GPUShaderStage: { COMPUTE: 4 } });

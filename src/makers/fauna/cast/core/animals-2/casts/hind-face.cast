@@ -1,0 +1,6 @@
+camera aim=hind,eye.r off=.62,-1.0,.10 shift=.06,.04,-.03 fov=24 size=1600,1000
+view sun 330 24
+view spp 24
+view cloud .15
+view shaded 1
+animal hind kind=red-deer pose=deer-look seed=3

@@ -1,7 +1,7 @@
 import {it, expect} from 'vitest';
-import {filmDevice, sample, stockOptions, type FilmId} from '../../src/photometric/film/device';
-import {aged, filmParameters, grainSeed} from '../../src/photometric/film/parameters';
-import {analyticalHD, scanGrey, statusMatrix, statusRead} from '../../src/photometric/film/reader';
+import {filmDevice, sample, stockOptions, type FilmId} from '../../src/engine/film/device';
+import {aged, filmParameters, grainSeed} from '../../src/engine/film/parameters';
+import {analyticalHD, scanGrey, statusMatrix, statusRead} from '../../src/engine/film/reader';
 import catalogue from '../../data/parts/catalogue.json';
 
 const frame = {id:'portra' as FilmId,cdPerUnit:1,skyCd:0,seconds:1/100,fNumber:4,

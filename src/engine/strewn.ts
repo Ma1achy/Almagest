@@ -3,7 +3,7 @@
  * stone is a body (kinds/loose-stones), farther off a bump of the ground (photometric/body/land/fine.ts), and under a texel its share of the colour.
  */
 import { randF32 } from '../core/rng';
-import { direction } from '../photometric/body/land/cube';
+import { direction } from '../core/cube';
 import type { Cell } from './kind';
 
 /** Number 0 to 1 for thing `n` of a cell and a question about it. */

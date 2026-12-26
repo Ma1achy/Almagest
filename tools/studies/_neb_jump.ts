@@ -1,4 +1,4 @@
-const P='/src/photometric/';const {generateProceduralSplats,PRESETS}=await import(P+'procedural') as any;const {CameraStarfieldRefiner}=await import(P+'subsystems/camera-starfield') as any;
+const P='/src/';const {generateProceduralSplats,PRESETS}=await import(P+'makers/galaxy/procedural') as any;const {CameraStarfieldRefiner}=await import(P+'makers/galaxy/subsystems/camera-starfield') as any;
 const p={...PRESETS.edge_on,stellarMixing:1};
 const layer=(s:number)=>{const d=generateProceduralSplats({...p,thick:p.thick+.004*s,warpAngleDeg:18+s,warpStrength:.48+.01*s});return {b:new CameraStarfieldRefiner().setModel('edge',d.structureCtx,d.resolvedStarLum1e6LsunR).baseStars,h:d.structureCtx.hii.clusters};};
 const a=layer(0),b=layer(.25),c=layer(1);let T=[0,0],rest=[0,0],jumps:any[]=[];const n=a.b.length/16;

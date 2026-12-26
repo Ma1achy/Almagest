@@ -1,0 +1,13 @@
+# A stag roars on the heather above the sea; two hinds behind him, one grazing, one looking up
+land out/cliff-heath.land
+camera eye=3.0,0,1.45 look=7.01,5.75,.95 fov=40 size=1600,1000
+view sun 348 10
+view spp 36
+view cloud .35
+view haze .16
+view rad 4
+view soft .5
+view shaded 1
+animal stag kind=red-deer male=1 rut=.9 winter=.5 cond=.1 pose=stag-roar gape=1 seed=8 at=6.26,5.04 yaw=178 budget=1.8
+animal looker kind=red-deer pose=deer-look winter=.4 seed=14 at=10.31,6.99 yaw=-40 budget=.9
+animal grazer kind=red-deer go=0,6 graze=1 winter=.4 seed=3 at=8.26,10.87 yaw=20 budget=.7

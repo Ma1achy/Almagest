@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "sun-sail",
+ "base": "two hundred kilos on light alone",
+ "step": 6,
+ "people": "harbour-city-now",
+ "seed": 63,
+ "kind": "ship",
+ "when": 2060,
+ "craft": {
+  "join": "bolt",
+  "drive": "sail",
+  "film": 0.004
+ },
+ "need": {
+  "load": 200,
+  "push": 0.0004
+ },
+ "place": {},
+ "look": {},
+ "state": {}
+}

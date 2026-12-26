@@ -1,7 +1,7 @@
 // How a session opens, leaves and changes its universe: the real code of session/renderer-session.ts, with workers that answer from a small list.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NO_FLY_INPUT } from '../../src/session/renderer-session';
-import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../src/photometric/export';
+import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../src/engine/export';
 import type { Call, Post } from '../../src/universe/pool';
 import { fakeSession } from './interface/rig';
 import { fake, KEPT } from './universe-fake';
