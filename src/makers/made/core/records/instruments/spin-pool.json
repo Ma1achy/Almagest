@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "id": "spin-pool",
+ "base": "a lake of bright liquid that spins into a perfect bowl, at the pole of a moon",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 6650,
+ "step": "next",
+ "need": {
+  "signal": "light",
+  "wave": 3e-06,
+  "sharp": 0.02,
+  "field": 0.2,
+  "mirror": "liquid"
+ },
+ "place": {
+  "where": "dark"
+ },
+ "craft": {
+  "calm": 1,
+  "blank": 60
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

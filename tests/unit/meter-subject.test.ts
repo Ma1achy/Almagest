@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { discArea, meterSubject, SUBJECT_SHARE, subjectOf, type Thing } from '../../src/photometric/meter-subject';
+import { discArea, meterSubject, SUBJECT_SHARE, subjectOf, type Thing } from '../../src/engine/camera/meter-subject';
 import { defaultCamera, mat3ToQuat } from '../../src/core/camera';
 
 const W = 3024, H = 1890, F = 1600;

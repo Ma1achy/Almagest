@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "time-bearer",
+ "base": "carries clocks and calls out the time to all below",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 2417,
+ "step": "now",
+ "need": {
+  "signal": "send",
+  "wave": 0.19,
+  "aim": "time",
+  "dish": 1.2,
+  "work": 1700,
+  "rate": 10000.0
+ },
+ "place": {
+  "where": "orbit",
+  "home": 20200000.0
+ },
+ "state": {
+  "worn": 0.3
+ },
+ "craft": {
+  "thrift": 1.2
+ }
+}

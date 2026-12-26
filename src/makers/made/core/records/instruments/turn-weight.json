@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "id": "turn-weight",
+ "base": "a weight that keeps its swing while the world turns: the first proof that there is a sky to turn in",
+ "people": "fogward",
+ "switch": "imaginedPeople",
+ "seed": 1501,
+ "step": "brass",
+ "need": {
+  "signal": "tide",
+  "wave": 1,
+  "sharp": 3600,
+  "faint": 0.0005,
+  "field": 360,
+  "aim": "turn"
+ },
+ "place": {
+  "where": "ground"
+ },
+ "craft": {
+  "span": 26
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import shader from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
-import bins from '../../src/shaders/photometric/meter-bins.wgsl?raw';
-import { AUTO_EXPOSURE_MIN_LOG2 } from '../../src/photometric/camera-optics';
+import shader from '../../src/engine/camera/shaders/auto-exposure-hist.wgsl?raw';
+import bins from '../../src/engine/camera/shaders/meter-bins.wgsl?raw';
+import { AUTO_EXPOSURE_MIN_LOG2 } from '../../src/engine/camera/camera-optics';
 
 // Exercise the shader's single-frame field reduction. Serialize the 4x4
 // block contributions here so the interpreter needs no workgroup atomics.
@@ -11,7 +11,7 @@ function fieldMean(samples: number[]) {
     const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0;
     @group(0) @binding(0) var<storage, read> samples: array<f32>;
     @group(0) @binding(1) var<storage, read_write> result: array<f32>;
-    var<private> sh_counts: array<u32, 192>;
+    var<private> sh_counts: array<u32, 256>;
     fn wide_meter() -> bool { return false; }
     ${bins.slice(bins.indexOf('fn level_width'))}
     ${shader.slice(shader.indexOf('// A dark lane can cover'),shader.indexOf('fn level_percentile'))}

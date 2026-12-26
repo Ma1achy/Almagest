@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "id": "wind-petal",
+ "base": "fliers still trust a wing: twelve blades of film, each as long as a town",
+ "step": 6,
+ "people": "wing-folk",
+ "seed": 112,
+ "kind": "ship",
+ "when": 2150,
+ "craft": {
+  "join": "spun",
+  "drive": "sail",
+  "sail": "blades",
+  "sym": 12,
+  "film": 0.0012
+ },
+ "need": {
+  "load": 3000,
+  "push": 0.0015
+ },
+ "place": {},
+ "look": {
+  "tank": "amber",
+  "nose": "nacre",
+  "frame": "silk"
+ },
+ "state": {}
+}

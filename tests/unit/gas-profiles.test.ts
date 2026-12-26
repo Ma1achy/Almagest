@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { galaxyInput } from '../../src/photometric/physics/galaxy-model';
-import { GalaxyPotential } from '../../src/photometric/physics/potential';
-import { params } from '../../src/photometric/physics/data/params';
-import { TAU_PER_SIGMA, KAPPA_D } from '../../src/photometric/physics/gas/metallicity';
+import { PRESETS } from '../../src/engine/config';
+import { galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
+import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
+import { params } from '../../src/makers/galaxy/physics/data/params';
+import { TAU_PER_SIGMA, KAPPA_D } from '../../src/makers/galaxy/physics/gas/metallicity';
 
 it('anchors extinction per total column independently of the adopted dust mass', () => {
   expect(params.nh * params.avPerH / (2.5 * Math.LOG10E)).toBeCloseTo(TAU_PER_SIGMA, 4);

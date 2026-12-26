@@ -3,7 +3,7 @@
 import numpy as np
 from scipy import ndimage as nd
 
-# DECam z,r,g effective wavelengths and nominal seeing, generated/config.ts.
+# DECam z,r,g effective wavelengths and nominal seeing, engine/config.ts.
 BANDS = np.array([0.915488, 0.637044, 0.47699])
 PRIOR = np.array([0.83, 0.95, 1.11])
 

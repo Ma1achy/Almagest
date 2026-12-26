@@ -1,7 +1,7 @@
 const T0 = performance.now();
 import { scene } from '../nebular/craft/region';
-import { gathered, drawnGas } from '../../src/photometric/physics/gas/gather';
-import { sceneDust, sceneField } from '../../src/photometric/physics/gas/birthplace';
+import { gathered, drawnGas } from '../../src/makers/galaxy/physics/gas/gather';
+import { sceneDust, sceneField } from '../../src/makers/galaxy/physics/gas/birthplace';
 const s = scene() as any; console.log('scene s', ((performance.now() - T0) / 1000).toFixed(1)); const all: any[] = [];
 for (const c of s.clusters) for (const g of [c.clump, c.gather]) if (g?.pull > 0) all.push(g);
 const F = sceneField(sceneDust(s.ctx)), hist: Record<string, number> = {}; let own = 0, n = 0; const ln: number[][] = [[], [], []];

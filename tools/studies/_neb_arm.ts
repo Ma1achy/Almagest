@@ -1,6 +1,6 @@
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');
-const {spiralArmAngleAtR,evalSpiralKinematics}=await import(P+'subsystems/galaxy-field') as any;
-const {molecularSite}=await import(P+'physics/gas/clouds') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const {spiralArmAngleAtR,evalSpiralKinematics}=await import(P+'makers/galaxy/subsystems/galaxy-field') as any;
+const {molecularSite}=await import(P+'makers/galaxy/physics/gas/clouds') as any;
 const c=generateProceduralSplats({...findScenario('milky_way')!.params}).structureCtx,k=c.gas!.kpcPerUnit,s=Math.sin(Math.atan(c.tanPitch));
 const off=(x:number,y:number)=>{const r=Math.hypot(x,y),kin=evalSpiralKinematics(c,r);let b=1e9;for(let j=0;j<c.arms.length;j++){let d=Math.atan2(y,x)-spiralArmAngleAtR(c,j,r,kin.dustPhaseRad);d=Math.atan2(Math.sin(d),Math.cos(d))*r*k*s*(kin.driftPerUnitTime<0?-1:1);if(Math.abs(d)<Math.abs(b))b=d;}return b;};
 const med=(a:number[])=>{a.sort((p,q)=>p-q);return a[a.length>>1]??NaN;};

@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 // WGSL sets a `var` without a value to zero each time it is reached. Chrome's software adapter (seen in version 159) does so
 // only once, so one inside a loop keeps what the last round left: `var x: f32; x += 1.0;` counts up. The starlight on the dust
 // came out hundreds of times too strong that way, in coloured blocks. A variable that a loop adds to must be given its value.
-const root = new URL('../../src/shaders/', import.meta.url);
+const root = new URL('../../src/', import.meta.url);
 const files = (readdirSync(root, { recursive: true }) as string[]).filter(f => f.endsWith('.wgsl')).sort();
 
 /** `var x: T;` inside a loop whose first use adds to it. */

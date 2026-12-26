@@ -1,5 +1,5 @@
 import type { RendererSession } from './renderer-session';
-import { RETRY_MS } from '../photometric/gpu/faults';
+import { RETRY_MS } from '../engine/gpu/faults';
 
 export { missingLight } from './missing-light';
 

@@ -1,13 +1,13 @@
-// The starlight fill goes to the chip in slices (volume/starlight.ts). On a made-up chip: none holds the chip up for
+// The starlight fill goes to the chip in slices (engine/volume/starlight.ts). On a made-up chip: none holds the chip up for
 // long, not even once it turns slow; none is larger than the cap, whatever the clock says; the whole table is filled
 // once; and nothing more is sent to a device that is lost.
 import { afterEach, expect, it, vi } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { VT_IDENTITY } from '../../src/photometric/volume/placement';
-import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
-import type { VtGasMaps } from '../../src/photometric/volume/gas';
-import { CELL_POINTS, SF_DIM, SLICE_POINTS, SlicePace, Starlight, starlightBudget } from '../../src/photometric/volume/starlight';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { VT_IDENTITY } from '../../src/makers/galaxy/scene/placement';
+import { GAS_PARAM_VEC4 } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import type { VtGasMaps } from '../../src/engine/volume/gas';
+import { CELL_POINTS, SF_DIM, SLICE_POINTS, SlicePace, Starlight, starlightBudget } from '../../src/engine/volume/starlight';
 import { madeUpGpu, type Slice } from './made-up-gpu';
 
 const g = generateProceduralSplats(findScenario('milky_way')!.params), budget = starlightBudget(g.splats, g.count, 1);

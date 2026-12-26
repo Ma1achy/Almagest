@@ -7,16 +7,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { defaultDustFieldParams, dustFieldUniform } from '../src/photometric/physics/dust/field';
-import { GAMER_DEFAULTS, gamerSum } from '../src/photometric/physics/dust/gamer';
-import { DUST_CLOUD_SHEAR } from '../src/photometric/physics/dust/anchor';
-import { systemAnchor } from '../src/photometric/volume/origin';
-import { VT_SYSTEM_ROWS, VtSysRow } from '../src/photometric/volume/layout';
+import { defaultDustFieldParams, dustFieldUniform } from '../src/makers/galaxy/physics/dust/field';
+import { GAMER_DEFAULTS, gamerSum } from '../src/makers/galaxy/physics/dust/gamer';
+import { DUST_CLOUD_SHEAR } from '../src/makers/galaxy/physics/dust/anchor';
+import { systemAnchor } from '../src/engine/volume/origin';
+import { VT_SYSTEM_ROWS, VtSysRow } from '../src/engine/volume/layout';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const read = (f: string): string => fs.readFileSync(path.resolve(here, '../src/shaders/photometric', f), 'utf8')
+const read = (f: string): string => fs.readFileSync(path.resolve(here, '../src', f), 'utf8')
   .replace(/^\/\/ #import \.\/(sample\/\w+\.wgsl)$/gm, (_, part: string) => read(`volume/${part}`)).replace(/^\/\/\s*#import.*$/gm, '');
-const CODE = ['dust-field.wgsl', 'volume/vt-traverse.wgsl', 'volume/vt-neb.wgsl', 'volume/dust-ir.wgsl', 'volume/vt-sample.wgsl'].map(read).join('\n') + `
+const CODE = ['engine/volume/shaders/dust-field.wgsl', 'engine/volume/shaders/vt-traverse.wgsl', 'engine/volume/shaders/vt-neb.wgsl', 'engine/volume/shaders/dust-ir.wgsl', 'engine/volume/shaders/vt-sample.wgsl'].map(read).join('\n') + `
 @group(0) @binding(0) var<storage, read> probe: array<vec4f>;   // xyz offset, w 1 for a named cloud
 @group(0) @binding(1) var<storage, read_write> found: array<vec4f>;
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {

@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "id": "comes-back",
+ "base": "sixteen tonnes to orbit and the lower part stands on its legs again",
+ "step": 4,
+ "people": "harbour-city-now",
+ "seed": 41,
+ "kind": "rocket",
+ "when": 2018,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "kero",
+   "kero"
+  ],
+  "thin": 16,
+  "unit": 920000.0
+ },
+ "need": {
+  "load": 16000,
+  "back": "legs"
+ },
+ "place": {},
+ "look": {},
+ "state": {
+  "flights": 6
+ }
+}

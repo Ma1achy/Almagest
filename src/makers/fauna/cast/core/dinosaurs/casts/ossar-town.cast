@@ -1,0 +1,29 @@
+# A yard of the Ossar towards evening: two sit on their heels with their tails over the saddles, one works with four hands, a young one watches, one comes home through the trees
+place ossar-town
+camera eye=5.6,21.2,1.55 look=2.6,28.4,1.05 size=1600,900 fov=52
+view spp 12
+view sun 205 21
+animal maker kind=ossar rest=1 seed=3 at=4.84,28.3,-.42 yaw=204
+bend maker hinda 48 0 0
+bend maker hindb -74 0 0
+bend maker hindc 12 0 0
+bend maker hindd 14 0 0
+bend maker arma 26 0 0
+bend maker armb 42 0 0
+bend maker finea 6 0 0
+bend maker fineb 22 0 0
+bend maker neck4,neck5,neck6 -16 0 0
+bend maker head -22 0 0
+animal old kind=ossar rest=1 seed=11 at=3.25,29.35,-.42 yaw=274 size=1.02 tone=.9
+bend old hinda 48 0 0
+bend old hindb -74 0 0
+bend old hindc 12 0 0
+bend old hindd 14 0 0
+bend old neck2,neck3 0 -9 0
+bend old head -6 -14 0
+animal young kind=ossar rest=1 seed=21 size=.55 at=3.3,27.0 yaw=30
+bend young neck5,neck6 8 0 0
+bend young arma 30 0 0
+animal comer kind=ossar seed=8 go=.9,1.35 at=1.7,24.3 yaw=35
+bend comer arma 30 0 0
+bend comer armb 50 0 0

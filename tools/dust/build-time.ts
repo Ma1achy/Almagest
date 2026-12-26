@@ -1,4 +1,4 @@
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
 import { createHash } from 'node:crypto';
 for (const preset of [PRESETS.spiral, PRESETS.edge_on, PRESETS.barred]) {
   const p = { ...preset, qualityTier: 'desktop_96k' as const };

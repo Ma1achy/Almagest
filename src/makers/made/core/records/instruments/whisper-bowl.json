@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "whisper-bowl",
+ "base": "a bowl laid on its back: rain a day away, the calls of high fliers",
+ "people": "toll",
+ "switch": "imaginedPeople",
+ "seed": 3480,
+ "step": "bronze",
+ "need": {
+  "signal": "sound",
+  "wave": 0.6,
+  "sharp": 18000,
+  "faint": 1e-05,
+  "field": 90
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

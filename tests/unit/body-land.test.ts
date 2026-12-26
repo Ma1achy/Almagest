@@ -1,8 +1,8 @@
-/** Pages of ground (src/photometric/body/land): pure functions of their place whose edges hold the same numbers. */
+/** Pages of ground (src/kinds/planet/land/shaders/land): pure functions of their place whose edges hold the same numbers. */
 import { expect, it } from 'vitest';
-import { CELLS, STORE, direction, faceOf, nodeAt, onFace } from '../../src/photometric/body/land/cube';
-import { DIRECTIONS, HALF, makePage, shareOf, type Page } from '../../src/photometric/body/land/page';
-import { DRY, world } from '../../src/photometric/body/land/relief';
+import { CELLS, STORE, direction, faceOf, nodeAt, onFace } from '../../src/core/cube';
+import { DIRECTIONS, HALF, makePage, shareOf, type Page } from '../../src/kinds/planet/land/page';
+import { DRY, world } from '../../src/kinds/planet/land/relief';
 
 const w = world({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, 3.3895e6), K = DRY.length;
 const at = (x: number, y: number) => (y + 1) * STORE + x + 1;

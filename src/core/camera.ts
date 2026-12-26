@@ -1,9 +1,9 @@
 // Interactive navigation adapter. The persistent pose uses physical units
 // (CameraStateV2). Legacy zoom is the derived pivot-plane scale for LOD.
-import { CAMERA } from '../photometric/generated/config';
+import { CAMERA } from '../engine/config';
 import { at, convert, convertVector, move, sameFrame, separationPc, settle, type Frame, type FramePosition } from './frames';
 
-export type { CameraStateV2 } from './camera-state';
+export type { CameraStateV2 } from '../engine/camera/camera-state';
 export const CAMERA_RESPONSE_SEC = 0.085;
 export type CameraControlMode = 'orbit' | 'fly';
 
@@ -29,7 +29,7 @@ export interface CameraState {
    * the camera, so a pixel keeps its place however narrow the view. `aimCamera` sets it and turns the camera to it.
    */
   aim?: [number, number, number];
-  retinalFit?: [telescopeDistance: number, eyeDistance: number];
+  ownFraming?: { was: number; digital: number; set: number };
   digitalZoom?: number; // post-readout crop
   filmFocalMm?: number;
   focalLength_mm?: number; // effective at the sensor, including the relay
@@ -77,6 +77,8 @@ export interface FlightFrames {
   known: readonly Frame[];
   /** Balls centred in frames of `known`, radius in the frame's units; `ground` turns with the ball. The flying speed follows the height above them. */
   solid?: readonly { frame: Frame; ground: Frame; radius: number; /** of its land over the radius, by direction in `ground` */ height?: (d: [number, number, number]) => number; /** It has land whose heights are not known yet: nobody lands or walks there until they are. */ waits?: boolean }[];
+  /** Small things with a frame of their own in `known`: the way to them from a place in it, in its units, which the flying speed follows too, and how near an eye comes to their face. */
+  near?: readonly { frame: Frame; way: (p: [number, number, number]) => number; least: number }[];
 }
 
 export interface StructureAnchor3D {
@@ -398,6 +400,8 @@ function flyFocalPx(cam: CameraState) {
   return (0.5 * cam.height) / Math.tan(0.5 * fovRad);
 }
 
+/** Past this many times too short a lens shows next to nothing of what was in view: one that is long enough takes its place. */
+export const TOO_SHORT = 8;
 // Unbound v1 orthographic fixtures are the distant limit of a pinhole.
 const LEGACY_DISTANCE = 1e5;
 export function cameraEye(cam: CameraState): [number,number,number] {
@@ -465,7 +469,7 @@ export function flyBy(cam: CameraState, step: [number, number, number], frames?:
     return;
   }
   const from = cameraPlace(cam, frames);
-  const to = onGround(settle(move(from, convertVector(step, frames.scene, from.frame)), frames.known), frames);
+  const to = before(from, onGround(settle(move(from, convertVector(step, frames.scene, from.frame)), frames.known), frames), frames);
   const flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
   cam.flyPos = flyPos;
   cam.place = { at: to, flyPos: [...flyPos] };
@@ -488,7 +492,7 @@ export function ride(cam: CameraState, frames: FlightFrames): void {
 }
 
 /** Does the camera stand on, or fly just above, ground that turns? Only there do the stars drift past a camera that is not driven. */
-export const onTurningGround = (cam: CameraState) => cam.mode === 'fly' && !!cam.place?.at.frame.id.endsWith('/ground');
+export const onTurningGround = (cam: CameraState) => cam.mode === 'fly' && /\/ground(\/|$)/.test(cam.place?.at.frame.id ?? '');
 
 type Solid = NonNullable<FlightFrames['solid']>[number];
 /** Height above the ground of a solid ball, in its units. Higher up than a twentieth of its radius the land no longer counts. */
@@ -508,11 +512,16 @@ function onGround(p: FramePosition, frames: FlightFrames): FramePosition {
   }
   return p;
 }
+/** An eye before the face of a small thing stays before it: the third axis of its frame points away from the eye. */
+function before(from: FramePosition, to: FramePosition, frames: FlightFrames): FramePosition {
+  const n = frames.near?.find(n => sameFrame(n.frame, from.frame) && sameFrame(n.frame, to.frame));
+  return n && from.offset[2] < 0 && to.offset[2] > -n.least && n.way([to.offset[0], to.offset[1], 0]) <= n.least ? { ...to, offset: [to.offset[0], to.offset[1], -n.least] } : to;
+}
 /** Height above the nearest solid ball, scene units. */
-function clearance(cam: CameraState, frames?: FlightFrames): number {
+export function clearance(cam: CameraState, frames?: FlightFrames): number {
   if (!frames?.solid?.length) return Infinity;
   const at = cameraPlace(cam, frames);
-  return Math.min(...frames.solid.map(s => Math.abs(above(s, at)) * s.frame.unitPc / frames.scene.unitPc));
+  return Math.min(...frames.solid.map(s => Math.abs(above(s, at)) * s.frame.unitPc / frames.scene.unitPc), ...(frames.near ?? []).map(n => n.way(convert(at, n.frame).offset) * n.frame.unitPc / frames.scene.unitPc));
 }
 /**
  * No flight leads from one camera to the next picture's: a turn of more than 30 degrees, twice the focal length, or a way longer than
@@ -529,7 +538,7 @@ export function jumped(a: CameraState, b: CameraState, frames?: FlightFrames): b
   return Math.hypot(...separationPc(from, cameraPlace(b, frames))) / frames.scene.unitPc > 0.5 * Math.min(clearance(a, frames), far);
 }
 /** Near a planet, heights flown a second. */
-const HEIGHTS_PER_SEC = 1.5;
+export const HEIGHTS_PER_SEC = 1.5;
 
 export function cameraRefOrigin(cam: CameraState) { return cameraFrame(cam).origin; }
 
@@ -852,6 +861,7 @@ export function stepFlyCamera(
   dtSec: number,
   anchors?: readonly StructureAnchor3D[],
   frames?: FlightFrames,
+  boost = 1,
 ): boolean {
   if (cam.mode !== 'fly') return false;
   const dt = Math.min(Math.max(dtSec, 0), 0.1);
@@ -1077,8 +1087,10 @@ export function stepFlyCamera(
   const hasThrust = Math.abs(fIn) > 1e-5 || Math.abs(rIn) > 1e-5 || Math.abs(uIn) > 1e-5;
   const curVel = cam.flyVel ?? [0, 0, 0];
   const curSpeed2 = curVel[0] * curVel[0] + curVel[1] * curVel[1] + curVel[2] * curVel[2];
+  const refSpeed = Math.min(1, cam.flySpeed ?? 1.8);
+  const stopSpeed2 = 1e-10 * refSpeed * refSpeed;
 
-  if (hasThrust || curSpeed2 > 1e-12) {
+  if (hasThrust || curSpeed2 > stopSpeed2 * 1e-2) {
     const pos = cam.flyPos ?? [0, -5, 4];
     let targetVx = 0;
     let targetVy = 0;
@@ -1095,10 +1107,10 @@ export function stepFlyCamera(
         vz /= vn;
       }
       const autoScale = cam.autoDistanceSpeed ?? true;
-      const distFactor = autoScale
+      const distFactor = autoScale && !frames?.solid?.length
         ? computeDistanceScaledSpeedMult(estimateNearestStructureDistanceHr(pos, anchors))
         : 1.0;
-      const effSpeed = Math.min((cam.flySpeed ?? 1.8) * distFactor, autoScale ? HEIGHTS_PER_SEC * clearance(cam, frames) : Infinity);
+      const effSpeed = Math.min((cam.flySpeed ?? 1.8) * distFactor, autoScale ? HEIGHTS_PER_SEC * clearance(cam, frames) : Infinity) * boost;
       targetVx = vx * effSpeed;
       targetVy = vy * effSpeed;
       targetVz = vz * effSpeed;
@@ -1110,7 +1122,7 @@ export function stepFlyCamera(
     let nvy = curVel[1] + (targetVy - curVel[1]) * blend;
     let nvz = curVel[2] + (targetVz - curVel[2]) * blend;
 
-    if (!hasThrust && nvx * nvx + nvy * nvy + nvz * nvz < 1e-10) {
+    if (!hasThrust && nvx * nvx + nvy * nvy + nvz * nvz < stopSpeed2) {
       nvx = 0;
       nvy = 0;
       nvz = 0;
@@ -1148,49 +1160,6 @@ export function projectPoint3DToScreen(
   if (depth <= (cam.nearClip ?? .012)) return null;
   const sEff = cameraFocalPx(cam) / depth;
   return [cx + xv * sEff, cy + yv * sEff, depth, zv];
-}
-
-/** Depth bounds in rebased view coordinates, clipped at the entrance pupil. */
-export function computeSharedViewDepthSlabs(
-  cam: CameraState,
-  boundsXy = 4.5,
-  boundsZ = 0.6,
-): [number, number, number, number] {
-  const r = cameraRotationMatrix(cam);
-  const r20 = r[6] ?? 0;
-  const r21 = r[7] ?? 0;
-  const r22 = r[8] ?? 1;
-  const orig = cameraRefOrigin(cam);
-  const px = orig[0] ?? 0;
-  const py = orig[1] ?? 0;
-  const pz = orig[2] ?? 0;
-
-  let zMax = -Infinity;
-  let zMin = Infinity;
-  for (const sx of [-1, 1]) {
-    for (const sy of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const dx = sx * boundsXy - px;
-        const dy = sy * boundsXy - py;
-        const dz = sz * boundsZ - pz;
-        const zv = r20 * dx + r21 * dy + r22 * dz;
-        if (zv > zMax) zMax = zv;
-        if (zv < zMin) zMin = zv;
-      }
-    }
-  }
-  let s0 = zMax + 1e-3;
-  let s4 = zMin - 1e-3;
-  {
-    const nearZ = cameraFrame(cam).shift - (cam.nearClip ?? .012);
-    s0 = Math.min(s0, nearZ);
-    if (s4 >= s0 - 0.05) {
-      s4 = s0 - 1.0;
-    }
-  }
-  const span = Math.max(s0 - s4, 1e-3);
-  const dzSlab = span / 4;
-  return [s0, s4, dzSlab, 1 / dzSlab];
 }
 
 /** Width of one on-axis sample at positive view depth, in scene units. */

@@ -1,0 +1,14 @@
+# Hide against leeches and wet: deep soft folds under the neck, scales no wider than a thumb. Dark back under a cool sun, mud to the belly.
+air .72
+straight .3
+skin * grain=.018 high=.14 net=.10 deep=.045 wave=.030 mel=1.7 yel=.06 red=.55 belly=.42 rough=.70 blue=.07 peak=480
+skin trunk*,loin* net=.15 wave=.045 under=.20
+skin neck* net=.10 deep=.045 under=.12
+skin head,jaw grain=.010 net=.045 wave=.004 rough=.5
+skin *c,*d,*toe* grain=.030 net=.08 deep=.07 mud=.9
+fold hindb,midb,pierb,hindc,midc,pierc at=0 n=8 deep=.018 wide=.25 out=.6
+mark a as=bands on=neck* along=neck7 step=1.05 width=.42 from=-.4 to=.3 edge=.14 wild=.7 mel=3.2 yel=.05 red=.4
+mark b as=back from=.35 to=.95 step=1.1 mel=2.6 much=.6
+mark c as=patch on=head at=head,.45,.10,.08 r=.42 edge=.4 mel=.5 yel=.35 red=.9
+horn mel=2 yel=.3 red=.3
+eye iris=.30,.18,.03 rim=.10,.05,.02 pupil=1.3

@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "id": "three-lights",
+ "base": "three craft and three lines of light, millions of km long",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 2614,
+ "step": "next",
+ "need": {
+  "signal": "strain",
+  "wave": 1.064e-06,
+  "faint": 4e-21,
+  "field": 180,
+  "aim": "lasers",
+  "rate": 100000.0
+ },
+ "place": {
+  "where": "deep",
+  "home": 50000000000.0
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

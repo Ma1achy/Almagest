@@ -6,7 +6,7 @@ import type { KindOfMatter } from '../../../src/engine/matter/kinds';
 import { EYE, means, names, random, row, steep } from './kinds-pass';
 import * as L from '../../../src/engine/matter/laws';
 import { matterSkin } from '../../../src/engine/matter/light';
-import { NONE, type Cause, type V3 } from '../../../src/engine/matter/types';
+import { NONE, type Cause, type V3 } from '../../../src/core/matter-types';
 
 describe('the laws', () => {
   it('know their own spread', () => {

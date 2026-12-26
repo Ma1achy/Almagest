@@ -1,9 +1,9 @@
 import { onSite, type KindScene } from '../../engine/scene';
-import { HOLM, isles, type Isle } from '../../ground/isles/isles';
-import { fallsOf, puffsOf } from '../../ground/isles/growth';
+import { HOLM, isles, type Isle } from '../../makers/ground/isles/isles';
+import { fallsOf, puffsOf } from '../../makers/ground/isles/growth';
 import { boxesOf, dressed, item, type Box } from './index';
 
-/** The eye of alien-lands/views.ts `dawn`, on the axes of its land; 54 degrees across a picture of 16 to 9, looking 117 degrees from x and 9.5 up. */
+/** The eye of makers/alien/old/alien-lands/views.ts `dawn`, on the axes of its land; 54 degrees across a picture of 16 to 9, looking 117 degrees from x and 9.5 up. */
 const EYE = [3000, -4500] as const, AZ = 117 * Math.PI / 180, EL = 9.5 * Math.PI / 180;
 /** Wind, m/s, and the pieces that have cloud, as that view has them. */
 const WIND = [3, 1.5] as const, CLOUDED = 26;

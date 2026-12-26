@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import fieldWgsl from '../../src/shaders/photometric/dust-field.wgsl?raw';
-import densityWgsl from '../../src/shaders/photometric/dust-density.wgsl?raw';
-import { defaultDustFieldParams, dustFieldUniform, type TileSampler } from '../../src/photometric/physics/dust/field';
-import { cloudColumn, cloudDensity, dustClumped, dustDensity, dustFieldBand, dustPhases, GAIN_MAX, mapColumn, dustGain, dustS2Band, dustSmooth, FIELD_VARIANCE, gasEmission } from '../../src/photometric/physics/dust/density';
-import { buildGasMaps, GAS_MAP_PHI, GAS_MAP_R, GAS_PARAM_VEC4, packClouds, type GasMaps } from '../../src/photometric/physics/dust/gas-maps';
-import { namedClouds } from '../../src/photometric/physics/dust/named-clouds';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { findScenario } from '../../src/photometric/presets';
+import fieldWgsl from '../../src/engine/volume/shaders/dust-field.wgsl?raw';
+import densityWgsl from '../../src/engine/volume/shaders/dust-density.wgsl?raw';
+import { defaultDustFieldParams, dustFieldUniform, type TileSampler } from '../../src/makers/galaxy/physics/dust/field';
+import { cloudColumn, cloudDensity, dustClumped, dustDensity, dustFieldBand, dustPhases, GAIN_MAX, mapColumn, dustGain, dustS2Band, dustSmooth, FIELD_VARIANCE, gasEmission } from '../../src/makers/galaxy/physics/dust/density';
+import { buildGasMaps, GAS_MAP_PHI, GAS_MAP_R, GAS_PARAM_VEC4, packClouds, type GasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { namedClouds } from '../../src/makers/galaxy/physics/dust/named-clouds';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { findScenario } from '../../src/makers/galaxy/presets';
 
 // A smooth periodic tile stands in for the bake on both sides.
 const TILE = `fn dust_mid(mid: f32) -> f32 { return mid; }

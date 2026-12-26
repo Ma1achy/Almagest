@@ -19,12 +19,12 @@ function validate(source: string) {
 }
 
 it('keeps WebKit-incompatible compare-and-swap out of all shader modules', () => {
-  const shaders = import.meta.glob<string>('../../src/{shaders,core}/**/*.wgsl', {
+  const shaders = import.meta.glob<string>('../../src/**/*.wgsl', {
     query: '?raw',
     import: 'default',
     eager: true,
   });
-  for (const root of ['shaders', 'core'])
+  for (const root of ['core', 'engine', 'kinds', 'makers'])
     expect(Object.keys(shaders).some((path) => path.includes('/' + root + '/'))).toBe(true);
   for (const [path, source] of Object.entries(shaders))
     expect(source, path).not.toContain('atomicCompareExchangeWeak');
@@ -77,18 +77,18 @@ describe('offline WGSL identifier validation', () => {
 
 describe('portable tile pipeline', () => {
   const shader = (name: string) => readFileSync(new URL(
-    '../../src/shaders/photometric/' + name + '.wgsl', import.meta.url), 'utf8')
+    '../../src/' + name + '.wgsl', import.meta.url), 'utf8')
     .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '');
 
   it('keeps the baseline free of optional subgroup and read-write texture operations', () => {
-    for (const stage of ['tile-cull-count','tile-prefix-scatter','tile-sort','tile-radiative-raster',
-      'telescope','sky-and-lensing','sky-and-lensing/bindings','sky-and-lensing/detector']) {
+    for (const stage of ['engine/points/shaders/tile-cull-count','engine/points/shaders/tile-prefix-scatter','engine/points/shaders/tile-sort','engine/points/shaders/tile-radiative-raster',
+      'engine/camera/shaders/telescope','engine/light/sky/sky-and-lensing','engine/light/sky/bindings','engine/light/sky/detector']) {
       expect(shader(stage),stage).not.toMatch(/\bsubgroup\w*\b|texture_storage_\w+\s*<[^>]*\bread_write\b/);
     }
   });
 
   it('publishes shared strip entries before reading them and fences reuse', () => {
-    const source = shader('tile-radiative-raster');
+    const source = shader('engine/points/shaders/tile-radiative-raster');
     const batch = source.slice(source.indexOf('for (var base = 0u'),source.indexOf('let trans_rgb = exp'));
     expect(batch).toMatch(/sh_point\[tid\]\s*=[\s\S]*workgroupBarrier\(\);[\s\S]*sh_point\[k\][\s\S]*workgroupBarrier\(\);\s*}\s*$/);
     expect(source).toMatch(/workgroupUniformLoad\(&sh_tile_meta\)/);

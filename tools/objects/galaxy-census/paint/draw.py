@@ -24,7 +24,7 @@ import census
 import film
 from noise import fbm, ridge, perlin
 
-_T = json.loads((here / "../../../../src/photometric/default_sed_v2.json").read_text())
+_T = json.loads((here / "../../../../src/generated/default_sed_v2.json").read_text())
 WAVE = np.array(_T["scrubber"]["wavelength_um"])
 K = np.array(_T["scrubber"]["k_ext"]); K = K / np.interp(.55, WAVE, K)
 LOGZ, AGE = np.array(_T["grids"]["log10_z_solar"]), 10 ** np.array(_T["grids"]["log10_age_yr"])

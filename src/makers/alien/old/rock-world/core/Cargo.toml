@@ -1,0 +1,15 @@
+[package]
+name = "rock-place"
+version = "0.1.0"
+edition = "2021"
+description = "Places of the rock world (cloud/rock-world, rock-draw) as shapes and what they are made of. No packages."
+[lib]
+crate-type = ["cdylib", "rlib"]
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+panic = "abort"
+[workspace]
+
+# Build, so that no path of the machine stays in it: CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s\037%s\037%s' --remap-path-prefix "$HOME=/build" --remap-path-prefix "$(git rev-parse --show-toplevel)=/src") cargo build --release --target wasm32-unknown-unknown, then copy rock_place.wasm to src/makers/alien/rock.wasm.

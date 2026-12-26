@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "word-bearer",
+ "base": "passes words on between two halves of a world",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 5634,
+ "step": "now",
+ "need": {
+  "signal": "send",
+  "wave": 0.02,
+  "aim": "speak",
+  "dish": 4.2,
+  "work": 9000,
+  "rate": 1000000.0
+ },
+ "place": {
+  "where": "orbit",
+  "home": 35800000.0
+ },
+ "state": {
+  "worn": 0.3
+ },
+ "craft": {
+  "thrift": 2.5
+ }
+}

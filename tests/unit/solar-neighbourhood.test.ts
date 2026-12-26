@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   CATALOGUE_LOG_Z, CATALOGUE_V, POPULATION_REDDEST, ageForColour, catalogueStars, meanExtinctionV, ownedByCatalogue,
-} from '../../src/photometric/scene/solar-neighbourhood';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { generateBaseStars } from '../../src/photometric/subsystems/camera-starfield';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/photometric/types';
-import { MILKY_WAY_KPC_PER_UNIT, MILKY_WAY_STRUCTURE, SUN_POSITION } from '../../src/photometric/milky-way';
-import { attenuationKLambda, visualContinuum } from '../../src/photometric/spectra';
+} from '../../src/makers/galaxy/scene/solar-neighbourhood';
+import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { generateBaseStars } from '../../src/makers/galaxy/subsystems/camera-starfield';
+import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/makers/galaxy/types';
+import { MILKY_WAY_KPC_PER_UNIT, MILKY_WAY_STRUCTURE, SUN_POSITION } from '../../src/makers/galaxy/milky-way';
+import { attenuationKLambda, visualContinuum } from '../../src/makers/galaxy/spectra';
 
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import cull from '../../src/shaders/photometric/tile-cull-count.wgsl?raw';
-import psf from '../../src/shaders/photometric/tile-radiative-raster.wgsl?raw';
+import cull from '../../src/engine/points/shaders/tile-cull-count.wgsl?raw';
+import psf from '../../src/engine/points/shaders/tile-radiative-raster.wgsl?raw';
 
 const kpc = MILKY_WAY_KPC_PER_UNIT;
 const apparent = (s: { x: number; y: number; z: number; lum1e6LsunR: number }) => {
