@@ -1,4 +1,4 @@
-const f=await import('/src/photometric/physics/nebular/front.ts');const h=await import('/src/photometric/volume/hii-map.ts');
+const f=await import('/src/makers/galaxy/physics/nebular/front.ts');const h=await import('/src/kinds/nebula/hii-map.ts');
 const st=(a:Float32Array)=>[Math.min(...a),a.reduce((s,x)=>s+x,0)/a.length,Math.max(...a)].map(x=>+x.toPrecision(3));
 const w = Array.from({ length: 40 }, (_, i) => { const d = f.octDecode((i * 0.618) % 1, (i * 0.755) % 1), k = 1.2 * 1.09 ** i; return { k: d.map((x:number) => x * k), p: i * 2.4, a: k ** -0.8 }; });
 const norm = Math.sqrt(w.reduce((s, x) => s + x.a ** 2 / 2, 0));

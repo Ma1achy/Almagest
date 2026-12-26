@@ -1,0 +1,20 @@
+# Alarm: neck straight up, ears front, weight thrown back, one forefoot lifted to stamp
+root -.035 0 .004 2 0 0
+foot fore.r .05 0 .17 40
+foot fore.l .02 0
+foot hind.l .07 .01
+foot hind.r -.05 -.01
+neck1 10
+neck2 8
+neck3 5
+neck4 2
+neck5 0
+neck6 -4 -3 -4
+head 8 -8
+ear.l -34 0 24
+ear.r -34 0 24
+tail1 40
+tail2 20
+tone femur .8
+tone tibia .7
+tone humerus .5

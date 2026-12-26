@@ -1,7 +1,7 @@
 import {it, expect} from 'vitest';
-import {filmDevice, presetDocuments, type FilmId} from '../../src/photometric/film/device';
-import {filmParameters} from '../../src/photometric/film/parameters';
-import {catalogue, check, item, normaliseFilm, rigId, rigOf, swap, valid} from '../../src/photometric/film/rig';
+import {filmDevice, presetDocuments, type FilmId} from '../../src/engine/film/device';
+import {filmParameters} from '../../src/engine/film/parameters';
+import {catalogue, check, item, normaliseFilm, rigId, rigOf, swap, valid} from '../../src/engine/film/rig';
 
 it('round-trips every named device through its four stages', () => {
   for (const {id} of presetDocuments) {

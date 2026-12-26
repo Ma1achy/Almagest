@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { bentTo, cheapSweep, exactWithin, gravityRadius, Lenses, SHARE, sweep, type Mass, type V3 } from '../../../src/photometric/lens/bend';
-import { criticalImpactM, schwarzschild, shadowAngle } from '../../../src/photometric/lens/compact';
-import { sis } from '../../../src/photometric/lens/fields';
-import { paths } from '../../../src/photometric/lens/paths';
-import { local, sisEinstein } from '../../../src/photometric/lens/planes';
-import { RayTable } from '../../../src/photometric/lens/table';
+import { bentTo, cheapSweep, exactWithin, gravityRadius, Lenses, SHARE, sweep, type Mass, type V3 } from '../../../src/engine/light/lens/bend';
+import { criticalImpactM, schwarzschild, shadowAngle } from '../../../src/engine/light/lens/compact';
+import { sis } from '../../../src/engine/light/lens/fields';
+import { paths } from '../../../src/engine/light/lens/paths';
+import { local, sisEinstein } from '../../../src/engine/light/lens/planes';
+import { RayTable } from '../../../src/engine/light/lens/table';
 
 const SUN = 1.98847e30, KPC = 3.0856775814913673e19, PIXEL = 4e-4, at = (x: number, y: number, far: number): V3 => [Math.tan(x) * far, Math.tan(y) * far, -far], off = (a: V3, b: V3) => Math.hypot(...a.map((v, i) => v / Math.hypot(...a) - b[i]! / Math.hypot(...b)));
 const point = (kg: number, far: number, kind: 'none' | 'hole' = 'none'): Mass => ({ id: 'm', at: [0, 0, -far], kg, metric: { kind } });

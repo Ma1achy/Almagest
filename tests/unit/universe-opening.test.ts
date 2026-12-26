@@ -1,7 +1,7 @@
 // How a session opens, leaves and changes its universe: the real code of session/renderer-session.ts, with workers that answer from a small list.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NO_FLY_INPUT } from '../../src/session/renderer-session';
-import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../src/photometric/export';
+import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../src/engine/export';
 import type { Call, Post } from '../../src/universe/pool';
 import { fakeSession } from './interface/rig';
 import { fake, KEPT } from './universe-fake';
@@ -25,7 +25,7 @@ function begun() {
   const s = fakeSession('spiral');
   // This session is put together without its constructor: the fields begin as the class has them.
   Object.assign(s, { universe: null, universeAsked: false, beginning: null, coming: null, refused: '' }); Object.assign(s.renderer, { universe: null, canPrepare: false, sceneState: () => 'shown' });
-  s.obs.enableDeepField = s.obs.universeSky = true;
+  s.obs.enableDeepField = true;
   const frame = () => (s as unknown as { followUniverse(dt: number, fly: typeof NO_FLY_INPUT): void }).followUniverse(.05, NO_FLY_INPUT);
   const until = async (done: () => boolean) => { for (let i = 0; i < 400 && !done(); i++) { frame(); await wait(); } expect(done()).toBe(true); };
   return { s, frame, until };
@@ -64,7 +64,7 @@ it('follows an undo while a universe is on its way', async () => {
 });
 it.each([0, 1.5, -3, 2 ** 31, 'seven', null, 1])('reads a link whose seed is %s as the usual universe', async seed => {
   const { s, until } = begun(), { scene } = snapshotViewportState({ version: 'galaxy-jepa-s0-v4', params: s.params, camera: s.camera, obs: { ...s.obs, universeSeed: seed as number } }, null);
-  const read = decodeStateFromHash(encodeStateToHash(scene as never))!; expect(read.obs.universeSky).toBe(true); expect('universeSeed' in read.obs).toBe(false);
+  const read = decodeStateFromHash(encodeStateToHash(scene as never))!; expect('universeSeed' in read.obs).toBe(false);
   Object.assign(s.obs, read.obs); await until(() => !!s.universe); expect(s.universe!.seed).toBe(1);
 });
 it('keeps a good seed in a link', () => {
@@ -75,9 +75,7 @@ it.each([0, 1.5, 'seven'])('does not open again for ever when the settings thems
   const { s, frame, until } = begun(); (s.obs as { universeSeed?: unknown }).universeSeed = seed; await until(() => !!s.universe); const first = s.universe, hired = workers.length;
   for (let i = 0; i < 30; i++) { frame(); await wait(1); } expect(s.universe).toBe(first); expect(workers).toHaveLength(hired);
 });
-it('tells whoever waits when the sky is switched off before the opening began', async () => {
-  const { s, frame, until } = begun(); s.obs.universeSeed = 7; let told = ''; const waits = s.beginUniverse('spiral').catch((e: Error) => { told = e.message; });
-  s.obs.universeSky = false; frame(); await waits; expect(told).toBe('Another universe was asked for'); expect(workers).toEqual([]);
-  // The wish is gone with it: the next opening is a plain one.
-  delete s.obs.universeSeed; s.obs.universeSky = true; await until(() => !!s.universe); expect(s.universe!.seed).toBe(1); expect(s.obs.universeAt).toBeUndefined();
+it('opens every scene even when background light is switched off', async () => {
+  const { s, frame, until } = begun(); s.obs.enableDeepField = false; frame(); await until(() => !!s.universe); expect(workers.length).toBeGreaterThan(0);
+  s.obs.enableDeepField = true; await until(() => !!s.universe); const u = s.universe, hired = workers.length; s.obs.enableDeepField = false; frame(); await wait(); expect(s.universe).toBe(u); expect(workers).toHaveLength(hired);
 });

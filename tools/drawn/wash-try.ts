@@ -1,5 +1,5 @@
 /** Washes over a finished picture of the engine's, on the processor, to choose settings by eye: wash-try.ts <picture.png> <out>. */
-import { readPng, writePng } from './files'; import { kit } from './draw-galaxy'; import { keyed, over, wash, type Picture, type WashAsk } from '../../src/photometric/drawn/paint';
+import { readPng, writePng } from './files'; import { kit } from './draw-galaxy'; import { keyed, over, wash, type Picture, type WashAsk } from '../../src/engine/drawn/paint';
 const [src, out] = process.argv.slice(2), s = readPng(src!), K = kit(), n = s.w * s.h, key = keyed({ w: s.w, h: s.h, rgb: Float32Array.from({ length: 3 * n }, (_, k) => s.data[s.ch * Math.floor(k / 3) + k % 3]! / 255) });
 const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, extra = key.points.map((k, i) => (k - 1) * (.3 * key.rgb[3 * i]! + .55 * key.rgb[3 * i + 1]! + .15 * key.rgb[3 * i + 2]!));
 /** Stars in three steps, as in wash.wgsl (there the faint ones are tinted too). */

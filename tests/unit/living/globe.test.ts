@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { A, B, N, REACH, broad, globe, large, level, readAt } from '../../../src/photometric/body/living/globe';
-import { WORLDS, fromBody, molar, wet, type Planet } from '../../../src/photometric/body/living/record';
-import { hold, globeOf, keyOf, livingMatter, livingSheet, type LivingMatter } from '../../../src/photometric/body/living/relief';
-import { world } from '../../../src/photometric/body/land/relief';
-import { makePage } from '../../../src/photometric/body/land/page';
-import { landOf } from '../../../src/photometric/body/living/record';
-import type { V3 } from '../../../src/photometric/body/light';
+import { A, B, N, REACH, broad, globe, large, level, readAt } from '../../../src/kinds/planet/living/globe';
+import { WORLDS, fromBody, molar, wet, type Planet } from '../../../src/kinds/planet/living/record';
+import { hold, globeOf, keyOf, livingMatter, livingSheet, type LivingMatter } from '../../../src/kinds/planet/living/relief';
+import { world } from '../../../src/kinds/planet/land/relief';
+import { makePage } from '../../../src/kinds/planet/land/page';
+import { landOf } from '../../../src/kinds/planet/living/record';
+import type { V3 } from '../../../src/core/sunlight';
 
 const R = 6.2e6, P: Planet = WORLDS.wet, g = globeOf(P, R);
 const spread = (n: number): V3[] => Array.from({ length: n }, (_, i) => { const z = 1 - (2 * i + 1) / n, a = 2.399963 * i, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });

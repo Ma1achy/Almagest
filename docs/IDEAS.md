@@ -1,6 +1,6 @@
 # The interface: what was asked for
 
-`[x]` in, `[ ]` not yet, with the reason. Code: `src/ui/` (drawing and state), `src/controls/` (hands), `src/app/interface.ts`.
+`[x]` in, `[ ]` not yet, with the reason. Code: `src/ui/` (drawing and state), `src/ui/controls/` (hands), `src/app/interface.ts`.
 
 ## How it feels
 

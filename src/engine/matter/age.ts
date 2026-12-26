@@ -8,7 +8,7 @@
  * New (age 0) is clean. A material that answers to nothing keeps its film as it is: a varnish.
  */
 import { bend, ease, mixRough, mul, patchesOf, sat, seen, wave3 } from './laws';
-import { NONE, type Cause, type Matter, type MaterialRow, type V3 } from './types';
+import { NONE, type Cause, type Matter, type MaterialRow, type V3 } from '../../core/matter-types';
 
 /** Flag of a row: its film grows from spots. */
 export const GROWS = 1;

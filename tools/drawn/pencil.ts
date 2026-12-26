@@ -2,7 +2,7 @@
  * Graphite on paper, for pencil illustrations. What lies on the page is an amount of lead: strokes add to each other, a light touch catches only the peaks of the paper,
  * and a rubbed tone fills the hollows. Light is bare paper here, so shade is drawn, not light.
  */
-import { noise1, unit } from '../../src/photometric/drawn/chance'; import { byHand } from '../../src/photometric/drawn/hand'; import { Cells, grown } from '../../src/photometric/drawn/tone'; import { smooth } from './solid';
+import { noise1, unit } from '../../src/engine/drawn/chance'; import { byHand } from '../../src/engine/drawn/hand'; import { Cells, grown } from '../../src/engine/drawn/tone'; import { smooth } from './solid';
 
 /** Pressure along a stroke, 0 to 1: it comes down, leans in, and lifts off. `peak`: where it is heaviest. */
 export const swell = (t: number, peak: number, start = .22, end = .34) => smooth(0, start, t) * smooth(0, end, 1 - t) * (.55 + .45 * Math.exp(-(((t - peak) / .38) ** 2)));

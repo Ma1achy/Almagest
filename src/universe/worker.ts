@@ -3,6 +3,8 @@ import { answering } from '../core/spawn';
 import { openCatalogue, type Options, type Sky } from './catalogue';
 import type { Call, Reply } from './pool';
 
+/** An answer in parts lets others be heard after so many ms. */
+const SLICE = 12;
 /** The buffers of an answer, to hand over without a copy. */
 function buffers(v: unknown): ArrayBuffer[] {
   if (v instanceof ArrayBuffer) return [v];
@@ -12,13 +14,23 @@ function buffers(v: unknown): ArrayBuffer[] {
   return [...out];
 }
 export function serve(post: (m: Reply, transfer: ArrayBuffer[]) => void) {
-  let sky: Sky | undefined;
+  let sky: Sky | undefined; const running = new Set<number>();
   return async ({ id, method, args }: Call) => {
     try {
       if (method === 'open') { sky = openCatalogue(args[0] as Options); return; }
+      if (method === 'stop') { running.delete(args[0] as number); return; }
       const value = await (sky as unknown as Record<string, (...a: unknown[]) => unknown>)[method]!(...args);
+      if (value && typeof value === 'object' && Symbol.iterator in value && 'next' in value) {
+        // In parts, each told as soon as it is there. Between them other questions are heard, and the word to stop.
+        running.add(id); let since = performance.now();
+        for (const part of value as Iterable<{ count: number }>) {
+          if (part.count || method === 'stream' && performance.now() - since > SLICE) post({ id, value: part, more: true }, buffers(part));
+          if (performance.now() - since > SLICE) { await new Promise(r => setTimeout(r)); since = performance.now(); if (!running.has(id)) break; }
+        }
+        running.delete(id); post({ id }, []); return;
+      }
       post({ id, value }, buffers(value));
-    } catch (e) { post({ id, error: e instanceof Error ? e.message : String(e) }, []); }
+    } catch (e) { running.delete(id); post({ id, error: e instanceof Error ? e.message : String(e) }, []); }
   };
 }
 // in a browser's worker; tests call `serve` themselves

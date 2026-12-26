@@ -1,0 +1,54 @@
+name: Suite
+on:
+  push:
+    branches: ['suite/**']
+permissions:
+  contents: read
+concurrency:
+  group: suite-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: npm run typecheck
+      - run: npm run validate:wgsl
+        if: always()
+      - run: npx playwright install --with-deps chromium-headless-shell
+        if: always()
+      - run: npm run chrome:wgsl
+        if: always()
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { part: [1] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: npx playwright install --with-deps chromium-headless-shell
+      # A worker busy with one long sum for a minute makes the runner lose touch and end red though every test passed.
+      # Only that is let through: any failed test, failed file or other error still ends red.
+      - shell: bash
+        run: |
+          set +e
+          npx vitest run tests/unit/bench-places.test.ts tests/unit/bones/seamless-scale-and-depth.test.ts tests/unit/dark-matter-scene.test.ts tests/unit/deep-field-census.test.ts tests/unit/deep-field-survey.test.ts tests/unit/eye-stays.test.ts tests/unit/frame-work.test.ts tests/unit/near-galaxies.test.ts tests/unit/observe-graph.test.ts tests/unit/splat.test.ts tests/unit/universe-counts.test.ts tests/unit/universe-first-sky.test.ts tests/unit/universe-found.test.ts tests/unit/universe-opening.test.ts tests/unit/universe-points.test.ts tests/unit/universe-session.test.ts tests/unit/universe-sky.test.ts tests/unit/universe-unfound.test.ts tests/unit/universe.test.ts tests/unit/graphics-errors.test.ts tests/unit/renderer-shaders.test.ts tests/unit/renderer-session.test.ts --maxWorkers=4 --testTimeout=600000 --hookTimeout=600000 --reporter=default --reporter=json --outputFile.json=result.json 2>&1 | tee out.txt
+          code=${PIPESTATUS[0]}
+          [ "$code" = 0 ] && exit 0
+          sed 's/\x1b\[[0-9;]*m//g' out.txt > plain.txt
+          node -e "
+            const r = JSON.parse(require('fs').readFileSync('result.json', 'utf8')), t = require('fs').readFileSync('plain.txt', 'utf8');
+            const caught = +(/Vitest caught (\\d+) unhandled error/.exec(t) ?? [0, 0])[1], lost = (t.match(/Timeout calling .onTaskUpdate/g) ?? []).length;
+            const good = r.numTotalTests > 0 && r.numFailedTests === 0 && r.numFailedTestSuites === 0 && r.testResults.every(f => f.status === 'passed') && caught > 0 && caught === lost;
+            console.log(good ? 'Every test passed; the runner only lost touch with a busy worker, ' + lost + ' times.' : 'Red stands.'); process.exit(good ? 0 : 1);"
+        env: { NODE_OPTIONS: '--max-old-space-size=6000' }

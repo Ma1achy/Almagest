@@ -1,27 +1,27 @@
-import { galaxyScale } from '../../src/photometric/scene/units';
+import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { expect, it, vi } from 'vitest';
 import { defaultSessionState } from '../../src/session/renderer-session';
-import { decodeStateFromHash, encodeStateToHash } from '../../src/photometric/export';
-import { flightLabel } from '../../src/photometric/debug-overlay';
-import { galaxyInput, lightOfMass, MASS_NORMALIZATION } from '../../src/photometric/physics/galaxy-model';
-import { abundanceMatch, spiralHaloMass } from '../../src/photometric/physics/halo';
-import { swingTanPitch } from '../../src/photometric/physics/potential';
-import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../src/photometric/physics/units';
-import { ALL_SCENARIOS } from '../../src/photometric/presets';
-import { defaultParams, generateProceduralSplats, PRESETS as ACCEPTED } from '../../src/photometric/procedural';
-import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
-import { evalLocalGalaxyDensity3D } from '../../src/photometric/subsystems/camera-starfield';
+import { decodeStateFromHash, encodeStateToHash } from '../../src/engine/export';
+import { flightLabel } from '../../src/engine/debug-overlay';
+import { galaxyInput, lightOfMass, MASS_NORMALIZATION } from '../../src/makers/galaxy/physics/galaxy-model';
+import { abundanceMatch, spiralHaloMass } from '../../src/makers/galaxy/physics/halo';
+import { swingTanPitch } from '../../src/makers/galaxy/physics/potential';
+import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../src/core/dynamics-units';
+import { ALL_SCENARIOS } from '../../src/makers/galaxy/presets';
+import { defaultParams, generateProceduralSplats, PRESETS as ACCEPTED } from '../../src/makers/galaxy/procedural';
+import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';
+import { evalLocalGalaxyDensity3D } from '../../src/makers/galaxy/subsystems/camera-starfield';
 import {
   buildGalaxyStructureContext as build, evalSpiralKinematics,
-} from '../../src/photometric/subsystems/galaxy-field';
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/photometric/types';
+} from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../src/makers/galaxy/types';
 
-// These tests hold the measured laws (generator/index.ts), not the accepted look's.
+// These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
 const PRESETS = Object.fromEntries(Object.entries(ACCEPTED).map(([k, p]) => [k, { ...p, generator: 'measured' as const }])) as unknown as typeof ACCEPTED;
 
 // Exercise the candidate even while the registered catalogue stays on G0.
-vi.mock('../../src/photometric/physics/galaxy-model', async importOriginal => ({
-  ...await importOriginal<typeof import('../../src/photometric/physics/galaxy-model')>(),
+vi.mock('../../src/makers/galaxy/physics/galaxy-model', async importOriginal => ({
+  ...await importOriginal<typeof import('../../src/makers/galaxy/physics/galaxy-model')>(),
   USE_GALAXY_POTENTIAL: true,
 }));
 

@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "id": "skin-pits",
+ "base": "skins over pits, from wide to small: the ground heard with the belly",
+ "people": "loam",
+ "switch": "imaginedPeople",
+ "seed": 4596,
+ "step": "stone",
+ "need": {
+  "signal": "touch",
+  "wave": 0.5,
+  "sharp": 72000,
+  "faint": 1e-05,
+  "field": 360,
+  "aim": "skin",
+  "tones": 17,
+  "high": 7,
+  "reach": 20
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

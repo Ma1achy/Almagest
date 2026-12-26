@@ -1,6 +1,6 @@
 // Grain has no line where two of the hash's numbers agree (film.wgsl hash).
 import { expect, it } from 'vitest';
-import film from '../../src/shaders/photometric/film.wgsl?raw';
+import film from '../../src/engine/film/shaders/film.wgsl?raw';
 
 type U3 = [number, number, number];
 /** The shader's hash with the constants its text has. */

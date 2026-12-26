@@ -2,19 +2,20 @@
 import { deflateSync } from 'node:zlib';
 import { RendererSession, defaultSessionState } from '../../../src/session/renderer-session';
 import { StarSystemHost } from '../../../src/session/star-system';
-import { FramePerformanceMonitor } from '../../../src/photometric/perf-monitor';
+import { FramePerformanceMonitor } from '../../../src/engine/perf-monitor';
 import { makeDefaultDebugConfig } from '../../../src/session/defaults';
 import { UniverseClock } from '../../../src/universe/clock';
-import { MergerTimeline } from '../../../src/photometric/sim/merger-time';
-import { findScenario } from '../../../src/photometric/presets';
-import { bindCamera } from '../../../src/core/camera-state';
+import { MergerTimeline } from '../../../src/makers/galaxy/sim/merger-time';
+import { findScenario } from '../../../src/makers/galaxy/presets';
+import { bindCamera } from '../../../src/engine/camera/camera-state';
 import { createSchema } from '../../../src/ui/schema';
 import { createHistory } from '../../../src/ui/history';
 import { Engine } from '../../../src/ui/engine';
 import { Digicam, type Outside } from '../../../src/ui/digicam';
 import { Dots } from '../../../src/ui/screen';
 import { paint } from '../../../src/ui/paint';
-import { stepFlyCamera, type FlyInputState } from '../../../src/core/camera';
+import type { FlyInputState } from '../../../src/core/camera';
+import { STILL } from '../../../src/ui/controls/pilot';
 
 export function fakeSession(id = 'spiral', w = 1440, h = 900): RendererSession {
   const renderer = { bodies: null, ready: true, getStructureAnchors: () => [], getHierarchy: () => ({ maxLevel: 4, setRuntimeConfig() {} }), complete: async () => {}, filmFetched: async () => {}, isGpuQueueSaturated: () => true, telemetry: {}, filmReading: '', splatBuffers: null, gpu: {} };
@@ -38,7 +39,7 @@ export function rig(w = 720, h = 450, id = 'spiral') {
   const draw = () => paint(dots, m);
   /** Time goes on with these held. */
   const run = (seconds: number, keys: Partial<FlyInputState> = {}, dt = 1 / 30) => {
-    for (let t = 0; t < seconds; t += dt) { const i = engine.tick(dt, { ...NONE, ...keys }); if (session.camera.mode === 'fly') stepFlyCamera(session.camera, i, dt, [], session.flightFrames()); clock.now += dt * 1000; m.tick(); if (engine.wantsPicture) engine.captured(async () => new Blob(['x']), engine.saved()); }
+    for (let t = 0; t < seconds; t += dt) { engine.step({ ...STILL, ...keys }, dt); engine.pass(dt); clock.now += dt * 1000; m.tick(); if (engine.wantsPicture) engine.captured(async () => new Blob(['x']), engine.saved()); }
   };
   const press = (id: string) => { const z = draw().zones.find(x => x.id === id); if (!z) throw Error(`No ${id} among ${draw().zones.map(x => x.id).join(' ')}`); z.act(); };
   /** A key or button goes down and up, and what it asks for is done. */

@@ -1,8 +1,8 @@
 // A fair sample of space at one redshift, as columns of float32: node dump.mjs <z> <hosts> <file> [seed]
 import './hooks.mjs';
 import { writeFileSync } from 'node:fs';
-const src = new URL('../../../src/photometric/census/', import.meta.url).href;
-const { sampleSpace } = await import(src + 'population.ts'), { colour, magnitude } = await import(src + 'galaxy.ts');
+const src = new URL('../../../src/', import.meta.url).href;
+const { sampleSpace } = await import(src + 'universe/census/population.ts'), { colour, magnitude } = await import(src + 'universe/census/galaxy.ts');
 const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger', 'disc'];
 const F = ['stars', 'sfr', 'offset', 'hi', 'h2', 'dust', 'oxygen', 'metals', 'age', 'lightAge', 'bulge', 'discScale', 'bulgeRadius', 'radius', 'spin', 'speed', 'dispersion', 'settled', 'clumpy', 'thickness', 'spheroidAxis',
   'arms', 'bar', 'ring', 'outerRing', 'blackHole', 'eddington', 'disturbed', 'major', 'av', 'halo', 'host'];

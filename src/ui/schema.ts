@@ -1,32 +1,38 @@
-import { SUNLIGHT, whiteFor } from '../graph/looks';
-import { optics } from '../core/optical-zoom';
-import { exposureLimits, shutter } from '../photometric/observe/exposure';
-import { incidentStop } from '../photometric/imax-meter';
+import { LIT, isLit } from '../kinds/early/first-gas-view';
+import { FPS, SPAN, flightWords } from '../kinds/early/flight';
+import { AGES, CLOSE, youngOf } from '../kinds/early/young-view';
+import { isAccepted } from '../makers/galaxy/generator';
+import { SUNLIGHT, whiteFor } from '../engine/camera/graph/looks';
+import { optics } from '../engine/camera/optical-zoom';
+import { exposureLimits, shutter } from '../engine/camera/observe/exposure';
+import { incidentStop } from '../engine/camera/imax-meter';
 import { cineSeconds, lensChoices } from '../../data/devices/imax';
-import { presentationSettings } from '../graph/press';
-import { stageFor } from '../graph/observe';
-import { USE_GALAXY_POTENTIAL, gasAndBirths } from '../photometric/physics/galaxy-model';
-import { idealCamera } from '../photometric/observe/detector';
-import { renderGrid } from '../photometric/scene/units';
-import { type FilmId, reciprocityWarning, filmStop, filmDevice, trackedSeconds } from '../photometric/film/device';
-import { leakFamilies, type LeakFamily } from '../photometric/film/instant';
-import { grainPerExposure, rigOf, swap } from '../photometric/film/rig';
+import { presentationSettings } from '../engine/camera/graph/press';
+import { stageFor } from '../engine/camera/graph/observe';
+import { USE_GALAXY_POTENTIAL, gasAndBirths } from '../makers/galaxy/physics/galaxy-model';
+import { idealCamera } from '../engine/camera/observe/detector';
+import { renderGrid } from '../makers/galaxy/scene/units';
+import { neededLens } from '../engine/film/camera';
+import { type FilmId, reciprocityWarning, filmStop, filmDevice, trackedSeconds } from '../engine/film/device';
+import { leakFamilies, type LeakFamily } from '../engine/film/instant';
+import { grainPerExposure, rigOf, swap } from '../engine/film/rig';
 import ageing from '../../data/parts/ageing.json';
-import { defects, type Defect } from '../photometric/film/parameters';
+import { defects, type Defect } from '../engine/film/parameters';
 import type { RendererSession } from '../session/renderer-session';
 import { onTurningGround, type CameraControlMode } from '../core/camera';
-import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
-import { RING_LAST_MYR, RING_MYR } from '../photometric/scene/displaced';
-import { GROUP_MYR } from '../photometric/scene/galaxy-spec';
-import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../photometric/presets';
-import { REGISTERED_BANDS } from '../photometric/spectra';
-import { PHYSICAL_CAMERA_PRESETS, resolveCameraPresetForState } from '../photometric/camera-optics';
-import { CENTRE_UM, DEFAULT_BAND_SIGMA } from '../photometric/physics/spectrum/passband';
+import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../makers/galaxy/sim/merger-sim';
+import { RING_LAST_MYR, RING_MYR } from '../makers/galaxy/scene/displaced';
+import { GROUP_MYR } from '../makers/galaxy/scene/galaxy-spec';
+import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../makers/galaxy/presets';
+import { REGISTERED_BANDS } from '../makers/galaxy/spectra';
+import { PHYSICAL_CAMERA_PRESETS, resolveCameraPresetForState } from '../engine/camera/camera-optics';
+import { CENTRE_UM, DEFAULT_BAND_SIGMA } from '../makers/galaxy/physics/spectrum/passband';
 import type { ChannelChoice } from '../session/renderer-session';
+import { linesOf } from '../engine/drawn/ribbon';
 import { regimeLabelForWavelength } from '../session/defaults';
 import { viewpoints } from './viewpoints';
-import { CHANGES_DISC, keepPlaces } from '../photometric/physics/gas/place-disc';
-import { ELEMENT_NAMES, NUMBERS, NUMBER_ELEMENTS } from '../photometric/observe/numbers';
+import { CHANGES_DISC, keepPlaces } from '../makers/galaxy/physics/gas/place-disc';
+import { ELEMENT_NAMES, NUMBERS, NUMBER_ELEMENTS } from '../engine/camera/observe/numbers';
 
 export type Value = string | number | boolean;
 type Scope = 'params' | 'obs' | 'camera' | 'debug';
@@ -263,7 +269,7 @@ export function createSchema(session: RendererSession, actions: {
     read:()=>imax() ? String(filmDevice(obs.filmDevice as FilmId).lens.focalMm) : '50',write:value=>{
       const id=swap(rigOf(obs.filmDevice as FilmId),'lens','imax'+value).id;
       obs.filmDevice=id;
-      camera.filmFocalMm=undefined;
+      camera.filmFocalMm=neededLens(camera,id,obs.filmPresentation);
       obs.filmAperture=filmDevice(id).lens.fRange![0];
     }});
   add('incidentLux','Incident meter',{range:[1,100000,.1],logarithmic:true,unit:'lx',
@@ -486,6 +492,13 @@ export function createSchema(session: RendererSession, actions: {
     help:'Linear views bypass the display stretch.'});
   o('drawn', 'Drawn by hand', {visibleWhen: finished, options: {Off: 'off', Ink: 'ink', Chalkboard: 'chalk', 'Sepia plate': 'observer', 'White ink': 'white-ink', Pencil: 'graphite', 'Coloured pencil': 'pencil', Watercolour: 'watercolour', 'Pencil and watercolour': 'wash', Oil: 'oil'},
     read: () => obs.drawn?.mode ?? 'off', write: v => { obs.drawn = v === 'off' ? undefined : { ...obs.drawn, mode: v as NonNullable<typeof obs.drawn>['mode'] }; }});
+  // How a drawing is laid: only while one is chosen, and only by the looks that are drawn with a pen.
+  const penned = () => finished() && !!obs.drawn && ['ink', 'chalk', 'observer', 'white-ink'].includes(obs.drawn.mode), draw = (patch: Partial<NonNullable<typeof obs.drawn>>) => { obs.drawn = { ...obs.drawn!, ...patch }; };
+  add('drawnLines', 'Lines', {visibleWhen: penned, options: {Scanned: 'scans', Grown: 'grown'}, read: () => linesOf(obs.drawn!.mode, obs.drawn!.lines), write: v => draw({ lines: v as 'grown' | 'scans' })}, 'obs');
+  add('drawnDots', 'Dots', {visibleWhen: penned, options: {'By the light': 'light', 'Fixed number': 'first'}, read: () => obs.drawn!.dots ?? 'light', write: v => draw({ dots: v as 'light' | 'first' })}, 'obs');
+  add('drawnSketch', 'Sketch', {visibleWhen: () => penned() && linesOf(obs.drawn!.mode, obs.drawn!.lines) === 'scans', options: {None: 'none', Arms: 'arms', Galaxy: 'whole', Envelope: 'envelope'}, read: () => obs.drawn!.sketch ?? 'none', write: v => draw({ sketch: v === 'none' ? undefined : v as 'arms' | 'whole' | 'envelope' })}, 'obs');
+  add('drawnPen', 'Pen', {visibleWhen: penned, range: [.4, 2.5, .05], logarithmic: true, unit: '×', read: () => obs.drawn!.pen ?? 1, write: v => draw({ pen: Number(v) === 1 ? undefined : Number(v) })}, 'obs');
+  add('drawnSlip', 'Slipped inks', {visibleWhen: penned, read: () => !!obs.drawn!.slip, write: v => draw({ slip: !!v })}, 'obs');
   o('autoExposure', 'Display stretch', {visibleWhen:()=>stretched() && !obs.exposureProgram,help:'Adjust brightness without changing the shutter.',segmented: true, options: {Auto: true, Manual: false},
     read: () => !!obs.autoExposure});
   // One metering pattern for every automatic exposure, film bodies included.
@@ -525,20 +538,42 @@ export function createSchema(session: RendererSession, actions: {
   tab = 'galaxy';
   section = 'Sky';
   defaults = {};
-  o('enableDeepField', 'Background galaxies',{help:'Include distant galaxies behind the target.'});
-  o('universeSky', 'Real places', {read:()=>!!obs.universeSky, visibleWhen:()=>!!obs.enableDeepField, help:'The galaxies behind are those of one seeded universe. Choose one, fly to it. The first sky takes a minute.'});
+  o('enableDeepField', 'Background galaxies',{help:'Every one is a place of this universe: choose one, fly to it.'});
+  o('skyBudgetBytes', 'Galaxy list', {range:[1048576,67108864,1048576], unit:'bytes', read:()=>obs.skyBudgetBytes ?? 16777216});
+  o('skyBudgetMs', 'Search time', {range:[0,600000,1000], unit:'ms', read:()=>obs.skyBudgetMs ?? 0, help:'Zero allows the search to finish.'});
   o('farSky', 'Keep the far sky', {read:()=>!!obs.farSky, help:'Inside a galaxy, keep its light and dust by direction and march again only what has shifted.'});
-  o('compactBackground', 'Arcminute field', {read:()=>!!obs.compactBackground, visibleWhen:()=>!!obs.enableDeepField && !obs.universeSky});
-  o('deepFieldDensity', 'Galaxy density', {requires: 'enableDeepField', range: [0, 2.5, .01], visibleWhen: () => !!obs.enableDeepField && !obs.universeSky});
   o('enableForegroundStars', 'Foreground stars', {read:()=>!!obs.enableForegroundStars, help:'Include Milky Way stars in front of the target.'});
   o('cirrusStrength', 'Foreground dust', {range: [0, 1, .02], help: 'Galactic cirrus (IFN) in the foreground sky.'});
-  let savedSky = {enableDeepField:true,deepFieldDensity:.35,enableForegroundStars:false,cirrusStrength:.14};
-  const isolated = () => !(obs.enableDeepField && obs.deepFieldDensity) && !obs.enableForegroundStars && !obs.cirrusStrength;
+  // The first light (src/kinds/early): behind everything, in every band that sees 2.7 K. Its own contrast is one part in 100 000.
+  const first = {visibleWhen:()=>obs.firstLight!==false};
+  o('firstLight', 'First light', {read:()=>obs.firstLight!==false, help:'The microwave background, the last layer behind everything: a black body of 2.7255 K. Invisible to the eye; seen from about 0.2 mm to radio at a chosen wavelength.'});
+  o('firstLightGain', 'First light, contrast', {...first, range:[1,12000,1], logarithmic:true, unit:'×', read:()=>obs.firstLightGain ?? 1,
+    caption:()=>(obs.firstLightGain ?? 1)===1 ? 'True contrast: looks even' : `Ripples × ${Math.round(obs.firstLightGain!).toLocaleString('en')}`, help:'1 is the truth: ripples of a few parts in 100 000, which no picture can show. Anything else raises them all alike.'});
+  o('firstLightToGo', 'First light, distance', {...first, range:[-60,13880,1], unit:'Mpc to go', read:()=>obs.firstLightToGo ?? 13880, write:v=>{ if (Number(v)>=13880) delete obs.firstLightToGo; else obs.firstLightToGo=Number(v); },
+    help:'Flight to the wall with the clock stopped. A real traveller never reaches it: time goes on, and the wall recedes and cools.'});
+  o('firstLightMatched', 'First light, seen as', {...first, range:[0,6000,50], unit:'K', read:()=>obs.firstLightMatched ?? 0, help:'Scales wavelengths so that the mean sky looks like a body of this temperature, at the brightness of a galaxy. 0 leaves the bands as they are.'});
+  o('firstLightSheet', 'First light, map', {...first, options:{Off:'off','False colour':'camera','Whole sky':'oval'}, read:()=>obs.firstLightSheet ?? 'off', write:v=>{ if (v==='off') delete obs.firstLightSheet; else obs.firstLightSheet=v as 'camera'|'oval'; }, help:'Labelled view: blue is colder, red is warmer than the mean, by the range below. The whole map takes many minutes the first time.'});
+  const sheet = {visibleWhen:()=>obs.firstLight!==false && !!obs.firstLightSheet};
+  o('firstLightLimit', 'Map range', {...sheet, range:[30,4000,10], logarithmic:true, unit:'µK', read:()=>obs.firstLightLimit ?? 330});
+  o('firstLightPolarised', 'Polarisation', {...sheet, read:()=>!!obs.firstLightPolarised, help:'Texture along the direction of polarisation; its depth is the strength.'});
+  o('firstLightPatch', 'Deep patch', {...first, read:()=>!!obs.firstLightPatch, help:'16 by 9 degrees with every scale from the shared field and nothing drawn at random.'});
+  o('firstLightCluster', 'Cluster in front', {...first, read:()=>!!obs.firstLightCluster, help:'Two merging clusters at redshift 0.3: dark below 217 GHz, bright above.'});
+  o('web', 'Cosmic web', {options:{Off:'off','From 30 Mpc':'picture','From here':'here','Flight outward':'flight','Infrared deep field':'deep-field',...Object.fromEntries(Object.entries({ ...LIT, ...CLOSE }).map(([id, l]) => [l.label, id])),'One galaxy, ten ages':'one-galaxy','Far galaxy, by eye':'by-eye','Far galaxy, bands follow it':'by-camera'}, read:()=>obs.web ?? 'off', write:v=>{ if (v==='off') delete obs.web; else obs.web=v as NonNullable<typeof obs.web>; },
+    help:'Labelled view: matter between the galaxies, violet where its gas is cool, amber where it is hot. Galaxies in their own light, drawn too large. The first view takes minutes.'});
+  const pair = () => obs.web==='by-eye'||obs.web==='by-camera';
+  o('webRedshift', 'Web, redshift', {visibleWhen:()=>obs.web==='picture'||obs.web==='here'||pair(), range:[0,14,.1], read:()=>obs.webRedshift ?? (pair() ? 1.6 : 0), help:'By eye, a far galaxy turns red and then dark, because its light is stretched. Bands that follow the redshift see its own visible light. Dimming with distance is taken out, and the nearest of six redshifts is shown.'});
+  o('webMoment', 'Flight, moment', {visibleWhen:()=>obs.web==='flight', range:[SPAN[0],+SPAN[1].toFixed(2),1/FPS], unit:'s', read:()=>obs.webMoment ?? 0, write:v=>{ delete obs.webGone; obs.webMoment=Number(v); }, caption:()=>flightWords(obs.webMoment ?? 0),
+    help:'The flight outward as a film: out of a galaxy like ours, along one line of sight to the first stars, through the dark ages and into the glow of the last scattering. Slow where there is much to see, fast in between.'});
+  o('webGone', 'Web, distance', {visibleWhen:()=>obs.web==='flight', range:[8,9700,1], unit:'Mpc', read:()=>obs.webGone ?? 17, write:v=>{ delete obs.webMoment; obs.webGone=Number(v); }, help:'Outward with the clock stopped: each place is shown at the age its light left.'});
+  o('webAge', 'Galaxy, age', {visibleWhen:()=>obs.web==='one-galaxy', range:[AGES[0]!,AGES.at(-1)!,.05], unit:'billion years', read:()=>obs.webAge ?? AGES.at(-1)!, help:'One galaxy from 450 million years after the start to today, all at one scale. The nearest of ten ages is shown.'});
+  o('webGrow', 'Web, size of galaxies', {visibleWhen:()=>!!obs.web && obs.web!=='deep-field' && !isLit(obs.web) && !youngOf(obs), range:[1,12,.5], unit:'×', read:()=>obs.webGrow ?? 6});
+  let savedSky = {enableDeepField:true,enableForegroundStars:false,cirrusStrength:.14};
+  const isolated = () => !obs.enableDeepField && !obs.enableForegroundStars && !obs.cirrusStrength;
   add('toggleIsolated', 'Isolate galaxy', {caption: () => isolated() ? 'Restore sky' : 'Isolate galaxy', action: () => {
     if (isolated()) {
       Object.assign(obs,savedSky);
     } else {
-      savedSky = {enableDeepField:!!obs.enableDeepField,deepFieldDensity:obs.deepFieldDensity ?? 0,
+      savedSky = {enableDeepField:!!obs.enableDeepField,
         enableForegroundStars:!!obs.enableForegroundStars,cirrusStrength:obs.cirrusStrength ?? 0};
       obs.enableDeepField = false;
       obs.enableForegroundStars = false;
@@ -564,7 +599,7 @@ export function createSchema(session: RendererSession, actions: {
   o('darkMatterExposure', 'Exposure follows distance', {...dark, read: () => !!obs.darkMatterExposure, help: 'Longer from afar, shorter from inside. Turn off to set the exposure yourself.'});
   o('darkMatterLegend', 'Scale on the picture', {...dark, read: () => obs.darkMatterLegend !== false});
 
-  // What the fields hold, in place of the light (observe/numbers.ts).
+  // What the fields hold, in place of the light (engine/camera/observe/numbers.ts).
   section = 'Numbers';
   const shows = (...ids: string[]) => ({visibleWhen: () => !!obs.numbers && (!ids.length || ids.includes(obs.numbers))});
   const ofGas = ['gas', 'element', 'abundance', 'metallicity', 'density', 'temperature', 'dust', 'mass'];
@@ -582,8 +617,21 @@ export function createSchema(session: RendererSession, actions: {
   o('numbersDetail', 'Pixels a ray', {...shows(), tier: 'advanced', range: [1, 8, 1], read: () => obs.numbersDetail ?? 2, help: 'Bounds the cost: 2 takes a quarter of the rays of 1.'});
   o('numbersLegend', 'Scale on the picture', {...shows(), read: () => obs.numbersLegend !== false});
 
+  // By something other than the light that is there (senses/).
+  section = 'Other senses';
+  add('nightVision', 'Night vision', {read: () => obs.sense === 'night', write: v => { obs.sense = v ? 'night' : undefined; }, help: 'Light from green to the near infrared, counted electron by electron.'});
+  const night = () => obs.night ?? {kind: 'goggles' as const};
+  add('nightKind', 'Seen with', {visibleWhen: () => obs.sense === 'night', read: () => night().kind, write: v => { obs.night = {...night(), kind: v as 'goggles' | 'camcorder'}; }, options: {Goggles: 'goggles', Camcorder: 'camcorder'}});
+  add('nightWhite', 'Phosphor', {visibleWhen: () => obs.sense === 'night' && night().kind === 'goggles', read: () => night().white ? 'white' : 'green', write: v => { const {white: _was, ...rest} = night(); void _was; obs.night = {...rest, ...v === 'white' ? {white: true as const} : {}}; }, options: {Green: 'green', White: 'white'}});
+  o('sense', 'See by', {visibleWhen: () => obs.sense !== 'night' && !!obs.sense || obs.sense !== 'night' && session.senses && !!(session.starSystem?.scene ?? session.renderer.bodies), read: () => obs.sense ?? 'light', write: v => { obs.sense = v === 'light' ? undefined : v as typeof obs.sense; }, options: {Light: 'light', Echoes: 'sound', 'Laser distance': 'laser', Warmth: 'heat'},
+    help: 'Echoes of knocks in the air of a world, how far a laser goes, or how warm each surface is. Colours are a key, not light.'});
+  o('senseAt', 'Time after the knock', {visibleWhen: () => obs.sense === 'sound', range: [0, 4, .01], read: () => obs.senseAt ?? .12});
+  o('senseCold', 'Coldest', {visibleWhen: () => obs.sense === 'heat', range: [-270, 1500, 1], unit: '°C', read: () => obs.senseCold ?? -12});
+  o('senseWarm', 'Warmest', {visibleWhen: () => obs.sense === 'heat', range: [-269, 1501, 1], unit: '°C', read: () => obs.senseWarm ?? 30});
+  o('senseLegend', 'Key on the picture', {visibleWhen: () => !!obs.sense && obs.sense !== 'night', read: () => obs.senseLegend !== false});
+
   section = 'Dark matter';
-  p('haloModel', 'Halo behind the rotation curve', {tier: 'advanced', read: () => params.haloModel ?? 'hernquist',
+  p('haloModel', 'Halo behind the rotation curve', {tier: 'advanced', visibleWhen: () => !isAccepted(params), read: () => params.haloModel ?? 'hernquist',
     options: {'As before': 'hernquist', 'Corrected (same as this view)': 'contracted'},
     help: 'The corrected halo keeps its outer mass and is drawn in by stars and gas. It changes orbits and disc heights.'});
 
@@ -647,7 +695,7 @@ export function createSchema(session: RendererSession, actions: {
   c('digitalZoom', 'Digital zoom (crop)', {range:[1, 4096, .01], logarithmic:true, unit:'×',
     visibleWhen: () => !onFilm(), read: () => camera.digitalZoom ?? 1, help:'Magnify the recorded image after readout.'});
   defaults.visibleWhen = fly;
-  c('flySpeed', 'Speed', {range: [.005, 45, .005], logarithmic: true, read: () => camera.flySpeed ?? 2.2, help: 'Travel in disc scale lengths per second. Shift-scroll to adjust.'});
+  c('flySpeed', 'Speed', {range: [.005, 45, .005], logarithmic: true, read: () => camera.flySpeed ?? 2.2, help: 'Travel speed. Use the wheel to adjust.'});
   c('fovYDeg', 'Field of view', {visibleWhen:()=>fly() && !onFilm(),range: [.00000001,105,.00000001],
     lockedWhen:()=>!lens().adjustable, logarithmic:true, unit:degrees,
     write:value=>{

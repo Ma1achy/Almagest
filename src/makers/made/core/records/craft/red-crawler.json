@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "id": "red-crawler",
+ "base": "six wheels and no one to help",
+ "step": 4,
+ "people": "harbour-city-now",
+ "seed": 122,
+ "kind": "rover",
+ "when": 2020,
+ "craft": {
+  "join": "bolt"
+ },
+ "need": {
+  "load": 90,
+  "stone": 0.23
+ },
+ "place": {
+  "g": 3.71,
+  "r": 3390000.0,
+  "air": 0.02,
+  "p": 610,
+  "h": 11000,
+  "t": 215,
+  "turn": 240
+ },
+ "look": {},
+ "state": {}
+}

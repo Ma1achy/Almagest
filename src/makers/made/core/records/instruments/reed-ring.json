@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "id": "reed-ring",
+ "base": "blades of rising length: each shakes to one tone of the ground, and is read by leaning on it",
+ "people": "loam",
+ "switch": "imaginedPeople",
+ "seed": 810,
+ "step": "bronze",
+ "need": {
+  "signal": "touch",
+  "wave": 0.05,
+  "sharp": 36000,
+  "faint": 1e-06,
+  "field": 360,
+  "tones": 34,
+  "high": 2.6,
+  "reach": 15
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

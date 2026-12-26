@@ -4,7 +4,7 @@
 // only redistributes the measured column. (The square root used before kept
 // the median and lost about a quarter of the mass by Jensen.)
 import { describe, expect, it } from 'vitest';
-import { defaultDustFieldParams, dustField } from '../../src/photometric/physics/dust/field';
+import { defaultDustFieldParams, dustField } from '../../src/makers/galaxy/physics/dust/field';
 import { lcg } from './vt-fixture';
 
 const KPC = 1;  // scene unit = 1 kpc for this check (the field is defined in kpc)

@@ -1,0 +1,17 @@
+[package]
+name = "planet-ocean"
+version = "0.2.0"
+edition = "2021"
+[dependencies]
+planet-water = { path = "../planet-water" }
+# flesh, skin and nothing else of it: one system for animals
+animals = { path = "../../../fauna/cast/core/animals" }
+[profile.release]
+opt-level = 3
+debug-assertions = false
+panic = "abort"
+codegen-units = 4
+[profile.test]
+opt-level = 2
+[lib]
+name = "planet_ocean"
