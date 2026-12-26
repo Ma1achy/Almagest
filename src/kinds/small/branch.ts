@@ -5,7 +5,7 @@
 import type { Cell, Item } from '../../engine/kind';
 import { inFrame, standing } from '../../engine/stand';
 import { formOf } from '../tree/form';
-import { treeAt, type Part, type Tree } from '../tree/index';
+import { treeAt, type Part, type Tree } from '../tree/world';
 
 type V3 = [number, number, number];
 const FORM = { species: 'oak', stand: 0, g: 10 };

@@ -1,10 +1,13 @@
 /** Which tree stands where, for the trees near by and for the far wood alike: the same tree, whichever of the two shows it. */
-import type { Cell, PlaceContext } from '../../engine/kind';
+import type { Cell, PlaceContext, Tally } from '../../engine/kind';
 import type { OwnerOf } from '../../engine/fields/index';
 import type { V3 } from '../../core/matter-types';
 import { grownCell, madeCell, madeShare } from '../../engine/made-land';
 import { inCell } from '../../engine/place';
 import { cellLevel } from '../../engine/strewn';
+import { cellMiddle } from '../../engine/place';
+import { canopyOf } from '../../makers/flora/sites/canopy';
+import { sharedForm } from '../../makers/flora/old/place';
 import { sizeAt } from '../../makers/flora/grow';
 import { noise, smooth } from '../../makers/flora/kit';
 import { grownAt } from '../../makers/flora/sites/all';
@@ -65,6 +68,57 @@ export const cover: OwnerOf = { id: 'tree', field: 'cover', reads: ['climate', '
 
 type Sowing = { amount: number; sorts: string };
 /** All trees whose foot is in a cell, in an order that does not change. Cells of any width give the same ones. `large`: without the young ones, for where they would not be seen under the others. */
+/** source: sharedForm() gives bushes age 0.8, zero crowd and at most 1.25 times their shared height. */
+const bushFromM = (large: boolean, fromM: number, gravity: number) => large ? Math.min(fromM, 20) / (1.25 * (Math.max(1, Math.round(gravity / 0.981)) / 10) ** -0.33) : 0;
+export function* readyTrees(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0): Generator<undefined, void> {
+  const body = ctx.body;
+  if (!body) return;
+  const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields);
+  if (made?.grown) yield* made.grown.ready(made.box, { large, minimumBushM: bushFromM(large, fromM, body.gravity), shade: !large });
+}
+const LOOKS = 4;
+export function* treeTally(ctx: PlaceContext<Sowing>, cell: Cell, fromM = 0, toM = Infinity): Generator<undefined, Tally | null> {
+  const body = ctx.body;
+  if (!body) return null;
+  const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), sorts = new Map<string, { count: number; tallM: number }>();
+  const add = (species: string, tallM: number, count: number) => {
+    if (!(count > 0 && tallM >= fromM && tallM < toM)) return;
+    const s = sorts.get(species) ?? { count: 0, tallM: 0 };
+    sorts.set(species, { count: s.count + count, tallM: s.tallM + count * tallM });
+  };
+  const looks = Array.from({ length: LOOKS * LOOKS }, (_, i) => [(i % LOOKS + 0.5) / LOOKS, (Math.floor(i / LOOKS) + 0.5) / LOOKS] as const);
+  if (made?.grown) {
+    const ground = made.grown, { of, face } = ground, [x0, y0, x1, y1] = made.box, square = (x1 - x0) * (y1 - y0) / looks.length, g = Math.max(1, Math.round(body.gravity / 0.981));
+    yield* of.causes.ready(face, ...made.box);
+    for (const [u, v] of looks) {
+      yield;
+      const x = x0 + u * (x1 - x0), y = y0 + v * (y1 - y0), h = of.causes.at(face, x, y);
+      if (h.bank < 0 || ground.base(x, y) < 0 || ground.deep(x, y) > 0) continue;
+      const open = of.open(h) * (1 - of.claimed(face, x, y, h));
+      if (!open) continue;
+      for (const part of of.steps(face, x, y, h)) {
+        const company = canopyOf(part.step, ground);
+        for (const tree of company.trees) {
+          const form = sharedForm({ ...tree, id: 0, crowd: company.crowd, bush: false, T: h.T, wet: h.wet }, 1, {});
+          add(tree.S.name, tallOf({ species: tree.S.name, stand: form.v, g, as: form.E }) * form.f, tree.perHa * part.share * square * of.causes.crowds(face, x, y) * open / 1e4);
+        }
+      }
+    }
+  } else if (made) return null;
+  else {
+    // source: `lattice`: one tree a square of ROOM a side, where a number falls below the share of cover.
+    const squares = 2 * cellMiddle(cell, body.radiusM).reachM ** 2 / ROOM ** 2 / looks.length, g = Math.max(1, Math.round(body.gravity / 9.81 * 10));
+    for (const [u, v] of looks) {
+      yield;
+      const here = { body: body.id, dir: inCell(cell, u, v), radiusM: body.radiusM };
+      if (ctx.fields.at('water.level', here) !== null) continue;
+      const species = best(ctx.fields.at('climate', here)).id;
+      add(species, tallOf({ species, stand: 1, g }), ctx.fields.at('cover', here).share * ctx.settings.amount * squares);
+    }
+  }
+  const all = [...sorts].sort((a, b) => b[1].count - a[1].count || (a[0] < b[0] ? -1 : 1)), count = all.reduce((n, [, s]) => n + s.count, 0);
+  return count ? { count, what: all[0]![0], tallM: all.reduce((m, [, s]) => m + s.tallM, 0) / count } : null;
+}
 /** Farther from the middle of its place no stem is large enough in a picture for the sky at its foot to be worked out, m. */
 const SHADED_M = 250;
 export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, fromM = 0, toM = Infinity): Iterable<Standing> {
@@ -73,19 +127,20 @@ export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, f
   // A place made by hand has its own trees, each grown as its maker says.
   const made = madeCell(body, cell) ?? grownCell(body, cell, ctx.fields), madeShareAt = madeShare(body), R = body.radiusM;
   const g = Math.max(1, Math.round(body.gravity / 0.981));
-  // source: sharedForm() gives bushes age 0.8, zero crowd and at most 1.25 times their shared height.
-  const minimumBushM = large ? Math.min(fromM, 20) / (1.25 * (g / 10) ** -0.33) : 0;
+  const minimumBushM = bushFromM(large, fromM, body.gravity);
   const maker = made?.maker, stems: Iterable<Grown & { up?: V3 }> = !made || !maker ? [] : made.grown ? made.grown.trees(...made.box, large, minimumBushM, (species, t) => {
     const heightM = tallOf({ species, g, as: t.E, stand: t.variant }) * t.size;
     return heightM >= fromM && heightM < toM;
   }) : grownAt(maker) ? grownAt(maker)!.trees(...made.box, large) : isAlien(maker) && body.land?.place?.alien ? alienTrees(body.land.place.alien, R, ...made.box) : [];
   const grown = made?.grown ?? (maker && grownAt(maker));
+  // On a world that nobody drew a place has no middle: there the small ones that stand among the others are shaded, whose cells know the young trees too.
+  const shaded = (t: { x: number; y: number }) => grown && grown.open && (made?.grown ? !large : Math.hypot(t.x, t.y) < SHADED_M);
   if (made) for (const t of stems) {
     const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), up = p.map(x => x / l) as unknown as V3;
     if (!made.uv(p) || madeShareAt(up) < 0.5) continue;
     const r = !t.up && Math.hypot(t.x, t.y) > made.wholeM ? R + ctx.fields.at('land.height', { body: body.id, dir: up, radiusM: R }) - 0.05 : l, bare = t.look?.bare ?? 0, gees = isAlien(made.maker) || made.grown ? g : 10, form: FormKey = { species: t.stem.S.name, stand: t.variant, g: gees, as: t.E, ...bare && { bare } };
     const q = t.up && made.there(t.x + t.up[0], t.y + t.up[1], t.z + t.up[2]);
-    yield { at: [up[0] * r, up[1] * r, up[2] * r], up: q ? [q[0] - p[0], q[1] - p[1], q[2] - p[2]] : up, turn: made.heading + t.turn, form, size: t.size, own: (t.stem.id >>> 7 & 255) / 255, turned: Math.round(8 * (t.look?.autumn ?? 0)), bare, tallM: tallOf(form) * t.size, set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: gees }, far: t.far, ...t.up && { afloat: true as const }, ...grown && grown.open && Math.hypot(t.x, t.y) < SHADED_M && { open: grown.open(t.x, t.y) } };
+    yield { at: [up[0] * r, up[1] * r, up[2] * r], up: q ? [q[0] - p[0], q[1] - p[1], q[2] - p[2]] : up, turn: made.heading + t.turn, form, size: t.size, own: (t.stem.id >>> 7 & 255) / 255, turned: Math.round(8 * (t.look?.autumn ?? 0)), bare, tallM: tallOf(form) * t.size, set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: gees }, far: t.far, ...t.up && { afloat: true as const }, ...shaded(t) && { open: grown!.open!(t.x, t.y) } };
   }
   if (made?.grown) return;
   // The lattice has cells of its own: those over a smaller cell, or in a larger one.

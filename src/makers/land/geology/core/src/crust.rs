@@ -1,5 +1,5 @@
 //! The large shapes of a grown world and what lies below them: crust history (plates.rs) and the height it leaves (Struct::base), without the finer rounds of wear.
-//! Maps are given at the nodes of a cube whose faces are cut evenly in the plane of the face, edges included, as kinds/planet/living/globe.ts holds its own.
+//! Maps are given at the nodes of a cube whose faces are cut evenly in the plane of the face, edges included, as body/living/globe.ts holds its own.
 use crate::{globe::*, grid::*, m::*, plates::*, record::*, solve::DIR};
 
 /// Numbers for each node. Times in Myr, speeds in km/Myr (mm a year).
@@ -10,7 +10,7 @@ pub const PLATE: usize = 8;
 pub const VENT: usize = 8;
 pub const PARTING: f32 = 1.0; pub const MEETING: f32 = 2.0; pub const SLIDING: f32 = 3.0;
 
-pub struct Below { pub nodes: Vec<f32>, pub plates: Vec<f32>, pub vents: Vec<f32>, /** lines between plates: from (3), to (3), kind, speed in km/Myr */ pub edges: Vec<f32>, /** for each earlier time: Myr ago, then for each node of a cube of the coarse grid's cells: plate, height without the sea's level, m */ pub ages: Vec<f32> }
+pub struct Below { pub nodes: Vec<f32>, pub plates: Vec<f32>, pub vents: Vec<f32>, /** lines between plates: from (3), to (3), kind, speed in km/Myr */ pub edges: Vec<f32>, /** for each earlier time: Myr ago, then how each plate is turned from its own frame (9 numbers, by rows), then for each node of a cube of the coarse grid's cells: plate, height without the sea's level, m */ pub ages: Vec<f32> }
 
 fn node(n: usize, i: usize) -> V { let w = n + 1; let (f, r) = (i / (w * w), i % (w * w)); let (u, v) = (2.0 * (r % w) as f32 / n as f32 - 1.0, 2.0 * (r / w) as f32 / n as f32 - 1.0); let s = if f & 1 == 1 { -1.0 } else { 1.0 }; let mut d = [0.0; 3]; let a = f / 2; d[a] = s; d[(a + 1) % 3] = u; d[(a + 2) % 3] = v; unit(d) }
 fn bell(x: f32) -> f32 { exp(-x * x) }
@@ -24,12 +24,29 @@ fn shocks(kind: f32, land: bool, v: f32) -> f32 {
     exp((moment.max(1.0).ln() + 0.35f64.ln() - 0.65 * size(5.0) - 0.35 * size(corner) - 0.891f64.ln()) as f32)
 }
 
+/// The last few cells of a plate that has gone under, or was cut off, belong to what lies round them: left alone each would dig a short straight trench of its own along the grid.
+const SLIVER: usize = 12;
+fn whole(cr: &mut Crust) {
+    let c = cr.owner.len(); let mut seen = vec![false; c];
+    for i in 0..c { if seen[i] { continue } seen[i] = true; let p = cr.owner[i]; let mut patch = vec![i]; let mut k = 0; let mut round = vec![0u32; cr.plates.len()];
+        while k < patch.len() { for q in cr.g.nb[patch[k]] { let q = q as usize; if cr.owner[q] != p { round[cr.owner[q] as usize] += 1 } else if !seen[q] { seen[q] = true; patch.push(q) } } k += 1 }
+        if patch.len() < SLIVER { let to = (0..round.len()).max_by_key(|&z| (round[z], std::cmp::Reverse(z))).expect("a patch of cells has plates round it"); if round[to] > 0 { for &z in &patch { cr.owner[z] = to as u16 } } } }
+}
 /// `coarse`: cells a sector the plates move on; `fine`: cells a sector their edges are read on, and across a face of the map; `every`: steps of 4 Myr between the earlier times kept, 0 none.
 pub fn below(rc: &Rec, coarse: usize, fine: usize, every: usize) -> Below {
     let mut ages = vec![]; let w = coarse + 1; let at: Vec<usize> = if every > 0 { let g = Grid::new(coarse); (0..6 * w * w).map(|i| g.cell(node(coarse, i))).collect() } else { vec![] };
-    let cr = run_seen(rc, coarse, every, &mut |ago, _, own, c| { let now = c.iter().map(|z| z.born).fold(0.0, f32::max); ages.push(ago); for &i in &at { ages.push(own[i] as f32); ages.push(floats(c[i].thick, now - c[i].born)) } });
+    let cr = run_seen(rc, coarse, every, &mut |ago, _, own, c, plates| { let now = c.iter().map(|z| z.born).fold(0.0, f32::max); ages.push(ago); for p in plates { for r in &p.r { ages.extend(r.map(|x| x as f32)) } } for &i in &at { ages.push(own[i] as f32); ages.push(floats(c[i].thick, now - c[i].born)) } });
+    let mut cr = cr; whole(&mut cr);
     let (mut s, cr, own) = Struct::of(rc, cr, fine); let (n, c) = (fine, 6 * fine * fine); let km = rc.radius * 1e-3; let nt = net(n, rc.radius, &s.dir); let dx = (rc.radius * 1.5708 / n as f64) as f32;
-    if rc.sea > 0.0 { let mut v: Vec<(f32, f32)> = (0..c).map(|i| (s.base(s.dir[i], dx), nt.area[i])).collect(); v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap()); let all: f64 = v.iter().map(|x| x.1 as f64).sum(); let mut run = 0f64; for x in &v { run += x.1 as f64; if run >= all * rc.sea as f64 { s.sea = -x.0; break } } }
+    // shields stand a little over the plains, whose hollows have filled with sediment
+    if s.lid.plates > 1 { for i in 0..c { s.float[i] -= 0.15 * (s.cover[i] - 900.0) * smooth(14.0, 30.0, s.thick[i]) * (1.0 - smooth(3.0, 12.0, s.strain[i])) } }
+    // Rain wears land down to near its sea and no lower: old plains lie some hundred metres over it, wherever that is (the freeboard of continents, Wise 1974). Ranges stand on their roots
+    for turn in 0..if s.lid.plates > 1 && rc.rain > 0.0 { 4 } else { 1 } {
+    if rc.sea > 0.0 { let mut v: Vec<(f32, f32)> = (0..c).map(|i| (s.base(s.dir[i], dx), nt.area[i])).collect(); v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap()); let all: f64 = v.iter().map(|x| x.1 as f64).sum(); let mut run = 0f64; for x in &v { run += x.1 as f64; if run >= all * rc.sea as f64 { s.sea = -x.0 + s.sea; break } } }
+    if turn == 3 || rc.sea <= 0.0 { break }
+    let mut flat: Vec<f32> = (0..c).filter(|&i| s.thick[i] > 28.0 && s.strain[i] < 3.0).map(|i| s.float[i] + s.sea).collect(); if flat.is_empty() { break } flat.sort_by(|a, b| a.partial_cmp(b).expect("heights of cells are finite")); let over = flat[flat.len() / 2] - 320.0; if over < 20.0 { break }
+    for i in 0..c { s.float[i] -= over * smooth(14.0, 30.0, s.thick[i]) * (1.0 - 0.7 * smooth(3.0, 14.0, s.strain[i])) }
+    }
     // edges: what the two plates do to each other there
     let mut edge = vec![[0f32; 3]; c]; let mut src = vec![];
     if s.lid.plates > 1 {

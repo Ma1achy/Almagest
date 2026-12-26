@@ -36,6 +36,7 @@ export interface FieldPoint {
   discKpc?: Vec3;
   systemM?: Vec3;
   altitudeM?: number;
+  depthBar?: number;
   dir?: Vec3;
   groundLevel?: number;
 }

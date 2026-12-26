@@ -156,9 +156,12 @@ describe('copy and export text format', () => {
 });
 
 describe('command table and external runner', () => {
-  const EXPECTED = ['help', 'goto', 'tp', 'time', 'speed', 'seed', 'view', 'debug', 'fps', 'stats', 'copy', 'export', 'clear', 'bench',
-    'open', 'close', 'state', 'where', 'go', 'turn', 'lens', 'orbit', 'walk', 'set', 'read', 'near', 'frame', 'lod',
-    'views', 'check', 'look', 'film', 'compare', 'buffer', 'texture', 'shader', 'pixel', 'profile', 'gen', 'physics', 'page', 'proof', 'dump', 'watch', 'record', 'diff', 'survey', 'sheet', 'doctor', 'mcp', 'hunt'];
+  const EXPECTED = [
+    'help', 'goto', 'tp', 'time', 'speed', 'seed', 'view', 'debug', 'fps', 'stats', 'copy', 'export', 'clear', 'bench', 'open',
+    'close', 'state', 'where', 'go', 'turn', 'lens', 'orbit', 'walk', 'set', 'read', 'near', 'frame', 'lod', 'views', 'check',
+    'look', 'film', 'compare', 'buffer', 'texture', 'shader', 'pixel', 'profile', 'gen', 'sound', 'physics', 'page', 'proof', 'see', 'hand',
+    'faults', 'dump', 'watch', 'record', 'diff', 'survey', 'sheet', 'doctor', 'mcp', 'stop', 'step', 'run', 'stamp', 'passes', 'records',
+    'star-life', 'hunt'];
 
   it('defines every required command in one table with (name, words, help, run)', () => {
     expect(COMMANDS.map(c => c.name)).toEqual(EXPECTED);

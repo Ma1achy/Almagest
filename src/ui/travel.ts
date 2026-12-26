@@ -37,6 +37,20 @@ export function between(a: Rows, b: Rows, t: number): Rows {
   const rest = angle * (1 - t);
   return b.map(r => turned(r, axis, rest)) as Rows;
 }
+/** Which way round the picture's axes go. */
+export const hand = (r: Rows) => dot(cross(r[0], r[1]), r[2]) > 0 ? 1 : -1;
+/** The same gaze with a share of the way to level under `up`. */
+export function upright(r: Rows, up: V3, share: number): Rows {
+  const ahead: V3 = [-r[2][0], -r[2][1], -r[2][2]], level = facing(ahead, up), right = unit(add(r[0], add(level[0], r[0], -1), share));
+  return facing(ahead, unit(cross(right, r[2])));
+}
+/** Where a drag turns the eyes in a star system, radians: about `up`, then about the picture's right. Near a world (`level` above 0) the horizon comes level. */
+export function looked(r: Rows, yaw: number, pitch: number, up: V3, level: number): Rows {
+  // The scene's axes are left-handed: to the right is the other way round.
+  let rows = r.map(v => turned(v, up, yaw * hand(r))) as Rows;
+  rows = rows.map(v => turned(v, rows[0], pitch * hand(r))) as Rows;
+  return level && Math.abs(dot(rows[2], up)) < .995 ? upright(rows, up, level) : rows;
+}
 export const smooth = (u: number) => { const t = Math.min(1, Math.max(0, u)); return t * t * t * (10 - 15 * t + 6 * t * t); };
 
 /** Share of a world's radius over which none of its mountains stands. */

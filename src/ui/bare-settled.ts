@@ -1,0 +1,36 @@
+import { failed, succeeded, type Result } from '../core/result';
+import type { BareSession } from '../session/bare/session';
+import { usage } from './verbs.mjs';
+
+export interface Waits { turn?(): Promise<void> }
+export interface Late { kind: 'late'; late: string[]; seconds: number }
+
+const nextFrame = () => new Promise<void>(done => { requestAnimationFrame(() => done()); });
+export const turnOf = (waits: Waits) => (waits.turn ?? nextFrame)();
+
+export function lateness(session: BareSession) {
+  const flat = session.flat;
+  if (!flat?.answer) return { busy: true, late: ['the first picture'] };
+  const late = [...flat.answer.reading.late];
+  if (flat.numbers.late && !late.length) late.push('an answer');
+  return { busy: flat.waiting || session.wantsFrame() && !session.uncapped, late };
+}
+
+// source: OURS, three turns of the program with nothing to do, so that an answer on its way between two threads is not missed
+const STILL_TURNS = 3;
+
+export async function settled(session: BareSession, waits: Waits, mostMs = 30_000): Promise<Result<true, Late>> {
+  const began = performance.now();
+  for (let still = 0;;) {
+    await turnOf(waits);
+    const { busy, late } = lateness(session);
+    still = busy || late.length ? 0 : still + 1;
+    if (still >= STILL_TURNS) return succeeded(true);
+    if (performance.now() - began >= mostMs) return failed({ kind: 'late', late: late.length ? late : ['an answer'], seconds: mostMs / 1000 });
+  }
+}
+
+export async function settledOrFail(session: BareSession, waits: Waits, mostMs?: number) {
+  const done = await settled(session, waits, mostMs);
+  if (!done.ok) usage(`Still late after ${done.error.seconds} s: ${done.error.late.slice(0, 16).join(', ')}. What was asked is under way; give a longer --within, or stop to see it as it stands`);
+}

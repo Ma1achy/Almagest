@@ -104,6 +104,7 @@ export function inspect({ name, args, flags }: Request, env: CommandEnv): unknow
     case 'doctor': case 'survey': case 'dump':
       return import('./inspect-data').then(m=>m.inspectData(e,env,{name,args,flags}));
     case 'physics': return physics(e,{name,args,flags});
+    case 'particles': usage('Open the bare engine for particles: open --bare');
     case 'gen': return generate(e,{name,args,flags});
     case 'where': return locationOf(e);
     case 'state': return state(e,env);

@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 import ts from 'typescript';
+import { treeOf } from './parsed.mjs';
 
 const entry = 'src/app/bare.ts';
 const base = ['bare.html', entry, 'src/engine/world-frame.ts', 'src/engine/bare.ts', 'src/session/bare/selection.ts', 'src/engine/flat.ts'];
@@ -20,8 +21,12 @@ function onlyTypes(node) {
   return imports?.elements?.length && imports.elements.every(item => item.isTypeOnly);
 }
 
-export function bareImports(files, imports, resolved) {
-  const pending = base.filter(file => files.has(file)), seen = new Set(), violations = [];
+/** The plain files of the kinds: what the world knows of them. */
+export const worldFiles = files => [...files.keys()].filter(file => /^src\/kinds\/(([\w-]+\/)?(register-)?world|thing-jobs)\.ts$/.test(file));
+export const drawing = file => file.endsWith('.wgsl') || file.endsWith('.gpu.ts') || photographic(file);
+
+export function bareImports(files, imports, resolved, from = base, forbidden = photographic, rule = 'bare') {
+  const pending = from.filter(file => files.has(file)), seen = new Set(), violations = [];
   let bytes = 0;
   for (const file of pending) {
     if (seen.has(file)) continue;
@@ -33,9 +38,9 @@ export function bareImports(files, imports, resolved) {
       const local = path.startsWith('@engine/') ? path.replace('@engine/', 'src/') :
         path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(file), path);
       const to = resolved(files, file, './' + posix.relative(posix.dirname(file), local));
-      if (photographic(to ?? local)) {
+      if (forbidden(to ?? local)) {
         const what = 'loads ' + (to ?? local);
-        violations.push({ rule: 'bare', file, line, what, key: file + ': ' + what });
+        violations.push({ rule, file, line, what, key: file + ': ' + what });
       } else if (to) pending.push(to);
     };
     if (file.endsWith('.html')) {
@@ -50,13 +55,13 @@ export function bareImports(files, imports, resolved) {
       });
     }
     if (!file.endsWith('.ts')) continue;
-    const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    const tree = treeOf(file, text);
     for (const [spec, node] of imports(tree, true)) {
       if (onlyTypes(node)) continue;
       const line = tree.getLineAndCharacterOfPosition(node.getStart()).line + 1;
       if (spec === null) {
         const what = 'uses a computed import. Name a module directly so its dependencies can be checked';
-        violations.push({ rule: 'bare', file, line, what, key: file + ': ' + what });
+        violations.push({ rule, file, line, what, key: file + ': ' + what });
       } else follow(spec, line);
     }
   }

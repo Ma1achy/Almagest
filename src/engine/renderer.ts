@@ -475,6 +475,7 @@ export class RenderResources {
 
   private film?: FilmPass;
   get filmReading() { return this.film?.reading; }
+  get filmMetered() { return this.film?.metered ?? null; }
   telescope?: TelescopePass;
   private opticsPipe?: GPURenderPipeline;
   private opticsBg: GPUBindGroup | null = null;

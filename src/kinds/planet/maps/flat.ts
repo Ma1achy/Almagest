@@ -15,7 +15,7 @@ export const STEPS = 10;
 const KINDS: readonly Colour[] = [[.34, .71, .91], [.9, .62, 0], [0, .62, .45], [.94, .89, .26], [0, .45, .7], [.84, .37, 0], [.8, .47, .65], [.75, .75, .75]];
 /** Where there is no number: land, and sea. */
 export const NONE: readonly [Colour, Colour] = [[.17, .19, .2], [.07, .09, .11]];
-const pack = (c: Colour) => (255 << 24 | Math.round(255 * c[2]) << 16 | Math.round(255 * c[1]) << 8 | Math.round(255 * c[0])) >>> 0;
+export const pack = (c: Colour) => (255 << 24 | Math.round(255 * c[2]) << 16 | Math.round(255 * c[1]) << 8 | Math.round(255 * c[0])) >>> 0;
 
 export const stepsOf = (s: Scale) => s.of === 'kinds' ? s.names.length : s.of === 'regions' ? s.count : s.of === 'shore' ? 2 * STEPS : s.steps ?? STEPS;
 /** Every colour of a scale in its order, the least first. */

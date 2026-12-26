@@ -644,15 +644,7 @@
       "export src/makers/alien/old/rock-world/air.ts#carries",
       "export src/makers/alien/old/rock-world/air.ts#curve",
       "export src/makers/alien/old/rock-world/air.ts#rise",
-      "export src/makers/alien/old/rock-world/sound.ts#STUFF",
-      "export src/makers/alien/old/rock-world/sound.ts#late",
-      "export src/makers/alien/old/rock-world/sound.ts#left",
-      "export src/makers/alien/old/rock-world/sound.ts#mirror",
-      "export src/makers/alien/old/rock-world/sound.ts#sharp",
-      "export src/makers/alien/old/rock-world/sound.ts#shift",
-      "export src/makers/alien/old/rock-world/sound.ts#throws",
       "export src/makers/alien/old/rock-world/world.ts#ancestors",
-      "export src/makers/alien/old/rock-world/world.ts#daylight",
       "export src/makers/alien/old/rock-world/world.ts#density",
       "export src/makers/alien/old/rock-world/world.ts#dusk",
       "export src/makers/alien/old/rock-world/world.ts#lineage",
@@ -660,9 +652,7 @@
       "export src/makers/alien/old/rock-world/world.ts#lush",
       "export src/makers/alien/old/rock-world/world.ts#nitrogen",
       "export src/makers/alien/old/rock-world/world.ts#quarry",
-      "export src/makers/alien/old/rock-world/world.ts#region",
-      "file src/makers/alien/old/rock-world/sound.ts",
-      "type src/makers/alien/old/rock-world/sound.ts#Stuff"
+      "export src/makers/alien/old/rock-world/world.ts#region"
     ]
   },
   {
@@ -734,35 +724,14 @@
   {
     "reason": "A visit to an atmosphere with floating animals would use the lift and feeding laws to place herds.",
     "items": [
-      "export src/makers/fauna/aloft/air.ts#AIRS",
-      "export src/makers/fauna/aloft/air.ts#DRY",
       "export src/makers/fauna/aloft/air.ts#KB",
-      "export src/makers/fauna/aloft/air.ts#KEEP",
-      "export src/makers/fauna/aloft/air.ts#R",
-      "export src/makers/fauna/aloft/air.ts#SIGMA",
       "export src/makers/fauna/aloft/air.ts#STUFF",
-      "export src/makers/fauna/aloft/air.ts#aloft",
-      "export src/makers/fauna/aloft/air.ts#bar",
-      "export src/makers/fauna/aloft/air.ts#eta",
-      "export src/makers/fauna/aloft/air.ts#fall",
-      "export src/makers/fauna/aloft/air.ts#floatRadius",
-      "export src/makers/fauna/aloft/air.ts#fly",
-      "export src/makers/fauna/aloft/air.ts#heat",
-      "export src/makers/fauna/aloft/air.ts#heaviest",
       "export src/makers/fauna/aloft/air.ts#holdWarm",
-      "export src/makers/fauna/aloft/air.ts#larder",
-      "export src/makers/fauna/aloft/air.ts#lift",
-      "export src/makers/fauna/aloft/air.ts#light",
-      "export src/makers/fauna/aloft/air.ts#live",
-      "export src/makers/fauna/aloft/air.ts#lofted",
       "export src/makers/fauna/aloft/air.ts#refine",
-      "export src/makers/fauna/aloft/air.ts#rho",
-      "export src/makers/fauna/aloft/air.ts#scaleHeight",
       "export src/makers/fauna/aloft/air.ts#shearPower",
       "export src/makers/fauna/aloft/air.ts#table",
       "export src/makers/fauna/aloft/air.ts#vacuum",
       "export src/makers/fauna/aloft/air.ts#vacuumSandwich",
-      "export src/makers/fauna/aloft/air.ts#warming",
       "export src/makers/fauna/aloft/place.ts#HIDE",
       "export src/makers/fauna/aloft/place.ts#bloomDepth",
       "export src/makers/fauna/aloft/place.ts#herds",
@@ -770,12 +739,7 @@
       "export src/makers/fauna/aloft/place.ts#niches",
       "export src/makers/fauna/aloft/worlds.ts#GIANT",
       "export src/makers/fauna/aloft/worlds.ts#SKIES",
-      "file src/makers/fauna/aloft/air.ts",
       "file src/makers/fauna/aloft/place.ts",
-      "type src/makers/fauna/aloft/air.ts#Air",
-      "type src/makers/fauna/aloft/air.ts#Flyer",
-      "type src/makers/fauna/aloft/air.ts#Larder",
-      "type src/makers/fauna/aloft/air.ts#Verdict",
       "type src/makers/fauna/aloft/place.ts#Niche",
       "type src/makers/fauna/aloft/place.ts#Settings",
       "type src/makers/fauna/aloft/place.ts#Way",
@@ -967,11 +931,6 @@
   {
     "reason": "Landings would use these regional landforms, geological history, climate, cliffs, ice and rock faces.",
     "items": [
-      "export src/makers/land/geology/index.ts#CRUST",
-      "export src/makers/land/geology/index.ts#EDGE_ROW",
-      "export src/makers/land/geology/index.ts#PLATE_ROW",
-      "export src/makers/land/geology/index.ts#VENT_ROW",
-      "export src/makers/land/geology/index.ts#crustMaps",
       "export src/makers/land/ground-history/page.ts#coverAt",
       "export src/makers/land/ground-history/page.ts#heightAt",
       "export src/makers/land/history/state.ts#scale",
@@ -1020,7 +979,6 @@
       "export src/makers/made/old/architecture/architecture/design.ts#USES",
       "export src/makers/made/old/architecture/architecture/way.ts#POOR_POST",
       "export src/makers/made/old/architecture/architecture/way.ts#drift",
-      "export src/makers/made/old/architecture/architecture/way.ts#lend",
       "export src/makers/made/old/architecture/architecture/way.ts#mixWays",
       "export src/makers/made/old/architecture/architecture/way.ts#moveTo",
       "export src/makers/made/old/architecture/buildings/boat/hull.ts#body",
@@ -1034,7 +992,6 @@
       "export src/makers/made/old/architecture/buildings/kinds.ts#houseOf",
       "export src/makers/made/old/architecture/buildings/roof.ts#ribs",
       "export src/makers/made/old/architecture/buildings/roof.ts#thatch",
-      "type src/makers/made/old/architecture/architecture/build.ts#Need",
       "type src/makers/made/old/architecture/buildings/roof.ts#Cover2"
     ]
   },
@@ -1210,12 +1167,6 @@
     ]
   },
   {
-    "reason": "The guide can locate a constructed object in its cell.",
-    "items": [
-      "export src/kinds/made-thing/index.ts#cellOf"
-    ]
-  },
-  {
     "reason": "An observer inside a different atmosphere would use its lift, pressure and sound laws.",
     "items": [
       "export src/engine/camera/senses/air.ts#column",
@@ -1298,6 +1249,13 @@
     "items": [
       "export src/engine/surface/impostor.ts#impostorLayers",
       "type src/engine/surface/impostor.ts#Impostor"
+    ]
+  },
+  {
+    "reason": "The reworked camera page as brought in: the one-line name of the present camera and the strip that shows the depth of field were drawn on the branch and wait for the line that shows them.",
+    "items": [
+      "export src/ui/camera-list.ts#factsOf",
+      "export src/ui/strip.ts#focus"
     ]
   }
 ]

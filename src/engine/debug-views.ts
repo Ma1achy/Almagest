@@ -3,7 +3,7 @@ import { KERNEL, STOP } from './volume/ray-record';
 
 /** Whose levels a view can show: each host of the picture and each kind of thing. */
 const hosts = ['universe', 'galaxies', 'ground', 'sea', 'clouds', 'air', 'volume', 'march',
-  'stars', 'planets', 'moons', 'rings', 'water'] as const;
+  'stars', 'planets', 'moons', 'rings', 'water', 'particles'] as const;
 
 export const things = ['alien-animal', 'alien-things', 'alien-wild', 'animal', 'beech-wood', 'far-wood',
   'fern', 'floating-isle', 'fungi', 'ground-pieces', 'hanging-rock', 'herb', 'laid-building', 'laid-things',
@@ -63,6 +63,7 @@ export const views: readonly View[] = [
   view('direct-light', 'Direct light', 'Show direct light on each sphere by band.', 'Linear to the peak', { live: true }),
   view('shadow', 'Shadow', 'Show the share of the first source hidden by spheres or the horizon.', 'White when hidden', { live: true }),
   view('collisions', 'Collisions', 'Draw the solid shapes and the sweep of a body among them.', 'Shapes cyan, sweep green or red on contact', { live: true, flat: true }),
+  view('poses', 'Poses and footholds', 'Draw bones, joints, footholds, targets and paths from the clock.', 'White bones, green planted feet, amber swing, cyan targets, grey path', { live: true, flat: true }),
   view('exposure', 'Exposure', 'Show calibrated light in stops, with the exposure plan.', 'Black to white over the measured range', { live: true }),
   view('steps', 'March steps', 'Count integration steps along each ray.'),
   view('empty', 'Empty steps', 'Count steps with neither dust depth nor emitted light.'),

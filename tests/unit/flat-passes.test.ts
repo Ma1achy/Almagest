@@ -36,8 +36,8 @@ it('keeps colour and depth across twelve catalogue passes and sums only the meas
   scene.mark(frame, 1, 1, 0, 0xffffffff, 2);
   scene.text(SCREEN, [0,0,0], 'Late', 0xffffffff);
   const chunk = new Uint32Array(65536 * scene.marks.stride);
-  for (let i = 0; i < 6_000_000; i += 65536) host.catalogue.add(chunk, scene.marks.stride);
-  host.catalogue.count = 6_000_000;
+  for (let i = 0; i < 6_000_000; i += 65536) host.webMarks.add(chunk, scene.marks.stride);
+  host.webMarks.count = 6_000_000;
   host.draw(scene, camera, frames);
   await host.time!.pending;
   expect(host.time!.ms).toBe(12);
@@ -54,7 +54,7 @@ it('keeps colour and depth across twelve catalogue passes and sums only the meas
   expect(encoder.copyBufferToBuffer.mock.calls[0]![4]).toBe(stamps.byteLength);
   passes.length = 0;
   write.mockClear();
-  host.catalogue.count = 500_001;
+  host.webMarks.count = 500_001;
   host.draw(scene, camera, frames);
   await host.time!.pending;
   expect(passes).toHaveLength(2);
@@ -62,7 +62,7 @@ it('keeps colour and depth across twelve catalogue passes and sums only the meas
   expect(host.time!.ms).toBe(2);
   expect(write).not.toHaveBeenCalled();
   passes.length = 0;
-  host.catalogue.count = 500_000;
+  host.webMarks.count = 500_000;
   host.draw(scene, camera, frames);
   await host.time!.pending;
   expect(passes).toHaveLength(1);
@@ -78,10 +78,10 @@ it('splits across worker deliveries and preserves every mark in order without ti
   const rows = new Uint32Array(500_002 * stride);
   rows[499_999 * stride] = 41;
   rows[500_000 * stride] = 42;
-  host.catalogue.add(rows.subarray(0, 499_999 * stride), stride);
-  host.catalogue.add(rows.subarray(499_999 * stride), stride);
+  host.webMarks.add(rows.subarray(0, 499_999 * stride), stride);
+  host.webMarks.add(rows.subarray(499_999 * stride), stride);
   expect(write.mock.calls.map(call => call[2][0])).toEqual([0, 41, 42]);
-  host.catalogue.count = 500_002;
+  host.webMarks.count = 500_002;
   host.draw(scene, defaultCamera(), flightFrames(1));
   expect(draw.mock.calls).toEqual([[4, 499_999], [4, 1], [4, 2]]);
   expect(encoder.beginRenderPass).toHaveBeenCalledTimes(2);

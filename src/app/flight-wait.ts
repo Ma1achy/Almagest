@@ -1,27 +1,20 @@
-// source: flight capture budget after the ground is ready, one second per placement frame
-const PLACEMENT_MS = 1000;
+interface Pending { late: number; error: string }
 
-interface Pending { groundLate: number; late: number; error: string }
-
+/** A frame of a film is kept only when nothing in it waits any more. */
 export class FlightWait {
   private waiting?: () => void;
   readonly wake = () => this.waiting?.();
 
+  async next() {
+    await new Promise<void>(resolve => { this.waiting = resolve; });
+    this.waiting = undefined;
+  }
+
   async settle<T extends Pending>(selected: T, refresh: () => T) {
-    let deadline: ReturnType<typeof setTimeout> | undefined;
-    let expired = false;
-    try {
-      while (selected.late && !selected.error && (selected.groundLate || !expired)) {
-        if (!selected.groundLate && deadline === undefined) {
-          deadline = setTimeout(() => { expired = true; this.wake(); }, PLACEMENT_MS);
-        }
-        await new Promise<void>(resolve => { this.waiting = resolve; });
-        this.waiting = undefined;
-        selected = refresh();
-      }
-      return selected;
-    } finally {
-      clearTimeout(deadline);
+    while (selected.late && !selected.error) {
+      await this.next();
+      selected = refresh();
     }
+    return selected;
   }
 }

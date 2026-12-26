@@ -1,0 +1,44 @@
+import { expect, it, vi } from 'vitest';
+import { findPlace } from '../../../src/app/bench/places';
+import { resolveStar } from '../../../src/app/bench/resolve-star';
+import { defaultCamera } from '../../../src/core/camera';
+import { faceOf } from '../../../src/core/cube';
+import type { Vec3 } from '../../../src/core/frames';
+import { drawnOf } from '../../../src/engine/body/scene';
+import { PRESETS } from '../../../src/engine/config';
+import { makePage } from '../../../src/kinds/planet/land/page';
+import { world } from '../../../src/kinds/planet/land/relief';
+import type { BareSession } from '../../../src/session/bare/session';
+import { BareTravel } from '../../../src/session/bare/travel';
+import { askBare } from '../../../src/ui/bare-agent';
+import { keyOf, openCatalogue } from '../../../src/universe/catalogue';
+import { UniverseClock } from '../../../src/universe/clock';
+import { NONE } from '../../../src/universe/common';
+import { flightFrames } from '../../../src/universe/scene-frames';
+
+it('tells an agent on the bare page what is under the eye and ahead, and what is not made yet', async () => {
+  const camera = defaultCamera(320, 240), place = findPlace('ground'), star = resolveStar(place, openCatalogue({ seed: place.seed }), NONE)!;
+  Object.assign(camera, { mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [star.at[0], star.at[1], star.at[2] + 1] });
+  const session = { camera, clock: new UniverseClock(), params: PRESETS.spiral, address: keyOf(place.where.galaxy), debug: {}, renderer: { bare: true },
+    flightFrames: () => (session.travel as BareTravel | undefined)?.flightFrames() ?? flightFrames(1), gpu: { bodies: null }, flat: undefined, markDirty: vi.fn(), travel: undefined as BareTravel | undefined };
+  const ask = async (...words: string[]) => (await askBare(session as unknown as BareSession, ['physics', ...words])).value;
+  await expect(ask('ground')).rejects.toThrow('Visit a star first');
+  const trip = session.travel = new BareTravel(session as unknown as BareSession, place.seed);
+  trip.stars.open({ ...star, star: true, mass: 1 });
+  const id = place.where.body!; trip.go(id);
+  const ground = trip.ground(id)!, radiusM = trip.sphere(id)!.radiusM, up: Vec3 = [0.36, 0.48, 0.8];
+  trip.put({ at: up.map(x => x * (radiusM + 30000)) as Vec3, rows: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, ground);
+  await expect(ask('ground')).rejects.toThrow('not made yet');
+  const down = up.map(x => String(-60000 * x));
+  expect(await ask('sweep', ...down)).toMatchObject({ state: 'unmade', world: ground.id });
+  const land = trip.land!, name = { face: faceOf(up).face, level: 0, i: 0, j: 0, ball: 0 };
+  trip.learn({ pages: [{ land, radiusM, name, page: makePage(world(land, radiusM), name.face, 0, 0, 0) }] });
+  const drawn = drawnOf(land, radiusM, up)!, under = await ask('ground'), met = await ask('sweep', ...down);
+  expect(under.heightOverBallM).toBeCloseTo(drawn.high, 1);
+  expect(under.uncertainM).toBeCloseTo(drawn.slack, 6); expect(under.uncertainM).toBeGreaterThan(0);
+  expect(under.solid.ok).toBe(true);
+  expect(met).toMatchObject({ state: 'hit', what: 'ground', world: ground.id, solid: { ok: true } });
+  expect(met.distanceM).toBeCloseTo(30000 - drawn.high, 0);
+  expect(['hit', 'free', 'unmade', 'cut short']).toContain((await ask('ray')).state);
+  await expect(ask('ray', '3', '4')).rejects.toThrow('not in yet');
+}, 120000);

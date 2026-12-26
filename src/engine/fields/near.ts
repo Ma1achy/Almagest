@@ -1,6 +1,6 @@
 /** The shared fields of one piece of ground, with the present ground as owner of what no kind owns yet. The same in a worker, where things are placed, and on the page. */
 import { CELLS, faceOf } from '../../core/cube';
-import { groundHeight, sheet, world, type Land, type Sheet, type World } from '../../kinds/planet/land/relief';
+import { groundHeight, sheetPlaces, world, type Land, type Sheet, type World } from '../../kinds/planet/land/relief';
 import { A, lapse, readAt } from '../../kinds/planet/living/globe';
 import { DEEP_M, type LivingSheet } from '../../kinds/planet/living/relief';
 import { wet } from '../../kinds/planet/living/record';
@@ -56,21 +56,23 @@ export function groundOfCell(land: Land | undefined, radiusM: number, cell: Cell
 }
 
 /**
- * The ground of one cell from a sheet of 65 x 65 places, straight between them: some 40 times as quick as asking place by place. Between two of them, a 64th of the
+ * The ground of one cell from a sheet of 65 x 65 places, straight between them: some 40 times as quick as asking place by place. Only the places that are read are worked out. Between two of them, a 64th of the
  * cell apart, small bumps are missed: sink what stands there a little. Places outside the cell are worked out one by one.
  */
 function groundPage(w: World, cell: Cell): GroundNow {
   const [face, i, j] = cell.at, nodes = CELLS / 2 * 2 ** cell.level, side = CELLS + 1;
   type Samples = Pick<Sheet, 'h' | 'rubble'> & Partial<Pick<LivingSheet, 'water'>>;
-  let s: Samples | null = null, outside: ((d: [number, number, number]) => number) | null = null;
+  let s: Samples | null = null, fill: (i: number) => void = () => {}, outside: ((d: [number, number, number]) => number) | null = null;
   const read = (d: V3, field: keyof Samples): number | null => {
     const at = faceOf([...d]), x = (at.u + 1) * nodes - CELLS * i, y = (at.v + 1) * nodes - CELLS * j;
     if (at.face !== face || x < -1e-6 || y < -1e-6 || x > CELLS + 1e-6 || y > CELLS + 1e-6) return null;
     if (!s) {
-      const { h, rubble, water }: Samples = sheet(w, face, cell.level, CELLS * i, CELLS * j, side, side);
-      s = { h, rubble, water };
+      const lazy = sheetPlaces(w, face, cell.level, CELLS * i, CELLS * j, side, side);
+      s = lazy.sheet;
+      fill = lazy.fill;
     }
     const v = s[field]!, a = Math.min(CELLS - 1, Math.max(0, Math.floor(x))), b = Math.min(CELLS - 1, Math.max(0, Math.floor(y))), p = x - a, q = y - b, o = b * side + a;
+    fill(o); fill(o + 1); fill(o + side); fill(o + side + 1);
     return (v[o]! * (1 - p) + v[o + 1]! * p) * (1 - q) + (v[o + side]! * (1 - p) + v[o + side + 1]! * p) * q;
   };
   const height = (d: V3) => read(d, 'h') ?? (outside ??= groundHeight(w, cell.level))([...d]), broken = (d: V3) => read(d, 'rubble') ?? 0;

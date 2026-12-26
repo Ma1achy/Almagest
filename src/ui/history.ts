@@ -6,6 +6,7 @@ import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '.
 import type { PersistentGalaxyState } from '../makers/galaxy/types';
 import type { RendererSession } from '../session/renderer-session';
 import { MERGER_DEFAULT_MTIME } from '../makers/galaxy/sim/merger-sim';
+import { fillOld } from '../engine/old-links';
 import type { Control, Value } from './schema';
 
 type Link = PersistentGalaxyState & { controls?: Record<string, Value>; extra?: unknown };
@@ -43,6 +44,7 @@ export function readLink(hash: string, notice?: (message: string) => void): Link
     return null;
   }
   const {params} = state;
+  if (!fillOld(state)) notice?.('Some values were not kept');
   if (params.mStage !== undefined) params[migration.mStage] ??= MERGER_DEFAULT_MTIME;
   state.extra = extra;
   return state;
@@ -83,19 +85,23 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     debug.shaderDebugMode = obs.shaderDebugMode ?? 0;
   }
   if (link) restoreExtras(link);
-  const held = () => ({ ...snapshot(), extra: engine.extra(), universe: engine.madeHere() });
+  type WithPlayer = <T>(run: () => T) => T;
+  let withPlayer: WithPlayer = run => run();
+  const held = () => withPlayer(() => ({ ...snapshot(), extra: engine.extra(), universe: engine.madeHere() }));
   type Step = ReturnType<typeof held>;
   function move(from: Step[], to: Step[]) {
     const state = from.pop();
     if (!state) return false;
     to.push(held());
-    put(state);
-    const saved = state.universe;
-    if (saved && saved.seed === engine.universe && engine.shelf.of(saved.id) === saved) {
-      engine.entered = saved.id;
-      setCommon(obs, commonIn(saved));
-    } else engine.entered = 0;
-    engine.putExtra(state.extra);
+    withPlayer(() => {
+      put(state);
+      const saved = state.universe;
+      if (saved && saved.seed === engine.universe && engine.shelf.of(saved.id) === saved) {
+        engine.entered = saved.id;
+        setCommon(obs, commonIn(saved));
+      } else engine.entered = 0;
+      engine.putExtra(state.extra);
+    });
     refresh();
     return true;
   }
@@ -117,6 +123,7 @@ export function createHistory(session: RendererSession, schema: Control[], refre
   }
   return {
     snapshot,
+    withPlayer(fn: WithPlayer) { withPlayer = fn; },
     edit(change: () => void) {
       undo.push(held());
       if (undo.length > 50) undo.shift();
@@ -127,9 +134,9 @@ export function createHistory(session: RendererSession, schema: Control[], refre
     forget() { undo.pop(); },
     undo: () => move(undo, redo),
     redo: () => move(redo, undo),
-    /** Open a link as one step that can be undone. */
-    open(hash: string, restore?: { before(): void; after(): void }): boolean {
-      const state = readLink(hash);
+    /** Open a link as one step that can be undone. `notice` hears what could not be brought back. */
+    open(hash: string, restore?: { before(): void; after(): void }, notice?: (message: string) => void): boolean {
+      const state = readLink(hash, notice);
       if (!state) return false;
       restore?.before();
       undo.push(held());

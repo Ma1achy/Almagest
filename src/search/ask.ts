@@ -2,6 +2,7 @@
 // understood are given back, so that the text can be taken as a name instead. English, a fixed set of phrases. Only things the engine makes.
 import type { Kind } from '../universe/census/galaxy';
 import type { WorldKind } from '../names/where';
+import { meant } from './spell';
 
 export type Order = 'near' | 'bright' | 'faint' | 'big' | 'small' | 'hot' | 'cold' | 'heavy' | 'light';
 export type Prop = 'kelvin' | 'mass' | 'radius' | 'moons' | 'suns' | 'distance';
@@ -11,8 +12,8 @@ export interface Question { aim: Aim; order: Order; /** [least, most]: K; Suns o
 
 const G = (...kinds: Kind[]): Aim => ({ of: 'galaxy', ...kinds.length ? { kinds } : {} }), S = (...kinds: StarKind[]): Aim => ({ of: 'star', ...kinds.length ? { kinds } : {} }), W = (...kinds: WorldKind[]): Aim => ({ of: 'world', ...kinds.length ? { kinds } : {} }), M = (...kinds: WorldKind[]): Aim => ({ of: 'world', moon: true, ...kinds.length ? { kinds } : {} });
 const AIMS: Record<string, Aim> = {
-  galaxy: G(), 'barred spiral': G('barred spiral'), spiral: G('spiral', 'barred spiral'), elliptical: G('elliptical'), lenticular: G('lenticular'), irregular: G('irregular', 'clumpy'), merger: G('merger'), 'compact galaxy': G('compact'),
-  star: S(), sun: S(), 'red dwarf': S('red dwarf'), 'white dwarf': S('white dwarf'), 'neutron star': S('neutron star'), 'black hole': S('black hole'), 'dead star': S('white dwarf', 'neutron star', 'black hole'), 'sunlike star': S('sunlike star'), 'white star': S('white star'), 'blue star': S('blue star'), 'giant star': S('giant star'), 'red giant': S('giant star'),
+  galaxy: G(), 'barred spiral': G('barred spiral'), 'barred galaxy': G('barred spiral'), 'merging galaxy': G('merger'), 'colliding galaxy': G('merger'), spiral: G('spiral', 'barred spiral'), elliptical: G('elliptical'), lenticular: G('lenticular'), irregular: G('irregular', 'clumpy'), merger: G('merger'), 'compact galaxy': G('compact'),
+  star: S(), sun: S(), 'red dwarf': S('red dwarf'), 'white dwarf': S('white dwarf'), 'neutron star': S('neutron star'), 'black hole': S('black hole'), 'dead star': S('white dwarf', 'neutron star', 'black hole'), 'sunlike star': S('sunlike star'), 'white star': S('white star'), 'blue star': S('blue star'), 'red star': S('red dwarf', 'giant star'), 'yellow star': S('sunlike star'), 'giant star': S('giant star'), 'red giant': S('giant star'),
   planet: W(), world: W(), moon: M(), 'gas giant': W('gas giant', 'hot giant'), 'giant planet': W('gas giant', 'hot giant', 'ice giant'), 'hot giant': W('hot giant'), 'hot jupiter': W('hot giant'), 'ice giant': W('ice giant'),
   'ocean world': W('ocean world'), 'water world': W('ocean world'), 'ice world': W('ice world'), 'frozen world': W('ice world'), 'lava world': W('lava world'), 'rock world': W('rock world'), 'rocky planet': W('rock world', 'lava world'), 'cloud world': W('cloud world'), 'small world': W('small world'), 'dwarf planet': W('small world'),
   'ocean moon': M('ocean world'), 'ice moon': M('ice world'), 'lava moon': M('lava world'), comet: { of: 'comet' },
@@ -22,6 +23,10 @@ const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
 const N = `(${NUMBERS.join('|')}|\\d{1,3})`, V = '(-?\\d{1,9}(?:\\.\\d{1,6})?(?:e\\d{1,2})?)', long = (o: object) => Object.keys(o).sort((a, b) => b.length - a.length);
 const UNIT: Record<string, number> = { ly: .306601, 'light years': .306601, 'light year': .306601, pc: 1, parsec: 1, parsecs: 1, kpc: 1e3, mpc: 1e6 };
 const plural = (w: string) => w === 'galaxy' || w.endsWith(' galaxy') ? `${w.slice(0, -1)}(?:y|ies)` : w.endsWith('dwarf') ? `${w.slice(0, -1)}(?:f|fs|ves)` : `${w}s?`;
+
+const HAS: readonly (readonly [string, WorldKind])[] = [['(?:an? )?(?:seas?|oceans?|water)', 'ocean world'], ['ice', 'ice world'], ['lava', 'lava world'], ['(?:thick )?clouds?', 'cloud world']];
+const KNOWN: ReadonlySet<string> = new Set([...Object.keys(AIMS), ...Object.keys(ORDERS), 'planets worlds moons stars suns comets galaxies giants dwarfs dwarves holes seas oceans water clouds rings ringed ring double binary with near nearby within between than more less warmer hotter colder cooler heavier lighter bigger larger wider smaller light years parsecs kelvin celsius earth earths least most'].flatMap(x => x.split(' ')));
+export const spelled = (text: string): string => text.toLowerCase().replace(/[a-z]+/g, w => meant(w, KNOWN));
 
 /** `rest`: words that were not understood. question null: it names no kind of thing. */
 export function read(text: string): { question: Question | null; rest: string } {
@@ -42,10 +47,13 @@ export function read(text: string): { question: Question | null; rest: string } 
   }
   take(/ (?:double|binary) (?=star)/, () => least('suns', 2));
   if (take(/ (?:with rings|ringed|with a ring) /)) ringed = true;
+  take(/ (?:near by|nearby|close by|near me|near here|around here) /);
+  let has: WorldKind | null = null; for (const [w, k] of HAS) if (take(new RegExp(` (?:with|has|having) ${w} `), () => { has = k; })) break;
   for (const o of long(ORDERS)) if (take(new RegExp(` ${o} `), () => { order = ORDERS[o]!; })) break;
   for (const a of long(AIMS)) if (take(new RegExp(` ${plural(a)} `), () => { aim = AIMS[a]!; })) break;
   if ((aim as Aim | null)?.of === 'galaxy') take(/ galax(?:y|ies) /);
   for (let i = 0; i < 8; i++) if (!take(/ (?:the|a|an|find|show|me|any|all|with|to|my|of|here|in|is|are|and|that|which) /)) break;
-  if (!aim && ringed) aim = { of: 'world' };
+  if (!aim && (ringed || has)) aim = { of: 'world' };
+  const of = aim as Aim | null; if (has && of?.of === 'world' && !of.kinds) aim = { ...of, kinds: [has] };
   return { question: aim ? { aim, order, range, ...ringed ? { ringed } : {} } : null, rest: t.trim() };
 }

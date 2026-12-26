@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "what": "The predator (Taumoeba): carbon-and-water life of cloud drops. hunter.py grows it. Lengths in cell radii (5 um).",
+  "ranges": { "size": [2.5, 7.0], "arms": [2, 9], "reach": [0.3, 1.6], "stout": [0.18, 0.5], "wander": [0.0, 0.8], "web": [0.15, 0.9], "crumple": [0.0, 0.16], "metal": [0.0, 1.0], "cloud": [0.02, 0.5], "grains": [20, 400] },
+  "parts": { "arms": ["arms", "reach", "stout", "wander", "web"], "flesh": ["metal", "cloud", "grains"] },
+  "hunters": {
+    "taumoeba": { "seed": 3, "size": 4.2, "arms": 6, "reach": 0.95, "stout": 0.30, "wander": 0.45, "web": 0.55, "crumple": 0.05, "metal": 0.55, "cloud": 0.22, "grains": 220 },
+    "netter": { "seed": 8, "size": 3.6, "arms": 9, "reach": 1.5, "stout": 0.19, "wander": 0.7, "web": 0.30, "crumple": 0.03, "metal": 0.15, "cloud": 0.05, "grains": 90 }
+  }
+}

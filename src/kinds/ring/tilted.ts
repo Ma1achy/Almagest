@@ -2,7 +2,8 @@
 import { Dice } from '../planet/giants/dice';
 import type { Sums } from './table';
 import { AU, G, SUN_KG } from '../../universe/systems/record';
-import { interp, LAM, noise, step } from './systems';
+import { interp } from '../../core/table';
+import { LAM, noise, step } from './systems';
 
 /** What the laws need of the planet: pull times mass (m3 s-2), radius (m), its bulge J2, distance (m) and mass (kg) of its star, tilt of its pole to that of its orbit (deg). */
 export interface Host { gm: number; radiusM: number; j2: number; starM: number; starKg: number; tilt: number }

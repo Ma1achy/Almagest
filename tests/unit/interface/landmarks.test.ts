@@ -17,11 +17,11 @@ const landmarkHigh = (r: ReturnType<typeof rig>, name: string) => r.engine.landm
 const named = (r: ReturnType<typeof rig>) => r.m.rows().filter(x => x.id.startsWith('mark-'));
 it('shows them when they are known, asks once, and goes there', () => {
   const { r, jobs, count } = begun('wet-world'); expect(named(r)).toEqual([]); for (let i = 0; i < 5; i++) { r.m.touch(); r.m.rows(); } expect(count()).toBe(1); jobs[0]!(); r.m.touch();
-  const all = named(r); expect(all.length).toBeGreaterThan(8); expect(new Set(all.map(x => x.name)).size).toBe(all.length); r.m.page!.row = r.m.rows().indexOf(all[0]!); shot(r, 'near'); expect(count()).toBe(1);
-  const top = all.find(x => x.says!.startsWith('peak'))!; expect(top.name).toMatch(/^Mount /); r.m.typed(top.name.toLowerCase()); r.m.touch(); expect(r.m.rows()[0]!.name).toBe(top.name); shot(r, 'typed');
+  const all = named(r); expect(all.length).toBe(6); expect(new Set(all.map(x => x.name)).size).toBe(all.length); r.m.page!.row = r.m.rows().indexOf(all[0]!); shot(r, 'near'); expect(count()).toBe(1);
+  const peak = r.engine.landmarks().find(p => p.kind === 'peak')!, top = { name: peak.name, spot: [peak.lat, peak.lon] as const }; expect(top.name).toMatch(/^Mount /); r.m.typed(top.name.toLowerCase()); r.m.touch(); const found = () => r.m.rows().find(x => !x.head)!; expect(found().name).toBe(top.name); shot(r, 'typed');
   // The grey number is how far it is from the eye; how high it is stands on the line, and is told on the way there.
-  const high = r.m.rows()[0]!.size!; r.m.page!.row = 0; expect(r.m.state()[0]).toBe(high); expect(high).toMatch(/ m$/); expect(r.m.rows()[0]!.lead).toBe(say.length(r.engine.farTo(top.spot![0], top.spot![1], landmarkHigh(r, top.name))));
-  r.m.rows()[0]!.run!(); expect(r.m.told!.text).toBe(top.name + ', ' + high); r.run(60); const at = r.engine.over(r.engine.nearest()!); expect(at.lat).toBeCloseTo(top.spot![0], 0); expect(at.lon).toBeCloseTo(top.spot![1], 0); expect(at.height).toBeGreaterThan(100); expect(r.m.search!.lifted).toEqual([]);
+  const high = found().size!; r.m.page!.row = r.m.rows().indexOf(found()); expect(r.m.state()[0]).toBe(high); expect(high).toMatch(/ m$/); expect(found().lead).toBe(say.length(r.engine.farTo(top.spot![0], top.spot![1], landmarkHigh(r, top.name))));
+  found().run!(); expect(r.engine.mapped).toBe(true); r.press('map-land'); expect(r.m.told!.text).toBe(top.name + ', ' + high); r.run(60); const at = r.engine.over(r.engine.nearest()!); expect(at.lat).toBeCloseTo(top.spot![0], 0); expect(at.lon).toBeCloseTo(top.spot![1], 0); expect(at.height).toBeGreaterThan(100); expect(r.m.search!.lifted).toEqual([]);
 }, 120000);
 it('names craters on a dry world, and none out among the galaxies', () => {
   const { r, jobs } = begun('dry-world'); r.m.rows(); jobs[0]!(); r.m.touch(); expect(named(r).filter(x => x.says!.startsWith('crater')).length).toBeGreaterThan(3); shot(r, 'dry');

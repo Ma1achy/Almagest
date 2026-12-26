@@ -83,7 +83,7 @@ describe('things as they are drawn', () => {
     index.put(cell, laidBuilding as AnyKind, [{ n: 0, place: { frame: 'w/ground', offset: at(0, 0, 0), turn: standing(UP) }, data: house }]);
     const eye = at(12, 0, 1.7); expect(near.about('w/ground', eye, 1, 0n)).toHaveLength(0); expect(near.waiting).toBe(1);
     await new Promise(r => setTimeout(r, 20));
-    const puts = near.about('w/ground', eye, 1, 0n); expect(puts).toHaveLength(1); expect(near.waiting).toBe(0); expect(near.about('w/ground', eye, 1, 0n)).toBe(puts);
+    const puts = near.about('w/ground', eye, 1, 0n); expect(puts).toHaveLength(1); expect(puts[0]!.stuff).toBe(house.brick); expect(near.waiting).toBe(0); expect(near.about('w/ground', eye, 1, 0n)).toBe(puts);
     // From all sides, slowly inwards: never nearer to its middle than its shorter half and the body, but for the depth of a door and its window frames.
     const inner = house.deepM / 2 - 0.1 + 0.27;
     for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, w = add(mul(E, Math.cos(a)), mul(N, Math.sin(a))), from = add(at(0, 0, 1.7), mul(w, 9)), to = walk(feet(), from, puts, 9, mul(w, -1), { forward: 1 }); expect(Math.hypot(to[0], to[1])).toBeGreaterThan(inner); expect(Math.hypot(to[0], to[1])).toBeLessThan(5.6); }

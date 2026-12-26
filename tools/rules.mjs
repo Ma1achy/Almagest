@@ -1,13 +1,48 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { bareImports } from './bare-imports.mjs';
+import { bareImports, drawing, worldFiles } from './bare-imports.mjs';
+import { slopAgainst, slopCounts, SLOP_SAYS } from './slop.mjs';
+import { FAILURE_SAYS, failurePlaces } from './failures.mjs';
+import { COMMAND_SAYS, commandPlaces } from './commands.mjs';
+import { PRIVATE_SAYS, privatePlaces } from './private.mjs';
+import { SWITCH_SAYS, openSwitches, programOf } from './switches.mjs';
+import { trackedFiles } from './tracked.mjs';
+import { writeCounts, writeRules } from './lists.mjs';
+import { searchedTexts } from './comments.mjs';
+import { treeOf } from './parsed.mjs';
+import { triageRules } from './rules-triage.mjs';
+import { SUFFIX_SAYS, suffixPlaces } from './suffixes.mjs';
 
 /** The layers of src, lowest first: each imports only from its own and from those before it. */
 export const LAYERS = [['core'], ['generated'], ['universe'], ['makers'], ['engine'], ['kinds'], ['session', 'journey', 'names', 'search', 'guide', 'observe'], ['ui', 'app', 'main.ts', 'headless.ts']];
 const PAGE = LAYERS.at(-1), layerOf = file => LAYERS.findIndex(l => l.includes(part(file)));
 const STORAGE = new Set(['localStorage', 'sessionStorage', 'indexedDB']);
+const GLOBALS = new Set(['globalThis', 'window', 'self']);
+
+export const PHYSICS = {
+  'src/core/dynamics-units.ts': new Set(['G', 'H0']),
+  'src/core/spectrum-domain.ts': new Set(['C', 'H', 'KB', 'ME', 'MP', 'QE', 'EV', 'PC']),
+  'src/universe/cosmology.ts': new Set(['H', 'OM', 'OB', 'NS', 'S8', 'T0', 'OR', 'OL', 'C', 'H0', 'DH', 'E']),
+  'src/universe/systems/record.ts': new Set(['G', 'AU']),
+  'src/kinds/early/sky.ts': new Set(['T0']),
+  'src/kinds/small/motion.ts': new Set(['KB']),
+  'src/engine/camera/senses/air.ts': new Set(['R', 'KB', 'M']),
+  'src/engine/light/lens/fields.ts': new Set(['C']),
+  'src/engine/sound/dense-co2.ts': new Set(['R', 'KB', 'M']),
+  'src/guide/atlas/laws.ts': new Set(['G', 'SB', 'ME', 'RE', 'MS', 'RS', 'AU', 'KB', 'MU', 'mu']),
+  'src/makers/fauna/aloft/air.ts': new Set(['R', 'KB']),
+  'src/makers/alien/old/rock-world/air.ts': new Set(['R', 'KB', 'M']),
+  'src/makers/alien/old/wild-worlds/laws.ts': new Set(['G', 'SB', 'AU']),
+};
+
+export const TIMERS = new Set(['src/ui/download.ts', 'src/ui/glass.ts', 'src/ui/overlay.ts', 'src/app/record.ts']);
+
+/** The new engine, and what keeps one galaxy or one system on show at a time. */
+const NEW = /^src\/(engine\/(bare|flat|level|world|web)[\w.-]*|session\/(bare\/.+|flight-[\w-]+|universe-flight|galaxy-frame)|app\/(bare|flight|live-flight)[\w.-]*)\.ts$/;
+const STAGE = { has: file => /^src\/session\/((universe|star-system|renderer-session)\.ts$|old-stage\/)/.test(file) };
 
 const part = (file, n = 1) => file.split('/')[n];
 const kindOf = file => file.startsWith('src/kinds/') && file.split('/').length > 3 ? part(file, 2) : null;
@@ -20,7 +55,17 @@ export const SAYS = {
   chance: 'Math.random gives another world each time. Draw from a seeded stream (src/core/streams.ts).',
   clock: 'Time is an input. Take the moment as an argument from the caller; the page reads the clock.',
   bare: 'The base loads a photographic pass or its data. Put it behind an enabled guest and pass the base plain records.',
+  world: 'What the world knows of a kind reaches no shader and no device. Leave the drawing in the kind\'s index.ts, and import other files\' plain parts.',
+  stage: 'The new engine holds no current galaxy, system or scene, and asks nobody who does. Take what is near from the one tree of the world.',
+  frame: 'The id of a frame is the address of what stands there. With a name of its own two of them would be one place.',
   storage: 'Only the page keeps things in the browser. Take a small store { get, set } as an argument.',
+  short: 'The length of a name follows its reach. Give an exported name a plain or descriptive word; symbols of physics stay inside their formula.',
+  timer: 'A timer hides a missing event or polls for work. Answer on the completion promise, message or animation frame instead.',
+  ...SUFFIX_SAYS,
+  ...FAILURE_SAYS,
+  ...SWITCH_SAYS,
+  ...PRIVATE_SAYS,
+  ...COMMAND_SAYS,
 };
 
 function resolved(files, from, spec) {
@@ -28,6 +73,20 @@ function resolved(files, from, spec) {
   const path = normalize(join(dirname(from), spec.split('?')[0])).split(sep).join('/');
   return [path, `${path}.ts`, `${path}/index.ts`, path.replace(/\.js$/, '.ts')].find(p => files.has(p)) ?? null;
 }
+
+function insideType(node) {
+  for (let p = node.parent; p; p = p.parent) {
+    if (ts.isTypeNode(p) || ts.isInterfaceDeclaration(p) || ts.isTypeAliasDeclaration(p)) return true;
+  }
+  return false;
+}
+
+function isGlobalNamed(expr, name) {
+  return (ts.isIdentifier(expr) && expr.text === name)
+    || (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression) && GLOBALS.has(expr.expression.text) && expr.name.text === name);
+}
+
+const cleanText = text => text.replace(/\s+/g, ' ').trim();
 
 function* imports(tree, urls = false) {
   const stack = [tree];
@@ -42,40 +101,84 @@ function* imports(tree, urls = false) {
   }
 }
 
-function* uses(tree) {
+function* shortExports(tree, file) {
+  if (file.startsWith('src/generated/') || /\.(?:gen|twin)\.ts$/.test(file)) return;
+  const allowed = PHYSICS[file];
+  const check = id => id && ts.isIdentifier(id) && id.text.length <= 2 && id.text !== 'PI' && !allowed?.has(id.text) ? [id] : [];
+  const bindings = pat => {
+    if (ts.isIdentifier(pat)) return check(pat);
+    if (ts.isObjectBindingPattern(pat) || ts.isArrayBindingPattern(pat)) {
+      return pat.elements.flatMap(e => ts.isBindingElement(e) ? bindings(e.name) : []);
+    }
+    return [];
+  };
+  for (const s of tree.statements) {
+    const isExported = s.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword);
+    if (isExported) {
+      if ((ts.isFunctionDeclaration(s) || ts.isClassDeclaration(s) || ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s) || ts.isEnumDeclaration(s) || ts.isModuleDeclaration(s)) && s.name) {
+        for (const id of check(s.name)) yield id;
+      } else if (ts.isVariableStatement(s)) {
+        for (const d of s.declarationList.declarations) for (const id of bindings(d.name)) yield id;
+      }
+    } else if (ts.isExportDeclaration(s) && s.exportClause && ts.isNamedExports(s.exportClause)) {
+      for (const e of s.exportClause.elements) for (const id of check(e.name)) yield id;
+    }
+  }
+}
+
+function* uses(tree, file) {
   const stack = [tree];
   while (stack.length) {
     const n = stack.pop();
-    if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'Math' && n.name.text === 'random') yield ['chance', n];
-    else if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'Date' && n.name.text === 'now') yield ['clock', n];
-    else if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'Date' && !n.arguments?.length) yield ['clock', n];
-    else if (ts.isIdentifier(n) && STORAGE.has(n.text) && !ts.isPropertyAssignment(n.parent) && !ts.isTypeNode(n.parent)) yield ['storage', n];
+    if (!insideType(n)) {
+      if (ts.isPropertyAccessExpression(n) && isGlobalNamed(n.expression, 'Math') && n.name.text === 'random') yield ['chance', n, n.getText(tree).slice(0, 60)];
+      else if (ts.isPropertyAccessExpression(n) && isGlobalNamed(n.expression, 'Date') && n.name.text === 'now') yield ['clock', n, n.getText(tree).slice(0, 60)];
+      else if (ts.isPropertyAccessExpression(n) && isGlobalNamed(n.expression, 'performance') && n.name.text === 'now') yield ['clock', n, n.getText(tree).slice(0, 60)];
+      else if (ts.isNewExpression(n) && isGlobalNamed(n.expression, 'Date') && !n.arguments?.length) yield ['clock', n, n.getText(tree).slice(0, 60)];
+      else if (ts.isCallExpression(n) && isGlobalNamed(n.expression, 'Date')) yield ['clock', n, n.getText(tree).slice(0, 60)];
+      else if (ts.isVariableDeclaration(n) && ts.isObjectBindingPattern(n.name) && n.initializer && (isGlobalNamed(n.initializer, 'performance') || isGlobalNamed(n.initializer, 'Date'))
+        && n.name.elements.some(e => (e.propertyName ?? e.name).getText(tree) === 'now')) yield ['clock', n, cleanText(n.getText(tree)).slice(0, 60)];
+      else if (ts.isIdentifier(n) && STORAGE.has(n.text) && !ts.isPropertyAssignment(n.parent) && !ts.isPropertySignature(n.parent)) yield ['storage', n, n.getText(tree).slice(0, 60)];
+      else if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'childFrame' && n.arguments[1] && ts.isObjectLiteralExpression(n.arguments[1])) {
+        for (const p of n.arguments[1].properties) if (ts.isPropertyAssignment(p) && p.name.getText(tree) === 'id' && ts.isStringLiteral(p.initializer)) yield ['frame', p, p.getText(tree).slice(0, 60)];
+      } else if (!TIMERS.has(file) && ts.isIdentifier(n) && (n.text === 'setTimeout' || n.text === 'setInterval')) {
+        const p = n.parent;
+        const propOnNonGlobal = ts.isPropertyAccessExpression(p) && p.name === n && !(ts.isIdentifier(p.expression) && GLOBALS.has(p.expression.text));
+        const declaredName = (ts.isVariableDeclaration(p) || ts.isParameter(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p) || ts.isPropertyAssignment(p) || ts.isImportSpecifier(p) || ts.isBindingElement(p)) && p.name === n;
+        if (!propOnNonGlobal && !declaredName) yield ['timer', n, n.text];
+      }
+    }
     ts.forEachChild(n, c => { stack.push(c); });
   }
 }
 
 /** Every place that breaks a rule. `files`: path from the root -> text. `key` names a place by its last folder and its text, not by its line or its place in the tree, so that moving folders changes nothing. */
 export function barePage(files) { return bareImports(files, imports, resolved); }
+export function worldOfKinds(files) { return bareImports(files, imports, resolved, worldFiles(files), drawing, 'world'); }
 
 export function places(files, bare = barePage(files)) {
   const out = [], near = f => f.split('/').slice(-2).join('/');
   for (const [file, text] of files) {
     if (!/\.(ts|wgsl)$/.test(file) || file.endsWith('.d.ts')) continue;
-    const tree = file.endsWith('.ts') ? ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true) : null;
+    const tree = file.endsWith('.ts') ? treeOf(file, text) : null;
     const home = part(file), page = PAGE.includes(home), layer = layerOf(file);
-    const at = (rule, line, what) => out.push({ rule, file, line, key: `${near(file)}: ${what}`, what }), put = (rule, node, what) => at(rule, tree.getLineAndCharacterOfPosition(node.getStart()).line + 1, what);
+    const at = (rule, line, what) => out.push({ rule, file, line, key: `${near(file)}: ${what}`, what }), put = (rule, node, what) => at(rule, tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1, what);
     if (layer < 0 && !file.endsWith('.d.ts')) at('place', 1, 'stands outside the layout');
     const goes = (spec, line) => {
       const to = resolved(files, file, spec); if (!to) return;
       const what = `imports ${near(to)}`;
       if (layer >= 0 && layerOf(to) > layer) at('layer', line, what);
+      else if (NEW.test(file) && STAGE.has(to)) at('stage', line, what);
       else if (kindOf(file) && kindOf(to) && kindOf(file) !== kindOf(to)) at('kinds', line, what);
     };
     if (!tree) { text.split('\n').forEach((l, i) => { const spec = /^\/\/\s*#import\s+(\S+)/.exec(l)?.[1]; if (spec) goes(spec, i + 1); }); continue; }
-    for (const [spec, node] of imports(tree)) goes(spec, tree.getLineAndCharacterOfPosition(node.getStart()).line + 1);
-    for (const [rule, node] of uses(tree)) if (rule === 'chance' || !page) put(rule, node, node.getText().slice(0, 60));
+    for (const [spec, node] of imports(tree)) goes(spec, tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1);
+    for (const id of shortExports(tree, file)) put('short', id, `exports ${id.text}`);
+    for (const [rule, node, what] of uses(tree, file)) {
+      if (rule === 'chance' || rule === 'frame' || rule === 'timer' || !page) put(rule, node, what);
+    }
   }
-  return out.concat(bare.violations);
+  return out.concat(suffixPlaces(files, resolved), failurePlaces(files), bare.violations, worldOfKinds(files).violations);
 }
 
 /** New places, and entries of the list that no place answers to any more. */
@@ -85,12 +188,17 @@ export function against(list, found) {
   return { fresh, mended: left };
 }
 
+export function hiddenSources(root) {
+  const listed = execFileSync('git', ['ls-files', '-oi', '--exclude-standard', 'src', 'tests', 'tools'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+  return listed.split('\n').filter(f => /\.(ts|mjs|wgsl|rs|py|json)$/.test(f) && !/(^|\/)(node_modules|target|dist)\//.test(f));
+}
+
 export function read(root) {
   const files = new Map();
   const entry = join(root, 'bare.html');
   if (existsSync(entry)) files.set('bare.html', readFileSync(entry, 'utf8'));
   for (const d of readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })) {
-    if (!d.isFile() || !/\.(ts|wgsl|json|txt)$/.test(d.name)) continue;
+    if (!d.isFile() || !/\.(ts|wgsl|json|txt|rs)$/.test(d.name)) continue;
     const path = join(d.parentPath, d.name); files.set(relative(root, path).split(sep).join('/'), readFileSync(path, 'utf8'));
   }
   return files;
@@ -99,15 +207,47 @@ export function read(root) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), path = join(root, 'tools/rules.json'), less = process.argv.includes('--less');
   const files = read(root), bare = barePage(files);
+  const tree = trackedFiles(root), found = [...places(files, bare), ...openSwitches(programOf(root), root), ...privatePlaces(tree), ...commandPlaces(tree)], entry = ({ rule, key }) => ({ rule, key });
+  const write = l => writeFileSync(path, writeRules(l));
+  if (process.argv.includes('--list')) {
+    const list = JSON.parse(readFileSync(path, 'utf8'));
+    const report = triageRules(files, list, found);
+    if (process.argv.includes('--json')) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(`rules.json: ${report.totals.total} entries (new engine: ${report.totals.new}, old-only: ${report.totals['old-only']}, unreached: ${report.totals.unreached})`);
+      console.log('\nCounts by kind (rule | total | new | old-only | unreached | rename | take apart | delete with the old engine):');
+      for (const [rule, k] of Object.entries(report.byKind).sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0]))) {
+        console.log(`  ${rule.padEnd(14)} ${String(k.total).padStart(4)} | new ${String(k.new).padStart(4)} | old ${String(k['old-only']).padStart(4)} | unreached ${String(k.unreached).padStart(3)} | rename ${String(k.rename).padStart(4)} | take apart ${String(k['take apart']).padStart(4)} | delete ${String(k['delete with the old engine']).padStart(4)}`);
+      }
+      if (!process.argv.includes('--counts')) {
+        console.log('\nEvery entry of tools/rules.json:');
+        for (const r of report.rows) console.log(`  [${r.reach}] [${r.mend}] ${r.rule}: ${r.key} (${r.file}:${r.line})`);
+      }
+    }
+    process.exit(0);
+  }
   console.log(`Bare page and workers: ${bare.bytes} source bytes across ${bare.files.length} files`);
-  const found = places(files, bare), entry = ({ rule, key }) => ({ rule, key });
-  const order = l => [...l].sort((a, b) => a.rule.localeCompare(b.rule) || a.key.localeCompare(b.key)), write = l => writeFileSync(path, `[\n${order(l).map(x => ' ' + JSON.stringify(x)).join(',\n')}\n]\n`);
   if (!existsSync(path)) { write(found.map(entry)); console.log(`${found.length} places of today listed`); process.exit(0); }
   const list = JSON.parse(readFileSync(path, 'utf8')), { fresh, mended } = against(list, found);
+  if (process.argv.includes('--add')) { write(list.concat(fresh.filter(f => process.argv.includes(f.rule)).map(entry))); process.exit(0); }
   const slim = list.filter(l => !mended.includes(l));
   if (less) write(slim);
   for (const f of fresh) console.error(`${f.file}:${f.line}: ${f.what}. ${SAYS[f.rule]}`);
   if (!less) for (const m of mended) console.error(`Mended, take it off the list with npm run rules -- --less: ${m.rule}, ${m.key}`);
   console.log(`${found.length} places, ${less ? slim.length : list.length} on the list, ${fresh.length} new`);
-  process.exitCode = fresh.length || (!less && mended.length) ? 1 : 0;
+  const slopPath = join(root, 'tools/slop.json'), { counts, found: sloppy } = slopCounts(files, searchedTexts(root));
+  const keep = () => writeFileSync(slopPath, writeCounts(counts));
+  if (!existsSync(slopPath)) keep();
+  const { worse, better } = slopAgainst(JSON.parse(readFileSync(slopPath, 'utf8')), counts);
+  for (const { key, rule, may, has } of worse) {
+    const where = sloppy.filter(p => p.rule === rule && p.key === key).map(p => p.at ?? `${p.file}:${p.line}`);
+    console.error(`${key}: ${rule} ${has}, allowed ${may}. ${SLOP_SAYS[rule]} ${where.slice(0, 5).join(' ')}`);
+  }
+  if (less && !worse.length) keep();
+  if (!less && better.length) console.error(`${better.length} counts are lower than allowed. Keep them so with npm run rules -- --less`);
+  console.log(`${sloppy.length} places of slop, ${worse.length} counts too high`);
+  const hidden = hiddenSources(root);
+  for (const file of hidden) console.error(`${file}: git ignores this source, so it is in no commit. Narrow the ignore line (git check-ignore -v ${file}) and add the file.`);
+  process.exitCode = hidden.length || fresh.length || worse.length || (!less && (mended.length || better.length)) ? 1 : 0;
 }

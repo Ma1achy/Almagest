@@ -25,7 +25,7 @@ export function bareFlight(session: RendererSession, width: number, height: numb
   const live = !!progress, { host, numbers } = flat, scene = new FlatScene();
   session.scriptedRafActive = !live;
   host.offscreen = !live || session.uncapped;
-  host.catalogue.destroy();
+  host.webMarks.destroy();
   let failure: Error | undefined, last = -1, index = -1, row: FlightRow | undefined;
   let route: Route, path: ReturnType<typeof universeFlight>, asking = false, asked = -1, drawn = -1;
   let requestMs = 0, pageMs: number | null = null, chipMs: number | null = null;
@@ -91,7 +91,7 @@ export function bareFlight(session: RendererSession, width: number, height: numb
         p.madeMs.toFixed(2) + ' ms'].join('   '));
       return;
     }
-    if ('marks' in data) { host.catalogue.add(data.marks, scene.marks.stride); return; }
+    if ('marks' in data) { host.webMarks.add(data.marks, scene.marks.stride); return; }
     if ('last' in data) {
       ({ last, route } = data);
       if (live) path = universeFlight(route, fps);
@@ -101,9 +101,10 @@ export function bareFlight(session: RendererSession, width: number, height: numb
     const before = performance.now();
     if (data.row.frame !== asked || !live && !flat.directing) throw Error('Match the flight reply to the requested frame');
     scene.apply(data);
-    host.catalogue.count = data.row.galaxies;
+    if (data.web) host.webMarks.update(data.web, scene.marks.stride);
+    else host.webMarks.count = data.row.galaxies;
     Object.assign(numbers, { workerMs: data.workerMs, late: data.row.late, galaxies: data.row.galaxies,
-      patches: data.row.patches, things: data.row.things, visited: data.row.cells });
+      standsFor: data.row.standsFor ?? data.row.galaxies, patches: data.row.patches, things: data.row.things, visited: data.row.cells });
     if (live) {
       asking = false;
       chipMs = host.time?.ms ?? null;

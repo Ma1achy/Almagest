@@ -58,6 +58,7 @@ export function source(file, text, files) {
   function visit(n) {
     if (ts.isImportDeclaration(n)) {
       const spec = n.moduleSpecifier.text, clause = n.importClause, list = clause?.namedBindings;
+      if (/\?worker&url$/.test(spec)) return add(spec, [], 'worker');
       if (/\?(?:shared)?worker\b/i.test(spec)) {
         constructors.set(clause?.name?.text, spec);
         return;

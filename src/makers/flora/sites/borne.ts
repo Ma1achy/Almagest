@@ -3,11 +3,12 @@
  * here is read off that scene which plant went where. Each comes back as a small plant, to be drawn like those of the ground.
  */
 import { mat3ToQuat } from '../../../core/camera';
+import { atOnce } from '../../galaxy/slices';
 import type { Quat } from '../../../engine/kind';
 import { type Affine, Scene, type V3, at, mul } from '../kit';
 import { plant } from '../herbs/plants';
 import type { Place, Species } from '../old/grow';
-import { grown, log, lying } from '../old/place';
+import { grown, growingKept, log, lying } from '../old/place';
 import { hangers } from '../old/tree';
 import { stonePositions } from '../old/between';
 import { pegs } from '../old/more';
@@ -41,6 +42,10 @@ export function onTree(S: Species, E: Place): Borne[] {
   kept.set(k, out);
   return out;
 }
+export function* readyOnTree(S: Species, E: Place): Generator<undefined, void> {
+  if (bears(E)) yield* growingKept(S, E);
+  onTree(S, E);
+}
 /** The same for trees that stand: on the place's axes. */
 export function* onTrees(all: Iterable<{ x: number; y: number; z: number; turn: number; size: number; E: Place; stem: { S: Species } }>): Iterable<Borne> {
   for (const t of all) {
@@ -70,12 +75,14 @@ export function stones(site: Site, much: number, x0: number, y0: number, x1: num
   return [...out.values()];
 }
 /** Stones by what freed them (makers/flora/old/between.ts `stones`), asked from two places, since the maker keeps a circle about its eye free. */
-export function freed(land: Country, o: { much: number; max?: number }, x0: number, y0: number, x1: number, y1: number): Borne[] {
+export const freed = (land: Country, o: { much: number; max?: number }, x0: number, y0: number, x1: number, y1: number): Borne[] => atOnce(freeing(land, o, x0, y0, x1, y1));
+export function* freeing(land: Country, o: { much: number; max?: number }, x0: number, y0: number, x1: number, y1: number): Generator<undefined, Borne[]> {
   const out = new Map<string, Borne>();
   for (const off of [-2, 2]) {
     stonePositions(land, { eye: [(x0 + x1) / 2 + off, (y0 + y1) / 2, 0], dir: 0, half: Math.PI, ...o },
       (obj, m) => out.set(`${m[3]},${m[7]}`, placed('stone', obj % FORMS, m)),
       [x0, y0, x1, y1]);
+    yield;
   }
   return [...out.values()];
 }

@@ -53,7 +53,7 @@ it('is nowhere in the settings or in Find', () => {
   const ids = m.tabs().flatMap((_, i) => { m.tab(0, i); return m.rows().map(r => r.id); });
   expect(ids.filter(x => /^(bench|tool)-|Octree|Debug|showAxes/.test(x))).toEqual([]);
   m.act('find'); for (const q of ['octree', 'benchmark', 'shader', 'numbers', 'report', 'axes']) { m.typed(q); expect(m.rows().filter(r => /^(bench|tool)-|Octree|Debug|showAxes|do-(numbers|engine|bench|report|record)/.test(r.id))).toEqual([]); }
-  m.typed('quality'); expect(m.rows().some(r => r.id === 'qualityTier')).toBe(true);
+  m.typed('quality'); expect(m.rows().some(r => r.id === 'qualityTier')).toBe(false);
 });
 it('draws clear of the wheel and the bottom line at every size, and leaves the errors standing where there is little room', () => {
   const gaps = Float32Array.from({ length: KEPT }, (_, i) => 16.7 + (i % 37 === 0 ? 40 : Math.sin(i) * 1.5)), work = gaps.map(x => Math.min(14, x * .5)), spike = Uint8Array.from(gaps, x => x > 40 ? 1 : 0);

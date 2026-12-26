@@ -59,7 +59,7 @@ export async function readPlace(file: Blob): Promise<SavedView | null> {
       try {
         const said = JSON.parse(new TextDecoder().decode(b.subarray(i + 8 + PLACE_KEY.length + 5, i + 8 + n))) as { place?: SavedView; scene?: PersistentGalaxyState };
         if (typeof said.place?.hash === 'string') return { ...said.place, name: String(said.place.name ?? '').slice(0, 60) };
-        if (said.scene) return { hash: (await import('../engine/export')).encodeStateToHash(said.scene), moment: '0', name: '', when: 0 };
+        if (said.scene) { const { fillOld } = await import('../engine/old-links'); fillOld(said.scene); return { hash: (await import('../engine/export')).encodeStateToHash(said.scene), moment: '0', name: '', when: 0 }; }
       } catch { return null; }
     }
     i += 12 + n;

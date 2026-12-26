@@ -1,0 +1,63 @@
+import type { RingingShape, SoundSolid } from '../making';
+import { impedance, type SoundMedium } from '../medium';
+import { TWO_PI } from '../time';
+
+export interface Body { readonly solid: SoundSolid; readonly shape: RingingShape; readonly sizeM: number; readonly thicknessM: number; readonly tensionNm: number; readonly beddingLoss: number }
+export interface Mode { readonly freqHz: number; readonly decayPerS: number; readonly pressurePerPush: number }
+
+// source: Blevins, Formulas for Natural Frequency and Mode Shape, table 8-1, free bar.
+const BAR = [4.73004074, 7.85320462, 10.9956078, 14.1371655, 17.2787597, 20.4203522, 23.5619449, 26.7035376];
+// source: free round plate of Poisson ratio 0.3, roots of the free-edge equation (Itao and Crandall 1979), worked out again for this file.
+const PLATE = [5.3583, 9.0031, 12.439, 20.4746, 21.8352, 33.4949, 35.2601, 38.4432];
+// source: Lamb 1882, swings of a free ball of Poisson ratio 0.25 that move its surface in and out, 2 pi f R / shear speed, worked out again for this file.
+const BALL = [2.64, 3.425, 3.916, 4.44, 4.865, 5.009, 6.033, 6.454];
+// source: zeros of the Bessel functions (Fletcher and Rossing, table 3.1).
+const DRUM = [2.4048, 3.8317, 5.1356, 5.5201, 6.3802, 7.0156, 7.5883, 8.4172];
+export const MOST_MODES = 8;
+// source: mean over the body of the square of a swing's shape, over the square of its greatest, about a quarter for bars and plates.
+const SHAPE_SQUARE = 0.25;
+
+export const shearPa = (s: SoundSolid): number => s.youngPa / (2 * (1 + s.poisson));
+const shearSpeed = (s: SoundSolid) => Math.sqrt(shearPa(s) / s.densityKgM3);
+const massOf = ({ solid, shape, sizeM: size, thicknessM: thick }: Body): number =>
+  solid.densityKgM3 * (shape === 'bar' ? size * thick * thick : shape === 'sphere' ? 4 / 3 * Math.PI * size ** 3 : Math.PI * size * size * thick);
+const faceOf = ({ shape, sizeM: size, thicknessM: thick }: Body): number =>
+  shape === 'bar' ? 4 * size * thick : shape === 'sphere' ? 4 * Math.PI * size * size : 2 * Math.PI * size * size;
+
+function pitchInEmptiness({ solid, shape, sizeM: size, thicknessM: thick, tensionNm }: Body, k: number): number {
+  switch (shape) {
+    // source: Euler and Bernoulli, f = beta^2 h sqrt(E / rho) / (4 pi sqrt(3) L^2).
+    case 'bar': return BAR[k]! ** 2 * thick * Math.sqrt(solid.youngPa / solid.densityKgM3) / (4 * Math.PI * Math.sqrt(3) * size * size);
+    // source: Kirchhoff, f = lambda^2 h sqrt(E / (12 rho (1 - nu^2))) / (2 pi R^2).
+    case 'plate': return PLATE[k]! * thick * Math.sqrt(solid.youngPa / (12 * solid.densityKgM3 * (1 - solid.poisson ** 2))) / (TWO_PI * size * size);
+    case 'sphere': return BALL[k]! * shearSpeed(solid) / (TWO_PI * size);
+    case 'membrane': return DRUM[k]! * Math.sqrt(tensionNm / (solid.densityKgM3 * thick)) / (TWO_PI * size);
+  }
+}
+export function tunedTo(freqHz: number, body: Body): Body {
+  const tooHigh = pitchInEmptiness(body, 0) / freqHz;
+  return { ...body, sizeM: body.sizeM * (body.shape === 'bar' || body.shape === 'plate' ? Math.sqrt(tooHigh) : tooHigh) };
+}
+function mediumCarried({ solid, shape, sizeM: size, thicknessM: thick }: Body, medium: SoundMedium, k: number): number {
+  const lighter = medium.densityKgM3 / solid.densityKgM3;
+  // source: Blevins, table 14-1, medium moved by a square bar, 1.51 pi (h / 2)^2 for each metre.
+  if (shape === 'bar') return 1.51 * Math.PI / 4 * lighter;
+  if (shape === 'sphere') return 0;
+  // source: Fahy and Gardonio, Sound and Structural Vibration: rho / k on each side of a sheet that bends with wavenumber k.
+  return 2 * lighter * size / ((shape === 'plate' ? Math.sqrt(PLATE[k]!) : DRUM[k]!) * thick);
+}
+
+// source: Kinsler and others, Fundamentals of Acoustics, chapter 7: a skin on a closed drum sends as a small breathing ball, x^2 / (1 + x^2); what moves out on one side and in on the other as a swinging one, x^4 / (4 + x^4).
+const radiatesAt = (around: number, shape: RingingShape): number => shape === 'membrane' ? around ** 2 / (1 + around ** 2) : around ** 4 / (4 + around ** 4);
+
+export function modesOf(body: Body, medium: SoundMedium, count: number): Mode[] {
+  const out: Mode[] = [], mass = massOf(body), face = faceOf(body), resists = impedance(medium);
+  for (let k = 0; k < Math.min(MOST_MODES, count); k++) {
+    const freqHz = pitchInEmptiness(body, k) / Math.sqrt(1 + mediumCarried(body, medium, k));
+    const radiates = radiatesAt(TWO_PI * freqHz * body.sizeM / medium.soundMps, body.shape);
+    const inside = Math.PI * freqHz * (body.solid.lossFactor + body.beddingLoss), sent = 0.5 * resists * radiates * face / mass;
+    // source: speed of a swing from a push over its moving mass, then power rho c sigma S <v^2> spread over a ball of 1 m.
+    out.push({ freqHz, decayPerS: inside + sent, pressurePerPush: resists * Math.sqrt(radiates * face * SHAPE_SQUARE / (4 * Math.PI)) / (SHAPE_SQUARE * mass) });
+  }
+  return out;
+}

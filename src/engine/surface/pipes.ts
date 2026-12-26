@@ -54,11 +54,11 @@ const pieceCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst PIECE_WORDS = ${
 export const hasFilms = (k: AnyKind): boolean => /\bposed_film\b/.test(kindCode(k));
 /** Its two stages stand round the usual ones, which are then plain functions. A pane keeps the samples that more.ts gives it. */
 const throughFilms = (text: string, panes: boolean): string => `${text.replace('@vertex fn see_corner(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32)', 'fn see_corner(v: u32, i: u32)').replace('@fragment fn see_pixel(', 'fn see_pixel(')}\n${panes ? seeFilmWgsl.replace('select(15u,', 'select(s.mask,') : seeFilmWgsl}`;
-export const seeCode = (k: AnyKind): string => { const text = named(k, seeWith(k.gpu, seeWgsl)); return `${pieceCode(k)}\n${hasFilms(k) ? throughFilms(text, !!k.gpu.panes) : text}`; };
+export const seeCode = (k: AnyKind): string => { const text = named(k, seeWith(k.gpu!, seeWgsl)); return `${pieceCode(k)}\n${hasFilms(k) ? throughFilms(text, !!k.gpu!.panes) : text}`; };
 /** For any shader that lights ground or things: `view_share` and what it reads, but for the three bindings (light/view.wgsl). */
 export const sunViewCode = (): string => `${structWgsl}\n${viewWgsl}\n${lampViewWgsl}\n${carriedWgsl}`;
-export const shadeCode = (k: AnyKind): string => `${pieceCode(k)}\n${structWgsl}\n${named(k, shadeWith(k.gpu, shadeWgsl)).replace(/  \/\/ #film\n/, hasFilms(k) ? '  // A film lets the light on.\n  if (posed_film) { return vec4f(0.0, 0.0, -1.0, 1.0); }\n' : '')}`;
-export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst LEVEL_ROWS = ${LEVEL_ROWS};\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${itemWith(k.gpu, itemLightWgsl)}\n${underWgsl}\n${k.gpu.veil ?? ''}\n${named(k, lightWith(k.gpu, lightWgsl))}`;
+export const shadeCode = (k: AnyKind): string => `${pieceCode(k)}\n${structWgsl}\n${named(k, shadeWith(k.gpu!, shadeWgsl)).replace(/  \/\/ #film\n/, hasFilms(k) ? '  // A film lets the light on.\n  if (posed_film) { return vec4f(0.0, 0.0, -1.0, 1.0); }\n' : '')}`;
+export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst LEVEL_ROWS = ${LEVEL_ROWS};\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${itemWith(k.gpu!, itemLightWgsl)}\n${underWgsl}\n${k.gpu!.veil ?? ''}\n${named(k, lightWith(k.gpu!, lightWgsl))}`;
 export const joinCode = (points = false): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${sunViewCode()}\n${points ? `${HEAD_WORDS}\n${headCode()}\n${pointsJoinWgsl}` : noPointsWgsl}\n${underWgsl}\n${joinWgsl}`;
 /** Things so far that they are points of light (points.ts): lit, and drawn. */
 export const pointsCode = (): string => `${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindWgsl}\n${headCode()}\n${matterCode()}\n${pointCode()}\n${itemLightWgsl}\n${pointsWgsl}`;

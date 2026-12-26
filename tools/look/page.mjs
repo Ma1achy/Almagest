@@ -12,6 +12,7 @@ import { acquireLock } from '../perf/lib.mjs';
 import { buildId, guardPage, probe } from '../gpu-safe/guard.mjs';
 import { handMarch } from '../gpu-safe/hook.mjs';
 import { parse, usage } from '../../src/ui/verbs.mjs';
+import { barePage, bareGuard } from './bare-page.mjs';
 
 const dimensions = size => {
   const [width, height] = size.split('x').map(Number);
@@ -37,7 +38,7 @@ export async function startPage(on, flags, settings) {
   if (lock) process.once('exit', lock.release);
   try {
     if (!target || target==='local') {
-    server = await createServer({ ...settings, plugins:target ? [] : [...chip ? [handMarch()] : [], {
+    server = await createServer({ ...settings, plugins:target || flags.bare ? [] : [...chip ? [handMarch()] : [], {
       name:'local-cli', enforce:'pre',
       transform(code,id) {
         if (id.split('?')[0].endsWith('/src/engine/table.ts')) return recordTables(code);
@@ -63,7 +64,8 @@ export async function startPage(on, flags, settings) {
     const errors = [];
     page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
     page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text().slice(0,500)); });
-    if (chip) guard = await guardPage(page, { probing: true, job: 'almagest ' + JSON.stringify(flags), build: buildId('src'),
+    const job = 'almagest ' + JSON.stringify(flags);
+    if (chip) guard = await guardPage(page, flags.bare ? bareGuard(job, buildId('src')) : { probing: true, job, build: buildId('src'),
       lane: process.env.GPU_LANE });
     await page.addInitScript({content:'('+recordDevice.toString()+')();('+watchPipelines.toString()+')(GPUDevice.prototype,globalThis.deviceRecord);'});
     if (!target) await page.addInitScript(() => {
@@ -77,6 +79,10 @@ export async function startPage(on, flags, settings) {
       const target = new URL(route.request().url());
       return target.origin === new URL(url).origin ? route.continue() : route.abort();
     });
+    if (flags.bare) {
+      const { published } = await import('./remote.mjs'), { offscreenScript } = await import('./hand-page.mjs');
+      return await barePage({ page, chip, size, url, flags, close, state: guard, lock, browser }, { published, offscreen: offscreenScript, probe });
+    }
     if (target) return await (await import('./remote.mjs')).published(page,url,flags,close);
     page.on('crash', () => console.error('Page crashed'));
     console.error('Waiting for the renderer');

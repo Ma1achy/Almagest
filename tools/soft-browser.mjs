@@ -95,5 +95,19 @@ export async function chipBrowser(type, { args = [] } = {}) {
   } catch (e) { await browser.close(); throw e; }
   return browser;
 }
+/**
+ * A window on the Mac's own screen, on the chip, for films of the page as a person sees it (film/screen). Playwright's own Chromium, never the
+ * installed browser. `pid` names the program to the recorder.
+ */
+export async function screenBrowser(type, { width, height }) {
+  mayStart();
+  const app = type.executablePath(), bundle = /^(.*?\.app)\//.exec(app)?.[1] ?? dirname(app);
+  if (!existsSync(app)) throw Error('No visible browser: npx playwright install chromium');
+  const bad = files(bundle).find(f => /optimization_guide_internal/.test(f));
+  if (bad) throw Error(`${app} holds ${basename(bad)}: it opens the graphics chip by itself`);
+  const server = await type.launchServer({ headless: false, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter', `--window-size=${width},${height}`, '--window-position=0,0'] });
+  try { return { browser: await type.connect(server.wsEndpoint()), pid: server.process().pid, end: () => server.close() }; }
+  catch (e) { await server.close(); throw e; }
+}
 /** By what is asked: SOFT=1 or SOFTWARE=1 for the processor, else the chip. */
 export const openBrowser = (type, options) => (['SOFT', 'SOFTWARE'].some(k => process.env[k] && process.env[k] !== '0') ? softBrowser : chipBrowser)(type, options);

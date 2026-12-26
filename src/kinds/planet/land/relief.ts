@@ -3,6 +3,7 @@
  * (shapes from cloud/planet-land-2, planet-surfaces/worlds.ts and height.ts). Nothing here needs a liquid or ice.
  */
 import { CELLS, direction, faceOf, nodeAt, texelM } from '../../../core/cube';
+import { tape } from '../../../core/tape';
 import { REACH, basins, exposure, gather, lostCraterSlope, secondaries, stamp, type Crater, type CraterLaw, type Ground } from './craters';
 import { add, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../../../makers/land/noise';
 import type { Substance } from './spectra';
@@ -15,7 +16,7 @@ import type { V3 } from '../../../core/sunlight';
 import { madeList, madeWorld, painted, type MadeKind, type MadeWorld } from './made';
 import { madeHeights } from './made-page';
 import type { Planet } from '../living/record';
-import { LIVE, globeOf, livingMatter, livingSheet, type Living, type LivingSheet } from '../living/relief';
+import { LIVE, globeOf, livingMatter, livingPlaces, livingSheet, type Living, type LivingSheet } from '../living/relief';
 
 /** What a sphere's land is made from; everything else follows. */
 export interface Land { crust?: import('../../../universe/elements').Inventory; seed: number; gravity: number; oldestGyr: number; /** The world's seed in the chain (core/chain.ts), from which its swells, volcanoes and rift come. Left out: those of the first dry world. */ inside?: number; /** Drawn with the grain of its soils close by (close.ts), as every world is whose ground no maker laid by hand (kinds/planet/living/record.ts `landOf`, system.ts). Off when left out: then neither shader nor pages know of it. */ close?: boolean; /** Wet or under thick air: kinds/planet/living/relief.ts makes the ground. */ planet?: Planet; /** A piece of land made by hand, somewhere on it. */ place?: PlacedLand; /** One of the old made worlds, by its own makers (made.ts): height, soils, light law. Its record says seed, gravity and age. */ made?: MadeKind; /** The old ground close by, all over it: whose causes are this world's (strewn.ts). */ strewn?: Strewn; /** What its planet's maps call for grows all over it (makers/flora/sites/grown.ts). */ grown?: boolean; /** An imagined thing: a magnetic field, over the Earth's, that holds up pieces of ore-bearing land (src/makers/ground/isles). Left out: none floats. */ floats?: number }
@@ -55,18 +56,19 @@ const warp = (d: V3, f: number, a: number, s: number): V3 => {
 
 function macro(w: World, d: V3, o: Float64Array, i: number): void {
   const s = w.seed, n = (f: number, seed: number) => noise(d[0] * f, d[1] * f, d[2] * f, s + seed);
+  const small = Math.min(1, w.radiusM / 2.5e5);
   const low = smooth(0.03, 0.17, dot(warp(d, 2.2, 0.16, s), w.low) - 0.12);           // old highlands and young lowlands
-  let h = mix(1800, -3900, low) + mix(500, 180, low) * fbm(d, 0.7, 1, 0.8, 0.02, s + 5, 0.01);
+  let h = (mix(1800, -3900, low) + mix(500, 180, low) * fbm(d, 0.7, 1, 0.8, 0.02, s + 5, 0.01)) * small;
   let age = exposure(mix(w.oldestGyr, w.oldestGyr - 0.6, low)), relief = mix(0.35, 0.05, low);
   let bulge = 0;
-  for (const v of w.inside.swells) { const b = Math.exp(-((Math.acos(clamp(dot(d, v.at), -1, 1)) / v.wide) ** 2)); h += v.high * b; bulge = Math.max(bulge, b); }
+  for (const v of w.inside.swells) { const b = Math.exp(-((Math.acos(clamp(dot(d, v.at), -1, 1)) / v.wide) ** 2)); h += v.high * b * small; bulge = Math.max(bulge, b); }
   age = mix(age, exposure(2.6), smooth(0.25, 0.7, bulge)); relief *= 1 - 0.8 * smooth(0.2, 0.7, bulge);
   for (const v of w.inside.shields) {
     const t = Math.acos(clamp(dot(d, v.at), -1, 1)) / v.radius * (1 + 0.05 * n(20, 33));
     if (t > 1.25) continue;
     // The foot runs out into the plain: no edge in the height.
     const up = 0.5 * (1 - t + Math.sqrt((1 - t) ** 2 + 0.006)) * smooth(1.25, 1.05, t), cone = v.height * up ** 0.85, pit = v.height * (0.13 * smooth(0.17, 0.13, t) + 0.04 * smooth(0.09, 0.07, t));
-    h += Math.min(cone, v.height * 0.86 ** 0.85) - pit; age = mix(age, exposure(0.6), smooth(1.2 + 0.15 * n(14, 34), 0.8, t)); relief *= smooth(0.9, 1.2, t);
+    h += (Math.min(cone, v.height * 0.86 ** 0.85) - pit) * small; age = mix(age, exposure(0.6), smooth(1.2 + 0.15 * n(14, 34), 0.8, t)); relief *= smooth(0.9, 1.2, t);
   }
   // A great rift, running away from the swell along a gentle arc.
   let cut = 0; const r = w.inside.rift;
@@ -74,7 +76,7 @@ function macro(w: World, d: V3, o: Float64Array, i: number): void {
     const along = Math.atan2(dot(d, r.ahead), dot(d, r.from)), off = Math.asin(clamp(dot(d, r.pole), -1, 1)) + 0.016 * n(9, 55) + 0.008 * n(23, 56);
     const half = r.wide * smooth(r.begins, r.begins + 0.25, along) * smooth(r.ends, r.closes, along) * (1 + 0.45 * noise(along * 9, 0.5, 0.5, s + 57));
     cut = half > 0.001 ? smooth(half + 0.0035, half - 0.0055, Math.abs(off) + 0.0032 * n(90, 65) + 0.0016 * Math.abs(n(260, 66))) : 0;
-    h -= r.deep * cut * smooth(r.begins, r.begins + 0.3, along); age = mix(age, exposure(0.7), cut);
+    h -= r.deep * cut * smooth(r.begins, r.begins + 0.3, along) * small; age = mix(age, exposure(0.7), cut);
     relief = Math.max(relief, 0.55 * smooth(0, 0.2, cut) * smooth(1, 0.7, cut));
   }
   o[i] = h; o[i + M.relief] = relief; o[i + M.age] = age; o[i + M.rift] = cut; o[i + M.low] = low;
@@ -119,11 +121,43 @@ function drawn(p: V3, to: V3, l0: number, H: number, texel: number, seed: number
 const WAKE = 9, WAKES = 8000;
 
 const BLOCK = 9, COARSE = 8;
+interface Round { texel: number; c: V3; r: number; craters: Crater[]; behind: Crater[] }
+const near = (k: Crater, c: V3, r: number) => len(add(k.c, scale(c, -1))) < r + REACH * k.R;
+/** The craters that touch a ball, largest first, and those whose streaks may. */
+function cratersRound(w: World, texel: number, c: V3, r: number): Round {
+  const craters = w.basins.filter(k => near(k, c, r)), behind = w.basins.filter(k => k.R < 1.5e5), oldest = exposure(w.oldestGyr), R = w.radiusM;
+  gather(c, r, R, oldest, w.law, w.seed + 901, 2 * texel, craters);
+  for (const k of [...craters]) secondaries(k, w.law, R, c, r, 2 * texel, craters);
+  // Largest first; equal ones by name, so that the order is the same whatever rectangle they were gathered for.
+  craters.sort((a, b) => b.R - a.R || a.id - b.id);
+  gather(c, r, R, oldest, w.law, w.seed + 901, Math.max(WAKES, 4 * texel), behind, WAKE);
+  return { texel, c, r, craters, behind };
+}
+const rounds = new WeakMap<World, Round>();
+/** Gathers once for many small sheets in a rectangle of nodes: they are the same as each by itself. */
+export function gatherFor(w: World, face: number, level: number, x0: number, y0: number, wide: number): void {
+  if (w.made || w.living) return;
+  const R = w.radiusM, at = (x: number, y: number) => scale(direction(face, nodeAt(level, x), nodeAt(level, y)), R), c = at(x0 + wide / 2, y0 + wide / 2);
+  const r = 1.02 * Math.max(...[[0, 0], [wide, 0], [0, wide], [wide, wide]].map(([a, b]) => len(add(at(x0 + a!, y0 + b!), scale(c, -1)))));
+  rounds.set(w, cratersRound(w, texelM(R, level), c, r));
+}
+function cratersOf(w: World, texel: number, c: V3, r: number): Pick<Round, 'craters' | 'behind'> {
+  const round = rounds.get(w);
+  if (round?.texel !== texel || len(add(c, scale(round.c, -1))) + r > round.r) return cratersRound(w, texel, c, r);
+  const touches = (k: Crater): boolean => (!k.of || touches(k.of)) &&
+    (k.within === undefined ? near(k, c, r) : Math.hypot(k.c[0] - c[0], k.c[1] - c[1], k.c[2] - c[2]) <= r + k.within);
+  return { craters: round.craters.filter(touches), behind: round.behind.filter(k => k.within === undefined || touches(k)) };
+}
 export function sheet(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
   const s = wild(w, face, level, x0, y0, nx, ny);
   if (w.strewn && showsStrewn(w.radiusM, level)) strew(w.strewn, w.seed, w.radiusM, nx * ny, i => direction(face, nodeAt(level, x0 + i % nx), nodeAt(level, y0 + Math.floor(i / nx))), s.h);
   if (w.placed) broaden(w.place!, w.placed.lie, w.placed.level, w.radiusM, nx * ny, i => direction(face, nodeAt(level, x0 + i % nx), nodeAt(level, y0 + Math.floor(i / nx))), s.h, (s as Partial<LivingSheet>).water);
   return s;
+}
+export function sheetPlaces(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): { sheet: Sheet; fill(i: number): void } {
+  if (!w.living || w.made || w.strewn || w.placed || tape) return { sheet: sheet(w, face, level, x0, y0, nx, ny), fill() {} };
+  const lazy = livingPlaces(w.living, face, level, x0, y0, nx, ny), done = new Uint8Array(nx * ny);
+  return { sheet: lazy.sheet, fill: i => { if (!done[i]) { done[i] = 1; lazy.fill(i); } } };
 }
 /** Without what was put there by hand. */
 function wild(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
@@ -151,19 +185,15 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
     for (const [a, b] of [[0, 0], [wx, 0], [0, wy], [wx, wy]]) r = Math.max(r, len(add(scale(at(x + a!, y + b!), R), scale(c, -1))));
     return { c, r: 1.02 * r };
   };
-  const all = reach(x0, y0, nx - 1, ny - 1), near = (k: Crater, c: V3, r: number) => len(add(k.c, scale(c, -1))) < r + REACH * k.R;
-  const craters = w.basins.filter(k => near(k, all.c, all.r)), oldest = exposure(w.oldestGyr);
-  gather(all.c, all.r, R, oldest, w.law, w.seed + 901, 2 * texel, craters);
-  for (const k of [...craters]) secondaries(k, w.law, R, all.c, all.r, 2 * texel, craters);
-  // Largest first; equal ones by name, so that the order is the same whatever rectangle they were gathered for.
-  craters.sort((a, b) => b.R - a.R || a.id - b.id);
-  const tails: { k: Crater; to: V3; side: V3; long: number }[] = [], behind = w.basins.filter(k => k.R < 1.5e5);
-  gather(all.c, all.r, R, oldest, w.law, w.seed + 901, Math.max(WAKES, 4 * texel), behind, WAKE);
+  const all = reach(x0, y0, nx - 1, ny - 1), { craters, behind } = cratersOf(w, texel, all.c, all.r);
+  const tails: { k: Crater; to: V3; side: V3; long: number }[] = [];
   for (const k of behind) if (k.left > 0.2 && len(add(k.c, scale(all.c, -1))) < all.r + WAKE * k.R) {
     const c = unit(k.c), blows = wind(c, w.seed), to = unit(blows), u = hash4(k.id | 0, 1, 1, w.seed) / 2 ** 32;
     if (u < 0.55 * len(blows)) tails.push({ k, to, side: cross(c, to), long: 3 + (WAKE - 3) * u / 0.55 });
   }
   tails.sort((a, b) => b.k.R - a.k.R || a.k.id - b.k.id);
+  // The height after each stage, while the recorder runs.
+  const broadly = tape && new Float64Array(n), cratered = tape && new Float64Array(n);
   for (let by = 0; by < ny; by += BLOCK) for (let bx = 0; bx < nx; bx += BLOCK) {
     const wx = Math.min(BLOCK, nx - bx), wy = Math.min(BLOCK, ny - by), c = reach(x0 + bx, y0 + by, wx - 1, wy - 1), some = craters.filter(k => near(k, c.c, c.r)), blown = tails.filter(t => len(add(t.k.c, scale(c.c, -1))) < c.r + WAKE * t.k.R);
     for (let y = by; y < by + wy; y++) for (let x = bx; x < bx + wx; x++) {
@@ -174,7 +204,9 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
         const a = p[0] - k.c[0], b = p[1] - k.c[1], e = p[2] - k.c[2], q = a * a + b * b + e * e;
         if (q < REACH * REACH * k.R * k.R) stamp(k, Math.sqrt(q), [a, b, e], texel, g, age);
       }
-      out.h[i] = out.m[o]! + g.h + ridges(p, 48000, 700 * Math.max(rough, 0.03), 0.8, texel, w.seed + 100, 40) + fbm(p, 40, 0.5 * (0.35 + rough), 0.8, texel, w.seed + 130, 0.01);
+      if (broadly) { broadly[i] = out.m[o]!; cratered![i] = out.m[o]! + g.h; }
+      const small = Math.min(1, R / 2.5e5);
+      out.h[i] = out.m[o]! + g.h + (ridges(p, 48000, 700 * Math.max(rough, 0.03), 0.8, texel, w.seed + 100, 40) + fbm(p, 40, 0.5 * (0.35 + rough), 0.8, texel, w.seed + 130, 0.01)) * small;
       out.lost[i] = lost.v + lostCraterSlope(texel, g.n1, w.law);
       out.age[i] = g.n1; out.fresh[i] = sat(g.fresh); out.rubble[i] = g.rubble;
       let clear = 1, dry = 1;
@@ -189,6 +221,12 @@ function wild(w: World, face: number, level: number, x0: number, y0: number, nx:
       }
       out.wake[i] = 1 - clear; out.held[i] = 1 - dry;
     }
+  }
+  if (tape) {
+    const rough = (values: Float64Array) => ({ kind: 'height' as const, width: nx, height: ny, values });
+    tape.step('plates: highlands, swells, rift', { inside: w.inside }, { height: broadly }, rough(broadly!));
+    tape.step('craters', { gathered: craters.length, oldestGyr: w.oldestGyr, law: w.law }, { height: cratered }, rough(cratered!));
+    tape.step('wear: ridges, fine relief and wind', { tails: tails.length }, { height: out.h, sand: out.held, wake: out.wake }, rough(out.h.slice()));
   }
   return out;
 }

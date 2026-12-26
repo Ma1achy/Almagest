@@ -13,28 +13,36 @@ export function writes(t: EventTarget | null): 'text' | 'dial' | undefined {
 }
 export interface Options {
   hands: Hands; layout: Layout; context: () => Context;
-  /** A thumb on the lower left moves instead of turning. */ thumb?: () => boolean;
+  thumb?: (u: number, v: number) => boolean;
+  stick?: (at: { x0: number; y0: number; x: number; y: number; reach: number } | null) => void;
+  flies?: () => boolean;
+  began?: () => void;
   /** Pixels of the picture for a place on the screen. */ place?: (x: number, y: number) => readonly [number, number];
 }
+export const SLOP = 7, HOLD_MS = 550;
 /** Pointer, wheel and fingers on one element. */
-export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<Options, 'thumb' | 'place'> = {}): () => void {
+export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<Options, 'thumb' | 'place' | 'stick' | 'began' | 'flies'> = {}): () => void {
   let down = 0, x = 0, y = 0, skip = 0, tapAt = -1e9, tapX = 0, tapY = 0;
-  const fingers = new Map<number, { x: number; y: number; x0: number; y0: number; thumb: boolean }>(); let most = 0, way = 0, since = 0, pinch: { d: number; x: number; y: number } | undefined;
+  const fingers = new Map<number, { x: number; y: number; x0: number; y0: number; thumb: boolean }>(); let most = 0, way = 0, since = 0, pinch: { d: number; x: number; y: number } | undefined, live = false, held = 0, pushed = 0, resting = 0;
   const locked = () => document.pointerLockElement === el, BUTTON = [0, 2, 1, 3, 4];
   const point = (at: number, px: number, py: number) => { const p = o.place?.(px, py); if (p) say({ at, kind: 'point', x: p[0], y: p[1] }); };
   const buttons = (at: number, now: number) => { for (let i = 0; i < 5; i++) if ((now ^ down) >> i & 1) say({ at, kind: now >> i & 1 ? 'down' : 'up', input: `mouse:${BUTTON[i]}` }); down = now; };
   const free = () => [...fingers.values()].filter(f => !f.thumb);
   const spread = () => { const l = free(), a = l[0]!, b = l[1]!; return { d: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  const onward = (at: number, by: number) => { clearTimeout(resting); if (!by && !pushed) return; pushed = by; say({ at, kind: 'stick', input: 'touch:push', x: 0, y: -by }); if (by) resting = window.setTimeout(() => onward(performance.now(), 0), 90); };
+  let before = 0;
+  const forget = (at: number) => { clearTimeout(held); if (!fingers.size) return; fingers.clear(); pinch = undefined; live = false; clearTimeout(resting); pushed = 0; o.stick?.(null); say({ at, kind: 'gone', device: 'touch' }); };
   const short = () => Math.min(el.clientWidth, el.clientHeight) || 1;
   const off: (() => void)[] = [], on = <K extends keyof HTMLElementEventMap>(t: HTMLElement | Window | Document, k: K | string, f: (e: never) => void, opt?: AddEventListenerOptions) => { t.addEventListener(k, f as EventListener, opt); off.push(() => t.removeEventListener(k, f as EventListener, opt)); };
 
   on(el, 'contextmenu', (e: MouseEvent) => e.preventDefault());
   on(el, 'pointerdown', (e: PointerEvent) => {
     if (e.pointerType !== 'touch') { x = e.clientX; y = e.clientY; if (!locked()) point(e.timeStamp, x, y); buttons(e.timeStamp, e.buttons); return; }
-    const r = el.getBoundingClientRect(), thumb = !!o.thumb?.() && e.clientX - r.left < r.width * 0.4 && e.clientY - r.top > r.height * 0.4 && ![...fingers.values()].some(f => f.thumb);
-    if (!fingers.size) { most = way = 0; since = e.timeStamp; }
+    const r = el.getBoundingClientRect(), thumb = ![...fingers.values()].some(f => f.thumb) && !!o.thumb?.((e.clientX - r.left) / Math.max(1, r.width), (e.clientY - r.top) / Math.max(1, r.height));
+    if (!fingers.size) { most = way = 0; since = e.timeStamp; live = false; }
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, thumb }); most = Math.max(most, fingers.size);
-    if (free().length === 2) pinch = spread();
+    if (free().length === 2) { pinch = spread(); live = false; }
+    clearTimeout(held); if (fingers.size === 1) held = window.setTimeout(() => { const f = fingers.get(e.pointerId); if (!f || fingers.size > 1 || way > SLOP) return; most = 9; const at = performance.now(); point(at, f.x, f.y); say({ at, kind: 'tap', input: 'touch:hold' }); }, HOLD_MS);
   });
   on(window, 'pointermove', (e: PointerEvent) => {
     if (e.pointerType !== 'touch') {
@@ -51,10 +59,22 @@ export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<
       return;
     }
     const f = fingers.get(e.pointerId); if (!f) return;
-    const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; way += Math.abs(dx) + Math.abs(dy);
-    if (f.thumb) { const s = 0.16 * short(), l = Math.max(1, Math.hypot(f.x - f.x0, f.y - f.y0) / s); say({ at: e.timeStamp, kind: 'stick', input: 'touch:thumb', x: (f.x - f.x0) / s / l, y: (f.y - f.y0) / s / l }); return; }
+    let dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; way += Math.abs(dx) + Math.abs(dy);
+    if (f.thumb) { const s = 0.16 * short(), l = Math.max(1, Math.hypot(f.x - f.x0, f.y - f.y0) / s); o.stick?.({ x0: f.x0, y0: f.y0, x: f.x, y: f.y, reach: s }); say({ at: e.timeStamp, kind: 'stick', input: 'touch:thumb', x: (f.x - f.x0) / s / l, y: (f.y - f.y0) / s / l }); return; }
+    const past = (v: number) => Math.sign(v) * Math.min(Math.abs(v), SLOP);
+    if (!live) {
+      if (free().length >= 2 && pinch) {
+        const p = spread(), d = p.d - pinch.d, l = Math.hypot(p.x - pinch.x, p.y - pinch.y); if (Math.max(Math.abs(d), l) < SLOP) return;
+        const k = l ? Math.min(1, SLOP / l) : 0; pinch = { d: Math.max(1, pinch.d + past(d)), x: pinch.x + (p.x - pinch.x) * k, y: pinch.y + (p.y - pinch.y) * k };
+      } else {
+        const X = f.x - f.x0, Y = f.y - f.y0, l = Math.hypot(X, Y); if (l < SLOP) return;
+        dx = X * (1 - SLOP / l); dy = Y * (1 - SLOP / l);
+      }
+      live = true; clearTimeout(held); o.began?.(); 
+    }
     if (free().length >= 2 && pinch) {
       const p = spread(), k = Math.log(p.d / pinch.d) / 0.00145; point(e.timeStamp, p.x, p.y);
+      if (o.flies?.()) { const dt = Math.min(100, Math.max(4, e.timeStamp - before)); before = e.timeStamp; onward(e.timeStamp, Math.max(-1, Math.min(1, .6 * pushed + .4 * Math.log(p.d / pinch.d) / dt * 320))); pinch = p; return; }
       if (k) say({ at: e.timeStamp, kind: 'step', input: k > 0 ? 'touch:out' : 'touch:in', x: Math.abs(k) });
       if (p.x !== pinch.x || p.y !== pinch.y) say({ at: e.timeStamp, kind: 'drag', input: 'touch:drag2', x: p.x - pinch.x, y: p.y - pinch.y });
       pinch = p;
@@ -63,8 +83,8 @@ export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<
   const lift = (e: PointerEvent, cancel: boolean) => {
     if (e.pointerType !== 'touch') { buttons(e.timeStamp, cancel ? 0 : e.buttons & down); return; }
     const f = fingers.get(e.pointerId); if (!f) return;
-    fingers.delete(e.pointerId); if (f.thumb) say({ at: e.timeStamp, kind: 'stick', input: 'touch:thumb', x: 0, y: 0 });
-    pinch = free().length >= 2 ? spread() : undefined;
+    clearTimeout(held); fingers.delete(e.pointerId); if (free().length < 2) onward(e.timeStamp, 0); if (f.thumb) o.stick?.(null); if (f.thumb) say({ at: e.timeStamp, kind: 'stick', input: 'touch:thumb', x: 0, y: 0 });
+    pinch = free().length >= 2 ? spread() : undefined; live = false; for (const g of free()) { g.x0 = g.x; g.y0 = g.y; }
     if (fingers.size || cancel || way > 10 * most || e.timeStamp - since > 350) return;
     point(e.timeStamp, f.x, f.y);
     if (most > 1) { say({ at: e.timeStamp, kind: 'tap', input: most === 2 ? 'touch:tap2' : 'touch:tap3' }); return; }
@@ -72,6 +92,9 @@ export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<
     say({ at: e.timeStamp, kind: 'tap', input: again ? 'touch:double' : 'touch:tap' });
   };
   on(window, 'pointerup', (e: PointerEvent) => lift(e, false)); on(window, 'pointercancel', (e: PointerEvent) => lift(e, true));
+  for (const k of ['touchstart', 'touchend', 'touchcancel'] as const) on(window, k, (e: TouchEvent) => { if (e.touches.length < fingers.size) queueMicrotask(() => { if (e.touches.length < fingers.size) forget(e.timeStamp); }); }, { passive: true });
+  on(window, 'blur', () => forget(performance.now())); on(document, 'visibilitychange', () => { if (document.hidden) forget(performance.now()); });
+  on(document, 'gesturestart', (e: globalThis.Event) => e.preventDefault(), { passive: false });
   // A held pointer points at the middle of the picture.
   on(document, 'pointerlockchange', () => { if (!locked()) return; skip = 2; const r = el.getBoundingClientRect(); point(performance.now(), r.left + r.width / 2, r.top + r.height / 2); });
   on(el, 'wheel', (e: WheelEvent) => {

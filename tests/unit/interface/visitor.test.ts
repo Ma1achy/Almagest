@@ -41,7 +41,7 @@ it('keeps every list clear of the wheel, its signs and the bottom line', () => {
     const g = rig(w, h), { m } = g;
     m.attach(g.engine); m.wake(); g.engine.film.useFilm(g.session, 'portra');
     const clear = (what: string) => {
-      const z = g.draw().zones, fixed = z.filter(x => /^(mode|tool|pad|line)-/.test(x.id)), lists = z.filter(x => /^(row|meter|quick|tab|pass|gauge)/.test(x.id));
+      const z = g.draw().zones, fixed = z.filter(x => /^(mode|tool|pad|line)-/.test(x.id)), lists = z.filter(x => /^(row|meter|quick|strip|value|tab|pass|gauge)/.test(x.id));
       // Keys at their places are no list: the lines at the left end before the bottom line begins.
       if (what.startsWith('keys') && m.lettered(w, h)) {
         expect(lists).toEqual([]); const from = Math.min(...fixed.map(x => x.x)) - 4;
