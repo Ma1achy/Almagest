@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "id": "radar-plank",
+ "base": "sees the ground through cloud and night by its own radio light",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 2417,
+ "step": "now",
+ "need": {
+  "signal": "radio",
+  "wave": 0.055,
+  "sharp": 965,
+  "faint": 1,
+  "field": 20,
+  "aim": "world",
+  "rate": 500000000.0,
+  "work": 2500
+ },
+ "place": {
+  "where": "orbit",
+  "home": 700000.0
+ },
+ "state": {
+  "worn": 0.3
+ },
+ "craft": {
+  "thrift": 2.6
+ }
+}

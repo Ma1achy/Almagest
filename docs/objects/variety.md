@@ -19,7 +19,7 @@ Drawn from the two parent branches, seeds in order, none picked (`before-*.png`)
 
 ## 2. What shapes them now
 
-Every cause is physical and drawn from the object's own seed. No knob sets a shape. Code: `physics/nebular/surroundings.ts`, its twin in `remnant-build.wgsl` (a unit test runs the shader's own functions against it), and the draws in `volume/remnants.ts`.
+Every cause is physical and drawn from the object's own seed. No knob sets a shape. Code: `makers/galaxy/physics/nebular/surroundings.ts`, its twin in `remnant-build.wgsl` (a unit test runs the shader's own functions against it), and the draws in `volume/remnants.ts`.
 
 **One change does most of the work:** each direction now has its own speed, density and swept column. Whether it shines, and in which line, follows from the cooling law. Before, each object drew a random share of its shell to shine.
 

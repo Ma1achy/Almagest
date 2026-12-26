@@ -1,13 +1,13 @@
-// The stored flow in the march (volume/flow.wgsl): shader joints and the integral along a ray.
+// The stored flow in the march (engine/volume/shaders/flow.wgsl): shader joints and the integral along a ray.
 import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { describe, expect, it } from 'vitest';
-import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
-import cull from '../../src/shaders/photometric/tile-cull-count.wgsl?raw';
-import flow from '../../src/shaders/photometric/volume/flow.wgsl?raw';
-import { VT_FLOW_BINDINGS } from '../../src/photometric/volume/bindings';
-import { FLOW_FLOATS, FLOW_MAX } from '../../src/photometric/volume/flow';
-import { withFlow } from '../../src/photometric/volume/flow-wgsl';
-import { VtPrimKind } from '../../src/photometric/volume/layout';
+import { MARCH_WGSL as march } from '../../src/engine/volume/march-wgsl';
+import cull from '../../src/engine/points/shaders/tile-cull-count.wgsl?raw';
+import flow from '../../src/engine/volume/shaders/flow.wgsl?raw';
+import { VT_FLOW_BINDINGS } from '../../src/engine/volume/bindings';
+import { FLOW_FLOATS, FLOW_MAX } from '../../src/engine/volume/flow';
+import { withFlow } from '../../src/engine/volume/flow-wgsl';
+import { VtPrimKind } from '../../src/engine/volume/layout';
 
 describe('the shader joints', () => {
   it('leave nothing in a shader without a stored flow', () => {

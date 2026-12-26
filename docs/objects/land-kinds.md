@@ -44,7 +44,7 @@ Loose ground: stones in halving size classes, ripples as wave packets that fork 
 
 **Same brightness at every distance** (DERIVED, test). The test first failed: cracks grew wider with pixel size without growing fainter, which darkened slate and granite by up to a third in the middle distance. Now granite is 0.213 to 0.220 from half a millimetre to half a metre, basalt 0.090 to 0.098, sandstone 0.356 to 0.373, slate 0.180 to 0.196.
 
-## 3. Hot water (`lands/springs.ts`, `springs2.ts`)
+## 3. Hot water (`makers/land/land-kinds/lands/springs.ts`, `springs2.ts`)
 
 | Piece | Rule | Source |
 |---|---|---|

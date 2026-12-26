@@ -2,7 +2,7 @@
 import { family } from './families/index';
 import { GROWS } from './age';
 import { substance } from './substances';
-import { NONE, NO_ANSWERS, materialRow, type Answers, type MaterialRow } from './types';
+import { NONE, NO_ANSWERS, materialRow, type Answers, type MaterialRow } from '../../core/matter-types';
 
 type Mix = readonly [string, number][];
 interface Made {

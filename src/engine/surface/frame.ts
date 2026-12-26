@@ -1,13 +1,13 @@
 /** What the host works out for one picture before anything is drawn: which things, at which level, where on the screen, and their heads. No graphics card in here. */
 import type { CameraState, FlightFrames } from '../../core/camera';
-import type { BodyFrame } from '../../photometric/body/frame';
-import type { BodyScene } from '../../photometric/body/scene';
+import type { BodyFrame } from '../body/frame';
+import type { BodyScene } from '../body/scene';
 import type { Fields } from '../fields/index';
 import type { Seen } from '../items';
-import type { V3 } from '../matter/types';
+import type { V3 } from '../../core/matter-types';
 
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-/** Id of the frame that turns with a sphere's ground (body/scene.ts). */
+/** Id of the frame that turns with a sphere's ground (engine/body/scene.ts). */
 export const groundOf = (scene: BodyScene, sphere: string): string => `${scene.frame.id}/${sphere}/ground`;
 
 /** The world a thing belongs to: the one whose ground it stands on, else the nearest. */
@@ -24,8 +24,10 @@ export function restKelvin(row: number, f: BodyFrame): number {
   return Math.max(2.7, (at / 4) ** 0.25);
 }
 
+/** Colour of the ground of a sphere, by its id, at a way from its middle, on the ground's axes (kinds/planet/land/store.ts). */
+export type SoilAt = (sphere: string, way: V3) => V3 | null;
 /** What the head of a thing says (head.ts), but for its places in the pool. */
-export function headOf(s: Seen, row: number, f: BodyFrame, fields: Fields, flight: FlightFrames) {
+export function headOf(s: Seen, row: number, f: BodyFrame, fields: Fields, flight: FlightFrames, soilAt?: SoilAt) {
   const c = f.eyeKm[row]!, from = s.at.map((x, k) => x / 1e3 - c[k]!) as unknown as V3, far = Math.hypot(...from), up = s.axes.map(a => dot(a, from) / Math.max(far, 1e-9)) as unknown as V3;
   const star = f.eyeKm[f.sourceRow[0] ?? row]!, way = s.at.map((x, k) => star[k]! - x / 1e3) as unknown as V3, l = Math.max(Math.hypot(...way), 1e-9), sun = s.axes.map(a => dot(a, way) / l) as unknown as V3;
   let wind: V3 = [0, 0, 0], kelvin = restKelvin(row, f);
@@ -34,7 +36,9 @@ export function headOf(s: Seen, row: number, f: BodyFrame, fields: Fields, fligh
     const o = s.offset, l = Math.hypot(...o), m = fields.at('medium', { body: f.order[row]!.id, dir: [o[0] / l, o[1] / l, o[2] / l], radiusM: f.order[row]!.radiusM });
     wind = s.own.map(a => dot(a, m.velocity)) as unknown as V3; kelvin = m.kelvin;
   }
-  return { at: s.at, x: s.axes[0], y: s.axes[1], z: s.axes[2], up, body: row, sun, wind, kelvin, rise_km: far - f.order[row]!.radiusM / 1e3, shown: 1 };
+  const rise = far - f.order[row]!.radiusM / 1e3, l0 = Math.hypot(...s.offset), stands = solid && l0 > 0 && rise - (solid.height ? solid.height(s.offset.map(x => x / l0) as [number, number, number]) * solid.ground.unitPc * 3.0856775814913673e13 : 0) < 0.1;
+  const mine = stands ? soilAt?.(f.order[row]!.id, s.offset) : null, soil = mine ? [...mine.map(x => Math.sqrt(x)), 1] : [0, 0, 0, 0];
+  return { soil, at: s.at, x: s.axes[0], y: s.axes[1], z: s.axes[2], up, body: row, sun, wind, kelvin, rise_km: rise, shown: 1 };
 }
 
 export interface Box { x0: number; y0: number; x1: number; y1: number }

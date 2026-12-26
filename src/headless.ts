@@ -6,9 +6,9 @@ import { missingLight, runFrameLoop } from './session/frame-loop';
 // headless render settles exactly as the app does.
 
 import type { CameraControlMode, CameraState } from './core/camera';
-import type { ObsState, ProceduralGalaxyParams, SurveyPresetId } from './photometric/types';
-import type { BodyScene } from './photometric/body/scene';
-import { INITIAL_SCENARIO } from './photometric/generated/config';
+import type { ObsState, ProceduralGalaxyParams, SurveyPresetId } from './makers/galaxy/types';
+import type { BodyScene } from './engine/body/scene';
+import { INITIAL_SCENARIO } from './engine/config';
 import {
   NO_FLY_INPUT,
   RendererSession,
@@ -32,7 +32,7 @@ export interface HeadlessSessionApi {
   setInstrument: (instrument: { surveyPreset?: SurveyPresetId; obs?: Partial<ObsState> }) => void;
   setCameraMode: (mode: CameraControlMode) => void;
   setCamera: (patch: Partial<CameraState>) => void;
-  /** Put a star system in the scene (photometric/body/scene.ts), or take it out. */
+  /** Put a star system in the scene (engine/body/scene.ts), or take it out. */
   setBodies: (scene: BodyScene | null) => void;
   /** The scene's place in the catalogue's universe, while `obs.universeSky` is on. */
   universe: () => RendererSession['universe'];
@@ -46,7 +46,7 @@ export interface HeadlessSessionApi {
   exposure: () => Promise<number[]>;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
   picture: () => Promise<string>;
-  /** Any number of registered bands, each with a colour (photometric/observe/band-colours.ts); returns what is wrong, if anything. */
+  /** Any number of registered bands, each with a colour (engine/camera/observe/band-colours.ts); returns what is wrong, if anything. */
   bandPalette: RendererSession['applyBandPalette'];
   /** The renderer itself, for tools that must reach inside it. */
   renderer: RendererSession['renderer'];
@@ -62,7 +62,7 @@ declare global {
   interface Window {
     __galaxySession?: HeadlessSessionApi;
     /** Set by a tool before the page loads: called once with the session, before its first frame. */
-    __beforeFrames?: (session: HeadlessSessionApi) => void;
+    __beforeFrames?: (api: HeadlessSessionApi, session: RendererSession) => void;
   }
 }
 
@@ -132,7 +132,7 @@ async function boot(): Promise<void> {
     },
   };
 
-  window.__beforeFrames?.(window.__galaxySession);
+  window.__beforeFrames?.(window.__galaxySession, session);
 
   let lastFrameTime = performance.now();
   const tick = (now: number): void => {

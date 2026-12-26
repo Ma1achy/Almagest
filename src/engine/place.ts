@@ -1,17 +1,17 @@
 /** Fills the ground round the eye: which cells of which kind are wanted, and the kinds' `place` for those that are new, in the workers. */
 import type { Vec3 } from '../core/frames';
-import { direction, faceOf } from '../photometric/body/land/cube';
-import type { Land } from '../photometric/body/land/relief';
+import { direction, faceOf } from '../core/cube';
+import type { Land } from '../kinds/planet/land/relief';
 import type { Fields } from './fields/index';
 import { fieldsWith, groundOfCell } from './fields/near';
 import type { ItemIndex } from './items';
 import { jobKey, type JobSource, type Jobs } from './jobs';
 import { cellKey, type AnyKind, type Cell, type Item, type PlaceContext, type SettingsSpec } from './kind';
-import type { V3 } from './matter/types';
+import type { V3 } from '../core/matter-types';
 import { cellLevel, chanceIn } from './strewn';
 
 /** A world whose ground the eye is near. `eyeM`: from its middle, on the axes that turn with the ground. */
-export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; /** What its relief is made from; none: level ground. */ land?: Land }
+export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; /** How high the ground under the eye lies over the sphere, m; left out: level with it. */ highM?: number; /** What its relief is made from; none: level ground. */ land?: Land }
 
 export { cellLevel };
 /** The middle of a cell, a unit vector, and how far its corners are from it, m. */
@@ -25,8 +25,10 @@ export const inCell = (c: Cell, u: number, v: number): V3 => { const n = 2 ** c.
 
 /** Cells with a part within `reachM` of the ground under the eye. The same for the same eye, in the order of nearness. */
 export function cellsRound(g: NearGround, cellM: number, reachM: number): Cell[] {
-  const l = Math.hypot(...g.eyeM), height = l - g.radiusM, wide2 = reachM ** 2 - Math.max(height, 0) ** 2;
+  const l = Math.hypot(...g.eyeM), height = l - g.radiusM - (g.highM ?? 0), wide2 = reachM ** 2 - Math.max(height, 0) ** 2;
   if (!(wide2 > 0) || !(l > 0)) return [];
+  // Cells wider than the whole world: one has it all, on whichever side the eye is.
+  if (cellM > 4 * g.radiusM) return [{ frame: g.frame, level: 0, at: [0, 0, 0] }];
   const up = g.eyeM.map(x => x / l) as Vec3, wide = Math.min(Math.sqrt(wide2), g.radiusM), level = cellLevel(g.radiusM, cellM), n = 2 ** level;
   const side = Math.abs(up[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], e1 = cross(side as unknown as V3, up), k = 1 / Math.hypot(...e1), a = e1.map(x => x * k) as unknown as V3, b = cross(up, a);
   // Near a corner of the cube a cell is a third as wide: so close together no cell is missed.
@@ -54,7 +56,7 @@ export interface PlaceAsk { kind: string; cell: Cell; ground: NearGround; settin
 export interface Placed { items: Item<any, any>[] }
 
 /** The work of placing, as a source of the one queue. The list of kinds is handed in: the engine names none. */
-export const placing = (kinds: readonly AnyKind[]): JobSource => ({ id: 'place', jobs: { /** One cell can ask for a whole place of an old maker, a minute's work on a busy machine: the crew gives up only at twenty times this. */ cell: { estimateMs: 15000, run: (a: PlaceAsk): Placed => {
+export const placing = (kinds: readonly AnyKind[]): JobSource => ({ id: 'place', jobs: { /** One cell can ask for a whole place of an old maker, a minute's work on a busy machine: the crew gives up only at twenty times this. */ cell: { estimateMs: 15000, alone: (a: PlaceAsk) => kinds.find(k => k.id === a.kind)?.alone && a.kind, run: (a: PlaceAsk): Placed => {
   const kind = kinds.find(k => k.id === a.kind)!, fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), groundOfCell(a.ground.land, a.ground.radiusM, a.cell));
   return { items: [...kind.place!.items(placeContext(kind, a.cell, a.ground, fields, a.settings), a.cell)] };
 } } } });
@@ -86,7 +88,7 @@ export class Placer {
       for (const kind of placed) for (const g of grounds) kind.place!.layers.forEach((l, layer) => cellsRound(g, l.cellM, l.reachM).forEach((c, i, all) => {
         const cell: Cell = { ...c, layer }, name = `${kind.id}|${cellKey(cell)}`, had = this.held.get(name);
         // The eye's own place is no part of the answer: without it the same cell is the same question from everywhere.
-        want.set(name, { kind, cell, there: had?.there ?? false, far: i / all.length, ask: had?.ask ?? { kind: kind.id, cell, ground: { ...g, eyeM: [0, 0, 0] }, settings: settings(kind), on } });
+        want.set(name, { kind, cell, there: had?.there ?? false, far: i / all.length, ask: had?.ask ?? { kind: kind.id, cell, ground: { ...g, eyeM: [0, 0, 0], highM: undefined }, settings: settings(kind), on } });
       }));
       const list = [...want].sort((a, b) => a[1].far - b[1].far || (a[0] < b[0] ? -1 : 1)).slice(0, MOST_CELLS), next = new Map(list);
       for (const [name, h] of this.held) if (!next.has(name) && h.there) { this.index.drop(h.cell, h.kind); changed = true; }

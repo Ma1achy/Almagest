@@ -4,7 +4,7 @@
  */
 import type { Entry, Seen } from '../items';
 import type { PointForm } from '../kind';
-import type { V3 } from '../matter/types';
+import type { V3 } from '../../core/matter-types';
 import { RowLayout, type MaterialRowOf } from '../rows';
 
 /** 32 bytes. An upright spheroid: half its width and half its height, m; its middle from the eye on the view's axes. */

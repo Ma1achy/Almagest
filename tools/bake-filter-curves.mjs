@@ -6,7 +6,7 @@
 // A line is a delta in wavelength, so its weight in a filter is the
 // throughput at the observed line wavelength, not a 256-bin average.
 // Reads the SVO curves already in data/instruments/filters and writes
-// src/photometric/physics/data/filter-curves.json: per registered band, the
+// src/makers/galaxy/physics/data/filter-curves.json: per registered band, the
 // curve where T > 1e-4 of peak, resampled to at most 128 points (linear
 // interpolation preserves the shape of every narrowband curve to < 0.3 %),
 // plus the band normalisations from the full-resolution curve.
@@ -56,7 +56,7 @@ for (const f of registry.filters) {
     t: curveT,
   };
 }
-const dest = path.join(PKG, 'src/photometric/physics/data/filter-curves.json');
+const dest = path.join(PKG, 'src/makers/galaxy/physics/data/filter-curves.json');
 fs.writeFileSync(dest, JSON.stringify({
   provenance: 'tools/bake-filter-curves.mjs from data/instruments/filters (SVO Filter Profile Service curves, see data/instruments/registry.json svo_citation).',
   bands: out,

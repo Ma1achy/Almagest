@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "id": "heavy-throw",
+ "base": "ten tonnes toward the high ring, solids beside a cold core",
+ "step": 2,
+ "people": "harbour-city-now",
+ "seed": 25,
+ "kind": "rocket",
+ "when": 1996,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "solid",
+   "hydrogen",
+   "hydrogen"
+  ],
+  "side": 2,
+  "core": 0.12,
+  "lift": 1.7
+ },
+ "need": {
+  "load": 8500,
+  "more": 2400
+ },
+ "place": {},
+ "look": {
+  "tank": "foam"
+ },
+ "state": {}
+}

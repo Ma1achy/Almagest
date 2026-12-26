@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import comp from '../../src/shaders/photometric/dust-composition.wgsl?raw';
+import comp from '../../src/engine/volume/shaders/dust-composition.wgsl?raw';
 import {
   draineAlbedo, draineG, dustCompositionUniform, f99, f99Relative, qPAH, rVFromDensity,
-} from '../../src/photometric/physics/dust/composition';
+} from '../../src/makers/galaxy/physics/dust/composition';
 
 describe('dust composition', () => {
   test('Fitzpatrick 1999 reproduces its defining colours', () => {

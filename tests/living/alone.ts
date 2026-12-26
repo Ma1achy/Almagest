@@ -1,18 +1,18 @@
 /** A living planet drawn by the engine's own body pass and nothing else (no galaxy, telescope or film): quick looks and numbers. Imported by a page served by vite (tools/living/alone.mjs). */
 import { cameraFocalPx, defaultCamera, type CameraState } from '../../src/core/camera';
 import { convertVector } from '../../src/core/frames';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
-import { BodyPass } from '../../src/photometric/body/pass';
-import { radiance } from '../../src/photometric/body/planck';
-import { systemFrames, twoSuns, AU_M, type BodyScene } from '../../src/photometric/body/scene';
-import { makePage } from '../../src/photometric/body/land/page';
-import { world, groundHeight, type World } from '../../src/photometric/body/land/relief';
-import { finestLevel } from '../../src/photometric/body/land/cube';
-import { livingScene } from '../../src/photometric/body/living/scenes';
-import { globeOf } from '../../src/photometric/body/living/relief';
-import type { Planet, WorldName } from '../../src/photometric/body/living/record';
-import type { V3 } from '../../src/photometric/body/light';
-import { flightFrames } from '../../src/photometric/scene/frames';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
+import { BodyPass } from '../../src/engine/body/pass';
+import { radiance } from '../../src/core/planck';
+import { systemFrames, twoSuns, AU_M, type BodyScene } from '../../src/engine/body/scene';
+import { makePage } from '../../src/kinds/planet/land/page';
+import { world, groundHeight, type World } from '../../src/kinds/planet/land/relief';
+import { finestLevel } from '../../src/core/cube';
+import { livingScene } from '../../src/kinds/planet/living/scenes';
+import { globeOf } from '../../src/kinds/planet/living/relief';
+import type { Planet, WorldName } from '../../src/kinds/planet/living/record';
+import type { V3 } from '../../src/core/sunlight';
+import { flightFrames } from '../../src/universe/scene-frames';
 import { steps } from '../../src/universe/clock';
 import { cross, place, unit } from '../body/poses';
 
@@ -63,7 +63,7 @@ export async function draw(v: View): Promise<Drawn> {
   const out = dev.createBuffer({ size: w * h * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }), back = dev.createBuffer({ size: w * h * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), q = dev.createCommandEncoder(), p = q.beginComputePass();
   p.setPipeline(read); p.setBindGroup(0, dev.createBindGroup({ layout: read.getBindGroupLayout(0), entries: [{ binding: 0, resource: pass.light.createView() }, { binding: 1, resource: { buffer: out } }, { binding: 2, resource: pass.through.createView() }, { binding: 3, resource: pass.dist.createView() }] })); p.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); p.end(); q.copyBufferToBuffer(out, 0, back, 0, w * h * 16); dev.queue.submit([q.finish()]);
   await back.mapAsync(GPUMapMode.READ); const words = new Uint32Array(back.getMappedRange().slice(0)); back.destroy(); out.destroy();
-  const { unpackLight } = await import('../../src/photometric/gpu/packed-light'), W = scene.spheres.find(x => x.id === 'world')!, S = scene.spheres[0]!, d = Math.hypot(...add(W.position, S.position, -1));
+  const { unpackLight } = await import('../../src/engine/gpu/packed-light'), W = scene.spheres.find(x => x.id === 'world')!, S = scene.spheres[0]!, d = Math.hypot(...add(W.position, S.position, -1));
   // White: a matt wall that sends back all of the first sun's light; the view's pixels are of one arcsecond squared by the call above.
   const sr = (Math.PI / 648000) ** 2, white = um.map(x => radiance(S.temperatureK, x) * (S.radiusM / d) ** 2 * sr), rgb = new Float32Array(3 * w * h); let bad = 0;
   const light = unpackLight(Uint32Array.from({ length: w * h }, (_, i) => words[4 * i]!));

@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "horseshoe-mirror",
+ "base": "one great ribbed mirror in a yoke that lets it reach the pole",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 3452,
+ "step": "iron",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 1,
+  "faint": 26.0,
+  "field": 0.3
+ },
+ "place": {
+  "where": "peak"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

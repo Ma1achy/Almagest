@@ -1,0 +1,10 @@
+# A hind grazes, throws up her head, and goes
+camera off=.6,-3.9,.25 fov=36 size=960,540
+view sun 305 20
+view spp 10
+view cloud .2
+view shaded 1
+animal hind kind=red-deer pose=rest seed=3 at=0,0 budget=.9 mass=120
+act 0 graze=1
+act 1.2 alert=1
+act 2.0 speed=6 hurry=1 alert=.6

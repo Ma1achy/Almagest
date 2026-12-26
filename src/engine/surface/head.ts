@@ -32,5 +32,7 @@ export const HEAD = new RowLayout({ fixed: {
   pieces: 'u32',
   /** Radians a pixel of the picture is wide in its middle. The sun view is told the picture's too: a shadow follows what is seen. */
   pixel: 'f32',
+  /** Of the ground it stands on: roots of the shares it sends back in the bands; the last 0: nobody knows, and the mean of its world stands in. */
+  soil: 'unorm4',
 } });
 export const headCode = () => HEAD.wgsl('head', 'Head');

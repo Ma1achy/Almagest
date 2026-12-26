@@ -1,0 +1,12 @@
+[package]
+name = "dinosaurs"
+version = "0.1.0"
+edition = "2021"
+description = "Coats, poses and casts for bodies grown by ../body. No packages."
+[dependencies]
+body = { path = "../body" }
+reptiles = { path = "../reptiles" }
+animals-2 = { path = "../animals-2" }
+creature-generator = { path = "../creature-generator" }
+motion = { package = "rosse-motion", path = "../../../motion/core" }
+feathers = { package = "rosse-feathers", path = "../feathers" }

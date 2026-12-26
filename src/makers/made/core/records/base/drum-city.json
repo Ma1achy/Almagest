@@ -1,0 +1,37 @@
+{
+ "v": 1,
+ "id": "drum-city",
+ "base": "a city that turns: ground inside a drum, day from a pipe of sunlight",
+ "people": "people-2130",
+ "seed": 31,
+ "kind": "drum",
+ "craft": {
+  "strength": 600000000.0,
+  "density": 7850,
+  "piece": 30,
+  "join": "weld",
+  "cell": 0.35,
+  "trad": 330
+ },
+ "need": {
+  "crew": 9000,
+  "each": 22000,
+  "work": 350000000.0,
+  "gravity": 8.8,
+  "radius": 900,
+  "length": 2600,
+  "pressure": 70000.0,
+  "ground": 9000,
+  "supply": 150,
+  "sunlight": 2950000000.0
+ },
+ "place": {
+  "sun": 1361,
+  "shade": 0.02,
+  "sink": 150
+ },
+ "state": {
+  "worn": 0.4,
+  "done": 0.8
+ }
+}

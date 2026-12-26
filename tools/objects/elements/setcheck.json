@@ -1,0 +1,134 @@
+{
+"star-forming region": {
+"union": [
+0.17,
+0.002,
+"mid IR"
+],
+"scatter_dex": 0.1,
+"scatter": [
+3.52,
+0.237
+]
+},
+"planetary nebula": {
+"union": [
+0.11,
+0.005,
+"mid IR"
+],
+"scatter_dex": 0.1,
+"scatter": [
+15.41,
+0.259
+]
+},
+"old remnant (130 km/s shock)": {
+"union": [
+0.15,
+0.002,
+"near IR"
+],
+"scatter_dex": 0.1,
+"scatter": [
+6.7,
+0.238
+]
+},
+"oxygen-rich knot": {
+"union": [
+0.41,
+0.011,
+"UV"
+],
+"scatter_dex": 0.2,
+"scatter": [
+33.06,
+0.384
+]
+},
+"Crab filament": {
+"union": [
+0.01,
+0.0,
+"near IR"
+],
+"scatter_dex": 0.15,
+"scatter": [
+39.3,
+0.911
+]
+},
+"core-collapse debris, X-ray": {
+"union": [
+0.24,
+0.011,
+"soft X"
+],
+"scatter_dex": 0.2,
+"scatter": [
+16.88,
+0.595
+]
+},
+"Ia debris, X-ray": {
+"union": [
+1.05,
+0.027,
+"hard X"
+],
+"scatter_dex": 0.2,
+"scatter": [
+17.81,
+0.817
+]
+},
+"swept-up shell, X-ray": {
+"union": [
+0.02,
+0.004,
+"soft X"
+],
+"scatter_dex": 0.1,
+"scatter": [
+1.23,
+0.092
+]
+},
+"hot bubble or halo": {
+"union": [
+0.0,
+0.0,
+"mid IR"
+],
+"scatter_dex": 0.1,
+"scatter": [
+8.83,
+0.178
+]
+},
+"Ia debris, day 250": {
+"union": [
+0.09,
+0.008,
+"near IR"
+],
+"scatter_dex": 0.2,
+"scatter": [
+18.55,
+0.336
+]
+},
+"core-collapse debris, day 300": {
+"union": [
+0.07,
+0.008,
+"near IR"
+],
+"scatter_dex": 0.2,
+"scatter": [
+47.92,
+0.43
+]
+}
+}

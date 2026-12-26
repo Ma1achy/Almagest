@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import field from '../../src/shaders/photometric/stellar-field.wgsl?raw';
-import common from '../../src/shaders/photometric/dust-volume-common.wgsl?raw';
+import field from '../../src/engine/volume/shaders/stellar-field.wgsl?raw';
+import common from '../../src/engine/volume/shaders/dust-volume-common.wgsl?raw';
 
 function evaluate(source: string, body: string, count: number) {
   const code = source + `

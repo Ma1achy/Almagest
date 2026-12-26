@@ -1,6 +1,6 @@
 // Draws the ground state: height, colour and gloss at a point, at any pixel size. It reads the state row and what the rock is made of. It knows no process, no world and no kind of ground by name.
 import { BD, C, W, bed, bit, c2, c3, crest, f2, f3, hash, hex, mix, n2, n3, sat, smooth, wave } from '../land-kinds/lib.ts'; import { type RGB, blend, coat } from '../land-kinds/light.ts'; import { type Out, type Site, over, stain, tint } from '../land-kinds/tiles.ts'; import { lichen } from '../land-kinds/matter.ts';
-import type { Stone } from '../../../src/photometric/body/land/history/stone.ts'; import { G } from '../../../src/photometric/body/land/history/state.ts'; import { CL, EL, IL, LL, SP, clast, splits } from './cells.ts';
+import type { Stone } from '../../../src/makers/land/history/stone.ts'; import { G } from '../../../src/makers/land/history/state.ts'; import { CL, EL, IL, LL, SP, clast, splits } from './cells.ts';
 /** The rock's own colours, from its minerals. */
 export interface Body { r: Stone; c: RGB; grains: { c: RGB; upto: number }[]; seed: number; clear: number }
 const RUST = coat('goethite'), DARK = coat('manganese'), FROST = blend({ snow: 1 }), SALT = blend({ halite: 0.95, clay: 0.02, gypsum: 0.03 }), LIME = blend({ calcite: 0.9, clay: 0.08, goethite: 0.01 }), GRASS = blend({ grass: 0.5, dryGrass: 0.5 }), STRAW = blend({ dryGrass: 1 }), MICA = blend({ biotite: 1 }), MOSS = blend({ moss: 0.8, humus: 0.2 }), DEEP = blend({ ice: 1 });

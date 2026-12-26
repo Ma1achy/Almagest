@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "id": "pole-base",
+ "base": "a base on the rim of an ever-dark crater at a pole",
+ "people": "people-2130",
+ "seed": 21,
+ "kind": "moonbase",
+ "craft": {
+  "strength": 200000000.0,
+  "density": 2800,
+  "piece": 6,
+  "join": "weld",
+  "cell": 0.3,
+  "trad": 315
+ },
+ "need": {
+  "crew": 60,
+  "each": 9000,
+  "work": 1400000.0,
+  "pressure": 70000.0,
+  "supply": 700
+ },
+ "place": {
+  "sun": 1361,
+  "shade": 0.12,
+  "sink": 110
+ },
+ "state": {
+  "worn": 0.5
+ }
+}

@@ -1,0 +1,66 @@
+# Chamaeleo chamaeleon, grown, snout to vent 125 mm, tail as long. MILLIMETRES. Rest: creeping along a twig of 7 mm half width that runs along x at z = 0.
+body chameleon cell=.36
+bone root - from=0,0,42 len=.5 dir=0
+chain trunk root n=4 len=42 dir=6,0 from=0,0,0
+chain neck trunk4 n=2 len=9 dir=4,0
+bone head neck2 len=33 dir=-3
+chain loin root n=4 len=40 dir=178,196 from=0,0,0
+chain tail loin4 n=30 len=135 splay=10,12,8,4,2,1,0 dir=196,192,194,206,236,290,362,450,555,680
+bone humerus~ trunk3 from=.9,-12,8 len=21 dir=-128 splay=24 r=3.4,2.8,2.6 front=1,0,0 k=1.6
+bone radius~ humerus~ len=17 dir=-50 splay=-24 r=2.7,2.5,2.2 front=1,0,0 k=1.4
+bone femur~ loin3 from=.5,-9,6.5 len=21 dir=-58 splay=28 r=4.0,3.2,2.8 front=1,0,0 k=1.8
+bone tibia~ femur~ len=17 dir=-122 splay=-26 r=2.9,2.6,2.2 front=1,0,0 k=1.4
+bone hand~ radius~ len=3 dir=-70 splay=-4 r=3.0,3.2 front=1,0,0 k=1.4
+bone foot~ tibia~ len=3 dir=-95 splay=-4 r=3.0,3.2 front=1,0,0 k=1.4
+chain gripa~ hand~ n=3 len=13 from=.6,0,1.2 dir=-80,-86 splay=10,-34 r=2.3,2.0,1.6 front=1,0,0 k=1
+chain gripb~ hand~ n=3 len=14 from=.6,0,-1.2 dir=-80,-94 splay=-48,-20 r=2.3,2.0,1.6 front=1,0,0 k=1
+chain gripc~ foot~ n=3 len=13 from=.6,0,1.2 dir=-88,-92 splay=10,-34 r=2.4,2.0,1.6 front=1,0,0 k=1
+chain gripd~ foot~ n=3 len=14 from=.6,0,-1.2 dir=-92,-98 splay=-48,-20 r=2.4,2.0,1.6 front=1,0,0 k=1
+loft bulk k=2.4
+  neck2 .7 11 12 7.4 1.9 2
+  neck1 .5 12 14 7.8 1.8 2
+  trunk4 .5 15.5 20 7.6 1.7 2
+  trunk3 .5 17.5 25 8.6 1.65 2
+  trunk1 .5 18.5 27 9.6 1.65 2
+  loin1 .6 17.6 25.5 9.4 1.65 2
+  loin2 .7 15 20.5 8.4 1.7 2
+  loin3 .7 10.2 13.5 7.6 1.8 2
+  loin4 .8 7.6 8.6 5.9 1.9 2
+  tail2 .5 6.0 6.2 5.0 2 2
+loft whip k=1
+  loin4 .7 7.0 8.0 5.6 1.9 2
+  tail2 .5 6.2 6.4 5.1 2 2
+  tail5 .5 5.2 5.2 4.6 2 2
+  tail9 .5 4.2 4.2 3.9 2 2
+  tail13 .5 3.4 3.4 3.2 2 2
+  tail17 .5 2.7 2.7 2.6 2 2
+  tail21 .5 2.1 2.1 2.0 2 2
+  tail25 .5 1.6 1.6 1.5 2 2
+  tail28 .5 1.2 1.2 1.1 2 2
+  tail30 .8 .8 .8 .8 2 2
+loft skull kind=bone k=1.6
+  neck1 .6 13.5 9.5 5.6 1.6 2.1
+  head .02 18.5 8.6 6.0 1.35 2.1
+  head .18 14.8 7.6 7.8 1.6 2.2
+  head .38 10.4 6.8 8.6 2.1 2.2
+  head .55 7.2 5.6 8.0 2.6 2.3
+  head .74 5.2 4.6 6.0 2.6 2.3
+  head .90 3.2 3.6 3.9 2.4 2.3
+loft jaw kind=bone k=.6
+  neck1 .4 3 5 6 2 2.2 f=-8
+  head .12 2.6 4.4 7.6 2 2.3 f=-7.4
+  head .40 2.2 3.4 8.0 2 2.4 f=-6.6
+  head .68 1.6 2.4 5.9 2 2.4 f=-5.2
+  head .88 1.1 1.5 3.4 2 2.2 f=-4.2
+muscle crest~ head .02 6 6.2 : head .30 6.4 7.6 : head .62 5.0 6.8 : head .84 3.0 4.4  w=1.1 t=.9 roll=60 k=.7 tend=0,0
+muscle shoulder~ trunk3 .4 2 8.2 : humerus .2 1 0 : humerus .6 .8 0  w=5,4,2 t=2.6 k=2.2
+muscle thigh~ loin2 .5 0 8 : femur .3 1 1 : femur .8 .8 .6  w=5,4.4,2 t=2.8 k=2.2
+eye eye~ head .50 .6 7.4 r=5.2 yaw=70 pitch=6 open=.36 h=.33,.33 lid=1.0
+cut nostril~ k=.15
+  head .90 .5 .5 .5 f=1.0 o=3.0
+  head .90 .5 .5 .5 f=1.2 o=5
+groove lipline~ head 1.04 -2.7 0 : head .96 -2.9 2.0 : head .80 -3.5 5.0 : head .55 -4.5 8.2 : head .30 -4.9 9.0 : head .10 -4.6 8.2  w=.9 t=.12 roll=90 tend=0,.1 k=.15
+fine eyes~ head .5 .6 9 r=7 edge=.4
+skin * thick=.1 gap=.4 slide=.2 edge=.85
+skin head thick=.06 gap=.08 slide=.05 edge=.5
+skin grip*,hand,foot,tail* thick=.04 gap=.06 slide=.1 edge=.5

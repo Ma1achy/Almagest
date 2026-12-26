@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "id": "bomb-ship",
+ "base": "pushed by small suns under a steel plate; legal nowhere",
+ "step": 5,
+ "people": "harbour-city-now",
+ "seed": 55,
+ "kind": "ship",
+ "when": 2065,
+ "craft": {
+  "join": "bolt",
+  "drive": "pulse",
+  "sym": 3,
+  "soft": 1
+ },
+ "need": {
+  "load": 400000,
+  "crew": 40,
+  "days": 400,
+  "speed": 30000,
+  "burn": 0.15
+ },
+ "place": {
+  "sun": 400,
+  "shade": 0
+ },
+ "look": {},
+ "state": {}
+}

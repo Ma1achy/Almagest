@@ -1,0 +1,43 @@
+{
+ "v": 1,
+ "id": "kite-home",
+ "base": "fliers glide home in a craft that is mostly wing",
+ "step": 3,
+ "people": "wing-folk",
+ "seed": 107,
+ "kind": "rocket",
+ "when": 1981,
+ "craft": {
+  "join": "spun",
+  "sym": 6,
+  "fuel": [
+   "kero",
+   "hydrogen"
+  ],
+  "side": 2,
+  "core": 0.2,
+  "lift": 1.45,
+  "engines": 2,
+  "wing": 2.6,
+  "slim": 6.5
+ },
+ "need": {
+  "load": 5000,
+  "crew": 12,
+  "days": 9,
+  "back": "wings"
+ },
+ "place": {
+  "g": 5.6,
+  "r": 4900000.0,
+  "air": 2.1,
+  "p": 100000.0,
+  "h": 13500,
+  "t": 284,
+  "turn": 250
+ },
+ "look": {
+  "tank": "straw"
+ },
+ "state": {}
+}

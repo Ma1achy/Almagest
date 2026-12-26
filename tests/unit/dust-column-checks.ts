@@ -1,11 +1,11 @@
-import { USE_GAS_FIELD } from '../../src/photometric/physics/galaxy-model';
-import { sightlines, solarCamera } from '../../src/photometric/dust-metrics';
+import { USE_GAS_FIELD } from '../../src/makers/galaxy/physics/galaxy-model';
+import { sightlines, solarCamera } from '../../src/makers/galaxy/dust-metrics';
 import { defaultCamera } from '../../src/core/camera';
-import { CameraStarfieldRefiner } from '../../src/photometric/subsystems/camera-starfield';
-import { tierBudgets } from '../../src/photometric/subsystems/galaxy-field';
+import { CameraStarfieldRefiner } from '../../src/makers/galaxy/subsystems/camera-starfield';
+import { tierBudgets } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import { it, expect } from 'vitest';
-import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { quatToMat3 } from '../../src/photometric/scene/deformation';
+import { generateProceduralSplats, PRESETS } from '../../src/makers/galaxy/procedural';
+import { quatToMat3 } from '../../src/makers/galaxy/scene/deformation';
 import {
   metaArchetype,
   metaFlags,
@@ -13,7 +13,7 @@ import {
   Word,
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatArchetype,
-} from '../../src/photometric/types';
+} from '../../src/makers/galaxy/types';
 
 // Read the actual packed scene, including half-precision optical depths.
 const seed = 628;
