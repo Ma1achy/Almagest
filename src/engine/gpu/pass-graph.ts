@@ -168,8 +168,13 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
   }
 
   /** Names of the passes `execute` would encode for this context, in order. */
-  plan(ctx: C): string[] {
-    return this.passes.filter((p) => !p.enabled || p.enabled(ctx)).map((p) => p.name);
+  plan(ctx: C, through?: string): string[] {
+    const names: string[] = [];
+    for (const pass of this.passes) {
+      if (!pass.enabled || pass.enabled(ctx)) names.push(pass.name);
+      if (pass.name === through) break;
+    }
+    return names;
   }
 
   tap(name: T): TapDecl {

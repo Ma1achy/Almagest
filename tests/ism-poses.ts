@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 // Read, not imported: Playwright's Node loader rejects bare JSON imports.
 const windows = JSON.parse(readFileSync(
-  new URL('../src/makers/galaxy/physics/data/ism-reference/earth-windows.json', import.meta.url), 'utf8',
+  new URL('../tools/ism-distill/earth-windows.json', import.meta.url), 'utf8',
 )) as { width: number; longitudes: number[]; signs: number[]; bands: { name: string; bDeg: number[]; height: number }[] };
 
 export interface Scene { preset: string; params: Record<string, unknown> }

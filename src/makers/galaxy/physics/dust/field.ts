@@ -5,7 +5,6 @@
 // Alpha carries a softened inverse field for the filamentary contribution.
 import { randF32 } from '../../../../core/rng';
 import { STREAM_PHOTO_DUST } from '../../../../core/streams';
-import { f32ToF16Bits } from '../../types';
 import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type Drawn, type GamerParams } from './gamer';
 
 export const DUST_TILE = 64;
@@ -146,9 +145,6 @@ export function bakeDustTile(n = DUST_TILE) {
   }
 }
 
-export const dustTileF16 = (levels = bakeDustTile()) =>
-  levels.map(({ n, data }) => ({ n, data: Uint16Array.from(data, f32ToF16Bits) }));
-
 // ------------------------------------------------------------------ runtime twin
 
 export interface DustFieldParams {
@@ -188,8 +184,6 @@ export function inverseWeight(stars: number, r25Kpc: number) {
   const h = Math.log10(stars / (Math.PI * (1000 * r25Kpc) ** 2 * 100));
   return h >= -1.040841 && h <= .108085 ? Math.max(0, .059197666 + .059866056 * h) : undefined;
 }
-
-export const DUST_FIELD_FLOATS = 32;
 /** dust-field.wgsl DustFieldParams: scale, shape, phase, amp[4] (16 x a_k / sigma_band), gamer (alpha, octave rms, band decay). */
 export function dustFieldUniform(p: DustFieldParams, g: GamerParams = GAMER_DEFAULTS) {
   const { band } = gamerSpectrum(g, p.ratio);
@@ -232,33 +226,6 @@ export function dustFrame(p: DustFieldParams, w: readonly [number, number, numbe
 }
 
 export type TileSampler = (uvw: readonly [number, number, number], lod: number) => readonly [number, number, number, number];
-
-/** Trilinear periodic sampler with mip interpolation over a baked tile (texel centres at (i + .5) / n). */
-export function tileSampler(levels: { n: number; data: Float32Array }[]): TileSampler {
-  const fetch = (lv: { n: number; data: Float32Array }, u: readonly number[]) => {
-    const n = lv.n, out = [0, 0, 0, 0];
-    // All levels are powers of two. Avoid allocating eight index arrays
-    // per sample when measuring whole volumes.
-    const x = u[0]! * n - 0.5, y = u[1]! * n - 0.5, z = u[2]! * n - 0.5;
-    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
-    const tx = x - i, ty = y - j, tz = z - k, mask = n - 1;
-    for (let b = 0; b < 8; b++) {
-      const ix = (i + (b & 1)) & mask, iy = (j + ((b >> 1) & 1)) & mask, iz = (k + (b >> 2)) & mask;
-      const wgt = (b & 1 ? tx : 1 - tx) * (b & 2 ? ty : 1 - ty) * (b & 4 ? tz : 1 - tz);
-      const base = 4 * (ix + n * (iy + n * iz));
-      for (let c = 0; c < 4; c++) out[c]! += wgt * lv.data[base + c]!;
-    }
-    return out;
-  };
-  return (uvw, lod) => {
-    const top = levels.length - 1;
-    const l = Math.min(Math.max(lod, 0), top), l0 = Math.floor(l), fr = l - l0;
-    const a = fetch(levels[l0]!, uvw);
-    if (fr === 0 || l0 === top) return a as [number, number, number, number];
-    const b = fetch(levels[l0 + 1]!, uvw);
-    return a.map((v, i) => v + fr * (b[i]! - v)) as [number, number, number, number];
-  };
-}
 
 /** Where a galaxy-frame point sits in the pattern: its height is taken above the warped midplane, or above a named cloud's own centre (dust-field.wgsl dust_point). */
 export const dustPoint = (p: readonly [number, number, number], height: number): [number, number, number] => [p[0], p[1], height];

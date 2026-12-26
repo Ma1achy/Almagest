@@ -60,14 +60,6 @@ export function buildShellScene(
   };
 }
 
-/**
- * The arcs as ribbons, drawn through a face-on camera (their points are in the plate's frame): a
- * scene with no curves of its own, `lines` 0, and no dust, whose only curves are the arcs.
- */
-export function shellRibbons(scene: ShellScene, arcs: readonly ShellArc[]): RibbonDesc | null {
-  return shellRibbonsLimb(scene, arcs)?.R ?? null;
-}
-
 /** The ribbons of the arcs, and (under `dynAuto` in the scene) the limb windows the view tier sets. */
 export interface ShellLimb {
   R: RibbonDesc;

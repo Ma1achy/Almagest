@@ -1,3 +1,4 @@
+import { columnAt } from '../kinds/planet/living/column';
 import { sub3 } from '../engine/body/system';
 import { sunOver, tide } from '../engine/body/grown';
 import { coreHeatWm2, fieldOf, windAt } from '../kinds/aurora/field';
@@ -14,6 +15,12 @@ const body = entries('planet', 'body', 'one body', 'one record', 'formSystem →
 const birth = entries('planet', 'body', 'one planet', 'one formation record', 'ingredients → radiusOf and ground');
 const air = entries('planet', 'body', 'well mixed', 'one mixture', 'livingPlanet → airOf');
 const sea = entries('planet', 'body', 'open sea', 'one mixture', 'waterOf → sea optics');
+const column = entries('planet', 'body', 'height above surface', 'one hydrostatic column', 'columnAt and vapourKgM2 → takenAt');
+const solution = entries('planet', 'body', 'open sea', 'one equilibrium', 'seawater → dissolved inventory');
+const above = (s: FieldSite) => {
+  const p = s.planet();
+  return p && columnAt(p, s.point.altitudeM ?? 0);
+};
 const magnetic = entries('planet', 'body', 'one body', 'one dynamo', 'magnetOf → aurora');
 const globe = entries('planet', 'globe', N + ' cells per face', 'one terrain sample', 'large and broad → globe');
 const climate = entries('planet', 'globe', A + ' cells per face', 'four nodes', 'globe → weather and ground');
@@ -45,7 +52,7 @@ export const planetFields = [
   body('physics', 'day', 'Spin period', 's', s => Math.abs(s.body()!.day), [], log),
   body('physics', 'gravity', 'Surface gravity', 'm/s²', s => gravity(s.body()!), ['planet.mass', 'planet.radius'], log),
   body('physics', 'mean', 'Mean warmth', 'K', s => s.body()!.warmth, ['system.axis', 'system.eccentricity']),
-  body('physics', 'pressure', 'Surface pressure in the system record', 'Pa', s => s.body()!.air, [], log),
+  body('physics', 'pressure', 'Surface pressure in the system record', 'Pa', s => s.body()!.air, ['planet.gravity', 'planet.mean'], log),
   body('physics', 'light', 'Brightest sun at mean distance', 'W/m²', s => sunOver(s.system()!, s.body()!).flux, [], log),
   body('physics', 'tide', 'Tidal heating of a moon', 'W/m²', s => s.body()!.kind === 'moon' ? tide(s.system()!, s.body()!) : null,
     ['system.period', 'system.eccentricity', 'system.axis', 'system.host', 'planet.radius'], log),
@@ -59,9 +66,9 @@ export const planetFields = [
   magnetic('physics', 'windField', 'Magnetic field in the wind', 'nT', s => windAt(magnet(s)).fieldNt, ['planet.wind'], log),
   magnetic('physics', 'windPressure', 'Wind pressure', 'Pa', s => windAt(magnet(s)).pressurePa, ['planet.wind', 'planet.windDensity'], log),
   birth('generation', 'family', 'Formation family', 'kind', s => s.mix()?.sort),
-  birth('chemistry', 'iron', 'Iron in the solid part', 'solid mass share', s => s.mix()?.iron, ['planet.family'], share),
-  birth('chemistry', 'water', 'Water in the solid part', 'solid mass share', s => s.mix()?.water, ['planet.family'], share),
-  birth('chemistry', 'gas', 'Hydrogen and helium envelope', 'body mass share', s => s.mix()?.gas, ['planet.family', 'planet.mass'], share),
+  birth('chemistry', 'iron', 'Iron in the solid part', 'solid mass share', s => s.mix()?.iron, ['planet.formed', 'system.solidFe', 'planet.delivery'], share),
+  birth('chemistry', 'water', 'Water in the solid part', 'solid mass share', s => s.mix()?.water, ['planet.formed', 'system.waterLine', 'planet.delivery', 'system.solidO'], share),
+  birth('chemistry', 'gas', 'Retained gas from the disc', 'body mass share', s => s.mix()?.gas, ['planet.family', 'planet.formed', 'planet.loss'], share),
   body('generation', 'kind', 'World kind', 'kind', s => worldKind(s.body()!), ['planet.mean', 'planet.gas']),
   company('generation', 'moonDisc', 'Moons from a disc allowed', 'yes/no', s => {
     const c = chances(s);
@@ -88,7 +95,7 @@ export const planetFields = [
     air('chemistry', k, gasNames[k] + ' in dry air', 'molecule share', s => {
       const g = gases(s);
       return g && (g[k] ?? 0);
-    }, ['planet.mean'], share)),
+    }, ['planet.mean', 'planet.air', 'system.age', 'planet.light'], share)),
   air('chemistry', 'n2', 'Nitrogen in dry air', 'molecule share', s => gases(s) && nitrogen(gases(s)!),
     Object.keys(gasNames).map(k => 'planet.' + k), share),
   air('chemistry', 'molar', 'Molar mass of air', 'kg/mol', s => gases(s) && molar(gases(s)!), ['planet.n2']),
@@ -98,7 +105,7 @@ export const planetFields = [
   body('generation', 'ocean', 'Target sea cover', 'share', s => {
     const p = s.planet();
     return p && !p.giant ? p.water : null;
-  }, [], share),
+  }, ['planet.water', 'planet.kind'], share),
   body('generation', 'plants', 'Air and sea allow plants', 'yes/no', s => s.planet() && Number(hasPlants(s.planet()!)),
     ['planet.pressure', 'planet.o2', 'planet.mean'], share),
   body('generation', 'rivers', 'River reaches', 'count', s => s.living() && s.living()!.globe.rivers.length / REACH),
@@ -114,10 +121,20 @@ export const planetFields = [
     const l = s.living();
     return l && readAt(l.globe[key], A, s.point.dir!);
   }, ['planet.mean', 'planet.day', 'planet.height'])),
-  ...missing('planet', 'globe', 'chemistry', 'No element budget from the star', {
-    core: 'Core elements', mantle: 'Mantle elements', crust: 'Crust elements', sea: 'Sea elements', air: 'Air elements',
-    salt: 'Sea salt', acid: 'Sea acidity', oxygen: 'Dissolved oxygen', profile: 'Gas fractions by altitude',
-  }),
+  solution('chemistry', 'salt', 'Dissolved sodium chloride', 'g/kg', s => s.mix()?.solution?.saltGKg,
+    ['planet.crustNa', 'planet.crustCl', 'planet.water', 'system.age', 'planet.mean'], log),
+  solution('chemistry', 'acid', 'Acidity at calcite equilibrium', 'pH', s => s.mix()?.solution?.pH,
+    ['planet.co2', 'planet.pressure', 'planet.mean', 'planet.crustCa'], null, true),
+  solution('chemistry', 'oxygen', 'Oxygen at air saturation', 'mg/kg', s => s.mix()?.solution?.oxygenMgKg,
+    ['planet.o2', 'planet.pressure', 'planet.mean'], log, true),
+  column('physics', 'altitude', 'Height above the surface', 'm', s => above(s) && (s.point.altitudeM ?? 0)),
+  column('physics', 'column', 'Dry pressure at height', 'Pa', s => above(s)?.pressurePa,
+    ['planet.altitude', 'planet.gravity', 'planet.molar', 'planet.pressure', 'planet.mean'], log),
+  column('chemistry', 'profile', 'Water vapour at height', 'molecule share', s => above(s)?.h2o,
+    ['planet.column', 'planet.ocean', 'planet.mean'], log),
+  ...(['n2', 'o2', 'co2', 'ch4', 'h2', 'he', 'so2'] as const).map(g => column('chemistry', 'profile' + g,
+    (g === 'n2' ? 'Nitrogen' : gasNames[g]) + ' at height', 'molecule share', s => above(s)?.[g],
+    ['planet.profile', 'planet.' + g], log, true)),
   ...missing('planet', 'globe', 'physics', 'No local catalogue reading', {
     plates: 'Plate motion', age: 'Crust age', stress: 'Crust stress', currents: 'Sea velocity', tides: 'Tide height',
     iceSheet: 'Ice thickness', cosmic: 'Cosmic rays', turbulence: 'Air turbulence',

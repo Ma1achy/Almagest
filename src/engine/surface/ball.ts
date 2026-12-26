@@ -1,4 +1,5 @@
 /** A ball of 20 n x n triangles: twin of ball_corner in ../kind.wgsl, and a mesh of it for jobs. */
+import { unit } from '../solid/vec';
 import type { V3 } from '../../core/matter-types';
 
 const A = 0.525731112, B = 0.850650808;
@@ -41,4 +42,9 @@ export function packNormal(n: V3): number {
   const l = Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]), x = n[0] / l, y = n[1] / l, s = (v: number) => v >= 0 ? 1 : -1;
   const [a, b] = n[2] < 0 ? [(1 - Math.abs(y)) * s(x), (1 - Math.abs(x)) * s(y)] : [x, y], w = (v: number) => Math.round(Math.min(Math.max(v, -1), 1) * 32767) & 0xffff;
   return (w(b) << 16 | w(a)) >>> 0;
+}
+
+export function unfolded(x: number, y: number) {
+  const z = 1 - Math.abs(x) - Math.abs(y);
+  return unit(z >= 0 ? [x, y, z] : [(1 - Math.abs(y)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (y < 0 ? -1 : 1), z]);
 }

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { bodyTraceCode } from '../../src/engine/body/pass';
+import { bodyTraceCode, markedTrace } from '../../src/engine/body/pass';
 import { BALL_FLOATS } from '../../src/engine/body/frame';
 import { shortTrace } from '../../src/engine/body/tile-code';
 import { tileRow } from '../body/loops';
@@ -30,5 +30,5 @@ it.each([['points', .004], ['faces', .036]] as const)('keeps packed light, trans
   expect(direct[8 * 4 + 3]).not.toBe(0);
   const origins = new Uint32Array(4096);
   origins.set(tileRow(16, 0).reverse());
-  expect(draw(shortTrace(trace, kind, false), sine, origins)).toEqual(direct);
+  expect(draw(shortTrace(markedTrace(), kind, false), sine, origins)).toEqual(direct);
 });

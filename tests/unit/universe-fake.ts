@@ -1,3 +1,5 @@
+import type { HeadlessSessionApi } from '../../src/headless';
+import { USUAL_UNIVERSE } from '../../src/names/universe';
 // A small universe that answers like the workers of pool.ts, at once: four galaxies of the census at places given by hand.
 import { HOME } from '../../src/session/universe';
 import { readFileSync } from 'node:fs';
@@ -49,3 +51,10 @@ export function fake(asked: Call[] = [], most: () => FarEntries = entries): Post
   }, onmessage: null };
   return p;
 }
+
+export function openHome(s: Pick<HeadlessSessionApi, 'setInstrument' | 'setCamera'>, width: number, height: number) {
+  s.setInstrument({ obs: { universeSeed: USUAL_UNIVERSE, universeAt: keyOf(HOME), redshiftZ: 0,
+    enableDeepField: true, freezeDetectorNoise: true, presentMode: 1, shaderDebugMode: 0, cameraPreset: 'ideal_space' } });
+  s.setCamera({ mode: 'fly', width, height, fovYDeg: 60, winding: 1, digitalZoom: 1, flyVel: [0, 0, 0], flyPos: [0, 0, 0] });
+}
+

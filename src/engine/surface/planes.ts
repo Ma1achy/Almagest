@@ -45,5 +45,3 @@ export class Planes {
   get strips(): { top: number; rows: number }[] { return Array.from({ length: Math.ceil(this.height / this.rows) }, (_, i) => ({ top: i * this.rows, rows: Math.min(this.rows, this.height - i * this.rows) })); }
   all(): { destroy(): void }[] { return [this.dry, this.unlit, ...this.sunny ? [this.sunny] : [], this.light, this.what, this.form, this.depth, this.layer.light, this.layer.through, this.layer.dist, ...this.mirrored ? [this.mirrored.light] : [], ...this.both ? [this.both] : [], ...this.bare ? [this.bare] : [], ...this.tint ? [this.tint] : []]; }
 }
-/** Bytes on the graphics card for a picture of this size. */
-export const planeBytes = (width: number, height: number): number => width * Math.max(8, 8 * Math.ceil(height / 8 / STRIPS)) * (SAMPLES * 20 + 12) + width * height * 20;

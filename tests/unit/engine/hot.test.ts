@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { ModuleNode } from 'vite';
 import { affected, type Edit } from '../../../tools/page/hot';
 import { readers, replaceRecords } from '../../../tools/page/changes';
@@ -9,6 +9,8 @@ import { Things } from '../../../src/engine/things';
 import { onSite } from '../../../src/engine/scene';
 import * as surface from '../../../src/engine/surface/pipes';
 import { jobKey } from '../../../src/engine/jobs';
+import { placing } from '../../../src/engine/place';
+import type { CrewCall, CrewNews, CrewStep } from '../../../src/engine/crew';
 
 const edit: Edit = { file: 'src/kinds/template/template.wgsl', kinds: ['template'], stamp: 42, text: 'first\nBAD', fields: false, surface: false };
 
@@ -100,4 +102,35 @@ it('does not pass a late reply from the old maker to the new request', async () 
   const made = new Map(jobs.take(fresh, Infinity).map(d => [d.key, d.made]));
   expect(made.get(second)).toEqual({ from: 'new' });
   expect(made.get(first)).toEqual({ from: 'old' });
+});
+
+it('keeps paused work on its original maker and uses new makers and system jobs after an edit', async () => {
+  const replies: unknown[] = [];
+  const scope = { onmessage: null! as (message: { data: CrewCall | CrewNews | CrewStep }) => Promise<void>,
+    postMessage: (reply: unknown) => replies.push(reply) };
+  vi.stubGlobal('self', scope);
+  vi.doMock('../../../tools/page/worker-edit', () => ({
+    workerEdit: async (revision: number) => ({ placing, KINDS: [{ ...template, jobs: { fine: {
+      run: () => ({ revision }), *steps() { yield; return { revision }; },
+    } } }] }),
+  }));
+  try {
+    await import('../../../src/kinds/worker');
+    const send = (data: CrewCall | CrewNews | CrewStep) => scope.onmessage({ data });
+    const request = { source: template.id, job: 'fine', data: {} };
+    await send({ topic: 'kind edit', value: 1 });
+    await send({ id: 1, ...request, slices: true });
+    await send({ topic: 'kind edit', value: 2 });
+    await send({ id: 2, ...request });
+    await send({ id: 1, step: 'resume' });
+    const spec = { seed: 10, mass: 1, age: 4, metals: 0 };
+    await send({ id: 3, source: 'star-system', job: 'record', data: spec });
+    expect(replies).toMatchObject([
+      { id: 1, paused: true }, { id: 2, made: { revision: 2 } }, { id: 1, made: { revision: 1 } },
+      { id: 3, made: { spec } },
+    ]);
+  } finally {
+    vi.doUnmock('../../../tools/page/worker-edit');
+    vi.unstubAllGlobals();
+  }
 });

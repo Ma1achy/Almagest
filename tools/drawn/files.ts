@@ -19,12 +19,15 @@ export function readPng(path: string) {
   return { w, h, ch, data: a };
 }
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
-export function writePng(path: string, w: number, h: number, rgb: Uint8Array) {
+export function pngBytes(w: number, h: number, rgb: Uint8Array) {
   const raw = Buffer.alloc((3 * w + 1) * h); for (let y = 0; y < h; y++) Buffer.from(rgb.buffer, rgb.byteOffset + 3 * w * y, 3 * w).copy(raw, y * (3 * w + 1) + 1);
   const chunk = (t: string, d: Buffer) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4, 'latin1'); d.copy(b, 8); let c = 0xffffffff; for (let i = 4; i < 8 + d.length; i++) c = TABLE[(c ^ b[i]!) & 255]! ^ (c >>> 8); b.writeUInt32BE((c ^ 0xffffffff) >>> 0, 8 + d.length); return b; };
   const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 4 })), chunk('IEND', Buffer.alloc(0))]);
+}
+export function writePng(path: string, w: number, h: number, rgb: Uint8Array) {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 4 })), chunk('IEND', Buffer.alloc(0))]));
+  writeFileSync(path, pngBytes(w,h,rgb));
 }
 /** One of the owner's sheets, cut into cells with their own smaller copies. */
 export function sheet(name: string, folder = 'assets/drawings/bitmap'): Sheet & { meta: Record<string, any> } {

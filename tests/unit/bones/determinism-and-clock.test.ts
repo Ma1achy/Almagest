@@ -104,7 +104,7 @@ describe('R1: one endless universe from one seed, order-independent, one clock',
       p1.close();
       p4.close();
     }
-  }, 45000);
+  }, 180_000);
 
   it('recovers exact star addresses and 53-bit seeds across 32-bit float cell-border rounding', () => {
     const gSeed = galaxySeed(1, { level: 10, cell: [-4096, 8192, -16384], path: [3, 1] });

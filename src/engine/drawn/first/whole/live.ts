@@ -12,7 +12,7 @@
  * counter RNG, so a view is reproducible.
  */
 import { randGaussF } from '../f32math';
-import { randF32 } from '../rng';
+import { randF32 } from '../../../../core/rng';
 import { Stream } from '../streams';
 
 /** The share of a galaxy's mass in its disc tracers (the rest is the core). */

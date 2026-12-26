@@ -12,11 +12,12 @@ export function changes(a,b,path='') {
   }
   return [{ path, before:a, after:b, delta:typeof a === 'number' && typeof b === 'number' ? b-a : undefined }];
 }
-async function pictures(work) {
+export async function pictures(work) {
   const server = await createServer({...settings, server:{...settings.server,middlewareMode:true}});
   try {
-    const { readPng, writePng } = await server.ssrLoadModule('/tools/drawn/files.ts');
-    const { difference, differencePicture } = await server.ssrLoadModule('/src/app/measure/picture.ts');
+    const { readPng, writePng, pngBytes } = await server.ssrLoadModule('/tools/drawn/files.ts');
+    const {median}=await server.ssrLoadModule('/src/app/measure/stats.ts');
+    const { difference, differencePicture, linear, LUMA } = await server.ssrLoadModule('/src/app/measure/picture.ts');
     const read = file => {
       const { w:width,h:height,ch,data } = readPng(file);
       if (!width || !height || ch < 3) usage('Choose RGB or RGBA PNGs');
@@ -24,7 +25,7 @@ async function pictures(work) {
       return {width,height,data:rgba};
     };
     const write = (out, {width,height,data}) => writePng(out,width,height,data.filter((_,i)=>i%4!==3));
-    return work({read,write,difference,differencePicture});
+    return work({read,write,difference,differencePicture,median,pngBytes,linear,LUMA});
   } finally { await server.close(); }
 }
 export function mapPicture({rgba,width,height},out) {
@@ -53,7 +54,7 @@ export function compare(args, {out}) {
     write(out,differencePicture(first,second,1));
     return {out, ...metrics};
   });
-  const [a,b] = args.map(file => { const data = JSON.parse(readFileSync(file,'utf8')); return data.ok === true ? data.result : data; });
+  const [a,b] = args.map(file => { const data = JSON.parse(readFileSync(file,'utf8')); return data.ok === true ? data.data ?? data.result : data; });
   const result = [a,b].every(p=>p?.nodes && p?.timeDeltas) ? changes(profileTimes(a),profileTimes(b)) : changes(a,b);
   if (out) writeFileSync(out,JSON.stringify(result));
   return result;

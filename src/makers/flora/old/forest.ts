@@ -1,6 +1,6 @@
 // The old maker's own text (cloud/living-places adea8756b, photoreal/tools/objects/terrain/forest.ts): only where it imports from is changed, and only `stand` is here. Do not edit; ask it from outside.
 import { sat, smooth } from './kit';
-import { flat } from './noise';
+import { flat } from '../../land/terrain/noise';
 const COST = { noise: 0 };
 /** Density with clearings of every size (area falls with size, none favoured), thinner on steep and on dry ground. d: 0..1 from the map. */
 export function stand(d: number, x: number, y: number, slope: number, seed: number, fp: number): number {

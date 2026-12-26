@@ -9,7 +9,7 @@ import { direction, faceOf } from '../../core/cube';
 import type { V3 } from '../../core/sunlight';
 import { livingSphere } from '../../kinds/planet/living/scenes';
 import { airOf, rayleigh, type Planet } from '../../kinds/planet/living/record';
-import { gasScaleM } from '../../engine/body/air';
+import { gasScaleM } from '../../core/gas-scale';
 import { AU_M, SUN_RADIUS_M, systemFrames, type BodyScene, type Sphere } from '../../engine/body/scene';
 import { flightFrames, sceneFrame } from '../../universe/scene-frames';
 import { spotOf } from '../ground/kept';

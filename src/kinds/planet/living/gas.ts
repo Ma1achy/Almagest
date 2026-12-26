@@ -1,3 +1,4 @@
+import { vapourKgM2, vapourScaleM } from './column';
 /**
  * What gases and drops do to light of any wavelength: depths of a whole column straight down, smoothed over the lines within a band. Round
  * numbers typed from memory of standard spectra (PRIOR), good to a factor of two in the bands and windows; a mean over lines lets the
@@ -32,7 +33,7 @@ export const airWarmth = (p: Planet, lapse: number, hM: number) => Math.max(p.wa
 export function takenAt(p: Planet, scale: number, hM: number, um: number): number {
   const column = p.pressure / p.gravity, share = (g: number, molar: number) => column * g * molar / 28.97, thin = Math.exp(-hM / scale);
   let k = 0;
-  if (wet(p)) { const v = 20 * Math.exp(0.062 * (Math.min(p.warmth, 330) - 288)) / 20, H = 0.27 * scale; k += grown(depthAt(VAPOUR, um), v) * Math.exp(-hM / H) / H; }
+  if (wet(p)) { const v = vapourKgM2(p) / 20, H = vapourScaleM(scale); k += grown(depthAt(VAPOUR, um), v) * Math.exp(-hM / H) / H; }
   // Pressure makes lines wider: the lower air takes more than its share.
   const pressed = thin ** 1.5 * 1.5 / scale;
   if (p.gases.co2) k += grown(depthAt(CARBON, um), share(p.gases.co2, 44) / 6) * pressed;

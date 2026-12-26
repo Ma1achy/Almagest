@@ -5,10 +5,10 @@
  * the maps at its own footprint (vt-fill.wgsl vt_gas_fp). Fill-only.
  */
 import { computePipeline, perDevice } from '../gpu/pipelines';
-import { createGasMapBuilder } from '../../makers/galaxy/physics/dust/gas-compute';
-import { GAS_MAP_R, GAS_PARAM_VEC4, hydrogenPerDust, prepareGasMaps } from '../../makers/galaxy/physics/dust/gas-maps';
-import { evalYoungMidplaneZ } from '../../makers/galaxy/subsystems/galaxy-field';
-import { unevenBounds } from '../../makers/galaxy/physics/gas/uneven';
+import { createGasMapBuilder, gasInputs } from '../../makers/galaxy/physics/dust/gas-compute';
+import { GAS_MAP_R, GAS_PARAM_VEC4, hydrogenPerDust } from '../../makers/galaxy/physics/dust/gas-maps';
+import { vtMidplaneRange, vtMidplaneRows } from './midplane';
+export { vtMidplaneRange, vtMidplaneRows };
 import { unevenGasPipe, unevenRows } from './uneven-gpu';
 import type { AnalyticDiscGas } from '../../makers/galaxy/physics/gas/gas-field';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
@@ -92,7 +92,13 @@ fn main(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) lane: 
 const BOUNDS_BYTES = 1024 * 32;
 
 /** `layer`: where its maps go; absent: its place in the list. */
-export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext; layer?: number }
+export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext; layer?: number; inputs?: GasLayerInputs }
+
+export type GasLayerInputs = ReturnType<typeof gasLayerInputs>;
+export function gasLayerInputs(ctx: GalaxyStructureContext, n = GAS_MAP_R, gas = ctx.gas!) {
+  const prep = gasInputs(gas, ctx, n);
+  return { prep, midplane: vtMidplaneRows(gas, ctx, prep.rows, n), hydrogen: hydrogenPerDust(gas, prep.rMin, prep.lnSpan) };
+}
 
 const levelPipes = perDevice(async (device: GPUDevice) => {
   const pipe = (code: string, label: string) => computePipeline(device, label, { layout: 'auto', compute: { module: device.createShaderModule({ code, label }), entryPoint: 'main' } });
@@ -146,13 +152,12 @@ export class VtGasMaps {
   /** Make one galaxy's maps, whole, in its own layers. No word of another layer is written. */
   async put(layer: number, c: VtGasComponent): Promise<void> {
     const { device, n, maps, params } = this, levels = Math.log2(n) + 1;
-    const build = await createGasMapBuilder(device), { mip, copy, bounds } = await levelPipes(device);
+    const [build, { mip, copy, bounds }] = await Promise.all([createGasMapBuilder(device), levelPipes(device)]);
     const view = (l: number, a: number) => maps.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 });
-    const prep = prepareGasMaps(c.gas, c.ctx, n, n, true);
-    const midplane = vtMidplaneRows(c.gas, c.ctx, prep.rows, n);
-    this.layers[layer] = { kept: prep.kept, lent: (prep as { lent?: number }).lent ?? 0, params: prep.params, hydrogen: hydrogenPerDust(c.gas, prep.rMin, prep.lnSpan), clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane };
+    const { prep, midplane, hydrogen } = c.inputs ?? gasLayerInputs(c.ctx, n, c.gas);
+    this.layers[layer] = { kept: prep.kept, lent: (prep as { lent?: number }).lent ?? 0, params: prep.params, hydrogen, clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane };
     device.queue.writeBuffer(params, layer * GAS_PARAM_VEC4 * 16, prep.params);
-    const g = build(c.gas, c.ctx, n);
+    const g = build(c.gas, c.ctx, n, prep);
     const uneven = c.ctx.uneven && { pipe: await unevenGasPipe(device), made: [unevenRows(c.ctx.uneven), Float32Array.from(prep.rows.flatMap(q => [q.r / c.gas.tables.kpcPerUnit, q.offset, 0, 0]))].map(data => {
       const b = device.createBuffer({ label: 'uneven', size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       device.queue.writeBuffer(b, 0, data);
@@ -206,29 +211,4 @@ export class VtGasMaps {
   }
 
   destroy() { this.maps.destroy(); this.params.destroy(); this.bounds?.destroy(); }
-}
-
-/** The maps' aux.x (young mid-plane: warp and corrugation) bounded per radial row over azimuth (min, max; local units). */
-export function vtMidplaneRows(gas: { tables: { kpcPerUnit: number } }, ctx: Parameters<typeof evalYoungMidplaneZ>[0],
-  rows: readonly { r: number; offset: number }[], nPhi: number): Float32Array {
-  const out = new Float32Array(2 * rows.length);
-  for (const [i, row] of rows.entries()) {
-    let lo = Infinity, hi = -Infinity;
-    for (let j = 0; j < nPhi; j++) {
-      const z = evalYoungMidplaneZ(ctx, row.r / gas.tables.kpcPerUnit, 2 * Math.PI * (j + .5) / nPhi + row.offset);
-      lo = Math.min(lo, z); hi = Math.max(hi, z);
-    }
-    if (ctx.uneven) { const r = row.r / gas.tables.kpcPerUnit, [a, b] = unevenBounds(ctx.uneven, r, r); lo += a; hi += b; }
-    out[2 * i] = lo; out[2 * i + 1] = hi;
-  }
-  return out;
-}
-
-/** Mid-plane range over radii [r0, r1] from vtMidplaneRows (rows on the maps' log-radius grid). */
-export function vtMidplaneRange(rows: Float32Array, rMin: number, lnSpan: number, r0: number, r1: number): [number, number] {
-  const nR = rows.length / 2;
-  const at = (r: number) => Math.min(nR - 1, Math.max(0, Math.floor(Math.log(Math.max(r, 1e-9) / rMin) / lnSpan * nR)));
-  let lo = Infinity, hi = -Infinity;
-  for (let i = at(r0); i <= at(r1); i++) { lo = Math.min(lo, rows[2 * i]!); hi = Math.max(hi, rows[2 * i + 1]!); }
-  return [lo, hi];
 }

@@ -1,4 +1,5 @@
 import { buildVersion } from '../../src/core/build';
+import { existingWork } from '../../src/engine/work';
 import { WORLD } from '../../src/names/place';
 import { shaders } from '../../src/engine/gpu/pipelines';
 import type { Engine } from '../../src/ui/engine';
@@ -20,7 +21,7 @@ export function recorder(engine: Engine, ui: Interface, canvas: HTMLCanvasElemen
     build = `${buildVersion()} · ${file} @ ${stamp}`;
   });
   const capture = (): Fault => {
-    const resources = r['resources'], jobs = resources?.['jobsMade'], u = s.universe;
+    const resources = r['resources'], jobs = existingWork(), u = s.universe;
     const cells = [...r.things.placer['held'].entries()];
     const stars = [...r.heldStars()].map(block => block.byteLength);
     const view = engine.saved(), frames = flight.read();
@@ -38,8 +39,8 @@ export function recorder(engine: Engine, ui: Interface, canvas: HTMLCanvasElemen
       },
       asked: {
         cells: cells.filter(([, h]) => !h.there).map(([name]) => name),
-        running: jobs ? [...jobs['running'].values()] : [],
-        queue: jobs?.['list'].map(w => [w.source.id, w.job]), pipelines: shaders.asked,
+        running: jobs ? [...jobs['running'].values()].map(w => w.source.id) : [],
+        queue: jobs && [...jobs['pending'].values()].map(w => [w.source.id, w.job]), pipelines: shaders.asked,
         settings: r.things.chosen, flight: engine.given,
       },
       pictures: frames.some(f => f.picture !== undefined) ? strip.toDataURL() : undefined,

@@ -1,0 +1,64 @@
+import { posix } from 'node:path';
+import ts from 'typescript';
+
+const entry = 'src/app/bare.ts';
+const base = ['bare.html', entry, 'src/engine/world-frame.ts', 'src/engine/bare.ts', 'src/session/bare/selection.ts', 'src/engine/flat.ts'];
+
+function photographic(file) {
+  if (file.endsWith('.wgsl')) return file !== 'src/engine/shaders/flat.wgsl';
+  return /^src\/engine\/(renderer(-owner)?(\.ts)?$|photograph(\.ts)?$|film\/|drawn\/|shaders\/|shader-imports|camera\/(camera-optics|stpsf|graph\/|observe\/psf))/.test(file)
+    || /^src\/generated\/(stpsf|effective|blue-noise|hole-far-table)\./.test(file)
+    || /^data\/(parts|devices|film|camera|optics)\//.test(file);
+}
+
+function onlyTypes(node) {
+  if (ts.isImportTypeNode(node)) return true;
+  const clause = node.importClause;
+  if (clause?.isTypeOnly || node.isTypeOnly) return true;
+  if (clause?.name) return false;
+  const imports = clause?.namedBindings ?? node.exportClause;
+  return imports?.elements?.length && imports.elements.every(item => item.isTypeOnly);
+}
+
+export function bareImports(files, imports, resolved) {
+  const pending = base.filter(file => files.has(file)), seen = new Set(), violations = [];
+  let bytes = 0;
+  for (const file of pending) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const text = files.get(file);
+    bytes += Buffer.byteLength(text);
+    const follow = (spec, line) => {
+      const path = spec.split('?')[0];
+      const local = path.startsWith('@engine/') ? path.replace('@engine/', 'src/') :
+        path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(file), path);
+      const to = resolved(files, file, './' + posix.relative(posix.dirname(file), local));
+      if (photographic(to ?? local)) {
+        const what = 'loads ' + (to ?? local);
+        violations.push({ rule: 'bare', file, line, what, key: file + ': ' + what });
+      } else if (to) pending.push(to);
+    };
+    if (file.endsWith('.html')) {
+      for (const link of text.matchAll(/<script\b[^>]*\bsrc\s*=\s*['"]([^'"]+)['"]/gi)) {
+        follow(link[1], text.slice(0, link.index).split('\n').length);
+      }
+    }
+    if (file.endsWith('.wgsl')) {
+      text.split('\n').forEach((row, i) => {
+        const spec = /^\/\/\s*#import\s+(\S+)/.exec(row)?.[1];
+        if (spec) follow(spec, i + 1);
+      });
+    }
+    if (!file.endsWith('.ts')) continue;
+    const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    for (const [spec, node] of imports(tree, true)) {
+      if (onlyTypes(node)) continue;
+      const line = tree.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+      if (spec === null) {
+        const what = 'uses a computed import. Name a module directly so its dependencies can be checked';
+        violations.push({ rule: 'bare', file, line, what, key: file + ': ' + what });
+      } else follow(spec, line);
+    }
+  }
+  return { bytes, files: [...seen].sort(), violations };
+}

@@ -1,7 +1,5 @@
 /** Numbers and units as people read them. */
 import { browserOf } from '../core/browser';
-
-export const LY_PC = 0.30660139378555;
 const LY_M = 9.4607304725808e15, AU_M = 149597870700;
 /** How lengths, heat and numbers are written: km or miles, °C, °F or K, and 1,000.5 or 1.000,5. */
 export const LENGTHS = ['km', 'miles'], HEATS = ['°C', '°F', 'K'], NUMBERS = ['1,000.5', '1.000,5'];

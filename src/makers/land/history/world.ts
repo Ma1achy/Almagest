@@ -8,6 +8,7 @@ export const LIQUID = {
   methane: { freeze: 90.7, crit: 190.6, triple: 11700, rho: 450, visc: 1.8e-4, Lv: 5.1e5, M: 0.016, solvent: 0.02 },
 } satisfies Record<string, Liquid>;
 export interface World {
+  crust?: import('../../../universe/elements').Inventory;
   /** m/s2 */ g: number; /** surface pressure Pa, 0 for none */ p: number; /** mean molar mass of the air, kg/mol */ mu: number; /** share of free oxygen */ o2: number;
   /** mean surface temperature K, and its swing from day to night and over the year on dry open ground (half of peak to peak), K */ T: number; dT: number; yT: number;
   /** length of a solar day and a year, s. Infinity: one face always to the star */ day: number; year: number; /** light at the ground at noon over Earth's */ sun: number; /** starlight temperature K */ star: number;

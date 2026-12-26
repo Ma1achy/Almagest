@@ -58,6 +58,16 @@ describe('what lives where', () => {
     const s = systems.find(q => q.bodies.some(b => lifeOn(q, b, ALL)?.imagined))!, before = JSON.stringify(s), a = s.bodies.map(b => JSON.stringify(lifeOn(s, b, ALL))); s.bodies.forEach(b => lifeOn(s, b, NONE)); expect([...s.bodies].reverse().map(b => JSON.stringify(lifeOn(s, b, ALL))).reverse()).toEqual(a); expect(JSON.stringify(s)).toBe(before);
     for (const b of s.bodies) { expect(lifeOn(s, b, NONE)?.imagined).toBeUndefined(); expect(lifeOn(s, b, NONE)?.peoples).toBeUndefined(); expect(lifeOn(s, b, NONE)?.ordinary).toEqual(lifeOn(s, b, ALL)?.ordinary); }
   });
+  it('marks locked ocean worlds whose small warm cap may lie in the sea as uncertain rather than sure', () => {
+    for (const [seed, id] of [[52694, 'B2'], [53808, 'B6']] as const) {
+      const s = systems[seed - 52000]!, b = s.bodies.find(x => x.id === id)!;
+      const p = livingPlanet(withLife(s, ALL), b), life = lifeOn(s, b, ALL)!;
+      expect(p.still).toBe(true);
+      expect(p.water).toBeGreaterThan(0.9);
+      expect(plantsOn(p)).toEqual({ green: 'may', woods: 'may' });
+      expect(life.may).toEqual(expect.arrayContaining(['plants', 'forests']));
+    }
+  });
 });
 describe('the words', () => {
   it('that are said are those with a maker, and the page is told which setting one wants', () => {

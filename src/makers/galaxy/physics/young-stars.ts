@@ -32,7 +32,7 @@ import { MYR_PER_KPC_PER_KMS } from '../../../core/dynamics-units';
 import { evalSpiralKinematics, evalYoungMidplaneZ, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { birthFactor } from '../subsystems/star-clusters';
 import { SECH2_RMS, youngHeight } from './stellar-layers';
-import { erf } from '../../../engine/camera/observe/psf';
+import { erf } from '../../../core/erf';
 
 export const GROUP_MIN = 1e3, GROUP_MAX = 1e5;
 const CLOUD_SPEED = 7.8, LEAVE_SPEED = 3;

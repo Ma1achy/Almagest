@@ -9,7 +9,7 @@ const table = JSON.parse(readFileSync(new URL('../../docs/preset-sources.json', 
   presets: Table; bases: Table; scenarios: Table;
 };
 /** Values nobody wrote a source for (docs/provenance.md). This only ever goes down. */
-const UNKNOWN = 664;
+const UNKNOWN = 663;
 
 const recipes = Object.fromEntries(SCENARIO_RECIPES.map(s => [s.id, s.params as Values]));
 const groups: [string, Record<string, Values>, Table][] = [

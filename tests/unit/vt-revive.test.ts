@@ -12,6 +12,7 @@ it('revives a worker-cloned gas field to the generator field', () => {
   const clone = structuredClone(live);
   expect(clone.gas instanceof AnalyticDiscGas).toBe(false);
   const back = reviveGas(clone).gas!;
+  expect(back.tables.vertical).toBe(clone.gas!.tables.vertical);
   expect(back instanceof AnalyticDiscGas).toBe(true);
   expect(back.solarLayer).toEqual(gas.solarLayer);
   expect(back.referenceDensity).toBe(gas.referenceDensity);

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { counted, tileRow } from '../body/loops';
 import { expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { bodyTraceCode } from '../../src/engine/body/pass';
+import { bodyTraceCode, markedTrace } from '../../src/engine/body/pass';
 import { bodyStrips, BodyTiles } from '../../src/engine/body/tiles';
 import { groundTrace, listedTrace, shortTrace, sortCode, TILE_LIST, tileFlags } from '../../src/engine/body/tile-code';
 import { livingScene } from '../../src/kinds/planet/living/scenes';
@@ -20,7 +20,7 @@ import { opticalView, repeatOptics } from '../../src/engine/gpu/optical-frame';
 import type { FrameTelemetry } from '../../src/engine/renderer';
 import { ladder, ladderGroups, groupZero } from '../../tools/perf/body-ladder';
 
-const bare = bodyTraceCode();
+const bare = markedTrace();
 const choose = (...ids: string[]) => parts.filter(p => ids.includes(p.id));
 it('allocates one list slot even for the last partial tile, within a portable uniform block', () => {
   expect(4 * TILE_LIST).toBeLessThanOrEqual(16384);
@@ -122,10 +122,11 @@ it('resets counts before each sort and reuses history only for the same trace an
     dispatchWorkgroups() { calls.push('sort'); }, dispatchWorkgroupsIndirect(_: unknown, at: number) { calls.push(String(at)); } }) } as unknown as GPUCommandEncoder;
   vi.stubGlobal('GPUBufferUsage', {});
   try {
-    const tiles = new BodyTiles(device, bodyTraceCode, () => pipeline as unknown as GPUComputePipeline);
+    const tiles = new BodyTiles(device, markedTrace, () => pipeline as unknown as GPUComputePipeline);
     const plane = { width: 756, height: 426 } as GPUTexture;
-    const draw = (light: GPUTexture) => tiles.encode(enc, light, undefined, [], () => [], pipeline as unknown as GPUComputePipeline, {} as GPUBindGroup);
-    draw(plane); draw(plane); draw({ ...plane } as GPUTexture);
+    const scene = {} as GPUBindGroup;
+    const draw = (light: GPUTexture, group: GPUBindGroup) => tiles.encode(enc, light, undefined, [], () => [], pipeline as unknown as GPUComputePipeline, group);
+    draw(plane, {} as GPUBindGroup); draw(plane, scene); draw({ ...plane } as GPUTexture, scene);
     expect(buffers.filter(x => x === 'empty body tiles')).toHaveLength(2);
     expect(calls).toEqual(Array(24).fill(['reset', 'sort', '0', '16', '32', '48', '64']).flat());
     tiles.destroy();
@@ -235,7 +236,7 @@ it('keeps cloudy ground live while the visible weather settles and forgets it at
   const scene = livingScene('wet', { clouds: 'usual', waves: 'off' }), ball = sphere(scene, 'world');
   const k = MILKY_WAY_KPC_PER_UNIT, frames = flightFrames(k, systemFrames(scene));
   const data = new Float32Array(4 * LivingRows.rows);
-  const clouds = { update: vi.fn(), settling: true };
+  const clouds = { update: vi.fn(() => false), ready: true, passes: {}, settling: true };
   const pass = Object.assign(Object.create(LivingPass.prototype) as LivingPass, {
     clouds, store: { data, ball, globe: {}, write() {}, giant: {} }, waves: {}, stream: { update() {} },
     mirror: { width: 1, height: 1 },
@@ -251,10 +252,18 @@ it('keeps cloudy ground live while the visible weather settles and forgets it at
   try {
     write(2);
     expect(clouds.update).toHaveBeenCalledOnce();
+    expect(pass.cloudsDrawn).toBe(false);
+    expect(pass.holding).toBe(true);
     expect(pass.waits).toBe(true);
     write(1e5);
     expect(clouds.update).toHaveBeenCalledOnce();
     expect(pass.waits).toBe(false);
+    expect(pass.holding).toBe(false);
+    clouds.ready = false;
+    clouds.update.mockReturnValue(true);
+    write(2);
+    expect(pass.cloudsDrawn).toBe(false);
+    expect(pass.holding).toBe(true);
     LivingRows.writeSome({ head: { body: 2, clouds: 1, giant: 0, waves: 0 } }, data);
     expect(pass.footprint).toEqual({ live_row: 3, live_sky: 1 });
     LivingRows.writeSome({ head: { body: 0xffffffff, clouds: 0, giant: 0, waves: 0 } }, data);

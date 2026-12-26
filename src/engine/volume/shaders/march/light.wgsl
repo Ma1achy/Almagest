@@ -110,7 +110,7 @@ fn l_ext_most() -> Light { return l_each(vt_tables[VT_FRAME_EXT_MOST].xyz); }
 fn l_each(a: vec3f) -> Light { return a; } // the same in every layer
 fn l_table(uvw: vec3f) -> Light { let t = textureSampleLevel(t_eye_light, s_lv, uvw, 0.0); m_deep = t.w; return t.xyz; }
 fn l_froxel(uvw: vec3f) -> Light { let f = textureSampleLevel(t_froxel, s_lv, uvw, 0.0); dv_ion = f.w; return f.xyz; }
-fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
+fn l_cluster(tag: u32) -> Light { return cluster_sed[tag].xyz; }
 // Of the galaxy the ray is in, per 1e6 Lsun r: its regions' three line groups (0-2) and its young stars (3).
 fn l_nebula_of(i: u32) -> Light { return vt_tables[vt_systems[m_sys].tables.x + VT_SYS_COLOUR + i].xyz; }
 // ... and the lines of the last of the light, [S II] and [O I].

@@ -46,7 +46,7 @@ it('rings and stars', () => {
   const r = structs('kinds/ring/shaders/ring'), s = structs('kinds/star/shaders/star');
   lies(r.get('Ring')!, RingRows, { pole: 'pole', ball: 'pole.ball', east: 'east', kind: 'east.kind', r0: 'size', wide: 'size.wide', across: 'size.across', thick: 'size.thick', part: 'part', law: 'law', dust: 'dust', haze: 'dust.haze', glow: 'glow', age: 'glow.age',
     means: 'texels', edge: 'texels.edge', shine: 'texels.shine', gap: 'texels.gap', looks: 'first', near: 'near', near_at: 'nearAt', near_looks: 'nearFirst' });
-  lies(r.get('Rings')!, RingsRows, { count: 'head', first: 'head.first', tilted: 'head.tilted', list: 'list', tilts: 'tilts' });
+  lies(r.get('Rings')!, RingsRows, { count: 'head', first: 'head.first', tilted: 'head.tilted', firstSun: 'head.firstSun', list: 'list', tilts: 'tilts' });
   lies(r.get('Tilt')!, TiltRows, { pole: 'pole', ball: 'pole.ball', east: 'east', seed: 'east.seed', a0: 'size', da: 'size.da', rows: 'size.rows', first: 'size.first', way: 'way', spin: 'way.spin', inv: 'way.inv' });
   lies(s.get('StarFlare')!, FlareRows, { at: 'at', along: 'along' });
   lies(s.get('Star')!, StarRows, { x: 'x', y: 'y', z: 'z', grain: 'grain', boil: 'grain.boil', quiet: 'grain.quiet', seed: 'grain.seed', clock: 'clock', dark: 'dark', hot: 'hot', spot: 'spot', flare: 'flare', heat: 'heat' });

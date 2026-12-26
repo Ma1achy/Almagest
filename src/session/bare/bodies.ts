@@ -1,76 +1,33 @@
-import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera';
-import { direction } from '../../core/cube';
-import type { Vec3 } from '../../core/frames';
-import { globeOf, mapNote, type MapNote } from '../../kinds/planet/living/relief';
-import type { BodyScene } from '../../engine/body/scene';
-import { FlatGround, grid, type GroundDelivery } from './ground';
-import { FlatScene, Shape } from '../../engine/flat-scene';
-import { FramesNow } from '../../engine/items';
-import { inFrame, standing } from '../../engine/stand';
-import { groundOf } from '../../engine/surface/frame';
+import { globeOf, heldGlobes, mapNote, type MapNote } from '../../kinds/planet/living/relief';
+import type { Page } from '../../kinds/planet/land/pack';
+import type { PageMaker } from '../../kinds/planet/land/page-maker';
+import type { Patch } from '../../kinds/planet/land/patch';
+import type { GroundBody } from '../../engine/level-system';
+import type { Cell, WorldLevel } from '../../engine/world-level';
+import type { Frame } from '../../core/frames';
+import type { GroundView } from '../../kinds/planet/land/ask';
+import { FlatGround, type GroundDelivery, type GroundPatch, type PatchView } from './ground';
 
-// source: body/shaders/trace.wgsl, radius at which land is read
-const LAND_PX = 6;
-const centre: Vec3 = [0, 0, 0];
+interface PatchCell extends Cell { patch: GroundPatch; frame: Frame; ground: FlatGround; view: GroundView }
 
-export function ball(out: FlatScene, frame: number, at: Vec3, radiusM: number, colour: number, side: number) {
-  for (let face = 0; face < 6; face++) {
-    const points: Vec3[] = [];
-    for (let y = 0; y <= side; y++) for (let x = 0; x <= side; x++) {
-      const d = direction(face, 2 * x / side - 1, 2 * y / side - 1);
-      points.push([at[0] + radiusM * d[0], at[1] + radiusM * d[1], at[2] + radiusM * d[2]]);
-    }
-    grid(out, frame, points, side, colour);
-  }
-}
-
-export function ring(out: FlatScene, frame: number, innerM: number, outerM: number, steps: number, pole?: Vec3) {
-  const turn = pole && standing(pole.map(x => x / Math.hypot(...pole)) as Vec3);
-  const inPlane = (x: number, y: number): Vec3 => turn ? inFrame(turn, [x, y, 0]) as Vec3 : [x, y, 0];
-  let inside = inPlane(innerM, 0), outside = inPlane(outerM, 0);
-  for (let i = 1; i <= steps; i++) {
-    const angle = i * 2 * Math.PI / steps, x = Math.cos(angle), y = Math.sin(angle);
-    const a = inPlane(innerM * x, innerM * y), b = inPlane(outerM * x, outerM * y);
-    out.triangle(frame, inside, outside, a, 0xffcedae5);
-    out.triangle(frame, outside, b, a, 0xffcedae5);
-    inside = a; outside = b;
-  }
-}
-
+/** The grounds of the worlds in the picture, each kept while its world is wide enough to show it. */
 export class FlatBodies {
-  private grounds = new Map<string, FlatGround>();
-  late = 0;
-  patches = 0;
-  error = '';
-  constructor(private readonly wake: (page?: GroundDelivery, map?: MapNote) => void) {}
+  private readonly grounds = new Map<string, FlatGround>();
+  private readonly keep = new Set<string>();
+  /** Drawn, and wanted but not made yet. */ patches = 0; late = 0;
+  constructor(private readonly wake: (page?: GroundDelivery, map?: MapNote) => void,
+    private readonly maker: () => PageMaker<Page | Patch>) {}
 
-  draw(out: FlatScene, camera: CameraState, frames: FlightFrames, scene: BodyScene | null) {
-    const keep = new Set<string>();
-    this.late = this.patches = 0;
-    this.error = '';
-    if (scene) {
-      const now = new FramesNow(camera, frames, scene.time), focalPx = cameraFocalPx(camera);
-      const system = out.space(scene.frame), eye = now.in(scene.frame.id)!.eye;
-      for (const sphere of scene.spheres) {
-        const { position, radiusM, land } = sphere;
-        const own = now.frame(groundOf(scene, sphere.id)), inGround = own && now.in(own.id);
-        const distanceM = inGround ? Math.hypot(...inGround.eye) : Math.hypot(position[0] - eye[0], position[1] - eye[1], position[2] - eye[2]);
-        const radiusPx = radiusM * focalPx / distanceM;
-        const colour = sphere.albedo === undefined ? 0xff80dcff : 0xffffac68;
-        if (radiusPx < 1) {
-          out.mark(system, ...position, colour, 0, 3, Shape.disc, 2 * radiusM);
-          continue;
-        }
-        const frame = own ? out.space(own) : system, at = own ? centre : position;
-        // source: sagitta, a circular arc of angle a departs from its chord by radius * (1 - cos(a/2))
-        const side = Math.min(64, Math.max(2, Math.ceil(Math.sqrt(radiusPx))));
-        if (sphere.ring && own) ring(out, frame, sphere.ring.inner, sphere.ring.outer, 8 * side, sphere.planet || sphere.spin?.axes ? undefined : sphere.spin?.pole);
-        if (!land || !own || !inGround || radiusPx <= LAND_PX) {
-          ball(out, frame, at, radiusM, colour, side);
-          continue;
-        }
+  get maps() { return heldGlobes(); }
+
+  /** `patches`: takes the drawn patches in place of the scene, for whoever colours them by what they hold. */
+  level(patches?: PatchView): WorldLevel<PatchCell, GroundBody> {
+    return {
+      steady: true,
+      here: ({ sphere: { radiusM, land }, own, view, address }) => {
+        if (!land || !own || !view) return [];
         const key = JSON.stringify([own.id, radiusM, land]);
-        keep.add(key);
+        this.keep.add(key);
         let ground = this.grounds.get(key);
         if (!ground) {
           if (land.planet) {
@@ -78,16 +35,31 @@ export class FlatBodies {
             const map = mapNote(land, radiusM);
             if (map) this.wake(undefined, map);
           }
-          ground = new FlatGround(land, radiusM, this.wake);
+          ground = new FlatGround(land, radiusM, this.wake, this.maker());
           this.grounds.set(key, ground);
         }
-        ground.draw(out, frame, { eye: inGround.eye.map(x => x / 1000) as Vec3, axes: inGround.axes as [Vec3, Vec3, Vec3],
-          widthPx: camera.width, heightPx: camera.height, focalPx });
-        this.patches += ground.count;
-        this.late += ground.late;
-        this.error ||= ground.error;
-      }
+        if (ground.error) throw Error(ground.error);
+        return ground.select(view).map(patch => {
+          const { face, level, i, j } = patch.name;
+          return { patch, ground, frame: own, view, address: [address, face, level, i, j].join('/') };
+        });
+      },
+      size: ({ patch }) => patch,
+      children: () => [],
+      flat: ({ ground, patch, frame, view, address }, _, out, _radiusPx, errorPx) => {
+        ground.flat(out, out.space(frame), patch, errorPx, view, patches);
+        if (patch.slot >= 0) { this.patches++; return; }
+        this.late++;
+        return [address];
+      },
+    };
+  }
+
+  begin() { this.keep.clear(); this.patches = this.late = 0; }
+  end() {
+    for (const [key, ground] of this.grounds) if (!this.keep.has(key)) {
+      ground.close();
+      this.grounds.delete(key);
     }
-    for (const [key, g] of this.grounds) if (!keep.has(key)) { g.close(); this.grounds.delete(key); }
   }
 }

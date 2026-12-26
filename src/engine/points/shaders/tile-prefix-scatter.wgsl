@@ -8,7 +8,6 @@
 @group(0) @binding(4) var<storage, read_write> spill_dispatch: array<u32>;
 @group(0) @binding(5) var<storage, read_write> tile_cursors: array<atomic<u32>>;
 @group(0) @binding(6) var<storage, read_write> tile_entries: array<u32>;
-@group(0) @binding(7) var<storage, read_write> bright_spikes: array<atomic<u32>>;
 
 @group(0) @binding(8) var<storage, read> projected: array<TileProjectedPrim>;
 
@@ -187,21 +186,4 @@ fn scatter_tiles(
       }
     }
   }
-}
-
-// Each bank's atomicMax already picked the highest local index on a flux tie.
-// Visit banks in ascending order, so equal flux favours the larger full index.
-fn spike_winner(bucket: u32, slots: u32) -> u32 {
-  var best_flux = 0u;
-  var winner = 0xffffffffu;
-  let banks = spike_bank_count(slots);
-  for (var bank = 0u; bank < banks; bank++) {
-    let key = atomicLoad(&bright_spikes[bank * MAX_BRIGHT_SPIKES + bucket]);
-    let flux = key >> TILE_PRIM_INDEX_BITS;
-    if (key != 0u && flux >= best_flux) {
-      best_flux = flux;
-      winner = (bank << TILE_PRIM_INDEX_BITS) | (key & TILE_PRIM_INDEX_MASK);
-    }
-  }
-  return winner;
 }

@@ -1,3 +1,4 @@
+import { meshLevels } from '../../engine/surface/mesh-levels';
 /** One house laid of bricks under a tiled roof: from boxes far off to every brick and tile near by. It stands where it is put; settlements will put it. */
 import { facesOf } from '../../engine/solid/bodies';
 import { kind, type Made } from '../../engine/kind';
@@ -85,13 +86,11 @@ export const laidBuilding = kind({
   id: 'laid-building',
   under: ['body', 'system', 'galaxy'],
   reachM: ({ data: h }) => Math.hypot(h.longM / 2 + VERGE + 0.1, h.deepM / 2 + EAVES + 0.15, ridgeM(h) + STACK + 0.2),
-  levels: [
-    // Boxes: no openings, a thin roof.
-    { error: () => ({ lengthM: 0.5, light: 0.01 }), corners: 90, bytes: () => 0 },
-    // Plain faces: joints and tiles are missing, their mean is there.
-    { error: () => ({ lengthM: 0.012, light: 0.01 }), needs: { job: 'faces' }, bytes: () => 60e3 },
-    { error: () => ({ lengthM: 0.002, light: 0.01 }), needs: { job: 'laid' }, bytes: () => 4e6 },
-  ],
+  ...meshLevels<House, House>({
+    version: 'laid-1', of: h => h, start: [{ corners: [90] }],
+    featureM: (_, level) => [FOOT, BRICK.joint, BRICK.back][level]!,
+    meshes: [{ names: ['faces', 'laid'], estimateMs: 250, make: (h, l) => build(h, l === 2), rows: { stride: 6, keep: [4] } }],
+  }),
   row: { fixed: { size: 'vec3f', ridge: 'f32', foot: 'f32', eaves: 'f32', stack: 'vec4f', wall: 'material', brick: 'material', mortar: 'material', tile: 'material', wood: 'material', glass: 'material' } },
   fixed: (h: House) => ({
     size: [h.longM / 2, h.deepM / 2, eavesM(h)] as const, ridge: ridgeM(h), foot: FOOT, eaves: EAVES, stack: [h.chimneyM, STACK_X, STACK_Y, ridgeM(h) + STACK] as const, brick: h.brick, mortar: h.mortar, tile: h.tile, wood: h.wood, glass: h.glass,
@@ -99,7 +98,6 @@ export const laidBuilding = kind({
     wall: { ...h.brick, sub: [h.brick.sub[0], h.mortar.sub[0], NONE, NONE] as const, share: [1 - JOINTS, JOINTS, 0, 0] as const },
   }),
   solid: { estimateMs: 5, faces: (h: House) => facesOf(build(h, false), 6) },
-  jobs: { faces: { estimateMs: 5, run: (h: House) => build(h, false) }, laid: { estimateMs: 250, run: (h: House) => build(h, true) } },
   gpu: { gloss: true, wgsl },
 });
 

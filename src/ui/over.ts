@@ -8,7 +8,8 @@ import { follow, scrollBar } from './scroll-bar';
 import * as say from './say';
 import { AMBER, BLACK, DIM, FAINT, GREEN, GREY, WHITE, fit, ink, measure, type Dots } from './screen';
 import { add, cross, dot, len, unit, type V3 } from './travel';
-export { sceneRows, shareRows } from './engine-rows';
+export { albumLines, deviceRow, editTabNames, engineRows, fromControls, nextDevice, pageRows, pathRow, pictureRows, programRow, sceneRows, shareRows } from './engine-rows';
+export { aimAt, awaitInput, comeDown, drawAgain, engineDeeds, goAim, goPick, makePilot, moves, openPicture, pointAt, savePicture, shoot, toggleMap } from './engine-deeds';
 
 const RED = ink('#ff5a4a'), LEAF = ink('#4fe06a'), BLUE = ink('#5a9cff');
 

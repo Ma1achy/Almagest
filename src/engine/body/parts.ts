@@ -100,6 +100,10 @@ export interface PartLayer {
   readonly cutInto?: number;
   /** Something it draws with is still being made. */
   readonly waits?: boolean;
+  readonly holding?: boolean;
+  readonly count?: number;
+  readonly drawnIds?: readonly string[];
+  readonly omitted?: number;
   /** What moves the stars of this picture (engine/light/lens/shaders/stars.wgsl); null: nothing by a pixel. */
   readonly starBend?: StarBend | null;
   /** A sky to read by direction, for a part that bends rays. */
@@ -111,24 +115,30 @@ export interface PartLayer {
   destroy(): void;
 }
 /** The one order of parts, whatever the order they are asked in. */
-export const ORDER = ['small', 'birth', 'mirage', 'living', 'corona', 'novashell', 'sun', 'giant', 'star', 'gassy', 'feeding', 'neutron', 'rings', 'hole', 'close', 'sunview', 'towns', 'thingsun', 'thrown', 'aurora', 'zodiac', 'bent', 'gas', 'tilted', 'ringforms', 'mist', 'fume'] as const;
+export const ORDER = ['small', 'birth', 'mirage', 'living', 'corona', 'novashell', 'sun', 'giant', 'star', 'gassy', 'rings', 'feeding', 'neutron', 'hole', 'close', 'sunview', 'towns', 'thingsun', 'thrown', 'aurora', 'zodiac', 'bent', 'gas', 'tilted', 'ringforms', 'mist', 'fume'] as const;
 const rank = (p: TracePart) => { const i = (ORDER as readonly string[]).indexOf(p.id); if (i < 0) throw new Error(`The body trace knows no part "${p.id}"`); return i; };
 /** The name of a set of parts. */
 export const partsKey = (parts: readonly TracePart[]) => [...parts].sort((a, b) => rank(a) - rank(b)).map(p => p.id).join('+');
 
-/**
- * What to draw while the trace with all wanted parts is still being made: the largest set that is ready and holds nothing unwanted, so that what
- * shows already stays. Of two as large, the one that has the earlier parts of ORDER.
- */
 /** Of two such parts both are drawn or neither: without the second the first would leave out what the scene is about. */
 const TOGETHER = [['living', 'gas'], ['rings', 'ringforms'], ['rings', 'tilted']] as const;
-export function readyFor(wanted: readonly TracePart[], ready: (key: string) => boolean): TracePart[] {
-  let best: TracePart[] = [];
-  for (let m = 1; m < 1 << wanted.length; m++) {
-    const set = wanted.filter((_, i) => m >> i & 1), worth = (p: readonly TracePart[]) => p.reduce((a, x) => a + 64 - rank(x), 0);
-    const has = (list: readonly TracePart[], id: string) => list.some(p => p.id === id);
+function* subsets(wanted: readonly TracePart[]) {
+  for (let m = 1; m < 1 << wanted.length; m++) yield partsKey(wanted.filter((_, i) => m >> i & 1));
+}
+
+export function readyFor(wanted: readonly TracePart[], ready: (key: string) => boolean, keys: Iterable<string> = subsets(wanted), before: readonly TracePart[] = []): TracePart[] {
+  if (ready(partsKey(wanted))) return [...wanted];
+  let best: TracePart[] = [], score = -1, kept = -1;
+  const has = (list: readonly TracePart[], id: string) => list.some(p => p.id === id);
+  for (const key of keys) {
+    const ids = key.split('+'), set = wanted.filter(p => ids.includes(p.id));
+    if (set.length !== ids.length || !ready(key)) continue;
     if (TOGETHER.some(([a, b]) => has(wanted, b) && has(set, a) !== has(set, b))) continue;
-    if (worth(set) > worth(best) && ready(partsKey(set))) best = set;
+    const same = set.filter(p => has(before, p.id)).length;
+    const worth = set.reduce((a, x) => a + ORDER.length - rank(x), 0);
+    if (same > kept || same === kept && (worth > score || worth === score && key < partsKey(best))) {
+      best = set; score = worth; kept = same;
+    }
   }
   return best;
 }

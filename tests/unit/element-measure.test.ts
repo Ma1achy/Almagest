@@ -1,0 +1,53 @@
+import { expect, it, vi } from 'vitest';
+
+const { elapsed, timed } = vi.hoisted(() => {
+  const elapsed = { disc: 0, feed: 0, retain: 0, layers: 0 };
+  function timed<A extends unknown[], T>(key: keyof typeof elapsed, make: (...args: A) => T) {
+    return (...args: A) => {
+      const start = performance.now();
+      const result = make(...args);
+      elapsed[key] += performance.now() - start;
+      return result;
+    };
+  }
+  return { elapsed, timed };
+});
+
+vi.mock(import('../../src/universe/systems/birth-disc'), async load => {
+  const m = await load();
+  return { ...m, birthDisc: timed('disc', m.birthDisc) };
+});
+vi.mock(import('../../src/universe/systems/seeds'), async load => {
+  const m = await load();
+  return { ...m, feedSeeds: timed('feed', m.feedSeeds) };
+});
+vi.mock(import('../../src/universe/systems/ingredients'), async load => {
+  const m = await load();
+  return { ...m, retain: timed('retain', m.retain) };
+});
+vi.mock(import('../../src/universe/systems/layers'), async load => {
+  const m = await load();
+  return { ...m, differentiate: timed('layers', m.differentiate) };
+});
+
+it.runIf(process.env.ELEMENT_TIMING === '1')('measures the element chain inside catalogue system generation', async () => {
+  const { catalogueSample } = await import('./field-catalogue');
+  const { specOf } = await import('../../src/search/find');
+  const { makeSystem } = await import('../../src/universe/systems/make');
+  const specs = catalogueSample().stars.slice(0, 200).map(specOf);
+  const batches = [], repeats = 3, builds = specs.length * repeats;
+  for (let round = 0; round < 15; round++) {
+    elapsed.disc = elapsed.feed = elapsed.retain = elapsed.layers = 0;
+    const start = performance.now();
+    for (let j = 0; j < repeats; j++) for (const spec of specs) makeSystem(spec);
+    const systemMs = (performance.now() - start) / builds;
+    const chainMs = Object.values(elapsed).reduce((sum, ms) => sum + ms, 0) / builds;
+    if (round >= 4) batches.push({ systemMs, chainMs, share: chainMs / systemMs });
+  }
+  for (const time of Object.values(elapsed)) expect(time).toBeGreaterThan(0);
+  for (const { share } of batches) expect(share).toBeLessThan(1);
+  for (const key of ['systemMs', 'chainMs', 'share'] as const) {
+    const sorted = batches.map(row => row[key]).sort((a, b) => a - b);
+    console.log(key, sorted[Math.floor(sorted.length / 2)]);
+  }
+}, 120000);

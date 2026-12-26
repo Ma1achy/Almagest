@@ -1,4 +1,5 @@
 import type { RendererSession } from '../../src/session/renderer-session';
+import { work } from '../../src/engine/work';
 import type { Edit } from './hot';
 import { readers, replaceRecords } from './changes';
 import { stageScene } from './scene-edit';
@@ -53,7 +54,7 @@ export async function reload(session: RendererSession, edit: Edit, prior: { surf
     Object.assign(current, next);
     host['fields'] = fields ?? null;
     if (fields) host['fieldsOf'] = on.map(k => k.id).join();
-    resources['jobsMade']?.know('kind edit', String(edit.stamp), edit.stamp);
+    work().know('kind edit', String(edit.stamp), edit.stamp);
   }
   session.markDirty();
   window.dispatchEvent(new CustomEvent('almagest:changed', { detail: { ...edit, kinds: [...ids] } }));

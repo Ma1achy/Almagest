@@ -1,3 +1,4 @@
+import { thinDisc, HEIGHT_STARS } from './scene/disc-height';
 import { carriedClusters, clusterStarLum, hiiClusters, type HiiPopulation } from './scene/hii-clusters';
 import { sceneDust } from './physics/gas/birthplace';
 import { placeContext, placeParams, setPlaceContext } from './physics/gas/place-disc';
@@ -24,7 +25,7 @@ import { impliedPhotons } from './physics/gas/ionisation';
 import { smoothstep01, tierBudgets } from './subsystems/galaxy-field';
 import { stellarLight, sfActivityOf } from './scene/populations';
 import { youngGroups } from './physics/young-stars';
-import { bolometricUvNirPerLr } from './spectra';
+import { bolometricUvNirPerLr } from './stellar-spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { groupsPlaced, isAccepted, showcaseRegions } from './generator';
 import * as accepted from './generator/accepted/catalogue';
@@ -109,38 +110,6 @@ export interface GeneratedSplatBuffers {
   /** Per splat, placed merger parts only: gas-flow disturbance for `collideDust` (not assembled). */
   flowDisturbance?: Float32Array<ArrayBuffer>;
 }
-
-// Fixed quadrature weights for E|Z| in the G0 thin-light aperture.
-// The sum of weighted absolute offsets is piecewise linear. Tabulate
-// the 25 non-negative knots once instead of 49 samples per stellar splat.
-const absMoment = Float64Array.from({ length: 25 }, (_, k) => {
-  let sum = 0;
-  for (let j = -24; j <= 24; j++)
-    sum += Math.abs(k + j) / 4 * Math.exp(-(j ** 2) / 32) / (4 * Math.sqrt(2 * Math.PI));
-  return sum;
-});
-
-function heightMoment(z: number, sigma: number) {
-  const t = Math.abs(z) * 4 / sigma;
-  if (t >= 24 || !sigma) return Math.abs(z) * absMoment[24]! / 6;
-  const i = Math.floor(t);
-  return sigma * (absMoment[i]! + (t - i) * (absMoment[i + 1]! - absMoment[i]!));
-}
-
-/** Adds one splat's light times height, and its light, if it is of the thin disc: G0's light-weighted aperture and thick-disc IDs. */
-function thinDisc(writer: SplatBufferWriter, i: number, lr: number, sum: [number, number]) {
-  const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = writer.words[o + Word.meta]!;
-  if (Math.abs(writer.buf[o]!) > 2.5 * SCENE_RD || metaArchetype(meta) !== VolumeKind.STELLAR ||
-      metaComponent(meta) !== SplatComponent.DISC || writer.words[o + Word.seed_id]! % 5 === 0) return;
-  const q = o + Word.quat, k = o + Word.scale;
-  const [a, b, c, d] = [writer.buf[q]!, writer.buf[q + 1]!, writer.buf[q + 2]!, writer.buf[q + 3]!];
-  const sigma = Math.hypot(2 * (a*c-b*d) * writer.buf[k]!, 2 * (b*c+a*d) * writer.buf[k+1]!,
-    (1 - 2 * (a*a+b*b)) * writer.buf[k+2]!);
-  sum[0] += lr * heightMoment(writer.buf[o + 2]!, sigma);
-  sum[1] += lr;
-}
-/** Disc stars drawn ahead of everything else to find the disc's height. */
-const HEIGHT_STARS = 8192;
 
 function unpackHalf2x16Bits(bits: number): [number, number] {
   return [f16BitsToF32(bits & 0xffff), f16BitsToF32((bits >>> 16) & 0xffff)];
@@ -230,12 +199,16 @@ export function generateProceduralSplats(
 ): GeneratedSplatBuffers {
   const scene = buildGalaxyScene(params);
   if (scene.galaxies.length === 1 && scene.galaxies[0]!.map === null) {
-    const only = generateGalaxySplats(params, options), ctx = only.structureCtx;
-    return ctx.gas || (params.subjectMode ?? 'galaxy') !== 'galaxy' ? only : { ...only, galaxies: [{ ctx: withFrame(ctx), place: VT_IDENTITY }] };
+    return isolated(generateGalaxySplats(params, options), params);
   }
   const parts = scene.galaxies.map(({ spec, map }) =>
     emitPlacedGalaxy(spec.params, map, emissionSettings(params, scene, spec.params), options));
   return assembleScene(params, scene, parts, options);
+}
+
+export function isolated(only: GeneratedSplatBuffers, params: ProceduralGalaxyParams) {
+  const ctx = only.structureCtx;
+  return ctx.gas || (params.subjectMode ?? 'galaxy') !== 'galaxy' ? only : { ...only, galaxies: [{ ctx: withFrame(ctx), place: VT_IDENTITY }] };
 }
 
 export function emissionSettings(params: ProceduralGalaxyParams,
@@ -357,6 +330,18 @@ export function generateGalaxySplats(
   options?: ProceduralGenerationOptions,
   overrides: GalaxyEmitOverrides = {},
 ): GeneratedSplatBuffers {
+  const result = galaxySteps(params, options, overrides).next();
+  if (!result.done) throw new Error('Supply a worker to schedule remnants');
+  return result.value;
+}
+
+export type Blasts = { ctx: GalaxyStructureContext; donors: readonly ObRootDonor[] };
+type Shells = ReturnType<typeof remnants> | null;
+export const makeRemnants = ({ctx, donors}: Blasts, share?: (s: number) => void) =>
+  remnants(ctx.gas!, sceneDust(ctx), donors, discMean(ctx, ctx.gas!), share);
+
+export function* galaxySteps(params: ProceduralGalaxyParams, options: ProceduralGenerationOptions | undefined,
+  overrides: GalaxyEmitOverrides, send?: (job: Blasts) => Promise<Shells>): Generator<Promise<Shells>, GeneratedSplatBuffers, Shells> {
   const sceneRevision = options?.obRootDonorSceneRevision;
   if (sceneRevision !== undefined && sceneRevision.trim() === '') {
     throw new Error('OB root donor capture requires a nonempty canonical scene revision');
@@ -606,6 +591,8 @@ export function generateGalaxySplats(
   }
   withLight(ctx);
   options?.onShare?.(.28);
+  const blasts = ctx.gas?.tables?.mH2 && nHiiMax && births && ctx.params.smallNebulae !== false ? { ctx, donors: births } : undefined;
+  const pending = blasts && send?.(blasts);
 
   if (ctx.gas?.tables?.mH2 && nHiiMax && capture) {
     const how = { ...(options?.onShare ? { onShare: (s: number) => options.onShare!(.28 + .44 * s) } : {}), fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false }, total = impliedPhotons(ctx.gas, smoothstep01(0, .05, sfActivity)), places = placeContext(ctx);
@@ -623,8 +610,8 @@ export function generateGalaxySplats(
     }
   }
 
-  if (ctx.gas?.tables?.mH2 && nHiiMax && capture && ctx.params.smallNebulae !== false) {
-    ctx.remnants = remnants(ctx.gas, sceneDust(ctx), births!, discMean(ctx, ctx.gas), options?.onShare && (s => options.onShare!(.72 + .24 * s)));
+  if (blasts) {
+    ctx.remnants = (pending ? yield pending : null) ?? makeRemnants(blasts, options?.onShare && (s => options.onShare!(.72 + .24 * s)));
     // A thin shell stops light that would have gone on into the diffuse gas: each photon is spent once.
     if (ctx.hii) ctx.hii.diffuseQ = Math.max(0, ctx.hii.diffuseQ - ctx.remnants.photons);
   }

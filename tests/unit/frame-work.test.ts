@@ -54,8 +54,9 @@ function frame() {
     tileField: true, runAutoExposure: true, displayTarget: () => ({}), activeSlots: slots,
     telescope: { metered: false, encode() { this.metered = true; pass.setPipeline('pinholeMeter'); pass.dispatchWorkgroups(size/16, size/8); } },
   });
+  const volume = new Float32Array(VOLUMETRIC_UNIFORM_FLOATS);
   const keys: FrameInputs = {
-    meter: new Float32Array(72), obs: 1, march: 1, optics: 1, sky: 1, volume: 1, clips: 1, splats: 1, fieldStars: 1, membersAt: 1, near: '', lut: 'r', lines: '', bend: null,
+    meter: new Float32Array(72), obs: 1, march: 1, optics: 1, sky: 1, volume, clips: 1, splats: 1, fieldStars: 1, membersAt: 1, near: '', lut: 'r', lines: '', bend: null,
     field: '', cone: '', mean: '', placed: true, edits: 1, index: 1, view: [{ width: size }],
   };
   const retained = new FrameRetention(), work = new SplatWork(), uniforms = new UniformWrites();
@@ -64,7 +65,7 @@ function frame() {
   work.scene(queue, buffer, empty, roots, pool, new Uint32Array(0));
   const field = new StellarUpload(), records = new Float32Array(stars * RADIATIVE_SPLAT_3D_BYTES / 4);
   const weights = new Float32Array(slots).fill(1, slots-stars);
-  const rows = [80,64,72,36,VOLUMETRIC_UNIFORM_FLOATS,28+STELLAR_PATTERN_FLOATS,12]
+  const rows = [80,64,72,36,28+STELLAR_PATTERN_FLOATS,12]
     .map(n => ({ dest: {} as GPUBuffer, data: new Uint32Array(n) }));
   const reset = () => { passes.length = 0; threads = bytes = draws = 0; };
   const count = () => ({ dispatches: passes.length, threads, bytes, draws });
@@ -72,6 +73,7 @@ function frame() {
     reset();
     rows[0]!.data[0] = keys.obs;
     if (original) {
+      queue.writeBuffer(empty, 0, volume);
       for (const {dest, data} of [...rows, rows.at(-1)!]) queue.writeBuffer(dest, 0, data);
       queue.writeBuffer(rows[0]!.dest, 75*4, rows[0]!.data.subarray(75,76));
       queue.writeBuffer(buffer, 0, weights.subarray(slots-stars));
@@ -182,7 +184,7 @@ it('keeps body, sun view and items only with the same scene, clock, camera, flig
 
 it('refreshes front rays on body, clip, turbulence, volume, table, brick or emission changes even if only dust changed during encode', () => {
   const a = frame(); a.body.scene = {time: 1n}; a.draw();
-  for (const change of [() => a.keys.volume++, () => a.keys.march++, () => a.keys.clips++, () => a.vt.rowVersion++, () => a.keys.splats++,
+  for (const change of [() => { a.keys.volume![0] = 1; }, () => a.keys.march++, () => a.keys.clips++, () => a.vt.rowVersion++, () => a.keys.splats++,
     () => { a.vt.version = 'new'; }, () => { a.ctx.b.rasterBg = []; }, () => { a.flags.deposited = true; }]) {
     a.draw(); expect(a.passes).not.toContain('front');
     change(); a.draw(); expect(a.passes).toContain('front');
@@ -190,6 +192,19 @@ it('refreshes front rays on body, clip, turbulence, volume, table, brick or emis
   a.flags.deposited = false;
   a.ctx.b.dustVolume.encode = () => { a.vt.version = 'filled'; return a.flags; };
   a.draw(); expect(a.passes).toContain('front');
+});
+
+it('compares the compiled volume by value before holding a frame, even when its storage is reused', () => {
+  const a = frame();
+  a.draw();
+  a.keys.volume = a.keys.volume!.slice();
+  expect(a.draw().draws).toBe(0);
+  a.keys.volume[2] = 1;
+  expect(a.draw().draws).toBe(1);
+  expect(a.draw().draws).toBe(0);
+  a.keys.volume = null;
+  expect(a.draw().draws).toBe(1);
+  expect(a.draw().draws).toBe(0);
 });
 
 it('redraws on a new telescope, look, target or active history and never reuses a held or offscreen frame', () => {

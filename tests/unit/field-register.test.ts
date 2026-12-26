@@ -1,9 +1,11 @@
+import { regionMembers } from '../../src/makers/galaxy/scene/region-members';
 import { expect, it } from 'vitest';
 import { fieldTable, fields, fieldOf, fieldAnswer, readField } from '../../src/search/fields';
 import { fieldSite } from '../../src/search/field-site';
 import { scales } from '../../src/search/field';
 import { catalogueSample } from './field-catalogue';
-import { ELEMENTS } from '../../src/makers/galaxy/physics/abundances';
+import { elements } from '../../src/universe/elements';
+import { layers } from '../../src/universe/systems/layers';
 import { direction } from '../../src/core/cube';
 import { AU } from '../../src/universe/systems/record';
 import { mpcOf } from '../../src/universe/catalogue';
@@ -40,10 +42,28 @@ it('reads the actual seed one catalogue from the web to root level in any order'
   for (const f of [...fields].reverse()) expect(readField(f, site), f.id).toEqual(values.get(f.id));
   console.log('Catalogue', host.address, 'regions', host.regions().size, 'missing here',
     fields.filter(f => f.sample && values.get(f.id) === null).map(f => f.id));
+  const members = regionMembers(host.disc()!);
+  expect(members.length).toBeGreaterThan(0);
+  const ranks = [0, members.findIndex(({ c, s }) => c.key !== s.key)].filter(i => i >= 0);
+  for (const i of ranks) {
+    const { c, s } = members[i]!;
+    const cloud = [c, ...c.others].find(part => part.key === s.key)!;
+    const cloudStar = host.source.host({ ...host.address, star: [0, 2, 0, 0, i] }).star();
+    expect(cloudStar?.elements).toBeDefined();
+    expect(cloudStar?.elements).toEqual(cloud.elements);
+  }
+  expect(values.get('galaxy.ironOxygen3')).toBeGreaterThan(0);
+  expect(values.get('planet.salt')).toBeGreaterThan(0);
+  expect(values.get('planet.acid')).toBeGreaterThan(0);
+  expect(values.get('planet.oxygen')).toBeGreaterThan(0);
+  expect(values.get('ground.minerals')).toBeGreaterThan(0);
+  const vapour = fieldAnswer(host, 'planet.profile', { altitudeM: 5000 });
+  expect(vapour.value).toBeLessThan(values.get('planet.profile') as number);
+  expect(() => fieldAnswer(host, 'planet.profile', { altitudeM: -1 })).toThrow('height');
   expect(values.get('ground.height')).toEqual(expect.any(Number));
   expect(values.get('ground.wet')).toEqual(expect.any(Number));
   expect(values.get('system.metals')).toBe(host.star()!.metals);
-  expect(values.get('planet.core')).toBeNull();
+  expect(values.get('planet.core')).toBeGreaterThan(0);
   expect(values.get('planet.iron')).toEqual(expect.any(Number));
   expect(values.get('nebula.heat')).toBeGreaterThan(0);
   expect(values.get('galaxy.Na')).toBeGreaterThan(0);
@@ -51,7 +71,14 @@ it('reads the actual seed one catalogue from the web to root level in any order'
   const sum = (keys: string[]) => keys.reduce((n, k) => n + (values.get(k) as number), 0);
   // source: scene/crowd.ts includes the dim and dead at a mean half a solar mass.
   expect(.5 * (values.get('galaxy.starCount') as number) / (values.get('galaxy.stars') as number)).toBeCloseTo(1, 8);
-  expect(sum(['H', ...ELEMENTS].map(el => 'galaxy.' + el))).toBeCloseTo(1, 13);
+  for (const scale of ['galaxy', 'star', 'planet', 'nebula']) {
+    expect(sum(elements.map(el => scale + '.' + el)), scale).toBeCloseTo(1, 13);
+  }
+  expect(sum(layers.map(layer => 'planet.' + layer))).toBeCloseTo(1, 13);
+  for (const el of elements) {
+    expect(sum(layers.map(layer => 'planet.' + layer + el))).toBeCloseTo(values.get('planet.' + el) as number, 13);
+    expect(sum(['solid', 'gas'].map(phase => 'system.' + phase + el))).toBeCloseTo(values.get('star.' + el) as number, 13);
+  }
   expect(sum(['co2', 'o2', 'n2', 'ch4', 'h2', 'he', 'so2'].map(k => 'planet.' + k))).toBeCloseTo(1, 13);
   expect(sum(Array.from({ length: 8 }, (_, i) => 'ground.matter' + i))).toBeCloseTo(1, 13);
   const dry = host.system()!.bodies.filter(b => b.kind === 'dwarf' || b.kind === 'planet' && !b.air)

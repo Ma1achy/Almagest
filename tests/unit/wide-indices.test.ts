@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { encodeNodeKey32 } from '../../src/engine/points/lod-cache';
-import { brightSpikeBytes, checkPrimitiveCapacity } from '../../src/engine/gpu/primitive-capacity';
+import { MAX_BRIGHT_SPIKES, TILE_PRIM_INDEX_BITS } from '../../src/generated/abi';
+import { checkPrimitiveCapacity } from '../../src/engine/gpu/primitive-capacity';
 import abi from '../../src/generated/shaders/abi.wgsl?raw';
 import types from '../../src/engine/points/shaders/splat-types.wgsl?raw';
 import sort from '../../src/engine/points/shaders/tile-sort.wgsl?raw';
-import scatter from '../../src/engine/points/shaders/tile-prefix-scatter.wgsl?raw';
+import spikes from './wide-spikes.wgsl?raw';
+
+/** Each bank has a separate set of atomic winner keys, followed by one shared payload array. */
+function brightSpikeBytes(slots: number): number {
+  const banks = Math.max(1, Math.ceil(slots / 2 ** TILE_PRIM_INDEX_BITS));
+  return (banks * MAX_BRIGHT_SPIKES + slots * 4) * Uint32Array.BYTES_PER_ELEMENT;
+}
 
 const indices = [65535, 65536, 524279, 524280, 524287, 524288, 524289, 1048575];
 const bank = 1 << 19;
@@ -24,8 +31,8 @@ function execute(body: string, bindings: Uint32Array[], count: number): void {
     ${abi}
     ${types.match(/const TILE_PRIM_INDEX_MASK:.*;/)?.[0] ?? ''}
     ${shaderFunction(types, 'wide_tile_indices')}
-    ${shaderFunction(types, 'spike_bank_count')}
-    ${shaderFunction(types, 'spike_payload_offset')}
+    ${shaderFunction(spikes, 'spike_bank_count')}
+    ${shaderFunction(spikes, 'spike_payload_offset')}
     ${shaderFunction(types, 'pack_tile_entry')}
     ${body}
   `;
@@ -77,7 +84,7 @@ describe('wide splat indexing', () => {
     execute(`
       @group(0) @binding(0) var<storage,read_write> bright_spikes: array<atomic<u32>>;
       @group(0) @binding(1) var<storage,read_write> out_words: array<u32>;
-      ${shaderFunction(scatter, 'spike_winner')}
+      ${shaderFunction(spikes, 'spike_winner')}
       @compute @workgroup_size(1) fn main() {
         out_words[0] = spike_winner(0u, 524288u);
         out_words[1] = spike_winner(0u, 524289u);

@@ -9,7 +9,7 @@ import { isAccepted } from '../generator';
 import { pcg4d } from '../../../core/rng';
 import { metaArchetype, metaComponent, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, VolumeKind, Word } from '../types';
 import { SCENE_RD } from '../../../core/dynamics-units';
-import { attenuationKLambda } from '../spectra';
+import { attenuationKLambda } from '../stellar-spectra';
 import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE } from '../../../engine/config';
 import { youngHeight } from '../physics/stellar-layers';
 import { stellarPattern } from '../../../engine/volume/stellar-volume';

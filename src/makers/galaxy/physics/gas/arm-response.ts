@@ -1,9 +1,16 @@
+import { mark } from '../../../../core/start';
 import source from '../data/roberts-table.txt?raw';
 import { type ResponseTable, unpack } from './arm-table';
 
 let cache: ResponseTable | undefined;
 /** The page and three workers each carry this table, so it is kept small (arm-table.ts). */
-export const responseTable = () => cache ??= unpack(source);
+export function responseTable() {
+  if (cache) return cache;
+  mark('unpack arms');
+  cache = unpack(source);
+  mark('arms ready');
+  return cache;
+}
 
 // Interpolate on the physical grid. Register each peak before mixing
 // profiles so a shock crossing phase zero does not split into two lanes.

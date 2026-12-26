@@ -3,6 +3,8 @@
  * wrong each of its levels is, and gives a few shader functions. The engine chooses the level, asks for the work, draws, lights and joins.
  * docs/adding-a-kind.md walks through one; docs/modules.md has the reasons.
  */
+import type { Region } from './surface/cluster-levels';
+import type { SurfaceError } from './surface/measure';
 import type { Lamp } from './surface/lamps';
 import type { Mist } from './surface/mist';
 import type { Fume } from './surface/fume';
@@ -17,7 +19,7 @@ import type { Joints } from './joints';
 import type { MaterialRow } from '../core/matter-types';
 import type { Solid } from './solid/bodies';
 import type { Way } from './way';
-import type { BlockValues, RowSpec, RowValues } from './rows';
+import type { BlockValues, RowSpec } from './rows';
 
 export type Quat = readonly [x: number, y: number, z: number, w: number];
 
@@ -47,6 +49,7 @@ export interface Item<R, P = never> {
   n: number;
   place: Place;
   data: R;
+  whole?: boolean;
   pieces?: readonly P[];
   /** Runs of pieces that lie close together, in their order, covering all of them. Each gets a level by its own distance, and is left out by itself when it is out of the picture. */
   groups?: readonly PieceGroup[];
@@ -58,6 +61,7 @@ export interface PieceGroup { count: number; at: readonly [number, number, numbe
 
 /** What a kind may know when it places its things. Same facts, same items: in any order, on any machine. */
 export interface PlaceContext<S = unknown> {
+  whole?: boolean;
   seed: number;
   settings: S;
   /** The world whose ground this is; absent between worlds. */
@@ -73,8 +77,9 @@ export interface Setting { default: number | boolean | string; range?: readonly 
 export type SettingsSpec = Readonly<Record<string, Setting>>;
 export type SettingsOf<T extends SettingsSpec> = { [K in keyof T]: T[K]['default'] extends boolean ? boolean : T[K]['default'] extends number ? number : string };
 
+export interface MadeParts { groups: PieceGroup[]; pieces: object[]; reachM: number }
 /** What a job hands back. `words` is for the kind's own shader functions (`it.made` is its first word), `index` draws from it. */
-export interface Made { /** May be empty: then `corners` are drawn for each piece, 0 to corners - 1. */ index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer>; corners?: number }
+export interface Made { parts?: MadeParts; /** May be empty: then `corners` are drawn for each piece, 0 to corners - 1. */ index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer>; corners?: number; error?: SurfaceError; regions?: Region[] }
 /** A thing from afar: an ellipsoid, lit as its mesh is. Area and phase follow from its shape, its turn, the suns and the eye. */
 export interface PointForm {
   /** Half its length on each of its own axes, m. */
@@ -93,6 +98,8 @@ export interface Build<R> { estimateMs(r: R): number; encode(enc: GPUCommandEnco
 
 /** Where the corners of a piece come from. */
 export interface LevelMesh {
+  omitted?: string;
+  measuresWhole?: true;
   /** Corners drawn for each piece. With a job: only so many of those it made. When no job makes them: K_pose is asked for 0 .. corners - 1, three to a triangle. 0 without a job: this mesh has no part in the level. */
   corners?: number;
   /** Made before this level may be shown. Until then a coarser one draws. */
@@ -135,6 +142,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
    * climate). Left out: only where a scene, a tool or a test names it (`Things.chosen`).
    */
   wanted?(scene: BodyScene): Partial<SettingsOf<T>> | null;
+  refine?(item: Item<R, P>, parts: MadeParts): Item<R, P>;
   /** Its maker holds so much memory that only one worker may have it: its placing goes there too. Its own jobs say so by `alone`. */
   alone?: true;
   /** Off by default, and may not write a shared field while off. */
@@ -144,7 +152,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
    * Causes in, records out. Runs in a worker. Each layer is a lattice of cells about as wide as `cellM`, filled as far as `reachM` from the eye: small things in small
    * cells near by, large ones in large cells far out. `cell.layer` says which one is asked for.
    */
-  place?: { layers: readonly { cellM: number; reachM: number; /** Belongs to the ground's own surface until it stands there: that is told which cells are filled (light/carried.ts). */ carried?: true }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
+  place?: { layers: readonly { cellM: number; reachM: number; fromM?: number; applies?(land?: Land): boolean; /** Belongs to the ground's own surface until it stands there: that is told which cells are filled (light/carried.ts). */ carried?: true }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
   /** Radius round the item's origin that holds all it draws, m; never too small. */
   reachM(item: Item<R, P>): number;
   /** From how far to how far it, or a group of its pieces, can be seen, m; outside it takes no room in the picture, and no level is asked for that only a nearer one would need. */
@@ -165,6 +173,8 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   matter?: readonly string[];
   /** Coarse to fine. Level 0 is always there: no job, no build. */
   levels: readonly Level<R>[];
+  detailScale?(record: R): number;
+  distributed?: true;
   previewLevel?(data: R): number | undefined;
 
   row: S;
@@ -210,4 +220,4 @@ export function kind<S extends RowSpec, R extends object, P extends object = nev
 }
 
 export const wgslName = (id: string): string => id.replaceAll('-', '_');
-export type { RowSpec, RowValues };
+export type { RowSpec };

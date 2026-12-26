@@ -23,7 +23,13 @@ export function plantsOn(p: Planet): { green: Stands; woods: Stands } {
   if (!hasPlants(p)) return { green: false, woods: false };
   const at = p.still ? [levelAt(p, [1, 0, 0]), levelAt(p, [.3, 0, 0])] : [0, .25, .5, .75, 1].map(z => level(p, z)), most = (f: (T: number) => number) => Math.max(...at.map(f)), top = most(T => T) - 273.15, grass = most(T => grows(T, .8, 0, true).grass), wood = most(T => grows(T, 1.5, 0, true).wood);
   if (Math.min(...at) > 273 + 48 || grass <= .001) return { green: false, woods: false };
-  return { green: p.still ? top > 10 || 'may' : grass > .1 || 'may', woods: wood < .01 ? false : p.still ? top > 14 || 'may' : wood > .6 || 'may' };
+  const edge = p.still ? levelAt(p, [0, 0, 0]) - 273.15 : 0;
+  // source: sunlit spherical cap area 0.5*(1 - cos theta) times dry land share (1 - p.water)
+  const warmLand = (needC: number) => 0.5 * (1 - p.water) * Math.min(1, Math.max(0, (top - needC) / Math.max(top - edge, 1)));
+  return {
+    green: p.still ? top > 10 && warmLand(4) >= 0.015 || 'may' : grass > .1 || 'may',
+    woods: wood < .01 ? false : p.still ? top > 14 && warmLand(8) >= 0.02 || 'may' : wood > .6 || 'may',
+  };
 }
 /** Seas that are liquid, ground under thick air, and balls of gas. */
 export const drawnLiving = (b: Body, p: Planet): boolean => !!p.giant || b.make === 'sea' && wet(p) || b.make === 'rock' && b.air > 2e4 && b.air < 1e6;

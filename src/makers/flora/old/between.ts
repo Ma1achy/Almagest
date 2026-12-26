@@ -1,7 +1,7 @@
-// The old maker's own text (cloud/living-places adea8756b, photoreal/tools/objects/living-places/between.ts): only where it imports from is changed. Do not edit; ask it from outside.
+// source: cloud/living-places adea8756b, photoreal/tools/objects/living-places/between.ts
 // What lies between the plants. Each thing has a maker: trees drop leaves, twigs and boughs, fungi and moss eat them, animals dig, tread and shed, water stands in hollows, spiders hang nets.
 import { type Affine, Mesh, Rand, Scene, TAU, UNIT, type V3, add, along, cross, frame, hash4, mad, mix, noise, resmooth, sat, scale, smooth, sub, tube, unit } from './kit';
-import { litter, plant, stone } from '../herbs/plants';
+import { litter, plant } from '../herbs/plants';
 import { ready, type Look } from './tree';
 import type { Species } from './grow';
 import type { Stem } from './place';
@@ -12,7 +12,7 @@ import type { Country } from '../sites/causes/land';
 const U = (id: number, k: number) => (hash4(id, k, 5, 3) & 0xffffff) / 0x1000000;
 export interface Lie { eye: V3; dir: number; half: number; look?: Look; reach?: number; clear?: number }
 const seen = (o: Lie, x: number, y: number, m = 2) => { const a = x - o.eye[0], b = y - o.eye[1], r = Math.hypot(a, b); return r < m || (a * Math.cos(o.dir) + b * Math.sin(o.dir)) / r > Math.cos(o.half + 0.1); };
-const rest = (L: Land, x: number, y: number, a: number, s: number, dz = 0): Affine => { const p = L.at(x, y); return along(unit([-p.gx, -p.gy, 1]), [Math.cos(a), Math.sin(a), 0], [x, y, p.z + dz], s); };
+const rest = (L: Land, x: number, y: number, a: number, s: number, dz = 0, p = L.at(x, y)): Affine => { return along(unit([-p.gx, -p.gy, 1]), [Math.cos(a), Math.sin(a), 0], [x, y, p.z + dz], s); };
 const plainMat = (sc: Scene, n: string, refl: V3, rough = 0.9, o: { spot?: number; f0?: number; tran?: V3; kind?: number } = {}) => sc.material('lie ' + n, () => ({ kind: o.kind ?? 4, refl, rough, spot: o.spot ?? 0.5, f0: o.f0 ?? 0.03, ...(o.tran ? { tran: o.tran } : {}) }));
 
 /** Fallen trunks through their stages: 0 bark whole and round; .3 bark slipping, moss; .6 sunk, soft, ferns and seedlings on it; .9 a low mossy ridge. */
@@ -47,8 +47,24 @@ export function underTrees(sc: Scene, L: Country, W: Wood, o: Lie & { leaves?: n
   for (const f of W.fallen) { const d = Math.hypot(f.x + Math.cos(f.turn) * f.L / 2 - e[0], f.y + Math.sin(f.turn) * f.L / 2 - e[1]); if (d > 170) continue; let hit = false; for (let i = 0; i <= 12; i++) { const t = i / 12; if (Math.hypot(f.x + Math.cos(f.turn) * f.L * t - e[0], f.y + Math.sin(f.turn) * f.L * t - e[1]) < 1.1 + f.r) hit = true; } if (hit) continue; trunk(sc, L, f, d < 26, o.look, wet); n.trunks++; }
   return n; }
 
-/** Stones by what freed them: many small, few large, sunk by a third or more, in the lee of nothing they float over. Counts fall as size^-2.4 (PRIOR). */
-export function stones(sc: Scene, L: Land, o: Lie & { much: number; col?: V3; max?: number }): number { let n = 0; const e = o.eye, lib = Array.from({ length: 9 }, (_, i) => stone(sc, i, U(i, 1), i < 5 ? 26 : 16, o.col)); for (let q = 0; q < 6; q++) { const s0 = (o.max ?? 0.7) * 0.5 ** q, per = o.much * 0.010 * 2 ** (2.4 * q) * (0.7 / (o.max ?? 0.7)) ** 1.2, reach = Math.min(s0 * 420, 260); for (const p of clumps(L.seed + 62, 10 + q, per, 5, 2.5 + 4 * s0, e[0] - reach, e[1] - reach, e[0] + reach, e[1] + reach)) { const d = Math.hypot(p.x - e[0], p.y - e[1]); if (d > reach || d < s0 + 0.5 || !seen(o, p.x, p.y)) continue; const a = L.at(p.x, p.y), sl = Math.hypot(a.gx, a.gy); if (U(p.id, 1) > sat(0.25 + smooth(0.7, 0.1, a.soil) + smooth(0.2, 0.6, sl))) continue; const s = s0 * (0.7 + 0.75 * U(p.id, 2)), t = 0.8 + 0.4 * U(p.id, 3); sc.put(lib[p.id % 9]!, rest(L, p.x, p.y, TAU * U(p.id, 4), s, -s * (0.08 + 0.22 * U(p.id, 5))), [t, t * (0.97 + 0.05 * U(p.id, 6)), t * (0.94 + 0.08 * U(p.id, 7))]); n++; } } return n; }
+export function stonePositions(L: Land, o: Lie & { much: number; max?: number }, put: (i: number, m: Affine, tint: V3) => void, clip?: readonly [number, number, number, number]): number {
+  let n = 0;
+  const e = o.eye;
+  for (let q = 0; q < 6; q++) {
+    const s0 = (o.max ?? 0.7) * 0.5 ** q, per = o.much * 0.010 * 2 ** (2.4 * q) * (0.7 / (o.max ?? 0.7)) ** 1.2, reach = Math.min(s0 * 420, 260);
+    for (const p of clumps(L.seed + 62, 10 + q, per, 5, 2.5 + 4 * s0, e[0] - reach, e[1] - reach, e[0] + reach, e[1] + reach, clip)) {
+      const d = Math.hypot(p.x - e[0], p.y - e[1]);
+      if (d > reach || d < s0 + 0.5 || !seen(o, p.x, p.y)) continue;
+      const a = L.at(p.x, p.y), sl = Math.hypot(a.gx, a.gy);
+      if (U(p.id, 1) > sat(0.25 + smooth(0.7, 0.1, a.soil) + smooth(0.2, 0.6, sl))) continue;
+      const s = s0 * (0.7 + 0.75 * U(p.id, 2)), t = 0.8 + 0.4 * U(p.id, 3), angle = TAU * U(p.id, 4);
+      const m = rest(L, p.x, p.y, angle, s, -s * (0.08 + 0.22 * U(p.id, 5)), a);
+      put(p.id % 9, m, [t, t * (0.97 + 0.05 * U(p.id, 6)), t * (0.94 + 0.08 * U(p.id, 7))]);
+      n++;
+    }
+  }
+  return n;
+}
 
 /** A path beaten by animals: 0 off it, 1 on its middle. Winds along the slope toward water, narrow and forking. */
 export function path(seed: number, dir: number, x0: number, y0: number, w = 0.28): (x: number, y: number) => number { const c = Math.cos(dir), s = Math.sin(dir); return (x, y) => { const u = (x - x0) * c + (y - y0) * s, v = (y - y0) * c - (x - x0) * s, m = 1.6 * noise(u / 9, 1, 1, seed) + 0.5 * noise(u / 2.6, 2, 1, seed), f = Math.abs(v - m), g = Math.abs(v - m - smooth(6, 26, u) * (3 + 2 * noise(u / 14, 5, 1, seed))), k = w * (1 + 0.5 * noise(u / 3, 7, 1, seed)); return Math.max(smooth(k * 1.7, k * 0.6, f), 0.7 * smooth(k * 1.5, k * 0.5, g)); }; }

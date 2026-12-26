@@ -59,7 +59,9 @@ export class LookPass {
   }
 
   /** Allocate for a look, or release the textures without one. True when the display must bind again. */
-  prepare(look: Look | undefined, width: number, height: number): boolean {
+  prepare(look: Look | undefined, width: number, height: number, lit?: FilmUse): boolean {
+    const sunGlare = lit && lit.share > 0 && FILM.glare;
+    if (look && (filmOf(look) || (!look.glare && !look.detail && !sunGlare))) look = undefined;
     const size = look ? width+'x'+height : '';
     if (look) {
       const weights = lookWeights(look, height), flat = new Float32Array(64*weights.length);

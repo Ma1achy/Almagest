@@ -3,6 +3,8 @@ import { changeAtPx, edges, lineup } from '../../../tools/kinds/levels';
 import { benchWorld, sample } from '../../../tools/kinds/example';
 import { template } from '../../../src/kinds/template';
 import { scenes } from '../../../src/kinds/template/scenes';
+import { tree, treeAt } from '../../../src/kinds/tree';
+import { treeErrorM } from '../../../src/kinds/tree/detail';
 import { choose, inPixels } from '../../../src/engine/choose';
 import { ballMesh } from '../../../src/engine/surface/ball';
 import { onWorld } from '../../../tools/kinds/site';
@@ -27,6 +29,19 @@ it('draws all levels at the same distance and still waits for the real mesh', ()
   expect(eye.place?.at.frame.id).toBe(groundOf(world, 'world'));
   expect(eye.flyPos?.every(Number.isFinite)).toBe(true);
   expect([...things.index.all()].map(e => choose(e.kind, e.item.data, off, () => true).draw)).toEqual([0, 1, 2]);
+});
+
+it('previews each tree level while the same tree outside the bench uses measured errors', () => {
+  const site = scenes[0]!;
+  const oak = treeAt(0, site.items[0]!.place, { species: 'oak', stand: 1, g: 10 }, 1, .5);
+  const { shown, pose } = lineup(tree, oak, 1, site.sun);
+  const off = inPixels(10, 1000, 1);
+  const measured = (i: number) => ({ lengthM: i < 4 ? 1 : 0, light: 0 });
+  const draw = (data: typeof oak.data) => choose(shown, data, off, () => true, measured, 7).draw;
+  expect(pose(0).items.map(item => draw(item.data))).toEqual(treeErrorM.map((_, i) => i));
+  expect(draw(oak.data)).toBe(4);
+  expect(tree.levels[4]!.error(oak.data).lengthM).toBe(treeErrorM[4]);
+  expect(tree.levels[4]!.bytes(oak.data)).toBeGreaterThan(0);
 });
 
 it('keeps the chosen seed and rejects missing addresses', () => {

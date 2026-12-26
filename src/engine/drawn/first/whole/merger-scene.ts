@@ -17,10 +17,11 @@
  * The lens and shells of the merged scene (L1265–1266) are the other milestones'.
  */
 import type { Params } from '../params';
-import { Draws, randF32 } from '../rng';
+import { Draws } from '../rng';
+import { randF32 } from '../../../../core/rng';
 import { Stream } from '../streams';
 import { CpuMergerStars } from './merger-kernel';
-import { MVIEW_LAYOUT, KEEP } from './merger-sprites-kernel';
+import { KEEP } from './merger-sprites-kernel';
 import { DRAWING_WORDS } from '../vector';
 import {
   PLATE,
@@ -340,7 +341,6 @@ export function mergerPersp(P: Params, fr: MergerFraming, zoom: number): number 
 /** `orbitAuto` (ADR 0124): tidal dwarfs per galaxy, and the value of an empty slot. */
 /** the stars a galaxy offers as dwarf seeds (eight aims round the disc), and the most a tail keeps */
 export const DWARFS_PER_GALAXY = 8;
-export const DWARFS_PER_TAIL = 3;
 export const NO_DWARF = 0xffffffff;
 const dwarfCache = new WeakMap<object, number[]>();
 
@@ -511,22 +511,6 @@ export function mergerViewUniform(
     hot1: scene.hot[1] ? 1 : 0,
     ...dwarfUniform(scene),
   };
-}
-
-/** The `MView` uniform, packed. */
-export function packMergerView(u: Record<string, number | number[]>): ArrayBuffer {
-  const buf = new ArrayBuffer(MVIEW_LAYOUT.size);
-  const fl = new Float32Array(buf);
-  const w = new Uint32Array(buf);
-  for (const fd of MVIEW_LAYOUT.fields) {
-    const x = u[fd.name];
-    if (x === undefined) throw new Error(`MView.${fd.name} missing`);
-    const o = fd.offset / 4;
-    if (Array.isArray(x)) fl.set(x, o);
-    else if (fd.type === 'u32') w[o] = x;
-    else fl[o] = x;
-  }
-  return buf;
 }
 
 /**

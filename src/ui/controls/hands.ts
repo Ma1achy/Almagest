@@ -5,7 +5,7 @@
 import { exp, pow } from '../../universe/det';
 import { ACTIONS, SLOTS, isAmount, type Action, type ActionId, type Context, type Slot } from './actions';
 import { nature, deviceOf, touches, type Binding, type Device } from './inputs';
-import type { Feel, Profile } from './profile';
+import type { Profile } from './profile';
 
 export const STEPS = 120, DT = 1 / STEPS, STEP_MS = 1000 / STEPS;
 /** The longest part of a frame that counts, in steps: a quarter of a second. */
@@ -24,10 +24,8 @@ export interface Said {
   /** Where the pointer was, if something in this step needs to know. */ at?: readonly [number, number];
   /** Double press of jump/up in flight mode: starts or stops flying. */ toggleFly?: true;
 }
-export const NOTHING: Said = Object.freeze({ axes: {}, pairs: {}, struck: [], held: [] });
 export const axis = (s: Said, id: ActionId) => s.axes[id] ?? 0;
 export const pair = (s: Said, id: ActionId) => s.pairs[id] ?? ([0, 0] as const);
-export const isSaid = (s: Said) => s.struck.length > 0 || s.held.length > 0 || Object.keys(s.axes).length > 0 || Object.keys(s.pairs).length > 0 || !!s.toggleFly;
 
 const one = (x: number) => x < -1 ? -1 : x > 1 ? 1 : x;
 /** Levels to 1/1024, amounts to 2^-20 (of a radian, a pixel, a power of e). */
@@ -314,4 +312,3 @@ export class Hands {
   /** What a key event means in a menu or a text field, for elements that keep their own keys. */
   meaning(key: string, context: Context): ActionId | undefined { return this.bindings().get(key)?.find(b => !b.b.mod && b.slot.action.in.includes(context))?.slot.action.id; }
 }
-export type { Feel };

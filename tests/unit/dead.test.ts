@@ -1,0 +1,162 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { against, reach } from '../../tools/dead.mjs';
+
+const run = (sources: Record<string, string>) => reach(new Map(Object.entries({
+  'index.html': '<script type="module" src="/src/main.ts"></script>', ...sources,
+})));
+
+it('attributes aliases, lazy imports, tests, tools, workers and data to their own roots', () => {
+  const found = run({
+    'src/main.ts': `
+      import {lit as see} from './index';
+      import type {Eye} from './shape';
+      import * as bands from './bands';
+      see(bands.blue);
+      new Worker(new URL('./a.worker.ts', import.meta.url));
+      import('./lazy').then(({read}) => read());
+      import.meta.glob('../data/**/*.json');
+      // import './never';
+    `,
+    'src/index.ts': "export {light as lit, dark} from './camera';",
+    'src/camera.ts': 'export function light() {} export function dark() {}',
+    'src/bands.ts': 'export const blue = 1, red = 2;',
+    'src/shape.ts': 'export interface Eye {}',
+    'src/a.worker.ts': "import {star} from './catalogue'; star()",
+    'src/catalogue.ts': 'export function star() {}',
+    'src/unmade-worker.ts': "import './never';",
+    'src/never.ts': '',
+    'src/lazy.ts': "export const read = () => new URL('./dust.bin', import.meta.url);",
+    'src/dust.bin': '', 'data/lens/a.json': '', 'data/old.bin': '',
+    'tests/read.test.ts': "import './helper'; import '../src/only.ts';",
+    'src/only.ts': '', 'src/tool.ts': '', 'tools/probe.mjs': "import '../src/tool.ts';",
+  });
+  const users = (key: string) => found.find(r => r.id.endsWith(key))!.who;
+  expect(users('shape.ts')).toEqual(['types']);
+  expect(users('catalogue.ts#star')).toEqual(['worker:src/a.worker.ts']);
+  expect(users('camera.ts#light')).toEqual(['page']);
+  expect(users('dust.bin')).toEqual(['page']);
+  expect(users('lens/a.json')).toEqual(['page']);
+  expect(users('only.ts')).toEqual(['tests']);
+  expect(users('tool.ts')).toEqual(['tools']);
+  expect(found.filter(r => r.dead).map(r => r.id)).toEqual([
+    'asset data/old.bin', 'export src/bands.ts#red', 'export src/camera.ts#dark',
+    'export src/index.ts#dark', 'file src/never.ts', 'worker src/unmade-worker.ts',
+  ]);
+});
+
+it('checks calls and bindings transitively without counting comments or unused functions', () => {
+  const found = run({
+    'src/main.ts': "import shader from './first.wgsl?raw'; build(shader, 'show');",
+    'src/first.wgsl': `// #import ./lib.wgsl
+      @compute @workgroup_size(1) fn show() { paint(); }
+      fn forgotten() { hidden(); } // hidden()
+    `,
+    'src/lib.wgsl': `
+      @group(0) @binding(0) var<uniform> used: f32;
+      @group(0) @binding(1) var<uniform> extra: f32;
+      fn paint() { let c = used; }
+      fn hidden() { let c = extra; }
+    `,
+    'src/old.wgsl': 'fn paint() {}',
+    'tests/check.ts': "import.meta.glob('../src/**/*.wgsl', {query: '?raw'});",
+  });
+  expect(found.filter(r => r.dead).map(r => r.id)).toEqual([
+    'binding src/lib.wgsl#extra', 'function src/first.wgsl#forgotten',
+    'function src/lib.wgsl#hidden', 'function src/old.wgsl#paint', 'shader src/old.wgsl',
+  ]);
+});
+
+it('does not let defaults, assignments, test reads or a stale waiting list hide an unread setting', () => {
+  const found = run({
+    'src/main.ts': `interface ObsState { live: boolean; old: number }
+      const obs: ObsState = {live: true, old: 0}; obs.old = 1; draw(obs.live);`,
+    'tests/obs.ts': 'expect(obs.old);',
+  });
+  const id = 'setting src/main.ts#ObsState.old';
+  expect(against([], found).fresh.map(r => r.id)).toEqual([id]);
+  const group = { reason: 'A planned view will select it', items: [id] };
+  expect(against([group], found).fresh).toEqual([]);
+  expect(against([group], []).mended).toEqual([id]);
+  expect(against([{ ...group, reason: '' }], found).errors).toHaveLength(1);
+  expect(against([group, group], found).errors).toHaveLength(1);
+});
+
+it('traces the measuring page, explicit glob exports and nested workers, including a worker without a suffix', () => {
+  const rows = run({
+    'src/main.ts': "import W from './paint.ts?worker'; new W(); import.meta.glob('./data/*.ts', { import: 'item' });",
+    'src/data/layer.ts': 'export const item = 1, spare = 0;',
+    'src/paint.ts': "new Worker(new URL('./b.worker.ts', import.meta.url))",
+    'src/b.worker.ts': "import './b';",
+    'src/b.ts': '',
+    'tools/measure/page.html': '<script src="/@measure/page.ts"></script>',
+    'src/app/measure/page.ts': "import type { Info } from './model';",
+    'src/app/measure/model.ts': 'export interface Info {}',
+  });
+  const row = (id: string) => rows.find(r => r.id === id)!;
+  expect(row('worker src/paint.ts').launchedBy).toEqual(['page']);
+  expect(row('worker src/b.worker.ts').launchedBy).toEqual(['worker:src/paint.ts']);
+  expect(row('file src/b.ts').who).toEqual(['worker:src/b.worker.ts']);
+  expect(row('file src/app/measure/page.ts').who).toEqual(['tools']);
+  expect(row('type src/app/measure/model.ts#Info').who).toEqual(['types']);
+  expect(rows.filter(r => r.dead).map(r => r.name)).toEqual(['spare']);
+});
+
+it('checks unused GPU entry points and follows the optional flow in an assembled shader', () => {
+  const rows = run({
+    'src/main.ts': "import a from './march.wgsl?raw'; import b from './flow.wgsl?raw'; build(a + b, 'render');",
+    'src/march.wgsl': `@compute @workgroup_size(1) fn render() {
+      // #flow flow();
+    }
+    @compute @workgroup_size(1) fn lost() { uncalled(); }
+    fn uncalled() {}`,
+    'src/flow.wgsl': '@group(0) @binding(0) var<uniform> rate: f32; fn flow() { let r = rate; }',
+  });
+  expect(rows.filter(r => r.dead).map(r => r.name)).toEqual(['lost', 'uncalled']);
+});
+
+it('respects exclusions, tracks local users and distinguishes an imported worker from a launch', () => {
+  const rows = run({
+    'src/main.ts': `import './idle.worker'; import.meta.glob(['./pages/*.ts', '!./pages/old.ts']);
+      interface PhysicalCameraConfig { speed: number }
+      export const local = 2;
+      use(local);`,
+    'src/idle.worker.ts': '',
+    'src/pages/current.ts': '',
+    'src/pages/old.ts': '',
+  });
+  expect(rows.filter(r => r.dead).map(r => r.id)).toEqual([
+    'file src/pages/old.ts', 'setting src/main.ts#PhysicalCameraConfig.speed', 'worker src/idle.worker.ts',
+  ]);
+  expect(rows.find(r => r.name === 'local')?.who).toEqual(['page']);
+});
+
+it('requires a worker constructor to be used and follows URLs held in a variable', () => {
+  const rows = run({
+    'src/main.ts': `import W from './idle.ts?worker';
+      const url = new URL('./run.ts', import.meta.url);
+      new Worker(url);`,
+    'src/idle.ts': "import './old';",
+    'src/old.ts': '',
+    'src/run.ts': '',
+  });
+  expect(rows.filter(r => r.dead).map(r => r.id)).toEqual(['file src/old.ts', 'worker src/idle.ts']);
+  expect(rows.find(r => r.file === 'src/run.ts')?.launchedBy).toEqual(['page']);
+});
+
+it('finds both stages of the bare pipelines and the field survey used by the sky tools', () => {
+  const shader = 'src/engine/shaders/flat.wgsl', survey = 'src/universe/field-survey.ts';
+  const tools = ['deep-survey', 'first-sky', 'positions'].map(name => 'tools/universe/' + name + '.ts');
+  const files = [shader, 'src/engine/flat.ts', survey, ...tools];
+  const rows = run({
+    'src/main.ts': "import './engine/flat';",
+    ...Object.fromEntries(files.map(file => [file, readFileSync(file, 'utf8')])),
+  });
+  const stages = rows.filter(row => row.file === shader && row.kind === 'function' && /Vertex$|Pixel$/.test(row.name!));
+  expect(stages).toHaveLength(6);
+  for (const row of stages) expect(row.who, row.name).toContain('page');
+  for (const name of ['FIELD_AXIS', 'FIELD_HALF_RAD', 'FIELD_SEARCH_R']) {
+    const field = rows.find(row => row.file === survey && row.name === name)!;
+    expect(field.from).toEqual(name === 'FIELD_SEARCH_R' ? tools : tools.slice(0, 2));
+  }
+});

@@ -1,3 +1,4 @@
+import { livingPlanet } from '../kinds/planet/living/of-body';
 import { faceOf } from '../core/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../engine/fields/near';
 import { landOf, lives } from '../engine/body/system';
@@ -5,13 +6,13 @@ import { causeLevel } from '../kinds/planet/living/causes';
 import { growthOf } from '../makers/flora/sites/grown';
 import { recall } from '../universe/census/formation';
 import { openCatalogue } from '../universe/catalogue';
-import { moment } from '../universe/clock';
+import { read, type Moment } from '../universe/clock';
 import { NONE, specIn, withLife, type Common } from '../universe/common';
 import { growth, zOfEta } from '../universe/cosmology';
 import { TIDE, type Packed } from '../universe/field';
 import type { StarPlace } from '../universe/address';
 import type { Address, Vec3 } from '../universe/interface';
-import { nowIn } from '../universe/now';
+import { lawsAt, nowIn } from '../universe/now';
 import { formSystem } from '../universe/systems/make';
 import { SystemBirth } from '../universe/systems/ingredients';
 import { bodyOf, stars } from '../universe/systems/record';
@@ -34,6 +35,7 @@ export interface FieldPoint {
   webMpc?: Vec3;
   discKpc?: Vec3;
   systemM?: Vec3;
+  altitudeM?: number;
   dir?: Vec3;
   groundLevel?: number;
 }
@@ -58,16 +60,23 @@ export class FieldSource {
   };
   readonly etaMpc;
   readonly growth;
-  constructor(readonly seed: number, readonly how: Common = NONE) {
+  readonly how: Common;
+  constructor(readonly seed: number, private readonly initial: Common = NONE, private readonly now = nowIn(initial)) {
     this.sky = openCatalogue({ seed });
-    this.far = new FarStars(this.sky, seed, how);
-    this.etaMpc = nowIn(how).eta;
+    this.how = lawsAt(initial, now);
+    this.far = new FarStars(this.sky, seed, initial, now);
+    this.etaMpc = now.eta;
     this.growth = growth(zOfEta(this.etaMpc));
   }
 
   host(at: Omit<FieldAddress, 'seed' | 'how'>) {
-    const address = { ...at, seed: this.seed, how: this.how };
-    const time = moment(BigInt(at.ticks));
+    const time = read(at.ticks), now = nowIn(this.initial, time);
+    const source = now === this.now ? this : new FieldSource(this.seed, this.initial, now);
+    return source.atMoment(at, time);
+  }
+
+  private atMoment(at: Omit<FieldAddress, 'seed' | 'how'>, time: Moment) {
+    const address = { ...at, seed: this.seed, how: this.initial };
     const record = once(() => at.galaxy && this.sky.recordNow(at.galaxy, this.etaMpc));
     const history = once(() => at.galaxy && recall(record()!.galaxy));
     const field = once(() => at.galaxy && this.far.field(at.galaxy));
@@ -88,12 +97,12 @@ export class FieldSource {
       const b = at.body && system() ? bodyOf(system()!, at.body) : undefined;
       return b && b.kind !== 'star' ? b : undefined;
     });
-    const mix = () => {
-      const b = body();
-      return b && birth.mix.get(bodyOf(made()!, b.id)!);
-    };
+    const mix = () => body()?.mix;
     const orbitHost = () => body()?.about ?? sun()?.id;
-    const planet = once(() => body() && lives(system()!, body()!)?.planet);
+    const planet = once(() => {
+      const b = body();
+      if (b) return b.mix ? livingPlanet(system()!, b) : lives(system()!, b)?.planet;
+    });
     const land = once(() => {
       const b = body();
       if (!b || planet()?.giant) return;

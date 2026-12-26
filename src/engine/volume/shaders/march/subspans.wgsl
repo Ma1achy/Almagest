@@ -137,9 +137,9 @@ fn ks_span_can_bound(span: VtSpan, ray: VtRay, d_len: f32) -> bool {
 }
 
 fn ks_emit_block(tile_wg: u32, li: u32, g: KsGeom, span: VtSpan, ray: VtRay, ta: f32, tb: f32, pure_halo: bool, dust_on: f32) {
+  // #count block
   let c = vt_block_column_dense(span, ray, ta, tb, pure_halo);
   let add = dv_col_light(g.stars_on);
-  let tm = dv_col_t(ta + g.jit_x * (tb - ta));
   if (c > 0.0 || l_any(add)) {
     let dtau = c * dust_on;
     if (m_cursor < min(ta, m_far)) {
@@ -151,7 +151,7 @@ fn ks_emit_block(tile_wg: u32, li: u32, g: KsGeom, span: VtSpan, ray: VtRay, ta:
       m_emis += l_mul(sg, l_self(l_ext(), dtau, l_attn(l_ext(), dtau, 60.0)));
       m_cursor = min(tb, m_far);
     }
-    ks_interval(tile_wg, li, ta, tb, dtau, add, tm);
+    ks_interval(tile_wg, li, ta, tb, dtau, add);
   }
 }
 

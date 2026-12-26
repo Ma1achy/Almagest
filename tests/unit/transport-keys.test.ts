@@ -7,9 +7,9 @@ import type { ObsState } from '../../src/makers/galaxy/types';
 // tables, and so the dust volume's deposit key, untouched (audit F1: dragging
 // Brightness or Compression used to re-deposit the volume).
 const DISPLAY: Partial<ObsState>[] = [
-  { displayGainMult: 3.7 }, { luptonQ: 2 }, { exposureScale: 4 }, { tonemapMode: 'agx' as ObsState['tonemapMode'] },
+  { displayGainMult: 3.7 }, { luptonQ: 2 }, { whiteKelvin: 5000 }, { tonemapMode: 'agx' as ObsState['tonemapMode'] },
   { autoExposure: false }, { meteringMode: 'spot' as ObsState['meteringMode'] }, { exposureProgram: 'M' },
-  { adaptationTimeSec: 9 }, { displayGamut: 'display-p3' as ObsState['displayGamut'] }, { displayHeadroom: 4 },
+  { exposureGlide: false }, { displayGamut: 'display-p3' as ObsState['displayGamut'] }, { displayHeadroom: 4 },
   { preferHdrDisplay: true }, { pressShoulder: .3 }, { pressDetail: .7 }, { pressSaturation: 1.4 },
   { surveyStretch: true }, { motionBlurStrength: .5 },
 ];

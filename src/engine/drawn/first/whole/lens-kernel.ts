@@ -23,7 +23,7 @@
  *    the quasar's images with their time delays and flares, each image's star (lensStar, L672).
  */
 import { cosF, randGaussF, sinF } from '../f32math';
-import { randF32 } from '../rng';
+import { randF32 } from '../../../../core/rng';
 import { Stream } from '../streams';
 import { smWarp } from '../warp';
 import type { NoiseField } from '../noise';
@@ -46,8 +46,6 @@ export const KAPPA_FIXED = 256;
 export const STREAM_LENS = Stream.lens;
 /** The class of a mark that is not made: a stipple sample the source's own culls removed. */
 export const MARK_NONE = 255;
-/** A mark's slots: one per image. */
-export const SLOTS = MAX_IMAGES;
 
 // ---------------------------------------------------------------------------------------------
 // 1. The grid
@@ -149,9 +147,6 @@ export interface SolverTier {
   /** the id table's total, against the capacity the GPU allocates */
   idTotal: number;
 }
-
-/** The ids' capacity per triangle on the GPU (src/render/lens.ts); a total past it is reported. */
-export const ID_CAP_PER_TRIANGLE = 24;
 
 /** A triangle's vertex indices: the cell's two halves, `[a0, a1, a3]` then `[a0, a3, a2]` (L616–617). */
 export function triangleVerts(t: number, G: number): [number, number, number] {
@@ -642,7 +637,6 @@ export const QUASAR_KNOTS = 72;
 export const QUASAR_HALO = 2520;
 /** Slots per quasar image: knots, halo dots, and the drawn star. */
 export const QUASAR_SLOTS = QUASAR_KNOTS + QUASAR_HALO + 1;
-export const QUASAR_B_MAX = 1.6;
 
 /** The lensing potential ψ (approximate), in f32 as `psi_at` of lens-query.wgsl. */
 export function potentialF(d: SolverDesc, x: number, y: number): number {

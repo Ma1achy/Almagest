@@ -72,7 +72,7 @@ fn cc_interval(dtau: f32, add: vec3f, tm: f32) {
 }
 fn cc_hit(h: VtMarchHit, dust_on: f32, emit: bool) {
   if (h.tag != 0xFFFFFFFFu) {
-    if (emit) { cc_light(cs_tr * cluster_sed[2u * h.tag].xyz * h.val, h.t); }
+    if (emit) { cc_light(cs_tr * cluster_sed[h.tag].xyz * h.val, h.t); }
   } else {
     let d = h.val * dust_on;
     if (d > 0.0) { cc_dust(d, exp(-min(obs.k_ext_flags.xyz * d, vec3f(60.0))), h.t); }

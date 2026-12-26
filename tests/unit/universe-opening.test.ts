@@ -1,3 +1,4 @@
+import { NONE } from '../../src/universe/common';
 // How a session opens, leaves and changes its universe: the real code of session/renderer-session.ts, with workers that answer from a small list.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NO_FLY_INPUT } from '../../src/session/renderer-session';
@@ -78,4 +79,43 @@ it.each([0, 1.5, 'seven'])('does not open again for ever when the settings thems
 it('opens every scene even when background light is switched off', async () => {
   const { s, frame, until } = begun(); s.obs.enableDeepField = false; frame(); await until(() => !!s.universe); expect(workers.length).toBeGreaterThan(0);
   s.obs.enableDeepField = true; await until(() => !!s.universe); const u = s.universe, hired = workers.length; s.obs.enableDeepField = false; frame(); await wait(); expect(s.universe).toBe(u); expect(workers).toHaveLength(hired);
+});
+
+it('starts the chosen seed before Create and joins the very same pick', async () => {
+  const { prepareOpening } = await import('../../src/session/arrival');
+  const { s, until } = begun(), original = s.params.seed;
+  const pick = vi.fn(async (_seed: number) => far);
+  picks = pick;
+  const prefetch = vi.fn();
+  Object.assign(s.renderer, { canPrepare: true, prefetchScenario: prefetch });
+  const stop = prepareOpening(s, 7, 'barred', NONE);
+  await vi.waitFor(() => expect(prefetch).toHaveBeenCalledTimes(1));
+  expect(s.params.seed).toBe(original);
+  s.obs.universeSeed = 7;
+  const opened = s.beginUniverse('barred');
+  await until(() => !!s.universe);
+  await opened;
+  stop?.();
+  expect(s.params.seed).toBe(prefetch.mock.calls[0]![0].seed);
+  expect(pick.mock.calls).toEqual([[7]]);
+  expect(workers.every(w => !w.ended)).toBe(true);
+  s.universe!.close();
+});
+
+it('closes abandoned previews and ignores their late answers', async () => {
+  const { prepareOpening } = await import('../../src/session/arrival');
+  const { s } = begun(), original = s.params.seed;
+  const answers: ((at: unknown) => void)[] = [];
+  picks = () => new Promise(yes => answers.push(yes));
+  prepareOpening(s, 7, 'spiral', NONE);
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  const stop = prepareOpening(s, 9, 'spiral', NONE);
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  expect(workers.filter(w => w.seed === 7).every(w => w.ended)).toBe(true);
+  stop?.();
+  for (const answer of answers) answer(far);
+  await wait();
+  expect(workers.every(w => w.ended)).toBe(true);
+  expect(s.params.seed).toBe(original);
+  expect(s.renderer.universe).toBeNull();
 });

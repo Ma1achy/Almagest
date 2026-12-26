@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Almagest</title>
+  <style>
+    body { margin:0; background:black; color:white; font:14px monospace }
+    canvas { display:block; width:100vw; height:100vh; touch-action:none }
+    output { position:fixed; top:1em; right:1em; pointer-events:none }
+    nav { position:fixed; bottom:1em; left:1em; display:flex; gap:.5em; align-items:center; flex-wrap:wrap; background:#000b; padding:.4em }
+    button, select { font:inherit; color:inherit; background:#1c222b; border:1px solid #717981; padding:.4em }
+    button:disabled { color:#999 }
+  </style>
+</head>
+<body>
+  <canvas aria-label="Universe"></canvas>
+  <nav aria-label="Views and travel"></nav>
+  <output>Opening the universe</output>
+  <script type="module" src="./src/app/bare.ts"></script>
+</body>
+</html>

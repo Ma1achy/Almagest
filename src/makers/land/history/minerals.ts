@@ -1,3 +1,5 @@
+import { crustOf } from './crust';
+import type { Inventory } from '../../../universe/elements';
 // Spectra of minerals and what the eye makes of a mixture. Ten visible bands.
 type V3 = [number, number, number];
 // Eye response: the multi-lobe fits of Wyman, Sloan and Shirley 2013 (PRIOR), and linear sRGB from XYZ.
@@ -42,3 +44,8 @@ export type Mineral = keyof typeof MINERAL;
 const ks = (r: number) => (1 - r) ** 2 / (2 * r), unks = (k: number) => 1 + k - Math.sqrt(k * k + 2 * k);
 /** Colour of a mixture of fine grains (Kubelka-Munk, absorption adds by share). size: grain width over that of the library sample; large grains drink more light (absorption as its square root, a usual rule). */
 export const blend = (m: Partial<Record<Mineral, number>>, size = 1): RGB => { const k = Object.entries(m) as [Mineral, number][], sum = k.reduce((a, b) => a + b[1], 0); return toRgb(um => unks(k.reduce((a, [n, w]) => a + w / sum * ks(at7(MINERAL[n], um)), 0) * Math.sqrt(size))); };
+
+export function parentRock(crust: Inventory | undefined, stone: Partial<Record<Mineral, number>>) {
+  const rock = crust && crustOf(crust);
+  return blend(rock ? rock.minerals : stone, 1.6);
+}

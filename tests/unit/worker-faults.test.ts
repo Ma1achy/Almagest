@@ -5,7 +5,7 @@ import { defaultCamera } from '../../src/core/camera';
 import { STORE } from '../../src/core/cube';
 import type { Page } from '../../src/kinds/planet/land/page';
 import { LandStore } from '../../src/kinds/planet/land/store';
-import type { PageJob } from '../../src/kinds/planet/land/worker';
+import type { PageJob } from '../../src/kinds/planet/land/work';
 import { systemFrames, twoSuns } from '../../src/engine/body/scene';
 import { DustVolume } from '../../src/engine/volume/dust-volume';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';

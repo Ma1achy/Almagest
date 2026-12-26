@@ -27,8 +27,6 @@ function ask(given: ArrayLike<number> | null, f: (c: Core) => void): Float32Arra
     const at = c.at(); return new Float32Array(c.memory.buffer.slice(at, at + 4 * c.size()));
   });
 }
-/** Lets go of the maker's memory, up to 300 MB while it works: the next question starts a new one. */
-export const letGo = () => CORE.drop();
 
 export const SOURCES = ['temperature', 'polarisation', 'bending'] as const;
 /** Along unit vectors, noise bands bottom to top: dT/T; the potential of polarisation; that of the bending. */

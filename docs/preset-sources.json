@@ -507,7 +507,6 @@
     "cigar_shaped": {
       "bulgeFlat": [0.36, "unknown"],
       "prolate": [true, "unknown"],
-      "boxyA4": [0.035, "unknown"],
       "isophoteTwistDeg": [8, "unknown"],
       "sersicN": [3.8, "unknown"],
       "halo": [0.1, "unknown"],

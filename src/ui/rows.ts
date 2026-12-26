@@ -1,4 +1,5 @@
 /** A list's lines, and how one of the engine's controls becomes a line. */
+import type { Where } from '../names/where';
 import type { Control, Value } from './schema';
 import type { SavedView } from './engine';
 import * as say from './say';
@@ -8,7 +9,7 @@ export interface Form { arms: number; armStrength: number; pitchDeg: number; flo
 /** `sun`: where the light comes from in the picture: right, down, towards the eye. */
 export interface Sign { kind: 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'lava' | 'moon' | 'comet' | 'hole' | 'star' | 'galaxy' | 'nebula' | 'picture'; ring?: boolean; heat?: string; /** Of a galaxy: its own form. */ form?: Form; sun?: [number, number, number]; image?: CanvasImageSource }
 export interface Row {
-  id: string; name: string; text?: string;
+  id: string; name: string; text?: string; where?: Where;
   /** Where it stands in its range, 0 to 1. */ share?: number;
   /** What it was before it was changed, and where that stood in its range. */ was?: { text: string; share?: number };
   /** The text is these keys, drawn as caps. `none`: a key was taken away here. `wait`: the next one pressed is taken. */ caps?: string[]; none?: boolean; wait?: boolean;

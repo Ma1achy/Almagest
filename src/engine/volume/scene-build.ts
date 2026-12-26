@@ -69,7 +69,11 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
   const stays = staying(keys, shown?.gas.maps.width === gasMapPx ? shown.keys : []);
   const gals = found.map(g => ({ ...g, ctx: reviveGas(g.ctx) }));
   await breath();
-  const gas = await VtGasMaps.build(dev, gals.flatMap((g, layer) => stays[layer] === undefined ? [{ gas: g.ctx.gas!, ctx: g.ctx, layer }] : []), gasMapPx, true,
+  const gas = await VtGasMaps.build(dev, gals.flatMap((g, layer) => {
+    if (stays[layer] !== undefined) return [];
+    const inputs = inp.catalogue?.gasLayers?.[layer];
+    return [{ gas: g.ctx.gas!, ctx: g.ctx, layer, inputs: inputs?.prep.rows.length === gasMapPx ? inputs : undefined }];
+  }), gasMapPx, true,
     shown ? { maps: shown.gas, layers: stays.flatMap((from, to) => from === undefined ? [] : [{ from, to }]) } : undefined);
 
   const vol = inp.vol, k = inp.kpcPerUnit;

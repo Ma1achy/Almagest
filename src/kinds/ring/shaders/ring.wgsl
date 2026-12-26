@@ -22,7 +22,7 @@ struct Tilt {
   a0: f32, da: f32, rows: u32, first: u32,      // its inner end, step from row to row, rows, first texel
   way: f32, spin: f32, inv: f32, pad: f32,      // 1 with the planet's turn, -1 against it; how far its bunches have gone round; the planet's equator over its polar radius
 }
-struct Rings { count: u32, first: u32, tilted: u32, pad: u32, list: array<Ring, 3>, tilts: array<Tilt, 4> }
+struct Rings { count: u32, first: u32, tilted: u32, firstSun: u32, list: array<Ring, 3>, tilts: array<Tilt, 4> }
 @group(0) @binding(17) var<uniform> rings: Rings;
 
 const RING_RUNGS = 32.0;
@@ -329,10 +329,12 @@ fn ring_axes(R: Ring, v: vec3f) -> vec3f { return vec3f(dot(v, R.east), dot(v, r
 // A sun's light on the ball as the rings let it through.
 fn rings_shade(p: BodyPoint, src: u32, bare: Lit) -> Lit {
   var l = bare;
+  if (balls[sources[src].body].star < 0.5) { return l; }
+  let sun = src - rings.firstSun;
   for (var k = 0u; k < rings.count; k++) {
     let R = rings.list[k];
     let b = balls[R.ball];
-    if (b.id != p.body || src > 3u || all(l.light == vec3f(0.0))) { continue; }
+    if (b.id != p.body || sun > 3u || all(l.light == vec3f(0.0))) { continue; }
     let at = ring_axes(R, p.normal * (1.0 + p.rise / b.radius));
     let s = ring_axes(R, l.dir);
     let t = -at.z / select(s.z, 1e-6, abs(s.z) < 1e-6);
@@ -351,7 +353,7 @@ fn rings_shade(p: BodyPoint, src: u32, bare: Lit) -> Lit {
     let means = ring_mean(R.means, R.across, span.x, span.y, span.w);
     var g = turned.y;
     if (R.kind == 4u) { g *= exp(1.25 * ring_clumps(r, atan2(q.y, q.x), w, R.age) - 1.0); }
-    let passed = pow(max(means.b[src] + 1.0 - span.z, 1e-9), g);
+    let passed = pow(max(means.b[sun] + 1.0 - span.z, 1e-9), g);
     l.light *= passed;
     l.share *= passed;
   }
@@ -398,8 +400,10 @@ fn rings_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
     let form = ring_formed(R, r, atan2(q.y, q.x), w);
     var pass_on = 1.0;
     var sum = vec3f(0.0);
-    for (var s = 0u; s < min(view.sources, 2u); s++) {
-      let star = pairs[b.id * view.balls + sources[s].body];
+    for (var s = 0u; s < 2u && s + rings.firstSun < view.sources; s++) {
+      let src = s + rings.firstSun;
+      if (balls[sources[src].body].star < 0.5) { break; }
+      let star = pairs[b.id * view.balls + sources[src].body];
       let to = star.xyz - at;
       let far = length(to);
       let way = to / far;
@@ -418,7 +422,7 @@ fn rings_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
           got += 0.45 * sent * ring_shone(R, (r - R.r0) / R.wide, acos(clamp(dot(q.xy, to_sun.xy) / max(r * length(to_sun.xy), 1e-9), -1.0, 1.0)), v.z > 0.0);
         }
       }
-      sum += got * sources[s].flux * near * near / 3.14159265;
+      sum += got * sources[src].flux * near * near / 3.14159265;
     }
     if (pass_on >= 1.0 && all(sum <= vec3f(0.0))) { continue; }
     ring_hits[k] = RingHit(t, sum + R.glow * (1.0 - pass_on), pass_on);
@@ -430,7 +434,13 @@ fn rings_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
 // How far the ray goes before it meets a ball, or passes it.
 fn ring_limit(b: Ball, d: vec3f, p: vec2f, len: f32) -> f32 {
   let c = dot(d, b.dir);
-  let half2 = (c - b.cos_a) * (c + b.cos_a);
+  var half2 = (c - b.cos_a) * (c + b.cos_a);
+  if (b.ahead > 0.5 && b.sin_a < 0.7) {
+    let o = p - b.at;
+    let m = vec3f(-o.y, o.x, o.x * b.at.y - o.y * b.at.x);
+    let off = length(m) / (len * length(vec3f(b.at, -1.0)));
+    half2 = (b.sin_a - off) * (b.sin_a + off);
+  }
   if (c > 0.0 && half2 > 0.0) { return b.power / (b.dist * (c + sqrt(half2))); }
   return b.dist;
 }

@@ -1,3 +1,5 @@
+import { meshLevels } from '../../engine/surface/mesh-levels';
+import { measure, worst } from '../../engine/surface/measure';
 /** Broken stones lying about on dry ground, from boulders of 4 m to pebbles of 6 cm: one thing is a patch of stones of one size. Smaller ones belong to the ground's own matter. */
 import { kind, type Item, type PieceGroup, type Quat } from '../../engine/kind';
 import type { MaterialRow, V3 } from '../../core/matter-types';
@@ -36,7 +38,6 @@ export function patch(n: number, place: Item<Patch>['place'], widthM: number, ma
 
 /** Shares of the width that a level is off by in 98 of 100 places (tests/unit/kinds/loose-stones.test.ts measures them); sharp corners are cut by up to three times that. */
 export const OFF = [0.1, 0.06, 0.012, 0.002] as const;
-const level = (i: 0 | 1 | 2 | 3) => ({ error: (p: Patch) => ({ lengthM: OFF[i] * p.widthM, light: 0.01 }) });
 /** The library is the same for every patch. */
 const LIBRARY_KEY = {};
 
@@ -79,12 +80,13 @@ export const looseStones = kind({
     },
   },
   reachM: item => item.data.reachM,
-  levels: [
-    { ...level(0), corners: 240, bytes: () => 0 },
-    { ...level(1), corners: 960, bytes: () => 0 },
-    { ...level(2), needs: { job: 'cut' }, bytes: () => 0.3 * 2 ** 20 },
-    { ...level(3), needs: { job: 'fine' }, bytes: () => 1.9 * 2 ** 20 },
-  ],
+  ...meshLevels<Patch, object>({
+    version: 'stone-1', of: () => LIBRARY_KEY, scale: p => p.widthM,
+    featureM: (p, l) => OFF[l]! * p.widthM, start: [{ corners: [240] }, { corners: [960] }],
+    meshes: [{ names: ['cut', 'fine'], estimateMs: 1000, make: (_, l) => cut(l === 2 ? 12 : 32),
+      compare: (a, b) => worst(Array.from({ length: SHAPES }, (_, i) => measure(
+        facesOf(a, POINT_WORDS, i * pointsOf(32) * POINT_WORDS), facesOf(b, POINT_WORDS, i * pointsOf(12) * POINT_WORDS)))) }],
+  }),
   row: { fixed: { reach: 'f32', mat: 'material' } },
   fixed: (p: Patch) => ({ reach: p.seenM, mat: p.material }),
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', shape: 'u32' } }, values: (s: Stone) => ({ at: s.at, turn: s.turn, size: s.sizeM, shape: s.shape | Math.round(s.own * 255) << 8 }) },
@@ -93,7 +95,6 @@ export const looseStones = kind({
     estimateMs: 100, of: () => LIBRARY_KEY, at: (s: Stone) => s.sizeM < 0.12 ? null : { rows: turnedRows(s.turn, s.sizeM, s.at), part: s.shape },
     faces: () => { const made = cut(12), n = made.index.length, all = new Uint32Array(SHAPES * n), each = pointsOf(12); for (let k = 0; k < SHAPES; k++) for (let i = 0; i < n; i++) all[k * n + i] = made.index[i]! + k * each; return { ...facesOf({ words: made.words, index: all }, POINT_WORDS), parts: Uint32Array.from({ length: SHAPES + 1 }, (_, k) => k * n) }; },
   },
-  jobs: { cut: { estimateMs: 150, of: () => LIBRARY_KEY, run: () => cut(12) }, fine: { estimateMs: 1000, of: () => LIBRARY_KEY, run: () => cut(32) } },
   fields: { reads: ['land.height', 'land.matter', 'water.level'] },
   gpu: { wgsl: `${planesWgsl()}\n${wgsl}` },
 });

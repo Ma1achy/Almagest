@@ -1,0 +1,10 @@
+import { EARTH_KG, EARTH_M, G } from './record';
+
+// source: Watson et al. energy-limited escape, 10% efficiency prior.
+// XUV saturation 10^-3 for 0.1 Gyr, then t^-1.23 after Ribas et al. (2005), from memory.
+// Solar constant 1361 W/m², Julian Gyr 3.15576e16 s.
+export function escapedShare(massEarth: number, radiusEarth: number, fluxEarth: number, ageGyr: number) {
+  const exposureGyr = Math.min(ageGyr, .1) + .1 * (1 - Math.max(1, ageGyr / .1) ** -.23) / .23;
+  const energyJm2 = .1 * 1361 * fluxEarth * .001 * exposureGyr * 3.15576e16;
+  return Math.PI * (radiusEarth * EARTH_M) ** 3 * energyJm2 / (G * (massEarth * EARTH_KG) ** 2);
+}

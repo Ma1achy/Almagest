@@ -110,6 +110,7 @@ export class CatalogueView implements SkyWatch {
     this.ranks.clear();
     for (const p of parts) for (const [host, rank] of p.ranks) this.ranks.set(host, rank);
   };
+  reset() { this.survey([]); }
   get ready() { return !!this.parts.length; }
   read(u: Watched): CataloguePicture {
     if (!u.pictured) throw Error('Draw the catalogue sky before reading it');

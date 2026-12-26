@@ -115,6 +115,14 @@ describe('the shader gives the same answers', () => {
   };
   const same = (a: number, b: number, rel: number, what: string) => expect(Math.abs(a - b), `${what}: ${a} for ${b}`).toBeLessThanOrEqual(rel * Math.abs(b) + 1e-30);
 
+  it('converts units and orders hits and misses', () => {
+    const values = new Float32Array([0, 3, 5, 8]);
+    const got = run(`result[3u * i] = dist_in(given[i], 2.0);
+      result[3u * i + 1u] = f32(dist_before(given[i], 5.0));
+      result[3u * i + 2u] = f32(dist_before(given[i], 0.0));`, values, 3, values.length);
+    expect([...got]).toEqual([...values].flatMap(t => [distIn(t, 2), +distBefore(t, 5), +distBefore(t, 0)]));
+  });
+
   it('for hard distances', () => {
     const n = lengths.length, r = run(`let t = given[i]; let m = dist_hard_move(vec3f(0.6, 0.0, 0.8), t, vec3f(0.25 * t, 0.5 * t, 0.0));
       result[8u * i] = dist_hard(t); result[8u * i + 1u] = dist_from_depth(dist_to_depth(t, 0.1, 1.3), 0.1, 1.3); result[8u * i + 2u] = dist_nearer(t, 100.0); result[8u * i + 3u] = dist_nearer(0.0, t);
