@@ -1,13 +1,13 @@
 /** How often the loops of the ground's shader run in each pose, and what bounds them: tools/body/check.mjs countLoops. */
-import { BodyPass } from '../../src/photometric/body/pass';
-import { systemFrames, twoSuns } from '../../src/photometric/body/scene';
-import { makePage, type Page } from '../../src/photometric/body/land/page';
-import { world } from '../../src/photometric/body/land/relief';
+import { BodyPass } from '../../src/engine/body/pass';
+import { systemFrames, twoSuns } from '../../src/engine/body/scene';
+import { makePage, type Page } from '../../src/kinds/planet/land/page';
+import { world } from '../../src/kinds/planet/land/relief';
 import { defaultCamera } from '../../src/core/camera';
-import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
-import { flightFrames } from '../../src/photometric/scene/frames';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';
+import { flightFrames } from '../../src/universe/scene-frames';
 import { place, poses, sphere, unit } from './poses';
-import type { V3 } from '../../src/photometric/body/light';
+import type { V3 } from '../../src/core/sunlight';
 
 const NAMES = ['lookups', 'past the finest level', 'level not a number', 'place not a number', 'most steps of the lookup', 'lookups cut at 1000', 'most steps of the ray', 'ray at a place not a number',
   'rays about the ground', 'pixels with ground', 'steps of rays', 'most steps to a horizon', 'steps to horizons', 'finest level x100', 'coarsest level x100', 'horizon from a texel of 0', 'horizons cut at the cap', 'rays cut at the cap', 'of those shown as sky', 'as part ground', 'as ground', 'found below the ground before the cap'] as const;

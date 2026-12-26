@@ -1,11 +1,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { SUN_POSITION, galacticDirection } from '../../../src/photometric/milky-way';
+import { SUN_POSITION, galacticDirection } from '../../../src/makers/galaxy/milky-way';
+import { OwnNames } from '../../../src/names/own';
 import { serveSearch, type FromSearch, type Port, type ToSearch } from '../../../src/search/worker';
 import { Universe } from '../../../src/session/universe';
 import { keyOf } from '../../../src/universe/sky';
 import { SearchPage, draw } from '../../../src/ui/search-page';
 import { fake, HOME_AT, KEPT } from '../universe-fake';
+import * as say from '../../../src/ui/say';
 import { Dots, GREEN } from '../../../src/ui/screen';
 import { heldStars } from './held-stars';
 import { png, rig } from './rig';
@@ -15,8 +17,8 @@ function port(): Port { const p: Port = { postMessage: m => { void answer(struct
 const rest = (ms = 60) => new Promise(r => setTimeout(r, ms));
 async function until(ok: () => boolean) { for (let i = 0; i < 200 && !ok(); i++) await rest(25); expect(ok()).toBe(true); }
 function begun(scene: string, w = 720, h = 450) {
-  const r = rig(w, h, scene.startsWith('system') || scene === 'two-suns' ? 'spiral' : scene); r.m.attach(r.engine); r.m.search = new SearchPage(r.m, port);
-  if (scene.startsWith('system') || scene === 'two-suns') { r.engine.loadScene(scene); r.run(20); } else {
+  const r = rig(w, h, scene.startsWith('system') || /^two-suns|-world$/.test(scene) ? 'spiral' : scene); r.m.attach(r.engine); r.m.search = new SearchPage(r.m, port);
+  if (scene.startsWith('system') || /^two-suns|-world$/.test(scene)) { r.engine.loadScene(scene); r.run(20); } else {
     r.engine.setMode('fly'); const stars = heldStars(r); Object.assign(r.session.renderer, { heldStars: () => stars });
   }
   r.m.wake(); r.m.act('find'); return r;
@@ -24,10 +26,10 @@ function begun(scene: string, w = 720, h = 450) {
 const shot = (r: ReturnType<typeof begun>, name: string) => { r.draw(); if (process.env.SHEETS) { mkdirSync(process.env.SHEETS, { recursive: true }); writeFileSync(`${process.env.SHEETS}/find-${name}.png`, png(r.dots)); } };
 
 it('says how far before the name, with a small picture after it, the nearest first', () => {
-  const r = begun('system:1719'), rows = r.m.rows(); expect(r.m.tabs()).toEqual(['Near', 'Galaxies', 'Planets', 'Visited']);
+  const r = begun('system:1719'), rows = r.m.rows(); expect(r.m.tabs()).toEqual(['Near', 'Galaxies', 'Planets', 'Nebulae', 'Visited']);
   expect(rows.length).toBe(r.engine.record!.bodies.length); expect(rows.every(x => x.lead && x.sign && !x.text)).toBe(true); expect(rows.some(x => /^Planet \d|^Star/.test(x.name))).toBe(false); expect(new Set(rows.map(x => x.name)).size).toBe(rows.length);
   shot(r, 'near'); r.m.press('right'); expect(r.m.page!.tab).toBe(1); r.m.press('left'); expect(r.m.page!.tab).toBe(0); expect(r.m.page!.row).toBe(0);
-  r.m.tab(2); r.m.wake(); r.m.page!.row = 0; expect(r.m.rows().some(x => x.id === 'kind-ringed planet')).toBe(true); shot(r, 'planets'); r.m.tab(-1); shot(r, 'galaxies'); expect(r.m.rows().some(x => x.id === 'scene-milky_way')).toBe(true); expect(r.m.rows().every(x => !x.lead)).toBe(true);
+  r.m.tab(2); r.m.wake(); r.m.page!.row = 0; expect(r.m.rows().some(x => x.id === 'kind-ringed planet')).toBe(true); shot(r, 'planets'); r.m.tab(-1); shot(r, 'galaxies'); expect(r.m.rows().some(x => x.id === 'scene-milky_way')).toBe(true); expect(r.m.rows().filter(x => x.lead).map(x => x.lead)).not.toContain('Galaxy'); expect(r.m.rows().find(x => x.id === 'scene-spiral')!.lead).toBeUndefined();
   // Every galaxy has its own small picture.
   const face = (id: string) => { const i = r.m.rows().findIndex(x => x.id === 'scene-' + id); expect(i, id).toBeGreaterThan(-1); r.dots.clear(); draw(r.dots, r.m.rows()[i]!.sign!, 0, 0); return [...r.dots.data.slice(0, 720 * 15)].join(); };
   expect(new Set(['spiral', 'barred', 'flocculent', 'ringed', 'elliptical', 'cigar_shaped', 'edge_on', 'disc_no_arms', 'antennae_merger', 'milky_way'].map(face)).size).toBe(10);
@@ -47,7 +49,11 @@ it('finds stars and worlds by what they are, and goes there from the galaxy and 
   r.m.typed('gas giant'); await until(() => r.m.rows().length > 3); shot(r, 'giants'); const one = r.m.rows()[0]!; expect(one.sign!.kind).toBe('giant');
   one.run!(); expect(r.m.page).toBeNull(); r.run(30); expect(r.engine.record).not.toBeNull(); expect(r.engine.name()).toBe(one.name); expect(r.engine.kind()).toBe('Gas giant');
   const first = r.engine.record!.spec.seed; r.m.act('find'); r.m.typed('nearest star'); await until(() => r.m.rows().length > 5); expect(r.m.rows()[0]!.goal).toBeTruthy();
+  // A name of one's own leads back from another star.
+  const give = (name: string | undefined) => { const id = r.engine.nearest()!.id; r.engine.setValue(r.engine.valuesOf(id).find(v => v.path === id + '.name')!, name); return id; }, body = give('  Grandmother\u2019s   Garden ');
   const far = r.m.rows().find(x => x.id.startsWith('hit-'))!; far.run!(); r.run(30); expect(r.engine.record!.spec.seed).not.toBe(first); expect(r.engine.name()).toBe(far.name);
+  r.m.act('find'); r.m.typed('grandmother'); const mine = r.m.rows()[0]!; expect(mine).toMatchObject({ name: 'Grandmother\u2019s Garden', lead: 'Your name' }); mine.run!(); r.run(30); expect(r.engine.record!.spec.seed).toBe(first); expect(r.engine.targets().find(t => t.id === body)!.name).toBe('Grandmother\u2019s Garden');
+  give(undefined); expect(r.engine.own.list()).toEqual([]);
 });
 it.each(['spiral', 'system:1719'])('flies to a galaxy of the catalogue that was found, from %s', async scene => {
   const r = begun(scene), goal = KEPT[1]!;
@@ -85,4 +91,15 @@ it('keeps the name that a person gave, and the same names each time', () => {
 });
 it('finds a word nowhere without a fault, on a phone too', async () => {
   const r = begun('system:1719', 234, 506); shot(r, 'phone'); r.m.typed('zzzzqqq'); await rest(200); r.draw(); expect(r.m.rows().filter(x => !x.head)).toHaveLength(0);
+});
+it('keeps own names on the device and takes nothing ill formed from there', () => {
+  let kept: string | null = null; const store = { getItem: () => kept, setItem: (_: string, v: string) => { kept = v; } }, star = { seed: 5, at: [1, 2, 3] as [number, number, number], light: 1, age: 4, metals: 0 }, galaxy = { scene: 'milky_way', seed: 1 }, own = new OwnNames(store);
+  own.set(galaxy, star, 'A2', 'Home'); own.set(galaxy, star, 'A2', 'Old home'); own.set(galaxy, star, 'A', 'Lamp'); expect(new OwnNames(store).of(galaxy, 5)).toEqual({ 'A2.name': 'Old home', 'A.name': 'Lamp' }); expect(own.of({ scene: 'spiral', seed: 1 }, 5)).toEqual({});
+  for (const bad of ['{', '3', '[null, 7, {"name":"x"}]', JSON.stringify([{ name: 'x', body: '../a', galaxy, star }, { name: 'x', body: 'A', galaxy, star: { seed: 'a' } }])]) { kept = bad; expect(new OwnNames(store).list()).toEqual([]); }
+});
+it('lifts a place under the ground onto it, and takes the height that Look gives back to the same place', () => {
+  const r = begun('dry-world'); r.engine.land(12, 30, 500); r.run(200); r.m.act('find'); if (r.m.page?.id !== 'find') r.m.act('find'); const ground = r.engine.groundAt(12.4, 63)!, spot = (t: string) => { r.m.typed(t); return r.m.rows().find(x => x.id === 'spot'); }; expect(ground).not.toBeNull();
+  const low = spot(`12.4 n 63 e ${Math.floor(ground - 500)}`)!; expect(low.was!.text).toBe(say.grouped(Math.floor(ground - 500))); expect(low.text).toBe(say.altitude(ground + 1.7)); expect(r.m.search!.lifted).toEqual([{ lat: 12.4, lon: 63, asked: Math.floor(ground - 500), given: ground + 1.7 }]); shot(r, 'lifted');
+  expect(spot(`12.4 n 63 e ${Math.ceil(ground + 900)} m`)!.was).toBeUndefined(); expect(spot(`${low.lead!.slice(0, 3)} +12.4 -63`)!.spot).toEqual([12.4, -63]); expect(spot('elsewhere 12.4 63')).toBeUndefined();
+  const at = r.engine.placeText(true), here = spot(at)!; expect(here.was).toBeUndefined(); here.run!(); r.run(200); expect(r.engine.placeText(true).replace(/ [-\d.]+ m$/, '')).toBe(at.replace(/ [-\d.]+ m$/, '')); expect(Math.abs(parseFloat(/([-\d.]+) m$/.exec(r.engine.placeText(true))![1]!) - parseFloat(/([-\d.]+) m$/.exec(at)![1]!))).toBeLessThan(5);
 });

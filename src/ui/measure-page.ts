@@ -1,7 +1,8 @@
 /** Measures, drawn on the thing itself: its sizes, a distance, an angle, the heights along a line. It comes with the engine. */
 import type { Digicam } from './digicam';
 import type { Engine } from './engine';
-import { brackets, tabRow, toDots, type Frame, type Laid } from './paint';
+import { brackets, scaleBar, toDots } from './over';
+import { tabRow, type Frame, type Laid } from './paint';
 import * as say from './say';
 import { BLACK, GREEN, WHITE, fit, measure, type Dots } from './screen';
 import { dot, len, type V3 } from './travel';
@@ -12,10 +13,10 @@ export class MeasurePage {
   draw(d: Dots, e: Engine, f: Frame, laid: Laid) {
     const m = this.m, kind = m.measures[m.measure!.kind];
     const M = m.measure!, [x, y] = toDots(d, e, M.at), p = M.points.map(q => { const s = e.project(q); return s && toDots(d, e, s); });
-    d.line(x - 8, y, x - 3, y, WHITE); d.line(x + 3, y, x + 8, y, WHITE); d.line(x, y - 8, x, y - 3, WHITE); d.line(x, y + 3, x, y + 8, WHITE);
+    if (M.kind) { d.line(x - 8, y, x - 3, y, WHITE); d.line(x + 3, y, x + 8, y, WHITE); d.line(x, y - 8, x, y - 3, WHITE); d.line(x, y + 3, x, y + 8, WHITE); }
     if (m.awake) {
       d.textEnd(fit(e.name(), f.right - 10), f.right, f.top - 40);
-      tabRow(d, m.measures, M.kind, false, f.top - 20, 'measure', f, Math.min(250, f.right - 8), laid.zones, (by, to) => m.measureBy(to ?? M.kind + by));
+      tabRow(d, m.measures, M.kind, false, f.top - 18, 'measure', f, Math.min(250, f.right - 8), laid.zones, (by, to) => m.measureBy(to ?? M.kind + by));
     }
     if (p[0] && p[1]) d.line(...p[0], ...p[1], GREEN);
     if (kind === 'Distance') this.distance(d, e, M.points, p);
@@ -67,16 +68,8 @@ export class MeasurePage {
     }
     const t = e.turning(); if (!t) return;
     const w = t.way.map(at); for (let i = 1; i < w.length; i++) if (w[i - 1] && w[i]) d.line(...w[i - 1]!, ...w[i]!, WHITE);
+    // The way it turns.
+    const a = w[10], b = w[12]; if (a && b) { const n = Math.atan2(b[1] - a[1], b[0] - a[0]); for (const k of [-2.6, 2.6]) d.line(...b, Math.round(b[0] + 5 * Math.cos(n + k)), Math.round(b[1] + 5 * Math.sin(n + k)), WHITE); }
     const s = w[6], words = say.grouped(Math.round(t.kms)) + ' km/s'; if (s) d.text(words, Math.min(f.right - measure(words), s[0] + 8), s[1] - 3);
   }
-}
-
-const NICE = [1, 2, 5];
-/** A round length no longer than `most` dots at the distance looked at. */
-function scaleBar(d: Dots, e: Engine, x: number, y: number) {
-  const each = e.perPixel() * e.session.camera.height / d.h;
-  if (!(each > 0) || !Number.isFinite(each)) return;
-  const LY = 9.4607304725808e15, u = each * 80 > .5 * LY ? LY : each * 80 > 3e10 ? 149597870700 : each * 80 > 1000 ? 1000 : 1, most = each * 80 / u, ten = 10 ** Math.floor(Math.log10(most)), n = [...NICE].reverse().find(k => k * ten <= most)! * ten, w = Math.round(n * u / each);
-  d.rect(x, y + 4, w, 1, WHITE); d.rect(x, y, 1, 5, WHITE); d.rect(x + w, y, 1, 5, WHITE);
-  d.text(say.length(n * u), x + w + 6, y - 1);
 }

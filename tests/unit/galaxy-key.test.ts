@@ -1,8 +1,8 @@
 // A galaxy's key: the same for the same data, however often copied; another as soon as anything in it differs.
 import { expect, it } from 'vitest';
-import { findScenario } from '../../src/photometric/presets';
-import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { contentKey } from '../../src/photometric/volume/galaxy-key';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { contentKey } from '../../src/engine/volume/galaxy-key';
 
 it('tells plain data apart by all that is in them, and by nothing else', () => {
   const a = { n: 1, list: [1, 2], text: 'ab', table: Float32Array.of(1, 2, 3), none: null };

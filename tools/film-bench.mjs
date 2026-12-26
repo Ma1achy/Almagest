@@ -20,8 +20,8 @@ try {
   await page.exposeFunction('save', (name,url) => writeFileSync(join(out,name+'.png'),Buffer.from(url.split(',')[1],'base64')));
   await page.exposeFunction('flat', (id,raw)=>writeFileSync(join(out,id+'.f32'),Buffer.from(raw,'base64')));
   const results = await page.evaluate(async ({plates,chart,imax}) => {
-    const {FilmPass} = await import('/src/photometric/film/pass.ts');
-    const {filmDevice,sample} = await import('/src/photometric/film/device.ts');
+    const {FilmPass} = await import('/src/engine/film/pass.ts');
+    const {filmDevice,sample} = await import('/src/engine/film/device.ts');
     const device = await (await navigator.gpu.requestAdapter()).requestDevice();
     const errors=[];
     device.onuncapturederror = e=>{errors.push(e.error.message);console.error(e.error.message)};
@@ -70,8 +70,8 @@ try {
       return result;
     }
     if(chart) {
-      const {layerBasis,stockOptions}=await import('/src/photometric/film/device.ts');
-      const {default:sed}=await import('/src/photometric/default_sed_v2.json');
+      const {layerBasis,stockOptions}=await import('/src/engine/film/device.ts');
+      const {default:sed}=await import('/src/generated/default_sed_v2.json');
       const grid=chart.nm.map(n=>n/1000);
       const swatch=bench(384,256);
       const output={};
@@ -224,7 +224,7 @@ try {
         metrics.returnFraction=sum/(speed*1e5);
         // Integrate the projected red response over this finite square.
         // A grazing ray can leave the 3.072 mm crop before returning.
-        const {projectKernels}=await import('/src/photometric/film/halation.ts');
+        const {projectKernels}=await import('/src/engine/film/halation.ts');
         const {out}=projectKernels(filmDevice('cinestill').stock);
         const extent=w*pitch/2;
         metrics.expectedReturn=out[0][3].reduce((s,m,i)=>{

@@ -3,10 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { galaxyInput } from '../../src/photometric/physics/galaxy-model';
-import { GalaxyPotential } from '../../src/photometric/physics/potential';
-import { params } from '../../src/photometric/physics/data/params';
+import { PRESETS } from '../../src/engine/config';
+import { galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
+import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
+import { params } from '../../src/makers/galaxy/physics/data/params';
 
 const source = join(__dirname, 'hll.cpp');
 const sha256 = createHash('sha256').update(readFileSync(join(__dirname, 'roberts-table.ts')))
@@ -44,5 +44,5 @@ const rows = jobs.map((_, i) => {
   return JSON.stringify(row.map(x => Number(x.toPrecision(8))));
 });
 console.log({ massError, unconverged, limited });
-writeFileSync(process.argv[2] ?? 'src/photometric/physics/data/roberts-table.json',
+writeFileSync(process.argv[2] ?? join(__dirname, 'roberts-table.json'),
   JSON.stringify({ sha256, axes, massError, unconverged, limited }).slice(0, -1) + ',"rows":[\n' + rows.join(',\n') + ']}\n');

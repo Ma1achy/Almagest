@@ -2,7 +2,7 @@
 
 | File | What it does |
 |---|---|
-| `bake.py` | two solved lobes (`../jets-2/run.py`) to one library piece, `src/photometric/physics/data/flow-young-star.flow` |
+| `bake.py` | two solved lobes (`../jets-2/run.py`) to one library piece, `src/makers/galaxy/physics/data/flow-young-star.flow` |
 | `shoot.mjs` | linear shots of the real engine, on software WebGPU by default, `--gpu` for a real one |
 | `picture.py` | a linear shot to a picture, developed as a camera would |
 | `film.py` | the approach film: total light and largest change between frames |
@@ -41,7 +41,7 @@ cd tools/objects/jets-2
 P="loose=.6 v=2.7 rj=1.3 amp=.26 turn=.09 wide=.333"
 python3 run.py YoungStar 4 192 a refine=.6 amb=.17 $P                                # prints the time it ended at
 python3 run.py YoungStar 4 192 b refine=.42 amb=.27 clump=1.05 cav=.8 side=1 tmax=<that time> $P
-python3 ../live-jets/bake.py ../../../src/photometric/physics/data/flow-young-star.flow a.npz b.npz
+python3 ../live-jets/bake.py ../../../src/makers/galaxy/physics/data/flow-young-star.flow a.npz b.npz
 ```
 
 About 5 and 10 minutes on four server cores. Needs a C++ compiler, NumPy and Pillow.

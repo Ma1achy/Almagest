@@ -1,11 +1,11 @@
-import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
+import { luminosityDistanceMpc } from '../universe/scene-cosmology';
 // Shared app and headless defaults. Preserve the key order used by session serialisation.
 
-import { USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
-import { DEBUG, OBS, PARAMS } from '../photometric/generated/config';
-import defaults from '../photometric/procedural_defaults.json';
-import { SURVEY_PRESETS } from '../photometric/spectra';
-import type { DebugOverlayConfig, ObsState, ProceduralGalaxyParams } from '../photometric/types';
+import { USE_GALAXY_POTENTIAL } from '../makers/galaxy/physics/galaxy-model';
+import { DEBUG, OBS, PARAMS } from '../engine/config';
+import defaults from '../makers/galaxy/procedural_defaults.json';
+import { SURVEY_PRESETS } from '../makers/galaxy/spectra';
+import type { DebugOverlayConfig, ObsState, ProceduralGalaxyParams } from '../makers/galaxy/types';
 
 export function makeDefaultObs(): ObsState {
   const s = SURVEY_PRESETS[OBS.surveyPreset];

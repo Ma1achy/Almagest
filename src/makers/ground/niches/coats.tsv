@@ -1,0 +1,32 @@
+# Light sent back by thin coats, by litter and by what far plants add up to: red, green, blue, near infrared (0.8 to 1.0 um). All PRIOR: colours of field descriptions turned into dull, plausible reflectances; none measured here.
+# name	r	g	b	nir
+lichen	.235	.250	.205	.36
+map-lichen	.200	.225	.085	.34
+lava-lichen	.345	.360	.300	.50
+orange-lichen	.360	.185	.045	.42
+white-lichen	.440	.435	.395	.52
+shade-lichen	.215	.235	.190	.36
+varnish	.072	.048	.036	.14
+crust	.105	.080	.060	.20
+seep-stain	.040	.042	.034	.12
+orange-alga	.330	.130	.030	.38
+cave-green	.070	.125	.035	.40
+snow-red	.620	.330	.290	.62
+mat-yellow	.420	.350	.095	.44
+mat-orange	.390	.170	.035	.42
+mat-brown	.185	.095	.040	.36
+mat-green	.075	.105	.035	.38
+moss	.075	.105	.028	.38
+litter	.145	.092	.052	.34
+needles	.120	.075	.045	.30
+grass	.060	.092	.030	.42
+straw	.270	.205	.115	.42
+leaf	.040	.068	.022	.44
+needle	.026	.042	.018	.34
+shrub	.062	.082	.038	.38
+heath	.080	.062	.040	.34
+humus	.062	.046	.034	.20
+rust	.215	.105	.055	.32
+snow	.840	.855	.870	.78
+salt	.640	.625	.590	.66
+tufa	.360	.310	.225	.44

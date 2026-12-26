@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "id": "pole-crown",
+ "base": "rings of bright-tipped poles that feel a storm bend the field between them",
+ "people": "glim",
+ "switch": "imaginedPeople",
+ "seed": 8629,
+ "step": "bronze",
+ "need": {
+  "signal": "electric",
+  "wave": 10000.0,
+  "sharp": 36000,
+  "faint": 1e-06,
+  "field": 360,
+  "reach": 34
+ },
+ "place": {
+  "where": "ground"
+ },
+ "craft": {
+  "volt": 6e-06
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

@@ -1,9 +1,9 @@
 // The stored light of the regions, when one of two galaxies leaves the tree.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { VtSum, type SumRegion } from '../../src/photometric/volume/hii-sum';
-import { VtNodeWord } from '../../src/photometric/volume/layout';
-import type { VtTiles } from '../../src/photometric/volume/tiles';
-import { VtTree } from '../../src/photometric/volume/tree';
+import { VtSum, type SumRegion } from '../../src/kinds/nebula/hii-sum';
+import { VtNodeWord } from '../../src/engine/volume/layout';
+import type { VtTiles } from '../../src/engine/volume/tiles';
+import { VtTree } from '../../src/engine/volume/tree';
 import { madeUpGpu } from './made-up-gpu';
 
 beforeEach(() => { vi.stubGlobal('__sum', true); });

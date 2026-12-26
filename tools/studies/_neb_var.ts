@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
-if(process.env.MERGE)(globalThis as any).__merge=process.env.MERGE.split(',').map(Number);const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');
-const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'physics/gas/birthplace') as any,{dustField}=await import(P+'physics/dust/field') as any,{sceneShear}=await import(P+'physics/dust/scene-shear') as any;
+if(process.env.MERGE)(globalThis as any).__merge=process.env.MERGE.split(',').map(Number);const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const hc=await import(P+'makers/galaxy/scene/hii-clusters') as any,Fr=await import(P+'makers/galaxy/physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'makers/galaxy/physics/gas/birthplace') as any,{dustField}=await import(P+'makers/galaxy/physics/dust/field') as any,{sceneShear}=await import(P+'makers/galaxy/physics/dust/scene-shear') as any;
 const s=generateProceduralSplats({...findScenario('milky_way')!.params}),c=s.structureCtx,pc=1000*c.gas!.kpcPerUnit,dd=sceneDust(c),turn=sceneShear(c),mean=hc.discMean(c,c.gas!);
 const field=sceneField(dd),n=64,out:any[]=[];
 const all=c.hii!.clusters,every=Math.max(1,Math.floor(all.length/100));for(const x of all.filter((_:any,i:number)=>i%every===0).slice(0,100)){

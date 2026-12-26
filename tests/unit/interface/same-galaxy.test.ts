@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { catalogueKey } from '../../../src/photometric/renderer';
-import { ALL_SCENARIOS } from '../../../src/photometric/presets';
-import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../../src/photometric/export';
+import { catalogueKey } from '../../../src/engine/renderer';
+import { ALL_SCENARIOS } from '../../../src/makers/galaxy/presets';
+import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../../src/engine/export';
 import type { SavedView } from '../../../src/ui/engine';
 import { rig } from './rig';
 

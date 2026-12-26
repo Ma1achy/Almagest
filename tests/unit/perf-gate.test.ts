@@ -17,7 +17,7 @@ import {
 const budgets = JSON.parse(
   readFileSync(new URL('../../tools/perf/budgets.json', import.meta.url), 'utf8'),
 ) as Budgets;
-const frameGraph = readFileSync(new URL('../../src/photometric/gpu/frame-graph.ts', import.meta.url), 'utf8');
+const frameGraph = readFileSync(new URL('../../src/engine/gpu/frame-graph.ts', import.meta.url), 'utf8');
 
 function frame(i: number, cpuMs: number, gpuSpanMs: number | null, rendered = true): FrameSample {
   return {

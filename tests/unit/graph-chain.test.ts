@@ -1,9 +1,9 @@
-// The camera's node graph as data to edit (graph/chain.ts).
+// The camera's node graph as data to edit (engine/camera/graph/chain.ts).
 import { expect, it } from 'vitest';
-import { OPTIONAL, add, addable, chainOf, connect, faults, lower, move, remove, route, type Chain, type OptionalId } from '../../src/graph/chain';
-import { compile, graph, library } from '../../src/graph/observe';
+import { OPTIONAL, add, addable, chainOf, connect, faults, lower, move, remove, route, type Chain, type OptionalId } from '../../src/engine/camera/graph/chain';
+import { compile, graph, library } from '../../src/engine/camera/graph/observe';
 import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
-import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../src/photometric/export';
+import { decodeStateFromHash, encodeStateToHash, snapshotViewportState } from '../../src/engine/export';
 
 const session = (): RendererSession => Object.assign(Object.create(RendererSession.prototype), defaultSessionState(640, 480, 'spiral'));
 const ids = (c: Chain) => c.links.map(l => l.id);
@@ -19,7 +19,7 @@ for (const device of library) it('reads and writes the chain of ' + device.name,
   // Every stage that can be added can be taken out again, and the state goes round.
   for (const { id } of addable(c)) {
     const more = add(c, id);
-    if (more.faults.length) { expect(id === 'Numbers' && ids(c).includes('DarkMatter')).toBe(true); continue; }
+    if (more.faults.length) { expect((id === 'Numbers' || id === 'Senses') && ids(c).includes('DarkMatter')).toBe(true); continue; }
     const o = structuredClone(s.obs);
     lower(more.chain)(o);
     expect(ids(chainOf(o))).toEqual(ids(more.chain));

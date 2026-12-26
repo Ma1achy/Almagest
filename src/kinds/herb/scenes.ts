@@ -1,6 +1,6 @@
 import { randF32 } from '../../core/rng';
 import { onSite, type KindScene } from '../../engine/scene';
-import { RIVER } from '../../flora/herbs/wants';
+import { RIVER } from '../../makers/flora/herbs/wants';
 import { bed, type Bed, type Herb } from './index';
 import { DAWN_VIEW, dawnIsles } from '../floating-isle/scenes';
 import { hanging } from '../floating-isle/strands';

@@ -1,6 +1,6 @@
 // Regions whose 90 % light spheres touch, measured as one region, as an aperture on the sky would take them. argv: sizes.json; GATHER=0 for the old gas
 import { readFileSync } from 'node:fs';
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural') as any;const Fr=await import(P+'physics/nebular/front') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural') as any;const Fr=await import(P+'makers/galaxy/physics/nebular/front') as any;
 const c=generateProceduralSplats({...findScenario('milky_way')!.params,gatheredClouds:process.env.GATHER!=='0'}).structureCtx,pc=1000*c.gas!.kpcPerUnit,all=c.hii!.clusters as any[],S=new Map((JSON.parse(readFileSync(process.argv[2]!,'utf8')) as any[]).map(x=>[x.id,x]));
 const q=(a:number[],p:number)=>{a=[...a].sort((x,y)=>x-y);return a[Math.floor(p*(a.length-1))]!;},s3=(a:number[])=>a.length?[.16,.5,.84].map(p=>q(a,p).toPrecision(3)).join('/'):'-';
 // Regions not measured get the median of measured ones of their age: size over the even-gas law, light kept.

@@ -1,0 +1,13 @@
+# Bark brown with pale flecks of light through leaves; the pipes grade to bone at their mouths.
+air .80
+skin * grain=.0055 high=.14 net=.035 deep=.035 wave=.006 mel=1.8 yel=.16 red=.72 belly=.14 rough=.62 blue=.03
+skin neck* under=.045
+skin head,jaw grain=.006 net=.025 wave=.002 rough=.52
+skin pipe* grain=.010 long=.4 high=.06 net=.05 deep=.01 wave=.001 mel=2.6 belly=1 rough=.36 horn=.85
+skin *c,*toe* grain=.010 mel=2.2 belly=.8
+fold hindb,hindc,foreb at=0 n=7 deep=.006 wide=.22 out=.2
+mark a as=spots on=trunk*,loin*,hinda,forea step=.13 width=.24 edge=.08 from=.0 to=.5 mel=.22 yel=.14 red=.35
+mark c as=bands on=pipe* along=pipe02 step=.42 width=.30 from=-1.5 to=-1 edge=.12 wild=.2 mel=.35 yel=.40 red=.55
+mark d as=patch on=head at=head,.26,.05,.15 r=.13 edge=.4 mel=3.4
+horn mel=2.6 yel=.3 red=.3
+eye iris=.22,.12,.03 rim=.08,.04,.015 pupil=1.5

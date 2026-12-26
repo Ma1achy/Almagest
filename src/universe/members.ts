@@ -8,10 +8,10 @@
 // moment the record gains its stars. Before it falls in, it is a galaxy of its own on
 // the shell of early matter that comes in at that moment. Nothing appears or vanishes
 // but by merging.
-import { child, uniform, type Name } from '../photometric/census/chance';
-import { ageAt as censusAge, expansion, HUBBLE_GYR, redshiftAt } from '../photometric/census/cosmos';
-import { arrivalAt, arrivals, type Arrival, type Path } from '../photometric/census/galaxy';
-import { pathOf } from '../photometric/census/population';
+import { child, uniform, type Name } from './census/chance';
+import { ageAt as censusAge, expansion, HUBBLE_GYR, redshiftAt } from './census/cosmos';
+import { arrivalAt, arrivals, type Arrival, type Path } from './census/galaxy';
+import { pathOf } from './census/population';
 import type { Vec3 } from './interface';
 import { growth, radiusOf } from './cosmology';
 import { cos, exp, log, sin } from './det';

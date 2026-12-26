@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "flat-swarmer",
+ "base": "one of thousands: a flat plate and one wing, packed like cards",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 2317,
+ "step": "now",
+ "need": {
+  "signal": "send",
+  "wave": 0.025,
+  "aim": "swarm",
+  "dish": 0.6,
+  "work": 2400,
+  "rate": 1000000.0
+ },
+ "place": {
+  "where": "orbit",
+  "home": 550000.0
+ },
+ "state": {
+  "worn": 0.3
+ },
+ "craft": {
+  "thrift": 12
+ }
+}
