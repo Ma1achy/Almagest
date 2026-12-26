@@ -5,7 +5,7 @@ import type { Fume } from '../../engine/surface/fume';
 import type { Lamp } from '../../engine/surface/lamps';
 import type { V3 } from '../../core/matter-types';
 import type { Bands } from '../../engine/body/frame';
-import { sunIn } from '../../engine/surface/fume';
+import { sunIn } from '../../engine/surface/sunlight';
 import { firesIn, lampsIn } from './fire';
 import { packNormal } from '../../engine/surface/ball';
 import { TRIANGLE, type Murk, aboutScene, placesOf, runsOf, stuffOf, turnsOf, type Turning, type Line, type Placed, type Run, type Stuff } from './core';

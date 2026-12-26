@@ -1,0 +1,69 @@
+import { expect, it } from 'vitest';
+import { BareWorld } from '../../../src/app/bare-world';
+import type { BareSession } from '../../../src/session/bare/session';
+import { Digicam } from '../../../src/ui/digicam';
+import { MenuPage } from '../../../src/ui/menu-page';
+import { paint } from '../../../src/ui/paint';
+import { Dots } from '../../../src/ui/screen';
+import { UniversePage } from '../../../src/ui/universe-page';
+
+function page(query = '', kept = new Map<string, string>()) {
+  const store = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } };
+  const camera = { mode: 'orbit', azDeg: 10, inclDeg: 60, zoom: 1 };
+  const session = { obs: { universeSeed: Number(new URLSearchParams(query).get('seed') || 1) }, camera, clock: { now: 0n }, markDirty() {} } as never as BareSession;
+  const gone: string[] = [];
+  const world = new BareWorld(session, new URLSearchParams(query), store, next => { gone.push(next); });
+  const m = new Digicam({ store, sound() {}, copy: async () => true, download() {}, openFile() {}, keepPicture: async () => 1, dropPicture() {}, lockPointer() {} }, () => 0);
+  m.bare = world; m.menu = new MenuPage(m); m.universe = new UniversePage(m);
+  const dots = new Dots(720, 450);
+  const draw = () => paint(dots, m);
+  const row = (id: string) => m.rows().find(r => r.id === id)!;
+  return { m, world, camera, gone, kept, draw, row };
+}
+
+it('opens on the title with what is not in yet said and held, and leaves it by Start', () => {
+  const p = page();
+  p.m.menu!.begin(); p.draw();
+  expect(p.m.outside).toBe(true);
+  expect(p.m.rows().map(r => r.name)).toEqual(['Start', 'New universe', 'Universes', 'Pictures', 'Settings', 'About']);
+  expect(p.row('settings')).toMatchObject({ text: 'Not in yet', held: true });
+  p.row('go-on').run!();
+  expect(p.m.outside).toBe(false);
+});
+
+it('turns the view behind the title and puts it back', () => {
+  const p = page();
+  p.m.menu!.begin(); p.world.step(1);
+  expect(p.camera.azDeg).toBeGreaterThan(10);
+  p.row('go-on').run!();
+  expect(p.camera.azDeg).toBe(10);
+});
+
+it('makes a universe of the typed seed, keeps it in the list and goes there', () => {
+  const p = page();
+  p.m.menu!.begin(); p.m.open('universe', {}, true); p.draw();
+  expect(p.row('start-in')).toMatchObject({ text: 'Not in yet', held: true });
+  p.row('universe-seed').type!('20713'); p.m.touch(); p.row('create').run!();
+  expect(p.world.shelf.list.map(u => [u.seed, u.name])).toEqual([[20713, 'Universe 20713']]);
+  expect(p.gone).toEqual([`seed=20713&save=${p.world.shelf.list[0]!.id}`]);
+});
+
+it('opens a kept universe under its own save', () => {
+  const kept = new Map<string, string>(), first = page('', kept);
+  first.world.shelf.add({ name: 'Autumn', seed: 7, start: 'spiral' });
+  first.world.shelf.add({ name: 'Autumn 2', seed: 7, start: 'spiral' });
+  const p = page('', kept), copy = p.world.shelf.list[0]!;
+  p.m.menu!.begin(); p.m.open('made', { slot: String(copy.id) }, true); p.row('enter').run!();
+  expect(p.gone).toEqual([`seed=7&save=${copy.id}`]);
+  expect(page(p.gone[0], kept).world.madeHere()!.name).toBe('Autumn 2');
+});
+
+it('continues where the page was left', () => {
+  const kept = new Map<string, string>(), before = page('seed=7', kept);
+  before.camera.azDeg = 33; before.m.universe!.stamp();
+  const left = before.world.shelf.left!.view.hash, after = page(left, kept);
+  after.camera.azDeg = 0; after.m.menu!.begin();
+  expect(after.row('go-on').name).toBe('Continue');
+  expect(after.camera.azDeg).toBe(33);
+  expect(after.gone).toEqual([]);
+});

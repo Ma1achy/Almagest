@@ -967,11 +967,6 @@
   {
     "reason": "Landings would use these regional landforms, geological history, climate, cliffs, ice and rock faces.",
     "items": [
-      "export src/makers/land/geology/index.ts#CRUST",
-      "export src/makers/land/geology/index.ts#EDGE_ROW",
-      "export src/makers/land/geology/index.ts#PLATE_ROW",
-      "export src/makers/land/geology/index.ts#VENT_ROW",
-      "export src/makers/land/geology/index.ts#crustMaps",
       "export src/makers/land/ground-history/page.ts#coverAt",
       "export src/makers/land/ground-history/page.ts#heightAt",
       "export src/makers/land/history/state.ts#scale",
@@ -1298,6 +1293,13 @@
     "items": [
       "export src/engine/surface/impostor.ts#impostorLayers",
       "type src/engine/surface/impostor.ts#Impostor"
+    ]
+  },
+  {
+    "reason": "The reworked camera page as brought in: the one-line name of the present camera and the strip that shows the depth of field were drawn on the branch and wait for the line that shows them.",
+    "items": [
+      "export src/ui/camera-list.ts#factsOf",
+      "export src/ui/strip.ts#focus"
     ]
   }
 ]

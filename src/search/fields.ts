@@ -3,6 +3,7 @@ import { layerFields } from './field-layers';
 import { finestLevel } from '../core/cube';
 import { type Field, type FieldValue } from './field';
 import { type FieldPoint, type FieldSite, type FieldHost, fieldSite } from './field-site';
+import { broken } from '../core/result';
 import { universeFields } from './field-universe';
 import { galaxyFields } from './field-galaxy';
 import { nebulaFields } from './field-nebula';
@@ -16,7 +17,7 @@ export const fields: readonly Field[] = [
   ...universeFields, ...galaxyFields, ...nebulaFields, ...systemFields,
   ...discFields, ...starFields, ...planetFields, ...layerFields, ...groundFields, ...thingFields,
 ];
-export const fieldTable = fields.map(({ sample: _sample, ...row }) => row);
+export const fieldTable = fields.map(({ sample: _sample, mix: _mix, flow: _flow, ...row }) => row);
 const byId = new Map(fields.map(f => [f.id, f]));
 export function fieldOf(id: string) {
   const f = byId.get(id);
@@ -38,7 +39,7 @@ function available(f: Field, s: FieldSite) {
     case 'belt': return s.address.belt && s.system();
     case 'sun': return s.sun();
     case 'body': return s.body();
-    case 'globe': return p.dir && s.living();
+    case 'globe': return p.dir && (s.living() || s.planet()?.giant);
     case 'ground': return p.dir && s.land();
   }
 }
@@ -56,6 +57,9 @@ export function checkPoint(host: FieldHost, p: FieldPoint) {
   if (p.dir && Math.abs(Math.hypot(...p.dir) - 1) > 1e-6) throw new RangeError('Give a unit direction on the body');
   if (p.altitudeM !== undefined && !(p.altitudeM >= 0 && Number.isFinite(p.altitudeM))) {
     throw new RangeError('Give a finite height above the surface in metres');
+  }
+  if (p.depthBar !== undefined && !(p.depthBar > 0 && Number.isFinite(p.depthBar))) {
+    broken('a pressure depth is positive, in bar');
   }
   const level = p.groundLevel;
   if (level !== undefined && (!Number.isInteger(level) || level < 0 || !host.body() || level > finestLevel(host.body()!.radius))) {

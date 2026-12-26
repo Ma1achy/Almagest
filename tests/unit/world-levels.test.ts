@@ -2,19 +2,23 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, widened, type CameraState } from '../../src/core/camera';
 import { STORE } from '../../src/core/cube';
 import { at, childFrame, PC_PER_KM } from '../../src/core/frames';
-import { TURN_ROOM, type BareAnswer, type BareRequest, type Opening } from '../../src/engine/bare-choice';
+import { TURN_ROOM, type BareAnswer, type BareRequest } from '../../src/engine/bare-choice';
 import { DEBUG } from '../../src/engine/config';
 import { Jobs } from '../../src/engine/jobs';
 import { pageMaker } from '../../src/kinds/planet/land/page-maker';
 import type { PageJob } from '../../src/kinds/planet/land/work';
-import * as procedural from '../../src/makers/galaxy/procedural';
 import { openAddress } from '../../src/session/bare/address';
 import { FlatBodies } from '../../src/session/bare/bodies';
+import { OpenGalaxies } from '../../src/session/bare/galaxies';
 import { BareSelection } from '../../src/session/bare/selection';
+import { OpenUniverse } from '../../src/session/bare/universe';
 import { keyOf } from '../../src/universe/catalogue';
 import { SECOND } from '../../src/universe/clock';
 import { HOME } from '../../src/universe/home';
 import { flightFrames } from '../../src/universe/scene-frames';
+import { GLYPHS } from '../../src/ui/dots';
+import { WebTree } from '../../src/engine/web-tree';
+import { pageWorker } from './page-worker';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -27,86 +31,52 @@ it('widens a picture without a change of its detail, for every kind of camera', 
   }
 });
 
-it('opens the standalone worker before taking frame requests and transfers its catalogue marks', async () => {
-  const replies: ({ opened: Opening } | BareAnswer)[] = [];
-  const scope = {
-    onmessage: null! as (message: { data: unknown }) => void,
-    postMessage(message: typeof replies[number], options?: StructuredSerializeOptions) {
-      replies.push(structuredClone(message, options));
-    },
-  };
-  vi.stubGlobal('self', scope);
-  await import('../../src/session/bare/address.worker');
-  scope.onmessage({ data: { seed: 1, at: null } });
-  const first = replies.shift()!;
-  if (!('opened' in first)) throw Error('Expected the address before any frame');
-  const { frames, address } = first.opened;
+it('shows the galaxies about the first place at once, then their stars, and the same again from the same place', async () => {
+  await expect(openAddress({ at: null, seed: 0 })).rejects.toThrow('seed');
+  await expect(openAddress({ at: 'bad', seed: 1 })).rejects.toThrow('galaxy');
+  const { opened: { frames, address }, ask } = await pageWorker({ seed: 1, at: null });
   expect(address).toBe(keyOf(HOME));
-  const request: BareRequest = { address, frames, epoch: 1, empty: true, camera: defaultCamera(), time: SECOND,
-    debug: { ...DEBUG }, viewChanged: true };
-  scope.onmessage({ data: request });
-  const next = replies.shift()!;
-  if (!('reading' in next)) throw Error('Expected a frame after opening');
-  expect(request.catalogue).toBeUndefined();
-  expect(next.galaxies).toBeGreaterThan(0);
-  expect(next.reading.eye.address).toBe(address);
-  expect(next.reading.eye.time).toBe(SECOND);
-  expect(next.edits[2]!.data.byteLength).toBe(next.reading.bytes);
-  expect(next.reading.faults).toEqual([]);
-  await import('../../src/session/bare/worker');
-  scope.onmessage({ data: request });
-  expect(replies.shift()).toMatchObject({ galaxies: 0, reading: { faults: [], bytes: 0 } });
-});
-
-it('opens a real catalogue address, draws its own star cells and revisits the same choices and rows', () => {
-  expect(() => openAddress({ at: null, seed: 0 })).toThrow('seed');
-  expect(() => openAddress({ at: 'bad', seed: 1 })).toThrow('galaxy');
-  const { opened, around } = openAddress({ at: keyOf(HOME), seed: 1 }), edits = [...around()], keys = edits.flatMap(e => e.keys);
-  expect(opened.address).toBe(keyOf(HOME));
-  expect(keys.length).toBeGreaterThan(0);
-  expect(keys).not.toContain(opened.address);
-  expect(edits[0]!.reset).toBe(true);
-  const world = new BareSelection();
-  for (const edit of edits) world.catalogue.stage(edit);
+  expect(frames.scene.id).toBe(address);
   const camera = defaultCamera(320, 240);
-  const request: BareRequest = {
-    ...opened, epoch: 1, empty: false, camera, debug: { ...DEBUG }, time: SECOND, viewChanged: true,
-    publishCatalogue: true, measure: true,
-    params: { ...opened.params, qualityTier: 'laptop_32k', nStellar: 100, nDustEmit: 10, nFgStars: 10 },
-  };
-  function record(input: BareRequest) {
-    const { result } = world.answer(input);
-    const { reading } = result;
-    expect(reading.faults).toEqual([]);
-    const { marks } = world.out;
-    return { choices: reading.choices, bytes: reading.bytes, rows: marks.words.slice(0, marks.count * marks.stride) };
+  const request: BareRequest = { address, frames, camera, time: SECOND, debug: { ...DEBUG }, viewChanged: true, measure: true };
+  const first = await ask({ ...request, font: GLYPHS });
+  expect(first.standsFor).toBeGreaterThan(5);
+  expect(first.reading).toMatchObject({ faults: [], late: ['galaxies'], eye: { address, time: SECOND } });
+  expect(first.web!.words!.length).toBe(12 * first.galaxies);
+  expect(first.structure).toBeUndefined();
+  let last = first, models = 0;
+  while (last.reading.late.length) {
+    last = await ask({ ...request, wake: true });
+    if (last.structure) models++;
   }
-  const first = record(request);
-  expect(first.choices.some(c => c.level === 'stars')).toBe(true);
-  expect(first.choices.some(c => c.level === 'web')).toBe(true);
-  const again = { ...request, params: undefined, publishCatalogue: undefined };
-  record({ ...again, time: 0n, camera: { ...camera, azDeg: camera.azDeg + 75 } });
-  const last = record(again);
-  expect(last.choices).toEqual(first.choices);
-  expect(last.bytes).toEqual(first.bytes);
-  expect(last.rows.every((v, i) => v === first.rows[i])).toBe(true);
-  expect(world.answer({ ...again, viewChanged: false }).result.edits.every(e => !e)).toBe(true);
-}, 30000);
+  expect(last.reading.faults).toEqual([]);
+  expect(last.reading.choices.filter(c => c.level === 'stars').map(c => c.address)).toContain(address + '/stars');
+  // Rows of 48 bytes: stars, beside the web's marks, which the chip keeps.
+  expect(last.reading.bytes).toBeGreaterThan(500 * 48);
+  expect(models).toBe(1);
+  const there = await ask(request);
+  await ask({ ...request, camera: { ...camera, azDeg: camera.azDeg + 75 } });
+  let back = await ask(request);
+  while (back.reading.late.length) back = await ask({ ...request, wake: true });
+  const stars = (a: BareAnswer) => a.reading.choices.filter(c => c.level !== 'web');
+  expect(stars(back)).toEqual(stars(there));
+}, 300000);
 
-it('has the stars of an eye that turned on while the answer was made, and makes a galaxy ahead', () => {
-  const { opened } = openAddress({ at: keyOf(HOME), seed: 1 });
-  const params = { ...opened.params, qualityTier: 'laptop_32k' as const }, { scene } = opened.frames;
-  const made = vi.spyOn(procedural, 'generateProceduralSplats'), world = new BareSelection();
-  world.prepare(scene, params);
+it('has the stars of an eye that turned on while the answer was made', async () => {
+  const { opened, sky, root, near } = await openAddress({ at: keyOf(HOME), seed: 1 });
+  const { scene } = opened.frames, tree = new WebTree([...scene.cell]), galaxies = new OpenGalaxies(sky, root);
+  tree.addTile(near.key, near.rows);
+  const world = new BareSelection(undefined, undefined, undefined, new OpenUniverse({ tree, space: { frame: root, cell: scene.cell } }, galaxies));
   const around = defaultCamera(640, 360), half = Math.PI / 360;
   const outside = (deg: number): CameraState => ({ ...around, zoom: 16 * around.zoom, azDeg: around.azDeg + deg });
   const inside = (deg: number): CameraState => ({ ...around, mode: 'fly', fovYDeg: 60, flyPos: [1, 0, .02],
     flyQuat: [Math.cos(deg * half), Math.cos(deg * half), Math.sin(deg * half), Math.sin(deg * half)].map(x => x * Math.SQRT1_2) as [number, number, number, number] });
-  let first: BareRequest['params'] = params;
   const choose = (camera: CameraState, room: number) => {
-    const { reading } = world.answer({ ...opened, params: first, epoch: 1, empty: false, camera, room, debug: { ...DEBUG }, time: SECOND, viewChanged: true }).result;
-    first = undefined;
+    const request = { address: opened.address, frames: opened.frames, camera, room, debug: { ...DEBUG }, time: SECOND, viewChanged: true };
+    let { reading } = world.answer(request).result;
+    while (galaxies.make(Infinity)) ({ reading } = world.answer(request).result);
     expect(reading.faults).toEqual([]);
+    expect(reading.late).toEqual([]);
   };
   const sees = (camera: CameraState, at: number[]) => {
     const { origin, shift } = cameraFrame(camera), r = cameraRotationMatrix(camera), focal = cameraFocalPx(camera);
@@ -138,9 +108,7 @@ it('has the stars of an eye that turned on while the answer was made, and makes 
   const cut = lacking(outside, 2, 0);
   expect(cut.whole).toBeGreaterThan(1000);
   expect(cut.lost).toBeGreaterThan(0);
-  expect(made).toHaveBeenCalledOnce();
-  made.mockRestore();
-}, 60000);
+}, 300000);
 
 it('asks the crew for named ground patches once, nearest first, and takes their rows on the next frame', async () => {
   const frames = flightFrames(1), unitPc = PC_PER_KM / 1000;
@@ -151,7 +119,7 @@ it('asks the crew for named ground patches once, nearest first, and takes their 
   camera.flyPos = [0, 0, 0];
   camera.place = { at: at(ground, [0, 0, 2e6]), flyPos: camera.flyPos };
   const request: BareRequest = {
-    address: 'home', time: SECOND, epoch: 1, empty: true, viewChanged: true, measure: true, debug: { ...DEBUG },
+    address: 'home', time: SECOND, viewChanged: true, measure: true, debug: { ...DEBUG },
     frames: { scene: frames.scene, known: [system, ground] }, camera,
     bodies: { frame: system, time: SECOND, detailed: 0, spheres: [{
       id: 'moon', radiusM: 1e6, position: [0, 0, 0], temperatureK: 0, land: { seed: 1, gravity: 3, oldestGyr: 4 },

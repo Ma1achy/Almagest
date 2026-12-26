@@ -128,3 +128,7 @@ describe('feel', () => {
     }
   });
 });
+
+it('is at rest after moves that cancel each other', () => {
+  const { hands } = make('orbit'); run(hands, 1, { kind: 'drag', input: 'touch:drag2', x: 4, y: 0 }, { kind: 'drag', input: 'touch:drag2', x: -4, y: 0 }); run(hands, 2); expect(hands.idle).toBe(true);
+});

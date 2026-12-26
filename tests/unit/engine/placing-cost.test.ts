@@ -68,7 +68,7 @@ it('measures cold and repeated cells and keeps individual trees and herbs bit fo
         }
         if (kind === tree && pass === 'warm') {
           const full = await ask(false);
-          expect(digest(full.items)).toBe('cf981fc9630c12f8ab92be64163ca100dcccff610dd9694d98afe8882cf14ccf');
+          expect(digest(full.items)).toBe('2af46e080483dc5231b4fe5a9fac6713b5d78850d7df20ad177f9cb96053c32d');
           expect(digest(positions(items))).toBe(digest(positions(full.items)));
           expect(items.some(t => t.whole)).toBe(true);
         }

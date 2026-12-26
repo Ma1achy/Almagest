@@ -23,6 +23,7 @@ export interface Planet {
   water: number;
   /** Its lands, where they are known: outlines in degrees of latitude and longitude. Then `water` does not count. */
   outlines?: readonly (readonly (readonly [lat: number, lon: number])[])[];
+  tectonics?: { seed: number; heat: number; grain: number };
   /** What that water takes, 1/m at 0.61, 0.55 and 0.465 um, where it is not the sea of an earth. */
   takes?: readonly [number, number, number];
   /** What is in the water of its sea, where a place says so (water.ts Water): what is left out is as the open sea of this world has it. Seen from above and from inside alike. */

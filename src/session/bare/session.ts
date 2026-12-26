@@ -10,13 +10,13 @@ import { UniverseClock } from '../../universe/clock';
 import type { BareTravel } from './travel';
 import type { Destination } from './address';
 
-/** The bare page's own session: one galaxy of the universe, without the photograph and what belongs to it. */
+/** The bare page's own session: a universe and a camera in it, without the photograph and what belongs to it. */
 export class BareSession {
   readonly bare = true;
   readonly clock = new UniverseClock();
   readonly camera = defaultCamera();
   readonly debug = { ...DEBUG };
-  readonly obs: ViewHost['obs'] = { shaderDebugMode: 0 };
+  readonly obs: ViewHost['obs'] & { universeSeed?: number } = { shaderDebugMode: 0 };
   readonly gpu: GpuContext;
   readonly hosts: PictureHosts;
   private opening?: Opening;
@@ -24,21 +24,20 @@ export class BareSession {
   readonly scriptedRafActive = false;
   readonly timelinePlaying = false;
   uncapped = false;
+  /** Stopped: a frame is made only when one is asked for. */ held = false;
   onWake?: () => void;
-  readonly paramsEpoch = 0;
   get params() { return this.opening!.params; }
   get address() { return this.opening!.address; }
   travel?: BareTravel;
   flightFrames() { return this.travel?.flightFrames() ?? this.opening!.frames; }
 
-  async visitStar(xPx: number, yPx: number) {
-    if (!this.opening || !this.flat?.structure || this.travel) return false;
-    const { BareTravel } = await import('./travel');
-    if (this.travel || !this.opening || !this.flat) return false;
-    const travel = new BareTravel(this, this.destination.seed);
-    if (!travel.pick(xPx, yPx)) { travel.leave(); return false; }
-    this.travel = travel;
-    return true;
+  /** The visit to a star system: what knows of systems is fetched with the first one. */
+  async visit() {
+    if (!this.travel) {
+      const { BareTravel } = await import('./travel');
+      this.travel ??= new BareTravel(this, this.destination.seed);
+    }
+    return this.travel;
   }
 
   leave() {
@@ -52,6 +51,7 @@ export class BareSession {
 
   constructor(canvas: HTMLCanvasElement, private readonly destination: Destination, font: BitmapFont, notice: (why: string) => void) {
     const start = performance.now();
+    this.obs.universeSeed = destination.seed;
     this.hosts = new PictureHosts({
       font,
       worker() {
@@ -78,7 +78,8 @@ export class BareSession {
   }
 
   markDirty() { this.dirty = true; this.onWake?.(); }
-  wantsFrame() { return this.dirty || this.uncapped && !!this.flat?.ready; }
+
+  wantsFrame() { return !this.held && (this.dirty || this.uncapped && !!this.flat?.ready); }
 
   frame(width: number, height: number) {
     const began = performance.now(), { flat, camera, opening } = this;

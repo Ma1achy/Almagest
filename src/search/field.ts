@@ -22,6 +22,9 @@ export interface Field {
   source: string;
   reads: readonly string[];
   sample?: Sample;
+  kinds?: boolean;
+  mix?: (site: FieldSite) => { names: readonly string[]; share: ArrayLike<number> } | undefined;
+  flow?: (site: FieldSite) => readonly number[] | null | undefined;
 }
 
 export const share = [0, 1] as const;

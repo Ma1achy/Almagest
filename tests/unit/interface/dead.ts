@@ -5,7 +5,7 @@ import { rig } from './rig';
 /** Goes to the browser: a file, the clipboard, the whole screen; or shows the tab one is on. */
 const OUTSIDE = /^(save|share|file|link|copy|download|report|record|bench|full|hide)/, HERE = /^(tab|sub|sight)-/;
 /** These act a frame later: the eye turns, the picture is taken. */
-const LATER = new Set(['fly pad-left', 'fly pad-right', 'fly line-right', 'fly pad-set', 'fly line-set', 'camera pad-set', 'camera line-set', 'fly touch-jump', 'fly touch-down']);
+const LATER = new Set(['fly pad-left', 'fly pad-right', 'fly line-right', 'fly pad-set', 'fly line-set', 'camera pad-set', 'camera line-set', 'fly rise-up', 'fly rise-down', 'orbit tool-shutter', 'fly tool-shutter', 'camera tool-shutter', 'light tool-shutter', 'time tool-shutter']);
 /** Lines that only tell which keys move, and Undo while there is nothing to undo. */
 const TELLS = /^row-key-(move|look|undo)/;
 export function dead(scenes = ['barred', 'system:3'], size: [number, number] = [720, 450], hand: 'keys' | 'touch' = 'keys'): string[] {

@@ -51,7 +51,7 @@ export async function compact(ask,result,register,details) {
     const numbers=save(encode(result),'json',undefined,result.shape,register);
     return {data:{...preview(result),numbers,image:file},pictures:[{file:file.file,legend}]};
   }
-  if (name==='help' || name==='schema' || name==='read' && result?.base64!==undefined) return {data:result};
+  if (['help','schema','see','hand','faults'].includes(name) || name==='read' && result?.base64!==undefined) return {data:result};
   const raw=encode(details ? {...result,...details} : result);
   const large=Buffer.byteLength(raw)>8192 || details?.findings?.length>12;
   if (!large && !out && format==='json' && name!=='record') return {data:result};

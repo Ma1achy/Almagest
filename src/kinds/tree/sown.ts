@@ -80,12 +80,14 @@ export function* treesIn(ctx: PlaceContext<Sowing>, cell: Cell, large = false, f
     return heightM >= fromM && heightM < toM;
   }) : grownAt(maker) ? grownAt(maker)!.trees(...made.box, large) : isAlien(maker) && body.land?.place?.alien ? alienTrees(body.land.place.alien, R, ...made.box) : [];
   const grown = made?.grown ?? (maker && grownAt(maker));
+  // On a world that nobody drew a place has no middle: there the small ones that stand among the others are shaded, whose cells know the young trees too.
+  const shaded = (t: { x: number; y: number }) => grown && grown.open && (made?.grown ? !large : Math.hypot(t.x, t.y) < SHADED_M);
   if (made) for (const t of stems) {
     const p = made.there(t.x, t.y, t.z), l = Math.hypot(...p), up = p.map(x => x / l) as unknown as V3;
     if (!made.uv(p) || madeShareAt(up) < 0.5) continue;
     const r = !t.up && Math.hypot(t.x, t.y) > made.wholeM ? R + ctx.fields.at('land.height', { body: body.id, dir: up, radiusM: R }) - 0.05 : l, bare = t.look?.bare ?? 0, gees = isAlien(made.maker) || made.grown ? g : 10, form: FormKey = { species: t.stem.S.name, stand: t.variant, g: gees, as: t.E, ...bare && { bare } };
     const q = t.up && made.there(t.x + t.up[0], t.y + t.up[1], t.z + t.up[2]);
-    yield { at: [up[0] * r, up[1] * r, up[2] * r], up: q ? [q[0] - p[0], q[1] - p[1], q[2] - p[2]] : up, turn: made.heading + t.turn, form, size: t.size, own: (t.stem.id >>> 7 & 255) / 255, turned: Math.round(8 * (t.look?.autumn ?? 0)), bare, tallM: tallOf(form) * t.size, set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: gees }, far: t.far, ...t.up && { afloat: true as const }, ...grown && grown.open && Math.hypot(t.x, t.y) < SHADED_M && { open: grown.open(t.x, t.y) } };
+    yield { at: [up[0] * r, up[1] * r, up[2] * r], up: q ? [q[0] - p[0], q[1] - p[1], q[2] - p[2]] : up, turn: made.heading + t.turn, form, size: t.size, own: (t.stem.id >>> 7 & 255) / 255, turned: Math.round(8 * (t.look?.autumn ?? 0)), bare, tallM: tallOf(form) * t.size, set: { species: t.stem.S.name, style: t.stem.bush ? 'bush' : 'tree', g: gees }, far: t.far, ...t.up && { afloat: true as const }, ...shaded(t) && { open: grown!.open!(t.x, t.y) } };
   }
   if (made?.grown) return;
   // The lattice has cells of its own: those over a smaller cell, or in a larger one.

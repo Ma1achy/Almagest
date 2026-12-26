@@ -1,0 +1,27 @@
+import type { CameraState } from '../../core/camera';
+import type { BareRequest } from '../../engine/bare-choice';
+import type { FlatSpace } from '../../engine/flat-scene';
+import { galaxies as galaxyLevel, opensM } from '../../engine/level-galaxies';
+import { webLevel, type WebSelection } from '../../engine/level-web';
+import type { WebTree } from '../../engine/web-tree';
+import type { OpenGalaxies } from './galaxies';
+import type { Around } from './levels';
+
+export interface Web { readonly tree: WebTree; readonly space: FlatSpace; readonly sent?: Set<number>; readonly late?: number; readonly faults?: readonly string[] }
+
+export class OpenUniverse implements Around {
+  readonly roots = ['web'];
+  deliveries?: number;
+  constructor(private readonly web: Web, private readonly galaxies: OpenGalaxies) {}
+
+  get spaces() { return [this.web.space]; }
+  begin() { this.galaxies.begin(); }
+  news() { return false; }
+  levels(_: BareRequest, camera: CameraState, selection: WebSelection) {
+    const { tree, space, sent } = this.web;
+    return { galaxies: galaxyLevel(this.galaxies, tree, space, camera), web: webLevel({ tree, space, camera, selection, sent, maxDelivery: this.deliveries, opensM }) };
+  }
+  get late() { return [...this.web.late ? ['web'] : [], ...this.galaxies.waiting ? ['galaxies'] : []]; }
+  get faults() { return [...this.web.faults ?? [], ...this.galaxies.faults]; }
+  get held() { return [this.web, this.galaxies]; }
+}

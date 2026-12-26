@@ -1,9 +1,13 @@
-export type Rule = 'layer' | 'place' | 'kinds' | 'chance' | 'clock' | 'storage' | 'bare';
-export interface Listed { rule: Rule; key: string }
+export type Rule = 'layer' | 'place' | 'kinds' | 'chance' | 'clock' | 'storage' | 'bare' | 'world' | 'stage' | 'frame'
+  | 'suffix' | 'gpu' | 'gpu-idle' | 'worker' | 'worker-idle' | 'worker-import' | 'worker-window' | 'gen' | 'gen-tool' | 'dev' | 'twin' | 'twin-idle' | 'twice' | 'hot' | 'hot-import'
+  | 'swallow' | 'log-only' | 'throws' | 'result-type' | 'result-unread' | 'unwrap' | 'rust-swallow';
+export interface Listed { rule: Rule; key: string; /** Who had the file when it was listed: it moves after that branch has joined. */ held?: string }
 export interface Place extends Listed { file: string; line: number; what: string }
 export const LAYERS: string[][];
 export const SAYS: Record<Rule, string>;
 export function places(files: ReadonlyMap<string, string>): Place[];
 export function against<F extends Listed>(list: readonly Listed[], found: readonly F[]): { fresh: F[]; mended: Listed[] };
+export function hiddenSources(root: string): string[];
 export function read(root: string): Map<string, string>;
+export function worldOfKinds(files: ReadonlyMap<string, string>): { bytes: number; files: string[]; violations: Place[] };
 export function barePage(files: ReadonlyMap<string, string>): { bytes: number; files: string[]; violations: Place[] };

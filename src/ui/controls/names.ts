@@ -26,7 +26,7 @@ const SIDES: Record<Family, readonly string[]> = { letters: ['LB', 'RB', 'LT', '
 const PLACES = ['South', 'East', 'West', 'North'], CROSS = ['Up', 'Down', 'Left', 'Right'];
 const HALF: Record<string, string> = { '-x': 'left', '+x': 'right', '-y': 'up', '+y': 'down' };
 const MOUSE: Record<string, string> = { 'mouse:0': 'Left click', 'mouse:1': 'Middle click', 'mouse:2': 'Right button', 'mouse:drag0': 'Drag', 'mouse:drag1': 'Middle drag', 'mouse:drag2': 'Right drag', 'mouse:move': 'Move (pointer held)', 'mouse:double': 'Double click', 'wheel:up': 'Wheel up', 'wheel:down': 'Wheel down', 'wheel:left': 'Wheel left', 'wheel:right': 'Wheel right', 'pinch:out': 'Pinch open', 'pinch:in': 'Pinch closed',
-  'touch:drag': 'One finger', 'touch:drag2': 'Two fingers', 'touch:thumb': 'Left thumb', 'touch:out': 'Pinch open', 'touch:in': 'Pinch closed', 'touch:tap': 'Tap', 'touch:double': 'Double tap', 'touch:tap2': 'Two-finger tap', 'touch:tap3': 'Three-finger tap', 'touch:k1': 'Jump button', 'touch:k2': 'Down button' };
+  'touch:drag': 'One finger', 'touch:drag2': 'Two fingers', 'touch:thumb': 'Thumb', 'touch:push': 'Pinch', 'touch:out': 'Pinch open', 'touch:in': 'Pinch closed', 'touch:tap': 'Tap', 'touch:hold': 'Hold', 'touch:double': 'Double tap', 'touch:tap2': 'Two-finger tap', 'touch:tap3': 'Three-finger tap', 'touch:k1': 'Jump button', 'touch:k2': 'Down button' };
 export function word(input: string, layout: Layout, family: Family): string {
   if (deviceOf(input) === 'keys') return layout.label(input);
   if (MOUSE[input]) return MOUSE[input]; const part = input.slice(input.indexOf(':') + 1);

@@ -158,7 +158,9 @@ describe('copy and export text format', () => {
 describe('command table and external runner', () => {
   const EXPECTED = ['help', 'goto', 'tp', 'time', 'speed', 'seed', 'view', 'debug', 'fps', 'stats', 'copy', 'export', 'clear', 'bench',
     'open', 'close', 'state', 'where', 'go', 'turn', 'lens', 'orbit', 'walk', 'set', 'read', 'near', 'frame', 'lod',
-    'views', 'check', 'look', 'film', 'compare', 'buffer', 'texture', 'shader', 'pixel', 'profile', 'gen', 'physics', 'page', 'proof', 'dump', 'watch', 'record', 'diff', 'survey', 'sheet', 'doctor', 'mcp', 'hunt'];
+    'views', 'check', 'look', 'film', 'compare', 'buffer', 'texture', 'shader', 'pixel', 'profile', 'gen', 'physics', 'page', 'proof',
+    'see', 'hand', 'faults', 'dump', 'watch', 'record', 'diff', 'survey', 'sheet', 'doctor', 'mcp', 'stop', 'step', 'run', 'stamp',
+    'passes', 'hunt'];
 
   it('defines every required command in one table with (name, words, help, run)', () => {
     expect(COMMANDS.map(c => c.name)).toEqual(EXPECTED);
@@ -309,6 +311,7 @@ describe('command table and external runner', () => {
 
   it('exposes window.almagest.run("...") to drive the same command table from outside', async () => {
     class El extends EventTarget {
+      classList = { toggle() {} };
       style: Record<string, string> = {}; dataset: Record<string, string> = {}; children: El[] = []; parent?: El; id = ''; className = ''; textContent = ''; hidden = false; ariaLabel: string | null = null; ariaPressed: string | null = null; tabIndex = 0; width = 0; height = 0; value = ''; type = ''; [k: string]: unknown;
       setAttribute(k: string, v: string) { this[k] = v; }
       append(...l: El[]) { for (const e of l) this.insertBefore(e, null); }
@@ -323,7 +326,7 @@ describe('command table and external runner', () => {
     }
     const ids: Record<string, El> = {}, win = Object.assign(new EventTarget(), { setTimeout: () => 0 });
     const doc = Object.assign(new El(), { hidden: false, activeElement: null, pointerLockElement: null, documentElement: new El(), body: new El(), createElement: () => new El(), getElementById: (id: string) => ids[id] ??= new El() });
-    for (const [k, v] of Object.entries({ document: doc, window: win, innerWidth: 1440, innerHeight: 900, devicePixelRatio: 2, HTMLElement: El, HTMLInputElement: El, HTMLButtonElement: El, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, ImageData: class { constructor(readonly data: unknown, readonly width: number, readonly height: number) {} }, requestAnimationFrame: () => 0, getComputedStyle: () => ({ fontSize: '16px' }), addEventListener: win.addEventListener.bind(win), removeEventListener: win.removeEventListener.bind(win), dispatchEvent: win.dispatchEvent.bind(win), navigator: { platform: 'MacIntel', getGamepads: () => [] }, localStorage: { getItem: () => null, setItem() {} }, location: { href: 'http://localhost/', search: '', reload() {} } })) vi.stubGlobal(k, v);
+    for (const [k, v] of Object.entries({ document: doc, window: win, innerWidth: 1440, innerHeight: 900, devicePixelRatio: 2, matchMedia: () => ({ matches: false, addEventListener() {} }), visualViewport: null, HTMLElement: El, HTMLInputElement: El, HTMLButtonElement: El, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, ImageData: class { constructor(readonly data: unknown, readonly width: number, readonly height: number) {} }, requestAnimationFrame: () => 0, getComputedStyle: () => ({ fontSize: '16px' }), addEventListener: win.addEventListener.bind(win), removeEventListener: win.removeEventListener.bind(win), dispatchEvent: win.dispatchEvent.bind(win), navigator: { platform: 'MacIntel', getGamepads: () => [] }, localStorage: { getItem: () => null, setItem() {} }, location: { href: 'http://localhost/', search: '', reload() {} } })) vi.stubGlobal(k, v);
     try {
       const ui = startInterface();
       const { engine } = rig();

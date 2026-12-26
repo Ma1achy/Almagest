@@ -101,9 +101,10 @@ export function bareFlight(session: RendererSession, width: number, height: numb
     const before = performance.now();
     if (data.row.frame !== asked || !live && !flat.directing) throw Error('Match the flight reply to the requested frame');
     scene.apply(data);
-    host.catalogue.count = data.row.galaxies;
+    if (data.web) host.catalogue.update(data.web, scene.marks.stride);
+    else host.catalogue.count = data.row.galaxies;
     Object.assign(numbers, { workerMs: data.workerMs, late: data.row.late, galaxies: data.row.galaxies,
-      patches: data.row.patches, things: data.row.things, visited: data.row.cells });
+      standsFor: data.row.standsFor ?? data.row.galaxies, patches: data.row.patches, things: data.row.things, visited: data.row.cells });
     if (live) {
       asking = false;
       chipMs = host.time?.ms ?? null;

@@ -1,6 +1,5 @@
 import { keyZoom } from '../engine/camera/observe/key';
-import type { LevelMark, Point, Stroke } from '../engine/level';
-import { behind } from '../engine/level-depth';
+import { behind, type LevelMark, type Point, type Stroke } from '../engine/level';
 import type { CataloguePicture } from '../session/catalogue-view';
 import { GALAXY_FORMS } from '../universe/listing';
 import type { LevelFrame } from '../session/level-views';

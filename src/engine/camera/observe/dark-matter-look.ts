@@ -44,7 +44,7 @@ export const darkOnly = (o: DarkObs) => !!o.darkMatter && (o.darkMatterMix ?? .5
 
 export const RAMP_SIZE = 1024;
 export type RGB = [number, number, number];
-const encode = (x: number) => x <= .0031308 ? 12.92*x : 1.055*x**(1/2.4)-.055;
+export const encode = (x: number) => x <= .0031308 ? 12.92*x : 1.055*x**(1/2.4)-.055;
 function oklch(L: number, C: number, h: number): RGB {
   const a = C*Math.cos(h*Math.PI/180), b = C*Math.sin(h*Math.PI/180);
   const l = (L+.3963377774*a+.2158037573*b)**3, m = (L-.1055613458*a-.0638541728*b)**3, s = (L-.0894841775*a-1.291485548*b)**3;
@@ -57,11 +57,15 @@ export function shown(L: number, C: number, h: number): RGB {
   if (!inside(C)) for (let i = 0; i < 24; i++) { const c = (lo+hi)/2; if (inside(c)) lo = c; else hi = c; } else lo = C;
   return oklch(L, lo, h).map(x => Math.min(1, Math.max(0, encode(Math.min(1, Math.max(0, x)))))) as RGB;
 }
-export const oklabLightness = ([r, g, b]: RGB) => {
+// source: Ottosson, Oklab, 2020 (2021 matrices)
+export const oklab = ([r, g, b]: RGB): RGB => {
   const [x, y, z] = [r, g, b].map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4) as RGB;
-  return .2104542553*Math.cbrt(.4122214708*x+.5363325363*y+.0514459929*z)+.793617785*Math.cbrt(.2119034982*x+.6806995451*y+.1073969566*z)
-    -.0040720468*Math.cbrt(.0883024619*x+.2817188376*y+.6299787005*z);
+  const l = Math.cbrt(.4122214708*x+.5363325363*y+.0514459929*z);
+  const m = Math.cbrt(.2119034982*x+.6806995451*y+.1073969566*z);
+  const s = Math.cbrt(.0883024619*x+.2817188376*y+.6299787005*z);
+  return [.2104542553*l+.793617785*m-.0040720468*s, 1.9779984951*l-2.428592205*m+.4505937099*s, .0259040371*l+.7827717662*m-.808675766*s];
 };
+export const oklabLightness = (rgb: RGB) => oklab(rgb)[0];
 
 /** Black through deep violet and orchid to white. Lightness always rises. The chroma follows a smooth arch inside sRGB,
  * so no false edge appears where a channel would clip, and the hue stays in the violets, where no star is. */

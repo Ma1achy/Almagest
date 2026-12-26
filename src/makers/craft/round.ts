@@ -3,6 +3,7 @@
  * Causes first: somebody must be able to live there or in the next world, the way must lie over the air and well inside the world's hold, and the sunlight and shadow on it give the station its wings.
  * What it is made of is the business of a kind; this gives it a seed and its place.
  */
+import { LEAF_OXYGEN, oxygenHistory, PEOPLE_AGE_GYR } from '../../universe/systems/oxygen';
 import { byName, childOf, draw } from '../../core/chain';
 import type { LaidRecord } from '../../engine/body/scene';
 import type { V3 } from '../../core/matter-types';
@@ -13,8 +14,8 @@ import { luminosity, massOf, worldSeed, type Body, type StarSystem } from '../..
 export const VISITED = 0.35;
 export interface Round { kind: 'space-station' | 'space-ship'; seed: number; heightM: number; incRad: number; node: number; phase: number; /** Sunlight, W/m2, and share of a turn in the world's shadow. */ sunWm2: number; shade: number }
 
-/** Could somebody have come to building there: a sea or air and open ground, warmth between ice and steam, and time enough. */
-export const homely = (s: StarSystem, b: Body): boolean => (b.make === 'sea' || b.make === 'rock') && b.warmth > 262 && b.warmth < 318 && b.air > 2e4 && b.air < 5e5 && s.spec.age > 3;
+export const homely = (s: StarSystem, b: Body): boolean => b.make === 'sea' && b.warmth > 262 && b.warmth < 318 && b.air > 2e4 && b.air < 5e5 && s.spec.age > PEOPLE_AGE_GYR
+  && oxygenHistory(worldSeed(s, b), s.spec.age).o2 > LEAF_OXYGEN;
 /** Who is up there follows from who lives below. That is a draw as long as no world has a record of its settlements; then their people and its time are read from there. */
 const lives = (s: StarSystem, b: Body): boolean => b.carries?.peoples !== undefined && homely(s, b);
 

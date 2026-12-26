@@ -8,7 +8,7 @@ import { BareRenderer } from '../../src/engine/bare';
 import { FlatHost, FlatScene } from '../../src/engine/flat';
 import type { GpuContext } from '../../src/engine/gpu/context';
 import { Hosts, type FlatFrame } from '../../src/engine/hosts';
-import { bareParts } from '../../src/session/bare/parts';
+import { bareParts } from '../../src/session/old-stage/parts';
 import type { RendererSession } from '../../src/session/renderer-session';
 import { GLYPHS } from '../../src/ui/dots';
 import { flightFrames } from '../../src/universe/scene-frames';

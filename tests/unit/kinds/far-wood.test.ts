@@ -9,7 +9,8 @@ import { inFrame } from '../../../src/engine/stand';
 import { livingPlace } from '../../../src/makers/flora/sites/all';
 import type { Stem } from '../../../src/makers/flora/sites/wood';
 import { SCENES } from '../../../src/kinds/scenes';
-import { BLADES, FORMS_VERSION, evenly, farWood, gatherM, library, patchesAt, type FarTree, type Wood } from '../../../src/kinds/far-wood/index';
+import { evenly } from '../../../src/core/evenly';
+import { BLADES, FORMS_VERSION, farWood, gatherM, library, patchesAt, type FarTree, type Wood } from '../../../src/kinds/far-wood/index';
 import { handOverM, tree, treeOf, type Tree } from '../../../src/kinds/tree/index';
 import { onPlace } from '../../../src/kinds/planet/land/placed';
 import type { Land } from '../../../src/kinds/planet/land/relief';
@@ -63,6 +64,6 @@ it('covers as much of the sky as the near crown, also with the first few of its 
   for (const [k, l] of [[10.5, 3], [10.5, 2], [16, 2], [24, 1], [32, 1], [45, 1], [80, 1]] as const) { const b = at(k, l); expect(Math.abs(b / a - 1), `${k} heights, level ${l}: ${b} for ${a}`).toBeLessThan(0.16); }
 }, 200000);
 it('says which makers its kept work is from', () => {
-  const made = createHash('sha256').update(library({ species: 'birch', style: 'bush', g: 10 }).words).digest('hex').slice(0, 12); expect(FORMS_VERSION, 'trees grow or gather otherwise: write this into FORMS_VERSION (src/kinds/far-wood/index.ts)').toBe(made);
+  const made = createHash('sha256').update(library({ species: 'birch', style: 'bush', g: 10 }).words).digest('hex').slice(0, 12); expect(FORMS_VERSION, 'trees grow or gather otherwise: write this into FORMS_VERSION (src/kinds/far-wood/world.ts)').toBe(made);
   expect(SCENES['far-wood']!.length).toBeGreaterThan(0); void (null as unknown as Stem);
 }, 60000);

@@ -6,29 +6,31 @@ import { planetJobs } from './planet/living/work';
 import { giantJobs } from './planet/giants/jobs';
 import { stirring } from '../engine/volume/tiles';
 import { slices } from '../engine/slices';
-import type { CrewCall, CrewNews, CrewStep } from '../engine/crew';
+import { READY, type CrewCall, type CrewNews, type CrewStep } from '../engine/crew';
 import { prebuilt } from '../engine/surface/prebuilt';
 import { GROUND_MAP } from '../engine/fields/near';
 import { takeMap, type MapNote } from './planet/living/relief';
 import type { JobSource } from '../engine/jobs';
 import { placing } from '../engine/place';
+import { galaxyJobs } from '../engine/galaxy-work';
+import { webTileJobs } from '../engine/web-work';
 import { auroraSource } from './aurora/index';
 import { EARLY, WEB } from './early/jobs';
 import { smallWork } from './small/pages';
 import { starLight } from './star/star-light';
-import { solidsOf } from '../engine/solid/near';
 import { crustJobs } from './star/crust';
 import { feedingJobs } from './star/feeding';
 import { shellJobs } from './star/shell-points';
 import { lineJobs } from './star/white-corona';
 import { threadJobs } from './star/corona';
-import { KINDS } from './index';
+import { thingJobs } from './thing-jobs';
+import { WORLD_KINDS } from './world';
 
-const sourcesOf = (kinds: typeof KINDS, place: typeof placing): JobSource[] => [
-  ...kinds, place(kinds), ...solidsOf(kinds), stirring, EARLY, WEB, smallWork, starLight, auroraSource,
+const sourcesOf = (kinds: typeof WORLD_KINDS, place: typeof placing): JobSource[] => [
+  ...thingJobs(kinds, place), galaxyJobs, webTileJobs, stirring, EARLY, WEB, smallWork, starLight, auroraSource,
   crustJobs, feedingJobs, threadJobs, lineJobs, shellJobs, planetJobs, giantJobs, systemJobs, cloudJobs,
 ];
-const sources = sourcesOf(KINDS, placing);
+const sources = sourcesOf(WORLD_KINDS, placing);
 const pool = import.meta.glob<string>('../../assets/mesh-*.lod', { eager: true, query: '?url', import: 'default' });
 const run = slices(sources, prebuilt(pool, url => {
   const request = new XMLHttpRequest();
@@ -57,3 +59,4 @@ self.onmessage = async ({ data }: MessageEvent<CrewCall | CrewNews | CrewStep>) 
   const result = await run(data);
   if (result) self.postMessage(result.reply, { transfer: result.move });
 };
+self.postMessage(READY);
