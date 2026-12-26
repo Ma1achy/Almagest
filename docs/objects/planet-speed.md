@@ -1,6 +1,6 @@
 # Planet speed: planets inside a 60 fps frame
 
-23 Dec 2026. Shaders: `src/shaders/photometric/planet/`. Host: `src/photometric/planet/`. Tests and tools: `tools/objects/planet-speed/`. Pictures: branch `cloud/planet-speed-images`.
+23 Dec 2026. Shaders: `src/kinds/planet/shaders/`. Host: `src/kinds/planet/`. Tests and tools: `tools/objects/planet-speed/`. Pictures: branch `cloud/planet-speed-images`.
 
 **Labels.** READ: full text opened. ABSTRACT: search text attributed to the source itself. SECONDHAND: another source quotes it. DERIVED: our arithmetic. PRIOR: from memory. OURS: a choice of our own. COUNTED: counted by the shader while it drew. **Every outside page was refused by this session's network (names did not resolve), so nothing is READ.** Numbers marked PRIOR or SECONDHAND need one look at the source.
 

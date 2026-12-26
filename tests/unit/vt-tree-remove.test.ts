@@ -1,11 +1,11 @@
 // A galaxy leaves the one tree: its nodes and bricks go to the next, and nothing of the others changes.
 import { expect, it } from 'vitest';
-import { VT_NODE_WORDS, VtNodeWord } from '../../src/photometric/volume/layout';
-import { VtPool, type VtSlot } from '../../src/photometric/volume/pool';
-import { Ranges } from '../../src/photometric/volume/ranges';
-import { VtResidency, type VtContent } from '../../src/photometric/volume/residency';
-import { uploadNodes } from '../../src/photometric/volume/scene-upload';
-import { VtTree } from '../../src/photometric/volume/tree';
+import { VT_NODE_WORDS, VtNodeWord } from '../../src/engine/volume/layout';
+import { VtPool, type VtSlot } from '../../src/engine/volume/pool';
+import { Ranges } from '../../src/engine/volume/ranges';
+import { VtResidency, type VtContent } from '../../src/engine/volume/residency';
+import { uploadNodes } from '../../src/engine/volume/scene-upload';
+import { VtTree } from '../../src/engine/volume/tree';
 import { madeUpGpu } from './made-up-gpu';
 
 const box = (half: number) => ({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0] as [number, number, number], aabbLo: [-half, -half, -1] as [number, number, number],

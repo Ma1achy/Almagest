@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "id": "three-to-the-moon",
+ "base": "three people to a grey moon and back, once, in the year it was first done",
+ "step": 2,
+ "people": "harbour-city-now",
+ "seed": 3,
+ "kind": "rocket",
+ "when": 1968,
+ "craft": {
+  "join": "bolt"
+ },
+ "need": {
+  "load": 35000,
+  "crew": 3,
+  "days": 10,
+  "more": 3150,
+  "far": 1
+ },
+ "place": {},
+ "look": {
+  "roll": 4
+ },
+ "state": {}
+}

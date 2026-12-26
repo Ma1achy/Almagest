@@ -1,5 +1,5 @@
 import { cameraEye } from '../../../src/core/camera';
-import { RADIATIVE_SPLAT_3D_FLOATS as N, Word, packHalf2x16AsU32 } from '../../../src/photometric/types';
+import { RADIATIVE_SPLAT_3D_FLOATS as N, Word, packHalf2x16AsU32 } from '../../../src/makers/galaxy/types';
 import type { rig } from './rig';
 
 /** Sixty made-up stars ahead of the eye, as the star field holds them. */

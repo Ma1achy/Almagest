@@ -1,0 +1,17 @@
+[package]
+name = "space-times"
+version = "0.1.0"
+edition = "2021"
+description = "Rays through any space-time of the metrics study: holes with spin, charge, NUT charge, invented holes, naked singularities, wormholes, several masses, holes that merge or grow"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+strip = true
+
+# Build, from this folder: RUSTFLAGS="--remap-path-prefix $HOME=/build" cargo build --release --target wasm32-unknown-unknown
+# then copy target/wasm32-unknown-unknown/release/space_times.wasm to ../space-times.wasm and write its version in ../index.ts.

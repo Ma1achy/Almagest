@@ -1,0 +1,19 @@
+[package]
+name = "alien-seas"
+version = "0.1.0"
+edition = "2021"
+description = "What lives in the seas of other worlds: planet-ocean and planet-water of cloud/alien-seas-2 whole, behind two questions. No packages."
+[lib]
+crate-type = ["cdylib", "rlib"]
+[dependencies]
+planet-ocean = { path = "planet-ocean" }
+planet-water = { path = "planet-water" }
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+panic = "abort"
+[workspace]
+exclude = ["planet-ocean", "planet-water"]
+
+# Build as src/makers/fauna/cast/core/Cargo.toml says, then copy alien_seas.wasm to ../alien-seas.wasm.

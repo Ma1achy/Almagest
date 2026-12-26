@@ -1,6 +1,6 @@
 // Census galaxies in the live renderer on software WebGPU, one at a time: node live.mjs <params.json> <out folder> [px] [names, comma apart]
 // One camera, one exposure: the instrument is never touched, so two runs can be laid side by side.
-// Run from a working copy whose start-up deadline in gpu/context.ts is raised (docs/cloud-render.md).
+// Run from a working copy whose start-up deadline in engine/gpu/context.ts is raised (docs/cloud-render.md).
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';

@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { autoExposurePass } from '../../src/photometric/gpu/frame-graph';
-import { TelescopePass } from '../../src/photometric/gpu/telescope';
-import { SUMS_CORE, buildSumsTable, sumsStrideFor } from '../../src/photometric/gpu/telescope-pyramid';
-import { TELESCOPE_PRESETS } from '../../src/photometric/observe/telescope';
-import bright from '../../src/shaders/photometric/telescope-bright.wgsl?raw';
-import pyramid from '../../src/shaders/photometric/telescope-pyramid.wgsl?raw';
+import { autoExposurePass } from '../../src/engine/gpu/frame-graph';
+import { TelescopePass } from '../../src/engine/gpu/telescope';
+import { SUMS_CORE, buildSumsTable, sumsStrideFor } from '../../src/engine/gpu/telescope-pyramid';
+import { TELESCOPE_PRESETS } from '../../src/engine/camera/observe/telescope';
+import bright from '../../src/engine/camera/shaders/telescope-bright.wgsl?raw';
+import pyramid from '../../src/engine/camera/shaders/telescope-pyramid.wgsl?raw';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -113,4 +113,16 @@ it('frees every buffer of a pyramid with filter layers and uploads no unread ker
   expect([...live].filter(b => b.size === 12 * (2 * hfRadius + 1) ** 2)).toHaveLength(0);
   pass.destroy();
   expect(live.size).toBe(0);
+});
+
+it('uploads bright extraction parameters once for each change in count or optical threshold', () => {
+  const { device: d } = device();
+  const pass = new TelescopePass(d, 64, 64);
+  Object.assign(pass, { activePyramid: {sumsRadius: 1, sumsStride: 1, hfRadius: 1, rEe998: 1} });
+  const writes = vi.spyOn(d.queue, 'writeBuffer');
+  const params = pass as unknown as { writeBrightParams(n: number): void };
+  params.writeBrightParams(10); params.writeBrightParams(10);
+  params.writeBrightParams(11); pass.brightThresh++; params.writeBrightParams(11);
+  expect(writes.mock.calls.map(row => row[2].byteLength)).toEqual([48,48,48]);
+  pass.destroy();
 });

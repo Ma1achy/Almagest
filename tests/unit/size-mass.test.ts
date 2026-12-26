@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { galaxyInput } from '../../src/photometric/physics/galaxy-model';
-import { GalaxyPotential } from '../../src/photometric/physics/potential';
+import { PRESETS } from '../../src/engine/config';
+import { galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
+import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
 import { btfr } from './g1-sample';
 
 function population(physical: boolean) {

@@ -1,0 +1,14 @@
+[package]
+name = "rosse-motion"
+version = "0.1.0"
+edition = "2021"
+description = "One motion system: walkers, fliers, swimmers, plants, late parts and loose things. No packages."
+[lib]
+path = "src/lib.rs"
+crate-type = ["rlib"]
+[profile.release]
+opt-level = 3
+debug = false
+panic = "abort"
+[profile.test]
+opt-level = 2

@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "id": "gilt-bowl",
+ "base": "the same bowl grown wide, gilded, and read by eight at once",
+ "people": "cold-spinner",
+ "switch": "imaginedPeople",
+ "seed": 29,
+ "step": "iron",
+ "need": {
+  "signal": "heat",
+  "wave": 1e-05,
+  "sharp": 0.8,
+  "field": 1
+ },
+ "place": {
+  "where": "peak"
+ },
+ "craft": {
+  "blank": 6
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

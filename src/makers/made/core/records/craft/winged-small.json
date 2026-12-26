@@ -1,0 +1,32 @@
+{
+ "v": 1,
+ "id": "winged-small",
+ "base": "six people and three tonnes, with wings",
+ "step": 3,
+ "people": "harbour-city-now",
+ "seed": 31,
+ "kind": "rocket",
+ "when": 1988,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "solid",
+   "hydrogen"
+  ],
+  "side": 2,
+  "core": 0.17,
+  "lift": 1.5,
+  "engines": 1
+ },
+ "need": {
+  "load": 5000,
+  "crew": 5,
+  "days": 7,
+  "back": "wings"
+ },
+ "place": {},
+ "look": {
+  "tank": "foam"
+ },
+ "state": {}
+}

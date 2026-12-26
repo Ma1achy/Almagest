@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import '../../../src/flora/herbs/litter';
-import { onLog, onTree, stones } from '../../../src/flora/sites/borne';
-import { gentle } from '../../../src/flora/sites/site';
-import { grownFor, wood } from '../../../src/flora/sites/wood';
-import { TREES } from '../../../src/flora/trees/all';
+import '../../../src/makers/flora/herbs/litter';
+import { onLog, onTree, stones } from '../../../src/makers/flora/sites/borne';
+import { gentle } from '../../../src/makers/flora/sites/site';
+import { grownFor, wood } from '../../../src/makers/flora/sites/wood';
+import { TREES } from '../../../src/makers/flora/trees/all';
 
 const site = gentle(11, { T: 9.5, wet: 0.56, relief: 2.2, cover: 0.86 });
 it('puts on the trees what the old maker put there', () => {

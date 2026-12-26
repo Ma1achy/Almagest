@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "id": "mars-atom",
+ "base": "six people to a red neighbour on hydrogen through a reactor",
+ "step": 5,
+ "people": "harbour-city-now",
+ "seed": 51,
+ "kind": "ship",
+ "when": 2045,
+ "craft": {
+  "join": "bolt",
+  "drive": "nuclear",
+  "sym": 4
+ },
+ "need": {
+  "load": 30000,
+  "crew": 6,
+  "days": 900,
+  "speed": 4300,
+  "burn": 0.06
+ },
+ "place": {
+  "sun": 600,
+  "shade": 0
+ },
+ "look": {},
+ "state": {}
+}

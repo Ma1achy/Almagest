@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 const root = new URL('../data/instruments/', import.meta.url);
 export const readData = file => JSON.parse(readFileSync(new URL(file, root), 'utf8'));
 export const registry = readData('registry.json');
-const grid = readData('../../src/photometric/default_sed_v2.json').scrubber.wavelength_um;
+const grid = readData('../../src/generated/default_sed_v2.json').scrubber.wavelength_um;
 
 // Deposit native trapezoids onto neighbouring SED nodes. Sampling T at the
 // nodes instead would lose entire narrow filters between adjacent wavelengths.

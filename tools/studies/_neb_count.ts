@@ -1,4 +1,4 @@
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural') as any;const Fr=await import(P+'physics/nebular/front') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural') as any;const Fr=await import(P+'makers/galaxy/physics/nebular/front') as any;
 for(const g of [false,true]){const c=generateProceduralSplats({...findScenario('milky_way')!.params,gatheredClouds:g}).structureCtx,pc=1000*c.gas!.kpcPerUnit,L=c.hii!.clusters as any[];
  const by=new Map<string,any[]>();for(const x of L){const k=x.id.split('.').slice(0,2).join('.');by.has(k)?by.get(k)!.push(x):by.set(k,[x]);}
  const rms:number[]=[];for(const v of by.values()){for(const x of v)rms.push(Math.hypot(...x.centre.map((y:number,i:number)=>y-v[0].centre[i]))*pc);}rms.sort((a,b)=>a-b);

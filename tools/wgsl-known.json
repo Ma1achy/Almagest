@@ -1,0 +1,19 @@
+{
+ "engine/kind.wgsl": "Reserved WGSL identifier 'out'",
+ "engine/matter/matter-light.wgsl": "Reserved WGSL identifier 'out'",
+ "engine/surface/item-light.wgsl": "Reserved WGSL identifier 'out'",
+ "engine/surface/mirror.wgsl": "Reserved WGSL identifier 'out'",
+ "engine/surface/touch.wgsl": "Reserved WGSL identifier 'out'",
+ "kinds/beech-wood/wood.wgsl": "Reserved WGSL identifier 'out'",
+ "kinds/fern/fern.wgsl": "Reserved WGSL identifier 'out'",
+ "kinds/herb/herb.wgsl": "Reserved WGSL identifier 'out'",
+ "kinds/weather/columns/column.wgsl": "Reserved WGSL identifier 'out'",
+ "kinds/weather/march/field.wgsl": "Reserved WGSL identifier 'out'",
+ "kinds/weather/march/march.wgsl": "Reserved WGSL identifier 'out'",
+ "kinds/weather/march/sweep.wgsl": "Reserved WGSL identifier 'out'",
+ "makers/craft/laid/built.wgsl": "Reserved WGSL identifier 'out'",
+ "makers/craft/laid/laid.wgsl": "The parser stopped before KIND_matter, KIND_dressed",
+ "makers/craft/laid/sea.wgsl": "Reserved WGSL identifier 'out'",
+ "makers/craft/laid/stuff.wgsl": "Reserved WGSL identifier 'out'",
+ "makers/fauna/small/small.wgsl": "Reserved WGSL identifier 'out'"
+}

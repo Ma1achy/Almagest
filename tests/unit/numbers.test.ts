@@ -1,16 +1,16 @@
-// Views of the numbers (observe/numbers.ts, gpu/numbers.ts): units and sums agree with the galaxy's own model, and unset they change nothing.
+// Views of the numbers (engine/camera/observe/numbers.ts, engine/gpu/numbers.ts): units and sums agree with the galaxy's own model, and unset they change nothing.
 import { describe, expect, it } from 'vitest';
-import { findScenario, withGenerator } from '../../src/photometric/presets';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { reviveGas } from '../../src/photometric/volume/revive';
-import { GAS_TABLE, buildGasMaps, hydrogenPerDust, prepareGasMaps } from '../../src/photometric/physics/dust/gas-maps';
-import { TAU_V_PER_H } from '../../src/photometric/physics/spectrum/domain';
-import { NM_PHASES, NUMBERS, NUMBER_RAMPS, gasWeights, numbersSettings, scaleMarks, scalePlace, shownValue, starMasses, starWeights, type NumbersObs, type NumberRamp } from '../../src/photometric/observe/numbers';
-import { coarseDetail, rowsAPiece } from '../../src/photometric/gpu/numbers';
-import { oklabLightness } from '../../src/photometric/observe/dark-matter-look';
-import { oh12 } from '../../src/photometric/physics/gas/metallicity';
+import { findScenario, withGenerator } from '../../src/makers/galaxy/presets';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { reviveGas } from '../../src/engine/volume/revive';
+import { GAS_TABLE, buildGasMaps, hydrogenPerDust, prepareGasMaps } from '../../src/makers/galaxy/physics/dust/gas-maps';
+import { TAU_V_PER_H } from '../../src/core/spectrum-domain';
+import { NM_PHASES, NUMBERS, NUMBER_RAMPS, gasWeights, numbersSettings, scaleMarks, scalePlace, shownValue, starMasses, starWeights, type NumbersObs, type NumberRamp } from '../../src/engine/camera/observe/numbers';
+import { coarseDetail, rowsAPiece } from '../../src/engine/gpu/numbers';
+import { oklabLightness } from '../../src/engine/camera/observe/dark-matter-look';
+import { oh12 } from '../../src/makers/galaxy/physics/gas/metallicity';
 import { makeDefaultObs } from '../../src/session/defaults';
-import march from '../../src/shaders/photometric/numbers.wgsl?raw';
+import march from '../../src/engine/camera/shaders/numbers.wgsl?raw';
 
 const sceneOf = (params = findScenario('spiral')!.params) => { const d = generateProceduralSplats(params), ctx = reviveGas(d.structureCtx), gas = ctx.gas!, prep = prepareGasMaps(gas, ctx, 128, 128, true);
   const g = { profiles: gas.tables.profiles, kpcPerUnit: gas.tables.kpcPerUnit, ep: gas.tables.ep, params: prep.params, hydrogen: hydrogenPerDust(gas, prep.rMin, prep.lnSpan) };

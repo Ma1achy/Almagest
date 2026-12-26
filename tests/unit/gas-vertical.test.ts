@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { galaxyInput } from '../../src/photometric/physics/galaxy-model';
-import { GalaxyPotential } from '../../src/photometric/physics/potential';
-import { G } from '../../src/photometric/physics/units';
-import { findScenario } from '../../src/photometric/presets';
-import { layer, solveVertical, verticalAt } from '../../src/photometric/physics/gas/vertical';
+import { PRESETS } from '../../src/engine/config';
+import { galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
+import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
+import { G } from '../../src/core/dynamics-units';
+import { findScenario } from '../../src/makers/galaxy/presets';
+import { layer, solveVertical, verticalAt } from '../../src/makers/galaxy/physics/gas/vertical';
 
 it('recovers the pure self-gravitating isothermal sheet', () => {
   const z0 = 100 / (Math.PI * G * 1000 * 20);

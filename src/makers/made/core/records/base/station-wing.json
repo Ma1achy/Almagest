@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "id": "station-wing",
+ "base": "the same need for fliers: one tall room with perches",
+ "people": "wing-folk",
+ "seed": 13,
+ "kind": "station",
+ "craft": {
+  "strength": 300000000.0,
+  "density": 1700,
+  "piece": 16,
+  "join": "weld",
+  "cell": 0.32,
+  "trad": 290
+ },
+ "need": {
+  "crew": 30,
+  "each": 5000,
+  "work": 60000,
+  "pressure": 90000.0,
+  "supply": 1200
+ },
+ "place": {},
+ "state": {
+  "worn": 0.3
+ }
+}

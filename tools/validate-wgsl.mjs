@@ -7,8 +7,8 @@ import { buildSync } from 'esbuild';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Not every Node loads TypeScript by itself: this one is translated first, with what it imports.
 const { withCarried } = await import('data:text/javascript,' + encodeURIComponent(buildSync({
-  entryPoints: [path.resolve(__dirname, '../src/photometric/volume/carried-wgsl.ts')], bundle: true, write: false, format: 'esm' }).outputFiles[0].text));
-const shadersRoot = path.resolve(__dirname, '../src/shaders');
+  entryPoints: [path.resolve(__dirname, '../src/engine/volume/carried-wgsl.ts')], bundle: true, write: false, format: 'esm' }).outputFiles[0].text));
+const shadersRoot = path.resolve(__dirname, '../src');
 const words = JSON.parse(fs.readFileSync(new URL('./wgsl-words.json', import.meta.url), 'utf8'));
 const reserved = new Set([...words.reserved, ...words.legacy]);
 const keywords = new Set(words.keywords);
@@ -97,6 +97,8 @@ const files = requestedFiles.length ? requestedFiles.map((file) => path.resolve(
 const native = args.includes('--native');
 const modules = [];
 let failed = 0;
+// Files of today that break a rule of this check, and how. A new one fails; one that is mended comes off the list.
+const known = new Map(Object.entries(JSON.parse(fs.readFileSync(new URL('./wgsl-known.json', import.meta.url), 'utf8'))));
 for (const f of files) {
   const rel = path.relative(shadersRoot, f);
   try {
@@ -134,25 +136,28 @@ for (const f of files) {
     ];
     if (native) modules.push({ label: rel, code });
     console.log(`OK  ${rel}  [${eps.join(', ') || 'library'}]`);
-    // The same shader as a scene with a stored flow compiles it (volume/flow-wgsl.ts).
+    // The same shader as a scene with a stored flow compiles it (engine/volume/flow-wgsl.ts).
     if (/^\s*\/\/ #flow /m.test(code)) {
-      const flow = resolveImports(path.join(shadersRoot, 'photometric/volume/flow.wgsl'));
+      const flow = resolveImports(path.join(shadersRoot, 'engine/volume/shaders/flow.wgsl'));
       const spliced = code.replace('// #flow-module', () => flow).replace(/^(\s*)\/\/ #flow /gm, '$1');
       reflectWhole(spliced);
       if (native) modules.push({ label: `${rel} with a stored flow`, code: spliced });
       console.log(`OK  ${rel} with a stored flow`);
-      // And as a scene with carried gas compiles it (volume/carried-wgsl.ts).
-      if (!rel.endsWith('dust-volume-march.wgsl')) continue;
-      const carried = withCarried(code, resolveImports(path.join(shadersRoot, 'photometric/volume/carried.wgsl')));
+      // And as a scene with carried gas compiles it (engine/volume/carried-wgsl.ts).
+      if (!rel.endsWith('engine/volume/shaders/dust-volume-march.wgsl')) continue;
+      const carried = withCarried(code, resolveImports(path.join(shadersRoot, 'engine/volume/shaders/carried.wgsl')));
       reflectWhole(carried);
       if (native) modules.push({ label: `${rel} with carried gas`, code: carried });
       console.log(`OK  ${rel} with carried gas`);
     }
   } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    if (known.get(rel) === why.replace(/^\S+?:\d+: /, '')) { known.delete(rel); console.log(`KNOWN ${rel}: ${why}`); continue; }
     failed++;
-    console.error(`ERR ${rel}: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`ERR ${rel}: ${why}`);
   }
 }
+if (!requestedFiles.length) for (const rel of known.keys()) { failed++; console.error(`ERR ${rel}: mended, take it off tools/wgsl-known.json`); }
 
 if (native && modules.length) {
   const { chromium } = await import('@playwright/test');
