@@ -117,7 +117,6 @@ function makeTestObs(): ObsState {
     bandLabels: [...s.bandLabels] as [string, string, string],
     distanceMpc: 100,
     redshiftZ: 0.023,
-    exposureScale: 0.2,
     enableDust: true,
     presentMode: 1,
     provenanceFilter: -1,
@@ -806,7 +805,7 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
 
     // Grain albedo and g are in tests/unit/grain-optics.test.ts.
     const volComp = new VolumetricLightingCompiler();
-    const volU = volComp.compile(spiralGen.structureCtx.params, spiralGen.structureCtx, cam, makeTestObs());
+    const volU = volComp.compile(spiralGen.structureCtx.params, spiralGen.structureCtx, makeTestObs());
     expect(volU.length).toBe(256); // 1024 B
     expect(volU[232]).toBe(spiralGen.structureCtx.winding);
     expect(volU[11]).toBe(16);
@@ -818,9 +817,8 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
     const ctx = buildGalaxyStructureContext(p);
     const compiler = new VolumetricLightingCompiler();
     const obs = makeTestObs();
-    const camera = defaultCamera(512, 512);
     // No synthetic bar or nuclear lights in the CPU uniform.
-    const lights = compiler.compile(p, ctx, camera, obs);
+    const lights = compiler.compile(p, ctx, obs);
     expect(lights.slice(40,232).every(v => v === 0)).toBe(true);
   });
 
@@ -1071,7 +1069,6 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
     const cfg = {
       ...makeDefaultAutoExposureConfig(),
       enabled: true,
-      adaptationTimeSec: 0.8,
     };
     const ctrl = new AutoExposureController();
 

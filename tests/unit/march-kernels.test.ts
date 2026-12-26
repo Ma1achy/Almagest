@@ -21,6 +21,17 @@ it('sends a dense tile where any ray crosses two systems to the kernel that walk
   expect(cases.map((_, i) => data[4 * i])).toEqual(cases.map(c => c[4]));
 });
 
+it('reports sky rays for the displayed picture until its next march, even when the march cannot start', async () => {
+  const volume = new DustVolume(), encoder = {} as GPUCommandEncoder;
+  const at = () => ({});
+  Object.assign(volume, { enabled: true, camera: {}, vt: {}, sky: { sources: () => at }, skyShown: true });
+  volume.encode(encoder, 0, undefined, undefined, true, 0);
+  expect((await volume.raySources(false)).at).toBe(at);
+  volume.encode(encoder, 0, undefined, undefined);
+  expect(volume.skyShown).toBe(false);
+  expect((await volume.raySources(false)).at).not.toBe(at);
+});
+
 it('marches the whole width after a resize within one tile column', () => {
   const g = globalThis as Record<string, unknown>;
   g.GPUBufferUsage ??= new Proxy({}, { get: () => 0 });

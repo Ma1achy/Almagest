@@ -81,14 +81,20 @@ export function family(name: Name, path: Path, m: Moment, least: number, keep = 
   return out;
 }
 /** One member by its slots, whether or not it still lives. */
-export function memberAt(name: Name, path: Path, slots: readonly number[], m: Moment): Member | null {
+export function memberAt(name: Name, path: Path, slots: readonly number[], m: Moment, follow = false): Member | null {
   let at: Vec3 = [0, 0, 0], n = name, p = path, from: Arrival | undefined, into: Path | undefined, until = T_NOW;
+  const reached: number[] = [];
   for (const s of slots) {
     const a: Arrival | undefined = arrivalAt(n, p, s);
     if (!a || a.t >= until) return null;
+    if (a.merges <= m.t) {
+      if (follow) break;
+      throw new RangeError('It has merged by then');
+    }
+    reached.push(s);
     const w = orbit(a, p, m);
     at = [at[0] + w[0], at[1] + w[1], at[2] + w[2]]; from = a; into = p; until = a.t; n = a.name; p = pathOf(a.name, a.halo, a.z);
   }
-  return { name: n, path: p, slots: [...slots], from, into, at };
+  return { name: n, path: p, slots: reached, from, into, at };
 }
 export { child, exp, log, redshiftAt };

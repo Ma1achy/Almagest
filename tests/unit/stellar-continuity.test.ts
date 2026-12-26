@@ -20,7 +20,7 @@ const controls = {
   ring: .02, outerRing: .02, ringR: .02, nuclearRing: .02, nuclearBar: .02,
   bpPseudobulge: .02, thick: .005, stellarMixing: .02, discBreakRadius: .04, discBreak: .05, stellarTimeMyr: .25,
   warpStrength: .02, warpAngleDeg: 1, lopsidedM1: .01, isophoteTwistDeg: 1,
-  boxyA4: .002, coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
+  coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
   polarTiltDeg: 1, ramAngleDeg: 1, companions: .02,
 } satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
 // These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
@@ -60,7 +60,7 @@ function distance(a: ReturnType<typeof catalogue>, b: ReturnType<typeof catalogu
 
 it('keeps stellar IDs and converges under step subdivision', () => {
   const reference = catalogue(host);
-  for (const [key, step] of Object.entries(controls)) {
+  for (const [key, step] of Object.entries({ ...controls, boxyA4: .002 })) {
     const value = (host as ProceduralGalaxyParams)[key as keyof ProceduralGalaxyParams] as number ?? 0;
     const sweep = [1, .5, .25, .125].map(h =>
       distance(reference, catalogue({...host, [key]: value + step * h})));

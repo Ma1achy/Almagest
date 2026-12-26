@@ -183,15 +183,6 @@ const GALAXY_FIELDS = [
 
 export type GalaxyField = (typeof GALAXY_FIELDS)[number][0];
 
-/** The `Galaxy` uniform of stipple.wgsl. */
-export const GALAXY_LAYOUT: StructLayout = {
-  name: 'Galaxy',
-  size: GALAXY_FIELDS.length * 4,
-  align: 4,
-  fields: GALAXY_FIELDS.map(([name, type], i) => ({ name, type, offset: i * 4, size: 4 })),
-};
-
-/** The scalar part of the description, named as GALAXY_LAYOUT. */
 export type GalaxyScalars = Record<GalaxyField, number>;
 
 export interface GalaxyDesc {
@@ -496,17 +487,4 @@ export function starPools(
     else small.push(k === 'asterisk' ? (i | STAR_ASTERISK) >>> 0 : i);
   });
   return { small, bright };
-}
-
-/** The Galaxy uniform as bytes. */
-export function packGalaxy(g: GalaxyScalars): ArrayBuffer {
-  const buf = new ArrayBuffer(GALAXY_LAYOUT.size);
-  const u = new Uint32Array(buf);
-  const fl = new Float32Array(buf);
-  for (const field of GALAXY_LAYOUT.fields) {
-    const v = g[field.name as GalaxyField];
-    if (field.type === 'u32') u[field.offset / 4] = v;
-    else fl[field.offset / 4] = v;
-  }
-  return buf;
 }

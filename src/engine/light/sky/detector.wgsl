@@ -337,26 +337,6 @@ fn resample_phase(centre: vec2f, lo: vec2f, pitch: f32, units: f32, phase: u32, 
   return sum + residual/max(1e-8,norm);
 }
 
-// Preview a dithered stack on the ideal camera's output grid. For equal
-// inverse variances and uniform subpixel phases, a one-pixel square drop
-// spills integral_0^.5 x dx = 1/8 into each neighbour in one dimension.
-// Physical cameras already integrate native pixel overlaps above. Keep
-// the unresampled calibrated detector available for linear readback.
-fn stack_preview(p: vec2f) -> vec3f {
-  if (u_cam_opt.opt1.x < .5 || u_cam_opt.sampling.w <= 1.0) {
-    return detector_image(p,optical_at(p));
-  }
-  var flux = vec3f(0);
-  for (var y = -1; y <= 1; y++) {
-    for (var x = -1; x <= 1; x++) {
-      let weight = select(.125,.75,x==0)*select(.125,.75,y==0);
-      let q = clamp(p+vec2f(f32(x),f32(y)),vec2f(.5),obs.screen_cfg.xy-.5);
-      flux += weight*detector_image(q,optical_at(q));
-    }
-  }
-  return flux;
-}
-
 // Oversampled detectors have far fewer physical samples than display pixels.
 // Reuse the spent telescope input, keeping the optical output for redraws.
 // Separate bindings keep the fragment view read-only.

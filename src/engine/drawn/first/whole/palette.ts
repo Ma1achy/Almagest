@@ -72,10 +72,3 @@ export const PALETTES: { light: Palette; dark: Palette } = {
     ],
   },
 };
-
-/** The three process inks of the slipped plates (app23.js:L1141). The same on either surface. */
-export const PROCESS_INKS = {
-  cyan: [0.0, 0.55, 0.69],
-  magenta: [0.81, 0.06, 0.4],
-  yellow: [0.89, 0.77, 0.0],
-} as const satisfies Record<string, Rgb>;

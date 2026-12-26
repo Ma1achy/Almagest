@@ -50,7 +50,7 @@ fn l_froxel(uvw: vec3f) -> Light {
 }
 fn l_cluster(tag: u32) -> Light {
   let stride = arrayLength(&cluster_sed) / ${n}u;
-  return ${light(i => `cluster_sed[${i}u * stride + 2u * tag].xyz`)};
+  return ${light(i => `cluster_sed[${i}u * stride + tag].xyz`)};
 }
 fn l_nebula_of(i: u32) -> Light { return ${light(i => bands(i, `${LAYER_NEBULA_WORDS}u + 16u * m_sys + 4u * i`))}; }
 fn l_rim_of() -> Light { return ${light(i => `bitcast<vec3f>(vec3u(${[3, 7, 11].map(w => word(i, `${LAYER_NEBULA_WORDS + w}u + 16u * m_sys`)).join(', ')}))`)}; }

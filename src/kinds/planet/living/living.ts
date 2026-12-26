@@ -3,7 +3,7 @@ import { Table } from '../../../engine/table';
 import type { CameraState, FlightFrames } from '../../../core/camera';
 import { noteFault, spawn } from '../../../core/spawn';
 import { seconds } from '../../../universe/clock';
-import { gasScaleM } from '../../../engine/body/air';
+import { gasScaleM } from '../../../core/gas-scale';
 import { viewAxes, type Bands, type BodyFrame } from '../../../engine/body/frame';
 import type { V3 } from '../../../core/sunlight';
 import { radiance } from '../../../core/planck';
@@ -85,6 +85,8 @@ export class LivingStore {
     }
     return new Promise((done, lost) => { const id = ++this.last; this.waits.set(id, { done: done as (d: unknown) => void, lost }); this.worker!.postMessage({ id, ...job }); });
   }
+  get active() { return !!this.ball && new Uint32Array(this.data.buffer)[LivingRows.float('head')] !== 0xffffffff; }
+  get missing() { return this.ball?.planet.giant ? !this.gas && this.giant.waits : this.waiting; }
   get waiting() { return !!this.ball && (this.ball.planet.giant ? this.giant.waits : !this.globe && this.refused !== this.asked); }
   private waterOf = ''; private water: { takes: number; sends: number }[] = [0, 1, 2].map(() => ({ takes: 1, sends: 0 }));
   /** The eye over the mean sea of the living planet, m. */
@@ -100,9 +102,9 @@ export class LivingStore {
     const { planet, radiusM } = ball as LivingBall, k = keyOf(planet, radiusM), have = held(planet, radiusM) ?? null;
     if (have) { this.globe = have; this.asked = k; return; }
     if (this.asked === k) return;
-    this.asked = k; this.globe = null;
+    this.asked = k; this.refused = ''; this.globe = null;
     if (planet.giant) return;
-    this.ask<{ globe: Globe; weather: Uint8Array<ArrayBuffer> }>({ planet, radiusM }).then(({ globe, weather }) => { maps.set(globe, weather); hold(k, globe); if (this.asked === k) { this.globe = globe; this.onMap(); } }).catch((e: unknown) => { this.refused = k; giveUp(k); this.onMap(); noteFault('The living planet has no map; it is drawn without sea and weather.', String(e)); });
+    this.ask<{ globe: Globe; weather: Uint8Array<ArrayBuffer> }>({ planet, radiusM }).then(({ globe, weather }) => { maps.set(globe, weather); hold(k, globe); if (this.asked === k) { this.globe = globe; this.onMap(); } }).catch((e: unknown) => { if (this.asked === k) this.refused = k; giveUp(k); this.onMap(); noteFault('The living planet has no map; it is drawn without sea and weather.', String(e)); });
   }
 
   write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, clouds: 0 | 1 | 2, waves: WavePlane | null, was?: Carried): void {

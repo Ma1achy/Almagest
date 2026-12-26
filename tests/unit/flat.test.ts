@@ -13,6 +13,7 @@ import { FlatScene, SCREEN, Shape } from '../../src/engine/flat-scene';
 import { FlatView, NEAR_M } from '../../src/engine/flat-view';
 import code from '../../src/engine/shaders/flat.wgsl?raw';
 import { GLYPHS } from '../../src/ui/dots';
+import { FlatPen } from '../../src/ui/flat-pen';
 import { flightFrames } from '../../src/universe/scene-frames';
 
 const camera: CameraState = { ...defaultCamera(1512, 945), mode: 'fly', flyQuat: [0, 0, 0, 1], flyPos: [0, 0, 0], winding: 1 };
@@ -53,6 +54,25 @@ function clip(scene: FlatScene, cam = camera) {
     { 0: [view.rows.floats, scene.lines.floats], 1: [output] });
   return output;
 }
+
+it('keeps placement pins in front of ground and behind screen labels at their true projected positions', () => {
+  const scene = new FlatScene(), frame = scene.space(body), view = new FlatView();
+  for (const shape of [Shape.diamond, Shape.pin])
+    scene.mark(frame, .3, .2, -2, white, 4, 2, shape);
+  view.update(camera, frames, scene.spaces);
+  const probe = code.replace('override nearM: f32;', 'const nearM = ' + NEAR_M + ';') + `
+    @group(1) @binding(0) var<storage,read_write> result: array<vec4f>;
+    @compute @workgroup_size(1) fn probe(@builtin(global_invocation_id) id: vec3u) {
+      result[id.x] = markPosition(marks[id.x]);
+    }`;
+  const output = new Float32Array(8);
+  new WgslExec(new WgslParser().parse(probe)).dispatchWorkgroups('probe', 2,
+    { 0: [view.rows.floats, scene.lines.floats, scene.marks.floats], 1: [output] });
+  expect(output.slice(4,6)).toEqual(output.slice(0,2));
+  expect(output[7]).toBe(output[3]);
+  expect(output[6]).toBeGreaterThan(output[2]!);
+  expect(output[6]).toBeLessThan(output[7]!);
+});
 
 it('straddles the hardware near plane before perspective division and gives the nearer surface greater depth', () => {
   const scene = new FlatScene(), frame = scene.space(body);
@@ -197,4 +217,27 @@ it('fits the requested scene and times packing 200000 moving marks in reserved s
   expect(out.lines.count).toBe(200000);
   expect(out.patches.count).toBe(192000);
   expect(out.marks.count).toBe(200000);
+});
+
+it('lays boxes over lines and lines over the ground on the picture\'s own plane, all before what is far', () => {
+  const out = new FlatScene(GLYPHS), pen = new FlatPen(out, 100, 50, 2);
+  pen.ground(white);
+  pen.line(10, 5, 20, 5, white);
+  pen.rect(0, 0, 100, 50, white);
+  const [ground, box] = [0, 6].map(i => out.patches.floats[8 * i + 2]!);
+  const planes = new FlatScene();
+  for (const z of [ground!, out.lines.floats[2]!, box!]) planes.line(SCREEN, [200, 100, z], [200, 100, z], white);
+  const depth = clip(planes).filter((_, i) => i % 8 === 2);
+  expect(depth[0]).toBe(0);
+  expect(depth[1]).toBeGreaterThan(depth[0]!);
+  expect(depth[2]).toBeGreaterThan(depth[1]!);
+  expect([...out.lines.floats.slice(0, 2)]).toEqual([20, 10]);
+  const key = new FlatScene(GLYPHS);
+  key.text(SCREEN, [0, 0, 0], 'Level 1', white, 12, 12, 2);
+  flatGround(key, 200, 40);
+  const words = [key.patches.floats[2]!, key.letters.floats[2]!];
+  // Equal, and letters come after patches: the black ground of the octree's key hides lines and not words.
+  expect(words).toEqual([box, box]);
+  pen.text('Čá’', 1, 1, white);
+  expect(out.letters.count).toBe(3);
 });

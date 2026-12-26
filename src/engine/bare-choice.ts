@@ -23,6 +23,7 @@ export interface BareRequest {
   debug: DebugOverlayConfig;
   empty: boolean;
   catalogue?: Float64Array;
+  publishCatalogue?: boolean;
   bodies?: BodyScene | null;
   items?: FlatItems;
 }

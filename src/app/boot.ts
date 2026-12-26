@@ -14,7 +14,7 @@ import { ensureParamDefaults, makeDefaultObs } from '../session/defaults';
 import { NO_FLY_INPUT, RendererSession, defaultSessionState } from '../session/renderer-session';
 import { cameraViewKey, defaultCamera } from '../core/camera';
 import { instrumentFor } from '../engine/camera/camera-state';
-import { renderDebugOverlay } from './debug-overlay';
+import { layOver, renderDebugOverlay } from './debug-overlay';
 import { screenRay, type OctreeDebug } from '../engine/debug-overlay';
 import { INITIAL_SCENARIO } from '../engine/config';
 import { allowReload, keepState, takeState } from '../engine/gpu/recovery';
@@ -29,7 +29,7 @@ import { Engine } from '../ui/engine';
 import { Overlay } from '../ui/overlay';
 import { Instruments } from './instruments';
 import { onFilm } from '../ui/film-parts';
-import { besideLink, createHistory, readLink } from '../ui/history';
+import { createHistory, readLink } from '../ui/history';
 import { duration } from '../ui/say';
 import { createSchema } from '../ui/schema';
 import { readHash } from '../names/place';
@@ -122,8 +122,7 @@ export async function boot(ui: Interface): Promise<void> {
   });
   const history = createHistory(session, schema, changed, fromHash, {save: () => engine.extra(), load: x => engine.putExtra(x as ReturnType<Engine['extra']>)});
   engine.connect(schema, history);
-  const beside = besideLink(opened);
-  if (fromHash && beside) engine.putExtra(beside as ReturnType<Engine['extra']>);
+  if (fromHash?.extra) engine.putExtra(fromHash.extra as ReturnType<Engine['extra']>);
 
   const setGuiVisible = (visible: boolean) => { if (digicam.hidden === visible) digicam.act('hide'); glass.ask(); };
   installViewerApi(session, digicam, {syncModeUi: changed, applyPreset: id => engine.loadScene(id), runSurprise: () => engine.surprise(), setAllGuiVisible: setGuiVisible, switchCameraMode: mode => engine.setMode(mode)});
@@ -195,7 +194,7 @@ export async function boot(ui: Interface): Promise<void> {
     else session.markDirty();
   };
   const tick = (now: number) => {
-    const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
+    const dtSec = Math.max(0, (now - lastFrameTime) * 0.001);
     lastFrameTime = now;
     // The hands in steps of their own, then what goes by itself.
     engine.given = NO_FLY_INPUT; glass.read(now);
@@ -208,9 +207,9 @@ export async function boot(ui: Interface): Promise<void> {
       heard(tel);
       if (!tel.held) engine.previews.drawn(canvas);
       const view = liveView(session);
-      viewCanvas.hidden = !view && !inspection;
+      viewCanvas.hidden = (!view || !!view.flat) && !inspection;
       if (inspection) inspection();
-      else if (view && !tel.held) void import('../ui/view-picture').then(m => m.paintView(engine, viewCanvas)).catch(error => console.error(error));
+      else if (view && !tel.held) void import('../ui/view-picture').then(m => m.paintView(engine, viewCanvas, fill => layOver(overlayCanvas, session, octreeDebug, fill))).catch(error => console.error(error));
       renderDebugOverlay(overlayCanvas, session, octreeDebug);
       if (picture?.keep) { const view = engine.saved(); engine.captured(capture(session, canvas, tel, view), view); }
       if (!tel.held) fade.drawn();

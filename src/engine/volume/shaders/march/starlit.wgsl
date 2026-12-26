@@ -10,7 +10,9 @@ fn ks_light(
   let dims = textureDimensions(out_t);
   if (gid.x >= band.w || gid.y >= band.x + band.y || gid.x >= dims.x || gid.y >= dims.y) { return; }
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
+  // #part light_aim
   let g = ks_ray_geom(gid);
+  // #end light_aim
   let k_hi = dv_step_k(l_ext_most());
   let dust_on = obs.flux_cfg.w;
   let d_scale = k_hi * max(dust_on, 1.0);
@@ -43,6 +45,7 @@ fn ks_light(
         }
       }
       steps += 1u;
+      // #count light_column
       let c = vt_sheet_column_dense1(span.sys[0], span.node[0], g.eye, g.dir, g.fp0, g.fp_rate, span.t0, span.t1, g.jit_x);
       let light = dv_col_light(g.stars_on);
       if (c > 0.0 || l_any(light)) {
@@ -50,13 +53,15 @@ fn ks_light(
           m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x);
           m_cursor = min(span.t1, m_far);
         }
-        ks_interval(wg_id.x, li, span.t0, span.t1, c * dust_on, light, dv_col_t(span.t0));
+        ks_interval(wg_id.x, li, span.t0, span.t1, c * dust_on, light);
       }
     }
   } else if (m_cursor >= m_far) {
     return;
   }
+  // #part light_rest
   if (m_cursor < m_far && g.k_term * m_tau <= g.term_tau) {
+  // #end light_rest
     m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, m_far, m_tau, g.jit_x);
   }
   ks_write_output(gid, wg_id.x, li, steps, g);

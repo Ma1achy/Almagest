@@ -17,7 +17,7 @@ jobs = []
 for name in ['cartwheel_ring', 'polar_ring', 'jellyfish_rps']:
     jobs.append(dict(id=name, preset=name, surveyPreset='hst_true_halpha',
                      cameraMode='orbit', settleFrames=60, geometryPolicy='literal', echoState=True,
-                     obs=dict(autoExposure=False, exposureScale=.2, motionBlurStrength=0),
+                     obs=dict(autoExposure=False, motionBlurStrength=0),
                      linearWidth=512, linearHeight=512, linearStage='raster',
                      linearOutPath=str(out / (name + '.f32')), pngOutPath=str(out / (name + '.png'))))
 spec = out / 'spec.json'

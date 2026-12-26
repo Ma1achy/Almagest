@@ -19,7 +19,7 @@
  * v21 parity: every vertex, dot and blob has alpha 1 (reference notes 20.10).
  */
 import { cosF, randGaussF, sinF } from '../f32math';
-import { randF32 } from '../rng';
+import { randF32 } from '../../../../core/rng';
 import { Stream } from '../streams';
 import type { NoiseField } from '../noise';
 import { DRAWING_WORDS, type PackedVectors } from '../vector';

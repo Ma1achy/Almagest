@@ -18,12 +18,11 @@ import { emitGasFieldDust } from '../../src/makers/galaxy/subsystems/gas-dust';
 import { SplatBufferWriter, type EmitPrimitiveArgs } from '../../src/makers/galaxy/subsystems/writer';
 import { nebularFraction, recombination, stromgrenPc } from '../../src/makers/galaxy/physics/gas/ionisation';
 import { sfActivityOf } from '../../src/makers/galaxy/scene/populations';
-import { defaultCamera } from '../../src/core/camera';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { attenuationKLambda, haPerMillionLsunR } from '../../src/makers/galaxy/spectra';
 import { lineRestUm } from '../../src/makers/galaxy/physics/gas/lines';
 import { VolumetricLightingCompiler } from '../../src/engine/volume/volumetric-lighting';
-import { catalogueMetrics } from '../../src/makers/galaxy/dust-metrics';
+import { catalogueMetrics } from '../../tools/dust/dust-metrics';
 
 const p = PRESETS.spiral;
 
@@ -61,7 +60,7 @@ describe('gas-backed catalogue', () => {
       const params = { ...p, nuclearRing };
       const ctx = build(params);
       // Without catalogue anchors even an active ring has no young point sources.
-      const u = new VolumetricLightingCompiler().compile(params, ctx, defaultCamera(900, 900), obs);
+      const u = new VolumetricLightingCompiler().compile(params, ctx, obs);
       return Array.from({ length: u[11]! }, (_, i) => {
         const k = 40 + i * 8;
         return Math.hypot(u[k]!, u[k + 1]!);

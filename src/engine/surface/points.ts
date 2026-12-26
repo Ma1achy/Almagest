@@ -1,3 +1,4 @@
+import { largest } from '../visible';
 /**
  * Things so far that they are points of light (Kind.point). A thing never goes out on the way there: its mesh fades into a point that has the light and the
  * area of all of it, and the point stays until it covers a millionth of a pixel. Lit once a picture (points.wgsl), then spread over 4 x 4 pixels in each strip
@@ -44,7 +45,7 @@ const formOf = (e: Entry): PointForm => { let f = forms.get(e); if (!f) forms.se
 /** `seen` is moved to the middle of the thing. */
 export interface Far { of: Seen; seen: Seen; form: PointForm; share: number }
 /** What is a point in this picture, wholly or in part. */
-export function farOnes(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, most = MOST_POINTS): Far[] {
+export function farOnes(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, most = MOST_POINTS, previous?: ReadonlySet<string>, dropped?: (n: number) => void): Far[] {
   const out: (Far & { covers: number })[] = [];
   for (const of of all) {
     let share = asPoint(of, focalPx);
@@ -56,7 +57,11 @@ export function farOnes(all: Iterable<Seen>, camera: Pick<CameraState, 'width' |
     share *= unit((covers - OUT[0]) / (OUT[1] - OUT[0]));
     if (share > 0) out.push({ of, seen: { ...of, at, originM }, form, share, covers });
   }
-  return out.sort((a, b) => b.covers - a.covers || (a.of.entry.key < b.of.entry.key ? -1 : 1)).slice(0, most);
+  if (out.length > most) {
+    dropped?.(out.length - most);
+    return largest(out.map(x => ({ x, key: x.of.entry.key, radiusPx: Math.sqrt(x.covers / Math.PI) })), most, previous).map(({ x }) => x);
+  }
+  return out.sort((a, b) => b.covers - a.covers || (a.of.entry.key < b.of.entry.key ? -1 : 1));
 }
 
 /** The light of a white thing that fills a pixel there, the brightest there is among them: what the strip's half floats count in. */

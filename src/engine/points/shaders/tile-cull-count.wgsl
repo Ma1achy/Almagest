@@ -168,7 +168,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 
   // A compact primitive can still reference a culled catalogue entry.
-  dust_emit[2u * idx] = vec4f(0.0);
+  dust_emit[idx] = vec4f(0.0);
   var w_lod = lod_weights[idx];
   // #place star_second
   if (w_lod <= 0.) {
@@ -251,14 +251,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (!is_star_like) {
     // Per unit source area: the march multiplies by flux_cfg.y, so the deposit
     // does not depend on the camera's distance or focal length.
-    dust_emit[2u * idx] = vec4<f32>(emitted, 0.0);
+    dust_emit[idx] = vec4<f32>(emitted, 0.0);
     tile_bounds[idx] = vec4<u32>(0u);
     return;
   }
   if (nuclear_point(pop_u)) {
     // Only the nebular delta of the nuclear SSP belongs to this gas.
     let lines = eval_band_lut(layer_lut, log_amp, u_vec, 0.35, false, true);
-    dust_emit[2u * idx] = vec4f(w_lod * lines, 0.);
+    dust_emit[idx] = vec4f(w_lod * lines, 0.);
   }
   // Split before any frustum or tile test. Secondary filters inherit the
   // same decision, with the complement taken in their own spectral units.
@@ -275,7 +275,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let occupancy = density * 16. * obs.flux_cfg.x;
     measured_share = (1. - smoothstep(1./30., 1./10., occupancy)) *
         resolved_share(flux_unw_nmgy, dot(d, d));
-    dust_emit[2u * idx] = vec4f(emitted * (1. - measured_share), 0.);
+    dust_emit[idx] = vec4f(emitted * (1. - measured_share), 0.);
     if (measured_share <= 0.) {
       tile_bounds[idx] = vec4u(0);
       return;
@@ -285,7 +285,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
               + obs.screen_cfg.z * obs.cam_r2.xyz;
     let delta = pos - eye;
     let parts = partition_flux(emitted, resolved_share(flux_unw_nmgy, dot(delta, delta)));
-    dust_emit[2u * idx] = vec4f(parts[1], 0.);
+    dust_emit[idx] = vec4f(parts[1], 0.);
     emitted = parts[0];
     if (all(emitted == vec3f(0))) {
       tile_bounds[idx] = vec4u(0);

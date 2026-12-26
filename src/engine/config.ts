@@ -6,7 +6,6 @@ import type { GalaxyScenarioSpec } from '../makers/galaxy/presets';
 import type { Gz2ArchetypeRecord } from '../makers/galaxy/from-votes-photometric';
 import type { PhysicalCameraConfig, AutoExposureConfig } from './camera/camera-optics';
 import type { SurveyPresetConfig, RegisteredBandInfo } from '../makers/galaxy/spectra';
-export type ProceduralDefaults = typeof import('../makers/galaxy/procedural_defaults.json');
 export type CorePresetId = "spiral" | "barred" | "flocculent" | "clumpy_vdi" | "edge_on" | "quenched_s0" | "elliptical" | "tidal_shells" | "antennae_merger" | "cartwheel_ring" | "polar_ring" | "jellyfish_rps" | "dwarf_irr" | "einstein_lens" | "ring12";
 export type QualityTierId = "desktop_96k" | "laptop_32k" | "ultra_180k";
 export type SurveyPresetId = "alexa65_rgb" | "hst_true_halpha" | "jwst_feast_rgb" | "roman_fornax_rgb" | "phangs_jwst" | "sdss_opt" | "jwst_nircam" | "jwst_miri" | "galex_uv" | "euclid_ero" | "roman_wfi" | "nir_roman_jwst" | "legacy_grz" | "des_gri" | "ps1_gri" | "hsc_gri" | "kids_gri" | "cfht_gri" | "lsst_gri" | "sdss_gri" | "euclid_vis_y_h" | "hst_acs_bvi" | "phangs_hst" | "hst_wfc3ir" | "jwst_nircam_short" | "jwst_nircam_long" | "jwst_nircam_sw_lw" | "phangs_miri" | "roman_wfi_3band" | "spitzer_irac" | "wise" | "galex" | "twomass" | "vista_yjks" | "gaia" | "herschel_pacs_spire" | "ps1_yig" | "wise_press" | "custom_bands" | "custom_lambda";
@@ -37,7 +36,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.72,
     "knots": 0.84,
     "intrinsicLum1e6LsunR": 24000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k"
@@ -67,7 +65,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.76,
     "knots": 0.74,
     "intrinsicLum1e6LsunR": 24000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -98,7 +95,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.82,
     "knots": 0.88,
     "intrinsicLum1e6LsunR": 23500,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k"
@@ -128,7 +124,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.78,
     "knots": 0.96,
     "intrinsicLum1e6LsunR": 28000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -160,7 +155,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 1.05,
     "knots": 0.65,
     "intrinsicLum1e6LsunR": 26000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -193,7 +187,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.28,
     "knots": 0.32,
     "intrinsicLum1e6LsunR": 25000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -226,7 +219,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0,
     "knots": 0,
     "intrinsicLum1e6LsunR": 28000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -257,7 +249,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.22,
     "knots": 0.08,
     "intrinsicLum1e6LsunR": 27000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -293,7 +284,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.92,
     "knots": 0.95,
     "intrinsicLum1e6LsunR": 31000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -339,7 +329,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.58,
     "knots": 0.88,
     "intrinsicLum1e6LsunR": 27000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -370,7 +359,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.68,
     "knots": 0.62,
     "intrinsicLum1e6LsunR": 24000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -403,7 +391,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.72,
     "knots": 0.92,
     "intrinsicLum1e6LsunR": 25500,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -435,7 +422,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.34,
     "knots": 0.9,
     "intrinsicLum1e6LsunR": 15000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -467,7 +453,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0,
     "knots": 0,
     "intrinsicLum1e6LsunR": 25000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": false,
     "qualityTier": "desktop_96k",
@@ -498,7 +483,6 @@ export const PRESETS: Record<CorePresetId, ProceduralGalaxyParams> = {
     "dust": 0.65,
     "knots": 0.78,
     "intrinsicLum1e6LsunR": 26000,
-    "photometricLit": true,
     "scaffoldOnly": false,
     "unrestricted": true,
     "qualityTier": "desktop_96k"
@@ -742,7 +726,6 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
       "seed": 3115,
       "bulgeFlat": 0.36,
       "prolate": true,
-      "boxyA4": 0.035,
       "isophoteTwistDeg": 8,
       "sersicN": 3.8,
       "halo": 0.1,
@@ -3654,7 +3637,6 @@ export const EXPOSURE: AutoExposureConfig = {
   "meteringMode": "matrix",
   "lowPercentile": 0.45,
   "highPercentile": 0.985,
-  "adaptationTimeSec": 0.85,
   "targetKeyLuminance": 0.24,
   "minExposureMult": 0.18,
   "maxExposureMult": 6.5,
@@ -3871,7 +3853,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0,
     "luptonQ": 8,
     "description": "Visible RGB passband proxies for A3X. No measured CFA response.",
     "label": "IMAX digital (Alexa 65)",
@@ -3901,7 +3882,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1.62
     ],
     "displayGain": 0.48,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 9.2,
     "description": "ACS/WFC BVI with continuum-subtracted F658N",
     "id": "hst_true_halpha",
@@ -3933,7 +3913,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "Three-band approximation to FEAST M51",
     "bandCameras": {
@@ -3967,7 +3946,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "WFI release colour layers without the separate F146 luminance",
     "label": "Roman Fornax A RGB",
@@ -3997,7 +3975,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1.34
     ],
     "displayGain": 0.36,
-    "displayPsfSigmaPx": 0.58,
     "luptonQ": 8.6,
     "description": "Five-band mix inspired by PHANGS-JWST",
     "bandCameras": {
@@ -4073,7 +4050,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1.44
     ],
     "displayGain": 0.42,
-    "displayPsfSigmaPx": 1.02,
     "luptonQ": 8,
     "description": "SDSS-style asinh",
     "id": "sdss_opt",
@@ -4103,7 +4079,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1.04
     ],
     "displayGain": 0.36,
-    "displayPsfSigmaPx": 0.54,
     "luptonQ": 9.5,
     "description": "NIRCam chromatic mix",
     "bandCameras": {
@@ -4136,7 +4111,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       0.54
     ],
     "displayGain": 0.34,
-    "displayPsfSigmaPx": 0.78,
     "luptonQ": 7.8,
     "description": "MIRI dust composite",
     "id": "jwst_miri",
@@ -4194,7 +4168,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1.38
     ],
     "displayGain": 0.5,
-    "displayPsfSigmaPx": 1.35,
     "luptonQ": 4.5,
     "description": "Gil de Paz et al. UV mix",
     "id": "galex_uv",
@@ -4205,7 +4178,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       "galex.fuv"
     ],
     "camera": "galex_uv",
-    "recipe": "galex",
     "wavelengthsUm": [
       0.230337,
       0.230337,
@@ -4249,7 +4221,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1.62
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.56,
     "luptonQ": 9.6,
     "description": "Cuillandre et al. H, Y, VIS",
     "bandCameras": {
@@ -4283,7 +4254,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       0.94
     ],
     "displayGain": 0.46,
-    "displayPsfSigmaPx": 0.42,
     "luptonQ": 10.2,
     "description": "Illustrative Roman six-filter mix",
     "id": "roman_wfi",
@@ -4345,7 +4315,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       0.96
     ],
     "displayGain": 0.35,
-    "displayPsfSigmaPx": 0.64,
     "luptonQ": 9,
     "description": "Illustrative near-infrared mix",
     "bandCameras": {
@@ -4378,7 +4347,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       6
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "VERIFIED legacypipe sdss_rgb: nanomaggies; scales g 6.0->B, r 3.4->G, z 2.2->R; img'=max(0,img*scale+0.03); I=mean(img'); f=asinh(20 I)/sqrt(20); plane=clip(img'*f/I,0,1). North: bass.g/bass.r/mzls.z.",
     "label": "DESI Legacy grz",
@@ -4410,7 +4378,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "Lupton-style asinh; DES cutout parameters not verified",
     "label": "DES gri",
@@ -4441,7 +4408,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "VERIFIED PS1 cutout colour image maps y->R, i->G, g->B; stretch undocumented",
     "label": "Pan-STARRS gri",
@@ -4472,7 +4438,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "VERIFIED hscMap offers Lupton+04 asinh; PDR3 Fig 8 gri composite; Q/stretch undocumented",
     "label": "Subaru HSC gri",
@@ -4502,7 +4467,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic asinh (no documented KiDS convention found)",
     "label": "KiDS gri",
@@ -4532,7 +4496,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic asinh (no documented convention found)",
     "label": "CFHT gri",
@@ -4562,7 +4525,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "VERIFIED DP1 colour HiPS use improved Lupton+04 asinh (Lust et al. in prep); filter choice varies",
     "label": "Rubin LSST gri",
@@ -4592,7 +4554,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "VERIFIED Lupton+04 asinh, SDSS example Q=8, alpha=0.02, f_nu inputs; SkyServer i->R, r->G, g->B",
     "label": "SDSS gri",
@@ -4622,7 +4583,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "VERIFIED Cuillandre+24: H->R, Y->G, VIS->B, J unused; optional LAB with VIS as luminance",
     "bandCameras": {
@@ -4656,7 +4616,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic ordering (Rector+07)",
     "label": "Hubble ACS BVI",
@@ -4686,7 +4645,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic ordering; Lee+23 Fig 6 HST layer is R F814W/F555W/F438W, G F336W, B F275W (different mapping)",
     "label": "PHANGS-inspired Hubble",
@@ -4740,7 +4698,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic asinh",
     "label": "Hubble WFC3 infrared",
@@ -4770,7 +4727,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic ordering (STScI press)",
     "label": "JWST NIRCam short",
@@ -4800,7 +4756,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1.06
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic ordering (STScI press); LW camera 0.063\"/px",
     "label": "JWST NIRCam long",
@@ -4830,7 +4785,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic ordering (CEERS/JADES-like)",
     "bandCameras": {
@@ -4897,7 +4851,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "Lee et al. colour assignments with illustrative weights and grey F1000W",
     "label": "PHANGS MIRI",
@@ -4967,7 +4920,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic ordering; no recipe found for NASA release 26-101 (7 Dec 2026)",
     "label": "Roman three bands",
@@ -4997,7 +4949,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "SINGS/S4G-style chromatic",
     "label": "Spitzer IRAC",
@@ -5027,7 +4978,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1.1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "press W1 blue, W2 cyan, W3 green, W4 red; unWISE W1/W2 two-colour",
     "label": "WISE",
@@ -5057,7 +5007,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "VERIFIED Gil de Paz+07: asinh; FUV(2-px smoothed)->B, NUV->R, G=0.2 FUV+0.8 NUV",
     "label": "GALEX atlas",
@@ -5111,7 +5060,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "Ks->R, H->G, J->B (Jarrett+03 LGA style)",
     "label": "2MASS",
@@ -5141,7 +5089,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic",
     "label": "VISTA",
@@ -5171,7 +5118,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "no 2D images; HEALPix-binned flux/star-count maps coloured from BP/RP",
     "label": "Gaia",
@@ -5201,7 +5147,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "chromatic",
     "bandCameras": {
@@ -5234,7 +5179,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "PS1 cutout ordering",
     "label": "Pan-STARRS cutout",
@@ -5264,7 +5208,6 @@ export const SURVEY_PRESETS: Record<Exclude<SurveyPresetId, 'custom_lambda' | 'c
       1
     ],
     "displayGain": 0.44,
-    "displayPsfSigmaPx": 0.52,
     "luptonQ": 8,
     "description": "Red W4, green W3, cyan W2 and blue W1",
     "label": "WISE four bands",
@@ -5396,7 +5339,6 @@ export const OBS_BASE: Partial<ObsState> = {
 };
 export const OBS = {
   "surveyPreset": "hst_true_halpha",
-  "exposureScale": 0.2,
   "enableDust": true,
   "presentMode": 1,
   "viewSurveyMode": "mode_a",
@@ -5422,12 +5364,10 @@ export const OBS = {
   "artefactMode": "none",
   "ccdBleed": 0,
   "volumetricScattering": 1,
-  "godRayStrength": 0.85,
   "multiScatterBoost": 1,
   "tonemapMode": "lupton_asinh",
   "autoExposure": false,
   "meteringMode": "matrix",
-  "adaptationTimeSec": 0.85,
   "preferHdrDisplay": false,
   "motionBlurStrength": 0,
   "enableSaturationBleed": false
@@ -5437,7 +5377,6 @@ export const DEBUG: DebugOverlayConfig = {
   "showAxesAndDustBox": false,
   "showOctree": false,
   "octreeChannel": "dust",
-  "showFlyReticle": true,
   "showCriticalCaustics": false
 };
 export const PARAMS = {
@@ -5468,7 +5407,6 @@ export const PARAMS = {
   "gcSwarm": 0,
   "winding": 1,
   "prolate": false,
-  "boxyA4": 0,
   "isophoteTwistDeg": 0,
   "coreBreak": 0,
   "jetStrength": 0,
@@ -5491,12 +5429,6 @@ export const STANDALONE = {
   "rSplitPx": 6,
   "rFadePx": 14,
   "etaSpread": 0.3,
-  "brickSize": 64
-} as const;
-export const VALIDATOR = {
-  "maxLevel": 2,
-  "childPoolCapacity": 131072,
-  "maxSpawnsPerFrame": 16384,
   "brickSize": 64
 } as const;
 export const TIERS = {
@@ -5594,17 +5526,8 @@ export const VOL_Z = [
 ];
 export const CLIPMAP_DEPTH = 15;
 export const CLIPMAP_CELL = 0.8;
-export const CLIPMAP_ON = 1.35;
-export const CLIPMAP_RATIO = 1.94;
 export const TURB_3D_RES = 128;
-export const DEFAULT_MAX_TILE_PAIRS = 14680064;
 export const TARGET_MAX_TILE_PAIRS = 33554432;
-export const MAX_SINGLE_TILE_PRIMS = 1024;
-export const MAX_BRIGHT_SPIKE_CANDIDATES = 512;
-export const PSF_SPRITE_TILE_PX = 256;
-export const PSF_SPRITE_ATLAS_W = 512;
-export const PSF_SPRITE_ATLAS_H = 256;
-export const PSF_INNER_HALF_SPAN_PX = 32.0;
 export const PSF_OUTER_HALF_SPAN_PX = 192.0;
 export const AUTO_EXPOSURE_HIST_BINS = 64;
 export const AUTO_EXPOSURE_MIN_LOG2 = -14.0;

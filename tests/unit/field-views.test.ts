@@ -1,3 +1,5 @@
+import { elementMaps } from '../../tools/universe/element-maps';
+import { totalMass } from '../../src/universe/elements';
 import { beforeAll, expect, it } from 'vitest';
 import { sheet } from '../../src/kinds/planet/land/relief';
 import { scales } from '../../src/search/field';
@@ -143,8 +145,24 @@ it('checks the budgets, clock and terrain against their makers and exports the s
   for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
     expect(read('ground.height').values[j * 5 + i]).toBe(fine.values[j * 18 + i * 2]);
   }
+  const proof = elementMaps(host, read('galaxy.ironOxygen'));
+  expect(Math.max(...proof.ratio.massRatio)).toBeGreaterThan(Math.min(...proof.ratio.massRatio));
+  expect(proof.discMap.planets.map(p => p.id)).toEqual(['A1', 'A2', 'A3']);
+  expect(proof.discMap.frontsAu.soot).toBe(read('system.sootLine').pointer!.value);
+  expect(proof.html).toContain('href="#system.sootLine"');
+  expect(proof.html).toContain('Whole planet');
+  const { core, mantle } = proof.inside;
+  // source: A1 regression, terrestrial upper bounds from the task.
+  expect(core.S / totalMass(core)).toBeLessThan(.03);
+  expect(mantle.C / totalMass(mantle)).toBeLessThan(.001);
+  expect(mantle.N / totalMass(mantle)).toBeLessThan(.0001);
+  expect(host.mix()!.elements.C).toBeLessThan(.001);
+  expect(proof.discMap.rings[0]!.temperatureK).toBeGreaterThan(1400);
+  expect(proof.discMap.rings.at(-1)!.temperatureK).toBeLessThan(20);
+  expect(Object.values(proof.inside).reduce((sum, part) => sum + totalMass(part), 0)).toBeCloseTo(1, 12);
+  expect(JSON.parse(JSON.stringify(proof.maps))).toEqual(proof.maps);
   if (process.env.FIELD_SHEET === '1') {
     for (const field of fields) read(field.id);
-    writeFieldSheet(pages);
+    writeFieldSheet(pages, host);
   }
 }, 180000);

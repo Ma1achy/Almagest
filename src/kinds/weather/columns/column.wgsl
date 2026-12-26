@@ -7,8 +7,6 @@ const K = 24u; const C = 37u; const PI = 3.14159265;
 @group(0) @binding(1) var<storage, read> fine: array<f32>;             // the fine weather page, read at every texel: C numbers each
 @group(0) @binding(2) var<storage, read> land: array<vec2f>;            // height km and relief here, then 45 km upwind
 @group(0) @binding(3) var<storage, read_write> page: array<f32>;        // K numbers a texel
-@group(0) @binding(4) var<storage, read_write> spans: array<f32>;       // clear table: three levels of 8 numbers a block
-@group(0) @binding(5) var<storage, read_write> star: array<f32>;        // depth toward the star
 
 fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 { var h = (bitcast<u32>(x) * 0x8da6b343u) ^ (bitcast<u32>(y) * 0xd8163841u) ^ (bitcast<u32>(z) * 0xcb1ab31fu) ^ (s * 0x9e3779b9u); h ^= h >> 15u; h *= 0x2c1b3c6du; h ^= h >> 12u; h *= 0x297a2d39u; return h ^ (h >> 15u); }
 fn sm(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
@@ -140,4 +138,3 @@ fn column(d: vec3f, at: u32) -> array<f32, 24> {
   c[20] = dvh.x - dvl.x; c[21] = dvh.y - dvl.y; c[11] = shaft; c[22] = tower * sm(0.0, 0.3, td / (td + tf + 0.01)); return c;
 }
 fn at_(i: f32, j: f32) -> vec3f { let h = f32(P.size) * 0.5; let x = vec2f(i + 0.5 - h, j + 0.5 - h) * P.texel / P.r; let t = length(x); let k = select(sin(t) / max(t, 1e-9), 1.0, t < 1e-6); return normalize(P.c * cos(t) + P.e * (x.x * k) + P.n * (x.y * k)); }
-@compute @workgroup_size(8, 8) fn pages(@builtin(global_invocation_id) g: vec3u) { if (g.x >= P.size || g.y >= P.size) { return; } let at = g.y * P.size + g.x; let c = column(at_(f32(g.x), f32(g.y)), at); for (var k = 0u; k < K; k++) { page[at * K + k] = c[k]; } }

@@ -6,7 +6,7 @@ import type { Vec3 } from '../universe/interface';
 
 export function divideSky(list: Seen[], store: Found, own: number, held: number[], hidden: ReadonlySet<string>,
   eye: Vec3, focal: number, limit: number, points: boolean) {
-  const { fade, rank, coming } = store.weights(eye, limit);
+  const { fade, rank, coming, fadeUntilMs } = store.weights(eye, limit);
   const whole = new Float32Array(list.length), magnitudeR = new Float32Array(list.length);
   whole.fill(1, 0, own);
   magnitudeR.fill(-Infinity, 0, own);
@@ -16,13 +16,12 @@ export function divideSky(list: Seen[], store: Found, own: number, held: number[
     magnitudeR[i] = rank[row]!;
   }
   const w = shares(list, whole, hidden, eye, focal, points ? MOST_POINTS : 0);
-  const order: number[] = [], large: Seen[] = [];
+  const order: number[] = [];
   for (let i = 0; i < list.length; i++) {
     if (w.rows[i]! > 0) order.push(i);
-    if (w.size[i]! > 1 || i < own) large.push(list[i]!);
   }
   order.sort((a, b) => magnitudeR[a]! - magnitudeR[b]! || a - b);
-  return { coming, weights: w.points, rows: order.map(i => list[i]!), rowWeights: order.map(i => w.rows[i]!), large, magnitudeR };
+  return { coming, fadeUntilMs, weights: w.points, rows: order.map(i => list[i]!), rowWeights: order.map(i => w.rows[i]!), magnitudeR };
 }
 
 /** What the last sky was drawn from, for the views that explain it. */

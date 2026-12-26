@@ -16,6 +16,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "promises": "node tools/promises.mjs",
+    "dead": "node tools/dead.mjs",
     "rules": "node tools/rules.mjs",
     "validate:wgsl": "node tools/validate-wgsl.mjs",
     "bindings": "node tools/moves/record.mjs .",

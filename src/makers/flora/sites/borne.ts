@@ -8,8 +8,8 @@ import { type Affine, Scene, type V3, at, mul } from '../kit';
 import { plant } from '../herbs/plants';
 import type { Place, Species } from '../old/grow';
 import { grown, log, lying } from '../old/place';
-import { ready, tree } from '../old/tree';
-import { stones as fromRock } from '../old/between';
+import { hangers } from '../old/tree';
+import { stonePositions } from '../old/between';
 import { pegs } from '../old/more';
 import type { Country } from './causes/land';
 import type { Site } from './site';
@@ -35,9 +35,8 @@ export function onTree(S: Species, E: Place): Borne[] {
   if (!bears(E)) return [];
   const k = S.name + JSON.stringify(E), had = kept.get(k);
   if (had) return had;
-  // Without leaves: only who lives on it is wanted. At level 1, as the old maker draws all but the nearest.
-  const sc = new Scene(), known = names(sc, 2), made = tree(ready(sc, S, { bare: 0.999 }), E, 1, 0, 4, grown(S, E));
-  const out = sc.obj[made.obj]!.flatMap(p => { const q = known.get(p.mesh!); return q ? [placed(q.plant, q.form, p.m)] : []; });
+  const out: Borne[] = [];
+  hangers(E, grown(S, E), (name, variant, m) => out.push(placed(name, variant % FORMS, m)));
   if (kept.size > 200) kept.clear();
   kept.set(k, out);
   return out;
@@ -74,9 +73,9 @@ export function stones(site: Site, much: number, x0: number, y0: number, x1: num
 export function freed(land: Country, o: { much: number; max?: number }, x0: number, y0: number, x1: number, y1: number): Borne[] {
   const out = new Map<string, Borne>();
   for (const off of [-2, 2]) {
-    const sc = new Scene();
-    fromRock(sc, land, { eye: [(x0 + x1) / 2 + off, (y0 + y1) / 2, 0], dir: 0, half: Math.PI, ...o });
-    sc.instances((obj, m) => { if (m[3]! >= x0 && m[3]! < x1 && m[7]! >= y0 && m[7]! < y1) out.set(`${m[3]},${m[7]}`, placed('stone', obj % FORMS, m)); });
+    stonePositions(land, { eye: [(x0 + x1) / 2 + off, (y0 + y1) / 2, 0], dir: 0, half: Math.PI, ...o },
+      (obj, m) => out.set(`${m[3]},${m[7]}`, placed('stone', obj % FORMS, m)),
+      [x0, y0, x1, y1]);
   }
   return [...out.values()];
 }

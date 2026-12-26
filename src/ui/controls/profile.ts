@@ -1,5 +1,5 @@
 /** One person's bindings: changes over the defaults, clashes, and the small file they are kept in. Nothing here throws on bad data. */
-import { SLOTS, action, meet, slot, type ActionId, type Slot } from './actions';
+import { SLOTS, meet, slot, type ActionId, type Slot } from './actions';
 import { DEFAULTS, FIXED, SETS, type Bindings } from './defaults';
 import { DEVICES, binding, deviceOf, kept, text, touches, unfit, type Binding, type Device } from './inputs';
 
@@ -164,4 +164,3 @@ export function load(shelf: () => Shelf): { profile: Profile; note?: string } {
   } catch { return { profile: new Profile(), note: 'This browser keeps no settings. Changes last until the page closes.' }; }
 }
 export function save(shelf: () => Shelf, p: Profile): boolean { try { shelf().setItem(PLACE, p.file()); return true; } catch { return false; } }
-export const canHold = () => SLOTS.filter(s => s.action.kind === 'hold').map(s => action(s.action.id));

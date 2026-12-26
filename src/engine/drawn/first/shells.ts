@@ -5,7 +5,8 @@
  */
 import type { Curve } from './curves';
 import { randGaussF } from './f32math';
-import { Draws, randF32 } from './rng';
+import { Draws } from './rng';
+import { randF32 } from '../../../core/rng';
 import { Stream } from './streams';
 import { strokeIndex, strokePools, type StrokesMeta } from './strokes';
 

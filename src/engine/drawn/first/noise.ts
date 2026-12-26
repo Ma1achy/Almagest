@@ -15,7 +15,7 @@
  * wobble pattern, as it draws v21's variation; the engine itself never uses one. The WGSL twin is
  * `vnoise_t` in src/shaders/common/noise-table.wgsl.
  */
-import { pcg4d, u32ToUnit } from './rng';
+import { pcg4d, u32ToUnit } from '../../../core/rng';
 import { Stream } from './streams';
 
 const f = Math.fround;

@@ -1,78 +1,86 @@
-import { PC_PER_KM } from '../core/frames';
-import { galaxyScale } from '../makers/galaxy/scene/units';
-import { StarField } from '../search/far';
-import { drawnSeed, galaxySeed } from '../universe/address';
-import type { Galaxy } from '../universe/census/galaxy';
-import { filmMoment } from '../universe/clock';
-import { NONE, specIn } from '../universe/common';
-import type { Address, Place, Vec3 } from '../universe/interface';
-import { axesOf, between, keyOf } from '../universe/sky';
-import { makeSystem } from '../universe/systems/make';
-import { galaxyScene } from './galaxy-scene';
-import type { SavedSystem } from './star-system';
-import { moved, type Universe } from './universe';
+import { SCENE_RD } from '../core/dynamics-units';
+import { at, convert, move, UNIVERSE_CELL_PC, type Frame } from '../core/frames';
+import { across, add, len, scale, sub, unit, type V3 } from '../journey/vec';
+import { mpcOf, placeOf, type Sky } from '../universe/catalogue';
+import { directionIn, FlightCourse, type Point } from './flight-course';
+import { flightGalaxies } from './flight-galaxies';
+import { visitSystem } from './flight-planets';
+import { flightSystems } from './flight-systems';
+import { virialMpc, webCentreMpc, webRadiusMpc, webRoute } from './flight-web';
 
-// source: src/universe/scenes.json, cluster in seed 1
-export const cluster: Address = { level: 7, cell: [35, 51, 17], path: [1] };
-export interface Destination { galaxy: Place; star: Place; starId: string; radiusM: number; system: SavedSystem }
+export async function destination(sky: Sky, made: (part: string) => void | Promise<void>) {
+  const web = webRoute(sky);
+  await made('Web route');
+  const galaxies = flightGalaxies(sky, web.group.galaxy.place);
+  await made('Galaxies and stars');
+  const systems = flightSystems(galaxies.disc);
+  await made('Systems and landing sites');
+  return { seed: sky.web.seed, web, ...galaxies, systems };
+}
+export type Destination = Awaited<ReturnType<typeof destination>>;
 
-export async function destination(u: Pick<Universe, 'record' | 'seed'>, tier?: Parameters<typeof galaxyScene>[2]): Promise<Destination> {
-  const r = await u.record({ galaxy: cluster });
-  const params = galaxyScene(r.galaxy as Galaxy, drawnSeed(u.seed, cluster), tier);
-  const field = new StarField(params, galaxySeed(u.seed, cluster)), axes = axesOf(r.axis, r.turn);
-  for (const s of field.ring([0, 0, 0], 0)) {
-    if (s.dead) continue;
-    const system = { ...s, star: true, mass: 1 }, stars = makeSystem(specIn(system, NONE)).bodies.filter(b => b.kind === 'star');
-    if (stars.length !== 1 || stars[0]!.compact) continue;
-    const off = [0, 1, 2].map(i => axes.reduce((v, a, j) => v + a[i]! * s.at[j]!, 0) * galaxyScale(params) / 1000);
-    return { galaxy: r.place, star: moved(r.place, off), starId: stars[0]!.id, radiusM: stars[0]!.radius, system };
-  }
-  throw Error('No single star in the central cells of the destination');
+function webFlight(goal: Destination, fps: number) {
+  const { filament, cluster, through, voidPath, group } = goal.web;
+  const point = (p: V3, ahead: V3, nearMpc: number): Point => ({
+    eye: { frame: goal.root, ...placeOf(p) }, back: scale(unit(ahead), -1), nearPc: nearMpc * UNIVERSE_CELL_PC,
+  });
+  const along = sub(filament.endMpc, filament.startMpc);
+  // source: opening sphere tangent to the top and bottom of the 60 degree view
+  const opening = point(add(webCentreMpc, unit(along), -2 * webRadiusMpc), along, webRadiusMpc);
+  const course = new FlightCourse(fps, opening);
+  course.add({ stage: 'load', views: ['seed', 'web cells'] }, 6, () => opening);
+  course.glide({ stage: 'web', views: ['tree levels', 'galaxies'] },
+    point(filament.startMpc, along, filament.spanMpc), 10);
+  course.glide({ stage: 'filament', views: ['density', 'galaxies'] }, point(filament.endMpc, through, filament.spanMpc), 6);
+  const centre = mpcOf(cluster.place), radius = virialMpc(cluster);
+  const pass = add(centre, across(through), radius / 3);
+  const clusterView = { stage: 'cluster', target: { galaxy: cluster.address }, views: ['galaxies'] };
+  course.glide(clusterView, point(add(pass, through, -radius), through, radius), 5);
+  const acrossVoid = sub(voidPath.endMpc, voidPath.startMpc);
+  course.glide(clusterView, point(add(pass, through, radius), through, radius), 4);
+  course.glide({ stage: 'web', views: ['galaxies'] }, point(voidPath.startMpc, acrossVoid, voidPath.spanMpc), 5);
+  course.glide({ stage: 'void', views: ['galaxies'] }, point(voidPath.endMpc, acrossVoid, voidPath.spanMpc), 6);
+  const groupMpc = mpcOf(group.galaxy.place), toward = unit(sub(groupMpc, voidPath.endMpc));
+  const size = virialMpc(group.galaxy), side = across(toward);
+  const groupView = { stage: 'group', target: { galaxy: group.galaxy.address }, views: ['galaxies'] };
+  course.glide(groupView, point(add(groupMpc, toward, -3 * size), toward, 3 * size), 5);
+  course.glide(groupView, point(add(groupMpc, side, 2 * size), scale(side, -1), 2 * size), 5);
+  return course;
 }
 
-const unit = (v: Vec3) => { const length = Math.hypot(...v); return v.map(x => x / length) as Vec3; };
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
-const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
-const shift = (p: Place, v: Vec3, dMpc: number) => moved(p, v.map(x => x * dMpc));
-const fromM = (m: number) => m * PC_PER_KM / 1e9;
-
-export function universeFlight(home: Place, goal: Destination, fps = 30) {
-  const toward = unit(between(home, goal.galaxy)), down = unit(cross(toward, [0, 0, 1]));
-  const side = cross(down, toward), along = (angle: number) => toward.map((v, i) => v * Math.cos(angle) + side[i]! * Math.sin(angle)) as Vec3;
-  const startMpc = .035, farMpc = 1100, stopMpc = fromM(5 * goal.radiusM);
-  const groupMpc = Math.hypot(...between(home, goal.galaxy));
-  const missRad = .02;
-  const pace = (d: number) => Math.log(d / startMpc) + Math.asinh((d / groupMpc - Math.cos(missRad)) / Math.sin(missRad));
-  function outwardMpc(t: number) {
-    const wanted = pace(startMpc) + t * (pace(farMpc) - pace(startMpc));
-    let lo = startMpc, hi = farMpc;
-    for (let i = 0; i < 60; i++) {
-      const mid = (lo + hi) / 2;
-      if (pace(mid) < wanted) lo = mid; else hi = mid;
+export function universeFlight(goal: Destination, fps = 30) {
+  const course = webFlight(goal, fps);
+  const point = (frame: Frame, v: V3, back: V3, near: number) =>
+    ({ eye: at(frame, v), back: directionIn(back, frame, goal.root), nearPc: near * frame.unitPc });
+  for (const galaxy of [goal.first, goal.disc]) {
+    const { frame, record } = galaxy, first = galaxy === goal.first;
+    const target = { galaxy: record.address };
+    const start = convert(course.point.eye, frame).offset;
+    const from = unit(start);
+    const approach = { galaxy, target, stage: first ? 'galaxy A' : 'galaxy B', views: ['galaxy forms', 'stars'] };
+    if (!first) {
+      const back = directionIn(from, frame, goal.root);
+      const leaving = { galaxy: goal.first, views: ['stars'] };
+      course.glide({ ...leaving, stage: 'turn' }, { ...course.point, back }, 4);
+      const old = goal.first.frame;
+      const leavePc = Math.min(old.radius * old.unitPc, len(start) * frame.unitPc / 2);
+      const shift = scale(directionIn(from, frame, old), -leavePc / old.unitPc);
+      course.glide({ ...leaving, stage: 'leaving galaxy A' },
+        { eye: move(convert(course.point.eye, old), shift), back, nearPc: leavePc }, 5);
     }
-    return (lo + hi) / 2;
+    course.glide(approach, point(frame, scale(from, 6 * SCENE_RD), from, 6 * SCENE_RD), 7);
+    if (first) {
+      course.glide({ ...approach, stage: 'stars', views: ['stars', 'star cells'] },
+        point(frame, scale(from, SCENE_RD / 2), from, SCENE_RD / 2), 6);
+    } else {
+      const disc = { ...approach, stage: 'disc' };
+      const behind: V3 = [-1, 0, 0];
+      course.glide({ ...disc, views: ['stars', 'density'] },
+        point(frame, [-3 * SCENE_RD, 0, 0], behind, SCENE_RD), 9);
+      course.glide({ ...disc, views: ['dust', 'gas', 'star cells', 'stars'] },
+        point(frame, [SCENE_RD, 0, 0], behind, SCENE_RD), 7);
+    }
   }
-  const out = (d: number) => shift(home, along(missRad + 1.2 * smooth(Math.log(d / groupMpc) / Math.log(farMpc / groupMpc))), d);
-  const turn = out(farMpc), back = unit(between(goal.star, turn)), length = Math.hypot(...between(goal.star, turn));
-  const component = (v: Vec3) => back.reduce((n, x, i) => n + x * v[i]!, 0);
-  const eyeAngle = Math.atan2(component(side), component(toward));
-  const tilt = Math.asin(component(down));
-  const outboundS = 16, turnS = 4, inboundS = 31, totalFrames = (outboundS + turnS + inboundS) * fps;
-  function step(index: number) {
-    const frame = Math.min(totalFrames, Math.max(0, index)), elapsedS = frame / fps;
-    const t = smooth(elapsedS / outboundS), pan = smooth((elapsedS - outboundS) / turnS);
-    const inward = smooth((elapsedS - outboundS - turnS) / inboundS);
-    const d = outwardMpc(t), left = length * (stopMpc / length) ** inward;
-    const eye = inward > 0 ? shift(goal.star, back, left) : out(d);
-    const angle = missRad + 1.2 + (eyeAngle - missRad - 1.2) * pan + Math.PI / 2 * Math.sin(Math.PI * pan);
-    const turnBack = along(angle).map((x,i) => x * Math.cos(tilt * pan) + down[i]! * Math.sin(tilt * pan)) as Vec3;
-    const look = inward > 0 ? back : pan > 0 ? turnBack : unit(between(home, eye));
-    const right = unit(cross(down, look));
-    const rows: [Vec3, Vec3, Vec3] = [right, cross(look, right), look];
-    const stage = inward > 0 ? left < .001 ? 'star' : left < 1 ? 'galaxy' : 'approach'
-      : pan > 0 ? 'turn' : d < 2 ? 'group' : d < 2 * groupMpc ? 'cluster' : 'web';
-    return { frame, elapsedS, moment: filmMoment(0n, frame, 1 / fps), stage, eye, rows,
-      homeMpc: Math.hypot(...between(home, eye)), starMpc: Math.hypot(...between(goal.star, eye)) };
-  }
-  return { totalFrames, step, goal, target: keyOf(cluster) };
+  goal.systems.forEach((visit, i) => visitSystem(course, goal.disc, visit, i === 0, i < goal.systems.length - 1));
+  return course;
 }

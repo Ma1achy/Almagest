@@ -16,7 +16,6 @@ export function makeDefaultObs(): ObsState {
     bandLabels: [...s.bandLabels] as [string, string, string],
     distanceMpc: luminosityDistanceMpc(defaults.default_redshift_z),
     redshiftZ: defaults.default_redshift_z,
-    exposureScale: OBS.exposureScale,
     enableDust: OBS.enableDust,
     presentMode: OBS.presentMode,
     viewSurveyMode: OBS.viewSurveyMode,
@@ -47,13 +46,11 @@ export function makeDefaultObs(): ObsState {
     ccdBleed: OBS.ccdBleed,
     luptonQ: s.luptonQ ?? 6.2,
     volumetricScattering: OBS.volumetricScattering,
-    godRayStrength: OBS.godRayStrength,
     multiScatterBoost: OBS.multiScatterBoost,
     // Resolve the instrument's display part after survey and camera patches.
     displayGamut: 'srgb',
     autoExposure: OBS.autoExposure,
     meteringMode: 'matrix',
-    adaptationTimeSec: OBS.adaptationTimeSec,
     preferHdrDisplay: OBS.preferHdrDisplay,
     motionBlurStrength: OBS.motionBlurStrength,
     freezeDetectorNoise: import.meta.env.VITE_ALMAGEST_CAPTURE === '1',
@@ -102,7 +99,6 @@ export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxy
   p.gcSwarm ??= PARAMS.gcSwarm;
   p.winding ??= PARAMS.winding;
   p.prolate ??= PARAMS.prolate;
-  p.boxyA4 ??= PARAMS.boxyA4;
   p.isophoteTwistDeg ??= PARAMS.isophoteTwistDeg;
   p.coreBreak ??= PARAMS.coreBreak;
   p.jetStrength ??= PARAMS.jetStrength;

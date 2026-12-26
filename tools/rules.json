@@ -77,7 +77,6 @@
  {"rule":"layer","key":"alien/maker.ts: imports surface/mist.ts"},
  {"rule":"layer","key":"alien/rock-world.ts: imports surface/lamps.ts"},
  {"rule":"layer","key":"alien/systems.ts: imports body/scene.ts"},
- {"rule":"layer","key":"alien/worlds.ts: imports body/air.ts"},
  {"rule":"layer","key":"alien/worlds.ts: imports body/scene.ts"},
  {"rule":"layer","key":"alien/worlds.ts: imports engine/stand.ts"},
  {"rule":"layer","key":"alien/worlds.ts: imports living/record.ts"},

@@ -189,7 +189,6 @@ export function fromVotesPhotometricFull(
     dust: 0.65 * (1.0 - 0.55 * red),
     knots: 0.12 + 0.72 * (1.0 - red),
     intrinsicLum1e6LsunR,
-    photometricLit: true,
     scaffoldOnly: false,
     unrestricted: false,
     qualityTier,
