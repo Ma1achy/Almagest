@@ -6,13 +6,15 @@
 // Of a picture that was cut or squeezed perhaps only the first layer is left: then the lens is a usual one and the clock is right to a second.
 // Never in it: a path, a name, an account, the date or clock of a device. All that is read counts as a stranger's: lengths, ranges and checks.
 import { USUAL_UNIVERSE, isUniverse } from './universe';
-import { decodeStateFromHash, encodeStateToHash } from '../photometric/export';
-import { SCENARIO_BY_ID } from '../photometric/presets';
-import type { PersistentGalaxyState } from '../photometric/types';
+import { decodeStateFromHash, encodeStateToHash } from '../engine/export';
+import { SCENARIO_BY_ID } from '../makers/galaxy/presets';
+import type { PersistentGalaxyState } from '../makers/galaxy/types';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, mat3ToQuat, type CameraState } from '../core/camera';
 import { ensureParamDefaults } from '../session/defaults';
 import { readSystem, type SavedSystem } from '../session/star-system';
 import type { Address } from '../universe/interface';
+import { commonIn, KINDS, lawful, LAW_KEYS, LAWS, NONE, setCommon, type Law, type Settings } from '../universe/common';
+import { BORN } from '../universe/systems/remnant';
 import { BadRecord, BitReader, BitWriter, crc } from './picture/bits';
 import { ROOM } from './picture/tile';
 import type { Layers } from './picture/words';
@@ -21,7 +23,7 @@ import { mix } from './sounds';
 import type { SceneAt, V3 } from './where';
 
 /** Raised when a rule changes what a seed makes (docs/clock.md). */
-export const WORLD = 2;
+export const WORLD = 3;
 export interface PlaceCamera {
   /** Id of the frame `offset` is given in: `system-5`, `two-suns/world/ground`; without it the scene's own, in its units. */ frame?: string; offset: V3;
   /** The whole orientation, roll included: scene axes to camera, x y z w. */ turn: [number, number, number, number];
@@ -30,17 +32,18 @@ export interface PlaceCamera {
   /** Turned about: a body of the system, or a point of the scene. */ about?: string; pivot?: V3;
   /** Seen in a mirror (camera.winding). */ mirror?: boolean;
 }
-export interface PlaceRecord {
+/** With what its universe has beside its seed (universe/common.ts): left out for none and for ours. */
+export interface PlaceRecord extends Settings {
   world: number;
   /** Seed of the universe it is in (names/universe.ts); left out for the usual one, 1. */ universe?: number;
   scene: { id: string; seed: number } | { galaxy: Address };
-  /** A system of the scene list by its name (body/living/scenes.ts), or one made from its star. */ system?: string | SavedSystem; camera: PlaceCamera; moment: bigint;
+  /** A system of the scene list by its name (kinds/planet/living/scenes.ts), or one made from its star. */ system?: string | SavedSystem; camera: PlaceCamera; moment: bigint;
   /** Settings of the galaxy or of the system differ from what the scene's seed gives. Without `state` or edits they are lost. */ changed?: boolean;
   /** Every setting, as the interface's history writes it. */ state?: string;
 }
 /** What a kept view is to the interface (ui/engine.ts SavedView), without the album's own name and date. */
 export interface SavedPlace { hash: string; /** Seed of its universe, where that is not the usual one. */ universe?: number; system?: string | SavedSystem; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; /** Id of the ball turned about. */ about?: string }
-export type Missing = 'settings' | 'edits' | 'lens' | 'fraction' | 'world';
+export type Missing = 'settings' | 'edits' | 'lens' | 'common' | 'fraction' | 'world';
 export interface ReadPlace { record: PlaceRecord; /** What could not be brought along; a page says so. */ missing: Missing[] }
 
 const FORMAT = 1, MOST_STATE = 1 << 20, MOST_WHOLE = MOST_STATE + 65536, MOMENT = 1n << 95n;
@@ -112,10 +115,10 @@ function getTurn(r: BitReader): PlaceCamera['turn'] {
   need(left > .2, 'Not a direction'); q[big] = Math.sqrt(left); return q;
 }
 /** `scene` is said by leaving the frame out; a system's own frames by the body and whether its ground is meant. */
-const frameParts = (f: string) => { const m = /^(?:system-\d+|[a-z][a-z-]{1,14})(?:\/([^/]+)(\/ground)?)?$/.exec(f); if (!m) throw new RangeError('Not a frame of the scene'); return { body: m[1], ground: !!m[2] }; };
+const frameParts = (f: string) => { const m = /^(?:system-\d+|[a-z][a-z0-9 -]{1,30})(?:\/([^/]+)(\/ground)?)?$/.exec(f); if (!m) throw new RangeError('Not a frame of the scene'); return { body: m[1], ground: !!m[2] }; };
 const root = (s: PlaceRecord['system']) => typeof s === 'string' ? s : `system-${s!.seed}`;
 /** The name of a listed system. Whether there is one of that name is for the engine to say. */
-const NAMED = /^(?!system-|two-suns$)[a-z][a-z-]{1,14}$/;
+const NAMED = /^(?!system-|two-suns$)[a-z][a-z0-9 -]{1,30}$/;
 const sceneKey = (id: string) => mix(...Array.from(id, c => c.codePointAt(0)!));
 let keys: Map<number, string> | undefined;
 /** Scenes by the 32 bits that stand for them. A scene taken out of the engine is not found, rather than mistaken. */
@@ -141,7 +144,10 @@ function first(r: PlaceRecord): Uint8Array {
   const s = r.moment >> 32n; w.put(s < 0n ? 1 : 0, 1); putBig(w, s < 0n ? -s : s, 6);
   // Last, where records before it end in zeros: those of the usual universe keep their bytes, and an old reader refuses the others.
   const u = r.universe ?? USUAL_UNIVERSE; if (!isUniverse(u)) throw new RangeError('Not the seed of a universe');
-  if (u !== USUAL_UNIVERSE) w.put(1, 1).put(u, 31);
+  const own = r.system && typeof r.system !== 'string' && r.system.crowd !== undefined ? r.system : null;
+  if (u !== USUAL_UNIVERSE) w.put(1, 1).put(u, 31); else if (own) w.put(0, 1);
+  // What its place gave a star, and the mass it had where it is dead.
+  if (own) { w.put(1, 1).put(own.crowd!, 5).put(own.dead ? 1 : 0, 1); if (own.dead) w.put(BORN.indexOf(own.dead), 8); }
   const size = ROOM.core.find(n => n * 8 >= w.length); if (!size) throw new RangeError('The place does not fit in a picture');
   return w.bytes(size);
 }
@@ -157,6 +163,7 @@ function readFirst(b: Uint8Array): PlaceRecord {
   let frame: string | undefined; if (r.flag()) { const body = getText(r), ground = r.flag(); need(!!system && !body.includes('/') && (!!body || !ground), 'Not a frame'); frame = root(system) + (body ? `/${body}${ground ? '/ground' : ''}` : ''); }
   const offset = getOffset(r), turn = getTurn(r), orbit = r.flag(), walking = r.flag(), level = r.flag(), mirror = r.flag(), before = r.flag(), s = getBig(r, 6, 63);
   let universe: number | undefined; if (r.left && r.flag()) { universe = r.get(31); need(isUniverse(universe) && universe !== USUAL_UNIVERSE, 'Not a universe'); }
+  if (r.left && r.flag()) { need(!!system && typeof system !== 'string', 'No star'); const crowd = r.get(5), dead = r.flag() ? BORN[r.get(8)]! : undefined; system = { ...system as SavedSystem, crowd, ...dead ? { dead } : {} }; }
   end(r);
   return { world, ...universe !== undefined ? { universe } : {}, scene, ...system ? { system } : {}, ...changed ? { changed } : {}, moment: (before ? -s : s) << 32n, camera: { ...frame !== undefined ? { frame } : {}, offset, turn, fov: USUAL, mode: orbit ? 'orbit' : 'fly', ...walking ? { walking } : {}, ...level ? { level } : {}, ...mirror ? { mirror } : {} } };
 }
@@ -165,21 +172,38 @@ function second(r: PlaceRecord): Uint8Array {
   putF32(w, c.fov); w.put(r.moment & 0xffffffffn, 32).put(c.pivot ? 1 : 0, 1);
   if (c.pivot) { if (!finite3(c.pivot)) throw new RangeError('The pivot is not a number'); for (const x of c.pivot) putF32(w, x); }
   w.put(c.about === undefined ? 0 : 1, 1); if (c.about !== undefined) putText(w, c.about.slice(0, 15));
+  // In hundredths, last, and whether the third layer says more: records without them keep their bytes.
+  const how = commonIn(r), more = LAW_KEYS.some(k => how[k] !== undefined); if (more || how.imagined || how.peoples) { for (const k of KINDS) w.put(Math.round(100 * how[k]), 7); w.put(more ? 1 : 0, 1); }
   return w.bytes(LAYER.view);
 }
-function readSecond(b: Uint8Array, into: PlaceRecord) {
-  const r = new BitReader(b), fov = getF32(r), part = r.big(32), pivot = r.flag() ? [getF32(r), getF32(r), getF32(r)] as V3 : undefined, about = r.flag() ? getText(r) : undefined;
+/** True where the third layer has more to say. */
+function readSecond(b: Uint8Array, into: PlaceRecord): boolean {
+  const r = new BitReader(b), fov = getF32(r), part = r.big(32), pivot = r.flag() ? [getF32(r), getF32(r), getF32(r)] as V3 : undefined, about = r.flag() ? getText(r) : undefined, how = r.left >= 14 ? { imagined: r.get(7) / 100, peoples: r.get(7) / 100 } : NONE, more = r.left > 0 && r.flag();
+  need(how.imagined <= 1 && how.peoples <= 1, 'Not a share');
   need(fov > 0 && fov < 180 && (!pivot || finite3(pivot)), 'The lens is out of range'); end(r);
-  into.camera.fov = fov; into.moment += part; if (pivot) into.camera.pivot = pivot; if (about !== undefined) into.camera.about = about;
+  into.camera.fov = fov; into.moment += part; if (pivot) into.camera.pivot = pivot; if (about !== undefined) into.camera.about = about; setCommon(into, how); return more;
+}
+/** Causes that are not ours: for each, in their own order, 0 for ours or one more than its steps from the least. A new one goes last; where a record ends, all is ours. */
+const wide = (k: (typeof LAW_KEYS)[number]) => { const l: Law = LAWS[k]; return Math.ceil(Math.log2(Math.round((l.most - l.least) / l.step) + 2)); };
+function third(r: PlaceRecord): Uint8Array {
+  const w = new BitWriter(), how = commonIn(r);
+  for (const k of LAW_KEYS) { const v = how[k]; w.put(v === undefined ? 0 : 1 + Math.round((v - LAWS[k].least) / LAWS[k].step), wide(k)); }
+  return w.bytes(LAYER.edits);
+}
+function readThird(b: Uint8Array, into: PlaceRecord) {
+  const r = new BitReader(b), how: Settings = { ...commonIn(into) };
+  for (const k of LAW_KEYS) { const l: Law = LAWS[k], n = r.get(wide(k)); if (!n) continue; const v = l.least + (n - 1) * l.step; need(v < l.most + l.step / 2, 'Out of its range'); how[k] = lawful(k, v); }
+  end(r); setCommon(into, how);
 }
 /** The layers of a hidden mark (picture/words.ts). Throws RangeError where the place cannot be told so shortly. */
-export const layersOf = (r: PlaceRecord): Required<Layers> => ({ core: first(r), view: second(r), edits: new Uint8Array(LAYER.edits) });
+export const layersOf = (r: PlaceRecord): Required<Layers> => ({ core: first(r), view: second(r), edits: third(r) });
 /** Null for anything that is not a sound first layer. */
 export function fromLayers(l: Layers): ReadPlace | null {
   try {
-    const record = readFirst(l.core), missing: Missing[] = []; let whole = false;
-    if (l.view) { const with2 = { ...record, camera: { ...record.camera } }; try { readSecond(l.view, with2); Object.assign(record, with2); whole = true; } catch (e) { if (!(e instanceof BadRecord)) throw e; } }
-    if (!whole) missing.push('lens', 'fraction');
+    const record = readFirst(l.core), missing: Missing[] = []; let whole = false, more = false;
+    if (l.view) { const with2 = { ...record, camera: { ...record.camera } }; try { more = readSecond(l.view, with2); Object.assign(record, with2); whole = true; } catch (e) { if (!(e instanceof BadRecord)) throw e; } }
+    if (!whole) missing.push('lens', 'common', 'fraction');
+    if (more) { let had = false; if (l.edits) { const with3 = { ...record }; try { readThird(l.edits, with3); Object.assign(record, with3); had = true; } catch (e) { if (!(e instanceof BadRecord)) throw e; } } if (!had) missing.push('common'); }
     if (record.changed) missing.push('settings');
     if (record.world !== WORLD) missing.push('world');
     return { record, missing };
@@ -187,20 +211,20 @@ export function fromLayers(l: Layers): ReadPlace | null {
 }
 
 // ---- bytes ----
-/** `whole`: for the album and a file's text; `core`: for a short link. Head, layers, settings and edits as text, check. */
+/** `whole`: for the album and a file's text; `core`: for a short link. Head, layers (the third only where it says something), settings and edits as text, check. */
 export function writePlace(r: PlaceRecord, size: 'whole' | 'core'): Uint8Array {
   const l = layersOf(r), text = size === 'core' ? '' : JSON.stringify([r.state ?? null, r.system && typeof r.system !== 'string' ? r.system : null, r.camera.offset, r.camera.turn, r.camera.pivot ?? null, r.camera.fov]), more = new TextEncoder().encode(text);
   if (more.length > MOST_STATE) throw new RangeError('Too many settings');
-  const n = 6 + l.core.length + l.view.length, out = new Uint8Array(n + more.length + 4), d = new DataView(out.buffer);
-  out[0] = 0x41; out[1] = l.core.length; d.setUint32(2, more.length); out.set(l.core, 6); out.set(l.view, 6 + l.core.length); out.set(more, n);
+  const extra = l.edits.some(x => x) ? l.edits : new Uint8Array(0), n = 6 + l.core.length + l.view.length + extra.length, out = new Uint8Array(n + more.length + 4), d = new DataView(out.buffer);
+  out[0] = 0x41; out[1] = l.core.length | (extra.length ? 128 : 0); d.setUint32(2, more.length); out.set(l.core, 6); out.set(l.view, 6 + l.core.length); out.set(extra, 6 + l.core.length + l.view.length); out.set(more, n);
   d.setUint32(n + more.length, Number(crc(out.subarray(0, -4), 32, 0x506c6163n))); return out;
 }
 /** Never throws on any bytes; null is "no place here". */
 export function readPlace(b: Uint8Array): ReadPlace | null {
-  if (b.length < 10 || b.length > MOST_WHOLE || b[0] !== 0x41 || !(ROOM.core as readonly number[]).includes(b[1]!)) return null;
-  const d = new DataView(b.buffer, b.byteOffset, b.length), more = d.getUint32(2), n = 6 + b[1]! + LAYER.view;
+  if (b.length < 10 || b.length > MOST_WHOLE || b[0] !== 0x41 || !(ROOM.core as readonly number[]).includes(b[1]! & 127)) return null;
+  const d = new DataView(b.buffer, b.byteOffset, b.length), more = d.getUint32(2), size = b[1]! & 127, v = 6 + size + LAYER.view, n = v + (b[1]! & 128 ? LAYER.edits : 0);
   if (n + more + 4 !== b.length || d.getUint32(n + more) !== Number(crc(b.subarray(0, -4), 32, 0x506c6163n))) return null;
-  const got = fromLayers({ core: b.slice(6, 6 + b[1]!), view: b.slice(6 + b[1]!, n) });
+  const got = fromLayers({ core: b.slice(6, 6 + size), view: b.slice(6 + size, v), ...(n > v ? { edits: b.slice(v, n) } : {}) });
   if (!got || !more) return got;
   try {
     const x = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(n, n + more))) as unknown[], r = got.record; if (!Array.isArray(x)) return null;
@@ -231,29 +255,31 @@ export function readHash(text: string): ReadPlace | null { const m = /#at=([\w-]
 const plain = (x: unknown) => JSON.stringify(x, (k, v: unknown) => k === 'seed' || k === 'qualityTier' || k === 'kpcPerUnit' ? undefined : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
 /** Settings of a scene as the session opens it. */
 const paramsOf = (id: string) => { const s = SCENARIO_BY_ID.get(id); return s && ensureParamDefaults(structuredClone(s.params)); };
-const stateOf = (hash: string) => decodeStateFromHash(/^#state=[\w-]+/.exec(hash)?.[0] ?? '');
 const heightOf = (c: CameraState) => 360 / Math.PI * Math.atan(c.height / 2 / (cameraFocalPx(c) * (c.digitalZoom ?? 1)));
 const galaxyKey = (a: Address) => [a.level, ...a.cell, ...a.path].join('/');
 function addressOf(key: string): Address | null { const n = key.split('/').map(Number); return n.length > 4 && n.length < 10 && n.every(Number.isSafeInteger) && n[0]! > 5 && n[0]! < 13 ? { level: n[0]!, cell: [n[1]!, n[2]!, n[3]!], path: n.slice(4) } : null; }
+/** Of a bookmark whose system brings its imagined life with it, that too: the picture shows it. */
+const shares = (obs: PersistentGalaxyState['obs'], system?: SavedSystem | string) => { const out: Settings = {}, how = commonIn(obs), own = typeof system === 'object' ? commonIn(system).imagined : 0; setCommon(out, { ...how, imagined: Math.max(how.imagined, own) }); return out; };
 /** `scene`: id of the scene that is open (session.activeScenario.id). `fov`: degrees across the height as drawn, where a film crops. `about`: id of the body turned about. Null for a hash that is none. */
 export function fromSaved(v: SavedPlace, scene: string, o: { fov?: number; about?: string } = {}): PlaceRecord | null {
   const about = o.about ?? v.about;
-  const s = stateOf(v.hash); if (!s?.camera || !s.params) return null;
-  const c = s.camera, r = cameraRotationMatrix(c), mirror = c.winding < 0, orbit = (c.mode ?? 'orbit') === 'orbit', at = s.obs.universeSky && s.obs.universeAt ? addressOf(s.obs.universeAt) : null, was = paramsOf(scene);
+  const s = decodeStateFromHash(v.hash); if (!s?.camera || !s.params) return null;
+  const c = s.camera, r = cameraRotationMatrix(c), mirror = c.winding < 0, orbit = (c.mode ?? 'orbit') === 'orbit', at = s.obs.universeAt ? addressOf(s.obs.universeAt) : null, was = paramsOf(scene);
   if (mirror) for (const i of [0, 3, 6]) r[i] = -r[i]!;
   const system = typeof v.system === 'string' ? v.system === 'two-suns' || NAMED.test(v.system) ? v.system : undefined : readSystem(v.system) ?? undefined, edits = !!system && typeof system !== 'string' && Object.keys(system.edits ?? {}).length > 0;
   const universe = v.universe !== undefined && v.universe !== USUAL_UNIVERSE ? { universe: v.universe } : {};
-  return { world: WORLD, ...universe, scene: at ? { galaxy: at } : { id: scene, seed: s.params.seed }, ...system ? { system } : {}, ...!at && (!was || plain({ ...was, ...s.params }) !== plain(was)) || edits ? { changed: true } : {}, moment: BigInt(v.moment), state: v.hash,
+  return { world: WORLD, ...universe, ...shares(s.obs, system), scene: at ? { galaxy: at } : { id: scene, seed: s.params.seed }, ...system ? { system } : {}, ...!at && (!was || plain({ ...was, ...s.params }) !== plain(was)) || edits ? { changed: true } : {}, moment: BigInt(v.moment), state: v.hash,
     camera: { ...system && v.place ? { frame: v.place.frame, offset: [...v.place.offset] as V3 } : { offset: [...cameraEye(c)] as V3 }, turn: mat3ToQuat(r), fov: o.fov ?? heightOf(c), mode: orbit ? 'orbit' : 'fly',
       ...v.walking ? { walking: true } : {}, ...c.freeZeroGFly ? { level: true } : {}, ...mirror ? { mirror } : {}, ...about !== undefined ? { about } : {}, ...orbit && !system ? { pivot: [...c.panGal] as V3 } : {} } };
 }
 /** `now`: the visitor's present state, whose settings stay where the record brings none. */
 export function toSaved(r: PlaceRecord, now: PersistentGalaxyState): SavedPlace {
   const c = r.camera, rest = { ...r.universe !== undefined ? { universe: r.universe } : {}, ...r.system ? { system: r.system } : {}, moment: String(r.moment), ...c.frame !== undefined ? { place: { frame: c.frame, offset: c.offset } } : {}, ...c.walking ? { walking: true } : {}, ...c.about !== undefined ? { about: c.about } : {} };
-  if (r.state && stateOf(r.state)) return { hash: r.state, ...rest };
+  if (r.state && decodeStateFromHash(r.state)) return { hash: r.state, ...rest };
   const s = structuredClone(now), { width, height } = now.camera, focal = height / 2 / Math.tan(c.fov * Math.PI / 360), cam: CameraState = { ...defaultCamera(width, height), freeZeroGFly: !!c.level, winding: c.mirror ? -1 : 1 };
   const obs = s.obs as PersistentGalaxyState['obs'];
-  if ('galaxy' in r.scene) { obs.universeSky = true; obs.enableDeepField = true; obs.universeAt = galaxyKey(r.scene.galaxy); }
+  setCommon(obs, commonIn(r));
+  if ('galaxy' in r.scene) { obs.enableDeepField = true; obs.universeAt = galaxyKey(r.scene.galaxy); }
   else { const p = paramsOf(r.scene.id); if (!p) throw new RangeError('Not a scene of the engine'); s.params = { ...p, seed: r.scene.seed, qualityTier: now.params.qualityTier }; delete obs.universeAt; }
   const m = matrix(c.turn), eye = c.offset, d = c.pivot && Math.hypot(...eye.map((x, i) => x - c.pivot![i]!));
   if (c.mode === 'orbit' && c.frame === undefined && c.pivot && d) {

@@ -1,10 +1,10 @@
-// The address of anything, packed into whole numbers and back. One file with no imports but
-// types, so that other work which must store a place (codes in pictures, links) can use it as it is.
+// The address of anything, packed into whole numbers and back.
 //
 // A mixed-radix number: small fields first, and the one field without a limit (a lattice cell)
 // last, where its length costs nothing. Cells are counted in shells round the origin, so what
 // is near has a short number and there is no edge.
 import type { Address, Vec3 } from '../universe/interface';
+import { isPlace, type StarPlace } from '../universe/address';
 
 
 export class Packer {
@@ -60,6 +60,9 @@ export function unpackGalaxy(n: bigint): Address {
   for (let i = 0; i < count; i++) { const j = u.get(16), k = u.vary(64), q = u.vary(2); if (k > 4096 || q >= SLOT) throw new RangeError('Not a galaxy'); path.push((SLOT + 64 * k + j) * SLOT + q); }
   return { level, cell: cellOf(u.rest()), path };
 }
+/** A star's place in its galaxy (universe/address.ts): level, rank, cell. */
+export function packStar([level, x, y, z, n]: StarPlace): bigint { return new Packer().put(level, 16).vary(n, 64).top(shellOf([x, y, z])); }
+export function unpackStar(v: bigint): StarPlace { const u = new Unpacker(v), level = u.get(16), n = u.vary(64), [x, y, z] = cellOf(u.rest()).map(v => v + 0) as Vec3, p: StarPlace = [level, x, y, z, n]; if (!isPlace(p)) throw new RangeError('Not a star'); return p; }
 /** 32 signs without I, L, O and U, which are misread or make words. */
 export const SIGNS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 export function digits(n: bigint): string { let s = ''; do { s = SIGNS[Number(n & 31n)]! + s; n >>= 5n; } while (n); return s; }

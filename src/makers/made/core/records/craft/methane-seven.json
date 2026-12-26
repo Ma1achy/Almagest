@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "id": "methane-seven",
+ "base": "forty tonnes, seven engines, a wide lid",
+ "step": 4,
+ "people": "harbour-city-now",
+ "seed": 44,
+ "kind": "rocket",
+ "when": 2024,
+ "craft": {
+  "join": "bolt",
+  "fuel": [
+   "methane",
+   "hydrogen"
+  ],
+  "unit": 2450000.0
+ },
+ "need": {
+  "load": 36000,
+  "back": "legs"
+ },
+ "place": {},
+ "look": {
+  "tank": "white",
+  "skirt": "black"
+ },
+ "state": {
+  "flights": 1
+ }
+}

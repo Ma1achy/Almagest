@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix } from '../../../src/core/camera';
 import { rig } from './rig';
 import { fromSaved, placeHash, readHash, readPlace, toSaved, writePlace } from '../../../src/names/place';
-import { snapshotViewportState } from '../../../src/photometric/export';
+import { snapshotViewportState } from '../../../src/engine/export';
 
 type Rig = ReturnType<typeof rig>;
 /** Everything that decides what is seen. */

@@ -15,7 +15,7 @@ for (const [name, root] of Object.entries(JSON.parse(process.argv[2]))) {
     for (const k of ['createComputePipelineAsync', 'createRenderPipelineAsync']) { const g = P[k]; P[k] = function (x) { return g.call(this, x).then(r => (window.__n[2]++, r)) } }
     for (const k of ['createComputePipeline', 'createRenderPipeline']) { const g = P[k]; P[k] = function (x) { window.__n[2]++; return g.call(this, x) } } })
   const t = Date.now(); let ok = true
-  await p.goto(s.resolvedUrls.local[0]); await p.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, { timeout: 420000 }).catch(e => { ok = false; bad.push(e.message.slice(0, 200)) })
+  await p.goto(s.resolvedUrls.local[0] + '?menu=0'); await p.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry, null, { timeout: 420000 }).catch(e => { ok = false; bad.push(e.message.slice(0, 200)) })
   const info = await p.evaluate(async () => { const a = await navigator.gpu?.requestAdapter(); return { adapter: a && [a.info.vendor, a.info.architecture, a.info.description], n: window.__n } })
   console.log(name, ok ? 'first frame drawn' : 'NO FRAME', Date.now() - t, 'ms', JSON.stringify(info), bad.slice(0, 6)); await b.close(); await s.close(); rmSync(dist, { recursive: true, force: true })
 }

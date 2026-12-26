@@ -4,10 +4,10 @@ Branch exp/valley-light, local. Old maker: cloud/alien-lands (acf744467). Commit
 
 | Commit | What |
 |---|---|
-| 68a1a4779 | kind `floating-isle`: pieces, rock in beds, turf (`src/ground/isles/{isles,net}.ts`, `src/kinds/floating-isle/`) |
-| 1db543128 | where its trees stand (`src/ground/isles/growth.ts`), the invented trees (`src/flora/trees/invent.ts`) |
-| 0c2815f30 | hanging vines and roots (`src/flora/herbs/hang.ts`, `src/kinds/floating-isle/strands.ts`); `Land.floats` and `src/engine/isles-over.ts` lay islands over a world whose record asks for them; off by default |
-| 73aaf2bb2 | mist as a field in the march of the air (`src/shaders/photometric/body/mist.wgsl`, `src/engine/surface/mist.ts`, `Kind.mist`); it replaces 88038e931 |
+| 68a1a4779 | kind `floating-isle`: pieces, rock in beds, turf (`src/makers/ground/isles/{isles,net}.ts`, `src/kinds/floating-isle/`) |
+| 1db543128 | where its trees stand (`src/makers/ground/isles/growth.ts`), the invented trees (`src/makers/flora/trees/invent.ts`) |
+| 0c2815f30 | hanging vines and roots (`src/makers/flora/herbs/hang.ts`, `src/kinds/floating-isle/strands.ts`); `Land.floats` and `src/engine/isles-over.ts` lay islands over a world whose record asks for them; off by default |
+| 73aaf2bb2 | mist as a field in the march of the air (`src/engine/body/shaders/mist.wgsl`, `src/engine/surface/mist.ts`, `Kind.mist`); it replaces 88038e931 |
 
 The same branch also holds the valley, the bog, moonlight and an older copy of the sea from inside. The sea belongs to exp/sea-inside.
 

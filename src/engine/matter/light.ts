@@ -8,8 +8,8 @@
  */
 import { SUBSTANCES } from './substances';
 import { substanceFloats } from './table';
-import { NONE, type Matter, type Substance, type V3 } from './types';
-import type { Bands } from '../../photometric/body/frame';
+import { NONE, type Matter, type Substance, type V3 } from '../../core/matter-types';
+import type { Bands } from '../body/frame';
 
 type Light = [number, number, number];
 export interface Skin { n: V3; rough: number; sent: Light; front: number; mirror: Light; open: number; warm: Light; clear: number; through: Light }

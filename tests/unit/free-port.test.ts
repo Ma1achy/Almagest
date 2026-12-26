@@ -24,6 +24,8 @@ describe('ports of the tools', () => {
     } finally { await server.close(); }
   });
 
+  // The page's own command line waits on the port it was asked for, where the next command looks for it.
+  const ASKED = 'page/command.mjs';
   it('is used by every tool that serves with vite', () => {
     const wrong: string[] = [];
     for (const dir of ['tools', 'tests', 'scripts']) {
@@ -33,7 +35,7 @@ describe('ports of the tools', () => {
         if (!/\.(mjs|js|ts)$/.test(f) || f.includes('node_modules')) continue;
         const code = readFileSync(join(root, dir, f), 'utf8');
         const serves = /from 'vite'|import\('vite'\)/.test(code) && /\b(createServer|preview)\(/.test(code) && /\.listen\(\)|\bpreview\(/.test(code);
-        if (serves && (/port:\s*0\b/.test(code) || !/port: await freePort\(\), strictPort: true/.test(code)) && !f.endsWith('free-port.test.ts')) wrong.push(join(dir, f));
+        if (serves && (/port:\s*0\b/.test(code) || !/port: await freePort\(\), strictPort: true/.test(code)) && !f.endsWith('free-port.test.ts') && f !== ASKED) wrong.push(join(dir, f));
       }
     }
     expect(wrong).toEqual([]);

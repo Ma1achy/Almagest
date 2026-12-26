@@ -257,7 +257,7 @@ No second tree: the disc is one entry in the one octree, a node with a bound (to
 
 | Piece | Exists | Missing | Inputs, seed | Memory | Cost | Distances | Needs | Cheapest, then better |
 |---|---|---|---|---|---|---|---|---|
-| Bent path as knots | `tools/objects/lensing-system/path.py` `trace`; WGSL lens is only `sky-and-lensing/lens-model.wgsl` | WGSL port with curved pieces kept | mass, spin | 8 knots x 48 B a ray, in the pass | about 8 Taylor steps, 2 to 4 k ops | hole over about 2 px | lensing system | straight ray outside 600 GM/c^2; full knots |
+| Bent path as knots | `tools/objects/lensing-system/path.py` `trace`; WGSL lens is only `engine/light/sky/lens-model.wgsl` | WGSL port with curved pieces kept | mass, spin | 8 knots x 48 B a ray, in the pass | about 8 Taylor steps, 2 to 4 k ops | hole over about 2 px | lensing system | straight ray outside 600 GM/c^2; full knots |
 | March over knots | `dust-volume-march.wgsl:466` `main`, straight rays, camera-space froxels | local position, direction and g along a curved piece | knots | - | one cubic, about 60 ops a sample | near, middle | path | one loop, "local medium" branch |
 | Disc record | `model.py` `Disc` | Rust/TS version, buffer layout | m, rate, spin, size, feed, seed | 512 x 6 floats = 12 KB a disc | once per disc, CPU | all | units, disc-elements table | shared unit-free tables by spin |
 | Surface law and colour | `model.py` `channel`, `law`; `spectra.wgsl` | blackbody LUT per band; f16 textures | band set | 2048 x 3 + 24 x 160 x 3 | 2 fetches | all | band colours | one LUT per band set |

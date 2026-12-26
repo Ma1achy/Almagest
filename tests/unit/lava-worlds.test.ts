@@ -2,14 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { NOISE_ORDER, fbm, n3 } from '../../src/land-makers/planet-lava/fast';
-import { LAVA_WORLDS, lavaGlobe, lavaPlace, nearBy, type WorldKind } from '../../src/land-makers/planet-lava/globe';
-import { CELLS, STORE } from '../../src/photometric/body/land/cube';
-import { lawOf } from '../../src/photometric/body/land/made';
-import { makePage } from '../../src/photometric/body/land/page';
-import { ThrownRows } from '../../src/photometric/body/thrown';
-import thrownWgsl from '../../src/shaders/photometric/body/thrown.wgsl?raw';
-import { world } from '../../src/photometric/body/land/relief';
+import { NOISE_ORDER, fbm, n3 } from '../../src/makers/land/planet-lava/fast';
+import { LAVA_WORLDS, lavaGlobe, lavaPlace, nearBy, type WorldKind } from '../../src/makers/land/planet-lava/globe';
+import { CELLS, STORE } from '../../src/core/cube';
+import { lawOf } from '../../src/kinds/planet/land/made';
+import { makePage } from '../../src/kinds/planet/land/page';
+import { ThrownRows } from '../../src/engine/body/thrown';
+import thrownWgsl from '../../src/engine/body/shaders/thrown.wgsl?raw';
+import { world } from '../../src/kinds/planet/land/relief';
 
 const old = JSON.parse(readFileSync(new URL('../fixtures/land-makers/lava-worlds.json', import.meta.url), 'utf8')) as [WorldKind, number, number, number, number, number, number, number, number][];
 const MX = 4096, MY = 2048, px = 2 * Math.PI / MX;

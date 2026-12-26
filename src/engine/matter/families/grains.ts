@@ -1,6 +1,6 @@
 /** Loose pieces lying on finer ones: shingle, scree, gravel, sand, soil. Three sizes, the large on top; what is left between them is substance 3. */
 import { bend, bumps, cells2, ease, flatOf, lose, matterOf, mix, mr, mul, add, oneOf, own, pastLine, seen, slot, sum4, wave3, type V4 } from '../laws';
-import type { Family, V3 } from '../types';
+import type { Family, V3 } from '../../../core/matter-types';
 
 export const grains: Family = {
   id: 'grains',

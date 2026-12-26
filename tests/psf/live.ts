@@ -1,7 +1,7 @@
-import { TelescopePass } from '../../src/photometric/gpu/telescope';
-import { unpackLight } from '../../src/photometric/gpu/packed-light';
-import { PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS } from '../../src/photometric/generated/config';
-import { telescopeKernels, type OpticalGrid } from '../../src/photometric/observe/psf';
+import { TelescopePass } from '../../src/engine/gpu/telescope';
+import { unpackLight } from '../../src/engine/gpu/packed-light';
+import { PHYSICAL_CAMERA_PRESETS as cameras, SURVEY_PRESETS } from '../../src/engine/config';
+import { telescopeKernels, type OpticalGrid } from '../../src/engine/camera/observe/psf';
 
 const width = 640, height = 400;
 /** Star centres in pixels: every position on the half-size cells, then a subpixel one. */

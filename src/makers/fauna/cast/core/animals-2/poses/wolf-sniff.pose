@@ -1,0 +1,16 @@
+# Nose to a track
+root .015 0 -.045 -4 0 0
+thorax* -3
+foot fore.l .12 .01
+foot fore.r -.06 0
+foot hind.l -.08 0
+foot hind.r .06 0
+neck1 -34 -4
+neck2 -34 -5
+neck3 -26 -5
+neck4 -14 -4
+neck5 -4 -3
+neck6 0
+head -4
+ear 2 4 0
+tail1 -4

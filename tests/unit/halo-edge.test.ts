@@ -2,8 +2,8 @@
 // shader and in its twin; with the switch off the cut is the old hard one.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { SAMPLE_WGSL as sampleSrc } from '../../src/photometric/volume/sample-wgsl';
-import { VtTwin } from '../../src/photometric/volume/sample-twin';
+import { SAMPLE_WGSL as sampleSrc } from '../../src/engine/volume/sample-wgsl';
+import { VtTwin } from '../../src/engine/volume/sample-twin';
 
 type V3 = [number, number, number];
 const twin = (w: number) => Object.assign(Object.create(VtTwin.prototype), { sysRow: 0, row: () => [4.8, 0.1, 0.78, w] }) as VtTwin;

@@ -71,10 +71,13 @@ export class Namer {
   /** Words of a galaxy, its own first, then its hosts'; the region. Null where there is no such galaxy or no catalogue. */
   private words(at: Address): { words: (string | null)[]; region: Vec3 } | null {
     if (!this.sky) return null;
-    const { region, tile, serial, small } = this.tileOf(at), t = this.sky.hosts(at.level, tile);
+    const { tile } = this.tileOf(at), t = this.sky.hosts(at.level, tile);
     let rank = -1;
     for (let i = 0; i < t.count; i++) if (t.slot[i] === at.path[0] && at.cell.every((c, a) => t.lattice[3 * i + a] === c)) { rank = i; break; }
-    if (rank < 0) return null;
+    return rank < 0 ? null : this.wordsAtRank(at, rank);
+  }
+  wordsAtRank(at: Address, rank: number) {
+    const { region, serial, small } = this.tileOf(at);
     if (at.level > 11) return { words: at.path.map(() => null), region };
     const lex = this.speech(region), n = (m => 4 * Math.floor(m / 2) + m % 2 + (small ? 2 : 0))(rank * (small ? 4096 : 586) + serial), words = [lex.word(n)];
     let key = mix(this.seed, 14, at.level, ...at.cell, at.path[0]!);

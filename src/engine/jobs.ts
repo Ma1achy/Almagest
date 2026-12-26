@@ -6,13 +6,14 @@
 import type { Shelf } from './shelf';
 
 /** One sort of work. `run` sees the record only, and must end by itself. What it hands back is a plain object; its typed arrays are moved, not copied. */
-export interface Job<R = any, M extends object = object> { estimateMs: number; run(r: R): M; /** Long work, to be kept between visits (shelf.ts): the version of what makes it. */ keep?: string }
+export interface Job<R = any, M extends object = object> { estimateMs: number; run(r: R): M; /** Long work, to be kept between visits (shelf.ts): the version of what makes it. */ keep?: string;
+  /** For a maker that holds so much memory that one worker is enough: all jobs with the same word go to the same one. */ alone?(r: R): string | undefined }
 /** Whoever has work done: a kind, or the ground. The workers find it by its id in their own list (src/kinds/worker.ts). */
-export interface JobSource { id: string; jobs?: Readonly<Record<string, Job>> }
+export interface JobSource { id: string; revision?: number; jobs?: Readonly<Record<string, Job>> }
 /** Who does the work: the browser's workers (crew.ts), or a test. `size`: how many jobs it takes at once. */
 export interface Crew { readonly size: number;
   /** What later jobs need and is too large to go with each: every worker gets it once, before its next job. The last two under a `topic` are kept. */ know?(topic: string, name: string, value: unknown): void;
-  run(source: string, job: string, data: unknown, estimateMs: number): Promise<object>; stop(): void }
+  run(source: string, job: string, data: unknown, estimateMs: number, alone?: string): Promise<object>; stop(): void }
 export interface Done<M extends object = object> { key: string; made: M }
 interface Wish { key: string; source: JobSource; job: string; data: unknown; priority: number }
 
@@ -24,7 +25,8 @@ export function recordText(data: unknown): string {
   if (t === undefined) texts.set(data, t = JSON.stringify(data));
   return t;
 }
-export const jobKey = (source: JobSource, job: string, data: unknown): string => `${source.id}|${job}|${recordText(data)}`;
+export const jobKey = (source: JobSource, job: string, data: unknown): string =>
+  import.meta.env.DEV && source.revision ? `${source.id}|${job}@${source.revision}|${recordText(data)}` : `${source.id}|${job}|${recordText(data)}`;
 /** The memory of the typed arrays of a result. */
 export const arraysOf = (made: object): ArrayBuffer[] => [...new Set(Object.values(made).filter(v => ArrayBuffer.isView(v)).map(v => (v as ArrayBufferView).buffer as ArrayBuffer))];
 export const madeBytes = (made: object): number => arraysOf(made).reduce((a, b) => a + b.byteLength, 0);
@@ -33,7 +35,7 @@ export class Jobs {
   /** Of the frame that is asking now; and what is left of the wishes of the frame before. */
   private asked = new Map<string, Wish>(); private list: Wish[] = [];
   /** Name of a job under way, and whose it is. */
-  private readonly running = new Map<string, string>();
+  private running = new Map<string, string>();
   private readonly failed = new Set<string>();
   private readonly done = new Map<string, Done[]>();
   private readonly hear = new Set<() => void>();
@@ -62,13 +64,19 @@ export class Jobs {
   private next(): void {
     while (this.list.length && this.running.size < this.crew.size) {
       const w = this.list.splice(this.turn(), 1)[0]!, id = w.source.id;
-      this.running.set(w.key, id);
+      const running = this.running;
+      running.set(w.key, id);
       const end = () => { this.running.delete(w.key); this.next(); for (const f of this.hear) f(); };
-      const { estimateMs, keep } = w.source.jobs![w.job]!, run = () => this.crew.run(id, w.job, w.data, estimateMs);
+      const { estimateMs, keep, alone } = w.source.jobs![w.job]!;
+      const run = () => running === this.running
+        ? this.crew.run(id, w.job, w.data, estimateMs, alone?.(w.data))
+        : Promise.reject(new Error('Work stopped'));
       (keep && this.shelf ? this.shelf.through(`${keep}|${w.key}`, run) : run()).then(made => {
+        if (running !== this.running) return;
         this.done.set(id, [...this.done.get(id) ?? [], { key: w.key, made }]); this.count.made++;
         end();
       }, (error: unknown) => {
+        if (running !== this.running) return;
         // The coarser level goes on being drawn. Asked again it would only fail again.
         this.failed.add(w.key); this.count.failed++;
         this.say(`The work '${w.job}' for '${id}' failed; it stays at a coarser level.`, error);
@@ -95,5 +103,14 @@ export class Jobs {
   idle(source: JobSource): boolean { return !this.list.some(w => w.source.id === source.id) && ![...this.running.values()].includes(source.id) && !this.done.get(source.id)?.length; }
   /** Tells every worker something once (Crew.know). */
   know(topic: string, name: string, value: unknown): void { this.crew.know?.(topic, name, value); }
-  stop(): void { this.list = []; this.asked.clear(); this.hear.clear(); this.crew.stop(); }
+  stop(): void {
+    this.list = [];
+    this.running.clear();
+    this.running = new Map();
+    this.asked.clear();
+    this.done.clear();
+    this.failed.clear();
+    this.hear.clear();
+    this.crew.stop();
+  }
 }

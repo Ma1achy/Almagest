@@ -15,9 +15,9 @@ export const roomFor = (W: number, H: number): [number, number] => [Math.min(236
 export function paintNumbers(d: Dots, n: Numbers) {
   d.clear();
   const graph = !!n.times?.count, most = Math.max(1, Math.floor((d.h - 8 - (graph ? GRAPH + 8 : 0)) / STEP));
-  // The last lines are the errors: where there is little room, what stands before them is left out, never they.
-  const bad = n.lines.filter(l => l.tone === 'bad'), plain = n.lines.filter(l => l.tone !== 'bad'), shown = [...plain.slice(0, Math.max(0, most - bad.length)), ...bad.slice(0, most)];
-  shown.forEach((l, i) => d.text(fit(l.text, d.w - 12), 6, 6 + i * STEP, l.tone === 'bad' ? AMBER : l.tone === 'quiet' ? GREY : WHITE));
+  // Errors belong to the one console, never a second place on the numbers overlay.
+  const shown = n.lines.filter(l => l.tone !== 'bad').slice(0, most);
+  shown.forEach((l, i) => d.text(fit(l.text, d.w - 12), 6, 6 + i * STEP, l.tone === 'quiet' ? GREY : WHITE));
   if (graph) bars(d, n.times!, 6, 6 + shown.length * STEP + 4, Math.min(220, d.w - 12), n.beat ?? 1000 / 60);
   d.finish();
 }

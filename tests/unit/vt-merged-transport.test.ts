@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { VtTree } from '../../src/photometric/volume/tree';
-import { VtTwin, type V3, type VtRay } from '../../src/photometric/volume/sample-twin';
+import { VtTree } from '../../src/engine/volume/tree';
+import { VtTwin, type V3, type VtRay } from '../../src/engine/volume/sample-twin';
 import { fineTransport, type Medium } from '../harness/fine-transport';
 import { buildFixture } from './vt-fixture';
 

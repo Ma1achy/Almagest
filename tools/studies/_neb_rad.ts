@@ -1,5 +1,5 @@
-const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');
-const {spiralArmAngleAtR,evalSpiralKinematics}=await import(P+'subsystems/galaxy-field') as any;
+const P='/src/';const {findScenario}=await import(P+'makers/galaxy/presets') as any;const {generateProceduralSplats}=await import(P+'makers/galaxy/procedural');
+const {spiralArmAngleAtR,evalSpiralKinematics}=await import(P+'makers/galaxy/subsystems/galaxy-field') as any;
 const s=generateProceduralSplats({...findScenario('milky_way')!.params}),c=s.structureCtx,k=c.gas!.kpcPerUnit,g=c.gas!;
 const bar=(c.params.barLen??0)*k;console.log('bar half length kpc',bar.toFixed(2),'wBar',c.wBar,'arms',c.armsEff,'regions',c.hii!.clusters.length);
 const E=[0,1,2,3,4,5,6,7,8,9,10,12,16],B=E.slice(1).map((b,i)=>({r:`${E[i]}-${b}`,n:0,q:0,h2:0,sfr:0,d:[] as number[]}));

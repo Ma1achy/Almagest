@@ -130,7 +130,7 @@ Every galaxy had the same stars. Young ones got a tenth of their light. After it
 | Cause | Change | Effect |
 |---|---|---|
 | Light was worked back from mass with one fixed mixture of stars | the record's light goes in directly | early galaxies ten times brighter, dwarfs five |
-| Star ages and metals fixed: 10 billion years and solar for spheroids | `ages`, 24 numbers (`physics/star-ages.ts`): share, age, metals, gradient and scale length of four age groups, and of the spheroid | colour follows the history |
+| Star ages and metals fixed: 10 billion years and solar for spheroids | `ages`, 24 numbers (`makers/galaxy/physics/star-ages.ts`): share, age, metals, gradient and scale length of four age groups, and of the spheroid | colour follows the history |
 | Ideal camera kept the white balance made for Hubble's I, V, B filters while looking through visible ones: old stars, 1.5 : 1 : 0.77 in light, came out neutral grey | a preset's balance holds for its own filters only (`displayStretch`) | cream centres and ellipticals. **This changes the default view of every galaxy, not only the census** |
 | Young light was 1 to 2% of the disc and shared the arms of the old stars | under 10 Myr and the clumped part of 10–100 Myr: own profile, narrow ridge on the shock. Rest up to 1 Gyr: moved on by the drift, broad. Old: arms at half strength | blue knots strung along the inner edge, smooth old disc |
 | `clumpVdi` only brightened nebulae | giant clumps in the young light and, weaker, in what drifts out of them (`giants` in `stellar-field.wgsl`) | lumps in early discs |
@@ -156,13 +156,13 @@ Every galaxy had the same stars. Young ones got a tenth of their light. After it
 
 ## 10. Second pass: star formation by age, far galaxies, cost
 
-`census/formation.ts`. `formation({ name, path, t })` gives the light of four age groups (under 10 Myr, 10–100, 100–1000, older) and their place; `.at(R)` returns light per kpc², age, metals, share in clumps, drift past the inner edge of the arm, spread and height; `formationTable` returns 32 rows of 28 floats, square-root spaced, read back within 2%. `recall(record)` starts from a record.
+`universe/census/formation.ts`. `formation({ name, path, t })` gives the light of four age groups (under 10 Myr, 10–100, 100–1000, older) and their place; `.at(R)` returns light per kpc², age, metals, share in clumps, drift past the inner edge of the arm, spread and height; `formationTable` returns 32 rows of 28 floats, square-root spaced, read back within 2%. `recall(record)` starts from a record.
 
 - **Exact:** the groups add up to the record's light in all eight bands (tested to 10⁻⁹) and, spread over disc and spheroid, to 1%.
 - **Places:** the drift is (disc turning − pattern turning) × age, with the pattern in step with the disc at 3 scale lengths (PRIOR), 1.2 bar lengths with a bar. Clumps thin out in 45 Myr (PRIOR). Studies of Milky Way clusters agree that no age gradient can be seen past about 50 Myr, and disagree on whether there is one before (SECONDHAND).
 - **Checked:** 75 to 97% of a steady rate's far ultraviolet comes from the last 100 Myr; quiet and star-forming galaxies fall on the right sides of the green valley in dust-free u−r (Schawinski+ 2014) and in NUV−r as seen (4 to 5; Salim 2014). All SECONDHAND.
 
-**Far galaxies.** `census/sprite.ts`: three parts (spheroid, disc, young disc), each a few Gaussians, 16 floats. Total light and colour equal the record's exactly at any blur; half the light lies within the record's half-light radius to about a third. No arms, dust lanes or clumps: use it below some 8 pixels. Not wired into `deep-field.ts` yet.
+**Far galaxies.** `universe/census/sprite.ts`: three parts (spheroid, disc, young disc), each a few Gaussians, 16 floats. Total light and colour equal the record's exactly at any blur; half the light lies within the record's half-light radius to about a third. No arms, dust lanes or clumps: use it below some 8 pixels. Not wired into `deep-field.ts` yet.
 
 **Cost**, one core of this cloud machine (Xeon, 2.1 GHz), `speed.mjs`:
 

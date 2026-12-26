@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "id": "sun-passage",
+ "base": "a dark room that one sunrise a year lights to its back wall",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 8851,
+ "step": "stone",
+ "need": {
+  "signal": "light",
+  "wave": 5.5e-07,
+  "sharp": 2500,
+  "field": 0.3,
+  "aim": "rise"
+ },
+ "place": {
+  "where": "ground"
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type PageData, billowBlock, cross, dot, eastNorth, half, lonlat, skipMaps } from '../../src/photometric/planet/data';
-import { type PageKey, ASKS, wanted } from '../../src/photometric/planet/solid';
+import { type PageData, billowBlock, cross, dot, eastNorth, half, lonlat, skipMaps } from '../../src/kinds/planet/data';
+import { type PageKey, ASKS, wanted } from '../../src/kinds/planet/solid';
 
 const un = (h: number) => { const e = h >> 10 & 31, m = h & 1023, v = e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * m / 1024; return h & 0x8000 ? -v : v; };
 const page = (texel: number, size: number, at: [number, number], top: (x: number, y: number) => number): PageData => {

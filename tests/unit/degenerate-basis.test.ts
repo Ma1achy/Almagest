@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalDegenerateBasis, symEigen3 } from '../../src/photometric/scene/deformation';
+import { canonicalDegenerateBasis, symEigen3 } from '../../src/makers/galaxy/scene/deformation';
 
 type M = Float64Array;
 const cov = (V: M, w: M) => {

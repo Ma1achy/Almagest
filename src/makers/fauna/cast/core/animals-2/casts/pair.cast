@@ -1,0 +1,6 @@
+camera eye=1.0,-6.2,1.35 look=.25,.2,.86 fov=30 size=1600,1000
+view sun 312 16
+view spp 24
+view cloud .2
+animal hind kind=red-deer pose=deer-look seed=3 at=1.0,-.5
+animal stag kind=red-deer male=1 rut=.8 winter=.45 cond=.2 pose=stag-stand seed=8 at=-.75,.9 budget=1.4

@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { buildGalaxyStructureContext, smoothstep01 } from '../../src/photometric/subsystems/galaxy-field';
-import { galaxyInput } from '../../src/photometric/physics/galaxy-model';
-import { GalaxyPotential } from '../../src/photometric/physics/potential';
-import { AnalyticDiscGas } from '../../src/photometric/physics/gas/gas-field';
-import { above, boundFraction, cloudCatalogue, cloudSigma, spectrum } from '../../src/photometric/physics/gas/clouds';
+import { PRESETS } from '../../src/engine/config';
+import { buildGalaxyStructureContext, smoothstep01 } from '../../src/makers/galaxy/subsystems/galaxy-field';
+import { galaxyInput } from '../../src/makers/galaxy/physics/galaxy-model';
+import { GalaxyPotential } from '../../src/makers/galaxy/physics/potential';
+import { AnalyticDiscGas } from '../../src/makers/galaxy/physics/gas/gas-field';
+import { above, boundFraction, cloudCatalogue, cloudSigma, spectrum } from '../../src/makers/galaxy/physics/gas/clouds';
 
 it('retains each resolved rank and location as the cloud pool grows', () => {
   const p = PRESETS.spiral;

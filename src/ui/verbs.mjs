@@ -1,0 +1,173 @@
+const all = ['twin', 'soft', 'chip'], picture = ['soft', 'chip'];
+const fields = {
+  on: 'twin|soft|chip', session: 'session name', soft: 'flag', json: 'flag', idle: 'seconds',
+  march: 'split|whole on software startup', size: 'widthxheight px', view: 'view name', out: 'file', page: 'flag', band: 'band id or three comma-separated ids',
+  within: 'seconds', why: 'flag', as: 'WGSL struct or scalar', rows: 'first:end (exclusive)',
+  before: 'pass label', after: 'pass label', with: 'input JSON file', seconds: 'seconds', at: 'seconds',
+  kind: 'kind or body id', distance: 'metres', height: 'metres', strip: 'flag', settled: 'flag', scene: 'place or address',
+};
+const capture = 'size march view out page band within settled', read = 'before after within';
+const entries = [
+  ['help', '[command]', 'Describe commands and their inputs', 'help --json'],
+  ['goto', 'NAME or ADDRESS', 'Go to a scene, body, place or address', 'goto spiral'],
+  ['tp', 'X [Y Z]', 'Move in scene units or system metres', 'tp 1 2 3'],
+  ['time', '[set s|step s|run|pause|date]', 'Read or set the clock in seconds or UTC', 'time step 1'],
+  ['speed', '[speed]', 'Set flight speed from 0.001 to 50', 'speed 2'],
+  ['seed', '[integer|random]', 'Show or set the galaxy seed', 'seed 17'],
+  ['view', '[name]', 'Choose a shader, mode or viewpoint', 'view orbit'],
+  ['debug', '[on|off]', 'Toggle debug logging and numbers', 'debug on'],
+  ['fps', '', 'Show frame rate and frame time', 'fps'],
+  ['stats', '', 'Show engine statistics', 'stats'],
+  ['copy', '', 'Copy console history to clipboard', 'copy', '', picture],
+  ['export', '', 'Export console history as text', 'export', 'out', picture],
+  ['clear', '', 'Clear console history', 'clear'],
+  ['bench', '[suite|list]', 'Run or list benchmark suites', 'bench list', '', picture],
+  ['open', '', 'Start a private session, idle limit 120 s by default', 'open --on twin', 'idle size scene view march'],
+  ['close', '[session]', 'Close a named session', 'close --session NAME'],
+  ['state', '', 'Read pose, settings, location and frame', 'state', 'out'],
+  ['where', '', 'Read location and address', 'where'],
+  ['go', 'place|address|latitude longitude [height]', 'Visit a name or address, or land at degrees and metres', 'go two-suns', 'height'],
+  ['turn', 'dx [dy]', 'Drag the view in pixels', 'turn 20 -10'],
+  ['lens', 'factor', 'Zoom by a positive ratio', 'lens 1.2'],
+  ['orbit', '[body]', 'Orbit here or travel to a body', 'orbit'],
+  ['walk', '', 'Walk on the ground here', 'walk'],
+  ['set', 'field value', 'Write a setting in its listed units', 'set params.seed 27'],
+  ['read', '[field]', 'Read a dotted state path or list settings with units', 'read camera.width'],
+  ['near', '[kind]', 'Find nearby bodies by surface distance', 'near --distance 100000000', 'kind distance'],
+  ['frame', '', 'Read counts, timings, outstanding work and errors', 'frame', 'out'],
+  ['lod', '[dust|gas|ionised|stars|ground]', 'Read resident cells, levels and changes', 'lod ground', 'out'],
+  ['views', '', 'List debug colours, numbers and availability', 'views'],
+  ['check', 'field[operator value]', 'Require a true field or compare using = != > >= < <=', 'check ground.settled --within 30', 'within'],
+  ['look', '[place or address]', 'Save a PNG of the engine or the page', 'look two-suns --size 128x96 --view patches --out a.png', capture, picture],
+  ['film', 'path.json', 'Draw a JSON array of command strings or arrays of commands, one frame per entry', 'film path.json --strip --out strip.png', capture + ' strip', picture],
+  ['compare', 'first second', 'Compare JSON answers, profiles or two PNG files', 'compare a.png b.png --out diff.png', 'out'],
+  ['buffer', 'list|read name', 'List buffers or decode rows by WGSL type or table prefix', 'buffer read "tile counts" --as u32 --rows 0:4', read + ' as rows out', picture],
+  ['texture', 'list|read name', 'Read layer zero as PNG or interleaved .f32', 'texture read "layer distance" --out depth.f32', read + ' out', picture],
+  ['shader', 'list|text kernel|run kernel', 'Inspect shaders or dispatch {entry,groups,bindings:{"0":{"0":{type:"f32",data:[1]}}}}', 'shader list', 'with out'],
+  ['pixel', 'x y', 'Inspect one camera pixel, origin at top left', 'pixel 30 40 --why', 'why'],
+  ['profile', 'cpu|frame|load [place]', 'Capture CPU samples, a frame or an arrival', 'profile cpu --seconds 5 --out run.cpuprofile', 'seconds out within', picture],
+  ['gen', 'explain [address]|trace|diff seed seed|diff a.json b.json|map [name]', 'Inspect generation, jobs, world maps or compare seeds or saved builds', 'gen explain system:42', 'out size within'],
+  ['physics', '[orbits|ground|light [x y]|ray [x y]|frames|shapes|sweep dx dy dz]', 'Inspect orbits and frames at a clock time, light at a pixel or a sweep in ground metres', 'physics orbits --at 3600', 'at out'],
+  ['page', '', 'Read interface, focus, held keys, log and storage', 'page', '', picture],
+  ['proof', '', 'Open the engine proof tour', 'proof', '', picture],
+  ['hunt', '[arguments]', 'Reserved for the vanishing hunter', 'hunt', '', []],
+];
+const subcommands = {
+  gen: { map:picture, trace:picture }, shader: { run:['twin','soft'] },
+};
+const parameters = {
+  goto: 'destination', go: 'destination|latitude:number:deg longitude?:number:deg height?:number:m',
+  tp: 'X:number:m-or-scene Y?:number:m-or-scene Z?:number:m-or-scene', time: 'action? seconds?:number:s',
+  speed: 'speed?:number:ratio', seed: 'seed?:integer|random', turn: 'dx:number:px dy?:number:px',
+  lens: 'factor:number:ratio', pixel:'x:integer:px y:integer:px', set: 'field value:setting:see-read',
+  near:'kind?', check:'condition', compare:'first:file second:file', film:'path:file',
+  buffer:'action name?', texture:'action name?', shader:'action kernel?', profile:'mode place?',
+  gen:'action address|map|seed?:string|integer otherSeed?:integer', physics:'action? x?:number:px-or-m y?:number:px-or-m z?:number:m',
+  look:'destination?', lod:'channel?', view:'name?', debug:'enabled?:boolean',
+};
+function argumentsOf(name,words) {
+  if (!words) return [];
+  return (parameters[name] ?? words.replace(/^\[(.*)\]$/,'$1?')).split(' ').map(spec=>{
+    const [key,type='string',unit] = spec.split(':');
+    return {word:key.replace(/\?$/,''), type, unit, optional:key.endsWith('?')};
+  });
+}
+const actions = {
+  buffer: { list:[0,0], read:[1] }, texture: { list:[0,0], read:[1] },
+  shader: { list:[0,0], text:[1], run:[1] }, profile: { cpu:[0,0], frame:[0,0], load:[0] },
+  gen: { explain:[0], trace:[0,0], map:[0], diff:[2,2] },
+  physics: { ground:[0,0], light:[0,2], shapes:[0,0], sweep:[3,3], frames:[0,0], orbits:[0,0], ray:[0,2] },
+};
+export const verbs = entries.map(([name, words, help, example, options = '', on = all]) => ({
+  name, words, help, example, on, arguments: argumentsOf(name,words),
+  options: Object.fromEntries(options.split(' ').filter(Boolean).map(k => [k, fields[k]])),
+  ...(actions[name] && {actions:Object.keys(actions[name])}),
+  ...(subcommands[name] && {devices:subcommands[name]}),
+}));
+export function devices({name,args}) {
+  const v = verbs.find(v=>v.name===name);
+  return v.devices?.[args[0]] ?? v.on;
+}
+export const common = Object.fromEntries(['on','soft','session','json','scene'].map(k => [k, fields[k]]));
+export const wordsOf = (s) => (s.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(w => w.replace(/^(['"])(.*)\1$/, '$2'));
+export function nearest(word, choices) {
+  const distance = candidate => {
+    let row = Array.from({ length: word.length + 1 }, (_, i) => i);
+    for (const c of candidate) {
+      const next = [row[0] + 1];
+      for (let i = 0; i < word.length; ++i) next.push(Math.min(row[i + 1] + 1, next[i] + 1, row[i] + Number(c !== word[i])));
+      row = next;
+    }
+    return row.at(-1);
+  };
+  return choices.map(s => [s, distance(s)]).sort((a,b) => a[1] - b[1])[0]?.[0] ?? 'help';
+}
+export function usage(message) { throw Object.assign(Error(message), { status: 2 }); }
+export function parse(argv) {
+  const args = [], flags = Object.create(null);
+  for (let i = 0; i < argv.length; ++i) {
+    const token = argv[i];
+    if (!token.startsWith('--')) { args.push(token); continue; }
+    const [key, value] = token.slice(2).split(/=(.*)/s);
+    if (!Object.hasOwn(fields,key)) usage(`Unknown --${key}. Try --${nearest(key, Object.keys(fields))}`);
+    if (key in flags) usage(`Use --${key} only once`);
+    if (fields[key] === 'flag') {
+      if (value !== undefined) usage(`Use --${key} alone`);
+      flags[key] = true;
+    } else {
+      const raw = value ?? argv[++i];
+      if (!raw || raw.startsWith('--')) usage(`Give --${key} a value in ${fields[key]}`);
+      flags[key] = raw;
+    }
+  }
+  const name = args.shift() ?? 'help', verb = verbs.find(v => v.name === name);
+  if (!verb) usage(`Unknown command ${name}. Try ${nearest(name, verbs.map(v => v.name))}`);
+  const allowed = { ...common, ...verb.options };
+  for (const k of Object.keys(flags)) if (!Object.hasOwn(allowed,k)) usage(`Use ${name} with ${Object.keys(allowed).map(k=>'--'+k).join(', ')}`);
+  if (flags.soft && flags.on && flags.on !== 'soft') usage('Choose --soft or --on, not both');
+  if (flags.soft) flags.on = 'soft';
+  if (name === 'open' && flags.view && !flags.on) flags.on = 'soft';
+  if (flags.on && !['chip','soft','twin'].includes(flags.on)) usage(`Try --on ${nearest(flags.on,['twin','soft','chip'])}`);
+  if (flags.march) {
+    if (flags.session || flags.on && flags.on !== 'soft' || !['split','whole'].includes(flags.march)) usage('Use --march split or --march whole when starting software');
+    flags.on = 'soft';
+  }
+  if (flags.size && !/^[1-9]\d{0,4}x[1-9]\d{0,4}$/.test(flags.size)) usage('Use --size WIDTHxHEIGHT in pixels');
+  for (const k of ['seconds','idle','within','height','at','distance']) if (k in flags && (!Number.isFinite(+flags[k]) || k !== 'at' && +flags[k] < 0 || ['idle','seconds','within'].includes(k) && +flags[k] > 2147483)) usage(`Give --${k} a valid number in ${fields[k]}`);
+  if (flags.before && flags.after) usage('Choose one of --before and --after');
+  if (flags.rows && (!/^\d+:\d+$/.test(flags.rows) || +flags.rows.split(':')[0] >= +flags.rows.split(':')[1])) usage('Use --rows START:END with END excluded');
+  if (name === 'close' && args.length === 1 && !flags.session) flags.session = args.shift();
+  if (flags.session && !/^[a-f0-9]{24}$/.test(flags.session)) usage('Use --session with the name returned by open');
+  if (flags.on && verb.on.length && !verb.on.includes(flags.on)) usage(name+' needs --on '+verb.on.join(' or --on '));
+  if (args.some(a=>!a.trim())) usage('Give a non-empty value. Try '+verb.example);
+  if (!verb.on.length) usage(`${name} is reserved. Run help for available commands`);
+  if ((!verb.words || name === 'close') && args.length || !args.length && verb.words && !verb.words.startsWith('[')) usage(`Try ${verb.example}`);
+  if (actions[name] && args.length) {
+    const [action,...values] = args;
+    if (!Object.hasOwn(actions[name],action)) usage(`Try ${name} ${nearest(action,verb.actions)}`);
+    const [min,max = Infinity] = actions[name][action];
+    if (values.length < min || values.length > max || ['ray','light'].includes(action) && values.length === 1)
+      usage(`Use ${name} ${verb.words}`);
+    if (action !== 'run' && flags.with) usage('Use --with with shader run');
+    if (action !== 'read' && (flags.rows || flags.as || flags.before || flags.after)) usage('Use '+name+' read NAME for a selection');
+    if (flags.at && !['orbits','frames'].includes(action)) usage('Use --at with physics orbits or frames');
+    if (['light','ray'].includes(action) && values.some(x=>!Number.isSafeInteger(+x) || +x<0)) usage('Give integer pixel coordinates');
+    if (action === 'sweep' && values.some(x=>!Number.isFinite(+x))) usage('Use physics sweep DX DY DZ in metres');
+    if (flags.seconds && action !== 'cpu') usage('Use --seconds with profile cpu');
+    if (action === 'run' && (!flags.with || flags.on === 'chip')) usage('Use shader run KERNEL --with rows.json --on twin or --on soft');
+    if (name === 'texture' && action === 'read' && !/\.(png|f32)$/.test(flags.out ?? '')) usage('Use --out FILE.png or FILE.f32');
+  }
+  if (['turn','lens','pixel','compare','film','help','speed','seed','debug','read','lod','near'].includes(name)) {
+    if (args.length > verb.arguments.length || args.length < verb.arguments.filter(x=>!x.optional).length) usage('Try '+verb.example);
+    for (const [i,arg] of args.entries()) {
+      const {type,unit} = verb.arguments[i];
+      if (type === 'number' && !Number.isFinite(+arg) || type === 'integer' && !Number.isSafeInteger(+arg))
+        usage(`Give ${name} a ${type} in ${unit}. Try ${verb.example}`);
+    }
+  }
+  if (name === 'go' && flags.height && args.length !== 2) usage('Use go LATITUDE LONGITUDE --height METRES in a system');
+  if (name === 'set' && args.length < 2) usage('Try '+verb.example);
+  if (name === 'time' && ['step','set'].includes(args[0]) && (args.length!==2 || !Number.isFinite(+args[1]))) usage('Use time '+args[0]+' SECONDS');
+  if (flags.idle && !+flags.idle || flags.seconds && !+flags.seconds || flags.within && !+flags.within && name !== 'check') usage('Give a positive duration in seconds');
+  return { name, args, flags };
+}

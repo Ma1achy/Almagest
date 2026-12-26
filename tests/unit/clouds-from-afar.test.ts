@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import glow from '../../src/shaders/photometric/volume/sample/glow.wgsl?raw';
-import subspans from '../../src/shaders/photometric/march/subspans.wgsl?raw';
-import cursor from '../../src/shaders/photometric/volume/sample/cursor.wgsl?raw';
-import gas from '../../src/shaders/photometric/volume/sample/gas.wgsl?raw';
-import origin from '../../src/photometric/volume/origin.ts?raw';
-import host from '../../src/photometric/volume/host.ts?raw';
-import volume from '../../src/photometric/dust-volume.ts?raw';
+import glow from '../../src/engine/volume/shaders/sample/glow.wgsl?raw';
+import subspans from '../../src/engine/volume/shaders/march/subspans.wgsl?raw';
+import cursor from '../../src/engine/volume/shaders/sample/cursor.wgsl?raw';
+import gas from '../../src/engine/volume/shaders/sample/gas.wgsl?raw';
+import origin from '../../src/engine/volume/origin.ts?raw';
+import host from '../../src/engine/volume/host.ts?raw';
+import volume from '../../src/engine/volume/dust-volume.ts?raw';
 import { cameraFrame, defaultCamera } from '../../src/core/camera';
-import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { SCENARIO_BY_ID } from '../../src/photometric/presets';
-import { prepareGasMaps } from '../../src/photometric/generator/accepted/gas-maps';
-import { TAU_PER_H } from '../../src/photometric/physics/dust/gas-map-parts';
-import { cloudsAt } from '../../src/photometric/volume/origin';
+import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
+import { SCENARIO_BY_ID } from '../../src/makers/galaxy/presets';
+import { prepareGasMaps } from '../../src/makers/galaxy/generator/accepted/gas-maps';
+import { TAU_PER_H } from '../../src/makers/galaxy/physics/dust/gas-map-parts';
+import { cloudsAt } from '../../src/engine/volume/origin';
 
 afterEach(() => new Promise<void>(done => { setTimeout(done); }));
 const galaxy = (more: object) => generateProceduralSplats({ ...SCENARIO_BY_ID.get('milky_way')!.params, ...more }).structureCtx;
@@ -48,9 +48,9 @@ describe('the giant clouds round the regions of the Milky Way with its groups pl
     }
     expect(step).toBeLessThan(.06); expect(at([0, 0, 7])[1]).toBe(1); expect(at([20, 0, 0])[1]).toBe(1);
     expect(origin).toContain('out.set(cloudsAt(row(VtSysRow.afar)[0]!, eye.map(x => x * kpcPerUnit!)), 4 * (VtSysRow.afar - VtSysRow.anchor));');
-    expect(host).toContain('eyes[i]!)'); expect(volume.match(/setOrigin\((this\.)?origin, /g)).toHaveLength(2);
+    expect(host).toContain('eyes[i]!)'); expect(volume.match(/setOrigin\((this\.motion\.)?origin, /g)).toHaveLength(2);
     // The march takes both numbers from that row.
-    expect(glow).toMatch(/vt_hit_add\(hits, tg, \(1\.0 - show\) \* \(1\.0 - vt_tables\[vt_systems\[sys\]\.tables\.x \+ VT_SYS_AFAR\]\.y\)/);
+    expect(glow).toMatch(/cloud_screen_add\(tg, \(1\.0 - show\) \* \(1\.0 - vt_tables\[vt_systems\[sys\]\.tables\.x \+ VT_SYS_AFAR\]\.y\)/);
     expect(gas.match(/g\.clumped \+= aux\.w \* edge \* \(1\.0 \+ vt_tables\[vt_systems\[sys\]\.tables\.x \+ VT_SYS_AFAR\]\.x\)/g)).toHaveLength(2);
   }, 120000);
 

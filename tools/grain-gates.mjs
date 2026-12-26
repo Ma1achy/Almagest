@@ -35,7 +35,7 @@ try {
   await page.route(root, route=>route.fulfill({contentType:'text/html',body:'<canvas width="512" height="512"></canvas>'}));
   await page.goto(root);
   await page.evaluate(async()=>{
-    const {PhotometricGalaxyRenderer}=await import('/src/photometric/renderer.ts');
+    const {PhotometricGalaxyRenderer}=await import('/src/engine/renderer.ts');
     const renderer=new PhotometricGalaxyRenderer(document.querySelector('canvas'));
     await renderer.init();
     window.__galaxyRenderer=renderer;
@@ -45,14 +45,14 @@ try {
     throw Error(await page.evaluate(()=>document.body.innerText.slice(0,450)));
   }
   const results = await page.evaluate(async () => {
-    const { SplatBufferWriter } = await import('/src/photometric/subsystems/writer.ts');
+    const { SplatBufferWriter } = await import('/src/makers/galaxy/subsystems/writer.ts');
     const { defaultCamera } = await import('/src/core/camera.ts');
-    const { SplatArchetype, SPLAT_RESIDUAL_FLOATS } = await import('/src/photometric/generated/abi.ts');
-    const { fluctuationGrid } = await import('/src/photometric/scene/stellar-luminosity.ts');
+    const { SplatArchetype, SPLAT_RESIDUAL_FLOATS } = await import('/src/generated/abi.ts');
+    const { fluctuationGrid } = await import('/src/makers/galaxy/scene/stellar-luminosity.ts');
     const { makeDefaultObs } = await import('/src/session/defaults.ts');
-    const { detectorUniforms, idealCamera } = await import('/src/photometric/observe/detector.ts');
-    const { PHYSICAL_CAMERA_PRESETS, PRESETS, SURVEY_PRESETS } = await import('/src/photometric/generated/config.ts');
-    const { skyAndLensingShaderCode } = await import('/src/photometric/sky-and-lensing-shader.ts');
+    const { detectorUniforms, idealCamera } = await import('/src/engine/camera/observe/detector.ts');
+    const { PHYSICAL_CAMERA_PRESETS, PRESETS, SURVEY_PRESETS } = await import('/src/engine/config.ts');
+    const { skyAndLensingShaderCode } = await import('/src/engine/light/sky/sky-and-lensing-shader.ts');
     const size=512, n=size**2;
     function stats(a,b=a,lag=1) {
       const mean=a.reduce((s,x)=>s+x,0)/n;

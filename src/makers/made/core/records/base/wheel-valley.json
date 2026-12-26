@@ -1,0 +1,10 @@
+{
+ "v": 1, "id": "wheel-valley",
+ "base": "a wheel ten thousand live in: one round valley under a glass roof, shield standing still about it",
+ "people": "people-2130", "seed": 75, "kind": "wheel",
+ "craft": { "strength": 2.0e8, "density": 2700, "piece": 20, "join": "weld", "cell": 0.3, "trad": 300 },
+ "need": { "crew": 10000, "each": 3000, "work": 1.0e7, "gravity": 9.5, "radius": 830, "length": 130, "pressure": 51700, "ground": 1100, "supply": 120, "sunlight": 2.2e8 },
+ "shape": { "tube": 65, "spokes": 6, "steps": 3, "glass": 0.33, "mirror": 420, "shield": 4.5e3 },
+ "uses": ["town", "farm", "town", "park", "town", "farm"], "ages": [1, 0.5, 0.5, 0.5, 0, 0],
+ "place": { "sun": 1361, "shade": 0.0, "sink": 150 }, "state": { "worn": 0.4, "done": 1 }
+}

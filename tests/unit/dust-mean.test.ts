@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DustVolume } from '../../src/photometric/dust-volume';
+import { DustVolume } from '../../src/engine/volume/dust-volume';
 
 // Record the actual bindings and encoded work across two row submits.
 // A frame-zero layer cache must capture the tent, not the raw march.
@@ -33,7 +33,7 @@ it('publishes the first tent directly and keeps the right layer across phases', 
     bandBgs: { get: () => ({}) }, kept: new Map([[0, { tex: plane('saved') }]]),
   });
   const b = {} as GPUBuffer;
-  dust.bind(b, b, b, b, b, {} as GPUTextureView, {} as GPUSampler);
+  dust.bind(b, b, b, b, b, b, {} as GPUTextureView, {} as GPUSampler);
   const volume = dust as unknown as {
     lastFrame: number;
     encodeUnits(e: typeof enc, groups: [number, number][]): void;

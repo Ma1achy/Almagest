@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "id": "torch",
+ "base": "a hundred and seventy tonnes of home to the great planet in four months",
+ "step": 6,
+ "people": "harbour-city-now",
+ "seed": 61,
+ "kind": "ship",
+ "when": 2100,
+ "craft": {
+  "join": "bolt",
+  "drive": "fusion",
+  "sym": 4,
+  "spin": 3.2
+ },
+ "need": {
+  "load": 40000,
+  "crew": 12,
+  "days": 120,
+  "speed": 200000.0,
+  "burn": 60,
+  "gravity": 2.0
+ },
+ "place": {
+  "sun": 50,
+  "shade": 0
+ },
+ "look": {},
+ "state": {}
+}

@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "id": "carried-door",
+ "base": "a hoop that is also at home; what flies is only the frame",
+ "step": 7,
+ "people": "harbour-city-now",
+ "seed": 75,
+ "kind": "ship",
+ "when": 3000,
+ "craft": {
+  "join": "bolt",
+  "drive": "bent",
+  "bend": "door",
+  "size": 120,
+  "sym": 4
+ },
+ "need": {
+  "crew": 20
+ },
+ "place": {},
+ "look": {},
+ "state": {},
+ "rule": "two places can be one place"
+}
