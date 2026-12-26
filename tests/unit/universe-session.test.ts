@@ -10,6 +10,8 @@ import type { FirstSky } from '../../src/universe/first-sky';
 import { between, keyOf, sceneSizes, spots, type Seen, type View } from '../../src/universe/sky';
 import type { Cone, Place } from '../../src/universe/interface';
 import { Shelf, type Room } from '../../src/engine/shelf';
+import { steps, UniverseClock, YEAR_S } from '../../src/universe/clock';
+import { TODAY } from '../../src/universe/now';
 import { pickRows } from '../../src/universe/catalogue';
 import type { Call } from '../../src/universe/pool';
 
@@ -191,4 +193,145 @@ describe('the scene among the galaxies of the catalogue', () => {
     expect(await visit('one')).toEqual([]); expect(await visit('one')).toEqual([[1, 2, 3]]); expect(await visit('two')).toEqual([]);
     expect([...all.keys()].map(k => k.split('|')[0])).toEqual(['one', 'two']);
   });
+});
+
+it('requests the new bare scene with its stars on the handover tick', async () => {
+  const h = host(), u = new Universe({ ...h, renderer: { ...h.renderer, bare: true } }, () => fake(), 1);
+  await u.open();
+  await until(u, () => u.last.count > 0);
+  const before = u.stage;
+  await u.flyTo({ galaxy: KEPT[1]!.at });
+  await until(u, () => u.stage !== before);
+  expect(u.empty).toBe(false);
+  const shown = [...u.flatRows().changes()].flatMap(edit => edit?.keys ?? []);
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown).not.toContain(u.stage.key);
+  u.close();
+});
+
+it('keeps the exact first record, companion search, streamed cone and sky mean by build and seed', async () => {
+  const cache = new Map<string, object>();
+  const room: Room = {
+    async get(k) { return structuredClone(cache.get(k)); },
+    async put(n, made) { cache.set(n.name, made); },
+    async touch() {}, async drop() {}, async notes() { return []; },
+  };
+  const visit = async (build: string, seed = 1, turn = false) => {
+    const asked: Call[] = [], h = host(), shelf = new Shelf(room);
+    const u = new Universe(h, () => fake(asked), 1, seed);
+    await u.remember(build, shelf);
+    await u.open(keyOf(HOME));
+    if (turn) h.camera.fovYDeg = 10;
+    u.tick(0);
+    await new Promise(r => setImmediate(r));
+    await shelf.settled();
+    expect(u.last.count).toBe(KEPT.length);
+    expect(u.trouble).toBe('');
+    u.close();
+    return asked.map(m => m.method).filter(m => m !== 'open').sort();
+  };
+  const cold = ['look', 'mean', 'record', 'stream'];
+  expect(await visit('one')).toEqual(cold);
+  expect(await visit('one')).toEqual([]);
+  expect(await visit('one', 1, true)).toContain('stream');
+  expect(await visit('two')).toEqual(cold);
+  expect(await visit('two', 7)).toEqual(cold);
+});
+
+it('reuses the preview pick and record without replacing a guest on an implicit start', async () => {
+  const cache = new Map<string, object>();
+  const shelf = new Shelf({ get: async name => structuredClone(cache.get(name)), put: async (note, value) => { cache.set(note.name, value); },
+    async touch() {}, async drop() {}, async notes() { return []; } });
+  const chosen = KEPT[1]!.at;
+  for (const preview of [true, false]) {
+    const asked: Call[] = [], h = host(), before = structuredClone(h.params);
+    const worker = fake(asked), post = worker.postMessage.bind(worker);
+    worker.postMessage = message => {
+      const call = message as Call;
+      if (call.method !== 'pick') return post(message);
+      asked.push(call);
+      worker.onmessage?.({ data: { id: call.id, value: chosen } });
+    };
+    const u = new Universe(h, () => worker, 1, 7);
+    await u.remember('same', shelf);
+    if (preview) await u.prepareStart('spiral');
+    await u.open(undefined, preview ? 'spiral' : undefined);
+    await shelf.settled();
+    expect(u.stage.key).toBe(keyOf(chosen));
+    expect(u.stage.own).toBe(!preview);
+    if (preview) expect(h.obs.universeAt).toBe(keyOf(chosen));
+    else expect(h.params).toEqual(before);
+    expect(asked.map(c => c.method).filter(m => m === 'pick' || m === 'record')).toEqual(preview ? ['pick', 'record'] : []);
+    u.close();
+  }
+});
+
+it('never replays an interrupted cone as a complete search', async () => {
+  const cache = new Map<string, object>();
+  const shelf = new Shelf({ get: async name => cache.get(name), put: async (note, value) => { cache.set(note.name, value); },
+    async touch() {}, async drop() {}, async notes() { return []; } });
+  const calls: Call[] = [], partial = fake(calls), post = partial.postMessage.bind(partial);
+  partial.postMessage = message => {
+    const { id, method } = message as Call;
+    if (method !== 'stream') return post(message);
+    partial.onmessage?.({ data: { id, more: true, value: pickRows(entries(), [0]) } });
+    first.watch = { survey() {} };
+    partial.onmessage?.({ data: { id } });
+  };
+  const first = new Universe(host(), () => partial, 1);
+  await first.remember('same', shelf);
+  await first.open(keyOf(HOME));
+  first.tick(0);
+  await new Promise(r => setImmediate(r));
+  await shelf.settled();
+  expect(calls.some(c => c.method === 'stop')).toBe(true);
+  expect(first.last.count).toBe(0);
+  first.close();
+  const asked: Call[] = [], second = new Universe(host(), () => fake(asked), 1);
+  await second.remember('same', shelf);
+  await second.open(keyOf(HOME));
+  second.tick(0);
+  await new Promise(r => setImmediate(r));
+  expect(asked.filter(q => q.method === 'stream')).toHaveLength(1);
+  expect(second.last.count).toBe(KEPT.length);
+  second.close();
+});
+
+it('keys shelf records, companions and first cones by epoch and publishes through each epoch store', async () => {
+  const cache = new Map<string, object>();
+  const room: Room = {
+    async get(k) { return structuredClone(cache.get(k)); },
+    async put(n, made) { cache.set(n.name, made); },
+    async touch() {}, async drop() {}, async notes() { return []; },
+  };
+  const past = steps(-1e9 * YEAR_S);
+  const visit = async (at: bigint, seekTo?: bigint) => {
+    const asked: Call[] = [], clock = new UniverseClock(), h = Object.assign(host(), { clock }), shelf = new Shelf(room);
+    clock.now = at;
+    const u = new Universe(h, () => fake(asked), 1, 1);
+    u.detect(1e9);
+    await u.remember('one', shelf);
+    await u.open(keyOf(HOME));
+    u.tick(0);
+    await new Promise(r => setImmediate(r));
+    await shelf.settled();
+    expect(u.last.count).toBe(KEPT.length);
+    expect(u.catalogue().list).toHaveLength(KEPT.length);
+    if (seekTo !== undefined) {
+      asked.length = 0;
+      clock.now = seekTo;
+      for (let i = 0; i < 3; i++) {
+        u.tick(0);
+        await new Promise(r => setImmediate(r));
+      }
+      expect(u.now).toBe(TODAY);
+      expect(u.catalogue().list).toHaveLength(KEPT.length);
+    }
+    u.close();
+    return asked.map(m => m.method).filter(m => m !== 'open').sort();
+  };
+  expect(await visit(0n)).toEqual(['look', 'mean', 'record', 'stream']);
+  expect(await visit(past)).toEqual(['look', 'record', 'stream']);
+  expect(await visit(past)).toEqual([]);
+  expect(await visit(past, 0n)).toEqual([]);
 });

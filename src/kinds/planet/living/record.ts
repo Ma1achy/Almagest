@@ -1,3 +1,5 @@
+import { nitrogen, seaAir, type Gases } from '../../../universe/systems/sea-air';
+export { nitrogen, seaAir, type Gases };
 /**
  * One record says what a living planet is: how much water, how warm, which air, how fast it turns, and a seed. Its land, its air,
  * its weather map, sea, clouds and bands all follow from it (docs/ports/port-living-planet.md). `fromBody` makes one from a body of a
@@ -11,8 +13,9 @@ import type { Air } from '../../../engine/body/air';
 import type { Land } from '../land/relief';
 
 /** Shares by number of molecules; what is missing to 1 is nitrogen. Water vapour is not counted: the weather gives it. */
-export interface Gases { co2?: number; o2?: number; ch4?: number; h2?: number; he?: number; so2?: number }
 export interface Planet {
+  crust?: import('../../../universe/elements').Inventory;
+  solution?: import('../../../universe/systems/layers').PlanetMix['solution'];
   seed: number;
   /** m s-2; Gyr */
   gravity: number; age: number;
@@ -59,8 +62,6 @@ export interface Planet {
 /** Which vapour can be a sea and clouds: water, where it is neither frozen through nor boiling. */
 export const wet = (p: Planet) => !p.giant && p.water > 0 && p.pressure > 1000 && p.warmth > 235 && p.warmth < 372 + 28 * Math.log10(p.pressure / 101325);
 
-export const nitrogen = (g: Gases) => 1 - (g.co2 ?? 0) - (g.o2 ?? 0) - (g.ch4 ?? 0) - (g.h2 ?? 0) - (g.he ?? 0) - (g.so2 ?? 0);
-
 /** kg a mole. */
 export function molar(g: Gases): number {
   const n2 = nitrogen(g);
@@ -89,23 +90,13 @@ export function airOf(p: Planet): Air | undefined {
 export const DROWNED_KM = -0.06;
 export const wetGround = (l: Land) => !!l.planet && wet(l.planet);
 /** Ground that knows its planet. The cratered world of kinds/planet/land/relief.ts is drawn where no water ever ran. */
-export const landOf = (p: Planet): Land | undefined => p.giant ? undefined : { seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), close: true, ...(wet(p) || p.pressure > 2e4 ? { planet: p } : {}) };
+export const landOf = (p: Planet): Land | undefined => p.giant ? undefined : { ...p.crust && { crust: p.crust }, seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), close: true, ...(wet(p) || p.pressure > 2e4 ? { planet: p } : {}) };
 
 /** Fields of a star system's body that a planet is read from. */
-export interface BodyLike { make: string; mass: number; radius: number; warmth: number; air: number; day: number; tilt: number; /** One face always to its star. */ still?: boolean }
+export interface BodyLike { mix?: import('../../../universe/systems/layers').PlanetMix; make: string; mass: number; radius: number; warmth: number; air: number; day: number; tilt: number; /** One face always to its star. */ still?: boolean }
 /** What a world's own past makes of its air and leaves. `world`: its seed in the chain; `star`: its sun's warmth, K; `light`: of its sun, over what the Earth gets. */
 export interface Past { world: number; star: number; light: number }
 const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-/**
- * Air of a world with a sea. Leaves need air with oxygen, and oxygen comes only when life has filled all that takes it up: some 2.3 billion years here, sooner or later elsewhere, and life itself takes its time.
- * Before that the air has carbon dioxide and, where there is life, marsh gas and its haze. Rock takes carbon dioxide out of warm wet air, so what gets little light keeps much of it (Walker, Hays and Kasting 1981).
- * One world is known: the spread about it is OURS.
- */
-export function seaAir(past: Past, ageGyr: number): { gases: Gases; haze: number; hazeKind: Planet['hazeKind'] } {
-  const s = childOf(past.world, 'land', 1), u = (n: string) => draw(s, `air.${n}`), rise = 1.1 + 3.2 * u('oxygen') ** 1.3, up = step(rise - 0.3, rise + 0.5, ageGyr), begun = ageGyr > 0.3 + 1.2 * u('begins');
-  const co2 = Math.min(0.8, 4e-4 * 10 ** (3 * step(0.95, 0.45, past.light) + 1.2 * (u('rock') - 0.5) + 1.3 * (1 - up))), o2 = up * (0.06 + 0.28 * u('leaves')), ch4 = begun && up < 0.5 ? 0.002 * u('marsh') : 0, thick = ch4 > 0.001;
-  return { gases: { ...o2 > 0.005 && { o2: Number(o2.toFixed(3)) }, co2: Number(co2.toPrecision(3)), ...ch4 > 0 && { ch4: Number(ch4.toPrecision(2)) } }, haze: Number((thick ? 0.2 + 0.4 * u('haze') : 0.05 + 0.22 * u('haze') ** 1.5).toFixed(3)), hazeKind: thick ? 'tar' : (['salt', 'damp', 'clear', 'spray'] as const)[Math.floor(4 * u('grain'))]! };
-}
 /** The pigments that a world's plants share, by the light they live on: under a red star next to all of it is needed and leaves are near black, under a white one the blue is too much and is screened by yellow (Kiang and others 2007). Its kinds differ about this. */
 export function leafOf(past: Past): Pigment {
   const s = childOf(past.world, 'community'), u = (n: string) => draw(s, `leaf.${n}`), red = step(4700, 3300, past.star), white = step(6300, 7600, past.star), dim = step(0.8, 0.35, past.light);
@@ -114,9 +105,9 @@ export function leafOf(past: Past): Pigment {
 /** What a body of a star system's record is as a planet. The gases follow from how much air there is and how warm it is (OURS: the solar system's planets put in order). */
 export function fromBody(b: BodyLike, seed: number, ageGyr: number, past?: Past): Planet {
   const giant = b.make === 'giant' || b.make === 'neptune', cold = b.warmth < 150, sea = b.make === 'sea';
-  const gases: Gases = giant ? { h2: 0.86, he: 0.136, ch4: 0.003 } : cold ? { ch4: 0.03 } : sea ? { o2: 0.2, co2: 0.0004 } : { co2: 0.95 };
-  return { seed, gravity: gravity(b), age: ageGyr, water: sea ? 0.5 + 0.42 * ((seed * 0.61803398875) % 1) : 0, warmth: b.warmth, pressure: b.air, gases, haze: giant ? 0 : cold ? 3 : sea ? 0.12 : 0.4 * Math.min(1, b.air / 700),
-    hazeKind: cold ? 'tar' : sea ? 'salt' : 'dust', ...(sea && !cold && past ? { ...seaAir(past, ageGyr), leaf: leafOf(past), past } : {}), day: Math.abs(b.day), tilt: b.tilt, ...(giant ? { giant: true } : {}), ...(b.still ? { still: true } : {}) };
+  const gases: Gases = b.mix?.gases ?? (giant ? { h2: 0.86, he: 0.136, ch4: 0.003 } : cold ? { ch4: 0.03 } : sea ? { o2: 0.2, co2: 0.0004 } : { co2: 0.95 });
+  return { seed, ...b.mix && !giant && { crust: b.mix.layers.crust, solution: b.mix.solution }, gravity: gravity(b), age: ageGyr, water: sea ? 0.5 + 0.42 * ((seed * 0.61803398875) % 1) : 0, warmth: b.warmth, pressure: b.air, gases, haze: giant ? 0 : cold ? 3 : sea ? 0.12 : 0.4 * Math.min(1, b.air / 700),
+    hazeKind: cold ? 'tar' : sea ? 'salt' : 'dust', ...(sea && !cold && past ? { ...(b.mix?.climate ?? seaAir(past, ageGyr)), leaf: leafOf(past), past } : {}), day: Math.abs(b.day), tilt: b.tilt, ...(giant ? { giant: true } : {}), ...(b.still ? { still: true } : {}) };
 }
 
 /** The first four, on which everything is tried. */

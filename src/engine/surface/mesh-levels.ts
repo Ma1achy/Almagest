@@ -1,0 +1,153 @@
+import { clusterLevel } from './cluster-levels';
+import { meshId } from './prebuilt';
+import type { Kind, Level, LevelMesh, Made } from '../kind';
+import { madeBytes, recordText, type Job } from '../jobs';
+import { facesOf } from '../solid/bodies';
+import { identical, measure, type SurfaceError } from './measure';
+import { reduce, triangleTarget, type MeshRows } from './reduce';
+
+export const MESH_VERSION = 'surface-2';
+
+interface MeshRecipe<Q> {
+  names: readonly (string | null)[];
+  estimateMs: number;
+  make: (record: Q, level: number) => Made;
+  rows?: MeshRows | ((made: Made) => MeshRows);
+  radiusPx?: (level: number) => number | undefined;
+  compare?: (near: Made, other: Made, record: Q, reference: (slot: number) => Made) => SurfaceError;
+  referenceSlot?: number;
+  together?: { base: number; compare: (near: Made, other: Made, nearBase: Made, otherBase: Made, record: Q) => SurfaceError };
+  omission?: { base: number; measureM: (base: Made, extra: Made) => number };
+  clustered?: true;
+}
+interface Recipe<R, Q> {
+  version: string;
+  of(record: R): Q;
+  scale?(record: R): number;
+  featureM(record: R, level: number): number;
+  bytes?(record: R, level: number): number;
+  start: readonly { corners: number[] }[];
+  whole?: number;
+  meshes: readonly MeshRecipe<Q>[];
+}
+const kept = new Map<string, { owner: object; mesh: Made }>();
+const copyMesh = (m: Made): Made => ({ ...m, index: m.index.slice(), words: m.words.slice() });
+let bytes = 0;
+// source: at most a quarter of the surface pool (pool.ts) per worker.
+const MAX_BYTES = 32 * 2 ** 20;
+export function sharedMesh(owner: object, key: string, make: () => Made): Made {
+  const old = kept.get(key);
+  const m = old?.owner === owner ? old.mesh : make();
+  if (old) { kept.delete(key); bytes -= madeBytes(old.mesh); }
+  bytes += madeBytes(m);
+  kept.set(key, { owner, mesh: m });
+  while (bytes > MAX_BYTES) {
+    const first = kept.keys().next().value!;
+    bytes -= madeBytes(kept.get(first)!.mesh);
+    kept.delete(first);
+  }
+  return m;
+}
+
+function hand(key: string): string {
+  return 'levels-' + meshId(key) % 64;
+}
+
+export function meshLevels<R extends object, Q extends object>(recipe: Recipe<R, Q>):
+  Pick<Kind<any, R>, 'jobs' | 'levels' | 'detailScale'> {
+  const { meshes, start, of, scale, featureM } = recipe;
+  const count = start.length + meshes[0]!.names.length;
+  const lastOf = meshes.map(({ names }) => names.reduce((last, name, i) => name ? i : last, -1));
+  const version = MESH_VERSION + '|' + recipe.version;
+  const shared = (key: string, make: () => Made) => sharedMesh(recipe, key, make);
+  const jobs: Record<string, Job<Q, Made> & { of(record: R): Q }> = {};
+  const candidate = (slot: number, record: Q, level: number) => {
+    const mesh = meshes[slot]!, step = level - start.length;
+    const make = () => {
+      const made = mesh.make(record, level), radiusPx = mesh.radiusPx?.(level);
+      const layout = typeof mesh.rows === 'function' ? mesh.rows(made) : mesh.rows;
+      return radiusPx !== undefined && layout ? reduce(made, layout, triangleTarget(radiusPx, made.index.length / 3)) : made;
+    };
+    if (!meshes.some(m => m.together?.base === slot && m.names[step])) return make();
+    const m = shared(version + '|' + slot + '/' + step + '|' + recordText(record), make);
+    return copyMesh(m);
+  };
+  meshes.forEach((mesh, slot) => {
+    if (mesh.names.length + start.length !== count) throw new Error('Give each mesh the same number of steps, with null for unused steps');
+    const source = meshes[mesh.referenceSlot ?? slot]!;
+    const last = lastOf[mesh.referenceSlot ?? slot]!;
+    if (last < 0) return;
+    mesh.names.forEach((name, i) => {
+      if (!name || mesh.names.lastIndexOf(name) !== i) return;
+      if (jobs[name]) throw new Error('Use a distinct job name for each mesh');
+      const level = start.length + i;
+      jobs[name] = {
+        of, estimateMs: mesh.estimateMs, keep: version,
+        alone: record => hand(version + recordText(record)),
+        run(record) {
+          const reference = (index: number) => shared(version + '|' + index + '|' + recordText(record), () => {
+            const part = meshes[index]!;
+            const step = lastOf[index]!;
+            if (step < 0) throw new Error('Use a mesh with a near form as the reference');
+            return part.make(record, start.length + step);
+          });
+          const near = reference(mesh.referenceSlot ?? slot);
+          if (mesh.clustered) {
+            const rows = typeof mesh.rows === 'function' ? mesh.rows(near) : mesh.rows;
+            if (!rows) throw new Error('Give a row layout for mesh clusters');
+            return clusterLevel(near, rows, mesh.radiusPx!(level) ?? Infinity);
+          }
+          if (i === last && source === mesh) {
+            let error = identical;
+            if (mesh.omission) {
+              const { base, measureM } = mesh.omission;
+              const main = reference(base);
+              error = { ...identical, omittedM: measureM(main, near) };
+            }
+            return { ...copyMesh(near), error };
+          }
+          const made = candidate(slot, record, level);
+          const other = made.words.buffer === near.words.buffer || made.index.buffer === near.index.buffer ? copyMesh(made) : made;
+          const rows = (m: Made) => typeof mesh.rows === 'function' ? mesh.rows(m) : mesh.rows;
+          const otherRows = rows(other), nearRows = rows(near);
+          if (mesh.together) {
+            const { base, compare } = mesh.together;
+            const full = reference(base);
+            const part = candidate(base, record, level);
+            return { ...other, error: compare(near, other, full, part, record) };
+          }
+          if (mesh.compare) return { ...other, error: mesh.compare(near, other, record, reference) };
+          if (!nearRows || !otherRows) throw new Error('Give the vertex layout or a comparison for packed forms');
+          const error = measure(facesOf(near, nearRows.stride, nearRows.head), facesOf(other, otherRows.stride, otherRows.head));
+          return { ...other, error };
+        },
+      };
+    });
+  });
+  const levels: Level<R>[] = Array.from({ length: count }, (_, level) => {
+    const parts = meshes.map(({ names, omission, together }, i): LevelMesh => {
+      const name = names[level - start.length];
+      if (name) return { needs: { job: name }, ...together && { measuresWhole: true as const } };
+      return { corners: start[level]?.corners[i] ?? 0, ...omission && level >= start.length && { omitted: names.at(-1)! } };
+    });
+    return {
+      ...parts[0], more: parts.slice(1), ...(level < (recipe.whole ?? 0) && { whole: true as const }),
+      error: r => ({ lengthM: featureM(r, level), light: 0 }), bytes: r => recipe.bytes?.(r, level) ?? 0,
+    };
+  });
+  return { jobs, levels, detailScale: scale ?? (() => 1) };
+}
+
+export function automaticLevels<R extends object>(options: {
+  version: string; corners: number; estimateMs: number; make(record: R): Made;
+  rows: MeshRows; reachM(record: R): number; radiiPx?: readonly number[];
+}) {
+  const radii = [...options.radiiPx ?? [8, 16, 32, 64, 128, 256], Infinity];
+  if (radii.some((x, i) => !(x > (radii[i - 1] ?? 0)))) throw new Error('Supply increasing positive radii in pixels');
+  return meshLevels<R, R>({
+    version: options.version + '-clusters-' + radii.join(','), of: r => r, start: [{ corners: [options.corners] }],
+    featureM: (r, l) => options.reachM(r) / (l ? radii[l - 1]! : 1),
+    meshes: [{ names: radii.map((_, i) => 'surface' + (i + 1)), make: options.make, rows: options.rows,
+      estimateMs: options.estimateMs, clustered: true, radiusPx: l => radii[l - 1] }],
+  });
+}

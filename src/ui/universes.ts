@@ -1,5 +1,6 @@
 /** The universes somebody made on this device: a name, a seed, where they were last. The seed alone makes it; the rest is for finding it again. */
 import type { Start } from '../session/universe';
+import { validMoment } from '../universe/clock';
 import { commonIn, setCommon, type Settings } from '../universe/common';
 import { USUAL_UNIVERSE, isUniverse } from '../names/universe';
 import type { SavedView } from './engine';
@@ -10,7 +11,7 @@ export const STARTING: readonly [Start, string][] = [['spiral', 'Spiral galaxy']
 const SHELF = 'almagest.universes', LEFT = 'almagest.left', MOST = 200;
 /** Where one was when the page was left: the view, and the number of the saved universe. */
 export interface Left { made: number; view: SavedView }
-const readView = (v: unknown): SavedView | undefined => { const x = v as SavedView | null; return x && typeof x === 'object' && typeof x.hash === 'string' && x.hash.length < 2 ** 20 && /^-?\d{1,30}$/.test(String(x.moment)) ? x : undefined; };
+const readView = (v: unknown): SavedView | undefined => { const x = v as SavedView | null; return x && typeof x === 'object' && typeof x.hash === 'string' && x.hash.length < 2 ** 20 && validMoment(x.moment) ? x : undefined; };
 export const FIRST: Made = { id: 0, name: 'First', seed: USUAL_UNIVERSE, start: 'spiral' };
 
 const text = (x: unknown) => typeof x === 'string' ? x.trim().slice(0, 40) : '';

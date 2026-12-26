@@ -1,7 +1,8 @@
 /** Discs under falling gas, held against the third renderer of cloud/discs-systems (tools/birth/reference-field.py): the core by numbers, the shader's march on the processor, whole rays through tables as the page makes them. */
 import { describe, expect, test } from 'vitest';
 import { fieldAt, fieldRow, fieldSoft, fieldWarm, fieldWarmed, type Room } from '../../src/kinds/young-disc/core';
-import { FIELDS, FieldTables, fieldNumbers, fieldRows, heatNumbers, planOf, type FieldKind, type Plan } from '../../src/kinds/young-disc/field';
+import { FieldTables, fieldNumbers, fieldRows, heatNumbers, planOf, type Plan } from '../../src/kinds/young-disc/field';
+import { FIELDS, type FieldKind } from '../../src/universe/systems/field-discs';
 import { BIRTH_JOBS, tell } from '../../src/kinds/young-disc/jobs';
 import type { Crew } from '../../src/engine/jobs';
 import wgsl from '../../src/kinds/young-disc/shaders/field.wgsl?raw';

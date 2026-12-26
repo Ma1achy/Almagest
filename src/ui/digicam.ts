@@ -27,7 +27,6 @@ import type { DayPage } from './day-page';
 import type { GuidePage } from './guide-page';
 import type { CameraPage } from './camera-page';
 import type { ChangesPage } from './changes-page';
-import { zip } from './zip';
 // The engine and all that comes with it is loaded after the interface: only its types here.
 import { albumLines, choicesOf, proofRows, rowOf, type Edits, type Picture, type Row } from './rows';
 import type { Control } from './schema';
@@ -213,7 +212,7 @@ export class Digicam {
   /** The page opens: one dark screen with the mark and the bar, and nothing answers yet. */
   begin(stored = false) { this.opening = 'shut'; this.wait.begin(stored); this.touch(); }
   /** The first whole picture stands. It opens once that has come to rest, or after a while on a slow machine. */
-  stands() { if (this.opening !== 'shut') { this.wait.stop(); return; } this.wait.stands(); this.later('open', REST_MS, () => this.reveal()); this.touch(); }
+  stands() { this.wait.stands(); if (this.opening !== 'shut') { this.wait.stop(); return; } this.later('open', REST_MS, () => this.reveal()); this.touch(); }
   /** One soft fade into the picture. */
   reveal() { if (this.opening !== 'shut') return; this.never('open'); this.wait.opens(); this.opening = 'fading'; this.out.unveil?.(true); this.later('opened', FADE_MS, () => this.opened()); this.touch(); }
   /** At once, without a picture: something went wrong and says so. */
@@ -422,6 +421,7 @@ export class Digicam {
     const { on, graph, stages } = this.tools, e = this.engine, line = (id: 'numbers' | 'graph' | 'stages' | 'report' | 'record', name: string, does: string, lit?: boolean): Row => { const k = this.sign(id); return { id: 'tool-' + id, name, ...(k ? { text: k, caps: [k] } : {}), lit, run: () => this.instrument(id), does }; };
     const suites = (this.out.benchmark?.suites ?? []).map(([id, name], i): Row => { const ask = this.sure === id, k = i ? '' : this.sign('bench'); return { id: 'bench-' + id, name: ask ? `Start ${name.toLowerCase()} now?` : name, ...(k && !ask ? { text: k, caps: [k] } : {}), run: () => { if (ask) { this.sure = ''; this.menu?.leave(); this.out.benchmark!.run(id); } else { this.sure = id; this.sound('detent'); } }, does: ask ? 'Start' : 'Run' }; });
     return [line('numbers', 'Numbers', on ? 'Off' : 'On', on), line('graph', 'Graph', graph && on ? 'Off' : 'On', on && graph), line('stages', 'Parts', stages && on ? 'Off' : 'On', on && stages), line('report', 'Copy report', 'Copy'), line('record', 'Record a minute', 'Begin'),
+      { id: 'tool-agent', name: 'Let an agent in', does: 'Connect', run: () => this.heard(import('../app/agent-tab').then(a => a.shareTab()), 'Cannot connect to agent') },
       ...proofRows(this, suites),
       ...(e ? [{ id: 'head-views', name: 'Views and switches', head: true } as Row, ...this.section(c => c.tab === 'analysis' && !['qualityTier', 'systemBodies'].includes(c.id), true)] : [])];
   }
@@ -473,7 +473,11 @@ export class Digicam {
     try {
       for (const f of files) { const c = await this.photos!.outgoing(f.of); f.file = c.file; if (!c.sure) unsure++; }
       if (files.length === 1) this.out.download(files[0]!.file, files[0]!.name);
-      else { this.tell('Saving ' + files.length, 'white', 60000); this.out.download(await zip(files), `almagest-pictures-${files.length}.zip`); }
+      else {
+        this.tell('Saving ' + files.length, 'white', 60000);
+        const { zip } = await import('./zip');
+        this.out.download(await zip(files), `almagest-pictures-${files.length}.zip`);
+      }
     } catch { this.sound('no'); this.tell('Not saved', 'amber'); return; }
     if (page) { delete page.chosen; this.touch(); }
     this.sound('ok');

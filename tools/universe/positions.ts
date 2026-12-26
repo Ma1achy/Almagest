@@ -7,7 +7,7 @@ import { ETA_NOW } from '../../src/universe/cosmology';
 import { HOME } from '../../src/universe/home';
 import type { Address, Cone, FarEntries, Vec3 } from '../../src/universe/interface';
 import { HEADER_BYTES, keyOf, SKY_ROOM, type View } from '../../src/universe/sky';
-import { FIELD_PIXELS, FIELD_SEARCH_R, FIELD_SIDE_DEG, FIELD_DEPTH_R, MARK_COLOURS, SKY_MAP_R, fieldReport, wholeSky } from '../../src/universe/survey';
+import { FIELD_PIXELS, FIELD_SEARCH_R, FIELD_SIDE_DEG, FIELD_DEPTH_R, MARK_COLOURS, SKY_MAP_R, fieldReport, wholeSky } from '../../src/universe/field-survey';
 
 // source: hst_acs_bvi in engine/config.ts.
 const waves = [.797339, .580926, .434162];

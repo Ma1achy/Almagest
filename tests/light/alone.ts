@@ -11,7 +11,7 @@ import { heightsOf } from '../../src/engine/body/arrive';
 import { world, type World } from '../../src/kinds/planet/land/relief';
 import type { V3 } from '../../src/core/sunlight';
 import type { Lamp } from '../../src/engine/body/lamps';
-import { answer, type StandJob } from '../../src/engine/body/arrive-worker';
+import { answer, type StandJob } from '../../src/engine/body/arrive-work';
 import { viewAxes } from '../../src/engine/body/frame';
 import { flightFrames } from '../../src/universe/scene-frames';
 import { FILM, GREY, filmTone, filmUse, litKey } from '../../src/engine/camera/graph/film-curve';

@@ -14,7 +14,7 @@ import type { GasTextures } from '../../physics/dust/gas-compute';
 
 const turn = Math.PI * 2;
 
-function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: number) {
+export function acceptedInputs(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: number) {
   const { rows, ...header } = prepareGasMaps(gas, ctx, n, n, true);
   const { bar, profiles: g } = gas.tables, model = gas.model;
   const patterns = armPatterns(ctx);
@@ -77,7 +77,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
       smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, 0, 0,
     );
   }
-  return { ...header, data: new Float32Array(data), list: new Float32Array(list), count: patterns.length };
+  return { ...header, rows, data: new Float32Array(data), list: new Float32Array(list), count: patterns.length };
 }
 
 /** The two passes of the accepted maps. `outputs` makes the textures they write; the caller submits nothing. */
@@ -85,8 +85,8 @@ export async function acceptedGasPasses(device: GPUDevice, outputs: (n: number, 
   const module = device.createShaderModule({ code: source, label: 'Gas map rasteriser, accepted' });
   const pipeline = (entryPoint: string) => computePipeline(device, `gas accepted ${entryPoint}`, { layout: 'auto', compute: { module, entryPoint }, label: entryPoint });
   const [rings, finish] = await Promise.all([pipeline('rings'), pipeline('finish')]);
-  return (gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: number): GasTextures => {
-    const { data, list, params, clouds, count } = descriptors(gas, ctx, n), rows = upload(data), sparse = upload(list);
+  return (inputs: Pick<ReturnType<typeof acceptedInputs>, 'data' | 'list' | 'params' | 'clouds' | 'count'>, n: number): GasTextures => {
+    const { data, list, params, clouds, count } = inputs, rows = upload(data), sparse = upload(list);
     const weights = device.createBuffer({ label: 'gas map weights', size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE }), result = outputs(n, params, clouds), encoder = device.createCommandEncoder();
     const dispatch = (pipe: GPUComputePipeline, entries: GPUBindGroupEntry[], x: number, y: number) => {
       const pass = encoder.beginComputePass();

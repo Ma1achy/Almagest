@@ -5,7 +5,7 @@
     "alexa65_rgb": {
       "label":"IMAX digital (Alexa 65)", "camera":"alexa65",
       "bandIds":["hst.acs.f625w","hst.acs.f555w","hst.acs.f435w"],
-      "displayPsfSigmaPx":0, "description":"Visible RGB passband proxies for A3X. No measured CFA response."
+      "description":"Visible RGB passband proxies for A3X. No measured CFA response."
     },
     "hst_true_halpha": {
       "id": "hst_true_halpha",
@@ -15,7 +15,6 @@
         "hst.acs.f606w",
         "hst.acs.f435w"
       ],
-      "displayPsfSigmaPx": 0.52,
       "displayWeightsRgb": [
         0.68,
         1.02,
@@ -50,7 +49,6 @@
         "jwst.miri.f770w",
         "jwst.nircam.f200w"
       ],
-      "displayPsfSigmaPx": 0.58,
       "displayWeightsRgb": [
         0.86,
         0.84,
@@ -109,7 +107,6 @@
         "sdss.r",
         "sdss.g"
       ],
-      "displayPsfSigmaPx": 1.02,
       "displayWeightsRgb": [
         0.74,
         1,
@@ -129,7 +126,6 @@
         "jwst.nircam.f200w",
         "jwst.nircam.f115w"
       ],
-      "displayPsfSigmaPx": 0.54,
       "displayWeightsRgb": [
         1.32,
         0.78,
@@ -148,7 +144,6 @@
         "jwst.miri.f1130w",
         "jwst.miri.f770w"
       ],
-      "displayPsfSigmaPx": 0.78,
       "displayWeightsRgb": [
         1.24,
         0.88,
@@ -195,7 +190,6 @@
         "galex.nuv",
         "galex.fuv"
       ],
-      "displayPsfSigmaPx": 1.35,
       "displayWeightsRgb": [
         0.86,
         1,
@@ -216,7 +210,6 @@
         "euclid.nisp.y",
         "euclid.vis"
       ],
-      "displayPsfSigmaPx": 0.56,
       "displayWeightsRgb": [
         0.54,
         0.8,
@@ -235,7 +228,6 @@
         "roman.wfi.f129",
         "roman.wfi.f087"
       ],
-      "displayPsfSigmaPx": 0.42,
       "displayWeightsRgb": [
         1.06,
         0.88,
@@ -287,7 +279,6 @@
         "roman.wfi.f158",
         "jwst.nircam.f115w"
       ],
-      "displayPsfSigmaPx": 0.64,
       "displayWeightsRgb": [
         1.12,
         0.86,

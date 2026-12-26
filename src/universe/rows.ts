@@ -1,0 +1,24 @@
+import { TILE, type Address, type FarEntries, type Vec3 } from './interface';
+
+export function cellIndex(index: number) {
+  if (index !== (index | 0)) throw new RangeError('Outside the catalogue. Cell numbers must fit in 32 signed bits.');
+  return index;
+}
+
+export function checkTile(cell: Vec3, spacingMpc: number) {
+  for (const index of cell) {
+    cellIndex(index * TILE);
+    cellIndex(Math.floor(index * TILE * spacingMpc));
+  }
+}
+
+export function compareAddress(a: Address, b: Address) {
+  const cell = a.level - b.level || a.cell[0] - b.cell[0] || a.cell[1] - b.cell[1] || a.cell[2] - b.cell[2];
+  if (cell) return cell;
+  const count = Math.min(a.path.length, b.path.length);
+  for (let i = 0; i < count; i++) if (a.path[i] !== b.path[i]) return a.path[i]! - b.path[i]!;
+  return a.path.length - b.path.length;
+}
+
+export const keyOf = (a: Address) => `${a.level}/${a.cell.join('/')}/${a.path.join('/')}`;
+export const addressRow = (e: FarEntries, i: number): Address => ({ level: e.address[7 * i]!, cell: [e.address[7 * i + 1]!, e.address[7 * i + 2]!, e.address[7 * i + 3]!], path: [...e.address.subarray(7 * i + 4, 7 * i + 7)].filter(v => v >= 0) });

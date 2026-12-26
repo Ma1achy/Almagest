@@ -82,8 +82,8 @@ const bands = registry.filters.map(f => {
 const byId = Object.fromEntries(bands.map(b => [b.id,b]));
 const recipes = Object.fromEntries(registry.proposed_survey_presets.map(p => [p.id,p]));
 const result = {};
-for (const [id, style] of Object.entries({...surveys, ...proposals})) {
-  const recipe = recipes[style.recipe ?? id];
+for (const [id, { recipe: recipeId, ...style }] of Object.entries({...surveys, ...proposals})) {
+  const recipe = recipes[recipeId ?? id];
   const camera = style.camera ?? Object.keys(devices).find(k => devices[k].instrument === recipe.instruments[0]);
   const bandIds = style.bandIds ?? recipe.rgb.map(channel => channel[0]);
   const wavelengthsUm = bandIds.map(key => byId[key].effectiveWavelengthUm);
@@ -92,7 +92,7 @@ for (const [id, style] of Object.entries({...surveys, ...proposals})) {
       bandId, weight:recipe.weights?.['RGB'[i]]?.[bandId] ?? 1 / row.length,
     }))) : undefined);
   const defaultSpikeMode = cameras[camera].spikeMode;
-  result[id] = {displayWeightsRgb:[1,1,1], displayGain:.44, displayPsfSigmaPx:.52, luptonQ:8,
+  result[id] = {displayWeightsRgb:[1,1,1], displayGain:.44, luptonQ:8,
     description:recipe?.composite, ...style, id, camera, bandIds, wavelengthsUm, channelMix, defaultSpikeMode,
     bandLabels:bandIds.map((band,i) => channelMix?.[i].map(t => t.bandId).join(' + ') ?? band)};
 }

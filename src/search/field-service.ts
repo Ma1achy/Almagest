@@ -13,6 +13,7 @@ export function fieldService() {
     }
     if (!host || place !== at) {
       host = source.host(address);
+      source = host.source;
       place = at;
     }
     return fieldPage(host, field, view);

@@ -3,10 +3,15 @@
  * planets, ice beyond the snow line, moons from discs, impacts and capture) and cloud/many-suns (orbit.rs: how many stars, how wide). Made once; what
  * would not last is calmed or left out before anyone sees it (stable.ts). Every body draws by a number of its own, sort and place in its family, never by its place in a list: one more changes no other.
  */
+import { enrich } from '../elements';
+import { solar } from '../solar';
+import { birthDisc } from './birth-disc';
+import { BACK, ground, planet } from './planet';
+import { feedSeeds, type Seedling } from './seeds';
 import * as det from '../det';
 import { childOf } from '../../core/chain';
-import { balance, dwarf, radiusOf, redLight, solid, starOf } from './bodies';
-import { ingredients, planetChances, satelliteChances, type Sort, type SystemBirth } from './ingredients';
+import { balance, dwarf, redLight, solid, starOf } from './bodies';
+import { planetChances, satelliteChances, type SystemBirth } from './ingredients';
 import { KEPT } from './kept';
 import { fedHeat, feeding, leavings, spunUp, widowed } from './remnant';
 import { acos, Chance, clamp, lg, poisson, power, rayleigh, S, smooth, ten } from './chance';
@@ -17,10 +22,9 @@ import { isSun, sunSystem } from './suns';
 import { isPair, pairSystem } from './feeding';
 import { gassySystem, isGassy } from './gassy';
 import { crowded, hill, room, threeStars } from './stable';
-import { AU, DAY, EARTH_KG, EARTH_M, G, SUN_KG, SUN_M, kepler3, luminosity, massOf, shortestDay, starsUnder, STEFAN, type Belt, type Body, type Make, type Orbit, type Pair, type Spec, type StarSystem } from './record';
+import { AU, DAY, EARTH_KG, EARTH_M, G, SUN_KG, SUN_M, kepler3, luminosity, massOf, shortestDay, starsUnder, STEFAN, type Belt, type Body, type Orbit, type Pair, type Spec, type StarSystem } from './record';
 
 const TAU = 2 * Math.PI, SUN_W = 3.828e26, EARTHS = SUN_KG / EARTH_KG, JUP = 317.83, pow = det.pow;
-interface Seedling { a: number; m: number; e: number | null; sort: Sort; /** Its number for ever. */ own: number }
 /** First numbers of the sorts, of twins, and of what else a system holds; a star has its letter's. */
 const OWN = { hot: 0, giant: 8, tight: 16, rocky: 32, icy: 48, twin: 64 } as const, WORLDS = 64, SMALL = 2048, COMETS = 4096;
 /** Share of the stars beside a neutron star or a hole that came near it through its last swelling. OURS, set so that some 1,300 holes in a galaxy like the Milky Way are fed (Corral-Santana and others 2016), of a hundred million there may be; others are fed where the star itself has swollen. */
@@ -37,8 +41,9 @@ function lasting(spec: Spec): { planets: number; pairs: number } {
 }
 
 /** One star has company in half of all cases; heavy ones oftener. Periods: a wide bell in the logarithm round 10^5 days (Raghavan and others 2010). */
+export const companionShare = (mass: number) => clamp(.46 * pow(mass, .45), .2, .9);
 function starCount(c: Chance, mass: number, birth?: SystemBirth): number {
-  const u = c.u(S.stars, 0, 0), more = clamp(.46 * pow(mass, .45), .2, .9), k = (u - (1 - more)) / more;
+  const u = c.u(S.stars, 0, 0), more = companionShare(mass), k = (u - (1 - more)) / more;
   if (birth) birth.companion = more;
   return u < 1 - more ? 1 : k < .74 ? 2 : k < .93 ? 3 : k < .975 ? 4 : k < .99 ? 5 : 6;
 }
@@ -160,36 +165,6 @@ function settle<T extends { mass: number; orbit: Orbit }>(all: T[], host: number
 
 const roundTo = (x: number, digits = 6) => Number(x.toPrecision(digits));
 
-/** What light and pull make of a ball that is no gas: air on it, sea, ice or bare rock. One law for planets and moons. `bare`: its warmth if it sent nothing back, tides counted; `cold`: it was born beyond the snow line. */
-function ground(chance: number, m: number, radius: number, water: number, flux: number, bare: number, suns: number, cold: boolean): { air: number; make: Make } {
-  // Air on rock stays where gravity beats starlight: a law of escape speed to the fourth against light received (PRIOR).
-  const v2 = m / radius, shore = v2 * v2 * 120 * pow(suns, .9) / Math.max(flux, 1e-9);
-  // In the cold nitrogen lies on the ground as snow, and the air is no more than what that gives off.
-  const air = shore < 1 ? 0 : Math.min(bare < 90 ? 1.25e4 * det.exp(830 * (1 / 63 - 1 / Math.max(bare, 10))) : Infinity, 1e5 * ten(clamp(1.1 * chance + .9 * lg(m) + .4 * Math.min(lg(shore), 3) - .2 + (bare > 300 ? 1.2 : bare < 200 ? -1 : 0), -3, 2.6)));
-  return { air, make: air > 5e5 || air > 2e4 && bare > 330 ? 'cloud' : water > 5e-5 && air > 2e4 && bare > 235 && bare < 330 ? 'sea' : water > .05 || bare < 170 && cold ? 'ice' : 'rock' };
-}
-const BACK = { giant: .34, neptune: .3, cloud: .65, sea: .29, ice: .5, rock: .15 } as Record<Make, number>;
-
-/** A planet as it is by mass, place and light. */
-function planet(c: Chance, p: Seedling, id: string, name: string, about: string, host: number, watts: number, spec: Spec, sway: number, tip: number, birth?: SystemBirth): Body {
-  const { a, sort, own: j } = p, m = p.m, flux = watts / SUN_W / (a * a);
-  const e = p.e ?? Math.min(rayleigh(c.u(S.orbit, j, 0), sway), .6) * (a < .05 ? .2 : 1);
-  const mix = ingredients(c, sort, j, m, a, host, spec.wet ?? 1), { iron, water, gas, small } = mix;
-  const bare = balance(watts / SUN_W, a, 0, e), r0 = radiusOf(m, iron, water, gas, flux, bare, spec.age), solidly = ground(c.n(S.air, j, 1), m, r0, water, flux, bare, host / SUN_KG, !small);
-  const make: Make = gas > .3 ? 'giant' : gas > 1e-3 ? 'neptune' : solidly.make, air = gas > 1e-3 ? 0 : solidly.air;
-  const warmth = balance(watts / SUN_W, a, BACK[make], e), radius = radiusOf(m, iron, water, gas, flux, warmth, spec.age);
-  // Turning: a share of the speed that would tear it apart, slowed by the star's tides until it is locked.
-  const mass = m * EARTH_KG, R = radius * EARTH_M, tear = Math.sqrt(G * mass / (R * R * R)), big = gas > .05, year = kepler3(a * AU, host + mass);
-  const w = tear * (big ? clamp(.24 * ten(.18 * c.n(S.spin, j, 0)), .05, .6) : clamp(.12 * ten(.45 * c.n(S.spin, j, 0)), .002, .5)), A = a * AU;
-  const lock = w * A * A * A * A * A * A * (big ? .25 : .33) * mass * (big ? 1e5 : 100) / (3 * G * host * host * (big ? .38 : .3) * R * R * R) / 3.15576e16, locked = spec.age > lock;
-  const orbit: Orbit = { a: roundTo(A), e: roundTo(e), inc: roundTo(rayleigh(c.u(S.orbit, j, 1), tip)), node: roundTo(TAU * c.u(S.orbit, j, 2)), peri: roundTo(TAU * c.u(S.orbit, j, 3)), phase: roundTo(c.u(S.orbit, j, 4)) };
-  const tilt = locked ? 0 : big && c.u(S.spin, j, 2) < .8 ? rayleigh(c.u(S.spin, j, 1), .28) : c.u(S.spin, j, 2) < .7 ? rayleigh(c.u(S.spin, j, 1), .4) : acos(1 - 2 * c.u(S.spin, j, 3));
-  const day = locked ? year : TAU / (TAU / year + (w - TAU / year) * (1 - spec.age / lock));
-  const body: Body = { id, name, kind: 'planet', make, about, orbit, mass: roundTo(mass), radius: roundTo(R), temperature: 0, day: roundTo(day), tilt: roundTo(Math.min(tilt, Math.PI)), lean: roundTo(TAU * c.u(S.spin, j, 4)), turn: roundTo(c.u(S.spin, j, 5)), locked, warmth: roundTo(warmth, 4), air: roundTo(air, 3), seed: 0 };
-  birth?.mix.set(body, mix);
-  return body;
-}
-
 /** Heat that a moon's oval orbit kneads into it, W m-2 of its ground; k2/Q .015, as Io has it. */
 const kneaded = (planet: number, radius: number, a: number, e: number) => 10.5 * .015 * G * planet * planet * pow(radius, 5) * Math.sqrt(G * planet / (a * a * a)) * e * e / pow(a, 6) / (4 * Math.PI * radius * radius);
 
@@ -245,6 +220,9 @@ export function formSystem(spec: Spec, birth?: SystemBirth): StarSystem {
   const c = new Chance(spec.seed >>> 0, Math.floor(spec.seed / 4294967296) >>> 0), { bodies, pairs } = makeStars(c, spec, birth), s: StarSystem = { spec, bodies, pairs, belts: [] };
   // A second star nearer than an AU: planets go round both. Else round either, each in the room the other leaves it.
   const close = pairs.filter(p => p.orbit.a < AU && p.members.every(m => bodies.some(b => b.id === m))), taken = new Set(close.flatMap(p => p.members)), hosts = [...close.map(p => p.id), ...bodies.filter(b => !taken.has(b.id)).map(b => b.id)].sort((a, b) => massOf(s, b) - massOf(s, a));
+  const elements = spec.elements ?? enrich(solar, spec.metals);
+  s.spec = { ...spec, elements };
+  const discs: NonNullable<StarSystem['discs']> = s.discs = {};
   let count = 0; const far = lasting(spec).planets;
   for (const [h, id] of hosts.entries()) {
     const host = massOf(s, id), suns = host / SUN_KG, under = starsUnder(s, id), letter = under[0]!.id.charCodeAt(0) - 65, sub = h ? c.child(S.plane, letter) : c, watts = under.reduce((a, b) => a + luminosity(b), 0), gone = under.find(b => b.gone)?.gone, [near, widest] = room(s, id), hi = Math.min(widest, far * AU);
@@ -253,13 +231,19 @@ export function formSystem(spec: Spec, birth?: SystemBirth): StarSystem {
     const drift = gone ? (gone.born + suns - under.find(b => b.gone)!.mass / SUN_KG) / suns : 1, lo = gone ? Math.max(near, 3 * drift * AU) : near;
     // Close company robs a star of the disc that planets grow in (Moe and Kratter 2021).
     if (h && widest < 1e30 && sub.u(S.plane, 0, 0) > clamp(.15 + .85 * lg(widest / AU / 3) / 1.3, .1, 1)) continue;
-    const massSuns = Math.min(suns * drift, 8), chances = planetChances(massSuns, spec.metals, spec.planets ?? 1);
+    const massSuns = Math.min(suns * drift, 8), disc = discs[id] = birthDisc(massSuns, spec.age, elements);
+    const chances = planetChances(massSuns, spec.metals, spec.planets ?? 1, disc);
     birth?.hosts.set(id, chances);
     const seeds = plan(sub, massSuns, chances, id, birth).map(p => ({ ...p, a: p.a * drift })).filter(p => p.a * AU > lo && p.a * AU < hi && p.a * AU > 2.5 * Math.max(...under.map(b => b.radius))), n = Math.max(1, seeds.filter(p => p.sort === 'tight' || p.sort === 'rocky').length);
     const sway = Math.min(.2, .031 * pow(n / 5, -1.74)), tip = clamp(.0314 * pow(n / 5, -1.9), .009, .2);
-    const settled = settle(seeds.map(p => {
-      const b = planet(sub, p, '', '', id, host, watts, spec, sway, tip, birth), two = !b.locked && sub.u(S.twin, p.own, 0) < (b.make === 'giant' || b.make === 'neptune' ? TWINS.gas : TWINS.ground), other = two && planet(sub, { ...p, m: p.m * (.3 + .7 * sub.u(S.twin, p.own, 1)), own: OWN.twin + p.own }, '', '', '', host, watts, spec, sway, tip, birth), twin = other && pair(sub, b, other, p.own, host) ? other : null;
-      b.seed = childOf(spec.seed, 'body', WORLDS + 128 * letter + p.own); if (twin) twin.seed = childOf(spec.seed, 'body', WORLDS + 128 * letter + OWN.twin + p.own);
+    const fed = feedSeeds(seeds, sub, disc, drift, spec.wet ?? 1, OWN.twin, TWINS);
+    const bodySeed = (own: number) => childOf(spec.seed, 'body', WORLDS + 128 * letter + own);
+    const settled = settle(fed.map(p => {
+      const b = planet(sub, p, bodySeed(p.own), id, host, watts, spec, sway, tip);
+      const chance = b.make === 'giant' || b.make === 'neptune' ? TWINS.gas : TWINS.ground;
+      const two = p.twin && !b.locked && sub.u(S.twin, p.own, 0) < chance;
+      const other = two && p.twin && planet(sub, p.twin, bodySeed(p.twin.own), '', host, watts, spec, sway, tip);
+      const twin = other && pair(sub, b, other, p.own, host) ? other : null;
       return { mass: b.mass + (twin?.mass ?? 0), orbit: b.orbit!, b, p, twin };
     }), host, lo, hi, 8), made = settled.map(x => x.b);
     for (const { b, p, twin } of settled) {

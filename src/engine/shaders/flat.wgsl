@@ -27,8 +27,8 @@ override nearM: f32;
 fn pixels() -> vec2f { return vec2f(views[0].pixelX, views[0].pixelY); }
 
 fn clip(p: Point) -> vec4f {
-  if p.frame == 0xffffffffu {
-    return vec4f(p.high.xy * pixels() + vec2f(-1, 1), 1, 1);
+  if p.frame == 0xffffffffu {   // pixels, and how far back among what lies on the picture's plane, 0 to 1
+    return vec4f(p.high.xy * pixels() + vec2f(-1, 1), 1 - p.high.z, 1);
   }
   let v = views[p.frame];
   let d = (p.high - v.origin) + (p.low - v.residual);
@@ -59,12 +59,18 @@ struct Sign {
   @location(2) @interpolate(flat) shape: u32,
 }
 
+fn markPosition(m: Mark) -> vec4f {
+  var pos = clip(m.point);
+  if (m.shape == 4u && pos.w >= nearM) { pos.z = 0.5 * pos.w; }
+  return pos;
+}
+
 @vertex fn markVertex(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Sign {
   let m = marks[n];
-  let pos = clip(m.point);
+  let pos = markPosition(m);
   let size = max(max(m.sizePx, m.leastPx) * pos.w, m.diameterM * views[0].focalPx);
   let uv = 2.0 * corner(i) - 1.0;
-  return Sign(pos + vec4f(uv * pixels() * (0.5 * size), 0, 0), uv, m.point.colour, m.shape);
+  return Sign(pos + vec4f(uv * pixels() * (0.5 * size), 0, 0), uv, m.point.colour, select(m.shape, 2u, m.shape == 4u));
 }
 
 @fragment fn markPixel(s: Sign) -> @location(0) vec4f {

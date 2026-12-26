@@ -19,7 +19,7 @@ import numpy as np
 import ism_stats as S
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REF = os.path.join(HERE, '..', '..', 'src', 'photometric', 'physics', 'data', 'ism-reference')
+REF = HERE
 
 
 def sha256(path):

@@ -1,9 +1,9 @@
 /** The named places of the world one is at: asked of a worker once for each world, and kept. It comes with the engine. */
-import { spawn } from '../core/spawn';
+import { markPort } from './planet-port';
 import { landmarkNames } from '../names/landmarks';
 import type { Land } from '../kinds/planet/land/relief';
 import type { Landmark } from '../kinds/planet/land/landmarks';
-import type { MarkJob } from '../kinds/planet/living/worker';
+import type { MarkJob } from '../kinds/planet/living/work';
 import { mapNote, waitsForMap } from '../kinds/planet/living/relief';
 
 export interface NamedPlace extends Landmark { name: string }
@@ -13,7 +13,7 @@ const MOST = 6;
 export class PlacesNear {
   private kept = new Map<string, NamedPlace[] | null>(); private port: MarkPort | null = null; private last = 0;
   /** `ready`: an answer has come. */
-  constructor(private readonly ready: () => void, private readonly make: (failed: () => void) => MarkPort | null = failed => typeof Worker === 'undefined' ? null : spawn('landmarks', () => new Worker(new URL('../kinds/planet/living/worker.ts', import.meta.url), { type: 'module' }), failed) as unknown as MarkPort) {}
+  constructor(private readonly ready: () => void, private readonly make: (failed: () => void) => MarkPort | null = markPort) {}
   /** What is known by now; empty while it is worked out, and where it could not be. */
   of(w: World): NamedPlace[] {
     const key = JSON.stringify([w.universe, w.star, w.body, w.radiusM, w.land]), have = this.kept.get(key); if (have !== undefined) return have ?? [];

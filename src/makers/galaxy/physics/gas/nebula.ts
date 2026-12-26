@@ -1,3 +1,4 @@
+import type { lineAbundance } from './line-abundance';
 import grid from '../data/nebular-lines.json';
 import continuum from '../data/nebular-continuum.json';
 import { gasPhase, totalAbundances, type Phase } from '../abundances';
@@ -48,6 +49,7 @@ export interface NebularState {
   /** Temperature of the hottest ionising star, K; 45 kK if not given. */
   starK?: number;
   phase?: Phase;
+  abundance?: ReturnType<typeof lineAbundance>;
 }
 
 /**
@@ -127,7 +129,9 @@ export function nebularLines(state: NebularState): Record<GridLine, number> {
       out[line] = state.q * caseBPerPhoton(h, te, state.neCm3);
       continue;
     }
-    out[line] = state.q * trilinear(grid.log10LperQ[line], logZ, state.ageYr, state.log10U) * LSUN_ERG_S * (line.startsWith('SI') ? SULPHUR : line.startsWith('OIII') ? denseO3(state.neCm3, state.starK) : 1);
+    const element = line.startsWith('NI') ? 'N' : line.startsWith('SI') ? 'S' : line.startsWith('OI') ? 'O' : undefined;
+    const abundance = element && state.abundance ? state.abundance[element] : 1;
+    out[line] = abundance * state.q * trilinear(grid.log10LperQ[line], logZ, state.ageYr, state.log10U) * LSUN_ERG_S * (line.startsWith('SI') ? SULPHUR : line.startsWith('OIII') ? denseO3(state.neCm3, state.starK) : 1);
   }
   return out;
 }

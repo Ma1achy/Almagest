@@ -1,4 +1,5 @@
 import { filmCamera } from '../film/camera';
+import { finite3 } from '../../core/finite3';
 import type { FilmId } from '../film/device';
 import { makeDefaultObs } from '../../session/defaults';
 import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, mat3ToQuat, orbitRotationMatrix, TOO_SHORT, type CameraState } from '../../core/camera';
@@ -25,8 +26,9 @@ export interface CameraStateV2 {
   roll_rad: number;
   // Retain handedness and the orbit angles even at the coordinate poles.
   navigation: Pick<CameraState,'galacticLatitudeDeg'|'inclDeg'|'azDeg'|'paDeg'|'winding'|'baseScale256'|'flySpeed'|
-    'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'|'ownFraming'|'filmFocalMm'|'aim'> & {
+    'aim'|'nearClip'|'freeZeroGFly'|'autoDistanceSpeed'|'flyVel'|'goToFlight'|'ownFraming'|'filmFocalMm'> & {
     /** In flight it frames nothing; kept for the way back into an orbit. */ zoom?: number};
+  scene?: Partial<Pick<CameraState, 'deviceId'|'focalLength_mm'|'framingCrop'|'flyPos'|'panGal'|'orbitDistance'|'fovYDeg'|'zoom'|'digitalZoom'|'sensorShortMm'>>;
   framingCrop: number;
 }
 
@@ -37,10 +39,6 @@ export function instrumentFor(o: ObsState) {
 
 export function angularDistanceKpc(o: ObsState) {
   return 1000 * (o.redshiftZ ? luminosityDistanceMpc(o.redshiftZ) : o.distanceMpc ?? 0) / (1+(o.redshiftZ ?? 0))**2;
-}
-
-function copyAim(v?: XYZ): XYZ | undefined {
-  return Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? [v[0], v[1], v[2]] : undefined;
 }
 
 const scale = (v: XYZ, k: number) => v.map(x => x*k) as XYZ;
@@ -68,7 +66,6 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
   const factor = framingCrop * (film ? 1 : c.digitalZoom ?? 1);
   const pitchMm = film ? film.sensorShortMm! / Math.min(c.width,c.height) : alexa ? pitch : focalLength_mm * framingCrop / fpx;
   const {galacticLatitudeDeg,inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,ownFraming,filmFocalMm,zoom} = c;
-  const aim = copyAim(c.aim);
   return {
     schema:2, anchor:{frame:'galaxy',kpcPerUnit:k}, position_kpc:scale(eye,k),
     pivot_kpc:fly ? null : scale(c.panGal,k),
@@ -78,7 +75,9 @@ export function migrateCameraV1(input: Legacy, params: ProceduralGalaxyParams, o
     projection:'rectilinear', focusDistance_kpc:fly ? 'infinity' : d*k,
     digitalCrop:factor === 1 ? null : {cx:.5,cy:.5,factor}, framingCrop,
     roll_rad:fly ? c.flyBankRad ?? 0 : paDeg*Math.PI/180,
-    navigation:{galacticLatitudeDeg,inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,ownFraming,filmFocalMm,...(fly ? {zoom} : {}),...(aim ? {aim} : {})},
+    scene:{panGal:c.panGal,flyPos:c.flyPos,orbitDistance:c.orbitDistance,
+      ...!film && {fovYDeg:c.fovYDeg,zoom:c.zoom,digitalZoom:c.digitalZoom,sensorShortMm:c.sensorShortMm}},
+    navigation:{aim:finite3(c.aim) ? [...c.aim] : undefined,galacticLatitudeDeg,inclDeg,azDeg,paDeg,winding,baseScale256,flySpeed,nearClip,freeZeroGFly,autoDistanceSpeed,flyVel,goToFlight,ownFraming,filmFocalMm,...(fly ? {zoom} : {})},
   };
 }
 
@@ -91,19 +90,27 @@ export function restoreCamera(v: CameraStateV2): CameraState {
   const c: CameraState = {...defaultCamera(pxW,pxH),...v.navigation,schema:2,
     sensorShortMm:Math.min(v.sensor.width_mm,height_mm),deviceId:v.device,focalLength_mm:v.focalLength_mm,
     framingCrop:crop,digitalZoom:(v.digitalCrop?.factor ?? 1)/crop};
-  if ('aim' in c) {
-    c.aim = copyAim(c.aim);
-    if (!c.aim) delete c.aim;
+  if (finite3(c.aim)) c.aim = [...c.aim];
+  else delete c.aim;
+  const exact = v.scene;
+  if (exact?.deviceId) {
+    c.deviceId = exact.deviceId;
+    c.focalLength_mm = exact.focalLength_mm;
+    c.framingCrop = exact.framingCrop;
   }
   if (v.pivot_kpc === null) {
-    return {...c,mode:'fly',flyPos:scale(v.position_kpc,1/k),flyQuat:v.orientation,flyBankRad:v.roll_rad,
-      fovYDeg:360/Math.PI*Math.atan(pxH/(2*fpx))};
+    return {...c,mode:'fly',flyPos:exact?.flyPos ?? scale(v.position_kpc,1/k),flyQuat:v.orientation,flyBankRad:v.roll_rad,
+      panGal:exact?.panGal ?? c.panGal, digitalZoom:exact?.digitalZoom ?? c.digitalZoom,
+      sensorShortMm:exact?.sensorShortMm ?? c.sensorShortMm, fovYDeg:exact?.fovYDeg ?? 360/Math.PI*Math.atan(pxH/(2*fpx))};
   }
-  const panGal = scale(v.pivot_kpc,1/k);
+  const panGal = exact?.panGal ?? scale(v.pivot_kpc,1/k);
   const orbitDistance = typeof v.focusDistance_kpc === 'number' ? v.focusDistance_kpc/k :
     Math.hypot(...v.position_kpc.map((x,i) => x/k-panGal[i]!));
   if (!(orbitDistance > 0 && Number.isFinite(orbitDistance))) throw new RangeError('Invalid orbit distance');
-  return {...c,mode:'orbit',panGal,orbitDistance,zoom:fpx/(orbitDistance*c.baseScale256*Math.min(pxW,pxH)/256)};
+  return {...c,mode:'orbit',panGal,orbitDistance:exact?.orbitDistance ?? orbitDistance,
+    flyPos:exact?.flyPos ?? c.flyPos, fovYDeg:exact?.fovYDeg ?? c.fovYDeg,
+    sensorShortMm:exact?.sensorShortMm ?? c.sensorShortMm,digitalZoom:exact?.digitalZoom ?? c.digitalZoom,
+    zoom:exact?.zoom ?? fpx/(orbitDistance*c.baseScale256*Math.min(pxW,pxH)/256)};
 }
 
 export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsState) {
@@ -131,7 +138,7 @@ export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsStat
     if (change && needed>TOO_SHORT*v.focalLength_mm) v.focalLength_mm=needed;
     c.digitalZoom=1;
     c.fovYDeg=360/Math.PI*Math.atan(v.sensor.height_mm/(2*v.focalLength_mm));
-    if (v.pivot_kpc) c.zoom=restoreCamera(v).zoom;
+    if (v.pivot_kpc) c.zoom=restoreCamera({...v,scene:undefined}).zoom;
   }
   c.schema = 2;
   c.sensorShortMm = Math.min(v.sensor.width_mm,v.sensor.height_mm);

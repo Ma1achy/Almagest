@@ -2,7 +2,7 @@
 // The old makers' own text (cloud/buildings 18d744f11, photoreal/tools/objects/terrain/forest.ts): only where it imports from is changed, and what it asked of files. Do not edit; ask it from outside.
 // Trees over a height map: spired conifers, broad crowns and low scrub, each tree its own size, shape and shade. Stands thin out by losing trees, never by a line.
 import { hash4, sat, smooth } from '../planet-surfaces/core.ts';
-import { flat, space } from '../../../flora/old/noise';
+import { flat, space } from '../../../land/terrain/noise';
 import { COST } from './face.ts';
 
 export interface Wood { /** Full height, m. */ H: number; /** Share of conifers. */ spire: number; seed: number }

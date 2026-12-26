@@ -75,6 +75,7 @@ fn screens_begin(s: VtSpan, ray: VtRay) {
     let dl = vt_dir_to_local(sys, ray.d);
     for (var i = 0u; i < listed.y; i++) {
       let at = listed.x + i;
+      // #count screen_met
       let kind = vt_prims_buf[at].kind_flags & 0xFFu;
       if (kind == VT_PRIM_CLOUD) { cloud_screen_meet(s, ray, sys, vt_prims_buf[at], ol, dl, vt_local_per_world(sys)); }
       if (kind == VT_PRIM_SHELL || kind == VT_PRIM_PN) { small_screen_meet(s, ray, kind, vt_prims_buf[at], vt_from_centre(sys, ray.o, vt_prims_buf[at]), dl, vt_local_per_world(sys)); }

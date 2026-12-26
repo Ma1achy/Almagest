@@ -29,8 +29,9 @@ export class MenuPage {
 
   /** The start of a visit: the last view stands behind, where there is one. */
   begin() {
-    const e = this.m.engine!, l = e.shelf.left, u = l && e.shelf.of(l.made);
-    if (l && e.restore(l.view, false, u ? commonIn(u) : undefined)) { e.history.forget(); e.entered = l.made; this.was = true; this.m.mode = e.mode; }
+    const e = this.m.engine!, l = e.shelf.left;
+    const u = l?.made ? e.shelf.of(l.made) : undefined;
+    if (l && e.restore(l.view, false, u ? commonIn(u) : undefined)) { e.history.forget(); e.entered = u?.id ?? 0; this.was = true; this.m.mode = e.mode; }
     this.show();
   }
   /** Out of the universe one is in. */

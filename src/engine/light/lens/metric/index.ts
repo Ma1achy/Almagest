@@ -7,7 +7,6 @@ import type { V3 } from '../path';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; at(): number; size(): number; view_make(): number; view_rays(): void }
 const core = wasmCore<Core>('space-times', () => new URL('./space-times.wasm', import.meta.url), '8591e3028900');
-export const METRIC_MAKER = core.version;
 /** Kinds of the core (space.rs). */
 export const KIND = { pd: 0, regular: 1, sen: 2, johannsen: 3, jp: 4, krz: 5, quasiKerr: 6, static: 7, melvin: 8, wormhole: 9, weak: 20, kerrSchild: 21, vaidya: 22, binary: 23, mp: 24 } as const;
 export interface Space { kind: number; p: number[]; /** Its sky is far off and at rest. */ flat: boolean; /** Of the boson star: its field at the middle, from which the core solves it. */ field?: number }
@@ -37,7 +36,7 @@ export interface SpaceView {
 }
 export const HITS = 3, ROW = 5 + 3 * HITS;
 /** Ends of rays. */
-export const OUT = 0, HELD = 1, OTHER_SKY = 2, ON_BALL = 3, LOST = 4;
+export const ON_BALL = 3;
 const STANDS: Stand[] = ['rest', 'carried', 'turning', 'fall'];
 const numbers = (v: SpaceView): number[] => [v.space.kind, ...v.space.p, +v.space.flat, ...v.x ?? [v.r, v.above * Math.PI / 180, v.phi ?? 0], v.time ?? 0, STANDS.indexOf(v.stand ?? 'rest'), v.stand === 'turning' ? v.rate ?? 0 : 0, ...v.boost ?? [0, 0, 0], v.tolerance ?? 1e-6, v.sky ?? 0, 3000,
   v.disc ? v.disc.still ? 2 : 1 : 0, v.disc?.rin ?? 0, v.disc?.rout ?? 18, ...v.ball ?? [0, 0, 0], v.x ? 1 : 0, v.space.field ?? 0];

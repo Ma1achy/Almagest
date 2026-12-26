@@ -1,3 +1,4 @@
+import { existingWork } from '../engine/work';
 import type { Engine } from './engine';
 import type { CommandEnv } from './commands';
 import { usage } from './verbs.mjs';
@@ -5,9 +6,10 @@ import { usage } from './verbs.mjs';
 export const landOf = (e: Engine) => e.session.renderer['resources']?.['body']?.land;
 export function frameInfo(e: Engine, env: CommandEnv) {
   const s = e.session, renderer = s.renderer, land = landOf(e);
+  const queue = existingWork()?.status();
   const ground = { settled: !!land && !!e.system?.spheres.some(b => b.land) && land.ready && !land.made.late && !e.trip && !s.dirty,
     ...land?.made, byLevel: land && Array.from(land.table.byLevel), faults: land?.table.faults, bytes: land?.bytes };
-  return { telemetry: s.telemetry, ground, bricks: renderer['resources']?.['dustVolume']?.vt?.poolStats(), memory: renderer.gpu.memory?.snapshot(), performance: s.perfMonitor.getSnapshot(),
+  return { telemetry: s.telemetry, queue, ground, bricks: renderer['resources']?.['dustVolume']?.vt?.poolStats(), memory: renderer.gpu.memory?.snapshot(), performance: s.perfMonitor.getSnapshot(),
     counts: { bodies: e.ids().length, activeSplats: s.telemetry?.activeSplatCount, starfield: s.telemetry?.starfield },
     errors: env.console.entries.filter(x => x.kind === 'error').map(x => x.text) };
 }

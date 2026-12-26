@@ -29,7 +29,7 @@ try {
       await new Promise(r => setTimeout(r, 1500)); const alone = stands(scene), at = performance.now();
       living.choose({ order: scene.spheres, eyeKm: scene.spheres.map(s => s.position.map((x, i) => (x - eye[i]) / 1e3)) });
       while (waitsForMap(w.land, w.radiusM)) { if (performance.now() - at > 180000) return { waited, alone, error: 'its map did not come in 180 s' }; await new Promise(r => setTimeout(r, 50)); }
-      const mapS = (performance.now() - at) / 1e3, begun = performance.now(), maker = new Worker('/src/kinds/planet/land/worker.ts?worker_file&type=module', { type: 'module' }), note = mapNote(w.land, w.radiusM); if (note) maker.postMessage(note);
+      const mapS = (performance.now() - at) / 1e3, begun = performance.now(), maker = new Worker('/src/kinds/planet/land/work.ts?worker_file&type=module', { type: 'module' }), note = mapNote(w.land, w.radiusM); if (note) maker.postMessage(note);
       const ask = at => new Promise((done, no) => { maker.onerror = e => no(Error(e.message || 'the ground worker broke')); maker.onmessage = ({ data }) => { if (data.error) no(Error(data.error)); else { holdPage(w.land, w.radiusM, at, data.page); done(data.page); } }; maker.postMessage({ id: 1, job: { land: w.land, radiusM: w.radiusM, ...at } }); });
       for (let face = 0; face < 6; face++) await ask({ face, level: 0, i: 0, j: 0 });
       if (!stands(scene)) return { waited, alone, error: 'its ground does not stand with six faces there' };

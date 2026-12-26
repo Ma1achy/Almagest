@@ -9,16 +9,17 @@ import { phase, rate, steps, window } from '../../universe/clock';
 import ringWgsl from './shaders/ring.wgsl?raw';
 import formWgsl from './shaders/ring-form.wgsl?raw';
 import tiltedWgsl from './shaders/ring-tilted.wgsl?raw';
-import { BALL_FLOATS, BallRows, type Bands, type BodyFrame } from '../../engine/body/frame';
+import { BALL_FLOATS, BallRows, firstSun, type Bands, type BodyFrame } from '../../engine/body/frame';
 import { inSlices } from '../../makers/galaxy/slices';
 import type { V3 } from '../../core/sunlight';
 import type { AirNow, PartLayer, TracePart } from '../../engine/body/parts';
 import { LAYER_TEXELS, type TableRoom } from '../../engine/body/tables';
 import { radiance } from '../../core/planck';
 import type { BodyScene, Sphere } from '../../engine/body/scene';
-import { LIT, RingBook, showBook, type Fine, type Under } from './book';
+import { CAST, LIT, RingBook, showBook, type Fine, type Under } from './book';
 import { EDGE, edgeTable, HOURS, RADII } from './shade';
-import { LOW, RUNGS, rungOf } from './table';
+import { largest } from '../../engine/visible';
+import { LOW, RUNGS, rungOf, ringLevels } from './table';
 import { pastIce, sumsOf } from './bands';
 import { TILT_ROWS, TILT_TEXELS, tiltRows } from './tilted';
 import { giantLook } from '../planet/giants/look';
@@ -38,7 +39,7 @@ export const RingRows = new Table('RING', { pole: ['x', 'y', 'z', 'ball:u32'], e
 /** Struct Tilt: a ring that need not lie flat; drawn at once, of the first planets that have them. */
 export const TILTS = 4;
 export const TiltRows = new Table('TILT', { pole: ['x', 'y', 'z', 'ball:u32'], east: ['x', 'y', 'z', 'seed:u32'], size: ['a0', 'da', 'rows:u32', 'first:u32'], way: ['way', 'spin', 'inv'] } as const);
-export const RingsRows = new Table('RINGS', { head: ['count:u32', 'first:u32', 'tilted:u32'], list: SHEETS * RingRows.rows, tilts: TILTS * TiltRows.rows } as const);
+export const RingsRows = new Table('RINGS', { head: ['count:u32', 'first:u32', 'tilted:u32', 'firstSun:u32'], list: SHEETS * RingRows.rows, tilts: TILTS * TiltRows.rows } as const);
 
 const layers = (texels: number) => Math.ceil(texels / LAYER_TEXELS), LOOKS = (i: number) => layers(4 * ACROSS[i]!), COMMON = (i: number) => layers(4 * ACROSS[i]!), OWN = layers(EDGE + 2 * RADII * HOURS);
 /** Where a sheet's runs begin, in layers. */
@@ -89,7 +90,7 @@ const orbitS = (s: Sphere, r: number) => 2 * Math.PI * Math.sqrt(r ** 3 * s.radi
 /** Sines of the suns' heights go in steps of a tenth of a degree, for tables are made for them. */
 const SINE = 1 / 573;
 
-interface Held { key: string; book: RingBook | null; wanted: string }
+interface Held { record: string; key: string; book: RingBook | null; making: string; refused: string }
 export class RingLayer implements PartLayer {
   readonly part = ringPart;
   declare picture?: Float32Array; declare tiltData?: Float32Array;
@@ -99,6 +100,13 @@ export class RingLayer implements PartLayer {
   private fine: { who: string; key: string; made: Fine; put: boolean } | null = null; private making = false;
   /** A ring that is in the picture has no tables yet. */
   waits = false;
+  holding = false;
+  readonly drawnIds: string[] = [];
+  get count() { return this.drawnIds.length; }
+  omitted = 0;
+  private previous = new Set<string>();
+  private tiltedBefore = new Set<string>();
+  private system = '';
   constructor(private readonly device: GPUDevice, private readonly again: () => void = () => {}) {
     this.data = device.createBuffer({ label: 'rings', size: 16 * RingsRows.rows, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
@@ -108,26 +116,44 @@ export class RingLayer implements PartLayer {
 
   /** The book of a planet's rings, asked for where it is not there; until another one is made the last stays. */
   private book(s: Sphere, sines: number[], bands: Bands, kelvin: number, fine: boolean): RingBook | null {
-    const key = JSON.stringify([s.ring, s.radiusM, giantLook(s).known, s.albedo, sines.map(x => Math.round(x / SINE)), bands, kelvin, fine]);
+    const look = giantLook(s);
+    const record = JSON.stringify([s.ring, s.radiusM, bands, sines.length]);
     let h = this.held.get(s.id);
-    if (!h) this.held.set(s.id, h = { key: '', book: null, wanted: '' });
-    if (h.key !== key && h.wanted !== key) {
-      const mine = h, look = giantLook(s), under: Under = { sines, bands, kelvin, inv: look.inv, sends: look.sends(bands, kelvin) }; mine.wanted = key;
-      RingBook.make(s.ring!, s.radiusM, under, [fine ? ACROSS[0] : ACROSS[1], ACROSS[1]]).then(b => { if (mine.wanted === key) { mine.book = b; mine.key = key; showBook(s.id, b); this.again(); } }, (e: unknown) => noteFault('The rings of a planet could not be laid out.', String(e)));
+    if (h?.record !== record) this.held.set(s.id, h = { record, key: '', book: null, making: '', refused: '' });
+    const across = fine ? ACROSS[0] : h.book?.sheets[0]?.across ?? ACROSS[1];
+    const key = JSON.stringify([record, look.known, look.inv, s.albedo, sines.map(x => Math.round(x / SINE)), kelvin, across]);
+    if (h.key === key) h.refused = '';
+    else if (!h.making && h.refused !== key) {
+      const mine = h, under: Under = { sines, bands, kelvin, inv: look.inv, sends: look.sends(bands, kelvin) };
+      mine.making = key;
+      void RingBook.make(s.ring!, s.radiusM, under, [across, ACROSS[1]]).then(b => {
+        mine.book = b; mine.key = key; mine.refused = '';
+      }, (e: unknown) => {
+        mine.refused = key;
+        noteFault('The rings of ' + s.id + ' could not be laid out.', String(e));
+      }).finally(() => { mine.making = ''; if (this.held.get(s.id) === mine) this.again(); });
     }
+    this.waits ||= !!h.making;
+    this.holding ||= !h.book && !!h.making;
+    showBook(s, h.book);
     return h.book;
   }
   /** The window of finer rows for the first sheet of a planet's rings. The last stays until the next is made, wherever it is still nearly true. low, high: rungs that the picture needs. */
+  private refusedFine = '';
   private window(id: string, name: string, book: RingBook, lit: Fine['lit'], seen: ReturnType<typeof nearest>, low: number, high: number, room: TableRoom): Fine | null {
-    const S = book.sheets[0]!, n = S.sheet.tau.length, who = `${id} ${lit.map(l => l.face).join()}`;
+    const S = book.sheets[0]!, n = S.sheet.tau.length, who = `${id} ${name} ${lit.map(l => l.face).join()}`;
     if (this.fine && (this.fine.who !== who || this.fine.made.lit.some(l => low < l.rung - 1.5 || high > l.rung + (l.held - 1) * l.each + 1.5))) this.fine = null;
     if (seen && n > S.across && !this.making) {
       const dr = S.sheet.dr, r0 = S.sheet.r0 - .5 * dr, span = (seen.to - seen.from) / dr, most = Math.log2(n / S.across) - 1; let p = Math.min(Math.max(Math.floor(Math.log2(seen.width / dr)), 0), most);
       while (p < most && span > .85 * FINE * 2 ** p) p++;
-      const long = FINE * 2 ** p, step = long / 8, mid = span > .85 * long ? seen.best : .5 * (seen.from + seen.to), first = Math.min(Math.max(Math.round(((mid - r0) / dr - .5 * long) / step) * step, 0), n - long), key = `${who} ${name} ${first} ${long} ${lit.map(l => `${l.rung}/${l.each}`)}`;
-      if (this.fine?.key !== key) {
+      const long = FINE * 2 ** p, step = long / 8, mid = span > .85 * long ? seen.best : .5 * (seen.from + seen.to), first = Math.min(Math.max(Math.round(((mid - r0) / dr - .5 * long) / step) * step, 0), n - long), key = `${who} ${first} ${long} ${lit.map(l => `${l.rung}/${l.each}`)}`;
+      if (this.refusedFine !== key) this.refusedFine = '';
+      if (this.fine?.key !== key && !this.refusedFine) {
         this.making = true;
-        void inSlices(book.finer(first, long, FINE, lit)).then(made => { this.fine = { who, key, made, put: false }; this.again(); }, (e: unknown) => noteFault('The finer rows of a ring could not be laid out.', String(e))).finally(() => { this.making = false; });
+        void inSlices(book.finer(first, long, FINE, lit)).then(made => { this.fine = { who, key, made, put: false }; }, (e: unknown) => {
+          this.refusedFine = key;
+          noteFault('The finer rows of a ring could not be laid out.', String(e));
+        }).finally(() => { this.making = false; this.again(); });
       }
     }
     if (this.fine && !this.fine.put) {
@@ -139,9 +165,16 @@ export class RingLayer implements PartLayer {
   private tiltsOf = '';
   /** Rings that need not lie flat: their rows, made again as the bulge turns them. */
   private tilts(f: BodyFrame, bands: Bands, scene: BodyScene | undefined, room: TableRoom, out: Float32Array): number {
-    const all = f.order.flatMap((s, row) => s.tilted ? s.tilted.rings.map(r => ({ s, row, r, host: s.tilted!.host })) : []).slice(0, TILTS); if (!all.length || !scene) return 0;
+    const candidates = f.order.flatMap((s, row) => s.tilted ? s.tilted.rings.map((r, i) => ({
+      s, row, r, host: s.tilted!.host, key: s.id + '/' + i, radiusPx: r.a1 * s.radiusM / 1e3 * f.focal / Math.hypot(...f.eyeKm[row]!),
+    })) : []);
+    const all = largest(candidates, TILTS, this.tiltedBefore);
+    this.tiltedBefore = new Set(all.map(x => x.key));
+    this.omitted += candidates.length - all.length;
+    if (!all.length || !scene) return 0;
+    this.drawnIds.push(...all.map(x => 'tilted/' + x.key));
     // The fastest of them turns by a twentieth of a degree in this time.
-    const STEP = 600, count = window(scene.time, steps(STEP)).number, kelvin = f.order[f.sourceRow[0]!]?.temperatureK ?? 5772, key = JSON.stringify([all.map(x => [x.r, x.host]), bands, kelvin, all.some(x => x.r.plane === 'free') ? String(count) : 0]), size = TILT_ROWS * TILT_TEXELS * 4, first = WINDOW.end * LAYER_TEXELS;
+    const STEP = 600, count = window(scene.time, steps(STEP)).number, kelvin = f.order[f.sourceRow[firstSun(f)]!]?.temperatureK ?? 5772, key = JSON.stringify([all.map(x => [x.r, x.host]), bands, kelvin, all.some(x => x.r.plane === 'free') ? String(count) : 0]), size = TILT_ROWS * TILT_TEXELS * 4, first = WINDOW.end * LAYER_TEXELS;
     if (room.fresh || key !== this.tiltsOf) {
       this.tiltsOf = key; const data = new Float32Array(4 * LAYER_TEXELS * (ringPart.tables! - WINDOW.end)), sums = sumsOf(bands, kelvin, pastIce); all.forEach(({ r, host }, i) => data.set(tiltRows(host, r, sums, Number(count) * STEP), i * size)); room.put(WINDOW.end, data);
       this.tiltData = data;
@@ -158,27 +191,46 @@ export class RingLayer implements PartLayer {
   write(f: BodyFrame, bands: Bands, scene?: BodyScene, _from?: unknown, _air?: AirNow, room?: TableRoom): void {
     if (!room) throw new Error('Rings need their place among the tables');
     if (room.fresh) { this.put = []; this.set = []; if (this.fine) this.fine.put = false; }
-    const ringed = f.order.map((s, row) => ({ s, row, size: s.ring ? s.ring.outer / Math.hypot(...f.eyeKm[row]!) : 0 })).filter(x => x.s.ring).sort((a, b) => b.size - a.size || (a.s.id < b.s.id ? -1 : 1)).slice(0, SHEETS), out = new Float32Array(this.data.size / 4), n = f.order.length;
-    for (const id of this.held.keys()) if (!ringed.some(x => x.s.id === id)) { this.held.delete(id); showBook(id, null); }
-    let count = 0; this.waits = false;
+    if (this.system !== (scene?.frame.id ?? '')) {
+      this.system = scene?.frame.id ?? ''; this.held.clear(); this.previous.clear(); this.tiltedBefore.clear();
+    }
+    const candidates = f.order.flatMap((s, row) => s.ring ? [{
+      s, row, key: s.id, radiusPx: s.ring.outer / 1e3 * f.focal / Math.hypot(...f.eyeKm[row]!),
+    }] : []);
+    const stars = f.sourceRow.filter(row => f.order[row]!.albedo === undefined).slice(0, CAST);
+    const ringed = largest(candidates, SHEETS, this.previous);
+    for (const { s } of candidates) if (!ringed.some(x => x.s === s)) showBook(s, null);
+    const prior = this.previous.values().next().value;
+    if (prior && ringed.length > 1) {
+      const first = largest(ringed, 1, new Set([prior]))[0]!;
+      ringed.splice(ringed.indexOf(first), 1);
+      ringed.unshift(first);
+    }
+    this.previous = new Set(ringed.map(x => x.key));
+    const out = new Float32Array(this.data.size / 4), n = f.order.length;
+    for (const id of this.held.keys()) if (!this.previous.has(id)) this.held.delete(id);
+    this.drawnIds.length = 0; this.omitted = candidates.length - ringed.length;
+    let count = 0; this.waits = this.holding = false;
     for (const [rank, { s, row }] of ringed.entries()) {
-      const at = row * BALL_FLOATS + BallRows.float('pole'), pole: V3 = [f.balls[at]!, f.balls[at + 1]!, f.balls[at + 2]!], suns = f.sourceRow.slice(0, 4).map(r => { const o = 4 * (row * n + r); return unit([f.pairs[o]!, f.pairs[o + 1]!, f.pairs[o + 2]!]); });
-      const eye = f.eyeKm[row]!, side = -dot(eye, pole), look = giantLook(s), book = this.book(s, suns.map(v => dot(v, pole)), bands, f.order[f.sourceRow[0]!]?.temperatureK ?? 5772, !rank);
-      if (!book) { this.waits = true; continue; }
+      const at = row * BALL_FLOATS + BallRows.float('pole'), pole: V3 = [f.balls[at]!, f.balls[at + 1]!, f.balls[at + 2]!], suns = stars.map(r => { const o = 4 * (row * n + r); return unit([f.pairs[o]!, f.pairs[o + 1]!, f.pairs[o + 2]!]); });
+      const eye = f.eyeKm[row]!, side = -dot(eye, pole), look = giantLook(s), book = this.book(s, suns.map(v => dot(v, pole)), bands, f.order[f.sourceRow[firstSun(f)]!]?.temperatureK ?? 5772, !rank);
+      if (!book) continue;
+      const end = SHEETS - (ringed.length - rank - 1);
+      this.omitted += Math.max(0, count + book.sheets.length - end);
       const kelvin = s.ring!.kelvin, warm = [0, 1, 2].map(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(kelvin, um, bands.z), 0)), [low, high] = heights(f, pole);
-      for (let k = 0; k < book.sheets.length && count < SHEETS; k++, count++) {
+      for (let k = 0; k < book.sheets.length && count < end; k++, count++) {
         const S = book.sheets[k]!, i = count, own = ROOM[i]!, texel = (layer: number) => layer * LAYER_TEXELS, name = `${s.id} ${this.held.get(s.id)!.key} ${k}`;
-        // A book made for the first place is too long for another: it is drawn again when its own is made.
-        if (S.across > ACROSS[i]!) { this.waits = true; break; }
+        const acrossHere = Math.min(S.across, ACROSS[i]!);
+        this.drawnIds.push(s.id + '/' + k);
         const fill = (layer: number, layers: number, key: string, data: () => readonly Float32Array[]) => {
           if (this.put[layer] === key) return; this.put[layer] = key;
           const whole = new Float32Array(4 * LAYER_TEXELS * layers); let o = 0; for (const d of data()) { whole.set(d, o); o += d.length; } room.put(layer, whole);
         };
         fill(own.own, OWN, name, () => [Float32Array.from({ length: 4 * EDGE }, (_, q) => q % 4 < 2 ? this.edge[Math.min((q >> 2) + q % 4, EDGE - 1)]! : 0), book.shine]);
-        fill(own.common, COMMON(i), name, () => [book.commons[k]!]);
+        fill(own.common, COMMON(i), name, () => [ringLevels(book.commons[k]!, acrossHere)]);
         const looks = suns.slice(0, LIT).map((v, sun) => {
           const face = side * dot(v, pole) > 0 ? 0 : 1, held = RUNGS_HELD[sun]!, set = this.set[2 * i + sun] = rungsFor(low, high, held, this.set[2 * i + sun]);
-          for (let j = 0; j < held; j++) { const r = Math.min(set.rung + j * set.each, RUNGS - 1); fill(own.looks[sun]! + j * own.each, own.each, `${name} ${sun} ${face} ${r}`, () => [book.look(k, sun, face, r)]); }
+          for (let j = 0; j < held; j++) { const r = Math.min(set.rung + j * set.each, RUNGS - 1); fill(own.looks[sun]! + j * own.each, own.each, `${name} ${sun} ${face} ${r}`, () => [ringLevels(book.look(k, sun, face, r), acrossHere)]); }
           if (set.each === 1) book.ahead(k, sun, face, set.rung, set.rung + held - 1);
           return { at: texel(own.looks[sun]!), rung: set.rung, each: set.each, steps: held };
         });
@@ -187,7 +239,7 @@ export class RingLayer implements PartLayer {
         const R = book.rings, none = { at: 0, rung: 0, each: 1, steps: 0 }, fine = (sun: number) => F?.lit[sun] ? { at: texel(WINDOW.looks[sun]!), rung: F.lit[sun]!.rung, each: F.lit[sun]!.each, steps: F.lit[sun]!.held } : none, kind = k ? 0 : R.kind, still = f.view(across([...s.spin?.pole ?? [0, 0, 1]] as V3)), turn = scene && (kind === 1 || kind === 3) ? 2 * Math.PI * phase(scene.time, rate(orbitS(s, R.par[0]!))) : 0, c = Math.cos(turn), z = Math.sin(turn);
         // As ring_side: the view's axes are mirrored against space.
         const beside: V3 = [still[1] * pole[2] - still[2] * pole[1], still[2] * pole[0] - still[0] * pole[2], still[0] * pole[1] - still[1] * pole[0]];
-        RingRows.writeSome({ pole: { ...xyz(pole), ball: row }, east: { ...xyz([0, 1, 2].map(q => c * still[q]! + z * beside[q]!) as V3), kind }, size: { r0: S.sheet.r0 - .5 * S.sheet.dr, wide: S.sheet.tau.length * S.sheet.dr, across: S.across, thick: S.sheet.thick }, part: { a: R.par[0]!, b: R.par[1]!, c: R.par[2]!, d: R.par[3]! },
+        RingRows.writeSome({ pole: { ...xyz(pole), ball: row }, east: { ...xyz([0, 1, 2].map(q => c * still[q]! + z * beside[q]!) as V3), kind }, size: { r0: S.sheet.r0 - .5 * S.sheet.dr, wide: S.sheet.tau.length * S.sheet.dr, across: acrossHere, thick: S.sheet.thick }, part: { a: R.par[0]!, b: R.par[1]!, c: R.par[2]!, d: R.par[3]! },
           law: { scale: book.scale, power: R.power, surge: R.surge, inv: look.inv }, dust: { ...rgb(book.dust[k]!), haze: look.haze }, glow: { ...rgb(warm.map((x, q) => x * book.glow[k]![q]!) as V3), age: 11 },
           texels: { common: texel(own.common), edge: texel(own.own), shine: texel(own.own) + EDGE, gap: texel(own.each) }, first: looks[0] ?? none, second: looks[1] ?? none,
           near: { r0: F?.r0 ?? 0, wide: F?.wide ?? 1 }, nearAt: { across: F ? FINE : 0, common: texel(WINDOW.common), gap: texel(WINDOW.each) }, nearFirst: fine(0), nearSecond: fine(1) }, out, RingsRows.at.list + i * RingRows.rows);
@@ -195,9 +247,9 @@ export class RingLayer implements PartLayer {
     }
     this.waits ||= this.making;
     const tilted = this.tilts(f, bands, scene, room, out);
-    RingsRows.writeSome({ head: { count, first: room.first, tilted } }, out);
+    RingsRows.writeSome({ head: { count, first: room.first, tilted, firstSun: firstSun(f) } }, out);
     this.picture = out;
     this.device.queue.writeBuffer(this.data, 0, out);
   }
-  destroy(): void { this.data.destroy(); }
+  destroy(): void { this.held.clear(); this.data.destroy(); }
 }

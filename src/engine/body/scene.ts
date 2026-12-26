@@ -20,13 +20,13 @@ import type { V3 } from '../../core/sunlight';
 import type { Lamp } from './lamps';
 import type { StarLook } from '../../kinds/star/star';
 import type { CompactLook } from '../../kinds/star/neutron';
-import type { ShellLook } from '../../kinds/star/nova-shell';
+import type { ShellLook } from '../../universe/systems/nova';
 import type { FeedingLook } from '../../kinds/star/feeding';
 import type { GasStarLook } from '../../kinds/star/gas-star';
 import { DISC_RG, FEEDING } from '../../universe/systems/hole';
-import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from '../../kinds/black-hole/index';
-import { BELTS, type BeltKind } from '../../kinds/young-disc/belts';
-import { FIELDS, isField, type FieldKind } from '../../kinds/young-disc/field';
+import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from '../../universe/systems/hole-disc';
+import { BELTS, type BeltKind } from '../../universe/systems/belts';
+import { FIELDS, isField, type FieldKind } from '../../universe/systems/field-discs';
 import { BIRTH_KINDS, birthOf, type Birth, type BirthKind } from '../../kinds/young-disc/record';
 import type { SystemDust } from './zodiac';
 import type { Bent } from '../light/lens/scene';
@@ -89,6 +89,9 @@ export interface Sphere {
 /** Things of a whole scene that an old maker laid (src/makers/made): plain words, made in a worker by the kind they name. */
 export interface LaidRecord { kind: string; /** What the maker is asked. */ line: string; /** The sphere they stand on or over. */ body: string; /** Where the scene's origin lies, m from the sphere's middle on the axes of its ground, and how its axes lie there (engine/stand.ts). */ offset: V3; turn: readonly [number, number, number, number]; /** Words of the pool it may use where all of it is near; absent: as any other. */ poolWords?: number; /** It goes round its world (engine/way.ts), in the world's frame that does not turn with it. */ way?: OrbitWay; /** That way is round the system's sun, in the system's own frame; `body` is then only the world that is asked for it, the nearest. */ alone?: true; /** A small find of a world (src/guide/nods/stand.ts): its place on the ground is sought by the kind that makes it; `offset` and `turn` say nothing. */ find?: { id: string; address: string } }
 export interface BodyScene {
+  omittedBalls?: number;
+  omittedGrounds?: number;
+  omittedAir?: number;
   laid?: readonly LaidRecord[];
   frame: Frame;
   /** The moment shown, on the universe's clock: what repeats asks for its phase, never for seconds in a double. After a change the camera must `ride` to it (core/camera.ts). */

@@ -24,7 +24,7 @@
  */
 import { cosF, randGaussF, sinF, tanF } from '../f32math';
 import { BAR_HOOK_U, BAR_TIP_PHASE, BAR_TIP_Y } from '../params';
-import { randF32 } from '../rng';
+import { randF32 } from '../../../../core/rng';
 import { NoiseSalt, vnoise } from '../noise';
 import { Stream } from '../streams';
 import {

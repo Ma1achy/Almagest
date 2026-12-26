@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { convertVector } from '../../../src/core/frames';
-import { answer } from '../../../src/engine/body/arrive-worker';
+import { answer } from '../../../src/engine/body/arrive-work';
 import { systemFrames } from '../../../src/engine/body/scene';
 import { add, dot, unit, type V3 } from '../../../src/ui/travel';
 import { steps } from '../../../src/universe/clock';

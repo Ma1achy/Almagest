@@ -95,6 +95,8 @@ export function sunRows(s: Sphere, now: SunNow, t: Moment, row: number, view: (v
 const own = (text: string) => text.replace(/\bsun_poles\[(\w+)\]/g, 'sun_row(SUN_FIRST + $1)');
 export const sunPart: TracePart = { id: 'sun', shares: [noiseWgsl], module: `${own(surfaceWgsl)}\n${hydrogenWgsl.replace(/\bsun_proms\[i\]/g, 'sun_prom(i)')}\n${sunWgsl}`, tables: 1, at: { surface: 'if (b.star > 0.5 && sun_here(b) && sun_row(SUN_LINE + 1u).w > 0.0) { let g = sun_in_line(b, d, m, sin_t, cos_t, pixel); light += through * g.xyz; if (g.w > 0.5) { if (dist == 0.0) { dist = b.dist - b.radius; } through = vec3f(0.0); } continue; }', leaving: 'if (b.star > 0.5 && sun_here(b)) { return sun_light(b, normal, mu); }' } };
 export class SunLayer implements PartLayer {
+  count = 0;
+  get holding() { return this.waits; }
   readonly part = sunPart; waits = false; /** Jets and fibrils are drawn as threads over this (corona.ts). */ combed = false; /** Given by the pass before each picture. */ jobs: (() => Jobs) | null = null;
   private readonly none = new Float32Array(LAYER_TEXELS * 4).fill(-1, 3, 4); private readonly made = new Map<string, SurfaceLight>(); private stop?: () => void;
   private laid?: { key: string; now: SunNow }; private table?: { key: string; light: Float32Array };
@@ -114,12 +116,14 @@ export class SunLayer implements PartLayer {
   write(f: BodyFrame, bands: Bands, scene: BodyScene, _from?: unknown, _air?: unknown, room?: TableRoom): void {
     if (!room) throw new Error('The Sun needs its place among the tables');
     const wide = f.order.map((s, row) => ({ s, row, a: s.radiusM / Math.hypot(...f.eyeKm[row]!) })).filter(x => sunLike(x.s)).sort((x, y) => y.a - x.a || (x.s.id < y.s.id ? -1 : 1))[0]; this.waits = false;
+    this.count = 0;
     if (!wide) { room.put(0, this.none); return; }
-    const { s, row } = wide, star = sunStar(s), asks = surfacesOf(sunLaws(star), star.logg), all = this.surfaces(asks);
+    const { s, row } = wide, star = sunStar(s), asks = surfacesOf(sunLaws(star), star.logg, 0, s.star!.elements), all = this.surfaces(asks);
     if (!all) { room.put(0, this.none); return; }
-    const key = JSON.stringify([star, bands]), when = JSON.stringify([star, String(window(scene.time, LAID).number)]);
+    const key = JSON.stringify([star, s.star!.elements, bands]), when = JSON.stringify([star, String(window(scene.time, LAID).number)]);
     if (this.table?.key !== key) this.table = { key, light: overDisc(all, asks, star.teff, bands) };
     if (this.laid?.key !== when) this.laid = { key: when, now: sunNow(s, scene.time) };
+    this.count = 1;
     room.put(0, sunRows(s, this.laid.now, scene.time, row, f.view, asks, this.table.light, bands, this.combed) as Float32Array<ArrayBuffer>);
   }
   destroy(): void { this.stop?.(); }

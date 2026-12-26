@@ -202,22 +202,31 @@ export interface GamerSample { zr: number; su: number }
 export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, drawn?: Drawn): GamerSample[] {
   const { f, band } = keptFor(g, p.ratio).spectrum, { q, stretch } = dustFrame(p, world, shear);
   const here = drawn && drawn.inner > 0 ? drawn : undefined, now = here ? dustFrame(p, here.at, shear).q : q, radius = Math.hypot(world[0], world[1]);
-  return Array.from({ length: GAMER_BANDS }, (_, b) => {
+  const samples: GamerSample[] = [];
+  const width = footprint * stretch;
+  for (let b = 0; b < GAMER_BANDS; b++) {
     let sum = 0, unresolved = 0, driven = 0;
     for (let k = b * GAMER_BAND; k < (b + 1) * GAMER_BAND; k++) {
       const scale = f[k]! / p.topPeriod, came = here ? gamerResolve(here.inner * stretch * scale) : 1;
-      const w = gamerResolve(footprint * stretch * scale * (here ? 1 + came * (here.stretch - 1) : 1)) * (1 + (p.depth ?? 0) * scale) ** GAMER_PATH;
-      const ak = band[k]! * gamerDrive(b, radius, p.drive ?? [0, 0], f[k]!);
+      const w = gamerResolve(width * scale * (here ? 1 + came * (here.stretch - 1) : 1)) * (p.depth ? (1 + p.depth * scale) ** GAMER_PATH : 1);
+      const ak = band[k]! * (b || !p.drive ? 1 : gamerDrive(b, radius, p.drive, f[k]!));
       driven += ak * ak;
       unresolved += (1 - w * w) * ak * ak;
       if (w <= 0) continue;
-      const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
-      const along = (q: readonly [number, number, number], i: number) => (R[3 * i]! * q[0] + R[3 * i + 1]! * q[1] + R[3 * i + 2]! * q[2]) * scale + 17 * o[i]! + 31 * p.phase[i]!;
-      const noise = (q: readonly [number, number, number]) => gamerNoise(along(q, 0), along(q, 1), along(q, 2));
-      sum += w * ak * (came >= 1 ? noise(q) : came <= 0 ? noise(now) : gamerBoth(noise(q), noise(now), came, q.reduce((s, v, i) => s + ((v - now[i]!) * scale) ** 2, 0)));
+      sum += w * ak * (came >= 1 ? octave(q, k, scale, p.phase) : came <= 0 ? octave(now, k, scale, p.phase) :
+        gamerBoth(octave(q, k, scale, p.phase), octave(now, k, scale, p.phase), came, q.reduce((s, v, i) => s + ((v - now[i]!) * scale) ** 2, 0)));
     }
-    return { zr: Math.abs(sum) / Math.sqrt(driven) / GAMER_OCTAVE_RMS, su: Math.min(1, Math.sqrt(unresolved / driven)) };
-  });
+    samples.push({ zr: Math.abs(sum) / Math.sqrt(driven) / GAMER_OCTAVE_RMS, su: Math.min(1, Math.sqrt(unresolved / driven)) });
+  }
+  return samples;
+}
+
+function octave(q: readonly [number, number, number], k: number, scale: number, phase: DustFieldParams['phase']) {
+  const r = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
+  return gamerNoise(
+    (r[0]! * q[0] + r[1]! * q[1] + r[2]! * q[2]) * scale + 17 * o[0]! + 31 * phase[0],
+    (r[3]! * q[0] + r[4]! * q[1] + r[5]! * q[2]) * scale + 17 * o[1]! + 31 * phase[1],
+    (r[6]! * q[0] + r[7]! * q[1] + r[8]! * q[2]) * scale + 17 * o[2]! + 31 * phase[2]);
 }
 
 // ---------------------------------------------------------------- transform and LUT

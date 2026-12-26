@@ -78,6 +78,7 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
     span.t1 = max(t1, tq);
     (*c).t = span.t1;
     if (!any_ahead) { span.n = 0u; span.t1 = (*c).ray.t1; (*c).t = span.t1; return span; }
+    // #count span_met
     if (span.n == 0u || (all_empty && !see_empty)) { continue; }
     let lw = vt_local_per_world(span.sys[0]);
     let n0 = vt_nodes[span.node[0]];
@@ -113,7 +114,9 @@ fn vt_walk(c: ptr<function, VtCursor>, w: ptr<function, VtWalk>) -> VtSpan {
     if (span.n > 0u) { return span; }
     if (span.t1 >= (*c).ray.t1) { (*w).done = true; return span; }
   }
+  // #part walk_cut
   atomicAdd(&vt_stats.walk_cut, 1u);
+  // #end walk_cut
   (*w).done = true;
   return span;
 }

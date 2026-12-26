@@ -8,6 +8,8 @@ export class FlatRows {
   words = new Uint32Array(0);
   floats = new Float32Array(0);
   count = 0;
+  pass = 0;
+  allocatedBytes = 0;
   private sent = 0;
   private spans = new Uint32Array(16);
   private end = 0;
@@ -17,6 +19,7 @@ export class FlatRows {
     const need = rows * this.stride;
     if (need <= this.words.length) return;
     const words = new Uint32Array(Math.max(need, 2 * this.words.length, this.stride * 16));
+    this.allocatedBytes += words.byteLength;
     words.set(this.words);
     this.words = words;
     this.floats = new Float32Array(words.buffer);
@@ -24,7 +27,7 @@ export class FlatRows {
 
   get changed() { return !!this.end || this.sent !== this.count; }
   get bytes() { return this.count * this.stride * 4; }
-  clear() { this.count = 0; }
+  clear() { this.count = 0; this.pass++; }
   next() {
     const at = this.count++ * this.stride;
     if (at >= this.words.length) this.reserve(this.count);
@@ -40,6 +43,15 @@ export class FlatRows {
     }
     this.spans[this.end++] = at;
     this.spans[this.end++] = limit;
+  }
+
+  discardAfter(count: number) {
+    this.pass++;
+    const limit = count * this.stride;
+    this.words.fill(0, limit, this.count * this.stride);
+    this.count = count;
+    while (this.end && this.spans[this.end - 2]! >= limit) this.end -= 2;
+    if (this.end && this.spans[this.end - 1]! > limit) this.spans[this.end - 1] = limit;
   }
 
   private clean() { this.sent = this.count; this.end = 0; }

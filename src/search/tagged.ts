@@ -5,7 +5,7 @@
 import type { Galaxy } from '../universe/census/galaxy';
 import { whiteOf } from '../engine/body/reflect';
 import type { LandName } from '../makers/alien/wild/needs';
-import type { StarAt, Where } from '../names/where';
+import { galaxyKey, starKey, type StarAt, type Where } from '../names/where';
 import { NONE, type Common } from '../universe/common';
 import type { Address } from '../universe/interface';
 import { lifeOn } from '../universe/lives';
@@ -79,7 +79,7 @@ export class Tagged {
     for (let r = 2; r <= FARTHEST; r *= 2) for (const { address, d } of this.f.haloes(from, r, r <= 4 ? 1e10 : r <= 16 ? 1e11 : 1e12)) { const k = JSON.stringify(address); if (done.has(k)) continue; done.add(k); yield { s: seen({ of: 'galaxy', galaxy: this.f.sky.recordNow(address, this.f.now.eta).galaxy as Galaxy }), mpc: d, at: address }; }
   }
   /** Things one after another, and after each go how far it is; `null` is a chance to rest. */
-  private reach: Reach = { stars: 0, pc: 0, whole: 0, galaxies: 0, mpc: 0, done: false }; private readonly asked = new Set<number>();
+  private reach: Reach = { stars: 0, pc: 0, whole: 0, galaxies: 0, mpc: 0, done: false }; private readonly asked = new Set<string>();
   /** Whether a question goes into star systems. */
   inside(q: Asked): boolean { const w = sortsFor(q), { on, off } = sorted(q); return (on.size > 0 || off.length > 0 || Object.keys(q.ranges ?? {}).some(measureOf)) && SYSTEM.some(o => w.has(o)); }
   /** `more`: rings of stars come after it, so that it is not the end. */
@@ -91,7 +91,7 @@ export class Tagged {
     let starsLeft = !!stars, galaxiesLeft = !!galaxies;
     while (starsLeft || galaxiesLeft) {
       for (let i = 0; starsLeft && i < STARS; i++) {
-        const n = stars!.next(); if (n.done || n.value.pc > most) { starsLeft = false; break; } const { all, pc, where } = n.value; reach.stars++; reach.pc = pc; this.asked.add(where.star!.seed);
+        const n = stars!.next(); if (n.done || n.value.pc > most) { starsLeft = false; break; } const { all, pc, where } = n.value; reach.stars++; reach.pc = pc; this.asked.add(starKey(where.star!));
         for (const x of all) if (fits(x, pc)) { const h = this.hit(x, where, pc); if (h) yield { ...h, ...may(x) }; }
         yield null;
       }
@@ -108,7 +108,7 @@ export class Tagged {
   *ring(q: Asked, stars: readonly StarAt[], k: number): Generator<Found | Reach | null> {
     const l = this.f.look; if (!l) return; const wants = sortsFor(q), s = sorted(q), [least, most] = q.ranges?.distance ?? [0, Infinity], r = this.reach; let n = 0;
     for (const star of stars) {
-      if (this.asked.has(star.seed)) continue; this.asked.add(star.seed); const pc = this.f.away(star); if (pc > most) break; r.stars++; r.pc = Math.max(r.pc, pc);
+      const key = starKey(star); if (this.asked.has(key)) continue; this.asked.add(key); const pc = this.f.away(star); if (pc > most) break; r.stars++; r.pc = Math.max(r.pc, pc);
       if (pc >= least) for (const y of thingsIn(this.f.system(star), this.how)) { if (!wants.has(y.of)) continue; const x = seen(y); if (!passing(s, x.has) || !measured(q, y)) continue; const h = this.hit(x, { galaxy: l.galaxy, star }, pc), may = x.marks.filter(m => m.may && q.tags.some(t => t.id === m.id)).map(m => m.id); if (h) yield { ...h, ...may.length && { may } }; }
       yield ++n % STARS ? null : { ...r };
     }
@@ -119,7 +119,7 @@ export class Tagged {
     const { system: s } = x, b = 'body' in x ? x.body : s.bodies[0]!, where: Where = x.of === 'system' ? at : { ...at, body: b.id }, h = this.f.about(where); if (!h) return null;
     const land = x.of === 'world' ? lifeOn(s, b, x.how)?.land : undefined, moons = s.bodies.filter(m => m.kind === 'moon' && m.about === b.id).length;
     const facts: Facts = x.of === 'world' ? { ...moons && { moons }, size: Number((b.radius / EARTH_M).toPrecision(2)), warmth: Math.round(b.warmth), ...land && { land }, colour: whiteOf(b) } : x.of === 'system' ? { suns: s.bodies.filter(m => m.kind === 'star').length, planets: s.bodies.filter(m => m.kind === 'planet').length } : {};
-    const id = `${at.star!.seed}/${x.of === 'system' ? '' : b.id}`; if (x.of !== 'craft') return { id, of: x.of, name: h.name, kind: x.of === 'system' ? 'star system' : h.kind, distance: pc, where, tags: marks, facts };
+    const id = `${galaxyKey(at.galaxy)}/${starKey(at.star!)}/${x.of === 'system' ? '' : b.id}`; if (x.of !== 'craft') return { id, of: x.of, name: h.name, kind: x.of === 'system' ? 'star system' : h.kind, distance: pc, where, tags: marks, facts };
     return { id: `${id}/${x.craft.kind}/${x.craft.seed}`, of: 'craft', name: h.name, kind: x.craft.kind === 'space-station' ? 'station' : 'ship', distance: pc, where, craft: { kind: x.craft.kind, seed: x.craft.seed }, tags: marks, facts };
   }
   /** What each tag would show beside those that are on, counted among what is nearest. `null` is a chance to rest. */

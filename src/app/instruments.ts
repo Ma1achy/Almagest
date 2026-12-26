@@ -1,3 +1,4 @@
+import { droppedLine } from '../engine/contents';
 /** What the engine can say about itself while it runs: the lines of the overlay, a report to send, a minute written down. */
 import { FrameNumbers } from './measure/frame-numbers';
 import { ENGINE_EVENT, type EngineNews } from '../engine/gpu/context';
@@ -43,6 +44,7 @@ export class Instruments {
       { text: `Build ${this.build}`, tone: 'quiet' },
       { text: `Card lost ${Math.max(0, gpu.devices - 1)}, made again ${gpu.rebuilds}`, tone: 'quiet' },
     ];
+    const left = droppedLine(s.lastTelemetry?.contents); if (left) lines.push({ text: left });
     if (stages) lines.push(...(r.stages ? (Object.keys(STAGES) as (keyof typeof STAGES)[]).map((k): Told => ({ text: `${STAGES[k]} ${dash(r.stages![k], ' ms', 2)}` })) : [{ text: r.hasClock ? 'Parts: not timed yet' : 'Parts: no clock in this browser' }]));
     if (this.recording) lines.push({ text: `Recording, ${Math.max(0, Math.ceil((this.recording - performance.now()) / 1000))} s` });
     return { lines, ...(graph ? { times: this.numbers } : {}), beat: r.screen ? 1000 / r.screen : null };

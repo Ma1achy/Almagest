@@ -20,17 +20,6 @@ export function preview(session, size, maxGasMapPx, march = 'split') {
   return {gasMapPx,march,landLayers:session.renderer.landLayers,quality:session.qualityTier};
 }
 
-export function levelCounts(cells) {
-  const levels = {};
-  for (const {level,missing,weight} of cells) {
-    const row = levels[level] ??= {count:0};
-    row.count++;
-    if (missing !== undefined) row.missing = (row.missing ?? 0)+Number(missing);
-    if (weight !== undefined) row.weight = (row.weight ?? 0)+weight;
-  }
-  return {cells:cells.length,levels};
-}
-
 export async function waitForEngine(page,url,timeout) {
   await page.goto(url,{waitUntil:'commit',timeout});
   await page.waitForFunction(()=>window.__interface?.digicam.engine || window.__interface?.digicam.fault,null,{timeout});

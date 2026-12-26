@@ -31,8 +31,6 @@ export const SKY_FG_MAX = 2500;
 /** `np`, the dots of a galaxy: clamp(2.2 · apparent radius, 10, 150) (L890). */
 export const SKY_NP_MIN = 10;
 export const SKY_NP_MAX = 150;
-/** Dot slots per visible galaxy in the buffers (a galaxy's unused slots draw nothing). */
-export const SKY_DOTS_PER_GALAXY = SKY_NP_MAX;
 /**
  * With the lens on, a dot whose image is magnified by |μ| is drawn as up to this many more copies
  * (ADR 0107): lensing keeps surface brightness, so an arc stretched by |μ| has |μ| times the dots.

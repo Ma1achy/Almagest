@@ -1,0 +1,31 @@
+import { atmosphere } from './atmosphere';
+import { seawater } from './seawater';
+import { elements, emptyInventory } from '../elements';
+import { waterHydrogen } from './condensation';
+import type { Body } from './record';
+import { seaAir } from './sea-air';
+import type { retain } from './ingredients';
+
+export const layers = ['core', 'mantle', 'crust', 'sea', 'air'] as const;
+export type Layer = typeof layers[number];
+
+export function differentiate(body: Body, retained: ReturnType<typeof retain>, ageGyr: number,
+  past: { world: number; light: number }) {
+  const { core, mantle: deep, crust, envelope, ...mix } = retained;
+  const climate = body.make === 'sea' ? seaAir(past, ageGyr) : undefined;
+  const { air, pressurePa, gases } = atmosphere(body, deep, mix.gas, envelope, climate?.gases);
+  const mantle = { ...deep };
+  if (pressurePa) for (const e of elements) mantle[e] -= air[e];
+  const sea = emptyInventory();
+  if (body.make === 'sea') {
+    const water = Math.min(mix.water, mantle.H / waterHydrogen, mantle.O / (1 - waterHydrogen));
+    sea.H = Math.min(mantle.H, water * waterHydrogen);
+    sea.O = Math.min(mantle.O, water * (1 - waterHydrogen));
+    mantle.H -= sea.H;
+    mantle.O -= sea.O;
+  }
+  const ocean = seawater(sea, crust, mantle, gases, pressurePa, body.warmth, ageGyr);
+  const layers = ocean ? { core, mantle: ocean.mantle, crust: ocean.crust, sea: ocean.sea, air } : { core, mantle, crust, sea, air };
+  return { ...mix, layers, gases, climate, pressurePa, solution: ocean?.solution };
+}
+export type PlanetMix = ReturnType<typeof differentiate>;

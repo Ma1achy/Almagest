@@ -168,6 +168,15 @@ function point(t: ArrayLike<number>, o: number, x: number, y: number, z: number)
   const k = 1 / (a + b + c);
   at(b * k, c * k, true);
 }
+export function pointGapSquaredM2(t: ArrayLike<number>, o: number, p: V3): number {
+  best = Infinity;
+  point(t, o, p[0], p[1], p[2]);
+  if (!inner || !Number.isFinite(best)) return best;
+  const side = (i: number): V3 => [t[o + i]! - t[o]!, t[o + i + 1]! - t[o + 1]!, t[o + i + 2]! - t[o + 2]!];
+  const normal = cross(side(3), side(6));
+  const delta: V3 = [p[0] - t[o]!, p[1] - t[o + 1]!, p[2] - t[o + 2]!];
+  return dot(delta, normal) ** 2 / dot(normal, normal);
+}
 /** Nearest points of the line p + s u, 0 <= s <= 1, and one edge. */
 function edge(px: number, py: number, pz: number, ux: number, uy: number, uz: number, ax: number, ay: number, az: number, cx: number, cy: number, cz: number) {
   const vx = cx - ax, vy = cy - ay, vz = cz - az, rx = px - ax, ry = py - ay, rz = pz - az, a = ux * ux + uy * uy + uz * uz, e = vx * vx + vy * vy + vz * vz, f = vx * rx + vy * ry + vz * rz, c = ux * rx + uy * ry + uz * rz, b = ux * vx + uy * vy + uz * vz, D = a * e - b * b;

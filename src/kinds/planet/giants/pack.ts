@@ -79,7 +79,11 @@ export function levels(m: PackedMap, radiusKm: number, steep = .35): { size: [nu
   }
   const out: { size: [number, number]; layers: Uint8Array<ArrayBuffer>[] }[] = [];
   for (let W = w, R = h; ; W >>= 1, R >>= 1) {
-    out.push({ size: [W, R], layers: now.map(l => Uint8Array.from(l, v => Math.round(v))) });
+    out.push({ size: [W, R], layers: now.map(l => {
+      const bytes = new Uint8Array(l.length);
+      for (let i = 0; i < l.length; i++) bytes[i] = Math.round(l[i]!);
+      return bytes;
+    }) });
     if (R === 1) return out;
     now = now.map(l => { const o = new Float32Array(W * R); for (let y = 0; y < R / 2; y++) for (let x = 0; x < W / 2; x++) for (let c = 0; c < 4; c++) { const at = (2 * y * W + 2 * x) * 4 + c; o[(y * (W >> 1) + x) * 4 + c] = .25 * (l[at]! + l[at + 4]! + l[at + 4 * W]! + l[at + 4 * W + 4]!); } return o; });
   }

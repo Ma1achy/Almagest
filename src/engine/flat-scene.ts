@@ -1,7 +1,7 @@
 import type { Frame, FramePosition, Vec3 } from '../core/frames';
-import { FlatRows } from './flat-rows';
+import { FlatRows, type FlatEdits } from './flat-rows';
 
-export const Shape = { disc: 0, square: 1, diamond: 2, cross: 3 } as const;
+export const Shape = { disc: 0, square: 1, diamond: 2, cross: 3, pin: 4 } as const;
 export type MarkShape = typeof Shape[keyof typeof Shape];
 export type FlatPoint = readonly [number, number, number];
 export type BitmapFont = Readonly<Record<string, string>>;
@@ -44,6 +44,23 @@ export class FlatScene {
   private signs = new Map<string, ReturnType<typeof glyph>>();
   constructor(font: BitmapFont = {}) {
     for (const c in font) this.signs.set(c, glyph(font[c]!));
+  }
+
+  take(transfer: ArrayBuffer[]) {
+    return this.groups.map(rows => {
+      const edit = rows.take();
+      if (edit) transfer.push(edit.spans.buffer, edit.data.buffer);
+      return edit;
+    });
+  }
+
+  apply({ spaces, edits }: { spaces: FlatSpace[]; edits: (FlatEdits | undefined)[] }) {
+    this.spaces.length = 0;
+    for (const space of spaces) this.spaces.push(space);
+    for (let i = 0; i < edits.length; i++) {
+      const edit = edits[i];
+      if (edit) this.groups[i]!.apply(edit);
+    }
   }
 
   clear() {
@@ -104,6 +121,12 @@ export class FlatScene {
     let end = 0;
     for (let i = from * 16; i < count * 16; i += 16) end = Math.max(end, floats[i + 8]! + (words[i + 11]! & 255) * floats[i + 10]!);
     return end;
+  }
+
+  textWidth(text: string, dotPx = 1) {
+    let dots = 0;
+    for (const c of text) dots += c === ' ' ? 4 : 1 + (this.signs.get(c) ?? this.signs.get('?'))!.width;
+    return dots * dotPx;
   }
 
   text(frame: number, p: FlatPoint, text: string, colour: number, xPx = 0, yPx = 0, dotPx = 1) {

@@ -24,8 +24,6 @@ export const SHELL_RC2 = 0.3;
 /** The radial histogram: 64 bins to 4.2 (L725). */
 export const SHELL_BINS = 64;
 export const SHELL_RMAX = 4.2;
-/** Steps per submit on the GPU. */
-export const SHELL_CHUNK = 1000;
 /**
  * `dynAuto` (ADR 0123): the satellite's stars start at v21's 3 ± 0.5 (the core) except SHELL_AUTO_ENVELOPE
  * of them, an envelope on 3 + 1.5 tanh(g / 1.5), a bell of σ 1 held inside 1.5–4.5. A star's wraps by time t
@@ -70,11 +68,6 @@ export function shellParamsOf(P: Params | ShellParams): ShellParams {
 /** The steps: `ceil(shellTime / dt)` (L722). */
 export function shellSteps(p: ShellParams): number {
   return Math.ceil(p.shellTime / SHELL_DT);
-}
-
-/** The model tier's key (v21's `SCACHE` key, app23.js:L710: seed, time and star count). */
-export function shellKey(p: ShellParams): string {
-  return [p.seed, p.shellTime, p.shellStars, ...(p.auto ? ['auto'] : [])].join('|');
 }
 
 /**
@@ -159,22 +152,6 @@ export interface ShellArc {
 export const OPEN_PCT_AUTO = 0.95;
 export const OPEN_MIN_AUTO = 0.6;
 export const OPEN_MAX_AUTO = 1.5;
-
-/** the `arcs` buffer's slots: eight a side (v21 reports three; `dynAuto` up to eight) */
-export const SHELL_ARC_SLOTS = 16;
-
-export function arcsOf(buf: ArrayLike<number>): ShellArc[] {
-  const out: ShellArc[] = [];
-  for (let k = 0; k < SHELL_ARC_SLOTS; k++) {
-    if ((buf[k * 4 + 3] as number) < 0.5) continue;
-    out.push({
-      R: buf[k * 4] as number,
-      side: (buf[k * 4 + 1] as number) > 0 ? 1 : -1,
-      open: buf[k * 4 + 2] as number,
-    });
-  }
-  return out;
-}
 
 /** `dynAuto` (ADR 0128): the limb's pieces, as shares of the arc, and their widths and alphas */
 export const LIMB_CORE_LO = 0.25;

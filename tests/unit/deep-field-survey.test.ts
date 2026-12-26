@@ -82,8 +82,7 @@ it('keeps the brightest in the same order under a byte limit for any worker orde
     });
     const store = new Found(at), search = new SkySearch(pool, { skyBudgetBytes: 2 * LIST_BYTES }, TODAY, s=>s, ()=>{}, e=>{throw Error(e);});
     search.follow(store, { at, eye, axis, half: .1 }, .001, 1e6, .1, true, ()=>{});
-    for (let i = 0; i < 20 && search.status(store.size,false).pending; i++) await Promise.resolve();
-    expect(search.status(store.size,false)).toMatchObject({ pending: false, reached: 'bytes', listBytes: 2*LIST_BYTES });
+    await vi.waitFor(() => expect(search.status(store.size,false)).toMatchObject({ pending: false, reached: 'bytes', listBytes: 2*LIST_BYTES }), 10_000);
     search.close();
     pool.close();
     return store.list.map(s=>s.rank);

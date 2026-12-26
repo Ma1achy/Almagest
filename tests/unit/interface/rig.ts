@@ -31,7 +31,7 @@ export const NONE: FlyInputState = { forward: 0, right: 0, up: 0, roll: 0, yawDe
 export function rig(w = 720, h = 450, id = 'spiral') {
   const kept = new Map<string, string>(), session = fakeSession(id), engine = new Engine(session), changed = () => engine.changed();
   const controls = createSchema(session, { syncModeUi: changed, applyPreset: x => session.applyPreset(x), runSurprise: () => engine.surprise(), togglePointerLock() {}, switchCameraMode: m => engine.setMode(m) } as Parameters<typeof createSchema>[1]);
-  const history = createHistory(session, controls, changed, null, { save: () => engine.extra(), load: x => engine.putExtra(x as ReturnType<Engine['extra']>) });
+  const history = createHistory(session, controls, changed, null, engine);
   engine.connect(controls, history);
   const clock = { now: 0 }, sounds: string[] = []; let next = 1;
   const out: Outside = { store: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); } }, sound: s => { sounds.push(s); }, copy: async () => true, download() {}, openFile() {}, keepPicture: async () => next++, dropPicture() {}, lockPointer() {} };

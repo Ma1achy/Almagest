@@ -90,14 +90,14 @@ describe('offline canonical OB donor catalogue', () => {
     const previous = { ...preset.params };
     const standard = buildCanonicalObDonorCatalogue({ presetId: 'spiral' });
     try {
-      preset.params.photometricLit = !previous.photometricLit;
+      Reflect.set(preset.params, 'photometricLit', true);
       const viewChange = buildCanonicalObDonorCatalogue({ presetId: 'spiral' });
       expect(viewChange.canonicalSceneKey).toBe(standard.canonicalSceneKey);
       expect(viewChange.donors).toEqual(standard.donors);
       preset.params.unrestricted = !previous.unrestricted;
       expect(buildCanonicalObDonorCatalogue({ presetId: 'spiral' }).canonicalSceneKey).not.toBe(standard.canonicalSceneKey);
     } finally {
-      preset.params.photometricLit = previous.photometricLit;
+      Reflect.deleteProperty(preset.params, 'photometricLit');
       preset.params.unrestricted = previous.unrestricted;
     }
   });

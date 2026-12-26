@@ -2,7 +2,7 @@ import { cameraFocalPx } from '../core/camera';
 import { ERROR_PX } from '../engine/choose';
 import { layerDepth } from '../engine/level-depth';
 import { things, type LevelView } from '../engine/debug-views';
-import { whenLeft } from '../engine/view-choice';
+import { liveView, whenLeft } from '../engine/view-choice';
 import { thingMarks } from '../engine/surface/levels';
 import { groundMarks } from '../kinds/planet/land/levels';
 import { galaxyScale } from '../makers/galaxy/scene/units';
@@ -11,9 +11,10 @@ import { CatalogueView } from '../session/catalogue-view';
 import type { RendererSession } from '../session/renderer-session';
 import { levelView, type LevelFrame } from '../session/level-views';
 import { starMarks, volumeMarks } from '../session/space-levels';
+import { drawnFlat, type Fill } from './flat-canvas';
 import { levelRows, paintLevels } from './level-picture';
 
-type Session = Pick<RendererSession, 'universe' | 'camera' | 'params' | 'renderer'>;
+type Session = Pick<RendererSession, 'universe' | 'camera' | 'params' | 'renderer' | 'flightFrames'>;
 export function watchCatalogue({ universe: u }: Pick<Session, 'universe'>, magnitude?: number) {
   if (!u?.ready) throw Error('Open the catalogue sky before asking for its levels');
   const watch = new CatalogueView(u.stage.key, magnitude, u.seed);
@@ -46,26 +47,26 @@ export function readLevels(session: Session, name: string): LevelFrame {
   return frame;
 }
 
-export async function showLevels(session: Session, name: string, canvas: HTMLCanvasElement, march?: LevelFrame['march']) {
+export async function levelFrame(session: Session, name: string, march?: LevelFrame['march']) {
   const frame = readLevels(session, name);
   if (march) frame.march = march;
   const { items, body } = session.renderer.current;
   if (body.frame && (frame.catalogue || frame.marks.some(m => m.label))) {
     frame.depth = await layerDepth(session.renderer.device!, items.layer.dist);
   }
-  const { dots, zoom } = paintLevels(frame);
-  const { width, height } = session.camera;
-  canvas.width = width; canvas.height = height;
-  const context = canvas.getContext('2d')!, pixels = new Uint8ClampedArray(dots.data.buffer);
-  const source = new OffscreenCanvas(dots.w, dots.h);
-  source.getContext('2d')!.putImageData(new ImageData(pixels, dots.w, dots.h), 0, 0);
-  context.imageSmoothingEnabled = false;
-  context.drawImage(source, 0, 0, dots.w * zoom * width / frame.width, dots.h * zoom * height / frame.height);
+  return frame;
+}
+const drawing = (session: Session, frame: LevelFrame): Fill => out => paintLevels(out, frame, session.camera.width);
+
+/** The view on a canvas of its own: read it before anything else is waited for. */
+export async function showLevels(session: Session, name: string, canvas: HTMLCanvasElement, march?: LevelFrame['march']) {
+  const frame = await levelFrame(session, name, march);
+  await drawnFlat(canvas, session.renderer.device!, session, drawing(session, frame));
   return frame;
 }
 
 /** The view as the page shows it: what it needs is switched on here and off again when another view is chosen. */
-export async function showChosen(session: RendererSession, name: LevelView, canvas: HTMLCanvasElement) {
+export async function showChosen(session: RendererSession, name: LevelView, lay: (fill: Fill) => Promise<void>) {
   const { universe: u } = session;
   if (name === 'universe' || name === 'galaxies') {
     if (!(u?.watch instanceof CatalogueView)) {
@@ -74,6 +75,7 @@ export async function showChosen(session: RendererSession, name: LevelView, canv
     }
     if (u!.pending || !(u!.watch as CatalogueView).ready) return { waiting: true };
   }
-  const { marks, catalogue } = await showLevels(session, name, canvas);
+  const frame = await levelFrame(session, name), { marks, catalogue } = frame;
+  if (liveView(session)?.levels === name) await lay(drawing(session, frame));
   return { marks: marks.length, rows: levelRows(marks), forms: catalogue?.counts, cells: catalogue?.levels };
 }

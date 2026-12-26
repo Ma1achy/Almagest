@@ -1,7 +1,7 @@
 /** The trees and bushes of a site: where they stand, their light and which grown form each has are the old maker's (../old/place.ts); here they are asked for by box, in tiles that are kept. */
 import type { Place } from '../old/grow';
 import type { Species as TreeSpecies } from '../old/grow';
-import { type Stem, life, shade, shared, wood as stems } from '../old/place';
+import { type Stem, life, shade, sharedForm, wood as stems } from '../old/place';
 import type { Site } from './site';
 
 export type { Stem };
@@ -14,7 +14,7 @@ export interface Turn { autumn: number; bare: number }
 const seen = <P extends Partial<Place>>({ ivy: _i, epi: _e, liana: _l, T: _t, ...rest }: P): Omit<P, 'ivy' | 'epi' | 'liana' | 'T'> => rest;
 /** The grown tree that stands for a stem, and how much larger or smaller it is put. Few forms are shared by all of a kind (makers/flora/old/place.ts `shared`); a stem close to where the place is looked at from grows for its own spot. */
 export function grownFor(s: Stem, browse: number | undefined, own: boolean, place: Partial<Place> = {}): { E: Place; variant: number; size: number; turn: number; far: number } {
-  const t = shared(s, 1, { eye: [0, 0, 0], browse, place }), far = t.dead ? 24 + t.ag : s.bush ? t.v : t.ag * 6 + t.cr * 3 + t.v;
+  const t = sharedForm(s, 1, { browse, place }), far = t.far;
   if (own) return { E: { age: s.age, seed: s.id % 100003, crowd: s.crowd, side: s.side, lean: s.lean, ...life(s, browse), ...place }, variant: 0, size: 1, turn: 0, far };
   return { E: t.E, variant: t.v, size: t.f, turn: s.yaw, far };
 }
@@ -34,6 +34,7 @@ export interface Stand<L = never> { stems: Stem[]; fallen?: L[]; light?: (x: num
 /** The same trees whoever asks: worked out in tiles, each with the ground about it, and kept. */
 export class Stems<L extends { x: number; y: number } = never> {
   private readonly tiles = new Map<string, Stand<L>>();
+  private lastLight?: { i: number; j: number; read: (x: number, y: number) => number };
   private readonly shade = new Map<string, (x: number, y: number) => number>();
   constructor(private readonly ask: (x0: number, y0: number, x1: number, y1: number) => Stand<L>, /** Width of a tile, m: wide ones ask for less ground twice. */ private readonly tileM = 96, /** Ground asked for about each tile, m, where the maker looks no farther. */ private readonly round = ROUND) {}
   private tile(i: number, j: number): Stand<L> {
@@ -53,10 +54,13 @@ export class Stems<L extends { x: number; y: number } = never> {
   fallen(x0: number, y0: number, x1: number, y1: number): L[] { const out: L[] = []; for (const t of this.over(x0, y0, x1, y1)) for (const s of t.fallen ?? []) if (s.x >= x0 && s.x < x1 && s.y >= y0 && s.y < y1) out.push(s); return out; }
   /** Share of the sky the trees leave open, one value a metre as the old maker has it (`shade`). */
   light(x: number, y: number): number {
-    const i = Math.floor(x / this.tileM), j = Math.floor(y / this.tileM), k = `${i},${j}`, far = 14, X = i * this.tileM, Y = j * this.tileM;
-    const own = this.tile(i, j).light;
-    if (own) return own(x, y);
-    return keep(this.shade, k, this.shade.get(k) ?? shade(this.in(X - far, Y - far, X + this.tileM + far, Y + this.tileM + far), X, Y, this.tileM))(x, y);
+    const i = Math.floor(x / this.tileM), j = Math.floor(y / this.tileM);
+    if (this.lastLight?.i === i && this.lastLight.j === j) return this.lastLight.read(x, y);
+    const k = `${i},${j}`, far = 14, X = i * this.tileM, Y = j * this.tileM;
+    const read = this.shade.get(k) ?? this.tile(i, j).light ?? shade(this.in(X - far, Y - far, X + this.tileM + far, Y + this.tileM + far), X, Y, this.tileM);
+    keep(this.shade, k, read);
+    this.lastLight = { i, j, read };
+    return read(x, y);
   }
 }
 /** The last used stay. */

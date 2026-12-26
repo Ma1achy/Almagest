@@ -1,6 +1,8 @@
+import { sameStar } from '../names/where';
 import { onScreen, targetAt } from './target-at';
 /** Find: what is near, galaxies, planets and what was visited, and whatever a word or a question leads to. It comes with the engine. */
 import { heard, spawn } from '../core/spawn';
+import { warmRow, hitSign, forgetWarm } from './warm';
 import type { Hit } from '../search/find';
 import { SearchClient, type Port } from '../search/worker';
 import { VotesClient } from '../makers/votes/client';
@@ -79,13 +81,12 @@ export class SearchPage {
 
   // ---------------------------------------------------------------- lines
 
-  private shut(sound = true) { this.m.closePage(); if (sound) this.m.sound('ok'); }
+  private shut(sound = true) { forgetWarm(this.m.engine!, 'preview'); this.m.closePage(); if (sound) this.m.sound('ok'); }
   private ball(t: { id: string; name: string; distance: number }): Row { const e = this.m.engine!; return { id: 'go-' + t.id, name: t.name, lead: e.name() === t.name ? 'Here' : say.length(t.distance), sign: e.signOf(t.id), goal: t.id, run: () => this.m.goTo(t.id, t.name), does: 'Go' }; }
   private hit(h: Hit, i: number): Row {
-    const e = this.m.engine!, w = h.where, star = w.star, id = 'hit-' + i;
+    const e = this.m.engine!, w = h.where, id = 'hit-' + i;
     // The galaxies of the catalogue are of one kind or another; a star's worlds are of theirs.
-    const sign: Sign = star ? /dwarf|star/.test(h.kind) ? { kind: 'star', heat: h.kind } : { kind: /moon/.test(h.kind) ? 'moon' : /gas|hot giant/.test(h.kind) ? 'giant' : /ice giant/.test(h.kind) ? 'neptune' : /ocean/.test(h.kind) ? 'sea' : /ice/.test(h.kind) ? 'ice' : /lava/.test(h.kind) ? 'lava' : /comet/.test(h.kind) ? 'comet' : 'rock' } : { kind: 'galaxy', form: FORMS[h.kind.replace(/ galaxy$/, '')] ?? FORMS.spiral! };
-    return { id, name: h.name, lead: h.distance === null ? capital(h.kind) : h.distance === 0 && !star ? 'Here' : say.length(h.distance * M_PER_PC), sign, says: h.kind, run: () => { this.shut(); if (!e.goWhere(w)) return this.m.tell('No way there', 'amber'); this.m.mode = e.mode; this.m.tell(h.name); }, does: 'Go' };
+    return { id, where: w, name: h.name, lead: h.distance === null ? capital(h.kind) : h.distance === 0 && !w.star ? 'Here' : say.length(h.distance * M_PER_PC), sign: hitSign(h.kind, !!w.star, FORMS), says: h.kind, run: () => { this.shut(); if (!e.goWhere(w)) return this.m.tell('No way there', 'amber'); this.m.mode = e.mode; this.m.tell(h.name); }, does: 'Go' };
   }
   /** How many of a kind there are here, by the question that finds them: worlds among the stars at hand, galaxies as a share of those near by. */
   private counted = new Map<string, string>(); private counting: unknown = null;
@@ -138,7 +139,7 @@ export class SearchPage {
   found(text: string): Row[] {
     const kind = GALAXIES.find(g => g[1] === text)?.[1], of = kind ? this.things('Galaxies').filter(r => { const f = this.formOf(r.id), k = f && kindOf(f); return k === kind || kind === 'spiral' && k === 'barred spiral'; }).map(r => ({ ...r, apart: false })) : [];
     this.begin(); this.ask(text.length > 1 ? text : '', 24);
-    const e = this.m.engine!, here = e.surroundings().star, near = new Map(e.targets().map(t => [t.id, t])), out = this.hits.map((h, i) => { const w = h.where, t = w.star && here && w.star.seed === here.seed ? near.get(w.body ?? '') : undefined; return t ? this.ball(t) : this.hit(h, i); });
+    const e = this.m.engine!, here = e.surroundings(), near = new Map(e.targets().map(t => [t.id, t])), out = this.hits.map((h, i) => { const w = h.where, t = sameStar(w, here) ? near.get(w.body ?? '') : undefined; return t ? this.ball(t) : this.hit(h, i); });
     out.unshift(...of); out.push(...this.again());
     return this.note && !of.length && !/^Looked|^Among/.test(this.note) && this.note !== 'Nothing found' ? [...out, { id: 'note', name: this.note, head: true }] : out;
   }
@@ -168,7 +169,7 @@ export class SearchPage {
     const seed = /^(?:seed |galaxy )?(\d{1,6})$/.exec(text);
     if (seed && Number(seed[1]) > 0) out.push({ id: 'seed-found', name: 'Galaxy ' + Number(seed[1]), lead: 'Seed', sign: { kind: 'galaxy', form: this.formOf('scene-' + e.session.activeScenario.id) ?? FORMS.spiral! }, run: () => { m.page = null; m.sound('ok'); e.setSeed(Number(seed[1])); }, does: 'Make' });
     const score = (r: string) => { const n = r.toLowerCase(); return n.startsWith(text) ? 0 : n.split(/[\s·,(]+/).some(w => w.startsWith(text)) ? 1 : text.split(/\s+/).every(w => n.includes(w)) ? 2 : 9; };
-    const here = e.surroundings().star?.seed, mine = e.own.list().filter(o => o.where.star.seed !== here).map((o, i): Row => ({ id: 'own-' + i, name: o.name, lead: 'Your name', sign: { kind: o.where.body.includes('-') ? 'moon' : /\d/.test(o.where.body) ? 'rock' : 'star' }, run: () => { this.shut(); if (!e.goWhere(o.where)) return m.tell('No way there', 'amber'); m.mode = e.mode; m.tell(o.name); }, does: 'Go' }));
+    const here = e.surroundings(), mine = e.own.list().filter(o => !sameStar(o.where, here)).map((o, i): Row => ({ id: 'own-' + i, name: o.name, lead: 'Your name', sign: { kind: o.where.body.includes('-') ? 'moon' : /\d/.test(o.where.body) ? 'rock' : 'star' }, run: () => { this.shut(); if (!e.goWhere(o.where)) return m.tell('No way there', 'amber'); m.mode = e.mode; m.tell(o.name); }, does: 'Go' }));
     const pool: Row[] = [...near, ...this.places(), ...mine, ...text.length > 2 ? this.nebulae() : [], ...(e.system ? [] : [{ id: 'go-world', name: 'World', lead: 'Star system', sign: { kind: 'sea' } as const, run: () => m.goTo('world', 'World'), does: 'Go' }]),
       ...m.sceneRows().map(r => this.scene({ ...r, apart: false })), ...m.pictures.map(x => this.visited(x)),
       ...ACTIONS.filter(a => NAMED.has(a.id)).map((a): Row => ({ id: 'do-' + a.id, name: a.label, text: m.sign(a.id), run: () => { m.page = null; m.act(a.id); }, does: 'Do' })),
@@ -203,7 +204,7 @@ export class SearchPage {
   }
   /** What is lit in the list, where it stands in the scene; an arrow at the edge where it is out of the picture. */
   mark(d: Dots, e: Engine, f: Frame) {
-    const r = this.m.rows()[this.m.page!.row]; if (!r) return;
+    const r = this.m.rows()[this.m.page!.row]; warmRow(e, r); if (!r) return;
     if (r.spot) {
       const [lat, lon] = r.spot, net = e.netAt(lat, lon); if (!net) return;
       // Not through the list, the pad and the bottom line.

@@ -3,6 +3,8 @@
  * of what makes it and its record, so another version finds nothing old. A store that is full, refused or slow is no error to anyone: the work is then done again.
  * Tested on a store in memory. `browserRoom`, which holds the browser's own database, has no test: none of ours runs in a browser yet.
  */
+import { madeBytes } from './buffers';
+
 export interface Note { name: string; bytes: number; /** When it was last wanted, ms. */ used: number }
 /** Where things lie. Any of these may fail. */
 export interface Room { get(name: string): Promise<object | undefined>; put(note: Note, made: object): Promise<void>; /** Only if it is still there. */ touch(name: string, used: number): Promise<void>; drop(names: readonly string[]): Promise<void>; notes(): Promise<Note[]> }
@@ -10,7 +12,6 @@ export interface Room { get(name: string): Promise<object | undefined>; put(note
 export const MOST_BYTES = 256 * 2 ** 20;
 /** Longer than this for an answer, ms, and the work is done instead of waited for. */
 const PATIENCE = 1500;
-const bytesOf = (made: object) => Object.values(made).reduce((a: number, v) => a + (ArrayBuffer.isView(v) ? v.byteLength : 0), 0);
 
 export class Shelf {
   private off = false;
@@ -34,7 +35,7 @@ export class Shelf {
   }
   /** Keeps it under this name, in the place of what was there. */
   give(name: string, made: object): void {
-    const bytes = bytesOf(made);
+    const bytes = madeBytes(made);
     if (this.off || bytes > this.most / 4) return;
     // A copy, at once: whoever has the work may give its arrays away. No memory for one: then it is not kept.
     let copy: object;

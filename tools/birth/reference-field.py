@@ -1,4 +1,4 @@
-"""Numbers of the discs that had a renderer of their own (cloud/discs-systems field.py, transfer.py; sheets.py `ages` at .1 and 1 million years, key 79, and `cradle`): their arrays, for src/kinds/young-disc/field.json,
+"""Numbers of the discs that had a renderer of their own (cloud/discs-systems field.py, transfer.py; sheets.py `ages` at .1 and 1 million years, key 79, and `cradle`): their arrays, for src/universe/systems/field-discs.json,
 and what the port is held against. In that folder: python reference-field.py arrays.json reference.json"""
 import json, math, sys, types, numpy as np
 for m in ('matplotlib', 'matplotlib.pyplot'): sys.modules.setdefault(m, types.ModuleType(m))

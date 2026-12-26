@@ -1,5 +1,6 @@
 /** Long work for giants and rings, away from the page: a ring's sheets and what is the same for every height of the eye (kinds/ring/table.ts), and a map of weather with its smaller rows (pack.ts). */
-import { spawn } from '../../../core/spawn';
+import { work } from '../../../engine/work';
+import type { Plan, Reason, Jobs } from '../../../engine/jobs';
 import type { Ring } from '../../../universe/systems/record';
 import { ringsOf } from '../../ring/record';
 import { slabs, type Slabs } from '../../ring/slab';
@@ -17,8 +18,17 @@ export const MEANS = 45;
 export interface PieceWork { head: PieceHead; levels: ReturnType<typeof pieceLevels> }
 
 export function layRings(j: RingJob): RingWork {
-  const rings = ringsOf(j.ring, j.radiusM), sheets = rings.sheets.map((s, i) => ready(s, j.sums, j.across[i ? 1 : 0]));
-  return { rings, sheets, commons: sheets.map(r => common(r, j.mu0s)), slabs: j.mu0s.slice(0, j.lit).map(m => atOnce(slabs(m))) };
+  return atOnce(ringSteps(j));
+}
+export function* ringSteps(j: RingJob): Generator<void, RingWork> {
+  const rings = ringsOf(j.ring, j.radiusM), sheets: Ready[] = [], commons: RingWork['commons'] = [], layers: Slabs[] = [];
+  for (const sheet of rings.sheets) {
+    sheets.push(ready(sheet, j.sums, j.across[sheets.length ? 1 : 0]));
+    yield;
+  }
+  for (const sheet of sheets) { commons.push(common(sheet, j.mu0s)); yield; }
+  for (const cosine of j.mu0s.slice(0, j.lit)) layers.push(yield* slabs(cosine));
+  return { rings, sheets, commons, slabs: layers };
 }
 export async function layMap(j: MapJob): Promise<MapWork> {
   const m = await unpack(j.file), w = 2 * m.rows, mean = new Float32Array(2 * MEANS);
@@ -26,20 +36,24 @@ export async function layMap(j: MapJob): Promise<MapWork> {
   return { rows: m.rows, levels: levels(m, j.radiusKm, j.steep), mean };
 }
 export async function layPiece(file: ArrayBuffer): Promise<PieceWork> { const { data, ...head } = await unpackPiece(file); return { head, levels: pieceLevels({ ...head, data }) }; }
-/** Every buffer in it once, to hand it over and not to copy it. */
-export function buffersOf(x: unknown, out = new Set<ArrayBuffer>()): ArrayBuffer[] {
-  if (ArrayBuffer.isView(x)) out.add(x.buffer as ArrayBuffer); else if (x && typeof x === 'object') for (const v of Object.values(x)) buffersOf(v, out);
-  return [...out];
-}
 
-let worker: Worker | null = null, last = 0; const waits = new Map<number, { done: (d: unknown) => void; lost: (e: Error) => void }>();
-/** Asks the worker; where there is none, the work is done here. */
-function ask<T>(job: { rings?: RingJob; map?: MapJob; piece?: ArrayBuffer }): Promise<T> {
-  if (typeof Worker === 'undefined') return (async (): Promise<unknown> => job.rings ? layRings(job.rings) : job.piece ? layPiece(job.piece) : layMap(job.map!))() as Promise<T>;
-  if (!worker) {
-    worker = spawn('giants', () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), why => { const all = [...waits.values()]; waits.clear(); worker?.terminate(); worker = null; for (const w of all) w.lost(Error(why)); });
-    worker.onmessage = ({ data }: MessageEvent<{ id: number; made?: unknown; fault?: string }>) => { const w = waits.get(data.id); waits.delete(data.id); if (data.fault) w?.lost(Error(data.fault)); else w?.done(data.made); };
-  }
-  return new Promise((done, lost) => { const id = ++last; waits.set(id, { done: done as (d: unknown) => void, lost }); worker!.postMessage({ id, ...job }); });
+export interface NamedMap extends MapJob { name: string }
+export interface NamedPiece { file: ArrayBuffer; name: string }
+const move = (j: NamedPiece) => [j.file];
+
+// source: tools/perf/arrivals.test.ts, Saturn
+export const giantPlan = { id: 'giants', jobs: {
+  rings: { estimateMs: 400, remember: true },
+  map: { estimateMs: 1100, key: (j: NamedMap) => JSON.stringify([j.name, j.radiusKm, j.steep]), move },
+  piece: { estimateMs: 1100, key: (j: NamedPiece) => j.name, move },
+} } satisfies Plan;
+
+export async function ringsLaid(j: RingJob): Promise<RingWork> {
+  return typeof Worker === 'undefined' ? layRings(j) : work().request(giantPlan, 'rings', j, 'screen');
 }
-export const ringsLaid = (j: RingJob) => ask<RingWork>({ rings: j }), mapLaid = (j: MapJob) => ask<MapWork>({ map: j }), pieceLaid = (piece: ArrayBuffer) => ask<PieceWork>({ piece });
+export function mapLaid(j: NamedMap, reason: Reason, jobs?: Jobs, signal?: AbortSignal): Promise<MapWork> {
+  return jobs ? jobs.request(giantPlan, 'map', j, reason, signal) : layMap(j);
+}
+export function pieceLaid(j: NamedPiece): Promise<PieceWork> {
+  return typeof Worker === 'undefined' ? layPiece(j.file) : work().request(giantPlan, 'piece', j, 'screen');
+}

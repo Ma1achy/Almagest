@@ -1,35 +1,35 @@
 import { pow } from '../det';
+export { retain } from './retain';
 import { solid } from './bodies';
+import { type BirthDisc } from './birth-disc';
+import { gather } from './gather';
 import { Chance, clamp, S, ten } from './chance';
 import { EARTH_KG, SUN_KG, type Body } from './record';
 
 export type Sort = 'hot' | 'tight' | 'rocky' | 'icy' | 'giant';
 
-export function ingredients(c: Chance, sort: Sort, j: number, massEarth: number, orbitAu: number, hostKg: number, wet: number) {
-  const small = sort === 'tight' || sort === 'rocky';
-  let iron = clamp(.32 * ten(.1 * c.n(S.planet, j, 0)) + (c.u(S.planet, j, 3) < .04 ? .25 : 0), .05, .75);
-  let water = 0, gas = 0;
-  if (small) {
-    water = c.u(S.planet, j, 4) >= (sort === 'tight' ? .15 : .03) * wet
-      ? .0003 * ten(.8 * c.n(S.planet, j, 1)) * wet : .05 + .4 * c.u(S.planet, j, 5);
-    const hostSuns = hostKg / SUN_KG;
-    const days = 365.25 * Math.sqrt(orbitAu * orbitAu * orbitAu / hostSuns);
-    if (massEarth > 1.2 && solid(massEarth, iron, Math.min(water, .9 - iron)) >
-      .88 * 1.86 * pow(days / 10, -.1) * pow(hostSuns, .15) * ten(.03 * c.n(S.planet, j, 6))) {
-      gas = clamp(.0062 * pow(massEarth / 4, .4) * ten(.36 * c.n(S.planet, j, 2)), .001, .15);
-    }
-  } else if (sort === 'icy') {
-    water = .35 + .3 * c.u(S.planet, j, 5);
-    if (massEarth > 2) gas = clamp(.09 * pow(massEarth / 14, 1.1) * ten(.25 * c.n(S.planet, j, 2)), 0, .4);
-  } else {
-    water = .45;
-    gas = 1 - clamp(.8 * pow(massEarth / 30, -1.1) * ten(.12 * c.n(S.planet, j, 2)), .003, .85);
-  }
-  if (!small) iron *= 1 - water;
-  return { sort, small, iron, water: Math.min(water, .95 - iron), gas };
+// source: planet-discs-3 system.py envelope scaling before escape
+function envelope(c: Chance, sort: Sort, j: number, massEarth: number) {
+  const scatter = c.n(S.planet, j, 2);
+  if (sort === 'icy') return massEarth > 2 ? clamp(.09 * pow(massEarth / 14, 1.1) * ten(.25 * scatter), 0, .4) : 0;
+  if (sort === 'giant' || sort === 'hot') return 1 - clamp(.8 * pow(massEarth / 30, -1.1) * ten(.12 * scatter), .003, .85);
+  return massEarth > 1.2 ? clamp(.0062 * pow(massEarth / 4, .4) * ten(.36 * scatter), .001, .15) : 0;
 }
 
-export function planetChances(massSuns: number, metalsDex: number, often: number) {
+export function ingredients(c: Chance, sort: Sort, j: number, orbitAu: number, disc: BirthDisc, wet: number, massEarth: number) {
+  const sample = gather(disc, orbitAu, sort, c, j, wet);
+  // source: planet-discs-3 inner radius valley, host mass in suns and orbital period in days
+  const hostSuns = disc.hostKg / SUN_KG, days = 365.25 * Math.sqrt(orbitAu ** 3 / hostSuns);
+  const valley = .88 * 1.86 * pow(days / 10, -.1) * pow(hostSuns, .15) * ten(.03 * c.n(S.planet, j, 6));
+  const offered = envelope(c, sort, j, massEarth);
+  const captures = !sample.small || offered > 0 && solid(massEarth, sample.iron, sample.water) > valley;
+  const initialGas = captures ? Math.min(sample.vapour, offered) : 0;
+  const parentKg = massEarth * EARTH_KG * (1 - initialGas) / sample.solids;
+  return { ...sample, initialGas, parentKg };
+}
+export type Ingredients = ReturnType<typeof ingredients>;
+
+export function planetChances(massSuns: number, metalsDex: number, often: number, disc: BirthDisc) {
   const m = massSuns, z = clamp(metalsDex, -1, .5);
   // source: make.plan, giant occurrence normalised to Fulton et al. 2021
   return {
@@ -39,7 +39,7 @@ export function planetChances(massSuns: number, metalsDex: number, often: number
     tight: (giantNearby: boolean) => clamp((m < 1.4 ? clamp(.29 * pow(m, -1.15), .05, .95) : .197 * pow(m / 1.4, -2.5))
       * ten(.35 * z) * (giantNearby ? 1.75 : .87) * often, 0, .95),
     icyMean: 1.1 * pow(clamp(m, .2, 1.5), .3) * ten(.3 * z) * often,
-    icyFromAu: 2.7 * pow(m, 1.2),
+    icyFromAu: disc.waterLineAu,
   };
 }
 
@@ -58,6 +58,5 @@ export class SystemBirth {
   companion?: number;
   readonly satellites = new Map<string, ReturnType<typeof satelliteChances>>();
   readonly tight = new Map<string, number>();
-  readonly mix = new WeakMap<Body, ReturnType<typeof ingredients>>();
   readonly hosts = new Map<string, ReturnType<typeof planetChances>>();
 }

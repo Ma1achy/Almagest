@@ -37,7 +37,7 @@ export function oh12(g: GasProfiles, r: number) {
 // Jenkins depletion of the local elements in median diffuse gas, with slower
 // grain growth below the Rémy-Ruyer break. Normalised to their solar G/D.
 // alpha/Fe is the prior until the chemistry module supplies it (POPULATIONS P1).
-export function dustToGas(x: number, dust = p.dustRef) {
+export function dustToGas(x: number, dust = p.dustRef, elements?: import('../../../../universe/elements').Inventory) {
   const scale = Math.min(p.dgLimit, Math.max(0, dust / p.dustRef));
-  return scale * 10 ** -p.logGD * relativeDustToGas(x, alphaFePrior(x));
+  return scale * 10 ** -p.logGD * relativeDustToGas(x, alphaFePrior(x), 'warm', .3, elements);
 }
