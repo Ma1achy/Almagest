@@ -1,4 +1,5 @@
 /** Makes pages of ground. Each job says all that its page depends on. */
+import '../../../alien/ossar-code';
 import { makePage } from './page';
 import { world, type Land, type World } from './relief';
 import { takeMap, type MapNote } from '../living/relief';

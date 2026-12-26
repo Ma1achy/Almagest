@@ -87,7 +87,7 @@ export async function acceptedGasPasses(device: GPUDevice, outputs: (n: number, 
   const [rings, finish] = await Promise.all([pipeline('rings'), pipeline('finish')]);
   return (gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: number): GasTextures => {
     const { data, list, params, clouds, count } = descriptors(gas, ctx, n), rows = upload(data), sparse = upload(list);
-    const weights = device.createBuffer({ size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE }), result = outputs(n, params, clouds), encoder = device.createCommandEncoder();
+    const weights = device.createBuffer({ label: 'gas map weights', size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE }), result = outputs(n, params, clouds), encoder = device.createCommandEncoder();
     const dispatch = (pipe: GPUComputePipeline, entries: GPUBindGroupEntry[], x: number, y: number) => {
       const pass = encoder.beginComputePass();
       pass.setPipeline(pipe);

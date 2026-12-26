@@ -1,0 +1,10 @@
+[{"id":"haze-1-now","sun":0.9,"high":1.2,"turn":20,"pitch":-4,"width":640,"height":400,"dusty":3,"plain":true},
+{"id":"haze-2-shadows","sun":0.9,"high":1.2,"turn":20,"pitch":-4,"width":640,"height":400,"dusty":3},
+{"sun":0,"at":[0.015584,-0.999874,0.003092],"high":0.3,"pitch":2,"width":640,"height":400,"dusty":3,"id":"valley-1-now","hours":11.6,"turn":-60,"plain":true},
+{"sun":0,"at":[0.015584,-0.999874,0.003092],"high":0.3,"pitch":2,"width":640,"height":400,"dusty":3,"id":"valley-2-shadows","hours":11.6,"turn":-60},
+{"id":"town-at-night","sun":-10,"high":0.4,"heading":0,"pitch":-8,"width":480,"height":300,"town":20000,"one":true},
+{"id":"shadows-0.6","ask":"compareShadows","sun":0,"at":[0.015584,-0.999874,0.003092],"hours":0.2787,"high":0.5,"turn":50},
+{"id":"shadows0.9","ask":"compareShadows","sun":0,"at":[0.015584,-0.999874,0.003092],"hours":0.3874,"high":0.5,"turn":50},
+{"id":"shadows2.4","ask":"compareShadows","sun":0,"at":[0.015584,-0.999874,0.003092],"hours":0.4961,"high":0.5,"turn":50},
+{"id":"shadows4.6","ask":"compareShadows","sun":0,"at":[0.015584,-0.999874,0.003092],"hours":0.6557,"high":0.5,"turn":50},
+{"id":"shadows-evening","ask":"compareShadows","sun":0,"at":[0.015584,-0.999874,0.003092],"hours":11.9,"high":0.3,"turn":90}]

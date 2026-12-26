@@ -1,0 +1,41 @@
+/**
+ * The light of a star's surface by its temperature there and the angle to the eye, for the picture's own bands: `Table` of cloud/stars-look-3 (stars-close/star.py).
+ * Fourteen surfaces (atmosphere.ts), even in 1/T from the umbra's to 1.3 times the star's own; each is one job of the shared crew, kept between visits.
+ */
+import type { JobSource } from '../../engine/jobs';
+import { atmosphere, LAM, MU } from './atmosphere';
+import type { Bands } from './frame';
+import type { SunLaws } from './sun-rows';
+
+export interface SurfaceAsk { /** K, to a tenth */ teff: number; /** log10 cm s-2, to a hundredth */ logg: number; feh: number }
+export interface SurfaceLight { light: Float32Array }
+export const starLight: JobSource & { jobs: { surface: { estimateMs: number; keep: string; run(r: SurfaceAsk): SurfaceLight } } } = {
+  id: 'star-light', jobs: { surface: { estimateMs: 800, keep: 'star-light-1', run: r => ({ light: Float32Array.from(atmosphere(r.teff, r.logg, r.feh).light) }) } },
+};
+export const SURFACES = 14, ANGLES = MU.length;
+const to = (x: number, n: number) => Math.round(x * 10 ** n) / 10 ** n;
+/** The surfaces a star needs, hottest first, even in 1/T. */
+export function surfacesOf(laws: SunLaws, logg: number, feh = 0): SurfaceAsk[] {
+  const T = laws.teff, low = 1 / Math.max(Math.min(laws.tu, T * .62) * .96, 250), high = 1 / (T * 1.3), g = to(Math.min(Math.max(logg, -.5), 9), 2);
+  return Array.from({ length: SURFACES }, (_, i) => ({ teff: to(1 / (high + (low - high) * i / (SURFACES - 1)), 1), logg: g, feh: to(Math.min(Math.max(feh, -4), .5), 2) }));
+}
+/** Light at one wavelength, um: straight between the solver's, as the study reads it; past its ends as the ends. */
+function at(light: ArrayLike<number>, um: number, m: number): number {
+  let a = 0, b = LAM.length - 1;
+  if (um <= LAM[a]!) return light[m]!; if (um >= LAM[b]!) return light[b * ANGLES + m]!;
+  while (b - a > 1) { const c = a + b >> 1; if (LAM[c]! <= um) a = c; else b = c; }
+  const f = (um - LAM[a]!) / (LAM[b]! - LAM[a]!); return light[a * ANGLES + m]! * (1 - f) + light[b * ANGLES + m]! * f;
+}
+/** ln of the light in each channel, over the light of `centre` straight on: [surface][angle] in fours. One erg s-1 cm-2 Hz-1 is the same share in any unit, so no unit enters. */
+export function lightTable(all: readonly SurfaceLight[], bands: Bands): Float32Array {
+  const out = new Float32Array(all.length * ANGLES * 4);
+  all.forEach((s, i) => { for (let m = 0; m < ANGLES; m++) for (let c = 0; c < 3; c++) out[4 * (i * ANGLES + m) + c] = Math.log(Math.max(bands.channels[c]!.reduce((a, [um, w]) => a + w * at(s.light, um / (1 + bands.z), m), 0), 1e-37)); });
+  return out;
+}
+/** Twin of the shader's reading: ln of the light at a temperature and an angle, straight in 1/T and between the angles. */
+export function readLight(table: ArrayLike<number>, asks: readonly SurfaceAsk[], kelvin: number, mu: number, channel: number): number {
+  const x0 = 1 / asks[0]!.teff, dx = (1 / asks[asks.length - 1]!.teff - x0) / (asks.length - 1), u = Math.min(Math.max((1 / kelvin - x0) / dx, 0), asks.length - 1.000001), i = Math.floor(u), fu = u - i;
+  let j = 0; while (j < ANGLES - 2 && MU[j + 1]! <= mu) j++;
+  const fm = Math.min(Math.max((mu - MU[j]!) / (MU[j + 1]! - MU[j]!), 0), 1), v = (a: number, b: number) => table[4 * (a * ANGLES + b) + channel]!;
+  return (v(i, j) * (1 - fu) + v(i + 1, j) * fu) * (1 - fm) + (v(i, j + 1) * (1 - fu) + v(i + 1, j + 1) * fu) * fm;
+}

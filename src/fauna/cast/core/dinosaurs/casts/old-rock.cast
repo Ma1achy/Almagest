@@ -1,0 +1,7 @@
+# Today. River sand of 67 million years ago, turned to stone: a hunter's trail with one long step over a small bowl, and a horned one weathering out beside it
+place old-rock
+camera eye=3.0,-5.6,1.95 look=11.5,2.2,.3 size=1600,900 fov=58
+view spp 14
+view sun 128 12
+animal found kind=triceratops bones=1 rest=1 at=13.4,6.4,-1.98 yaw=163 seed=4 tone=.36,.26,.17
+bend found neck1,neck2 14 10 0

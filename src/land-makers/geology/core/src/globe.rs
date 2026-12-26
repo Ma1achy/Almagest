@@ -37,8 +37,10 @@ pub struct Struct {
 pub fn swell(d: V, km: f64, s: u32) -> f32 { let p = d3(d); let f = 6371.0 / km; noise([p[0] * f + 0.7, p[1] * f + 1.3, p[2] * f + 0.2], s) }
 
 impl Struct {
-    pub fn new(rc: &Rec, n: usize) -> Struct {
-        let lid = rc.lid(); let cr = run(rc, 128); let dir = dirs(n); let c = 6 * n * n; let rk = (rc.radius * 1e-3) as f32; let nt = net(n, rc.radius, &dir); let g = &cr.g;
+    pub fn new(rc: &Rec, n: usize) -> Struct { Struct::of(rc, run(rc, 128), n).0 }
+    /// From a crust worked out on any grid, read on `n` cells a sector. Also the crust, and whose each fine cell is.
+    pub fn of(rc: &Rec, cr: Crust, n: usize) -> (Struct, Crust, Vec<u16>) {
+        let lid = rc.lid(); let dir = dirs(n); let c = 6 * n * n; let rk = (rc.radius * 1e-3) as f32; let nt = net(n, rc.radius, &dir); let g = &cr.g;
         // crust read finely: the four coarse cells around vote for the plate by weight, on coordinates bent by noise, so an edge is a wandering line and no staircase
         let bend = |d: V| { let mut w = [0f32; 3]; let mut a = 0.0085; let mut l = 700.0; for o in 0..5 { for k in 0..3 { w[k] += a * swell(d, l, rc.seed + 200 + 10 * o + k as u32) } a *= 0.56; l *= 0.47 } unit([d[0] + w[0], d[1] + w[1], d[2] + w[2]]) };
         let mut own = vec![0u16; c]; let mut mk = |f: f32| vec![f; c]; let (mut float, mut thick, mut strain, mut built, mut floor, mut torn) = (mk(0.0), mk(0.0), mk(0.0), mk(1500.0), mk(-1.0), mk(1500.0)); drop(mk);
@@ -77,7 +79,7 @@ impl Struct {
         let cover: Vec<f32> = (0..c).map(|i| { let d = dir[i]; let s = swell(d, 1900.0, rc.seed + 300) + 0.5 * swell(d, 800.0, rc.seed + 301); let sag = 900.0 + 2600.0 * smooth(-0.55, 1.0, s) - 1400.0 * smooth(-0.2, -0.75, s); let front = 4200.0 * bell(fold[i].max(0.0) / 1.9e5) * smooth(-2.5e5, 0.0, fold[i]) * smooth(3.0, 14.0, strain[i] + 6.0); let marg = 2500.0 * smooth(33.0, 24.0, thick[i]); if thick[i] > 12.0 { (sag + front.max(marg)).max(0.0) } else { 300.0 } }).collect();
         let bared: Vec<f32> = (0..c).map(|i| strain[i].min(40.0) * 330.0 * smooth(0.0, -3.0e5, fold[i] + 6e4)).collect();
         let mut s = Struct { rc: rc.clone(), lid: lid.clone(), n, float, thick, trench, speed, rift, open, strain, built, fold, cover, bared, floor, vents: cr.vents.clone(), blocks: vec![], cracks: vec![], fresh: vec![rc.age; c], sea: 0.0, dir };
-        s.arcs(&nt, &st); s.still(); s
+        s.arcs(&nt, &st); s.still(); (s, cr, own)
     }
     /// Volcanoes over sinking plates: a line some 230 km behind the trench, 30 to 90 km apart, 30 to 400 km3 each.
     fn arcs(&mut self, nt: &Net, st: &[u32]) {

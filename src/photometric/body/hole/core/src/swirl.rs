@@ -88,20 +88,16 @@ pub fn fields(lr: f64, phi: f64, zr: f64, t: f64, p: &Pattern, foot: f64) -> [f6
     let ft = (foot * foot + p.ease * p.ease).sqrt(); let both = b0 * b0 + 2f64.powf(-2.0 * sl);
     let (mut tot, mut tof) = (0.0, 0.0);
     for e in 0..p.octaves { let a2 = amp(e).powi(2); tot += a2 * 2f64.powf(-2.0 * sl * e as f64); tof += a2 * 2f64.powf(-2.0 * p.fine * e as f64); }
-    let (mut s0, mut s1, mut s2, mut kept, mut full) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    let (mut s0, mut s1, mut s2, mut kept) = (0.0, 0.0, 0.0, 0.0);
     for q in &m[..n] {
         let (w, sd) = (q.w, q.seed);
-        let born = p.born * (0.7 + 0.6 * ((sd * 7919) & 1023) as f64 / 1023.0);
+        let born = p.born * (0.4 + 1.2 * ((sd * 7919) & 1023) as f64 / 1023.0);
         let mut y0 = (phi - om * q.age + born * lr) / TP; y0 -= y0.floor();
         let sh = born + TP * 1.5 * q.turns; let st = (p.wide * p.wide + sh * sh).sqrt(); let mut x0 = lr / TP * p.wide;
-        let ny = ((p.cells * (0.8 + 0.8 * ((sd * 6271) & 1023) as f64 / 1023.0) + 0.5) as i64).max(3); let nf = ny as f64;
-        let z0 = (zr - p.rise * q.turns) * st / (TP * p.tall);
+        let ny = p.cells as i64; let nf = ny as f64;
+        let z0 = (zr - p.rise * q.turns) / (TP * p.tall);
         if p.lean > 0.0 { x0 += p.lean * zr / TP * p.wide * (0.6 + 0.5 * noise(x0 * nf * 1.7 + 41.3, y0 * nf, 7.7, ny, sd + 55)) * if sd & 1 == 1 { 1.0 } else { -1.0 }; }
         let (mut dx, mut dy, mut c, mut f, mut big, mut rough) = (0.0, 0.0, 0.0, 0.0, 0.0, 1.0);
-        for e in 0..p.octaves {
-            let cell = (ny << e) as f64 * st / TP; let fd = (1.5 - 2.2 * p.ease * cell).clamp(0.0, 1.0);
-            full += (w * fd * amp(e)).powi(2) * 2f64.powf(-2.0 * sl * e as f64);
-        }
         for e in 0..p.octaves {
             let ne = ny << e; let en = e as f64; let nn = ne as f64; let am = 2f64.powf(-sl * en) * amp(e); let mut fd = 1.0;
             if ft > 0.0 { fd = (1.5 - 2.2 * ft * nn * st / TP).clamp(0.0, 1.0); if fd <= 0.0 { break; } }
@@ -114,7 +110,7 @@ pub fn fields(lr: f64, phi: f64, zr: f64, t: f64, p: &Pattern, foot: f64) -> [f6
         }
         s0 += w * c; s1 += w * f; s2 += w * big;
     }
-    [tame(s0 / tot.sqrt()), tame(s1 / tof.sqrt()), tame(s2 / both.sqrt()), (1.0 - kept / full.max(1e-12)).max(0.0)]
+    [tame(s0 / tot.sqrt()), tame(s1 / tof.sqrt()), tame(s2 / both.sqrt()), (1.0 - kept / tot).max(0.0)]
 }
 
 /// Heat is let go in thin sheets, and light leaks out where the column is thin.

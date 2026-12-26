@@ -13,6 +13,7 @@ import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, Word, metaAr
 import { VolumeKind } from '../types';
 import { half, youngClass } from '../volume/young-map';
 import { darkRamp, shown, type RGB } from './dark-matter-look';
+import { keyLength, type Key } from './key';
 
 /** Where the gas is: its phases, as the gas maps part them (gas-maps.ts GAS_PHASES), and ionised gas. */
 export const NUMBER_PHASES = ['all', 'molecular', 'atomic', 'cold', 'warm'] as const;
@@ -225,40 +226,10 @@ export function scaleMarks(c: Pick<NumberChannel, 'low' | 'high' | 'linear'>): {
   return out;
 }
 
-export const numbersLegend = (mix: boolean) => [380, mix ? 118 : 104] as const;
-/** The legend: what is shown, its scale with marks and unit, and a length at the galaxy's distance. */
-export function drawNumbersLegend(size: readonly [number, number], k: number, s: NumbersSettings, kpcPerPx: number) {
-  const canvas = new OffscreenCanvas(size[0], size[1]), g = canvas.getContext('2d')!;
-  g.scale(k, k);
-  const font = (px: number, weight = 400) => { g.font = `${weight} ${px}px system-ui, "Helvetica Neue", Arial, sans-serif`; };
-  const text = (t: string, x: number, y: number, alpha = .85) => { g.fillStyle = `rgba(255,255,255,${alpha})`; g.fillText(t, x, y); };
-  g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 5 * k;
-  const width = 240, x0 = 4;
-  const bar = (y: number, h: number, colour: (t: number) => RGB) => {
-    g.shadowBlur = 0;
-    for (let i = 0; i < 2 * width; i++) { const c = colour(i / (2 * width - 1)).map(v => Math.round(255 * v)); g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; g.fillRect(x0 + i / 2, y, .75, h); }
-    g.shadowBlur = 5 * k;
-  };
-  if (s.mix) {
-    s.parts.forEach((c, i) => {
-      const y = 14 + 29 * i;
-      font(13, 600); text(c.label, 4, y, .94);
-      bar(y + 5, 6, t => c.colour.map(v => v * t) as RGB);
-      font(11); text(`${mark(c.low)} to ${mark(c.high)} ${c.unit}`, x0 + width + 6 > 250 ? 4 + g.measureText(c.label).width + 40 : 250, y, .7);
-    });
-  } else {
-    const c = s.parts[0]!;
-    font(15, 600); text(c.label, 4, 18, .94);
-    font(12); text([c.unit, NUMBERS[c.of].note].filter(Boolean).join(' · '), 4, 36, .75);
-    bar(46, 12, NUMBER_RAMPS[s.ramp]);
-    font(12); g.textAlign = 'center';
-    for (const m of scaleMarks(c)) { const x = x0 + width * m.at; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(x - .4, 58, .8, 4); text(m.text, Math.max(10, x), 74, .8); }
-    g.textAlign = 'left';
-  }
-  const kpc = round(95 * k * kpcPerPx), px = kpc / kpcPerPx / k, y = size[1] / k - 12;
-  g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(x0, y, px, 1.5);
-  font(12); text(kpc >= 1000 ? `${+(kpc / 1000).toPrecision(1)} Mpc` : kpc >= 1 ? `${+kpc.toPrecision(1)} kpc` : `${+(kpc * 1000).toPrecision(1)} pc`, x0 + px + 8, y + 5, .9);
-  return canvas;
+/** What the colours stand for: what is shown, its scale with marks and unit, and a length at the galaxy's distance. */
+export function numbersKey(s: NumbersSettings, kpcPerDot: number): Key {
+  const c = s.parts[0]!, length = keyLength(kpcPerDot);
+  if (s.mix) return { strips: s.parts.map(c => ({ name: `${c.label}, ${c.unit}`, colour: t => c.colour.map(v => v * t), text: `${mark(c.low)} to ${mark(c.high)}` })), length };
+  return { title: c.label, under: [c.unit, NUMBERS[c.of].note].flatMap(t => t ? [t[0]!.toUpperCase() + t.slice(1)] : []), strips: [{ colour: NUMBER_RAMPS[s.ramp], marks: scaleMarks(c) }], length };
 }
 const mark = (v: number) => v >= 1e4 || v < .01 && v > 0 ? scaleMarks({ low: v, high: v, linear: false })[0]?.text ?? v.toExponential(0) : String(+v.toPrecision(2));
-const round = (x: number) => { const p = 10 ** Math.floor(Math.log10(x)); return (x / p >= 5 ? 5 : x / p >= 2 ? 2 : 1) * p; };

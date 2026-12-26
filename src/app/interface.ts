@@ -46,6 +46,7 @@ export function startInterface(script = ''): Interface {
     keepPicture: p => album.keep(p),
     dropPicture: id => { album.drop(id).catch((e: unknown) => { console.error(e); digicam.tell('Not removed from this device', 'amber'); glass.ask(); }); },
     lockPointer: () => { if (document.pointerLockElement) document.exitPointerLock(); else void Promise.resolve(scene.requestPointerLock?.()).catch(() => digicam.tell('The pointer stays free', 'amber')); },
+    holdPointer: on => { const held = document.pointerLockElement === scene; if (on === held) return; if (!on) document.exitPointerLock(); else void Promise.resolve(scene.requestPointerLock?.()).catch(() => { /* a click into the picture asks again */ }); },
   });
   // The dark screen of the start lies over the picture and under the interface. A page that reloaded to get its graphics back shows the
   // picture it left instead (gpu/last-picture.ts).
@@ -59,7 +60,7 @@ export function startInterface(script = ''): Interface {
   const glass = new Glass(root, scene, digicam);
   const take = async (file: File | undefined) => {
     if (!file) return;
-    if (/\.json$/i.test(file.name) || file.type === 'application/json') { if (file.size > 2 ** 22 || !digicam.universe?.take(await file.text())) digicam.tell('No universe in this file', 'amber'); glass.ask(); return; }
+    if (/\.json$/i.test(file.name) || file.type === 'application/json') { const text = file.size > 2 ** 25 ? '' : await file.text(); if (digicam.flights?.known(text)) digicam.flights.open(text); else if (!digicam.universe?.take(text)) digicam.tell('Nothing to open in this file', 'amber'); glass.ask(); return; }
     if (digicam.photos) await digicam.photos.drop(file); else digicam.tell('Not ready yet', 'amber');
     glass.ask();
   };
@@ -76,9 +77,13 @@ export function startInterface(script = ''): Interface {
     if (state === 'stopped') digicam.opened();
     // While it starts or recovers there may be nothing to do but wait; a button is there when only a click can help.
     const waits = seconds !== undefined;
-    digicam.fault = act || waits || state === 'stopped' ? { ...(waits ? { text: `${text} Next try in ${seconds} s.`, said: text } : { text: faultWords(text) }), ...(act ? { retry: act, label } : {}) } : null;
+    const words = faultWords(text), bare = words.startsWith('This browser has no WebGPU');
+    digicam.fault = act || waits || state === 'stopped' ? { ...(waits ? { text: `${text} Next try in ${seconds} s.`, said: text } : { text: words }), ...bare ? { short: 'WebGPU unavailable', bare } : digicam.engine || /graphics|device/i.test(words) ? {} : { short: 'Not started' }, ...(act ? { retry: act, label } : {}) } : null;
     if (state === 'starting') digicam.starting = 'Starting';
     if (state === 'recovering' && !waits && digicam.engine) digicam.tell('Starting again', 'amber', 4000);
+    // No picture can be drawn at all: kept ones stand in.
+    if (state === 'stopped' && !digicam.engine && !left && !digicam.stills) import('../ui/kept').then(k => k.keptPictures(digicam)).then(() => glass.ask(), (e: unknown) => console.error(e));
+    else if (state === 'running' && digicam.stills) { digicam.stills = null; digicam.out.show?.(null); }
     digicam.touch(); glass.ask();
   });
   // An error is told once in short; the whole of it stays in the console.

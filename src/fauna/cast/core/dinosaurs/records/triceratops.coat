@@ -1,0 +1,22 @@
+# Skin of triceratops: polygons of 2 to 10 cm, the largest with a raised point (source 22, specimen HMNS PV.1506). Colour not known: ours is umber with a pale belly and a frill marked for show.
+air .92
+skin * grain=.022 high=.15 net=.10 deep=.030 wave=.014 mel=1.55 yel=.15 red=.62 belly=.32 rough=.68 blue=.05
+skin trunk*,loin* grain=.030 big=.10 share=.30 nip=.16 net=.13 deep=.022 wave=.022
+skin femur,humerus grain=.028 big=.075 share=.18 nip=.12 net=.10 deep=.045
+skin tail* grain=.022 big=.05 share=.18 nip=.10
+skin neck* grain=.020 net=.075 deep=.060 under=.07
+skin head grain=.024 high=.12 long=1.3 big=.055 share=.12 nip=.04 net=.09 deep=.03 rough=.55 horn=.15
+skin jaw grain=.014 rough=.6
+skin tibia,radius grain=.020 net=.06 deep=.055
+skin mtars,sole,mcarp,palm grain=.024 net=.05 deep=.06 mud=.6 mel=1.5
+fold tibia,radius at=0 n=8 deep=.013 wide=.22 out=.32
+fold mtars,mcarp at=0 n=7 deep=.010 wide=.45 out=.26
+mark a as=blotch step=1.1 from=.15 to=.9 mel=.80 yel=.38 much=.5
+mark b as=bands on=trunk*,loin*,tail* along=trunk3 step=.75 width=.24 from=.05 to=.7 edge=.2 wild=1.2 slope=.3 mel=2.3 much=.75
+mark beak as=patch on=head,jaw at=head,.95,-.27,0 r=.20 edge=.35 wild=.2 mel=2.4 yel=.3 red=.4
+mark flush as=patch on=head at=head,-.22,.42,.36 r=.34 edge=.45 wild=1.4 mel=.55 yel=.60 red=.72 much=.8
+mark veil as=bands on=head along=head step=.30 width=.22 from=-1 to=-.5 edge=.30 wild=.8 mel=2.0 much=.35
+horn mel=.75 yel=.42 red=.35 rough=.42
+tip mel=2.6 yel=.4 red=.4 rough=.30
+eye iris=.20,.10,.025 rim=.08,.035,.012 pupil=1.3
+straight .5

@@ -16,17 +16,17 @@ export function observer(nm: number): [number, number, number] {
     1.217*g(437, .0845, .0278) + .681*g(459, .0385, .0725)];
 }
 // Hunt-Pointer-Estevez: XYZ to long, middle and short cones. No response is negative.
-const CONES: Mat3 = [[.38971, .68898, -.07868], [-.22981, 1.1834, .04641], [0, 0, 1]];
+export const CONES: Mat3 = [[.38971, .68898, -.07868], [-.22981, 1.1834, .04641], [0, 0, 1]];
 const CONES_XYZ: Mat3 = [[1.9101968, -1.1121239, .2019080], [.3709501, .6290543, -.0000081], [0, 0, 1]];
 
 /**
- * Hydrogen gain of the '+ha' set. The eye barely sees 656 nm, so an H II
- * region is a pale lilac to it. Published colour pictures add an H-alpha
- * exposure to the red image; this is that exposure, in the line's own hue.
- * 5 as in the accepted galaxy pictures of 23 December, whose regions are pink; at
- * 2.5 they turn lilac and green. The eye and the ideal camera use 1.
+ * How much stronger than the eye a look shows H-alpha and [N II]; 1 is the eye. The eye barely sees 656 nm, so an H II
+ * region is a pale lilac to it. Published colour pictures add an H-alpha exposure to the red image; this is that exposure,
+ * in the line's own hue. The galaxy pictures of 23 December were accepted at 5, with pink regions. At 2.5 the blue-green
+ * core and the red rim of a nebula seen from near stay apart, and galaxies' regions turn lilac.
  */
-export const HALPHA_GAIN = 5;
+export const HYDROGEN = [2.5, 5] as const;
+export type Hydrogen = 1 | (typeof HYDROGEN)[number];
 
 const lines = Array.from({length: 401}, (_, i) => .38 + .001*i);
 const cones = CONES.map(row => {
@@ -44,7 +44,8 @@ const cones = CONES.map(row => {
 const NAMES = ['l', 'm', 's'] as const;
 export type BandTriple = [string, string, string];
 export const EYE_BANDS = NAMES.map(n => 'eye.'+n) as BandTriple;
-export const EYE_HA_BANDS = NAMES.map(n => `eye.${n}+ha`) as BandTriple;
+/** The cones with hydrogen this much stronger. */
+export const eyeBands = (hydrogen: Hydrogen) => (hydrogen === 1 ? EYE_BANDS : NAMES.map(n => `eye.${n}+ha${hydrogen}`)) as BandTriple;
 
 export const EYE_WAVELENGTHS_UM = cones.map(c => c.centre) as [number, number, number];
 
@@ -52,7 +53,7 @@ export const EYE_WAVELENGTHS_UM = cones.map(c => c.centre) as [number, number, n
 export const NATIVE_CURVES: Record<string, Curve> = { ...curves.bands as Record<string, Curve> };
 cones.forEach((c, i) => {
   NATIVE_CURVES[EYE_BANDS[i]!] = c;
-  NATIVE_CURVES[EYE_HA_BANDS[i]!] = { ...c, ha: HALPHA_GAIN };
+  for (const ha of HYDROGEN) NATIVE_CURVES[eyeBands(ha)[i]!] = { ...c, ha };
 });
 
 /** Shares of a curve on a log-spaced wavelength grid; exact for light linear between samples. */
@@ -68,9 +69,32 @@ function onGrid(c: Curve, grid: readonly number[]): [number, number][] {
   return [...out].sort((a, b) => a[0]-b[0]);
 }
 
+/** Which cone a band is, or -1. */
+export const coneOf = (id: string) => Math.max(EYE_BANDS.indexOf(id), ...HYDROGEN.map(h => eyeBands(h).indexOf(id)));
+
+/** Wavelengths a cone is worked out at. From five on, the colours of ground, plants, snow and sea under the Sun change by less than a twentieth of what one wavelength gets wrong. */
+export const CONE_PARTS = 5;
+
+/**
+ * A cone's curve as a few wavelengths with weights that add up to 1, for light that is worked out wavelength by wavelength. The curve is cut into parts of equal weight, and each stands
+ * at its own mean: light that is flat comes out as it was, and so does light that runs straight across the curve.
+ */
+export function coneSamples(cone: number, parts: number): [um: number, weight: number][] {
+  const { um, t, lnNorm } = cones[cone]!, out: [number, number][] = []; let have = 0, at = 0;
+  for (let i = 1; i < um.length; i++) {
+    const mid = .5*(um[i]!+um[i-1]!); let w = .5*(t[i]!+t[i-1]!)*Math.log(um[i]!/um[i-1]!)/lnNorm;
+    while (w > 0) {
+      const room = 1/parts-have, now = out.length === parts-1 ? w : Math.min(w, room); have += now; at += now*mid; w -= now;
+      if (out.length < parts-1 && have >= 1/parts-1e-12) { out.push([at/have, have]); have = at = 0; }
+    }
+  }
+  if (have > 0) out.push([at/have, have]);
+  return out;
+}
+
 /** Registry entries of the cone bands, on the caller's spectral grid. */
 export function coneBands(grid: readonly number[]) {
-  return [EYE_BANDS, EYE_HA_BANDS].flatMap(ids => ids.map((id, i) => ({
+  return [EYE_BANDS, ...HYDROGEN.map(eyeBands)].flatMap(ids => ids.map((id, i) => ({
     id, svoFilterId: '', effectiveWavelengthUm: cones[i]!.centre, pivotWavelengthUm: cones[i]!.centre,
     instrument: 'ideal', throughputKind: 'observer', response: 'photon' as const,
     weights: onGrid(cones[i]!, grid), zeroPoint: null,

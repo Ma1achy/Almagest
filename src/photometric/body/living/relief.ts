@@ -3,14 +3,14 @@
  * substances as the dry world's (land/relief.ts), which hands over to this when its land knows a planet. Every value depends on its place only.
  */
 import { CELLS, direction, nodeAt, texelM } from '../land/cube';
-import { add, clamp, cross, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../land/noise';
+import { add, clamp, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../land/noise';
 import type { Sheet } from '../land/relief';
 import type { V3 } from '../light';
-import { A, LAKE, REACH, VALLEY_M, lakeReachM, B, broad, cellOf, eastOf, globe, lapse, large, readAt, type Globe } from './globe';
+import { daylight, A, LAKE, REACH, VALLEY_M, lakeReachM, B, broad, cellOf, globe, lapse, large, readAt, type Globe } from './globe';
 import type { Planet } from './record';
 
 /** What a planet's ground is made from, for all its pages. */
-export interface Living { planet: Planet; radiusM: number; globe: Globe }
+export interface Living { planet: Planet; radiusM: number; globe: Globe; /** Its plants stand on it (land/relief.ts `grows`): then open growth is as pale from the air as it is from its foot. */ grown?: boolean }
 const made = new Map<string, Globe>();
 /** The slow map of a planet, made here if it is not yet (1.5 s): workers do so. The last two are kept. */
 export function globeOf(p: Planet, radiusM: number): Globe {
@@ -18,7 +18,7 @@ export function globeOf(p: Planet, radiusM: number): Globe {
   hold(k, g);
   return g;
 }
-export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.giant, p.rivers]);
+export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.giant, p.rivers, ...p.outlines ? [p.outlines] : [], ...p.still ? ['still'] : []]);
 export function hold(k: string, g: Globe): void { made.delete(k); made.set(k, g); if (made.size > 2) made.delete(made.keys().next().value!); }
 export const held = (p: Planet, radiusM: number): Globe | undefined => made.get(keyOf(p, radiusM));
 const without = new Set<string>();
@@ -153,15 +153,25 @@ export function grows(T: number, moist: number, tan: number, alive: boolean): { 
   return { wood: warm * smooth(272, 280, T) * smooth(0.45, 1.1, moist) * steep, grass: warm * smooth(0.12, 0.55, moist) * steep, snow };
 }
 
-export function livingMatter(w: Living, d: V3, s: LivingSheet, i: number, rise: V3, texel: number, out: LivingMatter): void {
+/** What grows and lies at a place, over the slopes there are in the texel: warmth, K; rain, m a year; water the ground gives over what the air takes; shares of closed wood, grass, snow and bare rock. */
+export interface Growing { T: number; R: number; moist: number; damp: number; tan: number; wood: number; grass: number; snow: number; rock: number; /** How far the wood is broken by glades here, 0 to 1. */ whole: number }
+export function growing(w: Living, d: V3, s: LivingSheet, i: number, rise: V3, texel: number): Growing {
   const p = w.planet, h = s.h[i]!, seed = p.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), tan = len(rise), q = scale(d, w.radiusM), alive = (p.gases.o2 ?? 0) > 0.02;
   const fine = (l: number, k: number) => shown(l, texel) * noise(q[0] / l, q[1] / l, q[2] / l, seed + k);
   const T = s.warm[i]! - lapse(p) * Math.max(h, 0) + 1.6 * n(60, 800) + 1.2 * fine(1900, 801), R = s.rain[i]! * Math.exp(0.22 * n(35, 802) + 0.2 * fine(5200, 803)), damp = s.damp[i]!, moist = R / takes(T) + 0.8 * damp + 0.15 * fine(420, 804);
-  const spread = Math.sqrt(s.lost[i]! / 2 + 0.0016), way = tan > 1e-5 ? dot(rise, eastOf(d)) / tan : 0; void way; void cross; void unit;
-  // Over the slopes there are in the texel, as the dry world's ground has them.
+  const spread = Math.sqrt(s.lost[i]! / 2 + 0.0016);
   let wood = 0, grass = 0, snow = 0, rock = 0;
   for (const [t, k] of [[tan, 0.5], [Math.abs(tan - 1.2 * spread), 0.25], [tan + 1.2 * spread, 0.25]] as const) { const g = grows(T, moist, t, alive); wood += k * g.wood; grass += k * g.grass; snow += k * g.snow; rock += k * smooth(0.55, 1.05, t); }
-  wood *= sat(0.92 + 0.35 * fine(900, 805) + 0.3 * fine(170, 806)); grass *= sat(0.8 + 0.3 * fine(260, 807));
+  const whole = sat(0.92 + 0.35 * fine(900, 805) + 0.3 * fine(170, 806));
+  if (p.still) { const day = daylight(p, d); wood *= day; grass *= day; }
+  return { T, R, moist, damp, tan, wood: wood * whole, grass: grass * sat(0.8 + 0.3 * fine(260, 807)), snow, rock, whole };
+}
+
+export function livingMatter(w: Living, d: V3, s: LivingSheet, i: number, rise: V3, texel: number, out: LivingMatter): void {
+  const p = w.planet, h = s.h[i]!, seed = p.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), q = scale(d, w.radiusM);
+  const fine = (l: number, k: number) => shown(l, texel) * noise(q[0] / l, q[1] / l, q[2] / l, seed + k);
+  // Over the slopes there are in the texel, as the dry world's ground has them.
+  const { moist, damp, tan, wood, grass, snow, rock } = growing(w, d, s, i, rise, texel);
   const beach = h > -400 && h < 5 ? smooth(5, 2.2, h) * smooth(0.16, 0.05, tan) : 0, dry = smooth(0.42, 0.1, moist), o = out.share;
   o.fill(0);
   let left = 1;
@@ -170,7 +180,7 @@ export function livingMatter(w: Living, d: V3, s: LivingSheet, i: number, rise: 
   const bare = left * rock * 0.85, kind = sat(0.5 + 0.7 * n(6, 808)); o[0]! += bare * kind * 0.8; o[5]! += bare * (1 - kind); o[1]! += bare * kind * 0.2; left -= bare;
   take(6, 0.93 * wood);
   // Grass shows its soil between; where it is dry it is straw, of the brightness of sand.
-  const g = left * Math.max(grass, wood), green = 0.84 * (1 - 0.72 * dry), straw = 0.55 * (1 - green); o[6]! += green * g; o[1]! += straw * g; o[3]! += (1 - green - straw) * g; left -= g;
+  const g = left * Math.max(grass, wood), green = 0.84 * (1 - 0.72 * dry), straw = 0.55 * (1 - green); const pale = w.grown ? 0.22 * green * (g - Math.min(g, left * wood)) * smooth(900, 90, texel) : 0; o[6]! += green * g - pale; o[1]! += straw * g + pale; o[3]! += (1 - green - straw) * g; left -= g;
   const sand = dry * sat(0.45 + 0.6 * n(11, 809) + 0.35 * fine(14000, 810)); o[1]! += left * (0.2 + 0.38 * sand); o[5]! += left * (0.05 + 0.12 * sand); o[2]! += left * 0.45 * dry * (1 - 0.6 * sand); left -= left * (0.25 + 0.5 * sand) + left * 0.45 * dry * (1 - 0.6 * sand); o[3]! += Math.max(left, 0) * 0.8; o[4]! += Math.max(left, 0) * 0.2;
   const all = o.reduce((a, b) => a + b, 0); for (let k = 0; k < o.length; k++) o[k]! /= all;
   out.loose = sat(1 - rock);

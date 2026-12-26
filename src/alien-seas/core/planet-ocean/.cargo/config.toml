@@ -1,0 +1,3 @@
+# Wider vectors only change speed: Rust never fuses multiply and add by itself, so the bits stay the same.
+[build]
+rustflags = ["-C", "target-cpu=native"]

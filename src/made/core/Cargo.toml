@@ -1,0 +1,18 @@
+[package]
+name = "made"
+version = "0.1.0"
+edition = "2021"
+description = "Made things: stations, cities in space, craft, instruments and what stands round them. The makers of cloud/space-builders, space-stations, spacecraft, instruments and small finds, whole"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+strip = true
+
+[workspace]
+
+# Build: tools/made/build.sh (the flag keeps the path of the home folder of whoever builds out of the file).

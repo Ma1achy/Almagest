@@ -79,6 +79,13 @@ export class GpuMemoryTracker implements GpuMemory {
     return {liveBytes: this.liveBytes, peakBytes: this.peakBytes, buffers: this.buffers, textures: this.textures};
   }
 
+  /** What is held, by the label it was made with: bytes and how many, largest first. */
+  byLabel(): { label: string; bytes: number; count: number }[] {
+    const all = new Map<string, { label: string; bytes: number; count: number }>();
+    for (const [token, ref] of this.live) { const label = ref.deref()?.label || 'no label', o = all.get(label) ?? { label, bytes: 0, count: 0 }; o.bytes += this.sizes.get(token) ?? 0; o.count++; all.set(label, o); }
+    return [...all.values()].sort((a, b) => b.bytes - a.bytes);
+  }
+
   /** Give everything back, on a device that stays. */
   destroyAll() {
     for (const ref of [...this.live.values()]) ref.deref()?.destroy();

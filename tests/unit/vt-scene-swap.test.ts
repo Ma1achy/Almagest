@@ -61,7 +61,7 @@ it('a list of prims that grows within a frame leaves the buffer that the frame a
   tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0], aabbLo: [-4, -4, -1], aabbHi: [4, 4, 1], rootLevel: 2, maxLevel: 6, kpcPerUnit: 1, tableRow: 0, eyeRow: 0 });
   const prims = (n: number) => Array.from({ length: n }, (_, i): VtPrimSource => { const c: V3 = [3 * Math.cos(i), 3 * Math.sin(i), 0]; return { kind: VtPrimKind.SHELL, centre: c, rows: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], params: [0, 1, .01, 0], lo: c.map(x => x - .01) as V3, hi: c.map(x => x + .01) as V3 }; });
   const written: unknown[] = [];
-  const host = Object.assign(Object.create(VtHost.prototype), { prims: buffer(96), nodes: buffer(1), flowsAt: '', flows: { version: '', prims: [] },
+  const host = Object.assign(Object.create(VtHost.prototype), { prims: buffer(96), nodes: buffer(1), flowsAt: '', flows: { version: '', prims: [] }, study: { id: null, version: 0 },
     device: { createBuffer: ({ size }: { size: number }) => buffer(size), queue: { writeBuffer: (b: unknown) => written.push(b) } } });
   const scene = { tree, prims: [prims(4)], primsAt: -1, bg: 1, fillBg: 1 } as { tree: VtTree; prims: VtPrimSource[][]; primsAt: number; bg?: number; fillBg?: number };
   host.upload(scene);

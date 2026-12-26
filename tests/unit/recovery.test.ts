@@ -36,6 +36,16 @@ describe('device recovery', () => {
     expect(safeArea(next, local, t)).toBeNull();
   });
 
+  it('begins the next visit at full size after one loss, and smaller after two', () => {
+    const kept = store(), one = store(), two = store(), t = 1e12, who = 'a card';
+    const first = markUnsafe(who, 4e6, kept, t, one);
+    expect(safeArea(who, kept, t, one)).toBe(first); expect(safeArea(who, kept, t, two)).toBeNull();
+    // Lost there as well: from the size it had, not from the one before.
+    const again = markUnsafe(who, 4e6, kept, t, two); expect(again).toBe(first);
+    expect(safeArea(who, kept, t, store())).toBe(again);
+    expect(safeArea(who, kept, t + (UNSAFE_DAYS + 1) * 86_400_000, store())).toBeNull();
+  });
+
   it('bounds recovery reloads in a window and hands the view to the next page once', () => {
     const session = store();
     const t = 1_000_000;

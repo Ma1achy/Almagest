@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "id": "cold-well",
+ "base": "a silvered bowl sunk in ice, ringed by lips that keep side warmth out: the first sky map of a people who see heat",
+ "people": "cold-spinner",
+ "switch": "imaginedPeople",
+ "seed": 8432,
+ "step": "stone",
+ "need": {
+  "signal": "heat",
+  "wave": 1e-05,
+  "sharp": 1.2,
+  "field": 2
+ },
+ "place": {
+  "where": "ground"
+ },
+ "craft": {
+  "blank": 2.4
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

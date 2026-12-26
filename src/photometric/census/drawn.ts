@@ -34,13 +34,13 @@ function dustSetting(g: Galaxy, p: ProceduralGalaxyParams) {
   for (let i = 0; i < n; i++) { const r = reach * (i + 0.5) / n; mass += discDustRatio(gas, r, laws.dustRef) * (gas.sigmaHI(r) + gas.sigmaH2(r)) * 2 * Math.PI * r * reach / n * 1e6; }
   return clamp(laws.dustRef * g.dust / Math.max(1, mass), 0.005, 1.6);
 }
-/** `f`: its light by age; worked out again from the name when left out. */
-export function drawnParams(g: Galaxy, f: Formation = recall(g)): ProceduralGalaxyParams {
+/** `f`: its light by age; worked out again from the name when left out. `seed`: of its pattern; a galaxy without an address has one of 99,999. */
+export function drawnParams(g: Galaxy, f: Formation = recall(g), seed = 1 + (g.name.lo % 99999)): ProceduralGalaxyParams {
   const kpcPerUnit = g.discScale / SCENE_RD, gas = g.hi + g.h2, round = g.bulge > 0.7;
   // a spheroid fills the frame by its own half-light radius
   const scale = round ? g.bulgeRadius / 0.4 : kpcPerUnit, unit = (kpc: number) => kpc / scale;
   const p = defaultParams({
-    seed: 1 + (g.name.lo % 99999), kpcPerUnit: scale, winding: uniform(g.name, 50) < 0.5 ? -1 : 1, vary: 0.35 + 0.6 * uniform(g.name, 51),
+    seed, kpcPerUnit: scale, winding: uniform(g.name, 50) < 0.5 ? -1 : 1, vary: 0.35 + 0.6 * uniform(g.name, 51),
     bulge: g.bulge, bulgeSize: clamp(unit(g.bulgeRadius), 0.03, 0.6), bulgeFlat: round ? g.spheroidAxis : 0.6 + 0.35 * uniform(g.name, 52),
     sersicN: round ? clamp(4 + 1.2 * (Math.log10(g.stars) - 11), 1.5, 6) : 1.05 + 2.6 * g.bulge, halo: round ? 0.12 : 0.05,
     // drawn layer: Gaussian with mean height 0.55 sqrt(2/pi) of `thick`; `thickness` is height over scale length

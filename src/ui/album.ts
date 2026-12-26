@@ -25,14 +25,14 @@ export class Album {
     // Without the database the picture lasts as long as the page.
     const s = await this.store('readwrite').catch(() => undefined);
     if (!s) return this.count--;
-    const { small: _drawn, light: _light, id, ...rest } = p;
-    void _drawn; void _light;
+    const { small: _drawn, light: _light, missing: _missing, id, ...rest } = p;
+    void _drawn; void _light; void _missing;
     try { return Number(await ask(s.add(id > 0 ? { ...rest, id } : rest))); } catch { return this.count--; }
   }
   async drop(id: number) { if (id < 0) return; const s = await this.store('readwrite'); if (s) await ask(s.delete(id)); }
 }
 async function small(p: Picture) {
-  if (p.small || !p.file) return;
+  if (p.small) return; if (!p.file) { p.missing = true; return; }
   try {
     const full = await createImageBitmap(p.file), h = 40, w = 64, k = Math.max(w / full.width, h / full.height), c = document.createElement('canvas');
     c.width = w * 2; c.height = h * 2;
@@ -43,7 +43,7 @@ async function small(p: Picture) {
     for (let i = 0; i < px.length; i += 4) count[Math.min(23, Math.floor((.2126 * px[i]! + .7152 * px[i + 1]! + .0722 * px[i + 2]!) / 256 * 24))]!++;
     // The first step holds the black sky; left alone it would flatten all others.
     const top = Math.max(1, ...count.slice(1)); p.light = count.map(n => Math.min(1, n / top));
-  } catch { /* a file without a picture still has its place */ }
+  } catch { p.missing = true; }
 }
 /** The name `export.ts` writes the place under. */
 export const PLACE_KEY = 'Almagest viewport';

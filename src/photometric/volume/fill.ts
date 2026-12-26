@@ -51,8 +51,8 @@ const ACC_JOB_BYTES = 5832 * 12 * 4;
 /** What a brick's fill is expected to take, the most a submit may, and what submits the commands so far. */
 export interface FillPieces { brickMs: number; budget: number; cut: (ms: number) => void }
 
-/** vt-fill.wgsl VT_FILL_BATCH: the per-job results follow the accumulators. */
-export const VT_FILL_BATCH = 128;
+/** vt-fill.wgsl VT_FILL_BATCH: the per-job results follow the accumulators. 363 kB of working room a job, held for as long as the volume: more jobs than this go one batch after another. */
+export const VT_FILL_BATCH = 32;
 
 export interface VtFillInputs {
   /** The tree's buffers (group 1, VT_BINDINGS systems, nodes, tables). */
@@ -114,7 +114,7 @@ export class VtFill {
       const data = new Uint32Array(4 * VT_FILL_BATCH);
       batch.forEach((j, i) => data.set([j.node, j.slot, j.kind, j.system], 4 * i));
       // Each batch needs its own job buffer contents at its point in the queue.
-      const jb = d.createBuffer({ size: 16 * batch.length, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      const jb = d.createBuffer({ label: 'vt fill batch', size: 16 * batch.length, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       d.queue.writeBuffer(jb, 0, data, 0, 4 * batch.length);
       const g0 = d.createBindGroup({ layout: this.bgl0, entries: [
         { binding: 0, resource: { buffer: jb } },

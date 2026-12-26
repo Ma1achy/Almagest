@@ -35,10 +35,16 @@ export function vtVoxel(level: number): number {
 /**
  * Root level of a system of half extent halfXY: about four cells across,
  * so the always-resident root grid is a few dozen nodes. Never finer than 1.
+ * A box far taller than wide takes coarser cells, down to VT_ROOT_MOST of them.
  */
-export function vtRootLevel(halfXY: number): number {
-  return Math.min(1, 1 - Math.ceil(Math.log2(Math.max(halfXY, 1e-9) / (2 * CLIPMAP_CELL))));
+export function vtRootLevel(halfXY: number, halfZ = 0): number {
+  let level = Math.min(1, 1 - Math.ceil(Math.log2(Math.max(halfXY, 1e-9) / (2 * CLIPMAP_CELL))));
+  const cells = () => (2 * Math.ceil(halfXY / vtCellSize(level))) ** 2 * 2 * Math.ceil(halfZ / vtCellSize(level));
+  while (cells() > VT_ROOT_MOST && level > 1 - VT_LEVEL_BIAS) level--;
+  return level;
 }
+/** Most cells of a galaxy's root grid. */
+export const VT_ROOT_MOST = 4096;
 
 /**
  * Fractional read level for a footprint (local units): the level whose

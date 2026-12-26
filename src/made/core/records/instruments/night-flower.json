@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "id": "night-flower",
+ "base": "a cold mirror four hundred metres wide behind eight veils",
+ "people": "harbour-city-now",
+ "switch": "people",
+ "seed": 263,
+ "step": "far",
+ "need": {
+  "signal": "light",
+  "wave": 0.0001,
+  "longest": 0.0001,
+  "sharp": 0.06,
+  "field": 0.05,
+  "rate": 1000000000.0,
+  "work": 9000
+ },
+ "place": {
+  "where": "deep",
+  "home": 1500000000.0
+ },
+ "craft": {
+  "blank": 40,
+  "fast": 1.0,
+  "phased": 1
+ },
+ "state": {
+  "worn": 0.3
+ }
+}

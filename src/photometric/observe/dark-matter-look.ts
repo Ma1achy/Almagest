@@ -1,5 +1,7 @@
 // How the dark matter view looks: one ramp whose lightness always rises,
 // fixed ranges, the mix with visible light, and the legend.
+import { keyLength, type Key } from './key';
+
 export type DarkRange = 'galaxy' | 'sky' | 'web';
 export interface DarkObs {
   /** Show dark matter over the visible frame. Unset or false leaves every picture as it was. */
@@ -74,63 +76,18 @@ export function gasRamp(t: number): RGB {
 
 // ---------------------------------------------------------------- legend
 
-export const LEGEND_SIZE = [372, 104] as const;
 /** Change from the smooth halo: teal below, near black for none, violet to white above. */
 export function contrastRamp(t: number): RGB {
   const u = 2*t-1, a = Math.abs(u);
   return u < 0 ? shown(.13+.5*a, .1*a**.7, 200) : shown(.13+.82*a, .74*(.13+.82*a)*(1-(.13+.82*a))**1.12*Math.min(1, 4*a), 288+24*a);
 }
-const nice = (x: number) => { const p = 10**Math.floor(Math.log10(x)); return (x/p >= 5 ? 5 : x/p >= 2 ? 2 : 1)*p; };
-const short = (x: number) => x >= 1 ? String(Math.round(x)) : String(Number(x.toPrecision(1)));
-
-export function drawLegend(size: readonly [number, number], k: number, s: ReturnType<typeof darkSettings>, kpcPerPx: number,
-  scene: { label: string; gas: { size: number } }) {
-  const canvas = new OffscreenCanvas(size[0], size[1]), g = canvas.getContext('2d')!;
-  g.scale(k, k);
-  const font = (px: number, weight = 400) => { g.font = `${weight} ${px}px system-ui, "Helvetica Neue", Arial, sans-serif`; };
-  g.shadowColor = 'rgba(0,0,0,.9)';
-  g.shadowBlur = 5*k;
-  g.fillStyle = 'rgba(255,255,255,.94)';
-  font(15, 600);
-  g.fillText(s.squared ? 'Dark matter density squared' : s.quantity === 'contrast' ? 'Dark matter: change from the smooth halo' : 'Dark matter', 4, 18);
-  font(13);
-  g.fillStyle = 'rgba(255,255,255,.78)';
-  g.fillText(s.squared ? 'shows clumps, not mass · inferred, not observed' : s.web ? 'inferred, not observed · 20 Mpc deep' : 'inferred, not observed', 4, 36);
-  const x0 = 4, y0 = 46, width = 240, height = 12;
-  g.shadowBlur = 0;
-  for (let i = 0; i < width*2; i++) {
-    const t = i/(width*2-1), c = (s.quantity === 'contrast' ? contrastRamp(t).map(v => v*s.dark) : darkRamp(t*s.dark)).map(v => Math.round(255*v));
-    g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
-    g.fillRect(x0+i/2, y0, .75, height);
-  }
-  g.strokeStyle = 'rgba(255,255,255,.4)';
-  g.lineWidth = .75;
-  g.strokeRect(x0, y0, width, height);
-  g.shadowBlur = 5*k;
-  g.fillStyle = 'rgba(255,255,255,.78)';
-  font(12);
-  const at = (v: number) => x0+width*Math.log1p(v/s.low)/Math.log1p(s.high/s.low);
-  if (s.squared) { g.fillText('low', x0, 74); g.textAlign = 'right'; g.fillText('high', x0+width, 74); g.textAlign = 'left'; }
-  else if (s.quantity === 'contrast') {
-    g.fillText('half', x0, 74);
-    g.textAlign = 'center'; g.fillText('no change', x0+width/2, 74);
-    g.textAlign = 'right'; g.fillText('1.5 times', x0+width, 74); g.textAlign = 'left';
-  } else {
-    g.textAlign = 'center';
-    for (let e = -2; e <= 3; e++) {
-      const v = 10**e;
-      if (v < s.low*.9 || v > s.high) continue;
-      g.fillRect(at(v)-.4, y0+height, .8, 4);
-      g.fillText(short(v), at(v), 74);
-    }
-    g.textAlign = 'left';
-    g.fillText('suns per pc²', x0+width+10, y0+11);
-  }
-  // Length at the galaxy's distance, a round number near 90 px.
-  const kpc = nice(95*k*kpcPerPx), px = kpc/kpcPerPx/k;
-  g.fillStyle = 'rgba(255,255,255,.9)';
-  g.fillRect(x0, 90, px, 1.5);
-  g.fillText(kpc >= 1000 ? `${short(kpc/1000)} Mpc` : kpc >= 1 ? `${short(kpc)} kpc` : `${short(kpc*1000)} pc`, x0+px+8, 95);
-  if (scene.gas.size && s.gas) { g.fillStyle = 'rgb(240,170,90)'; g.fillText('hot gas', x0+px+80, 95); }
-  return canvas;
+/** What the colours of the view stand for. `kpcPerDot`: at the distance of the scene's galaxy. */
+export function darkKey(s: ReturnType<typeof darkSettings>, kpcPerDot: number, gas: boolean): Key {
+  const at = (v: number) => Math.log1p(v/s.low)/Math.log1p(s.high/s.low), contrast = s.quantity === 'contrast';
+  const marks = s.squared ? [{ at: 0, text: 'Low' }, { at: 1, text: 'High' }] : contrast ? [{ at: 0, text: 'Half' }, { at: .5, text: 'No change' }, { at: 1, text: '1.5 times' }]
+    : [-2, -1, 0, 1, 2, 3].map(e => 10**e).filter(v => v >= s.low*.9 && v <= s.high).map(v => ({ at: at(v), text: String(+v.toPrecision(1)) }));
+  return { title: s.squared ? 'Dark matter density squared' : contrast ? 'Dark matter, change from the smooth halo' : 'Dark matter',
+    under: s.squared ? 'Shows clumps, not mass. Inferred' : s.web ? 'Inferred, not observed. 20 Mpc deep' : 'Inferred, not observed',
+    strips: [{ colour: t => contrast ? contrastRamp(t).map(v => v*s.dark) : darkRamp(t*s.dark), marks, ...s.squared || contrast ? {} : { text: 'Suns per pc²' } }],
+    ...gas && s.gas ? { spots: [{ colour: gasRamp(.8), text: 'Hot gas' }] } : {}, length: keyLength(kpcPerDot) };
 }

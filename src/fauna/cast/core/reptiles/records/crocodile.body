@@ -1,0 +1,87 @@
+# Crocodylus niloticus, young adult 3 m long: head 1/7.2 of the length. MILLIMETRES. Rest: floating, legs hanging, tail in a slow bend; the water stands at z = 0.
+body crocodile cell=3.6
+bone root - from=0,0,-84 len=4 dir=0
+chain trunk root n=6 len=520 dir=3,2 from=0,0,0
+chain neck trunk6 n=3 len=230 dir=6,9,4
+bone head neck3 len=415 dir=-3.2
+chain loin root n=5 len=400 dir=179,181 from=0,0,0
+chain tail loin5 n=24 len=1480 dir=181,183,186 splay=0,6,14,10
+bone humerus~ trunk6 from=.2,-90,150 len=150 dir=232 splay=42 r=48,36,34 front=1,0,0 k=20
+bone radius~ humerus~ len=120 dir=-108 splay=20 r=34,28,24 front=1,0,0 k=16
+bone hand~ radius~ len=110 dir=-60 splay=20 r=24,26,12 front=1,0,0 k=14
+bone femur~ loin4 from=.6,-70,110 len=200 dir=215 splay=44 r=66,50,42 front=1,0,0 k=26
+bone tibia~ femur~ len=160 dir=-104 splay=18 r=42,34,28 front=1,0,0 k=18
+bone foot~ tibia~ len=170 dir=-40 splay=22 r=28,32,14 front=1,0,0 k=14
+loft bulk k=20
+  neck3 .8 62 80 96 2.3 2.2
+  neck2 .4 74 104 118 2.4 2.2
+  trunk6 .6 88 146 160 2.5 2.3
+  trunk5 .5 98 190 204 2.6 2.4
+  trunk3 .5 106 222 238 2.7 2.4
+  trunk1 .5 108 230 242 2.7 2.4
+  loin2 .5 104 214 226 2.6 2.4
+  loin4 .5 96 176 184 2.5 2.3
+  loin5 .8 90 150 154 2.5 2.2
+  tail2 .5 88 136 136 2.5 2.1
+  tail4 .5 82 122 112
+loft whip k=14
+  loin5 .6 84 144 146 2.5 2.1
+  tail2 .5 89 138 138 2.5 2.1
+  tail5 .5 84 118 104 2.4 2
+  tail9 .5 78 98 74 2.2 2
+  tail13 .5 72 84 50 2 2
+  tail17 .5 62 68 32 2 2
+  tail21 .5 44 46 18 2 2
+  tail24 .8 18 18 7 2 2
+loft skull kind=bone k=16
+  neck3 .4 60 66 100 2.4 2.2
+  head .06 56 54 104 3.2 2.2
+  head .20 56 46 106 3.6 2.2
+  head .33 52 40 98 3.4 2.3
+  head .46 40 32 78 3.0 2.4
+  head .60 33 28 63 2.8 2.4
+  head .74 28 25 50 2.7 2.4
+  head .84 27 24 47 2.6 2.4
+  head .92 30 24 47 2.6 2.4
+  head .965 26 22 36 2.4 2.3
+loft jaw kind=bone k=6
+  neck3 .6 26 40 84 2 2.3 f=-54
+  head .10 22 34 96 2 2.4 f=-56
+  head .30 18 28 92 2 2.4 f=-50
+  head .52 14 22 66 2 2.4 f=-42
+  head .74 12 18 45 2 2.4 f=-37
+  head .90 12 16 38 2 2.3 f=-35
+  head .955 10 13 26 2 2.2 f=-33
+muscle jawmus~ neck3 .4 -10 86 : head .10 -26 94 : head .34 -24 86  w=36,46,20 t=24 k=20 tend=0,.1
+ball orbit~ head .325 48 58 r=34,19,24 k=22
+ball nose head .925 27 0 r=26,13,30 k=20
+ball platecorner~ head .13 50 70 r=22,12,20 k=20
+eye eye~ head .335 46 70 r=17 yaw=74 pitch=14 open=.99 h=.62,.52 lid=2.6
+cut nostril~ k=2
+  head .94 4.5 4.5 3 f=40 o=9
+  head .925 4.5 4.5 3 f=43 o=13
+groove lipline~ head 1.03 -20 0 : head .97 -21 26 : head .90 -26 47 : head .83 -20 48 : head .70 -29 54 : head .56 -25 66 : head .40 -33 86 : head .22 -27 103 : head .10 -20 106  w=6 t=1.3 roll=90 tend=0,.08 k=1.2
+claw tua~ head 0.985 -17 14 len=26 r=4.4 dir=-88,8 curve=8
+claw tub~ head 0.955 -17 30 len=30 r=5.1 dir=-88,8 curve=8
+claw tuc~ head 0.905 -17 42 len=38 r=6.5 dir=-88,8 curve=8
+claw tud~ head 0.86 -17 46 len=30 r=5.1 dir=-88,8 curve=8
+claw tue~ head 0.8 -17 45 len=24 r=4.1 dir=-88,8 curve=8
+claw tuf~ head 0.72 -17 50 len=28 r=4.8 dir=-88,8 curve=8
+claw tug~ head 0.64 -17 57 len=40 r=6.8 dir=-88,8 curve=8
+claw tuh~ head 0.57 -17 62 len=34 r=5.8 dir=-88,8 curve=8
+claw tui~ head 0.5 -17 67 len=26 r=4.4 dir=-88,8 curve=8
+claw tuj~ head 0.44 -17 72 len=22 r=3.7 dir=-88,8 curve=8
+claw tuk~ head 0.38 -17 76 len=20 r=3.4 dir=-88,8 curve=8
+claw tla~ head 0.99 -34 12 len=26 r=4.4 dir=86,8 curve=8
+claw tlb~ head 0.93 -34 30 len=24 r=4.1 dir=86,8 curve=8
+claw tlc~ head 0.83 -34 46 len=46 r=7.8 dir=86,8 curve=8
+claw tld~ head 0.76 -34 46 len=20 r=3.4 dir=86,8 curve=8
+claw tle~ head 0.68 -34 52 len=24 r=4.1 dir=86,8 curve=8
+claw tlf~ head 0.605 -34 59 len=22 r=3.7 dir=86,8 curve=8
+claw tlg~ head 0.535 -34 64 len=20 r=3.4 dir=86,8 curve=8
+claw tlh~ head 0.47 -34 69 len=18 r=3.1 dir=86,8 curve=8
+fine eyes~ head .335 48 60 r=50 edge=2.4
+fine nose head .93 20 0 r=55 edge=3.2
+skin * thick=1.5 gap=4 slide=.2 edge=12
+skin head thick=.8 gap=.6 slide=.05 edge=5
+skin tail* thick=1 gap=2 slide=.2 edge=9

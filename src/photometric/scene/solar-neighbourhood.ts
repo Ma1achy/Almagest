@@ -1,25 +1,12 @@
 /**
  * The Sun's neighbourhood: real catalogue stars where the sky is known.
  *
- * One rule decides who owns a star. A star belongs to the catalogue when,
- * seen from the Sun, it would be brighter than CATALOGUE_V with the mean
- * extinction below. Every other star stays procedural. The rule is keyed to
- * world position and luminosity only, never to the camera, so the two sets
- * never stack and nothing pops as the camera leaves the Sun:
- *  - the Hipparcos stars with V < CATALOGUE_V are placed at their parallax
- *    distances with luminosities de-reddened by the same mean extinction
- *    (tools/stars/hipparcos.py);
- *  - the explicit procedural stars (camera-starfield.ts) skip every star the
- *    rule assigns to the catalogue;
- *  - the diffuse population removes those candidates from the counts at
- *    each depth and subtracts their expected luminosity. Hipparcos
- *    measurements are independent of this expectation.
- *
  * Hipparcos is complete to V ~ 7.3 (ESA 1997, ESA SP-1200, vol. 1, sec.
  * 1.2), so a V < 6.5 selection is complete even for stars whose true
  * extinction exceeds the mean by 0.8 mag.
  */
 import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from './hipparcos-data';
+import { inReach } from './near-light';
 import { SUN_POSITION } from '../milky-way';
 import { attenuationKLambda, visualContinuum } from '../spectra';
 
@@ -41,15 +28,39 @@ export function meanExtinctionV(dKpc: number, sinB: number) {
   return x > 1e-6 ? EXTINCTION_A0 * EXTINCTION_H / s * -Math.expm1(-x) : EXTINCTION_A0 * dKpc;
 }
 
-/** Whether a star of r-band luminosity `lum1e6LsunR` at scene position
- * (x, y, z) belongs to the catalogue (see the module comment). */
+// source: Hipparcos V selection in tools/stars/hipparcos.py and the distance modulus at 1 kpc.
+const LIMIT_NMGY = 10 ** (.4 * (22.5 - CATALOGUE_V));
+const SUN_POWER_KPC2 = 1e6 * 10 ** (.4 * (CATALOGUE_V - M_R_SUN - 10));
+
+export function measuredPowerKpc2(visualScale: number, age: number, extinctionMag: number, distanceKpc: number) {
+  const observedNmgy = visualScale * visualContinuum(age, CATALOGUE_LOG_Z);
+  return observedNmgy / LIMIT_NMGY * distanceKpc ** 2 * 10 ** (.4 * extinctionMag);
+}
+
+function requiredPowerKpc2(distanceKpc: number, heightKpc: number) {
+  const extinctionMag = meanExtinctionV(distanceKpc, heightKpc / distanceKpc);
+  return distanceKpc ** 2 * 10 ** (.4 * extinctionMag);
+}
+
 export function ownedByCatalogue(x: number, y: number, z: number, lum1e6LsunR: number, kpcPerUnit: number) {
-  if (!(lum1e6LsunR > 0)) return false;
   const dx = x - SUN_POSITION[0], dy = y - SUN_POSITION[1], dz = z - SUN_POSITION[2];
-  const dKpc = Math.max(Math.hypot(dx, dy, dz) * kpcPerUnit, 1e-6);
-  const absolute = M_R_SUN - 2.5 * Math.log10(lum1e6LsunR * 1e6);
-  const apparent = absolute + 5 * Math.log10(dKpc * 100) + meanExtinctionV(dKpc, dz * kpcPerUnit / dKpc);
-  return apparent < CATALOGUE_V;
+  const distanceKpc = Math.max(Math.hypot(dx, dy, dz) * kpcPerUnit, 1e-6);
+  return lum1e6LsunR * SUN_POWER_KPC2 > requiredPowerKpc2(distanceKpc, dz * kpcPerUnit);
+}
+
+// source: full down to the survey limit, the same factor of two in flux as the near stars' handover.
+export function catalogueShare(distanceKpc: number, heightKpc: number, powerKpc2: number) {
+  const reach = inReach(distanceKpc);
+  if (!reach || !(powerKpc2 > 0)) return 0;
+  if (!distanceKpc) return 1;
+  const required = requiredPowerKpc2(distanceKpc, heightKpc);
+  // source: Perlin (2002) quintic interpolation, zero slope and curvature at both ends.
+  const t = Math.min(1, Math.max(0, required / (powerKpc2 * reach) - 1));
+  return reach * (1 - t * t * t * (10 + t * (6 * t - 15)));
+}
+
+export function proceduralShare(distanceKpc: number, heightKpc: number, lum1e6LsunR: number) {
+  return 1 - catalogueShare(distanceKpc, heightKpc, lum1e6LsunR * SUN_POWER_KPC2);
 }
 
 /** Star-forming population age (log10 yr) whose solar-metallicity SSP has

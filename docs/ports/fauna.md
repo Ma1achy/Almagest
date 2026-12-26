@@ -2,6 +2,41 @@
 
 `src/fauna` holds what all animals share; a kind (`src/kinds/red-deer`) says which animal, where it lives and how its surfaces look.
 
+**Two body builders.** `core` (below) grows the deer. `cast` is the newer one, whole from cloud/dinosaurs 9aba078c8: it holds that of animals-2 with creature-generator, reptiles and feathers, and grows dinosaurs, horses, wolves and the generator's animals. Build on `cast`. `core` stays only until deer and birds are taken up again and hold the same on `cast`.
+
+## Imagined animals and those of the casts
+
+| Part | From | Moves |
+|---|---|---|
+| `plans`, `flesh` | cloud/aliens-2 9a5b72c02 and cloud/aliens-vesper b259b122b: thirty-six designs, sixteen drawn out with coats, poses, films | TypeScript whole; the skin in Rust whole, as wasm |
+| `motion` | cloud/motion 7c264ed69 (with creature-generator's `plant.rs`) | Rust whole, as wasm |
+| `beasts` | cloud/alien-beasts, life-core of cloud/creature-generator | TypeScript whole; they stand as they stood in their pictures, the clock does not move them yet |
+| `cast` | cloud/dinosaurs 9aba078c8: body, reptiles, animals-2, creature-generator, feathers, dinosaurs | Rust whole, as wasm; threads and files taken out; the tracers' laws of skin, eye, horn, hair by line in `plans/being.wgsl` and `engine/matter/matter-light.wgsl` |
+| `cast/core/animals` | cloud/earth-animals 703e4335c: herring school, great whales, turtle (`sea.rs` is its main program's part for them); its birds and deer lie there unused | Rust whole; its silver, fin, eye laws by line in `plans/being.wgsl` |
+| `cast/core/cousins` | cloud/earth-cousins 45187b322: the grazers of six worlds near to Earth, on the older state of `animals` that they were tuned on (`legs`) | Rust whole; lands and plants in TypeScript whole (`src/alien/old/earth-cousins`, `old/life-core/kinship.ts`); its birds wait |
+| `aloft`, `reef` | cloud/cloud-life; cloud/reef-life `swim.ts` | TypeScript whole; skins by line |
+| `src/alien-seas` | cloud/alien-seas-2 289eefed4: all that lives in nineteen seas and on four sheets | Rust whole (planet-ocean, planet-water), the generator `sea.ts` whole; skins by line in `craft/laid/sea.wgsl`; the rock of the floors half as fine |
+| `cast/worlds.ts`, `flora/old/ages.ts`, `elsewhere.ts` | cloud/dinosaurs: eight places of the ages with their woods, ground and cameras, two worlds of the imagined kin; `photometric/body/fall.ts`, `thrown.ts`: the last day's sky and the fall from orbit | places and woods by line; the sky's laws by line in `photometric/body/thrown.wgsl` |
+| `src/alien/old/ossar`, `kinds/old-town` | cloud/dinosaurs `elsewhere`: town, houses and hall of the thinking kin, on the settlement makers of cloud/other-peoples (`src/alien/old/other-peoples`, the same files as on exp/port-made-join) | TypeScript whole |
+| `src/alien-seas/all-sea.ts` | cloud/ocean-world 7fa49decd: thirteen animals, four porters, plants and fifteen places | Rust whole inside `alien-seas/core`; its craft is left out |
+| `src/alien/others.ts` | cloud/other-life 6fc4f4dc8: seven places | TypeScript whole; the eighth, a rope of life in the air, is not in |
+
+What is held to the numbers of the old programs, and what only came over, stands in `tests/unit/kinds`: `unproven.test.ts` keeps the second sort from the page.
+
+`kind.ts` makes a kind of them (`kinds/alien-animal`, `kinds/animal`). `cast/casts.ts`, `sizes.ts`, `bred.ts` and `counts.ts` are written by `tools/fauna`.
+
+Not in yet, or not as it was:
+
+- The fall from orbit has the old outlines of the land as real ground, with the engine's own weather over it; the old picture's clouds were invented and stood elsewhere. The plume's billows are the engine's noise; its light on the animals is one warm ball.
+- Beasts, most of the generator's animals, air life outside its three clips, swimmers and what lives in the seas stand still. Films of the designs end with a jump. Skin on film is off by up to 2.5 % of the body at the sharpest fold (veil).
+- Swimmers have no water about them; the rain, ice front, sky and islands' history of the all-sea world are not in.
+- Hairs are at most 0.4 of the old count. Clear quills and jellies let light through by one share and do not bend it. The lampfisher's sunbeam is missing.
+- Stones of the dark world have their colours baked in. Its view by heat is that of any scene in an infrared band, for every face says its warmth. Its view by sound tells rock, glass, dust, crystal, silicone and melt apart by the old tracer's numbers, without that tracer's second and third bounces. The sky of cloud life and the lightning of its nets are not in.
+- In the clips of cloud life a crowd shares its bodies, as it did: they breathe on film, and each goes straight ahead beside that. The capture job `clip` turns the eye as the old clip did.
+- `reptiles` and `small-animals` lie inside the core and no kind offers them.
+
+## The deer's builder
+
 | Part | From | Kept | Left there |
 |---|---|---|---|
 | `core/src/body` | `body` on cloud/animals-2 540087f4c, with the later mends of cloud/dinosaurs (`place=`, plates, outlines, fewer rounds for drafts) | skeleton, joint ranges, muscles, fat, skin pulled tight, hard parts, records | the tracer, the picture and file writers |

@@ -4,7 +4,6 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import landWgsl from '../../src/shaders/photometric/body/land.wgsl?raw';
 import { cloudLand, grains, groundSent } from '../../src/land-makers/cloud-land';
-import { CHANNELS } from '../../src/land-makers/planet-surfaces/height';
 import { WORLDS } from '../../src/land-makers/planet-surfaces/worlds';
 import { CELLS, STORE, direction, finestLevel, nodeAt, texelM } from '../../src/photometric/body/land/cube';
 import { BRIGHT, geologyOf, inWorker, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld, onOld } from '../../src/photometric/body/land/made';
@@ -22,13 +21,15 @@ const old = JSON.parse(readFileSync(new URL('../fixtures/land-makers/worlds.json
   places: (Spot & { h: number; c: number[]; tan: number; sent: V3; rough: number })[]; sky: (Spot & { open: number })[];
   light: { n: V3; l: V3; v: V3; s2: number; alb: number; surge: number; width: number; value: number }[];
   cloud: { map: [number, number][]; ground: { d: V3; foot: number; h: number; sea: number; wet: number; n: number[]; sent: V3 }[] } };
+/** What cloud/planet-surfaces, the first version, says itself at the same places. */
+const first = JSON.parse(readFileSync(new URL('../fixtures/land-makers/worlds-first.json', import.meta.url), 'utf8')) as typeof old.places;
 /** As the old maker reads its tables: straight in the wavelength. */
 const UM = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2], sent = (name: keyof typeof SUBSTANCES, um: number) => { let i = 0; while (um > UM[i + 1]!) i++; const t = SUBSTANCES[name].sent; return t[i]! + (t[i + 1]! - t[i]!) * (um - UM[i]!) / (UM[i + 1]! - UM[i]!); };
 
-it.each(['mars', 'moon', 'ice', 'lava'] as const)('raises the old ground of %s, soil by soil', kind => {
-  const w = madeWorld(kind, WORLDS[kind].R), list = madeList(kind), bad: string[] = [];
+it.each(['mars', 'moon', 'ice', 'lava', 'first-mars', 'first-moon', 'first-ice', 'first-lava'] as const)('raises the old ground of %s, soil by soil', kind => {
+  const w = madeWorld(kind, oldWorld(kind).R), CHANNELS = w.channels, list = madeList(kind), bad: string[] = [];
   let worst = 0;
-  for (const p of old.places.filter(q => q.kind === kind)) {
+  for (const p of [...old.places, ...first].filter(q => q.kind === kind)) {
     const i = Math.min(Math.floor(p.x / CELLS), 2 ** p.level - 1), j = Math.min(Math.floor(p.y / CELLS), 2 ** p.level - 1), s = madeSheet(w, p.face, p.level, i * CELLS - 2, j * CELLS - 2, STORE + 2, STORE + 2), o = (p.y - s.y0) * s.nx + p.x - s.x0, texel = texelM(w.old.R, p.level);
     // Broad fields are read between every eighth node, as the old pages did, and not at the place itself: hence the room, a hundredth of a texel and 2 mm, more where that is steep.
     const off = Math.abs(s.h[o]! - p.h) / texel; worst = Math.max(worst, off);

@@ -27,16 +27,17 @@ export {
   SURVEY_PRESETS,
 } from './generated/config';
 import { filmDevice, layerBasis } from './film/device';
+import { radiance } from './body/planck';
 import mastar from './mastar.json';
 import sedTableRaw from './default_sed_v2.json';
 import { BAND_LAYERS, channelMixFor, whiteOf } from './observe/band-colours';
 import type { DiffractionSpikeMode, ObsState, ProceduralGalaxyParams, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
-import { FLOW_SPECTRA } from './physics/gas/flow-spectra';
+import { FLOW_SPECTRA, flowSpectrumIndex, radioWeights } from './physics/gas/flow-spectra';
 import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, nebularTemperature, gridLogU, stromgrenLogU } from './physics/gas/nebula';
 import { lineFilterWeight } from './physics/gas/lines';
-import { coneBands } from './physics/cones';
+import { CONE_PARTS, coneBands, coneOf, coneSamples } from './physics/cones';
 import { params as gasParams } from './physics/data/params';
 import { channelTransport, type Passband } from './physics/spectrum/band';
 import { H, M_H, MSUN, PC, TAU_V_PER_H, umOfNu } from './physics/spectrum/domain';
@@ -352,6 +353,8 @@ const HIGH_ION = /^(OIII|NeIII|HeI)/, LOW_ION = /^(OII|NII)\d/, RIM_ION = /^(OI|
 type NebularGroup = 'high' | 'low' | 'rim' | 'none' | null;
 /** Set only inside nebularGroupLight: the lines nebularTable counts (null: all, with the continuum). */
 let nebularGroup: NebularGroup = null;
+/** Set only inside studyLight: lines (um, energy over H-alpha's) that nebularTable counts in the place of a region's. */
+let studyLines: readonly (readonly [number, number])[] | null = null;
 // LINE_SHARE's order: the grid's lines, two more of hydrogen, helium at 1.083 um.
 const inGroup = [...NEBULAR_LINES.map(n => HIGH_ION.test(n) ? 'high' : LOW_ION.test(n) ? 'low' : RIM_ION.test(n) ? 'rim' : 'mid'), 'mid', 'mid', 'high'];
 
@@ -393,7 +396,22 @@ export function youngLight(lut: Float32Array) {
   return { stars: [0, 1, 2].map(c => at(BAND_LUT_HEADER_VEC4S, c)), gas: [0, 1, 2].map(c => at(BAND_LUT_HEADER_VEC4S + BAND_LUT_N_STAR, c)) };
 }
 
+/**
+ * Band light of a studied nebula's channels (study/types.ts), each with the energy of the H-alpha that nebularGroupLight's unit stands for (haPerMillionLsunR, which
+ * the caller divides by: 1e36 times less would not survive single precision): for every band table of a picture
+ * (`tables`: compiles them) r, g, b of each channel. `at`: um and share of the energy.
+ */
+export function studyLight(channels: readonly { at: readonly (readonly [number, number])[] }[], tables: () => Float32Array[]): Float32Array[] {
+  const unit = lineRestUm('Ha'), out: Float32Array[] = [];
+  channels.forEach((c, i) => {
+    studyLines = c.at.map(([um, share]) => [um, share * um / unit] as const);
+    try { tables().forEach((t, b) => { (out[b] ??= new Float32Array(3 * channels.length)).set(youngLight(t).gas, 3 * i); }); } finally { studyLines = null; }
+  });
+  return out;
+}
+
 function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float64Array) {
+  if (studyLines) { const sum = studyLines.reduce((s, [um, share]) => s + share * lineWeight(um), 0); return LINE_SHARE.map((row, iz) => row.map((_, ia) => (HA_E[iz]?.[ia] ?? 0) * sum)); }
   return LINE_SHARE.map((row, iz) => row.map((lines, ia) => {
     let cont = 0;
     const spec = NEB_CONT[iz]![ia]!;
@@ -617,6 +635,7 @@ export interface CompiledBandLut {
 // Detector taps and custom filter observations retain the normal LUT.
 function displayLine(band: string, z: number) {
   if (band !== 'hst.acs.f658n') return interpBandZ(band, z).sn;
+  if (studyLines) return nebularTable(um => um > .6525 && um < .6625 ? .433927 / .0050488 : 0, new Float64Array(0));
   return integratedBlend(.433927 / .0050488);
 }
 
@@ -660,7 +679,18 @@ export function displayStretch(obs: ObsState) {
   };
 }
 
-/** What each channel of the picture adds up, as compileBandLut does: observed wavelength (um) and weight of every continuum band. */
+/** The widths a custom observation gives its channels, for the bodies (body/frame.ts Bands); undefined where it gives none, as on film. */
+export function channelWidths(obs: ObsState): readonly (number | null)[] | undefined {
+  const film = obs.presentMode === 1 && obs.filmDevice && obs.filmDevice !== 'telescope';
+  return obs.surveyPreset === 'custom_lambda' && !film && obs.bandWidths?.some(w => w != null) ? [...obs.bandWidths] : undefined;
+}
+
+const CONE_SAMPLES = [0, 1, 2].map(i => coneSamples(i, CONE_PARTS));
+
+/**
+ * What each channel of the picture adds up, as compileBandLut does: observed wavelength (um) and weight of every continuum band. A cone of the eye is wide, and red and green
+ * are small differences of two of them, so it stands as several wavelengths along its curve. Every other band is one.
+ */
 export function channelBands(obs: ObsState): [um: number, weight: number][][] {
   const display = obs.presentMode === 1, plain = resolveBandWavelengthsUm({ ...obs, presentMode: 2 });
   const stock = display && obs.filmDevice && obs.filmDevice !== 'telescope' ? filmDevice(obs.filmDevice).stock : undefined;
@@ -668,7 +698,9 @@ export function channelBands(obs: ObsState): [um: number, weight: number][][] {
   return plain.map((um, c) => {
     if (stock) return [[layerBasis(stock, c, SED_TABLE.scrubber.wavelength_um, z).restUm * (1 + z), 1]];
     const mix = display ? channelMixFor(obs)?.[c]?.filter(t => !t.nebularDeltaOnly) : undefined;
-    return mix?.length ? mix.map(t => [bands.get(t.bandId)?.effectiveWavelengthUm ?? um, t.weight]) : [[um, 1]];
+    const spread = (id: string, um: number, weight: number): [number, number][] => CONE_SAMPLES[coneOf(id)]?.map(([at, w]) => [at, w * weight]) ?? [[um, weight]];
+    if (mix?.length) return mix.flatMap(t => spread(t.bandId, bands.get(t.bandId)?.effectiveWavelengthUm ?? um, t.weight));
+    return spread(obs.surveyPreset === 'custom_lambda' ? '' : obs.bandIds[c] ?? '', um, 1);
   });
 }
 
@@ -851,6 +883,8 @@ function discBrightness(lut: Float32Array, line: readonly number[] = [0, 0, 0]) 
 }
 /** Per-channel exposure of the ideal view, relative to a disc in V; zero where the scene has no light to draw. */
 export function channelExposure(lut: Float32Array, obs: ObsState): [number, number, number] {
+  // A black body of the asked heat is then as bright in every channel as the Sun is in V.
+  if (obs.bandWhiteK) { const sun = radiance(5772, .55); return obs.bandWavelengthsUm.map((um, c) => (obs.bandTint?.[c] ?? 1) * sun / Math.max(radiance(obs.bandWhiteK!, um), 1e-30 * sun)) as [number, number, number]; }
   const v = visualDisc * observedFluxScale(obs.distanceMpc, obs.redshiftZ);
   return discBrightness(lut, hydrogenLineFlux(obs)).map((s) => s > 0 ? v / s : 0) as [number, number, number];
 }
@@ -911,9 +945,11 @@ export function flowLineRows(obs: ObsState, tap = false): Float32Array<ArrayBuff
   const unit = observedFluxScale(obs.distanceMpc, obs.redshiftZ) * 3.828e33 / (solarLnu * 2.99792458e14);
   const z = bandRedshift(obs);
   type Weight = (restUm: number) => number;
-  const put = (table: number, c: number, weight: Weight) => FLOW_KINDS.forEach((groups, n) => groups.forEach((lines, k) => {
-    out[4 * (3 * (FLOW_KINDS.length * table + n) + k) + c] = unit * lines.reduce((s, [um, share]) => s + share * um * weight(um), 0);
+  const radio = flowSpectrumIndex('radio'), put = (table: number, c: number, weight: Weight) => FLOW_KINDS.forEach((groups, n) => groups.forEach((lines, k) => {
+    if (n !== radio) out[4 * (3 * (FLOW_KINDS.length * table + n) + k) + c] = unit * lines.reduce((s, [um, share]) => s + share * um * weight(um), 0);
   }));
+  // A continuum has L_nu at once: no width of a filter comes in. The unit's um is that of 1.4 GHz.
+  const putRadio = (table: number, c: number, um: readonly (readonly [um: number, weight: number])[]) => { for (const [at, w] of um) radioWeights(at / (1 + z)).forEach((x, k) => { out[4 * (3 * (FLOW_KINDS.length * table + radio) + k) + c]! += unit * 299792.458 / 1.4 * w * x; }); };
   const synthetic = (um: number): Weight => gridLineWeight(scrubberWeights(um, z));
   const filter = (id: string, c: number): Weight => bands.has(id) ? um => lineFilterWeight(id, um, z) : synthetic(obs.bandWavelengthsUm[c] ?? .55);
   if (tap) {
@@ -934,7 +970,8 @@ export function flowLineRows(obs: ObsState, tap = false): Float32Array<ArrayBuff
       obs.surveyPreset !== 'custom_lambda' ? filter(obs.bandIds[c] ?? '', c) : synthetic(obs.bandWavelengthsUm[c] ?? .55);
     put(0, c, um => own(um) + (ha > 0 && NARROWBAND_DISPLAY[c] ? NARROWBAND_DISPLAY[c]! * extra(um) : 0));
   }
-  if (display && !stock) channelMixFor(obs)?.forEach((terms, c) => terms.slice(1, 4).forEach((t, i) => put(i + 1, c, um => t.weight * filter(t.bandId, c)(um))));
+  if (display && !stock) channelMixFor(obs)?.forEach((terms, c) => terms.slice(1, 4).forEach((t, i) => { put(i + 1, c, um => t.weight * filter(t.bandId, c)(um)); putRadio(i + 1, c, [[bands.get(t.bandId)?.effectiveWavelengthUm ?? .55, t.weight]]); }));
+  channelBands(obs).forEach((um, c) => putRadio(0, c, um));
   return out;
 }
 

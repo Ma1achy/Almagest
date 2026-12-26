@@ -1,8 +1,10 @@
 // The surface of a star in the body trace (src/photometric/body/star.ts puts this in, and explains it). Directions on the star's own axes; lengths in
 // its radii. All patterns are shares of light over the mean surface's; the light of a share comes from the temperature it has.
 const STARS = 2u;
-const STAR_SPOTS = 192u;
+const STAR_SPOTS = 1536u;
 const STAR_FLARES = 4u;
+// Threads follow the field of every pole, as in the study: equal to it to 0.0001. False: of the up to 256 that count most here, within 0.03 close up and equal from afar. Not yet timed on a card.
+const STAR_ALL = false;
 const STAR_HEATS = 32u;
 const STAR_PX = 6.0;                             // a star with a smaller radius, pixels, stays an even disc
 struct StarFlare { at: vec4f, along: vec4f }     // direction and half length; the ribbons' way and the share still burning
@@ -122,12 +124,15 @@ fn star_huge(n: vec3f, k: u32) -> f32 {
 }
 
 // The field of the poles buried under the spots, over its peak. Only the poles gathered by star_share for this pixel count.
-var<private> star_near: array<u32, 16>;
+var<private> star_near: array<u32, 256>;
 var<private> star_nears: u32;
 fn star_field(k: u32, p: vec3f) -> vec3f {
   var b = vec3f(0.0);
-  for (var i = 0u; i < star_nears; i++) {
-    let s = stars[k].spot[star_near[i]];
+  let count = select(star_nears, min(u32(stars[k].y.w), STAR_SPOTS), STAR_ALL);
+  for (var i = 0u; i < count; i++) {
+    var at = i;
+    if (!STAR_ALL) { at = star_near[i]; }
+    let s = stars[k].spot[at];
     let d = p - s.xyz;
     let r2 = dot(d, d);
     b += d * (s.w / (r2 * sqrt(r2)));
@@ -136,7 +141,7 @@ fn star_field(k: u32, p: vec3f) -> vec3f {
 }
 // Threads combed along the level part of the field: noise averaged along its lines. Spread about 1.
 fn star_comb(n: vec3f, k: u32, w: f32, extent: f32, seed: u32) -> f32 {
-  let steps = i32(clamp(extent / (w * 0.75), 3.0, 14.0));
+  let steps = i32(clamp(extent / (w * 0.75), 3.0, 22.0));
   let ds = extent / f32(steps);
   var sum = 0.0;
   var weight = 0.0;
@@ -174,7 +179,7 @@ fn star_share(k: u32, n: vec3f, foot: f32, mu: f32) -> f32 {
     let r2 = dot(d, d);
     let f = s.w / (r2 * sqrt(r2));
     b += d * f;
-    if (abs(f) * sqrt(r2) > 0.004 && star_nears < 16u) { star_near[star_nears] = i; star_nears++; }
+    if (abs(f) * sqrt(r2) > 0.0004 && star_nears < 256u) { star_near[star_nears] = i; star_nears++; }
   }
   let up = abs(dot(b, n));
   var light = 1.0;
@@ -206,8 +211,7 @@ fn star_share(k: u32, n: vec3f, foot: f32, mu: f32) -> f32 {
       let umbra = smoothstep(0.54 - 0.14 * far, 0.72 + 0.10 * far, up * (1.0 + 0.15 * lump * (1.0 - 0.85 * far)) - 0.25 * smoothstep(0.6, 0.88, bridge) + 0.028 * f1 + 0.024 * f2);
       let dots = seen * max(0.0, star_noise(n * (0.5 / width), seed + 37u) - 1.2);
       let half_dark = dark.y * max(1.0 + 0.15 * clamp(threads, -1.6, 1.6), 0.4);
-      // The heart of a strong umbra is darker still.
-      let core = dark.x * (1.0 + 0.5 * dots + 0.2 * lump * seen) * (1.0 - 0.35 * smoothstep(0.75, 1.0, up));
+      let core = dark.x * (1.0 + 0.5 * dots + 0.2 * lump * seen);
       light = mix(mix(1.0, half_dark, penumbra), max(core, 0.02), umbra);
     }
     plage *= 1.0 - penumbra;

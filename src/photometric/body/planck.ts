@@ -3,6 +3,8 @@
 /** 1 nMgy, W m-2 Hz-1. */
 const NMGY = 3.631e-32;
 
+/** A watt a micrometre at a wavelength, um, in the unit of `radiance`. */
+export const perMicron = (um: number): number => um * um * 1e-6 / 299792458 / NMGY;
 /** Black-body radiance at an observed wavelength (um), nMgy per steradian. */
 export function radiance(temperatureK: number, um: number, z = 0): number {
   const nu = 299792458 / (um * 1e-6) * (1 + z);

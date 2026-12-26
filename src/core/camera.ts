@@ -29,7 +29,7 @@ export interface CameraState {
    * the camera, so a pixel keeps its place however narrow the view. `aimCamera` sets it and turns the camera to it.
    */
   aim?: [number, number, number];
-  retinalFit?: [telescopeDistance: number, eyeDistance: number];
+  ownFraming?: { was: number; digital: number; set: number };
   digitalZoom?: number; // post-readout crop
   filmFocalMm?: number;
   focalLength_mm?: number; // effective at the sensor, including the relay
@@ -77,6 +77,8 @@ export interface FlightFrames {
   known: readonly Frame[];
   /** Balls centred in frames of `known`, radius in the frame's units; `ground` turns with the ball. The flying speed follows the height above them. */
   solid?: readonly { frame: Frame; ground: Frame; radius: number; /** of its land over the radius, by direction in `ground` */ height?: (d: [number, number, number]) => number; /** It has land whose heights are not known yet: nobody lands or walks there until they are. */ waits?: boolean }[];
+  /** Small things with a frame of their own in `known`: the way to them from a place in it, in its units, which the flying speed follows too, and how near an eye comes to their face. */
+  near?: readonly { frame: Frame; way: (p: [number, number, number]) => number; least: number }[];
 }
 
 export interface StructureAnchor3D {
@@ -398,6 +400,8 @@ function flyFocalPx(cam: CameraState) {
   return (0.5 * cam.height) / Math.tan(0.5 * fovRad);
 }
 
+/** Past this many times too short a lens shows next to nothing of what was in view: one that is long enough takes its place. */
+export const TOO_SHORT = 8;
 // Unbound v1 orthographic fixtures are the distant limit of a pinhole.
 const LEGACY_DISTANCE = 1e5;
 export function cameraEye(cam: CameraState): [number,number,number] {
@@ -465,7 +469,7 @@ export function flyBy(cam: CameraState, step: [number, number, number], frames?:
     return;
   }
   const from = cameraPlace(cam, frames);
-  const to = onGround(settle(move(from, convertVector(step, frames.scene, from.frame)), frames.known), frames);
+  const to = before(from, onGround(settle(move(from, convertVector(step, frames.scene, from.frame)), frames.known), frames), frames);
   const flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
   cam.flyPos = flyPos;
   cam.place = { at: to, flyPos: [...flyPos] };
@@ -488,7 +492,7 @@ export function ride(cam: CameraState, frames: FlightFrames): void {
 }
 
 /** Does the camera stand on, or fly just above, ground that turns? Only there do the stars drift past a camera that is not driven. */
-export const onTurningGround = (cam: CameraState) => cam.mode === 'fly' && !!cam.place?.at.frame.id.endsWith('/ground');
+export const onTurningGround = (cam: CameraState) => cam.mode === 'fly' && /\/ground(\/|$)/.test(cam.place?.at.frame.id ?? '');
 
 type Solid = NonNullable<FlightFrames['solid']>[number];
 /** Height above the ground of a solid ball, in its units. Higher up than a twentieth of its radius the land no longer counts. */
@@ -508,11 +512,16 @@ function onGround(p: FramePosition, frames: FlightFrames): FramePosition {
   }
   return p;
 }
+/** An eye before the face of a small thing stays before it: the third axis of its frame points away from the eye. */
+function before(from: FramePosition, to: FramePosition, frames: FlightFrames): FramePosition {
+  const n = frames.near?.find(n => sameFrame(n.frame, from.frame) && sameFrame(n.frame, to.frame));
+  return n && from.offset[2] < 0 && to.offset[2] > -n.least && n.way([to.offset[0], to.offset[1], 0]) <= n.least ? { ...to, offset: [to.offset[0], to.offset[1], -n.least] } : to;
+}
 /** Height above the nearest solid ball, scene units. */
-function clearance(cam: CameraState, frames?: FlightFrames): number {
+export function clearance(cam: CameraState, frames?: FlightFrames): number {
   if (!frames?.solid?.length) return Infinity;
   const at = cameraPlace(cam, frames);
-  return Math.min(...frames.solid.map(s => Math.abs(above(s, at)) * s.frame.unitPc / frames.scene.unitPc));
+  return Math.min(...frames.solid.map(s => Math.abs(above(s, at)) * s.frame.unitPc / frames.scene.unitPc), ...(frames.near ?? []).map(n => n.way(convert(at, n.frame).offset) * n.frame.unitPc / frames.scene.unitPc));
 }
 /**
  * No flight leads from one camera to the next picture's: a turn of more than 30 degrees, twice the focal length, or a way longer than

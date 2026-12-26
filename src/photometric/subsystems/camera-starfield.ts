@@ -26,9 +26,10 @@ import {
 } from '../../core/camera';
 import { pcg4d } from '../../core/rng';
 import { placeBaseCatalogue, type DeformationMap } from '../scene/deformation';
-import { buildGalaxyScene, type GalaxyScene } from '../scene/galaxy-spec';
+import { buildGalaxyScene, isComposed, type GalaxyScene } from '../scene/galaxy-spec';
 import { resolvedStarLumOf } from '../scene/populations';
-import { isDynamicalMergerEnabled } from '../sim/merger-sim';
+import { CORE_CELLS, stellarFocus } from '../scene/stellar-focus';
+import { galaxyScale } from '../scene/units';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SplatArchetype,
@@ -56,7 +57,7 @@ import {
 } from './galaxy-field';
 import { invSoftplusF32, SplatBufferWriter } from './writer';
 import { SUN_POSITION } from '../milky-way';
-import { CATALOGUE_LOG_Z, catalogueStars, ownedByCatalogue } from '../scene/solar-neighbourhood';
+import { CATALOGUE_LOG_Z, catalogueStars, ownedByCatalogue, proceduralShare } from '../scene/solar-neighbourhood';
 
 export interface OctreeCellDebugBox {
   level: number;
@@ -389,17 +390,6 @@ export function evalLocalGalaxyDensity3D(
  * 15-level SpaceEngine geometric clipmap covering 1.35x .. 16,384x+ zoom
  * Cell sizes run from 0.80 to 4.88e-5 scene units. Multiply by kpcPerUnit for kpc.
  */
-// Intersect the optical axis with the disc in double precision. Near
-// grazing incidence smoothly favour closest approach to the nucleus.
-function stellarFocus(camera:CameraState) {
-  const {eye,axial}=cameraFrame(camera);
-  const z=cameraRotationMatrix(camera)[8]!;
-  const tOrigin=Math.max(0,axial);
-  const plane=Math.max(0,eye[2]/(z || 1));
-  const tRayTarget=tOrigin+smoothstep01(.05,.35,Math.abs(z))*(plane-tOrigin);
-  return {tOrigin,tRayTarget};
-}
-
 // Companions can be 0.03 cells outside their primary's cell. Include
 // that reach in the broad phase while keeping the 1.96 radial taper.
 const binaryLevel = 8;
@@ -438,13 +428,6 @@ const SORTED_CELL_OFFSETS_5X5X5: readonly [number, number, number][] = (() => {
 })();
 
 const EMPTY_CELL_F32 = new Float32Array(0);
-
-/** Procedural point stars the solar-neighbourhood catalogue owns are not written. */
-function catalogueFilter(p: ProceduralGalaxyParams) {
-  if (!p.solarNeighbourhood) return undefined;
-  const kpc = p.kpcPerUnit ?? 1;
-  return (x: number, y: number, z: number, lum: number) => !ownedByCatalogue(x, y, z, lum, kpc);
-}
 
 // Two spectral classes per component for the base catalogue and per
 // hierarchy level for the dynamic disc. No other flags vary within either.
@@ -565,14 +548,16 @@ export function generateBaseStars(
   const ellipMult = 0.22 + 0.78 * smoothstep01(0.0, 0.45, sfSignal);
   const countMult = ctx.wEllip * ellipMult + (1.0 - ctx.wEllip) * 1.0;
   const nStars = Math.round(rawTarget * countMult * countShare);
+  // How bright a star is does not hang on how many are drawn: all settings share out the light as the usual one does, and
+  // scene/stellar-partition.ts brings those that are drawn to the light the picture has for them.
+  const nShared = rawTarget ? Math.round(tierBudgets(undefined).baseResolvedStars * countMult * countShare) : 0, nMade = Math.max(nStars, nShared);
 
-  const catalogue = p.solarNeighbourhood ? catalogueStars(p.kpcPerUnit ?? 1) : [];
+  const catalogue = p.solarNeighbourhood ? catalogueStars(galaxyScale(p)) : [];
   if (nStars <= 0 && !catalogue.length) {
     return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
   }
 
   const writer = new SplatBufferWriter(nStars + catalogue.length);
-  const keep = catalogueFilter(p);
   const seed = p.seed >>> 0;
 
   // The spheroid is already fully accounted for in the volume. Resolved
@@ -586,8 +571,8 @@ export function generateBaseStars(
     drift: evalSpiralKinematics(ctx, hub.rShock).driftPerUnitTime,
     cos: Math.cos(hub.tangentAngle), sin: Math.sin(hub.tangentAngle),
   }));
-  const scratch = ensureBaseStarScratch(nStars);
-  const draws = baseDraws(seed, nStars);
+  const scratch = ensureBaseStarScratch(nMade);
+  const draws = baseDraws(seed, nMade);
   let wSum = 0;
 
   const sep = p.mergerSep ?? 0;
@@ -601,7 +586,7 @@ export function generateBaseStars(
   const rMin = 0.12 + ctx.wBar * (barTipRadius(ctx) - 0.12);
   const haloShare = ctx.wEllip * (1 - .45 * polar);
 
-  for (let i = 0; i < nStars; i++) {
+  for (let i = 0; i < nMade; i++) {
     const j = i * DRAW_STRIDE;
     const u0 = draws[j]!, u1 = draws[j+1]!, u2 = draws[j+2]!, u3 = draws[j+3]!;
     const g1 = draws[j+4]!, g2 = draws[j+5]!, relative = draws[j+6]!;
@@ -831,12 +816,11 @@ export function generateBaseStars(
     scratch[o + 4] = age;
     scratch[o + 5] = logZ;
     scratch[o + 6] = comp;
-    wSum += w;
+    if (i < nShared) wSum += w;
   }
 
   if (wSum > 1e-12) {
-    // Exact single-pass power-law LF normalization (`sum(lum1e6Lsun) === resolvedStarLum1e6LsunR` to 0.0000%):
-    // One common scale preserves the LF and the reserved field luminosity.
+    // One common scale preserves the LF: the first `nShared` stars together have the light reserved for them.
     const scaleNorm = resolvedStarLum1e6LsunR / wSum;
 
     for (let i = 0; i < nStars; i++) {
@@ -844,8 +828,6 @@ export function generateBaseStars(
       const age = scratch[o + 4] ?? 9.2;
       const w = scratch[o + 3] ?? 0;
       const finalLum = w * scaleNorm;
-      // The catalogue holds this star's light (scene/solar-neighbourhood.ts).
-      if (keep && !keep(scratch[o]!, scratch[o + 1]!, scratch[o + 2]!, finalLum)) continue;
       const component = scratch[o + 6]!;
       writePoint(writer, scratch[o]!, scratch[o + 1]!, scratch[o + 2]!,
         finalLum, age, scratch[o + 5]!, .0005, pointMeta[2 * component + +(age < 7.5)]!, 200000 + i);
@@ -928,7 +910,7 @@ function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
 // The worker uses this as a placement hint. The renderer still checks
 // the generated luminosity and the ordered anchors before accepting a hit.
 export function starInputs(p: ProceduralGalaxyParams, gasColumn = false) {
-  return JSON.stringify(isDynamicalMergerEnabled(p) || p.placements?.length ? p : {
+  return JSON.stringify(isComposed(p) ? p : {
     ...p, nFgStars: 0, nDustEmit: 0, enableFractalDust: undefined,
     dust: gasColumn ? undefined : p.dust,
   });
@@ -992,7 +974,7 @@ export class CameraStarfieldRefiner {
     this.lastMemoStats = null;
     this.anchorBuckets.clear();
     this.volume = null;
-    this.buildVolume = isDynamicalMergerEnabled(ctx.params) || ctx.params.placements?.length ? () => sceneDensityVolumeFor(ctx.params) : null;
+    this.buildVolume = isComposed(ctx.params) ? () => sceneDensityVolumeFor(ctx.params) : null;
   }
 
   /** Ingest zero-copy prefetched octree cell blocks computed off-thread by `lod-worker.ts`. */
@@ -1058,7 +1040,7 @@ export class CameraStarfieldRefiner {
       const rSphEnv = this.ctx.wEllip > 0.5 ? 2.4 : Math.max(pCtx.bulgeSize * 1.4, 0.22);
       const dGalEye = Math.min(dDisc, Math.max(Math.hypot(rCylEye, eyeZ) - rSphEnv, 0.0));
 
-      const {tOrigin,tRayTarget} = stellarFocus(camera);
+      const {tOrigin, tRayTarget, focus} = stellarFocus(camera, dGalEye);
 
       const levels = stellarLevels(focalPx,tRayTarget,dGalEye,nearClip);
 
@@ -1066,7 +1048,8 @@ export class CameraStarfieldRefiner {
         const lt = CLIPMAP_LEVELS[lIdx]!;
         const cs = lt.cellSize;
         // Keep nearby shells eye-centred so rotation cannot reshuffle stars.
-        const tFocus = smoothstep01(1.15 * cs, 2.40 * cs, dGalEye) * tRayTarget;
+        const { tFocus, coverage } = focus(cs);
+        if (!coverage(tFocus - cellReach(lt.level) * cs)) continue;
         const fx = eyeX + tFocus * fwdX;
         const fy = eyeY + tFocus * fwdY;
         const fz = eyeZ + tFocus * fwdZ;
@@ -1174,7 +1157,7 @@ export class CameraStarfieldRefiner {
     prepared?: Float32Array<ArrayBuffer>,
   ): { baseStars: Float32Array<ArrayBuffer>; baseCount: number } {
     const p = ctx.params;
-    const merger = isDynamicalMergerEnabled(p) || !!p.placements?.length;
+    const merger = isComposed(p);
     // The elliptical dust lane also controls the young-star fraction.
     const independent = !merger && !!ctx.gas && ctx.useDustColumn && ctx.wEllip <= .02;
     const key = JSON.stringify([resolvedStarLum1e6LsunR, starInputs(p, independent),
@@ -1239,6 +1222,9 @@ export class CameraStarfieldRefiner {
   // One primary and at most one companion per rank. Cache a private
   // slice of the populated prefix and recycle the fixed-size staging area.
   private readonly cellWriter = new SplatBufferWriter(maxFieldStars * 2);
+
+  /** The stars of one cell of level 1 and finer, wherever one looks from. */
+  cell(level: number, ix: number, iy: number, iz: number): Float32Array { return this.ctx ? this.getOrGenerateOctreeCell(level, ix, iy, iz, CLIPMAP_CELL * 2 ** (1 - level)).block : EMPTY_CELL_F32; }
 
   private getOrGenerateOctreeCell(
     level: number,
@@ -1305,7 +1291,6 @@ export class CameraStarfieldRefiner {
 
     const writer = this.cellWriter;
     writer.count = 0;
-    const keep = catalogueFilter(p);
     const levelLumScale = (p.intrinsicLum1e6LsunR / 18000) * 0.072 * Math.pow(3.03, -level);
     const metaOffset = 2 * Math.min(level, 7);
     const localLF = p.localIsm && p.enablePopulationStars !== false && levelLumScale < faintCeiling;
@@ -1389,12 +1374,8 @@ export class CameraStarfieldRefiner {
       }
 
       const primary = Math.max(lum, 1e-10);
-      if (!keep || keep(x, y, z, primary)) {
-        writePoint(writer, x, y, z, primary, age, logZ, .00015,
-          dynamicMeta[metaOffset + +(age < 7.6)]!, cellHash + trial);
-      }
-      // Count the rank even if the catalogue owned this primary. Its
-      // companion has its own independent catalogue test.
+      writePoint(writer, x, y, z, primary, age, logZ, .00015,
+        dynamicMeta[metaOffset + +(age < 7.6)]!, cellHash + trial);
       starsEmitted++;
 
       // Field / OB visual binary companion at parsec zoom (level >= 8)
@@ -1407,10 +1388,8 @@ export class CameraStarfieldRefiner {
         const by = y + sepB * Math.sin(angB);
         const bz = z + sepB * 0.3 * (uPop - 0.5);
         const companion = Math.max(lum * Math.pow(qB, 2.2), 1e-10);
-        if (!keep || keep(bx, by, bz, companion)) {
-          writePoint(writer, bx, by, bz, companion, ageB, logZ, .00015,
-            dynamicMeta[metaOffset + +(ageB < 7.6)]!, cellHash + 1500 + trial);
-        }
+        writePoint(writer, bx, by, bz, companion, ageB, logZ, .00015,
+          dynamicMeta[metaOffset + +(ageB < 7.6)]!, cellHash + 1500 + trial);
       }
     }
 
@@ -1478,7 +1457,9 @@ export class CameraStarfieldRefiner {
     ) {
       const changed = this.prevCopiedCount !== 0;
       this.prevCopiedCount = 0;
-      this.lastPoseKey = '';
+      const key = this.ctx?.params.solarNeighbourhood ? cameraFrame(camera).eye.join('/') : '';
+      const weightsUnchanged = !changed && key === this.lastPoseKey;
+      this.lastPoseKey = key;
       return {
         baseStarCount: this.baseStarCount,
         dynamicPrimCount: 0,
@@ -1487,7 +1468,7 @@ export class CameraStarfieldRefiner {
         cellHits: 0,
         cellMisses: 0,
         splatsChanged: changed,
-        weightsUnchanged: !changed,
+        weightsUnchanged,
       };
     }
 
@@ -1556,7 +1537,8 @@ export class CameraStarfieldRefiner {
     const rSphEnv = this.ctx.wEllip > 0.5 ? 2.4 : Math.max(pCtx.bulgeSize * 1.4, 0.22);
     const dGalEye = Math.min(dDisc, Math.max(Math.hypot(rCylEye, eyeZ) - rSphEnv, 0.0));
 
-    const {tOrigin,tRayTarget} = stellarFocus(camera);
+    const {tOrigin, tRayTarget, focus} = stellarFocus(camera, dGalEye);
+    const kpcPerUnit = pCtx.solarNeighbourhood ? galaxyScale(pCtx) : 0;
 
     const levels = stellarLevels(focalPx,tRayTarget,dGalEye,nearClip);
 
@@ -1581,7 +1563,8 @@ export class CameraStarfieldRefiner {
         const cs = lt.cellSize;
 
         // Keep nearby shells eye-centred so rotation cannot reshuffle stars.
-        const tFocus = smoothstep01(1.15 * cs, 2.40 * cs, dGalEye) * tRayTarget;
+        const { tFocus, coverage } = focus(cs);
+        if (!coverage(tFocus - cellReach(lt.level) * cs)) continue;
         const fx = eyeX + tFocus * fwdX;
         const fy = eyeY + tFocus * fwdY;
         const fz = eyeZ + tFocus * fwdZ;
@@ -1620,7 +1603,7 @@ export class CameraStarfieldRefiner {
         const lCix = lobe === 0 ? cix : 0;
         const lCiy = lobe === 0 ? ciy : 0;
         const lCiz = lobe === 0 ? ciz : 0;
-        const lobeScale = lobe === 0 ? 1.0 : wBulgeLobe;
+        const lobeScale = lobe === 0 ? 1 : wBulgeLobe;
 
         for (let oIdx = 0; oIdx < SORTED_CELL_OFFSETS_5X5X5.length; oIdx++) {
           const off = SORTED_CELL_OFFSETS_5X5X5[oIdx]!;
@@ -1707,9 +1690,9 @@ export class CameraStarfieldRefiner {
             const px = block[bo] ?? 0;
             const py = block[bo + 1] ?? 0;
             const pz = block[bo + 2] ?? 0;
-            let wRad = (1.0 - smoothstep01(1.16, 1.96, distance(px - lFx, py - lFy, pz - lFz) * invCs)) * lobeScale;
+            let wRad = (1.0 - smoothstep01(CORE_CELLS, 1.96, distance(px - lFx, py - lFy, pz - lFz) * invCs)) * lobeScale;
             if (wBulgeLobe > 0 && lobe === 0) {
-              const wBulgePrim = wBulgeLobe * (1.0 - smoothstep01(1.16, 1.96, distance(px, py, pz) * invCs));
+              const wBulgePrim = wBulgeLobe * (1.0 - smoothstep01(CORE_CELLS, 1.96, distance(px, py, pz) * invCs));
               if (wBulgePrim > wRad) wRad = wBulgePrim;
             }
             if (wRad <= 0.0) {
@@ -1721,7 +1704,14 @@ export class CameraStarfieldRefiner {
             const sP = 1/pixelFootprint(Math.max(dEyePrim,nearClip),focalPx);
             const cellPx = sP * cs;
             const wProj = smoothstep01(24, 50, cellPx);
-            const wPrim = wRad * wProj * local;
+            let wPrim = wRad * wProj * local * coverage(dEyePrim);
+            if (wPrim && kpcPerUnit) {
+              const logAmp = block[bo + Word.log_amp]!;
+              const lum = logAmp <= -22 ? 0 : Math.log1p(Math.exp(logAmp));
+              if (ownedByCatalogue(px, py, pz, lum, kpcPerUnit)) {
+                wPrim *= proceduralShare(dEyePrim * kpcPerUnit, (pz - eyeZ) * kpcPerUnit, lum);
+              }
+            }
             weights[weightStartIdx + written + pIdx] = wPrim;
             if (wPrim > maxWInCell) maxWInCell = wPrim;
           }

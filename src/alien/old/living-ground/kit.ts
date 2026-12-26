@@ -18,6 +18,7 @@ export class Enough extends Error { constructor(readonly scene: Scene) { super('
 export class Scene extends PlainScene {
   declare mat: Material[]; lamps: Lamp[] = []; fog: Fog[] = []; lampCell = 3;
   /** Asked of the engine and not made here: trees, the bare ground, sheets of water (place.ts, ../wild-worlds/land.ts). */ trees: (Trees & { base?: Affine })[] = []; bare?: Bare; land?: Land; waters: Sheet[] = []; pools?: (x: number, y: number, fp: number) => { z: number; water: number } | null;
+  /** The people whose place it is, where that is told: their warmth goes by it (../../warm.ts). */ people?: string;
   /** What the bare land throws back like a face, where it is not that of soil. */ sheen?: number;
   /** Rock that stands on the land, by its solid (../wild-worlds/solids.ts). */ rocks: Rock[] = [];
   override material(name: string, m: () => Material): number { return super.material(name, m); }

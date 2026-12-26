@@ -56,3 +56,4 @@ fn vt_hii_share(seat: u32) -> f32 {
 const VT_PRIM_CLUSTER: u32 = 4u;
 const VT_PRIM_SHELL: u32 = 7u;
 const VT_PRIM_PN: u32 = 8u;
+const VT_PRIM_STUDY: u32 = 9u;

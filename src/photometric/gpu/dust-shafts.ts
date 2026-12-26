@@ -124,7 +124,7 @@ export class DustShafts {
   /** Depths by radius over all directions of each source that is ready: mean, least and most (for tests and tools). */
   async depths(): Promise<{ mean: number[]; least: number[]; most: number[] }[]> {
     const side = SHAFT_SIDE + 2, row = 256 * Math.ceil(8 * side / 256), layers = this.count * SHAFT_RADII, dev = this.device;
-    const b = dev.createBuffer({ size: row * side * layers, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = dev.createCommandEncoder();
+    const b = dev.createBuffer({ label: 'shafts, read', size: row * side * layers, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = dev.createCommandEncoder();
     enc.copyTextureToBuffer({ texture: this.map }, { buffer: b, bytesPerRow: row, rowsPerImage: side }, [side, side, layers]);
     dev.queue.submit([enc.finish()]);
     await b.mapAsync(GPUMapMode.READ);

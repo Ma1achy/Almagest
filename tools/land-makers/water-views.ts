@@ -44,7 +44,7 @@ for (const [id, s] of Object.entries(WATER)) {
     const eye = v.eye[2] + z(v.eye[0], v.eye[1]), fwd = way(v.at[0] - v.eye[0], v.at[1] - v.eye[1], v.at[2] + z(v.at[0], v.at[1]) - eye), az = v.sun[0] / 57.29578, el = v.sun[1] / 57.29578, high = q.height(v.eye[0], v.eye[1], 0.05) - q.lift;
     const level = unit([0, 1, 2].map(i => up[i]! - dot(up, fwd) * fwd[i]!) as V3), name = `water-${id}-${v.name}`;
     if (eye < high + 0.3) console.log(`${name}: its eye was ${(high - eye).toFixed(1)} m under what the finest page shows`);
-    views = views.filter(x => x.id !== name); views.push({ id: name, name: NAMES[id] ?? id, made: { site: `water-${id}`, radiusM: r.R, gravity: r.g, ...(air ? { air } : {}), ...(wet && air === 'earth' ? { wet: true } : {}) },
+    views = views.filter(x => x.id !== name); views.push({ id: name, name: NAMES[id] ?? id, made: { site: `water-${id}`, radiusM: r.R, gravity: r.g, ...(air ? { air } : {}), ...(wet && (air === 'earth' || air === 'titan') ? { wet: true } : {}) },
       eye: round(up.map(x => x * (r.R + eye + q.lift)) as V3, 3), fwd: round(fwd, 9), up: round(level, 9), sun: round(way(Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el)), 9), fov: v.fov } as { id: string });
   }
   console.log(id, ((performance.now() - t) / 1e3).toFixed(1), 's', wet ? 'wet' : 'dry');

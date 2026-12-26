@@ -100,6 +100,10 @@ export interface DeformationMap {
   cellSize?(px: number, py: number): number;
   /** Old stars are not moved: only gas, and what is born in it. */
   readonly starsStay?: boolean;
+  /** Its density runs smoothly in time, so births may follow it (volume/carried.ts moveBirths). The strands of a torn disc pass through each other, and groups would flicker. */
+  readonly smooth?: boolean;
+  /** Gas column (solar masses a square parsec) at which half of it is molecular and bears stars, where something presses on it; 12 in a disc left alone. */
+  readonly molecularAt?: number;
   /** Dust left after the starburst consumed its share of the gas (1 = all; see `gasFraction`). */
   readonly dustRemaining?: number;
 }

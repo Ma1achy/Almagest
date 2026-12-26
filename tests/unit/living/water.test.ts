@@ -1,11 +1,15 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import airWgsl from '../../../src/shaders/photometric/body/air.wgsl?raw';
-import waterWgsl from '../../../src/shaders/photometric/body/living/water.wgsl?raw';
+import waterWgsl from '../../../src/shaders/photometric/body/sea.wgsl?raw';
+import { soaks } from '../../../src/photometric/body/living/gas';
+import { KINDS } from '../../../src/kinds/index';
+import { lightCode } from '../../../src/engine/surface/pipes';
 import { livingPart } from '../../../src/photometric/body/living/compose';
 import { bodyTraceCode } from '../../../src/photometric/body/pass';
+import { keyOf } from '../../../src/photometric/body/living/relief';
 import { WORLDS } from '../../../src/photometric/body/living/record';
-import { DEPTHS, HEIGHTS, INDEX, KEPT, SOURCES, STEEPEST, UPS, WATER_ROWS, byGrains, byMolecules, byShore, depthAt, mirror, onLevel, optics, pigment, pure, solve, waterOf, waterSteps, type Water } from '../../../src/photometric/body/living/water';
+import { DEPTHS, HEIGHTS, INDEX, KEPT, SOURCES, STEEPEST, UPS, WATER_ROWS, byGrains, byMolecules, byShore, depthAt, mirror, onLevel, optics, pigment, pure, solve, seaIn, sentUp, waterOf, waterSteps, type Water } from '../../../src/photometric/body/living/water';
 
 const SEA: Water = { chl: 0.12, cdom: 0, silt: 0, chalk: 0 };
 it('takes light as measured waters do', () => {
@@ -34,7 +38,7 @@ it('is quick enough to be solved while a sun goes over', () => { const t = perfo
 /** The shader's own functions on the solver's table, by the wgsl_reflect interpreter. */
 it('the shader reads back what was solved, and the surface from below is a bright circle in a mirror', () => {
   const steps = waterSteps(SEA, (_, f) => f([0.62, 0.54, 0.45][_]!), [0.1, 0.1, 0.1]); let r = steps.next(); while (!r.done) r = steps.next();
-  const table = r.value as Float32Array, text = waterWgsl.slice(waterWgsl.indexOf('const WATER_STEPS'), waterWgsl.indexOf('// The light just under the surface')).replace(/fn deep_eye\([\s\S]*?\n\}\n/, ''), pts = [[0, 0.3, -0.7], [3, 5, -0.2], [HEIGHTS, 9.5, 0.6], [HEIGHTS, 0, 0.1]], out = new Float32Array(pts.length * 8);
+  const table = r.value as Float32Array, text = waterWgsl.slice(waterWgsl.indexOf('const WATER_STEPS'), waterWgsl.indexOf('// The light just under the surface')), pts = [[0, 0.3, -0.7], [3, 5, -0.2], [HEIGHTS, 9.5, 0.6], [HEIGHTS, 0, 0.1]], out = new Float32Array(pts.length * 8);
   expect(table.length).toBe(4 * WATER_ROWS); expect(Number(/water: array<vec4f, (\d+)>/.exec(airWgsl)![1])).toBe(WATER_ROWS); expect(Number(/W_LEVEL = (\d+)u/.exec(waterWgsl)![1])).toBe(WATER_ROWS - 2 * SOURCES * DEPTHS); expect(Number(/W_STEEP = ([\d.]+)/.exec(waterWgsl)![1])).toBeCloseTo(STEEPEST, 4);
   new WgslExec(new WgslParser().parse(`struct AirData { water: array<vec4f, ${WATER_ROWS}> }
 @group(0) @binding(0) var<storage, read> air: AirData;
@@ -53,5 +57,23 @@ ${text}
   expect(lit(2, k, true)).toBeGreaterThan(50 * lit(0, k, true)); expect(lit(2, k, true)).toBeGreaterThan(5 * lit(2, k, false)); expect(table.every(Number.isFinite)).toBe(true);
 });
 it('an eye over the waves pays one comparison a ray', () => {
-  const t = bodyTraceCode([livingPart]); expect(t).toMatch(/if \(living\.eye\.y > 0\.0 && deep_eye\(normalize\(eye\)\)\) \{ return deep_look\(/); expect(t.match(/deep_look\(/g)!.length).toBe(2); expect(t.match(/deep_eye\(/g)!.length).toBe(2);
+  const t = bodyTraceCode([livingPart]); expect(t).toMatch(/if \(living\.eye\.y > 0\.0 && deep_eye\(normalize\(eye\)\)\) \{ turns\[TURN_DEEP\] = true; dive = deep_dive\(/); expect(t.match(/deep_dive\(/g)!.length).toBe(2); expect(t.match(/deep_eye\(/g)!.length).toBe(2);
+});
+it('is one water from above and from inside, and keeps the look of the sea that was accepted', () => {
+  // The old formula of the sea from above, at 620, 550 and 450 nm: share sent back.
+  const band = (c: number, f: (um: number) => number) => f([0.62, 0.55, 0.45][c]!), o = seaIn(waterOf(WORLDS.wet), band), now = o.map(sentUp), was = [0.62, 0.55, 0.45].map(um => { const a = soaks(um) + 0.022 * Math.exp(-(((um - 0.44) / 0.07) ** 2)) + 0.008, s = 0.0019 * (0.5 / um) ** 4.3 + 0.0012 * (0.55 / um); return 0.33 * s / (a + s); });
+  console.log('sent back, red green blue: was', was.map(x => x.toFixed(4)).join(' '), 'now', now.map(x => x.toFixed(4)).join(' ')); now.forEach((x, i) => { expect(x / was[i]!).toBeGreaterThan(0.6); expect(x / was[i]!).toBeLessThan(2.6); });
+  // Dark open sea: two to four hundredths in blue at most, and bluer than green than red.
+  expect(now[2]).toBeGreaterThan(now[1]!); expect(now[1]).toBeGreaterThan(now[0]!); expect(now[2]).toBeLessThan(0.08);
+  expect(sentUp(seaIn(waterOf(WORLDS.wet), (_, f) => f(11))[0]!)).toBeLessThan(1e-4);
+});
+it('things ask the same table and march as the ground', () => { const l = lightCode(KINDS[0]!); for (const f of ['deep_way(', 'item_deep(', 'deep_on_level(']) expect(l.split(f).length).toBeGreaterThan(2); expect(l).toContain('if (item_wet(it.body, h))'); });
+it('has the water that a place names, from above and from inside, and leaves every other sea as it was', () => {
+  const open = waterOf(WORLDS.wet), own = { ...WORLDS.wet, sea: { chl: 2, chalk: 0.2 } }, w = waterOf(own); expect(w).toEqual({ ...open, chl: 2, chalk: 0.2 }); expect(waterOf({ ...WORLDS.wet, sea: {} })).toEqual(open);
+  // Richer and paler water: less far to see in blue, and it sends more green back beside its blue.
+  const band = (c: number, f: (um: number) => number) => f([0.61, 0.55, 0.465][c]!), a = seaIn(open, band), b = seaIn(w, band); expect(b[2]!.takes).toBeGreaterThan(2 * a[2]!.takes); expect(b[1]!.grains).toBeGreaterThan(a[1]!.grains + 0.19);
+  expect(sentUp(b[1]!) / sentUp(b[2]!)).toBeGreaterThan(1.5 * sentUp(a[1]!) / sentUp(a[2]!));
+  // The table for an eye under it is of the same water, and the globe with its lands and weather is not made anew for it.
+  const steps = waterSteps(w, band, [0.1, 0.1, 0.1]); let r = steps.next(); while (!r.done) r = steps.next(); const table = r.value as Float32Array; for (let c = 0; c < 3; c++) expect(table[c]).toBeCloseTo(b[c]!.takes, 5);
+  expect(keyOf(own, 6.4e6)).toBe(keyOf(WORLDS.wet, 6.4e6));
 });

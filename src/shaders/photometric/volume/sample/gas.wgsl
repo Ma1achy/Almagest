@@ -162,7 +162,8 @@ fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights 
     if ((info.y & 1u) != 0u) { g.d = (q.z - aux.x) / geo.x; }
   }
   if (!got_h) { hs = vt_heights(pl); }
-  g.calm = VT_CALM * exp(-own.y * g.young);
+  // The accepted look gives the warm layer the whole pattern, as the old march did.
+  g.calm = select(VT_CALM * exp(-own.y * g.young), 0.0, vt_tables[vt_sys_row + VT_SYS_FIELD_PHASE].w > 0.5);
   vt_hint = vec3f(hx, hy, min(hs.h.x, min(hs.h.y, hs.h.z)));
   return VtGasAndHeights(g, hs);
 }

@@ -98,15 +98,25 @@ export function groupCores(p: GroupPaths, time: number): V3[] {
   }) as V3);
 }
 
+/** A disc's test particles after some steps; its places are of that moment, its speeds half a step on. */
+interface TideState { step: number; x: Float64Array; v: Float64Array; own: Float64Array; speed: Float64Array; phase: Float64Array; before: Float64Array; psi: Float64Array; material: Float64Array; since: Float64Array }
+const copy = (s: TideState): TideState => ({ step: s.step, x: s.x.slice(), v: s.v.slice(), own: s.own.slice(), speed: s.speed.slice(), phase: s.phase.slice(), before: s.before.slice(), psi: s.psi.slice(), material: s.material.slice(), since: s.since.slice() });
+/** Moments kept of each disc, by step: one every KEEP, and the last asked for. Any later one goes on from there. 130 KB each. */
+const KEEP = Math.round(300 / MERGER_TIME_UNIT_MYR / DT / EVERY) * EVERY, KEPT = new WeakMap<GroupPaths, Map<number, TideState>[]>();
+
 /** What the tides of all others have made of one disc at a time: the lattice the two-galaxy solver makes, for the same map. */
 export function groupFlow(p: GroupPaths, member: number, time: number): MergerFlowLattice | null {
   const G = p.frames[member]!;
   if (G.type === 'elliptical') return null;
   const nR = RINGS + OUTER, nodes = nR * PHI, steps = Math.min(Math.round(LAST / DT), Math.floor(time / DT)), n = p.frames.length;
   const r0 = Float64Array.from({ length: nR }, (_, i) => { const f = Math.min(1, i / (RINGS - 1)); return (.06 * G.rd + (1.04 * G.rmax - .06 * G.rd) * (.34 * f + .66 * f ** 1.55)) * 1.12 ** Math.max(0, i - RINGS + 1); });
-  const x = new Float64Array(3 * nodes), v = new Float64Array(3 * nodes), own = new Float64Array(2 * nR), speed = new Float64Array(2 * nR), phase = new Float64Array(nR), before = new Float64Array(nR);
-  const psi = new Float64Array(nR), material = new Float64Array(nR), since = new Float64Array(nR), from = groupCores(p, 0), drift = groupCores(p, 1e-3)[member]!.map((c, k) => (c - from[member]![k]!) / 1e-3);
-  for (let i = 0; i < nR; i++) {
+  let kept = KEPT.get(p);
+  if (!kept) KEPT.set(p, kept = p.frames.map(() => new Map()));
+  const mine = kept[member]!, had = [...mine.keys()].filter(s => s <= steps).reduce((a, b) => Math.max(a, b), -1);
+  const state: TideState = had >= 0 ? copy(mine.get(had)!) : { step: 0, x: new Float64Array(3 * nodes), v: new Float64Array(3 * nodes), own: new Float64Array(2 * nR), speed: new Float64Array(2 * nR),
+    phase: new Float64Array(nR), before: new Float64Array(nR), psi: new Float64Array(nR), material: new Float64Array(nR), since: new Float64Array(nR) };
+  const { x, v, own, speed, phase, before, psi, material, since } = state, from = groupCores(p, 0), drift = groupCores(p, 1e-3)[member]!.map((c, k) => (c - from[member]![k]!) / 1e-3);
+  if (had < 0) for (let i = 0; i < nR; i++) {
     const vc = circularSpeed3D(G, r0[i]!);
     own[2 * i] = r0[i]!; speed[2 * i + 1] = vc;
     for (let j = 0; j < PHI; j++) { const f = 2 * Math.PI * j / PHI, c = Math.cos(f), s = Math.sin(f), o = 3 * (i * PHI + j);
@@ -151,8 +161,9 @@ export function groupFlow(p: GroupPaths, member: number, time: number): MergerFl
       material[i] = m; since[i] = phase[i]!;
     }
   };
-  settle(0); kick(0, .5 * DT);
-  for (let s = 1; s <= steps; s++) { move(DT); kick(s * DT, s === steps ? .5 * DT : DT); if (s % EVERY === 0) settle(s * DT); }
+  if (had < 0) { settle(0); kick(0, .5 * DT); }
+  for (let s = Math.max(0, had) + 1; s <= steps; s++) { move(DT); kick(s * DT, DT); if (s % EVERY === 0) settle(s * DT); if (s % KEEP === 0 && s < steps) mine.set(s, copy({ ...state, step: s })); }
+  if (had !== steps) { for (const s of mine.keys()) if (s % KEEP) mine.delete(s); mine.set(steps, copy({ ...state, step: steps })); }
   move(time - steps * DT); settle(time);
   const core = groupCores(p, time)[member]!, disp = new Float32Array(3 * nodes), stretch = new Float32Array(nodes), relax = new Float32Array(nodes);
   const refR = Float64Array.from(r0, (_, i) => Math.hypot(own[2 * i]!, own[2 * i + 1]!)), gone = time - p.sunk[member]!.step * DT;
