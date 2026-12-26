@@ -396,6 +396,15 @@ export function cameraFocalPx(cam: CameraState, legacyDistance = LEGACY_DISTANCE
   return cameraScalePx(cam)*(cam.orbitDistance ?? legacyDistance);
 }
 
+/** The same eye and detail with `share` more of the picture on every side. */
+export function widened(cam: CameraState, share: number): CameraState {
+  const k = 1 + 2 * share, wide = { ...cam, width: cam.width * k, height: cam.height * k };
+  if (cam.sensorShortMm && cam.focalLength_mm) wide.framingCrop = (cam.framingCrop ?? 1) / k;
+  else if (cam.mode === 'fly') wide.fovYDeg = 360 / Math.PI * Math.atan(k * Math.tan((cam.fovYDeg ?? 55) * Math.PI / 360));
+  else wide.zoom = cam.zoom / k;
+  return wide;
+}
+
 function flyFocalPx(cam: CameraState) {
   const fovRad = ((cam.fovYDeg ?? 55) * Math.PI) / 180;
   return (0.5 * cam.height) / Math.tan(0.5 * fovRad);

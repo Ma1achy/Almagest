@@ -19,11 +19,6 @@ export interface LensHome {
   w: number;
 }
 
-/** The homes a drawing saves with its parameters. */
-export interface Homes {
-  lens?: LensHome;
-}
-
 /**
  * The home a lens preset gets when it is chosen: the camera the preset shows. This is what v21's
  * `homeFor` would remember on first sight of a lens from a fresh page, which is how the reference

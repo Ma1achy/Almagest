@@ -2,7 +2,7 @@
  * Trees, grown by rule from their species, age and room (src/makers/flora/grow.ts). One tree is one thing of three meshes: its wood, its leaves in bunches, and a far crown
  * that takes the bunches' place beyond some 70 m. At ten times its height it goes over into the far wood (../far-wood). All trees of a species share a few grown forms; each has its own size, way round and tone. It owns the field `cover`.
  */
-import { kind, type Item, type Made, type PieceGroup } from '../../engine/kind';
+import { kind, type Item } from '../../engine/kind';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../core/matter-types';
 import { TURNED } from '../../engine/matter/growing';
 import { season } from '../../core/pigment';
@@ -18,8 +18,9 @@ import { isLiving } from '../../makers/ground/makers';
 import { grows } from '../planet/land/relief';
 import floraWgsl from '../../makers/flora/flora.wgsl?raw';
 import { TREES, tipPaint } from '../../makers/flora/trees/all';
-import { crown, formOf, leaves, nameOf, timber, type FormKey } from './form';
-import { treeErrorM } from './detail';
+import { treeLevels } from './levels';
+import { formOf, type FormKey } from './form';
+import { partsOf, wholeOf, type Part } from './parts';
 import { CELL, cover, handOverM, tallOf, treesIn } from './sown';
 import treeWgsl from './tree.wgsl?raw';
 export { cover, handOverM } from './sown';
@@ -27,8 +28,7 @@ export { cover, handOverM } from './sown';
 /** `size`: over the grown form's; `own`: 0 to 1. `crown`: of the form, its radius and the heights where it begins and ends; `thickM`: half the trunk; for the farthest level. */
 export interface Tree { form: FormKey; /** How far its leaves have turned, in eighths; 0: summer. */ turned?: number; size: number; own: number; reachM: number; /** As the far wood reckons it (sown.ts `tallOf`). */ tallM: number; /** From here on the far wood shows it. */ seenM: number; crown: V3; thickM: number; /** Share of the sky left open at its foot, by its own crown too; all of it when left out. */ open?: number }
 /** The wood, a bunch of leaves, or the far crown: which it is follows from its group's mesh. */
-export interface Part { number: number }
-const WOOD = 0, LEAVES = 1, CROWN = 2;
+export type { Part } from './parts';
 
 /** Trees by height, m: the small ones are placed in small cells near by only, since they go over into the far wood sooner. */
 const BANDS = [{ from: 0, to: 4, cellM: 32 }, { from: 4, to: 8, cellM: 65 }, { from: 8, to: 14, cellM: CELL }, { from: 14, to: 20, cellM: CELL }, { from: 20, to: 28, cellM: CELL }, { from: 28, to: 60, cellM: CELL }] as const;
@@ -57,25 +57,10 @@ export function matterOf(id: string, turned = 0): Matter {
   return m;
 }
 
-/** What all trees of one form have in common, once a thread: a message between threads then carries it once too. */
-interface Common { form: FormKey; pieces: Part[]; groups: PieceGroup[]; reachM: number; crown: V3; thickM: number }
-const shared = new Map<string, Common>();
-function partsOf(key: FormKey): Common {
-  const name = nameOf(key), had = shared.get(name);
-  if (had) return had;
-  // Dead trees and logs bear nothing: as high as what is left of them.
-  const f = formOf(key), top = f.K.P.reduce((a, p, i) => f.K.r[i]! > 0 ? Math.max(a, p[2] + f.K.r[i]!) : a, 0.01), all = { at: [0, 0, 0] as const, reachM: f.reachM * 1.02, count: 1 }, made: Common = {
-    form: key, reachM: f.reachM, crown: f.bunches.length ? [f.K.R, f.K.base, f.K.H] : [0, 0.95 * top, top], thickM: f.K.D / 2,
-    pieces: [{ number: 0 }, ...f.bunches.map((_, number) => ({ number })), { number: 0 }],
-    groups: [{ ...all, mesh: WOOD }, ...f.bunches.map(b => ({ count: 1, at: b.at, reachM: b.reachM * 1.02, mesh: LEAVES })), { ...all, mesh: CROWN }],
-  };
-  shared.set(name, made);
-  return made;
-}
-export function treeAt(n: number, place: Item<Tree>['place'], form: FormKey, size: number, own: number, turned = 0, open = 1): Item<Tree, Part> {
-  const { form: same, pieces, groups, reachM, crown, thickM } = partsOf(form);
+export function treeAt(n: number, place: Item<Tree>['place'], form: FormKey, size: number, own: number, turned = 0, open = 1, whole = false, parts = whole ? wholeOf(form) : partsOf(form)): Item<Tree, Part> {
+  const { form: same, pieces, groups, reachM, crown, thickM } = parts;
   const tallM = tallOf(form) * size;
-  return { n, place, data: { form: same, ...turned && { turned }, ...open < 1 && { open }, size, own, reachM: reachM * size * 1.02, tallM, seenM: form.log ? LOG_SEEN * form.log.L : handOverM(tallM), crown, thickM }, pieces, groups, size };
+  return { n, place, ...whole && { whole }, data: { form: same, ...turned && { turned }, ...open < 1 && { open }, size, own, reachM: reachM * size * 1.02, tallM, seenM: form.log ? LOG_SEEN * form.log.L : handOverM(tallM), crown, thickM }, pieces, groups, size };
 }
 
 /** A tree for a stem that somebody has (makers/flora/sites/wood.ts `wood`): the grown form that the far wood shows too. */
@@ -104,7 +89,7 @@ export const tree = kind({
       const body = ctx.body, band = BANDS[cell.layer ?? 0]!;
       if (!body) return;
       let k = 0;
-      for (const t of treesIn(ctx, cell, band.from >= 20)) if (t.tallM >= band.from && t.tallM < band.to) yield treeAt(k++, { frame: cell.frame, offset: [t.at[0], t.at[1], t.at[2]], turn: standing(t.up, t.turn) }, t.form, t.size, t.own, t.turned, t.open);
+      for (const t of treesIn(ctx, cell, band.from >= 20, band.from, band.to)) if (t.tallM >= band.from && t.tallM < band.to) yield treeAt(k++, { frame: cell.frame, offset: [t.at[0], t.at[1], t.at[2]], turn: standing(t.up, t.turn) }, t.form, t.size, t.own, t.turned, t.open, ctx.whole && grows(body.land) && !t.form.as?.snag);
       const place = body.land?.place;
       // Logs lie with the trees of the middle band.
       if (cell.layer !== LOGS || !place && !grows(body.land)) return;
@@ -115,23 +100,15 @@ export const tree = kind({
       }
     },
   },
+  refine: (item, parts) => treeAt(item.n, item.place, item.data.form, item.data.size, item.data.own, item.data.turned, item.data.open, false, parts as ReturnType<typeof partsOf>),
   rangeM: t => [0, t.seenM],
   reachM: item => item.data.reachM,
   mean: t => ({ halfM: [0.85 * t.size * t.crown[0], 0.85 * t.size * t.crown[0], 0.5 * t.size * (t.crown[2] - t.crown[1])], at: [0, 0, 0.5 * t.size * (t.crown[1] + t.crown[2])], material: matterOf(t.form.species, t.turned).leaf, filled: 0.8 }),
-  levels: treeErrorM.map((lengthM, l) => ({
-    // The far crown's blades are as wide as the tree allows: on a small one they are small, but never better than the nearest crown's own leaves.
-    error: (t: Tree) => ({ lengthM: l < 4 ? Math.max(lengthM * Math.min(1, t.tallM / 20), treeErrorM[4] * 1.2 ** (4 - l)) : lengthM, light: 0.01 }), bytes: () => l ? 2e6 : 0, ...l < 4 && { whole: true as const },
-    ...l ? { needs: { job: `wood${l}` } } : { corners: 24 },
-    more: [l < 4 ? { corners: 0 } : { needs: { job: `leaves${l}` } }, l === 0 ? { corners: 240 } : l < 4 ? { needs: { job: `crown${l}` } } : { corners: 0 }],
-  })),
+  ...treeLevels, distributed: true,
   row: { fixed: { crown: 'vec3f', thick: 'f32', size: 'f32', own: 'f32', seen: 'f32', log: 'f32', open: 'f32', leaf: 'material', twig: 'material', ridge: 'material', furrow: 'material', crust: 'material', moss: 'material', tip: 'material' } },
   fixed: (t: Tree) => ({ crown: t.crown, thick: t.thickM, size: t.size, own: t.own, seen: t.seenM, log: Number(!!t.form.log), open: t.open ?? 1, ...matterOf(t.form.species, t.turned) }),
   piece: { row: { fixed: { number: 'u32' } }, values: (p: Part) => ({ number: p.number }) },
   solid: { estimateMs: 400, of: (t: Tree) => t.form, faces: firm },
-  jobs: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].flatMap(l => {
-    const job = (make: (k: FormKey, level: number) => Made) => ({ estimateMs: 400, of: (t: Tree) => t.form, run: (k: FormKey) => make(k, l) });
-    return [[`wood${l}`, job(timber)], l < 4 ? [`crown${l}`, job(crown)] : [`leaves${l}`, job(leaves)]];
-  })),
   fields: { reads: ['land.height', 'water.level', 'climate', 'cover'], owns: [cover] },
   gpu: { wgsl: `${floraWgsl}\n${treeWgsl}`, sky: true },
 });

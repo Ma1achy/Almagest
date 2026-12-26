@@ -1,10 +1,13 @@
+import type { FirstSky } from './first-sky';
 import type { Survey } from './survey';
 // The catalogue behind workers. `pool.look(cone)` splits a search between them and joins the
 // parts; the answer is the same to the last bit for any number of workers.
 //
 //   const sky = new Pool(4, failed => spawn('universe', () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), failed));
 import { noteFault } from '../core/spawn';
-import { pickRows, addressRow, type Options } from './catalogue';
+import { pickRows } from './entries';
+import { addressRow, compareAddress } from './rows';
+import type { Options } from './catalogue';
 import { ENTRY_BYTES, type Address, type Catalogue, type Clock, type Cone, type FarEntries, type Haloes, type Place } from './interface';
 
 /** What pool and worker say to each other. */
@@ -27,11 +30,11 @@ export function join(parts: FarEntries[], low: boolean): FarEntries {
     (all as unknown as Record<string, unknown>)[k] = whole;
   }
   const rows = Array.from({ length: n }, (_, i) => i), r = all.rank, m = all.name, s = low ? 1 : -1;
-  rows.sort((a, b) => s * (r[a]! - r[b]!) || m[2 * a]! - m[2 * b]! || m[2 * a + 1]! - m[2 * b + 1]!);
+  rows.sort((a, b) => s * (r[a]! - r[b]!) || m[2 * a]! - m[2 * b]! || m[2 * a + 1]! - m[2 * b + 1]! || compareAddress(addressRow(all, a), addressRow(all, b)));
   return pickRows(all, rows);
 }
 
-type Remote = { [K in 'tile' | 'record' | 'pair' | 'mean' | 'density' | 'locate' | 'pick']: Catalogue[K] } & { save(): Promise<ArrayBuffer>; load(saved: ArrayBuffer): Promise<void> };
+type Remote = { [K in 'tile' | 'record' | 'pair' | 'mean' | 'density' | 'locate' | 'pick']: Catalogue[K] } & { firstSky(): Promise<FirstSky>; save(): Promise<ArrayBuffer>; load(saved: ArrayBuffer): Promise<void> };
 /** Times that a worker is hired again. */
 const TRIES = 3;
 export class Pool {
@@ -72,9 +75,9 @@ export class Pool {
     return e.count > max ? pickRows(e, Array.from({ length: max }, (_, i) => i)) : e;
   }
   /** `each` gets the galaxies as they are found, by all workers, in no order. The promise ends when there are no more, or when `stop` has told them to stop. */
-  async stream(c: Cone, each: (part: FarEntries) => void, stop?: AbortSignal, report?: (parts: Survey[]) => void) {
+  async stream(c: Cone, each: (part: FarEntries) => void, stop?: AbortSignal, report?: (parts: Survey[]) => void, from?: Place) {
     const surveys: Survey[] = [];
-    await this.parts<FarEntries & { survey?: Survey }>(report ? 'survey' : 'stream', share => [{ ...c, share }],
+    await this.parts<FarEntries & { survey?: Survey }>(report ? 'survey' : 'stream', share => [{ ...c, share }, from],
       part => { if (part.survey) surveys.push(part.survey); else each(part); }, stop);
     if (!stop?.aborted) report?.(surveys);
   }

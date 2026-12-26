@@ -4,7 +4,7 @@
 // a face shows the same beds, joints and blocks from every side, and nothing can be drawn out down a wall.
 // Lengths in metres. `out` is positive where rock stands proud. Used by all landform renderers through their adapters.
 import { hash4, sat, shown, smooth } from '../planet-surfaces/core.ts';
-import { flat, space } from '../../../flora/old/noise';
+import { flat, space } from '../../../land/terrain/noise';
 
 export interface Rock {
   /** Thickness of a main bed. */ bed: number;

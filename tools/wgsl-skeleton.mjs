@@ -16,6 +16,7 @@ export function wgslSkeleton(source, entry) {
     const fn = /(?:^|\s)fn\s+(\w+)\s*\(/.exec(p), res = /@binding[\s\S]*?\bvar\s*(<[^>]*>)?\s*(\w+)\s*:/.exec(p);
     if (fn && p.includes('{')) fns.set(fn[1], p); else if (res) vars.set(res[2], { text: p, buffer: !!res[1] }); else keep.push(p);
   }
+  if (entry === undefined) return { fns, vars };
   if (!fns.has(entry)) return null;
   const seen = new Set([entry]), used = new Set(), todo = [entry];
   while (todo.length) {

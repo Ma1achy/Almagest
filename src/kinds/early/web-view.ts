@@ -43,5 +43,3 @@ export function webViewOf(o: WebObs, seed: number, scene: { eye: Row; rows: read
   return { seed, eye, rows, tan: here ? scene.tan : PICTURE.tan, near: 5, nearest: 5, far: 105, fade: 70, soft: .52, sub: 2, refine: 2, knots: true, redshift: () => z, mean: 55, boost: boostAt(z), lift: .42, floor: .02, exposure: 1.35, melt: 0, grow, unit: 1.6e-25,
     people: [{ seed, z, at: eye.map(q => Math.round(q / 8) * 8) as Row, radius: 112 }] };
 }
-/** What the view says of itself. */
-export const webWords = (v: WebView): string => `Gas: labelled view, violet cool, amber hot${v.boost > 1 ? `, contrast raised ${+v.boost.toFixed(1)} times` : ''}. Galaxies: their own light, drawn ${v.grow} times too large.`;

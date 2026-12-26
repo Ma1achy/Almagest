@@ -45,7 +45,7 @@ export interface Clock { etaNow: number; s: number; origin: Place }
 export interface Cut { bandWeights?: Float32Array; flux?: number; magnitude?: number }
 
 export interface Cone extends Clock {
-  apex: Place; axis: Vec3;
+  apex: Place; axis: Vec3; eyeRadiusMpc?: number;
   /** Cosine of the half angle; -1 is the whole sphere. A galaxy counts while any of its light (6 half-light radii) is inside. */ cosHalf: number;
   /** Nearest and farthest comoving distance from the apex. */ chi: [number, number];
   cut: Cut;
@@ -153,7 +153,7 @@ export interface Catalogue {
   within(at: Place, radius: number, clock: Clock, leastHalo?: number): Promise<FarEntries>;
   /** (+) Galaxies that rise over the cut along a flight: for each leg only what the legs before did not have. */
   ahead(path: Cone[], max?: number): AsyncIterable<FarEntries & { leg: number }>;
-  record(at: Address, eta: number): Promise<GalaxyRecord>;
+  record(at: Address, eta: number, follow?: boolean, origin?: Place): Promise<GalaxyRecord>;
   pair(at: Address, eta?: number): Promise<Pair | null>;
   /** Light per comoving Mpc^3 of galaxies too faint for the cut, KNOTS x 8 bands: for each knot, as if at `distance` luminosity
    *  distance (that knot's own from today when left out). Multiply by `density`. */

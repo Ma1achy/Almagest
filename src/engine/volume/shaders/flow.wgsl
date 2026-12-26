@@ -176,7 +176,7 @@ fn fl_run(tile_wg: u32, li: u32, a: f32, b: f32, dtau: f32, add: Light, g: KsGeo
   for (var i = 0u; i < FL_MAX_STEPS && t < b; i++) {
     let s = fl_step(t, b, max(g.fp0 + g.fp_rate * t, 0.0), g.d_len, g.jit_x, g.stars_on);
     let part = (s.end - t) / (b - a);
-    ks_interval(tile_wg, li, t, s.end, dtau * part + s.tau * dust_on, add * part + s.light, 0.5 * (t + s.end));
+    ks_interval(tile_wg, li, t, s.end, dtau * part + s.tau * dust_on, add * part + s.light);
     t = s.end;
     if (g.k_term * m_tau > g.term_tau) { return true; }
   }

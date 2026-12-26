@@ -13,11 +13,8 @@ import { COLUMN, columnCode, FINE, pageWords, TILE } from './pass';
 
 /** Texels across a tile, without the rim that its neighbours' sake asks for. */
 export const INNER = 120, RIM = 4, ACROSS = INNER + 2 * RIM;
-export interface Made { /** 37 numbers a place, `wide` round the planet. */ fine: Float32Array; fineWide: number; /** Six numbers a place. */ land: Float32Array; landWide: number; radiusKm: number; hours: number }
-/** Where a tile's weather and land come from: whole maps here, or a worker that keeps them (desk.ts `window`). Fine weather whole, of the land its height and relief. */
 export interface Source { fineWide: number; landWide: number; radiusKm: number; hours: number; cut(fine: Box, land: Box): Promise<{ fine: Float32Array<ArrayBuffer>; land: Float32Array<ArrayBuffer> }>;
   /** Hurricanes, and the core's own columns where they are: the page pass leaves them to it. */ storms?: readonly Storm[]; stormy?(s: SheetAt, x: number, y: number, across: number): Promise<Stormy> }
-export const fromMaps = (m: Made): Source => ({ ...m, cut: (f, l) => Promise.resolve({ fine: cut(m.fine, m.fineWide, FINE, FINE, f), land: cut(m.land, m.landWide, 6, 2, l) }) });
 export interface Box { x: number; y: number; w: number; h: number }
 
 /** Direction of a texel's middle (`at_` of the shaders). */

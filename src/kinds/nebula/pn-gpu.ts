@@ -1,3 +1,4 @@
+import { largest, mapSizes } from '../../engine/visible';
 /**
  * Planetary nebulae in the live march: which of a galaxy's ~24,000 are prims
  * of their own from here, the smooth light they all add to the old stars', and
@@ -170,6 +171,10 @@ export class VtPn {
   private readonly slots: Slot[] = [];
   private worker: Worker | null = null;
   private job = 0;
+  private request = '';
+  private refused = '';
+  private selected = new Map<string, number>();
+  omitted = 0;
   private waiting = new Map<number, Slot>();
   /** Goes up whenever a map lands. */
   built = 0;
@@ -178,6 +183,7 @@ export class VtPn {
   constructor(private device: GPUDevice, private tiles: VtTiles) {
     for (const s of pnSlots()) this.slots.push({ ...s, id: -1, system: 0, map: null, asked: 0 });
   }
+  get count() { return this.rowOf.reduce((n, rows) => n + rows.size, 0); }
   get pending() { return this.waiting.size; }
   private heard: (() => void)[] = [];
   /** Resolves when the worker next answers. */
@@ -186,6 +192,7 @@ export class VtPn {
 
   /** `stays`: for each galaxy, its number in the scene before, where it is the same one: its nebulae keep their maps, also those still being made. Their rows are written with the next eye. */
   setScene(galaxies: (PnGalaxy | null)[], firstRow: number, stays: readonly (number | undefined)[] = []) {
+    this.refused = ''; this.selected.clear(); this.omitted = 0;
     this.galaxies = galaxies; this.firstRow = firstRow; this.eyes = []; this.choice = galaxies.map(() => null); this.rowOf = galaxies.map(() => new Map()); this.withGlobules = 0;
     for (const s of this.slots) {
       const now = s.id < 0 ? -1 : stays.indexOf(s.system);
@@ -251,18 +258,24 @@ export class VtPn {
         if (px > SIZES[1].px * 0.7) seen.push({ id, system, px });
       }
     });
-    seen.sort((a, b) => b.px - a.px);
-    this.globules(tables, eyes, pix, seen[0]);
-    const room = new Map<number, number>(SIZES.map(s => [s.n, s.at.length])), want: { id: number; system: number; n: number }[] = [];
-    for (const v of seen) for (const z of SIZES) {
-      const held = this.slots.some(s => s.id === v.id && s.system === v.system && s.n === z.n);
-      if (v.px < z.px * (held ? 0.7 : 1) || !room.get(z.n)) continue;
-      room.set(z.n, room.get(z.n)! - 1); want.push({ id: v.id, system: v.system, n: z.n }); break;
-    }
+    const id = (v: { system: number; id: number }) => v.system + '/' + v.id;
+    const held = new Set(this.selected.keys());
+    for (const s of this.slots) if (s.id >= 0) held.add(id(s));
+    const ordered = largest(seen.map(v => ({ ...v, key: id(v), radiusPx: v.px })), seen.length, held);
+    this.globules(tables, eyes, pix, ordered[0]);
+    const chosen = mapSizes(SIZES.map(s => ({ ...s, count: s.at.length })), ordered, v => ({
+      key: v.key, radiusPx: v.px, held: this.selected.get(v.key) ?? this.slots.find(s => id(s) === v.key)?.n ?? 0,
+    }));
+    const want = [...chosen.want].map(([v, n]) => ({ id: v.id, system: v.system, n }));
+    this.omitted = chosen.omitted;
+    this.request = want.map(w => id(w) + '/' + w.n).sort().join(',');
+    this.selected = new Map(want.map(w => [id(w), w.n]));
+    if (this.refused !== this.request) this.refused = '';
     const is = (s: Slot, w: (typeof want)[number]) => s.id === w.id && s.system === w.system && s.n === w.n;
     // A map stays until the one of another size that follows it has come: no plain disc between the two.
     const next = (s: Slot) => want.find(w => w.id === s.id && w.system === s.system && !this.slots.some(q => is(q, w) && q.map));
     for (const s of this.slots) if (s.id >= 0 && !want.some(w => is(s, w)) && !(s.map && next(s))) this.unlink(tables, s);
+    if (this.refused) return;
     for (const w of want) if (!this.slots.some(s => is(s, w))) {
       const s = this.slots.find(x => x.n === w.n && x.id < 0) ?? this.slots.find(x => x.n === w.n && !want.some(v => is(x, v)));
       if (!s) continue;
@@ -291,7 +304,8 @@ export class VtPn {
   private thread(tables: GPUBuffer) {
     if (this.worker) return this.worker;
     this.worker = spawn('planetary nebulae', () => new Worker(new URL('./pn-worker.ts', import.meta.url), { type: 'module' }), () => {
-      for (const s of this.waiting.values()) s.map = null;
+      this.worker?.terminate?.(); this.worker = null; this.refused = this.request;
+      for (const s of this.waiting.values()) { s.id = -1; s.map = null; }
       this.waiting.clear(); this.tell();
     });
     this.worker.onmessage = (e: MessageEvent<PnTexels & { job: number }>) => {

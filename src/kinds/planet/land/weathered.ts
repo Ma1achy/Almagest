@@ -1,3 +1,4 @@
+import { crustOf } from '../../../makers/land/history/crust';
 /** What the ground's history leaves at a place, from a table over slope, height and the sand that comes by: 640 histories a world, read between. */
 import { SPOT } from '../../../makers/land/history/conditions.ts';
 import { historyOf, live } from '../../../makers/land/history/history.ts';
@@ -15,13 +16,15 @@ const FIELDS = 4;
 export type Weathered = Float64Array;
 
 /** A dry world with thin air, as the ground's history knows it. The land says its gravity and age. */
-export const climateOf = (land: { gravity: number; oldestGyr: number }): Climate => ({ ...WORLDS.mars!, g: land.gravity, age: land.oldestGyr * 1e9 });
+export const climateOf = (land: { gravity: number; oldestGyr: number; crust?: Climate['crust'] }): Climate => ({ ...WORLDS.mars!, ...land.crust && { crust: land.crust }, g: land.gravity, age: land.oldestGyr * 1e9 });
 
 export function weathered(w: Climate, years = 1e8): Weathered {
   const out = new Float64Array(ROCKS.length * HEIGHT.length * SAND.length * SLOPE.length * FIELDS);
   let i = 0;
+  const crust = w.crust && crustOf(w.crust);
   for (const name of ROCKS) {
-    const rock = STONES[name], past = historyOf(w, rock, years), colours = palette(w, rock);
+    const rock = crust ? { ...STONES[name], iron: crust.shares.Fe } : STONES[name];
+    const past = historyOf(w, rock, years), colours = palette(w, rock);
     for (const z of HEIGHT) for (const sand of SAND) for (const slope of SLOPE) {
       const s = live(w, rock, { ...SPOT, z, sand, slope, gx: 0, gy: 0 }, past, colours), loose = 1 - Math.exp(-get(s, 'cover') / 0.03), moving = loose * get(s, 'ripH'), dust = (1 - moving) * get(s, 'dust');
       out[i++] = (1 - loose) * (1 - dust); out[i++] = dust; out[i++] = moving; out[i++] = get(s, 'stones');

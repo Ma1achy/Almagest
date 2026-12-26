@@ -1,6 +1,7 @@
 import { views } from './engine/debug-views';
 import { barePanel, pictureMode } from './app/bare-picture';
-import { missingLight, runFrameLoop } from './session/frame-loop';
+import { missingLight } from './session/missing-light';
+import { runFrameLoop } from './session/frame-loop';
 // Headless entry (headless.html): one RendererSession on a bare canvas, with no UI, banner or
 // stamp. Batch tools drive it through window.__galaxySession; Galaxy-JEPA's
 // tools/realism_loop/webgpu_batch_render.mjs does so when a batch spec sets `entry: "headless"`.
@@ -24,6 +25,9 @@ import {
 
 export interface HeadlessSessionApi {
   backend: BackendKind;
+  bareFlight(width: number, height: number, fps: number): ReturnType<typeof import('./app/bare-flight').bareFlight>;
+  flightError?: string;
+  flight?: Awaited<ReturnType<HeadlessSessionApi['bareFlight']>>;
   clock: RendererSession['clock'];
   atRest(): boolean;
   deepField?: ReturnType<typeof import('./app/measure/deep-field').deepField>['json'];
@@ -106,6 +110,7 @@ async function boot(): Promise<void> {
 
   window.__galaxySession = {
     backend: session.backend,
+    bareFlight: async (width, height, fps) => (await import('./app/bare-flight')).bareFlight(session, width, height, fps),
     clock: session.clock,
     atRest: () => session.atRest(performance.now()),
     deepField: field?.json,
@@ -160,6 +165,12 @@ async function boot(): Promise<void> {
 
   window.__beforeFrames?.(window.__galaxySession, session);
 
+  if (query.get('flight') === '1') {
+    const { liveFlight } = await import('./app/live-flight');
+    try { return await liveFlight(session, canvas, window.__galaxySession); }
+    catch (error) { window.__galaxySession.flightError = String(error); throw error; }
+  }
+  if (query.get('flight') === 'capture') return;
   let lastFrameTime = performance.now();
   const tick = (now: number): void => {
     if (!session.scriptedRafActive) {

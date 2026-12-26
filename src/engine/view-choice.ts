@@ -2,7 +2,7 @@ import type { DebugOverlayConfig, ObsState } from '../makers/galaxy/types';
 import { isSnapshot, viewByName, views } from './debug-views';
 
 export interface ViewHost {
-  debug: DebugOverlayConfig; obs: ObsState; markDirty(): void;
+  debug: DebugOverlayConfig; obs: Pick<ObsState, 'shaderDebugMode'>; markDirty(): void;
   renderer?: { bare?: boolean }; setBare?(on: boolean): void;
 }
 /** The view that is on, where no setting of the picture says so. */

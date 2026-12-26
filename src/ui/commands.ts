@@ -235,10 +235,17 @@ const actions: Record<string, Command['run']> = {
 export const COMMANDS: readonly Command[] = verbs.map(v => ({ ...v, run: actions[v.name] ?? ((args, env) => {
   const ask = parse([v.name, ...wordsOf(args)]), e = needEngine(env);
   if (e && ask.name === 'pixel' && ask.flags.why) return pixel(e, ask.args.join(' '));
-  const value = execute(ask, env);
-  return value instanceof Promise ? value.then(x => JSON.stringify(x, jsonValue)) : JSON.stringify(value, jsonValue);
+  const value = execute(ask, env), told = (x: unknown) => JSON.stringify(x, jsonValue);
+  if (!(value instanceof Promise)) return told(value);
+  return value.then(x => {
+    if (!['dump', 'doctor', 'survey'].includes(ask.name)) return told(x);
+    const { summary, findings } = x as { summary: object; findings?: { text: string }[] };
+    return [told(summary), ...findings?.map(f => f.text) ?? []].join('\n');
+  });
 }) }));
-export const jsonValue = (_: string, v: unknown) => typeof v === 'bigint' ? String(v) : v;
+export const jsonValue = (_: string, v: unknown) =>
+  typeof v==='bigint' || typeof v==='number' && !Number.isFinite(v) ? String(v) :
+  ArrayBuffer.isView(v) && !(v instanceof DataView) ? Array.from(v as unknown as ArrayLike<number>) : v;
 import { inspect } from './inspect';
 
 export function execute(ask: Request, env: CommandEnv): unknown {
@@ -289,7 +296,9 @@ declare global {
   interface Window {
     almagest?: {
       run: (line: string) => Promise<string>;
-      console: Console;
+      readonly ready: boolean;
+      ask: (words: string[], signal?: AbortSignal) => Promise<unknown>;
+      console: { readonly entries: Pick<Console['entries'][number],'kind'|'text'>[] };
     };
   }
 }

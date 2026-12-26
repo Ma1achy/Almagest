@@ -46,7 +46,7 @@ it('holds how common life is in its record; its last view, a copy and a step bac
   // Changed on its page while one is elsewhere: the view it kept says .3, the record .8.
   m.open('made', { slot: '0' }); row('enter').run!(); await settled(); expect(engine.common).toEqual({ imagined: 0, peoples: 0 }); a.imagined = .8; a.peoples = .1;
   m.open('made', { slot: String(a.id) }); row('enter').run!(); await settled(); expect(engine.universe).toBe(20713); expect(engine.common).toEqual({ imagined: .8, peoples: .1 });
-  engine.history.edit(() => { engine.session.obs.exposureScale = 3; }); engine.setCommon({ peoples: 0 }); expect(engine.history.undo()).toBe(true); expect(engine.common).toEqual({ imagined: .8, peoples: 0 }); expect(engine.history.steps).toBeGreaterThanOrEqual(0);
+  engine.history.edit(() => { engine.session.obs.displayGainMult = 3; }); engine.setCommon({ peoples: 0 }); expect(engine.history.undo()).toBe(true); expect(engine.common).toEqual({ imagined: .8, peoples: 0 }); expect(engine.history.steps).toBeGreaterThanOrEqual(0);
   const b = engine.shelf.add({ ...a, name: 'B' }); m.open('made', { slot: String(b.id) }); row('enter').run!(); await settled(); engine.setCommon({ imagined: .5 }); expect([a.imagined, b.imagined]).toEqual([.8, .5]);
   // The first universe has no record: there it is a step like any other.
   m.open('made', { slot: '0' }); row('enter').run!(); await settled(); engine.setCommon({ imagined: 1 }); expect(engine.common.imagined).toBe(1); engine.history.undo(); expect(engine.common.imagined).toBe(0);

@@ -1,8 +1,10 @@
-import { bodyTraceCode, type BodyPass } from '../../src/engine/body/pass';
+import { bodyTraceCode, markedTrace, type BodyPass } from '../../src/engine/body/pass';
+import { plainWgsl, wgslPart } from '../../src/engine/gpu/wgsl-modules';
 import { partsKey, type TracePart, type PartLayer } from '../../src/engine/body/parts';
 import { inlined } from '../../tests/unit/engine/inlined';
 
-const bare = bodyTraceCode();
+const bare = bodyTraceCode(), marked = markedTrace();
+const part = (name: string) => plainWgsl(wgslPart(marked, name));
 function between(from: string, to: string) {
   const start = bare.indexOf(from), end = bare.indexOf(to, start + from.length);
   if (start < 0 || end < 0) throw Error(`Keep the bench in step with the trace from ${from} to ${to}`);
@@ -10,10 +12,10 @@ function between(from: string, to: string) {
 }
 const ray = '  var p = (vec2f(id.xy)';
 const position = 'place + vec3u(0u, strip.y, 0u)';
-const setup = between(ray, '    var c = 1.0;');
-const outputs = between('  textureStore(layer_light', '\n}');
+const setup = part('ray') + part('each_ball') + part('disc');
+const outputs = (part('store_light') + part('store_rest')).trimEnd();
 const end = `    if (tiny) {
-${between('      let o = (p - b.at)', '      c = 3.14159265')}
+${part('tiny_reach')}
     } else if ((narrow && cos_t <= 0.0) || inside < -0.5) { continue; }
     light += b.glow;
     through *= 0.5;
@@ -37,12 +39,12 @@ type Step = { label: string; question: string; code: string; parts: readonly Tra
 export function* ladder(parts: readonly TracePart[], ballCount?: number): Generator<Step> {
   const mirror = parts.some(p => p.id === 'living');
   const water = mirror ? '@group(0) @binding(25) var water_mirror: texture_storage_2d<rgba32uint, write>;\n' : '';
-  const header = between('const PACKED_BLACK', 'fn unpack_light') + between('struct View {', 'const EDGE_PX') + water;
+  const header = between('const PACKED_BLACK', 'fn unpack_light') + part('view') + part('strip') + part('layers') + water;
   const stores = (mirror ? '  textureStore(water_mirror, id.xy, vec4u(0u, PACKED_BLACK, PACKED_BLACK, 0u));\n' : '') + outputs;
-  const entry = between('@compute @workgroup_size(8, 8)', ray);
+  const entry = part('entry');
   const blank = '  let light = vec3f(0.0); let shot = 1.0; let through = vec3f(1.0); let dist = 0.0;\n';
   const geometry = between('struct Ball {', 'struct Source {') + between('@group(0) @binding(1) var<storage, read> balls:', '@group(0) @binding(2)') +
-    between('const EDGE_PX', 'fn spline');
+    part('sizes');
   const state = between('const COVERS_MAX', 'struct Share {') + between('const MIST_HITS', 'fn mist_count');
   const step = (label: string, question: string, code: string, parts: readonly TracePart[] = [], pair = false) =>
     ({ label, question, code: code.replace(position, 'place + vec3u(strip.xy, 0u)'), parts, pair });

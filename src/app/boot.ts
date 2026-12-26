@@ -1,3 +1,6 @@
+import { mark } from '../core/start';
+import { keepWork } from '../engine/work';
+import { browserShelf } from '../engine/shelf';
 import { liveView } from '../engine/view-choice';
 import { barePanel, pictureMode } from './bare-picture';
 import { showInspection } from './inspection';
@@ -14,7 +17,7 @@ import { ensureParamDefaults, makeDefaultObs } from '../session/defaults';
 import { NO_FLY_INPUT, RendererSession, defaultSessionState } from '../session/renderer-session';
 import { cameraViewKey, defaultCamera } from '../core/camera';
 import { instrumentFor } from '../engine/camera/camera-state';
-import { renderDebugOverlay } from './debug-overlay';
+import { layOver, renderDebugOverlay } from './debug-overlay';
 import { screenRay, type OctreeDebug } from '../engine/debug-overlay';
 import { INITIAL_SCENARIO } from '../engine/config';
 import { allowReload, keepState, takeState } from '../engine/gpu/recovery';
@@ -29,13 +32,15 @@ import { Engine } from '../ui/engine';
 import { Overlay } from '../ui/overlay';
 import { Instruments } from './instruments';
 import { onFilm } from '../ui/film-parts';
-import { besideLink, createHistory, readLink } from '../ui/history';
+import { createHistory, readLink } from '../ui/history';
 import { duration } from '../ui/say';
 import { createSchema } from '../ui/schema';
 import { readHash } from '../names/place';
 
 /** Starts the engine and joins the interface to it. */
 export async function boot(ui: Interface): Promise<void> {
+  mark('modules ready');
+  keepWork(browserShelf());
   const {digicam, glass} = ui;
   glass.auto = new AutoSize(() => isMobile() ? 1 : devicePixelRatio || 1);
   tellProgress({ step: 'load', done: 1, of: 1 });
@@ -43,12 +48,14 @@ export async function boot(ui: Interface): Promise<void> {
   // The bar is for the start alone. After the first true picture nothing tells of a wait: the picture before stays until the next is there.
   let standing = false;
   shaders.hear = () => tellProgress({ step: 'prepare', done: shaders.made, of: shaders.asked });
-  const heard = (tel: { held?: boolean; stands?: boolean; dustAccumulating?: boolean; opticsPending?: boolean; hierarchy?: { spawnsThisFrame: number } }) => {
-    if (!standing && tel.stands) { standing = true; shaders.hear = undefined; digicam.stands(); glass.ask(); }
-    // Whole and at rest: nothing would change any more if nobody touched it.
-    if (standing && digicam.opening === 'shut' && !tel.held && !tel.dustAccumulating && !tel.opticsPending && !tel.hierarchy?.spawnsThisFrame) { digicam.reveal(); glass.ask(); }
-    // The bar's last part goes on while the picture comes to rest.
-    if (standing && digicam.opening === 'shut') { digicam.touch(); glass.ask(); }
+  const heard = (tel: { held?: boolean; stands?: boolean; coarse?: boolean }) => {
+    if (!standing && !tel.held && (tel.coarse || tel.stands)) {
+      standing = true;
+      shaders.hear = undefined;
+      digicam.stands();
+      digicam.reveal();
+      glass.ask();
+    }
     // A file that failed for a film no longer in the camera is nobody's concern.
     if (standing && !tel.held && !digicam.opening && digicam.wait.forget()) { digicam.console.clearAction('retry-file'); digicam.touch(); glass.ask(); }
   };
@@ -120,10 +127,9 @@ export async function boot(ui: Interface): Promise<void> {
     togglePointerLock: () => digicam.out.lockPointer(),
     switchCameraMode: mode => engine.setMode(mode),
   });
-  const history = createHistory(session, schema, changed, fromHash, {save: () => engine.extra(), load: x => engine.putExtra(x as ReturnType<Engine['extra']>)});
+  const history = createHistory(session, schema, changed, fromHash, engine);
   engine.connect(schema, history);
-  const beside = besideLink(opened);
-  if (fromHash && beside) engine.putExtra(beside as ReturnType<Engine['extra']>);
+  if (fromHash?.extra) engine.putExtra(fromHash.extra as ReturnType<Engine['extra']>);
 
   const setGuiVisible = (visible: boolean) => { if (digicam.hidden === visible) digicam.act('hide'); glass.ask(); };
   installViewerApi(session, digicam, {syncModeUi: changed, applyPreset: id => engine.loadScene(id), runSurprise: () => engine.surprise(), setAllGuiVisible: setGuiVisible, switchCameraMode: mode => engine.setMode(mode)});
@@ -146,7 +152,11 @@ export async function boot(ui: Interface): Promise<void> {
   if (opened.startsWith('#at=')) goTo(opened);
   else if (wanted && !fromHash) engine.loadScene(wanted);
   // With no place in the address one begins in the menu. `?menu=0` leaves it out, for tools.
-  else if (!opened && !renderer.bare && !['place', 'scenario', 'record', 'measure'].some(k => asked.has(k)) && asked.get('menu') !== '0') digicam.menu?.begin();
+  else if (!opened && !renderer.bare && !['place', 'scenario', 'record', 'measure'].some(k => asked.has(k)) && asked.get('menu') !== '0' && digicam.menu) {
+    digicam.menu.begin();
+    digicam.opened();
+    mark('menu');
+  }
   engine.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   glass.ask();
   // WebKit gives a page no adapter after its device is lost: reload once, keeping
@@ -195,7 +205,7 @@ export async function boot(ui: Interface): Promise<void> {
     else session.markDirty();
   };
   const tick = (now: number) => {
-    const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
+    const dtSec = Math.max(0, (now - lastFrameTime) * 0.001);
     lastFrameTime = now;
     // The hands in steps of their own, then what goes by itself.
     engine.given = NO_FLY_INPUT; glass.read(now);
@@ -208,12 +218,12 @@ export async function boot(ui: Interface): Promise<void> {
       heard(tel);
       if (!tel.held) engine.previews.drawn(canvas);
       const view = liveView(session);
-      viewCanvas.hidden = !view && !inspection;
+      viewCanvas.hidden = (!view || !!view.flat) && !inspection;
       if (inspection) inspection();
-      else if (view && !tel.held) void import('../ui/view-picture').then(m => m.paintView(engine, viewCanvas)).catch(error => console.error(error));
+      else if (view && !tel.held) void import('../ui/view-picture').then(m => m.paintView(engine, viewCanvas, fill => layOver(overlayCanvas, session, octreeDebug, fill))).catch(error => console.error(error));
       renderDebugOverlay(overlayCanvas, session, octreeDebug);
       if (picture?.keep) { const view = engine.saved(); engine.captured(capture(session, canvas, tel, view), view); }
-      if (!tel.held) fade.drawn();
+      if (!tel.held) fade.drawn(tel.coarse, session.paramsEpoch, camera);
     }
     // At rest with nothing on its way: this is the picture, whatever the engine calls it.
     else if ((!standing || digicam.opening === 'shut') && session.lastTelemetry && !session.lastTelemetry.held && !session.lastTelemetry.waiting && !session.wantsFrame(now)) heard({ stands: true });

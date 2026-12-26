@@ -94,6 +94,8 @@ export class SunViews {
   }
   get bytes() { return this.sheets.size + this.jobs.size + SUN_CELLS ** 2 * SUN_VIEWS * SUN_SHEETS * 16; }
   /** The number of sheets the next encode() draws. */
+  get count() { return this.drawn.filter(Boolean).length; }
+  get holding() { return !this.refused && !!this.bodyWanted && this.asked && !this.pipe; }
   get due() { return this.late.length; }
   /** The picture is not finished: the shader is being made, or sheets wait for their turn. */
   get waits() { return this.asked && !this.pipe || this.owed > 0; }
@@ -108,13 +110,16 @@ export class SunViews {
     return false;
   }
   private refused = false;
+  private bodyWanted = '';
 
   /** Lays the sheets for the ball of row `row`, or takes them away (-1). `ground`: its row among the grounds, or -1; `pages`: changes whenever finer ground has come; `cut`: nothing of the last picture holds. */
   write(f: BodyFrame, row: number, ground: number, camera: CameraState, frames: FlightFrames, pages: number, cut: boolean): void {
     const out = new Float32Array(this.sheets.size / 4), s = f.order[row]; this.late = []; this.owed = 0;
     const solid = s && (frames.solid ?? []).find(x => x.frame.id.endsWith('/' + s.id));
+    const worldId = solid?.frame.id ?? '';
+    if (this.bodyWanted !== worldId) { this.bodyWanted = worldId; this.refused = false; }
     if (!s || !solid?.ground || this.refused || !this.make()) { this.drawn = []; this.body = ''; this.device.queue.writeBuffer(this.sheets, 0, out); return; }
-    if (this.body !== s.id) { this.drawn = []; this.body = s.id; }
+    if (this.body !== worldId) { this.drawn = []; this.body = worldId; }
     // The picture's right, down and back on the ground's axes: from there to the view and the other way.
     const axes = viewAxes(camera, frames, solid.ground), view = (v: V3): V3 => [dot(axes[0]!, v), dot(axes[1]!, v), dot(axes[2]!, v)], back = (v: readonly number[]): V3 => add(add(axes[0]!.map(x => x * v[0]!) as V3, axes[1]!, v[1]!), axes[2]!, v[2]!);
     const n = f.order.length, R = s.radiusM / 1e3, eye = back(f.eyeKm[row]!.map(x => -x)), look = axes[2]!.map(x => -x) as V3, o = BALL_FLOATS * row + 4 * BallRows.at.pole, pole = unit(back([f.balls[o]!, f.balls[o + 1]!, f.balls[o + 2]!]));
@@ -189,6 +194,8 @@ export class SunviewLayer implements PartLayer {
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.air && !s.planet); }
   wanted(scene: BodyScene) { return SunviewLayer.wanted(scene); }
   entries(): GPUBindGroupEntry[] { return [{ binding: 26, resource: { buffer: this.views.sheets } }, { binding: 27, resource: this.views.texture.createView({ dimension: '2d-array' }) }]; }
+  get count() { return this.views.count; }
+  get holding() { return this.views.holding; }
   get waits() { return this.views.waits; }
   write(f: BodyFrame, _bands: Bands, _scene: BodyScene, from: { camera: CameraState; frames: FlightFrames; seconds?: number }): void {
     const row = f.order.findIndex(s => s.air), s = f.order[row], close = !!s && !s.planet && Math.hypot(...f.eyeKm[row]!) < CLOSE * s.radiusM / 1e3;

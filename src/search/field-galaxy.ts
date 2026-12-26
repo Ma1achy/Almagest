@@ -1,3 +1,4 @@
+import { birthGas } from '../makers/galaxy/physics/birth-gas';
 import { dispersionHI, dispersionH2, verticalAt } from '../makers/galaxy/physics/gas/vertical';
 import { bins } from '../makers/galaxy/physics/gas/gas-field';
 import { crowdAt, starCountOf, starsPerPc3 } from '../makers/galaxy/scene/crowd';
@@ -50,6 +51,12 @@ export const galaxyFields = [
   ...ages.flatMap((age, i) => {
     const group = (s: FieldSite) => s.history()!.at(s.radiusKpc())[i]!;
     return [
+      history('chemistry', 'ironOxygen' + i, 'Birth iron over oxygen, ' + age, 'mass ratio', s => {
+        const stars = group(s), gas = s.disc()?.gas;
+        if (!gas || !stars.light) return;
+        const birth = birthGas(gas.tables.profiles, s.radiusKpc(), 10 ** (stars.logAge - 9));
+        return birth && birth.elements.Fe / birth.elements.O;
+      }, ['galaxy.light' + i, 'galaxy.oh', 'galaxy.yields', 'galaxy.winds'], null, true),
       history('physics', 'light' + i, 'Red light, ' + age, 'solar luminosities/kpc²', s => group(s).light, [], log),
       history('chemistry', 'metals' + i, 'Stellar metals, ' + age, 'dex', s => group(s).light ? group(s).metals : null),
     ];

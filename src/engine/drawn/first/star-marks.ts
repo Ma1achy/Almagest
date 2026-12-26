@@ -14,7 +14,7 @@
  * them (`merge`, L456).
  */
 import { cosF, sinF } from './f32math';
-import { randF32 } from './rng';
+import { randF32 } from '../../../core/rng';
 import { NoiseSalt, vnoise, type NoiseField } from './noise';
 import { Stream } from './streams';
 import { Cls, INSTANCE_WORDS, KNOT_POOL } from './classes';

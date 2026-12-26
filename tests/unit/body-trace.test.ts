@@ -8,7 +8,7 @@ import { bounds, type Page } from '../../src/kinds/planet/land/page';
 import { TOP_M } from '../../src/kinds/planet/land/relief';
 import { LandStore } from '../../src/kinds/planet/land/store';
 import { FADE } from '../../src/kinds/planet/land/table';
-import type { PageJob } from '../../src/kinds/planet/land/worker';
+import type { PageJob } from '../../src/kinds/planet/land/work';
 import type { V3 } from '../../src/core/sunlight';
 import { systemFrames, twoSuns } from '../../src/engine/body/scene';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/makers/galaxy/milky-way';

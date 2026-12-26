@@ -1,6 +1,6 @@
 /**
  * Discs under gas that still falls in, as cloud/discs-systems drew them with its third renderer: one generated system at .1 and 1 million years (sheets.py `ages`, key 79), and a star being born, a little
- * older, and in an outburst (`cradle`). Their numbers (field.py) are in field.json, made by tools/birth/reference-field.py. The tables of transfer.py `Scene` are made off the page: cells, warmth of the dust,
+ * older, and in an outburst (`cradle`). Their numbers (field.py) are in universe/systems/field-discs.json, made by tools/birth/reference-field.py. The tables of transfer.py `Scene` are made off the page: cells, warmth of the dust,
  * columns from the star, light scattered many times; the march is kinds/young-disc/shaders/field.wgsl. Lengths in au. Light in the old unit (optics.ts).
  */
 import { Table } from '../../engine/table';
@@ -13,15 +13,11 @@ import { retire } from '../../engine/gpu/retired';
 import { resolveWgslModule } from '../../engine/gpu/wgsl-modules';
 import type { V3 } from '../../core/sunlight';
 import type { Room } from './core';
-import OLD from './field.json';
 import { toHalf } from './jet';
 import { BIRTH_JOBS } from './jobs';
 import { sizes, small, starSpec } from './optics';
+import { FIELDS, type FieldKind, type FieldDisc } from '../../universe/systems/field-discs';
 
-export type FieldKind = keyof typeof OLD;
-export interface FieldDisc { p: readonly number[]; gaps: readonly (readonly number[])[]; lum: number; teff: number }
-export const FIELDS = OLD as Readonly<Record<FieldKind, FieldDisc>>;
-export const isField = (x: unknown): x is FieldKind => typeof x === 'string' && Object.hasOwn(FIELDS, x);
 /** Places in `p`, the order of field.py. */
 const [SIG_S, SIG_L, RC, GAM, RIN, CAV, CAVD, H100, FLARE, HL, RMM, , , , , RENV, RHOENV, CC, CAVK, NOISE, ROUT, SEED, , SHARP] = Array.from({ length: 24 }, (_, i) => i) as number[] & { length: 24 };
 export const fieldReach = (f: FieldDisc): number => f.p[ROUT!]!;

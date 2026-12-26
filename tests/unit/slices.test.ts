@@ -11,6 +11,8 @@ it('stirs the gas in slices, to the same tile and flow as at once', async () => 
   const { stirFlow, stirTile } = await import('../../src/makers/galaxy/physics/nebular/stir'), { STIR_STRETCH, stirNow, stirReady } = await import('../../src/engine/volume/tiles');
   let turns = 0; const clock = setInterval(() => turns++, 0);
   const made = await stirReady(); clearInterval(clock);
+  const { stirring } = await import('../../src/engine/volume/tiles');
+  expect(Buffer.from(stirring.jobs.tile.run().texels.buffer).equals(Buffer.from(made.texels.buffer))).toBe(true);
   expect(turns).toBeGreaterThan(5);
   const tile = stirTile(STIR_STRETCH);
   expect(made.tile).toEqual(tile);

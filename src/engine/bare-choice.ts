@@ -1,3 +1,5 @@
+import type { Moment } from '../universe/clock';
+import type { FrameReading } from './world-level';
 import type { CameraState, FlightFrames } from '../core/camera';
 import type { CameraStarfieldStats } from '../makers/galaxy/subsystems/camera-starfield';
 import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
@@ -13,20 +15,33 @@ export interface FlatItems {
   override: Chosen | null;
   entries: { cell: Cell; kind: string; item: Item<unknown, unknown> }[];
 }
+// source: two answers of 10 ms under a turn of 290 degrees a second, in a view 60 degrees high
+export const TURN_ROOM = 1 / 8;
+/** One frame asked for. What did not change since the last one is left out. */
 export interface BareRequest {
-  epoch: number;
+  /** The galaxy that is the scene, and how often its model was made anew. */ address: string; epoch: number;
+  time: Moment;
+  /** Something it waited for has come. */ wake?: boolean;
+  /** Count what is held, and say every choice. */ measure?: boolean;
   viewChanged: boolean;
   params?: ProceduralGalaxyParams;
   font?: BitmapFont;
   camera: CameraState;
+  /** Share of the picture that is chosen beyond each of its edges: the eye turns on before the answer comes. */ room?: number;
   frames: FlightFrames;
   debug: DebugOverlayConfig;
   empty: boolean;
   catalogue?: Float64Array;
+  publishCatalogue?: boolean;
   bodies?: BodyScene | null;
   items?: FlatItems;
 }
 export interface BareAnswer {
+  epoch: number;
+  /** Marks alone: the same frame comes again with its stars. */ coarse: boolean;
+  reading: FrameReading;
+  memory?: Record<string, number>;
+  aroundMs?: number;
   spaces: FlatSpace[];
   edits: (FlatEdits | undefined)[];
   stars?: CameraStarfieldStats;
@@ -42,6 +57,14 @@ export interface BareAnswer {
   error: string;
   workerMs: number;
 }
-export type BareMessage = BareAnswer | { wake: true; news?: unknown };
+/** A scene that the worker finds by itself, from an address alone. */
+export interface Opening {
+  address: string;
+  params: ProceduralGalaxyParams;
+  frames: FlightFrames;
+  catalogueMs: { record: number };
+}
+export type BareMessage = BareAnswer | { opened: Opening } | { wake: true; news?: unknown };
 /** What the bare picture is given from above the engine: its letters, its worker, and who keeps what the worker found. */
-export interface BareParts { font: BitmapFont; worker(): Worker; learn(news: unknown): void }
+export interface BareParts { font: BitmapFont; worker(): Worker; learn(news: unknown): void;
+  /** What they keep of it, for a count of bytes. */ buffers?(): Record<string, unknown> }

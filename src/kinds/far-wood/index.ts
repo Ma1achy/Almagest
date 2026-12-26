@@ -5,6 +5,8 @@
  */
 import { kind, type Cell, type Item, type Made, type PieceGroup, type PlaceContext } from '../../engine/kind';
 import type { MaterialRow, V3 } from '../../core/matter-types';
+import { grownCell } from '../../engine/made-land';
+import { crowns } from '../../makers/flora/sites/canopy';
 import { cellMiddle } from '../../engine/place';
 import { inFrame, standing } from '../../engine/stand';
 import { packNormal } from '../../engine/surface/ball';
@@ -21,7 +23,7 @@ export const BLADES = 600, SOME = [40, 200, BLADES] as const;
 /** Corners before the blades: two upright strips for the trunk; and those of the farthest form. */
 const TRUNK = 12, BLOB = 24;
 /** Version of what grows them, by one set's words: a test fails when these change and this does not. Work kept between visits goes by it. */
-export const FORMS_VERSION = 'f8a5ce9fdd3d';
+export const FORMS_VERSION = '6ac2a1b5bdf3';
 const HEAD = 4, FORM = 8, BLADE = 6, LEAVES = 5;
 
 /** `far`: its form among those of the set. `leaf`: which of the patch's leaf colours. `more`: how much more leaf it bears than its own. `turn`: about z, radians. */
@@ -34,7 +36,7 @@ const OWN_M = 300, OWN_HEIGHTS = 14, SQUARE = 10, MOST_MORE = 4;
 export const gatherM = (tallM: number): number => Math.max(OWN_M, OWN_HEIGHTS * tallM);
 /** Trees up to so tall are kept in the first layer, the tallest have one of their own; then the gathered ones. */
 const TALL = OWN_M / OWN_HEIGHTS, TALLEST = 45, FAR_M = 1400, /** Wood on floating land stands free against the sky, and is seen this far. */ AFLOAT_M = 9000;
-const LAYERS = [{ cellM: 130, reachM: OWN_M }, { cellM: 130, reachM: OWN_HEIGHTS * TALLEST }, { cellM: 260, reachM: FAR_M }, { cellM: 1040, reachM: AFLOAT_M }] as const;
+const LAYERS = [{ cellM: 130, reachM: OWN_M }, { cellM: 130, reachM: OWN_HEIGHTS * TALLEST, fromM: 0.75 * handOverM(TALL) }, { cellM: 260, reachM: FAR_M, fromM: 0.75 * OWN_M }, { cellM: 1040, reachM: AFLOAT_M, applies: (land?: NonNullable<PlaceContext['body']>['land']) => !!land?.place?.alien }] as const;
 /** Trees are kept apart by height, m: a level is chosen for the tallest of a patch, and the small ones are seen from nearer. */
 const HEIGHTS = [0, 4, 7, 12, 1e9] as const;
 /** Trees in a run that picks its level by itself lie in a square this wide, m. */
@@ -78,8 +80,23 @@ function* sow(ctx: PlaceContext<{ amount: number; sorts: string }>, cell: Cell):
   const middle = cellMiddle(cell, body.radiusM).dir, turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, base = body.radiusM + ctx.fields.at('land.height', { body: body.id, dir: middle, radiusM: body.radiusM }), origin: V3 = [middle[0] * base, middle[1] * base, middle[2] * base];
   const own = (v: V3): V3 => { const d = [v[0] - origin[0], v[1] - origin[1], v[2] - origin[2]]; return axes.map(a => d[0]! * a[0] + d[1]! * a[1] + d[2]! * a[2]) as unknown as V3; };
   // Which way a tree looks, on the patch's axes: its own x there.
-  const about = (t: Standing) => { const x = inFrame(standing(t.up, t.turn), [1, 0, 0]), a = axes[0], b = axes[1]; return Math.atan2(x[0] * b[0] + x[1] * b[1] + x[2] * b[2], x[0] * a[0] + x[1] * a[1] + x[2] * a[2]); };
-  const all = [...treesIn(ctx, cell, layer > 0)].map(t => ({ t, at: own(t.at), more: 1 }));
+  const about = (t: Pick<Standing, 'up' | 'turn'>) => { const x = inFrame(standing(t.up, t.turn), [1, 0, 0]), a = axes[0], b = axes[1]; return Math.atan2(x[0] * b[0] + x[1] * b[1] + x[2] * b[2], x[0] * a[0] + x[1] * a[1] + x[2] * a[2]); };
+  const made = layer === 2 && grownCell(body, cell, ctx.fields);
+  if (made) {
+    const g = Math.max(1, Math.round(body.gravity / 0.981));
+    const trees = [];
+    for (const t of crowns(made.grown, made.box, SQUARE, ctx.chance)) {
+      const { species, form, own: tone } = t, p = made.there(t.x, t.y, t.heightM - 0.05);
+      const tallM = tallOf({ species, g, stand: form.v, as: form.E }) * form.f;
+      const up = made.grown.of.causes.dir(made.grown.face, t.x, t.y);
+      const turn = about({ up, turn: made.heading + t.turn });
+      trees.push({ at: own(p), turn, size: form.f, far: form.far, own: tone,
+        more: Math.min(MOST_MORE, t.count), tallM, set: { species, style: 'tree' as const, g }, bare: 0, turned: 0 });
+    }
+    yield* patches(0, { frame: cell.frame, offset: [...origin], turn }, trees, 2, FAR_M);
+    return;
+  }
+  const all = [...treesIn(ctx, cell, layer > 0, layer === 1 ? TALL : 0)].map(t => ({ t, at: own(t.at), more: 1 }));
   let shown = all.filter(x => layer === 3 ? x.t.afloat : layer === 2 ? !x.t.afloat : layer === 0 ? x.t.tallM <= TALL : x.t.tallM > TALL);
   if (layer >= 2) {
     const squares = new Map<string, { x: (typeof all)[number]; sum: number }>();

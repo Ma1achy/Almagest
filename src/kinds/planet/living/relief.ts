@@ -12,13 +12,14 @@ import type { Planet } from './record';
 /** What a planet's ground is made from, for all its pages. */
 export interface Living { planet: Planet; radiusM: number; globe: Globe; /** Its plants stand on it (kinds/planet/land/relief.ts `grows`): then open growth is as pale from the air as it is from its foot. */ grown?: boolean }
 const made = new Map<string, Globe>();
+export const heldGlobes = () => made as ReadonlyMap<string, Globe>;
 /** The slow map of a planet, made here if it is not yet (1.5 s): workers do so. The last two are kept. */
 export function globeOf(p: Planet, radiusM: number): Globe {
   const k = keyOf(p, radiusM), g = made.get(k) ?? globe(p, radiusM);
   hold(k, g);
   return g;
 }
-export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.giant, p.rivers, ...p.outlines ? [p.outlines] : [], ...p.still ? ['still'] : []]);
+export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.giant, p.rivers, ...p.solution ? [p.solution.saltGKg] : [], ...p.outlines ? [p.outlines] : [], ...p.still ? ['still'] : []]);
 export function hold(k: string, g: Globe): void { made.delete(k); made.set(k, g); if (made.size > 2) made.delete(made.keys().next().value!); }
 export const held = (p: Planet, radiusM: number): Globe | undefined => made.get(keyOf(p, radiusM));
 const without = new Set<string>();

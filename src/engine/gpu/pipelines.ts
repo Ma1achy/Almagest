@@ -2,6 +2,7 @@
  * Pipelines made in the background, a few at a time. Many at once hold up the browser's whole graphics process: on an M3 Pro an empty
  * submission waited 7.5 s behind the thirty or so that the start used to ask for in one go. One queue a device, first come, first made.
  */
+import { mark } from '../../core/start';
 import { lastWords, noteRefused } from './last-words';
 
 const AT_ONCE = 2;
@@ -14,9 +15,14 @@ class Maker {
   constructor(private readonly device: GPUDevice) {}
   /** `urgent`: a picture waits for it. It goes beside the others, not behind them. */
   async run<T>(label: string, make: (device: GPUDevice) => Promise<T>, urgent = false): Promise<T> {
+    if (!shaders.asked) mark('first shader requested');
     shaders.asked++; shaders.hear?.();
     if (urgent) this.busy++; else if (this.busy >= AT_ONCE) await new Promise<void>(go => this.waiting.push(go)); else this.busy++;
-    try { return await make(this.device); } catch (error) {
+    try {
+      const pipeline = await make(this.device);
+      mark('first shader ready');
+      return pipeline;
+    } catch (error) {
       const text = `Pipeline ${label} failed: ${lastWords(error instanceof Error ? error.message : String(error))}`;
       noteRefused(text);
       throw new Error(text, { cause: error });

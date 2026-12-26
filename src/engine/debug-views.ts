@@ -28,6 +28,7 @@ export interface View {
   /** Drawn by the photograph's own shader. */ mode?: ShaderDebugMode;
   /** Cells drawn as lines, over the photograph and in the bare picture. */ channel?: OctreeChannel;
   /** Painted anew after each frame; the others are read once, when asked for. */ live?: boolean;
+  /** A live one that is made of lines, marks and letters, by the flat renderer. */ flat?: boolean;
   levels?: LevelView;
   /** The bare engine in place of the photograph. */ bare?: boolean;
   aliases?: string[];
@@ -61,7 +62,7 @@ export const views: readonly View[] = [
   view('material', 'Material', 'Show the dominant substance of the ground pages.', 'One hue per substance, white where unknown', { live: true }),
   view('direct-light', 'Direct light', 'Show direct light on each sphere by band.', 'Linear to the peak', { live: true }),
   view('shadow', 'Shadow', 'Show the share of the first source hidden by spheres or the horizon.', 'White when hidden', { live: true }),
-  view('collisions', 'Collisions', 'Draw the solid shapes and the sweep of a body among them.', 'Shapes cyan, sweep green or red on contact', { live: true }),
+  view('collisions', 'Collisions', 'Draw the solid shapes and the sweep of a body among them.', 'Shapes cyan, sweep green or red on contact', { live: true, flat: true }),
   view('exposure', 'Exposure', 'Show calibrated light in stops, with the exposure plan.', 'Black to white over the measured range', { live: true }),
   view('steps', 'March steps', 'Count integration steps along each ray.'),
   view('empty', 'Empty steps', 'Count steps with neither dust depth nor emitted light.'),
@@ -104,7 +105,7 @@ export const views: readonly View[] = [
   view('writes', 'Repeated uploads', 'Show bytes uploaded again to the same buffer range.'),
   view('points', 'Points per tile', 'Count point requests per tile.'),
   view('dropped', 'Dropped points', 'Count requests left unwritten in each tile.'),
-  ...levelViews.map(name => view('levels/' + name, 'Levels: ' + name.replaceAll('-', ' '), 'Show the level chosen for each thing, and why.', 'One hue per level', { live: true, levels: name, aliases: [name] })),
+  ...levelViews.map(name => view('levels/' + name, 'Levels: ' + name.replaceAll('-', ' '), 'Show the level chosen for each thing, and why.', 'One hue per level', { live: true, flat: true, levels: name, aliases: [name] })),
 ];
 /** Read once, when asked for; nothing of it stays on. */
 export const isSnapshot = (v: View) => v.mode === undefined && !v.channel && !v.live && !v.bare;

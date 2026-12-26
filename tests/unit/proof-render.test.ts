@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { pictureResult, scan, type Image, type Pair } from '../../src/app/measure/proof-picture';
 import { hostReadings, transitions, type Counts } from '../../src/app/measure/proof-counters';
 import { RENDERING, holeRadius } from '../../src/app/measure/proof-paths';
@@ -8,6 +8,8 @@ import type { Picture } from '../../src/app/measure/picture';
 import { TOUR } from '../../src/app/measure/proof-tour';
 import type { FrameRecord } from '../../src/app/measure/tap';
 import { livingScene } from '../../src/kinds/planet/living/scenes';
+import { inSlices } from '../../src/makers/galaxy/slices';
+import { bookOf, showBook, type RingBook } from '../../src/kinds/ring/book';
 import { gravityM } from '../../src/kinds/black-hole';
 import { bodyFrame } from '../../src/engine/body/frame';
 import { systemFrames } from '../../src/engine/body/scene';
@@ -97,7 +99,7 @@ describe('proof pictures', () => {
     a.on.planar.fill(1);
     expect(judge().status).toBe('fail');
   });
-  it('projects the radii and pole of the giant and catches a blank annulus', () => {
+  it('projects the radii and pole of the giant and catches a blank annulus', async () => {
     const scene = livingScene('giant'), ball = scene.spheres.find(s => s.ring)!;
     const frames = flightFrames(1, systemFrames(scene)), to = unit([1, 0, -.5]);
     const camera = flyPose(128, 128, 50, scene.frame, along(ball.position, to, -8 * ball.radiusM),
@@ -108,6 +110,15 @@ describe('proof pictures', () => {
     expect(scan(a, 0).area).toBeGreaterThan(100);
     expect(target.mask!(64, 64, 64 * 128 + 64)).toBe(false);
     expect(compare(a, a, 'rings').status).toBe('fail');
+    const shows = vi.fn(function* () { return () => [1, 1, 1]; });
+    showBook(ball, { shows } as unknown as RingBook);
+    const pictured = f.order.find(b => b.id === ball.id)!;
+    expect(bookOf({ ...pictured })).toBeUndefined();
+    const lit = ringTarget(f, on, off, 1, await inSlices(bookOf(pictured)!.shows()));
+    expect(shows).toHaveBeenCalledOnce();
+    expect(lit.predictedLight).toBeGreaterThan(0);
+    expect(RENDERING[2].view.unavailable).toContain('hand-built');
+    showBook(ball, null);
     ball.ring!.inner = ball.ring!.outer;
     expect(scan({ ...a, target: ringTarget(f, on, off, 1) }, 0).area).toBe(0);
   });

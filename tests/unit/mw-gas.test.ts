@@ -8,7 +8,7 @@ import { atomicColumn } from '../../src/makers/galaxy/physics/gas/profiles';
 import { KPC, M_H, MSUN, TAU_V_PER_H } from '../../src/core/spectrum-domain';
 import { buildGasMaps, GAS_PARAM_VEC4, GAS_TABLE, hydrogenPerDust, HALPHA_PER_SFR, HALPHA_UNIT } from '../../src/makers/galaxy/physics/dust/gas-maps';
 import { bubble, cloudDensity, dustSmooth, solarLayer } from '../../src/makers/galaxy/physics/dust/density';
-import { radialSummary } from '../../src/makers/galaxy/dust-metrics';
+import { radialSummary } from '../../tools/dust/dust-metrics';
 
 it('limits the measured Milky Way CO dispersion to the ring model', () => {
   const gas = (id: string) => buildGalaxyStructureContext(findScenario(id)!.params).gas!.tables.profiles;

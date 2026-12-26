@@ -45,13 +45,14 @@ const forms = new Map<string, Form>();
 /** What the placing of plants knows of a form: its size, its materials, its lamp. */
 export function formOf(land: LandKey, sort: number, form: number): Form {
   const key = JSON.stringify([land, sort, form]), had = forms.get(key); if (had) return had;
-  const s = landFrom(land).sorts[sort]!, g = grown(s, land.home.star, form, s.g.plant ? 2 : 0), M = g.mesh, first = matsOf([M]), mats = [...first, ...g.materials.map((_, i) => i).filter(i => !first.includes(i))], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < 3 * M.corners; i++) { const c = i % 3, v = M.p[i]!; if (v < lo[c]!) lo[c] = v; if (v > hi[c]!) hi[c] = v; }
+  const s = landFrom(land).sorts[sort]!, g = grown(s, land.home.star, form, 0), coarse = s.g.plant ? grown(s, land.home.star, form, 2) : g;
+  const meshes = coarse === g ? [g.mesh] : [g.mesh, coarse.mesh], first = matsOf(meshes), mats = [...first, ...g.materials.map((_, i) => i).filter(i => !first.includes(i))];
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const M of meshes) for (let i = 0; i < 3 * M.corners; i++) { const c = i % 3, v = M.p[i]!; if (v < lo[c]!) lo[c] = v; if (v > hi[c]!) hi[c] = v; }
   const A = g.sparks.reduce((t, a) => t + a.area, 0), { name, seed, home, still } = land, wide = Math.max(...hi.map((v, c) => v - lo[c]!));
   const made: Form = {
-    triangles: M.triangles,
-    // The near plant reaches a little farther than this one, and where it has many organs it has more of them.
-    shape: { of: { cut: { land: { name, seed, home, ...still && { still } }, sort, form, mats } satisfies FormKey, cellsM: [0.12, 0.1, 0.035, 0.01].map(k => k * wide) }, mid: lo.map((v, c) => (v + hi[c]!) / 2) as unknown as V3, half: lo.map((v, c) => 0.6 * (hi[c]! - v) * (M.triangles > 2000 ? 1.18 : 1) + 1e-3) as unknown as V3, mats: mats.flatMap(n => packOld(g.materials[n]!)) },
+    triangles: coarse.mesh.triangles,
+    shape: { of: { cut: { land: { name, seed, home, ...still && { still } }, sort, form, mats } satisfies FormKey, cellsM: [0.12, 0.1, 0.035, 0.01].map(k => k * wide) }, mid: lo.map((v, c) => (v + hi[c]!) / 2) as unknown as V3, half: lo.map((v, c) => 0.52 * (hi[c]! - v) + 1e-3) as unknown as V3, mats: mats.flatMap(n => packOld(g.materials[n]!)) },
     // A lamp stands for its glowing skin: brightness times area over four, as for a small round body (makers/alien/old/alien-lands/sow.ts `light`).
     lamp: g.emit && A > 0 ? { p: [0, 1, 2].map(c => g.sparks.reduce((t, a) => t + a.p[c]! * a.area, 0) / A) as unknown as V3, r: 0.4 * g.H, i: g.emit.map(e => e * A * 0.25) as unknown as V3 } : null,
   };

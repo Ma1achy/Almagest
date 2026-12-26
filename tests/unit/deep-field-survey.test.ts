@@ -81,14 +81,23 @@ it('keeps the brightest in the same order under a byte limit for any worker orde
       return fake([], () => pickRows(sample(), (reverse ? [3,2,1,0] : [0,1,2,3]).filter(i => i % workers === id)));
     });
     const store = new Found(at), search = new SkySearch(pool, { skyBudgetBytes: 2 * LIST_BYTES }, TODAY, s=>s, ()=>{}, e=>{throw Error(e);});
-    search.follow(store, { at, eye, axis, half: .1 }, .001, 1e6, .1, true, ()=>{});
-    for (let i = 0; i < 20 && search.status(store.size,false).pending; i++) await Promise.resolve();
-    expect(search.status(store.size,false)).toMatchObject({ pending: false, reached: 'bytes', listBytes: 2*LIST_BYTES });
+    // The search goes on with each picture, and asks for one while it is not done.
+    await vi.waitFor(() => {
+      search.follow(store, { at, eye, axis, half: .1 }, .001, 1e6, .1, true, ()=>{});
+      expect(search.status(store.size,false)).toMatchObject({ pending: false, reached: 'bytes', listBytes: 2*LIST_BYTES });
+    }, { timeout: 10_000, interval: 1 });
     search.close();
     pool.close();
     return store.list.map(s=>s.rank);
   };
-  for (const n of [1,2,3,4]) for (const reverse of [true,false]) expect(await result(n,reverse)).toEqual([18,21]);
+  for (const slow of [false,true]) {
+    // On a slow machine every look at the clock finds the allowance spent.
+    let ms = 0;
+    const clock = slow ? vi.spyOn(performance, 'now').mockImplementation(() => ms += 1) : undefined;
+    try {
+      for (const n of [1,2,3,4]) for (const reverse of [true,false]) expect(await result(n,reverse)).toEqual([18,21]);
+    } finally { clock?.mockRestore(); }
+  }
 });
 
 it('uses the detector above the forecast and reports an expired time budget without claiming the field', async () => {
@@ -150,8 +159,10 @@ it('asks for a missing all-sky map at the same eye without repeating the deep co
   search.measuredDepth = 30.3;
   const tick = () => search.follow(store, { at, eye, axis, half: .0007 }, 1e-6, 1e6, .05, true, ()=>{});
   tick();
-  for (let i = 0; i < 20 && search.status(store.size,false).pending; i++) await Promise.resolve();
-  tick();
+  await vi.waitFor(() => {
+    tick();
+    expect(search.status(store.size,false)).toMatchObject({ completeTo: 31, allSkyTo: 14, pending: false });
+  }, { timeout: 10_000, interval: 1 });
   const cones = calls.filter(c => c.method === 'stream').map(c => c.args[0] as Cone);
   expect(cones).toHaveLength(1);
   expect(cones[0]).toMatchObject({ apex: at, origin: at, cosHalf: -1, cut:{ magnitude:14 } });

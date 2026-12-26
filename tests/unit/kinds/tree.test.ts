@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { STANDS, crown, formOf, leaves, timber } from '../../../src/kinds/tree/form';
+import { STANDS, crown, formOf, leaves, timber, placeOf, speciesOf } from '../../../src/kinds/tree/form';
+import { grow } from '../../../src/makers/flora/grow';
 import { cover, handOverM, tree } from '../../../src/kinds/tree/index';
 import { library } from '../../../src/kinds/fern/frond';
 import { fern } from '../../../src/kinds/fern/index';
@@ -32,7 +33,7 @@ function covered(m: Made, to: P): { share: number; lit: number } {
 
 it('forms are trees of a sensible size, in bunches that lie close together, and fit the pool', () => {
   for (const key of keys) {
-    const f = formOf(key); expect(f.K.H).toBeGreaterThan(10); expect(f.K.H).toBeLessThan(30); const r = f.bunches.map(b => b.reachM).sort((a, b) => a - b); expect(r[r.length >> 1]).toBeLessThan(3); expect(r[r.length - 1]).toBeLessThan(6); expect(f.puts.filter(Boolean).length).toBe(f.K.at.length);
+    const f = formOf(key); expect(f.K.H).toBeGreaterThan(10); expect(f.K.H).toBeLessThan(30); const r = f.bunches.map(b => b.reachM).sort((a, b) => a - b); expect(r[r.length >> 1]).toBeLessThan(3); expect(r[r.length - 1]).toBeLessThan(6); expect(f.puts.filter(Boolean).length).toBe(grow(speciesOf(key.species), placeOf(key)).at.length);
     let bytes = 0; for (let l = 1; l <= 7; l++) for (const m of [timber(key, l), l < 4 ? crown(key, l) : leaves(key, l)]) { bytes += m.index.byteLength + m.words.byteLength; expect(m.index.length).toBeLessThan(2e6); } expect(bytes).toBeLessThan(16 * 2 ** 20);
   }
 }, 60000);
@@ -66,3 +67,13 @@ it('trees own the cover: woods and clearings, dark under the one and light in th
   expect(fieldsWith([fern], LEVEL_GROUND).at('cover', { body: 'a', dir: [0, 0, 1], radiusM: R })).toEqual({ share: 0, heightM: 0, light: 1 }); void cover;
 });
 it('ferns fit a submission each and the pool together', () => { const m = [library(2), library(1), library(0)]; for (const x of m) expect(x.index.length).toBeLessThan(5e5); expect(m.reduce((a, x) => a + x.index.byteLength + x.words.byteLength, 0)).toBeLessThan(14 * 2 ** 20); });
+
+it('keeps a bounded weight of grown trees, not a number of them', () => {
+  const grown = (seed: number) => formOf({ species: 'beech', stand: 0, g: 10, as: { age: 0.6, crowd: 0.5, seed } });
+  const first = grown(1);
+  expect(first.K.at).toHaveLength(0);
+  expect(grown(1)).toBe(first);
+  for (let seed = 2; seed < 12; seed++) grown(seed);
+  expect(grown(11)).toBe(grown(11));
+  expect(grown(1)).not.toBe(first);
+}, 60_000);

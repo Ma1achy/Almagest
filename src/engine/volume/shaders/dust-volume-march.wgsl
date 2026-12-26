@@ -2,7 +2,6 @@
 // #import ./dust-volume-common.wgsl
 // #import ./dust-knots.wgsl
 // #import ./dust-volume-jitter.wgsl
-// #import ./dust-volume-integrate.wgsl
 // #import ./stellar-field.wgsl
 // #import ./vt-sample.wgsl
 // #import ./dust-reads.wgsl

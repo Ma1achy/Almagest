@@ -21,6 +21,9 @@ const sized = (kpc: number) => {
   return ly >= 1 ? `${Number(ly.toPrecision(2)).toLocaleString('en')} light years` : `${Number((ly * 63241.077).toPrecision(2)).toLocaleString('en')} au`;
 };
 
+/** A ground patch's: the same thirteen steps, begun again at level 13. */
+export const groundColour = (level: number) => cellColour(LARGEST + level % (FINEST - LARGEST + 1));
+
 // HSL amber through violet
 export function levelColour(level: number, coarse: number, fine: number) {
   const fraction = fine > coarse ? (level - coarse) / (fine - coarse) : 0;
@@ -57,7 +60,8 @@ export function flatBox(out: FlatScene, frame: number, low: FlatPoint, high: Fla
 }
 
 /** Draws the cells, the outer boxes and their key; gives the height, in pixels, at which the key ends. */
-export function flatCells(out: FlatScene, frame: number, cells: readonly VtDebugNode[], fill: boolean, kpcPerUnit = 0, bounds: readonly CellBounds[] = []) {
+export function flatCells(out: FlatScene, frame: number, cells: readonly VtDebugNode[], fill: boolean,
+  kpcPerUnit = 0, bounds: readonly CellBounds[] = [], legend = true) {
   const seen = new Set<string>(), levels = new Map<number, { cells: number; empty: number; size: number }>();
   let late = 0, coarse = Infinity, fine = -Infinity;
   const frameUnit = kpcPerUnit * 1000;
@@ -78,6 +82,7 @@ export function flatCells(out: FlatScene, frame: number, cells: readonly VtDebug
     flatBox(out, place ? out.space(place) : frame, lo, [lo[0] + edge, lo[1] + edge, lo[2] + edge],
       cell.missing ? missing : faded(cellColour(level), opacity(cell)), fill, seen, bounds.find(b => b.place === place));
   }
+  if (!legend) return 0;
   let y = 12;
   const say = (text: string, colour: number) => { out.text(SCREEN, zero, text, colour, 12, y, 2); y += 20; };
   for (const [level, { cells: count, empty, size }] of [...levels].sort(([a], [b]) => a - b)) {
@@ -89,8 +94,9 @@ export function flatCells(out: FlatScene, frame: number, cells: readonly VtDebug
 }
 
 /** Black behind words on the screen, in front of all that is not on it. */
-export function flatGround(out: FlatScene, width: number, height: number) {
-  const a: FlatPoint = [0, 0, 0], b: FlatPoint = [width, 0, 0], c: FlatPoint = [width, height, 0], d: FlatPoint = [0, height, 0];
+export function flatGround(out: FlatScene, width: number, height: number, x = 0, y = 0) {
+  const a: FlatPoint = [x, y, 0], b: FlatPoint = [x + width, y, 0];
+  const c: FlatPoint = [x + width, y + height, 0], d: FlatPoint = [x, y + height, 0];
   out.triangle(SCREEN, a, b, c, 0xff000000);
   out.triangle(SCREEN, a, c, d, 0xff000000);
 }

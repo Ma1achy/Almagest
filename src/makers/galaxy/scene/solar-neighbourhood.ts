@@ -8,7 +8,7 @@
 import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from '../../../generated/hipparcos-data';
 import { inReach } from './near-light';
 import { SUN_POSITION } from '../milky-way';
-import { attenuationKLambda, visualContinuum } from '../spectra';
+import { attenuationKLambda, visualContinuum } from '../stellar-spectra';
 
 /** Faintest catalogue star, V, as seen from the Sun. */
 export const CATALOGUE_V = 6.5;

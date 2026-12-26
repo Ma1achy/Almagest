@@ -4,6 +4,7 @@ import trace from '../../src/engine/body/shaders/trace.wgsl?raw';
 import telescope from '../../src/engine/camera/shaders/telescope.wgsl?raw';
 import pyramid from '../../src/engine/camera/shaders/look.wgsl?raw';
 import common from '../../src/engine/camera/shaders/look-common.wgsl?raw';
+import { wgslPart } from '../../src/engine/gpu/wgsl-modules';
 import { bandKernel } from '../../src/engine/camera/observe/psf';
 import { PHYSICAL_CAMERA_PRESETS } from '../../src/engine/camera/camera-optics';
 import { LOOKS, lookWeights } from '../../src/engine/camera/graph/looks';
@@ -12,7 +13,9 @@ import { blur, level, scatter, tap } from './look-pyramid';
 import { AREA, band, disc, ground, H, levels, part, read, W, type Patch } from './planet-meter';
 
 const profile = new WgslParser().parse(`
-${part(trace, 'const POINT_PX', '@group(0) @binding(16)')}
+${wgslPart(trace, 'sizes')}
+${part(trace, 'fn spline(', '\n}')}
+}
 @group(0) @binding(0) var<storage, read> source: array<vec4f>;
 @group(0) @binding(1) var<storage, read_write> result: array<f32>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -28,9 +31,9 @@ ${part(trace, 'const POINT_PX', '@group(0) @binding(16)')}
     let pos = vec2u(ceil(o)+1.);
     c = 3.14159265*r_px*r_px*shares[pos.x].x*shares[pos.y].y;
   } else if (r_px < POINT_PX) {
-    ${part(trace, 'c = 3.14159265 * r_px', '\n')}
+    ${wgslPart(trace, 'tiny_cover')}
   } else {
-    ${part(trace, 'c = clamp(0.5 + inside', '\n')}
+    ${part(wgslPart(trace, 'face_cover'), 'c = clamp(', '\n')}
   }
   let land = select(.3,1.8,o.x>=0.);
   result[id.x] = c*select(1.05,land,r_px>LAND_PX);

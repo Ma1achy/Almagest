@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { InputSnapshot } from '../../src/core/input-snapshot';
+import { filmSceneKey } from '../../src/engine/film/scene-key';
+import { twoSuns } from '../../src/engine/body/scene';
 import { UniformWrites } from '../../src/engine/gpu/uniform-writes';
 import { ExposureProgress } from '../../src/engine/gpu/exposure-progress';
 import { VtHost } from '../../src/engine/volume/host';
@@ -26,7 +28,9 @@ it('uploads distinct uniform words, ranges and destinations and notices overwrit
 
 it('counts every write of what a kept picture is compared by', () => {
   const counted = [...renderer.matchAll(/uniforms\.revision\(this\.([\w.]+)!\)/g)].map(m => m[1]!);
-  expect(counted).toEqual(['obsBuf', 'march.buffer', 'camOpticsUniformBuf', 'skyExtraBuf', 'volUniformBuf']);
+  expect(counted).toEqual(['obsBuf', 'march.buffer', 'camOpticsUniformBuf', 'skyExtraBuf']);
+  expect(renderer).toContain('volume: this.dustVolumeVol');
+  expect(renderer).not.toContain('volUniformBuf');
   for (const name of counted) expect(renderer.match(new RegExp(`writeBuffer\\(\\s*this\\.${name.replace('.', '\\.')}\\b`, 'g')), `${name}: write it with this.uniforms.write, or an old picture is kept`).toBeNull();
 });
 
@@ -55,6 +59,26 @@ it('serializes once until a nested setting changes, including edits in place', (
     expect(spy.mock.calls.filter(call => call[0] === value || call[0] && typeof call[0] === 'object' && 'a' in call[0])).toHaveLength(2);
     expect(first).toBe(again); expect(next).not.toBe(first);
   } finally { spy.mockRestore(); }
+});
+
+it('reuses film light until the view, clock, drawn parts or device changes', () => {
+  const snapshot = new InputSnapshot(), body = { scene: twoSuns(), parts: 'sun' };
+  const obs = { filmDevice: 'instant', filmDevelopmentMin: 5 };
+  const key = (view = 'first') => filmSceneKey(snapshot, view, body, {}, obs, false);
+  const first = key(), value = snapshot.value;
+  expect(key()).toBe(first);
+  expect(snapshot.value).toBe(value);
+  obs.filmDevelopmentMin++;
+  expect(key()).toBe(first);
+  expect(key('another')).not.toBe(first);
+  body.scene.time++;
+  const later = key();
+  expect(later).not.toBe(first);
+  body.parts = 'sun+rings';
+  const rings = key();
+  expect(rings).not.toBe(later);
+  obs.filmDevice = 'portra';
+  expect(key()).not.toBe(rings);
 });
 
 it('matches all eight meter words and all four pairs of world readings exactly', () => {

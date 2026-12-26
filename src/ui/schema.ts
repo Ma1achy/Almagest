@@ -1,3 +1,4 @@
+import { seekScene } from '../session/scene-time';
 import { viewControl } from '../engine/view-choice';
 import { LIT, isLit } from '../kinds/early/first-gas-view';
 import { FPS, SPAN, flightWords } from '../kinds/early/flight';
@@ -21,7 +22,7 @@ import ageing from '../../data/parts/ageing.json';
 import { defects, type Defect } from '../engine/film/parameters';
 import type { RendererSession } from '../session/renderer-session';
 import { onTurningGround, type CameraControlMode } from '../core/camera';
-import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../makers/galaxy/sim/merger-sim';
+import { timeControls } from './time-controls';
 import { RING_LAST_MYR, RING_MYR } from '../makers/galaxy/scene/displaced';
 import { GROUP_MYR } from '../makers/galaxy/scene/galaxy-spec';
 import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../makers/galaxy/presets';
@@ -38,7 +39,7 @@ import { ELEMENT_NAMES, NUMBERS, NUMBER_ELEMENTS } from '../engine/camera/observ
 export type Value = string | number | boolean;
 type Scope = 'params' | 'obs' | 'camera' | 'debug';
 type Range = [number, number, number];
-interface Settings {
+export interface Settings {
   unit?: string;
   range?: Range;
   deviceOptions?: () => string[];
@@ -47,14 +48,11 @@ interface Settings {
   groups?: Record<string, string>;
   help?: string;
   group?: string;
-  segmented?: boolean;
   logarithmic?: boolean;
   openRange?: () => boolean;
   wide?: boolean;
   visibleWhen?: () => boolean;
   lockedWhen?: () => boolean;
-  // Offer the prerequisite in search instead of an inoperative input.
-  requires?: string;
   transient?: boolean;
   tier?: 'basic' | 'advanced';
   kind?: 'physical' | 'artistic' | 'diagnostic';
@@ -108,6 +106,7 @@ export function createSchema(session: RendererSession, actions: {
       add(id, label, {
         read: () => target[id] as Value,
         write: value => {
+          if (id === 'groupTimeMyr' || id === 'encounterMyr' || id === 'webAge') return seekScene(session, id, Number(value));
           if (id === 'pitchDeg' && USE_GALAXY_POTENTIAL) {
             session.setParams({pitchDeg: Number(value)});
             return;
@@ -163,7 +162,6 @@ export function createSchema(session: RendererSession, actions: {
   p('bulgeFlat', 'Bulge axis ratio', {range: [.25, 1, .01], help: 'Ratio of short to long axis, q.'});
   p('prolate', 'Elongated bulge', {help: 'Prolate spheroid, as in E6/E7 ellipticals.'});
   p('sersicN', 'Light concentration', {range: [.7, 8, .05], help: 'Sérsic index n of the multi-Gaussian expansion (MGE).'});
-  p('boxyA4', 'Contour shape', {range: [-.06, .08, .005], help: 'Negative a4 gives boxy contours. Positive values give disc-like contours.'});
   p('isophoteTwistDeg', 'Contour twist', {range: [-45, 45, 1], unit: degrees, help: 'Rotation of equal-brightness contours with radius.'});
   p('thick', 'Disc thickness', {range: [.04, .35, .01], help: 'Vertical scale height h_z.'});
   p('flocc', 'Arm patchiness', {range: fraction, help: 'Breaks continuous arms into shorter segments (flocculence).'});
@@ -191,13 +189,12 @@ export function createSchema(session: RendererSession, actions: {
   p('knots', 'Star formation', {range: fraction});
   defaults = advanced;
   o('volumetricScattering', 'Scattered light', {range: [0, 2.5, .02]});
-  o('godRayStrength', 'Light shafts', {range: [0, 2.5, .02], kind: 'artistic'});
   o('multiScatterBoost', 'Cloud glow', {range: [.2, 1.6, .02], kind: 'artistic', help: 'Boosts light scattered more than once.'});
 
   section = 'Merger';
   defaults = {};
   p('mergerActive', 'Galaxy merger');
-  defaults = {visibleWhen: () => !!params.mergerActive, requires: 'mergerActive'};
+  defaults = {visibleWhen: () => !!params.mergerActive};
   p('mType2', 'Partner', {options: {'Match primary': '', Spiral: 'spiral', Elliptical: 'elliptical', Lenticular: 'lenticular'},
     read: () => params.mType2 ?? '', write: value => {
       session.setParams({mType2: (value || undefined) as typeof params.mType2});
@@ -205,20 +202,7 @@ export function createSchema(session: RendererSession, actions: {
   p('mergerMassRatio', 'Mass ratio', {range: [.1, 1, .05], help: 'Partner mass divided by primary mass.'});
   p('mPeri', 'Pericentre', {range: [.5, 2.5, .05], help: 'Closest approach in ' + scale + '.'});
   p('mTilt', 'Orbital tilt', {range: [0, 90, 1], unit: degrees});
-  const timeline = () => session.hasTimeline() && (!!params.mergerActive || !!obs.enableLensedSource);
-  p('mTime', 'Time', {range: [0, MERGER_MAX_MTIME, .05], help: 'Simulation time. Reset returns to the preset encounter stage.',
-    visibleWhen: timeline, write: value => {
-      session.timelinePlaying = false;
-      params.mTime = Number(value);
-      session.markScrubDirty();
-    }});
-  const plays = () => timeline() || session.hasTimeline() && !obs.enableLensedSource;
-  add('play', 'Play', {visibleWhen: plays, caption: () => session.timelinePlaying ? 'Pause' : 'Play',
-    action: () => { session.timelinePlaying = !session.timelinePlaying; }});
-  add('resetTime', 'Reset', {visibleWhen: timeline, action: () => {
-    session.timelinePlaying = false;
-    session.setParams({mTime: MERGER_DEFAULT_MTIME});
-  }});
+  timeControls(session, p, add);
 
   const group = () => (params.groupMembers ?? 0) >= 3;
   p('groupMembers', 'Group', {visibleWhen: () => !params.mergerActive, options: {None: 0, 'Three galaxies': 3, 'Four galaxies': 4},
@@ -500,7 +484,7 @@ export function createSchema(session: RendererSession, actions: {
   add('drawnSketch', 'Sketch', {visibleWhen: () => penned() && linesOf(obs.drawn!.mode, obs.drawn!.lines) === 'scans', options: {None: 'none', Arms: 'arms', Galaxy: 'whole', Envelope: 'envelope'}, read: () => obs.drawn!.sketch ?? 'none', write: v => draw({ sketch: v === 'none' ? undefined : v as 'arms' | 'whole' | 'envelope' })}, 'obs');
   add('drawnPen', 'Pen', {visibleWhen: penned, range: [.4, 2.5, .05], logarithmic: true, unit: '×', read: () => obs.drawn!.pen ?? 1, write: v => draw({ pen: Number(v) === 1 ? undefined : Number(v) })}, 'obs');
   add('drawnSlip', 'Slipped inks', {visibleWhen: penned, read: () => !!obs.drawn!.slip, write: v => draw({ slip: !!v })}, 'obs');
-  o('autoExposure', 'Display stretch', {visibleWhen:()=>stretched() && !obs.exposureProgram,help:'Adjust brightness without changing the shutter.',segmented: true, options: {Auto: true, Manual: false},
+  o('autoExposure', 'Display stretch', {visibleWhen:()=>stretched() && !obs.exposureProgram,help:'Adjust brightness without changing the shutter.',options: {Auto: true, Manual: false},
     read: () => !!obs.autoExposure});
   // One metering pattern for every automatic exposure, film bodies included.
   o('meteringMode', 'Metering', {help:'Choose the region used to measure brightness.',visibleWhen: () => onFilm() ? automatic() : stretched() && (obs.exposureProgram ? obs.exposureProgram!=='M' : !!obs.autoExposure),
@@ -563,7 +547,7 @@ export function createSchema(session: RendererSession, actions: {
     help:'Labelled view: matter between the galaxies, violet where its gas is cool, amber where it is hot. Galaxies in their own light, drawn too large. The first view takes minutes.'});
   const pair = () => obs.web==='by-eye'||obs.web==='by-camera';
   o('webRedshift', 'Web, redshift', {visibleWhen:()=>obs.web==='picture'||obs.web==='here'||pair(), range:[0,14,.1], read:()=>obs.webRedshift ?? (pair() ? 1.6 : 0), help:'By eye, a far galaxy turns red and then dark, because its light is stretched. Bands that follow the redshift see its own visible light. Dimming with distance is taken out, and the nearest of six redshifts is shown.'});
-  o('webMoment', 'Flight, moment', {visibleWhen:()=>obs.web==='flight', range:[SPAN[0],+SPAN[1].toFixed(2),1/FPS], unit:'s', read:()=>obs.webMoment ?? 0, write:v=>{ delete obs.webGone; obs.webMoment=Number(v); }, caption:()=>flightWords(obs.webMoment ?? 0),
+  o('webMoment', 'Flight, moment', {visibleWhen:()=>obs.web==='flight', range:[SPAN[0],+SPAN[1].toFixed(2),1/FPS], unit:'s', read:()=>obs.webMoment ?? 0, write:v=>seekScene(session,'webMoment',Number(v)), caption:()=>flightWords(obs.webMoment ?? 0),
     help:'The flight outward as a film: out of a galaxy like ours, along one line of sight to the first stars, through the dark ages and into the glow of the last scattering. Slow where there is much to see, fast in between.'});
   o('webGone', 'Web, distance', {visibleWhen:()=>obs.web==='flight', range:[8,9700,1], unit:'Mpc', read:()=>obs.webGone ?? 17, write:v=>{ delete obs.webMoment; obs.webGone=Number(v); }, help:'Outward with the clock stopped: each place is shown at the age its light left.'});
   o('webAge', 'Galaxy, age', {visibleWhen:()=>obs.web==='one-galaxy', range:[AGES[0]!,AGES.at(-1)!,.05], unit:'billion years', read:()=>obs.webAge ?? AGES.at(-1)!, help:'One galaxy from 450 million years after the start to today, all at one scale. The nearest of ten ages is shown.'});
@@ -641,7 +625,7 @@ export function createSchema(session: RendererSession, actions: {
     obs.enableLensing=Boolean(v);
     if (v) obs.directRadiance=undefined;
   }});
-  defaults = {visibleWhen: () => !!obs.enableLensing, requires: 'enableLensing'};
+  defaults = {visibleWhen: () => !!obs.enableLensing};
   o('lensMode', 'Lens model', {options: {'Single galaxy': 'single', 'Quasar cross': 'quasar_cross', 'Galaxy cluster': 'cluster', 'Double ring': 'double_ring'}});
   o('einsteinRadius', 'Einstein radius', {range: [0, 3, .02], help: 'Ring radius θ_E in ' + scale + '.'});
   o('lensAxisRatioQ', 'Axis ratio', {range: [.2, .999, .001], help: 'Lens flattening q_L. Values near one give a circular lens.'});
@@ -663,9 +647,9 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Camera';
   defaults = {};
   const fly = () => camera.mode === 'fly';
-  c('mode', 'Camera mode', {segmented: true, options: {Orbit: 'orbit', Fly: 'fly'}, read: () => camera.mode ?? 'orbit',
+  c('mode', 'Camera mode', {options: {Orbit: 'orbit', Fly: 'fly'}, read: () => camera.mode ?? 'orbit',
     write: value => actions.switchCameraMode(value as CameraControlMode)});
-  defaults = {visibleWhen: () => !fly(), requires: 'mode'};
+  defaults = {visibleWhen: () => !fly()};
   c('inclDeg', 'Inclination', {range: [0, 180, .25], unit: degrees});
   c('azDeg', 'Azimuth', {range: [-180, 180, .25], unit: degrees});
   c('paDeg', 'Roll', {range: [-180, 180, .5], unit: degrees, help: 'Position angle of the camera.'});

@@ -6,7 +6,6 @@ import { EAST, NORTH, PLACE } from '../makers/land/landforms/scene';
 import { blockLevel, blockOf, onBlock, wideOf, type Strewn } from '../kinds/planet/land/strewn';
 import { broadAt, reachOf, type Maker } from '../makers/ground/makers';
 import { Ground, growthOf } from '../makers/flora/sites/grown';
-import type { Living as Grower } from '../makers/flora/sites/places';
 import type { Fields } from './fields/index';
 import { worldFor } from './fields/near';
 import type { Cell, PlaceContext, Quat } from './kind';
@@ -25,7 +24,7 @@ export function madeShare(body: Body): (dir: V3) => number {
   return p ? dir => onPlace(p.lie, [...dir], body.radiusM).share : () => 0;
 }
 export interface MadeCell {
-  /** Who makes what lies there. */ maker: Maker; /** What grows there where no place has a maker: by the causes of the world's own maps. */ grown?: Grower; heading: number; /** Level of the place, m. */ zero: number; /** The cell on the place's axes, m. */ box: [number, number, number, number]; /** Radius within which the ground is all the place's, m. */ wholeM: number;
+  /** Who makes what lies there. */ maker: Maker; /** What grows there where no place has a maker: by the causes of the world's own maps. */ grown?: Ground; heading: number; /** Level of the place, m. */ zero: number; /** The cell on the place's axes, m. */ box: [number, number, number, number]; /** Radius within which the ground is all the place's, m. */ wholeM: number;
   /** One origin and one way round for all of the cell. All cells have the axes of the place itself: over its few kilometres the ground turns by a thousandth. */ origin: V3; turn: Quat;
   /** A point of the place, m on its axes, in the body's frame; its place in the cell, or null outside; and on the axes of `turn` from `origin`. */
   there(x: number, y: number, z: number): V3; uv(p: V3): readonly [number, number] | null; own(p: V3): V3;
@@ -54,7 +53,7 @@ export function madeCell(body: Body, cell: Cell, height?: (dir: V3) => number): 
   };
 }
 /** A cell of a living world that nobody drew (`Land.grown`): on the lattice of its causes (kinds/planet/living/causes.ts), whose axes run on through all cells of a face. Heights are over the world's zero. */
-export function grownCell(body: Body, cell: Cell, fields: Fields): (MadeCell & { grown: Grower }) | null {
+export function grownCell(body: Body, cell: Cell, fields: Fields): (MadeCell & { grown: Ground }) | null {
   const planet = grows(body.land) && worldFor(body.land!, body.radiusM).living; if (!planet) return null;
   const of = growthOf(planet), { causes } = of, R = body.radiusM, [face, i, j] = cell.at, n = 2 ** cell.level, at = (d: V3) => ({ body: body.id, dir: d, radiusM: R }), dir = (x: number, y: number): V3 => causes.dir(face, x, y);
   const a = causes.onFace(face, 2 * i / n - 1, 2 * j / n - 1), b = causes.onFace(face, 2 * (i + 1) / n - 1, 2 * (j + 1) / n - 1), box: MadeCell['box'] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];

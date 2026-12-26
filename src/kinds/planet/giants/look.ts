@@ -1,4 +1,6 @@
 /** Which of the known giants a planet is like, and what that says of its shape, its air and its light, for all that asks: its own picture (store.ts) and its rings. */
+import type { Reason } from '../../../engine/jobs';
+import { work } from '../../../engine/work';
 import type { Bands } from '../../../engine/body/frame';
 import type { V3 } from '../../../core/sunlight';
 import { reflectAt, tops } from '../living/giant';
@@ -27,19 +29,35 @@ export const columnsSoon = () => coming ??= file(new URL('./maps/columns.bin', i
 export const columnsHere = () => columns;
 /** Slope that the ends of a map's third and fourth number stand for. */
 export const STEEP = .35;
-const maps = new Map<string, MapWork>(), asked = new Map<string, Promise<MapWork>>(), mapKey = (k: KindName, radiusM: number) => `${k} ${Math.round(radiusM / 1e3)}`;
+const maps = new Map<string, MapWork>();
+const asked = new Map<string, { file: Promise<ArrayBuffer>; here?: Promise<MapWork>; users: number }>();
+const mapKey = (k: KindName, radiusM: number) => `${k} ${radiusM}`;
 export const mapHere = (k: KindName, radiusM: number) => maps.get(mapKey(k, radiusM));
 /** The last three are kept: a map with its smaller rows is some 11 MB. */
-export function mapSoon(k: KindName, radiusM: number): Promise<MapWork> {
-  const key = mapKey(k, radiusM); let p = asked.get(key);
-  if (!p) asked.set(key, p = file(MAPS[k]()).then(f => mapLaid({ file: f, radiusKm: radiusM / 1e3, steep: STEEP })).then(m => { maps.set(key, m); if (maps.size > 3) { const old = maps.keys().next().value!; maps.delete(old); asked.delete(old); } return m; }).catch((e: unknown) => { asked.delete(key); throw e; }));
-  return p;
+export async function mapSoon(k: KindName, radiusM: number, reason: Reason = 'screen', signal?: AbortSignal,
+  jobs = typeof Worker === 'undefined' ? undefined : work()): Promise<MapWork> {
+  const key = mapKey(k, radiusM), known = maps.get(key);
+  if (known) return known;
+  let pending = asked.get(key);
+  if (!pending) asked.set(key, pending = { file: file(MAPS[k]()), users: 0 });
+  pending.users++;
+  try {
+    const data = await pending.file;
+    signal?.throwIfAborted();
+    const request = { name: k, file: data, radiusKm: radiusM / 1e3, steep: STEEP };
+    const made = await (jobs ? mapLaid(request, reason, jobs, signal) : pending.here ??= mapLaid(request, reason));
+    maps.set(key, made);
+    if (maps.size > 3) maps.delete(maps.keys().next().value!);
+    return made;
+  } finally {
+    if (!--pending.users) asked.delete(key);
+  }
 }
 /** Pieces for close views (paint.ts PIECES) and the way to the middle of each on the axes of its map; they are fetched when the eye is near one. */
 export const NEAR: readonly { name: string; kind: KindName; at: V3; url: () => URL }[] = [
   { name: 'spot', kind: 'jupiter', at: [.30952, -.8712, -.38107], url: () => new URL('./maps/spot.piece', import.meta.url) }, { name: 'festoon', kind: 'jupiter', at: [.49627, -.85957, .12187], url: () => new URL('./maps/festoon.piece', import.meta.url) },
   { name: 'southpole', kind: 'jupiter', at: [0, 0, -1], url: () => new URL('./maps/southpole.piece', import.meta.url) }, { name: 'northpole', kind: 'jupiter', at: [0, 0, 1], url: () => new URL('./maps/northpole.piece', import.meta.url) }, { name: 'hexagon', kind: 'saturn', at: [0, 0, 1], url: () => new URL('./maps/hexagon.piece', import.meta.url) }];
-export const pieceSoon = (name: string): Promise<PieceWork> => file(NEAR.find(n => n.name === name)!.url()).then(pieceLaid);
+export const pieceSoon = (name: string): Promise<PieceWork> => file(NEAR.find(n => n.name === name)!.url()).then(file => pieceLaid({ name, file }));
 /** The weights of LAM in each channel, and past LAM the spectrum of its cloud. */
 export function channelsOf(p: Planet, bands: Bands, kelvin: number): number[][] {
   const pale = tops(p).pale, at = (um: number) => reflectAt(pale, um);

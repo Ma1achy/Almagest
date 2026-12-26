@@ -463,8 +463,6 @@ export const PRESETS: Readonly<Record<string, Readonly<Partial<Params>>>> = {
   },
 };
 
-export const PRESET_NAMES: readonly string[] = Object.keys(PRESETS);
-
 /** The full parameters of a preset at a seed (the reference keeps the current seed). */
 export function presetParams(
   name: string,
@@ -474,26 +472,4 @@ export function presetParams(
   const p = PRESETS[name];
   if (!p) throw new Error(`unknown preset ${JSON.stringify(name)}`);
   return { ...DEF, ...p, seed, ...extra };
-}
-
-/** The UI's families, by name prefix (app23.js:L1544). */
-export function presetFamily(
-  name: string,
-): 'galaxy' | 'merger' | 'lens' | 'star' | 'artefact' | 'layered' | 'creative' {
-  if (name.startsWith('Merger:') || name === 'Sketches, torn apart') return 'merger';
-  if (name.startsWith('Lens:') || name === 'A sketch, lensed') return 'lens';
-  if (name.startsWith('Star:')) return 'star';
-  if (name.startsWith('Artefact:')) return 'artefact';
-  if (name.startsWith('Layered:')) return 'layered';
-  const creative = [
-    'Deep field',
-    'Radio jet',
-    'Stellar streams',
-    'Dusty spiral',
-    'Hand wobble',
-    'Shell galaxy',
-    'Plates slipped',
-    'Stellar populations',
-  ];
-  return creative.includes(name) ? 'creative' : 'galaxy';
 }

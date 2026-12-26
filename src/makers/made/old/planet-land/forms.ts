@@ -3,7 +3,7 @@
 // Forms that need a cause of their own: wind-cut hulls of soft rock (yardangs), and volcanoes in chains.
 import { type V3, Rand, clamp, cross, dot, hash4, len, mad, mix, sat, scale, smooth, unit } from '../planet-surfaces/core.ts';
 import { type World, earthHeight, plateAt, tect } from '../planet-surfaces/worlds.ts';
-import { flat } from '../../../flora/old/noise';
+import { flat } from '../../../land/terrain/noise';
 
 // ---- yardangs
 export const hull = { h: 0, foot: 0 };

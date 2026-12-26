@@ -89,7 +89,7 @@ describe('portable tile pipeline', () => {
 
   it('publishes shared strip entries before reading them and fences reuse', () => {
     const source = shader('engine/points/shaders/tile-radiative-raster');
-    const batch = source.slice(source.indexOf('for (var base = 0u'),source.indexOf('let trans_rgb = exp'));
+    const batch = source.slice(source.indexOf('for (var base = 0u'),source.indexOf('accum_rgb += dv_pixel.yzw'));
     expect(batch).toMatch(/sh_point\[tid\]\s*=[\s\S]*workgroupBarrier\(\);[\s\S]*sh_point\[k\][\s\S]*workgroupBarrier\(\);\s*}\s*$/);
     expect(source).toMatch(/workgroupUniformLoad\(&sh_tile_meta\)/);
     expect(source).toMatch(/atomicAdd\(&sh_gathered,[\s\S]*?workgroupBarrier\(\);\s*storageBarrier\(\);[\s\S]*?atomicLoad\(&sh_gathered\)/);

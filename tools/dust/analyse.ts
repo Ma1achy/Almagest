@@ -1,7 +1,7 @@
 import { galaxyScale } from '../../src/makers/galaxy/scene/units';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { matchedEdge, catalogueMetrics, gasMetrics, renderMetrics, sightlines } from '../../src/makers/galaxy/dust-metrics';
+import { matchedEdge, catalogueMetrics, gasMetrics, renderMetrics, sightlines } from './dust-metrics';
 import { generateProceduralSplats } from '../../src/makers/galaxy/procedural';
 
 const out = process.argv[2]!;

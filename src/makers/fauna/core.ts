@@ -28,6 +28,6 @@ export const clip = (w: Who, gravity: number, day: number, hz: number): Clip => 
   c.clip(...who(w), gravity, day, hz); const n = list(1); return { words: list(0), frames: n[0]!, bones: n[1]!, reachM: new Float32Array(n.buffer)[2]! };
 }));
 /** Version of what grows a form: hashes of fauna.wasm, which holds the records, and of mesh.ts, fur.ts, round.ts and the engine's law of hair. A test fails when they change and this does not. */
-export const BUILDER = 'c250eb89-49d868a3';
+export const BUILDER = 'c250eb89-7d266fcb';
 /** Seconds of a clip. Twin: SECONDS in makers/fauna/core/src/clip.rs. */
 export const CLIP_S = 52;

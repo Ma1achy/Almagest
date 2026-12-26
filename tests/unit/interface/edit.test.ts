@@ -27,24 +27,24 @@ it('does not count a value that only follows as a change', () => {
   const r = begun('barred'); row(r, 'bulge').type!('0.5'); r.m.touch(); expect(r.engine.changes().map(x => x.control.id)).toEqual(['bulge']); expect(row(r, 'gasFraction').was).toBeUndefined(); r.m.tab(0, 1); r.m.runRow(r.m.rows().find(x => x.id === 'undo-all')!); expect(r.engine.changes()).toEqual([]);
 });
 it('changes the world one is at: old and new value, warmth and year, and where water would stay', () => {
-  const r = begun('system:1719'), id = r.engine.nearest()!.id, at = `value-${id}.orbit.a`; expect(r.m.title()).toBe(r.engine.targets().find(t => t.id === id)!.name); expect(r.m.rows()[0]!.id).toBe(at); expect(r.m.rows().at(-1)!.name).toBe('More'); expect(r.engine.mild(id)).not.toBeNull();
+  const r = begun('system:1720'), id = r.engine.nearest()!.id, at = `value-${id}.orbit.a`; expect(r.m.title()).toBe(r.engine.targets().find(t => t.id === id)!.name); expect(r.m.rows()[0]!.id).toBe(at); expect(r.m.rows().at(-1)!.name).toBe('More'); expect(r.engine.mild(id)).not.toBeNull();
   const old = Number(row(r, at).typed); row(r, at).type!(String(old * 1.5)); r.run(1); r.m.wake(); r.m.touch(); expect(Number(row(r, at).typed)).toBeCloseTo(old * 1.5, 5); expect(row(r, at).was).toBeTruthy(); expect(r.m.tabs()[2]).toBe('Changes 1');
   expect(num(row(r, 'result-warmth').text!)).toBeLessThan(num(row(r, 'result-warmth').was!.text)); expect(num(row(r, 'result-year').text!) / num(row(r, 'result-year').was!.text)).toBeCloseTo(1.5 ** 1.5, 1); shot(r, 'world');
   const wide = (l: number[][]) => Math.max(...l.map(p => p[0]!)) - Math.min(...l.map(p => p[0]!)), band = r.engine.mild(id)!.edges.map(l => wide(l)); expect(band[1]! / band[0]!).toBeCloseTo((373.15 / 273.15) ** 2, 2);
   r.m.tab(0, 2); expect(r.m.rows()[0]!.name).toBe('Distance'); expect(r.m.rows()[0]!.lead).toBe(r.engine.targets().find(t => t.id === id)!.name); expect(r.m.rows()[0]!.chosen).toBe(true); r.m.page!.row = 0; r.m.touch(); expect(r.m.duty().set[0]).toBe('Off'); expect(r.m.duty().right[0]).toBe('Go there'); shot(r, 'worlds'); r.m.press('set'); expect(Object.keys(r.engine.edits)).toEqual([]); expect(r.m.rows()[0]!.chosen).toBe(false); r.m.press('set'); expect(Number(r.engine.valuesOf(id).find(v => v.path.endsWith('orbit.a'))!.value)).toBeCloseTo(old * 1.5, 5);
   r.m.rows().find(x => x.id === 'undo-all')!.run!(); r.m.touch(); expect(Object.keys(r.engine.edits)).toEqual([]); expect(r.m.rows()).toEqual([]);
   // A result leads to its cause.
-  r.m.tab(0, 0); r.m.touch(); expect(row(r, 'result-gravity').was).toBeUndefined(); r.m.page!.row = r.m.rows().findIndex(x => x.id === 'result-gravity'); r.m.touch(); expect(r.m.duty().set[0]).toBe('Mass'); shot(r, 'gravity'); r.m.press('set'); expect(r.m.rows()[r.m.page!.row]!.id).toBe(`value-${id}.mass`); r.m.page!.more = true; r.m.touch(); expect(r.m.rows().find(x => x.name === 'Seed')).toMatchObject({ text: '1719' });
+  r.m.tab(0, 0); r.m.touch(); expect(row(r, 'result-gravity').was).toBeUndefined(); r.m.page!.row = r.m.rows().findIndex(x => x.id === 'result-gravity'); r.m.touch(); expect(r.m.duty().set[0]).toBe('Mass'); shot(r, 'gravity'); r.m.press('set'); expect(r.m.rows()[r.m.page!.row]!.id).toBe(`value-${id}.mass`); r.m.page!.more = true; r.m.touch(); expect(r.m.rows().find(x => x.name === 'Seed')).toMatchObject({ text: '1720' });
 });
 it('draws the mild band seen from outside', () => {
-  const r = begun('system:1719'); r.m.closePage(); r.m.act('map'); r.run(20); r.engine.toStep(1); r.run(20); r.engine.mapped = false; r.m.open('body', { slot: r.engine.targets().find(t => r.engine.mild(t.id))!.id }); shot(r, 'band'); expect([...r.dots.data].filter(c => c === GREEN).length).toBeGreaterThan(15);
+  const r = begun('system:1720'); r.m.closePage(); r.m.act('map'); r.run(20); r.engine.toStep(1); r.run(20); r.engine.mapped = false; r.m.open('body', { slot: r.engine.targets().find(t => r.engine.mild(t.id))!.id }); shot(r, 'band'); expect([...r.dots.data].filter(c => c === GREEN).length).toBeGreaterThan(15);
 });
 it('puts the light of the stars back with the last change, to the last digit', () => {
   const r = begun('barred'), light = r.session.params.intrinsicLum1e6LsunR; row(r, 'gasFraction').type!('0.45'); r.m.touch(); row(r, 'bulge').type!('0.4'); r.m.touch(); expect(r.engine.changes().map(x => x.control.id).sort()).toEqual(['bulge', 'gasFraction']);
   r.m.tab(0, 1); r.m.runRow(r.m.rows().find(x => x.id === 'undo-all')!); expect(r.session.params.intrinsicLum1e6LsunR).toBe(light); expect(r.engine.changes()).toEqual([]);
 });
 it('opens a number for typing by a finger, by the pad and by the keyboard, in Edit and on a page of a world', () => {
-  for (const scene of ['barred', 'system:1719']) {
+  for (const scene of ['barred', 'system:1720']) {
     const r = begun(scene), i = r.m.rows().findIndex(x => x.type && !x.run), id = r.m.rows()[i]!.id, zone = (z: string) => r.draw().zones.find(x => x.id === z)!, open = () => { expect(r.m.typing?.id, scene).toBe(id); expect(zone('type-' + id).field, scene).toBeDefined(); r.m.typing = null; };
     // A finger: the line, and the same line again; or Type on the bottom line.
     r.m.hands.use('touch'); r.m.page!.row = i + 1; zone('row-' + id).act(); expect(r.m.typing).toBeNull(); zone('row-' + id).act(); open(); expect(zone('line-set').label).toBe('Type'); zone('line-set').act(); open();

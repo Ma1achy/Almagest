@@ -171,8 +171,6 @@ export interface AutoExposureConfig {
   lowPercentile: number;
   /** Upper histogram percentile (in [0, 1]) used to protect bright cores from clipping. */
   highPercentile: number;
-  /** Legacy setting retained for saved observation compatibility. */
-  adaptationTimeSec: number;
   /** Target normalised post-gain mid-high luminance before Lupton/ACES tonemap. */
   targetKeyLuminance: number;
   /** Clamp bounds on auto-exposure gain multiplier relative to calibrated base gain. */

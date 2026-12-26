@@ -1,0 +1,21 @@
+import { regionMembers } from '../makers/galaxy/scene/region-members';
+import { inSpace } from '../core/chain';
+import { clusterGas } from '../makers/galaxy/physics/cluster-gas';
+import type { GalaxyStructureContext } from '../makers/galaxy/subsystems/galaxy-field';
+import type { StarPlace } from '../universe/address';
+import type { V3 } from '../universe/systems/record';
+import { companionRank } from '../universe/lattice';
+
+export function starElements(galaxy: number, ctx: GalaxyStructureContext | null, place: StarPlace, at: V3, ageGyr: number) {
+  if (!ctx?.gas) return;
+  const [level, x, y, z, rank] = place;
+  if (!level && x === 2) {
+    const member = regionMembers(ctx)[rank];
+    if (!member) return;
+    const { c, s } = member;
+    return (c.key === s.key ? c : c.others.find(other => other.key === s.key))?.elements;
+  }
+  // source: camera-starfield, three cluster hubs in a cell, trial % hubCount, companions share the primary's trial
+  const cluster = inSpace(galaxy, 'place', level, x, y, z, level ? rank % companionRank % 3 : rank);
+  return clusterGas(ctx.gas.tables.profiles, Math.hypot(at[0], at[1]) * ctx.units.kpcPerUnit, ageGyr, cluster)?.elements;
+}

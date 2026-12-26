@@ -37,12 +37,12 @@ export const JETS = { id: 'young-star-jets', name: 'Jets of a young star', kind:
 const down = (id: string, name: string, seed: number, world: string, lat: number, lon: number, seconds: number, heightM = 1.7): Place => ({ id, name, kind: 'Ground', above: 0, radii: 3, unlisted: true, system: { seed, mass: 1, age: 4.6, metals: 0, at: beside }, ground: { world, lat, lon, heightM, moment: written(steps(seconds)) } });
 export const LANDINGS: readonly Place[] = [
   down('land-dry', 'Dry land', 594, 'E2', 25.83302, -56.57909, 3794), down('land-temperate', 'Mild wood', 594, 'E2', 39.86327, -72.94792, 7511), down('land-cold', 'Cold land', 498, 'A1', 71.79894, -109.89919, 54409),
-  down('land-wet', 'Wet forest', 498, 'A1', -12.40747, -175.76727, 59007), down('land-grown-coast', 'Coast', 594, 'E2', -72.31144, 142.14327, 4723), down('land-mountain', 'High mountain', 498, 'A1', 32.43967, 38.98233, 88894),
+  down('land-wet', 'Wet forest', 498, 'A1', -12.40747, -175.76727, 59007), down('land-grown-coast', 'Coast', 594, 'E2', -72.31144, 142.14327, 4723), down('land-mountain', 'High mountain', 498, 'A1', 32.43967, 38.98233, 98480),
 ];
 /** The same on worlds whose life is imagined (src/makers/alien/wild): their system brings that life with it, whatever the universe's own setting is. The sun is low and sinking; at the lamp trees it has just set, so that they are seen to shine. */
 const wild = (id: string, name: string, seed: number, mass: number, world: string, lat: number, lon: number, seconds: number): Place => { const p = down(id, name, seed, world, lat, lon, seconds); return { ...p, note: 'Its life is imagined', system: { ...p.system, mass, imagined: 1 } }; };
 export const WILD_LANDINGS: readonly Place[] = [
-  wild('land-wild-fungi', 'Wood of fungi', 142, 1.03, 'A4', 47.5896, -96.9617, 31817), wild('land-wild-roofs', 'Desert of shade plants', 1013, 1.2, 'A2', -25.9126, 49.2032, 23259), wild('land-wild-lamps', 'Lamp trees', 552, 0.81, 'A6', -0.5157, -30.7729, 118400),
+  wild('land-wild-fungi', 'Wood of fungi', 780, 1.04, 'A3', 43.6935, 157.9918, 22253), wild('land-wild-roofs', 'Desert of shade plants', 1013, 1.2, 'A2', 14.5722, 49.7471, 22435), wild('land-wild-lamps', 'Lamp trees', 318, 0.86, 'AB1', 12.4977, -19.9119, 23258),
 ];
 const RAD = Math.PI / 180;
 /** The eye of the old pictures (Camera.orbit of cloud/planet-discs-3): so many degrees from the pole, round by `az`, `far` au off, `wide` au across. */

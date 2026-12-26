@@ -34,6 +34,8 @@ function signs(text: string): string[] {
   }
   return out;
 }
+/** The text in signs that the face has. */
+export const plain = (text: string) => signs(text).join('');
 const rows = new Map<string, string[]>();
 const art = (s: string) => rows.get(s) ?? rows.set(s, s.split('/')).get(s)!;
 const across = new Map<string, number>();

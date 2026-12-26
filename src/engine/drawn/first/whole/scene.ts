@@ -9,8 +9,6 @@
 import type { Params } from '../params';
 import type { AtlasName, Pop } from './layers';
 import { Cls } from '../classes';
-import type { StrokesMeta } from '../strokes';
-import type { VectorLibrary, VectorSheet } from '../vector';
 import type { PartPicks } from '../parts';
 import { describeVectors, packedLibrary, type VectorDesc } from './vectors';
 import type { CurvePicks } from '../curves';
@@ -303,61 +301,5 @@ export function markCounts(perClass: ArrayLike<number>): MarkCounts {
     old: c(Cls.old),
     disc: c(Cls.disc),
     young: c(Cls.young),
-  };
-}
-
-/** What makeVariation and the parts need from the drawings' metadata (assets-built/index.json). */
-export function drawingsMeta(
-  atlases: {
-    dots: { meta: Record<string, unknown[]> };
-    knots: { layers: number; meta?: Record<string, unknown[]> };
-    stars: { layers: number; meta?: Record<string, unknown[]> };
-    fgstars?: { layers: number; meta?: Record<string, unknown[]> };
-    cores: { meta: Record<string, unknown[]> };
-    strokes?: { meta: Record<string, unknown[]>; levels: { width: number; height: number }[] };
-  },
-  penlines?: VectorSheet,
-  vectors?: Partial<VectorLibrary>,
-): DrawingsMeta {
-  const s = atlases.strokes;
-  const strokes: StrokesMeta | undefined = s
-    ? {
-        kind: s.meta.kind as string[],
-        thick: s.meta.thick as number[],
-        pieces: s.meta.pieces as (number[][] | null)[],
-        src: s.meta.src as string[],
-        w: s.levels[0]?.width ?? 512,
-        h: s.levels[0]?.height ?? 64,
-      }
-    : undefined;
-  return {
-    ...(strokes ? { strokes } : {}),
-    ...(penlines ? { penlines } : {}),
-    ...(vectors ? { vectors } : {}),
-    dots: {
-      src: atlases.dots.meta.src as string[],
-      size: atlases.dots.meta.size as number[],
-    },
-    knots: {
-      count: atlases.knots.layers,
-      ...(atlases.knots.meta?.src ? { src: atlases.knots.meta.src as string[] } : {}),
-    },
-    stars: {
-      count: atlases.stars.layers,
-      ...(atlases.stars.meta?.src ? { src: atlases.stars.meta.src as string[] } : {}),
-    },
-    ...(atlases.fgstars
-      ? {
-          fgstars: {
-            count: atlases.fgstars.layers,
-            ...(atlases.fgstars.meta?.src ? { src: atlases.fgstars.meta.src as string[] } : {}),
-          },
-        }
-      : {}),
-    cores: {
-      ...(atlases.cores.meta.src ? { src: atlases.cores.meta.src as string[] } : {}),
-      kind: atlases.cores.meta.kind as string[],
-      style: atlases.cores.meta.style as string[],
-    },
   };
 }

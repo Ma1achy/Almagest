@@ -1,6 +1,6 @@
 /** What a craft is put together from: a piece is one mesh at a place on it, or a plain body that stands for a part from afar. */
 import { mat3ToQuat } from '../../core/camera';
-import type { LevelMesh, Made, PieceGroup, Quat } from '../../engine/kind';
+import type { PieceGroup, Quat } from '../../engine/kind';
 import type { V3 } from '../../core/matter-types';
 import { long, type Frame3 } from './solid';
 import type { Stuff } from './stuff';
@@ -19,8 +19,3 @@ export const BODY_CORNERS = 72;
 export interface Part { mesh: number; at: V3; reachM: number; pieces: readonly Piece[] }
 export const assembled = (parts: readonly Part[]): { pieces: Piece[]; groups: PieceGroup[]; reachM: number } => ({
   pieces: parts.flatMap(p => p.pieces), groups: parts.map(({ mesh, at, reachM, pieces }) => ({ mesh, at, reachM, count: pieces.length })), reachM: Math.max(...parts.map(p => long(p.at) + p.reachM)) });
-/** The meshes of a level of a kind whose mesh 0 is its plain bodies and the others jobs named by mesh and level. */
-export const meshesOf = (names: readonly string[], level: number): { own: LevelMesh; more: LevelMesh[] } =>
-  level ? { own: { corners: 0 }, more: names.map(n => ({ needs: { job: `${n}${level}` } })) } : { own: { corners: BODY_CORNERS }, more: names.map(() => ({ corners: 0 })) };
-export const jobsOf = <R>(names: readonly string[], off: readonly number[], estimateMs: number, make: (r: R, name: string, off: number) => Made) =>
-  Object.fromEntries(names.flatMap(n => off.slice(1).map((o, i) => [`${n}${i + 1}`, { estimateMs: Math.ceil(estimateMs / (off.length - 1 - i)), run: (r: R) => make(r, n, o) }])));

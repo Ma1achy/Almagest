@@ -1,3 +1,5 @@
+import { mark } from '../../core/start';
+import { CUBE_SIDE, CUBE_BYTES, GAMUT_BYTES } from './gamut';
 import type { Lease } from './context';
 
 /** Display stage input is exposed relative linear Rec.709 D65. The current
@@ -10,17 +12,18 @@ export type DisplayGamut = 'srgb' | 'display-p3';
 // the full 3D cube through aces_output, so the cube stays optional.
 export async function loadDisplayLut(device: GPUDevice, gamut: DisplayGamut, lease?: Lease, cube = true) {
   const name = gamut === 'srgb' ? 'srgb' : 'p3';
-  const response = await fetch(`${import.meta.env.BASE_URL}aces/${name}.bin`);
+  const file = !cube && import.meta.env.PROD ? name + '-table' : name;
+  const response = await fetch(`${import.meta.env.BASE_URL}aces/${file}.bin`);
   if (!response.ok) throw new Error(`ACES ${name} LUT HTTP ${response.status}`);
   const bytes = await response.arrayBuffer();
+  mark(name + ' gamut');
   const upload = () => uploadDisplayLut(device, bytes, cube);
   return lease ? lease.scope(`ACES ${name} LUT`, upload) : upload();
 }
 
 export function uploadDisplayLut(device: GPUDevice, bytes: ArrayBuffer, withCube = true): GPUBindGroupEntry[] {
-  const size = 65;
-  const cubeBytes = size ** 3 * 8;
-  const tableBytes = 2 * 2 * 363 * 16;
+  const size = CUBE_SIDE, tableBytes = GAMUT_BYTES;
+  const cubeBytes = !withCube && bytes.byteLength === tableBytes ? 0 : CUBE_BYTES;
   if (bytes.byteLength !== cubeBytes + tableBytes) throw new Error('Invalid ACES LUT length');
   const table = device.createBuffer({ label: 'tone table',size: tableBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST});
   device.queue.writeBuffer(table, 0, bytes, cubeBytes);

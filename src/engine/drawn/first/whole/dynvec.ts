@@ -11,9 +11,8 @@
  */
 import type { Params } from '../params';
 import { DRAWING_WORDS, type PackedVectors, type VectorAtlas } from '../vector';
-import { NO_PICKS } from '../parts';
 import { penWeights } from '../variation';
-import { VINST_WORDS, type VectorDesc, type VectorView } from './vectors';
+import { VINST_WORDS, type VectorView } from './vectors';
 import { wobbleAmplitude } from '../warp';
 
 const f = Math.fround;
@@ -52,28 +51,6 @@ export function sheetStrides(
     }
   }
   return { strideCaps: caps, strideDots: dots, strideBlobs: blobs };
-}
-
-/** The model-tier description of a dynamic set: no placed parts, `rows` instances of capacity. */
-export function dynDesc(lib: PackedVectors, P: Params, spec: DynSpec): VectorDesc {
-  const pen = penWeights(P.pen);
-  return {
-    lib,
-    parts: { picks: NO_PICKS, wholeType: null, streams: [] },
-    drawings: [],
-    warps: [],
-    capFirst: [],
-    dotFirst: [],
-    blobFirst: [],
-    nInst: spec.rows,
-    nCapSlots: spec.rows * spec.strideCaps,
-    nDots: spec.rows * spec.strideDots,
-    nBlobs: spec.rows * spec.strideBlobs,
-    penLine: pen.line,
-    penDot: pen.dot,
-    streamKeep: 0,
-    dynamic: true,
-  };
 }
 
 /** The `Vec` uniform of a dynamic set for a view: `live` rows on the CPU, the capacity on the GPU. */

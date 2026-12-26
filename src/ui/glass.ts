@@ -10,7 +10,7 @@ import { pair, type Said } from './controls/hands';
 import type { AutoSize } from './auto-size';
 import { listenKeys, listenPointer } from './controls/browser';
 import type { Pads } from './controls/pads';
-import { Pilot, moves, type Move } from './controls/pilot';
+import type { Move, Pilot } from './controls/pilot';
 
 /** Screen pixels a dot is wide: 2 points on a window of 1440 by 900, whole on every screen. */
 export function dotSize(width: number, height: number, ratio: number, size = 0): number {
@@ -309,21 +309,22 @@ export class Glass {
   /** When the engine last asked. */ private led = -1e9;
   private aim: number | null = null; private asWas = false;
   private lastArrow = { id: '' as string, step: -99 };
-  private pilot = new Pilot({
-    step: (v, dt, trial) => { const e = this.m.engine!; if (trial || e.again) e.step(v, dt, trial); else e.flown(v, dt); },
-    own: () => this.m.engine!.beside(), fresh: () => this.m.engine!.session.markDirty(),
-  }, () => this.m.engine!.session.camera);
+  private pilot: Pilot | null = null;
   /** What the hands have asked for since the last picture, handed to the interface and to the eye. `drawn`: also the part of a step up to now. */
   pump(now: number, drawn = false) {
     const m = this.m, e = m.engine;
     if (!e || m.running || m.opening || m.outside) { m.hands.frame(now, s => this.said(s)); return; }
+    const pilot = this.pilot ??= e.lays.makePilot({
+      step: (v, dt, trial) => { const e = this.m.engine!; if (trial || e.again) e.step(v, dt, trial); else e.flown(v, dt); },
+      own: () => this.m.engine!.beside(), fresh: () => this.m.engine!.session.markDirty(),
+    }, () => this.m.engine!.session.camera);
     const a = e.again;
     // While a flight is flown again the hands only end it.
-    if (a) { m.hands.frame(now, s => { this.said(s); if (moves(this.move(s))) e.halt(); }); if (e.again === a) { this.pilot.frame(a, now, drawn); if (a.done) { e.halt(); m.touch(); } } return; }
-    this.pilot.frame({ frame: (t, each) => { m.hands.frame(t, s => { this.said(s); if (!e.again && !m.opening) each(this.move(s)); }); }, ahead: () => { const { said, dt } = m.hands.ahead(); return { move: this.move(said), dt }; } }, now, drawn);
+    if (a) { m.hands.frame(now, s => { this.said(s); if (e.lays.moves(this.move(s))) e.halt(); }); if (e.again === a) { pilot.frame(a, now, drawn); if (a.done) { e.halt(); m.touch(); } } return; }
+    pilot.frame({ frame: (t, each) => { m.hands.frame(t, s => { this.said(s); if (!e.again && !m.opening) each(this.move(s)); }); }, ahead: () => { const { said, dt } = m.hands.ahead(); return { move: this.move(said), dt }; } }, now, drawn);
   }
   /** After the picture: the view is on its step again. */
-  settle() { this.pilot.settle(); }
+  settle() { this.pilot?.settle(); }
   private move(s: Said): Move {
     const m = this.m, sign = m.context() === 'orbit' ? -1 : 1, [x, y] = pair(s, 'move'), [tx, ty] = pair(s, 'turn'), [px, py] = pair(s, 'pan');
     return { forward: m.cruise ? 1 : 0 - y, right: x, up: s.axes.rise ?? 0, roll: s.axes.roll ?? 0, fast: s.held.includes('fast'), glance: s.held.includes('glance'), turn: [tx / DRAG * sign, ty / DRAG * sign], pan: [0 - px, 0 - py], near: s.axes.nearer ?? 0, zoom: s.axes.zoom ?? 0, ...s.at ? { at: s.at } : {} };

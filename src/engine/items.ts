@@ -5,7 +5,7 @@
 import { cameraPlace, type CameraState, type FlightFrames } from '../core/camera';
 import { convert, type Frame, type Vec3 } from '../core/frames';
 import { PC_PER_KM } from '../core/frames';
-import { viewAxes } from './body/frame';
+import { viewAxes } from '../core/view-axes';
 import { cellKey, type AnyKind, type Cell, type Item } from './kind';
 import type { V3 } from '../core/matter-types';
 import { placeAt } from './way';
