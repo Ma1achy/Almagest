@@ -22,15 +22,16 @@ export class UnfoundLight {
     const light = this.fainterThan.get(magnitude);
     if (!light && !this.asking) {
       this.asking = true;
+      const keep = (byKnotAndBand: Float32Array, rNmgyPerArcsec2: number) => {
+        this.fainterThan.set(magnitude, { byKnotAndBand, rNmgyPerArcsec2 });
+        this.asking = false;
+        this.onChange();
+      };
       this.sumFainterThan(magnitude)
+        .then(sum => keep(sum, unresolved(sum, KNOTS, R_BAND_UM)[0]!))
         .catch((error: unknown) => {
           this.trouble = `The light of the faint galaxies was not summed: ${error instanceof Error ? error.message : String(error)}`;
-          return new Float32Array(8 * KNOTS.length);
-        })
-        .then(byKnotAndBand => {
-          this.fainterThan.set(magnitude, { byKnotAndBand, rNmgyPerArcsec2: unresolved(byKnotAndBand, KNOTS, R_BAND_UM)[0]! });
-          this.asking = false;
-          this.onChange();
+          keep(new Float32Array(8 * KNOTS.length), 0);
         });
     }
     return light;
