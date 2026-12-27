@@ -25,7 +25,7 @@ it('is settled only when nothing is under way and nothing is late', async () => 
   session.flat!.answer!.reading.late = ['web', 'ground 3'];
   expect(await settled(session, { turn: () => new Promise(done => setTimeout(done, 5)) }, 30))
     .toEqual({ ok: false, error: { kind: 'late', late: ['web', 'ground 3'], seconds: 0.03 } });
-  await expect(ask(session, 'view volume')).rejects.toThrow(/Still late after 30 s: web, ground 3/);
+  expect((await ask(session, 'view volume')).value).toMatchObject({ after: 'volume', late: ['web', 'ground 3'] });
 }, 60_000);
 
 it('names what is late when the crew never ends', async () => {

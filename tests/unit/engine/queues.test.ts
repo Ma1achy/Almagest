@@ -158,6 +158,17 @@ describe('short jobs behind long ones', () => {
     expect(sent[0]!.map(c => c.source).slice(0, 5)).toEqual(['long', 'short', 'short', 'short', 'long']);
     jobs.stop();
   });
+  it('gives a long job its turn on one worker however many wanted short ones there are', async () => {
+    const tile = { id: 'tile', jobs: { made: { estimateMs: 40, run: () => ({}) } } }, { jobs, sent, reply } = crewed(1);
+    for (let i = 0; i < 3; i++) jobs.ask(tile, 'made', i, 1);
+    jobs.begin(tile);
+    for (let i = 0; i < 1000; i++) jobs.ask(short, 'patch', i, 30);
+    jobs.begin(short);
+    for (let round = 0; round < 60; round++) { for (const c of sent[0]!.filter(c => !told.has(c))) { told.add(c); reply[0]!(c.id, 2); } jobs.begin(); await later(); }
+    expect(sent[0]!.filter(c => c.source === 'tile')).toHaveLength(3);
+    expect(sent[0]!.map(c => c.source).lastIndexOf('tile')).toBeLessThan(500);
+    jobs.stop();
+  });
   it('hands out fewer where they take longer than their estimate', async () => {
     const { jobs, sent, reply, of } = crewed(1);
     for (let i = 0; i < each; i++) jobs.ask(short, 'patch', i, 9);
