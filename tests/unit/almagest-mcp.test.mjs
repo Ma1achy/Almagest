@@ -141,3 +141,33 @@ it('only invites loopback on request, keeps a visible mark and ends access on di
     expect(urls.filter(url=>url===loopback+'/leave')).toHaveLength(2);
   } finally {pair.drop();vi.unstubAllGlobals();}
 });
+it('returns a picture as MCP image content and serves both picture files by byte offset',async()=>{
+  const {pageHost}=await import('../../tools/look/remote.mjs');
+  const {start}=await import('../../tools/look/driver.mjs');
+  const {pngBytes}=await import('../../tools/drawn/files');
+  const bytes=pngBytes(2,1,Uint8Array.of(4,7,9,255,255,255));
+  const server=mcp({launch:async ask=>start(ask,await pageHost({
+    call(q) {
+      const regions={columns:1,rows:1,samples:[{thing:'world',level:1}]};
+      const value=q.name==='look' ? {width:2,height:1,regions,view:'photometric',colours:'Camera bands',png:bytes.toString('base64')} : {};
+      return {value,at:{build:'test'}};
+    },close(){},
+  }))});
+  await server.request(init); await server.request(ready);
+  await server.request(ask('open',{on:'soft'}));
+  const {result}=await server.request(ask('look',{args:['--describe']}));
+  const files=result.structuredContent.pictures.map(p=>p.file);
+  try {
+    expect(result.isError,result.structuredContent.error).toBe(false);
+    expect(result.content[1]).toEqual({type:'image',mimeType:'image/png',data:bytes.toString('base64')});
+    expect(files.length).toBe(2);
+    for (const file of files) {
+      const part=(await server.request(ask('read',{file,count:4}))).result.structuredContent.data;
+      expect(part.next).toBe(4);
+      expect(Buffer.from(part.base64,'base64')).toEqual(readFileSync(file).subarray(0,4));
+    }
+  } finally {
+    for (const file of files) if (existsSync(file)) unlinkSync(file);
+    await server.close();
+  }
+});

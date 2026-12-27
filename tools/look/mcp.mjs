@@ -154,11 +154,17 @@ export function mcp({flags={},pair,launch=start,spawnJob}={}) {
         }
       }
       if (ask.name==='profile' && ask.args[0]==='diff' && ask.args.slice(1).some(file=>!files.has(file))) usage('Choose profiles returned by this server');
-      const value=await engine.run(ask), bytes=value?.png && Buffer.from(value.png,'base64');
+      const toFile=ask.name==='see' || ask.name==='look' && ask.flags.describe;
+      if (toFile) ask.flags.out=temp='.almagest-'+randomBytes(16).toString('hex')+'.png';
+      const value=await engine.run(ask);
+      if (toFile && value?.out!==temp) usage('The engine did not return the requested file');
+      const bytes=toFile ? readFileSync(temp) : value?.png && Buffer.from(value.png,'base64');
       if (bytes) {
         delete value.png;
+        for (const picture of value.pictures ?? []) if (picture.file===temp) delete picture.file;
         value.artifact=save(bytes,'png',undefined,[value.height,value.width],register);
         value.out=value.artifact.file;
+        for (const picture of value.pictures ?? []) picture.file??=value.out;
       }
       if (value?.wav) {
         value.artifact=save(Buffer.from(value.wav,'base64'),'wav',undefined,[value.sampleRateHz],register);

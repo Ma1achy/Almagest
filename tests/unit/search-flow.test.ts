@@ -12,6 +12,7 @@ import { blank, slice } from '../../src/universe/entries';
 import type { FlatCatalogue } from '../../src/universe/flat-catalogue';
 import { TODAY } from '../../src/universe/now';
 import type { Cone, FarEntries, GalaxyRecord } from '../../src/universe/interface';
+import { KNOTS } from '../../src/universe/interface';
 import { type Call, type Post, join } from '../../src/universe/pool';
 import { type Found, goalDepth } from '../../src/universe/found';
 import { SKY_ROOM, sceneSizes, type View } from '../../src/universe/sky';
@@ -30,7 +31,7 @@ async function visit(record: GalaxyRecord) {
     const c = m as Call;
     if (c.method === 'stream' || c.method === 'survey') { id = c.id; return; }
     if (c.method === 'open' || c.method === 'stop') return;
-    const value = c.method === 'record' ? record : blank(0);
+    const value = c.method === 'record' ? record : c.method === 'mean' ? new Float32Array(8 * KNOTS.length).fill(1) : blank(0);
     queueMicrotask(() => post.onmessage!({ data: { id: c.id, value } }));
   }};
   const u = new Universe(host, () => post, 1);
