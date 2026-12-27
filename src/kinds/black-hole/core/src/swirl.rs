@@ -1,8 +1,7 @@
-//! Turbulence carried by an orbiting, shearing disc, as a function of place and time without history (`swirl.py`, `disc-bake.wgsl`).
-//! Patches of noise are born, sheared by the orbit and replaced; the squares of their weights add to one, so mean and spread never change.
+// source: cloud/disc-volume-4 swirl.py, disc-bake.wgsl
 use std::f64::consts::PI;
 
-pub const BAND: f64 = 0.75; // width of one ring band in ln r
+pub const BAND: f64 = 0.75;
 const TP: f64 = 2.0 * PI;
 
 pub fn hash(i: i64, j: i64, k: i64, s: i64) -> u32 {
@@ -21,7 +20,6 @@ fn corner(h: u32, x: f64, y: f64, z: f64) -> f64 {
     let v = if q < 4 { y } else if q == 12 || q == 14 { x } else { z };
     (if q & 1 == 1 { -u } else { u }) + (if q & 2 == 2 { -v } else { v })
 }
-/// Gradient noise of variance 1, repeating after `ny` whole cells in y.
 pub fn noise(x: f64, y: f64, z: f64, ny: i64, s: i64) -> f64 {
     let (fx, fy, fz) = (x.floor(), y.floor(), z.floor());
     let (i, mut j, k) = (fx as i64, fy as i64, fz as i64);
@@ -41,7 +39,7 @@ pub fn noise(x: f64, y: f64, z: f64, ny: i64, s: i64) -> f64 {
     (near * (1.0 - a) + far * a) * 3.72
 }
 
-/// What the pattern is made of. Names and meaning as in `model.py`.
+// source: model.py
 #[derive(Clone, Debug)]
 pub struct Pattern {
     pub spin: f64, pub life: f64, pub cells: f64, pub octaves: usize, pub slope: f64, pub warp: f64, pub rise: f64, pub tall: f64,
@@ -53,9 +51,7 @@ pub struct Patch { pub w: f64, pub age: f64, pub seed: i64, pub turns: f64 }
 
 /// Length of a patch's life in ring band `jj`, GM/c^3.
 pub fn life(p: &Pattern, jj: i64) -> f64 { p.life * TP * ((1.5 * jj as f64 * BAND).exp() + p.spin) }
-/// Where band `jj`'s clock starts, as a share of a life.
 pub fn offset(jj: i64) -> f64 { (hash(jj, 7, 3, 11) & 0xffff) as f64 / 65536.0 }
-/// Seed of life number `k` in band `jj`, set `l`. The high word enters only when it is not 0, so short times keep their old seeds.
 pub fn patch_seed(p: &Pattern, jj: i64, k: i128, l: i64) -> i64 {
     let hi = (k >> 32) as i64;
     let s = if hi == 0 { 0 } else { hash(hi, hi >> 32, 1, 29) as i64 };
@@ -80,8 +76,6 @@ pub fn patches(lr: f64, t: f64, p: &Pattern) -> ([Patch; 4], usize) {
 
 fn tame(v: f64) -> f64 { let x = (v / 3.2).powi(2); v / (1.0 + x * x * x).powf(1.0 / 6.0) }
 
-/// Rounded field, ridge field, largest two octaves (mean 0, variance 1 each), and the share of the first's variance too fine to see.
-/// `foot`: size of a pixel over r. `zr`: height over r.
 pub fn fields(lr: f64, phi: f64, zr: f64, t: f64, p: &Pattern, foot: f64) -> [f64; 4] {
     let (m, n) = patches(lr, t, p); let om = 1.0 / ((1.5 * lr).exp() + p.spin); let b0 = p.large; let sl = p.slope;
     let amp = |e: usize| if e == 0 { b0 } else { 1.0 };
@@ -113,12 +107,9 @@ pub fn fields(lr: f64, phi: f64, zr: f64, t: f64, p: &Pattern, foot: f64) -> [f6
     [tame(s0 / tot.sqrt()), tame(s1 / tof.sqrt()), tame(s2 / both.sqrt()), (1.0 - kept / tot).max(0.0)]
 }
 
-/// Heat is let go in thin sheets, and light leaks out where the column is thin.
 pub fn heat(o: &[f64; 4]) -> f64 { 0.55 * o[2] - 0.45 * o[0] + 0.70 * o[1] }
-/// The pattern of the density.
 pub fn lumps(o: &[f64; 4], ridge: f64) -> f64 { o[0] * (1.0 - ridge).sqrt() - o[1] * ridge.sqrt() }
 
-/// The pattern at `n` places and moments spread evenly over the disc (a fixed sequence, so the same on every machine).
 pub fn sample(p: &Pattern, n: usize, f: impl Fn(&[f64; 4]) -> f64) -> Vec<f64> {
     let g = 1.1673039782614187f64; // steps of an even sequence in four dimensions (Roberts 2018)
     let a = [1.0 / g, 1.0 / (g * g), 1.0 / g.powi(3), 1.0 / g.powi(4)];

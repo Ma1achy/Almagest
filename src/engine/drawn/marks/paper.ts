@@ -1,11 +1,8 @@
-/** The surface under the marks and the medium on it. Fields, blends and the fifteen inks are the first engine's (src/render/surface.ts, palette.ts). */
 import { SLIPPED } from '../lines/galaxy/plates';
 import type { Bite, InkPage, Rgb } from '../page/index';
 
 const hex = (h: string): Rgb => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
-/** Star temperature from dust-red to periwinkle (0 to 10), then nebula rose, crimson, lilac and teal (11 to 14). */
 const PENCILS: Rgb[] = [[.5, .18, .14], [.62, .26, .12], [.68, .38, .1], [.66, .46, .12], [.58, .48, .14], [.52, .47, .22], [.34, .32, .27], [.28, .36, .44], [.18, .36, .58], [.1, .3, .62], [.26, .26, .6], [.7, .18, .4], [.74, .1, .3], [.48, .26, .58], [.12, .46, .44]];
-/** Three pencils that say how old the light is: ochre for old stars, blue for young ones, rose for glowing gas. */
 const AGES: Rgb[] = Array.from({ length: 15 }, (_, i) => i >= 11 ? [.72, .26, .38] : i >= 7 ? [.17, .33, .58] : [.66, .43, .16]);
 const PASTELS: Rgb[] = [[.8, .45, .4], [.9, .55, .4], [.94, .66, .4], [.94, .76, .45], [.93, .84, .55], [.93, .9, .7], [.92, .91, .84], [.84, .9, .95], [.7, .83, .96], [.6, .76, .97], [.66, .68, .95], [.95, .62, .74], [.93, .52, .66], [.8, .66, .92], [.6, .86, .82]];
 
@@ -13,11 +10,8 @@ export type ModeId = 'ink' | 'chalk' | 'observer' | 'white-ink' | 'pencil' | 'gr
 export interface Mode {
   id: ModeId; field: Rgb; blend: 'multiply' | 'soft-light'; grain: number; vignette: number;
   ink: Rgb; inks: readonly Rgb[]; colour: boolean;
-  /** Marks are lighter than the paper: then light is always drawn, and nothing is left bare for it. */
   light: boolean;
-  /** Tooth: how much of a light touch the hollows of the paper refuse. 0 for liquid ink. */
   tooth: number;
-  /** Flat washes under the marks. */
   washes: number;
 }
 export const MODES: Record<ModeId, Mode> = {
@@ -48,7 +42,6 @@ export function toothOf(size: number, seed: number): Float32Array {
   const one = blur(a), two = blur(blur(blur(one))), h = one.map((v, i) => (v - .5) + 1.4 * (two[i]! - .5)), order = Uint32Array.from(h, (_, i) => i).sort((p, q) => h[p]! - h[q]!), out = new Float32Array(n);
   order.forEach((i, k) => { out[i] = k / n; }); return out;
 }
-/** Dry medium: the peaks take it first. (ox, oy) carries the grain along with a mark, or is 0 to leave it in the paper. */
 export const biteOf = (tooth: Float32Array, size: number, k: number, ox = 0, oy = 0): Bite => (a, x, y) => {
   const h = tooth[((Math.round(y + oy) % size) + size) % size * size + ((Math.round(x + ox) % size) + size) % size]!, press = a * (1.25 - .25 * k), t = Math.min(Math.max((h - (1 - press)) / .22 + .5, 0), 1);
   return a * (1 - k) + k * t * Math.min(1, .55 + .5 * a);

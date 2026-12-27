@@ -1,4 +1,5 @@
 import type { Atom, Inventory } from '../../../universe/elements';
+import { densityOf } from '../../stuffs/face';
 import type { Kelvin, Pascals, Ratio } from '../units';
 
 export type MaterialTier = 'known' | 'near' | 'imagined';
@@ -18,7 +19,7 @@ export interface StructuralMaterial {
   readonly brokenRule?: string;
 }
 
-// source: src/makers/made/core/src/base/holds.rs STUFFS working stresses (<= 0.5 ultimate tensile) and densities
+// source: src/makers/made/core/src/base/holds.rs STUFFS working stresses (<= 0.5 ultimate tensile); densities from src/makers/stuffs/face.ts
 export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
   {
     id: 'basalt-slag-glass',
@@ -26,7 +27,7 @@ export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
     tier: 'known',
     imagined: false,
     workingStressPa: 9.0e7,
-    densityKgM3: 2800,
+    densityKgM3: densityOf('basalt glass'),
     maxTempK: 1150,
     shieldEffectiveness: 0.95,
     minTechLevel: 0.15,
@@ -39,7 +40,7 @@ export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
     tier: 'known',
     imagined: false,
     workingStressPa: 1.5e8,
-    densityKgM3: 2700,
+    densityKgM3: densityOf('aluminium'),
     maxTempK: 480,
     shieldEffectiveness: 0.85,
     minTechLevel: 0.25,
@@ -52,7 +53,7 @@ export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
     tier: 'known',
     imagined: false,
     workingStressPa: 2.5e8,
-    densityKgM3: 1350,
+    densityKgM3: densityOf('chitin'),
     maxTempK: 390,
     shieldEffectiveness: 1.15,
     minTechLevel: 0.28,
@@ -65,7 +66,7 @@ export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
     tier: 'known',
     imagined: false,
     workingStressPa: 5.0e8,
-    densityKgM3: 4500,
+    densityKgM3: densityOf('titanium'),
     maxTempK: 820,
     shieldEffectiveness: 0.8,
     minTechLevel: 0.35,
@@ -78,7 +79,7 @@ export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
     tier: 'known',
     imagined: false,
     workingStressPa: 6.0e8,
-    densityKgM3: 7850,
+    densityKgM3: densityOf('steel'),
     maxTempK: 950,
     shieldEffectiveness: 0.78,
     minTechLevel: 0.18,
@@ -91,7 +92,7 @@ export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
     tier: 'known',
     imagined: false,
     workingStressPa: 1.2e9,
-    densityKgM3: 1600,
+    densityKgM3: densityOf('carbon fibre'),
     maxTempK: 520,
     shieldEffectiveness: 1.05,
     minTechLevel: 0.45,
@@ -104,7 +105,7 @@ export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
     tier: 'near',
     imagined: false,
     workingStressPa: 1.8e9,
-    densityKgM3: 1500,
+    densityKgM3: densityOf('aramid'),
     maxTempK: 560,
     shieldEffectiveness: 1.1,
     minTechLevel: 0.56,
@@ -117,7 +118,7 @@ export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
     tier: 'imagined',
     imagined: true,
     workingStressPa: 2.5e10,
-    densityKgM3: 1500,
+    densityKgM3: densityOf('carbon nanotube'),
     maxTempK: 1400,
     shieldEffectiveness: 1.05,
     minTechLevel: 0.78,
@@ -131,7 +132,7 @@ export const STRUCTURAL_MATERIALS: readonly StructuralMaterial[] = [
     tier: 'imagined',
     imagined: true,
     workingStressPa: 1.0e11,
-    densityKgM3: 1600,
+    densityKgM3: densityOf('carbon'),
     maxTempK: 2200,
     shieldEffectiveness: 1.2,
     minTechLevel: 0.93,

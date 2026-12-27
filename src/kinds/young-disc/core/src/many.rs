@@ -1,5 +1,4 @@
-//! Light scattered more than once: `scatter_mc` of discs-systems/transfer.py and `Scene.many` of planet-discs-3/light.py, line by line, with the random numbers of numpy's
-//! generator (MT19937, 53 bits), so that packets fly the same ways.
+// source: discs-systems/transfer.py, planet-discs-3/light.py (NumPy MT19937)
 use crate::noise::LATK;
 use crate::grid::blur1;
 use std::f64::consts::PI;
@@ -21,12 +20,10 @@ impl Mt {
 /// Cells of the coarse copy and two densities in each, per cm of path; angles from the pole.
 pub struct Coarse { pub nr: usize, pub nt: usize, pub nf: usize, pub r: Vec<f64>, pub th: Vec<f64>, ph: Vec<f64>, ct2: Vec<f64>, edge: Vec<(f64, f64)>, pub rho: Vec<f64> }
 pub type At = (i64, usize, usize);
-/// One wavelength: k_abs, k_sca, g for the small grains and the medium ones.
 pub type Opt = [[f64; 3]; 2];
 
 fn first_not_below(v: &[f64], x: f64) -> usize { v.partition_point(|&a| a < x) }
 impl Coarse {
-    /// `sums`: rows of latitude as grid.rs `coarse` gives them, added up over the `ft` fine rows of each coarse one, from the south up; `weight`: their cos(lat) added up, times fr ff.
     pub fn new(shape: [usize; 3], by: [usize; 3], r0: f64, dl: f64, sums: &[f64]) -> Coarse {
         let (nr, nt, nf) = (shape[0] / by[0], shape[1] / by[1], shape[2] / by[2]); let [fr, ft, ff] = by; let row = nr * nf * 2 + nf;
         let r: Vec<f64> = (0..=nr).map(|i| r0 * (dl * fr as f64 * i as f64).exp()).collect(); let mut th = vec![0.0; nt + 1]; th[nt] = PI;
@@ -44,7 +41,6 @@ impl Coarse {
     pub fn of(r: Vec<f64>, th: Vec<f64>, nf: usize, rho: Vec<f64>) -> Coarse {
         let ph: Vec<f64> = (0..=nf).map(|k| 2.0 * PI * k as f64 / nf as f64).collect(); let ct2 = th.iter().map(|t| t.cos() * t.cos().abs()).collect(); let edge = ph.iter().map(|p| (p.cos(), p.sin())).collect(); Coarse { nr: r.len() - 1, nt: th.len() - 1, nf, r, th, ph, ct2, edge, rho }
     }
-    /// Distance to the next cell wall and the cell beyond it.
     #[inline(always)]
     pub fn walk(&self, x: f64, y: f64, z: f64, dx: f64, dy: f64, dz: f64, c0: At) -> (f64, At) {
         let (i, j, k) = c0; let ii = i as usize; let r = &self.r; let b = x * dx + y * dy + z * dz; let rr = x * x + y * y + z * z; let mut best = 1e30; let mut n = c0;
@@ -71,14 +67,12 @@ impl Coarse {
         let k = (y.atan2(x).rem_euclid(2.0 * PI) / (2.0 * PI) * (self.ph.len() - 1) as f64) as usize;
         (i.max(0).min(self.r.len() as i64 - 2), j.max(0).min(self.th.len() as i64 - 2) as usize, k.min(self.ph.len() - 2))
     }
-    /// One thread's packets: sums of path and of path along the three directions in each cell.
     pub fn fly(&self, opt: &Opt, packets: usize, seed: u32) -> Vec<f64> {
         let (nr, nt, nf) = (self.nr as i64, self.nt, self.nf); let mut acc = vec![0.0; self.nr * nt * nf * 4]; let mut g = Mt::new(seed); let rho = |c: At| { let o = ((c.0 as usize * nt + c.1) * nf + c.2) * 2; (self.rho[o], self.rho[o + 1]) };
         for _ in 0..packets {
             let mu = if g.f() < 0.5 { 2.0 * g.f() - 1.0 } else { 0.5 * (2.0 * g.f() - 1.0) }; let mut w = 1.0 / (0.5 + if mu.abs() < 0.5 { 1.0 } else { 0.0 });
             let f = 2.0 * PI * g.f(); let s = (1.0 - mu * mu).sqrt(); let (mut dx, mut dy, mut dz) = (s * f.cos(), s * f.sin(), mu); let e = self.r[0] * 1.0000001; let (mut x, mut y, mut z) = (e * dx, e * dy, e * dz);
             let mut c = self.locate(x, y, z); let mut order = 0;
-            // First flight: force an interaction so thin parts are sampled too.
             let mut tau = 0.0; let (mut cc, mut xx, mut yy, mut zz) = (c, x, y, z);
             loop {
                 let (t, a) = self.walk(xx, yy, zz, dx, dy, dz, cc); let q = rho(cc); tau += t * AUCM * (q.0 * (opt[0][0] + opt[0][1]) + q.1 * (opt[1][0] + opt[1][1]));
@@ -109,7 +103,6 @@ impl Coarse {
         acc
     }
 }
-/// New direction after a Henyey-Greenstein scattering.
 pub fn turn(dx: f64, dy: f64, dz: f64, g: f64, m: &mut Mt) -> (f64, f64, f64) {
     let u = m.f(); let c = if g.abs() < 1e-4 { 2.0 * u - 1.0 } else { (1.0 + g * g - ((1.0 - g * g) / (1.0 - g + 2.0 * g * u)).powi(2)) / (2.0 * g) };
     let c = c.min(1.0).max(-1.0); let s = (1.0 - c * c).sqrt(); let f = 2.0 * PI * m.f(); let (cf, sf) = (f.cos(), f.sin());
@@ -117,7 +110,6 @@ pub fn turn(dx: f64, dy: f64, dz: f64, g: f64, m: &mut Mt) -> (f64, f64, f64) {
     let q = (1.0 - dz * dz).sqrt(); (s * (dx * dz * cf - dy * sf) / q + dx * c, s * (dy * dz * cf + dx * sf) / q + dy * c, -s * cf * q + dz * c)
 }
 
-/// Least squares by Householder turns; `a` by rows of `m` columns.
 fn lstsq(mut a: Vec<f64>, mut b: Vec<f64>, m: usize) -> Vec<f64> {
     let n = b.len(); let scale: Vec<f64> = (0..m).map(|c| (0..n).map(|i| a[i * m + c].powi(2)).sum::<f64>().sqrt().max(1e-300)).collect(); for i in 0..n { for c in 0..m { a[i * m + c] /= scale[c]; } }
     for c in 0..m {
@@ -129,8 +121,6 @@ fn lstsq(mut a: Vec<f64>, mut b: Vec<f64>, m: usize) -> Vec<f64> {
     let mut x = vec![0.0; m]; for c in (0..m).rev() { let s: f64 = (c + 1..m).map(|k| a[c * m + k] * x[k]).sum(); x[c] = if a[c * m + c].abs() > 1e-14 { (b[c] - s) / a[c * m + c] } else { 0.0 }; }
     (0..m).map(|c| x[c] / scale[c]).collect()
 }
-/// The table the march reads: `flown` holds the sums of `fly` for each of three bands. Six numbers a cell (radius, latitude from the south, azimuth): ln J of three bands, flux over J of the
-/// middle band outward, along theta and round; the old code gives all bands the middle one's.
 pub fn finish(c: &Coarse, flown: &[f64], packets: usize, second: bool) -> Vec<f32> {
     let (nr, nt, nf) = (c.nr, c.nt, c.nf); let n = nr * nt * nf; let mut out = vec![0f32; n * 6]; let mut mean = vec![vec![0.0; nr * nt]; 3]; let at = |i: usize, j: usize, k: usize| (i * nt + j) * nf + k;
     for b in 0..3 {
@@ -145,7 +135,6 @@ pub fn finish(c: &Coarse, flown: &[f64], packets: usize, second: bool) -> Vec<f3
             for k in 0..nf { let o = at(i, j, k); let jj = tot[0][o].max(0.35 * wide[o].min(3.0 * m)).max(1e-12 * most); let to = at(i, nt - 1 - j, k) * 6; out[to + b] = jj.ln() as f32; if b == 1 { for q in 0..3 { out[to + 3 + q] = (tot[q + 1][o] / jj) as f32; } } }
         } }
     }
-    // Colour ratios are smooth laws of depth, so packet noise is grey.
     let l = |b: usize| -> Vec<f64> { mean[b].iter().map(|x| x.max(1e-30).ln()).collect() }; let m1 = l(1); let lr: Vec<f64> = (0..nr * nt).map(|o| (c.r[o / nt + 1] * c.r[o / nt]).sqrt().ln()).collect(); let mut x: Vec<f64> = (0..nr * nt).map(|o| m1[o] + 2.0 * lr[o]).collect();
     let top = x.iter().cloned().fold(f64::MIN, f64::max); for v in &mut x { *v -= top; }
     let f = |x: f64, y: f64| [1.0, x, x * x, y, x * y, y * y];

@@ -1,11 +1,7 @@
-//! Thin living sheets hung between bones: wings, fans, dishes, sails. Lines of the record:
-//! `web NAME CHAIN CHAIN .. hollow= sag= from= to=` spans chains whose bones are called CHAIN0, CHAIN1 ..; `blade NAME CHAIN h=.. lean= sweep=` stands on one.
 use crate::pic::Sheet; use ::body::{body::Body, bones::Fr, m::*, record::Line};
 fn line(b: &Body, fr: &[Fr], name: &str, side: f32) -> Vec<(V, V)> { let mut o = vec![]; let tag = if side > 0.0 { ".l" } else if side < 0.0 { ".r" } else { "" }; for i in 0.. { let Some(&k) = b.bones.by.get(&format!("{name}{i}{tag}")).or_else(|| b.bones.by.get(&format!("{name}{i}"))) else { break }; if i == 0 { o.push((fr[k].p, fr[k].f)); } o.push((fr[k].at(b.bones.b[k].len, 0.0, 0.0), fr[k].f)); } o }
-/// A place on a bent line at share t, by an even curve through its joints.
 fn on(l: &[(V, V)], t: f32) -> (V, V) { let x = sat(t) * (l.len() - 1) as f32; let i = (x as usize).min(l.len() - 2); let f = x - i as f32; let q = |k: i32| l[(i as i32 + k).clamp(0, l.len() as i32 - 1) as usize].0; let (a, b, c, d) = (q(-1), q(0), q(1), q(2)); let p = (b * 2.0 + (c - a) * f + (a * 2.0 - b * 5.0 + c * 4.0 - d) * (f * f) + (b * 3.0 - a - c * 3.0 + d) * (f * f * f)) * 0.5; (p, mix(l[i].1, l[i + 1].1, f)) }
 fn grid(nu: usize, nv: usize) -> Vec<[u32; 3]> { let mut t = vec![]; for j in 0..nv as u32 { for i in 0..nu as u32 { let a = j * (nu as u32 + 1) + i; let b = a + nu as u32 + 1; t.push([a, b, a + 1]); t.push([a + 1, b, b + 1]); } } t }
-/// All sheets of a body in a pose. `tone` gives a colour from the place across and along.
 pub fn sheets(b: &Body, fr: &[Fr], tone: &dyn Fn(f32, f32) -> V, thin: f32) -> Vec<Sheet> {
     let mut o = vec![]; for l in &b.lines { let sides: &[f32] = if l.pair() { &[1.0, -1.0] } else { &[0.0] }; if l.kind == "web" { for &s in sides { let c: Vec<Vec<(V, V)>> = std::iter::once(l.words.first()).flatten().map(|_| ()).flat_map(|_| l.words.iter()).map(|n| line(b, fr, n, s)).filter(|c| c.len() > 1).collect(); o.extend(span(l, &c, tone, thin)); } } else if l.kind == "blade" { for &s in sides { let c = line(b, fr, &l.words[0], s); if c.len() > 1 { o.extend(blade(l, &c, tone, thin)); } } } } o
 }

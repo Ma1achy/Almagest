@@ -1,11 +1,11 @@
 import { expect } from 'vitest';
 import type { Entry } from '../../../../src/engine/things/items';
-import type { Made } from '../../../../src/engine/kind';
+import type { Made } from '../../../../src/engine/things/kind';
 import { CORNER, HEAD_WORDS } from '../../../../src/makers/flora/pack';
 import { ballCorner } from '../../../../src/engine/surface/ball';
-import { cross, dot, unit, type V3 } from '../../../../src/ui/flight/travel';
+import { cross, dot, unit, type Vector3 } from '../../../../src/ui/flight/travel';
 
-function axis(word: number): V3 {
+function axis(word: number): Vector3 {
   // source: kind.wgsl unfolded(unpack2x16snorm(word)).
   const x = (word << 16 >> 16) / 32767, y = (word >> 16) / 32767;
   const z = 1 - Math.abs(x) - Math.abs(y), fold = Math.max(0, -z);
@@ -70,7 +70,7 @@ function bunchBounds(made: Made, entry: Entry, mesh: number) {
   for (let i = 0; i < count; i++) {
     const at = puts + 6 * i, last = words[at + 5]!, variant = last >>> 16 & 255;
     const size = (last & 65535) * 4 / 65535;
-    const place: V3 = [f[at]!, f[at + 1]!, f[at + 2]!];
+    const place: Vector3 = [f[at]!, f[at + 1]!, f[at + 2]!];
     const group = groups[Math.floor(i / each)];
     const origin = group?.at ?? [0, 0, 0];
     const distanceM = Math.hypot(...place.map((v, k) => v - origin[k]!));
@@ -123,7 +123,7 @@ function checkFarWood({ words, index }: Made, entries: Entry[], pixelM: (e: Entr
       const sideM = Math.sqrt(thin * f[at + 4]! / count);
       const variant = (words[o + 5]! >>> 16) & 3, width = .62 + .12 * variant;
       const corner = (a: number, b: number, c: number) =>
-        x.map((v, k) => sideM * (a * v + b * y[k]! + c * z[k]!)) as V3;
+        x.map((v, k) => sideM * (a * v + b * y[k]! + c * z[k]!)) as Vector3;
       return [corner(0, 0, -.5 / width), corner(0, 0, .5 / width),
         corner(.12, width, -(.12 - .08 * variant) / width), corner(.12, -width, -(.02 + .06 * variant) / width)];
     });

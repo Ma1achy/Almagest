@@ -1,35 +1,28 @@
 //! What a surface does to light. Stored as pigment, thickness and roughness for four bands: near ultraviolet 350 nm, blue 465, green 550, red 610.
-//! A picture shows three of them: red green blue, or what a bee has: green blue ultraviolet.
 use crate::{geo::*, m::*};
-/// Reflectance or passage in four bands.
-#[derive(Clone, Copy, Debug, PartialEq)] pub struct C4(pub f32, pub f32, pub f32, pub f32); // r g b uv
+#[derive(Clone, Copy, Debug, PartialEq)] pub struct C4(pub f32, pub f32, pub f32, pub f32);
 pub const NM: [f32; 4] = [610.0, 550.0, 465.0, 350.0]; const WIDE: [f32; 4] = [34.0, 38.0, 24.0, 24.0];
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Band { Eye, Bee, /** Near infrared 850 nm. */ Near }
 impl C4 { pub fn v(self, b: Band) -> V { match b { Band::Eye => V(self.0, self.1, self.2), Band::Bee => V(self.1, self.2, self.3), Band::Near => { let m = self.0; V::all((0.12 + 1.1 * m).min(0.8)) } } } pub const fn all(x: f32) -> C4 { C4(x, x, x, x) } pub fn by(self, k: f32) -> C4 { C4(self.0 * k, self.1 * k, self.2 * k, self.3 * k) } }
 pub fn bands(b: Band) -> [usize; 3] { match b { Band::Eye | Band::Near => [0, 1, 2], Band::Bee => [1, 2, 3] } }
 #[derive(Clone, Copy, Debug)] pub enum Film { None, /** One clear layer: index, thickness in nm, share of the surface it covers. */ Thin { n: f32, nm: f32, gain: f32 }, /** A twisted stack: light of one turn comes back near one wavelength (index x pitch), over a width in nm, at most `peak`. */ Twist { nm: f32, wide: f32, peak: f32 } }
 impl Film {
-    /// Share sent back in the three shown bands at an angle to the normal of cosine c.
     pub fn back(&self, c: f32, b: Band) -> V { let k = bands(b); let c = c.abs(); match *self { Film::None => O, Film::Thin { n, nm, gain } => { let ct = (1.0 - (1.0 - c * c) / (n * n)).sqrt(); let r0 = ((n - 1.0) / (n + 1.0)).powi(2); let r = r0 + (1.0 - r0) * (1.0 - c).powi(5); let g = |i: usize| { let l = NM[k[i]]; let w = WIDE[k[i]]; let ph = 12.566371 * n * nm * ct / l; let blur = (-0.5 * (ph * w / l).powi(2)).exp(); let s = 0.5 - 0.5 * ph.cos() * blur; gain * 4.0 * r * s / ((1.0 - r) * (1.0 - r) + 4.0 * r * s) }; V(g(0), g(1), g(2)) }
         Film::Twist { nm, wide, peak } => { let ct = (1.0 - (1.0 - c * c) / 2.43).sqrt(); let l0 = nm * ct; let g = |i: usize| { let l = NM[k[i]]; let s2 = wide * wide; let w = WIDE[k[i]]; let q = s2 + w * w; peak * (s2 / q).sqrt() * (-(l0 - l) * (l0 - l) / (2.0 * q)).exp() }; V(g(0), g(1), g(2)) } } } }
 #[derive(Clone, Copy, Debug)] pub enum Pat { None,
     /** Hard shell. pit: spacing of punctures in mm, deep: their depth over their width, bow: 0 round 1 crescent; grain: fine relief; dust 0..1; warm: how far the layer's colour wanders, nm. */ Shell { pit: f32, deep: f32, bow: f32, grain: f32, dust: f32, warm: f32 },
-    /** Scales of a wing, laid by the painter with this number. */ Wing(u32),
+      Wing(u32),
     /** Clear membrane: thickness nm at root and tip, waviness. */ Clear { nm: [f32; 2], wave: f32, gain: f32 },
     /** Facets of this size in mm; dark: half angle of the spot that looks at you, rad; ring: strength of the six pale copies. */ Eye { facet: f32, dark: f32, ring: f32 },
-    Petal { veins: f32 }, /** Blade with side veins (n) or, below 0, lines along it. */ Leaf { veins: f32 }, Soil, /** Stone of grains: size of a grain, mm. */ Rock { grain: f32 }, /** Growth lines of a shell and its bands. */ Snail, /** Bark or stem: lines along it. */ Stem, Skin { cell: f32, deep: f32 } }
-/// One material.
-#[derive(Clone, Copy, Debug)] pub struct Skin { /** Light sent back by pigment, and let through to the other side. */ pub kd: C4, pub kt: C4, /** Clear front: roughness, reflectance head on. */ pub r1: f32, pub f0: f32, /** Layers under it. */ pub film: Film, pub r2: f32, /** Light that goes straight through. */ pub pass: C4, /** Mean way of light between two turns inside soft flesh, mm; 0 for none. */ pub mfp: f32, pub glass: bool, pub pat: Pat, /** For hair: roughness along and round. */ pub hair: [f32; 2], /** Own light, over the mean light of the sky (so that a lamp in dusk is told in the terms of dusk). */ pub glow: C4 }
+    Petal { veins: f32 },   Leaf { veins: f32 }, Soil, /** Stone of grains: size of a grain, mm. */ Rock { grain: f32 },   Snail,   Stem, Skin { cell: f32, deep: f32 } }
+#[derive(Clone, Copy, Debug)] pub struct Skin {   pub kd: C4, pub kt: C4,   pub r1: f32, pub f0: f32,   pub film: Film, pub r2: f32,   pub pass: C4, /** Mean way of light between two turns inside soft flesh, mm; 0 for none. */ pub mfp: f32, pub glass: bool, pub pat: Pat,   pub hair: [f32; 2],   pub glow: C4 }
 pub const PLAIN: Skin = Skin { kd: C4::all(0.3), kt: C4::all(0.0), r1: 0.5, f0: 0.04, film: Film::None, r2: 0.2, pass: C4::all(0.0), mfp: 0.0, glass: false, pat: Pat::None, hair: [0.25, 0.3], glow: C4::all(0.0) };
 impl Skin { fn film_on(&self) -> bool { !matches!(self.film, Film::None) } }
-/// The surface at one point, ready for light.
 #[derive(Clone, Copy)] pub struct Lit { pub n: V, pub kd: V, pub kt: V, pub r1: f32, pub f0: f32, pub film: Film, pub r2: f32, pub pass: V, pub mfp: f32, pub glass: bool }
 pub struct At { pub p: V, pub n: V, pub ng: V, pub uv: [f32; 4], pub c: V, pub k: f32, /** Ways of mm along and mm around. */ pub du: V, pub dv: V, pub dir: V, pub px: f32 }
-/// Nearest and second nearest cell point, and the cell.
 pub fn cells(x: f32, y: f32, loose: f32) -> (f32, f32, V, f32, f32) { let (i, j) = (x.floor(), y.floor()); let (mut a, mut b) = (9.0f32, 9.0f32); let mut id = O; let (mut ox, mut oy) = (0.0, 0.0); for q in -1..2 { for p in -1..2 { let (u, v) = (i + p as f32, j + q as f32); let (dx, dy) = (u + 0.5 + loose * (hash(u, v, 1.0) - 0.5) - x, v + 0.5 + loose * (hash(u, v, 2.0) - 0.5) - y); let d = dx * dx + dy * dy; if d < a { b = a; a = d; id = V(u, v, 0.0); ox = -dx; oy = -dy; } else if d < b { b = d; } } } (a.sqrt(), b.sqrt(), id, ox, oy) }
 pub fn hash(x: f32, y: f32, z: f32) -> f32 { let mut h = (x as i32 as u32).wrapping_mul(0x8da6b343) ^ (y as i32 as u32).wrapping_mul(0xd8163841) ^ ((z * 16.0) as i32 as u32).wrapping_mul(0xcb1ab31f); h = (h ^ (h >> 15)).wrapping_mul(0x2c1b3c6d); h = (h ^ (h >> 12)).wrapping_mul(0x297a2d39); ((h ^ (h >> 15)) & 0xffffff) as f32 / 16777216.0 }
 fn tilt(n: V, du: V, dv: V, gx: f32, gy: f32) -> V { let q = n - du * gx - dv * gy; q.unit() }
-/// Nearest centre of a hexagonal net of unit spacing, and the way to it.
 fn hex(x: f32, y: f32) -> (f32, f32) { let h = 0.8660254; let f = |ox: f32, oy: f32| { let a = ((x - ox) / 1.0).round() + ox; let b = ((y - oy) / (2.0 * h)).round() * 2.0 * h + oy; (x - a, y - b) }; let (p, q) = (f(0.0, 0.0), f(0.5, h)); if p.0 * p.0 + p.1 * p.1 < q.0 * q.0 + q.1 * q.1 { p } else { q } }
 pub fn dress(s: &Skin, a: &At, wings: &[crate::wing::Paint], band: Band) -> Lit {
     let (kd, kt) = (s.kd.v(band) * a.c, s.kt.v(band) * a.c); let mut l = Lit { n: a.n, kd, kt, r1: s.r1, f0: s.f0, film: s.film, r2: s.r2, pass: s.pass.v(band), mfp: s.mfp, glass: s.glass }; let (x, y) = (a.uv[2], a.uv[3]); let (du, dv) = (a.du, a.dv);
@@ -57,19 +50,15 @@ pub fn dress(s: &Skin, a: &At, wings: &[crate::wing::Paint], band: Band) -> Lit 
     let top = (l.kd + l.kt).max3(); if top > 0.92 { let k = 0.92 / top; l.kd = l.kd * k; l.kt = l.kt * k; } l
 }
 pub fn fres(f0: f32, c: f32) -> f32 { f0 + (1.0 - f0) * (1.0 - c).max(0.0).powi(5) }
-/// Rough fronts brighten less at a glance: hollows hide each other.
 fn fresr(f0: f32, c: f32, r: f32) -> f32 { f0 + ((1.0 - 1.35 * r).max(f0) - f0) * (1.0 - c).max(0.0).powi(5) }
 fn ggx(nh: f32, a: f32) -> f32 { let a2 = a * a; let q = nh * nh * (a2 - 1.0) + 1.0; a2 / (3.14159265 * q * q) }
 fn vis(nl: f32, nv: f32, a: f32) -> f32 { let a2 = a * a; let g = |c: f32| c + (a2 + (1.0 - a2) * c * c).sqrt(); 1.0 / (g(nl) * g(nv)) }
 impl Lit {
     pub fn front(&self, nv: f32) -> f32 { let s = self.shares(nv, Band::Eye); s[0] + s[1] }
     fn shares(&self, nv: f32, b: Band) -> [f32; 4] { let c = if self.f0 > 0.0 { fresr(self.f0, nv, self.r1).max(0.10).min(0.7) } else { 0.0 }; let m = self.film.back(nv, b).lum(); let m = if m > 0.0 || !matches!(self.film, Film::None) { (m * 1.2).max(0.1) } else { 0.0 }; let (d, t) = (self.kd.lum(), self.kt.lum()); let s = c + m + d + t; if s <= 0.0 { return [1.0, 0.0, 0.0, 0.0]; } [c / s, m / s, d / s, t / s] }
-    /// Light sent from wi to v, times the cosine; and how likely `pick` is to choose wi.
     pub fn f(&self, v: V, wi: V, b: Band, flat: bool) -> (V, f32) { let nv = self.n.dot(v).max(0.02); let nl = self.n.dot(wi); let s = self.shares(nv, b); let under = if self.f0 > 0.0 { 1.0 - fresr(self.f0, nv, self.r1) } else { 1.0 }; let under2 = if s[1] > 0.0 { 1.0 - self.film.back(nv, b).max3().min(1.0) } else { 1.0 }; if nl > 0.0 { let h = (wi + v).unit(); let (nh, vh) = (self.n.dot(h).max(0.0), v.dot(h).max(0.01)); let mut o = O; let mut p = 0.0; if self.f0 > 0.0 { let a = (self.r1 * self.r1).max(0.0016); let d = ggx(nh, a); o += V::all(d * vis(nl, nv, a) * fresr(self.f0, vh, self.r1) * nl); p += s[0] * d * nh / (4.0 * vh); } if s[1] > 0.0 { let a = (self.r2 * self.r2).max(0.0016); let d = ggx(nh, a); let c = self.film.back(vh, b); o += c * (d * vis(nl, nv, a) * nl * under); p += s[1] * d * nh / (4.0 * vh); } if flat { o += self.kd * (0.31830989 * nl * under * under2); } p += s[2] * 0.31830989 * nl; (o, p) } else if flat { (self.kt * (0.31830989 * -nl * under * under2), s[3] * 0.31830989 * -nl) } else { (O, 0.0) } }
-    /// A way for the light to go on; which part it chose (0 front, 1 layers, 2 pigment, 3 through).
     pub fn pick(&self, v: V, b: Band, r: &mut Rng) -> (V, usize) { let nv = self.n.dot(v).max(0.02); let s = self.shares(nv, b); let u = r.u(); let k = if u < s[0] { 0 } else if u < s[0] + s[1] { 1 } else if u < s[0] + s[1] + s[2] { 2 } else { 3 }; if k < 2 { let a = { let q = if k == 0 { self.r1 } else { self.r2 }; (q * q).max(0.0016) }; let u = r.u(); let ct = ((1.0 - u) / (1.0 + (a * a - 1.0) * u)).max(0.0).sqrt(); let st = (1.0 - ct * ct).max(0.0).sqrt(); let t = 6.2831853 * r.u(); let (x, y) = basis(self.n); let h = (x * (st * t.cos()) + y * (st * t.sin()) + self.n * ct).unit(); ((h * (2.0 * v.dot(h)) - v).unit(), k) } else { (round(if k == 2 { self.n } else { -self.n }, r), k) } }
 }
-/// A way out of a dull surface.
 pub fn round(n: V, r: &mut Rng) -> V { let (x, y) = basis(n); let q = r.u().sqrt(); let t = 6.2831853 * r.u(); (x * (q * t.cos()) + y * (q * t.sin()) + n * (1.0 - q * q).max(0.0).sqrt()).unit() }
 /// A strand: light glances off, goes through, or turns once inside (Marschner 2003 in the energy-keeping form of d'Eon 2011 and Chiang 2016, PRIOR). x runs to the tip.
 pub struct Strand { pub h: f32, pub soak: V, v: [f32; 4], s: f32 }
@@ -84,7 +73,6 @@ impl Strand {
     fn turn(&self, co: f32) -> f32 { let eta = 1.55f32; let so2 = 1.0 - co * co; let etap = (eta * eta - so2).max(0.0).sqrt() / co.max(1e-3); (self.h / etap).asin() }
     fn np(&self, phi: f32, p: usize, gt: f32) -> f32 { let go = self.h.asin(); let d = wrap(phi - (2.0 * p as f32 * gt - 2.0 * go + p as f32 * 3.14159265)); logi(d, self.s) / (cdf(3.14159265, self.s) - cdf(-3.14159265, self.s)) }
     fn tip(so: f32, co: f32, p: usize) -> (f32, f32) { let a = 0.035f32; let (s, c) = match p { 0 => ((2.0 * a).sin(), (2.0 * a).cos()), 1 => (-a.sin(), a.cos()), 2 => (-(4.0 * a).sin(), (4.0 * a).cos()), _ => (0.0, 1.0) }; (so * c - co * s, (co * c + so * s).abs()) }
-    /// v and wi in the strand's frame. Light, already times the cosine, and likelihood.
     pub fn f(&self, v: V, wi: V) -> (V, f32) { let (so, si) = (v.0, wi.0); let (co, ci) = ((1.0 - so * so).max(1e-6).sqrt(), (1.0 - si * si).max(1e-6).sqrt()); let phi = wi.2.atan2(wi.1) - v.2.atan2(v.1); let ap = self.ap(co); let gt = self.turn(co); let sum: f32 = ap.iter().map(|a| a.lum()).sum(); let mut o = O; let mut pdf = 0.0; for p in 0..4 { let (s, c) = Strand::tip(so, co, p); let m = mp(ci, c, si, s, self.v[p]); let n = if p < 3 { self.np(phi, p, gt) } else { 0.15915494 }; o += ap[p] * (m * n); pdf += ap[p].lum() / sum * m * n; } (o, pdf) }
     pub fn pick(&self, v: V, r: &mut Rng) -> V { let so = v.0; let co = (1.0 - so * so).max(1e-6).sqrt(); let ap = self.ap(co); let sum: f32 = ap.iter().map(|a| a.lum()).sum(); let mut u = r.u() * sum; let mut p = 0; while p < 3 && u >= ap[p].lum() { u -= ap[p].lum(); p += 1; } let (s, c) = Strand::tip(so, co, p); let vv = self.v[p]; let u = r.u().max(1e-5); let ct = 1.0 + vv * (u + (1.0 - u) * (-2.0 / vv).exp()).ln(); let st = (1.0 - ct * ct).max(0.0).sqrt(); let si = (-ct * s + st * (6.2831853 * r.u()).cos() * c).max(-1.0).min(1.0); let ci = (1.0 - si * si).max(0.0).sqrt(); let go = self.h.asin(); let gt = self.turn(co); let d = if p < 3 { let (a, b) = (cdf(-3.14159265, self.s), cdf(3.14159265, self.s)); let q = a + r.u() * (b - a); 2.0 * p as f32 * gt - 2.0 * go + p as f32 * 3.14159265 - self.s * (1.0 / q.max(1e-6).min(1.0 - 1e-6) - 1.0).ln() } else { 6.2831853 * r.u() }; let phi = v.2.atan2(v.1) + d; V(si, ci * phi.cos(), ci * phi.sin()) }
 }

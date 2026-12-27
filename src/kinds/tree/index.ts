@@ -1,6 +1,6 @@
 export * from './world';
 import { tree as world } from './world';
-import { drawnKind } from '../../engine/kind';
+import { drawnKind } from '../../engine/things/kind';
 import floraWgsl from '../../makers/flora/draw.wgsl?raw';
 import treeWgsl from './draw.wgsl?raw';
 

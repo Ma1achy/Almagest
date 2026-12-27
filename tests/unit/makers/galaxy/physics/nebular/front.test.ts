@@ -6,7 +6,6 @@ import {
 } from '../../../../../../src/makers/galaxy/physics/nebular/front';
 import { packFrontMap, walkHii, type HiiRegion } from '../../../../../../src/kinds/nebula/hii/map';
 
-/** Lumpy gas: fixed plane waves in log density, no noise library needed. */
 export const lumpy = (n0: number, sigma: number, scale = 1): GasDensity => {
   const w = Array.from({ length: 40 }, (_, i) => {
     const d = octDecode((i * 0.618) % 1, (i * 0.755) % 1), k = 1.2 * 1.09 ** i / scale;
@@ -16,7 +15,6 @@ export const lumpy = (n0: number, sigma: number, scale = 1): GasDensity => {
   return (d, r) => n0 * Math.exp(sigma * w.reduce((s, x) =>
     s + x.a * Math.sin(r * (d[0] * x.k[0]! + d[1] * x.k[1]! + d[2] * x.k[2]!) + x.p), 0) / norm - sigma * sigma / 2);
 };
-/** Photons/s that leave the region, from parallel rays on a grid that is finer toward the star (`bunch`). */
 function emitted(g: HiiRegion, px: number, rays = 90, accuracy = 1, bunch = 3) {
   const axis = [0.36, 0.48, 0.8];
   const H = 1.4 * g.map.maxR, u = [0.8, -0.6, 0], v = [0.48, 0.64, -0.6];
@@ -49,10 +47,8 @@ describe('front map', () => {
     }
   });
   it('stops at the Strömgren radius in thin even gas and leaks past a cloud edge', () => {
-    // Thin gas: the front flashes out until the photons are used up.
     const m = buildFrontMap({ q: 1e49, ageMyr: 0.05, rMax: 400 }, () => 1, 4, 4000, 0.02);
     expect(m.meanR / (Math.cbrt(3 * m.qH / (4 * Math.PI * ALPHA_B)) / PC_CM)).toBeCloseTo(1, 1);
-    // Half the sky open: a wall one way, a vent the other.
     const b = buildFrontMap({ q: 1e49, ageMyr: 0.5, rMax: 30 }, (d, r) => r * d[2] > 1 ? 0.05 : 1500, 32, 200);
     const vent = b.absorbed.filter((_, i) => octDecode((i % 32 + 0.5) / 32, (Math.floor(i / 32) + 0.5) / 32)[2] > 0.7);
     expect(Math.max(...vent)).toBeLessThan(0.5);
@@ -124,7 +120,6 @@ describe('light out equals ionising light used', () => {
     expect(e.light / used).toBeLessThan(1.03);
   });
   it('for a strongly two-sided nebula', () => {
-    // Dense waist, thin poles: an hourglass (10 to 1 before neighbouring directions share their fronts).
     const b = buildFrontMap({ q: 1e48, ageMyr: 0.1, rMax: 8 }, (d, r) => 2e5 * Math.exp(-9 * d[2] * d[2]) / (1 + r * r), 64, 96);
     const lo = Math.min(...b.R), hi = Math.max(...b.R);
     const e = emitted({ map: packFrontMap(b) }, 0.02, 160, 1, 6);

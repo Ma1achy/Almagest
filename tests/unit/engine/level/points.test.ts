@@ -4,7 +4,7 @@ import { convertVector } from '../../../../src/core/camera/frames';
 import { systemFrames, twoSuns } from '../../../../src/engine/worlds/scene';
 import { asPoint } from '../../../../src/engine/level/choose';
 import { FramesNow, seen, type Seen } from '../../../../src/engine/things/items';
-import type { AnyKind, Cell, Item } from '../../../../src/engine/kind';
+import type { AnyKind, Cell, Item } from '../../../../src/engine/things/kind';
 import { standing } from '../../../../src/engine/level/stand';
 import { Things } from '../../../../src/engine/things/index';
 import { greyBall, template } from '../../../../src/kinds/template/index';

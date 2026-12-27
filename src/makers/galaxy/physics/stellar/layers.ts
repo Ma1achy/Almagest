@@ -21,7 +21,6 @@ import { dispersionH2, verticalAt } from '../gas/flow/vertical';
 import { lightPerFormed } from '../galaxy-model';
 import { params as measured } from '../data/params';
 
-/** sech^2(z / z0) has an rms height of .9069 z0. */
 export const SECH2_RMS = Math.PI / Math.sqrt(12);
 /** Radii of the height table, scene units: i / 64. */
 const ROWS = 1024;
@@ -38,7 +37,6 @@ export const HEATED = (() => {
 /** The sech^2 heights, scene units, by radius: x of the stars under 100 Myr, y of those of 100 Myr to 1 Gyr. */
 export function youngHeight(ctx: GalaxyStructureContext): (r: number) => readonly [number, number] {
   const t = ctx.gas?.tables?.vertical, g = ctx.gas?.tables?.profiles, k = ctx.gas?.kpcPerUnit ?? 1;
-  // No gas layer solved: the share of the older disc's height that their speeds give (table 6, .4 and 5 Gyr).
   if (!t || !g) { const flat = .25 * Math.max(.01, ctx.params.thick); return () => [flat, flat]; }
   const rows = Array.from({ length: ROWS }, (_, i) => {
     const kpc = Math.max(i / 64, .01) * k, h = verticalAt(t, kpc).H2.rms / 1000 / k / SECH2_RMS;
@@ -64,14 +62,12 @@ export function starLayers(ctx: GalaxyStructureContext | undefined, n: number, a
   return out;
 }
 
-/** The farthest any of those planes lies from z = 0 inside `radius`. */
 export function layerReach(ctx: GalaxyStructureContext, radius: number): number {
   const start = ctx.warpStart ?? 1.25, dr = Math.max(0, Math.min(radius, 14.4) - start), w = ctx.params.warpStrength ?? 0;
   const c = ctx.corrugation, ripple = c?.amplitudePc ? c.amplitudePc * c.waves.length / 3 / 1000 / ctx.units.kpcPerUnit : 0;
   return Math.max(0, w) * dr * dr / (1 + (ctx.warpLimit ?? .45) * dr * dr) + ripple;
 }
 
-/** Texels a side of the march's face-on map of them. */
 export const LAYER_MAP = 256;
 export function starLayerFace(ctx: GalaxyStructureContext | undefined, half: number): Uint16Array<ArrayBuffer> {
   const n = LAYER_MAP, d = 2 * half / n;

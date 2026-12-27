@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest';
-import { workerCrew, type CrewCall, type CrewReply, type CrewStep } from '../../../../src/engine/crew';
+import { workerCrew, type CrewCall, type CrewReply, type CrewStep } from '../../../../src/engine/jobs/crew';
 import { ItemIndex } from '../../../../src/engine/things/items';
-import { Jobs } from '../../../../src/engine/jobs';
-import type { AnyKind, Cell } from '../../../../src/engine/kind';
-import { inCell, Placer, placing, type NearGround } from '../../../../src/engine/place';
-import { slices } from '../../../../src/engine/slices';
+import { Jobs } from '../../../../src/engine/jobs/queue';
+import type { AnyKind, Cell } from '../../../../src/engine/things/kind';
+import { inCell, Placer, placing, type NearGround } from '../../../../src/engine/things/place';
+import { slices } from '../../../../src/engine/memory/slices';
 
 const R = 6e6, later = () => new Promise(r => setImmediate(r));
 const ground: NearGround = { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [0, 0, R + 2] };
@@ -23,7 +23,6 @@ it('shows the things of a cell as they are made, each in place of one that was t
   placer.tallies = true;
   const update = () => placer.update([row], [ground], () => ({}), () => jobs, source, 7);
   let clock = 0;
-  // Every look at the clock finds the stretch used up.
   vi.spyOn(performance, 'now').mockImplementation(() => clock += 1000);
   update();
   const seen: [number, number][] = [];

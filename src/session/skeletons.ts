@@ -1,33 +1,27 @@
 import { turnBy } from '../engine/level/stand';
 import type { FlatScene } from '../engine/debug-picture/scene';
-import type { Jobs } from '../engine/jobs';
-import type { AnyKind, Quat } from '../engine/kind';
+import type { Jobs } from '../engine/jobs/queue';
+import type { AnyKind, Quat } from '../engine/things/kind';
 import { growAsk, growing, growKey, type GrowAsk } from '../engine/things/skeleton';
 import type { Lines, Skeleton } from '../makers/skeleton';
 import type { Vec3 } from '../core/camera/frames';
 
-/** A plant in the picture whose own form is wanted. `at`: its place on the axes `axes` of a frame, from `offset`, in units of `metres`. */
-export interface Plant { by?: string; kind: AnyKind; from: object; size: number; turn: Quat; at: Vec3; heightM: number; /** Pixels a metre at its distance. */ pxPerM: number; frame: number; offset: Readonly<Vec3>; axes: readonly Readonly<Vec3>[]; metres: number }
+export interface Plant { by?: string; kind: AnyKind; from: object; size: number; turn: Quat; at: Vec3; heightM: number;   pxPerM: number; frame: number; offset: Readonly<Vec3>; axes: readonly Readonly<Vec3>[]; metres: number }
 
-/** Lower than this a plant stays its mark, px; and how far its lines may be off, or how long wood be that is left out, px. */
 export const MARK_PX = 24, MISSED_PX = 3;
-/** Most lines in a picture; over it all plants lose their finest alike, and the smallest are marks again. Plants asked for at a time, the largest in the picture first; numbers that the grown ones may hold. */
 const LINES = 24_000, PAST = 1 + 1e-9, ASKED = 24, HELD = 6_000_000;
-/** By half the wood's width, m. */
 export const WOOD = [{ fromM: .15, label: 'Wood over 30 cm', colour: 0xff2f5fa8 }, { fromM: .025, label: '5 to 30 cm', colour: 0xff5b93d8 }, { fromM: 0, label: 'Under 5 cm', colour: 0xffa9cdf0 }] as const;
 export const LEAF = { label: 'Shoots', colour: 0xff62c46a }, CROWN = { label: 'Reach of the crown', colour: 0xff8a8a8a };
 const RING = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)] as const);
 
-/** Plants as they really grew, the nearest and largest first; until one has grown it is its mark. */
 export class Skeletons {
   private readonly source;
   private readonly held = new Map<string, Skeleton>();
   private readonly names = new WeakMap<object, string>();
   private weight = 0;
-  /** Of this picture. */ drawn = 0; lines = 0; missing = 0;
+    drawn = 0; lines = 0; missing = 0;
   constructor(kinds: readonly AnyKind[], private readonly jobs: Jobs) { this.source = growing(kinds); }
 
-  /** Draws those that have grown and gives back the others. */
   draw(out: FlatScene, plants: readonly Plant[]): Plant[] {
     const { jobs, source, held } = this;
     for (const { key, made } of jobs.take<Skeleton>(source, Infinity)) { held.set(key, made); this.weight += weightOf(made); }
@@ -41,7 +35,6 @@ export class Skeletons {
       if (!had || had.heightPx < heightPx) waiting.set(name, { ask: growAsk(plant.kind, plant.from), heightPx });
     }
     this.missing = waiting.size;
-    // Behind the ground and every mark, and before what no eye sees yet (jobs.ts PERHAPS_PX).
     for (const { ask, heightPx } of [...waiting.values()].sort((a, b) => b.heightPx - a.heightPx).slice(0, ASKED)) jobs.ask(source, 'skeleton', ask, 0.1 + 0.4 * Math.min(1, heightPx / 2000));
     jobs.begin(source);
     let missedPx = MISSED_PX;
@@ -88,7 +81,6 @@ export class Skeletons {
     }
     if (!crownM) return;
     const [wideM, , topM] = crownM, crownPx = wideM * size * pxPerM;
-    // As many shoots as leave some pixels between them.
     const shoots = Math.min(leaves.length / 3, Math.floor((crownPx / (2 * missedPx)) ** 2));
     for (let i = 0; i < 3 * shoots; i += 3) { const p = put(leaves[i]!, leaves[i + 1]!, leaves[i + 2]!); out.mark(frame, p[0], p[1], p[2], LEAF.colour, 2, 1); }
     const z = (crownM[1] + topM) / 2;
@@ -96,5 +88,4 @@ export class Skeletons {
   }
 }
 const weightOf = ({ levels, leaves }: Skeleton) => levels.reduce((sum, { ends, radiiM }) => sum + ends.length + radiiM.length, leaves.length);
-/** The coarsest that is off by less, m; the finest if none is. */
 const levelFor = ({ levels }: Skeleton, offM: number): Lines => levels.find(({ errorM }) => errorM < offM) ?? levels.at(-1)!;

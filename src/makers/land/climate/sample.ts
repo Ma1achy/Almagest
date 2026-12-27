@@ -1,6 +1,6 @@
 import { phase, rate, type Moment, type Rate } from '../../../universe/time/clock';
 import { EARTH_DAY_S, EARTH_YEAR_S, TAU, atan2, clamp, cos, cross3, eastOf, mix, pow, sat } from './math';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { gridOf } from './grid';
 import type { ClimateRecord } from './record';
 import { riverSwellAt, routeRivers, type RiverNetwork } from './rivers';
@@ -48,7 +48,7 @@ export interface ClimateSample {
   readonly seaIce: number;
   readonly windEastMS: number;
   readonly windNorthMS: number;
-  readonly windMS: V3;
+  readonly windMS: Vector3;
   readonly windSpeedMS: number;
   readonly gust: number;
   readonly humidity: number;
@@ -68,7 +68,7 @@ export interface ClimateSample {
 export interface ClimateMonthEntry {
   readonly kelvin: number;
   readonly rainMm: number;
-  readonly wind: V3;
+  readonly wind: Vector3;
 }
 
 export interface BuildClimateOptions extends SolveOptions {
@@ -77,7 +77,7 @@ export interface BuildClimateOptions extends SolveOptions {
 
 export function* buildWorldClimateSteps(
   record: ClimateRecord,
-  elevationM: (dir: V3) => number,
+  elevationM: (dir: Vector3) => number,
   options: BuildClimateOptions = {},
 ): Generator<void, WorldClimate> {
   const solution = yield* solveClimateSteps(record, elevationM, options);
@@ -112,7 +112,7 @@ export function* buildWorldClimateSteps(
 
 export function buildWorldClimate(
   record: ClimateRecord,
-  elevationM: (dir: V3) => number,
+  elevationM: (dir: Vector3) => number,
   options: BuildClimateOptions = {},
 ): WorldClimate {
   const gen = buildWorldClimateSteps(record, elevationM, options);
@@ -239,7 +239,7 @@ function sampleCore(
   const windSpeedMS = Math.sqrt(windEastMS * windEastMS + windNorthMS * windNorthMS);
   const east = eastOf(dir);
   const north = cross3(dir, east);
-  const windMS: V3 = [
+  const windMS: Vector3 = [
     east[0] * windEastMS + north[0] * windNorthMS,
     east[1] * windEastMS + north[1] * windNorthMS,
     north[2] * windNorthMS,

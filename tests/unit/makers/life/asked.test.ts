@@ -3,7 +3,7 @@ import { lifeAsked } from '../../../../src/session/life-web/ask';
 import { beltsAsked } from '../../../../src/session/small-bodies/ask';
 import { climateAsked, mineralsAsked, weatherAsked } from '../../../../src/search/place-asked';
 import { livingPlanet } from '../../../../src/kinds/planet/living/of-body';
-import { wet } from '../../../../src/kinds/planet/living/record';
+import { wet } from '../../../../src/engine/worlds/living/record';
 import { NONE } from '../../../../src/universe/common';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import type { VerbAsk } from '../../../../src/session/plug/contract';

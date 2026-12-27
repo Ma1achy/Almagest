@@ -8,7 +8,7 @@ import { pageHost } from './remote.mjs';
 import { pageWords } from '../../src/ui/agent/verbs.mjs';
 
 const workers = [
-  ['/search/worker.ts', 'src/search/worker.ts'],
+  ['/search/find.worker.ts', 'src/search/find.worker.ts'],
   ['/star.worker.ts', 'src/session/workers/star.worker.ts'],
   ['/address.worker.ts', 'src/session/workers/address.worker.ts'], ['/crew.worker.ts', 'src/session/workers/crew.worker.ts'],
 ];

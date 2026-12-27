@@ -1,6 +1,3 @@
-//! Foam as a sheet in which holes open. Every place carries a number u, spread evenly over 0..1: the life left at which that place
-//! goes bare. So the white share equals the life exactly, for any mean over a footprint. Cell walls have the lowest u and last longest,
-//! which turns an old sheet into lace, then into threads and dots. One small map, read at two sizes.
 use super::noise::*;
 pub const N: usize = 1024;
 /// Size of the big read, m, and of the small one.
@@ -20,12 +17,10 @@ impl Lace {
         } }
         let mut o: Vec<u32> = (0..(N * N) as u32).collect(); o.sort_unstable_by(|a, b| v[*a as usize].total_cmp(&v[*b as usize]).then(a.cmp(b)));
         let mut u = vec![0f32; N * N]; for (r, i) in o.iter().enumerate() { u[*i as usize] = (r as f32 + 0.5) / (N * N) as f32; }
-        // third channel: lumps, for the shade of thick foam
         let mut a: Vec<[f32; 3]> = (0..N * N).map(|q| { let (x, y) = ((q % N) as f32 / N as f32, (q / N) as f32 / N as f32); let l = 0.5 * grad2w(x * 11.0, y * 11.0, seed + 20, 11) + 0.35 * grad2w(x * 29.0, y * 29.0, seed + 21, 29) + 0.25 * grad2w(x * 71.0, y * 71.0, seed + 22, 71) + 0.18 * grad2w(x * 160.0, y * 160.0, seed + 23, 160); [u[q], u[q] * u[q], l] }).collect();
         let mut lv = vec![]; let mut n = N; loop { lv.push((n, a.clone())); if n <= 4 { break; } let m = n / 2; let mut b = vec![[0f32; 3]; m * m]; for j in 0..m { for i in 0..m { for c in 0..3 { b[j * m + i][c] = 0.25 * (a[2 * j * n + 2 * i][c] + a[2 * j * n + 2 * i + 1][c] + a[(2 * j + 1) * n + 2 * i][c] + a[(2 * j + 1) * n + 2 * i + 1][c]); } } } a = b; n = m; }
         Lace { lv }
     }
-    /// The map, or a mip of it, `n` points a side.
     pub fn level(&self, n: usize) -> &[[f32; 3]] { &self.lv.iter().find(|l| l.0 == n).unwrap().1 }
     fn read(&self, x: f32, y: f32, tx: f32) -> [f32; 3] {
         let lod = (tx * N as f32).max(1.0).log2().min((self.lv.len() - 1) as f32 - 0.001); let l0 = lod as usize; let f = lod - l0 as f32; let mut r = [0.0; 3];
@@ -36,13 +31,10 @@ impl Lace {
     /// White share of the footprint fp (m) at x, y (m) for foam with `life` 0..1 left, and the lumps of its top (-1..1, fading with fp).
     pub fn cover(&self, x: f32, y: f32, life: f32, fp: f32) -> (f32, f32) {
         if life <= 0.002 { return (0.0, 0.0); }
-        let (x, y) = (x + 1.9 * grad2(x / 13.0, y / 13.0, 93), y + 1.9 * grad2(x / 13.0, y / 13.0, 94)); // no square of the map stays square
-        // near the eye the second read gives bubbles; farther off it is a wider one, so that no square of the first can be seen
+        let (x, y) = (x + 1.9 * grad2(x / 13.0, y / 13.0, 93), y + 1.9 * grad2(x / 13.0, y / 13.0, 94));
         let a = self.read(x / SIDE, y / SIDE, fp / SIDE); let near = ((0.22 - fp) * 6.0).clamp(0.0, 1.0); let (l, k, c, s) = if near > 0.0 { (FINE, 0.20 * near, 0.8, 0.6) } else { (WIDE, 0.75 * ((fp - 0.22) * 4.0).clamp(0.0, 1.0), 0.6, 0.8) };
         let b = if k > 0.0 { self.read((c * x - s * y) / l, (s * x + c * y) / l, fp / l) } else { [0.5, 0.33, 0.0] }; let u = a[0] + k * (b[0] - 0.5); let var = (a[1] - a[0] * a[0]).max(0.0) + k * k * (b[1] - b[0] * b[0]).max(0.0) + 2e-5;
-        // patches with no period at all: life moves about its mean
         let life = if fp > 0.1 { let m = 0.55 * grad2(x / 9.7, y / 9.7, 91) + 0.45 * grad2(x / 3.9, y / 3.9, 92); (life + 0.9 * life * (1.0 - life) * m).clamp(0.0, 1.0) } else { life };
-        // u is now the sum of two even spreads, 1 and k wide: turn the share wanted into the level that gives it
         let l = if k > 0.0 && life < 0.5 * k { (2.0 * k * life).sqrt() - 0.5 * k } else if k > 0.0 && life > 1.0 - 0.5 * k { 1.0 + 0.5 * k - (2.0 * k * (1.0 - life).max(0.0)).sqrt() } else { life }; (((l - u) / (12.0 * var).sqrt() + 0.5).clamp(0.0, 1.0), a[2] + 0.6 * if near > 0.0 { near * b[2] } else { k * b[2] })
     }
 }

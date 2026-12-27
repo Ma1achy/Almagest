@@ -1,13 +1,3 @@
-// Portable WebGPU (WGSL) anti-aliased pyramid PSF pass:
-//   - restrict2x: 5-tap binomial [1,4,6,4,1]/16 cubic B-spline restriction (15,552 B WG mem)
-//   - conv64Rgb: single-pass shared-memory 64x64 R2C/C2R overlap-save FFT (16,384 B WG mem)
-//                with fused cubic B-spline prolongation and chunked tile-culled bright-star gather
-//
-// Strictly within WebGPU default limits:
-//   maxComputeWorkgroupStorageSize <= 16,384 B
-//   maxComputeInvocationsPerWorkgroup <= 256
-//   maxStorageBuffersPerShaderStage <= 8 (uses 7)
-//   maxStorageBufferBindingSize <= 128 MiB
 
 struct PyramidParams {
   srcSize: vec2<u32>,
@@ -18,7 +8,7 @@ struct PyramidParams {
   coarsePadCells: i32,
   fullRadius: u32,
   coreRadius: u32,
-  flags: u32,          // bit0: hasProlong, bit1: accumulate, bit2: clampPos, bit3: copyAlpha, bit4: hasBrightGather, bits5-6: log2 of the mass table's wing stride
+  flags: u32,
   hfRadius: u32,
   coarseSize: vec2<u32>,
   coarseStride: u32,
@@ -27,10 +17,10 @@ struct PyramidParams {
 }
 
 struct BrightStar {
-  pos: vec2<f32>,      // in pixel indices: a star on a pixel centre is integral
+  pos: vec2<f32>,
   rAct: i32,
   pad0: u32,
-  flux: vec4<f32>,     // .xyz per band, scaled by footprint_gain (telescope-bright.wgsl)
+  flux: vec4<f32>,
 }
 
 struct BrightList {
@@ -66,9 +56,6 @@ fn prefixAt(p: vec2<u32>, ch: u32, side: u32) -> f32 {
   return sumsTable[(ch * side + p.y) * side + p.x];
 }
 
-// The mass tables keep whole pixels within SUMS_CORE of the kernel's centre and
-// cells of 2^shift pixels beyond (telescope-pyramid.ts buildSumsTable). Node of
-// the boundary below kernel offset b; in the wings, the next one toward the core.
 const SUMS_CORE: i32 = 64;
 fn massNode(b: i32, r: i32, shift: u32) -> i32 {
   var n = b + r;
@@ -84,7 +71,6 @@ fn edgeMass3(idx: vec2<i32>) -> vec3<f32> {
   let lo = vec2<u32>(vec2<i32>(massNode(-idx.x, r, shift), massNode(-idx.y, r, shift)));
   let hi = vec2<u32>(vec2<i32>(massNode(end.x, r, shift), massNode(end.y, r, shift)));
   let side = 2u * cfg.fullRadius + 2u;
-  // Fast path: interior pixels receive the full kernel mass with zero table reads.
   if (all(lo == vec2<u32>(0u)) && all(hi == vec2<u32>(side - 1u))) {
     return cfg.interiorMass.xyz;
   }
@@ -108,11 +94,6 @@ fn loadNormalizedSource(pLogical: vec2<i32>) -> vec3<f32> {
   return cleanFlux3(raw) / edgeMass3(idx);
 }
 
-// -----------------------------------------------------------------------------
-// Pass 1: 2x Cubic B-Spline Restriction (`restrict2x`)
-//   5-tap binomial filter [1, 4, 6, 4, 1] / 16 in x and y.
-//   Shared memory: 3 * 1296 * 4 = 15,552 B <= 16,384 B.
-// -----------------------------------------------------------------------------
 
 var<workgroup> resR: array<f32, 1296>;
 var<workgroup> resG: array<f32, 1296>;
@@ -159,13 +140,6 @@ fn restrict2x(
   dstPlane[outPos.y * cfg.dstStride + outPos.x] = vec4<f32>(acc, 0.0f);
 }
 
-// -----------------------------------------------------------------------------
-// Pass 2: Shared-Memory 64x64 R2C/C2R Overlap-Save RGB Convolution (`conv64Rgb`)
-//   + Coalesced 256-thread Output Handoff
-//   + Fused Chunked Tile-Culled Bright-Star Exact-Kernel Gather
-//   + Fused Shared-Cached 2x Cubic B-Spline Prolongation
-//   Shared memory: 2048 * 8 = 16,384 B exact.
-// -----------------------------------------------------------------------------
 
 const INV_SQRT2: f32 = 0.7071067811865475244f;
 const TWO_PI_OVER_64: f32 = 0.09817477042468103f;
@@ -246,10 +220,8 @@ fn convolve64Band(tid: u32, band: u32, wStepFwd: vec2<f32>) -> C4 {
   let otfBase = band * 2112u;
   let wStepInv = vec2<f32>(wStepFwd.x, -wStepFwd.y);
 
-  // 1. Horizontal FFT on 32 complex rows (each packs 2 real rows: even + i*odd)
   fft64x32Fwd(tid, wStepFwd);
 
-  // 2. Separate even/odd row spectra and transpose into 32 columns (kx = 0..31; kx=0 packs DC + Nyquist kx=32)
   var cEven: array<vec2<f32>, 4>;
   var cOdd: array<vec2<f32>, 4>;
   for (var q = 0u; q < 4u; q = q + 1u) {
@@ -274,7 +246,6 @@ fn convolve64Band(tid: u32, band: u32, wStepFwd: vec2<f32>) -> C4 {
   }
   workgroupBarrier();
 
-  // 3+4+5 Fused: Vertical FFT -> 2D OTF multiply -> Vertical IFFT (in registers for m > 0)
   var vc: C8;
   for (var t = 0u; t < 8u; t = t + 1u) {
     vc[t] = wgBuf[rowBase + 8u * t + sub];
@@ -341,7 +312,6 @@ fn convolve64Band(tid: u32, band: u32, wStepFwd: vec2<f32>) -> C4 {
   }
   workgroupBarrier();
 
-  // 6. Repack Hermitian spectra into 32 complex rows and transpose back
   var zOut: array<vec2<f32>, 8>;
   for (var q = 0u; q < 4u; q = q + 1u) {
     let kx = 4u * sub + q;
@@ -368,7 +338,6 @@ fn convolve64Band(tid: u32, band: u32, wStepFwd: vec2<f32>) -> C4 {
   }
   workgroupBarrier();
 
-  // 7. Horizontal IFFT on 32 complex rows, returning valid center slice k1=2..5 directly in registers
   var vh: C8;
   for (var t = 0u; t < 8u; t = t + 1u) {
     vh[t] = wgBuf[rowBase + 8u * t + sub];
@@ -424,7 +393,6 @@ fn conv64Rgb(
   @builtin(local_invocation_index) tid: u32,
   @builtin(workgroup_id) wg: vec3<u32>,
 ) {
-  // Requires coreRadius >= 16 (so valid step = 64 - 2*coreRadius <= 32).
   let r = cfg.coreRadius;
   let step = 64u - 2u * r;
   let tileOutOrigin = vec2<i32>(i32(wg.x * step), i32(wg.y * step));
@@ -471,7 +439,6 @@ fn conv64Rgb(
   workgroupBarrier();
   let outB = convolve64Band(tid, 2u, wStepFwd);
 
-  // Coalesced handoff: scatter valid step x step (<= 32 x 32) pixels into wgBuf[0..2047]
   for (var rowOff = 0u; rowOff < 2u; rowOff = rowOff + 1u) {
     let py = 2u * m + rowOff;
     if (py >= r && py < r + step) {
@@ -492,7 +459,6 @@ fn conv64Rgb(
   }
   workgroupBarrier();
 
-  // Remap all 256 threads to 32-wide coalesced output layout: 4 pixels per thread!
   let lx = tid & 31u;
   let lyBase = (tid >> 5u) * 4u;
   var pxRgb: array<vec3<f32>, 4>;
@@ -512,13 +478,12 @@ fn conv64Rgb(
   let dstX = tileOutOrigin.x + i32(lx);
   let xValid = lx < step && dstX < i32(cfg.dstSize.x);
 
-  // Optional fused cubic B-spline prolongation from coarsePlane (cached in wgBuf!)
   let hasProlong = (cfg.flags & 1u) != 0u;
   if (hasProlong) {
     let pLogOrigin = tileOutOrigin - vec2<i32>(cfg.padCells);
     let cOrigin = vec2<i32>((pLogOrigin.x >> 1) - 1, (pLogOrigin.y >> 1) - 1);
-    let cw = 19u; // covers step<=32 -> 16 coarse cells + 1 left + 2 right
-    let totalC = cw * cw; // 361 <= 1024
+    let cw = 19u;
+    let totalC = cw * cw;
     for (var ci = tid; ci < totalC; ci = ci + 256u) {
       let cy = i32(ci / cw);
       let cx = i32(ci % cw);
@@ -573,14 +538,7 @@ fn conv64Rgb(
   }
 }
 
-// -----------------------------------------------------------------------------
-// Pass 3: High-Occupancy Chunked Tile-Culled Bright-Star Exact-Kernel Gather
-//   Dedicated pass uses only 5,120 B WG mem & minimal registers for max M3 occupancy.
-//   Processes 32x32 tiles with 100% SIMD-coalesced 12 B/texel exactKernel reads.
-// -----------------------------------------------------------------------------
 
-// Cubic B-spline weights at pixels -1, 0, 1, 2 from the base pixel: the
-// raster's star footprint, so a star looks the same on either path.
 fn stellar_weights(f: f32) -> vec4<f32> {
   let g = 1.0f - f;
   return vec4<f32>(g*g*g, 4.0f - f*f*(6.0f - 3.0f*f), 4.0f - g*g*(6.0f - 3.0f*g), f*f*f) / 6.0f;
@@ -588,7 +546,7 @@ fn stellar_weights(f: f32) -> vec4<f32> {
 
 var<workgroup> bgScan: array<vec2<u32>, 256>;
 var<workgroup> bgPos: array<vec2<f32>, 128>;
-var<workgroup> bgMeta: array<vec4<f32>, 128>; // (rAct, flux.r, flux.g, flux.b)
+var<workgroup> bgMeta: array<vec4<f32>, 128>;
 var<workgroup> bgCount: u32;
 
 @compute @workgroup_size(256)
@@ -668,7 +626,6 @@ fn brightGather(
           if (dx < -rAct - 1 || dx > rAct + 2) { continue; }
           let dy0 = tileOutOrigin.y + i32(lyBase) - baseP.y;
           if (dy0 + 3 < -rAct - 1 || dy0 > rAct + 2) { continue; }
-          // Footprint weights on the four columns and rows, inside the frame.
           var wx = stellar_weights(fr.x);
           var wy = stellar_weights(fr.y);
           for (var t = 0; t < 4; t = t + 1) {
@@ -676,7 +633,6 @@ fn brightGather(
             if (q.x < 0 || q.x >= i32(cfg.dstSize.x) || abs(dx + 1 - t) > rAct) { wx[t] = 0.0f; }
             if (q.y < 0 || q.y >= i32(cfg.dstSize.y)) { wy[t] = 0.0f; }
           }
-          // Seven kernel rows serve this lane's four pixels.
           var rows: array<vec3<f32>, 7>;
           for (var m = 0; m < 7; m = m + 1) {
             let ky = dy0 - 2 + m;

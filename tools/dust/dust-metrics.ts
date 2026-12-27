@@ -50,8 +50,6 @@ export function distribution(a: number[]) {
   };
 }
 
-// Eight neighbours keep diagonal filaments together. Count the area in
-// multi-pixel components separately from the largest coherent structure.
 export function components(mask: Uint8Array, w: number) {
   const work = mask.slice();
   let covered = 0,
@@ -86,7 +84,6 @@ export function components(mask: Uint8Array, w: number) {
   };
 }
 
-// Fit log column in equal-width annuli from 1 to 3 canonical scale lengths.
 export function radialSummary(profile: number[]) {
   const fit = profile.slice(4, 12);
   const slope = sum(fit.map((t, i) => (i - 3.5) * Math.log(t))) / 42;
@@ -126,7 +123,6 @@ function face(
     totals[bin]! += t;
     counts[bin]!++;
     if (r >= rd && r < 2 * rd) {
-      // Use the predicted shock, so a bright pixel cannot select its own mask.
       const phi = Math.atan2(gy, gx);
       const phase = evalSpiralKinematics(ctx, r).dustPhaseRad;
       const ridge = evalSpiralResponse(ctx, r, phi, phase).ridge;
@@ -180,8 +176,6 @@ export function edge(tau: Float32Array, w: number, scale: number, hd: number) {
   };
 }
 
-// Integrate out the line of sight analytically. The remaining 2D marginal
-// includes the off-diagonal covariance of a tilted, elongated cloud.
 function deposit(
   map: Float32Array,
   n: number,
@@ -210,8 +204,6 @@ function deposit(
   }
 }
 
-// Independent projection of the packed catalogue using the registered
-// edge camera. Keep the original axial grid for the historical gate.
 export function matchedEdge(scene: GeneratedSplatBuffers, cam: CameraState, hd: number) {
   if (cam.width !== cam.height || cam.mode !== 'orbit') throw Error('Expected a square orbit view');
   const f = scene.splats, words = new Uint32Array(f.buffer, f.byteOffset, f.length);
@@ -225,8 +217,6 @@ export function matchedEdge(scene: GeneratedSplatBuffers, cam: CameraState, hd: 
     const position = (i: number) => view[i]! * (f[o]! - cam.panGal[0]) + view[i+1]! * (f[o+1]! - cam.panGal[1]) +
       view[i+2]! * (f[o+2]! - cam.panGal[2]);
     // Project the covariance through the local S0 perspective Jacobian.
-    // The chord integrates along the unit ray, so convert projected area
-    // into perpendicular area with the viewing cosine as well.
     const x = position(0), y = position(3);
     const depth = cam.orbitDistance ? cam.orbitDistance - position(6) : Infinity;
     if (depth <= 0) continue;
@@ -256,7 +246,6 @@ export function catalogueMetrics(scene: GeneratedSplatBuffers) {
     const meta = u[o + Word.meta]!,
       arch = metaArchetype(meta);
     const dust = arch === SplatArchetype.FRACTAL_DUST;
-    // The legacy spiral generator assigns every fifth disc ID to the thick disc.
     if (
       !dust &&
       !(
@@ -300,7 +289,6 @@ export function catalogueMetrics(scene: GeneratedSplatBuffers) {
   for (let i = 0; i < edgeMap.length; i++)
     if (Math.abs((i % n) + 0.5 - n / 2) <= scale * 2.5 * rd)
       rows[Math.floor(i / n)]! += edgeMap[i]!;
-  // For a two-sided exponential the maximum likelihood scale is mean |z|.
   const hd = sum(rows.map((t, i) => t * Math.abs(i + 0.5 - n / 2))) / scale / sum(rows);
   const hs = starMoment / light;
   const budget = scene.dustColumnBudget;
@@ -381,8 +369,6 @@ function percentile(values: number[], p: number) {
   return a[i]! + (u - i) * (a[Math.ceil(u)]! - a[i]!);
 }
 
-// The registered S5 uses the spiral preset. Preserve its solar azimuth
-// while moving to the physical observer and aiming at the centre.
 export function solarCamera(scale: number) {
   const az = Math.atan2(-.36, 1.88), x = Math.cos(az), y = Math.sin(az);
   const elevation = Math.atan2(params.sunZ, params.sunR), c = Math.cos(elevation), s = Math.sin(elevation);
@@ -406,8 +392,6 @@ export function sightlines(scene: GeneratedSplatBuffers, cam: CameraState) {
   const scale = scene.structureCtx.units.kpcPerUnit;
   function trace(l: number, b: number) {
     const polar = Math.abs(b) === 90;
-    // The camera’s right vector points along increasing solar azimuth,
-    // clockwise from the inward ray. Match the GPU’s left-to-right bins.
     const theta = Math.atan2(-y, -x) - l * Math.PI / 180;
     const angle = b * Math.PI / 180 - (polar ? 0 : Math.atan2(z, radius));
     const dx = Math.cos(theta) * Math.cos(angle), dy = Math.sin(theta) * Math.cos(angle), dz = Math.sin(angle);
@@ -444,7 +428,6 @@ export function sightlines(scene: GeneratedSplatBuffers, cam: CameraState) {
 }
 
 function cloudFit(masses: number[]) {
-  // Fit dN/dM in equal log bins. Report unresolved slopes as null.
   if (!masses.length) return { points: [], gamma: null };
   const min = Math.min(...masses), max = Math.max(...masses);
   const step = Math.log(max / min) / 10;

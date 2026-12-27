@@ -1,16 +1,13 @@
 //! Fire and smoke as words for the engine (src/made/fume.ts has the same places by name): what sort it is, then its numbers in 32 bits. Places and ways on the scene's axes, m.
-//! What the makers worked out once (the smoke's net, its depths toward sun and sky, what the fires near it give) goes over as it is, in a few bits a place.
 use crate::craft::{fire::{Entry, Jet, Smoke}, math::*, scenes::Torch, size::Burn};
 pub const JET: u32 = 4; pub const SMOKE: u32 = 5; pub const ENTRY: u32 = 6; pub const TORCH: u32 = 7;
 struct Words(Vec<u32>);
 impl Words { fn f(&mut self, x: f64) -> &mut Self { self.0.push((x as f32).to_bits()); self } fn v(&mut self, q: V) -> &mut Self { self.f(q.0).f(q.1).f(q.2) } fn u(&mut self, x: usize) -> &mut Self { self.0.push(x as u32); self } }
-/// The widest it gets.
 fn wide(j: &Jet) -> f64 { (0..=40).map(|i| j.edge(j.long * i as f64 / 40.0)).fold(0.0, f64::max) * 1.35 }
 pub fn jet(j: &Jet) -> Vec<u32> { let burn = match j.b { Burn::Solid => 0, Burn::Hydrogen => 1, Burn::Methane => 2, Burn::Kero => 3, Burn::Alcohol => 4, Burn::Storable => 5, Burn::Nuclear => 6, _ => 7 }; let mut w = Words(vec![JET]);
     w.v(j.p).v(j.dir).v(j.x).v(j.y).f(j.re).f(j.all).f(j.t0).f(j.rho).f(j.grit).f(j.mach).f(j.over).f(j.pa).f(j.speed).f(j.time).f(j.long).f(j.theta).f(j.film).f(j.on).f(wide(j)).u(j.seed as usize).u(burn).u(j.at.len()); for a in &j.at { w.f(a.0).f(a.1); } w.0 }
 /// Nothing is 0; else an eighth of a doubling a step, from 2^-14 to 2^17.
 fn eighth(x: f32) -> u32 { if x <= 0.0 { 0 } else { ((x.log2() + 14.0) * 8.0 + 1.0).round().clamp(0.0, 255.0) as u32 } }
-/// A depth of 42 is the end: steps are finest where little stands in the way.
 fn depth(x: f32) -> u32 { ((x / 42.0).clamp(0.0, 1.0).sqrt() * 255.0).round() as u32 }
 pub fn smoke(s: &Smoke, n: [usize; 3], cell: f64, dens: &[f32], pale: &[f32], sun: &[f32], sky: &[f32], glow: &[[f32; 3]]) -> Vec<u32> { let mut w = Words(vec![SMOKE]); let most = dens.iter().fold(1e-9f32, |a, &b| a.max(b));
     w.v(s.lo).u(n[0]).u(n[1]).u(n[2]).f(cell).f(s.g).f(s.fine).v(s.drift).f(most as f64).u(s.seed as usize);

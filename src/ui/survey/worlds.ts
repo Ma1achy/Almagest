@@ -1,8 +1,8 @@
 import { quantile } from '../../app/measure/frame/stats';
 import { sunOver } from '../../engine/worlds/grown';
 import { surfaceOf } from '../../engine/worlds/system/index';
-import { REACH, globe } from '../../kinds/planet/living/globe';
-import { wet } from '../../kinds/planet/living/record';
+import { REACH, globe } from '../../engine/worlds/living/globe';
+import { wet } from '../../engine/worlds/living/record';
 import { makeSystem } from '../../universe/systems/make';
 import { EARTH_KG, EARTH_M, SUN_KG, gravity, massOf, type Body, type Make, type StarSystem } from '../../universe/systems/record';
 import { bodyFaults, type Finding } from '../inspect/body-faults';

@@ -1,4 +1,3 @@
-// Reads a QR code out of a picture: flat, any size, any turn. A phone's camera app reads the bent ones.
 import { ALNUM, MASKS, formatPlaces, formatWord, frame, layout, zigzag, type Level } from './qr';
 import { GF256, mend } from './rs';
 import { sample, sizes, targets, type Grey, type Target } from './see';
@@ -38,7 +37,6 @@ function grid(g: Grey, c: Target, x: Target, y: Target, v: number, dark: 0 | 1):
   for (const q of parts) { if (mend(GF256, q, per) < 0) return null; words.push(...q.subarray(0, q.length - per)); }
   return decode(words, v);
 }
-/** Text of the first code that can be read, or null. */
 export function readQr(all: Grey): string | null {
   let tries = 0;
   for (const block of [12, 24, 6]) for (const g of sizes(all)) for (const on of [0, 1] as const) {

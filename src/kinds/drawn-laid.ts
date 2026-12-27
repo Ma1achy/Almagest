@@ -1,4 +1,4 @@
-import { drawnKind, wgslName, type AnyKind } from '../engine/kind';
+import { drawnKind, wgslName, type AnyKind } from '../engine/things/kind';
 import { OLD_MAT } from '../makers/craft/laid/dress/pass';
 import { oldWgsl } from '../makers/craft/laid/dress/text';
 import wgsl from '../makers/craft/laid/draw.wgsl?raw';

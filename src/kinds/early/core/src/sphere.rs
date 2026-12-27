@@ -1,10 +1,9 @@
-//! cloud/cmb sphere.py and the end of sheets.py: harmonics on Gauss-Legendre rings, the part of the sky that is drawn at random, and reading a map of rings.
+// source: cloud/cmb sphere.py, sheets.py
 use crate::fft::line;
 use crate::rng::{Rng, Steps};
 use crate::table::Tables;
 use std::f64::consts::PI;
 
-/// Nodes (north last, as numpy gives them) and weights.
 pub fn leggauss(n: usize) -> (Vec<f64>, Vec<f64>) {
     let (mut x, mut w) = (vec![0.0; n], vec![0.0; n]);
     for i in 0..n {
@@ -22,14 +21,11 @@ pub fn leggauss(n: usize) -> (Vec<f64>, Vec<f64>) {
     (x, w)
 }
 
-/// Numbers of l and m <= l, by m: for m, l = m..=lmax together.
 pub struct Alm { pub lmax: usize, pub re: Vec<f64>, pub im: Vec<f64> }
 impl Alm {
     pub fn new(lmax: usize) -> Alm { let n = (lmax + 1) * (lmax + 2) / 2; Alm { lmax, re: vec![0.0; n], im: vec![0.0; n] } }
-    /// Where (m, m) lies.
     fn at(&self, m: usize) -> usize { m * (2 * self.lmax + 3 - m) / 2 }
 }
-/// np.random.default_rng(seed) numbers with the power `cl`.
 pub fn gaussian(cl: &[f64], seed: u64) -> Alm {
     let n = cl.len();
     let (steps, mut g, mut a) = (Steps::new(), Rng::new(seed), Alm::new(n - 1));
@@ -56,7 +52,6 @@ fn column(m: usize, lmax: usize) -> Column {
     for q in 1..=m { lg += 0.5 * ((2 * q + 1) as f64 / (2.0 * q as f64)).ln(); }
     Column { a, b, lg }
 }
-/// Calls `f(l, value)` for the normalised polynomials of one m on one ring. A scaled recurrence, so nothing is lost to small numbers.
 #[inline(always)]
 fn polynomials(c: &Column, m: usize, lmax: usize, mu: f64, mut f: impl FnMut(usize, f64)) {
     let (mut p0, mut p1, mut sc) = (0.0, 1.0, c.lg + m as f64 * 0.5 * (1.0 - mu * mu).ln());
@@ -70,7 +65,6 @@ fn polynomials(c: &Column, m: usize, lmax: usize, mu: f64, mut f: impl FnMut(usi
         if e != 0.0 { f(q, p1 * e); }
     }
 }
-/// The map of `alm` on some rings, nlon points each. `turned`: its slope along the ring in place of itself; `down`: its slope with the angle from the pole.
 pub fn synthesise(alm: &Alm, mu: &[f64], nlon: usize) -> Vec<f64> {
     let (lmax, rows) = (alm.lmax, mu.len());
     let mut fr = vec![0.0; rows * (lmax + 1)];
@@ -113,10 +107,9 @@ pub fn analyse(map: &[f64], mu: &[f64], w: &[f64], lmax: usize) -> Alm {
     }
     a
 }
-/// a_lm of the temperature that noise bands 0..=5 do not hold (sky.py random_rest).
+// source: cloud/cmb sky.py (random_rest)
 pub fn rest(t: &Tables, seed: u64) -> Alm { gaussian(&t.get("restTT").v, seed) }
 
-/// A map of rings read between its points, by cubic splines (scipy's map_coordinates, order 3).
 pub struct Rings { q: usize, rows: usize, cols: usize, c: Vec<f64>, col0: isize, row0: isize }
 const POLE: f64 = -0.2679491924311227;
 fn prefilter(v: &mut [f64], n: usize, stride: usize) {
@@ -131,13 +124,11 @@ fn prefilter(v: &mut [f64], n: usize, stride: usize) {
     for i in (0..n - 1).rev() { v[at(i)] = POLE * (v[at(i + 1)] - v[at(i)]); }
 }
 impl Rings {
-    /// `v`: rows x cols points whose first is row `row0`, column `col0` of the whole map.
     pub fn new(mut v: Vec<f64>, rows: usize, cols: usize, row0: isize, col0: isize) -> Rings {
         for i in 0..rows { prefilter(&mut v[i * cols..(i + 1) * cols], cols, 1); }
         for j in 0..cols { prefilter(&mut v[j..], rows, cols); }
         Rings { q: 0, rows, cols, c: v, row0, col0 }
     }
-    /// At a row and column of the whole map; the column may be any turn of it.
     pub fn read(&self, row: f64, col: f64, nlon: usize) -> f64 {
         let (r, mut p) = (row - self.row0 as f64 + self.q as f64, (col - self.col0 as f64).rem_euclid(nlon as f64));
         if p > self.cols as f64 + nlon as f64 / 2.0 - self.cols as f64 / 2.0 { p -= nlon as f64; }
@@ -150,10 +141,9 @@ impl Rings {
         s
     }
 }
-/// Row and column of a direction (sheets.py lookup): rings are near even in the angle from the pole. `ang`: angles of the rings, falling.
+// source: cloud/cmb sheets.py (lookup)
 pub fn ring_of(d: [f64; 3], ang: &[f64], nlon: usize) -> (f64, f64) {
     let (th, n) = (d[2].clamp(-1.0, 1.0).acos(), ang.len());
-    // np.interp on the turned arrays: rows count from the south
     let r = if th >= ang[0] { 0.0 } else if th <= ang[n - 1] { (n - 1) as f64 } else {
         let i = ang.partition_point(|&a| a > th) - 1;
         i as f64 + (ang[i] - th) / (ang[i] - ang[i + 1])
@@ -161,10 +151,8 @@ pub fn ring_of(d: [f64; 3], ang: &[f64], nlon: usize) -> (f64, f64) {
     (r, (d[1].atan2(d[0]) / (2.0 * PI) * nlon as f64).rem_euclid(nlon as f64))
 }
 
-/// A sky of nlat rings, made piece by piece.
 pub struct Sky { pub nlat: usize, pub nlon: usize, mu: Vec<f64>, ang: Vec<f64>, rest: Option<Alm>, bend: Alm }
 impl Sky {
-    /// `bend`: the potential of the bending on `rings` rings (lens_potential), or nothing.
     pub fn new(t: &Tables, nlat: usize, seed: u64, random: bool, bend: Option<(&[f64], usize)>) -> Sky {
         let (mu, _) = leggauss(nlat);
         let ang = mu.iter().map(|m| m.acos()).collect();
@@ -176,15 +164,13 @@ impl Sky {
         let s = (1.0 - m * m).sqrt();
         [s * p.cos(), s * p.sin(), m]
     }
-    /// Over a pole a row goes on on the other side.
     fn over(&self, row: isize, col: isize) -> (usize, usize) {
         let (n, k) = (self.nlat as isize, self.nlon as isize);
         let (r, c) = if row < 0 { (-1 - row, col + k / 2) } else if row >= n { (2 * n - 1 - row, col + k / 2) } else { (row, col) };
         (r as usize, c.rem_euclid(k) as usize)
     }
-    /// dT/T of rows x cols points: the shared field to band `top`, the random rest, bent by the matter in front (sheets.py full_temperature). `field` projects directions.
+    // source: cloud/cmb sheets.py (full_temperature)
     pub fn piece(&self, row0: usize, rows: usize, col0: usize, cols: usize, field: impl Fn(&[f64]) -> Vec<f64>) -> Vec<f32> {
-        // The spline's own reach dies away by .27 a point: ten points beyond the edge leave 2e-6.
         let bent = self.bend.lmax > 0;
         let edge = if bent { 10isize } else { 0 };
         let (nr, nc) = (rows + 2 * edge as usize, cols + 2 * edge as usize);
@@ -199,7 +185,6 @@ impl Sky {
             for (v, &(r, c)) in m.iter_mut().zip(&places) { *v += s[need.binary_search(&r).unwrap() * self.nlon + c]; }
         }
         if !bent { return m.iter().map(|&v| v as f32).collect(); }
-        // slopes of the potential by differences, as np.gradient over the rings and round them
         let near: Vec<usize> = (row0.max(1) - 1..(row0 + rows + 1).min(self.nlat)).collect();
         let mu: Vec<f64> = near.iter().map(|&r| self.mu[r]).collect();
         let phi = synthesise(&self.bend, &mu, self.nlon);
@@ -221,7 +206,6 @@ impl Sky {
             let l = (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]).sqrt();
             for v in e.iter_mut() { *v /= l; }
             let (mut row, mut col) = ring_of(e, a, self.nlon);
-            // a ray bent over the pole comes back on the piece's own side
             let half = self.nlon as f64 / 2.0;
             let off = ((col - c as f64) + half).rem_euclid(self.nlon as f64) - half;
             if off.abs() > half / 2.0 && (r < 12 || r + 12 > self.nlat) { row = if r < 12 { -1.0 - row } else { 2.0 * self.nlat as f64 - 1.0 - row }; col += half; }
@@ -244,7 +228,7 @@ mod tests {
     }
 }
 
-/// Slopes of the bending's potential on `rings` rings, twice as many points in each: with the angle from the pole, then along the ring (sheets.py full_temperature; waves to l = 260).
+// source: cloud/cmb sheets.py (full_temperature)
 pub fn deflection(potential: &[f64], rings: usize) -> Vec<f32> {
     let (mu, w) = leggauss(rings);
     let mut a = analyse(potential, &mu, &w, 260.min(rings - 1));

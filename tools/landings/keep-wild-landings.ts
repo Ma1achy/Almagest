@@ -1,6 +1,3 @@
-// Finds where one lands among the plants of an alien land, by what each landing must meet, and keeps the places (src/ui/flight/wild-landings.json):
-//   npx vite-node --config vite.config.ts tools/landings/keep-wild-landings.ts
-// tests/unit/interface/wild-landings.test.ts comes down at each and checks the same causes there.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { faceOf } from '../../src/core/math/cube';
 import { convertVector, type Vec3 } from '../../src/core/camera/frames';
@@ -23,7 +20,6 @@ interface Wants { land: string; /** Height of the sinking sun, degrees. */ sunDe
 const WANTS: Record<string, Wants> = {
   'land-wild-fungi': { land: 'fungus', sunDeg: [14, 20] },
   'land-wild-roofs': { land: 'pane', sunDeg: [14, 20] },
-  // The sun has just set, so that the trees are seen to shine.
   'land-wild-lamps': { land: 'tethra', sunDeg: [-7, -4] },
 };
 const LEAST_HELD = 0.35, LEAST_SORTS = 2, AROUND_M = 60, SHORE_M = 5, CLEAR_M = 0.5;
@@ -47,7 +43,6 @@ function* worldsWith(land: string, first: World): Generator<World> {
   }
 }
 
-/** The way to the brightest sun on the ground's axes, over one turn of the world. */
 function sunOver(world: World) {
   const system = systemOf(world), frame = systemFrame(system, sceneFrame(1), [0, 0, 0]);
   const at = (seconds: number) => { const scene = placed(system, frame, steps(seconds), null); return { scene, ball: scene.spheres.find(s => s.id === world.world)! }; };

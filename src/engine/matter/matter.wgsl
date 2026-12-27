@@ -5,23 +5,21 @@
 const NO_ROW = 0xffffffffu;
 
 struct Matter {
-  sub: vec4u,      // substance rows, NO_ROW = none
-  share: vec4f,    // sum 1
-  n: vec3f,        // shading normal, on the item's axes
-  rough: f32,      // spread of slope, relief under a pixel included
-  kelvin: f32,     // 0: the engine's own temperature
-  shade: f32,      // grey factor from piece to piece, about 1
-  open: f32,       // share of the sky its own relief leaves free
+  sub: vec4u,
+  share: vec4f,
+  n: vec3f,
+  rough: f32,
+  kelvin: f32,
+  shade: f32,
+  open: f32,
   wet: f32,        // 0 to 1, from water and weather, never from the material
-  film: u32,       // a thin coat, or NO_ROW
+  film: u32,
   film_um: f32,
-  thick_m: f32,    // way through for light; 0: lets none through
-  below: u32,      // material to show where this one is worn through, or NO_ROW
+  thick_m: f32,
+  below: u32,
   lamp: vec2f,     // light of its own, from what burns behind or in it: colour temperature, K, and share of a black body's light at that heat
 }
-// What a sound meets there, a row of SKINS (engine/camera/senses/sense.ts), 1 to 6; 0: not told. A kind's matter sets it beside what it returns.
 var<private> heard_as: u32 = 0u;
-// Near an edge, this piece's own number, cosine to straight up, share of its life that has gone.
 struct Cause { edge: f32, own: f32, up: f32, age: f32 }
 
 struct MaterialRow {
@@ -29,18 +27,17 @@ struct MaterialRow {
   sub: vec4u, share: vec4f,
   film: u32, film_um: f32, rough: f32, relief: f32,
   piece: vec4f,          // length, height, depth, joint, m
-  answers: vec4f,        // to heat, water, wind, life
-  ages: vec4f,           // to touch, time, radiation; the last: how thick, coded (thin_m)
+  answers: vec4f,
+  ages: vec4f,
   own: array<f32, 10>,
 }
 struct SubstanceRow {
   sent: vec3f, index: f32,
   mirror: vec3f, metal: f32,
-  loss: vec3f, scatter: f32,   // for each metre
-  warm: vec3f, inertia: f32,   // share of a black body's light it gives off
+  loss: vec3f, scatter: f32,
+  warm: vec3f, inertia: f32,
 }
 
-// Shifted words are cut to 16 bits: the offline interpreter shifts a sign in.
 fn wide_row(x: u32) -> u32 { return select(x, NO_ROW, x == 0xffffu); }
 
 fn material_row(row: u32) -> MaterialRow {
@@ -94,16 +91,13 @@ fn substance_row(row: u32) -> SubstanceRow {
 // A thickness as one byte, 0 to 1 here: 0 is none, the rest runs evenly in the logarithm from 1 um to 0.1 m (row.ts).
 fn thin_m(code: f32) -> f32 { return select(0.0, 1e-6 * exp((code * 255.0 - 1.0) / 254.0 * 11.512925), code > 0.002); }
 
-// The bare material, before its family says how its pieces lie.
 fn matter_of(r: MaterialRow, n: vec3f) -> Matter {
   return Matter(r.sub, r.share, n, r.rough, 0.0, 1.0, 1.0, 0.0, r.film, r.film_um, thin_m(r.ages.w), NO_ROW, vec2f(0.0));
 }
 
-// Two matters side by side in one pixel, `top` on the share w of it: moss on bark, dust on stone, bare metal in worn paint. Twin: matterOver in bare.ts.
 fn matter_over(under: Matter, top: Matter, w: f32) -> Matter {
   if (w <= 0.0) { return under; }
   if (w >= 1.0) { return top; }
-  // Each side's grey factor goes with its shares, or the darker one would darken both.
   let a = (1.0 - w) * under.shade;
   let b = w * top.shade;
   var row: array<u32, 8>;
@@ -117,7 +111,6 @@ fn matter_over(under: Matter, top: Matter, w: f32) -> Matter {
   for (var i = 4u; i < 8u; i++) {
     for (var k = 0u; k < 4u; k++) { if (row[k] == row[i] && part[k] > 0.0) { part[k] += part[i]; part[i] = 0.0; } }
   }
-  // The four largest are kept.
   var o = under;
   var kept: array<u32, 4>;
   var held: array<f32, 4>;
@@ -147,14 +140,11 @@ fn matter_over(under: Matter, top: Matter, w: f32) -> Matter {
   return o;
 }
 
-// Light in living things, beside their Matter: zero, and then the light laws are as ever, unless a kind's K_matter writes it, at every point again. For skins, webs, hair and living light whose colours a maker gave.
 struct TissueLight {
   soft: vec3f,      // light that has wandered in a skin forgets its small slopes: how far, for each channel, 0 to 1
-  front: f32,       // mirrored straight on by its clear surface; 0: by its substances' index
-  plain: vec3f,     // the slope it then leaves by, on the item's axes
-  strand: vec3f,    // a hair: the way it runs, on the item's axes
-  // A hair whose light is worked out from what is in it (matter-light.wgsl, `fur_light`): what its cortex takes on the way of one radius, of each of three colours; spread along and round it, share of
-  // its width that is pith, how that scatters; lean of its scales, water on it, how far across it one looks, 1 if this is one; and what the three colours are in the bands.
+  front: f32,
+  plain: vec3f,
+  strand: vec3f,
   takes: vec3f, spread: vec4f, film: vec4f, colours: mat3x3f,
 }
 var<private> tissue: TissueLight;

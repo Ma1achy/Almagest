@@ -4,12 +4,10 @@
 // In the uniform: band: turn of the map, equator over pole, how much its relief shows, how far white cloud casts a shadow; dark.w: 0 columns, 1 the closed form of beyond.py, 2 that of one with its own heat;
 // red: rows of the map, steps of cloud and of dye less one, greatest slope; pale.w: warmth of its tops; gas: day, night, east shift of the hottest place, columns of clearings
 // (0: none), or warmth of cloud and of gaps for the last, and the scale height of its air; sand: least and greatest warmth of the table of heat, width of its twilight, how far the day clears its cloud.
-// Its axes are those of its ground with the second turned about: the scene's are mirrored against space, and its longitudes grow to the east.
 fn giant_axes(v: vec3f) -> vec3f { return life_ground(v) * vec3f(1.0, -1.0, 1.0); }
 fn giant_view(v: vec3f) -> vec3f { return life_view(v * vec3f(1.0, -1.0, 1.0)); }
 
 struct GiantHit { cover: f32, far: f32, at: vec3f, n: vec3f, off: f32 }   // km; off: how far the ray passes from the middle, 1 at the edge; the place in its equatorial radii and its normal, on its axes
-// It is flattened: along its pole all is drawn out until it is round, and the ray with it. All from the ray's way past the middle, which is exact from any distance.
 fn giant_meet(b: Ball, id: vec2u, d: vec3f, pixel: f32) -> GiantHit {
   var o = GiantHit();
   let p = (vec2f(id) + 0.5 - 0.5 * view.size) / view.focal;
@@ -21,7 +19,6 @@ fn giant_meet(b: Ball, id: vec2u, d: vec3f, pixel: f32) -> GiantHit {
   }
   let inv = living.band.y;
   let k = b.dist / b.radius;
-  // life_ground alone: a cross product turns its sign with a mirrored axis.
   let g = life_ground(m);
   let c = vec3f(g.xy * inv, g.z) * k;
   let way = life_ground(d);
@@ -30,7 +27,6 @@ fn giant_meet(b: Ball, id: vec2u, d: vec3f, pixel: f32) -> GiantHit {
   let off = length(c) / sqrt(ww);
   let wider = length(vec3f(c.xy * inv, c.z)) / max(length(c), 1e-12);
   let eye = life_ground(-b.dir) * k;
-  // At the edge it is seen in the middle of the part that covers the pixel, not on the rim, where a law of light can peak.
   let size = pixel * k * wider / sqrt(ww);
   o.cover = clamp(0.5 + (1.0 - off) / size, 0.0, 1.0);
   let inner = max(min(off, 1.0 - 0.5 * o.cover * size), 0.0);
@@ -49,7 +45,7 @@ fn giant_map(n: vec3f, layer: i32, level: f32) -> vec4f {
   return textureSampleLevel(t_weather, smooth_wrap, vec2f(atan2(n.y, n.x) / (2.0 * PI_L) + living.band.x, asin(clamp(n.z, -1.0, 1.0)) / PI_L + 0.5), layer, level);
 }
 fn giant_tile(column: f32, row: f32, f: vec2f) -> vec3f { return textureSampleLevel(t_cloud, smooth_wrap, (vec2f(column * 80.0, row * 32.0) + 0.5 + f) / vec2f(1920.0, 480.0), 0, 0.0).rgb; }
-struct GiantSeen { row: f32, part: f32, at: vec2f }   // which angle between star and eye, and the place on the disc by them
+struct GiantSeen { row: f32, part: f32, at: vec2f }
 fn giant_between(m0: f32, m1: f32, between: f32) -> GiantSeen {
   let ca = clamp(between, -1.0, 1.0);
   let u = (m0 - m1 * ca) / sqrt(max(1.0 - ca * ca, 1e-12));
@@ -60,7 +56,6 @@ fn giant_between(m0: f32, m1: f32, between: f32) -> GiantSeen {
   while (k < 13u && PHASES[k + 1u] < a) { k++; }
   return GiantSeen(f32(k), (a - PHASES[k]) / (PHASES[k + 1u] - PHASES[k]), vec2f((asin(clamp(u, -1.0, 1.0)) / PI_L + 0.5) * 79.0, asin(min(v, 1.0)) / (0.5 * PI_L) * 31.0));
 }
-// Light of the column between those on the axes of cloud and dye, over a white face turned to the star and over giant_day.
 fn giant_column(s: GiantSeen, cloud: f32, dye: f32) -> vec3f {
   let i = min(floor(cloud), living.red.y - 1.0);
   let j = min(floor(dye), living.red.z - 1.0);
@@ -71,11 +66,10 @@ fn giant_column(s: GiantSeen, cloud: f32, dye: f32) -> vec3f {
   let r = s.row + 1.0;
   return mix(one, mix(mix(giant_tile(first, r, s.at), giant_tile(first + 1.0, r, s.at), f.y), mix(giant_tile(next, r, s.at), giant_tile(next + 1.0, r, s.at), f.y), f.x), s.part);
 }
-// Share of the star's light, smooth over the edge of day.
 fn giant_day(m0: f32) -> f32 { let x = m0 / 0.025; return 0.025 * (log(1.0 + exp(-abs(x))) + max(x, 0.0)); }
 fn giant_heat(kelvin: f32) -> vec3f { return exp(tab_at(2, (kelvin - living.sand.x) / (living.sand.y - living.sand.x))); }
 
-// A deep cloud that scatters evenly (Hapke's two streams), over the light on a face turned to the star, by pi: beyond.py `reflect`.
+// source: cloud/planet-giants beyond.py (reflect, Hapke two-stream)
 fn giant_deep(w: f32, mu: f32, mu0: f32, law: f32) -> f32 {
   let g = sqrt(max(1.0 - w, 0.0));
   let m = max(mu, 1e-3);
@@ -92,7 +86,7 @@ fn giant_both(mu: f32, mu0: f32, clear_law: f32, cover: f32) -> vec3f {
   return o;
 }
 
-// The noise of the old weather (weather.py `fbm` of four octaves), for its aurora: zero in the mean, one in the spread.
+// source: cloud/planet-giants weather.py (fbm)
 fn giant_hash(p: vec3i, s: i32) -> u32 {
   var h = bitcast<u32>(p.x * 374761393 + p.y * 668265263 + p.z * 1440662683 + s * 1274126177);
   h = (h ^ (h >> 15u)) * 2246822519u;
@@ -111,7 +105,6 @@ fn giant_fbm(at: vec3f, s: i32) -> f32 {
       let e = vec3u(c >> 2u, (c >> 1u) & 1u, c & 1u);
       let g = giant_hash(i + vec3i(e), s + 101 * k) % 12u;
       let q = f - vec3f(e);
-      // Twelve ways to the edges of a cube.
       let x = select(1.0, -1.0, (g & 1u) == 1u);
       let y = select(1.0, -1.0, (g & 2u) == 2u);
       let way = select(select(vec3f(0.0, x, y), vec3f(x, 0.0, y), g < 8u), vec3f(x, y, 0.0), g < 4u);
@@ -123,11 +116,9 @@ fn giant_fbm(at: vec3f, s: i32) -> f32 {
   }
   return o * 3.75 / 1.19242;
 }
-// Aurora over an even light of its lines: ovals about the poles of a tilted field, a thin shell that brightens toward the limb.
 fn giant_aurora(n: vec3f, m1: f32) -> f32 {
   var o = 0.0;
   for (var k = 0; k < 2; k++) {
-    // The pole of the field: 74 north at 180 east, 83 south at 20 east.
     let c = select(vec3f(0.11451956, 0.04168171, -0.99254615), vec3f(-0.27563736, 0.0, 0.96126170), k == 0);
     let to = dot(n, c);
     if (to < 0.9) { continue; }
@@ -179,7 +170,7 @@ fn giant_night(n: vec3f, v: vec3f, m1: f32, foot: f32, km: f32) -> vec3f {
   if (any(flash > vec3f(0.0))) { o += flash * giant_flashes(n, v, foot, km); }
   return o;
 }
-// Air that a puffy one loses: thick near it, then blown from the star into a curved tail. beyond.py `tail_light`: 70 steps through 14 radii.
+// source: cloud/planet-giants beyond.py (tail_light)
 fn giant_tail(b: Ball, hit: GiantHit, d: vec3f, id: vec2u) -> vec3f {
   let glow = ball_glow(0u);
   if (all(glow <= vec3f(0.0)) || view.sources == 0u) { return vec3f(0.0); }
@@ -189,7 +180,6 @@ fn giant_tail(b: Ball, hit: GiantHit, d: vec3f, id: vec2u) -> vec3f {
   let past = eye + near * way;
   if (dot(past, past) > 196.0) { return vec3f(0.0); }
   let from_star = -giant_axes(sun_way(BodyPoint(b.id, giant_view(-way), -1.0, 0.0), 0u));
-  // Its orbit runs in the plane of its equator: the tail falls back along it.
   let side = normalize(cross(vec3f(0.0, 0.0, 1.0), from_star));
   let third = cross(side, from_star);
   let jitter = fract(52.9829189 * fract(dot(vec2f(id), vec2f(0.06711056, 0.00583715))));
@@ -226,7 +216,6 @@ fn giant_fine(n: vec3f, level: f32) -> vec4f { return textureSampleLevel(t_waves
 // n, v, s: the place, the ways to the eye and the star, on the giant's axes; foot: a pixel in radii.
 fn giant_piece(n: vec3f, v: vec3f, s: vec3f, foot: f32) -> GiantPiece {
   if (living.gusts.w < 0.5) { return GiantPiece(0.0, vec4f(0.0), 1.0); }
-  // Its axes are those of the map, which may lie turned on the giant.
   let a = 2.0 * PI_L * living.band.x;
   let turn = mat3x3f(vec3f(cos(a), sin(a), 0.0), vec3f(-sin(a), cos(a), 0.0), vec3f(0.0, 0.0, 1.0));
   let p = turn * n;
@@ -237,7 +226,6 @@ fn giant_piece(n: vec3f, v: vec3f, s: vec3f, foot: f32) -> GiantPiece {
   let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
   let part = smoothstep(0.01, 0.06, edge) * smoothstep(-0.2, 0.2, dot(p, cross(living.east.xyz, living.north.xyz)));
   if (part <= 0.0) { return GiantPiece(0.0, vec4f(0.0), 1.0); }
-  // The ray meets the raised tops, not the ball under them.
   let to = turn * v;
   var at = p;
   var seen = giant_fine(at, level);
@@ -245,11 +233,9 @@ fn giant_piece(n: vec3f, v: vec3f, s: vec3f, foot: f32) -> GiantPiece {
   let way = turn * s;
   let m0 = dot(at, way);
   if (m0 <= 0.0) { return GiantPiece(part, seen, 1.0); }
-  // Light on slopes, over two texels.
   let step = max(texel, foot);
   let rise = vec2f(giant_fine(at + living.east.xyz * step, level).z - giant_fine(at - living.east.xyz * step, level).z, giant_fine(at + living.north.xyz * step, level).z - giant_fine(at - living.north.xyz * step, level).z) * living.gusts.y / (2.0 * step);
   let slope = clamp(1.0 - (rise.x * dot(way, living.east.xyz) + rise.y * dot(way, living.north.xyz)) / max(m0, 0.04), 0.1, 2.2);
-  // Past taller cloud toward the star, soft over 4 km.
   let flat_ = way - m0 * at;
   let side = flat_ / max(length(flat_), 1e-3);
   let tan_ = m0 / max(length(flat_), 1e-3);
@@ -279,7 +265,6 @@ fn giant_light(b: Ball, hit: GiantHit, d: vec3f, foot: f32) -> vec3f {
   let place = BodyPoint(b.id, giant_view(hit.at / r), -1.0, (r - 1.0) * b.radius);
   var o = vec3f(0.0);
   if (living.dark.w > 0.5) {
-    // Unlike any near by: cover of cloud and noise from the map, light in closed form, and its own heat.
     let cloud = raw.x * 4.0 - 1.5;
     let noise = raw.y * 8.0 - 4.0;
     var hot = 0.0;
@@ -325,19 +310,16 @@ fn giant_light(b: Ball, hit: GiantHit, d: vec3f, foot: f32) -> vec3f {
     let seen = giant_between(m0, m1, dot(v, s));
     var sent = giant_column(seen, cloud, dye);
     if (hole.x > 0.0) {
-      // Dry air that sinks: no cloud, blue over a dark deep.
       let at = living.gas.w;
       let one = mix(giant_tile(at, seen.row, seen.at), giant_tile(at + 1.0, seen.row, seen.at), hole.y);
       sent = mix(sent, mix(one, mix(giant_tile(at, seen.row + 1.0, seen.at), giant_tile(at + 1.0, seen.row + 1.0, seen.at), hole.y), seen.part), hole.x);
     }
     var day = 1.0;
     if (c > 1e-3) {
-      // Light on slopes, gone before the day's edge and the limb.
       let q = clamp((m0 - 0.04) / 0.25, 0.0, 1.0) * clamp((m1 - 0.1) / 0.3, 0.0, 1.0);
       day *= clamp(1.0 - living.band.z * q * (rise.x * (n.x * s.y - n.y * s.x) / c + rise.y * (c * s.z - n.z * dot(n.xy, s.xy) / c)) / max(m0, 0.06), 0.35, 1.7);
     }
     if (living.band.w > 0.0 && m0 > 0.03) {
-      // White cloud high above the deck throws its shadow down-sun.
       for (var e = 0; e < 3; e++) {
         let q = living.band.w * (0.55 + 0.45 * f32(e)) / max(m0, 0.12);
         let h = giant_map(normalize(n + (s - m0 * n) * q), 0, level).x * living.red.y;
@@ -347,7 +329,6 @@ fn giant_light(b: Ball, hit: GiantHit, d: vec3f, foot: f32) -> vec3f {
     if (i == 0u) { day = mix(day, near.lit, near.part); }
     o += l.light / PI_L * sent * day * giant_day(m0);
   }
-  // Light of its rings on it, by the cloud's own colour at a middling angle: 15 latitudes by 8 hours from noon.
   if (view.sources > 0u) {
     let s = giant_axes(sun_way(place, 0u));
     let q = vec2f(acos(clamp(dot(n.xy, s.xy) / max(c * length(s.xy), 1e-9), -1.0, 1.0)) / PI_L * 6.999, clamp(asin(clamp(n.z, -1.0, 1.0)) / PI_L + 0.5, 0.0, 1.0) * 13.999);
@@ -358,11 +339,9 @@ fn giant_light(b: Ball, hit: GiantHit, d: vec3f, foot: f32) -> vec3f {
     if (any(shine > vec3f(0.0))) { o += shine * giant_column(GiantSeen(4.0, 0.0, vec2f(39.75, 5.905)), cloud, dye) * (0.75 + 0.25 * m1) * (1.0 - exp(-4.0 * max(m1, 0.0))); }
   }
   o += giant_night(n, v, m1, foot, b.radius);
-  // What it does not send back it gives off as warmth; where cloud is thin that comes from below, and is warmer.
   let white = giant_column(GiantSeen(1.0, 0.0, vec2f(39.5, 0.0)), cloud, dye);
   return o + clamp(1.0 - white, vec3f(0.0), vec3f(1.0)) * giant_heat(living.pale.w + 7.0 * (1.0 - raw.x));
 }
-// Air over the edge of one without columns: light that grazes a shell which thins outward.
 fn giant_rim(b: Ball, hit: GiantHit, d: vec3f) -> vec3f {
   if (living.dark.w < 0.5 || living.band.y > 1.0 || hit.off <= 1.0 || hit.off > 1.26) { return vec3f(0.0); }
   let v = giant_axes(-d);

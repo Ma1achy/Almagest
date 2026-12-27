@@ -1,6 +1,6 @@
 import { failed, type Result } from '../../core/result';
 import type { Moment } from '../../universe/time/clock';
-import { looseMassKg, type Body, type StarSystem, type V3 } from '../../universe/systems/record';
+import { looseMassKg, type Body, type StarSystem, type Vector3 } from '../../universe/systems/record';
 import { buildStationsForPeople, type SpaceWorkBrief } from './design/briefs';
 import type { SpaceWorkFault } from './faults';
 import {
@@ -63,15 +63,15 @@ export interface EvaluatedGreatWork {
 export interface SingleWorkMultiLevelView {
   readonly address: string;
   readonly mark: {
-    readonly positionM: V3;
+    readonly positionM: Vector3;
     readonly spanM: Metres;
     readonly massKg: Kilograms;
     readonly powerW: Watts;
     readonly heatOutW: Watts;
   };
   readonly box: {
-    readonly positionM: V3;
-    readonly boundingBoxM: V3;
+    readonly positionM: Vector3;
+    readonly boundingBoxM: Vector3;
     readonly massKg: Kilograms;
     readonly powerW: Watts;
     readonly heatOutW: Watts;

@@ -1,4 +1,4 @@
-//! cloud/cmb cluster.py, by line: the hot gas of two clusters that have just gone through each other, and the marks it leaves on the background.
+// source: cloud/cmb cluster.py
 use crate::noise::fbm;
 use crate::table::{interp, Tables};
 
@@ -17,7 +17,6 @@ fn upp(x: f64) -> f64 { let c = 1.177 * x; 8.403 / (c.powf(0.3081) * (1.0 + c.po
 pub fn merger(t: &Tables, w: usize, h: usize, step: f64, row: usize, rows: usize, n: usize) -> Vec<f32> {
     let (z, seed, zmax) = (0.3f64, 11i64, 3.6);
     let far = t.one("far", 0);
-    // distance at which ln(1 + z) is reached
     let ln = &t.get("lnz").v;
     let even: Vec<f64> = (0..ln.len()).map(|i| i as f64 * far).collect();
     let d = interp(z.ln_1p(), ln, &even) / (1.0 + z);
@@ -31,7 +30,6 @@ pub fn merger(t: &Tables, w: usize, h: usize, step: f64, row: usize, rows: usize
         let mut o = [0f64; 4];
         for q in 0..n {
             let z = -zmax + (q as f64 + 0.5) * dz;
-            // far from both there is nothing: the wander of the noise is under half a Mpc
             if c.iter().all(|c| ((x - c[0]).powi(2) + (y - c[1]).powi(2) + (z - c[2]).powi(2)).sqrt() > 5.0 * c[3] + 0.8) { continue; }
             let v = [1i64, 2, 3].map(|o| { let f = o as f64; 0.10 * fbm(x * 1.6 + f, y * 1.6, z * 1.6 - f, seed + 3 * o, 6.0, 0.6) });
             let lump = fbm(x * 4.0 + 5.0, y * 4.0, z * 4.0, seed + 31, 7.0, 0.68);
@@ -45,7 +43,6 @@ pub fn merger(t: &Tables, w: usize, h: usize, step: f64, row: usize, rows: usize
                 let mut p = c[4] * upp(r) * (0.16 * lump * (r * 4.0 + 0.3).min(1.0)).exp();
                 let mut kt = 9.5 * (c[3] / 1.2).powi(2) * 1.35 * (r / 0.045 + 0.45) / (r / 0.045 + 1.0) / (1.0 + (r / 0.6).powi(2)).powf(0.45);
                 if k == 0 {
-                    // bow shock: a cap whose near side is squeezed and heated
                     let (sx, sy, sz) = (x + 0.4 * v[0] - sh[0], y + 0.4 * v[1] - sh[1], z + 0.4 * v[2]);
                     let rs = (sx * sx + sy * sy + sz * sz).sqrt();
                     let (mu, e) = ((sx * sh[2] + sy * sh[3]) / rs.max(1e-6), (sh[4] - rs) / 0.18);

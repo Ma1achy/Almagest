@@ -13,7 +13,6 @@ it('loads under 130 kB before the first picture, without the photograph, the ste
     build: { write: false, target: 'es2022', rollupOptions: { input: { main: resolve(root, 'index.html') } } },
   }) as Rollup.RollupOutput;
   const chunks = new Map(result.output.filter(o => o.type === 'chunk').map(o => [o.fileName, o as Rollup.OutputChunk]));
-  // What the page fetches by its static imports alone.
   const first = new Set<Rollup.OutputChunk>();
   const need = (chunk: Rollup.OutputChunk) => {
     if (first.has(chunk)) return;
@@ -45,9 +44,8 @@ it('does not make the first mark wait for the makers of the ground and what stan
     for (const name of chunk.imports) need(chunks.get(name)!);
   };
   for (const chunk of chunks.values()) if (chunk.isEntry) need(chunk);
-  // Modules that left no code behind were only named.
   const modules = [...first].flatMap(c => Object.entries(c.modules).filter(([, m]) => m.renderedLength).map(([id]) => id));
   expect(modules.length).toBeGreaterThan(50);
-  expect(modules.filter(id => /(?:src\/session\/map\/system\.ts|src\/session\/bare\/system-charts\.ts|src\/session\/map\/paths\.ts|src\/session\/map\/names\.ts)$/.test(id))).toEqual([]);
+  expect(modules.filter(id => /(?:src\/session\/map\/system\.ts|src\/session\/map\/charts\.ts|src\/session\/map\/paths\.ts|src\/session\/map\/names\.ts)$/.test(id))).toEqual([]);
   expect(modules.filter(id => /src\/(makers\/(made|alien|flora|fauna|land|ground)|kinds\/planet\/requests|session\/things\/index|search\/fields?\b)|src\/session\/world-fields\/climate\/fields|src\/session\/world-fields\/minerals\/fields|src\/session\/world-fields\/weather\/fields|src\/session\/things\/crew/.test(id))).toEqual([]);
 }, 300000);

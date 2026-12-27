@@ -9,17 +9,17 @@ import { triageRules } from '../../tools/rules-triage.mjs';
 type Files = Record<string, string>;
 const found = (files: Files) => places(new Map(Object.entries(files)));
 const rules = (files: Files) => found(files).map(p => p.rule);
-const there: Files = { 'src/session/universe.ts': 'export type Stage = 1;', 'src/core/sum.ts': 'export const sum = (a: number, b: number) => a + b; export const all = (a: number[]) => a[0];', 'src/engine/pack.ts': 'export const pack = (a: number) => a;', 'src/engine/w.worker.ts': 'export interface Reply { a: number }', 'src/engine/s.ts': "new Worker(new URL('./w.worker.ts', import.meta.url));", 'src/ui/drawing/screen.ts': 'export const screen = 1;', 'src/engine/kind.ts': 'export type Kind = 1;', 'src/core/random/rng.ts': 'export const rng = 1;', 'src/kinds/tree/index.ts': 'export const tree = 1;', 'src/kinds/tree/bark.wgsl': 'const b = 1;' };
+const there: Files = { 'src/session/universe.ts': 'export type Stage = 1;', 'src/core/sum.ts': 'export const sum = (a: number, b: number) => a + b; export const all = (a: number[]) => a[0];', 'src/engine/pack.ts': 'export const pack = (a: number) => a;', 'src/engine/w.worker.ts': 'export interface Reply { a: number }', 'src/engine/s.ts': "new Worker(new URL('./w.worker.ts', import.meta.url));", 'src/ui/drawing/screen.ts': 'export const screen = 1;', 'src/engine/things/kind.ts': 'export type Kind = 1;', 'src/core/random/rng.ts': 'export const rng = 1;', 'src/kinds/tree/index.ts': 'export const tree = 1;', 'src/kinds/tree/bark.wgsl': 'const b = 1;' };
 
 describe('each rule catches what is planted against it', () => {
   it.each<[Rule, string, string]>([
-    ['layer', 'src/core/a.ts', "import type { Kind } from '../engine/kind';"],
-    ['layer', 'src/core/b.ts', "export * from '../engine/kind';"],
-    ['layer', 'src/core/c.ts', "const k = await import('../engine/kind');"],
-    ['layer', 'src/core/d.ts', "let k: import('../engine/kind').Kind;"],
+    ['layer', 'src/core/a.ts', "import type { Kind } from '../engine/things/kind';"],
+    ['layer', 'src/core/b.ts', "export * from '../engine/things/kind';"],
+    ['layer', 'src/core/c.ts', "const k = await import('../engine/things/kind');"],
+    ['layer', 'src/core/d.ts', "let k: import('../engine/things/kind').Kind;"],
     ['kinds', 'src/kinds/fern/index.ts', "import { tree } from '../tree';"],
     ['layer', 'src/engine/a.ts', "import { screen } from '../ui/drawing/screen';"],
-    ['layer', 'src/makers/tree/a.ts', "import type { Kind } from '../../engine/kind';"],
+    ['layer', 'src/makers/tree/a.ts', "import type { Kind } from '../../engine/things/kind';"],
     ['layer', 'src/makers/a.wgsl', '// #import ../kinds/tree/bark.wgsl'],
     ['place', 'src/things/a.ts', 'export const thing = 1;'],
     ['chance', 'src/ui/b.ts', 'const x = Math.random();'],
@@ -100,7 +100,7 @@ describe('a shared file names no system', () => {
     ['src/ui/agent/serve.ts', 'const served = { gusts: () => 1 };', 'has the verb gusts'],
     ['src/ui/verbs.mjs', "const entries = [['gusts', '', 'Say the gusts', 'gusts']];", 'has the verb gusts'],
     ['src/universe/common.ts', 'export const LAWS = { gusts: { usual: 1 } } as const;', 'has the setting gusts'],
-    ['src/engine/debug-views.ts', "export const views = [view('gusts', 'Gusts', 'Show gusts.')];", 'has the view gusts'],
+    ['src/engine/views/debug/views.ts', "export const views = [view('gusts', 'Gusts', 'Show gusts.')];", 'has the view gusts'],
     ['src/ui/a.ts', "import plug from '../makers/wind/plug';", 'imports wind/plug.ts'],
   ])('%s: %s', (file, text, what) => { expect(said({ [file]: text }).filter(([rule]) => rule === 'plug')).toEqual([['plug', what]]); });
   it.each<[string, string]>([
@@ -113,7 +113,7 @@ describe('what is allowed passes', () => {
     ['src/core/a.ts', "import { rng } from './random/rng';"],
     ['src/core/turn.ts', 'export const PI = 3.141592653589793;'],
     ['src/core/math/dynamics-units.ts', 'export const G = 4.30091e-6, H0 = 0.0677;'],
-    ['src/kinds/fern/index.ts', "import type { Kind } from '../../engine/kind';"],
+    ['src/kinds/fern/index.ts', "import type { Kind } from '../../engine/things/kind';"],
     ['src/kinds/tree/form.ts', "import { tree } from './index';"],
     ['src/kinds/index.ts', "import { tree } from './tree';"],
     ['src/ui/a.ts', "import { screen } from './drawing/screen'; const now = new Date(), t = performance.now(), s = localStorage;"],

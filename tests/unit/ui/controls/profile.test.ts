@@ -24,7 +24,6 @@ describe('defaults', () => {
     const KEYS = { left: /^(Digit[1-5]|Key[QWERTASDFGZXCVB]|Space|Shift|Backquote|Mod|Escape)$/, right: /^(Digit[67890]|Key[YUIOPHJKLNM]|Space|Shift|Mod|Enter|Backspace|Backslash|Quote|Semicolon|Slash|Comma|Period|Minus|Equal|Bracket(Left|Right)|Arrow.*|Page.*|Delete)$/ }, PAD = { left: /^pad:(ls|4|6|8|9|10|12|13|14|15)$/, right: /^pad:(rs|0|1|2|3|5|7|9|11)$/ };
     for (const set of ['left', 'right'] as const) {
       const p = new Profile(); p.useSet(set); const near = (id: string, d: 'keys' | 'pad') => p.all(id).some(x => deviceOf(x.input) === d && [x.input, ...x.mod ? [x.mod] : []].every(i => (d === 'keys' ? KEYS : PAD)[set].test(i)));
-      // Esc, which always goes back, is for the left hand; the right one goes back with the arrows.
       for (const id of ['move:left', 'move:right', 'move:up', 'move:down', 'rise:-', 'rise:+', 'roll:-', 'roll:+', 'fast', 'up', 'down', 'left', 'right', 'accept', 'orbit', 'fly', 'time', 'light', 'make', 'camera', 'settings', 'shutter', 'places', 'find', 'look', 'measure', 'map', 'keys', 'undo', 'stop', 'hide']) expect(near(id, 'keys'), `${set} ${id}`).toBe(true);
       for (const id of ['move:whole', 'turn:whole', 'rise:-', 'rise:+', 'up', 'down', 'left', 'right', 'accept', 'back', 'shutter', 'keys', 'settings', 'stop', 'hide']) expect(near(id, 'pad'), `${set} pad ${id}`).toBe(true);
       expect(Profile.read(p.file()).profile.set).toBe(set); p.resetAll(); expect(p.set).toBeUndefined();

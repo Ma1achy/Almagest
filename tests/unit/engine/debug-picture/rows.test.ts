@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FlatRows } from '../../../../src/engine/debug-picture/rows';
+import { FlatRows } from '../../../../src/engine/debug-picture/rows.gpu';
 
 function line(stride = 1) {
   const maker = new FlatRows(stride), page = new FlatRows(stride);
@@ -9,7 +9,6 @@ function line(stride = 1) {
   } } as unknown as GPUQueue;
   return {
     page,
-    /** `taken`: rows that a level wrote before it failed, in front of the last ones. */
     answer(rows: number[], taken: number[] = [], before = rows.length) {
       const write = (all: number[]) => { for (const v of all) {
         const at = maker.next();

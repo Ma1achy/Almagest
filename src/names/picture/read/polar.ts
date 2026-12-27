@@ -25,12 +25,8 @@ export function polarEncode(bits: Uint8Array, n: number): Uint8Array {
   return u;
 }
 
-/**
- * Up to `list` guesses at the k bits, likeliest first. `good` is asked about each in turn; the first it accepts is returned.
- */
 export function polarDecode(llr: Float32Array, k: number, list: number, good: (bits: Uint8Array) => boolean): Uint8Array | null {
   const n = llr.length, m = Math.log2(n), free = carriers(n, k);
-  // Layer s holds pieces of length 2^s. Each path points to one buffer a layer; buffers are shared and copied on write.
   const L = list, P = Array.from({ length: m }, (_, s) => Array.from({ length: L }, () => new Float32Array(1 << s)));
   const C = Array.from({ length: m + 1 }, (_, s) => Array.from({ length: L }, () => new Uint8Array(2 << s)));
   const pAt = Array.from({ length: m }, () => new Int32Array(L)), cAt = Array.from({ length: m + 1 }, () => new Int32Array(L));
@@ -39,7 +35,6 @@ export function polarDecode(llr: Float32Array, k: number, list: number, good: (b
   let live = 1;
   for (let s = 0; s < m; s++) pUse[s]![0] = 1;
   for (let s = 0; s <= m; s++) cUse[s]![0] = 1;
-  /** A buffer of its own for path l; `keep` copies what it held. */
   const own = (at: Int32Array, use: Int32Array, bufs: (Float32Array | Uint8Array)[], l: number, keep: boolean) => {
     const b = at[l]!;
     if (use[b] === 1) return b;
@@ -51,7 +46,6 @@ export function polarDecode(llr: Float32Array, k: number, list: number, good: (b
   const cand = new Float64Array(2 * L), idx: number[] = [];
   let done = 0;
   for (let i = 0; i < n; i++) {
-    // Ratios: from the highest layer that changes down to the single bit.
     let top = 0; if (i === 0) top = m - 1; else while (!(i >> top & 1)) top++;
     for (let l = 0; l < live; l++) for (let s = top; s >= 0; s--) {
       const size = 1 << s, src = s === m - 1 ? llr : P[s + 1]![pAt[s + 1]![l]!]!;
@@ -96,7 +90,6 @@ export function polarDecode(llr: Float32Array, k: number, list: number, good: (b
       }
       done++;
     }
-    // Sums: carried up while a pair is complete.
     if (right) for (let l = 0; l < live; l++) {
       for (let s = 0; s < m && i >> s & 1; s++) {
         const size = 1 << s, c = C[s]![cAt[s]![l]!]!, off = i >> s + 1 & 1 ? 2 * size : 0;

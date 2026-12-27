@@ -1,9 +1,8 @@
-/** What grows on worlds that nobody drew (makers/flora/sites/grown.ts): by the needs of each kind, the same for whoever asks. */
 import { PLANT } from '../../../../src/kinds/herb/plants';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { fieldsWith, groundOfCell } from '../../../../src/engine/fields/near';
-import { cellLevel, placeContext, type NearGround } from '../../../../src/engine/place';
-import type { Cell } from '../../../../src/engine/kind';
+import { cellLevel, placeContext, type NearGround } from '../../../../src/engine/things/place';
+import type { Cell } from '../../../../src/engine/things/kind';
 import { WANTS } from '../../../../src/makers/flora/places/place';
 import { AGES_OF_WOOD, Ground, Growth, HERBS, companyOf } from '../../../../src/makers/flora/sites/grown';
 import { SPECIES } from '../../../../src/makers/flora/growth/species';
@@ -12,17 +11,15 @@ import { makePage } from '../../../../src/kinds/planet/land/page/index';
 import { PAINTED } from '../../../../src/kinds/planet/land/made/placed';
 import { world } from '../../../../src/kinds/planet/land/ground/relief';
 import type { Here } from '../../../../src/kinds/planet/living/ground/causes';
-import { WORLDS, landOf, type Planet } from '../../../../src/kinds/planet/living/record';
+import { WORLDS, landOf, type Planet } from '../../../../src/engine/worlds/living/record';
 import { globeOf } from '../../../../src/kinds/planet/living/ground/relief';
 import { tree } from '../../../../src/kinds/tree/index';
 import { herb } from '../../../../src/kinds/herb/index';
-import { CELL, treesIn } from '../../../../src/kinds/tree/sown';
+import { CELL, treesIn } from '../../../../src/engine/life/tree/sown';
 
-// A minute without a pause: the runner must hear from it between two tests, or it gives up.
 afterEach(() => new Promise<void>(r => { setTimeout(r); }));
 const R = 6.2e6, planet: Planet = { ...WORLDS.wet, seed: 20261 };
 let living: { planet: Planet; radiusM: number; globe: ReturnType<typeof globeOf> }, one: Growth;
-/** Places of the world by what is asked of them, in an order that does not change. */
 const spots = new Map<string, { face: number; h: Here }>();
 beforeAll(() => {
   living = { planet, radiusM: R, globe: globeOf(planet, R) }; one = new Growth(living);
@@ -64,7 +61,7 @@ describe('who is there follows from the needs', () => {
   });
   it('the ground is covered, by those who bear the place best: who does not do a fifth as well holds little of it', () => {
     const at = (n: string) => { const { face, h } = spots.get(n)!, g = new Ground(one, face, level), by = new Map<string, number>(), reach = PLANT as unknown as Record<string, { reach: number }>; /* By the ground they hold, m2: a tuft of grass is no shrub. */ HERBS.forEach((id, q) => { let k = 0; for (const p of g.plants(q, 1, h.x, h.y, h.x + 40, h.y + 40)) k += (p.size * reach[id]!.reach) ** 2; if (k) by.set(id, k); }); return by; };
-    const suit = (id: string, h: Here) => { const W = WANTS[id]!, b = (v: number, [m, s]: readonly [number, number]) => Math.exp(-0.5 * ((v - m) / s) ** 2); /* A long summer is worth some warmth, as `thrive` has it. */ return b(h.wet, W.wet) * b(h.T + 0.1 * (h.swing - 14), W.T); };
+    const suit = (id: string, h: Here) => { const W = WANTS[id]!, b = (v: number, [m, s]: readonly [number, number]) => Math.exp(-0.5 * ((v - m) / s) ** 2);   return b(h.wet, W.wet) * b(h.T + 0.1 * (h.swing - 14), W.T); };
     for (const n of ['mild', 'dry', 'cold']) { const by = at(n), { h } = spots.get(n)!, best = Math.max(...HERBS.map(id => suit(id, h))), all = [...by].reduce((a, [, k]) => a + k, 0), good = [...by].reduce((a, [id, k]) => a + (suit(id, h) > 0.2 * best ? k : 0), 0); expect(all, n).toBeGreaterThan(30); expect(good / all, n).toBeGreaterThan(0.85); }
     const mild = at('mild'), dry = at('dry'); expect(mild.size).toBeGreaterThan(4); for (const id of ['moss', 'feather-moss', 'sedge']) expect(dry.get(id) ?? 0).toBe(0);
   }, 240000);
@@ -81,7 +78,6 @@ describe('the kinds ask the world and not a name', () => {
     const { face, h } = spots.get('mild')!, d = one.causes.dir(face, h.x, h.y), a = faceOf(d), page = (texel: number, grown: boolean) => { const lv = Math.round(Math.log2(texelM(R, 0) / texel)), n = 2 ** lv; return makePage(world(grown ? land() : landOf(planet)!, R), a.face, lv, Math.floor((a.u + 1) / 2 * n), Math.floor((a.v + 1) / 2 * n)); };
     const far = page(1500, true), plain = page(1500, false), near = page(0.4, true); expect(far.share).toEqual(plain.share); expect(far.height).toEqual(plain.height); expect(far.names).toEqual(plain.names);
     expect(near.names[0]).toBe(PAINTED); const seen = Array.from({ length: near.share.length / 4 }, (_, k) => [0, 1, 2].map(c => (near.share[4 * k + c]! / 255) ** 2)); expect(seen.every(v => v.every(x => x > 0.002 && x < 0.9))).toBe(true); const heights = (p: typeof near) => p.height.filter((_, k) => k % 2 === 0); expect(heights(near)).toEqual(heights(page(0.4, false)));
-    // The pebbles of the world's own ground lie there as well, as many as on the page without plants.
     expect(near.cover).toEqual(page(0.4, false).cover); expect(near.cover.some(v => v > 0)).toBe(true);
   }, 240000);
 });

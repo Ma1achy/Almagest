@@ -1,9 +1,4 @@
-/**
- * The gas response of a spiral arm (tools/gas/roberts-table.json, 11 MB of text) as the page carries it: for every point of the grid
- * the phase of the peak and 64 phase averages in single precision. Coarser steps (7e-5 of a value) let other star-forming regions
- * appear, as they are placed by comparing with a drawn number. Second differences of the bits along the phase, the high bytes before
- * the low ones, make it small when the server compresses it.
- */
+// source: tools/gas/roberts-table.json
 export interface ResponseTable { axes: number[][]; peaks: Uint8Array; profiles: Float64Array }
 
 const N = 64, BYTES = 4;

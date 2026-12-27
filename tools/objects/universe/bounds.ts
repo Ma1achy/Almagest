@@ -1,6 +1,3 @@
-// The brightest a galaxy can be, by halo mass and redshift: makes src/universe/address/bounds.json.
-// Two tables: central galaxies by the mass their halo has today; others by the mass they fell in with.
-//   npx esbuild tools/objects/universe/bounds.ts --bundle --platform=node --format=esm --outfile=/tmp/b.mjs && node /tmp/b.mjs PART PARTS OUT
 import { writeFileSync } from 'node:fs';
 import { child, uniform, normal } from '../../../src/universe/census/chance';
 import { galaxy, haloPath, LAW } from '../../../src/universe/census/galaxy';

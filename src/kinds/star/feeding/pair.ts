@@ -1,4 +1,4 @@
-import { type V3, innerPoint, tideRadius, fall } from '../../../universe/systems/orbits/roche';
+import { type Vector3, innerPoint, tideRadius, fall } from '../../../universe/systems/orbits/roche';
 import { type StarAsk, skinPotential, type DiscShape, meanPull } from './star';
 import { type Feeds, feedingState, fieldReach } from '../../../universe/systems/stars/feeding';
 import type { Bands } from '../../../core/light/bands';
@@ -8,7 +8,7 @@ import { radiance } from '../../../core/light/planck';
 export const HEATS = 512, WAY = 434, NETS = 160, LEVELS = 3;
 const G = 6.6743e-8, SUN = 1.98841e33, SIGMA = 5.670374e-5, C = 2.99792458e10;
 export const TAU = 2 * Math.PI;
-export interface Pair { a: number; q: number; set: Record<string, number>; mag: V3; axis: V3; heats: Float32Array; way: Float32Array; near: Float32Array; ask: StarAsk; light: { r: Float64Array; T: Float64Array }; watts: number }
+export interface Pair { a: number; q: number; set: Record<string, number>; mag: Vector3; axis: Vector3; heats: Float32Array; way: Float32Array; near: Float32Array; ask: StarAsk; light: { r: Float64Array; T: Float64Array }; watts: number }
 const interp = (x: number, xs: ArrayLike<number>, ys: ArrayLike<number>) => { const n = xs.length; if (x <= xs[0]!) return ys[0]!; if (x >= xs[n - 1]!) return ys[n - 1]!; let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = lo + hi >> 1; if (xs[m]! <= x) lo = m; else hi = m; } const f = (x - xs[lo]!) / Math.max(xs[hi]! - xs[lo]!, 1e-300); return ys[lo]! * (1 - f) + ys[hi]! * f; };
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 const slopes = (v: Float64Array) => v.map((_, i) => i === 0 ? v[1]! - v[0]! : i === v.length - 1 ? v[i]! - v[i - 1]! : (v[i + 1]! - v[i - 1]!) / 2);
@@ -31,14 +31,14 @@ export function pairOf(f: Feeds, seed: number): Pair {
   const T0 = x.map((_, i) => ((rub[i]! + lit[i]!) / SIGMA) ** .25), spotPower = G * SUN * eater.mass * f.rate / (2 * rd * a), spot = s.spot ?? clamp((spotPower / (SIGMA * 2 * (.3 * rd * a) * (.1 * rd * a))) ** .25, 6500, 22000), glowing = rc.map(c => c >= edge * .999 ? 1 : 0); let ring = 0; for (let i = 1; i < HEATS; i++) ring += .5 * (glowing[i]! * SIGMA * T0[i]! ** 4 * TAU * rc[i]! + glowing[i - 1]! * SIGMA * T0[i - 1]! ** 4 * TAU * rc[i - 1]!) * (rc[i - 1]! - rc[i]!);
 
   const uv = eater.kind === 'white dwarf' ? 2 * ring * 2 : 0, sq = 4 * Math.PI * a * a * SIGMA, xl4 = skinPotential(q, xl), phi = Math.atan2(way[hitAt]![1], way[hitAt]![0]);
-  const mag = s.catch, lean = f.lean ?? .47, about = f.leanAt ?? .62, axis: V3 = [Math.sin(lean) * Math.cos(about), Math.sin(lean) * Math.sin(about), Math.cos(lean)], rs = Array.from({ length: WAY }, (_, i) => Math.hypot(px[i]!, py[i]!)), firstUnder = (v: number, none: number) => { const i = rs.findIndex(y => y < v); return i < 0 ? none : i; };
+  const mag = s.catch, lean = f.lean ?? .47, about = f.leanAt ?? .62, axis: Vector3 = [Math.sin(lean) * Math.cos(about), Math.sin(lean) * Math.sin(about), Math.cos(lean)], rs = Array.from({ length: WAY }, (_, i) => Math.hypot(px[i]!, py[i]!)), firstUnder = (v: number, none: number) => { const i = rs.findIndex(y => y < v); return i < 0 ? none : i; };
   const disc: DiscShape | null = soft.tau > 0 ? { rd, hr: soft.hr, tau: soft.tau, shock: soft.shock, bulge: soft.bulge, phi, warp: 0, warpAt: .6, soft: true, wave: soft.wave > 0 } : null;
   return { a, q, mag: axis, axis, heats: Float32Array.from(T0, v => v / k4 ** .25), way: path, near, light: { r: rc, T: T0.map((v, i) => v * glowing[i]!) }, watts: lx + uv,
     ask: { q, kelvin: giver.kelvin, seed: seed % 65536, cover: giver.kelvin < 6900 ? .13 : 0, spot: .052, disc, point: .5 * lx / sq, ring: .5 * uv / sq },
     set: { q, rd, hr: soft.hr, tau: soft.tau, tex: soft.tex, heat: soft.heat, shock: soft.shock, bulge: soft.bulge, phi, ri: .97 * rd, spot, spray: soft.spray, warp: 0, warpAt: .6, wind: soft.wind, line: soft.line, stW: soft.stW, stTau: soft.stTau, stT: soft.stT ?? clamp(.52 * spot, 4300, 9000), rin, rwd: eater.kind === 'white dwarf' ? rin : 0, star: bare ? r1 / a : 0, reach: edge / r1, strength: Math.min(f.rate / 1e18, 2), twd: eater.kelvin, pot0: xl4, xl1: xl,
       lit: clamp(lit[0]! / (rub[0]! + lit[0]!), 0, 1), t2: giver.kelvin, m: G * SUN * eater.mass / (C * C) / a, grav: meanPull(q), dtex: soft.dtex, levels: LEVELS, bends: eater.kind === 'white dwarf' ? 0 : 1, gm: 1 / Math.sqrt(1 + q), mag, magW: .1, magA: .032, magT: 12500, magS: .35, mag0: firstUnder(1.12 * mag, 0), mag1: Math.max(firstUnder(.56 * mag, WAY - 2), 1), stride: 1, soft: 1, wave: soft.wave, stLit: .5 * (lx + .6 * uv) / sq, fine: 1, seed: seed % 65536, path: WAY } };
 }
-export function innerLight(p: Pair, bands: Bands): V3 {
+export function innerLight(p: Pair, bands: Bands): Vector3 {
   const at = (T: number, c: number) => T < 500 ? 0 : bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0), { r, T } = p.light, a = p.a;
-  return [0, 1, 2].map(c => { let s = 0, had = at(T[0]!, c) * TAU * r[0]! / a; for (let i = 1; i < r.length; i++) { const now = at(T[i]!, c) * TAU * r[i]! / a; s += .5 * (now + had) * (r[i - 1]! - r[i]!) / a; had = now; } return Math.PI * s; }) as V3;
+  return [0, 1, 2].map(c => { let s = 0, had = at(T[0]!, c) * TAU * r[0]! / a; for (let i = 1; i < r.length; i++) { const now = at(T[i]!, c) * TAU * r[i]! / a; s += .5 * (now + had) * (r[i - 1]! - r[i]!) / a; had = now; } return Math.PI * s; }) as Vector3;
 }

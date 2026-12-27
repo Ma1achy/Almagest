@@ -1,4 +1,4 @@
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { phase, rate, type Moment } from '../../../universe/time/clock';
 import { places } from '../../../universe/systems/orbits/orbit';
 import { STEFAN, bodyOf, stars, type StarSystem } from '../../../universe/systems/record';
@@ -17,7 +17,7 @@ export interface Daylit {
 
 export interface Illumination { readonly starWarmthK: number; readonly starFluxWm2: number; readonly starCosineZenith: number }
 
-export function illuminationAt(world: Daylit, dir: V3, at: Moment): Illumination {
+export function illuminationAt(world: Daylit, dir: Vector3, at: Moment): Illumination {
   const { system } = world, body = system && world.bodyId ? bodyOf(system, world.bodyId) : undefined;
   const all = system && body ? places(system, at) : undefined, here = body && all?.get(body.id);
   if (system && body && all && here) {
@@ -26,7 +26,7 @@ export function illuminationAt(world: Daylit, dir: V3, at: Moment): Illumination
     for (const sun of stars(system)) {
       const there = all.get(sun.id);
       if (!there) continue;
-      const to: V3 = [there[0] - here[0], there[1] - here[1], there[2] - here[2]], awayM = Math.hypot(...to);
+      const to: Vector3 = [there[0] - here[0], there[1] - here[1], there[2] - here[2]], awayM = Math.hypot(...to);
       if (!(awayM > 0)) continue;
       const flux = STEFAN * sun.temperature ** 4 * (sun.radius / awayM) ** 2;
       total += flux;
@@ -36,7 +36,7 @@ export function illuminationAt(world: Daylit, dir: V3, at: Moment): Illumination
   }
   // source: a world that is in no system is lit as the Earth is: the solar constant 1361 W/m2 from a star of 5772 K.
   const turn = world.dayS > 0 ? 2 * Math.PI * phase(at, rate(world.dayS)) : 0;
-  const sun: V3 = [Math.cos(turn), -Math.sin(turn), 0.2 * Math.sin(world.tiltRad)];
+  const sun: Vector3 = [Math.cos(turn), -Math.sin(turn), 0.2 * Math.sin(world.tiltRad)];
   const cosine = world.lockedToStar ? dir[0] : dot(dir, sun) / Math.hypot(...sun);
   return { starWarmthK: world.starWarmthK ?? 5772, starFluxWm2: world.starFluxWm2 ?? 1361, starCosineZenith: Math.max(0, cosine) };
 }

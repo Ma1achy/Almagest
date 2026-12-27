@@ -1,12 +1,10 @@
-// Ice shells: a plain crossed by double ridges, and the places where it broke up, rafted and froze again.
 import { Rand, cell, cells, noise, sat, shown, smooth } from '../planet-surfaces/core.ts';
 import { type Ground, type Look, mottle } from './scene.ts';
 import { keep } from './store.ts';
 import { Tile } from './tile.ts';
 const twin = (t: number) => { const a = (t - 0.55) / 0.34, b = t / 0.2, c = (t - 1.75) / 0.45; return Math.exp(-a * a) - 0.4 * Math.exp(-b * b) - 0.1 * Math.exp(-c * c); };
-/** Ridge lines across a square of side L: older first; each buries what lies under it. */
 function lines(L: number, seed: number) { const r = new Rand(seed), o: { x: number; y: number; c: number; s: number; w: number; H: number; b: number; f: number; st: number }[] = []; const sets = [r.u() * 3.14, r.u() * 3.14, r.u() * 3.14]; for (let i = 0; i < 95; i++) { const a = sets[i % 3]! + 0.22 * r.n() + (i % 7 ? 0 : r.u() * 3), w = i < 70 ? 35 + 160 * r.u() ** 2 : 160 + 520 * r.u() ** 2; o.push({ x: r.u() * L, y: r.u() * L, c: Math.cos(a), s: Math.sin(a), w, H: Math.min(190, 0.16 * w + 12) * (0.7 + 0.6 * r.u()), b: 0.07 * r.n() / L, f: 1.5 + 3 * r.u(), st: r.u() }); } return o; }
-export interface IceSpec { seed: number; /** share of the broken region in the middle, 0 none */ chaos: number; n?: number; dx?: number }
+export interface IceSpec { seed: number;   chaos: number; n?: number; dx?: number }
 export class IceGround implements Ground {
   steep = true; h: Tile; k: Tile; top: number; L: number; s: number;
   constructor(q: IceSpec) {
@@ -16,7 +14,6 @@ export class IceGround implements Ground {
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const x = (i + 0.5) * dx, y = (j + 0.5) * dx, R = L * 0.36, r = Math.hypot(x - L / 2, (y - L / 2) * 1.25) + 2600 * noise(x / 6000, y / 6000, 0.5, s + 5) + 700 * noise(x / 1500, y / 1500, 0.5, s + 6), broken = q.chaos ? smooth(R, R * 0.93, r) : 0; let [h, c] = plain(x, y);
         if (broken > 0) {
-          // rafts: pieces of the same plain, moved, turned and tipped, fewer and smaller towards the middle; slush between
           const Z = 3100, X = x + 700 * noise(x / 3300, y / 3300, 0.5, s + 7), Y = y + 700 * noise(x / 3300, y / 3300, 5.5, s + 7); cells(X / Z, Y / Z, 0.5, s + 8); const id = cell.id, e = cell.edge * Z, f = (k: number) => ((id >>> k) & 255) / 255, inn = 1 - r / R, stay = f(3) > 0.06 + 0.5 * inn, gap = 70 + 620 * inn * f(11); let raft = 0;
           if (stay) { cells(X / 1050, Y / 1050, 0.5, s + 9); const crack = f(17) > 0.6 ? smooth(60, 110, cell.edge * 1050) : 1; raft = smooth(gap - 14, gap + 14, e) * crack; }
           const hum = 26 * noise(x / 520, y / 520, 0.5, s + 10) + 26 * Math.abs(noise(x / 230, y / 230, 0.5, s + 11)) + 15 * Math.abs(noise(x / 95, y / 95, 0.5, s + 12)) - 95; const a = (f(9) - 0.5) * 0.9 * (0.3 + inn), ca = Math.cos(a), sa = Math.sin(a), cx = x - 300 * (f(1) - 0.5) * 4, cy = y - 300 * (f(20) - 0.5) * 4, px = Math.round(X / Z) * Z, py = Math.round(Y / Z) * Z; const [h2, c2] = plain(px + (cx - px) * ca - (cy - py) * sa, py + (cx - px) * sa + (cy - py) * ca);

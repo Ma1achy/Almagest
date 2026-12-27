@@ -1,4 +1,3 @@
-// Scene places of unpicked regions, for a camera: node run.mjs where.ts [count]
 import { hasCrafted } from '../../../src/makers/galaxy/physics/nebular/crafted';
 import { region, scene, unpicked } from './region';
 import { YoungKind } from '../../../src/makers/galaxy/physics/nebular/young';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { atTime, through } from '../../../../src/journey/orbits/conic';
 import { lambert } from '../../../../src/journey/orbits/lambert';
-import { len, sub, type V3 } from '../../../../src/journey/orbits/vec';
+import { len, sub, type Vector3 } from '../../../../src/journey/orbits/vec';
 
 describe('Lambert', () => {
   it('Curtis, example 5.2: 5000, 10000, 2100 km to -14600, 2500, 7000 km in an hour', () => {
@@ -16,7 +16,7 @@ describe('Lambert', () => {
     let n = 0, worst = 0;
     for (let i = 0; i < 4000; i++) {
       const h = (k: number) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
-      const r1: V3 = [1 + h(1), h(2) - 0.5, h(3) - 0.5], R = 10 ** (2 * h(4) - 1), w = h(5) * 6.283, r2: V3 = [R * Math.cos(w), R * Math.sin(w), R * (h(6) - 0.5)];
+      const r1: Vector3 = [1 + h(1), h(2) - 0.5, h(3) - 0.5], R = 10 ** (2 * h(4) - 1), w = h(5) * 6.283, r2: Vector3 = [R * Math.cos(w), R * Math.sin(w), R * (h(6) - 0.5)];
       const dt = 10 ** (4 * h(7) - 2), turns = i % 4, s = lambert(1, r1, r2, dt * (1 + 10 * turns), [0, 0, i % 3 ? 1 : -1], turns, h(8) > 0.5);
       if (!s) { expect(turns).toBeGreaterThan(0); continue; }
       n++; const e = atTime(through(1, { r: r1, v: s[0] }, 0), dt * (1 + 10 * turns)), err = len(sub(e.r, r2)) / (1 + R + len(s[0]) * dt * 1e-1);

@@ -1,13 +1,10 @@
 // @ts-nocheck
-// The old makers' own text (cloud/other-peoples f08aa4ddc, photoreal/tools/objects/other-peoples/lands.ts): only where it imports from is changed, and what a line of its own says. Do not edit; ask it from outside.
-// The ground each designed settlement stands on, in its own frame: height, and the fields its people care about, each about 0..1. Everything else (plants, stones, water) comes from the world the land belongs to.
+// source: cloud/other-peoples f08aa4ddc other-peoples/lands.ts
 import { noise, sat, smooth } from './shape.ts';
 export interface Ground { /** half width shown, m */ reach: number; z: (x: number, y: number) => number; field: Record<string, (x: number, y: number) => number>; /** Where water, wind or light comes from: degrees from east. */ from: number; ways: 'worn' | 'slab' | 'street' | 'cord' | 'none' | 'stream' }
 const slope = (z: Ground['z'], x: number, y: number): [number, number] => [(z(x + 1, y) - z(x - 1, y)) / 2, (z(x, y + 1) - z(x, y - 1)) / 2];
 const make = (o: Omit<Ground, 'field'> & { f: (z: Ground['z']) => Ground['field'] }): Ground => ({ reach: o.reach, z: o.z, from: o.from, ways: o.ways, field: o.f(o.z) });
-/** Bank line of Sel: a low old river edge that looks toward the noon sun (south). */
 export const bankY = (x: number): number => 3.5 * Math.sin(x / 17) + 2 * noise(x / 13, 0, 0, 811);
-/** Vents of the rock world: place and strength. */
 export const VENTS: [number, number, number][] = [[0, 0, 1], [58, 34, 0.55], [-46, 52, 0.4]];
 export const LANDS: Record<string, Ground> = {
   latch: make({ reach: 34, from: -90, ways: 'worn', z: (x, y) => { const d = y - bankY(x); return 2.9 * smooth(-1.4, 2.6, d) + 0.5 * noise(x / 21, y / 21, 1, 7) + 0.10 * noise(x / 4, y / 4, 2, 7) - 0.02 * Math.min(0, d + 10) * 0 - 0.9 * smooth(-14, -26, d); }, f: () => ({ bank: (x, y) => Math.exp(-(((y - bankY(x) + 1.6) / 1.1) ** 2)) , sun: (x, y) => sat(0.6 - 0.09 * (y - bankY(x))) * Math.exp(-(((y - bankY(x) + 3) / 7) ** 2)), wet: (x, y) => smooth(-14, -24, y - bankY(x)) }) }),

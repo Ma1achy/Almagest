@@ -1,20 +1,15 @@
-/** From a kind's record to a body record for the shared builder, its skins as numbers, and its pose at any moment. One maker for all kinds: a kind is only its list of parts.
- *  Every part has a name, so it can be lent to another kind (`graft`), and every number may drift by seed (`relative`). Same record, seed and time give the same text. */
 import { turn } from '../../../universe/det.ts';
 import { mixInk, LAMPS } from './worlds.ts';
 export interface Skin { scat: number; ink: Record<string, number>; mark?: Record<string, number>; rib?: number; gloss?: number; rough?: number; film?: number; spot?: [number, number, number]; band?: [number, number]; counter?: number; vein?: [number, number]; fold?: [number, number]; crust?: [number, number, number]; scar?: number; glow?: [string, number]; glows?: 0 | 1 | 2 | 3 }
-/** Where a part sits: on which axis part, the share along it, and for rings the radius. */
 interface On { on?: string; t?: number }
 export type Part =
   /** A gas cell or tube along its own axis. shape: [share along, radius front, radius side, shift]. lean: way of the axis, degrees up from forward; az turns it about the upright. at: metres off the axis it sits on [front, side]. */
   | ({ kind: 'hull'; name: string; len: number; n?: number; el?: number[]; az?: number; at?: [number, number]; shape: number[][]; gores: number; lobe: number; twist?: number; skin: string; nv?: number; per?: number; beat?: number } & On)
   /** Ribs hung in a ring, films between neighbours. flare: how far they stand out at the top, degrees; every: a film each so many gaps. */
   | ({ kind: 'skirt'; name: string; count: number; r: number; len: number; n?: number; flare?: number[]; skin?: string; cord?: string; thick: number[]; beads?: number; scallop?: number; billow?: number; ripple?: number; every?: number; uneven?: number; sway?: number; from?: [number, number] } & On)
-  /** Spars standing out in a ring or as pairs, with sails between neighbours. */
   | ({ kind: 'spars'; name: string; az: number[]; el: number[]; len: number[]; bow?: number; n?: number; at?: number; thick: number[]; skin?: string; cord: string; close?: boolean; scallop?: number; billow?: number; sway?: number; along?: number[] } & On)
-  /** Lines of the body builder as they stand: flesh, eyes. */
   | { kind: 'flesh'; lines: string };
-export interface Kind { name: string; world: string; /** what it is good as a base for */ base: string; way: string; /** metres that one metre of the record stands for */ size: number; /** beats a second and how deep; sway: turns a second, degrees, lag a link */ beat: [number, number]; sway: [number, number, number]; full: number; skins: Record<string, Skin>; parts: Part[]; /** shares by which seeds may move numbers */ vary: number }
+export interface Kind { name: string; world: string;   base: string; way: string; /** metres that one metre of the record stands for */ size: number; /** beats a second and how deep; sway: turns a second, degrees, lag a link */ beat: [number, number]; sway: [number, number, number]; full: number; skins: Record<string, Skin>; parts: Part[];   vary: number }
 
 const TAU = 0.017453292519943295, sc = { s: 0, c: 0 };
 export const sin = (x: number): number => { turn(x, sc); return sc.s; }, cos = (x: number): number => { turn(x, sc); return sc.c; };
@@ -22,11 +17,9 @@ export const sin = (x: number): number => { turn(x, sc); return sc.s; }, cos = (
 export function rnd(a: number, b = 0, c = 0): number { let h = Math.imul(a | 0, 0x9E3779B1) ^ Math.imul(b | 0, 0x85EBCA77) ^ Math.imul(c | 0, 0xC2B2AE3D); h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12; h = Math.imul(h, 0x297A2D39); h ^= h >>> 15; return (h >>> 0) / 4294967296; }
 const f = (x: number): string => (Math.round(x * 1e4) / 1e4).toString(), L = (a: number[]) => a.map(f).join(',');
 const RAD = 57.29577951308232;
-/** Way given by bearing and height as the builder's side-view angle and splay. */
 export function way(az: number, el: number): [number, number] { const x = Math.cos(el * TAU) * Math.cos(az * TAU), y = Math.cos(el * TAU) * Math.sin(az * TAU), z = Math.sin(el * TAU); return [Math.atan2(z, Math.abs(x) < 1e-9 ? 0 : x) * RAD, Math.asin(Math.max(-1, Math.min(1, y))) * RAD]; }
 const tag = (i: number): string => String.fromCharCode(97 + Math.floor(i / 26)) + String.fromCharCode(65 + i % 26);
 const RANGE = 'range=-120,120,-120,120,-120,120';
-/** The body record. */
 export function record(k: Kind): string {
   const o: string[] = [`body ${k.name} cell=.05`, 'bone root - from=0,0,0 len=.01 dir=-90 front=1,0,0']; const links: Record<string, { n: number; len: number }> = {};
   const seat = (p: On): [string, number] => { if (!p.on) return ['root', 0]; const l = links[p.on]!; const x = (p.t ?? 0) * l.n, i = Math.min(l.n - 1, Math.max(0, Math.floor(x))); return [p.on + (l.n > 1 ? i + 1 : ''), x - i]; };
@@ -50,7 +43,7 @@ export function record(k: Kind): string {
 }
 /** How the body stands at time t, seconds: links as `NAME flex abduct twist`, and how full and how squeezed each cell is. wind: way the shear pulls what hangs, bearing degrees and degrees a link; fold: 0 open, 1 closed for a dive; phase from the seed. */
 export function pose(k: Kind, t: number, seed: number, wind: [number, number] = [0, 0], fold = 0, gust = 1): { pose: string; puff: string; beat: number } {
-  const o: string[] = [], [bf, bd] = k.beat, ph = rnd(seed, 1); const x = bf * t * (0.93 + .14 * rnd(seed, 2)) + ph; const u = x - Math.floor(x); const squeeze = u < .3 ? .5 - .5 * cos(u / .6) : .5 + .5 * cos((u - .3) / 1.4); /* a quick stroke, a slow filling */ const beat = bd * squeeze; const [sf, sd, lag] = k.sway; const wv = (i: number, j: number) => gust * sd * (sin(sf * t * (.9 + .2 * rnd(seed, i, 5)) - lag * j + rnd(seed, i, 6)) + .35 * sin(2.3 * sf * t - 1.6 * lag * j + rnd(seed, i, 7)));
+  const o: string[] = [], [bf, bd] = k.beat, ph = rnd(seed, 1); const x = bf * t * (0.93 + .14 * rnd(seed, 2)) + ph; const u = x - Math.floor(x); const squeeze = u < .3 ? .5 - .5 * cos(u / .6) : .5 + .5 * cos((u - .3) / 1.4);   const beat = bd * squeeze; const [sf, sd, lag] = k.sway; const wv = (i: number, j: number) => gust * sd * (sin(sf * t * (.9 + .2 * rnd(seed, i, 5)) - lag * j + rnd(seed, i, 6)) + .35 * sin(2.3 * sf * t - 1.6 * lag * j + rnd(seed, i, 7)));
   const puff: string[] = [];
   for (const p of k.parts) {
     if (p.kind === 'hull') { puff.push(`${p.name}c ${f(Math.max(0, Math.min(1, k.full - .10 * (rnd(seed, 9) - .3))))} ${f(p.beat === undefined ? beat : beat * p.beat)}`); const n = p.n ?? 4; if (n > 1) for (let j = 1; j < n; j++) o.push(`${p.name}${j + 1} ${f(.35 * wv(91, j))} ${f(.35 * wv(92, j))} 0`); }
@@ -59,11 +52,9 @@ export function pose(k: Kind, t: number, seed: number, wind: [number, number] = 
   }
   return { pose: o.join(';'), puff: puff.join(';'), beat };
 }
-/** One skin as the numbers draw/src/stuff.rs reads. */
 export function skinNumbers(s: Skin, seed = 1): number[] {
   const o = new Array<number>(48).fill(0); const put = (i: number, v: number[]) => v.forEach((x, k) => { o[i + k] = x; }); o[0] = s.scat; put(1, mixInk(s.ink)); put(9, mixInk(s.mark ?? {})); o[17] = s.rib ?? 2; o[18] = s.gloss ?? .5; o[19] = s.rough ?? .35; o[20] = s.film ?? 0; put(21, s.spot ?? [1, 0, .1]); put(24, s.band ?? [0, 0]); o[26] = s.counter ?? 0; put(27, s.vein ?? [1, 0]); put(29, s.fold ?? [1, 0]); put(31, s.crust ?? [1, 0, 0]); o[34] = s.scar ?? 0; if (s.glow) { const g = LAMPS[s.glow[0]]; if (!g) throw Error('no lamp ' + s.glow[0]); put(35, g.map(x => x * s.glow![1])); } o[43] = s.glows ?? 0; o[44] = (seed % 97) * .61; return o;
 }
-/** A kin of a kind: every number of the parts drifts together by body region, so that it stays one animal. */
 export function relative(k: Kind, seed: number, amount = k.vary): Kind {
   if (!seed) return k; const g = (i: number, a = 1) => 1 + a * amount * (rnd(seed, i, 1) + rnd(seed, i, 2) - 1) * 1.6; const tall = g(1), wide = g(2), hang = g(3, 1.6), skinny = g(4);
   const parts = k.parts.map((p, i): Part => { if (p.kind === 'flesh') return p; if (p.kind === 'hull') return { ...p, len: p.len * tall * g(20 + i, .4), shape: p.shape.map((s, j) => [s[0]!, s[1]! * wide * (s[1]! > 0 ? g(100 + 9 * i + (j >> 1), .35) : 1), (s[2] ?? s[1]!) * wide * g(100 + 9 * i + (j >> 1), .35), ...(s.length > 3 ? [s[3]!] : [])]), gores: Math.max(5, Math.round(p.gores * g(40 + i, .8))), lobe: p.lobe * g(50 + i, 1.5) };
@@ -71,7 +62,6 @@ export function relative(k: Kind, seed: number, amount = k.vary): Kind {
   const skins = Object.fromEntries(Object.entries(k.skins).map(([n, s], i) => [n, { ...s, scat: s.scat * g(200 + i), ink: Object.fromEntries(Object.entries(s.ink).map(([p, v], j) => [p, v * g(210 + 7 * i + j, 2)])), ...(s.spot ? { spot: [s.spot[0] * g(300 + i), Math.min(.8, s.spot[1] * g(310 + i, 1.6)), s.spot[2]] as [number, number, number] } : {}) }]));
   return { ...k, name: `${k.name}-${seed}`, size: k.size * g(5, 1.2), parts, skins };
 }
-/** Lends a named part (with its skins) from one kind to another; `on` says which of the taker's parts it sits on. */
 export function graft(to: Kind, from: Kind, part: string, on: string, t: number, scale = 1): Kind {
   const p = from.parts.find(p => p.kind !== 'flesh' && p.name === part); if (!p || p.kind === 'flesh') throw Error('no part ' + part); const q = JSON.parse(JSON.stringify(p)) as Exclude<Part, { kind: 'flesh' }>; q.name = 'x' + q.name; q.on = on; q.t = t; const k = scale; q.kind === 'spars' ? (q.len = q.len.map(x => x * k)) : (q.len *= k); if (q.kind === 'skirt') q.r *= k; if (q.kind === 'spars' && q.at) q.at *= k; if (q.kind === 'hull') q.shape = q.shape.map(s => [s[0]!, ...s.slice(1).map(x => x * k)]); else q.thick = q.thick.map(x => x * k);
   const used = ['skin', 'cord'].map(n => (q as unknown as Record<string, unknown>)[n] as string).filter(Boolean); const skins = { ...to.skins }; for (const u of used) skins['x' + u] = from.skins[u]!; for (const n of ['skin', 'cord'] as const) if ((q as unknown as Record<string, unknown>)[n]) (q as unknown as Record<string, unknown>)[n] = 'x' + (q as unknown as Record<string, unknown>)[n]; return { ...to, name: `${to.name}+${part}`, skins, parts: [...to.parts, q] };

@@ -1,5 +1,4 @@
-// The huge cells of a giant's surface, line by line from cloud/stars-look-3 (stars-look/others.h, giant_flux). Shared by star-giant.wgsl and gas-star.wgsl. Needs star-noise.wgsl. u: the cells' lives gone by.
-// A few huge upwellings with broad soft dark lanes; smaller cells ride inside and fade into the lanes; lanes hold thin darker threads.
+// source: cloud/stars-look-3 stars-look/others.h (giant_flux)
 fn huge_layer(n: vec3f, w0: vec3f, cell: f32, u: f32, f: f32, s: u32, wp: f32) -> vec2f {
   let p = n * (f / cell) + w0 * (0.6 * f); let c = sn_cells((p + sn_noise3(p * 1.7, s) * wp) * 0.8, s + 9u, u * f * 0.5); return vec2f(max(c.e, 0.0), c.id);
 }

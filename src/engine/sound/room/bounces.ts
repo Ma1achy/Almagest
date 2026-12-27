@@ -1,4 +1,4 @@
-import { along, dot, len, mul, sub, type V3 } from '../../solid/vec';
+import { along, dot, len, mul, sub, type Vector3 } from '../../solid/vec';
 import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';
 import type { Ears, Metres, Source, UnitVec3 as Vec3 } from './faces';
 import { cellRayDirections } from './rays';
@@ -20,8 +20,8 @@ export interface BounceOptions {
 }
 
 interface PlaneCandidate {
-  point: V3;
-  normal: V3;
+  point: Vector3;
+  normal: Vector3;
   what: string;
   surface: Surface;
   velocityMps?: Vec3;
@@ -30,19 +30,19 @@ interface PlaneCandidate {
 type Solid = RayHit & { readonly surface: Surface };
 const isTold = (hit: RayHit | null): hit is Solid => !!hit?.surface;
 
-const asV3 = (v: Vec3): V3 => [v[0], v[1], v[2]];
+const asV3 = (v: Vec3): Vector3 => [v[0], v[1], v[2]];
 
-function reflectPoint(p: V3, planePoint: V3, planeNormal: V3): V3 {
+function reflectPoint(p: Vector3, planePoint: Vector3, planeNormal: Vector3): Vector3 {
   const h = dot(sub(p, planePoint), planeNormal);
   return along(p, planeNormal, -2 * h);
 }
 
 function discoverPlanesAndProbes(
   world: SoundWorld,
-  earPos: V3,
-  up: V3,
+  earPos: Vector3,
+  up: Vector3,
   maxProbeM: number,
-  dirs: readonly V3[],
+  dirs: readonly Vector3[],
   coarsenessM: number,
 ): { planes: PlaneCandidate[]; hits: { hit: Solid; solidAngleSr: number }[] } {
   const planes: PlaneCandidate[] = [];
@@ -56,9 +56,9 @@ function discoverPlanesAndProbes(
     planes.push({ point: p, normal: n, what: hit.what, surface: hit.surface, velocityMps: hit.velocityMps });
   };
 
-  const sideA: V3 = Math.abs(up[2]) < 0.9 ? unitCross([0, 0, 1], up) : unitCross([1, 0, 0], up);
-  const sideB: V3 = unitCross(up, sideA);
-  const cardinals: V3[] = [up, mul(up, -1), sideA, mul(sideA, -1), sideB, mul(sideB, -1)];
+  const sideA: Vector3 = Math.abs(up[2]) < 0.9 ? unitCross([0, 0, 1], up) : unitCross([1, 0, 0], up);
+  const sideB: Vector3 = unitCross(up, sideA);
+  const cardinals: Vector3[] = [up, mul(up, -1), sideA, mul(sideA, -1), sideB, mul(sideB, -1)];
   for (const dir of cardinals) {
     const hit = world.ray(earPos, dir, maxProbeM, coarsenessM);
     if (isTold(hit)) addPlane(hit);
@@ -74,16 +74,16 @@ function discoverPlanesAndProbes(
   return { planes, hits };
 }
 
-function unitCross(a: V3, b: V3): V3 {
-  const c: V3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+function unitCross(a: Vector3, b: Vector3): Vector3 {
+  const c: Vector3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const l = len(c);
   return l > 0 ? mul(c, 1 / l) : [1, 0, 0];
 }
 
 function validateAndRefineSingleBounce(
   world: SoundWorld,
-  src: V3,
-  ear: V3,
+  src: Vector3,
+  ear: Vector3,
   plane: PlaneCandidate,
   coarsenessM: number,
 ): { hit: Solid; cos: number; totalM: number } | null {
@@ -104,7 +104,7 @@ function validateAndRefineSingleBounce(
     const toSrcVec = sub(src, hitAt), dSrc = len(toSrcVec);
     if (!(dSrc > 1e-3)) return null;
     const toSrc = mul(toSrcVec, 1 / dSrc);
-    const bisector = [toEar[0] + toSrc[0], toEar[1] + toSrc[1], toEar[2] + toSrc[2]] as V3;
+    const bisector = [toEar[0] + toSrc[0], toEar[1] + toSrc[1], toEar[2] + toSrc[2]] as Vector3;
     const bLen = len(bisector);
     if (bLen > 1e-6 && dot(mul(bisector, 1 / bLen), hitN) > 0.9985 && err < Math.max(0.12, 1.5 * coarsenessM)) {
       const occ = world.ray(along(hitAt, hitN, 0.004), toSrc, dSrc - 0.02, coarsenessM);
@@ -119,7 +119,7 @@ function validateAndRefineSingleBounce(
 }
 
 interface MultiBounceHit {
-  points: V3[];
+  points: Vector3[];
   hits: Solid[];
   cosines: number[];
   totalM: number;
@@ -127,14 +127,14 @@ interface MultiBounceHit {
 
 function validateMultiBounce(
   world: SoundWorld,
-  src: V3,
-  ear: V3,
+  src: Vector3,
+  ear: Vector3,
   sequence: readonly PlaneCandidate[],
   maxReachM: number,
   coarsenessM: number,
 ): MultiBounceHit | null {
   const k = sequence.length;
-  const images: V3[] = [src];
+  const images: Vector3[] = [src];
   for (let i = 0; i < k; i++) {
     const prev = images[i]!, pl = sequence[i]!;
     const h = dot(sub(prev, pl.point), pl.normal);
@@ -145,7 +145,7 @@ function validateMultiBounce(
   const totalEstM = len(sub(finalImg, ear));
   if (!(totalEstM > 1e-3) || totalEstM > maxReachM) return null;
 
-  const bouncePts: V3[] = new Array(k);
+  const bouncePts: Vector3[] = new Array(k);
   const hits: Solid[] = new Array(k);
   const cosines: number[] = new Array(k);
   let fromPt = ear;
@@ -209,11 +209,11 @@ export function traceBouncePaths(
 
   const chord = sub(ear, src);
   const horizRaw = along(chord, up, -dot(chord, up)), horizLen = len(horizRaw);
-  const horizDir: V3 = horizLen > 1e-5 ? mul(horizRaw, 1 / horizLen) : [1, 0, 0];
+  const horizDir: Vector3 = horizLen > 1e-5 ? mul(horizRaw, 1 / horizLen) : [1, 0, 0];
   const kappa = bendPerM(med, horizDir);
 
   const out: TracedPath[] = [];
-  const seen1: V3[] = [];
+  const seen1: Vector3[] = [];
 
   for (const pl of planes) {
     const exact = validateAndRefineSingleBounce(world, src, ear, pl, coarsenessM);
@@ -301,7 +301,7 @@ export function traceBouncePaths(
   }
 
   if (options.includeRoughScatter !== false && hits.length > 0) {
-    const clusters = new Map<number, { gain: number[]; delaySum: number; weightSum: number; dirSum: V3; ptSum: V3; what: string }>();
+    const clusters = new Map<number, { gain: number[]; delaySum: number; weightSum: number; dirSum: Vector3; ptSum: Vector3; what: string }>();
     for (const { hit, solidAngleSr } of hits) {
       if (hit.surface.reliefM <= 1e-5) continue;
       const p = asV3(hit.at), n = asV3(hit.normal);

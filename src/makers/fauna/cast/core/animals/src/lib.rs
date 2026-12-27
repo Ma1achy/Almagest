@@ -1,4 +1,3 @@
-//! Animals from numbers: one system of bones, flesh, skin, coat, gait and habits. See photoreal/docs/objects/animals.md.
 #![allow(clippy::all, non_snake_case)]
 #[path = "../../living-ground/draw/src/m.rs"] #[allow(dead_code)] pub mod m;
 pub mod loft;

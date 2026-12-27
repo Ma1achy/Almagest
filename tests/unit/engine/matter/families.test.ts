@@ -1,4 +1,3 @@
-// The families, kinds and laws of matter: what holds at every distance, and what years do.
 import { describe, expect, it } from 'vitest';
 import { matterAt } from '../../../../src/engine/matter/compose';
 import { FAMILIES } from '../../../../src/engine/matter/families/index';
@@ -6,17 +5,17 @@ import type { KindOfMatter } from '../../../../src/engine/matter/kinds';
 import { EYE, means, names, random, row, steep } from '../../kinds/pass';
 import * as L from '../../../../src/engine/matter/laws';
 import { matterSkin } from '../../../../src/engine/matter/light/index';
-import { NONE, type Cause, type V3 } from '../../../../src/core/matter/types';
+import { NONE, type Cause, type Vector3 } from '../../../../src/core/matter/types';
 
 describe('the laws', () => {
   it('know their own spread', () => {
     let g = 0;
-    const N = 40000, at = (): V3 => [200 * random(), 200 * random(), 200 * random()];
+    const N = 40000, at = (): Vector3 => [200 * random(), 200 * random(), 200 * random()];
     for (let i = 0; i < N; i++) { const w = L.wave3(at(), 5); g += (w[0] ** 2 + w[1] ** 2) / N; }
     expect(Math.abs(g / L.WAVE_SLOPE2 - 1)).toBeLessThan(.04);
     for (const q of [.03, .1, .3, .5, .8, .95]) { let s = 0; for (let i = 0; i < N; i++) s += L.patches(at(), 1, q, .001, 3) / N; expect(Math.abs(s - q), `share ${q}`).toBeLessThan(.03); }
   });
-  it('have the slope of the noise right', () => { for (let i = 0; i < 200; i++) { const p: V3 = [9 * random(), 9 * random(), 9 * random()], w = L.wave3(p, 2), e = 1e-5; for (let k = 0; k < 3; k++) { const q = [...p] as [number, number, number]; q[k]! += e; expect((L.wave3(q, 2)[3] - w[3]) / e).toBeCloseTo(w[k]!, 2); } } });
+  it('have the slope of the noise right', () => { for (let i = 0; i < 200; i++) { const p: Vector3 = [9 * random(), 9 * random(), 9 * random()], w = L.wave3(p, 2), e = 1e-5; for (let k = 0; k < 3; k++) { const q = [...p] as [number, number, number]; q[k]! += e; expect((L.wave3(q, 2)[3] - w[3]) / e).toBeCloseTo(w[k]!, 2); } } });
   it('give a line its true share of a pixel', () => { for (const [wide, fp] of [[.01, .1], [.1, .01], [.05, .05]] as const) { let s = 0; for (let i = 0; i < 20000; i++) s += L.lineOf(Math.abs((i + .5) / 20000 - .5), wide, fp) / 20000; expect(s).toBeCloseTo(wide, 4); } });
 });
 

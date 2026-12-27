@@ -1,7 +1,7 @@
 import { elements } from '../../../universe/elements';
 import { starBodyAtAge } from '../../../universe/ages/stellar-track';
 import { elapsedGyr } from '../../../universe/time/now';
-import { granule, spotted, boilS, spotsAt } from '../../../kinds/star/sun/spots';
+import { granule, spotted, boilS, spotsAt } from '../../../makers/field/star/spots';
 import { sunLike, sunSpots } from '../../../kinds/star/sun/sunspots';
 import { surfaceFieldSampleAt } from '../../../makers/field/face';
 import { insideAtDepth, insideInputFromBody, solveInside } from '../../../makers/inside/face';

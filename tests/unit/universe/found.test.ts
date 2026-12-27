@@ -1,4 +1,3 @@
-// The store of far galaxies (universe/catalogue/found.ts): by place, not by view.
 import { expect, it } from 'vitest';
 import { NOW, openCatalogue } from '../../../src/universe/catalogue/index';
 import { atLimit, FADE_IN_MS, Found, goalDepth, LEAST_DEPTH, MOST_DEPTH } from '../../../src/universe/catalogue/found';
@@ -14,7 +13,6 @@ function entries(rows: { at: Vec3; m: number; id: number }[]): FarEntries {
   return e;
 }
 const O: Vec3 = [0, 0, 0], X: Vec3 = [1, 0, 0];
-/** Those that are drawn, with their weights. */
 function shown(f: Found, eye: Vec3, limit: number) {
   const { fade, coming } = f.weights(eye, limit), on = f.list.map((s, i) => ({ key: s.key, w: fade[i]! })).filter(q => q.w > 0);
   return { list: on.map(q => q.key), fade: on.map(q => q.w), coming };

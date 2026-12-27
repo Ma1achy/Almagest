@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
-import { Jobs } from '../../../../src/engine/jobs';
+import { Jobs } from '../../../../src/engine/jobs/queue';
 import { growing } from '../../../../src/engine/things/skeleton';
 import { tree } from '../../../../src/kinds/tree';
 import { farWood } from '../../../../src/kinds/far-wood';
 import { herb } from '../../../../src/kinds/herb';
-import { formOf, grownOf, type FormKey } from '../../../../src/kinds/tree/form';
+import { formOf, grownOf, type FormKey } from '../../../../src/engine/life/tree/form';
 import { skeletonOf } from '../../../../src/makers/flora/axes';
 import { skeletonOf as outlineOf } from '../../../../src/kinds/herb/skeleton';
 import { Skeletons, WOOD, type Plant } from '../../../../src/session/skeletons';
@@ -24,7 +24,6 @@ it('has every piece of living wood of the very tree at its finest, and hangs tog
     if (n) expect(errorM).toBeLessThan(levels[n - 1]!.errorM);
     for (let i = 0; i < ends.length; i += 3) expect(Math.hypot(ends[i]!, ends[i + 1]!, ends[i + 2]!)).toBeLessThanOrEqual(reachM + 1e-3);
   }
-  // Trunk and main limbs alone.
   expect(levels[1]!.radiiM.length).toBeGreaterThan(2);
   expect(levels[1]!.radiiM.length).toBeLessThan(levels.at(-1)!.radiiM.length / 10);
 });
@@ -40,7 +39,6 @@ it('leaves a plant its mark until it has grown, then draws more of it the nearer
   expect(lines[0]).toBeGreaterThan(0);
   expect(lines[1]).toBeGreaterThan(2 * lines[0]!);
   expect(lines[2]).toBeGreaterThan(lines[1]!);
-  // Many together stay within what a picture may have.
   const marks = skeletons.draw(new FlatScene(), Array.from({ length: 500 }, (_, i) => plant(400 / (1 + i / 10))));
   expect(skeletons.lines).toBeLessThanOrEqual(24_000);
   expect(skeletons.lines).toBeGreaterThan(6_000);

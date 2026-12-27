@@ -1,4 +1,3 @@
-// Real things the engine shows, by the scene that shows them. They keep their names and get none of ours.
 export interface Real { names: string[]; kind: string; scene: string }
 export const REAL: readonly Real[] = [
   { names: ['Milky Way', 'the Galaxy'], kind: 'barred spiral galaxy', scene: 'milky_way' },

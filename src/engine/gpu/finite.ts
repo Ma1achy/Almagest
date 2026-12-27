@@ -1,4 +1,4 @@
-import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../generated/abi';
+import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../generated/abi.gen';
 
 export function sanitise(values: Float32Array, notice: (message: string) => void, stats?: {nonFiniteCount: number}) {
   let count = 0;

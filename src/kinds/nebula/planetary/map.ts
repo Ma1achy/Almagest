@@ -4,19 +4,14 @@ import { f16BitsToF32 } from '../../../makers/galaxy/presets/procedural/half';
 import { f32ToF16Bits } from '../../../makers/galaxy/types';
 
 export interface PnTexels { n: number; m: number; rOutPc: number; rmsPc: number; texels: Uint16Array<ArrayBuffer>;
-  /** The same light on PN_COARSE directions and radii, for a nebula of few pixels. */
   coarse: Uint16Array<ArrayBuffer> }
-/** Texels hold the light over this: the densest knots go past 65504, where a half float ends. PN_UNIT in the shader. */
 export const PN_UNIT = 64;
 export const PN_COARSE = { n: 32, m: 20 } as const;
-/** pc per unit of the shape: a catalogue radius is the main shell's outer edge. */
 export const shapePc = (N: Nebula) => N.radiusPc / N.edge;
 
-/** m radial slices on top of one another, each n x n directions with a one-texel border folded over the octahedron's edges. */
 function pack(light: Float32Array, n: number, m: number) {
   const w = n + 2, texels = new Uint16Array(4 * w * w * m);
   for (let k = 0; k < m; k++) for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) {
-    // Past an edge the map continues at the mirrored place on the same edge.
     let a = i, b = j;
     if (a < 0 || a >= n) { a = Math.min(n - 1, Math.max(0, a)); b = n - 1 - b; }
     if (b < 0 || b >= n) { b = Math.min(n - 1, Math.max(0, b)); a = n - 1 - a; }
@@ -25,7 +20,6 @@ function pack(light: Float32Array, n: number, m: number) {
   }
   return texels;
 }
-/** Means over blocks of cells by the volume each stands for; every channel keeps its whole. */
 function shrink(light: Float32Array, n0: number, m0: number, n: number, m: number) {
   const f = n0 / n, g = m0 / m, out = new Float32Array(4 * n * n * m), from = sliceVolumes(m0), to = sliceVolumes(m), before = [0, 0, 0, 0], after = [0, 0, 0, 0];
   if (f % 1 || g % 1) throw new RangeError(`${n0} x ${m0} does not fold into ${n} x ${m}`);
@@ -47,7 +41,6 @@ export function pnTexels(id: number, n: number, m: number): PnTexels {
 }
 
 type V3 = [number, number, number];
-/** Light per unit volume (unit ball) at p (rOut = 1), filtered as the march filters it. */
 export function pnRead(t: PnTexels, p: V3): V3 {
   const r = Math.hypot(...p); if (r >= 1) return [0, 0, 0];
   const uv = octUv(r > 1e-9 ? [p[0] / r, p[1] / r, p[2] / r] : [0, 0, 1]), q = Math.min(t.m - 1, Math.max(0, r ** (1 / PN_POWER) * t.m - 0.5)), k0 = Math.floor(q), out: V3 = [0, 0, 0];
@@ -59,7 +52,6 @@ export function pnRead(t: PnTexels, p: V3): V3 {
   return out;
 }
 /** Steps the march takes through a chord (both in pc) at pixel px; PN_STEP and PN_STEPS in the shader. */
-/** rmsPc: radius that holds the light; faint far lobes make a map much wider than that, and steps must not pass over its heart. */
 export const pnSteps = (chord: number, rOutPc: number, px: number, rmsPc = Infinity) => Math.min(32, Math.max(8, Math.ceil(chord / Math.max(Math.min(1.5 * px, 0.4 * rmsPc), 0.04 * rOutPc))));
 /** Light of a line of sight at offset (x, y) pc along z, per pc^2 for unit luminosity in each group. */
 export function pnChord(t: PnTexels, x: number, y: number, px: number, jitter = 0.5): V3 {

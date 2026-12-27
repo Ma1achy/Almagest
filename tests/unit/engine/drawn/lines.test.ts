@@ -1,4 +1,3 @@
-/** The first engine's line work: its text gives its old numbers, and on this engine's galaxy it lies where our arms, bar, jet and streams are. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { curves } from '../../../../src/engine/drawn/lines/curves';
@@ -38,7 +37,7 @@ import { drawPoints, inclKeep, penOf, type Drawings } from '../../../../src/engi
 import { InkPage } from '../../../../src/engine/drawn/page/index';
 import { SLIPPED } from '../../../../src/engine/drawn/lines/galaxy/plates';
 import { MODES, compose } from '../../../../src/engine/drawn/marks/paper';
-import { drawnShader, drawnUniform } from '../../../../src/engine/drawn/paint/stage';
+import { drawnShader, drawnUniform } from '../../../../src/engine/drawn/records';
 import { defaultParams, generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
 import { ALL_SCENARIOS, findScenario } from '../../../../src/makers/galaxy/presets/index';
 import { bindCamera } from '../../../../src/engine/camera/state';
@@ -71,11 +70,9 @@ describe('the text of the first engine', () => {
 });
 
 const none = { cellW: 1, cellH: 1, count: 0, levels: [] };
-/** A page that keeps where lines were laid. */
 class Seen extends InkPage { lines: { x: number; y: number; long: number }[] = []; override stroke(s: { x: Float32Array; y: Float32Array }) { this.lines.push({ x: (s.x[0]! + s.x[1]!) / 2, y: (s.y[0]! + s.y[1]!) / 2, long: Math.hypot(s.x[1]! - s.x[0]!, s.y[1]! - s.y[0]!) }); } override ribbon() {} override stamp() {} override blot() {} }
 
 describe('the owner\'s drawings, placed', () => {
-  // From the old tree, as above: which drawings are laid, their matrices, and the core.
   const all = Object.fromEntries(['arms', 'whole', 'env', 'rings', 'bars', 'arcs', 'shells', 'trails', 'penlines', 'companions', 'misc', 'sstars'].map(n => [n, whole(`vector/${n}`)])), meta = { dots: whole('bitmap/dots'), knots: { count: whole('bitmap/knots').n }, stars: { count: whole('bitmap/stars').n }, cores: whole('bitmap/cores'), strokes: whole('bitmap/strokes'), penlines: all.penlines, vectors: all };
   const OLD: [string, Partial<Params>, Camera, string, number][] = [
     ['drawn arms', { armStyle: 'drawn', arms: 3, pitch: 14, seed: 2 }, { incl: 30, az: 40, pa: 20, winding: 1, zoom: 1 }, 'arms,arms,arms,rings,rings', 1450980923],
@@ -91,7 +88,6 @@ describe('the owner\'s drawings, placed', () => {
     const p = { seed: 4, bar: .8, barLen: .7, barAngleDeg: 40, ring: .6, ringR: 1.6, winding: -1 as const }, ctx = generateProceduralSplats(defaultParams(p)).structureCtx, f = firstScene(ctx, sheets), base = f.placed.pens.filter(q => q.group === 'base'), R = base.map(q => Math.hypot(q.a[0], q.a[1])); expect(base.length).toBeGreaterThan(20); expect(f.placed.stamps.filter(q => q.sheet === 'cores')).toHaveLength(1);
     let xx = 0, xy = 0, yy = 0; for (const q of base) if (Math.hypot(q.a[0], q.a[1]) < .75) { xx += q.a[0] ** 2; xy += q.a[0] * q.a[1]; yy += q.a[1] ** 2; } expect(Math.abs(Math.sin(.5 * Math.atan2(2 * xy, xx - yy) - ctx.barAngleRad))).toBeLessThan(.25);
     const P = firstParams(ctx); expect(ringROf(P)).toBeGreaterThan(.7); expect(R.concat(f.placed.stamps.filter(q => q.group === 'base' && q.sheet !== 'cores').map(q => Math.hypot(q.at[0], q.at[1]))).some(r => Math.abs(r / ringROf(P) - 1) < .25)).toBe(true);
-    // A drawn arm is the owner's line unbent: every length in it is the drawing's own, times one size.
     const plain = generateProceduralSplats(defaultParams({ seed: 11 })).structureCtx, g = firstScene(plain, sheets).placed.pens.filter(q => q.group === 'arms'), picks = describeParts({ ...firstParams(plain), armStyle: 'drawn' }, firstVariation(plain, firstParams(plain), sheets), meta, 0).picks.arms, drawn = picks.flatMap(t => sheets.sketches.arms.vec[t]!.l.flatMap(l => Array.from({ length: l.length / 2 - 1 }, (_, i) => Math.hypot(l[2 * i + 2]! - l[2 * i]!, l[2 * i + 3]! - l[2 * i + 1]!) * 2 * 2.6 / .95)));
     expect(g.length).toBe(drawn.length); expect(g.length).toBeGreaterThan(20); g.forEach((q, i) => expect(Math.abs(Math.hypot(q.a[0] - q.b[0], q.a[1] - q.b[1]) - drawn[i]!)).toBeLessThan(1e-4));
   }, 60000);
@@ -130,7 +126,6 @@ describe('what stands beside and before a galaxy', () => {
   it('lays strokes along our shells, darkest where the eye grazes them', () => {
     expect(make({ seed: 7 }).f.ribbons.some(r => r.role === 'shell')).toBe(false); const { f } = make({ seed: 7, arms: 0, bulge: 1, tidalShells: 1, shellTime: 68 }), edge = f.ribbons.filter(r => r.role === 'shell'); const dots = f.placed.stamps.filter(q => q.group === 'base' && !q.board && q.wide > 0 && !q.grow); expect(dots).toHaveLength(6000); const far = dots.map(q => Math.hypot(...q.at)); expect(Math.max(...far)).toBeLessThan(6); expect(far.filter(r => r > 1).length).toBeGreaterThan(3000); expect(edge.length).toBeGreaterThan(15); expect(edge.length % 4).toBe(0); expect(edge.filter(r => r.limb).length).toBe(edge.length * 3 / 4);
     const list = allRibbons(f), rows = ribbonRows(list, sheets.strokes), limbs = limbsOf(list, sheets.strokes, rows)!, face = limbs.seen([0, 0, 1])!; expect(limbs.seen([0, 0, 1])).toBeUndefined(); const tipped = Float32Array.from(face.rows), side = limbs.seen([1, 0, 0])!; expect(side.rows).not.toEqual(tipped); expect(side.at + side.rows.byteLength).toBeLessThanOrEqual(rows.byteLength);
-    // Only the strength of a piece changes.
     for (let i = 0; i < side.rows.length; i++) if (i % 24 !== 15) expect(side.rows[i]).toBe(rows[side.at / 4 + i]); const pts = edge.find(r => r.limb)!.limb!.pts; expect(Math.max(...limbAlphas(pts, [0, 0, 1]))).toBeLessThanOrEqual(1);
   }, 60000);
   it('draws a trail and cosmic rays once a scene, on the page and not in the sky', () => {
@@ -171,7 +166,6 @@ describe('the first engine\'s stars and sky', () => {
   it('draws a lone star with its glare and nothing of a galaxy, and hangs its deep field on the page', () => {
     const g = generateProceduralSplats(findScenario('star_bright').params), s = drawnScene(g, 500, 32, 16, sheets), base = s.first!.placed.stamps.filter(q => q.group === 'base'); expect(base.length).toBeGreaterThan(6000); expect(s.strands).toHaveLength(0); expect(s.first!.ribbons).toHaveLength(0); expect([...s.back!].every(Boolean)).toBe(true); expect(s.first!.placed.pens.some(q => q.group === 'base')).toBe(true);
     const cam = { ...defaultCamera(900, 600), inclDeg: 40 }, home = Math.hypot(...cameraEye(cam)), u = drawnUniform(cam, { mode: 'ink' }, 900, 600, 0, 0, 512), eye = eyeOf(u, 900, 600, home), p = [1.3, -.7, .4] as const, [x, y] = projectPoint3DToScreen(cam, ...p)!, near = eyeOf(u, 900, 600, 29).at(...p).q; expect(near[0] * .75).toBeCloseTo(x, 3); expect(near[1] * .75).toBeCloseTo(y, 3);
-    // From far off it is the first engine's camera, turned as ours: the galaxy's middle and size are the same.
     expect(home).toBeGreaterThan(30); const q = eye.at(...p).q; expect(Math.hypot(q[0] * .75 - x, q[1] * .75 - y)).toBeLessThan(.1 * Math.hypot(x - 450, y - 300));
     const sky = new FirstSky(findScenario('spiral').params, .35, sheets, []).view(eye); expect(sky.stamps.length).toBeGreaterThan(50); expect(sky.stamps.concat(sky.pens as never).every(q => q.board === 'page')).toBe(true);
   }, 60000);
@@ -204,9 +198,7 @@ describe('its page, whole', () => {
   it('hangs its marks where the page had them, in the disc, so that they turn with it', () => {
     const W = 800, c = defaultCamera(W, W), page = ask('spiral')!, eye = { ...c, inclDeg: 30, azDeg: 25, paDeg: 40 }, far = Math.hypot(...cameraEye(eye)), { cam } = pageCamera(drawnUniform(eye, { mode: 'ink' }, W, W, 0, 0, 512), W, W, far), made = new PagePicture(page, sheets, [], cam), old = made.layers(cam, 1), p = made.view(cam, [0, 0], far), dots = old.layers.flatMap(l => l.kind === 'sprites' && l.atlas === 'dots' && old.depths.has(l) ? l.instances : []), loose = p.stamps.filter(q => !q.board && q.sheet === 'dots');
     expect(dots.length).toBeGreaterThan(6000); const on = new Set(loose.map(q => { const [x, y] = projectPoint3DToScreen(eye, ...q.at)!; return `${Math.round(2 * x)},${Math.round(2 * y)}`; })); let near = 0; for (const q of dots) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) if (on.has(`${Math.round(2 * q.x) + i!},${Math.round(2 * q.y) + j!}`)) { near++; break; } expect(near / dots.length).toBeGreaterThan(.99);
-    // The bright stars before it are crosses drawn out of dots.
     expect(new PagePicture(ask('barred')!, sheets, [], cam).view(cam, [0, 0], far).stamps.some(q => q.board === true && q.grow < 0)).toBe(true);
-    // Most of a disc's dots are near its plane, whatever the eye.
     expect(loose.filter(q => Math.abs(q.at[2]) < .5).length / loose.length).toBeGreaterThan(.9); expect(p.quads!.length).toBeGreaterThan(300); expect(p.quads!.every(q => !q.board && q.p.every(v => Math.abs(v[2]) < 1e-6))).toBe(true);
   }, 60000);
   it('prints each group of stars in its own ink where the page had it so, and in the key ink else', () => {

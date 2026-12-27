@@ -1,6 +1,5 @@
 import { smoothstep01 } from '../../../../core/math/smooth';
 
-// NearGroups' 2 kpc sampling sphere, with its outer quarter given back to the field.
 export const NEAR_REACH_KPC = 2;
 export const inReach = (distanceKpc: number) => 1 - smoothstep01(.75, 1, distanceKpc / NEAR_REACH_KPC);
 
@@ -15,7 +14,6 @@ export function nearThreshold(distanceKpc: number, limit: number) {
   return faintest(distanceKpc, limit) / Math.sqrt(inReach(distanceKpc));
 }
 
-/** How far a star of light l is a point, kpc. */
 export function shownToKpc(l: number, limit: number): number {
   let a = 0, b = NEAR_REACH_KPC;
   if (faintest(b, limit) < l) return b;

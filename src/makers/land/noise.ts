@@ -1,19 +1,18 @@
-/** Hashed gradient noise and random streams for the ground, in doubles (from cloud/planet-land-2, planet-surfaces/core.ts). */
+// source: cloud/planet-land-2 planet-surfaces/core.ts
 import { tape } from '../../core/tape';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 export const sat = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const smooth = (a: number, b: number, x: number) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const len = (a: V3) => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-export const scale = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
-export const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-export const unit = (a: V3): V3 => scale(a, 1 / (len(a) || 1));
-export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const len = (a: Vector3) => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+export const scale = (a: Vector3, s: number): Vector3 => [a[0] * s, a[1] * s, a[2] * s];
+export const add = (a: Vector3, b: Vector3): Vector3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const unit = (a: Vector3): Vector3 => scale(a, 1 / (len(a) || 1));
+export const cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-/** 32-bit integer arithmetic only, so that a shader gives the same bits. */
 export function hash4(x: number, y: number, z: number, w: number): number {
   let h = Math.imul(x | 0, 0x8da6b343) + Math.imul(y | 0, 0xd8163841) + Math.imul(z | 0, 0xcb1ab31f) + Math.imul(w | 0, 0x165667b1) | 0;
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
@@ -32,10 +31,9 @@ export class Rand {
     const v = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
     return tape ? tape.draw('rand', String(this.s), v) : v;
   }
-  /** As if `u` had been asked so often. */
   skip(times: number): void { for (let k = 0; k < times; k++) this.s = Math.imul(this.s, 0x2c9277b5) + 0x3c6ef35f | 0; }
   n(): number { return Math.sqrt(-2 * Math.log(1 - this.u())) * Math.cos(2 * Math.PI * this.u()); }
-  dir(): V3 { const z = 2 * this.u() - 1, a = 2 * Math.PI * this.u(), r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; }
+  dir(): Vector3 { const z = 2 * this.u() - 1, a = 2 * Math.PI * this.u(), r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; }
   poisson(m: number): number {
     if (m > 60) return Math.max(0, Math.round(m + Math.sqrt(m) * this.n()));
     const l = Math.exp(-m);
@@ -45,17 +43,15 @@ export class Rand {
   }
 }
 
-/** Mean square gradient of `noise` within a plane, per cell squared (measured there). */
+// source: measured mean square gradient of noise
 export const NOISE_G2 = 13.63;
-/** Gradient of the last `noise`, per cell. */
-export const slope: V3 = [0, 0, 0];
+export const slope: Vector3 = [0, 0, 0];
 const UNIT_VARIANCE = 5.2423;
 const GX = new Float64Array(256), GY = new Float64Array(256), GZ = new Float64Array(256);
 for (let i = 0; i < 256; i++) {
   const z = 1 - (2 * i + 1) / 256, a = i * 2.399963229728653, r = Math.sqrt(1 - z * z);
   GX[i] = r * Math.cos(a); GY[i] = r * Math.sin(a); GZ[i] = z;
 }
-/** Gradient noise of unit variance. */
 export function noise(x: number, y: number, z: number, seed: number): number {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
   const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10), w = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
@@ -73,13 +69,10 @@ export function noise(x: number, y: number, z: number, seed: number): number {
   return s * UNIT_VARIANCE;
 }
 
-/** Weight of a wave of this length on texels of this size: 1 above four texels, 0 below two. */
 export const shown = (wave: number, texel: number) => smooth(2, 4, wave / texel);
 
-/** What a sum of waves leaves out below the texel, as variance of slope. The caller clears it. */
 export const lost = { v: 0 };
-/** Octaves from wavelength l0 down to the texel, rms a0 (l / l0)^H. */
-export function fbm(p: V3, l0: number, a0: number, H: number, texel: number, seed: number, lmin: number): number {
+export function fbm(p: Vector3, l0: number, a0: number, H: number, texel: number, seed: number, lmin: number): number {
   const q = 2 ** -H;
   let s = 0;
   for (let o = 0, l = l0, a = a0; l >= lmin; o++, l /= 2, a *= q) {
@@ -89,8 +82,7 @@ export function fbm(p: V3, l0: number, a0: number, H: number, texel: number, see
   }
   return s;
 }
-/** Ridged octaves whose finer parts fade on steep ground: sharp crests, smooth valley floors. */
-export function ridges(p: V3, l0: number, a0: number, H: number, texel: number, seed: number, lmin: number): number {
+export function ridges(p: Vector3, l0: number, a0: number, H: number, texel: number, seed: number, lmin: number): number {
   const q = 2 ** -H;
   let s = 0, gx = 0, gy = 0, gz = 0;
   for (let o = 0, l = l0, a = a0; l >= lmin; o++, l *= 0.49, a *= q) {

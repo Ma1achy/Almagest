@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { direction, nodeAt } from '../../../../src/core/math/cube';
-import type { V3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
 import { broadGroundM } from '../../../../src/kinds/planet/living/ground/broad';
-import { A, broad, large, lapse, readAt } from '../../../../src/kinds/planet/living/globe';
-import { WORLDS } from '../../../../src/kinds/planet/living/record';
+import { CLIMATE_SIDE, broad, large, lapse, readAt } from '../../../../src/engine/worlds/living/globe';
+import { WORLDS } from '../../../../src/engine/worlds/living/record';
 import { globeOf, livingSheet } from '../../../../src/kinds/planet/living/ground/relief';
 import { watersWorldOf } from '../../../../src/kinds/planet/living/sea/waters-of';
 import { add, scale, unit } from '../../../../src/makers/land/noise';
 import { waterBalance } from '../../../../src/makers/waters/balance';
 import { openWaters, type WatersWorld } from '../../../../src/makers/waters/face';
 import { bentPlaceM } from '../../../../src/makers/waters/sea/inland';
-import { crustCause } from '../../../../src/kinds/planet/living/ground/crust';
+import { crustCause } from '../../../../src/engine/worlds/living/crust';
 
 const radiusM = 6.2e6;
 const planet = WORLDS.wet;
@@ -20,19 +20,19 @@ const world = watersWorldOf({ planet, globe, radiusM });
 function face(w: WatersWorld) {
   const opened = openWaters(w);
   if (!opened.ok) throw new Error(opened.error.kind);
-  return (dir: V3, footprintM = 1) => {
+  return (dir: Vector3, footprintM = 1) => {
     const told = opened.value.at({ dir, footprintM }, 0n);
     if (!told.ok) throw new Error(told.error.kind);
     return told.value;
   };
 }
 
-const spread = (n: number): V3[] => Array.from({ length: n }, (_, i) => {
+const spread = (n: number): Vector3[] => Array.from({ length: n }, (_, i) => {
   const z = 1 - (2 * i + 1) / n, r = Math.sqrt(1 - z * z), a = i * 2.399963229728653;
   return [r * Math.cos(a), r * Math.sin(a), z];
 });
 
-function windingOnto(on: V3, texelM: number): V3 {
+function windingOnto(on: Vector3, texelM: number): Vector3 {
   let at = on;
   for (let i = 0; i < 40; i++) {
     const bent = bentPlaceM(scale(at, radiusM), texelM, radiusM, world.seed);
@@ -75,7 +75,7 @@ describe('water comes from the ground, crust and climate that the world has', ()
     expect(land.some(d => rained(d, 5000).bodyKind === 'ground-water')).toBe(true);
     expect(land.every(d => rainless(d, 5000).bodyKind !== 'ground-water')).toBe(true);
     const high = land[0]!;
-    expect(rained(high, 5000).warmthK).toBeCloseTo(readAt(globe.warmth, A, high) - lapse(planet) * world.bedHeightM(high), 6);
+    expect(rained(high, 5000).warmthK).toBeCloseTo(readAt(globe.warmth, CLIMATE_SIDE, high) - lapse(planet) * world.bedHeightM(high), 6);
   });
 
   it('lets ground water run down its table, which stands higher where more rain falls, on flat ground too', () => {
@@ -113,7 +113,7 @@ describe('water comes from the ground, crust and climate that the world has', ()
     expect(straight).toBeLessThan(10);
     let big = 0;
     for (let i = 0; i < globe.lakes.length; i += 6) if (globe.lakes[i + 3]! > globe.lakes[big + 3]!) big = i;
-    const middle: V3 = [globe.lakes[big]!, globe.lakes[big + 1]!, globe.lakes[big + 2]!];
+    const middle: Vector3 = [globe.lakes[big]!, globe.lakes[big + 1]!, globe.lakes[big + 2]!];
     expect(at(middle).bodyKind).toBe('lake');
     expect(at(middle).stillLevelM).toBeCloseTo(globe.lakes[big + 4]! + at(middle).level.floodOffsetM, 3);
   });
@@ -157,7 +157,7 @@ describe('water comes from the ground, crust and climate that the world has', ()
       bedHeightM: () => -3000,
       climateAt: d => ({ warmthK: 288, windEastMS: d[2] > 0.7 ? hard : 0, windNorthMS: 0, rainMYr: 0.5, currentWarmingK: 0, inlandShare: 0 }),
     });
-    const here: V3 = [1, 0, 0];
+    const here: Vector3 = [1, 0, 0];
     expect(face(windy(0))(here).wave.swellSignificantHeightM).toBe(0);
     const told = face(windy(18))(here).wave;
     expect(told.swellSignificantHeightM).toBeGreaterThan(0.3);

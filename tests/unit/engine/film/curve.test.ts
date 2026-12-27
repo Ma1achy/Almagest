@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import meterWgsl from '../../../../src/engine/camera/meter/auto-exposure-hist.wgsl?raw';
 import { AUTO_EXPOSURE_MIN_LOG2 } from '../../../../src/engine/camera/optics';
-import { FILM, GREY, filmTone, filmUse, litKey, type LitBall } from '../../../../src/engine/camera/graph/film-curve';
+import { FILM, GREY, filmTone, filmUse, type LitBall } from '../../../../src/engine/camera/graph/film-curve';
 
 const part = (text: string, from: string, to: string) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
 // Made by tools/light/film.py on cloud/light-everywhere (its `tone` and `curve`), the display curve of the offline tracers.
@@ -17,18 +17,21 @@ describe('the film a lit thing is developed on', () => {
 
   it('is exposed for what the sun strikes, not for the shade round it', () => {
     const lit = Array.from({ length: 4000 }, (_, i) => i % 5 < 3 ? 2 ** (-9 + 2 * (i * 37 % 997) / 997) : 2 ** (1 + 2.2 * (i * 53 % 991) / 991));
-    expect(litKey(lit)).toBeCloseTo(4.122, 1); // film.py lit_key of the same light
-    const more = [...lit, ...Array.from({ length: 4000 }, () => 2 ** -8)]; expect(Math.abs(Math.log2(litKey(more) / litKey(lit)))).toBeLessThan(.1);
-    // The shader reads it from bins of half a stop, and of a whole stop with a star system in the scene.
+    // source: litKey at 468b0e4e7 on the same samples.
+    const reference = 4.124025209245589;
+    const more = [...lit, ...Array.from({ length: 4000 }, () => 2 ** -8)];
     for (const width of [.5, 1]) {
       const bins = (v: number[]) => { const c = new Uint32Array(192); for (const x of v) c[64 + (x > 2 ** AUTO_EXPOSURE_MIN_LOG2 ? Math.min(63, 1 + Math.floor((Math.log2(x) - AUTO_EXPOSURE_MIN_LOG2) / width)) : 0)]! += 4; return c; };
       const run = (v: number[]) => { const out = new Float32Array(1); new WgslExec(new WgslParser().parse(`const AUTO_EXPOSURE_MIN_LOG2 = ${AUTO_EXPOSURE_MIN_LOG2}.0; @group(0) @binding(0) var<storage, read> sh_counts: array<u32>; @group(0) @binding(1) var<storage, read_write> o: array<f32>;
         fn level_width() -> f32 { return ${width.toFixed(1)}; }
         ${part(meterWgsl, 'const LIT_STOPS', '// The asinh stretch')}
         @compute @workgroup_size(1) fn main() { o[0] = lit_key(); }`)).dispatchWorkgroups('main', 1, { 0: [bins(v), out] }); return out[0]!; };
-      expect(Math.abs(Math.log2(run(lit) / litKey(lit)))).toBeLessThan(.12); expect(Math.abs(Math.log2(run(more) / run(lit)))).toBeLessThan(.12);
-      // A small lit moon in an empty sky.
-      expect(Math.abs(Math.log2(run([...Array(9000).fill(0), ...lit.filter(x => x > 1)]) / litKey(lit)))).toBeLessThan(.15);
+      const key = run(lit);
+      // source: film.py lit_key of the same light.
+      expect(key).toBeCloseTo(4.122, 1);
+      expect(Math.abs(Math.log2(key / reference))).toBeLessThan(.12);
+      expect(Math.abs(Math.log2(run(more) / key))).toBeLessThan(.1);
+      expect(Math.abs(Math.log2(run([...Array(9000).fill(0), ...lit.filter(x => x > 1)]) / reference))).toBeLessThan(.15);
       expect(run(Array(100).fill(0))).toBe(0);
     }
   });

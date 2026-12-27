@@ -11,25 +11,22 @@ import { coneStars, lumOf, shownAt, type Found } from './cone';
 import { bandColour } from '../objects/one-world/colour';
 import { brightT, writeShot, lookAt, type Region } from '../objects/one-world/shots';
 import { galaxyFrame } from '../objects/one-world/address';
-import { at } from '../../src/core/camera/frames';
+import { positionAt } from '../../src/core/camera/frames';
 import { systemAnchor } from '../../src/engine/volume/scene/origin';
 import { VT_FRAME_ROWS, VT_SYSTEM_ROWS } from '../../src/engine/volume/layout';
 
-/** Where one-world's home planet is (journey.ts HOME, NIGHT), scene units; aim.ts prints it. */
 export const HERE: V3 = [1.4622566805003276, -0.706309622416897, -0.02692161409492662];
 // from: x,y,z in kpc, or `out:<Mpc>:<degrees above the disc>:<azimuth>` about the target
 const [dir, out, name, target, f0, n, w, h, sub = '2', spp = '1', from, k0 = '0'] = process.argv.slice(2).filter(x => !x.endsWith('shots.ts')) as string[];
 const g = galaxy(4711), b = readFileSync(`${dir}/tables.f32`), tables = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), regions = JSON.parse(readFileSync(`${dir}/regions.json`, 'utf8')) as Region[];
 mkdirSync(out!, { recursive: true });
 const outside = from?.startsWith('out') ? from.split(':').slice(1).map(Number) as [number, number, number] : null, R0 = Math.PI / 180;
-// outside, the eye is set from the target's own region, so that the sight line meets it whatever the angle
 const eye = outside ? regions[+target!.split('=')[1]!.split(':')[0]!]!.centre.map((c, i) => c + outside[0] * 1e6 / g.pc * [Math.cos(outside[1] * R0) * Math.cos(outside[2] * R0), Math.cos(outside[1] * R0) * Math.sin(outside[2] * R0), Math.sin(outside[1] * R0)][i]!) as V3 : from && from !== '-' ? from.split(',').map(x => +x * 1000 / g.pc) as V3 : HERE;
 let to: V3; const [kind, what] = target!.split('=') as [string, string];
 if (kind === 'star') { const [id, behind = '0'] = what.split(':'); to = starAt(g, id!).at; const e = to.map((x, i) => x - eye[i]!), l = Math.hypot(...e); to = to.map((x, i) => x + e[i]! / l * +behind / g.pc) as V3; }
 else if (kind === 'dir') { const [l, b, pc] = what.split(':').map(Number) as [number, number, number]; to = [Math.cos(b * R0) * Math.cos(l * R0), Math.cos(b * R0) * Math.sin(l * R0), Math.sin(b * R0)].map((x, i) => eye[i]! + x * pc / g.pc) as V3; }
 else { const [i, x = '0', y = '0'] = what.split(':'), r = regions[+i!]!, f = r.centre.map((c, j) => c - eye[j]!) as V3, L = lookAt(f, [0, 0, 1]); to = r.centre.map((c, j) => c + (L.right[j]! * +x + L.up[j]! * +y) * r.radius / g.pc) as V3; }
 const d = to.map((x, i) => x - eye[i]!) as V3, D = Math.hypot(...d), L = lookAt(d, [0, 0, 1]), anchorAt = 4 * VT_FRAME_ROWS;
-// Where the coarse foreground may start: from outside, the whole galaxy is target until the picture is far smaller than its thickness
 const near = (fov: number) => outside ? (fov > 1.5e-4 ? 14 : 0.6) : Math.min(130 / g.pc, 0.6 * D);
 const rot = [L.right, L.up, L.fwd];
 console.log(name, 'distance pc', (D * g.pc).toFixed(3), 'dir', rot[2]!.map(x => x.toFixed(4)).join(' '));
@@ -43,12 +40,9 @@ function stars(page: string, fov: number, mag: number): [Found, number] {
 }
 for (let k = +k0; k < +k0 + +n!; k++) {
   const fov = +f0! * 2 ** -k, page = `${name}_${String(k).padStart(2, '0')}`, aimed = fov < 0.04 || !!process.env.AIM;
-  // fainter stars as the view narrows: the light a pixel of sky gathers falls as its area, so the list keeps the same count a picture
   const mag = Math.min((outside ? 12.5 : 8.2) + 5 * Math.log10(1.2 / fov) * 0.72, 30);
-  // STARS=1 makes the star lists alone, `.wide.f32`, over twice the page
   if (process.env.STARS) { stars(page, fov, mag); continue; }
-  // one-world writes the view and its maps; the stars are ours (cone.ts), so it is asked for none
-  const c = writeShot(g, tables, regions, { name: page, eye: at(galaxyFrame(g), eye), ...L, fov, size: [+w!, +h!], sub: +sub, spp: +spp, mag: -30 }, out!);
+  const c = writeShot(g, tables, regions, { name: page, eye: positionAt(galaxyFrame(g), eye), ...L, fov, size: [+w!, +h!], sub: +sub, spp: +spp, mag: -30 }, out!);
   const [f, drawn] = stars(page, fov, mag);
   writeFileSync(`${out}/${page}.txt`, readFileSync(`${out}/${page}.txt`, 'utf8').replace(/^limit .*$/m, `limit ${f.limit}`));
   if (aimed) {

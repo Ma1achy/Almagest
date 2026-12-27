@@ -18,7 +18,6 @@ describe('the way inward', () => {
     expect(Math.abs(s.turn - PLASTID.turn)).toBeLessThan(1e-12);
     const w = windowOf({ thing: 'leaf', stage: 'metal', x: aim.x, y: aim.y, turn: s.turn, field: m.field * 1e-10, w: 4, h: 3 });
     expect(Math.abs(w.cx - m.x) + Math.abs(w.cy - m.y)).toBeLessThan(1e-6);
-    // The chloroplast lies in the guard cell's picture where that maker puts it.
     const q = windowOf({ thing: 'leaf', stage: 'glow', x: aimAt(l, 6.4e-6).x, y: aimAt(l, 6.4e-6).y, turn: 0, field: 1e-5, w: 4, h: 3 });
     expect(Math.hypot(q.cx - PLASTID.x, q.cy - PLASTID.y)).toBeLessThan(1e-6);
     const at = [(u01(7, ROD.i, 1) - 0.5) * 1500, (u01(7, ROD.i, 2) - 0.5) * 1000]; expect(Math.hypot(at[0]! - ROD.x, at[1]! - ROD.y)).toBeLessThan(1e-9);
@@ -48,7 +47,6 @@ describe('the way inward', () => {
       const p = poseAt(LADDERS.leaf, field, half), t = 0.4, tip = (v: readonly number[]) => [v[0]! * Math.cos(t) + v[2]! * Math.sin(t), v[1]!, v[2]! * Math.cos(t) - v[0]! * Math.sin(t)] as [number, number, number], a = aimAt(LADDERS.leaf, field), rel = tip([p.at[0] - a.x, p.at[1] - a.y, p.at[2]]);
       const v = sheetView([rel[0] + a.x, rel[1] + a.y, rel[2]], [tip(p.rows[0]), tip(p.rows[1]), tip(p.rows[2])], half, half * 0.75, LADDERS.leaf)!, f = Math.fround;
       for (const [x, y] of [[0.3, 0.2], [-0.5, 0.37], [0.51, -0.38]]) {
-        // In single precision, as the shader has it, against the plain way in double.
         const z = f(f(v.plane[0]) + f(f(v.plane[1]) * f(x!)) + f(f(v.plane[2]) * f(y!))), u = f(f(f(v.move[0]) * f(x!) + f(v.move[2]) * f(y!)) / z);
         const D = [0, 1, 2].map(i => tip(p.rows[0])[i]! * x! + tip(p.rows[1])[i]! * y! - tip(p.rows[2])[i]!), k = -rel[2] / D[2]!, true_ = (rel[0] + k * D[0]!) / v.look.field;
         expect(Math.abs(u - true_) * 3024).toBeLessThan(0.01);
@@ -63,7 +61,6 @@ describe('the way inward', () => {
 });
 it('lays the ten pictures of the sea over one another by what they share', () => {
   const l = LADDERS.sea, on = (id: string, x: number, y: number) => { const s = l.stages.find(s => s.id === id)!, c = Math.cos(s.turn), n = Math.sin(s.turn), p = (x - s.at[0]) * s.unit, q = (y - s.at[1]) * s.unit; return [p * c - q * n, p * n + q * c] as const; }, same = (a: readonly number[], b: readonly number[], within: number) => expect(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)).toBeLessThan(within);
-  // Copepod, diatom, bacterium and virus.
   same(on('sunlit', 0, 0), on('grazer', 60, -30), 1e-9); same(on('grazer', ...DIATOM), on('box', 0, 0), 1e-9); same(on('box', 0, 0), on('glass', ...VALVE), 1e-9); same(on('glass', LODGER[0], LODGER[1]), on('ice', -40 + 20 * Math.sin(0.5), -30 - 20 * Math.cos(0.5)), 1e-12); same(on('ice', 395, 60), on('stain', 8 * Math.sin(0.25), 8 * Math.cos(0.25)), 1e-13);
   const old: [string, number, number][] = [['sunlit', 0.11, 110000], ['grazer', 3.1e-3, 3100], ['pasture', 640e-6, 640], ['box', 150e-6, 150], ['glass', 26e-6, 26], ['glass', 3.6e-6, 3.6], ['ice', 1.25e-6, 1250], ['stain', 150e-9, 150]];
   for (const [id, field, own] of old) { const v = view('sea', field), i = l.stages.findIndex(s => s.id === id), w = windowOf(restPage(l, l.stages[i]!, v.look, 640, 3e6)); expect(weights(l, field)[i], id).toBeGreaterThan(0.99); expect(Math.abs(w.field / own - 1), id).toBeLessThan(1e-4); expect(Math.hypot(w.cx, w.cy) / own, id).toBeLessThan(1e-4); }

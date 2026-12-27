@@ -1,8 +1,8 @@
-import type { BareRequest, Inquiry } from '../../engine/choice';
+import type { BareRequest, Inquiry } from '../../engine/frame/choice';
 import type { FlatScene } from '../../engine/debug-picture/scene';
 import { picturePoint, pixelOf, type Point } from './picture-point';
-import type { FlatRows } from '../../engine/debug-picture/rows';
-import type { Choice, FrameReading } from '../../engine/world-level';
+import type { FlatRows } from '../../engine/debug-picture/rows.gpu';
+import type { Choice, FrameReading } from '../../engine/level/world';
 import { lawsOf } from './laws';
 import type { BareSelection } from '../selection';
 

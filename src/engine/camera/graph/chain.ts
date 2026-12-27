@@ -1,17 +1,3 @@
-/**
- * The camera's node graph as data an interface can edit: stages, the cables between them, and what may be plugged into what. Every
- * edit gives back a new chain and says in words what is wrong with it; a chain without faults is written into the state the engine
- * draws from (lower). chainOf reads that state back, so a link, an undo and the graph never disagree.
- *
- *   let c = chainOf(session.obs);
- *   c = add(c, 'Numbers').chain;               // at its place at the end
- *   c = move(c, 'Drawing', 'Numbers').chain;   // the drawing first, then the numbers over it
- *   const wrong = faults(c);                   // [] or [{ stage, text }]
- *   if (!wrong.length) lower(c)(session.obs);
- *
- * The six or seven stages of the device (observe.ts) are always there: a camera without a lens or a sensor is another device. What can
- * come and go are the lens in the sky (Propagation) and the stages of OPTIONAL.
- */
 import type { ObsState } from '../../../makers/galaxy/types';
 import type { NumberId } from '../observe/numbers/read';
 import { compile, currentGraph, graph, type Device, type Stage } from './observe';
@@ -21,12 +7,9 @@ export type OptionalId = 'Artefacts' | 'DarkMatter' | 'Numbers' | 'WorldMap' | '
 export type StageId = Stage | OptionalId;
 export interface Link {
   id: StageId; name: string;
-  /** The stage whose output comes in here; null: nothing is plugged in. */
   source: StageId | null;
   input: Port | null; output: Port;
-  /** Names of its controls (ui/schema.ts). */
   controls: readonly string[];
-  /** May be taken out. */
   loose: boolean;
 }
 export interface Chain { device: Device; links: Link[] }
@@ -34,7 +17,6 @@ export interface Fault { stage: StageId; text: string }
 export interface Edited { chain: Chain; faults: Fault[] }
 
 interface Kind { name: string; port: Port; film: boolean; controls: readonly string[]; on(o: ObsState): boolean; put(o: ObsState): void; take(o: ObsState): void; after: StageId }
-/** Stages that hand on what they are given, changed. They sit after `after`, or after one another where the port is the same. */
 export const OPTIONAL: Record<OptionalId, Kind> = {
   Artefacts: { name: 'Artefacts', port: 'Charge', film: false, after: 'Medium', controls: ['artefactMode', 'ccdBleed'],
     on: o => !!o.artefactMode && o.artefactMode !== 'none', put: o => { if (!o.artefactMode || o.artefactMode === 'none') o.artefactMode = 'cosmic'; }, take: o => { o.artefactMode = 'none'; } },
@@ -51,7 +33,6 @@ export const OPTIONAL: Record<OptionalId, Kind> = {
   Drawing: { name: 'Drawn by hand', port: 'Encoded', film: true, after: 'Display', controls: ['drawn', 'drawnLines', 'drawnDots', 'drawnSketch', 'drawnPen', 'drawnSlip'],
     on: o => !!o.drawn, put: o => { o.drawn ??= { mode: 'ink' } as ObsState['drawn']; }, take: o => { delete o.drawn; } },
 };
-/** Stages laid over the finished picture, in the order the engine takes when nothing is said (ObsState.overlays). */
 export const OVERLAYS: readonly OptionalId[] = ['DarkMatter', 'Numbers', 'WorldMap', 'Senses', 'Drawing'];
 const isOptional = (id: StageId): id is OptionalId => id in OPTIONAL;
 const NAMES: Partial<Record<StageId, string>> = { Propagation: 'Lens in the sky' };
@@ -63,7 +44,6 @@ const at = (c: Chain, id: StageId) => c.links.find(l => l.id === id);
 const readers = (c: Chain, id: StageId) => c.links.filter(l => l.source === id);
 const done = (chain: Chain): Edited => ({ chain, faults: faults(chain) });
 
-/** The chain in force. */
 export function chainOf(o: ObsState): Chain {
   const g = currentGraph(o), direct = g.nodes.find(n => n.id === 'Optics')!.source === 'Scene', links: Link[] = [];
   for (const n of g.nodes) {
@@ -75,7 +55,6 @@ export function chainOf(o: ObsState): Chain {
   for (const id of ['Artefacts', ...order] as OptionalId[]) if (OPTIONAL[id].on(o) && !at(c, id)) c = insert(c, id, end(c, id));
   return c;
 }
-/** Where a stage of this kind goes when nobody says: behind all of its kind. */
 function end(c: Chain, id: OptionalId): StageId {
   let here: StageId = OPTIONAL[id].after;
   for (let n = 0; n <= c.links.length; n++) { const next = readers(c, here).find(l => isOptional(l.id) && OPTIONAL[l.id].port === OPTIONAL[id].port); if (!next) break; here = next.id; }
@@ -88,11 +67,9 @@ function insert(c: Chain, id: StageId, after: StageId, link: Link = linkOf(id as
   return out;
 }
 
-/** What could be added now, with a name to show. */
 export const addable = (c: Chain): { id: StageId; name: string }[] =>
   [...(at(c, 'Propagation') ? [] : ['Propagation' as const]), ...(Object.keys(OPTIONAL) as OptionalId[]).filter(id => !at(c, id) && (OPTIONAL[id].film || !isFilm(c.device)))].map(id => ({ id, name: nameOf(id) }));
 
-/** Add a stage behind another (unset: at its usual place) and lead the light through it. */
 export function add(c: Chain, id: StageId, after?: StageId): Edited {
   if (at(c, id)) return { chain: c, faults: [{ stage: id, text: `${nameOf(id)} is in the chain already.` }, ...faults(c)] };
   if (id === 'Propagation') {
@@ -104,7 +81,6 @@ export function add(c: Chain, id: StageId, after?: StageId): Edited {
   if (!at(c, behind)) return { chain: c, faults: [{ stage: id, text: `There is no ${nameOf(behind)} to put it behind.` }, ...faults(c)] };
   return done(insert(c, id, behind));
 }
-/** Take a stage out; what it was given goes on to those behind it. */
 export function remove(c: Chain, id: StageId): Edited {
   const l = at(c, id);
   if (!l) return done(c);
@@ -114,23 +90,19 @@ export function remove(c: Chain, id: StageId): Edited {
   out.links = out.links.filter(x => x.id !== id);
   return done(out);
 }
-/** Plug the output of `from` into `to`; null pulls the cable out. Nothing else moves: the chain may be faulty until the next cable is in. */
 export function connect(c: Chain, from: StageId | null, to: StageId): Edited {
   const out = copy(c), l = at(out, to);
   if (!l) return done(c);
   l.source = from;
   return done(out);
 }
-/** Take a stage from its place and put it behind another. */
 export function move(c: Chain, id: StageId, after: StageId): Edited {
   const l = at(c, id);
   if (!l || id === after || !at(c, after)) return done(c);
   if (!l.loose) return { chain: c, faults: [{ stage: id, text: `${l.name} is part of the camera and keeps its place.` }, ...faults(c)] };
   return done(insert(remove(c, id).chain, id, after, l));
 }
-/** The stages the light goes through, first to last, from the end backwards; what is not among them does nothing. */
 export function route(c: Chain): StageId[] {
-  // The end: the last stage behind the display.
   let here: StageId = 'Display';
   for (let n = 0; n <= c.links.length; n++) { const next: Link | undefined = readers(c, here).find(l => l.id !== here); if (!next) break; here = next.id; }
   const out: StageId[] = [];
@@ -138,7 +110,6 @@ export function route(c: Chain): StageId[] {
   return out;
 }
 
-/** Everything that keeps the chain from being drawn, in words. Empty: it can be. */
 export function faults(c: Chain): Fault[] {
   const out: Fault[] = [], seen = new Set<StageId>(), film = isFilm(c.device);
   for (const l of c.links) {
@@ -165,7 +136,6 @@ export function faults(c: Chain): Fault[] {
 }
 const words = (p: Port | null) => p ? { Radiance: 'light from the sky', Irradiance: 'light on the sensor', Filtered: 'filtered light', Dose: 'exposed light', Charge: 'a sensor\'s signal', Density: 'a film\'s density', Colour: 'colours', Encoded: 'a finished picture' }[p] : 'nothing';
 
-/** Write a chain into the engine's state. Throws on a faulty one: ask faults first. The device itself is chosen by observe.ts compile().install. */
 export function lower(c: Chain): (o: ObsState) => void {
   const wrong = faults(c);
   if (wrong.length) throw Error(wrong[0]!.text);

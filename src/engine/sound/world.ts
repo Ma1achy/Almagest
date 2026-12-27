@@ -1,7 +1,7 @@
 import { NO_WIDTH, SKIN, TOO_LONG, UNMADE, type Space } from '../solid/space';
 import { waterMet } from '../solid/water';
 import { gap, out, type Shape } from '../solid/shapes';
-import { along, dot, into, len, mul, outOf, sub, type V3 } from '../solid/vec';
+import { along, dot, into, len, mul, outOf, sub, type Vector3 } from '../solid/vec';
 import type { Frame } from '../../core/camera/frames';
 import type { MaterialRow, Stuff } from '../../core/matter/types';
 import { AS_IT_LIES, solidFrom, type GroundState } from '../matter/surface/solid';
@@ -42,19 +42,19 @@ export interface SpaceSoundOptions {
 const MAX_WALL_PROBE_M = 2.5;
 const RAY_OFFSET_M = Math.max(2.5 * SKIN, 0.0025);
 
-const asV3 = (v: Vec3): V3 => [v[0], v[1], v[2]];
+const asV3 = (v: Vec3): Vector3 => [v[0], v[1], v[2]];
 
-function unitVec(v: Vec3): V3 | null {
+function unitVec(v: Vec3): Vector3 | null {
   const l = Math.hypot(v[0], v[1], v[2]);
   return l > 0 ? [v[0] / l, v[1] / l, v[2] / l] : null;
 }
 
-function isFreePoint(space: Space, p: V3): boolean {
+function isFreePoint(space: Space, p: Vector3): boolean {
   if (space.clear(p) > SKIN) return !space.within(p);
   return space.fits(p, NO_WIDTH);
 }
 
-function probeWallThickness(space: Space, entryAt: V3, dir: V3, normal: V3): Metres | undefined {
+function probeWallThickness(space: Space, entryAt: Vector3, dir: Vector3, normal: Vector3): Metres | undefined {
   const cos = Math.abs(dot(dir, normal));
   if (cos < 0.05) return undefined;
   const maxChord = MAX_WALL_PROBE_M / Math.max(cos, 0.25);
@@ -79,18 +79,18 @@ function probeWallThickness(space: Space, entryAt: V3, dir: V3, normal: V3): Met
 
 function coarseRay(
   space: Space,
-  origin: V3,
-  dir: V3,
+  origin: Vector3,
+  dir: Vector3,
   maxDistanceM: number,
   coarsenessM: number,
   lookupStuff: LookUp,
-  moverVelocity: (address?: string, at?: V3) => Vec3 | undefined,
+  moverVelocity: (address?: string, at?: Vector3) => Vec3 | undefined,
 ): RayHit | null {
   const { relief, groups = [], movers = [] } = space.contents;
   const radiusM = relief.radiusM, stepFloor = Math.max(0.5, 0.5 * coarsenessM);
   let bestDist = maxDistanceM + 1, bestHit: RayHit | null = null;
 
-  const checkShapes = (shapes: readonly Shape[], localOrigin: V3, localDir: V3, toWorld?: (v: V3) => V3, toWorldDir?: (v: V3) => V3, mover?: string) => {
+  const checkShapes = (shapes: readonly Shape[], localOrigin: Vector3, localDir: Vector3, toWorld?: (v: Vector3) => Vector3, toWorldDir?: (v: Vector3) => Vector3, mover?: string) => {
     for (const s of shapes) {
       let rBound = 0;
       if (s.form === 'ball') rBound = s.r;
@@ -100,7 +100,7 @@ function coarseRay(
       let t = RAY_OFFSET_M;
       for (let iter = 0; iter < 36 && t < bestDist && t <= maxDistanceM; iter++) {
         const p = along(localOrigin, localDir, t), g = gap(s, p);
-        const nLocal: V3 = [out[0], out[1], out[2]];
+        const nLocal: Vector3 = [out[0], out[1], out[2]];
         if (g <= 1e-3) {
           const nWorld = toWorldDir ? toWorldDir(nLocal) : nLocal;
           if (dot(nWorld, dir) < 0) {
@@ -210,7 +210,7 @@ export function worldFromSpace(space: Space, frame: Frame, options: SpaceSoundOp
   const untold = new Set<string>(), lookupStuff = surfaces(options, untold);
   const stepS = options.moverStepS ?? (1 / 60);
 
-  const moverVelocity = (address?: string, at?: V3): Vec3 | undefined => {
+  const moverVelocity = (address?: string, at?: Vector3): Vec3 | undefined => {
     if (!address || space.step <= 0) return undefined;
     const now = space.pose(address, space.step), prev = space.pose(address, space.step - 1);
     if (!now || !prev) return undefined;
@@ -228,7 +228,7 @@ export function worldFromSpace(space: Space, frame: Frame, options: SpaceSoundOp
       if (cabin) return cabin;
       const p = asV3(atM), r = len(p);
       const up: Vec3 = r > 0 ? [p[0] / r, p[1] / r, p[2] / r] : [0, 0, 1];
-      const d: V3 = [up[0], up[1], up[2]], alt = r - radiusM;
+      const d: Vector3 = [up[0], up[1], up[2]], alt = r - radiusM;
       if (relief.water) {
         const w = relief.water(d);
         if (w !== undefined && alt < w) {

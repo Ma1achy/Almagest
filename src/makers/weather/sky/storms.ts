@@ -1,5 +1,5 @@
 import { sunHeightAt } from '../../land/climate';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { phase, rate, steps, window, type Moment } from '../../../universe/time/clock';
 import { giantVortexCenterAt } from '../giants';
 import {
@@ -44,7 +44,7 @@ export interface StormRecord {
   readonly birthMoment: Moment;
   readonly deathMoment: Moment;
   readonly ageShare: number;
-  readonly centerDir: V3;
+  readonly centerDir: Vector3;
   readonly radiusM: number;
   readonly peakWindMS: number;
   readonly centralPressureAnomalyPa: number;
@@ -68,7 +68,7 @@ export interface FrontalGeometry {
 export interface StormTrackPoint {
   readonly moment: Moment;
   readonly ageShare: number;
-  readonly centerDir: V3;
+  readonly centerDir: Vector3;
   readonly peakWindMS: number;
   readonly centralPressureAnomalyPa: number;
 }
@@ -151,7 +151,7 @@ function buildSynopticPair(
 
   const latRad = hemi * latBirthDeg * (Math.PI / 180);
   const lonRad = lonBirthDeg * (Math.PI / 180);
-  const birthDir: V3 = [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
+  const birthDir: Vector3 = [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
 
   const baseClimate = climate.sampleAt(birthDir, birthMoment), way = world.sky.spinWay;
   const jetScale = clampValue((starFluxWm2(world) / 1361) ** 0.25 * (101325 / Math.max(world.surfacePressurePa, 500)) ** 0.12, 0.35, 2.5);
@@ -176,7 +176,7 @@ function buildSynopticPair(
   );
 
   const halfWaveLon = lonRad + Math.PI / pairs;
-  const highBirthDir: V3 = [Math.cos(latRad) * Math.cos(halfWaveLon), Math.cos(latRad) * Math.sin(halfWaveLon), Math.sin(latRad)];
+  const highBirthDir: Vector3 = [Math.cos(latRad) * Math.cos(halfWaveLon), Math.cos(latRad) * Math.sin(halfWaveLon), Math.sin(latRad)];
   const highSteeringVel = eastNorthToTangent(highBirthDir, steeringEastMS, -0.35 * steeringNorthMS);
   const centerHigh = transportOnSphere(highBirthDir, highSteeringVel, age * lifeS, world.radiusM);
 
@@ -248,7 +248,7 @@ function tropicalCyclonesAt(world: WeatherWorld, climate: ClimateMean, moment: M
     const lonBirthDeg = drawUnit(seed, 3) * 360 - 180;
     const lat0Rad = hemi * latBirthDeg * (Math.PI / 180);
     const lon0Rad = lonBirthDeg * (Math.PI / 180);
-    const birthDir: V3 = [Math.cos(lat0Rad) * Math.cos(lon0Rad), Math.cos(lat0Rad) * Math.sin(lon0Rad), Math.sin(lat0Rad)];
+    const birthDir: Vector3 = [Math.cos(lat0Rad) * Math.cos(lon0Rad), Math.cos(lat0Rad) * Math.sin(lon0Rad), Math.sin(lat0Rad)];
 
     const birthMoment = win.number * lifeTicks + offset;
     const cBirth = climate.sampleAt(birthDir, birthMoment);
@@ -312,7 +312,7 @@ function dustStormsAt(world: WeatherWorld, climate: ClimateMean, moment: Moment)
     const lonDeg = drawUnit(seed, 3) * 360 - 180;
     const latRad = latDeg * (Math.PI / 180);
     const lonRad = lonDeg * (Math.PI / 180);
-    const birthDir: V3 = [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
+    const birthDir: Vector3 = [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
 
     const birthMoment = win.number * lifeTicks + offset;
     const cBirth = climate.sampleAt(birthDir, birthMoment);
@@ -411,7 +411,7 @@ export function activeStormsAt(
 export function frontalGeometryAt(
   world: WeatherWorld,
   storm: StormRecord,
-  dir: V3,
+  dir: Vector3,
 ): FrontalGeometry {
   const empty: FrontalGeometry = {
     warmFrontAheadM: 9e6,
@@ -510,7 +510,7 @@ export function stormTrack(
 export function dominantFrontAt(
   world: WeatherWorld,
   storms: readonly StormRecord[],
-  dir: V3,
+  dir: Vector3,
 ): { storm: StormRecord | null; front: FrontalGeometry } {
   let bestStorm: StormRecord | null = null;
   let bestFront: FrontalGeometry = {
@@ -551,9 +551,9 @@ export function dominantFrontAt(
 export function stormVelocityAt(
   world: WeatherWorld,
   storms: readonly StormRecord[],
-  dir: V3,
+  dir: Vector3,
 ): {
-  velocityTangentMS: V3;
+  velocityTangentMS: Vector3;
   pressureAnomalyPa: number;
   anticycloneCalm: number;
   tropicalWetness: number;
@@ -631,13 +631,13 @@ export function stormVelocityAt(
       storm.centerDir[1] * dir[2] - storm.centerDir[2] * dir[1],
       storm.centerDir[2] * dir[0] - storm.centerDir[0] * dir[2],
       storm.centerDir[0] * dir[1] - storm.centerDir[1] * dir[0],
-    ] as V3;
+    ] as Vector3;
     const tangLen = Math.hypot(tang[0], tang[1], tang[2]);
     if (tangLen < 1e-9) continue;
 
     const invT = 1 / tangLen;
-    const tUnit: V3 = [tang[0] * invT, tang[1] * invT, tang[2] * invT];
-    const radialOut: V3 = [
+    const tUnit: Vector3 = [tang[0] * invT, tang[1] * invT, tang[2] * invT];
+    const radialOut: Vector3 = [
       dir[1] * tUnit[2] - dir[2] * tUnit[1],
       dir[2] * tUnit[0] - dir[0] * tUnit[2],
       dir[0] * tUnit[1] - dir[1] * tUnit[0],

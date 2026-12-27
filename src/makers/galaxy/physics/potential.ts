@@ -7,19 +7,17 @@ import { bar, Bulge, Disc, spiral } from './disc';
 import { galaxyHalo, haloDensity, haloPotential, haloSpeedSquared, enclosedOf, type GalaxyHalo } from './dark-matter';
 
 export interface GalaxyInput {
-  stellarMass: number; // includes the bulge, after the caller's M/L conversion
+  stellarMass: number;
   gasMass: number;
   phases?: GasMasses;
   physical?: boolean;
   anchor?: number;
-  seed?: number; // omit for median priors
+  seed?: number;
   bulgeFraction?: number;
   haloPrior?: 'moster' | 'spiral';
   m200?: number;
   c200?: number;
   q?: number;
-  /** 'contracted': the halo of the dark matter view (makers/galaxy/physics/dark-matter.ts), with its full outer mass, a flattened
-   * density and the pull of stars and gas. Default: the Hernquist halo with a flattened potential. */
   haloModel?: 'hernquist' | 'contracted';
   lambda?: number;
   barLengthRd?: number;
@@ -29,11 +27,8 @@ export interface GalaxyInput {
   armStrength?: number;
   spiralCrRd?: number;
   pitchOffsetDeg?: number;
-  /** What sweeps the gas out of the bar: 0 none, 1 a strong bar; and since when (Gyr). */
-  /** Vertical speed of a molecular ring's gas, km/s, where it is not the measured one (makers/galaxy/physics/gas/flow/vertical.ts). */
   molecularKms?: number;
   barSweep?: { strength: number; ageGyr: number };
-  /** Milky Way molecular ring profile (GasProfiles). */
   molecularRing?: boolean;
 }
 
@@ -42,7 +37,6 @@ export function swingTanPitch(gamma: number): number {
   return 2 * Math.sqrt(4 - 2 * gamma) / (7 * gamma);
 }
 
-/** The dark matter view's halo as the galaxy's own. Sizes still come from the NFW inputs. */
 export class ContractedHalo extends Halo {
   readonly dark: GalaxyHalo;
 
@@ -55,7 +49,6 @@ export class ContractedHalo extends Halo {
   override density(r: number) { return haloDensity(this.dark, r); }
   override enclosedMass(r: number) { return enclosedOf(this.dark.terms, r); }
   override circularSpeed(r: number) { return Math.sqrt(Math.max(0, haloSpeedSquared(this.dark, r))); }
-  /** Isotropic Jeans solution of the spherical average, by quadrature in ln r. */
   override sigma(r: number) {
     if (r === 0) return 0;
     const step = .05, rho = (x: number) => this.dark.terms.reduce((a, t) => a+t.w/(Math.PI*(t.s*t.s+x*x)**2), 0);
@@ -66,7 +59,6 @@ export class ContractedHalo extends Halo {
     }
     return Math.sqrt(sum*step/3/rho(r));
   }
-  /** Omega^2, -d Omega^2/d ln R and the vertical frequency squared, tied by Poisson's equation. */
   plane(r: number) {
     const w = haloSpeedSquared(this.dark, r)/(r*r), h = 1e-3;
     const at = (x: number) => haloSpeedSquared(this.dark, x)/(x*x);
@@ -89,7 +81,6 @@ function crossings(r: Float64Array, y: Float64Array, level: number): number[] {
   const roots: number[] = [];
   for (let i = 1; i < r.length; i++) {
     const a = y[i - 1]! - level, b = y[i]! - level;
-    // Invert the same log-radius interpolant used by the emitter.
     if (a * b < 0 || b === 0) roots.push(r[i - 1]! * Math.exp(logStep * a / (a - b)));
   }
   return roots;
@@ -149,7 +140,6 @@ export class GalaxyPotential {
       if (Math.abs(next - rd) < rd * 1e-7) break;
       rd = next;
     }
-    // A measured size also applies to a gas-free G2 disc.
     if (input.anchor !== undefined) rd = input.anchor * SCENE_RD;
     const joint = input.phases && coupledDisc(rd, input.phases, input.anchor !== undefined);
     if (joint) rd = joint.rd;
@@ -177,7 +167,6 @@ export class GalaxyPotential {
     this.resonances = this.findResonances(this.omegaBar);
     const gamma = this.sample('gamma', 2 * rd);
     const pitch = Math.atan(swingTanPitch(gamma)) + (input.pitchOffsetDeg ?? 0) * Math.PI / 180;
-    // Keep an extreme slider offset away from the logarithmic spiral singularity.
     this.pitchRad = Math.min(58 * Math.PI / 180, Math.max(4.5 * Math.PI / 180, pitch));
   }
 
@@ -196,7 +185,6 @@ export class GalaxyPotential {
   perturbation(r: number, phi: number, myr: number): number {
     const t = myr / MYR_PER_KPC_PER_KMS;
     const { barStrength = 0, armStrength = 0, arms = 2 } = this.input;
-    // Adjacent integer Fourier modes preserve periodicity through an arm edit.
     const m = Math.floor(arms), u = arms - m, w = u * u * (3 - 2 * u);
     const v2 = this.circularSpeed(2 * this.rd) ** 2;
     const mode = (n: number) => spiral(r / this.rd, phi - t * this.omegaSpiral, n,
@@ -211,7 +199,6 @@ export class GalaxyPotential {
       olr: crossings(r, outer, patternSpeed) };
   }
 
-  // Clamp outside the grid. Use circularSpeed for orbits beyond the disc.
   sample(key: keyof GalaxyPotential['table'], r: number): number {
     return sampleTable(this.table, key, r);
   }
@@ -224,8 +211,6 @@ export class GalaxyPotential {
     if (this.atomic) discs.push(this.atomic);
     for (let i = 0; i < N; i++) {
       const r = this.rd * 0.001 * Math.exp(i * logStep);
-      // Accumulate Ω², -dΩ²/dlnR and ∂²Φ/∂z² analytically, including
-      // signed MN terms before taking any square roots.
       let w = 0, slope = 0, vertical = 0;
       for (const { a, mass, q } of spheres) {
         const f = G * mass / (r * (r + a) ** 2);
@@ -260,14 +245,11 @@ export class GalaxyPotential {
       t.outer[i] = omega + kappa / 2;
       t.sigmaStars[i] = this.stars.surfaceDensity(r);
       t.sigmaGas[i] = this.profiles ? 1e6 * (this.profiles.sigmaHI(r) + this.profiles.sigmaH2(r)) : this.gas.surfaceDensity(r);
-      // Sheet self-gravity only. Spheroidal restoring forces enter nuZ.
       t.sigmaTot[i] = t.sigmaStars[i]! + t.sigmaGas[i]!;
     }
   }
 }
 
-// A structured clone in the starfield worker retains the arrays but loses
-// class methods. Share the same log-radius interpolation with that path.
 export function sampleTable(t: GalaxyPotential['table'], key: keyof typeof t, r: number): number {
   const x = Math.max(0, Math.min(N - 1, Math.log(r / t.r[0]!) / logStep));
   const i = Math.min(N - 2, Math.floor(x)), v = t[key];

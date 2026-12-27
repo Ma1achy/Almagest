@@ -1,12 +1,12 @@
 import { childOf, draw } from '../../core/chain';
 import { streamId, streamOf } from '../../core/stream';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { SECOND, steps, window, words, type Moment } from '../../universe/time/clock';
 import { exp } from '../../universe/det';
 import { MOST_TOLD, type Span } from './record';
 
-export interface Source { readonly key: string; readonly seed: number; readonly ratePerS: number; placeOf(seed: number): V3 | undefined }
-export interface Drawn { readonly id: string; readonly seed: number; readonly start: Moment; readonly place: V3 }
+export interface Source { readonly key: string; readonly seed: number; readonly ratePerS: number; placeOf(seed: number): Vector3 | undefined }
+export interface Drawn { readonly id: string; readonly seed: number; readonly start: Moment; readonly place: Vector3 }
 
 const LONGEST_CELL_S = 2 ** 60;
 export function cellStepsFor(ratePerS: number): bigint {

@@ -1,4 +1,3 @@
-/** Weather maps of giants as files: the maker's own numbers (paint.ts) in steps of a 255th, each less what the texels before it foretell, deflated. */
 import type { GiantMap, PieceMap } from './paint';
 import { unwaved, waves } from './wave';
 
@@ -30,12 +29,11 @@ export async function unpack(file: ArrayBuffer): Promise<PackedMap> {
   if (data.length !== 2 * rows * rows * planes) throw new Error('A weather map is not whole');
   return { rows, planes, cloud, dye, low, high, data };
 }
-/** Steps of the waves of a piece's planes, 255ths of their whole. Beside the piece without loss its light differs by less than the eye tells (tools/planetary/giant-pieces.py). */
+// source: tools/planetary/giant-pieces.py
 export const STEPS = [11, 10, 8, 12] as const;
-export interface PieceHead { nx: number; ny: number; planes: number; cloud: number; dye: number; low: number; high: number; km: number; radiusKm: number; /** Its steps over STEPS: less for a piece with little grain in it. */ steps: number; axes: Float32Array }
+export interface PieceHead { nx: number; ny: number; planes: number; cloud: number; dye: number; low: number; high: number; km: number; radiusKm: number;   steps: number; axes: Float32Array }
 export interface PackedPiece extends PieceHead { data: Uint8Array<ArrayBuffer> }
 const PIECE = 19, WHOLE = 18;
-/** A piece for close views: its planes as waves (wave.ts) behind a head of its size and place. The grain of the haze in clearings is left out: the shader takes its mean. */
 export async function packWaves(m: PackedPiece): Promise<Uint8Array<ArrayBuffer>> {
   const n = m.nx * m.ny, count = Math.min(m.planes, STEPS.length);
   const planes = Array.from({ length: count }, (_, c) => waves(Float32Array.from(m.data.subarray(c * n, (c + 1) * n)), m.nx, m.ny, STEPS[c]! * m.steps)), all = new Uint8Array(planes.reduce((a, p) => a + p.length, 0)); let o = 0; for (const p of planes) { all.set(p, o); o += p.length; }
@@ -53,7 +51,6 @@ export async function unpackPiece(file: ArrayBuffer): Promise<PackedPiece> {
   if (o !== d.length) throw new Error('A piece of weather is not whole');
   return { ...h, data };
 }
-/** A piece for the graphics card and every smaller row of it: cloud, dye, height, clearing. */
 export function pieceLevels(m: PackedPiece): { size: [number, number]; data: Uint8Array<ArrayBuffer> }[] {
   const n = m.nx * m.ny; let now = new Uint8Array(4 * n), w = m.nx, h = m.ny; for (let c = 0; c < m.planes; c++) for (let i = 0; i < n; i++) now[4 * i + c] = m.data[c * n + i]!;
   const out: { size: [number, number]; data: Uint8Array<ArrayBuffer> }[] = [];
@@ -63,9 +60,7 @@ export function pieceLevels(m: PackedPiece): { size: [number, number]; data: Uin
     now = o; w = W; h = H;
   }
 }
-/** A piece as it was first written, without loss, each texel less what those before it foretell. */
 export async function unpackWhole(file: ArrayBuffer): Promise<PackedPiece> { const h = pieceHead(file, WHOLE); return { ...h, data: through(await piped(new Uint8Array(file, 4 * WHOLE), new DecompressionStream('deflate-raw')), h.nx, h.ny, h.planes, true) }; }
-/** Four numbers a texel for the graphics card, and every smaller row of halves: cloud, dye, slopes of the tops east and north (rise over run, half is level); in a second layer clearing and the haze in it. `steep`: the slope that 0 and 255 stand for. */
 export function levels(m: PackedMap, radiusKm: number, steep = .35): { size: [number, number]; layers: Uint8Array<ArrayBuffer>[] }[] {
   const h = m.rows, w = 2 * h, n = w * h, dl = Math.PI / h, km = (m.high - m.low) / 255, H = (x: number, y: number) => m.planes > 2 ? m.data[2 * n + y * w + (x + w) % w]! * km : 0, layers = m.planes > 3 ? 2 : 1;
   let now = Array.from({ length: layers }, () => new Float32Array(4 * n));

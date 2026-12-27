@@ -1,6 +1,6 @@
 import { byName, draw } from '../../core/chain';
 import type { Moment } from '../../universe/time/clock';
-import type { Body, StarSystem, V3 } from '../../universe/systems/record';
+import type { Body, StarSystem, Vector3 } from '../../universe/systems/record';
 import type { GreatWorkRecord } from './great';
 import type { SpaceWorkRecord } from './design/parts';
 import type { WorldPeopleRecord } from '../settlements/people';
@@ -22,7 +22,7 @@ export interface GroundSpaceSlot {
   readonly address: string;
   readonly kind: GroundSlotKind;
   readonly bodyId: string;
-  readonly dir: V3;
+  readonly dir: Vector3;
   readonly latitudeDeg: number;
   readonly longitudeDeg: number;
   readonly footprintRadiusM: Metres;
@@ -34,7 +34,7 @@ export interface GroundSpaceSlot {
   readonly reason: string;
 }
 
-function latLonRadToUnitDir(latRad: number, lonRad: number): V3 {
+function latLonRadToUnitDir(latRad: number, lonRad: number): Vector3 {
   const cl = Math.cos(latRad);
   return [cl * Math.cos(lonRad), cl * Math.sin(lonRad), Math.sin(latRad)];
 }

@@ -1,14 +1,12 @@
-// A tile of columns becomes part of a page: `Page::spread`, `slopes`, `pack` and the first level of `bound` of kinds/weather/core/src/clouds.rs. RIM texels lie round the tile for its
-// neighbours' sake. Eight words a texel, as kinds/weather/march/field.wgsl reads them.
 struct Page { c: vec3f, texel: f32, e: vec3f, r: f32, n: vec3f, size: u32, ga: vec4f, gai: vec4i, gb: vec4f, clock: vec4f, clock2: vec4f, sun: vec4f, top: f32, nz: u32, cell: f32, half: f32 };
-struct Tile { from_: vec2u, wide: u32, first: u32, span: u32, pad0: u32, pad1: u32, pad2: u32 }     // first texel of the tile itself; its width with the rim; first word of the page; first number of its clear table
+struct Tile { from_: vec2u, wide: u32, first: u32, span: u32, pad0: u32, pad1: u32, pad2: u32 }
 const K = 24u;
 const RIM = 4u;
 @group(0) @binding(0) var<uniform> P: Page;
 @group(0) @binding(1) var<uniform> tile: Tile;
-@group(0) @binding(2) var<storage, read_write> cols: array<f32>;       // of the tile with its rim
-@group(0) @binding(3) var<storage, read_write> has: array<u32>;        // which layers a texel knows the heights of; in the upper half as it was before this round
-@group(0) @binding(4) var<storage, read_write> words: array<u32>;       // 128 MB; the maps go on in the next two (kinds/weather/march/field.wgsl)
+@group(0) @binding(2) var<storage, read_write> cols: array<f32>;
+@group(0) @binding(3) var<storage, read_write> has: array<u32>;
+@group(0) @binding(4) var<storage, read_write> words: array<u32>;
 @group(0) @binding(6) var<storage, read_write> words_1: array<u32>;
 @group(0) @binding(7) var<storage, read_write> words_2: array<u32>;
 const EACH = 33554432u;
@@ -17,7 +15,6 @@ fn put_word(at: u32, v: u32) { let o = at % EACH; switch at / EACH { case 0u: { 
 var<private> LAY: array<u32, 4> = array<u32, 4>(0u, 3u, 12u, 6u);
 fn sm(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 fn hash(x: i32, y: i32, z: i32, s: u32) -> u32 { var h = (bitcast<u32>(x) * 0x8da6b343u) ^ (bitcast<u32>(y) * 0xd8163841u) ^ (bitcast<u32>(z) * 0xcb1ab31fu) ^ (s * 0x9e3779b9u); h ^= h >> 15u; h *= 0x2c1b3c6du; h ^= h >> 12u; h *= 0x297a2d39u; return h ^ (h >> 15u); }
-// Its place on the page; the old passes leave the page's outer ring alone.
 fn on_page(g: vec2u) -> vec2i { return vec2i(g + tile.from_) - i32(RIM); }
 fn within(p: vec2i, rim: i32) -> bool { return all(p >= vec2i(rim)) && all(p < vec2i(i32(P.size) - rim)); }
 fn outside(g: vec3u) -> bool { return g.x >= tile.wide || g.y >= tile.wide; }
@@ -27,7 +24,6 @@ fn outside(g: vec3u) -> bool { return g.x >= tile.wide || g.y >= tile.wide; }
   has[o] = b;
 }
 @compute @workgroup_size(8, 8) fn keep(@builtin(global_invocation_id) g: vec3u) { if (outside(g)) { return; } let o = g.y * tile.wide + g.x; has[o] = (has[o] & 0xffffu) | (has[o] << 16u); }
-// Clear texels beside a cloud take over its heights, so that filtering between them thins the cloud instead of bending it to another level. Three rounds of `keep` and this.
 @compute @workgroup_size(8, 8) fn spread(@builtin(global_invocation_id) g: vec3u) {
   if (any(g.xy < vec2u(1u)) || any(g.xy >= vec2u(tile.wide - 1u)) || !within(on_page(g.xy), 1)) { return; }
   let n = tile.wide; let o = g.y * n + g.x; let was = has[o] >> 16u; if (was == 15u) { return; }
@@ -52,7 +48,7 @@ fn four(a: u32, b: u32, c: u32, d: u32) -> u32 { return a | (b << 8u) | (c << 16
 @compute @workgroup_size(8, 8) fn finish(@builtin(global_invocation_id) g0: vec3u) {
   let inner = tile.wide - 2u * RIM; let id = g0.xy + tile.from_; if (g0.x >= inner || g0.y >= inner || id.x >= P.size || id.y >= P.size) { return; }
   let g = g0.xy + RIM; let o = (g.y * tile.wide + g.x) * K; let n = tile.wide * K; var s = vec4f(0.0);
-  if (within(vec2i(id), 1)) { // tilt of the cloud tops, from the columns beside: a slab of cloud is lit by the angle between the star and its own face, not the level
+  if (within(vec2i(id), 1)) {
     let k = 1.0 / (2.0 * P.texel);
     if (cols[o + 2u] > 0.0) { let h = low_face(o); s.x = (rise(low_face(o + K), h) - rise(low_face(o - K), h)) * k; s.y = (rise(low_face(o + n), h) - rise(low_face(o - n), h)) * k; }
     let h = high_face(o); s.z = (rise(high_face(o + K), h) - rise(high_face(o - K), h)) * k; s.w = (rise(high_face(o + n), h) - rise(high_face(o - n), h)) * k;
@@ -67,7 +63,6 @@ fn four(a: u32, b: u32, c: u32, d: u32) -> u32 { return a | (b << 8u) | (c << 16
   put_word(w + 5u, four(byte(s.x, -1.6, 1.6), byte(s.y, -1.6, 1.6), byte(s.z, -1.6, 1.6), byte(s.w, -1.6, 1.6)));
   put_word(w + 6u, pack2x16float(vec2f(cols[o + 20u], cols[o + 21u]))); put_word(w + 7u, (pack2x16float(vec2f(cols[o + 23u], 0.0)) & 0xffffu) | (on << 16u));
 }
-// Lowest base and highest top of each layer in a block of 8 texels; the tile's own width is a multiple of 8. From these the wider levels and the joining of neighbours follow.
 @compute @workgroup_size(4, 4) fn blocks(@builtin(global_invocation_id) b: vec3u) {
   let inner = tile.wide - 2u * RIM; if (b.x * 8u >= inner || b.y * 8u >= inner) { return; } let first = tile.from_ + b.xy * 8u; if (first.x >= P.size || first.y >= P.size) { return; }
   var q = array<f32, 8>(1e9, -1e9, 1e9, -1e9, 1e9, -1e9, 1e9, -1e9);

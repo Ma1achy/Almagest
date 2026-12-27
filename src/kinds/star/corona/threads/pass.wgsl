@@ -1,7 +1,6 @@
-// Thin tubes of gas over a star, drawn as one quad a piece into a picture of their own, their light added up (cloud/stars-look-3, stars-look/threads.h). Needs curves.wgsl. Two sorts: hot loops give off light by their heat, in five families of lines;
-// cool jets and fibrils carry depth in the red hydrogen line and that times the light they send out. A piece behind the star is not drawn.
+// source: cloud/stars-look-3 stars-look/threads.h
 struct ThreadView { right: vec4f, up: vec4f, ahead: vec4f, eye: vec4f, size: vec4f, line: array<vec4f, 5> }      // w of the axes: focal length, least half width, both pixels; points a curve; 0: line, 1: hot, 3: two sorts of light; eye in radii; pixels; light of each family in the bands, w: 1
-struct ThreadPoint { at: vec4f, gas: vec4f }                              // place, half width at 1/e, radii; hot: emission for a length of 1, ln T; cool: depth, depth times light
+struct ThreadPoint { at: vec4f, gas: vec4f }
 @group(0) @binding(0) var<uniform> v: ThreadView;
 @group(0) @binding(1) var<storage, read> points: array<ThreadPoint>;
 struct ThreadOut { @builtin(position) at: vec4f, @location(0) @interpolate(flat) ends: vec4f, @location(1) @interpolate(flat) wide: vec4f, @location(2) @interpolate(flat) a: vec3f, @location(3) @interpolate(flat) b: vec3f }

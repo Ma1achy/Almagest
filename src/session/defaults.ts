@@ -25,7 +25,6 @@ export function makeDefaultObs(): ObsState {
     halphaNarrowbandWeight: s.halphaNarrowbandWeight,
     shaderDebugMode: OBS.shaderDebugMode,
     enableDeepField: OBS.enableDeepField,
-    // Stars of the Milky Way stand before a galaxy only when it is seen from Earth (real-galaxies.ts).
     enableForegroundStars: false,
     spikeMode: s.defaultSpikeMode ?? 'hst_4vane',
     enableLensing: OBS.enableLensing,
@@ -48,7 +47,6 @@ export function makeDefaultObs(): ObsState {
     luptonQ: s.luptonQ ?? 6.2,
     volumetricScattering: OBS.volumetricScattering,
     multiScatterBoost: OBS.multiScatterBoost,
-    // Resolve the instrument's display part after survey and camera patches.
     displayGamut: 'srgb',
     autoExposure: OBS.autoExposure,
     meteringMode: 'matrix',
@@ -65,7 +63,6 @@ export function makeDefaultDebugConfig(): DebugOverlayConfig {
 }
 
 export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxyParams {
-  // An absolute-angle build must not stamp its saved links with a zero offset.
   if (USE_GALAXY_POTENTIAL) p.pitchOffsetDeg ??= 0;
   p.qualityTier ??= PARAMS.qualityTier;
   p.enableDiffuseStellar ??= PARAMS.enableDiffuseStellar;

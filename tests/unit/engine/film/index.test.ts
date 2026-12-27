@@ -108,7 +108,6 @@ it('keeps the FD field fixed through a dolly and in fly mode', () => {
 
 it('compiles finite exposures and spectral tables for every exposed stock', () => {
   for (const id of Object.values(stockOptions) as FilmId[]) {
-    // Instant bodies have slow fixed or narrow apertures.
     const data = filmParameters({id,cdPerUnit:1,skyCd:.0002,seconds:1200,fNumber:Math.max(2,filmDevice(id).lens.fRange![0]!),
       automatic:false,tracking:true,crop:1,frame:0},900,600);
     expect(data.every(Number.isFinite),id).toBe(true);

@@ -1,12 +1,4 @@
-/**
- * Presets: named partial parameter sets laid over the defaults, as the reference's `PRESETS`
- * (app23.js:L20–66, 45 presets), verbatim and in the same order. The golden images (tests/golden/)
- * are keyed by these names, so names must stay identical to the reference;
- * tests/unit/params.test.ts checks this file against app23.js.
- *
- * A preset is applied as the reference does (`Object.assign({}, DEF, PRESETS[name], { seed })`,
- * app23.js:L1549): the seed is kept.
- */
+// source: app23.js:L20–66
 import { DEF, type Params } from '../lines/params';
 
 export const PRESETS: Readonly<Record<string, Readonly<Partial<Params>>>> = {
@@ -463,7 +455,6 @@ export const PRESETS: Readonly<Record<string, Readonly<Partial<Params>>>> = {
   },
 };
 
-/** The full parameters of a preset at a seed (the reference keeps the current seed). */
 export function presetParams(
   name: string,
   seed: number = DEF.seed,

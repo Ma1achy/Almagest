@@ -28,18 +28,13 @@ export interface PreparedScene {
   key: string;
   data: GeneratedSplatBuffers;
   stars?: Float32Array<ArrayBuffer>;
-  /** A group's tides, worked out here. */
   tides?: GroupTides;
 }
 
-// The renderer permits one request in flight. Warm a single helper
-// alongside the first edit, and fall back to local placement if nested
-// workers are unavailable. The integrator and assembly run exactly once.
 let companion: Worker | undefined;
 function progenitor(params: ProceduralGalaxyParams, map: Parameters<typeof emitPlacedGalaxy>[1],
   settings: GalaxyEmitOverrides, budget: number) {
   const data = emitPlacedGalaxy(params, map, settings);
-  // Dynamical progenitors have no equilibrium gas or gas birth sites.
   const stars = placedStars(data.structureCtx, map, budget);
   return { data, stars };
 }
@@ -58,7 +53,6 @@ function dispatch<T>(worker: Worker, job: CompanionJob | StarJob | Blasts) {
   });
 }
 
-/** How far it is, for the page. The quick version beside the whole one keeps quiet. */
 let said = 0;
 function progress(times?: Record<string, number>) {
   return (share: number) => {
@@ -74,7 +68,6 @@ function progress(times?: Record<string, number>) {
 async function build(params: ProceduralGalaxyParams, reuse: boolean, times?: Record<string, number>) {
   const onShare = self.name === 'sketch' && !times ? undefined : progress(times);
   const worker = companion;
-  // The stars of a scene of several, or of one that was carried off, are placed with their galaxies.
   if (!worker || reuse || isComposed(params) && !params.mergerActive) return { data: generateProceduralSplats(params, { onShare }) };
   if (!params.mergerActive) {
     let pending: Promise<Float32Array<ArrayBuffer> | null> | undefined;
@@ -83,8 +76,6 @@ async function build(params: ProceduralGalaxyParams, reuse: boolean, times?: Rec
       onBirthsReady(ctx, resolved) {
         if (!companion || resolved <= 0 || params.enableCameraStars === false || params.scaffoldOnly ||
             params.subjectMode === 'star' || params.subjectMode === 'artefact') return;
-        // Placement only needs the gas birth positions. Do not clone the
-        // gas tables, vertical profiles or feedback shells.
         const anchors = ctx.gas ? ctx.anchors.filter(a => a.kind === 1) : [];
         pending = dispatch(worker, {
           ctx: {...ctx, gas: null, anchors, superbubbles: []}, resolved,
@@ -122,8 +113,6 @@ async function make({ key, params, reuseStars }: Job, times?: Record<string, num
     new CameraStarfieldRefiner(false, 0, 0).setModel(
       key, data.structureCtx, data.resolvedStarLum1e6LsunR, placed,
     ).baseStars;
-  // Arrays are owned by the receiving renderer after this call. Structure
-  // tables use the same plain-data lookup path as the LOD worker.
   const result: PreparedScene = {key, data, stars, tides: groupTides(params)};
   return result;
 }
@@ -147,7 +136,7 @@ export function startCatalogue(initial: (scenario: string | null) => ProceduralG
         try {
           companion = new Worker(self.location.href, { type: 'module', name: childName });
           companion.onerror = e => { e.preventDefault(); companion?.terminate(); companion = undefined; };
-        } catch { /* Serial path. */ }
+        } catch {   }
       }
       const result = await make(job, times);
       if (times) times.stars = performance.now();
@@ -165,9 +154,6 @@ export function startCatalogue(initial: (scenario: string | null) => ProceduralG
     if (isDynamicalMergerEnabled(job.params)) prewarm(job.params);
   }
 
-  // After answering a merger edit, integrate the rest of that encounter's timeline while the worker
-  // is idle, a few snapshots per task so that the next edit is never queued behind it. A scrub or
-  // playback to any time then finds the simulation warm.
   let prewarming: ProceduralGalaxyParams | undefined;
   function prewarm(params: ProceduralGalaxyParams) {
     const first = !prewarming;
@@ -185,8 +171,6 @@ export function startCatalogue(initial: (scenario: string | null) => ProceduralG
     setTimeout(slice, 0);
   }
 
-  // Reuse the same module URL so the browser only downloads one copy of
-  // the emitter tables. A named child never creates another worker.
   const childName = 'almagest-companion';
   if (self.name === childName) {
     self.onmessage = ({ data }: MessageEvent<CompanionJob | StarJob | Blasts>) => {

@@ -10,8 +10,6 @@ export function sample(a: Image, n: number, x: number, y: number) {
   return (1-y)*((1-x)*a[k]! + x*a[k+1]!) + y*((1-x)*a[k+n]! + x*a[k+n+1]!);
 }
 
-// Diameter of the equal-area half-peak contour, including disconnected lobes.
-// Subdivide only cells intersected by the contour. Match the calibration's 40x grid.
 export function width(a: Image, n: number, peak: number) {
   let area = 0;
   const h = peak/2;
@@ -58,8 +56,6 @@ export function transfer(a: Image, n: number) {
     radial50:frequency(radial,.5), tangential50:frequency(tangential,.5), cutoff:frequency(mean,.01) };
 }
 
-// Fold opposite rays. Report all resolved maxima at least twice the median,
-// with a minimum separation of four degrees. Width is above local background.
 export function azimuth(a: Image, n: number, cx: number, cy: number, radius: number, peak: number) {
   const profile = Array.from({length:360},(_,i) => {
     const angle = i*pi/360;
@@ -100,7 +96,6 @@ export function measure(a: Image, cx = Math.sqrt(a.length)/2, cy = cx) {
   if (!(flux>0)) throw Error('Empty PSF');
   for (let i=1; i<bins.length; i++) bins[i]! += bins[i-1]!;
   const {plane, ...mtf} = transfer(a,n);
-  // Keep a coarse centred 2D map for plots. Metrics use the full transform.
   const map = Array.from({length:32*32},(_,i) =>
     plane[((Math.floor(i/32)+16)%32*n/32)*n + (i+16)%32*n/32]!);
   const rings = [6,14,26,48,88].map(r=>azimuth(a,n,cx,cy,r,peak));

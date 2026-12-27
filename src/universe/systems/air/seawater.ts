@@ -37,7 +37,7 @@ export function seawater(water: Inventory, rock: Inventory, deep: Inventory, gas
   sea.Mg = Math.min(exposed * crust.Mg, MAGNESIUM_BY_CHLORIDE * sea.Cl);
   crust.Mg -= sea.Mg;
   // source: Sander Henry constants at 298 K and temperature slopes (from memory), mol/kg/atm.
-  // Ideal dilute calcite equilibrium, K1, K2, Kw, Ksp at 25 C (Stumm & Morgan, from memory).
+  // source: Stumm & Morgan (from memory, dilute calcite equilibrium at 25 C)
   const atm = pressurePa / 101325, inverse = 1 / temperatureK - 1 / 298.15;
   const co2 = .034 * det.exp(2400 * inverse) * (gases.co2 ?? 0) * atm;
   const o2 = .0013 * det.exp(1500 * inverse) * (gases.o2 ?? 0) * atm;

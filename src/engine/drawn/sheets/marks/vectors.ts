@@ -35,11 +35,6 @@ import { penWeights, type DrawingsMeta, type Variation } from '../../lines/varia
 
 const f = Math.fround;
 
-/**
- * `spiralLit` (ADR 0130): the sheets of the galaxy's own starlight, whose placed drawings dim with
- * inclination: arms, whole drawings, envelopes, rings and bars (not dust hatching, arcs, shells,
- * trails, companions or stars).
- */
 export const DIM_ATLASES: ReadonlySet<string> = new Set(['arms', 'whole', 'env', 'rings', 'bars']);
 
 const words = (name: string, fields: [string, 'u32' | 'f32' | 'vec2<f32>' | 'vec4<f32>'][]) => {
@@ -56,43 +51,16 @@ const words = (name: string, fields: [string, 'u32' | 'f32' | 'vec2<f32>' | 'vec
   return { name, size: off, align, fields: out };
 };
 
-/** Warp kinds of an instance (row[9], reference notes 8.3). */
 export const WarpKind = {
   none: 0,
-  /** the spiral rewind of a whole drawing (`{ fn }`, app23.js:L842–845): tile → tile */
   rewind: 1,
-  /**
-   * The generic hook for later milestones (`{ post }`: merger tides M8, lens Jacobians M9): a plate
-   * → plate affine about a centre, `c + t + S·(q − c)` (t, `w.zw`, is zero unless the hook carries
-   * the drawing to a place of its own, as a lensed image), after the matrix and before the
-   * wobble, with v21's drop of segments stretched more than 1.8× (app23.js:L1208). An instance
-   * whose `pad0` is 1 is not drawn (M9: a lensed image that was rejected).
-   */
   post: 2,
-  /**
-   * A merging galaxy's mark carried by its tides (M8, app23.js:L1195): the galaxy's 49 × 49 grid of
-   * the tidal map (common/tide.wgsl `tide_post`) after the matrix, with the drops of `post`.
-   */
   tide: 3,
-  /**
-   * `mWarp`'s whole drawing (app23.js:L1196, L1262): the tidal map itself (the 4 nearest stars) on
-   * the drawing's own coordinates, mirrored for an S-wise drawing; dropped only past 22 px.
-   */
   tideScreen: 4,
-  /**
-   * A deep-field drawing seen through the lens (ADR 0101): the instance keeps its source-plane matrix
-   * and place, and every vertex is put at its own primary image (`lens_pos`), so the drawing bends
-   * into an arc; dropped only past 22 px. Reads the sky's lens uniform (binding 32).
-   */
   lens: 5,
-  /**
-   * The same, at the drawing's counter-image (ADR 0103): every vertex through the lens's second root,
-   * dropped where the source has none, mirrored by the image's negative parity.
-   */
   lensCounter: 6,
 } as const;
 
-/** One placed drawing: the `VInst` struct of vector-expand.wgsl (96 bytes). */
 export const VINST_LAYOUT: StructLayout = words('VInst', [
   ['m', 'vec4<f32>'],
   ['t', 'vec2<f32>'],
@@ -111,7 +79,6 @@ export const VINST_LAYOUT: StructLayout = words('VInst', [
 ]);
 export const VINST_WORDS = VINST_LAYOUT.size / 4;
 
-/** A stream's segment between two points of its pen line: the `StreamSeg` struct (32 bytes). */
 export const STREAM_SEG_LAYOUT: StructLayout = words('StreamSeg', [
   ['p0', 'vec2<f32>'],
   ['p1', 'vec2<f32>'],
@@ -122,18 +89,12 @@ export const STREAM_SEG_LAYOUT: StructLayout = words('StreamSeg', [
 ]);
 export const STREAM_SEG_WORDS = STREAM_SEG_LAYOUT.size / 4;
 
-/**
- * The index of a stream mark on the `partMarks` stream: its stream, its segment and its place on
- * the segment, so a zoom that adds marks to a segment keeps the ones it had.
- */
 export const streamMarkIndex = (q: number, j: number, m: number) =>
   ((q << 24) | (j << 12) | (m & 0xfff)) >>> 0;
 
-/** The model tier's vector drawings. */
 export interface VectorDesc {
   lib: PackedVectors;
   parts: PartsDesc;
-  /** per instance, in draw order: its drawing (index into `lib.table`) and warp kind */
   drawings: number[];
   warps: number[];
   capFirst: number[];
@@ -145,30 +106,15 @@ export interface VectorDesc {
   nBlobs: number;
   penLine: number;
   penDot: number;
-  /** 0.55 + 0.45 · streams: a stream mark is kept when its draw is at most this (L1077) */
   streamKeep: number;
-  /** the sky's companions, placed with the parts (M7) */
   companions?: readonly CompanionPick[];
-  /**
-   * A dynamic set (M7: the drawn stars, the deep field's drawings): its instance rows are written
-   * by a compute pass each view (compute/dyn-rows.wgsl) at fixed strides of slots, not by the CPU
-   * (src/model/dynvec.ts); `nInst` is its capacity.
-   */
   dynamic?: boolean;
-  /** a merging galaxy (0 or 1): every drawing is carried by that galaxy's tides (M8) */
   tide?: number;
-  /**
-   * A merging galaxy's dust hatching, placed as vector drawings (M8): the hatches' `penlines`
-   * tiles, appended to the instances after the parts. v21 expands them with the rest of the
-   * galaxy's drawings, so under the tides they are densified and torn piece by piece (L1202–1208),
-   * which the line-work's own hatching kernels (undensified) cannot do.
-   */
   hatchTiles?: number[];
 }
 
 const libCache = new WeakMap<object, PackedVectors>();
 
-/** The library's tables, packed once per set of drawings. */
 export function packedLibrary(vectors: Partial<VectorLibrary> | undefined): PackedVectors {
   if (!vectors) return packVectors({});
   let p = libCache.get(vectors);
@@ -176,12 +122,10 @@ export function packedLibrary(vectors: Partial<VectorLibrary> | undefined): Pack
   return p;
 }
 
-/** The drawing index of a row. */
 export function drawingOf(lib: PackedVectors, row: Pick<VectorRow, 'atlas' | 'tile'>): number {
   return lib.first[row.atlas] + row.tile;
 }
 
-/** Slots per instance: a warped drawing's segments are densified (app23.js:L1202). */
 function slots(lib: PackedVectors, d: number, warp: number) {
   const o = d * DRAWING_WORDS;
   return {
@@ -191,11 +135,6 @@ function slots(lib: PackedVectors, d: number, warp: number) {
   };
 }
 
-/**
- * The model tier: the parts' picks (the engine's, or `picks`), and the drawings they place with
- * their slots. The rows are laid out once at the home camera to fix the instance list; every
- * view's rows have the same drawings in the same order (only matrices and positions move).
- */
 export function describeVectors(
   P: Params,
   V: Variation,
@@ -285,11 +224,6 @@ export function describeVectors(
   };
 }
 
-/**
- * A merging galaxy's hatches as vector rows for a camera (M8): `hatch_frame` of compute/ribbons.wgsl
- * in f64 on the CPU: the anchors projected, the offsets and the length scaled by the zoom, the
- * drawing laid along the hatch at a flat 0.28 (app23.js:L1047–1050), pen scale 0.38.
- */
 export function hatchRows(R: RibbonDesc, cam: Camera): VectorRow[] {
   const z = cam.zoom;
   return R.lanes.hatches.map((h) => {
@@ -319,7 +253,6 @@ export function hatchRows(R: RibbonDesc, cam: Camera): VectorRow[] {
   });
 }
 
-/** One view of the vector drawings: the packed instance table, the streams' slots, the uniform. */
 export interface VectorView {
   rows: VectorRow[];
   inst: ArrayBuffer;
@@ -329,7 +262,6 @@ export interface VectorView {
   uniform: Record<string, number>;
 }
 
-/** The streams' segments for a zoom: slots per segment, max(1, round(d / 2.4)) (L1076). */
 export function streamSegments(
   parts: PartsDesc,
   zoom: number,
@@ -345,7 +277,6 @@ export function streamSegments(
       let p0: [number, number] = [c + a[0] * sc, c + a[1] * sc];
       let p1: [number, number] = [c + b[0] * sc, c + b[1] * sc];
       if (world) {
-        // a stream is on an orbit tilted out of the galaxy's plane (ADR 0085): in 3D, projected
         const t = streamTilt(world.seed, q);
         const lift = (p: readonly number[]): [number, number, number] => [
           p[0] ?? 0,
@@ -377,7 +308,6 @@ export function streamSegments(
   return { buf, nSegs: segs.length, nSlots: slot };
 }
 
-/** The view tier: this camera's rows, packed, and the uniform. */
 export function vectorView(
   D: VectorDesc,
   P: Params,
@@ -391,7 +321,6 @@ export function vectorView(
 ): VectorView {
   const rows = [...vectorRows(P, V, meta, D.parts, cam, D.companions), ...hatches];
   if (rows.length !== D.nInst) throw new Error('the placed drawings changed with the view');
-  // `spiralLit` (ADR 0130): the galaxy's own drawings dim with inclination by the disc's law
   const dimA = dimsLines(P) ? f(inclKeep(f(Math.cos((cam.incl * Math.PI) / 180)), false)) : 0;
   const inst = new ArrayBuffer(Math.max(1, rows.length) * VINST_LAYOUT.size);
   const fl = new Float32Array(inst);
@@ -404,11 +333,9 @@ export function vectorView(
     fl[o + 6] = f(r.ps);
     fl[o + 7] = f(Math.sqrt(Math.abs(r.m[0] * r.m[3] - r.m[1] * r.m[2])));
     if (D.tide !== undefined) {
-      // the tides: the galaxy and R2, the plate px the grid spans
       fl[o + 8] = D.tide;
       fl[o + 9] = f(r2);
     } else if (r.lensK !== undefined) {
-      // the lens warp's share of the lens (ADR 0102)
       fl[o + 8] = f(r.lensK);
     } else if (r.warp) {
       fl[o + 8] = f(r.warp.dk);
@@ -419,7 +346,6 @@ export function vectorView(
     u[o + 18] = D.capFirst[i] ?? 0;
     u[o + 19] = D.dotFirst[i] ?? 0;
     u[o + 20] = D.blobFirst[i] ?? 0;
-    // word 22: the row's alpha as f32, 0 meaning 1 (v21: every row at alpha 1)
     if (dimA > 0 && DIM_ATLASES.has(r.atlas)) fl[o + 22] = dimA;
   });
   const st = streamSegments(D.parts, cam.zoom, P.lineWorld > 0 ? { cam, seed: P.seed } : undefined);

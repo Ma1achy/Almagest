@@ -1,16 +1,16 @@
 import { picture } from '../../../views/picture';
 import type { BodyFrame } from '../../../worlds/frame';
 import type { BodyScene } from '../../../worlds/scene';
-import { trace, unit, DENSE, TRUE, type PathMass, type V3 } from '../path';
+import { trace, unit, DENSE, TRUE, type PathMass, type Vector3 } from '../path';
 import { pathMasses } from './masses';
 
-const distance = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const distance = (a: Vector3, b: Vector3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 // source: the chord between unit directions has length 2 sin(angle / 2).
-const angle = (a: V3, b: V3) => 2 * Math.asin(Math.min(1, distance(a, b) / 2));
+const angle = (a: Vector3, b: Vector3) => 2 * Math.asin(Math.min(1, distance(a, b) / 2));
 
-export function pathReading(way: V3, masses: PathMass[], compare: boolean) {
+export function pathReading(way: Vector3, masses: PathMass[], compare: boolean) {
   const path = trace([0, 0, 0], way, masses, DENSE);
-  let at: V3 = [0,0,0], previous = way, turns = 0, length = 0;
+  let at: Vector3 = [0,0,0], previous = way, turns = 0, length = 0;
   for (const leg of path.legs) {
     for (const point of [leg.x, ...leg.curve ?? []]) {
       const step = distance(at, point);

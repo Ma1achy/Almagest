@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { placed } from '../../../../src/kinds/weather/place';
 import { skyWords, marchWords, WIDE_WORD } from '../../../../src/kinds/weather/march/sky';
-import { ROOM } from '../../../../src/kinds/weather/columns/maps';
+import { ROOM } from '../../../../src/kinds/weather/columns/windows';
 
 it('tells the march where each part begins', () => {
   const p = placed([1, 0, 0], [0, 1, 0], 380, 6371, 0.8), s = new Uint32Array(skyWords({ radiusKm: 6371, topKm: 19, hours: 48, eye: [1, 0, 0], flow: [0, 0, 0], sheets: p.sheets })), m = new Uint32Array(marchWords({ radiusKm: 6371, eye: [1, 0, 0], star: [0, 0, 1], quality: 1, vols: p.vols }));

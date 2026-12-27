@@ -45,17 +45,14 @@ const f = Math.fround;
 const sqrt = (x: number) => f(Math.sqrt(x));
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 
-/** The view's numbers of the `Rib` uniform (src/model/ribbons.ts `ribUniform`). */
 export type { RibUniform };
 
-/** Typed views of the model tier's buffers. */
 export interface RibbonModel {
   R: RibbonDesc;
   cu: Uint32Array;
   cf: Float32Array;
   hu: Uint32Array;
   hf: Float32Array;
-  /** the galaxy's pools (24 knot tiles, then the dot pool) and dot sizes */
   pool: Uint32Array;
   dotBase: Float32Array;
 }
@@ -72,7 +69,6 @@ export function ribbonModel(R: RibbonDesc, pool: Uint32Array, dotBase: Float32Ar
   };
 }
 
-/** 1. A scene point to the plate (project, app23.js:L153; the same arithmetic as project.wgsl). */
 export function projectPoint(i: number, V: ViewDesc, p3: Float32Array, out: Float32Array): void {
   const x = p3[i * 4] ?? 0;
   const y = p3[i * 4 + 1] ?? 0;
@@ -81,7 +77,6 @@ export function projectPoint(i: number, V: ViewDesc, p3: Float32Array, out: Floa
   const sa = V.sin_pa ?? 0;
   const sc = V.scale ?? 84;
   if ((p3[i * 4 + 3] ?? 0) !== 0) {
-    // a screen-space offset (the edge-on midplane's lines, ADR 0073): mirrored, rolled, not orbited
     const X = f(x * (V.winding ?? 1));
     out[i * 2] = f((V.cx ?? 400) + f(f(f(X * ca) - f(y * sa)) * sc));
     out[i * 2 + 1] = f((V.cy ?? 400) + f(f(f(X * sa) + f(y * ca)) * sc));
@@ -103,7 +98,6 @@ export function projectPoint(i: number, V: ViewDesc, p3: Float32Array, out: Floa
   out[i * 2 + 1] = f((V.cy ?? 400) + f(f(f(Xp * sa) + f(Y * ca)) * sc));
 }
 
-/** 2. Arc lengths and per-curve state; returns the number of pieces (the indirect count). */
 export function measureCurves(
   M: RibbonModel,
   rib: RibUniform,
@@ -149,9 +143,7 @@ export function measureCurves(
     stF[so + 2] = kpx;
     stU[so + 3] = reps;
     stF[so + 5] = flags & CurveFlag.edgeAlpha ? rib.edge_alpha : (cf[o + 5] ?? 1);
-    // `spiralLit` (ADR 0130): the galaxy's own line-work dims with inclination as the disc does
     if (flags & CurveFlag.dim) stF[so + 5] = f((stF[so + 5] ?? 0) * inclKeep(V?.cos_i ?? 1, false));
-    // the ink's width follows the depth of the curve's middle point (ADR 0084)
     let dk = 1;
     if (V && p3 && (V.persp ?? 0) !== 0 && n > 0) {
       const m = (first + (n >> 1)) * 4;
@@ -167,7 +159,6 @@ export function measureCurves(
   return total;
 }
 
-/** The last entry k in [0, n) whose key(k) ≤ i (entries with no items share the next one's key). */
 function lastAtOrBefore(n: number, i: number, key: (k: number) => number): number {
   let lo = 0;
   let hi = n;
@@ -179,7 +170,6 @@ function lastAtOrBefore(n: number, i: number, key: (k: number) => number): numbe
   return lo;
 }
 
-/** 3. Textured segment `i` into `out` (RIBBON_SEG_WORDS per segment). */
 export function expandSegment(
   i: number,
   M: RibbonModel,
@@ -204,7 +194,6 @@ export function expandSegment(
   const j = i - (cu[o + 7] ?? 0);
   const wob = rib.wobble;
   const oo = i * RIBBON_SEG_WORDS;
-  // a curve with fewer points than its slots (the lensed branches of M9): nothing past its end
   if (j + 1 >= n) {
     outF.fill(0, oo, oo + RIBBON_SEG_WORDS);
     outU[oo + 10] = cu[o + 2] ?? 0;
@@ -238,7 +227,6 @@ export function expandSegment(
   outF[oo + 11] = stF[so + 5] ?? 1;
 }
 
-/** 4. Piece slot `i` as a sprite instance (INSTANCE_WORDS); false past the indirect count. */
 export function placePiece(
   i: number,
   total: number,
@@ -276,7 +264,6 @@ export function placePiece(
   const pct = R.pieces[pb + 3] ?? 0;
   const along = f(tot / f(reps * W));
   const sPos = f(f(f(rep * W) + pcx) * along);
-  // the first segment end at or past sPos (v21's linear search, as a binary search)
   let lo = 1;
   let hi = n - 1;
   while (lo < hi) {
@@ -319,7 +306,6 @@ export function placePiece(
   return true;
 }
 
-/** A hatch laid out for the view: its centre, matrix (tile → plate) and scale. */
 export interface HatchFrame {
   cx: number;
   cy: number;
@@ -328,7 +314,6 @@ export interface HatchFrame {
   tile: number;
 }
 
-/** The hatch `h` for this view (app23.js:L964–971, L1048). */
 export function hatchFrame(
   h: number,
   M: RibbonModel,
@@ -363,7 +348,6 @@ export function hatchFrame(
   return { cx, cy, m, sc: sqrt(Math.abs(det)), tile: hu[o + 2] ?? 0 };
 }
 
-/** A tile point through a hatch's frame and the wobble. */
 function tf(
   H: HatchFrame,
   x: number,
@@ -380,7 +364,6 @@ function tf(
   );
 }
 
-/** 5a. Hatch capsule `i` (CAPSULE_WORDS). */
 export function hatchCapsule(
   i: number,
   M: RibbonModel,
@@ -407,7 +390,6 @@ export function hatchCapsule(
   outF[oo + 7] = 0;
 }
 
-/** 5b. Hatch dot `i`: a `dots` sprite (expandVector, app23.js:L1215). */
 export function hatchDot(
   i: number,
   M: RibbonModel,
@@ -438,7 +420,6 @@ export function hatchDot(
   outF[oo + 7] = size;
 }
 
-/** 5c. Hatch blob `i`: a `knots` sprite (expandVector, app23.js:L1217). */
 export function hatchBlob(
   i: number,
   M: RibbonModel,
@@ -460,7 +441,6 @@ export function hatchBlob(
   const c = B[b + 4] ?? 1;
   const s = B[b + 5] ?? 0;
   const m = H.m;
-  // chain(M, Rm(θ), Sm(sx, sy))
   const r0 = f(f(m[0] * c) + f(m[2] * s));
   const r1 = f(f(m[1] * c) + f(m[3] * s));
   const r2 = f(f(m[2] * c) - f(m[0] * s));
@@ -476,7 +456,6 @@ export function hatchBlob(
   outF[oo + 7] = f(r3 * sy);
 }
 
-/** Everything the view tier of the line-work writes. */
 export interface RibbonView {
   points: Float32Array;
   arc: Float32Array;
@@ -494,7 +473,6 @@ export interface RibbonView {
   hblobsU: Uint32Array;
 }
 
-/** Runs every entry point, as GpuRibbons dispatches them. */
 export function runRibbons(M: RibbonModel, V: ViewDesc, rib: RibUniform): RibbonView {
   const R = M.R;
   const np = R.nPoints;

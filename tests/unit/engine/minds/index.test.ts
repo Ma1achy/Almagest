@@ -12,7 +12,6 @@ import { openPlace, plainPlace } from '../../makers/minds/plain-place';
 const EARTHS_YEAR = BigInt(Math.round(86400 * 365.2422)) * SECOND;
 const day = (n: number) => BigInt(n) * 86400n * SECOND;
 const everyone = (region: MindRegion, time: Moment) => region.allBeingsAt(time).map(({ record, ...rest }) => ({ ...rest, species: record.id }));
-/** Numbers are told apart to the last bit, and -0 from 0. */
 const same = (a: unknown, b: unknown) => { expect(a).toStrictEqual(b); };
 
 it('leaves birds and deer out, and imagined life and peoples until asked for', () => {

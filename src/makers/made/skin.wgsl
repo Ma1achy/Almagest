@@ -1,12 +1,11 @@
-// What a point of a made thing is like: skin.rs of cloud/space-builders, space-stations and instruments, and of cloud/spacecraft (`craft`), line by line, in single precision.
-// Seams, bolts, quilting, cells, stains: everything finer than the pixel fades to its mean. The proof beside the makers' own: tests/unit/made/skin.test.ts.
+// source: cloud/space-builders, space-stations, instruments, spacecraft skin.rs
 // Given by the kind: MADE_STUFF, the first word of its stuffs in the row, MADE_BAND of their colours and MADE_DYE of the further ones; made_f(word).
 
 const MADE_TAN = 0u; const MADE_TAN_CLOTH = 1u; const MADE_SILVER = 2u; const MADE_TAN_COOLER = 3u; const MADE_STRAW = 4u; const MADE_BARE = 5u; const MADE_RED = 6u; const MADE_WARM = 7u;
 const MADE_SNOW = 8u; const MADE_REGO = 9u; const MADE_SALT = 10u; const MADE_TAN_WELD = 11u; const MADE_VEIN = 12u; const MADE_COAL = 13u; const MADE_BURNT = 14u; const MADE_CHAR = 15u; const MADE_FROST = 16u; const MADE_DUST = 17u;
 
 struct Big { cell: u32, part: f32 }     // a large number as a whole one, its last 32 bits, and the rest
-struct Own {                            // of the piece: its seed, and what the patterns make of it in double precision (skin.ts, ownOf)
+struct Own {
   seed: vec2u, grime: array<Big, 4>, foil: array<Big, 4>, soot: array<Big, 5>, vein: array<Big, 8>,
 }
 struct MadeSkin { rho: vec3f, f0: vec3f, metal: f32, rough: f32, n: vec3f, glow: vec2f /* klm/m2/sr and the heat of its colour */, temp: f32, thru: f32, dust: f32 }
@@ -44,7 +43,6 @@ fn made_corner(c: vec3u, d: vec3f, s: u32) -> f32 {
   if ((h & 12u) == 0u) { w = d.z; }
   return select(-u, u, (h & 1u) == 0u) + select(-w, w, (h & 16u) == 0u);
 }
-// Gradient noise in the cell c at t from its corner.
 fn made_noise_in(c: vec3u, t: vec3f, s: u32) -> f32 {
   let q = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
   let a = mix(made_corner(c, t, s), made_corner(vec3u(c.x + 1u, c.y, c.z), t - vec3f(1.0, 0.0, 0.0), s), q.x);
@@ -288,7 +286,6 @@ fn made_skin(row: u32, which: u32, own_in: Own, p: vec3f, uv: vec2f, tu: vec3f, 
   if (glow > 0.0 && pat != 15u && pat != 13u) { s.glow = vec2f(glow / 3.14159265, kelvin); }
   if (craft) {
     let soot = made_f(at + 9u); let frost = made_f(at + 12u); let char_ = made_f(at + 15u); let age = made_f(at + 19u); let blue = made_f(at + 20u); let hot = made_f(at + 21u);
-    // What is hot shines by its own heat: the engine's law, at the maker's warmth.
     if (temp > 650.0 && hot > 0.0) { let q = length(vec2f(p.x, p.y + 0.35 * hot)) / hot; s.temp = temp * max(1.0 - 0.17 * q * q + 0.03 * made_fbm(p * 3.0, 5u, 0.6, foot * 3.0, 201u), 0.4); }
     let s0 = made_f(at + 10u); let s1 = made_f(at + 11u);
     if (soot > 0.0 && p.z < s1) {

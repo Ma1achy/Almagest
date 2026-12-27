@@ -1,7 +1,6 @@
-// The sky over the ground: Earth's from sky.rs, others from their measured looks (dome colours, share of light in the beam), or none.
 use crate::{m::*, sky::Sky};
-pub enum Dome { Earth(Sky), /** zenith, horizon, colour round the star, strength of that glow, haze per m, its colour */ Dusty { top: V, low: V, glow: V, haze: f32, hue: V }, Black { fill: V } }
-pub struct Heaven { pub dome: Dome, pub sun: V, /** light of the star square to it, at the ground */ pub e: V, pub mean: V, pub sunr: f32 }
+pub enum Dome { Earth(Sky),   Dusty { top: V, low: V, glow: V, haze: f32, hue: V }, Black { fill: V } }
+pub struct Heaven { pub dome: Dome, pub sun: V,   pub e: V, pub mean: V, pub sunr: f32 }
 impl Heaven {
     pub fn earth(az: f32, el: f32, haze: f32, cover: f32, seed: f32) -> Heaven { let (a, e) = (az.to_radians(), el.to_radians()); let mut s = Sky::new(V(a.cos() * e.cos(), a.sin() * e.cos(), e.sin()), V(20.0, 19.6, 18.4), 1.0, haze, cover); s.wind = seed; Heaven { sun: s.sun, e: s.e, mean: s.mean, dome: Dome::Earth(s), sunr: 0.0056 } }
     pub fn other(az: f32, el: f32, e: V, dome: Dome, sunr: f32) -> Heaven { let (a, h) = (az.to_radians(), el.to_radians()); let mut o = Heaven { sun: V(a.cos() * h.cos(), a.sin() * h.cos(), h.sin()), e, mean: V::default(), dome, sunr }; let mut m = V::default(); let n = 4000; for i in 0..n { let u = (i as f32 + 0.5) / n as f32; let r = u.sqrt(); let t = i as f32 * 2.3999632; m += o.at(V(r * t.cos(), r * t.sin(), (1.0 - u).sqrt()), false) * (1.0 / n as f32); } o.mean = m; o }

@@ -13,7 +13,6 @@ const obs = (um: [number, number, number], widths?: ObsState['bandWidths']) => (
   bandLabels: ['', '', ''], distanceMpc: 10, redshiftZ: 0, presentMode: 1,
 }) as unknown as ObsState;
 const near = (a: number, b: number, rel: number) => expect(Math.abs(a / b - 1), `${a} against ${b}`).toBeLessThan(rel);
-/** Old starlight, young nebular light and dust light (U = 1) of one channel. */
 const light = (o: ObsState, c = 0) => {
   const l = compileBandLut(o).lut;
   return { star: l[4 * (H + 4 * A + A - 3) + c]!, neb: l[4 * (H + N + 4 * A + 2) + c]!, dust: l[4 * (H + 2 * N + 24) + c]! };
@@ -60,7 +59,6 @@ describe('continuous wavelength', () => {
     // Isotropic: 4 pi times the sheet's surface brightness is its emission per cm^2.
     near(f * 3.631e-29 * area * N / (4 * Math.PI), 2 * 1.380649e-16 * nu ** 2 / 2.99792458e10 ** 2 * T, 0.005);
     expect(optical).toBe(0);
-    // Redshift moves it out of a filter this narrow; no registered filter holds it.
     expect(hydrogenLineFlux({ ...obs([211061.14, 1, 1], [width, null, null]), redshiftZ: 0.023 })[0]).toBe(0);
     expect(hydrogenLineFlux({ ...obs([211061.14, 1, 1]), surveyPreset: 'sdss_opt' } as ObsState)).toEqual([0, 0, 0]);
   });
@@ -75,7 +73,6 @@ describe('continuous wavelength', () => {
     expect(gamma!.missingEmission).toContain('pion decay');
     const dark = light(obs([1.24e-9, 1, 1], [1, null, null]));
     expect(dark).toEqual({ star: 0, neb: 0, dust: 0 });
-    // Every wavelength outside the drawn range names at least one missing source.
     for (let l = Math.log10(CENTRE_UM[0]); l < Math.log10(CENTRE_UM[1]); l += 0.25) {
       const n = channelNotes(obs([10 ** l, 1, 1]))[0]!;
       if (l < -1.5 && l > -14 || l > 3.6) expect(n.missingEmission.length, `1e${l} um`).toBeGreaterThan(0);

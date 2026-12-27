@@ -1,9 +1,7 @@
-/** The share of the sky that a corner sees (src/engine/light/open.ts), beside sums on paper; and the word that carries it with a normal (kind.wgsl short_way, makers/craft/laid/mesh.ts pack). */
 import { expect, it } from 'vitest';
 import { skied, type OpenMesh } from '../../../../src/engine/light/open';
 
 type P = readonly [number, number, number];
-/** Flat faces, each of `mats[i]`, in squares of a metre or so as the makers lay them. */
 function faces(all: readonly { at: P; u: P; v: P; n: P; mat?: number }[]): OpenMesh {
   const p: number[] = [], n: number[] = [], f: number[] = [], m: number[] = [];
   for (const { at, u, v, n: w, mat = 0 } of all) { const a = Math.ceil(Math.hypot(...u) / 1.5), b = Math.ceil(Math.hypot(...v) / 1.5), o = p.length / 3; for (let j = 0; j <= b; j++) for (let i = 0; i <= a; i++) { p.push(...at.map((x, k) => x + u[k]! * i / a + v[k]! * j / b)); n.push(...w); } for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) { const q = o + j * (a + 1) + i; f.push(q, q + 1, q + a + 2, q, q + a + 2, q + a + 1); m.push(mat, mat); } }
@@ -17,7 +15,6 @@ const ends = (w: number, l: number, h: number) => [-1, 1].map(s => ({ at: [-w / 
 
 it('is all of it on open ground, and what a long street leaves', () => {
   expect(share(faces([floor(30, 30)]))(0, 0, 0)).toBeGreaterThan(0.99);
-  // Between two endless walls, from the middle of the floor: the sine of the angle to their tops.
   for (const [w, h] of [[8, 8], [6, 12], [12, 5]] as const) { const s = share(faces([floor(w, 60), ...sides(w, 60, h)])); const off = s(0, 0, 0) - Math.sin(Math.atan(w / 2 / h)); expect(Math.abs(off), `${w} by ${h}`).toBeLessThan(0.08); }
 });
 it('is none in a room, some with a hole in its roof, and more with a pane there', () => {

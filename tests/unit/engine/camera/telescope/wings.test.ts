@@ -4,7 +4,6 @@ import { wingAt, wingShare, wingsOf } from '../../../../../src/engine/camera/tel
 
 describe('far wings of an instrument', () => {
   for (const id of ['hst_acs', 'jwst_nircam', 'amateur_cmos'] as const) it(`gives up the light it draws: ${id}`, () => {
-    // Wide enough a source that rays between pixels lose nothing; far out only the round part and the rays go on.
     const w = wingsOf(PHYSICAL_CAMERA_PRESETS[id], [.65, .55, .45], 17), reach = 20, side = 600;
     let sum = 0;
     for (let y = -side; y <= side; y++) for (let x = -side; x <= side; x++) if (Math.max(Math.abs(x), Math.abs(y)) > reach) sum += wingAt(w, x, y, 1);

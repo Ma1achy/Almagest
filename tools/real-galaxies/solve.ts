@@ -12,7 +12,6 @@ import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
 const DUST_REF = physics.dustRef as number;
 import { engineGas, engineSfr } from './observables';
 
-// Bisection, or the better end of the bracket when the target is out of reach.
 function bisect(lo: number, hi: number, f: (x: number) => number, steps = 30) {
   let flo = f(lo);
   const fhi = f(hi);

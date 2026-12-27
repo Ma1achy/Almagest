@@ -1,18 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIONS, SLOTS, type Context } from '../../../../src/ui/controls/actions';
 import { DEVICES, binding, deviceOf, nature, text } from '../../../../src/ui/controls/inputs';
-import { DT, Hands, STEP_MS, axis, pair, stick, type Event, type Said } from '../../../../src/ui/controls/hands';
+import { STEP_SECONDS, Hands, STEP_MS, axis, pair, stick, type Event, type Said } from '../../../../src/ui/controls/hands';
 import { Profile } from '../../../../src/ui/controls/profile';
 
 const make = (context: Context = 'fly', profile = new Profile()) => { const c = { now: context }; return { c, profile, hands: new Hands(profile, () => c.now) }; };
 let clock = 0;
-/** Events at the start of the next step, then `n` steps. */
 type Loose = Event extends infer E ? E extends Event ? Omit<E, 'at'> : never : never;
 const run = (h: Hands, n: number, ...e: Loose[]): Said[] => { for (const x of e) h.say({ at: clock, ...x } as Event); return Array.from({ length: n }, () => h.one(clock += STEP_MS)); };
 const down = (input: string): Loose => ({ kind: 'down', input }), up = (input: string): Loose => ({ kind: 'up', input });
 const struck = (s: Said[]) => s.flatMap(x => x.struck);
 
-/** Touches one input as a hand would, the held one first, and gives what was asked for. */
 function touch(h: Hands, t: string): Said[] {
   const b = binding(t)!, out: Said[] = [];
   const press = (i: string) => run(h, 3, nature(i) === 'push' ? i.length > 6 ? { kind: 'stick', input: i.slice(0, 6), x: i[7] === 'x' ? Number(i[6] + '1') : 0, y: i[7] === 'y' ? Number(i[6] + '1') : 0 } : { kind: 'push', input: i, x: 1 } : down(i));
@@ -43,7 +41,6 @@ describe('actions', () => {
     for (const s of SLOTS) for (const context of s.action.in) for (const b of new Profile().all(s.id)) {
       const { hands } = make(context), said = touch(hands, text(b));
       const others = new Set(said.flatMap(x => [...x.struck, ...Object.keys(x.axes), ...Object.keys(x.pairs), ...x.held])); others.delete(s.action.id);
-      // What the held key means alone goes on if it is a held thing itself: Shift sinks, a trigger rises.
       const mod = b.mod && ACTIONS.filter(a => a.kind !== 'press' && [...SLOTS].some(o => o.action === a && new Profile().all(o.id).some(x => !x.mod && x.input === b.mod))).map(a => a.id as string);
       for (const o of mod || []) others.delete(o);
       expect([...others], `${s.id} by ${text(b)} in ${context}`).toEqual([]);
@@ -98,7 +95,7 @@ describe('steps', () => {
   it('walks through a list while a key is held', () => { expect(struck(run(make('menu').hands, 120, down('ArrowDown'))).length).toBe(1 + Math.floor((119 - 48) / 11) + 1); });
   it('stops at once when the pad goes in the middle of a turn', () => {
     const { hands } = make(); const s = run(hands, 60, { kind: 'stick', input: 'pad:rs', x: 1, y: 0 });
-    expect(pair(s[59]!, 'turn')[0]).toBeCloseTo(2.4 * DT, 4);
+    expect(pair(s[59]!, 'turn')[0]).toBeCloseTo(2.4 * STEP_SECONDS, 4);
     for (const x of run(hands, 5, { kind: 'gone', device: 'pad' })) expect(x).toEqual({ axes: {}, pairs: {}, struck: [], held: [] });
   });
   it('lets go of everything when the page is left', () => {

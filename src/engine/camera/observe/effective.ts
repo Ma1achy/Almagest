@@ -1,4 +1,3 @@
-// Reduction, units and sources in data/instruments/EFFECTIVE.md.
 import profiles from '../../../generated/effective.json' with { type: 'json' };
 import { PHYSICAL_CAMERA_PRESETS } from '../../config/physical-cameras.gen';
 import type { PhysicalCameraConfig } from '../optics';
@@ -8,10 +7,7 @@ type Profile = (typeof profiles)[keyof typeof profiles];
 
 export function effectiveProfile(id: string, camera: PhysicalCameraConfig) {
   if (!Object.hasOwn(profiles, id)) return;
-  // A measured delivered response includes the original hardware. Preserve
-  // the physical model for user changes, including a different focus.
   const preset = PHYSICAL_CAMERA_PRESETS[camera.presetId];
-  // The scene serializes the nominal focal length in millimetres.
   const focal = preset.focalLengthM;
   if (camera.focalLengthM !== focal && camera.focalLengthM !== focal * 1000 / 1000) return;
   const fields = ['instrument', 'apertureDiameterM', 'pixelSizeUm',
@@ -33,8 +29,6 @@ function rays(row: number[], angle: number) {
   return value;
 }
 
-// Offsets are pixel centre minus source position in native pixels. Fractional
-// offsets sample the pixel-phase response, including diffusion and pixel box.
 export function effectiveValue({ radii, logMean, core, spikes }: Profile, x: number, y: number) {
   const r = Math.hypot(x, y), angle = Math.atan2(y, x);
   let i = 0, hi = radii.length - 1;
@@ -66,8 +60,6 @@ export function effectiveValue({ radii, logMean, core, spikes }: Profile, x: num
   return mean * Math.max(0, shape);
 }
 
-// A mosaic pixel can span several detector cells. Sum the native response
-// by exact box overlap, without convolving the native pixel a second time.
 function mosaicValue(profile: Profile, x: number, y: number, pitch: number) {
   const half = pitch / 2;
   let sum = 0;
@@ -81,9 +73,6 @@ function mosaicValue(profile: Profile, x: number, y: number, pitch: number) {
   return sum;
 }
 
-// Replace only the measured part of the delivered PSF. Use equal integrated
-// flux under the same cosine window so the extrapolated halo retains its
-// energy even for a cropped frame or a mixed instrument output grid.
 export function applyEffective(k: Kernel, profile: Profile, pitch: number, support: number) {
   const end = Math.min(profile.radii.at(-1)!, support * pitch);
   const h = Math.min(k.radius, Math.floor(end / pitch));

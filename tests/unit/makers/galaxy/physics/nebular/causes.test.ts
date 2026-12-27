@@ -14,7 +14,6 @@ const even = () => 5;
 describe('clouds gathered from the disc', () => {
   it('moves gas without making or losing any, and leaves the rest alone', () => {
     const g = gather([0, 0, 0], 1e5, boundColumn(2e4), 1, even);
-    // Gas now inside r is what was inside from(r).
     for (const r of [0.01, 0.1, 0.4, 0.7, 0.95].map(x => x * g.reach)) {
       let m = 0; const n = 20000;
       for (let i = 0; i < n; i++) { const a = r * (i / n) ** 2, b = r * ((i + 1) / n) ** 2, q = (a + b) / 2; m += gathered(g, q).dense * (b ** 3 - a ** 3); }
@@ -22,7 +21,6 @@ describe('clouds gathered from the disc', () => {
       expect(gathered(g, r).dense).toBeGreaterThan(0.499);
     }
     expect(gathered(g, g.reach).from).toBe(g.reach);
-    // Its own mass lies within its own radius.
     expect(gathered(g, g.radius).from / g.from).toBeCloseTo(1, 2);
   });
   it('is denser and smaller under higher pressure, and nothing is gathered for no mass', () => {
@@ -65,7 +63,6 @@ describe('births', () => {
     expect(young.length).toBeGreaterThan(100);
     // Ten times denser than the same clouds are 40 pc away.
     expect(median(young.map(c => at(c.centre, c)))).toBeGreaterThan(10 * median(young.map(c => at([c.centre[0] + 40 * pc, c.centre[1], c.centre[2]], c))));
-    // The finished galaxy holds the gas each cluster was placed in: no height, field or neighbour cloud changed afterwards.
     const placed = young.filter(c => c.bornIn && !c.others.length), off = placed.map(c => Math.abs(Math.log(finished(c) / c.bornIn![0])));
     expect(placed.length).toBeGreaterThan(50);
     expect(off.filter(x => x < 0.01).length / off.length).toBeGreaterThan(0.95);
@@ -73,14 +70,12 @@ describe('births', () => {
     for (const c of young.slice(0, 50)) expect(Math.log(quick(...c.centre, pc) / field(c.centre, pc))).toBeCloseTo(0, 1);
   };
   it('stand in dense gas of the pattern that is drawn', standInGas('measured'), 120000);
-  // Known shortfall of the accepted look: 89 % of its clusters keep the gas they were placed in, where 95 % are asked for. It settles the height of its gas after they are born.
   it.fails('stand in dense gas of the pattern that is drawn (accepted look)', standInGas('accepted'), 120000);
 });
 describe('eddies', () => {
   it('tear slow fronts in dense gas and spare fast ones in thin gas', () => {
     const at = (n0: number) => eddyStrain(1, 0.8, 1, n0, 50);
     expect(at(10)).toBeCloseTo(at(50), 9); expect(at(200) / at(50)).toBeCloseTo(2, 6); expect(at(1e6)).toBe(EDDY_MOST);
-    // Young regions have had no time; still gas has no eddies; columns set the speed.
     expect(eddyStrain(1, 0.8, 0.01, 1e4, 50)).toBeLessThan(0.01); expect(eddyStrain(1, 0, 1, 1e4, 50)).toBe(0);
     expect(boundEddy(160) / boundEddy(40)).toBeCloseTo(2, 9);
   });
@@ -110,7 +105,6 @@ describe('what a region has been through', () => {
     let table = 0, law = 0;
     for (let i = 0; i < 4000; i++) { const t = 4 * (i + 0.5) / 4000; table += lightAt(light, t, 4) * now; law += clusterQ(1, t); }
     expect(table / law).toBeGreaterThan(0.98); expect(table / law).toBeLessThan(1.02);
-    // A cluster past its prime was brighter: its front is further out.
     expect(at({ light }).meanR).toBeGreaterThan(1.05 * at(undefined).meanR);
   });
   it('is smaller under higher pressure', () => {

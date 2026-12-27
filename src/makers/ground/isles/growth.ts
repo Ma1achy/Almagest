@@ -1,17 +1,14 @@
-/** What stands on a floating piece: its wood by the one maker of woods (makers/flora/sites/wood/index.ts), each foot on the rock as it is, by makers/alien/lands/isle.ts `settle`. */
 import type { Mist } from '../../../core/matter/mist';
 import { hangerOf } from '../../flora/herbs/hang';
 import { HOLM_TREES } from '../../flora/trees/invent';
 import { wood, type Stem } from '../../flora/sites/wood';
-import { Rand, TAU, type V3, clamp, mix, noise, sat, unit } from '../../flora/kit';
+import { Rand, TAU, type Vector3, clamp, mix, noise, sat, unit } from '../../flora/kit';
 import { body, frameOf, site, supply, type Isle, type World } from './index';
 
 /** `at`: its foot on the axes of the land under the pieces, m. Trees stand upright there, not square to a tilted piece. */
-export interface Rooted { at: V3; stem: Stem }
-/** The giant is of the great forest below, not of the pieces. */
+export interface Rooted { at: Vector3; stem: Stem }
 const KINDS = Object.keys(HOLM_TREES).filter(k => k !== 'holm-giant');
 const made = new Map<string, readonly Rooted[]>();
-/** Every tree of a piece. */
 export function treesOn(w: World, i: Isle): readonly Rooted[] {
   const key = JSON.stringify([w, i]), had = made.get(key);
   if (had) return had;
@@ -19,7 +16,6 @@ export function treesOn(w: World, i: Isle): readonly Rooted[] {
   for (const s of wood(G, -e, -e, e, e, { trees: KINDS })) {
     if (G.edge(s.x, s.y) > 0.985) continue;
     const z = G.real(s.x, s.y);
-    // Where blocks have fallen out of the edge there is nothing to stand on.
     if (z < s.z - 3) continue;
     s.z = z;
     out.push({ at: to([s.x, s.y, z - 0.05]), stem: s });
@@ -45,19 +41,17 @@ export function fallsOf(w: World, i: Isle, wind: readonly [number, number], stor
   }
   return res;
 }
-/** Cloud about a piece: damp air lifted over it, thickest to windward and round its waist (makers/alien/lands/isle.ts `clouds`). */
 export function puffsOf(i: Isle, seed: number, wind: readonly [number, number], share = 1): Mist[] {
   if (i.R < 45) return [];
   const R = new Rand(i.seed * 7 + seed), n = Math.round((3 + i.R / 60) * share);
   return Array.from({ length: n }, (): Mist => {
     const a = Math.atan2(-wind[1], -wind[0]) + (R.u() + R.u() - 1) * 2.6, r = i.R * mix(0.75, 1.5, R.u()), z = i.c[2] - i.T * mix(0.02, 0.6, R.u()), s = i.R * mix(0.22, 0.55, R.u() ** 1.4);
-    const at: V3 = [i.c[0] + r * Math.cos(a), i.c[1] + r * Math.sin(a), z], half: V3 = [s * mix(1.2, 2.2, R.u()), s * mix(1.2, 2.2, R.u()), s * mix(0.6, 0.95, R.u())], loss = 0.016 * mix(0.35, 1.3, R.u()) * Math.min(3, 150 / s);
+    const at: Vector3 = [i.c[0] + r * Math.cos(a), i.c[1] + r * Math.sin(a), z], half: Vector3 = [s * mix(1.2, 2.2, R.u()), s * mix(1.2, 2.2, R.u()), s * mix(0.6, 0.95, R.u())], loss = 0.016 * mix(0.35, 1.3, R.u()) * Math.min(3, 150 / s);
     return { is: 'puff', at, half, loss, lumps: s * 0.62, seed: R.u() * 50 };
   });
 }
 /** A strand of a plant (makers/flora/herbs/hang.ts): its hold on the axes of the land under the pieces; the way it leaves the rock, radians. */
-export interface Strand { plant: string; at: V3; turn: number; size: number; form: number; own: number }
-/** Vines and roots of a piece (makers/alien/lands/isle.ts `settle`): from the rim, from ledges of the wall, and where the soil was torn open. Where soil and water are good a curtain hangs. */
+export interface Strand { plant: string; at: Vector3; turn: number; size: number; form: number; own: number }
 export function strandsOf(i: Isle): Strand[] {
   const B = body(i), fr = frameOf(i), R = new Rand(i.seed + 5), out: Strand[] = [], n = Math.round(TAU * i.R * 1.1);
   const put = (leafy: boolean, L: number, r: number, c: number, q: number, z: number, size: number) => { const w = fr.to([(r - 0.2) * c, (r - 0.2) * q, z + 0.3]), v = Math.floor(R.u() * 64), m = fr.m; out.push({ plant: hangerOf(leafy ? 'vine' : 'root', L), at: w, turn: Math.atan2(m[4]! * c + m[5]! * q, m[0]! * c + m[1]! * q), size, form: v % 3, own: (v * 0.618) % 1 }); };
@@ -76,7 +70,6 @@ export function strandsOf(i: Isle): Strand[] {
       const g2 = g + (j & 1 ? 1 : -1) * j * mix(0.25, 0.75, R.u()) / rim, c2 = Math.cos(g2), q2 = Math.sin(g2);
       let r2 = r * 1.05 + 1;
       for (let u = 0; u < 24 && B.f(r2 * c2, r2 * q2, z) <= 0; u++) r2 -= 0.004 * rim + 0.1;
-      // Long in the middle of the curtain.
       put(leafy, Math.min(60, len * mix(0.5, 1.25, R.u()) * (1.15 - 0.06 * j)), r2, c2, q2, z, mix(0.85, 1.15, R.u()));
     }
   }

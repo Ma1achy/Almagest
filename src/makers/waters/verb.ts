@@ -1,6 +1,6 @@
 import { waterBalance } from './balance';
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { steps, type Moment } from '../../universe/time/clock';
 import {
   cutThroughSea,
@@ -47,7 +47,7 @@ function parseChangeMap(raw: unknown): Result<Record<string, number>, WatersVerb
   return succeeded(out);
 }
 
-function dirOfLatLon(latDeg: number, lonDeg: number): V3 {
+function dirOfLatLon(latDeg: number, lonDeg: number): Vector3 {
   const c = Math.cos(latDeg * DEG_TO_RAD);
   return [
     c * Math.cos(lonDeg * DEG_TO_RAD),

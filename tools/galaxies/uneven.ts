@@ -1,11 +1,6 @@
-/**
- * Discs from above at several settings of `uneven`, without a graphics card: the mean gas column of the engine's own processor maps
- * (gas-maps.ts) times the table of makers/galaxy/physics/gas/flow/uneven.ts. No light, no fine noise. A check of shape, not a picture.
- *   npx vite-node tools/galaxies/uneven.ts OUT.pgm PRESET[:SEED] ...      (a row a disc, a column a setting: 0, 1, 2)
- */
 import { writeFileSync } from 'node:fs';
 import { PRESETS } from '../../src/makers/galaxy/presets/procedural/index';
-import { buildGasMaps } from '../../src/makers/galaxy/physics/dust/gas/maps';
+import { buildGasMaps } from '../../src/makers/galaxy/generator/gas/maps';
 import { unevenAt } from '../../src/makers/galaxy/physics/gas/flow/uneven';
 import { buildGalaxyStructureContext } from '../../src/makers/galaxy/subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../../src/makers/galaxy/types';
@@ -14,8 +9,8 @@ const [out, ...discs] = process.argv.slice(2), n = 300, settings = [0, 1, 2], im
 discs.forEach((name, row) => settings.forEach((uneven, col) => {
   const [preset, seed] = name.split(':'), p = (PRESETS as unknown as Record<string, ProceduralGalaxyParams>)[preset!]!;
   const ctx = buildGalaxyStructureContext({ ...p, ...(seed && { seed: +seed }), uneven }), gas = ctx.gas!, t0 = performance.now();
-  const maps = buildGasMaps(gas, ctx, 256, 256, false) as unknown as { params: Float32Array; map?: Float32Array; data?: Float32Array; aux: Float32Array };
-  const map = (maps.map ?? maps.data)!, P = maps.params, k = gas.kpcPerUnit, span = 3.2;
+  const maps = buildGasMaps(gas, ctx, 256, 256, false);
+  const map = maps.map, P = maps.params, k = gas.kpcPerUnit, span = 3.2;
   const read = (x: number, y: number) => {
     const r = Math.hypot(x, y), u = Math.log(Math.max(r, 1e-6) / P[0]!) / P[1]!, i = Math.min(255, Math.max(0, Math.floor(u * 256))), g = Math.min(63, Math.max(0, u * 64 - .5)), q = Math.min(62, Math.floor(g));
     const off = P[16 + 8 * q + 3]! + (g - q) * (P[16 + 8 * (q + 1) + 3]! - P[16 + 8 * q + 3]!), v = (Math.atan2(y, x) - off) / (2 * Math.PI), j = Math.floor((v - Math.floor(v)) * 256) % 256, o = 4 * (i * 256 + j);

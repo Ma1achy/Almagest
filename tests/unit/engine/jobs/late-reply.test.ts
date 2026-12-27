@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { Jobs } from '../../../../src/engine/jobs';
+import { Jobs } from '../../../../src/engine/jobs/queue';
 import { template } from '../../../../src/kinds/template';
 
 it('does not pass a late reply from the old maker to the new request', async () => {

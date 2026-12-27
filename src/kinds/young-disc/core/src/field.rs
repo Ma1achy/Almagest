@@ -1,5 +1,4 @@
-//! The discs of cloud/discs-systems that had a renderer of their own: field.py (a disc with gaps and texture, under gas that still falls in) and the tables of transfer.py (cells, columns from the
-//! star, warmth of the dust), line by line. Waves, arcs, tipped centres and planets' own discs of field.py are not here: none of the five has one.
+// source: cloud/discs-systems field.py, transfer.py
 use crate::grid::blur1;
 use crate::many::{turn, Coarse, Mt, AUCM};
 use std::f64::consts::PI;
@@ -15,7 +14,6 @@ fn hash1(i: i64, j: i64, k: i64, s: i64) -> f64 {
     let m = |v: i64| (v as u32).wrapping_mul(1664525).wrapping_add(1013904223); let (mut x, mut y, mut z) = (m(i), m(j), m(k.wrapping_add(s * 7919)));
     x = x.wrapping_add(y.wrapping_mul(z)); y = y.wrapping_add(z.wrapping_mul(x)); z = z.wrapping_add(x.wrapping_mul(y)); x ^= x >> 16; y ^= y >> 16; z ^= z >> 16; x = x.wrapping_add(y.wrapping_mul(z)); x as f64 / 4294967296.0
 }
-/// Value noise, periodic in v with period `wrap` cells. Mean 0, about +-1.
 fn noise(u: f64, v: f64, w: f64, wrap: i64, s: i64) -> f64 {
     let (i, j, k) = (u.floor(), v.floor(), w.floor()); let (a, b, c) = (u - i, v - j, w - k); let e = |a: f64| a * a * a * (a * (a * 6.0 - 15.0) + 10.0); let (a, b, c) = (e(a), e(b), c * c * (3.0 - 2.0 * c));
     let (j0, j1) = ((j as i64).rem_euclid(wrap), (j as i64 + 1).rem_euclid(wrap)); let (i, k) = (i as i64, k as i64); let mut o = 0.0;
@@ -23,13 +21,11 @@ fn noise(u: f64, v: f64, w: f64, wrap: i64, s: i64) -> f64 {
     2.0 * o - 1.0
 }
 impl Field {
-    /// Turbulent texture stretched by shear into trailing arcs about 12 degrees from the circle: four octaves.
     fn sheared(&self, r: f64, phi: f64, z: f64, h: f64) -> f64 {
         let lr = r.ln(); let (mut t, mut amp, mut n, mut m) = (0.0, 0.5, 6.0, 5i64);
         for o in 0..4 { t += amp * noise(lr * n, (phi / (2.0 * PI) + lr * 0.75) * m as f64, z / (2.5 * h * r) * (o + 1) as f64, m, self.p[SEED] as i64 + o); n *= 2.1; m *= 2; amp *= 0.62; }
         t
     }
-    /// Small and large columns at r in the disc's own plane.
     fn surface(&self, r: f64) -> (f64, f64) {
         let p = &self.p; if r < p[RIN] * 0.75 || r > p[ROUT] { return (0.0, 0.0); }
         let x = r / p[RC]; let mut s = p[SIG_S] * x.powf(-p[GAM]) * (-x.powf(2.0 - p[GAM])).exp(); let edge = (-(0.9 * p[RIN] / r).powi(24)).exp(); s *= edge;
@@ -65,7 +61,6 @@ impl Field {
         let ds = s * q / (2.5066283 * h * AUCM); let hl = h * p[HL]; let dl = if z.abs() < 7.0 * hl { l * (-0.5 * (z / hl).powi(2)).exp() / (2.5066283 * hl * AUCM) } else { 0.0 };
         (ds + env, dl)
     }
-    /// Walls in radius and from the pole, refined at the inner edge and at the midplane.
     pub fn walls(&self, nr: usize, nt: usize) -> (Vec<f64>, Vec<f64>) {
         let p = &self.p; let (a, b) = (p[RIN] * 0.75, p[ROUT]); let n1 = nr / 5; let n2 = nr - n1; let two = p[RIN] * 2.0;
         let r = (0..=n1).map(|i| a + (two - a) * (i as f64 / n1 as f64)).chain((1..=n2).map(|i| two * (b / two).powf(i as f64 / n2 as f64))).collect(); (r, self.angles(nt, 0.35, 0.0))
@@ -74,7 +69,6 @@ impl Field {
         let p = &self.p; let hr = p[H100] * (p[RC] * 0.3 / 100.0).powf(p[FLARE]) / (p[RC] * 0.3); let k = (PI / 2.0 / (k0 * hr)).asinh();
         let mut t: Vec<f64> = (0..=nt).map(|j| PI / 2.0 + k0 * hr * (k * (-1.0 + 2.0 * j as f64 / nt as f64)).sinh()).collect(); t[0] = rim; t[nt] = PI - rim; t
     }
-    /// Mean densities of the cells at radius i: from the pole, round, two.
     pub fn fill(&self, r: &[f64], th: &[f64], nf: usize, ns: usize, i: usize) -> Vec<f64> {
         let nt = th.len() - 1; let mut out = Vec::with_capacity(nt * nf * 2); let ph = |k: usize| 2.0 * PI * k as f64 / nf as f64;
         for j in 0..nt { for k in 0..nf {
@@ -87,7 +81,6 @@ impl Field {
         } }
         out
     }
-    /// Radii of the table of columns.
     fn ways(&self, n: usize) -> Vec<f64> { let p = &self.p; let (a, two) = (p[RIN] * 0.6, p[RIN] * 2.0); (0..60).map(|i| a + (two - a) * (i as f64 / 59.0)).chain((1..n).map(|i| two * (p[ROUT] / two).powf(i as f64 / (n - 1) as f64))).collect() }
     /// Columns of small and large grains from the star along one direction from the pole, as ln(g/cm2 + 1e-12): by radius, round, two.
     pub fn columns(&self, n: usize, m: usize, nf: usize, seg: usize, j: usize) -> Vec<f32> {
@@ -102,10 +95,8 @@ impl Field {
 
 fn planck(nu: f64, t: f64) -> f64 { let x = 6.62607015e-34 / 1.380649e-23 * nu / t; if x > 500.0 { 0.0 } else { 1.4745e-47 * nu * nu * nu / x.exp_m1() } }
 fn below(v: &[f64], x: f64) -> usize { v.partition_point(|&a| a < x) }
-/// What the warmth of the dust is worked out from: cells, wavelengths' optics, tables by temperature, the star's colours.
 pub struct Heat { grid: Coarse, kabs: [Vec<f64>; 2], ksca: [Vec<f64>; 2], g: [Vec<f64>; 2], star: Vec<f64>, t: Vec<f64>, em: [Vec<f64>; 2], cdf: [Vec<Vec<f64>>; 2], lum: f64 }
 impl Heat {
-    /// `um`: wavelengths; `opt`: k_abs, k_sca, g of small then of large grains for each.
     pub fn new(grid: Coarse, um: &[f64], opt: &[f64], lum: f64, teff: f64) -> Heat {
         let n = um.len(); let nu: Vec<f64> = um.iter().map(|u| 2.99792458e8 * 1e6 / u).collect(); let d: Vec<f64> = (0..n).map(|i| (if i == 0 { nu[1] - nu[0] } else if i == n - 1 { nu[i] - nu[i - 1] } else { (nu[i + 1] - nu[i - 1]) / 2.0 }).abs()).collect();
         let take = |k: usize| [0, 1].map(|p| (0..n).map(|i| opt[i * 6 + p * 3 + k]).collect::<Vec<f64>>()); let (kabs, ksca, g) = (take(0), take(1), take(2));
@@ -114,7 +105,6 @@ impl Heat {
         let em = [0, 1].map(|p: usize| sums[p].iter().map(|c| 4.0 * PI * c[n - 1]).collect::<Vec<f64>>()); let cdf = [0, 1].map(|p: usize| sums[p].iter().map(|c| c.iter().map(|x| x / c[n - 1]).collect()).collect());
         let s = run((0..n).map(|i| planck(nu[i], teff) * d[i]).collect()); let star = s.iter().map(|x| x / s[n - 1]).collect(); Heat { grid, kabs, ksca, g, star, t, em, cdf, lum }
     }
-    /// One thread's packets of one round, at the temperatures so far: what each cell took, and how many packets came by.
     pub fn fly(&self, t0: &[f64], packets: usize, seed: u32) -> Vec<f64> {
         let c = &self.grid; let (nr, nt) = (c.nr as i64, c.nt); let nn = self.star.len(); let mut out = vec![0.0; 2 * c.nr * nt]; let mut m = Mt::new(seed);
         for _ in 0..packets {
@@ -139,7 +129,6 @@ impl Heat {
         }
         out
     }
-    /// Temperatures after a round, from the added sums of its threads. Below the last well-sampled layer it is constant: a passive disc carries no net flux deep inside.
     pub fn end(&self, flown: &[f64], packets: usize, least: f64) -> Vec<f64> {
         let c = &self.grid; let (nr, nt) = (c.nr, c.nt); let lum = self.lum * 3.828e33 / packets as f64; let mut out = vec![0.0; nr * nt]; let hits = &flown[nr * nt..];
         for i in 0..nr { for j in 0..nt {
@@ -151,16 +140,13 @@ impl Heat {
         for x in &mut out { *x = x.max(least); }
         out
     }
-    /// First guess.
     pub fn start(&self) -> Vec<f64> { let c = &self.grid; (0..c.nr).flat_map(|i| { let t = (200.0 * self.lum.powf(0.25) * (c.r[i + 1] * c.r[i]).sqrt().powf(-0.5)).max(10.0).min(1500.0); std::iter::repeat(t).take(c.nt) }).collect() }
 }
-/// Neighbours' mean in the logarithm, three radii by five latitudes.
 pub fn soft(t: &[f64], nr: usize, nt: usize) -> Vec<f32> {
     let at = |i: i64, j: i64| t[i.max(0).min(nr as i64 - 1) as usize * nt + j.max(0).min(nt as i64 - 1) as usize].ln(); let mut out = Vec::with_capacity(nr * nt);
     for i in 0..nr as i64 { for j in 0..nt as i64 { let mut s = 0.0; for a in -1..2 { for b in -2..3 { s += at(i + a, j + b); } } out.push((s / 15.0).exp() as f32); } }
     out
 }
-/// One band of the light scattered many times, from the added sums of `Coarse::fly`: ln J, and flux over J outward, from the pole, round.
 pub fn light(c: &Coarse, flown: &[f64], packets: usize) -> Vec<f32> {
     let (nr, nt, nf) = (c.nr, c.nt, c.nf); let mut o = vec![vec![0.0; nr * nt * nf]; 4];
     for i in 0..nr { for j in 0..nt {
@@ -170,5 +156,4 @@ pub fn light(c: &Coarse, flown: &[f64], packets: usize) -> Vec<f32> {
     if nf > 1 { for t in &mut o { blur1(t, 1, nr, nt * nf, 1.0, false); blur1(t, nr, nt, nf, 1.0, false); blur1(t, nr * nt, nf, 1, 1.2, true); } }
     (0..nr * nt * nf).flat_map(|a| [o[0][a] as f32, o[1][a] as f32, o[2][a] as f32, o[3][a] as f32]).collect()
 }
-/// The cells as `Coarse` has them.
 pub fn cells(f: &Field, nr: usize, nt: usize, nf: usize, rho: Vec<f64>) -> Coarse { let (r, th) = f.walls(nr, nt); Coarse::of(r, th, nf, rho) }

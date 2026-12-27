@@ -13,7 +13,6 @@ it('carves the Local Bubble out of the Milky Way dust packets and density', () =
   const ctx = buildGalaxyStructureContext(params), gas = ctx.gas!, k = gas.kpcPerUnit;
   const sun = SUN_POSITION;
   expect(localDust(ctx, sun[0], sun[1], sun[2])).toBe(0);
-  // Reusing the column's bubble must preserve the shell and both exterior layers.
   const bubble = localBubble(ctx, k);
   for (const pc of [-350, -165, -30, 0, 140, 165, 200, 400]) {
     const x = sun[0] + pc / (1000 * k);

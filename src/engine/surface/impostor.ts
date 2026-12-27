@@ -1,9 +1,9 @@
-import type { V3 } from '../solid/vec';
+import type { Vector3 } from '../solid/vec';
 import { unfolded } from './ball';
 
 export interface Impostor {
   meshKey: string;
-  centreM: V3;
+  centreM: Vector3;
   halfWidthM: number;
   sidePx: number;
   directions: number;
@@ -25,7 +25,7 @@ export function atlasPlan(sidePx: number, directions: number, budgetBytes: numbe
   return { layers, bytes, slots: Math.floor(Math.min(budgetBytes / bytes, maxLayers / layers)) };
 }
 
-export function atlasDirection(layer: number, directions: number): V3 {
+export function atlasDirection(layer: number, directions: number): Vector3 {
   if (!Number.isInteger(directions) || directions < 2 || !Number.isInteger(layer) || layer < 0 || layer >= directions ** 2)
     throw new RangeError('Choose a layer inside the octahedral grid');
   const x = 2 * (layer % directions) / (directions - 1) - 1;

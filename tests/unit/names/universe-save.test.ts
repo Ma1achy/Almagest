@@ -40,12 +40,10 @@ describe('causes-only system edits, added ids, and setting back', () => {
     expect(bodyOf(onlyMass, planet.id)!.warmth).toBeGreaterThan(planet.warmth);
     expect(periodOf(onlyMass, planet.id)).toBeLessThan(periodOf(base, planet.id));
 
-    // Only what the person set is pinned: pinning temperature too keeps temperature pinned while radius still follows mass.
     const massAndTemp = edited(base, { 'A.mass': newMass, 'A.temperature': 4200 });
     expect(bodyOf(massAndTemp, 'A')!.temperature).toBe(4200);
     expect(bodyOf(massAndTemp, 'A')!.radius).toBeCloseTo(expectedStar.radius * SUN_M, -3);
 
-    // What the seed says, by which a value set back is known.
     expect(seedValue(base, 'A.mass')).toBe(star.mass);
     expect(seedValue(base, `${planet.id}.name`)).toBe(planet.name);
     expect(edited(base, {})).toBe(base);
@@ -63,14 +61,12 @@ describe('causes-only system edits, added ids, and setting back', () => {
     expect(isAddedId(thingId)).toBe(true);
     expect(addedId(1)).toBe('#1');
 
-    // Verify no seeded system ever produces an added id.
     for (let seed = 1; seed <= 30; seed++) {
       const sys = makeSystem({ seed, mass: 1, age: 4.6, metals: 0 });
       for (const b of sys.bodies) expect(isAddedBodyId(b.id)).toBe(false);
       for (const b of sys.belts) expect(isAddedBodyId(b.id)).toBe(false);
     }
 
-    // Verify added body id works cleanly in applyEdits.
     const base = makeSystem({ seed: 11, mass: 1, age: 4.6, metals: 0, stars: 1 });
     const { system, unplaced } = applyEdits(base, { ['+' + bodyId]: 'planet', [`${bodyId}.name`]: 'New World' });
     expect(unplaced).toEqual([]);
@@ -106,14 +102,12 @@ describe('universe save: bit-for-bit round-trip, order independence, set-back, j
       },
     });
 
-    // JSON text form round-trip
     const json = saveToJson(save);
     expect(json).not.toMatch(/\/Users\/|\/Volumes\/|"when"/);
     const fromJson = openSave(json)!;
     expect(fromJson.worldMismatch).toBeNull();
     expect(fromJson.save).toEqual(save);
 
-    // Packed binary form + link hash round-trip
     const packed = packSave(save);
     expect(packed.byteLength).toBeLessThan(json.length);
     const fromPacked = openSave(packed)!;
@@ -121,19 +115,16 @@ describe('universe save: bit-for-bit round-trip, order independence, set-back, j
     expect(fromPacked.save).toEqual(save);
     expect(readSaveHash(`check ${saveHash(save)} here`)).toEqual(save);
 
-    // Flipping any bit in packed save is rejected by CRC-32.
     const corrupt = packed.slice();
     corrupt[corrupt.length >> 1]! ^= 1;
     expect(unpackSave(corrupt)).toBeNull();
 
-    // Rebuilding systems in a brand-new engine from original store vs reopened store yields bit-for-bit identical worlds.
     const baseA = makeSystem({ seed: starA.seed, mass: 1, age: starA.age, metals: starA.metals, stars: 1 });
     const baseB = makeSystem({ seed: starB.seed, mass: 1, age: starB.age, metals: starB.metals, stars: 1 });
     expect(applySystem(fromPacked.changes, galaxyA, starA, baseA).system).toEqual(applySystem(store, galaxyA, starA, baseA).system);
     expect(applySystem(fromPacked.changes, galaxyB, starB, baseB).system).toEqual(applySystem(store, galaxyB, starB, baseB).system);
     expect(fromJson.changes.groundTile(galaxyA, starA, 'A1', 0, 0, 0, 0)).toEqual({ ...testTile, since: '0', order: expect.any(Number) });
 
-    // Next allocated id after opening never collides with previously added ids.
     const nextId = fromPacked.changes.allocateThingId();
     expect(nextId).not.toBe(addedThing.thing);
   });
@@ -153,7 +144,6 @@ describe('universe save: bit-for-bit round-trip, order independence, set-back, j
 
     const save1 = buildSave({ changes: first, moment: 100n });
     const save2 = buildSave({ changes: second, moment: 100n });
-    // Each change keeps its place in the order of making, and in nothing else does the order show.
     const unordered = <T extends typeof save1>(s: T) => ({ ...s, changes: s.changes.map(c => ({ ...c, order: 0 })) });
     expect(saveToJson(unordered(save1))).toBe(saveToJson(unordered(save2)));
     expect(packSave(unordered(save1))).toEqual(packSave(unordered(save2)));
@@ -224,10 +214,8 @@ describe('WORLD rise, unplaced changes, ground difference tiles, and PlaceRecord
     expect(opened.unplaced.some(u => u.change.address.body === 'A99' && /no longer/i.test(u.why))).toBe(true);
     expect(opened.unplaced.some(u => u.change.address.star?.seed === starB.seed && /no longer/i.test(u.why))).toBe(true);
 
-    // Valid change still applies under the new rules.
     const { system } = applySystem(opened.changes, galaxyA, starA, base);
     expect(bodyOf(system, existing.id)!.name).toBe('Still Here');
-    // Nothing was dropped silently from the store.
     expect(opened.changes.folded().changes).toHaveLength(3);
   });
 

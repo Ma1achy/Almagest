@@ -1,4 +1,3 @@
-/** Ground of worlds that a seed made (engine/worlds/grown.ts, kinds/planet/land/inside.ts): each has the law of its causes, laid out by its own seed. */
 import { expect, it } from 'vitest';
 import { groundLaw, noon, tide } from '../../../../src/engine/worlds/grown';
 import { FIRST, insideOf } from '../../../../src/kinds/planet/land/inside';

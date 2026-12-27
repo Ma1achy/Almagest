@@ -1,4 +1,4 @@
-// The key of what was heard or measured, and its legend, over the finished picture (engine/camera/senses/pass.ts). Colour here is a label, not light.
+// The key of what was heard or measured, and its legend, over the finished picture (engine/camera/senses/pass.gpu.ts). Colour here is a label, not light.
 struct Tone { size: vec2f, each_px: f32, laser: f32, legend: vec4f, low: vec4f, middle: vec4f, high: vec4f, weigh: vec3f, span: f32, ramp: array<vec4f, 6> }
 @group(0) @binding(0) var<uniform> tone: Tone;
 @group(0) @binding(1) var fine: texture_2d<f32>;

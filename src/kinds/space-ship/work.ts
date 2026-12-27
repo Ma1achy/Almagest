@@ -1,25 +1,16 @@
-/**
- * A ship that never lands, worked out from its task: the speed it needs gives the fuel, the time under push the engine, the engine's lost heat the coolers, and all of them weigh
- * something, so it goes round until it stands. From spacecraft/src/ship.rs and size.rs on cloud/spacecraft b4b2229cd: the drive that heats hydrogen in a reactor. Their weights
- * are partly from papers and partly guesses that move with the year (photoreal/docs/objects/spacecraft.md there). SI units.
- */
+// source: cloud/spacecraft b4b2229cd (ship.rs, size.rs); SI
 import { sentOut } from '../../makers/craft/budget';
 
 export interface Ship {
   seed: number;
-  /** Year whose skill built it. */
   year: number;
-  /** Goods, kg; people; days away. */
   loadKg: number; crew: number; days: number;
   /** Change of speed it must be able to make, m/s, and for how long it pushes, days. */
   speed: number; burnDays: number;
   /** Weight wanted at the floor of the cabins, m/s2, and how fast they turn, turns a minute. */
   gravity: number; spinRpm: number;
-  /** Sides that parts are counted by. */
   sides: number;
-  /** How warm its surroundings seem, K. */
   sinkK: number;
-  /** The drive is on: its coolers are hot. */
   pushing: boolean;
 }
 /** Speed of the gas, m/s; W a kilogram of engine gives; share of the jet's power left aboard as heat; kg/m3 of its fuel. */

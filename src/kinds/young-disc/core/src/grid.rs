@@ -1,16 +1,14 @@
-//! The star-centred grid of one system: `Scene.__init__` of planet-discs-3/light.py, `build` of disc.py, `coarsen` of planet-discs-2/volume.py, line by line.
-//! One row of latitude at a time: every shadow runs along a row, so rows need nothing of one another.
+// source: planet-discs-3/light.py, disc.py, planet-discs-2/volume.py
 use crate::disc::{*, K::*};
 use crate::noise::*;
 use std::f64::consts::PI;
 
-/// A solved flow as flow.py left it. `cavity`, `edge`: of its entry in flow.LIBRARY.
+// source: flow.py (LIBRARY)
 pub struct Flow { pub nr: usize, pub nf: usize, pub nt: usize, pub nq: usize, pub edge: f64, pub cavity: bool, pub blur: f64, pub rc: Vec<f64>, pub s: Vec<f32>, pub d: Vec<f32>, pub t: Vec<f32>, pub planets: Vec<[f64; 3]> }
-pub struct Scene { pub p: Rec, pub m: Map, pub d: Map, pub ht: Map, pub st: Vec<Stream>, pub r0: f64, pub dl: f64, pub shape: [usize; 3], pub octaves: i64, pub rout: f64, pub around: bool, /// Drawn by the second pass's law. 
+pub struct Scene { pub p: Rec, pub m: Map, pub d: Map, pub ht: Map, pub st: Vec<Stream>, pub r0: f64, pub dl: f64, pub shape: [usize; 3], pub octaves: i64, pub rout: f64, pub around: bool,
     pub second: bool }
 
 fn sm(a: f64) -> f64 { a * a * (3.0 - 2.0 * a) }
-/// scipy's gaussian_filter1d along one axis of (outer, n, inner), four widths far; edges held or going round.
 pub fn blur1(v: &mut [f64], outer: usize, n: usize, inner: usize, sigma: f64, wrap: bool) {
     let rad = (4.0 * sigma + 0.5) as i64; let w: Vec<f64> = (-rad..=rad).map(|x| (-0.5 / (sigma * sigma) * (x * x) as f64).exp()).collect(); let sum: f64 = w.iter().sum();
     let mut line = vec![0.0; n];
@@ -52,7 +50,6 @@ impl Scene {
             }
         }
         if f.blur > 0.0 { blur1(&mut mm, 1, n, m, f.blur, false); blur1(&mut mm, n, m, 1, f.blur, true); for x in &mut mm { *x = *x as f32 as f64; } }
-        // A planet's gas is its own small disc, drawn apart: take the peak out of the map.
         for &[a, q, p] in &f.planets {
             let hill = a * (q / 3.0).powf(1.0 / 3.0);
             for i in 0..n {
@@ -65,7 +62,6 @@ impl Scene {
         }
         self.m = Map { n, m, v: mm.iter().map(|&x| x as f32).collect() }; self.d = Map { n, m, v: d }; self.ht = Map { n: f.nt, m: f.nq, v: f.t };
     }
-    /// Row j of the grid: for each radius, each azimuth: small, medium, and their columns to the star.
     pub fn row(&self, j: usize, g: &mut [f32]) {
         let [nr, nt, nf] = self.shape; let p = &self.p; let lat = lat_of(j, nt); let (cl, sl) = (lat.cos(), lat.sin());
         for k in 0..nf {
@@ -83,7 +79,6 @@ impl Scene {
             }
         }
     }
-    /// What row j adds to the coarse copy: two densities a coarse cell (radius, azimuth) by solid angle, and the column at the first shell. The weight is cos(lat) for each fine cell.
     pub fn coarse(&self, j: usize, g: &[f32], by: [usize; 3]) -> Vec<f64> {
         let [nr, nt, nf] = self.shape; let (fr, ff) = (by[0], by[2]); let (cr, cf) = (nr / fr, nf / ff); let c = lat_of(j, nt).cos(); let mut out = vec![0.0; cr * cf * 2 + cf];
         for i in 0..cr * fr { for k in 0..cf * ff { let o = (i / fr * cf + k / ff) * 2; let q = 4 * (i * nf + k); out[o] += c * g[q] as f64; out[o + 1] += c * g[q + 1] as f64; } }

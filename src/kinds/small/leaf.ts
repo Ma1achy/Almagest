@@ -1,8 +1,4 @@
-/**
- * The leaf, from arm's length to the nucleus of one magnesium atom of its chlorophyll (leaf.py of cloud/inner-zoom, line by line): a living leaf against the light, its skin,
- * a pair of guard cells, one of their chloroplasts, the stacked membranes, one chlorophyll, its magnesium. Lengths in um from the old pictures' middle unless said otherwise.
- * `Window.cx, cy` move the middle; at 0 each picture is the old one.
- */
+// source: cloud/inner-zoom leaf.py; um
 import { chlorophyll } from './matter';
 import { deep, deepInk, ink, project, scale01, trace, warm, type Atoms } from './cell/dense';
 import { cells, fbm, latticeNoise, soft, u01, vhash } from './noise';
@@ -10,7 +6,6 @@ import { blur, clip, counts, filtered, gradient, mean, percentiles, std } from '
 import { GREEN, View, ball, type Picture, type RGB, type Window } from './view/scope';
 
 const SEED = 21, { sin, cos, sqrt, exp, abs, floor, min, max, PI } = Math;
-/** Every pixel's place: `f(x, y, i)`. */
 function plane({ field, w, h, cx, cy }: Window, f: (x: number, y: number, i: number) => void): void {
   for (let j = 0, i = 0; j < h; j++) { const y = (h / 2 - j - 0.5) * field / w + cy; for (let k = 0; k < w; k++, i++) f((k + 0.5 - w / 2) * field / w + cx, y, i); }
 }
@@ -31,25 +26,21 @@ export function veins(p: Window): Float64Array {
     out = max(out, lay((c.d2 - c.d1) * 2100 * 0.5, 70 * (0.55 + 0.9 * vhash(floor(c.I / 2), floor(c.J / 2), 56))) * 0.8);
     c = cells(wx / 640, wy / 640 + 0.3 * wx / 640, 61);
     const a = 6.28 * vhash(c.I, c.J, 67), ca = cos(a), sa = sin(a), { vx, vy } = c;
-    // The finest end blind among the cells.
     const blind = vhash(c.I, c.J, 69) < 0.7 && vx * ca + vy * sa > -0.05 ? lay(abs(vy * ca - vx * sa + 0.05 * sin(vx * 9)) * 640, 26 * 0.55) : 0;
     return max(out, max(lay((c.d2 - c.d1) * 640 * 0.5, 26), blind) * 0.6);
   });
 }
-/** Under 0 on the leaf: an egg with small teeth. */
 function outline(x: number, y: number): number {
   const X = x + 23000, Y = y + 6000, t = clip((Y + 62000) / 124000, 0, 1), w = 40000 * max(sin(PI * t ** 0.8), 0) ** 0.8 + 1;
   let u = Y / 3300 + 0.25 * latticeNoise(Y / 5000, 0, 17); u -= floor(u);
   const saw = 0.5 + 0.5 * sin(2 * PI * u + 0.75 * sin(2 * PI * u));
   return abs(X + bend(Y) - BENT) - w - (w > 4000 ? 800 * saw : 0) - 700 * fbm(Y / 9000, Math.sign(X), 19, 3);
 }
-/** Pigment and scatter of the green layer by place: cells with their chloroplasts once a pixel can tell them. */
 function tissue(x: number, y: number, px: number): number {
   let m = 1 + 0.10 * fbm(x / 1500, y / 1500, 71, 4, px / 1500) + 0.16 * fbm(x / 130, y / 130, 73, 4, px / 130);
   if (px < 12) { const { d1, d2, I, J } = cells(x / 38, y / 38, 81), e = (d2 - d1) * 38 / 2, vis = clip((12 - px) / 8, 0, 1); m *= 1 - vis * (0.75 * soft(5, 0, e) + 0.35 * (vhash(I, J, 82) - 0.5)); }
   return m;
 }
-/** Does the leaf's edge come near this window? The old program asked only whether the picture was wider than 3 cm, and never looked at the edge closer. */
 function atEdge(p: Window): boolean {
   if (p.field > 3e4) return true;
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (outline(p.cx + i * p.field / 4, p.cy + j * p.field / 4) > -(p.field / 4 + 900)) return true;
@@ -79,7 +70,6 @@ export function againstLight(p: Window): Picture {
   return { w, h, a: out, ...cover && { cover } };
 }
 
-// ---- the skin of the under side
 const STO = 105, DYE: RGB = [0.05, 0.55, 0.75];
 /** Distance to the wall of the cell, um. Walls wave because lobes of one cell grow into the next. */
 function jigsaw(p: Window): Float64Array {
@@ -90,7 +80,6 @@ function jigsaw(p: Window): Float64Array {
   return q.map((v, i) => v / clip(Math.hypot(gx[i]!, gy[i]!), 0.35, 3));
 }
 type Pore = readonly [x: number, y: number, turn: number];
-/** Breathing pores. The pair at the origin is the one we go to. Their numbers are those of the old list, which grows with the picture's width. */
 export function pores(field: number, reach = 0): Pore[] {
   const r = Math.trunc(field / STO / 1.6) + 2 + Math.ceil(reach / STO), out: Pore[] = [[0, 0, 0.5]];
   for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
@@ -100,7 +89,6 @@ export function pores(field: number, reach = 0): Pore[] {
   return out;
 }
 interface Grain { s: number; u: number; q: number; R: number; z: number }
-/** Chloroplasts of guard cell pair k: along the bent cell, side, size, depth. */
 const grains = (k: number, n = 11): Grain[] => [-1, 1].flatMap(s => Array.from({ length: n }, (_, i) => ({ s, u: -1.15 + 2.3 * (i + 0.5 + 0.7 * (u01(SEED, k, s, i, 5) - 0.5)) / n, q: u01(SEED, k, s, i, 6), R: 2 + u01(SEED, k, s, i, 7), z: (u01(SEED, k, s, i, 8) - 0.5) * 6 })));
 /** Where the chloroplast we go to lies in the guard cell of the first pore, um, and how it is turned. */
 export const PLASTID = (() => { const g = grains(0).find(g => g.s === 1 && abs(g.u) < 0.13)!, t = 0.5; return { x: -5.3 * sin(t), y: 5.3 * cos(t), turn: t + (g.q - 0.5) * 1.2 }; })();
@@ -146,7 +134,6 @@ export function skin(p: Window, mode: 'dic' | 'glow'): Picture {
   return v.picture(mode, glow ? 260 : 900, glow ? 1.05 : 0.9);
 }
 
-// ---- one chloroplast in thin section: 70 nm of stained resin under electrons
 interface Stack { x: number; y: number; w: number; n: number; t: number }
 /** Piles of thylakoids: middle, width, number of sheets, tilt (um). The one at the origin is where we go on. */
 export const stacks = (() => {
@@ -162,12 +149,11 @@ export const stacks = (() => {
     return kept = out;
   };
 })();
-/** nm: from sack to sack, a membrane, the lumen between. */
-const REP = 15.7, MEM = 4, LUM = 4.5;
+const REP_NM = 15.7, MEM_NM = 4, LUM_NM = 4.5;
 /** Stain across a pile by height z in nm: two membranes to each sack, with lumen between; blurred to the pixel. */
 function sheets(z: number, px: number): number {
-  const s = max(px * 0.5, 0.8), v = s * s + (MEM * 0.36) ** 2; let u = z / REP, f = 0; u = (u - floor(u)) * REP;
-  for (const c of [REP / 2 - LUM / 2 - MEM / 2, REP / 2 + LUM / 2 + MEM / 2]) for (const k of [-1, 0, 1]) f += exp(-((u - c + k * REP) ** 2) / (2 * v)) * MEM * 0.36 / sqrt(v);
+  const s = max(px * 0.5, 0.8), v = s * s + (MEM_NM * 0.36) ** 2; let u = z / REP_NM, f = 0; u = (u - floor(u)) * REP_NM;
+  for (const c of [REP_NM / 2 - LUM_NM / 2 - MEM_NM / 2, REP_NM / 2 + LUM_NM / 2 + MEM_NM / 2]) for (const k of [-1, 0, 1]) f += exp(-((u - c + k * REP_NM) ** 2) / (2 * v)) * MEM_NM * 0.36 / sqrt(v);
   return f;
 }
 export function plastid(p: Window, seed = 3): Picture {
@@ -190,7 +176,6 @@ export function plastid(p: Window, seed = 3): Picture {
     for (const off of [0, 0.021]) v += 0.42 * bell((edge - 0.012 + off) / max(0.0045, px * 0.6)) * min(1, 0.0075 / px);
     const st = Math.hypot((x + 0.95) / 0.52, (y - 0.28) / 0.22) + 0.05 * fbm(x / 0.4, y / 0.4, 141, 2), star = soft(1.03, 0.97, st);
     v = v * (1 - star) + (0.15 + 0.03 * fbm(x / 0.3, y / 0.3, 197, 3) + 0.10 * bell((st - 1) / 0.03)) * star;
-    // Single membranes that join the piles.
     if (q < 0.93) {
       const wav = by + 0.05 * fbm(x / 0.9, y / 0.9, 143, 3), s = max(0.004, px * 0.55); let lam = 0;
       threads.forEach((t, k) => { const d = wav - t.y - 0.06 * sin(x * 2.2 + t.turn), l = (bell((d - 0.005) / s) + bell((d + 0.005) / s)) * min(1, 0.0065 / px); if (l > lam && latticeNoise(x / 0.45, y / 0.3 + k * 3, 147) > -0.45) lam = l; });
@@ -198,15 +183,14 @@ export function plastid(p: Window, seed = 3): Picture {
     }
     drops.forEach((c, i) => { const d = Math.hypot(x - c.x, (y - c.y) * c.flat); if (d < 1.4 * c.r + px) v = max(v, c.dark * soft(c.r * 1.15 + px, c.r * 0.8 - px, d + 0.1 * c.r * fbm((x - c.x) / c.r, (y - c.y) / c.r, 640 + i, 2))); });
     for (const c of piles) {
-      const X0 = (x - c.x) * cos(c.t) + (y - c.y) * sin(c.t), Y0 = (y - c.y) * cos(c.t) - (x - c.x) * sin(c.t), tall = c.n * REP * 1e-3 / 2;
+      const X0 = (x - c.x) * cos(c.t) + (y - c.y) * sin(c.t), Y0 = (y - c.y) * cos(c.t) - (x - c.x) * sin(c.t), tall = c.n * REP_NM * 1e-3 / 2;
       if (abs(X0) > c.w + 2 * px || abs(Y0) > tall + 0.06) continue;
       const Y = Y0 - 0.025 * sin(X0 * 6 + c.x * 9) - 0.010 * fbm(X0 / 0.12, Y0 / 0.3 + c.x, 199, 2);
       if (abs(Y) >= tall) continue;
-      const idx = floor(Y / (REP * 1e-3) + c.n / 2), key = Math.trunc((c.x + 9) * 1e3), half = c.w / 2 * (1 + 0.30 * (vhash(idx, key, 151) - 0.5) - 0.34 * clip(abs(idx - c.n / 2 + 0.5) / (c.n / 2), 0, 1) ** 4 + 0.05 * latticeNoise(Y / 0.03, key * 0.37, 152)), X = X0 + 0.04 * (vhash(floor(idx / 4), key, 154) - 0.5), z = Y * 1e3 + c.n / 2 * REP;
+      const idx = floor(Y / (REP_NM * 1e-3) + c.n / 2), key = Math.trunc((c.x + 9) * 1e3), half = c.w / 2 * (1 + 0.30 * (vhash(idx, key, 151) - 0.5) - 0.34 * clip(abs(idx - c.n / 2 + 0.5) / (c.n / 2), 0, 1) ** 4 + 0.05 * latticeNoise(Y / 0.03, key * 0.37, 152)), X = X0 + 0.04 * (vhash(floor(idx / 4), key, 154) - 0.5), z = Y * 1e3 + c.n / 2 * REP_NM;
       if (px < 0.0045) {
-        // Each sack closes round its own end.
-        const r = Math.hypot(max(abs(X) - half, 0) * 1e3, z - (idx + 0.5) * REP), wd = Math.hypot(MEM * 0.36, px * 500), st_ = bell((r - LUM / 2 - MEM / 2) / (1.41 * wd)) * MEM * 0.36 / wd * (0.75 + 0.25 * latticeNoise(X / 0.05, idx * 2.3, 203)), cover = soft(8.6, 6.8, r);
-        v = v * (1 - cover) + cover * clip(0.24 + 0.74 * st_ + (r > LUM / 2 + MEM ? 0.10 : 0), 0, 1);
+        const r = Math.hypot(max(abs(X) - half, 0) * 1e3, z - (idx + 0.5) * REP_NM), wd = Math.hypot(MEM_NM * 0.36, px * 500), st_ = bell((r - LUM_NM / 2 - MEM_NM / 2) / (1.41 * wd)) * MEM_NM * 0.36 / wd * (0.75 + 0.25 * latticeNoise(X / 0.05, idx * 2.3, 203)), cover = soft(8.6, 6.8, r);
+        v = v * (1 - cover) + cover * clip(0.24 + 0.74 * st_ + (r > LUM_NM / 2 + MEM_NM ? 0.10 : 0), 0, 1);
       } else {
         const k = soft(half + px, half - px, abs(X)), swell = 1 + 0.10 * latticeNoise(X / 0.09, idx * 1.7, 201);
         v = v * (1 - k) + k * clip(0.30 + 0.58 * sheets(z, px * 1e3) * (0.75 + 0.25 * latticeNoise(X / 0.05, idx * 2.3, 203)) * swell + 0.22 * bell((abs(X) - half) / max(0.004, px * 0.7)), 0, 1);
@@ -220,15 +204,15 @@ export function plastid(p: Window, seed = 3): Picture {
 }
 /** The same pile, unstained, frozen in ice: a few electrons a square angstrom, seen a little out of focus. Knobs in the lumen are photosystem II. Lengths in nm. */
 export function frozen(p: Window, seed = 5): Picture {
-  const { field, w, h } = p, px = field / w, c1 = REP / 2 - LUM / 2 - MEM / 2, c2 = REP / 2 + LUM / 2 + MEM / 2;
+  const { field, w, h } = p, px = field / w, c1 = REP_NM / 2 - LUM_NM / 2 - MEM_NM / 2, c2 = REP_NM / 2 + LUM_NM / 2 + MEM_NM / 2;
   const f = over(p, (x, y) => {
-    const Y = y - 7 * sin(x / 46 + 0.6) - 2.2 * fbm(x / 30, y / 60, 211, 2) - 0.10 * x, z = Y + 7.5 * REP, n = floor(z / REP), u = (z / REP - n) * REP; let f = 0;
+    const Y = y - 7 * sin(x / 46 + 0.6) - 2.2 * fbm(x / 30, y / 60, 211, 2) - 0.10 * x, z = Y + 7.5 * REP_NM, n = floor(z / REP_NM), u = (z / REP_NM - n) * REP_NM; let f = 0;
     for (const c of [c1, c2]) { for (const lf of [-1.35, 1.35]) f += exp(-(((u - c - lf) / 0.85) ** 2)) * 0.9; f += 0.35 * exp(-(((u - c) / 2.2) ** 2)); }
     for (const side of [0, 1]) {
       const c = side ? c2 - 3.7 : c1 + 3.7, k = floor(x / 13 + 0.37 * n + side * 0.5), jx = (k + 0.5 + 0.7 * (vhash(k, n, 161 + side) - 0.5) - 0.37 * n - side * 0.5) * 13;
       if (vhash(k, n, 163 + side) < 0.62) f += 1.25 * exp(-(((x - jx) / 3.6) ** 4 + ((u - c) / 2) ** 2)) + 0.5 * exp(-(((x - jx) / 5.2) ** 4 + ((u - (side ? c2 : c1)) / 2.6) ** 2));
     }
-    const endx = 46 + 16 * (vhash(n, 0, 213) - 0.5) - 0.9 * abs(n - 7), cap = x >= endx ? exp(-(((Math.hypot(max(x - endx, 0), (z / REP - n - 0.5) * REP) - (LUM / 2 + MEM / 2)) / 1.9) ** 2)) : 0, top = n >= 1 && n <= 13;
+    const endx = 46 + 16 * (vhash(n, 0, 213) - 0.5) - 0.9 * abs(n - 7), cap = x >= endx ? exp(-(((Math.hypot(max(x - endx, 0), (z / REP_NM - n - 0.5) * REP_NM) - (LUM_NM / 2 + MEM_NM / 2)) / 1.9) ** 2)) : 0, top = n >= 1 && n <= 13;
     f = top ? f * soft(1.2, -1.2, x - endx) + 1.1 * cap : 0;
     if (x > endx + 7 || !top) { const c = cells(x / 13, y / 13, 215); if (vhash(c.I, c.J, 217) < 0.5) f += 0.9 * exp(-((c.d1 * 13 / 4.6) ** 4)); }
     return f + 0.22 * fbm(x / 6, y / 6, 167, 3, px / 6);
@@ -252,7 +236,6 @@ export function membrane(p: Window): Picture {
   return { w, h, a: warm(scale01(trace(blur(z, w, h, 0.55 / (p.field / w)), w, h, 0.05, 9, 0.4))) };
 }
 
-/** Width of the old picture of the whole molecule, angstrom, and the middle of that picture from the magnesium. */
 export const MOLECULE = (() => {
   let kept: { field: number; x: number; y: number } | undefined;
   return () => {
@@ -261,14 +244,12 @@ export const MOLECULE = (() => {
     return kept = { field, x: (lo[0]! + hi[0]!) / 2, y: (lo[1]! + hi[1]!) / 2 - 0.03 * field };
   };
 })();
-/** One chlorophyll, by the density of its electrons, angstrom from the magnesium: the old picture of the whole and that of the metal with its four nitrogens, and between the two what lies between their numbers. */
 export function molecule(p: Window): Picture {
   const m = chlorophyll(), M = MOLECULE(), u = clip(Math.log(p.field / 6.6) / Math.log(M.field / 6.6), 0, 1), { w, h } = p;
-  // Seen from 60 angstrom over the middle of the old picture, then from ever farther: that middle stands still, so the atoms are laid out from it.
   const all: Atoms = { E: m.E, P: m.P.map(q => [q[0] - M.x, q[1] - M.y, q[2]]) }, d = project(all, p.field, w, h, u > 0 ? 60 / u : 0, 0, p.cx - M.x, p.cy - M.y), k = 0.8 * (0.35 / 0.8) ** u, t = d.map(v => Math.log1p(v / k));
   return { w, h, a: ink(t, percentiles(t, [99.9 - 0.1 * u])[0]) };
 }
-/** The magnesium alone among its neighbours, down to its nucleus: clip.py's way from the last bond to the nucleus, for this atom. Angstrom across. */
+// source: cloud/inner-zoom clip.py; Angstrom
 export function metal(p: Window): Picture {
   const { field: A, w, h } = p, m = chlorophyll();
   if (A < 0.4) return deep(m, 'Mg', A, w, h, p.cx, p.cy);

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { surfaceOf } from '../../../../src/engine/worlds/system/index';
-import { smoothAt } from '../../../../src/kinds/planet/living/ground/crust';
-import { readAt } from '../../../../src/kinds/planet/living/globe';
+import { smoothAt } from '../../../../src/engine/worlds/living/crust';
+import { readAt } from '../../../../src/engine/worlds/living/globe';
 import { globeOf } from '../../../../src/kinds/planet/living/ground/relief';
 import { quakeMapOf, volcanoesOf } from '../../../../src/kinds/planet/living/ground/unrest';
 import { quakes } from '../../../../src/makers/happenings/ground';

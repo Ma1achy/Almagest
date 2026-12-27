@@ -1,19 +1,13 @@
-//! The rock people in motion. A body is moved only by turning its joints; a foot on the ground stays where it is in the world; everything is a law of time, so any
-//! moment can be asked on its own.
 use crate::land::Land; use crate::m::*; use crate::places::dress; use crate::scene::*; use crate::stone::*;
 
-/// Slow start, quicker end: a limb of 100 kg is let down by its own weight.
 fn ease(t: f32) -> f32 { smooth(0.0, 1.0, t) }
 
-/// Where a body is and what each limb is doing.
 pub struct Now { pub up: M, pub tips: Vec<(V, f32)>, pub grip: f32, /** worst miss of a planted foot, m */ pub miss: f32 }
 
-/// One waking: still, then up on its limbs, then a slow walk one limb at a time, then down to a stand.
-#[derive(Clone)] pub struct Walk { pub at: V, pub yaw: f32, pub go: V, /** moment it stirs, s */ pub stir: f32, /** first step, and how many */ pub first: f32, pub steps: usize, /** s between two steps, and in the air */ pub beat: f32, pub air: f32, /** m it moves in one step */ pub gain: f32, /** how far each tip is held over the ground, for its claws */ pub sole: Vec<f32> }
+#[derive(Clone)] pub struct Walk { pub at: V, pub yaw: f32, pub go: V, /** moment it stirs, s */ pub stir: f32,   pub first: f32, pub steps: usize,   pub beat: f32, pub air: f32,   pub gain: f32,   pub sole: Vec<f32> }
 
 impl Walk {
     fn order(&self, k: usize, n: usize) -> usize { let j = if n % 3 == 0 { n / 2 + 1 } else { 3 }; (k * j + if n % 3 == 0 { k / n } else { 0 }) % n }
-    /// Way gone at a moment: even, but gathered and let go slowly.
     fn gone(&self, t: f32) -> f32 {
         let (len, ramp) = (self.steps as f32 * self.beat, 0.9);
         let v = self.gain / self.beat;
@@ -21,15 +15,12 @@ impl Walk {
         let a = u.min(ramp); let c = (u - (len - ramp)).max(0.0);
         v * (0.5 * a * a / ramp + (u - ramp).max(0.0) - 0.5 * c * c / ramp)
     }
-    /// Where a foot stands under a body at a given way gone.
     fn home(&self, b: &Block, i: usize, gone: f32, l: &Land) -> V {
         let a = b.plan.arms[i].a + self.yaw; let r = b.plan.r * 1.10;
         let p = self.at + self.go * gone + V(a.cos() * r, a.sin() * r, 0.0);
         V(p.0, p.1, l.height(p.0, p.1, 0.08) + self.sole.get(i).copied().unwrap_or(0.0))
     }
-    /// Finds the soles once, from the first stand.
     pub fn shod(mut self, b: &Block, l: &Land) -> Walk { self.sole = vec![0.0; b.plan.arms.len()]; for _ in 0..2 { let n = self.at(b, self.first - 0.05, l); let d = soles(b, &n.up, &n.tips, n.grip, l); for (a, d) in self.sole.iter_mut().zip(d) { *a += d; } } self }
-    /// Moments a foot meets the ground, with its place: the footfalls that are heard.
     pub fn falls(&self, b: &Block, l: &Land) -> Vec<(f32, V)> {
         let n = b.plan.arms.len();
         let mut v: Vec<(f32, V)> = (0..n).map(|i| (self.stir + 0.16 * self.rank(i, n) as f32 + 1.0, self.home(b, i, 0.0, l))).collect();
@@ -42,7 +33,6 @@ impl Walk {
         for k in 0..self.steps {
             if self.order(k, n) != i { continue; }
             let t0 = self.first + k as f32 * self.beat; if t < t0 { break; }
-            // lands ahead of the body by half of what the body will do before this limb moves again
             let ahead = 0.5 * n as f32 * self.gain;
             let to = self.home(b, i, (self.gone(t0 + self.air) + ahead).min(self.gone(1e6)), l);
             let u = ((t - t0) / self.air).min(1.0);
@@ -55,12 +45,11 @@ impl Walk {
         let n = b.plan.arms.len(); let g0 = self.at.2;
         let s = self.gone(t); let c = self.at + self.go * s;
         let out: Vec<f32> = (0..n).map(|i| ease((t - self.stir - 0.16 * self.rank(i, n) as f32) / 1.0)).collect();
-        let ready = self.stir + 0.16 * n as f32 + 0.5; // it lifts only when most limbs bear
+        let ready = self.stir + 0.16 * n as f32 + 0.5;
         let rise = ease((t - ready) / 1.5) + 0.03 * (-(t - ready - 1.55).max(0.0) * 3.5).exp() * (7.0 * (t - ready - 1.55).max(0.0)).sin();
         let feet: Vec<V> = (0..n).map(|i| self.foot(b, i, t, l)).collect();
         let base = feet.iter().enumerate().map(|(i, f)| f.2 - self.sole.get(i).copied().unwrap_or(0.0)).sum::<f32>() / n as f32;
         let z = g0 + rise * (base.max(g0 - 0.05) - g0 + 0.15 * b.plan.h);
-        // it leans away from the limb that is in the air, by the weight that limb no longer bears
         let mut lean = V::default();
         for k in 0..self.steps { let t0 = self.first + k as f32 * self.beat; let u = (t - t0 + 0.18) / (self.air + 0.36); if u > 0.0 && u < 1.0 { let a = b.plan.arms[self.order(k, n)].a + self.yaw; lean += V(a.cos(), a.sin(), 0.0) * -(0.020 * (u * std::f32::consts::PI).sin().powi(2)); } }
         let turn = turn_about(V(0.0, 0.0, 1.0), V::default(), self.yaw);
@@ -78,7 +67,6 @@ pub fn soles(b: &Block, up: &M, tips: &[(V, f32)], grip: f32, l: &Land) -> Vec<f
     for (w, m) in &pose.parts { if let Part::Claw(i, _) = w { let q = mul(up, m); for p in b.mesh(Some(*w), 0.05 * b.plan.r).p { let p = q.pt(p); low[*i] = low[*i].min(p.2 - l.height(p.0, p.1, 0.08)); } } }
     low.iter().map(|d| (-0.015 - d).clamp(-0.4, 0.4)).collect()
 }
-/// A body standing on uneven ground, some limbs given to a task: each hand is (limb, place in the world).
 pub fn stand(s: &mut Scene, l: &Land, b: Block, at: V, yaw: f32, high: f32, hands: &[(usize, V)], cell: f32, dust: f32) -> f32 {
     let n = b.plan.arms.len(); let mut up = turn_about(V(0.0, 0.0, 1.0), V::default(), yaw);
     let feet: Vec<V> = (0..n).map(|i| { let a = b.plan.arms[i].a + yaw; let r = b.plan.r * (1.06 + 0.12 * ((i * 7 + 3) % 5) as f32 / 5.0); let (x, y) = (at.0 + a.cos() * r, at.1 + a.sin() * r); V(x, y, l.height(x, y, 0.08)) }).collect();

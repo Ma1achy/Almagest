@@ -1,6 +1,5 @@
-/** Loose pieces lying on finer ones: shingle, scree, gravel, sand, soil. Three sizes, the large on top; what is left between them is substance 3. */
-import { bend, bumps, cells2, ease, flatOf, lose, matterOf, mix, mr, mul, add, oneOf, own, pastLine, seen, slot, sum4, wave3, type V4 } from '../laws';
-import type { Family, V3 } from '../../../core/matter/types';
+import { bend, bumps, cells2, ease, flatOf, lose, matterOf, mix, materialRandom, mul, add, oneOf, own, pastLine, seen, slot, sum4, wave3, type Vector4 } from '../laws';
+import type { Family, Vector3 } from '../../../core/matter/types';
 
 export const grains: Family = {
   id: 'grains',
@@ -101,16 +100,16 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
 `,
   twin(r, p, n, fp) {
     const m = matterOf(r, n), at = flatOf(p, n), whole = Math.max(r.piece.length, 1e-4), sat = (x: number) => Math.min(Math.max(x, 0), 1), thick = sat(r.piece.height / whole), round = sat(own(r, 1)), many = sat(own(r, 2)), mean = oneOf(r.share, 3, 0, 0);
-    let share: V4 = [0, 0, 0, 0], g: V3 = [0, 0, 0], lost = 0, shade = 0, open = 0, left = 1, under = 1, s = whole;
+    let share: Vector4 = [0, 0, 0, 0], g: Vector3 = [0, 0, 0], lost = 0, shade = 0, open = 0, left = 1, under = 1, s = whole;
     for (let i = 0; i < 3; i++) {
       const f = seen(s, fp);
-      let cover = 0.456 * many, made = mean, grey = 1, free = 0.83, slope: V3 = [0, 0, 0], hides = 1 - 0.2 * many;
+      let cover = 0.456 * many, made = mean, grey = 1, free = 0.83, slope: Vector3 = [0, 0, 0], hides = 1 - 0.2 * many;
       if (f > 0) {
         const k = cells2(at.q[0] / s + i * 7.7, at.q[1] / s + i * 7.7, r.seed + i), one = stoneAt(k.id, k.to, round), two = stoneAt(k.id2, k.to2, round);
-        const second = two.d < two.reach && mr(k.id2, 2) < many && (one.d >= one.reach || mr(k.id, 2) >= many || mr(k.id2, 7) > mr(k.id, 7)), id = second ? k.id2 : k.id, { d, reach, out } = second ? two : one, there = +(mr(id, 2) < many), x = Math.min(d / reach, 1);
-        const by = thick * mix(2 * ease(0.72, 0.9, x), x / reach, round), rise = [0, 1].map(j => out[j]! * by + 1.6 * thick * (mr(id, 3 + j) - 0.5) * (1 - round));
+        const second = two.d < two.reach && materialRandom(k.id2, 2) < many && (one.d >= one.reach || materialRandom(k.id, 2) >= many || materialRandom(k.id2, 7) > materialRandom(k.id, 7)), id = second ? k.id2 : k.id, { d, reach, out } = second ? two : one, there = +(materialRandom(id, 2) < many), x = Math.min(d / reach, 1);
+        const by = thick * mix(2 * ease(0.72, 0.9, x), x / reach, round), rise = [0, 1].map(j => out[j]! * by + 1.6 * thick * (materialRandom(id, 3 + j) - 0.5) * (1 - round));
         slope = add(mul(at.u, rise[0]! * f), at.v, rise[1]! * f);
-        cover = mix(cover, there * pastLine((reach - d) * s, fp), f); made = oneOf(r.share, 3, mr(id, 5), f); grey = 1 + own(r, 3) * (2 * mr(id, 6) - 1) * f;
+        cover = mix(cover, there * pastLine((reach - d) * s, fp), f); made = oneOf(r.share, 3, materialRandom(id, 5), f); grey = 1 + own(r, 3) * (2 * materialRandom(id, 6) - 1) * f;
         free = mix(free, 1 - 0.5 * x ** 4, f); hides = mix(hides, 1 - 0.6 * there * Math.exp(-Math.max(d - reach, 0) * 8), f);
       }
       const w = left * cover;
@@ -129,7 +128,7 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   },
 };
 
-function stoneAt(id: number, to: V3, round: number): { d: number; reach: number; out: [number, number] } {
-  const turn = 6.2831853 * mr(id, 0), c = Math.cos(turn), s = Math.sin(turn), x = (to[0] * c + to[1] * s) * 0.86, y = (to[1] * c - to[0] * s) * 1.163, d = Math.hypot(x, y), side = 1.2566371, a = Math.atan2(y, x) + 3.1415927, e = Math.max(d, 1e-4);
-  return { d, reach: (0.3 + 0.18 * mr(id, 1)) * mix(1.149 * 0.809017 / Math.cos(a - side * Math.floor(a / side) - 0.5 * side), 1, round), out: [(c * x * 0.86 - s * y * 1.163) / e, (s * x * 0.86 + c * y * 1.163) / e] };
+function stoneAt(id: number, to: Vector3, round: number): { d: number; reach: number; out: [number, number] } {
+  const turn = 6.2831853 * materialRandom(id, 0), c = Math.cos(turn), s = Math.sin(turn), x = (to[0] * c + to[1] * s) * 0.86, y = (to[1] * c - to[0] * s) * 1.163, d = Math.hypot(x, y), side = 1.2566371, a = Math.atan2(y, x) + 3.1415927, e = Math.max(d, 1e-4);
+  return { d, reach: (0.3 + 0.18 * materialRandom(id, 1)) * mix(1.149 * 0.809017 / Math.cos(a - side * Math.floor(a / side) - 0.5 * side), 1, round), out: [(c * x * 0.86 - s * y * 1.163) / e, (s * x * 0.86 + c * y * 1.163) / e] };
 }

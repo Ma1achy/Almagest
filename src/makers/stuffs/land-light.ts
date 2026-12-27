@@ -28,3 +28,5 @@ export const LAND_LIGHT = {
   'first ice stain': { rock: true, sent: [0.120, 0.180, 0.240, 0.330, 0.420, 0.460, 0.480, 0.480, 0.420, 0.340, 0.180, 0.150, 0.03] },
   'shade': { rock: false, sent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
 } as const;
+export type LandSubstance = keyof typeof LAND_LIGHT;
+export interface Soil { of?: readonly (readonly [LandSubstance, number])[]; sent?: readonly [number, number, number]; water: number }

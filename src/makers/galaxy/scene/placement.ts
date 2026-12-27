@@ -1,12 +1,3 @@
-/**
- * Where a galaxy's canonical frame sits in the scene (BRICKS 5.6): the
- * affine map the sampler pulls world points back through (vt_gas_direct,
- * VtFillComp). Plain data, so it survives the catalogue worker's message.
- *
- * Rigid placements are exact. A tidal map gives its rigid core (the
- * progenitor's centre, orientation and scale): the frame its carried gas is
- * told in (carried.ts).
- */
 import type { DeformationMap } from './deformation';
 
 export interface VtPlace {
@@ -14,7 +5,6 @@ export interface VtPlace {
   rotation: number[];
   scale: number;
   centre: [number, number, number];
-  /** The map was tidal and is reduced to its rigid core. */
   tidal: boolean;
 }
 
@@ -35,7 +25,6 @@ export function vtPlace(map: DeformationMap | null): VtPlace {
     centre: [0, 1, 2].map(k => (t.coreSim[k]! - t.frameCentre[k]!) * t.frameScale) as [number, number, number] };
 }
 
-/** A galaxy's frame in the tree: local = rotation * p / scale + translation. The dust pattern lives in that frame. */
 export function vtPose({ rotation, scale, centre }: VtPlace) {
   const translation = [0, 1, 2].map(j => -(rotation[3 * j]! * centre[0] + rotation[3 * j + 1]! * centre[1] + rotation[3 * j + 2]! * centre[2]) / scale);
   return { rotation, scale, translation: translation as [number, number, number] };

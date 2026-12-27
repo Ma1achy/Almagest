@@ -1,6 +1,5 @@
-// Foam of the old sea as a pixel reads it: foam.rs `Foam::read` and makers/sea/core/water/src/foam.rs `Lace::cover` of the core (sea-maker/core), line by line. Metres on the waves' plane.
-// The pages (fold when it broke, seconds since) and the levels come through foam_cell, foam_level, lace_cell and lace_level, which whoever uses this file has to give.
-struct Froth { life: f32, fresh: f32, plume: f32, drawn: f32 }   // life left: white share before the lace; 1 in the front that breaks now; bubbles below; 1 where wind draws it into threads
+// source: sea-maker/core foam.rs (Foam::read, Lace::cover); m
+struct Froth { life: f32, fresh: f32, plume: f32, drawn: f32 }
 struct FoamState { sg: f32, rows: f32, wind: f32, on: f32, way: vec2f, time: f32, cells: f32, page0: vec4f, page1: vec4f, page2: vec4f, page3: vec4f }   // rms fold; how much it lies in rows; m/s; way of the wind; s; of up to four pages, nearest first: middle, half its side (0: none)
 const FOAM_RATE = 0.080;
 const FOAM_SHARES = 32.0;
@@ -10,7 +9,6 @@ fn foam_hash(x: i32, y: i32, z: i32, s: u32) -> u32 {
   h ^= h >> 15u; h *= 0x2C1B3C6Du; h ^= h >> 12u; h *= 0x297A2D39u; return h ^ (h >> 15u);
 }
 fn foam_fade(t: vec3f) -> vec3f { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
-// One of sixteen ways round the circle.
 fn foam_way(wi: i32, wj: i32, ws: u32, wp: vec2f) -> f32 { let wa = f32(foam_hash(wi, wj, 0, ws) >> 28u) * 0.39269908; return cos(wa) * wp.x + sin(wa) * wp.y; }
 fn foam_noise(nx: f32, ny: f32, ns: u32) -> f32 {
   let ci = i32(floor(nx)); let cj = i32(floor(ny)); let cf = vec2f(nx - floor(nx), ny - floor(ny)); let cw = foam_fade(vec3f(cf, 0.0));
@@ -30,13 +28,11 @@ fn foam_noise3(nx: f32, ny: f32, nz: f32, ns: u32) -> f32 {
 }
 fn whitecaps(u: f32) -> f32 { if (u < 3.5) { return 0.0; } return 0.16 * (1.0 - exp(-3.84e-6 * pow(u, 3.41) * smoothstep(3.5, 5.5, u) / 0.16)); }
 fn streaks(u: f32) -> f32 { return 0.80 * smoothstep(18.0, 58.0, u); }
-/// Falls from 1 at `from` to 0 at `to`: WGSL leaves smoothstep open where its ends are turned round.
 fn foam_less(low_: f32, high_: f32, at_: f32) -> f32 { return 1.0 - smoothstep(low_, high_, at_); }
 fn foam_share(sw: f32) -> f32 { return clamp((log2(max(sw, 3.3e-5)) * 0.30103 + 4.5) / 4.4 * (FOAM_SHARES - 1.0), 0.0, FOAM_SHARES - 1.001); }
 fn foam_life(lz: f32, age: f32) -> f32 { return clamp(lz / 0.10, 0.0, 1.0) * 0.96 * pow(max(1.0 - age / 7.0, 0.0), 1.25); }
-/// Level of row k (0 to 3: the pages; 4: the far breakers) for a share.
 fn foam_lev(lk: u32, lw: f32) -> f32 { let lu = foam_share(lw); let li = u32(lu); return mix(foam_level(lk * 32u + li), foam_level(lk * 32u + li + 1u), lu - f32(li)); }
-fn foam_row(p: vec2f, fp: f32) -> f32 {   // p: along and across the wind
+fn foam_row(p: vec2f, fp: f32) -> f32 {
   var r = 0.0; let size = vec4f(34.0, 11.0, 4.0, 1.0); let much = vec4f(0.6, 0.45, 0.3, 0.0);
   for (var i = 0u; i < 3u; i++) { let l = size[i]; let k = foam_less(0.3, 1.0, fp / l); if (k <= 0.0) { continue; } let q = 41u + 2u * i; let bend = foam_noise(p.x / (5.0 * l), p.y / (2.7 * l), q + 1u); let n = foam_noise(p.x / (11.0 * l), p.y / l + 0.55 * bend, q); r += much[i] * k * max(1.0 - 3.4 * abs(n), -0.9); }
   return r;
@@ -46,13 +42,11 @@ fn foam_torn(p: vec2f, fp: f32) -> f32 {
   for (var i = 0u; i < 4u; i++) { let l = size[i]; let k = foam_less(0.4, 1.0, fp / l); if (k <= 0.0) { continue; } let q = 21u + i; let ba = foam_noise(p.x / (3.0 * l), p.y / (2.0 * l), q + 7u); let bb = foam_noise(p.x / (1.7 * l), p.y / (1.3 * l), q + 8u); r += much[i] * k * foam_noise(p.x / (2.2 * l) + 0.5 * ba, p.y / l + 0.4 * bb, q); }
   return r;
 }
-/// Share of foam from the law alone, lumpy where a breaker is still wider than fp.
 fn foam_beyond(p: vec2f, w: f32, fp: f32) -> f32 {
   let l = clamp(0.055 * foam.wind * foam.wind / 9.81 * 6.28, 3.0, 34.0); let k = foam_less(0.35, 1.8, fp / l); if (k <= 0.0 || w >= 0.5) { return w; }
   let sx = (p.x - 0.35 * foam.wind * foam.time) / (0.8 * l); let sy = p.y / (1.5 * l); let st = foam.time / 5.0; let v = foam_noise3(sx, sy, st, 101u) + 0.55 * foam_noise3(sx * 2.3, sy * 2.3, st * 1.6, 102u) + 0.30 * foam_noise3(sx * 5.1, sy * 5.1, st * 2.0, 103u);
   return mix(w, 0.8 * smoothstep(0.0, 0.10, v - foam_lev(4u, w)), k);
 }
-/// A page at a place: straight lines between cells, or the smoother curve where it is seen magnified.
 fn foam_page(q: u32, x: vec2f, soft: bool) -> vec2f {
   let l = foam_ring(q); let n = foam.cells; let at = clamp((x - l.xy + l.z) * n / (2.0 * l.z) - 0.5, vec2f(select(0.0, 1.0, soft)), vec2f(n - select(1.001, 3.001, soft))); let t = at - floor(at); let c = vec2i(floor(at)); let u = 1.0 - t;
   if (!soft) { return mix(mix(foam_cell(q, c), foam_cell(q, c + vec2i(1, 0)), t.x), mix(foam_cell(q, c + vec2i(0, 1)), foam_cell(q, c + vec2i(1, 1)), t.x), t.y); }
@@ -67,19 +61,18 @@ fn froth_at(x: vec2f, u: f32, fp: f32) -> Froth {
   for (var q = 0u; q < 4u; q++) {
     let l = foam_ring(q); if (l.z <= 0.0) { break; } let last = q == 3u || foam_ring(q + 1u).z <= 0.0; let tx = 2.0 * l.z / foam.cells; let e = max(abs(x.x - l.x), abs(x.y - l.y)) / l.z; if (e > 0.985 || (fp > 3.0 * tx && !last)) { continue; }
     let k = left * foam_less(0.8, 0.98, e) * select(1.0, foam_less(1.5, 3.0, fp / tx), !last); if (k <= 0.0) { continue; } left -= k;
-    let g = foam_page(q, x, fp < tx * 0.6); let z = (g.x - foam_lev(q, w)) / foam.sg + FOAM_RATE * g.y + 0.10 * row + torn * (0.35 + 0.65 * smoothstep(0.0, 0.8, g.y)); let blur = smoothstep(3.5, 9.0, tx);   // coarser than a breaker: only the mean is known
+    let g = foam_page(q, x, fp < tx * 0.6); let z = (g.x - foam_lev(q, w)) / foam.sg + FOAM_RATE * g.y + 0.10 * row + torn * (0.35 + 0.65 * smoothstep(0.0, 0.8, g.y)); let blur = smoothstep(3.5, 9.0, tx);
     var far = 0.0; if (blur > 0.0) { far = foam_beyond(p, w, fp); }
     o.life += k * mix(foam_life(z, g.y), far, blur); o.fresh += k * mix(clamp(z / 0.10, 0.0, 1.0) * foam_less(0.1, 1.8, g.y), 0.3, blur); o.plume += k * mix(clamp(0.3 + z / 0.3, 0.0, 1.0) * exp(-g.y / 5.0), w, blur);
   }
   if (left > 1e-3) { o.life += left * foam_beyond(p, w, fp); o.fresh += left * 0.3; o.plume += left * w; }
-  if (st > 0.0) {   // torn streaks of old foam and spray, drawn out by the wind
+  if (st > 0.0) {
     var v = 0.0; let size = vec4f(13.0, 4.1, 1.3, 0.42); let much = vec4f(0.5, 0.55, 0.5, 0.4);
     for (var i = 0u; i < 4u; i++) { let l = size[i]; let k = foam_less(0.35, 1.0, fp / l); if (k <= 0.0) { continue; } let q = 61u + 2u * i; let ba = foam_noise(p.x / (9.0 * l), p.y / (3.0 * l), q + 9u); let bb = foam_noise(p.x / (6.0 * l), p.y / (2.4 * l), q + 1u); v += much[i] * k * foam_noise(p.x / (13.0 * l) + 0.4 * ba, p.y / l + 0.7 * bb, q); }
     let l = clamp(st * 0.95 + 0.90 * sqrt(st) * v, 0.0, 1.0); o.life = max(o.life, l); o.plume = max(o.plume, 0.6 * l);
   }
   o.drawn = smoothstep(12.0, 24.0, u) * (1.0 - 0.8 * o.fresh); return o;
 }
-/// The lace map at a place in turns of it; tx: turns a pixel covers.
 fn lace_map(mx: vec2f, tx: f32) -> vec3f {
   let lod = min(log2(max(tx * 1024.0, 1.0)), 7.999); let low = u32(lod); var r = vec3f(0.0);
   for (var z = 0u; z < 2u; z++) {
@@ -88,7 +81,6 @@ fn lace_map(mx: vec2f, tx: f32) -> vec3f {
   }
   return r;
 }
-/// White share of a pixel fp wide for foam with `life` left, and the lumps of its top.
 fn lace_cover(x: vec2f, life0: f32, fp: f32) -> vec2f {
   if (life0 <= 2e-4) { return vec2f(0.0); }
   let y = x + 1.9 * vec2f(foam_noise(x.x / 13.0, x.y / 13.0, 93u), foam_noise(x.x / 13.0, x.y / 13.0, 94u)); let a = lace_map(y / 7.3, fp / 7.3); let near = clamp((0.22 - fp) * 6.0, 0.0, 1.0);
@@ -104,23 +96,22 @@ fn sea_bubbles(bd: f32) -> vec3f { let bu = clamp(bd, 0.0, 0.9999) * 15.0; let b
 fn sea_through(tl: f32) -> vec3f { let tu = clamp(tl / (tl + 4.0), 0.0, 0.9999) * 32.0; let ti = min(u32(floor(tu)), 30u); return mix(sea_row(18u + ti), sea_row(19u + ti), min(tu - f32(ti), 1.0)); }
 fn sea_lobe(lc: f32, lg: f32) -> f32 { return (1.0 - lg * lg) / (12.566371 * pow(max(1.0 + lg * lg - 2.0 * lg * lc, 1e-4), 1.5)); }
 fn sea_phase(pc: f32) -> f32 { return 0.62 * sea_lobe(pc, 0.90) + 0.34 * sea_lobe(pc, 0.55) + 0.04 / 12.566371; }
-/// Light off foam: a rough white sheet, thick when fresh. up_n, star_n: how far the slope faces the star, and the star's height, as cosines.
 fn froth_light(fr: Froth, lump: f32, facing: f32, star_up: f32, sun: vec3f, sky: vec3f) -> vec3f {
   let mu = max(facing, 0.0) * 0.7 + 0.3 * max(star_up, 0.0); let al = (0.32 + 0.26 * fr.fresh + 0.10 * fr.life) * (1.0 + 0.55 * lump);
   return (sun * mu * max(1.0 + 0.8 * lump, 0.15) + sky * (1.0 + 0.40 * lump)) * clamp(al, 0.08, 0.85) / 3.14159265;
 }
 /// mirror: light it sends and its share; g: slopes along the plane; v: way to the eye, star: to the star, both east, north, up; x: place on the plane; high: m over the mean sea; sun: the star's light on a face
 /// turned to it, sky: the sky's on level ground; hs: height of the sea, m; fp, dist: m.
-var<private> foam_cover: f32;   // share of the pixel that foam hides, of the last place asked
+var<private> foam_cover: f32;
 fn old_wet(mirror: vec4f, g: vec2f, v: vec3f, star: vec3f, x: vec2f, high: f32, fr: Froth, sun: vec3f, sky: vec3f, hs: f32, fp: f32, dist: f32) -> vec3f {
   var cover: vec2f;
-  if (foam.wind > 12.0) {   // wind draws old foam out into threads
+  if (foam.wind > 12.0) {
     let along = foam.way.x * x.x + foam.way.y * x.y; let side = -foam.way.y * x.x + foam.way.x * x.y; let k = 1.0 + 0.9 * smoothstep(12.0, 20.0, foam.wind) + 2.6 * smoothstep(24.0, 38.0, foam.wind); cover = lace_cover(vec2f(along / k + 0.25 * side, side * 1.25), fr.life, fp);
   } else { cover = lace_cover(x, fr.life, fp); }
   foam_cover = cover.x;
   let facing = (star.z - star.x * g.x - star.y * g.y) / sqrt(1.0 + g.x * g.x + g.y * g.y); let down = sun * max(star.z, 0.0) + sky;
   var o = mirror.rgb + (1.0 - mirror.w) * down * sea_bubbles(clamp(0.48 * fr.plume, 0.0, 1.0)) * 1.03 / 3.14159265;
-  if (hs > 0.2 && dist < 900.0 && star.z > 0.0) {   // a wedge of water standing over the mean level, seen against the star
+  if (hs > 0.2 && dist < 900.0 && star.z > 0.0) {
     let back = max(-(star.x * v.x + star.y * v.y), 0.0); let flat_ = max(length(v.xy), 1e-9); let s1 = -(g.x * v.x + g.y * v.y) / flat_; let top = high / max(hs, 0.1); let l = hs * clamp(0.9 - 0.8 * top, 0.12, 2.0);
     o += sun * (sea_row(0u) + 0.35 * fr.plume * fr.plume) * sea_through(2.2 * l) * sea_phase(min(0.55 + 0.42 * back, 0.99)) * 0.45 * min(l, 2.5) * clamp(0.25 + 1.8 * s1, 0.0, 1.0) * smoothstep(-0.2, 0.7, top) * back;
   }

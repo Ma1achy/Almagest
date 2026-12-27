@@ -3,7 +3,6 @@ import { findScenario } from '../../../../../../src/makers/galaxy/presets/index'
 
 type Sim = typeof import('../../../../../../src/makers/galaxy/sim/merger/sim');
 
-// Each import after resetModules gets its own simulation cache.
 async function freshSim(): Promise<Sim> {
   vi.resetModules();
   return import('../../../../../../src/makers/galaxy/sim/merger/sim');

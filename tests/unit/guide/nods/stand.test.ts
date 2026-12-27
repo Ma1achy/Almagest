@@ -1,4 +1,3 @@
-/** Where small finds stand when one flies through the universe (src/guide/nods/stand.ts). */
 import { expect, it } from 'vitest';
 import { steps } from '../../../../src/universe/time/clock';
 import { writeFileSync } from 'node:fs';

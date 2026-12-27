@@ -6,7 +6,6 @@ import { instrumentFor } from './state';
 export type LensRange = readonly [number, number];
 
 // All distances here are mm. A single focal length describes a prime.
-// The slider covers a useful interval, number entry can go beyond it.
 export function lensLimits(native: number, range?: LensRange, unlocked = false) {
   const [min,max] = range ?? [native,native];
   return {
@@ -31,7 +30,6 @@ export function optics(c: CameraState, o: ObsState) {
   return {film, custom, native, focal, relay, ...lensLimits(native,range,o.unlockOptics)};
 }
 
-/** Set the primary focal length. The projected camera includes any relay. */
 export function setFocalLength(c: CameraState, o: ObsState, requested: number) {
   const lens = optics(c,o);
   const f = lens.resolve(requested);

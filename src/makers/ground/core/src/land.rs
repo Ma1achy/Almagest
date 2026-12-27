@@ -1,16 +1,11 @@
-// The ground as one sheet of triangles about a pixel wide everywhere: fine under the eye, coarse far off. Boxes over the sheet are its own copies at half size, so there is no tree to build.
 use crate::{bvh::Box3, m::*};
-/// What the ground is at a spot. `way`: 0 soil or rock, 1 airless soil, 2 snow, 3 ice, 4 sand with glints, 5 water film.
-#[derive(Clone, Copy, Debug)] pub struct G { pub z: f32, /** sideways shift, for curled plates and walls */ pub dx: f32, pub dy: f32, pub c: V, pub a: f32, pub way: u8, /** 0..1, by way: share of flakes, wetness */ pub q: f32, /** how far light spreads inside, m */ pub deep: f32 }
+#[derive(Clone, Copy, Debug)] pub struct G { pub z: f32,   pub dx: f32, pub dy: f32, pub c: V, pub a: f32, pub way: u8, /** 0..1, by way: share of flakes, wetness */ pub q: f32, /** how far light spreads inside, m */ pub deep: f32 }
 impl Default for G { fn default() -> G { G { z: 0.0, dx: 0.0, dy: 0.0, c: V::all(0.2), a: 0.95, way: 0, q: 0.0, deep: 0.0 } } }
 #[derive(Clone, Copy)] pub struct Look { pub c: V, pub a: f32, pub q: f32, pub deep: f32, pub way: u8 }
 pub struct Sheet { nu: usize, nv: usize, pub pos: Vec<V>, nrm: Vec<V>, pub look: Vec<Look>, mips: Vec<(usize, usize, Vec<Four>)>, all: Box3 }
-/// The four boxes under one node, side by side.
 #[repr(align(32))] #[derive(Clone, Copy)] struct Four { lo: [[f32; 4]; 3], hi: [[f32; 4]; 3] }
-/// Where the samples of the sheet lie.
-pub enum Web { /** rings round the foot of the eye: height of the eye, bearing and half angle seen, angle of a pixel, nearest and farthest ground seen */ Rings { foot: (f32, f32), high: f32, az: f32, half: f32, px: f32, near: f32, far: f32 }, /** a square patch, fine inside, wide outside */ Patch { at: (f32, f32), half: f32, n: usize, far: f32 } }
+pub enum Web {   Rings { foot: (f32, f32), high: f32, az: f32, half: f32, px: f32, near: f32, far: f32 },   Patch { at: (f32, f32), half: f32, n: usize, far: f32 } }
 impl Web {
-    /// Sample places and the size of a sample at each.
     pub fn lines(&self) -> (Vec<f32>, Vec<f32>) { match *self {
         Web::Rings { high, az, half, px, near, far, .. } => {
             let mut u = vec![]; let m = half * 1.12 + 0.02; let mut t = -m; while t < m { u.push(az + t); t += px; } let mut step = px; while t < 6.2831853 - m { u.push(az + t); step = (step * 1.09).min(0.09).min((6.2831853 - m - t) * 0.09 + px); t += step; } u.push(u[0] + 6.2831853);
@@ -18,7 +13,6 @@ impl Web {
         Web::Patch { half, n, far, .. } => { let mut a = vec![]; let d = 2.0 * half / n as f32; let mut x = -half; while x <= half { a.push(x); x += d; } let mut s = d; while x < far { a.push(x); s *= 1.07; x += s; } a.push(far); let mut b: Vec<f32> = a.iter().filter(|&&x| x > half).map(|x| -x).collect(); b.reverse(); b.extend(a); (b.clone(), b) }
     } }
     pub fn at(&self, u: f32, v: f32) -> (f32, f32) { match *self { Web::Rings { foot, .. } => (foot.0 + v * u.cos(), foot.1 + v * u.sin()), Web::Patch { at, .. } => (at.0 + u, at.1 + v) } }
-    /// Width of a pixel on the ground there (looked at squarely).
     pub fn fp(&self, u: f32, v: f32) -> f32 { match *self { Web::Rings { high, px, az, half, near, .. } => { let mut d = (u - az).rem_euclid(6.2831853); if d > 3.14159 { d = 6.2831853 - d; } px * (v * v + high * high).sqrt() * (1.0 + 0.7 * smooth(20.0, 90.0, v)) * (1.0 + 12.0 * smooth(half * 1.1 + 0.02, half * 1.1 + 0.3, d)) * (1.0 + 5.0 * smooth(0.95, 0.6, v / near)) } Web::Patch { half, n, .. } => { let m = u.abs().max(v.abs()); 2.0 * half / n as f32 + 0.07 * (m - half).max(0.0) } } }
 }
 impl Sheet {

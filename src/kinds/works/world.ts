@@ -1,4 +1,3 @@
-/** Houses, walls, paving and boats of the old makers of buildings (src/makers/made/works), where they put them on the land they levelled. The land, its paths, trees and plants are a living place like the others. */
 import { madeCell } from '../../engine/things/made-land';
 import { type Copy, item, laidKind, shapesOf } from '../../makers/craft/laid/kind';
 import { isWork, recordOf, worksMaker } from '../../makers/made/works/index';
@@ -10,7 +9,6 @@ export const works = laidKind('works', worksMaker, {
   layers: [{ cellM: 6000, reachM: 20000 }],
   *items(ctx, cell) {
     const made = ctx.body && madeCell(ctx.body, cell), maker = ctx.body?.land?.place?.maker;
-    // The whole scene belongs to the cell its middle lies in.
     if (!made || !maker || !isWork(maker) || !made.uv(made.there(0, 0, 0))) return;
     const ask = { view: maker }, [ex, ey] = recordOf(maker).eye;
     let n = 0;

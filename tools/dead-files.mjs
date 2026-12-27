@@ -78,8 +78,8 @@ export function graph(files) {
     }
     if (file.startsWith('public/drawn/')) {
       const id = basename(file).split('.')[0];
-      const names = nodes.get('src/engine/drawn/paint/stage.ts')?.strings;
-      if (names?.has(id) || names?.has(basename(file))) add('src/engine/drawn/paint/stage.ts', file);
+      const names = nodes.get('src/engine/drawn/paint/stage.gpu.ts')?.strings;
+      if (names?.has(id) || names?.has(basename(file))) add('src/engine/drawn/paint/stage.gpu.ts', file);
     }
   }
   for (const [file, node] of nodes) {

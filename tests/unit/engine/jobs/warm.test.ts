@@ -1,13 +1,13 @@
 import { systemJobs, systemOf } from '../../../../src/engine/worlds/system/work';
-import { READY, handCount, workerCrew, type CrewCall } from '../../../../src/engine/crew';
-import { arraysOf, Jobs, madeBytes } from '../../../../src/engine/jobs';
+import { READY, handCount, workerCrew, type CrewCall } from '../../../../src/engine/jobs/crew';
+import { arraysOf, Jobs, madeBytes } from '../../../../src/engine/jobs/queue';
 import { Memory, memoryBytes } from '../../../../src/engine/memory/usage';
-import { slices } from '../../../../src/engine/slices';
+import { slices } from '../../../../src/engine/memory/slices';
 import { stopWork, supplyWorkers, work } from '../../../../src/engine/jobs/index';
 import { STEEP } from '../../../../src/kinds/planet/giants/look';
 import { layMap } from '../../../../src/kinds/planet/giants/jobs/work';
-import { globe } from '../../../../src/kinds/planet/living/globe';
-import { WORLDS } from '../../../../src/kinds/planet/living/record';
+import { globe } from '../../../../src/engine/worlds/living/globe';
+import { WORLDS } from '../../../../src/engine/worlds/living/record';
 import { hold, keyOf } from '../../../../src/kinds/planet/living/ground/relief';
 import { askLife, climateOf, planetPlan } from '../../../../src/kinds/planet/requests';
 import { lightTable, starLight } from '../../../../src/kinds/star/sun/light';

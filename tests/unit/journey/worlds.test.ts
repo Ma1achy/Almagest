@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rootOf, systemOf } from '../../../src/journey/worlds';
-import { len, sub, type V3 } from '../../../src/journey/orbits/vec';
+import { len, sub, type Vector3 } from '../../../src/journey/orbits/vec';
 import { transfer } from '../../../src/journey/orbits/transfer';
 import { pieces } from '../../../src/journey/fly';
 import { seams } from '../../../src/journey/record';
@@ -14,7 +14,7 @@ describe('the worlds a journey moves among', () => {
     let worst = 0, moons = 0, pairs = 0;
     for (const s of all) for (const ms of [0, Date.UTC(2026, 11, 25), Date.UTC(9000, 1, 1)]) {
       const now = fromUnixMs(ms), sys = systemOf(s, now), root = rootOf(sys), at = places(s, now), o = at.get(root)!; pairs += s.pairs.length;
-      for (const b of s.bodies) { const want = sub(at.get(b.id)!, o) as V3, is = sys.from(root, b.id, 0).r; if (b.kind === 'moon') moons++; worst = Math.max(worst, len(sub(is, want)) / Math.max(b.radius, 1e-9 * len(want))); }
+      for (const b of s.bodies) { const want = sub(at.get(b.id)!, o) as Vector3, is = sys.from(root, b.id, 0).r; if (b.kind === 'moon') moons++; worst = Math.max(worst, len(sub(is, want)) / Math.max(b.radius, 1e-9 * len(want))); }
     }
     expect(moons).toBeGreaterThan(50); expect(pairs).toBeGreaterThan(10); expect(worst).toBeLessThan(.02);
   });

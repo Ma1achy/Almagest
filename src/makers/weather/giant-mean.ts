@@ -1,4 +1,4 @@
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { interp } from '../../core/math/table';
 import { clamp, noise, sat } from '../land/noise';
 import { GAS_CONSTANT_J_MOL_K } from './records';
@@ -27,7 +27,7 @@ export interface GiantMean {
   readonly depthBar: number;
   readonly bands: number;
   readonly windEastMS: number;
-  readonly windVecMS: V3;
+  readonly windVecMS: Vector3;
   readonly warmthK: number;
   readonly cloudHeightKm: number;
   readonly deckBar: number;
@@ -44,7 +44,7 @@ export const jetByDepth = (bar: number, gravityMS2: number): number =>
 export const giantScaleHeightM = (kelvin: number, air: GiantAir): number =>
   GAS_CONSTANT_J_MOL_K * kelvin / (Math.max(air.molarKg, 0.002) * Math.max(air.gravityMS2, 0.5));
 
-export function giantMeanAt(record: GiantRecord, air: GiantAir, d: V3, depthBar = DEFAULT_DEPTH_BAR): GiantMean {
+export function giantMeanAt(record: GiantRecord, air: GiantAir, d: Vector3, depthBar = DEFAULT_DEPTH_BAR): GiantMean {
   const pressureBar = clampDepthBar(depthBar);
   const z = clamp(d[2], -1, 1), latDeg = Math.asin(z) * (180 / Math.PI), cosLat = Math.sqrt(Math.max(0, 1 - z * z));
   const eddy = 0.14 * noise(d[0] * 3.2, d[1] * 3.2, z * 11, air.seed + 910)
@@ -75,6 +75,6 @@ export function giantMeanAt(record: GiantRecord, air: GiantAir, d: V3, depthBar 
 
   const windEastMS = (interp(latDeg, record.jetLats, record.jetWinds) + 18 * eddy * cosLat) * jetByDepth(pressureBar, air.gravityMS2) * (cosLat > 1e-6 ? 1 : 0);
   const across = Math.hypot(d[0], d[1]);
-  const windVecMS: V3 = across > 1e-6 ? [-d[1] / across * windEastMS, d[0] / across * windEastMS, 0] : [0, 0, 0];
+  const windVecMS: Vector3 = across > 1e-6 ? [-d[1] / across * windEastMS, d[0] / across * windEastMS, 0] : [0, 0, 0];
   return { depthBar: pressureBar, bands, windEastMS, windVecMS, warmthK, cloudHeightKm, deckBar };
 }

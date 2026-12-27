@@ -1,9 +1,8 @@
-// Trees over a height map: spired conifers, broad crowns and low scrub, each tree its own size, shape and shade. Stands thin out by losing trees, never by a line.
 import { hash4, sat, smooth } from '../planet-surfaces/core.ts';
 import { flat, space } from './noise.ts';
 import { COST } from './face.ts';
 
-export interface Wood { /** Full height, m. */ H: number; /** Share of conifers. */ spire: number; seed: number }
+export interface Wood {   /** Full height, m. */ H: number;   spire: number; seed: number }
 /** What stands here: h above ground (0 none), tone -0.5..0.5 of this tree, lit 0..1 from skirt to tip, kind 0 none 1 spire 2 broad 3 scrub, floor: how dark the ground between is. */
 export const tree = { h: 0, tone: 0, lit: 0, kind: 0, floor: 1, seen: 0 };
 /** Density with clearings of every size (area falls with size, none favoured), thinner on steep and on dry ground. d: 0..1 from the map. */
@@ -11,8 +10,6 @@ export function stand(d: number, x: number, y: number, slope: number, seed: numb
   if (d <= 0.004) return 0; let v = 0; for (let l = 640, a = 0.42, k = 0; k < 6 && l > 2 * fp; k++, l *= 0.41, a *= 0.8) { COST.noise++; v += a * flat(x / l, y / l, seed + k); }
   return sat(d * 1.12 + (0.52 * v) * (1 - Math.abs(2 * d - 1) * 0.55)) * smooth(1.9, 0.9, slope) * smooth(0, 0.12, d);
 }
-/** The wood from far off, once single trees are smaller than a pixel: canopy height and patches; tree.kind is 0 on the share of pixels that see the ground.
- *  Near, it only says how dark the ground between the trees is; the trees themselves are treeGap. */
 export function canopy(W: Wood, x: number, y: number, dens: number, fp: number): void {
   COST.trees++; tree.h = 0; tree.kind = 0; tree.floor = 1; tree.lit = 0; tree.tone = 0; const D = W.H * 0.42, far = fp >= 0.5 * D; tree.seen = far ? 0 : 1; if (dens <= 0.004) return; tree.floor = 1 - 0.55 * dens; if (!far) return;
   let wide = 0; for (let l = 290, a = 0.34, k = 0; k < 4 && l > 2 * fp; k++, l *= 0.36, a *= 0.85) { COST.noise++; wide += a * flat(x / l, y / l, W.seed + 20 + k); }
@@ -37,5 +34,4 @@ function crowns(W: Wood, x: number, y: number, h: number, D: number, p: number, 
     if (d < best) { best = d; tree.kind = kind; tree.tone = u(4) - 0.5; tree.lit = sat(0.25 + 0.75 * q) * (0.6 + 0.4 * sat(l / (0.3 * D))); tree.h = T; }
   }
 }
-/** Factors on a canopy colour. Far away: stands of other kinds and ages, lighter or darker in patches of every size. Near, for a tree: conifers darker and bluer, broad crowns lighter and yellower, scrub greyer; brighter toward the tip. */
 export function leafTint(o: number[]): number { const a = tree.tone; if (tree.seen <= 0) { o[0] = 1 + 0.42 * a; o[1] = 1 + 0.30 * a; o[2] = 1 + 0.12 * a; return 1; } const l = 0.62 + 0.75 * tree.lit; const c = tree.kind === 1 ? [0.80, 0.88, 0.98] : tree.kind === 3 ? [1.55, 1.4, 1.35] : [1.18, 1.14, 0.92]; o[0] = c[0]! * l * (1 + 0.5 * a); o[1] = c[1]! * l * (1 + 0.28 * a); o[2] = c[2]! * l * (1 + 0.1 * a); return l; }

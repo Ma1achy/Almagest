@@ -1,4 +1,3 @@
-// A universe entered while it is younger than ours (universe/time/now.ts): its galaxies then, its ways and its light, and stars that are no older than it.
 import { describe, expect, it } from 'vitest';
 import { defaultCamera, mat3ToQuat } from '../../../../src/core/camera/state';
 import type { Galaxy } from '../../../../src/universe/census/galaxy';

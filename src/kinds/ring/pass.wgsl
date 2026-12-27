@@ -1,13 +1,12 @@
-// Rings in the body trace (src/kinds/ring/ring.ts puts this in): scene.py of cloud/ringed-giants. Lengths in the planet's equatorial radii about its middle, light over
-// that of a white matt face turned to the sun. A place on the ring is on the ring's own axes: `east`, the way from it to growing longitudes, the pole.
+// source: cloud/ringed-giants scene.py; planet radii
 struct Ring {
   pole: vec3f, ball: u32,
-  east: vec3f, kind: u32,       // what goes round it: kinds/ring/systems.ts, Kind
-  r0: f32, wide: f32, across: u32, thick: f32,   // inner end, width, stretches of its rows, least cosine
-  part: vec4f,                  // numbers of its kind
-  law: vec4f,                   // of its stones: scale, power, surge; the planet's equator over its polar radius
-  dust: vec3f, haze: f32,       // colour of its dust; scale height of the planet's air
-  glow: vec3f, age: f32,        // light of its own warmth; how long debris has been drawn out
+  east: vec3f, kind: u32,
+  r0: f32, wide: f32, across: u32, thick: f32,
+  part: vec4f,
+  law: vec4f,
+  dust: vec3f, haze: f32,
+  glow: vec3f, age: f32,
   means: u32, edge: u32, shine: u32, gap: u32,   // first texels of its rows (kinds/ring/table.ts common), of the planet's edge, of the planet's light on it; texels from one rung's rows to the next
   looks: array<vec4u, 2>,       // for each of the two strongest suns: first texel, first rung, rungs a step, steps (0: none)
   // A window of finer rows about the place that the eye is near to: inner end, width; stretches (0: none), first texel of what every height shares, texels from rung to rung; its looks.
@@ -15,12 +14,11 @@ struct Ring {
   near_at: vec4u,
   near_looks: array<vec4u, 2>,
 }
-// One that need not lie flat (kinds/ring/tilted.wgsl).
 struct Tilt {
   pole: vec3f, ball: u32,
-  east: vec3f, seed: u32,                       // toward the side where the pole of the planet's orbit lies
-  a0: f32, da: f32, rows: u32, first: u32,      // its inner end, step from row to row, rows, first texel
-  way: f32, spin: f32, inv: f32, pad: f32,      // 1 with the planet's turn, -1 against it; how far its bunches have gone round; the planet's equator over its polar radius
+  east: vec3f, seed: u32,
+  a0: f32, da: f32, rows: u32, first: u32,
+  way: f32, spin: f32, inv: f32, pad: f32,
 }
 struct Rings { count: u32, first: u32, tilted: u32, firstSun: u32, list: array<Ring, 3>, tilts: array<Tilt, 4> }
 @group(0) @binding(17) var<uniform> rings: Rings;
@@ -30,7 +28,7 @@ const RING_LOW = 0.004;
 struct RingHit { t: f32, light: vec3f, pass_on: f32 }
 const RING_HITS = 11u;
 var<private> ring_hits: array<RingHit, 11>;
-var<private> ring_many: u32;     // of them in use: a place for each flat ring, then what the ray meets of the tilted
+var<private> ring_many: u32;
 var<private> rings_left: u32;
 var<private> ring_pixel: f32;
 
@@ -39,7 +37,6 @@ fn ring_rung(j: f32) -> f32 { return RING_LOW * pow(1.0 / RING_LOW, min(j / RING
 fn sq(x: f32) -> f32 { return x * x; }
 
 struct RingRow { a: vec4f, b: vec4f }
-// The mean of a run of rows over the stretches from `a` to `b`, by a width of `w` of them: each row half as fine as the one before, so four or five reads do for any width.
 fn ring_mean(first: u32, across: u32, a: f32, b: f32, w: f32) -> RingRow {
   let l = u32(clamp(floor(log2(max(b - a, 1.0))) - 1.0, 0.0, log2(f32(across))));
   let k = exp2(-f32(l));
@@ -56,7 +53,6 @@ fn ring_mean(first: u32, across: u32, a: f32, b: f32, w: f32) -> RingRow {
   o.b /= w * k;
   return o;
 }
-// Where a stretch `w` wide about radius r lies among the rows: from, to, share of it that is on the ring, its width.
 fn ring_span(R: Ring, r: f32, w: f32) -> vec4f {
   let n = f32(R.across);
   let fine = n / R.wide;
@@ -67,7 +63,6 @@ fn ring_span(R: Ring, r: f32, w: f32) -> vec4f {
   return vec4f(a, b, (b - a) / wide, wide);
 }
 
-// Rows for one sun and a height of the eye: between the two rungs that it lies between. k: first texel, first rung, rungs a step, steps.
 fn ring_rungs(k: vec4u, gap: u32, across: u32, span: vec4f, mu: f32) -> RingRow {
   let u = clamp((log(mu / RING_LOW) / log(1.0 / RING_LOW) * RING_RUNGS - f32(k.y)) / f32(k.z), 0.0, f32(k.w - 1u));
   let j = min(u32(u), k.w - 2u);
@@ -77,7 +72,6 @@ fn ring_rungs(k: vec4u, gap: u32, across: u32, span: vec4f, mu: f32) -> RingRow 
   let two = ring_mean(k.x + (j + 1u) * gap, across, span.x, span.y, span.w);
   return RingRow(mix(one.a, two.a, f), mix(one.b, two.b, f));
 }
-// The window of finer rows: where the stretch lies in it, and how far they count. They come in as a pixel gets finer than the rows of the whole ring, and end softly.
 struct RingNear { span: vec4f, part: f32 }
 fn ring_near(R: Ring, r: f32, w: f32) -> RingNear {
   if (R.near_at.x == 0u) { return RingNear(vec4f(0.0), 0.0); }
@@ -106,11 +100,9 @@ fn ring_noise(x: f32, y: f32, s: i32, wrap: i32) -> f32 {
   if (wrap > 0) { a = ((i % wrap) + wrap) % wrap; b = (((i + 1) % wrap) + wrap) % wrap; }
   return mix(mix(ring_hash(a, j, s), ring_hash(b, j, s), f), mix(ring_hash(a, j + 1, s), ring_hash(b, j + 1, s), f), g) * 2.0 - 1.0;
 }
-// What goes round the ring: the radius to read instead, and how much deeper it is there.
 fn ring_round(R: Ring, r: f32, phi: f32) -> vec2f {
   let at = R.part.x;
   if (R.kind == 1u && r > at - 0.02 && r < at + 0.02) {
-    // Kinks and strands set by its shepherds, and clumps.
     var k = 0.0; var q = 0.0; var a = 1.0; var n = 7;
     for (var o = 0; o < 5; o++) {
       k += a * ring_noise(phi / 6.2831853 * f32(n), 3.5, 11 + o, n);
@@ -120,7 +112,6 @@ fn ring_round(R: Ring, r: f32, phi: f32) -> vec2f {
     return vec2f(r - 0.0011 * k - 0.0006 * sin(phi * 3.0 + 1.0), exp(0.75 * q));
   }
   if (R.kind == 2u && r > at - 0.02) {
-    // An oval, wide and thin far out.
     let c = cos(phi - 0.6);
     let a = at * (1.0 - R.part.y * c);
     let f = 1.0 - R.part.z * c;
@@ -138,7 +129,6 @@ fn ring_round(R: Ring, r: f32, phi: f32) -> vec2f {
   }
   return vec2f(r, 1.0);
 }
-// A young ring: log of the depth of debris drawn out by its orbits. Patterns wound since the break-up; the finest are still knots with tails.
 fn ring_clumps(r: f32, phi: f32, w: f32, t: f32) -> f32 {
   let om = pow(r, -1.5);
   var s = 0.0;
@@ -154,7 +144,6 @@ fn ring_clumps(r: f32, phi: f32, w: f32, t: f32) -> f32 {
     s += a * v * min(1.0, L / (1.2 * w) - 1.0);
     a *= 0.86; L *= 0.58; age *= 0.62;
   }
-  // Fresh knots, only a little drawn out.
   for (var k = 0; k < 3; k++) {
     let l = array<f32, 3>(0.021, 0.0095, 0.0042)[k];
     if (l < 1.2 * w) { break; }
@@ -177,7 +166,6 @@ fn ring_clumps(r: f32, phi: f32, w: f32, t: f32) -> f32 {
     }
     s += 2.4 * v * min(1.0, l / (1.2 * w) - 1.0);
   }
-  // Big pieces that still feed the ring: a knot, a stream behind and one ahead, and a lane swept beside each.
   for (var k = 0; k < 26; k++) {
     let d = r - (1.5 + 1.15 * ring_hash(k, 1, 5));
     let h = 0.006 + 0.013 * sq(ring_hash(k, 2, 5));
@@ -191,12 +179,10 @@ fn ring_clumps(r: f32, phi: f32, w: f32, t: f32) -> f32 {
   return s;
 }
 
-// Stones send light back where it came from: a power of the angle, with a surge at none. c: cosine between the ways to the sun and to the eye.
 fn ring_stones(R: Ring, c: f32) -> f32 {
   let a = acos(clamp(c, -1.0, 1.0));
   return R.law.x * pow(max(3.14159265 - a, 0.0), R.law.y) * (1.0 + R.law.z * exp(-a / 0.008) + 0.25 * exp(-a / 0.09));
 }
-// Dust sends it on: a sum of Henyey-Greenstein lobes.
 fn ring_dust(c: f32) -> f32 {
   var o = 0.0;
   for (var i = 0u; i < 4u; i++) {
@@ -208,7 +194,6 @@ fn ring_dust(c: f32) -> f32 {
 }
 
 struct RingSeen { pass_on: f32, light: vec3f }
-// The old maker drew Saturn's structure where a pixel takes less than .003 of its radius; here it comes in softly over the half before that.
 const FORM_FAR = 0.0045;
 fn form_part(w: f32) -> f32 { return clamp((FORM_FAR - w) / 0.0015, 0.0, 1.0); }
 fn ring_formed(R: Ring, r: f32, phi: f32, w: f32) -> RingForm {
@@ -217,7 +202,6 @@ fn ring_formed(R: Ring, r: f32, phi: f32, w: f32) -> RingForm {
   let k = form_part(w);
   return RingForm(o.shift * k, o.deep * k, o.high, o.dust * k);
 }
-// Light toward the eye (v, from the ring) of one sun (s) at a place, without shadows, over a stretch of radius w.
 fn ring_light(R: Ring, sun: u32, x: f32, y: f32, v: vec3f, s: vec3f, w: f32, form: RingForm) -> RingSeen {
   let r = length(vec2f(x, y));
   let phi = atan2(y, x);
@@ -248,7 +232,6 @@ fn ring_light(R: Ring, sun: u32, x: f32, y: f32, v: vec3f, s: vec3f, w: f32, for
     light *= select(g, (1.0 - T) / max(1.0 - whole, 1e-9), whole < 1.0 - 1e-6);
   }
   if (R.kind == 4u) {
-    // Clumps act on the depth: light grows with it as it fills up.
     let more = exp(1.25 * ring_clumps(r, phi, w, R.age) - 1.0);
     let T1 = pow(max(T, 1e-6), more);
     light *= min(select(more * T1 / max(T, 1e-6), (1.0 - T1) / max(1.0 - T, 1e-6), front), 6.0);
@@ -256,14 +239,12 @@ fn ring_light(R: Ring, sun: u32, x: f32, y: f32, v: vec3f, s: vec3f, w: f32, for
   }
   let lean = ring_mean(R.means, R.across, span.x, span.y, span.w).a.w;
   if (lean > 0.0) {
-    // Wakes that lean: a change twice round the ring, gone as the eye climbs.
     let angle = atan2((x * v.y - y * v.x) / r, (x * v.x + y * v.y) / r) - 1.18682389;
     let m = lean * cos(2.0 * angle) * min(1.0, 0.45 / max(mu, 0.2));
     light *= 1.0 + 0.22 * m * select(-1.0, 1.0, front);
     T = pow(max(T, 1e-9), 1.0 + 0.3 * m);
   }
   if (form.dust > 0.0) {
-    // Spokes: dust over the lit face darkens it from behind the sun's side and shines against the light.
     let e = exp(-form.dust * (1.0 / mu + 1.0 / max(abs(s.z), 0.02)));
     let more = (1.0 - exp(-form.dust / mu)) * ring_dust(c) / 4.0 * 0.9 * select(0.5 * T, 1.0, front);
     light = light * e + more;
@@ -294,7 +275,6 @@ fn ring_eclipse(R: Ring, p: vec3f, s: vec3f, width: f32) -> f32 {
     o += part * mix(v.x, v.y, fract(f));
   }
   o = min(o, 1.0);
-  // Far off the star is wider than the planet.
   return select(1.0 - (1.0 - o) / (soft * soft), o, soft <= 1.0);
 }
 // The same past the other balls. at: km from the planet's middle, view axes.
@@ -314,7 +294,6 @@ fn ring_moons(body: u32, at: vec3f, s: vec3f, width: f32) -> f32 {
   }
   return o;
 }
-// The planet's light on a face of the ring: half a turn from noon in 19 steps, 14 radii, the pole's side first.
 fn ring_shone(R: Ring, x: f32, from_noon: f32, north: bool) -> vec3f {
   let p = vec2f(clamp(from_noon / 3.14159265, 0.0, 1.0) * 17.999, clamp(x, 0.0, 1.0) * 12.999);
   let i = vec2u(p);
@@ -322,11 +301,9 @@ fn ring_shone(R: Ring, x: f32, from_noon: f32, north: bool) -> vec3f {
   let at = R.shine + select(266u, 0u, north) + i.y * 19u + i.x;
   return mix(mix(ring_texel(at).rgb, ring_texel(at + 1u).rgb, f.x), mix(ring_texel(at + 19u).rgb, ring_texel(at + 20u).rgb, f.x), f.y);
 }
-// The view's coordinates are mirrored against space (engine/body/frame.ts viewAxes), and so is their cross product.
 fn ring_side(R: Ring) -> vec3f { return cross(R.east, R.pole); }
 fn ring_axes(R: Ring, v: vec3f) -> vec3f { return vec3f(dot(v, R.east), dot(v, ring_side(R)), dot(v, R.pole)); }
 
-// A sun's light on the ball as the rings let it through.
 fn rings_shade(p: BodyPoint, src: u32, bare: Lit) -> Lit {
   var l = bare;
   if (balls[sources[src].body].star < 0.5) { return l; }
@@ -341,7 +318,6 @@ fn rings_shade(p: BodyPoint, src: u32, bare: Lit) -> Lit {
     if (t <= 0.0) { continue; }
     let q = at.xy + t * s.xy;
     let r = length(q);
-    // The mean over what the pixel and the star's disc take.
     let ra = abs(dot(q, s.xy)) / r;
     let ms = max(abs(s.z), 1e-4);
     let eye = b.dir * (b.dist / b.radius) + p.normal * (1.0 + p.rise / b.radius);
@@ -360,7 +336,6 @@ fn rings_shade(p: BodyPoint, src: u32, bare: Lit) -> Lit {
   for (var k = 0u; k < rings.tilted; k++) {
     let T = rings.tilts[k];
     if (balls[T.ball].id != p.body || all(l.light == vec3f(0.0))) { continue; }
-    // One look goes through all rings of the ball.
     let passed = exp(-tilt_depth(T.ball, tilt_axes(T, p.normal * (1.002 + p.rise / balls[T.ball].radius)), tilt_axes(T, l.dir)));
     l.light *= passed;
     l.share *= passed;
@@ -387,13 +362,11 @@ fn rings_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
       let o = p - b.at;
       m = vec3f(-o.y, o.x, o.x * c.y - o.y * c.x) / (len * length(c));
     }
-    // From the middle of the ball: exact also where both ways are long.
     let at = b.dist / down * cross(R.pole, m);
     let r = length(at) / b.radius;
     let q = ring_axes(R, at / b.radius);
     let v = ring_axes(R, -d);
     let mu = max(abs(v.z), 1e-4);
-    // How much of the radius a pixel takes.
     let ra = dot(q.xy, v.xy) / max(r * length(v.xy), 1e-9);
     let w = pixel * t / b.radius * sqrt(max(sq(ra / mu) + 1.0 - ra * ra, 0.0));
     if (r + w < R.r0 - 0.02 || r - w > R.r0 + R.wide + 0.02) { continue; }
@@ -431,7 +404,6 @@ fn rings_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
   if (rings.tilted > 0u) { tilts_meet(d, p, len, pixel); }
 }
 
-// How far the ray goes before it meets a ball, or passes it.
 fn ring_limit(b: Ball, d: vec3f, p: vec2f, len: f32) -> f32 {
   let c = dot(d, b.dir);
   var half2 = (c - b.cos_a) * (c + b.cos_a);

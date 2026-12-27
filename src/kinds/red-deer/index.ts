@@ -1,6 +1,6 @@
 export * from './world';
 import { redDeer as world } from './world';
-import { drawnKind } from '../../engine/kind';
+import { drawnKind } from '../../engine/things/kind';
 import faunaWgsl from '../../makers/fauna/draw.wgsl?raw';
 import deerWgsl from './draw.wgsl?raw';
 

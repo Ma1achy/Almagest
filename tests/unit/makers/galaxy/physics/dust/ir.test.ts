@@ -4,7 +4,6 @@ import lib from './ir-reference.wgsl?raw';
 import dustIr from '../../../../../../src/makers/galaxy/physics/data/light/dust-ir.json';
 import { DUST_IR_Q_PAH, DUST_MASS_PER_H, dustIrBandTable, dustIrEmit3 } from '../../../../../../src/makers/galaxy/physics/nebular/fields';
 
-// S4: dust emission from the radiation field with local energy balance.
 describe('dust IR field', () => {
   it('emits exactly the absorbed power at every node', () => {
     let worst = 0;
@@ -31,7 +30,6 @@ describe('dust IR field', () => {
       const set = ref.slice(k, k + 3);
       while (set.length < 3) set.push(set[0]!);
       const t = dustIrBandTable(set.map((r) => r[0]) as [string, string, string]);
-      // U = 1 at q_PAH 2.50 %: power per H 4.450e-24.
       const pAbs = 4.450e-24 / DUST_MASS_PER_H;
       const e = dustIrEmit3(t, pAbs, DUST_MASS_PER_H, DUST_IR_Q_PAH[3]!);
       set.forEach(([id, um, want], c) => {

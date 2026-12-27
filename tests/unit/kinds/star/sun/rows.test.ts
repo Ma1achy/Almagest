@@ -10,8 +10,6 @@ it.each(known.map(k => [k.mass, k] as const))('fills the row of a star of %d Sun
   const now = sunAt(k, k.hours / 24, chance), near = (a: number, b: number, share: number, what: string) => expect(Math.abs(a / b - 1), what).toBeLessThan(share);
   for (const f of ['rossby', 'cover', 'cycle', 'dipole', 'gran', 'granRms', 'granLife', 'super', 'tu', 'tp', 'mm', 'bpeak', 'qnet'] as const) near(now.laws[f], k[f], 2e-6, f);
   expect(now.laws.convective).toBe(k.convective); expect(SOURCE).toBe(k.rss);
-  // Its field was kept in single precision; the quiet surface before its last weighing, and after it.
   now.m.forEach((x, i) => expect(Math.abs(x - k.m[i]!)).toBeLessThan(2e-6 * Math.hypot(...k.m))); expect(Math.abs(now.t0 - k.quiet)).toBeLessThan(.02); expect(Math.abs(now.t0 - k.t0)).toBeLessThan(1);
-  // The groups are drawn from another source of chance; their flux is the pairs' and the same.
   expect(now.pairs).toHaveLength(k.pairs); expect(now.poles).toHaveLength(k.poles); near(now.poles.reduce((a, p) => a + Math.abs(p.q), 0), k.flux, 1e-3, 'flux');
 });

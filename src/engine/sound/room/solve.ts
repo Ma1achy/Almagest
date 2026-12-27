@@ -3,8 +3,8 @@ import { traceBouncePaths, type BounceOptions } from './bounces';
 import { TailCells, type CellsHeard } from './cells';
 import { metresIn, METRES_PER_PC, traceStraightPaths, type TracedPath } from './straight';
 import type { TailOptions } from '../mix/tail';
-import { at } from '../../../core/camera/frames';
-import { along, dot, len, sub, type V3 } from '../../solid/vec';
+import { positionAt } from '../../../core/camera/frames';
+import { along, dot, len, sub, type Vector3 } from '../../solid/vec';
 import type { SoundWorld } from '../world';
 
 export interface SolveOptions { readonly cells: TailCells; readonly voices?: number; readonly bounces?: Omit<BounceOptions, 'seed' | 'cellM'>; readonly tail?: TailOptions }
@@ -28,11 +28,11 @@ const MOST_MACH = 0.9;
 export function whereItSounded(world: SoundWorld, source: Source, ears: Ears): Source {
   const ear = metresIn(world, ears.place), from = metresIn(world, source.place), medium = world.medium(ear);
   if (!medium) return source;
-  const wind = medium.windMps, v: V3 = [source.velocity[0] - wind[0], source.velocity[1] - wind[1], source.velocity[2] - wind[2]], speed = len(v);
+  const wind = medium.windMps, v: Vector3 = [source.velocity[0] - wind[0], source.velocity[1] - wind[1], source.velocity[2] - wind[2]], speed = len(v);
   if (speed === 0) return source;
   const c = medium.soundMps, slow = Math.min(1, MOST_MACH * c / speed), r = sub(from, ear), rv = slow * dot(r, v), left = c * c - (slow * speed) ** 2;
   const tau = (Math.sqrt(rv * rv + left * dot(r, r)) - rv) / left, unitM = world.frame.unitPc * METRES_PER_PC, then = along(from, [source.velocity[0], source.velocity[1], source.velocity[2]], -slow * tau);
-  return { ...source, place: at(world.frame, [then[0] / unitM, then[1] / unitM, then[2] / unitM]) };
+  return { ...source, place: positionAt(world.frame, [then[0] / unitM, then[1] / unitM, then[2] / unitM]) };
 }
 
 export function solveSound(world: SoundWorld, sources: readonly Source[], ears: Ears, { cells, voices = VOICES, bounces, tail }: SolveOptions): Solved {

@@ -1,16 +1,12 @@
-/** How far one is in a list, and the way to be elsewhere in it: one part for every page that scrolls. The row lit by the keys stays where it is; the view goes back to it with the next key. */
 import type { Digicam, Page } from '../camera/digicam';
 import type { Laid } from '../drawing/paint';
 import { DIM, GREY, WHITE, type Dots } from '../drawing/screen';
 
-/** The first line in view, so that `row` is seen whenever it is another one than before. */
 export function follow(p: Page, n: number, fits: number, row = p.row): number {
   if (row >= 0 && p.seen !== row) { if (row < p.top) p.top = row; if (row >= p.top + fits) p.top = row - fits + 1; }
   p.seen = row; return p.top = Math.min(Math.max(0, p.top), Math.max(0, n - fits));
 }
-/** Where in the handle the hand took it, dots. */
-let grip = 0;
-/** Five dots wide from `x`, from `y` down over `h`. Nothing is drawn where all lines are in view. */
+let gripDots = 0;
 export function scrollBar(d: Dots, m: Digicam, laid: Laid, x: number, y: number, h: number, n: number, fits: number): void {
   x = Math.min(x, d.w - 5); const w = Math.min(13, d.w - x + 4);
   const p = m.page!, last = n - fits, top = p.top; if (last <= 0) return;
@@ -23,6 +19,6 @@ export function scrollBar(d: Dots, m: Digicam, laid: Laid, x: number, y: number,
   for (let k = 0; k < L; k += 4) if (k + 2 <= at || k >= at + t) d.rect(x + 2, from + k, 1, 2, GREY);
   d.rect(x + 1, from + at, 3, t, WHITE);
   laid.zones.push({ id: 'scroll', label: `Lines ${top + 1} to ${top + fits} of ${n}`, x: x - 4, y: from, w, h: L, act: () => {}, slide: (_, v, more) => {
-    const Y = v * L; if (!more) { const a = Math.round((L - t) * p.top / last); grip = Y >= a && Y <= a + t ? Y - a : t / 2; } to((Y - grip) / (L - t) * last);
+    const Y = v * L; if (!more) { const a = Math.round((L - t) * p.top / last); gripDots = Y >= a && Y <= a + t ? Y - a : t / 2; } to((Y - gripDots) / (L - t) * last);
   } });
 }

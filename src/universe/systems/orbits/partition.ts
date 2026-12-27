@@ -33,7 +33,6 @@ export function partition(sample: Gathered, massEarth: number, radiusEarth: numb
 
   // source: uniform sphere binding energy per kg. Basalt heat capacity ~1 kJ/kg/K,
   // fusion ~0.4 MJ/kg. Ice sublimation ~2.8 MJ/kg, steam ~2 kJ/kg/K (from memory).
-  // Heating the whole mixture with no radiation gives an upper bound on melting.
   const heatJKg = .6 * G * massEarth * EARTH_KG / (radiusEarth * EARTH_M);
   const warmingK = Math.max(0, freezeK.rock - bareK);
   const meltJKg = (1000 * warmingK + 4e5) * (1 - sample.water) + (2000 * warmingK + 2.8e6) * sample.water;

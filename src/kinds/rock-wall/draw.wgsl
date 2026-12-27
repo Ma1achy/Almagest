@@ -1,4 +1,3 @@
-// A tile of a rock wall. WALL_COLOURS comes from index.ts. Colours are kept as square roots, and the share of snow with them.
 fn rock_wall_pose(it: Head, piece: u32, v: u32) -> Vertex {
   if (it.level == 0u) {
     let row = rock_wall_read(it.row);
@@ -16,6 +15,5 @@ fn rock_wall_matter(it: Head, h: Hit, fp: f32) -> Matter {
   c *= c;
   let all = c.r + c.g + c.b;
   let most = max(all, 1.0);
-  // Rock breaks rough; old snow is smoother.
   return Matter(WALL_COLOURS, vec4f(c, max(1.0 - all, 0.0)) / most, normalize(h.n), mix(0.4, 0.25, h.own), 0.0, most, 1.0, 0.0, NO_ROW, 0.0, 0.0, NO_ROW, vec2f(0.0));
 }

@@ -1,4 +1,3 @@
-/** One even surface without pieces. */
 import { matterOf } from '../base';
 import type { Family } from '../../../core/matter/types';
 

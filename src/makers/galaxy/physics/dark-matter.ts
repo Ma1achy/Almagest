@@ -18,20 +18,17 @@ export const densityOf = (terms: readonly Term[], m: number) =>
 export const enclosedOf = (terms: readonly Term[], m: number) =>
   terms.reduce((a, t) => a+2*t.w*(Math.atan(m/t.s)/t.s-m/(m*m+t.s*t.s)), 0);
 
-/** Integral of one term's density from z0 to z1 along a line that passes b from the centre. */
 export function termColumn(t: Term, b: number, z0: number, z1: number): number {
   const a2 = t.s*t.s+b*b, a = Math.sqrt(a2);
   const F = (z: number) => z === Infinity ? Math.PI/2/a : z === -Infinity ? -Math.PI/2/a : z/(a2+z*z)+Math.atan(z/a)/a;
   return t.w/(2*Math.PI*a2)*(F(z1)-F(z0));
 }
 
-/** A body in space: `map` takes an offset from the centre to the frame where surfaces of equal density are spheres. */
 export interface DarkBody {
   centre: Vec3;
   /** Row-major 3x3. Its determinant is included in `scale`. */
   map: number[];
   terms: readonly Term[];
-  /** Multiplies the terms' density: determinant of `map` times a mass ratio. */
   scale: number;
 }
 
@@ -39,14 +36,12 @@ export const det3 = (m: ArrayLike<number>) => m[0]!*(m[4]!*m[8]!-m[5]!*m[7]!)-m[
 export const apply3 = (m: ArrayLike<number>, v: ArrayLike<number>): Vec3 =>
   [0, 3, 6].map(i => m[i]!*v[0]!+m[i+1]!*v[1]!+m[i+2]!*v[2]!) as Vec3;
 
-/** Ellipsoid with rows `axes` (orthonormal) and semi-axis lengths `size` for m = 1. Mass is that of the terms times `ratio`. */
 export function body(centre: Vec3, terms: readonly Term[], axes: readonly Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], size: Vec3 = [1, 1, 1], ratio = 1): DarkBody {
   const map = axes.flatMap((a, i) => a.map(x => x/size[i]!));
   return { centre, map, terms, scale: ratio/(size[0]*size[1]*size[2]) };
 }
 
 const halves = new WeakMap<readonly Term[], [Term[], Term[]]>();
-/** Core and skirt of a body: the core's quad is small, and the skirt is broad enough to draw coarsely. */
 export function coreAndSkirt(b: DarkBody): [DarkBody, DarkBody] {
   let cut = halves.get(b.terms);
   if (!cut) { const n = b.terms.length>>1; halves.set(b.terms, cut = [b.terms.slice(0, n), b.terms.slice(n)]); }
@@ -69,10 +64,8 @@ export function bodyColumn(b: DarkBody, eye: Vec3, dir: Vec3, t0 = 0, t1 = Infin
 /** Column (solar masses per kpc^2) below which a quad ends: 0.3 % of the galaxy range's low end. */
 export const REACH_COLUMN = 1000;
 
-/** The same for clumps, whose cut skirts go back to the smooth halo: about 1 % of the low end. The shader takes the edge value off, so no step shows. */
 export const CLUMP_COLUMN = 4e3;
 
-/** Closest approach, in body units, where the whole chord falls to `limit`. */
 export function bodyReach(b: DarkBody, limit = REACH_COLUMN): number {
   const { map } = b, longest = 1/Math.min(...[0, 3, 6].map(i => Math.hypot(map[i]!, map[i+1]!, map[i+2]!)));
   const chord = (r: number) => b.scale*longest*b.terms.reduce((a, t) => a+t.w/(2*(t.s*t.s+r*r)**1.5), 0);
@@ -82,7 +75,6 @@ export function bodyReach(b: DarkBody, limit = REACH_COLUMN): number {
   return hi;
 }
 
-/** Share of a round body's mass that its quad shows, once the edge value is taken off. */
 export function drawnShare(b: DarkBody, reach: number): number {
   let shown = 0, all = 0;
   for (const { w, s } of b.terms) {
@@ -93,7 +85,6 @@ export function drawnShare(b: DarkBody, reach: number): number {
   return shown/all;
 }
 
-// ---------------------------------------------------------------- profile of one halo
 
 const nfw = (x: number) => x < 1e-4 ? x*x*(.5-x*(2/3-.75*x)) : Math.log1p(x)-x/(1+x);
 export const BARYON_FRACTION = .157; // Planck 2018
@@ -108,13 +99,12 @@ export function haloShape(m200: number, c200: number): HaloShape {
     const r = (lo+hi)/2;
     if (nfw(r/rs)/nfw(c200)*(r200/r)**3 > params.omegaM) lo = r; else hi = r;
   }
-  // Peak height at z = 0 in a Planck cosmology, from memory to about 5 %; it moves the edge by under 2 %.
+  // source: ESTIMATE, Planck cosmology peak height from memory (~5%)
   const nu = .87*10**(.155*Math.log10(m200/1e12)+.022*Math.log10(m200/1e12)**2);
   return { m200, c200, r200, rs, edge: (1.9-.18*Math.min(nu, 4))*lo };
 }
 
 const RADII = 260, R0 = 1e-4, SPAN = Math.log(12/R0); // in units of the edge radius
-/** Dark mass inside each radius: NFW without its baryons, steepened at the edge and contracted by the stars and gas. */
 export function haloProfile(h: HaloShape, baryons?: (r: number) => number) {
   const r = new Float64Array(RADII), dark = new Float64Array(RADII);
   const amp = (1-BARYON_FRACTION)*h.m200/nfw(h.c200);
@@ -129,7 +119,6 @@ export function haloProfile(h: HaloShape, baryons?: (r: number) => number) {
     const mid = r[i]!*Math.exp(-step/2);
     dark[i] = dark[i-1]!+step/6*(shell(r[i-1]!)+4*shell(mid)+shell(r[i]!));
   }
-  // The edge takes some mass from inside R200. Put it back: m200 is what the name says.
   const lift = (1-BARYON_FRACTION)*h.m200/logSample(r, dark, h.r200);
   for (let i = 0; i < RADII; i++) dark[i]! *= lift;
   if (!baryons) return { r, mass: dark };
@@ -144,7 +133,6 @@ export function haloProfile(h: HaloShape, baryons?: (r: number) => number) {
     }
     return now;
   });
-  // The law is calibrated inside R200. Return to the halo's own mass at the edge.
   for (let i = 0; i < RADII; i++) {
     const u = Math.min(1, Math.max(0, Math.log(r[i]!/h.r200)/Math.log(h.edge/h.r200))), f = u*u*(3-2*u);
     mass[i] = mass[i]!*(1-f)+dark[i]!*f;
@@ -158,13 +146,11 @@ function logSample(r: Float64Array, y: Float64Array, x: number) {
 }
 export type RadialMass = ReturnType<typeof haloProfile>;
 
-/** Least squares for signed weights with fixed scales. Rows are relative density errors, so every decade counts alike. */
 export function fitTerms(density: (r: number) => number, scales: readonly number[], lo: number, hi: number, samples = 90, ridge = 1e-5): Term[] {
   const n = scales.length, A = Array.from({ length: n }, () => new Float64Array(n+1));
   for (let k = 0; k < samples; k++) {
     const r = lo*(hi/lo)**(k/(samples-1)), rho = density(r);
     if (!(rho > 0)) continue;
-    // Column scaling by s^4 keeps the unknowns near the density at r = s.
     const row = scales.map(s => (s*s/(s*s+r*r))**2/Math.PI/rho*density(s));
     for (let i = 0; i < n; i++) {
       for (let j = 0; j < n; j++) A[i]![j]! += row[i]!*row[j]!;
@@ -185,7 +171,6 @@ export function fitTerms(density: (r: number) => number, scales: readonly number
   return scales.map((s, i) => ({ s, w: A[i]![n]!/A[i]![i]!*density(s)*s**4 }));
 }
 
-/** Mean density of a tabulated profile at any radius inside it. */
 export function profileDensity(p: RadialMass) {
   const n = p.r.length, step = Math.log(p.r[1]!/p.r[0]!), rho = new Float64Array(n);
   for (let i = 0; i < n; i++) {
@@ -196,7 +181,6 @@ export function profileDensity(p: RadialMass) {
 }
 
 export const HALO_TERMS = 10;
-/** Terms of a halo's spherical average. Their total is the profile's mass. */
 export function haloTerms(h: HaloShape, profile: RadialMass, n = HALO_TERMS): Term[] {
   const s0 = .0055*h.rs, s1 = h.edge;
   const terms = fitTerms(profileDensity(profile), Array.from({ length: n }, (_, i) => s0*(s1/s0)**(i/(n-1))), 1.3*s0, 2.2*h.edge);
@@ -204,13 +188,11 @@ export function haloTerms(h: HaloShape, profile: RadialMass, n = HALO_TERMS): Te
   return terms.map(t => ({ s: t.s, w: t.w*k }));
 }
 
-// ---------------------------------------------------------------- gravity of flattened terms
 
 /** Circular speed squared of an oblate term in its plane: density in m^2 = (R^2 + z^2/q^2)/a^2, mass kept.
  * Binney & Tremaine (2008), eq. 2.132, whose integral closes for this density. */
 export function termSpeedSquared(t: Term, R: number, q = 1, a = 1): number {
   const s = t.s*a, k = Math.sqrt(R*R+(1-q*q)*s*s), x = k/q;
-  // w scales as a so that pi w / s stays fixed; the density carries 1/q.
   return 2*G*t.w*a*R*R*(Math.atan2(x, s)/s-x/(s*s+x*x))/k**3;
 }
 
@@ -232,12 +214,11 @@ function gaussLegendre(n: number) {
   return out;
 }
 
-/** Potential of the same oblate term (Binney & Tremaine eq. 2.140), by quadrature. */
+// source: Binney & Tremaine eq. 2.140
 export function termPotential(t: Term, R: number, z: number, q = 1, a = 1): number {
   const s = t.s*a, L = Math.max(s, Math.hypot(R, z));
   let sum = 0;
   for (const [x, w] of GL) {
-    // tau = (L x / (1-x))^2 in units where the equator's semi-axis is 1 kpc-scaled.
     const u = L*x/(1-x), du = L/(1-x)**2, tau = u*u;
     const m2 = R*R/(1+tau/(s*s))+z*z/(q*q+tau/(s*s));
     sum += w*2*u*du/((s*s+m2)*(1+tau/(s*s))*Math.sqrt(q*q+tau/(s*s)));
@@ -245,7 +226,6 @@ export function termPotential(t: Term, R: number, z: number, q = 1, a = 1): numb
   return -G*t.w*a*sum/(s*s);
 }
 
-// ---------------------------------------------------------------- one galaxy's halo
 
 /** Axis ratios with gas and stars, inside and outside about 30 kpc for the Milky Way (Chua et al. 2019, 1910.04045 table means). */
 export const INNER_SHAPE = [.94, .71] as const, OUTER_SHAPE = [.89, .74] as const;
@@ -254,7 +234,6 @@ const semiAxes = ([b, c]: readonly [number, number]): Vec3 => { const k = Math.c
 export interface GalaxyHalo {
   shape: HaloShape;
   terms: Term[];
-  /** Terms before this index follow the disc; the rest the outer halo. */
   split: number;
   inner: Vec3;
   outer: Vec3;
@@ -265,7 +244,6 @@ export function galaxyHalo(m200: number, c200: number, baryons?: (r: number) => 
   return { shape, terms, split: terms.findIndex(t => t.s > shape.rs), inner: semiAxes(INNER_SHAPE), outer: semiAxes(OUTER_SHAPE) };
 }
 
-// The plane sees the axisymmetric equivalent: the geometric mean of the two long axes.
 const spheroid = (size: Vec3) => { const a = Math.sqrt(size[0]*size[1]); return { a, q: size[2]/a }; };
 
 export function haloSpeedSquared(h: GalaxyHalo, R: number): number {
@@ -276,7 +254,6 @@ export function haloPotential(h: GalaxyHalo, R: number, z: number): number {
   const i = spheroid(h.inner), o = spheroid(h.outer);
   return h.terms.reduce((v, t, k) => v+(k < h.split ? termPotential(t, R, z, i.q, i.a) : termPotential(t, R, z, o.q, o.a)), 0);
 }
-/** Density at a point of the plane, averaged over azimuth as above. */
 export function haloDensity(h: GalaxyHalo, R: number, z = 0): number {
   const at = (t: Term, { a, q }: { a: number; q: number }) => {
     const m2 = (R*R+z*z/(q*q))/(a*a);

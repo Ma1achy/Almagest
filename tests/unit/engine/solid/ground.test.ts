@@ -1,4 +1,3 @@
-/** Solid things are solid (src/engine/solid): at any speed, at any frame rate, on any world. Longer runs: tools/solid. */
 import { describe, expect, it } from 'vitest';
 import { nodeAt, direction } from '../../../../src/core/math/cube';
 import { fromKeys, Hands } from '../../../../tools/solid/controls';
@@ -6,19 +5,18 @@ import { Ground, type Matter, type Relief } from '../../../../src/engine/solid/g
 import { gap, gapLine, out, upright, type Shape } from '../../../../src/engine/solid/shapes';
 import { Space, group, type Contents, type Mover } from '../../../../src/engine/solid/space';
 import { CROUCH, STAND, STILL, advance, between, bodyOf, gait, nearLimit, step, stepOf, viewOf, visitor, type Visitor, type Wish, type World } from '../../../../src/engine/solid/visitor';
-import { add, along, cross, dot, flat, len, mul, sub, unit, type V3 } from '../../../../src/engine/solid/vec';
+import { add, along, cross, dot, flat, len, mul, sub, unit, type Vector3 } from '../../../../src/engine/solid/vec';
 import { MadeRelief, compass, forest, moon, planet, roll, values, village } from '../../../../tools/solid/worlds';
 import { WORLDS, chances, run } from '../../../../tools/solid/paths';
 
 const mid = unit([0.4, 0.55, 0.5]), bits = (s: unknown) => JSON.stringify(s);
-/** A made place: height by metres east and north of `mid`. */
-function place(f: (x: number, y: number) => number, most: number, least: number, o: Partial<Relief> & { R?: number; at?: V3 } = {}): Relief {
-  const R = o.R ?? 6.371e6, m = o.at ?? mid, [E, N] = compass(m), h = (d: V3) => dot(d, m) < 0.5 ? 0 : f(dot(d, E) * R, dot(d, N) * R);
+function place(f: (x: number, y: number) => number, most: number, least: number, o: Partial<Relief> & { R?: number; at?: Vector3 } = {}): Relief {
+  const R = o.R ?? 6.371e6, m = o.at ?? mid, [E, N] = compass(m), h = (d: Vector3) => dot(d, m) < 0.5 ? 0 : f(dot(d, E) * R, dot(d, N) * R);
   return { radiusM: R, most, least, top: () => most, block: 1, heights: (face, level, x0, y0, n) => { const a = new Float64Array((n + 1) ** 2); for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) a[y * (n + 1) + x] = h(direction(face, nodeAt(level, x0 + x), nodeAt(level, y0 + y))); return a; }, ...o };
 }
-const at = (r: Relief, x: number, y: number, m = mid): V3 => { const [E, N] = compass(m); return unit(add(mul(m, r.radiusM), add(mul(E, x), mul(N, y)))); };
+const at = (r: Relief, x: number, y: number, m = mid): Vector3 => { const [E, N] = compass(m); return unit(add(mul(m, r.radiusM), add(mul(E, x), mul(N, y)))); };
 const world = (c: Contents, gravity = 9.81, more: Partial<World> = {}): World => ({ space: new Space(c), gravity, ...more });
-const stand = (w: World, d: V3, ahead = compass(d)[0], over = 0.01): Visitor => visitor(mul(d, w.space.contents.relief.radiusM + w.space.ground.height(d) + STAND + over), ahead);
+const stand = (w: World, d: Vector3, ahead = compass(d)[0], over = 0.01): Visitor => visitor(mul(d, w.space.contents.relief.radiusM + w.space.ground.height(d) + STAND + over), ahead);
 const go = (w: World, v: Visitor, seconds: number, wish: Partial<Wish> = {}, each?: (v: Visitor) => void) => { for (let k = 0; k < Math.round(seconds * 120); k++) { step(w, v, { ...STILL, ...wish }); each?.(v); } return v; };
 const alt = (w: World, v: Visitor) => len(v.eye) - w.space.contents.relief.radiusM;
 const over = (w: World, v: Visitor) => alt(w, v) - w.space.ground.height(unit(v.eye));
@@ -32,7 +30,7 @@ describe('distances', () => {
   it('are true: no nearer point is inside, and the nearest is on the surface', () => {
     const r = chances(4);
     for (const s of shapes) for (let n = 0; n < 300; n++) {
-      const p: V3 = [8 * r() - 4, 8 * r() - 4, 8 * r() - 4], g = gap(s, p), w = [...out] as V3;
+      const p: Vector3 = [8 * r() - 4, 8 * r() - 4, 8 * r() - 4], g = gap(s, p), w = [...out] as Vector3;
       expect(len(w)).toBeCloseTo(1, 9);
       expect(Math.abs(gap(s, along(p, w, -g)))).toBeLessThan(1e-6);
       if (g > 0) for (let k = 0; k < 20; k++) { const d = unit([r() - 0.5, r() - 0.5, r() - 0.5]); expect(gap(s, along(p, d, g * 0.999))).toBeGreaterThan(0); }
@@ -41,7 +39,7 @@ describe('distances', () => {
   it('of an upright body are the least along its line', () => {
     const r = chances(5), up = unit([0.2, -0.1, 1]);
     for (const s of shapes) for (let n = 0; n < 100; n++) {
-      const p: V3 = [6 * r() - 3, 6 * r() - 3, 6 * r() - 3]; let least = Infinity;
+      const p: Vector3 = [6 * r() - 3, 6 * r() - 3, 6 * r() - 3]; let least = Infinity;
       for (let k = 0; k <= 200; k++) least = Math.min(least, gap(s, along(p, up, k / 200 * 1.4)));
       const g = gapLine(s, p, up, 1.4); expect(g).toBeLessThan(least + 1e-5); expect(g).toBeGreaterThan(least - 0.01);
     }
@@ -52,8 +50,7 @@ describe('the ground', () => {
   it('has no gap between cells, blocks and faces of the cube', () => {
     const g = new Ground(new MadeRelief({ seed: 2, radiusM: 900, waves: roll(2, 300, 30, 5) }));
     let most = 0;
-    // Along lines that cross edges and corners of the cube.
-    for (const [a, b] of [[[1, 1, 0.2], [1, 0.98, 0.21]], [[1, 1, 1], [0.99, 1, 1.02]], [[-1, 0.3, 1], [-0.97, 0.3, 1]]] as [V3, V3][]) { let last = NaN; for (let k = -200; k <= 200; k++) { const h = g.height(unit(add(mul(a, 1 - k / 200), mul(b, k / 200)))); if (last === last) most = Math.max(most, Math.abs(h - last)); last = h; } }
+    for (const [a, b] of [[[1, 1, 0.2], [1, 0.98, 0.21]], [[1, 1, 1], [0.99, 1, 1.02]], [[-1, 0.3, 1], [-0.97, 0.3, 1]]] as [Vector3, Vector3][]) { let last = NaN; for (let k = -200; k <= 200; k++) { const h = g.height(unit(add(mul(a, 1 - k / 200), mul(b, k / 200)))); if (last === last) most = Math.max(most, Math.abs(h - last)); last = h; } }
     expect(most).toBeLessThan(0.3);
   });
   it('is never higher than its own bound says', () => {
@@ -124,9 +121,9 @@ describe('walking', () => {
     expect(v.swims).toBe(false); expect(alt(w, v)).toBeGreaterThan(1.6); expect(jump).toBeLessThan(0.05); expect(Math.min(...Object.values(seen))).toBeGreaterThan(50);
   });
   it('rides what moves: an island that drifts and turns, and is pushed by one that comes', () => {
-    const [E, N] = compass(mid), R = 6.371e6, c = (k: number) => { const a = k * 0.0004; return { at: add(mul(mid, R + 30 + Math.sin(k * 0.002)), mul(E, k * 0.03)), turn: [add(mul(E, Math.cos(a)), mul(N, Math.sin(a))), add(mul(N, Math.cos(a)), mul(E, -Math.sin(a))), mid] as [V3, V3, V3] }; };
+    const [E, N] = compass(mid), R = 6.371e6, c = (k: number) => { const a = k * 0.0004; return { at: add(mul(mid, R + 30 + Math.sin(k * 0.002)), mul(E, k * 0.03)), turn: [add(mul(E, Math.cos(a)), mul(N, Math.sin(a))), add(mul(N, Math.cos(a)), mul(E, -Math.sin(a))), mid] as [Vector3, Vector3, Vector3] }; };
     const isle: Mover = { address: 'isle', r: 14, shapes: [{ form: 'box', what: 'isle', c: [0, 0, 0], turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], half: [9, 9, 2] }], pose: c }, w = world({ relief: place(() => 0, 0, 0), movers: [isle] }), v = visitor(add(c(0).at, mul(mid, 2 + STAND + 0.05)), E); go(w, v, 1);
-    const own = () => { const p = c(v.step), q = sub(v.eye, p.at); return [dot(p.turn[0], q), dot(p.turn[1], q), dot(p.turn[2], q)] as V3; }, a = own(); go(w, v, 20); expect(v.mover).toBe('isle'); expect(len(sub(own(), a))).toBeLessThan(0.01); expect(dot(sub(v.eye, mul(mid, R)), E)).toBeGreaterThan(60);
+    const own = () => { const p = c(v.step), q = sub(v.eye, p.at); return [dot(p.turn[0], q), dot(p.turn[1], q), dot(p.turn[2], q)] as Vector3; }, a = own(); go(w, v, 20); expect(v.mover).toBe('isle'); expect(len(sub(own(), a))).toBeLessThan(0.01); expect(dot(sub(v.eye, mul(mid, R)), E)).toBeGreaterThan(60);
     go(w, v, 9, { ahead: 1 }); expect(v.mover).toBeUndefined(); expect(alt(w, v)).toBeLessThan(28);
     // 1.2 m a step, against a body 0.56 m thick.
     const ram: Mover = { address: 'ram', r: 4, shapes: [{ form: 'box', what: 'ram', c: [0, 0, 0], turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], half: [0.2, 3, 2] }], pose: k => ({ at: add(mul(mid, R + 2), mul(E, -60 + 1.2 * k)), turn: [E, N, mid] }) };
@@ -142,7 +139,7 @@ describe('walking', () => {
 
 describe('caves', () => {
   // A hill with a passage of 1.6 m radius through it, and one of 0.2 m.
-  const relief = place(x => 14 * Math.exp(-(((x - 30) / 9) ** 2)), 14, 0), R = relief.radiusM, p = (x: number, y: number, h: number): V3 => { const [E, N] = compass(mid); return add(mul(mid, R + h), add(mul(E, x), mul(N, y))); };
+  const relief = place(x => 14 * Math.exp(-(((x - 30) / 9) ** 2)), 14, 0), R = relief.radiusM, p = (x: number, y: number, h: number): Vector3 => { const [E, N] = compass(mid); return add(mul(mid, R + h), add(mul(E, x), mul(N, y))); };
   const c: Contents = { relief, caves: [{ c: p(30, 0, 1), r: 34, hollows: [{ form: 'cone', what: 'cave', a: p(0, 0, 1.4), b: p(60, 0, 1.4), ra: 1.6, rb: 1.6 }, { form: 'cone', what: 'cave', a: p(0, 9, 1), b: p(60, 9, 1), ra: 0.2, rb: 0.2 }] }] };
   it('let one walk and fly through a hill where one fits, and not where one does not', () => {
     const w = world(c), v = stand(w, at(relief, 2, 0)); let deep = 0; go(w, v, 45, { ahead: 1 }, s => { deep = Math.min(deep, over(w, s)); }); expect(deep).toBeLessThan(-10); expect(dot(sub(v.eye, p(0, 0, 0)), compass(mid)[0])).toBeGreaterThan(55);
@@ -179,6 +176,6 @@ describe('flying', () => {
 it('hands become wishes', () => {
   expect(fromKeys(new Set(['KeyW', 'ShiftLeft', 'KeyD']))).toMatchObject({ ahead: 1, aside: 1, run: true, jump: false });
   expect(gait(9.81).walk).toBeCloseTo(1.4); expect(CROUCH).toBeLessThan(STAND);
-  const a = { eye: [1, 0, 0] as V3, ahead: [0, 1, 0] as V3, top: [1, 0, 0] as V3 }; expect(between(a, a, 0.3).eye).toEqual([1, 0, 0]);
+  const a = { eye: [1, 0, 0] as Vector3, ahead: [0, 1, 0] as Vector3, top: [1, 0, 0] as Vector3 }; expect(between(a, a, 0.3).eye).toEqual([1, 0, 0]);
   void village; void values; void flat;
 });

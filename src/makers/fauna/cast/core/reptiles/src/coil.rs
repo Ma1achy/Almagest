@@ -1,6 +1,4 @@
-//! A long body laid down by its own weight: beads of given girth on a line, pulled down, pushed off each other and off the ground, held by the stiffness of the spine.
 use crate::m::*;
-/// `rad` girth radius at each bead, `step` spacing. Starts from `p`; returns the settled line. Closed form it is not: a few thousand cheap turns, made once.
 pub fn settle(mut p: Vec<V>, rad: &[f32], step: f32, ground: &dyn Fn(f32, f32) -> f32, hold: &dyn Fn(usize) -> Option<V>, turns: usize) -> Vec<V> {
     let n = p.len(); let mut old = p.clone(); let far = |i: usize| (rad[i] * 2.4 / step).ceil() as usize + 2;
     for t in 0..turns { let slow = 0.90; let g = 0.09 * (1.0 - t as f32 / turns as f32) + 0.01; for i in 0..n { let v = (p[i] - old[i]) * slow; old[i] = p[i]; p[i] = p[i] + v * (1.0f32).min(1.0 / v.len().max(1e-6)) - V(0.0, 0.0, g); }

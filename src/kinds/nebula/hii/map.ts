@@ -8,23 +8,16 @@
  */
 import { octEncode, octWrap, shellDepth, shellVolume, type FrontMap } from '../../../makers/galaxy/physics/nebular/front';
 
-/** Channels of a map texel (two rgba16float texels on the GPU). */
 export const HiiChannel = { lnR: 0, spread2: 1, K: 2, absorbed: 3, w: 4, lnSwept: 5, wall: 6, closed: 7 } as const;
 export const HII_CHANNELS = 8;
 export interface HiiLevel { n: number; data: Float32Array }
 export interface HiiMap { levels: HiiLevel[]; meanR: number; maxR: number; qH: number }
 
-/**
- * Map levels: solid-angle weighted means. spread2 is the variance of ln R that
- * each texel has averaged away (0 at level 0), never the slope between texels:
- * filtering widens the front only by detail that is really lost.
- */
 export function packFrontMap(m: FrontMap): HiiMap {
   const levels: HiiLevel[] = [];
   let n = m.n, solid = Float64Array.from(m.solid);
   let data = new Float32Array(n * n * HII_CHANNELS), maxR = 0;
   for (let t = 0; t < n * n; t++) {
-    // Relative to the mean radius, so half floats keep 1 part in 2000 of R.
     const l = Math.log(m.R[t]! / m.meanR);
     maxR = Math.max(maxR, m.R[t]!);
     data.set([l, 0, m.K[t]!, m.absorbed[t]!, m.w[t]!, Math.log(m.swept[t]! + 1e15), m.wall[t]! / m.R[t]!, m.closed[t]!], t * HII_CHANNELS);
@@ -66,15 +59,7 @@ export function sampleHii(m: HiiMap, dir: readonly number[], angle: number, out 
   return out;
 }
 
-// ------------------------------------------------------- closed-form crossing
-//
-// Glow of a direction as a function of depth d = R - r inside the front:
-//   P(d) = f(d) - e^(-k D) f(d - D),   D = R - Rw,   f(d) = e^(-k d) for d > 0, else 0,
-// softened by a two-sided exponential of width a (pixel, dropped map detail).
-// Everything stays a sum of exponentials, so its integral over a piece of ray
-// on which d is close to linear is exact.
 
-/** Integral from minus infinity to d of f softened by width a. */
 export function edgeIntegral(d: number, k: number, a: number) {
   let q = a * k;
   if (Math.abs(q - 1) < 1e-3) q = 1 - 1e-3;
@@ -95,10 +80,8 @@ export interface HiiRegion {
   map: HiiMap;
   /** Displacement of the gas at a point (pc, region frame) by stirring; null for none. */
   stir?: ((p: readonly number[], width: number) => readonly number[]) | null;
-  /** Relative clumping of the glow at a point, unit mean. */
   clump?: ((p: readonly number[], width: number) => number) | null;
 }
-/** What one lookup returns: geometry only, so two of them can be averaged. */
 export interface HiiKnot {
   t: number; r: number; R: number; K: number; w: number; absorbed: number; soft: number;
   lnSwept: number; wall: number; closed: number;
@@ -109,13 +92,10 @@ export function hiiKnot(g: HiiRegion, o: readonly number[], v: readonly number[]
   const r = Math.max(Math.hypot(p[0]!, p[1]!, p[2]!), 1e-9);
   const m = sampleHii(g.map, [p[0]! / r, p[1]! / r, p[2]! / r], px / r);
   const R = g.map.meanR * Math.exp(m[0]!);
-  // Map detail lost to filtering (spread2) and the pixel (a box, px^2 / 12) widen the front;
-  // a two-sided exponential of width a has variance 2 a^2.
   const spread2 = m[1]! * R * R;
   return { t, r, R, K: m[2]!, absorbed: m[3]!, w: m[4]!, soft: Math.max(Math.sqrt(0.5 * (spread2 + px * px / 12)), 1e-4 * R),
     lnSwept: m[5]!, wall: m[6]!, closed: m[7]! };
 }
-/** int_w^x of the profile of shellVolume (photons used before radius x R). */
 export function usedBefore(K: number, w: number, x: number) {
   return x <= w ? 0 : Math.exp(-K * (1 - x)) * x ** 3 * shellVolume(K * x, w / x);
 }
@@ -133,14 +113,12 @@ export function hiiPiece(map: HiiMap, A: HiiKnot, B: HiiKnot): HiiPiece {
   const R = Math.sqrt(A.R * B.R), K = h(A.K, B.K), w = h(A.w, B.w), a = h(A.soft, B.soft), k = K / R, D = R * (1 - w);
   const d0 = A.R - A.r, d1 = B.R - B.r, dd = d1 - d0;
   const V = shellVolume(K, w), cut = Math.exp(-Math.min(k * D, 60));
-  // A symmetric blur adds its variance to the mean r^2 of the light.
   const J = h(A.absorbed, B.absorbed) * map.qH / (4 * Math.PI * (R ** 3 * V + 2 * a * a * R * shellDepth(K, w)));
   const F = (d: number) => edgeIntegral(d, k, a) - cut * edgeIntegral(d - D, k, a);
   const f = (d: number) => edgeValue(d, k, a) - cut * edgeValue(d - D, k, a);
   const flat = Math.abs(dd) < 1e-3 * a;
   const glow = Math.max(0, J * (flat ? f(h(d0, d1)) : (F(d1) - F(d0)) / dd)) * dt;
   const left = (d: number) => 1 - usedBefore(K, w, Math.min(1, Math.max(w, 1 - d / R))) / V;
-  // Neutral wall: density falls as e^(d / W) outside the front, holding swept R^2 per unit solid angle.
   const W = Math.max(h(A.wall, B.wall) * R, a), e = W / R;
   const n = h(A.closed, B.closed) * Math.exp(h(A.lnSwept, B.lnSwept)) / (W * (1 + 2 * e + 2 * e * e));
   const G = (d: number) => d < 0 ? W * Math.exp(d / W) : W, g = (d: number) => d < 0 ? Math.exp(d / W) : 0;
@@ -167,10 +145,9 @@ export function walkHii(g: HiiRegion, o: readonly number[], v: readonly number[]
   out.knots++;
   while (q.t < far - 1e-9 * reach) {
     const p = px(q.t);
-    // Free run while the front is far; near it, a step the map can bend over.
     const fine = Math.max(accuracy * texel * q.r, p, minStep);
     let t = q.t + Math.min(Math.max(free * Math.abs(q.R - q.r), fine), 0.35 * Math.max(q.r, 0.4 * q.R));
-    if (q.t < mid && t > mid) t = mid;            // r(t) turns here
+    if (q.t < mid && t > mid) t = mid;
     t = Math.min(t, far);
     const e = hiiKnot(g, o, v, t, px(t));
     out.knots++;

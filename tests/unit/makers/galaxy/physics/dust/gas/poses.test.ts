@@ -16,7 +16,6 @@ it('poses the 24 Earth windows with a level horizon', () => {
   const w = earthWindows();
   expect(w).toHaveLength(24);
   expect(new Set(w.map(x => x.name)).size).toBe(24);
-  // l = 0, b = 0 matches the inside-disc pose of dust.spec.ts.
   skyQuat(0, 0).forEach((v, i) => expect(v).toBeCloseTo([0.5, -0.5, 0.5, 0.5][i]!, 12));
   expect(Math.hypot(...skyQuat(30, -20))).toBeCloseTo(1, 12);
 });

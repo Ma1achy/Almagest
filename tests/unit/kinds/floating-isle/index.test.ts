@@ -11,7 +11,6 @@ it('hangs the old maker\'s pieces, and none where a world does not ask for them 
 it('its boxes hold the whole skin, meet with no gap, and lie within their reach', () => {
   for (const i of [large, small]) {
     const boxes = boxesOf(i), made = boxes.map(b => mesh(b, 8)); expect(boxes.length).toBeGreaterThan(i === large ? 10 : 0);
-    // Every edge between two triangles is shared once the boxes are laid together; points by their place on the ground's axes.
     const edges = new Map<string, number>(), seen = new Set<string>(); let worst = 0;
     made.forEach((m, k) => {
       const f = new Float32Array(m.words.buffer), at = (v: number) => [0, 1, 2].map(c => f[5 * v + c]!), b = boxes[k]!, name = (v: number) => at(v).map((x, c) => Math.round((x + b.mid[c]!) / (b.sideM * 2e-4))).join();

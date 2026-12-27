@@ -1,19 +1,19 @@
 // #import ../noise.wgsl
 // #import ../layer.wgsl
 // A disc under gas that still falls in (photoreal/tools/objects/discs-systems/field.py: noise, sheared, surface, infall, dens, step_size; transfer.py: march), line by line: starlight scattered once along each
-// ray, light scattered many times and the warmth of the dust from tables (kinds/young-disc/belts/field.ts), and what all of it takes away. Lengths in au; densities in g/cm2 along an au.
+// ray, light scattered many times and the warmth of the dust from tables (kinds/young-disc/belts/field.gpu.ts), and what all of it takes away. Lengths in au; densities in g/cm2 along an au.
 struct Field {
-  near: vec4f, right: vec4f, up: vec4f, fwd: vec4f,   // as in march.wgsl
+  near: vec4f, right: vec4f, up: vec4f, fwd: vec4f,
   star: vec4f, warm: vec4f, unit: vec4f,              // light at 1 au and how far dust goes; h nu / k over 5772 K and the inner edge; light of 1 and a step's length
-  wide: vec4f,       // small and large column, radius, its power
-  tall: vec4f,       // height at 100 au, its power, large grains' share of it, radius of the large grains
-  hole: vec4f,       // of a cavity: radius, what is left; sharpness of the large grains' edge; strength of the texture
-  fall: vec4f,       // gas that falls in: how far, how dense, radius it lands at, shape of its two openings
-  optics: array<vec4f, 6>,   // k_abs, k_sca, g of small, then of large grains, for each band
+  wide: vec4f,
+  tall: vec4f,
+  hole: vec4f,
+  fall: vec4f,
+  optics: array<vec4f, 6>,
   gaps: array<vec4f, 12>,
-  columns: vec4f, many: vec4f, heat: vec4f,   // of each table: radii after its first even part (or in all), directions from the pole, round, the angles' own stretch
-  turn: vec4u,       // passes done, first row, gaps, 1: cold sand alone
-  seed: vec4f,       // of the texture; root of its height over radius at .3 of it
+  columns: vec4f, many: vec4f, heat: vec4f,
+  turn: vec4u,
+  seed: vec4f,
 }
 @group(0) @binding(0) var<uniform> m: Field;
 @group(0) @binding(1) var columns_t: texture_3d<f32>;
@@ -59,7 +59,6 @@ fn infall(fr: f32, fmu: f32) -> f32 {
   m0 = clamp(m0, 1e-5, 1.0); let den = 1.0 + (3.0 * m0 * m0 - 1.0) / fx; let fv = m.fall.y * pow(fx, -1.5) / sqrt(1.0 + min(mu / m0, 1.0)) / max(den, 0.08);
   let fR = fr * sqrt(max(1.0 - mu * mu, 0.0)); let fc = min(fr * mu / (m.fall.w * pow(fR, 1.5) + 1e-9), 1000.0); let fe = fr / m.fall.x; return fv * (1.0 / (1.0 + pow(fc, 10.0)) + 2e-3) * exp(-min(fe * fe, 80.0));
 }
-// Small and large grains at a point.
 fn dens(dp: vec3f) -> vec2f {
   let dr = length(dp); if (dr < m.warm.w * 0.75 || dr > m.star.w) { return vec2f(0.0); }
   var env = 0.0; let rough = m.hole.w; if (m.fall.y > 0.0) { env = infall(dr, dp.z / dr); }
@@ -73,21 +72,18 @@ fn dens(dp: vec3f) -> vec2f {
   if (rough > 0.0 && both.x > 0.0) { thin *= max(1.0 + rough * (0.6 + 0.35 * abs(zz)) * sheared(dR, atan2(dp.y, dp.x), dp.z, dh / dR), 0.15); }
   let dl = dh * m.tall.z; let zl = dp.z / dl; return vec2f(both.x * thin / (2.5066283 * dh) + env, select(0.0, both.y * exp(-0.5 * min(zl * zl, 80.0)) / (2.5066283 * dl), abs(zl) < 7.0));
 }
-// A share of the way over which density can change.
 fn step_size(tp: vec3f, fine: f32, sand: bool) -> f32 {
   let tR = length(tp.xy); let tr = length(tp); let th = m.tall.x * pow(max(tR, 0.3 * tr) / 100.0, m.tall.y); let off = abs(tp.z); var ts = th + 0.5 * max(off - 3.0 * th, 0.0);
   if (sand) { let tl = th * m.tall.z; ts = min(ts, tl + 0.35 * max(off - 3.0 * tl, 0.0)); }
   ts = min(ts, 0.25 * tr); if (tR < 3.0 * m.warm.w) { ts = min(ts, 0.15 * m.warm.w + 0.4 * abs(tR - m.warm.w)); }
   return fine * ts + 1e-5;
 }
-// Where a place lies among the points of a table: radii even to twice the inner edge and then in equal ratios; directions crowded at the disc's plane.
 fn stretch(e: f32, own: f32) -> f32 { return asinh(1.5707963 / (own * m.seed.y)) * e; }
 fn angle_at(ae: f32, an: f32, ak: f32) -> f32 { return 1.5707963 + ak * m.seed.y * sinh(stretch(-1.0 + 2.0 * ae / an, ak)); }
 fn angle_of(at: f32, an: f32, ak: f32) -> f32 { return (asinh((at - 1.5707963) / (ak * m.seed.y)) / stretch(1.0, ak) + 1.0) * 0.5 * an; }
 fn column_radius(ci: f32) -> f32 { let c2 = 2.0 * m.warm.w; return select(c2 * pow(m.star.w / c2, (ci - 59.0) / (m.columns.x - 1.0)), m.warm.w * 0.6 + (c2 - m.warm.w * 0.6) * ci / 59.0, ci <= 59.0); }
 fn field_wall(wi: f32, wn: f32) -> f32 { let w1 = floor(wn / 5.0); let w2 = 2.0 * m.warm.w; return select(w2 * pow(m.star.w / w2, (wi - w1) / (wn - w1)), 0.75 * m.warm.w + (w2 - 0.75 * m.warm.w) * wi / w1, wi <= w1); }
 fn middle(mi: f32, mn: f32) -> f32 { return sqrt(field_wall(mi, mn) * field_wall(mi + 1.0, mn)); }
-// Cells' middles: radius and direction as places in a table of n and nt.
 fn among(br: f32, bt: f32, bg: vec4f) -> vec2f {
   let b2 = 2.0 * m.warm.w; let b1 = floor(bg.x / 5.0); let be = select(b1 + (bg.x - b1) * log(br / b2) / log(m.star.w / b2), b1 * (br - 0.75 * m.warm.w) / (b2 - 0.75 * m.warm.w), br <= b2);
   var bi = clamp(floor(be), 0.0, bg.x - 1.0); if (br < middle(bi, bg.x)) { bi -= 1.0; } bi = clamp(bi, 0.0, bg.x - 2.0); let ba = clamp((br - middle(bi, bg.x)) / (middle(bi + 1.0, bg.x) - middle(bi, bg.x)), 0.0, 1.0);
@@ -119,7 +115,6 @@ fn along(q0: vec3f, d: vec3f, s0: f32, s1: f32) -> Told {
     if (!sand) {
       let c = exp(textureSampleLevel(columns_t, smooth_, vec3f(round + 0.5 / m.columns.z, (columns_among(r, th).yx + 0.5) / vec2f(m.columns.y + 1.0, m.columns.x + 59.0)), 0.0).xy);
       src += m.star.xyz / r2 * exp(-min(c.x * (ka + ks) + c.y * (la + ls), vec3f(80.0))) * (ss * field_hg(vec3f(-ca), kg) + sb * field_hg(vec3f(-ca), lg));
-      // The stored light is one lobe about its own flux; scattered with g it is, exactly, a lobe g times as sharp.
       let where_ = vec3f(round + 0.5 / m.many.z, (among(r, th, m.many).yx + 0.5) / m.many.yx); let to = vec3f(-ca, -((p.x * d.x + p.y * d.y) * p.z / R - R * d.z) / r, (p.y * d.x - p.x * d.y) / R);
       let f0 = textureSampleLevel(many0, smooth_, where_, 0.0); let f1 = textureSampleLevel(many1, smooth_, where_, 0.0); let f2 = textureSampleLevel(many2, smooth_, where_, 0.0);
       let j = exp(vec3f(f0.x, f1.x, f2.x)); let sharp = vec3f(length(f0.yzw), length(f1.yzw), length(f2.yzw)); let lean = vec3f(dot(f0.yzw, to), dot(f1.yzw, to), dot(f2.yzw, to)) / max(sharp, vec3f(1e-12)); let q = min(sharp, vec3f(0.98));
@@ -127,7 +122,6 @@ fn along(q0: vec3f, d: vec3f, s0: f32, s1: f32) -> Told {
     }
     let T = textureSampleLevel(heat_t, smooth_, vec3f(0.5, (among(r, th, m.heat).yx + 0.5) / m.heat.yx), 0.0).x; let B = field_glow(max(T, 3.0)); let take = sl.x * ka + sl.y * la;
     if (sand && sl.y > 0.0) {
-      // Scattered glow among large grains: a slab along the local upright.
       let col = surface(R); var w = sb * (1.0 - lg) + ss * (1.0 - kg); w = w / (w + take); let tv = col.y * (la + ls * (1.0 - lg)) + col.x * ka; let hl = m.tall.x * pow(R / 100.0, m.tall.y) * m.tall.z;
       src += B * (take + select(vec3f(0.0), (ss + sb) * slab_j(0.5 * tv * above(abs(p.z) / (1.41421356 * hl)), tv, w), ls > 0.5 * la));
     } else { src += B * take; }

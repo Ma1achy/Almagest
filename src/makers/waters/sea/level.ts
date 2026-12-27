@@ -1,6 +1,6 @@
 import { phase, rate, seconds, YEAR_S, type Moment } from '../../../universe/time/clock';
 import { clamp, noise, sat, smooth } from '../../land/noise';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { periodOf, type StarSystem } from '../../../universe/systems/record';
 import { tideAt, type TideReading } from './tides';
 
@@ -119,7 +119,7 @@ export function seasonalStorageOffsetM(inputs: LevelInputs, yearTurn: number): {
 // source: Pugh 1987 inverse barometer (-deltaP / (rho g)) + coastal wind setup tau_w L_shelf / (rho g H_shelf)
 export function stormSurgeAt(
   inputs: LevelInputs,
-  dir: V3,
+  dir: Vector3,
   climate: LocalClimateForLevel,
   shoreNormalEast: number,
   shoreNormalNorth: number,
@@ -151,7 +151,7 @@ export function stormSurgeAt(
 
 export function seasonalFloodOffsetM(
   inputs: LevelInputs,
-  dir: V3,
+  dir: Vector3,
   climate: LocalClimateForLevel,
   inlandKind: InlandWaterHit['kind'],
   baseDepthM: number,
@@ -193,12 +193,12 @@ export function waterTableHeightM(
 const POOL_REACH_M = 6;
 
 export function tidePoolAt(
-  bedAt: (d: V3) => number,
+  bedAt: (d: Vector3) => number,
   seaStillLevelM: number,
   tide: TideReading,
-  dir: V3,
-  east: V3,
-  north: V3,
+  dir: Vector3,
+  east: Vector3,
+  north: Vector3,
   radiusM: number,
 ): { hasPool: boolean; poolLevelM: number; poolDepthM: number } {
   const none = { hasPool: false, poolLevelM: seaStillLevelM, poolDepthM: 0 };
@@ -210,7 +210,7 @@ export function tidePoolAt(
   const a = POOL_REACH_M / radiusM;
   for (let k = 0; k < 8 && rimM > bedM; k++) {
     const c = a * Math.cos(k * Math.PI / 4), s = a * Math.sin(k * Math.PI / 4);
-    const p: V3 = [dir[0] + east[0] * c + north[0] * s, dir[1] + east[1] * c + north[1] * s, dir[2] + east[2] * c + north[2] * s];
+    const p: Vector3 = [dir[0] + east[0] * c + north[0] * s, dir[1] + east[1] * c + north[1] * s, dir[2] + east[2] * c + north[2] * s];
     const l = Math.hypot(...p);
     rimM = Math.min(rimM, bedAt([p[0] / l, p[1] / l, p[2] / l]));
   }
@@ -219,7 +219,7 @@ export function tidePoolAt(
 
 export function levelAt(
   inputs: LevelInputs,
-  dir: V3,
+  dir: Vector3,
   bedHeightM: number,
   shoreNormalEast: number,
   shoreNormalNorth: number,

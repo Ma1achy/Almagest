@@ -1,28 +1,28 @@
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 
 export interface Relief { cells: number; halves: readonly [number, number]; h: readonly [Float32Array, Float32Array]; high: number }
-export type LocalRelief = Relief & { up: V3; east: V3; north: V3; zero: number };
-export interface Sun { way: V3; light: number }
+export type LocalRelief = Relief & { up: Vector3; east: Vector3; north: Vector3; zero: number };
+export interface Sun { way: Vector3; light: number }
 export interface Draft { form: number; sunlit: number; depth: number; spread: number; frame: number; hour: number; score: number }
-export interface Stand { wait: number; place: V3; high: number; heading: number; pitch: number; sunUp: number; sunOff: number; draft: Draft }
+export interface Stand { wait: number; place: Vector3; high: number; heading: number; pitch: number; sunUp: number; sunOff: number; draft: Draft }
 export interface Ground {
-  near: V3; reachM: number; pole: V3; radiusM: number; height: (d: V3, cellM: number) => number;
+  near: Vector3; reachM: number; pole: Vector3; radiusM: number; height: (d: Vector3, cellM: number) => number;
   suns: (seconds: number) => readonly Sun[]; dayS: number;
   air: number; half: number; seed: number; fixed?: boolean; now?: boolean; relief?: LocalRelief; lifts?: readonly number[];
 }
 
-export interface StandJob<T> extends Omit<Ground, 'suns' | 'height'> { land: T | null; ways: V3[][]; lights: number[]; most: number }
+export interface StandJob<T> extends Omit<Ground, 'suns' | 'height'> { land: T | null; ways: Vector3[][]; lights: number[]; most: number }
 
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], add = (a: V3, b: V3, t = 1): V3 => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t], cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)), DEG = 180 / Math.PI;
+const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], add = (a: Vector3, b: Vector3, t = 1): Vector3 => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t], cross = (a: Vector3, b: Vector3): Vector3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a: Vector3): Vector3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)), DEG = 180 / Math.PI;
 export const bell = (x: number, a: number, b: number, w: number) => Math.exp(-((Math.max(a - x, 0, x - b) / w) ** 2));
-export interface Beside { dir: V3; up: V3; score: number; phase: number }
+export interface Beside { dir: Vector3; up: Vector3; score: number; phase: number }
 // source: tools/light/choose.py on cloud/light-everywhere
-export function beside(o: { from: V3; suns: readonly V3[]; pole: V3; ring?: boolean; behind?: readonly V3[]; half: number; wide?: number }): Beside {
+export function beside(o: { from: Vector3; suns: readonly Vector3[]; pole: Vector3; ring?: boolean; behind?: readonly Vector3[]; half: number; wide?: number }): Beside {
   const s = o.suns[0], pole = unit(o.pole); if (!s) return { dir: unit(o.from), up: pole, score: 0, phase: 0 };
   const n = 600, wide = o.wide ?? 1.6; let best: Beside | undefined;
   for (let i = 0; i <= n; i++) {
-    const z = 1 - 2 * (i + .5) / n, q = Math.sqrt(Math.max(0, 1 - z * z)), a = 2.399963229728653 * i, dir = i === n ? unit(o.from) : [q * Math.cos(a), q * Math.sin(a), z] as V3, phase = Math.acos(clamp(dot(dir, s), -1, 1)) * DEG;
+    const z = 1 - 2 * (i + .5) / n, q = Math.sqrt(Math.max(0, 1 - z * z)), a = 2.399963229728653 * i, dir = i === n ? unit(o.from) : [q * Math.cos(a), q * Math.sin(a), z] as Vector3, phase = Math.acos(clamp(dot(dir, s), -1, 1)) * DEG;
 
     const tilt = dot(dir, pole), up = Math.abs(tilt) < .93 ? unit(add(pole, dir, -tilt)) : unit(cross(dir, s)), right = cross(dir, up);
 
@@ -34,7 +34,7 @@ export function beside(o: { from: V3; suns: readonly V3[]; pole: V3; ring?: bool
   }
   return best!;
 }
-export function reliefAbout(middle: V3, pole: V3, radiusM: number, height: (d: V3, cellM: number) => number, reachM: number, cells = 96): LocalRelief {
+export function reliefAbout(middle: Vector3, pole: Vector3, radiusM: number, height: (d: Vector3, cellM: number) => number, reachM: number, cells = 96): LocalRelief {
   const up = unit(middle), east = unit(Math.abs(dot(up, pole)) < .999 ? cross(pole, up) : cross([up[1], up[2], up[0]], up)), north = cross(up, east), zero = height(up, 2 * reachM / cells), halves = [reachM, 9 * reachM] as const; let high = 0;
   const h = halves.map(half => { const g = new Float32Array(cells * cells); for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) { const x = ((i + .5) / cells * 2 - 1) * half, y = ((j + .5) / cells * 2 - 1) * half; g[j * cells + i] = height(unit(add(add(up, east, x / radiusM), north, y / radiusM)), 2 * half / cells) - zero - (x * x + y * y) / (2 * radiusM); high = Math.max(high, g[j * cells + i]!); } return g; });
   return { cells, halves, h: [h[0]!, h[1]!], high, up, east, north, zero };
@@ -44,15 +44,15 @@ function at(r: Relief, x: number, y: number): number {
   return (g[o]! * (1 - p) + g[o + 1]! * p) * (1 - q) + (g[o + n]! * (1 - p) + g[o + n + 1]! * p) * q;
 }
 const cellAt = (r: Relief, x: number, y: number) => 2 * (Math.max(Math.abs(x), Math.abs(y)) < r.halves[0] * .97 ? r.halves[0] : r.halves[1]) / r.cells;
-function free(r: Relief, x: number, y: number, z: number, s: V3): boolean {
+function free(r: Relief, x: number, y: number, z: number, s: Vector3): boolean {
   let t = cellAt(r, x, y) * .7; for (let i = 0; i < 48; i++) { const px = x + s[0] * t, py = y + s[1] * t, pz = z + s[2] * t; if (pz > r.high || Math.abs(px) > r.halves[1] || Math.abs(py) > r.halves[1]) return true; const gap = pz - at(r, px, py); if (gap < 0) return false; t += Math.max(gap * .8, cellAt(r, px, py) * .6); }
   return true;
 }
 const DW = 48, DH = 30;
-export function draft(r: Relief, eye: V3, heading: number, pitch: number, half: number, suns: readonly Sun[], air: number): Draft {
+export function draft(r: Relief, eye: Vector3, heading: number, pitch: number, half: number, suns: readonly Sun[], air: number): Draft {
   const none = { form: 0, sunlit: 0, depth: 0, spread: 0, frame: 0, hour: 0, score: 0 }, main = suns[0]; if (!main) return none;
   const off = Math.abs(((Math.atan2(main.way[1], main.way[0]) * DEG - heading + 540) % 360) - 180), high = Math.asin(clamp(main.way[2], -1, 1)) * DEG; if (off > 140 || high > 38) return none;
-  const a = heading / DEG, b = pitch / DEG, f: V3 = [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)], right: V3 = [Math.sin(a), -Math.cos(a), 0], up = cross(right, f), tan = Math.tan(half), light = new Float32Array(DW * DH).fill(NaN), far = new Float32Array(DW * DH).fill(Infinity);
+  const a = heading / DEG, b = pitch / DEG, f: Vector3 = [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)], right: Vector3 = [Math.sin(a), -Math.cos(a), 0], up = cross(right, f), tan = Math.tan(half), light = new Float32Array(DW * DH).fill(NaN), far = new Float32Array(DW * DH).fill(Infinity);
   const whole = suns.reduce((n, s) => n + s.light * Math.max(s.way[2], .02), 0), sky = Math.max(.06, air) * whole; let lit = 0, land = 0;
   for (let j = 0; j < DH; j++) for (let i = 0; i < DW; i++) {
     const x = ((i + .5) / DW * 2 - 1) * tan * DW / DH, y = (1 - (j + .5) / DH * 2) * tan, d = unit(add(add(f, right, x), up, y)); let t = 2, last = 0;
@@ -77,15 +77,15 @@ export function draft(r: Relief, eye: V3, heading: number, pitch: number, half: 
   const w = { form: 1.4, sunlit: 1, depth: 1, spread: 1, frame: 1, hour: .8 } as const; let n = 0, s = 0; for (const k of Object.keys(w) as (keyof typeof w)[]) { n += w[k]; s += w[k] * Math.log(Math.max(o[k], .03)); } o.score = Math.exp(s / n); return o;
 }
 export function stand(g: Ground, n = 3): Stand[] {
-  const r = g.relief ?? reliefAbout(g.near, g.pole, g.radiusM, g.height, g.reachM); let state = (g.seed >>> 0) % 2147483646 + 1; const rnd = () => (state = state * 48271 % 2147483647) / 2147483647, local = (v: V3): V3 => [dot(v, r.east), dot(v, r.north), dot(v, r.up)];
+  const r = g.relief ?? reliefAbout(g.near, g.pole, g.radiusM, g.height, g.reachM); let state = (g.seed >>> 0) % 2147483646 + 1; const rnd = () => (state = state * 48271 % 2147483647) / 2147483647, local = (v: Vector3): Vector3 => [dot(v, r.east), dot(v, r.north), dot(v, r.up)];
 
   const steps = 192, when: { t: number; suns: Sun[]; up: number }[] = [], sunsAt = (t: number) => g.suns(t).map(s => ({ way: local(s.way), light: s.light })), up = (s: readonly Sun[]) => s[0] ? Math.asin(clamp(s[0].way[2], -1, 1)) * DEG : -90, now = sunsAt(0);
   if (g.now || !Number.isFinite(g.dayS)) when.push({ t: 0, suns: now, up: up(now) });
   else { let before = up(now); for (let i = 1; i <= steps; i++) { const t = i / steps * g.dayS, s = sunsAt(t), u = up(s); for (const h of [5, 11, 20]) if ((before - h) * (u - h) <= 0 && before !== u) { const x = t - (u - h) / (u - before) * g.dayS / steps, q = sunsAt(x); when.push({ t: x, suns: q, up: up(q) }); } before = u; }
     if (!when.length) { let best = { t: 0, suns: now, up: up(now) }; for (let i = 0; i < steps; i++) { const s = sunsAt(i / steps * g.dayS), u = up(s); if (Math.abs(u - 12) < Math.abs(best.up - 12)) best = { t: i / steps * g.dayS, suns: s, up: u }; } when.push(best); } }
 
-  const spots: V3[] = [[0, 0, 0]]; if (!g.fixed) { const all = Array.from({ length: 160 }, () => { const q = g.reachM * .8 * Math.sqrt(rnd()), a = 2 * Math.PI * rnd(), x = q * Math.cos(a), y = q * Math.sin(a), w = g.reachM * .08; return { p: [x, y, 0] as V3, v: at(r, x, y) - (at(r, x + w, y) + at(r, x - w, y) + at(r, x, y + w) + at(r, x, y - w)) / 4 }; }).sort((a, b) => b.v - a.v); for (const c of all) if (spots.length < 6 && spots.every(s => Math.hypot(s[0] - c.p[0], s[1] - c.p[1]) > .22 * g.reachM)) spots.push(c.p); }
-  const lifts = g.lifts ?? [1.7], tried: Stand[] = [], ask = (spot: V3, w: (typeof when)[number], heading: number, pitch: number, lift: number) => { const z = at(r, spot[0], spot[1]) + lift, d = draft(r, [spot[0], spot[1], z], heading, pitch, g.half, w.suns, g.air), way = w.suns[0]!.way, off = Math.abs(((Math.atan2(way[1], way[0]) * DEG - heading + 540) % 360) - 180); tried.push({ wait: w.t, place: unit(add(add(r.up, r.east, spot[0] / g.radiusM), r.north, spot[1] / g.radiusM)), high: lift, heading: ((heading % 360) + 360) % 360, pitch, sunUp: w.up, sunOff: off, draft: d }); return d.score; };
+  const spots: Vector3[] = [[0, 0, 0]]; if (!g.fixed) { const all = Array.from({ length: 160 }, () => { const q = g.reachM * .8 * Math.sqrt(rnd()), a = 2 * Math.PI * rnd(), x = q * Math.cos(a), y = q * Math.sin(a), w = g.reachM * .08; return { p: [x, y, 0] as Vector3, v: at(r, x, y) - (at(r, x + w, y) + at(r, x - w, y) + at(r, x, y + w) + at(r, x, y - w)) / 4 }; }).sort((a, b) => b.v - a.v); for (const c of all) if (spots.length < 6 && spots.every(s => Math.hypot(s[0] - c.p[0], s[1] - c.p[1]) > .22 * g.reachM)) spots.push(c.p); }
+  const lifts = g.lifts ?? [1.7], tried: Stand[] = [], ask = (spot: Vector3, w: (typeof when)[number], heading: number, pitch: number, lift: number) => { const z = at(r, spot[0], spot[1]) + lift, d = draft(r, [spot[0], spot[1], z], heading, pitch, g.half, w.suns, g.air), way = w.suns[0]!.way, off = Math.abs(((Math.atan2(way[1], way[0]) * DEG - heading + 540) % 360) - 180); tried.push({ wait: w.t, place: unit(add(add(r.up, r.east, spot[0] / g.radiusM), r.north, spot[1] / g.radiusM)), high: lift, heading: ((heading % 360) + 360) % 360, pitch, sunUp: w.up, sunOff: off, draft: d }); return d.score; };
   if (!when.some(w => w.suns.length)) return [];
   const some = when.filter(w => w.suns.length).slice(0, 6), jobs = spots.flatMap(s => some.flatMap(w => { const a = Math.atan2(w.suns[0]!.way[1], w.suns[0]!.way[0]) * DEG; return [-95, -50, 50, 95].flatMap(q => lifts.map(l => [s, w, a + q, l] as const)); }));
   while (jobs.length > 96) jobs.splice(Math.floor(rnd() * jobs.length), 1);
@@ -95,4 +95,4 @@ export function stand(g: Ground, n = 3): Stand[] {
   const out: Stand[] = []; for (const t of order()) { if (t.draft.score > 0 && out.every(o => o.wait !== t.wait || Math.abs(((o.heading - t.heading + 540) % 360) - 180) > 30 || Math.hypot(...add(o.place, t.place, -1)) * g.radiusM > .2 * g.reachM)) out.push(t); if (out.length === n) break; }
   return out;
 }
-export function lookOf(s: Stand, pole: V3): V3 { const up = s.place, east = unit(Math.abs(dot(up, pole)) < .999 ? cross(pole, up) : cross([up[1], up[2], up[0]], up)), north = cross(up, east), a = s.heading / DEG, b = s.pitch / DEG; return unit(add(add(up.map(x => x * Math.sin(b)) as V3, east, Math.cos(a) * Math.cos(b)), north, Math.sin(a) * Math.cos(b))); }
+export function lookOf(s: Stand, pole: Vector3): Vector3 { const up = s.place, east = unit(Math.abs(dot(up, pole)) < .999 ? cross(pole, up) : cross([up[1], up[2], up[0]], up)), north = cross(up, east), a = s.heading / DEG, b = s.pitch / DEG; return unit(add(add(up.map(x => x * Math.sin(b)) as Vector3, east, Math.cos(a) * Math.cos(b)), north, Math.sin(a) * Math.cos(b))); }

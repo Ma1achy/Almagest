@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { computePipeline } from '../../../../src/engine/gpu/pipelines';
+import { computePipeline } from '../../../../src/engine/gpu/pipelines.gpu';
 
 const turn = () => new Promise(r => setTimeout(r, 0));
 function slow() {

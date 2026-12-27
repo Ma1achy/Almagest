@@ -1,9 +1,9 @@
 import { gasAt } from '../../../../../src/kinds/planet/giants/profile';
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../../../../src/core/math/cube';
-import type { V3 } from '../../../../../src/core/light/sunlight';
-import { globe } from '../../../../../src/kinds/planet/living/globe';
-import { WORLDS } from '../../../../../src/kinds/planet/living/record';
+import type { Vector3 } from '../../../../../src/core/light/sunlight';
+import { globe } from '../../../../../src/engine/worlds/living/globe';
+import { WORLDS } from '../../../../../src/engine/worlds/living/record';
 import { climateFromGlobe, weatherWorldFromPlanet } from '../../../../../src/kinds/planet/living/air/weather-climate';
 import {
   activeStormsAt,
@@ -34,7 +34,7 @@ import { EARTH, JUPITER, MARS, TITAN, earthClimate, marsClimate, noGround } from
 import { catalogueSample } from '../../../search/field/catalogue';
 
 
-function lonLatDir(lonDeg: number, latDeg: number): V3 {
+function lonLatDir(lonDeg: number, latDeg: number): Vector3 {
   const lon = (lonDeg * Math.PI) / 180;
   const lat = (latDeg * Math.PI) / 180;
   return [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
@@ -131,7 +131,6 @@ describe('world weather: climate mean agreement', () => {
       let sumCloud = 0;
 
       for (let i = 0; i < sampleCount; i++) {
-        // Prime-stride hour offset samples all phases of day and year evenly
         const t = steps(((i + 0.5) / sampleCount) * spanS + (i * 5.37) * 3600);
         const res = weatherAt(world, climate, dir, 10, t, { includeGusts: false });
         expect(res.ok).toBe(true);
@@ -172,7 +171,6 @@ describe('world weather: seam-free cube faces and poles', () => {
     if (!tileRes.ok) return;
     const tile = tileRes.value;
 
-    // Shared edge between face 0 (+x) at u=+1 and face 2 (+y) at v=+1
     for (let k = -3; k <= 3; k++) {
       const s = k / 4;
       const dA = direction(0, 1 - 1e-7, s);
@@ -191,15 +189,14 @@ describe('world weather: seam-free cube faces and poles', () => {
       }
     }
 
-    // Continuity right across North Pole and South Pole in 3D velocity, pressure, temperature
     for (const poleSign of [1, -1]) {
-      const poleDir: V3 = [0, 0, poleSign];
+      const poleDir: Vector3 = [0, 0, poleSign];
       const poleSample = weatherAt(EARTH, earthClimate, poleDir, 1000, t, { includeGusts: false });
       expect(poleSample.ok).toBe(true);
       if (!poleSample.ok) continue;
 
       const eps = 0.008;
-      const ringDirs: V3[] = [
+      const ringDirs: Vector3[] = [
         [eps, 0, poleSign * Math.sqrt(1 - eps * eps)],
         [-eps, 0, poleSign * Math.sqrt(1 - eps * eps)],
         [0, eps, poleSign * Math.sqrt(1 - eps * eps)],
@@ -371,7 +368,6 @@ describe('world weather: one unified wind, terrain, clouds, lightning, dust, and
       expect(titanThunder!.arrivalDelayS).toBeGreaterThan(earthThunder!.arrivalDelayS * 1.4);
     }
 
-    // Martian dust storms
     const marsStorms = activeStormsAt(MARS, marsClimate, steps(90 * 86400));
     expect(marsStorms.ok).toBe(true);
     if (marsStorms.ok) {
@@ -384,7 +380,6 @@ describe('world weather: one unified wind, terrain, clouds, lightning, dust, and
       }
     }
 
-    // Banded giant jets & drifting spots
     const jupStorms0 = activeStormsAt(JUPITER, noGround, steps(0));
     const jupStorms10 = activeStormsAt(JUPITER, noGround, steps(10 * 86400));
     expect(jupStorms0.ok && jupStorms10.ok).toBe(true);
@@ -457,7 +452,7 @@ describe('world weather: multi-level tiles (globe, region, place), far-near agre
     expect(Math.abs(sumGlobeT / count - sumRegionT / count)).toBeLessThan(1.5);
     expect(Math.abs(sumGlobeP / count - sumRegionP / count)).toBeLessThan(350);
 
-    const probeDirs: V3[] = [];
+    const probeDirs: Vector3[] = [];
     for (let k = 0; k < 64; k++) {
       const u = placeTile.value.uMin + ((placeTile.value.uMax - placeTile.value.uMin) * ((k % 8) + 0.5)) / 8;
       const v = placeTile.value.vMin + ((placeTile.value.vMax - placeTile.value.vMin) * (Math.floor(k / 8) + 0.5)) / 8;

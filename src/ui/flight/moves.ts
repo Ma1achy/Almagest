@@ -66,7 +66,7 @@ function stuck(s: BareSession, steer: BareSteer) {
 
 const FORMS = 'Use go star [X Y] | go UnS-NUMBER | go BODY [LAT LON] | go LAT LON | go ground | go land | go galaxy [X Y]';
 
-export async function go(s: BareSession, steer: BareSteer, waits: Waits, args: string[], within: number, settles = true) {
+export async function goToPlace(s: BareSession, steer: BareSteer, waits: Waits, args: string[], within: number, settles = true) {
   const before = whereOf(s, steer), mostMs = within * 1000;
   const [first = usage(FORMS), ...rest] = args, low = first.toLowerCase();
   const bodyNamed = (name: string) => s.travel?.targets.find(b => b.id.toLowerCase() === name || b.name.toLowerCase() === name);

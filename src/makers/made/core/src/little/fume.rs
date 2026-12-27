@@ -1,13 +1,10 @@
-//! Fire and smoke: soft balls of gas, each with a density, a warmth and a share of soot or steam, roughened by noise and marched. Fire gives light by the true law of heat times how thick its soot is;
-//! smoke is lit by the sun through itself and by the fires near it. ROUGH: light scatters once, and what scatters again is added as an even share.
 use super::{globe::{ball, Far, Seen, Sun}, mats::*, math::*};
-#[derive(Clone, Copy)] pub struct Puff { pub p: V, pub r: f64, /** per metre at the middle */ pub thick: f64, /** K; under 700 it gives no light one sees */ pub hot: f64, /** share of light thrown on, not taken in */ pub white: f64 }
+#[derive(Clone, Copy)] pub struct Puff { pub p: V, pub r: f64,   pub thick: f64, /** K; under 700 it gives no light one sees */ pub hot: f64,   pub white: f64 }
 pub struct Fume { pub puffs: Vec<Puff>, pub rough: f64, pub size: f64, pub seed: u32, pub fires: Vec<(V, f64, f64)>, pub steps: usize, pub sky: V, boxes: Vec<(V, f64, Vec<u32>)> }
 impl Fume {
     /// `rough`: how far noise eats into a ball; `size`: the largest lump, m; `fires`: place, klm in all, K.
-    pub fn new(puffs: Vec<Puff>, rough: f64, size: f64, fires: Vec<(V, f64, f64)>, sky: V, seed: u32) -> Fume { // groups of near balls, so that a ray asks few of them
+    pub fn new(puffs: Vec<Puff>, rough: f64, size: f64, fires: Vec<(V, f64, f64)>, sky: V, seed: u32) -> Fume {
         let mut order: Vec<u32> = (0..puffs.len() as u32).collect(); fn split(o: &mut [u32], p: &[Puff], out: &mut Vec<(V, f64, Vec<u32>)>) { if o.is_empty() { return } let (mut lo, mut hi) = (V::all(1e30), V::all(-1e30)); for &i in o.iter() { let q = p[i as usize]; lo = v(lo.0.min(q.p.0 - q.r), lo.1.min(q.p.1 - q.r), lo.2.min(q.p.2 - q.r)); hi = v(hi.0.max(q.p.0 + q.r), hi.1.max(q.p.1 + q.r), hi.2.max(q.p.2 + q.r)) } if o.len() <= 10 { out.push(((lo + hi) * 0.5, (hi - lo).len() * 0.5, o.to_vec())); return } let d = hi - lo; let ax = if d.0 >= d.1 && d.0 >= d.2 { 0 } else if d.1 >= d.2 { 1 } else { 2 }; o.sort_by(|a, b| p[*a as usize].p.at(ax).total_cmp(&p[*b as usize].p.at(ax))); let m = o.len() / 2; let (a, b) = o.split_at_mut(m); split(a, p, out); split(b, p, out) } let mut boxes = vec![]; split(&mut order, &puffs, &mut boxes); Fume { puffs, rough, size, seed, fires, steps: 70, sky, boxes } }
-    /// Balls met by a ray, with where it goes in and out.
     fn met(&self, o: V, d: V, far: f64) -> Vec<(f64, f64, u32)> { let mut l = vec![]; for (c, r, ids) in &self.boxes { if ball(o, d, *c, *r).map_or(true, |x| x.1 <= 0.0 || x.0 > far) { continue } for &i in ids { let q = &self.puffs[i as usize]; if let Some((a, e)) = ball(o, d, q.p, q.r) { if e > 0.0 && a < far { l.push((a.max(0.0), e.min(far), i)) } } } } l }
     fn dense(&self, p: V, l: &[(f64, f64, u32)], t: f64, fine: f64) -> (f64, f64, f64) { let (mut k, mut heat, mut wh) = (0.0, 0.0, 0.0); for &(a, e, i) in l { if t < a || t > e { continue } let q = &self.puffs[i as usize]; let x = (p - q.p).len() / q.r; if x >= 1.0 { continue } let n = if fine >= 0.0 { let z = self.size.min(q.r * 0.9); fbm((p - q.p * 0.0) / z, 5, 0.58, fine / z, self.seed) } else { 0.0 }; let y = 1.0 - x * x; let w = clamp(y * 1.6 - self.rough * (0.55 - n * 0.9) , 0.0, 1.0); let w = q.thick * w; k += w; heat += w * q.hot * (0.80 + 0.20 * y + 0.10 * n); wh += w * q.white } if k > 0.0 { (k, heat / k, wh / k) } else { (0.0, 0.0, 0.0) } }
     fn depth(&self, p: V, d: V) -> f64 { let l = self.met(p, d, 1e9); let mut s = 0.0; for &(a, e, i) in &l { let q = &self.puffs[i as usize]; let near = (p + d * (0.5 * (a + e)) - q.p).len() / q.r; s += q.thick * (e - a) * (1.0 - near * near).max(0.0) * (1.0 - 0.42 * self.rough) } s }
@@ -22,11 +19,8 @@ impl Far for Fume {
         if !any { return None } Some(Seen { light, through: V::all(t), near: first }) }
     fn shade(&self, _b: &Band, p: V, d: V) -> V { V::all((-self.depth(p, d)).exp()) }
 }
-/// Light a jet of this push gives, klm: a share of its power goes out as light (ROUGH; oil and solid burn bright with soot, hydrogen hardly).
 pub fn jet_light(thrust: f64, fuel: &str) -> f64 { let power = 0.5 * thrust * 2900.0; power * match fuel { "solid" => 1.1e-3, "oil" => 7e-4, "tar" => 4e-4, _ => 3e-5 } * 60.0 / 1000.0 }
-/// A burning jet from `p` along `d`, nozzle width 2r.
 pub fn jet(p: V, d: V, r: f64, len: f64, T: f64, seed: u64) -> Vec<Puff> { let mut q = R::new(seed, 3); let n = 34; (0..n).map(|i| { let k = i as f64 / (n - 1) as f64; let w = r * (0.9 + 1.3 * k + 0.7 * (k * 3.1).sin().max(0.0)); let s = k * len; let j = v(q.n(), q.n(), q.n()) * (r * 0.16 * k); Puff { p: p + d * s + j, r: w * 1.25, thick: 1.4 / r * (1.0 - k).powf(1.4), hot: mix(T, T * 0.68, k), white: 0.05 } }).collect() }
-/// Smoke inside a world's air: the air before it, the smoke, then what of the sky shows through. Two things that fill the same space cannot be sorted by their nearest point.
 pub struct Within { pub air: super::orb::Orb, pub fume: Fume }
 impl Far for Within {
     fn tell(&self) -> Option<Vec<f64>> { self.air.tell() }

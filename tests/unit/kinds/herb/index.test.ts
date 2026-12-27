@@ -2,17 +2,16 @@ import { expect, it } from 'vitest';
 import paints from '../../../../src/core/light/paints.json';
 import { back, slabOf } from '../../../../src/makers/stuffs/leaves';
 import { fieldsWith } from '../../../../src/engine/fields/near';
-import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/place';
+import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
 import { PLANTS } from '../../../../src/makers/flora/herbs/plants';
 import { slotsOf } from '../../../../src/makers/flora/herbs/slots';
 import { RIVER, WANTS } from '../../../../src/makers/flora/herbs/wants';
 import { wetness } from '../../../../src/makers/flora/wet';
 import { herb, type Bed, type Herb } from '../../../../src/kinds/herb/index';
 import { PLANT, type PlantId } from '../../../../src/kinds/herb/plants';
-import type { AnyKind, Item } from '../../../../src/engine/kind';
+import type { AnyKind, Item } from '../../../../src/engine/things/kind';
 
 const R = 6e6;
-/** A bank along y = 0: water on one side, ground that rises one in ten on the other. */
 const across = (d: readonly number[]) => Math.atan2(d[1]!, d[0]!) * R, bank = { height: (d: readonly number[]) => 90 + Math.max(0, 0.1 * across(d)), broken: () => 0, water: (d: readonly number[]) => across(d) < 0 ? 90 : null, depth: (d: readonly number[]) => Math.max(0, -0.1 * across(d)) };
 const climate = { id: 'mild', under: ['body'], fields: { owns: [{ id: 'mild', field: 'climate', value: () => Array.from({ length: 12 }, () => ({ kelvin: 283, rainMm: 2.2, wind: [0, 0, 0] })) }] } } as unknown as AnyKind;
 function grown(settings: Record<string, unknown>): Item<Bed, Herb>[] {

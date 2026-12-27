@@ -1,8 +1,9 @@
 import { noteFault } from '../../core/spawn';
-import { kinds, type FlatHost, type FlatLook } from '../debug-picture/pass';
+import { type FlatHost, type FlatLook } from '../debug-picture/pass.gpu';
+import { kinds } from '../debug-picture/draws';
 import type { FlatScene } from '../debug-picture/scene';
 import { NEAR_M } from '../debug-picture/view';
-import { computePipeline, renderPipeline } from '../gpu/pipelines';
+import { computePipeline, renderPipeline } from '../gpu/pipelines.gpu';
 import type { ItemTable } from './items';
 import { GRID, moved, rangeOf, readProbe, type LookValues } from './values';
 import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera/state';

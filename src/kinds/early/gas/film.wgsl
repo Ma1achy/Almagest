@@ -1,20 +1,19 @@
-// A finished picture of the early universe over the engine's own: glare of points, exposure and film of cloud/early-universe film.py. After first-gas.wgsl and young.wgsl.
+// source: cloud/early-universe film.py
 @group(1) @binding(0) var made: texture_2d<f32>;
 struct Tone {
-  size: vec2f, exposure: f32, depth: f32,   // depth of colour
-  halo: vec4f,                // share of a point's light that goes into its halo, all of the halo's kernel, points, width of the old picture
-  away: vec4f,                // how much of its width the screen shows, share of its light, 1: its edges fade to nothing
-  points: array<vec4f, 32>,   // two rows each: place as shares of the picture; light
+  size: vec2f, exposure: f32, depth: f32,
+  halo: vec4f,
+  away: vec4f,
+  points: array<vec4f, 32>,
 }
 @group(1) @binding(1) var<uniform> tone: Tone;
-// film.py, glare: a point of light with its wings, by distance in pixels of the old picture, 1600 wide.
+// source: cloud/early-universe film.py (glare)
 fn stars(p: vec2f) -> vec3f {
   let k = tone.halo.w / tone.size.x; let s = max(.55, .5 * k); var sum = vec3f(0.);
   for (var i = 0u; i < u32(tone.halo.z); i++) { let d = (p - tone.points[2u * i].xy * tone.size) * k; let r = dot(d, d); sum += tone.points[2u * i + 1u].xyz * (tone.halo.x * pow(1. + r / 1.44, -1.1) * exp(-r / (tone.halo.w * tone.halo.w)) / tone.halo.y + (1. - tone.halo.x) * exp(-.5 * r / (s * s)) / (6.2831853 * s * s)); }
   return sum;
 }
 @vertex fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2. - 1., 1. - f32(i & 2u) * 2., 0., 1.); }
-// The picture at a place of the screen. Seen from further off it is the mean of what a point of the screen covers.
 fn seen(pos: vec2f) -> vec3f {
   let n = vec2i(textureDimensions(made)); let top = n - 1; let zoom = tone.away.x; let e = (pos / tone.size - .5) * zoom; if (zoom != 1. && any(abs(e) >= vec2f(.5))) { return vec3f(0.); }
   let foot = zoom * vec2f(n) / tone.size; var c = vec3f(0.); let k = min(vec2i(ceil(foot)), vec2i(64)); let at = (e + .5) * vec2f(n);

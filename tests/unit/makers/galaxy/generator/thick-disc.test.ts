@@ -11,7 +11,6 @@ let upper: number[], lower: number[]; const sum = (v: readonly number[]) => v.re
 beforeAll(async () => {
   const b = readFileSync(new URL('../../../../../src/kinds/black-hole/hole-disc.wasm', import.meta.url)); useCore(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
   const d = DISCS.thick, disc = await makeTables(discOf('thick', d.massSun, d.eddington, 1)); disc.bands(null);
-  // The study's camera (kinds/black-hole/core/examples/picture.rs): its distances are isotropic ones, also in its time; two rays a side for each pixel.
   const { width: w, height: h, step, first } = known, far = 110, i = 5 * Math.PI / 180, r = far + 1 + .25 / far, p = 2 * Math.tan(24 * Math.PI / 180) / w, time = 1e5 - 1 - .25 / far;
   const half = ([lo, hi]: [number, number]) => {
     const rays: number[] = []; let n = 0;
@@ -24,7 +23,6 @@ beforeAll(async () => {
   upper = half(known.halves[0]!.rows); lower = half(known.halves[1]!.rows); disc.free();
 }, 240000);
 const over = (mine: number[], k: number) => sum(mine) / sum(known.halves[k]!.study);
-// The march meets the gas at chance places drawn from the last digits of a ray: a nudge of 1e-15 moves a pixel by some 2 % and the sum by .1 to .7 %.
 it('is the disc that was measured', () => { for (const [k, mine] of [upper, lower].entries()) { expect(mine).toHaveLength(known.halves[k]!.drawn.length); expect(Math.abs(sum(mine) / sum(known.halves[k]!.drawn) - 1)).toBeLessThan(1e-2); } });
 it('has the study\'s light in the upper half, and is no brighter in the lower than when the fault was measured (1.07)', () => { expect(Math.abs(over(upper, 0) - 1)).toBeLessThan(.03); expect(over(lower, 1)).toBeLessThan(1.08); });
 it.fails('has the study\'s light in the lower half, within 3 %: 7 % too bright', () => { expect(Math.abs(over(lower, 1) - 1)).toBeLessThan(.03); });

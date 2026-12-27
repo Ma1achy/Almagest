@@ -1,7 +1,7 @@
 import type { GalaxyStructureContext } from '../../../makers/galaxy/subsystems/galaxy-field';
 import { planetaryNebulae, PN_FLOATS } from '../../../makers/galaxy/physics/planetary/population';
 import { nebulaUnit } from '../../../makers/galaxy/spectrum/spectra';
-import type { V3 } from '../tree/residency';
+import type { Vector3 } from '../tree/residency';
 export interface PnGalaxy { count: number; data: Float32Array; ids: Uint32Array; bulge: Uint8Array; pc: number; unit: [number, number, number] }
 
 export function pnGalaxy(ctx: GalaxyStructureContext): PnGalaxy | null {
@@ -26,7 +26,7 @@ export interface PnChoice {
   near: number;
 }
 const PN_OWN = [0.1, 0.3] as const;
-export function choosePn(g: PnGalaxy, eye: V3, singles: number, pix = 0): PnChoice {
+export function choosePn(g: PnGalaxy, eye: Vector3, singles: number, pix = 0): PnChoice {
   const D = PN_FLOATS, flux = new Float64Array(g.count), far = new Float64Array(g.count), mine: number[] = [];
   let near = Infinity;
   for (let i = 0; i < g.count; i++) {

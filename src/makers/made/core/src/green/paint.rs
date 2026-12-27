@@ -1,4 +1,4 @@
-//! Paints of the engineers, laid behind the shared list of materials and the paints of the little system. Reflectances by wavelength (.35 .47 .55 .64 .85 1.65 2.2 10.6 um); no finished colours. All values PRIOR.
+//! source: ESTIMATE, reflectances 0.35-10.6 um
 use super::{mats::*, mesh::Mesh, stuff};
 macro_rules! paints { ($($id:ident = $e:expr;)*) => { #[allow(non_camel_case_types, clippy::upper_case_acronyms)] #[derive(Clone, Copy, PartialEq, Debug)] #[repr(u16)] pub enum P { $($id),* } pub fn paints() -> Vec<Mat> { vec![$($e),*] } } }
 const fn g(name: &'static str, r: [f64; 8], rough: f64) -> Mat { m(name, r, 0.02, false, rough, Pat::Plain, 0.02) }

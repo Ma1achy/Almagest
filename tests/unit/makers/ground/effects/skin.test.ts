@@ -15,6 +15,5 @@ it('lights itself', () => { const l = skinLights([0, 0, 1]); expect(l.length % 1
 it('has fume lit by its melt, sparks from its seams and ash over it', () => {
   const m = makeEffect('lava-embers'), f = new Float32Array(m.words.buffer), at = m.words[20]!, words = m.words.subarray(at, at + 64 * 64 * 8), much = (i: number, j: number, k: number) => 48 * (words[(k * 64 + j) * 64 + i]! & 65535) / 65535 - 44;
   expect(m.bodies.map(b => b.law)).toEqual(['damp', 'fume', 'loose']); expect(m.words[18]).toBe(27); expect(m.glow).toBe(m.words[21]); expect(f[16]).toBeGreaterThan(4);
-  // Brighter low over the tongue than high up beside it.
   expect(much(32, 34, 0)).toBeGreaterThan(much(2, 2, 7) + 2); expect(m.loose).toBeGreaterThan(1000); console.log('pieces', m.loose, 'light over the eye, logarithm', much(32, 32, 0).toFixed(1), 'far off', much(2, 2, 7).toFixed(1));
 }, 120000);

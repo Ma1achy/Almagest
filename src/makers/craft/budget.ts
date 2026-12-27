@@ -1,4 +1,4 @@
-/** Power and heat before form (space-builders/src/budget.rs on cloud/space-stations 1352827d9). The makers read their areas here; tests hold them to it. */
+// source: cloud/space-stations 1352827d9 space-builders/src/budget.rs
 const SIGMA = 5.670374419e-8;
 /** m2 of cells that face the sun: they also fill the stores for the shaded share of each turn, 85 % there and back, and 12 % is left for age. */
 export const cells = (powerW: number, sunWm2: number, shade: number, share: number) => powerW * (1 + shade / (1 - shade) / 0.85) / (sunWm2 * share * 0.88);

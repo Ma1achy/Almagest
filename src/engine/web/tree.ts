@@ -133,7 +133,7 @@ export interface WebNode {
   readonly moments: Moments;
   readonly children: WebNode[];
   top: Int32Array;
-  /** Of a finest cell: the numbers of its galaxies. */ own?: number[];
+    own?: number[];
   octants?: Moments[];
   sub64?: Moments[];
   parent?: WebNode;
@@ -153,14 +153,12 @@ export interface WebCell {
   readonly level: number;
   readonly node: WebNode;
   readonly resolved: boolean;
-  /** Its marks alone: its galaxies are asked for beside it. */ readonly marks?: WebCell;
+    readonly marks?: WebCell;
 }
 
-/** Unique among cells that lie within 1024 of each other on every axis, and in the same order for those within 512 of the middle. */
 const tileKey30 = (tx: number, ty: number, tz: number) =>
   ((tx + 512) & 1023) + (((ty + 512) & 1023) << 10) + (((tz + 512) & 1023) << 20);
 
-/** Marks sent to the page before it is told to drop them all and take only those drawn. 48 bytes each. */
 const ANEW_MARKS = 4_000_000;
 
 interface Sent { mask: Uint8Array; epoch: number; cursor: number; marks: number; drawn: number }
@@ -179,14 +177,13 @@ export class WebTree {
   readonly unitMpc: number;
   readonly style: WebStyle;
   private capacity = 0;
-  /** Galaxies held. */ count = 0;
-  /** One past the highest number in use. */ private high = 0;
+    count = 0;
+    private high = 0;
   deliveries = 0;
   xMpc = new Float32Array(0);
   yMpc = new Float32Array(0);
   zMpc = new Float32Array(0);
-  /** Places on the universe's own axes, Mpc: what the places above are made from, about any origin. */
-  private places = new Float64Array(0);
+  private placesMpc = new Float64Array(0);
   haloMassSun = new Float32Array(0);
   lightSun = new Float32Array(0);
   form = new Uint8Array(0);
@@ -195,10 +192,9 @@ export class WebTree {
   tile12Z = new Int32Array(0);
   sub12 = new Uint8Array(0);
   delivery = new Int32Array(0);
-  /** Of each delivery that is held: its galaxies' numbers, and their addresses, 7 numbers each (universe/interface.ts FarEntries). */
   private readonly blocks = new Map<number, { first: number; count: number; address?: Int32Array; tile: string; growth?: Growth }>();
   private readonly tiles = new Map<string, number[]>();
-  /** Numbers that are free, as runs in order. */ private spare: { first: number; count: number }[] = [];
+    private spare: { first: number; count: number }[] = [];
 
   roots: WebNode[] = [];
   private readonly leaves = new Map<number, { cell: Vec3; members: number[] }>();
@@ -206,7 +202,7 @@ export class WebTree {
   private dirty = new Map<number, Vec3>();
   private freeIndices: number[] = [];
   private indices = 0;
-  /** Slots whose marks are no longer those that were sent. */ private retired: number[] = [];
+    private retired: number[] = [];
   private epoch = 0;
   visStamp = new Int32Array(0);
   visState = new Int8Array(0);
@@ -219,9 +215,7 @@ export class WebTree {
     this.style = style;
   }
 
-  /** Every node, coarse or fine. */
   get nodes(): WebNode[] { return this.at.flatMap(level => [...level.values()]); }
-  /** Sizes of all that is kept, to see that they stay bounded. */
   get held() {
     return { galaxies: this.count, numbers: this.high, capacity: this.capacity, tiles: this.tiles.size, leaves: this.leaves.size,
       nodes: this.indices - this.freeIndices.length, indices: this.indices, retired: this.retired.length };
@@ -240,7 +234,7 @@ export class WebTree {
     this.xMpc = grow(this.xMpc, Float32Array);
     this.yMpc = grow(this.yMpc, Float32Array);
     this.zMpc = grow(this.zMpc, Float32Array);
-    this.places = grow(this.places, Float64Array, 3);
+    this.placesMpc = grow(this.placesMpc, Float64Array, 3);
     this.haloMassSun = grow(this.haloMassSun, Float32Array);
     this.lightSun = grow(this.lightSun, Float32Array);
     this.form = grow(this.form, Uint8Array);
@@ -252,7 +246,6 @@ export class WebTree {
     this.capacity = next;
   }
 
-  /** A run of free numbers, the first that is long enough. */
   private take(n: number) {
     const run = this.spare.find(r => r.count >= n);
     if (run) {
@@ -279,15 +272,14 @@ export class WebTree {
   }
 
   private place(g: number, x: number, y: number, z: number) {
-    this.places[3 * g] = x;
-    this.places[3 * g + 1] = y;
-    this.places[3 * g + 2] = z;
+    this.placesMpc[3 * g] = x;
+    this.placesMpc[3 * g + 1] = y;
+    this.placesMpc[3 * g + 2] = z;
     this.xMpc[g] = x - this.originCell[0];
     this.yMpc[g] = y - this.originCell[1];
     this.zMpc[g] = z - this.originCell[2];
   }
 
-  /** Puts a galaxy into its finest cell, by its place in lattice cells of level 12. */
   private bin(g: number, lx12: number, ly12: number, lz12: number) {
     const tx = lx12 >> 6, ty = ly12 >> 6, tz = lz12 >> 6, k = tileKey30(tx, ty, tz);
     this.tile12X[g] = tx;
@@ -300,7 +292,6 @@ export class WebTree {
     this.dirty.set(k, leaf.cell);
   }
 
-  /** Of the rows of a tile that is held already, those whose galaxies are not: the same tile may come again, whole or as another part of it. */
   private unheld(tile: string, rows: FarEntries) {
     const had = this.tiles.get(tile);
     if (!had) return rows;
@@ -366,7 +357,6 @@ export class WebTree {
     this.count += n;
   }
 
-  /** Takes out all that came as this tile. Its galaxies' numbers are given to later ones. */
   dropTile(key: LatticeCell) {
     const tile = `${key.level}/${key.cell[0]}/${key.cell[1]}/${key.cell[2]}`, gone = this.tiles.get(tile);
     if (!gone) return;
@@ -391,11 +381,10 @@ export class WebTree {
     }
   }
 
-  /** Counts places from another whole cell, so that they stay exact far from where they were counted from before. */
   rebase(originCell: Vec3) {
     this.originCell = [...originCell];
     for (const { first, count } of this.blocks.values()) for (let g = first; g < first + count; g++)
-      this.place(g, this.places[3 * g]!, this.places[3 * g + 1]!, this.places[3 * g + 2]!);
+      this.place(g, this.placesMpc[3 * g]!, this.placesMpc[3 * g + 1]!, this.placesMpc[3 * g + 2]!);
     for (const [k, leaf] of this.leaves) this.dirty.set(k, leaf.cell);
   }
 
@@ -472,7 +461,6 @@ export class WebTree {
     return state;
   }
 
-  /** Which slots the page has, as they are now. */
   sentMaskFor(sent: Set<number>): Uint8Array {
     const state = this.sentState(sent);
     if (state.epoch !== this.epoch || sent.size === 0) {
@@ -487,12 +475,10 @@ export class WebTree {
     return state.mask;
   }
 
-  /** Whether the page holds so many marks by now that it had better drop all and take those drawn. */
   crowded(sent: Set<number>) {
     const { marks, drawn } = this.sentState(sent);
     return marks > ANEW_MARKS && marks > 2 * drawn;
   }
-  /** `anew`: the page has dropped what it had before these. `drawn`: marks of this picture. */
   noteSent(sent: Set<number>, marks: number, drawn: number, anew: boolean) {
     const state = this.sentState(sent);
     if (anew) { sent.clear(); state.mask.fill(0); state.marks = 0; }
@@ -527,7 +513,6 @@ export class WebTree {
       }
       dirty = above;
     }
-    // A cell's marks come out of its parent's places, so those beside a changed one are written again.
     for (const node of made) for (const child of node.children) if (!made.has(child)) {
       child.closedMarks = child.openMarks = undefined;
       this.retire(child);
@@ -914,14 +899,11 @@ export class WebTree {
     return node.closedMarks = { words, markCount, standsFor, summedLightSun, counts, summaries, spaceIndex };
   }
 
-  /** Level, cell, slot, satellite and satellite of that of a galaxy by its number; none where only places came. */
   addressOf(number: number): Int32Array | undefined {
     const block = this.blocks.get(this.delivery[number]!);
     return block?.address?.subarray(7 * (number - block.first), 7 * (number - block.first) + 7);
   }
-  /** Whether each galaxy of a cell has its own mark, and so may open. */
   drawsEach({ node, resolved }: WebCell) { return resolved || node.errorMpc === 0; }
-  /** The numbers of its galaxies, in the order of its marks. */
   galaxiesOf(cell: WebCell): Int32Array {
     const { node } = cell;
     return node.members ??= Int32Array.from(this.membersOf(node));

@@ -4,7 +4,6 @@
 // the smoothed map and its mips. job._pw: first row of the region's block.
 const CB_STEPS: u32 = 160u;
 const CB_BARE: f32 = 0.58295;      // cII x CRAFT_BARE, pc
-// The scene's gas pipelines bind the turbulence tile here too (hii-march.wgsl).
 
 fn cb_raw(i: vec2u) -> u32 { return HB_WORK0 + 4u * (i.x + job.n * i.y); }
 fn cb_level(l: u32) -> u32 {
@@ -64,7 +63,6 @@ fn cb_pair(@builtin(global_invocation_id) id: vec3u) {
   for (var c = 0u; c < 4u; c++) { work[o + c] = pair[c]; }
 }
 
-// One texel of smoothing, across the seams too: a ray stands for a patch, not a line.
 @compute @workgroup_size(8, 8)
 fn cb_smooth(@builtin(global_invocation_id) id: vec3u) {
   var sum = vec4f(0.0);
@@ -96,7 +94,6 @@ fn cb_mip(@builtin(global_invocation_id) id: vec3u) {
   for (var c = 0u; c < 4u; c++) { work[d + c] = sum[c] / ws; }
 }
 
-// Every level with its border, laid out as hb_store does, into the first layer of the staging buffer.
 @compute @workgroup_size(8, 8)
 fn cb_store(@builtin(global_invocation_id) id: vec3u) {
   let n = job.n >> job.level;

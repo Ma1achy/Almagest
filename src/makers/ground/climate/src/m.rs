@@ -1,5 +1,3 @@
-//! Own arithmetic, so that the same record and seed give the same bits on every machine: only + - * / sqrt and
-//! integer work, which IEEE 754 and WebAssembly fix exactly. No fused operations, no system library functions.
 #[inline(always)] pub fn exp(x: f32) -> f32 {
     let x = x.clamp(-87.0, 87.0); let n = (x * 1.442_695_f32 + if x < 0.0 { -0.5 } else { 0.5 }) as i32; let r = x - n as f32 * 0.693_359_4 + n as f32 * 2.121_944_4e-4;
     let p = 1.0 + r * (1.0 + r * (0.5 + r * (0.166_666_67 + r * (0.041_666_67 + r * (0.008_333_42 + r * 0.001_394)))));
@@ -31,7 +29,6 @@ fn helper() { INSIDE.with(|c| c.set(true)); let mut seen = 0; loop {
     let mut spin = 0; while POOL.epoch.load(Acquire) == seen && spin < 4000 { std::hint::spin_loop(); spin += 1 }
     let (f, n) = { let mut g = POOL.job.lock().unwrap(); while g.0 == seen { g = POOL.wake.wait(g).unwrap() } seen = g.0; match &g.1 { Some(j) => { POOL.busy.fetch_add(1, AcqRel); (j.f, j.n) } None => continue } };
     let f = unsafe { &*f }; loop { let i = POOL.next.fetch_add(1, Relaxed); if i >= n { break } f(i) } POOL.busy.fetch_sub(1, AcqRel); } }
-/// Work items 0..n over a few standing threads. Each item writes only its own output, so thread order cannot matter. Asked from inside another item, it runs in place.
 pub fn par<F: Fn(usize) + Sync>(n: usize, f: F) {
     let th = threads().min(n.max(1)); if th <= 1 || INSIDE.with(|c| c.get()) { for i in 0..n { f(i) } return }
     static START: std::sync::Once = std::sync::Once::new(); START.call_once(|| for _ in 1..threads() { std::thread::spawn(helper); });
@@ -39,6 +36,5 @@ pub fn par<F: Fn(usize) + Sync>(n: usize, f: F) {
     let r: &(dyn Fn(usize) + Sync) = &f; let p: *const (dyn Fn(usize) + Sync) = unsafe { std::mem::transmute(r) };
     { let mut g = POOL.job.lock().unwrap(); POOL.next.store(0, Release); g.0 += 1; g.1 = Some(Job { f: p, n }); POOL.epoch.store(g.0, Release); POOL.wake.notify_all(); }
     loop { let i = POOL.next.fetch_add(1, Relaxed); if i >= n { break } f(i) }
-    // close the job before waiting, so that a late helper cannot pick it up after we return
     { POOL.job.lock().unwrap().1 = None; } while POOL.busy.load(Acquire) > 0 { std::hint::spin_loop() } INSIDE.with(|c| c.set(false)); drop(one);
 }

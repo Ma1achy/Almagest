@@ -1,12 +1,3 @@
-/**
- * Three and more galaxies under gravity: a first, simple solver, worked out where the scene is made (the catalogue worker), then
- * paths on rails. The cores move as softened point masses with friction while their haloes overlap; the track of all of them over
- * the whole time is stored once and read at any moment. Each disc is a cold sheet of test particles in the moving potentials of
- * all galaxies, as in the two-galaxy solver (merger-sim.ts), whose units, potentials and flow lattice it shares; so tails, bridges
- * and gas follow by the same maps (TidalMap, engine/volume/carried.ts).
- *
- * Left out of this first form: haloes are not stripped, gas is not slowed where discs meet, no burst of star formation.
- */
 import { randF32 } from '../../../core/random/rng';
 import { STREAM_PHOTO_VARIATION } from '../../../core/stream/names';
 import { accelFromGalaxy3D, circularSpeed3D, MERGER_TIME_UNIT_MYR, type MergerFlowLattice, type MergerGalFrame } from './merger/sim';
@@ -21,16 +12,13 @@ const RINGS = 30, OUTER = 6, PHI = 72;
 export interface GroupPaths {
   members: readonly GroupMember[];
   frames: MergerGalFrame[];
-  /** Cores and their speeds, 6 numbers a member, every EVERY steps. */
   track: Float64Array;
-  /** Step at which each member had sunk into a heavier one (Infinity: never), and which one. */
   sunk: { step: number; into: number }[];
 }
 
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (v: V3): V3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
-/** Sizes and masses by the rules of the two-galaxy solver. */
 function frameOf(m: GroupMember, n: V3): MergerGalFrame {
   const size = m.mass ** .33, rd = .37 * size, e1 = unit(cross(Math.abs(n[2]) < .9 ? [0, 0, 1] : [1, 0, 0], n)), e2 = cross(n, e1);
   const bulgeFrac = m.type === 'elliptical' ? .92 : m.type === 'lenticular' ? .48 : Math.min(.46, Math.max(.16, .18 + .34 * m.bulge));
@@ -38,17 +26,14 @@ function frameOf(m: GroupMember, n: V3): MergerGalFrame {
     mHalo: 3.15 * m.mass, aHalo: 2.85 * rd, soft: .15 * size, rd, rmax: 2.35 * size, arms: 2, bar: false, spinDeg: 0, nodeDeg: 0, cosSpinOrbit: n[2], n, e1, e2 };
 }
 
-/** Mass inside r of a member, haloes included (the solver's own profile). */
 const total = (g: MergerGalFrame) => g.mass + g.mHalo;
 const soft2 = (a: MergerGalFrame, b: MergerGalFrame) => (a.aHalo + a.aDisc) ** 2 / 2 + (b.aHalo + b.aDisc) ** 2 / 2;
 
-/** Accelerations of all cores; equal and opposite forces, so the group's middle never moves. */
 function pull(frames: readonly MergerGalFrame[], x: Float64Array, v: Float64Array, a: Float64Array, friction: number) {
   a.fill(0);
   for (let i = 0; i < frames.length; i++) for (let j = 0; j < i; j++) {
     const A = frames[i]!, B = frames[j]!, d = [0, 1, 2].map(k => x[3 * i + k]! - x[3 * j + k]!), r2 = d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2;
     const s = r2 + soft2(A, B), Ma = total(A), Mb = total(B), g = 1 / (s * Math.sqrt(s)), mu = Ma * Mb / (Ma + Mb);
-    // Friction: the lighter ploughs through the heavier's halo, the more so the nearer their masses, and loses speed in about a crossing.
     const near = Math.exp(-r2 / (2.5 * (A.aHalo + B.aHalo)) ** 2), drag = friction * .9 * Math.sqrt(Math.min(Ma, Mb) / Math.max(Ma, Mb)) * near;
     for (let k = 0; k < 3; k++) {
       const f = -Ma * Mb * g * d[k]! - mu * drag * (v[3 * i + k]! - v[3 * j + k]!);
@@ -57,11 +42,9 @@ function pull(frames: readonly MergerGalFrame[], x: Float64Array, v: Float64Arra
   }
 }
 
-/** Track of a group. Places and speeds from the seed: inside `radius` (solver units), at `heat` of the speed that would hold it up. */
 export function groupPaths(members: readonly GroupMember[], seed: number, radius = 5.5, heat = .45, friction = .5): GroupPaths {
   const n = members.length, u = (i: number, l: number) => randF32(seed >>> 0, STREAM_PHOTO_VARIATION, 15000 + i, l), way = (i: number, l: number): V3 => { const z = 2 * u(i, l) - 1, f = 2 * Math.PI * u(i, l + 1), s = Math.sqrt(1 - z * z); return [s * Math.cos(f), s * Math.sin(f), z]; };
   const frames = members.map((m, i) => frameOf(m, way(i, 0))), x = new Float64Array(3 * n), v = new Float64Array(3 * n), a = new Float64Array(3 * n), all = frames.reduce((t, g) => t + total(g), 0);
-  // Round the first, evenly spread in angle with some scatter, so that no two begin inside one another.
   frames.forEach((_, i) => {
     const f = 2 * Math.PI * (i + .5 * u(i, 4)) / n, r = radius * (.55 + .45 * u(i, 5)), z = .5 * radius * (u(i, 6) - .5);
     const at: V3 = [r * Math.cos(f), r * Math.sin(f), z], speed = heat * Math.sqrt(all / radius), d = way(i, 7), turn: V3 = [-Math.sin(f), Math.cos(f), 0];
@@ -89,7 +72,6 @@ export function groupPaths(members: readonly GroupMember[], seed: number, radius
   return { members, frames, track, sunk };
 }
 
-/** Cores at a time (solver units), by the cubic through places and speeds of the two stored moments round it. */
 export function groupCores(p: GroupPaths, time: number): V3[] {
   const n = p.frames.length, last = p.track.length / (6 * n) - 1, h = DT * EVERY, t = Math.min(last - 1e-9, Math.max(0, time / h)), i = Math.floor(t), f = t - i, f2 = f * f, f3 = f2 * f;
   return p.frames.map((_, g) => [0, 1, 2].map(k => {
@@ -98,13 +80,10 @@ export function groupCores(p: GroupPaths, time: number): V3[] {
   }) as V3);
 }
 
-/** A disc's test particles after some steps; its places are of that moment, its speeds half a step on. */
 interface TideState { step: number; x: Float64Array; v: Float64Array; own: Float64Array; speed: Float64Array; phase: Float64Array; before: Float64Array; psi: Float64Array; material: Float64Array; since: Float64Array }
 const copy = (s: TideState): TideState => ({ step: s.step, x: s.x.slice(), v: s.v.slice(), own: s.own.slice(), speed: s.speed.slice(), phase: s.phase.slice(), before: s.before.slice(), psi: s.psi.slice(), material: s.material.slice(), since: s.since.slice() });
-/** Moments kept of each disc, by step: one every KEEP, and the last asked for. Any later one goes on from there. 130 KB each. */
 const KEEP = Math.round(300 / MERGER_TIME_UNIT_MYR / DT / EVERY) * EVERY, KEPT = new WeakMap<GroupPaths, Map<number, TideState>[]>();
 
-/** What the tides of all others have made of one disc at a time: the lattice the two-galaxy solver makes, for the same map. */
 export function groupFlow(p: GroupPaths, member: number, time: number): MergerFlowLattice | null {
   const G = p.frames[member]!;
   if (G.type === 'elliptical') return null;
@@ -125,7 +104,6 @@ export function groupFlow(p: GroupPaths, member: number, time: number): MergerFl
   const acc: V3 = [0, 0, 0], away = 1 / (1.35 * G.rmax) ** 2;
   const kick = (t: number, h: number) => {
     const cores = groupCores(p, t), core = cores[member]!;
-    // What moves the core moves its disc: the track's own acceleration, less the others' true pull on a point there.
     const e = DT, a = groupCores(p, Math.max(0, t - e))[member]!, b = groupCores(p, t + e)[member]!, lead = [0, 1, 2].map(k => t < e ? 0 : (a[k]! + b[k]! - 2 * core[k]!) / (e * e));
     for (let g = 0; g < n; g++) if (g !== member) { const c = cores[g]!; accelFromGalaxy3D(p.frames[g]!, core[0] - c[0], core[1] - c[1], core[2] - c[2], 1, acc); for (let k = 0; k < 3; k++) lead[k]! -= acc[k]!; }
     for (let q = 0; q < nodes; q++) {
@@ -134,7 +112,6 @@ export function groupFlow(p: GroupPaths, member: number, time: number): MergerFl
       for (let g = 0; g < n; g++) { const c = cores[g]!; accelFromGalaxy3D(p.frames[g]!, x[o]! - c[0], x[o + 1]! - c[1], x[o + 2]! - c[2], 1, acc); ax += acc[0]; ay += acc[1]; az += acc[2]; }
       v[o]! += h * ax; v[o + 1]! += h * ay; v[o + 2]! += h * az;
     }
-    // The same ring alone, in its own plane.
     for (let i = 0; i < nR; i++) {
       const px = own[2 * i]!, py = own[2 * i + 1]!;
       accelFromGalaxy3D(G, px * G.e1[0] + py * G.e2[0], px * G.e1[1] + py * G.e2[1], px * G.e1[2] + py * G.e2[2], 1, acc);
@@ -150,7 +127,6 @@ export function groupFlow(p: GroupPaths, member: number, time: number): MergerFl
     }
   };
   const ring = new Float64Array(PHI);
-  // Rings the tide has torn move as matter, the others as a pattern (MergerFlowLattice.psi).
   const settle = (t: number) => {
     const core = groupCores(p, t)[member]!, gone = p.sunk[member]!.step * DT, c = Math.min(1, Math.max(0, (t - gone) / .5));
     for (let i = 0; i < nR; i++) {
@@ -174,7 +150,6 @@ export function groupFlow(p: GroupPaths, member: number, time: number): MergerFl
     stretch[q] = Math.sqrt(d2) / r0[i]!;
     if (gone > 0) { const u = Math.min(1, gone * circularSpeed3D(G, r0[i]!) / (2 * Math.PI * r0[i]!)), b = Math.min(1, Math.max(0, (8 - Math.sqrt(d2) / G.rd) / 4)); relax[q] = u * u * (3 - 2 * u) * b * b * (3 - 2 * b); }
   }
-  // Rings may not change places, or the radius would have two answers.
   for (let i = 1; i < nR; i++) refR[i] = Math.max(refR[i]!, refR[i - 1]! * 1.0001);
   return { gal: 0, nR, nPhi: PHI, refR, refPhase: phase, refZ: new Float64Array(nR), disp, stretch, psi, relax };
 }

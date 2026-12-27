@@ -1,7 +1,7 @@
 /** The weather of giants is the old maker's (cloud/planet-giants flow.py, trace.py, giants.py; cloud/ringed-giants saturnmap.py, globe.py), throw for throw, on small grids whose numbers tests/giants/old.json holds. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { Dice } from '../../../../../src/kinds/planet/giants/dice';
+import { Dice } from '../../../../../src/core/random/dice';
 import { Solver } from '../../../../../src/kinds/planet/giants/flow';
 import { FLOWS, KINDS, type KindName } from '../../../../../src/kinds/planet/giants/kinds';
 import { levels, pack, quantized, unpack } from '../../../../../src/kinds/planet/giants/pack';

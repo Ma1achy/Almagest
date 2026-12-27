@@ -1,14 +1,14 @@
-/** Tags (universe/catalogue/tags.ts) and the search behind them (search/tagged.ts): each finds something, and the search says what asking each thing by itself says. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { draw } from '../../../src/core/chain';
 import { sights } from '../../../src/names/place/sights';
-import { galaxyKey, starKey, type StarAt, type V3 } from '../../../src/names/place/where';
+import { galaxyKey, starKey, type StarAt, type Vector3 } from '../../../src/names/place/where';
 import type { Galaxy } from '../../../src/universe/census/galaxy';
 import { generateProceduralSplats } from '../../../src/makers/galaxy/presets/procedural/index';
 import { FarStars } from '../../../src/search/far';
 import { Finder, type Look } from '../../../src/search/find';
 import { answers, readTags, sortsFor, TAG_WORDS, Tagged, type Asked, type Found, type Reach } from '../../../src/search/tagged';
-import { SearchClient, serveSearch, type FromSearch, type Port, type ToSearch } from '../../../src/search/worker';
+import { SearchClient, type Port } from '../../../src/search/client';
+import { serveSearch, type FromSearch, type ToSearch } from '../../../src/search/service';
 import { galaxyScene } from '../../../src/session/galaxy/scene';
 import { HOME } from '../../../src/session/universe';
 import { drawnSeed } from '../../../src/universe/address/index';
@@ -19,8 +19,7 @@ import { BORN } from '../../../src/universe/systems/stars/remnant';
 import { FAMILIES, groupOf, MEASURES, openIn, tagOf, TAGS, tagsOf, thingsIn, type Thing } from '../../../src/universe/catalogue/tags';
 
 const ALL = { imagined: 1, peoples: 1 }, sky = openCatalogue({ seed: 1 });
-/** Stars as a disc has them, one in forty dead and alone. */
-const stars: StarAt[] = Array.from({ length: 4000 }, (_, i) => { const u = (k: string) => draw(i + 1, `t.${k}`); return { in: [9, i, 3, 0, 5] as const, seed: 9e6 + i, at: [0, 1, 2].map(k => (draw(i, 't.at', k) - .5) * .02) as V3, light: 10 ** (-2.5 + 5 * u('l') ** 2), age: .3 + 10 * u('a'), metals: -.2, crowd: 8, ...i % 40 === 0 && { dead: BORN[Math.floor(255 * u('dead'))]! } }; });
+const stars: StarAt[] = Array.from({ length: 4000 }, (_, i) => { const u = (k: string) => draw(i + 1, `t.${k}`); return { in: [9, i, 3, 0, 5] as const, seed: 9e6 + i, at: [0, 1, 2].map(k => (draw(i, 't.at', k) - .5) * .02) as Vector3, light: 10 ** (-2.5 + 5 * u('l') ** 2), age: .3 + 10 * u('a'), metals: -.2, crowd: 8, ...i % 40 === 0 && { dead: BORN[Math.floor(255 * u('dead'))]! } }; });
 let look: Look, f: Finder, g: Tagged;
 beforeAll(() => {
   const { place, galaxy } = sky.recordNow(HOME, nowIn(ALL).eta), data = generateProceduralSplats(galaxyScene(galaxy as Galaxy, drawnSeed(1, HOME), 'laptop_32k'));
@@ -38,7 +37,6 @@ describe('the table', () => {
       for (const star of finder.atHand()) for (const thing of thingsIn(finder.system(star), how)) see(thing);
     }
     for (const sight of look.sights!) see({ of: 'nebula', sight });
-    // Galaxies of today and of a universe two billion years old.
     for (const how of [ALL, commonIn({ began: 2 })]) { const eta = nowIn(how).eta; for (const at of sky.search({ eta, logStars: [7, 12.5], reach: 90 }, look.place!, 1500)) see({ of: 'galaxy', galaxy: sky.recordNow(at, eta).galaxy as Galaxy }); }
     expect(TAGS.filter(t => !had.has(t.id)).map(t => t.id)).toEqual([]);
   }, 600000);
@@ -96,8 +94,7 @@ describe('what is typed', () => {
 });
 describe('beyond the picture', () => {
   it('goes on ring by ring, each star once, the same from the same place, and says within what all were looked at', async () => {
-    const all = new FarStars(sky, 1, ALL), at: V3 = [1.6, .3, .01], rings = [0, 1, 2, 3].map(k => all.ring(HOME, at, k)!), again = new FarStars(sky, 1, ALL).ring(HOME, at, 2)!; expect(again).toEqual(rings[2]); const seeds = rings.flat().map(s => s.seed); expect(new Set(seeds).size).toBe(seeds.length); expect(seeds.length).toBeGreaterThan(2000);
-    // A star of a ring is the star its address leads to.
+    const all = new FarStars(sky, 1, ALL), at: Vector3 = [1.6, .3, .01], rings = [0, 1, 2, 3].map(k => all.ring(HOME, at, k)!), again = new FarStars(sky, 1, ALL).ring(HOME, at, 2)!; expect(again).toEqual(rings[2]); const seeds = rings.flat().map(s => s.seed); expect(new Set(seeds).size).toBe(seeds.length); expect(seeds.length).toBeGreaterThan(2000);
     for (const s of rings[1]!.filter((_, i) => i % 400 === 0)) expect(all.star(HOME, s.in!)).toEqual(s);
     let answer: ((m: ToSearch) => Promise<void>) | undefined; const port: Port = { onmessage: null, postMessage: m => { queueMicrotask(() => { answer!(m as ToSearch).catch(() => undefined); }); } }; answer = serveSearch(m => port.onmessage?.({ data: m }), async (l, k) => k < 3 ? all.ring(l.galaxy, l.at, k, l.params) : null);
     const c = new SearchClient(port, 1), near = rings[0]!.slice(0, 50); c.move({ ...look, at, stars: near }); const got: Found[] = []; let reach: Reach | undefined; for await (const x of c.find(on('planet', 'seas'), { max: 1e4 })) if ('reach' in x) reach = x.reach; else got.push(x);

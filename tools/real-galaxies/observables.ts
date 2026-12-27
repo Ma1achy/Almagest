@@ -12,7 +12,6 @@ import {
 
 const softplus = (x: number) => x > 20 ? x : Math.log1p(Math.exp(x));
 
-/** Star-formation rate the engine assigns: molecular mass over depletion time. */
 export function engineSfr(p: ProceduralGalaxyParams): number {
   const phases = galaxyInput(p).phases;
   return phases ? phases.mH2 / phases.depletion : 0;
@@ -72,8 +71,6 @@ export function emittedObservables(p: ProceduralGalaxyParams) {
     for (const [r, l] of rows) if ((acc += l) >= q * sum) return r;
     return rows.at(-1)?.[0] ?? 0;
   };
-  // Exponential disc: half the light inside 1.678 R_d. Use the 25-75 %
-  // light radii, whose ratio is set by the profile shape, as a check.
   const r50 = quantile(disc, .5);
   return {
     totalLum1e6: total,
@@ -84,7 +81,6 @@ export function emittedObservables(p: ProceduralGalaxyParams) {
     /** Edge-on (x, z) half-light radius of the bulge splat centres, kpc. */
     bulgeHalfLightKpc: quantile(bulge, .5),
     discMeanAbsZKpc: zLum ? zSum / zLum : 0,
-    /** Light-weighted major-axis angle of the bar splats, deg from +x. */
     barAxisDeg: bxx + byy > 0 ? 0.5 * Math.atan2(2 * bxy, bxx - byy) * 180 / Math.PI : null,
     stellarMassMsun: stellarBudget(p).stellarMass,
   };

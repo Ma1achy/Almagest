@@ -1,8 +1,6 @@
-// Clear air as one table per camera: for a direction and a share of the way through the air, the light added and the light let through.
-// Directions are laid out from the horizon outward, so the limb is as sharp from orbit as the skyline from the ground.
-@group(0) @binding(3) var t_sun: texture_2d<f32>;    // light of the star after the air, by height and angle over the horizon
-@group(0) @binding(4) var t_mean: texture_2d<f32>;   // mean diffuse light by height and star angle
-@group(0) @binding(5) var t_phase: texture_2d<f32>;  // rgb by angle: rows 0 aerosol, 1 droplets (x) and crystals (y)
+@group(0) @binding(3) var t_sun: texture_2d<f32>;
+@group(0) @binding(4) var t_mean: texture_2d<f32>;
+@group(0) @binding(5) var t_phase: texture_2d<f32>;
 struct Way { t0: f32, t1: f32, ground: bool, mu: f32 }
 fn way(o: vec3f, d: vec3f) -> Way {
   let a = meet(o, d, P.star.w); let g = meet(o, d, 0.0); var w: Way;

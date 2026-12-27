@@ -1,6 +1,6 @@
 import { isMobile } from '../../core/browser';
-import { workerCrew } from '../crew';
-import { Jobs } from '../jobs';
+import { workerCrew } from './crew';
+import { Jobs } from './queue';
 import { Memory, memoryBytes } from '../memory/usage';
 import type { Shelf } from '../memory/shelf';
 

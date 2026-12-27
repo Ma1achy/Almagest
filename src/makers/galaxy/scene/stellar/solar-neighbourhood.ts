@@ -5,12 +5,11 @@
  * 1.2), so a V < 6.5 selection is complete even for stars whose true
  * extinction exceeds the mean by 0.8 mag.
  */
-import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from '../../../../generated/hipparcos-data';
+import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from '../../../../generated/hipparcos-data.gen';
 import { inReach } from './near-light';
 import { SUN_POSITION } from '../../catalogue/milky-way';
 import { attenuationKLambda, visualContinuum } from '../../spectrum/stellar-spectra';
 
-/** Faintest catalogue star, V, as seen from the Sun. */
 export const CATALOGUE_V = 6.5;
 /** Mean V extinction in the solar neighbourhood: A0 mag/kpc in the plane
  * (Whittet 2003, Dust in the Galactic Environment, sec. 3.1: 0.7-1.9) within
@@ -18,10 +17,9 @@ export const CATALOGUE_V = 6.5;
  * 125 pc; Drimmel & Spergel 2001: 134 pc). */
 export const EXTINCTION_A0 = 1.0;
 export const EXTINCTION_H = 0.1;
-/** The Sun's absolute r magnitude (AB), as in default_sed_v2.json. */
+// source: default_sed_v2.json (AB)
 const M_R_SUN = 4.65;
 
-/** Mean V extinction (mag) to distance d (kpc) at Galactic latitude sin b. */
 export function meanExtinctionV(dKpc: number, sinB: number) {
   const s = Math.max(Math.abs(sinB), 1e-3);
   const x = dKpc * s / EXTINCTION_H;
@@ -63,9 +61,7 @@ export function proceduralShare(distanceKpc: number, heightKpc: number, lum1e6Ls
   return 1 - catalogueShare(distanceKpc, heightKpc, lum1e6LsunR * SUN_POWER_KPC2);
 }
 
-/** Star-forming population age (log10 yr) whose solar-metallicity SSP has
- * the requested SDSS g - r (default_sed_v2.json at log Z = 0.25, along its
- * monotonic branch). Bluer than -0.49 or redder than 0.87 clamps. */
+// source: default_sed_v2.json at log Z = 0.25 (log10 yr)
 const AGE_BY_COLOUR: readonly (readonly [number, number])[] = [
   [-0.49, 6.4], [-0.34, 7.0], [-0.22, 7.2], [-0.10, 7.4], [-0.06, 7.6], [-0.03, 8.1], [0.09, 8.6],
   [0.29, 8.85], [0.51, 9.1], [0.60, 9.3], [0.67, 9.5], [0.73, 9.7], [0.77, 9.85], [0.82, 10.0], [0.87, 10.15],
@@ -81,12 +77,7 @@ export function ageForColour(gr: number) {
   return t[t.length - 1]![1];
 }
 
-/** Reddest population colour (g - r) the lookup reaches, at log Z = 0.25. */
 export const POPULATION_REDDEST = .87;
-/** Intrinsic optical depth (V) that reddens the reddest population to g - r:
- * cool giants and supergiants (K-M, g - r to ~1.7) are redder than any
- * population, so the excess is carried with the extinction curve
- * (tile-cull-count.wgsl), pivoted on V. SDSS g and r at 0.4686 and 0.6166 um. */
 export function colourDepth(gr: number) {
   const excess = Math.max(gr - POPULATION_REDDEST, 0);
   return excess / (1.0857 * (attenuationKLambda(.4686) - attenuationKLambda(.6166)));
@@ -95,7 +86,6 @@ export function colourDepth(gr: number) {
 export interface CatalogueStar { visualScale: number; av: number; x: number; y: number; z: number; lum1e6LsunR: number; age: number; gr: number; depth: number }
 
 let decoded: Float32Array | undefined;
-/** The catalogue stars in scene units, most luminous first. */
 export function catalogueStars(kpcPerUnit: number): CatalogueStar[] {
   if (!decoded) {
     const bytes = Uint8Array.from(atob(HIPPARCOS_DATA), c => c.charCodeAt(0));
@@ -104,7 +94,7 @@ export function catalogueStars(kpcPerUnit: number): CatalogueStar[] {
   const unit = 1e-3 / kpcPerUnit;
   return Array.from({length: HIPPARCOS_COUNT}, (_, i) => {
     const o = 5 * i;
-    // Invert tools/stars/hipparcos.py before quantising position to scene units.
+    // source: tools/stars/hipparcos.py
     const pc = Math.hypot(decoded![o]!, decoded![o + 1]!, decoded![o + 2]!);
     const av = meanExtinctionV(pc / 1000, decoded![o + 2]! / pc);
     const v = decoded![o + 3]! + 5 * Math.log10(pc / 10) + .41 * decoded![o + 4]! - .01 + av;

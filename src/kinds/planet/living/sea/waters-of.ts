@@ -1,11 +1,11 @@
-import type { V3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/light/sunlight';
 import type { WatersWorld } from '../../../../makers/waters/face';
 import type { StarSystem } from '../../../../universe/systems/record';
 import { FINE } from '../../maps/ground';
 import { broadGroundM } from '../ground/broad';
-import { plateNode } from '../ground/crust';
-import { A, N, lapse, readAt, type Globe } from '../globe';
-import type { Planet } from '../record';
+import { plateNode } from '../../../../engine/worlds/living/crust';
+import { CLIMATE_SIDE, GLOBE_SIDE, lapse, readAt, type Globe } from '../../../../engine/worlds/living/globe';
+import type { Planet } from '../../../../engine/worlds/living/record';
 
 const BOUNDARY_KINDS = ['none', 'parting', 'meeting', 'sliding'] as const;
 
@@ -19,7 +19,7 @@ export interface KnownWorld {
 }
 
 export function watersWorldOf({ planet: p, globe: g, radiusM, heights, system, bodyId }: KnownWorld): WatersWorld {
-  const bedHeightM = heights ? (d: V3) => readAt(heights, FINE, d) : (d: V3) => broadGroundM(p, g, d);
+  const bedHeightM = heights ? (d: Vector3) => readAt(heights, FINE, d) : (d: Vector3) => broadGroundM(p, g, d);
   const { crust, basins } = g;
   return {
     seed: p.seed,
@@ -44,22 +44,22 @@ export function watersWorldOf({ planet: p, globe: g, radiusM, heights, system, b
     system,
     bodyId,
     bedHeightM,
-    climateAt: (d: V3) => ({
-      warmthK: readAt(g.warmth, A, d),
-      windEastMS: readAt(g.east, A, d),
-      windNorthMS: readAt(g.north, A, d),
-      rainMYr: readAt(g.rain, A, d),
-      currentWarmingK: readAt(g.flows, A, d),
-      inlandShare: readAt(g.inland, A, d),
+    climateAt: (d: Vector3) => ({
+      warmthK: readAt(g.warmth, CLIMATE_SIDE, d),
+      windEastMS: readAt(g.east, CLIMATE_SIDE, d),
+      windNorthMS: readAt(g.north, CLIMATE_SIDE, d),
+      rainMYr: readAt(g.rain, CLIMATE_SIDE, d),
+      currentWarmingK: readAt(g.flows, CLIMATE_SIDE, d),
+      inlandShare: readAt(g.inland, CLIMATE_SIDE, d),
     }),
     rivers: g.rivers,
     lakes: g.lakes,
     spatialIndex: g.start.length > 1 ? { cellsAcross: Math.round(Math.sqrt((g.start.length - 1) / 6)), start: g.start, list: g.list } : undefined,
-    closedBasinAt: basins ? (d: V3) => {
-      const id = basins.at[plateNode(N, d)] ?? 0;
+    closedBasinAt: basins ? (d: Vector3) => {
+      const id = basins.at[plateNode(GLOBE_SIDE, d)] ?? 0;
       return id > 0 ? { closed: true, levelM: basins.level[id]!, salty: !!basins.salt[id] } : undefined;
     } : undefined,
-    crustAt: crust ? (d: V3) => ({
+    crustAt: crust ? (d: Vector3) => ({
       heatWm2: readAt(crust.heat, crust.n, d),
       boundaryKind: BOUNDARY_KINDS[crust.edge[plateNode(crust.n, d)] ?? 0] ?? 'none',
       boundaryDistanceKm: readAt(crust.edgeKm, crust.n, d),

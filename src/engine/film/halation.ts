@@ -3,17 +3,14 @@ import {layerBasis,type Medium} from './device';
 import {bins,vision,tableId,type Plate,type SupportEra} from './halation/mc';
 
 type Cache = {bands:number[];data:string[][][]};
-// One table a film, 60 to 450 kB, fetched when that film is first used: together they are 4.8 MB, a quarter of the page's script.
 const files=import.meta.glob<Cache>('../../../data/halation/*.json',{import:'default'});
 const file=(id:string)=>'../../../data/halation/'+id+'.json';
 const tables=new Map<string,Cache>();
 export const tableIds=Object.keys(files).map(f=>f.slice(file('').length-5,-5));
 export const hasTable=(id:string)=>tables.has(id);
 const coming=new Map<string,Promise<void>>();
-/** Fetches a table ahead of the import below, so that its coming can be counted. */
 export const ahead:{fetch?:(name:string,quiet:boolean)=>Promise<void>}={};
 export const loadTable=(id:string)=>fetchTable(id,false);
-/** Nobody waits for it, so no bar shows it and nobody is asked when it fails. */
 export async function loadTableQuietly(id:string) {
   if (tables.has(id)) return;
   const now=coming.get(id) ?? fetchTable(id,true).finally(()=>coming.delete(id));
@@ -49,9 +46,6 @@ function unpack(encoded:string) {
 
 // Columns correspond to source coefficients. Rows 0..2 are the combined
 // point responses, row 3 is the reflected red component for radiometry.
-// The published layer response already includes the support on a flat.
-// Condition each MC path distribution on absorption in that record, then
-// restore the measured absolute sensitivity at 1 nm before integrating.
 export interface HalationOptions {
   plate?:Plate;
   supportEra?:SupportEra;
@@ -66,10 +60,7 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,s
   if (!table) throw Error('The scattering table of the film '+id+' is not loaded');
   let data=decoded.get(id);
   if (!data) {
-    // A monochromatic correction only touches the adjacent bands.
-    // Leave other wavelengths and speed populations packed until used.
     data=table.data.map(byBand=>byBand.map(()=>[]));
-    // Only retain expanded paths for the last few stock switches.
     if (decoded.size>=4) decoded.delete(decoded.keys().next().value!);
     decoded.set(id,data);
   }
@@ -126,8 +117,6 @@ export function projectKernels(stock:Medium,sources?:Spectrum[],lineNm?:number,s
   return {out,flat};
 }
 
-// Alpha contains the nebular share of the red record. Replace its
-// continuum PSF by the line PSF without changing its integrated energy.
 function applyLine(stock:Medium,out:Float64Array[][],lineNm:number,speed:number,options:HalationOptions) {
   const nm=Array.from({length:701},(_,i)=>300+i);
   const line={nm,fnu:nm.map(n=>Math.max(0,1-Math.abs(n-lineNm)))};
@@ -142,9 +131,6 @@ function applyLine(stock:Medium,out:Float64Array[][],lineNm:number,speed:number,
   });
 }
 
-// Integrate each radial mass against separable linear pixel tents on a
-// dyadic grid. A continuous crossfade transfers the far field to coarser
-// grids. Store one octant, sharing weights under all eight symmetries.
 function quadrature(pitch:number,layered:boolean) {
   const levels=new Array<Map<number,number[]>>();
   const radius=(level:number)=>layered ? (level===0 ? 3 : level===1 ? 5 : 9) :
@@ -152,7 +138,6 @@ function quadrature(pitch:number,layered:boolean) {
   const steps=layered ? 16 : 48;
   const cs=Array.from({length:steps},(_,i)=>Math.cos((i+.5)*Math.PI/(4*steps)));
   const sn=cs.map(v=>Math.sqrt(1-v*v));
-  // Accumulate azimuth weights once per radius before applying spectral columns.
   const ring=new Float64Array(1024);
   const keys:number[]=[];
   function deposit(l:number,r:number,k:number,share:number) {
@@ -186,8 +171,6 @@ function quadrature(pitch:number,layered:boolean) {
   return {pitch,levels,layered};
 }
 
-// King-type lens glare, independent of the film return. Integrate a
-// difference of Lorentzians in area and normalise on the sampled field.
 function lensGlare(share:number,inner:number,outer:number) {
   const cumulative=(r:number)=>Math.log((1+(r/inner)**2)/(1+(r/outer)**2));
   const norm=share/cumulative(2*bins-1);
@@ -200,8 +183,6 @@ export function controlOptics(stock:Medium) {
   return stock.id==='cinestill' || stock.id==='vision3_500t_remjet';
 }
 
-// Decoding a reference frame requires only four radial rows per
-// aperture and field point. Restore unit DC after log quantisation.
 function continuum(speed:number) {
   const flat=new Float32Array(12);
   const out=referencePSF[speed]!.map(aperture=>{
@@ -220,8 +201,6 @@ function continuum(speed:number) {
   return {out,flat};
 }
 
-// Geometry depends on the sampling pitch alone. Keep one grid for stock
-// changes, and the last few projected stencils for repeated A/B switches.
 let geometry:ReturnType<typeof quadrature>|undefined;
 const recent=new Map<string,{flat:Float32Array<ArrayBuffer>;levels:Float32Array<ArrayBuffer>[]}>();
 export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:number,speed=0,field=false,options:HalationOptions={}) {
@@ -233,16 +212,12 @@ export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:n
   const {out,flat}=useReference ? continuum(speed) : projectKernels(stock,sources,lineNm,speed,options);
   if (useReference && lineNm) applyLine(stock,out,lineNm,speed,options);
   if (geometry?.pitch!==pitch || geometry.layered!==layered) geometry=quadrature(pitch,layered);
-  // Split off the diffuse lens share at the measured flat response.
-  // Ignore second-order scattering of this already diffuse light. Keep the
-  // radiometry row independent so it measures the film alone.
   const glare=controlOptics(stock) ? night : standard;
   for(const aperture of out) for(let j=0;j<4;j++) for(let c=0;c<3;c++) {
     const row=aperture[4*j+c]!, gain=flat[4*c+j]!;
     if (row===empty) continue;
     for(let k=0;k<bins;k++) row[k]=(1-glare.share)*row[k]!+gain*glare.mass[k]!;
   }
-  // Keep field endpoints in adjacent blocks with identical offsets.
   const columns=(field ? out : out.slice(0,2)).flat();
   const blocks=columns.length/32;
   const active=columns.map((_,i)=>i).filter(i=>columns[i]!.some(v=>v!==0));
@@ -258,7 +233,6 @@ export function stencils(stock:Medium,pitch:number,sources?:Spectrum[],lineNm?:n
         taps[p+4+i+4*Math.floor(i/32)]=value;
         used ||= value!==0;
       }
-      // Keep zero taps aligned across speeds for the fused dispatch.
       if (!used && !layered) continue;
       taps[p]=offset>>5;
       taps[p+1]=offset%32;

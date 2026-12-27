@@ -2,7 +2,6 @@ import { atLimit } from './found';
 import { coloursOf, dimming, project, type Seen, type View } from '../sky/index';
 import { magnitudeOfNmgy } from '../units';
 
-/** Least first. */
 export const GALAXY_FORMS = ['even', 'point', 'profile', 'full'] as const;
 export type GalaxyForm = typeof GALAXY_FORMS[number];
 export const formOf = (full: boolean, pointShare: number, profileShare: number): GalaxyForm =>

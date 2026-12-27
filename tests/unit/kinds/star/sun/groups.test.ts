@@ -10,7 +10,6 @@ it.each(known.stars.flatMap(s => s.at.map(a => [`${s.name} on day ${a.day}`, s, 
 });
 it('breaks a pair into a group that keeps the flux of each sign, and into the kinds of pieces the study has', () => {
   const sun = known.stars[0]!, pairs = starPairs(sun.seed, sun.at[0]!.day, sun); let k = 0;
-  // Any even source will do for what is checked here.
   const d: Draw = { u: () => rand(77, k++), n: () => Math.sqrt(-2 * Math.log(Math.max(rand(78, k++), 1e-9))) * Math.cos(2 * Math.PI * rand(79, k)) };
   for (const p of pairs) {
     const g = groupOf(p, d); expect(g).toHaveLength(1 + 3 + 4 + 7 + 6 + 2);

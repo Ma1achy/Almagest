@@ -5,7 +5,6 @@ import { fromUnixMs } from '../../../src/universe/time/clock';
 import { AU, DAY, EARTH_KG, EARTH_M, SUN_K, SUN_KG, SUN_M, type Body, type StarSystem } from '../../../src/universe/systems/record';
 
 const body = (b: Partial<Body> & Pick<Body, 'id' | 'kind' | 'make' | 'mass' | 'radius'>): Body => ({ name: b.id, about: null, orbit: null, temperature: 0, day: DAY, tilt: 0, lean: 0, turn: 0, locked: false, warmth: 288, air: 0, ...b });
-/** Sun, Earth and Moon in round numbers. */
 const home = (air = 101325): StarSystem => ({ spec: { seed: 1, mass: 1, age: 4.6, metals: 0 }, pairs: [], belts: [], bodies: [
   body({ id: 'sun', kind: 'star', make: 'star', mass: SUN_KG, radius: SUN_M, temperature: SUN_K, day: 25 * DAY }),
   body({ id: 'earth', kind: 'planet', make: 'sea', mass: EARTH_KG, radius: EARTH_M, about: 'sun', orbit: { a: AU, e: .0167, inc: 0, node: 0, peri: 0, phase: 0 }, tilt: .409, air }),

@@ -1,11 +1,11 @@
 import { broken } from '../../../core/result';
 import { PI, QUARTER_PI, asin, atan, atan2, clamp, tan } from './math';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 
 const FOUR_OVER_PI = 4 / PI;
 
 // source: equal-angle cubed-sphere chart (photoreal/tools/objects/planet-climate/src/grid.rs)
-export function chartDir(face: number, x: number, y: number, n: number): V3 {
+export function chartDir(face: number, x: number, y: number, n: number): Vector3 {
   const u = tan((x / n * 2 - 1) * QUARTER_PI);
   const v = tan((y / n * 2 - 1) * QUARTER_PI);
   const w = (face & 1) === 1 ? -1 : 1;
@@ -91,7 +91,7 @@ export class ClimateGrid {
     this.blurScratchA = new Float32Array(c);
     this.blurScratchB = new Float32Array(c);
 
-    const triArea = (a: V3, b: V3, p: V3) => {
+    const triArea = (a: Vector3, b: Vector3, p: Vector3) => {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
       const vx = p[0] - a[0], vy = p[1] - a[1], vz = p[2] - a[2];
       const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;

@@ -3,7 +3,6 @@ import { box, busyness, strengthC, strengthY } from './eye';
 
 export interface Planes { w: number; h: number; y: Float32Array; c: Float32Array; a: Float32Array | null }
 
-/** Weights of an averaging or straight-line resize along one line: for each new pixel its first source pixel and shares. */
 function shares(from: number, to: number) {
   const f = from / to, reach = Math.max(1, f), n = Math.ceil(reach) + 2, first = new Int32Array(to), part = new Float32Array(to * n);
   for (let i = 0; i < to; i++) {
@@ -49,10 +48,7 @@ export function planes(px: Uint8ClampedArray | Uint8Array, w: number, h: number)
   return { w, h, y, c, a };
 }
 
-/** A plane with the picture taken out as far as can be: only fine changes, each weighed by (mark expected there) / (noise there).
- *  `gain` is what a mark of full strength leaves on average. */
 export interface Clean { data: Float32Array; gain: number }
-/** Noise power assumed where the picture is smooth: rounding and what packing leaves. */
 const QUIET = 2;
 export function clean(src: Float32Array, level: Float32Array, w: number, h: number, wide: number, kind: 'y' | 'c' | 'a'): Clean {
   const low = box(src, w, h, wide), busy = busyness(src, w, h, wide), data = new Float32Array(src.length);
@@ -64,7 +60,6 @@ export function clean(src: Float32Array, level: Float32Array, w: number, h: numb
     if (d > most) most = d;
     data[i] = d * m / v; gain += m * m / v;
   }
-  // A plane with nothing in it (blue-yellow of a grey picture) must not count as a perfect one.
   if (most < .2) return { data: data.fill(0), gain: 0 };
   return { data, gain: gain / data.length };
 }

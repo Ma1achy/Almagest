@@ -1,5 +1,3 @@
-// The old sea's foam pages on the chip: foam.rs `Foam::step` of the core (sea-maker/core). Of each cell the fold when its water broke, and the seconds since; kept in full numbers, and handed on
-// as two halves that a texture of half numbers holds: fold, age, what the first half left over.
 // #import ./sea-common.wgsl
 // #import ./sea-read.wgsl
 struct Step { dt: f32, first: f32, sg: f32, cells: f32, page: vec4f }   // s since the last step; 1: nothing is remembered; rms fold; cells along a side; of the page its middle and half its side, m, and its number

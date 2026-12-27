@@ -27,7 +27,6 @@ impl Tables {
     pub fn one(&self, name: &str, i: usize) -> f64 { self.get(name).v[i] }
 }
 
-/// np.interp: x rising, ends held.
 pub fn interp(q: f64, x: &[f64], y: &[f64]) -> f64 {
     let n = x.len();
     if q <= x[0] { return y[0]; }
@@ -35,7 +34,6 @@ pub fn interp(q: f64, x: &[f64], y: &[f64]) -> f64 {
     let i = x.partition_point(|&v| v <= q) - 1;
     y[i] + (y[i + 1] - y[i]) * (q - x[i]) / (x[i + 1] - x[i])
 }
-/// The same with x falling.
 pub fn interp_down(q: f64, x: &[f64], y: &[f64]) -> f64 {
     let n = x.len();
     if q >= x[0] { return y[0]; }

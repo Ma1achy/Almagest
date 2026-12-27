@@ -11,8 +11,7 @@ const f = unit(look.map((x, i) => x - eye[i]!) as V3), r = unit(cross(f, up)), u
 const s = { id: 'A', position: [0, 0, 0] as V3, radiusM: b.radius, temperatureK: b.temperature, gassy: { gas: k.gas, seed: k.seed, axes: [1, 0, 0, 0, 1, 0, 0, 0, 1], mass: b.mass, day: b.day, t: k.t, since: 0n } };
 const rows = gasRows(s as never, 0, view, bands, 0n), glow = light ? new Float32Array(new Uint8Array(fs.readFileSync(light)).buffer) : glowRows(bands), at = GasRows.float('red');
 if (light) { rows.set([1, 1, 1], GasRows.float('hue')); rows.set(lines === '1' ? [1, 0, 0] : [0, 0, 0], at); rows.set(lines === '1' ? [0, 1, 0] : [0, 0, 0], GasRows.float('blue')); }
-// The study keeps a nebula's three lights apart and at 1: its lines, its lit side and the starlight it scatters.
 if (light && k.gas.kind === 'nebula') rows.set([1, 1], GasRows.float('a') + 2);
-if (light && (lines !== '0' || k.gas.kind === 'nebula')) glow.fill(0);      // its rows are logarithms
+if (light && (lines !== '0' || k.gas.kind === 'nebula')) glow.fill(0);
 fs.writeFileSync(`${out}/${id}.rows`, new Uint8Array(rows.buffer)); fs.appendFileSync(`${out}/${id}.rows`, new Uint8Array(glow.buffer, glow.byteOffset, glow.byteLength));
 const far = Math.hypot(...eye); fs.writeFileSync(`${out}/${id}.json`, JSON.stringify({ focal: W / (2 * Math.tan(fov * Math.PI / 360)), far, dir: view(eye.map(x => -x / far)), kelvin: k.kelvin }));

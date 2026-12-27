@@ -1,4 +1,3 @@
-// Fills the store of the gas: one slice of `FILL.w` rows of y, half floats in a buffer, copied to the texture.
 struct Fill { cells: vec3u, slice: u32, row: u32, first: u32, stride: u32, pad: u32 }
 @group(0) @binding(8) var<uniform> fill: Fill;
 @group(0) @binding(9) var<storage, read_write> made: array<u32>;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import '../../../../src/makers/made/settlements/stage';
 import { TREES } from '../../../../src/makers/flora/trees/all';
-import { matterOf } from '../../../../src/kinds/tree';
+import { matterOf } from '../../../../src/engine/life/tree/record';
 
 describe('what trees and bushes are made of', () => {
   it('is known for every kind there is, the hedges of old villages too, green and turned', () => {

@@ -7,8 +7,8 @@ import { leafColour } from '../../../../src/core/light/pigment';
 import { half } from '../../../../src/makers/flora/growth/leaf';
 import { TREES } from '../../../../src/makers/flora/trees/all';
 import { LINEAGES, addressOf, climateOf, homeOf, kindsNear, lineageOf, nameFor, wildNamed } from '../../../../src/makers/flora/trees/wild';
-import { matterOf } from '../../../../src/kinds/tree/index';
-import { crown, formOf, leaves, timber } from '../../../../src/kinds/tree/form';
+import { matterOf } from '../../../../src/engine/life/tree/record';
+import { crown, formOf, leaves, timber } from '../../../../src/engine/life/tree/form';
 
 const home = (i: number, star = 5772, g = 9.81) => homeOf({ world: childOf(11, 'world', i), star, light: 1 }, g, 101325);
 const all = Array.from({ length: 24 }, (_, i) => home(i)).flatMap(h => [[-6, 0.5], [9, 0.5], [16, 0.3], [25, 0.85]].flatMap(([T, w]) => [0, 1, 2].flatMap(l => kindsNear(h, T!, w!, l))));

@@ -1,8 +1,8 @@
-// The four tiles of waves at one moment: each the sum of its own waves (src/makers/ground/rivers/src/ripple.rs), first along x for every count along y, then along y. Height, m, and the slopes of a stream of slope one.
+// source: makers/ground/rivers/src/ripple.rs; m
 struct Ask { band: u32, a: u32, b: u32, c: u32 }
 @group(0) @binding(0) var<uniform> ask: Ask;
-@group(0) @binding(1) var<storage, read> waves: array<vec2f>;              // band, turns along y, turns along x, each from -18 to 18: height by phase
-@group(0) @binding(2) var<storage, read_write> rows: array<vec4f>;         // turns along y, place along x: the sum, and the sum of the slopes along x
+@group(0) @binding(1) var<storage, read> waves: array<vec2f>;
+@group(0) @binding(2) var<storage, read_write> rows: array<vec4f>;
 @group(0) @binding(3) var tiles: texture_storage_2d_array<rgba16float, write>;
 @group(0) @binding(4) var<uniform> sides: vec4f;
 const TURNS = 37u;

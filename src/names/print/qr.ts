@@ -1,9 +1,8 @@
-// QR codes (ISO/IEC 18004, model 2, versions 1 to 40), our own code from the published layout.
-// tools/share/check_qr.py reads them back with an independent decoder.
+// source: ISO/IEC 18004 (QR model 2, versions 1–40)
 import { GF256, checks } from './rs';
 
 export type Level = 'L' | 'M' | 'Q' | 'H';
-export interface Matrix { size: number; /** 1 is dark, row by row. */ dark: Uint8Array; version?: number; level?: Level }
+export interface Matrix { size: number;   dark: Uint8Array; version?: number; level?: Level }
 const LEVELS: Level[] = ['L', 'M', 'Q', 'H'];
 const FORMAT_BITS = { L: 1, M: 0, Q: 3, H: 2 } as const;
 const PER_BLOCK: Record<Level, number[]> = {
@@ -25,7 +24,6 @@ export function alignment(v: number): number[] {
   for (let i = n - 1, p = sizeOf(v) - 7; i > 0; i--, p -= step) at.splice(1, 0, p);
   return at;
 }
-/** Modules left for data and checks. */
 function room(v: number): number {
   let n = (16 * v + 128) * v + 64;
   if (v >= 2) { const a = Math.floor(v / 7) + 2; n -= (25 * a - 10) * a - 55; if (v >= 7) n -= 36; }
@@ -36,13 +34,11 @@ export function layout(v: number, level: Level): { total: number; blocks: number
   return { total, blocks, per, data: total - blocks * per };
 }
 
-// ---- text to bits ----
 export const ALNUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
 type Mode = 'digits' | 'alnum' | 'bytes';
 export interface Segment { mode: Mode; text: string }
 const MODE_BITS = { digits: 1, alnum: 2, bytes: 4 } as const;
 const countBits = (m: Mode, v: number) => ({ digits: [10, 12, 14], alnum: [9, 11, 13], bytes: [8, 16, 16] })[m][v < 10 ? 0 : v < 27 ? 1 : 2]!;
-/** Cuts a link after the letter of its form: the address in bytes, the code in digits or capitals. */
 export function segments(text: string): Segment[] {
   const m = /^([^#]*#[XNC])(.*)$/s.exec(text), parts = m ? [m[1]!, m[2]!] : [text];
   return parts.filter(Boolean).map(t => ({ text: t, mode: /^\d+$/.test(t) ? 'digits' : [...t].every(c => ALNUM.includes(c)) ? 'alnum' : 'bytes' }));
@@ -60,7 +56,6 @@ function bitsOf(list: Segment[], v: number): number[] | null {
   return out;
 }
 
-// ---- drawing ----
 export const MASKS: ((x: number, y: number) => boolean)[] = [
   (x, y) => (x + y) % 2 === 0, (_, y) => y % 2 === 0, x => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
   (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0,
@@ -68,7 +63,6 @@ export const MASKS: ((x: number, y: number) => boolean)[] = [
 export const formatWord = (level: Level, mask: number) => { const d = FORMAT_BITS[level] << 3 | mask; let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >> 9) * 0x537); return (d << 10 | r) ^ 0x5412; };
 const versionWord = (v: number) => { let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >> 11) * 0x1f25); return v << 12 | r; };
 
-/** Fixed modules: value, and which places are taken. */
 export function frame(v: number): { size: number; dark: Uint8Array; fixed: Uint8Array } {
   const size = sizeOf(v), dark = new Uint8Array(size * size), fixed = new Uint8Array(size * size);
   const set = (x: number, y: number, on: boolean) => { if (x >= 0 && y >= 0 && x < size && y < size) { dark[y * size + x] = on ? 1 : 0; fixed[y * size + x] = 1; } };
@@ -85,7 +79,6 @@ export function frame(v: number): { size: number; dark: Uint8Array; fixed: Uint8
   if (v >= 7) { const w = versionWord(v); for (let i = 0; i < 18; i++) { const on = ((w >> i) & 1) === 1, p = size - 11 + i % 3, q = Math.floor(i / 3); set(p, q, on); set(q, p, on); } }
   return { size, dark, fixed };
 }
-/** The two copies of the format word, lowest bit first. */
 export function formatPlaces(size: number): [number, number][][] {
   const a: [number, number][] = [], b: [number, number][] = [];
   for (let i = 0; i < 15; i++) {
@@ -94,7 +87,6 @@ export function formatPlaces(size: number): [number, number][][] {
   }
   return [a, b];
 }
-/** Places of the data bits in order. */
 export function* zigzag(size: number, fixed: Uint8Array): Generator<number> {
   for (let right = size - 1; right >= 1; right -= 2) {
     if (right === 6) right = 5;
@@ -124,8 +116,7 @@ function badness(m: Uint8Array, n: number): number {
   return sum + 10 * Math.floor(Math.abs(dark / (n * n) - 0.5) * 20);
 }
 
-/** The smallest code that holds the text at `level` or better. */
-export function qr(text: string | Segment[], level: Level = 'M', o: { least?: number; mask?: number } = {}): Matrix {
+export function encodeQr(text: string | Segment[], level: Level = 'M', o: { least?: number; mask?: number } = {}): Matrix {
   const list = typeof text === 'string' ? segments(text) : text;
   let v = o.least ?? 1, bits: number[] | null = null;
   for (; v <= 40; v++) { bits = bitsOf(list, v); if (bits && bits.length <= layout(v, level).data * 8) break; bits = null; }

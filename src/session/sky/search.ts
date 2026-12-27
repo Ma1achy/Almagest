@@ -22,7 +22,7 @@ interface Field { at: Place; eye: Vec3; axis: Vec3; half: number }
 export interface SkyWatch {
   survey: NonNullable<Parameters<Pool['stream']>[3]>;
   reset?(): void;
-  /** The depth to search to, whatever the picture asks for. */ magnitude?: number;
+    magnitude?: number;
 }
 interface Question { look: Look; stop: AbortController; key: string; startedMs: number }
 
@@ -33,7 +33,6 @@ export class SkySearch {
   private detected = Infinity;
   measuredDepth?: number;
   watch?: SkyWatch;
-  /** What is in view is known, but whoever watches has not seen it searched. */
   private again = false;
   follower(watch: SkyWatch | undefined) {
     this.watch = watch;

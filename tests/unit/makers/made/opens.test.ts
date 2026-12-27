@@ -1,7 +1,6 @@
-/** Every picture of the makers opens by its name: it has its numbers in views.json. */
 import { expect, it } from 'vitest';
 import { livingSphere } from '../../../../src/engine/worlds/scene';
-import { WORLDS } from '../../../../src/kinds/planet/living/record';
+import { WORLDS } from '../../../../src/engine/worlds/living/record';
 import { PICTURES, TOO_LARGE } from '../../../../src/makers/made/pictures';
 import { LISTED, PICTURED, madeStage } from '../../../../src/makers/made/stage';
 

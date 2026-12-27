@@ -1,6 +1,6 @@
 import { parentPort } from 'node:worker_threads';
-import { answer, type CrewCall, type CrewNews } from '../../../../src/engine/crew';
-import { placing } from '../../../../src/engine/place';
+import { answer, type CrewCall, type CrewNews } from '../../../../src/engine/jobs/crew';
+import { placing } from '../../../../src/engine/things/place';
 import { takeMap, type MapNote } from '../../../../src/kinds/planet/living/ground/relief';
 import { tree } from '../../../../src/kinds/tree/world';
 import { herb } from '../../../../src/kinds/herb/world';

@@ -3,12 +3,9 @@ import { RETRY_MS } from '../../engine/gpu/faults';
 
 type FrameLoop = Pick<BareSession, 'markDirty' | 'wantsFrame' | 'onWake' | 'uncapped' | 'gpu' | 'ready' | 'flat'>;
 
-/** The loop runs on this long after the last frame or input, then looks only every NAP_MS. */
 const AWAKE_MS = 1000, NAP_MS = 1000;
 
-// Keep the UI live while the drawable is unavailable. A restored page may
-// have the same CSS size but a different display scale or an empty swapchain.
-export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw: FrameRequestCallback, /** Most frames a second, 0: as many as the screen shows. */ most: () => number = () => 0) {
+export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw: FrameRequestCallback,   most: () => number = () => 0) {
   const { gpu } = session;
   let hidden = false;
   let raf = 0;
@@ -34,14 +31,12 @@ export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw
     queued = true;
     channel.port2.postMessage(null);
   };
-  /** Input may move the camera without marking anything first (a key held down). */
   const stir = () => { awake = performance.now(); if (!raf) schedule(); };
   let shownAt = -Infinity;
   const tick = (now: number) => {
     raf = 0;
     clearTimeout(nap);
     if (!session.ready) return;
-    // A quarter of a frame early is on time: the screen's own rhythm is never quite even.
     const free = !!uncapped(), flat = session.flat;
     if (flat) {
       flat.host.offscreen = free;
@@ -60,7 +55,6 @@ export function runFrameLoop(session: FrameLoop, canvas: HTMLCanvasElement, draw
     } catch (error) {
       gpu.frameFailed(error);
     }
-    // Nothing to draw and nobody touches anything: look again only now and then. Whatever changes the scene wakes the loop (onWake).
     const at = performance.now();
     if (due || session.wantsFrame()) awake = at;
     if (gpu.faults.stopped) nap = setTimeout(schedule, RETRY_MS);

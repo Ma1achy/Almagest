@@ -1,15 +1,10 @@
-//! The ground of the alien seas for the engine: its loose floor point by point, and all that is rock, loose piece or ice as nets of triangles, from the makers' own shapes (makers/alien-seas/core/planet-ocean/src/dive/floor.rs, makers/alien-seas/core/planet-ocean/src/alien/land.rs).
 use planet_ocean::{alien::{land::{Form, Ground}, seas::{bed, scene, Scene}}, core::*, dive::{floor::{Floor, Land}, light::*, matter::*}};
 
-/// What the loose floor of a scene is asked with, without its rock, which takes long to store.
 pub struct Bed { pub name: String, pub g: Ground, shelf: Shelf, pub bands: Bands }
 impl Bed {
     pub fn new(name: &str) -> Bed { let v = scene(name); let bands = Bands::new("visible", v.shot.air.star); Bed { name: name.into(), g: bed(&v, "visible").unwrap_or_else(|e| panic!("{name}: {e}")), shelf: Shelf::new(&bands), bands } }
-    /// Loose ground there, m on the scene's axes.
     pub fn high(&self, x: f32, y: f32) -> f32 { self.g.sand(x, y) }
-    /// Colour of the loose ground, seen in pieces `fp` wide.
     pub fn tone(&self, p: V3, n: V3, fp: f32) -> S { self.g.coat(&self.shelf, p, n, 0, 0, fp).r }
-    /// Its colours: loose, rock, stain, film, other film, white mineral, rust; then form, seed, cover, share of the other film, level of the brine.
     pub fn paints(&self) -> ([S; 7], [f32; 5]) { let g = &self.g; let (a, b, c) = g.stuff(); let s = |i| self.shelf.get(i); ([s(a), s(b), s(c), g.film, g.other, s(ANHYDRITE), s(RUST)], [match g.form { Form::Springs | Form::Towers => 1.0, Form::Basin => 2.0, Form::Blocks | Form::Slope => 3.0, _ => 0.0 }, g.seed as f32, g.cover, g.share, g.lake]) }
 }
 
@@ -36,7 +31,6 @@ fn net(lo: V3, cell: f32, n: [usize; 3], value: &(dyn Fn(V3) -> f32 + Sync)) -> 
 }
 /// How far under the loose ground a net goes, m, and how many of its cells it reaches under the finer one inside it.
 const DEEP: f32 = 0.15; const OVER: f32 = 1.5;
-/// Everything hard of a scene, in squares: near its middle on cells of some 12 cm, then of 34 cm, then of 2 m.
 pub fn nets(s: &Floor, v: &Scene, g: &Bed) -> Vec<Net> {
     let mut out = vec![]; let mut inner: Option<(V3, V3)> = None;
     for (lo, cell, n) in s.grids() {
@@ -50,7 +44,6 @@ pub fn nets(s: &Floor, v: &Scene, g: &Bed) -> Vec<Net> {
         inner = Some((lo, hi));
     }
     if v.shot.place.lid > 0.0 {
-        // The underside of the ice, from its thinnest to the feet of its ridges.
         let t = v.shot.place.lid; for (half, cell, hole) in [(14.0f32, 0.2f32, 0.0f32), (60.0, 0.8, 14.0)] {
             let m = v.shot.at; let lo = [m[0] - half, m[1] - half, -3.2 * t]; let n = [(2.0 * half / cell) as usize + 1, (2.0 * half / cell) as usize + 1, (3.1 * t / cell) as usize + 1]; let (p, f) = net(lo, cell, n, &|p| s.roof(p, 0.5 * cell)); let within = |q: V3| (q[0] - m[0]).abs().max((q[1] - m[1]).abs()) < hole - OVER * cell; let f: Vec<[u32; 3]> = f.into_iter().filter(|t| !t.iter().all(|i| within(p[*i as usize]))).collect();
             cut(cell, &p, &f, lo, 0.5 * half, &mut out, &|p| { let e = 0.6 * cell; let mut g = [0.0; 3]; for k in K4 { g = add(g, k, s.roof(add(p, k, e), 0.5 * cell)); } (unit(g), [0.0, 4.0, 1.0]) });
@@ -60,9 +53,7 @@ pub fn nets(s: &Floor, v: &Scene, g: &Bed) -> Vec<Net> {
 }
 fn frac(h: u32) -> f32 { planet_water::noise::unit(h) }
 const K4: [V3; 4] = [[1.0, -1.0, -1.0], [-1.0, -1.0, 1.0], [-1.0, 1.0, -1.0], [1.0, 1.0, 1.0]];
-/// Share of the light of the water round it that reaches a face, by the ways of the makers' own `lit`: straight out and five aslant, through what is large.
 fn open(s: &Floor, p: V3, n: V3) -> f32 { let up = add(p, n, 0.06); let t = unit(if n[2].abs() < 0.9 { cross(n, [0.0, 0.0, 1.0]) } else { cross(n, [1.0, 0.0, 0.0]) }); let b = cross(n, t); (0..6).map(|i| { let d = if i == 0 { n } else { let a = 6.2832 * i as f32 / 5.0; add(add(mul(n, 0.55), t, 0.835 * a.cos()), b, 0.835 * a.sin()) }; s.free(up, d, 0.02, 14.0, 0.35) }).sum::<f32>() / 6.0 }
-/// Squares of `side` from `lo` on, each a net of its own.
 fn cut(cell: f32, p: &[V3], f: &[[u32; 3]], lo: V3, side: f32, out: &mut Vec<Net>, dress: &(dyn Fn(V3) -> (V3, V3) + Sync)) {
     let mut used = vec![false; p.len()]; for t in f { for i in t { used[*i as usize] = true; } } let mut worn = vec![([0f32; 3], [0f32; 3]); p.len()]; par(&mut worn, 1024, |k, o| for (i, o) in o.iter_mut().enumerate() { if used[1024 * k + i] { *o = dress(p[1024 * k + i]); } });
     let square = |t: &[u32; 3]| { let q = p[t[0] as usize]; ((q[1] - lo[1]) / side) as usize * 64 + ((q[0] - lo[0]) / side) as usize }; let mut by: std::collections::BTreeMap<usize, Vec<[u32; 3]>> = Default::default(); for t in f { by.entry(square(t)).or_default().push(*t); }
@@ -77,7 +68,6 @@ pub fn facts(name: &str) -> String {
         + &format!("\"sea\":{{\"chl\":{},\"cdom\":{},\"silt\":{},\"chalk\":{}}},\"dyes\":{},\"milk\":{},\"murk\":{},\"strata\":{},", l.chl, l.cdom, l.silt, l.chalk, list(s.dyes.iter().map(|d| format!("[{},{},{}]", d.0, d.1, d.2)).collect()), s.milk, s.murk, list(s.strata.iter().map(three).collect()))
         + &format!("\"specks\":{},\"lamps\":{},\"moons\":{},\"ev\":{},\"wb\":{}}}", s.drift.many, list(s.lamps.iter().map(|l| format!("{{\"at\":{},\"to\":{},\"power\":{},\"hot\":{},\"edge\":{},\"warm\":{}}}", three(&l.0), three(&l.1), l.2, l.3, l.4, l.5)).collect()), list(s.moons.iter().map(|m| format!("{{\"to\":{},\"half\":{},\"far\":{},\"albedo\":{}}}", three(&m.to), m.half, m.moon.far, m.moon.albedo)).collect()), s.ev, s.wb)
 }
-/// The same of a view of the world that is all sea (makers/alien-seas/core/planet-ocean/src/porter/zones.rs): its floor is far down, or laid with what stands there. The light that goes with the eye there shines all round.
 pub fn all_facts(name: &str) -> String {
     let v = planet_ocean::porter::zones::view(name); let w = planet_ocean::alien::world::world(v.world); let l = &v.water; let moons: Vec<String> = planet_ocean::alien::globe::hung(&w, &v.moons).iter().map(|m| format!("{{\"to\":[{},{},{}],\"half\":{},\"far\":{},\"albedo\":{}}}", m.to[0], m.to[1], m.to[2], m.half, m.moon.far, m.moon.albedo)).collect();
     format!("{{\"world\":{{\"name\":\"{}\",\"seed\":{},\"radiusM\":{},\"gravity\":{},\"star\":{},\"flux\":{},\"dayS\":{},\"locked\":{},\"pressure\":{},\"warmth\":{},\"deep\":{},\"ice\":{},\"oxygen\":{}}},", w.name, w.seed, w.radius, w.g, w.teff(), w.flux(), w.day, w.locked, w.p0, w.warmth, w.deep, w.ice, w.oxygen)

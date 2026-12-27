@@ -1,4 +1,3 @@
-// Foam and lace of the old sea in the trace (old-foam.wgsl) beside the core they were written from (sea-maker/core, foam.rs and makers/sea/core/water/src/foam.rs).
 // The interpreter loses the top bit of whole numbers: the hash is worked out here in halves of 16 bits, and held to the shader's own text by its numbers.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
@@ -17,7 +16,6 @@ fn foam_top(hx: i32, hy: i32, hz: i32, hs: u32) -> u32 {
 }`;
 const from = text.indexOf('fn foam_hash('), own = text.slice(from, text.indexOf('\n}', from) + 2);
 const body = text.replace(own, halves).replace(/foam_hash\((.*?)\) >> 28u/g, 'foam_top($1)');
-/** The state stands after its struct: the interpreter reads from the top. */
 const NO_WATER = 'fn sea_row(rk: u32) -> vec3f { return vec3f(0.0); }', at = (main: string, foam: string, water = NO_WATER) => `@group(0) @binding(0) var<storage, read> page_: array<f32>; @group(0) @binding(1) var<storage, read> level_: array<f32>; @group(0) @binding(2) var<storage, read_write> out: array<f32>;\n${water}\n${body.replace('const FOAM_RATE', `${foam}\nconst FOAM_RATE`)}\n${main}`;
 
 it('has the hash of the core', () => {
@@ -39,7 +37,6 @@ fn foam_level(fk: u32) -> f32 { return level_[fk]; } fn lace_cell(fz: u32, fc: v
   }
   expect(seen).toBeGreaterThan(0.3);
 }, 300000);
-/** The lace of the core: its levels, and its map with all smaller copies in one row. */
 function laceOf(c: ReturnType<typeof seaCore.own>) {
   c.lace(); const all = answer(c), level = all.slice(0, 891), one = all.slice(891); expect(one.length).toBe(3 * 1024 * 1024);
   const parts = [one]; for (let n = 1024; n > 4; n /= 2) { const a = parts.at(-1)!, m = n / 2, b = new Float32Array(3 * m * m); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) for (let k = 0; k < 3; k++) b[3 * (j * m + i) + k] = 0.25 * (a[3 * (2 * j * n + 2 * i) + k]! + a[3 * (2 * j * n + 2 * i + 1) + k]! + a[3 * ((2 * j + 1) * n + 2 * i) + k]! + a[3 * ((2 * j + 1) * n + 2 * i + 1) + k]!); parts.push(b); }

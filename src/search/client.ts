@@ -1,0 +1,47 @@
+import type { Where } from '../names/place/where';
+import type { FieldRequest } from './field/service';
+import type { FieldPage } from './field/page';
+import type { Asked, Found, Open, Reach } from './tagged';
+import type { AskOptions, Count, Hit, Look, SceneEntry, Told } from './find';
+import type { FromSearch, ToSearch } from './service';
+
+export interface Port { postMessage(m: unknown): void; onmessage: ((e: { data: FromSearch }) => void) | null; terminate?(): void }
+export class SearchClient {
+  private next = 1; private now: { id: number; push(m: FromSearch): void } | undefined; private waits = new Map<number, (m: FromSearch) => void>();
+  constructor(private readonly port: Port, seed = 1) {
+    port.onmessage = ({ data }) => { const w = this.waits.get(data.id); if (w) { this.waits.delete(data.id); w(data); } else if (this.now?.id === data.id) this.now.push(data); };
+    this.send({ do: 'open', seed });
+  }
+  private send(m: ToSearch) { this.port.postMessage(m); }
+  scenes(list: SceneEntry[]) { this.send({ do: 'scenes', list }); }
+  move(to: Look) { this.send({ do: 'move', to }); }
+  field(request: FieldRequest) {
+    return new Promise<FieldPage>((yes, no) => {
+      const id = this.next++;
+      this.waits.set(id, m => m.page ? yes(m.page) : no(new Error(m.error)));
+      this.send({ do: 'field', id, request });
+    });
+  }
+  about(where: Where) { return new Promise<Hit | null>(yes => { const id = this.next++; this.waits.set(id, m => yes((m.hits[0] as Hit | undefined) ?? null)); this.send({ do: 'about', id, where }); }); }
+  count(texts: string[]) { return new Promise<Count | null>(yes => { const id = this.next++; this.waits.set(id, m => yes(m.count ?? null)); this.send({ do: 'count', id, texts }); }); }
+  open(question: Asked) { return new Promise<Open | null>(yes => { const id = this.next++; this.waits.set(id, m => yes(m.open ?? null)); this.send({ do: 'tags', id, question }); }); }
+  stop() { this.send({ do: 'stop' }); this.now?.push({ id: this.now.id, hits: [], done: true }); }
+  close() { this.stop(); this.port.terminate?.(); }
+  async *ask(text: string, options?: Omit<AskOptions, 'signal'>): AsyncGenerator<Hit | Told> { for await (const m of this.stream(id => ({ do: 'ask', id, text, options }))) yield* m.hits; }
+  async *find(question: Asked, options: { max?: number } = {}): AsyncGenerator<Found | { reach: Reach }> { for await (const m of this.stream(id => ({ do: 'find', id, question, ...options }))) { yield* m.found ?? []; if (m.reach) yield { reach: m.reach }; } }
+  private async *stream(ask: (id: number) => ToSearch): AsyncGenerator<FromSearch> {
+    this.now?.push({ id: this.now.id, hits: [], done: true });
+    const id = this.next++, queue: FromSearch[] = []; let wake: (() => void) | undefined;
+    this.now = { id, push: m => { queue.push(m); wake?.(); } };
+    this.send(ask(id));
+    try {
+      for (;;) {
+        while (!queue.length) await new Promise<void>(r => { wake = r; });
+        const m = queue.shift()!;
+        yield m;
+        if (m.error) throw new Error(m.error);
+        if (m.done) return;
+      }
+    } finally { if (this.now?.id === id) { this.now = undefined; this.send({ do: 'stop' }); } }
+  }
+}

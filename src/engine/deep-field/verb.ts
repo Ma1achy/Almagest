@@ -1,5 +1,5 @@
 import { failed, succeeded, unhandled, type Result } from '../../core/result';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { moment, seconds, steps, type Moment } from '../../universe/time/clock';
 import { AU, bodyOf, type StarSystem } from '../../universe/systems/record';
 import {
@@ -199,7 +199,7 @@ export function askDeepField(
     if (!zR.ok) return zR;
 
     const rM = profile.shape.meanRadiusM;
-    const pointM: V3 = [xR.value * rM, yR.value * rM, zR.value * rM];
+    const pointM: Vector3 = [xR.value * rM, yR.value * rM, zR.value * rM];
     const model = buildFieldModel(profile, atMoment.value);
 
     if (action === 'field') {
@@ -308,7 +308,7 @@ export function askDeepField(
           id: 'io',
           name: 'Io',
           radiusM: 1.8216e6,
-          positionM: [4.217e8, 0, 0] as V3,
+          positionM: [4.217e8, 0, 0] as Vector3,
           orbitalSpeedMs: 17334,
           volcanicOutgassingKgS: 1000,
           subsurfaceOcean: false,
@@ -359,7 +359,7 @@ export function askDeepField(
 
   const latRad = (latDeg.value * Math.PI) / 180;
   const lonRad = (lonDeg.value * Math.PI) / 180;
-  const dir: V3 = [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
+  const dir: Vector3 = [Math.cos(latRad) * Math.cos(lonRad), Math.cos(latRad) * Math.sin(lonRad), Math.sin(latRad)];
   const field = buildFieldModel(profile, atMoment.value);
   const activity = starActivityAt(profile, atMoment.value, field);
   const surface = starSurfaceAt(profile, dir, atMoment.value, { field, activity });

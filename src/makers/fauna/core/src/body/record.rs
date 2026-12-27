@@ -1,4 +1,3 @@
-//! The record: plain lines of words, read once. `kind name words key=a,b,c`; indented lines belong to the line above. Grammar in README.md.
 use super::{body::Who, m::Rng};
 use std::collections::BTreeMap;
 #[derive(Clone, Debug, Default)]
@@ -13,25 +12,20 @@ impl Line {
 }
 fn line(s: &str, no: usize) -> Line { let mut l = Line { no, ..Default::default() }; for w in s.split_whitespace() { if let Some((k, v)) = w.split_once('=') { l.opt.insert(k.into(), v.split(',').map(|x| x.into()).collect()); } else if l.kind.is_empty() { l.kind = w.into(); } else if l.name.is_empty() { l.name = w.into(); } else { l.words.push(w.into()); } } l }
 pub fn matches(glob: &str, name: &str) -> bool { glob.split(',').any(|g| match (g.strip_prefix('*'), g.strip_suffix('*')) { _ if g == "*" => true, (Some(a), Some(_)) => name.contains(a.trim_end_matches('*')), (Some(a), None) => name.ends_with(a), (None, Some(b)) => name.starts_with(b), _ => name == g }) }
-/// Reads a record. `find` gives the text of a record named by a `use` line.
 pub fn parse(text: &str, find: &dyn Fn(&str) -> String) -> Vec<Line> {
     let mut out: Vec<Line> = vec![];
     for (no, raw) in text.lines().enumerate() { let s = raw.split('#').next().unwrap(); if s.trim().is_empty() { continue; }
         if s.starts_with([' ', '\t']) { let p = out.last_mut().unwrap_or_else(|| panic!("line {}: nothing above it", no + 1)); let mut l = line(&format!("at {}", s.trim()), no + 1); l.kind = "at".into(); p.sub.push(l); continue; }
         let l = line(s, no + 1);
         if l.kind == "use" { let k = l.or("scale", 1.0); let skip = l.opt.get("skip").cloned().unwrap_or_default().join(","); for mut q in parse(&find(&l.name), find) { if !skip.is_empty() && matches(&skip, q.base()) { continue; } if k != 1.0 { grow(&mut q, k); } out.push(q); } continue; }
-        // a later line of the same kind and name takes the place of the earlier one, so a record can start from another
         if !matches!(l.kind.as_str(), "mod" | "vary" | "skin") { if let Some(i) = out.iter().position(|o| o.kind == l.kind && o.name == l.name) { out[i] = l; continue; } } out.push(l); }
     for l in &mut out { edges(l); } out
 }
-/// `loft NAME by=edges`: sections give the heights of the upper and lower outline over the bone, as read off a drawing (`BONE t top bottom halfwidth`), and are turned into a middle and two equal halves.
 fn edges(l: &mut Line) { if l.kind != "loft" || l.text("by") != Some("edges") { return; } l.opt.remove("by"); for s in &mut l.sub { let g = |i: usize| s.words.get(i).and_then(|x| x.parse::<f32>().ok()).unwrap_or_else(|| panic!("line {}: number wanted", s.no)); let (a, b) = (g(1), g(2)); assert!(a > b, "line {}: top under bottom", s.no); let h = format!("{}", 0.5 * (a - b)); s.words[1] = h.clone(); s.words[2] = h; s.opt.insert("f".into(), vec![format!("{}", 0.5 * (a + b))]); } }
 fn mul(v: &mut String, k: f32) { if let Ok(x) = v.parse::<f32>() { *v = format!("{}", x * k); } }
-/// Offsets, widths and thicknesses of flesh lines, not bone lengths, times k.
 fn grow(l: &mut Line, k: f32) { for (o, v) in l.opt.iter_mut() { if ["w", "t", "r", "k", "amp", "len", "gap", "thick"].contains(&o.as_str()) { for x in v { mul(x, k); } } }
     if ["muscle", "sheet", "groove", "vein", "strap"].contains(&l.kind.as_str()) { let mut at = 0; for i in 0..l.words.len() { if l.words[i] == ":" { at = 0; continue; } if at >= 2 && at <= 4 { mul(&mut l.words[i], k); } at += 1; } } else if ["knob", "dent", "pad", "eye", "ear", "mark", "ball"].contains(&l.kind.as_str()) { for i in 2..l.words.len().min(4) { mul(&mut l.words[i], k); } }
     for s in &mut l.sub { for i in 1..s.words.len().min(6) { mul(&mut s.words[i], k); } } }
-/// Makes the part of the body that hangs on the bones of `glob` k times as large: the bones, and all flesh by the place where it holds on to them.
 fn swell(out: &mut [Line], glob: &str, k: f32) {
     let on = |n: &str| matches(glob, n.trim_end_matches('~'));
     for l in out {
@@ -42,7 +36,6 @@ fn swell(out: &mut [Line], glob: &str, k: f32) {
         if all { for o in ["w", "t", "r", "k", "amp", "len", "wide", "high", "lid"] { for x in l.opt.get_mut(o).into_iter().flatten() { mul(x, k); } } }
     }
 }
-/// Applies who this animal is: `mod VAR GLOB FIELD FACTOR` lines and seeded `vary GLOB FIELD SD` lines.
 pub fn fit(lines: &[Line], who: &Who) -> Vec<Line> {
     let mut out: Vec<Line> = lines.iter().filter(|l| l.kind != "mod" && l.kind != "vary").cloned().collect(); let vars = who.vars();
     let hit = |out: &mut Vec<Line>, glob: &str, field: &str, f: &dyn Fn(usize) -> f32, add: bool| { for (i, l) in out.iter_mut().enumerate() { if !matches(glob, l.base()) { continue; } let k = f(i); let ap = |x: &mut String| { if add { if let Ok(v) = x.parse::<f32>() { *x = format!("{}", v + k); } } else { mul(x, k); } }; if let Some(v) = l.opt.get_mut(field) { for x in v { ap(x); } } for s in &mut l.sub { let c: &[usize] = match field { "up" => &[1], "dn" => &[2], "w" => &[3], "girth" => &[1, 2, 3], _ => &[] }; for &c in c { if let Some(x) = s.words.get_mut(c) { ap(x); } } } } };

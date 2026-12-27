@@ -1,4 +1,3 @@
-/** The old makers of weather and cloud, away from the page's thread. */
 import { answering } from '../../core/spawn';
 import { browserShelf } from '../../engine/memory/shelf';
 import { Desk, type Ask, type Tell } from './desk';

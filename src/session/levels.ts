@@ -1,15 +1,15 @@
 import { widened } from '../core/camera/state';
-import type { BareRequest, ChangeMark } from '../engine/choice';
+import type { BareRequest, ChangeMark } from '../engine/frame/choice';
 import type { BodyScene } from '../engine/worlds/scene';
-import { changeLevel } from './bare/change-level';
+import { changeLevel } from './saving/change-level';
 import type { OpenUniverse } from './world';
-import { stars, type StarSelection } from '../engine/level-stars';
-import { systems } from '../engine/level-system';
-import type { WebSelection } from '../engine/level-web';
-import type { Cell, World, WorldLevel } from '../engine/world-level';
+import { stars, type StarSelection } from '../engine/star-life/level';
+import { systems } from '../engine/level/system';
+import type { WebSelection } from '../engine/level/web';
+import type { Cell, World, WorldLevel } from '../engine/level/world';
 import type { FlatBodies } from './bodies';
-import type { PatchView } from './bare/ground';
-import type { ByKind } from '../engine/open-world';
+import type { PatchView } from './things/ground';
+import type { ByKind } from '../engine/level/open-world';
 import type { OpenWorlds } from './plug/worlds';
 
 export interface BareShot {

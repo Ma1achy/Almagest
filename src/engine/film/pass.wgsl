@@ -1,5 +1,4 @@
 // A common layout lets the encoder ping-pong independent of the stock.
-// The input is layer-equivalent radiance. No display gain or detector noise.
 @group(0) @binding(0) var<uniform> cfg: array<vec4f,1024>;
 @group(0) @binding(1) var<storage,read> src: array<vec4f>;
 @group(0) @binding(2) var<storage,read_write> dst: array<vec4f>;
@@ -26,11 +25,6 @@ fn falloff(pos: vec2f, f: f32) -> f32 {
   return cosine2*cosine2*exp2(-clipping);
 }
 
-// S0 flux includes the rectilinear cos³ solid angle. Undo it before
-// integrating drift or applying the lens cos⁴. Bench input is radiance.
-// Inspect exponent bits before arithmetic. Fast math can fold x != x away.
-// Leave headroom for the full-frame reduction (at most 2^23 pixels),
-// projection and the optical row integrals. Scene storage is rgba32float.
 fn validFlux(value: vec3f) -> bool {
   return all((bitcast<vec3u>(value) & vec3u(0x7fffffffu)) < vec3u(0x7f800000u));
 }
@@ -45,7 +39,6 @@ fn radiance(p: vec2i) -> vec4f {
 }
 
 fn meterAperture(stops: f32) -> f32 {
-  // Two- or three-position stops, using the same EV boundaries as filmStop.
   let iris = cfg[989];
   if (iris.x >= 2.) {
     if (stops < log2(iris.y*iris.z)) { return iris.y; }
@@ -79,8 +72,6 @@ fn compare_scene(@builtin(global_invocation_id) gid: vec3u) {
   }
 }
 
-// The light meter: the weighted blocks of 4x4 pixels by stops of cd/m², with what lies inside each bin, so that a grey card is read exactly.
-// A star is spread over its block, as in the meter of digital bodies, whose law this is (light-reading.wgsl).
 const METER_FROM = -24.;
 var<workgroup> group_bins: array<atomic<u32>,128>;
 var<workgroup> sh_counts: array<u32,128>;
@@ -93,7 +84,6 @@ fn meter_tiles(@builtin(local_invocation_index) lane: u32,
                @builtin(num_workgroups) count: vec3u) {
   let changed = atomicLoad(&state.dirty)!=0u;
   let blocks = (size()+3)/4;
-  // The bins hold 2^24 of weight together, so that 255 times that still fits.
   let scale = min(64.,1048576./f32(blocks.x*blocks.y));
   if (changed && cfg[2].z > 0.0) {
     for (var i=i32(lane+256u*group.x); i<blocks.x*blocks.y; i+=i32(256u*count.x)) {
@@ -102,7 +92,6 @@ fn meter_tiles(@builtin(local_invocation_index) lane: u32,
       var weight = 0.;
       for (var j=0; j<16; j++) {
         let p = first+vec2i(j%4,j/4);
-        // Drop both numerator and weight, including for geometric metering.
         if (any(p>=size()) || !validFlux(src[idx(p)].rgb)) { continue; }
         let d = um(p)/(cfg[0].xy*cfg[0].z);
         var w = 0.25+0.75*exp(-dot(d,d)/0.18);
@@ -117,7 +106,6 @@ fn meter_tiles(@builtin(local_invocation_index) lane: u32,
       let v = light/weight;
       let records = vec3f(dot(cfg[1021].xyz,v),dot(cfg[1022].xyz,v),dot(cfg[1023].xyz,v));
       let seen = select(records,v,cfg[10].x>0.)*cfg[1].x+cfg[1].y*cfg[15].rgb;
-      // One strong record burns out before the sum says so.
       let lum = max(dot(seen,vec3f(0.21,0.72,0.07)),.5*max(seen.r,max(seen.g,seen.b)));
       let at = clamp(log2(max(1e-15,lum))-METER_FROM,-1.,62.999);
       let bin = u32(max(0.,1.+floor(at)));
@@ -136,7 +124,6 @@ fn meter_tiles(@builtin(local_invocation_index) lane: u32,
 // 1 too bright, -1 too dark, or -2 less the stops of a grey filter in front of the lens.
 fn filter_stops() -> f32 { return max(0.,-2.-exposure.w); }
 
-// log2 seconds the shutter stays open for so much effective time: the reciprocity table that negative() reads, inverted.
 fn opened(logTime: f32) -> f32 {
   var lo = 0u;
   var hi = 58u;
@@ -150,23 +137,16 @@ fn opened(logTime: f32) -> f32 {
   return 0.5*u-10.;
 }
 
-// The exposure for a reading of `ev` stops. Held in the hand (cfg[465].w) the body's own range is all there is. Otherwise the camera
-// stands: where it is too dark for the body's longest time the shutter stays open (B), as long as the film needs with its reciprocity
-// failure; where it is too bright for the shortest a grey filter of whole stops goes in front.
 fn programmed(ev: f32) -> vec3f {
-  // Work in stops until after the physical shutter/aperture limits.
   let logRate = ev+log2(cfg[4].x/100.);
   let stands = cfg[465].w==0.;
   var f = cfg[2].x;
   var t = cfg[2].y;
   var status = 0.0;
   if (!(cfg[2].z>0.0)) { return vec3f(f,t,status); }
-  // Stops wanted of the shutter, and whether the program may move it.
   var wanted = 0.;
   var timed = true;
   if (cfg[470].z>0.0) {
-    // Reflected-light spot meter. Account for lens transmission.
-    // Auto holds the shutter angle. Tracking only affects motion.
     let rateEV = logRate+log2(cfg[1].w);
     if (cfg[2].z>=3.0) { t = cfg[470].z; }
     if (cfg[2].z!=2.0) { f = meterAperture(log2(t)+rateEV); }
@@ -180,7 +160,6 @@ fn programmed(ev: f32) -> vec3f {
     if (log2(t)+rateEV<log2(f*f*0.99)) { status = -1.0; }
     if (log2(t)+rateEV>log2(f*f*1.01) && t<=1.0) { status = 1.0; }
   } else if (cfg[10].x>0.0 || cfg[2].z>=2.0) {
-    // Program uses 1/125 s, Auto uses the reciprocal focal length.
     if (cfg[2].z>=3.0) {
       let speed = select(125.0,cfg[1].z/1000.0,cfg[2].z==4.0);
       f = meterAperture(logRate-log2(speed));
@@ -200,15 +179,11 @@ fn programmed(ev: f32) -> vec3f {
     if (stands) { status = select(status,1.,log2(t)+logRate>log2(f*f*1.01)); }
     wanted = 2.*log2(f)-logRate;
   }
-  // Tracked stacks average independent negatives. Higher-speed
-  // emulsions need more frames to control grain. Reserve ±1 for
-  // the mechanical exposure warnings on unmodified cameras.
   if (cfg[2].z==4. && cfg[2].w>0.) {
     let frames = clamp(ceil(8.*sqrt(cfg[4].x/100.)*sqrt(max(1.,t/300.))),8.,64.);
     if (status==0. || !stands) { return vec3f(f,t,frames); }
   }
   if (stands && status<0. && timed) {
-    // One long negative on a tripod.
     let open = opened(wanted);
     t = max(t,min(exp2(open),cfg[465].x));
     status = select(0.,-1.,open>log2(cfg[465].x)+.01);
@@ -224,8 +199,6 @@ fn programmed(ev: f32) -> vec3f {
   return vec3f(f,t,status);
 }
 
-// The mean of all light in the picture, in stops, as cameras of the film's time weigh it. What fills less than about a thirtieth
-// counts as no more than 3 stops over the rest.
 fn mean_light() -> f32 {
   let most = brightest(.01,.06,0u,false)+3.;
   var light = 0.;
@@ -238,10 +211,6 @@ fn mean_light() -> f32 {
   return most+log2(max(light/max(all,1.),1e-12));
 }
 
-// The centre-weighted meter. A mean reads a galaxy before the dark sky too low and burns its arms out; the accepted prints have the
-// brightest tenth of the picture cfg[469].w stops under middle grey, slides further than negatives. Where a sun lights the scene (from 1/16 to
-// 16 cd/m²) the tenth is sky or cloud and the ground would go dark: there the mean stays.
-// Returns the reading, and how far it is the mean's.
 fn subject_light(mean: f32) -> vec2f {
   let tenth = brightest(.05,.15,0u,false);
   let sun = sunlight(tenth);
@@ -254,14 +223,10 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
   if (lane<128u) { sh_counts[lane] = atomicExchange(&state.bins[lane],0u); }
   workgroupBarrier();
   if (lane==0u) {
-    // Auto adaptation still advances every frame, using the
-    // previous reading when neither the light nor the controls changed.
     if (changed) {
       var metered = light_reading(false);
       var sun = 1.;
       if (cfg[470].x==0.) { let subject = subject_light(max(metered.x,mean_light())); metered.x = subject.x; sun = subject.y; }
-      // Highlights go no further over the reading than the film can hold them (cfg[465].z), but the picture as a whole keeps its say.
-      // A reading of the brightest tenth has seen to them.
       let held = min(metered.y-cfg[465].z,metered.x+2.);
       var log_ = max(metered.x,mix(metered.x,held,sun));
       if (cfg[470].x==2.) { log_ = metered.x; }
@@ -284,14 +249,11 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
     dispatch[0] = vec4u(select(0u,dims.x,update),dims.y,1u,0u);
     dispatch[1] = vec4u(select(0u,(u32(size().y)+63u)/64u,update),1u,1u,0u);
     dispatch[2] = vec4u(u32(update),1u,1u,0u);
-    // Square negative groups share interpolated ghost samples.
     let negativeGrid = (vec2u(size())+15u)/16u;
     dispatch[3] = vec4u(select(0u,negativeGrid.x,update),negativeGrid.y,1u,0u);
     let drift = (1.0-cfg[2].w)*t*15.04/206265.0*cfg[1].z/cfg[0].z;
     dispatch[4] = vec4u(select(0u,(u32(size().y)+63u)/64u,update && drift>0.009),1u,1u,0u);
     exposure = vec4f(f,t,ev,status);
-    // Multiscale transport couples distant rows. Dispatch all levels
-    // on a changed exposure and skip the entire pyramid on cache hits.
     var pixels = vec2u(size());
     for (var i=5u;i<21u;i++) {
       let groups = (pixels+7u)/8u;
@@ -301,8 +263,6 @@ fn meter(@builtin(local_invocation_index) lane: u32) {
   }
 }
 
-// Row integrals give continuous shutter trails without sparse repeated stars.
-// The second use integrates horizontal chords of the optical pupil.
 fn prefix(gid: vec3u, flux: bool) {
   let y = i32(gid.x);
   if (y>=size().y) { return; }
@@ -328,9 +288,6 @@ fn chord(x: f32,y: i32,r: f32) -> vec4f {
   return integral(x+r,y)-integral(x-r,y);
 }
 fn extendedChord(x: f32,y: i32,r: f32) -> vec3f {
-  // Extend the edge samples, matching idx() on the vertical axis.
-  // Renormalising a clipped chord would overweight sources near
-  // the border, particularly in the outer reflection lobes.
   let width = cfg[0].x;
   var sum = chord(x,y,r).rgb;
   if (x<r) {
@@ -359,8 +316,6 @@ fn project(@builtin(global_invocation_id) gid: vec3u) {
   dst[idx(p)] = e;
 }
 
-// Gaussian equivalent of the Airy core (FWHM 1.03 λN), defocus disc
-// (σ = diameter/4), third-order spherical aberration and film scatter.
 fn spread() -> vec3f {
   let f = exposure.x;
   let airy = 0.437*f*vec3f(0.64,0.55,0.46);
@@ -370,7 +325,6 @@ fn spread() -> vec3f {
   let scatter = 187.39/cfg[7].xyz;
   return sqrt(airy*airy+axial*axial+spherical*spherical+scatter*scatter)/cfg[0].z;
 }
-// The later dye and white-layer diffusion stages act on surface brightness.
 fn blur(p: vec2i, axis: vec2i, sigma: vec3f) -> vec3f {
   let variance = max(sigma*sigma,vec3f(.012));
   let reach = 3.4*sigma;
@@ -387,20 +341,12 @@ fn blur(p: vec2i, axis: vec2i, sigma: vec3f) -> vec3f {
 // Two-scale photographic core. At a fixed density isophote the PSF falls
 // as 10^(0.4 Δm). Fit a Gaussian mixture to King & Raff (1977) Table I
 // blue, 30–300 µm, with the fixed outer wings below and σ_core=9.7 µm.
-// Width ratio 29.423/9.7 and mass .212 are a plate-derived approximation
-// to King's intermediate falloff. Scale with the actual lens/film core.
-// The intermediate scattered light remains in its incident layer.
-// A luminance-only convolution would leak IR into both visible records.
-// Photographic veil. Reflection at the half-pixel boundary preserves the
-// sum of each symmetric kernel even when its support exceeds the frame.
-// The kernel is the same for every pixel of a frame: each workgroup
-// tabulates it once. Only taps beyond the frame need the reflection.
+// source: plate-derived approximation to King's PSF falloff
 var<workgroup> veilWeights: array<vec3f,97>;
 var<workgroup> veilReach: i32;
 fn lens_veil(p: vec2i, axis: vec2i, lane: u32) -> vec3f {
   let sigma = 3.0333*spread();
   let variance = max(sigma*sigma,vec3f(.012));
-  // The reach comes from storage: share it so the barrier stays uniform.
   if (lane==0u) { veilReach = min(96,i32(ceil(3.4*max(max(sigma.x,sigma.y),sigma.z)))); }
   let r = workgroupUniformLoad(&veilReach);
   for (var i=i32(lane); i<=r; i+=64) { veilWeights[i] = exp(-.5*f32(i*i)/variance); }
@@ -440,10 +386,6 @@ fn veil_y(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_ind
   if (all(p<size())) { dst[idx(p)] = vec4f(v,1); }
 }
 
-// Transverse coma displaces part of the broad component radially. Gather
-// the bilinear deposits from the inverse footprint, retaining clipped
-// deposits in the last pixel. The map expands so only two interior source
-// cells per axis can contribute. Compute offsets locally for f32 precision.
 @compute @workgroup_size(8,8)
 fn mix_veil(@builtin(global_invocation_id) g: vec3u) {
   let p = vec2i(g.xy);
@@ -470,9 +412,6 @@ fn mix_veil(@builtin(global_invocation_id) g: vec3u) {
   dst[idx(p)] = vec4f(mix(dst[idx(p)].rgb,mix(core,fan,.45),.212),dst[idx(p)].w);
 }
 
-// Normalise each incident cell on the finite sensor. Normalising at the
-// output instead gives edge sources extra copies and changes the flux of
-// a displaced colour plane even in the interior. X and Y remain separable.
 struct LensProfile { variance: vec3f, centre: vec3f }
 fn profile(p: vec2i, axis: vec2i, sigma: vec3f) -> LensProfile {
   let field = um(p)/cfg[0].w;
@@ -486,14 +425,10 @@ fn profile(p: vec2i, axis: vec2i, sigma: vec3f) -> LensProfile {
   return LensProfile(max(sigma*sigma+focus*focus*variance,vec3f(.012)),
     clamp(vec3f(-shift,0,shift),vec3f(lower),vec3f(upper)));
 }
-// Each source keeps only its own reach, identically in the mass and lens
-// passes, so flux stays normalised.
 fn reach_of(a: LensProfile) -> i32 {
   let reach = 3.4*sqrt(a.variance)+abs(a.centre);
   return min(96,i32(ceil(max(max(reach.x,reach.y),reach.z))));
 }
-// Width and shift grow with |field| along each axis, so over a box the
-// unclamped reach peaks at a corner.
 fn corner_reach(q: vec2i, axis: vec2i, sigma: vec3f) -> f32 {
   let shift = abs(dot(um(q)/cfg[0].w,vec2f(axis))*cfg[6].w/cfg[0].z);
   let sd = sqrt(profile(q,axis,sigma).variance);
@@ -511,13 +446,9 @@ fn lens_weight(a: LensProfile, i: i32) -> vec3f {
   return exp(-.5*delta*delta/a.variance);
 }
 var<workgroup> lensReach: i32;
-// A gather visits the same source profile from up to eight destinations.
-// Cache the strip including both halos for ordinary lens radii.
 var<workgroup> profiles: array<LensProfile,320>;
 fn lens(p: vec2i, axis: vec2i, prepare: bool, lane: u32, group: vec2u) {
-  // The frame's spread is uniform: evaluate it once, not at every tap.
   let sigma = spread();
-  // Bound the gather by the widest source that can reach this tile.
   if (lane==0u) {
     let lo = vec2i(group)*8;
     let hi = lo+7;
@@ -574,7 +505,6 @@ fn lens_x(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_ind
 fn lens_y(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lane: u32,
           @builtin(workgroup_id) group: vec3u) { lens(vec2i(g.xy),vec2i(0,1),false,lane,group.xy); }
 
-// Optical glare and pupil only. Integrate circular chords on row prefixes.
 fn disc(p: vec2i, radius: f32) -> vec3f {
   let r = max(radius,0.85);
   var acc = vec3f(0);
@@ -587,16 +517,12 @@ fn disc(p: vec2i, radius: f32) -> vec3f {
   return max(vec3f(0),acc/max(area,1e-6));
 }
 
-// Intersect the current horizontal pupil interval with a circular rim.
 fn clipRim(span: vec2f, y: f32, centre: vec2f, radius: f32) -> vec2f {
   let dy = y-centre.y;
   let dx = sqrt(max(0.0,radius*radius-dy*dy));
   return vec2f(max(span.x,centre.x-dx),min(span.y,centre.x+dx));
 }
 
-// Inverse gather for the 8 -> 4 double reflection. See film-ghost.test.ts.
-// The pupil is defocused by the traced marginal-ray intercept. Its edge
-// is convolved with the finite scattered PSF already in the row sums.
 fn pupil(p: vec2i, f: f32) -> vec3f {
   if (cfg[10].z==0.0) { return vec3f(0); }
   if (cfg[467].w==0.0) {
@@ -612,7 +538,6 @@ fn pupil(p: vec2i, f: f32) -> vec3f {
   for (var j=i32(ceil(centre.y-radius)); j<=i32(floor(centre.y+radius)); j++) {
     let y = (f32(j)-centre.y)/radius;
     let circle = sqrt(max(0.0,1.0-y*y));
-    // Five straight blades clear the circular pupil at full aperture.
     let blade = select(1.376382*(1.0+y),1.051462-0.32492*y,y> -0.309017);
     let width = select(circle,select(blade,0.0,y>0.809017),stop>1.0);
     area += 2.0*radius*width;
@@ -629,18 +554,15 @@ fn pupil(p: vec2i, f: f32) -> vec3f {
       sum += (integral(edges.y,j)-integral(edges.x,j)).rgb;
     }
   }
-  // Unclipped area retains vignetting. The Jacobian preserves point flux.
   return max(vec3f(0),sum/max(area*mag*mag,1e-6));
 }
 
 fn hash(v: vec3u) -> vec3u {
-  // A constant each: with one for all, places where two numbers of the key agree (x = y) kept a zero through every round, a line in the grain.
   var h = v*1664525u+vec3u(1013904223u,2654435769u,1779033703u);
   h = (h^h.yzx)*2246822519u;
   h = (h^(h>>vec3u(16)))*3266489917u;
   return h^(h>>vec3u(16));
 }
-// H&D is tabulated in log10 lux seconds. Never form the linear dose.
 fn doseIndex(e: vec3f, failure: vec3f, stops: f32) -> vec3f {
   let logH = log2(max(e,vec3f(1e-37)))+log2(max(failure,vec3f(1e-37)))+stops;
   let index = clamp((logH*0.30103+5.)*32.,vec3f(0),vec3f(256));
@@ -687,9 +609,6 @@ fn grain_field(@builtin(global_invocation_id) gid: vec3u,
   fieldNoise[idx(p)] = vec4f(noise,0);
 }
 
-// Partition the measured characteristic curve by developed density.
-// Two soft transitions hand off the slope from fast to mid to slow.
-// On a flat the transitions cancel, recovering the measured H&D exactly.
 fn shoulder(d:f32, threshold:f32) -> f32 {
   return .1*log(1.+exp(10.*(d-threshold)));
 }
@@ -702,7 +621,6 @@ fn develop(x: vec3f,mid:vec3f,low:vec3f,p:vec2i) -> vec3f {
   var noise: vec3f;
   if (cfg[1006].w>0.) { noise = dst[idx(p)].rgb; }
   else { noise = fieldNoise[idx(p)].rgb; }
-  // Neighbour densities are independent of the layer being inhibited.
   var actual = vec3f(0);
   if (cfg[1000].w>0.) {
     for (var j=0; j<3; j++) {
@@ -712,13 +630,6 @@ fn develop(x: vec3f,mid:vec3f,low:vec3f,p:vec2i) -> vec3f {
   }
   for (var k=0; k<3; k++) {
     var xk = x[k];
-    // Interimage (DIR) term, as a shift of this layer's effective log
-    // exposure (development inhibition). The datasheet curves already
-    // include the inhibition a neutral exposure produces, so shift only
-    // by how much less (or more) each neighbour developed than it would
-    // at this layer's dose, in units of this layer's mid-scale gamma
-    // (cfg 1003, signed; negative for reversal). Saturates at the toe
-    // and shoulder and never leaves the measured curve.
     if (cfg[1000].w>0.0) {
       let i0 = min(255,i32(x[k]));
       var shift = 0.0;
@@ -763,7 +674,6 @@ fn develop(x: vec3f,mid:vec3f,low:vec3f,p:vec2i) -> vec3f {
 fn rnd(i: u32, k: u32) -> vec3f {
   return vec3f(hash(vec3u(i,k,bitcast<u32>(cfg[985].w))))/4294967296.0;
 }
-// Opaque matter on the film at scan time: dust, hairs and scratches.
 fn specks(q: vec2f) -> f32 {
   let half = cfg[987].xy;
   var d = 0.0;
@@ -796,8 +706,6 @@ fn specks(q: vec2f) -> f32 {
   }
   return min(d,4.0);
 }
-// Stray light reaching the emulsion through the base: edge light piping,
-// daylight loading on the first frames, light past 120 backing paper.
 fn leak(q: vec2f) -> vec3f {
   let half = cfg[987].xy;
   let edge = half.y-abs(q.y);
@@ -806,7 +714,6 @@ fn leak(q: vec2f) -> vec3f {
   f += cfg[986].y*exp(-max(q.x+half.x,0.0)/(0.35*half.x));
   return f*cfg[988].rgb;
 }
-// Pressure-plate and roller marks: local sensitisation along transport.
 fn pressure(q: vec2f) -> f32 {
   var d = 0.0;
   for (var i=0u; i<3u; i++) {
@@ -821,9 +728,7 @@ fn fogged(x: vec3f, p: vec2i) -> vec3f {
   let h = pow(vec3f(10.0),x/32.0-5.0)*select(vec3f(1.0),vec3f(0.0),x<=vec3f(0.0));
   return clamp((log(h+leak(um(p)))*0.43429448+5.0)*32.0,vec3f(0),vec3f(256));
 }
-// Each straight blade contributes a pair of diffraction wings normal
-// to the edge. Approximate the far-field sinc² envelope by its 1/r²
-// average outside the Gaussian core. Wing energy is an estimate.
+// source: ESTIMATE, far-field sinc^2 1/r^2 wing energy
 fn wings(p: vec2i, centre: vec3f, f: f32) -> vec3f {
   let blades = i32(cfg[3].z);
   if (blades<3 || f<=cfg[3].x) { return centre; }
@@ -844,9 +749,6 @@ fn wings(p: vec2i, centre: vec3f, f: f32) -> vec3f {
   return mix(centre,acc/norm,portion);
 }
 
-// The ghost is a defocused image of the pupil, many pixels wide, and each
-// sample integrates one prefix chord per row of it. Once that disc spans
-// 16 pixels, sample it every second pixel and interpolate.
 var<workgroup> ghostTile: array<vec3f,81>;
 var<workgroup> ghostCoarse: u32;
 fn ghost_radius(f: f32) -> f32 {
@@ -879,8 +781,6 @@ fn negative(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation
     optical = pupil(p,f);
   }
   let ghost = optical*cfg[10].z*cfg[469].rgb;
-  // Transmission film already includes continuous optical glare in the
-  // multiscale pass. Instant cameras bypass that pass entirely.
   if (cfg[10].x>0.) {
     let wing = 233.0/pitch;
     e = e*.98+.005*(disc(p,wing*.5)+disc(p,wing)+disc(p,wing*2.)+disc(p,wing*4.));
@@ -902,13 +802,9 @@ fn negative(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation
   var high=doseIndex(e,failure,stops);
   if(cfg[1006].x>0.) {
     let j=idx(p);
-    // Share the small diffraction and ghost correction across depths.
     let correction=e-src[j].rgb;
     mid=doseIndex(middle[j].rgb+correction,failure,stops);
     low=doseIndex(slow[j].rgb+correction,failure,stops);
-    // Inhibitor release follows developed density, not linear radiance.
-    // Average the neighbours after the nonlinear toe/shoulder so one
-    // saturated pixel cannot inhibit a whole annulus.
     let rangeUm=75.;
     let r=max(1,i32(round(rangeUm/pitch)));
     let a=vec2i(r,0);
@@ -931,31 +827,21 @@ fn negative(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation
   }
   var density = develop(fogged(high,p),fogged(mid,p),fogged(low,p),p);
   density += vec3f(pressure(um(p)))*select(1.0,-1.0,cfg[14].x>0.0);
-  // Transfer fractions. Spread, trap and dye chemistry follow in instant.wgsl.
   if (cfg[10].x>0.0) { density *= cfg[13].rgb; }
-  // Preserve the returned red illuminance in the unused density alpha
-  // for radiometric tests, before reciprocity, grain and H&D.
   let returnedLux = returnRed*0.78539816*cfg[1].w/(f*f);
   dst[idx(p)] = vec4f(density,returnedLux);
 }
 
-// Absolute optical density is nonnegative, but grain and dye fits can
-// undershoot zero. Preserve that noise. 10^30 leaves room in f32 for
-// spectral integration and 100 ke- conversion even for invalid densities.
 fn transmission(density: vec3f) -> vec3f {
   return exp(-2.302585*clamp(density,vec3f(-30),vec3f(40)));
 }
 
-// Integral film: lateral diffusion acts on transferred dye, then light
-// scatters in the white TiO₂ layer after conversion to reflectance.
 fn transport(p: vec2i,axis: vec2i,sigma: f32,reflect: bool) {
   if (any(p>=size())) { return; }
   var signal = blur(p,axis,vec3f(sigma/cfg[0].z));
   if (reflect) { signal = transmission(signal); }
   dst[idx(p)] = vec4f(signal,1);
 }
-// Broad neutral veil: front-sheet and air-gap reflections of the print's
-// own light, carried in w between the two white passes.
 fn veil(p: vec2i,axis: vec2i,sigma: f32,carried: bool) -> f32 {
   let r = min(96,i32(ceil(3.4*sigma)));
   var acc = 0.0;
@@ -996,13 +882,10 @@ fn fullscreen(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   return vec4f(vec2f(f32((i<<1u)&2u),f32(i&2u))*2.0-1.0,0,1);
 }
 fn gaussian(u: vec3f,v: vec3f) -> vec3f {
-  // Smallest midpoint of a 32-bit uniform. The last midpoint rounds to 1.
   let radial = clamp(u,vec3f(0.5/4294967296.),vec3f(1));
   return sqrt(max(vec3f(0),-2.*log(radial)))*cos(6.2831853*v);
 }
 
-// Scale numerator and denominator by exp(-max(0,x)) so both exponentials
-// are <= 1. black is the linear Cineon offset (zero for ordinary scans).
 fn printRatio(x: vec3f, black: vec3f, scale: f32) -> vec3f {
   let inv = exp(-max(x,vec3f(0)));
   let value = max(vec3f(0),exp(min(x,vec3f(0)))-black*inv);
@@ -1022,8 +905,6 @@ fn readDyes(dyes:vec3f) -> vec3f {
   }
   return signal;
 }
-// Save transmitted light before detector noise and inversion. Reuse
-// the exposure scratch buffer now that the negative is complete.
 @compute @workgroup_size(8,8)
 fn scanner_light(@builtin(global_invocation_id) g:vec3u) {
   let p=vec2i(g.xy);
@@ -1031,8 +912,7 @@ fn scanner_light(@builtin(global_invocation_id) g:vec3u) {
   dst[idx(p)]=vec4f(readDyes(src[idx(p)].rgb-cfg[11].rgb),0);
 }
 
-// Stratified Gaussian scanner PSF (estimated 0.45 mm sigma).
-// Rotate the quadrature per pixel to avoid displaced copies of points.
+// source: ESTIMATE, 0.45 mm sigma scanner PSF
 fn scanGlare(p:vec2i,phase:f32) -> vec3f {
   var sum=vec3f(0);
   for(var i=0;i<16;i++) {
@@ -1046,8 +926,6 @@ fn scanGlare(p:vec2i,phase:f32) -> vec3f {
 
 @fragment
 fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  // Fixed scan. Shot noise in transmitted/reflected light and equivalent
-  // dark/read noise. Estimated 100 ke- white, 30 e- read per sample.
   let key = vec3u(vec2u(pos.xy),u32(cfg[9].w)^0xf381937bu);
   let u = (vec3f(hash(hash(key)))+0.5)/4294967296.0;
   let v = vec3f(hash(key.zxy))/4294967296.0;
@@ -1074,29 +952,19 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let light = max(vec3f(1e-5),signal+z*select(cfg[12].w,inverseSqrt(max(1.,exposure.w)),exposure.w>1.)*sqrt(signal*100000.0+900.0)/100000.0);
   var rgb = light;
   if (slide && cfg[1004].w>1.5) {
-    // Slide scanner IT8 profile: per-stock diagonal gain (cfg 1004).
     rgb = light*cfg[1004].rgb;
   }
   if (reflection) {
-    rgb = light; // print white, flare and opacifier: instant.wgsl
+    rgb = light;
   } else if (!slide) {
     let measured = (log(max(clear,vec3f(1e-37)))-log(light))*0.43429448;
-    // Technical inversion, fixed density slope and printer grey. The
-    // scanner's film term (cfg 1004) centres each channel on the stock's
-    // own grey card; the opponent mix then acts about that grey.
     let grey = select(vec3f(.59),vec3f(.70),cfg[10].y>0.0);
     let centre = select(grey,cfg[1004].rgb,cfg[1004].w>0.0 && cfg[1004].w<1.5);
     let rel = measured-centre;
     let net = mix(vec3f(dot(rel,vec3f(1.0/3.0))),rel,cfg[787].z)+grey;
-    // Carry clear film (measured density zero) through the same grey
-    // balance as the sample. A common offset clips one channel and
-    // lifts another when the stock's grey densities differ.
     let clearRel = mix(vec3f(dot(-centre,vec3f(1.0/3.0))),-centre,cfg[787].z);
     let black = select(vec3f(0),exp(6.447238*clearRel),cfg[787].w>0.);
     rgb = printRatio(6.447238*(net-grey),black,4.555556);
-    // Scanner black point (cfg 1005.x, 0-1): the operator sets each
-    // channel's black on the unexposed film (net density 0), so the
-    // film base scans neutral at the mean of the channel blacks.
     if (cfg[1005].x>0.0) {
       let bk = printRatio(6.447238*clearRel,black,4.555556);
       let m = dot(bk,vec3f(1.0/3.0));
@@ -1112,15 +980,12 @@ fn scan(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       rgb = printRatio(cfg[787].y*(net-cfg[466].rgb),vec3f(0),1.);
     }
   }
-  // Density coordinates retain a finite paper black. Include output
-  // quantisation dither so even a flat toe survives an 8-bit preview.
   if (cfg[2].z==4.) {
     let peak=max(rgb.r,max(rgb.g,rgb.b));
     if (peak>.8) { rgb *= (.8+.18*(1.-exp((.8-peak)/.18)))/peak; }
   }
   rgb += (u-0.5)/3294.6;
   rgb = clamp(rgb,vec3f(0),vec3f(1));
-  // D65 linear sRGB to Display P3 before their shared transfer function.
   if (cfg[10].w>0.0) {
     rgb = mat3x3f(vec3f(.822462,.033194,.017083),vec3f(.177538,.966806,.072397),
                   vec3f(0,0,.910520))*rgb;

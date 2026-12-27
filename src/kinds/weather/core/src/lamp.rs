@@ -1,5 +1,3 @@
-//! What sky-light's law says of a small scene, as numbers: the door hands them out, and the old program built with this file gives the numbers they are held to. The scene: three heaps over plain land,
-//! the bench `heap` of the old program, in a wide block and a fine one of `n` cells a side; or a layer of ice and drops between two heights, in one.
 use crate::{base::*, field::*, grid::*, grow::Seed, look::*};
 struct Deck { lo: f32, hi: f32, ice: f32 }
 impl Live for Deck {

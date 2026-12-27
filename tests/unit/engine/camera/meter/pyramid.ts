@@ -13,7 +13,6 @@ export function tap(t: Level, u: number, v: number) {
   return (at(a, b) * (1 - f) + at(c, b) * f) * (1 - g) + (at(a, d) * (1 - f) + at(c, d) * f) * g;
 }
 
-// look.wgsl down and up, in a single channel.
 export function blur(w2: number, h2: number, n: number, first: (x: number, y: number) => number) {
   const down = [level(w2, h2, first)];
   for (let i = 1; i < n; i++) {

@@ -2,19 +2,14 @@
 // #import ../../volume/light/packed.wgsl
 // #import ./light-reading.wgsl
 
-// GPU Reduced-Resolution Log2-Luminance Histogram & Through-the-Lens Metering
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> u_ae: AutoExposureUniform;
 @group(0) @binding(2) var<storage, read> optical_flux: array<vec4<f32>>;
 @group(0) @binding(3) var<storage, read_write> hist_bins: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> auto_exp_state: array<f32>;
 
-// Words 0-7: exposure and display levels in use. 8-15: those of the last reading, which the former follow. 16-143: that reading's bins.
-// 144: how far the light in the frame is starlight, for the white balance; 145: the same of the last reading.
-// 150: the light a film exposes for, in use (look.wgsl), 0 with that off. 151: that of the last reading.
 var<workgroup> sh_counts: array<u32, 256>;
 var<private> aim: array<f32, 8>;
-// 146: how far the picture is of a world, for the film of worlds beside a look for galaxies; 147: the same of the last reading. 148: the light that film takes as 1; 149: of the last reading.
 var<private> aim_starlit: f32;
 var<private> aim_world: vec2f;
 
@@ -31,8 +26,6 @@ fn build_lum_histogram(
   let size = max(vec2u(obs.screen_cfg.xy),vec2u(1));
   let first = gid.xy*4u+1u;
   if (all(first < size)) {
-    // Average the 4x4 block so a star contributes its light without
-    // flipping a point sample on and off as it moves by a pixel.
     var em = vec3f(0);
     for (var j=0u; j<4u; j++) {
       for (var i=0u; i<4u; i++) {
@@ -67,7 +60,6 @@ fn field_mean() -> f32 {
   return flux / max(.96*total,1e-6);
 }
 
-// Stops at bin `i` of the first histogram.
 fn meter_ev(i: f32) -> f32 {
   return select(mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,i/63.0),mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_SUN_LOG2,i/63.0),wide_meter());
 }
@@ -125,7 +117,6 @@ fn display_levels() {
   }
 }
 
-// Milky Way 20–21 mag/arcsec², moonlit ground about 17.
 fn starlit(white: f32) -> f32 {
   return select(1.,1.-smoothstep(5.,8.,log2(max(white,1e-30))),wide_meter());
 }
@@ -151,7 +142,6 @@ fn world_light() -> vec2f {
     if (c > 0. && cum+c >= want) { stops = world_start(i)+clamp((want-cum)/c,0.,1.)*(world_start(i+1u)-world_start(i)); break; }
     cum += c;
   }
-  // Brighter than twice a card is a glow, or a sun's own face: read by the stop.
   if (stops > .875) {
     var all = 0.;
     for (var i=0u; i<64u; i++) { all += f32(sh_counts[64u+i]); }
@@ -207,7 +197,6 @@ fn lit_key() -> f32 {
     if (c >= left && c > 0.) { top = i; part = 1.-left/c; break; }
     left -= c;
   }
-  // Counted down from where the bright end lies inside its bin.
   let bright = f32(top)-1.+part;
   let deep = bright-LIT_STOPS/level_width();
   var logs = 0.;
@@ -236,14 +225,11 @@ fn look_stretch(mean: f32) -> f32 {
   return exp(.5*(lo+hi));
 }
 
-// Neither infinite nor no number at all: by its bits, for fast maths may take a comparison as true.
 fn sound(x: f32) -> bool { return ((bitcast<u32>(x)>>23u)&255u) != 255u; }
 
 @compute @workgroup_size(64)
 fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   if (tid < AUTO_EXPOSURE_HIST_BINS) {
-    // The buffer starts zeroed. Consume and reset every bin before
-    // any early exit so the next metering pass can accumulate directly.
     sh_counts[tid] = atomicExchange(&hist_bins[tid], 0u);
     sh_counts[tid+64u] = atomicExchange(&hist_bins[tid+64u], 0u);
     sh_counts[tid+128u] = atomicExchange(&hist_bins[tid+128u], 0u);
@@ -283,12 +269,9 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   follow_light(select(u_ae.cfg1.x,1.,first));
 }
 
-// Display levels (of 255) by which following the light may change the picture's mean in a second.
 const LEVELS_A_SECOND = 30.;
 const FOLLOW_SECONDS = .45;
 
-// Mean display level of the last reading, seen `stops` darker than under `unit`: the light that is the photographic key (family 0) or white (1).
-// Only its changes matter, so a plain curve stands for the tone in use.
 fn shown(family: u32, unit: f32, stops: f32) -> f32 {
   var sum = 0.;
   var total = 0.;
@@ -304,7 +287,6 @@ fn shown(family: u32, unit: f32, stops: f32) -> f32 {
   return 255.*sum/max(total,1.);
 }
 
-// One photographic highlight range (6.5 stops, camera_reading) in two exposure time constants.
 fn paced(family: u32, from_: f32, to: f32, share: f32) -> f32 {
   if (!(from_ > 0.) || !(to > 0.)) { return share; }
   let stops = log2(to/from_);
@@ -323,13 +305,11 @@ fn paced(family: u32, from_: f32, to: f32, share: f32) -> f32 {
   return part*lo;
 }
 
-// A share of the way, by ratios, from the light in use to the light just read. All of an exposure moves together.
 fn follow_light(share: f32) {
-  // What is no number is not followed from: the light just read takes its place at once.
   for (var i=0u; i<8u; i++) { if (!sound(auto_exp_state[i])) { auto_exp_state[i] = aim[i]; } }
   if (!sound(auto_exp_state[144])) { auto_exp_state[144] = aim_starlit; }
   for (var i=146u; i<151u; i+=2u) { if (!sound(auto_exp_state[i])) { auto_exp_state[i] = auto_exp_state[i+1u]; } }
-  let exposes = u_ae.cfg0.x < 6.;   // the menus of real instruments and a fixed exposure do not glide
+  let exposes = u_ae.cfg0.x < 6.;
   let black = auto_exp_state[5]/max(auto_exp_state[6],1e-30);
   var part = vec2f(share);
   if (share < 1.) {
@@ -376,16 +356,11 @@ fn read_light() {
     active_w = active_w + sh_counts[b];
   }
 
-  // ISO 2720 reflected light equation, K=12.5. ISO 2721 concerns
-  // automatic camera controls. This virtual program line is our own.
-  // State for physical modes = shutter seconds, f-number, cd/m², ISO.
   let program = u_ae.cfg0.x;
   if (program >= 7.) {
     var t = u_ae.cfg2.y;
     var n = u_ae.cfg2.x;
     var count = u_ae.timing.w;
-    // The upper bin edge bounds the 99.8th percentile. Exclude rare
-    // point sources while leaving headroom for unsampled structure.
     var cumulative = 0u;
     var peak = exp2(AUTO_EXPOSURE_MIN_LOG2);
     for (var i=1u; i<64u; i++) {
@@ -403,8 +378,6 @@ fn read_light() {
       let minDose = shortest*pow(n/u_ae.cfg0.w,2.);
       dose = max(dose,minDose);
       let frame = u_ae.timing.x;
-      // The bounded dose can land a few ulps below an
-      // exact tick (599.9997 for 600 s). Preserve legal visit times.
       let ticks = min(dose,longest)/frame;
       t = min(longest,max(shortest,floor(ticks+1e-6*ticks)*frame));
       if (u_ae.response.w>0. && abs(t-u_ae.response.w)<.01) { t=max(shortest,t-frame); }
@@ -416,16 +389,12 @@ fn read_light() {
         }
       }
       n = clamp(n*sqrt(t/dose),n,u_ae.cfg0.w);
-      // Preserve the observing budget when shortening subs for bright
-      // cores. Include the cost of reading out each integration.
       let budget = max(4.,count)*(min(longest,u_ae.cfg2.y)+u_ae.timing.y);
       count = clamp(round(budget/(t+u_ae.timing.y)),1.,u_ae.sky.w);
       aim[2] = dose;
     } else {
       aim[2] = t;
     }
-    // No reading is brighter than a full well. Where the shutter cannot save
-    // them, wells filled by a sun are white, not some grey below it.
     let taken = t*pow(u_ae.cfg2.x/n,2.);
     let full = 1./(max(u_ae.response.x,max(u_ae.response.y,u_ae.response.z))*taken*u_ae.cfg1.y);
     if (u_ae.response.x > 0.) { aim[6] = max(min(aim[6],full*max(1.,4.*safe/taken)),aim[5]*1.01); }
@@ -448,8 +417,6 @@ fn read_light() {
     if (program < 6.) {
       if (program == 2.) { iso=100.; }
       let rate = L*iso/12.5;
-      // On a tracking mount, favour photons before increasing gain.
-      // Keep diffraction below a pixel tenth by opening the virtual pupil.
       if (program != 4.) {
         let preferred = select(select(300.,120.,program==3.),t,program==5.);
         N = clamp(sqrt(rate*preferred),u_ae.cfg0.z,u_ae.cfg0.w);
@@ -461,8 +428,6 @@ fn read_light() {
     aim[1]=N;
     aim[2]=L;
     aim[3]=iso;
-    // Choose the smallest stack reaching S/N 40 at the metered key.
-    // ISO changes the displayed level, never the photon budget.
     let duration=t*pow(base/N,2.);
     let source=max(1e-8,(average-u_ae.cfg2.z)*u_ae.response.x*duration);
     let variance=source+u_ae.response.y*duration+u_ae.response.z;
@@ -470,9 +435,6 @@ fn read_light() {
     let reads=max(u_ae.timing.w,clamp(required,1.,u_ae.sky.w));
     aim[4]=reads;
     if (program==2.) {
-      // Never put a blank pixel at the photographic key. After choosing
-      // the real shutter and stack, cap ISO at a 5-sigma key. Leave
-      // priority modes, manual settings and the calibrated tap alone.
       let rms = sqrt((u_ae.response.y*duration+u_ae.response.z)/reads);
       let minL = CD_PER_NMGY*5.*rms/max(1e-20,u_ae.response.x*duration);
       let ceiling = 12.5*N*N/(max(minL,1e-10)*t);

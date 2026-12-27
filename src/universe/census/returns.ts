@@ -19,7 +19,6 @@ export const births = (past: Past, nowGyr: number, stretch: number) =>
 export const gradientShare = (i: number) => [1, 1, .8, .45][i]!;
 
 // source: tools/objects/elements/galaxy.py, cumulative delay kernels, 25 Myr midpoint quadrature.
-// Unit return at solar birth for constant star formation over 13.5 - 4.6 Gyr.
 function cumulative(rate: (delayGyr: number) => number) {
   const step = .025, integral = [0];
   for (let i = 0; i * step < FURTHEST_GYR; i++) integral.push(integral[i]! + rate((i + .5) * step));

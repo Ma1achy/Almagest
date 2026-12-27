@@ -1,25 +1,21 @@
-// The octree of the web: field tiles, their peaks, and what is kept of them.
 import { TILE, type Vec3 } from '../interface';
 import { above, COARSEST, pack, parentBox, region, sample, secondOrder, spacing, TIDE, tileBox, type Packed } from '../address/field';
 import { findPeaks, judge, nearOf, patches, pullOn, type Chain, type Patch, type Peaks } from './peaks';
 
-/** Finest level whose haloes are peaks: from 2.6e12 Suns. Smaller ones follow a law (crowd.ts). */
 export const FINEST = 9;
 
-/** All a tile's children and its own haloes need. */
 export interface Knot {
   level: number; cell: Vec3; chain: Chain; peaks: Peaks; patches: Patch[];
   /** Pull of each patch, first and second order, Mpc at growth 1. */ pull: Float64Array; pull2: Float64Array;
-  /** Density and pull. */ total: Packed;
-  /** Density in the smallest ball of this level, only on the finest. */ ground?: Packed;
-  /** Second-order pull; from level 8 on the parent's. */ tide: Packed;
-  /** Density and pull of the level above, without the finest waves. */ calm: Packed;
+    total: Packed;
+    ground?: Packed;
+    tide: Packed;
+    calm: Packed;
   bytes: number;
 }
 const key = (level: number, c: Vec3) => `${level}/${c[0]}/${c[1]}/${c[2]}`;
 const sizeOf = (p: Packed) => p.data.reduce((s, d) => s + d.byteLength, 0);
 
-/** Makes knots and keeps the last few, each with its whole line of parents. */
 export class Web {
   readonly held = new Map<string, Knot>();
   bytes = 0; made = 0; seconds = 0; readonly byLevel = new Array(FINEST + 1).fill(0) as number[];
@@ -28,7 +24,6 @@ export class Web {
   knot(level: number, cell: Vec3): Knot {
     const k = key(level, cell), old = this.held.get(k);
     if (old) {
-      // its whole line is as fresh as it is, or a parent would be made again for the next child
       for (let l = level, c = cell; l >= COARSEST; l--, c = c.map(v => Math.floor(v / 2)) as Vec3) { const q = key(l, c), v = this.held.get(q); if (v) { this.held.delete(q); this.held.set(q, v); } }
       return old;
     }
@@ -46,7 +41,6 @@ export class Web {
     const r = region(this.seed, level, box.lo, box.n, parent?.total ?? above(this.seed, level - 1, p.lo, p.n), true);
     const peaks = findPeaks(r, level, cell, this.seed), chain = [...parent?.chain ?? [], nearOf(peaks)];
     judge(chain);
-    // children read 16 cells beyond the edge; the finest is read just past it
     const m = level < FINEST ? 16 : 14, lo = cell.map(c => c * TILE - m) as Vec3, total = pack(r.total, box.lo, box.n, lo, TILE + 2 * m);
     let tide = parent?.tide;
     if (level <= TIDE) { const s = secondOrder(r, level); tide = pack(s.fields, s.lo, s.n, s.lo, s.n); }

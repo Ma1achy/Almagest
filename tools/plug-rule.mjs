@@ -10,8 +10,8 @@ export const isPlug = file => file.endsWith('/plug.ts');
 /** Shared files that are no TypeScript. */
 export const TABLES = ['src/ui/verbs.mjs'];
 const SHARED = new Set([...TABLES, 'src/session/levels.ts', 'src/session/workers/address.worker.ts', 'src/session/workers/crew.worker.ts', 'src/ui/agent/serve.ts',
-  'src/search/fields.ts', 'src/search/field/list.ts', 'src/engine/debug-views.ts', 'src/universe/common.ts']);
-const OWN = /^src\/(((makers|kinds|engine)\/[^/]+\/|kinds\/(world|index|thing-jobs))|search\/field[-\/](?!site|list|page|service)|session\/(?!bare\/|plug\/)[^/]+\/)/;
+  'src/search/fields.ts', 'src/search/field/list.ts', 'src/engine/views/debug/views.ts', 'src/universe/common.ts']);
+const systemSource = /^src\/(?:(?:makers|kinds)\/|search\/field[-\/](?!site|list|page|service))/;
 const near = file => file.split('/').slice(-2).join('/');
 const bareValue = n => { while (n && (ts.isAsExpression(n) || ts.isSatisfiesExpression(n) || ts.isParenthesizedExpression(n))) n = n.expression; return n; };
 const word = n => n && (ts.isStringLiteralLike(n) || ts.isIdentifier(n)) ? n.text : undefined;
@@ -26,7 +26,7 @@ function cardOf(file, text) {
 
 /** What each table holds: a name in it is a line somebody wrote there. */
 function* rowsOf(file, tree) {
-  const tables = { 'src/ui/verbs.mjs': ['entries', 'verb'], 'src/ui/agent/serve.ts': ['served', 'verb'], 'src/universe/common.ts': ['LAWS', 'setting'], 'src/engine/debug-views.ts': ['views', 'view'] };
+  const tables = { 'src/ui/verbs.mjs': ['entries', 'verb'], 'src/ui/agent/serve.ts': ['served', 'verb'], 'src/universe/common.ts': ['LAWS', 'setting'], 'src/engine/views/debug/views.ts': ['views', 'view'] };
   const [name, what] = tables[file] ?? [];
   if (!name) return;
   for (const s of tree.statements) if (ts.isVariableStatement(s)) for (const d of s.declarationList.declarations) {
@@ -40,25 +40,38 @@ function* rowsOf(file, tree) {
 
 export function plugPlaces(files, imports, resolved) {
   const out = [], put = (rule, file, tree, node, what) => out.push({ rule, file, line: tree.getLineAndCharacterOfPosition(node.getStart()).line + 1, what, key: `${near(file)}: ${what}` });
-  const ids = new Set(), folders = new Set();
+  const ids = new Set(), implementations = new Set();
   for (const [file, text] of files) if (isPlug(file)) {
     const { tree, given, ok, id } = cardOf(file, text);
-    folders.add(file.slice(0, -'plug.ts'.length));
+    for (const [spec, node] of imports(tree)) {
+      if (!ts.isCallExpression(node)) continue;
+      const target = resolved(files, file, spec);
+      if (target) implementations.add(target);
+    }
     if (id) ids.add(id);
     if (!ok) put('plug-form', file, tree, given ?? tree, 'is no card');
     for (const s of tree.statements) if (!(s === given || ts.isImportDeclaration(s) && s.importClause?.isTypeOnly || ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s)))
       put('plug-form', file, tree, s, 'holds ' + s.getText().split('\n')[0].slice(0, 60));
   }
+  function belongsToSystem(file, seen = new Set()) {
+    if (systemSource.test(file) || implementations.has(file) || isPlug(file)) return true;
+    if (seen.has(file) || !file.endsWith('.ts')) return false;
+    seen.add(file);
+    return treeOf(file, files.get(file)).statements.some(s => {
+      if (!ts.isExportDeclaration(s) || !s.moduleSpecifier) return false;
+      const to = resolved(files, file, s.moduleSpecifier.text);
+      return to && belongsToSystem(to, seen);
+    });
+  }
   for (const [file, text] of files) {
     if (!/\.(ts|mjs)$/.test(file) || file.endsWith('.d.ts')) continue;
     const shared = SHARED.has(file);
-    if (!shared && !text.includes('/plug\'')) continue;
+    if (!shared && !text.includes('/plug')) continue;
     const tree = treeOf(file, text);
     for (const [spec, node] of imports(tree)) {
       const to = resolved(files, file, spec);
       if (!to) continue;
-      if (isPlug(to)) put('plug', file, tree, node, `imports ${near(to)}`);
-      else if (shared && (OWN.test(to) || [...folders].some(f => to.startsWith(f)))) put('plug', file, tree, node, `imports ${near(to)}`);
+      if (isPlug(to) || shared && belongsToSystem(to)) put('plug', file, tree, node, `imports ${near(to)}`);
     }
     if (!shared) continue;
     for (const [node, what] of rowsOf(file, tree)) put('plug', file, tree, node, 'has the ' + what);

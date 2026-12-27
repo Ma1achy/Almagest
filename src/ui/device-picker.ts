@@ -19,7 +19,6 @@ export const films: Record<string,string> = {
   'Canon AE-1 · FD 50 mm · CineStill 800T':'cinestill', 'Polaroid SX-70 · 116 mm · ISO 160':'instant',
 };
 
-// Include all the former choices without maintaining a second preset catalogue.
 export function choices(current:SurveyPresetId, selected:Device):Device[] {
   const devices=[...library];
   devices.push({name:'Custom channels',survey:'custom_bands'},{name:'Custom wavelength',survey:'custom_lambda'});
@@ -31,8 +30,6 @@ export function choices(current:SurveyPresetId, selected:Device):Device[] {
     devices.push({name:'Survey view · '+SURVEY_PRESETS[survey].label,
       survey,view:view as ViewSurveyModeId});
   }
-  // Hardware entries with registered channels also use custom_bands
-  // internally. Only carry a user-defined filter set between instruments.
   const custom='survey' in selected && !selected.instrument && current.startsWith('custom_');
   for (const {label:name,presetId:instrument} of Object.values(PHYSICAL_CAMERA_PRESETS)) {
     if (instrument==='alexa65') continue;

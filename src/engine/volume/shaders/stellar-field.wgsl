@@ -2,9 +2,8 @@
 // circle, broad like the wave they answer to: x over 1 Gyr, y 100 Myr-1 Gyr. The rows hold
 // their depths (stellar-volume.ts armDepth, stellar-ages.ts middleDepth); von Mises across the arm, ARM_K sharp, as arms
 // are more peaked than a sinusoid and narrower than the gaps (Rix & Rieke 1993).
-// The mean is exact for equally spaced arms.
 const ARM_K: f32 = 1.5;
-const ARM_MEAN: f32 = .367425; // exp(-ARM_K) I0(ARM_K)
+const ARM_MEAN: f32 = .367425;
 fn arms(xy: vec2f, depths: vec2f) -> vec2f {
   let r = length(xy);
   let u = min(254.999, r * 64.);
@@ -24,8 +23,6 @@ fn arms(xy: vec2f, depths: vec2f) -> vec2f {
 }
 
 // #light-layers begin amounts
-// The light one ray carries: three bands per filter layer. One layer here;
-// light-layers.ts writes this block for a march that carries several.
 alias Light = vec3f;
 fn l_zero() -> Light { return vec3f(0.0); }
 fn l_peak(i: u32) -> Light { return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], peak[i+2u])); }
@@ -42,8 +39,6 @@ fn left_of(group: u32, light: Light) -> Light {
   return light - l_mul(light, l_peak(i)*(1. - f) + l_peak(i + 8u)*f);
 }
 
-// Unit integral over height. Average across the voxel for thin layers.
-// Cancellation-free branchless exp2 sheet integral (max rel err <= 3.49e-6 vs fp64).
 fn sheet(z: f32, h: f32, dz: f32) -> f32 {
   let inv_h = 1.0 / h;
   let az = abs(z);
@@ -58,13 +53,6 @@ fn sheet(z: f32, h: f32, dz: f32) -> f32 {
   return num / ((1.0 + ea) * (1.0 + eb) * dz);
 }
 
-// Light per unit area of the thin disc's stars over 1 Gyr (x) and of 100 Myr
-// to 1 Gyr (y), each of unit integral before its arms. Filled once per system version into the face-on star
-// map (stellar-source.wgsl) beside the young stars' own places
-// (makers/galaxy/scene/regions/young-map.ts); the march reads both at its footprint. `surf` below:
-// x and w = these two, yz = the knots (under 10 Myr) and the skirt (10-100 Myr),
-// of unit integral too.
-// The accepted look's older stars are one group, filtered to `voxel`.
 fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
   if (accepted_look()) { return al_surface(p, voxel); }
   let r = length(p);
@@ -74,13 +62,7 @@ fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
   return exp(-r/.55) * row.xy * arms(p, row.zw);
 }
 
-// The populations' unit-luminosity densities at p (galaxy frame). The march
-// weights them with the band spectra at every sample; the
-// starlight tables light the dust with them (engine/volume/shaders/starlight-fill.wgsl).
 
-// The bar.s wings are sech^2, with the mean height above the plane of an exponential of the disc
-// is the scale height itself. sech^2(z / z0) has mean height z0 ln 2, so it
-// takes the scale height over ln 2 (as the gas layers' gravity does, makers/galaxy/physics/gas/flow/vertical.ts).
 const SECH2: f32 = 1.4426950;
 
 // Old stars of many ages, each layer with its own speed, add up to an exponential in height, and the measured scale
@@ -95,9 +77,6 @@ fn slab(z: f32, h: f32, dz: f32) -> f32 {
 
 struct DiscLight { thick: f32, old: f32, young: vec3f }
 
-// Few groups of young stars stand over one place, each at its own height: seen from the side they are clouds of
-// light in the layer, not columns through all of it. `tall`: their light times height, and times height squared, in
-// units of the layer's height (makers/galaxy/scene/regions/young-map.ts), filtered like the light itself. Zero: the whole layer.
 fn own_layer(light: vec2f, tall: vec4f, lay: vec4f) -> vec4f {
   let at = tall.xz / max(light, vec2f(1e-9));
   let wide = sqrt(max(tall.yw / max(light, vec2f(1e-9)) - at*at, vec2f(.01))) / .9069;
@@ -107,11 +86,6 @@ fn own_layer(light: vec2f, tall: vec4f, lay: vec4f) -> vec4f {
   return vec4f(mid.x, high.x, mid.y, high.y);
 }
 
-// Disc populations: thick disc, thin disc over 1 Gyr, and in the thin young
-// layer the knots, the skirt and the stars of 100 Myr to 1 Gyr. `lay`: the
-// mid-planes of the gas and of the older disc, and the heights under and over
-// 100 Myr
-// (makers/galaxy/physics/stellar/layers.ts). `own`: mid-plane and height of the knots and of the skirt here (own_layer).
 fn disc_density(p: vec3f, dz: f32, surf: vec4f, lay: vec4f, own: vec4f) -> DiscLight {
   if (accepted_look()) { return al_disc(p, dz, surf, lay, own); }
   let r = length(p.xy);
@@ -141,7 +115,6 @@ fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
   if (bulge.w > 0.0 && accepted_look()) { bulge_d += bulge.w * al_peanut(p, x, y, s, dz); }
   else if (bulge.w > 0.0) {
     let zs = 1.272*s*max(.05, bulge.y);
-    // The same second moment for a sample as tall as dz.
     let z1 = sqrt(zs*zs + .037*dz*dz);
     let q = vec3f(x/(.883*s), y/(.706*s), p.z/z1);
     let t = exp(-exp2(.4365*log2(max(dot(q,q), 1e-12))));
@@ -162,7 +135,6 @@ fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
   return bulge_d;
 }
 
-// Profile and numbers: makers/galaxy/physics/stellar/bar.ts.
 fn bar_density(p: vec3f, dz: f32) -> f32 {
   if (accepted_look() && !(al_placed() && clips[stellar_sys].disc.y < 16.)) { return al_bar(p, dz); }
   let bar = clips[stellar_sys].bar;
@@ -177,8 +149,7 @@ fn bar_density(p: vec3f, dz: f32) -> f32 {
   if (e >= 1.0) { return 0.; }
   let light = exp(-2.904*pow(e, .514403)) - .0548;
   let hz = mix(.72,.4,bulge.w)*SECH2*max(.01, clips[stellar_sys].disc.w);
-  // Thin at the centre, where the bulge has the X, thick to half the length, thin again at the ends: the height of all
-  // the bar's stars in Sormani+2022 (.68 kpc at 1.5-2 kpc, .52 at 3, .30 at 4, for a half length of 5).
+  // source: Sormani et al. (2022), bar height 0.68/0.52/0.30 kpc at 1.5–4 kpc
   let r2 = dot(p.xy,p.xy)/(major*major);
   let wings = sheet(p.z, hz + bulge.w*max(.12*major - hz, 0.)*(1.-exp(-25.*r2))*exp(-7.98*r2*r2*sqrt(r2)), dz);
   return light*wings / (.65276*major*minor);
@@ -193,7 +164,6 @@ fn halo_density(p: vec3f, voxel: f32) -> f32 {
   return density/(halo.y*halo.x*halo.x*halo.x);
 }
 
-// Band emissivity of the eight stellar populations at p.
 fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f, lay: vec4f, own: vec4f) -> Light {
   if (clips[stellar_sys].spheroid.w > 0.) { return l_zero(); }
   let disc = disc_density(p, dz, surf, lay, own);
@@ -207,14 +177,10 @@ fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f, lay: vec4f, ow
   return j + spectrum(1u) * halo_density(p, voxel);
 }
 
-// ---------------------------------------------------------------- the accepted look
-// The disc's older stars and the bulge as the pictures accepted on 22 December had them (makers/galaxy/generator/index.ts): arms and patches of
-// the stars themselves, layers of sech^2. A galaxy made so has its mark (1, 8 or 16) + its arms' strength in disc.y, the
-// others 0 (stellar-volume.ts stellarPattern).
+// source: accepted pictures of 22 Dec (makers/galaxy/generator/index.ts)
 fn accepted_look() -> bool { return clips[stellar_sys].disc.y > 0.; }
-// Its groups of young stars stand at their places and not in the noise: the mark is 8 there, 16 with the slender bar (makers/galaxy/generator/index.ts acceptedMark).
 fn al_placed() -> bool { return clips[stellar_sys].disc.y >= 8.; }
-// GAMER eq. 11. Divide by the angular mean for equally spaced arms.
+// source: GAMER eq. 11
 fn al_arms(xy: vec2f) -> vec2f {
   let r = length(xy);
   let u = min(254.999, r * 64.);
@@ -239,7 +205,6 @@ fn al_arms(xy: vec2f) -> vec2f {
   return vec2f(mix(1., ridge/mean, strength * .90), twirl);
 }
 
-// Smooth lattice noise with independent, repeatable phases for each octave.
 fn al_lattice(q: vec3f) -> f32 {
   let b = vec3u(vec3i(floor(q)));
   let h = b.x + 317u*b.y + 65537u*b.z;
@@ -256,8 +221,7 @@ fn al_lattice(q: vec3f) -> f32 {
   return mix(row.x, row.y, w.y);
 }
 
-// Eq. 5 and 6. Regularise the inverse at zero. Filter each octave
-// across a voxel, then fade unresolved contrast back to the mean.
+// source: eq. 5 and 6
 fn al_patterns(p: vec3f, phase: f32, voxel: f32) -> vec2f {
   let a = .48*phase;
   let q = vec3f(mat2x2f(cos(a), -sin(a), sin(a), cos(a))*p.xy, p.z) + clips[stellar_sys].shape.y;
@@ -271,10 +235,6 @@ fn al_patterns(p: vec3f, phase: f32, voxel: f32) -> vec2f {
     if (wd > 0.) { disc += wd*al_lattice(q*fd + k*13.)/k; }
     if (ws > 0.) { young += ws*al_lattice(q*fs - k*23.)/k; }
   }
-  // The nonlinear transforms change the mean as high octaves fade.
-  // Reciprocal mean of the inverse and mean of the eighth power,
-  // sampled over 600k uniform lattice positions at the voxel sizes below.
-  // Restore unit mean before blending to preserve population luminosity.
   let oldNorm = array<f32, 11>(.16566,.16458,.16016,.15561,.14963,.14116,.13064,.11854,.10645,.09656,.09);
   let youngNorm = array<f32, 13>(3.007,2.975,2.856,2.603,2.283,1.961,1.675,1.443,1.269,1.148,1.071,1.028,1.008);
   let d = clamp(voxel * 10., 0., 9.999);
@@ -285,7 +245,6 @@ fn al_patterns(p: vec3f, phase: f32, voxel: f32) -> vec2f {
     mix(1., clusters, 1.-smoothstep(.04, .15, voxel)));
 }
 
-// Surface density of the disc's older stars, filtered to `voxel`.
 fn al_surface(p: vec2f, voxel: f32) -> vec2f {
   let rd = .55;
   let arm = al_arms(p);
@@ -293,8 +252,6 @@ fn al_surface(p: vec2f, voxel: f32) -> vec2f {
   let surface = exp(-length(p)/rd)*arm.x*phi.x/(6.283185*rd*rd);
   return vec2f(surface, surface*phi.y);
 }
-// Its disc: spectra 3 and 6 are the older stars' outer and inner ones. Under exp(-r/rd) the radial mean of exp(-r/rd) is
-// 1/4, so each part integrates to one. Its star clusters (spectra 5 and 7, split the same way) follow the same arms with a sharper pattern, in a thinner layer.
 fn al_disc(p: vec3f, dz: f32, surf: vec4f, lay: vec4f, own: vec4f) -> DiscLight {
   let r = length(p.xy);
   let h = max(.01, clips[stellar_sys].disc.w);
@@ -328,8 +285,6 @@ fn al_bar(p: vec3f, dz: f32) -> f32 {
   let wings = sheet(p.z, hz + .5*lobe, dz);
   return (1.-u*u)*exp(-abs(y)/minor)*wings / (2.666667*major*minor);
 }
-// Boxy exponential with the measured geometric mean in-plane scale.
-// Displace the two vertical profiles symmetrically to conserve column.
 fn al_peanut(p: vec3f, x: f32, y: f32, s: f32, dz: f32) -> f32 {
   let bulge = clips[stellar_sys].bulge;
   let elong = mix(1., 1.26, bulge.w);

@@ -1,4 +1,4 @@
-/** One skin over many strands: the maker of cloud/aliens-2, whole, in Rust (core/), run as wasm. Numbers in and out as core/src/skin.rs lists them. */
+// source: cloud/aliens-2 (core/src/skin.rs)
 import { wasmCore } from '../../../core/wasm';
 
 interface Core { memory: WebAssembly.Memory; room(n: number): number; skin(): number; at(): number }

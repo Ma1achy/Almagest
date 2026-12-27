@@ -1,24 +1,21 @@
-// From the relativity study whole, as observer.wgsl. Its rows come from src/engine/light/lens/view/fall.ts, fallRows.
-// ---- a hole with spin: light traced through the horizon -----------------------------------------------------------------
 struct Hole {
   // E, L, S theta', S r' of the light seen along d are linear in d: value = x.w + dot(x.xyz, d). Four rows a frame from the CPU
   // (64 bits), so no metric is ever evaluated here, inside or outside.
   e: vec4f, l: vec4f, t: vec4f, r: vec4f,
-  at: vec4f,            // u = 1/r, sin theta, cos theta, spin a
-  way: vec4f,           // cos phi, sin phi (infalling azimuth), 1 / r+, steps N
+  at: vec4f,
+  way: vec4f,
 }
 
-fn drift(u: f32, v: f32, al: f32, k: f32, a2: f32) -> f32 {     // v = du/dMino along the light, forwards
+fn drift(u: f32, v: f32, al: f32, k: f32, a2: f32) -> f32 {
   let p = 1.0 + al * u * u;
-  if (v > 0.0) { return k * u * u / (p + v) - 1.0; }              // infalling light: regular through the horizon
+  if (v > 0.0) { return k * u * u / (p + v) - 1.0; }
   return (p - v) / (1.0 - 2.0 * u + a2 * u * u) - 1.0;
 }
 fn hermite1(p: f32, dp: f32, q: f32, dq: f32, h: f32, t: f32) -> f32 {
   return p + t * (h * dp + t * (3.0 * (q - p) - h * (2.0 * dp + dq) + t * (2.0 * (p - q) + h * (dp + dq))));
 }
 
-// -> sky direction, E (0 = dark). g = 1 / E. About 150 operations a step.
-fn hole_view(d: vec3f, c: Hole) -> vec4f {
+fn hole_view_steps(d: vec3f, c: Hole, limit: i32) -> vec4f {
   let E = c.e.w + dot(c.e.xyz, d);
   if (E <= 0.0) { return vec4f(0.0); }
   let L = (c.l.w + dot(c.l.xyz, d)) / E; let td = (c.t.w + dot(c.t.xyz, d)) / E; let rr = (c.r.w + dot(c.r.xyz, d)) / E;
@@ -30,7 +27,7 @@ fn hole_view(d: vec3f, c: Hole) -> vec4f {
   var n = vec3f(sn * cp, sn * sp, c.at.z);
   var m = -vec3f(td * c.at.z * cp - f1 * sp, td * c.at.z * sp + f1 * cp, -td * sn);
   var ph = 0.0; let c1 = a2 - q; let b3 = 3.0 * K; let b4 = 2.0 * a2 * eta; let s2 = 2.0 / c.way.w;
-  for (var i = 0; i < 160; i++) {
+  for (var i = 0; i < limit; i++) {
     let h = s2 / sqrt(1.0 / (1.0 + u * u) + 0.25 * q + 1.5 * b3 * u);
     let a_1 = u * (c1 + u * (b3 - b4 * u)); var f_1 = -(q + 2.0 * a2 * n.z * n.z) * n; f_1.z += a2 * n.z;
     let ua = u + 0.5 * h * (v + 0.25 * h * a_1); let na = n + 0.5 * h * (m + 0.25 * h * f_1);
@@ -63,3 +60,5 @@ fn hole_view(d: vec3f, c: Hole) -> vec4f {
   }
   return vec4f(0.0);
 }
+
+fn hole_view(d: vec3f, c: Hole) -> vec4f { return hole_view_steps(d, c, 160); }

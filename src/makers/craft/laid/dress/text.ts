@@ -7,7 +7,6 @@ import isleWgsl from '../isle.wgsl?raw';
 import seabedWgsl from '../seabed.wgsl?raw';
 import smallWgsl from '../../../fauna/small/draw.wgsl?raw';
 
-/** Text for a kind whose shader calls `old_dress`; `old_mat(o)` reads a material whose first word in the pool is `o`. */
 export const oldWgsl = `const OLD_COLOURS = vec4u(${[1, 2, 3].map(k => `${substance(`maker colour ${k}`)}u`).join(', ')}, ${substance('maker dark')}u);
 ${wgsl}
 fn old_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }

@@ -6,29 +6,28 @@ struct PlanetPage {
   c: vec4f,
   k: vec4f,      // texel km, half width km, layer, 1 if resident
 }
-struct Octave { frac: vec4f, cell: vec4i }   // frac.xyz + local * frac.w; cell.xyz whole cells, cell.w seed
+struct Octave { frac: vec4f, cell: vec4i }
 struct Planet {
-  eye: vec4f,    // camera, w: radius of the planet
+  eye: vec4f,
   right: vec4f,  // per pixel of the full picture, w: cloud top km
   up: vec4f,     // per pixel, w: radians per pixel
   fwd: vec4f,    // w: altitude km
   star: vec4f,   // toward the star, w: air top km above the ground
-  size: vec4f,   // full width, height, cloud width, height
-  frame: vec4u,  // frame number, cell of the pattern x, y, pages
-  jitter: vec4f, // sub-pixel offset x, y; quality; scale of cloud pixel
-  axis: mat3x4f, // rows: body axes in the local frame (x, y, spin)
-  // last frame, in the present local frame
+  size: vec4f,
+  frame: vec4u,
+  jitter: vec4f,
+  axis: mat3x4f,
   p_eye: vec4f, p_right: vec4f, p_up: vec4f, p_fwd: vec4f,
-  light: vec4f,  // light volume: side, slices, first slice to renew, count
+  light: vec4f,
   tune: vec4f,   // history kept 0..1, far steps, shadow steps, debug
   pages: array<PlanetPage, 4>,
   billow: array<Octave, 8>,
   coarse: array<Octave, 24>,
-  sub: vec4f,    // sub-pixel offset of this frame's ground and air, x, y
+  sub: vec4f,
 }
 @group(0) @binding(0) var<uniform> P: Planet;
-@group(0) @binding(1) var s_lin: sampler;      // clamp
-@group(0) @binding(2) var s_rep: sampler;      // repeat
+@group(0) @binding(1) var s_lin: sampler;
+@group(0) @binding(2) var s_rep: sampler;
 const PI = 3.14159265;
 
 /// Height over the sphere, km, without losing the metres.
@@ -37,7 +36,6 @@ fn height_of(p: vec3f) -> f32 {
   return q / (sqrt(max(q + R * R, 1.0)) + R);
 }
 fn up_at(p: vec3f) -> vec3f { return normalize(vec3f(p.xy, p.z + P.eye.w)); }
-/// Where a ray from o meets the sphere of height h: near and far distance; near > far when it misses.
 fn meet(o: vec3f, d: vec3f, h: f32) -> vec2f {
   let R = P.eye.w; let c = vec3f(o.xy, o.z + R); let b = dot(c, d); let a = o.z;
   var q: f32;
@@ -56,7 +54,6 @@ fn hash3(c: vec3i, s: u32) -> u32 {
 }
 fn hash01(a: vec2u, s: u32) -> f32 { return f32(hash3(vec3i(vec2i(a), 0), s) >> 8u) / 16777216.0; }
 fn corner(c: vec3i, s: u32, f: vec3f) -> f32 { let h = hash3(c, s); return dot(vec3f(vec3u(h, h >> 10u, h >> 20u) & vec3u(1023u)) * (2.0 / 1023.0) - 1.0, f); }
-/// Gradient noise of planet-clouds/noise.rs, bit for bit but for rounding.
 fn noise3(cell: vec3i, x: vec3f, s: u32) -> f32 {
   let w = x * x * x * (x * (x * 6.0 - 15.0) + 10.0); let o = vec2i(0, 1);
   let a = mix(corner(cell, s, x), corner(cell + o.yxx, s, x - vec3f(o.yxx)), w.x);

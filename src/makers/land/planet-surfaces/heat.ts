@@ -1,4 +1,3 @@
-// Temperature of ground: conduction in airless soil through the day, and cooling lava crust.
 import { SIGMA } from './materials.ts';
 import { clamp } from './core.ts';
 
@@ -9,10 +8,9 @@ export function dayCurve(o: { flux: number; albedo: number; day: number; lat: nu
   const mean = (o.flux * (1 - o.albedo) * Math.cos(o.lat) / Math.PI / (eps * SIGMA)) ** 0.25; T.fill(mean * 0.94);
   const out = new Float64Array(steps), rho = z.map(x => 1800 - 700 * Math.exp(-x / H)), kc = rho.map(r => 0.0034 - (0.0034 - 0.00074) * (1800 - r) / 700), F = new Float64Array(n);
   for (let s = 0; s < steps * days; s++) {
-    const mu = Math.max(0, Math.cos(o.lat) * Math.cos(2 * Math.PI * (s % steps) / steps)), sun = o.flux * (1 - o.albedo * (1 + 0.5 * (1 - mu) ** 3)) * mu;      // phase 0 is noon
+    const mu = Math.max(0, Math.cos(o.lat) * Math.cos(2 * Math.PI * (s % steps) / steps)), sun = o.flux * (1 - o.albedo * (1 + 0.5 * (1 - mu) ** 3)) * mu;
     for (let i = 0; i < n - 1; i++) { const Tm = (T[i]! + T[i + 1]!) / 2, k = (kc[i]! + kc[i + 1]!) / 2 * (1 + 2.7 * (Tm / 350) ** 3); F[i] = k * (T[i + 1]! - T[i]!) / (z[i + 1]! - z[i]!); }
     F[n - 1] = o.heat ?? 0.018;
-    // surface: balance of light, glow and conduction (Newton)
     const k0 = F[0]! / (T[1]! - T[0]! || 1e-9); let Ts = T[0]!;
     for (let i = 0; i < 4; i++) Ts -= (eps * SIGMA * Ts ** 4 - sun - k0 * (T[1]! - Ts)) / (4 * eps * SIGMA * Ts ** 3 + k0);
     T[0] = clamp(Ts, 20, 1000);
@@ -21,7 +19,6 @@ export function dayCurve(o: { flux: number; albedo: number; day: number; lat: nu
   }
   return out;
 }
-/** Table of airless surface temperature against cosine of the sun's angle by day and time since sunset by night. */
 export interface DayTable { lat: number[]; T: Float64Array[] }
 export function dayTable(flux: number, albedo: number, day: number, heat = 0.018): DayTable {
   const lat = [0, 0.5, 0.95, 1.3, 1.5]; return { lat, T: lat.map(l => dayCurve({ flux, albedo, day, lat: l, heat, steps: 3000, days: 6 })) };

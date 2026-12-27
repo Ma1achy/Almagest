@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { hasCloud } from '../../../../src/makers/land/cloud';
 import { AIR_FLOATS, WATER_AT, airOver, airSteps } from '../../../../src/engine/worlds/air';
 import { LAND_VIEWS, landScene } from '../../../../src/kinds/planet/land/views';
-import { siteOf } from '../../../../src/kinds/planet/land/made/index';
+import { siteOf } from '../../../../src/engine/things/site-place';
 
 it('is told without making anything', () => { expect(['fire-geyser-ground', 'fire-eruption-air', 'fire-stripes-air', 'water-falls'].map(hasCloud)).toEqual([true, true, true, true]); expect(['fire-cinder-air', 'fire-smoker-ground', 'water-coast', 'arch'].map(hasCloud)).toEqual([false, false, false, false]); });
 it('leaves every other world without air as it was, with none', () => {

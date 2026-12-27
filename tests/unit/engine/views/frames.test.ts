@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import {
-  LEAVE, PC_PER_AU, PC_PER_KM, UNIVERSE_CELL_PC, at, childFrame, commonFrame, convert, convertVector, move, separationPc, settle,
+  LEAVE, PC_PER_AU, PC_PER_KM, UNIVERSE_CELL_PC, positionAt, childFrame, commonFrame, convert, convertVector, move, separationPc, settle,
   universeFrame, type Frame, type FramePosition, type Vec3,
 } from '../../../../src/core/camera/frames';
 import { cameraPlace, defaultCamera, flyBy, stepFlyCamera, type CameraState } from '../../../../src/core/camera/state';
 import { flightFrames, sceneFrame } from '../../../../src/universe/time/scene-frames';
 
-/** A proper rotation about a skew axis. */
 function rotation(a: number, b: number): number[] {
   const c = Math.cos(a), s = Math.sin(a), d = Math.cos(b), e = Math.sin(b);
   return [c, -s, 0, s * d, c * d, -e, s * e, c * e, d];
@@ -25,28 +24,26 @@ const gap = (a: FramePosition, b: FramePosition) => norm(separationPc(a, b));
 
 describe('nested frames', () => {
   test('a cell is carried without rounding', () => {
-    const p = at(universe, [UNIVERSE_CELL_PC * 3 + .125, -UNIVERSE_CELL_PC * .75, .1]);
+    const p = positionAt(universe, [UNIVERSE_CELL_PC * 3 + .125, -UNIVERSE_CELL_PC * .75, .1]);
     expect(p.cell).toEqual([3, -1, 0]);
     expect(p.offset).toEqual([.125, UNIVERSE_CELL_PC * .25, .1]);
-    expect(() => at(near, [0, 0, 0], [1, 0, 0])).toThrow(RangeError);
+    expect(() => positionAt(near, [0, 0, 0], [1, 0, 0])).toThrow(RangeError);
   });
 
   test.each(hosts)('tiny moves beside a body are exact at %s', (_name, galaxy) => {
     const system = systemIn(galaxy, 's'), body = bodyIn(system, 'b');
     // One millimetre at a time, 7000 km from the centre: a galaxy-frame double could not hold one step of this (28 km).
-    const start = at(body, [7000, -20, 3]);
+    const start = positionAt(body, [7000, -20, 3]);
     let p = start;
     for (let i = 0; i < 1000; i++) p = move(p, [1e-6, 0, -2e-6]);
     const km = separationPc(start, p).map(x => x / PC_PER_KM);
-    // separationPc answers on the axes of the common frame, here the body itself.
     expect(Math.abs(km[0]! - 1e-3)).toBeLessThan(1e-9);
     expect(Math.abs(km[2]! + 2e-3)).toBeLessThan(1e-9);
-    // In the galaxy frame the same move is below its resolution.
     expect(gap(convert(start, galaxy), convert(p, galaxy))).toBeLessThan(1e-11);
   });
 
   test.each(hosts)('relative positions inside a galaxy are as good at %s', (_name, galaxy) => {
-    const home = at(galaxy, [8000 / galaxy.unitPc, .1, .002]);
+    const home = positionAt(galaxy, [8000 / galaxy.unitPc, .1, .002]);
     for (const step of [1e-6, 1e-3, 1]) {
       const d = separationPc(home, move(home, [step / galaxy.unitPc, 0, 0]));
       expect(Math.abs(d[0] - step)).toBeLessThan(2e-12);
@@ -55,8 +52,8 @@ describe('nested frames', () => {
   });
 
   test('distance between galaxies: cells cancel before anything is rounded', () => {
-    const a = at(gpc, [2.2, 0, 0]), b = move(a, [1e-6, 0, 0]);
-    const far = at(near, [0, 0, 0]);
+    const a = positionAt(gpc, [2.2, 0, 0]), b = move(a, [1e-6, 0, 0]);
+    const far = positionAt(near, [0, 0, 0]);
     expect(gap(far, a) / 1e9).toBeGreaterThan(.9);
     // A cell's offsets are good to 1.2e-10 pc however many cells away it is.
     expect(Math.abs(gap(convert(a, universe), convert(b, universe)) - 1e-6 * gpc.unitPc)).toBeLessThan(5e-10);
@@ -64,12 +61,10 @@ describe('nested frames', () => {
 
   test.each(hosts)('round trips between frames at %s', (_name, galaxy) => {
     const system = systemIn(galaxy, 's'), body = bodyIn(system, 'b');
-    const p = at(body, [6400.123456, -77.7, 1234.5]);
-    // Up and back costs the resolution of the frame passed through at that place, no more.
+    const p = positionAt(body, [6400.123456, -77.7, 1234.5]);
     const limits: [Frame, number][] = [[system, 4e-16 * PC_PER_AU], [galaxy, 4e-12], [universe, 4e-10]];
     for (const [through, pc] of limits) expect(gap(p, convert(convert(p, through), body)), through.id).toBeLessThan(pc);
-    // Down and back loses nothing the upper frame can hold.
-    const g = at(galaxy, [8000 / galaxy.unitPc * .6 + 1e-7, 8000 / galaxy.unitPc * .8, 20 / galaxy.unitPc]);
+    const g = positionAt(galaxy, [8000 / galaxy.unitPc * .6 + 1e-7, 8000 / galaxy.unitPc * .8, 20 / galaxy.unitPc]);
     expect(gap(g, convert(convert(g, body), galaxy))).toBeLessThan(4e-12);
   });
 
@@ -83,7 +78,7 @@ describe('nested frames', () => {
 
   test('frames without a common root are refused, clones are the same frame', () => {
     expect(() => commonFrame(near, universeFrame('other'))).toThrow(RangeError);
-    const p = at(near, [1, 2, 3]);
+    const p = positionAt(near, [1, 2, 3]);
     expect(separationPc(p, structuredClone(p))).toEqual([0, 0, 0]);
   });
 });
@@ -93,9 +88,9 @@ describe('flying between frames', () => {
   const known = [near, mpc, gpc, system, body];
 
   test('enters and leaves without moving, and does not flip on the edge', () => {
-    let p: FramePosition = settle(at(near, [30, 0, 0]), known);
+    let p: FramePosition = settle(positionAt(near, [30, 0, 0]), known);
     const seen: string[] = [];
-    for (const target of [at(body, [7000, 0, 0]), at(near, [30, 0, 0]), at(universe, [5e5, 0, 0])]) {
+    for (const target of [positionAt(body, [7000, 0, 0]), positionAt(near, [30, 0, 0]), positionAt(universe, [5e5, 0, 0])]) {
       const goal = convert(target, target.frame);
       for (let i = 0; i < 60; i++) {
         const before = p, step = separationPc(p, goal).map(x => x * .5) as Vec3;
@@ -108,25 +103,23 @@ describe('flying between frames', () => {
       }
       expect(gap(p, goal)).toBeLessThan(1e-9);
     }
-    // The way out starts with one long step, straight past the system.
     expect(seen).toEqual(['s', 'b', 'near', 'universe']);
-    const edge = at(near, [near.radius * (1 + LEAVE) / 2, 0, 0]);
+    const edge = positionAt(near, [near.radius * (1 + LEAVE) / 2, 0, 0]);
     expect(settle(edge, known).frame.id).toBe('near');
     expect(settle(convert(edge, universe), known).frame.id).toBe('universe');
   });
 
   test('the fly camera keeps steps its scene coordinate cannot hold', () => {
     const frames = { scene: near, known };
-    const cam: CameraState = { ...defaultCamera(), mode: 'fly', flyPos: [...convert(at(body, [7000, 0, 0]), near).offset] };
+    const cam: CameraState = { ...defaultCamera(), mode: 'fly', flyPos: [...convert(positionAt(body, [7000, 0, 0]), near).offset] };
     const start = cameraPlace(cam, frames);
     expect(start.frame.id).toBe('b');
     const metre = convertVector([1e-3, 0, 0], body, near);
     for (let i = 0; i < 100; i++) flyBy(cam, metre, frames);
     const went = separationPc(start, cam.place!.at).map(x => x / PC_PER_KM);
     expect(went[0]).toBeCloseTo(.1, 9);
-    // Something else placed the camera: its scene position wins over the old place.
     cam.flyPos = [1, 2, .3];
-    expect(cameraPlace(cam, frames)).toEqual(at(near, [1, 2, .3]));
+    expect(cameraPlace(cam, frames)).toEqual(positionAt(near, [1, 2, .3]));
   });
 
   test('flight in the live scene is unchanged inside it and continuous out of it', () => {

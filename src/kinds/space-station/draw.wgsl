@@ -1,4 +1,3 @@
-// A station: mesh 0 its plain bodies from afar, 1 beam, 2 a wing, 3 a cooler, 4 hulls, 5 the craft at its docks.
 fn space_station_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = space_station_piece_read(piece);
   var c: Vertex;
@@ -6,7 +5,6 @@ fn space_station_pose(it: Head, piece: u32, v: u32) -> Vertex {
   c.p = turned(c.p, one.turn) + one.at;
   c.n = turned(c.n, one.turn);
   if (one.turns == 1u) {
-    // Its cells look along y; about the beam, x, to where the sun is highest over them.
     let across = length(it.sun.yz);
     let to = select(vec2f(1.0, 0.0), it.sun.yz / max(across, 1e-6), across > 1e-3);
     c.p = vec3f(c.p.x, to.x * c.p.y - to.y * c.p.z, to.y * c.p.y + to.x * c.p.z);

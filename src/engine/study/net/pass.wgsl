@@ -1,5 +1,4 @@
-// Pulsar nebulae, and other shells broken by a light gas pushing a heavy one: tools/objects/nebula-physics/ref/net.py rope(), density() and picture(),
-// line by line, on the map that net-build.wgsl makes (t_study, two slices). One net, connected by construction. Channels: low ions, high ions.
+// source: tools/objects/nebula-physics/ref/net.py
 // Own rows: 0 big spacing, small spacing, length of the fingers, lateness; 1 the axis it is drawn out along, how much; 2 the pulsar's wind: its filling, its ring with torus and jets, radius of its shock, depth of dust a
 // column of the threads; 3 the pulsar's axis, the wind's clock. Channels of the wind: aged, fresh, the ring. Its glow is web.cpp glow() and nebula.cpp filling() of cloud/compact-look-4. Needs kinds/star/noise.wgsl.
 fn net_uv(d: vec3f) -> vec2f {
@@ -7,7 +6,6 @@ fn net_uv(d: vec3f) -> vec2f {
   let s = select(vec2f(-1.0), vec2f(1.0), q >= vec2f(0.0));
   return 0.5 * select((1.0 - abs(q.yx)) * s, q, d.z >= 0.0) + 0.5;
 }
-// One wall at radius r: a thin curtain from the skin inward, its gas gathered in a rope along the inner edge, thickest at the joints.
 fn net_rope(r: f32, skin: f32, tip: f32, wall: f32, joint: f32, width: f32, late: f32) -> f32 {
   let x = (skin - r) / max(skin - tip, 1e-4);
   if (x < -0.3 || x > 1.35 || wall > 5.0 * width) { return 0.0; }
@@ -18,7 +16,6 @@ fn net_rope(r: f32, skin: f32, tip: f32, wall: f32, joint: f32, width: f32, late
   let w = wall / (width * (0.8 + 0.8 * joint * exp(-e * e)));
   return exp(-0.5 * w * w) * (curtain + core);
 }
-// Knots of the shock ring: they flare up at random places, live a few months and drift a little.
 fn net_knots(ph: f32, t: f32) -> f32 {
   var o = 0.0;
   for (var i = 0; i < 15; i++) {
@@ -29,7 +26,6 @@ fn net_knots(ph: f32, t: f32) -> f32 {
   return o;
 }
 fn net_rnd(i: i32, j: i32, k: i32, s: u32) -> f32 { return sn_01(sn_hash(i, j, k, s)); }
-// The shock where the wind stops, wisps that leave it at half the speed of light, the torus and the two jets. k: from the gas to the eye.
 fn net_ring(p: vec3f, r: f32, k: vec3f) -> f32 {
   let g = st_own(3u); let a = g.xyz; let t = g.w; let s = st_own(2u).z;
   let e = normalize(cross(a, vec3f(0.3, 0.2, 1.0))); let f = cross(a, e); let z = dot(p, a); let x = dot(p, e); let y = dot(p, f); let rho = sqrt(x * x + y * y) + 1e-6; let ph = atan2(y, x); let c = vec2f(x, y) / rho;
@@ -49,9 +45,8 @@ fn net_ring(p: vec3f, r: f32, k: vec3f) -> f32 {
     let w = s * (0.09 + 0.075 * zz); let off = vec2f(x, y) - bend;
     o += pow(0.9539392 / (1.0 - 0.30 * side * dot(a, k)), 2.5) * 3.2 * exp(-dot(off, off) / (w * w)) * sn_smooth(0.35, 0.9, zz) * exp(-zz / 3.2) * exp(0.7 * sn_noise(vec3f(zz * 3.0 - 3.0 * t, x / w, y / w), 740u)) / (0.5 + 0.35 * zz);
   }
-  return o + 6.0 * exp(-sn_sq((z - 0.55 * s) / (0.10 * s)) - sn_sq(rho / (0.07 * s)));      // the last: the small knot just above the star
+  return o + 6.0 * exp(-sn_sq((z - 0.55 * s) / (0.10 * s)) - sn_sq(rho / (0.07 * s)));
 }
-// The wind fills the cage, brightest in the middle, brushed into fibres by its field, dented where threads push in. q: radius over that of the skin there. Light, and how much of it is from aged electrons.
 fn net_fill(p: vec3f, r: f32, q: f32) -> vec2f {
   let a = st_own(3u).xyz; let e = normalize(cross(a, vec3f(0.3, 0.2, 1.0))); let f = cross(a, e); let z = dot(p, a); let x = dot(p, e); let y = dot(p, f); let rho = sqrt(x * x + y * y); let ph = atan2(y, x); let d = p / r;
   let w = sn_noise3(p * 3.1, 751u) * 0.22; let fibres = sn_fbm(vec3f(rho * 9.0 + 2.2 * w.x, z * 13.0 + 2.2 * w.y, 1.6 * ph + 2.0 * w.z), 752u, 6u, 0.66); let ridges = sn_ridge(vec3f(rho * 7.0 + 3.0 * w.y, z * 8.0 + 3.0 * w.x, 1.3 * ph), 753u, 4u, 0.6, 0.8);
@@ -65,20 +60,19 @@ fn st_look(o: vec3f, d: vec3f, a: f32, b: f32, px: f32, jitter: f32) {
   let ds = (b - a) / n;
   let size = vec2f(textureDimensions(t_study).xy);
   let wind = st_own(2u);
-  var clear = 1.0;      // of the wind's light, what the dust in the threads before it lets through
+  var clear = 1.0;
   for (var i = 0.0; i < n; i += 1.0) {
     var p = o + (a + (i + jitter) * ds) * d;
     p += axis.xyz * (dot(p, axis.xyz) * (1.0 / axis.w - 1.0));
     let r = length(p);
     if (wind.x + wind.y > 0.0 && r < 0.75 && wind.y > 0.0) {
-      // The ring is far thinner than a step.
       let k = clamp(ceil(ds / clamp(0.045 * r, 0.003, 0.022)), 1.0, 8.0);
       for (var j = 0.0; j < k; j += 1.0) { let x = o + (a + (i + (j + jitter) / k) * ds) * d; st_out[4] += net_ring(x, length(x) + 1e-6, -d) * wind.y * clear * ds / k; }
     }
     if (r > 1.32 || (r < 0.5 && wind.x <= 0.0)) { continue; }
     let uv = (net_uv(p / r) * (size - 2.0) + 1.0) / size;
-    let u = textureSampleLevel(t_study, s_study, vec3f(uv, 0.25), 0.0);   // skin, wall, tip, big
-    let v = textureSampleLevel(t_study, s_study, vec3f(uv, 0.75), 0.0);   // swall, tip2, small
+    let u = textureSampleLevel(t_study, s_study, vec3f(uv, 0.25), 0.0);
+    let v = textureSampleLevel(t_study, s_study, vec3f(uv, 0.75), 0.0);
     if (wind.x > 0.0 && r < 1.05 * u.x) { let g = net_fill(p, max(r, 1e-6), r / u.x); st_out[2] += g.x * g.y * wind.x * clear * ds; st_out[3] += g.x * (1.0 - g.y) * wind.x * clear * ds; }
     if (r < 0.5) { continue; }
     let s = (r - u.x) / (0.010 + 0.015 * g.z);

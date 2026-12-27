@@ -296,7 +296,6 @@ it('keeps an edit made while the replacement scene is waiting for its first rows
   await stage(then.eta);
   reply(cone('look', then.eta), rows(then.eta, 1)); await flush(); u.tick(0);
   expect(u.stage.own).toBe(true);
-  // An edited galaxy of the catalogue keeps its address.
   expect(u.stage.record).toBeDefined();
   expect(host.obs.universeAt).toBe(keyOf(HOME));
   expect(u.stage.params).toEqual(edited);

@@ -1,12 +1,10 @@
-// Traversal half of VolumeSampler v1 (BRICKS.md sections 3 and 7.2).
-// Imported by vt-sample.wgsl; consumers import vt-sample.wgsl only.
 // Twin: engine/volume/sample-twin.ts. Layouts: engine/volume/layout.ts.
 
-const VT_DUST:  u32 = 1u;   // channel mask bits for vt_sample
+const VT_DUST:  u32 = 1u;
 const VT_STAR:  u32 = 2u;
 const VT_NEB:   u32 = 4u;
-const VT_GAMER: u32 = 16u;  // evaluate Phi (else Phi = 1: column-only bounds, transparent spans)
-const VT_HI:    u32 = 32u;  // neutral hydrogen (the 21 cm line) in the march samples
+const VT_GAMER: u32 = 16u;
+const VT_HI:    u32 = 32u;
 const VT_MAX_OVERLAP: u32 = 4u;
 
 const VT_CELL0: f32 = 0.8;          // universe/web/clipmap.ts CLIPMAP_CELL (unit test asserts)
@@ -23,7 +21,6 @@ const VT_EMPTY: u32 = 0x1000000u;
 const VT_BOUNDED: u32 = 0x4000000u;
 const VT_BOUND_FP: f32 = 0.5;
 const VT_NONE: u32 = 0xFFFFFFFFu;
-// Rows of vt_tables (engine/volume/layout.ts).
 // rows of VT_FRAME: written by tools/rows/write.mjs, do not edit
 const VT_FRAME_ROWS: u32 = 14u;
 const VT_FRAME_GAMER: u32 = 0u;  // all, one, two, three
@@ -92,10 +89,9 @@ const VT_EYE_TOWARD: u32 = 1u;  // x, y, packing, gasMass
 const VT_EYE_EYE: u32 = 2u;  // x, y, z
 // end of the rows of VT_EYE
 const VT_MAX_COMP: u32 = 4u;
-const VT_GAS_TABLE: i32 = 64;   // radial rows of a galaxy's heights and variances
-const VT_ANCHOR_LEVEL: i32 = 20;   // of the lattice cell at VT_SYS_CELL
+const VT_GAS_TABLE: i32 = 64;
+const VT_ANCHOR_LEVEL: i32 = 20;
 const VT_CELL_BIAS: i32 = 0x40000000;
-// One H II region (hii-march.wgsl says what its numbers are). Here, for gather.wgsl reads it in texts that have no march of regions.
 // rows of HII: written by tools/rows/write.mjs, do not edit
 const HII_ROWS: u32 = 12u;
 const HII_FRONT: u32 = 0u;  // radius, used, absorbed, widest
@@ -111,54 +107,52 @@ const HII_OWN: u32 = 9u;  // pc, system, halo, wall
 const HII_SUM: u32 = 10u;  // held, coming, push, drift
 const HII_RIM: u32 = 11u;  // sulphur, nitrogen
 // end of the rows of HII
-// vt_frame.epoch.w bits.
-const VT_FLAG_COUNT: u32 = 0x80000000u;  // count spans and samples (telemetry runs only)
+const VT_FLAG_COUNT: u32 = 0x80000000u;
 
 struct VtSystem {
-  local_from_view: mat4x3f,  // camera-relative world -> local (rotation * 1/scale, translation)
+  local_from_view: mat4x3f,
   view_from_local: mat4x3f,
-  aabb_lo: vec4f,            // local AABB xyz, w = e_root
+  aabb_lo: vec4f,
   aabb_hi: vec4f,            // xyz, w = kpc per local unit
-  root: vec4u,               // x first root node, yzw root grid dims
-  root_lo: vec4i,            // lattice index of the root grid corner, w = root level
+  root: vec4u,
+  root_lo: vec4i,
   tables: vec4u,             // x system table row, y first row of the eye's table (starlight-view.wgsl), z prim offset, w flags (x: content max level in bits 0..7)
   key: vec4u,                // layout.ts VtKey, of its carried gas: whether its young need no weight, one over all of it (a float's bits, negative where the stars stay), reach (a float's bits), level + VT_LEVEL_BIAS (0: none)
 }
 struct VtNode {
-  cell: vec4i,      // ix, iy, iz; w = (parent << 8) | (level + VT_LEVEL_BIAS)
-  child: u32,       // first of 8 contiguous children (x fastest, then y, z); 0 = leaf
+  cell: vec4i,
+  child: u32,
   dust: u32,        // slot word: 0..19 slot (VT_NO_SLOT = inherit), 20..21 sub, 22 flat, 23 resident, 24 empty, 25 refine
   star: u32,
   spare: u32,       // its brick of carried gas + 1 (carried.wgsl), 0: none
   prims: u32,       // first (20 bits) | count (12 bits) into vt_prims
-  kappa: u32,       // pack2x16float(smooth kappa_V min, max) per local unit, incl. profile peaks
-  emis: u32,        // pack2x16float(stellar band-luminosity density bound, max j_rec)
-  curv: u32,        // pack2x16float(safe step dust-mean, safe step stars), local units
-  scale_dust: f32,  // f16 payload x scale
+  kappa: u32,
+  emis: u32,
+  curv: u32,
+  scale_dust: f32,
   scale_star: f32,
   stats: u32,
   stars: u32,
-  sum: vec4u,       // stored sum of the regions (hii-sum.wgsl): slot + 1 in use, slot + 1 of the next set, first child
-                    // that only the sum reads, bit 0: a node below holds one
+  sum: vec4u,
 }
 struct VtPrim {
   centre: vec3f, kind_flags: u32,  // kind in bits 0..7 (layout.ts VtPrimKind)
-  rows: mat3x3f,                   // axes / sigma rows (cloud), semi-axes (cavity)
+  rows: mat3x3f,
   params: vec4f,
   params2: vec4f,
 }
 struct VtFrame {
-  bands: vec4u,      // xyz band ids of the 3 frame channels, w count
-  pix: vec4f,        // x footprint per unit axial range, y footprint floor, z, w reserved
-  epoch: vec4u,      // x tree epoch, y frame index, z systems, w flags (VT_FLAG_*)
+  bands: vec4u,
+  pix: vec4f,
+  epoch: vec4u,
 }
 struct VtStats {
   content_miss: atomic<u32>, overlap_drop: atomic<u32>, spans: atomic<u32>, samples: atomic<u32>,
-  walk_cut: atomic<u32>, step_cut: atomic<u32>,      // rays cut short by the cap on their spans and on their steps: always counted
-  most_spans: atomic<u32>, most_idle: atomic<u32>,   // the longest walk, and the most answers without a span on one (VT_FLAG_COUNT)
-  most_single: atomic<u32>, single_cut: atomic<u32>, // the same two of the march through one galaxy (ks_dense1), which has a cap of its own
-  rays: atomic<u32>,                                 // rays marched to their end (VT_FLAG_COUNT)
-  steps: atomic<u32>,                                // steps of those rays (VT_FLAG_COUNT)
+  walk_cut: atomic<u32>, step_cut: atomic<u32>,
+  most_spans: atomic<u32>, most_idle: atomic<u32>,
+  most_single: atomic<u32>, single_cut: atomic<u32>,
+  rays: atomic<u32>,
+  steps: atomic<u32>,
   // #count stats_room
 }
 
@@ -167,19 +161,16 @@ struct VtStats {
 @group(1) @binding(2) var<storage, read> vt_prims_buf: array<VtPrim>;
 @group(1) @binding(3) var<storage, read> vt_tables: array<vec4f>;
 @group(1) @binding(4) var<storage, read> vt_ssp: array<vec4f>;
-// Nebular host bindings (BRICKS 7.1; neb-fields.wgsl reads them). Uniform, not
-// storage: fixed-size tables, and the march is at 6 of 8 storage buffers.
 //   vt_comp  compositionTable(): (total O/H, F*) -> gas O/H, log D/G in C, silicate w/o Fe, Fe
 //   vt_neb   nebBandTable(frame bands): (Z, age, U) -> band f_nu per unit Halpha, Halpha per photon
 //   u_neb    per-frame band units; the smooth H II / DIG (log U, age) are per system (row VT_SYS_NEB)
-const VT_COMP_ROWS: u32 = 1029u;  // 49 O/H x 21 F*
-const VT_NEB_ROWS: u32 = 770u;    // 11 Z x 10 age x 7 U
+const VT_COMP_ROWS: u32 = 1029u;
+const VT_NEB_ROWS: u32 = 770u;
 struct NebFrame {
-  units: vec4f,  // x band units per unit (j_rec x weight); yzw reserved
+  units: vec4f,
 }
 @group(1) @binding(5) var<uniform> vt_comp: array<vec4f, VT_COMP_ROWS>;
 @group(1) @binding(6) var<uniform> vt_frame: VtFrame;
-// Bindings 7 (C0) and 9 (C2) are unused: the sampler reads the gas maps directly; C1 holds halo-only r16float.
 @group(1) @binding(8) var t_c1: texture_3d<f32>;
 @group(1) @binding(10) var t_s0: texture_3d<f32>;
 @group(1) @binding(11) var t_s1: texture_3d<f32>;
@@ -190,14 +181,8 @@ struct NebFrame {
 @group(1) @binding(18) var t_s3: texture_3d<f32>;
 @group(1) @binding(19) var<uniform> vt_neb: array<vec4f, VT_NEB_ROWS>;
 @group(1) @binding(20) var<uniform> u_neb: NebFrame;
-// Gas maps of every layer (gas.ts VtGasMaps): array layer 2k = face-on columns
-// per phase, 2k + 1 = aux (x mid-plane z, w clumped H2), rgba16float with a
-// box-filtered mip chain, sampled with hardware trilinear filtering (s_gas:
-// radius clamps, azimuth repeats).
 @group(1) @binding(22) var t_gas: texture_2d_array<f32>;
 @group(1) @binding(23) var s_gas: sampler;
-// Small 3d tiles in one texture (tiles.ts): the stirring of ionised gas (makers/galaxy/physics/nebular/stir.ts, periodic, 64 cells and the
-// first again) and beside it where its flow carries a point; behind them in y the maps of planetary nebulae, in z the stored sum.
 @group(1) @binding(25) var t_tiles: texture_3d<f32>;
 const VT_TILES_NEBULAE: f32 = 65.0;
 const VT_TILES_SUM: u32 = 65u;
@@ -213,15 +198,10 @@ fn vt_node_parent(n: VtNode) -> u32 { return u32(n.cell.w) >> 8u; }
 fn vt_edge(level: i32) -> f32 { return VT_CELL0 * exp2(f32(1 - level)); }
 fn vt_box_lo(n: VtNode) -> vec3f { return vec3f(n.cell.xyz) * vt_edge(vt_node_level(n)); }
 
-// Local units per world unit of a system (its uniform scale).
 fn vt_local_per_world(sys: u32) -> f32 { return length(vt_systems[sys].local_from_view[0]); }
 fn vt_to_local(sys: u32, p: vec3f) -> vec3f { return vt_systems[sys].local_from_view * vec4f(p, 1.0); }
 fn vt_dir_to_local(sys: u32, d: vec3f) -> vec3f { return vt_systems[sys].local_from_view * vec4f(d, 0.0); }
-// The camera origin in the system's frame (f32: smooth fields only).
 fn vt_origin(sys: u32) -> vec3f { return vt_systems[sys].local_from_view[3]; }
-// A node's low corner less the camera origin. Integer cells cancel first, so
-// the result is precise for a node beside the camera at any depth down to
-// VT_ANCHOR_LEVEL.
 fn vt_box_rel(sys: u32, n: VtNode) -> vec3f {
   let r = vt_systems[sys].tables.x + VT_SYS_CELL;
   let cell = bitcast<vec3i>(vt_tables[r].xyz) - VT_CELL_BIAS;
@@ -237,7 +217,6 @@ fn vt_box_rel(sys: u32, n: VtNode) -> vec3f {
 }
 fn vt_max_level(sys: u32) -> i32 { return i32(vt_systems[sys].tables.w & 0xFFu) - VT_LEVEL_BIAS; }
 
-// Fractional read level for a footprint in local units (universe/web/lattice.ts vtLevel).
 fn vt_level(fp: f32, sys: u32) -> f32 {
   let root = vt_systems[sys].root_lo.w;
   let l = f32(root) + log2(vt_edge(root) / (VT_INTERIOR * max(fp, 1e-30)));
@@ -250,7 +229,6 @@ fn vt_contains(n: VtNode, p: vec3f) -> bool {
   return all(p >= lo) && all(p < lo + e);
 }
 
-// Root grid cell holding a local point, or VT_NONE.
 fn vt_root_node(sys: u32, p: vec3f) -> u32 {
   let s = vt_systems[sys];
   let e = vt_edge(s.root_lo.w);
@@ -260,9 +238,6 @@ fn vt_root_node(sys: u32, p: vec3f) -> u32 {
   return s.root.x + u.x + s.root.y * (u.y + s.root.z * u.z);
 }
 
-// Where a local point's line to the system's centre enters the root grid (the point
-// itself inside it). A system's dust ends there, so what shadows its light on the
-// way to a point beyond is what shadows it here.
 fn vt_root_entry(sys: u32, p: vec3f) -> vec3f {
   let s = vt_systems[sys];
   let e = vt_edge(s.root_lo.w);
@@ -273,9 +248,6 @@ fn vt_root_entry(sys: u32, p: vec3f) -> vec3f {
   return p * select(1.0, 0.99999 / m, m > 0.99999);
 }
 
-// Deepest node holding p no finer than `level`, starting from `start` (any
-// node, or VT_NONE): pop by parent links to an ancestor holding p, then
-// descend by child octant. The standard sparse-voxel-octree restart.
 fn vt_locate(sys: u32, start: u32, p: vec3f, level: i32) -> u32 {
   var n = start;
   for (var i = 0; i < 48; i++) {
@@ -298,12 +270,9 @@ fn vt_locate(sys: u32, start: u32, p: vec3f, level: i32) -> u32 {
   return n;
 }
 
-// Exit t of a node box along a local ray (t in the ray's own parameter).
 fn vt_exit(n: VtNode, o: vec3f, d: vec3f) -> f32 {
   let e = vt_edge(vt_node_level(n));
   let lo = vec3f(n.cell.xyz) * e;
-  // The cursor is inside this node. A parallel axis cannot limit its
-  // exit, even when the origin lies exactly on the selected face.
   let parallel = abs(d) < vec3f(1e-30);
   let inv = 1.0 / select(d, vec3f(1.0), parallel);
   let far = select(lo, lo + e, d > vec3f(0.0));
@@ -311,10 +280,6 @@ fn vt_exit(n: VtNode, o: vec3f, d: vec3f) -> f32 {
   return min(t.x, min(t.y, t.z));
 }
 
-// The node a walk goes on in from tq, and where the ray leaves it. A node holds its lower faces and not its upper ones (vt_contains). A ray
-// close to a face moves so little sideways that rounding can place it in the node it has just left. It would leave that node where it is,
-// again and again, a nudge at a time, and every such sliver of a span reads the node's lists. So a node that ends within VT_SLIVER of its
-// edge from here is passed over: the ray goes on in the one across each face it has reached, and that one's span has the sliver too.
 const VT_SLIVER: f32 = 1e-3;
 struct VtEntry { node: u32, t_exit: f32 }
 fn vt_enter(sys: u32, start: u32, o: vec3f, d: vec3f, tq: f32, level: i32) -> VtEntry {
@@ -333,8 +298,6 @@ fn vt_enter(sys: u32, start: u32, o: vec3f, d: vec3f, tq: f32, level: i32) -> Vt
     leave = min(t.x, min(t.y, t.z));
     let near = tq + VT_SLIVER * e / max(length(d), 1e-30);
     if (leave > near) { break; }
-    // Across the face by more than its own rounding: an edge of 1.6 is no exact number here, and lo + e of one node and lo of the next one
-    // can differ.
     let past = (abs(lo) + e) * 5e-7;
     p = select(p, select(lo - past, lo + e + past, upward), t <= vec3f(near));
     n = vt_locate(sys, n, p, level);
@@ -342,7 +305,6 @@ fn vt_enter(sys: u32, start: u32, o: vec3f, d: vec3f, tq: f32, level: i32) -> Vt
   return VtEntry(n, leave);
 }
 
-// AABB entry and exit of a system along a camera-relative ray.
 fn vt_slab(sys: u32, o: vec3f, d: vec3f) -> vec2f {
   let s = vt_systems[sys];
   let ol = vt_to_local(sys, o);

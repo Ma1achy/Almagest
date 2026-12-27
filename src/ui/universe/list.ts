@@ -13,11 +13,10 @@ import { SAVE_FORMAT } from '../../names/saving/write';
 import { storageFault, type SaveFault } from '../../names/saving/fault';
 import { attempt, failed, succeeded, type Result } from '../../core/result';
 
-/** With what it has beside its seed (universe/common.ts): left out for none and for ours. */
 export interface Made extends Settings {
   id: number; name: string; seed: number; start: Start;
   world?: number;
-  /** Where one was last in it, and when. */ last?: SavedView;
+    last?: SavedView;
   changes?: ChangeRecord[];
   tiles?: GroundTileDiff[];
 }
@@ -27,7 +26,6 @@ export const MOST_SAVES = 200;
 export const FIRST: Made = { id: 0, name: 'First', seed: USUAL_UNIVERSE, start: 'spiral' };
 
 const text = (x: unknown) => typeof x === 'string' ? x.trim().slice(0, 40) : '';
-/** What a file or the shelf says is a stranger's: whatever is no universe is left out. */
 export function readMade(x: unknown): Made | null {
   const v = x as (Partial<Made> & { tiles?: unknown }) | null;
   if (!v || typeof v !== 'object' || !isUniverse(v.seed) || !text(v.name)) return null;
@@ -145,7 +143,6 @@ export class Universes {
   of(id: number): Made | undefined { return id === FIRST.id ? FIRST : this.list.find(m => m.id === id); }
 }
 const serial = (m: Made) => m.tiles?.length ? { ...m, tiles: m.tiles.map(serializeGroundTile) } : m;
-/** One universe as a file: no date and no name of this device. */
 export const toFile = (m: Made) => {
   const { last, name, seed, start, world, changes, tiles } = m;
   const { when: _when, name: _name, ...rest } = last ?? {} as SavedView;
@@ -183,5 +180,4 @@ export interface SaveRow { id: number; name: string; when?: number; where?: Save
 export function saveRow(m: Made, store: UniverseChanges): SaveRow {
   return { id: m.id, name: m.name, ...m.last?.when ? { when: m.last.when } : {}, ...m.last ? { where: m.last } : {}, changes: store.size, bytes: packSave(buildSave({ changes: store, moment: 0n })).length };
 }
-/** Any seed there is, each as likely. */
 export const randomSeed = () => { const a = new Uint32Array(1); do crypto.getRandomValues(a); while (!isUniverse(a[0]! >>> 1)); return a[0]! >>> 1; };

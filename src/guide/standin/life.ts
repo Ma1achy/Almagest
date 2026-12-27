@@ -1,8 +1,3 @@
-/**
- * STAND-IN. Species of a world as plain records, each number with its cause. Laws and words for ways of life are those of the creature generator
- * (tools/objects/creature-generator/src/kin.rs: power, tall, heaviest, flier, share); its own records replace these when they can be read here.
- * No bodies: only what a page can say. All of it is imagined life, off unless the visitor wants it.
- */
 import { child, uniform, type Name } from '../../universe/census/chance';
 import { exp, log, pow } from '../../universe/det';
 import { growth, type State } from './world';
@@ -10,12 +5,12 @@ import { growth, type State } from './world';
 export type Life = 'grazer' | 'browser' | 'giant' | 'leaper' | 'digger' | 'chaser' | 'lurker' | 'sifter' | 'flier' | 'climber' | 'wader' | 'tank' | 'slider' | 'swimmer' | 'sitter' | 'soarer' | 'drifter' | 'tree' | 'mat' | 'reed' | 'climbing plant';
 export type Bold = 'sail' | 'horns' | 'comb' | 'pouch' | 'hump' | 'plates' | 'fan' | 'frill' | 'crest' | 'lamps' | 'none';
 export interface Species {
-  seed: Name; life: Life; /** kg. */ mass: number; /** m, length or height. */ size: number; /** For each km2 where it lives. */ crowd: number;
+  seed: Name; life: Life; /** kg. */ mass: number; /** m, length or height. */ size: number;   crowd: number;
   legs: number; eyes: number; cover: 'bare skin' | 'fur' | 'scales' | 'plates' | 'down' | 'bark' | 'fronds'; mark: 'plain' | 'bars' | 'spots' | 'net' | 'saddle' | 'bands'; tone: string; sign: string;
-  bold: Bold; warm: boolean; /** Goes about by. */ when: 'day' | 'night' | 'dusk'; /** Lives in groups of. */ group: number; /** Years. */ years: number; young: number;
-  where: string; /** Index of what it eats, or a word. */ eats: number | string; /** Index of what eats it. */ hunter: number; /** m/s. */ pace: number;
-  hides: boolean; /** What it does that is worth waiting for. */ act: 'moult' | 'dance' | 'feeding' | 'nest' | 'flower' | 'call' | 'chase' | 'bask'; /** Metres the call carries. */ call: number;
-  wing?: number; /** Hz. */ beat?: number; glows: boolean;
+  bold: Bold; warm: boolean;   when: 'day' | 'night' | 'dusk';   group: number;   years: number; young: number;
+  where: string;   eats: number | string;   hunter: number; /** m/s. */ pace: number;
+  hides: boolean;   act: 'moult' | 'dance' | 'feeding' | 'nest' | 'flower' | 'call' | 'chase' | 'bask'; /** Metres the call carries. */ call: number;
+  wing?: number;   beat?: number; glows: boolean;
 }
 export const PLANTS: readonly Life[] = ['tree', 'mat', 'reed', 'climbing plant'];
 const LAWS: Record<Life, { mass: [number, number]; share: number; eats: string; where: string }> = {
@@ -55,7 +50,6 @@ export function speciesOf(s: State): Species[] {
       ...(air && life !== 'drifter' && { wing: 2.2 * Math.sqrt(0.185 * pow(mass, 0.667) * 1.2 / s.air), beat: Math.max(0.4, 4.2 * pow(mass, -0.33) * Math.sqrt(s.g / 9.81)) }), glows: bold === 'lamps' || plant && dim && v(17) < 0.1,
     });
   }
-  // Who eats whom: a hunter takes the commonest thing between a tenth and three times its weight that shares its ground.
   list.forEach((a, i) => { if (a.eats === 'prey') { let best = -1, much = 0; list.forEach((b, j) => { if (i !== j && !PLANTS.includes(b.life) && b.eats !== 'prey' && b.mass > a.mass * 0.08 && b.mass < a.mass * 3 && !['swimmer', 'sitter', 'flier', 'soarer', 'drifter'].includes(b.life) && b.crowd > much) { much = b.crowd; best = j; } }); if (best >= 0) { a.eats = best; if (list[best]!.hunter < 0) list[best]!.hunter = i; } else a.eats = 'small life'; } else if (typeof a.eats === 'string' && (PLANTS as string[]).includes(a.eats)) { const j = list.findIndex(b => b.life === a.eats); a.eats = j >= 0 ? j : 'whatever grows'; } });
   return list;
 }

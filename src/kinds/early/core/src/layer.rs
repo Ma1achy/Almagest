@@ -1,8 +1,7 @@
-//! cloud/cmb layer.py, by line: the wall of light as a place. The page's shader marches it (first-light.wgsl); `march` here is the same sum in numbers, for tests and for the gain that gives a wanted contrast.
+// source: cloud/cmb layer.py
 use crate::field::{shapes, spacing, tap, torus, volumes};
 use crate::table::{interp, interp_down, Tables};
 
-/// Rows: right, up, forward.
 pub fn frame_for(axis: [f64; 3]) -> [[f64; 3]; 3] {
     let unit = |v: [f64; 3]| { let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt(); v.map(|c| c / l) };
     let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -11,17 +10,14 @@ pub fn frame_for(axis: [f64; 3]) -> [[f64; 3]; 3] {
     [x, cross(z, x), z]
 }
 
-/// The curved slab about an axis: half its width and height at the layer's middle, the step across and the step in depth, cMpc.
 #[derive(Clone, Copy)]
 pub struct Slab { pub axis: [f64; 3], pub half: [f64; 2], pub du: f64, pub dr: f64, pub bands: usize }
 impl Slab {
     pub fn nx(&self) -> usize { (2.0 * self.half[0] / self.du) as usize + 1 }
     pub fn ny(&self) -> usize { (2.0 * self.half[1] / self.du) as usize + 1 }
-    /// np.arange(RHO0, RHO1 + dr, dr)
     pub fn nr(&self, t: &Tables) -> usize { ((t.one("layer", 1) + self.dr - t.one("layer", 0)) / self.dr).ceil() as usize }
 }
 
-/// Part of the slab, columns [i0, i1) of rows [j0, j1), over its whole depth: dT/T of the local light, ripple of the electrons, potential of the velocity. Order: row, column, depth, field.
 pub fn bake(t: &Tables, b: &Slab, seed: u64, i: [usize; 2], j: [usize; 2]) -> Vec<f32> {
     let (r0, rs, nr) = (t.one("layer", 0), t.one("layer", 2), b.nr(t));
     let (wide, high) = (i[1] - i[0], j[1] - j[0]);
@@ -36,7 +32,6 @@ pub fn bake(t: &Tables, b: &Slab, seed: u64, i: [usize; 2], j: [usize; 2]) -> Ve
         let s = r / (gx * gx + gy * gy + rs * rs).sqrt();
         [0, 1, 2].map(|c| fr[0][c] * gx * s + fr[1][c] * gy * s + fr[2][c] * rs * s)
     };
-    // the box that holds the part: its corners and the middles of its edges, on the nearest and the farthest shell
     let (mut least, mut most) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for a in 0..5 { for c in 0..5 { for r in [rho[0], rho[nr - 1]] {
         let p = place(i[0] + a * (wide - 1) / 4, j[0] + c * (high - 1) / 4, r);
@@ -50,7 +45,6 @@ pub fn bake(t: &Tables, b: &Slab, seed: u64, i: [usize; 2], j: [usize; 2]) -> Ve
         for r in 0..nr { for q in 0..3 { for e in 0..c { let o = (e * 3 + q) * count; w[(r * 3 + q) * c + e] = interp(xr[r], xs, &v.v[o..o + count]) as f32; } } }
         let lo = least.map(|a| (a / h).floor() as i64 - 3);
         let n = [0, 1, 2].map(|a| ((most[a] / h).ceil() as i64 + 4 - lo[a]) as usize);
-        // long boxes are cut, so that the transforms stay small; neighbours share the cells a tap needs
         const LONG: usize = 96;
         let cuts = n.map(|a| a.saturating_sub(4).div_ceil(LONG).max(1));
         let size = [0, 1, 2].map(|a| n[a].saturating_sub(4).div_ceil(cuts[a]) + 4);
@@ -64,7 +58,6 @@ pub fn bake(t: &Tables, b: &Slab, seed: u64, i: [usize; 2], j: [usize; 2]) -> Ve
                 let p = place(i[0] + x, j[0] + y, rho[r]);
                 let g = [0, 1, 2].map(|a| p[a] / h - first[a] as f64);
                 if !(0..3).all(|a| g[a] >= 1.0 && g[a] < (size[a] - 3) as f64 && (g[a] >= 2.0 || at[a] == 0)) { continue; }
-                // the owner of a cell is the box in whose own part it lies
                 if (0..3).any(|a| at[a] + 1 < cuts[a] && g[a] >= (size[a] - 2) as f64) { continue; }
                 let vol = vol.get_or_insert_with(|| volumes(first, size, seed, &k));
                 for q in 0..3 { out[((y * wide + x) * nr + r) * 3 + q] += tap(vol, size, &w[(r * 3 + q) * c..(r * 3 + q + 1) * c], g[0], g[1], g[2]); }
@@ -74,7 +67,6 @@ pub fn bake(t: &Tables, b: &Slab, seed: u64, i: [usize; 2], j: [usize; 2]) -> Ve
     out
 }
 
-/// Smooth lookup of the three baked fields, by quadratic splines; it fades out at the rim of the slab rather than smear the last cell.
 fn sample(v: &[f32], n: [usize; 3], x: f64, y: f64, z: f64) -> [f64; 3] {
     let near = |q: f64, n: usize| ((q + 0.5).floor()).clamp(1.0, n as f64 - 2.0);
     let (i, j, k) = (near(x, n[0]), near(y, n[1]), near(z, n[2]));
@@ -91,9 +83,7 @@ fn sample(v: &[f32], n: [usize; 3], x: f64, y: f64, z: f64) -> [f64; 3] {
     o
 }
 
-/// What a view of the layer is made with.
 pub struct Look { pub gain: f64, pub rough: f64, pub step: f64, pub tcam: f64, pub tau_step: f64, pub tmin: f64 }
-/// Front to back along the rays `d` from `cam`, in the slab's own frame. For each: three lights through `lut` (logarithms, against ln T from l0 by dl), dT/T and distance, each weighed by what it gives.
 pub fn march(t: &Tables, b: &Slab, v: &[f32], d: &[f64], cam: [f64; 3], k: &Look, lut: &[f64], l0: f64, dl: f64) -> Vec<f64> {
     let (la, kap) = (&t.get("layer").v, &t.get("kappa").v);
     let (r0, rs, kr0, kdr, nr) = (la[0], la[2], la[3], la[4], b.nr(t));
@@ -113,7 +103,6 @@ pub fn march(t: &Tables, b: &Slab, v: &[f32], d: &[f64], cam: [f64; 3], k: &Look
             let rho = p.iter().map(|c| c * c).sum::<f64>().sqrt();
             let q = (0..3).map(|a| p[a] * d[a]).sum::<f64>();
             if rho < rlo - 1.0 && q <= 0.0 {
-                // looking home: the empty inside is crossed in one stride
                 s += -q + (q * q - rho * rho + rlo * rlo).max(0.0).sqrt() + 1e-3; have = false;
                 continue;
             }
@@ -125,7 +114,6 @@ pub fn march(t: &Tables, b: &Slab, v: &[f32], d: &[f64], cam: [f64; 3], k: &Look
             let o = if p[2] > 0.0 { let f = rs / p[2]; sample(v, n, (p[0] * f + b.half[0]) / b.du, (p[1] * f + b.half[1]) / b.du, (rho.min(rhi) - r0) / b.dr) } else { [0.0; 3] };
             let g = k.gain * k.rough;
             let ext = k0 * ((g * o[1]).min(8.0) - 0.5 * g * g * sig2).exp();
-            // gas that moves away along the ray looks cooler
             let dop = if have { (o[2] - last) / (m - smid) } else { 0.0 };
             last = o[2]; smid = m; have = true;
             let th = k.gain * (o[0] - dop);
@@ -144,7 +132,6 @@ pub fn march(t: &Tables, b: &Slab, v: &[f32], d: &[f64], cam: [f64; 3], k: &Look
     }
     out
 }
-/// Of the electrons' ripple on the shell of the layer's middle.
 pub fn variance(v: &[f32], n: [usize; 3], mid: usize) -> f64 {
     let all: Vec<f64> = (0..n[0] * n[1]).map(|i| v[(i * n[2] + mid) * 3 + 1] as f64).collect();
     let mean = all.iter().sum::<f64>() / all.len() as f64;

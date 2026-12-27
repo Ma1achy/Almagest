@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CELLS, direction, nodeAt } from '../../../../src/core/math/cube';
-import type { V3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { worldFor } from '../../../../src/engine/fields/near';
 import { surfaceOf } from '../../../../src/engine/worlds/system/index';
 import { gasAt } from '../../../../src/kinds/planet/giants/profile';
-import { crustCause } from '../../../../src/kinds/planet/living/ground/crust';
-import { WORLDS, type Planet } from '../../../../src/kinds/planet/living/record';
+import { crustCause } from '../../../../src/engine/worlds/living/crust';
+import { WORLDS, type Planet } from '../../../../src/engine/worlds/living/record';
 import { sampleGasPatch, samplePatch, type Patch } from '../../../../src/kinds/planet/land/ground/patch';
 import type { Land, World } from '../../../../src/kinds/planet/land/ground/relief';
 import { drawCausePanel, formatCauseLines } from '../../../../src/session/inquiry/cause-panel';
@@ -14,7 +14,7 @@ import { causeChainAt } from '../../../../src/session/inquiry/causes';
 import * as draw from '../../../../src/session/field/draw';
 import { FieldPointer } from '../../../../src/session/field/pointer';
 import { FieldScale } from '../../../../src/session/field/scale';
-import { SIDE } from '../../../../src/session/bare/ground';
+import { SIDE } from '../../../../src/session/things/ground';
 import { faceOf } from '../../../../src/core/math/cube';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { fieldsWith, groundOfCell } from '../../../../src/engine/fields/near';
@@ -59,9 +59,9 @@ function assertPatchEqual(a: Patch, b: Patch, label: string) {
 }
 
 function findMatchingFaceEdges(side: number) {
-  const edges: { faceA: number; xA: number; yA: number; faceB: number; xB: number; yB: number; dir: V3 }[] = [];
+  const edges: { faceA: number; xA: number; yA: number; faceB: number; xB: number; yB: number; dir: Vector3 }[] = [];
   const step = CELLS / side;
-  const pts: { face: number; x: number; y: number; d: V3 }[] = [];
+  const pts: { face: number; x: number; y: number; d: Vector3 }[] = [];
   for (let face = 0; face < 6; face++) {
     for (let y = 0; y <= side; y++) for (let x = 0; x <= side; x++) {
       if (x !== 0 && x !== side && y !== 0 && y !== side) continue;
@@ -91,9 +91,8 @@ const SOLID = ['ground.height', 'ground.slope', 'ground.surfaceWarmth', 'ground.
   'ground.loose', 'ground.biome', 'ground.life'];
 const GAS = ['planet.bands', 'planet.gasWind', 'planet.gasWarmth', 'planet.cloudHeight'];
 
-/** What the register asks of a host, for a body that is in no catalogue. */
 function hostOf(system: StarSystem, body: Body, world?: World, planet?: Planet, land?: Land): FieldHost {
-  const ground = (dir: V3, level = causeLevel(body.radius)) => {
+  const ground = (dir: Vector3, level = causeLevel(body.radius)) => {
     const { face, u, v } = faceOf(dir), side = 2 ** level, cell = (x: number) => Math.min(side - 1, Math.floor((x + 1) * side / 2));
     const made = groundOfCell(land, body.radius, { frame: body.id, level, at: [face, cell(u), cell(v)] });
     return { fields: fieldsWith([], made), point: { body: body.id, radiusM: body.radius, dir } };
@@ -106,7 +105,6 @@ function hostOf(system: StarSystem, body: Body, world?: World, planet?: Planet, 
   } as unknown as FieldHost;
 }
 
-/** One field on the six faces of a ball, drawn as the views draw it. */
 function drawn(host: FieldHost, id: string, depthBar?: number) {
   const pages = [0, 1, 2, 3, 4, 5].map(face => fieldPage(host, id, { side: SIDE + 1, face, centre: { depthBar } }));
   const scale = new FieldScale(), scene = new FlatScene(GLYPHS), frame = scene.space(sceneFrame(1));
@@ -157,12 +155,10 @@ describe('all world kinds through the one register and patch sampler', () => {
     ];
 
     for (const { name, world, body, has, lacks } of solidCases) {
-      // 1. Order independence across faces
       const forward = [0, 1, 2, 3, 4, 5].map(face => samplePatch(world, { face, level: 0, i: 0, j: 0 }, SIDE));
       const reverse = [5, 4, 3, 2, 1, 0].map(face => samplePatch(world, { face, level: 0, i: 0, j: 0 }, SIDE)).reverse();
       for (let f = 0; f < 6; f++) assertPatchEqual(forward[f]!, reverse[f]!, `${name} face ${f}`);
 
-      // Every non-optional number is finite (floorAgeMyr may be NaN on continents)
       for (let f = 0; f < 6; f++) {
         const p = forward[f]!;
         for (let i = 0; i < p.shares.length; i++) expect(Number.isFinite(p.shares[i]!), `${name} shares`).toBe(true);
@@ -171,11 +167,9 @@ describe('all world kinds through the one register and patch sampler', () => {
           const arr = p[k];
           if (arr) for (let i = 0; i < arr.length; i++) expect(Number.isFinite(arr[i]!), `${name} ${k}`).toBe(true);
         }
-        // Small bodies never dip below centre
         for (let i = 0; i < p.heightM.length; i++) expect(world.radiusM + p.heightM[i]!, `${name} positive radius`).toBeGreaterThan(0);
       }
 
-      // 2. The register has a value where the world has one, and none where it has not; on ground, the patches' own.
       const land = world.living ? { seed: crustedPlanet.seed, gravity: crustedPlanet.gravity, oldestGyr: 3.9, close: true, planet: crustedPlanet } : surfaceOf(system, body).land!;
       const host = hostOf(system, { ...body, radius: world.radiusM }, world, world.living?.planet, land);
       const at = [0, 1, 2, 3, 4, 5].flatMap(face => [0, 1, 2, 3, 4].map(k => fieldSite(host, { dir: direction(face, k / 3 - .6, .7 - k / 2.9), groundLevel: 0 })));
@@ -187,13 +181,11 @@ describe('all world kinds through the one register and patch sampler', () => {
         const i = n * (SIDE + 1) + n, p = forward[0]!;
         expect(readField(fieldOf('ground.surfaceWarmth'), site) as number, `${name} warmth at a node`).toBeCloseTo(p.warmthK![i]!, 3);
         expect(readField(fieldOf('ground.loose'), site) as number, `${name} loose at a node`).toBeCloseTo(p.soil![i]!, 3);
-        // The patches hand the law of what lies there their own spacing, the register the level's: the names agree, not always the largest.
         const mix = fieldOf('ground.matter').mix!(site)!;
         expect(mix.names).toEqual(p.names);
         expect(mix.names).toContain(readField(fieldOf('ground.matter'), site));
       }
 
-      // 3. No seam between the 6 faces
       for (const e of FACE_EDGES) {
         const pA = forward[e.faceA]!, pB = forward[e.faceB]!;
         const iA = e.yA * (SIDE + 1) + e.xA, iB = e.yB * (SIDE + 1) + e.xB;
@@ -209,9 +201,7 @@ describe('all world kinds through the one register and patch sampler', () => {
         if (pA.craterAge) expect(pA.craterAge[iA]!, `${name} craterAge face seam`).toBeCloseTo(pB.craterAge![iB]!, 3);
       }
 
-      // 4. Continuity between level 0 and level 1 child patch at shared nodes
       const child = samplePatch(world, { face: 0, level: 1, i: 0, j: 0 }, SIDE);
-      // Node (x=0, y=0) and (x=2, y=2) on level 0 match (x=0, y=0) and (x=4, y=4) on level 1 (i=0,j=0)
       for (const [lx0, ly0, lx1, ly1] of [[0, 0, 0, 0], [2, 2, 4, 4]] as const) {
         const i0 = ly0 * (SIDE + 1) + lx0, i1 = ly1 * (SIDE + 1) + lx1;
         expect(Math.abs(forward[0]!.warmthK![i0]! - child.warmthK![i1]!), `${name} level warmth`).toBeLessThan(15);
@@ -219,7 +209,6 @@ describe('all world kinds through the one register and patch sampler', () => {
         if (forward[0]!.plateSpeedMmYr) expect(forward[0]!.plateSpeedMmYr[i0]!, `${name} level plateSpeed`).toBeCloseTo(child.plateSpeedMmYr![i1]!, 3);
       }
 
-      // 5. Pole continuity (face 4 centre = north pole [0,0,1], face 5 centre = south pole [0,0,-1])
       for (const poleFace of [4, 5]) {
         const mid = (SIDE / 2) * (SIDE + 1) + (SIDE / 2);
         const p = forward[poleFace]!;
@@ -228,7 +217,6 @@ describe('all world kinds through the one register and patch sampler', () => {
         expect(Number.isFinite(p.warmthK![mid]!)).toBe(true);
       }
 
-      // 6. A ball's own field carries its range, a kind its names, a plate the way it moves.
       if (world.living) {
         const plates = drawn(host, 'planet.plate'), speed = drawn(host, 'planet.plates');
         expect(plates.scale.labels.length, 'a colour a plate').toBeGreaterThan(1);
@@ -252,20 +240,16 @@ describe('all world kinds through the one register and patch sampler', () => {
       const deep = [0, 1, 2, 3, 4, 5].map(face => sampleGasPatch(planet, b.radius, { face, level: 0, i: 0, j: 0 }, SIDE, 10));
       const reversed = [5, 4, 3, 2, 1, 0].map(face => sampleGasPatch(planet, b.radius, { face, level: 0, i: 0, j: 0 }, SIDE, 10)).reverse();
 
-      // Order independence
       for (let f = 0; f < 6; f++) assertPatchEqual(deep[f]!, reversed[f]!, `${id} face ${f}`);
 
-      // Selectable depth physically warms deeper layers and shifts cloud height
       expect(deep[0]!.warmthK![0]!).toBeGreaterThan(shallow[0]!.warmthK![0]! * 1.5);
       expect(deep[0]!.cloudHeightKm![0]!).toBeGreaterThan(shallow[0]!.cloudHeightKm![0]!);
 
-      // Only the gas fields have values
       const host = hostOf(system, b, undefined, planet);
       const site = fieldSite(host, { dir: direction(0, .2, .3), depthBar: 10, groundLevel: 0 });
       for (const id of GAS) expect(readField(fieldOf(id), site), id).not.toBeNull();
       for (const id of SOLID) expect(readField(fieldOf(id), site), id).toBeNull();
 
-      // Zero seam across all 6 faces
       for (const e of FACE_EDGES) {
         const pA = deep[e.faceA]!, pB = deep[e.faceB]!;
         const iA = e.yA * (SIDE + 1) + e.xA, iB = e.yB * (SIDE + 1) + e.xB;
@@ -275,7 +259,6 @@ describe('all world kinds through the one register and patch sampler', () => {
         expect(pA.cloudHeightKm![iA]!, `${id} cloudHeight face seam`).toBeCloseTo(pB.cloudHeightKm![iB]!, 5);
       }
 
-      // Zero seam between level 0 and level 1
       const child = sampleGasPatch(planet, b.radius, { face: 0, level: 1, i: 0, j: 0 }, SIDE, 10);
       for (const [lx0, ly0, lx1, ly1] of [[0, 0, 0, 0], [2, 2, 4, 4]] as const) {
         const i0 = ly0 * (SIDE + 1) + lx0, i1 = ly1 * (SIDE + 1) + lx1;
@@ -285,12 +268,11 @@ describe('all world kinds through the one register and patch sampler', () => {
         expect(deep[0]!.cloudHeightKm![i0]!).toBeCloseTo(child.cloudHeightKm![i1]!, 6);
       }
 
-      // Smooth at both poles: wind tapers to 0, warmth/bands/cloudHeight continuous around pole
       for (const zSign of [1, -1]) {
         const pole = gasAt(planet, [0, 0, zSign], 1);
         expect(pole.windEastMS).toBe(0);
         for (const a of [0, 1, 2, 3, 4, 5]) {
-          const eps = 1e-4, d: V3 = [eps * Math.cos(a), eps * Math.sin(a), zSign * Math.sqrt(1 - eps * eps)];
+          const eps = 1e-4, d: Vector3 = [eps * Math.cos(a), eps * Math.sin(a), zSign * Math.sqrt(1 - eps * eps)];
           const near = gasAt(planet, d, 1);
           expect(near.warmthK).toBeCloseTo(pole.warmthK, 2);
           expect(near.bands).toBeCloseTo(pole.bands, 2);
@@ -298,7 +280,6 @@ describe('all world kinds through the one register and patch sampler', () => {
         }
       }
 
-      // The register's pages say the pressure they were read at, and draw the winds as lines.
       for (const id of GAS) {
         const { pages, scale, scene } = drawn(host, id, 10);
         expect(scale.depthBar).toBe(10);

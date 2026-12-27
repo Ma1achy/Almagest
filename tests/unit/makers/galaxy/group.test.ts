@@ -39,12 +39,12 @@ describe('a group under gravity', () => {
     const p = { ...PRESETS.spiral, seed: 77, groupMembers: 3, groupTimeMyr: 900 }, first = buildGalaxyScene(p), tides = structuredClone(groupTides(p))!;
     takeTides({ ...tides, flows: tides.flows.map(f => f && { ...f, disp: f.disp.map(x => x + 1) }) });
     const again = buildGalaxyScene({ ...p, nStellar: p.nStellar + 1 }), at = (s: typeof first) => { const o = newMapSample(); s.galaxies[0]!.map!.map(1, .3, 0, false, o, true); return o.x[0]; };
-    expect(at(again)).not.toBeCloseTo(at(first), 3);   // it took what it was given
+    expect(at(again)).not.toBeCloseTo(at(first), 3);
   });
   it('takes the stars near the eye from the whole scene, for groups, rings, polar rings and jellyfish', () => {
     for (const p of [{ ...PRESETS.spiral, groupMembers: 3 }, PRESETS.cartwheel_ring, PRESETS.polar_ring, PRESETS.jellyfish_rps, PRESETS.antennae_merger]) {
       expect(isComposed(p)).toBe(true);
-      expect(JSON.parse(starInputs(p, true)).nDustEmit).toBe(p.nDustEmit);   // every input counts, as for a merger
+      expect(JSON.parse(starInputs(p, true)).nDustEmit).toBe(p.nDustEmit);
     }
     expect(isComposed(PRESETS.spiral)).toBe(false);
     const p = { ...PRESETS.cartwheel_ring, nStellar: 2500 }, data = generateProceduralSplats(p), refiner = new CameraStarfieldRefiner();
@@ -56,7 +56,6 @@ describe('a group under gravity', () => {
     expect(out(baseStars, baseCount)).toBeGreaterThan(1.3 * out(rest.buf, rest.count));
   });
   it('leaves a disc whole that has no neighbour near', () => {
-    // Neighbours of no mass: the lattice must say that nothing has moved.
     const p = groupPaths([four[0]!, { ...four[1]!, mass: 1e-9 }, { ...four[1]!, mass: 1e-9 }], 3), f = groupFlow(p, 0, 5)!;
     expect(Math.max(...f.disp.map(Math.abs))).toBeLessThan(.02);
     expect(Math.max(...f.psi.map(Math.abs))).toBeLessThan(1e-6);

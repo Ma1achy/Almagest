@@ -15,13 +15,9 @@ import type { Params } from '../../lines/params';
 import { Draws } from '../../lines/rng';
 import { Stream } from '../../lines/galaxy/streams';
 
-/** Whether `mergerLit` (ADR 0131) draws this parameter set's galaxy as an elliptical by the literature. */
 export const isLitElliptical = (P: Params): boolean => P.mergerLit > 0 && P.bulge >= 0.95;
 
-/**
- * `mergerLit`: an elliptical's absolute B magnitude. From an explicit Sérsic index by Graham &
- * Guzmán's (2003) M_B = −9.4 log n − 14.3, otherwise from its size: `bulgeSize` 0.2 → −16 to 1.4 → −22.
- */
+// source: Graham & Guzmán (2003), M_B = -9.4 log n - 14.3
 export function ellipticalMB(P: Params): number {
   if (P.sersicN > 0) return -9.4 * Math.log10(P.sersicN) - 14.3;
   return -16 - (6 * (Math.max(0.2, Math.min(1.4, P.bulgeSize)) - 0.2)) / 1.2;
@@ -48,10 +44,6 @@ export function ellipticalFlat(P: Params): number {
  */
 export const CORE_GAMMA = 0.1;
 
-/**
- * The series S(x) = Σ_{j<24} x^j / ((k+1)…(k+j)) of the lower incomplete gamma, P(k, x) ∝ x^k e^−x
- * S(x), summed in f32 as the stipple kernels sum it (WGSL core_series): a core's share of mass.
- */
 export function coreSeries(x: number, k: number): number {
   const f = Math.fround;
   let t = f(1);
@@ -79,10 +71,8 @@ export function ellipticalA4(P: Params): number {
   return 0.02 - 0.035 * t;
 }
 
-/** The Sérsic index of the bulge for a parameter set (not used when `bulgeAuto` is off). */
 export function bulgeIndex(P: Params): number {
-  // `mergerLit` (ADR 0131): an elliptical's index follows its luminosity, not its shape (Graham &
-  // Guzmán 2003): the bulge size stands for it, 0.2 → M_B −16 (n ≈ 1.6) to 1.4 → −22 (n ≈ 6.6)
+  // source: Graham & Guzmán (2003)
   if (!(P.sersicN > 0) && isLitElliptical(P)) {
     return Math.max(0.7, Math.min(6, Math.pow(10, -(ellipticalMB(P) + 14.3) / 9.4)));
   }
@@ -99,7 +89,6 @@ export function psB(n: number): number {
   return 2 * n - 1 / 3 + 0.009876 / n;
 }
 
-/** Whether the bulge of a parameter set is drawn from the Sérsic law (a smooth galaxy has its own). */
 export function bulgeIsSersic(P: Params): boolean {
   return P.bulgeAuto > 0 && !(P.sersicN > 0 && P.bulge >= 0.95);
 }

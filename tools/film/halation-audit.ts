@@ -1,4 +1,3 @@
-// vite-node tools/film/halation-audit.ts
 import {filmDevice} from '../../src/engine/film/device';
 import {cameraGate, gate, support, transport, type Plate} from '../../src/engine/film/halation/mc';
 
@@ -9,9 +8,6 @@ for(const f of [1.4,2,2.8,4,8]) {
   const sine=1/(n*Math.sqrt(1+4*f*f));
   console.log({f,radius:2*um*sine/Math.sqrt(1-sine*sine)});
 }
-// Bracket the two principal indices. For the extraordinary ray iterate
-// the uniaxial index ellipsoid at critical incidence. This estimates
-// sensitivity to orientation, without simulating ray walk-off.
 for (const [ordinary,axial] of [[1.57,1.57],[1.60,1.60],[1.64,1.49],[1.66,1.49],[1.66,1.66]]) {
   let index=ordinary;
   for(let i=0;i<12;i++) {
@@ -37,8 +33,6 @@ for(const plate of ['black','anodised','chrome'] as Plate[]) for(const nm of [52
   });
   console.log(JSON.stringify({plate,nm,R:camera.plate,ranges}));
 }
-// Exact circular average of a finite disc at offset x, integrated over
-// radial probability masses. No source-size threshold in the renderer.
 const psf=transport(stock,635,2,100000,undefined,0,gate).returned[0]!;
 for(const radius of [12,75,150,300]) {
   const profile=Array.from({length:451},(_,i)=>{

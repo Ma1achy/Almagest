@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
-// The pages of whole-weather's layers out of the core (door.rs whole_page), against the plans that the old program made: plans-old.bin, twelve texels a ring of every layer it keeps as pages, in its 40 skies.
-// A record: sky, layer, ring, column, row, foot of the layer, then foot, top, how far inside, cell's height.
 const read = (n: string) => readFileSync(new URL(`../../../${n}`, import.meta.url)), N = 1152;
 interface Core { memory: WebAssembly.Memory; at(): number; size(): number; room(n: number): number; whole_plans(w: number, s: number): void; whole_page(w: number, s: number, layer: number, ring: number, from: number, to: number): void }
 const c = new WebAssembly.Instance(new WebAssembly.Module(read('../src/kinds/weather/weather.wasm')), {}).exports as unknown as Core;
@@ -18,7 +16,6 @@ it('makes the pages of a layer as the old program did', () => {
   const b = read('fixtures/weather/plans-old.bin'), old = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), layers = new Set<string>(), worst = [0, 0, 0, 0], turned = [0, 0, 0, 0]; let clear = 0;
   for (let k = 0; k < old.length; k += 10) {
     const [sky, layer, ring, i, j] = old.subarray(k, k + 5) as unknown as [number, number, number, number, number], got = texel(sky, layer, ring, i, j), [, low, high] = plans[sky]!.find(p => p[0] === layer)!, step = [(high - low) / 16383, (high - low) / 16383, 4 / 4095, 1 / 255]; layers.add(`${sky} ${layer}`);
-    // In steps of each number. How far inside is held between -1.5 and 2.5: beyond them nothing changes any more.
     got.forEach((x, n) => { let want = old[k + 6 + n]!; if (n === 2) { if (want < -1.5 || want > 2.5) clear++; want = Math.min(Math.max(want, -1.5), 2.5); } const d = Math.abs(x - want) / step[n]!, into = skies[sky]!.name === 'st' ? turned : worst; into[n] = Math.max(into[n]!, d); });
   }
   if (process.env.SHOW) console.log('PAGES', layers.size, 'layers,', old.length / 10, 'texels; steps off', worst.map(x => x.toFixed(2)).join(' '), '; low stratus', turned.map(x => x.toFixed(1)).join(' '), '; beyond', clear);

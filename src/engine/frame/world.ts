@@ -2,9 +2,9 @@ import { cameraFocalPx, cameraPlace } from '../../core/camera/state';
 import { convert } from '../../core/camera/frames';
 import { moment } from '../../universe/time/clock';
 import { ask, choose, make } from '../level/choice';
-import type { FrameReading, Limits, View, World } from '../world-level';
+import type { FrameReading, Limits, View, World } from '../level/world';
 import type { FlatScene } from '../debug-picture/scene';
-import type { Hosts } from '../hosts';
+import type { Hosts } from './hosts';
 
 const rowBytes = (scene: FlatScene) => scene.groups.reduce((n, group) => n + group.allocatedBytes, 0);
 

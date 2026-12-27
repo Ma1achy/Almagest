@@ -1,14 +1,14 @@
 import { expect, it, vi } from 'vitest';
 import { watchFrames } from '../../../../src/app/measure/frame/late';
-import { workerCrew } from '../../../../src/engine/crew';
+import { workerCrew } from '../../../../src/engine/jobs/crew';
 import { answerFrame } from '../../../../src/session/frames';
-import { FlatTime } from '../../../../src/engine/debug-picture/time';
+import { FlatTime } from '../../../../src/engine/debug-picture/time.gpu';
 import { BEFORE, FrameRing, frameRing, KEPT_FRAMES, type FrameRow } from '../../../../src/engine/profile/frame-ring';
 import { linesOf } from '../../../../src/engine/profile/line';
 import { causeOf } from '../../../../src/engine/profile/spike-cause';
 import { KEPT_SPANS, SpanLog, spanLog } from '../../../../src/engine/profile/span-log';
 import { traceOf } from '../../../../src/engine/profile/trace-file';
-import { shaders } from '../../../../src/engine/gpu/pipelines';
+import { shaders } from '../../../../src/engine/gpu/pipelines.gpu';
 import { frameLine } from '../../../../src/session/profile/frame-line';
 import { spikes } from '../../../../src/session/profile/spikes';
 

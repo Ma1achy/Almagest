@@ -10,11 +10,10 @@ struct CrfKnot { a: f32, b: f32, rho: f32, c: f32, r: f32 }
 struct CrfActive { at: u32, ids: u32, held: bool, knot: CrfKnot, glows: u32, next: u32 }
 struct CrfBody { t: f32, h: f32, l: f32, dust: f32 }
 var<private> crf_at: array<CrfActive, 12>;
-var<private> crf_body: array<CrfBody, 72>;      // CRF_HELD a region, in order along the ray
+var<private> crf_body: array<CrfBody, 72>;
 
 fn crf_block(row: u32) -> u32 { return u32(vt_tables[row + HII_CRAFT].x); }
 
-// ------------------------------------------------------------ small bodies (young.ts youngAt, youngRay)
 fn crf_noise(seed: f32, k: f32) -> f32 {
   var p = fract((k + 1.0 + 57.0 * seed) * 0.1031);
   p *= p + 33.33;
@@ -101,7 +100,6 @@ fn crf_small(at: u32, k: u32, o: vec3f, v: vec3f, px: f32, slot: u32, lo: f32, h
     if (A > 1e-9) { a = max(a, (-B - sqrt(q)) / A); z = min(z, (-B + sqrt(q)) / A); }
     if (z <= a) { return; }
   }
-  // It sits at one depth, so one span of the ray takes all of it.
   let depth = (tm + 0.5 * (a + z)) * r0.w;
   if (depth < lo || depth >= hi) { return; }
   let dt = (z - a) / 32.0;
@@ -131,7 +129,6 @@ fn crf_small(at: u32, k: u32, o: vec3f, v: vec3f, px: f32, slot: u32, lo: f32, h
   (*c).glows += 1u;
 }
 
-// ------------------------------------------------------------ [hook] hii_begin: which pieces this ray can meet
 // oc: ray origin from the star (pc); d: ray direction, pc per ray t. px: pixel (pc) where it passes;
 // lo, hi: the span along the ray, pc.
 fn crf_begin(slot: u32, row: u32, oc: vec3f, d: vec3f, px: f32, lo: f32, hi: f32) {
@@ -148,7 +145,6 @@ fn crf_begin(slot: u32, row: u32, oc: vec3f, d: vec3f, px: f32, lo: f32, hi: f32
     if (dot(to, to) - b * b < ball.w * ball.w) { ids |= 1u << k; }
   }
   crf_at[slot].ids = ids;
-  // The unresolved share of their light is a few thousandths of the region's.
   for (var k = 0u; k < u32(head.y); k++) { crf_small(at, k, oc, v, px, slot, lo, hi); }
 }
 // [hook] hii_limit: longest step (pc) from p that still follows a piece.
@@ -183,7 +179,6 @@ fn crf_knot(row: u32, p: vec3f, px: f32) -> CrfKnot {
 }
 
 fn crf_softplus(x: f32) -> f32 { return select(log(1.0 + exp(clamp(x, -30.0, 30.0))), x, x > 30.0); }
-// Mean over a step of a softened 0..1 rise at 0, x running from x0 to x1.
 fn crf_past(x0: f32, x1: f32, s: f32) -> f32 {
   if (abs(x1 - x0) < 0.05 * s) { return 1.0 / (1.0 + exp(-clamp(0.5 * (x0 + x1) / s, -40.0, 40.0))); }
   return clamp(s * (crf_softplus(x1 / s) - crf_softplus(x0 / s)) / (x1 - x0), 0.0, 1.0);
@@ -195,15 +190,14 @@ fn crf_refill(a: f32, b: f32, rho: f32, R: f32) -> f32 {
   return CRF_SCATTERED + (1.0 - CRF_SCATTERED) * (1.0 - (1.0 - exp(-x)) / x);
 }
 
-// What the crafted gas does to one step of a region.
 struct CrfStep {
-  glow: f32,    // the cavity's glow is multiplied by this
+  glow: f32,
   skin: f32,    // light of the skins, 1e49/s per pc^3
-  left: f32,    // share of the photons left in them (which lines shine)
-  shade: f32,   // share of the step in shadow
-  star: f32,    // starlight is multiplied by this
+  left: f32,
+  shade: f32,
+  star: f32,
   gas: f32,     // crafted gas here, H per cm^3
-  over: f32,    // ... and between it and the light
+  over: f32,
 }
 // [hook] hii_step: p0, p1 the step's ends, pm a point in it (pc from the star). R, K, w, V: the direction's cavity profile;
 // used: share of its light that profile uses; q: the region's ionising light.
@@ -218,7 +212,6 @@ fn crf_step(slot: u32, row: u32, p0: vec3f, p1: vec3f, pm: vec3f, px: f32, R: f3
   (*c).held = true;
   if ((*c).ids != 0u) { o.gas = crf_density((*c).at, (*c).ids, pm, px).n * clamp(vt_phi / max(vt_phi_wide, 1e-4), 0.2, 4.0); }
   if (A.c <= 0.0 && B.c <= 0.0) { return o; }
-  // Where only one end is covered the other borrows its distances.
   var P = A;
   var Q = B;
   if (A.c <= 0.0) { P = B; }

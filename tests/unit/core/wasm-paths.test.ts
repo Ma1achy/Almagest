@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { expect, test } from 'vitest';
 
-/** A built core must not carry the folder it was built in: env!("CARGO_MANIFEST_DIR") in shipped code puts it there, whatever the flags. */
 test('no built core holds a path of the machine that built it', () => {
   const root = new URL('../../../src', import.meta.url).pathname;
   const cores = (readdirSync(decodeURIComponent(root), { recursive: true }) as string[]).filter((f) => f.endsWith('.wasm') && !f.includes('target/'));
@@ -12,7 +11,6 @@ test('no built core holds a path of the machine that built it', () => {
   expect(cores.filter((f) => home.test(readFileSync(join(decodeURIComponent(root), f), 'latin1')))).toEqual([]);
 });
 
-/** The hole's disc is the older way: its tests and tools hand it its bytes (kinds/black-hole/index.ts). Nothing of it is kept between visits. */
 const OLDER = ['hole-disc.wasm'];
 test('every built core comes in the one way (src/core/wasm.ts), under the version of its file', () => {
   const root = decodeURIComponent(new URL('../../../src', import.meta.url).pathname), all = readdirSync(root, { recursive: true }) as string[];

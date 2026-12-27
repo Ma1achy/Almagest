@@ -1,17 +1,9 @@
-//! How a feather lies: a sheet over the skin whose height grows evenly from root to tip.
-//!
-//! Why this keeps feathers apart: if every feather rises by the same slope, any two that overlap are shifted copies of one
-//! another, so the one rooted further forward is higher over the whole overlap. Slope and bed change slowly over the body;
-//! where they do not, `check::crossings` counts what is left.
 use crate::m::*;
 
 pub trait Skin: Sync {
-    /// Signed distance, negative inside.
     fn dist(&self, p: V) -> f32;
-    /// The way feathers point here (need not be unit or tangent).
     fn flow(&self, p: V) -> V;
     fn normal(&self, p: V) -> V;
-    /// Nearest point of the skin, with its normal.
     fn settle(&self, mut p: V) -> (V, V) {
         let mut n = self.normal(p);
         for _ in 0..3 { let d = self.dist(p); p = p - n * d; n = self.normal(p); }
@@ -31,12 +23,12 @@ pub const NY: usize = 5;
 impl Sheet {
     pub fn at(&self, a: f32, y: f32) -> (V, V) {
         let fa = (a / LONG).clamp(0.0, 1.0) * (self.na - 1) as f32;
-        let fy = (0.5 * y + 0.5) * (NY - 1) as f32; // runs on past the edge
+        let fy = (0.5 * y + 0.5) * (NY - 1) as f32;
         let i = (fa as usize).min(self.na - 2);
         let j = (fy.max(0.0) as usize).min(NY - 2);
         let (u, v) = (fa - i as f32, fy - j as f32);
         let k = |i: i32, j: i32, s: &Vec<V>| -> V {
-            let g = |i: i32, j: i32| -> V { // a row or column past the edge goes on straight
+            let g = |i: i32, j: i32| -> V {
                 let ii = i.clamp(0, self.na as i32 - 1) as usize;
                 if j < 0 { s[ii * NY] * 2.0 - s[ii * NY + 1] } else if j as usize >= NY { s[ii * NY + NY - 1] * 2.0 - s[ii * NY + NY - 2] } else { s[ii * NY + j as usize] }
             };
@@ -51,25 +43,19 @@ impl Sheet {
     }
 }
 
-/// How one body feather is set.
 #[derive(Clone, Copy, Debug)]
 pub struct Set {
     pub len: f32,
     pub half: f32,
     /// Height of the root end over the skin, m.
     pub bed: f32,
-    /// Rise for each metre along the feather.
     pub lift: f32,
     pub yaw: f32,
     pub roll: f32,
-    /// Fall of the edges, as a share of the half width.
     pub camber: f32,
-    /// How readily the shaft follows the lie of the coat, 0 straight on, 1 at once.
     pub follow: f32,
-    /// Extra rise of the tip: + stands off (loose, fluffed), - presses in.
     pub tip: f32,
 }
-/// Walks from the root along the flow of the coat and spreads the vane on the skin to both sides.
 pub fn lay(skin: &dyn Skin, root: V, s: &Set) -> Sheet {
     let na = 7;
     let ds = s.len * LONG / (na - 1) as f32;
@@ -81,7 +67,7 @@ pub fn lay(skin: &dyn Skin, root: V, s: &Set) -> Sheet {
     let mut sh = Sheet { p: Vec::with_capacity(na * NY), n: Vec::with_capacity(na * NY), na };
     for i in 0..na {
         let along = i as f32 * ds;
-        let side = n.cross(d); // left of the way it points, seen from outside
+        let side = n.cross(d);
         let h0 = s.bed + along * s.lift + s.tip * s.len * (i as f32 / (na - 1) as f32).powi(3);
         for j in 0..NY {
             let y = j as f32 / (NY - 1) as f32 * 2.0 - 1.0;
@@ -92,7 +78,6 @@ pub fn lay(skin: &dyn Skin, root: V, s: &Set) -> Sheet {
         }
         let step = q + d * ds;
         let (q2, n2) = skin.settle(step);
-        // keep the step's length: the skin may bend away
         q = q2; n = n2;
         d = tan(mix(tan(d, n), tan(skin.flow(q), n), s.follow), n);
     }

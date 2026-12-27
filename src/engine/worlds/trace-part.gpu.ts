@@ -1,11 +1,11 @@
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import type { Bands } from '../../core/light/bands';
 import type { BodyFrame } from './frame';
 import type { CameraState, FlightFrames } from '../../core/camera/state';
-import type { TableRoom } from './tables';
+import type { TableRoom } from './layers';
 import type { BodyScene } from './scene';
 import type { SkyReader } from '../light/lens/sky/reader';
-import type { SkyStars } from '../light/lens/view';
+import type { SkyStars } from '../light/lens/view-rows';
 import type { StarBend } from '../light/lens/star-bend';
 
 export const PLACES = {
@@ -64,7 +64,7 @@ export interface TracePart {
 
   at: Partial<Record<Place, string>>;
 }
-export interface AirNow { tables: Float32Array; key: string; ground: V3 }
+export interface AirNow { tables: Float32Array; key: string; ground: Vector3 }
 export interface PartLayer {
   readonly part: TracePart;
   wanted(scene: BodyScene): boolean;

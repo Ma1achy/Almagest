@@ -1,7 +1,4 @@
-// Makes the stored sum of all regions (docs/objects/nebulae.md section 10) for a batch of tree nodes: 16^3 cells and one
-// apron cell each way of what changes at the fronts, 8^3 and apron of the rest, four slabs in z; all rgba16float.
-// Everything here is what hii_step works out for one region at one point, summed over the regions that reach the node.
-// The reader is hii-sum.wgsl; the owner kinds/nebula/hii-sum.ts.
+// source: docs/objects/nebulae.md section 10
 //   fine  S: pc to the nearest front, positive inside (the largest of the regions' own); ln of the hydrogen light per pc^3
 //      (1e6 Lsun r), its outer edge taken out; ln of the swept gas's optical depth per pc at the front; ln of the birth
 //      clouds' optical depth per pc before the field
@@ -15,8 +12,8 @@ struct SumJob { node: u32, slot: u32, first: u32, count: u32 }
 @group(0) @binding(1) var<storage, read> hs_list: array<u32>;
 @group(0) @binding(2) var<storage, read_write> hs_out: array<vec2u>;
 
-const HS_MAX: u32 = 40u;                       // regions a node; hii-sum.ts keeps the brightest
-const HS_FINE: u32 = 32u * 18u * 18u;          // texels, rows padded to 256 B
+const HS_MAX: u32 = 40u;
+const HS_FINE: u32 = 32u * 18u * 18u;
 const HS_BRICK: u32 = HS_FINE + 32u * 10u * 40u;
 struct SumPart { d: f32, a: f32, core: f32, edge: f32, nw: f32, wall: f32, win: f32, front: f32, hi: f32, lo: f32 }
 var<private> hs_part: array<SumPart, 40>;
@@ -25,7 +22,6 @@ fn hs_put(at: u32, v: vec4f) {
   let c = clamp(v, vec4f(-60000.0), vec4f(60000.0));
   hs_out[at] = vec2u(pack2x16float(c.xy), pack2x16float(c.zw));
 }
-// Outer edge of a front at depth d, softness a: 1/2 at the front.
 fn hs_edge(d: f32, a: f32) -> f32 { return select(1.0 - 0.5 * exp(-min(d / a, 80.0)), 0.5 * exp(max(d / a, -80.0)), d < 0.0); }
 
 fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u, fine: bool) {
@@ -35,7 +31,6 @@ fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u, fine: b
   var clouds = 0.0;
   var warm2 = 0.0;
   var grain = 0.0;
-  // Pass 1: each region's own state here.
   for (var i = 0u; i < n; i++) {
     let row = hs_list[job.first + i];
     let g = vt_tables[row];
@@ -64,7 +59,6 @@ fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u, fine: b
     let V = max(hii_volume(A.k, A.w), 1e-5);
     let J = A.used * g.y * craft.z / (12.566371 * (R * R * R * V + 2.0 * a * a * R * hii_depth(A.k, A.w)));
     let edge = hs_edge(d, a);
-    // Light per volume with the outer edge taken out (exact on both sides of it).
     let glow = win * J * select(max(hii_edge(d, kk, a) - exp(-clamp(kk * depth, -60.0, 60.0)) * hii_edge(d - depth - 0.3 * A.w * R * A.eddy, kk, a), 0.0) / edge,
       1.0 / (1.0 + hii_q(kk, a)), d < 0.0);
     let s = 1.0 - A.used * (1.0 - hii_left(A.k, A.w, 1.0 - d / R, V));
@@ -79,7 +73,6 @@ fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u, fine: b
     hs_part[i] = SumPart(d, a, lum.z * glow * L.y, edge, nw, W, win, R, L.x * own.x / L.y, L.z * own.y / L.y);
     S = max(S, d);
   }
-  // Pass 2: walls by their depth against the nearest front, so that N e^(S / W) is their sum; the same for the edge.
   var wide = vec4f(0.0);
   var close = 0.0;
   for (var i = 0u; i < n; i++) {
@@ -102,7 +95,6 @@ fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u, fine: b
   for (var i = 0u; i < n; i++) {
     let q = hs_part[i];
     N += q.nw * exp(clamp(min(q.d, 0.0) / q.wall - min(S, 0.0) / W, -60.0, 10.0));
-    // Its own edge over the nearest front's; outside both, a ratio of exponents.
     let part = q.core * select(q.edge / ES, exp(clamp(q.d / q.a - S / soft, -60.0, 0.0)), S < 0.0);
     G += part;
     tint += part * vec2f(q.hi, q.lo);
@@ -112,7 +104,6 @@ fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u, fine: b
     hs_put(base + k.x + 32u * (k.y + 18u * k.z), vec4f(S, log(G + 1e-14), log(N + 1e-9), log(clouds + 1e-9)));
     return;
   }
-  // Starlight, dimmed by the walls and the clouds it has come through. Wide of the front the disc's own dust is added live.
   var dir = vec3f(0.0);
   var stars = 0.0;
   var lines = 0.0;

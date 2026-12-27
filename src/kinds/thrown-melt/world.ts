@@ -1,32 +1,24 @@
-/**
- * Melt in the air over an old lava place, and lightning in its ash (land-makers/lava-places: fountain.ts; makers/land/planet-lava/scene-ash.ts, stroke): each clot a short streak, as long as it
- * flies while the old picture's shutter was open, at its own size and heat.
- */
 import { kelvinOf, LAMP, lampOf } from '../../makers/land/lava-places/heat';
 import { lavaPlace } from '../../makers/land/lava-places/place';
 import { clots } from '../../makers/land/lava-places/fountain';
 import { cool, glowTable } from '../../makers/land/planet-lava/thermal';
 import { throwing } from '../../makers/land/lava-places/throwing';
-import { worldKind, type Made } from '../../engine/kind';
-import type { V3 } from '../../core/matter/types';
+import { worldKind, type Made } from '../../engine/things/kind';
+import type { Vector3 } from '../../core/matter/types';
 import { faceOf } from '../../core/math/cube';
-import { siteOf } from '../planet/land/made';
-import { TURN, there } from '../hanging-rock/world';
+import { siteOf, TURN, there } from '../../engine/things/site-place';
 
 /** One cloud of clots: where its middle is on the place's plane, m; half the box round it; how many, and how many of them are wide; the mean of their heat, K, and of their share of a black body's light. */
-export interface Melt { site: string; bolts: boolean; count: number; wide: number; mid: V3; half: V3; kelvin: number; share: number }
+export interface Melt { site: string; bolts: boolean; count: number; wide: number; mid: Vector3; half: Vector3; kelvin: number; share: number }
 export const WORDS = 6;
-/** Wider than this, m, a clot is drawn with six corners. */
-const WIDE = 0.12;
+const WIDE_M = 0.12;
 /** Farthest a clot can go in one picture, m, and the widest one: what the words can say. */
 export const FAR = 64, WIDEST = 4;
-/** Seconds the old picture had its strokes fly, which are written as their length over this. */
-const STROKE = 0.02;
-/** One jet by itself, 8 m high, for scenes and tests; every other name is a lava place. */
+const STROKE_S = 0.02;
 export const JET = 'jet';
 let jet: Float32Array | null = null;
 const list = (site: string, bolts: boolean): Float32Array => { if (site === JET) return bolts ? new Float32Array(0) : jet ??= clots([{ x: 0, y: 0, z: 0, height: 8, share: 1, tilt: [0, 0] }], 600, 2, cool(), glowTable(), { seed: 9 }); const s = lavaPlace(site).scene; return bolts ? s.bolts ?? new Float32Array(0) : s.clots; };
-const shutter = (site: string, bolts: boolean): number => bolts ? STROKE : site === JET ? 1 / 30 : lavaPlace(site).scene.shutter;
+const shutter = (site: string, bolts: boolean): number => bolts ? STROKE_S : site === JET ? 1 / 30 : lavaPlace(site).scene.shutter;
 const glows = (d: Float32Array, o: number) => { const q = lampOf(d.subarray(o + 7, o + 10), 1); return { heat: q.heat, much: q.much, kelvin: kelvinOf(q.heat, 1), share: Math.exp(LAMP[1].low + LAMP[1].span * q.much) }; };
 
 export function meltsOf(site: string): Melt[] {
@@ -34,20 +26,19 @@ export function meltsOf(site: string): Melt[] {
     const d = list(site, bolts), n = d.length / 10; if (!n) return [];
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], open = shutter(site, bolts); let wide = 0, share = 0, warm = 0, area = 0;
     for (let q = 0; q < d.length; q += 10) {
-      const r = d[q + 6]!, g = glows(d, q), w = r * r; if (r > WIDE) wide++; area += w; warm += w * g.kelvin; share += w * g.share;
+      const r = d[q + 6]!, g = glows(d, q), w = r * r; if (r > WIDE_M) wide++; area += w; warm += w * g.kelvin; share += w * g.share;
       for (let a = 0; a < 3; a++) { const x = d[q + a]!, y = x + d[q + 3 + a]! * open; lo[a] = Math.min(lo[a]!, Math.min(x, y) - 2 * r); hi[a] = Math.max(hi[a]!, Math.max(x, y) + 2 * r); }
     }
-    return [{ site, bolts, count: n, wide, mid: lo.map((x, a) => (x + hi[a]!) / 2) as unknown as V3, half: lo.map((x, a) => (hi[a]! - x) / 2) as unknown as V3, kelvin: warm / area, share: share / area }];
+    return [{ site, bolts, count: n, wide, mid: lo.map((x, a) => (x + hi[a]!) / 2) as unknown as Vector3, half: lo.map((x, a) => (hi[a]! - x) / 2) as unknown as Vector3, kelvin: warm / area, share: share / area }];
   });
 }
-/** Six words a clot: its place from the middle; how far it flies and how wide it is; its heat and share. */
 export function streaks(m: Melt): Made {
   const d = list(m.site, m.bolts), open = shutter(m.site, m.bolts), words = new Uint32Array(m.count * WORDS), f = new Float32Array(words.buffer), v = new DataView(words.buffer), index = new Uint32Array(6 * (m.count + m.wide)); let at = 0;
   for (let k = 0; k < m.count; k++) {
     const o = 10 * k, w = WORDS * k, r = d[o + 6]!, g = glows(d, o);
     for (let a = 0; a < 3; a++) { f[w + a] = d[o + a]! - m.mid[a]!; v.setInt16(4 * (w + 3) + 2 * a, Math.round(Math.max(-1, Math.min(1, d[o + 3 + a]! * open / FAR)) * 32767), true); }
     v.setUint16(4 * (w + 4) + 2, Math.round(Math.min(r / WIDEST, 1) * 65535), true); v.setUint16(4 * (w + 5), Math.round(65535 * g.heat), true); v.setUint16(4 * (w + 5) + 2, Math.round(65535 * g.much), true);
-    for (const c of r > WIDE ? [8, 9, 10, 8, 10, 11, 8, 11, 12, 8, 12, 13] : [0, 1, 2, 0, 2, 3]) index[at++] = 16 * k + c;
+    for (const c of r > WIDE_M ? [8, 9, 10, 8, 10, 11, 8, 11, 12, 8, 12, 13] : [0, 1, 2, 0, 2, 3]) index[at++] = 16 * k + c;
   }
   return { index, words };
 }
@@ -67,7 +58,6 @@ export const thrownMelt = worldKind({
   },
   reachM: i => Math.hypot(...i.data.half),
   levels: [
-    // Until the clots are there: a few in their box.
     { error: (m: Melt) => ({ lengthM: 0.2 * Math.hypot(...m.half), light: 0.9 }), corners: 6 * 64, bytes: () => 0 },
     { error: () => ({ lengthM: 0.01, light: 0.01 }), needs: { job: 'streaks' }, bytes: (m: Melt) => m.count * (4 * WORDS + 24) + m.wide * 24 },
   ],

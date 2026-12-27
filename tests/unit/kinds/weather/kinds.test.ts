@@ -16,9 +16,6 @@ it('reads the 40 kinds of cloud out of the air as the old program did', () => {
     run.forEach((f, q) => { f(); const got = out(), want = old[3 * i + q]!; expect(got.length, `${a.name} ${q}`).toBe(want.length); got.forEach((x, j) => { all++; if (Object.is(x, want[j])) same++; else if (Math.abs(x - want[j]!) > 2e-3 * Math.max(Math.abs(want[j]!), 1e-3)) far.push(`${a.name} ${q}`); if (q && j % 5 < 4 && x > 0) cloud++; }); });
   });
   if (process.env.SHOW) console.log('KINDS', same, 'of', all, 'the same; more than .2 % off:', far.join(', '), '; cloud', cloud);
-  // Built for this machine the core has every bit of the old program. The file holds its own sine and cosine, the same for every visitor; those of the machine that ran the old program differ from them
-  // in the last digit, which steep edges of cloud make larger:
-  // five numbers of the one low stratus, by up to a tenth. The skies themselves have none.
   expect(same / all).toBeGreaterThan(0.995); expect(far).toHaveLength(5); expect(new Set(far)).toEqual(new Set(['st 1'])); expect(cloud).toBeGreaterThan(400);
 });
 it('asks the browser for nothing, so that all visitors see one sky', () => { expect(WebAssembly.Module.imports(file)).toEqual([]); });

@@ -1,11 +1,8 @@
-// Two real systems, for tests and first tries: published sizes and mean orbits, rounded; no ephemeris.
 import type { World } from './system';
 import { TAU } from './orbits/vec';
 const D = TAU / 360, DAY = 86400;
-/** Laplace's reach of a small body's pull. */
 export const reach = (a: number, m: number, M: number) => a * Math.pow(m / M, 0.4);
 const SUN = 1.32712440018e20, EARTH = 3.986004418e14, MOON = 4.9048695e12, AU = 1.495978707e11;
-/** Sun, Earth, Moon, Mars; the Moon goes round a fixed Earth. */
 export const HOME: World[] = [
   { id: 'sun', name: 'Sun', kind: 'star', parent: null, mu: SUN, radius: 6.957e8, reach: Infinity, pole: [0, 0, 1], light: 3.828e26 },
   { id: 'earth', name: 'Earth', kind: 'planet', parent: 'sun', orbit: { a: 1.00000011 * AU, e: 0.01671, inc: 0, node: 0, peri: 102.95 * D, turn: 0.99, period: 365.256 * DAY }, mu: EARTH, radius: 6.371e6, reach: reach(AU, EARTH, SUN), pole: [0, -0.3978, 0.9175], day: 86164.1, air: { top: 1.2e5, scale: 8500, density: 1.225 }, relief: 9000 },

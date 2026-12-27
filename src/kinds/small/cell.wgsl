@@ -1,24 +1,22 @@
 // The light inside a bacterium (draw/crowd.cpp of cloud/inner-zoom, line by line; twin of who stands where and of the rays: cell.ts). nm.
-// One light path a pixel and pass, up to four bounces, added up while the view stands still; the first pass takes one pixel in sixteen.
 
 struct Crowd {
-  eye: vec3f, px: f32,        // a pixel's width where the lens is sharp
+  eye: vec3f, px: f32,
   right: vec3f, focal: f32,
-  down: vec3f, lens: f32,     // radius of the lens
-  back: vec3f, sharp: f32,    // way along the axis to where it is sharp
+  down: vec3f, lens: f32,
+  back: vec3f, sharp: f32,
   size: vec2u, pass_no: u32, block: u32,
   lo: vec3f, cell: f32,
   n: vec3u, first_row: u32,
-  sun: vec3f, field: f32,     // F of the old program
+  sun: vec3f, field: f32,
 }
 @group(0) @binding(0) var<uniform> crowd: Crowd;
-@group(0) @binding(1) var<storage, read> people: array<vec4f>;   // cell.ts, seats: five rows each
+@group(0) @binding(1) var<storage, read> people: array<vec4f>;
 @group(0) @binding(2) var<storage, read> balls: array<vec4f>;
 @group(0) @binding(3) var<storage, read> grid: array<u32>;
 @group(0) @binding(4) var<storage, read_write> sum: array<vec4f>;
 @group(0) @binding(5) var shown: texture_storage_2d<rgba8unorm, write>;
 
-// A place on somebody's own axes.
 fn own(o: u32, p: vec3f) -> vec3f { let e = p - people[o].xyz; let a = people[o + 1u].xyz; let b = people[o + 2u].xyz; return vec3f(dot(a, e), dot(b, e), dot(cross(a, b), e)); }
 fn body(o: u32, kind: i32, id: i32, p: vec3f) -> f32 {
   let q = own(o, p);
@@ -55,7 +53,6 @@ fn far_of(who: u32, p: vec3f) -> f32 {
 struct Met { t: f32, who: u32 }
 const NOBODY = 0xffffffffu;
 fn walk(o: vec3f, d0: vec3f, fp: f32, most: f32) -> Met {
-  // No axis is left out: one the ray does not move along is given a hair.
   let d = select(d0, vec3f(1e-9), abs(d0) < vec3f(1e-9));
   let a = (crowd.lo - o) / d;
   let b = (crowd.lo + vec3f(crowd.n) * crowd.cell - o) / d;
@@ -74,7 +71,6 @@ fn walk(o: vec3f, d0: vec3f, fp: f32, most: f32) -> Met {
       let ball = people[5u * who];
       let e = o - ball.xyz;
       let m = dot(e, d);
-      // From the ray's nearest point: the squares of far places would lose what is small.
       let near = e - d * m;
       let q2 = ball.w * ball.w - dot(near, near);
       if (q2 < 0.0) { continue; }
@@ -148,14 +144,13 @@ fn path(at: vec2u) -> vec3f {
   return L * fog + DARK * (1.0 - fog);
 }
 @compute @workgroup_size(8, 8) fn crowd_light(@builtin(global_invocation_id) id: vec3u) {
-  let at = id.xy * crowd.block + vec2u(0u, crowd.first_row);   // the strip that begins at first_row
+  let at = id.xy * crowd.block + vec2u(0u, crowd.first_row);
   if (any(at >= crowd.size)) { return; }
   let l = path(at);
-  // A lone path that found the sun by a hair would stand out for long.
   sum[at.y * crowd.size.x + at.x] += vec4f(min(l, vec3f(12.0)), 1.0);
 }
 
-// look.py, film: exposure from the middle of the old picture, a curve with a soft shoulder, as shown on a screen.
+// source: cloud/inner-zoom look.py (film)
 const EXPOSURE = 0.6566;
 @compute @workgroup_size(8, 8) fn crowd_show(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= crowd.size)) { return; }
@@ -163,7 +158,6 @@ const EXPOSURE = 0.6566;
   if (s.w == 0.0) { let c = id.xy / 4u * 4u; s = sum[c.y * crowd.size.x + c.x]; }
   var y = s.rgb / max(s.w, 1.0) * EXPOSURE;
   y = clamp(y * (2.51 * y + 0.03) / (y * (2.43 * y + 0.59) + 0.14), vec3f(0.0), vec3f(1.0));
-  // The room ends 1.5 F by 1.2 F wide. Seen from farther off its rim is let go over 12 nm, so that no box stands in the ice; in the old picture's view nothing of that is in sight.
   let q = (vec2f(id.xy) + 0.5 - 0.5 * vec2f(crowd.size)) / crowd.focal;
   let d = crowd.right * q.x + crowd.down * q.y - crowd.back;
   var rim = 1.0;

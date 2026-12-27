@@ -1,5 +1,3 @@
-// Seeded chance. A name is two 32-bit words, so a 64-bit name from the web fits.
-// Each property has its own lane: a new property never shuffles the others.
 import * as det from '../det';
 export interface Name { hi: number; lo: number }
 
@@ -13,7 +11,6 @@ const word = (n: Name, lane: number) => mix(mix(mix(n.lo ^ Math.imul(lane + 1, 0
 export const uniform = (n: Name, lane: number) => ((word(n, lane) >>> 0) + 0.5) / 4294967296;
 export const child = (n: Name, lane: number): Name => ({ hi: word(n, 2 * lane + 0x10001) >>> 0, lo: word(n, 2 * lane + 0x10002) >>> 0 });
 
-/** Inverse of the normal integral (Acklam's rational form, 1e-9). */
 export function probit(p: number): number {
   if (p < 0.02425 || p > 0.97575) {
     const q = Math.sqrt(-2 * det.log(p < 0.5 ? p : 1 - p));
@@ -27,13 +24,11 @@ export function probit(p: number): number {
 }
 export const normal = (n: Name, lane: number) => probit(uniform(n, lane));
 
-/** Smooth noise in time, mean 0, spread 1: knots `tau` Gyr apart, value and slope continuous. */
-export function flicker(n: Name, lane: number, t: number, tau: number) {
-  const x = t / tau + uniform(n, lane), k = Math.floor(x), f = x - k;
+export function flicker(n: Name, lane: number, tGyr: number, tauGyr: number) {
+  const x = tGyr / tauGyr + uniform(n, lane), k = Math.floor(x), f = x - k;
   const w = f * f * f * (f * (6 * f - 15) + 10), at = (i: number) => normal({ hi: n.hi ^ Math.imul(i, 0x9e3779b1), lo: n.lo }, lane + 1);
   return (at(k) * (1 - w) + at(k + 1) * w) / Math.sqrt((1 - w) ** 2 + w * w);
 }
-/** The same noise for many times in a row: neighbouring knots are kept. */
 export function wave(n: Name, lane: number, tau: number) {
   const shift = uniform(n, lane), at = (i: number) => normal({ hi: n.hi ^ Math.imul(i, 0x9e3779b1), lo: n.lo }, lane + 1);
   let k = NaN, a = 0, b = 0;

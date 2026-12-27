@@ -27,7 +27,7 @@ export const TIDE_GV = 49;
 export const TIDE_HEADER = 10;
 /** words per grid vertex: plate x, plate y, depth scale */
 export const TIDE_VW = 3;
-/** v21's tear thresholds: along or across a ribbon (L834), and the ribbons' SEAMMAX (L1250) */
+// source: app23.js:L834, L1250
 export const TEAR = 1.8;
 export const SEAMMAX = 30;
 
@@ -40,7 +40,6 @@ export interface TideWords {
   dkOff: number;
 }
 
-/** The word offsets of a tide buffer for `n` stars. */
 export function tideWords(n: number): TideWords {
   const starOff = TIDE_HEADER;
   const offOff = starOff + n * 4;
@@ -50,7 +49,6 @@ export function tideWords(n: number): TideWords {
   return { starOff, offOff, idsOff, gridOff, dkOff, total: dkOff + n };
 }
 
-/** The bin of an initial coordinate pair: v21's `floor((d + 1) / 2 · 20)` (L537). */
 export function tideCell(dx: number, dy: number): number {
   const c = (d: number) => {
     const v = Math.floor(f(f(f(d + 1) / 2) * 20));
@@ -84,7 +82,6 @@ export class TideData {
     this.fl.fill(1, this.L.dkOff, this.L.dkOff + n);
   }
 
-  /** `init_table`: the stars' initial disc coordinates, from `ic` (DX, DY, R0, 0 per star). */
   setInitial(ic: ArrayLike<number>): void {
     for (let i = 0; i < this.n; i++) {
       this.fl[this.L.starOff + i * 4 + 2] = ic[i * 4] as number;
@@ -92,7 +89,6 @@ export class TideData {
     }
   }
 
-  /** `bin_count`, `bin_scan` and `bin_fill`: the bins, in index order within a cell. */
   buildBins(): void {
     const { starOff, offOff, idsOff } = this.L;
     const cells = 2 * TIDE_CELL_COUNT;
@@ -118,12 +114,10 @@ export class TideData {
     }
   }
 
-  /** The stars' depth scales for this view (written by the merger's sprite kernel on the GPU). */
   setDepth(dk: ArrayLike<number>): void {
     for (let i = 0; i < this.n; i++) this.fl[this.L.dkOff + i] = dk[i] as number;
   }
 
-  /** The stars' plate positions for this view (written by the merger's sprite kernel on the GPU). */
   setScreen(scr: ArrayLike<number>): void {
     for (let i = 0; i < this.n; i++) {
       this.fl[this.L.starOff + i * 4] = scr[i * 2] as number;
@@ -189,7 +183,6 @@ export class TideData {
     return [f(wx / ws), f(wy / ws), f(wk / ws)];
   }
 
-  /** `grid`: every vertex of both galaxies' 49 × 49 grids. */
   buildGrid(): void {
     for (let g = 0; g < 2; g++)
       for (let gy = 0; gy < TIDE_GV; gy++)
@@ -202,7 +195,6 @@ export class TideData {
         }
   }
 
-  /** `tide_grid`: the grid bilinearly, at (u, v) = (plate offset) / R2. */
   grid(g: number, u: number, v: number): [number, number, number] {
     const base = this.L.gridOff + g * (TIDE_GV * TIDE_GV * TIDE_VW);
     const fx = Math.min(Math.max(f(f(u + 0.5) * TIDE_GN), 0), f(47.999996));
@@ -222,7 +214,6 @@ export class TideData {
     return [mix(0), mix(1), mix(2)];
   }
 
-  /** `tide_post`: a galaxy's own `post` at a plate point, R2 plate px across the grid. */
   post(g: number, x: number, y: number, r2: number): [number, number, number] {
     return this.grid(
       g,
@@ -238,8 +229,6 @@ const dist = (ax: number, ay: number, bx: number, by: number) => {
   return f(Math.sqrt(f(f(dx * dx) + f(dy * dy))));
 };
 
-/** Two corners of a ribbon end scaled about their midpoint, in place. */
-/** How much of its width a stroke keeps at a stretch: all up to 1.05, a sixth of it at the tear. */
 function stretchThin(r: number): number {
   const x = Math.min(Math.max(f(f(r - f(1.05)) / f(f(TEAR) - f(1.05))), 0), 1);
   return f(1 - f(f(0.85) * f(f(x * x) * f(3 - f(2 * x)))));
@@ -254,10 +243,6 @@ function scaleAbout(a: number[], b: number[], k: number): void {
   b[1] = f(my + f(f((b[1] as number) - my) * k));
 }
 
-/**
- * `warp_instances`: the centres of `n` instances (8 words each: x, y, layer, alpha, m0…m3) carried
- * by galaxy g's tides.
- */
 export function warpInstances(
   T: TideData,
   g: number,
@@ -269,15 +254,10 @@ export function warpInstances(
     const p = T.post(g, fl[i * 8] as number, fl[i * 8 + 1] as number, r2);
     fl[i * 8] = p[0];
     fl[i * 8 + 1] = p[1];
-    // the mark keeps its shape, and takes the scale of the depth it sits at (ADR 0088)
     if (p[2] !== 1) for (let k = 4; k < 8; k++) fl[i * 8 + k] = f((fl[i * 8 + k] as number) * p[2]);
   }
 }
 
-/**
- * `warp_ribbons`: `n` textured ribbon segments (12 words: four corners, u, layer, alpha), torn
- * (alpha 0) where the tides stretch them (L832–834).
- */
 export function warpRibbons(T: TideData, g: number, r2: number, fl: Float32Array, n: number): void {
   for (let i = 0; i < n; i++) {
     const o = i * 12;
@@ -292,9 +272,7 @@ export function warpRibbons(T: TideData, g: number, r2: number, fl: Float32Array
     const mw = dist(w0[0], w0[1], w1[0], w1[1]);
     let alpha = c(11);
     if (ml > SEAMMAX || f(ml / ol) > TEAR || f(mw / ow) > TEAR) alpha = 0;
-    // ADR 0093: a stroke thins as the tides stretch it, so it tapers out instead of ending in a dash
     const thin = T.words[9] ? stretchThin(Math.max(f(ml / ol), f(mw / ow))) : 1;
-    // the width follows the depth of each end (ADR 0088): the corners about their midpoint
     const k0 = f(f(w0[2] + w1[2]) / 2);
     const k1 = f(f(w2[2] + w3[2]) / 2);
     if (k0 !== 1) scaleAbout(w0, w1, k0);
@@ -308,7 +286,6 @@ export function warpRibbons(T: TideData, g: number, r2: number, fl: Float32Array
   }
 }
 
-/** `warp_caps`: `n` capsules (8 words: a, b, w, alpha, 2 pad), torn as expandVector tears (L1207–1208). */
 export function warpCaps(T: TideData, g: number, r2: number, fl: Float32Array, n: number): void {
   for (let i = 0; i < n; i++) {
     const o = i * 8;

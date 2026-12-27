@@ -1,7 +1,7 @@
 import { cameraFocalPx, defaultCamera, mat3ToQuat } from '../../core/camera/state';
 import { universeFrame, UNIVERSE_CELL_PC } from '../../core/camera/frames';
 import { FlatScene } from '../../engine/debug-picture/scene';
-import { emptyWebSelection, webFrustum, webLevel } from '../../engine/level-web';
+import { emptyWebSelection, webFrustum, webLevel } from '../../engine/level/web';
 import { WebTree } from '../../engine/web/tree';
 import { makeFrame } from '../../engine/frame/world';
 import { loadWeb } from '../../session/flight/load';

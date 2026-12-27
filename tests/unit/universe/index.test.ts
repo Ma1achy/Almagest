@@ -12,7 +12,7 @@ import scenes from '../../../src/universe/scenes.json';
 import { hashCell, oneNoise } from '../../../src/universe/noise';
 import { HOME as HOME_GALAXY } from '../../../src/session/universe';
 import { Pool, type Post } from '../../../src/universe/web/pool';
-import { serve } from '../../../src/universe/worker';
+import { serve } from '../../../src/universe/serve';
 import { haloPath } from '../../../src/universe/census/galaxy';
 import { Web } from '../../../src/universe/web/tree';
 
@@ -21,7 +21,6 @@ const sky = openCatalogue(), web = new Web(1);
 const cone = (magnitude: number, more: Partial<Cone> = {}): Cone => ({ etaNow: co.ETA_NOW, s: 1, origin: HOME, apex: HOME, axis: [1, 0.2, 0.1], cosHalf: Math.cos(0.12), chi: [0, 150], cut: { magnitude }, ...more });
 const rows = (e: FarEntries) => new Map(Array.from({ length: e.count }, (_, i) => [`${e.name[2 * i]},${e.name[2 * i + 1]}`, i]));
 const local = (): Post => { const w: Post = { postMessage: m => void answer(m as never), onmessage: null }, answer = serve(r => setTimeout(() => w.onmessage?.({ data: structuredClone(r) }), 0)); return w; };
-/** All that must agree about one galaxy, as text. */
 const bits = (e: FarEntries, i: number) => [Array.from(e.light.subarray(8 * i, 8 * i + 8)), e.eta[i], Array.from(e.address.subarray(7 * i, 7 * i + 7)), Array.from(e.offset.subarray(3 * i, 3 * i + 3)), Array.from(new Uint8Array(e.gpu, i * ENTRY_BYTES, ENTRY_BYTES)).filter((_, b) => b !== 19)].join('|');
 
 describe('the web is the one of the Python', () => {
@@ -82,14 +81,12 @@ describe('one galaxy, whoever asks', () => {
   });
   it('does not depend on the order in which tiles are made', () => {
     const other = new Sky({ hostRoom: 5e6, fieldRoom: 30e6 });
-    // far corner first, with little room
     other.around({ cell: [120, 200, 110], offset: [0, 0, 0] }, 2, NOW, 3e11);
     const a = other.around(HOME, 8, NOW, 1e11), b = sky.around(HOME, 8, NOW, 1e11);
     expect(a.count).toBe(b.count); expect(a.count).toBeGreaterThan(3);
     for (let i = 0; i < a.count; i++) expect(bits(a, i)).toBe(bits(b, i));
   });
   it('does not change across a border of tiles', () => {
-    // a corner shared by eight tiles of every level from 9 to 12
     const at = (d: number): Place => placeOf([128 + d, 192 + d, 128 + d]), a = sky.around(at(-1e-6), 5, NOW, 3e10), b = sky.around(at(1e-6), 5, NOW, 3e10), m = rows(b);
     expect(a.count).toBeGreaterThan(5); expect(Math.abs(a.count - b.count)).toBeLessThan(2); expect(m.size).toBe(b.count);
     for (const [name, i] of rows(a)) { const j = m.get(name); if (j !== undefined) expect(bits(a, i)).toBe(bits(b, j)); }
@@ -182,7 +179,6 @@ describe('nothing is missed, lost or suddenly there', () => {
       for (let i = 0; i < s.weight.length; i++) { const f = Math.max(0, Math.min(1, s.light[8 * i + 4]! / (4 * Math.PI * 1e4) / flux - 1)); above += s.weight[i]! * s.light[8 * i + 4]! * f * f * (3 - 2 * f); }
       return (below + above) / whole;
     };
-    // the mean table works out 40 epochs: only the first is needed here
     small.sampleAt = () => s;
     for (const f of [1e3, 1e4, 1e5]) expect(await sum(f)).toBeCloseTo(1, 3);
   });
@@ -196,7 +192,6 @@ describe('light on its way', () => {
     for (let c = 7.9; c > 0; c -= 0.4) { const h = hydrogen(0.6166, 8, c); expect(h).toBeLessThanOrEqual(last * 1.0001 + 0.2); last = h; }
   });
   it('keeps its named scenes: each galaxy is still there', () => {
-    // Home is the larger spiral of `group`: both move when the universe changes (tools/objects/universe/README.md).
     expect(HOME_GALAXY).toEqual(scenes.find(s => s.name === 'group')!.at);
     const group = scenes.find(s => s.name === 'group')!, r = new Sky().recordNow(group.at as Address, co.ETA_NOW);
     expect(r.galaxy.kind).toBe(group.numbers.kind); expect(Math.log10(r.galaxy.stars)).toBeCloseTo(group.numbers.logStars as number, 1);

@@ -4,15 +4,16 @@ import { readFileSync } from 'node:fs';
 import { afterEach, expect, it } from 'vitest';
 import { aboutPlace, baseAt, classM, EACH, GROUND, GROUND_MAKER, groundAt, PIECE, piecesIn, SKIN, skinOf } from '../../../../src/makers/ground/core';
 import { groundOfCell, fieldsWith } from '../../../../src/engine/fields/near';
-import { cellLevel, placeContext, settingsOf } from '../../../../src/engine/place';
-import type { AnyKind } from '../../../../src/engine/kind';
+import { cellLevel, placeContext, settingsOf } from '../../../../src/engine/things/place';
+import type { AnyKind } from '../../../../src/engine/things/kind';
 import { inFrame } from '../../../../src/engine/level/stand';
 import { ballMesh } from '../../../../src/engine/surface/ball';
 import { groundPieces, CLASSES, lumpOf } from '../../../../src/kinds/ground-pieces/index';
 import { looseStones } from '../../../../src/kinds/loose-stones/index';
 import { CELLS, STORE, faceOf, direction, nodeAt, texelM } from '../../../../src/core/math/cube';
 import { makePage, type Page } from '../../../../src/kinds/planet/land/page/index';
-import { PAINTED, onPlace, paintIn } from '../../../../src/kinds/planet/land/made/placed';
+import { PAINTED, paintIn } from '../../../../src/kinds/planet/land/made/placed';
+import { onPlace } from '../../../../src/engine/things/site-place';
 import { groundHeight, world, type Land } from '../../../../src/kinds/planet/land/ground/relief';
 
 afterEach(() => new Promise(r => setTimeout(r, 0)));
@@ -29,7 +30,6 @@ it('lays the same pieces whoever asks, and none twice', () => {
   for (const maker of ['mars', 'moon'] as const) for (const l of [3, 5]) {
     const w = classM(l) * 24, all = piecesIn(maker, l, [-w, -w, w, w]), parts = [[-w, -w, 0, 0], [0, -w, w, 0], [-w, 0, 0, w], [0, 0, w, w]].map(b => piecesIn(maker, l, b as [number, number, number, number]));
     expect(all.length / PIECE).toBeGreaterThan(10); expect(parts.reduce((a, p) => a + p.length, 0)).toBeCloseTo(all.length, -2);
-    // By place: the lattice's own numbers meet here and there.
     const own = (p: Uint32Array) => Array.from({ length: p.length / PIECE }, (_, i) => `${p[PIECE * i]},${p[PIECE * i + 1]}`), f = new Float32Array(all.buffer);
     const mine = own(all), theirs = parts.flatMap(own); expect(new Set(mine).size).toBe(mine.length); expect(theirs.filter(h => mine.includes(h)).length / mine.length).toBeGreaterThan(0.97);
     for (let i = 0; i < all.length; i += PIECE) { expect(f[i + 3]!).toBeLessThanOrEqual(classM(l)); expect(f[i + 3]!).toBeGreaterThanOrEqual(classM(l) / 2); }
@@ -48,7 +48,6 @@ it('stands in the pages of the ground as the maker gives it, height and colour',
     for (let y = 0; y <= CELLS; y += 8) for (let x = 0; x <= CELLS; x += 8) { const q = onPlace(lie, direction(0, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y)), R); expect(q.share).toBe(1); points.push(q.x, q.y); nodes.push(at(x, y)); }
     const g = groundAt('mars', points, texel); let off = 0, colour = 0;
     nodes.forEach((k, n) => { off = Math.max(off, Math.abs(height(p, k) - W.placed!.level - g[GROUND * n]!)); for (let c = 0; c < 3; c++) colour = Math.max(colour, Math.abs((p.share[4 * k + c]! / 255) ** 2 - g[GROUND * n + 1 + c]!)); });
-    // Asked for other points beside them the soil banks against the same stones: a few points may see one more at the page's rim.
     expect(off).toBeLessThan(0.02); expect(colour).toBeLessThan(0.05);
   }
 }, 60000);
@@ -73,7 +72,6 @@ it('puts every piece of the maker down once, where the maker has it, and no loos
     for (const item of of(groundPieces)) for (const s of item.pieces!) {
       const v = inFrame(item.place.turn, s.at), p = [0, 1, 2].map(q => item.place.offset[q]! + v[q]!) as [number, number, number], l = Math.hypot(...p), q = onPlace(lie, p.map(x => x / l) as [number, number, number], R), key = `${q.x.toFixed(2)},${q.y.toFixed(2)}`;
       seen.set(key, (seen.get(key) ?? 0) + 1);
-      // Its middle stands near the ground, not over it by more than its own size: unless it lies on another.
       worst = Math.max(worst, l - R - W.placed!.level - baseAt('mars', [q.x, q.y])[0]!);
     }
   }

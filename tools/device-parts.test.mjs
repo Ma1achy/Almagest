@@ -1,0 +1,55 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { resolvedIn, suffixPlaces } from './suffixes.mjs';
+
+it.each([
+  ['src/ui/agent/frame-data.gpu.ts', 'src/ui/agent/frame-values.ts'],
+  ['src/kinds/early/background/first-light-pass.gpu.ts', 'src/kinds/early/background/pieces.ts'],
+  ['src/kinds/young-disc/belts/field.gpu.ts', 'src/kinds/young-disc/belts/rows.ts'],
+  ['src/kinds/planet/cloud/pass.gpu.ts', 'src/kinds/planet/cloud/atmosphere.ts'],
+  ['src/kinds/weather/columns/maps.gpu.ts', 'src/kinds/weather/columns/windows.ts'],
+  ['src/kinds/weather/columns/pass.gpu.ts', 'src/kinds/weather/columns/pages.ts'],
+  ['src/kinds/star/corona/nova-shell.gpu.ts', 'src/kinds/star/corona/shell.ts'],
+  ['src/engine/debug-picture/pass.gpu.ts', 'src/engine/debug-picture/draws.ts'],
+  ['src/kinds/weather/march/dome/maker.gpu.ts', 'src/kinds/weather/march/dome/tiles.ts'],
+  ['src/engine/study/edge/map.gpu.ts', 'src/engine/study/edge/planes.ts'],
+  ['src/engine/jobs/build.gpu.ts', 'src/engine/things/kind.ts'],
+  ['src/engine/film/pass.gpu.ts', 'src/engine/film/exposure.ts'],
+  ['src/makers/galaxy/generator/gas/compute.gpu.ts', 'src/makers/galaxy/generator/gas/inputs.ts'],
+  ['src/makers/galaxy/physics/dust/gas/compute.gpu.ts', 'src/makers/galaxy/physics/dust/gas/inputs.ts'],
+  ['src/engine/gpu/context.gpu.ts', 'src/engine/gpu/state.ts'],
+  ['src/engine/gpu/request.gpu.ts', 'src/engine/gpu/memory/plan.ts'],
+  ['src/kinds/planet/land/ground/close.gpu.ts', 'src/kinds/planet/land/placement.ts'],
+  ['src/engine/film/halation/pass.gpu.ts', 'src/engine/film/halation/taps.ts'],
+  ['src/engine/drawn/key/pass.gpu.ts', 'src/engine/drawn/key/shader.ts'],
+  ['src/kinds/weather/march/toward.gpu.ts', 'src/kinds/weather/march/fill.ts'],
+  ['src/engine/drawn/marks/things.gpu.ts', 'src/engine/drawn/marks/shader.ts'],
+  ['src/engine/gpu/memory/submit-budget.gpu.ts', 'src/engine/gpu/memory/march.ts'],
+  ['src/engine/gpu/memory/tracker.gpu.ts', 'src/engine/gpu/memory/size.ts'],
+  ['src/makers/galaxy/subsystems/near/groups.gpu.ts', 'src/makers/galaxy/subsystems/near/stars.ts'],
+  ['src/engine/study/net/map.gpu.ts', 'src/engine/study/net/channels.ts'],
+  ['src/engine/drawn/paint/oil.gpu.ts', 'src/engine/drawn/marks/coats.ts'],
+  ['src/engine/drawn/paint/pencil.gpu.ts', 'src/engine/drawn/marks/paths.ts'],
+  ['src/engine/drawn/paint/stage.gpu.ts', 'src/engine/drawn/records.ts'],
+  ['src/engine/drawn/paint/wash.gpu.ts', 'src/engine/drawn/marks/wash.ts'],
+  ['src/kinds/planet/layer.gpu.ts', 'src/kinds/planet/settings.ts'],
+  ['src/engine/study/planetary/make.gpu.ts', 'src/engine/study/planetary/grids.ts'],
+  ['src/engine/volume/scene/stats.gpu.ts', 'src/engine/volume/scene/look.ts'],
+  ['src/kinds/planet/living/sea/foam.gpu.ts', 'src/kinds/planet/living/sea/levels.ts'],
+  ['src/kinds/planet/sea/pass.gpu.ts', 'src/kinds/planet/sea/plan.ts'],
+  ['src/engine/camera/senses/pass.gpu.ts', 'src/engine/camera/senses/samples.ts'],
+  ['src/kinds/planet/solid/pass.gpu.ts', 'src/kinds/planet/solid/pages.ts'],
+  ['src/kinds/star/layer.gpu.ts', 'src/kinds/star/flares.ts'],
+  ['src/makers/galaxy/subsystems/stars/cluster-frame.gpu.ts', 'src/makers/galaxy/subsystems/stars/members.ts'],
+  ['src/makers/galaxy/scene/stellar/footprint.gpu.ts', 'src/makers/galaxy/scene/stellar/projection.ts'],
+  ['src/engine/volume/tree/pool.gpu.ts', 'src/engine/volume/tree/slots.ts'],
+  ['src/engine/volume/tree/tiles.gpu.ts', 'src/engine/volume/tree/stir.ts'],
+  ['src/engine/light/lens/view/layer.gpu.ts', 'src/engine/light/lens/view-rows.ts'],
+  ['src/engine/volume/carried.gpu.ts', 'src/engine/volume/tree/bricks.ts'],
+  ['src/engine/worlds/tables.gpu.ts', 'src/engine/worlds/layers.ts'],
+  ['src/kinds/young-disc/made.gpu.ts', 'src/kinds/young-disc/belts/packets.ts'],
+])('keeps the device calls of %s out of %s', (device, plain) => {
+  const files = new Map([device, plain].map(file => [file.replace('.gpu.ts', '.ts'), readFileSync(file, 'utf8')]));
+  const calls = suffixPlaces(files, resolvedIn).filter(row => row.rule === 'gpu');
+  expect(calls.map(row => row.file)).toEqual([device.replace('.gpu.ts', '.ts')]);
+});

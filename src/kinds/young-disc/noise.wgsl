@@ -24,7 +24,6 @@ fn gnoise(p: vec3f, s: i32) -> f32 {
   }
   return o;
 }
-// The same, going round in y after `wrap` cells.
 fn gnoise_round(p: vec3f, wrap: i32, s: i32) -> f32 {
   let f0 = floor(p); let a = p - f0; let i = vec3i(f0);
   let j0 = ((i.y % wrap) + wrap) % wrap; let j1 = (((i.y + 1) % wrap) + wrap) % wrap;
@@ -45,7 +44,6 @@ fn fbm(p: vec3f, o1: i32, s: i32) -> f32 {
   }
   return a;
 }
-// Chance of its own for each texel and pass.
 var<private> dice: u32;
 fn cast_dice(texel: vec2u, pass_: u32) { dice = hsh(i32(texel.x), i32(texel.y), i32(pass_), 7); }
 fn chance() -> f32 { dice = dice * 747796405u + 2891336453u; let w = ((dice >> ((dice >> 28u) + 4u)) ^ dice) * 277803737u; return f32(((w >> 22u) ^ w) >> 8u) / 16777216.0; }

@@ -1,4 +1,3 @@
-// Ground and sea from far away: colour from the maps and a little seeded noise. The same rules as planet-clouds/render.rs `ground`.
 @group(1) @binding(6) var t_land: texture_2d_array<f32>;   // two layers a page: height km, relief, rain, temperature; slope east, north, wind, sand
 struct Look { m0: vec4f, m1: vec4f, m2: vec4f, green: vec4f, fall: array<vec4f, 64> }  // spectrum at .4 .5 .6 .7 um to rgb; skyfall by star cosine
 @group(1) @binding(7) var<uniform> K: Look;
@@ -35,7 +34,6 @@ fn sea_light(p: vec3f, d: vec3f, n0: vec3f, L: Land, h: f32, n1: f32, n2: f32, s
   let wat = mix(rgb(vec4f(0.050, 0.022, 0.0025, 0.0004)), rgb(vec4f(0.10, 0.20, 0.10, 0.03)), shallow * 0.7) + foam; let up = sun * mv0 * thru + lit_;
   let s = wat / PI * up + sun * beam * gl + fs * mean_at(0.02, mu0) * 1.4 * (0.3 + 0.7 * thru); return mix(s, rgb(vec4f(0.62, 0.66, 0.60, 0.50)) / PI * up, ice);
 }
-/// Ground from the solid passes under this sky: what they found, lit by star, sky and what cloud lets through.
 fn solid_light(p: vec3f, d: vec3f, g: vec4f, c: vec4f, foot: f32) -> vec3f {
   let n0 = up_at(p); let mu0 = dot(n0, P.star.xyz); let z = max(height_of(p), 0.0); let ts = shade_at(p, z).x; let sun = sun_at(z, mu0); let thru = 1.0 / (1.0 + 0.105 * ts * max(mu0, 0.1)); let lit_ = skyfall(mu0) * (0.35 + 0.65 * thru);
   if (g.a < 0.75) { let body = to_body(p); return sea_light(p, d, n0, land_at(p, 0.0), -1000.0 * g.r, fbm(0u, 11u, 60.0, 0.55, body, foot), 0.0, sun, lit_, thru, exp(-ts * 0.55), mu0, max(dot(n0, -d), 0.02)); }

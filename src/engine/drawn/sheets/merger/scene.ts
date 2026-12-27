@@ -1,21 +1,3 @@
-/**
- * The scene description of a merger (ADR 0003, 0009), shared by both engines: what render() builds
- * round `simulateMerger` (app23.js:L1231–1266).
- *
- * - the **simulation**: `describeMerger` (src/sim/merger.ts): the core track in f64 and the stars'
- *   frames, then the test stars (GPU or CPU kernels);
- * - **each merging galaxy** described as a single galaxy would be (`mergerGalaxyParams`: face-on,
- *   its own seed and variation) and built as one (`buildScene`), carried by its tides;
- * - the **debris**: the test stars as marks (compute/merger-sprites.wgsl), thinned;
- * - **`mWarp`**: one whole spiral drawing per galaxy, torn through the tidal map itself;
- * - the **framing** of a moment: the snapshots `mTime` selects, the frame holding the pair, the scale
- *   `MS.sc`, and each galaxy's camera (`s0 = MS.sc · rmax / 4.2`, R2 = 2 · 4.2 · s0).
- *
- * - the **sky host**: the main parameters' own sky, trails, arrow, jet, streams and overlay star or
- *   artefact (L1234, L1281), described once and placed by the real camera, never by a galaxy's.
- *
- * The lens and shells of the merged scene (L1265–1266) are the other milestones'.
- */
 import type { Params } from '../../lines/params';
 import { Draws } from '../../lines/rng';
 import { randF32 } from '../../../../core/random/rng';
@@ -60,40 +42,23 @@ import { makeVariation, penWeights, type DrawingsMeta, type Variation } from '..
 
 const f = Math.fround;
 
-/** v21's `P.mFit || 0.74`: the fraction of the plate the frame fills (app23.js:L515). */
+// source: app23.js:L515
 export const MERGER_FIT = 0.74;
 
 export interface MergerSceneOptions {
-  /** the galaxy-level draws (spin, pitch, `mergerGalaxyParams`): the engine's own, or v21's (replayed) */
   picks?: MergerPicks;
-  /** the whole picture's variation (the debris's hand and knot pool, spike): v21's, replayed */
   variation?: Variation;
-  /** each galaxy's own scene options: variation, curve and part picks, noise, placement key */
   galaxy?: [SceneOptions, SceneOptions];
-  /** `mWarp`'s whole drawings, by index into the `whole` sheet (v21's replayed picks) */
   mwarp?: [number, number];
-  /**
-   * Re-key the placement: the test stars' draws and the two galaxies' stipple, keeping every
-   * structural choice (the calibration of ADR 0015). The seed by default.
-   */
   placementKey?: number;
-  /** calibration only (negative controls, ADR 0015): every dot's quad scaled by this */
   dotScale?: number;
-  /** the simulated shells of `P.shellsOn`, drawn over the merged scene (app23.js:L1266) */
   shells?: ShellSceneOptions;
-  /**
-   * The lens host's scene options (`P.lensOn`, M9): the options of the unmerged parameters, which
-   * give the lens its pool, noise and own picks (v21's, replayed, in the goldens).
-   */
   lens?: SceneOptions;
-  /** The sky host's scene options (sky catalogue, star picks, overlay home: v21's, replayed). */
   sky?: SceneOptions;
 }
 
-/** `mWarp`: the two whole drawings the tides tear (app23.js:L1260–1264). */
 export interface MWarpDesc {
   drawings: [number, number];
-  /** mirrored: the drawing winds S-wise (`AT.whole.winding[wi] === 'S'`) */
   flip: [boolean, boolean];
 }
 
@@ -101,30 +66,17 @@ export interface MergerScene {
   P: Params;
   meta: DrawingsMeta;
   desc: MergerDesc;
-  /** the whole picture's variation: the debris's hand */
   variation: Variation;
-  /** the knot pool (24) then the dot pool, and each dot tile's size at k = 1 */
   pool: Uint32Array<ArrayBuffer>;
   dotBase: Float32Array<ArrayBuffer>;
-  /** the two merging galaxies' parameters and scenes (built face-on, carried by their tides) */
   galaxyParams: [Params, Params];
   galaxies: [GalaxyScene, GalaxyScene];
-  /**
-   * A merging pair can lens a galaxy behind it (app23.js:L1724, M9): the unmerged parameters as a
-   * scene whose lens is drawn over the merger. Only its lens is used; the plate's camera places it.
-   */
   lensHost?: GalaxyScene;
-  /**
-   * The main parameters' own sky and overlays (v21's render() merger branch calls `parts` with the
-   * main P): a scene without a galaxy, placed by the real camera. Only its sky, vector rows and
-   * overlay stars are used. Absent when the picture asks for none of them.
-   */
   skyHost?: GalaxyScene;
   mwarp: MWarpDesc | null;
   hot: [boolean, boolean];
 }
 
-/** The `whole` drawings `mWarp` may pick: spirals, barred and flocculent (app23.js:L1261). */
 export function mwarpPool(types: readonly string[]): number[] {
   const out: number[] = [];
   types.forEach((t, i) => {
@@ -134,7 +86,6 @@ export function mwarpPool(types: readonly string[]): number[] {
   return out;
 }
 
-/** Whether the main parameters draw anything of their own over a merger: a sky, a part or an overlay. */
 export function needsSkyHost(P: Params): boolean {
   return (
     P.field > 0.02 ||
@@ -158,8 +109,6 @@ export function buildMergerScene(
   const galaxyParams = [0, 1].map((g) => ({
     ...P,
     ...mergerGalaxyParams(P, g as 0 | 1, opts.picks),
-    // the overlay star and artefact are the whole picture's (the sky host's, on the real camera),
-    // not each face-on galaxy's, which v21's galaxies are never asked for (L1281)
     ovStar: 0,
     ovArtefact: 'none',
   })) as [Params, Params];
@@ -202,7 +151,6 @@ export function buildMergerScene(
           ...(opts.placementKey !== undefined ? { placementKey: opts.placementKey } : {}),
         })
       : undefined;
-  // the sky, trails, arrow and overlays of the main parameters (companions stay empty, L1234)
   const skyHost = needsSkyHost(P)
     ? buildScene({ ...P, companions: 0 }, meta, {
         ...opts.sky,
@@ -226,38 +174,25 @@ export function buildMergerScene(
   };
 }
 
-/** One merging galaxy's camera and tides at a moment. */
 export interface GalaxyFraming {
-  /** v21's `VIEW.scale` for this galaxy, `s0 = MS.sc · rmax / 4.2` */
   s0: number;
-  /** the camera's zoom giving that scale (`s0 / 84`) */
   zoom: number;
-  /** the plate px the tidal grid spans, `R2 = 2 · 4.2 · s0` */
   r2: number;
   camera: Camera;
 }
 
-/** Everything a moment fixes: the snapshots, the frame, the scale and each galaxy's camera. */
 export interface MergerFraming {
   sel: SnapSelect;
   frame: MergerFrame;
-  /** the cores' positions, blended (f64) */
   cores: [[number, number, number], [number, number, number]];
-  /** plate px per galaxy unit (`MS.sc`) and the frame's centre in the view frame */
   sc: number;
   fcx: number;
   fcy: number;
-  /** the frame centre's depth in the view frame (the perspective's zero, ADR 0084) */
   fcz: number;
-  /** `MS.scale`, `sc · 0.3`: the dots of mWarp's drawings */
   scale: number;
   galaxies: [GalaxyFraming, GalaxyFraming];
 }
 
-/**
- * The framing at `mTime` for the main camera and zoom, from the star-dependent frames (`frameOf`
- * at the chosen moment and at the horizon's end, from the stars' distances).
- */
 export function mergerFraming(
   scene: MergerScene,
   zoom: number,
@@ -270,7 +205,6 @@ export function mergerFraming(
   const cores = blendCores(track, sel);
   const cam = cameraOf(P, zoom);
   const R = rotationOf(cam);
-  // view(x, y, z) of the frame's centre (app23.js:L500, L514)
   const [x, y, z] = frame.c;
   const xr = x * R.cz - y * R.sz;
   const yr = x * R.sz + y * R.cz;
@@ -293,12 +227,6 @@ export function mergerFraming(
   return { sel, frame, cores, sc, fcx, fcy, fcz, scale: sc * 0.3, galaxies };
 }
 
-/**
- * The optical depth of a merger's two discs between an overlay star and the viewer (ADR 0086), for
- * the sky host's star. The star's scene point is placed in the merger's frame by the framing's scale,
- * and each disc is the plane through its core with its own spin normal, seen in its own units
- * (a galaxy drawn at `rmax / 4.2` merger units per unit): `discTau` of each, summed.
- */
 export function mergerOccluder(
   scene: MergerScene,
   fr: MergerFraming,
@@ -329,29 +257,14 @@ export function mergerOccluder(
   };
 }
 
-/**
- * The perspective of a merger's debris (ADR 0084), per unit of the merger's own frame: the galaxy's
- * `GALAXY_PERSP` is per galaxy unit (84 plate px at zoom 1), so per merger unit it is that times
- * `sc / (84 zoom)`. 0 without `depthAuto`.
- */
 export function mergerPersp(P: Params, fr: MergerFraming, zoom: number): number {
   return P.depthAuto > 0 ? (GALAXY_PERSP * fr.sc) / (UNIT_SCALE * zoom) : 0;
 }
 
-/** `orbitAuto` (ADR 0124): tidal dwarfs per galaxy, and the value of an empty slot. */
-/** the stars a galaxy offers as dwarf seeds (eight aims round the disc), and the most a tail keeps */
 export const DWARFS_PER_GALAXY = 8;
 export const NO_DWARF = 0xffffffff;
 const dwarfCache = new WeakMap<object, number[]>();
 
-/**
- * The stars that may seed a tidal dwarf, three per disc galaxy (a sentinel for an elliptical): out
- * in the disc's outer third, one on the side facing the other galaxy (the near tail's), one on the
- * far side (the counter-tail's) and one a quarter turn round, where the stars the encounter strips
- * start. A tail therefore never has more than three dwarfs; whether it has one depends on the
- * encounter (tests/unit/dwarfs.test.ts measures how often). The choice is the engine's own draws
- * on the sprite stream, so both engines read the same ids.
- */
 export function dwarfIds(desc: MergerDesc, hot: readonly [boolean, boolean]): number[] {
   const hit = dwarfCache.get(desc);
   if (hit) return hit;
@@ -372,8 +285,6 @@ export function dwarfIds(desc: MergerDesc, hot: readonly [boolean, boolean]): nu
       sx * G.e1[0] + sy * G.e1[1] + sz * G.e1[2],
     );
     const quarter = randF32(desc.key, Stream.mergerSprites, g, 231) < 0.5 ? 1 : -1;
-    // eight aims, nearest the other galaxy first: the near tail's side, the far side, a quarter turn
-    // each way, then the eighths in between; a tail keeps the first three of its own that are in it
     const aim = [
       phi,
       phi + Math.PI,
@@ -395,7 +306,6 @@ export function dwarfIds(desc: MergerDesc, hot: readonly [boolean, boolean]): nu
             Math.atan2(Math.sin(th - (aim[k] ?? 0)), Math.cos(th - (aim[k] ?? 0))),
           );
           if (dth > 0.39) continue;
-          // the outermost star of the sector: it goes furthest out, to the tail's tip
           const u =
             1 - (S.ic[i * 4 + 2] ?? 0) + 1e-3 * randF32(desc.key, Stream.mergerSprites, i, 230);
           if (u < bestU) {
@@ -432,7 +342,6 @@ export function hostsDwarfs(P: Params, hot: readonly [boolean, boolean]): boolea
   return randF32(P.seed, Stream.mergerSprites, 0x7fff0000, 232) < DWARF_MERGER_FRAC;
 }
 
-/** The values of the `MView` uniform of compute/merger-sprites.wgsl. */
 function dwarfUniform(scene: MergerScene): Record<string, number> {
   const ids =
     scene.P.orbitAuto > 0 && scene.P.mergeAuto > 0 && hostsDwarfs(scene.P, scene.hot)
@@ -453,7 +362,6 @@ export function mergerViewUniform(
   const cam = cameraOf(P, zoom);
   const v = viewDesc(cam, 0, desc.total, 0);
   const core = (g: number) => [...fr.cores[g as 0 | 1].map(f), f(desc.gals[g]?.rmax ?? 1.7)];
-  // ADR 0093: how far apart the galaxies are, in their radii (the stage of the merger)
   const mauto = P.mergeAuto > 0;
   const c0 = fr.cores[0];
   const c1 = fr.cores[1];
@@ -476,7 +384,6 @@ export function mergerViewUniform(
     c1: core(1),
     pa0: F0.pa,
     pa1: F1.pa,
-    // 2 with `orbitAuto` too (ADR 0116): tidal dwarfs weighted to the tail tips
     mauto: mauto ? (P.orbitAuto > 0 ? 2 : 1) : 0,
     stage: f(sep),
     cos_i: v.cos_i as number,
@@ -513,10 +420,6 @@ export function mergerViewUniform(
   };
 }
 
-/**
- * `mWarp`'s two whole drawings as placed vector drawings (app23.js:L1260–1264): a drawing each, at
- * the identity matrix, torn through the tidal map itself, pen scale 0.9 and 0.75.
- */
 export function mwarpDesc(scene: MergerScene): VectorDesc | null {
   const mw = scene.mwarp;
   if (!mw) return null;
@@ -534,7 +437,6 @@ export function mwarpDesc(scene: MergerScene): VectorDesc | null {
     caps.push(nCap);
     dots.push(nDot);
     blobs.push(nBlob);
-    // every warped drawing is densified (L1202): the densified piece count
     nCap += lib.table[o + 7] ?? 0;
     nDot += lib.table[o + 3] ?? 0;
     nBlob += lib.table[o + 5] ?? 0;
@@ -558,7 +460,6 @@ export function mwarpDesc(scene: MergerScene): VectorDesc | null {
   };
 }
 
-/** The view of `mWarp`'s drawings: their instance rows and the uniform (no streams). */
 export function mwarpView(scene: MergerScene, D: VectorDesc, fr: MergerFraming): VectorView {
   const mw = scene.mwarp;
   if (!mw) throw new Error('no mWarp');
@@ -570,7 +471,6 @@ export function mwarpView(scene: MergerScene, D: VectorDesc, fr: MergerFraming):
     const o = i * VINST_WORDS;
     fl.set([1, 0, 0, 1], o);
     fl[o + 6] = f(ps[i] ?? 1);
-    // the dots' and blobs' scale is the tidal map's (`WF.scale`, L1196)
     fl[o + 7] = f(fr.scale);
     fl[o + 8] = i;
     fl[o + 9] = mw.flip[i as 0 | 1] ? 1 : 0;
@@ -603,7 +503,6 @@ export function mwarpView(scene: MergerScene, D: VectorDesc, fr: MergerFraming):
   };
 }
 
-/** `frameOf` from the star distances read back at the chosen moment and at the horizon's end. */
 export function framesFromRadii(
   scene: MergerScene,
   chosen: ArrayLike<number>,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blueNoiseRanks, BLUE_NOISE_SIZE } from '../../../src/generated/blue-noise';
+import { blueNoiseRanks, BLUE_NOISE_SIZE } from '../../../src/generated/blue-noise.gen';
 
 describe('march step blue noise', () => {
   const n = BLUE_NOISE_SIZE;

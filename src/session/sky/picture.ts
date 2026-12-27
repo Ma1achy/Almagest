@@ -24,12 +24,11 @@ export function divideSky(list: Seen[], store: Found, own: number, held: number[
   return { coming, fadeUntilMs, weights: w.points, rows: order.map(i => list[i]!), rowWeights: order.map(i => w.rows[i]!), magnitudeR };
 }
 
-/** What the last sky was drawn from, for the views that explain it. */
 export interface Pictured {
   view: View; list: readonly Seen[]; full: ReadonlySet<string>; magnitudeR: ArrayLike<number>; knownMagnitude: number;
-  /** Share of each galaxy's light drawn as a point, by its place in the list. */ points: ArrayLike<number>;
-  /** Share drawn as a profile. */ profiles: ReadonlyMap<string, number>;
-  /** Rows in the sky's buffer. */ rows: ReadonlyMap<string, number>;
+    points: ArrayLike<number>;
+    profiles: ReadonlyMap<string, number>;
+    rows: ReadonlyMap<string, number>;
 }
 
 export class Picture {

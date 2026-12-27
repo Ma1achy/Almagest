@@ -8,7 +8,7 @@ import { grainsAt } from '../discs/grains';
 
 export function birthDisc(massSuns: number, ageGyr: number, elements: Inventory) {
   // source: Lynden-Bell & Pringle similarity solution for viscosity proportional to radius.
-  // Model priors: initial disc 5% of host, viscous time 1 Myr, scale 50 AU at 3 Myr (young-disc BASE).
+  // source: ESTIMATE, young-disc BASE (5% host, 1 Myr, 50 AU at 3 Myr)
   // Freeze the formation record at dispersal, typical disc life ~3 Myr (Haisch et al. 2001, from memory).
   const ageMyr = Math.min(3, ageGyr * 1000), spread = 1 + ageMyr;
   const hostKg = massSuns * SUN_KG, massKg = .05 * hostKg / Math.sqrt(spread), scaleAu = 50 * spread / 4;
@@ -30,7 +30,6 @@ export function discAt(disc: BirthDisc, radiusAu: number) {
   const temperatureK = freezeK.water * Math.sqrt(disc.waterLineAu / radiusAu);
   const surfaceKgM2 = disc.massKg * det.exp(-radiusAu / scaleAu) / (2 * Math.PI * scaleAu * radiusAu * AU ** 2);
   // source: isothermal hydrostatic disc, P0 = gas column * sound speed * orbital frequency / sqrt(2π).
-  // Ideal gas constant (SI), molecular hydrogen and atomic helium dominate particle count.
   const particlesMolKg = 1000 * (gas.H / 2.016 + gas.He / 4.0026);
   const soundMs = Math.sqrt(8.314462618 * temperatureK * particlesMolKg / totalMass(gas));
   const frequency = Math.sqrt(G * hostKg / det.whole(radiusAu * AU, 3));

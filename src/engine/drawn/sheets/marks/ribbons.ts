@@ -23,14 +23,8 @@ import { penWeights, type Variation } from '../../lines/variation';
 
 const f = Math.fround;
 
-/** Curve flags. */
 export const CurveFlag = { taper: 1, stretch: 2, pieces: 4, edgeAlpha: 8, dim: 16 } as const;
 
-/**
- * `spiralLit` (ADR 0130): the curves that draw the galaxy's own starlight, which dim with
- * inclination by the disc's law. Dust (lanes, wisps) is not light, and jets, streams, tails and
- * shells lie outside the disc.
- */
 export const DIM_ROLES: ReadonlySet<string> = new Set([
   'arm',
   'arm-piece',
@@ -42,7 +36,6 @@ export const DIM_ROLES: ReadonlySet<string> = new Set([
   'outline',
 ]);
 
-/** Whether a galaxy's line-work and placed drawings dim with inclination (`spiralLit`, not a flat Sérsic). */
 export function dimsLines(P: Params): boolean {
   return P.spiralLit > 0 && !(P.sersicN > 0 && P.bulge >= 0.95);
 }
@@ -64,7 +57,6 @@ const u32Layout = (
   })),
 });
 
-/** One curve: the `Curve` struct of ribbons.wgsl. */
 export const CURVE_LAYOUT: StructLayout = u32Layout('Curve', 48, 4, [
   ['first', 'u32'],
   ['n', 'u32'],
@@ -81,7 +73,6 @@ export const CURVE_LAYOUT: StructLayout = u32Layout('Curve', 48, 4, [
 ]);
 export const CURVE_WORDS = CURVE_LAYOUT.size / 4;
 
-/** A curve measured in the view tier: the `CurveState` struct of ribbons.wgsl. */
 export const CURVE_STATE_LAYOUT: StructLayout = u32Layout('CurveState', 32, 4, [
   ['tot', 'f32'],
   ['cw', 'f32'],
@@ -89,13 +80,11 @@ export const CURVE_STATE_LAYOUT: StructLayout = u32Layout('CurveState', 32, 4, [
   ['reps', 'u32'],
   ['base', 'u32'],
   ['alpha', 'f32'],
-  // the ink's width factor for the curve's depth (ADR 0084), 1 without `persp`
   ['dk', 'f32'],
   ['pad1', 'u32'],
 ]);
 export const CURVE_STATE_WORDS = CURVE_STATE_LAYOUT.size / 4;
 
-/** One hatch: the `Hatch` struct of ribbons.wgsl (./lanes.ts `Hatch`). */
 export const HATCH_LAYOUT: StructLayout = u32Layout('Hatch', 48, 4, [
   ['a', 'u32'],
   ['b', 'u32'],
@@ -112,7 +101,6 @@ export const HATCH_LAYOUT: StructLayout = u32Layout('Hatch', 48, 4, [
 ]);
 export const HATCH_WORDS = HATCH_LAYOUT.size / 4;
 
-/** The `Rib` uniform's fields, in order (ribbons.wgsl). */
 const RIB_FIELDS = [
   ['n_points', 'u32'],
   ['n_curves', 'u32'],
@@ -132,10 +120,8 @@ const RIB_FIELDS = [
   ['pad0', 'u32'],
 ] as const;
 
-/** The `Rib` uniform's values by field, typed from its layout (`ribUniform`). */
 export type RibUniform = { [K in (typeof RIB_FIELDS)[number][0]]: number };
 
-/** A textured ribbon segment, written by `expand`: the `RibbonSeg` struct (plate units). */
 export const RIBBON_SEG_LAYOUT: StructLayout = {
   name: 'RibbonSeg',
   size: 48,
@@ -150,7 +136,6 @@ export const RIBBON_SEG_LAYOUT: StructLayout = {
 };
 export const RIBBON_SEG_WORDS = RIBBON_SEG_LAYOUT.size / 4;
 
-/** A pen-line capsule, written by `hatch_caps`: the `Capsule` struct (plate units). */
 export const CAPSULE_LAYOUT: StructLayout = {
   name: 'Capsule',
   size: 32,
@@ -166,14 +151,11 @@ export const CAPSULE_LAYOUT: StructLayout = {
 };
 export const CAPSULE_WORDS = CAPSULE_LAYOUT.size / 4;
 
-/** A vector sheet as GPU tables: per drawing [seg_first, seg_n, dot_first, dot_n, blob_first, blob_n, 0, 0]. */
 export interface PackedPen {
   table: Uint32Array<ArrayBuffer>;
-  /** per segment (ax, ay, bx, by), tile units */
   segs: Float32Array<ArrayBuffer>;
   /** per dot (x, y, r, hash): hash = |round(997x + 131y)| (expandVector, app23.js:L1215) */
   dots: Float32Array<ArrayBuffer>;
-  /** per blob (cx, cy, rx, ry), (cos θ, sin θ, hash, 0): hash = |round(991 cx)| (L1217) */
   blobs: Float32Array<ArrayBuffer>;
 }
 
@@ -222,7 +204,6 @@ export function packPen(sheet: VectorSheet | undefined): PackedPen {
   };
 }
 
-/** Every stroke's pieces in one table, (x, y, size, tile) each; per row, its first piece and count. */
 export function packPieces(strokes: StrokesMeta | undefined): {
   table: Float32Array<ArrayBuffer>;
   first: number[];
@@ -243,11 +224,9 @@ export interface RibbonDesc {
   curves: Curve[];
   lanes: DustLanes;
   nPoints: number;
-  /** 4 floats per point (x, y, z, screen): galaxy frame, or (x, y, 0, 1) in screen space */
   points3: Float32Array<ArrayBuffer>;
   nCurves: number;
   curveBuf: ArrayBuffer;
-  /** textured segments, and the pieces' slot capacity at the largest zoom */
   nSegs: number;
   pieceCap: number;
   pieces: Float32Array<ArrayBuffer>;
@@ -257,27 +236,21 @@ export interface RibbonDesc {
   nHDots: number;
   nHBlobs: number;
   pen: PackedPen;
-  /** lane points in points3, and the carving segments' first points */
   laneFirst: number;
   nLane: number;
   carve: Uint32Array<ArrayBuffer>;
   nCarve: number;
-  /** v21's LR at zoom 1, the carving width (px) and probabilities */
   laneR: number;
   carveW: number;
   carveP: number;
-  /** `lines`, for the edge-on stroke's alpha */
   lines: number;
   penLine: number;
   sheetW: number;
   sheetH: number;
-  /** pieces of the strokes sheet, per row (the lens sizes its branch slots from them, M9) */
   strokePieces: number[];
-  /** the scene's noise field (the wobble of ribbons, pieces and hatches) */
   noise: NoiseField;
 }
 
-/** The model tier's line-work for a galaxy at an inclination (only its `incE` bucket matters). */
 export function describeRibbons(
   P: Params,
   V: Variation,
@@ -288,7 +261,6 @@ export function describeRibbons(
   noise: NoiseField = packNoise(),
   key: number = P.seed,
   dustPicks?: DustPicks,
-  /** more curves, drawn with these (a shell galaxy's arcs, M8) */
   extra: readonly Curve[] = [],
 ): RibbonDesc {
   const C = [...curves(P, V, strokes, incl, picks, noise), ...extra];
@@ -300,7 +272,6 @@ export function describeRibbons(
   const sheetH = strokes?.h ?? 64;
 
   const pts: Vec3[] = [];
-  // the points that are screen-space offsets, by index in `pts` (ADR 0073)
   const screen = new Set<number>();
   const curveBuf = new ArrayBuffer(Math.max(1, C.length) * CURVE_LAYOUT.size);
   const cu = new Uint32Array(curveBuf);
@@ -313,8 +284,6 @@ export function describeRibbons(
     const thick = strokes?.thick[c.k] ?? 10;
     const np = pcs.count[c.k] ?? 0;
     const pieces = np > 0 && !c.stretch;
-    // the pieces' slots: enough repeats for the curve's 3D length at the largest zoom (a
-    // projection never lengthens a curve), plus a margin for rounding
     let L3 = 0;
     for (let j = 1; j < c.pts.length; j++) {
       const a = c.pts[j - 1] ?? [0, 0, 0];
@@ -425,7 +394,6 @@ export function describeRibbons(
   };
 }
 
-/** The `Rib` uniform for a view. */
 export function ribUniform(R: RibbonDesc, cam: Camera, P: Params, nDotPool: number): RibUniform {
   return {
     n_points: R.nPoints,
@@ -439,9 +407,6 @@ export function ribUniform(R: RibbonDesc, cam: Camera, P: Params, nDotPool: numb
     pen_line: f(R.penLine),
     wobble: wobbleAmplitude(P.distort),
     zoom: f(cam.zoom),
-    // the edge-on stroke's alpha, lines·clamp((incE − 72)/18, 0, 1), is continuous inside an incE
-    // bucket, so it is a view-tier number; whether the stroke exists is the bucket's. v21 used
-    // the raw incl, unclamped (app23.js:L788): a deliberate deviation, ADR 0073
     edge_alpha: f(edgeOnAlpha(R.lines, cam.incl)),
     sheet_w: R.sheetW,
     sheet_h: R.sheetH,
@@ -450,12 +415,6 @@ export function ribUniform(R: RibbonDesc, cam: Camera, P: Params, nDotPool: numb
   };
 }
 
-/** The stipple's dust culls for a view (project.wgsl `Culls`), without the points. */
-/**
- * The least share of a galaxy's stars the dust lets through when `dustAuto` is on (ADR 0080): the
- * natural dust lane dims the midplane, it does not empty it, so the strokes drawn along an edge-on
- * disc thicken it. 0 (a lane that can empty, v21's) when `dustAuto` is off.
- */
 export const NATURAL_TAU_FLOOR = 0.5;
 
 /**
@@ -464,7 +423,6 @@ export const NATURAL_TAU_FLOOR = 0.5;
  * 0 face-on and edge-on (the midplane hatches are the lane there).
  */
 export const BAR_LANE_TILT_R = 2;
-/** and the lane cull's share dropped, 0.7 in v21: stars behind the lane are dimmed, not a slab of them */
 export const BAR_LANE_P = 0.6;
 export function barLaneExtra(P: Params, incl: number): number {
   const e = incE(incl);
@@ -487,7 +445,6 @@ export function cullsUniform(R: RibbonDesc | null, cam: Camera, P: Params, key: 
     wobble: wobbleAmplitude(P.distort),
     pen_dot: f(penWeights(P.pen).dot),
     tau_floor: P.dustAuto > 0 ? NATURAL_TAU_FLOOR : 0,
-    // `spiralLit` (ADR 0130): the view tier dims the disc and the bulge with inclination
     incl_dim: P.spiralLit > 0 ? 1 : 0,
   };
 }

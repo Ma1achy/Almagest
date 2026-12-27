@@ -1,17 +1,15 @@
-// The old maker's own text (cloud/other-life 6fc4f4dc8, photoreal/tools/objects/other-life/chem.ts). Do not edit; ask it from outside.
-// The table of chemistries: what each kind of life is dissolved in, how hot and pressed it may be, what feeds it, what it builds with and how fast it lives. fit() asks one place for one row.
-// Labels: KNOWN measured on Earth; GUESS in print by others; OURS. Numbers marked ~ are from memory (PRIOR) unless the document names a source.
+// source: cloud/other-life 6fc4f4dc8 other-life/chem.ts
 export type Energy = 'light' | 'redox' | 'heat' | 'field' | 'charge' | 'brine';
 /** Dissolver: melts at, and boils at 1 bar, K; heat of vaporising J/mol; critical point K and bar. `none`: the living thing needs no liquid. */
-export interface Solvent { id: string; melt: number; boil: number; vap: number; critT: number; critP: number; /** How thick it runs, Pa s, where that rules its speed. */ tar?: (T: number) => number }
+export interface Solvent { id: string; melt: number; boil: number; vap: number; critT: number; critP: number;   tar?: (T: number) => number }
 export const SOLVENTS: Record<string, Solvent> = {
   water: { id: 'water', melt: 273, boil: 373, vap: 40700, critT: 647, critP: 221 }, ammonia: { id: 'ammonia', melt: 195, boil: 240, vap: 23300, critT: 405, critP: 113 }, methane: { id: 'methane', melt: 91, boil: 112, vap: 8200, critT: 191, critP: 46 }, silicone: { id: 'silicone', melt: 223, boil: 760, vap: 75000, critT: 900, critP: 12 }, sulphur: { id: 'sulphur', melt: 388, boil: 718, vap: 45000, critT: 1314, critP: 207, tar: T => tar(T) }, brine: { id: 'brine', melt: 252, boil: 382, vap: 41000, critT: 670, critP: 250 }, carbonic: { id: 'carbonic', melt: 217, boil: 195, vap: 15300, critT: 304, critP: 74 }, none: { id: 'none', melt: 0, boil: 1e9, vap: 1e5, critT: 1e9, critP: 1e9 },
 };
 export interface Chem {
-  id: string; solvent: string; /** Working body heat, K: holds together below `to`, moves above `from`. */ from: number; best: number; to: number; /** Pressure, bar. */ low: number; high: number; eats: Energy[];
+  id: string; solvent: string; /** Working body heat, K: holds together below `to`, moves above `from`. */ from: number; best: number; to: number;   low: number; high: number; eats: Energy[];
   /** Building stuff: stiffness and strength Pa, density kg/m3, index of light. */ stiff: number; strong: number; dense: number; index: number;
   /** Speed of living beside a warm animal of the same size at 310 K: `quick` at the best heat, falling by Arrhenius with `barrier` eV. */ quick: number; barrier: number;
-  /** What it cannot bear, bar: water breaks silicon chains, oxygen burns cold life. */ spoils?: { gas: 'steam' | 'oxygen'; over: number }; /** Ions per m3 that a body of charged dust needs. */ ions?: number; waste: string; known: string; guess: string; ours: string;
+    spoils?: { gas: 'steam' | 'oxygen'; over: number }; /** Ions per m3 that a body of charged dust needs. */ ions?: number; waste: string; known: string; guess: string; ours: string;
 }
 export const CHEMS: Chem[] = [
   { id: 'water-carbon', solvent: 'water', from: 258, best: 310, to: 395, low: 0.006, high: 1100, eats: ['light', 'redox'], stiff: 1e8, strong: 1e7, dense: 1050, index: 1.38, quick: 1, barrier: 0.65, waste: 'carbon dioxide, dung', known: 'all life we know', guess: '-', ours: 'nothing; here so that worlds can be compared' },
@@ -26,10 +24,9 @@ export const CHEMS: Chem[] = [
 export const chem = (id: string): Chem => { const c = CHEMS.find(c => c.id === id); if (!c) throw new Error('no chemistry ' + id); return c; };
 /** A place as life meets it. T: mean, swing: half the change from day to night, K; p bar; share of each dissolver on hand 0..1; watts per m2 of each food; gases in bar; ions per m3. */
 export interface Site { T: number; swing: number; p: number; has: Record<string, number>; feeds: Partial<Record<Energy, number>>; steam?: number; oxygen?: number; ions?: number; g: number }
-/** Boiling point at a pressure (Clausius and Clapeyron), and the span where the dissolver is liquid, or dense above its critical point. */
+// source: Clausius-Clapeyron
 export function span(s: Solvent, p: number): [number, number] | null { if (s.id === 'none') return [0, 1e9]; if (s.id === 'carbonic') return p >= s.critP ? [s.critT, 1e3] : null; const b = 1 / (1 / s.boil - 8.314 * Math.log(Math.max(1e-12, p)) / s.vap), top = p >= s.critP ? s.critT : Math.min(b, s.critT); return top > s.melt ? [s.melt, top] : null; }
-export interface Fit { ok: boolean; why: string; /** Share of a day it can move. */ awake: number; /** Speed of living at the best hour, beside a warm animal. */ pace: number; /** Heat of the body then. */ T: number }
-/** Can THIS chemistry live here? Says why not. */
+export interface Fit { ok: boolean; why: string;   awake: number;   pace: number;   T: number }
 export function fit(c: Chem, s: Site): Fit {
   const no = (why: string): Fit => ({ ok: false, why, awake: 0, pace: 0, T: s.T }), v = SOLVENTS[c.solvent]!; if (s.p < c.low) return no('the air is too thin'); if (s.p > c.high) return no('the pressure is too great'); if (c.ions !== undefined && (s.ions ?? 0) < c.ions) return no('too few ions to charge its dust');
   if (c.solvent !== 'none' && !((s.has[c.solvent] ?? 0) > 0)) return no(`there is no ${c.solvent}`); const l = span(v, s.p); if (!l) return no(`${c.solvent} is never liquid at this pressure`); const lo = Math.max(l[0], c.from), hi = Math.min(l[1], c.to); if (hi <= lo) return no(`${c.solvent} boils before the body works`);
@@ -37,11 +34,10 @@ export function fit(c: Chem, s: Site): Fit {
   if (c.spoils && (s[c.spoils.gas] ?? 0) > c.spoils.over) return no(`${c.spoils.gas} breaks it down`); const food = c.eats.reduce((a, e) => a + (s.feeds[e] ?? 0), 0); if (food < 0.02 * c.quick) return no('there is not enough to eat'); return { ok: true, why: '', awake: n / N, pace: best, T };
 }
 const kB = 8.617e-5;
-/** Speed of living against a warm animal of the same size: Arrhenius below the best heat, lost quickly near the top (form KNOWN, Gillooly and others 2001; barriers of other chemistries OURS). */
+// source: Gillooly et al. 2001 (form), ESTIMATE (non-carbon barriers)
 export const speed = (c: Chem, T: number): number => c.quick * (T > c.best ? Math.max(0, 1 - ((T - c.best) / Math.max(1, c.to - c.best)) ** 2) : Math.exp(-c.barrier / kB * (1 / T - 1 / c.best))) / (1 + (SOLVENTS[c.solvent]!.tar?.(T) ?? 0));
 /** Seconds of its life in one second of ours at a size, kg: time goes as mass to the quarter. Film speed that makes it look like a dog walking is 1 over this. */
 export const pace = (c: Chem, T: number, kg: number): number => speed(c, T) * (30 / Math.max(1e-9, kg)) ** 0.25;
-/** All life a place allows, most active first. Empty: a dead world. The switch is off unless told. */
 export const living = (s: Site, imaginedLife = false): { chem: Chem; fit: Fit }[] => CHEMS.filter(c => imaginedLife || c.id === 'water-carbon').map(c => ({ chem: c, fit: fit(c, s) })).filter(x => x.fit.ok).sort((a, b) => b.fit.pace * b.fit.awake - a.fit.pace * a.fit.awake);
-/** Thickness of liquid sulphur, Pa s, by kelvin (SEARCH: .007 at 430 K, 92 at 460 K, falls again above; joined in log). */
+// source: liquid sulphur viscosity 0.007 Pa s at 430 K, 92 at 460 K
 export const tar = (T: number): number => { const q: [number, number][] = [[388, -1.92], [430, -2.15], [436, 0.3], [446, 1.6], [460, 1.96], [520, 1.2], [600, 0.0], [700, -1.0]]; for (let i = 1; i < q.length; i++) if (T <= q[i]![0]) { const [a, b] = [q[i - 1]!, q[i]!], t = Math.max(0, (T - a[0]) / (b[0] - a[0])); return 10 ** (a[1] + (b[1] - a[1]) * t); } return 0.1; };

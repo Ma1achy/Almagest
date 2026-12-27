@@ -1,17 +1,17 @@
-import { type V3, unit, across, cross, spin, len, angle, scale } from './orbits/vec';
+import { type Vector3, unit, across, cross, spin, len, angle, scale } from './orbits/vec';
 import { type FramePosition, type Frame, convertVector, separationPc, commonFrame, move } from '../core/camera/frames';
 import { gone } from './gone';
 
-export type Rows = [V3, V3, V3];
-export interface Point { eye: FramePosition; back: V3; nearPc: number }
-export function directionIn(v: V3, from: Frame, to: Frame) {
+export type Rows = [Vector3, Vector3, Vector3];
+export interface Point { eye: FramePosition; back: Vector3; nearPc: number }
+export function directionIn(v: Vector3, from: Frame, to: Frame) {
   return unit(convertVector(v, from, to));
 }
-export function arc(from: V3, to: V3, t: number, pole = across(from)) {
+export function arc(from: Vector3, to: Vector3, t: number, pole = across(from)) {
   const normal = cross(from, to);
   return spin(from, len(normal) > 0 ? unit(normal) : pole, angle(from, to) * t);
 }
-export function upright([right, , back]: Rows, next: V3): Rows {
+export function upright([right, , back]: Rows, next: Vector3): Rows {
   const normal = cross(back, next);
   const x = spin(right, len(normal) > 0 ? unit(normal) : right, angle(back, next));
   const down = unit(cross(next, x));

@@ -1,9 +1,8 @@
-// Night vision (engine/camera/senses/night/palette.ts): the picture's light as single electrons, and the phosphor or the screen that shows them. Entry points share one set of bindings.
 struct Night {
   size: vec2f, shrink: f32, packs: f32,
-  frees: vec3f, read: f32,         // electrons a picture from 1 nMgy; noise at reading, electrons
+  frees: vec3f, read: f32,
   field: vec4f,                    // middle and half width of the round picture, radius of the halo, pixels
-  tint: vec3f, most: f32,          // light of the phosphor; the highest gain, levels an electron
+  tint: vec3f, most: f32,
   picture: u32, cell: f32, halo: f32, camcorder: f32,
   arcsec2: f32, stop: f32, key: f32, spare: f32,
 }
@@ -18,7 +17,6 @@ fn unpacked(w: u32) -> vec3f {
   let scale = bitcast<f32>((((w >> 24u) & 127u) + 69u) << 23u);
   return vec3f(f32((w >> 16u) & 255u), 0.5 * f32(((w >> 8u) & 255u) | (((w >> 31u) & 1u) << 8u)), f32(w & 255u)) * scale;
 }
-// Electrons that the light of a pixel frees in one picture.
 fn freed(p: vec2u) -> f32 {
   let i = p.y * u32(night.size.x) + p.x;
   if (night.packs > 0.5) { return dot(unpacked(bitcast<u32>(flux[i >> 2u][i & 3u])), night.frees); }
@@ -34,8 +32,6 @@ fn freed(p: vec2u) -> f32 {
 }
 
 fn shown(x: f32) -> f32 { return 1.0 - exp(-max(x, 0.0)); }
-// The gain that brings the mean of what the tube shows to its key, no higher than it goes. A channel that is full counts as full and no more, so a lamp pulls the gain down without blinding the rest.
-// From the bins of the light meter's last reading, moved by how far the exposure has followed it.
 fn gain_now() -> f32 {
   let follows = select(1.0, metered[6] / metered[14], metered[14] > 0.0 && metered[6] > 0.0);
   let one = night.arcsec2 * night.cell * night.cell * (night.frees.x + night.frees.y + night.frees.z) * follows;
@@ -66,7 +62,6 @@ fn chance(p: vec2u, n: u32) -> vec2f {
   return (vec2f(v.xy >> vec2u(8u)) + 0.5) / 16777216.0;
 }
 fn bell(u: vec2f) -> f32 { return sqrt(-2.0 * log(u.x)) * cos(6.2831853 * u.y); }
-// How many come where `mean` are due: counted one by one while they are few.
 fn counted(mean: f32, u: vec2f) -> f32 {
   if (mean > 24.0) { return max(round(mean + sqrt(mean) * bell(u)), 0.0); }
   var p = exp(-mean);
@@ -87,7 +82,6 @@ fn srgb_of(x: vec3f) -> vec3f { let v = saturate(x); return select(1.055 * pow(v
   }
   let r = length(v.at.xy - night.field.xy) / night.field.z;
   if (r >= 1.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
-  // Electrons that the plate throws back fall in an even disc about where they struck.
   var back = 0.0;
   var parts = 0.0;
   for (var y = -3; y <= 3; y++) { for (var x = -3; x <= 3; x++) {
@@ -99,7 +93,6 @@ fn srgb_of(x: vec3f) -> vec3f { let v = saturate(x); return select(1.055 * pow(v
   } }
   let own = freed(min(vec2u((vec2f(cell) + 0.5) * night.cell), vec2u(night.size) - 1u));
   let due = mix(own, back / parts, night.halo) * one * (1.0 - 0.3 * r * r);
-  // The eye and the phosphor hold the last three pictures.
   let n = 0.5 * counted(due, chance(cell, night.picture)) + 0.3 * counted(due, chance(cell, night.picture - 1u)) + 0.2 * counted(due, chance(cell, night.picture - 2u));
   return vec4f(srgb_of(night.tint * shown(n * v.gain) * (1.0 - smoothstep(0.975, 1.0, r))), 1.0);
 }

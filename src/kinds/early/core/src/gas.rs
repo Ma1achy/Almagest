@@ -1,11 +1,10 @@
-//! cloud/early-universe glow_view.py, by line: a block of the web's gas round a source, and how far its light has cleared the gas in every direction. The page's shader marches it (first-gas.wgsl); `march` is the same in numbers.
+// source: cloud/early-universe glow_view.py
 use crate::fft::{fast_len, Volume};
 use crate::noise::{fbm, ridge};
 use std::f64::consts::PI;
 
 pub const ALPHA_B: f64 = 1.43e-13;
 
-/// scipy's gaussian_filter, edges mirrored about the half point ("reflect"), four widths of reach.
 pub fn blur(g: &mut Vec<f32>, n: usize, sigma: f64) {
     let r = (4.0 * sigma + 0.5) as i64;
     let w: Vec<f64> = (-r..=r).map(|x| (-0.5 * (x as f64 / sigma).powi(2)).exp()).collect();
@@ -32,9 +31,7 @@ fn tri(g: &[f32], n: usize, p: [f64; 3]) -> f64 {
     let face = |c: usize| (at(0, 0, c) * (1.0 - f[0]) + at(1, 0, c) * f[0]) * (1.0 - f[1]) + (at(0, 1, c) * (1.0 - f[0]) + at(1, 1, c) * f[0]) * f[1];
     face(0) * (1.0 - f[2]) + face(1) * f[2]
 }
-/// A source in the block: its place, the cloud round it (core), the finer threads (det: strength and scale), and the seed of these.
 pub struct Site { pub src: [f64; 3], pub core: [f64; 5], pub det: [f64; 2], pub seed: i64 }
-/// Density with threads and clumps finer than the block's cells.
 pub fn gas(g: &[f32], n: usize, p: [f64; 3], s: &Site, octaves: f64) -> f64 {
     let mut d = tri(g, n, p);
     let c = &s.core;
@@ -76,9 +73,8 @@ pub fn fronts(g: &[f32], n: usize, s: &Site, n0: f64, l: f64, q: f64, t: f64, cl
     out
 }
 
-/// Growth at which each cell of a box of linear density today lies in a bubble of clear gas (gas.py bubble_growth). `radii`; `need`: for each, the density asked for at each of `growth` (thresholds of the old program); `clock`: raw and true.
+// source: cloud/early-universe gas.py (bubble_growth)
 pub fn cleared(delta: &[f32], n: [usize; 3], h: f64, radii: &[f64], need: &[f64], growth: &[f64], clock: (&[f64], &[f64])) -> Vec<f32> {
-    // the old transform takes any length; this one repeats the box only where its length has no other factors
     assert!(n.iter().all(|&m| fast_len(m) == m), "sides of twos, threes and fives");
     let mut f = Volume::new(n); f.re.copy_from_slice(delta); f.forward();
     let mut out = vec![f32::INFINITY; delta.len()];

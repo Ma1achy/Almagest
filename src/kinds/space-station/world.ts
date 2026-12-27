@@ -1,16 +1,11 @@
-/**
- * A crewed space station of our day: launched pieces, a bolted beam, wide wings. Its power gives the wings, its heat the coolers. Its wings turn to the sun, its
- * windows are lit, and it goes round its world on an orbit (craft/orbit.ts). NEEDS.md says what is still missing.
- */
 import { craftLevels } from '../../engine/surface/level/craft';
-import { worldKind, type Item } from '../../engine/kind';
+import { worldKind, type Item } from '../../engine/things/kind';
 import { randF32 } from '../../core/random/rng';
 import { PIECE_ROW, pieceValues, type Piece } from '../../makers/craft/pieces';
 import { MATTER, ROOM_K, STUFF_ROW } from '../../makers/craft/stuff';
 import { going } from '../../makers/craft/going';
 import { MESHES, build, parts, type Station } from './form';
 
-/** Off by at most this, m, from far to near: what is thinner is left out, but for the bars of the beams. */
 const cutsM = [1.5, 0.25, 0.06, 0.015, 0.003] as const;
 export const spaceStation = worldKind({
   id: 'space-station',
@@ -28,6 +23,5 @@ export function stationOf(seed: number, place: { sunWm2: number; shade: number }
   const u = (n: number) => randF32(seed, 7200, n, 0), spread = (least: number, most: number, n: number) => least * (most / least) ** u(n);
   return { seed, crew: Math.round(7 * spread(0.6, 1.9, 0)), eachW: 5500, workW: 36000 * spread(0.6, 1.7, 1), ...place, sinkK: place.sunWm2 > 1200 ? 215 : 120, cellShare: 0.2, coolerK: 277, pieceM: 4.4, wingsRad };
 }
-/** The makers' own one, `station-now`. */
 export const stationNow = (wingsRad: Station['wingsRad'] = 'sun'): Station => ({ seed: 11, crew: 7, eachW: 5500, workW: 36000, sunWm2: 1361, shade: 0.38, sinkK: 215, cellShare: 0.2, coolerK: 277, pieceM: 4.4, wingsRad });
 export const stationItem = (n: number, place: Item<Station>['place'], s: Station): Item<Station, Piece> => { const { pieces, groups } = parts(s); return { n, place, data: s, pieces, groups }; };

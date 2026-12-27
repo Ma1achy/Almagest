@@ -1,5 +1,5 @@
 import { draw } from '../../../core/chain';
-import { along, aside, cross, dot, len, mul, sub, type V3 } from '../../solid/vec';
+import { along, aside, cross, dot, len, mul, sub, type Vector3 } from '../../solid/vec';
 import { cellRayDirections } from '../room/rays';
 import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';
 import type { Bands, Metres, Seconds, Tail, UnitVec3 as Vec3 } from '../room/faces';
@@ -25,10 +25,10 @@ export interface TailDetail {
   segmentsTraced: number;
 }
 
-const asV3 = (v: Vec3): V3 => [v[0], v[1], v[2]];
+const asV3 = (v: Vec3): Vector3 => [v[0], v[1], v[2]];
 
 // source: Malley 1988 cosine-weighted hemisphere sampling p(theta) = cos(theta) / pi.
-function cosineHemisphere(normal: V3, u1: number, u2: number): V3 {
+function cosineHemisphere(normal: Vector3, u1: number, u2: number): Vector3 {
   const r = Math.sqrt(Math.max(0, Math.min(1, u1))), phi = 2 * Math.PI * u2;
   const x = r * Math.cos(phi), y = r * Math.sin(phi), z = Math.sqrt(Math.max(0, 1 - u1));
   const t1 = aside(normal), t2 = cross(normal, t1);
@@ -41,7 +41,7 @@ function cosineHemisphere(normal: V3, u1: number, u2: number): V3 {
 
 const SILENT: Bands = [0, 0, 0, 0, 0, 0, 0, 0], STEP_S = 0.02, HORIZON_S = 2.4;
 export const emptyTail = (stepS: Seconds = STEP_S, horizonS: Seconds = HORIZON_S): Tail => ({ stepS, energy: Array.from({ length: Math.round(horizonS / stepS) }, () => SILENT), directionShare: 0, size: 0 });
-export const pointing = (sum: V3, all: number): Pick<Tail, 'directionShare' | 'direction'> => {
+export const pointing = (sum: Vector3, all: number): Pick<Tail, 'directionShare' | 'direction'> => {
   const much = len(sum);
   return much > 0 && all > 0 ? { directionShare: much / all, direction: mul(sum, 1 / much) } : { directionShare: 0 };
 };
@@ -68,7 +68,7 @@ export function traceTail(
   const r0Sq = (options.receiverRadiusM ?? 0.25) ** 2;
 
   const energy = Array.from({ length: 8 }, () => new Float64Array(steps));
-  let heardFrom: V3 = [0, 0, 0], heardAll = 0;
+  let heardFrom: Vector3 = [0, 0, 0], heardAll = 0;
   const hitsByStuff: Record<string, number> = {};
   const origin = asV3(originM);
   const dirs = cellRayDirections(cellSeed, rays);
@@ -78,8 +78,8 @@ export function traceTail(
   const rayEnergy = new Float64Array(8);
 
   for (let i = 0; i < rays; i++) {
-    let pos: V3 = [origin[0], origin[1], origin[2]];
-    let dir: V3 = dirs[i]!;
+    let pos: Vector3 = [origin[0], origin[1], origin[2]];
+    let dir: Vector3 = dirs[i]!;
     let elapsedS = 0;
     rayEnergy.fill(invRays);
 

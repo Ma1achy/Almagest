@@ -1,11 +1,9 @@
-// A young disc in the body trace, read from the layer its march made (src/kinds/young-disc/layer.ts), and the points of light in it.
-// Its rows lie in a layer of the shared tables (engine/worlds/tables.ts), for a uniform buffer is not left (tests/unit/engine/worlds/budget.test.ts):
+// Its rows lie in a layer of the shared tables (engine/worlds/tables.gpu.ts), for a uniform buffer is not left (tests/unit/engine/worlds/budget.test.ts):
 // 0 light of 1, and the row of its star's ball; 1 corner of the layer, texel, km in an au; 2 texels used, 1 where it is ready, how many points; then two for each point:
 // its place on the image plane, which of the shares let through is its own (-1: that of the layer there), share of the star itself shown; its light.
 fn birth_row(i: u32) -> vec4f { return table_texel(view.birth, i); }
 @group(0) @binding(31) var birth_seen: texture_2d<u32>;
 struct BirthLook { light: vec3f, clear: vec3f, dist: f32 }
-// How much of a point's light comes through, from the last row.
 fn birth_clear(k: i32) -> vec3f { return bitcast<vec3f>(textureLoad(birth_seen, vec2i(k, i32(textureDimensions(birth_seen).y) - 1), 0).xyz); }
 var<private> birth_open: bool = false;
 var<private> birth_behind: vec3f;
@@ -21,7 +19,6 @@ fn birth_look(pixel: vec2u) -> BirthLook {
   }
   return BirthLook(l * birth_row(0u).rgb, c, bitcast<f32>(textureLoad(birth_seen, clamp(vec2i(round(x)), vec2i(0), most), 0).w) * place.w);
 }
-// Light of its points in this pixel, from the picture's place `p` on the image plane.
 fn birth_points(p: vec2f) -> vec3f {
   var sum = vec3f(0.0);
   for (var k = 0; k < i32(birth_row(2u).w); k++) {

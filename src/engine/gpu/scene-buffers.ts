@@ -12,19 +12,11 @@ export interface FrameTableEntry {
   readonly cameraLo: Readonly<Vec3>;
 }
 
-/**
- * G4 deducts resolved flux from the diffuse population. S supplies three linear bands after
- * extinction. O6 propagates them to the scene grid, including lens magnification. Position
- * is in oversampled pixels from the upper left (first centre 0.5, 0.5, y down). O2 stamps
- * integrated nMgy once with the global unit-integral PSF. No source radius or baked PSF.
- */
 export interface PointSource {
   readonly positionPx: readonly [number, number];
   readonly fluxNmgy: Readonly<Vec3>;
 }
 
-// Renderer-local storage arrays, independent of the Python splat ABI. Offsets are f32 words.
-// WGSL aligns each vec3 column to 16 bytes. Leave all padding zero on upload.
 export const FrameTableWord = { rotation: 0, cameraHi: 12, cameraLo: 16 } as const;
 export const FRAME_TABLE_ENTRY_FLOATS = 20;
 export const FRAME_TABLE_ENTRY_BYTES = FRAME_TABLE_ENTRY_FLOATS * Float32Array.BYTES_PER_ELEMENT;

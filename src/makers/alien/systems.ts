@@ -1,4 +1,3 @@
-/** The imagined worlds by name, for a list that shows them only when they are asked for (as SYSTEMS of kinds/planet/living/scenes.ts). None is met otherwise. */
 import type { CameraState } from '../../core/camera/state';
 import type { BodyScene } from '../../engine/worlds/scene';
 import { readPlace } from './studio-life/place.ts';
@@ -12,10 +11,9 @@ import { ALL_SEA_PLACES, SEA_PLACES } from '../alien-seas/places';
 import { DARK } from './rock-world';
 import { alienCamera, alienWorld } from './places/worlds';
 
-export interface AlienSystem { id: string; name: string; /** The place as a picture was made of it. */ view: AlienView; /** Until its land can be asked. */ soon(): Promise<void>; make(): BodyScene; /** By which other sense its picture is made. */ sensed?: BodyScene['sensed']; camera(scene: BodyScene, kpcPerUnit?: number): Partial<CameraState> }
+export interface AlienSystem { id: string; name: string;   view: AlienView;   soon(): Promise<void>; make(): BodyScene;   sensed?: BodyScene['sensed']; camera(scene: BodyScene, kpcPerUnit?: number): Partial<CameraState> }
 const big = (s: string) => s[0]!.toUpperCase() + s.slice(1).replaceAll('-', ' ');
 const one = (id: AlienId, name: string, cam?: string): AlienSystem => { const view: AlienView = { id, ...cam && { cam } }; return { id: `alien-${id}${cam ? `-${cam}` : ''}`, name, view, soon: () => alienSoon(id), make: () => alienWorld(view), camera: (scene, k) => alienCamera(scene, view, k) }; };
-/** A place of a people again: at another age, or by another sense. */
 function told(id: PeoplePlace, as: string, name: string, { words, sensed }: { words?: AlienView['words']; sensed?: BodyScene['sensed'] }): AlienSystem {
   const view: AlienView = { id, ...words && { words } }, make = () => ({ ...alienWorld(view), ...sensed && { sensed } });
   return { id: `alien-${id}-${as}`, name, view, soon: () => alienSoon(id), make, ...sensed && { sensed }, camera: (scene, k) => alienCamera(scene, view, k) };
@@ -36,5 +34,4 @@ export const ALIEN_SYSTEMS: readonly AlienSystem[] = [
   told('thrum-city', 'heat', 'Floating city, by warmth', { sensed: { sense: 'heat', senseCold: 20, senseWarm: 75 } }), told('toll-door', 'echo', 'Wall in the dark, by echoes', { sensed: { sense: 'sound' } }), told('toll-town', 'echo', 'Town by the vents, by echoes', { sensed: { sense: 'sound' } }),
   ...TOOL_PLACES.map(id => one(id, TOOLS[id.slice(5)] ?? big(id.slice(5)))), ...FOLK_PLACES.map(id => one(id, folkOf(id).name)),
 ];
-/** What opens by its name alone: views of 4546B, the world that is all sea. */
 export const UNLISTED_SYSTEMS: readonly AlienSystem[] = ALL_SEA_PLACES.map(v => one(`all-sea-${v}`, `4546B, ${v.replaceAll('-', ' ')}`));

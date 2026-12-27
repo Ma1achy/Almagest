@@ -9,28 +9,21 @@ export function shadowAngle(observerRadiusM: number) {
   return Math.asin(criticalImpactM * Math.sqrt(1 - 2/observerRadiusM) / observerRadiusM);
 }
 
-// Vacuum scattering from infinity. Lengths in GM/c². Keep the full unwrapped
-// angle, including higher image orders, and distinguish the limiting orbit.
 export function schwarzschild(impactM: number) {
   if (!(impactM >= 0 && Number.isFinite(impactM))) throw new RangeError('Invalid impact');
   if (impactM < criticalImpactM) return { status: 'captured' } as const;
   if (impactM === criticalImpactM) return { status: 'critical' } as const;
 
-  // Outer turning point q=M/r_min. With e=1-3q the cubic becomes
-  // e²(3-2e) = 1 - (b_crit/b)². Bracket on the escaping branch.
   const rhs = (impactM-criticalImpactM)/impactM * (1+criticalImpactM/impactM);
   let lo = 0, hi = 1;
   for (let i = 0; i < 60; i++) {
     const e = (lo+hi)/2;
-    // Near e=1 compare the complements to avoid subtracting nearly equal numbers.
     const below = rhs < .5 ? e*e*(3-2*e) < rhs : (1-e)**2*(1+2*e) > (criticalImpactM/impactM)**2;
     if (below) lo = e;
     else hi = e;
   }
   const e = (lo+hi)/2;
   const q = 1 / (impactM * Math.sqrt((1+2*e)/3));
-  // t=r_min/r=1-v² removes the turning singularity. Subtract the flat
-  // path inside the integral to retain precision for very weak bends.
   const angle = integrate(v => {
     const t = 1-v*v;
     const flat = Math.sqrt(1+t);
@@ -40,10 +33,6 @@ export function schwarzschild(impactM: number) {
   return { status: 'escaped', closestM: 1/q, angle } as const;
 }
 
-// Full distant Kerr critical contour. Parameterise the screen about
-// (-a sin i, 0): (X+a sin i)²+Y² = 4r² Delta/(r-1)². Intersect each
-// azimuth with the exterior spherical-orbit equation for -X sin i = xi.
-// No division by spin or sin i, including the pole and Schwarzschild limit.
 export function kerrBoundary(spin: number, inclination: number, azimuth: number) {
   if (!(Math.abs(spin) < 1 && inclination >= 0 && inclination <= Math.PI && Number.isFinite(azimuth))) {
     throw new RangeError('Invalid Kerr spin or angle');

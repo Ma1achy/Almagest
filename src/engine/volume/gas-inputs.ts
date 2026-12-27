@@ -1,4 +1,4 @@
-import { gasInputs } from '../../makers/galaxy/physics/dust/gas/compute';
+import { gasInputs } from '../../makers/galaxy/physics/dust/gas/inputs';
 import { GAS_MAP_R, hydrogenPerDust } from '../../makers/galaxy/physics/dust/gas/maps';
 import { vtMidplaneRows } from './light/midplane';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';

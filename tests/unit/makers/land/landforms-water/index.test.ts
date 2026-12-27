@@ -6,11 +6,12 @@ import worldWgsl from '../../../../../src/kinds/planet/living/world.wgsl?raw';
 import { waterPlace } from '../../../../../src/makers/land/landforms-water/place';
 import { EAST, NORTH, PLACE } from '../../../../../src/makers/land/landforms/scene';
 import { CELLS, STORE, faceOf, texelM } from '../../../../../src/core/math/cube';
-import { lawOf, onOld } from '../../../../../src/kinds/planet/land/made/index';
+import { lawOf } from '../../../../../src/kinds/planet/land/made/index';
+import { onOld } from '../../../../../src/engine/things/site-place';
 import { LAND_VIEWS, landScene } from '../../../../../src/kinds/planet/land/views';
 import { makePage } from '../../../../../src/kinds/planet/land/page/index';
 import { world } from '../../../../../src/kinds/planet/land/ground/relief';
-import type { V3 } from '../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../src/core/light/sunlight';
 
 const old = JSON.parse(readFileSync(new URL('../../../../fixtures/land-makers/water.json', import.meta.url), 'utf8')) as { id: string; at: number[][] }[];
 it.each(old)('$id: the same heights, shore and colours', ({ id, at }) => {
@@ -25,7 +26,7 @@ it('lies in the pages where the plane says, with its water', () => {
   const q = waterPlace('water-coast'), R = q.region.R, half = q.region.n * q.region.dx / 2, w = world({ seed: 1, gravity: 9.81, oldestGyr: 1, made: { site: 'water-coast', radiusM: R, gravity: 9.81, wet: true, air: 'earth' } }, R);
   let shown = 0, dry = 0;
   for (const [X, Y] of [[400, 300], [700, 900], [1200, 1300]] as const) for (const level of [14, 17]) {
-    const x = (X - half) / R, y = (Y - half) / R, d = onOld([0, 1, 2].map(i => PLACE[i]! * Math.sqrt(1 - x * x - y * y) + EAST[i]! * x + NORTH[i]! * y) as V3), { face, u, v } = faceOf(d), n = 2 ** level, i = Math.floor((u + 1) / 2 * n), j = Math.floor((v + 1) / 2 * n), t = performance.now(), p = makePage(w, face, level, i, j), ms = performance.now() - t;
+    const x = (X - half) / R, y = (Y - half) / R, d = onOld([0, 1, 2].map(i => PLACE[i]! * Math.sqrt(1 - x * x - y * y) + EAST[i]! * x + NORTH[i]! * y) as Vector3), { face, u, v } = faceOf(d), n = 2 ** level, i = Math.floor((u + 1) / 2 * n), j = Math.floor((v + 1) / 2 * n), t = performance.now(), p = makePage(w, face, level, i, j), ms = performance.now() - t;
     const a = Math.round(((u + 1) / 2 * n - i) * CELLS) + 1, b = Math.round(((v + 1) / 2 * n - j) * CELLS) + 1, k = b * STORE + a, h = p.midM + p.height[2 * k]!, own = q.height(X, Y, texelM(R, level)), wet = p.state[4 * k + 2]!;
     console.log(X, Y, 'level', level, ms.toFixed(0), 'ms; page', h.toFixed(2), 'own', own.toFixed(2), 'water', wet);
     expect(Math.abs(h - own)).toBeLessThan(3 * texelM(R, level)); if (wet > 100) shown++; else if (!wet) dry++;

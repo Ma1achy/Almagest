@@ -1,4 +1,3 @@
-/** The saves and changes as an agent asks for them on the bare page: found on the plug, and answered once written. */
 import { expect, it } from 'vitest';
 import { keepChanges } from '../../../../src/app/change-db';
 import type { ChangeDb } from '../../../../src/names/change/keeper';

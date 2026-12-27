@@ -1,4 +1,3 @@
-/** The octahedral map of directions that shell maps are laid out on (kinds/remnant/build.wgsl rb_oct, kinds/remnant/march.wgsl). */
 
 /** Unit direction to [0, 1)^2 and back. */
 export function octEncode(d: readonly number[]): [number, number] {
@@ -14,7 +13,6 @@ export function octDecode(u: number, v: number): [number, number, number] {
   const n = Math.hypot(x, y, z);
   return [x / n, y / n, z / n];
 }
-/** Texel across an edge of the octahedral square: the same edge, mirrored. */
 export function octWrap(i: number, j: number, n: number): [number, number] {
   if (i < 0) { i = -1 - i; j = n - 1 - j; } else if (i >= n) { i = 2 * n - 1 - i; j = n - 1 - j; }
   if (j < 0) { j = -1 - j; i = n - 1 - i; } else if (j >= n) { j = 2 * n - 1 - j; i = n - 1 - i; }

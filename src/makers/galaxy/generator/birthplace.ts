@@ -1,7 +1,3 @@
-/**
- * Birth clumps as in the 23 December showcase: the pattern is read at the height above the galaxy's plane, not above the warped layer,
- * as the accepted look's march reads it (vt-sample.wgsl), so stars are born in the threads that are drawn.
- */
 import type { AnalyticDiscGas } from '../physics/gas/field';
 import { clump, LEVELS, type SceneDust } from '../physics/gas/birthplace';
 import { solveVertical, verticalAt, type VerticalTable } from '../physics/gas/flow/vertical';
@@ -10,7 +6,6 @@ import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../subsystems/g
 type V3 = [number, number, number];
 interface Births { dust: string; at: Map<string, V3> }
 const cache = new WeakMap<AnalyticDiscGas, Births>();
-/** The layer's height before the stars' own height has settled it: the old engine looked for births first, and that decides which place wins. */
 const first = new WeakMap<AnalyticDiscGas, VerticalTable>();
 
 /** Scene position of the birth clump. r in kpc, phi in the disc plane. Fixed per slot and generation. */

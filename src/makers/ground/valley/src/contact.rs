@@ -1,8 +1,6 @@
-// Shared part: how things meet the ground. Soil creeps and washes against a stone and stays in its shelter; the ground rises to meet it, finer and paler,
-// so that no piece stands on a clean line.
 use crate::{m::*, noise::*};
 #[derive(Clone, Copy)] pub struct Lie { pub x: f32, pub y: f32, /** half the width, m */ pub r: f32, /** how far it stands out of the ground, m */ pub tall: f32, pub h: u32 }
-pub struct Bank { g: f32, cell: std::collections::HashMap<(i32, i32), Vec<Lie>>, /** way downhill or downwind, a unit vector: soil gathers on the other side */ pub lee: (f32, f32) }
+pub struct Bank { g: f32, cell: std::collections::HashMap<(i32, i32), Vec<Lie>>,   pub lee: (f32, f32) }
 impl Bank {
     pub fn new(list: &[Lie], lee: (f32, f32)) -> Bank { let g = 1.0; let mut cell: std::collections::HashMap<(i32, i32), Vec<Lie>> = Default::default(); for l in list { let e = l.r * 2.4; for j in ((l.y - e) / g).floor() as i32..=((l.y + e) / g).floor() as i32 { for i in ((l.x - e) / g).floor() as i32..=((l.x + e) / g).floor() as i32 { cell.entry((i, j)).or_default().push(*l); } } } Bank { g, cell, lee } }
     /// Rise of the ground at a point, m, and share of fresh fines there, 0..1.

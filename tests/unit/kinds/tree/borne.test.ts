@@ -7,7 +7,6 @@ import { TREES } from '../../../../src/makers/flora/trees/all';
 
 const site = gentle(11, { T: 9.5, wet: 0.56, relief: 2.2, cover: 0.86 });
 it('puts on the trees what the old maker put there', () => {
-  // Counted by the old files themselves, run with node: living-ground/place.ts `wood`, `shared`, tree.ts `tree`.
   const all = wood(site, 0, 0, 60, 60, { trees: ['oak', 'birch', 'maple'], bushes: ['hazel'], about: [0, 0, 60] }), on = all.map(s => onTree(s.S, grownFor(s, undefined, false).E)).filter(b => b.length);
   expect(all.length).toBe(236); expect(on.length).toBeLessThanOrEqual(13); expect(on.reduce((n, b) => n + b.length, 0)).toBe(1702); expect(on.flat().reduce((z, b) => z + b.at[2], 0)).toBeCloseTo(7937.265, 1);
   for (const b of on.flat()) { expect(Math.hypot(...b.turn)).toBeCloseTo(1, 5); expect(b.size).toBeGreaterThan(0); }

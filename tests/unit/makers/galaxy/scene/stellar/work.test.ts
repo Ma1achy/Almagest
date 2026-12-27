@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { StellarUpload } from '../../../../../../src/makers/galaxy/scene/stellar/upload';
-import { StellarField } from '../../../../../../src/makers/galaxy/scene/stellar/footprint';
+import { StellarUpload } from '../../../../../../src/makers/galaxy/scene/stellar/upload.gpu';
+import { StellarField } from '../../../../../../src/makers/galaxy/scene/stellar/footprint.gpu';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { resolvedStarFracOf } from '../../../../../../src/makers/galaxy/scene/stellar/populations';
 import { scenarioState } from '../../../../engine/config/scenario-state';

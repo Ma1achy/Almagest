@@ -1,4 +1,3 @@
-/** Drawings as files: the first engine's makers give their old bytes, and our marks reach them. */
 import { readFileSync } from 'node:fs';
 import { firstDots } from '../../../../src/engine/drawn/lines/dots';
 import { describe, expect, it } from 'vitest';
@@ -6,7 +5,7 @@ import { drawnScene } from '../../../../src/engine/drawn/placement/anchors';
 import { drawnSvg, gifFile, type SvgJob } from '../../../../src/engine/drawn/page/export';
 import { encodeGif, encodeIndexed, type GifSpec } from '../../../../src/engine/drawn/lines/page/gif';
 import { buildSvg, type ExportLayer } from '../../../../src/engine/drawn/lines/page/svg';
-import { halfToFloat } from '../../../../src/engine/drawn/paint/stage';
+import { halfToFloat } from '../../../../src/engine/drawn/records';
 import { defaultParams, generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
 import { defaultCamera } from '../../../../src/core/camera/state';
 

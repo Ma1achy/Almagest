@@ -1,7 +1,6 @@
-//! The shared body builder: a record in; skeleton, muscles, fat, skin, landmarks out (cloud/animals-2 540087f4c, with the later `place=`, plates, outlines and quicker drafts of cloud/dinosaurs).
+//! source: cloud/animals-2 540087f4c and cloud/dinosaurs
 pub mod body; pub mod bones; pub mod flesh; pub mod m; pub mod mesh; pub mod parts; pub mod record; pub mod skin;
 pub use body::{Body, Skin, Who};
-/// f over 0..n, in order; on all cores where there are threads.
 #[cfg(target_arch = "wasm32")] pub fn par<T: Send, F: Fn(usize) -> T + Sync>(n: usize, f: F) -> Vec<T> { (0..n).map(f).collect() }
 #[cfg(not(target_arch = "wasm32"))]
 pub fn par<T: Send, F: Fn(usize) -> T + Sync>(n: usize, f: F) -> Vec<T> {

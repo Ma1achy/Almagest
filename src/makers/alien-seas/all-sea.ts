@@ -1,7 +1,4 @@
-/**
- * What lives in a world that is all sea (cloud/ocean-world, planet-ocean/src/porter, in Rust: core/): porters, living floats that lift stones and hold up the only land; thirteen animals, each a record of numbers for the one
- * builder of the alien seas; leaves, stalks and gardens. Views are the old pictures' own. Its world, water and light are told by places.ts; its history is not here. Imagined.
- */
+// source: cloud/ocean-world planet-ocean/src/porter
 import type { LaidMaker } from '../craft/laid/scene';
 import { type IsleScene, afloat } from './isles';
 import { ALL_SEA_PLACES } from './places';
@@ -16,7 +13,7 @@ const made = new Map<string, IsleScene>();
 /** `err`: pixels of a picture 1920 wide that a shape may be off by; the makers' 0.8 for the sheet of animals, 0.7 for a porter close, 1 for places. */
 export function allSeaScene(v: AllSeaView, err = v.startsWith('beast') ? 0.8 : v.startsWith('hand') ? 0.7 : 1): IsleScene {
   const key = `${v} ${err}`, had = made.get(key); if (had) return had;
-  seasCore.drop(); // as `seaLife` does
+  seasCore.drop();
   const w = seasCore.ask(c => { const n = c.all_sea_life(put(c, v), err); return new Uint32Array(c.memory.buffer, c.at(), n).slice(); }), s = afloat(reader(w)); made.clear(); made.set(key, s); return s;
 }
 export const allSeaMaker: LaidMaker<{ allSea: AllSeaView }> = { version: `all-sea-${seasCore.version}`, scene: a => allSeaScene(a.allSea) };

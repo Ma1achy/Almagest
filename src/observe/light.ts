@@ -12,16 +12,13 @@ export const spectrum = (f: (nm: number, i: number) => number): Spectrum => Floa
 
 export const PLANCK_JS = 6.62607015e-34, LIGHT_MS = 299792458, BOLTZMANN = 1.380649e-23;
 export const ARCSEC = Math.PI / 648000, DEG = Math.PI / 180;
-/** Square arc seconds in a steradian. */
 export const ARCSEC2_PER_SR = 1 / (ARCSEC * ARCSEC);
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 export const dex = (x: number) => pow(10, x);
 export const log10 = (x: number) => log(x) / Math.LN10;
 
-/** Photon flux of a source with the same energy at every frequency, of AB magnitude 0. */
 export const AB0 = spectrum(nm => 3631e-26 / (PLANCK_JS * nm * 1e-9) * 1e-9);
 
-/** Straight lines between typed points, 0 outside them. */
 export function curve(points: readonly (readonly [nm: number, value: number])[]) {
   return (nm: number) => {
     if (nm <= points[0]![0]) return nm === points[0]![0] ? points[0]![1] : 0;
@@ -51,27 +48,22 @@ export function through(s: Spectrum, t: ArrayLike<number>) {
 const zero = (b: BandName) => through(AB0, BANDS[b].through) * BANDS[b].jy / 3631;
 const ZERO: Record<BandName, number> = { B: zero('B'), V: zero('V'), R: zero('R') };
 export const magnitude = (s: Spectrum, b: BandName = 'V') => -2.5 * log10(through(s, BANDS[b].through) / ZERO[b]);
-/** The magnitude of one square arc second of a surface. */
 export const surfaceMagnitude = (s: Spectrum, b: BandName = 'V') => magnitude(s, b) + 2.5 * log10(ARCSEC2_PER_SR);
-/** A shape brought to a magnitude in V, as a point. */
 export function ofMagnitude(shape: Spectrum, v: number): Spectrum {
   const k = dex(-.4 * v) * ZERO.V / through(shape, BANDS.V.through);
   return shape.map(x => x * k);
 }
-/** A shape brought to a surface brightness in V, magnitudes a square arc second. */
 export const ofSurface = (shape: Spectrum, v: number): Spectrum => ofMagnitude(shape, v - 2.5 * log10(ARCSEC2_PER_SR));
 export const scaled = (s: Spectrum, k: number): Spectrum => s.map(x => x * k);
 export const times = (s: Spectrum, t: ArrayLike<number>): Spectrum => s.map((x, i) => x * t[i]!);
 export function add(into: Spectrum, s: Spectrum, k = 1): Spectrum { for (let i = 0; i < into.length; i++) into[i]! += k * s[i]!; return into; }
 
-/** Photon spectrum of a black body, any scale. */
 export const blackBody = (kelvin: number): Spectrum => spectrum(nm => {
   const x = PLANCK_JS * LIGHT_MS / (nm * 1e-9 * BOLTZMANN * kelvin);
   return pow(550 / nm, 4) / (exp(x) - 1);
 });
 export const SUNLIGHT = blackBody(5772);
 const colours = Array.from({ length: 60 }, (_, i) => { const kelvin = 1800 * pow(25, i / 59), s = blackBody(kelvin); return { kelvin, bv: magnitude(s, 'B') - magnitude(s) }; });
-/** The black body that has a star's measured B - V: it stands in for the star's spectrum, without lines. */
 export function kelvinOf(bv: number) {
   for (let i = 1; i < colours.length; i++) {
     const a = colours[i - 1]!, b = colours[i]!;
@@ -79,7 +71,6 @@ export function kelvinOf(bv: number) {
   }
   return colours.at(-1)!.kelvin;
 }
-/** Narrow lines as light in the 10 nm cells they fall in, shared between the two nearest: [nm, strength]. */
 export function lines(list: readonly (readonly [nm: number, photons: number])[]): Spectrum {
   const s = spectrum(() => 0);
   for (const [nm, photons] of list) {
@@ -89,7 +80,7 @@ export function lines(list: readonly (readonly [nm: number, photons: number])[])
   }
   return s;
 }
-/** One rayleigh, 1e10 photons a second from each square metre's column in all directions, as brightness a steradian. */
+// source: rayleigh definition (1e10 photons/m2/s / 4pi sr)
 export const RAYLEIGH = 1e10 / (4 * Math.PI);
-/** Luminance of V surface brightness, cd/m2 (Bessell zero point; 22.0 is .17 mcd/m2). */
+// source: Bessell V zero point (cd/m2)
 export const luminance = (v: number) => 1.08e5 * dex(-.4 * v);

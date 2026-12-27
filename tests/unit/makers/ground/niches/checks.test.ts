@@ -8,7 +8,6 @@ import { TREES } from '../../../../../src/makers/flora/trees/all';
 import { mesh, tilesOf } from '../../../../../src/kinds/rock-roof/index';
 import old from './checks.reference.json';
 
-/** The makers hold the worker for up to a minute: what vitest has asked of its parent must be answered before. */
 beforeEach(() => new Promise<void>(done => { setTimeout(done, 400); }));
 
 it.each(['pan', 'cave'] as const)('solves %s as the old program did', name => {

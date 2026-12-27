@@ -6,9 +6,9 @@ import { defaultCamera } from '../../../../src/core/camera/state';
 import { DEBUG } from '../../../../src/engine/config/debug-overlay';
 import { universeFrame } from '../../../../src/core/camera/frames';
 import { WebTree } from '../../../../src/engine/web/tree';
-import { workerCrew } from '../../../../src/engine/crew';
+import { workerCrew } from '../../../../src/engine/jobs/crew';
 import { SCREEN } from '../../../../src/engine/debug-picture/scene';
-import { Jobs } from '../../../../src/engine/jobs';
+import { Jobs } from '../../../../src/engine/jobs/queue';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/galaxy/types';
 import { chooseFields, fieldList, findFields, sciences } from '../../../../src/search/field/list';
 import { fieldService, type FieldRequest } from '../../../../src/search/field/service';
@@ -20,7 +20,7 @@ import { world as landWorld, type Land } from '../../../../src/kinds/planet/land
 import type { PageName } from '../../../../src/kinds/planet/land/page/table';
 import { FlatBodies } from '../../../../src/session/bodies';
 import { FieldViews } from '../../../../src/session/field/view';
-import { OpenGalaxies } from '../../../../src/session/bare/galaxies';
+import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { OpenUniverse } from '../../../../src/session/world';
 import { galaxyIn } from '../../../../src/session/galaxy/frame';
 import { BareSelection } from '../../../../src/session/selection';
@@ -90,13 +90,11 @@ function world(asked: FieldRequest[], failures: string[] = []) {
       address, time: session.clock.now, viewChanged: true, seed: place.seed, ...bodies && sent !== trip.stars.scene && { bodies: trip.stars.scene },
       ...first && { font: GLYPHS } };
     first = false;
-    // As the page does: the bodies go only when they change.
     if (bodies) sent = trip.stars.scene;
     let { result } = selection.answer(data);
     while (galaxies.make(Infinity)) ({ result } = selection.answer({ ...data, font: undefined }));
     return result;
   };
-  /** Frames until every page asked for has come. */
   const settle = async (text: string, bodies = false) => {
     let result = frame(text, bodies);
     for (let turn = 0; turn < 400; turn++) {
@@ -146,7 +144,6 @@ it('says of a field not in yet that it is not, and asks nothing for it', async (
   const n = asked.length;
   await at.settle('galaxy.magnetic');
   expect(asked).toHaveLength(n);
-  // The legend's backing alone.
   expect(at.triangles()).toBe(plain + 2);
   expect(at.letters()).toBeGreaterThan(0);
   at.frame(undefined);

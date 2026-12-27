@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { WgslParser } from '../node_modules/wgsl_reflect/wgsl_reflect.module.js';
 
 export const TWINS = {
-  'src/engine/surface/ball.twin.ts': { from: 'src/engine/kind.wgsl', functions: ['ball_corner', 'unfolded'] },
+  'src/engine/surface/ball.twin.ts': { from: 'src/engine/shaders/kind.wgsl', functions: ['ball_corner', 'unfolded'] },
   'src/makers/motion/law.twin.ts': {
     from: 'src/makers/motion/law.wgsl',
     functions: [

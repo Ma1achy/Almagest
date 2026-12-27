@@ -73,7 +73,6 @@ var<workgroup> partial: array<vec4f, 128>;
 var<workgroup> raw: array<vec2f, 512>;
 var<workgroup> kernel: array<f32, 257>;
 
-// The final component can reduce the maximum instead of the sum.
 fn reduce(t: u32, v: vec4f, peak: bool) -> vec4f {
   partial[t] = v;
   workgroupBarrier();
@@ -114,7 +113,6 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
   for (var j = t; j < n; j += 128u) {
     let a = j / 128u;
     let w = unit(values[a].x, totals.x, nf);
-    // Leroy pressure = self gravity * W² + stellar term * W.
     let pressure = w * (q.pressure.x + (w - 1.) * q.pressure.y);
     let cold = min(q.cnm.y, q.cnm.x * pow(max(0., pressure) / q.pressure.w, q.cnm.z));
     let pair = vec2f(q.ridge.z, q.ridge.w * pow(pressure / q.pressure.x, q.pressure.z));

@@ -11,10 +11,10 @@ import { packGrid } from '../../../../../src/makers/made/towns/grid';
 import { told, untold } from '../../../../../src/makers/made/towns/told';
 import { quiet } from '../../../../../src/makers/made/works/family';
 import { NETS, grown, towns } from '../../../../../src/makers/made/works/towns';
-import type { V3 } from '../../../../../src/makers/craft/laid/scene';
+import type { Vector3 } from '../../../../../src/makers/craft/laid/scene';
 
-type Shot = { eye: V3; to: [number, number]; fov: number };
-const views = VIEWS as unknown as Record<string, { land: string; year: number; shot(t: unknown, s: unknown): Shot }>, ask = process.env.TOWNS, old: Record<string, { eye: V3; by: Record<string, number> }> = existsSync(new URL('./places.json', import.meta.url)) ? JSON.parse(readFileSync(new URL('./places.json', import.meta.url), 'utf8')) : {};
+type Shot = { eye: Vector3; to: [number, number]; fov: number };
+const views = VIEWS as unknown as Record<string, { land: string; year: number; shot(t: unknown, s: unknown): Shot }>, ask = process.env.TOWNS, old: Record<string, { eye: Vector3; by: Record<string, number> }> = existsSync(new URL('./places.json', import.meta.url)) ? JSON.parse(readFileSync(new URL('./places.json', import.meta.url), 'utf8')) : {};
 const at = (p: string) => new URL(`../../../../../src/makers/made/${p}`, import.meta.url);
 type Built = { mats: Map<string, number>; mesh: { nt: number; m: ArrayLike<number> }[] };
 const count = (sc: Built) => { const names = new Map([...sc.mats].map(([k, i]) => [i, k])), by: Record<string, number> = {}; for (const m of sc.mesh) for (let i = 0; i < m.nt; i++) { const k = names.get(m.m[i]!)!; by[k] = (by[k] ?? 0) + 1; } return by; };
@@ -26,7 +26,6 @@ it.runIf(process.env.TOWN_NETS)('writes', () => {
     NETS.half.forEach((half, k) => {
       const d = 2 * half / (n - 1), h = new Float64Array(n * n), o = new Int16Array(n * n), off = [0.6, 1.5, 6][k]!;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = bed.high(e[0] - half + i * d, e[1] - half + j * d, d);
-      // The lowest of its neighbours, and a little under that: nowhere above the old maker's ground.
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let m = 1e9; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const x = i + a, y = j + b; if (x >= 0 && y >= 0 && x < n && y < n) m = Math.min(m, h[y * n + x]!); } o[j * n + i] = Math.max(-32000, Math.round(10 * (m - off))); }
       nets.push(o);
     });

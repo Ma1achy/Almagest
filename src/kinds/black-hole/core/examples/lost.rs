@@ -1,4 +1,3 @@
-//! Mean gas when strands too fine for a cell are faded. The law takes s^2 (b k^p + c s k^q) off, k: share of the spread that is kept; the third moment goes faster than the second.
 use hole_disc::{model::{Disc, Record}, swirl};
 fn main() {
     let d = Disc::new(Record::thin(), true); let p = &d.record.pattern; let a = [0.8566748838545029f64, 0.733891856627126, 0.6287067210378087, 0.5385972572236101]; let n = 60_000; let feet = [0.0, 0.002, 0.004, 0.006, 0.008, 0.012, 0.016, 0.024, 0.032, 0.05]; let ss = [0.6f64, 1.08, 1.55, 1.75, 2.1];

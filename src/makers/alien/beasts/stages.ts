@@ -1,4 +1,3 @@
-/** The animals of the first makers' pictures (makers/alien/beasts/cases.ts), without their places: a worker finds one of them again by its number. */
 import { CASES } from './cases.ts';
 import { outside, pixOf, poseOf, put, camera, type Shot } from './scenes.ts';
 import { Scene, len, sub, unit } from '../living-ground/kit.ts';
@@ -6,7 +5,6 @@ import { beastsOf } from '../life/animals';
 import type { Standing } from '../../fauna/plans/words';
 
 const made = new Map<string, Standing[]>(), MOST = 3;
-/** As `stage` in cases.ts puts them, in its order. */
 export function stagedBeast({ stage, words, n }: { stage: string; words: Readonly<Record<string, string>>; n: number }): Standing {
   const key = `${stage} ${JSON.stringify(words)}`; let l = made.get(key);
   if (!l) {

@@ -1,7 +1,3 @@
-/**
- * Runs the first engine's mergers for our scenes once and keeps where their stars end: public/drawn/mergers.json and mergers.bin (engine/drawn/sheets/kept.ts).
- * node tools/drawn/run.mjs tools/drawn/keep-mergers.ts
- */
 import { writeFileSync } from 'node:fs';
 import { openedAs, pageAsk, presetOf } from '../../src/engine/drawn/lines/page/index';
 import { runName, type KeptIndex } from '../../src/engine/drawn/sheets/kept';

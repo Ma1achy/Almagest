@@ -1,4 +1,3 @@
-/** The worlds of the atlas that have a scene, for a list. The full records (record.ts, worlds.json) are read by its own tools: check.ts, mix.ts, sketch.ts. */
 import type { CameraState } from '../../core/camera/state';
 import type { BodyScene } from '../../engine/worlds/scene';
 import type { Moment } from '../../universe/time/clock';

@@ -59,9 +59,7 @@ export interface Nebula {
   /** Fine radial rays beyond the rim, raggedness of the shells' ends, how much the body thins outward (0 to 1). */
   rays: number; ragged: number; slope: number;
   halo: number; ringAmp: number; ringStep: number; ringPhase: number; haloR: number; ansae: Knot[];
-  /** One-sided wind (ln density toward this side); ring thrown off by a partner: peak density, radius, opening (cosine), axis. */
   lop: V3; torus: number; torusR: number; torusW: number; torusAxis: V3;
-  /** Grid radius, and the main shell's outer edge, in the shape's own unit. */
   rOut: number; edge: number;
 }
 function randDir(s: number, k: number): V3 { const z = 2 * rnd(s, k) - 1, f = 2 * PI * rnd(s, k + 1), r = sqrt(max(0, 1 - z * z)); return [r * cos(f), r * sin(f), z]; }
@@ -91,7 +89,6 @@ function wind(N: Nebula, d: V3, rr: number, outer: number, wig: number, eddy: nu
   let c = 0.5 + 0.5 * cos(2 * PI * (rr / N.ringStep + N.ringPhase + wig)); c *= c;
   return N.halo * (0.25 + 0.75 * eq) * s.scale * s.scale / (rr * rr) * (1 + N.ringAmp * c * c) * sstep(0.95 * outer, 1.05 * outer, rr) * (1 - sstep(0.85 * N.haloR, N.haloR, rr)) * eddy;
 }
-/** Hydrogen density (the shape's own unit) along direction n at radius r. octaves: of the finest clumps; a map leaves out those its cells cannot hold. */
 export function nebulaGas(N: Nebula, n: V3, r: number, octaves = 7): number {
   const f = N.freq, x = n[0] * r, y = n[1] * r, z = n[2] * r, amp = N.warp * min(1, r * 2.5);
   const w: V3 = [fbm(x * f + 1.7, y * f, z * f, N.seed ^ 11, 4), fbm(x * f, y * f + 5.1, z * f, N.seed ^ 12, 4), fbm(x * f, y * f, z * f + 8.3, N.seed ^ 13, 4)];
@@ -106,7 +103,6 @@ export function nebulaGas(N: Nebula, n: V3, r: number, octaves = 7): number {
   }
   if (N.torus > 0) { const c = dot(d, N.torusAxis) / N.torusW, x = (rr / N.torusR - 1) / 0.17; rho += N.torus * exp(-c * c) * (x < 0 ? exp(-x * x) : (rr / N.torusR) ** -2.5 * (1 - sstep(1.4, 2.4, rr / N.torusR))); }
   rho *= exp(side);
-  // Gas behind the rim keeps the rim's lumps as rays: it streamed out, or was lit, along straight lines from the star.
   if (N.rays > 0) { const y = sstep(1, 1.35, rr / max(outer / N.shells[N.shells.length - 1]!.thick, 1e-6)); if (y > 0) rho *= exp(N.rays * y * (2.4 * fbm(d[0] * 13, d[1] * 13, d[2] * 13, N.seed ^ 19, 4, 0.75) - 0.1)); }
   if (rho < 1e-5 && rr > outer) return wind(N, d, rr, outer, 0.25 * w[0], exp(1.2 * N.clump * w[1]));
   const F = f * 1.6 * rr ** N.stretch, g = 0.35 * N.fold, k = mad(d, w, g), kx = k[0] * F, ky = k[1] * F, kz = k[2] * F;
@@ -122,16 +118,14 @@ export function photonsAbove(E: number, kK: number) {
   const kT = kK * 0.08617; return n(E / kT) / n(13.6 / kT);
 }
 const seedOf = (id: number) => mix((Math.imul(id, 2654435761) + 77) >>> 0);
-/** Final radius of the ionised gas, pc: a steady 42 km/s for 21 kyr spreads radii evenly up to this. */
 export const PN_MAX_PC = 0.9;
 export const PN_MIN_PC = 0.04;
-/** Radius and shape class alone, for catalogues. Shares: 19 % round, 41 elliptical, 26 bipolar, 14 multipolar. */
 export function nebulaClass(id: number): { radiusPc: number; kind: NebulaKind } {
   const s = seedOf(id), c = rnd(s, 2);
   return { radiusPc: PN_MIN_PC + (PN_MAX_PC - PN_MIN_PC) * rnd(s, 1), kind: c < 0.19 ? 'round' : c < 0.6 ? 'elliptical' : c < 0.86 ? 'bipolar' : 'multipolar' };
 }
 
-/** All the parameters of nebula `id`. Lanes are those of pn.cpp's draw(). */
+// source: pn.cpp draw()
 export function drawNebula(id: number): Nebula {
   const S = seedOf(id), u = (k: number) => rnd(S, k), lin = (k: number, a: number, b: number) => a + (b - a) * u(k);
   const gauss = (k: number) => max(-2, min(2, sqrt(-2 * Math.log(u(k))) * cos(2 * PI * u(k + 5000))));
@@ -153,7 +147,6 @@ export function drawNebula(id: number): Nebula {
   if (u(50) < 0.45 * (1 - 0.6 * old)) m.twist = lin(51, 0.15, 0.6) * (u(52) < 0.5 ? -1 : 1);
   m.rim = lin(54, 1.2, 3.2); m.rimH = 10 ** lin(55, -1.25, -0.6); m.body = lin(56, 0.25, 0.8); m.thick = 1 + lin(57, 0.25, 0.9);
   m.lean = bi ? lin(58, 1.4, 2.2) : lin(58, 0.8, 2.2); m.fill = 10 ** lin(59, -2, -0.6);
-  // A steady fast wind sweeps the slow one into a thin clean shell with little behind it.
   if (!bi && kind !== 'multipolar' && u(164) < 0.28) { m.body = lin(165, 0.02, 0.14); m.rimH = lin(166, 0.035, 0.09); m.thick = 1 + lin(167, 0.12, 0.35); m.fill = 10 ** lin(168, -2.5, -1.2); }
   if (u(60) < 0.45) {
     shells.push({ axis: unit(mad(axis, randDir(S, 61), 0.35)), scale: lin(63, 0.35, 0.62), a: lin(64, 0.3, 0.95), b: lin(65, 0.4, 2), rim: lin(66, 1.4, 3.2), rimH: lin(67, 0.03, 0.09),
@@ -165,7 +158,7 @@ export function drawNebula(id: number): Nebula {
     const body = lin(72, 0.1, 0.28);
     shells.push({ axis, scale: m.thick * lin(71, 0.9, 1.05) * (1 - min(m.a, 0.9)) ** -0.12, a: m.a * 0.5, b: m.b, rim: 0, rimH: 1, body, thick: lin(73, 1.15, 1.6), lean: 0.6, fill: 0.8 * body, twist: 0, core: 1, lobes: [] });
   }
-  // The star heats from 30 kK as its nebula grows, the heavier the faster, to 90-220 kK, and cools a little as it fades [A].
+  // source: ESTIMATE, star heating 30 to 90-220 kK
   const starK = (28 + (90 * 10 ** (0.38 * u(91) ** 1.6) - 28) * sstep(0, 1, radiusPc / lin(178, 0.05, 0.40))) * (1 - 0.2 * min(1, max(0, (radiusPc - 0.5) / 0.4)));
   const N: Nebula = { seed: S, kind, radiusPc, shells, freq: lin(80, 1.6, 3.2), warp: lin(81, 0.03, 0.14) * (0.6 + 0.6 * old), clump: lin(82, 0.24, 0.62) + 0.3 * old * u(78),
     stretch: u(79) < 0.6 ? lin(83, 0.6, 1.1) : lin(83, 0.12, 0.6), threads: u(84) < 0.62 ? lin(85, 0.2, 0.9) : 0, lump: lin(86, 0.15, 0.6), fold: lin(77, 0.2, 1.2),
@@ -173,10 +166,9 @@ export function drawNebula(id: number): Nebula {
     rays: u(179) < 0.4 ? 0.12 + 0.7 * u(180) ** 2 : 0, ragged: lin(181, 0.05, 0.4), slope: 0.85 * u(182) ** 2, uLow: 10 ** lin(92, -1.25, -0.05),
     nitrogen: bi ? lin(93, 1.2, 3.5) : lin(93, 0.6, 1.6), halo: 0.035 * 10 ** lin(95, -0.4, 0.4), ringAmp: u(96) < 0.35 ? lin(97, 0.5, 1.4) : 0, ringStep: lin(98, 0.12, 0.25), ringPhase: u(99),
     lop: mad([0, 0, 0], randDir(S, 170), 0.26 * exp(0.8 * gauss(172))),
-    // One nebula in five has a close pair inside; most strong waists and some others keep the ring they threw off.
     torus: u(173) < (bi ? 0.45 : kind === 'multipolar' ? 0.3 : 0.12) ? lin(174, 1.5, 5) : 0, torusR: (bi ? m.core : 1) * lin(175, 0.45, 0.95), torusW: lin(176, 0.1, 0.3), torusAxis: unit(mad(axis, randDir(S, 177), 0.15)),
     haloR: 0, ansae: [], rOut: 0, edge: m.thick };
-  let top = 0, reach = 0;   // reach: with the tail that the gas streaming past draws out
+  let top = 0, reach = 0;
   for (let i = 0; i < 4000; i++) {
     const d = randDir(S, 20000 + 2 * i), m = dot(d, N.ism), k = (1 + N.ismPush * m * abs(m) * 0.5) * exp(0.35 * dot(d, N.lop));
     for (const s of shells) { const r = surface(s, d) * s.thick; top = max(top, r); reach = max(reach, r / k); }
@@ -195,7 +187,6 @@ export function drawNebula(id: number): Nebula {
   return N;
 }
 
-/** Octahedral map, as hii_oct in the march. */
 export function octDir(u: number, v: number): V3 {
   let x = 2 * u - 1, y = 2 * v - 1; const z = 1 - abs(x) - abs(y);
   if (z < 0) { const a = x; x = (1 - abs(y)) * (a >= 0 ? 1 : -1); y = (1 - abs(a)) * (y >= 0 ? 1 : -1); }
@@ -206,16 +197,13 @@ export function octUv(d: V3): [number, number] {
   if (d[2] < 0) { const a = x; x = (1 - abs(y)) * (a >= 0 ? 1 : -1); y = (1 - abs(a)) * (y >= 0 ? 1 : -1); }
   return [0.5 * x + 0.5, 0.5 * y + 0.5];
 }
-/** Cell radii go as k^1.3: finer near the star. */
 export const PN_POWER = 1.3;
-/** Solid angle of a texel over that of the whole sphere. */
 export function texelShare(i: number, j: number, n: number) {
   let x = abs(2 * (i + 0.5) / n - 1), y = abs(2 * (j + 0.5) / n - 1); const z = 1 - x - y;
   if (z < 0) { const a = x; x = 1 - y; y = 1 - a; }
   return (x * x + y * y + z * z) ** -1.5 / (PI * n * n);
 }
 
-/** Volume each of m radial slices stands for when a map is read by interpolating between slices (unit ball: 4 pi / 3). */
 export function sliceVolumes(m: number) {
   const holds = new Float64Array(m);
   for (let i = 0; i < 16 * m; i++) {
@@ -227,11 +215,8 @@ export function sliceVolumes(m: number) {
 
 export interface NebulaMap {
   n: number; m: number;
-  /** n x n directions (x fastest) x m radii (slowest), 4 floats: high ions, hydrogen, low ions, He II. Each integrates to 1 over the grid's unit ball. */
   light: Float32Array;
-  /** Totals before normalising, in units of H-beta: [O III] 5007+4959, H-beta, [N II] + [S II], He II 4686. */
   totals: [number, number, number, number];
-  /** Root mean square radius of the hydrogen light, in rOut. */
   rms: number;
 }
 
@@ -239,12 +224,10 @@ export function nebulaMap(N: Nebula, n: number, m: number): NebulaMap {
   const R = N.rOut, nn = n * n, rho = new Float32Array(nn * m), S = new Float32Array(nn * m), H = new Float32Array(nn * m), H1 = new Float32Array(nn * m);
   const rad = (k: number) => R * (k / m) ** PN_POWER, mid = Array.from({ length: m }, (_, k) => rad(k + 0.5)), width = mid.map((_, k) => rad(k + 1) - rad(k));
   const share = new Float64Array(nn), dirs: V3[] = [];
-  // Two cells to an eddy.
   const octaves = max(2, min(7, 1 + floor(Math.log2(n / 3.5449 / 2 / (1.6 * N.freq)))));
   let whole = 0;
   for (let c = 0; c < nn; c++) { const i = c % n, j = floor(c / n); dirs.push(octDir((i + 0.5) / n, (j + 0.5) / n)); whole += share[c] = texelShare(i, j, n); }
   for (let c = 0; c < nn; c++) for (let k = 0; k < m; k++) rho[c * m + k] = nebulaGas(N, dirs[c]!, mid[k]!, octaves);
-  // Outer knots, never narrower than the grid can hold; a wider one is thinner, with the same light.
   for (const K of N.ansae) {
     const size = max(K.size, 1.2 * R / m * PN_POWER, 1.1 * K.r * 3.5449 / n), peak = K.peak * (K.size / size) ** 1.5;
     for (let c = 0; c < nn; c++) {
@@ -262,7 +245,6 @@ export function nebulaMap(N: Nebula, n: number, m: number): NebulaMap {
       S[o] = (s + s1) / (2 * Q); H[o] = (h + h1) / (2 * QH); H1[o] = (g + g1) / (2 * Q1); s = s1; h = h1; g = g1;
     }
   }
-  // Light from the glowing gas reaches into shadows: a share of the mean over neighbouring directions.
   const at = (i: number, j: number) => { const p = octUv(octDir((i + 0.5) / n, (j + 0.5) / n)); return min(n - 1, floor(p[1] * n)) * n + min(n - 1, floor(p[0] * n)); };
   const step = max(1, floor(n / 60));
   const light = new Float32Array(4 * nn * m), totals: [number, number, number, number] = [0, 0, 0, 0];
@@ -286,10 +268,9 @@ export function nebulaMap(N: Nebula, n: number, m: number): NebulaMap {
   return { n, m, light, totals, rms };
 }
 
-/** Place (outer radii) and head radius; axis of the tail and its length; share of the globules' light, stretch of the head, bend, seed. */
 export interface Globule { at: V3; size: number; tail: V3; long: number; light: number; stretch: number; bend: number; seed: number }
 export const GLOBULES_MAX = 384;
-/** Dense clumps the star lights from one side, and the share of the nebula's hydrogen and low-ion light they give. None in half of all nebulae [A]. */
+// source: ESTIMATE, globules in half of nebulae
 export function globules(N: Nebula): { list: Globule[]; share: number } {
   const S = N.seed ^ 0x61b, u = (k: number) => rnd(S, k), list: Globule[] = [];
   if (u(0) < 0.5) return { list, share: 0 };
@@ -297,16 +278,13 @@ export function globules(N: Nebula): { list: Globule[]; share: number } {
   let all = 0;
   for (let i = 0; i < 4 * most && list.length < most; i++) {
     const k = 10 + 16 * i, d = randDir(S, k);
-    // They gather where the slow wind was thick, in groups.
     const thick = windLaw(m, dot(d, m.axis)) ** 0.5, group = 0.5 + 1.4 * fbm(d[0] * 2.3, d[1] * 2.3, d[2] * 2.3, S ^ 5, 3);
     if (u(k + 2) > thick * group) continue;
     const z = sqrt(-2 * Math.log(u(k + 3))) * cos(2 * PI * u(k + 4)), r = min(1.35, max(0.3, ring + spread * z)), size = typical * exp(0.55 * max(-1.5, min(2.4, sqrt(-2 * Math.log(u(k + 5))) * cos(2 * PI * u(k + 6)))));
-    // Tails point away from the star, give or take; one in four has next to none.
     const tail = unit(mad(d, randDir(S, k + 7), 0.12)), long = u(k + 9) < 0.25 ? 0 : size * (2 + 11 * u(k + 10) ** 1.3), light = size * size * (0.3 + 1.4 * u(k + 11)) / r;
     all += light;
     list.push({ at: [d[0] * r, d[1] * r, d[2] * r], size, tail, long, light, stretch: 0.7 + 1.1 * u(k + 12) ** 2, bend: 2 * u(k + 13) - 1, seed: u(k + 14) });
   }
   for (const g of list) g.light /= all;
-  // As much as their faces take of the star's light, and little enough to leave the nebula its own.
   return { list, share: min(0.12, 4 * list.reduce((t, g) => t + (g.size / Math.hypot(...g.at)) ** 2 / 4, 0)) };
 }

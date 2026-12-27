@@ -1,4 +1,4 @@
-/** Worlds near to Earth (cloud/earth-cousins): six, whose plants and grazers are Earth's own kinds, drifted by kinship.ts. Their trees by name, for the tree kind. */
+// source: cloud/earth-cousins
 import type { Species } from '../../flora/growth/grow';
 import { BUSHES, SPECIES } from '../living-ground/plants/species.ts';
 import { WORLDS, people } from '../earth-cousins/worlds.ts';

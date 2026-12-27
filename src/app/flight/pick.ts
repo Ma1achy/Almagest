@@ -1,6 +1,6 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import type { GalaxyAxes, Inquiry } from '../../engine/choice';
-import type { PictureFault } from '../../engine/questions';
+import type { GalaxyAxes, Inquiry } from '../../engine/frame/choice';
+import type { PictureFault } from '../../engine/frame/questions';
 import { inquired } from '../../session/agent-tools/answer';
 import type { BareSession } from '../../session/index';
 import type { BareTravel } from '../../session/flight/travel';

@@ -1,4 +1,3 @@
-/** Haze and water of the makers' places (src/kinds/made-thing/veil.wgsl) beside their law summed on paper (src/makers/made/core, trace.rs `Murk`), and the black box that stands behind open water. */
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import veil from '../../../../src/kinds/made-thing/veil.wgsl?raw';
@@ -7,7 +6,6 @@ import { PICTURES } from '../../../../src/makers/made/pictures';
 import { ROUND, bandOf, fixedOf, madeItems, roundWords } from '../../../../src/makers/made/things';
 
 const NAMES = ['UP', 'TOP', 'REACH', 'G', 'SEA', 'SCATTER', 'LOSS', 'DAY', 'FADE'], AT = [0, 3, 4, 5, 6, 7, 10, 13, 16];
-/** Along rays of a cosine to straight up and a length, the light that comes to the eye before a surface that gives `behind`. One sun of light `sun` stands at `way`. */
 function seen(m: Murk, eyeZ: number, rays: readonly (readonly [rise: number, far: number])[], behind: number, sun = 0, way = [0, 0, 1]): number[][] {
   const pool = new Float32Array(20); pool.set([...m.up, m.topM, m.reachM, m.g], 0); new Uint32Array(pool.buffer)[6] = Number(m.sea); pool.set([...m.scatter, ...m.loss, ...m.day, ...m.fade], 7); const out = new Float32Array(4 * rays.length);
   new WgslExec(new WgslParser().parse(`${NAMES.map((n, i) => `const VEIL_${n} = ${AT[i]}u;`).join('\n')}

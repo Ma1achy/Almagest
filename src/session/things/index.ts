@@ -2,27 +2,26 @@ import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/c
 import { WORLD_KINDS } from '../../kinds/world';
 import type { BodyScene } from '../../engine/worlds/scene';
 import { pick } from '../../engine/level/choose';
-import type { Jobs } from '../../engine/jobs';
+import type { Jobs } from '../../engine/jobs/queue';
 import { levelColour } from '../../engine/debug-picture/cells';
 import { FlatScene, Shape } from '../../engine/debug-picture/scene';
 import { FramesNow, seen, type Seen } from '../../engine/things/items';
-import type { Cell, WorldLevel } from '../../engine/world-level';
-import type { AnyKind, Cell as GroundCell } from '../../engine/kind';
-import { placing, settingsOf } from '../../engine/place';
+import type { Cell, WorldLevel } from '../../engine/level/world';
+import type { AnyKind, Cell as GroundCell } from '../../engine/things/kind';
+import { placing, settingsOf } from '../../engine/things/place';
 import { nearGrounds } from '../../engine/surface/level/near-grounds';
 import type { Vec3 } from '../../core/camera/frames';
 import { MARK_PX, Skeletons, type Plant } from '../skeletons';
 import { Things } from '../../engine/things';
-import type { BareRequest, EyeThen, FlatItems } from '../../engine/choice';
-import type { ByKind, OpenWorld, WorldAsk } from '../../engine/open-world';
-import type { NearGround } from '../../engine/place';
+import type { BareRequest, EyeThen, FlatItems } from '../../engine/frame/choice';
+import type { ByKind, OpenWorld, WorldAsk } from '../../engine/level/open-world';
+import type { NearGround } from '../../engine/things/place';
 
 const PIN_PX = 5, STAND_IN = 0xff8a8a8a;
 
 export class FlatThings implements OpenWorld {
   readonly roots = ['things'];
   private readonly things = new Things();
-  /** What was put by hand, as the page sent it last. */
   private hand = new Map<string, { cell: GroundCell; kind: AnyKind; text: string }>();
   private readonly places = placing(WORLD_KINDS);
   private batch = false;
@@ -34,7 +33,6 @@ export class FlatThings implements OpenWorld {
     this.things.placer.tallies = true;
   }
 
-  /** Only what differs from the last time is taken away or put: all else stays as it stands. */
   set({ override, entries }: FlatItems) {
     const { things } = this;
     if (JSON.stringify(override) !== JSON.stringify(things.override)) things.chosen = override;
@@ -69,7 +67,6 @@ export class FlatThings implements OpenWorld {
   get faults() { return this.jobs.faults; }
   count = 0;
 
-  /** All things of the system at once: which of them are drawn, and how fine, engine/level/choose.ts says. `shown`: else they are placed and not drawn. */
   level(scene: BodyScene | null, camera: CameraState, ahead: readonly EyeThen[] | undefined, shown: boolean, byKind?: ByKind): WorldLevel<Cell> {
     this.count = 0;
     return {
@@ -86,7 +83,6 @@ export class FlatThings implements OpenWorld {
     };
   }
 
-  /** Asks for what stands round the eye, and round where it will be. */
   private place(scene: BodyScene, camera: CameraState, frames: FlightFrames, eyes?: readonly EyeThen[]) {
     const { things, jobs } = this;
     things.follow(WORLD_KINDS, scene);
@@ -133,7 +129,6 @@ export class FlatThings implements OpenWorld {
         out.by = entry.key;
         const position = (i: number) => offset[i]! + (x*own[0][i]! + y*own[1][i]! + z*own[2][i]!) / metres;
         out.mark(frame, position(0), position(1), position(2), row.colour, PIN_PX, 2, Shape.pin);
-        // Its own height, where that is more than the pin's.
         if (heightPx > PIN_PX) {
           const top = (i: number) => position(i) + own[2]![i]! * heightM / metres;
           out.line(frame, [position(0), position(1), position(2)], [top(0), top(1), top(2)], row.colour);

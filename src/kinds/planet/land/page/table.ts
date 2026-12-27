@@ -1,14 +1,7 @@
-/**
- * Where the pages of all grounds are in one store of fixed size: a hashed table from a page's name to its slot, as kinds/planet/land/page/land.wgsl
- * reads it. It is an index only and decides nothing: which pages are wanted is said from outside (choose.ts; later the scene's tree).
- * A page is here only with all its coarser ones, so a place always has ground, and the six pages of a whole ball never leave.
- * Pages come in and go out over FADE seconds, and one that is read is never taken.
- */
 import { DEEPEST } from '../../../../core/math/cube';
 
 export interface PageName { ball: number; face: number; level: number; i: number; j: number }
 export const BALLS = 256;
-/** Places in the table, at least four for each page: the shader's LAND_TABLE. */
 export const ENTRIES = 16384;
 /** Places looked at for one name, and seconds a page takes to come or go. The shader's PROBES and FADE. */
 export const PROBES = 16, FADE = 0.4;
@@ -25,24 +18,18 @@ export function hashName(word: number, i: number, j: number): number {
 export class PageTable {
   /** Slot + 1 in the low half and the hash's high half; 0: empty. */
   readonly entries: Uint32Array<ArrayBuffer>;
-  /** By slot: the name's three words, coarser page's slot, finer ones here, picture that last wanted it. */
   readonly names: Uint32Array; private readonly up: Int32Array; private readonly kids: Uint8Array; readonly wanted: Float64Array;
   /** By slot: when it began to come (above 0) or to go (below 0), s; the shader's Head.since. */
   readonly since: Float32Array;
   private readonly free: number[] = [];
-  /** Pages that may go in this picture, the first to go last. */
   private idle: { picture: number; slots: number[] } = { picture: -1, slots: [] };
-  /** Entries and slots whose words on the graphics card are old. */
   readonly dirty = new Set<number>(); readonly turned = new Set<number>();
   used = 0;
-  /** Pages of each level here, for all balls. */
   readonly byLevel = new Uint32Array(DEEPEST + 1);
-  /** Pages taken before they had gone out, and names for which the table had no place: both mean the store is too small. */
   readonly faults = { taken: 0, refused: 0 };
   /** Clock, s. It starts at 1 so that 0 is never a time. */
   now = 1;
 
-  /** Slots there is room for now, of all that there may ever be. */
   limit = 0;
   constructor(readonly capacity: number, limit = capacity) {
     if (capacity > ENTRIES / 4) throw new RangeError(`The table has room for ${ENTRIES / 4} pages`);
@@ -51,7 +38,6 @@ export class PageTable {
     this.wanted = new Float64Array(capacity); this.since = new Float32Array(capacity);
     this.grow(limit);
   }
-  /** Room for this many. */
   grow(limit: number): void {
     const fresh: number[] = [];
     for (let k = Math.min(limit, this.capacity) - 1; k >= this.limit; k--) fresh.push(k);
@@ -72,36 +58,29 @@ export class PageTable {
     const w = this.names[3 * slot]!;
     return { ball: w & 255, face: w >>> 8 & 7, level: w >>> 11, i: this.names[3 * slot + 1]!, j: this.names[3 * slot + 2]! };
   }
-  /** The nearest coarser page, which is always here. */
   above(slot: number): number { return this.up[slot]!; }
 
-  /** Share of a page that is shown over its coarser one. */
   shown(slot: number): number {
     const s = this.since[slot]!, t = Math.min(Math.max((this.now - Math.abs(s)) / FADE, 0), 1);
     return s < 0 ? 1 - t : t;
   }
-  /** Turn a page to coming or going from the share it shows now. */
   private turn(slot: number, coming: boolean): void {
     if (this.since[slot]! > 0 === coming) return;
     const w = this.shown(slot);
     this.since[slot] = coming ? Math.max(this.now - FADE * w, 1e-6) : -Math.max(this.now - FADE * (1 - w), 1e-6);
     this.turned.add(slot);
   }
-  /** A picture reads this page. */
   want(slot: number, picture: number): void { this.wanted[slot] = picture; if (this.since[slot]! < 0) this.turn(slot, true); }
 
-  /** After a cut nothing is under way: what is coming is here, and what goes shows no more. */
   settle(): void {
     for (const s of this.slots()) if (this.shown(s) !== Number(this.since[s]! > 0)) { this.since[s] = this.since[s]! > 0 ? 1e-6 : -1e-6; this.turned.add(s); }
   }
 
-  /** A slot for a page, or -1: its coarser page is not here, or every page here is wanted by this picture. `settled`: shown at once. */
   take(n: PageName, picture: number, settled = false): number {
     const old = this.find(n);
     if (old >= 0) { this.want(old, picture); return old; }
     const up = n.level ? this.find({ ...n, level: n.level - 1, i: n.i >> 1, j: n.j >> 1 }) : NONE;
     if (n.level && up < 0) return NONE;
-    // Its coarser page must not leave to make room for it.
     if (up >= 0) this.want(up, picture);
     if (!this.free.length) {
       if (this.idle.picture !== picture) this.idle = { picture, slots: this.leaves(picture).reverse() };
@@ -125,7 +104,6 @@ export class PageTable {
     return slot;
   }
 
-  /** Pages with no finer one here that this picture does not want, longest unwanted first; a whole ball's never. */
   private leaves(picture: number): number[] {
     const out: number[] = [];
     for (let at = 0; at < this.entries.length; at++) {
@@ -134,7 +112,6 @@ export class PageTable {
     }
     return out.sort((a, b) => this.wanted[a]! - this.wanted[b]! || (this.names[3 * b]! >>> 11) - (this.names[3 * a]! >>> 11) || a - b);
   }
-  /** Keep `spare` slots empty ahead of need: the longest unwanted pages go out, and leave once nothing shows them. True while any page is between. */
   tend(picture: number, spare: number): boolean {
     let moving = false, going = 0;
     const gone: number[] = [];
@@ -151,7 +128,6 @@ export class PageTable {
     return moving;
   }
 
-  /** All pages of a ball, when it leaves the scene. */
   dropBall(ball: number): void {
     const all = this.slots().filter(s => (this.names[3 * s]! & 255) === ball).sort((a, b) => (this.names[3 * b]! >>> 11) - (this.names[3 * a]! >>> 11));
     for (const s of all) this.drop(s);
@@ -162,7 +138,6 @@ export class PageTable {
     let at = this.place(this.nameOf(slot));
     const mask = this.entries.length - 1;
     this.entries[at] = 0; this.dirty.add(at);
-    // What lay behind it in its run moves up, so that a search may end at the first empty place.
     for (let k = at + 1 & mask; this.entries[k]; k = k + 1 & mask) {
       const o = 3 * ((this.entries[k]! & 0xffff) - 1), home = hashName(this.names[o]!, this.names[o + 1]!, this.names[o + 2]!) & mask;
       if ((k - home & mask) >= (k - at & mask)) { this.entries[at] = this.entries[k]!; this.entries[k] = 0; this.dirty.add(at); this.dirty.add(k); at = k; }

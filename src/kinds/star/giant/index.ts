@@ -1,7 +1,4 @@
-/**
- * Red supergiants, drawn as cloud/stars-look-3 drew its own (star-giant.wgsl): a volume without a surface and its veil of gas and dust, with the study's numbers for all of them. The widest one in the picture;
- * others keep the surface of star.ts. A pixel takes thousands of reads of noise, and the veil reaches 6.5 radii out, so it is off until it has been timed on a card.
- */
+// source: cloud/stars-look-3
 import { Table } from '../../../engine/memory/table';
 import giantWgsl from './index.wgsl?raw';
 import rayWgsl from './ray.wgsl?raw';
@@ -12,17 +9,15 @@ import type { Bands } from '../../../core/light/bands';
 import type { BodyFrame } from '../../../engine/worlds/frame';
 import type { PartLayer, TracePart } from '../../../engine/worlds/trace-part.gpu';
 import type { BodyScene, Sphere } from '../../../engine/worlds/scene';
-import { heatsOf, HEATS, boilS, slack } from '../index';
-import { LAYER_TEXELS, type TableRoom } from '../../../engine/worlds/tables';
+import { boilS, slack, heatsOf, HEATS } from '../flares';
+import { LAYER_TEXELS, type TableRoom } from '../../../engine/worlds/layers';
 
 export const GIANT = { on: false };
-/** scenes.py, `kind('supergiant')`. */
+// source: scenes.py (supergiant)
 const STUDY = { high: .045, cell: .85, contrast: .62, lump: .016, env: 6.5, rin: 2.4, dust: .16, mol: .55 } as const;
-/** So that all its light together stays that of the even disc its point has: within 1.9 radii the study's volume sends out this share of one of 3600 K, in green (.75 in red, 1.25 in blue: its colour is left). */
 export const GIVES = .83;
 export const GiantRows = new Table('GIANT', { x: ['x', 'y', 'z', 'ball'], y: ['x', 'y', 'z', 'pad0'], z: ['x', 'y', 'z', 'pad1'], gas: ['kelvin', 'high', 'cell', 'contrast'], veil: ['lump', 'env', 'rin', 'dust'], time: ['life', 't', 'mol', 'seed'], own: ['share', 'pad2', 'pad3', 'pad4'], heat: HEATS } as const);
 export const isGiant = (s: Sphere) => !!s.star && s.temperatureK < 5000 && slack(s.star.gravity) > .5;
-/** Cells' lives gone by, over after 4096 of them. */
 const LIVES = 4096;
 export function giantRows(s: Sphere, row: number, view: BodyFrame['view'], bands: Bands, scene: Pick<BodyScene, 'time'>): Float32Array {
   const out = new Float32Array(LAYER_TEXELS * 4), a = s.star!.axes, axis = (i: number) => { const v = view(a.slice(3 * i, 3 * i + 3)); return { x: v[0], y: v[1], z: v[2] }; };

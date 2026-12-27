@@ -1,4 +1,4 @@
-import type { Jobs, Reason } from '../../../../engine/jobs';
+import type { Jobs, Reason } from '../../../../engine/jobs/queue';
 import { work } from '../../../../engine/jobs/index';
 import { mapNote } from '../../living/ground/relief';
 import { groundPage, tellMap } from '../../requests';
@@ -6,9 +6,7 @@ import type { Page } from './index';
 import type { Patch } from '../ground/patch';
 import type { PageJob } from './work';
 
-/** Makes a page away from the frame and says so when it is done. `errorPx`: how much the picture lacks without it now. May give what takes the question back: a page that nobody has begun is then not made. */
 export interface PageMaker<P = Page> { ask(job: PageJob, done: (page: P, ms: number) => void, failed: (why: string) => void, reason?: Reason, errorPx?: () => number): (() => void) | void; stop(): void }
-/** Patches where nothing was put on the ground by hand; else whole pages, which alone have it. */
 export function drawnMaker(side: number): PageMaker<Page | Patch> {
   const patch = pageMaker(side), whole = pageMaker();
   return {
@@ -16,7 +14,6 @@ export function drawnMaker(side: number): PageMaker<Page | Patch> {
     stop() { patch.stop(); whole.stop(); },
   };
 }
-/** `side`: patches of so many squares a side, with what the ground holds there, in place of whole pages. */
 export function pageMaker(): PageMaker;
 export function pageMaker(side: number, jobs?: Jobs): PageMaker<Patch>;
 export function pageMaker(side?: undefined, jobs?: Jobs): PageMaker;

@@ -1,4 +1,3 @@
-/** The nine worlds of wild-worlds as whole globes (makers/alien/wild-worlds/globe.ts): heights, seas and colours of the ground everywhere, by the causes that made the place, which stands on them at the top. Clouds are the engine's own. */
 import { GLOBES, type Globe } from '../wild-worlds/globe.ts';
 import { PLACES } from '../wild-worlds/places.ts';
 import { wild } from '../wild-worlds/record.ts';
@@ -23,7 +22,6 @@ export const ORBITS: Readonly<Record<string, readonly [az: number, el: number, r
 /** Eye, look and field of such a picture, on the place's axes, m. */
 export function orbitView(id: string, radiusM: number): { eye: [number, number, number]; look: [number, number, number]; fov: number; size: [number, number]; suns: number[] } {
   const [a, e, d] = ORBITS[id]!, az = a * Math.PI / 180, el = e * Math.PI / 180, R = radiusM, t = [Math.cos(az) * Math.cos(el), Math.sin(az) * Math.cos(el), Math.sin(el)] as const, eye: [number, number, number] = [t[0] * d * R, t[1] * d * R, t[2] * d * R - R], off = 0.16;
-  // Tethra is seen with its giant beside it.
   const giant = [Math.cos(1.6755) * Math.cos(0.4189), Math.sin(1.6755) * Math.cos(0.4189), Math.sin(0.4189)];
   return id === 'tethra' ? { eye, look: [0, 1, 2].map(i => eye[i]! + R * (0.42 * giant[i]! - 0.58 * t[i]!)) as [number, number, number], fov: 62, size: [1920, 1200], suns: [] } : { eye, look: [-t[1] * off * R, t[0] * off * R, -R - 0.02 * R], fov: 46, size: [1920, 1200], suns: [] };
 }

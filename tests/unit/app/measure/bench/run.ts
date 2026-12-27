@@ -1,4 +1,3 @@
-/** The child that measures: every driver of drivers.ts, or the planted faults. Prints one line of JSON. */
 import { DRIVERS } from './drivers';
 import { bytesPerFrame } from './measure';
 import { PLANTED } from './planted';

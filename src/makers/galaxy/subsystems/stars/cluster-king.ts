@@ -1,4 +1,4 @@
-import { metaArchetype } from '../../../../generated/abi';
+import { metaArchetype } from '../../../../generated/abi.gen';
 import { RADIATIVE_SPLAT_3D_FLOATS, VolumeKind, Word } from '../../types';
 
 function f16BitsToF32(h: number): number {
@@ -22,16 +22,13 @@ const GRID = 1024;
 interface KingTable {
   /** Cumulative 3D mass on r / r_t in [0, 1], GRID + 1 knots. */
   readonly cdf: Float64Array;
-  /** 3D density (r / r_t units), integral over the unit ball = 1. */
   readonly rho: Float64Array;
-  /** Projected half-light radius over tidal radius. */
   readonly halfLight: number;
 }
 
 const tables = new Map<number, KingTable>();
 
 function kingDensity3d(s: number, xt: number): number {
-  // s = r / r_t. King's z = sqrt((1 + x^2) / (1 + x_t^2)) with x = r / r_c.
   if (s >= 1) return 0;
   const x = s * xt;
   const z = Math.sqrt((1 + x * x) / (1 + xt * xt));
@@ -46,7 +43,6 @@ export function kingTable(c: number): KingTable {
   const xt = 10 ** key;
   const rho = new Float64Array(GRID + 1);
   const cdf = new Float64Array(GRID + 1);
-  // Integrate on s^3 knots near the dense core for accuracy.
   for (let i = 0; i <= GRID; i++) rho[i] = kingDensity3d(i / GRID, xt);
   let acc = 0;
   for (let i = 1; i <= GRID; i++) {
@@ -61,7 +57,6 @@ export function kingTable(c: number): KingTable {
     cdf[i]! /= acc;
     rho[i]! /= acc;
   }
-  // Projected profile, King's surface density, and its half-light radius.
   const surf = (X: number) => Math.max(0, 1 / Math.sqrt(1 + X * X) - 1 / Math.sqrt(1 + xt * xt)) ** 2;
   const n = 8192;
   const enc = new Float64Array(n + 1);
@@ -76,7 +71,6 @@ export function kingTable(c: number): KingTable {
   return t;
 }
 
-/** Radius over r_t that encloses mass fraction u of a King sphere. */
 export function sampleKingRadius(c: number, u: number): number {
   const { cdf } = kingTable(c);
   let lo = 0, hi = GRID;
@@ -88,7 +82,6 @@ export function sampleKingRadius(c: number, u: number): number {
   return (lo + (span > 0 ? (u - cdf[lo]!) / span : 0)) / GRID;
 }
 
-/** Tidal radius per unit of the record's half-light-matched Gaussian sigma. */
 export function kingTidalPerSigma(c: number): number {
   return 1.177 / kingTable(c).halfLight;
 }
@@ -97,12 +90,9 @@ export interface ClusterUnresolvedSource {
   readonly slot: number;
   readonly seed: number;
   readonly center: readonly [number, number, number];
-  /** Tidal radii along the record axes, in scene units. */
   readonly tidal: readonly [number, number, number];
-  /** Record rotation, local to world (x, y, z, w). */
   readonly quat: readonly [number, number, number, number];
   readonly concentration: number;
-  /** Unresolved R-band luminosity, 1e6 Lsun. */
   lum1e6LsunR: number;
   readonly logAgeYr: number;
   readonly logZSolar: number;
@@ -110,7 +100,6 @@ export interface ClusterUnresolvedSource {
 
 const softplus = (x: number) => (x > 20 ? x : Math.log1p(Math.exp(x)));
 
-/** Collect the unresolved cluster light from a splat buffer. */
 export function clusterUnresolvedSources(splats: Float32Array): ClusterUnresolvedSource[] {
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
   const out: ClusterUnresolvedSource[] = [];
@@ -135,12 +124,6 @@ export function clusterUnresolvedSources(splats: Float32Array): ClusterUnresolve
   return out;
 }
 
-/** Loose associations are unbound groups. Represent their substructure
- * with four equal King populations, each half the parent scale. A
- * rotated tetrahedron preserves the centroid and all second moments:
- * E[(r/rt)^2] = .1979008 from kingTable(.5), so each displacement
- * coordinate before rotation is sqrt((1-.5²)*.1979008/3). The full
- * support remains inside rt. */
 export function associationOffset(seed: number, group: number): [number, number, number] {
   const az = (seed & 63) * Math.PI / 32;
   const z = ((seed >>> 6) & 63) / 32 - 63/64;
@@ -152,19 +135,12 @@ export function associationOffset(seed: number, group: number): [number, number,
     scale*(a*b*z-a*r)];
 }
 
-/** Rotate v by the conjugate of q (world to local). */
 function toLocal(q: readonly number[], v: [number, number, number]): [number, number, number] {
   const qx = -q[0]!, qy = -q[1]!, qz = -q[2]!, qw = q[3]!;
   const tx = 2 * (qy * v[2] - qz * v[1]), ty = 2 * (qz * v[0] - qx * v[2]), tz = 2 * (qx * v[1] - qy * v[0]);
   return [v[0] + qw * tx + (qy * tz - qz * ty), v[1] + qw * ty + (qz * tx - qx * tz), v[2] + qw * tz + (qx * ty - qy * tx)];
 }
 
-/**
- * Unresolved cluster emissivity at a scene position, per scene unit cubed.
- * colour(logAge, logZ) gives the band fluxes per unit R-band luminosity,
- * so the caller's own SSP tables fix the colour. Each source integrates
- * to its luminosity times its colour.
- */
 export function clusterUnresolvedEmissivity(
   sources: readonly ClusterUnresolvedSource[],
   pos: readonly [number, number, number],
@@ -183,7 +159,6 @@ export function clusterUnresolvedEmissivity(
       const u = Math.hypot(x-offset[0]!,y-offset[1]!,z-offset[2]!) * (loose ? 2 : 1);
       if (u >= 1) continue;
       const f = u * GRID, i = Math.floor(f);
-      // Each subgroup gets 1/4 of the flux in 1/8 of the volume.
       value += (rho[i]! + (f-i)*(rho[i+1]! - rho[i]!)) * (loose ? 2 : 1);
     }
     const density = value * s.lum1e6LsunR / (s.tidal[0] * s.tidal[1] * s.tidal[2]);

@@ -1,7 +1,4 @@
-//! What colours a feather. Only amounts are stored; light of any wavelength is worked out from them.
-//!
-//! A vane is a thin layer that scatters and absorbs: Kubelka and Munk's closed form for a layer of finite thickness gives
-//! what it sends back and what it lets through, and the two never add up to more than one.
+//! source: Kubelka-Munk finite layer
 use crate::m::*;
 
 /// Wavelengths of the three channels, nm.
@@ -14,11 +11,8 @@ pub const ULTRAVIOLET: Bands = Bands([390.0, 365.0, 340.0]);
 /// What lies in one place on one feather. Amounts are absorption at 550 nm over scattering, for one vane.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Dose {
-    /// Black-brown melanin.
     pub eu: f32,
-    /// Rust melanin.
     pub ph: f32,
-    /// Yellow and red carotenoids.
     pub yellow: f32,
     pub red: f32,
     /// Ordered sponge in the barbs: strength and peak wavelength (nm).
@@ -33,7 +27,6 @@ pub struct Dose {
 impl Dose {
     pub fn eu(x: f32) -> Dose { Dose { eu: x, ..Default::default() } }
     pub fn mel(eu: f32, ph: f32) -> Dose { Dose { eu, ph, ..Default::default() } }
-    /// Mixed in amounts, not in colours. Melanin spans decades, so it is mixed by its square root: halfway looks halfway.
     pub fn mix(self, o: Dose, t: f32) -> Dose {
         let t = sat(t);
         let l = |a: f32, b: f32| a + (b - a) * t;
@@ -47,18 +40,15 @@ impl Dose {
     }
     pub fn times(mut self, k: f32) -> Dose { self.eu *= k; self.ph *= k; self.yellow *= k; self.red *= k; self }
 }
-/// Scattering power of one vane (S times thickness): a single white feather sends back a little over half.
 pub const WHITE_SX: f32 = 1.45;
-/// Absorption of each pigment against 550 nm. Slopes PRIOR (melanin falls as an exponential, SEARCH).
+/// source: ESTIMATE, exponential melanin absorption relative to 550 nm
 pub fn absorb(d: &Dose, nm: f32) -> f32 {
     let eu = d.eu * (-(nm - 550.0) * 0.0028).exp();
     let ph = d.ph * (-(nm - 550.0) * 0.0125).exp().min(9.0);
     let edge = |at: f32, w: f32| 1.0 / (1.0 + ((nm - at) / w).exp());
-    // keratin itself takes a little in the ultraviolet
     let keratin = 0.010 + 0.35 * edge(335.0, 14.0);
     eu + ph + d.yellow * 2.2 * edge(512.0, 13.0) + d.red * 2.2 * edge(578.0, 13.0) + keratin
 }
-/// Reflected and let through, for a layer with absorption over scattering `ks` and scattering power `sx`.
 pub fn layer(ks: f32, sx: f32) -> (f32, f32) {
     let a = 1.0 + ks;
     let b = (a * a - 1.0).max(1e-9).sqrt();
@@ -74,9 +64,8 @@ fn bell(nm: f32, peak: f32, width: f32) -> f32 {
     s / 5.0
 }
 #[derive(Clone, Copy, Debug)]
-pub struct Look { pub back: V, pub through: V, /** Mirror strength of the stack at this angle. */ pub film: V, pub gloss: f32 }
+pub struct Look { pub back: V, pub through: V,   pub film: V, pub gloss: f32 }
 /// `wet` 0..1: water fills the gaps between barbs, so less light is scattered and more is taken in.
-/// `cos` is the angle between light or eye and the normal, inside the pair's half vector.
 pub fn look(d: &Dose, bands: Bands, cos: f32, wet: f32) -> Look {
     let sx = WHITE_SX * (1.0 - 0.60 * wet);
     let (mut r, mut t, mut f) = ([0.0f32; 3], [0.0f32; 3], [0.0f32; 3]);
@@ -86,16 +75,13 @@ pub fn look(d: &Dose, bands: Bands, cos: f32, wet: f32) -> Look {
         let (a, b) = layer(absorb(d, nm) * (1.0 + 1.3 * wet), sx);
         r[i] = a; t[i] = b;
         if d.blue > 0.0 {
-            // coherent scattering turns only a little with angle: the sponge has order at short range alone
             let p = d.peak * (1.0 - 0.05 * sin2);
             let q = (d.blue * bell(nm, p, 48.0)).min(0.85) * (1.0 - 0.35 * wet);
             r[i] = r[i] + q * (1.0 - r[i]); t[i] *= 1.0 - q;
             let left = 1.0 - r[i]; t[i] = t[i].min(left);
         }
         if d.film > 0.0 {
-            // stack of period p and mean index 1.75: peak at 2 p sqrt(n2 - sin2), so it moves to the blue when seen aslant
             let p = d.film_peak * (1.0 - sin2 / (1.75 * 1.75)).sqrt();
-            // the second order of the same stack lies in the ultraviolet and shows as violet at a slant
             f[i] = (d.film * (bell(nm, p, 34.0) + 0.35 * bell(nm, p * 0.70, 26.0))).min(1.0);
         }
     }

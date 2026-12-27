@@ -6,7 +6,6 @@ import { bandGrainOptics } from '../../../../../src/makers/galaxy/physics/dust/g
 import { makeDefaultObs } from '../../../../../src/session/defaults';
 
 const um = sed.scrubber.wavelength_um;
-/** Starlight in a band of a population of 10^logAge yr and solar metallicity, without the distance and (1 + z) factor. */
 const star = (band: string, z: number, logAge: number) => {
   const obs = { ...makeDefaultObs(), presentMode: 2, surveyPreset: 'custom_bands', bandIds: [band, band, band], distanceMpc: 1, redshiftZ: z } as ReturnType<typeof makeDefaultObs>;
   const lut = compileBandLut(obs).lut, a = sed.grids.log10_age_yr.reduce((b, x, i, t) => Math.abs(x - logAge) < Math.abs(t[b]! - logAge) ? i : b, 0);
@@ -17,7 +16,7 @@ describe('bands of a galaxy at any redshift', () => {
   it('agrees with FSPS\'s own integrals at their redshifts', () => {
     const worst: Record<string, number> = {};
     for (const [id, b] of Object.entries(sed.bands)) {
-      if (id === 'wise.w3') continue;   // baked for the other kind of detector
+      if (id === 'wise.w3') continue;
       const units = star('sdss.r', 0, 7) / sed.bands['sdss.r'].star_cont_by_z[0]![3]![sed.grids.log10_age_yr.findIndex((x) => x > 6.95)]!;
       sed.grids.redshift_z.forEach((z, i) => {
         if (b.effective_wavelength_um * .8 / (1 + z) < .1) return;

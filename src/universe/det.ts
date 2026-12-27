@@ -1,11 +1,7 @@
-// exp, log, sin and cos from + - * / alone, so the web has the same bits on every
-// machine: the language leaves the last bit of Math.exp and its kin to the engine.
-// Relative error under 1e-14 (log: absolute), tested against Math.
 const f64 = new Float64Array(1), u32 = new Uint32Array(f64.buffer);
 const HI = new Uint8Array(new Uint32Array([1]).buffer)[0] ? 1 : 0, LO = 1 - HI;
 const LN2_A = 0.693147180369123816490, LN2_B = 1.90821492927058770002e-10;
 
-/** 2^k for whole k in the normal range. */
 export function two(k: number) { u32[HI] = (k + 1023) << 20; u32[LO] = 0; return f64[0]!; }
 
 export function exp(x: number) {
@@ -58,7 +54,6 @@ export function asinh(x: number) {
   const a = Math.abs(x), square = a * a;
   return Math.sign(x) * log1p(a + square / (1 + Math.sqrt(1 + square)));
 }
-/** sin and cos of a turn (1 is the full circle). */
 export function turn(t: number, out: { s: number; c: number }) {
   t -= Math.floor(t);
   const q = Math.round(t * 4), x = (t - q / 4) * 6.283185307179586, z = x * x;

@@ -36,7 +36,7 @@ it('opens the ground maker on demand while keeping to the flat shader and the th
   expect(info.files).toContain('src/session/flight/travel.ts');
   expect(info.files).not.toContain('src/engine/renderer.ts');
   expect(info.files).not.toContain('src/engine/renderer-owner.ts');
-  expect(files.get('src/session/workers/address.worker.ts')).toContain("import('../bare/crew')");
+  expect(files.get('src/session/workers/address.worker.ts')).toContain("import('./crew')");
 });
 
 it('counts each live file once and ignores erased types', () => {

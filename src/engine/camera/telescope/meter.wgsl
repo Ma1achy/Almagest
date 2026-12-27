@@ -1,15 +1,10 @@
 // #import ./pass.wgsl
 // #import ../meter/bins.wgsl
 
-// The telescope's last pass on a live frame also fills the light meter's
-// bins, from pixels it already holds. auto-exposure-hist.wgsl then skips
-// its own read of the whole image.
 @group(1) @binding(0) var<uniform> obs: ObsUniform;
 @group(1) @binding(1) var<uniform> u_ae: AutoExposureUniform;
 @group(1) @binding(2) var<storage, read_write> hist_bins: array<atomic<u32>>;
 
-// Four rows of one tile per group. The host keeps cfg.step a multiple of
-// four, so blocks never straddle two tiles.
 @compute @workgroup_size(LANES)
 fn finish3Meter(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
   let origin = tileOrigin(g.y)+vec2u(0,4u*g.x);
@@ -36,8 +31,6 @@ fn finish3Meter(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_i
   publish_bins(lane,LANES);
 }
 
-// The 3x3 kernel of `pinhole`, each scene pixel loaded once per group.
-// Tile size in pixels.
 const PH_W = 16u;
 const PH_H = 8u;
 var<workgroup> near: array<vec3f,(PH_W+2u)*(PH_H+2u)>;
@@ -50,8 +43,6 @@ fn pinholeMeter(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_inv
   let corner = g.xy*vec2u(PH_W,PH_H);
   let inside = all(id.xy<cfg.size);
   let w = PH_W+2u;
-  // A neighbour beyond the frame's edge returns its share to the centre.
-  // Mark it with a negative flux.
   for (var i=lane; i<w*(PH_H+2u); i+=PH_W*PH_H) {
     let p = vec2i(corner+vec2u(i%w,i/w))-1;
     near[i] = vec3f(-1);
@@ -76,7 +67,6 @@ fn pinholeMeter(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_inv
   meterSeen(lane,corner);
 }
 
-// Meter one group's finished pixels, held in `seen`.
 fn meterSeen(lane: u32, corner: vec2u) {
   if (lane<PH_W*PH_H/16u && all(corner<cfg.size)) {
     let cell = vec2u(lane%(PH_W/4u),lane/(PH_W/4u));

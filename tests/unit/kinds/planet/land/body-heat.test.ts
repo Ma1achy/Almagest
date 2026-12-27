@@ -32,7 +32,6 @@ describe('the heat of the ground', () => {
     for (const id of ['world', 'moon']) {
       const x = s.spheres.find(b => b.id === id)!, suns = s.spheres.filter(b => b.albedo === undefined), day = dayOf(s, x, [suns[0]!]);
       const ground = (t: number) => systemFrames({ ...s, time: steps(t) }).solid.find(q => q.frame.id.endsWith(`/${id}`))!.ground;
-      // Where the place that has noon now is after 0.3 of a day, and where it was as long before.
       const T = groundHeat(day.suns, day.spin, [greySoil(x, [suns[0]!])]), at = (t: number) => {
         const v = convertVector(convertVector(day.noon, s.frame, ground(0)), ground(t * x.spin!.periodS), s.frame), dot = (a: readonly number[]) => a.reduce((sum, y, i) => sum + y * v[i]!, 0);
         return T[(ROWS - 1) / 2 * COLUMNS + Math.round((Math.atan2(dot(day.side), dot(day.noon)) / (2 * Math.PI) + 1) % 1 * (COLUMNS - 1))]!;

@@ -1,4 +1,4 @@
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { cometNow } from '../../../makers/small-bodies/comet-now';
 import { patches, sampleEquirect } from '../../../makers/small-bodies/comet';
 import { longOver, reach } from '../../../makers/small-bodies/form';
@@ -27,7 +27,7 @@ const slopeOfSite = (s: FieldSite) => {
   const dir = s.point.dir;
   if (!desc || !dir) return null;
   const pull = pullForSmall(desc.small, desc.form);
-  return slopeAgainstPull(d => desc.small.radiusM * reach(desc.form, d), pull, dir as V3);
+  return slopeAgainstPull(d => desc.small.radiusM * reach(desc.form, d), pull, dir as Vector3);
 };
 
 const band = (s: FieldSite) => s.system()!.belts.find(b => b.id === s.address.belt);
@@ -53,7 +53,7 @@ export const smallBodyFields = [
     const b = s.body(), dir = s.point.dir;
     if (!b || !dir) return null;
     const desc = smallOf(s);
-    return desc ? desc.small.radiusM * reach(desc.form, dir as V3) : b.radius;
+    return desc ? desc.small.radiusM * reach(desc.form, dir as Vector3) : b.radius;
   }, ['planet.radius'], log),
   surface('physics', 'pull', 'Effective local gravity on body shape', 'm/s²', s => slopeOfSite(s)?.pullMs2 ?? (s.body() && gravity(s.body()!)), ['planet.mass', 'planet.day', 'ground.reach'], log),
   surface('physics', 'pullTilt', 'Angle between local gravity up and radial vector', 'deg', s => {
@@ -67,12 +67,12 @@ export const smallBodyFields = [
   surface('chemistry', 'comaIce', 'Comet open-ice activity weight at direction', 'share', s => {
     const act = comaOfSite(s), desc = smallOf(s), dir = s.point.dir;
     if (!act || !desc || !dir) return null;
-    return sampleEquirect(patches({ seed: desc.small.seed, share: act.openIceShare }).near, dir as V3);
+    return sampleEquirect(patches({ seed: desc.small.seed, share: act.openIceShare }).near, dir as Vector3);
   }, ['planet.openIce'], share),
   surface('physics', 'comaFlux', 'Local comet water-ice sublimation flux', 'kg/(m²·s)', s => {
     const act = comaOfSite(s), desc = smallOf(s), dir = s.point.dir;
     if (!act || !desc || !dir) return null;
-    const iceW = sampleEquirect(patches({ seed: desc.small.seed, share: act.openIceShare }).near, dir as V3);
+    const iceW = sampleEquirect(patches({ seed: desc.small.seed, share: act.openIceShare }).near, dir as Vector3);
     return iceW * act.waterKgM2S;
   }, ['ground.comaIce', 'planet.light'], log),
   belt('generation', 'beltBodies', 'Bodies wider than 300 m in the belt', 'count', s => {

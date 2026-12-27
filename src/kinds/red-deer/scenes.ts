@@ -1,12 +1,10 @@
-import type { Item } from '../../engine/kind';
-import { onSite, type KindScene } from '../../engine/scene';
+import type { Item } from '../../engine/things/kind';
+import { onSite, type KindScene } from '../../engine/things/scene';
 import { someDeer, type Deer, type Part } from './index';
 
 const at = (x: number, y: number) => onSite(0, [x, y, 0], 0).place;
-/** Asked when a scene is opened, once: on a page the maker may not be there yet when the list is read. */
 const made = new Map<string, readonly Item<Deer, Part>[]>(), once = (name: string, make: () => readonly Item<Deer, Part>[]) => made.get(name) ?? made.set(name, make()).get(name)!;
 export const scenes: readonly KindScene<Deer, Part>[] = [
-  // She stands for ten seconds, walks half a circle and feeds: the walk is seconds 10 to 18 of the clock.
   { name: 'a hind', like: ['earth-animals-images/views/grazer-5m.png'], get items() { return once('a hind', () => [someDeer(1, at(0, 0), 'hind', 0)]); }, eye: [-1.2, -3.6, 1.5], to: [0.1, 1.25, 0.8], fovDeg: 30, sun: { heightDeg: 40, azimuthDeg: 235 } },
   { name: 'her walk', like: ['earth-animals-images/clips/walk.mp4'], get items() { return once('her walk', () => [someDeer(1, at(0, 0), 'hind', 0)]); }, eye: [2.2, -7, 1.3], to: [2.2, 1.2, 0.7], fovDeg: 34, sun: { heightDeg: 40, azimuthDeg: 235 } },
   { name: 'her head', like: ['earth-animals-images/views/grazer-head.png'], get items() { return once('her head', () => [someDeer(1, at(0, 0), 'hind', 0)]); }, eye: [3.6, -1.6, 1.35], to: [0.75, 1.25, 1.15], fovDeg: 13, sun: { heightDeg: 40, azimuthDeg: 200 } },

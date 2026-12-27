@@ -1,4 +1,3 @@
-/** The yard and the hall of the Ossar: the houses of their town (src/makers/flora/forest/elsewhere.ts). */
 import type { LaidMaker, LaidScene } from '../../craft/laid/scene';
 import { CAST_PLACES, grown } from '../../flora/forest/elsewhere';
 import { townCode } from '../../flora/forest/town';

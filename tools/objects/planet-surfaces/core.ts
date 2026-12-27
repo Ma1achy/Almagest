@@ -1,5 +1,3 @@
-// Vectors, integer hashing, band-limited noise and the cube-sector coordinates of surface pages.
-// Positions are metres in the body's own frame, in doubles.
 
 export type V3 = [number, number, number];
 export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -15,13 +13,11 @@ export const sat = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export const smooth = (a: number, b: number, x: number) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-/** Two unit vectors spanning the plane across n. Smooth except at n = -z. */
 export function basis(n: V3): [V3, V3] {
   const s = n[2] >= 0 ? 1 : -1, a = -1 / (s + n[2]), b = n[0] * n[1] * a;
   return [[1 + s * n[0] * n[0] * a, s * b, -s * n[0]], [b, s + n[1] * n[1] * a, -n[1]]];
 }
 
-// ---- hashing. 32-bit integer arithmetic only, so WGSL gives the same bits.
 export function hash4(x: number, y: number, z: number, w: number): number {
   let h = Math.imul(x | 0, 0x8da6b343) + Math.imul(y | 0, 0xd8163841) + Math.imul(z | 0, 0xcb1ab31f) + Math.imul(w | 0, 0x165667b1) | 0;
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
@@ -49,13 +45,12 @@ export class Rand {
   }
 }
 
-// ---- gradient noise, unit variance, with its gradient in ng (per cell).
 export const ng: V3 = [0, 0, 0];
 const NOISE_SCALE = 5.2423;           // 1 / rms of the raw sum; measured, see tests
 /** Mean square gradient of `noise` within a plane, per cell squared. Measured, see tests. */
 export const NOISE_G2 = 13.63;
 const GX = new Float64Array(256), GY = new Float64Array(256), GZ = new Float64Array(256);
-for (let i = 0; i < 256; i++) {       // spread evenly over the sphere
+for (let i = 0; i < 256; i++) {
   const z = 1 - (2 * i + 1) / 256, a = i * 2.399963229728653, r = Math.sqrt(1 - z * z);
   GX[i] = r * Math.cos(a); GY[i] = r * Math.sin(a); GZ[i] = z;
 }
@@ -63,7 +58,6 @@ export function noise(x: number, y: number, z: number, seed: number): number {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
   return noiseAt(ix, iy, iz, x - ix, y - iy, z - iz, seed);
 }
-/** The same with the cell and the remainder given apart: exact at any distance from the origin. */
 export function noiseAt(ix: number, iy: number, iz: number, fx: number, fy: number, fz: number, seed: number): number {
   const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10), w = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
   const du = 30 * fx * fx * (fx - 1) * (fx - 1), dv = 30 * fy * fy * (fy - 1) * (fy - 1), dw = 30 * fz * fz * (fz - 1) * (fz - 1);
@@ -83,11 +77,8 @@ export function noiseAt(ix: number, iy: number, iz: number, fx: number, fy: numb
   return s * NOISE_SCALE;
 }
 
-/** Weight of a wave of this length on texels of this size: 1 above four texels, 0 below two. */
 export const shown = (wavelength: number, texel: number) => smooth(2, 4, wavelength / texel);
 
-/** Sum of octaves from wavelength l0 down to the texel, amplitude rms a0 (l/l0)^H.
- *  Returns the height; the slope variance left out below the texel is added to `lost.v`. */
 export const lost = { v: 0 };
 export function fbm(p: V3, l0: number, a0: number, H: number, texel: number, seed: number, lmin = 0.01): number {
   let s = 0, l = l0, a = a0;
@@ -97,7 +88,7 @@ export function fbm(p: V3, l0: number, a0: number, H: number, texel: number, see
     if (w > 0) { const f = 1 / l; s += w * a * noise(p[0] * f + 0.37 * o, p[1] * f + 0.71 * o, p[2] * f + 0.13 * o, seed + o * 131); }
     if (w < 1) {
       lost.v += (1 - w * w) * NOISE_G2 * (a / l) * (a / l);
-      if (w === 0) {                    // everything finer is a geometric series
+      if (w === 0) {
         const n = Math.max(0, Math.floor(Math.log2(l / lmin))), r = 4 ** (1 - H);
         lost.v += NOISE_G2 * (a / l) * (a / l) * (Math.abs(r - 1) < 1e-9 ? n : r * (r ** n - 1) / (r - 1));
         break;
@@ -107,7 +98,6 @@ export function fbm(p: V3, l0: number, a0: number, H: number, texel: number, see
   return s;
 }
 
-/** Cellular pattern in the 3D lattice: nearest and second nearest distances in cells, and the id of the nearest. */
 export const cell = { f1: 0, f2: 0, id: 0, edge: 0 };
 export function cells(x: number, y: number, z: number, seed: number): number {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
@@ -120,11 +110,10 @@ export function cells(x: number, y: number, z: number, seed: number): number {
   }
   cell.f1 = Math.sqrt(a); cell.f2 = Math.sqrt(b); cell.id = id;
   const l = Math.hypot(bx - ax, by - ay, bz - az) || 1;
-  cell.edge = (b - a) / (2 * l);        // distance to the wall between the two
+  cell.edge = (b - a) / (2 * l);
   return cell.f1;
 }
 
-// ---- cube sectors: which octree column a direction belongs to.
 /** Sector 0..5 (axis and sign) of a direction, and its two other coordinates in su, sv. */
 export let su = 0, sv = 0;
 export function sector(d: V3): number {
@@ -152,7 +141,7 @@ export function normalQuantile(p: number): number {
   return (((((-3.969683028665376e1 * r + 2.209460984245205e2) * r - 2.759285104469687e2) * r + 1.383577518672690e2) * r - 3.066479806614716e1) * r + 2.506628277459239) * q
     / (((((-5.447609879822406e1 * r + 1.615858368580409e2) * r - 1.556989798598866e2) * r + 6.680131188771972e1) * r - 1.328068155288572e1) * r + 1);
 }
-export const normalCdf = (x: number) => { // Abramowitz-Stegun 7.1.26, 1.5e-7
+export const normalCdf = (x: number) => {
   const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
   const e = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x / 2);
   return x >= 0 ? 0.5 * (1 + e) : 0.5 * (1 - e);

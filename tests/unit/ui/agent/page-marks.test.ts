@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { bareCamera } from '../../../../src/session/flight/galaxy-eye';
 import { askBare } from '../../../../src/ui/agent/serve';
-import { DT } from '../../../../src/ui/controls/hands';
+import { STEP_SECONDS } from '../../../../src/ui/controls/hands';
 import { STILL } from '../../../../src/ui/controls/pilot';
 import { read } from '../../../../src/universe/time/clock';
 import { address, marksAt, visitQuery } from '../../../page-marks';
@@ -31,7 +31,7 @@ it('finds a clickable star and reads the marks of the requested address through 
   async function zoom(by: number) {
     steer.approach(by);
     // source: tests/unit/ui/commands/page.test.ts, two seconds of steering steps after the wheel turns
-    for (let i = 0; i < 2 / DT; i++) steer.step(STILL, DT);
+    for (let i = 0; i < 2 / STEP_SECONDS; i++) steer.step(STILL, STEP_SECONDS);
     expect(steer.moving).toBe(false);
     await page.settle();
     return ask(['frame']);

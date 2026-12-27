@@ -1,4 +1,4 @@
-// Noise of the early universe's marches, by line from cloud/early-universe noise.py: slopes on a seeded lattice, sums of them, and threads where they cross zero. Before first-gas.wgsl and young.wgsl.
+// source: cloud/early-universe noise.py
 fn hash(p: vec3i, s: i32) -> u32 {
   var h = u32(p.x) * 374761393u + u32(p.y) * 668265263u + u32(p.z) * 2147483647u + u32(s) * 1274126177u;
   h = (h ^ (h >> 13u)) * 1274126177u; h = (h ^ (h >> 16u)) * 2246822519u; return h ^ (h >> 13u);

@@ -1,5 +1,5 @@
 import { EARTH_GRAVITY_MS2, EARTH_OMEGA_RADS, EARTH_PRESSURE_PA, EARTH_YEAR_S, HALF_PI, PI, STEFAN_WM2K4, TAU, aboveZero, asin, clamp, cos, eastOf, exp, iceAlbedo, mix, pow, pressureOpticalScale, qsatKgM3, sat, shareBelow, sin, smooth, snowAlbedo } from './math';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { ClimateGrid, Tower, gridOf, towerOf } from './grid';
 import {
   airDensityKgM3,
@@ -1316,7 +1316,7 @@ function finalize(st: SolverState): ClimateSolution {
 
 export function* solveClimateSteps(
   record: ClimateRecord,
-  elevationM: (dir: V3) => number,
+  elevationM: (dir: Vector3) => number,
   options: SolveOptions = {},
 ): Generator<void, ClimateSolution> {
   const n = options.n ?? 16;
@@ -1398,7 +1398,7 @@ export function* solveClimateSteps(
 
 export function solveClimate(
   record: ClimateRecord,
-  elevationM: (dir: V3) => number,
+  elevationM: (dir: Vector3) => number,
   options: SolveOptions = {},
 ): ClimateSolution {
   const gen = solveClimateSteps(record, elevationM, options);

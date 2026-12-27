@@ -1,5 +1,4 @@
-// Reed-Solomon codes over GF(2^m), our own from the textbook method (syndromes, Berlekamp-Massey,
-// Chien search, Forney). GF(256) with 0x11d serves QR codes and the printed strip, GF(32) the short code.
+// source: Reed-Solomon over GF(2^m) (0x11d for QR/strip, GF(32) for short code)
 export class Field {
   readonly exp: Uint8Array; readonly log: Uint8Array;
   constructor(readonly size: number, poly: number) {
@@ -14,7 +13,6 @@ export class Field {
 export const GF256 = new Field(256, 0x11d);
 export const GF32 = new Field(32, 0x25);
 
-/** Check symbols of `data`; the generator's roots are a^0 ... a^(n-1), as in the QR standard. */
 export function checks(f: Field, data: ArrayLike<number>, n: number): Uint8Array {
   let g = [1];
   for (let i = 0; i < n; i++) { const next = [...g, 0]; for (let j = 0; j < g.length; j++) next[j + 1]! ^= f.mul(g[j]!, f.exp[i]!); g = next; }
@@ -29,11 +27,10 @@ export function checks(f: Field, data: ArrayLike<number>, n: number): Uint8Array
 const syndromes = (f: Field, word: ArrayLike<number>, n: number) => Array.from({ length: n }, (_, i) => { let s = 0; for (let j = 0; j < word.length; j++) s = f.mul(s, f.exp[i]!) ^ word[j]!; return s; });
 export const isWhole = (f: Field, word: ArrayLike<number>, n: number) => syndromes(f, word, n).every(s => !s);
 
-/** Mends up to n / 2 wrong symbols in place. Returns how many, or -1 when there are more. */
 export function mend(f: Field, word: Uint8Array, n: number): number {
   const s = syndromes(f, word, n);
   if (s.every(x => !x)) return 0;
-  let c = [1], b = [1], len = 0, m = 1, last = 1;               // polynomials with the lowest power first
+  let c = [1], b = [1], len = 0, m = 1, last = 1;
   for (let i = 0; i < n; i++) {
     let d = s[i]!;
     for (let j = 1; j <= len; j++) d ^= f.mul(c[j] ?? 0, s[i - j]!);

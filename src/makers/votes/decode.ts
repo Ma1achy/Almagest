@@ -11,29 +11,23 @@
  */
 
 export interface CatalogueHeader {
-  /** Number of galaxies. */
   n: number;
-  /** The byte columns, in storage order. */
   fields: string[];
-  /** Length of the varint section of the ids, in bytes. */
   idbytes: number;
 }
 
-/** A decoded catalogue. */
 export interface Catalogue {
   n: number;
   fields: string[];
-  /** One byte per galaxy per field; views of one buffer. */
   cols: Record<string, Uint8Array>;
   /** Right ascension in degrees (0 to 360). */
   ra: Float64Array;
   /** Declination in degrees (-90 to 90). */
   dec: Float64Array;
-  /** SDSS DR7 object ids, ascending. */
+  // source: SDSS DR7
   objid: BigUint64Array;
 }
 
-/** Gunzip with the platform's `DecompressionStream` (browsers, workers and Node 18+). */
 export async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
   if (typeof DecompressionStream === 'undefined')
     throw new Error('this browser cannot unpack the catalogue');
@@ -43,10 +37,6 @@ export async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/**
- * Decode the unpacked bytes of the catalogue. Throws if the length is not what the header says.
- * The columns are views of `buf`.
- */
 export function decodeCatalogueBytes(buf: Uint8Array, hdr: CatalogueHeader): Catalogue {
   const N = hdr.n;
   const F = hdr.fields;
@@ -78,8 +68,6 @@ export function decodeCatalogueBytes(buf: Uint8Array, hdr: CatalogueHeader): Cat
     ra[i] = (ra[i] as number) * 360;
     dec[i] = (dec[i] as number) * 180 - 90;
   }
-  // ids: delta-coded unsigned LEB128. A group of up to four bytes fits a Number exactly; the sum
-  // is kept in a BigInt only through the 64-bit running total (ids reach about 5.9e17 > 2^53).
   const objid = new BigUint64Array(N);
   let cur = 0n;
   let j = off;

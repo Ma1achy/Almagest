@@ -29,7 +29,6 @@ it('brings hunter and prey to one spot at the moment both name, and ends the pre
   }
 }, 60_000);
 
-/** Fastest any member of the group goes between two looks a quarter of a second apart, over its own best. */
 function fastest(region: MindRegion, speciesId: string, group: number, from: Moment, until: Moment, step = SECOND / 4n) {
   let most = 0, before = new Map<string, readonly number[]>();
   for (let t = from; t <= until; t += step) {

@@ -66,11 +66,8 @@ export interface CameraStarfieldStats {
   cachedCells: number;
   cellHits: number;
   cellMisses: number;
-  /** True only when `outSplats` content changed and needs GPU `writeBuffer` upload! */
   splatsChanged?: boolean;
-  /** Records shared with the preceding ordered dynamic catalogue. */
   unchangedPrefix?: number;
-  /** True when per-primitive `outWeights` are unchanged from the previous frame. */
   weightsUnchanged?: boolean;
 }
 
@@ -79,19 +76,12 @@ function u32ToF01(u: number): number {
 }
 
 
-// World-space 32^3 density / star-forming lookup for a composed (multi-galaxy) scene, used
-// only by dynamic octree refinement, which asks "how much galaxy is here?" at world positions.
-// It is built by forward-mapping each galaxy's own canonical fields through its deformation map,
-// so it inherits the one galaxy model and needs no inverse map. Interim until canonical-space star
-// streaming (track G4) removes it.
 
 interface MergerDensityVolume {
   dens: Float32Array;
   sf: Float32Array;
 }
 
-// Canonical sampling grid: radius (area-weighted midpoints), azimuth, and height levels dense near
-// the mid-plane but reaching the bulge and thick disc.
 
 function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStructureContext[]): MergerDensityVolume {
   const N = MERGER_GRID_N;
@@ -110,7 +100,6 @@ function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStruct
   });
   const smp = { x: [0, 0, 0] as [number, number, number], J: new Float64Array(9), stretch: 1, unbound: false };
 
-  // Cloud-in-cell deposit of a canonical mass element at world position (wx, wy, wz).
   const deposit = (wx: number, wy: number, wz: number, wD: number, wSf: number): void => {
     const fx = (wx + MERGER_GRID_BOUND) * invSpan - 0.5;
     const fy = (wy + MERGER_GRID_BOUND) * invSpan - 0.5;
@@ -145,7 +134,6 @@ function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStruct
     const ctx = ctxs[gi]!;
     const map = g.map;
     const s = map?.scale ?? 1;
-    // Canonical density per canonical volume -> the same density in the galaxy's own units.
     const norm = (s * s * s) / voxelVol;
     for (let ir = 0; ir < VOL_NR; ir++) {
       const r0 = (ir / VOL_NR) * VOL_R_MAX;
@@ -166,7 +154,6 @@ function buildSceneDensityVolume(scene: GalaxyScene, ctxs: readonly GalaxyStruct
             deposit(cx, cy, cz, loc.totalDens * m, loc.totalDens * loc.sfFrac * m);
             continue;
           }
-          // The bulge follows the rigid core. Only the disc carries star formation.
           const bulge = loc.bulgeDens ?? 0;
           if (bulge > 0) {
             map.map(cx, cy, cz, true, smp);
@@ -221,7 +208,6 @@ function sampleMergerVolume(
   };
 }
 
-/** Stellar density and star-forming fraction at (x, y, z). */
 export function evalLocalGalaxyDensity3D(
   ctx: GalaxyStructureContext,
   x: number,
@@ -275,10 +261,8 @@ export function evalLocalGalaxyDensity3D(
       1.0 - 0.55 * p.armStrength + p.armStrength * (2.6 * sp.ridge + 0.85 * sp.spurRidge);
     discD = (1.0 - p.bulge) * (1.0 - ctx.wEllip) * radial * vert * Math.max(armMod, 0.18) * barGap;
 
-    // Bar shaft + orthogonal x2 ILR nuclear ring + leading bar dust shocks!
     const bLen = Math.max(p.barLen, 0.25);
     const aX2 = ctx.rings?.x2 ?? 0.17 * bLen;
-    // The ILR can extend beyond the old bar-shaft bounding box.
     const halfWidth = ctx.rings ? Math.max(bLen, 1.7 * aX2) : bLen;
     if (p.bar > 1e-3 && Math.abs(lx) < bLen * 1.08 && Math.abs(ly) < halfWidth) {
       const barEnv =
@@ -288,7 +272,6 @@ export function evalLocalGalaxyDensity3D(
         Math.exp(-Math.abs(dz) / (hz * 1.25));
       discD += barEnv * (1.0 - p.bulge);
 
-      // The camera sees the same orthogonal x2 ring as the macro catalogue.
       const bX2 = 0.76 * aX2;
       const rX2 = Math.hypot(lx / Math.max(bX2, 0.02), ly / Math.max(aX2, 0.02));
       const dNuc = p.bar * Math.exp(-Math.pow((rX2 - 1.0) / 0.22, 2)) * Math.exp(-Math.abs(dz) / (hz * 0.7));
@@ -303,7 +286,6 @@ export function evalLocalGalaxyDensity3D(
   }
 
   if (ctx.wEllip > 0.02 && p.dust > 1e-3) {
-    // Cen A orthogonal (~78 deg minor-axis) S-warped dust ring density for deep zoom!
     const laneTilt = p.prolate ? 1.34 : 1.24 + 0.18 * Math.min(p.warpStrength ?? 0.35, 1.0);
     const ct = Math.cos(laneTilt);
     const st = Math.sin(laneTilt);
@@ -368,7 +350,6 @@ export function evalLocalGalaxyDensity3D(
 
   return {
     totalDens: Math.min(bulgeD + discD, 4.2),
-    // Preserve the bulge fraction when the combined density saturates.
     bulgeDens: bulgeD * (4.2 / Math.max(4.2, bulgeD + discD)),
     sfFrac: Math.min(Math.max(sfFrac, 0), 1),
   };
@@ -376,8 +357,6 @@ export function evalLocalGalaxyDensity3D(
 
 const EMPTY_CELL_F32 = new Float32Array(0);
 
-// Two spectral classes per component for the base catalogue and per
-// hierarchy level for the dynamic disc. No other flags vary within either.
 const pointMeta = Uint32Array.from({length: 32}, (_, i) =>
   packPopulationBits(i & 1, i >> 1, SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
     packSplatFlags({archetype: SplatArchetype.POINT_STAR})));
@@ -385,9 +364,6 @@ const dynamicMeta = Uint32Array.from({length: 16}, (_, i) =>
   packPopulationBits(i & 1, SplatComponent.DISC, SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
     packSplatFlags({archetype: SplatArchetype.POINT_STAR, hierarchyLevel: i >> 1})));
 
-// Only for procedural point stars. The base prefix and the cell scratch
-// buffer both start zeroed and never write the dust, nebular or quaternion
-// xyz lanes. Measured stars with nonzero extra fields use writer.emit.
 function writePoint(writer: SplatBufferWriter, x: number, y: number, z: number,
   lum: number, age: number, logZ: number, scale: number, meta: number, seed: number) {
   const j = writer.count++ * RADIATIVE_SPLAT_3D_FLOATS;
@@ -403,17 +379,12 @@ function writePoint(writer: SplatBufferWriter, x: number, y: number, z: number,
 }
 
 const maxFieldStars = 76;
-/** Cells the renderer keeps, least recently seen dropped first. */
 export const HELD_CELLS = 8192;
 
-// Reusable SoA scratch buffer for baseStars generation (zero 24,000-object heap churn!)
 let baseStarScratchCap = 0;
 let baseStarF32 = new Float32Array(0);
 const BASE_STAR_STRIDE = 7;
 
-// Seed-only variates survive geometry, gas and population edits. Keep
-// doubles through normalization so warm and cold catalogues pack alike.
-// Cache at most two prefixes (the two progenitors of an interacting pair).
 const DRAW_STRIDE = 9;
 const drawCache = new Map<number, Float64Array>();
 function baseDraws(seed: number, count: number) {
@@ -458,11 +429,9 @@ function ensureBaseStarScratch(n: number): Float32Array {
 
 export interface PrefetchedStarfieldCell {
   key53: number;
-  /** One buffer may hold a whole batch: this cell is `bytes` long from `offset`. */
   buffer: ArrayBuffer;
   offset?: number;
   bytes?: number;
-  /** Indices into the same modelKey's frozen anchors. -1 marks no young-cluster owner. */
   sourceAnchors?: ArrayBuffer;
 }
 
@@ -471,12 +440,6 @@ interface CachedCellEntry {
   sourceAnchors?: Int32Array;
 }
 
-/**
- * Level-0 resolved stars of one isolated galaxy spec, in its canonical frame. `budgetNStellar` is the
- * scene's macro budget (tier and scrub detection are scene-wide) and `countShare` this spec's share
- * of the star count, so composing specs never multiplies the star budget.
- */
-/** Whether star `i` of the list may stand at a place where the gas gives birth, which is known only once the young regions are. */
 export const hangsOnBirths = (i: number) => i % 100 < 44;
 export function generateBaseStars(
   ctx: GalaxyStructureContext,
@@ -489,7 +452,6 @@ export function generateBaseStars(
   const isScrub = budgetNStellar > 1800 && budgetNStellar <= 3500;
   const budgets = tierBudgets(p.qualityTier, isScrub);
   const rawTarget = budgetNStellar < 1000 ? 0 : budgets.baseResolvedStars;
-  // Smooth C1 star count scaling across wEllip (ZERO knots < 0.12 or bulge > 0.80 6.25x jump!)
   const sfSignal = Math.min(
     1.0,
     Math.max(p.knots, (p.polarRing ?? 0) * 0.7, (p.collisionalRing ?? 0) * 0.8),
@@ -497,8 +459,6 @@ export function generateBaseStars(
   const ellipMult = 0.22 + 0.78 * smoothstep01(0.0, 0.45, sfSignal);
   const countMult = ctx.wEllip * ellipMult + (1.0 - ctx.wEllip) * 1.0;
   const nStars = Math.round(rawTarget * countMult * countShare);
-  // How bright a star is does not hang on how many are drawn: all settings share out the light as the usual one does, and
-  // makers/galaxy/scene/stellar/partition.ts brings those that are drawn to the light the picture has for them.
   const nShared = rawTarget ? Math.round(tierBudgets(undefined).baseResolvedStars * countMult * countShare) : 0, nMade = Math.max(nStars, nShared);
 
   const catalogue = p.solarNeighbourhood ? catalogueStars(galaxyScale(p)) : [];
@@ -509,12 +469,8 @@ export function generateBaseStars(
   const writer = new SplatBufferWriter(nStars + catalogue.length);
   const seed = p.seed >>> 0;
 
-  // The spheroid is already fully accounted for in the volume. Resolved
-  // light comes from the remaining disc or extended halo population.
   const time = p.stellarTimeMyr ?? 0;
   const mixing = Math.max(0, Math.min(1, p.stellarMixing ?? 0));
-  // Many stars share a birth site. Only their individual age and offsets
-  // vary, so evaluate the rotation curve just once per site.
   const hubs = ctx.sfComplexes.map(hub => ({
     ...hub,
     drift: evalSpiralKinematics(ctx, hub.rShock).driftPerUnitTime,
@@ -572,7 +528,6 @@ export function generateBaseStars(
       const polarShare = 0.38 * polar;
 
       if (collShare > 1e-4 && uSub < collShare) {
-        // Off-centre eccentric Cartwheel resolved stars (`cxRim = +0.24, cyRim = -0.09, qRim = 0.85, paRim = 0.34`)!
         const cxRim = 0.24;
         const cyRim = -0.09;
         const rRimBase = 2.34;
@@ -653,7 +608,6 @@ export function generateBaseStars(
           ? associationClock(seed, i, time) : null;
         if (cohort) {
           if (hangsOnBirths(i) && ctx.sfComplexes.length > 0) {
-            // 56% of spiral-arm supergiant stars cluster inside shared Soneira-Peebles SF hubs (zero uniform bead ribbons!)
             const hub = hubs[Math.min(hubs.length - 1, Math.floor(u1 * hubs.length))]!;
             const tMyr = cohort.ageMyr;
             const phiHub = hub.phiShock + hub.drift * (0.22 + tMyr * 0.032);
@@ -715,8 +669,6 @@ export function generateBaseStars(
           x = r * Math.cos(phi);
           y = r * Math.sin(phi);
         }
-        // Let associations flare into the outer stellar layer instead of
-        // tracing a thin parallel ribbon all the way to the truncation.
         const flare = mixing * smoothstep01(1.45, 2.65, r);
         const zScale = inArm ? Math.max(p.thick * (.34 + .39 * flare), .014)
           : Math.max(p.thick * (.62 - .07 * mixing + .21 * flare), .018);
@@ -730,17 +682,13 @@ export function generateBaseStars(
           u0,
         );
         logZ = baseZ;
-        // Short-lived (<25 Myr) sapphire OB supergiants stay strictly confined to spiral arms (<1% inter-arm runaways),
-        // while phase-mixed (150 Myr - 1.2 Gyr) warm-white/golden A/F & red-clump giants populate the whole thin disc!
         const youngGate = knotsCont * qGate * (inArm ? aPos : .012);
         const association = cohort && uHr < .58;
         if (comp === SplatComponent.BAR) age = 9.45 + .55 * uHr;
         else if (association) age = 6 + Math.log10(1 + cohort.ageMyr);
         else age = Math.min(baseAge, 8.24 + 1.72 * uHr);
-        // Associations still ride the corrugated gas layer they formed in.
         if (association && comp !== SplatComponent.BAR) z += evalCorrugationZ(ctx, x, y);
 
-        // Physics fix: ICM ram pressure displaces ONLY collisional gas-born young stars (<80 Myr)!
         if (ram > 1e-4 && age < 7.9 && r > 1.02) {
           const windDot = Math.cos(phi - ctx.ramAngleRad);
           if (windDot > 0) {
@@ -769,7 +717,6 @@ export function generateBaseStars(
   }
 
   if (wSum > 1e-12) {
-    // One common scale preserves the LF: the first `nShared` stars together have the light reserved for them.
     const scaleNorm = resolvedStarLum1e6LsunR / wSum;
 
     for (let i = 0; i < nStars; i++) {
@@ -782,11 +729,6 @@ export function generateBaseStars(
         finalLum, age, scratch[o + 5]!, .0005, pointMeta[2 * component + +(age < 7.5)]!, 200000 + i);
     }
   }
-  // Point sources have no opacity or nebular component. Carry A_V and
-  // the negative V flux scale there, keeping the nebular mixing weight zero. Negative
-  // detail tags measurements independently of their colour.
-  // Offset by one so an unreddened star survives half-float packing.
-  // Points have no orientation. Store the reference observer in quaternion xyz.
   catalogue.forEach((star, i) => {
     writer.emit({
       x: star.x, y: star.y, z: star.z, sx: .0005, sy: .0005, sz: .0005,
@@ -803,8 +745,6 @@ export function generateBaseStars(
   };
 }
 
-/** Resolve and place a progenitor independently. Use the canonical
- * context before birth anchors are appended by the macro emitter. */
 export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | null, budget: number) {
   const part = generateBaseStars(ctx, resolvedStarLumOf(ctx.params, ctx),
     budget, ctx.params.nStellar / Math.max(budget, 1));
@@ -814,11 +754,9 @@ export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | n
   return part;
 }
 
-/** The brightest stars of the clusters that light nebulae, in the galaxy's own frame. */
 export function regionStars(ctx: GalaxyStructureContext): { buf: Float32Array<ArrayBuffer>; count: number } {
   const hii = ctx.hii, gas = ctx.gas;
   if (!hii || !gas || ctx.params.enableCameraStars === false) return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
-  // By cluster, not by region: which clusters share a front changes with the disc's height, a star's number may not.
   const pc = 1000 * gas.kpcPerUnit, all = regionMembers(ctx);
   const writer = new SplatBufferWriter(all.length);
   for (const { c, s } of all) writePoint(writer, c.centre[0] + s.at[0] / pc, c.centre[1] + s.at[1] / pc, c.centre[2] + s.at[2] / pc,
@@ -826,7 +764,6 @@ export function regionStars(ctx: GalaxyStructureContext): { buf: Float32Array<Ar
   return { buf: writer.buf.subarray(0, writer.count * RADIATIVE_SPLAT_3D_FLOATS) as Float32Array<ArrayBuffer>, count: writer.count };
 }
 
-/** galaxies: each part is a galaxy of its own, whose seeds must stay apart. */
 export function joinStars(parts: { buf: Float32Array<ArrayBuffer>; count: number }[], galaxies = true) {
   const total = parts.reduce((n, part) => n + part.count, 0);
   const buf = new Float32Array(total * RADIATIVE_SPLAT_3D_FLOATS);
@@ -845,7 +782,6 @@ export function joinStars(parts: { buf: Float32Array<ArrayBuffer>; count: number
   return buf;
 }
 
-/** World-space octree density for a composed scene (see `buildSceneDensityVolume`). */
 function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
   const scene = buildGalaxyScene(p);
   return buildSceneDensityVolume(
@@ -854,10 +790,6 @@ function sceneDensityVolumeFor(p: ProceduralGalaxyParams): MergerDensityVolume {
   );
 }
 
-// Foreground counts and dust sampling do not affect stellar kinematics,
-// birth anchors or the LF. Mergers split budgets, so retain all inputs.
-// The worker uses this as a placement hint. The renderer still checks
-// the generated luminosity and the ordered anchors before accepting a hit.
 export function starInputs(p: ProceduralGalaxyParams, gasColumn = false) {
   return JSON.stringify(isComposed(p) ? p : {
     ...p, nFgStars: 0, nDustEmit: 0, enableFractalDust: undefined,
@@ -870,8 +802,6 @@ export class CameraStarfieldRefiner {
   past = 0;
   private modelKey = '';
   private ctx: GalaxyStructureContext | null = null;
-  // The global view draws the mapped base catalogue without querying
-  // octree density. Construct the identical grid on its first real query.
   private volume: MergerDensityVolume | null = null;
   private buildVolume: (() => MergerDensityVolume) | null = null;
   private get mergerVol() {
@@ -882,7 +812,7 @@ export class CameraStarfieldRefiner {
     return this.volume;
   }
   private anchorBuckets = new Map<number, ClusterNebulaAnchor[]>();
-  private readonly anchorGridInv = 1.0 / 0.35; // 0.35 u 3D spatial anchor buckets
+  private readonly anchorGridInv = 1.0 / 0.35;
 
   private readonly stars: EditCache<Float32Array<ArrayBuffer>>;
   private baseStarsBuf: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(0));
@@ -890,8 +820,6 @@ export class CameraStarfieldRefiner {
 
   private readonly cellCache = new Map<number, CachedCellEntry>();
   private measured = new WeakMap<Float32Array, Float32Array | null>();
-  // A gas column owns all non-stellar cell products. Retain only the
-  // admitted star records across a dust edit, never an admission decision.
   private readonly stellarCells = new Map<number, CachedCellEntry>();
   private stellarKey?: string;
   private prevCopiedCells = new Float64Array(0);
@@ -899,7 +827,6 @@ export class CameraStarfieldRefiner {
   private compactWords = new Uint32Array(0);
   private compactCount = 0;
   readonly cells: TreeCell[] = [];
-  /** Where the records of each cell of the last cut end; the first begins at 0. */
   readonly spans: { end: number; cell: TreeCell }[] = [];
   drawn = 0;
   private lastPoseKey = '';
@@ -913,7 +840,6 @@ export class CameraStarfieldRefiner {
     this.stars = new EditCache(historyBytes);
   }
 
-  /** Lightweight worker-side model setup (zero 24,000 baseStars synthesis!). */
   setWorkerContext(modelKey: string, ctx: GalaxyStructureContext): void {
     if (modelKey === this.modelKey && this.ctx) return;
     this.modelKey = modelKey;
@@ -930,7 +856,6 @@ export class CameraStarfieldRefiner {
     this.buildVolume = isComposed(ctx.params) ? () => sceneDensityVolumeFor(ctx.params) : null;
   }
 
-  /** Ingest zero-copy prefetched octree cell blocks computed off-thread by `lod-worker.ts`. */
   ingestPrefetchedCells(
     modelKey: string,
     entries: readonly PrefetchedStarfieldCell[],
@@ -956,10 +881,6 @@ export class CameraStarfieldRefiner {
     return added;
   }
 
-  /**
-   * Off-thread Web Worker helper: generate up to `maxNewCells` octree cells along `camera` + velocity lookahead
-   * that are not yet in `known`, returning raw transferable `ArrayBuffer`s. `known` gains every cell met.
-   */
   generatePrefetchCellsForPoses(
     poses: readonly CameraState[],
     known: Set<number>,
@@ -992,9 +913,6 @@ export class CameraStarfieldRefiner {
     return this.modelKey;
   }
 
-  // Large associations span thousands of cells. Invert the old scatter:
-  // gather only the visited buckets, in catalogue order, with the same
-  // inclusive bounds and the same cap before the spherical test.
   private anchorBucket(bx: number, by: number, bz: number) {
     const key = encodeCellKey53(1, bx, by, bz);
     let list = this.anchorBuckets.get(key);
@@ -1009,7 +927,6 @@ export class CameraStarfieldRefiner {
       list.push(a);
       if (list.length === 24) break;
     }
-    // Bound empty-space travel as well as populated buckets.
     if (this.anchorBuckets.size >= this.maxCachedCells) this.anchorBuckets.clear();
     this.anchorBuckets.set(key, list);
     return list;
@@ -1030,7 +947,6 @@ export class CameraStarfieldRefiner {
     return false;
   }
 
-  /** Build persistent Level-0 galaxy-wide resolved star granulation once per model change. */
   setModel(
     modelKey: string,
     ctx: GalaxyStructureContext,
@@ -1039,7 +955,6 @@ export class CameraStarfieldRefiner {
   ): { baseStars: Float32Array<ArrayBuffer>; baseCount: number } {
     const p = ctx.params;
     const merger = isComposed(p);
-    // The elliptical dust lane also controls the young-star fraction.
     const independent = !merger && !!ctx.gas && ctx.useDustColumn && ctx.wEllip <= .02;
     const key = JSON.stringify([resolvedStarLum1e6LsunR, starInputs(p, independent),
       independent, ctx.anchors]);
@@ -1080,8 +995,6 @@ export class CameraStarfieldRefiner {
       return {baseStars: cached, baseCount: this.baseStarCount};
     }
     if (merger) {
-      // Composed scene: every galaxy's resolved stars come from its own spec, sampled in its
-      // canonical frame and pushed through its deformation map, exactly like its macro splats.
       const scene = buildGalaxyScene(p);
       const ctxs = scene.galaxies.map((g) => buildGalaxyStructureContext(g.spec.params, !scene.dynamics));
       this.volume = null;
@@ -1100,11 +1013,8 @@ export class CameraStarfieldRefiner {
     return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
   }
 
-  // One primary and at most one companion per rank. Cache a private
-  // slice of the populated prefix and recycle the fixed-size staging area.
   private readonly cellWriter = new SplatBufferWriter(maxFieldStars * 2);
 
-  /** The stars of one cell of level 1 and finer, wherever one looks from. */
   cell(level: number, ix: number, iy: number, iz: number): Float32Array { return this.ctx ? this.getOrGenerateOctreeCell(level, ix, iy, iz, vtCellSize(level)).block : EMPTY_CELL_F32; }
 
   private getOrGenerateOctreeCell(
@@ -1139,8 +1049,6 @@ export class CameraStarfieldRefiner {
     const zProbe = Math.min(Math.max(zMidplane, minZ), maxZ);
     const peakDens = evalLocalGalaxyDensity3D(ctx, cx, cy, zProbe, this.mergerVol);
 
-    // Anchors only affect admission in low-density cells. ClusterFrame
-    // resolves their King ranks separately, with no duplicate emitters.
     if (peakDens.totalDens < 0.012 &&
         (level < 3 || !this.hasNearbyAnchor(cx, cy, cz, 0.87 * cellSize))) {
       this.insertCache(key53, EMPTY_CELL_F32);
@@ -1157,12 +1065,7 @@ export class CameraStarfieldRefiner {
     const hzDisc = Math.max(p.thick * 0.62, 0.018);
     const slabFill = Math.min(1.0, (2.2 * hzDisc) / Math.max(cellSize, 1e-5));
     const effectiveDens = peakDens.totalDens * (0.35 + 0.65 * slabFill);
-    // Multiscale volume-density taper at fine shells (level >= 7): keeps S3-S5 (L1..L6) densely populated
-    // while preventing sub-parsec L8..L15 cells from exceeding physical parsec density or flooding the camera near-plane!
     const subParsecVolTaper = level <= 6 ? 1.0 : Math.max(0.06, Math.pow(0.58, level - 6));
-    // The exponential disc is already down to ~4% of its central
-    // density at the solar circle. Sample the local faint population
-    // more deeply as the clipmap reaches individual stellar scales.
     const sampling = ctx.gas ? 1 + 12 * smoothstep01(1, 4, level) : 1;
     const fieldTargetStars = Math.min(maxFieldStars, Math.max(0, Math.round(effectiveDens * 68 * sampling * subParsecVolTaper)));
     if (fieldTargetStars <= 0) {
@@ -1176,7 +1079,6 @@ export class CameraStarfieldRefiner {
     const metaOffset = 2 * Math.min(level, 7);
     const localLF = p.localIsm && p.enablePopulationStars !== false && levelLumScale < faintCeiling;
 
-    // Only star-forming cells use the three deterministic cluster hubs.
     const hubCount = level >= 3 && peakDens.sfFrac > 0.18 ? 3 : 0;
     const hubs: [number, number, number][] = [];
     for (let h = 0; h < hubCount; h++) {
@@ -1189,8 +1091,6 @@ export class CameraStarfieldRefiner {
     }
 
     const maxTrials = fieldTargetStars * 3;
-    // A trial is a persistent candidate, independent of how many preceding
-    // stars passed density rejection. Keep the same key for future systems.
     let starsEmitted = 0;
     for (let trial = 0; trial < maxTrials && starsEmitted < fieldTargetStars; trial++) {
       const [h0, h1, h2, h3] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + level, trial, 0);
@@ -1201,7 +1101,6 @@ export class CameraStarfieldRefiner {
       let y = minY + u32ToF01(h1) * cellSize;
       let z = minZ + u32ToF01(h2) * cellSize;
 
-      // Fractal EFF hub clustering in star-forming spiral arm cells (level >= 3)
       if (hubCount && uPop < 0.58 * peakDens.sfFrac) {
         const hub = hubs[trial % hubCount]!;
         const rEffHub = cellSize * 0.09 * Math.sqrt(Math.max(Math.pow(Math.max(u32ToF01(h0), 0.08), -1.6) - 1.0, 0.01));
@@ -1259,7 +1158,6 @@ export class CameraStarfieldRefiner {
         dynamicMeta[metaOffset + +(age < 7.6)]!, cellHash + trial);
       starsEmitted++;
 
-      // Field / OB visual binary companion at parsec zoom (level >= 8)
       if (level >= binaryLevel && u32ToF01(h3 ^ h4) < (age < 7.8 ? 0.55 : 0.34)) {
         const sepB = cellSize * binarySeparationCells(u32ToF01(h0 ^ h5));
         const angB = 2.0 * Math.PI * u32ToF01(h1 ^ h4);
@@ -1280,7 +1178,6 @@ export class CameraStarfieldRefiner {
     return { block, sourceAnchors: owners, hit: false };
   }
 
-  /** Luminosity of the block's stars that the measured catalogue holds, 0 for the others; null where it holds none. */
   private measuredStars(block: Float32Array, kpcPerUnit: number) {
     let lums = this.measured.get(block);
     if (lums !== undefined) return lums;
@@ -1314,7 +1211,6 @@ export class CameraStarfieldRefiner {
     }
   }
 
-  /** The stars held now: the galaxy's brightest, then the cells round the camera. */
   *held(): Generator<Float32Array> {
     yield this.baseStarsBuf;
     for (const cell of this.cellCache.values()) if (cell.block.length) yield cell.block;
@@ -1322,8 +1218,6 @@ export class CameraStarfieldRefiner {
 
   private curCopiedCells = new Float64Array(1024);
 
-  /** Gather the union of the camera and bulge supports on the stellar
-   * lattice. Cell keys identify whole blocks for incremental uploads. */
   updateDynamicOctree(
     camera: CameraState,
     outSplats: Float32Array,
@@ -1335,7 +1229,6 @@ export class CameraStarfieldRefiner {
     projected = 0,
     walk?: FrameWalk,
   ): CameraStarfieldStats {
-    // Ownership is zero-based in outSplats, regardless of weightStartIdx. Only the active prefix is defined.
     if (outSourceAnchors && (!this.trackYoungAnchors || outSourceAnchors.length < maxDynamicSlots)) {
       throw new Error('Young-source ownership requires opt-in and one output slot per dynamic primitive');
     }
@@ -1392,8 +1285,6 @@ export class CameraStarfieldRefiner {
     let misses = 0;
     let copiedCellCount = 0;
 
-    // Evaluate both supports before imposing the storage limit. In the
-    // ordinary case the cut fits directly in the upload buffers.
     let records = outSplats;
     let weights = outWeights;
     let owners = outSourceAnchors;
@@ -1431,7 +1322,6 @@ export class CameraStarfieldRefiner {
         if (!sourceAnchors) throw new Error('Missing young-anchor ownership for cached block');
         owners.set(sourceAnchors, written);
       }
-      // Same typed-array element type copies all raw words, including NaN seed bits.
       records.set(block, written * stride);
 
       const atEye = lFx === eyeX && lFy === eyeY && lFz === eyeZ;
@@ -1457,7 +1347,6 @@ export class CameraStarfieldRefiner {
           continue;
         }
         const dEyePrim = atEye ? fromFocus : distance(px - eyeX, py - eyeY, pz - eyeZ);
-        // SO(3) rotation-invariant & Orbit/Fly-identical 3D Euclidean distance from camera eye!
         const sP = 1/pixelFootprint(Math.max(dEyePrim,nearClip),focalPx);
         const cellPx = sP * cs;
         const wProj = cellPx >= 50 ? 1 : cellPx <= 24 ? 0 : smoothstep01(24, 50, cellPx);
@@ -1474,7 +1363,6 @@ export class CameraStarfieldRefiner {
         next.set(this.curCopiedCells);
         this.curCopiedCells = next;
       }
-      // Store the key and count separately so the comparison stays exact at deep levels.
       this.curCopiedCells[signatureIndex] = key53;
       this.curCopiedCells[signatureIndex + 1] = nPrims;
       copiedCellCount++;
@@ -1484,10 +1372,6 @@ export class CameraStarfieldRefiner {
       return true;
     }, walk);
 
-    // When the pool fills, fade to zero at the first omitted apparent
-    // flux. Switching ranks at the threshold therefore swaps zero light.
-    // PopulationWeights accounts for the remaining LF budget before the
-    // detector splits each retained record into point and field.
     if (records !== outSplats) {
       const scores = new Float64Array(written);
       for (let i = 0; i < written; i++) {
@@ -1530,8 +1414,6 @@ export class CameraStarfieldRefiner {
       }
     }
 
-    // A compacted cut can change inside a cell. Compare actual words
-    // (including seed bits), reserving the shadow only on overflow.
     let unchangedPrefix = 0;
     let splatsChanged: boolean;
     if (records !== outSplats) {

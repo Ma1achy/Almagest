@@ -16,9 +16,7 @@ export const NLR_LOG_U = nlr.log10U0;
 export const nlrRestUm = (line: NlrLine) => nlr.airUm[line];
 
 export interface NlrState {
-  /** Ionising photons per second absorbed by hydrogen in the NLR. */
   qAbs: number;
-  /** log10 Z / Zsun of the NLR gas. */
   log10Z: number;
   /** Ionising power-law index (f_nu ~ nu^alpha), -2.0 to -1.2. */
   alpha: number;
@@ -34,7 +32,6 @@ function axis(nodes: readonly number[], x: number, descending = false) {
   return [i, (v - nodes[i]!) / (nodes[i + 1]! - nodes[i]!)] as const;
 }
 
-/** Ratio of a line to Hbeta, trilinear in (log Z, alpha, log U0) in log space. */
 export function nlrRatio(line: NlrLine, s: Pick<NlrState, 'log10Z' | 'alpha' | 'log10U0'>) {
   const [i0, fi] = axis(NLR_Z, s.log10Z);
   const [j0, fj] = axis(NLR_ALPHA, s.alpha, true);

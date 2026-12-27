@@ -1,11 +1,8 @@
-// Heat of molten rock: how a fresh surface cools, how thick its crust is, and the light it gives.
-// Exact up to its stated inputs: one-dimensional conduction with melting heat, radiation and air convection.
 import { SIGMA, cie, planck } from '../planet-surfaces/materials.ts';
 
 export interface Melt { erupt: number; solidus: number; k: number; rho: number; c: number; latent: number }
-/** Hawaiian-type basalt. PRIOR: eruption 1443 K, solidus 1263 K, latent heat 4e5 J/kg. */
+// source: ESTIMATE, Hawaiian basalt 1443/1263 K, 4e5 J/kg
 export const BASALT: Melt = { erupt: 1443, solidus: 1263, k: 1.1, rho: 2200, c: 1150, latent: 4.0e5 };
-/** Broad-band emissivity: 0.80 molten to 0.95 crusted. Sources disagree (0.60 to 0.88 for melt); see the review. */
 export const emissivity = (T: number, m = BASALT) => 0.95 - 0.15 * Math.min(1, Math.max(0, (T - 1000) / (m.erupt - 1000)));
 
 export interface Cooling { lt0: number; dl: number; T: Float64Array; crust: Float64Array }
@@ -17,7 +14,7 @@ export function cool(m: Melt = BASALT, ambient = 295, hAir = 50, n = 110): Cooli
   let t = 0, dt = 2e-5, k = 0;
   while (k < N) {
     const target = 10 ** (lt0 + k * dl), step = Math.min(dt, target - t); let Ts = T[0]!; const old = T.slice();
-    for (let it = 0; it < 4; it++) {                     // implicit step, surface loss linearised about Ts
+    for (let it = 0; it < 4; it++) {
       const e = emissivity(Ts, m), loss = e * SIGMA * (Ts ** 4 - ambient ** 4) + hAir * (Ts - ambient), dloss = 4 * e * SIGMA * Ts ** 3 + hAir;
       for (let i = 0; i < n; i++) {
         const up = i ? m.k / (z[i]! - z[i - 1]!) : 0, dn = i < n - 1 ? m.k / (z[i + 1]! - z[i]!) : 0, dz = (i ? (z[i]! - z[i - 1]!) / 2 : 0) + (i < n - 1 ? (z[i + 1]! - z[i]!) / 2 : 0), C = m.rho * ceff((T[i]! + old[i]!) / 2) * dz / step;

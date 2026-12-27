@@ -1,13 +1,12 @@
-/** Alien plants on one generated world, by its own maps: on dry ground, the same twice, each in the one cell that asks. With `WILD_FIND` it looks for landing places instead: "seed mass world" with commas between. */
 import { describe, expect, it } from 'vitest';
 import { fieldsWith, groundOfCell } from '../../../../../src/engine/fields/near';
-import { cellLevel, placeContext, type NearGround } from '../../../../../src/engine/place';
-import type { Cell } from '../../../../../src/engine/kind';
+import { cellLevel, placeContext, type NearGround } from '../../../../../src/engine/things/place';
+import type { Cell } from '../../../../../src/engine/things/kind';
 import { withLife } from '../../../../../src/universe/common';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { livingPlanet } from '../../../../../src/kinds/planet/living/of-body';
 import { globeOf } from '../../../../../src/kinds/planet/living/ground/relief';
-import { landOf as groundLand } from '../../../../../src/kinds/planet/living/record';
+import { landOf as groundLand } from '../../../../../src/engine/worlds/living/record';
 import { faceOf } from '../../../../../src/core/math/cube';
 import { growthOf } from '../../../../../src/makers/flora/sites/grown';
 import { holdsAt, landOf, taken } from '../../../../../src/makers/alien/wild/claim';
@@ -19,7 +18,6 @@ function worldOf(seed: number, mass: number, id: string) {
   const g = growthOf({ planet, radiusM: R, globe: globeOf(planet, R), grown: true }), at = (d: V3) => { const f = faceOf([...d]), [x, y] = g.causes.onFace(f.face, f.u, f.v), h = g.causes.at(f.face, x, y); return { h, k: taken(land, h, d) }; };
   return { planet, land, R, g, at };
 }
-/** The best of `n` places spread evenly over a world. */
 function best({ at, land }: ReturnType<typeof worldOf>, n: number) {
   const all: { k: number; d: V3; h: ReturnType<typeof at>['h'] }[] = []; let ground = 0, held = 0;
   for (let i = 0; i < n; i++) { const z = 1 - (2 * i + 1) / n, r = Math.sqrt(1 - z * z), a = i * 2.399963, d: V3 = [r * Math.cos(a), r * Math.sin(a), z], { h, k } = at(d); if (h.bank >= 0) ground++; held += k; if (k > 0) all.push({ k: k * land.sorts.reduce((s, x, q) => s + holdsAt(land, q, h, d) * Math.min(x.g.size, 5), 0), d, h }); }

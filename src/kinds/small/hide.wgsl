@@ -1,20 +1,19 @@
-// The hide of a Kiln (draw/hide.cpp of cloud/inner-zoom, line by line; what stands where: hide.ts). mm. Paths of up to 26 corners over amber gel and through tubes of silica that glow where the gas burns.
-// One path a pixel and pass, added up while the view stands still; the first pass takes one pixel in sixteen.
+// source: cloud/inner-zoom draw/hide.cpp; mm
 struct Hide {
-  eye: vec3f, px: f32,        // a pixel's width at the sheet: nothing finer is drawn
+  eye: vec3f, px: f32,
   right: vec3f, focal: f32,
-  down: vec3f, lens: f32,     // radius of the lens
-  back: vec3f, sharp: f32,    // way along the axis to where it is sharp
+  down: vec3f, lens: f32,
+  back: vec3f, sharp: f32,
   size: vec2u, pass_no: u32, block: u32,
-  lo: vec3f, cell: f32,       // the flat net over the ground
+  lo: vec3f, cell: f32,
   n: vec3u, first_row: u32,
-  sun: vec3f, field: f32,     // width of the view
-  key: f32, spare: f32, spare_b: vec2f,   // of the film
+  sun: vec3f, field: f32,
+  key: f32, spare: f32, spare_b: vec2f,
 }
 @group(0) @binding(0) var<uniform> hide: Hide;
-@group(0) @binding(1) var<storage, read> pores: array<vec4f>;   // three rows each: place, length; up, radius; bend, heat of its end
+@group(0) @binding(1) var<storage, read> pores: array<vec4f>;
 @group(0) @binding(2) var<storage, read> ids: array<i32>;
-@group(0) @binding(3) var<storage, read> grid: array<u32>;       // where each cell's list begins; the lists
+@group(0) @binding(3) var<storage, read> grid: array<u32>;
 @group(0) @binding(4) var<storage, read_write> sum: array<vec4f>;
 @group(0) @binding(5) var shown: texture_storage_2d<rgba8unorm, write>;
 @group(0) @binding(6) var<storage, read_write> levels: vec4f;
@@ -22,7 +21,6 @@ struct Hide {
 fn hash3(a: i32, b: i32, c: i32) -> u32 { return endh(mixh(mixh(mixh(0x9e3779b9u, bitcast<u32>(a)), bitcast<u32>(b)), bitcast<u32>(c))); }
 fn floor_at(x: f32, y: f32) -> f32 {
   var h = 2.2 * noise(vec3f(x / 26.0, y / 26.0, 0.0), 1) + 0.7 * noise(vec3f(x / 9.0, y / 9.0, 4.0), 2);
-  // plates that grew against each other, each a low dome with its own rings
   let at = vec2f(x, y) / 3.4; let f = vec2i(floor(at)); var d1 = 9.0; var d2 = 9.0; var id = 0;
   for (var i = -1; i <= 1; i++) { for (var j = -1; j <= 1; j++) { let c = f + vec2i(i, j); let d = length(vec2f(c) + 0.5 + 0.8 * (vec2f(u01(hash3(c.x, c.y, 3)), u01(hash3(c.x, c.y, 4))) - 0.5) - at); if (d < d1) { d2 = d1; d1 = d; id = bitcast<i32>(hash3(c.x, c.y, 5)); } else if (d < d2) { d2 = d; } } }
   let e = d2 - d1; h += 0.62 * ramp(0.0, 0.34, e) + 0.22 * (1.0 - d1 * d1);
@@ -30,14 +28,12 @@ fn floor_at(x: f32, y: f32) -> f32 {
   if (hide.px < 0.06) { h += 0.05 * octaves(vec3f(x, y, 0.0), 0.5, 0.012, 0.9, hide.px, 7); }
   return h;
 }
-struct Met { d: f32, m: i32, u: f32, hot: f32 }   // m 0 hide, 1 glass, 2 throat of the pore
+struct Met { d: f32, m: i32, u: f32, hot: f32 }
 fn scene(p: vec3f) -> Met {
-  // Over every plate and tube there is no need to know the ground.
   if (p.z > 34.0) { return Met(p.z - 31.5, 0, 0.0, 0.0); }
   let zh = p.z - floor_at(p.x, p.y); if (zh > 30.0) { return Met(zh - 28.0, 0, 0.0, 0.0); } var s = Met(zh * 0.62, 0, 0.0, 0.0);
   let g2 = (p.xy - hide.lo.xy) / hide.cell; let c = vec2i(floor(g2)); let n = vec2i(hide.n.xy);
   if (any(c < vec2i(0)) || any(c >= n)) { let out_by = max(max(-g2, g2 - vec2f(n)), vec2f(0.0)) * hide.cell; s.d = min(s.d, 2.0 + length(out_by)); return s; }
-  // Pores that are not on this cell's list lie 2 mm off at least, and farther the farther its edge.
   let r2 = min(g2 - floor(g2), 1.0 - (g2 - floor(g2))) * hide.cell; s.d = min(s.d, 2.0 + min(r2.x, r2.y));
   let at = u32(c.y * n.x + c.x); let lists = hide.n.x * hide.n.y + 1u;
   for (var i = grid[at]; i < grid[at + 1u]; i++) {
@@ -53,7 +49,6 @@ fn scene(p: vec3f) -> Met {
   return s;
 }
 fn normal_at(p: vec3f, e: f32) -> vec3f { let x = vec3f(e, 0.0, 0.0); return normalize(vec3f(scene(p + x).d - scene(p - x).d, scene(p + x.yxy).d - scene(p - x.yxy).d, scene(p + x.yyx).d - scene(p - x.yyx).d)); }
-// Glow of glass at a temperature, over that of 1500 K at 600 nm.
 fn glow(T: f32) -> vec3f { let l = vec3f(0.61, 0.55, 0.465); return pow(l / 0.6, vec3f(-5.0)) * (exp(14388.0 / (0.6 * 1500.0)) - 1.0) / (exp(14388.0 / (l * T)) - 1.0); }
 fn mirror(c: f32, n: f32) -> f32 { let s2 = (1.0 - c * c) / (n * n); if (s2 >= 1.0) { return 1.0; } let t = sqrt(1.0 - s2); let a = (c - n * t) / (c + n * t); let b = (n * c - t) / (n * c + t); return 0.5 * (a * a + b * b); }
 fn dusk(d: vec3f) -> vec3f { let c = mix(vec3f(0.50, 0.23, 0.10), vec3f(0.045, 0.06, 0.12), pow(max(d.z, 0.0), 0.38)); let s = max(0.0, dot(d, hide.sun)); return c * 0.55 + vec3f(1.0, 0.42, 0.14) * (2.6 * pow(s, 60.0) + 0.5 * pow(s, 8.0)); }
@@ -73,7 +68,6 @@ fn path(o0: vec3f, d0: vec3f) -> vec3f {
       o = p + d * (FP * 1.2); continue;
     }
     if (s.m == 2) { L += T * glow(760.0 + 700.0 * clamp(-s.u / 2.2, 0.0, 1.0)) * 0.8; }
-    // the hide: amber silicone gel, dark plates, wet gloss
     let x = beside(n);
     if (chance() < mirror(c, 1.41)) { let a = 6.2831853 * chance(); let q = 0.10 * sqrt(-log(max(chance(), 1e-7))); let m = normalize(n + x.t * (q * cos(a)) + x.b * (q * sin(a))); d -= m * (2.0 * dot(d, m)); if (dot(d, n) < 0.0) { d = normalize(d - n * (2.0 * dot(d, n))); } }
     else { let u = chance(); let a = 6.2831853 * chance(); d = sqrt(u) * (x.t * cos(a) + x.b * sin(a)) + n * sqrt(1.0 - u); let w = 0.5 + 0.5 * octaves(p, 6.0, 0.3, 0.8, FP, 21); let v = 0.5 + 0.5 * noise(p / 1.1, 22); T *= mix(vec3f(0.05, 0.032, 0.028), vec3f(0.38, 0.20, 0.09), clamp(w * 0.9 + 0.25 * v - 0.3, 0.0, 1.0)); }

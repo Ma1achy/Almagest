@@ -1,7 +1,3 @@
-// Builds one region's front map from the gas the march draws. Physics and
-// constants: makers/galaxy/physics/nebular/front.ts (buildFrontMap); channels and mips:
-// kinds/nebula/hii/map.ts (packFrontMap). A 32 x 32 pass fixes the region's mean
-// state (radius, dust share, densities), then the full map uses it.
 struct HiiJob {
   centre: vec3f, pc: f32,          // star, local units; pc per local unit
   cloud: vec3f, sigma: f32,        // birth cloud from the star, pc
@@ -18,12 +14,11 @@ struct HiiJob {
 @group(0) @binding(0) var<uniform> job: HiiJob;
 @group(0) @binding(1) var<storage, read_write> work: array<f32>;
 @group(0) @binding(2) var<storage, read_write> cells: array<vec2u>;
-// Table row 0 of the region, then f, ionised density, density met.
 @group(0) @binding(3) var<storage, read_write> state: array<vec4f, 2>;
 
 const HB_N: u32 = 32u;
 const HB_S: u32 = 48u;
-const HB_INNER: u32 = 16u;         // steps of the full map out to a tenth of the mean front
+const HB_INNER: u32 = 16u;
 const HB_RMIN: f32 = 0.05;
 const HB_A: f32 = 7.61e-7;         // alphaB pc^3 / 1e49
 const HB_CII: f32 = 11.659;        // pc / Myr
@@ -34,7 +29,7 @@ const HB_HOT: f32 = 306.81;          // pc / Myr, sound in hot gas
 const HB_FILL: f32 = 0.05;          // radians, never under HB_FILL_TEXELS
 const HB_FILL_TEXELS: f32 = 0.9;
 const HB_REACH: f32 = 2.6;
-const HB_WORK0: u32 = 49152u;      // 32 x 32 x 48
+const HB_WORK0: u32 = 49152u;
 
 fn hb_oct(u: vec2f) -> vec3f {
   let f = 2.0 * u - 1.0;
@@ -46,7 +41,6 @@ fn hb_solid(i: vec2u, n: u32) -> f32 {
   let q = hb_oct((vec2f(i) + 0.5) / f32(n));
   return pow(dot(q, q), -1.5);
 }
-// Solid angle of a texel over 4 pi (hb_solid averages pi over the square).
 fn hb_share(i: vec2u, n: u32) -> f32 { return hb_solid(i, n) / (3.14159265 * f32(n * n)); }
 fn hb_wrap(p: vec2i, n: i32) -> vec2u {
   var q = p;
@@ -68,7 +62,6 @@ fn hb_gas(d: vec3f, r: f32, width: f32) -> f32 {
   let b = d * r - job.giant.xyz;
   let bb = dot(b, b);
   let clouds = job.peak * exp(-0.5 * min(dot(o, o), 80.0)) + job.giant_peak * max(exp(-4.5 * bb / (job.wide * job.wide)) - 0.011109, 0.0) / 0.988891;
-  // Large eddies are read where the gas came from, small ones where it is now. The noise takes offsets from the camera's origin.
   let now = at - vt_origin(job.sys);
   let mid = pl.z - g.d;
   let pair = vt_dust_drawn(vt_sys_row, dust_point(now + gk.by, mid), width / job.pc, dust_point(now, mid), gk.inner, gk.stretch);
@@ -99,8 +92,7 @@ fn hb_ionised(n: f32) -> f32 {
   return 1.0 / (1.0 + (2.0 / 3.0 + a * b) * tau) + a * b * tau / (1.0 + b * tau);
 }
 
-// Width (pc) of the gas at r that decides how much light reaches the front, never under a map patch: a wide cone near the
-// stars that closes at the mean front (front.ts, lightCone).
+// source: front.ts (lightCone); pc
 fn hb_width(patch_pc: f32, r: f32, mean_r: f32) -> f32 {
   return max(patch_pc, max(mean_r - r, 0.0) * min(1.0, 0.3333333 + 2.0 * job.spread / max(mean_r, 1e-6)));
 }
@@ -141,7 +133,6 @@ fn hb_light(t: f32) -> f32 {
   let i = min(u32(x), 14u);
   return max(mix(job.light[i / 4u][i % 4u], job.light[(i + 1u) / 4u][(i + 1u) % 4u], x - f32(i)), 1e-4);
 }
-// The same step with the light and pressures of its own time and a shell that keeps its momentum (front.ts, FrontPast).
 fn hb_past(q: ptr<function, HbRay>, g: f32, e0: f32, e1: f32, c: f32, mean_r: f32, n_mean: f32, qh: f32) {
   let rs = sqrt(e0 * e1);
   let dr = e1 - e0;
@@ -189,7 +180,7 @@ fn hb_step(q: ptr<function, HbRay>, g: f32, e0: f32, e1: f32, c: f32, mean_r: f3
 }
 
 var<workgroup> acc: array<vec4f, 256>;
-var<workgroup> shared_r: vec4f;   // mean front, f, -, absorbed
+var<workgroup> shared_r: vec4f;
 fn hb_reduce(li: u32) {
   workgroupBarrier();
   for (var s = 128u; s > 0u; s >>= 1u) {
@@ -234,7 +225,6 @@ fn hb_mean(@builtin(local_invocation_index) li: u32) {
     }
     workgroupBarrier();
   }
-  // Density met inside the mean front.
   var met = vec2f(0.0);
   for (var k = 0u; k < 4u; k++) {
     let t = li * 4u + k;
@@ -253,17 +243,13 @@ fn hb_mean(@builtin(local_invocation_index) li: u32) {
   }
 }
 
-// Edges of the full map's steps: beyond the inner part each is as long as the patch it reads is wide (two texels), so
-// no clump falls between two steps or counts for more than its size.
 fn hb_patch(n: u32) -> f32 { return 2.0 * 3.5449077 / f32(n); }
-// Never more than HB_OUTER: a job whose numbers are broken must still end.
 const HB_OUTER: f32 = 512.0;
 fn hb_steps(near: f32) -> u32 { return u32(clamp(ceil(log(job.r_max / near) / hb_patch(job.n)), 1.0, HB_OUTER)); }
 fn hb_ring(s: u32, near: f32, outer: u32) -> f32 {
   if (s < HB_INNER) { return HB_RMIN * exp(f32(s) / f32(HB_INNER) * log(near / HB_RMIN)); }
   return near * exp(f32(s - HB_INNER) / f32(outer) * log(job.r_max / near));
 }
-// Front, how much of a wall stopped it, mean radius of use, share used, column; then the same after hb_fill.
 fn hb_front(i: vec2u) -> u32 { return HB_WORK0 + 10u * (i.x + job.n * i.y); }
 @compute @workgroup_size(8, 8)
 fn hb_march(@builtin(global_invocation_id) id: vec3u) {
@@ -290,8 +276,6 @@ fn hb_march(@builtin(global_invocation_id) id: vec3u) {
   let o = hb_front(id.xy);
   let cap = min(HB_REACH * mean_r, 0.85 * job.r_max);
   work[o] = q.r / pow(1.0 + pow(q.r / cap, 4.0), 0.25);
-  // A front near the end of the map has no wall there: its light fades out toward it as on an open side, or all such
-  // directions would end in one round edge.
   let far = smoothstep(0.4, 1.0, q.r / cap);
   m = mix(m, job.open_x, far);
   work[o + 1u] = select(0.0, 1.0 - far, q.hit == 1u);
@@ -300,8 +284,6 @@ fn hb_march(@builtin(global_invocation_id) id: vec3u) {
   work[o + 4u] = q.col * pow(work[o] / q.r, 3.0);
 }
 
-// Light scattered and re-emitted inside the region fills narrow shadows:
-// neighbouring directions share their fronts (front.ts).
 @compute @workgroup_size(8, 8)
 fn hb_fill(@builtin(global_invocation_id) id: vec3u) {
   var sum = array<f32, 5>(0.0, 0.0, 0.0, 0.0, 0.0);
@@ -339,7 +321,6 @@ fn hb_solve(m: f32) -> f32 {
   }
   return 0.5 * (lo + hi);
 }
-// Offset of map level l in the packed data, floats.
 fn hb_levels(l: u32) -> u32 {
   var o = HB_WORK0 + 10u * job.n * job.n;
   for (var i = 0u; i < l; i++) { o += 8u * (job.n >> i) * (job.n >> i); }
@@ -399,7 +380,6 @@ fn hb_mip(@builtin(global_invocation_id) id: vec3u) {
   work[d + 1u] = max(0.0, (sum[1] + sq) / ws - (sum[0] / ws) * (sum[0] / ws));
 }
 
-// Every level with its border into the atlas cell's staging buffer.
 @compute @workgroup_size(8, 8)
 fn hb_store(@builtin(global_invocation_id) id: vec3u) {
   let n = job.n >> job.level;

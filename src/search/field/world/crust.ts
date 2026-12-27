@@ -1,6 +1,6 @@
 import { crustOf, nutrients, phases } from '../../../makers/land/history/crust';
 import { elements } from '../../../universe/elements';
-import { A, readAt } from '../../../kinds/planet/living/globe';
+import { CLIMATE_SIDE, readAt } from '../../../engine/worlds/living/globe';
 import type { FieldSite } from '../site';
 import { entries, log } from '../../field.ts';
 
@@ -13,7 +13,7 @@ function parent(s: FieldSite) {
 function supply(s: FieldSite) {
   const material = parent(s), living = s.living();
   if (!material || !living) return;
-  const read = (values: Float32Array) => readAt(values, A, s.point.dir!);
+  const read = (values: Float32Array) => readAt(values, CLIMATE_SIDE, s.point.dir!);
   return nutrients(material.shares, read(living.globe.warmth), read(living.globe.rain));
 }
 export const crustFields = [

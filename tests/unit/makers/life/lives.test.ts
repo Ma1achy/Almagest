@@ -1,4 +1,3 @@
-/** What the search says of life on a world (universe/catalogue/lives.ts), beside the world itself, grown. */
 import { describe, expect, it, vi } from 'vitest';
 import { landOf, taken } from '../../../../src/makers/alien/wild/claim';
 import { closure } from '../../../../src/makers/flora/sites/causes/cause';
@@ -16,14 +15,12 @@ import { GROUPS, LIFE_KEYS, LIFE_WORDS, lifeOn, needs, type Life } from '../../.
 import { outward } from '../../../../src/engine/worlds/system/index';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { places } from '../../../../src/universe/systems/orbits/orbit';
-import type { Body, Spec, StarSystem, V3 } from '../../../../src/universe/systems/record';
+import type { Body, Spec, StarSystem, Vector3 } from '../../../../src/universe/systems/record';
 
 const ALL: Common = { imagined: 1, peoples: 1 }, SOME: Common = { imagined: .4, peoples: .5 };
 const specs: Spec[] = Array.from({ length: 3000 }, (_, i) => ({ seed: 52000 + i, mass: 1, light: [.02, .1, .4, 1, 2][i % 5]!, age: 1 + i % 10, metals: 0, crowd: 8 })), systems = specs.map(makeSystem);
 const told = (how: Common) => systems.flatMap(s => s.bodies.flatMap(b => { const life = lifeOn(s, b, how); return life ? [{ s, b, life }] : []; }));
-/** What the engine puts into the scene for an eye four radii off. */
-function sceneAt(s: StarSystem, b: Body) { const p = outward(s)(places(s, 0n).get(b.id)!), eye: V3 = [p[0] + 4 * b.radius, p[1], p[2]]; return placed(s, systemFrame(s, sceneFrame(1), [1, 1, 1]), 0n, eye); }
-/** Lets the runner's own messages through between long pieces of work. */
+function sceneAt(s: StarSystem, b: Body) { const p = outward(s)(places(s, 0n).get(b.id)!), eye: Vector3 = [p[0] + 4 * b.radius, p[1], p[2]]; return placed(s, systemFrame(s, sceneFrame(1), [1, 1, 1]), 0n, eye); }
 const breath = () => new Promise<void>(r => setImmediate(r));
 const every = <T>(l: readonly T[], n: number) => l.filter((_, i) => i % Math.max(1, Math.floor(l.length / n)) === 0).slice(0, n);
 

@@ -14,14 +14,12 @@ const params = findScenario('milky_way').params, tree = new VtTree(), scene = bu
 const massOfBody = (b: typeof scene.bodies[number]) => b.scale*massOf(b.terms)/Math.abs(b.map[0]!*(b.map[4]!*b.map[8]!-b.map[5]!*b.map[7]!)-b.map[1]!*(b.map[3]!*b.map[8]!-b.map[5]!*b.map[6]!)+b.map[2]!*(b.map[3]!*b.map[7]!-b.map[4]!*b.map[6]!));
 
 describe('clumps', () => {
-  // Core and skirt follow each other.
   const drawn = host.band.flatMap((b, i) => {
     if (b < 0 || !scene.few.has(host.first+i)) return [];
     const parts = [scene.bodies[host.first+i]!, scene.bodies[host.first+i+1]!];
     return [{ b, m: parts.reduce((a, c) => a+massOfBody(c), 0), shown: parts.reduce((a, c) => a+partMass(c), 0) }];
   });
   it('has the published numbers and slope', () => {
-    // 0809.0898 with the disc's losses: about 110, 900 and 7000 for a dark-only-normalised Milky Way.
     const above = (m: number) => drawn.filter(q => q.m >= m).length;
     expect(above(1e8)).toBeGreaterThan(70);
     expect(above(1e8)).toBeLessThan(150);
@@ -39,7 +37,6 @@ describe('clumps', () => {
     const near = total([100, 0, 0], 1200);
     for (const d of [500, 3000, 6000, 12000, 1e5]) expect(total([d, 0, 0], 1200)/near).toBeCloseTo(1, 6);
     const whole = massOf(mainHalo(params).dark.terms), split = mainHalo(params).dark.split;
-    // Smooth, clumps and the wake's borrowed matter together are the halo.
     expect((near+massOf(mainHalo(params).dark.terms.slice(0, split)))/whole).toBeGreaterThan(.985);
     for (let r = 1; r < 2000; r *= 1.3) expect(densityOf(host.terms, r)+densityOf(mainHalo(params).dark.terms.slice(0, split), r)).toBeGreaterThan(0);
   });
@@ -74,7 +71,7 @@ describe('surroundings', () => {
   it('lets dark matter pass through and holds the gas back', () => {
     const { x, speed } = collision(7.1e14, 1.15e14, 720);
     expect(x[0]-x[1]).toBeGreaterThan(715);
-    expect(x[3]).toBeGreaterThan(x[1]+80); // the smaller gas core trails its galaxies
+    expect(x[3]).toBeGreaterThan(x[1]+80);
     expect(x[2]).toBeLessThan(x[0]);
     expect(speed).toBeLessThan(4000);
   });

@@ -7,7 +7,6 @@ const old = JSON.parse(readFileSync(new URL('./streets.json', import.meta.url), 
 it.each(Object.keys(old).filter(n => process.env.STREETS === 'all' || n === 'canal'))('%s', name => {
   const id: WorkId = `a-${name}`, { scene } = worksOf({ view: id }), l = worksMaker.scene({ view: id });
   expect(scene.mesh.reduce((a: number, m: { nt: number }) => a + m.nt, 0)).toBe(old[name]);
-  // 23 is water that lies at a level of its own (src/makers/craft/laid/built.wgsl).
   for (const m of l.materials) expect([0, 2, 3, 4, 20, 21, 22, 23]).toContain(m.kind);
   expect(l.meshes.every(m => m.triangles <= 20000)).toBe(true); expect(recordOf(id).high).toBeGreaterThan(0);
 }, 300_000);

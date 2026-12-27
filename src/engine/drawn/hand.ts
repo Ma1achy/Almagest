@@ -1,24 +1,19 @@
 import { noise1, unit } from './placement/chance';
 import type { Hand } from './placement/grow';
 
-/**
- * How the owner's pen behaves, measured in the scans (docs/drawn-modes.md, part 7; tools/drawn/measure.py). Middle values; the
- * spread is given beside them. Marks made from these are MADE marks: they are never mixed into the owner's sheets.
- */
+// source: tools/drawn/measure.py (docs/drawn-modes.md part 7)
 export const HAND = {
-  start: 1.04, end: .62,          // width at the two ends against the middle
-  vary: .27,                      // width change along a line
-  wander: .12,                    // off a smooth curve, in line widths
-  dot: { long: 1.39, spread: .4 } // length to width of a dot
+  start: 1.04, end: .62,
+  vary: .27,
+  wander: .12,
+  dot: { long: 1.39, spread: .4 }
 } as const;
 
 export interface Stroke { x: Float32Array; y: Float32Array; w: Float32Array; n: number }
 
 let learned: Hand | null = null;
-/** From now on every line is grown from the learned hand; without one, from the middle values above. */
 export const setHand = (h: Hand | null) => { learned = h; };
 
-/** Gives a clean path the owner's weight and wander. Everything is read along the line's own length, in line widths from its start: `from` lets it begin later. */
 export function byHand(path: ArrayLike<number>, width: number, seed: number, wobble = 1, from = 0): Stroke {
   if (learned && !from) return learned.stroke(path, width, seed, 'any', Math.min(wobble, 1.3));
   const n = path.length / 2, x = new Float32Array(n), y = new Float32Array(n), w = new Float32Array(n), s = new Float32Array(n);

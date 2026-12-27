@@ -1,10 +1,8 @@
-/** The numbers of a look (look-common.wgsl) lie side by side: its own parts, the white balance, an old film, and the film of a world beside a look for galaxies. A merge once laid the white over the film without a clash. */
 import { expect, it } from 'vitest';
 import { LOOK_FLOATS, LOOKS, OLD_FILMS, lookUniform, whiteFor } from '../../../../../src/engine/camera/graph/looks';
 import common from '../../../../../src/engine/camera/look-common.wgsl?raw';
 
 const own = lookUniform(LOOKS.gallery, 500, 1), wrote = (u: Float32Array, over: Float32Array) => new Set([...u.keys()].filter(i => u[i] !== over[i]));
-/** No number of these is 0, so every place it goes to is seen. */
 const white = { to: 5800, auto: true, matrix: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] } as NonNullable<ReturnType<typeof whiteFor>>;
 it('gives each part places of its own', () => {
   const w = wrote(lookUniform(LOOKS.gallery, 500, 1, white), own), f = wrote(lookUniform(LOOKS.gallery, 500, 1, undefined, LOOKS.world), own);

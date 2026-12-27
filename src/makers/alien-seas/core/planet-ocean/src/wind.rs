@@ -1,6 +1,4 @@
-//! The shared wind of `../planet-wind`, read as nested pages around the camera (written by `wind-pages.ts`), or an even wind.
 use crate::core::*;
-/// Numbers a texel: slow wind, gusty wind, direction x, y (not unit), surface film, cold pool.
 pub struct Winds { pub lv: Vec<Page<6>>, even: Option<(f32, f32, f32)>, /** surface film from eddies: x, y, half size, 0..1 */ pub film: Option<Page<2>> }
 #[derive(Clone, Copy, Default)]
 pub struct Wind { pub u: f32, pub gust: f32, pub dx: f32, pub dy: f32, pub film: f32 }

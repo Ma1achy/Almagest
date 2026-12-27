@@ -1,23 +1,17 @@
-/**
- * The oval of any world from its own numbers (cloud/planet-aurora: field.py, wind.py): a field by the scaling of dynamos, its tilt, middle and higher poles by the seed; the star's wind at its distance; how far
- * the field holds that wind off; where the last closed lines come down; and how much falls there. Scaling laws throughout, as the old program had them.
- */
+// source: cloud/planet-aurora field.py, wind.py
 import { bellDraw, childOf, draw } from '../../core/chain';
 import { coreFieldT, giantFieldT, ovalBand, ovalPowerW, poleCoefficients, reachRadii, stormDrive, windDensityCm3, windRadialNt, windSpeedKmS, windYouth } from '../../makers/field/scaling';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
+import type { Magnet } from '../../makers/field/records';
 import type { Globe } from './index';
 
 const PROTON = 1.6726e-27, EARTH_KG = 5.972e24;
-/** What is asked of a world: SI units, age in Gyr; `rock` 0: a ball of gas, or of ice and gas (`thin`: its field is made in a thin shell). */
-export interface Magnet { seed: number; massKg: number; radiusM: number; daySeconds: number; ageGyr: number; make: 'rock' | 'gas' | 'thin'; star: { watts: number; au: number; ageGyr: number }; air: 'air' | 'hydrogen' | 'carbon dioxide' }
 // source: field.py, residual rocky core heat used by the dynamo
 export const coreHeatWm2 = (w: Magnet) => 0.03 * (w.massKg / EARTH_KG) ** 0.5 * (4.5 / Math.max(w.ageGyr, 0.3)) ** 1.2 - 0.012;
 
-/** Coefficients of the field at the surface, nT, by degree and order: g and h of 1,0 1,1 2,0 … 3,3; null: none. */
 export function fieldOf(w: Magnet): { g: number[]; h: number[]; surfaceT: number } | null {
   const s = childOf(w.seed, 'land', 2), core = w.make === 'rock' ? 0.55 : w.make === 'gas' ? 0.85 : 0.7; let B = 0, dipolar = w.make !== 'thin';
   if (w.make === 'rock') {
-    // Heat left for the core's stirring: small worlds have lost it (Mars), young and heavy ones have more.
     const flux = coreHeatWm2(w); if (flux <= 0) return null;
     B = coreFieldT(1.1e4, flux); const u = 5e-4 * (flux / 0.03) ** 0.4 * (w.daySeconds / 86400) ** 0.2; dipolar = u * w.daySeconds / (2 * Math.PI * core * w.radiusM) / 2e-6 < 20;
   } else { const L = 3.35e17 * (w.massKg / 1.898e27) ** 1.6 * (4.5 / Math.max(w.ageGyr, 0.1)) ** 1.2; B = giantFieldT(w.massKg, L, w.radiusM, w.make !== 'gas'); }
@@ -39,7 +33,7 @@ export function windAt(w: Magnet) {
 
 /** The oval, and the numbers of the light in it; null where the world has no field or its wind comes down to the ground. `at`: seconds, for the wind's gusts; `star`: the way to it on the ground's axes. */
 export interface Own { g: number[]; h: number[]; seed: number; colat: number; width: number; flux: number; energy: number; noon: number; broad: number; stormS: number }
-export function ovalOf(w: Magnet, star: V3): (Globe & { own: Own }) | null {
+export function ovalOf(w: Magnet, star: Vector3): (Globe & { own: Own }) | null {
   const f = fieldOf(w); if (!f) return null;
   const { seed: s, speedKmS: v, densityCm3: n, fieldNt: field, pressurePa: wind } = windAt(w);
   const reach = reachRadii(f.surfaceT, wind); if (reach <= 1.05) return null;

@@ -1,5 +1,5 @@
 import { broken } from '../../../core/result';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import type { Moment } from '../../../universe/time/clock';
 import { cutThroughSea, type SeaCut } from '../../../makers/waters/debug';
 import type { DepthZone } from '../../../makers/waters/depth';
@@ -95,8 +95,8 @@ function openKnownFace(w: Known): WatersFace | null {
 
 export function cutKnownSea(
   w: Known,
-  from: V3,
-  to: V3,
+  from: Vector3,
+  to: Vector3,
   at: Moment = 0n,
   columns = 48,
   rows = 24,
@@ -117,7 +117,7 @@ export function waterMaps(w: Known): WorldMap[] {
 
   const atMoment: Moment = 0n;
   const mapFootprintM = Math.max(500, w.radiusM / 400);
-  const readSurface = (d: V3, subDepthM = 0) => {
+  const readSurface = (d: Vector3, subDepthM = 0) => {
     const res = face.at({ dir: d, footprintM: mapFootprintM, subSurfaceDepthM: subDepthM }, atMoment);
     if (!res.ok) return null;
     return res.value;

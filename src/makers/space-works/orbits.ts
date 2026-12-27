@@ -12,7 +12,7 @@ import {
   type Body,
   type Orbit,
   type StarSystem,
-  type V3,
+  type Vector3,
 } from '../../universe/systems/record';
 import type { SpaceWorkFault } from './faults';
 import type { OrbitalPlacement, StationOrbitUse } from './design/parts';
@@ -338,9 +338,9 @@ export function chooseOrbitalPlacement(
 }
 
 export interface OrbitalStateAtMoment {
-  readonly systemPositionM: V3;
-  readonly hostOffsetM: V3;
-  readonly velocityMs: V3;
+  readonly systemPositionM: Vector3;
+  readonly hostOffsetM: Vector3;
+  readonly velocityMs: Vector3;
   readonly turnPhase: Ratio;
 }
 
@@ -351,7 +351,7 @@ export function evaluatePlacementAtMoment(
   overrideRadiusM?: Metres,
 ): OrbitalStateAtMoment {
   const bodyPositions = places(system, atMoment);
-  const hostCenterM: V3 = bodyPositions.get(placement.hostBodyId) ?? [0, 0, 0];
+  const hostCenterM: Vector3 = bodyPositions.get(placement.hostBodyId) ?? [0, 0, 0];
   const hostMassKg = Math.max(1e12, massOf(system, placement.hostBodyId));
   const semiMajorM = overrideRadiusM !== undefined && overrideRadiusM > 0 ? overrideRadiusM : placement.orbit.a;
   const periodS =
@@ -374,7 +374,7 @@ export function evaluatePlacementAtMoment(
   const vyLocal = Math.sqrt(Math.max(0, 1 - activeOrbit.e * activeOrbit.e)) * cosE * speedScale;
   const pAxis = ax[0];
   const qAxis = ax[1];
-  const velocityMs: V3 = [
+  const velocityMs: Vector3 = [
     pAxis[0] * vxLocal + qAxis[0] * vyLocal,
     pAxis[1] * vxLocal + qAxis[1] * vyLocal,
     pAxis[2] * vxLocal + qAxis[2] * vyLocal,

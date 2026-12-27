@@ -1,4 +1,4 @@
-/** What carries the picture, by size (instrument.ts of cloud/inner-zoom): each eye has its true sharpness, and `drawn` is the one view that no instrument gives, and says so on the picture. */
+// source: cloud/inner-zoom instrument.ts
 export type Eye = 'camera' | 'macro' | 'light' | 'fluorescence' | 'dark field' | 'polarised' | 'sem' | 'tem' | 'cryo' | 'probe' | 'drawn';
 /** Rayleigh: the smallest distance told apart, m. */
 export const lightLimit = (lambda: number, na: number): number => 0.61 * lambda / na;

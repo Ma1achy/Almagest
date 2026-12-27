@@ -1,4 +1,3 @@
-/** Whom the small finds, the little system, its engineers and the world 4546B greet: author, work, year. The one list of it; the guide shows a find's own line once it is found, the readme has them all. */
 export type Credit = readonly [author: string, work: string, year: string];
 export const CREDITS: Readonly<Record<string, readonly Credit[]>> = {
   "teapot": [["Bertrand Russell", "Is There a God?", "1952"]],
@@ -35,7 +34,6 @@ export const CREDITS: Readonly<Record<string, readonly Credit[]>> = {
   "all-the-way": [["Terry Pratchett", "Discworld", "from 1983"]],
   "little": [["Squad","Kerbal Space Program","2015"]],
   "green": [["Squad","Kerbal Space Program","2015"]],
-  // The all-sea world of src/makers/alien-seas.
   "4546b": [["Unknown Worlds", "Subnautica", "2018"]],
 };
 export const credited = (id: string): string => (CREDITS[id] ?? []).map(([who, what, year]) => `${who ? `${who}, ` : ''}${what}${year ? ` (${year})` : ''}`).join('; ');

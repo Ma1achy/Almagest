@@ -2,7 +2,7 @@ import { inventory, totalMass } from '../../elements';
 import { solar } from '../../time/solar';
 import { condensation } from './condensation';
 import type { BirthDisc } from './birth-disc';
-import { Chance, S, ten } from '../chance';
+import { Chance, STREAM_IDS, ten } from '../chance';
 import { grainsAt } from '../discs/grains';
 import type { Sort } from '../discs/ingredients';
 
@@ -19,8 +19,8 @@ export function gather(disc: BirthDisc, orbitAu: number, sort: Sort, c: Chance, 
   // from beyond the water line at the solar ice/rock ratio.
   let delivered = frozen ? 1 : 0;
   if (!frozen && disc.settlingAu > disc.waterLineAu) {
-    const target = c.u(S.planet, j, 4) >= (sort === 'tight' ? .15 : .03) * wet
-      ? .0003 * ten(.8 * c.n(S.planet, j, 1)) * wet : .05 + .4 * c.u(S.planet, j, 5);
+    const target = c.u(STREAM_IDS.planet, j, 4) >= (sort === 'tight' ? .15 : .03) * wet
+      ? .0003 * ten(.8 * c.n(STREAM_IDS.planet, j, 1)) * wet : .05 + .4 * c.u(STREAM_IDS.planet, j, 5);
     delivered = target >= 1 ? 1 : Math.min(1, target / (1 - target) / solarIce);
   }
   const { grains, ice } = grainsAt(disc, formedAu, delivered);

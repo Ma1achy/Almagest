@@ -3,28 +3,22 @@ import { defaultCamera, type CameraState } from '../../../../../../src/core/came
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/galaxy/presets/index';
 import { CameraStarfieldRefiner } from '../../../../../../src/makers/galaxy/subsystems/stars/camera-starfield';
-import { NearGroups, NearStars, type NearView } from '../../../../../../src/makers/galaxy/subsystems/near/groups';
-import { StellarField } from '../../../../../../src/makers/galaxy/scene/stellar/footprint';
+import { NearGroups } from '../../../../../../src/makers/galaxy/subsystems/near/groups.gpu';
+import { NearStars, type NearView } from '../../../../../../src/makers/galaxy/subsystems/near/stars';
+import { StellarField } from '../../../../../../src/makers/galaxy/scene/stellar/footprint.gpu';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../../src/makers/galaxy/types';
 
-/**
- * Every way by which single stars reach the picture, still against turning: a star of the still picture is in the turning one. The base stars are
- * one list that never changes; those of the octree (camera-starfield.ts) and of the field seen from outside (stellar-footprint.ts) are made for the
- * picture that asks; those near the eye (near-groups.ts) come from a worker some pictures later, which is where stars went missing.
- */
 const data = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured')), ctx = data.structureCtx;
 const EYE = [1.7346, 0, .0044], HALF = .5;
 const way = (deg: number) => { const a = deg * Math.PI / 180; return [-Math.cos(a), Math.sin(a), 0]; };
 afterEach(() => { vi.unstubAllGlobals(); });
 
-/** Stars of a list that stand in the picture. */
 function seen(records: Float32Array, count: number, ahead: readonly number[]) {
   const out = new Set<string>();
   for (let i = 0; i < count; i++) { const p = [0, 1, 2].map(k => records[i * STRIDE + Word.pos + k]! - EYE[k]!), d = Math.hypot(...p); if ((p[0]! * ahead[0]! + p[1]! * ahead[1]! + p[2]! * ahead[2]!) / d > Math.cos(HALF)) out.add([...records.subarray(i * STRIDE, i * STRIDE + 3)].join()); }
   return out;
 }
 
-// A second is 10 pictures on a slow machine and 60 on a quick one.
 it.each([[1, 3], [1, 10], [5, 10], [1, 60], [5, 60]])('keeps the stars near the eye while it turns by %d degrees a picture and lists take %d pictures', (step, late) => {
   const due: { at: number; run: () => void }[] = []; let now = 0, lists = 0, most = 0, longest = 0;
   vi.stubGlobal('Worker', class { onmessage?: (e: { data: unknown }) => void; near?: NearStars; terminate() {} postMessage(m: { view?: NearView }) {
@@ -56,7 +50,6 @@ it('hands the light over in flight and drops no star at once, with lists a secon
   for (let i = 1; i <= 120; i++) {
     picture(x += reach * (i < 60 ? .02 : .12)); const part = state.shown ? state.part : 0;
     down = Math.max(down, was - part); was = part; if (i < 60) { least = Math.min(least, part); expect(state.shown).toBeDefined(); }
-    // What the points have, the glow has not: row by row the same share.
     if (state.shown) near.keep!.forEach((k, j) => { if (j % 4 < 3) expect(1 - k).toBeCloseTo(part * (1 - state.shown!.keep[j]!), 5); });
   }
   console.log(`in flight the stars near the eye keep at least ${least.toFixed(2)} of their light; the most they lose from one picture to the next is ${down.toFixed(2)}`);

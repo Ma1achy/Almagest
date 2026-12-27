@@ -30,7 +30,6 @@ describe('element emissivity', () => {
   });
   it('averages a passband to its own power', () => {
     const g = new ElementEmissivity(raw, SOLAR.map((x) => 10 ** (x - 12)));
-    // A photon-counting mean over ln nu, times nu, integrates to the power.
     for (const w of [0.3, 1.2]) {
       const p = topHat(umOfEv(900), w, 400), e = evOfNu(p.nu[0]!), f = evOfNu(p.nu[p.nu.length - 1]!);
       const sum = p.nu.reduce((s, nu) => s + g.mean(topHat(umOfEv(evOfNu(nu)), w / 400, 1), 5e6) * nu * w / 400, 0);
@@ -42,7 +41,7 @@ describe('element emissivity', () => {
   it('weights by the scene composition and refuses temperatures it lacks', () => {
     const w = elementWeights(composition(params.solarOH, 'ionised', 1e-3, 0));
     expect(w).toHaveLength(30);
-    expect(w[7]! / 10 ** (SOLAR[7] - 12)).toBeGreaterThan(1);   // the ISM holds more oxygen than the photosphere
+    expect(w[7]! / 10 ** (SOLAR[7] - 12)).toBeGreaterThan(1);
     expect(w[19]! / w[25]!).toBeCloseTo(10 ** (SOLAR[19] - SOLAR[25]), 6);
     expect(() => new ElementEmissivity(raw, w).power(500, 2000, 1e3)).toThrow(RangeError);
   });

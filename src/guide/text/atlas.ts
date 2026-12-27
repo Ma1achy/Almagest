@@ -1,4 +1,3 @@
-/** What a record says of its world, as it stands there, for the page of that world. All of it is imagined. */
 import { read, type World } from '../atlas/record';
 
 const line = (...t: string[]) => t.filter(Boolean).map(s => s.trim()).map(s => s[0]!.toUpperCase() + s.slice(1)).map(s => /[.!?]$/.test(s) ? s : s + '.').join(' ');

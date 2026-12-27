@@ -1,8 +1,3 @@
-/**
- * Where the carried gas of a scene lies, without a graphics card: the mean columns of its discs laid down by engine/volume/carried.ts,
- * summed along x, y and z. A check of shape, not a picture: no light, no arms, no noise.
- *   npx vite-node tools/galaxies/shapes.ts PRESET OUT.pgm [NAME=VALUE ...]     (SIZE pixels a view, SPAN units across)
- */
 import { writeFileSync } from 'node:fs';
 import { PRESETS } from '../../src/makers/galaxy/presets/procedural/index';
 import { buildGalaxyScene } from '../../src/makers/galaxy/scene/galaxy-spec';

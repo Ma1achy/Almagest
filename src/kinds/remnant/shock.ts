@@ -1,13 +1,9 @@
-/**
- * Lines of a cooling shock by its speed and by how far it has cooled: tools/shocks/shock.py's table, for the light laws here
- * and, written out as constants, for the maps (kinds/remnant/build.wgsl rb_lines).
- */
+// source: tools/shocks/shock.py
 import table from '../../makers/galaxy/physics/data/gas/shock-lines.json';
 
 const L = table.lines, speeds = table.speedKms, dones = table.done;
-/** [N II] 6548 comes with 6584 at 1/2.96 [P]. */
+// source: [N II] 6548/6584 doublet ratio 1/2.96
 const N_PAIR = 1 + 1 / 2.96;
-/** Over the H-beta of the complete shock: H-alpha, [O III] 5007, [N II] pair, [S II] pair with [O I]. */
 const ROWS = speeds.map((_, i) => dones.map((_, j) => [L.Ha[i]![j]!, L.OIII5007[i]![j]!, N_PAIR * L.NII6584[i]![j]!, L.SII6725[i]![j]! + L.OI6300[i]![j]!] as const));
 const f = (x: number) => x.toFixed(4);
 export const SHOCK_WGSL = `const RB_SPEEDS: u32 = ${speeds.length}u;

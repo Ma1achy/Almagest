@@ -1,18 +1,18 @@
 import { expect, it } from 'vitest';
 import { ItemIndex } from '../../../../src/engine/things/items';
-import { Jobs, type Crew } from '../../../../src/engine/jobs';
-import type { AnyKind, Cell } from '../../../../src/engine/kind';
-import { cellsRound, inCell, placeContext, Placer, placing, settingsOf, type NearGround, type PlaceAsk } from '../../../../src/engine/place';
+import { Jobs, type Crew } from '../../../../src/engine/jobs/queue';
+import type { AnyKind, Cell } from '../../../../src/engine/things/kind';
+import { cellsRound, inCell, placeContext, Placer, placing, settingsOf, type NearGround, type PlaceAsk } from '../../../../src/engine/things/place';
 import { fieldsWith, groundOfCell } from '../../../../src/engine/fields/near';
 import { farWood } from '../../../../src/kinds/far-wood';
 import { tree } from '../../../../src/kinds/tree';
 import { herb } from '../../../../src/kinds/herb';
-import { treesIn, treeTally } from '../../../../src/kinds/tree/sown';
+import { treesIn, treeTally } from '../../../../src/engine/life/tree/sown';
 import { atOnce } from '../../../../src/makers/galaxy/slices';
 import { filmGround } from '../film-ground';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { FlatThings } from '../../../../src/session/things/index';
-import type { ByKind } from '../../../../src/engine/open-world';
+import type { ByKind } from '../../../../src/engine/level/open-world';
 
 const R = 6e6, later = () => new Promise(r => setImmediate(r));
 const ground: NearGround = { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: [0, 0, R + 2] };
@@ -31,7 +31,6 @@ it('tells a cell at once by its tally, and the true things take its place cell b
   const cells = placer.missing;
   expect(cells).toBeGreaterThan(4);
   expect(placer.standIns()).toEqual([]);
-  // Every tally comes before any cell.
   const order: string[] = [];
   while (order.length < cells) order.push(await next());
   expect(order).toEqual(Array(cells).fill('tally'));
@@ -66,7 +65,6 @@ it('marks a cell that is told on the bare page, and names it in the list of kind
   inner.standIns(out, defaultCamera(800, 600), now, byKind);
   expect([...byKind]).toEqual([['post, not made yet, mostly oak', { count: 7, colour: expect.any(Number) }]]);
   expect(marks).toEqual([[0, 0, -100]]);
-  // As high as the tally says, straight up from the ground.
   expect(lines[0]![1]![2]).toBeCloseTo(-112, 6);
   jobs.stop();
 });
@@ -98,7 +96,6 @@ it('tallies the small plants of a place from its causes near to what is then sow
       const cell = { ...at, layer }, fields = fieldsWith(on, groundOfCell(g.land, g.radiusM, cell)), ctx = placeContext(herb, cell, g, fields, settingsOf(herb, { amount: 1 }));
       const tally = atOnce(herb.place!.tally!(ctx, cell));
       told += tally?.count ?? 0;
-      // What sits on wood, mud and under trees is not sown by the sorts of the place, and is not told.
       for (const item of herb.place!.items(ctx, cell)) if (item.n < 500) sown += item.pieces!.length;
     }
   }

@@ -1,8 +1,4 @@
-/**
- * The old landforms, each a piece of ground on a plane of its own that goes on for ever, laid on a round world as their picture makers laid them. One face to the engine for all families:
- * where a direction lies on the plane, how high the ground is seen from above, and what it is made of there.
- */
-import type { V3 } from './planet-surfaces/core.ts';
+import type { Vector3 } from './planet-surfaces/core.ts';
 import { SPECTRA, sample, type Material } from './planet-surfaces/materials.ts';
 import type { HangingRock } from './hanging.ts';
 import { isLandform, landform } from './landforms/place.ts';
@@ -20,12 +16,10 @@ export interface Painting { sent: Float64Array; rough: number; soil: boolean; wa
 export interface SiteMaker {
   hangs?: HangingRock;
   /** Of a direction on the world's old axes: x, y, m, and whether it is on this side of the world. */
-  flat(d: V3): [x: number, y: number, here: boolean];
+  flat(d: Vector3): [x: number, y: number, here: boolean];
   height(x: number, y: number, fp: number): number;
-  /** `n`: of a point on hanging rock, the way its face looks on the plane's axes. */
-  paint(x: number, y: number, z: number, steep: number, fp: number, out: Painting, n?: V3): void;
+  paint(x: number, y: number, z: number, steep: number, fp: number, out: Painting, n?: Vector3): void;
 }
-/** Reflectance of the shared materials at `um`. */
 export const paints = (um: readonly number[]): Record<string, Float64Array> => Object.fromEntries((Object.keys(SPECTRA) as Material[]).map(k => [k, Float64Array.from(um, x => sample(SPECTRA[k], x))]));
 let mats: { of: string; m: Record<string, Float64Array> } | null = null;
 export function siteMaker(id: string, um: readonly number[]): SiteMaker {

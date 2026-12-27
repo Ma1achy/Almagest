@@ -1,6 +1,6 @@
 import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';
 import { convert, PC_PER_KM, type FramePosition } from '../../../core/camera/frames';
-import { along, dot, len, mul, sub, type V3 } from '../../solid/vec';
+import { along, dot, len, mul, sub, type Vector3 } from '../../solid/vec';
 import { clearanceBands, edgeBands, findDiffractionDetour } from './diffraction';
 import type { Ears, Metres, Path, Source, UnitVec3 as Vec3 } from './faces';
 import { bendPerM, keeps, type LayeredMedium } from '../medium/index';
@@ -13,13 +13,13 @@ export interface StraightOptions {
   minGain?: number;
 }
 
-const asV3 = (v: Vec3): V3 => [v[0], v[1], v[2]];
+const asV3 = (v: Vec3): Vector3 => [v[0], v[1], v[2]];
 
 export const METRES_PER_PC = 1000 / PC_PER_KM;
 export interface TracedPath extends Path { readonly points: readonly Vec3[]; readonly stuffs: readonly string[]; readonly why: string }
-export function metresIn(world: SoundWorld, place: FramePosition): V3 {
+export function metresIn(world: SoundWorld, place: FramePosition): Vector3 {
   const { cell, offset, frame } = convert(place, world.frame), unitM = frame.unitPc * METRES_PER_PC;
-  return [0, 1, 2].map(i => (cell[i]! * frame.cellSize + offset[i]!) * unitM) as V3;
+  return [0, 1, 2].map(i => (cell[i]! * frame.cellSize + offset[i]!) * unitM) as Vector3;
 }
 
 // source: Pierce 1981, Acoustics, Eq. 8-6.6 moving-medium Doppler frequency ratio (c - v_ear) / (c - v_source).
@@ -31,7 +31,7 @@ export function dopplerShift(medium: LayeredMedium, sourceVelocity: Vec3, earVel
   return (c - clampV(vEar)) / (c - clampV(vSrc));
 }
 
-function buildRefractedArc(from: V3, to: V3, up: V3, kappa: number): { points: V3[]; arcLengthM: number; midSagM: number; launchDir: V3; arriveTravelDir: V3 } {
+function buildRefractedArc(from: Vector3, to: Vector3, up: Vector3, kappa: number): { points: Vector3[]; arcLengthM: number; midSagM: number; launchDir: Vector3; arriveTravelDir: Vector3 } {
   const chord = sub(to, from), directM = len(chord);
   const vertical = dot(chord, up), horizVec = along(chord, up, -vertical), horizM = len(horizVec);
   const midSagM = 0.125 * kappa * horizM * horizM;
@@ -40,7 +40,7 @@ function buildRefractedArc(from: V3, to: V3, up: V3, kappa: number): { points: V
     return { points: [from, to], arcLengthM: directM, midSagM: 0, launchDir: dir, arriveTravelDir: dir };
   }
   const segs = Math.min(16, Math.max(4, Math.ceil(horizM / 25)));
-  const points: V3[] = [];
+  const points: Vector3[] = [];
   let arcLengthM = 0;
   for (let i = 0; i <= segs; i++) {
     const u = i / segs;
@@ -60,7 +60,7 @@ function buildRefractedArc(from: V3, to: V3, up: V3, kappa: number): { points: V
   };
 }
 
-function tracePolyline(world: SoundWorld, points: readonly V3[], coarsenessM: number): RayHit | null {
+function tracePolyline(world: SoundWorld, points: readonly Vector3[], coarsenessM: number): RayHit | null {
   let walked = 0;
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i]!, b = points[i + 1]!, seg = sub(b, a), segLen = len(seg);
@@ -75,8 +75,8 @@ function tracePolyline(world: SoundWorld, points: readonly V3[], coarsenessM: nu
 interface Wall { readonly hit: RayHit; readonly surface: Surface; readonly thickM: Metres; readonly cos: number }
 function collectThinWalls(
   world: SoundWorld,
-  from: V3,
-  dir: V3,
+  from: Vector3,
+  dir: Vector3,
   directM: number,
   coarsenessM: number,
 ): { walls: Wall[]; blockedSolid: boolean } {
@@ -87,7 +87,7 @@ function collectThinWalls(
     const hit = world.ray(start, dir, directM - offset - 0.02, coarsenessM);
     if (!hit) return { walls, blockedSolid: false };
     if (hit.thickM === undefined || hit.thickM <= 0 || !hit.surface) return { walls: [], blockedSolid: true };
-    const cos = Math.max(0.05, Math.abs(dot(hit.normal as V3, dir)));
+    const cos = Math.max(0.05, Math.abs(dot(hit.normal as Vector3, dir)));
     walls.push({ hit, cos, thickM: hit.thickM, surface: hit.surface });
     const stepPast = hit.distanceM + hit.thickM / cos + 0.04;
     offset += stepPast;
@@ -116,7 +116,7 @@ export function traceStraightPaths(world: SoundWorld, source: Source, ears: Ears
   const up = asV3(activeMedium.up);
   const chordDir = mul(chord, 1 / directM);
   const horizRaw = along(chord, up, -dot(chord, up)), horizLen = len(horizRaw);
-  const horizDir: V3 = horizLen > 1e-5 ? mul(horizRaw, 1 / horizLen) : chordDir;
+  const horizDir: Vector3 = horizLen > 1e-5 ? mul(horizRaw, 1 / horizLen) : chordDir;
 
   const kappa = medSrc ? bendPerM(activeMedium, horizDir) : 0;
   const arc = buildRefractedArc(s, e, up, kappa);
@@ -208,7 +208,7 @@ export function traceStraightPaths(world: SoundWorld, source: Source, ears: Ears
   const detour = findDiffractionDetour(world, srcPos, earPos, activeMedium.up, arcHit.what, coarsenessM);
   const straightBlocked = world.ray(s, chordDir, directM - 0.02, coarsenessM) !== null;
   if (detour || (!straightBlocked && arc.midSagM < 0)) {
-    const midChord: V3 = [0.5 * (s[0] + e[0]), 0.5 * (s[1] + e[1]), 0.5 * (s[2] + e[2])];
+    const midChord: Vector3 = [0.5 * (s[0] + e[0]), 0.5 * (s[1] + e[1]), 0.5 * (s[2] + e[2])];
     const groundClearM = world.clearance ? Math.max(0, world.clearance(midChord)) : 0;
     const penetrationM = arc.midSagM < 0 ? Math.max(0.05, Math.abs(arc.midSagM) - groundClearM) : 0;
     const refractiveExtraDetourM = arc.midSagM < 0

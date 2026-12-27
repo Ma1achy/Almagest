@@ -22,10 +22,8 @@ export function galaxyScale(p: ProceduralGalaxyParams): number {
     if (!(p.kpcPerUnit > 0 && Number.isFinite(p.kpcPerUnit))) throw new RangeError('Invalid kpcPerUnit');
     return p.kpcPerUnit;
   }
-  // Unit test fixtures have no galaxy, so their coordinates are in kpc.
   if (!p.intrinsicLum1e6LsunR) return 1;
   if (USE_GAS_FIELD && !p.mergerActive && !p.collisionalRing && !p.polarRing && !p.ramPressure) {
-    // Use the dynamical size without constructing a rotation table per pixel grid.
     const input = galaxyInput(p, true);
     const infer = input.haloPrior === 'spiral' ? spiralHaloMass : abundanceMatch;
     const mass = input.m200 ?? infer(input.stellarMass, input.seed);
@@ -35,17 +33,14 @@ export function galaxyScale(p: ProceduralGalaxyParams): number {
   }
   const mr = 4.65 - 2.5 * Math.log10(p.intrinsicLum1e6LsunR * 1e6);
   const r50 = 10 ** (-0.4 * .21 * mr - 1.31) * (1 + 10 ** (-.4 * (mr + 20.52))) ** (.53 - .21);
-  return kpcPerUnit(r50 / 1.67834699001666); // (1+x) exp(-x) = 1/2
+  return kpcPerUnit(r50 / 1.67834699001666);
 }
 
-/** Is the eye in the galaxy, or far closer to it than the distance it is observed from? */
 export function eyeNearby(p: ProceduralGalaxyParams, c: CameraState, o: ObsState): boolean {
   const eye = Math.hypot(...cameraEye(c));
-  return eye < 8.4 || eye * galaxyScale(p) < 10 * o.distanceMpc / (1 + o.redshiftZ) ** 2;   // the disc's reach, or 1 % of the distance
+  return eye < 8.4 || eye * galaxyScale(p) < 10 * o.distanceMpc / (1 + o.redshiftZ) ** 2;
 }
 
-/** The observation as this eye makes it: redshift belongs to a galaxy seen
- * from its cosmological distance. Light met inside one has none. Seen by warmth (engine/camera/senses/heat.ts), all is in that band. */
 export const seenObs = (p: ProceduralGalaxyParams, c: CameraState, o: ObsState): ObsState =>
   nightObs(heatObs(o.redshiftZ && eyeNearby(p, c, o) ? { ...o, redshiftZ: 0 } : o));
 
@@ -58,10 +53,6 @@ export function renderGrid(p: ProceduralGalaxyParams, c: CameraState, o: ObsStat
   return { pixelScaleArcsec, solidAngleArcsec2: pixelScaleArcsec ** 2, sourceArea: (distance / focal) ** 2 };
 }
 
-// The existing display stretch is calibrated to surface brightness in the
-// default field. Express that reference as an angular area once. A wider
-// pixel collects more photons, but should not bleach a calibrated fly view.
-// This conversion belongs after readout and never changes charge or taps.
 const zRef = defaults.default_redshift_z;
 const daRefKpc = 1000 * luminosityDistanceMpc(zRef) / (1 + zRef)**2;
 export function displayAreaRatio(p: ProceduralGalaxyParams, c: CameraState, o: ObsState) {

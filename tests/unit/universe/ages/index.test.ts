@@ -18,11 +18,11 @@ import { etaOf, snap, zAtAge } from '../../../../src/universe/time/cosmology';
 import { nowAt } from '../../../../src/universe/time/now';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { places } from '../../../../src/universe/systems/orbits/orbit';
-import { AU, bodyOf, G, massOf, periodOf, stars, SUN_M, type Spec, type StarSystem, type V3 } from '../../../../src/universe/systems/record';
+import { AU, bodyOf, G, massOf, periodOf, stars, SUN_M, type Spec, type StarSystem, type Vector3 } from '../../../../src/universe/systems/record';
 
 const YEAR: Moment = BigInt(YEAR_S) * SECOND, sky = openCatalogue({ seed: 1 });
 const good = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }): T => { if (!r.ok) throw Error(JSON.stringify(r.error)); return r.value; };
-const away = (a: V3, b: V3 = [0, 0, 0]) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
+const away = (a: Vector3, b: Vector3 = [0, 0, 0]) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
 const singles = (n: number, over: Partial<Spec> = {}): Spec[] => Array.from({ length: n }, (_, i) => ({ seed: i + 1, mass: .8 + .012 * (i % 40), age: 3, metals: .05, stars: 1, ...over }));
 const around = (() => { const a = sky.around(placeOf([0, 0, 0]), 22, NOW, 1e10); return Array.from({ length: a.count }, (_, i) => addressRow(a, i)); })();
 const moonOf = (s: StarSystem, id: string) => bodyOf(s, id)!.orbit!.a;
@@ -93,7 +93,7 @@ describe('systems', () => {
       if (last && a !== last.a) {
         steps++;
         let lo = last.t, hi = t; while (hi - lo > 1n) { const m = (lo + hi) / 2n; if (bodyOf(good(life.at(m)).system, far.id)!.orbit!.a === last.a) lo = m; else hi = m; }
-        const [p, q] = [lo, hi].map(x => places(good(life.at(x)).system, x).get(far.id)!) as [V3, V3];
+        const [p, q] = [lo, hi].map(x => places(good(life.at(x)).system, x).get(far.id)!) as [Vector3, Vector3];
         expect(away(p, q) / away(p)).toBeLessThan(.021);
       }
       last = { a, t };

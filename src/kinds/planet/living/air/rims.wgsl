@@ -11,7 +11,7 @@ fn rims_at(p: vec2f, deep: f32, fp: f32, blow: f32) -> vec3f {
   var film = 1.0;
   var foam = 0.0;
   let t = living.seconds.y;
-  let swell = clamp(0.021 * blow * blow / 1.6, 0.25, 3.0);   // height of the wind's own waves over 1.6 m
+  let swell = clamp(0.021 * blow * blow / 1.6, 0.25, 3.0);
   let lace = 0.55 * rim_fine(p, 6.5, 70u, fp) + 0.65 * rim_fine(p, 2.4, 71u, fp) + 0.75 * rim_fine(p, 0.9, 61u, fp) + 0.55 * rim_fine(p, 0.33, 62u, fp) + 0.35 * rim_fine(p, 0.12, 63u, fp);
   for (var i = 0u; i < RIMS; i++) {
     let lies = living.rims[2u * i];

@@ -1,33 +1,23 @@
-//! What truly stands: strength, steadiness, comfort, shield, heat; and how things move in a turning world. SI units. Exact unless a line says otherwise.
 use super::{budget::*, math::*};
 pub const G0: f64 = 9.80665;
-/// Stuffs by who has them. strength: what a structure may be loaded to for good, Pa (about half of break or less); density, kg/m3. Values PRIOR, rounded.
+/// source: ESTIMATE, material strengths (Pa) & densities (kg/m3)
 pub const STUFFS: [(&str, &str, f64, f64); 7] = [("aluminium alloy", "known", 1.5e8, 2700.0), ("good steel", "known", 6.0e8, 7850.0), ("titanium alloy", "known", 5.0e8, 4500.0), ("carbon cable in resin", "known", 1.2e9, 1600.0), ("best polymer yarn", "near", 1.8e9, 1500.0), ("carbon tube bundle, long", "none", 2.5e10, 1500.0), ("invented hoopstuff", "none", 1.0e11, 1600.0)];
-#[derive(Clone, Copy, Debug)] pub struct Spun { pub name: &'static str, pub r: f64, pub len: f64, /** pull at the floor, m/s2 */ pub g: f64, pub air: f64, /** ground and all that lies on the hull, kg/m2 */ pub load: f64, pub shield: f64, pub paired: bool, /** a ring open in the middle, or a thin tube of a ring */ pub ring: bool, pub stuff: usize }
+#[derive(Clone, Copy, Debug)] pub struct Spun { pub name: &'static str, pub r: f64, pub len: f64, /** pull at the floor, m/s2 */ pub g: f64, pub air: f64, /** ground and all that lies on the hull, kg/m2 */ pub load: f64, pub shield: f64, pub paired: bool,   pub ring: bool, pub stuff: usize }
 impl Spun {
     pub fn w(&self) -> f64 { spin(self.g, self.r) }
     pub fn rpm(&self) -> f64 { self.w() * 60.0 / TAU }
     /// Hull thickness that holds the floor's weight and the air, m; None if the stuff cannot even hold itself.
     pub fn hull(&self) -> Option<f64> { let (_, _, s, d) = STUFFS[self.stuff]; let own = hoop(d, self.w(), self.r); if own >= s { return None } Some((self.air + self.load * self.g) * self.r / (s - own)) }
-    /// Radius at which this stuff, bearing only itself, reaches its working stress.
     pub fn limit(&self) -> f64 { let (_, _, s, d) = STUFFS[self.stuff]; s / (d * self.g) }
-    /// Moment of inertia about the axis against that about a diameter. Under 1 the least loss of energy tips it over; 1.2 is asked for. Thin shell with flat ends for a drum.
     pub fn steady(&self) -> f64 { let (r, l) = (self.r, self.len); if self.ring { let t = 0.5 * l; return (r * r + 0.75 * t * t) / (0.5 * r * r + 0.625 * t * t) } let side = TAU * r * l; let end = PI * r * r; let iz = side * r * r + 2.0 * end * r * r / 2.0; let ix = side * (r * r / 2.0 + l * l / 12.0) + 2.0 * end * (r * r / 4.0 + l * l / 4.0); iz / ix }
     pub fn holds_spin(&self) -> bool { self.paired || self.steady() > 1.0 }
-    /// Head against feet for one 1.7 m tall: share of weight lost at the head.
     pub fn head(&self) -> f64 { 1.7 / self.r }
-    /// Weight of one running along the spin at v (and against it, v < 0), as a share of standing weight.
     pub fn runner(&self, v: f64) -> f64 { (1.0 + v / (self.w() * self.r)).powi(2) }
-    /// Sideways pull on a thing moving at v across the turn, as a share of g here.
     pub fn sideways(&self, v: f64) -> f64 { 2.0 * self.w() * v / self.g }
-    /// Dry air cools by this much from floor to height h, K (potential over heat capacity).
     pub fn cooling(&self, h: f64) -> f64 { self.g * (h - h * h / (2.0 * self.r)) / 1005.0 }
-    /// Lowest height at which air that would dew at `spread` K below its warmth makes cloud; None: never, not even at the axis.
     pub fn cloud(&self, spread: f64) -> Option<f64> { let k = 1.0 - 2.0 * spread * 1005.0 / (self.g * self.r); if k < 0.0 { None } else { Some(self.r * (1.0 - k.sqrt())) } }
 }
-/// The spun kinds of this work, longest radius last.
 pub fn spun() -> Vec<Spun> { let s = |name, r, len, g, air, load, shield, paired, ring, stuff| Spun { name, r, len, g, air, load, shield, paired, ring, stuff }; vec![s("hexagon", 23.0, 3.4, 1.6, 7e4, 60.0, 60.0, false, true, 0), s("first wheel", 38.0, 9.0, 3.3, 7e4, 80.0, 80.0, false, true, 0), s("long way", 104.0, 18.0, 6.6, 6e4, 700.0, 700.0, false, true, 0), s("pair on a line", 186.0, 30.0, 3.7, 1e5, 200.0, 200.0, false, true, 3), s("short drum", 250.0, 325.0, G0, 1e5, 11000.0, 10000.0, false, false, 1), s("folding baton", 490.0, 18.0, 9.8, 7e4, 200.0, 200.0, false, true, 3), s("globe (as a drum)", 230.0, 230.0, G0, 5e4, 3000.0, 4500.0, false, false, 1), s("wheel valley", 862.0, 130.0, 9.5, 5.17e4, 1100.0, 4500.0, false, true, 0), s("rubble bag", 900.0, 1100.0, 2.6, 6e4, 45000.0, 45000.0, false, false, 3), s("paired valleys", 1600.0, 9000.0, 8.0, 5.07e4, 5000.0, 5000.0, true, false, 1), s("nanotube drum", 4.6e5, 4.6e6, G0, 1e5, 1e4, 1e4, true, false, 5), s("open ring", 1.0e6, 5.0e5, G0, 1e5, 1e4, 1e5, false, true, 5), s("great ring", 5.0e6, 3.0e5, G0, 1e5, 1e4, 1e5, false, true, 6)] }
-/// Thrown from (x along the spin, h over the floor) with speed (vx, vh) as felt there: where it is after t, in the turning frame. No air. In truth it flies straight; the floor turns.
 pub fn thrown(r: f64, w: f64, x: f64, h: f64, vx: f64, vh: f64, t: f64) -> (f64, f64) { let rr = r - h; let _ = x; let (px, py) = (0.0, -rr); let (ux, uy) = (vx + w * rr, vh); let (qx, qy) = (px + ux * t, py + uy * t); let d = (qx * qx + qy * qy).sqrt(); let a = qx.atan2(-qy); let turns = w * t; let mut al = a - turns; al -= TAU * (al / TAU).round(); (x + al * r, r - d) }
 /// Falls from height h with drag: terminal speed `vt0` at full pull g0. The air turns with the floor. Fixed steps of 1/200 s. Gives (drift along the spin, time, speed at the floor).
 pub fn rain(r: f64, w: f64, h: f64, vt0: f64, g0: f64) -> (f64, f64, f64) { let k = g0 / (vt0 * vt0); let dt = 0.005; let (mut p, mut u) = ((0.0f64, -(r - h)), (0.0f64, 0.0f64)); let mut t = 0.0; loop { let d = (p.0 * p.0 + p.1 * p.1).sqrt(); if d >= r || t > 36000.0 { let a = p.0.atan2(-p.1); return (a * r, t, (u.0 * u.0 + u.1 * u.1).sqrt()) } let s = (u.0 * u.0 + u.1 * u.1).sqrt(); let ac = (w * w * p.0 + 2.0 * w * u.1 - k * s * u.0, w * w * p.1 - 2.0 * w * u.0 - k * s * u.1); u = (u.0 + ac.0 * dt, u.1 + ac.1 * dt); p = (p.0 + u.0 * dt, p.1 + u.1 * dt); t += dt } }
@@ -37,7 +27,6 @@ pub fn sail_load(lum: f64, mass: f64) -> f64 { 2.0 * lum / (4.0 * PI * 2.9979245
 pub fn star_push(lum: f64, mass: f64, a: f64) -> f64 { lum / (4.0 * 2.99792458e8) * a.sin().powi(2) * 2.0 / 2.0 / mass * 3.156e13 }
 /// Lift of breathing air in a hot world's air of carbon dioxide at one pressure and warmth, kg/m3.
 pub fn bag_lift(p: f64, t: f64) -> f64 { p / (8.314 * t) * (0.0434 - 0.0288) }
-/// Rock over a cave against the air in it: how many times the weight outdoes the push.
 pub fn roof(thick: f64, density: f64, g: f64, air: f64) -> f64 { thick * density * g / air }
 /// A turning line of radius l whose middle runs at height h over a world: speed of the low tip over the ground, m/s, if it turns so that the tip goes backward at `vt`.
 pub fn hook(gm: f64, rp: f64, h: f64, vt: f64) -> f64 { (gm / (rp + h)).sqrt() - vt }

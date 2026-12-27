@@ -3,7 +3,7 @@ import { record, tape } from '../../../../src/core/tape';
 import { stream } from '../../../../src/core/stream/index';
 import { againOf, faultsOf, firstParting } from '../../../../src/ui/universe/making-faults';
 import { make } from '../../../../src/ui/universe/making';
-import { readRows } from '../../../../src/ui/agent/frame-data';
+import { readRows } from '../../../../src/ui/agent/frame-values';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 
 it('marks a buffer row that holds no number, one out of range and one past the count', () => {

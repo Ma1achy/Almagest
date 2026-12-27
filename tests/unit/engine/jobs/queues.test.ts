@@ -1,14 +1,13 @@
-// Choice, list, jobs, builds and placing (src/engine): the same picture whatever came first.
 import { describe, expect, it, vi } from 'vitest';
 import { childFrame, universeFrame } from '../../../../src/core/camera/frames';
 import { choose, inPixels, inView, pick, wanted } from '../../../../src/engine/level/choose';
 import { ItemIndex, type Entry, type Seen } from '../../../../src/engine/things/items';
-import { Jobs, jobKey, PERHAPS_PX, madeBytes, type Crew, type Slice } from '../../../../src/engine/jobs';
-import { AHEAD_MS, READY, answer, workerCrew, type CrewCall, type CrewReply } from '../../../../src/engine/crew';
-import { cellKey, worldKind, type AnyKind, type Cell, type Item, type Made } from '../../../../src/engine/kind';
+import { Jobs, jobKey, PERHAPS_PX, madeBytes, type Crew, type Slice } from '../../../../src/engine/jobs/queue';
+import { AHEAD_MS, READY, answer, workerCrew, type CrewCall, type CrewReply } from '../../../../src/engine/jobs/crew';
+import { cellKey, worldKind, type AnyKind, type Cell, type Item, type Made } from '../../../../src/engine/things/kind';
 import { groundOfCell } from '../../../../src/engine/fields/near';
 import { groundHeight, world } from '../../../../src/kinds/planet/land/ground/relief';
-import { Placer, placing, cellMiddle, cellsRound, inCell, type NearGround } from '../../../../src/engine/place';
+import { Placer, placing, cellMiddle, cellsRound, inCell, type NearGround } from '../../../../src/engine/things/place';
 import { greyBall, template } from '../../../../src/kinds/template/world';
 
 let state = 5;
@@ -43,7 +42,6 @@ describe('the choice', () => {
     const x = new ItemIndex(), wood = 5; x.put(cell(0), template, [ball(0, 6), ...Array.from({ length: wood }, (_, i) => ball(1 + i, 9)), ...Array.from({ length: 200 }, (_, i) => ball(10 + i, .05))]);
     const all = [...x.all()].map(e => at(e, e.item.n === 0 ? [2, 0, -14] : e.item.n <= wood ? [20 * (e.item.n - 3), 0, -140] : [random() - .5, -1, -2 - 6 * random()])), { items, over } = pick(all, view, 900, 60), seen = pick(all, view, 900, 1e9).items;
     expect(items).toHaveLength(60); expect(over).toBe(seen.length - 60); expect(over).toBeGreaterThan(100); for (let n = 0; n <= wood; n++) expect(items.some(s => s.entry.item.n === n), `${n}`).toBe(true);
-    // What is left out looks no larger than anything that stays, and the nearest are still drawn first.
     const size = (s: (typeof all)[number]) => s.entry.reachM / s.originM, stays = new Set(items); expect(Math.max(...seen.filter(s => !stays.has(s)).map(size))).toBeLessThanOrEqual(Math.min(...items.map(size))); expect(items.every((s, i) => !i || items[i - 1]!.distM <= s.distM)).toBe(true);
   });
   it('leaves out only what cannot be in the picture', () => {
@@ -64,7 +62,6 @@ describe('the queue of jobs', () => {
   it('begins the largest error first, forgets what is no longer wanted, and makes a thing once', async () => {
     const { crew, open } = crewOf(1), jobs = new Jobs(crew); jobs.ask(template, 'fine', 1, 5); jobs.ask(template, 'fine', 2, 9); jobs.ask(template, 'fine', 2, 1); jobs.begin(template);
     expect(open.map(o => o.key)).toEqual([jobKey(template, 'fine', 2)]); expect(jobs.idle(template)).toBe(false);
-    // The next frame wants only what is under way: the other wish is gone before a worker is free.
     jobs.ask(template, 'fine', 2, 9); jobs.begin(template); open[0]!.yes(made(4)); await Promise.resolve(); await Promise.resolve(); jobs.ask(template, 'fine', 2, 9); jobs.begin(template); expect(open).toHaveLength(1); expect(jobs.take(template, 1).map(t => t.key)).toEqual([jobKey(template, 'fine', 2)]); expect(jobs.idle(template)).toBe(true);
   });
   it('hands over by name and by bytes, whoever was first', async () => {
@@ -89,7 +86,6 @@ describe('one queue for several askers', () => {
   it('hands each its own, counts and moves any typed arrays, and puts what is seen before what will be', async () => {
     const begun: string[] = [], yes: ((m: object) => void)[] = [], jobs = new Jobs({ size: 1, stop() {}, run: (s, j, d) => { begun.push(`${s} ${j} ${d}`); return new Promise(r => yes.push(r)); } });
     jobs.ask(ground, 'page', 1, .3); jobs.ask(ground, 'page', 2, .6); jobs.ask(template, 'fine', 3, 4); jobs.begin(ground, template); expect(begun).toEqual(['template fine 3']);
-    // The next begins when one ends, not at the next frame.
     yes[0]!(made(2)); await later(); expect(begun).toEqual(['template fine 3', 'ground page 2']); yes[1]!(page(10)); await later(); expect(begun).toHaveLength(3);
     expect(jobs.take(ground, 1e9).map(d => madeBytes(d.made))).toEqual([44]); expect(jobs.take(ground, 1e9)).toEqual([]); expect(jobs.take(template, 1e9)).toHaveLength(1);
     expect(answer([{ id: 'ground', jobs: { page: { estimateMs: 1, run: page } } }])({ id: 1, source: 'ground', job: 'page', data: 3 }).move).toHaveLength(2);
@@ -186,7 +182,6 @@ describe('short jobs behind long ones', () => {
     expect(of('short').every(n => n === each)).toBe(true);
     for (let i = 0; i < 8; i++) jobs.ask(long, 'cell', i, PERHAPS_PX / 2);
     jobs.begin(long);
-    // The hands work off what lies with them; two are not filled again.
     for (let round = 0; round < 3 * each; round++) { sent.forEach((calls, hand) => { const next = calls.find(c => c.source === 'short' && !told.has(c)); if (next) { told.add(next); reply[hand]!(next.id, 2); } }); await later(); }
     expect(of('long').sort()).toEqual([0, 0, 1, 1]);
     expect(of('short').filter(n => n > 3 * each)).toHaveLength(2);
@@ -265,7 +260,6 @@ describe('near ground before far', () => {
     for (let i = 0; i < 9; i++) jobs.ask(work, 'cell', `far ${i}`, 1, undefined, true);
     jobs.begin(work);
     expect(open).toHaveLength(hands - 1);
-    // The eye goes to a new place: what is under way goes on, and the near ground there is begun at once.
     for (let i = 0; i < 9; i++) jobs.ask(work, 'cell', `new far ${i}`, 1, undefined, true);
     jobs.ask(work, 'cell', 'near', 6);
     jobs.begin(work);
@@ -301,7 +295,7 @@ describe('placing', () => {
   const R = 6e6, ground = (dir: [number, number, number], h = 2): NearGround => { const l = Math.hypot(...dir); return { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: dir.map(x => x / l * (R + h)) as [number, number, number] }; };
   it('finds every cell near the eye, over edges and corners of the cube too', () => {
     for (const dir of [[0, 0, 1], [1, 1, 0.00001], [1, 1, 1], [.3, -.8, .5]] as [number, number, number][]) {
-      const g = ground(dir), cells = cellsRound(g, 200, 1500), names = new Set(cells.map(cellKey)), level = cells[0]!.level, n = 2 ** level; expect(names.size).toBe(cells.length); /* At a corner a cell has a fifth of the area of one in the middle: some 1200 fit. */ expect(cells.length).toBeLessThan(1500);
+      const g = ground(dir), cells = cellsRound(g, 200, 1500), names = new Set(cells.map(cellKey)), level = cells[0]!.level, n = 2 ** level; expect(names.size).toBe(cells.length);   expect(cells.length).toBeLessThan(1500);
       for (let i = 0; i < 400; i++) {
         const p = g.eyeM.map(x => x + (random() - .5) * 1700) as [number, number, number], m = p.map(Math.abs), a = m.indexOf(Math.max(...m)), face = 2 * a + Number(p[a]! < 0), u = p[(a + 1) % 3]! / m[a]!, v = p[(a + 2) % 3]! / m[a]!;
         expect(names.has(cellKey({ frame: g.frame, level, at: [face, Math.floor((u + 1) / 2 * n), Math.floor((v + 1) / 2 * n)] }))).toBe(true);

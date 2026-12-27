@@ -1,16 +1,5 @@
-// Haloes as peaks of the smoothed starting field, one tile at a time.
-//
-// A place under a ball of radius R has fallen together once its growth D satisfies
-//     delta D = 1.686 + beta sigma(R) D.
 // beta is how much tides hold it back: mean 0.5, spread 0.5, one draw for each cell
 // (Paranjape, Sheth & Desjacques 2013, "Excursion set peaks"; numbers from memory).
-// The Python used a barrier that was too low for rare haloes: it made up to 19 times
-// too many of them at z = 4, and so clustered them too weakly. With this one counts
-// and clustering agree with published fits together, with nothing tuned.
-//
-// A patch is dropped if a larger one had already fallen together over it, and ends
-// when a larger one does. To decide that a tile needs only its own peaks, 19 cells
-// beyond its edge, and those of the tiles above it: never a neighbour.
 import { TILE, type Vec3 } from '../interface';
 import { DELTA_C, massIn, sigmaR } from '../time/cosmology';
 import { exp, log } from '../det';
@@ -19,15 +8,12 @@ import { floats, kernels } from '../kernels';
 import { oneNoise } from '../noise';
 
 export const BETA = { mean: 0.5, spread: 0.5 };
-/** Patches of one size closer than this many radii are one patch; reach of the flank of a larger one. As the Python. */
+// source: early-universe Python
 const EXCLUDE = [1, 1.15, 1.3] as const, FLANK = 2.2;
-/** Latest growth looked at: a little past today, so that today's haloes know if they are about to be swallowed. */
 const D_MAX = 1.02;
-/** How far beyond the edge (cells) a tile knows whether a peak is real. */
 export const SURE = 9.3;
 
 const VAR = log(1 + (BETA.spread / BETA.mean) ** 2);
-/** What tides ask of a place, drawn by its cell. */
 export const tideOf = (seed: number, level: number, x: number, y: number, z: number) => BETA.mean * exp(Math.sqrt(VAR) * oneNoise(x, y, z, 100 + level, seed) - VAR / 2);
 
 /** Peaks known to one tile. Lengths in Mpc from the tile's low corner, so nothing large is rounded. */
@@ -35,9 +21,9 @@ export interface Peaks {
   level: number; corner: Vec3;
   count: number; x: Float64Array; y: Float64Array; z: Float64Array;
   /** Step of the ladder, 0 to 2; radius, Mpc. */ rung: Uint8Array; radius: Float64Array;
-  /** Growth when it falls together, and when twice its mass does. */ born: Float64Array; next: Float64Array;
-  /** Lattice cells from the tile's corner. */ cell: Int16Array;
-  /** 1 if it is ever a halo of its own (known within SURE cells of the tile). */ real: Uint8Array;
+    born: Float64Array; next: Float64Array;
+    cell: Int16Array;
+    real: Uint8Array;
   /** Pull on the real ones, Mpc at growth 1. */ pull: Float64Array;
 }
 
@@ -70,7 +56,6 @@ export function findPeaks(r: Region, level: number, tile: Vec3, seed: number): P
   };
 }
 
-/** Peaks sorted into boxes, to find those near a place. */
 class Near {
   private head: Int32Array; private link: Int32Array; private lo: Vec3; private size: number; private dim: Vec3;
   constructor(readonly p: Peaks, readonly reach: number) {
@@ -89,11 +74,9 @@ class Near {
       for (let q = this.head[(i * d[1] + j) * d[2] + k]!; q >= 0; q = this.link[q]!) f(q);
   }
 }
-/** Peak lists from the first halo level down to the tile's own, last. */
 export type Chain = Near[];
 export const nearOf = (p: Peaks) => new Near(p, FLANK * RADII[2] * spacing(p.level));
 
-/** When peak i of the last list is swallowed, and by whom ([place in chain, peak]). `sure`: ask only real peaks. */
 function swallowed(chain: Chain, i: number, sure: boolean) {
   const own = chain[chain.length - 1]!.p, R = own.radius[i]!, D = own.born[i]!, soon = own.next[i]!;
   let end = Infinity, by: [number, number] | undefined, flank = FLANK, side: [number, number] | undefined, sideD = 0;
@@ -108,11 +91,9 @@ function swallowed(chain: Chain, i: number, sure: boolean) {
       if (ratio > 1.2 && ratio < 1.32 && Dj < soon * 1.15) { const d = Math.sqrt(d2) / Q; if (d < flank) { flank = d; side = [c, j]; sideD = Dj; } }
     });
   }
-  // on the flank of a larger patch: twice the mass has fallen together here, though its peak lies further off
   if (side && soon < end) { end = Math.max(soon, sideD); by = side; }
   return { end, by };
 }
-/** Marks the real peaks of the last list. */
 export function judge(chain: Chain) {
   const { p } = chain[chain.length - 1]!, lo = -SURE, hi = TILE + SURE;
   for (let i = 0; i < p.count; i++) {
@@ -122,7 +103,6 @@ export function judge(chain: Chain) {
   }
 }
 export interface Patch { i: number; end: number }
-/** Real peaks whose cell is in the tile itself, with the growth at which each ends. */
 export function patches(chain: Chain): Patch[] {
   const { p } = chain[chain.length - 1]!, out: Patch[] = [];
   for (let i = 0; i < p.count; i++) {

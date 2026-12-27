@@ -101,7 +101,6 @@ describe('pairs, jets, light and what people ask', () => {
       const now = snap(young, steps(i * spacing)).discs[0]!.jet.knots.filter(k => k.lobe === 1);
       for (const k of now.filter(x => x.index >= 5)) {
         const same = before.find(x => x.index >= 5 && Math.abs(x.ageYears + 0.5 - k.ageYears) < 1e-3);
-        // The star under it grows meanwhile, by parts in a million; two knots' speeds differ by parts in a hundred.
         if (same) expect(k.speedKmPerS / same.speedKmPerS).toBeCloseTo(1, 4);
         if (same && same.index !== k.index) rolls++;
       }

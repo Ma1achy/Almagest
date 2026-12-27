@@ -1,6 +1,3 @@
-// DESIGN.md P1 (R1, R4, R5) on CPU: the turbulence laws against the
-// MHD_256 summary statistics, the disc column tile, shear by age, and the
-// one corrugation shared by the gas and its young stars.
 import { describe, expect, it } from 'vitest';
 import mhd from '../../../../../../../tools/ism-distill/mhd256.json';
 import { params as p } from '../../../../../../../src/makers/galaxy/physics/data/params';
@@ -20,7 +17,6 @@ const half = (h: number) => {
   return s * (e ? 2 ** (e - 15) * (1 + f / 1024) : 2 ** -14 * (f / 1024));
 };
 
-// The shader's channel interpolation (sigma_channel in tile-radiative-raster.wgsl).
 function channel(data: Uint16Array, i: number, sigma: number) {
   const u = sigma * 4, k = Math.min(3, Math.floor(u));
   const lo = k ? half(data[4 * i + k - 1]!) : 1;
@@ -41,7 +37,6 @@ describe('R1 turbulence (T1-pdf)', () => {
   });
 
   it('matches the MHD_256 projected column sigma', () => {
-    // Ms 2: one box, three projections.
     expect(Math.abs(columnSigma(2) / measured(2) - 1)).toBeLessThan(.1);
     // Ms 7: 256^3 under-resolves high-Mach variance (DESIGN.md section
     // 2.0), so the law may lie above the boxes, by at most 20% (0.49 / 0.42).
@@ -51,13 +46,11 @@ describe('R1 turbulence (T1-pdf)', () => {
 
   it('gives the disc tile the projected-column spectrum and sigma', () => {
     const level = columnTile()[0]!.data, n = size, sigma = discSigma();
-    // Two independent slices, as the raster's diffuse factor multiplies them.
     const data = new Float64Array(n * n), slice = new Float64Array(n * n);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
       slice[x + n * y] = channel(level, x + n * y, sigma);
       data[x + n * y] = slice[x + n * y]! * channel(level, x + n * (y + n * (n / 2)), sigma);
     }
-    // The texel-scale log sigma is the CNM column law.
     expect(Math.abs(std(Float64Array.from(data, Math.log)) / columnSigma(MACH_CNM) - 1)).toBeLessThan(.15);
     // A slice has the spectrum of a projected column, E(k) ~ k^-8/3; the
     // stream tile's slices are shallower, k^-5/3. MHD_256: -2.64 +- 0.31.
@@ -91,7 +84,6 @@ describe('R4 shear by age', () => {
       // q Omega / nu_z: 0.3-0.7, a weak shear over one turnover.
       expect(eddyStrain(model, r)).toBeGreaterThan(.2);
       expect(eddyStrain(model, r)).toBeLessThan(.8);
-      // The table has 16 samples, linear in sqrt(R).
       expect(Math.abs(strain / eddyStrain(model, r) - 1)).toBeLessThan(.2);
     }
   });
@@ -164,9 +156,6 @@ describe('one corrugation for the gas and its young stars', () => {
 });
 
 describe('T-cont identities', () => {
-  // A 1% edit of a new ISM parameter keeps every splat (seed_id, the last
-  // word of each 16-word splat) and moves no packet: MA only reaches the
-  // shader, b only the packed column sigma.
   it('keeps every splat across 1% edits of MA and b', () => {
     const base = { ...PRESETS.spiral, seed: 628 } as ProceduralGalaxyParams;
     const ids = (params: ProceduralGalaxyParams) => {

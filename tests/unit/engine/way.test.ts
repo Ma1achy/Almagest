@@ -1,6 +1,5 @@
-// Places that move with the clock (src/engine/way.ts): the worlds' own law for an ellipse, and a closed round over land.
 import { describe, expect, it } from 'vitest';
-import { onLand, orbitWay, placeAt, type LandWay } from '../../../src/engine/way';
+import { onLand, orbitWay, placeAt, type LandWay } from '../../../src/engine/ways/way';
 import { FramesNow, seen } from '../../../src/engine/things/items';
 import { template, greyBall } from '../../../src/kinds/template/index';
 import { Things } from '../../../src/engine/things';
@@ -15,7 +14,7 @@ import { flightFrames } from '../../../src/universe/time/scene-frames';
 import { defaultCamera } from '../../../src/core/camera/state';
 import { systemFrames, twoSuns } from '../../../src/engine/worlds/scene';
 import { standing } from '../../../src/engine/level/stand';
-import type { Cell } from '../../../src/engine/kind';
+import type { Cell } from '../../../src/engine/things/kind';
 import { place as cameraAt } from '../../body/poses';
 type V3 = readonly [number, number, number];
 const away = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -23,10 +22,8 @@ const det = ([a, b, c]: [V3, V3, V3]) => a[0] * (b[1] * c[2] - b[2] * c[1]) - a[
 const FLAT = [0, 0, 0, 1] as const;
 
 describe('on an ellipse', () => {
-  // The first system with a moon on an oval way that is drawn.
   const [s, moon] = (() => { for (let seed = 11; seed < 200; seed++) { const s = makeSystem({ seed, mass: 1, age: 4.5, metals: 0 }), moon = s.bodies.find(b => b.kind === 'moon' && b.orbit!.e > 0); if (moon && placed(s, childFrame(sceneFrame(10), { id: 'sys', kind: 'system', unitPc: 3.2407792894443648e-17, offset: [0, 0, 0], radius: 1e14 }), 0n, null, 99).spheres.some(b => b.id === moon.id)) return [s, moon] as const; } throw new Error('No such moon'); })(), flip = outward(s);
   it('goes the way a moon with the same elements goes, at any time', () => {
-    // A moon has a mass of its own, which shortens its year: that alone is taken over.
     const w = { ...orbitWay(s, moon.about!, moon.orbit!, flip), periodS: periodOf(s, moon.id) };
     for (const t of [0, 1e5, 3.3e7, -8e9, 1e17]) { const all = places(s, steps(t)), a = all.get(moon.id)!, b = all.get(moon.about!)!, want = flip(a.map((x, i) => x - b[i]!)), got = placeAt({ frame: 'x', offset: [0, 0, 0], turn: FLAT, way: w }, steps(t), 1).offset; expect(away(got, want) / moon.orbit!.a).toBeLessThan(1e-7); }
   });

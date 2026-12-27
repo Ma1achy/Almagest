@@ -2,8 +2,8 @@ import { sampleClimateMonth } from '../../../../makers/land/climate';
 import type { GroundCauses } from '../../../../makers/land/minerals/world-profile';
 import { smooth } from '../../../../makers/land/noise';
 import { broadGroundM, mountainsAt } from './broad';
-import { finerClimate, type Globe } from '../globe';
-import type { Planet } from '../record';
+import { finerClimate, type Globe } from '../../../../engine/worlds/living/globe';
+import type { Planet } from '../../../../engine/worlds/living/record';
 
 export function groundCauses(planet: Planet, globe: Globe, dir: readonly [number, number, number]): GroundCauses {
   const heightM = broadGroundM(planet, globe, [...dir]), year = sampleClimateMonth(globe.seasonal, dir, heightM, 0, finerClimate(globe, [...dir]));

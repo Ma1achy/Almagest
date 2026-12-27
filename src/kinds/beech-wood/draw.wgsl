@@ -1,5 +1,3 @@
-// Things of the beech wood. The words are those of src/makers/ground/valley/src/things.rs `put`: how many copies, corners of a shape, where copies and corners begin, every which copy is drawn;
-// a copy: place 3, long axis, up, size, colour as roots, shape; a corner: place 3, normal, colour as roots with the share of light that a leaf lets through.
 fn beech_float(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn beech_place(o: u32) -> vec3f { return vec3f(beech_float(o), beech_float(o + 1u), beech_float(o + 2u)); }
 
@@ -7,7 +5,6 @@ fn beech_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let row = beech_wood_read(it.row);
   if (it.level == 0u) {
     let c = sqrt(row.sent);
-    // It stands for the whole: the first piece has it, the others nothing.
     if (beech_wood_piece_read(piece).first > 0u) { return Vertex(vec3f(0.0), vec3f(0.0, 0.0, 1.0), c.rg, 0u, c.b, 0.0); }
     if (row.far == 0u) {
       let leaf = v / 3u;
@@ -17,7 +14,6 @@ fn beech_wood_pose(it: Head, piece: u32, v: u32) -> Vertex {
       return Vertex(vec3f(r * cos(turn) + 0.14 * row.reach * cos(way), r * sin(turn) + 0.14 * row.reach * sin(way), row.middle + 0.02), vec3f(0.0, 0.0, 1.0), c.rg, 0u, c.b, 0.0);
     }
     if (row.far == 1u) {
-      // Four sides up to the top of what stands there.
       let side = v / 6u;
       let q = v % 6u;
       let along = select(0.0, 1.0, q == 1u || q == 2u || q == 4u);
@@ -63,7 +59,6 @@ fn beech_wood_matter(it: Head, h: Hit, fp: f32) -> Matter {
   c *= c;
   let open = beech_open(dot(h.p, it.up));
   let n = normalize(h.n);
-  // A twig in a spray lets nothing through; a fallen leaf and the ribs a quarter of what a fresh leaf does.
   if (h.own < 0.1) {
     let all_three = c.r + c.g + c.b;
     let most = max(all_three, 1.0);

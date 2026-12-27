@@ -5,8 +5,8 @@ import { seenRange } from '../../../../src/session/field/scale';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { patchOf, reads, TEXEL_PX, type GroundView } from '../../../../src/kinds/planet/land/ground/ask';
 import type { PageMaker } from '../../../../src/kinds/planet/land/page/maker';
-import { heatColour } from '../../../../src/engine/level-system';
-import { FlatGround, SIDE, type Patch } from '../../../../src/session/bare/ground';
+import { heatColour } from '../../../../src/engine/level/system';
+import { FlatGround, SIDE, type Patch } from '../../../../src/session/things/ground';
 
 const flat: PageMaker<Patch> = {
   ask: (_job, done) => done({
@@ -71,7 +71,6 @@ it('takes the colours of a field from the ground in the picture alone, and a fin
     for (let n = 0; n < 200; n++) { tiles = []; ground.draw(new FlatScene(), 0, view, { add: (_f, _p, _l, page, squares) => { tiles.push({ squares, values: page.heightM }); } }); if (!ground.late) break; }
     expect(ground.late).toBe(0); const [low, most] = seenRange(tiles)!; ranges.push([low / upM, most / upM]);
   }
-  // Half the picture spans .96 of the height over the ground there; on a slope of .1 that is .096 / (1 - .096) down and .096 / (1 + .096) up, less the outer fiftieth.
   for (const [low, most] of ranges) { expect(-low!).toBeLessThan(.107); expect(-low!).toBeGreaterThan(.09); expect(most).toBeLessThan(.088); expect(most).toBeGreaterThan(.074); }
   ground.close();
   for (let level = 0; level < 25; level++) expect(groundColour(level)).not.toBe(groundColour(level + 1));

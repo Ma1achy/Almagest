@@ -1,6 +1,6 @@
 import { asText, parse, usage, verbs, type Request } from '../verbs.mjs';
-import { selectedView, selectView } from '../../engine/view-choice';
-import { viewByName } from '../../engine/debug-views';
+import { selectedView, selectView } from '../../engine/views/view-choice';
+import { viewByName } from '../../engine/views/debug/views';
 import { attemptAsync } from '../../core/result';
 import { moment, seconds, steps } from '../../universe/time/clock';
 import { commonIn } from '../../universe/common';
@@ -15,8 +15,8 @@ import * as moves from '../flight/moves';
 import { settled, settledOrFail, turnOf, type Waits } from './settled';
 import { keep, pageVerbs } from '../page/actions-verbs';
 import { drawsOnBare, notInYet, viewCards } from '../../app/views/cards';
-import { setLimits } from '../../session/bare/look-words';
-import { viewWords } from '../../session/bare/view-words';
+import { setLimits } from '../../session/views/words';
+import { viewWords } from '../../session/views/view-words';
 
 const source = () => typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : undefined;
 export function placeOf(session: BareSession) {
@@ -55,7 +55,7 @@ export type Steers = () => Promise<BareSteer | undefined>;
 export type Verb = (session: BareSession, ask: Request, waits: Waits, steer: () => Promise<BareSteer>) => unknown;
 const withinS = (ask: Request) => Number(ask.flags.within ?? 60);
 const lateMs = (ask: Request) => Number(ask.flags.within ?? 30) * 1000;
-const apart = () => import('./frame-data');
+const apart = () => import('./frame-data.gpu');
 const served: Record<string, Verb> = {
   see: () => usage('see works on the whole page: open with page bare'),
   hand: () => usage('hand works on the whole page: open with page bare'),
@@ -121,12 +121,12 @@ const served: Record<string, Verb> = {
     if (s.clock.now === before) usage('The clock did not move');
     return { before: seconds(before), after: seconds(s.clock.now) };
   },
-  go: async (s, ask, waits, steer) => moves.go(s, await steer(), waits, ask.args, withinS(ask), !ask.flags.arrive),
+  go: async (s, ask, waits, steer) => moves.goToPlace(s, await steer(), waits, ask.args, withinS(ask), !ask.flags.arrive),
   turn: async (s, ask, waits, steer) => moves.turn(s, await steer(), waits, Number(ask.args[0]), Number(ask.args[1] ?? 0), lateMs(ask)),
   lens: async (s, ask, waits, steer) => moves.lens(s, await steer(), waits, Number(ask.args[0]), lateMs(ask)),
   async look(s, ask, waits, steer) {
     if (s.held && (ask.args.length || ask.flags.view)) usage('A frame is held. Use look alone for its picture, or run first');
-    if (ask.args.length) await moves.go(s, await steer(), waits, ask.args, withinS(ask), !ask.flags.arrive);
+    if (ask.args.length) await moves.goToPlace(s, await steer(), waits, ask.args, withinS(ask), !ask.flags.arrive);
     if (ask.flags.view) await showView(s, waits, ask.flags.view, lateMs(ask));
     return (await apart()).look(s, waits, withinS(ask) * 1000);
   },

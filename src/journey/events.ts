@@ -1,21 +1,16 @@
-// What a path sees, worked out ahead from places and light alone. The path is walked in steps that are small against every world's turn
-// across the sky; each thing that begins or ends between two steps is then found by halving.
 import { cos } from '../universe/det';
 import { crossings } from './clear';
 import { along, pieceAt, type AnyPiece, type Burn, type Coast, type EventKind, type JourneyEvent } from './record';
 import type { System, World } from './system';
-import { add, angle, asin, clamp, dot, len, PI, scale, sub, unit, type V3 } from './orbits/vec';
+import { add, angle, asin, clamp, dot, len, PI, scale, sub, unit, type Vector3 } from './orbits/vec';
 
-/** Where everything is, seen by the traveller, at t. */
-export interface Sight { t: number; frame: string; /** Traveller in the frame. */ r: V3; v: V3; /** Every solid world: direction with length, its speed, and distance. */ to: Map<string, { r: V3; v: V3; d: number }> }
+export interface Sight { t: number; frame: string;   r: Vector3; v: Vector3;   to: Map<string, { r: Vector3; v: Vector3; d: number }> }
 export function sight(sys: System, list: AnyPiece[], t: number, only?: string[]): Sight {
-  const p = pieceAt({ pieces: list }, t), s = along(p, t, sys), to = new Map<string, { r: V3; v: V3; d: number }>();
+  const p = pieceAt({ pieces: list }, t), s = along(p, t, sys), to = new Map<string, { r: Vector3; v: Vector3; d: number }>();
   for (const id of only ?? sys.worlds.keys()) { if (sys.get(id).kind === 'middle') continue; const o = sys.from(p.frame, id, t), r = sub(o.r, s.r); to.set(id, { r, v: sub(o.v, s.v), d: len(r) }); }
   return { t, frame: p.frame, r: s.r, v: s.v, to };
 }
-/** Half the angle a world fills. */
 export const size = (R: number, d: number) => d > R ? asin(R / d) : PI / 2;
-/** Steps along the path: a world turns or swells by at most `fine` between two of them. */
 export function walk(sys: System, list: AnyPiece[], fine = 0.05): Sight[] {
   const out: Sight[] = [], end = list[list.length - 1]!.t1;
   for (const p of list) {
@@ -29,7 +24,6 @@ export function walk(sys: System, list: AnyPiece[], fine = 0.05): Sight[] {
   out.push(sight(sys, list, end)); return out;
 }
 
-/** Everything worth naming, in order. `quiet` leaves out what is only of use to a map. */
 export function events(sys: System, list: AnyPiece[], steps = walk(sys, list)): JourneyEvent[] {
   const out: JourneyEvent[] = [], T0 = list[0]!.t0, T1 = list[list.length - 1]!.t1, star = brightest(sys), sun = star?.id ?? '';
   const say = (kind: EventKind, t: number, lasts: number, at: string, worth: number, says: string, more: Partial<JourneyEvent> = {}) => { if (t >= T0 && t <= T1) out.push({ kind, t, lasts, at, worth: clamp(worth, 0, 1), says, ...more }); };
@@ -40,10 +34,8 @@ export function events(sys: System, list: AnyPiece[], steps = walk(sys, list)): 
     for (const c of crossings(sys, p)) { const w = sys.get(c.world); say(c.ring && !c.open ? 'rings' : 'gap', c.t, Math.max(20, 0.12 * w.radius / Math.max(c.speed, 1)), c.world, c.radius > w.rings!.at(-1)!.outer ? 0.75 : 1, `Crossing the ring plane ${c.where}`, { size: 1 }); }
   }
   for (let i = 1; i < list.length; i++) { const a = list[i - 1]!, b = list[i]!; if (a.frame !== b.frame) { const into = sys.get(b.frame).parent === a.frame; say(into ? 'enter' : 'exit', b.t0, 0, into ? b.frame : a.frame, 0.05, into ? `${name(b.frame)} takes hold` : `${name(a.frame)} lets go`); } }
-  /** The time between two steps where f changes sign. */
   const root = (f: (s: Sight) => number, a: Sight, b: Sight, only: string[]) => { let l = a.t, r = b.t; const s0 = f(a); for (let k = 0; k < 40; k++) { const m = (l + r) / 2; if (f(sight(sys, list, m, only)) * s0 > 0) l = m; else r = m; } return (l + r) / 2; };
   const solid = [...sys.worlds.values()].filter(w => w.kind !== 'middle' && w.kind !== 'star');
-  // Things coming out from behind, or going behind, the edge of a world.
   for (const b of solid) for (const c of sys.worlds.values()) {
     if (c.id === b.id || c.kind === 'middle') continue;
     const past = (s: Sight) => { const x = s.to.get(b.id)!, y = s.to.get(c.id)!; return angle(x.r, y.r) - size(b.radius, x.d); }, only = [b.id, c.id];
@@ -59,7 +51,6 @@ export function events(sys: System, list: AnyPiece[], steps = walk(sys, list)): 
       } else if (fc > 0.003 && fb > 0.1 && up) { const lit = (1 + cos(angle(scale(y.r, -1), sub(q.to.get(sun)?.r ?? [1, 0, 0], y.r)))) / 2; if (lit > 0.05) say('rise', t, lasts, b.id, 0.45 + clamp(fc * 5, 0, 0.45) * Math.sqrt(lit), `${c.name} rises over ${b.name}`, { with: c.id, size: 2 * fc }); }
     }
   }
-  // Closest points, crescents, long shadows, aurora and storms below.
   for (const b of solid) {
     const ds = steps.map(s => s.to.get(b.id)!.d), sunAt = (s: Sight) => angle(scale(s.to.get(b.id)!.r, -1), sub(s.to.get(sun)?.r ?? [1, 0, 0], s.to.get(b.id)!.r));
     for (let i = 1; i < steps.length - 1; i++) {
@@ -80,10 +71,10 @@ export function events(sys: System, list: AnyPiece[], steps = walk(sys, list)): 
       const a = night(p), c = night(q); if (a * c >= 0) continue; const t = root(night, p, q, [b.id, sun]);
       say('shadows', t, 0.16 * b.radius / Math.max(len(q.to.get(b.id)!.v), 1), b.id, 0.55 + 0.2 * (1 - h / low), c < 0 ? `Morning light and long shadows on ${b.name}` : `Evening shadows on ${b.name}`);
     }
-    const spot = (s: Sight, dir: V3) => { const w = s.to.get(b.id)!, g = add(w.r, dir, b.radius); return { d: len(g), up: -dot(unit(g), dir) }; };
+    const spot = (s: Sight, dir: Vector3) => { const w = s.to.get(b.id)!, g = add(w.r, dir, b.radius); return { d: len(g), up: -dot(unit(g), dir) }; };
     if (b.storm || b.aurora) {
       const g = (s: Sight, lat: number, lon: number) => unit(sys.spot(b.id, lat, lon, 0, s.t).r);
-      const watchFor = (kind: EventKind, dir: (s: Sight) => V3, w: number, day: boolean, says: string) => {
+      const watchFor = (kind: EventKind, dir: (s: Sight) => Vector3, w: number, day: boolean, says: string) => {
         let top = 0, k = 0; for (let i = 0; i < steps.length; i++) { const s = steps[i]!, D = dir(s), e = spot(s, D), sunUp = dot(D, unit(sub(s.to.get(sun)?.r ?? [1, 0, 0], s.to.get(b.id)!.r))); const v = e.up > 0.05 && (day ? sunUp > 0.02 : sunUp < -0.1) ? clamp(w / e.d, 0, 1) * Math.sqrt(e.up) : 0; if (v > top) { top = v; k = i; } }
         if (top > 0.12) say(kind, steps[k]!.t, 0.5 * b.radius / Math.max(len(steps[k]!.to.get(b.id)!.v), 1), b.id, 0.45 + 0.5 * top, says, { size: top }); };
       if (b.storm) watchFor('storm', s => g(s, b.storm!.lat, b.storm!.lon), b.storm.size, true, `Over ${b.storm.name} on ${b.name}`);
@@ -94,9 +85,7 @@ export function events(sys: System, list: AnyPiece[], steps = walk(sys, list)): 
   return tidy(out);
 }
 const lastBurn = (l: AnyPiece[]) => { for (let i = l.length - 1; i > 0; i--) if (l[i]!.kind === 'burn') return l[i]!.t1; return null; };
-/** In order of time, without a second mention of the same thing at the same moment. */
 function tidy(e: JourneyEvent[]) { e.sort((a, b) => a.t - b.t || (a.kind < b.kind ? -1 : 1)); return e.filter((x, i) => !e.some((y, k) => k < i && y.kind === x.kind && y.at === x.at && Math.abs(x.t - y.t) < 0.5 * Math.max(x.lasts, y.lasts))); }
 export function brightest(sys: System): World | undefined { return sys.stars().sort((a, b) => (b.light ?? 0) - (a.light ?? 0) || (a.id < b.id ? -1 : 1))[0]; }
 const speed = (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)} km/s` : `${Math.round(v)} m/s`;
-/** A length in plain words. */
 export const far = (m: number) => m >= 1e9 ? `${(m / 1e9).toFixed(1)} million km` : m >= 1e6 ? `${(Math.round(m / 1e5) * 100).toLocaleString('en')} km` : m >= 1e4 ? `${Math.round(m / 1e3)} km` : m >= 1e3 ? `${(m / 1e3).toFixed(1)} km` : `${Math.round(m)} m`;

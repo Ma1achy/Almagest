@@ -1,6 +1,3 @@
-// Prints the brick-volume field tables and their twin values at fixed
-// probe states as JSON, for tests/neb-fields.spec.ts (Node's loader cannot
-// import the JSON data the twin uses; vite-node can).
 import { DIG_AGE_YR, DIG_LOG_U, compDust, compSample, compositionTable, nebBandTable, nebWeight } from '../../src/makers/galaxy/physics/nebular/fields';
 
 const n = 256;

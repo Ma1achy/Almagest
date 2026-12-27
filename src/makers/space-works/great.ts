@@ -2,7 +2,7 @@ import { byName, draw } from '../../core/chain';
 import { failed, succeeded, type Result } from '../../core/result';
 import { phase, rate, type Moment } from '../../universe/time/clock';
 import { places, turnOf } from '../../universe/systems/orbits/orbit';
-import { bodyOf, gravity, kepler3, stars, type Body, type StarSystem, type V3 } from '../../universe/systems/record';
+import { bodyOf, gravity, kepler3, stars, type Body, type StarSystem, type Vector3 } from '../../universe/systems/record';
 import { COLLECTOR_KG_M2, MOVES_STAR_SHARE, POWER_PER_YEAR, type DevelopmentStepId } from '../settlements/development';
 import { swarmKelvin } from '../settlements/orbit-nets';
 import { evaluateCivilisationAt, type WorldPeopleRecord } from '../settlements/people';
@@ -48,8 +48,8 @@ export interface SwarmCollectorAtMoment {
   readonly shellIndex: number;
   readonly collectorIndex: number;
   readonly built: boolean;
-  readonly positionM: V3;
-  readonly velocityMs: V3;
+  readonly positionM: Vector3;
+  readonly velocityMs: Vector3;
   readonly areaM2: SquareMetres;
   readonly massKg: Kilograms;
   readonly powerW: Watts;
@@ -300,14 +300,14 @@ export function liftFootPositionAtMoment(
   body: Body,
   lift: GreatWorkRecord,
   atMoment: Moment,
-): { readonly footPosM: V3; readonly topPosM: V3 } {
+): { readonly footPosM: Vector3; readonly topPosM: Vector3 } {
   const bodyPositions = places(system, atMoment);
   const centerM = bodyPositions.get(body.id) ?? [0, 0, 0];
   const axes = turnOf(system, body, atMoment);
   const lon = lift.anchorLongitudeRad ?? 0;
   const cosL = Math.cos(lon);
   const sinL = Math.sin(lon);
-  const dir: V3 = [
+  const dir: Vector3 = [
     axes[0][0] * cosL + axes[1][0] * sinL,
     axes[0][1] * cosL + axes[1][1] * sinL,
     axes[0][2] * cosL + axes[1][2] * sinL,

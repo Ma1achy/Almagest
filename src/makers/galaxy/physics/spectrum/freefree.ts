@@ -1,8 +1,5 @@
 import { C, H, KB, ME, QE, RYDBERG, assertInDomain, planck } from '../../../../core/light/spectrum-domain';
 
-// Thermal free-free emission and absorption of ionised gas, one formula from
-// kilohertz radio to the bremsstrahlung X-rays of hot gas. Kirchhoff's law
-// ties the two, so a deep region goes to B_nu(T_e).
 
 /**
  * Thermally averaged non-relativistic Gaunt factor <g_ff>(gamma^2, u), van
@@ -53,8 +50,6 @@ export function gauntFF(nu: number, T: number, Z = 1) {
     const v = [i - 1, i, i + 1, i + 2].map((k) => row(LOG_G[Math.min(Math.max(k, 0), GFF.length - 1)]!, lg + 4));
     return Math.exp(cubic(v, y - i));
   };
-  // Below u = 1e-8 the Gaunt factor is linear in ln u with the classical
-  // slope -sqrt(3) / pi (the Coulomb logarithm).
   return lu < -8 ? at(-8) + Math.sqrt(3) / Math.PI * (-8 - lu) * LN10 : at(lu);
 }
 
@@ -72,7 +67,6 @@ export function freeFreeEmissivity(nu: number, T: number, Z = 1) {
 export function freeFreeOpacity(nu: number, T: number, Z = 1) {
   assertInDomain(nu, 'free-free opacity');
   const x = H * nu / (KB * T);
-  // Kirchhoff with the exponentials cancelled analytically, so h nu >> kT does not underflow.
   return x > 1e8 ? 0 : FF0 * Z * Z / Math.sqrt(T) * gauntFF(nu, T, Z) / (4 * Math.PI) * C * C / (2 * H * nu ** 3) * -Math.expm1(-x);
 }
 

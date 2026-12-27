@@ -1,4 +1,4 @@
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { failed, succeeded, type Result } from '../../core/result';
 import { surfaceOf } from '../../engine/worlds/system/index';
 import { held } from '../../kinds/planet/living/ground/relief';
@@ -23,7 +23,7 @@ import { stars, worldSeed } from '../../universe/systems/record';
 const SPANS: Readonly<Record<string, number>> = { hour: 3600, day: 86400, year: YEAR_S }, MOST_LISTED = 50, NEAR_M = 1e6;
 const NOT_IN = ['fronts, storms and lightning (the weather makes them)', 'flares', 'what other stars of the galaxy do', 'what animals and peoples do', 'changes by people'];
 
-function lawsAt(travel: BareTravel): { address: string; laws: HappeningLaw[]; missing: string[]; onGround?: V3 } {
+function lawsAt(travel: BareTravel): { address: string; laws: HappeningLaw[]; missing: string[]; onGround?: Vector3 } {
   const system = travel.stars.system!, scene = travel.stars.scene!, own = system.bodies.find(b => b.id === travel.target) ?? stars(system)[0]!, address = scene.frame.id, missing: string[] = [];
   const laws: HappeningLaw[] = [novae(address, system), ...lives(address, system.spec)];
   const past = systemAt(system.spec, 0n);
@@ -40,7 +40,7 @@ function lawsAt(travel: BareTravel): { address: string; laws: HappeningLaw[]; mi
     else missing.push(planet?.tectonics ? 'quakes and eruptions: the map of its crust is not made yet' : 'quakes and eruptions: no crust is made for this kind of world yet');
   }
   const at = ground && travel.place(ground).at, l = at ? Math.hypot(...at) : 0;
-  return { address: world.address, laws, missing, ...at && { onGround: at.map(x => x / l) as V3 } };
+  return { address: world.address, laws, missing, ...at && { onGround: at.map(x => x / l) as Vector3 } };
 }
 
 const saysOf = (error: CalendarFault): string => {

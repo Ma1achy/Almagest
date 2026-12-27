@@ -1,7 +1,6 @@
-import type { Jobs } from '../../engine/jobs';
+import type { Jobs } from '../../engine/jobs/queue';
 import { planetPlan } from '../../kinds/planet/requests';
 
-/** What each worker of a queue says that it holds, bytes. */
 export async function workerBytes(jobs: Jobs | undefined) {
   const held: Record<string, number> = {};
   const workers = await jobs?.each(planetPlan, 'held');

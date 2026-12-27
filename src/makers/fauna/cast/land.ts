@@ -5,9 +5,7 @@ import { country, type Country } from '../../flora/sites/causes/land';
 import { CASTS } from './casts';
 
 const N = 240, made = new Map<string, Float32Array>(), known = new Map<string, { L: Country; x0: number; y0: number; step: number }>();
-/** The place of a cast that is in this engine. */
 export const placeOf = (cast: string): string | undefined => { const p = /^place (\S+)/m.exec(CASTS[cast]?.text ?? '')?.[1]; return p && p in AGES ? p : undefined; };
-/** Casts whose place this is, by the name a world gives its maker (`l-…`). */
 export const castAt = (maker: string): string | undefined => { const c = maker.startsWith('l-') ? maker.slice(2) : ''; return c in CASTS && placeOf(c) ? c : undefined; };
 function ground(place: string) {
   let g = known.get(place);
@@ -20,10 +18,8 @@ export function landOf(place: string): Float32Array {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) h[4 + j * N + i] = L.high(x0 + i * step, y0 + j * step, 0.05);
   made.set(place, h); return h;
 }
-/** Height under a point of that net, as the casts read it, without making all of it. */
 export function heightAt(place: string, x: number, y: number): number {
   const { L, x0, y0, step } = ground(place), c = (v: number, o: number) => Math.min(Math.max((v - o) / step, 0), N - 1.001), u = c(x, x0), v = c(y, y0), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, g = (i: number, j: number) => L.high(x0 + i * step, y0 + j * step, 0.05);
   return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b;
 }
-/** The spot of that land that the engine's place counts from. */
 export const middleOf = (cast: string): readonly [number, number] => new CausedPlace(CAUSED[`l-${cast}`]!()).middle;

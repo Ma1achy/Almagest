@@ -14,9 +14,9 @@ import type { SpeciesRecord } from '../../../../src/makers/life/record';
 import { swingsOf } from '../../../../src/makers/life/habitat/swings';
 import { solvePlaceWeb, type PlaceWeb } from '../../../../src/makers/life/web';
 import { broadGroundM } from '../../../../src/kinds/planet/living/ground/broad';
-import { globe } from '../../../../src/kinds/planet/living/globe';
+import { globe } from '../../../../src/engine/worlds/living/globe';
 import { lifeOnGlobe, lifeWorldOf } from '../../../../src/kinds/planet/living/life-of-body';
-import { WORLDS } from '../../../../src/kinds/planet/living/record';
+import { WORLDS } from '../../../../src/engine/worlds/living/record';
 import { standsInCell } from '../../../../src/engine/life';
 import { coastPlace, doorOf, EARTH, value } from './kit';
 

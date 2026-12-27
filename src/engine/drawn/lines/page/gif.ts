@@ -1,6 +1,6 @@
 /**
  * The animated GIF export (milestone M12): v21's encoder (`gifEncode`, app23.js:L1673) and its two
- * palettes, pure and DOM-free, so a worker (./gif-worker.ts) and Node tests run the same code.
+ * palettes, pure and DOM-free, so a worker (./gif.worker.ts) and Node tests run the same code.
  *
  * The frames are the engine's ink target, premultiplied RGBA8, drawn at the GIF's size (the engine
  * renders at that size directly; v21 scales its 800 px canvas down). `quantiseFrame` puts each over
@@ -22,17 +22,14 @@
 
 export type Rgb = readonly [number, number, number];
 
-/** The time of frame k of an n-frame timeline ending at `end` (v21's `k / nF * end`). */
 export function frameTime(k: number, n: number, end: number): number {
   return (k / n) * end;
 }
 
-/** The frame delay in centiseconds, as v21 (`TL_BASE` 12 s for t from 0 to 2 at speed 1). */
 export function gifDelayCs(speed: number, end: number, n: number): number {
   return Math.max(2, Math.round((((12 / speed) * end) / 2 / n) * 100));
 }
 
-/** The 256 shades from the surface to the ink (v21's `ramp`). */
 export function rampPalette(paper: Rgb, ink: Rgb): Rgb[] {
   const pal: Rgb[] = [];
   for (let i = 0; i < 256; i++) {
@@ -46,7 +43,6 @@ export function rampPalette(paper: Rgb, ink: Rgb): Rgb[] {
   return pal;
 }
 
-/** 6 × 7 × 6 colours and the surface (v21's colour cube); entries after it are black. */
 export function cubePalette(paper: Rgb): Rgb[] {
   const pal: Rgb[] = [];
   for (let r = 0; r < 6; r++)
@@ -57,7 +53,6 @@ export function cubePalette(paper: Rgb): Rgb[] {
   return pal;
 }
 
-/** The colour cube's entry for the plate's own surface colour. */
 export const SURFACE_INDEX = 252;
 
 export type GifMode = 'ramp' | 'cube';
@@ -65,16 +60,12 @@ export type GifMode = 'ramp' | 'cube';
 export interface GifSpec {
   width: number;
   height: number;
-  /** the plate's surface colour (paper, or the chalkboard) */
   paper: Rgb;
-  /** the key ink's colour (for the ramp) */
   ink: Rgb;
   mode: GifMode;
-  /** centiseconds per frame */
   delayCs: number;
 }
 
-/** One frame's palette indices from the ink (premultiplied RGBA8 on transparent). */
 export function quantiseFrame(
   rgba: Uint8ClampedArray | Uint8Array,
   spec: Pick<GifSpec, 'width' | 'height' | 'paper' | 'ink' | 'mode'>,
@@ -83,21 +74,16 @@ export function quantiseFrame(
   if (rgba.length < n * 4) throw new Error('the frame is smaller than its size says');
   const px = new Uint8Array(n);
   if (spec.mode === 'ramp') {
-    // the key ink is drawn white and coloured by the composite (ADR 0007), so only its alpha is the
-    // ink: ink over the surface is a point on the surface-to-ink line, at the alpha. v21 reads
-    // the same number back from the colours of its canvas (a projection onto that line).
     for (let q = 0; q < n; q++) px[q] = rgba[q * 4 + 3] as number;
     return px;
   }
   const { paper } = spec;
   for (let q = 0, o = 0; q < n; q++, o += 4) {
     const a8 = rgba[o + 3] as number;
-    // an empty pixel is the surface itself: entry 252, which the cube cannot reach
     if (a8 === 0) {
       px[q] = SURFACE_INDEX;
       continue;
     }
-    // premultiplied colours over the surface, to 8 bits as a canvas composes them
     const a = a8 / 255;
     const r = Math.round((rgba[o] as number) + paper[0] * (1 - a));
     const g = Math.round((rgba[o + 1] as number) + paper[1] * (1 - a));
@@ -112,12 +98,10 @@ export function quantiseFrame(
   return px;
 }
 
-/** The palette a spec uses. */
 export function paletteOf(spec: Pick<GifSpec, 'paper' | 'ink' | 'mode'>): Rgb[] {
   return spec.mode === 'ramp' ? rampPalette(spec.paper, spec.ink) : cubePalette(spec.paper);
 }
 
-/** v21's GIF89a encoder: global 256-colour palette, loop forever, LZW with 9-bit codes to 12. */
 export function gifEncode(
   frames: readonly Uint8Array[],
   w: number,
@@ -163,7 +147,7 @@ export function gifEncode(
   b(3);
   b(1);
   w16(0);
-  b(0); // loop forever
+  b(0);
   for (const px of frames) {
     if (px.length !== w * h) throw new Error('a frame is not width × height pixels');
     b(0x21);
@@ -233,13 +217,11 @@ export function gifEncode(
   return out.slice(0, n);
 }
 
-/** Encodes frames already quantised to palette indices (one byte a pixel). */
 export function encodeIndexed(frames: readonly Uint8Array[], spec: GifSpec): Uint8Array {
   checkSpec(spec);
   return gifEncode(frames, spec.width, spec.height, paletteOf(spec), spec.delayCs);
 }
 
-/** The size and delay a GIF can hold: 16 bits each, and at least one pixel and one frame time. */
 export function checkSpec(spec: Pick<GifSpec, 'width' | 'height' | 'delayCs'>): void {
   const ok = (v: number, lo: number) => Number.isInteger(v) && v >= lo && v <= 65535;
   if (!ok(spec.width, 1) || !ok(spec.height, 1))
@@ -250,7 +232,6 @@ export function checkSpec(spec: Pick<GifSpec, 'width' | 'height' | 'delayCs'>): 
     throw new Error(`the delay ${String(spec.delayCs)} cs does not fit a GIF`);
 }
 
-/** Quantises and encodes frames of ink (see the file comment); the frames are all in memory. */
 export function encodeGif(
   frames: readonly (Uint8ClampedArray | Uint8Array)[],
   spec: GifSpec,

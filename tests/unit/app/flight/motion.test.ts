@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
-import type { BareAnswer, BareRequest } from '../../../../src/engine/choice';
+import type { BareAnswer, BareRequest } from '../../../../src/engine/frame/choice';
 import { DEBUG } from '../../../../src/engine/config/debug-overlay';
-import { FlatHost } from '../../../../src/engine/debug-picture/pass';
+import { FlatHost } from '../../../../src/engine/debug-picture/pass.gpu';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { GLYPHS } from '../../../../src/ui/drawing/dots';
 import { simulated } from '../../session/device';

@@ -9,12 +9,13 @@ import { ALL_SCENARIOS } from '../../../src/makers/galaxy/presets';
 import { HOME } from '../../../src/session/universe';
 import { read } from '../../../src/search/ask';
 import { Finder, LIMITS, specOf, type Hit, type Look, type Told } from '../../../src/search/find';
-import { SearchClient, serveSearch, type FromSearch, type Port, type ToSearch } from '../../../src/search/worker';
-import { worldKind, type StarAt, type V3 } from '../../../src/names/place/where';
+import { SearchClient, type Port } from '../../../src/search/client';
+import { serveSearch, type FromSearch, type ToSearch } from '../../../src/search/service';
+import { worldKind, type StarAt, type Vector3 } from '../../../src/names/place/where';
 import type { Vec3 } from '../../../src/universe/interface';
 
 let q = 5; const rnd = () => (q = q * 48271 % 2147483647) / 2147483647;
-const stars: StarAt[] = Array.from({ length: 400 }, (_, i) => ({ in: [9, i, 3, 0, 5] as const, seed: Math.floor(rnd() * 2 ** 53), at: [0, 1, 2].map(() => (rnd() - .5) * .02) as V3, light: 10 ** (-3 + 4 * rnd()), age: .1 + 12 * rnd(), metals: rnd() - .6 }));
+const stars: StarAt[] = Array.from({ length: 400 }, (_, i) => ({ in: [9, i, 3, 0, 5] as const, seed: Math.floor(rnd() * 2 ** 53), at: [0, 1, 2].map(() => (rnd() - .5) * .02) as Vector3, light: 10 ** (-3 + 4 * rnd()), age: .1 + 12 * rnd(), metals: rnd() - .6 }));
 const sky = openCatalogue({ seed: 1 }), place = sky.recordNow(HOME, ETA_NOW).place, look: Look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars };
 const isHit = (x: Hit | Told): x is Hit => 'where' in x;
 const all = async (f: Finder, text: string, o = {}) => { const out: (Hit | Told)[] = []; for await (const h of f.ask(text, o)) out.push(h); return { hits: out.filter(isHit), notes: out.filter(x => !isHit(x)).map(x => (x as Told).note) }; };
@@ -80,7 +81,7 @@ describe('finding', () => {
       expect(answer.notes).toEqual(['Stopped after 0 s']);
     } finally { clock.mockRestore(); systems.mockRestore(); }
     const stop = new AbortController(); let n = 0; for await (const _ of f.ask('planet', { signal: stop.signal })) { if (++n === 2) stop.abort(); } expect(n).toBe(2);
-    const g = new Finder(null); g.move({ ...look, galaxy: { scene: 'spiral', seed: 1 }, stars: [{ ...stars[0]!, age: NaN }, { ...stars[1]!, seed: -4 }, { ...stars[2]!, at: [1, 2] as unknown as V3 }, stars[3]!] }); expect((await all(g, 'star')).notes[0]).toMatch(/Among the 1 /);
+    const g = new Finder(null); g.move({ ...look, galaxy: { scene: 'spiral', seed: 1 }, stars: [{ ...stars[0]!, age: NaN }, { ...stars[1]!, seed: -4 }, { ...stars[2]!, at: [1, 2] as unknown as Vector3 }, stars[3]!] }); expect((await all(g, 'star')).notes[0]).toMatch(/Among the 1 /);
   });
   it('through the worker\'s messages, a new question ends the old', async () => {
     const port: Port = { onmessage: null, postMessage(m) { void answer(structuredClone(m) as ToSearch); } }, answer = serveSearch((m: FromSearch) => { const c = structuredClone(m); setTimeout(() => port.onmessage?.({ data: c }), 0); });

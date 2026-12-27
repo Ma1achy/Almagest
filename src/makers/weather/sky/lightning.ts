@@ -1,4 +1,4 @@
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { SECOND, seconds, steps, window, type Moment } from '../../../universe/time/clock';
 import {
   clampValue,
@@ -55,7 +55,7 @@ export function speedOfSoundMS(world: WeatherWorld, temperatureK: number): numbe
 
 export function convectiveCellsAt(
   world: WeatherWorld,
-  dir: V3,
+  dir: Vector3,
   moment: Moment,
   stormIntensity: number,
   showeriness: number,
@@ -148,7 +148,7 @@ export interface LightningStormContext {
 
 export function flashesInInterval(
   world: WeatherWorld,
-  dir: V3,
+  dir: Vector3,
   startMoment: Moment,
   endMoment: Moment,
   searchRadiusM: number,

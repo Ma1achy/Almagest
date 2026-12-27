@@ -3,7 +3,7 @@ import { down, during, line, told, ways, type Way } from '../../../src/journey/r
 import * as transfers from '../../../src/journey/orbits/transfer';
 import { MANNERS } from '../../../src/journey/choice';
 import { obstacles } from '../../../src/journey/clear';
-import { len, sub, type V3 } from '../../../src/journey/orbits/vec';
+import { len, sub, type Vector3 } from '../../../src/journey/orbits/vec';
 import { paceAt, seams, watch } from '../../../src/journey/record';
 import { fromUnixMs } from '../../../src/universe/time/clock';
 import { makeSystem } from '../../../src/universe/systems/make';
@@ -34,7 +34,7 @@ describe('ways to travel', () => {
       for (const w of l) { names.add(w.name); const j = seams(w.journey, w.sys); expect(j.place, `${s.spec.seed} ${a} ${b} ${w.name}`).toBeLessThan(10); expect(j.speed).toBeLessThan(.02); expect(obstacles(w.sys, w.journey.pieces, { rings: true }).filter(h => h.room < 0)).toEqual([]); worst = Math.max(worst, good(w)); }
     }
     attempts.mockRestore();
-    console.log({ asked, had, worst }, [...names]); // Of the first 56 systems 80 % of the pairs have a way (109 of 136). These 14 make only 38 pairs, so three small moons that skim their planet, to which none is found, already cost a tenth or more.
+    console.log({ asked, had, worst }, [...names]);
     expect(had / asked).toBeGreaterThan(.7); expect(worst).toBeLessThan(.03);
   }, 120000);
   it('says what happens on the way, and ends at the world', () => {
@@ -44,7 +44,7 @@ describe('ways to travel', () => {
   });
   it('comes down to rest on the ground, by day, at the height of the ground there', () => {
     let n = 0; for (const s of all) for (const b of s.bodies.filter(x => (x.kind === 'planet' || x.kind === 'moon') && !['giant', 'neptune'].includes(x.make)).slice(0, 3)) {
-      const w = down(s, now, b.id, [b.radius * 2, b.radius * .6, b.radius * .3] as V3, () => 1200, 1.7); if (!w) continue; n++;
+      const w = down(s, now, b.id, [b.radius * 2, b.radius * .6, b.radius * .3] as Vector3, () => 1200, 1.7); if (!w) continue; n++;
       const j = seams(w.journey, w.sys); expect(j.place).toBeLessThan(1); expect(j.speed).toBeLessThan(.05); const last = line(w, b.id).at(-1)!; expect(len(last) - b.radius).toBeCloseTo(1201.7, 0);
       const g = w.sys.spot(b.id, w.lat, w.lon, 1201.7, w.lasts); expect(len(sub(g.r, last))).toBeLessThan(5); good(w);
     }

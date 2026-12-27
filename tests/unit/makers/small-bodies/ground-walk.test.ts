@@ -1,18 +1,11 @@
-/**
- * Ground patches on uneven small bodies (and balls through the same BodyShape path):
- * - Craters placed on the true uneven surface (bit-exact on balls).
- * - Zero seam across cube edges and between adjacent patch meshes.
- * - Far-vs-near agreement: coarse and fine levels describe the same body.
- * - Walking height (onGround and bodyWalkPositionM) is NEVER under the ground.
- */
 import { describe, expect, it } from 'vitest';
 import { childOf } from '../../../../src/core/chain';
 import { CELLS, direction, nodeAt } from '../../../../src/core/math/cube';
-import { at, childFrame, PC_PER_KM, type Vec3 } from '../../../../src/core/camera/frames';
+import { positionAt, childFrame, PC_PER_KM, type Vec3 } from '../../../../src/core/camera/frames';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
 import { above, onGround } from '../../../../src/core/camera/ground-contact';
-import type { V3 } from '../../../../src/core/light/sunlight';
-import { FlatGround, patchMesh } from '../../../../src/session/bare/ground';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
+import { FlatGround, patchMesh } from '../../../../src/session/things/ground';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { SIDE } from '../../../../src/kinds/planet/land/ground/under';
 import { systemFrames, type BodyScene } from '../../../../src/engine/worlds/scene';
@@ -45,9 +38,9 @@ const breath = () => new Promise<void>(r => setImmediate(r));
 
 describe('uneven-body craters, patches, and seams', () => {
   it('keeps craters bit-exact on a ball and places them on the true 3D surface of an elongated body', () => {
-    const c: V3 = [6000, 5000, Math.sqrt(9000 ** 2 - 6000 ** 2 - 5000 ** 2)];
+    const c: Vector3 = [6000, 5000, Math.sqrt(9000 ** 2 - 6000 ** 2 - 5000 ** 2)];
     const law = { g: 0.5, mars: false, wear: 0.6, dmin: 0 };
-    const run = (far?: (d: V3) => number) => {
+    const run = (far?: (d: Vector3) => number) => {
       const out: Crater[] = [];
       gather(c, 700, 9000, exposure(3.6), law, 904, 60, out, 3, far);
       return out;
@@ -57,8 +50,8 @@ describe('uneven-body craters, patches, and seams', () => {
     expect(ball.length).toBeGreaterThan(20);
     expect(same).toEqual(ball);
 
-    const long = (d: V3) => 9000 / Math.hypot(d[0] / 1.7, d[1] / 0.8, d[2] / 0.75);
-    const tip: V3 = [long([1, 0, 0]), 0, 0];
+    const long = (d: Vector3) => 9000 / Math.hypot(d[0] / 1.7, d[1] / 0.8, d[2] / 0.75);
+    const tip: Vector3 = [long([1, 0, 0]), 0, 0];
     const uneven: Crater[] = [];
     gather(tip, 700, 9000, exposure(3.6), law, 904, 60, uneven, 3, long);
     expect(uneven.length).toBeGreaterThan(10);
@@ -81,7 +74,6 @@ describe('uneven-body craters, patches, and seams', () => {
     const ballLand: Land = { seed: 1, gravity: 3.7, oldestGyr: 3.8 };
     expect(unevenOf(ballLand, 3.4e6)).toBe(false);
     const w = world(land, comet.radiusM);
-    // Adjacent level-1 patches on face 0 share identical vertex positions along their seam.
     const leftJob = { land, radiusM: comet.radiusM, face: 0, level: 1, i: 0, j: 0 };
     const rightJob = { land, radiusM: comet.radiusM, face: 0, level: 1, i: 1, j: 0 };
     const leftPatch = samplePatch(w, leftJob, SIDE);
@@ -96,7 +88,6 @@ describe('uneven-body craters, patches, and seams', () => {
       expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(1e-6);
     }
 
-    // Cube-face seam: face 0 (+x, u=1 -> [1, 1, v]) meets face 2 (+y, u=1 -> [1, 1, v]) at corner/edge.
     const f0 = sheet(w, 0, 1, 2 * CELLS, 0, 1, CELLS + 1);
     const f2 = sheet(w, 2, 1, 2 * CELLS, 0, 1, CELLS + 1);
     for (let k = 0; k <= CELLS; k++) {
@@ -154,7 +145,6 @@ describe('uneven-body craters, patches, and seams', () => {
       const formH = comet.radiusM * (reach(form, d) - 1);
       const nearH = hNear(d);
       const farH = hFar(d);
-      // Both far and near stay tightly anchored to the same macroscopic 3D body shape.
       diffs.push(Math.abs(nearH - farH) / comet.radiusM);
       expect(Math.abs(nearH - formH) / comet.radiusM).toBeLessThan(0.12);
     }
@@ -196,13 +186,12 @@ describe('walking height never under the ground on uneven small bodies', () => {
     expect(solid.top).toBeGreaterThan(0.2 * comet.radiusM);
     expect(solid.ground.radius).toBeGreaterThan(comet.radiusM + endsOf(land, comet.radiusM).top);
 
-    // Walk and step directly toward the surface at lobe tips, mid-flanks, and neck: never penetrate!
     const exactH = solid.height!;
     for (const d of waysRound(20)) {
       await breath();
       const surfR = comet.radiusM + exactH(d);
       const startR = surfR + 12;
-      const start = at(solid.ground, [d[0] * startR, d[1] * startR, d[2] * startR]);
+      const start = positionAt(solid.ground, [d[0] * startR, d[1] * startR, d[2] * startR]);
       // Step 30 m straight inward toward the centre (would penetrate 18 m without contact).
       const stepIn: Vec3 = [-d[0] * 30, -d[1] * 30, -d[2] * 30];
       const landed = onGround(start, stepIn, frames);
@@ -212,11 +201,11 @@ describe('walking height never under the ground on uneven small bodies', () => {
       const perp: Vec3 = Math.abs(d[2]) < 0.9 ? [-d[1], d[0], 0] : [0, -d[2], d[1]];
       const pl = Math.hypot(...perp);
       const stepAlong: Vec3 = [perp[0] / pl * 50, perp[1] / pl * 50, perp[2] / pl * 50];
-      const walked = onGround(at(solid.ground, [d[0] * (surfR + 2), d[1] * (surfR + 2), d[2] * (surfR + 2)]), stepAlong, frames);
+      const walked = onGround(positionAt(solid.ground, [d[0] * (surfR + 2), d[1] * (surfR + 2), d[2] * (surfR + 2)]), stepAlong, frames);
       expect(above(solid, walked)).toBeGreaterThanOrEqual(0);
     }
 
-    const away = at(solid.ground, [0, 40 * comet.radiusM, 3]), through: Vec3 = [0, -80 * comet.radiusM, 0];
+    const away = positionAt(solid.ground, [0, 40 * comet.radiusM, 3]), through: Vec3 = [0, -80 * comet.radiusM, 0];
     expect(above(solid, onGround(away, through, frames))).toBeLessThan(1);
   }, 240000);
 });

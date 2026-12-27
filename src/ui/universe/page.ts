@@ -12,17 +12,14 @@ const waiting = (id: string, name: string, apart = false): Row => ({ id, name, a
 const commonRows = () => [waiting('common-imagined', 'Imagined life', true), waiting('common-peoples', 'Peoples')];
 
 export class UniversePage {
-  /** The one that is being thought up. `words`: what was typed for its seed; they stay here, only the number is kept. */
   draft: { name: string; seed: number; words: string; start: Made['start'] } & Settings | null = null;
   making = false;
   constructor(private readonly m: Digicam) {}
-  /** Lines of the page, or of one universe. */
   rows(): Row[] {
     const p = this.m.page!; if (p.id === 'universe') return this.fresh(); if (p.id === 'universes') return this.saved();
     const u = this.m.world.shelf.of(Number(p.slot)); return u ? this.one(u) : [];
   }
   title() { const p = this.m.page!; return p.id === 'universe' ? 'New universe' : p.id === 'universes' ? 'Universes' : this.m.world.shelf.of(Number(p.slot))?.name ?? ''; }
-  /** Of the one that one is in. */
   name() { const e = this.m.world; return e.madeHere()?.name ?? (e.universe === e.universes.first.seed ? e.universes.first.name : 'Seed ' + e.universe); }
   private fresh(): Row[] {
     const U = this.m.world.universes, d = this.draft ??= { name: '', seed: U.random(), words: '', start: 'spiral' };
@@ -104,7 +101,6 @@ export class UniversePage {
     if (pending) pending.then(copied, () => copied(false));
     else copied(false);
   }
-  /** Notes where one is in the universe that is open, for the next time. Also when the page goes away. */
   stamp() { const e = this.m.world, u = e?.madeHere(); if (!e || this.making || this.m.outside || e.leaving) return; const view = e.saved(); e.shelf.leave({ made: u?.id ?? 0, view }); if (u) { u.last = view; e.shelf.write(); } }
   private create() {
     const m = this.m, d = this.draft!, how = commonIn(d);

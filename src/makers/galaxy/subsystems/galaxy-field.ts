@@ -1,4 +1,3 @@
-/** A galaxy's structure with its gas: the pattern of its disc (disc-pattern.ts), then the gas that lies in it. */
 import { AnalyticDiscGas } from '../physics/gas/field';
 import { unevenTable } from '../physics/gas/flow/uneven';
 import { verticalAt } from '../physics/gas/flow/vertical';

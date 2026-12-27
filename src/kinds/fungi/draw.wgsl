@@ -4,7 +4,7 @@ fn fungi_float(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn fungi_three(o: u32) -> vec3f { return vec3f(fungi_float(o), fungi_float(o + 1u), fungi_float(o + 2u)); }
 fn fungi_smooth(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 
-// g.rs `hash` and `noise`: gradient noise, about -1 to 1.
+// source: g.rs (hash, noise); -1..1
 fn fungi_hash(q: vec3i) -> u32 {
   var h = (bitcast<u32>(q.x) * 0x8da6b343u) ^ (bitcast<u32>(q.y) * 0xd8163841u) ^ (bitcast<u32>(q.z) * 0xcb1ab31fu) ^ (7u * 0x9e3779b1u);
   h ^= h >> 15u;
@@ -75,9 +75,7 @@ fn fungi_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let sort = u32(fungi_float(m));
   let wet = f32((h.part >> 3u) & 15u) / 15.0;
   let thick = 0.05 * exp(f32((h.part >> 7u) & 127u) / 127.0 * 7.6009);
-  // `skin`: what the pigments leave of light that passes once.
   let skin = exp(-(fungi_three(m + 17u) * h.uv.x + fungi_three(m + 20u) * h.uv.y + fungi_three(m + 23u) * (8.0 * h.edge)));
-  // `rough_normal`: relief finer than the corners, as far as the pixel shows it.
   let bump = fungi_float(m + 3u);
   let size = fungi_float(m + 4u);
   let shown = bump * fungi_smooth(1.2, 0.4, 1000.0 * fp / size);
@@ -89,7 +87,7 @@ fn fungi_matter(it: Head, h: Hit, fp: f32) -> Matter {
   var refl = fungi_three(m + 5u) * skin * skin;
   var tran = fungi_three(m + 8u) * skin * skin;
   if (sort == 0u) {
-    // Flesh: what the old tracer's first colour of it was, less what a thin piece lets out behind (Kubelka and Munk, by its own thickness).
+    // source: Kubelka-Munk (fungi trace.rs)
     let turned = fungi_three(m + 11u);
     let taken = fungi_three(m + 14u);
     let whole = max(1.0 - sqrt(3.0 * taken / (taken + turned)) * 0.8, vec3f(0.02));
@@ -103,14 +101,12 @@ fn fungi_matter(it: Head, h: Hit, fp: f32) -> Matter {
   } else if (sort == 2u) {
     refl *= 1.0 - 0.45 * wet;
   } else if (sort == 3u) {
-    // A drop: clear, seen by what it mirrors and by the light it lets through.
     refl = vec3f(0.06);
     tran = vec3f(0.5);
   }
   maker_through = old_bands(tran);
   let glow = fungi_three(m + 26u);
   maker_glow = select(vec3f(0.0), old_bands(glow * skin * skin) * (f32((h.part >> 14u) & 3u) / 3.0) * planck(8.6609) * (OLD_SUN_OMEGA * 0.959 / FUNGI_SUN), any(glow > vec3f(0.0)));
-  // Light that goes from fold to fold comes out in the end: what a pale hollow keeps is less than its walls hide.
   let own = clamp((refl.r + refl.g + refl.b) / 3.0, 0.0, 0.9);
   let open = h.own / (1.0 - own * (1.0 - h.own));
   let rough = mix(fungi_float(m + 1u), 0.16, wet);

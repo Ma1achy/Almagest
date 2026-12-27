@@ -1,6 +1,6 @@
 export * from './world';
 import { farWood as world } from './world';
-import { drawnKind } from '../../engine/kind';
+import { drawnKind } from '../../engine/things/kind';
 import floraWgsl from '../../makers/flora/draw.wgsl?raw';
 
 import wgsl from './draw.wgsl?raw';

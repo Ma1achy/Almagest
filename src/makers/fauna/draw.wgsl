@@ -1,4 +1,3 @@
-// Bodies that bones carry. What a job made (src/makers/fauna/mesh.ts): frames, bones and where the corners begin; then a loop of poses; then the corners.
 struct Living { p: vec3f, n: vec3f, coat: vec4f, last: u32, stuff: u32 }
 fn fauna_turned(v: vec3f, q: vec4f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 // `now`: how far into the loop, 0 to 1. Each bone's turn and place are blended between two moments, then its corners between bones.

@@ -1,4 +1,3 @@
-/** How many galaxies a piece of sky holds, from the census and the numbers of haloes alone, without the web: the mean the catalogue's own lists scatter about. */
 import { chiAt } from '../time/cosmology';
 import { openCatalogue } from './index';
 import { KNOTS } from '../interface';
@@ -6,10 +5,7 @@ import { hydrogen, lightAt } from '../time/light';
 import { magnitudeOfNmgy } from '../units';
 import { dimming } from '../sky/index';
 
-/**
- * Hubble's counts in F606W: magnitude, log10 of galaxies a square degree and magnitude, and its error. The first engine's deep field was held to the same line, 0.27 dex a magnitude
- * between 23.5 and 28.4 with 1,313,400 a square degree in all from 23.5 to 28.5. The errors are assumed: 0.06 dex, more where the line is carried on.
- */
+// source: Hubble F606W counts (error 0.06 dex ESTIMATE)
 export const HUBBLE: readonly [magnitude: number, log: number, error: number][] = [[23.5, 4.594, .08], [24.5, 4.864, .06], [25.5, 5.134, .06], [26.5, 5.404, .06], [27.5, 5.674, .06], [28.5, 5.94, .1]];
 // source: tools/objects/universe/counts.ts, shell volume d(chi³)/3 with samples interpolated in log(1+z).
 export function countBins(um: number, edges: readonly number[], sky = openCatalogue()): number[] {

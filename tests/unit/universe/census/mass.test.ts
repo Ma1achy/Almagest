@@ -1,4 +1,3 @@
-// A census galaxy brings its own mass and light by age (params.ages); what the engine draws from it must weigh and shine as the record says.
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { drawnParams } from '../../../../src/makers/galaxy/catalogue/census-drawn';
@@ -15,7 +14,6 @@ it.each(eight.map(q => [q.what, q] as const))('%s: stars, gas and light are thos
   expect(b.stellarMass / g.stars).toBeCloseTo(1, 6);
   expect(i.gasMass / (g.stars * rare / (1 - rare))).toBeCloseTo(1, 6);
   expect(b.bulgeLight + b.recentLight).toBeLessThanOrEqual(1);
-  // discML and the shares give the mass back
   expect(((1 - b.bulgeLight) * b.discML * p.intrinsicLum1e6LsunR * 1e6) / ((1 - b.bulgeFraction) * g.stars)).toBeCloseTo(1, 6);
 });
 it('leaves every preset as it was: they carry no ages, and their mass still comes from their light', () => {

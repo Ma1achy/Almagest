@@ -1,13 +1,13 @@
-import type { V3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/light/sunlight';
 import { add, clamp, dot, sat, scale, unit } from '../../../../makers/land/noise';
-import { C } from '../../../../makers/land/planet-surfaces/height.ts';
+import { HEIGHT_CHANNELS } from '../../../../makers/land/planet-surfaces/height.ts';
 import { crustT } from '../../../../makers/land/planet-surfaces/heat.ts';
 import { exposure } from '../../../../makers/land/planet-surfaces/craters.ts';
 import { STEFAN } from '../../../../universe/systems/record';
-import { heatOf } from '../../living/ground/crust';
-import { REACH, cellOf, daylight, readAt, type Globe } from '../../living/globe';
+import { heatOf } from '../../../../engine/worlds/living/crust';
+import { REACH, cellOf, daylight, readAt, type Globe } from '../../../../engine/worlds/living/globe';
 import { DEEP_M, LIVE } from '../../living/ground/relief';
-import { wet, type Planet } from '../../living/record';
+import { wet, type Planet } from '../../../../engine/worlds/living/record';
 import { hasPlants } from '../../living/of-body';
 import { lawOf, sortOf, type MadeWorld } from '../made/index';
 import type { Matter, Sheet, World } from './relief';
@@ -18,7 +18,7 @@ export const LIFE_LEVELS = ['None', 'Microbial', 'Grass', 'Forest'] as const;
 // source: Triple point of water 611.657 Pa
 const WATER_TRIPLE_PA = 611.657;
 
-export function riverFlowAt(globe: Globe, radiusM: number, d: V3): number {
+export function riverFlowAt(globe: Globe, radiusM: number, d: Vector3): number {
   const R = globe.rivers, count = R.length / REACH;
   if (!count || !globe.list.length) return 0;
   const c = cellOf(d);
@@ -28,8 +28,8 @@ export function riverFlowAt(globe: Globe, radiusM: number, d: V3): number {
     const id = globe.list[i]!;
     if (id >= count) continue;
     const o = id * REACH;
-    const a: V3 = [R[o]!, R[o + 1]!, R[o + 2]!];
-    const b: V3 = [R[o + 3]!, R[o + 4]!, R[o + 5]!];
+    const a: Vector3 = [R[o]!, R[o + 1]!, R[o + 2]!];
+    const b: Vector3 = [R[o + 3]!, R[o + 4]!, R[o + 5]!];
     const ab = add(b, scale(a, -1));
     const t = sat(dot(add(d, scale(a, -1)), ab) / Math.max(dot(ab, ab), 1e-12));
     const near = unit(add(a, scale(ab, t)));
@@ -50,10 +50,10 @@ export function waterDepthAt(h: number, freshCode: number): number {
   return DEEP_M * (2 * freshCode - 1) ** 2;
 }
 
-export function madeWarmthK(m: MadeWorld, d: V3, ch: ArrayLike<number>, offset: number): number {
+export function madeWarmthK(m: MadeWorld, d: Vector3, ch: ArrayLike<number>, offset: number): number {
   const k = sortOf(m.kind);
   if (k === 'lava' || k === 'io' || k === 'magma' || lawOf({ made: m.kind }).hot > 0) {
-    const c = ch[offset + C.c]!, a = ch[offset + C.a]!;
+    const c = ch[offset + HEIGHT_CHANNELS.c]!, a = ch[offset + HEIGHT_CHANNELS.a]!;
     return c < 5.9 ? crustT(10 ** c, a) : Math.max(a, 150);
   }
   // source: Stefan-Boltzmann radiative balance with latitude cosine scaling (default 1361 W/m² at 1 AU)
@@ -64,12 +64,12 @@ export function madeWarmthK(m: MadeWorld, d: V3, ch: ArrayLike<number>, offset: 
   return Math.max(20, meanK * (0.65 + 0.5 * cosLat ** 0.5));
 }
 
-export function volcanicHeatAt(w: World, d: V3, ch?: ArrayLike<number>, offset = 0): number | undefined {
+export function volcanicHeatAt(w: World, d: Vector3, ch?: ArrayLike<number>, offset = 0): number | undefined {
   if (w.living?.globe.crust) return readAt(w.living.globe.crust.heat, w.living.globe.crust.n, d);
   if (w.made) {
     const k = sortOf(w.made.kind);
     if (k === 'lava' || k === 'io' || k === 'magma' || lawOf({ made: w.made.kind }).hot > 0) {
-      const melt = ch ? sat(ch[offset + C.b]!) : 0;
+      const melt = ch ? sat(ch[offset + HEIGHT_CHANNELS.b]!) : 0;
       const T = ch ? madeWarmthK(w.made, d, ch, offset) : 900;
       return STEFAN * T ** 4 * (0.05 + 0.95 * melt);
     }
@@ -96,8 +96,8 @@ export function craterAgeAt(w: World, s: Sheet, i: number, ch?: ArrayLike<number
   if (w.made) {
     if (!w.made.old.craters) return undefined;
     const k = sortOf(w.made.kind), age = w.made.old.age ?? 4.5;
-    if (k === 'ice') return exposure(age) * (1 - 0.6 * (ch ? sat(ch[offset + C.b]!) : 0));
-    return ch ? Math.max(0, ch[offset + C.e]!) : exposure(age);
+    if (k === 'ice') return exposure(age) * (1 - 0.6 * (ch ? sat(ch[offset + HEIGHT_CHANNELS.b]!) : 0));
+    return ch ? Math.max(0, ch[offset + HEIGHT_CHANNELS.e]!) : exposure(age);
   }
   return s.age[i]!;
 }
@@ -109,7 +109,7 @@ export function iceShareAt(w: World, soil: Matter, ch?: ArrayLike<number>, offse
     return sat(soil.share[LIVE.indexOf('snow')] ?? 0);
   }
   if (w.made && sortOf(w.made.kind) === 'ice') {
-    const stain = ch ? sat(ch[offset + C.a]!) : 0;
+    const stain = ch ? sat(ch[offset + HEIGHT_CHANNELS.a]!) : 0;
     return sat(1 - 0.45 * stain);
   }
   return undefined;
@@ -139,7 +139,7 @@ export function biomeIndexAt(
 }
 
 export function lifeIndexAt(
-  p: Planet | undefined, d: V3, warmthK: number, waterDepthM: number,
+  p: Planet | undefined, d: Vector3, warmthK: number, waterDepthM: number,
   rainMYr: number, wood: number, grass: number,
 ): number {
   if (!p || p.giant) return 0;

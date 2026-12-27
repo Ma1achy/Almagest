@@ -1,4 +1,3 @@
-// The named scenes, picked by search from the seed, never placed by hand: makes src/universe/scenes.json.
 // Bundle with esbuild and run as: node scenes.mjs NAME OUT.json   (one scene a process; join.py puts them together)
 import { writeFileSync } from 'node:fs';
 import { addressRow, mpcOf, NOW, openCatalogue, placeOf, type Sky } from '../../../src/universe/catalogue';
@@ -6,13 +5,12 @@ import { chiAt, ETA_NOW, etaOf } from '../../../src/universe/time/cosmology';
 import type { Address, Clock, Place, Vec3 } from '../../../src/universe/interface';
 
 const START: Place = { cell: [96, 224, 96], offset: [0, 0, 0] };
-export interface Scene { name: string; what: string; at: Address | null; /** Camera: place, where it looks, up. */ camera: { place: Place; look: Vec3; up: Vec3 }; fov: number; clock: Clock; numbers: Record<string, number | string>; /** Where the galaxy itself lies. */ homePlace?: Place }
+export interface Scene { name: string; what: string; at: Address | null;   camera: { place: Place; look: Vec3; up: Vec3 }; fov: number; clock: Clock; numbers: Record<string, number | string>;   homePlace?: Place }
 const s: Sky = openCatalogue({ hostRoom: 300e6, fieldRoom: 250e6 }), len = (v: Vec3) => Math.hypot(...v), unit = (v: Vec3) => v.map(x => x / len(v)) as Vec3, sub = (a: Vec3, b: Vec3) => a.map((x, i) => x - b[i]!) as Vec3, add = (a: Vec3, b: Vec3, k = 1) => a.map((x, i) => x + k * b[i]!) as Vec3;
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const across = (v: Vec3) => unit(cross(v, Math.abs(v[2]) < 0.8 ? [0, 0, 1] : [1, 0, 0]));
 const scene = (name: string, what: string, at: Address | null, from: Vec3, target: Vec3, fov: number, numbers: Scene['numbers'], clock = NOW): Scene => { const look = unit(sub(target, from)); return { name, what, at, camera: { place: placeOf(from), look, up: across(look) }, fov, clock, numbers }; };
 const big = (at: Address, eta = ETA_NOW) => { const r = s.recordNow(at, eta); return { r, x: mpcOf(r.place) }; };
-/** Large galaxies within a radius, with their places, most stars first. */
 const around = (x: Vec3, radius: number, stars: number, leastHalo = 1e11, clock = NOW) => { const e = s.around(placeOf(x), radius, clock, leastHalo); return Array.from({ length: e.count }, (_, i) => big(addressRow(e, i), e.eta[i])).filter(g => g.r.galaxy.stars > stars).sort((a, b) => b.r.galaxy.stars - a.r.galaxy.stars); };
 const facts = (g: ReturnType<typeof big>) => ({ kind: g.r.galaxy.kind, logStars: +Math.log10(g.r.galaxy.stars).toFixed(2), logHalo: +Math.log10(g.r.galaxy.halo).toFixed(2), radiusKpc: +g.r.galaxy.radius.toFixed(1), z: +g.r.galaxy.z.toFixed(3) });
 
@@ -59,12 +57,10 @@ const makers: Record<string, () => Scene | null> = {
   },
   wall() {
     const at = s.search({ shape: 'wall', density: [2, 6], logStars: [10.3, 11], satellite: false, reach: 200 }, START, 1)[0]!, a = big(at), q = s.squeezed(a.x);
-    // beside the sheet, looking along it
     const along = across(q.axis);
     return scene('wall', 'In a sheet of galaxies, looking along it', at, add(add(a.x, along, -4), q.axis, 1.2), add(a.x, along, 20), 75, { ...facts(a), density: +q.density.toFixed(2), squeezed: q.lengths.map(v => v.toFixed(2)).join(' '), normal: q.axis.map(v => v.toFixed(3)).join(' ') });
   },
   void() {
-    // the emptiest of places tried, then the galaxy nearest to it
     let best: Vec3 = [0, 0, 0], low = Infinity;
     for (let i = 0; i < 2500; i++) { const x = mpcOf(START).map((v, a) => v + 110 * Math.sin(12.9898 * (i + 1) * (a + 1.37) + a)) as Vec3, d = s.densityAt(x); if (d < low) { low = d; best = x; } }
     const near = around(best, 25, 1e10).sort((p, q) => len(sub(p.x, best)) - len(sub(q.x, best)))[0];
@@ -79,7 +75,6 @@ const OUT = unit([0.48, 0.62, 0.62]), home = mpcOf(START), stopped: Clock = { et
 function early(name: string, z: number, logStars: [number, number]): Scene | null {
   const x = add(home, OUT, chiAt(z)), at = s.search({ eta: etaOf(z), logStars, satellite: false, logHost: [Math.max(10.6, logStars[0] + 1.4), 14], reach: 160 }, placeOf(x), 1)[0];
   if (!at) return null;
-  // its own time on the stopped clock, wherever it lies
   let r = s.recordNow(at, etaOf(z));
   for (let i = 0; i < 3; i++) r = s.recordNow(at, ETA_NOW - len(sub(mpcOf(r.place), home)));
   const g = mpcOf(r.place);

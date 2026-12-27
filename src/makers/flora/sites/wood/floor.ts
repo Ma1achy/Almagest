@@ -1,6 +1,5 @@
-/** Small plants of a site, by living-ground/place.ts `floor`: each sort on a jittered lattice of its own, thinner and wider with the distance from the eye. */
 import { hash4 } from '../../../land/noise';
-import { TAU, type V3, noise, smooth, unit } from '../../kit';
+import { TAU, type Vector3, noise, smooth, unit } from '../../kit';
 import { SHEDS } from '../../herbs/litter';
 import { WANTS } from '../../places/place';
 import { type Site, bell, u01 } from '../site';
@@ -8,11 +7,10 @@ import type { Stem, Stems } from './index';
 
 /** From how far to how far a band is seen, m, and how many times thinner it is than the first. The old maker's last one, from 60 m to 80 m, is left out: it alone would hold a third of all plants. */
 export const BANDS = [{ from: 0, to: 9, thin: 1 }, { from: 9, to: 26, thin: 2 }, { from: 26, to: 60, thin: 4 }] as const;
-export interface Company { herbs: readonly string[]; /** Kinds that do better or worse here than their wants say: factors. */ much?: Readonly<Record<string, number>>; more?: number; /** No plants this close to the first look, m. */ clear?: number }
+export interface Company { herbs: readonly string[];   much?: Readonly<Record<string, number>>; more?: number; /** No plants this close to the first look, m. */ clear?: number }
 /** `up`: the way it grows; `turn`: about that, radians; `own`: 0 to 1. */
-export interface Sprout { x: number; y: number; z: number; up: V3; turn: number; size: number; form: number; own: number }
+export interface Sprout { x: number; y: number; z: number; up: Vector3; turn: number; size: number; form: number; own: number }
 
-/** Plants of the sort numbered `q` in one band whose foot is in the box. `light`: share of the sky left open by the trees. */
 export function* floor(site: Site, o: Company, light: (x: number, y: number) => number, eye: readonly [number, number], q: number, band: number, x0: number, y0: number, x1: number, y1: number, amount = 1): Iterable<Sprout> {
   const name = o.herbs[q]!, W = WANTS[name]!, few = W.n < 1.2, f = BANDS[band]!.thin, size = few ? 1 : Math.min(2.4, f ** 0.55), much = (o.more ?? 1) * (o.much?.[name] ?? 1), n = W.n * much / (few ? 1 : size * size), d = 1 / Math.sqrt(n * 1.6), seed = site.seed;
   for (let j = Math.floor(y0 / d) - 1; j <= Math.ceil(y1 / d) + 1; j++) for (let i = Math.floor(x0 / d) - 1; i <= Math.ceil(x1 / d) + 1; i++) {
@@ -30,7 +28,6 @@ export function* floor(site: Site, o: Company, light: (x: number, y: number) => 
 }
 
 const sheds = (s: Stem) => (SHEDS as readonly string[]).includes(s.S.name);
-/** Patches of fallen leaves whose middle is in the box, each under the tree it came from (living-ground/place.ts `lying`). `thick`: 1 as under a wood in leaf, 2 everywhere. */
 export function* litter(site: Site, stems: Stems<any>, thick: number, x0: number, y0: number, x1: number, y1: number): Iterable<Sprout & { tree: string }> {
   if (thick <= 0) return;
   const seed = site.seed, around = stems.in(x0 - 24, y0 - 24, x1 + 24, y1 + 24).filter(s => !s.bush);

@@ -1,7 +1,7 @@
-//! The dust of one system: photoreal/tools/objects/planet-discs-3/disc.py with `tilted`, `surroundings` and `inner_column` of planet-discs-2/volume.py, line by line.
+// source: planet-discs-3/disc.py, planet-discs-2/volume.py
 use crate::noise::*;
 
-/// Parameters by their places in one flat list (NAMES of disc.py, the same order as `NAMES` in kinds.ts).
+// source: disc.py (NAMES)
 #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
 #[derive(Clone, Copy)]
 pub enum K { SIG_S, SIG_M, RS, GAM, RD, RIN, H100, FLARE, RMAP, CONTRAST, TURB, CORR, WIND, RBREAK, TILTIN, TILTNODE, WARP, ENV, CAVW, CAVP, CLOUD, EDGEW, SEED, TIME,
@@ -16,7 +16,6 @@ pub type Stream = Vec<[f64; 4]>;
 fn smooth(u: f64) -> f64 { u * u * (3.0 - 2.0 * u) }
 fn unit(u: f64) -> f64 { u.max(0.0).min(1.0) }
 
-/// Billows on billows.
 pub fn puffs(lr: f64, phi: f64, ze: f64, h: f64, t: f64, o0: i64, o1: i64, seed: i64, oc: f64) -> f64 {
     let d = 0.5; let b = lr / d; let ib = b.floor(); let life = 1.1; let (mut out, mut w1) = (0.0, 0.0);
     for q in 0..2 {
@@ -41,13 +40,11 @@ pub fn puffs(lr: f64, phi: f64, ze: f64, h: f64, t: f64, o0: i64, o1: i64, seed:
     }
     out / f64::max(w1, 1e-6)
 }
-/// What the i-th ice front does to the dust.
 pub fn front(r: f64, phi: f64, c: f64, i: usize, depth: f64, sd: i64) -> f64 {
     let q = i as f64;
     let w = 1.0 + 0.012 * (phi - 2.0 * q).cos() + 0.030 * gnoise(3.3 * q, phi / 6.2831853 * 5.0, 0.5, 5, sd + 300) + 0.016 * gnoise(3.3 * q + 9.0, phi / 6.2831853 * 17.0, 0.5, 17, sd + 301);
     let u = (r * w / c - 1.0) / (0.10 + 0.045 * q); let v = 1.0 - depth * (0.86 + 0.07 * q) * (-0.5 * u.abs().powf(2.6)).exp(); v * v + 0.5 * depth * (-0.5 * ((u - 2.3) / 0.9).powi(2)).exp()
 }
-/// Turn a point into the local disc frame: an inner part broken off at RBREAK, and a slow warp outside.
 pub fn tilted(p: &Rec, r: f64, x: f64, y: f64, z: f64) -> (f64, f64, f64) {
     let mut a = 0.0;
     if p[RBREAK] > 0.0 { a = p[TILTIN] / (1.0 + ((r / p[RBREAK] - 1.0) / 0.05).exp()); }
@@ -93,7 +90,6 @@ pub fn disc_at(p: &Rec, m: &Map, ht: &Map, x: f64, y: f64, z: f64, r: f64, o0: i
     let k = s * lum / (2.5066 * hz); let zm = az / p[HM];
     (p[SIG_S] * k * (g.exp() + p[WIND] * (-az / 3.0).exp() * up), p[SIG_M] * k / p[HM] * (-0.5 * zm * zm).exp())
 }
-/// Small grains outside the disc: streamers, envelope with a cavity, parent cloud.
 pub fn surroundings(p: &Rec, st: &[Stream], x: f64, y: f64, z: f64, r: f64, o1: i64) -> f64 {
     let mut out = 0.0; let sd = p[SEED] as i64; let rr = (x * x + y * y).sqrt() + 1e-9;
     let (ux, uy, uz) = (x / r, y / r, z / r);
@@ -128,7 +124,6 @@ pub fn surroundings(p: &Rec, st: &[Stream], x: f64, y: f64, z: f64, r: f64, o1: 
     }
     out
 }
-/// Column of small grains between star and grid: the puffed, ragged, perhaps tilted inner rim that throws long shadows.
 pub fn inner_column(p: &Rec, lat: f64, phi: f64) -> f64 {
     let sd = p[SEED] as i64; let mut a = 0.0;
     for o in 0..5i64 { let m = 2i64 << o; let (q, mm) = (o as f64, m as f64); a += 0.62f64.powi(o as i32) * gnoise(0.37 * q + p[TIME] * 0.03 * (q + 1.0), phi / TAU * mm, lat * 1.5 * mm, m, sd + 500 + o); }

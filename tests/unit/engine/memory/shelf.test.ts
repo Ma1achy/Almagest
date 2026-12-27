@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { Shelf, type Note, type Room } from '../../../../src/engine/memory/shelf';
-import { Jobs, type Crew } from '../../../../src/engine/jobs';
+import { Jobs, type Crew } from '../../../../src/engine/jobs/queue';
 
 const made = (n: number, kb = 1) => ({ words: new Uint32Array(256 * kb).fill(n) });
 function room(limit = Infinity) {
@@ -19,12 +19,10 @@ it('keeps to its limit: what was wanted longest ago goes', async () => {
   for (const n of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) { await s.through(n, async () => made(1)); await s.settled(); }
   await s.through('a', async () => { throw new Error('it is there'); }); await s.settled(); await s.through('i', async () => made(1)); await s.settled();
   expect([...r.all.keys()].sort()).toEqual(['a', 'c', 'd', 'e', 'f', 'g', 'h', 'i']);
-  // One thing may not take the whole shelf.
   await s.through('big', async () => made(1, 3)); await s.settled(); expect(r.all.has('big')).toBe(false);
 });
 it('leaves nothing behind for a thing that another page has dropped', async () => {
   const r = room(), s = new Shelf(r); await s.through('a', async () => made(1)); await s.settled();
-  // Read here, dropped there, before the note of its use is written.
   const read = r.get; r.get = async n => { const x = await read(n); r.all.delete(n); return x; };
   await s.through('a', async () => { throw new Error('it is there'); }); await s.settled(); expect(await r.notes()).toEqual([]);
 });

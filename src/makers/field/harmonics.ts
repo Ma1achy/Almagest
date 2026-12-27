@@ -1,4 +1,4 @@
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import type { SubsurfaceDipole } from './records';
 
 const SQRT3 = Math.sqrt(3);
@@ -6,7 +6,7 @@ const SQRT6 = Math.sqrt(6);
 const SQRT10 = Math.sqrt(10);
 const SQRT15 = Math.sqrt(15);
 
-export function rotateZ(v: V3, angleRad: number): V3 {
+export function rotateZ(v: Vector3, angleRad: number): Vector3 {
   if (angleRad === 0) return v;
   const c = Math.cos(angleRad);
   const s = Math.sin(angleRad);
@@ -15,12 +15,12 @@ export function rotateZ(v: V3, angleRad: number): V3 {
 
 // source: Langel 1987 Geomagnetism vol. 1 ch. 4 IGRF Schmidt quasi-normalized Cartesian solid harmonics (n = 1..3), exact grad(Phi) with zero pole singularity and div(B) = 0
 export function evaluateGaussHarmonicsT(
-  pointBodyM: V3,
+  pointBodyM: Vector3,
   referenceRadiusM: number,
   gNt: readonly number[],
   hNt: readonly number[],
   maxDegree: 1 | 3,
-): V3 {
+): Vector3 {
   const x = pointBodyM[0];
   const y = pointBodyM[1];
   const z = pointBodyM[2];
@@ -136,7 +136,7 @@ export function evaluateGaussHarmonicsT(
 }
 
 // source: Jackson 1999 Classical Electrodynamics eq. 5.56 exact magnetic point dipole field B = (3*(m.d)*d / |d|^5 - m / |d|^3)
-export function evaluatePointDipoleT(pointM: V3, dipole: SubsurfaceDipole): V3 {
+export function evaluatePointDipoleT(pointM: Vector3, dipole: SubsurfaceDipole): Vector3 {
   const dx = pointM[0] - dipole.positionM[0];
   const dy = pointM[1] - dipole.positionM[1];
   const dz = pointM[2] - dipole.positionM[2];

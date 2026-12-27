@@ -1,13 +1,14 @@
-import type { V3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/light/sunlight';
 import { sat, scale } from '../../../../makers/land/noise';
-import { C } from '../../../../makers/land/planet-surfaces/height.ts';
-import { BRIGHT, onOld, painted, sortOf, type MadeSheet } from './index';
+import { HEIGHT_CHANNELS } from '../../../../makers/land/planet-surfaces/height.ts';
+import { BRIGHT, painted, sortOf, type MadeSheet } from './index';
+import { onOld } from '../../../../engine/things/site-place';
 import type { Matter, World } from '../ground/relief';
 import { madeWarmthK } from '../ground/surface-fields';
 
 export interface MadeNode { warmthK: number; lavaShare: number; lava: boolean; ch?: Float64Array; chOff: number }
 
-export function madeMatter(w: World, made: NonNullable<World['made']>, page: object, up: V3, h: number, tan: number, texel: number,
+export function madeMatter(w: World, made: NonNullable<World['made']>, page: object, up: Vector3, h: number, tan: number, texel: number,
   names: readonly string[], soil: Matter): MadeNode {
   const lava = ['lava', 'io', 'magma'].includes(String(sortOf(made.kind)));
   if (made.colour && 'c' in page && !painted(made)) {
@@ -22,7 +23,7 @@ export function madeMatter(w: World, made: NonNullable<World['made']>, page: obj
     }
     soil.share[names.length - 1] = Math.max(dark, 0);
     soil.loose = sat(1 - Math.min(1, tan * 0.8 + (g.rough > 0.35 ? 0.3 : 0)));
-    return { warmthK: madeWarmthK(made, dOld, ch, chOff), lavaShare: lava ? sat(ch[chOff + C.b]!) : 0, lava, ch, chOff };
+    return { warmthK: madeWarmthK(made, dOld, ch, chOff), lavaShare: lava ? sat(ch[chOff + HEIGHT_CHANNELS.b]!) : 0, lava, ch, chOff };
   }
   const { warm, sent } = page as { warm?: Float32Array; sent?: Float32Array };
   const warmthK = warm?.[4] ?? (lava ? 1200 : 200), lavaShare = lava ? sat((warmthK - 700) / 900) : 0;
@@ -39,4 +40,4 @@ export function madeMatter(w: World, made: NonNullable<World['made']>, page: obj
 }
 
 // source: radiative balance of dry cratered rock vs latitude
-export const dryRockWarmthK = (up: V3) => 150 + 100 * Math.sqrt(Math.max(0, 1 - up[2] * up[2])) ** 0.5;
+export const dryRockWarmthK = (up: Vector3) => 150 + 100 * Math.sqrt(Math.max(0, 1 - up[2] * up[2])) ** 0.5;

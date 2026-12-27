@@ -7,7 +7,7 @@ import {
   starsUnder,
   type Body,
   type StarSystem,
-  type V3,
+  type Vector3,
 } from '../../../universe/systems/record';
 import { HALF_PI, PI, TAU, asin, atan2, cos, dot3, sin } from './math';
 
@@ -92,7 +92,7 @@ export function skyOf(system: StarSystem, body: Body): ClimateSky | undefined {
   const lean = atan2(dot3(pole, q), dot3(pole, p));
   const tiltRad = HALF_PI - asin(dot3(pole, normal));
   const equinox = lean + HALF_PI;
-  const sunAtEquinox = p.map((v, i) => -(cos(equinox) * v + sin(equinox) * q[i]!)) as V3;
+  const sunAtEquinox = p.map((v, i) => -(cos(equinox) * v + sin(equinox) * q[i]!)) as Vector3;
   const turnToSun = atan2(dot3(sunAtEquinox, y), dot3(sunAtEquinox, x)) / TAU;
   const locked = body === host && body.locked;
   const heldTurn = body.locked && body.orbit ? body.orbit.phase + 0.5 : body.turn;

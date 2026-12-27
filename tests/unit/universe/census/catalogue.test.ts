@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ageAt, AGE_NOW, haloDensity, redshiftAt, RHO } from '../../../../src/universe/census/cosmos';
 import { probit, uniform } from '../../../../src/universe/census/chance';
-import { addLight, NB } from '../../../../src/universe/census/starlight';
+import { addLight, BAND_COUNT } from '../../../../src/universe/census/starlight';
 import { drawnParams } from '../../../../src/makers/galaxy/catalogue/census-drawn';
 import { arrivalAt, arrivals, colour, galaxy, haloPath, LAW, newPast, tablePath, TIMES, type Galaxy } from '../../../../src/universe/census/galaxy';
 import { pathOf, sampleSpace, showcase, trueDraw } from '../../../../src/universe/census/population';
@@ -39,10 +39,10 @@ describe('chance and light', () => {
     expect(probit(0.975)).toBeCloseTo(1.959964, 5); expect(probit(0.001)).toBeCloseTo(-3.090232, 5);
   });
   it('adds up: a history cut in pieces shines like the whole', () => {
-    const a = new Float64Array(NB), b = new Float64Array(NB);
+    const a = new Float64Array(BAND_COUNT), b = new Float64Array(BAND_COUNT);
     addLight(2, 0, 9e9, -0.2, a);
     for (const [x, y] of [[0, 3e6], [3e6, 2e8], [2e8, 9e9]]) addLight(2, x!, y!, -0.2, b);
-    for (let i = 0; i < NB; i++) expect(b[i]! / a[i]!).toBeCloseTo(1, 9);
+    for (let i = 0; i < BAND_COUNT; i++) expect(b[i]! / a[i]!).toBeCloseTo(1, 9);
   });
 });
 

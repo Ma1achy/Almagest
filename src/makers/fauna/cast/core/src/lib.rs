@@ -1,4 +1,3 @@
-//! Two questions: an animal of a cast, or the animal that a world and a seed give, at a moment, as fine as asked. The makers are the crates beside this file; nothing is made here.
 mod files;
 mod near;
 use body::{m::V, record::{parse, Line}, body::Who};
@@ -13,8 +12,6 @@ impl Out { fn u(&mut self, x: usize) { self.0.push(x as u32); } fn f(&mut self, 
 struct Kept { key: String, one: One }
 thread_local! { static KEPT: RefCell<Option<Kept>> = const { RefCell::new(None) }; static IN: RefCell<Vec<u8>> = const { RefCell::new(vec![]) }; static OUT: RefCell<Vec<u32>> = const { RefCell::new(vec![]) }; }
 
-/// `ask`: a first line `px= t= fine= g= animal=NAME`, then the lines of a cast. `land`: the ground as the cast's own land file has it, or nothing.
-/// Gives: x y z of its place, bearing, mass, number of points of the grown skin; whether the cast's camera aims at it, from where and to; how many materials, each 16 numbers; how many meshes, each: points, triangles, places, normals, uv, colours, corners, material of each triangle; how many runs of hair, each: number, material, then 16 words a hair.
 pub fn animal(ask: &str, land: &[f32]) -> Vec<u32> {
     let _ = body::FILES.set(files::text);
     let (head, text) = ask.split_once('\n').expect("a first line and a cast");
@@ -37,7 +34,6 @@ pub fn animal(ask: &str, land: &[f32]) -> Vec<u32> {
     let (fr, at, yaw, scale) = stands(&cast, l, &one, land, h.or("t", 0.0));
     let seen = cast.iter().find(|l| l.kind == "camera" && l.opt.get("aim").is_some_and(|q| q[0] == name)).and_then(|c| aimed(c, &one, &fr, at, yaw, scale));
     let eye = Eye { at: V::default(), to: V(1.0, 0.0, 0.0), tan: 1.0, w: 1.0, tall: 1.0, even: h.or("px", 0.01) };
-    // `bones=1`: the skeleton alone, `tone=` its colour
     let a = if n("bones", 0.0) > 0.0 { let t = l.list("tone").unwrap_or(vec![0.42, 0.34, 0.22]); Animal { mats: mats(&one.hide), sheets: dinosaurs::bones::sheets(one.body(), &fr, scale, 3, V(t[0], t[1], t[2])), ..Default::default() } } else { dress(&one, fr, &eye, &|p| p, scale, n("coarse", 1.0)) };
     let film = h.list("film").map(|f| moving(&cast, l, &one, land, h.or("t", 0.0), &f, seen.is_some(), &a));
     let mut o = out(&a, at, yaw, (one.mass * (scale as f64).powi(3)) as f32, one.beast.skin.m.p.len(), seen);
@@ -45,8 +41,6 @@ pub fn animal(ask: &str, land: &[f32]) -> Vec<u32> {
     KEPT.with(|k| *k.borrow_mut() = Some(Kept { key, one }));
     o
 }
-/// `film=SECONDS,FPS`: what carries this body through those seconds from the moment it was dressed for. How many moments and bones; for each moment and bone its start and three axes, in the body's own room at the first moment; then for every point of every mesh four bones and four shares, a byte each.
-/// Skin goes with the bones of the nearest point of the grown net; a feather, claw or eye whole, with those where it comes closest to the skin. `held`: the camera went with it, so it stays where it is.
 #[allow(clippy::too_many_arguments)]
 fn moving(cast: &[Line], l: &Line, one: &One, land: &[f32], t0: f32, film: &[f32], held: bool, a: &Animal) -> Vec<u32> {
     let n = (film[0] * film[1]).round() as usize;
@@ -68,7 +62,6 @@ fn moving(cast: &[Line], l: &Line, one: &One, land: &[f32], t0: f32, film: &[f32
     };
     for (k, s) in a.sheets.iter().enumerate() {
         if k == 0 || s.mat.first() == Some(&8) { for p in &s.m.p { share(&mut o, tree.nearest(*p).0); } continue; }
-        // pieces that hang together, by joining the ends of every edge
         let mut up: Vec<u32> = (0..s.m.p.len() as u32).collect();
         fn root(up: &mut [u32], mut i: u32) -> u32 { while up[i as usize] != i { up[i as usize] = up[up[i as usize] as usize]; i = up[i as usize]; } i }
         for q in &s.m.t { for e in [(q[0], q[1]), (q[1], q[2])] { let (x, y) = (root(&mut up, e.0), root(&mut up, e.1)); if x != y { up[x.max(y) as usize] = x.min(y); } } }
@@ -116,14 +109,11 @@ pub fn pelt(ask: &str, land: &[f32]) -> Vec<u32> {
 }
 struct Bred { key: String, a: creature_generator::Animal, k: creature_generator::kin::Kind }
 thread_local! { static BRED: RefCell<Option<Bred>> = const { RefCell::new(None) }; }
-/// `ask`: `world= seed= t= fine= hair= sift=1`: the animal that a world of the creature generator has for a seed, `t` seconds after the moment its sheets show it at; `sift`: the first drawing its filter lets through.
-/// Gives what `animal` gives, but: place, bearing and camera are nothing; each mesh begins with whether it also has, for each point, its place at rest, the way its covering lies and the size of its units, 7 numbers after the colours; colours are three numbers; materials: kind 50, colour 1, light let through, shine, then the covering's kind, size and depth.
 pub fn bred(ask: &str) -> Vec<u32> {
     use creature_generator::{kin, sheet, world::World};
     let _ = body::FILES.set(files::text);
     let h = &parse(&format!("ask x {ask}"), &|_| String::new())[0];
     let (wn, seed, fine, sift) = (h.text("world").expect("world="), h.or("seed", 1.0) as u64, h.or("fine", 3.0), h.or("sift", 1.0) > 0.0);
-    // A plant of the sheets of plants instead, as it stands in the world's wind at 3 s (main.rs, `plants`). Its cells grow finer where `fine` grows.
     if h.or("plant", 0.0) > 0.0 {
         use creature_generator::plant::{unpicked, Grown};
         let w = World::find(wn);
@@ -140,7 +130,6 @@ pub fn bred(ask: &str) -> Vec<u32> {
         Bred { key, a, k }
     });
     if h.or("rest", 0.0) > 0.0 || group == "person" { let o = sheets(&b.a.sheets(&b.a.b.bones.rest(), 0), b.k.mass, b.a.s.m.p.len(), Some((V(b.a.rig.com.0 as f32, 0.0, 0.0), V::default()))); BRED.with(|q| *q.borrow_mut() = Some(b)); return o; }
-    // Going over rough ground from a place at a speed (main.rs, `parade`); or on the spot of the sheets.
     let (go, film) = (h.num("go").map(|v| v as f64), h.list("film"));
     let rough = creature_generator::pic::Rough { high: h.or("rough", 0.07) as f64, seed: 4, slope: 0.0 };
     let land = |x: f64, y: f64| if go.is_some() { rough.at(x, y) } else { 0.0 };
@@ -198,7 +187,6 @@ fn grouped(group: &str, h: &Line, w: &creature_generator::world::World, seed: u6
         }
     }
 }
-/// As `moving` gives it: what carries a body of the generator through `n` moments; its bones are where the body is.
 fn carried(a: &creature_generator::Animal, fr: &[body::bones::Fr], s: &[creature_generator::pic::Sheet], n: usize, at: impl Fn(usize) -> Vec<body::bones::Fr>) -> Vec<u32> {
     assert!(fr.len() <= 256, "more bones than a byte can name");
     let mut o = Out(vec![]); o.u(n); o.u(fr.len());
@@ -212,7 +200,6 @@ fn carried(a: &creature_generator::Animal, fr: &[body::bones::Fr], s: &[creature
     let hard = a.b.hard(fr, 1.5).len();
     for (k, s) in s.iter().enumerate() {
         if k == 0 { for i in 0..s.p.len() { share(&mut o, i); } continue; }
-        // a sail goes point by point; a claw, an eye, a hair whole
         let own: Vec<usize> = if k <= hard || s.gloss == 0.12 { joined(s.p.len(), &s.t) } else { (0..s.p.len()).collect() };
         let mut best = vec![(0usize, f32::INFINITY); s.p.len()];
         for (p, r) in s.p.iter().zip(&own) { let q = tree.within(*p, best[*r].1); if q.1 < best[*r].1 { best[*r] = q; } }
@@ -220,7 +207,6 @@ fn carried(a: &creature_generator::Animal, fr: &[body::bones::Fr], s: &[creature
     }
     o.0
 }
-/// Of each point the first of the piece that it hangs together with, by joining the ends of every edge.
 fn joined(n: usize, t: &[[u32; 3]]) -> Vec<usize> {
     let mut up: Vec<u32> = (0..n as u32).collect();
     fn root(up: &mut [u32], mut i: u32) -> u32 { while up[i as usize] != i { up[i as usize] = up[up[i as usize] as usize]; i = up[i as usize]; } i }
@@ -247,7 +233,6 @@ fn sheets(s: &[creature_generator::pic::Sheet], mass: f64, points: usize, seen: 
     o.0
 }
 
-/// `ask`: `world= life= fam= seed= at= part=` and the other words of the generator's `scene`: an animal in its place with its kin behind, at a moment. `part`: 0 and on the animals, `soil`, `leaves`; all where they stand in the place, with its camera. By the lines of `scene` in main.rs.
 pub fn spot(ask: &str) -> Vec<u32> {
     use creature_generator::{dress, kin::*, place::*, rig::Act, sheet::dressed, world::World, Animal};
     use motion::m::hash;
@@ -270,7 +255,6 @@ pub fn spot(ask: &str) -> Vec<u32> {
     let secs = film.as_ref().map_or(t + 0.5, |f| t + f[0] as f64);
     let gap = 3.2 * size;
     let mut keep = vec![(0.0, 0.0, 1.5 * size), (gap, 1.3 * gap, 1.2 * size), (-1.2 * gap, 1.9 * gap, 1.2 * size), (0.0, -2.0 * size, 2.0 * size), (0.3 * size, 2.2 * size, 1.7 * size), (-0.6 * size, 4.6 * size, 2.0 * size), (-1.2 * size, 7.0 * size, 2.0 * size)];
-    // the sun finds the animal: nothing tall stands in that line
     let s = num("side", 160.0).to_radians();
     for i in 1..14 { let d = i as f64 * 1.5 * size; keep.push((d * s.cos(), d * s.sin(), 1.3 * size)); }
     let place = Spot::new(&wd, num("place", 1.0) as u64, half, &keep, num("many", 1.0), (num("lean", 0.0), 0.0));
@@ -354,7 +338,6 @@ pub fn grazer(ask: &str, net: &[f32]) -> Vec<u32> {
         for t in &g.f { o.0.extend(t); }
         o.0.extend(&g.m);
     }
-    // The hair has a material of its own, of kind 5.
     let of = k.mat.iter().position(|m| m.kind == 5.0).unwrap_or(0);
     let all = if h[4] > 0.0 { puts(true).count() } else { 0 };
     o.u(all);
@@ -366,39 +349,29 @@ pub fn grazer(ask: &str, net: &[f32]) -> Vec<u32> {
     o.0
 }
 
-/// Text of a record or of a cast.
 pub fn text(n: &str) -> Option<&'static str> { files::text(n) }
 
-/// Room for `n` bytes of a question.
 #[no_mangle] pub extern "C" fn room(n: usize) -> *mut u8 { IN.with(|b| { let mut b = b.borrow_mut(); b.clear(); b.resize(n + 4, 0); b.as_mut_ptr() }) }
 fn answer(o: Vec<u32>) -> usize { OUT.with(|b| { let n = o.len(); *b.borrow_mut() = o; n }) }
 #[no_mangle] pub extern "C" fn at() -> *const u32 { OUT.with(|b| b.borrow().as_ptr()) }
-/// Asks with `n` bytes of text and then `m` numbers, both written to the room; says how many words came.
 #[no_mangle] pub extern "C" fn grow(n: usize, m: usize) -> usize {
     let b = IN.with(|b| b.borrow().clone());
     let land: Vec<f32> = b[n..n + 4 * m].chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
     answer(animal(std::str::from_utf8(&b[..n]).unwrap(), &land))
 }
-/// As `grazer`: `n` bytes of text, then `m` numbers.
 #[no_mangle] pub extern "C" fn cousin(n: usize, m: usize) -> usize {
     let b = IN.with(|b| b.borrow().clone());
     let net: Vec<f32> = b[n..n + 4 * m].chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
     answer(grazer(std::str::from_utf8(&b[..n]).unwrap(), &net))
 }
-/// As `sea`.
 #[no_mangle] pub extern "C" fn swims(n: usize) -> usize { let b = IN.with(|b| b.borrow().clone()); answer(sea(std::str::from_utf8(&b[..n]).unwrap())) }
-/// As `grow`, for a cast of animals-2.
 #[no_mangle] pub extern "C" fn furred(n: usize, m: usize) -> usize {
     let b = IN.with(|b| b.borrow().clone());
     let land: Vec<f32> = b[n..n + 4 * m].chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
     answer(pelt(std::str::from_utf8(&b[..n]).unwrap(), &land))
 }
-/// Asks `bred` with `n` bytes of text.
 #[no_mangle] pub extern "C" fn breed(n: usize) -> usize { let b = IN.with(|b| b.borrow().clone()); answer(bred(std::str::from_utf8(&b[..n]).unwrap())) }
-/// Asks `spot` with `n` bytes of text.
 #[no_mangle] pub extern "C" fn stand(n: usize) -> usize { let b = IN.with(|b| b.borrow().clone()); answer(spot(std::str::from_utf8(&b[..n]).unwrap())) }
-/// Asks for a body of the air: `fine seed`, its record, its pose, how full its cells are and the names of its skins, one after another with a byte 1 between; `n` bytes. Gives points, triangles, then places, normals, places at rest, uv and
-/// share of a rib of each point, corners, and skin and slackness of each triangle.
 #[no_mangle] pub extern "C" fn aloft(n: usize) -> usize {
     let b = IN.with(|b| b.borrow().clone());
     let w: Vec<&str> = std::str::from_utf8(&b[..n]).unwrap().split('\u{1}').collect();
@@ -415,15 +388,12 @@ fn answer(o: Vec<u32>) -> usize { OUT.with(|b| { let n = o.len(); *b.borrow_mut(
     LAST.with(|l| *l.borrow_mut() = Some(s));
     answer(o.0)
 }
-/// As `moving` gives it: what carries a body of the air through the moments `at`, each a pose and how full its cells are. Films and cells are spanned between bones and have none of their own: each point takes, of the ten bones nearest
-/// to it, those four shares that bring it closest to where its maker puts it at eight of those moments.
 fn swaying(w: &[&str], seed: u64, fine: f32, s: &cloud_life::Shape, at: &[(&str, &str)]) -> Vec<u32> {
     use body::{body::{Body, Who}, bones::Fr};
     let b = Body::grow(w[1], &|_| String::new(), Who { seed, ..Who::default() });
     let mut fr: Vec<Vec<Fr>> = at.iter().map(|(p, _)| b.bones.pose(&b.pose_text(p))).collect();
     let mut long: Vec<f32> = b.bones.b.iter().map(|b| b.len.max(0.0)).collect();
     let apart = |fr: &[Fr], long: &[f32], p: V, j: usize| { let f = &fr[j]; let d = p - f.p; (d - f.a * d.dot(f.a).clamp(0.0, long[j])).len() };
-    // A byte names 256: of a net of cords with more, those stay that most points lie nearest to.
     if long.len() > 256 {
         let mut near = vec![0u32; long.len()];
         for p in s.m.p.iter().step_by(3) { near[(0..long.len()).min_by(|a, b| apart(&fr[0], &long, *p, *a).total_cmp(&apart(&fr[0], &long, *p, *b))).unwrap()] += 1; }
@@ -443,7 +413,6 @@ fn swaying(w: &[&str], seed: u64, fine: f32, s: &cloud_life::Shape, at: &[(&str,
         let mut share = vec![1.0f32];
         if looks.is_empty() { own.truncate(1); }
         else {
-            // where each bone alone would bring it, less where it is to be
             let off: Vec<Vec<V>> = own.iter().map(|&j| { let q = fr[0][j].local(*p - fr[0][j].p); looks.iter().map(|(k, to)| fr[*k][j].at(q.0, q.1, q.2) - to[i]).collect() }).collect();
             share = least(&off);
             if own.len() > 4 {
@@ -458,7 +427,7 @@ fn swaying(w: &[&str], seed: u64, fine: f32, s: &cloud_life::Shape, at: &[(&str,
     }
     o.0
 }
-/// Shares, none below nought and one together, that bring the sum of `off` nearest to nothing: by steps towards the best single one, each as far as it helps (Frank and Wolfe).
+/// source: Frank-Wolfe simplex projection
 fn least(off: &[Vec<V>]) -> Vec<f32> {
     let n = off.len();
     let g: Vec<Vec<f32>> = off.iter().map(|a| off.iter().map(|b| a.iter().zip(b).map(|(x, y)| x.dot(*y)).sum()).collect()).collect();
@@ -470,7 +439,6 @@ fn least(off: &[Vec<V>]) -> Vec<f32> {
         let best = (0..n).min_by(|a, b| to[*a].total_cmp(&to[*b])).unwrap();
         let worst = (0..n).filter(|k| w[*k] > 0.0).max_by(|a, b| to[*a].total_cmp(&to[*b])).unwrap();
         if now - to[best] < 1e-9 && to[worst] - now < 1e-9 { break; }
-        // towards the best, or away from the worst: whichever falls more
         if now - to[best] >= to[worst] - now || w[worst] > 0.999 || w.iter().filter(|x| **x > 0.0).count() < 2 {
             let all = now - 2.0 * to[best] + g[best][best]; let t = if all > 0.0 { ((now - to[best]) / all).clamp(0.0, 1.0) } else { 1.0 };
             for k in 0..n { w[k] *= 1.0 - t; to[k] = to[k] * (1.0 - t) + g[best][k] * t; } w[best] += t;
@@ -483,7 +451,6 @@ fn least(off: &[Vec<V>]) -> Vec<f32> {
     w.iter().map(|x| x / all).collect()
 }
 thread_local! { static LAST: RefCell<Option<cloud_life::Shape>> = const { RefCell::new(None) }; }
-/// Places on the last body of the air for guests: evenly over the area of skin number `of`, with u between lo and hi; place and way out of each (cloud-life/draw/src/lib.rs, `shape_seats`).
 #[no_mangle] pub extern "C" fn seats(of: u32, n: usize, seed: u32, lo: f32, hi: f32) -> usize {
     use body::m::*;
     let o = LAST.with(|l| { let l = l.borrow(); let s = l.as_ref().expect("a body first");
@@ -502,7 +469,6 @@ thread_local! { static LAST: RefCell<Option<cloud_life::Shape>> = const { RefCel
         o });
     answer(o.0)
 }
-/// The text of the file whose name stands in the room: a word with its length, then its bytes. No words: there is none.
 #[no_mangle] pub extern "C" fn read(n: usize) -> usize {
     let b = IN.with(|b| b.borrow().clone());
     answer(text(std::str::from_utf8(&b[..n]).unwrap()).map_or(vec![], |t| std::iter::once(t.len() as u32).chain(t.as_bytes().chunks(4).map(|c| { let mut q = [0; 4]; q[..c.len()].copy_from_slice(c); u32::from_le_bytes(q) })).collect()))

@@ -1,20 +1,13 @@
-/**
- * Fungi and the wood floors they stand in (cloud/fungi), and moss, lichen, algae and weeds on stone, shore, sand and snow (cloud/small-green): two programs run as wasm (fungi/, small-green/) behind one door, here only asked. A place is one scene of it with its keys, as its command line took them.
- * Metres on the scene's own axes; the program itself reckons in mm.
- */
+// source: cloud/fungi, cloud/small-green (metres here, mm in wasm)
 import { wasmCore } from '../../core/wasm';
 import { slow } from '../ground/slow';
 import type { OldSky } from './sites/places';
 
-/** Kinds of makers/flora/fungi/src/earth.rs `TWELVE`. */
 const KNOWN = ['fly-agaric', 'belted-bracket', 'honey', 'cep', 'chanterelle', 'inkcap', 'comb-tooth', 'coral', 'puffball', 'morel', 'elf-cup', 'yellow-brain', 'turkey-tail', 'night-bonnet'];
-/** Scenes by the name of the place: the words of the old command line. */
 export const FUNGI = {
   'f-agaric': 'agaric', 'f-shelf': 'shelf', 'f-tuft': 'tuft', 'f-found': 'found', 'f-slime': 'coat', 'f-lichens': 'coat on=rock',
   ...Object.fromEntries(KNOWN.map(k => [`f-near-${k}`, `near kind=${k}`])) as Record<`f-near-${string}`, string>,
-  // Imagined life: asked for by name, and each says so.
   'f-vaults': 'vaults imaginedLife=1', ...Object.fromEntries(['caller', 'comber', 'copper-weir', 'drifter', 'inn'].map(k => [`f-alien-${k}`, `alien kind=${k} imaginedLife=1`])) as Record<`f-alien-${string}`, string>,
-  // Small green. Its skins are cut for a picture this large.
   ...Object.fromEntries(['boulder', 'pool', 'band', 'desert', 'snow'].map(k => [`m-${k}`, `${k} w=1500 h=1000`])) as Record<`m-${string}`, string>,
 } satisfies Record<string, string>;
 export type FungiId = `${'f' | 'm'}-${string}`;
@@ -27,7 +20,6 @@ export const FUNGI_LIGHT: Readonly<Record<string, readonly [number, number, numb
   'f-vaults': [38, 47, 0.09], 'f-alien-caller': [155, 38, 0.2], 'f-alien-comber': [190, 22, 0.2], 'f-alien-copper-weir': [155, 22, 0.2], 'f-alien-drifter': [76, 22, 0.2], 'f-alien-inn': [170, 22, 0.2],
   'm-boulder': [188, 24, 0.14], 'm-pool': [150, 33, 0.12], 'm-band': [188, 24, 0.14], 'm-desert': [165, 11, 0.07], 'm-snow': [150, 20, 0.05],
 };
-/** The same as the places where things grow have it. */
 export const fungiSky = (id: FungiId): OldSky => { const [az, el, haze] = FUNGI_LIGHT[id]!; return { sun: [az, el], haze }; };
 /** How far such a place goes, m: the trees of a wood floor stand to 30 m. */
 export const FUNGI_REACH = 40;
@@ -37,9 +29,7 @@ const core = wasmCore<Core>('fungi', () => new URL('./fungi.wasm', import.meta.u
 const green = wasmCore<Core>('small-green', () => new URL('./small-green.wasm', import.meta.url), '57a94464dbfe');
 export const FUNGI_MAKER = `${core.version}.${green.version}`;
 const apart = slow<FungiTable>('fungi');
-/** On the page the first question has the scene built elsewhere. */
 export const fungiHere = (id: FungiId, onHere?: () => void): boolean => apart.here(id, onHere);
-/** The soil for the page: heights in squares of `n` by `n` points, each square four times as wide as the last, about the middle of the scene; it only has to keep a camera above the ground. */
 export interface FungiTable { n: number; wide: number[]; z: Float32Array[]; view: FungiView }
 export function fungiTable(id: FungiId): FungiTable { const n = 129, wide = [1.5, 6, 24, 96]; return { n, wide, view: fungiView(id), z: wide.map(w => { const p: number[] = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) p.push((i / (n - 1) - 0.5) * w, (j / (n - 1) - 0.5) * w); const g = fungiGround(id, p); return Float32Array.from({ length: n * n }, (_, k) => g[4 * k]!); }) }; }
 function fromTable({ n, wide, z }: FungiTable, points: ArrayLike<number>): Float32Array {
@@ -50,11 +40,9 @@ function fromTable({ n, wide, z }: FungiTable, points: ArrayLike<number>): Float
   }
   return out;
 }
-/** `whole`: with all that lies and stands there; else only its camera and soil. */
 function asked(id: FungiId, whole: boolean, points: ArrayLike<number> | null, f: (c: Core) => void): ArrayBuffer {
   const words = FUNGI[id as keyof typeof FUNGI];
   return (id.startsWith('m-') ? green : core).ask(c => {
-    // Asking for room may move the memory: its buffer is taken after.
     const put = (v: ArrayLike<number>) => { const at = c.room(v.length); new Float32Array(c.memory.buffer, at, v.length).set(v); };
     put([...words].map(l => l.charCodeAt(0))); if (whole) c.scene(); else c.light();
     if (points) put(points);
@@ -63,7 +51,7 @@ function asked(id: FungiId, whole: boolean, points: ArrayLike<number> | null, f:
 }
 const rows = <T>(b: ArrayBuffer, n: number, f: (at: (k: number) => number) => T): T[] => { const v = new Float32Array(b); return Array.from({ length: v.length / n }, (_, i) => f(k => v[i * n + k]!)); };
 type V3 = [number, number, number];
-export interface FungiView { eye: V3; look: V3; fov: number; /** The sun's height, and its way from x, degrees. */ sun: { heightDeg: number; fromXDeg: number }; /** Haze, scattering a metre. */ haze: number }
+export interface FungiView { eye: V3; look: V3; fov: number;   sun: { heightDeg: number; fromXDeg: number };   haze: number }
 const views = new Map<FungiId, FungiView>();
 export function fungiView(id: FungiId): FungiView { const got = apart.got(id); if (got) return got.view; let v = views.get(id); if (!v) { const a = new Float32Array(asked(id, false, null, c => c.about())), m = (k: number) => a[k]! / 1000; views.set(id, v = { eye: [m(0), m(1), m(2)], look: [m(3), m(4), m(5)], fov: a[6]!, sun: { heightDeg: a[7]!, fromXDeg: a[8]! }, haze: a[12]! * 1000 }); } return v; }
 /** A run of triangles of one mesh. mm on the mesh's own axes. `offMm`: by how much the three levels before its own are off. */
@@ -81,5 +69,4 @@ export function fungiThings(id: FungiId): { parts: FungiPart[]; copies: FungiCop
 }
 /** The soil at points x, y, m: height, m, and light sent back at 610, 550 and 465 nm, four numbers each. */
 export function fungiGround(id: FungiId, points: ArrayLike<number>): Float32Array { const got = apart.got(id); if (got) return fromTable(got, points); const v = new Float32Array(asked(id, false, Array.from(points, x => x * 1000), c => c.ground(points.length / 2))); for (let i = 0; i < v.length; i += 4) v[i]! /= 1000; return v; }
-/** A part at level 0 to 3, the last its maker's own mesh (makers/flora/fungi/src/door.rs `made`). */
 export function fungiMesh(id: FungiId, part: number, level: number): { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> } { const w = new Uint32Array(asked(id, true, null, c => c.made(part, level))), n = w[0]!; return { index: w.slice(1, 1 + n), words: w.slice(1 + n) }; }

@@ -1,4 +1,4 @@
-//! The coat: what grows where, which way it lies, how it clumps, what colours it. A coat record paints numbers onto the skin. From animals-2 on cloud/animals-2 540087f4c; its planting of single hairs stays there.
+//! source: cloud/animals-2 540087f4c
 use crate::body::{body::*, flesh::Tie, m::*, par, record::*};
 /// Numbers painted on every point of the skin. Lengths mm, thickness micrometres, density hairs in a square mm, lift degrees off the skin, pigments per hair radius.
 pub const KEYS: [&str; 24] = ["len", "thick", "dense", "wool", "wooldense", "lift", "curl", "clump", "eu0", "eu1", "eu2", "eu3", "ph0", "ph1", "ph2", "ph3", "white", "bare", "hide-r", "hide-g", "hide-b", "sag", "mud", "vary"];
@@ -6,11 +6,9 @@ pub type Paint = [f32; 24];
 pub fn key(k: &str) -> usize { KEYS.iter().position(|x| *x == k).unwrap_or_else(|| panic!("coat: no number called '{k}'")) }
 pub struct Coat { pub base: Paint, pub lines: Vec<Line>, pub pith: f32, pub murk: f32, pub along: f32, pub round: f32 }
 fn sets(l: &Line) -> Vec<(usize, f32)> { let mut o = vec![]; for (k, v) in &l.opt { match k.as_str() { "eu" | "ph" => { for i in 0..4 { let x = i as f32 / 3.0 * (v.len() - 1) as f32; let a = (x as usize).min(v.len().max(2) - 2); let g = |i: usize| v[i.min(v.len() - 1)].parse::<f32>().unwrap(); o.push((key(&format!("{k}{i}")), g(a) + (g(a + 1) - g(a)) * (x - a as f32))); } } "hide" => { for (i, c) in ["r", "g", "b"].iter().enumerate() { o.push((key(&format!("hide-{c}")), v[i].parse().unwrap())); } } "r" | "soft" | "rough" | "on" | "edge" | "turn" | "s" => {} _ => o.push((key(k), v[0].parse().unwrap_or_else(|_| panic!("coat line {}: {k}", l.no)))) } } o }
-/// One line's numbers laid into a paint.
 pub fn lay(l: &Line, p: &mut Paint) { for (i, v) in sets(l) { p[i] = v; } }
 impl Coat {
     pub fn read(text: &str, who: &Who) -> Coat { let lines = fit(&parse(text, &|_| String::new()), who); let mut base = [0.0; 24]; for l in lines.iter().filter(|l| l.kind == "all") { for (i, v) in sets(l) { base[i] = v; } } let c = lines.iter().find(|l| l.kind == "coat"); let g = |k: &str, d: f32| c.map(|c| c.or(k, d)).unwrap_or(d); Coat { base, pith: g("pith", 0.5), murk: g("murk", 2.0), along: g("along", 0.28), round: g("round", 0.35), lines } }
-    /// Paints the skin: `area BONES key=...` by the bones that carry it, then `spot NAME PATH r= soft= rough=` along paths, in order.
     pub fn paint(&self, b: &Body, s: &Skin) -> Vec<Paint> {
         let rest = b.bones.rest(); let mut o = vec![self.base; s.m.p.len()];
         for l in &self.lines { let set = if l.kind == "area" || l.kind == "spot" { sets(l) } else { vec![] }; match l.kind.as_str() {

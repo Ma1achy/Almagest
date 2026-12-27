@@ -1,10 +1,9 @@
-/** Matter near the line of the flight in the dark ages, on a lattice of 1 Mpc: what flows past there as hydrogen at 21 cm (cloud/early-universe flight.py, dark_frame). In a worker. */
+// source: cloud/early-universe flight.py (dark_frame)
 import { above } from '../../../universe/address/field';
 import { DARK, TAN } from './flight';
 
-/** Points along the line and across it, and the first of them. */
 export const DARK_SIZE = [336, 112, 112] as const, DARK_AT = [4040, 24, 24] as const, LAYERS = 26;
-export interface DarkMade { /** Density over `most`, 8 bits, across fastest. */ field: Int8Array<ArrayBuffer>; most: number; /** Spread of what one picture sums up, a frame each. */ spread: Float32Array<ArrayBuffer> }
+export interface DarkMade { /** Density over `most`, 8 bits, across fastest. */ field: Int8Array<ArrayBuffer>; most: number;   spread: Float32Array<ArrayBuffer> }
 /** Distance and weight of the layers a picture sums up, `gone` Mpc on. */
 export function layersOf(gone: number): [number, number][] {
   return Array.from({ length: LAYERS }, (_, s) => { const q = gone / 6, d = 6 + 74 * ((s + 1 - (q - Math.floor(q))) / LAYERS) ** 1.3; return [d, Math.exp(-((d / 60) ** 2)) * Math.min(1, (d - 6) / 6)]; });

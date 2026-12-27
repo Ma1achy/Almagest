@@ -12,7 +12,6 @@ it('the mountain in the pages stands behind the face, never before it, and is ab
   const w = wallsOf('valley')[0]!; let higher = 0, n = 0;
   for (let s = 1500; s < 5000; s += 250) {
     const f = wallAt('valley', 0, s, 0, 1, 10, 1, 60, 10), foot = [f[0]!, f[1]!], top = [...Array(60).keys()].reduce((q, j) => Math.max(q, f[j * WALL_POINT + 2]!), 0), far = 59 * WALL_POINT, way = [f[far]! - foot[0]!, f[far + 1]! - foot[1]!], l = Math.hypot(...way);
-    // Over the scree, which rightly lies before the foot: the face at each height, and the page a little before it.
     for (let j = 28; j < 45; j++) { const o = j * WALL_POINT, x = f[o]! - 6 * way[0]! / l, y = f[o + 1]! - 6 * way[1]! / l; n++; if (baseAt('valley', [x, y])[0]! > f[o + 2]! + 25) higher++; }
     expect(Math.max(...baseAt('valley', Array.from({ length: 80 }, (_, i) => [foot[0]! + way[0]! / l * i * 12, foot[1]! + way[1]! / l * i * 12]).flat()))).toBeGreaterThan(0.75 * top);
   }

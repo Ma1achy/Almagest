@@ -43,7 +43,6 @@ describe('composition field', () => {
 
 describe('nebular field', () => {
   it('weights lines into bands as lineBandFlux does', () => {
-    // A grid node: the table must equal the direct sum there (continuum aside).
     const iz = NEB_LOG_Z.indexOf(0), ia = 2, iu = 2;
     const oh = 8.69, age = 10 ** NEB_LOG_AGE[ia]!, u = NEB_LOG_U[iu]!;
     const l = nebularLines({ q: 1, log10U: u, oh, ageYr: age, neCm3: 100 });
@@ -74,7 +73,6 @@ describe('nebular field', () => {
       ${probe.match(/@compute[\s\S]*/)![0].replace(/probe_in\[i\]/, 'P[i]').replace('arrayLength(&probe_in)', `${states.length}u`).replace(/probe_out/g, 'result')}
     `.replace('const NEB_SOLAR_OH', `const P = array<vec4f, ${states.length}>(${states.map(s => `vec4f(${s.map(v => v.toFixed(6)).join(', ')})`).join(', ')});\nconst NEB_SOLAR_OH`)
       .replace(/u_neb\.units/g, 'u_neb_raw[1]').replace(/probe_hii/g, 'u_neb_raw[0]');
-    // The interpreter has no uniform structs from raw buffers: read the system state and units from storage.
     new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [comp, neb, u, out] });
     states.forEach(([oh, f, age, logU], i) => {
       const c = compSample(comp, oh!, f!), w = nebWeight(neb, oh!, age!, logU!);
@@ -113,7 +111,6 @@ describe('ionising photon fate', () => {
 describe('H II regions too small to draw', () => {
   it('gives the smooth remainder the Q-weighted U of its regions', () => {
     const u = meanLogU([{ q: 1e50, neCm3: 10 }, { q: 1e48, neCm3: 3.5 }]);
-    // At the edge -3 to -2.5; the table is read at the value of the grid's own shell with the same light per atom.
     expect(u).toBeGreaterThan(gridLogU(-3));
     expect(u).toBeLessThan(gridLogU(-2.5));
     void nebularRestUm;

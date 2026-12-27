@@ -1,4 +1,3 @@
-/** The example pictures: `npx vite-node tools/observe/examples.ts NAME OUT [small]`. Scenes are stand-ins (standins.ts); stars to V 6.5 are real, fainter ones made up in the right number. */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { GEAR, bayer, box, type Gear } from '../../src/observe/gear';
 import { night, townFrom, type Night, type Town } from '../../src/observe/sky/night';

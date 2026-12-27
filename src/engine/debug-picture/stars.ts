@@ -1,8 +1,9 @@
 import { cameraFocalPx, type CameraState } from '../../core/camera/state';
 import type { Frame } from '../../core/camera/frames';
-import type { GalaxyMade } from '../galaxy-work';
+import type { GalaxyMade } from '../web/galaxy-work';
 import { USE_GAS_FIELD } from '../../makers/galaxy/physics/galaxy-model';
-import { projectedFraction, StellarField } from '../../makers/galaxy/scene/stellar/footprint';
+import { StellarField } from '../../makers/galaxy/scene/stellar/footprint.gpu';
+import { projectedFraction } from '../../makers/galaxy/scene/stellar/projection';
 import { resolvedStarFracOf } from '../../makers/galaxy/scene/stellar/populations';
 import { CameraStarfieldRefiner } from '../../makers/galaxy/subsystems/stars/camera-starfield';
 import { tierBudgets } from '../../makers/galaxy/subsystems/disc-pattern';
@@ -28,7 +29,6 @@ export function starList(out: FlatScene, frame: number, records: Float32Array, c
 const OLD_STAR = 0xffffd8ad;
 const NEAR_STAR = 0xffa0a0ff;
 
-/** What an open galaxy shows before all of it is made: some of its own stars, at their places. */
 export class FlatFirstStars {
   constructor(private readonly places: Float32Array) {}
   get catalogue() { return this.places.length / 3; }
@@ -48,7 +48,7 @@ export class FlatStars {
   readonly dynamic: Float32Array;
   private readonly field = new StellarField();
   private readonly reserved: number;
-  /** How many stars every eye sees. */ readonly catalogue: number;
+    readonly catalogue: number;
   private readonly order: Uint32Array;
   private fixed?: { out: FlatScene; frame: number; first: number; end: number; pass: number; shown: number };
 
@@ -66,10 +66,9 @@ export class FlatStars {
     this.order = order;
   }
 
-  /** Nodes the last walk went through. */ visited = 0;
-  /** Most stars there is room for. */ get room() { return this.weights.length; }
+    visited = 0;
+    get room() { return this.weights.length; }
 
-  /** Cuts the one tree for this eye: the cells of the near stars, and with them those of the gas and dust. */
   select(camera: CameraState, boxes: boolean) {
     const { weights, dynamic } = this;
     const stats = this.stars.updateDynamicOctree(camera, dynamic, weights, 0, weights.length, boxes, undefined,
@@ -78,7 +77,6 @@ export class FlatStars {
     return stats;
   }
 
-  /** Of the stars that every eye sees at most so many, evenly among all. While their rows stand where the last pass left them they are not written again. */
   drawCatalogue(out: FlatScene, frame: number, most: number) {
     const { marks } = out, { fixed, data, base, order, catalogue } = this, shown = Math.min(most, catalogue), first = marks.count;
     if (fixed?.out === out && fixed.frame === frame && fixed.first === first && fixed.shown === shown && fixed.pass + 1 === marks.pass) {
@@ -96,12 +94,10 @@ export class FlatStars {
     this.fixed = { out, frame, first, end: marks.count, pass: marks.pass, shown };
   }
 
-  /** The near stars of one cell of the cut. */
   drawCell(out: FlatScene, frame: number, start: number, end: number) {
     starList(out, frame, this.dynamic, end - start, NEAR_STAR, undefined, this.weights, start);
   }
 
-  /** The rest of its light as points for this eye. */
   drawField(out: FlatScene, frame: number, camera: CameraState, most: number) {
     if (!USE_GAS_FIELD) return;
     const count = Math.min(most, this.field.project(this.data, camera, this.reserved));

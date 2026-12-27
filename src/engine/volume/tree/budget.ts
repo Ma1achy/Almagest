@@ -1,4 +1,4 @@
-import { RADIATIVE_SPLAT_3D_BYTES } from '../../../generated/abi';
+import { RADIATIVE_SPLAT_3D_BYTES } from '../../../generated/abi.gen';
 import { VT_STORED } from '../../../universe/web/lattice';
 import { VT_NODE_BYTES } from '../layout';
 

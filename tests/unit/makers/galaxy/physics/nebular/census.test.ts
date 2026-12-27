@@ -26,7 +26,6 @@ describe('laws of the chain', () => {
   it('grows regions without a jump, larger, thinner and fainter with age', () => {
     let last = 0;
     for (let t = 0.01; t < 9; t += 0.01) { const r = L.regionRadius(1e49, t, 10, L.cloudDensity(3e4), 1); expect(r).toBeGreaterThanOrEqual(last); expect(r - last).toBeLessThan(1.2); last = r; }
-    // Column inside a cloud is constant, so density falls as 1 / size.
     const a = L.regionRadius(1e48, 1, 100, 20, 1), b = L.regionRadius(1e50, 1, 100, 20, 1);
     expect(b).toBeGreaterThan(a);
     // Orion, about 1e49 photons/s and 0.3 Myr old in a 3e4 Msun cloud: a few pc.

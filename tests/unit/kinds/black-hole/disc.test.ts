@@ -10,8 +10,10 @@ import { bentTo } from '../../../../src/engine/light/lens/bend';
 import { RayTable } from '../../../../src/engine/light/lens/mass/table';
 import { tableDistance, turned } from '../../../../src/kinds/black-hole/distance';
 import { planckRows } from '../../../../src/engine/light/lens/sky/planck-rows';
-import { HEAD, ROW } from '../../../../src/kinds/black-hole/rows';
-import type { V3 } from '../../../../src/core/light/sunlight';
+import { compute } from '../../engine/shaders/compute';
+import disc from '../../../../src/kinds/black-hole/disc.wgsl?raw';
+import { HEAD, ROW, rowsWgsl } from '../../../../src/kinds/black-hole/rows';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
 import { unit } from '../../../body/poses';
 
 const SECOND = 1n << 32n, scene = fedHole(), hole = scene.spheres[0]!.hole!, bands: Bands = { channels: [[[.62, 1]], [[.55, 1]], [[.45, 1]]], z: 0 };
@@ -19,14 +21,39 @@ const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]
 let made: DiscTables, core: ArrayBuffer;
 beforeAll(async () => { const b = readFileSync(new URL('../../../../src/kinds/black-hole/hole-disc.wasm', import.meta.url)); core = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; useCore(core); made = await makeTables(hole.disc); }, 60_000);
 
+it('leaves gas and whole-disc readings out of the shipped bindings', () => {
+  const names = WebAssembly.Module.exports(new WebAssembly.Module(core)).map(entry => entry.name);
+  expect(names).not.toContain('disc_gas');
+  expect(names).not.toContain('disc_far');
+  expect(made).not.toHaveProperty('gas');
+  expect(made).not.toHaveProperty('far');
+});
+
+it('reads the circular orbit of gas from the disc rows', () => {
+  const velocity = compute(`
+    @group(0) @binding(2) var<storage, read> rows: array<vec4f>;
+    ${rowsWgsl}
+    ${disc.slice(disc.indexOf('fn hd_velocity'), disc.indexOf('fn hd_law'))}`, `
+    let v = hd_velocity(hole_disc_head(0u), given[i], 0.0);
+    for (var j = 0u; j < 3u; j++) { result[offset + j] = v[j]; }`, 3);
+  // source: Schwarzschild circular equatorial orbits, u^t = (1 - 3/r)^(-1/2), angular velocity = r^(-3/2).
+  const radii = new Float32Array([6, 12, 24]);
+  const out = velocity(radii, radii.length, made.rows());
+  radii.forEach((r, i) => {
+    expect(out[3 * i]).toBeCloseTo(1 / Math.sqrt(1 - 3 / r), 6);
+    expect(out[3 * i + 1]).toBe(0);
+    expect(out[3 * i + 2]! / out[3 * i]!).toBeCloseTo(r ** -1.5, 7);
+  });
+});
+
 describe('a black hole with a disc', () => {
   it('uses one table of paths over a step of distance, with the way it looks changed by the rest', () => {
     for (const r of [8, 61.3, 900]) expect(Math.abs(tableDistance(r) / r - 1)).toBeLessThan(.0101);
-    const eye: V3 = [0, 60, 5], fwd = unit([.1, -1, 0]), to = unit(eye.map(x => -x) as V3); expect(Math.acos(dot(turned(fwd, eye, 1.01), to)) * 1.01).toBeCloseTo(Math.acos(dot(fwd, to)), 9); expect(turned(fwd, eye, 1).every((x, i) => Math.abs(x - fwd[i]!) < 1e-12)).toBe(true);
+    const eye: Vector3 = [0, 60, 5], fwd = unit([.1, -1, 0]), to = unit(eye.map(x => -x) as Vector3); expect(Math.acos(dot(turned(fwd, eye, 1.01), to)) * 1.01).toBeCloseTo(Math.acos(dot(fwd, to)), 9); expect(turned(fwd, eye, 1).every((x, i) => Math.abs(x - fwd[i]!) < 1e-12)).toBe(true);
   });
   it('takes its colour from the Planck law at its own heat, shifted by its motion and the hole, and from nothing else', () => {
     const rows = planckRows(bands), i = 700, T = 300 * 1e6 ** (i / 2047); [.62, .55, .45].forEach((um, c) => expect(Math.exp(rows[4 * i + c]!) / radiance(T, um)).toBeCloseTo(1, 4));
-    made.bands(bands); const l = 60, a = 5 * Math.PI / 180, eye = [0, l * Math.cos(a), l * Math.sin(a)], ray = (x: number, y: number) => { const f = [0, -Math.cos(a), -Math.sin(a)], u = [0, -Math.sin(a), Math.cos(a)], d = unit([0, 1, 2].map(k => f[k]! + (k ? 0 : -x) + y * u[k]!) as V3); return [...eye, ...d, 1e5]; };
+    made.bands(bands); const l = 60, a = 5 * Math.PI / 180, eye = [0, l * Math.cos(a), l * Math.sin(a)], ray = (x: number, y: number) => { const f = [0, -Math.cos(a), -Math.sin(a)], u = [0, -Math.sin(a), Math.cos(a)], d = unit([0, 1, 2].map(k => f[k]! + (k ? 0 : -x) + y * u[k]!) as Vector3); return [...eye, ...d, 1e5]; };
     const side = (s: number) => { const o = made.look(Array.from({ length: 64 }, (_, k) => ray(s * (.14 + .1 * (k % 8) / 8), .004 * (Math.floor(k / 8) - 4))).flat()), t = [0, 0, 0]; for (let k = 0; k < 64; k++) for (let c = 0; c < 3; c++) t[c]! += o[4 * k + c]!; return t; };
     const left = side(-1), right = side(1), near = left[1]! > right[1]! ? left : right, away = near === left ? right : left;
     expect(near[1]! / away[1]!).toBeGreaterThan(3); expect(near[2]! / near[0]!).toBeGreaterThan(1.2 * away[2]! / away[0]!);

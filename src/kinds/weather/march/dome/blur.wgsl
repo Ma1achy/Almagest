@@ -1,4 +1,3 @@
-// The next level of the sky's dome: four texels to one.
 @group(0) @binding(0) var from_: texture_2d<f32>;
 @group(0) @binding(1) var to: texture_storage_2d<rgba16float, write>;
 @compute @workgroup_size(8, 8) fn blur(@builtin(global_invocation_id) g: vec3u) {

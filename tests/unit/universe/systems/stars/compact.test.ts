@@ -28,7 +28,6 @@ describe('compact stars', () => {
   it('a burst crosses the star in two and a half seconds; a strong one lifts its atmosphere', () => { expect(burstAge(.55, false)!.burnt).toBeCloseTo(.8075, 9); expect(burstAge(2.4, true)!.swell).toBeCloseTo(5.5, 6); expect(burstAge(2.4, false)!.swell).toBe(0); expect(burstAge(12, true)!.swell).toBe(0); expect(burstAge(61, true)).toBeNull(); });
   it('the shader gets the study\'s numbers', () => {
     const s = ball('magnetar-flare'), r = neutronRows(s, 3, view, HARD, 0n); expect(compactness(s)).toBeCloseTo(1.4766 * 1.4 / 12, 3); expect(at(r, 'x', 'ball')).toBe(3);
-    // Where each band meets the electrons' turning: 6.1, 4.0 and 2.8 radii in the study.
     expect(at(r, 'ring', 'r')).toBeCloseTo(6.1, 0); expect(at(r, 'ring', 'g')).toBeCloseTo(4, 1); expect(at(r, 'ring', 'b')).toBeCloseTo(2.8, 0); expect(at(r, 'plasma', 'size')).toBeCloseTo(2.7, 5); expect(at(r, 'edge', 'b')).toBeCloseTo(.8, 5); expect(at(r, 'count', 'points')).toBe(140);
     const p = COMPACTS['magnetar-flare'].compact; for (const q of skinOf(p, p.plasma!, 1)) expect(Math.hypot(...q)).toBeGreaterThan(1.02); expect(patchSize(p.plasma!, 3)).toBeLessThan(1.05);
     const j = neutronRows(ball('pulsar-j0030'), 0, view, HARD, 0n); expect(at(j, 'heat', 'caps')).toBe(2); expect(at(j, 'z', 'turn')).toBeCloseTo(2 * Math.PI * 12000 * 205 / 299792458 / Math.sqrt(1 - 2 * compactness(s)), 4); expect(at(j, 'edge', 'fire')).toBe(0);

@@ -1,6 +1,5 @@
-// The sea from inside: a ray through water in place of air, to the surface from below or to the floor (sea.wgsl has the light in it). From makers/alien-seas/core/planet-ocean/src/dive/trace.rs (cloud/alien-seas-2). Lengths in m.
-// An eye over the waves pays one comparison a ray.
-var<private> deep_own: f32 = 0.5;   // where in its steps this pixel looks
+// source: cloud/alien-seas-2 planet-ocean/src/dive/trace.rs; m
+var<private> deep_own: f32 = 0.5;
 fn deep_eye(up: vec3f) -> bool {
   if (air.water[0].w < 0.5) { return false; }
   var wave = 0.0;
@@ -9,7 +8,7 @@ fn deep_eye(up: vec3f) -> bool {
 }
 fn deep_light(f: Fall, up: vec3f) -> DeepLight {
   var o: DeepLight;
-  o.sky = f.open / PI_L;   // the lamps that hang in the water are asked there, not at its surface
+  o.sky = f.open / PI_L;
   for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) {
     let c = dot(f.ways[k], up);
     let into = refract(-f.ways[k], up, 1.0 / WATER_N);
@@ -20,7 +19,6 @@ fn deep_light(f: Fall, up: vec3f) -> DeepLight {
   }
   return o;
 }
-// What a ray under water meets, before any light is asked for (life). at: 0 open water, 1 the surface, 2 the floor; end: m to it; n, sd: the surface's mean normal from below, and the spread of the slopes not drawn.
 struct Dive { up: vec3f, deep: f32, rise: f32, end: f32, at: u32, hit: LandHit, n: vec3f, sd: f32 }
 fn deep_dive(b: Ball, eye: vec3f, d: vec3f, id: vec2u, half2: f32, r_px: f32, cos_t: f32) -> Dive {
   let up = normalize(eye);
@@ -28,7 +26,6 @@ fn deep_dive(b: Ball, eye: vec3f, d: vec3f, id: vec2u, half2: f32, r_px: f32, co
   let keeps = deep_keeps();
   let deep = max(-living.eye.x, 0.0);
   let rise = dot(d, up);
-  // As far as anything is seen through it.
   var end = min(9.0 / max(min(keeps.r, min(keeps.g, keeps.b)), 0.01), 400.0);
   var at = 0u;
   var hit = LandHit();
@@ -40,7 +37,6 @@ fn deep_dive(b: Ball, eye: vec3f, d: vec3f, id: vec2u, half2: f32, r_px: f32, co
   let x = vec2f(living.east.w, living.north.w);
   let run = vec2f(dot(d, living.east.xyz), dot(d, living.north.xyz));
   if (rise > 0.001) {
-    // Up to the wave that is there: twice from the last guess.
     var t = deep / rise;
     if (living.waves == 1u && t < 2.0 * end) { for (var i = 0u; i < 3u; i++) { t = max((deep + moved(x + run * t, max(t / view.focal, 0.01)).x) / rise, 0.001); } }
     if (t < end) { end = t; at = 1u; }
@@ -61,8 +57,6 @@ fn deep_dive(b: Ball, eye: vec3f, d: vec3f, id: vec2u, half2: f32, r_px: f32, co
   o.sd = sqrt(0.5 * left);
   return o;
 }
-// The surface from below: the sky pressed into a circle, and outside it the water mirrored. The slopes that are not drawn, as three faces round the mean one.
-// back: the share a face mirrors, bounced: the way of that; q: the way out through it; asks: the sky's own table would do for its colour, but the clouds and the low light want the march, once.
 struct DeepFace { back: f32, bounced: vec3f, q: vec3f, asks: bool }
 fn deep_face(D: Dive, d: vec3f, i: u32) -> DeepFace {
   let up = D.up;
@@ -85,7 +79,6 @@ fn deep_face(D: Dive, d: vec3f, i: u32) -> DeepFace {
   }
   return o;
 }
-// Light that one such face sends down the ray. haze, cloud: on its way out, where they were asked for.
 fn deep_out(l: DeepLight, f: Fall, D: Dive, face: DeepFace, haze: Haze, cloud: Mirrored) -> vec3f {
   var o = vec3f(0.0);
   if (face.back < 1.0) {
@@ -94,7 +87,6 @@ fn deep_out(l: DeepLight, f: Fall, D: Dive, face: DeepFace, haze: Haze, cloud: M
       sky = haze.light;
       if (cloud.place < 1e29) { sky = cloud.light + cloud.veil * haze.light; }
     }
-    // The suns' discs, as wide as the slopes smear them.
     for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) {
       let wide = 0.0033 + 1.2 * D.sd + 1.0 / view.focal;
       let g = 1.0 - dot(face.q, f.ways[k]);
@@ -105,7 +97,6 @@ fn deep_out(l: DeepLight, f: Fall, D: Dive, face: DeepFace, haze: Haze, cloud: M
   if (face.back > 0.003) { o += face.back / 3.0 * deep_all(l, 0u, 0.0, max(-dot(face.bounced, D.up), 0.02)); }
   return o;
 }
-// The ray whole: what it meets (surface: the light of the surface; lie: the matter of the floor), and the water before it.
 fn deep_done(b: Ball, l: DeepLight, D: Dive, lie: Lie, d: vec3f, surface: vec3f) -> Alive {
   let up = D.up; let hit = D.hit; let end = D.end;
   let keeps = deep_keeps();

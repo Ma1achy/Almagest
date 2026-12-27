@@ -1,7 +1,6 @@
 // Reflectance spectra, Planck light, eye colours, and how light leaves rough ground.
 import { type V3, clamp, dot, sat } from './core.ts';
 
-/** Wavelengths of the tables, micron. */
 const L = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2];
 /** Reflectance typed from memory of library spectra (PRIOR); scale set where a measured albedo is known. */
 export const SPECTRA = {
@@ -47,7 +46,6 @@ export const SIGMA = 5.670374e-8;
 
 export { VISIBLE, cie, eye } from '../../../src/makers/land/history/minerals.ts';
 
-// ---- how ground reflects. All return radiance over irradiance on a surface facing the light, times pi.
 /** Hapke's law for soil: w single scattering, backward lobe, surge B0 and width hs. mu0, mu cosines, g phase angle.
  *  Form after Hapke 1981-2002, from memory. Checked: reciprocity, and the lunar phase curve in the tests. */
 const H = (x: number, w: number) => (1 + 2 * x) / (1 + 2 * x * Math.sqrt(1 - w));
@@ -57,7 +55,6 @@ export function hapke(w: number, mu0: number, mu: number, g: number, B0 = 1.6, h
   const B = B0 / (1 + Math.tan(Math.min(g, 3.1) / 2) / hs);
   return w / 4 * mu0 / (mu0 + mu + 1e-6) * ((1 + B) * P + H(mu0, w) * H(mu, w) - 1);
 }
-/** Single-scattering share that gives normal albedo-like reflectance r at 30 degrees (i = 30, e = 0). Newton by bisection. */
 export function hapkeW(r: number): number {
   let a = 0, b = 0.9999;
   for (let i = 0; i < 22; i++) { const m = (a + b) / 2; if (hapke(m, 0.866, 1, 0.5236) / 0.866 < r) a = m; else b = m; }
@@ -73,7 +70,6 @@ export function lambda(cos: number, sigma: number): number {
   return a > 1.6 ? 0 : (1 - 1.259 * a + 0.396 * a * a) / (3.535 * a + 2.181 * a * a);   // Walter et al. 2007 fit, PRIOR
 }
 const Q = [-1.7320508, 0, 1.7320508], QW = [1 / 6, 2 / 3, 1 / 6];
-/** Mean over slopes too small to draw: `law(mu0, mu)` is a flat facet's radiance factor. n mean normal, var slope variance per axis. */
 export function rough(n: V3, t: V3, b: V3, l: V3, v: V3, sigma2: number, law: (mu0: number, mu: number) => number): number {
   const ml = dot(n, l), mv = Math.max(dot(n, v), 0.02);
   if (sigma2 < 4e-4) return ml > 0 ? law(ml, mv) : 0;
@@ -82,12 +78,12 @@ export function rough(n: V3, t: V3, b: V3, l: V3, v: V3, sigma2: number, law: (m
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
     const x = Q[i]! * s, y = Q[j]! * s, k = 1 / Math.sqrt(1 + x * x + y * y), fl = (ml - x * lt - y * lb) * k, fv = (mv - x * vt - y * vb) * k, w = QW[i]! * QW[j]!;
     if (fv <= 0) continue;
-    const area = w * fv / k; seen += area;                                // facets count by the area they show
+    const area = w * fv / k; seen += area;
     if (fl > 0) sum += area * law(fl, fv);
   }
   if (seen <= 0) return 0;
   const cl = Math.max(ml, 0.0);
-  return sum / seen * (1 / (1 + lambda(Math.max(cl, 0.01), s)));          // facets in shadow of their neighbours
+  return sum / seen * (1 / (1 + lambda(Math.max(cl, 0.01), s)));
 }
 export const lambert = (mu0: number) => mu0;
 export { sat };

@@ -1,11 +1,6 @@
-/**
- * Smooth grids of whole numbers in few bits: each value is told as its difference from the plane through its three neighbours, by a coder that learns how large those are where the ground is as rough as here
- * (an adaptive range coder; probabilities of 12 bits). One step of the coder stands for one yes or no; the same steps write and read.
- */
 const TOP = 2 ** 24, ONE = 4096, RATE = 5, CLASSES = 20, ROUGH = 14;
 const model = () => ({ size: new Uint16Array(ROUGH * CLASSES).fill(ONE / 2), sign: new Uint16Array(ROUGH).fill(ONE / 2), high: new Uint16Array(CLASSES * 4).fill(ONE / 2) });
 type Step = (p: Uint16Array | null, i: number, bit: number) => number;
-/** `v`: the grid, filled as it is read or known when it is written. */
 function through(v: Int32Array, wide: number, step: Step): void {
   const m = model();
   for (let i = 0; i < v.length; i++) {
@@ -29,7 +24,6 @@ export function unpackGrid(bytes: Uint8Array, wide: number, high: number): Int32
   });
   return v;
 }
-/** For the tool that writes such files. */
 export function packGrid(values: ArrayLike<number>, wide: number): Uint8Array {
   const out: number[] = []; let low = 0, range = 0xffffffff, cache = 0, held = 1;
   const shift = () => { if (low < 0xff000000 || low > 0xffffffff) { const carry = low > 0xffffffff ? 1 : 0; let c = cache; do { out.push(c + carry & 255); c = 255; } while (--held); cache = Math.floor(low / TOP) & 255; } held++; low = low % TOP * 256; };

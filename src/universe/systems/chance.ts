@@ -1,19 +1,16 @@
-/** Numbers by address: value = f(key, stream, index, draw). No state and no order, so a new draw never changes an old one. Same bits everywhere (det.ts). */
 import { pcg4d } from '../../core/random/rng';
 import * as det from '../det';
 import { tape } from '../../core/tape';
 
-export const S = { stars: 1, giant: 2, inner: 3, outer: 4, planet: 5, orbit: 6, spin: 7, moon: 8, ring: 9, belt: 10, comet: 11, air: 12, plane: 13, dead: 14, twin: 15 } as const;
-const NAMES = ['', ...Object.keys(S)];
+export const STREAM_IDS = { stars: 1, giant: 2, inner: 3, outer: 4, planet: 5, orbit: 6, spin: 7, moon: 8, ring: 9, belt: 10, comet: 11, air: 12, plane: 13, dead: 14, twin: 15 } as const;
+const NAMES = ['', ...Object.keys(STREAM_IDS)];
 
 export class Chance {
   constructor(readonly lo: number, readonly hi = 0) {}
-  /** Evenly in (0, 1), neither end included. */
   u(stream: number, index = 0, draw = 0): number {
     const v = (pcg4d(this.lo, this.hi, (stream << 20 | index) >>> 0, draw >>> 2)[draw & 3]! + .5) / 4294967296;
     return tape ? tape.draw('system.' + NAMES[stream], this.lo + ':' + this.hi + ':' + index + ':' + draw, v) : v;
   }
-  /** Of the normal distribution, by its inverse (Acklam's fit, 1e-9). */
   n(stream: number, index = 0, draw = 0): number { return normal(this.u(stream, index, draw)); }
   child(stream: number, index: number): Chance { const w = pcg4d(this.lo, this.hi, (stream << 20 | index) >>> 0, 0xc0de); return new Chance(w[0], w[1]); }
 }
@@ -33,17 +30,15 @@ export function poisson(u: number, mean: number, most = 64): number {
   return k;
 }
 export const rayleigh = (u: number, sigma: number) => sigma * Math.sqrt(-2 * det.log(1 - u));
-/** dN / dln x goes as x^slope between the ends. */
 export const power = (u: number, lo: number, hi: number, slope: number) => {
   if (Math.abs(slope) < 1e-9) return lo * det.pow(hi / lo, u);
   const a = det.pow(lo, slope), b = det.pow(hi, slope);
   return det.pow(a + u * (b - a), 1 / slope);
 };
 export const ten = (x: number) => det.exp(x * 2.302585092994046);
-export const lg = (x: number) => det.log(x) / 2.302585092994046;
+export const log10Deterministic = (x: number) => det.log(x) / 2.302585092994046;
 export const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 export const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-/** Angle with this cosine, 0 to pi: halving, so that every machine gives the same bits. */
 export function acos(c: number): number {
   let lo = 0, hi = Math.PI;
   for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (det.cos(m) > c) lo = m; else hi = m; }

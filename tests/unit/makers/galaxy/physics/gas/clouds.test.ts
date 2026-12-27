@@ -13,8 +13,6 @@ it('retains each resolved rank and location as the cloud pool grows', () => {
   const a = cloudCatalogue(field, 512, p.seed);
   expect(a.length).toBe(512);
   expect(a).toEqual(cloudCatalogue(field, 1024, p.seed).slice(0, 512));
-  // Ranks are ordered by cumulative abundance. Raw masses can cross
-  // when adjacent ranks belong to different environments.
   for (const [i, c] of a.entries()) {
     const law = spectrum(smoothstep01(.35, .95, c.ridge), Infinity);
     expect(c.sigmaV).toBeGreaterThan(0);

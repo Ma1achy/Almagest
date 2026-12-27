@@ -1,12 +1,10 @@
 import { vi } from 'vitest';
-import type { BareAnswer, BareMessage, BareRequest, Opening } from '../../../../src/engine/choice';
-import type { Destination } from '../../../../src/session/bare/address';
+import type { BareAnswer, BareMessage, BareRequest, Opening } from '../../../../src/engine/frame/choice';
+import type { Destination } from '../../../../src/session/workers/address';
 import { localWorkers } from './flight';
 
-/** Of the web only the tiles that the eye is in. */
 vi.mock('../../../../src/session/web/reach', async original => ({ ...await original<typeof import('../../../../src/session/web/reach')>(), REACH: [0, 0, 0, 0, 0, 0, 0] }));
 
-/** The page's worker on this thread, with one maker beside it that has no thread of its own either. */
 export async function pageWorker(destination: Destination) {
   const replies: BareMessage[] = [], waiting: (() => void)[] = [];
   const scope = {
@@ -29,7 +27,6 @@ export async function pageWorker(destination: Destination) {
     }
   };
   const { opened } = await next((m): m is { opened: Opening } => 'opened' in m);
-  // Its makers and their clocks have a turn between two pictures.
   const ask = async (request: BareRequest) => { await new Promise(done => setTimeout(done, 0)); scope.onmessage({ data: request }); return next((m): m is BareAnswer => 'reading' in m); };
   return { opened, ask };
 }

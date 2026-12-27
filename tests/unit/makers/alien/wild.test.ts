@@ -1,9 +1,8 @@
-/** Alien lands met on generated worlds (src/makers/alien/wild): drawn by needs from the one seed of a world's imagined life, moved within the old makers' plans, and nothing at all without that seed. */
 import { describe, expect, it } from 'vitest';
 import { withLife } from '../../../../src/universe/common';
 import { makeSystem } from '../../../../src/universe/systems/make';
 import { livingPlanet } from '../../../../src/kinds/planet/living/of-body';
-import type { Planet } from '../../../../src/kinds/planet/living/record';
+import type { Planet } from '../../../../src/engine/worlds/living/record';
 import type { Here } from '../../../../src/kinds/planet/living/ground/causes';
 import { claim, fitting, groundOf, holdsAt, landFrom, landOf, meets, plansOf, suits, taken } from '../../../../src/makers/alien/wild/claim';
 import { LANDS, NEEDS, within } from '../../../../src/makers/alien/wild/needs';

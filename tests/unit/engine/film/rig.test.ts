@@ -20,7 +20,6 @@ it('composes a new rig through the same compiler', () => {
   expect(device.stock.id).toBe('trix');
   expect(filmParameters({id, cdPerUnit: 1e-4, skyCd: 1e-3, seconds: 1, fNumber: 10, automatic: false,
     tracking: true, crop: 1, frame: 3}, 64, 48)).toHaveLength(4096);
-  // Swapping back lands on the named device, not a composed copy.
   expect(swap(rigOf(id), 'lens', 'fd50').id).toBe('trix');
 });
 
@@ -47,7 +46,6 @@ it('explains incompatible stages and offers the nearest valid rig', () => {
   expect(instax.blocked[0]!.message).toMatch(/Instax Mini instant film.*Instax Mini 12/);
   expect(instax.fix).toEqual({lens: 'instax_mini_60', body: 'instax_mini12', stock: 'instax_mini', reader: 'print'});
   expect(rigOf('instax_mini')).toEqual(instax.fix);
-  // Leaky bodies take ordinary roll film.
   expect(valid({lens: 'holga_60', body: 'holga', stock: 'portra', reader: 'scan'})).toBe(true);
 });
 

@@ -1,26 +1,23 @@
-// The bodies and their large-scale maps. `macro` holds everything that varies over tens of km and more;
-// it is smooth, so fine pages interpolate it from a few points.
-import { type V3, Rand, clamp, cross, dot, fbm, hash4, mix, noise, sat, sector, fromSector, smooth, su, sv, unit, add, scale } from '../planet-surfaces/core.ts';
+import { type Vector3, Rand, clamp, cross, dot, fbm, hash4, mix, noise, sat, sector, fromSector, smooth, faceU, faceV, unit, add, scale } from '../planet-surfaces/core.ts';
 import { type ClimateIn, balance, type Climate, windEast, zonalRain, zonalT } from '../planet-surfaces/climate.ts';
 import { type CraterLaw, exposure } from './craters.ts';
 
 export type Kind = 'earth' | 'mars' | 'moon' | 'ice' | 'lava' | 'ocean' | 'rock';
 export interface World {
   kind: Kind; name: string; R: number; g: number; seed: number;
-  /** Sea level is height 0 where there is a sea. */ sea: boolean; wind: number;
-  star: { T: number; flux: number; radius: number };       // starlight W/m2 at the body; angular radius, rad
-  craters: CraterLaw | null; age: number;                  // oldest surface, Gyr
-  top: number; bottom: number;                             // height bounds, m
+    sea: boolean; wind: number;
+  star: { T: number; flux: number; radius: number }; // starlight W/m2 at the body; angular radius, rad
+  craters: CraterLaw | null; age: number; // oldest surface, Gyr
+  top: number; bottom: number; // height bounds, m
   climate?: ClimateIn; zonal?: Climate; rain?: Float32Array[]; plates?: Plate[]; shift?: number;
-  axis: V3;                                                // Mars: low pole of the dichotomy; lava: toward the star
+  axis: Vector3;
 }
-/** Fields of `macro`, by index. */
-export const F = { h: 0, relief: 1, T: 2, rain: 3, n1: 4, sand: 5, flood: 6, aux: 7 } as const;
+export const WORLD_FIELDS = { h: 0, relief: 1, T: 2, rain: 3, n1: 4, sand: 5, flood: 6, aux: 7 } as const;
 export const FIELDS = 8;
-interface Plate { c: V3; w: V3; land: number }
+interface Plate { c: Vector3; w: Vector3; land: number }
 
 const SUN = { T: 5772, flux: 1361, radius: 0.00465 };
-const base = { sea: false, wind: 0, axis: [0, 0, 1] as V3 };
+const base = { sea: false, wind: 0, axis: [0, 0, 1] as Vector3 };
 export const WORLDS: Record<Kind, World> = {
   earth: { ...base, kind: 'earth', name: 'Earth-like', R: 6.371e6, g: 9.81, seed: 21, sea: true, wind: 7, star: SUN, craters: null, age: 0.3, top: 9000, bottom: -11000,
     climate: { flux: 1361, tilt: 0.409, A: 203.3, B: 2.09, D: 0.6, ocean: 0.71, clouds: 0.6, spin: 1 } },
@@ -33,9 +30,9 @@ export const WORLDS: Record<Kind, World> = {
     climate: { flux: 1500, tilt: 0.3, A: 215, B: 2.0, D: 0.55, ocean: 1, clouds: 0.62, spin: 0.8 } },
   rock: { ...base, kind: 'rock', name: 'Small irregular body', R: 9000, g: 0.006, seed: 3, star: SUN, craters: { g: 0.5, ice: false, mars: false, wear: 0.6, dmin: 0 }, age: 3.6, top: 9000, bottom: -6000 },
 };
-export const relief = (g: number) => 9.81 / g;          // h g = constant: ceilings scale by this
+export const relief = (g: number) => 9.81 / g;
 
-const warpV = (d: V3, f: number, a: number, s: number): V3 => {
+const warpV = (d: Vector3, f: number, a: number, s: number): Vector3 => {
   const q = scale(d, f); let x = 0, y = 0, z = 0, k = 1;
   for (let o = 0; o < 3; o++, k *= 2) { x += noise(q[0] * k, q[1] * k, q[2] * k, s + o) / k; y += noise(q[0] * k + 31, q[1] * k, q[2] * k, s + 7 + o) / k; z += noise(q[0] * k, q[1] * k + 17, q[2] * k, s + 13 + o) / k; }
   return unit([d[0] + a * x, d[1] + a * y, d[2] + a * z]);
@@ -52,7 +49,7 @@ function makePlates(w: World): Plate[] {
 
 /** Ridges, trenches and mountain belts at one place. Speeds in cm/yr, lengths in m. */
 const tect = { land: 0, age: 0, belt: 0, trench: 0, rift: 0 };
-function tectonics(w: World, d: V3): void {
+function tectonics(w: World, d: Vector3): void {
   const P = w.plates!, q = warpV(d, 3.1, 0.07, w.seed + 40), W = P.map(p => Math.acos(clamp(dot(p.c, q), -1, 1)));
   let i = 0; for (let j = 1; j < P.length; j++) if (W[j]! < W[i]!) i = j;
   let ws = 1, land = P[i]!.land, age = 120, belt = 0, trench = 0, rift = 0;
@@ -62,18 +59,18 @@ function tectonics(w: World, d: V3): void {
     const b = (W[j]! - W[i]!) / 2 * w.R; if (b > 4e6) continue;
     const e = Math.exp(-b / 2.5e5); ws += e; land += e * P[j]!.land;
     const n = unit(add(P[j]!.c, scale(P[i]!.c, -1))), vj = cross(P[j]!.w, d);
-    const close = (dot(vi, n) - dot(vj, n)) * 6;                       // cm/yr, positive when they meet
+    const close = (dot(vi, n) - dot(vj, n)) * 6; // cm/yr, positive when they meet
     if (close < 0) { age = Math.min(age, b / (Math.max(-close, 0.7) / 2 * 1e4)); rift = Math.max(rift, Math.exp(-((b / 6e4) ** 2)) * sat(-close / 3)); }
     else { belt += sat(close / 6) * Math.exp(-(((b - 2.2e5) / 2.6e5) ** 2)); trench = Math.max(trench, sat(close / 3) * Math.exp(-((b / 5e4) ** 2))); }
   }
   tect.land = land / ws; tect.age = age; tect.belt = Math.min(belt, 1.2); tect.trench = trench; tect.rift = rift;
 }
-const continent = (w: World, d: V3) => {
+const continent = (w: World, d: Vector3) => {
   tectonics(w, d);
   return 0.9 * (tect.land - 0.45) + 0.55 * fbm(d, 1.1, 1, 0.72, 0.002, w.seed + 60);
 };
 
-function earthHeight(w: World, d: V3): { h: number; belt: number; land: number } {
+function earthHeight(w: World, d: Vector3): { h: number; belt: number; land: number } {
   const c = continent(w, d) - w.shift!, land = smooth(-0.12, 0.05, c);
   const old = Math.max(0, noise(d[0] * 5, d[1] * 5, d[2] * 5, w.seed + 71)) * Math.max(0, 1 - Math.abs(noise(d[0] * 3, d[1] * 3, d[2] * 3, w.seed + 70)) * 2.2);
   const belt = land * Math.min(1.1, tect.belt * 1.15 + 0.22 * old + 0.03);
@@ -83,7 +80,7 @@ function earthHeight(w: World, d: V3): { h: number; belt: number; land: number }
   return { h: mix(floor, shelf, land), belt, land };
 }
 
-const N = 96;                                                          // rain map: 6 x 96 x 96
+const N = 96;
 export function prepare(w: World): World {
   if (w.rain || w.shift !== undefined) return w;
   if (w.climate) w.zonal = balance(w.climate);
@@ -91,16 +88,16 @@ export function prepare(w: World): World {
   w.plates = makePlates(w);
   const r = new Rand(99), v: number[] = [];
   for (let i = 0; i < 6000; i++) v.push(continent(w, r.dir()));
-  v.sort((a, b) => a - b); w.shift = v[Math.floor(0.71 * v.length)]! ;       // 71 % sea
+  v.sort((a, b) => a - b); w.shift = v[Math.floor(0.71 * v.length)]! ;
   const hm: Float32Array[] = [], P: Float32Array[] = [];
   for (let f = 0; f < 6; f++) { const m = new Float32Array(N * N); for (let k = 0; k < N * N; k++) m[k] = earthHeight(w, faceDir(f, k)).h; hm.push(m); }
-  const H = (d: V3) => mapAt(hm, d);
+  const H = (d: Vector3) => mapAt(hm, d);
   for (let f = 0; f < 6; f++) {
     const m = new Float32Array(N * N);
     for (let k = 0; k < N * N; k++) {
       const d = faceDir(f, k), e = windEast(d[2], w.climate!.spin), east = unit([-d[1] + 1e-9, d[0], 0]);
       let wet = 0, ws = 0, high = 0; const h0 = Math.max(0, H(d));
-      for (let s = 1; s <= 8; s++) {                                    // air arrives from upwind: seas load it, ranges dry it
+      for (let s = 1; s <= 8; s++) {
         const q = unit(add(d, scale(east, -e * s * 0.055)));
         const hq = H(q), ww = Math.exp(-s / 4) * Math.exp(-Math.max(0, high - 900) / 900);
         wet += ww * (hq < 0 ? 1 : 0.12); ws += Math.exp(-s / 4); high = Math.max(high, hq - h0 * 0.5);
@@ -113,20 +110,19 @@ export function prepare(w: World): World {
   w.rain = P;
   return w;
 }
-function faceDir(f: number, k: number): V3 {                           // gnomonic, for this small map only
+function faceDir(f: number, k: number): Vector3 {
   const u = ((k % N) + 0.5) / N * 2 - 1, v = (Math.floor(k / N) + 0.5) / N * 2 - 1, s = f & 1 ? -1 : 1;
   return unit(f < 2 ? [s, u, v] : f < 4 ? [v, s, u] : [u, v, s]);
 }
-function mapAt(m: Float32Array[], d: V3): number {
+function mapAt(m: Float32Array[], d: Vector3): number {
   const f = sector(d), w = Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2]));
-  const x = clamp((su / w + 1) / 2 * N - 0.5, 0, N - 1.001), y = clamp((sv / w + 1) / 2 * N - 0.5, 0, N - 1.001), i = Math.floor(x), j = Math.floor(y), a = m[f]!;
+  const x = clamp((faceU / w + 1) / 2 * N - 0.5, 0, N - 1.001), y = clamp((faceV / w + 1) / 2 * N - 0.5, 0, N - 1.001), i = Math.floor(x), j = Math.floor(y), a = m[f]!;
   return mix(mix(a[j * N + i]!, a[j * N + i + 1]!, x - i), mix(a[j * N + N + i]!, a[j * N + N + i + 1]!, x - i), y - j);
 }
 void fromSector;
 
-const at = (seed: number, k: number): V3 => new Rand(hash4(k, 3, 1, seed)).dir();
-/** Large-scale state at a direction. */
-export function macro(w: World, d: V3, o: Float64Array, i = 0): void {
+const at = (seed: number, k: number): Vector3 => new Rand(hash4(k, 3, 1, seed)).dir();
+export function macro(w: World, d: Vector3, o: Float64Array, i = 0): void {
   const s = w.seed; let h = 0, rel = 0, T = 250, rain = 0, n1 = exposure(w.age), sand = 0, flood = 0, aux = 0;
   switch (w.kind) {
     case 'earth': {
@@ -139,7 +135,7 @@ export function macro(w: World, d: V3, o: Float64Array, i = 0): void {
       const q = warpV(d, 2.2, 0.16, s), side = dot(q, w.axis), low = smooth(0.03, 0.17, side - 0.12);
       h = mix(1800, -3900, low) + mix(500, 180, low) * fbm(d, 0.7, 1, 0.8, 0.02, s + 5);
       n1 = exposure(mix(3.85, 3.25, low)); rel = mix(0.16, 0.02, low);
-      const b = unit([-0.62, -0.75, 0.12]), a = Math.acos(clamp(dot(d, b), -1, 1));               // bulge and shields
+      const b = unit([-0.62, -0.75, 0.12]), a = Math.acos(clamp(dot(d, b), -1, 1));
       const bulge = Math.exp(-((a / 0.62) ** 2)); h += 5600 * bulge; n1 = mix(n1, exposure(2.6), smooth(0.25, 0.7, bulge)); rel *= 1 - 0.8 * smooth(0.2, 0.7, bulge);
       const [e1, e2] = [unit(cross([0, 0, 1], b)), unit(cross(b, unit(cross([0, 0, 1], b))))];
       const V: [number, number, number, number][] = [[-0.46, 0.3, 15500, 0.088], [-0.05, -0.12, 11500, 0.062], [0.03, 0.05, 10500, 0.058], [0.12, 0.22, 11000, 0.064], [-0.1, 0.62, 5200, 0.12]];
@@ -150,7 +146,6 @@ export function macro(w: World, d: V3, o: Float64Array, i = 0): void {
           h += Math.min(cone, H * (1 - 0.14) ** 0.85) - cal; n1 = mix(n1, exposure(0.6), smooth(1.1, 0.95, t)); rel *= smooth(0.9, 1.2, t);
         }
       }
-      // one great rift, running away from the bulge along a gentle arc
       const p = unit(cross(b, unit(add(e1, scale(e2, -0.12))))), along = Math.atan2(dot(d, unit(cross(p, b))), dot(d, b)), wob = 0.016 * noise(d[0] * 9, d[1] * 9, d[2] * 9, s + 55) + 0.008 * noise(d[0] * 23, d[1] * 23, d[2] * 23, s + 56);
       const off = Math.asin(clamp(dot(d, p), -1, 1)) + wob, half = 0.028 * smooth(0.3, 0.55, along) * smooth(1.32, 0.9, along) * (1 + 0.45 * noise(along * 9, 0.5, 0.5, s + 57));
       const bite = half > 0.001 ? 0.0032 * noise(d[0] * 90, d[1] * 90, d[2] * 90, s + 65) + 0.0016 * Math.abs(noise(d[0] * 260, d[1] * 260, d[2] * 260, s + 66)) : 0, cut = half > 0.001 ? smooth(half + 0.0035, half - 0.0055, Math.abs(off) + bite) : 0;
@@ -169,7 +164,7 @@ export function macro(w: World, d: V3, o: Float64Array, i = 0): void {
       aux = smooth(1.0, 1.25, c); h = 130 * fbm(d, 0.35, 1, 0.8, 0.03, s + 5) - 90 * aux; T = 50 + 52 * (1 - d[2] * d[2]) ** 0.125; rel = 1; flood = smooth(-0.4, 1.4, noise(d[0] * 1.6, d[1] * 1.6, d[2] * 1.6, s + 6)); break;
     }
     case 'lava': {
-      const mu = dot(d, w.axis), day = w.star.T * Math.sqrt(w.star.radius);           // sub-star temperature of a black, airless ground
+      const mu = dot(d, w.axis), day = w.star.T * Math.sqrt(w.star.radius);
       T = Math.max(day * Math.max(mu + 0.03, 0) ** 0.25 * 0.985, 45);
       h = 900 * fbm(d, 0.8, 1, 0.75, 0.02, s + 5) + 250 * noise(d[0] * 11, d[1] * 11, d[2] * 11, s + 4);
       rel = 0.12 + 0.3 * smooth(0.4, 1.4, noise(d[0] * 4, d[1] * 4, d[2] * 4, s + 6));
@@ -182,7 +177,6 @@ export function macro(w: World, d: V3, o: Float64Array, i = 0): void {
     }
     case 'ocean': h = -12000; T = zonalT(w.zonal!, d[2]) + 2.5 * noise(d[0] * 4, d[1] * 4, d[2] * 4, s + 90); rain = zonalRain(d[2], 0.8); break;
     case 'rock': {
-      // long ellipsoid with a waist, as a height over the mean sphere
       const [a, b, c] = [1.75, 0.92, 0.8], r = 1 / Math.hypot(d[0] / a, d[1] / b, d[2] / c);
       const waist = 1 - 0.2 * Math.exp(-(((d[0] * r - 0.12) / 0.42) ** 2)), l = r * waist * (1 + 0.075 * fbm(d, 1.1, 1, 0.9, 0.05, s + 5));
       h = w.R * 0.82 * l - w.R; rel = 1; T = 250; break;

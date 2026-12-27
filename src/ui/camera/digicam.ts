@@ -69,7 +69,7 @@ export class Digicam {
   get profile() { return this.hands.profile; }
   get hand(): 'keys' | 'pad' | 'touch' { const d = this.hands.device; return d === 'mouse' ? 'keys' : d; }
   sign(id: string): string { const b = hintFor(this.profile.all(id), this.hand === 'touch' ? 'keys' : this.hand); return b ? words(b, this.layout, this.family) : ''; }
-  /** One is in the menu, outside every universe. */ get outside() { return !!this.menu?.shown; }
+    get outside() { return !!this.menu?.shown; }
   touch() { if (this.outside && !this.page) this.page = this.menu!.root(); this.onTouch?.(); }
   tick() {
     const warn = this.universe?.warns()[0] ?? '';

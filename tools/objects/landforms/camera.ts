@@ -1,5 +1,3 @@
-// From linear light to a picture: veiling glare of a real lens, then a film-like curve with the colour kept in the highlights' fall-off.
-/** A share `k` of all light spread over a wide skirt (three box-blurred scales), energy conserved apart from the frame's edge. */
 export function glare(a: Float32Array, W: number, H: number, k = 0.045): void {
   const s = 4, w = Math.ceil(W / s), h = Math.ceil(H / s), lo = new Float32Array(w * h * 3);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let j = 0; j < 3; j++) { let v = 0, c = 0; for (let q = 0; q < s; q++) for (let p = 0; p < s; p++) { const X = x * s + p, Y = y * s + q; if (X < W && Y < H) { v += a[(Y * W + X) * 3 + j]!; c++; } } lo[(y * w + x) * 3 + j] = v / c; }

@@ -1,9 +1,3 @@
-// Two flights, drawn from the catalogue alone. Raw rgb24 frames go to standard output, for ffmpeg.
-//   node film.mjs group SCENE.json FROM TO FRAMES W H         from one large galaxy of a group to its neighbour
-//   node film.mjs out   SCENE.json FROM TO FRAMES W H         from beside a home galaxy to first light, clock stopped at home
-// Add a file name at the end: the tiles of the flight are read from it, or written to it when it is not there yet.
-// No frame may flash: a galaxy that moves is drawn as its streak; one that would cross the picture in a few frames gives
-// its light to the even mean instead. Each frame's mean brightness goes to standard error for the test.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { addressRow, mpcOf, openCatalogue, placeOf } from '../../../src/universe/catalogue';
 import { ageAt, ETA_NOW, zAtChi } from '../../../src/universe/time/cosmology';
@@ -61,7 +55,6 @@ const planck = (T: number): Vec3 => { const band = [0.1539, 0.2316, 0.355, 0.468
 
 for (let n = from; n < to; n++) {
   const t = n / (frames - 1), { p, look } = pose(t), next = pose(t + 1 / (frames - 1)), cam = cameraOf(look, up, fov, W, H), cam2 = cameraOf(next.look, up, fov, W, H), d0 = len(sub(p, home)), z = mode === 'out' ? Math.max(0, zAtChi(d0)) : 0, aCam = 1 / (1 + z), step = len(sub(next.p, p)), img = new Float32Array(3 * W * H);
-  // tiles cannot follow at top speed, and nothing single can be seen then: the list ends as galaxies turn into mean light
   const single = 1 - smooth(2, 5, step);
   let listed = 0;
   if (single > 0 && z < 12) {
@@ -70,17 +63,14 @@ for (let n = from; n < to; n++) {
       const d = p.map((x, a) => v.getInt32(i * ENTRY_BYTES + 4 * a, true) - x + e.offset[3 * i + a]!) as Vec3, a = onto(cam, d), b = onto(cam2, sub(d, sub(next.p, p)));
 
             const r = s.recordNow(addressRow(e, i), e.eta[i]!), size = 2 * r.galaxy.radius / 1000 / (1 + r.galaxy.z) / len(d) * (1 + z) * cam.scale;
-      // what moves by less than its own size needs no streak to be seen, and may not vanish as it goes by
       const m: [number, number] = a && b && size < 60 ? [b[0] - a[0], b[1] - a[1]] : [0, 0], fade = single * (1 - smooth(1, 3.5, Math.hypot(...m) / (W / 25 + size))) * smooth(0, 1, 2.5 * (cut - e.rank[i]!));
       if (fade <= 0.002) continue;
       listed++;
       draw(img, cam, r, d, Math.min(1, 1 / (1 + r.galaxy.z) / aCam), aCam, 0.75, m, fade);
     }
   }
-  // mean light along the line of sight, from the camera out: the faint, and all once they race
   const mean: Vec3 = [0, 0, 0], tiny = 1 / (4 * Math.PI) / cam.scale ** 2 * cam.scale ** 2;
   for (let q = 0, dr = 60; q < 200; q++) { const r = (q + 0.5) * dr, zz = zAtChi(d0 + r); if (zz > 18) break; const a = 1 / (1 + zz), ratio = Math.min(1, a / aCam), g = glow(zz), k = (1 - smooth(7, 18, zz)) ** 2 * tiny * dr * ratio ** 4 / a ** 2 / cam.scale ** 2; for (let c = 0; c < 3; c++) mean[c]! += k * g[c]! * ratio ** (1.2 * (2 - c) / 2) * (1 - 0.35 * single); }
-  // first light: black body at 2.7255 (1 + z), the exposure closing as it brightens like an eye that adapts
   const T = 2.7255 * (1 + z), body = planck(T), bright = Math.max(...body), seen = bright > 0 ? smooth(560, 1500, T) ** 2 * 5 : 0, light = (mode === 'group' ? 2.5e5 : 4e5) * (1600 / W) ** 2;
   for (let o = 0; o < img.length; o += 3) for (let c = 0; c < 3; c++) img[o + c]! += mean[c]! + (seen ? seen * light * body[c]! / bright : 0);
   const out = develop(img, light);

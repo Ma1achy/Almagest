@@ -1,8 +1,7 @@
-// Far galaxies as points (engine/points/galaxies.ts): the same light, from the same place, as rows of the sky.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import types from '../../../../src/engine/points/splat-types.wgsl?raw';
-import { metaArchetype, metaProvenance } from '../../../../src/generated/abi';
+import { metaArchetype, metaProvenance } from '../../../../src/generated/abi.gen';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, Word } from '../../../../src/makers/galaxy/types';
 import type { Vec3 } from '../../../../src/universe/interface';
 import { asPoint, FAMILY_GALAXY, OF_THE_SKY, pointRecords, shares, type PointFrame } from '../../../../src/engine/points/galaxies';
@@ -12,7 +11,6 @@ import { fluxOf, galaxyAt } from '../fixtures';
 const BASE = 5000, WAVES = [.65, .55, .45], NONE = new Set<string>();
 const AXES: [Vec3, Vec3, Vec3] = [[0, 1, 0], [0, 0, 1], [1, 0, 0]], frame: PointFrame = { axes: AXES, middle: [3, -2, 5], unitMpc: .0047, reach2: 22000 ** 2 };
 const view = (focal: number): View => ({ width: 640, height: 400, focal, rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], axes: AXES, eye: [3, -2, 5] });
-/** Ahead of that view, `mpc` away and a little aside. */
 const ahead = (mpc: number, key = '9/0/0/0/0', z = 0) => galaxyAt([3 - mpc, -2 + .001 * mpc, 5], key, { z });
 
 it('keeps a galaxy\'s light and colours while it grows from a point to a disc', () => {

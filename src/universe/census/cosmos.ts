@@ -74,7 +74,6 @@ export function haloDensity(logM: number, z: number) {
   const nu2 = 0.707 * (1.686 / (s * growth(z))) ** 2;
   return 0.3222 * Math.sqrt(2 * nu2 / Math.PI) * (1 + det.pow(nu2, -0.3)) * det.exp(-nu2 / 2) * RHO / det.pow(10, logM) * slope * Math.LN10;
 }
-/** Clustering of haloes against matter (Sheth & Tormen). */
 export function haloBias(logM: number, z: number) {
   const nu2 = 0.707 * (1.686 / (sigma(logM) * growth(z))) ** 2;
   return 1 + (nu2 - 1) / 1.686 + 0.6 / (1.686 * (1 + det.pow(nu2, 0.3)));

@@ -3,9 +3,8 @@ import { ALL_SCENARIOS } from '../../../../src/makers/galaxy/presets/index';
 import { generateProceduralSplats } from '../../../../src/makers/galaxy/presets/procedural/index';
 import { stellarPattern } from '../../../../src/makers/galaxy/subsystems/stars/stellar-pattern';
 import { starLayerFace } from '../../../../src/makers/galaxy/physics/stellar/layers';
-import { NearGroups } from '../../../../src/makers/galaxy/subsystems/near/groups';
+import { NearGroups } from '../../../../src/makers/galaxy/subsystems/near/groups.gpu';
 
-// The frame works on contexts a worker sent: plain data, no methods. One throw there drops the graphics device.
 it.each(['star_bright', 'artefact_trail', 'gz2_merger', 'layered_lensed_merger', 'deep_field', 'jellyfish_rps'])('draws %s from the worker\'s copy', (id) => {
   const scene = generateProceduralSplats(ALL_SCENARIOS.find(s => s.id === id)!.params);
   for (const ctx of [scene.structureCtx, ...(scene.galaxies ?? []).map(g => g.ctx)]) {

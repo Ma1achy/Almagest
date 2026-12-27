@@ -8,7 +8,6 @@ import { steps } from '../../../../../src/universe/time/clock';
 import OLD from '../motion.json';
 
 const half = (h: number) => { const e = h >> 10 & 31, m = h & 1023; return (h & 0x8000 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : m * 2 ** -24); };
-/** What swarm.wgsl adds up, a pixel at a time, seen from straight above. */
 function laid(rows: Float32Array, n: number, pool: ReturnType<typeof poolOf>, w: number, h: number): Float64Array {
   const sum = new Float64Array(3 * w * h);
   for (let k = 0; k < n; k++) {

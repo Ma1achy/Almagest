@@ -2,15 +2,15 @@ import { openWeb } from '../web/open';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, widened, type CameraState } from '../../../../src/core/camera/state';
 import { STORE } from '../../../../src/core/math/cube';
-import { at, childFrame, PC_PER_KM } from '../../../../src/core/camera/frames';
-import { TURN_ROOM, type BareAnswer, type BareRequest } from '../../../../src/engine/choice';
+import { positionAt, childFrame, PC_PER_KM } from '../../../../src/core/camera/frames';
+import { TURN_ROOM, type BareAnswer, type BareRequest } from '../../../../src/engine/frame/choice';
 import { DEBUG } from '../../../../src/engine/config/debug-overlay';
-import { Jobs } from '../../../../src/engine/jobs';
+import { Jobs } from '../../../../src/engine/jobs/queue';
 import { pageMaker } from '../../../../src/kinds/planet/land/page/maker';
 import type { PageJob } from '../../../../src/kinds/planet/land/page/work';
-import { openAddress } from '../../../../src/session/bare/address';
+import { openAddress } from '../../../../src/session/workers/address';
 import { FlatBodies } from '../../../../src/session/bodies';
-import { OpenGalaxies } from '../../../../src/session/bare/galaxies';
+import { OpenGalaxies } from '../../../../src/session/galaxy/galaxies';
 import { BareSelection } from '../../../../src/session/selection';
 import { OpenUniverse } from '../../../../src/session/world';
 import { keyOf } from '../../../../src/universe/catalogue/index';
@@ -85,7 +85,6 @@ it('has the stars of an eye that turned on while the answer was made', async () 
     const [x, y, z] = [0, 3, 6].map(k => r[k]! * d[0]! + r[k + 1]! * d[1]! + r[k + 2]! * d[2]!) as [number, number, number];
     return Math.abs(x) * focal < (shift - z) * camera.width / 2 && Math.abs(y) * focal < (shift - z) * camera.height / 2;
   };
-  /** The stars that this eye sees of those that were chosen. */
   const seen = (camera: CameraState) => {
     const { marks: { count, stride, words, floats }, spaces } = world.out, found = new Set<string>();
     for (let i = 0; i < count * stride; i += stride) {
@@ -102,7 +101,6 @@ it('has the stars of an eye that turned on while the answer was made', async () 
     const lost = [...whole].filter(p => !before.has(p)), wide = widened(eye(0), room);
     return { lost: lost.length, whole: whole.size, within: lost.filter(p => sees(wide, p.split('/').map(Number))).length };
   };
-  // From inside, near stars are kept all round. From outside a list is cut at the edges of the view.
   expect(lacking(inside, 5, TURN_ROOM)).toMatchObject({ lost: 0, within: 0 });
   expect(lacking(outside, 2, TURN_ROOM)).toMatchObject({ lost: 0, within: 0 });
   expect(lacking(outside, 10, TURN_ROOM).within).toBe(0);
@@ -118,7 +116,7 @@ it('asks the crew for named ground patches once, nearest first, and takes their 
   const camera = defaultCamera(100, 100);
   camera.mode = 'fly';
   camera.flyPos = [0, 0, 0];
-  camera.place = { at: at(ground, [0, 0, 2e6]), flyPos: camera.flyPos };
+  camera.place = { at: positionAt(ground, [0, 0, 2e6]), flyPos: camera.flyPos };
   const request: BareRequest = {
     address: 'home', time: SECOND, viewChanged: true, measure: true, debug: { ...DEBUG },
     frames: { scene: frames.scene, known: [system, ground] }, camera,

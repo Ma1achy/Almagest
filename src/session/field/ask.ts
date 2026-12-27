@@ -4,8 +4,7 @@ import type { FieldRequest } from '../../search/field/service';
 
 export type AskField = (request: FieldRequest) => Promise<FieldPage>;
 
-/** Pages of the register from the thread that samples it, begun with the first page asked. */
-export function fieldAsker(make = () => new Worker(new URL('../../search/worker.ts', import.meta.url), { type: 'module' })): AskField {
+export function fieldAsker(make = () => new Worker(new URL('../../search/find.worker.ts', import.meta.url), { type: 'module' })): AskField {
   let worker: Worker | undefined, next = 1;
   const waits = new Map<number, { yes(page: FieldPage): void; no(error: Error): void }>();
   const begin = () => {

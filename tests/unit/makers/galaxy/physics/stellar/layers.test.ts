@@ -4,7 +4,7 @@ import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/pr
 import { PRESETS } from '../../../../engine/views/measured';
 import { evalYoungMidplaneZ } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
 import { verticalAt } from '../../../../../../src/makers/galaxy/physics/gas/flow/vertical';
-import { buildGasMaps } from '../../../../../../src/makers/galaxy/physics/dust/gas/maps';
+import { gasMaps } from '../dust/gas/maps';
 import { starLayers, starLayerFace, layerReach, youngHeight, LAYER_MAP } from '../../../../../../src/makers/galaxy/physics/stellar/layers';
 
 const mw = generateProceduralSplats(findScenario('milky_way')!.params as never).structureCtx;
@@ -32,12 +32,11 @@ describe('stars under 1 Gyr stand in the gas they were born from', () => {
 
   it('shares the dust mid-plane of the gas maps', () => {
     for (const ctx of [mw, spiral]) {
-      const m = buildGasMaps(ctx.gas!, undefined, 64, 64), k = ctx.gas!.kpcPerUnit, n = 64;
+      const m = gasMaps(ctx.gas!, undefined, 64, 64), k = ctx.gas!.kpcPerUnit, n = 64;
       let worst = 0;
       for (let i = 0; i < 400; i++) {
         const a = 5 + (i * 37) % 55, j = (i * 101) % n, r = m.rMin * Math.exp((a + .5) / n * m.lnSpan);
         if (r > 3.4) continue;
-        // The maps' azimuth is counted from their rows' winding (params row w).
         const u = Math.min(62.999, Math.max(0, (a + .5) / n * 64 - .5)), q = Math.floor(u);
         const turn = m.params[16 + 8 * q + 3]! * (1 - u + q) + m.params[16 + 8 * (q + 1) + 3]! * (u - q);
         const phi = turn + (j + .5) / n * 2 * Math.PI;

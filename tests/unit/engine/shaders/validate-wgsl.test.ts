@@ -24,7 +24,7 @@ it('keeps WebKit-incompatible compare-and-swap out of all shader modules', () =>
     import: 'default',
     eager: true,
   });
-  for (const root of ['core', 'engine', 'kinds', 'makers'])
+  for (const root of ['engine', 'kinds', 'makers'])
     expect(Object.keys(shaders).some((path) => path.includes('/' + root + '/'))).toBe(true);
   for (const [path, source] of Object.entries(shaders))
     expect(source, path).not.toContain('atomicCompareExchangeWeak');

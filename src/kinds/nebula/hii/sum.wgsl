@@ -1,8 +1,4 @@
-// The stored sum of all regions as the march reads it (docs/objects/nebulae.md section 10; made by hii-sum-fill.wgsl, where
-// the channels are). A step reads one place however many regions meet there. What is finer than a cell is live: the
-// clumps of the dust fold the front (vt_lag) and stay neutral inside it, and the edge is integrated over the step.
-// A node carries two slots, the set in use and the next one; vt_frame.pix.z fades from one to the other, all at once.
-// Layers of fine cells (hii-sum.ts, GRID[2] * STORED), bricks a row and a column of them, and of the half-size ones (GRID2).
+// source: docs/objects/nebulae.md section 10
 const HS_DEEP: u32 = 432u;
 const HS_GRID: vec2u = vec2u(16u, 8u);
 const HS_GRID2: vec2u = vec2u(28u, 14u);
@@ -11,13 +7,13 @@ struct SumCell { slot: u32, lo: vec3f, edge: f32 }
 var<private> hs_on: bool = false;
 var<private> hs_sys: u32 = 0u;
 var<private> hs_page: u32 = 0u;
-var<private> hs_o: vec3f;                       // the ray in the system's units, t as the march's
+var<private> hs_o: vec3f;
 var<private> hs_d: vec3f;
 var<private> hs_pc: f32 = 1.0;
-var<private> hs_t: vec2f;                       // where on this span any stored region reaches
-var<private> hs_box: vec4f;                     // the smallest node looked at last, and what it holds
+var<private> hs_t: vec2f;
+var<private> hs_box: vec4f;
 var<private> hs_has: array<SumCell, 2>;
-var<private> hs_top: array<SumCell, 2>;         // what the span's own node inherits from above
+var<private> hs_top: array<SumCell, 2>;
 var<private> hs_held: bool = false;
 var<private> hs_was: array<SumKnot, 2>;
 
@@ -27,7 +23,6 @@ fn hs_take(n: VtNode, c: ptr<function, array<SumCell, 2>>) {
   if (n.sum.x != 0u) { (*c)[0] = SumCell(n.sum.x, lo, e); }
   if (n.sum.y != 0u) { (*c)[1] = SumCell(n.sum.y, lo, e); }
 }
-// Called once a span: the regions' reach there comes from hii_begin.
 fn hs_begin(sys: u32, page: u32, ray: VtRay, pc: f32) {
   hs_on = true; hs_sys = sys; hs_page = page; hs_pc = pc; hs_held = false;
   hs_o = vt_to_local(sys, ray.o);
@@ -70,7 +65,6 @@ fn hs_read(c: SumCell, p: vec3f) -> SumKnot {
   let x = clamp((p - c.lo) / c.edge, vec3f(0.0), vec3f(1.0)) * VT_INTERIOR;
   let g = HS_GRID;
   let q = vec3f(vec3u(s % g.x, (s / g.x) % g.y, s / (g.x * g.y)) * 18u + vec3u(0u, 0u, VT_TILES_SUM)) + 1.0 + x;
-  // The half-size cells lie behind all the fine ones.
   let g2 = HS_GRID2;
   let r = vec3f(vec3u(s % g2.x, (s / g2.x) % g2.y, s / (g2.x * g2.y)) * vec3u(10u, 10u, 40u) + vec3u(0u, 0u, VT_TILES_SUM + HS_DEEP)) + 1.0 + 0.5 * x;
   let z = vec3f(0.0, 0.0, 10.0);
@@ -86,7 +80,6 @@ fn hs_edge_mean(d0: f32, d1: f32, a: f32) -> f32 {
 }
 fn hs_shift(front: f32, lag: f32) -> f32 { return front * (exp(clamp(-0.5 * lag / max(front, 1e-3), -0.7, 0.35)) - 1.0); }
 
-// One slot's share of a step: A and B the reads at its ends.
 fn hs_piece(A: SumKnot, B: SumKnot, ds: f32, foot: f32, per_world: f32, kd_pc: f32, was: f32, now: f32) -> HiiLight {
   var o = HiiLight(l_zero(), 0.0, 1.0, l_zero());
   if (!A.ok || !B.ok) { return o; }
@@ -101,7 +94,6 @@ fn hs_piece(A: SumKnot, B: SumKnot, ds: f32, foot: f32, per_world: f32, kd_pc: f
   let edge = clamp(hs_edge_mean(d0, d1, soft), 0.0, 1.0);
   let cloud = hii_dust * exp(a.w);
   let win = 0.5 * (A.e.x + B.e.x);
-  // Gas far denser than the light can hold stays neutral.
   let here = kd_pc + cloud;
   let y = here / (1.6 * here / max(hii_x, 1e-3) + 4.0 * exp(d.z) + 1e-20);
   let ion = 1.0 / (1.0 + y * y * y * y);
@@ -117,12 +109,10 @@ fn hs_piece(A: SumKnot, B: SumKnot, ds: f32, foot: f32, per_world: f32, kd_pc: f
   wall *= exp(a.z) * min(hii_x, 8.0);
   o.keep = max(1.0 - inside, 1e-4);
   o.dust = ds * (cloud * o.keep + wall + d.y * sqrt(glow));
-  // Gas past the front is taken as dense all the way as it is here: the stored way has the clouds at their mean.
   let through = max(d.x + max(-0.5 * (d0 + d1), 0.0) * (kd_pc * o.keep + cloud - exp(a.w)), 0.0);
   let one = min(length(c.xyz), 1.0);
   let mu = -dot(c.xyz / max(one, 1e-4), normalize(hs_d));
   let phase = l_mix(l_attn(l_ext(), 0.0, 60.0), l_phase(mu), one);
-  // The stored light is already dimmed in V: the other bands by their difference.
   let k3 = l_ext();
   let dim = l_attn(k3, through, 60.0) * exp(min(d.x, 40.0));
   let flux = l_mul(l_mul(phase, dim), m_neb_young + m_neb_h * (0.5 * (A.e.y + B.e.y))) * (exp(c.w) * per_world * per_world / 12.566371);
@@ -151,7 +141,6 @@ fn hs_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
   let b = hs_piece(A[1], B[1], ds, foot, per_world, kd / per_world, hii_lag * hs_pc, vt_lag * hs_pc);
   return HiiLight(l_mix(a.add, b.add, f), mix(a.dust, b.dust, f), mix(a.keep, b.keep, f), l_mix(a.sca, b.sca, f));
 }
-// Longest step (ray t) from t: a share of the way to the nearest front, at the rate it has been coming nearer.
 fn hs_limit(ray: VtRay, t: f32) -> f32 {
   if (t >= hs_t.y) { return 1e30; }
   let scale = length(hs_d) * hs_pc;

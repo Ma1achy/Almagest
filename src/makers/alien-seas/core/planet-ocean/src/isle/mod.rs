@@ -1,11 +1,6 @@
-//! Islands that float. `plan`: a record of numbers and the shape its history leaves; `float`: weight against lift, trim, stability and motion;
-//! `skin`: the shape as triangles; `grow`: what holds it up and what lives on it; `air`: cloud; `see`: paths of light through air, water, leaf
-//! and rock; `views`: places to stand, pictures, clips, counts. Design, sources and faults: `photoreal/docs/objects/sea-islands.md`.
-//! Nothing here runs unless the world's switches are on; `plan::allowed` says which islands may stand without them.
 pub mod plan; pub mod float; pub mod skin; pub mod grow; pub mod air; pub mod see; pub mod views; pub mod give;
 use crate::core::*;
 fn salt() -> (f32, f32) { let w = crate::alien::world::world("anadyne"); (w.density(), w.g) }
-/// `isle books`: the budget of every island as a table. `isle shapes`: the 24 black shapes with the sea line, as one grey picture with places of the names.
 pub fn main(a: &[String]) { let arg = |k: &str, d: &str| a.iter().position(|x| x == k).map(|i| a[i + 1].clone()).unwrap_or(d.into()); let out = arg("--out", "out"); std::fs::create_dir_all(&out).unwrap(); let (rho, g) = salt();
     match a.get(2).map(|x| x.as_str()) {
         Some("books") => { for n in plan::KEPT.iter().filter(|n| a.get(3).map_or(true, |x| x.starts_with("--") || x == *n)) { let (b, _, _) = float::settle(&plan::plan(n), rho, g); println!("{b:#?}"); } }

@@ -1,4 +1,4 @@
-import { REACH, cellOf, finerClimate, type Globe } from '../../../kinds/planet/living/globe';
+import { REACH, cellOf, finerClimate, type Globe } from '../../../engine/worlds/living/globe';
 import { broadGroundM } from '../../../kinds/planet/living/ground/broad';
 import { gridOf, sampleClimateAt, type ClimateSample } from '../../../makers/land/climate';
 import { entries, log, share, type Field } from '../../../search/field';

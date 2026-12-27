@@ -1,5 +1,5 @@
 import { bellDraw, draw } from '../../core/chain';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { G, shortestDay } from '../../universe/systems/record';
 import { add, dot, fbm, len, noise, scale, smooth } from '../land/noise';
 
@@ -21,9 +21,9 @@ export interface SmallBody {
 }
 
 export type Sort = 'one piece' | 'heap' | 'top' | 'two lobes' | 'round';
-export interface Egg { at: V3; half: V3 }
-export interface Bowl { to: V3; half: number; deep: number }
-export interface Facet { to: V3; off: number }
+export interface Egg { at: Vector3; half: Vector3 }
+export interface Bowl { to: Vector3; half: number; deep: number }
+export interface Facet { to: Vector3; off: number }
 
 export interface Form {
   sort: Sort;
@@ -36,7 +36,7 @@ export interface Form {
   seed: number;
   size: number;
   blocks: number;
-  mass: V3;
+  mass: Vector3;
 }
 
 export interface FormReason {
@@ -50,7 +50,7 @@ export interface FormReason {
   summary: string;
 }
 
-const way = (seed: number, use: string, i = 0): V3 => {
+const way = (seed: number, use: string, i = 0): Vector3 => {
   const z = 2 * draw(seed, `${use}-z`, i) - 1;
   const a = 2 * Math.PI * draw(seed, `${use}-a`, i);
   const r = Math.sqrt(1 - z * z);
@@ -59,7 +59,7 @@ const way = (seed: number, use: string, i = 0): V3 => {
 
 const clip = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
-export const waysRound = (n: number): V3[] => Array.from({ length: n }, (_, i) => {
+export const waysRound = (n: number): Vector3[] => Array.from({ length: n }, (_, i) => {
   const z = 1 - (2 * i + 1) / n;
   // source: golden angle 2*pi*(1 - 1/phi)
   const a = i * 2.399963229728653;
@@ -70,7 +70,7 @@ export const waysRound = (n: number): V3[] => Array.from({ length: n }, (_, i) =
 const ROUND = waysRound(4000);
 const FEW = waysRound(400);
 
-const eggOf = (b: number, c: number): V3 => {
+const eggOf = (b: number, c: number): Vector3 => {
   const s = (b * c) ** (-1 / 3);
   return [s, b * s, c * s];
 };
@@ -117,7 +117,7 @@ function shaped(o: SmallBody): Form {
   const longest = Math.max(1, 0.75 * slow * slow);
   const calm = smooth(1, 1.6, slow);
 
-  const held = (b: number, c: number): V3 => {
+  const held = (b: number, c: number): Vector3 => {
     const least = Math.min(0.985, 1.3 / (slow * slow));
     if (b * c < least) {
       c = Math.min(b, Math.max(c, least / b));
@@ -140,7 +140,7 @@ function shaped(o: SmallBody): Form {
     const q = spread('second', 0.75, 0.14, 0.45, 1);
     const sunk = spread('sunk', 0.85, 0.035, 0.76, 0.92);
     const a = eggOf(spread('width', 0.88, 0.07, 0.7, 1), spread('height', 0.78, 0.08, 0.6, 0.95));
-    const b = eggOf(spread('width-2', 0.88, 0.07, 0.7, 1), spread('height-2', 0.8, 0.08, 0.6, 0.95)).map(x => x * q) as V3;
+    const b = eggOf(spread('width-2', 0.88, 0.07, 0.7, 1), spread('height-2', 0.8, 0.08, 0.6, 0.95)).map(x => x * q) as Vector3;
     const lean = 0.18 * bellDraw(s, 'small.lean');
     f.sort = 'two lobes';
     f.eggs = [
@@ -162,7 +162,7 @@ function shaped(o: SmallBody): Form {
 
   if (drawn > 0 && round < 1 && f.eggs.length === 1) {
     f.lumps *= (1 - 0.55 * drawn) * (1 - 0.85 * round);
-    f.eggs[0]!.half = f.eggs[0]!.half.map(x => x ** ((1 - 0.35 * drawn) * (1 - 0.8 * round))) as V3;
+    f.eggs[0]!.half = f.eggs[0]!.half.map(x => x ** ((1 - 0.35 * drawn) * (1 - 0.8 * round))) as Vector3;
   }
 
   if (f.sort !== 'one piece' && f.sort !== 'round') {
@@ -186,7 +186,7 @@ function shaped(o: SmallBody): Form {
         : clip(0.34 - 0.06 * Math.log10(Math.max(wide, 10) / 300), 0.06, 0.4);
 
   let v = 0;
-  const m: V3 = [0, 0, 0];
+  const m: Vector3 = [0, 0, 0];
   for (const d of ROUND) {
     const r = bare(f, d);
     const q = r ** 3;
@@ -198,7 +198,7 @@ function shaped(o: SmallBody): Form {
   return f;
 }
 
-function through(e: Egg, d: V3): number {
+function through(e: Egg, d: Vector3): number {
   let A = 0, B = 0, C = -1;
   for (let k = 0; k < 3; k++) {
     const h = 1 / (e.half[k]! * e.half[k]!);
@@ -209,7 +209,7 @@ function through(e: Egg, d: V3): number {
   return (-B + Math.sqrt(Math.max(B * B - A * C, 0))) / A;
 }
 
-function bare(f: Form, d: V3): number {
+function bare(f: Form, d: Vector3): number {
   let r = through(f.eggs[0]!, d);
   if (f.eggs[1]) {
     const q = through(f.eggs[1], d);
@@ -242,7 +242,7 @@ function bare(f: Form, d: V3): number {
   return Math.max(r - cut + rim * (1 - smooth(0, 0.03, cut)), 0.08);
 }
 
-export const reach = (f: Form, d: V3): number => f.size * bare(f, d);
+export const reach = (f: Form, d: Vector3): number => f.size * bare(f, d);
 
 export function longOver(f: Form): number {
   const at = FEW.map(d => scale(d, reach(f, d)));

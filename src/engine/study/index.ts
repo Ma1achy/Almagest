@@ -1,4 +1,3 @@
-/** The studied nebulae: objects made and judged one by one on branches of their own, each as the engine draws it (README.md here). */
 import debrisSrc from './shaders/debris.wgsl?raw';
 import gasSrc from './planetary/gas.wgsl?raw';
 import planetarySrc from './planetary/pass.wgsl?raw';
@@ -6,9 +5,9 @@ import { debris } from './debris/map';
 import { planetary, PLANETARY_SEEDS, type PlanetarySeed } from './planetary/map';
 import noiseSrc from '../../kinds/star/noise.wgsl?raw';
 import netSrc from './net/pass.wgsl?raw';
-import { net } from './net/map';
+import { net } from './net/channels';
 import edgeSrc from './edge/pass.wgsl?raw';
-import { edge } from './edge/map';
+import { edge } from './edge/planes';
 import type { StudyBuild, StudyKind } from './types';
 
 interface Study { name: string; make: () => StudyBuild }
@@ -23,7 +22,7 @@ const ONES = {
   'cloud-edge': { name: 'Edge of a cloud lit by a hot star', make: edge },
 } as const satisfies Record<string, Study>;
 type PlanetaryId = `planetary-${PlanetarySeed}`;
-/** Every nebula whose picture the old program has measured (planetary.json): the first 24 seeds, which its sheet shows, and those of its close-ups. */
+// source: planetary.json (first 24 seeds)
 const PLANETARY = Object.fromEntries(PLANETARY_SEEDS.map(n => [`planetary-${n}`, { name: `Planetary nebula ${n}`, make: () => planetary(n) }])) as Record<PlanetaryId, Study>;
 export type StudyId = keyof typeof ONES | PlanetaryId;
 export const STUDIES: Readonly<Record<StudyId, Study>> = { ...ONES, ...PLANETARY };

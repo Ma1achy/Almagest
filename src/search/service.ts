@@ -1,0 +1,82 @@
+import { openCatalogue } from '../universe/catalogue';
+import type { Where } from '../names/place/where';
+import type { StarAt } from '../names/place/where';
+import type { FieldRequest, fieldService } from './field/service';
+import type { FieldPage } from './field/page';
+import type { AskFar } from './far.worker';
+import { galaxiesOf, sameSky, NONE } from '../universe/common';
+import { Tagged, type Asked, type Found, type Open, type Reach, type Rings } from './tagged';
+import { Finder, type AskOptions, type Far, type Count, type Hit, type Look, type SceneEntry, type Told } from './find';
+
+export type ToSearch = { do: 'field'; id: number; request: FieldRequest } | { do: 'open'; seed?: number } | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'count'; id: number; texts: string[] } | { do: 'stop' } | { do: 'find'; id: number; question: Asked; max?: number } | { do: 'tags'; id: number; question: Asked } | { do: 'about'; id: number; where: Where };
+export type FromSearch = { page?: FieldPage; id: number; hits: (Hit | Told)[]; count?: Count | null; found?: Found[]; reach?: Reach; open?: Open; done: boolean; error?: string };
+
+let helper: Worker | undefined, before: Promise<unknown> = Promise.resolve();
+const askFar = <T>(q: AskFar): Promise<T | null> => {
+  const mine = before.then(() => new Promise<T | null>(yes => {
+    helper ??= new Worker(new URL('./far.worker.ts', import.meta.url), { type: 'module' });
+    const w = helper, end = (s: T | null) => { w.onmessage = w.onerror = null; yes(s); };
+    w.onmessage = (e: MessageEvent<T | null>) => end(e.data); w.onerror = () => { helper = undefined; w.terminate(); end(null); };
+    w.postMessage(q);
+  }));
+  before = mine; return mine;
+};
+const far = (universe: number): Far | undefined => typeof Worker === 'undefined' ? undefined : (galaxy, star, how, now) => askFar<StarAt>({ universe, how, now, galaxy, star });
+const rings = (universe: number): Rings | undefined => typeof Worker === 'undefined' ? undefined : (l, k) => askFar<StarAt[]>({ universe, how: l.how ?? NONE, now: l.now, galaxy: l.galaxy, ring: { at: l.at, k, ...l.params && { params: l.params } } });
+export function serveSearch(post: (m: FromSearch) => void, outside?: Rings) {
+  let pages: Promise<ReturnType<typeof fieldService>> | undefined;
+  let finder = new Finder(null), more = outside, stop: AbortController | undefined, counting: AbortController | undefined;
+  let scenes: SceneEntry[] = [];
+  return async (m: ToSearch) => {
+    const id = 'id' in m ? m.id : 0;
+    try {
+      switch (m.do) {
+        case 'field': {
+          pages ??= import('./field/service').then(m => m.fieldService());
+          const page = (await pages)(m.request);
+          post({ id, hits: [], page, done: true });
+          return;
+        }
+        case 'open': finder = new Finder(openCatalogue({ seed: m.seed }), m.seed, far(m.seed ?? 1)); more = outside ?? rings(m.seed ?? 1); return;
+        case 'scenes': scenes = m.list; finder.setScenes(scenes); return;
+        case 'move': {
+          const how = m.to.how ?? NONE;
+          if (!sameSky(how, finder.look?.how ?? NONE)) {
+            const seed = finder.seed;
+            finder = new Finder(openCatalogue({ seed, causes: galaxiesOf(how) }), seed, far(seed));
+            finder.setScenes(scenes);
+          }
+          finder.move(m.to);
+          return;
+        }
+        case 'stop': stop?.abort(); return;
+        case 'count': { counting?.abort(); const mine = counting = new AbortController(); post({ id, hits: [], count: await finder.count(m.texts, mine.signal), done: true }); return; }
+        case 'find': {
+          stop?.abort(); counting?.abort();
+          const mine = stop = new AbortController(), most = Math.min(1e4, Math.max(1, m.max ?? 100)), tagged = new Tagged(finder), look = finder.look, on = !!more && !!look && tagged.inside(m.question); let found: Found[] = [], n = 0, rested = performance.now(), reach: Reach | undefined;
+          const tell = (done: boolean) => { post({ id, hits: [], found, ...reach && { reach }, done }); found = []; };
+          const go = async (all: Iterable<Found | Reach | null>): Promise<boolean> => {
+            for (const x of all) {
+              if (x && 'id' in x) { found.push(x); if (!n++ || n >= most) tell(false); if (n >= most) return false; } else if (x) reach = x;
+              if (performance.now() - rested > 30) { if (found.length || reach) tell(false); await new Promise(r => setTimeout(r, 0)); rested = performance.now(); if (mine.signal.aborted) return false; }
+            }
+            return true;
+          };
+          if (await go(tagged.find(m.question, on)) && on) for (let k = 0; ; k++) { const stars = await more!(look!, k); if (mine.signal.aborted) break; if (!stars || !await go(tagged.ring(m.question, stars, k))) { if (!stars && reach) reach = { ...reach, done: true }; break; } if (reach?.done) break; }
+          tell(true); return;
+        }
+        case 'tags': {
+          counting?.abort(); const mine = counting = new AbortController(), g = new Tagged(finder).open(m.question); let rested = performance.now();
+          for (;;) { const x = g.next(); if (x.done) { post({ id, hits: [], open: x.value, done: true }); return; } if (performance.now() - rested > 8) { await new Promise(r => setTimeout(r, 0)); rested = performance.now(); if (mine.signal.aborted) { post({ id, hits: [], done: true }); return; } } }
+        }
+        case 'about': { const h = finder.about(m.where); post({ id, hits: h ? [h] : [], done: true }); return; }
+        case 'ask': {
+          stop?.abort(); counting?.abort();
+          const mine = stop = new AbortController();
+          for await (const h of finder.ask(m.text, { ...m.options, signal: mine.signal })) { if (mine.signal.aborted) break; post({ id, hits: [h], done: false }); }
+          post({ id, hits: [], done: true });
+        }
+      }
+    } catch (e) { post({ id, hits: [], done: true, error: e instanceof Error ? e.message : String(e) }); }
+  };
+}

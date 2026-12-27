@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
-import { workerCrew, type CrewCall, type CrewReply, type CrewStep } from '../../../../src/engine/crew';
+import { workerCrew, type CrewCall, type CrewReply, type CrewStep } from '../../../../src/engine/jobs/crew';
 import { ItemIndex } from '../../../../src/engine/things/items';
-import { Jobs } from '../../../../src/engine/jobs';
-import { cellsRound, fieldSources, Placer, placing, settingsOf, type NearGround, type Placed } from '../../../../src/engine/place';
-import { slices } from '../../../../src/engine/slices';
+import { Jobs } from '../../../../src/engine/jobs/queue';
+import { cellsRound, fieldSources, Placer, placing, settingsOf, type NearGround, type Placed } from '../../../../src/engine/things/place';
+import { slices } from '../../../../src/engine/memory/slices';
 import { farWood } from '../../../../src/kinds/far-wood';
 import { tree } from '../../../../src/kinds/tree';
 import { filmGround } from '../../engine/film-ground';

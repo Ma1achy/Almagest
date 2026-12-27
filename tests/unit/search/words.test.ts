@@ -11,6 +11,5 @@ it('understands a kind and a wish together', () => {
 it('forgives a slip, and guesses nothing', () => {
   expect(spelled('bared galxy')).toBe('barred galaxy'); expect(spelled('rigned plante')).toBe('ringed planet'); expect(spelled('ringed planet')).toBe('ringed planet');
   expect([0, 3, 4, 7, 8].map(forgiven)).toEqual([0, 0, 1, 1, 2]); expect(apart('ab', 'ba', 2)).toBe(1); expect(apart('planet', 'galaxy', 2)).toBe(3);
-  // Two words as near: neither. A word that is nothing like any stays.
   expect(meant('cold', new Set(['bold', 'gold']))).toBe('cold'); expect(spelled('loronot')).toBe('loronot');
 });

@@ -1,5 +1,5 @@
 import type { Region, Lit, HiiScene, HiiLight } from './scene/hii';
-import type { V3 } from './tree/residency';
+import type { Vector3 } from './tree/residency';
 import { HA_PER_PHOTON } from '../../makers/galaxy/physics/gas/light/ionisation';
 import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../../makers/galaxy/spectrum/spectra';
 import type { GalaxyStructureContext } from '../../makers/galaxy/subsystems/galaxy-field';
@@ -10,7 +10,7 @@ import { DIG_REACH_KPC, digKernel, DIG_HEIGHT_KPC } from '../../makers/galaxy/ph
 
 export const VT_HII_ALL = 32768;
 export const ABSORBED = 0.75;
-export function regionScore(r: Pick<Region, 'c' | 'radius' | 'pc'>, eye: V3) {
+export function regionScore(r: Pick<Region, 'c' | 'radius' | 'pc'>, eye: Vector3) {
   const size = Math.max(r.radius, r.c.gather?.radius ?? 0), c = r.c.centre, d = Math.max(size, r.pc * Math.hypot(c[0] - eye[0], c[1] - eye[1], c[2] - eye[2]));
   return size * Math.sqrt(r.c.q / 1e49) / (d * d);
 }
@@ -88,7 +88,7 @@ function* haloLight(regions: Lit[], reach: number[]): Generator<void, number[]> 
   return out;
 }
 export interface RegionLight {
-  at: V3;
+  at: Vector3;
 
   light: [number, number, number, number, number];
 

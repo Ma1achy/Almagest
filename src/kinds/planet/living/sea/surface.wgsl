@@ -1,15 +1,14 @@
 // Light in a sea, for whoever lights or looks through water: the planet's trace (kinds/planet/living/sea/water.wgsl) and things (engine/surface/item-light.wgsl). The table is made by
-// kinds/planet/living/sea/water.ts and lies behind the air's. Lengths in m, light as elsewhere for a sun of one unit. Goes with body/light and body/air.
+// engine/worlds/living/water.ts and lies behind the air's. Lengths in m, light as elsewhere for a sun of one unit. Goes with body/light and body/air.
 const WATER_STEPS = 24u;
 const WATER_N = 1.34;
 const W_DEPTHS = 16u;
 const W_UPS = 16u;
-const W_HEIGHTS = 6u;    // of the sun in the water; the sky's light is the source after them
-const W_TABLE = 20u;     // rows before the slopes
-const W_LEVEL = 3604u;   // where the light on level faces begins
-const W_STEEP = 0.66564; // cosine of a sun on the horizon, in the water
+const W_HEIGHTS = 6u;
+const W_TABLE = 20u;
+const W_LEVEL = 3604u;
+const W_STEEP = 0.66564;
 
-// Share mirrored; n: index beyond over index here.
 fn deep_mirror(c0: f32, n: f32) -> f32 {
   let c = clamp(c0, 0.0, 1.0);
   let g2 = n * n - 1.0 + c * c;
@@ -20,7 +19,6 @@ fn deep_mirror(c0: f32, n: f32) -> f32 {
   return 0.5 * a * a * (1.0 + e * e);
 }
 fn deep_layer(z: f32) -> f32 { return clamp(sqrt(max(z, 0.0) / air.water[1].w), 0.0, 0.99999) * f32(W_DEPTHS - 1u); }
-// Of source `s`, a depth and the slope of the light's way: 0 radiance, 1 light turned a metre.
 fn deep_read(s: u32, which: u32, layer: f32, slope: f32) -> vec3f {
   let k = u32(layer);
   let u = clamp((slope + 1.0) * 0.5 * f32(W_UPS) - 0.5, 0.0, f32(W_UPS) - 1.001);
@@ -41,7 +39,6 @@ fn deep_grains(c: f32) -> f32 {
 }
 // The light just under the surface: each sun's way and its strength on a face turned to it, and the sky's radiance.
 struct DeepLight { ways: array<vec3f, 4>, suns: array<vec3f, 4>, high: array<f32, 4>, sky: vec3f }
-// All light that goes this way at a depth but the suns' own beams; slope: of its way.
 fn deep_all(l: DeepLight, which: u32, layer: f32, slope: f32) -> vec3f {
   var o = l.sky * deep_read(W_HEIGHTS, which, layer, slope);
   for (var k = 0u; k < min(view.sources, 4u); k++) {
@@ -66,9 +63,8 @@ fn deep_past(z: f32) -> vec3f {
   let b = air.water[1].rgb + air.water[2].rgb;
   return exp(-max(z - air.water[1].w, 0.0) * 1.15 * sqrt(a * (a + 0.256 * b)));
 }
-// The eye under the mean sea, m; under 0 over it. The ball's row holds height times twice the radius, which keeps the half metre that 32 bits lose.
 fn deep_eye_m(b: Ball) -> f32 { return -1000.0 * b.power / (b.dist + b.radius); }
-fn deep_keeps() -> vec3f { return air.water[0].rgb + air.water[1].rgb + air.water[2].rgb * (1.0 - air.water[2].w); }   // lost of a wide thing; turns of a few degrees are its blur
+fn deep_keeps() -> vec3f { return air.water[0].rgb + air.water[1].rgb + air.water[2].rgb * (1.0 - air.water[2].w); }
 struct DeepWay { light: vec3f, left: vec3f }
 // Small lamps in the water (mist.wgsl has those in air), by `lamp` and `water_ray` of makers/alien-seas/core/planet-ocean/src/dive/trace.rs. p: m from the eye on the view's axes. Shadows as there.
 fn deep_lamp_at(i: u32, p: vec3f) -> LampHere {
@@ -88,7 +84,6 @@ fn deep_lamps_on(p: vec3f, n: vec3f) -> vec3f {
   }
   return sum;
 }
-// Their light that the water of a ray turns to the eye, at places that see equal angles of each lamp: more of them for one that points somewhere.
 fn deep_lamps_way(d: vec3f, end: f32) -> vec3f {
   let keeps = deep_keeps();
   var sum = vec3f(0.0);
@@ -115,7 +110,6 @@ fn deep_lamps_way(d: vec3f, end: f32) -> vec3f {
 // Water between the eye, `deep` m down, and `end` m along d, whose rise is `rise`. own: where in its steps this pixel looks.
 fn deep_way(l: DeepLight, d: vec3f, deep: f32, rise: f32, end: f32, own: f32, steps: u32) -> DeepWay {
   let keeps = deep_keeps();
-  // Light turned many times from the table, the suns' first turn here.
   var turn: array<vec3f, 4>;
   for (var k = 0u; k < min(view.sources, 4u); k++) { let c = dot(d, l.ways[k]); turn[k] = l.suns[k] * (air.water[1].rgb * 0.06225 * (1.0 + 0.835 * c * c) + air.water[2].rgb * deep_grains(c)); }
   var light = vec3f(0.0);
@@ -128,7 +122,6 @@ fn deep_way(l: DeepLight, d: vec3f, deep: f32, rise: f32, end: f32, own: f32, st
     let z = max(deep - rise * m, 0.0);
     var s = deep_all(l, 1u, deep_layer(z), -rise) * deep_past(z);
     for (var k = 0u; k < min(view.sources, 4u); k++) { s += turn[k] * exp(-keeps * z / l.high[k]); }
-    // The step's own loss, so that long steps in dark bands make no light.
     light += exp(-keeps * (t - dt)) * s * (1.0 - exp(-keeps * dt)) / keeps;
   }
   if (air.mist.z > 0.0) { light += deep_lamps_way(d, end); }

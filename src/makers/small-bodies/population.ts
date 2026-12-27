@@ -3,7 +3,7 @@ import { failed, succeeded, type Result } from '../../core/result';
 import type { Moment } from '../../universe/time/clock';
 import {
   AU, kepler3, luminosity, shortestDay, starsUnder, worldSeed,
-  type Belt, type Body, type Orbit, type StarSystem, type V3,
+  type Belt, type Body, type Orbit, type StarSystem, type Vector3,
 } from '../../universe/systems/record';
 import { balance } from '../../universe/systems/bodies';
 import { formOf, type Form, type SmallBody } from './form';
@@ -157,7 +157,7 @@ const largest = new WeakMap<Belt, BeltMember[]>();
 
 export interface Near<T> { readonly members: readonly (T & Moving & { readonly distanceM: number; readonly angularRad: number })[]; readonly count: number; readonly lookedAt: number }
 
-function nearest<T extends { small: SmallBody; orbit: Orbit; index: number }>(all: readonly T[], count: number, moving: (member: T) => Moving, eyeM: V3, most: number): Near<T> {
+function nearest<T extends { small: SmallBody; orbit: Orbit; index: number }>(all: readonly T[], count: number, moving: (member: T) => Moving, eyeM: Vector3, most: number): Near<T> {
   const members = all.map(member => {
     const now = moving(member), distanceM = Math.hypot(now.posM[0] - eyeM[0], now.posM[1] - eyeM[1], now.posM[2] - eyeM[2]);
     return { ...member, ...now, distanceM, angularRad: member.small.radiusM / Math.max(distanceM, member.small.radiusM) };
@@ -166,7 +166,7 @@ function nearest<T extends { small: SmallBody; orbit: Orbit; index: number }>(al
   return { members: members.slice(0, most), count, lookedAt: all.length };
 }
 
-export function beltNear(s: StarSystem, belt: Belt, eyeM: V3, time: Moment, most = 64): Near<BeltMember> {
+export function beltNear(s: StarSystem, belt: Belt, eyeM: Vector3, time: Moment, most = 64): Near<BeltMember> {
   const { count } = beltLaw(s, belt);
   let all = largest.get(belt);
   if (!all) largest.set(belt, all = Array.from({ length: Math.min(count, LOOKED_AT) }, (_, i) => memberAt(s, belt, i)));
@@ -229,7 +229,7 @@ export function ringPiecesSummary(host: Body): Result<RingPiecesSummary, NoRing>
   return succeeded({ count, largestM, totalAreaM2: count ? Math.PI * largestM ** 2 * powerSum(count, 2 / RING_Q) : 0 });
 }
 
-export function ringNear(s: StarSystem, host: Body, eyeM: V3, time: Moment, most = 48): Result<Near<RingPiece>, NoRing> {
+export function ringNear(s: StarSystem, host: Body, eyeM: Vector3, time: Moment, most = 48): Result<Near<RingPiece>, NoRing> {
   const law = ringLaw(host);
   if (!law.ok) return law;
   const all = Array.from({ length: Math.min(law.value.count, LOOKED_AT) }, (_, i) => pieceAt(s, host, law.value, i));

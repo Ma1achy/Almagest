@@ -1,24 +1,11 @@
 // #import ./pass.wgsl
 // #import ./meter.wgsl
 
-// The live PSF as a compact native core over a wing convolved on coarser
-// cells (telescope-split.ts):
-//
-//   image = core * scene + up( wing * down(scene) )
-//
-// `down` shares each pixel's flux between its two nearest cells per axis,
-// 3/4 and 1/4. `up` interpolates with the same weights. At the frame's edge
-// both give the share of a missing neighbour to the pixel's own cell, and the
-// core repeats the edge pixel, so no step loses flux.
 
-// Seven cells of border-free output need pixels -1..16 per axis.
 var<workgroup> fine: array<vec3f,324>;
 
-// Weight index 0..3 of a pixel in the cell that covers offsets -1..2.
 const TENT = vec4f(.25,.75,.75,.25);
 
-// A source plane of cfg.size, cfg.stride, to cells of two pixels:
-// cfg.reserved, row stride cfg.tiles.
 @compute @workgroup_size(8,8)
 fn down2(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) g: vec3u,
          @builtin(local_invocation_id) at: vec3u, @builtin(local_invocation_index) lane: u32) {
@@ -26,8 +13,6 @@ fn down2(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) g: vec
   let origin = vec2i(g.xy*16u)-1;
   for (var i=lane; i<324u; i+=64u) {
     var p = origin+vec2i(i32(i%18u),i32(i/18u));
-    // The missing neighbour's share returns to the edge pixel's cell. An odd
-    // size leaves half of its last cell empty instead.
     p = select(p,vec2i(0),p<vec2i(0));
     p = select(p,size-1,(p==size) & ((size&vec2i(1))==vec2i(0)));
     fine[i] = vec3f(0);
@@ -43,7 +28,6 @@ fn down2(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) g: vec
   setCell(id.y*cfg.tiles+id.x,sum);
 }
 
-// Binding 5 holds the coarse image as whole vec4 pixels, cfg.tiles per row.
 fn coarsePixel(p: vec2i) -> vec3f {
   let q = vec2u(clamp(p,vec2i(0),vec2i(cfg.reserved)-1));
   let o = 4u*(q.y*cfg.tiles+q.x);
@@ -54,12 +38,10 @@ const NEAR_W = 16u;
 const NEAR_H = 8u;
 const NEAR_CELLS_W = NEAR_W/2u+2u;
 const NEAR_CELLS = NEAR_CELLS_W*(NEAR_H/2u+2u);
-// The core reaches this many pixels: two or three, or none for a wide PSF.
 override REACH: u32 = 2u;
 var<workgroup> pixelsIn: array<vec3f,(NEAR_W+6u)*(NEAR_H+6u)>;
 var<workgroup> cells: array<vec3f,NEAR_CELLS>;
 
-// Core plus wing for one group of pixels. Leaves the image in `seen`.
 fn nearPixels(id: vec2u, at: vec2u, g: vec2u, lane: u32) {
   let corner = vec2i(g*vec2u(NEAR_W,NEAR_H));
   let w = NEAR_W+2u*REACH;
@@ -72,7 +54,6 @@ fn nearPixels(id: vec2u, at: vec2u, g: vec2u, lane: u32) {
   }
   workgroupBarrier();
   if (any(id>=cfg.size)) { return; }
-  // Nearest cell, and the next one on this pixel's side.
   let cell = (at.y/2u+1u)*NEAR_CELLS_W+at.x/2u+1u;
   let across = select(cell-1u,cell+1u,(at.x&1u)==1u);
   let down = select(cell-NEAR_CELLS_W,cell+NEAR_CELLS_W,(at.y&1u)==1u);
@@ -116,7 +97,6 @@ fn near2Meter(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocatio
   meterSeen(lane,g.xy*vec2u(NEAR_W,NEAR_H));
 }
 
-// One step of interpolation between two coarse planes. Rows are packed.
 @compute @workgroup_size(8,8)
 fn up2(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy>=cfg.size)) { return; }

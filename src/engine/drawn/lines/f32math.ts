@@ -1,19 +1,4 @@
-/**
- * Sine and cosine in f32 from + − × only, the twins of `sin_f` and `cos_f` in
- * src/shaders/common/math.wgsl (ADR 0004, L1).
- *
- * WGSL allows its built-in `sin` and `cos` an absolute error of 2⁻¹¹ (ADR 0004): at the 20 or so
- * galaxy units the stipple reaches, that is up to a plate pixel. These are Cephes' `sinf` and
- * `cosf` (Moshier): reduction by π/4 in three parts, then minimax polynomials, accurate to about
- * 1 ULP for |x| < 8192. Built from correctly rounded additions and multiplications only, they
- * give the same bits on the GPU and on the CPU, fused multiply-add aside.
- *
- * What is proven, and where: the stipple kernels still use WGSL's built-in `log`, `exp`, `pow` and
- * `sqrt` (a few ULP), and WGSL allows a GPU to fuse a multiply and an add. On SwiftShader the GPU
- * and the CPU twins match slot for slot (tests/gpu/stipple.ts). On other adapters only L1 is
- * claimed (ADR 0004: ≥ 99.9% of instances within tolerance, counts within 0.1%), and the parity
- * test falls back to it there (ADR 0015).
- */
+// source: Cephes sinf/cosf (Moshier)
 import { randF32 } from '../../../core/random/rng';
 
 const f = Math.fround;
@@ -39,7 +24,6 @@ function cosPoly(z: number): number {
   return f(f(f(f(f(f(f(f(C1 * z) + C2) * z) + C3) * z) * z) - f(f(0.5) * z)) + 1);
 }
 
-/** Octant and reduced argument of |x|. */
 function reduce(ax: number): [number, number] {
   let j = Math.trunc(f(FOPI * ax));
   let y = f(j);
@@ -78,7 +62,6 @@ export function cosF(x: number): number {
   return sign < 0 ? -y : y;
 }
 
-/** tan as sin / cos (only used for pitch angles, 4–70°). */
 export function tanF(x: number): number {
   return f(sinF(x) / cosF(x));
 }

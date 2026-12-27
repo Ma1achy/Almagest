@@ -19,7 +19,6 @@ import { SAMPLE_WORDS } from './stipple-kernel';
 
 const f = Math.fround;
 
-/** Per sample of the proposals: 0 when it is a bright drawn star that survived the culls. */
 export function brightKeys(
   nMain: number,
   classes: Uint32Array,
@@ -35,14 +34,12 @@ export function brightKeys(
   return keys;
 }
 
-/** A bright star's room: its centre and squared radius, 0.4 of its size. */
 export interface Room {
   x: number;
   y: number;
   r2: number;
 }
 
-/** The rooms of the bright stars, in sample order. */
 export function rooms(keys: Uint32Array, nMain: number, instF: Float32Array): Room[] {
   const out: Room[] = [];
   for (let i = 0; i < nMain; i++) {
@@ -57,9 +54,6 @@ export function rooms(keys: Uint32Array, nMain: number, instF: Float32Array): Ro
   return out;
 }
 
-/**
- * Drops (class NONE) every old, disc and young dot of the proposals within a room. Returns how many.
- */
 export function clearRoom(
   classes: Uint32Array,
   nMain: number,
@@ -87,7 +81,6 @@ export function clearRoom(
   return cleared;
 }
 
-/** Keys, rooms and clearing in one call (the CPU engine's view tier). */
 export function breatheRoom(
   classes: Uint32Array,
   nMain: number,

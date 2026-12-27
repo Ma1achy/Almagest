@@ -1,50 +1,36 @@
-// The first light: the last layer behind everything. From home a map of the whole sky, near the wall the layer itself, marched.
-// By line from cloud/cmb: layer.py (_march, _sample), sheets.py (lookup, scale, mollweide, lic), cluster.py (spectrum). Distances in comoving Mpc.
+// source: cloud/cmb layer.py, sheets.py, cluster.py; cMpc
 struct View {
-  // Rows right, down and back of the picture in the universe's axes; w: focal length and middle, in points of the plane.
   right: vec4f, down: vec4f, back: vec4f,
-  // Rows right, up and forward of the slab; w: the eye in those axes.
   slab_x: vec4f, slab_y: vec4f, slab_z: vec4f,
-  // The eye from home; w: radius of the layer's middle.
   eye: vec4f,
-  // Of the slab: half width, half height, step across, step in depth.
   size: vec4f,
-  // Radii: first shell, first of the opacities, their step; variance of the electrons' ripple.
   radii: vec4f,
   // Contrast, roughness, mean sky at the eye (K), share of the map.
   look: vec4f,
-  // Longest step, optical depth of a step, light left at which it ends, whether the slab is there.
   march: vec4f,
-  // ln T of the table's first row and its step; what is there of the map: bending, patch.
   table: vec4f,
-  // Way of the eye's motion and its speed over light's.
   motion: vec4f,
-  // Middle of the cluster; w: 1 when there is one.
   cluster: vec4f,
   // dT/T of each unit of y in the three bands; w: half width of its map, radians.
   sz: vec4f,
-  // False colour: limit in millionths of a K, polarisation, whole-sky oval, first row of the plane that is made now.
   sheet: vec4f,
-  // Texture of the polarisation: mean and spread of the smeared noise, its length in points, points of the picture.
   smear: vec4f,
 }
 @group(0) @binding(0) var<uniform> v: View;
-@group(0) @binding(1) var<storage, read> tables: array<vec4f>; // light by temperature, then ln of the opacity
-@group(0) @binding(2) var sky: texture_2d<f32>;      // dT/T x 1024, rings from the south
-@group(0) @binding(3) var bend: texture_2d<f32>;     // slopes of the potential
-@group(0) @binding(4) var spin: texture_2d<f32>;     // Q, U x 65536
-@group(0) @binding(5) var fine: texture_2d<f32>;     // the patch: dT/T x 1024, Q, U x 65536
-@group(0) @binding(6) var hot: texture_2d<f32>;      // the cluster: y x 1024, tau v/c x 1024
-@group(0) @binding(7) var baked: texture_3d<f32>;    // dT/T x 1024, ripple of the electrons x 64, potential of the velocity x 16; x right, y up, z depth
+@group(0) @binding(1) var<storage, read> tables: array<vec4f>;
+@group(0) @binding(2) var sky: texture_2d<f32>;
+@group(0) @binding(3) var bend: texture_2d<f32>;
+@group(0) @binding(4) var spin: texture_2d<f32>;
+@group(0) @binding(5) var fine: texture_2d<f32>;
+@group(0) @binding(6) var hot: texture_2d<f32>;
+@group(0) @binding(7) var baked: texture_3d<f32>;
 @group(0) @binding(8) var plane: texture_storage_2d<rgba32float, write>;
 
 const PI = 3.14159265;
 const LIGHTS = 4096u;
 const SCALED = vec3f(1. / 1024., 1. / 64., 1. / 16.);
 
-// Row and column of a direction on n rings of 2 n points.
 fn ring_at(d: vec3f, n: f32) -> vec2f {
-  // the angle from the pole, exact near both
   let th = atan2(length(d.xy), d.z);
   return vec2f(n - 1. - (th * (n + .5) / PI - .75), fract(atan2(d.y, d.x) / (2. * PI)) * 2. * n);
 }
@@ -72,7 +58,6 @@ fn whole(d: vec3f) -> f32 {
   for (var r = 0; r < 4; r++) { for (var c = 0; c < 4; c++) { t += a[r] * b[c] * textureLoad(sky, over(i + vec2i(r, c) - 1, n), 0).x; } }
   return t / 1024.;
 }
-// Place on the patch, its points, and how far inside it is.
 fn on_patch(d: vec3f) -> vec3f {
   let z = dot(d, v.slab_z.xyz); let n = vec2f(textureDimensions(fine));
   if (v.table.w == 0. || z <= 0.) { return vec3f(0.); }
@@ -87,13 +72,11 @@ fn patch_read(p: vec2f) -> vec4f {
   for (var r = 0; r < 4; r++) { for (var c = 0; c < 4; c++) { t += b[r] * a[c] * textureLoad(fine, clamp(i + vec2i(c, r) - 1, vec2i(0), n), 0); } }
   return t;
 }
-// dT/T of the sky from home, all that lies between included but the clusters.
 fn ripple(d: vec3f) -> f32 {
   let b = bent(d); let p = on_patch(b);
   if (p.z >= 1.) { return patch_read(p.xy).x / 1024.; }
   return mix(whole(b), patch_read(p.xy).x / 1024., p.z);
 }
-// y and tau v/c of the cluster in a direction.
 fn cluster(d: vec3f) -> vec2f {
   let c = v.cluster.xyz; let z = dot(d, c);
   if (v.cluster.w == 0. || z <= 0.) { return vec2f(0.); }
@@ -110,11 +93,10 @@ fn light(T: f32) -> vec3f {
   return exp(mix(tables[i].xyz, tables[i + 1u].xyz, q - f32(i)));
 }
 fn opacity(rho: f32) -> f32 {
-  let n = arrayLength(&tables) - LIGHTS; // four to a row
+  let n = arrayLength(&tables) - LIGHTS;
   let e = clamp((rho - v.radii.y) / v.radii.z, 0., f32(4u * n) - 1.001); let i = u32(e); let j = i + 1u;
   return exp(mix(tables[LIGHTS + i / 4u][i % 4u], tables[LIGHTS + j / 4u][j % 4u], e - f32(i)));
 }
-// Smooth lookup of the three baked fields, by quadratic splines; it fades out at the rim rather than smear the last cell.
 fn field_at(u: vec3f) -> vec3f {
   let n = vec3f(textureDimensions(baked));
   let m = min(min(u.x, n.x - 1. - u.x) / (.06 * n.x), min(u.y, n.y - 1. - u.y) / (.06 * n.y));
@@ -128,7 +110,6 @@ fn field_at(u: vec3f) -> vec3f {
   let k = min(m, 1.);
   return o * SCALED * k * k * (3. - 2. * k);
 }
-// Front to back along a ray of the slab's axes.
 fn layer(d: vec3f) -> vec3f {
   let cam = vec3f(v.slab_x.w, v.slab_y.w, v.slab_z.w); let rs = v.eye.w; let rlo = v.radii.x;
   let rhi = rlo + v.size.w * f32(textureDimensions(baked).z - 1u);
@@ -140,7 +121,6 @@ fn layer(d: vec3f) -> vec3f {
   for (var it = 0; it < 1500; it++) {
     var p = cam + s * d; var rho = length(p); let q = dot(p, d);
     if (rho < rlo - 1. && q <= 0.) {
-      // looking home: the empty inside is crossed in one stride
       s += -q + sqrt(max(q * q + (rlo - rho) * (rlo + rho), 0.)) + .01; have = false; continue;
     }
     let step = min(v.march.x, v.march.y / opacity(rho) + .02); let m = s + .5 * step;
@@ -148,9 +128,9 @@ fn layer(d: vec3f) -> vec3f {
     var o = vec3f(0.);
     if (p.z > 0.) { let f = rs / p.z; o = field_at(vec3f((p.xy * f + v.size.xy) / v.size.z, (min(rho, rhi) - rlo) / v.size.w)); }
     let k = opacity(rho) * exp(min(g * o.y, 8.) - .5 * g * g * v.radii.w);
-    var dop = 0.; if (have) { dop = (o.z - last) / (m - mid); } // gas that moves away along the ray looks cooler
+    var dop = 0.; if (have) { dop = (o.z - last) / (m - mid); }
     last = o.z; mid = m; have = true;
-    var th = v.look.x * (o.x - dop); th = th / sqrt(1. + (th / .38) * (th / .38)); // a raised contrast stays above nothing
+    var th = v.look.x * (o.x - dop); th = th / sqrt(1. + (th / .38) * (th / .38));
     let a = 1. - exp(-k * step);
     sum += left * a * light(v.look.z * (1. + th));
     left *= 1. - a; s += step;
@@ -158,7 +138,6 @@ fn layer(d: vec3f) -> vec3f {
   }
   return sum / max(1. - left, 1e-6);
 }
-// Where the ray meets the layer's middle, seen from home.
 fn from_home(d: vec3f) -> vec3f {
   let b = dot(d, v.eye.xyz); let far = length(v.eye.xyz); let h2 = (v.eye.w - far) * (v.eye.w + far);
   return normalize(v.eye.xyz + d * (-b + sqrt(max(b * b + h2, 0.))));
@@ -174,7 +153,6 @@ fn cs_plane(@builtin(global_invocation_id) id: vec3u) {
   var sum = vec3f(0.);
   if (v.look.w > 0.) {
     let seen = from_home(d); var t = v.look.x * ripple(seen);
-    // A gain may not make a temperature negative; at true contrast this is 1 to a part in 10^10.
     if (v.look.x > 1.) { t = soft(t); }
     let moved = sqrt(1. - v.motion.w * v.motion.w) / (1. - v.motion.w * dot(d, v.motion.xyz));
     let c = cluster(d); let T = v.look.z * moved * (1. + t);
@@ -185,7 +163,6 @@ fn cs_plane(@builtin(global_invocation_id) id: vec3u) {
   textureStore(plane, at, vec4f(sum, 1.));
 }
 
-// --- the map as a labelled view, over the finished picture ---------------------------------------------------
 @group(0) @binding(9) var grain: texture_2d<f32>;
 @vertex fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2. - 1., 1. - f32(i & 2u) * 2., 0., 1.); }
 
@@ -194,7 +171,6 @@ fn scale_colour(value: f32) -> vec3f {
   let u = (clamp(value, -1., 1.) + 1.) * 4.; let i = min(u32(u), 7u); let g = u - f32(i);
   return mix(st[i], st[i + 1u], g * g * (3. - 2. * g) * .35 + g * .65);
 }
-// Direction at a point of the picture, and how much of the oval covers it.
 fn sheet_way(p: vec2f) -> vec4f {
   if (v.sheet.z == 0.) { return vec4f(way(p), 1.); }
   let size = v.smear.w * vec2f(1., .5); let mid = vec2f(v.down.w, v.back.w);
@@ -203,7 +179,6 @@ fn sheet_way(p: vec2f) -> vec4f {
   let lon = clamp(-PI * q.x / max(cos(t), 1e-6), -PI, PI);
   return vec4f(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat), clamp((1. - length(q)) * size.x / 2., 0., 1.));
 }
-// Q and U in the axes of the picture: x right, y up.
 fn polarised(p: vec2f) -> vec2f {
   let d = sheet_way(p).xyz; let on = on_patch(d); var q = vec2f(0.); var east = vec3f(0.);
   if (on.z > .5) { q = patch_read(on.xy).yz; east = v.slab_x.xyz; }
@@ -212,15 +187,12 @@ fn polarised(p: vec2f) -> vec2f {
     q = mix(mix(textureLoad(spin, over(i, n), 0), textureLoad(spin, over(i + vec2i(0, 1), n), 0), f.y), mix(textureLoad(spin, over(i + vec2i(1, 0), n), 0), textureLoad(spin, over(i + vec2i(1, 1), n), 0), f.y), f.x).xy;
     east = vec3f(-d.y, d.x, 0.) / max(length(d.xy), 1e-5);
   }
-  // the picture's own right, seen on the sky, against the map's axes
   let r = normalize(sheet_way(p + vec2f(.5, 0.)).xyz - sheet_way(p - vec2f(.5, 0.)).xyz); let north = cross(d, east);
   let a = 2. * atan2(dot(r, north), dot(r, east));
-  // from inside, right on the picture is west: the hand of U turns with it
   let turned = vec2f(q.x * cos(a) + q.y * sin(a), -q.x * sin(a) + q.y * cos(a)) / 65536.;
   let up = sheet_way(p - vec2f(0., .5)).xyz - sheet_way(p + vec2f(0., .5)).xyz;
   return vec2f(turned.x, turned.y * sign(dot(cross(d, r), up)));
 }
-// Texture smeared along headless directions (line integral convolution).
 fn smeared(p: vec2f) -> f32 {
   let n = textureDimensions(grain); var t = 0.; var sum = 0.;
   for (var side = -1.; side < 2.; side += 2.) {

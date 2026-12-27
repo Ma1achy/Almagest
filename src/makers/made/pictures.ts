@@ -1,4 +1,3 @@
-/** The makers' own pictures: name, the line that grows it, stops of exposure they were developed with, and the old picture. */
 export const PICTURES: readonly (readonly [name: string, line: string, stops: number, picture: string | null])[] = [
   ['launch-dawn', 'craft launch id=three-to-the-moon t=9.5 wait=.8 az=25 dist=5.4 lz=1.05 sunaz=-130 sunup=4 res=150', 1.0, 'spacecraft-images/p/launch-dawn.png'],
   ['pad-dawn', 'craft launch id=three-to-the-moon t=-50 az=28 dist=2.7 lz=.58 sunaz=-118 sunup=3', 2.0, 'spacecraft-images/rounds/04-pad-dawn.png'],
@@ -28,7 +27,6 @@ export const PICTURES: readonly (readonly [name: string, line: string, stops: nu
   ['mars-spin', 'craft over id=mars-spin yaw=90 pitch=90 az=155 el=16 sunup=20 sunaz=30 world=4 cloud=0.5 loose=1 set.state.cold=1', 0.7, null],
   ['mars-spin-push', 'craft over id=mars-spin yaw=90 pitch=90 az=155 el=16 sunup=20 sunaz=30 world=4 cloud=0.5 loose=1 fire=1 t=1', 0.7, null],
   ['station', 'base station sunup=20 sunaz=60 world=4 turn=2.2 cloud=0.5', 1.3, 'space-builders-images/station.png'],
-  // The same, its wings turning after the sun: at that picture's sun they stand as there.
   ['station-sun', 'base station sunup=20 sunaz=60 world=4 turn=2.2 cloud=0.5 loose=1', 1.3, null],
   ['pole', 'base pole', 2.2, 'space-builders-images/pole.png'],
   ['sea', 'base sea clear=0.42 day=0.8', 7.8, 'space-builders-images/sea.png'],
@@ -132,5 +130,4 @@ export const PICTURES: readonly (readonly [name: string, line: string, stops: nu
   ['crew-kin', 'green kin fine=1.2', 1.0, 'green-engineers-images/kin.png'],
   ['crew-dials', 'green dials', 1.0, 'green-engineers-images/dials.png'],
 ];
-/** Open to nobody: more triangles than a core in the browser may hold. It has no camera in views.json either. */
 export const TOO_LARGE: readonly string[] = ['two-fell'];

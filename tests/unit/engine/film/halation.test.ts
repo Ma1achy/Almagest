@@ -42,14 +42,10 @@ it('finds the critical knee from photon paths independently of the geometric pre
   const red=out[0]![3]!;
   const irradiance=red.map((v,i)=>i>80 ? v/i : 0);
   const peak=2*irradiance.indexOf(Math.max(...irradiance));
-  // Find the rising edge of the off-axis maximum. The plate now
-  // contributes a second, subcritical profile above half height.
   const half=2*irradiance.findIndex((v,i)=>i>100 && v>.5*Math.max(...irradiance));
   expect(red.slice(40,90).every(v=>v>0)).toBe(true);
   console.log({peak,half,returned:sum(red),compileMs:performance.now()-start});
-  // Geometry predicts a critical ray, not the maximum of this distribution.
   const {um,n}=support(stock);
-  // The finite coating and subcritical shelf displace the half-height.
   // Check the interface at the exact Snell angle independently.
   const critical=2*um/Math.sqrt(n*n-1);
   expect(half).toBeCloseTo(critical,-1);
@@ -68,8 +64,6 @@ it('projects distinct line spectra before they collapse into the same record',()
   expect(flat[5]).toBe(0);
   expect(flat[6]).toBeGreaterThan(0);
   const a=sum(out[0]![3]!)/flat[0]!, b=sum(out[0]![7]!)/flat[1]!;
-  // The line contrast changes with the fresh peak OD. Compare the
-  // compressed projections to independent paths at both wavelengths.
   for (const [nm,projected] of [[620,a],[650,b]] as const) {
     const fast=transport(stock,nm,1.4,30000).layers[0]!;
     const reflected=sum(fast.returned[0]!);

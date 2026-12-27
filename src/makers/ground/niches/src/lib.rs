@@ -1,4 +1,4 @@
-//! Plants, coats and odd corners from the conditions of each place: the files of cloud/niches (tools/objects/niches), on those of cloud/planet-climate (../../climate), without what drew them.
+//! source: cloud/niches (tools/objects/niches) on cloud/planet-climate
 #![allow(dead_code, non_snake_case, unused, clippy::all)]
 #[path = "../../climate/src/climate.rs"] pub mod climate; #[path = "../../climate/src/delta.rs"] pub mod delta; #[path = "../../climate/src/grid.rs"] pub mod grid; #[path = "../../climate/src/life.rs"] pub mod life;
 #[path = "../../climate/src/m.rs"] pub mod m; #[path = "../../climate/src/maps.rs"] pub mod maps; #[path = "../../climate/src/noise.rs"] pub mod noise; #[path = "../../climate/src/optics.rs"] pub mod optics;

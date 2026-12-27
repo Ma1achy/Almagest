@@ -1,4 +1,4 @@
-import type { CauseChain } from '../../engine/choice';
+import type { CauseChain } from '../../engine/frame/choice';
 import { flatGround } from '../../engine/debug-picture/cells';
 import { SCREEN, type FlatScene } from '../../engine/debug-picture/scene';
 

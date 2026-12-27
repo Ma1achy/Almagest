@@ -1,13 +1,13 @@
 import { faceOf, finestLevel } from '../../../src/core/math/cube';
 import { fieldsWith, groundOfCell, worldFor } from '../../../src/engine/fields/near';
-import { cellsRound, placeContext, settingsOf, type NearGround } from '../../../src/engine/place';
+import { cellsRound, placeContext, settingsOf, type NearGround } from '../../../src/engine/things/place';
 import { groundHeight, type Land } from '../../../src/kinds/planet/land/ground/relief';
 import { livingPlanet } from '../../../src/kinds/planet/living/of-body';
-import { landOf } from '../../../src/kinds/planet/living/record';
-import { A, lapse, readAt } from '../../../src/kinds/planet/living/globe';
+import { landOf } from '../../../src/engine/worlds/living/record';
+import { CLIMATE_SIDE, lapse, readAt } from '../../../src/engine/worlds/living/globe';
 import { mapNote } from '../../../src/kinds/planet/living/ground/relief';
 import { tree } from '../../../src/kinds/tree/world';
-import { treeTally } from '../../../src/kinds/tree/sown';
+import { treeTally } from '../../../src/engine/life/tree/sown';
 import { growthOf } from '../../../src/makers/flora/sites/grown';
 import { atOnce } from '../../../src/makers/galaxy/slices';
 import { readNumber } from '../../../src/names/number';
@@ -24,8 +24,7 @@ export function forestOf(ground: Omit<NearGround, 'eyeM' | 'highM'> & { land: La
   for (let k = 0; k < PLACES; k++) {
     const z = 1 - 2 * (k + 0.5) / PLACES, across = Math.sqrt(1 - z * z), up = [across * Math.cos(k * GOLDEN), across * Math.sin(k * GOLDEN), z] as [number, number, number];
     const highM = height(up);
-    // The planet's own map of warmth first: it costs nothing beside the causes of a place.
-    if (highM < 20 || readAt(globe.warmth, A, up) - cooler * highM < 277.15) continue;
+    if (highM < 20 || readAt(globe.warmth, CLIMATE_SIDE, up) - cooler * highM < 277.15) continue;
     const at = faceOf(up), here = growth.causes.at(at.face, ...growth.causes.onFace(at.face, at.u, at.v));
     if (here.bank <= 0 || growth.open(here) < 0.9 || here.T < 4 || here.wet < 0.4) continue;
     const near: NearGround = { ...ground, highM: Math.round(highM), eyeM: up.map(x => x * (radiusM + highM + 1.7)) as NearGround['eyeM'] };

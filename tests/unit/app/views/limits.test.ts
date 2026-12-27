@@ -9,8 +9,8 @@ import { BINS, ENDLESS_M, limitsNow, readCensus, slabNormal, spanOf, type Limits
 import flat from '../../../../src/engine/debug-picture/pass.wgsl?raw';
 import censusCode from '../../../../src/engine/views/census.wgsl?raw';
 import rows from '../../../../src/engine/views/rows.wgsl?raw';
-import { freshViewing } from '../../../../src/session/bare/look-words';
-import { lengthM, viewWords } from '../../../../src/session/bare/view-words';
+import { freshViewing } from '../../../../src/session/views/words';
+import { lengthM, viewWords } from '../../../../src/session/views/view-words';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 
 const MPC = 1e9 / PC_PER_KM, W = 1280, H = 720, FOCAL = 700;

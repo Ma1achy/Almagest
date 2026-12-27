@@ -1,7 +1,6 @@
 // Checks the full-spectrum physics on a Milky-Way-like galaxy: integrated
 // band luminosities against published ones, one plot, and lines of sight from
 // the Sun.
-//   node tools/spectrum/run.mjs tools/spectrum/milky-way.ts <output directory>
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { findScenario } from '../../src/makers/galaxy/presets';
 import { MILKY_WAY } from '../../src/makers/galaxy/catalogue/milky-way';
@@ -99,11 +98,9 @@ function plot(s: ReturnType<typeof galaxySpectrum>) {
 /** Emission measure of the ionised layer to the pole, cm^-6 pc: WHAM's lognormal centre, 1.406 (Hill et al. 2008, arXiv:0805.0155, Table 1). */
 const POLE_EM = 1.4;
 
-/** From the Sun: columns through the scene's gas toward the centre and the pole, and what they do to light. */
 function linesOfSight(params: Parameters<typeof galaxySpectrum>[0]) {
   const gas = buildGalaxyStructureContext(params).gas!, k = gas.kpcPerUnit, r0 = MILKY_WAY.r0Kpc;
   const toH = MSUN / PC ** 3 / (1.36 * 1.00728 * MP);
-  // The mean over the Sun's azimuth: one sight line of a clumpy field is not a test.
   const column = (kind: 'gc' | 'pole', rMin = 0) => {
     let hi = 0, h2 = 0;
     const nPhi = 48, n = 400;
@@ -118,7 +115,6 @@ function linesOfSight(params: Parameters<typeof galaxySpectrum>[0]) {
     return { hi, h2 };
   };
   const xray = (c: { hi: number; h2: number }) => {
-    // Energy at which gas and dust together reach tau = 1, above the edges.
     const tau = (e: number) => c.hi * gasCrossSection(eV(e), { h2: 0, hii: 0, oh: 8.69 }).total + c.h2 * gasCrossSection(eV(e), { h2: 1, hii: 0, oh: 8.69 }).total +
       (c.hi + c.h2) * 4.9e-22 * dustOptics(eV(e)).k * (1 - dustOptics(eV(e)).albedo);
     let lo = 100, hi = 1e5;
@@ -172,7 +168,6 @@ export function main([out]: string[]) {
   const table = new ElementEmissivity(new Uint16Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)),
     elementWeights(composition(calibration.solarOH, 'ionised', 1e-3, 0)));
   const step = Math.log(nus[1]! / nus[0]!);
-  // Averaged over one step of the plot, so that no line falls between two points.
   const hot = (nu: number) => evOfNu(nu) > 1.24e-3 && evOfNu(nu) < 1.8e5 ? table.mean(topHat(umOfNu(nu), step), HALO_GAS.T) : hotGasContinuum(nu, HALO_GAS.T);
   const flat = galaxySpectrum(params, nus, MW_COSMIC_RAYS, hot), falling = galaxySpectrum(params, nus, { ...MW_COSMIC_RAYS, rScaleOuter: 3 }, hot);
   console.log('0.5-2 keV emissivity over measured', table.power(500, 2000, HALO_GAS.T) / haloSoftEmissivity());

@@ -1,10 +1,9 @@
-//! Grazers that `makers/alien/life-core/kinship.ts` drifts from Earth's four-legged plan, grown from changed numbers (cloud/earth-cousins, makers/fauna/cast/core/cousins/src/beast.rs whole). Its birds wait for the birds' own turn.
+//! source: cloud/earth-cousins beast.rs
 #![allow(clippy::all, non_snake_case)]
 pub use rosse_animals::m;
 pub mod nums;
 pub mod beast;
 use rosse_animals::{cast::*, m::*, out::*};
-/// One line of a cast (`beast how x y head seed name=number ...`), seen from `eye` with `px` metres to a pixel at its place: by the lines of the old main.rs.
 pub fn one(line: &str, net: &[f32], eye: V, px: f32, t: f32) -> Pack {
     let g = Ground::of(net);
     let mut k = Pack::default(); let kb = beast::Kit::new(&mut k); let w: Vec<&str> = line.split_whitespace().collect(); let f = |i: usize| w[i].parse::<f32>().unwrap(); let q = nums::Nums::read(&w[5..]);

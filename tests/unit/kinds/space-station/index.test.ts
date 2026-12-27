@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { K } from '../../../../src/makers/craft/stuff';
-import { onSite } from '../../../../src/engine/scene';
+import { STUFF_INDEX } from '../../../../src/makers/craft/stuff';
+import { onSite } from '../../../../src/engine/things/scene';
 import { MESHES, areas, build } from '../../../../src/kinds/space-station/form';
 import { spaceStation, stationItem, stationNow, stationOf } from '../../../../src/kinds/space-station/index';
 import { area, held, sizes } from '../../makers/craft/measure';
@@ -10,9 +10,8 @@ describe('a space station', () => {
   it('has the cells that its power asks for, and the plates that its heat does', () => {
     for (const s of [stationNow(), stationOf(1), stationOf(2, dim)]) {
       const a = areas(s); expect(a.powerW).toBe(s.crew * s.eachW + s.workW);
-      for (const off of OFF.slice(1)) { const c = 4 * area(build(s, 'wing', off), K.cell) / a.cellsM2; expect(c).toBeGreaterThan(.98); expect(c).toBeLessThan(1.05); }
-      // Each leaf has two faces and thin edges.
-      expect(4 * area(build(s, 'cooler', OFF[4]!), K.cooler) / 2 / a.plateM2).toBeCloseTo(1, 1);
+      for (const off of OFF.slice(1)) { const c = 4 * area(build(s, 'wing', off), STUFF_INDEX.cell) / a.cellsM2; expect(c).toBeGreaterThan(.98); expect(c).toBeLessThan(1.05); }
+      expect(4 * area(build(s, 'cooler', OFF[4]!), STUFF_INDEX.cooler) / 2 / a.plateM2).toBeCloseTo(1, 1);
     }
     expect(areas(stationOf(2, dim)).cellsM2).toBeGreaterThan(1.8 * areas(stationOf(2)).cellsM2);
   });

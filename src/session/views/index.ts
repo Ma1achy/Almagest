@@ -1,14 +1,14 @@
 import { heard } from '../../core/spawn';
-import type { BareRenderer } from '../../engine/render';
-import { viewByName, type View } from '../../engine/debug-views';
+import type { BareRenderer } from '../../engine/frame/render.gpu';
+import { viewByName, type View } from '../../engine/views/debug/views';
 import { cellLevel, itemTable, keepSince, type ItemTable } from '../../engine/views/items';
 import { BINS_PER_TEN, limiting, type Census } from '../../engine/views/limits';
-import { viewingKey } from '../bare/look-words';
+import { viewingKey } from './words';
 import type { LookValues } from '../../engine/views/values';
 import type { LookPlan, RowsLook } from '../../engine/views/rows.gpu';
-import type { LookForm } from '../../engine/view-forms';
-import { selectedView, whenLeft } from '../../engine/view-choice';
-import type { Choice } from '../../engine/world-level';
+import type { LookForm } from '../../engine/views/view-forms';
+import { selectedView, whenLeft } from '../../engine/views/view-choice';
+import type { Choice } from '../../engine/level/world';
 import { beatOf, panelOf, type Beat, type Panel } from './panels';
 import type { BareSession } from '../index';
 

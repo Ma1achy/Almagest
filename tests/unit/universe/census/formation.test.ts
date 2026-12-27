@@ -6,7 +6,7 @@ import { pathOf } from '../../../../src/universe/census/population';
 import { EXPONENTIAL, packSprite, sprite, spriteLight, SPRITE_FLOATS, VAUCOULEURS } from '../../../../src/universe/census/sprite';
 import { mixedDisc, packAges, starAges } from '../../../../src/makers/galaxy/physics/stars/star-ages';
 import { drawnParams } from '../../../../src/makers/galaxy/catalogue/census-drawn';
-import { addLight, BAND_NAMES, NB } from '../../../../src/universe/census/starlight';
+import { addLight, BAND_NAMES, BAND_COUNT } from '../../../../src/universe/census/starlight';
 
 const name = (i: number) => ({ hi: 91, lo: i }), ask = (i: number, m = 1.2e12, z = 0) => ({ name: name(i), path: pathOf(name(i), m, z), t: ageAt(z) });
 const median = (x: number[]) => x.sort((a, b) => a - b)[x.length >> 1]!;
@@ -18,7 +18,7 @@ describe('light by age', () => {
       const g = galaxy(ask(i, 8e11, z));
       BAND_NAMES.forEach((b, q) => {
         let s = 0;
-        for (let k = 0; k < AGE_GROUPS; k++) s += g.byAge[k * NB + q]!;
+        for (let k = 0; k < AGE_GROUPS; k++) s += g.byAge[k * BAND_COUNT + q]!;
         expect(s / g.light[b]).toBeCloseTo(1, 9);
       });
     }
@@ -47,7 +47,7 @@ describe('light by age', () => {
 describe('against measurements', () => {
   it('a steady rate shines in the ultraviolet from its last 100 Myr', () => {
     // 100 Myr is where a burst has lost nine tenths of its far ultraviolet (Kennicutt & Evans 2012, SECONDHAND)
-    const all = new Float64Array(NB), late = new Float64Array(NB);
+    const all = new Float64Array(BAND_COUNT), late = new Float64Array(BAND_COUNT);
     addLight(1, 0, 1e10, 0, all); addLight(1, 0, 1e8, 0, late);
     const f = BAND_NAMES.indexOf('fuv'), k = BAND_NAMES.indexOf('k');
     expect(late[f]! / all[f]!).toBeGreaterThan(0.75); expect(late[f]! / all[f]!).toBeLessThan(0.97);
@@ -71,7 +71,7 @@ describe('against measurements', () => {
     expect(median(live.map(g => mags(g.seen.nuv, g.seen.r)))).toBeLessThan(4);
   });
   it('young light counts where stars form and early on, and hardly in quiet galaxies', () => {
-    const recent = (g: typeof now[number]) => (g.byAge[4]! + g.byAge[NB + 4]!) / g.light.r;
+    const recent = (g: typeof now[number]) => (g.byAge[4]! + g.byAge[BAND_COUNT + 4]!) / g.light.r;
     expect(median(quiet.map(recent))).toBeLessThan(0.03);
     const m = median(live.map(recent)); expect(m).toBeGreaterThan(0.08); expect(m).toBeLessThan(0.4);
     expect(median(Array.from({ length: 60 }, (_, i) => recent(galaxy(ask(i, 1e12, 2)))))).toBeGreaterThan(1.5 * m);
@@ -85,7 +85,6 @@ describe('places', () => {
     for (let i = 1; i < 3; i++) { expect(p[i]!.drift).toBeGreaterThanOrEqual(p[i - 1]!.drift); expect(p[i]!.height).toBeGreaterThan(p[i - 1]!.height); }
     // ionised gas marks the edge itself: under a tenth of a radian behind it
     expect(Math.abs(p[0]!.drift)).toBeLessThan(0.15);
-    // outside corotation the arm overtakes the stars
     expect(f.at(5 * f.galaxy.discScale)[1]!.drift).toBeLessThanOrEqual(0);
   });
   it('discs are bluer outside', () => {
@@ -137,7 +136,6 @@ describe('what the renderer is handed', () => {
       expect(a.layers[3].logAge).toBeGreaterThan(a.layers[2].logAge); expect(p.dust).toBeGreaterThan(0);
     }
   });
-  // The scene draws its stars by star-history.ts from mass, bulge and present rate; `ages` is carried, not read.
   it.todo('the scene takes mass and ages of a census galaxy from its record');
   it('young discs hold all their light and end', () => {
     const parts = [{ weight: 2, scale: 0.6 }, { weight: 1, scale: 0.8 }];

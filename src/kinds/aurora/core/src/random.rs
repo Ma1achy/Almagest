@@ -1,9 +1,8 @@
-//! numpy's default_rng: its seed sequence and PCG64 (XSL-RR), so that the old program's arcs come out as they were.
+// source: NumPy default_rng (SeedSequence, PCG64 XSL-RR)
 pub struct Rng { state: u128, inc: u128 }
 const MUL: u128 = 0x2360ed051fc65da44385df649fccf645;
 impl Rng {
     pub fn new(entropy: &[u64]) -> Rng {
-        // Each whole number is one word of 32 bits, or two where it needs them; none is a single 0.
         let mut e: Vec<u32> = vec![]; for v in entropy { let mut v = *v; loop { e.push(v as u32); v >>= 32; if v == 0 { break; } } }
         let mut hc = 0x43b0d7e5u32; let mut hashmix = |v: u32| { let mut v = v ^ hc; hc = hc.wrapping_mul(0x931e8875); v = v.wrapping_mul(hc); v ^ (v >> 16) }; let mix = |x: u32, y: u32| { let r = 0xca01f9ddu32.wrapping_mul(x).wrapping_sub(0x4973f715u32.wrapping_mul(y)); r ^ (r >> 16) };
         let mut pool = [0u32; 4]; for i in 0..4 { pool[i] = hashmix(if i < e.len() { e[i] } else { 0 }); } for s in 0..4 { for d in 0..4 { if s != d { pool[d] = mix(pool[d], hashmix(pool[s])); } } } for s in 4..e.len() { for d in 0..4 { pool[d] = mix(pool[d], hashmix(e[s])); } }

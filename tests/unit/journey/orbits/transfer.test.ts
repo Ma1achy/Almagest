@@ -6,7 +6,6 @@ import { flyby, meet, pull, raise, replane, transfer, type Route } from '../../.
 import { add, dot, len, sub } from '../../../../src/journey/orbits/vec';
 
 const sys = new System(HOME), DAY = 86400;
-/** Largest jumps in place and speed between legs. */
 export function joins(r: Route, s: System) { let d = 0, v = 0; for (let i = 1; i < r.legs.length; i++) { const a = r.legs[i - 1]!, b = r.legs[i]!; if (r.kicks.some(k => Math.abs(k.at - b.t0) < 1e-6 && k.why === 'flyby')) continue; const x = atTime(a.path, b.t0), y = atTime(b.path, b.t0), o = s.from(a.frame, b.frame, b.t0); d = Math.max(d, len(sub(add(o.r, y.r), x.r))); v = Math.max(v, len(sub(add(o.v, y.v), x.v))); } return { d, v }; }
 
 describe('transfers', () => {

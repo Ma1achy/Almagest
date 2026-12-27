@@ -1,19 +1,19 @@
 import { globeOf, held, heldGlobes, keyOf, mapNote, type MapNote } from '../kinds/planet/living/ground/relief';
-import type { Planet } from '../kinds/planet/living/record';
+import type { Planet } from '../engine/worlds/living/record';
 import type { Page } from '../kinds/planet/land/page/pack';
 import type { PageMaker } from '../kinds/planet/land/page/maker';
 import type { Patch } from '../kinds/planet/land/ground/patch';
 import type { Land } from '../kinds/planet/land/ground/relief';
-import type { GroundBody } from '../engine/level-system';
-import type { Cell, WorldLevel } from '../engine/world-level';
+import type { GroundBody } from '../engine/level/system';
+import type { Cell, WorldLevel } from '../engine/level/world';
 import type { Frame, Vec3 } from '../core/camera/frames';
 import { cameraFocalPx } from '../core/camera/state';
-import type { EyeThen } from '../engine/choice';
+import type { EyeThen } from '../engine/frame/choice';
 import { FramesNow } from '../engine/things/items';
 import { work } from '../engine/jobs/index';
 import { Setbacks } from '../engine/jobs/setbacks';
 import type { GroundView } from '../kinds/planet/land/ground/ask';
-import { FlatGround, type GroundDelivery, type GroundPatch, type PatchView } from './bare/ground';
+import { FlatGround, type GroundDelivery, type GroundPatch, type PatchView } from './things/ground';
 
 interface PatchCell extends Cell { patch: GroundPatch; frame: Frame; ground: FlatGround; view: GroundView }
 
@@ -29,8 +29,8 @@ export class FlatBodies {
   private readonly setbacks = new Setbacks();
   private ahead: readonly EyeThen[] = [];
   private readonly views = new Map<string, GroundView[]>();
-  /** Drawn, and wanted but not made yet. */ patches = 0; late = 0;
-  /** Pages drawn, by level. */ levels: Record<number, number> = {};
+    patches = 0; late = 0;
+    levels: Record<number, number> = {};
   constructor(private readonly wake: (pages?: GroundDelivery[], map?: MapNote) => void,
     private readonly maker: () => PageMaker<Page | Patch>) {}
 
@@ -62,7 +62,6 @@ export class FlatBodies {
     return false;
   }
 
-  /** `patches`: takes the drawn patches in place of the scene, for whoever colours them by what they hold. */
   level(patches?: PatchView, depthBar?: number): WorldLevel<PatchCell, GroundBody> {
     return {
       steady: true,
@@ -105,7 +104,6 @@ export class FlatBodies {
     if (ahead !== this.ahead) { this.ahead = ahead; this.views.clear(); }
   }
 
-  /** The ground of a frame as the eyes ahead see it; the same list while they are the same. */
   private foreseen(key: string, frame: Frame) {
     let views = this.views.get(key);
     if (!views) this.views.set(key, views = this.ahead.flatMap(({ inS, camera, frames, bodies }) => {

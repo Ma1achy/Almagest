@@ -1,4 +1,3 @@
-//! What the doors answer natively, for tests/unit/sea-core.test.ts: cargo run --release --example numbers > file
 use sea::door::*;
 fn put() { let v = unsafe { std::slice::from_raw_parts(at(), size()) }; println!("{}", v.iter().map(|x| format!("{:08x}", x.to_bits())).collect::<Vec<_>>().join(" ")); }
 fn main() {

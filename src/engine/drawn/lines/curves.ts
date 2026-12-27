@@ -40,37 +40,22 @@ const smoothstep = (e0: number, e1: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Indices on the `curves` stream, one per curve. Fixed forever (ADR 0004). */
 export const CurveIndex = {
   ring: 1,
   bar: 2,
   edgeOn: 3,
   outline: 4,
   tail: 5,
-  /** the 3D dust lane's arcs (ADR 0081): arc k uses `laneRing + k` */
   laneRing: 300,
-  /** the natural arm's companion strokes (ADR 0082): arm k, stroke i uses `armFibre + 16k + i` */
   armFibre: 400,
-  /** dust wisp i (ADR 0087) uses `dustWisp + i` */
   dustWisp: 700,
-  /** the jet's strands (ADR 0089): lobe l, strand i uses `jet + 16l + i` */
   jet: 800,
-  /** stream q's strands use `stream + 32q + i` (ADR 0089) */
   stream: 840,
-  /** the tidal tail's strands use `tailStrand + i` (ADR 0089) */
   tailStrand: 920,
-  /** arm k uses index `arms + k` */
   arms: 100,
-  /** spur i uses index `spurs + i` */
   spurs: 200,
 } as const;
 
-/**
- * The stroke choices of another engine, to draw with (the golden runner passes v21's own, made by
- * its `curves()` from `VAR.strokeSeed`): like the hand, which stroke of the sheet draws an arm is a
- * discrete random choice (ADR 0005). `strokes[c]` is curve c's row, in curve order; `spurs[i]`
- * whether spur i is drawn.
- */
 export interface CurvePicks {
   strokes: number[];
   spurs: boolean[];
@@ -81,30 +66,14 @@ export interface CurvePicks {
 }
 
 export interface Curve {
-  /** control points, galaxy frame */
   pts: Vec3[];
-  /** the ink's width, in pens (`PEN.line × w` plate px) */
   w: number;
-  /** the stroke: a row of the strokes sheet */
   k: number;
-  /** ink alpha */
   a: number;
-  /** narrows from 1.1 at the root to 0.65 at the tip */
   taper: boolean;
-  /** drawn once along the curve, never repeated or re-spaced */
   stretch: boolean;
-  /**
-   * The edge-on midplane stroke, whose alpha is `lines · (incl − 72) / 18`: it changes with the
-   * inclination inside an `incE` bucket, so the view tier computes it (v21 parity: the reference
-   * uses `incl`, not `incE()`, reference notes 20.12).
-   */
   edgeAlpha: boolean;
-  /**
-   * The points are screen-space offsets (galaxy units, rolled by `pa`, mirrored by the winding),
-   * not galaxy-frame points: the view tier does not orbit them (ADR 0073). Absent: galaxy frame.
-   */
   screen?: boolean;
-  /** what it is (tests, statistics) */
   role:
     | 'arm'
     | 'arm-piece'
@@ -122,12 +91,6 @@ export interface Curve {
     | 'shell';
 }
 
-/**
- * The reference's `armPhase(R, k)` (app23.js:L127), in f64 on the CPU: the angle of arm `k` at
- * radius R, a logarithmic spiral from r0 (the bar's end, or 0.25) plus the arm's phase and wiggle.
- * `k` undefined is the unperturbed spiral.
- */
-/** `barEnds`: the winding of an arm of pitch `p` (radians) at ln-radius `u` past its start, in f64 (ADR 0121, 0125). */
 export function barWindingCpu(p: number, u: number): number {
   const p0 = 0.5 * p;
   const b = (p * 0.5) / 0.5;
@@ -136,26 +99,22 @@ export function barWindingCpu(p: number, u: number): number {
 }
 
 export function armPhaseCpu(P: Params, V: Variation, R: number, k?: number): number {
-  if (k !== undefined && V.own?.arm) return V.own.arm(k, R); // this engine's arm (scene.ts)
+  if (k !== undefined && V.own?.arm) return V.own.arm(k, R);
   const barEnds = P.barEnds > 0 && P.bar > 0.05;
-  // with `barEnds` the arms start at the hooked tip of the bar (ADR 0129)
   const r0 = P.bar > 0.05 ? Math.max(0.2, barLenOf(P)) * (barEnds ? BAR_TIP_R : 1) : 0.25;
   const a = k === undefined ? undefined : V.arms[k % V.arms.length];
   const pitch = pitchOf(P) * (a ? a.pitch : 1);
   let ph = Math.log(Math.max(R, r0) / r0) / Math.tan(clamp(pitch, 4, 60) * DEG);
   if (P.barEnds > 0 && P.bar > 0.05) {
-    // ADR 0121: the arm leaves the bar square to it (the kernels' closed form, in f64)
     ph = barWindingCpu(clamp(pitch, 4, 60) * DEG, Math.log(Math.max(R, r0) / r0)) + BAR_TIP_PHASE;
   }
   if (a) {
-    // an arm's own phase and wiggle grow in over the first 0.6 past the bar's tip (ADR 0129)
     const ramp = barEnds ? smoothstep(r0, r0 + 0.6, R) : 1;
     ph += (a.phase + a.wig * Math.sin(R * a.wf + a.wp)) * ramp;
   }
   return ph;
 }
 
-/** The fractional part: v21 offsets noise by multiples of the seed; the lattice here is keyed by it. */
 export const frac = (x: number) => x - Math.floor(x);
 
 export function curves(
@@ -167,7 +126,6 @@ export function curves(
   field?: NoiseField | null,
 ): Curve[] {
   const C: Curve[] = [];
-  // a jet (ADR 0089) is a body, not line-work: with `lines` at 0 the page still draws its strands
   const jetOnly = P.lines <= 0 && P.lineWorld > 0 && P.jet > 0.02;
   if ((P.lines <= 0 && !jetOnly) || !strokes) return C;
   const pools = strokePools(strokes.kind);
@@ -184,7 +142,6 @@ export function curves(
   const ly = V.lop * Math.sin(V.lopA) * 0.35;
 
   if (P.arms >= 1 && P.bulge < 0.95 && P.armStyle === 'ribbons' && !P.ringOnlyLines) {
-    // v21 parity: the arm curves start at barLen (not max(0.2, barLen) as armPhase does)
     const r0 = P.bar > 0.05 ? barLenOf(P) * (P.barEnds > 0 ? BAR_TIP_R : 1) : 0.25;
     const fibres: Curve[] = [];
     for (let k = 0; k < P.arms; k++) {
@@ -192,7 +149,6 @@ export function curves(
       const pts: Vec3[] = [];
       const off = (2 * Math.PI * k) / P.arms;
       const va = V.arms[k % V.arms.length];
-      // `discAuto` (ADR 0108): the line-work follows the arm out to its own end (3–3.8), not v21's cap
       const rmax =
         P.discAuto > 0
           ? va
@@ -206,7 +162,6 @@ export function curves(
       }
       if (P.strokesAuto > 0) fibres.push(...armFibres(P, pts, k, at, pick));
       if (P.flocc > 0.3) {
-        // flocculent: the arm breaks where the noise is low; pieces of more than 6 points stay
         let seg: Vec3[] = [];
         const push = () => {
           if (seg.length > 6)
@@ -252,7 +207,6 @@ export function curves(
       const base = armPhaseCpu(P, V, sp.R0, sp.k) + (2 * Math.PI * sp.k) / P.arms;
       const ps = clamp(pitchOf(P) * sp.pk, 10, 70) * DEG;
       const t = Math.tan(ps);
-      // with `barEnds` a spur winds as the arms do (ADR 0125)
       const rB = P.bar > 0.05 ? Math.max(0.2, barLenOf(P)) : 0.25;
       const uOf = (R: number) => Math.log(Math.max(R, rB) / rB);
       const barred = P.barEnds > 0 && P.bar > 0.05;
@@ -293,7 +247,6 @@ export function curves(
       edgeAlpha: false,
       role: 'ring',
     });
-    // `spiralLit` (ADR 0130): the outer ring's ribbon, fainter, on its ellipse
     const Ro = outerRingOf(P);
     if (Ro > 0) {
       const across = (P.seed & 1) === 0;
@@ -322,7 +275,7 @@ export function curves(
     C.push({
       pts:
         P.barEnds > 0
-          ? // the bar's end hooks toward the arm it feeds (ADR 0129)
+          ?
             [-1, -0.92, -0.84, -0.77, 0, 0.77, 0.84, 0.92, 1].map((x): Vec3 => {
               const bl = barLenOf(P);
               return [x * bl, Math.sign(x) * barHook(Math.abs(x)) * bl, 0];
@@ -352,13 +305,10 @@ export function curves(
       ],
       w: w * 0.8,
       k: pick(effectiveDust(P) > 0.3 ? 'faint' : P.stroke, at(CurveIndex.edgeOn)),
-      // the alpha is the view tier's (ribUniform): the model holds no continuous inclination
       a: 1,
       taper: false,
       stretch: true,
       edgeAlpha: true,
-      // a line in the galaxy plane would shrink with cos(az) while the disc keeps its width; the
-      // stroke keeps its length along the roll axis at every azimuth (ADR 0073)
       screen: true,
       role: 'edge-on',
     });
@@ -394,7 +344,6 @@ export function curves(
   if (P.tail > 0.05 && P.lineWorld > 0) {
     C.push(...tailStrands(P, at, pick, V.own?.tail));
   } else if (P.tail > 0.05) {
-    // a tidal tail swept out from the disc edge
     const r = at(CurveIndex.tail);
     const pts: Vec3[] = [];
     const drawnA1 = r.f32() * 6.28;
@@ -419,22 +368,10 @@ export function curves(
   return C;
 }
 
-/**
- * The edge-on midplane stroke's alpha: `lines · clamp((incE − 72) / 18, 0, 1)`. v21 (app23.js:L788)
- * used the raw `incl` unclamped, so the alpha passed 1 above 90° (1.55 at 100°, 11 at 270°) and went
- * negative below 72°; the folded inclination is symmetric about 90° and bounded (ADR 0073).
- */
 export function edgeOnAlpha(lines: number, incl: number): number {
   return lines * clamp((incE(incl) - 72) / 18, 0, 1);
 }
 
-/**
- * The dust lane in 3D (ADR 0081): a few broken arcs of rings in the disc plane, tapered like a
- * pen stroke, laid inside the arms. They are ordinary curves in the galaxy frame, so the camera
- * simply looks at them: edge-on they flatten into the dark midplane band, at 80° they are the
- * crescent that crosses the bulge, face-on they are faint rings in the disc. No inclination
- * switch, no screen-space line. Only a dusty disc has them.
- */
 function laneRings(
   P: Params,
   at: (i: number) => Draws,
@@ -475,11 +412,6 @@ function laneRings(
   return out;
 }
 
-/**
- * The natural arm's companion strokes (ADR 0082): the arm is drawn as a few overlapping strokes
- * of different length, offset and width, not one line. Thick where the arm joins the bar or bulge
- * and thin toward its tip; each arm has its own thickness, so some are fine and some are broad.
- */
 function armFibres(
   P: Params,
   pts: Vec3[],
@@ -507,7 +439,6 @@ function armFibres(
     }
     return q;
   };
-  // the root, where the arm leaves the bar or the bulge: one broad stroke over its first third
   out.push({
     pts: slice(0, 0.34, 0, 0),
     w: 2.1 * body,
@@ -524,7 +455,6 @@ function armFibres(
     const a = (1 - len) * r.f32() * 0.85;
     const mid = a + len / 2;
     const off = (r.f32() * 2 - 1) * (0.02 + 0.05 * (1 - mid));
-    // out of the plane: a height and a slope along the stroke, so edge-on the arm has thickness
     const z = (r.f32() * 2 - 1) * 0.05 * (1 - mid);
     const dz = (r.f32() * 2 - 1) * 0.12 * (1 - 0.6 * mid);
     out.push({
@@ -541,12 +471,6 @@ function armFibres(
   return out.filter((c) => c.pts.length > 3);
 }
 
-/**
- * Dust as brush strokes in 3D (ADR 0087): short faint strokes along the inner edge of each arm, the
- * side the lanes lie on, each a swirl that rises and falls out of the disc plane (a height of up to
- * 0.25, a slope and a wobble in the radius), so face-on they are curls along the arm and edge-on
- * they are wisps standing above and below the midplane. More of them for a dustier galaxy.
- */
 function dustWisps(
   P: Params,
   V: Variation,
@@ -562,7 +486,6 @@ function dustWisps(
     const R0 = 0.5 + 1.5 * r.f32();
     const span = 0.35 + 0.5 * r.f32();
     const off = (2 * Math.PI * k) / P.arms;
-    // on the inner (trailing) edge of the arm, a little inside its radius
     const lead = -(0.1 + 0.16 * r.f32());
     const z0 = (r.f32() * 2 - 1) * 0.25 * Math.exp(-R0 / 2.2);
     const dz = (r.f32() * 2 - 1) * 0.12;
@@ -591,15 +514,8 @@ function dustWisps(
 
 type Pick = (kind: string, r: Draws) => number;
 
-/**
- * The jet (ADR 0089, `lineWorld`): two lobes along the galaxy's own axis, each a twisting bundle of
- * strokes that opens from the nucleus like a cone, with a bright spine, strands ending at different
- * lengths so the tip feathers out. In 3D, so face-on it is a short bright burst and edge-on it
- * stands out of the disc with volume.
- */
 function jetStrands(P: Params, at: (i: number) => Draws, pick: Pick, own?: { ang: number; tilt: number; long: number }): Curve[] {
   const head = at(CurveIndex.jet + 15);
-  // the part picks' own jet: an angle in the plane and a length, here on the curves stream
   const ang = own?.ang ?? head.f32() * TAU;
   const u = head.f32();
   const tilt = own?.tilt ?? 0.14;
@@ -610,22 +526,17 @@ function jetStrands(P: Params, at: (i: number) => Draws, pick: Pick, own?: { ang
     d[2] * e1[0] - d[0] * e1[2],
     d[0] * e1[1] - d[1] * e1[0],
   ];
-  // the slider: 1 is a long, broad, dense jet (1.75 times v21's length); 0.25 a short thin one
   const big = 0.25 + 1.5 * P.jet;
-  // `dynAuto` (ADR 0112): a jet is as long as its host allows: about a disc radius for a spiral
-  // (a Seyfert's is a few kpc), and several for an elliptical's radio jet
   const host = P.dynAuto > 0 ? (P.bulge >= 0.95 ? 0.7 : 0.3) : 1;
   const Lg = own?.long ?? (3 + u) * big * host;
   const out: Curve[] = [];
   for (let l = 0; l < 2; l++) {
     const sgn = l === 0 ? 1 : -1;
-    // the counter-jet is the same jet seen less boosted: nearly as long, and as dense (ADR 0097)
     const len = Lg * (l === 0 || P.dynAuto > 0 ? 1 : 0.85);
     const n = Math.max(5, Math.round((l === 0 ? 22 : 19) * (0.4 + 0.6 * P.jet)));
     for (let i = 0; i <= n; i++) {
       const r = at(CurveIndex.jet + 16 * l + i);
       const spine = i === 0;
-      // a third of the strands are short, bright at the root; the rest run to the tip
       const short = !spine && i % 3 === 0;
       const reach = spine ? 1 : short ? 0.18 + 0.3 * r.f32() : 0.55 + 0.45 * r.f32();
       const phase = r.f32() * TAU;
@@ -634,8 +545,6 @@ function jetStrands(P: Params, at: (i: number) => Draws, pick: Pick, own?: { ang
       const pts: Vec3[] = [];
       for (let j = 0; j <= 28; j++) {
         const t = (j / 28) * reach;
-        // a narrow, collimated beam that flares into a lobe at the end (ADR 0097), with a slow
-        // helix and a little unevenness along the strand
         const rho = 0.03 + 0.1 * t + 0.16 * Math.pow(t, 6);
         const a = phase + twist * TAU * t * 0.35;
         const k = rad * rho * len * (1 + 0.12 * Math.sin(TAU * 2.3 * t + phase));
@@ -648,7 +557,6 @@ function jetStrands(P: Params, at: (i: number) => Draws, pick: Pick, own?: { ang
         pts,
         w: (spine ? 2.4 : short ? 1.4 + 0.8 * r.f32() : 1 + 0.8 * r.f32()) * (0.6 + 0.6 * P.jet),
         k: pick(spine ? P.stroke : r.f32() < 0.5 ? 'faint' : P.stroke, r),
-        // the counter-jet is dimmed by Doppler boosting but not shortened (`dynAuto`)
         a: (spine ? 1 : 0.8) * (P.dynAuto > 0 && l === 1 ? 0.45 : 1),
         taper: true,
         stretch: false,
@@ -660,12 +568,6 @@ function jetStrands(P: Params, at: (i: number) => Draws, pick: Pick, own?: { ang
   return out;
 }
 
-/**
- * A stellar stream (ADR 0089, `lineWorld`): a band of strands along an arc round the galaxy that
- * is narrow at the progenitor and fans out along the orbit, on a plane tilted out of the galaxy's,
- * each strand ending at its own length. The arc is the stream's own pick (the same angles the
- * pen-line stream uses), so a stream keeps its place.
- */
 function streamStrands(P: Params, at: (i: number) => Draws, pick: Pick, own?: StreamOrbit[]): Curve[] {
   const count = own?.length ?? streamCount(P);
   const out: Curve[] = [];
@@ -680,14 +582,12 @@ function streamStrands(P: Params, at: (i: number) => Draws, pick: Pick, own?: St
       const t0 = i === 0 ? 0 : 0.12 * r.f32();
       const ph = r.f32() * TAU;
       const pts: Vec3[] = [];
-      // `dynAuto`: a stream has a leading and a trailing arm, the progenitor between them
       const auto = P.dynAuto > 0;
       const lit = P.mergerLit > 0;
       const lead = (auto || lit) && i % 2 === 1 ? -1 : 1;
       for (let j = 0; j <= 40; j++) {
         const t = lead * (t0 + ((reach - t0) * j) / 40);
         const width = lit ? litWidth(orbit) : streamWidth(t, auto);
-        // the arc and band of the stream, with a small wander of the stroke along it
         pts.push(
           streamPoint(
             orbit,
@@ -714,14 +614,9 @@ function streamStrands(P: Params, at: (i: number) => Draws, pick: Pick, own?: St
   return out;
 }
 
-/**
- * The tidal tail (ADR 0089, `lineWorld`): v21's sweep out from the disc edge as a fanning bundle,
- * lifting out of the plane as it goes, so it has width and depth where v21 drew one line.
- */
 function tailStrands(P: Params, at: (i: number) => Draws, pick: Pick, own?: NonNullable<Variation['own']>['tail']): Curve[] {
   const a1 = own?.a1 ?? at(CurveIndex.tail).f32() * 6.28;
   const out: Curve[] = [];
-  // the slider sets the strength: how far it sweeps, how far round, how many strands, how thick
   const T = clamp(P.tail, 0, 1);
   const reachR = own?.reach ?? 2.8 + 6 * T;
   const sweep = own?.sweep ?? 1.5 + 1.8 * T;

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { Jobs, type JobSource } from '../../../../src/engine/jobs';
+import { Jobs, type JobSource } from '../../../../src/engine/jobs/queue';
 
 it('does next what has become the most urgent since it was asked for, once it hears that the eye has turned', async () => {
   const done: string[] = [], held: (() => void)[] = [];

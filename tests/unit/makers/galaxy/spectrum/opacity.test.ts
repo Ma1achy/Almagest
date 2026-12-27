@@ -14,7 +14,6 @@ import { channelBand } from '../../../../../src/makers/galaxy/physics/spectrum/p
 import { coEinsteinA, coFrequency, h21OpacityPerColumn, lineExcess, H21, annihilationPhotons } from '../../../../../src/makers/galaxy/physics/spectrum/lines';
 
 const near = (a: number, b: number, rel: number) => expect(Math.abs(a / b - 1), `${a} against ${b}`).toBeLessThan(rel);
-/** Ratio of a function just above and just below x. */
 const step = (f: (x: number) => number, x: number) => f(x * (1 + 1e-6)) / f(x * (1 - 1e-6));
 
 describe('domain', () => {
@@ -45,7 +44,7 @@ describe('domain', () => {
 describe('photoelectric absorption', () => {
   it('has the published threshold values', () => {
     near(photoionisation('HI', 13.6), 6.346e-18, 1e-3);     // Verner et al. 1996 photo.dat, evaluated from the file
-    near(photoionisation('HeI', 24.59), 7.435e-18, 1e-3);   // the same file
+    near(photoionisation('HeI', 24.59), 7.435e-18, 1e-3);
     near(photoionisation('HeII', 54.42), 6.30e-18 / 4, 0.01);   // Z^-2
     expect(photoionisation('HI', 13.59)).toBe(0);
   });
@@ -83,7 +82,6 @@ describe('basis', () => {
     expect(band(0.55)).toBe('measured');
     expect(band(0.062)).toBe('extrapolated');
     expect(band(1e4)).toBe('extrapolated');
-    // Where dust is a trace, its extrapolation does not taint the band.
     expect(band(1.24e-6)).toBe('theory');
   });
 });
@@ -91,7 +89,6 @@ describe('basis', () => {
 describe('Compton scattering and pairs', () => {
   it('meets both limits of Klein-Nishina', () => {
     near(kleinNishina(1), SIGMA_T, 1e-5);
-    // The series and the closed form meet at x = 0.01.
     near(step(kleinNishina, 0.01 * MEC2_EV), 1, 1e-5);
     const x = 1e5;   // 3/8 sigma_T / x (ln 2x + 1/2)
     near(kleinNishina(x * MEC2_EV), 3 / 8 * SIGMA_T / x * (Math.log(2 * x) + 0.5), 1e-3);
@@ -170,10 +167,9 @@ describe('free-free and plasma', () => {
     const slope = Math.log(freeFreeOpacity(2e9, 1e4) / freeFreeOpacity(1e9, 1e4)) / Math.LN2;
     expect(slope).toBeGreaterThan(-2.16);
     expect(slope).toBeLessThan(-2.08);
-    // Kirchhoff: 4 pi j / (4 pi kappa) = B_nu.
     for (const nu of [1e5, 1e9, 1e13, 1e15]) near(freeFreeEmissivity(nu, 8000) / (4 * Math.PI * freeFreeOpacity(nu, 8000)), planck(nu, 8000), 1e-9);
-    near(freeFreeSlab(1e6, 8000, 1e4 * PC), planck(1e6, 8000), 1e-6);                       // deep: a blackbody
-    near(freeFreeSlab(1e11, 8000, PC) * 4 * Math.PI, freeFreeEmissivity(1e11, 8000) * PC, 1e-4);   // thin: a column
+    near(freeFreeSlab(1e6, 8000, 1e4 * PC), planck(1e6, 8000), 1e-6);
+    near(freeFreeSlab(1e11, 8000, PC) * 4 * Math.PI, freeFreeEmissivity(1e11, 8000) * PC, 1e-4);
   });
 
   it('goes dark below the plasma frequency', () => {
@@ -185,9 +181,9 @@ describe('free-free and plasma', () => {
 
 describe('radio lines', () => {
   it('has the standard 21 cm column and CO coefficients', () => {
-    near(1 / (h21OpacityPerColumn(100, 1) * 100), 1.823e18, 0.01);   // N = 1.823e18 Ts int tau dv
+    near(1 / (h21OpacityPerColumn(100, 1) * 100), 1.823e18, 0.01);
     near(coFrequency(1), 115.271e9, 1e-4);
-    near(coEinsteinA(1), 7.203e-8, 5e-3);   // LAMDA (Cloudy c25 data/lamda/co@neufeld.dat)
+    near(coEinsteinA(1), 7.203e-8, 5e-3);
     near(coEinsteinA(2), 6.910e-7, 5e-3);
   });
   it('shows cold gas in absorption against a warmer background', () => {
@@ -196,7 +192,7 @@ describe('radio lines', () => {
   });
   it('counts 511 keV photons', () => {
     expect(annihilationPhotons(0)).toBe(2);
-    expect(annihilationPhotons(1)).toBe(0.5);   // only the para quarter
+    expect(annihilationPhotons(1)).toBe(0.5);
   });
 });
 
@@ -216,7 +212,6 @@ describe('one band at any wavelength', () => {
     band.nu.forEach((nu, i) => { total += band.weight[i]!; through += band.weight[i]! * Math.exp(-1e21 * gasCrossSection(nu, ATOMIC).total); });
     near(Math.exp(-1e21 * t.gas.atomic), through / total, 1e-6);
     expect(t.gas.atomic * 1e21).toBeLessThan(0.01);
-    // A band wholly past the edge stays opaque.
     expect(channelTransport(topHat(0.05)).gas.atomic).toBeGreaterThan(1e-18);
     expect(channelTransport(topHat(0.05, 0.1)).gas.atomic).toBeGreaterThan(1e-18);
   });

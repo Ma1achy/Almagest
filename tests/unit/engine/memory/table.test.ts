@@ -21,7 +21,6 @@ describe('a table declared once', () => {
     expect(new Uint32Array(out.buffer)[11]).toBe(0xffffffff);
     expect([...out.subarray(12, 24)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect([...out.subarray(0, 4), ...out.subarray(24)]).toEqual(Array(8).fill(0));
-    // A run given as floats may hold whole numbers; a NaN among them must keep its bits.
     const bits = new Uint32Array(8).fill(0xffc12345), kept = T.write({ ...values, turns: new Float32Array(bits.buffer) });
     expect([...new Uint32Array(kept.buffer, 32, 8)]).toEqual([...bits]);
   });
@@ -67,7 +66,6 @@ describe('a table declared once', () => {
     expect(once).not.toContain('old');
     expect(once.startsWith('fn a() {}\n') && once.endsWith('\nfn b() {}\n')).toBe(true);
     expect(withRows(once, T)).toBe(once);
-    // Another table whose prefix begins the same stands beside it.
     const beside = `${text}// rows of REG_TWO: written by tools/rows/write.mjs, do not edit\n// end of the rows of REG_TWO\n`;
     expect(withRows(withRows(beside, T), new Table('REG_TWO', { a: ['a'] }))).toContain('const REG_TWO_A: u32 = 0u;');
     expect(() => withRows('fn a() {}', T)).toThrow(/marks/);

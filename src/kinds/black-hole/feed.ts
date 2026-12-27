@@ -1,13 +1,7 @@
-/**
- * What falls into a disc: the bound half of a torn star, coming back as a stream on a near-parabola, the bulge and spray where it lands, and the shocks it drives. From cloud/disc-volume-3 (disc-volume/feed.py, `debris`, `shape`, `stream`); the
- * shader reads it in disc.wgsl. Lengths in GM/c^2.
- */
-export interface Debris { /** nearest to the hole */ near: number; /** how far out the stream is drawn */ reach: number; bulge: number; spray: number; depth: number; /** half width over the reach */ width: number; /** K far out, near the disc, where it lands */ far: number; end: number; spot: number; shock: number }
-/** The study's (jobs/others.json, D-tde). */
+// source: cloud/disc-volume-3 disc-volume/feed.py; GM/c^2
+export interface Debris {   near: number;   reach: number; bulge: number; spray: number; depth: number;   width: number;   far: number; end: number; spot: number; shock: number }
 export const TORN_STAR: Debris = { near: 47, reach: 700, bulge: .8, spray: 3, depth: 6, width: .014, far: 16000, end: 30000, spot: 60000, shock: .5 };
-/** Points of the path, as many as the study's: the noise in the stream goes by its time of flight, so a coarser one moves it. */
 export const PATH = 420, FEED_HEAD = 4, FEED_ROWS = FEED_HEAD + 2 * PATH;
-/** Head rows, then two a point of the path: place and speed, then time and width, all over the reach. */
 export function feedRows(e: Debris, rout: number): Float32Array<ArrayBuffer> {
   const out = new Float32Array(4 * FEED_ROWS), A = e.reach, rd = rout / A, p = e.near / A, from = Math.acos(Math.max(2 * p - 1, -1)), n = PATH, at: { x: number; y: number; vx: number; vy: number; t: number; w: number; r: number }[] = [], c = Math.cos(from), s = Math.sin(from); let t = 0;
   for (let i = 0; i < n; i++) {

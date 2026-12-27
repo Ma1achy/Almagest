@@ -2,15 +2,15 @@ import { expect, it } from 'vitest';
 import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { defaultCamera, type CameraState } from '../../../../src/core/camera/state';
 import { STORE } from '../../../../src/core/math/cube';
-import { at, childFrame, PC_PER_KM, universeFrame } from '../../../../src/core/camera/frames';
+import { positionAt, childFrame, PC_PER_KM, universeFrame } from '../../../../src/core/camera/frames';
 import { ball, grid, ring } from '../../../../src/engine/debug-picture/sphere';
 import { cellColour, flatCells, flatGround, levelColour } from '../../../../src/engine/debug-picture/cells';
 import { sceneFrame } from '../../../../src/universe/time/scene-frames';
 import type { PageMaker } from '../../../../src/kinds/planet/land/page/maker';
 import type { GroundView } from '../../../../src/kinds/planet/land/ground/ask';
-import { FlatGround, patchMesh } from '../../../../src/session/bare/ground';
+import { FlatGround, patchMesh } from '../../../../src/session/things/ground';
 import { stopWork, supplyWorkers, work } from '../../../../src/engine/jobs/index';
-import type { CrewCall } from '../../../../src/engine/crew';
+import type { CrewCall } from '../../../../src/engine/jobs/crew';
 import { pageMaker } from '../../../../src/kinds/planet/land/page/maker';
 import { FlatScene, SCREEN, Shape } from '../../../../src/engine/debug-picture/scene';
 import { FlatView, NEAR_M } from '../../../../src/engine/debug-picture/view';
@@ -27,7 +27,7 @@ const white = 0xffffffff;
 it('packs addressed marks, line endpoints, indexed triangles and bitmap letters to the shader layout', () => {
   const scene = new FlatScene(GLYPHS);
   const frame = scene.space(frames.scene);
-  scene.at(at(universeFrame(), [12.5, 42, -7], [300, 0, 0]), 0xff0000ff, 4, 2, Shape.cross);
+  scene.at(positionAt(universeFrame(), [12.5, 42, -7], [300, 0, 0]), 0xff0000ff, 4, 2, Shape.cross);
   scene.line(frame, [1, 2, 3], [4, 5, 6], white);
   scene.mesh(frame, [10, 11, 12, 20, 21, 22, 30, 31, 32], [1, 2, 0], white);
   scene.text(SCREEN, [0, 0, 0], 'A', white, 20, 10, 2);
@@ -94,7 +94,7 @@ it('straddles the hardware near plane before perspective division and gives the 
 
 it('keeps millimetres in a local frame at a distant cell and subtracts the low part of the eye', () => {
   const far = childFrame(universeFrame(), { id: 'far', kind: 'body', cell: [300, 0, 0], unitPc: body.unitPc });
-  const cam = { ...camera, place: { flyPos: camera.flyPos!, at: at(far, [0, 0, 6000000.001]) } };
+  const cam = { ...camera, place: { flyPos: camera.flyPos!, at: positionAt(far, [0, 0, 6000000.001]) } };
   const scene = new FlatScene();
   scene.line(scene.space(far), [0, 0, 6000000], [0, 0, 5999999.999], white);
   const output = clip(scene, cam);
@@ -125,7 +125,6 @@ it('draws the outer box by itself, fine cells before coarse, and what is empty o
   const cell = (level: number, edge: number, holds?: 'cells' | 'nothing') => ({ level, lo: at, edge, owner: 0, missing: false, place, holds });
   flatCells(out, out.space(place), [cell(0, 2, 'cells'), cell(1, 1), cell(2, .5), cell(3, .25, 'nothing')], false, 1, [{ place, low: [0, 0, 0], high: [2, 2, 2] }]);
   const colours = Array.from({ length: out.lines.count / 2 }, (_, i) => out.lines.words[16 * i + 3]!), seen = [...new Set(colours)];
-  // The parent fills the box: every edge of it is the box's own.
   expect(colours.filter(c => c === 0xffffffff)).toHaveLength(12);
   expect(seen.map(c => c & 0xffffff)).toEqual([0xffffff, ...[2, 1, 3].map(l => cellColour(l) & 0xffffff)]);
   const [, fine, coarse, empty] = seen.map(c => c >>> 24) as [number, number, number, number];
@@ -184,7 +183,6 @@ it('never waits for missing pages, asks once and uses each reply until the groun
   ground.draw(out, 0, view);
   expect(replies).toHaveLength(6);
   expect(ground.late).toBe(6);
-  // The ball itself stands while no face is made: once in each of the two pictures.
   expect(out.patches.count).toBe(2 * 6 * 32 * 3);
   out.clear();
   const page = { height: new Float32Array(2 * STORE * STORE), midM: 0, lowM: 0, highM: 0 } as Parameters<typeof replies[number]>[0];
@@ -268,7 +266,6 @@ it('lays boxes over lines and lines over the ground on the picture\'s own plane,
   key.text(SCREEN, [0, 0, 0], 'Level 1', white, 12, 12, 2);
   flatGround(key, 200, 40);
   const words = [key.patches.floats[2]!, key.letters.floats[2]!];
-  // Equal, and letters come after patches: the black ground of the octree's key hides lines and not words.
   expect(words).toEqual([box, box]);
   pen.text('Čá’', 1, 1, white);
   expect(out.letters.count).toBe(3);

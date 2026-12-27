@@ -1,6 +1,6 @@
 export * from './world';
 import { spaceStation as world } from './world';
-import { drawnKind } from '../../engine/kind';
+import { drawnKind } from '../../engine/things/kind';
 import craftWgsl from '../../makers/craft/draw.wgsl?raw';
 import { STUFF_WORDS, stuffCode } from '../../makers/craft/stuff';
 import wgsl from './draw.wgsl?raw';

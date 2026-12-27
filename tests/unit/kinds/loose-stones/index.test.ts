@@ -3,13 +3,12 @@ import { OFF } from '../../../../src/kinds/loose-stones/index';
 import { share } from '../../../../src/engine/things/strewn';
 import { LIBRARY, POINT_WORDS, SHAPES, SWELL, cut, plainWay, pointsOf, way } from '../../../../src/kinds/loose-stones/shape';
 import { ballCorner } from '../../../../src/engine/surface/ball';
-import type { V3 } from '../../../../src/core/matter/types';
+import type { Vector3 } from '../../../../src/core/matter/types';
 
-const unit = (v: number[]): V3 => { const l = Math.hypot(...v); return v.map(x => x / l) as unknown as V3; };
+const unit = (v: number[]): Vector3 => { const l = Math.hypot(...v); return v.map(x => x / l) as unknown as Vector3; };
 it('a level is off by no more than it says', () => {
-  const ways = [(s: number, d: V3) => plainWay(LIBRARY[s]!, d).r * SWELL, (s: number, d: V3) => plainWay(LIBRARY[s]!, d).r, (s: number, d: V3) => way(LIBRARY[s]!, d), (s: number, d: V3) => way(LIBRARY[s]!, d)], found: number[][] = [[], [], [], []];
+  const ways = [(s: number, d: Vector3) => plainWay(LIBRARY[s]!, d).r * SWELL, (s: number, d: Vector3) => plainWay(LIBRARY[s]!, d).r, (s: number, d: Vector3) => way(LIBRARY[s]!, d), (s: number, d: Vector3) => way(LIBRARY[s]!, d)], found: number[][] = [[], [], [], []];
   for (let s = 0; s < SHAPES; s++) [2, 4, 12, 32].forEach((n, l) => {
-    // Middles of triangles and of their edges lie farthest from the skin.
     for (let t = 0; t < 20 * n * n; t += l === 3 ? 7 : 1) { const c = [0, 1, 2].map(k => { const d = ballCorner(3 * t + k, n), r = ways[l]!(s, d); return d.map(x => x * r); }) as [number[], number[], number[]];
       for (const w of [[1, 1, 1], [1, 1, 0]]) { const m = [0, 1, 2].map(i => c.reduce((a, p, k) => a + p[i]! * w[k]!, 0) / w.reduce((a, b) => a + b)), r = Math.hypot(...m), err = Math.abs(r - way(LIBRARY[s]!, unit(m))); found[l]!.push(err); } }
   });

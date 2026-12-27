@@ -1,5 +1,5 @@
 import { readSystem, type SavedSystem } from '../../session/star-systems/system';
-import type { V3 } from './where';
+import type { Vector3 } from './where';
 import type { BitReader, BitWriter } from '../picture/bits';
 import { bad, need, getF32, putF32, getF64, putF64, getBig, putBig, getText, putText } from './fields';
 
@@ -48,7 +48,7 @@ export function getSystem(r: BitReader): SavedSystem {
   if (feeding) kind = r.get(2);
   need(kind < WITH_DISC, 'Not a star');
   const light = kind === 1 ? getNumber(r) : kind === 2 ? LIGHT(getF32(r)) : undefined;
-  const at: V3 = [getF32(r), getF32(r), getF32(r)];
+  const at: Vector3 = [getF32(r), getF32(r), getF32(r)];
   const star = r.flag(), stars = r.flag() ? r.get(3) : undefined;
   return readSystem({ seed, age, metals, mass, at, light, star, stars, ...feeding }) ?? bad('Not a system');
 }

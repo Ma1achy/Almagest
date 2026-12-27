@@ -1,4 +1,3 @@
-/** Saves as a person keeps them: several of one universe, copied, renamed, deleted, written to a file and read back; and every way that can go wrong. */
 import { describe, expect, it } from 'vitest';
 import { keepChanges } from '../../../../src/app/change-db';
 import type { ChangeDb, Kept } from '../../../../src/names/change/keeper';
@@ -36,7 +35,6 @@ function database() {
   };
   return { db, state };
 }
-/** One visit of the page: the list in the browser's storage, the changes in its database. */
 function page(disk = storage(), data = database()) {
   const said: string[] = [], changes = new ChangeShelf(), shelf = new Universes(disk.store);
   keepChanges(changes, w => said.push(w), () => {}, data.db);
@@ -64,7 +62,6 @@ describe('each save has its own changes', () => {
     expect([await p.named(a), await p.named(b)]).toEqual(['Shared', 'Copy']);
     const q = p.again(), [copy, first] = q.shelf.list as [Made, Made];
     expect([copy.name, await q.named(copy), first.name, await q.named(first)]).toEqual(['a 2', 'Copy', 'a', 'Shared']);
-    // The history went along: the copy takes its own step back and leaves the other alone.
     const s = await q.store(copy);
     s.undo(); s.undo(); await q.changes.settled(s);
     expect([await q.named(copy), await q.named(first)]).toEqual([undefined, 'Shared']);
@@ -110,7 +107,6 @@ it('a save written to a file and read back is the same, field by field, and the 
   expect(t.folded().changes.map(c => c.since)).toEqual(['1234', '1234']);
   expect(applySystem(t, HOME, star, seeded).system).toEqual(planet);
   expect(unpackSave(packSave(buildSave({ changes: t, moment: 5n })))!.changes).toEqual(t.folded().changes);
-  // Reading the file again adds another; the first one is not written over.
   value(await takeSave(q.doors, value(readFile(file))));
   expect(q.shelf.list).toHaveLength(2);
 });
@@ -134,7 +130,6 @@ describe('what goes wrong has a name and is said', () => {
     p.disk.state.refused = true;
     expect(renameSave(p.shelf, a.id, 'z')).toEqual({ ok: false, error: { kind: 'storage refused' } });
     expect(heard).toEqual(['storage full', 'storage refused']);
-    // A list that cannot be written is not taken for a deleted save: its changes stay.
     p.disk.state.refused = false;
     await p.name(a, 'Stays');
     p.disk.state.full = true;

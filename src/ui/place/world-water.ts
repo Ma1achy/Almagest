@@ -1,12 +1,12 @@
 import { faceOf } from '../../core/math/cube';
 import { groundOfCell, type GroundNow } from '../../engine/fields/near';
 import type { Land } from '../../kinds/planet/land/ground/relief';
-import type { V3 } from '../flight/travel';
+import type { Vector3 } from '../flight/travel';
 
 export function waterDepth(land: Land,radiusM:number,frame:string,level:number) {
   const cells=new Map<string,GroundNow>();
   const n=2**level, index=(x:number)=>Math.min(n-1,Math.floor((x+1)*n/2));
-  return (p:V3)=>{
+  return (p:Vector3)=>{
     const {face,u,v}=faceOf(p);
     const at=[face,index(u),index(v)] as const,key=at.join('/');
     let cell=cells.get(key);

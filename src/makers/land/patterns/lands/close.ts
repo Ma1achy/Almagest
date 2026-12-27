@@ -1,9 +1,7 @@
-// Close-ups: a patch of each material a few metres wide, seen from knee height, under a low and a high sun.
-import { f2, mix, n2, smooth } from '../lib.ts'; import type { Land } from '../render.ts'; import { type Out, type Site, blank, over, reset } from '../tiles.ts';
+import { fractalNoise2D, mix, noise2D, smooth } from '../lib.ts'; import type { Land } from '../render.ts'; import { type Out, type Site, blank, over, reset } from '../tiles.ts';
 import { COL, ROCK, SOIL, earth, fill, ice, lay, mud, rock, rubble, salt, sand, snow, sulphur } from '../matter.ts'; import type { Entry } from '../scenes.ts';
 const B = blank(), clear = (o: Out) => { return reset(o); };
-/** Outcrop: rock with its own broken pieces and its own soil in the low places. */
-const outcrop = (n: keyof typeof ROCK, soil: readonly number[], level: number, D: number, round = 0) => (Q: Site, S: Out) => { rock(ROCK[n]!, Q, S, 7); const l = level + 0.03 * f2(Q.x, Q.y, 1.4, 0.7, Q.fp, 90, 5) + 0.10 * Q.hollow(0.6), t = fill(S, l, 0.004 + Q.fp); if (t > 0) { clear(B); rubble(ROCK[n]!, D, 0.36, round, 0.6, Q, B, 60, soil, undefined, 0.003); B.h += l; lay(S, B, t); } };
+const outcrop = (n: keyof typeof ROCK, soil: readonly number[], level: number, D: number, round = 0) => (Q: Site, S: Out) => { rock(ROCK[n]!, Q, S, 7); const l = level + 0.03 * fractalNoise2D(Q.x, Q.y, 1.4, 0.7, Q.fp, 90, 5) + 0.10 * Q.hollow(0.6), t = fill(S, l, 0.004 + Q.fp); if (t > 0) { clear(B); rubble(ROCK[n]!, D, 0.36, round, 0.6, Q, B, 60, soil, undefined, 0.003); B.h += l; lay(S, B, t); } };
 interface Item { m: (Q: Site, S: Out) => void; lump?: number; tilt?: number }
 const ITEMS: Record<string, Item> = {
   granite: { m: outcrop('granite', SOIL.grus, -0.055, 0.05), lump: 0.07 }, basalt: { m: outcrop('basalt', SOIL.black, -0.05, 0.05), lump: 0.06 }, sandstone: { m: outcrop('sandstone', SOIL.redDune, -0.10, 0.03), lump: 0.08, tilt: 0.05 }, limestone: { m: outcrop('limestone', SOIL.brown, -0.055, 0.05), lump: 0.08 },
@@ -14,5 +12,5 @@ const ITEMS: Record<string, Item> = {
 export const CLOSE: Record<string, Entry> = {};
 for (const [name, it] of Object.entries(ITEMS)) for (const [tag, el] of [['low', 22], ['high', 58]] as const) CLOSE[`m-${name}-${tag}`] = { make: (): Land => ({
   sky: { kind: 'air' }, sun: [el, 168], cam: { x: 0, y: 0, up: 0.62, yaw: 90, pitch: -27, fov: 58 }, K: 9, c0: 0.0006, spp: 5, ...(/snow|salt|ice/.test(name) ? { exposure: 0.74 } : {}), 
-  base: (x, y, fp) => (it.lump ?? 0.05) * (1.0 * f2(x, y, 2.3, 1.1, fp, 3, 4) + 2 * smooth(6, 120, Math.hypot(x, y)) * n2(x / 60, y / 60, 4)) + (it.tilt ?? 0) * y * smooth(30, 0, Math.abs(y)), matter: it.m }) };
+  base: (x, y, fp) => (it.lump ?? 0.05) * (1.0 * fractalNoise2D(x, y, 2.3, 1.1, fp, 3, 4) + 2 * smooth(6, 120, Math.hypot(x, y)) * noise2D(x / 60, y / 60, 4)) + (it.tilt ?? 0) * y * smooth(30, 0, Math.abs(y)), matter: it.m }) };
 void mix; void over; void COL;

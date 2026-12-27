@@ -90,7 +90,6 @@ function cameraClouds() {
   return readClouds(buf.subarray(0, stats.dynamicPrimCount * RADIATIVE_SPLAT_3D_FLOATS), weights);
 }
 
-// Standard normal CDF (Abramowitz & Stegun 26.2.17).
 function cdf(x: number) {
   const t = 1 / (1 + 0.2316419 * Math.abs(x));
   const tail =
@@ -101,10 +100,8 @@ function cdf(x: number) {
 }
 
 // Integrate the Gaussian envelopes along the finite S5 foreground segment.
-// The camera sits above the plane, so the central ray slopes down to the origin.
 function av(degrees: number) {
   const vertical = Math.abs(degrees) === 90;
-  // The half-disc reference starts at the midplane without camera clipping.
   const [eyeX, eyeY, zCam] = camera.flyPos!;
   const eyeZ = vertical ? 0 : zCam;
   const near = vertical ? 0 : camera.nearClip!;
@@ -130,7 +127,6 @@ function av(degrees: number) {
       dd += d * d;
       od += o * d;
     }
-    // Completing the square gives the closest approach and chord variance.
     const sigma = 1 / Math.sqrt(dd);
     const fraction = cdf(end / sigma + od * sigma) - cdf(near / sigma + od * sigma);
     const contribution =
@@ -150,8 +146,6 @@ it('keeps the S5 centre, low-latitude windows and local half-disc in physical ra
   }
   expect(av(0)).toBeGreaterThan(25);
   expect(av(0)).toBeLessThan(35);
-  // Compare the two-sided mean with the low-extinction window benchmark.
-  // The observer's positive z offset makes the two hemispheres unequal.
   const window = (av(4) + av(-4)) / 2;
   expect(window).toBeGreaterThan(1.5);
   expect(window).toBeLessThan(2);
@@ -172,7 +166,6 @@ it('conserves absorbed IR luminosity per unit dust mass without concentrating it
   );
   const ir = clouds.map((c) => c.lum).sort((a, b) => b - a);
   const total = ir.reduce((a, b) => a + b, 0);
-  // SSP-budget spiral with intermittent star formation, seed 628. Allow for half precision in the packed mass.
   expect(total / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
   if (USE_GAS_FIELD) return;
   expect(total / mass / 9506.453388).toBeCloseTo(1, 3);
@@ -182,7 +175,6 @@ it('conserves absorbed IR luminosity per unit dust mass without concentrating it
   expect(inside(0.6)).toBeLessThan(0.5);
   expect(1 - inside(1.5)).toBeGreaterThan(0.1);
   expect(1 - inside(1.5)).toBeLessThan(0.15);
-  // The brightest percentile carried 7.15% before D1 and 20.14% in D1.
   const bright = ir.slice(0, Math.ceil(ir.length * 0.01)).reduce((a, b) => a + b, 0);
   expect(bright / total).toBeLessThan(0.09);
 });
@@ -202,8 +194,6 @@ it('limits individual clouds to 4:1 while concentrating the inner arm shock', ()
     console.log('Arm peak optical depth', { median, pass: median >= 1 && median <= 10 });
     return;
   }
-  // The highest-detail population outside the nucleus traces the shock spine.
-  // Its median face-on peak tau was 0.37 in round 3.
   const peaks = clouds
     .filter((c) => c.detail === 1.5 && Math.hypot(c.x, c.y) > 0.6)
     .map((c) => (c.tauV0 * c.sz) / Math.min(c.sx, c.sy, c.sz))

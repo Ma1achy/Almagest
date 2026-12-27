@@ -1,17 +1,17 @@
 import { cameraPlace } from '../../core/camera/state';
 import { answering } from '../../core/spawn';
-import type { BareMessage, BareRequest } from '../../engine/choice';
-import type { Jobs } from '../../engine/jobs';
+import type { BareMessage, BareRequest } from '../../engine/frame/choice';
+import type { Jobs } from '../../engine/jobs/queue';
 import { NONE } from '../../universe/common';
 import { plugs } from '../plug/cards';
 import { openPlugs } from '../plug/worlds';
-import { openAddress, type Destination } from '../bare/address';
+import { openAddress, type Destination } from './address';
 import { answerFrame } from '../frames';
-import { OpenGalaxies } from '../bare/galaxies';
+import { OpenGalaxies } from '../galaxy/galaxies';
 import { BareSelection } from '../selection';
 import { OpenUniverse } from '../world';
 import { untilLoaded } from '../until-loaded';
-import { EndlessWeb, workedTiles } from '../bare/web-stream';
+import { EndlessWeb, workedTiles } from '../web/stream';
 
 const MAKE_MS = 4;
 
@@ -22,7 +22,7 @@ self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   const worlds = openPlugs(plugs, data.how ?? NONE, () => { wake(); });
   let crew: Promise<Jobs> | undefined;
   const startCrew = async () => {
-    const { pageCrew } = await untilLoaded('The makers of the page', () => import('../bare/crew')), { jobs, ground } = pageCrew(wake);
+    const { pageCrew } = await untilLoaded('The makers of the page', () => import('./crew')), { jobs, ground } = pageCrew(wake);
     selection.ground = ground;
     galaxies.jobs = jobs;
     worlds.start();
@@ -36,7 +36,7 @@ self.onmessage = answering(async ({ data }: MessageEvent<Destination>) => {
   self.onmessage = answering(async ({ data: request }: MessageEvent<BareRequest>) => {
     const { camera, frames } = request, first = !crew;
     if (request.systemRecords?.size && !universe.charts) {
-      const { SystemCharts } = await untilLoaded('System orbits', () => import('../bare/system-charts'));
+      const { SystemCharts } = await untilLoaded('System orbits', () => import('../map/charts'));
       universe.charts = new SystemCharts();
     }
     const ahead = (request.ahead ?? []).map(then => cameraPlace(then.camera, then.frames));

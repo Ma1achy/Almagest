@@ -17,7 +17,6 @@ import { instanceList } from '../lists';
 export class CpuShellScene {
   readonly sim: CpuShells;
   private readonly lines: RibbonModel | null;
-  /** `dynAuto`: the limb windows the view's camera sets (ADR 0127) */
   private readonly limb: ShellLimb | null;
 
   constructor(readonly scene: ShellScene) {
@@ -31,17 +30,14 @@ export class CpuShellScene {
     return this.scene.opts.arcs ?? this.sim.arcs;
   }
 
-  /** The arcs' ribbons, then the dots, for a zoom. */
   view(zoom: number, galaxyCam?: Camera): { layers: InkLayer[]; dots: number } {
     const { scene, sim } = this;
-    // ADR 0095: in the scene, through the galaxy's camera; v21's flat image otherwise
     const three = scene.P.shellAuto > 0 ? galaxyCam : undefined;
     const out: InkLayer[] = [];
     if (this.lines) {
       const cam: Camera = three ?? { incl: 0, az: 0, pa: 0, winding: 1, zoom };
       const R = this.lines.R;
       if (three && this.limb) {
-        // the line of sight in the galaxy frame; each meridian's limb window takes its alpha from it
         const los = rotInv([0, 0, 1], rotationOf(three));
         for (const [c, a] of limbWrites(this.limb, los))
           this.lines.cf[c * CURVE_WORDS + 5] = Math.fround(a);

@@ -1,5 +1,5 @@
 import { failed, succeeded, type Result } from '../../core/result';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import type { Moment } from '../../universe/time/clock';
 import { places } from '../../universe/systems/orbits/orbit';
 import {
@@ -55,7 +55,7 @@ export function solveField(
 export function surfaceFieldSampleAt(
   profile: InsideProfile,
   moment: Moment,
-  direction?: V3,
+  direction?: Vector3,
 ): FieldSample | null {
   const sample = fieldOnGround(buildFieldModel(profile, moment), direction ?? [0, 0, 1]);
   return sample.ok ? sample.value : null;
@@ -63,7 +63,7 @@ export function surfaceFieldSampleAt(
 
 export function fieldAndLineAt(
   model: FieldModel,
-  pointM: V3,
+  pointM: Vector3,
   options: FieldLineTraceOptions = {},
 ): Result<{ readonly sample: FieldSample; readonly line: FieldLine }, FieldFault> {
   const level: FieldLevel = options.level ?? 'all-poles';
@@ -81,25 +81,25 @@ export function fieldSystemContextOf(
 ): {
   readonly insideInput: InsideBodyInput;
   readonly windStar: WindStarInput | null;
-  readonly vectorFromStarM: V3;
-  readonly starDirectionFromBody: V3;
+  readonly vectorFromStarM: Vector3;
+  readonly starDirectionFromBody: Vector3;
   readonly moons: readonly MoonCouplingInput[];
 } {
   const insideInput = insideInputFromBody(system, body);
   const where = places(system, moment);
-  const bodyPos: V3 = where.get(body.id) ?? [AU, 0, 0];
+  const bodyPos: Vector3 = where.get(body.id) ?? [AU, 0, 0];
   const systemSuns = stars(system).filter(s => s.temperature > 0);
   const leadSun = systemSuns.length > 0
     ? systemSuns.reduce((a, b) => (luminosity(b) > luminosity(a) ? b : a))
     : null;
-  const sunPos: V3 = leadSun ? (where.get(leadSun.id) ?? [0, 0, 0]) : [0, 0, 0];
+  const sunPos: Vector3 = leadSun ? (where.get(leadSun.id) ?? [0, 0, 0]) : [0, 0, 0];
 
   const dx = bodyPos[0] - sunPos[0];
   const dy = bodyPos[1] - sunPos[1];
   const dz = bodyPos[2] - sunPos[2];
   const dist = Math.hypot(dx, dy, dz);
-  const vectorFromStarM: V3 = dist > 1 ? [dx, dy, dz] : [AU, 0, 0];
-  const starDirectionFromBody: V3 = dist > 1 ? [-dx / dist, -dy / dist, -dz / dist] : [-1, 0, 0];
+  const vectorFromStarM: Vector3 = dist > 1 ? [dx, dy, dz] : [AU, 0, 0];
+  const starDirectionFromBody: Vector3 = dist > 1 ? [-dx / dist, -dy / dist, -dz / dist] : [-1, 0, 0];
 
   let windStar: WindStarInput | null = null;
   if (leadSun && body.id !== leadSun.id) {
@@ -118,7 +118,7 @@ export function fieldSystemContextOf(
   const childMoons = system.bodies.filter(m => m.kind === 'moon' && m.about === body.id);
   const moons: MoonCouplingInput[] = childMoons.map(m => {
     const mPos = where.get(m.id);
-    const relPos: V3 = mPos
+    const relPos: Vector3 = mPos
       ? [mPos[0] - bodyPos[0], mPos[1] - bodyPos[1], mPos[2] - bodyPos[2]]
       : [m.orbit?.a ?? body.radius * 6, 0, 0];
     const orbR = Math.max(body.radius * 1.2, Math.hypot(relPos[0], relPos[1], relPos[2]));

@@ -1,4 +1,3 @@
-/** Opening an old place on the page's own thread asks no maker: camera, sun, opening and size are kept, and the ground's heights wait for the pages of the workers. Here the page has its globals, and whoever starts a scene or a core breaks. */
 import { expect, it, vi } from 'vitest';
 
 vi.mock('../../../../src/makers/alien/living-ground/kit.ts', async whole => { const k = await whole<typeof import('../../../../src/makers/alien/living-ground/kit.ts')>(); return { ...k, Scene: class { constructor() { throw new Error('A maker was asked on the page'); } } }; });
@@ -12,7 +11,7 @@ const { ALIENS } = await import('../../../../src/makers/alien/places/index');
 const { alienCamera, alienWorld } = await import('../../../../src/makers/alien/places/worlds');
 const { MADE, WORKS, systems, openNamed } = await (async () => {
   const { livingSphere, systemFrames } = await import('../../../../src/engine/worlds/scene');
-  const { WORLDS } = await import('../../../../src/kinds/planet/living/record');
+  const { WORLDS } = await import('../../../../src/engine/worlds/living/record');
   const { PICTURED, madeStage } = await import('../../../../src/makers/made/stage');
   const { workNamed, workStage } = await import('../../../../src/makers/made/works/stage');
   return {
@@ -46,7 +45,6 @@ it('opens every place from its records without building any ground', async () =>
     } catch (e) { asked.push(`${n.id}: ${(e as Error).message}`); }
     for (const maker of work) expect(maker, kind).not.toHaveBeenCalled();
   }
-  // All of them at once, not the first alone.
   for (const maker of work) maker.mockRestore();
   expect(asked).toEqual([]);
 });

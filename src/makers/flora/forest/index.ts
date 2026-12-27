@@ -1,4 +1,4 @@
-// The old maker's own text (cloud/living-places adea8756b, photoreal/tools/objects/terrain/forest.ts): only where it imports from is changed, and only `stand` is here. Do not edit; ask it from outside.
+// source: cloud/living-places adea8756b terrain/forest.ts
 import { sat, smooth } from '../growth/kit';
 import { flat } from '../../land/terrain/noise';
 const COST = { noise: 0 };

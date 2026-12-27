@@ -1,6 +1,6 @@
 import { phase, rate, type Moment } from '../../universe/time/clock';
 import { clamp, hash4, noise, sat, smooth } from '../land/noise';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { boilingWarmthK, freezingWarmthK, liquidDensityKgM3, type LiquidRecord } from './liquids';
 import { opticsAtDepth, type DepthOpticsReading, type DissolvedMatter } from './light/optics';
 
@@ -92,7 +92,7 @@ export interface VentReading {
 
 export interface DepthColumnInput {
   readonly seed: number;
-  readonly dir: V3;
+  readonly dir: Vector3;
   readonly liquid: LiquidRecord;
   readonly matter: DissolvedMatter;
   readonly totalDepthM: number;
@@ -189,7 +189,7 @@ export function dailyClimbingLayerDepthM(
 }
 
 export function ventAtCrustSeam(
-  dir: V3,
+  dir: Vector3,
   totalDepthM: number,
   queryDepthM: number,
   crust: CrustSeamAtPlace | undefined,

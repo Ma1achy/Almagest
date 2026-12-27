@@ -1,6 +1,4 @@
 import type { Picture, EyeError, Difference, Flicker, Ghost } from './picture-data';
-// What a faster frame costs in quality. Pictures are 8-bit display levels, as a screen shows them; the reference is the same
-// engine, same pose, settled. None of these numbers is a gate by itself: the pictures are always kept, and a person decides on look.
 import { quantile, median, round } from './frame/stats';
 
 type Plane = Float32Array;
@@ -10,13 +8,11 @@ function luma(p: Picture): Plane {
   for (let i = 0, k = 0; i < n; i++, k += 4) out[i] = LUMA[0] * p.data[k]! + LUMA[1] * p.data[k + 1]! + LUMA[2] * p.data[k + 2]!;
   return out;
 }
-/** Red against green and blue against yellow, in levels. */
 function colours(p: Picture): [Plane, Plane] {
   const n = p.width * p.height, a = new Float32Array(n), b = new Float32Array(n);
   for (let i = 0, k = 0; i < n; i++, k += 4) { a[i] = (p.data[k]! - p.data[k + 1]!) / 2; b[i] = (p.data[k + 2]! - (p.data[k]! + p.data[k + 1]!) / 2) / 2; }
   return [a, b];
 }
-/** Three running means along each axis are close to a Gaussian of this width, at a cost that does not grow with it. */
 function blur(src: Plane, w: number, h: number, sigma: number): Plane {
   const r = Math.max(1, Math.round((Math.sqrt(4 * sigma * sigma + 1) - 1) / 2)), k = 1 / (2 * r + 1); let a = src;
   const pass = (from: Plane, lines: number, length: number, step: number, next: number) => {
@@ -35,14 +31,8 @@ const same = (a: Picture, b: Picture) => { if (a.width !== b.width || a.height !
 
 /** Share of the sensitivity of the eye at `cpd` cycles a degree, of its best (Mannos and Sakrison 1974). */
 export const sensitivity = (cpd: number) => 2.6 * (.0192 + .114 * cpd) * Math.exp(-((.114 * cpd) ** 1.1)) / .981;
-/** Differences of `levels` that can just be seen where the eye is best, on an even ground. */
 const JUST_SEEN = 1;
-/** A band between two Gaussians of width s / 2 and s lets most through at 0.306 / s cycles a pixel, and there this share. */
 const PEAK = .47;
-/**
- * Differences as an eye takes them: split by size on the screen, each size weighted by how well it is seen at this many pixels a
- * degree, and hidden in part where the reference itself is busy at that size. An estimate, built on two standard laws; not a model of vision.
- */
 export function eyeError(reference: Picture, shown: Picture, pixelsPerDegree = 60): EyeError {
   same(reference, shown); const { width: w, height: h } = reference, n = w * h, total = new Float32Array(n);
   const add = (a: Plane, b: Plane, weight: number) => {
@@ -62,7 +52,7 @@ export function eyeError(reference: Picture, shown: Picture, pixelsPerDegree = 6
 }
 export const linear = Float64Array.from({ length: 256 }, (_, i) => { const x = i / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
 
-/** As tools/universe/compare.py: the median over parts, each by its own median, so a few bright stars do not count. */
+// source: tools/universe/compare.py
 function detail(a: Plane, b: Plane, w: number, h: number): [number | null, number | null] {
   const P = 27, typical = (x: Plane) => {
     const x4 = blur(x, w, h, 4), x16 = blur(x, w, h, 16);
@@ -93,13 +83,6 @@ export function flicker(before: Picture, beforeRef: Picture, now: Picture, nowRe
   for (let i = 0, k = 0; i < n; i++, k += 4) { let m = 0; for (let c = 0; c < 3; c++) { const x = now.data[k + c]! - nowRef.data[k + c]! - before.data[k + c]! + beforeRef.data[k + c]!; sum += x * x; m = Math.max(m, Math.abs(x)); } if (m > 4) jumped++; }
   return { rms: round(Math.sqrt(sum / (3 * n))), jumped: round(jumped / n, 5) };
 }
-/**
- * How much of the last frame hangs in this one. The error is explained by two pictures at once: how the frame BEFORE differs from
- * this one, and how the frame AFTER does. A trail knows only the past. A blur knows both alike, and so does noise in the
- * reference, so the difference of the two shares is the trail alone. Smooth ground looks the same before and after, and says
- * nothing: parts without motion of their own are left out, and null is given if none is left. A strong blur of a sparse star
- * field can show up to 0.1 here by chance (tests): less than that is no finding by itself.
- */
 export function ghosting(before: Picture, now: Picture, after: Picture, shown: Picture): Ghost | null {
   for (const p of [now, after, shown]) same(before, p);
   const { width: w, height: h } = now, N = 8, cells = Array.from({ length: N * N }, () => ({ oo: 0, os: 0, ss: 0, eo: 0, es: 0, n: 0, moved: 0 }));
@@ -108,14 +91,12 @@ export function ghosting(before: Picture, now: Picture, after: Picture, shown: P
     const i = y * w + u, a = p[i]! - r[i]!, b = q[i]! - r[i]!, o = (a - b) / 2, s = (a + b) / 2, e = x[i]! - r[i]!, c = cells[Math.floor(y * N / h) * N + Math.floor(u * N / w)]!;
     c.oo += o * o; c.os += o * s; c.ss += s * s; c.eo += e * o; c.es += e * s; c.n++; if (Math.abs(a) > 3) c.moved++;
   }
-  // e = a o + b s, and the trail is a: the share of `before` less the share of `after`.
   const solve = (c: { oo: number; os: number; ss: number; eo: number; es: number }) => { const ss = c.ss + 1e-3 * c.oo + 1e-9, det = c.oo * ss - c.os * c.os; return det > 1e-3 * c.oo * ss ? (c.eo * ss - c.es * c.os) / det : NaN; };
   const good = cells.filter(c => c.moved > Math.max(8, .002 * c.n)), all = good.reduce((s, c) => ({ oo: s.oo + c.oo, os: s.os + c.os, ss: s.ss + c.ss, eo: s.eo + c.eo, es: s.es + c.es }), { oo: 0, os: 0, ss: 0, eo: 0, es: 0 });
   const share = solve(all), each = good.map(solve).filter(Number.isFinite);
   return good.length && Number.isFinite(share) ? { share: round(share), worst: round(quantile(each, .9)), parts: good.length } : null;
 }
 
-/** RGBA to an 8-bit difference picture: grey, plus `gain` times the difference. */
 export function differencePicture(reference: Picture, shown: Picture, gain = 16): Picture {
   same(reference, shown); const data = new Uint8ClampedArray(reference.data.length);
   for (let i = 0; i < data.length; i++) data[i] = i % 4 === 3 ? 255 : 128 + gain * (shown.data[i]! - reference.data[i]!);

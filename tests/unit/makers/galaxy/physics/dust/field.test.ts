@@ -3,7 +3,7 @@ import { gamerFormula, gamerLutR16 } from '../../../../../../src/makers/galaxy/p
 import { defaultDustFieldParams, dustField, type DustFieldParams } from '../../../../../../src/makers/galaxy/physics/dust/field';
 import {
   gamerMeanKey, gamerRow, gamerTable, GAMER_BANDS, GAMER_DEFAULTS, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerG, gamerLogPhi, gamerMean,
-  gamerNoise, gamerSum, gamerT, gamerBandOf, gamerLengthMass, gamerWeights, RG,
+  gamerNoise, gamerSum, gamerT, gamerBandOf, gamerLengthMass, gamerWeights, RADIAL_SCALE,
 } from '../../../../../../src/makers/galaxy/physics/dust/gamer';
 
 const P: DustFieldParams = defaultDustFieldParams(4.737963903587083);
@@ -41,9 +41,6 @@ describe('GAMER dust field', () => {
   });
 
   test('unit mean of every band and of the field at every footprint, and exactly 1 when unresolved', () => {
-    // Bands are independent, so the product of unit-mean bands has unit mean;
-    // its heavy-tailed sampling error (3.5% at fp 0 over 40k points) is
-    // larger than any single band's, so the product is held to 3 sigma.
     const r = lcg(7);
     const pts = Array.from({ length: 40000 }, () => [(r() - 0.5) * 600, (r() - 0.5) * 600, (r() - 0.5) * 0.05] as const);
     const stat = (v: number[]) => { const m = v.reduce((a, b) => a + b, 0) / v.length; return { m, se: Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length / v.length) }; };
@@ -63,8 +60,6 @@ describe('GAMER dust field', () => {
   });
 
   test('zooming changes density continuously (no popping)', () => {
-    // A jump would not shrink with the step; a continuous field does. Bound
-    // the slope d ln(phi) / d log10(footprint) and check it is step-independent.
     const r = lcg(5);
     const slope = (step: number) => {
       let worst = 0;
@@ -82,7 +77,6 @@ describe('GAMER dust field', () => {
     };
     const coarse = slope(0.02), fine = slope(0.005);
     console.log(`zoom slope max: coarse ${coarse.toFixed(2)}, fine ${fine.toFixed(2)} per decade`);
-    // The cascade resolves a band of filaments per decade, so the largest\n    // slope is higher than the single sum's (34 vs 18); continuity is the\n    // step independence below, which a jump would break.\n    expect(coarse).toBeLessThan(40);
     expect(fine).toBeLessThan(1.3 * coarse);
     void r;
   });
@@ -104,7 +98,7 @@ describe('GAMER dust field', () => {
       for (let b = 0; b < GAMER_BANDS; b++) {
         const { sums, su } = gamerWeights(G, 2, b, 10 ** e);
         if (su >= 1) continue;
-        const m = gamerLengthMass(sums).reduce((s, v, i) => s + (v > 0 ? v * Math.exp(read(i * i * RG, su, b)) : 0), 0);
+        const m = gamerLengthMass(sums).reduce((s, v, i) => s + (v > 0 ? v * Math.exp(read(i * i * RADIAL_SCALE, su, b)) : 0), 0);
         expect(Math.abs(m - 1)).toBeLessThan(2e-3);
         prod *= m;
       }
@@ -130,6 +124,6 @@ test('ships the means of the filter as they are measured, and makes a row as gam
     const g = gamerBandOf(GAMER_DEFAULTS, b), table = gamerTable(g, 2, b);
     expect(baked.of[b]).toBe(gamerMeanKey(g, 2));
     table.measured().forEach((m, j) => { expect(baked.mean[b]![j]! / m).toBeCloseTo(1, 9); expect(table.lnMean[j]).toBe(Math.log(baked.mean[b]![j]!)); });
-    for (const su of [0, .1, .6, 1]) { const row = gamerRow(g, su); for (const i of [0, 9, 80, 300, 600]) expect(row[i]).toBeCloseTo(Math.log(gamerG(i * i * RG, su, g)), 10); }
+    for (const su of [0, .1, .6, 1]) { const row = gamerRow(g, su); for (const i of [0, 9, 80, 300, 600]) expect(row[i]).toBeCloseTo(Math.log(gamerG(i * i * RADIAL_SCALE, su, g)), 10); }
   }
 }, 60_000);

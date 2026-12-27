@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { universeFrame, type Vec3 } from '../../../../../src/core/camera/frames';
 import { WebTree } from '../../../../../src/engine/web/tree';
-import { OpenGalaxies } from '../../../../../src/session/bare/galaxies';
+import { OpenGalaxies } from '../../../../../src/session/galaxy/galaxies';
 import { addressRow, keyOf, openCatalogue } from '../../../../../src/universe/catalogue/index';
 import { HOME } from '../../../../../src/universe/address/home';
 import type { LatticeCell } from '../../../../../src/universe/interface';

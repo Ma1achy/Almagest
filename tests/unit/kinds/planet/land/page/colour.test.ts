@@ -1,4 +1,3 @@
-/** A world whose record gives its ground a colour (kinds/planet/living/record.ts, `ground`). */
 import { expect, it } from 'vitest';
 import { groundSent, reflectance } from '../../../../../../src/kinds/planet/land/page/spectra';
 

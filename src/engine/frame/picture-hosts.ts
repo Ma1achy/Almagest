@@ -1,12 +1,11 @@
-import { BareRenderer } from '../render';
-import { FlatHost } from '../debug-picture/pass';
-import type { BareParts } from '../choice';
-import type { GpuContext, Lease } from '../gpu/context';
-import { Hosts, type FlatFrame, type Host } from '../hosts';
+import { BareRenderer } from './render.gpu';
+import { FlatHost } from '../debug-picture/pass.gpu';
+import type { BareParts } from './choice';
+import type { GpuContext, Lease } from '../gpu/context.gpu';
+import { Hosts, type FlatFrame, type Host } from './hosts';
 import type { PhotographFrame } from './photograph';
 import { showFrame } from './world';
 
-/** What draws the picture: the flat host with the bare picture, or the photograph, a guest that is loaded when it is asked for. */
 export class PictureHosts {
   private readonly list = new Hosts<FlatFrame | PhotographFrame>();
   flat?: BareRenderer;

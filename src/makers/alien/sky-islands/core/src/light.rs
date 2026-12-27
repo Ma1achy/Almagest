@@ -1,10 +1,8 @@
-//! Light through the whole place: paths from the eye by way of rock, leaf, root, water drop and air. Surfaces of the shared tracer (`living-ground/draw`) keep their own dress; rock, root and land have theirs here.
 use crate::{air::*, bvh::Box3, calm, land::Land, living::*, m::*, noise::*, rock::Isle, scene::*, sky::Sky, skin::par};
 pub const ROCK: u32 = 20; pub const ROOT: u32 = 21; pub const LAND: u32 = 23; pub const SOIL: u32 = 22;
 pub struct Shot { pub eye: V, pub look: V, pub fov: f32, pub w: usize, pub h: usize, pub spp: usize, pub bounces: usize, pub lens: f32, pub focus: f32, pub seed: u64, pub calm: bool }
 pub struct Stage<'a> { pub sc: &'a Scene, pub air: &'a Air, pub sky: &'a Sky, pub isles: &'a [Isle], pub land: Option<&'a Land>, pub env: Env, pub sunr: f32 }
 #[derive(Default, Clone, Copy)] struct First { dir: V, alb: V, nrm: V, dep: f32, near: f32 }
-/// What a surface is made of where it is met.
 pub struct Cloth<'a> { pub sc: &'a Scene, pub isles: &'a [Isle], pub land: Option<&'a Land>, pub env: Env }
 impl Cloth<'_> {
     pub fn cloth(&self, s: &Surf, p: V, far: f32, first: bool) -> Lit { let fp = (far * self.env.pix).max(0.0012); match s.mat.kind {

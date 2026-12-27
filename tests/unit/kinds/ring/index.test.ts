@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { sumsOf, pastIce } from '../../../../src/kinds/ring/bands';
+import { LAM, sumsOf, type Sums } from '../../../../src/engine/light/visible-bands';
+import { pastIce } from '../../../../src/kinds/ring/bands';
 import { ringsOf } from '../../../../src/kinds/ring/record';
 import { dustLaw, eclipse, HOURS, planetShine, RADII, stones, stoneScale } from '../../../../src/kinds/ring/shade';
 import { slabs } from '../../../../src/kinds/ring/slab';
 import { laplaceTilt, reflects, SATURN, streamLife, TILT_ROWS, TILTED, tiltRows, WARM } from '../../../../src/kinds/ring/tilted';
-import { LAM, neptune, rock, saturn, uranus, wide, young, type Rings } from '../../../../src/kinds/ring/systems';
-import { common, COMMON, look, LOOK, ready, rung, rungOf, type Sums } from '../../../../src/kinds/ring/table';
+import { neptune, rock, saturn, uranus, wide, young, type Rings } from '../../../../src/kinds/ring/systems';
+import { common, COMMON, look, LOOK, ready, rung, rungOf } from '../../../../src/kinds/ring/table';
 import { atOnce } from '../../../../src/makers/galaxy/slices';
-import type { V3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
 import XYZ from '../../../giants/xyz.json';
 
 interface Old { r0: number; dr: number; n: number; sum: number[]; i: number[]; tau: number[]; dust: number[]; w: number[][]; wake: number[] | null }
@@ -40,7 +41,7 @@ describe('rings', () => {
     expect(eclipse([-4000, 0, 0], [1, 0, 0], 1, 1e-3, 1e-3)).toBeGreaterThan(.9);
   });
   it('take light from the planet: most at noon, on the side the star lights', () => {
-    const e = atOnce(planetShine((m: number) => [Math.max(m, 0), 0, 0] as V3, .4, 1.1, 1.3, 2.2)), at = (face: number, i: number, h: number) => e[4 * ((face * RADII + i) * HOURS + h)]!;
+    const e = atOnce(planetShine((m: number) => [Math.max(m, 0), 0, 0] as Vector3, .4, 1.1, 1.3, 2.2)), at = (face: number, i: number, h: number) => e[4 * ((face * RADII + i) * HOURS + h)]!;
     expect(at(0, 2, 0)).toBeGreaterThan(at(1, 2, 0)); expect(at(0, 2, 0)).toBeGreaterThan(at(0, 2, HOURS - 1)); expect(at(0, 2, 0)).toBeGreaterThan(at(0, 9, 0));
   });
   it('of any record have its edges, its depth and their own ringlets', () => {

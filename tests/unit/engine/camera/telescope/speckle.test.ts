@@ -32,25 +32,20 @@ function sky(count: number, seed: number): Star[] {
 }
 
 function yaw(theta: number): View {
-  // Rows right, down, back of a camera turned about its down axis.
   const c = Math.cos(theta), s = Math.sin(theta);
   return {rotation: [c, 0, -s, 0, 1, 0, s, 0, c], focal: FOCAL};
 }
 
 interface Render {
   sigma?: number; noise?: number; seed?: number;
-  /** Per-star multiplier for this frame (rank jitter, popping). */
   gain?: (star: Star) => number;
-  /** Add an asymmetric companion lobe to the optical response. */
   wing?: boolean;
 }
 
-/** Linear sky + PSF stars through a gamma 1/2.2 display, 8-bit. */
 function render(stars: Star[], view: View, opts: Render = {}): Rgba {
   const sigma = opts.sigma ?? NYQUIST, noise = rng(opts.seed ?? 1);
   const lin = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    // Smooth glow with a soft dark lane.
     const lane = 1 - .6 * Math.exp(-((((y - .4 * H) - .2 * (x - W / 2)) / 18) ** 2));
     lin[y * W + x] = (.02 + .03 * Math.exp(-((x - W / 2) ** 2 + (y - H / 2) ** 2) / (2 * 140 ** 2))) * lane;
   }
@@ -103,7 +98,6 @@ describe('speckle metric: spatial term', () => {
   it('learns an asymmetric PSF from the field', () => {
     const s = spatialSpeckle(render(stars, still, {wing: true}));
     expect(s.stars).toBeGreaterThan(100);
-    // A rightward wing two pixels from the peak.
     expect(s.profile[26]).toBeGreaterThan(s.profile[22]!);
     expect(passes(s)).toBe(true);
   });
@@ -146,8 +140,6 @@ describe('speckle metric: temporal term', () => {
   });
 
   it('fails per-frame star rank jitter', () => {
-    // Stars past rank 1500 come and go each frame, as if ranks were drawn
-    // per frame instead of keyed to the world.
     const pop = (seed: number) => (star: Star) => star.rank < 1500 || hash(star.rank, 0, seed) < .5 ? 1 : 0;
     const t = temporalSpeckle(render(stars, from, {seed: 1, gain: pop(1)}), render(stars, to, {seed: 2, gain: pop(2)}),
       from, to, render(stars, to, {seed: 3, gain: pop(2)}));

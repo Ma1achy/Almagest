@@ -19,11 +19,9 @@ import { verticalAt } from './flow/vertical';
 
 type V3 = [number, number, number];
 interface Level { n: number; scatter: number; width: number; height?: number }
-/** Candidates, their scatter (pc) and the footprint (pc) the field is read at. The first scatter is half the spacing of
- * giant clouds [A: about 250 pc]; the last footprint is a dense clump. */
+// source: ESTIMATE, ~250 pc GMC half-spacing (pc)
 export const LEVELS: Level[] = [{ n: 48, scatter: 120, width: 16 }, { n: 24, scatter: 16, width: 5 }, { n: 16, scatter: 5, width: 1.5 }];
 
-/** The field's parameters, its shear and the height of the warped midplane it hangs on. */
 export interface SceneDust extends DustFieldParams { turn: ShearFn; plane(x: number, y: number): number }
 export function sceneDust(ctx: GalaxyStructureContext): SceneDust {
   const f = vtDustField(ctx, ctx.params, true, ctx.gas ? layerRows(ctx.gas) : undefined);
@@ -31,7 +29,6 @@ export function sceneDust(ctx: GalaxyStructureContext): SceneDust {
     phase: [f[8]!, f[9]!, f[10]!], flat: f[11] === 1, turn: sceneShear(ctx)!, plane: (x, y) => evalYoungMidplaneZ(ctx, Math.hypot(x, y), Math.atan2(y, x), x, y) };
 }
 
-/** The molecular layer's height where fill-tables.ts eddyDrive reads it in the gas map's parameters (gas-maps.ts prepareGasMaps). */
 function layerRows(gas: AnalyticDiscGas) {
   const g = new Float32Array(4 * (4 + 2 * GAS_TABLE)), k = gas.kpcPerUnit, r0 = .02, span = Math.log(gas.tables.maxR / r0);
   g[0] = r0 / k; g[1] = span;
@@ -39,13 +36,11 @@ function layerRows(gas: AnalyticDiscGas) {
   return g;
 }
 
-/** The dust pattern at a point of the galaxy, as the march reads it. */
 export const sceneField = (dust: SceneDust) => (p: V3, width: number, drawn?: Drawn) => {
   const plane = dust.flat ? 0 : dust.plane(p[0], p[1]);
   return dustField(dust, null, dustPoint(p, p[2] - plane), width, dust.turn, undefined, drawn && { ...drawn, at: dustPoint(drawn.at, drawn.at[2] - plane) });
 };
 
-/** Draw a dense place near `from`. The candidates already follow the mean gas; the field's own mean is one. Points are (x, y, height above the midplane). */
 export function clump(dust: SceneDust, seed: number, id: number, from: V3, pc: number, levels: readonly Level[],
   density: (p: V3, width: number) => number = (p, width) => dustField(dust, null, p, width, dust.turn)): V3 {
   let p = from, lane = 100;

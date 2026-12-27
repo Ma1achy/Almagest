@@ -1,6 +1,6 @@
 import { child, uniform } from '../census/chance';
 import type { Path } from '../census/galaxy';
-import { BAND_NAMES, NB } from '../census/starlight';
+import { BAND_NAMES, BAND_COUNT } from '../census/starlight';
 import { chiAt, haloCount } from '../time/cosmology';
 import { LEAST, sampleHost } from '../catalogue/hosts';
 import { KNOTS, type Cut } from '../interface';
@@ -13,8 +13,8 @@ export const Z_STOP = 19.9;
 export interface Judge { cut: number; flux: boolean; of(light: ArrayLike<number>, at: number, ratio: number, dl: number, z: number): number }
 export function judgeOf(cut: Cut): Judge {
   if (cut.magnitude !== undefined) return { cut: cut.magnitude, flux: false, of: magnitudeOf };
-  const w = cut.bandWeights ?? Float32Array.from({ length: NB }, (_, i) => i === 4 ? 1 : 0);
-  return { cut: -2.5 * Math.log10(cut.flux!), flux: true, of: (l, at, _r, dl) => { let s = 0; for (let b = 0; b < NB; b++) s += w[b]! * l[at + b]!; return -2.5 * Math.log10(s / (4 * Math.PI * dl * dl)); } };
+  const w = cut.bandWeights ?? Float32Array.from({ length: BAND_COUNT }, (_, i) => i === 4 ? 1 : 0);
+  return { cut: -2.5 * Math.log10(cut.flux!), flux: true, of: (l, at, _r, dl) => { let s = 0; for (let b = 0; b < BAND_COUNT; b++) s += w[b]! * l[at + b]!; return -2.5 * Math.log10(s / (4 * Math.PI * dl * dl)); } };
 }
 export class SkyMean {
   constructor(private readonly causes?: Path['causes']) {}
@@ -32,12 +32,12 @@ export class SkyMean {
     return this.fair[k] = { light: Float32Array.from(light), weight: Float32Array.from(weight) };
   }
   async mean(cut: Cut, seed: number, distance?: number) {
-    const out = new Float32Array(KNOTS.length * NB), judge = judgeOf(cut);
+    const out = new Float32Array(KNOTS.length * BAND_COUNT), judge = judgeOf(cut);
     for (let k = 0; k < KNOTS.length; k++) {
       const { light, weight } = this.sampleAt(k, seed), z = KNOTS[k]!, dl = distance ?? Math.max(1, chiAt(z)) * (1 + z);
       for (let i = 0; i < weight.length; i++) {
-        const rest = weight[i]! * (1 - atLimit(judge.of(light, NB * i, 1 / (1 + z), dl, z), judge.cut));
-        for (let b = 0; b < NB; b++) out[k * NB + b]! += rest * light[NB * i + b]!;
+        const rest = weight[i]! * (1 - atLimit(judge.of(light, BAND_COUNT * i, 1 / (1 + z), dl, z), judge.cut));
+        for (let b = 0; b < BAND_COUNT; b++) out[k * BAND_COUNT + b]! += rest * light[BAND_COUNT * i + b]!;
       }
     }
     return out;

@@ -6,7 +6,7 @@ import { birthDisc } from '../systems/orbits/birth-disc';
 import { dwarf } from '../systems/bodies';
 import { clamp, smooth, ten } from '../systems/chance';
 import type { FieldDisc } from '../systems/discs/field';
-import { AU, G, SUN_K, SUN_KG, SUN_M, type Spec, type V3 } from '../systems/record';
+import { AU, G, SUN_K, SUN_KG, SUN_M, type Spec, type Vector3 } from '../systems/record';
 import { grainProfileAt, iceLinesAt, midplaneTemperatureK } from './grains';
 import { infallStateAt, jetStateAt, ysoClassAt } from './infall';
 import type {
@@ -49,7 +49,7 @@ export function clusterFuvFluxG0(spec: Spec, env?: BirthEnvironment): {
   const ionizingPhotonsPerS = 2.5e48 * det.pow(massSuns / 20, 2.4);
   const theta = Math.acos(1 - 2 * draw(seed, 'env.hot.z'));
   const phi = 2 * Math.PI * draw(seed, 'env.hot.phi');
-  const direction: V3 = [Math.sin(theta) * det.cos(phi), Math.sin(theta) * det.sin(phi), Math.cos(theta)];
+  const direction: Vector3 = [Math.sin(theta) * det.cos(phi), Math.sin(theta) * det.sin(phi), Math.cos(theta)];
   const fuvFromStar = (0.35 * lumSuns * SUN_W) / (4 * Math.PI * (distancePc * 3.08567758e16) ** 2 * 1.6e-6);
   return {
     fuvFluxG0: Math.max(baseG0, fuvFromStar),
@@ -178,7 +178,7 @@ function boiledStateAt(
   );
   const discCutRadiusAu = Math.min(gasOuterAu, 0.42 * frontRadiusAu);
   const tailLengthAu = frontRadiusAu * (5.5 + 2.5 * draw(hostSeed, 'boil.tail'));
-  const awayFromHotStar: V3 = [-hotStar.direction[0], -hotStar.direction[1], -hotStar.direction[2]];
+  const awayFromHotStar: Vector3 = [-hotStar.direction[0], -hotStar.direction[1], -hotStar.direction[2]];
   const rimScale = clamp((hotStar.ionizingPhotonsPerS / 1e49) * ((0.047 / Math.max(hotStar.distancePc, 0.02)) ** 2), 0.15, 6);
   const rimBrightnessNmgySr = rimScale * RIM_NMGY;
   // source: kinds/young-disc/belts/boiled.ts 16-element BOILED row layout
@@ -226,7 +226,7 @@ function buildFieldAndYoungParams(
     ? infall.envelopeMassKg * 1000 / ((4 / 3) * Math.PI * (Math.max(infall.envelopeRadiusAu, 100) * 1.495978707e13) ** 3)
     : 0;
   const reachAu = infall.active ? Math.max(infall.envelopeRadiusAu * 2.2, 2500) : Math.max(gasOuterAu * 3, 600);
-  // source: src/kinds/young-disc/belts/field.ts 24-slot FieldDisc.p order
+  // source: src/kinds/young-disc/belts/field.gpu.ts 24-slot FieldDisc.p order
   const p: readonly number[] = [
     sigS, sigL, scaleAu, 1.0, Math.max(0.05, Math.min(innerEdgeAu, 0.5)),
     cavRadius, 0.002, h100, 1.18, 0.08,

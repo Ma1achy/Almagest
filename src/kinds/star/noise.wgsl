@@ -1,4 +1,4 @@
-// Noise and cells of the stars' surfaces, line by line from cloud/stars-look-3 (stars-look/base.h). Shared by star-sun.wgsl and star-giant.wgsl.
+// source: cloud/stars-look-3 stars-look/base.h
 struct SunCell { e: f32, d: f32, id: f32, phase: f32 }
 fn sn_sq(x: f32) -> f32 { return x * x; }
 fn sn_smooth(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
@@ -22,13 +22,11 @@ fn sn_fbm(at: vec3f, s: u32, oct: u32, gain: f32) -> f32 {
   for (var o = 0u; o < oct; o++) { t += a * sn_noise(p, s + 101u * o); n += a * a; p = p * 2.03 + vec3f(17.1, 5.3, 9.7); a *= gain; }
   return t / sqrt(n);
 }
-// Several noises from one call each time. How many is data to a compiler, or it would lay out as many copies of the noise.
 fn sn_noise3(p: vec3f, s: u32) -> vec3f {
   var at = array<vec3f, 3>(p, p + vec3f(31.7, 5.1, 0.0), p + vec3f(0.0, 47.3, 11.9)); var seeds = vec3u(s, s + 7u, s + 13u); var o = vec3f(0.0);
   for (var i = 0u; i < select(3u, 0u, p.x > 1e30); i++) { o[i] = sn_noise(at[i], seeds[i]); }
   return o;
 }
-// bright ridges: 1 on the zero sheets of noise
 fn sn_ridge(at: vec3f, s: u32, oct: u32, gain: f32, sharp: f32) -> f32 {
   var p = at; var a = 1.0; var t = 0.0; var n = 0.0; var w = 1.0;
   for (var o = 0u; o < oct; o++) { var r = max(0.0, 1.0 - abs(sn_noise(p, s + 131u * o)) * sharp); r = r * r * r * w; t += a * r; n += a; w = min(1.0, r * 1.6 + 0.15); p = p * 2.07 + vec3f(3.1, 11.3, 7.7); a *= gain; }

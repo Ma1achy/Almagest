@@ -1,12 +1,12 @@
 //! From falling electrons to light (cloud/planet-aurora, light.py and render.py `tables`, number for number). Heights km, energies keV, energy flux mW/m2, brightness in kilorayleighs: 1e13 photons /m2/s over all ways.
-//! Ionisation: the fit of Fang et al. 2010. Chemistry: main sources and losses alone.
+// source: Fang et al. 2010
 const KB: f64 = 1.380649e-23; const AMU: f64 = 1.66054e-27;
 const FANG: [[f64; 4]; 8] = [[1.24616, 1.45903, -2.42269e-1, 5.95459e-2], [2.23976, -4.22918e-7, 1.36458e-2, 2.53332e-3], [1.41754, 1.44597e-1, 1.70433e-2, 6.39717e-4], [2.48775e-1, -1.50890e-1, 6.30894e-9, 1.23707e-3], [-4.65119e-1, -1.05081e-1, -8.95701e-2, 1.22450e-2], [3.86019e-1, 1.75430e-3, -7.42960e-4, 4.60881e-4], [-6.45454e-1, 8.49555e-4, -4.28581e-2, -2.99302e-3], [9.48930e-1, 1.97385e-1, -2.50660e-3, -2.06938e-3]];
 fn heights() -> Vec<f64> { (0..180).map(|i| 70.0 + 0.5 * i as f64).chain((0..130).map(|i| 160.0 + 2.0 * i as f64)).chain((0..39).map(|i| 420.0 + 10.0 * i as f64)).collect() }
 pub fn interp(x: f64, xs: &[f64], ys: &[f64]) -> f64 { let n = xs.len(); if x <= xs[0] { return ys[0]; } if x >= xs[n - 1] { return ys[n - 1]; } let i = xs.partition_point(|v| *v <= x) - 1; ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / (xs[i + 1] - xs[i]) }
 fn area(v: &[f64], z: &[f64]) -> f64 { (1..v.len()).map(|i| 0.5 * (v[i] + v[i - 1]) * (z[i] - z[i - 1])).sum() }
 struct Air { n2: Vec<f64>, o2: Vec<f64>, o: Vec<f64>, t: Vec<f64> }
-/// Numbers of N2, O2 and O in a cubic metre and the temperature: the 1976 standard column below 110 km, above it each gas alone in a Bates profile.
+// source: US Standard Atmosphere 1976 (<110 km), Bates profile; m^-3, K
 fn earth_air(z: &[f64], tinf: f64) -> Air { let zt = [70.0, 80.0, 86.0, 91.0, 100.0, 110.0]; let tt = [219.6, 198.6, 186.9, 186.9, 195.1, 240.0]; let ln = |a: [f64; 6]| a.map(f64::ln); let nt = ln([1.722e21, 3.838e20, 1.447e20, 5.98e19, 1.189e19, 2.144e18]); let ot = ln([1e15, 3e16, 8.6e16, 2.4e17, 4.3e17, 2.3e17]); let (t120, s) = (360.0, 0.0213);
     let warm = |h: f64| if h < 120.0 { 240.0 + 12.0 * (h - 110.0) } else { tinf - (tinf - t120) * (-s * (h.max(120.0) - 120.0) * 6476.0 / (6356.0 + h)).exp() };
     let t: Vec<f64> = z.iter().map(|&h| if h < 110.0 { interp(h, &zt, &tt) } else { warm(h) }).collect(); let zz: Vec<f64> = (0..692).map(|i| 110.0 + i as f64).collect(); let tz: Vec<f64> = zz.iter().map(|&h| warm(h)).collect();

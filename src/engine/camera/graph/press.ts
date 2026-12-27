@@ -1,7 +1,5 @@
 import type { ObsState, SurveyPresetId } from '../../../makers/galaxy/types';
 
-// RGB in descending wavelength order. These are display fits, not observatory
-// calibrations. Each row uses three individual bandpasses, never a channelMix.
 interface Release {
   name: string;
   survey: SurveyPresetId;
@@ -38,8 +36,6 @@ export function releaseFor(o: ObsState) {
     ? releases.find(r=>r.survey===o.surveyPreset) : undefined;
 }
 
-// The four nodes fuse into one fragment pass. The same parameter bindings
-// drive the graph inspector and the shader, including restored permalinks.
 export const presentation = [
   {name:'Per-filter asinh', citation:'Rector et al. 2007 §2', controls:['displayGainMult']},
   {name:'Chromatic ordering', citation:'Rector et al. 2007 §3', controls:[]},

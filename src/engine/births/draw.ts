@@ -1,7 +1,7 @@
 import type { Frame } from '../../core/camera/frames';
 import * as det from '../../universe/det';
 import { places } from '../../universe/systems/orbits/orbit';
-import { AU, type V3 } from '../../universe/systems/record';
+import { AU, type Vector3 } from '../../universe/systems/record';
 import type { SystemAtMoment } from '../../universe/births/types';
 import { SCREEN, Shape, type FlatPoint, type FlatScene } from '../debug-picture/scene';
 
@@ -103,7 +103,7 @@ export function drawSystemBirth(
   const where = places(snapshot.system, snapshot.moment);
 
   for (const disc of snapshot.discs) {
-    const center = (where.get(disc.hostId) ?? [0, 0, 0]) as V3;
+    const center = (where.get(disc.hostId) ?? [0, 0, 0]) as Vector3;
     if (disc.alive) {
       drawCircleXY(out, space, center, disc.innerEdgeAu * AU, INK_ROCK_LINE, 32);
       drawCircleXY(out, space, center, disc.gasOuterAu * AU, INK_DISC, 64);
@@ -178,7 +178,7 @@ export function drawSystemBirth(
   }
 
   for (const bundle of snapshot.levels) {
-    const center = (where.get(bundle.hostId) ?? [0, 0, 0]) as V3;
+    const center = (where.get(bundle.hostId) ?? [0, 0, 0]) as Vector3;
     const ink = bundle.kind === 'disc' ? INK_DISC : INK_CLOUD;
     if (bundle.chosenLevel === 'glow') {
       out.mark(space, center[0], center[1], center[2], ink, 7, 3, Shape.disc, 2 * bundle.glow.outerRadiusAu * AU);
@@ -194,8 +194,8 @@ export function drawSystemBirth(
   }
 
   for (const em of snapshot.embryos) {
-    const pos = (where.get(em.bodyId) ?? [em.currentAu * AU, 0, 0]) as V3;
-    const hostPos = (where.get(em.hostId) ?? [0, 0, 0]) as V3;
+    const pos = (where.get(em.bodyId) ?? [em.currentAu * AU, 0, 0]) as Vector3;
+    const hostPos = (where.get(em.hostId) ?? [0, 0, 0]) as Vector3;
     out.mark(space, pos[0], pos[1], pos[2], INK_WORLD, 6, 3, Shape.disc, 2 * em.radiusM);
     if (em.circumplanetaryDiscAu > 0) {
       drawCircleXY(out, space, pos, em.circumplanetaryDiscAu * AU, INK_DISC, 24);
@@ -209,7 +209,7 @@ export function drawSystemBirth(
   }
 
   for (const ej of snapshot.thrownOut) {
-    const hostPos = (where.get(ej.bornAbout) ?? [0, 0, 0]) as V3;
+    const hostPos = (where.get(ej.bornAbout) ?? [0, 0, 0]) as Vector3;
     const angle = ej.orbitBeforeEjection.node + ej.orbitBeforeEjection.peri;
     const distM = ej.currentDistanceAu * AU;
     const pt: FlatPoint = [
@@ -235,7 +235,7 @@ export function drawSystemBirth(
   }
 
   for (const ring of snapshot.rings) {
-    const hostPos = (where.get(ring.hostBodyId) ?? [0, 0, 0]) as V3;
+    const hostPos = (where.get(ring.hostBodyId) ?? [0, 0, 0]) as Vector3;
     drawCircleXY(out, space, hostPos, ring.innerM, INK_RING, 36);
     drawCircleXY(out, space, hostPos, ring.outerM, INK_RING, 36);
     for (const feat of ring.features) {
@@ -246,7 +246,7 @@ export function drawSystemBirth(
   if (snapshot.company.drifter) {
     out.mark(space, 0, 0, 0, INK_PAIR, 8, 4, Shape.disc, 2 * snapshot.company.drifter.radiusM);
     for (const m of snapshot.company.drifter.moons) {
-      const mPos = (where.get(m.id) ?? [m.orbit?.a ?? 0, 0, 0]) as V3;
+      const mPos = (where.get(m.id) ?? [m.orbit?.a ?? 0, 0, 0]) as Vector3;
       out.mark(space, mPos[0], mPos[1], mPos[2], INK_WORLD, 5, 2, Shape.disc, 2 * m.radius);
     }
   }

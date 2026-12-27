@@ -1,13 +1,3 @@
-/**
- * The catalogue browser's tools, as pure functions of a decoded catalogue: the types of v21's
- * buttons (`TYPES`, app23.js:L1797), random, find by object id or position (`findGalaxy`, L1817),
- * and the search and filter v21 does not have: any field's range, and a cone round a position.
- *
- * Thresholds are in bytes, as v21 writes them (`c.spiral[i] > 10` is a vote fraction above 10/15);
- * the same numbers, so a type picks the same galaxies. `randomOf` takes the random source as an
- * argument (v21 uses `Math.random` with up to 400,000 rejection tries): it picks uniformly among
- * every match in one scan, so it never gives up on a rare type while one exists.
- */
 import type { Catalogue } from './decode';
 import { fieldValue, type Field } from './fields';
 
@@ -16,7 +6,6 @@ type Test = (i: number, c: Cols) => boolean;
 
 const col = (c: Cols, f: string, i: number): number => (c[f] as Uint8Array)[i] as number;
 
-/** v21's `TYPES`, in v21's order. */
 export const GALAXY_TYPES = {
   any: () => true,
   'a spiral': (i, c) => col(c, 'spiral', i) > 10 && col(c, 'feat', i) > 9,
@@ -35,14 +24,12 @@ export const GALAXY_TYPES = {
 export type GalaxyType = keyof typeof GALAXY_TYPES;
 export const GALAXY_TYPE_NAMES = Object.keys(GALAXY_TYPES) as GalaxyType[];
 
-/** A type's test; an unknown name is an error, not "no filter". */
 function testOf(type: string): Test {
   if (!Object.hasOwn(GALAXY_TYPES, type))
     throw new RangeError(`unknown type ${JSON.stringify(type)}`);
   return GALAXY_TYPES[type as GalaxyType];
 }
 
-/** The indices of every galaxy of a type, ascending. */
 export function ofType(cat: Catalogue, type: GalaxyType, limit = Infinity): number[] {
   const f = testOf(type);
   const out: number[] = [];
@@ -64,7 +51,6 @@ export function randomOf(cat: Catalogue, type: GalaxyType, rand: () => number): 
   return null;
 }
 
-/** The index of a DR7 object id, or -1. The ids are ascending, so this is a binary search. */
 export function indexOfObjid(cat: Catalogue, id: bigint): number {
   let lo = 0;
   let hi = cat.n - 1;
@@ -105,7 +91,6 @@ export function nearest(
   return best < 0 ? null : { index: best, arcsec: Math.sqrt(bd) * 3600 };
 }
 
-/** v21's reach for a position: within one arcminute. */
 export const FIND_RADIUS_ARCSEC = 60;
 
 export type FindResult =
@@ -135,39 +120,29 @@ export function find(cat: Catalogue, text: string): FindResult {
   };
 }
 
-/** A range on one field, in the field's own units (fractions for votes; see ./fields.ts). */
 export interface Criterion {
   field: Field;
-  /** Inclusive lower bound. */
   min?: number;
-  /** Inclusive upper bound. */
   max?: number;
 }
 
 export interface Query {
-  /** A type of v21's buttons the galaxy must be. */
   type?: GalaxyType;
-  /** Every criterion must hold. A galaxy with no value for the field (q, conc, ... missing) fails it. */
   where?: Criterion[];
   /** A cone: within `radiusArcsec` of (ra, dec), degrees. */
   cone?: { ra: number; dec: number; radiusArcsec: number };
-  /** Skip this many matches (paging), then return at most `limit`. */
   offset?: number;
   limit?: number;
 }
 
 export interface QueryResult {
-  /** The matching indices on this page, ascending. */
   indices: Uint32Array;
-  /** How many galaxies match in all. */
   total: number;
 }
 
-/** Filter the catalogue: type, field ranges and a cone, with paging. One scan of 240k rows. */
 export function filter(cat: Catalogue, q: Query): QueryResult {
   if (q.type !== undefined && !Object.hasOwn(GALAXY_TYPES, q.type))
     throw new RangeError(`unknown type ${JSON.stringify(q.type)}`);
-  // a NaN makes every comparison false, which would let every galaxy through: refuse it
   const numbers: [string, number | undefined][] = [
     ['offset', q.offset],
     ['limit', q.limit],

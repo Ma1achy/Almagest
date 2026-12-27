@@ -1,8 +1,3 @@
-/**
- * The mark in the transparency, for files that keep it: 255 or 254 of 255, which no viewer shows. Three pixels in four carry the sign of
- * the same tile as the colours, so the ordinary reader finds it after scaling or turning. The fourth (odd column, odd row) carries the
- * core record bit by bit in blocks of 64 x 64 pixels, each with its own check: any piece that holds all blocks once is enough.
- */
 import { chance, crc } from './bits';
 import type { Pattern } from './read/mark';
 import { ROOM } from './tile';
@@ -14,7 +9,6 @@ export const fitsAlpha = (w: number, h: number, bytes: number) =>
 const HEAD = [0xd3, 0x5a, 0x96, 0x2b], START = 0x416c7068n;
 const mixer = (() => { const c = chance(0xa1fa); return Uint8Array.from({ length: BLOCK }, (_, i) => i < 4 ? 0 : c() >>> 24); })();
 
-/** False when the picture is really transparent somewhere: then it is left as it is. */
 export function markAlpha(px: Uint8ClampedArray, w: number, h: number, t: Pattern, whole: Uint8Array | null): boolean {
   for (let i = 3; i < px.length; i += 4) if (px[i] !== 255) return false;
   const total = whole ? Math.ceil(whole.length / BODY) : 0;
@@ -35,12 +29,10 @@ export function markAlpha(px: Uint8ClampedArray, w: number, h: number, t: Patter
   }
   return true;
 }
-/** The record from untouched transparency: cropped, moved, mirrored or turned by quarters, but not scaled. */
 export function readAlpha(px: Uint8ClampedArray | Uint8Array, w: number, h: number): Uint8Array | null {
   let some = 0;
   for (let i = 3; i < px.length; i += 4) { const a = px[i]!; if (a < 254) continue; if (a === 254) some++; }
   if (some < w * h / 50) return null;
-  // Eight ways a picture can lie: the pixel at column a, row b of the picture as it was marked.
   for (let way = 0; way < 8; way++) {
     const W = way & 1 ? h : w, H = way & 1 ? w : h;
     const bit = (a: number, b: number) => {
@@ -67,7 +59,6 @@ export function readAlpha(px: Uint8ClampedArray | Uint8Array, w: number, h: numb
   }
   return null;
 }
-/** The sizes at the front of a record (place.ts writePlace) say where it ends. */
 function trimmed(o: Uint8Array): Uint8Array | null {
   const n = 6 + (o[1]! & 127) + (o[1]! & 128 ? ROOM.edits[0] : 0) + ROOM.view[0] + new DataView(o.buffer).getUint32(2) + 4;
   return n <= o.length ? o.slice(0, n) : null;

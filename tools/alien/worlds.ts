@@ -6,7 +6,7 @@ import { bellDraw, draw, wideChild } from '../../src/core/chain';
 import { withLife } from '../../src/universe/common';
 import { makeSystem } from '../../src/universe/systems/make';
 import { livingPlanet } from '../../src/kinds/planet/living/of-body';
-import { wet } from '../../src/kinds/planet/living/record';
+import { wet } from '../../src/engine/worlds/living/record';
 import { globeOf } from '../../src/kinds/planet/living/ground/relief';
 import { faceOf } from '../../src/core/math/cube';
 import { growthOf } from '../../src/makers/flora/sites/grown';

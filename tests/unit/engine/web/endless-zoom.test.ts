@@ -1,7 +1,7 @@
 /** The target origin (docs/endless-zoom.md, section 3): where a pixel's sample lands, as the shaders compute it in f32. */
 import { expect, it } from 'vitest';
 import { aimCamera, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, type CameraState } from '../../../../src/core/camera/state';
-import { projectedFraction } from '../../../../src/makers/galaxy/scene/stellar/footprint';
+import { projectedFraction } from '../../../../src/makers/galaxy/scene/stellar/projection';
 
 type V3 = [number, number, number];
 const f = Math.fround, SUN: V3 = [-1.7331, 0.0412, 0.0043], W = 1600;
@@ -14,7 +14,6 @@ function miss(c: CameraState, at: V3, x: number, y: number): number {
   const r = cameraRotationMatrix(c), { eye, origin, shift } = cameraFrame(c), focal = cameraFocalPx(c), depth = Math.hypot(...at.map((q, i) => q - eye[i]!));
   const dv = [f(x / f(focal)), f(y / f(focal)), -1], dir = [0, 1, 2].map(i => f(f(dv[0]! * f(r[i]!)) + f(dv[1]! * f(r[3 + i]!)) - f(r[6 + i]!)));
   const eyeR = [0, 1, 2].map(i => f(f(f(dv[0]! * f(shift)) * f(r[i]!)) + f(f(dv[1]! * f(shift)) * f(r[3 + i]!)))), t = f(depth - shift);
-  // both relative to the target, in doubles: nothing large is subtracted
   const got = eyeR.map((e, i) => f(e + f(dir[i]! * t)) + (origin[i]! - at[i]!)), want = [0, 1, 2].map(i => (x * r[i]! + y * r[3 + i]!) * depth / focal);
   const d = got.map((g, i) => g - want[i]!), a = d[0]! * r[0]! + d[1]! * r[1]! + d[2]! * r[2]!, b = d[0]! * r[3]! + d[1]! * r[4]! + d[2]! * r[5]!;
   return Math.hypot(a, b) * focal / depth;
@@ -28,12 +27,10 @@ it('an aimed camera holds every pixel from 90 degrees to 1e-16 rad', () => {
 it('without the aim the same views are lost at 1e-5 rad and below', () => {
   const at = TARGETS[2]!;
   expect(miss(view(at, 1e-2, false), at, 799.5, 300.5)).toBeLessThan(0.1);
-  // rounding is luck for one pixel and one direction: the worst of a row of pixels at every target
   const worst = (fov: number) => Math.max(...TARGETS.flatMap(q => Array.from({ length: 32 }, (_, i) => miss(view(q, fov, false), q, 50 * i - 799.5, 300.5))));
   expect(worst(1e-5)).toBeGreaterThan(1); expect(worst(1e-7)).toBeGreaterThan(100);
 });
 it('turning away from the target keeps the axis where it points', () => {
-  // point at a place 1 mrad beside the target, then ask for the target as origin
   const at = TARGETS[1]!, r0 = cameraRotationMatrix(view(at, 1e-2)), D = Math.hypot(...at.map((x, i) => x - SUN[i]!)), c = view(at.map((x, i) => x + 1e-3 * D * r0[i]!) as V3, 1e-2); c.aim = at;
   const { eye, origin, shift } = cameraFrame(c), r = cameraRotationMatrix(c);
   origin.forEach((o, i) => expect(o).toBeCloseTo(eye[i]! - shift * r[6 + i]!, 12));

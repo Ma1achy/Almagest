@@ -1,10 +1,5 @@
 import { lineAbundance } from '../../physics/gas/light/line-abundance';
 import { clusterGas } from '../../physics/cluster-gas';
-/**
- * The regions of the accepted pictures (23 December showcase): the old complexes' own clusters, with smooth birth clouds laid on
- * the disc's gas. Nothing is gathered out of the disc, so its dust stays where the picture has it, and fronts of one complex that
- * run into each other make one region. Fields that the old engine did not have hold the value that changes nothing.
- */
 import { random } from '../../physics/gas/clouds';
 import { clump, type SceneDust } from '../../physics/gas/birthplace';
 import type { AnalyticDiscGas } from '../../physics/gas/field';
@@ -17,14 +12,10 @@ import type { ObRootDonor } from '../../subsystems/stars/star-clusters';
 import { balanced, BIRTH_N, BIRTH_SIGMA, CLOUD_EFFICIENCY, CLOUD_N, CLUSTER_MIN, clusterMass, COMPLEX_SIGMA, giantGas, hardShare, HII_MIN_Q, normal, oldestMass, regionOxygen, SPREAD_MYR, starMass, starTeff, type HiiCluster, type HiiPopulation, type LineMix } from '../../scene/regions/hii-clusters';
 
 type V3 = [number, number, number];
-/** Share of a cluster's own clump that became stars. */
 const CLUMP_EFFICIENCY = 0.2;
 
-/** Share of a region's volume its ionised gas fills. */
 const FILLING = 0.03;
-/** Mass of the hottest living star of a cluster, Msun. */
 const hottest = (massMsun: number, ageMyr: number) => Math.min(starMass(massMsun, 0.5), oldestMass(ageMyr));
-/** Its lines, with [S II] as strong as [N II] and the same layers in every region. */
 function linesOf(c: HiiCluster): LineMix {
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr), n = ionisedDensity(q, R) / Math.sqrt(FILLING);
   const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * 2.998e10));
@@ -33,11 +24,9 @@ function linesOf(c: HiiCluster): LineMix {
     const l = nebularLines({ q: 1, log10U, oh: regionOxygen(logZ ?? 0), abundance: logZ === null ? undefined : ownGas, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3: 10 });
     return [l.OIII5007 / l.Ha, l.NII6584 / l.Ha, (l.SII6716 + l.SII6731) / l.Ha] as const;
   };
-  // The grid has every kind of star; a small cluster lacks the hottest, whose photons above 35 eV make O++.
   const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0);
   const hot = Math.max(hottest(own, c.ageMyr), ...c.others.map(o => hottest(o.massMsun, o.ageMyr)));
   const o3 = at(u, c.ageMyr, c.logZ)[0] * Math.min(1, hardShare(starTeff(hot)) / hardShare(starTeff(hottest(1e4, c.ageMyr))));
-  // Gas not in O++ is in O+ and N+: the [N II] of the same grid where its [O III] is this low.
   let level = u;
   while (level > -4 && at(level, c.ageMyr, c.logZ)[0] > o3) level -= 0.05;
   const [, n2, s2] = at(level, c.ageMyr, c.logZ), ref = at(stromgrenLogU(1e50, 10), 2, null), low = Math.min(n2 / ref[1], 8);
@@ -70,7 +59,6 @@ export function hiiRegions(gas: AnalyticDiscGas, dust: SceneDust, donors: readon
         centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc, eddy: LARSON_KMS,
         nPeak, sigmaPc: Math.cbrt(m / CLUMP_EFFICIENCY / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }
-    // Fronts that run into each other make one region round the brightest cluster, as catalogues count them.
     here.sort((a, b) => b.q - a.q);
     const regions: HiiCluster[] = [], size = (c: HiiCluster) => spitzer(c.q, CLOUD_N, c.ageMyr);
     for (const c of here) {

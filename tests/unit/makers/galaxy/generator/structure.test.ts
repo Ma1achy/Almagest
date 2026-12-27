@@ -13,7 +13,6 @@ describe('kiloparsec structure of the gas disc', () => {
   it('has unit spread, and unit mean as a density', () => {
     const base = { ...discStructure(mw), sun: 0 }, n = 60;
     let a = 0, a2 = 0, b2 = 0, gain = 0, count = 0;
-    // Many patterns: one disc holds only a few of the longest periods.
     for (let k = 0; k < 24; k++) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const x = (i / n - .5) * 60, y = (j / n - .5) * 60, r = Math.hypot(x, y);
       if (r < 6) continue;
@@ -49,7 +48,6 @@ describe('kiloparsec structure of the gas disc', () => {
     expect(open / count).toBeGreaterThan(.2);
     expect(open / count).toBeLessThan(.5);
     expect(HOLE_FULL * HOLE_SUN).toBeCloseTo(1 - .6 ** (1 / 3), 9);
-    // More star formation opens more holes, a thinner layer smaller ones.
     expect(holeSetting(5, .1).share).toBeGreaterThan(holeSetting(1, .1).share);
     expect(shader).toContain(`const HOLE_RIM = ${HOLE_RIM.toFixed(6)};`);
   });
@@ -71,7 +69,6 @@ it.each([1, -1] as const)('draws bar lanes on the leading sides, into the nuclea
   const length = ctx.params.barLen, flow = gas.tables.bar;
   const lead = (r: number) => {
     const { centre, front } = barFront(ctx, flow, r)[0];
-    // The disc turns against the winding of its trailing arms.
     return { front, angle: -winding * (centre - ctx.barAngleRad) };
   };
   const mid = lead(.5 * length);

@@ -4,9 +4,9 @@ import { INVENTED, TREES } from '../../../../src/makers/flora/trees/all';
 import { HOLM, body, frameOf, isles } from '../../../../src/makers/ground/isles/index';
 import { strandsOf, treesOn } from '../../../../src/makers/ground/isles/growth';
 
-import type { Cell } from '../../../../src/engine/kind';
+import type { Cell } from '../../../../src/engine/things/kind';
 import { islesOver } from '../../../../src/engine/things/isles-over';
-import { hanging } from '../../../../src/kinds/floating-isle/strands';
+import { hanging } from '../../../../src/makers/ground/isles/strands';
 import { PLANT, type PlantId } from '../../../../src/kinds/herb/plants';
 
 const all = isles(HOLM, -6000, -6000, 6000, 6000, 12);

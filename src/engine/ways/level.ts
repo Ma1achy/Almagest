@@ -1,7 +1,7 @@
-import { at, separationPc, type Frame, type Vec3 } from '../../core/camera/frames';
+import { positionAt, separationPc, type Frame, type Vec3 } from '../../core/camera/frames';
 import type { FoundWay, WayKnot } from '../../makers/ways/search';
 import { Shape, type FlatScene } from '../debug-picture/scene';
-import type { Cell, Extent, Eye, WorldLevel } from '../world-level';
+import type { Cell, Extent, Eye, WorldLevel } from '../level/world';
 import { drawWayKnots, wayModeColour } from './draw';
 
 const METRES_PER_PC = 3.0856775814913673e16;
@@ -117,7 +117,7 @@ export function waysWorldLevel(entries: readonly WayTreeEntry[]): WorldLevel<Way
 
     size(item: WayLevelCell, eye: Eye): Extent {
       const inv = 1 / item.entry.metresPerBodyUnit;
-      const itemPos = at(item.entry.bodyFrame, [
+      const itemPos = positionAt(item.entry.bodyFrame, [
         item.centerM[0] * inv,
         item.centerM[1] * inv,
         item.centerM[2] * inv,
@@ -143,8 +143,8 @@ export function waysWorldLevel(entries: readonly WayTreeEntry[]): WorldLevel<Way
       if (item.walkerCount > 0) {
         const inv = 1 / item.entry.metresPerBodyUnit;
         const posInScene = separationPc(
-          at(eye.frames.scene, [0, 0, 0]),
-          at(item.entry.bodyFrame, [item.centerM[0] * inv, item.centerM[1] * inv, item.centerM[2] * inv])
+          positionAt(eye.frames.scene, [0, 0, 0]),
+          positionAt(item.entry.bodyFrame, [item.centerM[0] * inv, item.centerM[1] * inv, item.centerM[2] * inv])
         ).map(pc => pc / eye.frames.scene.unitPc) as Vec3;
         const spaceIdx = scene.space(eye.frames.scene);
         const sizePx = Math.min(14, 4 + Math.log2(1 + item.walkerCount) * 1.5);

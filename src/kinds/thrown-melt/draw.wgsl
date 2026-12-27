@@ -1,4 +1,3 @@
-// Clots of melt and strokes of lightning: streaks that face the eye. The constants come from index.ts.
 // c: corner 0 to 3 of a square end to end, 8 to 13 of six corners, each with the area of the round one; travel: m; r: half its width, m.
 fn melt_corner(it: Head, p: vec3f, travel: vec3f, r: f32, c: u32) -> Vertex {
   let eye = -vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z));

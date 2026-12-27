@@ -7,13 +7,12 @@ import field from '../../../../../../src/kinds/weather/march/field.wgsl?raw';
 import { grains } from '../../../../../../src/makers/land/cloud-ground/index';
 import { sharesOf, seenBy } from '../../../../../../src/kinds/planet/living/air/earth';
 import { CONE_XYZ, EYE_BANDS, EYE_WAVELENGTHS_UM, NATIVE_CURVES } from '../../../../../../src/makers/galaxy/physics/cones';
-import { BANDS_UM } from '../../../../../../src/kinds/weather/march/sky';
+import { BANDS_UM } from '../../../../../../src/engine/worlds/weather-files';
 
 const f = (() => { const b = readFileSync(new URL('../../../../../../src/kinds/weather/worlds/earth-air.bin', import.meta.url)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); })();
 const [nl, nr, nat, nax, nc, nth] = [...f.slice(0, 6)] as [number, number, number, number, number, number], o = 7 + nr + nat + nax + nth, stride = 2 + 3 * (nr - 1) + nc * (nr - 1) + nr * nat + nr * nax * 3 + nax + nc * nth;
 const old = [0, 1, 2].map(k => { const w = Array.from({ length: nl }, (_, l) => f[o + 4 * nl + l * stride]! * f[o + nl + 3 * l + k]!), all = w.reduce((a, b) => a + b, 0); return w.map(x => x / all); });
 const eye = { channels: EYE_WAVELENGTHS_UM.map((um): [number, number][] => [[um, 1]]), z: 0 }, shares = sharesOf(eye);
-/** Red, green and blue of a spectrum over the star's, white being 1, from what each cone sees. */
 function screen(spectrum: readonly number[]): number[] {
   const star = EYE_BANDS.map(id => { const { um, t, lnNorm } = NATIVE_CURVES[id]!; return um.slice(1).reduce((s, u, k) => { const m = 0.5 * (u + um[k]!); return s + 0.5 * (t[k]! + t[k + 1]!) * Math.log(u / um[k]!) / lnNorm / (m ** 3 * Math.expm1(14387.769 / (m * 5772))); }, 0); });
   const rgb = (lms: number[]) => { const [x, y, z] = CONE_XYZ.map(r => r.reduce((s, v, i) => s + v * lms[i]! * star[i]!, 0)) as [number, number, number]; return [3.2406 * x - 1.5372 * y - 0.4986 * z, -0.9689 * x + 1.8758 * y + 0.0415 * z, 0.0557 * x - 0.204 * y + 1.057 * z]; };

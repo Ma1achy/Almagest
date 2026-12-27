@@ -1,5 +1,5 @@
-import type { Made } from '../kind';
-import { jobKey, type JobSource } from '../jobs';
+import type { Made } from '../things/kind';
+import { jobKey, type JobSource } from '../jobs/queue';
 import type { SurfaceError } from './measure';
 
 export function meshKey(source: JobSource, job: string, data: unknown): string {

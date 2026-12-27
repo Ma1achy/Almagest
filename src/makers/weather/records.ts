@@ -1,6 +1,6 @@
 import type { ClimateSky } from '../land/climate';
 import type { Moment } from '../../universe/time/clock';
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import { failed, succeeded, type Result } from '../../core/result';
 import type { WeatherError } from './faults';
 
@@ -127,7 +127,7 @@ export interface ClimateMeanSample {
 }
 
 export interface ClimateMean {
-  sampleAt(dir: V3, moment: Moment): ClimateMeanSample;
+  sampleAt(dir: Vector3, moment: Moment): ClimateMeanSample;
 }
 
 // source: universal gas constant CODATA 2018, J / (mol K)
@@ -145,7 +145,7 @@ export function withAir(world: WeatherWorld): Result<WeatherWorld, WeatherError>
     ? failed({ kind: 'no-atmosphere', surfacePressurePa: world.surfacePressurePa }) : succeeded(world);
 }
 
-export function validateDirection(dir: V3): Result<V3, WeatherError> {
+export function validateDirection(dir: Vector3): Result<Vector3, WeatherError> {
   if (!Number.isFinite(dir[0]) || !Number.isFinite(dir[1]) || !Number.isFinite(dir[2])) {
     return failed({ kind: 'invalid-direction', length: NaN });
   }
@@ -169,7 +169,7 @@ export function hadleyEdgeRad(world: WeatherWorld): number {
   return deg * Math.PI / 180;
 }
 
-export function properPlace(world: WeatherWorld, dir: V3, altitudeM: number): Result<V3, WeatherError> {
+export function properPlace(world: WeatherWorld, dir: Vector3, altitudeM: number): Result<Vector3, WeatherError> {
   const air = withAir(world);
   if (!air.ok) return air;
   const height = validateAltitude(altitudeM);

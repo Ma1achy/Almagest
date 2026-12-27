@@ -1,7 +1,5 @@
-// The picture through bent or moving space: for each pixel where its light comes from, by the one ray of its kind (`bent_ray`), and the galaxy's sky read there. Written into a layer the body trace puts behind the balls
-// (src/engine/light/lens/view/index.ts). `bent_ray` is given by a part: path.wgsl, cluster.wgsl, or one of observer.wgsl's three; `far_light` by the far sky.
 struct BentView {
-  right: vec4f, up: vec4f, fwd: vec4f,      // the picture's axes on those of the ray; w: width, height, and tangent of a pixel
+  right: vec4f, up: vec4f, fwd: vec4f,
   x: vec4f, y: vec4f, z: vec4f,             // the ray's axes on the scene's; w: how much of the shift of colour and of the beaming shows (0 to 1), first row
   eye: vec4f, white: vec4f,                 // of the ray, its units; white: light a steradian of brightness 1 at 5800 K; w: rays a pixel's side
 }
@@ -12,15 +10,20 @@ const BENT_DARK = 0u; const BENT_SKY = 1u; const BENT_OWN = 2u;
 @group(0) @binding(2) var<storage, read> bent_heat: array<vec4f>;             // ln of black body light by ln of temperature, 300 K to 3e8 K, in the bands in use
 // #sky @group(0) @binding(4) var<storage, read> star_cell: array<u32>;               // first star of each cell of an even net in longitude and height
 // #sky @group(0) @binding(5) var<storage, read> star_list: array<vec4f>;              // in twos: direction on the scene's axes and distance, scene units; light in each band, nMgy, and how much of the dust before it is still to be taken
-@group(0) @binding(3) var<storage, read> bent_slide: array<vec4f>;            // how light of a colour changes as its spectrum slides (engine/light/lens/view/slide.ts)
+@group(0) @binding(3) var<storage, read> bent_slide: array<vec4f>;
 fn heat(T: f32) -> vec3f { let x = clamp(log(max(T, 300.0) / 300.0) / 13.815511, 0.0, 1.0) * 2047.0; let i = min(u32(x), 2046u); return exp(mix(bent_heat[i].xyz, bent_heat[i + 1u].xyz, x - f32(i))); }
 fn glow(T: f32, g: f32) -> vec3f { return heat(T * g) / heat(5800.0); }
-const SLIDE_COLOURS = 64u; const SLIDE_STEPS = 49u; const SLIDE_MOST = 6.0;
-// Light of the galaxy, its spectrum slid by gc: the ratio between the engine's own band tables at two redshifts, for the mix of stars and dust that has this colour. Without gain.
 fn slid(l: vec3f, gc: f32) -> vec3f {
-  let head = bent_slide[0]; let c = clamp((log(max(l.x, 1e-30) / max(l.z, 1e-30)) - head.x) / head.y, 0.0, 1.0) * f32(SLIDE_COLOURS - 1u); let k = clamp((log2(max(gc, 1e-6)) + SLIDE_MOST) / (2.0 * SLIDE_MOST), 0.0, 1.0) * f32(SLIDE_STEPS - 1u);
-  let i = min(u32(c), SLIDE_COLOURS - 2u); let j = min(u32(k), SLIDE_STEPS - 2u); let o = 1u + j * SLIDE_COLOURS + i; let f = c - f32(i);
-  return l * exp(mix(mix(bent_slide[o].xyz, bent_slide[o + 1u].xyz, f), mix(bent_slide[o + SLIDE_COLOURS].xyz, bent_slide[o + SLIDE_COLOURS + 1u].xyz, f), k - f32(j)));
+  let head = bent_slide[0];
+  let colours = u32(head.z);
+  let steps = (arrayLength(&bent_slide) - 1u) / colours;
+  let c = clamp((log(max(l.x, 1e-30) / max(l.z, 1e-30)) - head.x) / head.y, 0.0, 1.0) * f32(colours - 1u);
+  let k = clamp((log2(max(gc, 1e-6)) + head.w) / (2.0 * head.w), 0.0, 1.0) * f32(steps - 1u);
+  let i = min(u32(c), colours - 2u);
+  let j = min(u32(k), steps - 2u);
+  let o = 1u + j * colours + i;
+  let f = c - f32(i);
+  return l * exp(mix(mix(bent_slide[o].xyz, bent_slide[o + 1u].xyz, f), mix(bent_slide[o + colours].xyz, bent_slide[o + colours + 1u].xyz, f), k - f32(j)));
 }
 // #sky // Every star near this pixel's place on the sky, drawn as a round dot on the SCREEN, its light spread over the dot, so nothing is lost however the sky is bent (star_sky of the relativity study's live.wgsl;
 // #sky // its stars were black bodies, here each has the light the galaxy gives it). A, B: how the place on the sky moves for one pixel right and down. Light a steradian of SKY.

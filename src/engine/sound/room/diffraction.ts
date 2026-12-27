@@ -1,4 +1,4 @@
-import { along, cross, dot, len, mul, sub, type V3 } from '../../solid/vec';
+import { along, cross, dot, len, mul, sub, type Vector3 } from '../../solid/vec';
 import { BAND_HZ, bandsOf } from '../../../makers/sound/wave/bands';
 import type { Bands, Metres, UnitVec3 as Vec3 } from './faces';
 import type { SoundWorld } from '../world';
@@ -79,7 +79,7 @@ export interface Detour {
   stuff: string;
 }
 
-const asV3 = (v: Vec3): V3 => [v[0], v[1], v[2]];
+const asV3 = (v: Vec3): Vector3 => [v[0], v[1], v[2]];
 
 function segmentClear(world: SoundWorld, a: Vec3, b: Vec3, coarsenessM: number): boolean {
   const d = sub(asV3(b), asV3(a)), l = len(d);
@@ -109,18 +109,18 @@ export function findDiffractionDetour(
   const perpUp = cross(side, axis);
 
   const maxSearchH = Math.min(Math.max(30, 0.6 * directM), 200);
-  const planes: V3[] = [perpUp, side, mul(side, -1), mul(perpUp, -1)];
+  const planes: Vector3[] = [perpUp, side, mul(side, -1), mul(perpUp, -1)];
   let best: Detour | null = null;
 
   for (const transverse of planes) {
-    const chain: V3[] = [s, e];
+    const chain: Vector3[] = [s, e];
     let possible = true;
 
     for (let subdiv = 0; subdiv < 5; subdiv++) {
       let splitIdx = -1;
-      let hitFwdAt: V3 | null = null;
-      let hitBackAt: V3 | null = null;
-      let hitNormal: V3 | null = null;
+      let hitFwdAt: Vector3 | null = null;
+      let hitBackAt: Vector3 | null = null;
+      let hitNormal: Vector3 | null = null;
       for (let k = 0; k < chain.length - 1; k++) {
         const a = chain[k]!, b = chain[k + 1]!, seg = sub(b, a), segLen = len(seg);
         if (segLen <= 0.02) continue;
@@ -138,7 +138,7 @@ export function findDiffractionDetour(
       if (splitIdx < 0) break;
 
       const a = chain[splitIdx]!, b = chain[splitIdx + 1]!;
-      const hitMid: V3 = [
+      const hitMid: Vector3 = [
         0.5 * (hitFwdAt![0] + hitBackAt![0]),
         0.5 * (hitFwdAt![1] + hitBackAt![1]),
         0.5 * (hitFwdAt![2] + hitBackAt![2]),
@@ -149,13 +149,13 @@ export function findDiffractionDetour(
       const liftLen = len(alongFace);
       const liftDir = liftLen > 1e-4 ? mul(alongFace, 1 / liftLen) : transverse;
 
-      const bothClear = (pt: V3) =>
+      const bothClear = (pt: Vector3) =>
         world.medium(pt) !== null &&
         (!world.clearance || world.clearance(pt) > 0.01) &&
         segmentClear(world, a, pt, coarsenessM) &&
         segmentClear(world, pt, b, coarsenessM);
 
-      const leftClear = (pt: V3) =>
+      const leftClear = (pt: Vector3) =>
         world.medium(pt) !== null &&
         (!world.clearance || world.clearance(pt) > 0.01) &&
         segmentClear(world, a, pt, coarsenessM);
@@ -167,7 +167,7 @@ export function findDiffractionDetour(
         if (bothClear(cand)) { hiBoth = step; break; }
       }
 
-      let apex: V3 | null = null;
+      let apex: Vector3 | null = null;
       if (hiBoth > 0) {
         let lo = 0, hi = hiBoth;
         for (let iter = 0; iter < 11; iter++) {

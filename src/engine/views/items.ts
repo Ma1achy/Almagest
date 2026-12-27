@@ -1,4 +1,4 @@
-import type { Choice, FrameReading } from '../world-level';
+import type { Choice, FrameReading } from '../level/world';
 
 export type ItemValue = 'level' | 'error' | 'size' | 'corners' | 'shown' | 'world';
 export interface ItemTable { readonly count: number; readonly words: Uint32Array<ArrayBuffer>; readonly names: readonly string[] }
@@ -7,7 +7,7 @@ export type ShownSince = ReadonlyMap<string, number>;
 // source: shaders/look-paint.wgsl Item
 const ITEM_WORDS = 8;
 
-// source: the addresses given by session/bodies.ts (body, face, level, i, j) and engine/level-stars.ts (galaxy, level, x, y, z)
+// source: the addresses given by session/bodies.ts (body, face, level, i, j) and engine/star-life/level.ts (galaxy, level, x, y, z)
 const LEVEL_FROM_END: Readonly<Record<string, number>> = { ground: 3, stars: 4 };
 export function cellLevel({ level, address }: Pick<Choice, 'level' | 'address'>): number | undefined {
   const back = LEVEL_FROM_END[level], word = back && address.split('/').at(-back);

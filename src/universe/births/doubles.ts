@@ -4,7 +4,7 @@ import * as det from '../det';
 import { balance } from '../systems/bodies';
 import { clamp } from '../systems/chance';
 import { along, anomaly, orbitAxes, phaseOf, places } from '../systems/orbits/orbit';
-import { AU, EARTH_KG, G, SUN_KG, kepler3, luminosity, massOf, starsUnder, type StarSystem, type V3 } from '../systems/record';
+import { AU, EARTH_KG, G, SUN_KG, kepler3, luminosity, massOf, starsUnder, type StarSystem, type Vector3 } from '../systems/record';
 import { roundBoth, roundOne } from '../systems/orbits/stable';
 import type { DoublePlanetEvaluation, NestedWorldPairFrames, WorldPairRecord } from './types';
 
@@ -176,7 +176,7 @@ export function worldPairsAt(system: StarSystem, moment: Moment): readonly World
     const baryAxes = orbitAxes(system, primary.about, primary.orbit);
     const baryTurn = phaseOf(system, primary.id, primary.orbit, moment);
     const baryRel = along(primary.orbit, anomaly(baryTurn, primary.orbit.e), baryAxes);
-    const barycentrePositionM: V3 = [
+    const barycentrePositionM: Vector3 = [
       hostCenterM[0] + baryRel[0],
       hostCenterM[1] + baryRel[1],
       hostCenterM[2] + baryRel[2],
@@ -189,20 +189,20 @@ export function worldPairsAt(system: StarSystem, moment: Moment): readonly World
     const totalMass = primary.mass + twin.mass;
     const s1 = -twin.mass / totalMass;
     const s2 = primary.mass / totalMass;
-    const primaryOffsetFromBarycentreM: V3 = [relVec[0] * s1, relVec[1] * s1, relVec[2] * s1];
-    const secondaryOffsetFromBarycentreM: V3 = [relVec[0] * s2, relVec[1] * s2, relVec[2] * s2];
-    const primaryPositionM: V3 = [
+    const primaryOffsetFromBarycentreM: Vector3 = [relVec[0] * s1, relVec[1] * s1, relVec[2] * s1];
+    const secondaryOffsetFromBarycentreM: Vector3 = [relVec[0] * s2, relVec[1] * s2, relVec[2] * s2];
+    const primaryPositionM: Vector3 = [
       barycentrePositionM[0] + primaryOffsetFromBarycentreM[0],
       barycentrePositionM[1] + primaryOffsetFromBarycentreM[1],
       barycentrePositionM[2] + primaryOffsetFromBarycentreM[2],
     ];
-    const secondaryPositionM: V3 = [
+    const secondaryPositionM: Vector3 = [
       barycentrePositionM[0] + secondaryOffsetFromBarycentreM[0],
       barycentrePositionM[1] + secondaryOffsetFromBarycentreM[1],
       barycentrePositionM[2] + secondaryOffsetFromBarycentreM[2],
     ];
     const dist = Math.max(Math.hypot(relVec[0], relVec[1], relVec[2]), 1);
-    const primaryToSecondaryUnit: V3 = [relVec[0] / dist, relVec[1] / dist, relVec[2] / dist];
+    const primaryToSecondaryUnit: Vector3 = [relVec[0] / dist, relVec[1] / dist, relVec[2] / dist];
 
     const hostStars = starsUnder(system, primary.about);
     const watts = hostStars.reduce((s, st) => s + luminosity(st), 0);
@@ -278,15 +278,15 @@ export function nestedWorldPairFrames(
       radius: Math.max(pair.evaluation.separationM * 2.5, 0.25 * pair.evaluation.hillRadiusM),
     });
     const u = pair.primaryToSecondaryUnit;
-    const ref: V3 = Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0];
-    const yRaw: V3 = [
+    const ref: Vector3 = Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0];
+    const yRaw: Vector3 = [
       ref[1] * u[2] - ref[2] * u[1],
       ref[2] * u[0] - ref[0] * u[2],
       ref[0] * u[1] - ref[1] * u[0],
     ];
     const yLen = Math.max(Math.hypot(yRaw[0], yRaw[1], yRaw[2]), 1e-12);
-    const y: V3 = [yRaw[0] / yLen, yRaw[1] / yLen, yRaw[2] / yLen];
-    const z: V3 = [
+    const y: Vector3 = [yRaw[0] / yLen, yRaw[1] / yLen, yRaw[2] / yLen];
+    const z: Vector3 = [
       u[1] * y[2] - u[2] * y[1],
       u[2] * y[0] - u[0] * y[2],
       u[0] * y[1] - u[1] * y[0],

@@ -1,6 +1,6 @@
 export * from './world';
 import { fungi as world } from './world';
-import { drawnKind } from '../../engine/kind';
+import { drawnKind } from '../../engine/things/kind';
 import { oldWgsl } from '../../makers/craft/laid/dress/text';
 import wgsl from './draw.wgsl?raw';
 

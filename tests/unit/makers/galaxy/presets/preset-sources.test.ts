@@ -18,7 +18,6 @@ const groups: [string, Record<string, Values>, Table][] = [
   ['bases', { elliptical: ELLIPTICAL_BASE as Values, merger: MERGER_BASE as Values }, table.bases],
   ['scenarios', recipes, table.scenarios],
 ];
-/** What the table and the engine disagree on. */
 const faults = (values: Record<string, Values>, entries: Table) => [...new Set([...Object.keys(values), ...Object.keys(entries)])].flatMap(id => {
   const own = values[id], held = entries[id];
   if (!own || !held) return [`${id}: ${own ? 'not in the table' : 'no longer in the engine'}`];

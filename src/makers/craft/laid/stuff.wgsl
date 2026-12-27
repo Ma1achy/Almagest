@@ -1,4 +1,4 @@
-// Materials of the old makers of other life (cloud/studio-life, other-life/draw main.rs `dress`, `relief`, `crusted`, `flake` and stuff.rs `airy`): kinds 10 dull, 11 clear, 12 metal under a film, 14 film.
+// source: cloud/studio-life other-life/draw main.rs, stuff.rs (kinds 10-14)
 // Words of a row by src/makers/alien/stuff.ts. o: its first word. uv: kelvin and thickness of a film, nm. Light went into their clear bodies and about in them; here a clear one sends back what
 // deepShare says and mirrors at its front, and nothing is seen through it; a film alone is seen through.
 fn stuff_cells(p: vec3f) -> vec2f {
@@ -64,15 +64,13 @@ fn stuff_airy(c: f32, um: f32, f: vec2f, d: f32, b: vec2f) -> f32 {
   let p = stuff_waves(stuff_step(cx_mul(f, c0), cf), stuff_step(cx_mul(b, cf), cx_mul(f, cb)), turn);
   return clamp(0.5 * (s + p), 0.0, 1.0);
 }
-// Over the width of each of the three colours, 0.07 of it, as a camera's filters do.
 fn stuff_airy3(c: f32, n: f32, k: vec3f, d: f32, bn: vec3f, bk: vec3f) -> vec3f {
   let um = vec3f(0.61, 0.55, 0.465);
   var o = vec3f(0.0);
   for (var i = 0; i < 3; i++) { for (var j = 0; j < 5; j++) { o[i] += 0.2 * stuff_airy(c, um[i] * (1.0 + 0.035 * f32(j - 2)), vec2f(n, k[i]), d, vec2f(bn[i], bk[i])); } }
   return o;
 }
-var<private> stuff_mu: f32;   // cosine between a film and the way to the eye
-// col: the copy's tint; open: how much of the sky it sees; nv: cosine to the eye.
+var<private> stuff_mu: f32;
 fn stuff_matter(o: u32, kind: u32, col: vec3f, open: f32, uv: vec2f, l: vec3f, n0: vec3f, fp: f32) -> Matter {
   let m = old_mat(o);
   let sharp = m.moss;
@@ -132,7 +130,6 @@ fn stuff_matter(o: u32, kind: u32, col: vec3f, open: f32, uv: vec2f, l: vec3f, n
     maker_mirror = old_bands(stuff_airy3(1.0, m.f0, m.emit, nm, m.refl, m.tran) * shade);
     return stuff_out(m, vec3f(0.0), through, n, max(rough, 0.05), kelvin);
   }
-  // A film alone: what it does not mirror goes on through it, and what is there is seen. Its waves are added up for the way it is looked at; how a metal's mirror grows along the surface is taken out again.
   let nm = max(uv.y * (1.0 + 0.45 * old_fbm(q, 4)), 8.0);
   let grown = mirror_grow(max(stuff_mu, 0.05));
   let back = clamp((stuff_airy3(max(stuff_mu, 0.05), m.f0, vec3f(0.0), nm, vec3f(1.0), vec3f(0.0)) - grown) / (1.0 - grown), vec3f(1e-4), vec3f(1.0));

@@ -1,4 +1,4 @@
-//! Every space-time behind one question, the inverse metric. Ported line by line from the metrics study's spacetimes.py (docs/ports/port-lensing.md). G = c = 1, lengths in units of the hole's mass.
+//! source: metrics study spacetimes.py (G = c = 1, lengths in M)
 //! A metric is a kind and 28 numbers P. Kinds below 20 are round about an axis: seven functions of radius and cos(theta). P[0] = c folds a second sheet into the chart r = rho - c / rho;
 //! P[1] = s slices time: 0 as Boyer and Lindquist, -1 regular where one falls in, +1 regular where a backward ray from outside runs. Kinds from 20 on are given in x, y, z and time.
 use crate::dual::{c as k, D};
@@ -21,7 +21,6 @@ fn hermite(tab: &[[f64; 5]], x: D, j: usize) -> D {
     let n = tab.len(); let h = tab[1][0] - tab[0][0]; let i = ((x.re / h) as i64).clamp(0, n as i64 - 2) as usize; let t = (x - tab[i][0]) / h; let (a, b, da, db) = (tab[i][j], tab[i + 1][j], h * tab[i][j + 2], h * tab[i + 1][j + 2]);
     a + t * (da + t * (3. * (b - a) - 2. * da - db + t * (2. * (a - b) + da + db)))
 }
-/// ds^2 = -A dt^2 + dr^2 / B + R^2 dOmega^2: A, B, R^2.
 fn static_ab(p: &P, r: D, tab: &[[f64; 5]]) -> (D, D, D) {
     let sub = p[2] as usize; let m = p[3];
     if sub == JNW { let g = p[4]; let w = 1. - 2. * m / g / r; let f = w.powf(g); return (f, f, r * r * w.powf(1. - g)); }
@@ -71,14 +70,11 @@ pub fn coef(me: &Metric, rho: D, z: D, sg: f64) -> Seven {
     if cc != 0. { let j = 1. / (1. + cc / (rho * rho)); o[3] = o[3] * j * j; o[4] = o[4] * j; o[5] = o[5] * j; }
     o
 }
-/// Kerr-Schild radius and one-form, falling in.
 pub fn ks_null(x: D, y: D, z: D, a: f64) -> (D, D, D, D) { let b = x * x + y * y + z * z - a * a; let r = (0.5 * (b + (b * b + 4. * a * a * z * z).sqrt())).sqrt(); let q = r * r + a * a; (r, (r * x + a * y) / q, (r * y - a * x) / q, z / r) }
-/// Round orbit, or a shrinking one: separation, phase, rate.
 fn binary_orbit(p: &P, t: D) -> (D, D, D) {
     let m = p[2] + p[3]; let d0 = p[6]; let w0 = (m / d0.powi(3)).sqrt(); if p[10] <= 0. { return (k(d0), p[7] + w0 * t, k(w0)); }
     let mut x = 1. - t / p[10]; if x.re < 1e-6 { x = k(1e-6); } let d = d0 * x.powf(0.25); (d, p[7] + w0 * p[10] * 1.6 * (1. - x.powf(0.625)), (m / (d * d * d)).sqrt())
 }
-/// The two holes, laid over one another, as g = eta + sum f l l; near the end the one that is left takes their place.
 fn binary_terms(p: &P, t: D, x: D, y: D, z: D) -> ([D; 3], [[D; 4]; 3]) {
     let (d, ph, w) = binary_orbit(p, t); let (m1, m2) = (p[2], p[3]); let m = m1 + m2; let mut q = 0.; if p[10] > 0. { q = ((4.0 - d.re / m) / 2.).clamp(0., 1.); q = q * q * (3. - 2. * q); }
     let (co, s) = (ph.cos(), ph.sin()); let o = k(0.); let mut f = [o; 3]; let mut l = [[o; 4]; 3];
@@ -101,7 +97,6 @@ pub fn binary_rhs(p: &P, y: &[f64; 8]) -> [f64; 8] {
     for a in 0..4 { let mut q = [k(y[0]), k(y[1]), k(y[2]), k(y[3])]; q[a].im = 1.; let (f, l) = binary_terms(p, q[0], q[1], q[2], q[3]); let mut h = 0.; for j in 0..3 { let v = l[j][0] * u[0] + l[j][1] * u[1] + l[j][2] * u[2] + l[j][3] * u[3]; h += (f[j] * v * v).im; } o[4 + a] = 0.5 * h; }
     o
 }
-/// 2H of the kinds given in x, y, z and time.
 pub fn h2cart(kind: usize, p: &P, q: &[D; 8]) -> D {
     let [t, x, y, z, e, px, py, pz] = *q; let p2 = px * px + py * py + pz * pz;
     match kind {
@@ -122,7 +117,6 @@ impl Metric {
     pub fn slice(&self, s: f64) -> Metric { let mut p = self.p; if self.kind < 20 { p[1] = s; } Metric { kind: self.kind, p, tab: self.tab.clone(), flat: self.flat } }
     /// g_tt, g_tphi, g_phiphi, g_rr, g_thth in the slicing of Boyer and Lindquist. `me` must have P[1] = 0.
     pub fn cov(&self, r: D, z: f64) -> [D; 5] { let c = self.at(r, z, 1.); let s2 = 1. - z * z; let (tt, tp, pp) = (c[0], -c[1], c[2] + c[6] / s2); let d = tt * pp - tp * tp; [pp / d, -tp / d, tt / d, 1. / c[3], 1. / c[6]] }
-    /// Where g^rr changes sign, the largest first.
     pub fn horizons(&self) -> Vec<f64> {
         if self.kind >= 20 || self.kind == WORMHOLE { return vec![]; } let p = &self.p;
         let q = |r: f64| match self.kind { QUASIKERR => r * r - 2. * p[2] * r + p[3] * p[3], PD => p[2] + r * (p[3] + r * (p[4] + r * (p[5] + r * p[6]))), _ => self.at(k(r), 0., 1.)[3].re };

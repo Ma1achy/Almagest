@@ -1,4 +1,3 @@
-/** PNG in and out, 8 bits a channel, so that no canvas rounds colours by their transparency on the way. No packages: the browser's own deflate. */
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
 export function crcPng(b: Uint8Array): number { let c = 0xffffffff; for (const v of b) c = TABLE[(c ^ v) & 255]! ^ c >>> 8; return (c ^ 0xffffffff) >>> 0; }
 export const SIGN = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -13,7 +12,6 @@ export function join(parts: Uint8Array[]): Uint8Array {
   for (const p of parts) { o.set(p, at); at += p.length; }
   return o;
 }
-/** Runs bytes through a stream and stops at `most` bytes, so that a small file cannot unpack into a huge one. */
 async function through(data: Uint8Array, by: { readable: ReadableStream; writable: WritableStream }, most: number): Promise<Uint8Array> {
   const out: Uint8Array[] = []; let n = 0;
   const w = by.writable.getWriter(), r = (by.readable as ReadableStream<Uint8Array>).getReader();
@@ -26,12 +24,11 @@ async function through(data: Uint8Array, by: { readable: ReadableStream; writabl
   await fed;
   return join(out);
 }
-export interface Picture { width: number; height: number; /** Red, green, blue, alpha; not multiplied. */ data: Uint8ClampedArray }
+export interface Picture { width: number; height: number;   data: Uint8ClampedArray }
 
 export async function encodePng(p: Picture, extra: Uint8Array[] = [], srgb = true): Promise<Uint8Array> {
   const { width: w, height: h, data } = p, line = w * 4, raw = new Uint8Array((line + 1) * h);
   for (let y = 0; y < h; y++) {
-    // Each row as its difference from the one above: cheap, and good for smooth pictures.
     const o = y * (line + 1), s = y * line; raw[o] = y ? 2 : 0;
     if (!y) raw.set(data.subarray(0, line), 1); else for (let i = 0; i < line; i++) raw[o + 1 + i] = data[s + i]! - data[s + i - line]!;
   }

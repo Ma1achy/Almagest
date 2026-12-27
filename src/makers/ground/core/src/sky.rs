@@ -1,4 +1,3 @@
-// Air and sky: light scattered once by gas and haze, a mean for the rest, thin cloud painted on a sheet. Three colours (610, 550, 465 nm).
 use crate::m::*;
 pub struct Sky { pub sun: V, pub e: V, pub up: V, tab: Vec<V>, pub mean: V, pub cover: f32, pub haze: f32, beta: V, pub h: f32, pub wind: f32, star: V, thick: f32, pub airlit: f32 }
 const W: usize = 512; const H: usize = 256; const R: f32 = 6.371e6;
@@ -7,7 +6,7 @@ impl Sky {
     /// star: light above the air; thick: gas compared with Earth's; haze: optical depth of haze at 550 nm.
     pub fn new(sun: V, star: V, thick: f32, haze: f32, cover: f32) -> Sky {
         let beta = V(6.2e-6, 12.2e-6, 27e-6) * thick; let mut s = Sky { sun, e: V::all(0.0), up: V(0.0, 0.0, 1.0), tab: vec![], mean: V::all(0.0), cover, haze, beta, h: 8000.0, wind: 0.0, star, thick, airlit: 1.0 }; s.e = star * s.thru(V(0.0, 0.0, R + 2.0), sun);
-        if cfg!(target_arch = "wasm32") { return s; } // no threads there, and nobody asks for this sky: the engine's own line, the only one in this file
+        if cfg!(target_arch = "wasm32") { return s; }
         let rows = std::sync::Mutex::new(vec![vec![]; H]); let next = std::sync::atomic::AtomicUsize::new(0); let sr = &s; std::thread::scope(|q| { for _ in 0..4 { q.spawn(|| loop { let j = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if j >= H { break; } let row: Vec<V> = (0..W).map(|i| { let el = (j as f32 + 0.5) / H as f32; let el = el * el * 1.5707; let a = (i as f32 + 0.5) / W as f32 * 6.2831853; sr.one(V(a.cos() * el.cos(), a.sin() * el.cos(), el.sin())) }).collect(); rows.lock().unwrap()[j] = row; }); } }); s.tab = rows.into_inner().unwrap().concat();
         let mut m = V::all(0.0); let mut w = 0.0; for j in 0..H { let y = (j as f32 + 0.5) / H as f32; let el = y * y * 1.5707; let q = el.cos() * y; for i in 0..W { m += s.tab[j * W + i] * q; w += q; } } s.mean = m * (1.0 / w);
         let ms = s.mean * 1.7; for j in 0..H { let y = (j as f32 + 0.5) / H as f32; let el = y * y * 1.5707; let t = s.thru(V(0.0, 0.0, R + 2.0), V(el.cos(), 0.0, el.sin())); for i in 0..W { s.tab[j * W + i] += ms * V(1.0 - t.0, 1.0 - t.1, 1.0 - t.2); } } let mut m = V::all(0.0); let mut w = 0.0; for j in 0..H { let y = (j as f32 + 0.5) / H as f32; let el = y * y * 1.5707; let q = el.cos() * y; for i in 0..W { m += s.tab[j * W + i] * q; w += q; } } s.mean = m * (1.0 / w); s
@@ -19,6 +18,5 @@ impl Sky {
     fn dens(&self, x: f32, y: f32, n: i32) -> f32 { let w = V(x, y, 0.0); let b = fbm(w * (1.0 / 2600.0) + V(self.wind, 7.0, 1.0), n) + 0.22 * fbm(w * (1.0 / 380.0), (n - 2).max(1)); let t = 0.42 - 0.8 * self.cover; sat((b - t) * 1.7) }
     pub fn at(&self, d: V, fine: bool) -> V { let base = self.plain(d); if self.cover <= 0.0 || d.2 < 0.015 { return base; } let k = 1500.0 / (d.2 + 0.02); let (x, y) = (d.0 * k, d.1 * k); let n = if fine { 8 } else { 3 }; let c = self.dens(x, y, n); if c <= 0.0 { return base; }
         let l = 200.0; let toward = self.dens(x + self.sun.0 * l, y + self.sun.1 * l, n - 2); let (_, pm) = self.phase(d.dot(self.sun)); let lit = 0.10 + 0.20 * sat(0.75 + c * 0.3 - toward) + 0.5 * pm * (1.0 - c); let col = self.e * lit + self.mean * (0.75 - 0.25 * c); let a = (1.0 - (-2.2 * c * c.sqrt()).exp()) * smooth(0.015, 0.09, d.2); mix(base, col, a) }
-    /// Loss and gain along a level-ish ray of length t starting at height z0.
     pub fn air(&self, d: V, t: f32, z0: f32) -> (V, V) { let k = |hs: f32| { let a = d.2 / hs; let x = a * t; (-z0 / hs).exp() * if x.abs() < 1e-3 { t } else { (1.0 - (-x).exp()) / a } }; let (ra, mi) = (self.beta * k(8000.0), V(0.86, 1.0, 1.22) * (self.haze / 1300.0 * k(1300.0))); let tr = (-(ra + mi)).exp(); let (pr, pm) = self.phase(d.dot(self.sun)); let s = ra + mi; let src = (ra * pr + mi * (0.93 * pm)) * self.e * self.airlit + s * self.mean * (0.9 * self.airlit.sqrt()); let g = |i: usize| if s[i] > 1e-9 { src[i] / s[i] * (1.0 - tr[i]) } else { 0.0 }; (tr, V(g(0), g(1), g(2))) }
 }

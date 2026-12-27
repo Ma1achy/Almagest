@@ -1,17 +1,16 @@
 import { expect, it } from 'vitest';
-import { STANDS, crown, formOf, leaves, timber, placeOf, speciesOf } from '../../../../src/kinds/tree/form';
+import { STANDS, crown, formOf, leaves, timber, placeOf, speciesOf } from '../../../../src/engine/life/tree/form';
 import { grow } from '../../../../src/makers/flora/grow';
 import { cover, tree } from '../../../../src/kinds/tree/world';
 import { library } from '../../../../src/kinds/fern/frond';
 import { fern } from '../../../../src/kinds/fern/world';
 import { SPECIES, suits } from '../../../../src/makers/flora/species';
 import { fieldsWith, LEVEL_GROUND } from '../../../../src/engine/fields/near';
-import type { Made } from '../../../../src/engine/kind';
+import type { Made } from '../../../../src/engine/things/kind';
 
 type P = [number, number, number];
 const keys = STANDS.map((_, stand) => ({ species: 'oak', stand, g: 10 }) as const), dot = (a: P, b: P) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unfold = (w: number): P => { const s = (v: number) => (v << 16 >> 16) / 32767, x = s(w & 0xffff), y = s(w >>> 16), z = 1 - Math.abs(x) - Math.abs(y), q = z < 0 ? [(1 - Math.abs(y)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (y < 0 ? -1 : 1)] : [x, y], l = Math.hypot(q[0]!, q[1]!, z); return [q[0]! / l, q[1]! / l, z / l]; };
-/** Every leaf triangle of the first `most` places, read from the words as flora.wgsl does. */
 function blades(m: Made, see: (a: P, b: P, c: P, lit: number) => void, places = Infinity): void {
   const w = m.words, f = new Float32Array(w.buffer), [most, , lists, corners, puts, n] = w as unknown as [number, number, number, number, number, number];
   for (let i = 0; i < Math.min(n, places); i++) {

@@ -6,24 +6,24 @@ import landWgsl from '../../../../src/kinds/planet/land/page/land.wgsl?raw';
 import { cloudLand, grains, groundSent } from '../../../../src/makers/land/cloud-ground/index';
 import { WORLDS } from '../../../../src/makers/land/planet-surfaces/worlds';
 import { CELLS, STORE, direction, finestLevel, nodeAt, texelM } from '../../../../src/core/math/cube';
-import { BRIGHT, geologyOf, inWorker, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld, onOld } from '../../../../src/kinds/planet/land/made/index';
+import { BRIGHT, geologyOf, inWorker, lawOf, type MadeKind, madeList, madeSheet, madeWorld, oldWorld } from '../../../../src/kinds/planet/land/made/index';
+import { onOld } from '../../../../src/engine/things/site-place';
 import { madePage } from '../../../../src/kinds/planet/land/made/page';
 import { scale } from '../../../../src/makers/land/noise';
 import { makePage, shareOf } from '../../../../src/kinds/planet/land/page/index';
 import { groundHeight, world } from '../../../../src/kinds/planet/land/ground/relief';
 import { LAND_VIEWS, landScene } from '../../../../src/kinds/planet/land/views';
 import { SUBSTANCES } from '../../../../src/kinds/planet/land/page/spectra';
-import type { V3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
 
 interface Spot { kind: MadeKind; level: number; face: number; x: number; y: number }
 const old = JSON.parse(readFileSync(new URL('../../../fixtures/land-makers/worlds.json', import.meta.url), 'utf8')) as {
-  places: (Spot & { h: number; c: number[]; tan: number; sent: V3; rough: number })[]; sky: (Spot & { open: number })[];
-  light: { n: V3; l: V3; v: V3; s2: number; alb: number; surge: number; width: number; value: number }[];
-  cloud: { map: [number, number][]; ground: { d: V3; foot: number; h: number; sea: number; wet: number; n: number[]; sent: V3 }[] } };
+  places: (Spot & { h: number; c: number[]; tan: number; sent: Vector3; rough: number })[]; sky: (Spot & { open: number })[];
+  light: { n: Vector3; l: Vector3; v: Vector3; s2: number; alb: number; surge: number; width: number; value: number }[];
+  cloud: { map: [number, number][]; ground: { d: Vector3; foot: number; h: number; sea: number; wet: number; n: number[]; sent: Vector3 }[] } };
 // source: worlds.json, two heights, their colours and the open sky on broken ice are recorded anew from planet-surfaces/height.ts: in the old program rounding noise chose the tilt of each plate, and put walls there.
 /** What cloud/planet-surfaces, the first version, says itself at the same places. */
 const first = JSON.parse(readFileSync(new URL('../../../fixtures/land-makers/worlds-first.json', import.meta.url), 'utf8')) as typeof old.places;
-/** As the old maker reads its tables: straight in the wavelength. */
 const UM = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2], sent = (name: keyof typeof SUBSTANCES, um: number) => { let i = 0; while (um > UM[i + 1]!) i++; const t = SUBSTANCES[name].sent; return t[i]! + (t[i + 1]! - t[i]!) * (um - UM[i]!) / (UM[i + 1]! - UM[i]!); };
 
 it.each(['mars', 'moon', 'ice', 'lava', 'first-mars', 'first-moon', 'first-ice', 'first-lava'] as const)('raises the old ground of %s, soil by soil', kind => {
@@ -46,7 +46,6 @@ it.each(['mars', 'moon', 'ice', 'lava', 'first-mars', 'first-moon', 'first-ice',
 it('sees as much of the sky from a slope', () => {
   const off = old.sky.map(p => { const w = madeWorld(p.kind, oldWorld(p.kind).R), i = Math.floor(p.x / CELLS), j = Math.floor(p.y / CELLS), page = madePage(w, p.face, p.level, i, j); return 1 - page.state[4 * ((p.y - j * CELLS + 1) * STORE + p.x - i * CELLS + 1) + 1]! / 255 - p.open; });
   console.log('open sky, ours less the old', off.map(x => x.toFixed(3)).join(' '));
-  // The old pages lie on another grid: on ice cut at every width up to the texel single places differ, the mean of a world does not.
   for (const kind of ['mars', 'moon', 'ice']) { const of = off.filter((_, k) => old.sky[k]!.kind === kind); expect(Math.abs(of.reduce((a, x) => a + x / of.length, 0)), kind).toBeLessThan(kind === 'ice' ? 0.05 : 0.005); }
 }, 240000);
 
@@ -78,8 +77,8 @@ it('sends light back by the old law, from the shader\'s own text', () => {
 });
 /** How far the eye of an old view stands over its ground, m, and the seconds that took: all of it, from the world's making to the first answer. `bare`: over the ground of its planet, without the place worked out finer. */
 function stands(v: typeof LAND_VIEWS[number], bare = false): number {
-  const from = performance.now(), scene = landScene(v), w = scene.spheres[1]!, p = scene.look!.eye.map((x, i) => x - w.position[i]!) as V3, far = Math.hypot(...p), land = w.land!, g = geologyOf(land.made!);
-  const over = far - w.radiusM - groundHeight(world(bare && g ? { ...land, made: { geology: g.geology, cells: g.cells } } : land, w.radiusM), finestLevel(w.radiusM))(p.map(x => x / far) as V3);
+  const from = performance.now(), scene = landScene(v), w = scene.spheres[1]!, p = scene.look!.eye.map((x, i) => x - w.position[i]!) as Vector3, far = Math.hypot(...p), land = w.land!, g = geologyOf(land.made!);
+  const over = far - w.radiusM - groundHeight(world(bare && g ? { ...land, made: { geology: g.geology, cells: g.cells } } : land, w.radiusM), finestLevel(w.radiusM))(p.map(x => x / far) as Vector3);
   console.log(v.id, 'over the', bare ? 'planet' : 'ground', over.toFixed(1), 'm; made and asked in', ((performance.now() - from) / 1e3).toFixed(1), 's');
   return over;
 }
@@ -93,7 +92,6 @@ const HIGHEST = 1e5, CLEAR = 2000, places = LAND_VIEWS.filter(v => geologyOf(v.m
 it.each(planets)('stands the old views of the planet %s over its ground', async name => {
   for (const v of places) {
     const g = geologyOf(v.made)!; if (`${g.geology} ${g.cells}` !== name) continue;
-    // The runner wants to hear from a long test before each making.
     await new Promise(r => setTimeout(r, 200)); if (stands(v, true) > CLEAR) continue;
     await new Promise(r => setTimeout(r, 200)); expect(stands(v), v.id).toBeGreaterThan(1);
   }

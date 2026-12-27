@@ -1,6 +1,5 @@
 // The census against the sky: galaxies a square degree and magnitude in Hubble's F606W, beside the mass functions, rates and quiet shares it was fitted to.
 // FIT=n lets the laws of small galaxies move, n rounds of Gauss and Newton over both together; without it, a table of the laws as they stand.
-//   npx esbuild tools/objects/galaxy-census/counts.ts --bundle --platform=node --format=esm --outfile=/tmp/counts.mjs && node /tmp/counts.mjs
 import measured from './measurements.json';
 import { efficiency, forgetMeans, LAW } from '../../../src/universe/census/galaxy';
 import { haloDensity } from '../../../src/universe/census/cosmos';
@@ -20,7 +19,6 @@ function model(change: Law) {
     }
     return { phi: n.map(x => Math.log10(x[0]! + 1e-12)), quiet: n.map(x => x[1]! / (x[0]! + 1e-20)), sfr: n.map(x => x[2]! / (x[0]! - x[1]! + 1e-20)), rate: Math.log10(rate) };
   });
-  // Mean dust mass of a fifth of a decade either side of each stellar mass, as the stacks have it.
   const dust = measured.dust.rows.map(d => { const all = sampleSpace(d.z, 420, 7, 10); return measured.dust.mass.map(m => { let a = 0, b = 0; for (const { galaxy: g, weight: w } of all) if (Math.abs(Math.log10(g.stars) - m) < .2) { a += w * g.dust; b += w; } return Math.log10(a / b); }); });
   // The largest share of its infalling gas that any halo turns to stars, at each epoch: of haloes that there are, one or more a factor ten in mass in 100 Mpc cubed.
   const most = ZS.map(z => { let e = 0; for (let l = 9; l < 15 && haloDensity(l, z) > 1e-6; l += .1) e = Math.max(e, efficiency(10 ** l, z)); return e; });
@@ -35,7 +33,6 @@ function misses(q: ReturnType<typeof model>) {
   for (const d of measured.quietShare.rows) (d.share as (number | null)[]).forEach((p, i) => { if (p !== null) out.push(['quiet', (at(by.get(d.z)!.quiet, measured.quietShare.mass[i]! + .029) - p) / Math.max(d.err[i]!, .03)]); });
   for (const d of measured.sequence.rows) d.sfr.forEach((p, i) => out.push(['sequence', (at(by.get(d.z)!.sfr, measured.sequence.mass[i]!) - p) / d.err[i]!]));
   measured.cosmicRate.z.forEach((z, i) => out.push(['rate', (by.get(z)!.rate - measured.cosmicRate.log[i]!) / measured.cosmicRate.err[i]!]));
-  // The file gives no errors for the stacks: 0.15 dex is assumed.
   measured.dust.rows.forEach((d, k) => d.log.forEach((p, i) => { const q1 = q.dust[k]![i]!; if (Number.isFinite(q1)) out.push(['dust', (q1 - p) / .15]); }));
   HUBBLE.forEach(([, log, err], i) => out.push(['counts', (Math.log10(q.counts[i]!) - log) / err]));
   return out;

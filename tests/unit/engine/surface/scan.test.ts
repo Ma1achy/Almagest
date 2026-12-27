@@ -2,28 +2,28 @@ import { it, expect } from 'vitest';
 import { WORLD_KINDS } from '../../../../src/kinds/world';
 import { livingScene } from '../../../../src/kinds/planet/living/example';
 import { systemFrames } from '../../../../src/engine/worlds/scene';
-import { cellsRound, placing, settingsOf, type NearGround, type Placed } from '../../../../src/engine/place';
+import { cellsRound, placing, settingsOf, type NearGround, type Placed } from '../../../../src/engine/things/place';
 import { Things } from '../../../../src/engine/things/index';
 import { convertVector } from '../../../../src/core/camera/frames';
 import { FramesNow, seen, type Seen, type Entry } from '../../../../src/engine/things/items';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../../../src/makers/galaxy/catalogue/milky-way';
 import { cameraFocalPx, defaultCamera } from '../../../../src/core/camera/state';
-import { add, dot, turned, unit, type V3 } from '../../../../src/ui/flight/travel';
+import { add, dot, turned, unit, type Vector3 } from '../../../../src/ui/flight/travel';
 import { place } from '../../../body/poses';
-import { jobKey } from '../../../../src/engine/jobs';
+import { jobKey } from '../../../../src/engine/jobs/queue';
 import { scheduler } from 'node:timers/promises';
 import { checkCoarse, checkMesh } from './mesh';
-import type { Made } from '../../../../src/engine/kind';
+import type { Made } from '../../../../src/engine/things/kind';
 
 const radiusM = 60;
 function landing() {
   const scene = livingScene('wet'), world = scene.spheres.find(s => s.id === 'world')!;
   const system = systemFrames(scene), solid = system.solid.find(s => s.frame.id.endsWith('/world'))!;
-  const lon = -170 * Math.PI / 180, up: V3 = [Math.cos(lon), Math.sin(lon), 0];
-  const heightM = solid.height!(up), eyeM = up.map(x => x * (world.radiusM + heightM + 1.7)) as V3;
+  const lon = -170 * Math.PI / 180, up: Vector3 = [Math.cos(lon), Math.sin(lon), 0];
+  const heightM = solid.height!(up), eyeM = up.map(x => x * (world.radiusM + heightM + 1.7)) as Vector3;
   const ground: NearGround = { body: world.id, frame: solid.ground.id, radiusM: world.radiusM, gravity: world.gravity!, seed: world.land!.seed, land: world.land, eyeM, highM: Math.round(heightM) };
-  const toSystem = (v: V3) => convertVector(v, solid.ground, scene.frame) as V3;
+  const toSystem = (v: Vector3) => convertVector(v, solid.ground, scene.frame) as Vector3;
   const vertical = toSystem(up), sun = unit(add(scene.spheres[0]!.position, world.position, -1));
   const ahead = turned(unit(add(sun, vertical, -dot(sun, vertical))), vertical, 1.1);
   // source: fit of slab.png gives 354 px focal length at half size.
@@ -63,7 +63,7 @@ it('checks every mesh within 60 m of the wet landing', async () => {
     const { kind, item } = entry;
     expect(Number.isFinite(originM)).toBe(true);
     for (let i = 0; i < 3; i++) for (let j = i; j < 3; j++)
-      expect(dot(axes[i]! as V3, axes[j]! as V3), entry.key).toBeCloseTo(Number(i === j), 6);
+      expect(dot(axes[i]! as Vector3, axes[j]! as Vector3), entry.key).toBeCloseTo(Number(i === j), 6);
     expect(item.size ?? 1).toBeGreaterThan(0);
     expect(item.groups!.reduce((n, g) => n + g.count, 0)).toBe(item.pieces!.length);
     try { checkCoarse(entry, pixelM(entry)); } catch (error) { errors.push(String(error)); }

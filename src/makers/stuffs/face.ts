@@ -20,6 +20,10 @@ export function stuffById(id: string): Result<Stuff, StuffFault> {
   const row = stuffRow(id);
   return row === undefined ? failed({ kind: 'unknown-stuff', id }) : succeeded(buildStuff(row, SEEDS[row]!));
 }
+export function densityOf(id: string): number {
+  const found = stuffById(id);
+  return found.ok ? found.value.density.value : broken(`missing stuff '${id}'`);
+}
 
 export function stuffNumbers(stuff: Stuff): readonly NamedPhysicalNumber[] {
   const list: NamedPhysicalNumber[] = [

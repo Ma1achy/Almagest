@@ -1,11 +1,7 @@
-/** What volunteers of Galaxy Zoo 2 said of a galaxy, and what was measured on its photograph, handed to the engine's own reading of votes (makers/galaxy/presets/from-votes-photometric.ts). */
 import { fromVotesPhotometricFull, type Gz2CatalogExtras, type MappedGz2Scenario } from '../galaxy/presets/from-votes-photometric';
 
-/** The vote fractions of one galaxy: the fields of the catalogue, 0 to about 1. */
 export type Votes = Record<'smooth' | 'feat' | 'star' | 'edge' | 'bar' | 'spiral' | 'b0' | 'b1' | 'b2' | 'b3' | 'odd' | 'ring' | 'lens' | 'disturbed' | 'irregular' | 'other' | 'merger' | 'dust' | 'bround' | 'bboxy' | 'bnone' | 'tight' | 'medium' | 'loose' | 'a1' | 'a2' | 'a3' | 'a4' | 'amore' | 'acant', number>;
-/** The measurements beside them. A missing one is left out, not zero. */
 export interface Extras { conc?: number; r90?: number; gr?: number; z?: number; fdev?: number }
-/** The seed of a catalogue galaxy, from its DR7 object id. */
 export const catalogueSeed = (objid: bigint) => Number(objid % 9973n) + 1;
 
 const QUESTIONS: Record<keyof Votes, string> = {
@@ -15,7 +11,7 @@ const QUESTIONS: Record<keyof Votes, string> = {
   bround: 't09_bulge_shape_a25_rounded', bboxy: 't09_bulge_shape_a26_boxy', bnone: 't09_bulge_shape_a27_no_bulge', tight: 't10_arms_winding_a28_tight', medium: 't10_arms_winding_a29_medium', loose: 't10_arms_winding_a30_loose',
   a1: 't11_arms_number_a31_1', a2: 't11_arms_number_a32_2', a3: 't11_arms_number_a33_3', a4: 't11_arms_number_a34_4', amore: 't11_arms_number_a36_more_than_4', acant: 't11_arms_number_a37_cant_tell',
 };
-/** A galaxy as the engine makes it from the votes. The catalogue does not hold how round a smooth one was called; its measured axis ratio says that (PRIOR: round from 0.85, a cigar under 0.45). */
+// source: ESTIMATE, round b/a >= 0.85, cigar < 0.45
 export function made(g: { votes: Votes; q: number; pa: number; windSign: number; extras: Extras; seed: number }): MappedGz2Scenario {
   const row: Record<string, number> = {}; for (const [k, name] of Object.entries(QUESTIONS)) row[`${name}_fraction`] = Math.min(1, g.votes[k as keyof Votes]);
   const round = Math.min(1, Math.max(0, (g.q - .55) / .3)), cigar = Math.min(1, Math.max(0, (.5 - g.q) / .1));

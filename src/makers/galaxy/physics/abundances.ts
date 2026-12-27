@@ -1,8 +1,6 @@
 import { atomicMassU, atomsPerH, type Inventory } from '../../../universe/elements';
 import { params as p } from './data/params';
 
-// One elemental composition for gas and dust, per position in the gas field.
-//
 // Total abundances scale from the local 12 + log(O/H) (makers/galaxy/physics/gas/light/metallicity.ts
 // oh12). That scale puts the solar neighbourhood at p.solarOH (Rémy-Ruyer
 // et al. 2014, 8.69); the present-day local ISM it describes holds
@@ -27,7 +25,6 @@ export const CONCORDANCE: Record<Element, number> = {
 
 /** Hensley & Draine (2021) Table 2 ISM totals, ppm of H. */
 const HD21_ISM = { O: 682, Mg: 52.9, Si: 44.6, S: 17.2, Fe: 43.7 };
-/** Physical 12 + log(O/H) of the gas the renderer's scale calls solar. */
 export const ISM_OFFSET = 12 + Math.log10(HD21_ISM.O * 1e-6) - p.solarOH;
 
 export const MASS = atomicMassU;
@@ -85,7 +82,6 @@ export function alphaFePrior(oh: number) {
   return 0.3 * Math.min(Math.max(-(oh - p.solarOH), 0), 1);
 }
 
-/** Total 12 + log(X/H) at a given 12 + log(O/H) and [alpha/Fe]. */
 export function totalAbundances(oh: number, alphaFe: number): Record<Element, number> {
   const o = oh + ISM_OFFSET;
   const logOH = o - 12;
@@ -93,7 +89,7 @@ export function totalAbundances(oh: number, alphaFe: number): Record<Element, nu
   // Nicholls et al. 2017 Eq. 3: primary plus secondary nitrogen and carbon.
   const logNO = Math.log10(10 ** -1.732 + 10 ** (logOH + 2.19));
   const logCO = Math.log10(10 ** -0.8 + 10 ** (logOH + 2.72));
-  // Their Eq. 4 for helium.
+  // source: Eq. 4 (helium)
   const he = -1.0783 + Math.log10(1 + 0.17031 * zeta) + 12;
   const toO = (ppm: number) => o + Math.log10(ppm / HD21_ISM.O);
   return {
@@ -106,13 +102,10 @@ export function totalAbundances(oh: number, alphaFe: number): Record<Element, nu
 export interface Composition {
   oh: number;
   fStar: number;
-  /** Number abundances per H atom. */
   total: Record<Element, number>;
   gas: Record<Element, number>;
   solid: Record<Element, number>;
-  /** Dust mass over total gas mass (H + He + metals in the gas). */
   dustToGas: number;
-  /** Mass fractions of the dust: silicate (Mg, Si, Fe and their O) and carbonaceous (C). */
   silicate: number;
   carbon: number;
 }
@@ -138,7 +131,6 @@ export function composition(oh: number, phase: Phase, nH: number, alphaFe: numbe
   return { oh, fStar, total, gas, solid, dustToGas: dust / gasMass, silicate: 1 - carbon, carbon };
 }
 
-/** Gas-phase 12 + log(X/H), the abundances the nebular lines see. */
 export function gasPhase(oh: number, alphaFe: number, phase: Phase = 'ionised', nH = 100) {
   const g = composition(oh, phase, nH, alphaFe).gas;
   return Object.fromEntries(ELEMENTS.map((el) => [el, 12 + Math.log10(g[el])])) as Record<Element, number>;

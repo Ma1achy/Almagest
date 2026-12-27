@@ -1,13 +1,9 @@
-/**
- * Light microscopes (scope.py of cloud/inner-zoom). Living things are nearly clear: what is seen is light bent (phase), taken away (pigment) or thrown aside (edges).
- * Makers add optical path and pigment at a depth; the optics turns that into the picture of the chosen instrument, blurred by the true limit of light and by defocus.
- */
+// source: cloud/inner-zoom scope.py
 import { blur, counts, gradient } from '../numpy';
 
 export type RGB = readonly [number, number, number];
 /** A picture as the old programs had it: 0 to 1 as shown on a screen, three numbers a pixel, top row first. `cover`: share of each pixel that is the thing, 1 where left out. */
 export interface Picture { w: number; h: number; a: Float64Array; cover?: Float64Array }
-/** What part of a thing a picture shows: its width, and its middle from the old picture's middle, in the maker's own unit. */
 export interface Window { field: number; w: number; h: number; cx: number; cy: number }
 
 /** The three bands, um. */
@@ -16,12 +12,9 @@ export const LAM: RGB = [0.610, 0.550, 0.465];
 export const GREEN: RGB = [0.42, 0.10, 0.95];
 export const GOLD: RGB = [0.16, 0.30, 0.95], RED: RGB = [0.10, 0.75, 0.55], CYAN: RGB = [0.60, 0.22, 0.40], DUST: RGB = [0.35, 0.5, 0.75];
 
-/** Thickness of an egg of half axes a, b, seen from above; its third axis is b. */
 export const ball = (x: number, y: number, a: number, b = a): number => { const q = 1 - (x / a) ** 2 - (y / b) ** 2; return q > 0 ? 2 * b * Math.sqrt(q) : 0; };
-/** Thickness of a round-ended rod along x. */
 export const rod = (x: number, y: number, L: number, r: number): number => { const d = Math.max(Math.abs(x) - L, 0), q = r * r - d * d - y * y; return q > 0 ? 2 * Math.sqrt(q) : 0; };
 
-/** A piece of the picture round a thing, and the plane it lies in. */
 export interface Seat { x0: number; x1: number; y0: number; y1: number; cx: number; cy: number; c: number; s: number; k: number }
 export type Mode = 'dic' | 'dark' | 'glow' | 'bright';
 export class View {
@@ -36,7 +29,6 @@ export class View {
   }
   three(list: (Float32Array | undefined)[], k: number): Float32Array { return list[k] ??= new Float32Array(3 * this.W * this.H); }
   one(list: (Float32Array | undefined)[], k: number): Float32Array { return list[k] ??= new Float32Array(this.W * this.H); }
-  /** Where a thing at x, y, turned by a and reaching r, lies in the picture. Null if out of sight. */
   at(x: number, y: number, a: number, r: number, z = 0): Seat | null {
     const cx = this.W / 2 + (x - this.win.cx) / this.px, cy = this.H / 2 - (y - this.win.cy) / this.px, R = r / this.px + 2;
     const x0 = Math.max(0, Math.trunc(cx - R)), x1 = Math.min(this.W, Math.trunc(cx + R) + 1), y0 = Math.max(0, Math.trunc(cy - R)), y1 = Math.min(this.H, Math.trunc(cy + R) + 1);
@@ -59,7 +51,6 @@ export class View {
     if (haze) this.one(this.haze, k)[i]! += haze * t;
   }
   psf(z: number, lam: number): number { const sharp = 0.21 * lam / this.na, wide = Math.abs(z) * Math.tan(Math.asin(Math.min(this.na / 1.33, 0.95))) * 0.42; return Math.hypot(sharp, wide) / this.px; }
-  /** What is left of the light, and what is added to it, three numbers a pixel. */
   sums(mode: Mode): { T: Float64Array; D: Float64Array } {
     const { W, H, px } = this, n = W * H, band = (a: Float32Array, b: number) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = a[3 * i + b]!; return o; };
     const T = new Float64Array(3 * n).fill(1), D = new Float64Array(3 * n);

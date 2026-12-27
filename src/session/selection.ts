@@ -1,11 +1,11 @@
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../makers/galaxy/types';
-import type { BareAnswer, BareRequest, ChangeMark } from '../engine/choice';
+import type { BareAnswer, BareRequest, ChangeMark } from '../engine/frame/choice';
 import type { BodyScene } from '../engine/worlds/scene';
 import { debugGeometry } from '../engine/views/debug/overlay';
 import { FlatScene } from '../engine/debug-picture/scene';
 import { FlatStars } from '../engine/debug-picture/stars';
-import { StarSelection } from '../engine/level-stars';
-import { emptyWebSelection } from '../engine/level-web';
+import { StarSelection } from '../engine/star-life/level';
+import { emptyWebSelection } from '../engine/level/web';
 import { ownerBytes } from '../engine/memory/owner-bytes';
 import { makeFrame } from '../engine/frame/world';
 import type { FlatBodies } from './bodies';
@@ -13,7 +13,7 @@ import { drawCausePanel } from './inquiry/cause-panel';
 import type { FieldViews } from './field/view';
 import { worldLevels, type BareShot } from './levels';
 import type { OpenUniverse } from './world';
-import type { ByKind } from '../engine/open-world';
+import type { ByKind } from '../engine/level/open-world';
 import type { OpenWorlds } from './plug/worlds';
 
 // source: the ground's room of 3,072 patches (ground.ts), and as many cells of stars, balls and rings beside them

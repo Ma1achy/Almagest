@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -5,12 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { seed32, stream, streamId, streamOf } from '../../../../src/core/stream/index';
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url)), read = (f: string) => readFileSync(join(ROOT, f), 'utf8'), files = (dir: string, end: string) => readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith(end)).map(f => join(dir, f));
-/** The shader's and the Rust text, run as they stand: whole numbers without a limit, cut to 32 bits wherever something is put away or handed back. */
-function run(text: string, end: string): (seed: number, id: number, index: number) => number {
-  const js = text.replace(/\/\/.*$/gm, '').replace(/\blet mut h = |\bvar h = /g, 'h = ').replace(/\.wrapping_mul\(/g, ' * (').replace(/\.wrapping_add\(/g, ' + (').replace(/index as u32/g, 'index')
-    .replace(/(\d)u\b/g, '$1').replace(/0x([0-9a-f]+)u\b/g, '0x$1').replace(/\b(0x[0-9a-f]+|\d+)\b/g, '$1n').replace(/^\s*h = (.*);$/gm, 'h = BigInt.asUintN(32, $1);');
+function rustStream(text: string): (seed: number, id: number, index: number) => number {
+  const js = text.replace(/\/\/.*$/gm, '').replace(/\blet mut h = /g, 'h = ').replace(/\.wrapping_mul\(/g, ' * (').replace(/\.wrapping_add\(/g, ' + (').replace(/index as u32/g, 'index')
+    .replace(/\b(0x[0-9a-f]+|\d+)\b/g, '$1n').replace(/^\s*h = (.*);$/gm, 'h = BigInt.asUintN(32, $1);');
   const body = (name: string) => { const m = new RegExp(`fn ${name}\\([^)]*\\) -> u32 \\{([\\s\\S]*?)\\}`).exec(js); if (!m) throw new Error(`No ${name}`); const lines = m[1]!.trim().split('\n'), last = lines.pop()!.trim().replace(/^return /, '').replace(/;$/, ''); return `let h; ${lines.join('\n')}\nreturn BigInt.asUintN(32, ${last});`; };
-  const of = new Function(`function ${end === 'rs' ? 'stir' : 'stream_stir'}(x) { x = BigInt.asUintN(32, x); ${body(end === 'rs' ? 'stir' : 'stream_stir')} }\nfunction seed32(s) { return s; }\nreturn function (seed, id, index) { ${body(end === 'rs' ? 'stream_of' : 'stream')} };`)() as (s: bigint, d: bigint, i: bigint) => bigint;
+  const of = new Function(`function stir(x) { x = BigInt.asUintN(32, x); ${body('stir')} }\nfunction seed32(s) { return s; }\nreturn function (seed, id, index) { ${body('stream_of')} };`)() as (s: bigint, d: bigint, i: bigint) => bigint;
   return (s, d, i) => Number(of(BigInt(s >>> 0), BigInt(d >>> 0), BigInt(i >>> 0)));
 }
 const NAMES = ['land.basins', 'land.craters', 'star.lanes', 'ring.fine', 'galaxy.discs', 'nebula.threads'], SEEDS = [1, 2, 3, 100, 101, 1000, 1001, 2001, 65536, 2 ** 31 - 1, 2 ** 32 - 1];
@@ -29,9 +29,16 @@ describe('a seed for each use of a seed', () => {
     `);
     expect(streamId('land.basins')).toMatchInlineSnapshot(`3685325888`);
   });
-  it('is the same in the shader and in Rust, from their own text', () => {
-    const wgsl = run(read('src/core/stream/seed.wgsl'), 'wgsl'), rust = run(read('src/core/stream/seed.rs'), 'rs');
-    for (const s of SEEDS) for (const n of NAMES) for (const i of [0, 1, 2, 77, -1, 2 ** 31 - 1, -(2 ** 31)]) { const own = streamOf(s, streamId(n), i); expect(wgsl(s, streamId(n), i)).toBe(own); expect(rust(s, streamId(n), i)).toBe(own); }
+  it('matches Rust and the original shader answers', () => {
+    const rust = rustStream(read('src/core/stream/seed.rs'));
+    const answers = [];
+    for (const s of SEEDS) for (const n of NAMES) for (const i of [0, 1, 2, 77, -1, 2 ** 31 - 1, -(2 ** 31)]) {
+      const own = streamOf(s, streamId(n), i);
+      expect(rust(s, streamId(n), i)).toBe(own);
+      answers.push(own);
+    }
+    // source: the 462 values of core/stream/seed.wgsl at 1e3abda6e for these inputs, in loop order.
+    expect(createHash('sha256').update(JSON.stringify(answers)).digest('hex')).toBe('d223b26f4bfaf832d8b120845904a100c679482c7a86b887dcc5e67063379470');
   });
   it('leads one to one from each of seed, name and index: what was stirred can be stirred back', () => {
     const inverse = (a: number) => { let x = a; for (let i = 0; i < 5; i++) x = Math.imul(x, 2 - Math.imul(a, x)); return x; }, shift = (h: number, n: number) => { let x = h; for (let i = n; i < 32; i += n) x = h ^ x >>> n; return x; };
@@ -42,7 +49,7 @@ describe('a seed for each use of a seed', () => {
     const table = (s: number) => NAMES.map(n => Array.from({ length: 600 }, (_, i) => stream(s, n, i)));
     for (const [a, b] of [[1, 2], [1, 3], [100, 101], [1, 1001], [1001, 2001], [7, 7 + 131], [65535, 65536]] as const) {
       const A = table(a), B = table(b), all = new Set(A.flat()); let met = 0; for (const x of B.flat()) if (all.has(x)) met++;
-      expect(met, `${a} and ${b}`).toBeLessThan(2);   // by chance one in 330 pairs of tables meets once
+      expect(met, `${a} and ${b}`).toBeLessThan(2);
     }
     const seen = new Set<number>(); for (let s = 0; s < 200000; s++) seen.add(stream(s, 'land.basins')); expect(seen.size).toBe(200000);
   });

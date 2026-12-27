@@ -1,11 +1,11 @@
 import { beforeAll, expect, it } from 'vitest';
-import { cloudAir, cloudSources, COSTS, LivingClouds } from '../../../../../src/kinds/planet/cloud/pass';
+import { LivingClouds } from '../../../../../src/kinds/planet/cloud/pass.gpu';
+import { cloudAir, cloudSources, COSTS } from '../../../../../src/kinds/planet/cloud/atmosphere';
 import { AIR_FLOATS } from '../../../../../src/engine/worlds/air';
-import { Planet } from '../../../../../src/kinds/planet/index';
+import { Planet } from '../../../../../src/kinds/planet/layer.gpu';
 import type { PageData } from '../../../../../src/kinds/planet/data';
 
 beforeAll(() => { const all = new Proxy({}, { get: () => 1 }); for (const k of ['GPUTextureUsage', 'GPUBufferUsage', 'GPUShaderStage']) (globalThis as Record<string, unknown>)[k] ??= all; });
-/** A device that makes nothing and answers everything. */
 const device = () => {
   const made = (d: Record<string, unknown> = {}) => ({ ...d, width: (d.size as number[] | undefined)?.[0], height: (d.size as number[] | undefined)?.[1], createView: () => ({}), destroy() {} });
   return new Proxy({ queue: { writeTexture() {}, writeBuffer() {} }, lost: new Promise(() => {}), createComputePipelineAsync: (d: object) => Promise.resolve(made({ ...d })) } as Record<string, unknown>, { get: (t, k) => k in t ? t[k as string] : typeof k === 'string' && k.startsWith('create') ? made : undefined }) as unknown as GPUDevice;

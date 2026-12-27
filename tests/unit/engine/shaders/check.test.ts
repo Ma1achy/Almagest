@@ -1,4 +1,3 @@
-// The check for pure moves (tools/moves): what it lets pass, and what it must not.
 import { expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript, without types
 import { bare, declarations, differences } from '../../../../tools/moves/text.mjs';

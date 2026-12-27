@@ -45,7 +45,6 @@ describe('line weight in real filters', () => {
     const t6584 = throughputAt('hst.acs.f658n', 0.65835);
     expect(t6548 / throughputAt('hst.acs.f658n', 0.65628)).toBeLessThan(0.7);
     expect(t6584 / throughputAt('hst.acs.f658n', 0.65628)).toBeGreaterThan(0.9);
-    // A line outside the band contributes nothing.
     expect(lineFilterWeight('hst.acs.f658n', lineRestUm('Hb'))).toBe(0);
   });
 
@@ -58,7 +57,6 @@ describe('line weight in real filters', () => {
   });
 
   it('equals a broad band mean f_nu for a line inside it', () => {
-    // A flat-throughput filter of width d ln(lambda) gives f_nu = E / width.
     const w = lineFilterWeight('sdss.r', 0.62);
     expect(w).toBeGreaterThan(1 / 0.4);
     expect(w).toBeLessThan(1 / 0.15);

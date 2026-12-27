@@ -1,26 +1,20 @@
-// Light leaving a surface: one law for everything there is. Twin: light.ts, where its sources are named. Light is one value a channel.
-// First the substances are read once a pixel (matter_skin), then every source is added (matter_sun, matter_sky), then its own heat (matter_warm).
 
 struct Skin {
-  n: vec3f, rough: f32,      // rough: spread of slope
-  sent: vec3f, front: f32,   // sent back from inside; mirrored straight on by its clear surface
-  mirror: vec3f, open: f32,  // mirrored straight on by its metal
-  warm: vec3f, clear: f32,   // share of a black body's light; share of the surface that is not metal
-  through: vec3f,            // let through by a thin thing, all ways on its far side
-  told: vec2f,               // of a maker's own law (told_sun): 1 told, loose dust
+  n: vec3f, rough: f32,
+  sent: vec3f, front: f32,
+  mirror: vec3f, open: f32,
+  warm: vec3f, clear: f32,
+  through: vec3f,
+  told: vec2f,
   told_front: vec3f,
 }
 
-// What a maker of whole scenes gives outright (src/makers/craft/laid/dress/pass.wgsl), in the bands; nothing for all others. Shares let through, and light given off, as radiance.
 var<private> maker_through: vec3f;
 var<private> maker_glow: vec3f;
-// Of a maker that knows its colour in the bands in use (src/kinds/made-thing): sent back, or mirrored by a metal, and its w 1; mirrored straight on by its clear surface; then metal 0 or 1,
-// the share that goes through, loose dust 0 or 1.
 var<private> maker_told: vec4f;
 var<private> maker_front: vec3f;
 var<private> maker_way: vec3f;
-var<private> maker_mirror: vec3f;   // mirrored straight on: then it is all metal, or a film as thin
-// Stone and soil of a world without air by the old maker's own law (airless-law.wgsl); false for all others.
+var<private> maker_mirror: vec3f;
 var<private> maker_airless: bool;
 
 const WATER_INDEX = 1.33;
@@ -40,7 +34,7 @@ fn thin_layer(s: SubstanceRow, thick: f32) -> Layer {
   return Layer((1.0 - e * e) / under, 2.0 * b * e / under);
 }
 
-// A surface whose maker told its colour: the shared tracer of cloud/space-builders (trace.rs, `bsdf`), whole. Its clear front grows less at the rim when it is dull.
+// source: cloud/space-builders trace.rs (bsdf)
 fn told_skin(m: Matter) -> Skin {
   let metal = maker_way.x;
   let sent = maker_told.xyz * (1.0 - metal);
@@ -55,7 +49,6 @@ fn told_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   let nv = max(dot(s.n, out), 0.01);
   let kd = s.clear * (vec3f(1.0) - told_grow(s, nv));
   if (nl <= 0.0) { return s.through * kd * -nl / 3.14159265; }
-  // The tracer met the sun's disc ray by ray; here its width goes to the dullness.
   let a = min(max(s.rough * s.rough, 0.0012) + 0.5 * width, 1.0);
   let a2 = a * a;
   var o = s.sent * kd * nl / 3.14159265;
@@ -96,7 +89,6 @@ fn matter_skin(m: Matter) -> Skin {
     front += w * (1.0 - s.metal) * mirror_front(s.index);
   }
   if (m.film != NO_ROW && m.film_um > 0.0) {
-    // The coat is crossed twice by what comes from under it.
     let f = substance_row(m.film);
     let past = exp(-2e-6 * m.film_um * (f.loss + f.scatter));
     let bare = (past.x + past.y + past.z) / 3.0;
@@ -111,7 +103,6 @@ fn matter_skin(m: Matter) -> Skin {
   if (any(maker_mirror > vec3f(0.0))) { mirror = maker_mirror; metal = 1.0; front = 0.0; }
   warm = max(warm - maker_through, vec3f(0.0));
   let clear = 1.0 - metal;
-  // Light sent back into water is partly turned round at its surface and meets the ground again.
   let wet = clamp(m.wet, 0.0, 1.0);
   let under = sent / (WATER_INDEX * WATER_INDEX * (1.0 - sent) + sent);
   let seen = mix(sent, under, wet) * max(m.shade, 0.0);
@@ -121,14 +112,11 @@ fn matter_skin(m: Matter) -> Skin {
     clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0) - seen, vec3f(0.0))), vec2f(0.0), vec3f(0.0));
 }
 
-// How the mirrored share grows from `front` straight on to `whole` along the surface.
 fn mirror_grow(cosine: f32) -> f32 { let q = 1.0 - clamp(cosine, 0.0, 1.0); let q2 = q * q; return q2 * q2 * q; }
 fn mirror_glass(s: Skin, cosine: f32) -> f32 { return s.front + (s.clear - s.front) * mirror_grow(cosine); }
 fn mirror_metal(s: Skin, cosine: f32) -> vec3f { return s.mirror + (1.0 - s.clear - s.mirror) * mirror_grow(cosine); }
-// Share of light that gets through the clear front.
 fn past_front(s: Skin, cosine: f32) -> f32 { return 1.0 - mirror_glass(s, cosine) / max(s.clear, 1e-3); }
 
-// Slopes that send `to` into `out`, times those not hidden, times l.
 fn glint(s: Skin, to: vec3f, width: f32, out: vec3f, l: f32, v: f32) -> f32 {
   let a = min(s.rough + 0.5 * width, 1.0);
   let a2 = a * a;
@@ -136,8 +124,7 @@ fn glint(s: Skin, to: vec3f, width: f32, out: vec3f, l: f32, v: f32) -> f32 {
   let d = nh * nh * (a2 - 1.0) + 1.0;
   return a2 / (3.14159265 * d * d) * 0.5 / (l * sqrt(v * v * (1.0 - a2) + a2) + v * sqrt(l * l * (1.0 - a2) + a2)) * l;
 }
-// Off a strand of animal hair (living-draw, beast.rs): matte light from its pith, a white sheen along the cuticle, a second coloured one through the shaft; lobes along the strand after
-// Marschner and Yan in form, and the gleam of its round.
+// source: living-draw beast.rs; Marschner & Yan hair lobes
 fn strand_lobe(x: f32, w: f32) -> f32 { return exp(-x * x / (2.0 * w * w)) / (w * 2.5066); }
 fn tissue_strand(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   let t = tissue.strand;
@@ -158,8 +145,7 @@ fn tissue_strand(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   return pith + sheen + shaft + select(0.0, mirror_glass(s, dot(normalize(to + out), out)) * glint(s, to, width, out, l, v), l > 0.0);
 }
 
-// Light on one animal hair (makers/fauna/cast/core/posed-animals/light/hair.rs): a clear cuticle, a cortex with two pigments, and a pith full of air that scatters. Off the cuticle, straight through, once round inside, and what the
-// pith throws about; lobes along and round it after Marschner, d'Eon, Chiang and Yan.
+// source: makers/fauna/cast/core/posed-animals/light/hair.rs (Marschner, d'Eon, Chiang, Yan)
 fn fur_log_i0(x: f32) -> f32 {
   if (x > 12.0) { return x + 0.5 * (-1.837877 + log(1.0 / x) + 1.0 / (8.0 * x)); }
   let q = x * x;
@@ -188,7 +174,6 @@ fn fur_front(c: f32) -> f32 {
   let b = (1.55 * c - t) / (1.55 * c + t);
   return 0.5 * (a * a + b * b);
 }
-// Sent to `out` for light from `to`, times the cosine at the hair, of the three colours.
 fn fur_light(to: vec3f, out: vec3f) -> vec3f {
   let x = tissue.strand;
   let y0 = out - x * dot(out, x);
@@ -235,7 +220,6 @@ fn fur_light(to: vec3f, out: vec3f) -> vec3f {
   return r + inside * (fur_along(ci, co, si, so, 0.55) * (1.0 - 0.35 * cos(phi)) / 6.2831853);
 }
 
-// Radiance sent to `out` for each unit of light on a face turned to the source. `to`: unit vector to it; `width`: its angular radius.
 fn matter_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   if (s.told.x > 0.5) { return told_sun(s, to, width, out); }
   if (tissue.film.w > 0.0) { return tissue.colours * fur_light(to, out); }
@@ -243,15 +227,12 @@ fn matter_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   let l = dot(s.n, to);
   let v = max(dot(s.n, out), 1e-3);
   if (any(tissue.soft > vec3f(0.0)) && dot(tissue.plain, to) > 0.0) {
-    // What comes from inside leaves by slopes that each channel has smoothed for itself; what is mirrored keeps the bare ones.
     let leaves = vec3f(dot(normalize(mix(s.n, tissue.plain, tissue.soft.x)), to), dot(normalize(mix(s.n, tissue.plain, tissue.soft.y)), to), dot(normalize(mix(s.n, tissue.plain, tissue.soft.z)), to));
     let inside = s.sent * past_front(s, max(dot(tissue.plain, to), 1e-3)) * past_front(s, v) / 3.14159265 * max(leaves, vec3f(0.0));
     return inside + select(0.0, mirror_glass(s, dot(normalize(to + out), out)) * glint(s, to, width, out, l, v), l > 0.0);
   }
-  // From behind only what a thin thing lets through, evenly to all sides.
   if (l <= 0.0) { return s.through * past_front(s, -l) * past_front(s, v) * -l / 3.14159265; }
   if (maker_airless) { return airless_law(s.n, to, out, s.sent) / 3.14159265; }
-  // A wide source blurs its mirror image as roughness does.
   let a = min(s.rough + 0.5 * width, 1.0);
   let a2 = a * a;
   let h = normalize(to + out);
@@ -265,19 +246,16 @@ fn matter_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   return (inside + gleam * spread * hidden) * l;
 }
 
-// Of an even sky that gives `light` on a level face; its relief hides part of it.
 fn matter_sky(s: Skin, light: vec3f, out: vec3f) -> vec3f {
   let v = dot(s.n, out);
   return light * s.open / 3.14159265 * (s.sent * past_front(s, v) + mirror_metal(s, v) + mirror_glass(s, v));
 }
 
-// Of an even sky that gives `light` on the far side of a thin thing.
 fn matter_sky_behind(s: Skin, light: vec3f, out: vec3f) -> vec3f { return light * s.open / 3.14159265 * s.through * past_front(s, dot(s.n, out)); }
 
-const PLANCK_LOW = 0.6931472;    // ln 2 K
-const PLANCK_SPAN = 18.826146;   // ln of 3e8 K over 2 K
+const PLANCK_LOW = 0.6931472;
+const PLANCK_SPAN = 18.826146;
 // Radiance of a black body in the bands, 2 K to 3e8 K. In Wien's part ln B runs straight in 1 / T, so the steps are joined there.
-// Takes ln T: a shift by g is read as ln(g T).
 fn planck(ln_kelvin: f32) -> vec3f {
   let steps = f32(matter_table[0].w - 1u);
   let step = PLANCK_SPAN / steps;
@@ -290,5 +268,4 @@ fn planck(ln_kelvin: f32) -> vec3f {
 
 fn matter_warm(s: Skin, kelvin: f32) -> vec3f { return select(vec3f(0.0), s.warm * planck(log(max(kelvin, 1e-3))), kelvin > 0.0); }
 
-// Light of its own that is not its heat: a lamp, a lit room behind a pane, a jet. A shaded lamp of 2,700 K at 5,000 cd/m2 has a share of about 0.0004.
 fn matter_lamp(m: Matter) -> vec3f { return select(vec3f(0.0), m.lamp.y * planck(log(max(m.lamp.x, 1e-3))), m.lamp.x > 0.0 && m.lamp.y > 0.0); }

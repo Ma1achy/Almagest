@@ -1,5 +1,5 @@
 import { BINS_PER_TEN, spanOf, type Census } from '../../engine/views/limits';
-import { setLimits, type Viewing } from '../../session/bare/look-words';
+import { setLimits, type Viewing } from '../../session/views/words';
 import { said } from './page';
 
 type End = 'fromM' | 'toM';

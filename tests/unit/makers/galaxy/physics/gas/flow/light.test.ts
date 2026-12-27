@@ -14,8 +14,8 @@ describe('the light', () => {
       const want = lines.reduce((s, [um, share]) => s + share * flux * um * 1e-4 / 2.99792458e10 * lineFilterWeight(id, um, z), 0) / 3.631e-29;
       if (want > 0) expect(rows[4 * k + c]! / want, `${id} group ${k}`).toBeCloseTo(1, 2); else expect(rows[4 * k + c]).toBe(0);
     }));
-    expect(rows[4 * 2 + 1]!).toBeGreaterThan(20 * rows[4 * 2 + 0]!); // [O III] is green light
-    expect(rows[4 * 0 + 2]!).toBeGreaterThan(rows[4 * 1 + 2]!);      // the H-alpha filter sees H-alpha
+    expect(rows[4 * 2 + 1]!).toBeGreaterThan(20 * rows[4 * 2 + 0]!);
+    expect(rows[4 * 0 + 2]!).toBeGreaterThan(rows[4 * 1 + 2]!);
   });
   it('fills every table the display uses, film and custom wavelengths too', () => {
     const { obs } = scenarioState(256, 256);

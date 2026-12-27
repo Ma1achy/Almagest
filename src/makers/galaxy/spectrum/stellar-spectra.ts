@@ -40,14 +40,11 @@ interface SedTableV2 {
   };
 }
 
-// MaStar red-optical extension, matched in intrinsic SDSS g/r at
-// fixed age. See tools/phase0/mastar.py and public/mastar.txt.
+// source: MaStar (tools/phase0/mastar.py, public/mastar.txt)
 export const raw: SedTableV2 = sedTableRaw;
 export const wavelengths = raw.scrubber.wavelength_um;
 
 const bol = raw.grids.bol_uv_nir_per_lr_cont.map(row => row.slice());
-// Integrate the removed Lnu dnu in solar bolometric units per solar r.
-// The scrubber samples are averages in equal log wavelength bins.
 export const solarLnu = 4 * Math.PI * (3.085678e19 ** 2) * 3.631e-20 * 10 ** (-.4 * 4.65);
 export const dLog = Math.log(wavelengths[1]! / wavelengths[0]!);
 const star_cont = raw.scrubber.star_cont.map((row, z) => row.map((spec, a) =>
@@ -56,7 +53,6 @@ const star_cont = raw.scrubber.star_cont.map((row, z) => row.map((spec, a) =>
     const red = mastar.flux[z]![a - mastar.firstAge];
     const k = i - mastar.firstBin;
     if (!red || k < 0 || k >= red.length) return flux;
-    // Crossfade over the edge bins of the common spectral coverage.
     const mix = Math.min(1, (k + 1) / 2, (red.length - k) / 2);
     const removed = mix * (flux - red[k]!);
     bol[z]![a]! -= removed * solarLnu * 2.997925e14 * dLog / (um * 3.828e33);
@@ -68,18 +64,13 @@ export const SED_TABLE = {
   scrubber: { ...raw.scrubber, star_cont },
 };
 
-/**
- * Extinction k(lambda) = A_lambda / A_V of the grain model (makers/galaxy/physics/dust/grain.ts,
- * WD01/D03 silicate-graphite-PAH) at rest wavelength lamUm.
- */
+// source: WD01/D03 grain model (makers/galaxy/physics/dust/grain.ts)
 export function attenuationKLambda(lamUm: number, rV = 3.1): number {
   return grainK(lamUm, rV);
 }
 
-/** No starlight is drawn blueward of this: hydrogen in the galaxy takes it (um). */
 export const LYMAN_LIMIT_UM = 0.0911267;
 
-/** Rest-frame grid weights of a registered band at redshift z; what the band sees below the Lyman limit is dark. */
 export function bandGridWeights(band: RegisteredBandInfo, redshiftZ: number) {
   const grid = SED_TABLE.scrubber.wavelength_um;
   const w = new Float64Array(grid.length);
@@ -95,7 +86,6 @@ export function bandGridWeights(band: RegisteredBandInfo, redshiftZ: number) {
   return w;
 }
 
-/** Rest-frame grid weights (sum 1) of the synthetic filter at an observed wavelength. */
 export function scrubberWeights(lamObsUm: number, redshiftZ: number, relBandwidth = 0.14): Float64Array {
   const lamRest = SED_TABLE.scrubber.wavelength_um;
   const sigma = Math.max(relBandwidth * lamObsUm, 0.008);
@@ -141,9 +131,6 @@ export function integratedBlend(scale: number) {
     factor * Math.max(0, v[i]! - .5 * (v[i - 1]! + v[i + 1]!))));
 }
 
-// Integrate the continuum-subtracted H-alpha blend in the same coarse
-// rest-frame spectral cell as displayLine. Convert the AB r-band unit
-// (10^6 suns at 10 pc, M_r = 4.65) to spectral luminosity in erg/s/Hz.
 const haBlend = integratedBlend((2.99792458e14 / .6563) * solarLnu * 1e6);
 
 export function haPerMillionLsunR(age: number, logZ: number) {
@@ -155,8 +142,6 @@ export function bolometricUvNirPerLr(log10AgeYr: number, log10ZSolar: number, fN
   return stellarGrid(log10AgeYr, log10ZSolar, fNeb);
 }
 
-// Use the same synthetic 550 nm response and interpolation as the renderer
-// to turn the catalogue's V measurement into a normalisation for all bands.
 const visualGrid = weightedGrid(scrubberWeights(.55, 0), SED_TABLE.scrubber.star_cont);
 export function visualContinuum(age: number, logZ: number) {
   return stellarGrid(age, logZ, 0, visualGrid);

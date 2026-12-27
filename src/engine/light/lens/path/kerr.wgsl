@@ -1,12 +1,10 @@
 // Rays round one hole, spinning or not, in Mino time: the twin of src/engine/light/lens/path/kerr.ts, ported from the lensing study. Lengths in GM/c^2. A backward ray sees the opposite spin.
 struct KerrRay { u: f32, v: f32, n: vec3f, m: vec3f, psi: f32, lam: f32, eta: f32, energy: f32 }
 struct KerrOut { x: vec3f, d: vec3f }
-// x: along the direction outward, as long as the Boyer-Lindquist radius; d: for the observer whom space carries round
 fn kerr_start(x: vec3f, d: vec3f, a: f32) -> KerrRay {
   let r = length(x); let n = x / r; let ct = n.z; let st2 = max(1.0 - ct * ct, 1e-14); let st = sqrt(st2);
   let ph = select(vec3f(0.0, 1.0, 0.0), vec3f(-n.y / st, n.x / st, 0.0), st > 1e-6); let th = vec3f(ph.y * ct, -ph.x * ct, -st);
   let dr = dot(d, n); let dth = dot(d, th); let dph = dot(d, ph); let S = r * r + a * a * ct * ct; let D = r * r - 2.0 * r + a * a;
-  // sqrt of A = (r^2 + a^2)^2 - D a^2 sin^2, over r^2 so that far away nothing overflows
   let q = 1.0 + a * a / (r * r); let ra = r * r * sqrt(q * q - D / (r * r) * a * a / (r * r) * st2); let rs = sqrt(S);
   let alp = rs * sqrt(D) / ra; let gph = ra / rs; let om = 2.0 * a * r / ra / ra; let E = alp + om * gph * st * dph;
   let lam = gph * dph / E * st; let w = th * (rs * dth / E) + ph * (gph * dph / E);

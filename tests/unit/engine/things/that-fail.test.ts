@@ -1,13 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { workerCrew, type CrewCall, type CrewReply } from '../../../../src/engine/crew';
+import { workerCrew, type CrewCall, type CrewReply } from '../../../../src/engine/jobs/crew';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { ItemIndex } from '../../../../src/engine/things/items';
-import { Jobs, type Crew } from '../../../../src/engine/jobs';
-import type { AnyKind, Cell } from '../../../../src/engine/kind';
-import { inCell, Placer, placing, type NearGround, type PlaceAsk } from '../../../../src/engine/place';
+import { Jobs, type Crew } from '../../../../src/engine/jobs/queue';
+import type { AnyKind, Cell } from '../../../../src/engine/things/kind';
+import { inCell, Placer, placing, type NearGround, type PlaceAsk } from '../../../../src/engine/things/place';
 import { growing } from '../../../../src/engine/things/skeleton';
 import { tree } from '../../../../src/kinds/tree';
-import type { FormKey } from '../../../../src/kinds/tree/form';
+import type { FormKey } from '../../../../src/engine/life/tree/form';
 import { Skeletons, type Plant } from '../../../../src/session/skeletons';
 
 const R = 6e6;
@@ -40,7 +40,6 @@ it('keeps a cell that failed open and late, asks for it again, and tells of it w
   expect(index.size).toBe(cells - 1);
   expect(placer.missing).toBe(1);
   expect(jobs.faults).toEqual([]);
-  // Nothing else happens: the queue itself calls when the cell is due again.
   const before = woken;
   await vi.advanceTimersByTimeAsync(1100);
   expect(woken).toBeGreaterThan(before);
@@ -86,7 +85,6 @@ it('takes detail from plants one at a time where there are too many lines', asyn
   draw(many(1));
   await new Promise(done => setImmediate(done));
   await new Promise(done => setImmediate(done));
-  // Alone, at any nearness: the most that one plant can lose at once.
   const alone = Array.from({ length: 200 }, (_, i) => draw([plant(1.05 ** i)])), mostAtOnce = Math.max(...alone.slice(1).map((n, i) => n - alone[i]!), alone[0]!);
   for (const grown of [1, 1.02, 1.04, 1.06, 1.08]) {
     const lines = draw(many(grown));

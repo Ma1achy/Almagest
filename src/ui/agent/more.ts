@@ -2,10 +2,10 @@ import { enterFlyFromOrbit } from '../../core/camera/state';
 import type { BareSteer } from '../../app/flight/steer';
 import type { BareSession } from '../../session/index';
 import { USUAL_UNIVERSE } from '../../names/universe';
-import { selectView, selectedView } from '../../engine/view-choice';
+import { selectView, selectedView } from '../../engine/views/view-choice';
 import { commonIn } from '../../universe/common';
 import { field, testCondition } from '../universe/conditions';
-import { go, poseOf, until } from '../flight/moves';
+import { goToPlace, poseOf, until } from '../flight/moves';
 import type { Waits } from './settled';
 import { nearest, usage } from '../verbs.mjs';
 
@@ -63,7 +63,7 @@ export function debug(s: BareSession, on: string | undefined) {
 }
 
 export async function orbit(s: BareSession, steer: BareSteer, waits: Waits, body: string, within: number) {
-  if (body) return go(s, steer, waits, [body], within);
+  if (body) return goToPlace(s, steer, waits, [body], within);
   const before = steer.mode;
   await steer.act('orbit');
   if (!await until(s, waits, () => !steer.flying && steer.mode === 'orbit', within * 1000)) usage(`Not on an orbit after ${within} s. Give a longer --within`);
@@ -71,7 +71,7 @@ export async function orbit(s: BareSession, steer: BareSteer, waits: Waits, body
 }
 export async function walk(s: BareSession, steer: BareSteer, waits: Waits, within: number) {
   if (steer.walking) return { walking: true, changed: false, body: s.travel?.target };
-  await go(s, steer, waits, ['land'], within);
+  await goToPlace(s, steer, waits, ['land'], within);
   return { walking: steer.walking, changed: true, body: s.travel?.target };
 }
 

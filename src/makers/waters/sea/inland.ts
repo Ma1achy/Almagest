@@ -1,4 +1,4 @@
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { add, clamp, dot, noise, sat, scale, shown, smooth, unit } from '../../land/noise';
 import type { InlandWaterHit } from './level';
 
@@ -9,13 +9,13 @@ export const LAKE_STRIDE = 6;
 export const riverHalfWidthM = (dischargeM3S: number): number => 2.4 * Math.sqrt(Math.max(dischargeM3S, 0));
 export const riverDepthM = (dischargeM3S: number): number => 0.33 * Math.max(dischargeM3S, 0) ** 0.38;
 
-export function lakeEdgeM(placeM: V3, radiusM: number, seed: number): number {
+export function lakeEdgeM(placeM: Vector3, radiusM: number, seed: number): number {
   const l = radiusM * 0.8;
   return radiusM * (1 + 0.22 * noise(placeM[0] / l, placeM[1] / l, placeM[2] / l, seed));
 }
 export const lakeSeed = (worldSeed: number, lake: number): number => worldSeed + 720 + lake % 977;
 
-export function bentPlaceM(placeM: V3, texelM: number, radiusM: number, seed: number): V3 {
+export function bentPlaceM(placeM: Vector3, texelM: number, radiusM: number, seed: number): Vector3 {
   let b = placeM;
   for (const [l, a, k] of [[31000, 3600, 0], [8300, 1300, 5], [2300, 380, 10], [610, 90, 15]] as const) {
     const c = shown(l, texelM) * a;
@@ -30,12 +30,12 @@ export interface InlandWaters {
   readonly rivers?: Float32Array;
   readonly lakes?: Float32Array;
   readonly spatialIndex?: { readonly cellsAcross: number; readonly start: Uint32Array; readonly list: Uint32Array };
-  readonly closedBasinAt?: (dir: V3) => { readonly closed: boolean; readonly levelM: number; readonly salty: boolean } | undefined;
+  readonly closedBasinAt?: (dir: Vector3) => { readonly closed: boolean; readonly levelM: number; readonly salty: boolean } | undefined;
 }
 
 export const NO_INLAND: InlandWaterHit = { kind: 'none', baseLevelM: 0, baseDepthM: 0, dischargeM3S: 0, flowEastMS: 0, flowNorthMS: 0, salty: false, distanceToEdgeM: Infinity };
 
-function cellAt(dir: V3, across: number): number {
+function cellAt(dir: Vector3, across: number): number {
   const x = Math.abs(dir[0]), y = Math.abs(dir[1]), z = Math.abs(dir[2]);
   const a = x >= y && x >= z ? 0 : y >= z ? 1 : 2;
   const m = Math.abs(dir[a]!);
@@ -44,7 +44,7 @@ function cellAt(dir: V3, across: number): number {
   return (face * across + q(dir[(a + 2) % 3]!)) * across + q(dir[(a + 1) % 3]!);
 }
 
-function nearbyIds(world: InlandWaters, dir: V3, all: number): Iterable<number> {
+function nearbyIds(world: InlandWaters, dir: Vector3, all: number): Iterable<number> {
   const index = world.spatialIndex;
   if (!index) return Array.from({ length: all }, (_, i) => i);
   const cell = cellAt(dir, index.cellsAcross);
@@ -53,10 +53,10 @@ function nearbyIds(world: InlandWaters, dir: V3, all: number): Iterable<number> 
 
 export function inlandWaterAt(
   world: InlandWaters,
-  dir: V3,
-  east: V3,
-  north: V3,
-  bedAt: (d: V3) => number,
+  dir: Vector3,
+  east: Vector3,
+  north: Vector3,
+  bedAt: (d: Vector3) => number,
   footprintM: number,
 ): { hit: InlandWaterHit; riverInfluenceShare: number } {
   const closed = world.closedBasinAt?.(dir);

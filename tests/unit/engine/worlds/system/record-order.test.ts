@@ -3,7 +3,7 @@ import { outward, placed, surfaceOf, systemFrame } from '../../../../../src/engi
 import { sceneFrame } from '../../../../../src/universe/time/scene-frames';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 import { places } from '../../../../../src/universe/systems/orbits/orbit';
-import { AU, EARTH_KG, EARTH_M, type Body, type StarSystem, type V3 } from '../../../../../src/universe/systems/record';
+import { AU, EARTH_KG, EARTH_M, type Body, type StarSystem, type Vector3 } from '../../../../../src/universe/systems/record';
 
 function fixtureSystem(): StarSystem {
   const base = makeSystem({ seed: 5, mass: 1, age: 4.6, metals: 0 });
@@ -40,12 +40,12 @@ it('never changes a body land, planet, or air with nearness order or eye distanc
   expect(expected.get('cloud1')?.air).toBeDefined();
   expect(expected.get('giant1')?.planet?.giant).toBe(true);
 
-  const views: (V3 | null)[] = [
+  const views: (Vector3 | null)[] = [
     null,
     [50 * AU, 0, 0],
     ...worlds.map(b => {
       const p = flip(where.get(b.id)!);
-      return [p[0] + 3 * b.radius, p[1], p[2]] as V3;
+      return [p[0] + 3 * b.radius, p[1], p[2]] as Vector3;
     }),
   ];
 

@@ -1,32 +1,32 @@
 import { eastNorthAt } from '../compass';
-import type { V3 } from '../../../core/light/sunlight';
+import type { Vector3 } from '../../../core/light/sunlight';
 import { clamp, smooth } from '../../land/noise';
 import type { LiquidRecord } from '../liquids';
 import type { SwellTrain } from '../light/spectrum';
 
-export interface WindBelt { readonly from: V3; readonly windMS: number }
+export interface WindBelt { readonly from: Vector3; readonly windMS: number }
 
 const PLACES = 192;
 
-export function windBelts(windAt: (d: V3) => readonly [eastMS: number, northMS: number]): readonly WindBelt[] {
+export function windBelts(windAt: (d: Vector3) => readonly [eastMS: number, northMS: number]): readonly WindBelt[] {
   const best: (WindBelt | undefined)[] = [undefined, undefined];
   for (let i = 0; i < PLACES; i++) {
     const z = 1 - (2 * i + 1) / PLACES, lon = i * 2.399963229728653, r = Math.sqrt(Math.max(0, 1 - z * z));
-    const from: V3 = [r * Math.cos(lon), r * Math.sin(lon), z];
+    const from: Vector3 = [r * Math.cos(lon), r * Math.sin(lon), z];
     const windMS = Math.hypot(...windAt(from)), half = z > 0 ? 0 : 1;
     if (!best[half] || windMS > best[half]!.windMS) best[half] = { from, windMS };
   }
   return best.filter(b => b !== undefined);
 }
 
-function awayRad(from: V3, dir: V3): number {
+function awayRad(from: Vector3, dir: Vector3): number {
   const [east, north] = eastNorthAt(dir);
   const e = -(from[0] * east[0] + from[1] * east[1] + from[2] * east[2]), n = -(from[0] * north[0] + from[1] * north[1] + from[2] * north[2]);
   return Math.atan2(n, e);
 }
 
 // source: Pierson and Moskowitz 1964: the peak of a full sea turns at 0.877 g / U, so it is 2 pi U^2 / (0.877^2 g) long; a swell that has run far keeps about 0.011 U^2 / g of height.
-export function swellsAt(dir: V3, belts: readonly WindBelt[], waterShare: number, inlandShare: number, gravityMS2: number, airDensityKgM3: number, liquid: LiquidRecord): SwellTrain[] {
+export function swellsAt(dir: Vector3, belts: readonly WindBelt[], waterShare: number, inlandShare: number, gravityMS2: number, airDensityKgM3: number, liquid: LiquidRecord): SwellTrain[] {
   if (waterShare < 0.08 || airDensityKgM3 < 0.02 || liquid.kind === 'lava') return [];
   const open = (1 - smooth(0.35, 0.9, inlandShare)) * smooth(0.05, 0.45, waterShare);
   if (open <= 0.02) return [];

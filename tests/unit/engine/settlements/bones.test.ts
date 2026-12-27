@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { at, childFrame, universeFrame } from '../../../../src/core/camera/frames';
+import { positionAt, childFrame, universeFrame } from '../../../../src/core/camera/frames';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { ask, choose, make } from '../../../../src/engine/level/choice';
-import type { Eye, FrameReading, World } from '../../../../src/engine/world-level';
+import type { Eye, FrameReading, World } from '../../../../src/engine/level/world';
 import { newFields } from '../../../../src/engine/fields/stubs';
 import { filmMoment } from '../../../../src/universe/time/clock';
 import {
@@ -39,7 +39,7 @@ import { designs } from '../../../../src/makers/records/design/designs';
 import { draw as drawRecord } from '../../../../src/makers/records/draw';
 import { vary } from '../../../../src/makers/records/design/vary';
 import { EARTH_GIVES } from '../../makers/settlements/civilisation-worlds';
-import { WORLDS } from '../../../../src/kinds/planet/living/record';
+import { WORLDS } from '../../../../src/engine/worlds/living/record';
 import { plainGround, wayFinderOn } from '../../makers/settlements/settlement-ground';
 
 const ground = plainGround(), LAND = { surfaceFactory: () => ground, waysFactory: () => wayFinderOn(ground) };
@@ -79,7 +79,7 @@ function makeTestEye(bodyFrame: ReturnType<typeof childFrame>, eyeOffsetM: reado
       height: 720,
     } as unknown as Eye['camera'],
     frames: { universe: bodyFrame.parent!, current: bodyFrame } as unknown as Eye['frames'],
-    at: at(bodyFrame, eyeOffsetM),
+    at: positionAt(bodyFrame, eyeOffsetM),
     sceneOffset: [0, 0, 0],
     focalPx: 900,
   };

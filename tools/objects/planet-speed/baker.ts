@@ -1,4 +1,3 @@
-// Page worker for the tests: heights and ground colour from planet-surfaces' own code (SURF: that folder), packed as solid.ts wants them.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 const half = (() => { const f = new Float32Array(1), u = new Uint32Array(f.buffer); return (x: number) => { f[0] = x; const b = u[0]!, s = b >>> 16 & 0x8000, e = (b >>> 23 & 255) - 112, m = b & 0x7fffff; if (e >= 31) return s | 0x7bff; if (e <= 0) return e < -10 ? s : s | (m | 0x800000) >> (14 - e); return (s | e << 10 | m >> 13) + (m >> 12 & 1); }; })();
 export interface Baker { bake: (keys: number[][]) => Promise<ArrayBuffer[]>; ms: () => number; close: () => void }

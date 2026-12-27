@@ -1,12 +1,7 @@
-/**
- * Small-body shapes from physical causes (size, strength, spin, history),
- * polyhedron gravity against a plain sum over masses, slopes against gravity,
- * and zero-seam continuity across all 12 cube edges.
- */
 import { describe, expect, it } from 'vitest';
 import { childOf, draw } from '../../../../src/core/chain';
 import { direction } from '../../../../src/core/math/cube';
-import type { V3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
 import {
   boundsOf, explainForm, formOf, longOver, reach, waysRound,
   type SmallBody, type Sort,
@@ -14,10 +9,11 @@ import {
 import { pullForSmall, pullOf, slopeAgainstPull, surfaceNormal } from '../../../../src/makers/small-bodies/pull';
 import { shortestDay } from '../../../../src/universe/systems/record';
 import { STUFF, stuffOf } from '../../../../src/makers/small-bodies/stuff';
+import { stuffById } from '../../../../src/makers/stuffs/face';
 
 const G = 6.6743e-11;
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+const dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a: Vector3) => Math.hypot(a[0], a[1], a[2]);
 
 const makeBody = (i: number, radiusM: number, hours: number, o: Partial<SmallBody> = {}): SmallBody => ({
   seed: childOf(5, 'world', i),
@@ -59,7 +55,6 @@ describe('small-body shapes from causes', () => {
     expect(belt.top).toBeUndefined();
     expect((fast.top ?? 0) / 120).toBeGreaterThan(0.55);
 
-    // Higher cohesive strength raises the monolith diameter limit.
     const weakRock = makeBody(7, 130, 5, { strengthPa: 1e4 });
     const ironSplinter = makeBody(7, 130, 5, { strengthPa: STUFF.X.strengthPa });
     expect(formOf(weakRock).sort).not.toBe('one piece');
@@ -86,7 +81,6 @@ describe('small-body shapes from causes', () => {
       expect(bnd.maxRadiusM).toBeGreaterThanOrEqual(bnd.minRadiusM);
     }
 
-    // Check spin stability: radial outward acceleration is inward (negative) almost everywhere.
     const checkDirs = waysRound(120);
     let lost = 0, total = 0;
     for (const b of [
@@ -111,15 +105,23 @@ describe('small-body shapes from causes', () => {
     expect(stuffOf(cold, 80)).toBe('D');
     expect(stuffOf(icyMoon, 90)).toBe('I');
     expect(STUFF[stuffOf(icyMoon, 90)].albedo).toBeGreaterThan(0.5);
+    const kgM3 = (id: string) => { const s = stuffById(id); if (!s.ok) throw new Error(s.error.id); return s.value.density.value; };
+    expect(STUFF.S.densityKgM3).toBe(kgM3('ordinary chondrite'));
+    expect(STUFF.C.densityKgM3).toBe(kgM3('carbonaceous chondrite'));
+    expect(STUFF.X.densityKgM3).toBe(kgM3('metallic regolith'));
+    expect(STUFF.V.densityKgM3).toBe(kgM3('vestoid basalt'));
+    expect(STUFF.E.densityKgM3).toBe(kgM3('enstatite achondrite'));
+    expect(STUFF.D.densityKgM3).toBe(kgM3('comet ice-dust'));
+    expect(STUFF.A.densityKgM3).toBe(kgM3('olivine achondrite'));
   });
 });
 
 describe('polyhedron gravity and slopes against gravity', () => {
   const BALLS = [
-    { at: [-620, 50, 0] as V3, r: 720 },
-    { at: [480, -30, 40] as V3, r: 560 },
+    { at: [-620, 50, 0] as Vector3, r: 720 },
+    { at: [480, -30, 40] as Vector3, r: 560 },
   ];
-  const farTwoLobes = (d: V3) => Math.max(...BALLS.map(q => {
+  const farTwoLobes = (d: Vector3) => Math.max(...BALLS.map(q => {
     const b = dot(q.at, d);
     return b + Math.sqrt(b * b - dot(q.at, q.at) + q.r * q.r);
   }));
@@ -143,28 +145,26 @@ describe('polyhedron gravity and slopes against gravity', () => {
   it('matches a plain sum over point masses inside two overlapping lobes, plus centrifugal spin', () => {
     let s = 11;
     const u = () => (s = (s * 48271) % 2147483647) / 2147483647;
-    const randDir = (): V3 => {
+    const randDir = (): Vector3 => {
       const z = 2 * u() - 1, a = 2 * Math.PI * u(), r = Math.sqrt(1 - z * z);
       return [r * Math.cos(a), r * Math.sin(a), z];
     };
 
     const m = 2e12;
     const f = pullOf(farTwoLobes, m);
-    const inside: V3[] = [];
+    const inside: Vector3[] = [];
     const box = 2500 * 1600 * 1600;
     let tried = 0;
     while (inside.length < 40000) {
       tried++;
-      const p: V3 = [-1400 + 2500 * u(), -800 + 1600 * u(), -800 + 1600 * u()];
+      const p: Vector3 = [-1400 + 2500 * u(), -800 + 1600 * u(), -800 + 1600 * u()];
       if (BALLS.some(q => Math.hypot(p[0] - q.at[0], p[1] - q.at[1], p[2] - q.at[2]) < q.r)) inside.push(p);
     }
 
-    // Centre of mass matches the plain average of interior samples.
-    const mean: V3 = [0, 0, 0];
+    const mean: Vector3 = [0, 0, 0];
     for (const p of inside) { mean[0] += p[0] / inside.length; mean[1] += p[1] / inside.length; mean[2] += p[2] / inside.length; }
     for (let i = 0; i < 3; i++) expect(Math.abs(mean[i]! - f.middle[i]!)).toBeLessThan(18);
 
-    // Compare against plain direct sum over masses (two balls minus shared overlap grains).
     const both = inside.filter(p => BALLS.every(q => Math.hypot(p[0] - q.at[0], p[1] - q.at[1], p[2] - q.at[2]) < q.r));
     const grain = m / inside.length;
     const dense = m / (box * inside.length / tried);
@@ -174,9 +174,9 @@ describe('polyhedron gravity and slopes against gravity', () => {
     const tiltsDeg: number[] = [];
     for (let i = 0; i < 32; i++) {
       const d = randDir();
-      const p: V3 = [d[0] * farTwoLobes(d) * 1.001, d[1] * farTwoLobes(d) * 1.001, d[2] * farTwoLobes(d) * 1.001];
-      const gSum: V3 = [0, 0, 0];
-      const addMass = (at: V3, kg: number, soft = 0) => {
+      const p: Vector3 = [d[0] * farTwoLobes(d) * 1.001, d[1] * farTwoLobes(d) * 1.001, d[2] * farTwoLobes(d) * 1.001];
+      const gSum: Vector3 = [0, 0, 0];
+      const addMass = (at: Vector3, kg: number, soft = 0) => {
         const vx = at[0] - p[0], vy = at[1] - p[1], vz = at[2] - p[2];
         const inv = (vx * vx + vy * vy + vz * vz + soft) ** -1.5;
         gSum[0] += G * kg * vx * inv;
@@ -201,7 +201,7 @@ describe('polyhedron gravity and slopes against gravity', () => {
     expect(Math.max(...tiltsDeg)).toBeGreaterThan(15);
 
     // Centrifugal acceleration at the tip of the long axis equals omega^2 * r.
-    const end: V3 = [-1, 0, 0];
+    const end: Vector3 = [-1, 0, 0];
     const still = f.at(end);
     const turned = pullOf(farTwoLobes, m, 4 * 3600).at(end);
     const w = 2 * Math.PI / (4 * 3600);
@@ -209,7 +209,6 @@ describe('polyhedron gravity and slopes against gravity', () => {
   });
 
   it('has zero seam across all 6 cube faces for reach, normal, and pull', () => {
-    // Pick a contact-binary comet for maximum shape asymmetry across cube edges.
     let comet: SmallBody | null = null;
     for (let i = 0; i < 40; i++) {
       const candidate = makeBody(i, 2200, 14, { icy: true, from: 'comet' });
@@ -217,7 +216,7 @@ describe('polyhedron gravity and slopes against gravity', () => {
     }
     expect(comet).not.toBeNull();
     const form = formOf(comet!);
-    const far = (d: V3) => comet!.radiusM * reach(form, d);
+    const far = (d: Vector3) => comet!.radiusM * reach(form, d);
     const pull = pullForSmall(comet!, form);
     expect(longOver(form)).toBeGreaterThan(1.3);
 
@@ -228,10 +227,9 @@ describe('polyhedron gravity and slopes against gravity', () => {
         for (const [u, v] of [[1 - eps, t], [-1 + eps, t], [t, 1 - eps], [t, -1 + eps]] as const) {
           const dIn = direction(face, u, v);
           const dEdge = direction(face, Math.abs(u) > 0.9 ? Math.sign(u) : u, Math.abs(v) > 0.9 ? Math.sign(v) : v);
-          // Step slightly past the edge into the neighbouring cube face.
-          const dOut: V3 = [2 * dEdge[0] - dIn[0], 2 * dEdge[1] - dIn[1], 2 * dEdge[2] - dIn[2]];
+          const dOut: Vector3 = [2 * dEdge[0] - dIn[0], 2 * dEdge[1] - dIn[1], 2 * dEdge[2] - dIn[2]];
           const lOut = len(dOut);
-          const dAcross: V3 = [dOut[0] / lOut, dOut[1] / lOut, dOut[2] / lOut];
+          const dAcross: Vector3 = [dOut[0] / lOut, dOut[1] / lOut, dOut[2] / lOut];
 
           const dr = Math.abs(far(dIn) - far(dAcross)) / comet!.radiusM;
           expect(dr).toBeLessThan(2e-3);

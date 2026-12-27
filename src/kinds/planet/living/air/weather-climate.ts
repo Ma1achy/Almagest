@@ -1,12 +1,12 @@
-import type { V3 } from '../../../../core/light/sunlight';
+import type { Vector3 } from '../../../../core/light/sunlight';
 import { sampleClimateAt, type ClimateSky, type WorldClimate } from '../../../../makers/land/climate';
 import { airProperties } from '../../../../makers/land/climate/record';
 import { add, cross, scale, smooth, unit } from '../../../../makers/land/noise';
 import { AMMONIA_VAPOUR, METHANE_VAPOUR, SILICATE_VAPOUR, WATER_VAPOUR, type ClimateMean, type VapourRecord, type WeatherWorld } from '../../../../makers/weather';
 import type { Moment } from '../../../../universe/time/clock';
 import { broadGroundM, mountainsAt } from '../ground/broad';
-import { A, eastOf, finerClimate, lapse, readAt, type Globe } from '../globe';
-import { molar, type Planet } from '../record';
+import { CLIMATE_SIDE, eastOf, finerClimate, lapse, readAt, type Globe } from '../../../../engine/worlds/living/globe';
+import { molar, type Planet } from '../../../../engine/worlds/living/record';
 import { giantRecordOf } from '../../giants/profile';
 
 const ONE_BAR_PA = 1e5;
@@ -39,13 +39,13 @@ export function weatherWorldFromPlanet(planet: Planet, radiusM: number, sky: Cli
   };
 }
 
-interface Ground { heightM(dir: V3): number; range(dir: V3): number; inland(dir: V3): number }
+interface Ground { heightM(dir: Vector3): number; range(dir: Vector3): number; inland(dir: Vector3): number }
 const SLOPE_REACH_M = 18000;
 
 function climateMean(climate: WorldClimate, ground: Ground, globe?: Globe): ClimateMean {
-  const stepRad = SLOPE_REACH_M / climate.record.radiusM, dry = (dir: V3) => Math.max(0, ground.heightM(dir));
+  const stepRad = SLOPE_REACH_M / climate.record.radiusM, dry = (dir: Vector3) => Math.max(0, ground.heightM(dir));
   return {
-    sampleAt(dir: V3, moment: Moment) {
+    sampleAt(dir: Vector3, moment: Moment) {
       const elevationM = ground.heightM(dir), now = sampleClimateAt(climate, dir, elevationM, moment, globe && finerClimate(globe, dir));
       const east = eastOf(dir), north = cross(dir, east), blows = now.windSpeedMS > 0.2;
       const from = blows ? unit(add(dir, add(scale(east, -stepRad * now.windEastMS / now.windSpeedMS), scale(north, -stepRad * now.windNorthMS / now.windSpeedMS)))) : dir;
@@ -75,8 +75,8 @@ function climateMean(climate: WorldClimate, ground: Ground, globe?: Globe): Clim
 export const climateFromGlobe = (planet: Planet, globe: Globe): ClimateMean => climateMean(globe.seasonal, {
   heightM: dir => broadGroundM(planet, globe, dir),
   range: dir => mountainsAt(planet, globe, dir),
-  inland: dir => smooth(0, 1, readAt(globe.inland, A, dir)),
+  inland: dir => smooth(0, 1, readAt(globe.inland, CLIMATE_SIDE, dir)),
 }, globe);
 
-export const climateOverDryGround = (climate: WorldClimate, heightM: (dir: V3) => number): ClimateMean =>
+export const climateOverDryGround = (climate: WorldClimate, heightM: (dir: Vector3) => number): ClimateMean =>
   climateMean(climate, { heightM, range: () => 0, inland: () => 1 });

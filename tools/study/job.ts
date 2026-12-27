@@ -1,16 +1,15 @@
-/** What lab.mjs runs in a page: a study's own shader and maps, and a kernel that sends parallel rays through it as the old programs did. */
 import hostSrc from '../../src/engine/study/host.wgsl?raw';
 import { studyBuild, studySource, type StudyId } from '../../src/engine/study/index';
 import { studyUniform } from '../../src/engine/study/uniform';
 import { knotList, LIST_ROWS } from '../../src/engine/study/planetary/map';
-import { makeNet } from '../../src/engine/study/net/map';
+import { makeNet } from '../../src/engine/study/net/map.gpu';
 import { DEPTH_PC, edgePlane, edgeShape } from '../../src/engine/study/edge-gas';
-import { edgeTexels, putPlane } from '../../src/engine/study/edge/map';
-import { makePlanetary } from '../../src/engine/study/planetary/make';
+import { putPlane } from '../../src/engine/study/edge/map.gpu';
+import { edgeTexels } from '../../src/engine/study/edge/planes';
+import { makePlanetary } from '../../src/engine/study/planetary/make.gpu';
 import edgeData from '../../src/engine/study/edge/map.json';
 import data from '../../src/engine/study/debris/map.json';
 
-/** The stack of planes as edge.ts makes it, here on the page's own thread. */
 function edgeMap(d: GPUDevice, W: number, planes: number): GPUTexture {
   const { H } = edgeShape(W), texture = d.createTexture({ size: [W, H, 6 * (planes + 2)], dimension: '3d', format: 'rgb9e5ufloat', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   for (let k = 0; k < planes; k++) putPlane(d.queue, texture, edgeTexels(edgePlane(-DEPTH_PC / 2 + (k + .5) * DEPTH_PC / planes, W), W * H), k, planes, W, H);
@@ -25,7 +24,6 @@ export async function draw(name: StudyId, W: number, H: number, K: number, steps
   const t0 = performance.now(), flat = (format: GPUTextureFormat, size: number[]) => d.createTexture({ size, dimension: '3d', format, usage: T.TEXTURE_BINDING | T.COPY_DST });
   const field = s.nebula ? (await makePlanetary(d, s.nebula, u, ...grid))! : s.net ? await makeNet(d, s.net) : s.edge ? edgeMap(d, W, grid[1]) : flat('rgba16float', [1, 1, 1]), list = flat('rgba32uint', s.nebula ? [1024, LIST_ROWS, 1] : [1, 1, 1]);
   console.log(`maps ${((performance.now() - t0) / 1000).toFixed(1)} s`);
-  // Parallel rays: an eye very far off, with the pixel the picture has.
   if (s.nebula) d.queue.writeTexture({ texture: list }, knotList(s.nebula, s.view.map(x => -1e4 * x) as [number, number, number], 2 * s.half / H), { bytesPerRow: 16384, rowsPerImage: LIST_ROWS }, [1024, LIST_ROWS, 1]);
   const n = W * H * K, o = d.createBuffer({ size: 4 * n, usage: U.STORAGE | U.COPY_SRC }), v = d.createBuffer({ size: 16, usage: U.UNIFORM | U.COPY_DST }), v3 = (a: readonly number[]) => `vec3f(${a.join(', ')})`;
   const code = `${hostSrc}\n${studySource(s.kind)}
@@ -50,6 +48,5 @@ fn jit(x: u32, y: u32) -> f32 { var h = x * 0x8da6b343u + y * 0xd8163841u + 0xcb
   const r = d.createBuffer({ size: 4 * n, usage: U.MAP_READ | U.COPY_DST }), e = d.createCommandEncoder(); e.copyBufferToBuffer(o, 0, r, 0, 4 * n); d.queue.submit([e.finish()]); await r.mapAsync(GPUMapMode.READ);
   const b = new Uint8Array(r.getMappedRange()); let str = ''; for (let i = 0; i < b.length; i += 32768) str += String.fromCharCode(...b.subarray(i, i + 32768));
   console.log(`all ${((performance.now() - t0) / 1000).toFixed(1)} s`);
-  // Each light in the old program's own numbers.
   return { b64: btoa(str), names: s.channels.map(c => c.name), scale: s.kind === 'debris' ? data[name as keyof typeof data].level.map((x, c) => c < 14 && x > 0 ? x : 1) : s.edge ? edgeData.level : Array<number>(K).fill(1) };
 }

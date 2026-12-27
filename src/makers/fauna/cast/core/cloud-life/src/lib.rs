@@ -1,8 +1,6 @@
-//! Life with no ground under it: bodies from the shared builder (`body`). Nothing here knows the name of a kind.
 use ::body::{film::*, m::*, mesh::Mesh, *};
-pub struct Shape { pub m: Mesh, pub q: Vec<V>, pub uv: Vec<[f32; 2]>, pub rib: Vec<f32>, /** which skin each triangle has, and how slack */ pub of: Vec<u16>, pub slack: Vec<f32> }
+pub struct Shape { pub m: Mesh, pub q: Vec<V>, pub uv: Vec<[f32; 2]>, pub rib: Vec<f32>,   pub of: Vec<u16>, pub slack: Vec<f32> }
 impl Shape { pub fn new(m: Mesh, q: Vec<V>, uv: Vec<[f32; 2]>, rib: Vec<f32>, of: Vec<u16>, slack: Vec<f32>) -> Shape { Shape { m, q, uv, rib, of, slack } } }
-/// A record in a pose, as one mesh. `puff`: name full beat, for cells that are not taut. Skins are named in the record (`skin=`); `names` gives their numbers.
 pub fn build(text: &str, seed: u64, pose: &str, puff: &str, names: &[&str], fine: f32) -> Shape {
     let b = Body::grow(text, &|_| String::new(), Who { seed, ..Who::default() }); let fr = b.bones.pose(&b.pose_text(pose)); let pf: Vec<(String, Puff)> = puff.split(';').filter_map(|l| { let w: Vec<&str> = l.split_whitespace().collect(); if w.len() < 3 { None } else { Some((w[0].to_string(), Puff { full: w[1].parse().unwrap(), beat: w[2].parse().unwrap() })) } }).collect(); let get = |n: &str| pf.iter().find(|x| x.0 == n || x.0 == "*").map(|x| x.1).unwrap_or_default();
     let (mut m, mut q, mut uv, mut rib, mut of, mut sl) = (Mesh::default(), vec![], vec![], vec![], vec![], vec![]);

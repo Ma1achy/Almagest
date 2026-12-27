@@ -5,7 +5,7 @@ import { defaultCamera, type CameraState } from '../../../../../src/core/camera/
 import { systemFrames, twoSuns } from '../../../../../src/engine/worlds/scene';
 import { flightFrames } from '../../../../../src/universe/time/scene-frames';
 import { FramesNow, seen } from '../../../../../src/engine/things/items';
-import { onSite, type KindScene } from '../../../../../src/engine/scene';
+import { onSite, type KindScene } from '../../../../../src/engine/things/scene';
 import { Things } from '../../../../../src/engine/things/index';
 import { greyBall, template } from '../../../../../src/kinds/template/world';
 import { onWorld } from '../../../../../tools/kinds/site';

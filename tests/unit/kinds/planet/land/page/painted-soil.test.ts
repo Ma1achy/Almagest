@@ -1,4 +1,3 @@
-// What a painted page says lies there chooses the grain (kinds/planet/land/page/land.wgsl, painted_soil).
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import landWgsl from '../../../../../../src/kinds/planet/land/page/land.wgsl?raw';

@@ -4,10 +4,10 @@ import { makeSystem } from '../../../../src/universe/systems/make';
 import { redLight } from '../../../../src/universe/systems/bodies';
 import { trouble } from '../../../../src/universe/systems/orbits/stable';
 import { anomaly, orbitAxes, places, turnOf } from '../../../../src/universe/systems/orbits/orbit';
-import { AU, G, massOf, periodOf, stars, type V3 } from '../../../../src/universe/systems/record';
+import { AU, G, massOf, periodOf, stars, type Vector3 } from '../../../../src/universe/systems/record';
 
 const make = (seed: number, more = {}) => makeSystem({ seed, mass: 1, age: 4.6, metals: 0, ...more });
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = (v: V3) => Math.hypot(...v), dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a: Vector3, b: Vector3): Vector3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = (v: Vector3) => Math.hypot(...v), dot = (a: Vector3, b: Vector3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const many = Array.from({ length: 300 }, (_, i) => make(i + 1));
 
 describe('systems from seeds', () => {
@@ -35,7 +35,7 @@ describe('orbits', () => {
   it('keep energy and the pole of the orbit, near today and a billion years off', () => {
     for (const from of [0n, steps(YEAR_S) * 1000000000n, -steps(YEAR_S) * 1000000000n]) for (const b of s.bodies.filter(b => b.orbit)) {
       const T = periodOf(s, b.id), h = T * 1e-5, mu = G * (massOf(s, b.about!) + b.mass), at = (t: bigint) => { const p = places(s, t); return sub(p.get(b.id)!, p.get(b.about!)!); };
-      const t = from + steps(.3 * T), r = at(t), v = sub(at(t + steps(h)), at(t - steps(h))).map(x => x / 2 / h) as V3;
+      const t = from + steps(.3 * T), r = at(t), v = sub(at(t + steps(h)), at(t - steps(h))).map(x => x / 2 / h) as Vector3;
       expect(dot(v, v) / 2 - mu / len(r), b.name).toBeCloseTo(0, -Math.ceil(Math.log10(mu / b.orbit!.a)) - 1); expect((dot(v, v) / 2 - mu / len(r)) / (-mu / 2 / b.orbit!.a)).toBeCloseTo(1, 3);
       expect(Math.abs(dot(r, orbitAxes(s, b.about, b.orbit!)[2])) / len(r)).toBeLessThan(1e-9);
     }
@@ -47,6 +47,6 @@ describe('orbits', () => {
   });
   it('move two suns about their common middle', () => {
     const d = many.find(x => stars(x).length === 2)!, p = d.pairs[0]!, at = places(d, steps(1e7)), a = at.get('A')!, b = at.get('B')!;
-    expect(len([0, 1, 2].map(i => a[i]! * massOf(d, 'A') + b[i]! * massOf(d, 'B')) as V3) / massOf(d, 'AB') / p.orbit.a).toBeLessThan(1e-12); expect(p.orbit.a / AU).toBeGreaterThan(.01);
+    expect(len([0, 1, 2].map(i => a[i]! * massOf(d, 'A') + b[i]! * massOf(d, 'B')) as Vector3) / massOf(d, 'AB') / p.orbit.a).toBeLessThan(1e-12); expect(p.orbit.a / AU).toBeGreaterThan(.01);
   });
 });

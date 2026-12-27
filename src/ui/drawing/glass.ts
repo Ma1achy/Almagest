@@ -1,7 +1,3 @@
-/**
- * The interface on the page: one small canvas enlarged by a whole number, and over it plain buttons and fields that cannot be seen, for
- * fingers, the Tab key and screen readers. It draws when something changed and does nothing otherwise.
- */
 import { logMessage } from '../../core/messages';
 import { Fine } from './fine';
 import { Dots, EDGE } from './screen';
@@ -12,7 +8,6 @@ import { HOLD_MS, SLOP, listenKeys } from '../controls/browser';
 import type { Pads } from '../controls/pads';
 import type { Digicam } from '../camera/digicam';
 import { heard } from '../../core/spawn';
-/** Screen pixels a dot is wide: 2 points on a window of 1440 by 900, whole on every screen. */
 export function dotSize(width: number, height: number, ratio: number, size = 0): number {
   const points = Math.min(4, Math.max(1.5, Math.min(width / 1440, height / 900) * 2)) * [1, 1.25, 1.5][size]!;
   return Math.max(1, Math.round(points * ratio));
@@ -22,7 +17,7 @@ export class Glass {
   private canvas = document.createElement('canvas');
   private ctx = this.canvas.getContext('2d')!; private readonly fine = new Fine(this.canvas);
   private layer = document.createElement('div');
-  /** Under the buttons: keeps what begins between them from the scene. */ private ground = document.createElement('div');
+    private ground = document.createElement('div');
   private voice = document.createElement('div');
   private dots = new Dots(1, 1);
   private laid: Laid = { zones: [], areas: [], list: null, said: '' };
@@ -34,7 +29,6 @@ export class Glass {
   private padsAsked = false;
   private edges = document.createElement('div');
   private readonly coarse = matchMedia('(pointer: coarse)');
-  /** ms spent on the last drawing, for the tests. */
   spent = 0;
   count = 0;
 
@@ -51,16 +45,13 @@ export class Glass {
     this.resize();
     Object.assign(globalThis, { almagestWords: () => this.words() });
   }
-  /** What is written on the interface now, each with its middle on the screen: drawn once more with the writing kept. */
   words() {
     const written: NonNullable<Dots['written']> = [];
     this.dots.written = written; this.draw(); this.dots.written = undefined;
     return written.filter(w => w.text.trim()).map(w => ({ text: w.text, at: [Math.round(w.x * this.each), Math.round(w.y * this.each)] }));
   }
-  /** Something changed: draw before the next picture. */
   ask() { if (!this.asked) this.asked = requestAnimationFrame(now => {
     this.asked = 0;
-    // The engine asks for the hands with each of its pictures; without it they are read here.
     const alone = now - this.led > 100;
     if (alone) this.pump(now);
     this.draw();
@@ -81,7 +72,6 @@ export class Glass {
     this.sizeKey = this.m.settings.size;
     this.m.touch(); this.ask();
   }
-  /** The window in dots, and points a dot is wide. */
   grid() { return { W: this.dots.w, H: this.dots.h, each: this.each }; }
   private sizeKey = 0;
   private before: [number, number] | null = null;
@@ -111,7 +101,6 @@ export class Glass {
     this.before = span;
   }
   private worn = new Uint32Array(0);
-  /** The look of an old screen. Light: every other row a little darker. Strong: also the colours a dot apart. */
   private old(a: number, b: number): Uint32Array<ArrayBuffer> {
     const { w, data } = this.dots, strong = this.m.settings.effect === 2;
     if (this.worn.length !== data.length) this.worn = new Uint32Array(data.length);
@@ -125,7 +114,6 @@ export class Glass {
     return out;
   }
 
-  // ---------------------------------------------------------------- the buttons that cannot be seen
 
   private place() {
     const { areas } = this.laid, s = this.each;
@@ -174,7 +162,6 @@ export class Glass {
     };
     const free = (at = performance.now()) => { const f = letGo; letGo = undefined; if (!f) return; this.holding.delete(id); f(false, at); this.ask(); };
     const stop = (at?: number) => { clearTimeout(again); clearTimeout(rested); again = 0; if (from && !hold?.open) { this.zone(id)?.done?.(); this.ask(); } from = null; hold = null; free(at); };
-    // Only the Tab key gives it the focus.
     b.onmousedown = e => e.preventDefault();
     b.onpointerdown = e => {
       if (e.button) return;
@@ -242,7 +229,6 @@ export class Glass {
     }, { passive: false, capture: true });
     addEventListener('gamepadconnected', () => { if (!this.padding) this.padTurn(); });
   }
-  /** A field keeps its letters; what walks the list or ends the typing goes on. */
   private inField(e: KeyboardEvent) {
     if (e.isComposing) return;
     if (this.m.console.open && (e.code === 'PageUp' || e.code === 'PageDown')) {
@@ -265,7 +251,6 @@ export class Glass {
     }), 'The controller did not start');
   }
   private padding = false;
-  /** Pads tell nothing by themselves: looked at with each picture, while there is one. */
   private padTurn = () => {
     const list = navigator.getGamepads?.() ?? [], m = this.m; this.padding = list.some(Boolean);
     if (!this.padding && !this.pads?.count) return;
@@ -275,7 +260,7 @@ export class Glass {
     requestAnimationFrame(this.padTurn);
   };
 
-  /** When the engine last asked. */ private led = -1e9;
+    private led = -1e9;
   private lastArrow = { id: '' as string, step: -99 };
   private pushed = false;
   private pump(now: number) {

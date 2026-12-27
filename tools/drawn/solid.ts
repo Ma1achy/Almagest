@@ -1,4 +1,3 @@
-/** Study scenes P and L and the crossing cases: simple solids lit by one sun, filling the same input contract as the engine will (docs/drawn-modes.md, 4 and 4a). */
 import { fbm3, name, noise3, unit } from '../../src/engine/drawn/placement/chance';
 export type V = [number, number, number];
 export const add = (a: V, b: V, k = 1): V => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]], dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], mul = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k], len = (a: V) => Math.hypot(a[0], a[1], a[2]), norm = (a: V): V => mul(a, 1 / (len(a) || 1)), cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -8,7 +7,6 @@ export function camera(c: Cam) { const f = norm(add(c.at, c.eye, -1)), r = norm(
     see(p: V): [number, number, number, number] { const d = add(p, c.eye, -1), z = dot(d, f), s = c.focal / (Math.abs(z) < 1e-6 ? 1e-6 : z); return [c.w / 2 + dot(d, r) * s, c.h / 2 - dot(d, u) * s, z, len(d)]; } }; }
 export type Eye3 = ReturnType<typeof camera>;
 export interface Hit { t: number; item: number; n: V; albedo: number }
-/** Everything a drawn mode may read of a picture. */
 export interface Look { w: number; h: number; light: Float32Array; own: Float32Array; direct: Float32Array; dist: Float32Array; item: Int32Array; normal: Float32Array }
 export const blank = (w: number, h: number): Look => ({ w, h, light: new Float32Array(w * h), own: new Float32Array(w * h), direct: new Float32Array(w * h), dist: new Float32Array(w * h), item: new Int32Array(w * h).fill(-1), normal: new Float32Array(3 * w * h) });
 export const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -16,10 +14,8 @@ export const enc = (x: number) => Math.min(1, Math.max(0, x)) ** (1 / 2.2);
 
 export interface Ball { at: V; r: number; item: number; albedo: (n: V) => number; rough: number }
 export const hitBall = (o: V, d: V, b: Ball): number => { const q = add(o, b.at, -1), B = dot(q, d), D = B * B - dot(q, q) + b.r * b.r; if (D < 0) return 0; const t = -B - Math.sqrt(D); return t > 1e-6 ? t : 0; };
-/** Slope of a ball's relief, from smooth noise in its own frame. */
 export const relief = (n: V, k: number, seed: number): V => { if (!k) return n; const e = .02, f = (p: V) => fbm3(seed, p[0] * 3, p[1] * 3, p[2] * 3, 4), h = f(n); return norm(add(n, [f([n[0] + e, n[1], n[2]]) - h, f([n[0], n[1] + e, n[2]]) - h, f([n[0], n[1], n[2] + e]) - h], -k / e)); };
 
-/** Land as a stored height map, kept in memory once; z up. */
 export interface Land { size: number; n: number; h: Float32Array; at(x: number, y: number): number; slope(x: number, y: number): V }
 export function land(seed: number, size: number, height: (x: number, y: number) => number, n = 768): Land { const h = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = height((i / (n - 1) - .5) * size, (j / (n - 1) - .5) * size); void seed;
   const at = (x: number, y: number) => { const u = Math.min(Math.max((x / size + .5) * (n - 1), 0), n - 1.001), v = Math.min(Math.max((y / size + .5) * (n - 1), 0), n - 1.001), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, o = j * n + i; return (h[o]! * (1 - f) + h[o + 1]! * f) * (1 - g) + (h[o + n]! * (1 - f) + h[o + n + 1]! * f) * g; };

@@ -2,17 +2,17 @@ import { expect, it, vi } from 'vitest';
 import { CELLS, direction, faceOf, nodeAt } from '../../../../src/core/math/cube';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
 import { ItemIndex } from '../../../../src/engine/things/items';
-import { Jobs, PERHAPS_PX, type JobSource } from '../../../../src/engine/jobs';
-import type { AnyKind } from '../../../../src/engine/kind';
-import { inCell, placing, Placer, type NearGround } from '../../../../src/engine/place';
+import { Jobs, PERHAPS_PX, type JobSource } from '../../../../src/engine/jobs/queue';
+import type { AnyKind } from '../../../../src/engine/things/kind';
+import { inCell, placing, Placer, type NearGround } from '../../../../src/engine/things/place';
 import { drawnHeight, holdPage } from '../../../../src/kinds/planet/land/ground/held';
 import type { GroundView } from '../../../../src/kinds/planet/land/ground/ask';
 import type { PageMaker } from '../../../../src/kinds/planet/land/page/maker';
 import { samplePatch, type Patch } from '../../../../src/kinds/planet/land/ground/patch';
 import { makePage } from '../../../../src/kinds/planet/land/page/index';
 import { world } from '../../../../src/kinds/planet/land/ground/relief';
-import { clumps, within, type Pt } from '../../../../src/makers/flora/sites/causes/points';
-import { FlatGround, SIDE } from '../../../../src/session/bare/ground';
+import { clumps, within, type SitePoint } from '../../../../src/makers/flora/sites/causes/points';
+import { FlatGround, SIDE } from '../../../../src/session/things/ground';
 
 const later = () => new Promise(r => setImmediate(r));
 
@@ -87,7 +87,7 @@ it('stands on the ground that a patch draws, and a patch does not take the place
 it('throws the same young into the ground that is wanted as if all of them were asked for', () => {
   const box = [40, -30, 90, 25] as const, all = [-100, -100, 160, 160] as const;
   for (const [kids, wideM] of [[4.5, 5], [7, 12]] as const) {
-    const inBox = (p: Pt) => p.x >= box[0] && p.y >= box[1] && p.x < box[2] && p.y < box[3];
+    const inBox = (p: SitePoint) => p.x >= box[0] && p.y >= box[1] && p.x < box[2] && p.y < box[3];
     const whole = [...clumps(7, 3, .05, kids, wideM, ...all)].filter(inBox);
     expect(whole.length).toBeGreaterThan(50);
     expect([...clumps(7, 3, .05, kids, wideM, ...all, within(box))]).toEqual(whole);

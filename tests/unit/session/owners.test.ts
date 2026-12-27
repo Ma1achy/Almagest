@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../src/core/camera/state';
 import { DEBUG } from '../../../src/engine/config/debug-overlay';
-import { workerCrew, type CrewCall } from '../../../src/engine/crew';
-import { Jobs } from '../../../src/engine/jobs';
+import { workerCrew, type CrewCall } from '../../../src/engine/jobs/crew';
+import { Jobs } from '../../../src/engine/jobs/queue';
 import { ownerBytes } from '../../../src/engine/memory/owner-bytes';
 import { BareSelection } from '../../../src/session/selection';
 import { openWeb } from '../engine/web/open';

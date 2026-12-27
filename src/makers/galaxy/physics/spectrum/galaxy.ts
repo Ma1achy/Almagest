@@ -16,17 +16,10 @@ import { freeFreeEmissivity, freeFreeOpacity } from './freefree';
 import { CMB, DUST_BETA, dustOptics, gasCrossSection, photonPairOpacity, type PhotonField } from './opacity';
 import { HALO_GAS, XRB, dustTail, hotGasContinuum, spinningDust, xrayBinarySpectrum } from './sources';
 
-// The integrated spectrum of a galaxy from 100 kHz radio to 1e18 eV, on the
-// CPU: a check on the emission and absorption functions, not a renderer. The
-// gas and stars are the scene's own (gas field, stellar budget); the cosmic
-// rays, field and hot gas, which the scene does not hold yet, are the
-// parameters below. The disc is azimuthally averaged and each annulus is a
-// slab, so this gives totals to tens of per cent, not a picture.
 
 export interface CosmicRayDisc {
   /** e-fold of the cosmic-ray density between 4 kpc and the Sun, kpc; flat inside 4 kpc. */
   rScale: number;
-  /** The same outside the Sun. Infinity is flat out to rMax. */
   rScaleOuter: number;
   /** Half-height of the halo the particles fill, kpc; density falls linearly to zero there. */
   halo: number;
@@ -47,7 +40,6 @@ export const MW_COSMIC_RAYS: CosmicRayDisc = { rScale: 6, rScaleOuter: Infinity,
 
 const R0 = MILKY_WAY.r0Kpc;
 const L_SUN = 3.828e33;
-/** L_nu of one solar r-band luminosity in the SED table's flux unit. */
 const SOLAR_LNU = 4 * Math.PI * (10 * PC) ** 2 * 3.631e-20 * 10 ** (-0.4 * 4.65);
 const Z_SUN = sed.grids.log10_z_solar.indexOf(0);
 const lnUm = sed.scrubber.wavelength_um.map(Math.log);
@@ -80,14 +72,12 @@ function dustLnu(nu: number, u: number) {
   return at(Math.log(1000)) * dustTail(nu, nuOfUm(1000), 18 * 10 ** (lu / 5.7), DUST_BETA);
 }
 
-/** Escaping fraction of light made uniformly in a slab of face-on depth tau (both faces). */
 export function slabEscape(tau: number) {
   if (tau < 1e-6) return 1;
   let s = 0;
   for (let i = 0; i < 24; i++) { const mu = (i + 0.5) / 24; s += mu * -Math.expm1(-tau / mu); }
   return s / 24 / tau;
 }
-/** Transmission of a slab to light from an isotropic halo, half of which lies behind it. */
 function haloEscape(tau: number) {
   if (tau < 1e-6) return 1;
   let s = 0;
@@ -101,13 +91,11 @@ export interface GalaxySpectrum {
   nu: number[];
   /** nu L_nu that leaves the galaxy, erg/s, per component. */
   power: Record<Component, number[]>;
-  /** The same before absorption inside it. */
   intrinsic: Record<Component, number[]>;
   budget: Record<string, number>;
 }
 
 export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr = MW_COSMIC_RAYS,
-  /** 4 pi j_nu / (n_e n_H) of the hot gas: continuum alone unless an ElementEmissivity is given. */
   hot = (nu: number) => hotGasContinuum(nu, HALO_GAS.T)): GalaxySpectrum {
   const ctx = buildGalaxyStructureContext(params), gas = ctx.gas;
   const k = gas?.kpcPerUnit ?? params.kpcPerUnit ?? MILKY_WAY.thinDisc.scaleLengthKpc / SCENE_RD;
@@ -128,8 +116,6 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
   const starTotal = sum((q) => q.star), youngTotal = sum((q) => q.young);
   const youngShare = (q: typeof rings[number]) => youngTotal > 0 ? q.young / youngTotal : 0;
 
-  // Stars: the scene's old and disc light, and its star-formation rate
-  // continued at the present value over the last 126 Myr.
   const b = stellarBudget(params), lr = params.intrinsicLum1e6LsunR * 1e6;
   const ages = sed.grids.log10_age_yr, ml = sed.grids.mass_to_light_r_solar[Z_SUN]!, last = ages.indexOf(8.1);
   const old = (nu: number) => lr * (b.bulgeLight * stellarLnu(nu, ages.indexOf(10)) +
@@ -143,7 +129,6 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
     return s;
   };
 
-  // Dust: what each annulus absorbs, it re-emits.
   const absTau = (nu: number, tau: number) => { const d = dustOptics(nu); return tau * d.k * Math.sqrt((1 - d.albedo) * (1 - d.albedo * d.g)); };
   const grid = Array.from({ length: 90 }, (_, i) => nuOfUm(0.0913 * (30 / 0.0913) ** (i / 89)));
   const dLn = Math.log(grid[0]! / grid[1]!);
@@ -153,20 +138,17 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
     grid.forEach((nu, i) => {
       p += dLn * nu * (oldGrid[i]! * q.star / starTotal + youngGrid[i]! * youngShare(q)) * (1 - slabEscape(absTau(nu, q.tau)));
     });
-    // Heating per hydrogen of the dust (tau_V / N_H = 4.9e-22 cm^2) over DL07's 4.47e-24 erg/s at U = 1.
+    // source: DL07 (4.47e-24 erg/s at U=1; tau_V/N_H = 4.9e-22 cm^2)
     return { p, u: q.tau > 0 ? p / (q.tau / 4.9e-22 * q.cm2) / 4.47e-24 : 1 };
   });
   const absorbed = heated.reduce((s, h) => s + h.p, 0);
 
-  // Ionised gas: the photons the scene's gas takes up.
   const Te = 8000, q0 = sfr * ABSORBED_PER_SFR;
-  const emTotal = q0 / alphaB(Te);   // int n_e n_i dV
+  const emTotal = q0 / alphaB(Te);
   const emColumn = (q: typeof rings[number]) => emTotal * youngShare(q) / q.cm2;
 
-  // Hot gas: a layer of the local emission measure over the disc's inner 10 kpc (both faces).
   const hotEm = 2 * HALO_GAS.em * PC * Math.PI * (10 * KPC) ** 2;
 
-  // Cosmic rays: volume integrals of the density, field energy and radiation.
   const lum = { star: integrateLog(old, 3e13, 3e15) + integrateLog(young, 3e13, 3.2e15), dust: absorbed };
   const field = (r: number, z: number, w: number[]) => {
     let s = 0;
@@ -197,7 +179,6 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
       const gasTau = q.hi * gasCrossSection(nu, { h2: 0, hii: 0, oh: 8.69 }).total + q.h2 * gasCrossSection(nu, { h2: 1, hii: 0, oh: 8.69 }).total;
       return { dust: absTau(nu, q.tau), gas: gasTau, ff: emColumn(q) * freeFreeOpacity(nu, Te) };
     });
-    // Path through the galaxy against pairs on the CMB, about 10 kpc.
     const vac = Math.exp(-10 * KPC * photonPairOpacity(nu, CMB));
     const put = (c: Component, lnu: (i: number) => number, esc: (i: number) => number) => {
       let a = 0, t = 0;
@@ -213,7 +194,6 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
     put('hot', (i) => i ? 0 : hot(nu) * hotEm, () => 1);
     const syn = new Float64Array(nR);
     if (nu < 1e19) {
-      // Emissivity on a small grid of field strength, then summed over the halo.
       const bs = [1, 2, 4, 6, 8, 11, 16].map((x) => x * 1e-6), js = bs.map((x) => Math.log(Math.max(synchrotronEmissivity(nu, x, 0.01), 1e-300)));
       const lb = bs.map(Math.log);
       for (const s of sync) syn[s.tau]! += s.v * Math.exp(lerpAt(lb, js, Math.log(s.b)));
@@ -234,7 +214,6 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
   } };
 }
 
-/** int L_nu d nu of components between two frequencies, on the spectrum's own (log) grid. */
 export function bandPower(s: GalaxySpectrum, comps: readonly Component[], lo: number, hi: number, which: 'power' | 'intrinsic' = 'power') {
   let t = 0;
   for (let i = 1; i < s.nu.length; i++) {

@@ -1,7 +1,7 @@
-import { selectView, whenLeft } from '../../engine/view-choice';
+import { selectView, whenLeft } from '../../engine/views/view-choice';
 import { chooseFields, fieldList, findFields, MOST_FIELDS, sciences, type ListedField } from '../../search/field/list';
 import { scales } from '../../search/field';
-import type { ViewHost } from '../../engine/view-choice';
+import type { ViewHost } from '../../engine/views/view-choice';
 
 const row = (f: ListedField) => `${f.id}  ${f.name}${f.unit ? ' (' + f.unit + ')' : ''}  ${f.scale}, ${f.science}${f.why ? '  not in yet: ' + f.why : ''}`;
 
@@ -13,7 +13,6 @@ export function showFields(session: ViewHost, words: string) {
   return choice;
 }
 
-/** `/view fields <words>` lists the register; `/view field <id>,<id> [side|height]` shows up to six on the bare picture. */
 export function fieldCommand(e: { session: ViewHost; changed(): void }, args: string): string {
   const [verb = '', ...rest] = args.trim().split(/\s+/), words = rest.join(' ');
   if (verb.toLowerCase() === 'fields') {

@@ -1,24 +1,19 @@
-// Fills the camera's air table, ten wavelengths at a time, from planet-atmospheres' solved light. Once a frame, whatever the picture's size.
 // #import ./common.wgsl
 // #import ./air-common.wgsl
-@group(1) @binding(0) var<storage, read> A: array<f32>;     // the solver's tables as exported, header first
+@group(1) @binding(0) var<storage, read> A: array<f32>;
 @group(1) @binding(1) var o_smooth: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(2) var o_peak: texture_storage_3d<rgba16float, write>;
 @group(1) @binding(3) var o_through: texture_storage_3d<rgba16float, write>;
-// offsets, filled by the host: r, at, ax, th, rgb*E, E*rgb inverse sum, first wavelength block, stride, and inside a block: ext, sca, g3, comp, tau, M, phase
 @group(1) @binding(4) var<uniform> O: array<vec4u, 5>;
 fn seek(base: u32, n: u32, x: f32) -> vec2f { var lo = 0u; var hi = n - 1u; for (; hi - lo > 1u;) { let m = (lo + hi) >> 1u; if (A[base + m] <= x) { lo = m; } else { hi = m; } } return vec2f(f32(lo), clamp((x - A[base + lo]) / (A[base + hi] - A[base + lo]), 0.0, 1.0)); }
 @compute @workgroup_size(8, 8) fn fill(@builtin(global_invocation_id) id: vec3u) {
   let dim = textureDimensions(o_smooth); if (id.x >= dim.x || id.y >= dim.y) { return; }
   let R = P.eye.w; let half_v = dim.y / 2u; let sky = id.y >= half_v; let v = (f32(id.y % half_v)) / f32(half_v - 1u); let r = R + P.fwd.w; let above = P.fwd.w > P.star.w;
-  // direction: angle from straight down, set from how far the ray passes from the centre
   let rt = R + P.star.w; var s: f32; var c: f32;
   if (above) { let b = select(R * (1.0 - v * v), R + (rt - R) * v * v * 0.99999, sky); s = b / r; c = -sqrt(max(1.0 - s * s, 0.0)); }
   else { let h = sqrt(max(P.fwd.w * (P.fwd.w + 2.0 * R), 0.0)) / r; if (sky) { c = -h + v * v * (1.0 + h); } else { c = -h - v * v * (1.0 - h); } s = sqrt(max(1.0 - c * c, 0.0)); }
-  // azimuth from the star, denser near it
   let u = f32(id.x) / f32(dim.x - 1u); let az = PI * u * u * (3.0 - 2.0 * u);
   let up = vec3f(0.0, 0.0, 1.0); let ms0 = P.star.z; let ss = sqrt(max(1.0 - ms0 * ms0, 0.0));
-  // plane geometry: star in the x-z plane
   let d = vec3f(s * cos(az), s * sin(az), c); let l = vec3f(ss, 0.0, ms0); let cs = dot(d, l); let o = vec3f(0.0, 0.0, P.fwd.w);
   let b = r * s; let od = r * c; let da = sqrt(max((rt - b) * (rt + b), 0.0)); var t0 = max(-od - da, 0.0); var t1 = -od + da;
   if (!sky) { if (P.fwd.w < 2000.0) { let q = sqrt(max(od * od - P.fwd.w * (P.fwd.w + 2.0 * R), 0.0)); t1 = P.fwd.w * (P.fwd.w + 2.0 * R) / max(-od + q, 1e-6); } else { t1 = -od - sqrt(max((R - b) * (R + b), 0.0)); } }

@@ -29,18 +29,13 @@ const f = Math.fround;
 
 export const INSTANCE_WORDS = 8;
 
-/** The view's dust culls: the uniform and the projected points they test against. */
 export interface CullsDesc {
   c: Record<string, number>;
-  /** projected scene points, plate units, 2 per point (compute/ribbons.wgsl `project_points`) */
   points: Float32Array;
-  /** per carving segment: the index of its first point (the second follows it) */
   carve: Uint32Array;
-  /** the scene's noise field (the wobble's) */
   noise?: NoiseField | null;
 }
 
-/** No culls, no wobble. */
 export function noCulls(key = 0): CullsDesc {
   return {
     c: {
@@ -62,7 +57,6 @@ export function noCulls(key = 0): CullsDesc {
   };
 }
 
-/** `nearDust` (app23.js:L214–220): within the carving width of any carving segment. */
 export function nearCarve(qx: number, qy: number, C: CullsDesc): boolean {
   const P = C.points;
   const w2 = C.c.carve_w2 ?? 0;
@@ -82,7 +76,6 @@ export function nearCarve(qx: number, qy: number, C: CullsDesc): boolean {
   return false;
 }
 
-/** `inLane` (app23.js:L196–198): within the lane radius of any lane point. */
 export function inLane(qx: number, qy: number, C: CullsDesc): boolean {
   const P = C.points;
   const r2 = C.c.lane_r2 ?? 0;
@@ -96,18 +89,13 @@ export function inLane(qx: number, qy: number, C: CullsDesc): boolean {
   return false;
 }
 
-/**
- * The reference's `dustTau(p, c)` (app23.js:L145–152): the path length through the slab |z| < 0.06
- * along the line of sight, capped at 6, times 9 · dust · exp(−R / 1.6), zero beyond R 3.2.
- */
-/** The galaxy's own perspective factor for a view-frame depth (ADR 0084): exactly 1 when `persp` is 0. */
+// source: app23.js:L145–152
 export function perspK(V: ViewDesc, depth: number): number {
   const p = V.persp ?? 0;
   if (p === 0) return 1;
   return f(1 / Math.max(f(1 - f(depth * Math.abs(p))), f(0.3)));
 }
 
-/** The marks' shrink as the view zooms out (ADR 0084): 1 at zoom 1 and above, and with `persp` 0. */
 export function perspZoom(V: ViewDesc): number {
   if ((V.persp ?? 0) === 0) return 1;
   return Math.min(1, f(Math.pow(f((V.scale ?? 84) / f(84)), f(0.35))));
@@ -148,7 +136,6 @@ export function inclKeep(ci: number, bulge: boolean): number {
   return f(f(f(f(1) - f(Math.exp(-x))) / x) / f(0.83195));
 }
 
-/** Projects sample `i`; writes its instance to `inst` and returns its class (or NONE). */
 export function projectSample(
   i: number,
   V: ViewDesc,
@@ -172,10 +159,6 @@ export function projectSample(
     const tau = dustTau(x, y, z, ci, V.dust ?? 0);
     if ((sf[o + 7] ?? 0) > Math.max(f(Math.exp(-tau)), C.c.tau_floor ?? 0)) return Cls.none;
   }
-  // `spiralLit` (ADR 0130): the light lost to inclination, T, is shared between fewer marks (kept
-  // with T^0.5), smaller ones and paler ones. A sprite's size takes T^0.125 (area T^0.25) and its
-  // alpha T^0.25; a drawn star, whose alpha word is its pen scale, takes T^0.25 in size (area
-  // T^0.5). Either way count × area × alpha falls as T.
   let dimSize = 1;
   let dimAlpha = 1;
   if ((C.c.incl_dim ?? 0) > 0 && flags & (SampleFlag.dimDisc | SampleFlag.dimBulge)) {
@@ -228,8 +211,6 @@ export function projectSample(
   const size = f((sf[o + 5] ?? 0) * dimSize);
   const rot = sf[o + 6] ?? 0;
   if (cls === Cls.rstar) {
-    // a drawn star (M7): the hand wobble acts on each point of the drawing (vector-expand), not
-    // on its centre (a vector mark, app23.js:L171); the size grows with the zoom, `ZL` (L183)
     const pd = C.c.pen_dot ?? 1;
     const zl = f(Math.pow(f(sc / f(84)), f(0.45)));
     const sz = Math.max(f(f(3.2) * pd), Math.min(f(f(f(20) * pd) * zl), f(f(size * pk) * zl)));
@@ -253,7 +234,6 @@ export function projectSample(
   instF[io] = wx;
   instF[io + 1] = wy;
   instU[io + 2] = su[o + 4] ?? 0;
-  // a dot's tint rides in its alpha: 1 + 2 · tint (ADR 0091)
   instF[io + 3] = f(dimAlpha + f(2 * ((flags >>> 13) & 15)));
   const c = cosF(rot);
   const s = sinF(rot);
@@ -265,10 +245,6 @@ export function projectSample(
   return cls;
 }
 
-/**
- * Runs the kernel over every sample. `extra` slots follow the samples in the instance and class
- * buffers, for the marks of stars and artefacts (./star-marks.ts); they start as class NONE.
- */
 export function runProject(
   V: ViewDesc,
   samples: { f32: Float32Array; u32: Uint32Array; n: number },

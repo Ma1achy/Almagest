@@ -1,6 +1,5 @@
-//! How long the levels of a skin take, and how far they lie from one grown fine at once: levels RECORD_DIR NAME
 use fauna::body::{m::V, mesh::Mesh, *}; use std::{collections::HashMap, time::Instant};
-fn off(a: &Mesh, b: &Mesh) -> (f32, f32, f32) { // from points of a to the planes of b near them
+fn off(a: &Mesh, b: &Mesh) -> (f32, f32, f32) {
     let h = 0.02; let mut g: HashMap<(i32, i32, i32), Vec<u32>> = HashMap::new(); let c = |p: V| ((p.0 / h).floor() as i32, (p.1 / h).floor() as i32, (p.2 / h).floor() as i32); for (i, p) in b.p.iter().enumerate() { g.entry(c(*p)).or_default().push(i as u32); }
     let mut d: Vec<f32> = a.p.iter().map(|p| { let k = c(*p); let mut best = (9.0f32, 0u32); for x in -1..=1 { for y in -1..=1 { for z in -1..=1 { if let Some(l) = g.get(&(k.0 + x, k.1 + y, k.2 + z)) { for &i in l { let e = (b.p[i as usize] - *p).len(); if e < best.0 { best = (e, i); } } } } } } if best.0 > 1.0 { return h; } (b.p[best.1 as usize] - *p).dot(b.n[best.1 as usize]).abs() }).collect(); d.sort_by(|a, b| a.total_cmp(b)); let n = d.len(); (d[n / 2], d[n * 95 / 100], d[n * 999 / 1000]) }
 fn main() { let a: Vec<String> = std::env::args().collect(); let find = |n: &str| std::fs::read_to_string(format!("{}/{n}.body", a[1])).unwrap(); let t = Instant::now(); let b = Body::grow(&find(&a[2]), &find, Who { seed: 7, ..Who::default() }); println!("body {:.2} s", t.elapsed().as_secs_f32());

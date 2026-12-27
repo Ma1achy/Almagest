@@ -1,23 +1,17 @@
-/** The old sea as the plan of the wave passes (kinds/planet/sea/pass.ts): its own bands, strengths and amplitudes (makers/sea/core/src/tiles.rs), made in a worker. */
-import type { SeaPlan } from '../../kinds/planet/sea/pass';
+import type { SeaPlan } from '../../kinds/planet/sea/plan';
 import { half, whole } from '../../kinds/planet/data';
 import { answer, planOf, seaCore, type Core } from './core';
 
-/** Tiles of 256 by 256 in five bands down to 12 mm, as its `Plan`; that has 512, twice what the pass's transform holds. */
 export const CELLS = 256, BANDS = 5, FINEST_M = 0.012, WINDS = 161;
-export interface Made { bands: SeaPlan['bands']; amp: Float32Array<ArrayBuffer>; table: Float32Array<ArrayBuffer>; /** How the patches of each band lie. */ lie: Float32Array<ArrayBuffer>; height: number; choppy: number; /** Wave number of the highest waves, 1/m. */ peak: number; /** Height variance of each band, m2, at the wind it is made for. */ tall: number[] }
-/** What a sea is grown from. The wind is the one it is made for; `table` holds how strong each band is at others. */
+export interface Made { bands: SeaPlan['bands']; amp: Float32Array<ArrayBuffer>; table: Float32Array<ArrayBuffer>;   lie: Float32Array<ArrayBuffer>; height: number; choppy: number; /** Wave number of the highest waves, 1/m. */ peak: number; /** Height variance of each band, m2, at the wind it is made for. */ tall: number[] }
 export interface Asked { gravity: number; wind: number; fetchM: number; hours: number; depthM: number; seed: number }
 export function make(c: Core, q: Asked, cells = CELLS, bands = BANDS, finest = FINEST_M): Made {
   c.sea(q.gravity, q.wind, 0, q.fetchM, q.hours, q.depthM, q.seed, cells, bands, finest); c.fill(0); const p = planOf(c), amp = new Float32Array(bands * cells * cells * 2), table = new Float32Array(WINDS * (bands + 1)), lie = new Float32Array(bands * 4 * 256 * 256);
   p.bands.forEach((b, i) => { amp.set(b.amplitudes, i * cells * cells * 2); table.set(b.strength, i * WINDS); lie.set(b.patches, i * 4 * 256 * 256); }); table.set(p.finer, bands * WINDS);
   return { bands: p.bands.map(b => ({ L: b.side, k0: b.first, S: b.patch, quick: b.quick, up: b.along, side: b.across, swell: b.swell, seed: b.seed })), amp, table, lie, height: p.height, choppy: p.choppy, peak: p.peak, tall: p.bands.map(b => b.amplitudes.reduce((s, x) => s + x * x, 0) / 4) };
 }
-/** In a worker: the page does not stand still for it. */
 export const madeHere = (q: Asked): Made => seaCore.ask(c => make(c, q));
 
-/** The sheet that foam opens in (makers/sea/core/water/src/foam.rs), as squares of 256 for a texture of half numbers: sixteen with the map, 4 by 4, each with its smaller copies down to 8 cells; and one with the
- * copies smaller than that side by side. Of a cell: its hidden number, the spread of it over the cell, lumps, and what the first left over. `level`: 27 footprints by 33 shares. */
 export interface Sheet { level: Float32Array<ArrayBuffer>; squares: Uint16Array<ArrayBuffer>[] }
 export const SHEET_SQUARES = 17;
 export function sheet(c: Core): Sheet {

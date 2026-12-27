@@ -1,11 +1,3 @@
-/**
- * The bank of words. For every kind of fact, shapes to say it. A shape may state its fact and nothing else: no praise, no guess, no cause that the
- * record does not give (causes stand in CAUSE and are only said when the fact carries one).
- *
- * p: place in the small thought: 0 what one sees, 1 what it is, 2 what follows.   v: after a subject ("weighs {kg|mass}").
- * s: whole sentences ({It} becomes the name or a pronoun).   w: after "with".   t: the traveller's, to a "you".   l: the log's, without a subject.
- * [n=1] or [c<0,m>2] before a shape: only then. {x|f}: value x through `f` of numbers.ts; {n#leg}: count and noun.
- */
 export interface Say { p: 0 | 1 | 2; v?: string[]; s?: string[]; w?: string[]; t?: string[]; l: string[] }
 type Bank = Record<string, Say>;
 
@@ -299,10 +291,6 @@ const PEOPLE: Bank = {
 };
 export const BANK: Bank = { ...SYSTEM, ...WORLD, ...LIFE, ...PEOPLE };
 
-/**
- * A fact and its cause in one breath, written for each pair, since "because" between two ready clauses sounds like a machine. Values of both may be used.
- * Every pair that a record can hold must be here (tested).
- */
 export const CAUSED: Record<string, string[]> = {
   'warmth+thick-air': ['The air is {bar|num} times as heavy as ours and holds the warmth in: {c|degrees} on the mean.', '{It} is warmer than its sunlight would make it. The thick air keeps the heat, and the mean is {c|degrees}.', 'So much air lets little warmth out. The mean is {c|degrees}.'],
   'warmth+sunlight': ['[earths>1.15] With {earths|num} times our sunlight, {it} has a mean of {c|degrees}.', '[earths<0.87] Only {earths|share} of our sunlight gets this far, and the mean is {c|degrees}.', '[earths>=0.87,earths<=1.15] It gets about our share of sunlight, and has a mean of {c|degrees}.', '[earths>1.15] The sun is strong here, {earths|num} times what we get. The mean is {c|degrees}.', '[earths<0.87] The sun is weak here. The mean is {c|degrees}.', 'The mean is {c|degrees}.'],

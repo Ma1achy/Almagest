@@ -1,8 +1,6 @@
-/** Materials of the old makers that draw through living-ground's tracer, as dress.wgsl reads them: OLD_MAT words each, laid one after another. */
 import type { LaidMaterial } from '../scene';
 
 export const OLD_MAT = 24;
-/** Where a material's warmth lies: its last four words. */
 const OLD_WARM = 20;
 export function packOld(m: LaidMaterial): number[] {
   const warm = m.warm ?? [0, 0, 0, 0];

@@ -1,15 +1,12 @@
-// A made thing: triangles as its maker laid them (src/makers/made/core), found again by their place in the pool, so that the skin gets the point, the sheet and the face as the maker's own tracer had them.
 fn made_f(o: u32) -> f32 { return bitcast<f32>(pool[o]); }
 fn made_v(o: u32) -> vec3f { return vec3f(made_f(o), made_f(o + 1u), made_f(o + 2u)); }
 
-// Where a point of the shape lies on the item's axes, and the way back: its axes may carry a size.
 struct Spot { x: vec3f, y: vec3f, z: vec3f, at: vec3f }
 fn made_spot(piece: u32) -> Spot { return Spot(made_v(piece + SPOT_X), made_v(piece + SPOT_Y), made_v(piece + SPOT_Z), made_v(piece + SPOT_AT)); }
 fn made_put(s: Spot, p: vec3f) -> vec3f { return s.x * p.x + s.y * p.y + s.z * p.z; }
 fn made_back(s: Spot, p: vec3f) -> vec3f { return vec3f(dot(cross(s.y, s.z), p), dot(cross(s.z, s.x), p), dot(cross(s.x, s.y), p)) / dot(s.x, cross(s.y, s.z)); }
 fn made_side(s: Spot, n: vec3f) -> vec3f { return normalize((cross(s.y, s.z) * n.x + cross(s.z, s.x) * n.y + cross(s.x, s.y) * n.z) * sign(dot(s.x, cross(s.y, s.z)))); }
 
-// A part that turns after the sun (its axis is a unit vector): cosine and sine from how it was built to where the sun stands now. With the sun on the axis it rests. Or one that turns by the clock, TURN_WAY on from how it was built.
 fn made_after(it: Head) -> vec2f {
   if (pool[it.row + TURNS] == 0u) { return vec2f(1.0, 0.0); }
   if (pool[it.row + TURNS] == 2u) { let way = made_f(it.row + TURN_WAY); return vec2f(cos(way), sin(way)); }
@@ -28,7 +25,6 @@ fn made_still(it: Head, piece: u32, v: u32) -> Vertex {
   let s = made_spot(piece);
   let which = (piece - it.pieces) / PIECE_WORDS;
   if (it.level == 0u) {
-    // Its box, in the stuff it is mostly of.
     let face = v / 6u; let c = v % 6u; let far = 2.0 * f32(face & 1u) - 1.0;
     let a = select(-1.0, 1.0, c == 1u || c == 2u || c == 4u); let b = select(-1.0, 1.0, c == 2u || c == 4u || c == 5u);
     var q = vec3f(far, a, b); var n = vec3f(far, 0.0, 0.0);
@@ -55,7 +51,6 @@ fn made_light(glow: vec2f) -> vec2f { return select(vec2f(0.0), vec2f(glow.y, gl
 fn made_thing_matter(it: Head, seen: Hit, fp: f32) -> Matter {
   var h = seen; var eye = -vec3f(dot(it.at, it.x), dot(it.at, it.y), dot(it.at, it.z));
   if (pool[it.row + TURNS] == 0u) { return made_built(it, h, fp, eye); }
-  // Asked where it was built, with the eye turned back; the side it shows is turned with it.
   let k = made_after(it); let back = vec2f(k.x, -k.y); let axis = made_v(it.row + TURN_AXIS); let at = made_v(it.row + TURN_AT);
   h.p = at + made_about(axis, back, h.p - at); h.n = made_about(axis, back, h.n); eye = at + made_about(axis, back, eye - at);
   var m = made_built(it, h, fp, eye); m.n = made_about(axis, k, m.n);
@@ -89,13 +84,11 @@ fn made_built(it: Head, h: Hit, fp: f32, eye: vec3f) -> Matter {
   for (var i = 0u; i < 8u; i++) { let c = piece + SPOT_CELLS + 26u + 2u * i; own.vein[i] = Big(pool[c], made_f(c + 1u)); }
   let which = pool[o + 18u]; let local = (q0 + e1 * u + e2 * w) * size;
   var k = made_skin(row, which, own, local, (a + d1 * u + d2 * w) * size, tu, tv, ng, n, fp);
-  // Dust of the ground, thickest at the foot.
   let dirt = made_f(row + BOX_DIRT); let kind = pool[row + MADE_STUFF + 24u * which]; let pat = kind & 63u;
   if (dirt > 0.0 && k.dust < 0.5 && (kind & 256u) == 0u && pat != 2u && pat != 12u) {
     let c = clamp(0.85 * exp(-max(local.z, 0.0) / dirt) + 0.16 + 0.22 * made_fbm(local * 2.3, 5u, 0.6, fp * 2.3, 97u) + 0.25 * max(ng.z, 0.0), 0.0, 0.94);
     let g = made_dye(row, MADE_REGO); k.rho = mix(k.rho, g, c); k.f0 = k.f0 * (1.0 - c) + 0.01 * c; k.rough = mix(k.rough, 0.95, c); if (k.metal > 0.5 && c > 0.5) { k.metal = 0.0; k.rho = g; }
   }
-  // A rod or edge under a pixel wide shows all its slopes at once: its gloss is spread.
   let slim = length(flat_) / sqrt(max(d11, max(d22, dot(e3, e3)))) * size; let thin = fp / max(slim * 3.0, 1e-9);
   if (thin > 0.3 && smooth_ > 1e-6) { k.rough = max(k.rough, 0.75 * made_step(0.3, 1.5, thin)); }
   return made_matter(k, made_light(k.glow));

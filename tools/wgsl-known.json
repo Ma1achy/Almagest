@@ -1,5 +1,5 @@
 {
- "engine/kind.wgsl": "Reserved WGSL identifier 'out'",
+ "engine/shaders/kind.wgsl": "Reserved WGSL identifier 'out'",
  "engine/matter/light/pass.wgsl": "Reserved WGSL identifier 'out'",
  "kinds/beech-wood/draw.wgsl": "Reserved WGSL identifier 'out'",
  "kinds/fern/draw.wgsl": "Reserved WGSL identifier 'out'",

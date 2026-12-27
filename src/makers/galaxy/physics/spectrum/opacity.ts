@@ -5,15 +5,7 @@ import {
   ALPHA, C, EV, H, KB, MEC2, MEC2_EV, R_E, SIGMA_T, T_CMB, assertInDomain, evOfNu, umOfNu, type Basis,
 } from '../../../../core/light/spectrum-domain';
 
-// Extinction of the neutral and ionised medium from kilohertz to 1e20 eV.
-//
-// Two carriers, because the scene stores two: gas per hydrogen nucleus
-// (cm^2), and dust per unit tau_V. Between 0.0912 and 1000 um the dust is
-// exactly the renderer's grain table (makers/galaxy/physics/dust/grain.ts), so optical results do
-// not change. Free-free and plasma opacity live in freefree.ts because they
-// follow n_e^2, not a column.
 
-// ---------------------------------------------------------------- photoionisation
 
 type Fit = readonly [eTh: number, e0: number, s0: number, ya: number, p: number, yw: number, y0: number, y1: number];
 /** Verner et al. 1996 (ApJ 465, 487; arXiv:astro-ph/9601009) Table 1, Eq. 1; fitted to 50 keV. */
@@ -69,12 +61,6 @@ export function bethellBergin(eV: number, column: 0 | 1 | 2) {
   return 1e-24 * (r[k]! + r[k + 1]! * e + r[k + 2]! * e * e) / e ** 3;
 }
 
-/**
- * Metals in the gas phase per H nucleus at 12 + log(O/H) = oh on the
- * renderer's scale: the gas column less H2 + He. Held flat from 30 eV to the
- * hydrogen edge, where it is under 1 % of hydrogen, and E^-3 above 10 keV,
- * where Compton scattering takes over (extrapolated at both ends).
- */
 export function gasMetals(eV: number, oh = 8.69) {
   if (eV < VERNER.HI[0]) return 0;
   const e = Math.min(Math.max(eV, BB_LO), BB_HI);
@@ -82,7 +68,6 @@ export function gasMetals(eV: number, oh = 8.69) {
   return s * (eV > BB_HI ? (BB_HI / eV) ** 3 : 1) * 10 ** (oh + ISM_OFFSET - BB_OH);
 }
 
-// ---------------------------------------------------------------- electrons and nuclei
 
 /** Klein-Nishina total cross-section, cm^2. */
 export function kleinNishina(eV: number) {
@@ -92,7 +77,7 @@ export function kleinNishina(eV: number) {
   return 0.75 * SIGMA_T * ((1 + x) / x ** 3 * (2 * x * (1 + x) / (1 + 2 * x) - l) + l / (2 * x) - (1 + 3 * x) / (1 + 2 * x) ** 2);
 }
 
-/** Radiation lengths, g cm^-2 (Particle Data Group): the screened limit is sigma = 7 A / (9 N_A X0). */
+// source: Particle Data Group (g cm^-2)
 const PAIR = { H: { z: 1, x0: 63.04, a: 1.008 }, He: { z: 2, x0: 94.32, a: 4.0026 } } as const;
 
 /**
@@ -119,13 +104,10 @@ export function pairOnAtom(eV: number, atom: keyof typeof PAIR) {
   return bare / (1 + (bare / limit) ** 4) ** 0.25;
 }
 
-// ---------------------------------------------------------------- gas per hydrogen nucleus
 
 export interface GasState {
-  /** Shares of hydrogen nuclei in H2 and in H+; the rest is atomic. */
   h2: number;
   hii: number;
-  /** Total 12 + log(O/H), renderer scale. */
   oh: number;
 }
 export const ATOMIC: GasState = { h2: 0, hii: 0, oh: 8.69 };
@@ -156,7 +138,6 @@ export function gasCrossSection(nu: number, s: GasState = ATOMIC) {
   return { photo, scatter, pair, total, basis };
 }
 
-// ---------------------------------------------------------------- dust per unit tau_V
 
 const TAU_V_PER_H = table.cExtVPerH[0]!;
 const UM_LO = table.lambdaUm[0]!, UM_HI = table.lambdaUm[table.lambdaUm.length - 1]!;
@@ -179,7 +160,6 @@ function xrayG(keV: number) {
 
 export interface DustOptics { k: number; albedo: number; g: number; basis: Basis }
 
-/** Dust extinction over tau_V, albedo and asymmetry, at any frequency. */
 export function dustOptics(nu: number, rV = 3.1): DustOptics {
   assertInDomain(nu, 'dust optics');
   const um = umOfNu(nu);
@@ -197,16 +177,12 @@ export function dustOptics(nu: number, rV = 3.1): DustOptics {
   return { k, albedo: k > 0 ? sca / k : 0, g, basis: eV >= 800 && eV <= BB_HI ? 'theory' : 'extrapolated' };
 }
 
-// ---------------------------------------------------------------- photon-photon pairs
 
-/** Breit-Wheeler cross-section at centre-of-mass s = E eps (1 - cos) / (2 m^2 c^4). */
 export function breitWheeler(s: number) {
   if (s <= 1) return 0;
   const b2 = 1 - 1 / s, b = Math.sqrt(b2);
-  // (1 + b) / (1 - b) = (1 + b)^2 s keeps precision far above threshold.
   return 3 / 16 * SIGMA_T * (1 / s) * ((3 - b2 * b2) * Math.log((1 + b) ** 2 * s) - 2 * b * (2 - b2));
 }
-// phi(x) = int_1^x s sigma(s) ds, tabulated in ln x.
 const PHI_N = 1200, PHI_MAX = 60;
 const PHI = (() => {
   const t = new Float64Array(PHI_N + 1), h = PHI_MAX / PHI_N;
@@ -224,11 +200,7 @@ function phi(x: number) {
 export interface PhotonField { name: string; T: number; u: number }
 const A_RAD = 7.5657e-15;
 export const CMB: PhotonField = { name: 'CMB', T: T_CMB, u: A_RAD * T_CMB ** 4 };
-/**
- * Extragalactic background light as three diluted blackbodies: stars, warm
- * and cold dust, 24, 5 and 27 nW m^-2 sr^-1 (round values of direct counts).
- * Good to a factor of about 2; it matters only over tens of megaparsecs.
- */
+// source: ESTIMATE, round direct counts (24, 5, 27 nW m^-2 sr^-1)
 export const EBL: PhotonField[] = [[3500, 24], [250, 5], [24, 27]].map(([T, nW]) =>
   ({ name: 'EBL', T: T!, u: 4 * Math.PI / C * nW! * 1e-6 }));
 
@@ -238,7 +210,6 @@ export function photonPairOpacity(nu: number, field: PhotonField) {
   const e = H * nu, kT = KB * field.T;
   const eMin = MEC2 * MEC2 / e;
   if (eMin / kT > 600) return 0;
-  // (2 m^4 c^8 / E^2) int n(eps) / eps^2 phi(E eps / m^2 c^4) d eps.
   const norm = field.u / (A_RAD * field.T ** 4) * 8 * Math.PI / (H * C) ** 3;
   const lo = Math.log(eMin), hi = Math.log(Math.max(60 * kT, eMin * 1.0001) + eMin), n = 600, h = (hi - lo) / n;
   let s = 0;

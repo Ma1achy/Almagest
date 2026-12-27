@@ -2,7 +2,6 @@ import { atomsPerH, type Inventory } from '../../../universe/elements';
 import { solarPerH } from '../../../universe/time/solar';
 
 // source: stars-look-3 atmosphere.py, three donor groups by first ionisation potential.
-// Numeric inputs describe the original solar-scaled study.
 export function photosphere(input: Inventory | number) {
   if (typeof input === 'number') {
     const iron = 10 ** input;

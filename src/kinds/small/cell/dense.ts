@@ -1,18 +1,14 @@
-/**
- * Electron density seen through, nuclei, and the colours they are shown in (dense.py, quartz.py and the last steps of clip.py of cloud/inner-zoom). The projected density
- * of a round atom is a function of one distance, so an atom costs one table read a pixel. atoms.json is that branch's own: atoms solved there by atoms.py. Angstrom; fermi for nuclei.
- */
+// source: cloud/inner-zoom dense.py, quartz.py, clip.py, atoms.py; A, fm
 import atoms from '../atoms.json';
 import { Generator, blur, clip, gradient, interp, linspace, percentiles } from '../numpy';
 import type { Picture } from '../view/scope';
 
-export const EL = ['H', 'He', 'C', 'N', 'O', 'Na', 'Mg', 'Si', 'S', 'Cl', 'Fe'] as const;
-export type Element = (typeof EL)[number];
+export const ELEMENTS = ['H', 'He', 'C', 'N', 'O', 'Na', 'Mg', 'Si', 'S', 'Cl', 'Fe'] as const;
+export type Element = (typeof ELEMENTS)[number];
 export interface Atoms { E: Element[]; P: [number, number, number][] }
 
 const kept = new Map<Element, Float64Array>();
 const QLOG = linspace(Math.log(3e-5), Math.log(5.5), 220);
-/** The logarithm of the sum of an element's density along a line, by the line's distance from the middle. Electrons a square angstrom. */
 function table(e: Element): Float64Array {
   const had = kept.get(e); if (had) return had;
   const r = Float64Array.from(atoms.r), logR = r.map(Math.log), f = Float64Array.from(atoms[e].n, x => Math.log(Math.max(x, 1e-30))), z = [0, ...linspace(Math.log(1e-6), Math.log(6), 700).map(Math.exp)];
@@ -27,11 +23,9 @@ export const line = (t: Float64Array, d: number): number => {
   const x = Math.log(Math.max(d, 3e-5)), n = QLOG.length, a = QLOG[0]!, b = QLOG[n - 1]!;
   if (x > b) return Math.exp(-80);
   if (x <= a) return Math.exp(t[0]!);
-  // The points stand evenly.
   const i = Math.min(Math.floor((x - a) / (b - a) * (n - 1)), n - 2);
   return Math.exp(t[i]! + (t[i + 1]! - t[i]!) / (QLOG[i + 1]! - QLOG[i]!) * (x - QLOG[i]!));
 };
-/** Sum over atoms. eye > 0: seen from that height over z = 0, nearer atoms larger. fade: light lost by depth, 1/angstrom. cx, cy: the picture's middle. */
 export function project({ E, P }: Atoms, field: number, W: number, H: number, eye = 0, fade = 0, cx0 = 0, cy0 = 0, reach = 3.2): Float64Array {
   const out = new Float64Array(W * H), px = field / W;
   E.forEach((e, k) => {
@@ -47,7 +41,6 @@ export function project({ E, P }: Atoms, field: number, W: number, H: number, ey
 
 /** Charge number, then c, a, w of the three-parameter Fermi shape, fermi. */
 const NUC: Partial<Record<Element, readonly [number, number, number, number]>> = { O: [8, 2.608, 0.513, -0.051], Si: [14, 3.340, 0.580, -0.233], Mg: [12, 3.108, 0.607, -0.163], Na: [11, 2.90, 0.57, 0], C: [6, 2.355, 0.5224, -0.149] };
-/** Charge of a nucleus, e a cubic fermi, at r fermi. */
 export function nuclear(e: Element): (r: number) => number {
   if (e === 'H') { const k = Math.sqrt(12) / 0.8409; return r => k ** 3 / (8 * Math.PI) * Math.exp(-k * r); }
   const [Z, c, a, w] = NUC[e]!, f = (r: number) => Math.max((1 + w * r * r / (c * c)) / (1 + Math.exp(clip((r - c) / a, -60, 60))), 0), q = linspace(0, 14, 4001); let n = 0;
@@ -55,7 +48,6 @@ export function nuclear(e: Element): (r: number) => number {
   n *= q[1]! - q[0]!;
   return r => Z * f(r) / n;
 }
-/** Charge along the line of sight, field in fermi. */
 export function nucleus(e: Element, field: number, W: number, H: number, cx = 0, cy = 0): Float64Array {
   const f = nuclear(e), far = Math.hypot(Math.abs(cx) + 0.5 * field * (1 - 1 / W), Math.abs(cy) + 0.5 * field * (H - 1) / W), q = linspace(0, Math.max(far, 1) + 0.1, 500), z = linspace(0, 14, 1500);
   const t = q.map(d => { let s = 0; for (const v of z) s += f(Math.sqrt(d * d + v * v)); return 2 * s * (z[1]! - z[0]!); }), out = new Float64Array(W * H);
@@ -63,36 +55,28 @@ export function nucleus(e: Element, field: number, W: number, H: number, cx = 0,
   return out;
 }
 
-// ---- colours
-/** The usual brown scale of probe pictures: brightness is height, and only that. */
 export function warm(z: Float64Array): Float64Array {
   const o = new Float64Array(3 * z.length);
   z.forEach((v, i) => { const t = clip(v, 0, 1); o[3 * i] = clip(t * 1.75, 0, 1) ** 0.9; o[3 * i + 1] = clip(t * 1.15 - 0.08, 0, 1) ** 1.05; o[3 * i + 2] = clip(t * 1.25 - 0.42, 0, 1) ** 1.1; });
   return o;
 }
 const most = (a: Float64Array) => a.reduce((m, x) => Math.max(m, x), -Infinity);
-/** Density by lightness alone, dark to pale. */
 export function ink(d: Float64Array, top = most(d)): Float64Array {
   const o = new Float64Array(3 * d.length);
   d.forEach((v, i) => { const t = clip(v / top, 0, 1); o[3 * i] = 0.035 + 0.95 * t ** 1.12; o[3 * i + 1] = 0.05 + 0.92 * t ** 0.92; o[3 * i + 2] = 0.085 + 0.84 * t ** 0.74; });
   return o;
 }
-/** Density over many powers of ten: its logarithm over the least in the picture. */
 export function deepInk(a: Float64Array, sink = 1): Float64Array {
   const lo = percentiles(a, [0.5])[0]!, t = a.map(x => Math.log(Math.max(x, lo) / lo)), hi = Math.max(most(t), 0.06), k = Math.min(1, 0.82 + 0.4 * hi) * sink / hi;
   return ink(t.map(x => x * k), 1);
 }
-/** What the scanner adds: each line its own small offset, thermal noise, and a hint of the fast axis. */
 export function trace(z: Float64Array, w: number, h: number, noise: number, seed: number, slope = 0): Float64Array {
   const g = new Generator(seed), rows = Float64Array.from({ length: h }, () => noise * g.gauss()), heat = blur(Float64Array.from({ length: w * h }, () => noise * g.gauss()), w, h, 1), along = gradient(z, w, h)[1];
   return z.map((v, i) => v + rows[Math.floor(i / w)]! * 0.5 + heat[i]! * 1.8 + slope * along[i]!);
 }
 export function scale01(z: Float64Array): Float64Array { const [a, b] = percentiles(z, [1, 99.5]) as [number, number]; return z.map(v => (v - a) / (b - a + 1e-9) * 0.82 + 0.08); }
 
-/**
- * The atom in the middle and its nucleus, both in one picture (clip.py, drawn, under 0.4 angstrom): electrons by their logarithm; the nucleus a dot of its own light until it
- * is wider than a pixel, then its measured charge; the even mist of electrons sinks behind it. A: angstrom across.
- */
+// source: cloud/inner-zoom clip.py (drawn); Angstrom
 export function deep(all: Atoms, e: Element, A: number, W: number, H: number, cx = 0, cy = 0): Picture {
   const a = project(all, A, W, H, 0, 0, cx, cy), fm = A * 1e5, px = fm / W, s = clip((Math.log10(14) - Math.log10(A * 100)) / 0.9, 0, 1), on = s * s * (3 - 2 * s);
   if (on <= 0) return { w: W, h: H, a: deepInk(a) };
@@ -102,5 +86,4 @@ export function deep(all: Atoms, e: Element, A: number, W: number, H: number, cx
   const mist = deepInk(a, 1 - 0.72 * clip((Math.log10(1.4e4) - Math.log10(fm)) / 1.5, 0, 1)), dot = ink(n, 1);
   return { w: W, h: H, a: mist.map((x, i) => Math.max(x, dot[i]! * on)) };
 }
-/** Charge along the line through the middle. The old picture divided by the largest value in it, which is this one while the nucleus is in the picture. */
 const nuclearTop = (e: Element): number => { const f = nuclear(e), z = linspace(0, 14, 1500); return 2 * z.reduce((s, v) => s + f(v), 0) * (z[1]! - z[0]!); };

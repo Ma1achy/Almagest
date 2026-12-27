@@ -10,7 +10,6 @@ export interface OctreeDebug extends TreePicture {
   cursor: { x: number; y: number; text: string } | null;
 }
 
-/** The camera ray through screen pixel (sx, sy): eye, unit direction (world), footprint per unit distance (half resolution, as the march). */
 export function screenRay(cam: CameraState, sx: number, sy: number) {
   const r = cameraRotationMatrix(cam), f = cameraFocalPx(cam);
   const xv = (sx - 0.5 * cam.width) / f, yv = (sy - 0.5 * cam.height) / f;

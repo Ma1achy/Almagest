@@ -32,7 +32,6 @@ function density(web: Web) {
   return Float32Array.from(points);
 }
 
-/** The parts of a stream, and after the last of them what became of every tile. */
 export function* survey(sky: Sky, cone: Cone): Generator<FarEntries & { survey?: Survey }> {
   const trace: Trace = { asked: new Map(), made: new Set(), late: new Set(), missed: [], faint: [] };
   yield* sky.stream(cone, trace);

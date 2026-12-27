@@ -5,7 +5,7 @@ import { balance, solid } from '../../systems/bodies';
 import { Chance, clamp, ten } from '../../systems/chance';
 import { along, anomaly, orbitAxes, phaseOf, places } from '../../systems/orbits/orbit';
 import { BACK, ground } from '../../systems/air/planet';
-import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, kepler3, luminosity, massOf, starsUnder, type Body, type Orbit, type StarSystem, type V3 } from '../../systems/record';
+import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, kepler3, luminosity, massOf, starsUnder, type Body, type Orbit, type StarSystem, type Vector3 } from '../../systems/record';
 import type { DeadSunWorldRecord, TrojanWorldRecord } from '../types';
 
 const SUN_W = 3.828e26;
@@ -72,7 +72,7 @@ export function trojansAt(system: StarSystem, moment: Moment): readonly TrojanWo
       const phaseOffsetRad = baseOffsetTurns * TAU + librationAmplitudeRad * det.sin(TAU * librationTurn);
       const trojanTurn = leaderTurn + phaseOffsetRad / TAU;
       const relM = along(leader.orbit, anomaly(trojanTurn - Math.floor(trojanTurn), leader.orbit.e), axes);
-      const positionM: V3 = [hostPos[0] + relM[0], hostPos[1] + relM[1], hostPos[2] + relM[2]];
+      const positionM: Vector3 = [hostPos[0] + relM[0], hostPos[1] + relM[1], hostPos[2] + relM[2]];
 
       const id = `${leader.id}-${point}`;
       const name = `${point} Trojan of ${leader.name}`;

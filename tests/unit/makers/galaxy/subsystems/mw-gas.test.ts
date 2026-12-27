@@ -6,7 +6,8 @@ import { discDustRatio } from '../../../../../src/makers/galaxy/physics/gas/fiel
 import { dispersionHI, dispersionH2 } from '../../../../../src/makers/galaxy/physics/gas/flow/vertical';
 import { atomicColumn } from '../../../../../src/makers/galaxy/physics/gas/profiles';
 import { KPC, M_H, MSUN, TAU_V_PER_H } from '../../../../../src/core/light/spectrum-domain';
-import { buildGasMaps, GAS_PARAM_VEC4, GAS_TABLE, hydrogenPerDust, HALPHA_PER_SFR, HALPHA_UNIT } from '../../../../../src/makers/galaxy/physics/dust/gas/maps';
+import { gasMaps } from '../physics/dust/gas/maps';
+import { GAS_PARAM_VEC4, GAS_TABLE, hydrogenPerDust, HALPHA_PER_SFR, HALPHA_UNIT } from '../../../../../src/makers/galaxy/physics/dust/gas/maps';
 import { bubble, cloudDensity, dustSmooth, solarLayer } from '../../../../../src/makers/galaxy/physics/dust/density';
 import { radialSummary } from '../../../../../tools/dust/dust-metrics';
 
@@ -37,15 +38,12 @@ it('conserves measured MW HI through the centre, solar plateau, outer peak and t
 
 it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
   const gas = buildGalaxyStructureContext(findScenario('milky_way')!.params).gas!;
-  const g = gas.tables.profiles, k = gas.kpcPerUnit, m = buildGasMaps(gas);
-  // The clipmap and the continuous field must reconstruct one wall.
+  const g = gas.tables.profiles, k = gas.kpcPerUnit, m = gasMaps(gas);
   const c = localCavity(k, gas.frame.params.localIsm ?? 0, gas.frame.params.localBubble);
   expect(c.slice(0, 5)).toEqual(m.params.slice(4, 9));
   expect(c[6]).toBe(m.params[9]);
   expect(c[7]).toBeCloseTo(m.params[10]! / m.params[7]!, 6);
   expect(localCavity(k, 0)[5]).toBe(1);
-  // Check the compact packet-march profile against the full 512² map.
-  // Compare beyond the swept wall, where the cavity factor is one.
   const layer = solarLayer(gas);
   for (const pc of [-500, -260, 210, 350, 500]) {
     const z = (20.8 + pc) / (1000 * k);
@@ -56,8 +54,6 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
     }
     expect(rho / dustSmooth(m, [8.2 / k, 0, z])).toBeCloseTo(1, 5);
   }
-  // Edenhofer peaks locate the wall centre, with the same physical
-  // transition thickness along both axes of the asymmetric ellipsoid.
   for (const sign of [-1, 1]) {
     const height = m.params[sign > 0 ? 8 : 9]!;
     const at = (offset: number) => bubble(m, m.params[4]!, m.params[5]!,
@@ -124,7 +120,6 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
   // Planck GNILC polar apertures (tools/milky-way/sky.py). Check
   // the smooth field and the measured clouds that stand in it, against
   // all-sky A_V.
-  // Clouds stand there now, so each value is the mean over the cap, 10 degrees round the pole.
   for (const [sign, av] of [[1, .04027], [-1, .03936]] as const) {
     let column = 0;
     for (const [tilt, n] of [[0, 1], [4, 6], [8, 12]] as const) for (let q = 0; q < n; q++) {

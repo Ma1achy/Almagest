@@ -1,10 +1,11 @@
 /** Discs under falling gas, held against the third renderer of cloud/discs-systems (tools/birth/reference-field.py): the core by numbers, the shader's march on the processor, whole rays through tables as the page makes them. */
 import { describe, expect, test } from 'vitest';
 import { fieldAt, fieldRow, fieldSoft, fieldWarm, fieldWarmed, type Room } from '../../../../src/kinds/young-disc/core';
-import { FieldTables, fieldNumbers, fieldRows, heatNumbers, planOf, type Plan } from '../../../../src/kinds/young-disc/belts/field';
+import { FieldTables } from '../../../../src/kinds/young-disc/belts/field.gpu';
+import { fieldNumbers, fieldRows, heatNumbers, planOf, type Plan } from '../../../../src/kinds/young-disc/belts/rows';
 import { FIELDS, type FieldKind } from '../../../../src/universe/systems/discs/field';
 import { BIRTH_JOBS, tell } from '../../../../src/kinds/young-disc/jobs/index';
-import type { Crew } from '../../../../src/engine/jobs';
+import type { Crew } from '../../../../src/engine/jobs/queue';
 import wgsl from '../../../../src/kinds/young-disc/belts/field.wgsl?raw';
 import OLD from '../../../fixtures/birth-field.json';
 import { able, runNative } from '../../makers/made/core/native';
@@ -17,13 +18,11 @@ describe('the core of the discs under falling gas', () => {
     const room: Room = [30, 20, 1], rho = new Float64Array(30 * 20 * 2); for (let i = 0; i < 30; i++) rho.set(fieldRow(n, room, 6, i), 40 * i); old.rho.forEach((r, a) => r.forEach((c, b) => c.forEach((v, k) => expect(Math.abs(rho[2 * (3 * a * 20 + 3 * b) + k]! - v)).toBeLessThan(1e-6 * v + 1e-26))));
     const star = heatNumbers(FIELDS[kind]); let t: Float64Array<ArrayBuffer> | null = null;
     for (let k = 0; k < 3; k++) { const packets = 20000 * (k === 2 ? 4 : 1), all = [0, 1, 2, 3].map(q => fieldWarm(n, rho, room, star, t, packets / 4, 5 + 100 * k + q)), sum = all[0]!; for (const a of all.slice(1)) a.forEach((v, i) => { sum[i]! += v; }); t = fieldWarmed(n, rho, room, star, sum, packets, 8); }
-    // the same dice; where the last bit of a number sends one packet another way, all after it in its chain go other ways too: then only chance is left between the two
     const off = old.heat.flatMap((r, a) => r.map((v, b) => share(t![3 * a * 20 + 2 * b]!, v))).sort((a, b) => a - b); expect(off[off.length >> 1]).toBeLessThan(.01); expect(off[Math.floor(.95 * off.length)]).toBeLessThan(.25);
     const soft = fieldSoft(t!, room), o2 = old.heat_soft.flatMap((r, a) => r.map((v, b) => share(soft[3 * a * 20 + 2 * b]!, v))).sort((a, b) => a - b); expect(o2[Math.floor(.95 * o2.length)]).toBeLessThan(.15);
   }, 120000);
 });
 
-/** The tables a page would make, on the spot: what is written to the card, as numbers. */
 async function made(kind: FieldKind, um: readonly number[], sand: boolean, plan: Plan) {
   const wrote: { label: string; size: number[]; data: Float32Array }[] = [], device = { queue: { writeTexture: ({ texture }: { texture: { label: string; size: number[] } }, d: Uint16Array) => wrote.push({ label: texture.label, size: texture.size, data: Float32Array.from(d, half) }) }, createTexture: (d: object) => ({ ...d, destroy() {} }) } as unknown as GPUDevice;
   const crew = { size: 4, know: (topic: string, _: string, v: unknown) => tell(topic, v), run: async (_: string, job: string, data: unknown) => (BIRTH_JOBS.jobs![job]!.run as (d: unknown) => object)(data), stop() {} } as unknown as Crew;

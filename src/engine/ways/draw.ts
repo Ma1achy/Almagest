@@ -1,5 +1,5 @@
 import { direction } from '../../core/math/cube';
-import { at, convert, type Frame, type Vec3 } from '../../core/camera/frames';
+import { positionAt, convert, type Frame, type Vec3 } from '../../core/camera/frames';
 import type { Moment } from '../../universe/time/clock';
 import { cellTraversalSummary, type WayMode } from '../../makers/ways/cost';
 import { wayAtMoment, type RepeatingWaySchedule } from '../../makers/ways/closed-form';
@@ -137,7 +137,7 @@ function knotInTargetFrame(
     knotPosM[1] / metresPerBodyUnit,
     knotPosM[2] / metresPerBodyUnit,
   ];
-  return convert(at(bodyFrame, offsetInBody), targetFrame).offset;
+  return convert(positionAt(bodyFrame, offsetInBody), targetFrame).offset;
 }
 
 export function drawWayKnots(

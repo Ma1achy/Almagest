@@ -33,7 +33,6 @@ it('shares unwrapped arm phases and gives the younger stars the longer disc and 
     expect(table[j + 11]).toBeGreaterThan(table[j + 10]!);
     expect(table[j + 11]).toBeLessThanOrEqual(1);
   }
-  // Unit light over the disc, in both.
   expect(old[0]).toBeCloseTo(1, 1); expect(middle[0]).toBeCloseTo(1, 1);
   expect(middle[1]! / middle[0]!).toBeGreaterThan(1.1 * old[1]! / old[0]!);
   expect(table[19]).toBe(0);
@@ -56,7 +55,6 @@ it('packs halo scale, flattening and normalized profile after the arm rows', () 
     const n = gcSwarm ? 2.4 : 1.6;
     expect(halo[2]).toBeCloseTo(n);
     expect(halo.slice(4, 8)).toEqual(Float32Array.from(spheroidFit(n)));
-    // Drawn in a sphere of radius 8: the light ends on it, at either flattening.
     const drawn = stellarPattern(buildGalaxyStructureContext({ ...p, gcSwarm }), 8).slice(20 + 256*12);
     spheroidFit(n, 8 / (drawn[0]! * Math.max(1, drawn[1]!))).forEach((x, i) => expect(drawn[4 + i]! / x).toBeCloseTo(1, 5));
     expect(drawn[3]).toBeGreaterThan(0);
@@ -68,7 +66,6 @@ it('fades a bounded spheroid to zero at its edge and keeps its luminosity', () =
     const [b, p, scale, floor] = spheroidFit(n, edge);
     const rho = (r: number) => scale * r ** -p * Math.exp(-b * r ** (1 / n)) - floor;
     expect(Math.abs(rho(edge))).toBeLessThan(1e-9 * rho(1));
-    // Surface brightness just inside the edge: no step against an empty sky.
     const sky = (R: number) => {
       const half = Math.sqrt(edge * edge - R * R);
       let sum = 0;

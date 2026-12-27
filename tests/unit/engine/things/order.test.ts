@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { workerCrew, type CrewCall, type CrewReply } from '../../../../src/engine/crew';
-import { Jobs } from '../../../../src/engine/jobs';
+import { workerCrew, type CrewCall, type CrewReply } from '../../../../src/engine/jobs/crew';
+import { Jobs } from '../../../../src/engine/jobs/queue';
 import { ItemIndex } from '../../../../src/engine/things/items';
-import { Placer, placing, type NearGround, type PlaceAsk } from '../../../../src/engine/place';
+import { Placer, placing, type NearGround, type PlaceAsk } from '../../../../src/engine/things/place';
 import { template } from '../../../../src/kinds/template';
 
 const ground: NearGround = { body: 'w', frame: 'f', radiusM: 10000, gravity: 10, seed: 1, eyeM: [10001, 0, 0] };

@@ -13,7 +13,6 @@ const params = findScenario('milky_way')!.params;
 it('recovers the WHAM vertical emission measure at the solar circle', () => {
   const gas = buildGalaxyStructureContext(params).gas!;
   const k = gas.kpcPerUnit, pc = 3.085677581e18;
-  // Independently integrate the complete vertical chord of every kernel.
   const perKpc2 = reynoldsLayer(gas).filter(r => r.diffuse).reduce((sum, r) => {
     const d = Math.hypot(k*r.x - MILKY_WAY.r0Kpc, k*r.y);
     const s = k * r.sigma;

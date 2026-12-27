@@ -1,7 +1,3 @@
-/**
- * What a hand can touch, by name: a key by its place on the board (`KeyboardEvent.code`), a mouse button, a stick, a finger. A binding is one
- * input, or one held and a second one: `Shift&KeyC`. Never three.
- */
 import { isAmount, type Slot } from './actions';
 
 export const DEVICES = ['keys', 'mouse', 'pad', 'touch'] as const;
@@ -9,7 +5,7 @@ export type Device = typeof DEVICES[number];
 /** button: up or down. push: 0 to 1. step: comes in amounts, never held. tap: happens once. drag: a way in pixels. stick: a place, -1 to 1 on both axes. */
 export type Nature = 'button' | 'push' | 'step' | 'tap' | 'drag' | 'stick';
 
-/** Places of the standard mapping of the Gamepad API. */
+// source: W3C Gamepad API standard mapping
 export const PAD = { south: 0, east: 1, west: 2, north: 3, l1: 4, r1: 5, l2: 6, r2: 7, select: 8, start: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, home: 16 } as const;
 export const ON_SCREEN = 6;
 const NATURE = new Map<string, Nature>([
@@ -24,10 +20,9 @@ const KEY = /^(Key[A-Z]|Digit\d|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|E
 export const nature = (input: string): Nature | undefined => NATURE.get(input) ?? (KEY.test(input) ? 'button' : undefined);
 export const deviceOf = (input: string): Device => input.startsWith('pad:') ? 'pad' : input.startsWith('touch:') ? 'touch' : /^(mouse|wheel|pinch):/.test(input) ? 'mouse' : 'keys';
 
-/** Left and right Shift are one input, and so are Ctrl and the command key, which mean the same on different machines. */
 export const keyInput = (code: string) => code.startsWith('Shift') ? 'Shift' : code.startsWith('Alt') ? 'Alt' : /^(Control|Meta|OS)/.test(code) ? 'Mod' : code;
 
-export interface Binding { input: string; /** Held at the same time. */ mod?: string }
+export interface Binding { input: string;   mod?: string }
 export const text = (b: Binding) => b.mod ? `${b.mod}&${b.input}` : b.input;
 export function binding(s: unknown): Binding | undefined {
   if (typeof s !== 'string' || s.length > 40) return undefined;
@@ -36,10 +31,8 @@ export function binding(s: unknown): Binding | undefined {
   if (parts.length === 1) return { input };
   return nature(parts[0]!) === 'button' && parts[0] !== input ? { mod: parts[0]!, input } : undefined;
 }
-/** The same input, or a stick and one of its halves. */
 export const touches = (a: string, b: string) => a === b || (a.startsWith('pad:') && b.startsWith('pad:') && /^pad:[lr]s$/.test(a) !== /^pad:[lr]s$/.test(b) && a.slice(0, 6) === b.slice(0, 6) && /^pad:[lr]s/.test(a));
 
-/** Keys that a page cannot have, with the reason to show. */
 const KEPT: Record<string, string> = {
   Escape: 'Esc always goes back, and the browser frees the pointer with it.',
   Tab: 'Tab walks through the buttons of the page.',
@@ -51,7 +44,6 @@ const KEPT: Record<string, string> = {
   KanaMode: 'This key changes the writing system.', Lang1: 'This key changes the writing system.', Lang2: 'This key changes the writing system.', Lang3: 'This key changes the writing system.', Lang4: 'This key changes the writing system.', Lang5: 'This key changes the writing system.', Convert: 'This key changes the writing system.', NonConvert: 'This key changes the writing system.',
   'pad:16': 'The middle button belongs to the system.', 'mouse:3': 'This button goes back a page.', 'mouse:4': 'This button goes on a page.',
 };
-/** With Ctrl or the command key held, only these are free in every browser. */
 const FREE = new Set(['KeyZ', 'KeyY']);
 export function kept(b: Binding): string | undefined {
   if (b.mod === 'Mod') return FREE.has(b.input) ? undefined : 'With Ctrl or ⌘ held, keys belong to the browser.';
@@ -60,7 +52,6 @@ export function kept(b: Binding): string | undefined {
   if (b.mod && b.mod !== 'Alt' && KEPT[b.mod]) return KEPT[b.mod];
   return KEPT[b.input];
 }
-/** Why this input cannot drive this slot, or undefined if it can. */
 export function unfit(s: Slot, input: string): string | undefined {
   const n = nature(input), amount = isAmount(s.action);
   if (!n) return 'This is not an input we know.';

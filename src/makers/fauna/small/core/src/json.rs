@@ -1,4 +1,3 @@
-//! Reads a record: JSON with // notes allowed. No packages.
 use std::collections::BTreeMap;
 #[derive(Clone, Debug, PartialEq)] pub enum J { Nil, Is(bool), N(f32), S(String), L(Vec<J>), O(BTreeMap<String, J>) }
 static NIL: J = J::Nil;
@@ -16,6 +15,5 @@ impl J {
     pub fn num(&self) -> f32 { if let J::N(x) = self { *x } else { 0.0 } }
     pub fn nums(&self) -> Vec<f32> { if let J::N(x) = self { return vec![*x]; } self.list().iter().map(|x| x.num()).collect() }
     pub fn ns(&self, k: &str) -> Vec<f32> { self.get(k).nums() }
-    /// This record with another's fields laid over it, to any depth; lists of parts with an "id" are matched by it.
     pub fn over(&self, o: &J) -> J { match (self, o) { (J::O(a), J::O(b)) => { let mut a = a.clone(); for (k, v) in b { let q = a.get(k).map(|x| x.over(v)).unwrap_or(v.clone()); a.insert(k.clone(), q); } J::O(a) } (J::L(a), J::L(b)) if a.iter().chain(b).all(|x| x.has("id")) && !b.is_empty() => { let mut a = a.clone(); for v in b { if let Some(x) = a.iter_mut().find(|x| x.s("id") == v.s("id")) { *x = x.over(v); } else { a.push(v.clone()); } } a.retain(|x| !x.is("gone")); J::L(a) } _ => o.clone() } }
 }

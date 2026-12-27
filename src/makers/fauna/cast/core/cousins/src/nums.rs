@@ -1,4 +1,3 @@
-//! A genome as it crosses from kinship.ts: names and numbers on one line. A name nobody asks for is a mistake, so it can be listed.
 use std::{cell::RefCell, collections::{BTreeMap, BTreeSet}, rc::Rc};
 #[derive(Clone, Debug, Default)] pub struct Nums { v: BTreeMap<String, f32>, asked: Rc<RefCell<BTreeSet<String>>> }
 impl Nums {

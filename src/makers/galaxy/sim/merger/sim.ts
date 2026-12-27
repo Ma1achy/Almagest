@@ -47,43 +47,23 @@ export interface MergerGalFrame {
   e2: [number, number, number];
 }
 
-/**
- * Per-progenitor inputs read from the scene parameters. The dynamics and the `GalaxySpec` adaptor
- * (`makers/galaxy/scene/galaxy-spec.ts`) both read them from here, so the two can never disagree about which
- * galaxy is an elliptical, how many arms it has, or its mass.
- */
 export interface MergerProgenitorInputs {
   type: MergerGalaxyType;
-  /** Stellar mass relative to the primary (primary = 1). */
   mass: number;
   arms: number;
   /** Bar strength in [0, 1] handed to the component emitter. */
   bar: number;
 }
 
-/**
- * Forward flow map of one disc progenitor at the evaluated time.
- *
- * The lattice is cold and regular: node (ir, ip) starts on a circular orbit of radius `rInit[ir]` at
- * label azimuth 2 pi ip / nPhi in the disc basis (e1, e2, n). Each ring is integrated twice with the
- * same integrator, once with the companion and once in the progenitor's potential alone, and `disp`
- * is the difference of the two positions relative to the progenitor's own core. A canonical point at
- * present azimuth theta on ring ir therefore has label azimuth theta - refPhase[ir]. Zero companion mass
- * gives disp = 0, so the map is the identity up to round-off (RENDERER_ARCHITECTURE.md, "Reference state").
- */
 export interface MergerFlowLattice {
   gal: 0 | 1;
   nR: number;
   nPhi: number;
-  /** Unperturbed ring radius at the evaluated time (sim units, increasing). */
   refR: Float64Array;
   /** Unperturbed ring phase advance since the start of the integration (rad, unwrapped). */
   refPhase: Float64Array;
-  /** Unperturbed out-of-plane offset along n (sim units; zero to round-off for a cold disc). */
   refZ: Float64Array;
-  /** Perturbed minus unperturbed position per node (sim units, nR * nPhi * 3). */
   disp: Float32Array;
-  /** Current distance from the progenitor's core over the initial radius, per node. */
   stretch: Float32Array;
   /**
    * Material phase advance per ring (rad): the part of the ring's unperturbed rotation since the
@@ -103,61 +83,38 @@ export interface MergerFlowLattice {
 }
 
 export interface EvaluatedMergerState {
-  /** Framed world-space cores (h_R units of the scene). */
   core0: [number, number, number];
   core1: [number, number, number];
-  /** Cores in simulation coordinates (unframed). */
   coreSim: [[number, number, number], [number, number, number]];
-  /** Exact unframed centre-of-mass `(M0*c0 + M1*c1)/(M0 + M1)` in simulation coordinates. */
   unframedBarycentre: [number, number, number];
-  /** Unit orbital angular momentum vector `L_orb`. */
   orbitNormal: [number, number, number];
   sep: number;
   unframedSep: number;
-  /** world = (sim - frameCentre) * scaleFactor. */
   scaleFactor: number;
   frameCentre: [number, number, number];
   gals: [MergerGalFrame, MergerGalFrame];
-  /** Flow map per galaxy index; null for ellipticals (hot, moved rigidly). */
   flows: [MergerFlowLattice | null, MergerFlowLattice | null];
-  /** Jacobi radius per galaxy (sim units). */
   jacobiR: [number, number];
-  /**
-   * Galaxy-wide star-formation enhancement from the sticky-gas shock dissipation, bounded to
-   * [1, 3.5] (Ellison 2008/2013 galaxy-wide cap). 1 before the first strong interaction.
-   */
+  // source: Ellison 2008/2013 (cap [1, 3.5])
   sfrEnhancement: number;
-  /** Raw shock dissipation rate the enhancement is derived from (diagnostic, unbounded). */
   shockDissipation: number;
   /**
    * Gas left relative to an isolated twin of the same progenitors: exp(-integral (E - 1) dt / t_dep).
    * The burst converts this gas into stars; it never returns, so the burst decays with it.
    */
   gasFraction: number;
-  /**
-   * Star-formation rate relative to the isolated twin: E(t) * gasFraction (Kennicutt-Schmidt with a
-   * merger-shortened depletion time). Scales the young populations' light; old light is untouched.
-   */
   starburstGain: number;
-  /** Simulation time since the first pericentre (negative before it; -Infinity if none yet). */
   timeSincePericentre: number;
-  /**
-   * `timeSincePericentre` at the preset moment (mTime = 10), independent of mTime. The emitters'
-   * clock is held here across the timeline (see `buildGalaxyScene`).
-   */
   presetTimeSincePericentre: number;
   periRadii: number[];
   apoRadii: number[];
-  /** Simulation time since the nuclei coalesced (negative before; -Infinity if they never do). */
   timeSinceCoalescence: number;
   /**
    * Unit direction (simulation frame) of the secondary's final radial plunge onto the primary.
    * Stars released on radial orbits along it phase-wrap into interleaved shells (Quinn 1984).
    */
   plungeAxis: [number, number, number];
-  /** Circular speed of the coalesced remnant (both potentials about one centre) on `remnantR`. */
   remnantVc: Float64Array;
-  /** Radii (simulation units, increasing) of `remnantVc`. */
   remnantR: Float64Array;
 }
 
@@ -168,21 +125,10 @@ export interface EvaluatedMergerState {
  */
 export const MERGER_TIME_UNIT_MYR = 330 / 3.84;
 
-/** Internal evaluation options (not scene parameters). */
 export interface MergerEvalOptions {
-  /**
-   * Switch off every cross-galaxy force (core-core gravity and friction, companion tides, gas
-   * collisions between galaxies). Each progenitor then evolves in its own potential, which is the
-   * zero-companion-mass invariant: every flow map is the identity to round-off.
-   */
   isolate?: boolean;
 }
 
-/**
- * Rings past the stellar disc's edge, each this much wider than the last: to
- * twice that edge, where the atomic gas has thinned to nothing. Half of it lies
- * past the edge, and a point past the last ring is moved as that ring is.
- */
 export const SHEET_OUTER = 8;
 const SHEET_OUTER_RATIO = 1.1;
 interface GalSheetMeta {
@@ -190,9 +136,7 @@ interface GalSheetMeta {
   offset: number;
   nR: number;
   nPhi: number;
-  /** Initial ring radius (sim units). */
   rInit: Float64Array;
-  /** Index of this sheet's first ring in the reference-ring arrays. */
   refBase: number;
 }
 
@@ -212,25 +156,15 @@ interface CachedMergerSim {
   nSnapsFuture: number;
   coreSnaps: Float32Array;
   posSnaps: Float32Array;
-  /** Reference rings per snapshot: (in-plane radius, unwrapped phase, offset along n). */
   refSnaps: Float64Array;
   shockSnaps: Float32Array;
-  /** Gas left relative to an isolated twin, exp(-excess consumption), per snapshot. */
   gasSnaps: Float32Array;
   /** Material phase advance per snapshot and reference ring (rad); see `MergerFlowLattice.psi`. */
   psiSnaps: Float64Array;
-  /** Relaxation per snapshot and stellar lattice node; see `MergerFlowLattice.relax`. */
   relaxSnaps: Float32Array;
-  /** Snapshots integrated so far. Later ones are integrated on first use. */
   recorded: number;
-  /**
-   * Continue the integration until snapshot `snap` has been recorded, or (idle-time work) until
-   * `budgetMs` has passed; integration resumes exactly where it stopped.
-   */
   advanceTo: (snap: number, budgetMs?: number) => void;
-  /** Integration step of each snapshot. */
   snapSteps: Int32Array;
-  /** Step of the first pericentre (> last step if none). */
   firstPeriStep: number;
   gals: [MergerGalFrame, MergerGalFrame];
   orbitNormal: [number, number, number];
@@ -238,9 +172,7 @@ interface CachedMergerSim {
   frameScale: number;
   periRadii: number[];
   apoRadii: number[];
-  /** Step at which the nuclei coalesced (> last step if never). */
   coalescedStep: number;
-  /** Complete core track, 6 floats per integration step (known before any tracer is integrated). */
   coreTrack: Float32Array;
   plungeAxis: [number, number, number];
   remnantR: Float64Array;
@@ -249,23 +181,15 @@ interface CachedMergerSim {
 
 const SIM_CACHE = new Map<string, CachedMergerSim>();
 
-/** 90th-percentile ring stretch over which a ring turns from pattern to material transport. */
 const RING_MATERIAL_ONSET = [1.2, 1.6] as const;
-/** Nuclei closer than this many summed disc scale lengths have coalesced. */
 const COALESCED_SEP_RD = 0.3;
-/** Local orbital periods over which bound material phase-mixes after coalescence. */
 const RELAX_PERIODS = 1.0;
-/** Bound material lies within these many disc scale lengths of the remnant (relaxation fades out). */
 const RELAX_BOUND_RD = [4.0, 8.0] as const;
 
 function clamp(x: number, lo: number, hi: number): number {
   return Math.min(Math.max(x, lo), hi);
 }
 
-/**
- * Construct galaxy disc basis `(e1, e2, n)` directly inside the orbital angular-momentum frame
- * `(i_orb, j_orb, L_orb)` so `dot(n, L_orb) === cos(spinDeg)` deterministically across ALL seeds!
- */
 function discFrameInOrbitBasis(
   spinDeg: number,
   nodeDeg: number,
@@ -284,18 +208,15 @@ function discFrameInOrbitBasis(
   const co = Math.cos(om);
   const so = Math.sin(om);
 
-  // Line of nodes unit vector `e1` in the orbital plane:
   const e1: [number, number, number] = [
     co * iOrb[0] + so * jOrb[0],
     co * iOrb[1] + so * jOrb[1],
     co * iOrb[2] + so * jOrb[2],
   ];
-  // Perpendicular vector `p_orb = L_orb x e1` in the orbital plane:
   const px = -so * iOrb[0] + co * jOrb[0];
   const py = -so * iOrb[1] + co * jOrb[1];
   const pz = -so * iOrb[2] + co * jOrb[2];
 
-  // Tilt spin axis `n` away from `L_orb` by `spinDeg` around `e1`:
   let nx = cs * lOrb[0] + ss * px;
   let ny = cs * lOrb[1] + ss * py;
   let nz = cs * lOrb[2] + ss * pz;
@@ -304,7 +225,6 @@ function discFrameInOrbitBasis(
   ny /= nl;
   nz /= nl;
 
-  // Right-handed in-disc axis `e2 = n x e1` (so prograde `spinDeg = 0` rotates in the same sense as orbit!):
   let e2x = ny * e1[2] - nz * e1[1];
   let e2y = nz * e1[0] - nx * e1[2];
   let e2z = nx * e1[1] - ny * e1[0];
@@ -320,10 +240,6 @@ function discFrameInOrbitBasis(
   };
 }
 
-/**
- * Evaluate exact 3-component analytical gravitational acceleration `-grad Phi_g(x - c_g)`
- * (Plummer-Hernquist bulge + 3D flattened Miyamoto-Nagai disc + truncated finite-mass Hernquist DM halo).
- */
 export function accelFromGalaxy3D(
   g: MergerGalFrame,
   dx: number,
@@ -333,7 +249,6 @@ export function accelFromGalaxy3D(
   out: [number, number, number],
 ): void {
   const r2 = dx * dx + dy * dy + dz * dz;
-  // 1. Bulge / spheroid component
   const mBulge = g.mass * g.bulgeFrac;
   const qb = r2 + g.aBulge * g.aBulge;
   const invQb = mBulge / (qb * Math.sqrt(qb));
@@ -375,7 +290,6 @@ export function accelFromGalaxy3D(
   out[2] = az;
 }
 
-/** Exact midplane circular speed `v_c(R) = sqrt(R * |a_R(R, z'=0)|)` matching `accelFromGalaxy3D` to machine precision. */
 export function circularSpeed3D(g: MergerGalFrame, r: number, haloShare = 1.0): number {
   const rSafe = Math.max(r, 0.015);
   const dx = rSafe * g.e1[0];
@@ -413,7 +327,6 @@ export function isDynamicalMergerEnabled(p: ProceduralGalaxyParams): boolean {
   return Boolean(p.mergerActive);
 }
 
-/** Progenitor types, masses, arms and bars for a merger scene (single authority; see the interface). */
 export function mergerProgenitorInputs(
   p: ProceduralGalaxyParams,
 ): [MergerProgenitorInputs, MergerProgenitorInputs] {
@@ -457,9 +370,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   const bar2 = in2.bar > 0.35;
   const bulgeParam = clamp(p.bulge ?? 0.24, 0.02, 0.95);
 
-  // Cache the inputs actually used by the simulation. Quantizing the key
-  // alone can return a different trajectory depending on evaluation order.
-  // The seed is not an input: the lattice is cold and regular, so nothing is drawn at random.
   const cacheKey = JSON.stringify([
     isolate ? 1 : 0,
     q,
@@ -487,7 +397,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     return hit;
   }
 
-  // 1. Orbital plane basis `(iOrb, jOrb, lOrb)` rotated by `tiltDeg` around world X-axis:
   const tl = (tiltDeg * Math.PI) / 180;
   const ctl = Math.cos(tl);
   const stl = Math.sin(tl);
@@ -495,7 +404,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   const jOrb: [number, number, number] = [0.0, ctl, stl];
   const lOrb: [number, number, number] = [0.0, -stl, ctl];
 
-  // 2. Build Self-Consistent 3-Component Galaxy Frames (Bulge + 3D Miyamoto-Nagai Disc + Hernquist DM Halo)
   const makeGalFrame = (gIdx: 0 | 1): MergerGalFrame => {
     const M = gIdx === 0 ? 1.0 : q;
     const ty = gIdx === 0 ? ty1 : ty2;
@@ -539,9 +447,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   };
   const gals: [MergerGalFrame, MergerGalFrame] = [makeGalFrame(0), makeGalFrame(1)];
 
-  // 3. Exact Conservative Convolved Two-Halo Pair Potential `Psi_rel(r)` & `(E_rel, L_rel)` Initial Conditions
-  //    Guarantees exact Newton-3rd-law symmetry (`M0*c0 + M1*c1 = 0`), exact target pericentre `r_min = rp` when
-  //    `mFriction = 0`, and 100% gravitationally bound orbits for every mass ratio `q in [0.08, 1.0]` and `mEcc <= 1.05`!
   const mBulgePair = gals[0].mass * gals[0].bulgeFrac + gals[1].mass * gals[1].bulgeFrac;
   const aBulgePair = Math.hypot(gals[0].aBulge, gals[1].aBulge);
   const mDiscPair =
@@ -576,7 +481,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
 
   const vc2Peri = rp * pairRadialAccelMag(rp);
   const vEsc2Peri = 2.0 * pairPotential(rp);
-  // Map `mEcc in [0.55, 1.45]` smoothly: `mEcc <= 1.05` is strictly bound (`E_rel < 0`), `mEcc > 1.25` is hyperbolic:
   const fEcc =
     mEcc <= 1.05
       ? clamp(0.16 + 0.54 * Math.pow((mEcc - 0.5) / 0.55, 1.35), 0.14, 0.72)
@@ -586,7 +490,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   const hOrb = rp * vp;
   const eRel = 0.5 * vp2 - pairPotential(rp);
 
-  // Solve free turning-point apocentre `r_apo` (when bound) so initial radius `rr0` is strictly inside `[1.8*rp, 0.86*r_apo]`:
   let rr0Target = (2.0 * rp) / (1.0 + Math.cos(MERGER_F0));
   if (eRel < -1e-5) {
     let lo = rp * 1.05;
@@ -606,10 +509,8 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
 
   const ox = rr0 * Math.cos(MERGER_F0);
   const oy = rr0 * Math.sin(MERGER_F0);
-  // Note: `MERGER_F0 < 0` on inbound branch; radial unit vector `(cos F0, sin F0)`, tangential `(-sin F0, cos F0)` (CCW `+L_orb`):
   const ovx = vrInit * Math.cos(MERGER_F0) - vtInit * Math.sin(MERGER_F0);
   const ovy = vrInit * Math.sin(MERGER_F0) + vtInit * Math.cos(MERGER_F0);
-  // Calibrated infall time `t0` from `rr0` to 1st pericentre `rp`:
   const vRadAvg = Math.max(0.58 * Math.abs(vrInit) + 0.32 * vp, 0.25);
   const t0 = (rr0 - rp) / vRadAvg;
 
@@ -618,7 +519,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   const w0 = -gals[1].mass / MtBary;
   const w1 = gals[0].mass / MtBary;
 
-  // Place initial core state in the tilted orbital plane (`x*iOrb + y*jOrb`) with exact zero total momentum:
   const c0 = [
     w0 * (ox * iOrb[0] + oy * jOrb[0]),
     w0 * (ox * iOrb[1] + oy * jOrb[1]),
@@ -678,7 +578,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     const invR = r > 1e-7 ? 1.0 / r : 0.0;
     const fRad = -muPair * pairRadialAccelMag(r) * invR;
 
-    // Exact Newton-3rd-law conservative pair force `F_1 = -F_0` (`M_0*c_0 + M_1*c_1` conserved to <1e-7!):
     let fx1 = fRad * dx;
     let fy1 = fRad * dy;
     let fz1 = fRad * dz;
@@ -701,8 +600,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
           0.02,
         );
         const lnLambda = Math.log(1.0 + r / Math.max(0.30 * gals[0].rd, 0.08));
-        // Calibrated Chandrasekhar dynamical friction (`4*pi*G^2`, G=1 in sim units):
-        // gently brakes 1st apocentre (`r_apo,2 ~ 0.42 r_apo,1`) while preserving crisp 1st-pericentre spin-orbit tails!
         const mEff1 = gals[1].mass * (1.0 + 0.55 * curSatShare);
         const mEff0 = gals[0].mass * 1.55;
         const dragCoeff =
@@ -713,7 +610,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
           lnLambda *
           (mEff1 * mEff1 * rho0 + mEff0 * mEff0 * rho1 * (q * q)) *
           (fChand / Math.pow(vRel2 + 0.28, 1.5));
-        // Add sub-core gaseous/stellar violent-relaxation damping ONLY after 1st pericentre when nuclei overlap (`r < 0.42 r_d`)
         const coreMergeDamp =
           nPeri >= 1 && r < 0.42 * gals[0].rd
             ? mFric * 1.45 * gals[1].mass * (1.0 - r / (0.42 * gals[0].rd))
@@ -773,9 +669,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     kickCores(st + 1, st === totalSteps - 1 ? MERGER_DT * 0.5 : MERGER_DT);
   }
 
-  // 4. Cold regular flow lattices (one per disc progenitor) plus structured collisional gas rings.
-  //    The lattice carries only the deformation map, never density, so it has no jitter and no
-  //    azimuthal concentration: either would give J != I with no companion present.
   const sheetsMeta: GalSheetMeta[] = [];
   const gasMeta: GalGasMeta[] = [];
   let cursor = 0;
@@ -813,9 +706,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   const galArr = new Uint8Array(nTracers);
   const roleArr = new Uint8Array(nTracers);
 
-  // Reference rings: one particle per lattice ring, integrated relative to its own core in the
-  // progenitor's potential alone. An axisymmetric potential rotates a cold ring rigidly, so one
-  // particle gives the whole ring's unperturbed state.
   const refX = new Float64Array(nRefRings * 3);
   const refV = new Float64Array(nRefRings * 3);
   const refGal = new Uint8Array(nRefRings);
@@ -829,7 +719,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     const rMax = G.rmax * 1.04;
 
     for (let ir = 0; ir < sm.nR; ir++) {
-      // Non-linear radial spacing: fine resolution in the inner disc, reach into the outer tidal tails.
       const fr = Math.min(ir / (SHEET_NR - 1), 1);
       const R = (rMin + (rMax - rMin) * (0.34 * fr + 0.66 * Math.pow(fr, 1.55))) * SHEET_OUTER_RATIO ** Math.max(ir - SHEET_NR + 1, 0);
       const vc = circularSpeed3D(G, R, 1.0);
@@ -860,12 +749,11 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     }
   }
 
-  // Structured collisional dissipative gas rings (`role = 3`). They feed only the shock measure.
   for (const gm of gasMeta) {
     const G = gals[gm.gal];
     const cInit = gm.gal === 0 ? c0Init : c1Init;
     const rMinG = 0.08 * G.rd;
-    const rMaxG = G.rmax * 1.12; // Extended HI + molecular gas disc fuels gas-rich tidal tails & TDGs!
+    const rMaxG = G.rmax * 1.12;
 
     for (let ir = 0; ir < gm.nR; ir++) {
       const fr = (ir + 0.35) / gm.nR;
@@ -880,7 +768,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
         const th = (2.0 * Math.PI * ip) / gm.nPhi;
         const ct = Math.cos(th);
         const st = Math.sin(th);
-        // Fixed stream key: the dynamics do not depend on the scene seed.
         const zz = (randF32(MERGER_GAS_JITTER_KEY, STREAM_PHOTO_VARIATION, 12000 + idx - nStellar, 0) - 0.5) * 2.0 * thickG;
 
         for (let a = 0; a < 3; a++) {
@@ -895,15 +782,11 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     }
   }
 
-  // 5. Snapshot Buffers & Fast Flat-Array 3D Spatial-Hash Collisional Gas + Tail Self-Gravity Integrator
   const nGasTotal = gasMeta.reduce((s, gm) => s + gm.nR * gm.nPhi, 0);
   const gasStart = nStellar;
   const gasShock = new Float32Array(Math.max(nGasTotal, 1));
   const gasDens = new Float32Array(Math.max(nGasTotal, 1));
-  // Exponentially smoothed shock dissipation rate (unbounded; the bounded SFR enhancement is derived
-  // from it at evaluation time).
   let curShockRate = 0.0;
-  // Excess gas consumed by the burst over an isolated twin, in units of the reservoir.
   let excessGasConsumed = 0.0;
 
   const everyChosen = Math.max(1, Math.floor(stepsChosen / 46));
@@ -929,7 +812,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   const psiSnaps = new Float64Array(nSnapsTotal * nRefRings);
   const relaxSnaps = new Float32Array(nSnapsTotal * nStellar);
   const nodeRelax = new Float32Array(nStellar);
-  // Coalescence from the complete core track; relaxation clocks start there.
   let coalescedStep = totalSteps + 1;
   if (!isolate) {
     const sepC = COALESCED_SEP_RD * (gals[0].rd + gals[1].rd);
@@ -942,8 +824,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
       }
     }
   }
-  // The secondary's final plunge: the separation direction when the cores were last a few summed
-  // scale lengths apart before coalescing. Fixed per encounter, so shells never change axis.
   const plungeAxis: [number, number, number] = [1, 0, 0];
   {
     const sepAt = (k: number): number => {
@@ -960,8 +840,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     const l = Math.hypot(d[0]!, d[1]!, d[2]!);
     if (l > 1e-9) for (let a = 0; a < 3; a++) plungeAxis[a] = d[a]! / l;
   }
-  // Circular speed of the remnant: both potentials about one centre, the satellite halo as stripped
-  // by the end of the encounter.
   const remnantR = new Float64Array(40);
   const remnantVc = new Float64Array(40);
   for (let k = 0; k < 40; k++) {
@@ -969,15 +847,12 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     remnantR[k] = r;
     remnantVc[k] = Math.hypot(circularSpeed3D(gals[0], r, 1.0), circularSpeed3D(gals[1], r, satHaloShare[totalSteps]!));
   }
-  // Local orbital period per lattice ring.
   const ringPeriod = sheetsMeta.map((sm) => Array.from(sm.rInit, (r) => (2 * Math.PI * r) / circularSpeed3D(gals[sm.gal], r, 1.0)));
-  // Per reference ring: the material weight so far (monotone) and the phase at the last snapshot.
   const ringMaterial = new Float64Array(nRefRings);
   const ringPrevPhase = new Float64Array(nRefRings);
   const ringPsi = new Float64Array(nRefRings);
   const ringStretch = new Float64Array(SHEET_NPHI);
 
-  // Zero-allocation 3D spatial hash for sticky-particle gas shocks & outer-tail TDG self-gravity
   const nCells = HASH_GRID_N * HASH_GRID_N * HASH_GRID_N;
   const cellHead = new Int32Array(nCells);
   const nextGas = new Int32Array(Math.max(nGasTotal, 1));
@@ -995,14 +870,12 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     const c0x = coreTrackPos[co + 0]!, c0y = coreTrackPos[co + 1]!, c0z = coreTrackPos[co + 2]!;
     const c1x = coreTrackPos[co + 3]!, c1y = coreTrackPos[co + 4]!, c1z = coreTrackPos[co + 5]!;
     const pairSep = Math.hypot(c1x - c0x, c1y - c0y, c1z - c0z);
-    // Causal tidal interaction gate: zero intra-disc shear dissipation during distant pre-pericentre infall!
     const tidalActive =
       !isolate && (stepK >= firstPeriStep || pairSep < 1.85 * (gals[0].rd + gals[1].rd) * 1.35);
     const midBx = 0.5 * (c0x + c1x);
     const midBy = 0.5 * (c0y + c1y);
     const midBz = 0.5 * (c0z + c1z);
 
-    // Clear only the cells the previous pass filled (at most one per gas particle).
     for (let k = 0; k < nTouched; k++) {
       const cid = touched[k]!;
       cellHead[cid] = -1;
@@ -1017,7 +890,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     const hColl = 0.22;
     const hColl2 = hColl * hColl;
 
-    // Decay shock starburst tracer on ~35 Myr exponential cooling/OB-lifetime clock
     const decay = Math.exp(-dtColl / 0.88);
     for (let g = 0; g < nGasTotal; g++) {
       gasShock[g] = gasShock[g]! * decay;
@@ -1046,7 +918,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     let stepShockEnergy = 0.0;
     let nuclearGasCount = 0;
 
-    // Pairwise momentum-conserving sticky-particle gas shock dissipation + local gas density + TDG self-gravity
     for (let g = 0; g < nGasTotal; g++) {
       const idxI = gasStart + g;
       const oi = idxI * 3;
@@ -1079,7 +950,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
             const cid = ((gz + dz) * HASH_GRID_N + (gy + dy)) * HASH_GRID_N + (gx + dx);
             const cM = cellMass[cid]!;
             if (isOuterTail && cM > 2.5 * mI) {
-              // Coarse-cell gas self-gravity condenses stretched prograde tidal tails into bound TDG knots!
               const cmx = cellComX[cid]! / cM - xi;
               const cmy = cellComY[cid]! / cM - yi;
               const cmz = cellComZ[cid]! / cM - zi;
@@ -1115,7 +985,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
                   const dvz = vs[oj + 2]! - vs[oi + 2]!;
                   const vNorm = dvx * ux + dvy * uy + dvz * uz;
 
-                  // Converging supersonic gas clouds (`vNorm < -v_sound`) shock & dissipate relative normal kinetic energy!
                   const galJ = galArr[idxJ]!;
                   const interGal = galI !== galJ;
                   if ((!interGal && !tidalActive) || (interGal && isolate)) {
@@ -1127,7 +996,7 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
                     const mJ = galJ === 0 ? 1.0 : q;
                     const invMtot = 1.0 / (mI + mJ);
                     const eta = (interGal ? 0.72 : 0.42) * wKern;
-                    const dvDiss = eta * (vNorm + vSound); // negative
+                    const dvDiss = eta * (vNorm + vSound);
                     vs[oi]! += mJ * invMtot * dvDiss * ux;
                     vs[oi + 1]! += mJ * invMtot * dvDiss * uy;
                     vs[oi + 2]! += mJ * invMtot * dvDiss * uz;
@@ -1156,14 +1025,10 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
       }
     }
 
-    // Dissipated shock energy per unit gas plus nuclear inflow, in the old 4.8 : 6.5 weighting but
-    // without the 2.2 clamp that pinned every collision at the same (saturated) value.
     const meanShock = stepShockEnergy / Math.max(nGasTotal * 0.06, 1.0);
     const nucFrac = tidalActive ? nuclearGasCount / Math.max(nGasTotal, 1) : 0.0;
     const instRate = meanShock + 1.35 * Math.max(nucFrac - 0.065, 0.0);
     curShockRate = tidalActive ? curShockRate * 0.80 + instRate * 0.20 : 0.0;
-    // The burst draws on a finite reservoir: an isolated twin turns its gas into stars on the
-    // depletion time, a merger at enhancement E does so E times faster, so the excess is (E - 1).
     excessGasConsumed +=
       ((sfrEnhancementFromShock(curShockRate) - 1.0) * dtColl * MERGER_TIME_UNIT_MYR) / GAS_DEPLETION_TIME_MYR;
   };
@@ -1184,9 +1049,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     }
     shockSnaps[snapIdx] = curShockRate;
     gasSnaps[snapIdx] = Math.exp(-excessGasConsumed);
-    // A ring turns from pattern to material transport once part of it is torn off. The 90th
-    // percentile of its stretch is the onset measure; the weight never falls back, because torn
-    // material does not rejoin the density wave. The phase it accrues as material is psi.
     for (const sm of sheetsMeta) {
       const c = sm.gal === 0 ? 0 : 3;
       const cx = coreTrackPos[co + c]!, cy = coreTrackPos[co + c + 1]!, cz = coreTrackPos[co + c + 2]!;
@@ -1199,7 +1061,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
         ringStretch.sort();
         const q90 = ringStretch[Math.floor(0.9 * (sm.nPhi - 1))]!;
         const u = clamp((q90 - RING_MATERIAL_ONSET[0]) / (RING_MATERIAL_ONSET[1] - RING_MATERIAL_ONSET[0]), 0, 1);
-        // After the nuclei coalesce no part of either disc is a density wave any more.
         const uc = clamp((stepK - coalescedStep) * MERGER_DT / 0.5, 0, 1);
         const m = Math.max(ringMaterial[k]!, u * u * (3 - 2 * u), uc * uc * (3 - 2 * uc));
         if (snapIdx > 0) ringPsi[k] = ringPsi[k]! + 0.5 * (m + ringMaterial[k]!) * (refPhase[k]! - ringPrevPhase[k]!);
@@ -1208,7 +1069,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
         psiSnaps[snapIdx * nRefRings + k] = ringPsi[k]!;
       }
     }
-    // Bound material phase-mixes into the remnant once the nuclei have coalesced.
     if (stepK > coalescedStep) {
       const age = (stepK - coalescedStep) * MERGER_DT;
       sheetsMeta.forEach((sm, si) => {
@@ -1231,8 +1091,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     relaxSnaps.set(nodeRelax, snapIdx * nStellar);
   };
 
-  // Reference-ring KDK, the same scheme and step as the perturbed tracers, in the progenitor's own
-  // potential only (companion mass zero, so no tide and no indirect term).
   const refAcc: [number, number, number] = [0, 0, 0];
   const kickRef = (hStep: number): void => {
     for (let k = 0; k < nRefRings; k++) {
@@ -1296,7 +1154,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
 
       const isG1 = galArr[i] === 1;
       if (isolate) {
-        // Own potential only: the zero-companion-mass reference of the flow map.
         const own = isG1 ? a1Out : a0Out;
         vs[o + 0] = vs[o + 0]! + own[0] * hStep;
         vs[o + 1] = vs[o + 1]! + own[1] * hStep;
@@ -1315,7 +1172,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
       let vy = vs[o + 1]! + ay * hStep;
       let vz = vs[o + 2]! + az * hStep;
 
-      // Vertical midplane radiative cooling of cold gas (`role == 3`) without circular-velocity angular-momentum injection!
       if (roleArr[i] === 3) {
         const d02 = (x - c0x) * (x - c0x) + (y - c0y) * (y - c0y) + (z - c0z) * (z - c0z);
         const d12 = (x - c1x) * (x - c1x) + (y - c1y) * (y - c1y) + (z - c1z) * (z - c1z);
@@ -1345,9 +1201,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     }
   };
 
-  // The integration is resumable: a scene at or before the preset moment never pays for the
-  // future segment, and scrubbing past it integrates only up to the snapshot it needs. Resuming
-  // runs exactly the same sequence of steps, so the result does not depend on when it happens.
   let snapPtr = 0;
   let st = 0;
   if (snapSteps[snapPtr] === 0) {
@@ -1377,8 +1230,6 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
     sim.recorded = snapPtr;
   };
 
-  // Framing centre and scale at the preset's chosen moment (`mTime = 10`)
-  // The core track is complete; the frame does not wait for the tracers.
   const coChosen = stepsChosen * 6;
   const w0Frame = gals[0].mass / MtBary;
   const w1Frame = gals[1].mass / MtBary;
@@ -1430,17 +1281,10 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
   return sim;
 }
 
-/** Bounded galaxy-wide SFR enhancement from a shock dissipation rate. */
 export function sfrEnhancementFromShock(rate: number): number {
   return 1.0 + (MERGER_SFR_ENHANCEMENT_CAP - 1.0) * Math.tanh(Math.max(rate, 0.0) / SHOCK_RATE_SCALE);
 }
 
-/**
- * Weights of a C1 cubic through samples at non-uniform knots tau[k] (Catmull-Rom tangents
- * m_k = (f_{k+1} - f_{k-1}) / (tau_{k+1} - tau_{k-1}), one-sided at the ends), on the interval
- * [k, k + 1] at fraction t. Returns the four sample indices and weights (they sum to one). Shared by
- * the time interpolation here and the space interpolation of the flow map.
- */
 export function hermiteWeights(
   k: number, t: number, tau: ArrayLike<number>, n: number,
   idx: Int32Array, w: Float64Array, dw?: Float64Array,
@@ -1465,7 +1309,6 @@ export function hermiteWeights(
   w[2] = h01 + h10 * a;
   w[3] = h11 * b;
   if (dw) {
-    // d/dtau = (d/dt) / d.
     const inv = d > 0 ? 1 / d : 0;
     const g00 = 6 * t2 - 6 * t;
     const g10 = 3 * t2 - 4 * t + 1;
@@ -1478,20 +1321,6 @@ export function hermiteWeights(
   }
 }
 
-/**
- * Evaluate the cached two-galaxy integration at timeline coordinate `params.mTime`
- * (`mTime = 10.0` => the preset's exact chosen `mStage`) as cores plus one flow map per disc
- * progenitor. Nothing here is a density: emitters own the light, the map only moves it.
- *
- * Snapshots are blended with a C1 cubic in simulation time, so the cores, the reference rings and
- * every lattice node move with continuous velocity as the timeline plays: no kink at a snapshot.
- */
-/**
- * Integrate the encounter's timeline for about `budgetMs` (the whole of it, in slices short enough
- * that an edit arriving meanwhile is never queued behind one). Returns true once every snapshot is
- * recorded. Idle-time work: a later scrub anywhere on the timeline then evaluates a warm
- * simulation. Resuming is exact, so this changes no result.
- */
 export function prewarmMerger(p: ProceduralGalaxyParams, budgetMs = 4): boolean {
   const sim = buildMergerSim(p);
   const total = sim.nSnapsChosen + sim.nSnapsFuture;
@@ -1499,12 +1328,10 @@ export function prewarmMerger(p: ProceduralGalaxyParams, budgetMs = 4): boolean 
   return sim.recorded >= total;
 }
 
-/** Snapshots and C1 weights of the timeline coordinate `mTime` (see `evaluateDynamicalMerger`). */
 function timelineSample(sim: CachedMergerSim, mTime: number) {
   const n1 = sim.nSnapsChosen;
   const n2 = sim.nSnapsFuture;
   const nSnaps = n1 + n2;
-  // Continuous snapshot coordinate u: [0, n1 - 1] up to the preset moment, then the future.
   let u = n1 - 1;
   if (mTime < MERGER_DEFAULT_MTIME - 1e-3 && n1 > 1) {
     u = clamp(mTime / MERGER_DEFAULT_MTIME, 0.0, 1.0) * (n1 - 1);
@@ -1521,7 +1348,6 @@ function timelineSample(sim: CachedMergerSim, mTime: number) {
   return { n1, s0, s1, alpha, idx, wt };
 }
 
-/** Framed world-space cores at the snapshot step `snapSteps[i]`, blended with weights `wt`. */
 function blendCores(sim: CachedMergerSim, idx: Int32Array, wt: Float64Array): number[] {
   const raw = [0, 0, 0, 0, 0, 0];
   for (let j = 0; j < 4; j++) {
@@ -1531,11 +1357,6 @@ function blendCores(sim: CachedMergerSim, idx: Int32Array, wt: Float64Array): nu
   return raw;
 }
 
-/**
- * The two framed cores at `params.mTime` only. The core track is complete once the encounter is
- * built, so this never integrates the tracers: callers that only place the nuclei (extinction
- * volume, lensing) must not pay for (or block on) the flow maps of a cold scrub.
- */
 export function evaluateMergerCores(p: ProceduralGalaxyParams): {
   core0: [number, number, number]; core1: [number, number, number]; gals: [MergerGalFrame, MergerGalFrame];
 } {
@@ -1594,7 +1415,6 @@ export function evaluateDynamicalMerger(
   ];
   const sep = Math.hypot(c1[0] - c0[0], c1[1] - c0[1], c1[2] - c0[2]);
 
-  // Jacobi / Roche tidal radii `r_J,0` and `r_J,1` in unframed sim units
   const rJacobi0 = Math.max(
     unframedSep * Math.pow(m0 / (3.0 * m1 + m0), 1.0 / 3.0),
     0.45 * sim.gals[0].rd,
@@ -1604,8 +1424,6 @@ export function evaluateDynamicalMerger(
     0.45 * sim.gals[1].rd,
   );
 
-  // Displacement is taken at each bracketing snapshot exactly and then blended, so the snapshot
-  // interpolation of orbiting positions (which cuts chords) never leaks into the map.
   const flows: [MergerFlowLattice | null, MergerFlowLattice | null] = [null, null];
   for (const sm of sim.sheetsMeta) {
     const G = sim.gals[sm.gal];

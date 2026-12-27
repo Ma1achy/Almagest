@@ -1,11 +1,11 @@
-import type { Made } from '../../kind';
+import type { Made } from '../../things/kind';
 import { facesOf } from '../../solid/bodies';
 import { bounds, identical, measure, worst, type SurfaceError } from '../measure';
 import { clusterIndices, compact, reduce, triangleTarget, type MeshRows } from '../reduce';
-import type { V3 } from '../../solid/vec';
+import type { Vector3 } from '../../solid/vec';
 
 export interface Region {
-  at: V3;
+  at: Vector3;
   reachM: number;
   first: number;
   count: number;

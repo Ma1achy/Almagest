@@ -1,7 +1,3 @@
-/**
- * What is worth going to see on one world. Each finder looks through the maps for the best of one kind of place and gives its measure; a table
- * of what 600 other worlds have (norms.json, made by tools/guide/norms.ts) says how unusual that measure is. Few are kept, and no two of a kind.
- */
 import { child, uniform, type Name } from '../../universe/census/chance';
 import { log } from '../../universe/det';
 import { THEMES, SIDES } from '../text/places';
@@ -11,25 +7,22 @@ import { giantOf, groundOf, latOf, lonOf, type Ground, type Spot } from '../stan
 import { solid, type State } from '../standin/world';
 import norms from './norms.json';
 
-export interface Found extends Spot { kind: PlaceKind; family: Family; /** What it is judged by. */ measure: number; facts: Fact[]; /** Metres. */ size: number; doing?: { doing: string; say: string } }
+export interface Found extends Spot { kind: PlaceKind; family: Family;   measure: number; facts: Fact[]; /** Metres. */ size: number; doing?: { doing: string; say: string } }
 export type Family = 'falling water' | 'still water' | 'height' | 'depth' | 'scar' | 'fire' | 'ice' | 'shore' | 'sand' | 'rock' | 'air' | 'light' | 'warmth' | 'far off' | 'sky';
-/** What each is called in a page's title; a map name goes before it. The order is stored nowhere, but names follow it: add at the end. */
 export const NOUN = { fall: 'Falls', peak: 'Peak', oldcrater: 'Ring', bigcrater: 'Basin', drowned: 'Atoll', sunken: 'Deep', river: 'River', shore: 'Coast', island: 'Island', shutlake: 'Pan', icefoot: 'Ice Cliffs', dunes: 'Sands', arch: 'Arch', fire: 'Mountain', firelake: 'Cauldron', storm: 'Storm', everlit: 'Lamp', neverlit: 'Shade', noon: 'Zenith', dusk: 'Edge', wettest: 'Rains', hottest: 'Hearth', coldest: 'Ice House', meeting: 'Watersmeet', farland: 'Heartland', scarp: 'Wall', overhead: 'Watch', lake: 'Lake', half: 'Sill', lonepeak: 'Tower', neck: 'Neck', newcrater: 'Splash', nest: 'Rings', rift: 'Rift', thickice: 'Dome', thaw: 'Thaw', curtain: 'Curtain', plume: 'Fountains' } as const;
 export type PlaceKind = keyof typeof NOUN;
 export const WHAT: Record<PlaceKind, string> = { fall: 'waterfall', peak: 'highest peak', oldcrater: 'oldest crater', bigcrater: 'great basin', drowned: 'drowned crater', sunken: 'sunken land', river: 'longest river', shore: 'broken shore', island: 'lone island', shutlake: 'shut lake', icefoot: 'ice cliff', dunes: 'sand sea', arch: 'stone arch', fire: 'fire mountain', firelake: 'lava lake', storm: 'standing storm', everlit: 'sunlit peak', neverlit: 'dark hollow', noon: 'place of noon', dusk: 'line of dusk', wettest: 'rain slope', hottest: 'hottest ground', coldest: 'coldest ground', meeting: 'meeting of rivers', farland: 'inland heart', scarp: 'great wall', overhead: 'place under the planet', lake: 'great lake', half: 'place of the half planet', lonepeak: 'lone mountain', neck: 'neck of land', newcrater: 'youngest crater', nest: 'crater in a crater', rift: 'deepest rift', thickice: 'ice dome', thaw: 'only thawed ground', curtain: 'edge of the rain', plume: 'ice fountain' };
 
-type Norm = { /** Share of worlds with ground that have one. */ has: number; /** Its measure at each tenth, among those. */ at: number[] };
+type Norm = {   has: number;   at: number[] };
 /** 0 to 1: how far out this is among other worlds: half for having it at all, half for its measure. */
 export function unusual(kind: string, measure: number): number {
   const n = (norms as Record<string, Norm>)[kind]; if (!n) return 0.5;
   let k = 0; while (k < n.at.length && measure > n.at[k]!) k++;
   const lo = n.at[k - 1] ?? 0, hi = n.at[k] ?? lo, part = k === n.at.length || k === 0 || hi === lo ? 0 : (measure - lo) / (hi - lo), rank = Math.min(1, Math.max(0, (k - 1 + part) / (n.at.length - 1)));
-  // Every moon has a place under its planet, so having one is nothing; only its width counts.
   return 0.45 * (kind === 'overhead' ? 0 : 1 - n.has) + 0.55 * rank * rank;
 }
-export interface Sky { /** For a moon: its world, and how wide that stands in the sky, degrees. */ over?: { name: string; deg: number } }
+export interface Sky {   over?: { name: string; deg: number } }
 
-/** Everything there is, each the best of its kind; `pick` keeps few. */
 export function candidates(s: State, sky: Sky = {}, g: Ground = groundOf(s)): Found[] {
   const { w, h, height, water, flow, down, fall, warm, rain, ice } = g, N = w * h, out: Found[] = [];
   const at = (i: number): Spot => ({ lat: Math.round(10 * latOf(g, i)) / 10, lon: Math.round(10 * lonOf(g, i)) / 10 });
@@ -50,7 +43,6 @@ export function candidates(s: State, sky: Sky = {}, g: Ground = groundOf(s)): Fo
   if (wet) add('drowned', 'shore', wet, wet.size, wet.size * 1000, [fact('ring-drowned', { km: wet.size }, unusual('drowned', wet.size)), fact('crater-age', { gyr: wet.age }, 0.35, 'measure'), fact('water-deep', { m: -height[cell(g, wet)]! }, 0.3, 'sound')]);
   if (s.sea > 0.03) { k = best(i => land(i) ? 1e4 - height[i]! : 0, 1e4 + 120); if (k >= 0) { const m = -height[k]!; add('sunken', 'depth', at(k), m, g.cell * 1000, [fact('below-sea', { m }, unusual('sunken', m)), mild(k), fact('rain-there', { mm: rain[k]! * 1000 }, 0.3, 'measure')]); } }
   if (sea && s.rain > 0) {
-    // Longest way down to the sea, from the mouths with most water.
     const up = new Float64Array(N), order = Array.from({ length: N }, (_, i) => i).filter(i => land(i) && flow[i]! > 20).sort((a, b) => flow[a]! - flow[b]!); let mouth = -1;
     for (const i of order) { const l = up[i]! + g.cell * (0.4 + 0.6 * wide(i)), d = down[i]!; if (d < 0) continue; if (water[d]) { if (mouth < 0 || l > up[mouth]!) { up[i] = l; mouth = i; } } else if (l > up[d]!) up[d] = l; }
     if (mouth >= 0 && up[mouth]! > 1.5 * g.cell) { const km = up[mouth]! * 1.35; add('river', 'falling water', at(mouth), km, 2000, [fact('river-long', { km }, unusual('river', km)), fact('carries', { m3: flow[mouth]! }, 0.45, 'measure'), fact('river-ends', { sea: water[down[mouth]!] === 1 ? 1 : 0 }, 0.2, 'near')]); }
@@ -65,13 +57,11 @@ export function candidates(s: State, sky: Sky = {}, g: Ground = groundOf(s)): Fo
   if (sea && s.sea < 0.95) {
     k = best(i => { if (!land(i)) return 0; const x = i % w, y = Math.floor(i / w); let n = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -4; dx <= 4; dx++) { const Y = y + dy; if (Y < 1 || Y >= h - 1) return 0; const j = Y * w + (x + dx + w) % w; if (land(j) && (water[Y * w + (x + dx + 1 + w) % w] === 1 || water[(Y + 1) * w + (x + dx + w) % w] === 1)) n++; } return n; }, 11);
     if (k >= 0) { const x = k % w, y = Math.floor(k / w); let n = 0, l = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -4; dx <= 4; dx++) { const j = (y + dy) * w + (x + dx + w) % w; if (land(j)) { l++; if (water[(y + dy) * w + (x + dx + 1 + w) % w] === 1 || water[(y + dy + 1) * w + (x + dx + w) % w] === 1) n++; } } add('shore', 'shore', at(k), n, 7 * g.cell * 1000, [fact('shore-broken', { km: 7 * g.cell, share: l / 63 }, unusual('shore', n)), mild(k), ...(s.locked && !s.moons ? [] : [fact('shore-moons', { n: s.moons }, 0.2, 'motion')])]); }
-    // Islands of a few cells and their distance to other land.
     const mark = new Int32Array(N).fill(-1), sizes: number[][] = [];
     for (let i = 0; i < N; i++) if (land(i) && mark[i] === -1 && Math.abs(latOf(g, i)) < 75) { const q = [i]; mark[i] = sizes.length; for (let a = 0; a < q.length; a++) for (const j of near(q[a]!)) if (land(j) && mark[j] === -1) { mark[j] = sizes.length; q.push(j); } sizes.push(q); }
     let lone = -1, far = 0;
     sizes.forEach((q, id) => { if (q.length > 4) return; const i = q[0]!, x = i % w, y = Math.floor(i / w); let r = 1; ring: for (; r < 24; r++) for (let d = -r; d <= r; d++) for (const [dx, dy] of [[d, -r], [d, r], [-r, d], [r, d]] as const) { const Y = y + dy; if (Y < 0 || Y >= h) continue; const j = Y * w + (x + Math.round(dx / Math.max(0.3, wide(i))) + 4 * w) % w; if (land(j) && mark[j] !== id) break ring; } if (r > far) { far = r; lone = i; } });
     if (lone >= 0 && far > 2) { const km = far * g.cell; add('island', 'far off', at(lone), km, g.cell * 600, [fact('island-lone', { km }, unusual('island', km)), fact('island-high', { m: height[lone]! }, 0.25, 'scale'), mild(lone)]); }
-    // Middle of the land: rings outward from the shore.
     const dist = new Int32Array(N).fill(-1), q: number[] = []; for (let i = 0; i < N; i++) if (water[i] === 1) { dist[i] = 0; q.push(i); } for (let a = 0; a < q.length; a++) for (const j of near(q[a]!)) if (dist[j] === -1) { dist[j] = dist[q[a]!]! + 1; q.push(j); }
     k = best(i => Math.abs(latOf(g, i)) < 65 ? dist[i]! : 0, 5); if (k >= 0) { const km = dist[k]! * g.cell; add('farland', 'far off', at(k), km, 30000, [fact('sea-far', { km }, unusual('farland', km)), fact('rain-there', { mm: rain[k]! * 1000 }, 0.3, 'measure'), mild(k)]); }
     k = best(i => ice[i]! > 60 && land(i) && near(i).some(j => water[j] === 1 && ice[j]! < 25) ? ice[i]! : 0, 60);
@@ -98,7 +88,6 @@ export function candidates(s: State, sky: Sky = {}, g: Ground = groundOf(s)): Fo
   if (solid(s) && s.p > 0.02) { k = best(i => land(i) ? warm[i]! + 500 : 0); const c = best(i => land(i) ? 500 - warm[i]! : 0); if (k >= 0) add('hottest', 'warmth', at(k), warm[k]! - s.t, 20000, [fact('hot-there', { c: warm[k]!, over: warm[k]! - s.t }, unusual('hottest', warm[k]! - s.t), 'infrared'), fact('hot-look', { m: height[k]! }, 0.2), fact('hot-hand', { c: warm[k]! }, 0.35), fact('rain-there', { mm: rain[k]! * 1000 }, 0.2, 'measure')]); if (c >= 0) add('coldest', 'warmth', at(c), s.t - warm[c]!, 20000, [fact('cold-there', { c: warm[c]!, under: s.t - warm[c]! }, unusual('coldest', s.t - warm[c]!), 'infrared'), fact('cold-look', { c: warm[c]!, m: Math.max(0, height[c]!), ice: ice[c]! > 1 ? ice[c]! : 0 }, 0.25), ...(warm[c]! < -38 ? [fact('cold-frost', { c: warm[c]! }, 0.45)] : [])]); }
   k = best(i => land(i) ? Math.max(...near(i).filter(land).map(j => height[i]! - height[j]!), 0) : 0, 1800);
   if (k >= 0) { const m = Math.max(...near(k).filter(land).map(j => height[k]! - height[j]!)); add('scarp', 'height', at(k), m, m, [fact('wall-drop', { m }, unusual('scarp', m)), ...(s.p < 0.02 ? [fact('wall-fall', { s: Math.sqrt(2 * m / s.g), g: s.g }, 0.3)] : []), fact('wall-warm', { c: m * 6.5e-3 * s.g / 9.81 * Math.min(1, s.p + 0.3) }, 0.3, 'infrared'), fact('wall-layers', {}, 0.2, 'near')]); }
-  // Things of the lie of the land that a map shows at a glance.
   if (solid(s)) {
     const ring = (i: number, r: number) => { const x = i % w, y = Math.floor(i / w), o: number[] = []; if (y < r || y >= h - r) return o; for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]] as const) o.push((y + dy) * w + (x + dx + w) % w); return o; };
     k = best(i => { if (!land(i)) return 0; const o = ring(i, 3).map(j => height[j]!); if (!o.length) return 0; const top = Math.max(...o), low = Math.min(...o); return top - low < 0.3 * (height[i]! - top) ? height[i]! - top : 0; }, 1200);
@@ -109,7 +98,6 @@ export function candidates(s: State, sky: Sky = {}, g: Ground = groundOf(s)): Fo
     const fresh = dry.filter(c => c.size > 12 && c.age < 0.35).sort((x, y) => x.age - y.age)[0]; if (fresh) add('newcrater', 'scar', fresh, 1 / fresh.age, fresh.size * 1000, [fact('crater-new', { gyr: fresh.age, km: fresh.size }, unusual('newcrater', 1 / fresh.age)), fact('rays', {}, 0.45), fact('crater-deep', { m: fresh.depth }, 0.3, 'near')]);
     let nest: [typeof dry[number], typeof dry[number]] | null = null; for (const a of dry) for (const b of dry) if (a.size > 60 && b.size < a.size * 0.5 && b.age < a.age && b.size > 12) { const dy = (a.lat - b.lat) / 180 * Math.PI * s.radius, dx = ((a.lon - b.lon + 540) % 360 - 180) / 180 * Math.PI * s.radius * wide(cell(g, a)); if (dx * dx + dy * dy < (0.3 * a.size) ** 2 && (!nest || a.size > nest[0].size)) nest = [a, b]; }
     if (nest) add('nest', 'scar', nest[0], nest[0].size, nest[0].size * 1000, [fact('two-blows', { big: nest[0].size, small: nest[1].size }, unusual('nest', nest[0].size)), fact('blows-apart', { gyr: nest[0].age - nest[1].age }, 0.45, 'measure'), fact('crater-deep', { m: nest[1].depth }, 0.25, 'near')]);
-    // A dome needs air that brings snow, and must stand out from the rest of the ice.
     let iced = 0, cells = 0; for (let i = 0; i < N; i++) if (land(i)) { iced += ice[i]!; cells++; }
     k = s.p > 0.02 && s.rain > 0 ? best(i => land(i) ? ice[i]! : 0, Math.max(600, 1.7 * iced / Math.max(1, cells))) : -1; if (k >= 0) add('thickice', 'ice', at(k), ice[k]!, 30000, [fact('ice-dome', { m: ice[k]! }, unusual('thickice', ice[k]!), 'radio'), fact('ice-plain', {}, 0.25), mild(k)]);
     if (s.p > 0.02 && s.t < 0) { let n = 0, all = 0, top = -999; k = -1; for (let i = 0; i < N; i++) if (land(i)) { all += wide(i); if (warm[i]! > 0) { n += wide(i); if (warm[i]! > top) { top = warm[i]!; k = i; } } } if (k >= 0 && n / all < 0.06) add('thaw', 'warmth', at(k), 1 - n / all, g.cell * 1000, [fact('only-thaw', { c: warm[k]!, share: n / all }, 0.85), fact('rain-there', { mm: rain[k]! * 1000 }, 0.3, 'measure'), mild(k)]); }
@@ -124,7 +112,6 @@ const off = (g: number) => Math.min(1, Math.abs(log(g / 9.81)) / log(3));
 const stormOf = (st: Ground['storms'][number], s: State): Found => ({ kind: 'storm', family: 'air', lat: Math.round(st.lat), lon: Math.round(st.lon), measure: st.size / s.radius, size: st.size * 1000, facts: [fact('storm-old', { years: st.years }, unusual('storm', st.size / s.radius), 'measure'), fact('storm-wide', { km: st.size, earths: st.size / 12742 }, 0.5), fact('storm-wind', { ms: st.wind }, off(9.81 * st.wind / 60), 'motion'), ...(s.locked ? [fact('storm-noon', {}, 0.6, 'plain', { key: 'one-face', v: {} })] : [])] });
 
 const KINDS = Object.keys(NOUN) as PlaceKind[];
-/** Few and different: the most unusual first, one of a family, no closer than a tenth of the way round. Dull worlds get fewer, never padding. */
 export function pick(all: readonly Found[], seed: Name, most = 7, least = 1, floor = 0.33): Found[] {
   const score = (f: Found) => Math.max(...f.facts.map(q => q.odd * (q.needs === 'plain' ? 1 : 0.8)));
   const order = all.map(f => ({ f, v: 0.75 * unusual(f.kind, f.measure) + 0.25 * score(f) + 0.09 * uniform(seed, 7350 + KINDS.indexOf(f.kind)) })).sort((a, b) => b.v - a.v || (a.f.kind < b.f.kind ? -1 : 1)), out: Found[] = [];
@@ -136,7 +123,6 @@ export function pick(all: readonly Found[], seed: Name, most = 7, least = 1, flo
   return out;
 }
 
-/** Things of the sky and weather that happen, from the state alone. */
 export function events(s: State): Omit<Page, 'id' | 'name' | 'seed' | 'layer' | 'truth'>[] {
   const E: Omit<Page, 'id' | 'name' | 'seed' | 'layer' | 'truth'>[] = [], ev = (kind: string, across: number, facts: Fact[], hints: string[], doing?: string) => E.push({ kind, group: 'Sky and weather', facts, rule: { across, ...(doing && { doing }) }, hints }), ground = solid(s);
   if (s.locked && ground) ev('long night', 0.2, [fact('night-half', {}, 0.6, 'plain', { key: 'one-face', v: {} }), fact('night-stars', { days: s.year }, 0.3, 'night'), s.p > 0.05 ? fact('night-warm', { c: Math.max(-268, s.t - 30), bar: s.p }, 0.3, 'infrared') : fact('night-bare', {}, 0.3, 'infrared')], ['Something on the night side.']);
@@ -150,9 +136,8 @@ export function events(s: State): Omit<Page, 'id' | 'name' | 'seed' | 'layer' | 
   return E;
 }
 
-/** Map names for places: the theme that the names branch gave this world (`Home.landmarkNames`), words its landmarks have not used first. */
 export function placeWords(name: Name, used: number, air = true): (i: number) => string {
-  const keys = Object.keys(THEMES), mine = Math.floor(uniform(name, 500) * keys.length), /* No Cloudburst where there is no air. */ list = THEMES[keys[!air && keys[mine] === 'weather' ? (mine + 1) % keys.length : mine]!]!, order = list.map((_, i) => i).sort((a, b) => uniform(child(name, a), 7) - uniform(child(name, b), 7));
+  const keys = Object.keys(THEMES), mine = Math.floor(uniform(name, 500) * keys.length),   list = THEMES[keys[!air && keys[mine] === 'weather' ? (mine + 1) % keys.length : mine]!]!, order = list.map((_, i) => i).sort((a, b) => uniform(child(name, a), 7) - uniform(child(name, b), 7));
   return i => { const n = used + i, side = n < list.length ? '' : `${SIDES[Math.floor(uniform(child(name, 600 + i), 1) * SIDES.length)]!} `; return side + list[order[n % list.length]!]!; };
 }
 export function worldGuide(o: { id: string; parent: Guide['parent']; title: string; world: World; state: State; sky?: Sky; own?: (i: number) => string | null }): Guide {
@@ -163,7 +148,6 @@ export function worldGuide(o: { id: string; parent: Guide['parent']; title: stri
     pages.push({ id: `${o.id}/w/${f.kind}`, layer: 'world', kind: WHAT[f.kind], group: 'Places', name, ...(o.own?.(40 + i) && { own: o.own(40 + i)! }), truth: 'made', facts: [...f.facts, ...(f.facts.some(q => q.needs === 'measure') || !f.lat && !f.lon ? [] : [fact('lies', { lat: f.lat, lon: f.lon }, 0.05, 'measure')])], rule: { across: 0.12 }, ...(f.doing && { moment: f.doing }), hints: [HINT[f.family], `${side(f, s)}`], size: f.size, seed: child(w.name, 9200 + i) });
   });
   const title = (k: string) => k[0]!.toUpperCase() + k.slice(1);
-  // What the whole system shares (its dusks, its leaning) is told on its planets, not again on every moon.
   events(s).filter(e => !o.sky?.over || !['double dusk', 'sunset', 'polar night'].includes(e.kind)).slice(0, 3).forEach((e, i) => pages.push({ ...e, id: `${o.id}/w/${e.kind.replace(/ /g, '-')}`, layer: 'world', truth: 'made', name: title(e.kind), seed: child(w.name, 9300 + i) }));
   return { id: `${o.id}/w`, layer: 'world', title: o.title, parent: o.parent, version: VERSION, seed: child(w.name, 9199), pages };
 }

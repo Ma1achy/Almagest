@@ -6,9 +6,9 @@ import { drawnOf, type Sphere } from '../../engine/worlds/scene';
 import { heldSoil } from '../../kinds/planet/land/ground/held';
 import { faceOf } from '../../core/math/cube';
 import type { PageTable } from '../../kinds/planet/land/page/table';
-import { add, cross, dot, unit, type V3 } from '../flight/travel';
+import { add, cross, dot, unit, type Vector3 } from '../flight/travel';
 
-export function residentLevel(table: PageTable, ball: number, direction: V3) {
+export function residentLevel(table: PageTable, ball: number, direction: Vector3) {
   const {face,u,v} = faceOf(direction);
   let level = 0;
   for (; level < table.byLevel.length; level++) {
@@ -18,15 +18,15 @@ export function residentLevel(table: PageTable, ball: number, direction: V3) {
   return level - 1;
 }
 
-export function groundReading(frames: FlightFrames, sphere: Sphere, normal: V3, stage: Parameters<typeof convertVector>[1]) {
+export function groundReading(frames: FlightFrames, sphere: Sphere, normal: Vector3, stage: Parameters<typeof convertVector>[1]) {
   const site = frames.solid?.find(item=>item.frame.id.endsWith('/'+sphere.id));
   if (!site || !sphere.land) return null;
-  const direction = unit(convertVector(normal,stage,site.ground) as V3);
+  const direction = unit(convertVector(normal,stage,site.ground) as Vector3);
   return {direction, ground:drawnOf(sphere.land,sphere.radiusM,direction), soil:heldSoil(sphere.land,sphere.radiusM,direction)};
 }
 
-export function illumination(f: BodyFrame, row: number, normal: V3) {
-  const sum: V3 = [0,0,0];
+export function illumination(f: BodyFrame, row: number, normal: Vector3) {
+  const sum: Vector3 = [0,0,0];
   const sources = f.sourceRow.flatMap((j,k)=>{
     if (j === row) return [];
     const light = lightAtPoint(f,row,normal,k);
@@ -43,8 +43,8 @@ export function materialOf(soil: ReturnType<typeof heldSoil>) {
   if (soil.sent) return 'painted';
   return soil.of?.reduce((best,x)=>x[1]>best[1]?x:best, ['missing',0] as readonly [string,number])[0] ?? 'missing';
 }
-export function surfaceNormal(at: (i:number)=>V3, i:number, width:number) {
+export function surfaceNormal(at: (i:number)=>Vector3, i:number, width:number) {
   const p = at(i), right = add(at(i+1),p,-1), down = add(at(i+width),p,-1);
   const n = unit(cross(right,down));
-  return dot(n,p) > 0 ? n.map(x=>-x) as V3 : n;
+  return dot(n,p) > 0 ? n.map(x=>-x) as Vector3 : n;
 }

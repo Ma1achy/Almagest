@@ -1,27 +1,22 @@
-// Nothing in the way: worlds, their air and their rings, tested over the whole length of every piece. A stretch counts as free only if the
-// distance at its middle is more than anything could close in half of it; else it is halved. So a hit cannot slip between two samples.
 import { cos as cosOf } from '../universe/det';
 import { anomalyAt, axes, period, timeOf } from './orbits/conic';
 import { along, type AnyPiece, type Coast } from './record';
 import type { Ring, System, World } from './system';
-import { add, atan2, dot, len, scale, TAU, type V3 } from './orbits/vec';
+import { add, atan2, dot, len, scale, TAU, type Vector3 } from './orbits/vec';
 
-export interface Hit { world: string; t: number; /** m above what must stay clear; under 0 is inside. */ room: number; what: 'ground' | 'air' | 'rings' }
-export interface Crossing { t: number; world: string; radius: number; /** Ring it goes through, or null in open space between or beside rings. */ ring: Ring | null; /** In people's words. */ where: string; open: boolean; speed: number }
+export interface Hit { world: string; t: number;   room: number; what: 'ground' | 'air' | 'rings' }
+export interface Crossing { t: number; world: string; radius: number;   ring: Ring | null;   where: string; open: boolean; speed: number }
 
-/** Fastest a world can move within the frame of another. */
 function haste(sys: System, a: string, b: string) {
   const top = sys.common(a, b); let v = 0;
   for (const s of [a, b]) for (let id = s; id !== top; id = sys.get(id).parent!) { const o = sys.get(id).orbit!; v += TAU * o.a / o.period * Math.sqrt((1 + o.e) / (1 - o.e)) * Math.abs(sys.get(id).share ?? 1); }
   return v;
 }
-/** Least distance of a free path to its middle within a stretch, exact, and the time of it. */
 export function nearest(p: Coast): { t: number; d: number } {
   const o = p.path, T = period(o), n = T === Infinity ? 0 : Math.ceil((p.t0 - o.tp) / T), tp = o.tp + (T === Infinity ? 0 : n * T);
   if (tp >= p.t0 && tp <= p.t1) return { t: tp, d: o.q };
   const a = len(along(p, p.t0, null as never).r), b = len(along(p, p.t1, null as never).r); return a < b ? { t: p.t0, d: a } : { t: p.t1, d: b };
 }
-/** The first place where a piece comes within `reach` of a world, or null. */
 export function touches(sys: System, p: AnyPiece, id: string, reach: number): { t: number; d: number } | null {
   if (p.kind === 'coast' && p.frame === id) { const n = nearest(p as Coast); return n.d < reach ? n : null; }
   const own = haste(sys, p.frame, id);
@@ -38,7 +33,6 @@ export function touches(sys: System, p: AnyPiece, id: string, reach: number): { 
   };
   return look(p.t0, p.t1, 0);
 }
-/** What a ring crossing at this radius is called. */
 export function ringAt(w: World, r: number): { ring: Ring | null; where: string; open: boolean } | null {
   const rs = [...(w.rings ?? [])].sort((a, b) => a.inner - b.inner); if (!rs.length) return null;
   const last = rs[rs.length - 1]!; if (r > last.outer * 1.15) return null;
@@ -48,12 +42,11 @@ export function ringAt(w: World, r: number): { ring: Ring | null; where: string;
   if (on) return { ring: on, where: on.tau < 0.02 ? `through ${on.name}` : `through ${on.name} of ${w.name}`, open: on.tau < 0.02 };
   const i = rs.findIndex(x => x.inner > r); return { ring: null, where: `through the gap between ${rs[i - 1]!.name} and ${rs[i]!.name}`, open: true };
 }
-/** Every passage through the plane of the rings of the world a piece goes round: closed form on a conic, by halving elsewhere. */
 export function crossings(sys: System, p: AnyPiece): Crossing[] {
   const out: Crossing[] = [];
   for (const id of sys.chain(p.frame)) {
     const w = sys.get(id); if (!w.rings?.length) continue;
-    const n = scale(w.pole, 1 / len(w.pole)), at = (t: number): { r: V3; v: V3 } => { const s = along(p, t, sys), o = sys.from(id, p.frame, t); return { r: add(o.r, s.r), v: add(o.v, s.v) }; };
+    const n = scale(w.pole, 1 / len(w.pole)), at = (t: number): { r: Vector3; v: Vector3 } => { const s = along(p, t, sys), o = sys.from(id, p.frame, t); return { r: add(o.r, s.r), v: add(o.v, s.v) }; };
     const note = (t: number) => { const s = at(t), r = len(s.r), k = ringAt(w, r); if (k) out.push({ t, world: id, radius: r, ...k, speed: Math.abs(dot(s.v, n)) }); };
     if (p.kind === 'coast' && p.frame === id) {
       const o = (p as Coast).path, [P, Q] = axes(o), T = period(o), f0 = atan2(-dot(P, n), dot(Q, n));
@@ -70,8 +63,7 @@ export function crossings(sys: System, p: AnyPiece): Crossing[] {
   }
   return out.sort((a, b) => a.t - b.t);
 }
-export interface Leave { /** Worlds whose air may be entered. */ air?: string[]; /** Going through rings, not only gaps. */ rings?: boolean; /** Worlds whose ground is a goal. */ ground?: string[] }
-/** All that is in the way of a journey. Empty: free. */
+export interface Leave {   air?: string[];   rings?: boolean;   ground?: string[] }
 export function obstacles(sys: System, list: AnyPiece[], may: Leave = {}): Hit[] {
   const out: Hit[] = [];
   for (const p of list) {

@@ -4,6 +4,7 @@ import {
   orbitalDecayLifetimeYears, solveOrbitalLift, solveRadiatorBalance, solveRingWorld, solveRocketBudget, solveShadeOrMirror, solveSpinHabitatLaw, solveStarEngine, solveWorldRing, synchronousOrbitRadiusM, type PeopleSmallFace, type RocketTaskAsk, type SpaceWorkRecord,
 } from '../../../../src/makers/space-works';
 import { SUN_KG, type Body } from '../../../../src/universe/systems/record';
+import { stuffById } from '../../../../src/makers/stuffs/face';
 import { peopleOf, sunlikeSystem } from './home';
 
 const { system, home, moon } = sunlikeSystem(), record = peopleOf(system, home), { plan } = record;
@@ -58,6 +59,12 @@ describe('heat, spin and strength', () => {
     expect(town.value.state.omegaRadS * 60 / (2 * Math.PI)).toBeCloseTo(1.04, 1);
   });
   it('a rigid ball round a star buckles', () => expect(checkRigidDysonShellLaw(SUN_KG, ASTRONOMICAL_UNIT_M, steel).ok).toBe(false));
+  it('reads every structural material density from the shared stuffs table', () => {
+    const kgM3 = (id: string) => { const s = stuffById(id); if (!s.ok) throw new Error(s.error.id); return s.value.density.value; };
+    for (const [mat, stuff] of [['basalt-slag-glass', 'basalt glass'], ['aluminium-alloy', 'aluminium'], ['grown-chitin-shell', 'chitin'], ['titanium-alloy', 'titanium'], ['structural-steel', 'steel'], ['carbon-resin', 'carbon fibre'], ['aramid-polymer-yarn', 'aramid'], ['long-carbon-nanotube', 'carbon nanotube'], ['hoopstuff', 'carbon']] as const) {
+      expect(findMaterialById(mat)!.densityKgM3).toBe(kgM3(stuff));
+    }
+  });
 });
 
 describe('thin air', () => {

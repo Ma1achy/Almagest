@@ -19,7 +19,6 @@ import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../../../../src/makers/galaxy/t
 // These tests hold the measured laws (makers/galaxy/generator/index.ts), not the accepted look's.
 const PRESETS = Object.fromEntries(Object.entries(ACCEPTED).map(([k, p]) => [k, { ...p, generator: 'measured' as const }])) as unknown as typeof ACCEPTED;
 
-// Exercise the candidate even while the registered catalogue stays on G0.
 vi.mock('../../../../src/makers/galaxy/physics/galaxy-model', async importOriginal => ({
   ...await importOriginal<typeof import('../../../../src/makers/galaxy/physics/galaxy-model')>(),
   USE_GALAXY_POTENTIAL: true,
@@ -47,7 +46,6 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   expect(density(2 * SCENE_RD) / density(SCENE_RD)).toBeCloseTo(Math.exp(-1), 9);
   const { units, potential } = build(PRESETS.barred);
   expect(potential!.stars.rd / units.kpcPerUnit).toBeCloseTo(0.55, 10);
-  // G2 conditions the spin radius on HI size after stellarBudget sets M*.
   expect(units.kpcPerUnit).toBeCloseTo(4.315914, 5);
   expect(units.kpcPerUnit).toBeCloseTo(galaxyScale(PRESETS.barred), 12);
   const camera = scenarioState(512, 512, 'spiral').camera;
@@ -86,7 +84,6 @@ it.each([1300, 1301])('places the x2, inner and R1/R2 rings at bar resonances fo
   expect(inner * m.kpcPerUnit).toBeCloseTo(m.resonances.cr[0]!, 10);
   expect(outer * m.kpcPerUnit).toBeCloseTo(m.resonances.olr[0]!, 10);
 
-  // Undo the ellipticity of the emitted annuli and average over radial jitter.
   const f = scene.splats, words = new Uint32Array(f.buffer, f.byteOffset, f.length);
   const co = Math.cos(c.barAngleRad), si = Math.sin(c.barAngleRad);
   const radii: number[][] = [[], []];

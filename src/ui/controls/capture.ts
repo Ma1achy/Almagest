@@ -1,4 +1,3 @@
-/** Waits for the hand to show which key or button it wants: first all is let go, then one input, or one held and a second. */
 import type { Slot } from './actions';
 import { deviceOf, nature, type Binding, type Device } from './inputs';
 import type { Event } from './hands';
@@ -6,13 +5,11 @@ import type { Event } from './hands';
 const PUSHED = 0.6, LEANT = 0.7, DRAGGED = 24;
 export class Capture {
   private down: string[] = []; private way = 0; private ready: boolean; private leant = new Set<string>(); private old = new Set<string>();
-  /** `held`: what is down now, such as the button that began this. */
   constructor(readonly slot: Slot, readonly device: Device, private done: (b: Binding | 'cancel') => void, private other: (d: Device) => void, held: Iterable<string> = []) { this.old = new Set(held); this.ready = !this.old.size; }
   private give(input: string, mod = this.down.find(d => d !== input)) {
     if (deviceOf(input) !== this.device) { this.other(deviceOf(input)); return; }
     this.down = []; this.ready = false; this.done({ input, ...(mod && nature(mod) === 'button' && (deviceOf(mod) === this.device || (this.device === 'mouse' && deviceOf(mod) === 'keys')) ? { mod } : {}) });
   }
-  /** True when the event is ours. A pad that goes, or a page that is left, is for everyone. */
   take(e: Event): boolean {
     if (e.kind === 'gone') { this.old.clear(); this.down = []; this.ready = true; return false; }
     if (e.kind === 'point') return false;

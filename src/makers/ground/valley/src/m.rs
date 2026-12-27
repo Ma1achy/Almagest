@@ -1,4 +1,3 @@
-// Small vector maths, random numbers and value noise.
 use std::ops::*;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct V(pub f32, pub f32, pub f32);
@@ -23,15 +22,12 @@ impl V {
 #[inline(always)] pub fn mix(a: V, b: V, t: f32) -> V { a * (1.0 - t) + b * t }
 #[inline(always)] pub fn sat(x: f32) -> f32 { x.max(0.0).min(1.0) }
 #[inline(always)] pub fn smooth(a: f32, b: f32, x: f32) -> f32 { let t = sat((x - a) / (b - a)); t * t * (3.0 - 2.0 * t) }
-/// Two unit vectors square to n.
 #[inline(always)] pub fn basis(n: V) -> (V, V) { let s = if n.2 >= 0.0 { 1.0 } else { -1.0 }; let a = -1.0 / (s + n.2); let b = n.0 * n.1 * a; (V(1.0 + s * n.0 * n.0 * a, s * b, -s * n.0), V(b, s + n.1 * n.1 * a, -n.1)) }
-/// Rows of a 3 x 4 matrix.
 #[derive(Clone, Copy, Debug)]
 pub struct M(pub [f32; 12]);
 impl M {
     #[inline(always)] pub fn pt(&self, p: V) -> V { let m = &self.0; V(m[0] * p.0 + m[1] * p.1 + m[2] * p.2 + m[3], m[4] * p.0 + m[5] * p.1 + m[6] * p.2 + m[7], m[8] * p.0 + m[9] * p.1 + m[10] * p.2 + m[11]) }
     #[inline(always)] pub fn dir(&self, p: V) -> V { let m = &self.0; V(m[0] * p.0 + m[1] * p.1 + m[2] * p.2, m[4] * p.0 + m[5] * p.1 + m[6] * p.2, m[8] * p.0 + m[9] * p.1 + m[10] * p.2) }
-    /// Transposed 3 x 3 part: takes normals back when self is the inverse.
     #[inline(always)] pub fn tdir(&self, p: V) -> V { let m = &self.0; V(m[0] * p.0 + m[4] * p.1 + m[8] * p.2, m[1] * p.0 + m[5] * p.1 + m[9] * p.2, m[2] * p.0 + m[6] * p.1 + m[10] * p.2) }
     pub fn inv(&self) -> M {
         let m = &self.0; let (a, b, c) = (V(m[0], m[4], m[8]), V(m[1], m[5], m[9]), V(m[2], m[6], m[10])); let bc = b.cross(c); let d = 1.0 / a.dot(bc); let (r0, r1, r2) = (bc * d, c.cross(a) * d, a.cross(b) * d); let t = V(m[3], m[7], m[11]);

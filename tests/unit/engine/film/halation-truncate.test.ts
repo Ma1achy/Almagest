@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { loadTable, stencils } from '../../../../src/engine/film/halation';
 import { library } from '../../../../src/engine/film/device';
-import { truncateTaps } from '../../../../src/engine/film/halation/pass';
+import { truncateTaps } from '../../../../src/engine/film/halation/taps';
 import type { Medium } from '../../../../src/engine/film/device';
 
 it('keeps the same strongest halation taps at every speed and each level sum', async () => {
@@ -17,7 +17,6 @@ it('keeps the same strongest halation taps at every speed and each level sum', a
     after += kept[0]!.length / record;
     for (const [speed, row] of kept.entries()) {
       expect(row.length).toBe(kept[0]!.length);
-      // Offsets agree across speeds.
       for (let t = 0; t < row.length / record; t++) {
         expect(row[t * record]).toBe(kept[0]![t * record]);
         expect(row[t * record + 1]).toBe(kept[0]![t * record + 1]);

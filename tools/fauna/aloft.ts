@@ -1,4 +1,3 @@
-/** Grows every kind of the air, seeds 0 to 6, and the hosts of guests; writes src/makers/fauna/aloft/sizes.ts: node tools/fauna/run.mjs tools/fauna/aloft.ts. What is known is kept; it stops by itself after eight minutes. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { aloft, aloftSize } from '../../src/makers/fauna/aloft/index';
 import { KINDS } from '../../src/makers/fauna/aloft/kinds.ts';

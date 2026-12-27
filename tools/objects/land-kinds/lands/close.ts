@@ -1,8 +1,6 @@
-// Close-ups: a patch of each material a few metres wide, seen from knee height, under a low and a high sun.
 import { f2, mix, n2, smooth } from '../lib.ts'; import type { Land } from '../render.ts'; import { type Out, type Site, blank, over } from '../tiles.ts';
 import { COL, ROCK, SOIL, earth, fill, ice, lay, mud, rock, rubble, salt, sand, snow, sulphur } from '../matter.ts'; import type { Entry } from '../scenes.ts';
 const B = blank(), clear = (o: Out) => { o.h = 0; o.a = 1; o.f0 = 0.04; o.wet = 0; o.soft = 0; return o; };
-/** Outcrop: rock with its own broken pieces and its own soil in the low places. */
 const outcrop = (n: keyof typeof ROCK, soil: readonly number[], level: number, D: number, round = 0) => (Q: Site, S: Out) => { rock(ROCK[n]!, Q, S, 7); const l = level + 0.03 * f2(Q.x, Q.y, 1.4, 0.7, Q.fp, 90, 5) + 0.10 * Q.hollow(0.6), t = fill(S, l, 0.004 + Q.fp); if (t > 0) { clear(B); rubble(ROCK[n]!, D, 0.36, round, 0.6, Q, B, 60, soil, undefined, 0.003); B.h += l; lay(S, B, t); } };
 interface Item { m: (Q: Site, S: Out) => void; lump?: number; tilt?: number }
 const ITEMS: Record<string, Item> = {

@@ -1,4 +1,3 @@
-/** The one list of what can be opened: every record with a maker is in it or named here with its reason; every id opens; names are for visitors. */
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { ALIENS, UNLISTED } from '../../../../src/makers/alien/places/index';
@@ -17,10 +16,8 @@ import { JETS, PLACES } from '../../../../src/ui/place/index';
 import { NEBULAE, REGIONS } from '../../../../src/engine/study/scenes';
 import { GALAXY_TO_ATOM, SMALL_SCENES } from '../../../../src/kinds/small/view/scene-list';
 
-/** Nebulae, and things of the small world with the flight to them. */
 const MORE = [...NEBULAE, ...REGIONS, ...SMALL_SCENES, { id: GALAXY_TO_ATOM }].map(x => x.id);
 
-/** Kinds of things (src/kinds) that have no scene of their own to open: which places show them, or why none does. A kind that is new must be put here or get a place. */
 const KINDS: Readonly<Record<string, string>> = {
   'alien-animal': 'places alien-…', 'alien-things': 'places alien-…', 'alien-wild': 'land-wild-…', 'beech-wood': 'ground-beech-wood', 'far-wood': 'living places', 'floating-isle': 'alien-belt-…', 'ground-pieces': 'ground-…', 'hanging-rock': 'kind-…, rock-…, fault-…, crag-…', 'laid-things': 'crag-lake, crag-valley', 'thrown-melt': 'lava-lake-…, lava-fissure-dusk, lava-ash-…', herb: 'living places', 'loose-stones': 'dry worlds', 'rock-wall': 'ground-valley',
   'standing-mist': 'living places with mist', fungi: 'fungi-…, green-…', 'rock-roof': 'place-n-cave', 'place-things': 'living places: what their makers laid by hand between the plants', tree: 'living places',
@@ -30,7 +27,6 @@ const KINDS: Readonly<Record<string, string>> = {
 it('holds every scene, system, landform and place there is a record of', () => {
   const ids = LIST.map(x => x.id); expect(ids.filter((id, i) => ids.indexOf(id) !== i), 'twice').toEqual([]);
   const all = [...ALL_SCENARIOS, ...SYSTEMS, ...PLACES, JETS, ...LAND_VIEWS, ...NAMED].map(x => x.id).concat(MORE, LIST.filter(x => /^(made|work) |^(land|world)-/.test(x.id)).map(x => x.id)); for (const id of all) expect(listed(id), id).toBeDefined(); const known = new Set(all); expect(ids.filter(id => !known.has(id)), 'without a record').toEqual([]);
-  // Each maker, asked by its own name and not by the list of what opens.
   for (const m of LIVING_ALONE) expect(listed('place-' + m.replaceAll(' ', '-')), m).toBeDefined(); for (const m of STONY) expect(listed('ground-' + m.replaceAll(' ', '-')), m).toBeDefined();
   for (const w of WORKS) expect(listed(`work ${w}`), w).toBeDefined(); for (const [n, line] of PICTURES) if (!line.startsWith('finds ')) expect(listed(`made ${n}`), n).toBeDefined();
   for (const id of UNLISTED) { expect(namedPlace(`alien-${id}`), id).toBeDefined(); expect(listed(`alien-${id}`), id).toBeUndefined(); }

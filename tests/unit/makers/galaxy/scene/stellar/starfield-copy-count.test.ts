@@ -21,7 +21,6 @@ it('packs independent coarse and binary cells when reusing the point writer', as
   const first = sample(), cached = sample();
   let binaries = 0;
   for (const level of [2, 8]) {
-    // Any cell touching the eye that is in view.
     const at = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [-(i & 1), -(i >> 1 & 1), -(i >> 2)] as const)
       .find(([x, y, z]) => first.some(c => c.key53 === encodeCellKey53(level, x, y, z) && c.buffer.byteLength))!;
     const key = encodeCellKey53(level, ...at);
@@ -39,7 +38,6 @@ it('packs independent coarse and binary cells when reusing the point writer', as
       expect(words[i + Word.spec23]).toBe(0);
       expect(words[i + Word.dust_or_neb]).toBe(0);
       const age = f16BitsToF32(words[i + Word.spec01]! & 65535);
-      // The class is selected before binary16 rounding.
       if (Math.abs(age - 7.6) < .002) continue;
       const flags = packSplatFlags({ archetype: SplatArchetype.POINT_STAR, hierarchyLevel: Math.min(level, 7) });
       expect(words[i + Word.meta]).toBe(packPopulationBits(
@@ -110,7 +108,6 @@ it('reuses only seed variates across tier, population and geometry edits', () =>
   expect(small.equals(render(1749, .3, 'laptop_32k'))).toBe(true);
   const edited = render(1749, .3, 'desktop_96k');
   expect(large.equals(edited)).toBe(false);
-  // Evict both cached seeds, then compare the cold draw byte for byte.
   render(1750, .3, 'laptop_32k');
   render(1751, .3, 'laptop_32k');
   expect(large.equals(render(1749, .8, 'desktop_96k'))).toBe(true);
@@ -189,8 +186,6 @@ it('publishes the same disc cut on a cold jump, a prefetched flight and a revisi
     expect(take(warm, target).equals(expected)).toBe(true);
   }
 
-  // Simultaneous primary/bulge coverage. Crossing the primary cell wall
-  // must preserve the bulge ranks even when a small pool is saturated.
   for (const limit of [capacity, 2000]) {
     const cut = (x: number) => {
       const pose: CameraState = { ...target, flyPos: [x, 0, .0044] };

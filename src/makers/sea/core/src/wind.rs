@@ -1,12 +1,9 @@
-//! The shared wind of `../planet-wind`, read as nested pages around the camera (written by `wind-pages.ts`), or an even wind.
 use crate::core::*;
-/// Numbers a texel: slow wind, gusty wind, direction x, y (not unit), surface film, cold pool.
 pub struct Winds { pub lv: Vec<Page<6>>, even: Option<(f32, f32, f32)>, /** surface film from eddies: x, y, half size, 0..1 */ pub film: Option<Page<2>> }
 #[derive(Clone, Copy, Default)]
 pub struct Wind { pub u: f32, pub gust: f32, pub dx: f32, pub dy: f32, pub film: f32 }
 impl Winds {
     pub fn even(u: f32, dir: f32) -> Winds { Winds { lv: vec![], even: Some((u, dir.cos(), dir.sin())), film: None } }
-    /// The same wind and gusts everywhere: one page.
     pub fn gusty(u: f32, gust: f32, dir: f32) -> Winds { let mut p = Page::new(2, 0.0, 0.0, 1e7); p.d.fill([u, gust, dir.cos(), dir.sin(), 0.0, 0.0]); Winds { lv: vec![p], even: None, film: None } }
     pub fn load(p: &str) -> std::io::Result<Winds> {
         let b = std::fs::read(p)?; let f: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect(); let mut o = 1; let mut lv = vec![];

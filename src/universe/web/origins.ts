@@ -1,21 +1,13 @@
-/**
- * Where and when something that spreads from star to star began: points of a galaxy and moments of its clock, the same whichever star asks and at whatever hour. Space is cut into cells and time into windows, and each
- * cell in each window has its own chances from the galaxy's seed, so nothing need be followed from the beginning. None where imagined life is set to 0; a higher setting adds beginnings and moves none.
- *
- * How a thing spreads, how fast, over which stars, is its maker's to say: from an origin, a star's distance and the time since. Two stars that ask alike agree, for they see the same origins.
- */
 import { draw, inSpace } from '../../core/chain';
 import { seconds, steps, window, words, type Moment } from '../time/clock';
 import { share, type Common } from '../common';
 import { streamOf } from '../../core/stream/index';
 
 type V3 = readonly [number, number, number];
-/** One law for each thing that spreads, held in one place by its maker: a change of any number draws all its origins anew. */
-export interface Law { /** Of its own, as streams are named: 'star-life.origins'. */ name: string; /** Side of a cell, pc, and length of a window, s: about how far apart origins stand and how long after each other they come. */ cellPc: number; windowS: number; /** Origins a cell and window at the setting 1, on the average; at most 8. */ many: number }
+export interface Law {   name: string; cellPc: number; windowS: number;   many: number }
 export interface Origin { seed: number; /** pc from the galaxy's middle, on its scene's axes. */ at: [number, number, number]; born: Moment }
 const MOST_CELLS = 2e5, CHANCES = 4;
 
-/** Those within `reachPc` of a place that began in the last `agoS` seconds before `now`, the oldest first. `galaxy`: its seed (universe/address/index.ts). */
 export function origins(galaxy: number, law: Law, near: V3, reachPc: number, now: Moment, agoS: number, how: Common): Origin[] {
   const common = share(how.imagined); if (!common || !(reachPc > 0) || !(agoS > 0)) return [];
   const { cellPc, windowS, many } = law; if (!(cellPc > 0 && windowS > 0 && many > 0 && many <= 8)) throw new RangeError('Not a law of origins');
@@ -36,5 +28,4 @@ export function origins(galaxy: number, law: Law, near: V3, reachPc: number, now
   }
   return out.sort((p, q) => p.born < q.born ? -1 : p.born > q.born ? 1 : p.seed - q.seed);
 }
-/** Apart from the levels of the star field's cells. */
 const LATTICE = 900, WINDOW_LOW = 0x77696e6c, WINDOW_HIGH = 0x77696e68, SEED = 0x6f726967;

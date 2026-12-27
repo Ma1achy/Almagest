@@ -1,11 +1,10 @@
-// Stars whose look is their gas: a hot star's wind, a Wolf-Rayet star, a fast flattened star with the disc it throws off, a carbon star in its dust, a brown dwarf's bands and aurora, a white dwarf with a ring of rubble, the nebula round a
-// Wolf-Rayet star. Line by line from cloud/stars-look-3 (stars-look/others.h, more.h); src/kinds/star/gas/star.ts gives the rows. Lengths in radii of the star, on its own turning axes. Needs star-noise.wgsl.
+// source: cloud/stars-look-3 stars-look/others.h, more.h; radii
 const GS_LIGHT = 2701u;
 const GS_WIND = 0u; const GS_SHELL = 1u; const GS_BROWN = 2u; const GS_RUBBLE = 3u; const GS_NEBULA = 4u;
 struct GasStar {
-  kind: u32, kelvin: f32, seed: u32, t: f32, reach: f32,                      // what it is; heat; time of the patterns; no gas beyond
-  a: vec4f, b: vec4f, c: vec4f, d: vec4f,                                     // numbers of each kind, named where they are read
-  red: vec3f, blue: vec3f, hue: vec3f,                                        // light of its two families of lines in the bands; share of each band that molecules leave
+  kind: u32, kelvin: f32, seed: u32, t: f32, reach: f32,
+  a: vec4f, b: vec4f, c: vec4f, d: vec4f,
+  red: vec3f, blue: vec3f, hue: vec3f,
 }
 struct GsSeen { light: vec3f, through: vec3f, hit: f32 }
 var<private> gs: GasStar;
@@ -21,7 +20,6 @@ fn gs_sphere(o: vec3f, d: vec3f, r: f32) -> vec2f { let b = dot(o, d); let c = o
 fn gs_dilute(r: f32) -> f32 { return 0.5 * (1.0 - sqrt(max(1.0 - 1.0 / (r * r), 0.0))); }
 fn gs_turned(p: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); return vec3f(c * p.x - s * p.y, s * p.x + c * p.y, p.z); }
 fn gs_rnd(i: i32, j: i32, k: i32) -> f32 { return sn_01(sn_hash(i, j, k, gs.seed)); }
-// Light toward the edge over that at the middle: 1 - a (1 - mu^b), both by heat: .6 in green for the Sun, deeper in blue and on cool stars, shallow and sharp at the edge on hot ones.
 fn gs_edge(kelvin: f32, mu: f32) -> vec3f {
   let x = clamp(5800.0 / kelvin, 0.16, 1.9); let a = min(vec3f(0.44, 0.60, 0.76) * select(1.0 + 0.16 * (x - 1.0), 0.30 + 0.70 * x, x < 1.0), vec3f(0.93, 0.94, 0.96)); let b = select(0.55 + 0.25 * x, 0.80 - 0.10 * (x - 1.0), x > 1.0); return 1.0 - a * (1.0 - pow(max(mu, 1e-4), b));
 }
@@ -50,15 +48,14 @@ fn gs_gale(p: vec3f, r: f32) -> vec2f {
   let k = gs.a.w * sn_smooth(1.03, 1.8, r); return vec2f(exp(k * c - 0.5 * k * k) * (1.0 + gs.b.x * cir) * (1.0 - 0.55 * min(hole, 1.0)) / (r * r * v), sn_smooth(0.9, 2.0, c) * sn_smooth(1.2, 1.7, r));
 }
 fn gs_wind(o: vec3f, d: vec3f, jit: f32) -> GsSeen {
-  let core = gs_glow(gs.kelvin); let W = gs_top(gs_glow(gs.kelvin * select(1.0, 0.55556, gs.c.x > 0.0)));      // the lines of a Wolf-Rayet star of 90 000 K are told against 50 000 K
+  let core = gs_glow(gs.kelvin); let W = gs_top(gs_glow(gs.kelvin * select(1.0, 0.55556, gs.c.x > 0.0)));
   let flat = gs.c.z > 0.0; var ts = 1e9; if (flat) { ts = gs_flat(o, d); } else { let s = gs_sphere(o, d, 1.0); if (s.x <= s.y && s.x > 0.0) { ts = s.x; } } let on = ts < 1e8; var st = vec3f(0.0); var light = vec3f(0.0);
   if (on) {
     let p = o + d * ts; let u = normalize(p); var n = u; var T = gs.kelvin; if (flat) { let g = gs_pull(p); let gm = length(g); n = -g / gm; T *= pow(gm / gs.d.y, 0.25 - 0.333 * (1.0 - 1.0 / gs.c.w)); }      // the power falls with flattening (Espinosa Lara and Rieutord 2011)
     let mu = clamp(-dot(n, d), 0.0, 1.0); var wave = 0.0; if (gs.c.y > 0.0) { let az = atan2(u.y, u.x); let sl = sqrt(max(1.0 - u.z * u.z, 0.0)); wave = 0.022 * pow(sl, 6.0) * sin(7.0 * az + f32(gs.seed)) + 0.014 * pow(sl, 3.0) * u.z * 2.6 * sin(4.0 * az + 1.3); }
-    T *= 1.0 + wave + 0.008 * sn_fbm(u * 9.0, gs.seed + 71u, 5u, 0.7) + 0.010 * sn_noise(u * 2.3, gs.seed + 72u); st = gs_edge(T, mu) * gs_glow(T);      // waves of a pulsing hot star, faint patches from its thin iron layer
+    T *= 1.0 + wave + 0.008 * sn_fbm(u * 9.0, gs.seed + 71u, 5u, 0.7) + 0.010 * sn_noise(u * 2.3, gs.seed + 72u); st = gs_edge(T, mu) * gs_glow(T);
   }
   if (gs.c.y > 0.0) {
-    // Gas thrown off the equator: thin and flat, so its column has a closed form. It shears as planets do, with a one-armed wave and fine rings.
     var tr = 1.0;
     if (abs(d.z) > 1e-3) {
       let t = -o.z / d.z;
@@ -74,7 +71,7 @@ fn gs_wind(o: vec3f, d: vec3f, jit: f32) -> GsSeen {
     return GsSeen(light + st * tr, vec3f(select(tr, 0.0, on)), f32(on));
   }
   let w = gs_sphere(o, d, gs.reach); if (w.x > w.y) { return GsSeen(st, vec3f(select(1.0, 0.0, on)), f32(on)); }
-  let a0 = max(w.x, 0.0); let e = min(ts, w.y); let b = -dot(o, d); let h = max(length(o + d * b), 0.35); let u0 = asinh((a0 - b) / h); let u1 = asinh((e - b) / h); let N = select(120, 170, gs.c.x > 0.0); var tr = 1.0; let haze = select(2.2, 1.0, on);      // beside the star the study's picture has the scattered light 2.2 times up [A]
+  let a0 = max(w.x, 0.0); let e = min(ts, w.y); let b = -dot(o, d); let h = max(length(o + d * b), 0.35); let u0 = asinh((a0 - b) / h); let u1 = asinh((e - b) / h); let N = select(120, 170, gs.c.x > 0.0); var tr = 1.0; let haze = select(2.2, 1.0, on);      // source: ESTIMATE, 2.2x scattered light from study
   for (var i = 0; i < N; i++) {
     let u = mix(u0, u1, (f32(i) + jit) / f32(N)); let ds = h * cosh(u) * (u1 - u0) / f32(N); let p = o + d * (b + h * sinh(u)); var r = length(p); if (flat) { let z2 = sn_sq(p.z / r); r *= sqrt((1.0 - z2) / (gs.c.w * gs.c.w) + z2 * gs.d.x * gs.d.x); } r = max(r, 1.004);
     let g = gs_gale(p, r); let rho = g.x * sn_smooth(gs.reach, 0.45 * gs.reach, r); let dt = rho * gs.a.x * ds; let wd = gs_dilute(r); let cs = dot(p, d) / r; let ph = 0.75 * (1.0 + cs * cs);
@@ -84,7 +81,6 @@ fn gs_wind(o: vec3f, d: vec3f, jit: f32) -> GsSeen {
   return GsSeen(light + st * tr, vec3f(select(tr, 0.0, on)), f32(on));
 }
 
-// ---- dust of a cool giant: arcs from its pulses, each puff a sphere of its own with a slightly other middle. a: where dust begins, depth, distance between puffs, how much less of it over the poles
 fn gs_puffs(p: vec3f, r: f32, oct: u32) -> f32 {
   let n = p / r; let w = sn_noise3(n * 2.3, gs.seed + 1u); let fine = sn_noise(n * 6.0, gs.seed + 3u); let gap = gs.a.z; var sum = 0.0; let k0 = i32(floor((r - gs.t) / gap));
   for (var i = k0 - 1; i <= k0 + 2; i++) {
@@ -107,10 +103,8 @@ fn gs_shell(o: vec3f, d: vec3f, jit: f32) -> GsSeen {
   return GsSeen(light, tr, f32(on));
 }
 
-// ---- a brown dwarf. a: heat of the deep layers and of the clouds' tops, number of bands, light of its aurora; b: lean of its field, where to, radius of the oval
 fn gs_bands(n: vec3f, foot: f32) -> vec3f {
   let s = gs.seed; var sum = 0.0; var sw = 0.0; var wv = 0.0; var storm = 0.0; let jet = sn_noise(vec3f(3.3, 1.7, n.z * gs.a.z * 0.5), s + 1u);
-  // Winds of alternating sign shear the clouds; two lives of the pattern are cross-faded, so nothing winds up.
   for (var m = 0; m < 2; m++) {
     var u = gs.t / 30.0 + 0.5 * f32(m); let k = floor(u); u -= k; let w = sin(3.14159265 * u); if (w < 0.02) { continue; } let sk = s + u32(i32(k) * 17 + m) * 91u; let p = gs_turned(n, 0.55 * jet * (u + 0.6)); let g = sn_noise3(p * vec3f(4.0, 4.0, 7.0), sk + 2u) * 0.055 + sn_noise3(p * vec3f(11.0, 11.0, 20.0), sk + 3u) * 0.022; let e = p + g;
     var f = 0.62 * sn_noise(e * vec3f(3.2, 3.2, 13.0), sk + 4u) + 0.50 * sn_noise(e * vec3f(8.0, 8.0, 31.0), sk + 5u) + 0.34 * sn_noise(e * vec3f(19.0, 19.0, 64.0), sk + 6u); if (foot < 0.02) { f += 0.24 * sn_noise(e * vec3f(46.0, 46.0, 130.0), sk + 7u); } if (foot < 0.008) { f += 0.16 * sn_noise(e * vec3f(105.0, 105.0, 260.0), sk + 8u); }
@@ -120,8 +114,7 @@ fn gs_bands(n: vec3f, foot: f32) -> vec3f {
       if (r2 < 5.0) { storm += w * (exp(-r2) * 1.7 - 0.9 * exp(-sn_sq(sqrt(r2) - 1.25) * 6.0)) * select(-1.0, 1.0, gs_rnd(i, 7, 8) < 0.65); }
     }
   }
-  let lat = n.z + 0.05 * wv; let belt = (0.85 * sn_noise(vec3f(7.1, 2.2, lat * gs.a.z * 0.55), s + 21u) + 0.55 * sn_noise(vec3f(1.9, 5.5, lat * gs.a.z * 1.35), s + 22u)) * sn_smooth(1.0, 0.72, abs(n.z)); let deck = belt + 0.55 * sum / sqrt(max(sw, 0.05)) + storm * 0.8;      // over 0 thick cloud, under 0 gaps that show the hot deep layers
-  // The oval: a folded thin arc round a leaning magnetic pole, brighter on one side, with a moon's spot and trail.
+  let lat = n.z + 0.05 * wv; let belt = (0.85 * sn_noise(vec3f(7.1, 2.2, lat * gs.a.z * 0.55), s + 21u) + 0.55 * sn_noise(vec3f(1.9, 5.5, lat * gs.a.z * 1.35), s + 22u)) * sn_smooth(1.0, 0.72, abs(n.z)); let deck = belt + 0.55 * sum / sqrt(max(sw, 0.05)) + storm * 0.8;
   let k = gs_turned(vec3f(sin(gs.b.x), 0.0, cos(gs.b.x)), gs.b.y); let e1 = normalize(cross(select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(k.z) < 0.9), k)); let f1 = cross(k, e1); let th = acos(clamp(dot(n, k), -1.0, 1.0)); let ph = atan2(dot(n, f1), dot(n, e1)); let u = vec3f(cos(ph), sin(ph), gs.t * 0.4);
   let r0 = gs.b.z * (1.0 + 0.10 * sn_noise(u * 1.3, s + 31u) + 0.028 * sn_noise(u * vec3f(6.0, 6.0, 1.0), s + 32u) + 0.005 * sn_noise(u * vec3f(23.0, 23.0, 1.0), s + 33u)); let ray = exp(0.8 * sn_noise(u * vec3f(38.0, 38.0, 2.0), s + 34u) + 0.7 * sn_noise(u * vec3f(5.0, 5.0, 1.0), s + 35u) + 0.4 * cos(ph - 1.0) - 0.5); let w1 = max(0.0055, 0.7 * foot); let x = (th - r0) / w1;
   var a = exp(-min(x * x, 80.0)) * ray * (0.0055 / w1) * 1.6; let x2 = (th - r0 * (0.84 + 0.05 * sn_noise(u * 2.1, s + 36u))) / (0.8 * w1); a += 0.35 * exp(-min(x2 * x2, 80.0)) * exp(sn_noise(u * vec3f(16.0, 16.0, 1.0), s + 37u)) * sn_smooth(-0.2, 0.9, sn_noise(u * 1.9, s + 38u));
@@ -133,7 +126,6 @@ fn gs_brown(o: vec3f, d: vec3f, pix: f32) -> GsSeen {
   let T = pow(mix(sn_sq(sn_sq(gs.a.y)), sn_sq(sn_sq(gs.a.x)), m.x * (0.35 + 0.65 * mu)) * (1.0 - 0.10 * m.y), 0.25); return GsSeen(gs_edge(2600.0, mu) * gs_glow(T) + gs_top(gs_glow(gs.a.x)) * gs.red * (gs.a.w * m.z / (mu + 0.18)), vec3f(0.0), 1.0);
 }
 
-// ---- a white dwarf with a flat ring of rubble: torn asteroids, solid and opaque like planets' rings, turning to gas at the inner edge. a: inner and outer edge, depth, light of the gas
 fn gs_ring(R: f32, az: f32, foot: f32) -> f32 {
   let x = log(R / gs.a.x) / log(gs.a.y / gs.a.x); if (x < -0.06 || x > 1.06) { return 0.0; } var f = 0.0; var a = 1.0; var k = 9.0;
   for (var i = 0u; i < 6u; i++) { if (foot * k * 1.6 > R) { break; } f += a * sn_noise(vec3f(R / gs.a.x * k * 0.5, 4.4 * f32(i), 1.1), gs.seed + 41u + i); a *= 0.74; k *= 2.1; }
@@ -144,11 +136,10 @@ fn gs_rubble(o: vec3f, d: vec3f, pix: f32) -> GsSeen {
   let s = gs_sphere(o, d, 1.0); let on = s.x <= s.y && s.x > 0.0; var light = vec3f(0.0); var tr = 1.0; let core = gs_glow(gs.kelvin); var td = -1.0; if (abs(d.z) > 1e-4) { td = -o.z / d.z; }
   if (td > 0.0 && (!on || td < s.x)) {
     let p = o + d * td; let R = length(p.xy); let az = atan2(p.y, p.x); let tau = gs_ring(R, az, td * pix / abs(d.z)) * gs.a.z;
-    // A flat ring sees the star's disc at a low angle: 4 / (3 pi) of its radius over the distance.
     if (tau > 0.0) { let a = 1.0 - exp(-tau / max(abs(d.z), 0.05)); let lit = core * vec3f(0.62, 0.47, 0.34) * (0.125 / (R * R) * 0.42 / R * (1.0 + 0.25 * sn_noise(vec3f(R * 1.7, 2.0, 3.0), gs.seed + 61u)) * 0.9); light = (lit + gs_glow(max(501.0, gs.kelvin * 0.6787 * pow(R, -0.75))) * 0.85) * a; tr = 1.0 - a; }
     let x = R / gs.a.x; let gas = exp(-min(sn_sq((x - 1.02) / 0.10), 80.0)) * max(0.0, 1.0 + 0.5 * cos(az - gs.t * 0.3) + 0.4 * sn_noise(vec3f(cos(az) * 5.0, sin(az) * 5.0, x * 9.0), gs.seed + 71u)) * 0.5; light += gs.red * (gas * gs.a.w * gs_top(core) / (gs.a.x * gs.a.x * gs.a.x));
   }
-  if (on) { let n = normalize(o + d * s.x); let g = 0.5 * sn_noise(n * 2.1, gs.seed + 81u) + 0.3 * sn_noise(n * 5.0, gs.seed + 82u); light += gs_edge(gs.kelvin, clamp(-dot(n, d), 0.0, 1.0)) * gs_glow(gs.kelvin * (1.0 + 0.006 * g + 0.035 * exp(-sn_sq(n.z / 0.12)) * (1.0 + 0.4 * g))) * tr; tr = 0.0; }      // the falling rock lands on a faint warm belt
+  if (on) { let n = normalize(o + d * s.x); let g = 0.5 * sn_noise(n * 2.1, gs.seed + 81u) + 0.3 * sn_noise(n * 5.0, gs.seed + 82u); light += gs_edge(gs.kelvin, clamp(-dot(n, d), 0.0, 1.0)) * gs_glow(gs.kelvin * (1.0 + 0.006 * g + 0.035 * exp(-sn_sq(n.z / 0.12)) * (1.0 + 0.4 * g))) * tr; tr = 0.0; }
   return GsSeen(light, vec3f(tr), f32(on));
 }
 
@@ -157,7 +148,6 @@ fn gs_thrown(p: vec3f) -> vec2f {
   let s = gs.seed; let r = length(p); if (r > 1.25 || r < 0.02) { return vec2f(0.0); } let n = p / r; let R0 = 0.80 + 0.085 * sn_noise(n * 1.15 + vec3f(0.37, 5.2, 8.6), s + 1u) + 0.075 * sn_noise(n * 2.9 + vec3f(0.2, 0.6, 0.4), s + 2u) + 0.035 * sn_noise(n * 7.3, s + 12u); let x = r / R0; let env = sn_smooth(1.16, 0.90, x) * (0.16 + 0.84 * sn_smooth(0.22, 0.86, x)); if (env <= 0.001) { return vec2f(0.0); }
   let side = 1.0 + 0.55 * dot(n, vec3f(0.7598, 0.2026, 0.6281)); let w = sn_noise3(p * 2.1, s + 3u) * 0.09 + sn_noise3(p * 5.5, s + 4u) * 0.010 + sn_noise3(p * 17.0, s + 15u) * 0.004; let q = p + w; let rad = log(r + 0.15); let fil = sn_ridge(q / (r + 0.25) * 3.4 + vec3f(rad * 1.6, 0.0, 0.0), s + 5u, 4u, 0.60, 1.0); let fan = sn_fbm(n * 6.5 + vec3f(rad * 2.6, 0.0, 0.0) + w * 9.0, s + 6u, 4u, 0.6);
   let arc = exp(-min(sn_sq((sn_noise(q * 2.3, s + 7u) + 0.16 * sn_noise(q * 13.0, s + 13u)) / 0.085), 80.0)) * sn_smooth(-0.1, 1.0, sn_noise(q * 1.7, s + 8u)) * sn_smooth(0.35, 0.62, r) * exp(0.7 * sn_noise(q * 19.0, s + 14u) - 0.2); let arc2 = exp(-min(sn_sq(sn_noise(q * 5.1, s + 9u) / 0.16), 80.0)) * sn_smooth(0.0, 1.0, sn_noise(q * 3.1, s + 10u));
-  // Knots: compact heads, each with a tail that points away from the star.
   var kn = 0.0;
   for (var L = 0u; L < 2u; L++) {
     let c = q * select(12.0, 25.0, L == 1u); let f = vec3i(floor(c));
@@ -175,7 +165,6 @@ fn gs_nebula(o0: vec3f, d: vec3f, jit: f32) -> GsSeen {
 }
 fn gs_look(b: Ball, p: vec2f, d: vec3f, ahead: bool, id: vec2u) -> GsSeen {
   gs_load(); let away = b.dist / b.radius; var m = cross(d, b.dir); if (ahead && b.ahead > 0.5) { let k = vec3f(b.at, -1.0); let q = p - b.at; m = vec3f(-q.y, q.x, q.x * k.y - q.y * k.x) / (length(vec3f(p, -1.0)) * length(k)); }
-  // From no farther than 40 times its reach, whatever the eye's distance: from there places are exact.
   let ct = dot(d, b.dir); let far = 40.0 * gs.reach; let o = gs_own(cross(b.dir, m) * ct - b.dir * dot(m, m)) * away; let way = gs_own(d); let start = o - way * min(away * ct, far); let jit = sn_01(sn_hash(i32(id.x), i32(id.y), 0, 77u)); let pix = away / min(away, far) / view.focal;
   switch (gs.kind) { case GS_SHELL: { return gs_shell(start, way, jit); } case GS_BROWN: { return gs_brown(start, way, pix); } case GS_RUBBLE: { return gs_rubble(start, way, pix); } case GS_NEBULA: { return gs_nebula(start, way, jit); } default: { return gs_wind(start, way, jit); } }
 }

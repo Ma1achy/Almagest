@@ -47,7 +47,6 @@ const TAU = f(2 * Math.PI);
 
 export { Cls, CLASS_COUNT, SampleFlag };
 
-/** One sample, as written by the kernel. */
 export const SAMPLE_LAYOUT: StructLayout = {
   name: 'Sample',
   size: 32,
@@ -63,7 +62,6 @@ export const SAMPLE_LAYOUT: StructLayout = {
 };
 export const SAMPLE_WORDS = SAMPLE_LAYOUT.size / 4;
 
-/** The draws of one sample. */
 export class Rng {
   d = 0;
   constructor(
@@ -90,7 +88,6 @@ const pow = (x: number, y: number) => f(Math.pow(x, y));
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 const DEG = f(Math.PI / 180);
 
-/** `wrapPi` (app23.js:L131): an angle into [−π, π). */
 export function wrapPi(a: number): number {
   let x = f(f(a + PI) - f(TAU * Math.floor(f(f(a + PI) / TAU))));
   if (x >= TAU) x = f(x - TAU);
@@ -101,13 +98,8 @@ function shapeAt(G: GalaxyDesc, entry: number, c: number): number {
   return G.shape[entry * 4 + c] ?? 0;
 }
 
-/** `barEnds`: how much of its pitch an arm starts with, and the ln-radius it takes to reach all of it (ADR 0121). */
 export const BAR_ARM_M = 0.5;
 export const BAR_ARM_U = 0.5;
-/**
- * `barEnds`: the share of the disc's stars set on the roots of the arms where they leave the bar,
- * their e-folding length along the arm and width across it, in bar lengths (ADR 0129).
- */
 export const BAR_ROOT = 0.12;
 export const BAR_ROOT_L = 0.15;
 export const BAR_ROOT_W = 0.05;
@@ -125,7 +117,6 @@ export function barWinding(p: number, u: number): number {
   return f(f(f(log(sin(f(p0 + f(b * uc)))) - log(sin(p0))) / b) + f(f(u - uc) / tanF(p)));
 }
 
-/** `armPhase(R, k)` (app23.js:L127). */
 export function armPhase(G: GalaxyDesc, R: number, k: number): number {
   const g = G.g;
   const r0 = g.arm_r0;
@@ -133,7 +124,6 @@ export function armPhase(G: GalaxyDesc, R: number, k: number): number {
   const pitch = f(g.pitch * shapeAt(G, a, 0));
   let ph = f(log(f(Math.max(R, r0) / r0)) / tanF(f(clamp(pitch, 4, 60) * DEG)));
   if (g.flags & GalaxyFlag.barArms) {
-    // the arm leaves the hooked tip of the bar (ADR 0129): the tip is `BAR_TIP_PHASE` round from its axis
     ph = f(
       barWinding(f(f(clamp(pitch, 4, 60)) * DEG), log(f(Math.max(R, r0) / r0))) + f(BAR_TIP_PHASE),
     );
@@ -141,26 +131,16 @@ export function armPhase(G: GalaxyDesc, R: number, k: number): number {
   const wig = shapeAt(G, a + 1, 0);
   const wf = shapeAt(G, a + 1, 1);
   const wp = shapeAt(G, a + 1, 2);
-  // an arm's own phase and wiggle grow in over the first 0.6 past the bar's tip, so it joins the bar
-  // where the bar ends instead of a wobble's distance from it (ADR 0129)
   const ramp = g.flags & GalaxyFlag.barArms ? ss(r0, f(r0 + f(0.6)), R) : f(1);
   ph = f(f(ph + f(shapeAt(G, a, 2) * ramp)) + f(f(wig * sin(f(f(R * wf) + wp))) * ramp));
   return ph;
 }
 
-/** How far past its end an arm takes to fade out: v21's 0.4, or with `discAuto` a whole scale length (ADR 0108). */
 const armTaper = (flags: number) => (flags & GalaxyFlag.discAuto ? f(1) : f(0.4));
 /** `discAuto`: the disc's stars thin out smoothly between these radii (scale lengths), as real discs truncate. */
 const DISC_TRUNC0 = 3.5;
 const DISC_TRUNC1 = 5;
 
-/**
- * The arm density averaged over the angle at radius R (`discAuto`, ADR 0108): each arm is a bump
- * of integral `w √π · half`, so its mean over the circle is `amp · fade · w √π / (2 · arms)`. The
- * disc sampler divides its acceptance by this, so the radial profile stays exponential where the
- * arms end instead of dropping by the arms' share of the stars (spurs and flocculence not counted;
- * the bumps' overlap makes it an upper bound for wide arms).
- */
 export function armMean(G: GalaxyDesc, R: number): number {
   const g = G.g;
   const arms = g.arms;
@@ -176,7 +156,6 @@ export function armMean(G: GalaxyDesc, R: number): number {
   return Math.min(sum, f(0.95));
 }
 
-/** `armProfile(R, θ)` (app23.js:L132–144): the arm density, with spurs and flocculence. */
 export function armProfile(G: GalaxyDesc, R: number, th: number): number {
   const g = G.g;
   const arms = g.arms;
@@ -240,16 +219,11 @@ function ss(e0: number, e1: number, x: number): number {
   return f(f(t * t) * f(3 - f(2 * t)));
 }
 
-/**
- * Marsaglia and Tsang's gamma sampler (`gammaS`, app23.js:L76), bounded at 64 tries (the
- * acceptance rate is above 95%, so the bound is never reached in practice; if it were, the mode
- * would be returned).
- */
+// source: Marsaglia & Tsang (2000), via app23.js:L76
 export function gammaS(k: number, r: Rng): number {
   let boost = 1;
   let kk = k;
   if (kk < 1) {
-    // gammaS(k) = gammaS(k + 1) · u^(1/k); the u is drawn first here
     boost = pow(r.next(), f(1 / kk));
     kk = f(kk + 1);
   }
@@ -267,11 +241,6 @@ export function gammaS(k: number, r: Rng): number {
   return f(d * boost);
 }
 
-/**
- * A drawn star's drawing, size and spin (`rstar`, app23.js:L184–190), on the sample's own draws.
- * `young` raises the chance of a bright one (0.18 against 0.05) unless `forced`. The size is before
- * the zoom's growth (ZL), which the view tier applies.
- */
 export function drawStar(
   r: Rng,
   G: GalaxyDesc,
@@ -282,7 +251,6 @@ export function drawStar(
   const g = G.g;
   const ns = g.n_ss_small;
   const nb = g.n_ss_bright;
-  // without an `sstars` sheet the star is classified (and counted) but has nothing to draw
   if (ns === 0) return { tile: 0, size: 0, rot: 0, bright: false };
   let br = forced;
   if (!br) br = r.next() < pBright;
@@ -297,7 +265,6 @@ export function drawStar(
     tile = e & 0x7fffffff;
   }
   const pd = g.pen_dot;
-  // stellar populations (ADR 0090): a wider spread of faint sizes and a steeper tail of bright ones
   const pop = (g.flags & GalaxyFlag.popAuto) !== 0;
   const size = br
     ? f(f(f(9) + f(f(pop ? 12 : 9) * pow(r.next(), pop ? f(3) : f(2.4)))) * pd)
@@ -307,29 +274,17 @@ export function drawStar(
   return { tile, size, rot, bright: br };
 }
 
-/** `jitter` that no fused multiply-add can round differently: fract(fract(x k) + o). GPU twin: exact_jitter. */
 const exactJitter = (x: number, k: number, o: number): number => {
   const a = f(x * k);
   const v = f(f(a - Math.floor(a)) + o);
   return f(v - Math.floor(v));
 };
 
-/** A hash of a number into 0 to 1 that costs no draw (the tints' scatter). */
 const jitter = (x: number, k: number = f(91.7), o: number = 0): number => {
   const v = f(f(x * k) + o);
   return f(v - Math.floor(v));
 };
 
-/**
- * The tint of a dot for the colour plate (ADR 0091): which of the palette's fifteen inks it is
- * printed in, 0 being the population's own. The ramp runs along the stars' temperature, 1 to 11:
- * dust-reddened, red-orange, orange, amber, gold, pale yellow, cream, ice, sky, blue, periwinkle,
- * then the nebulae, 12 to 15: rose, coral, lilac, teal. Where a dot falls on it follows the
- * galaxy: a bulge is orange at its core and goldens outward, the disc bluer with radius, the arms'
- * young stars blue, the arms' trailing edge reddened by its dust lane, knots rose, and the
- * clumps' noise `cn` lets neighbouring stars share a hue, patch by patch; `j1`, `j2` (0 to 1,
- * from the sample's own roll) scatter each star about its place on the ramp.
- */
 export function tintOf(
   cls: number,
   comp: number,
@@ -356,7 +311,6 @@ export function tintOf(
   T = f(T + f(f(0.9) * sc));
   if (comp === 3) T = f(T + f(2.5));
   else if (comp === 2) T = f(T - f(0.5));
-  // the arms' trailing edge is dusty: its stars are reddened
   if (arm > f(0.3) && arm < f(0.55)) {
     const w = f(1 - f(Math.abs(f(arm - f(0.425))) / f(0.125)));
     if (w > 0) T = f(T - f(f(2.4) * w));
@@ -364,12 +318,7 @@ export function tintOf(
   return at(T, 1, 9);
 }
 
-/**
- * `mergerLit` (ADR 0131): an elliptical's old stars redden toward the centre by Δ(g−r)/Δlog r =
- * −0.071 mag a dex (La Barbera & de Carvalho 2009): at about 0.08 mag of g−r a ramp step
- * (`RAMP_MAG_PER_STEP`), 0.89 steps a dex of radius, amber (3.6) at the half-light radius `re`,
- * from 0.01 to 10 `re`, with the same scatter as `tintOf`'s old stars. GPU twin: elliptical_tint.
- */
+// source: La Barbera & de Carvalho (2009), Δ(g−r)/Δlog r = −0.071 mag/dex; GPU twin: elliptical_tint
 export const RAMP_MAG_PER_STEP = 0.08;
 
 export const E_GRAD_STEPS = 0.071 / RAMP_MAG_PER_STEP;
@@ -380,7 +329,6 @@ export function ellipticalTint(rad: number, re: number, j1: number, j2: number):
   return Math.min(8, Math.max(2, Math.floor(f(T + f(0.5)))));
 }
 
-/** Writes sample `i` into `out` (SAMPLE_WORDS per sample) as stipple.wgsl's `main` does. */
 export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Uint32Array): void {
   const g = G.g;
   const o = i * SAMPLE_WORDS;
@@ -409,8 +357,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   const r = new Rng(g.key, i);
   const rmax = g.rmax;
   const flags = g.flags;
-  // an elliptical's old stars are uniformly red, with a gradient of a tenth of a magnitude: with
-  // `typeAuto` the radius that sets their tint is compressed (ADR 0110)
   const eRg = flags & GalaxyFlag.typeAuto && g.c_bulge > f(0.9 * g.tot) ? f(0.3) : f(1);
   const dotTile = (): number => {
     const n = g.n_dot_pool;
@@ -419,7 +365,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   const dotSize = (t: number, k: number) => f((G.dotBase[t] ?? 0) * k);
 
   const u = f(r.next() * g.tot);
-  // components: 0 bulge, 1 halo, 2 bar, 3 ring, 4 disc
   let comp: number;
   if (u < g.c_bulge) comp = 0;
   else if (u < g.c_halo) comp = 1;
@@ -428,7 +373,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   else comp = 4;
 
   if (comp === 0 && flags & GalaxyFlag.sersic) {
-    // a smooth galaxy: an exact Sérsic radius, in 2D (v21 parity: app23.js:L223–233)
     const nS = g.sersic_n;
     const rS = f(g.re * pow(f(gammaS(f(2 * nS), r) / g.sersic_b), nS));
     if (rS > f(rmax + f(0.8))) {
@@ -485,10 +429,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
             f(rS * eRg),
             0,
             f(0.5),
-            // the scatter hashes the angle's draw, exact on both engines, with a fract between the
-            // product and the offset so no fused multiply-add can round it otherwise; v21's hash of
-            // the radius (a pow of a gamma, unequal in its last bits) turned about one star in two
-            // thousand a tint step apart between the engines (ADR 0131)
             exactJitter(uTh, f(91.7), 0),
             exactJitter(uTh, f(347.3), f(0.61)),
           ) << TINT_SHIFT
@@ -501,17 +441,13 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   let py: number;
   let pz: number;
   let arm = 0;
-  // where young stars and knots are judged (ADR 0130): the arm a little inside this star
   let armY = 0;
-  // a thick-disc star (ADR 0090): faint, old, high above the plane
   let thickStar = false;
-  // the clumps' noise where this star is, for the colour plate's patches (ADR 0091)
   let cnLoc = f(0.5);
   if (comp === 0) {
     const a = g.bulge_a;
     let rr: number;
     if (flags & GalaxyFlag.bulgeSersic) {
-      // a deprojected Sérsic bulge (ADR 0076): the mass inside r is a gamma of shape n (3 − p)
       const nB = g.sersic_n;
       const pB = f(f(f(1 - f(f(0.6097) / nB)) + f(f(0.05463) / f(nB * nB))));
       const re3 = f(f(1.788) * a);
@@ -519,10 +455,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       const cut = flags & GalaxyFlag.thinDisc ? f(8) : f(20);
       const gv = gammaS(k, r);
       rr = f(re3 * pow(f(gv / g.sersic_b), nB));
-      // `mergerLit` (ADR 0131): a giant's core. A star inside the break (its gamma deviate under the
-      // break's, `core_g`) keeps its share u of the mass inside the break, set down where a core of
-      // density r^−γ holds that share: r_b u^(1/(3 − γ)). u is the ratio of the incomplete gammas,
-      // P(k, x) ∝ x^k e^−x S(x) with S the series Σ x^j / ((k+1)…(k+j)); no draw.
       if (g.core_rb > 0 && gv < g.core_g) {
         const lnU = f(
           f(f(k * log(f(gv / g.core_g))) + f(g.core_g - gv)) +
@@ -531,7 +463,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
         rr = f(g.core_rb * exp(f(lnU / f(3 - f(CORE_GAMMA)))));
       }
       if (flags & GalaxyFlag.thinDisc) {
-        // a star past the cut is left out, not set down on it: clamping piled a ring at the cut
         if (rr > f(cut * a)) {
           none();
           return;
@@ -544,7 +475,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     const cz = f(f(2 * r.next()) - 1);
     const ph = f(TAU * r.next());
     const sz = sqrt(f(1 - f(cz * cz)));
-    // `mergerLit`: boxy or disky isophotes, r (1 + a4 cos 4θ) with θ from the long axis
     let iso = f(1);
     if (g.iso_a4 !== 0) {
       const cx = f(sz * cos(ph));
@@ -555,11 +485,8 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     px = f(f(rr * sz) * cos(ph));
     py = f(f(rr * sz) * sin(ph));
     pz = f(f(rr * cz) * g.bulge_flat);
-    // a smooth galaxy is a cigar, not a disc: both short axes are the flat ones (ADR 0094)
     if (flags & GalaxyFlag.prolate) py = f(py * g.bulge_flat);
     if (flags & GalaxyFlag.bulgePeanut) {
-      // the bulge of a barred galaxy is boxy-peanut (ADR 0076): longer along the bar, thinner across
-      // it, and taller either side of the centre than at it
       const t = Math.min(f(Math.abs(px) / f(f(1.1) * g.bar_len)), 1);
       const w = f(1 - t);
       px = f(px * f(1 + f(f(0.4) * w)));
@@ -567,7 +494,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       pz = f(pz * f(1 + f(f(f(3.6) * t) * w)));
     }
   } else if (comp === 1) {
-    // −1.4 ln(1 − u) rather than −1.4 ln(u): the same distribution, finite at u = 0
     const rh = f(f(-1.4) * log(f(1 - r.next())));
     const cz = f(f(2 * r.next()) - 1);
     const ph = f(TAU * r.next());
@@ -580,8 +506,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     py = f(f(rh * s2) * sin(ph));
     pz = f(f(rh * cz) * f(0.7));
     if (flags & GalaxyFlag.popAuto && g.n_stream > 0 && r.next() < f(0.22)) {
-      // a star of a stellar stream (ADR 0090): the halo's stars gather along the arc the stream's
-      // strokes draw, a narrow band at the progenitor that fans out along the orbit
       const q = g.n_stream > 1 && r.next() < f(0.5) ? 1 : 0;
       const sR = q ? g.s1_r : g.s0_r;
       const sSpan = q ? g.s1_span : g.s0_span;
@@ -607,7 +531,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       py = f(f(yy * cos(sTilt)) - f(z0 * sin(sTilt)));
       pz = f(f(yy * sin(sTilt)) + f(z0 * cos(sTilt)));
     } else if (flags & GalaxyFlag.popAuto && r.next() < f(0.14)) {
-      // a globular cluster (ADR 0090): a tight round swarm at one of six places in the halo
       const k = Math.min(5, Math.floor(f(r.next() * 6)));
       const cr = new Rng(g.key, (0xffff0000 + k) >>> 0);
       const cu = f(f(2 * cr.next()) - 1);
@@ -626,14 +549,11 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     py = f(f(r.gauss() * f(0.1)) * bl);
     pz = f(r.gauss() * f(0.04));
     if (flags & GalaxyFlag.barEnds && r.next() < f(0.22)) {
-      // an ansa (ADR 0117): a tight bright knot at each end of the bar, a little past its edge
       const s = x < 0 ? f(-1) : f(1);
       px = f(f(s * f(bl * f(0.96))) + f(f(0.05 * bl) * r.gauss()));
       py = f(f(0.06 * bl) * r.gauss());
     }
     if (flags & GalaxyFlag.barArms) {
-      // the bar's end hooks toward the arm it feeds (ADR 0129): a quartic past 0.7 of its length,
-      // on the side the arm winds to (+y at the +x end, −y at the other)
       const uh = f(f(Math.abs(px) / bl) - f(BAR_HOOK_U));
       if (uh > 0) {
         const t = f(uh / f(1 - f(BAR_HOOK_U)));
@@ -642,7 +562,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       }
     }
   } else if (comp === 3) {
-    // a clumpy ring: the angle accepted against noise, up to 6 tries (app23.js:L243–245)
     let th: number;
     let rt = 0;
     for (;;) {
@@ -670,16 +589,11 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     const disc = (flags & GalaxyFlag.discAuto) !== 0;
     const as =
       flags & GalaxyFlag.thinDisc ? Math.min(f(g.arm_strength * f(1.25)), f(0.95)) : g.arm_strength;
-    // the root of an arm where it leaves the bar (ADR 0129): a share of the disc's stars set along
-    // the arm's first 0.3 of the bar's length, fading outward, so the arm starts as bright as the
-    // bar's end instead of a step down from it
     let rooted = false;
     if (flags & GalaxyFlag.barArms && g.arms >= 1 && r.next() < f(BAR_ROOT)) {
       const arms = g.arms;
       const k = r.next() < f(0.5) ? 0 : Math.floor(arms / 2) % arms;
       const bl = g.bar_len;
-      // the arm leaves the tip near tangent, so its length runs ahead of its radius by the stretch
-      // ds/dR the arm's own winding gives there; the root's e-folding is set along the arm's length
       const r0 = g.arm_r0;
       const dr = f(f(0.05) * bl);
       const grad = f(f(armPhase(G, f(r0 + dr), k) - armPhase(G, r0, k)) / dr);
@@ -698,7 +612,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       th2 = f(TAU * r.next());
       tries++;
       if (R2 > rmax) continue;
-      // a natural disc thins out smoothly past its truncation (ADR 0108)
       if (disc && R2 > DISC_TRUNC0 && r.next() > f(1 - ss(DISC_TRUNC0, DISC_TRUNC1, R2))) continue;
       if (patchy > 0) {
         const nz = vnoise(
@@ -712,7 +625,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
       }
       if (!armsOn) break;
       arm = armProfile(G, R2, th2);
-      // the share of stars the arms take is held constant with radius (ADR 0108)
       const norm = disc ? f(f(1 - as) / f(f(1 - as) + f(as * armMean(G, R2)))) : 1;
       if (r.next() < f(f(f(1 - as) + f(as * arm)) * norm)) break;
     }
@@ -725,7 +637,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     // arm 5% inside their radius, so they sit about that far outside its centre
     armY = arm > 0 && flags & GalaxyFlag.youngDown ? armProfile(G, f(R2 * f(0.95)), th2) : arm;
     if (flags & GalaxyFlag.popAuto) {
-      // clustering (ADR 0090): stars gather in clumps, thinning between them, most in the arms
       const cn = vnoise(
         f(f(R2 * cos(th2)) * f(4.5)),
         f(f(R2 * sin(th2)) * f(4.5)),
@@ -757,7 +668,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     const uz = r.next();
     let z = f(f(-g.thick) * log(f(1 - uz)));
     if (flags & GalaxyFlag.thinDisc) {
-      // 85% in a sharp layer, 15% in a thicker one, from the one draw
       const sharp = uz < f(0.85);
       const uu = sharp ? f(uz / f(0.85)) : f(f(uz - f(0.85)) / f(0.15));
       const sc = sharp ? (flags & GalaxyFlag.typeAuto ? f(0.75) : f(0.4)) : f(1.5);
@@ -792,8 +702,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     }
   }
 
-  // spacing (ADR 0090): a star is likelier to stay near its cell's jittered anchor, so the stipple
-  // falls on a jittered grid, with no clumps of random coincidence and no lattice to see
   if (flags & GalaxyFlag.popAuto && (comp === 0 || comp >= 3)) {
     const h = f(0.045);
     const cx = Math.floor(f(px / h));
@@ -810,10 +718,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     }
   }
 
-  // the bar's two dust lanes are a thin slit through the bar and the disc, not the bulge (`barArms`,
-  // ADR 0125): a sample in a band 0.02 of the bar's length wide along either lane, in the plane, is
-  // dropped with a probability of at most 0.6 that falls off across it
-  // a star that survives beside the gap is seen through its dust: the colour plate reddens it
   let laneRed = false;
   if (flags & GalaxyFlag.barArms && (comp === 2 || comp === 4)) {
     const bl = g.bar_len;
@@ -821,7 +725,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
     if (u >= f(0.1) && u <= f(0.92) && Math.abs(pz) < f(f(0.15) * bl)) {
       const s = px < 0 ? f(-1) : f(1);
       let yl = f(f(-s * bl) * f(f(0.07) + f(f(0.08) * f(u * u))));
-      // the lane follows the bar's hooked end, as its drawn lane does (ADR 0129)
       const uh = f(u - f(BAR_HOOK_U));
       if (uh > 0) {
         const t = f(uh / f(1 - f(BAR_HOOK_U)));
@@ -829,7 +732,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
         yl = f(yl + f(s * f(f(f(BAR_TIP_Y) * f(t2 * t2)) * bl)));
       }
       const d = Math.abs(f(py - yl));
-      // a flat core (the slit) of 0.01 of the bar's length each side, then a Gaussian shoulder
       const c = f(f(0.015) * bl);
       const w = f(f(0.008) * bl);
       const dd = Math.max(f(d - c), f(0));
@@ -837,21 +739,15 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
         none();
         return;
       }
-      // the stars within 0.1 of the bar's length of the lane are seen through its dust
       if (d < f(f(0.1) * bl)) laneRed = true;
     }
   }
 
-  // the view culls of the dust lanes (disc) and the carving lines (disc, bar, ring)
-  // (`barEnds`: the bar's stars too, so its two dust lanes read as gaps in it, ADR 0125)
   let flagsOut = comp === 4 ? SampleFlag.lane | SampleFlag.carve : comp >= 2 ? SampleFlag.carve : 0;
   if (comp === 2 && flags & GalaxyFlag.barArms) flagsOut |= SampleFlag.lane;
-  // `spiralLit`: the view tier dims the bulge by the screen law and everything else (halo, bar,
-  // ring, disc) by the slab law, with inclination (ADR 0130)
   if (flags & GalaxyFlag.inclDim) flagsOut |= comp === 0 ? SampleFlag.dimBulge : SampleFlag.dimDisc;
   let uTau = 0;
   if (g.dust > 0 && comp !== 1) {
-    // the extinction cull's random number, stored for the view tier (app23.js:L262)
     uTau = r.next();
     flagsOut |= SampleFlag.tau;
   }
@@ -860,8 +756,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   if (starMix > f(0.01) && comp !== 1) {
     const Rg = sqrt(f(f(px * px) + f(py * py)));
     let kc = comp === 0 ? f(0.4) : comp === 3 ? f(1.6) : arm > f(0.55) ? f(1.35) : f(0.85);
-    // ADR 0077: the arms' share of the stars, and of the bright ones, rises smoothly with the arm
-    // profile, and the outer fall-off is a taper rather than two steps
     const smooth = (flags & GalaxyFlag.starsSmooth) !== 0;
     let outer = Rg > f(2.1) ? f(0.55) : 1;
     let yw = 0;
@@ -941,13 +835,12 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   let kd = comp === 0 ? f(0.85) : f(1);
   if (flags & GalaxyFlag.popAuto && thickStar) kd = f(0.62);
   else if (flags & GalaxyFlag.popAuto) {
-    // mark character by population (ADR 0090): old stars fine, young ones large and crisp
     kd = cls === Cls.old ? f(kd * f(0.78)) : cls === Cls.young ? f(1.3) : f(1);
   }
   const size = dotSize(t, kd);
   const tint =
     flags & GalaxyFlag.popAuto && laneRed
-      ? // the lane's reddened flank (`barEnds`, ADR 0125): dust-reddened or red-orange, whatever the population
+      ?
         (1 + Math.floor(f(jitter(roll) * 2))) << TINT_SHIFT
       : flags & GalaxyFlag.popAuto && comp === 0 && g.grad_re > 0
         ? ellipticalTint(
@@ -971,12 +864,6 @@ export function sampleStipple(i: number, G: GalaxyDesc, fo: Float32Array, uo: Ui
   put(px, py, pz, cls | flagsOut | tint, t, size, f(r.next() * f(6.28)), uTau);
 }
 
-/**
- * Writes extra sample `j` (a ring knot's or a clump's mark, app23.js:L282–297) at index `n + j`, as
- * stipple.wgsl's `extra` entry point does. Its group is found by binary search on the groups'
- * first sample; its draws are on the group's stream (ring knots or clumps), index
- * `id · GROUP_STRIDE + local`, keyed by the placement key.
- */
 export function sampleExtra(
   j: number,
   G: GalaxyDesc,
@@ -988,7 +875,6 @@ export function sampleExtra(
   const g = G.g;
   const o = (g.n + j) * SAMPLE_WORDS;
   const ng = g.n_groups;
-  // the last group whose first sample is at or before j
   let lo = 0;
   let hi = ng;
   while (hi - lo > 1) {
@@ -1011,7 +897,6 @@ export function sampleExtra(
     ((tag >>> 8) * GROUP_STRIDE + local) >>> 0,
     ring ? Stream.ringKnots : Stream.clumps,
   );
-  // `spiralLit`: knots, clump marks and their drawn stars sit in the disc and dim with it (ADR 0130)
   const dim = g.flags & GalaxyFlag.inclDim ? SampleFlag.dimDisc : 0;
   const put = (
     x: number,
@@ -1032,8 +917,6 @@ export function sampleExtra(
     fo[o + 7] = 0;
   };
   if (local >= count) {
-    // a drawn star: at the ring knot's centre (bright with probability 0.6), or scattered over the
-    // clump (the first bright with probability 0.55), always `young` (app23.js:L288, L296)
     let x = cx;
     let y = cy;
     let z = cz;
@@ -1066,10 +949,6 @@ export function sampleExtra(
   put(x, y, z, Cls.young, t, size, f(r.next() * f(6.28)));
 }
 
-/**
- * Runs the kernel over every sample: the model tier's output, SAMPLE_WORDS words per sample. The
- * proposals come first, then the ring knots' and clumps' marks.
- */
 export function runStipple(G: GalaxyDesc): { f32: Float32Array; u32: Uint32Array; n: number } {
   const n0 = G.g.n;
   const n = sampleCount(G);

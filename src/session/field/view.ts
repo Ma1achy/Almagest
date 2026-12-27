@@ -1,12 +1,12 @@
 import { faceOf } from '../../core/math/cube';
 import { universeFrame, type Frame, type Vec3 } from '../../core/camera/frames';
-import type { BareRequest } from '../../engine/choice';
+import type { BareRequest } from '../../engine/frame/choice';
 import type { BodyScene } from '../../engine/worlds/scene';
 import { SCREEN, type FlatScene } from '../../engine/debug-picture/scene';
-import type { GroundBody } from '../../engine/level-system';
-import type { StarHome } from '../../engine/level-stars';
-import type { Cell, Eye, World, WorldLevel } from '../../engine/world-level';
-import type { Jobs } from '../../engine/jobs';
+import type { GroundBody } from '../../engine/level/system';
+import type { StarHome } from '../../engine/star-life/level';
+import type { Cell, Eye, World, WorldLevel } from '../../engine/level/world';
+import type { Jobs } from '../../engine/jobs/queue';
 import type { FieldChoice } from '../../makers/galaxy/types';
 import type { FieldAddress } from '../../search/field/site';
 import type { FieldView } from '../../search/field/page';
@@ -16,7 +16,7 @@ import { FieldQueue, type Want } from './queue';
 import { FieldScale, say, seenRange } from './scale';
 import { FieldPointer } from './pointer';
 import * as draw from './draw';
-import type { PatchView } from '../bare/ground';
+import type { PatchView } from '../things/ground';
 
 type Chosen = FieldChoice['list'][number];
 interface Galaxy { kind: 'galaxy'; address: string; at: Frame; radiusPx: number }

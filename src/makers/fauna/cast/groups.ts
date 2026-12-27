@@ -1,7 +1,7 @@
 import type { Bred } from './index';
-import type { V3 } from '../plans/kit';
-/** Groups of the creature generator as its maker set them side by side: who, where, and the camera. Made by tools/fauna/groups.ts. `label`: where its name stood under it, pixels of 2400; `going`: m/s and seconds of a walk, its camera goes along. */
-export interface Group { like: string; eye: V3; to: V3; fovDeg: number; yawDeg: number; sun: V3; going?: readonly [number, number]; who: readonly { a: Bred; at: V3; label: number }[] }
+import type { Vector3 } from '../plans/kit';
+// source: tools/fauna/groups.ts (label px of 2400; going m/s, s)
+export interface Group { like: string; eye: Vector3; to: Vector3; fovDeg: number; yawDeg: number; sun: Vector3; going?: readonly [number, number]; who: readonly { a: Bred; at: Vector3; label: number }[] }
 export const GROUPS: Readonly<Record<string, Group>> = {"family-lyre-0-1":{"like":"sheets/family-lyre-0","eye":[9.6229,-159.4419,13.9263],"to":[9.6229,0,2.7471],"fovDeg":2.2378318611343775,"yawDeg":16,"sun":[-0.45,-0.72,0.55],"who":[{"a":{"world":"sel","seed":1,"group":{"is":"person"}},
   "at":[0.13,0,0],"label":66.7606},
     {"a":{"world":"lyre","seed":1,"group":{"is":"family","n":0,"fam":0}},

@@ -1,6 +1,5 @@
 import { cameraFrame, cameraRefOrigin, cameraRotationMatrix, type CameraState } from '../camera/state';
 
-/** Depth bounds in rebased view coordinates, clipped at the entrance pupil. */
 export function computeSharedViewDepthSlabs(
   cam: CameraState,
   boundsXy = 4.5,

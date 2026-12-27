@@ -1,4 +1,3 @@
-//! Ground as planet-geology leaves it: nested squares round a place, the whole globe behind them, and the rock below any point. Squares are kept on disk.
 use crate::{globe::*, grid::*, m::*, patch::*, plates::*, rock::*};
 #[derive(Default)] pub struct Tile { pub w: usize, pub dx: f64, pub half: f64, pub start: f32, pub h: Vec<f32>, pub a: Vec<f32>, pub wet: Vec<f32>, pub level: Vec<f32>, pub silt: Vec<f32>, pub lava: Vec<f32>, pub lie: [Vec<f32>; 4], pub sulph: Vec<f32>, pub stain: Vec<f32>, pub mips: Vec<(usize, Vec<f32>)> }
 pub struct Base<'a> { pub g: &'a Globe, pub rk: &'a Rocks, pub f: Frame, pub t: Vec<Tile> }
@@ -13,7 +12,6 @@ impl<'a> Base<'a> {
         let s = g.site(rk, d, w, halves, 14); let mut t = vec![];
         for p in s.p { let mut q = Tile { w, dx: p.dx, half: p.half, start: p.start, h: p.h, a: p.a, wet: p.wet, level: p.level, silt: p.silt, lava: if p.lava.is_empty() { vec![f32::NAN; n] } else { p.lava }, lie: p.lie, sulph: p.laid.sulph, stain: p.laid.stain, mips: vec![] }; for v in q.all() { if v.len() != n { v.resize(n, 0.0) } } t.push(q.mip()) } Base { g, rk, f, t }
     }
-    /// Height for a pixel of width fp, and the cell that speaks. Two sizes are mixed, so nothing switches.
     pub fn mapped(&self, x: f64, y: f64, fp: f32) -> (f32, f32) {
         let m = x.abs().max(y.abs()); let (mut h, mut left, mut dx) = (0.0, 1f32, 0.0);
         for p in self.t.iter().rev() { let q = 1.0 - smooth(0.80, 0.93, (m / p.half) as f32); if q <= 0.0 { continue } let w = left * q; let read = |k: usize| { let (a, n) = if k == 0 { (&p.h, p.w) } else { (&p.mips[k - 1].1, p.mips[k - 1].0) }; let c = 2.0 * p.half / n as f64; let (u, v) = ((x + p.half) / c - 0.5, (y + p.half) / c - 0.5); if k == 0 { spl(a, n, u, v) } else { bil(a, n, u, v) } };
@@ -21,6 +19,5 @@ impl<'a> Base<'a> {
         let d = f3(self.f.dir(x, y)); (h + left * cubic(&self.g.w.h, self.g.n, d), dx + left * self.g.dx())
     }
     pub fn tile(&self, x: f64, y: f64) -> Option<&Tile> { let m = x.abs().max(y.abs()); self.t.iter().rev().find(|p| m < 0.92 * p.half) }
-    /// Which rock lies at a height; w: width to average over.
     pub fn lie(&self, x: f64, y: f64) -> (Lie, f32) { if let Some(p) = self.tile(x, y) { let r = |k: usize| p.read(&p.lie[k], x, y); return (Lie { top: r(0), cover: r(1), pluton: r(2), grain: r(3), start: p.start, salt: 0.0 }, p.read(&p.lava, x, y)) } let d = self.f.dir(x, y); let i = cell_of(self.g.n, f3(d)); (self.g.s.lie(f3(d), self.g.dx()), if self.g.w.laid.lava[i] < 1e8 { self.g.w.form[i] } else { f32::NAN }) }
 }

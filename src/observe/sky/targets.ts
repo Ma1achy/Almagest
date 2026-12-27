@@ -1,13 +1,13 @@
-/** Things people point at. Brightness and size as the common Messier and NGC lists print them (widths to where the eye or a plate loses them). */
+// source: Messier and NGC catalogues
 import { ARCSEC2_PER_SR, blackBody, kelvinOf, lines, log10, ofSurface, type Spectrum } from '../light';
 import type { Equatorial, PlanetName } from './ephemeris';
 
 export type Kind = 'galaxy' | 'glowing gas' | 'reflecting dust' | 'star cluster' | 'star' | 'planet' | 'moon' | 'Milky Way';
 export interface Target extends Equatorial {
   name: string; kind: Kind;
-  /** Whole light, V. */ v: number;
+    v: number;
   /** Degrees: long and short width. A star: none. */ size?: readonly [number, number];
-  /** Bright middle: V a square arc second. Left out: twice the mean. */ middle?: number;
+    middle?: number;
   bv?: number; planet?: PlanetName;
 }
 const t = (name: string, kind: Kind, raDeg: number, decDeg: number, v: number, longMin = 0, shortMin = longMin, more: Partial<Target> = {}): Target => ({ name, kind, raDeg, decDeg, v, ...(longMin ? { size: [longMin / 60, shortMin / 60] as const } : {}), ...more });
@@ -22,12 +22,10 @@ export const TARGETS: readonly Target[] = [
 ];
 export const findTarget = (text: string) => { const q = text.toLowerCase(); return TARGETS.find(x => x.name.toLowerCase() === q) ?? TARGETS.find(x => x.name.toLowerCase().includes(q)); };
 
-/** Photons of a nebula like Orion's for each photon of H-beta (ratios of energy: H-alpha 3.2 as reddened, [O III] 5007 3, [O II] 1.2, [N II] .6: from memory of optical surveys). */
+// source: ESTIMATE, optical-survey H II line ratios
 export const NEBULA_LINES: readonly (readonly [number, number])[] = ([[372.8, 1.2], [434, .45], [486.1, 1], [495.9, 1], [500.7, 3], [587.6, .15], [656.3, 3.2], [658.4, .6], [671.7, .06]] as const).map(([nm, energy]) => [nm, energy * nm / 486.1] as const);
 export const NEBULA = lines(NEBULA_LINES);
-/** Shape of a target's light. */
 export const shapeOf = (x: Target): Spectrum => x.kind === 'glowing gas' ? NEBULA : blackBody(kelvinOf(x.bv ?? .7));
-/** V a square arc second: mean over the whole, and the bright middle. */
 export function surfaceOf(x: Target): { mean: number; middle: number } | null {
   if (!x.size) return null;
   const mean = x.v + 2.5 * log10(Math.PI / 4 * x.size[0] * x.size[1] * 3600 ** 2);

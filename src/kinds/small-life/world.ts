@@ -1,4 +1,3 @@
-/** Insects, spiders, crabs, snails and the like, with the flowers, stones and grass of their old pictures (src/makers/fauna/small). */
 import { type Laid, item, laidKind, shapesOf } from '../../makers/craft/laid/kind';
 import { madeCell } from '../../engine/things/made-land';
 import { type SmallAsk, smallMaker, smallScene } from '../../makers/fauna/small/index';
@@ -11,7 +10,6 @@ const life = laidKind('small-life', smallMaker, {
   layers: [{ cellM: 128, reachM: 400 }],
   *items(ctx, cell) {
     const made = ctx.body && madeCell(ctx.body, cell), id = made?.maker;
-    // The whole scene belongs to the cell that its middle lies in.
     if (!made || !id || !isSmall(id) || !made.uv(made.there(0, 0, 0))) return;
     const o = made.own(made.there(0, 0, 0)); let n = 0;
     for (const { shape, copies } of smallLaid({ picture: pictureOf(id) })) yield item(n++, { frame: cell.frame, offset: [...made.origin], turn: made.turn }, { shape, copies: copies.map(c => { const m = [...c.m]; m[3]! += o[0]; m[7]! += o[1]; m[11]! += o[2]; return { m, tint: c.tint }; }) });

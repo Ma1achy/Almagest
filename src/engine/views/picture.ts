@@ -1,4 +1,4 @@
-import { colours, ramp, viewByName } from '../debug-views';
+import { colours, ramp, viewByName } from './debug/views';
 
 export function picture(id: string, width: number, height: number, values: Float64Array | Uint32Array) {
   const view = viewByName(id)!;

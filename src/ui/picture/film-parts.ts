@@ -1,4 +1,3 @@
-/** Cameras, lenses, films and prints: what fits what, and putting it in. */
 import { prepareFilmStock } from '../../engine/film/parameters';
 import { compile, currentGraph, graph, library, type Device } from '../../engine/camera/graph/observe';
 import { hardware } from '../../engine/camera/graph/hardware';
@@ -17,12 +16,10 @@ const names = new Map<string, string>(Object.entries(films).map(([name, id]) => 
 for (const d of [...library, ...imaxFilms]) if ('film' in d) names.set(d.film, d.name);
 const plain = (name: string) => name.replace(/ \(estimated\)$/, '');
 export const deviceName = (id: FilmId) => names.get(id) ?? filmName(id);
-/** Was the film's own data measured, or read off charts and guesses? */
 export const estimated = (id: FilmId) => deviceName(id).endsWith('(estimated)');
 const current = (s: CameraSettings) => s.obs.filmDevice as FilmId;
 export const onFilm = (s: CameraSettings) => !!s.obs.filmDevice && s.obs.filmDevice !== 'telescope';
 
-/** A new body is a new camera. A lens, film or print keeps the exposure, held to what the lens can do. */
 export function useFilm(s: CameraSettings, id: FilmId) {
   const o = s.obs, before = onFilm(s) ? rigOf(current(s)) : undefined, next = rigOf(id);
   if (!before || before.body !== next.body) { compile(graph({ name: deviceName(id), film: id })).install(s); return; }
@@ -35,8 +32,7 @@ export function useFilm(s: CameraSettings, id: FilmId) {
   o.filmIndex = undefined;
 }
 export const SLOTS: [Slot, string][] = [['lens', 'Lens'], ['body', 'Body'], ['stock', 'Film'], ['reader', 'Print or scan']];
-export interface Part { id: string; name: string; detail: string; inUse: boolean; /** What else must change with it. */ needs?: string; film?: FilmId }
-/** The parts for one place in the camera, with the nearest camera that takes each. */
+export interface Part { id: string; name: string; detail: string; inUse: boolean;   needs?: string; film?: FilmId }
 export function parts(s: CameraSettings, slot: Slot): Part[] {
   const rig = rigOf(current(s));
   return catalogue().filter(i => i.slot === slot).map(i => {
@@ -56,35 +52,27 @@ export const stockName = (id: FilmId) => item('stock', rigOf(id).stock).name;
 export const prepare = (id: FilmId) => { void prepareFilmStock(id); };
 
 export const deviceInUse = (s: CameraSettings) => plain(currentGraph(s.obs).device.name);
-/** A film by its own name, and with the camera it brings along where that is another than usual and the film's name does not say so already. */
 function filmLine(id: FilmId) { const r = rigOf(id), film = item('stock', r.stock).name, body = item('body', r.body).name.replace(/ (·|\().*$/, ''); return r.body === rigOf('portra').body || film.split(' ')[0] === body.split(' ')[0] ? film : film + ' with ' + body; }
 export function devices(s: CameraSettings): { device: Device; name: string; group: 'Looks' | 'Telescopes' | 'Film' | 'Other'; inUse: boolean }[] {
   const now = currentGraph(s.obs).device;
-  // Every film once, by its own name. The body, the lens and the print have rows of their own; the one in use stands for its film.
   const seen = new Set<string>(), stock = (d: Device) => 'film' in d ? rigOf(d.film).stock : '', mine = stock(now);
   return choices(s.obs.surveyPreset, now).filter(d => { const k = stock(d); if (!k) return true; if (seen.has(k) || k === mine && !('film' in d && 'film' in now && d.film === now.film)) return false; seen.add(k); return true; }).map(d => ({ device: d, name: 'film' in d ? filmLine(d.film) : d.name,
     group: 'film' in d ? 'Film' as const : d.ideal || d.press ? 'Looks' as const : d.survey.startsWith('custom') || d.view ? 'Other' as const : 'Telescopes' as const,
     inUse: d.name === now.name || ('film' in d && 'film' in now && d.film === now.film) }));
 }
-/** How many different filters a telescope's picture is made of. */
 export const bandsOf = (d: Device) => 'film' in d ? 0 : new Set(SURVEY_PRESETS[d.survey as keyof typeof SURVEY_PRESETS]?.bandIds ?? []).size;
 export const bandsFor = (d: Device): readonly string[] => 'film' in d ? [] : d.instrument && d.instrument in hardware ? hardware[d.instrument as keyof typeof hardware] : SURVEY_PRESETS[d.survey as keyof typeof SURVEY_PRESETS]?.bandIds ?? [];
-/** The visitor's own choice: from then on no scene changes it. */
 export function useDevice(s: CameraSettings, d: Device) { delete s.obs.ownCamera; if ('film' in d) useFilm(s, d.film); else compile(graph(d)).install(s); s.obs.lookChosen = true; }
 
-/** No camera was chosen: every scene is seen in its own film or look. */
 export const automatic = (s: CameraSettings) => !s.obs.lookChosen && !onFilm(s);
-/** Back to that, after a choice. */
 export function useAutomatic(s: CameraSettings & { markDirty(): void }) { useDevice(s, library.find(d => d.name === LOOKS[DEFAULT_LOOK].name)!); s.obs.lookChosen = undefined; s.markDirty(); }
 
-/** The one line of the graph that can be laid otherwise: light through what bends it, or straight to the optics. */
 export function passBy(s: CameraSettings, past: boolean) {
   const g = currentGraph(s.obs);
   g.nodes.find(n => n.id === 'Optics')!.source = past ? 'Scene' : 'Propagation';
   compile(g).route(s.obs);
 }
 
-// ---------------------------------------------------------------- how it exposes
 
 export const PROGRAMS = { Auto: 'Auto', P: 'Program', Av: 'Aperture first', Tv: 'Shutter first', M: 'Manual', replay: 'As the survey did' } as const;
 export type Program = keyof typeof PROGRAMS;

@@ -1,4 +1,4 @@
-//! The eye: where it stands, how it moves, the rays it sends; and where rays of each space-time end. From trace.py (options, inverse_at, azimuth_offset, tetrad, launch, place).
+//! source: metrics study trace.py
 use crate::{dual::{c as k, D}, space::*, trace::{hamiltonian, Opt}};
 pub type M4 = [[f64; 4]; 4]; pub type V4 = [f64; 4];
 #[derive(Clone, Copy, PartialEq)] pub enum Frame { Static, Carried, Circular, Fall }
@@ -24,7 +24,6 @@ fn invert(m: &M4) -> M4 {
 pub fn times(g: &M4, v: &V4) -> V4 { let mut o = [0.; 4]; for i in 0..4 { for j in 0..4 { o[i] += g[i][j] * v[j]; } } o }
 pub fn dot4(a: &V4, b: &V4) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] }
 fn on(a: &V4, b: &V4, k: f64) -> V4 { [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2], a[3] + k * b[3]] }
-/// phi in this slicing less that of Boyer and Lindquist: keeps the sky in line between slicings. Gauss's rule of 80 points, as the old program's.
 pub fn azimuth_offset(m: &Metric, rho: f64) -> f64 {
     if m.kind >= 20 || m.p[1] == 0. || !m.flat || m.horizons().iter().any(|&h| rho <= h) { return 0.; } let n = 80; let mut all = 0.;
     for i in 0..n {
@@ -33,14 +32,12 @@ pub fn azimuth_offset(m: &Metric, rho: f64) -> f64 {
         let w = 2. / ((1. - x * x) * d * d); let u = (x + 1.) / 2. / rho; let c = m.at(k(1. / u), 0., 1.); all -= w / 2. / rho * (c[5] / c[3]).re / (u * u);
     } all
 }
-/// Place in the chart of the event at (r, theta, phi) of Boyer and Lindquist.
 pub fn place(m: &Metric, r: f64, th: f64, phi: f64) -> [f64; 3] {
     let c = if m.kind < 20 { m.p[0] } else { 0. }; let s = th.sin();
     if m.kind == KERRSCHILD { let (a, sg) = (m.p[3], m.p[4]); let q = (1. - a * a).sqrt(); let ps = phi + if a != 0. { sg * a / (2. * q) * ((r - 1. - q) / (r - 1. + q)).ln() } else { 0. }; return [(r * ps.cos() - sg * a * ps.sin()) * s, (r * ps.sin() + sg * a * ps.cos()) * s, r * th.cos()]; }
     let rho = (r + (r * r + 4. * c).sqrt()) / 2.; let ph = phi + azimuth_offset(m, rho); [rho * s * ph.cos(), rho * s * ph.sin(), rho * th.cos()]
 }
 impl Eye {
-    /// Axes along growing r, theta and phi. None: nobody can stand so there. `boost`: more speed along those axes, of light's.
     pub fn new(m: &Metric, x: [f64; 3], t: f64, frame: Frame, omega: f64, energy: f64, boost: [f64; 3]) -> Option<Eye> {
         let gi = inverse_at(m, x, t); let g = invert(&gi); let r = (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt(); let n = x.map(|v| v / r); let s = n[0].hypot(n[1]);
         let dr = if m.kind == KERRSCHILD { let d = |i: usize| { let q = |j: usize| D { re: x[j], im: if i == j { 1. } else { 0. } }; ks_null(q(0), q(1), q(2), m.p[3]).0.im }; [d(0), d(1), d(2)] } else { n };
@@ -53,6 +50,5 @@ impl Eye {
         let v2 = boost.iter().map(|v| v * v).sum::<f64>(); if v2 > 0. { let ga = 1. / (1. - v2).sqrt(); let mut along = [0.; 4]; for i in 0..3 { along = on(&along, &b[i], boost[i]); } for i in 0..3 { b[i] = on(&on(&b[i], &u, ga * boost[i]), &along, (ga - 1.) * boost[i] / v2); } u = on(&u, &along, 1.).map(|v| v * ga); }
         Some(Eye { x, t, u, b, g })
     }
-    /// The backward ray along d, on the eye's axes.
     pub fn send(&self, d: [f64; 3]) -> [f64; 8] { let mut w = self.u.map(|v| -v); for i in 0..3 { w = on(&w, &self.b[i], d[i]); } let p = times(&self.g, &w); [self.t, self.x[0], self.x[1], self.x[2], p[0], p[1], p[2], p[3]] }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import kindWgsl from '../../../src/engine/kind.wgsl?raw';
+import kindWgsl from '../../../src/engine/shaders/kind.wgsl?raw';
 
 describe('past the picture a smooth thing mirrors', () => {
   it('and says its share in each band in one word', () => {

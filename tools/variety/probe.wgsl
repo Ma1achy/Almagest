@@ -1,13 +1,11 @@
-// Objects alone on the sky: the march's own code (vt_prims_march) without the galaxy round them.
 struct Probe { eye: vec3f, focal: f32, right: vec3f, n: vec2f, down: vec3f, far: f32, fwd: vec3f, first: f32, step: vec2f, jitter: vec2f }
 @group(0) @binding(0) var<uniform> probe: Probe;
-// Per pixel, added to what is there: high ions, hydrogen, [N II], [S II], young stars (per local area); map and tile reads, places, pieces.
 @group(0) @binding(1) var<storage, read_write> shot: array<f32>;
 var<private> rm_count: vec3f;
 fn probe_ray(id: vec2u) -> array<f32, 8> {
   let q = (vec2f(id) + 0.5 + probe.jitter - 0.5 * probe.n) / probe.focal;
   var ray: VtRay;
-  ray.o = vec3f(0.0);   // the eye is the origin: its place is in the frame's rows (vt_from_centre)
+  ray.o = vec3f(0.0);
   ray.d = probe.fwd + q.x * probe.right + q.y * probe.down;
   ray.t0 = 0.0;
   ray.t1 = probe.far;
@@ -18,7 +16,6 @@ fn probe_ray(id: vec2u) -> array<f32, 8> {
   var light = vec4f(0.0);
   var young = 0.0;
   rm_count = vec3f(0.0);
-  // Two spans, as when a node's wall cuts the object: the pieces must add up.
   for (var k = 0u; k < 2u; k++) {
     var s: VtSpan;
     s.n = 1u;

@@ -7,17 +7,8 @@ import { EV, H, evOfNu } from '../../../../core/light/spectrum-domain';
 import type { Passband } from './band';
 import { hotGasContinuum } from './sources';
 
-// Lines and continuum of hot, thin gas in ionisation equilibrium, element by
-// element, so that the scene's own abundances weight them. Baked from AtomDB
-// 3.1.3 by tools/spectrum/bake_emissivity.py; metadata in the JSON beside it.
-// Gas ionised by starlight is not in equilibrium: nebular/ covers that.
+// source: AtomDB 3.1.3 via tools/spectrum/bake_emissivity.py
 
-/**
- * n_X / n_H, H to Zn. The scene's composition gives its ten elements; the
- * rest keep their solar ratio to iron, which carries 1 % or less of the
- * light through them. `phase`: `total` when the grains are destroyed, as in
- * hot gas; `gas` leaves out what is still in dust.
- */
 export function elementWeights(c: Composition, phase: 'total' | 'gas' = 'total', inherited?: Inventory) {
   const fe = c[phase].Fe / 10 ** (SOLAR[25] - 12);
   return meta.elements.map((el, i) => el === 'H' ? 1
@@ -28,7 +19,6 @@ export function elementWeights(c: Composition, phase: 'total' | 'gas' = 'total',
 export class ElementEmissivity {
   static readonly nT = meta.nT;
   private readonly bins: Float64Array;
-  /** `raw` is element-emissivity.u16; `weights` is n_X / n_H from elementWeights. */
   constructor(raw: Uint16Array, weights: readonly number[]) {
     const { nT, nE, logLo, logHi, elements } = meta;
     if (raw.length !== elements.length * nT * nE) throw new Error(`element emissivity table has ${raw.length} entries`);
@@ -66,7 +56,6 @@ export class ElementEmissivity {
   channel(b: Passband): Float64Array {
     const n = b.nu.length, x = b.nu.map((v) => Math.log(evOfNu(v) / meta.eLoEv) / meta.dLnE);
     const up = x[n - 1]! >= x[0]!, xs = up ? x : [...x].reverse(), ws = up ? b.weight : [...b.weight].reverse();
-    // Each sample stands for the cell about it, so a bin inside a cell is never skipped.
     const edge = (i: number) => n < 2 ? xs[0]! + (i ? 0.5 : -0.5) * 1e-6
       : i === 0 ? xs[0]! - (xs[1]! - xs[0]!) / 2 : i === n ? xs[n - 1]! + (xs[n - 1]! - xs[n - 2]!) / 2 : (xs[i - 1]! + xs[i]!) / 2;
     const out = new Float64Array(meta.nT);
@@ -85,6 +74,5 @@ export class ElementEmissivity {
     }
     return out.map((v) => v / norm);
   }
-  /** The same at one temperature. */
   mean(b: Passband, T: number) { const c = this.channel(b); return ElementEmissivity.interp((j) => c[j]!, T); }
 }

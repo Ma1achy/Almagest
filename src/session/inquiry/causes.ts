@@ -1,14 +1,14 @@
 import { faceOf } from '../../core/math/cube';
-import type { V3 } from '../../core/light/sunlight';
-import type { CauseChain, CauseStep } from '../../engine/choice';
+import type { Vector3 } from '../../core/light/sunlight';
+import type { CauseChain, CauseStep } from '../../engine/frame/choice';
 import { worldFor } from '../../engine/fields/near';
 import { sunOver, tide } from '../../engine/worlds/grown';
 import { surfaceOf } from '../../engine/worlds/system/index';
 import { DEFAULT_DEPTH_BAR, gasAt } from '../../kinds/planet/giants/profile';
-import { plateMotionMmYr, plateNode } from '../../kinds/planet/living/ground/crust';
-import { A, readAt } from '../../kinds/planet/living/globe';
+import { plateMotionMmYr, plateNode } from '../../engine/worlds/living/crust';
+import { CLIMATE_SIDE, readAt } from '../../engine/worlds/living/globe';
 import { hasPlants } from '../../kinds/planet/living/of-body';
-import { nitrogen, wet, type Gases } from '../../kinds/planet/living/record';
+import { nitrogen, wet, type Gases } from '../../engine/worlds/living/record';
 import { samplePatch } from '../../kinds/planet/land/ground/patch';
 import { BIOMES, LIFE_LEVELS } from '../../kinds/planet/land/ground/surface-fields';
 import { crustOf } from '../../makers/land/history/crust';
@@ -47,11 +47,11 @@ function orbitAu(system: StarSystem, body: Body): number {
 export function causeChainAt(
   system: StarSystem,
   body: Body,
-  dir: V3,
+  dir: Vector3,
   options: { depthBar?: number; groundLevel?: number } = {},
 ): CauseChain {
   const lenD = Math.hypot(dir[0], dir[1], dir[2]) || 1;
-  const up: V3 = [dir[0] / lenD, dir[1] / lenD, dir[2] / lenD];
+  const up: Vector3 = [dir[0] / lenD, dir[1] / lenD, dir[2] / lenD];
   const latDeg = Math.asin(Math.max(-1, Math.min(1, up[2]))) * 180 / Math.PI;
   const lonDeg = Math.atan2(up[1], up[0]) * 180 / Math.PI;
 
@@ -172,8 +172,8 @@ export function causeChainAt(
   let climateValue = 'none';
   if (w?.living) {
     const g = w.living.globe;
-    const wind = Math.hypot(readAt(g.east, A, up), readAt(g.north, A, up));
-    const cloud = Math.min(1, readAt(g.heaps, A, up) + readAt(g.decks, A, up) + readAt(g.high, A, up));
+    const wind = Math.hypot(readAt(g.east, CLIMATE_SIDE, up), readAt(g.north, CLIMATE_SIDE, up));
+    const cloud = Math.min(1, readAt(g.heaps, CLIMATE_SIDE, up) + readAt(g.decks, CLIMATE_SIDE, up) + readAt(g.high, CLIMATE_SIDE, up));
     climateValue = wet(w.living.planet)
       ? `rain ${fmt(localRain, 3)} m/yr, wind ${fmt(wind, 2)} m/s, clouds ${pct(cloud)}`
       : `dry wind ${fmt(wind, 2)} m/s, haze`;

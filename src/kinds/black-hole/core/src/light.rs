@@ -1,4 +1,3 @@
-//! Black body light: the colour table by temperature, for any set of bands. No colours are stored, only the law.
 use std::f64::consts::PI;
 pub const C: f64 = 2.99792458e10;
 pub const H: f64 = 6.62607015e-27;

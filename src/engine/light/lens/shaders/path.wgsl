@@ -1,13 +1,11 @@
 // The one bent path of any number of holes, and what solid balls stand on it: the twin of src/engine/light/lens/path/index.ts, ported from the lensing study (its rules are told there).
-// Lengths in one unit, that of `m`. The caller declares  var<storage, read> path_mass: array<PathMass>  and  path_ball: array<PathBall>, with their numbers in path_count: vec2u.
 // #import ../path/kerr.wgsl
 struct PathMass { at: vec3f, m: f32, spin: vec3f, sphere: f32, centre: vec3f, radius: f32, near: f32, group: f32, all: f32, pad: f32 }   // radius 0: a hole alone; all: GM/c^2 of its whole group
 struct PathBall { at: vec3f, radius: f32, glow: vec3f, limb: f32 }
-struct PathEnd { x: vec3f, d: vec3f, state: u32, ball: u32, hit: vec3f }   // state: PATH_SKY, PATH_DARK or PATH_BALL
+struct PathEnd { x: vec3f, d: vec3f, state: u32, ball: u32, hit: vec3f }
 const PATH_SKY = 1u; const PATH_DARK = 0u; const PATH_BALL = 2u; const PATH_MOST = 8u; const PATH_FAR = 1e12;
 const KERR_N = 20.0; const MEDIUM_ETA = 0.08;
 var<private> path_hit: PathEnd;
-// The nearest ball on the straight piece from x, `l` long. True: the ray ends on it.
 fn path_meets(x: vec3f, d: vec3f, l: f32) -> bool {
   var best = l; var which = -1;
   for (var i = 0u; i < path_count.y; i++) {
@@ -31,11 +29,10 @@ fn curve_to(m: f32, c: vec3f, x: vec3f, d: vec3f, s1: f32) -> PathRay {
   if (t < 0.0 && S > 0.0) { sl = 2.0 * m * ((S - t) / r0) * ((S + t) / r1) / (S * r1 - t * r0); y = 2.0 * m * (s1 / r0) * (s1 / r0) / (r1 + (r0 - s1 * S / r0)); }
   return PathRay(x + d * s1 + p * y, normalize(d + p * sl));
 }
-fn spin_axes(s: vec3f) -> mat3x3f {   // as columns: right, forward, along the spin
+fn spin_axes(s: vec3f) -> mat3x3f {
   let a = length(s); if (a < 1e-9) { return mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0); }
   let z = s / a; let x = normalize(cross(select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(z.x) < 0.9), z)); return mat3x3f(x, cross(z, x), z);
 }
-// Through the sphere of one hole. False: it ended there, in the hole or on a ball (path_hit).
 fn kerr_through(l: PathMass, ray: ptr<function, PathRay>) -> bool {
   let M = spin_axes(l.spin); let a = -length(l.spin); let X = ((*ray).x - l.at) * M / l.m; let rho = length(X); var p = kerr_start(X * (bl_from_iso(rho, a) / rho), (*ray).d * M, a); let uo = 1.0 / bl_from_iso(l.sphere / l.m, a); let uh = 1.0 / (1.0 + sqrt(1.0 - a * a)); var was = (*ray).x;
   for (var i = 0; i < 600; i++) {
@@ -88,7 +85,6 @@ fn path_end(eye: vec3f, way: vec3f) -> PathEnd {
     }
     if (bi < 0) { break; }
     let l = path_mass[bi]; var ex = vec3f(0.0); var ed = vec3f(0.0); var any_ = false;
-    // Holes still to come pull on this leg already.
     for (var i = 0u; i < n; i++) { let o = path_mass[i]; if (done[i] == 1u || i32(i) == bi || (o.group != 0.0 && o.group == l.group)) { continue; } let c = curve_to(o.m, o.at, x, d, best); ex += c.x - x - d * best; ed += c.d / dot(c.d, d) - d; any_ = true; }
     if (any_) { x += ex - ed * best; d = normalize(d + ed); }
     if (typ == 1) { let k = bend_rule(l, l.m, l.at, x, d); if (path_meets(x, d, k.ahead)) { return path_hit; } x += d * k.ahead; d = normalize(d + k.k); done[bi] = 1u; continue; }

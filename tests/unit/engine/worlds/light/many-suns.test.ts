@@ -10,7 +10,6 @@ describe.each(Object.entries(OLD_SKIES))('%s', (id, s) => {
   it('has the old heights and the old camera', () => {
     s.suns.forEach(([el, , , light], k) => { const sun = v.spheres[k]!; expect(Math.asin(dot(way(sun), up)) * DEG).toBeCloseTo(el, 6); const far = Math.hypot(...sun.position.map((p, i) => p - eye[i]!)); expect((sun.radiusM / far) ** 2 * (sun.temperatureK / 5772) ** 4 / (6.957e8 / 1.495978707e11) ** 2).toBeCloseTo(light, 1); });
     expect(Math.asin(dot(unit([...v.look!.fwd]), up)) * DEG).toBeCloseTo(s.pitch, 6); expect(Math.hypot(...eye.map((x, i) => x - world.position[i]!)) - world.radiusM).toBeCloseTo(300, 0);
-    // To the right is to the right in the picture.
     const right = [v.look!.fwd[1]! * up[2]! - v.look!.fwd[2]! * up[1]!, v.look!.fwd[2]! * up[0]! - v.look!.fwd[0]! * up[2]!, v.look!.fwd[0]! * up[1]! - v.look!.fwd[1]! * up[0]!]; expect(Math.sign(Math.round(1e6 * dot(way(v.spheres[0]!), right)))).toBe(Math.sign(s.suns[0]![1]) || 0);
   });
   if ('moon' in s) it('has its moon before the sun, as wide as it was', () => {

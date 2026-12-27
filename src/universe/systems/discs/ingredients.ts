@@ -3,14 +3,14 @@ export { retain } from '../air/retain';
 import { solid } from '../bodies';
 import { type BirthDisc } from '../orbits/birth-disc';
 import { gather } from '../orbits/gather';
-import { Chance, clamp, S, ten } from '../chance';
+import { Chance, clamp, STREAM_IDS, ten } from '../chance';
 import { EARTH_KG, SUN_KG, type Body } from '../record';
 
 export type Sort = 'hot' | 'tight' | 'rocky' | 'icy' | 'giant';
 
 // source: planet-discs-3 system.py envelope scaling before escape
 function envelope(c: Chance, sort: Sort, j: number, massEarth: number) {
-  const scatter = c.n(S.planet, j, 2);
+  const scatter = c.n(STREAM_IDS.planet, j, 2);
   if (sort === 'icy') return massEarth > 2 ? clamp(.09 * pow(massEarth / 14, 1.1) * ten(.25 * scatter), 0, .4) : 0;
   if (sort === 'giant' || sort === 'hot') return 1 - clamp(.8 * pow(massEarth / 30, -1.1) * ten(.12 * scatter), .003, .85);
   return massEarth > 1.2 ? clamp(.0062 * pow(massEarth / 4, .4) * ten(.36 * scatter), .001, .15) : 0;
@@ -20,7 +20,7 @@ export function ingredients(c: Chance, sort: Sort, j: number, orbitAu: number, d
   const sample = gather(disc, orbitAu, sort, c, j, wet);
   // source: planet-discs-3 inner radius valley, host mass in suns and orbital period in days
   const hostSuns = disc.hostKg / SUN_KG, days = 365.25 * Math.sqrt(whole(orbitAu, 3) / hostSuns);
-  const valley = .88 * 1.86 * pow(days / 10, -.1) * pow(hostSuns, .15) * ten(.03 * c.n(S.planet, j, 6));
+  const valley = .88 * 1.86 * pow(days / 10, -.1) * pow(hostSuns, .15) * ten(.03 * c.n(STREAM_IDS.planet, j, 6));
   const offered = envelope(c, sort, j, massEarth);
   const captures = !sample.small || offered > 0 && solid(massEarth, sample.iron, sample.water) > valley;
   const initialGas = captures ? Math.min(sample.vapour, offered) : 0;

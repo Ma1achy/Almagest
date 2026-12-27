@@ -1,4 +1,3 @@
-/** A thing is its line and nothing else: one scene of every maker in the core, grown in two orders, comes out the same to the bit. In a file of its own, so that the first is grown in a fresh core. */
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { aboutScene, fumesOf, lampsOf, placesOf, pointsOf, runsOf, shapesOf, stuffOf, sunsOf, trianglesOf, turnsOf, worldsOf } from '../../../../src/makers/made/core';
@@ -9,7 +8,6 @@ const LINES = [line('coast'), line('water'), line('conch'), line('bead'), line('
 const whole = (l: string) => {
   const h = createHash('sha256'), say = (x: unknown) => h.update(JSON.stringify(x, (_, v: unknown) => typeof v === 'bigint' ? String(v) : v));
   for (const f of [aboutScene, shapesOf, placesOf, stuffOf, turnsOf, sunsOf, lampsOf, pointsOf, worldsOf]) say(f(l)); for (const f of fumesOf(l)) h.update(f);
-  // Near, and as from afar, where triangles are joined.
   for (const r of runsOf(l, 40000)) { const span = Math.hypot(...[0, 1, 2].map(i => r.high[i]! - r.low[i]!)); say(r); h.update(trianglesOf(l, r, 0)); h.update(trianglesOf(l, r, span / 160)); }
   return h.digest('hex');
 };

@@ -35,55 +35,41 @@ const f = Math.fround;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const DEG = Math.PI / 180;
 
-/** Indices on the `lens` stream (scene picks). Emission draws use `EMIT_INDEX` and up. */
 export const LensIndex = {
   halos: 1,
-  /** member halo i uses `members + i` */
   members: 100,
   drawing: 50,
-  /** source i (in build order) uses `sources + i` */
   sources: 200,
-  /** the cluster's member galaxy i (drawn in) uses `memberTiles + i` */
   memberTiles: 300,
 } as const;
 
-/** Emission draws are keyed (mark · 8 + image) from here up, clear of the scene picks. */
 export const EMIT_INDEX = 1 << 20;
 
-/** The most images a source point is given (ADR 0008; v21 has no cap, five is the most seen). */
 export const MAX_IMAGES = 8;
-/** A triangle covering more bins than this straddles a caustic and is skipped (app23.js:L620). */
+// source: app23.js:L620
 export const MAX_BINS = 400;
-/** v21's source galaxy scale: `VIEW.scale` while one is built (app23.js:L631). */
+// source: app23.js:L631
 export const SRC_SCALE = 70;
 
-/** One cored isothermal ellipsoid (`lensModel`'s halo). */
 export interface Halo {
   x: number;
   y: number;
-  /** Einstein-radius-like strength */
   b: number;
-  /** axis ratio */
   q: number;
   /** position angle, radians */
   ang: number;
-  /** core radius */
   s: number;
   member?: boolean;
 }
 
-/** Halos, shear and the strength factor of a source plane (`lensModel(f)`, L594). */
 export interface LensModel {
   halos: Halo[];
-  /** shear magnitude and its angle's cos 2φ, sin 2φ */
   g: number;
   c2: number;
   s2: number;
-  /** the source plane's strength relative to the main one */
   f: number;
 }
 
-/** The halos: a single cored ellipsoid, or the cluster's 1 + 7–11 (L594–598). */
 export function lensHalos(P: Params, picks?: LensPicks): Halo[] {
   const thE = P.lensR;
   if (!P.lensCluster)
@@ -107,7 +93,6 @@ export function lensHalos(P: Params, picks?: LensPicks): Halo[] {
     halos.push({
       x: d * Math.cos(a),
       y: d * Math.sin(a),
-      // `lensAuto` (ADR 0114): a cluster galaxy is a few percent of the cluster's Einstein radius
       b: thE * (P.lensAuto > 0 ? 0.02 + 0.05 * r.f32() : 0.07 + 0.17 * r.f32()),
       q: 0.6 + 0.35 * r.f32(),
       ang: r.f32() * 3.1416,
@@ -129,21 +114,14 @@ export function lensModel(P: Params, factor: number, picks?: LensPicks): LensMod
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The solver's geometry, as the kernels read it
 
 /** Floats per halo in the packed table: x y cos sin | q s e kk | b q_raw 0 0. */
 export const HALO_WORDS = 12;
 
-/** One image-plane grid: where it is, how fine, which source plane, which halos. */
 export interface SolverDesc {
-  /** half width of the image plane, lens units */
   R: number;
-  /** cells per side (vertices G + 1) */
   G: number;
-  /** the source plane's strength factor */
   f: number;
-  /** a cell's size, 2R/G, f32 */
   cell: number;
   halos: Float32Array<ArrayBuffer>;
   nHalo: number;
@@ -176,10 +154,7 @@ export function solverDesc(M: LensModel, R: number, G: number): SolverDesc {
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Sources
 
-/** v21's source-galaxy options (`o` of `buildSourceGalaxy`, L630). */
 export interface SourceOpts {
   arms: number;
   pitch?: number;
@@ -194,14 +169,6 @@ export interface SourceOpts {
   irr?: number;
 }
 
-/**
- * The parameters of a source galaxy: the main ones with what `buildSourceGalaxy` overrides
- * (app23.js:L632–634). Nothing else about it is special: it is described and drawn as any galaxy.
- *
- * v21 parity: a source inherits everything not listed, such as `streams`, `bubbles`, `starMix`,
- * `dustLines`, `patchy`, `dust`, `thick` and `stroke` from the lens preset (reference notes 20.20,
- * open question Q13). The shipped lens presets mostly leave these at zero, so the effect is mostly latent.
- */
 export function sourceParams(P: Params, seed: number, o: SourceOpts): Params {
   return {
     ...P,
@@ -218,7 +185,6 @@ export function sourceParams(P: Params, seed: number, o: SourceOpts): Params {
     arrow: 0,
     jet: 0,
     rewind: 0,
-    // a source is far, and its dust is not modelled (ADR 0075): v21's, whatever the page asks
     dustAuto: 0,
     unwrap: 0,
     distort: 0,
@@ -244,29 +210,22 @@ export function sourceParams(P: Params, seed: number, o: SourceOpts): Params {
     sparkle: 0.3,
     dustScribble: 0.25,
     irr: o.irr || 0,
-    // `skyLit` (ADR 0132): a lensed source is a young, star-forming galaxy far back, so its arcs are
-    // blue: a small bulge and no key-ink line work over its stars
     ...(P.skyLit > 0 ? { bulge: Math.min(o.bulge, 0.1), lines: 0 } : {}),
   };
 }
 
-/** A source galaxy's camera: its own orientation at v21's scale of 70 (L631, L633). */
 export function sourceCamera(Ps: Params): Camera {
   return { incl: Ps.incl, az: 0, pa: Ps.pa, winding: 1, zoom: SRC_SCALE / UNIT_SCALE };
 }
 
-/** One of the source's curves, resampled in the source plane at half a grid cell (L650). */
 export interface LensCurve {
-  /** resampled points, source plane (f32) */
   pts: [number, number][];
-  /** the stroke (row of the strokes sheet), width in pens, ink alpha, stretched or re-spaced */
   k: number;
   w: number;
   a: number;
   stretch: boolean;
 }
 
-/** The most points a resampled curve keeps (v21 has no cap; curves have tens). */
 export const MAX_CURVE_POINTS = 256;
 
 export function resampleCurve(b: readonly [number, number][], cell: number): [number, number][] {
@@ -280,7 +239,6 @@ export function resampleCurve(b: readonly [number, number][], cell: number): [nu
   }
   if (b.length) pts.push(b[b.length - 1] as [number, number]);
   if (pts.length <= MAX_CURVE_POINTS) return pts.map(([x, y]) => [f(x), f(y)]);
-  // thin evenly, keeping both ends (never reached by the presets)
   return Array.from({ length: MAX_CURVE_POINTS }, (_, i) => {
     const [x, y] = pts[Math.round((i * (pts.length - 1)) / (MAX_CURVE_POINTS - 1))] as [
       number,
@@ -290,15 +248,12 @@ export function resampleCurve(b: readonly [number, number][], cell: number): [nu
   });
 }
 
-/** A source mark that is not stipple: the drawn core (and nuclear spiral), a sprite row. */
 export interface LensExtraMark {
   kind: 'core';
-  /** source plane, f32 */
   b: [number, number];
   inst: Instance;
 }
 
-/** A drawn vector part of a source, to be warped into every image (the `vecs` of L641). */
 export interface LensVec {
   row: VectorRow;
   b: [number, number];
@@ -306,20 +261,14 @@ export interface LensVec {
 
 export type SourceKind = 'galaxy' | 'host' | 'cluster' | 'double' | 'drawing';
 
-/** One lensed source. */
 export interface LensSource {
   kind: SourceKind;
-  /** its position before the home orientation moves it: lens-frame offset and depth (`srcNow`'s arguments) */
   bx: number;
   by: number;
   depth: number;
-  /** which solver (0 main, 1 the double source plane's) */
   solver: number;
-  /** the stipple budget `dens` of `lensMarks` */
   dens: number;
-  /** the source plane's scale: plate px at the source's scale of 70 → source-plane units */
   k: number;
-  /** the source galaxy, described as any other (null for a drawing) */
   Ps: Params | null;
   scene: GalaxyScene | null;
   cam: Camera | null;
@@ -328,76 +277,47 @@ export interface LensSource {
   vecs: LensVec[];
 }
 
-/** A cluster member drawn in at its halo (L668): a `smooth` whole drawing. */
 export interface LensMember {
   halo: Halo;
   tile: number;
 }
 
-/** The model tier's description of a lensed scene. */
 export interface LensScene {
   home: LensHome;
-  /** thE, the Einstein radius */
   thE: number;
-  /** how far a source slides across the lens as the camera orbits: 1 v21's, 0 none (ADR 0072) */
   ease: number;
   models: LensModel[];
   solvers: SolverDesc[];
   sources: LensSource[];
   quasar: boolean;
   members: LensMember[];
-  /** the deep field's weak-lensing model of a cluster (`lensModel(1.3)`, L669), else null */
   weak: LensModel | null;
-  /** the golden runs' record of what was picked, for the report */
   picks: LensPicks;
 }
 
-/** One source's options and scene options, as a golden run replays them. */
 export interface LensPickSource {
-  /** the source galaxy's options (v21's `o`), whole */
   opts?: Partial<SourceOpts>;
-  /** cluster only: the angle, distance and size drawn for it (L664) */
   a?: number;
   d?: number;
   sz?: number;
-  /** scene options for the source's own galaxy (variation, strokes, parts: ADR 0015, 0021) */
   scene?: SceneOptions;
 }
 
-/**
- * Discrete choices of the lens stage, as data. The engine makes them with its counter streams;
- * a golden run hands in v21's, replayed from its streams (ADR 0015, 0021).
- */
 export interface LensPicks {
-  /** the cluster's member halos (the main halo is fixed) */
   halos?: Halo[];
-  /** per source in build order: [the single or host galaxy] or [the cluster's, in order], then the double's */
   sources?: LensPickSource[];
-  /** the drawing source's `whole` tile */
   drawing?: number;
-  /** the member galaxies' `whole` tiles, in halo order */
   members?: number[];
 }
 
-/** What lensing needs besides the parameters. */
 export interface LensOptions {
   home?: LensHome;
   picks?: LensPicks;
-  /** the placement key of the main galaxy, when it is not the seed: the sources are re-keyed with it */
   placementKey?: number;
 }
 
 export type SceneBuilder = (P: Params, meta: DrawingsMeta, opts: SceneOptions) => GalaxyScene;
 
-/**
- * Where a source sits in the lens plane as the camera sees it. v21's `srcNow` (app23.js:L450)
- * keeps the source fixed in 3D a depth D behind a lens that lies in the screen plane, so orbiting
- * slides it across the lens: a ring breaks into arcs and then into separate images, which is what
- * a lens does when the alignment is lost. With `lensLock` (ADR 0072) the source instead follows
- * the lens frame and stays centred, so a ring stays a ring but nothing about the lens changes
- * with the camera, and `lensLock` 2 eases it, sliding at a third of the rate, so a ring survives a
- * small orbit and breaks into arcs and images over a large one. At the home pose all agree.
- */
 export const lensEase = (lock: number) => (lock >= 2 ? 0.35 : lock >= 1 ? 0 : 1);
 
 export function sourceOffset(
@@ -412,20 +332,12 @@ export function sourceOffset(
   return [s.bx + L.ease * (now[0] - s.bx), s.by + L.ease * (now[1] - s.by)];
 }
 
-/** The depths of v21's sources (`srcNow`'s third argument). */
 export const sourceDepth = {
   main: (thE: number) => 2.5 * thE,
   cluster: (thE: number, i: number) => thE * (1.5 + 2 * ((i * 0.618034) % 1)),
   double: (thE: number) => 3.5 * thE,
 };
 
-/**
- * The dust hatching as drawn pen lines (the `penlines` rows `parts()` places along the lanes,
- * app23.js:L1047–1050): each hatch is one of the pen lines, flattened to 0.28 and laid along its
- * lane at pen scale 0.38. v21 lenses them with the other drawings; the line-work places them for
- * the galaxy itself (src/model/ribbons.ts `Hatch`, compute/ribbons.wgsl `hatch_frame`), and here
- * they are placed for a source's own camera, in f64.
- */
 export function hatchRows(R: RibbonDesc, cam: Camera): VectorRow[] {
   const z = cam.zoom;
   return R.lanes.hatches.map((h) => {
@@ -503,18 +415,11 @@ function describeSource(
   ).map((inst) => ({ kind: 'core', b: ts(inst.x, inst.y), inst }));
   const vecs: LensVec[] = [
     ...vectorRows(Ps, scene.variation, meta, scene.vectors.parts, cam),
-    // v21's `parts()` lists the dust hatching with the other drawings, so it is lensed with them
     ...hatchRows(scene.ribbons, cam),
   ].map((row) => ({ row, b: ts(row.x, row.y) }));
   return { ...base, k: f(k), Ps, scene, cam, curves, extras, vecs };
 }
 
-/**
- * Every discrete choice the engine makes for a lens by itself (docs/adr/0051): the cluster's
- * member halos, each source's options, the sketch's drawing and the member galaxies' drawings, on
- * `Stream.lens`. The draws are v21's, in v21's order within each group, on counter indices of
- * their own (`LensIndex`), so a source's choices depend on it alone.
- */
 export function ownLensPicks(P: Params, meta: DrawingsMeta): LensPicks {
   const thE = P.lensR;
   const at = (i: number) => new Draws(P.seed, Stream.lens, LensIndex.sources + i);
@@ -573,11 +478,6 @@ export function ownLensPicks(P: Params, meta: DrawingsMeta): LensPicks {
   return picks;
 }
 
-/**
- * The lensed scene of `P` (L688–707): the halos, the solver geometry, the sources and what they
- * are made of. `build` is `buildScene`, passed in so that the source galaxies are described by the
- * engine's own scene description. `opts.picks` replaces the engine's own choices where given.
- */
 export function describeLens(
   P: Params,
   meta: DrawingsMeta,
@@ -626,7 +526,6 @@ export function describeLens(
   });
 
   if (P.lensSource === 'quasar') {
-    // a faint host galaxy under the quasar (L691)
     sources.push(
       describeSource(
         P,
@@ -642,7 +541,6 @@ export function describeLens(
       ),
     );
   } else if (P.lensSource === 'drawing') {
-    // one of the user's drawings as the source (L692–694): a `whole` galaxy drawing, 140 px wide
     const Sd = SRC_SCALE;
     const row: VectorRow = {
       atlas: 'whole',
@@ -664,7 +562,6 @@ export function describeLens(
       vecs: [{ row, b: [0, 0] }],
     });
   } else if (P.lensCluster) {
-    // 6–9 background galaxies, each at its own depth (L695–699)
     const nS = (picks.sources?.length ?? 0) - (P.lensDouble ? 1 : 0);
     for (let i = 0; i < nS; i++) {
       const pk = nextPick();
@@ -690,14 +587,12 @@ export function describeLens(
         ),
       );
     }
-    // the member galaxies, drawn in (L700)
     const memberHalos = model.halos.filter((h) => h.member);
     const nWhole = (meta.vectors?.whole?.type ?? []).some((t) => t.startsWith('smooth'));
     memberHalos.forEach((halo, i) => {
       if (nWhole) members.push({ halo, tile: picks.members?.[i] ?? 0 });
     });
   } else {
-    // one source galaxy, lensed mark by mark (L702)
     sources.push(
       describeSource(
         P,
@@ -714,7 +609,6 @@ export function describeLens(
     );
   }
   if (P.lensDouble) {
-    // a second source, farther away, gives a second and wider ring (L704)
     const s2 = solvers[1] as SolverDesc;
     sources.push(
       describeSource(
@@ -753,14 +647,9 @@ export function describeLens(
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The view: where the sources are, and the numbers of the plate
 
-/** Everything a view adds to the model tier's lens scene. */
 export interface LensView {
-  /** per source, its lens-frame position (`sourceOffset`) + the offset of the source's own marks (f32) */
   bc: [number, number][];
-  /** plate px per lens unit (VIEW.scale), cos and sin of the roll, f32 */
   U: number;
   ca: number;
   sa: number;
@@ -779,7 +668,6 @@ export function lensView(L: LensScene, cam: Camera): LensView {
   };
 }
 
-/** The member galaxies as placed rows for a camera (L668): `z = b · U · 3.2`, flattened by q. */
 export function memberRows(L: LensScene, cam: Camera): VectorRow[] {
   const U = viewScale(cam.zoom);
   const pa = cam.pa * DEG;
@@ -804,38 +692,24 @@ export function memberRows(L: LensScene, cam: Camera): VectorRow[] {
   });
 }
 
-/**
- * The lens as the deep field sees it (`lensField`, ADR 0097): the main plane's model at v21's 1.3
- * strength for the field behind it, and the view that turns a plate point into lens units.
- */
 export interface SkyLens {
   desc: SolverDesc;
-  /** cos and sin of the position angle */
   cos: number;
   sin: number;
   /** pixels per lens unit */
   scale: number;
-  /**
-   * A second lens plane behind the first (`lens2R`, ADR 0105): the halo, as a solver of its own, and
-   * how far behind the lens plane it lies (view depth, px). A ray is traced through the first
-   * plane, then the second (multi-plane lensing); `sky_deflect` and `lensSetup` carry the trace.
-   */
   desc2?: SolverDesc;
   db?: number;
-  /** `lensAuto` (ADR 0115): the images' maps are allowed |mu| up to 20, not 6.7 */
   natural?: boolean;
 }
 
-/** The second lens plane's deepest allowed depth: short of the far field (`FAR_Z`). */
 export const STACK_MAX_DEPTH = 200;
 
-/** The second lens: one cored round halo, at its offset from the first, in the field's strength. */
 export function stackHalo(P: Params): Halo {
   const b = P.lens2R;
   return { x: P.lens2X, y: P.lens2Y, b, q: 0.85, ang: 0, s: b * 0.05 };
 }
 
-/** The field's lens, or undefined when `lensField` or `lensOn` is off. */
 export function skyLens(P: Params, cam: Camera): SkyLens | undefined {
   if (!P.lensOn || !(P.lensField > 0)) return undefined;
   const pa = cam.pa * DEG;
@@ -847,14 +721,12 @@ export function skyLens(P: Params, cam: Camera): SkyLens | undefined {
     ...(P.lensAuto > 0 ? { natural: true } : {}),
   };
   if (P.lens2R > 0) {
-    // the second plane carries the field's strength and no shear (the shear is the first plane's)
     L.desc2 = solverDesc({ halos: [stackHalo(P)], g: 0, c2: 1, s2: 0, f: 1.3 }, 1, 1);
     L.db = f(clamp(P.lens2Z, 1, STACK_MAX_DEPTH));
   }
   return L;
 }
 
-/** The camera's distance to the lens plane, and the far field's depth (`CAM`, `SKY_RMAX`). */
 export const CAM_D = 30;
 export const FAR_Z = 240;
 

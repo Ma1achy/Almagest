@@ -1,8 +1,8 @@
-/** A star like the Sun keeps its flares on the study's surface (sun.ts): the record and clock of star.ts, over the spots that are drawn. */
 import { expect, it } from 'vitest';
 import type { Sphere } from '../../../../../src/engine/worlds/scene';
-import { FlareRows, flaresAt, nextFlare, spotsSeen } from '../../../../../src/kinds/star/index';
-import { LAM, MU } from '../../../../../src/kinds/star/atmosphere';
+import { spotsSeen } from '../../../../../src/kinds/star/flares';
+import { FlareRows, flaresAt, nextFlare } from '../../../../../src/kinds/star/flares';
+import { LAM, ANGLE_COSINES } from '../../../../../src/kinds/star/atmosphere';
 import { surfacesOf } from '../../../../../src/kinds/star/sun/light';
 import { sunFlares } from '../../../../../src/kinds/star/corona/active-regions';
 import { sunLike, sunPart, SunRows, sunRows, sunSpots, sunStar } from '../../../../../src/kinds/star/sun';
@@ -12,9 +12,8 @@ import { PLACES } from '../../../../../src/ui/place/index';
 import { steps } from '../../../../../src/universe/time/clock';
 import { makeSystem } from '../../../../../src/universe/systems/make';
 
-/** The star of the place, as system.ts makes it a sphere. */
 const placed = (id: string): Sphere => { const spec = PLACES.find(p => p.id === id)!.system, b = makeSystem(spec as never).bodies[0]!; return { id: b.id, position: [0, 0, 0], radiusM: b.radius, temperatureK: b.temperature, star: { seed: (spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0, gravity: 6.6743e-11 * b.mass / b.radius ** 2, day: Math.abs(b.day), axes: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }; };
-const sun = placed('sun-like-star'), bands = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]] as [number, number][][], z: 0 }, light = new Float32Array(4 * 14 * MU.length);
+const sun = placed('sun-like-star'), bands = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]] as [number, number][][], z: 0 }, light = new Float32Array(4 * 14 * ANGLE_COSINES.length);
 const flare = nextFlare(sun.star!, sun.temperatureK, 0n, t => sunSpots(sun, t))!;
 it('finds a flare on the Sun-like star of the page, over a spot that is drawn', () => {
   expect(LAM.length).toBe(249); expect(sunLike(sun)).toBe(true); expect(flare).not.toBeNull(); const f = sunFlares(sun, flare.time);

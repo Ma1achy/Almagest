@@ -1,7 +1,7 @@
 import { failed, succeeded, type Result } from '../../../core/result';
 import { untouched } from '../../records/design/bases';
 import type { Inventory } from '../../../universe/elements';
-import type { V3 } from '../../../universe/systems/record';
+import type { Vector3 } from '../../../universe/systems/record';
 import { readBodyPath, type SpaceDesignBase } from './bases';
 import type { SpaceWorkFault } from '../faults';
 import { askAlienMachineBuild, madeCoreAskForBase } from '../made-asks';
@@ -1011,7 +1011,7 @@ export function synthesizeSpaceWorkParts(
 
   const totals = sumWorkParts(parts);
   const dryMassKg = Math.max(1, totals.massKg - rb.propellantMassKg);
-  const boundingBoxM: V3 = totals.boxM;
+  const boundingBoxM: Vector3 = totals.boxM;
   const collectorPart = parts.find(p => p.id === 'collector-0');
   const collectorAreaM2 = collectorPart ? collectorPart.areaM2 : 0;
 

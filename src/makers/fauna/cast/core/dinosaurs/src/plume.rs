@@ -10,7 +10,6 @@ use std::collections::HashMap;
 fn f(v: V) -> F { F(v.0, v.1, v.2) }
 fn u(v: F) -> V { V(v.0, v.1, v.2) }
 
-/// The posed skin as the feathers see it: nearest point, its slope and the way the coat lies there.
 struct Hull { p: Vec<V>, n: Vec<V>, way: Vec<V>, cell: f32, at: HashMap<(i32, i32, i32), Vec<u32>> }
 impl Hull {
     fn key(&self, p: V) -> (i32, i32, i32) { ((p.0 / self.cell).floor() as i32, (p.1 / self.cell).floor() as i32, (p.2 / self.cell).floor() as i32) }
@@ -29,7 +28,6 @@ impl Skin for Hull {
 }
 fn dose(l: &Line) -> Dose { Dose { eu: l.or("eu", 2.5), ph: l.or("ph", 0.2), film: l.or("film", 0.0), film_peak: l.or("peak", 480.0), gloss: 0.4, ..Default::default() } }
 
-/// Strips of barbs as triangles, coloured by the pigment each feather holds.
 fn weave(p: &Plume, of: &(dyn Fn(&Feather, f32, f32) -> Dose + Sync), scale: f32, mat: u32) -> Out {
     let mut o = Out { m: Mesh { p: vec![], n: vec![], t: vec![] }, uv: vec![], col: vec![], mat: vec![] };
     for b in &p.barbs {
@@ -51,7 +49,6 @@ fn weave(p: &Plume, of: &(dyn Fn(&Feather, f32, f32) -> Dose + Sync), scale: f32
     o
 }
 
-/// All feathers of one animal in a pose. `coarse` thins the barbs of what is far off.
 pub fn sheets(o: &One, lines: &[Line], fr: &[Fr], pos: Vec<V>, nrm: Vec<V>, scale: f32, coarse: f32, mat: u32) -> Vec<Out> {
     if !lines.iter().any(|l| ["plume", "wing", "fan"].contains(&l.kind.as_str())) { return vec![]; }
     let (b, s) = (o.body(), &o.beast.skin);
@@ -61,7 +58,6 @@ pub fn sheets(o: &One, lines: &[Line], fr: &[Fr], pos: Vec<V>, nrm: Vec<V>, scal
     let hull = Hull::new(pos, nrm, way, 1.6 * edge);
     let mut out = vec![];
     let bare = |n: &str| n.trim_end_matches(".l").trim_end_matches(".r").to_string();
-    // contour feathers: each bone takes the last line that names it
     let pl: Vec<&Line> = lines.iter().filter(|l| l.kind == "plume").collect();
     if !pl.is_empty() {
         let of: Vec<Option<usize>> = b.bones.b.iter().map(|x| pl.iter().rposition(|l| matches(&l.name, &x.name) || matches(&l.name, &bare(&x.name)))).collect();
@@ -70,7 +66,6 @@ pub fn sheets(o: &One, lines: &[Line], fr: &[Fr], pos: Vec<V>, nrm: Vec<V>, scal
         let mut rg = Rng::new(seed, 501);
         let mut left = 0.0;
         for (i, k, n) in tri { left += n; while left > 0.0 { left -= 1.0; let (mut x, mut y) = (rg.u(), rg.u()); if x + y > 1.0 { x = 1.0 - x; y = 1.0 - y; } let q = s.m.t[i].map(|x| hull.p[x as usize]); roots.push((q[0] * (1.0 - x - y) + q[1] * x + q[2] * y, k, roots.len() as u32)); } }
-        // roots that sit on one another go
         let gap: Vec<f32> = pl.iter().map(|l| l.or("gap", 0.004)).collect();
         let cell = gap.iter().fold(0.0f32, |a, b| a.max(*b));
         let mut seen: HashMap<(i32, i32, i32), Vec<V>> = HashMap::new();
@@ -100,7 +95,6 @@ pub fn sheets(o: &One, lines: &[Line], fr: &[Fr], pos: Vec<V>, nrm: Vec<V>, scal
             let end = |k: usize| fr[k].at(b.bones.b[k].len, 0.0, 0.0);
             let (sh, el, wr, tip) = (fr[i[0]].p, fr[i[1]].p, fr[i[2]].p, end(i[2]));
             let lvl = l.or("up", 1.0) > 0.5;
-            // the face of the wing: across its bones; upward for a level wing, outward for an upright one
             let face = |a: V| { let w = if lvl { V(0.0, 0.0, 1.0) } else { V(0.0, side, 0.0) }; (w - a * w.dot(a)).unit() };
             let (hand, arm) = ((tip - wr).unit(), (wr - el).unit());
             let plan = wing::Plan { humerus: (el - sh).len(), ulna: (wr - el).len(), hand: (tip - wr).len(), primaries: li("first"), secondaries: li("second"), tertials: li("third"), slim: l.or("slim", 0.075), lead: l.or("lead", 0.35), cover: 0.42, rows: 4, barb: 0.0011, arm: b.bones.b[i[1]].r[0].max(0.002) * 2.0, fringe: 0.1, blunt: 0.45 };

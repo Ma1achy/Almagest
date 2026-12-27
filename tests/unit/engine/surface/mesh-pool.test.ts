@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { answer, type CrewCall } from '../../../../src/engine/crew';
+import { answer, type CrewCall } from '../../../../src/engine/jobs/crew';
 import { identical } from '../../../../src/engine/surface/measure';
 import { atlasDirection, atlasPlan } from '../../../../src/engine/surface/impostor';
 import { meshFile, meshKey, packLevel, prebuilt, unpackLevel } from '../../../../src/engine/surface/prebuilt';
 import { preparePool } from '../../../../tools/kinds/mesh-pool';
-import type { AnyKind } from '../../../../src/engine/kind';
+import type { AnyKind } from '../../../../src/engine/things/kind';
 
 it('uses a prepared worker result only for the matching version and record, including after transfer', () => {
   const made = { index: Uint32Array.of(2, 1, 0), words: Uint32Array.of(1, 0xffffffff), error: { ...identical, forwardM: .001 } };

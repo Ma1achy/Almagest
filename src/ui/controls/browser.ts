@@ -1,11 +1,9 @@
-/** The browser's events, turned into what hands.ts takes. Nothing here knows an action except to keep the browser from using a key we use. */
 import type { Context } from './actions';
 import type { Event, Hands } from './hands';
 import { keyInput } from './inputs';
 import type { Layout } from './names';
 
 const TEXT = new Set(['text', 'search', 'number', 'email', 'url', 'password', 'tel', 'date', 'time']);
-/** Where letters are written, and where the arrows belong to the thing itself. */
 export function writes(t: EventTarget | null): 'text' | 'dial' | undefined {
   if (!(t instanceof HTMLElement)) return undefined;
   if (t instanceof HTMLInputElement) return TEXT.has(t.type) ? 'text' : 'dial';
@@ -20,7 +18,6 @@ export interface Options {
   /** Pixels of the picture for a place on the screen. */ place?: (x: number, y: number) => readonly [number, number];
 }
 export const SLOP = 7, HOLD_MS = 550;
-/** Pointer, wheel and fingers on one element. */
 export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<Options, 'thumb' | 'place' | 'stick' | 'began' | 'flies'> = {}): () => void {
   let down = 0, x = 0, y = 0, skip = 0, tapAt = -1e9, tapX = 0, tapY = 0;
   const fingers = new Map<number, { x: number; y: number; x0: number; y0: number; thumb: boolean }>(); let most = 0, way = 0, since = 0, pinch: { d: number; x: number; y: number } | undefined, live = false, held = 0, pushed = 0, resting = 0;
@@ -47,7 +44,6 @@ export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<
   on(window, 'pointermove', (e: PointerEvent) => {
     if (e.pointerType !== 'touch') {
       if (locked()) {
-        // The first moves after a lock are the pointer's own jump to the middle, and some systems throw in a great one at times.
         if (skip > 0) { skip--; return; }
         const c = (v: number) => Math.min(140, Math.max(-140, v)); buttons(e.timeStamp, e.buttons); say({ at: e.timeStamp, kind: 'drag', input: 'mouse:move', x: c(e.movementX), y: c(e.movementY) }); return;
       }
@@ -95,21 +91,17 @@ export function listenPointer(el: HTMLElement, say: (e: Event) => void, o: Pick<
   for (const k of ['touchstart', 'touchend', 'touchcancel'] as const) on(window, k, (e: TouchEvent) => { if (e.touches.length < fingers.size) queueMicrotask(() => { if (e.touches.length < fingers.size) forget(e.timeStamp); }); }, { passive: true });
   on(window, 'blur', () => forget(performance.now())); on(document, 'visibilitychange', () => { if (document.hidden) forget(performance.now()); });
   on(document, 'gesturestart', (e: globalThis.Event) => e.preventDefault(), { passive: false });
-  // A held pointer points at the middle of the picture.
   on(document, 'pointerlockchange', () => { if (!locked()) return; skip = 2; const r = el.getBoundingClientRect(); point(performance.now(), r.left + r.width / 2, r.top + r.height / 2); });
   on(el, 'wheel', (e: WheelEvent) => {
     e.preventDefault(); point(e.timeStamp, e.clientX, e.clientY);
     const unit = e.deltaMode === 2 ? el.clientHeight : e.deltaMode === 1 ? parseFloat(getComputedStyle(el).fontSize) || 16 : 1;
-    // Shift turns a mouse wheel sideways on some systems: it is still the one wheel.
     const dy = (e.shiftKey && !e.deltaY ? e.deltaX : e.deltaY) * unit, dx = e.shiftKey ? 0 : e.deltaX * unit;
-    // A pinch on a trackpad comes as a wheel with Ctrl, in much smaller steps.
     if (dy) say({ at: e.timeStamp, kind: 'step', input: `${e.ctrlKey ? 'pinch' : 'wheel'}:${dy < 0 ? e.ctrlKey ? 'out' : 'up' : e.ctrlKey ? 'in' : 'down'}`, x: Math.abs(dy) * (e.ctrlKey ? 7 : 1) });
     if (!e.ctrlKey && Math.abs(dx) > 2 * Math.abs(dy)) say({ at: e.timeStamp, kind: 'step', input: dx < 0 ? 'wheel:left' : 'wheel:right', x: Math.abs(dx) });
   }, { passive: false });
   const doubleMs = () => listenPointer.doubleMs;
   return () => { for (const f of off) f(); };
 }
-/** Longest time between two taps, set from the profile. */
 listenPointer.doubleMs = 400;
 
 export function listenKeys(o: Options): () => void {
@@ -119,18 +111,15 @@ export function listenKeys(o: Options): () => void {
     const t = writes(e.target), input = keyInput(e.code);
     if (e.isComposing || !e.code) return;
     if (t === 'text' || (t === 'dial' && !(e.ctrlKey || e.metaKey || e.shiftKey))) return;
-    // Space and Enter press the button that has the focus; only Tab gives it one.
     if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) return;
     if (hands.uses(input, o.context()) || hands.grab) e.preventDefault();
     if (e.repeat || held.has(e.code)) return;
     const first = ![...held].some(c => keyInput(c) === input); held.add(e.code);
-    // A key that was down before the page had the focus, or whose letting go was never told.
     if (first) { for (const [m, on] of [['Shift', e.shiftKey], ['Alt', e.altKey], ['Mod', e.ctrlKey || e.metaKey]] as const) if (!on && input !== m && [...held].some(c => keyInput(c) === m)) { for (const c of [...held]) if (keyInput(c) === m) held.delete(c); hands.say({ at: e.timeStamp, kind: 'up', input: m }); } hands.say({ at: e.timeStamp, kind: 'down', input }); }
   };
   const up = (e: KeyboardEvent) => {
     if (!held.delete(e.code)) return; const input = keyInput(e.code);
     if (![...held].some(c => keyInput(c) === input)) hands.say({ at: e.timeStamp, kind: 'up', input });
-    // While the command key is down, other keys never tell that they are let go.
     if (input === 'Mod') for (const c of [...held]) held.delete(c);
   };
   const gone = () => { held.clear(); hands.say({ at: performance.now(), kind: 'gone' }); }, hidden = () => { if (document.hidden) gone(); };

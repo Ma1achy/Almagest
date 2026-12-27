@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { circle } from '../../../../src/journey/orbits/conic';
 import { along, type Piece } from '../../../../src/journey/record';
 import { System } from '../../../../src/journey/system';
-import { add, cross, dot, len, scale, sub, type V3 } from '../../../../src/journey/orbits/vec';
+import { add, cross, dot, len, scale, sub, type Vector3 } from '../../../../src/journey/orbits/vec';
 import { airPass, meet, meetPush, meetSoonest, sailShape, sailTime, spiral, spiralCost, spiralTurns, type Hook, type Repel, type Sail } from '../../../../src/journey/ways/moves';
 
 const EARTH = 3.986004418e14, SUN = 1.32712440018e20, AU = 1.495978707e11, DAY = 86400, sys = new System([]);
@@ -12,7 +12,7 @@ const fits = (p: Piece, h: number, tol = 1e-6) => { for (let i = 1; i < 40; i++)
 
 describe('meet and brake', () => {
   it('joins both ends, and its speed is the slope of its place', () => {
-    const a = { r: [1, 2, 3].map(x => x * 1e9) as V3, v: [3e4, 0, 100] as V3 }, b = { r: [9e10, 5e10, 0] as V3, v: [0, -2e4, 0] as V3 }, m = meet('s', 50, a, b, 3e5);
+    const a = { r: [1, 2, 3].map(x => x * 1e9) as Vector3, v: [3e4, 0, 100] as Vector3 }, b = { r: [9e10, 5e10, 0] as Vector3, v: [0, -2e4, 0] as Vector3 }, m = meet('s', 50, a, b, 3e5);
     const e = along(m, m.t1, sys); expect(len(sub(e.r, b.r))).toBeLessThan(0.1); expect(len(sub(e.v, b.v))).toBeLessThan(1e-6); fits(m, 30);
     for (const t of [2e4, 1e5, 1.5e5, 2.8e5]) expect(len(sub(bend(m, t, 20), meetPush(m, t)))).toBeLessThan(1e-6);
   });
@@ -26,7 +26,7 @@ describe('spiral', () => {
     expect(c).toBeCloseTo(5784, -1); expect(c / 3.5e-4 / DAY).toBeCloseTo(191.3, 0); expect(spiralCost(v0, v1, 0)).toBeCloseTo(v0 - v1, 6);
   });
   it('ends as a circle, turns as the sum says, and needs the push it claims', () => {
-    const f = 1e-3, r: V3 = [7e6, 0, 0], v: V3 = [0, Math.sqrt(EARTH / 7e6), 0], p = spiral('w', EARTH, 0, { r, v }, 2.1e7, f), e = along(p, p.t1, sys);
+    const f = 1e-3, r: Vector3 = [7e6, 0, 0], v: Vector3 = [0, Math.sqrt(EARTH / 7e6), 0], p = spiral('w', EARTH, 0, { r, v }, 2.1e7, f), e = along(p, p.t1, sys);
     expect(len(e.r)).toBeCloseTo(2.1e7, 0); expect(len(e.v) / Math.sqrt(EARTH / 2.1e7)).toBeCloseTo(1, 9); expect(Math.abs(dot(e.r, e.v)) / len(e.r)).toBeLessThan(1e-6);
     const v1 = Math.sqrt(EARTH / 2.1e7), turns = (len(v) ** 4 - v1 ** 4) / (4 * f * EARTH) / (2 * Math.PI); expect(Math.abs(spiralTurns(p) / turns - 1)).toBeLessThan(0.08); fits(p, 5, 2e-6);
     for (let i = 4; i < 36; i++) { const t = p.t1 * i / 40, s = along(p, t, sys), a = sub(bend(p, t, 2), scale(s.r, -EARTH / len(s.r) ** 3)); expect(dot(a, s.v) / len(s.v) / f).toBeCloseTo(1, 1); expect(len(a) / f).toBeLessThan(1.1); }
@@ -34,7 +34,7 @@ describe('spiral', () => {
 });
 describe('light', () => {
   it('a sail follows its spiral under pull and light alone', () => {
-    const light = 0.17, tilt = 0.6155, x: V3 = [1, 0, 0], y: V3 = [0, 1, 0], t1 = sailTime(SUN, AU, 1.524 * AU, light, tilt), p: Sail = { kind: 'sail', frame: 's', t0: 0, t1, mu: SUN, x, y, r0: AU, light, tilt };
+    const light = 0.17, tilt = 0.6155, x: Vector3 = [1, 0, 0], y: Vector3 = [0, 1, 0], t1 = sailTime(SUN, AU, 1.524 * AU, light, tilt), p: Sail = { kind: 'sail', frame: 's', t0: 0, t1, mu: SUN, x, y, r0: AU, light, tilt };
     expect(len(along(p, t1, sys).r) / AU).toBeCloseTo(1.524, 9); fits(p, 2000);
     for (let i = 1; i < 20; i++) {
       const t = t1 * i / 20, s = along(p, t, sys), R = len(s.r), out = scale(s.r, 1 / R), on = cross([0, 0, 1], out), a = add(bend(p, t, 2000), out, SUN / R / R), k = light * SUN / R / R * Math.cos(tilt) ** 2;

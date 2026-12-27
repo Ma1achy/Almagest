@@ -1,7 +1,4 @@
-/**
- * A cloud's edge lit by a hot star: tools/objects/molecules/scene.py with the rules of chem.py, line by line. The volume is a stack of planes through or
- * beside the star; star columns are followed inside each plane. The gas light is read from tables of the exact solvers (edge.json, written by tools/study/edge.py).
- */
+// source: tools/objects/molecules/scene.py, chem.py, tools/study/edge.py
 import data from './edge/map.json';
 
 const PC = 3.0857e18, Q0 = 10 ** 49.1, G_1PC = 2.6e3, CAB = 1.6e-4, OAB = 3.2e-4, AV_H = 1 / 1.87e21, C = 2.99792458e10, R_H2 = 3e-17, D0 = 3.4e-11, PUMP = 9;
@@ -33,7 +30,6 @@ function cloud(x: number, y: number, z: number, fine: number) {
   return exp(log(5200) + 1.45 * f + .9 * r - .7) / (1 + exp(-(d + .02) / .05)) + 4;
 }
 
-// ---- chem.py
 const shield = (N: number, b = 2) => { const x = N / 5e14; return .965 / (1 + x / b) ** 2 + .035 / sqrt(1 + x) * exp(-8.5e-4 * sqrt(1 + x)); };
 const h2Share = (n: number, G: number, N: number) => 1 / (1 + D0 * G * shield(N) / (2 * R_H2 * n));
 const carbon3 = new Float64Array(3);
@@ -59,12 +55,11 @@ export function pdrT(n: number, G: number, xH2: number, xCp: number, xO: number)
   return exp(.5 * (a + b));
 }
 
-// ---- tables
 interface Packed { size: number[]; enc: string; scale: number[]; b64: string }
 interface Sheet { size: number[]; log: boolean; scale: number[]; t: Float32Array }
 const open = (p: Packed): Sheet => { const s = atob(p.b64), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i); return { size: p.size, log: p.enc === 'log', scale: p.scale, t: new Float32Array(b.buffer) }; };
 let sheets: Record<'neb' | 'co' | 'hco' | 'hot' | 'casc', Sheet> | null = null;
-/** sheets.py read(): along three axes [first, step, number], stored encoded and decoded after the blend. */
+// source: sheets.py read()
 function read(s: Sheet, ax: number[][], x: number, y: number, z: number, out: Float64Array) {
   const at = (v: number, g: number[]) => { const t = min(g[2]! - 1, max(0, (v - g[0]!) / g[1]!)), i = min(floor(t), g[2]! - 2); return [i, t - i] as const; };
   const [i, a] = at(x, ax[0]!), [j, b] = at(y, ax[1]!), [k, c] = at(z, ax[2]!), J = s.size[1]!, K = s.size[2]!, N = s.size[3]!;
@@ -74,7 +69,6 @@ function read(s: Sheet, ax: number[][], x: number, y: number, z: number, out: Fl
 }
 
 export interface EdgePlane { lines: Float32Array; radio: Float32Array; dust: Float32Array }
-/** How a picture W wide is laid out (run()). */
 export function edgeShape(W: number) {
   const H = Math.trunc(W * 9 / 16), px = WIDTH_PC / W, xs = .17 * WIDTH_PC, ys = .20 * WIDTH_PC * 9 / 16, GW = Math.trunc(W * 1.18), GH = Math.trunc(H * 1.3), nr = Math.trunc((Math.hypot(GW * px - xs, GH * px - ys) + 5 * px) / px);
   return { W, H, px, xs, ys, GW, GH, nr, nth: 4 * nr };
@@ -92,7 +86,6 @@ export function edgePlane(z: number, W: number, fine = 7): EdgePlane {
     x = min(max(x, 0), GW - 1.001); y = min(max(y, 0), GH - 1.001); const i = Math.trunc(x), j = Math.trunc(y), f = x - i, g = y - j, o = j * GW + i;
     return (1 - g) * ((1 - f) * A[o]! + f * A[o + 1]!) + g * ((1 - f) * A[o + GW]! + f * A[o + GW + 1]!);
   };
-  // plane(): density, share of ionising light left (0 in neutral gas), G, T, H2 share, C+, CO, ice, Av from the star, on (angle, radius).
   const F = Array.from({ length: 9 }, () => new Float32Array(nth * nr)), n0 = new Float64Array(nr);
   for (let t = 0; t < nth; t++) {
     const th = 2 * Math.PI * (t + .5) / nth, cx = Math.cos(th), sy = Math.sin(th), base = t * nr; let N = 0, end = nr, front = -1;
@@ -107,7 +100,6 @@ export function edgePlane(z: number, W: number, fine = 7): EdgePlane {
     if (hit) nII = sqrt(Q0 / (4 * Math.PI * R2f * PC * PC) / (aB * h * PC * .5));
     for (let i = 0; i < front; i++) {
       const r = (i + .5) * dr, e = (rf - r) / h, q = bil(tex, (xs + r * cx) / px - .5, (ys + r * sy) / px - .5), R2 = r * r + z * z;
-      // A wind keeps the gas round the star thin.
       n0[i] = (38 + nII * (.72 * exp(-e) + .28 / (1 + e) ** 2)) * exp(.55 * q) * (.04 + .96 * (1 - exp(-((R2 / .16) ** 1.5)))); absorbed += aB * n0[i]! ** 2 * 4 * Math.PI * R2 * dr * PC ** 3;
     }
     const k = hit ? min(sqrt(.985 * Q0 / absorbed), 3) : min(1, sqrt(.97 * Q0 / absorbed)); let left = 1, Av = 0, NH2 = 0, NCO = 0;
@@ -124,7 +116,6 @@ export function edgePlane(z: number, W: number, fine = 7): EdgePlane {
     }
     for (let i = end; i < nr; i++) for (let f = 0; f < 9; f++) F[f]![base + i] = end > 0 ? F[f]![base + end - 1]! : 0;
   }
-  // to_image() and light(). Ionised and neutral gas are not blended: a pixel takes the kind of its nearest cell.
   const NB = EDGE_LINES, lines = new Float32Array(H * W * NB), radio = new Float32Array(H * W * EDGE_RADIO), dust = new Float32Array(H * W), O = new Float64Array(9), J = new Float64Array(NB), a11 = new Float64Array(NB), b11 = new Float64Array(NB), two = new Float64Array(2), one = new Float64Array(1);
   const row = (left: number) => { const L = data.left; if (left >= L[0]!) return 0; for (let i = 1; i < L.length; i++) if (left >= L[i]!) return i - (left - L[i]!) / (L[i - 1]! - L[i]!); return L.length - 1; };
   const nU = data.du.length, glow = (kind: number, b: number, lu: number) => { let i = 0; while (i < nU - 2 && lu >= data.du[i + 1]!) i++; const f = min(1, max(0, (lu - data.du[i]!) / (data.du[i + 1]! - data.du[i]!))), o = (kind * nU + i) * NB + b; return exp((1 - f) * data.db[o]! + f * data.db[o + NB]!); };
@@ -132,7 +123,6 @@ export function edgePlane(z: number, W: number, fine = 7): EdgePlane {
     const x = (i + .5) * px - xs, y = (j + .5) * px - ys, r = min(max(sqrt(x * x + y * y) / dr - .5, 0), nr - 1.001), turn = Math.atan2(y, x) / (2 * Math.PI), t = (turn - floor(turn)) * nth - .5, a = Math.trunc(r), f = r - a, b = floor(t), g = t - b, b0 = (b + nth) % nth, b1 = (b + 1) % nth;
     const near = F[1]![(g > .5 ? b1 : b0) * nr + a + (f > .5 ? 1 : 0)]! > 0; let w = 0; O.fill(0);
     for (let q = 0; q < 4; q++) { const o = (q & 2 ? b1 : b0) * nr + a + (q & 1), wt = (q & 1 ? f : 1 - f) * (q & 2 ? g : 1 - g); if (F[1]![o]! > 0 === near) { w += wt; for (let k = 0; k < 9; k++) O[k]! += wt * F[k]![o]!; } }
-    // Stored in single precision by the old program between its steps.
     for (let k = 0; k < 9; k++) O[k] = Math.fround(O[k]! / w);
     if (!near) O[3] = Math.fround(pdrT(O[0]!, O[2]!, O[4]!, CAB * O[5]!, OAB));
     const n = O[0]!, left = O[1]!, G = O[2]!, Tg = O[3]!, x2 = O[4]!, cp = O[5]!, co = O[6]!, at = j * W + i, d2 = x * x + y * y + z * z, lu = Math.log10(max(G / 1.14, .1)); J.fill(0);

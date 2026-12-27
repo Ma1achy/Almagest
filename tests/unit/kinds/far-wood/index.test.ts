@@ -1,16 +1,17 @@
 import { createHash } from 'node:crypto';
 import { afterEach, expect, it } from 'vitest';
 import { fieldsWith, groundOfCell, worldFor } from '../../../../src/engine/fields/near';
-import type { AnyKind, Item } from '../../../../src/engine/kind';
-import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/place';
+import type { AnyKind, Item } from '../../../../src/engine/things/kind';
+import { cellsRound, placeContext, settingsOf } from '../../../../src/engine/things/place';
 import { inFrame } from '../../../../src/engine/level/stand';
 import { livingPlace } from '../../../../src/makers/flora/sites/all';
 import type { Stem } from '../../../../src/makers/flora/sites/wood/index';
 import { SCENES } from '../../../../src/kinds/scenes';
 import { evenly } from '../../../../src/core/math/evenly';
 import { BLADES, FORMS_VERSION, farWood, gatherM, library, type FarTree, type Wood } from '../../../../src/kinds/far-wood/world';
-import { handOverM, tree, type Tree } from '../../../../src/kinds/tree/world';
-import { onPlace } from '../../../../src/kinds/planet/land/made/placed';
+import { handOverM, tree } from '../../../../src/kinds/tree/world';
+import type { Tree } from '../../../../src/engine/life/tree/record';
+import { onPlace } from '../../../../src/engine/things/site-place';
 import type { Land } from '../../../../src/kinds/planet/land/ground/relief';
 
 afterEach(() => new Promise(r => setTimeout(r, 0)));

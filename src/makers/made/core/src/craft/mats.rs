@@ -1,16 +1,14 @@
-//! What things are made of, by wavelength, and the bands that turn them into channels. No finished colours: every number is a reflectance, a temperature or a flow of light.
 use super::math::*;
 pub const KNOTS: [f64; 8] = [0.35, 0.47, 0.55, 0.64, 0.85, 1.65, 2.2, 10.6]; // um
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Pat { Plain, Blanket, Cells, Panel, Radiator, Regolith, Printed, Rock, Grass, Water, Fouled, Tank, Cloth, Windows, Glass, Lamp, Mirror, Leaf, Bark, Roof, Wall, Road, Weave, Shell, Foil, /** fitted squares */ Tiles, /** rolled sheet with weld lines */ Weld, /** ribs along the hull */ Ribs, /** cooling tubes of a bell */ Tubes, /** wound tape */ Wound, /** grown plates that overlap */ Scales, /** veins under a skin */ Veins, /** of the shared tracer; no stuff here has it */ Mesh }
-/// What use has left on a surface, by place in the craft's own frame (z along the thrust): soot thick at z.0 and gone at z.1, frost between two heights, char on the side that met the air.
-#[derive(Clone, Copy, Debug)] pub struct Wear { pub soot: f64, pub sz: (f64, f64), pub frost: f64, pub fz: (f64, f64), pub char_: f64, pub wind: V, /** pits and dust of years */ pub age: f64, /** blued by heat, bells */ pub blue: f64, /** radius at which its own heat has fallen by a quarter: a shield glows most in the middle */ pub hot: f64 }
+pub enum Pat { Plain, Blanket, Cells, Panel, Radiator, Regolith, Printed, Rock, Grass, Water, Fouled, Tank, Cloth, Windows, Glass, Lamp, Mirror, Leaf, Bark, Roof, Wall, Road, Weave, Shell, Foil,   Tiles,   Weld,   Ribs,   Tubes,   Wound,   Scales,   Veins,   Mesh }
+#[derive(Clone, Copy, Debug)] pub struct Wear { pub soot: f64, pub sz: (f64, f64), pub frost: f64, pub fz: (f64, f64), pub char_: f64, pub wind: V,   pub age: f64,   pub blue: f64,   pub hot: f64 }
 pub const CLEAN: Wear = Wear { soot: 0.0, sz: (0.0, 1.0), frost: 0.0, fz: (0.0, 0.0), char_: 0.0, wind: V(0., -1., 0.), age: 0.0, blue: 0.0, hot: 0.0 };
 #[derive(Clone, Copy, Debug)]
-pub struct Mat { pub name: &'static str, pub rho: [f64; 8], /** light turned back at once at normal incidence; for metals the whole */ pub f0: f64, pub metal: bool, pub rough: f64, pub pat: Pat, /** size of the pattern, m */ pub size: f64, /** K; 0: from the light it takes in */ pub temp: f64, /** light given out, klm/m2, and its colour temperature */ pub glow: f64, pub kelvin: f64, /** drawn as a lamp in the light list, so not counted twice */ pub listed: bool, /** 0 new .. 1 worn out */ pub worn: f64, pub wear: Wear }
+pub struct Mat { pub name: &'static str, pub rho: [f64; 8],   pub f0: f64, pub metal: bool, pub rough: f64, pub pat: Pat, /** size of the pattern, m */ pub size: f64, /** K; 0: from the light it takes in */ pub temp: f64, /** light given out, klm/m2, and its colour temperature */ pub glow: f64, pub kelvin: f64,   pub listed: bool,   pub worn: f64, pub wear: Wear }
 pub const fn m(name: &'static str, rho: [f64; 8], f0: f64, metal: bool, rough: f64, pat: Pat, size: f64) -> Mat { Mat { name, rho, f0, metal, rough, pat, size, temp: 0.0, glow: 0.0, kelvin: 4000.0, listed: false, worn: 0.35, wear: CLEAN } }
 macro_rules! mats { ($($id:ident = $e:expr;)*) => { #[allow(non_camel_case_types, dead_code, clippy::upper_case_acronyms)] #[derive(Clone, Copy, PartialEq, Debug)] #[repr(u16)] pub enum K { $($id),* } pub fn table() -> Vec<Mat> { vec![$($e),*] } } }
-// Reflectances: paints, metals and minerals are round values from the literature's ranges (PRIOR unless the document names a source); last knot is one minus emissivity.
+// source: ESTIMATE, literature reflectance ranges
 mats! {
     CLOTH = m("glass cloth over blanket", [0.35, 0.74, 0.78, 0.79, 0.80, 0.72, 0.6, 0.12], 0.03, false, 0.6, Pat::Blanket, 0.75);
     WHITE = m("white zinc paint", [0.12, 0.76, 0.82, 0.84, 0.85, 0.72, 0.5, 0.09], 0.04, false, 0.45, Pat::Panel, 1.6);
@@ -107,9 +105,7 @@ impl Band {
         let um = match kind { BandKind::Visible => [0.61, 0.55, 0.465], BandKind::Near => [1.65, 0.85, 0.64], BandKind::Thermal => [12.0, 10.5, 8.5] };
         let unit = um.map(|l| if kind == BandKind::Thermal { 1.0 / planck(l, 300.0) } else { 133.0 / (planck(l, 5772.0) * SUN_SR) }); Band { kind, um, unit }
     }
-    /// Radiance of a black body in the band's units.
     pub fn body(&self, t: f64) -> V { let f = |i: usize| planck(self.um[i], t) * self.unit[i]; v(f(0), f(1), f(2)) }
-    /// Reflectance in the three channels.
     pub fn rho(&self, r: &[f64; 8]) -> V { let f = |i: usize| { let l = self.um[i]; for k in 0..7 { if l <= KNOTS[k + 1] { return mix(r[k], r[k + 1], clamp((l / KNOTS[k]).ln() / (KNOTS[k + 1] / KNOTS[k]).ln(), 0.0, 1.0)) } } r[7] }; v(f(0), f(1), f(2)) }
     /// A lamp's flow of light, klm/m2 of colour temperature t, as channels. Lamps are taken to give only visible light; their warmth is in their temperature.
     pub fn lamp(&self, klm: f64, t: f64) -> V { if self.kind != BandKind::Visible { if self.kind == BandKind::Near { return v(0.0, 0.0, klm) } return V::default() } let b = self.body(t); b * (klm / b.lum()) }

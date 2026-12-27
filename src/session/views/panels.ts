@@ -1,6 +1,6 @@
-import type { BareRenderer } from '../../engine/render';
-import { kinds } from '../../engine/debug-picture/pass';
-import type { PanelName } from '../../engine/view-forms';
+import type { BareRenderer } from '../../engine/frame/render.gpu';
+import { kinds } from '../../engine/debug-picture/draws';
+import type { PanelName } from '../../engine/views/view-forms';
 import { seconds, type Moment } from '../../universe/time/clock';
 
 export interface PanelRow { label: string; value: number; unit: string; note?: string }

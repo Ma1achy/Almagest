@@ -3,7 +3,7 @@ import { eyeOf, holdEye, readEye } from '../../../../src/app/flight/eye';
 import { BareSteer } from '../../../../src/app/flight/steer';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, defaultCamera, zoomOrbitAtScreenPoint } from '../../../../src/core/camera/state';
 import { BareSession } from '../../../../src/session/index';
-import { openAddress } from '../../../../src/session/bare/address';
+import { openAddress } from '../../../../src/session/workers/address';
 import { STILL } from '../../../../src/ui/controls/pilot';
 
 const destination = { at: null, seed: 1 };

@@ -1,19 +1,11 @@
 //! Light in any natural liquid, for sea, lake and river alike. Everything takes a `Record` of physical values; nothing here
 //! knows the name of a place. Colours are linear sRGB with the star as white. Spectra are summed over 31 bands, 400 to 700 nm.
-//!
-//! | Part | State |
-//! |---|---|
-//! | mirror (Fresnel), refraction, critical angle | exact |
-//! | absorption and scattering of pure water, pigment, silt, dissolved matter | published fits, typed from memory (PRIOR) |
-//! | colour of deep liquid | two-flow approximation |
-//! | foam: share kept as holes open, lace pattern | pattern is ours; the share is exact at every footprint |
+//! source: ESTIMATE, published water/pigment/silt/CDOM fits from memory
 pub type V3 = [f32; 3];
 
-/// What a liquid is made of. SI units.
 #[derive(Clone, Debug)]
 pub struct Record {
     pub name: &'static str,
-    /// Refractive index in the visible.
     pub n: f32,
     /// Surface tension over density, m3/s2.
     pub tension: f32,
@@ -21,7 +13,6 @@ pub struct Record {
     pub viscosity: f32,
     /// Liquid density, kg/m3.
     pub density: f32,
-    /// Which pure-liquid absorption: water, or a clear hydrocarbon.
     pub base: Base,
     /// Pigment, mg/m3 of chlorophyll.
     pub chl: f32,
@@ -33,7 +24,6 @@ pub struct Record {
     pub cdom: f32,
     /// Its own temperature if it glows, K; 0 if cold.
     pub heat: f32,
-    /// How long old foam lasts against clean sea water (1); fresh water about 0.4, none in methane.
     pub foam_life: f32,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,19 +32,18 @@ pub enum Base { Water, Hydrocarbon { haze: f32 }, Opaque }
 pub const SEA: Record = Record { name: "sea", n: 1.34, tension: 7.2e-5, viscosity: 1.05e-6, density: 1025.0, base: Base::Water, chl: 0.12, silt: 0.0, chalk: 0.0, cdom: 0.0, heat: 0.0, foam_life: 1.0 };
 pub const LAKE: Record = Record { name: "lake", n: 1.333, tension: 7.4e-5, viscosity: 1.1e-6, density: 999.0, base: Base::Water, chl: 1.5, silt: 0.3, chalk: 0.0, cdom: 0.25, heat: 0.0, foam_life: 0.4 };
 pub const RIVER: Record = Record { name: "river", n: 1.333, tension: 7.4e-5, viscosity: 1.2e-6, density: 999.0, base: Base::Water, chl: 1.0, silt: 6.0, chalk: 0.0, cdom: 0.5, heat: 0.0, foam_life: 0.4 };
-/// Titan's seas: methane with ethane and nitrogen (PRIOR). Tar-like solutes make it brownish over metres.
+/// source: ESTIMATE, Titan methane/ethane/N2 sea
 pub const METHANE: Record = Record { name: "methane", n: 1.28, tension: 3.3e-5, viscosity: 4.0e-7, density: 550.0, base: Base::Hydrocarbon { haze: 0.05 }, chl: 0.0, silt: 0.0, chalk: 0.0, cdom: 0.0, heat: 0.0, foam_life: 0.15 };
-/// Basalt melt: opaque, thick, heavy (PRIOR).
+/// source: ESTIMATE, basalt melt
 pub const LAVA: Record = Record { name: "lava", n: 1.6, tension: 1.35e-4, viscosity: 0.03, density: 2650.0, base: Base::Opaque, chl: 0.0, silt: 0.0, chalk: 0.0, cdom: 0.0, heat: 1420.0, foam_life: 0.0 };
 
-// Pure water absorption, 1/m, every 10 nm from 400 (after Pope and Fry 1997; PRIOR, read to two or three figures).
+// source: Pope & Fry 1997 (ESTIMATE; 1/m, 400-700 nm/10 nm)
 const AW: [f32; 31] = [0.0066, 0.0047, 0.0045, 0.0050, 0.0064, 0.0092, 0.0098, 0.0106, 0.0127, 0.0150, 0.0204, 0.0325, 0.0409, 0.0434, 0.0474, 0.0565, 0.0619, 0.0695, 0.0896, 0.1351, 0.2224, 0.2644, 0.2755, 0.2916, 0.3108, 0.340, 0.410, 0.439, 0.465, 0.516, 0.624];
-// Pigment absorption shape, 1 at 440 nm (after Morel; PRIOR).
+// source: Morel pigment shape (ESTIMATE; 1 at 440 nm)
 const AP: [f32; 31] = [0.687, 0.828, 0.913, 0.973, 1.0, 0.944, 0.917, 0.870, 0.798, 0.750, 0.668, 0.618, 0.528, 0.474, 0.416, 0.357, 0.294, 0.276, 0.291, 0.282, 0.236, 0.252, 0.276, 0.317, 0.334, 0.356, 0.441, 0.595, 0.502, 0.329, 0.215];
 pub const BANDS: usize = 31;
 pub fn lambda(i: usize) -> f32 { 400.0 + 10.0 * i as f32 }
 
-/// Weights that turn a spectrum given relative to the star into linear sRGB, the star itself being (1, 1, 1).
 pub fn eye(star_kelvin: f32) -> [[f32; BANDS]; 3] {
     let g = |x: f32, m: f32, a: f32, b: f32| { let t = (x - m) * if x < m { a } else { b }; (-0.5 * t * t).exp() };
     let mut w = [[0f32; BANDS]; 3];
@@ -77,7 +66,6 @@ pub fn eye(star_kelvin: f32) -> [[f32; BANDS]; 3] {
 pub fn body_colour(kelvin: f32, white: f32) -> V3 { let w = eye(white); let p = |l: f32, t: f32| { let um = l * 1e-3; um.powi(-5) / ((14387.77 / (um * t)).exp() - 1.0) }; let mut c = [0.0; 3]; for q in 0..3 { for i in 0..BANDS { c[q] += w[q][i] * p(lambda(i), kelvin) / p(lambda(i), white); } } let c = gamut(c); let y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; [c[0] / y, c[1] / y, c[2] / y] }
 /// Luminance of a black body, cd/m2 (Planck's law over a Gaussian fit of the eye's response).
 pub fn body_light(kelvin: f32) -> f32 { let mut s = 0.0f64; for i in 0..BANDS { let l = lambda(i) as f64 * 1e-9; let y = (-0.5 * ((lambda(i) as f64 - 556.0) / 42.0).powi(2)).exp(); s += 1.191043e-16 / l.powi(5) / ((0.01438777 / (l * kelvin as f64)).exp() - 1.0) * y * 1e-8; } (683.0 * s) as f32 }
-/// Pulls a colour outside the screen's range toward grey of the same brightness, instead of cutting channels off.
 pub fn gamut(v: V3) -> V3 {
     let y = (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]).max(0.0);
     let m = v[0].min(v[1]).min(v[2]);
@@ -87,7 +75,6 @@ pub fn gamut(v: V3) -> V3 {
 }
 
 const NT: usize = 256;
-/// A record worked out for one star: what the renderer reads. 4 kB as tables.
 #[derive(Clone)]
 pub struct Optics {
     pub n: f32,
@@ -96,7 +83,6 @@ pub struct Optics {
     trans: Vec<V3>,
     /// Sunlight scattered into view per metre and per steradian, near the forward direction left out: rgb of the scattering coefficient.
     pub scatter: V3,
-    /// Diffuse reflectance of deep liquid, just above the surface.
     pub deep: V3,
     /// The same with a plume of bubbles in it, by bubble density 0..1 in 16 steps.
     plume: Vec<V3>,
@@ -126,14 +112,12 @@ impl Record {
         let t: Vec<V3> = (0..NT).map(|k| { let u = k as f32 / NT as f32; let l = 4.0 * u / (1.0 - u); rgb(&|i| { let (a, _, bb) = self.abb(i); (-(a + bb) * l).exp() }) }).collect();
         let at = |l: f32| rgb(&|i| { let (a, _, bb) = self.abb(i); (-(a + bb) * l).exp() });
         let t3 = at(3.0);
-        // bubbles scatter all colours alike; what is lost on the way through the water between them gives the green-blue
-        let plume = (0..16).map(|k| { let d = k as f32 / 15.0; let b = 0.8 * d * d; rgb(&|i| { let (a, _, bb) = self.abb(i); let x = bb + b; let y = a * 1.6 + 0.02 * d; let q = ((y + x) * (y + x) - x * x).max(1e-12).sqrt(); let r = x / (y + x + q); // a plume is 1 to 2 m thick, not endless
+        let plume = (0..16).map(|k| { let d = k as f32 / 15.0; let b = 0.8 * d * d; rgb(&|i| { let (a, _, bb) = self.abb(i); let x = bb + b; let y = a * 1.6 + 0.02 * d; let q = ((y + x) * (y + x) - x * x).max(1e-12).sqrt(); let r = x / (y + x + q);
             let gone = (-2.0 * q * (0.4 + 1.4 * d)).exp(); refl(a, bb) + 0.52 * r * (1.0 - gone) / (1.0 - r * r * gone) }) }).collect();
         Optics { n: self.n, opaque: self.base == Base::Opaque, trans: t, scatter: rgb(&|i| self.abb(i).1), deep: rgb(&|i| { let (a, _, bb) = self.abb(i); refl(a, bb) }), plume, a: [0, 1, 2].map(|q| -(t3[q].clamp(1e-5, 0.9999)).ln() / 3.0) }
     }
 }
 impl Optics {
-    /// Share of light left after l metres.
     #[inline] pub fn through(&self, l: f32) -> V3 {
         let u = (l / (l + 4.0)).clamp(0.0, 0.9999) * NT as f32; let i = (u as usize).min(NT - 2); let f = (u - i as f32).min(1.0);
         let (a, b) = (self.trans[i], self.trans[i + 1]); [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
@@ -141,17 +125,15 @@ impl Optics {
     /// Diffuse reflectance with bubbles of density d, 0..1.
     #[inline] pub fn bubbles(&self, d: f32) -> V3 { let u = d.clamp(0.0, 0.9999) * 15.0; let i = u as usize; let f = u - i as f32; let (a, b) = (self.plume[i], self.plume[i + 1]); [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f] }
 }
-/// Share mirrored at a surface where light meets it with cosine c, from outside; `n` inside over outside. Below 1 it is the view from under water.
 #[inline] pub fn mirror(c: f32, n: f32) -> f32 {
     let c = c.clamp(0.0, 1.0); let g2 = n * n - 1.0 + c * c; if g2 <= 0.0 { return 1.0; }
     let g = g2.sqrt(); let a = (g - c) / (g + c); let b = (c * (g + c) - 1.0) / (c * (g - c) + 1.0); 0.5 * a * a * (1.0 + b * b)
 }
-/// Direction after passing the surface; d points along the light, nrm against it. None when all is mirrored.
 #[inline] pub fn refract(d: V3, nrm: V3, eta: f32) -> Option<V3> {
     let c = -(d[0] * nrm[0] + d[1] * nrm[1] + d[2] * nrm[2]); let k = 1.0 - eta * eta * (1.0 - c * c); if k < 0.0 { return None; }
     let m = eta * c - k.sqrt(); Some([eta * d[0] + m * nrm[0], eta * d[1] + m * nrm[1], eta * d[2] + m * nrm[2]])
 }
-/// Scattering by particles in water: strongly forward (sum of two Henyey-Greenstein lobes near Petzold's shape). Per steradian.
+/// source: two-lobe Henyey-Greenstein near Petzold (1/sr)
 #[inline] pub fn phase(c: f32) -> f32 { let h = |g: f32| (1.0 - g * g) / (12.566371 * (1.0 + g * g - 2.0 * g * c).max(1e-4).powf(1.5)); 0.62 * h(0.90) + 0.34 * h(0.55) + 0.04 / 12.566371 }
 
 #[cfg(test)]

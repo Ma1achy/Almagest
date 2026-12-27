@@ -1,5 +1,3 @@
-// What a person typed, as a question: `ocean world with two suns`, `biggest galaxy`, `ringed planet warmer than 300 K`. Words that are not
-// understood are given back, so that the text can be taken as a name instead. English, a fixed set of phrases. Only things the engine makes.
 import type { Kind } from '../universe/census/galaxy';
 import type { WorldKind } from '../names/place/where';
 import { meant } from './spell';
@@ -28,7 +26,6 @@ const HAS: readonly (readonly [string, WorldKind])[] = [['(?:an? )?(?:seas?|ocea
 const KNOWN: ReadonlySet<string> = new Set([...Object.keys(AIMS), ...Object.keys(ORDERS), 'planets worlds moons stars suns comets galaxies giants dwarfs dwarves holes seas oceans water clouds rings ringed ring double binary with near nearby within between than more less warmer hotter colder cooler heavier lighter bigger larger wider smaller light years parsecs kelvin celsius earth earths least most'].flatMap(x => x.split(' ')));
 export const spelled = (text: string): string => text.toLowerCase().replace(/[a-z]+/g, w => meant(w, KNOWN));
 
-/** `rest`: words that were not understood. question null: it names no kind of thing. */
 export function read(text: string): { question: Question | null; rest: string } {
   let t = ` ${text.slice(0, 200).toLowerCase().replace(/[°,;?!]/g, ' ').replace(/-(?!\d)/g, ' ').replace(/\s+/g, ' ')} `;
   const range: Question['range'] = {}, take = (r: RegExp, f?: (m: RegExpExecArray) => void) => { const m = r.exec(t); if (!m) return false; f?.(m); t = `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`.replace(/\s+/g, ' '); return true; };

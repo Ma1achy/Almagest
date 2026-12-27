@@ -4,7 +4,7 @@ import { ETA_NOW } from '../../../src/universe/time/cosmology';
 import * as det from '../../../src/universe/det';
 import { type Cone, type FarEntries, type Place } from '../../../src/universe/interface';
 import { Pool, type Call, type Post } from '../../../src/universe/web/pool';
-import { serve } from '../../../src/universe/worker';
+import { serve } from '../../../src/universe/serve';
 import { galaxySeed, placeOf, starPlace, starSeed, wordOf, type StarPlace } from '../../../src/universe/address';
 import { VT_LEVEL_MAX, vtCellSize } from '../../../src/universe/web/lattice';
 import { filmMoment, moment, phase, rate, SECOND, steps, turns, UniverseClock, window, YEAR_S } from '../../../src/universe/time/clock';

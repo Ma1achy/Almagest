@@ -1,6 +1,5 @@
-/** Measures of made craft, for their tests. */
 import { expect } from 'vitest';
-import type { AnyKind, Item, Made } from '../../../../src/engine/kind';
+import type { AnyKind, Item, Made } from '../../../../src/engine/things/kind';
 import type { Piece } from '../../../../src/makers/craft/pieces';
 
 /** Area of one stuff in a mesh, m2. */
@@ -12,7 +11,6 @@ export function area(made: Made, k: number): number {
   }
   return a;
 }
-/** Every corner of every made mesh lies in the ball of its group, and no ball is far too large. */
 export function held(kind: AnyKind, item: Item<any, Piece>, names: readonly string[], loose = 0.7): void {
   const meshes = new Map<string, Float32Array>();
   let first = 0;
@@ -34,7 +32,6 @@ export function held(kind: AnyKind, item: Item<any, Piece>, names: readonly stri
     }
   }
 }
-/** Memory of each level with a job, bytes; it grows, and stays under what the kind says. */
 export function sizes(kind: AnyKind, data: object, names: readonly string[]): number[] {
   const all = kind.levels.slice(1).map((_, i) => names.reduce((a, n) => { const m = kind.jobs![`${n}${i + 1}`]!.run(data); return a + m.index.byteLength + m.words.byteLength; }, 0));
   all.forEach((b, i) => { expect(b).toBeLessThan(kind.levels[i + 1]!.bytes(data)); if (i) expect(b).toBeGreaterThan(all[i - 1]!); });

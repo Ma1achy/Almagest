@@ -37,44 +37,27 @@ import { effectiveDust } from '../lines/galaxy/dust';
 
 const f = Math.fround;
 
-/**
- * v21 parity: `RMAX` is declared twice in the reference, as 4.2 (app23.js:L121) and as 240
- * (app23.js:L857); at run time it is 240, so the truncations meant for 4.2 never fire
- * (reference notes 20.7, open question Q13). We reproduce the visible behaviour.
- */
+// source: app23.js:L857
 export const RMAX = 240;
 
-/** The most arms a galaxy has (the control's range, 0–6). */
 export const MAX_ARMS = 6;
-/** Spurs: round(vary · (2 + 4u) · min(1, arms)) ≤ 6, with room to spare. */
 export const MAX_SPURS = 8;
-/** Dust patches: round(5 · vary · u) ≤ 5. */
 export const MAX_DUST = 5;
-/** Knot tiles per galaxy (makeVariation, app23.js:L114). */
+// source: app23.js:L114
 export const KNOT_POOL = 24;
 
-/** Layout of the `shape` buffer (vec4<f32> entries), shared with stipple.wgsl. */
 export const SHAPE = {
-  /** arm k: [pitch, amp, phase, rmax] at 2k, [wig, wf, wp, 0] at 2k + 1 */
   arms: 0,
   spurs: 2 * MAX_ARMS,
   dust: 2 * MAX_ARMS + MAX_SPURS,
   size: 2 * MAX_ARMS + MAX_SPURS + MAX_DUST,
 } as const;
 
-/**
- * How thick the disc is by Hubble type, as a factor on `thick` (ADR 0110, `typeAuto`): real discs
- * run from h_z/h of about 0.05 for a late spiral (Sc) to 0.15 and more for an early one (Sa, S0),
- * which the bulge fraction stands for.
- */
+// source: ESTIMATE, disc h_z/h ~0.05 (Sc) to 0.15 (Sa/S0)
 export const thicknessByType = (bulge: number) => Math.min(1.8, Math.max(0.6, 0.6 + 2.5 * bulge));
-/**
- * How large the bulge is by type, as a factor on `bulgeSize` (ADR 0110): a late spiral's is a tiny
- * pseudobulge (about 0.1 scale lengths), an early one's a classical bulge of 0.3–0.5.
- */
+// source: ESTIMATE, bulge r_e ~0.1 (late) to 0.3–0.5 (early) h
 export const bulgeSizeByType = (bulge: number) => 0.5 + 2.5 * Math.sqrt(Math.max(0, bulge));
 
-/** Galaxy flags. */
 export const GalaxyFlag = {
   armsOn: 1,
   sersic: 2,
@@ -83,25 +66,17 @@ export const GalaxyFlag = {
   starsSmooth: 16,
   thinDisc: 32,
   popAuto: 64,
-  /** an elliptical (bulge ≥ 0.95) is a prolate spheroid: both short axes take `bulge_flat` (ADR 0094) */
   prolate: 128,
-  /** a natural disc: arms fade out over a scale length, the acceptance keeps the radial profile, a smooth truncation (ADR 0108) */
   discAuto: 256,
-  /** a thin layer of 0.75 of the thickness, not 0.4 (ADR 0110) */
   typeAuto: 512,
-  /** ansae: a bright knot at each end of the bar (ADR 0117) */
   barEnds: 1024,
-  /** the arms leave a bar's ends square to it, then wind on (ADR 0121) */
   barArms: 2048,
-  /** young stars and knots sit just outside an arm's centre, downstream of its dust lane (ADR 0130) */
   youngDown: 4096,
   /** `spiralLit`: the disc and bulge dim with inclination, the bulge more (Driver et al. 2007, ADR 0130) */
   inclDim: 8192,
-  /** `spiralLit`: a barred, ringed galaxy has an outer ring at 2.19 times the inner one (ADR 0130) */
   outerRing: 16384,
 } as const;
 
-/** The fields of the `Galaxy` uniform of stipple.wgsl, in order: scalars only. */
 const GALAXY_FIELDS = [
   ['seed', 'u32'],
   ['n', 'u32'],
@@ -147,13 +122,9 @@ const GALAXY_FIELDS = [
   ['warp_a', 'f32'],
   ['rmax', 'f32'],
   ['n_extra', 'u32'],
-  // the drawn stars' pools (M7): small and bright `sstars` drawings after the dot pool, and the
-  // variation's spike direction (app23.js:L189)
   ['n_ss_small', 'u32'],
   ['n_ss_bright', 'u32'],
   ['spike', 'f32'],
-  // the stellar streams the halo stars trace (ADR 0090): a count, then radius, span, start angle and
-  // tilt of each of two
   ['n_stream', 'u32'],
   ['s0_r', 'f32'],
   ['s0_span', 'f32'],
@@ -163,17 +134,10 @@ const GALAXY_FIELDS = [
   ['s1_span', 'f32'],
   ['s1_a', 'f32'],
   ['s1_tilt', 'f32'],
-  // `mergerLit` (ADR 0131): each stream's width and its arms' offset from the orbit, set by its
-  // tidal radius; 0 keeps v21's fanning band
   ['s0_w', 'f32'],
   ['s0_o', 'f32'],
   ['s1_w', 'f32'],
   ['s1_o', 'f32'],
-  // `mergerLit` (ADR 0131), an elliptical's centre, shape and colour by its luminosity: the core's
-  // break radius (0: a cusp, v21's profile), the gamma deviate at the break and the log of the
-  // incomplete gamma's series there (`coreSeries`), so the kernel can find a star's share of it, the
-  // isophotes' a4/a (0: ellipses), and the half-light radius the colour gradient is measured from
-  // (0: v21's tint by radius)
   ['core_rb', 'f32'],
   ['core_g', 'f32'],
   ['core_ls', 'f32'],
@@ -187,7 +151,6 @@ export type GalaxyScalars = Record<GalaxyField, number>;
 
 export interface GalaxyDesc {
   g: GalaxyScalars;
-  /** SHAPE.size vec4s: arms, spurs, dust patches */
   shape: Float32Array<ArrayBuffer>;
   /**
    * knot pool (24), dot pool, then the drawn stars' pools (M7): the small `sstars` drawings and the
@@ -195,17 +158,12 @@ export interface GalaxyDesc {
    * asterisk (its spin scatters more, app23.js:L189).
    */
   pool: Uint32Array<ArrayBuffer>;
-  /** per dot tile: the quad size at k = 1 (dotSprite, app23.js:L81) */
   dotBase: Float32Array<ArrayBuffer>;
-  /** ring knots and clumps (./sky/clumps.ts), GROUP_LAYOUT; their marks follow the stipple's samples */
   groups: ArrayBuffer;
-  /** the same, unpacked */
   groupList: MarkGroup[];
-  /** the noise field (src/core/random/noise.ts): hashed for every salt unless a comparison gives tables */
   noise: NoiseField;
 }
 
-/** One ring-knot cluster or clump: the `Group` struct of stipple.wgsl. */
 export const GROUP_LAYOUT: StructLayout = {
   name: 'Group',
   size: 32,
@@ -221,12 +179,6 @@ export const GROUP_LAYOUT: StructLayout = {
 };
 export const GROUP_WORDS = GROUP_LAYOUT.size / 4;
 
-/** Packs the groups; `first` is each group's first extra sample. Returns the buffer and the total. */
-/**
- * `mergerLit` (ADR 0131): a core's break radius (`CORE_RB` of the half-light radius `re`), the gamma
- * deviate of the deprojected Sérsic law there, and the log of the incomplete gamma's series at it,
- * in f32 as the kernel's `coreSeries` sums it. Zeros for a cusp.
- */
 function coreFields(
   core: boolean,
   nB: number,
@@ -263,11 +215,6 @@ export function packGroups(groups: readonly MarkGroup[]): { buf: ArrayBuffer; to
   return { buf, total: first };
 }
 
-/**
- * An upper bound on the drawn stars (`rstar` samples) the proposals and the groups can make, with a
- * margin of 8 standard deviations: the capacity of the drawn stars' rows (src/model/dynvec.ts). A
- * star beyond it is dropped, in sample order, so the cut is deterministic.
- */
 export function rstarBound(G: GalaxyDesc): number {
   const g = G.g;
   let extras = 0;
@@ -288,23 +235,17 @@ export function rstarBound(G: GalaxyDesc): number {
   return Math.min(g.n, Math.ceil(mean + 8 * Math.sqrt(mean) + 32)) + extras;
 }
 
-/** Every sample the stipple buffer holds: the proposals, then the ring knots' and clumps' marks. */
 export function sampleCount(G: GalaxyDesc): number {
   return G.g.n + G.g.n_extra;
 }
 
-/** Number of stipple proposals: `round(stars · stipple · (1 + 0.28 · starMix))` (app23.js:L176). */
+// source: app23.js:L176
 export function proposalCount(P: Params): number {
   const n = Math.round(P.stars * P.stipple * (1 + 0.28 * (P.starMix || 0)));
-  // a thin disc draws half as many stars again: they are denser in the plane (ADR 0083)
   const more = (P.thinAuto > 0 ? 1.5 : 1) * (P.popAuto > 0 ? 1.7 : 1);
   return more === 1 ? n : Math.round(n * more);
 }
 
-/**
- * `opts.key`: the placement key (the seed by default), which keys the stipple's sampling and the
- * groups' own draws; `opts.ringKnots`: v21's ring-knot clusters (ADR 0018).
- */
 export function describeGalaxy(
   P: Params,
   V: Variation,
@@ -312,26 +253,20 @@ export function describeGalaxy(
   opts: { key?: number; ringKnots?: readonly RingKnotPick[] } = {},
 ): GalaxyDesc {
   const key = (opts.key ?? P.seed) >>> 0;
-  // the streams the halo stars trace (ADR 0090): those the line-work draws as strokes (ADR 0089)
   const streams = P.popAuto > 0 && P.lineWorld > 0 ? streamCount(P) : 0;
   const so = Array.from({ length: streams }, (_, q) => streamOrbit(P.seed, q));
   const lit = P.mergerLit > 0;
   const wb = P.bulge;
   const wh = P.halo * 0.25;
-  // a real bar holds 10–20% of the light, not v21's 28% (`barAuto`, ADR 0109)
   const wbar = P.bar * (P.barAuto > 0 ? 0.25 : 0.4) * (1 - P.bulge);
   const wring = P.ring * 0.34 * (1 - P.bulge);
   const wd = Math.max(0, 1 - wb - wh - wbar - wring);
   const armsOn = P.arms >= 1 && P.bulge < 0.98;
   const smooth = P.sersicN > 0 && P.bulge >= 0.95;
-  // ADR 0094: with `bulgeAuto` a smooth galaxy (round, cigar-shaped) is a spheroid in the scene,
-  // the deprojected Sérsic of the bulges, not v21's flat 2D draw that ignores the camera
   const smooth3d = smooth && P.bulgeAuto > 0;
   const sersic = smooth && !smooth3d;
   const bulgeSersic = bulgeIsSersic(P) || smooth3d;
   const nB = bulgeSersic ? bulgeIndex(P) : P.sersicN;
-  // `mergerLit` (ADR 0131): an elliptical drawn as a 3D Sérsic spheroid takes the literature's
-  // flattening, centre, isophotes and colour gradient; its projected half-light radius
   const litE = isLitElliptical(P) && bulgeSersic;
   const barred = P.bar > 0.05;
   const bulgeA = smooth3d
@@ -339,11 +274,8 @@ export function describeGalaxy(
     : Math.max(
         0.22 *
           P.bulgeSize *
-          // spiralLit (ADR 0130): a bulge's effective radius is about 0.2 disc scale lengths at
-          // every type (Graham & Worley 2008: 0.22 ± 0.09), so typeAuto's growth with type is left out
+          // source: Graham & Worley (2008), bulge r_e/h = 0.22 ± 0.09
           (P.typeAuto > 0 && !(P.spiralLit > 0) ? bulgeSizeByType(P.bulge) : 1),
-        // `barEnds` (ADR 0129): the bulge of a barred galaxy is a fifth or more of its bar, so the
-        // bar springs from it rather than lying across a point
         P.barEnds > 0 && barred ? 0.2 * barLenOf(P) : 0,
       );
   const litRe = (1.788 * bulgeA) / 1.33;
@@ -384,14 +316,13 @@ export function describeGalaxy(
     c_bar: f(wb + wh + wbar),
     c_ring: f(wb + wh + wbar + wring),
     tot: f(wb + wh + wbar + wring + wd),
-    // the spheroid's 3D half-mass radius is 1.33 of its effective radius; the kernel's is 1.788 a
     bulge_a: f(bulgeA),
     bulge_flat: f(litE ? ellipticalFlat(P) : P.bulgeFlat),
     bar_len: f(barLenOf(P)),
     ring_r: f(ringROf(P)),
     thick: f(
       P.spiralLit > 0
-        ? // the default thickness (0.08) is taken to the type's aspect, the slider scales it (ADR 0130)
+        ?
           (P.thick / 0.08) * (1 / discAspectOf(P.bulge))
         : P.thick * (P.typeAuto > 0 ? thicknessByType(P.bulge) : 1),
     ),
@@ -399,7 +330,6 @@ export function describeGalaxy(
     arm_strength: f(armStrengthOf(P)),
     arm_width: f(P.armWidth),
     flocc: f(P.flocc),
-    // with `barEnds` the arms start at the hooked tip of the bar (ADR 0129)
     arm_r0: f(barred ? Math.max(0.2, barLenOf(P)) * (P.barEnds > 0 ? BAR_TIP_R : 1) : 0.25),
     arm_inner: f(barred ? barLenOf(P) : 0.3),
     patchy: f(P.patchy),
@@ -467,14 +397,8 @@ export function describeGalaxy(
   return { g, shape, pool, dotBase, groups: packed.buf, groupList, noise: packNoise() };
 }
 
-/** High bit of a small drawn-star tile in the pool: an asterisk. */
 export const STAR_ASTERISK = 0x80000000;
 
-/**
- * The `sstars` drawings split into small and bright (generate, app23.js:L181–182: bright are the
- * `outline` kind; starSprites, L401: `outline` and `burst`). Entries are tile indices, a small
- * asterisk's with `STAR_ASTERISK`.
- */
 export function starPools(
   meta: DrawingsMeta,
   sprites: boolean,

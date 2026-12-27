@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import type { Made } from '../../../src/engine/kind';
-import { onSite } from '../../../src/engine/scene';
+import type { Made } from '../../../src/engine/things/kind';
+import { onSite } from '../../../src/engine/things/scene';
 import { form } from '../../../src/makers/fauna/core';
 import { WORLD_KINDS } from '../../../src/kinds/world';
 import { redDeer, someDeer } from '../../../src/kinds/red-deer/world';

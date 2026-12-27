@@ -1,5 +1,5 @@
 import { attemptAsync, type Result } from '../../core/result';
-import { slices } from '../../engine/slices';
+import { slices } from '../../engine/memory/slices';
 import { plugs } from './cards';
 import type { Plug } from './contract';
 

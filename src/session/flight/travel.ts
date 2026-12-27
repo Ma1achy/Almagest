@@ -1,5 +1,5 @@
 import { cameraFocalPx, cameraPlace, cameraRotationMatrix, mat3ToQuat, orbitRotationMatrix, ride, type FlightFrames } from '../../core/camera/state';
-import { at, convert, settle, type Frame, type Vec3 } from '../../core/camera/frames';
+import { positionAt, convert, settle, type Frame, type Vec3 } from '../../core/camera/frames';
 import { drawnOf, systemFrames, type BodyScene } from '../../engine/worlds/scene';
 import { surfaceOf } from '../../engine/worlds/system/index';
 import { RADIATIVE_SPLAT_3D_FLOATS } from '../../makers/galaxy/types';
@@ -16,10 +16,8 @@ import { galaxyDistance } from './galaxy-eye';
 import { causeChainAt } from '../inquiry/causes';
 import type { BareSession } from '../index';
 
-/** Where the eye is in a frame, and the picture's right, down and way back on the scene's axes. */
 export interface Place { at: Vec3; rows: number[] }
 
-/** Has this body ground to stand on? A ball of gas has none. */
 export function hasGround(system: StarSystem, body: Body) {
   if (body.kind === 'star' || body.make === 'giant' || body.make === 'neptune') return false;
   const { land, planet } = surfaceOf(system, body);
@@ -29,7 +27,6 @@ export function hasGround(system: StarSystem, body: Body) {
 // source: nearest star systems looked through for a world with ground
 const STARS_SEARCHED = 200;
 
-/** A visit to a star of the scene and its worlds, from the bare page. */
 export class BareTravel {
   readonly stars = new StarSystemHost(this);
   readonly obs = makeDefaultObs();
@@ -50,7 +47,6 @@ export class BareTravel {
   get targets() { return this.stars.system?.bodies ?? []; }
   get target() { return this.body; }
   get land() { return this.sphere(this.body)?.land; }
-  /** The worlds of this system that can be landed on. */
   get grounded() { const s = this.stars.system; return s ? s.bodies.filter(b => hasGround(s, b)) : []; }
 
   causeChain(depthBar?: number) {
@@ -66,7 +62,6 @@ export class BareTravel {
     this.frames = this.outside = session.flightFrames();
   }
 
-  /** Ground that the worker made, to stand on. */
   learn(news: unknown) { groundHeld.learn(news); }
   buffers() { return groundHeld.buffers(); }
 
@@ -101,7 +96,6 @@ export class BareTravel {
     return !!star;
   }
 
-  /** The star under a point of the picture, as its system is made from. */
   find(xPx: number, yPx: number) {
     const star = this.stars.starAt(xPx, yPx);
     return star ? this.stars.ofStar(star) : undefined;
@@ -125,7 +119,6 @@ export class BareTravel {
     return across ? [eye[0]! / across * half, eye[1]! / across * half, 0] : [half, 0, 0];
   }
 
-  /** The nearest star about whose worlds there is ground, but for the one one is at. */
   nearestGroundedStar(eye: readonly number[]): SavedSystem | undefined {
     const how = commonIn(this.obs), own = this.stars.saved?.seed;
     for (const star of this.stars.stars(this.placeAmongStars(eye), STARS_SEARCHED)) {
@@ -142,13 +135,11 @@ export class BareTravel {
     return scene ? this.frames.known.find(f => f.id === groundOf(scene, id)) : undefined;
   }
 
-  /** The eye in a frame, the system's by default. */
   place(frame: Frame = this.stars.frame ?? this.frames.scene): Place & { frame: Frame } {
     const at = convert(cameraPlace(this.camera, this.frames), frame).offset;
     return { frame, at: [...at] as Vec3, rows: Array.from(cameraRotationMatrix(this.camera)) };
   }
 
-  /** Height of the ground, m over the ball, under a way from its middle on its own axes; none until a page of it is there. */
   heightM(id: string, way: Vec3) {
     const sphere = this.sphere(id);
     return sphere?.land ? drawnOf(sphere.land, sphere.radiusM, way)?.high : undefined;
@@ -162,7 +153,6 @@ export class BareTravel {
     this.session.markDirty();
   }
 
-  /** From where a body, or with no id the whole system, is seen whole; `from`: the side it is seen from. */
   berth(id: string, from?: readonly number[]): Place {
     const sphere = id ? this.stars.ball(id) : undefined;
     if (id && !sphere) throw Error('Choose a body in this system');
@@ -173,7 +163,6 @@ export class BareTravel {
     const distanceM = reachM / Math.sin(half), centre = sphere?.position ?? [0, 0, 0];
     let rows = Array.from(rotation), back = rows.slice(6, 9) as Vec3;
     if (from) {
-      // The least turn from the usual side to that one: the picture keeps its hand.
       const to = unit(from.map((x, i) => x - centre[i]!) as Vec3), axis = cross(back, to), sin = len(axis);
       if (len(to) > 0) {
         const about = sin > 1e-9 ? unit(axis) : rows.slice(0, 3) as Vec3, angle = Math.atan2(sin, dot(back, to));
@@ -186,21 +175,18 @@ export class BareTravel {
 
   galaxyView(): Place {
     const rows = Array.from(orbitRotationMatrix(this.camera)), distance = galaxyDistance(this.camera);
-    const eye = at(this.outside.scene, rows.slice(6).map(x => x * distance) as Vec3);
+    const eye = positionAt(this.outside.scene, rows.slice(6).map(x => x * distance) as Vec3);
     return { at: convert(eye, this.stars.frame!).offset, rows };
   }
 
-  /** Where the middle of the galaxy is, in the system's frame. */
   galaxyCentre() { return convert({ frame: this.outside.scene, cell: [0, 0, 0], offset: [0, 0, 0] }, this.stars.frame!).offset; }
 
-  /** A body as the one gone to, held in the picture faint or not. */
   choose(id: string) {
     if (id && !this.stars.ball(id)) throw Error('Choose a body in this system');
     this.body = id;
     if (id) this.stars.keep(id);
   }
 
-  /** At once beside a body; the page flies there instead (app/flight/steer.ts). */
   go(id: string) {
     const berth = this.berth(id);
     this.choose(id);

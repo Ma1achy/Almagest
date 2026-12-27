@@ -8,10 +8,10 @@ it('gives the same result as in one go, and lets others in between', async () =>
 it('hands on what the work throws', async () => { await expect(inSlices((function* () { yield; throw Error('no gas'); })())).rejects.toThrow('no gas'); });
 
 it('stirs the gas in slices, to the same tile and flow as at once', async () => {
-  const { stirFlow, stirTile } = await import('../../../../src/makers/galaxy/physics/nebular/stir'), { STIR_STRETCH, stirNow, stirReady } = await import('../../../../src/engine/volume/tree/tiles');
+  const { stirFlow, stirTile } = await import('../../../../src/makers/galaxy/physics/nebular/stir'), { STIR_STRETCH, stirNow, stirReady } = await import('../../../../src/engine/volume/tree/stir');
   let turns = 0; const clock = setInterval(() => turns++, 0);
   const made = await stirReady(); clearInterval(clock);
-  const { stirring } = await import('../../../../src/engine/volume/tree/tiles');
+  const { stirring } = await import('../../../../src/engine/volume/tree/stir');
   expect(Buffer.from(stirring.jobs.tile.run().texels.buffer).equals(Buffer.from(made.texels.buffer))).toBe(true);
   expect(turns).toBeGreaterThan(5);
   const tile = stirTile(STIR_STRETCH);

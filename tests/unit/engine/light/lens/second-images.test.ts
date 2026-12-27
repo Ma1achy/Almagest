@@ -7,7 +7,6 @@ const r = 61, rays = new RayTable(Float32Array.from(paths(r, 256, 128).all), r),
 it('knows a star behind the hole from one before it', () => { expect(behind([0, 0, r / 2], hole)).toBeNull(); expect(behind(star(.1), hole)!.round).toBeCloseTo(Math.PI - .1, 4); });
 it('gives a star far behind the two images that weak bending gives, inside and outside the ring', () => {
   const s = star(.05), [a, b] = rays.images(behind(s, hole)!.round, 0), u = .05 / ring, root = Math.sqrt(u * u + 4);
-  // Close to a ring this wide weak bending is only a guide: a tenth or two.
   expect(a.turn / (ring * (root + u) / 2)).toBeGreaterThan(.9); expect(a.turn / (ring * (root + u) / 2)).toBeLessThan(1.35); expect(b.turn).toBeLessThan(a.turn); expect(b.turn).toBeGreaterThan(rays.edge); expect(b.gain).toBeLessThan(a.gain);
 });
 it('takes the stars near the line through the hole, brightest images first, and leaves the rest', () => {

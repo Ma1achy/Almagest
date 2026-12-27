@@ -16,8 +16,6 @@ export const sisEinstein = (v: number, l: Depth, s: Depth) => 4 * Math.PI * (v /
 export const pointEinstein = (mass: number, l: Depth, s: Depth) =>
   Math.sqrt(bend * mass * efficiency(l, s) / l.distance);
 
-// Signed angular coordinates along the source axis. At alignment return the
-// ring radius separately: a point source then has divergent total flux.
 export function images(kind: 'sis' | 'point', beta: number, einstein: number) {
   if (einstein === 0) return { images: [{ theta: beta, mu: 1 }] };
   positive(einstein);
@@ -29,7 +27,6 @@ export function images(kind: 'sis' | 'point', beta: number, einstein: number) {
     return { images };
   }
   const d = Math.hypot(u, 2), outer = .5 * (u + d);
-  // Rationalise both faint-image differences at large u.
   const faint = 2 / (u*d * (u*u + 2 + u*d));
   return { images: [
     { theta: sign * einstein * outer, mu: 1 + faint },
@@ -46,8 +43,6 @@ export function distortion([a,b,c,d]: Matrix) {
 
 export interface Plane { depth: Depth; field: Lens }
 
-// Direct thin-plane recurrence in a local angular chart. Keep both off-diagonal
-// terms: U_i A_i need not be symmetric. Equal-depth deflectors see the same ray.
 export function trace(theta: Vec, planes: readonly Plane[], source: Depth, born = false) {
   const kicks: { depth: Depth; alpha: Vec; jacobian: Matrix }[] = [];
   function crossing(depth: Depth) {

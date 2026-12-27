@@ -1,4 +1,3 @@
-/** Makes pages of ground. Each job says all that its page depends on. */
 import '../../../../makers/alien/ossar/code';
 import { sampleGasPatch, samplePatch } from '../ground/patch';
 import { makePage } from './index';
@@ -21,7 +20,6 @@ export function pageOf(job: PageJob) {
 }
 
 const { page, patch, deep, held } = planetPlan.jobs;
-/** The part of the planet's jobs that makes ground alone. */
 export const groundJobs = {
   page: { ...page, run: pageOf },
   patch: { ...patch, run: pageOf },

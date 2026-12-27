@@ -1,10 +1,9 @@
 import { add, blank, camera, clumpNormal, cross, dot, enc, fbm3, hitBall, hitClump, hitLand, land, len, mul, noise3, norm, relief, smooth, tree, type Ball, type Cam, type Eye3, type Land, type Look, type Tree, type V } from './solid';
 import { name, unit } from '../../src/engine/drawn/placement/chance';
-import type { P3, Skin } from '../../src/engine/drawn/marks/hatch';
+import type { Point3, Skin } from '../../src/engine/drawn/marks/hatch';
 
 export const RING = { in: 1.35, out: 2.25 };
 export const POLE = norm([.18, -.42, .9]);
-/** Ring brightness by radius: a gap and fine lanes. */
 export const ringLight = (r: number) => r < RING.in || r > RING.out || (r > 1.92 && r < 1.99) ? 0 : (.55 + .35 * Math.sin(r * 31) * Math.sin(r * 11 + 1)) * smooth(RING.in, RING.in + .08, r) * (1 - smooth(RING.out - .05, RING.out, r));
 export const planet = (sun: V, ringed = true) => ({ sun, ringed, ball: { at: [0, 0, 0] as V, r: 1, item: 1, rough: .16, albedo: (n: V) => { const s = dot(n, POLE), w = .1 * fbm3(5, n[0] * 2.2, n[1] * 2.2, n[2] * 2.2, 4); return .52 + .17 * Math.sin(s * 9 + 11 * w) + .5 * w; } } as Ball, moon: { at: [2.5, -.9, .95] as V, r: .16, item: 3, rough: .5, albedo: (n: V) => .5 + .35 * fbm3(9, n[0] * 3, n[1] * 3, n[2] * 3, 3) } as Ball });
 export type PlanetScene = ReturnType<typeof planet>;
@@ -20,11 +19,10 @@ export function lookPlanet(s: PlanetScene, e: Eye3): Look {
   return L;
 }
 const dir6 = (f: number, u: number, v: number): V => norm(([[1, u, v], [-1, v, u], [v, 1, u], [u, -1, v], [u, v, 1], [v, u, -1]] as V[])[f]!);
-/** A ball's skin: six faces of a cube blown up, fixed to the ball. */
-export function ballSkin(b: Ball, ways: ((p: P3, n: P3) => P3)[], want: Skin['want']): Skin { const nrm = (p: P3): P3 => norm(add(p, b.at, -1));
+export function ballSkin(b: Ball, ways: ((p: Point3, n: Point3) => Point3)[], want: Skin['want']): Skin { const nrm = (p: Point3): Point3 => norm(add(p, b.at, -1));
   return { roots: [0, 1, 2, 3, 4, 5].map(f => ({ u: f * 4 - 1, v: -1, size: 2, id: b.item * 100 + f })), place: (u, v) => { const f = Math.floor((u + 1) / 4); return add(b.at, dir6(f, u - 4 * f, v), b.r); }, normal: nrm, snap: p => add(b.at, nrm(p), b.r), scale: b.r * .72, ways, want }; }
-export const along = (axis: V) => (_: P3, n: P3): P3 => { const c = cross(axis, n); return len(c) < 1e-4 ? [1, 0, 0] : norm(c); };
-export const slanted = (axis: V, turn: number) => (_: P3, n: P3): P3 => { const a = along(axis)(_, n), b = cross(n, a); return norm(add(mul(a, Math.cos(turn)), b, Math.sin(turn))); };
+export const along = (axis: V) => (_: Point3, n: Point3): Point3 => { const c = cross(axis, n); return len(c) < 1e-4 ? [1, 0, 0] : norm(c); };
+export const slanted = (axis: V, turn: number) => (_: Point3, n: Point3): Point3 => { const a = along(axis)(_, n), b = cross(n, a); return norm(add(mul(a, Math.cos(turn)), b, Math.sin(turn))); };
 
 export const nightSun = norm([.3, -.6, -.5] as V);
 export interface LandScene { land: Land; trees: Tree[]; sun: V; clouds: { at: V; r: number; flat: number }[] }
@@ -43,7 +41,7 @@ export function lookLand(s: LandScene, e: Eye3): Look {
       for (const u of q.clumps) { const h = hitClump(p, d, u); if (h && h < t) { t = h; n = clumpNormal(add(p, d, h), u); id = q.id; } }
       const w = .035 * q.tall * .5, tx = q.at[0] - p[0], ty = q.at[1] - p[1], dh = Math.hypot(d[0], d[1]), kk = (tx * d[0] + ty * d[1]) / dh, off = Math.abs(tx * d[1] - ty * d[0]) / dh; if (off < w) { const h = kk / dh, z = p[2] + h * d[2]; if (h > 0 && h < t && z > q.at[2] && z < q.at[2] + q.tall * .6) { t = h; n = [0, -1, 0]; id = -q.id; } } } return [t, n, id]; };
   const lit = (p: V, n: V) => { const m = dot(n, S); if (m <= 0) return 0; if (hitLand(s.land, add(p, n, .6), S, 2500)) return 0; return hitTrees(add(p, n, .3), S, 260)[2] ? 0 : m; };
-  const shade = (o: V, d: V, deep: boolean): [number, number, number, V, number] => { // light, distance, item, normal, direct
+  const shade = (o: V, d: V, deep: boolean): [number, number, number, V, number] => {
     const g = hitLand(s.land, o, d, 7000), [t, n, id] = hitTrees(o, d, g || 7000); let light = 0, far = 0, item = -1, nn: V = [0, 0, 1], direct = 0;
     if (id) { const p = add(o, d, t); direct = id > 0 ? lit(p, n) : 0; light = id > 0 ? .13 * (.32 + .3 * n[2] + 3.4 * direct + 1.1 * Math.max(0, dot(d, S)) ** 8 * .4) : .05; far = t; item = id > 0 ? 3 : 4; nn = n; }
     else if (g) { const p = add(o, d, g), h = s.land.at(p[0], p[1]); far = g; if (h <= .02) { item = 1; const wob = noise3(8, p[0] / 5, p[1] / 1.6, 0) * .05, r = norm([d[0] + wob, d[1], Math.abs(d[2]) + .03 + .5 * Math.abs(wob)]), f = .04 + .96 * (1 - Math.abs(d[2])) ** 5, q = deep ? shade([p[0], p[1], .05], r, false)[0] : sky(r); light = f * q + (1 - f) * .07; direct = 1; }

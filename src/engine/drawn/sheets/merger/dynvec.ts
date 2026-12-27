@@ -17,10 +17,8 @@ import { wobbleAmplitude } from '../../lines/galaxy/warp';
 
 const f = Math.fround;
 
-/** The drawing index of an inactive row. */
 export const INACTIVE = 0xffffffff;
 
-/** Rows, and the slots each owns. */
 export interface DynSpec {
   rows: number;
   strideCaps: number;
@@ -28,7 +26,6 @@ export interface DynSpec {
   strideBlobs: number;
 }
 
-/** The largest segment, dot and blob counts over the drawings of the given sheets. */
 export function sheetStrides(
   lib: PackedVectors,
   sheets: readonly VectorAtlas[],
@@ -44,7 +41,6 @@ export function sheetStrides(
     const end = order[at + 1]?.[1] ?? lib.nDrawings;
     for (let d = first; d < end; d++) {
       const o = d * DRAWING_WORDS;
-      // a warped drawing is cut into pieces (app23.js:L1202), so it takes a slot per piece
       caps = Math.max(caps, lib.table[o + (warped ? 7 : 1)] ?? 0);
       dots = Math.max(dots, lib.table[o + 3] ?? 0);
       blobs = Math.max(blobs, lib.table[o + 5] ?? 0);
@@ -53,7 +49,6 @@ export function sheetStrides(
   return { strideCaps: caps, strideDots: dots, strideBlobs: blobs };
 }
 
-/** The `Vec` uniform of a dynamic set for a view: `live` rows on the CPU, the capacity on the GPU. */
 export function dynUniform(
   P: Params,
   spec: DynSpec,
@@ -78,24 +73,18 @@ export function dynUniform(
   };
 }
 
-/** One row's fields, as the `VInst` struct. */
 export interface DynRow {
   /** tile → plate, column-major */
   m: readonly [number, number, number, number];
   x: number;
   y: number;
   ps: number;
-  /** the drawing (index into the library's table), or INACTIVE */
   drawing: number;
-  /** a `WarpKind` (0 when absent) */
   warp?: number;
-  /** the lens warp's depth factor (`lensDepthK`, ADR 0102), in `w.x` */
   k?: number;
-  /** with the lens's counter warp: which other root (0 the counter-image, 1 and 2 the side images), in `w.y` */
   root?: number;
 }
 
-/** Writes row `k` of an instance table (VINST_LAYOUT) at the set's strides. */
 export function writeRow(
   fl: Float32Array,
   u: Uint32Array,
@@ -121,11 +110,6 @@ export function writeRow(
   u[o + 20] = k * spec.strideBlobs;
 }
 
-/**
- * The drawn stars' rows: row k is the k-th compacted `rstar` instance [x, y, tile, ps, m], the
- * drawing `first + tile` of the `sstars` sheet at its matrix and pen scale (v21's row
- * [x, y, tile, 1, simple(sz, rot)] with ps pushed, app23.js:L190). Rows beyond `count` are inactive.
- */
 export function rstarRows(
   instF: Float32Array,
   instU: Uint32Array,

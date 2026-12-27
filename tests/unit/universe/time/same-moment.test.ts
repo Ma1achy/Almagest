@@ -10,7 +10,6 @@ describe('the same moment is the same, however it was reached', () => {
   it('phases and windows', () => sameMoment(() => { const r = rate(5025.7), l = steps(31.7); return { at: t => [phase(t, r), turns(t, r), window(t, l)] }; }, 1 / 60));
   it('a merger: its stage and where its cores are', () => {
     const params = { ...findScenario('antennae_merger')!.params }, start = stageStart(0n, 10);
-    // Two frames a second of play at the panel's pace are far coarser than any screen's.
     sameMoment(() => ({ at: t => { const mTime = stageAt(t, start); return [mTime, evaluateMergerCores({ ...params, mTime })]; } }), 0.01 * STAGE_SECONDS, 60);
   });
   it('a star system: the frames of its bodies and their ground', () => {

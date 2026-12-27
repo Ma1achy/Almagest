@@ -7,10 +7,7 @@ import { fields, readField } from '../../../../src/search/fields';
 import { FieldSource, fieldSite, type FieldPoint } from '../../../../src/search/field/site';
 import { mpcOf } from '../../../../src/universe/catalogue/index';
 
-/** What fails today, as `field: check`. The list only shrinks: mend the field, then take its line out. */
 const KNOWN: string[] = [
-  // Not mended: what lies on the ground follows the steepness at a level's own texel. The node here is under the sea and does not show it.
-  // The plants' causes are laid out face by face (makers/flora).
   'ground.slope: face edge',
 ];
 
@@ -21,7 +18,6 @@ const ADDRESS = { galaxy: { level: 10, cell: [12, -14, -17] as Vec3, path: [0] }
 const HAIR = 1e-9;
 const BOUNDED = new Set(['share', 'surface share', 'cover', 'index', 'weight']);
 const LEAST: Record<string, number> = { K: 0, '°C': -273.15, kg: 0, 'kg/m³': 0, Pa: 0 };
-/** Differences, which may be either way. */
 const EITHER_WAY = new Set(['planet.flows', 'planet.weatherPressureAnomaly']);
 
 const open = () => new FieldSource(1).host(ADDRESS);
@@ -29,7 +25,6 @@ const open = () => new FieldSource(1).host(ADDRESS);
 function points(host: ReturnType<typeof open>) {
   const radiusKpc = host.record()!.galaxy.discScale, level = causeLevel(host.body()!.radius), side = 2 ** level;
   const at = host.where()!.get(host.body()!.id)!, mpc = mpcOf(host.record()!.place);
-  // A node of a patch at `level`, a patch border inside a face and an edge between two faces.
   const cell = Math.floor(.875 * side), node = direction(0, nodeAt(level, cell * CELLS + CELLS / 2), nodeAt(level, cell * CELLS + CELLS / 4));
   const border = 2 * cell / side - 1;
   const across = (dir: (off: number) => Vec3) => [dir(-HAIR), dir(HAIR)] as const;

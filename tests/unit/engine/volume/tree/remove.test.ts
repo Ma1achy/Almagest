@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { VtNodeWord } from '../../../../../src/engine/volume/layout';
-import { VtPool, type VtSlot } from '../../../../../src/engine/volume/tree/pool';
+import { VtPool } from '../../../../../src/engine/volume/tree/pool.gpu';
+import { type VtSlot } from '../../../../../src/engine/volume/tree/slots';
 import { Ranges } from '../../../../../src/engine/volume/tree/ranges';
 import { VtResidency, type VtContent } from '../../../../../src/engine/volume/tree/residency';
 import { VtTree } from '../../../../../src/engine/volume/tree/index';

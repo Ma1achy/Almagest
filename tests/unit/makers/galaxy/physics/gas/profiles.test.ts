@@ -19,7 +19,6 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M14 for $seed
   expect(ratio).toBeLessThanOrEqual(2.2);
   expect(g.hi0).toBeLessThanOrEqual(12 + 1e-10);
   expect(Math.abs(residual)).toBeLessThanOrEqual(.1);
-  // An exponential of .9 Rd beyond the reach of the bar, which sweeps the gas inside.
   const out = 2.5 * g.rd;
   expect(Math.log(g.sigmaH2(out) / g.sigmaH2(out + .9 * g.rd))).toBeCloseTo(1, 1);
   for (const phase of ['HI', 'H2'] as const) {
@@ -29,7 +28,6 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M14 for $seed
       const r = dr * (i + .5);
       sum += 2e6 * Math.PI * r * dr * (phase === 'HI' ? g.sigmaHI(r) : g.sigmaH2(r));
     }
-    // No leak: up to 1.7e-6 is this sum's own error on the narrow nuclear disc, ten times less at a quarter of dr.
     expect(Math.abs(sum / g.outside(phase, 0) - 1)).toBeLessThan(5e-6);
   }
 });

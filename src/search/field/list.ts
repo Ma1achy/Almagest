@@ -5,7 +5,7 @@ import { fields } from '../fields';
 export { sciences } from '../field';
 export interface ListedField {
   id: string; name: string; unit: string; scale: Scale; science: Science; shape: Shape;
-  state: Field['state']; /** Of one not in yet: what is missing. */ why?: string;
+  state: Field['state'];   why?: string;
   legend?: readonly string[];
 }
 
@@ -28,14 +28,12 @@ function scienceOf(field: Field): Science {
   return field.scale === 'things' ? 'life' : field.family;
 }
 
-/** The register as one table, by scale and then by science: the page, the console and the command line all read it. */
 export const fieldList: readonly ListedField[] = fields.map(f => ({
   id: f.id, name: f.name, unit: f.unit, scale: f.scale, science: scienceOf(f), shape: f.shape, state: f.state,
   ...f.state === 'not in yet' && { why: f.source },
   ...f.legend && { legend: f.legend },
 }));
 
-/** Every word has to stand in the name, the address, the scale or the science. */
 export function findFields(query: string): ListedField[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return fieldList.filter(f => {
@@ -45,7 +43,6 @@ export function findFields(query: string): ListedField[] {
 }
 
 export const MOST_FIELDS = 6;
-/** `<id>[,<id>…] [side|height]`, or `off`. */
 export function chooseFields(text: string): FieldChoice | undefined {
   const words = text.split(/[\s,]+/).filter(Boolean);
   if (words.length === 1 && words[0] === 'off') return;

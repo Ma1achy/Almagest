@@ -18,14 +18,12 @@ it('surveys 500 generated worlds as both table and JSON and checks physical impo
   expect(shareSum).toBeCloseTo(1, 9);
   expect(result.summary.checkedRivers).toBeGreaterThan(0);
 
-  // Table and JSON both valid and complete
   expect(result.table).toContain('Total 500 worlds');
   expect(result.table).toContain('waterAboveBoiling=');
   expect(result.table).toContain('airUncaptured=');
   expect(result.table).toContain('riversUphill=');
   expect(JSON.parse(JSON.stringify(result))).toEqual(result);
 
-  // Log the summary table for inspection
   console.log('\n' + result.table);
   if (result.impossible.length) {
     console.log('Impossible sample:', result.impossible.slice(0, 10));

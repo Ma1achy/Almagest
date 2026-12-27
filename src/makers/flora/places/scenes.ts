@@ -1,4 +1,4 @@
-// The old maker's own text (cloud/living-places adea8756b, photoreal/tools/objects/living-ground/scenes.ts): only where it imports from is changed, and the two records that stand on solved land (hillside, air) are left out. Do not edit; ask it from outside.
+// source: cloud/living-places adea8756b living-ground/scenes.ts
 import '../growth/flora';
 import type { Stem } from './place';
 import { type Setup, scene } from './setup';
@@ -17,8 +17,6 @@ export const VIEWS2: Record<string, () => Setup> = {
   savanna: () => scene({ site: gentle(63, { T: 25, wet: 0.18, relief: 2.5, cover: 0.42, open: 0.22, patch: 60 }), trees: ['acacia', 'baobab'], herbs: [...DRY, 'tussock'], open: 18, eye: [0, 0], high: 1.6, to: [30, 4], reach: 650, herb: 90, stones: 0.15, grass: [0.21, 0.155, 0.07], soil: [0.17, 0.095, 0.05], litter: 0, more: 2.6, view: { sun: [330, 17], haze: 0.22 } }),
   desert: () => scene({ site: gentle(77, { T: 18.5, wet: 0.115, relief: 2.6, cover: 0.40, open: 0.05, patch: 45, soil: 0.6 }), trees: ['joshua', 'saguaro'], bushes: ['sage'], herbs: ['agave', 'stonecrop', 'barrel', 'feathergrass'], open: 9, eye: [0, 0], high: 1.6, to: [65, 3], reach: 420, herb: 70, stones: 0.9, grass: null, soil: [0.27, 0.185, 0.115], litter: 0, view: { sun: [120, 24], haze: 0.09 } }),
   shore: () => scene({ site: gentle(85, { T: 26, wet: 0.8, relief: 1.6, cover: 0.75, water: -0.05, tilt: [0.0, 0.035, 0] }), trees: ['mangrove', 'palm'], herbs: ['sedge', 'fern'], eye: [0, -16], high: 1.7, to: [78, 4], reach: 160, herb: 60, soil: [0.13, 0.10, 0.07], litter: 0.4, body: [0.9, 0.42, 0.75], view: { sun: [205, 40], haze: 0.25 } }),
-  // dark leaves under a red star, on a small world: tall, thin, and thick air
   alien: () => scene({ site: gentle(91, { T: 12, wet: 0.56, relief: 4, cover: 0.62, open: -0.1, patch: 120 }), trees: ['dusk-spire', 'dusk-parasol', 'dusk-weeper'], herbs: ['dusk-fern', 'fern', 'moss', 'sedge', 'stonecrop', 'reed', 'bracken'], open: 13, eye: [0, 0], high: 1.7, to: [55, 9], reach: 330, herb: 70, fov: 68, look: { star: 3150 }, place: { g: 0.45 }, soil: [0.12, 0.075, 0.055], view: { sun: [158, 24], thick: 1.5, haze: 0.16, sunr: 0.021, adapt: 0.45, cloud: 0.3 } }),
-  // twice the pull under a white star: squat, thick, many-stemmed
   heavy: () => scene({ site: gentle(97, { T: 12, wet: 0.5, relief: 3, cover: 0.7, open: -0.05, patch: 60 }), trees: ['heavy-dome', 'heavy-cone'], herbs: ['moss', 'stonecrop', 'lichen', 'fescue', 'clover'], open: 3.5, eye: [0, 0], high: 1.5, to: [50, 4], reach: 300, herb: 60, look: { star: 7200 }, place: { g: 2.1 }, stones: 0.7, view: { sun: [185, 38], thick: 1.6, haze: 0.1 } }),
 };

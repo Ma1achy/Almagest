@@ -4,8 +4,8 @@ import { viewAxes } from '../../core/camera/view-axes';
 import type { FlatFirstStars, FlatStars } from '../debug-picture/stars';
 import type { FlatSpace } from '../debug-picture/scene';
 import { mpcToMetres, type WebCell, type WebTree } from '../web/tree';
-import type { Eye, WorldLevel } from '../world-level';
-import type { StarHome } from '../level-stars';
+import type { Eye, WorldLevel } from './world';
+import type { StarHome } from '../star-life/level';
 
 /** Radius on the picture from which a galaxy is more than its mark, px. source: tools/perf, some tens of galaxies in a filament's picture are as wide, and hundreds from 3 px */
 const OPEN_PX = 8;

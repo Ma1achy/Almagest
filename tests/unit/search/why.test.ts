@@ -1,13 +1,13 @@
 import { expect, it, vi } from 'vitest';
-import type { FormKey } from '../../../src/kinds/tree/form';
+import type { FormKey } from '../../../src/engine/life/tree/form';
 
 const grown: FormKey[] = [];
-vi.mock('../../../src/kinds/tree/form', async load => {
-  const form = await load<typeof import('../../../src/kinds/tree/form')>();
+vi.mock('../../../src/engine/life/tree/form', async load => {
+  const form = await load<typeof import('../../../src/engine/life/tree/form')>();
   return { ...form, formOf: (k: FormKey) => { grown.push(k); return form.formOf(k); } };
 });
 
-const { cellsRound, placing, settingsOf } = await import('../../../src/engine/place');
+const { cellsRound, placing, settingsOf } = await import('../../../src/engine/things/place');
 const { filmGround } = await import('../engine/film-ground');
 const { tree } = await import('../../../src/kinds/tree');
 const { farWood } = await import('../../../src/kinds/far-wood');

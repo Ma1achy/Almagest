@@ -1,23 +1,8 @@
-/**
- * The live part of a merger (ADR 0099): each galaxy's massive component as an N-body, in f64.
- *
- * v21's cores are two point masses on a Kepler orbit with a made-up friction. With `nbody` each
- * galaxy is instead a softened core (a Plummer sphere) plus `n` massive tracer particles, a disc
- * of `LIVE_DISC` of its mass, all pulling on one another by direct summation: the discs' self-gravity,
- * their tides on each other and the friction the wakes cause are then what bends the cores' orbit.
- * The visible test stars still follow the cores (src/fallback/kernels/merger.ts), so the engines
- * need nothing new: the track this makes is the same `CoreTrack` they already read.
- *
- * Units are v21's: G = 1, the first galaxy's mass 1. Pure functions of the parameters and the
- * counter RNG, so a view is reproducible.
- */
 import { randGaussF } from '../lines/f32math';
 import { randF32 } from '../../../core/random/rng';
 import { Stream } from '../lines/galaxy/streams';
 
-/** The share of a galaxy's mass in its disc tracers (the rest is the core). */
 export const LIVE_DISC = 0.35;
-/** The pair interactions the whole run may cost (a symmetric pair counts once). */
 export const LIVE_PAIR_BUDGET = 1.2e8;
 export const LIVE_MIN = 60;
 export const LIVE_MAX = 400;
@@ -29,20 +14,15 @@ function add(a: Float64Array, i: number, v: number): void {
 export const LIVE_SOFT2 = 0.012;
 
 export interface LiveGalaxy {
-  /** mass of the galaxy (core and tracers), the core's Plummer softening and the disc scale */
   mass: number;
   soft: number;
   rd: number;
   rmax: number;
-  /** a spheroid (no disc): its tracers are a hot ball */
   elliptical: boolean;
-  /** the dark halo's squared circular speed per unit mass, and the shared core radius squared */
   halo: number;
-  /** the disc's frame */
   n: readonly number[];
   e1: readonly number[];
   e2: readonly number[];
-  /** the core's start state: position then velocity */
   core: readonly number[];
 }
 
@@ -50,64 +30,45 @@ export interface LiveOpts {
   seed: number;
   haloRc2: number;
   coreSoft2: number;
-  /** the friction's strength (`mFriction` · 0.35) acting on the cores' relative velocity */
   friction: number;
-  /** v0² of the drag's 1/(v² + v0²) speed dependence (ADR 0116); 0 is v21's speed-free drag */
   v02?: number;
-  /**
-   * Halo particles per galaxy (ADR 0119); 0 keeps the rigid halo. The halo is then an isothermal
-   * sphere of `LIVE_HALO_R` of the disc's extent, as many massive particles, that pull and are pulled.
-   */
   nh?: number;
-  /** the cores' mass total, for the friction's weights */
   steps: number;
 }
 
-/** Tracers per galaxy so the whole run stays within the pair budget. */
 export function liveCount(steps: number): number {
   const total = Math.sqrt((2 * LIVE_PAIR_BUDGET) / Math.max(steps, 1));
   return Math.max(LIVE_MIN, Math.min(LIVE_MAX, Math.floor(total / 2)));
 }
 
-/** Tracers and halo particles per galaxy from the budget's count (ADR 0119). */
 export function liveSplit(count: number, live: boolean): { nl: number; nh: number } {
   if (!live) return { nl: count, nh: 0 };
   const nl = Math.max(LIVE_MIN, Math.round(count * LIVE_TRACER_SHARE));
   return { nl, nh: Math.max(20, count - nl) };
 }
 
-/** A responsive halo reaches this many disc extents (`rmax`); its mass is v² · R per unit mass. */
 export const LIVE_HALO_R = 2;
-/** Tracers' share of the particle budget when the halo is live; the halo takes the rest. */
 export const LIVE_TRACER_SHARE = 0.65;
 
-/** The index space of the tracers on the init stream (stars use theirs, galaxies 0x80000000 +). */
 const TRACER_INDEX = 0xa0000000;
 const HALO_INDEX = 0xb0000000;
 
-/** The system: cores first (one per galaxy), then the tracers of galaxy 0, then of galaxy 1. */
 export class LiveSystem {
   readonly n: number;
   readonly ng: number;
-  /** positions, velocities, accelerations: 3 per particle */
   readonly x: Float64Array;
   readonly v: Float64Array;
   readonly a: Float64Array;
   readonly m: Float64Array;
-  /** the galaxy of every particle */
   readonly gal: Uint8Array;
-  /** where each galaxy's tracers start, and how many */
   readonly first: number[] = [];
   readonly count: number[] = [];
   private readonly h: number[];
   private readonly mc: number[];
   private readonly A2: number[];
   private readonly T2: number[];
-  /** the softening squared of every particle (tracers and halo particles differ) */
   private readonly s2: Float64Array;
-  /** halo particles per galaxy, 0 for the rigid halo */
   readonly nh: number;
-  /** the halo particles within the disc extent at the start, per galaxy */
   private readonly halo0: number[] = [];
 
   constructor(
@@ -124,7 +85,6 @@ export class LiveSystem {
     this.a = new Float64Array(3 * this.n);
     this.m = new Float64Array(this.n);
     this.gal = new Uint8Array(this.n);
-    // a live halo replaces the rigid one
     this.h = gals.map((G) => (this.nh > 0 ? 0 : G.halo * G.mass));
     this.mc = gals.map((G) => G.mass * (1 - LIVE_DISC));
     this.A2 = gals.map((G) => G.soft * G.soft);
@@ -143,13 +103,8 @@ export class LiveSystem {
         this.m[this.first[g] + i] = (LIVE_DISC * G.mass) / nl;
         this.s2[this.first[g] + i] = this.T2[g] as number;
       }
-      // the live halo: after the tracers, M(<r) ∝ r out to LIVE_HALO_R · rmax, isotropic and
-      // isothermal (σ² = v²/2 per component)
       const Rh = LIVE_HALO_R * G.rmax;
       const sig = Math.sqrt((G.halo * G.mass) / 2);
-      // ADR 0124: the halo particles come in antipodal pairs (equal and opposite offsets and
-      // velocities), radii stratified over the pairs, so the halo starts with no net momentum or
-      // dipole and M(<r) has none of the Poisson noise of independent draws
       const nPairs = Math.ceil(this.nh / 2);
       for (let i = 0; i < this.nh; i++) {
         const p = this.first[g] + nl + i;
@@ -180,7 +135,6 @@ export class LiveSystem {
     for (let g = 0; g < this.ng; g++) this.halo0[g] = this.nh > 0 ? this.haloWithin(g) : 0;
   }
 
-  /** The tracers' discs: exponential, thin, on the circular speed the system's own pull gives. */
   private place(): void {
     const { seed } = this.o;
     this.gals.forEach((G, g) => {
@@ -221,7 +175,6 @@ export class LiveSystem {
             z * (G.n[d] as number);
       }
     });
-    // the speeds: each galaxy alone, v² = R · (inward pull in its plane)
     for (let g = 0; g < this.ng; g++) {
       const G = this.gals[g] as LiveGalaxy;
       this.accel(g);
@@ -263,7 +216,6 @@ export class LiveSystem {
           (this.a[3 * p + 2] as number) * uz
         );
         const vc = Math.sqrt(Math.max(0, R * inward));
-        // the tangent n × u
         this.v[3 * p] = (G.core[3] as number) + vc * (n[1] * uz - n[2] * uy);
         this.v[3 * p + 1] = (G.core[4] as number) + vc * (n[2] * ux - n[0] * uz);
         this.v[3 * p + 2] = (G.core[5] as number) + vc * (n[0] * uy - n[1] * ux);
@@ -272,16 +224,11 @@ export class LiveSystem {
     this.a.fill(0);
   }
 
-  /**
-   * The accelerations into `a`. `only` ≥ 0 restricts the system to that galaxy's core and tracers
-   * (the start's own pull); −1 is the whole system.
-   */
   accel(only = -1): void {
     const { x, a, m, gal, ng, n } = this;
     a.fill(0);
     const lo = only >= 0;
     const live = (i: number) => !lo || gal[i] === only;
-    // core–core, with v21's softening and (optionally) its friction on the relative velocity
     if (!lo && ng === 2) {
       const dx = (x[3] as number) - (x[0] as number);
       const dy = (x[4] as number) - (x[1] as number);
@@ -313,7 +260,6 @@ export class LiveSystem {
         add(a, 5, -((w * dvz * m0) / mt));
       }
     }
-    // tracer–tracer: every pair once, softened by the pair's mean
     for (let i = ng; i < n; i++) {
       if (!live(i)) continue;
       const ti = this.s2[i] as number;
@@ -334,7 +280,6 @@ export class LiveSystem {
         add(a, 3 * j + 2, -(dz * fj));
       }
     }
-    // core–tracer, either galaxy's: the core's own softening
     for (let c = 0; c < ng; c++) {
       if (!live(c)) continue;
       for (let j = ng; j < n; j++) {
@@ -354,7 +299,6 @@ export class LiveSystem {
         add(a, 3 * c + 2, -(dz * fc));
       }
     }
-    // the dark halos: rigid, riding on their cores, pulling the tracers; the cores take the reaction
     for (let c = 0; c < ng; c++) {
       const h = this.h[c] as number;
       if (!(h > 0) || !live(c)) continue;
@@ -376,7 +320,6 @@ export class LiveSystem {
     }
   }
 
-  /** the halo particles of galaxy `g` within its disc extent of its core */
   private haloWithin(g: number): number {
     const G = this.gals[g] as LiveGalaxy;
     const f0 = (this.first[g] as number) + this.nl;
@@ -393,11 +336,6 @@ export class LiveSystem {
     return k;
   }
 
-  /**
-   * How much of galaxy `g`'s live halo still sits within its disc extent of its core, as a share
-   * of what it started with (ADR 0124): 1 for the rigid halo. The test stars' halo is rigid, so the
-   * track hands them this share as the strength their halo pulls with.
-   */
   haloBound(g: number): number {
     if (this.nh === 0) return 1;
     const in0 = this.halo0[g] as number;

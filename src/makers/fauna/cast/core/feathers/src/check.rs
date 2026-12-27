@@ -1,14 +1,10 @@
-//! Measures of a laid coat.
 use crate::{lie::*, m::*};
-/// Of all places where one feather lies over another, the share where the order of the pair is the wrong way round
-/// for that pair (they have cut through each other), and the mean depth of the cut.
 pub fn crossings(sheets: &[Sheet], half: &[f32]) -> (f32, f32) {
     let mid: Vec<(V, f32)> = sheets.iter().map(|s| { let c = s.at(0.5, 0.0).0; let r = (s.at(0.0, 0.0).0 - s.at(1.0, 0.0).0).len() * 0.5; (c, r) }).collect();
     let (mut all, mut bad, mut deep) = (0u64, 0u64, 0.0f64);
     for i in 0..sheets.len() { for j in i + 1..sheets.len() {
         if (mid[i].0 - mid[j].0).len() > mid[i].1 + mid[j].1 + half[i] + half[j] { continue; }
         let (mut up, mut down) = (vec![], vec![]);
-        // points of i seen in the measure of j
         let b = &sheets[j];
         for a in 1..=9 { for y in -2..=2 {
             let (p, _) = sheets[i].at(a as f32 / 10.0, y as f32 * 0.38);

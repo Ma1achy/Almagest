@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { withPart, type Mark } from '../../../src/engine/shader-part';
+import { withPart, type Mark } from '../../../src/engine/things/shader-part';
 
 const part = (at: Partial<Record<Mark, string>>, module = '// mine') => ({ id: 'a test', module, at });
 it('take a function\'s name, a line before the next, or the next line', () => {

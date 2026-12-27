@@ -1,4 +1,3 @@
-//! The records, one text a kind.
 pub const ALL: &[(&str, &str)] = &[
     ("ant", include_str!("../records/ant.json")),
     ("brimstone", include_str!("../records/brimstone.json")),

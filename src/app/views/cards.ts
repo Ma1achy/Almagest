@@ -1,4 +1,4 @@
-import { viewByName, views, type View } from '../../engine/debug-views';
+import { viewByName, views, type View } from '../../engine/views/debug/views';
 import type { ViewCard } from '../../session/plug/contract';
 
 export const drawsOnBare = (v: View) => !v.onBare?.waits;

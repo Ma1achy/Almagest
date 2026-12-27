@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { direction } from '../../../../src/core/math/cube';
-import type { V3 } from '../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../src/core/light/sunlight';
 import { newFields } from '../../../../src/engine/fields/stubs';
 import { watersFieldOwners } from '../../../../src/engine/waters/fields';
-import { WORLDS, landOf } from '../../../../src/kinds/planet/living/record';
+import { WORLDS, landOf } from '../../../../src/engine/worlds/living/record';
 import { globeOf } from '../../../../src/kinds/planet/living/ground/relief';
 import { watersWorldOf } from '../../../../src/kinds/planet/living/sea/waters-of';
 import { coloursOf, toward } from '../../../../src/kinds/planet/maps/projection';
@@ -157,8 +157,7 @@ function oneMoonSystem(options: {
   };
 }
 
-/** The place that the river's bends carry onto `on`: rivers wind about their straight reaches, on the ground as in the water. */
-function windingOnto(world: WatersWorld, on: V3, texelM: number): V3 {
+function windingOnto(world: WatersWorld, on: Vector3, texelM: number): Vector3 {
   let at = on;
   for (let i = 0; i < 40; i++) {
     const bent = bentPlaceM(scale(at, world.radiusM), texelM, world.radiusM, world.seed);
@@ -399,8 +398,8 @@ describe('five physical laws beyond BASE.md', () => {
       const dist = Math.hypot(dx, dy, dz);
       // source: turnOf rotates body axes about +Z by 2*pi * phase(at, rate(dayS))
       const spinAngle = (2 * Math.PI * (tSec % 86_164)) / 86_164;
-      const subLunarSys: V3 = [dx / dist, dy / dist, dz / dist];
-      const subLunarBody: V3 = [
+      const subLunarSys: Vector3 = [dx / dist, dy / dist, dz / dist];
+      const subLunarBody: Vector3 = [
         subLunarSys[0] * Math.cos(spinAngle) + subLunarSys[1] * Math.sin(spinAngle),
         subLunarSys[0] * Math.sin(spinAngle) - subLunarSys[1] * Math.cos(spinAngle),
         subLunarSys[2],
@@ -568,7 +567,7 @@ describe('five physical laws beyond BASE.md', () => {
       let prevActualZ = NaN;
       for (let xM = -30; xM <= 30; xM += 0.02) {
         const lonRad = xM / radiusM;
-        const dir: V3 = [Math.cos(lonRad), Math.sin(lonRad), 0];
+        const dir: Vector3 = [Math.cos(lonRad), Math.sin(lonRad), 0];
         const r = face.at({ dir, footprintM: 0.2 }, at);
         expect(r.ok).toBe(true);
         if (!r.ok) continue;
@@ -585,7 +584,7 @@ describe('five physical laws beyond BASE.md', () => {
       let prevMicroDepth = -1;
       for (let xM = lastWetX - 0.05; xM <= lastWetX + 0.05; xM += 0.001) {
         const lonRad = xM / radiusM;
-        const dir: V3 = [Math.cos(lonRad), Math.sin(lonRad), 0];
+        const dir: Vector3 = [Math.cos(lonRad), Math.sin(lonRad), 0];
         const r = face.at({ dir, footprintM: 0.2 }, at);
         expect(r.ok).toBe(true);
         if (!r.ok) continue;
@@ -622,10 +621,10 @@ describe('five physical laws beyond BASE.md', () => {
 
     const crestDir = toward(-18.4, 112.7);
     const R = world.radiusM;
-    const crestBodyPosM: V3 = [crestDir[0] * R, crestDir[1] * R, crestDir[2] * R];
+    const crestBodyPosM: Vector3 = [crestDir[0] * R, crestDir[1] * R, crestDir[2] * R];
 
-    const shipWatcherPosM: V3 = [crestBodyPosM[0] + 640, crestBodyPosM[1] - 310, crestBodyPosM[2] + 125];
-    const swimmerWatcherPosM: V3 = [crestBodyPosM[0] - 4.5, crestBodyPosM[1] + 7.2, crestBodyPosM[2] - 1.1];
+    const shipWatcherPosM: Vector3 = [crestBodyPosM[0] + 640, crestBodyPosM[1] - 310, crestBodyPosM[2] + 125];
+    const swimmerWatcherPosM: Vector3 = [crestBodyPosM[0] - 4.5, crestBodyPosM[1] + 7.2, crestBodyPosM[2] - 1.1];
 
     const shipQuery = waterPointFromWatcher(
       shipWatcherPosM,
@@ -667,8 +666,8 @@ describe('tide pools', () => {
   it('stand only in hollows of the ground between the sea as it stands and high water', () => {
     const radiusM = 6_371_000;
     const system = oneMoonSystem({ moonMassKg: 2.0e23, moonDistanceM: 3.0e8 });
-    const hollow: V3 = [1, 0, 0];
-    const awayM = (d: V3) => Math.hypot(d[0] - hollow[0], d[1] - hollow[1], d[2] - hollow[2]) * radiusM;
+    const hollow: Vector3 = [1, 0, 0];
+    const awayM = (d: Vector3) => Math.hypot(d[0] - hollow[0], d[1] - hollow[1], d[2] - hollow[2]) * radiusM;
     const open = openWaters(earthLikeWorld({ system, bodyId: 'P' }));
     if (!open.ok) throw new Error(open.error.kind);
     const low = [0, 10_800, 21_600, 32_400].map(steps).reduce((a, b) => {

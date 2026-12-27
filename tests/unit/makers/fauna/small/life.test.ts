@@ -1,4 +1,3 @@
-/** Small animals of the old pictures (src/makers/fauna/small) as laid scenes. */
 import { expect, it } from 'vitest';
 import { shapesOf } from '../../../../../src/makers/craft/laid/kind';
 import { coarser, gather, pack } from '../../../../../src/makers/craft/laid/mesh';
@@ -23,7 +22,6 @@ it('hands one animal over: six materials a shape, scales of its wings before its
     const o = gather(s.meshes, [{ mesh: k }]), whole = pack(o), rough = pack(coarser(o, 0.002)), own = M.data!.length;
     expect(Array.from(whole.words.subarray(0, own))).toEqual(Array.from(M.data!)); expect(Array.from(rough.words.subarray(0, 32))).toEqual(Array.from(M.data!).slice(0, 32));
     expect(whole.index.reduce((a, b) => Math.min(a, b), Infinity)).toBe(own / 6); expect(whole.index.reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(whole.words.length / 6);
-    // The code of the first corner is as the maker gave it.
     const c = whole.words[own + 5]!, v = M.f[0]!; for (const b of [0, 1, 2]) expect(c >>> 8 * b & 255).toBe(Math.round(255 * M.c[3 * v + b]! / 2));
   }
   expect(wings).toBeGreaterThan(0);

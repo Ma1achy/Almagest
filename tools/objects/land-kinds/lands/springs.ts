@@ -1,10 +1,8 @@
-// Hot water at the surface. One rule sets the colours: the water leaves the mouth hot, spreads thin and cools, and each kind of living mat holds only its own range of temperature.
 import { C, bit, c2, f2, hash, mix, n2, n3, sat, smooth } from '../lib.ts'; import { blend } from '../light.ts'; import type { Land } from '../render.ts'; import type { Entry } from '../scenes.ts';
 import { type Out, type Site, blank, over, stain, tint } from '../tiles.ts'; import { COATS, ROCK, SOIL, earth, lay, rock, turf } from '../matter.ts'; import { forest } from './ground.ts';
 // ---- mats against temperature. Upper limit of photosynthesis about 72 C (USGS, search summary); yellow about 74 to 66, orange below 66 (NPS, summary), rust and brown near 45, green and dark below 35 (PRIOR)
 export const MAT = (['matYellow', 'matOrange', 'matRust', 'matBrown', 'matGreen'] as const).map(m => blend({ [m]: 1 })), OPAL = blend({ opal: 0.9, clay: 0.06, illite: 0.05, goethite: 0.003 }), OLD = blend({ opal: 0.72, illite: 0.25, humus: 0.012 });
 export const LIVE: [number, number, number, number][] = [[74, 71, 66, 61], [67, 62, 54, 48], [56, 50, 45, 40], [47, 41, 36, 30], [37, 32, 24, 17]];
-/** Shares of the five mats at a temperature, and how much ground they hide. */
 export const live = { w: new Float64Array(5), all: 0 };
 export function mats(T: number): void { let s = 0; for (let i = 0; i < 5; i++) { const [a, b, c, d] = LIVE[i]!; live.w[i] = smooth(a, b, T) * smooth(d, c, T); s += live.w[i]!; } live.all = Math.min(1, s * 1.1); if (s > 0) for (let i = 0; i < 5; i++) live.w[i]! /= s; }
 /** Bed under warm or once warm water. temp C, film: water over it now 0..1, age: how long dry 0..1. */
@@ -15,18 +13,16 @@ export function sinter(Q: Site, S: Out, temp: number, film: number, s: number, d
   // little terraces across the flow of the film: rims 1 to 3 cm apart
   if (film > 0.02 && Q.slope > 0.002) { const L = 0.07, d = Q.z * 0 + (x * Q.gx + y * Q.gy) / (Q.slope || 1); void d; if (L > 2.5 * fp) { const X = x / L + 0.7 * n2(x / 0.17, y / 0.17, s + 11), Y = y / L + 0.7 * n2(x / 0.17 + 5, y / 0.17, s + 12); c2(X, Y, s + 13, 1); S.h += 0.006 * film * Math.exp(-C.e * 9) * smooth(2.5, 5, L / fp); } }
   mats(temp + 3 * f2(x, y, 9, 0.7, Math.max(fp, 0.1), s + 20, 6)); const hide = live.all * smooth(0.05, 0.45, film + 0.22 * f2(x, y, 0.5, 0.45, fp, s + 22, 7)); if (hide > 0.01) {
-    const c = [0, 0, 0]; for (let i = 0; i < 5; i++) for (let q = 0; q < 3; q++) c[q]! += live.w[i]! * MAT[i]![q]!; const v = f2(x, y, 0.7, 0.35, fp, s + 23, 8); over(S, c, 0.96 * hide, 0.84 * Math.exp(0.30 * v)); // mats: leathery, wrinkled, with bubbles and streamers along the flow
+    const c = [0, 0, 0]; for (let i = 0; i < 5; i++) for (let q = 0; q < 3; q++) c[q]! += live.w[i]! * MAT[i]![q]!; const v = f2(x, y, 0.7, 0.35, fp, s + 23, 8); over(S, c, 0.96 * hide, 0.84 * Math.exp(0.30 * v));
     const l = 0.035; if (l > 2 * fp) { const wr = f2(x + 0.02 * n2(x / 0.06, y / 0.06, s), y, l * 3, 0.75, fp, s + 24, 6); S.h = mix(S.h, 0.25 * S.h + 0.0065 * (1 - Math.min(1, Math.abs(wr))) + 0.004 * wr, hide); const b = 0.022; if (b > 2.5 * fp) { c2(x / b, y / b, s + 25, 1); if (bit(C.id, 0) > 0.86 && C.d1 < 0.34) { S.h += 0.005 * hide * Math.sqrt(1 - (C.d1 / 0.34) ** 2); over(S, OPAL, 0.25 * hide); } } }
-    over(S, OPAL, 0.8 * hide * smooth(1.5, 2.1, f2(x, y, 0.33, 0.3, fp, s + 27, 6)), 0.95); }   // white crust breaking through
+    over(S, OPAL, 0.8 * hide * smooth(1.5, 2.1, f2(x, y, 0.33, 0.3, fp, s + 27, 6)), 0.95); }
   S.wet = Math.max(S.wet, sat(film * 1.6)); S.a = mix(0.6, 0.3, film);
 }
 interface Vent { x: number; y: number; r: number; deep: number; seed: number }
-/** Edge of a pool, distance outward in m (negative inside): lobes of several sizes. */
 export const rim = (v: Vent, x: number, y: number): number => { const dx = x - v.x, dy = y - v.y, d = Math.hypot(dx, dy) || 1e-6, a = dx / d, b = dy / d; return d - v.r * (1 + 0.13 * n2(a * 1.1 + 3, b * 1.1, v.seed) + 0.055 * n2(a * 3 + 1, b * 3, v.seed + 1) + 0.028 * n2(a * 8, b * 8, v.seed + 2) + 0.012 * n2(a * 22, b * 22, v.seed + 3)); };
 /** Run-off: thin braids in the way of the slope, finer and finer, wandering. 0..1, 1 in mid thread. (u along the flow, v across, m) */
 export function braid(u: number, a: number, b: number, R: number, L: number, fp: number, s: number, n = 4): number { let o = 0; for (let k = 0, l = L, m = 1; k < n && l > 2 * fp; k++, l *= 0.46, m *= 0.82) { const X = a * R, Y = b * R, w = (0.6 * l * n3(u / (3.4 * l), X / (2.4 * l), Y / (2.4 * l), s + k) + 0.22 * l * n3(u / (1.2 * l), X / l, Y / l, s + 10 + k)) / R, v = Math.abs(n3(u / (9 * l), (X - Y * w) / l, (Y + X * w) / l, s + 20 + k)); o = Math.max(o, m * smooth(0.6, 0.05, v)); } return o; }
 const flowDir = 0.35;
-/** Prismatic pool: funnel of clear water with a pale shelf, a low mound of sinter, water leaving all round in braids. */
 interface Pool { v: Vent; level: number; shelf: number; hot: number; reach: number; slope: number }
 export function poolBase(P: Pool, x: number, y: number, fp: number): number {
   const d = rim(P.v, x, y), w = 1; void w; const plain = 0.35 * f2(x, y, 60, 0.9, fp, P.v.seed + 40, 5) * smooth(0, 90, d); if (d > 0) { const lip = 0.03 * Math.exp(-(((d - 0.35) / 0.3) ** 2)); return P.level - 0.015 + lip - d * P.slope * (1 - 0.35 * smooth(20, 90, d)) + plain - 0.06 * smooth(0, 0.9, braid(d, (x - P.v.x) / Math.hypot(x - P.v.x, y - P.v.y), (y - P.v.y) / Math.hypot(x - P.v.x, y - P.v.y), 1.5 * P.v.r, 0.13 * P.v.r, fp, P.v.seed + 60, 2)) * smooth(0, 0.08 * P.v.r, d); }
@@ -38,10 +34,8 @@ export function poolMatter(P: Pool, Q: Site, S: Out): void {
   const T = P.hot - (P.hot - 18) * (1 - Math.exp(-d / (P.reach * (0.30 + 0.55 * fl)))); sinter(Q, S, T, film, s + 200, smooth(0.6 * P.reach, 1.5 * P.reach, d) * (1 - film)); const out = smooth(1.1 * P.reach, 1.7 * P.reach, d + 9 * f2(x, y, 14, 0.5, fp, s + 63, 5)); if (out > 0) { B.h = 0; B.wet = 0; B.a = 1; meadow(Q, B, s + 300); lay(S, B, out); }
 }
 const B = blank(), YELLOW = blend({ opal: 0.45, sulphur: 0.35, goethite: 0.05 }), GRASS = blend({ dryGrass: 0.86, grass: 0.14 });
-/** Wooded hills round the basin. */
 export const hills = (x: number, y: number, fp: number): number => { const d = Math.hypot(x, y - 40); return d < 230 ? 0 : 150 * smooth(230, 2300, d) * Math.max(0, 0.75 + 0.5 * f2(x, y, 1500, 0.9, fp, 95, 4)); };
 export function meadow(Q: Site, S: Out, s: number): void { const far = smooth(210, 420, Math.hypot(Q.x, Q.y - 40) + 70 * n2(Q.x / 90, Q.y / 90, s + 7)); if (far > 0.5) { forest(Q, S, s + 8, 6); return; } earth(SOIL.pale, 0.02, Q, S, s); const g = 0.9 * smooth(-1.1, 0.7, f2(Q.x, Q.y, 5, 0.5, Q.fp, s + 1, 6)); if (g > 0) { const T = blank(); turf(GRASS, 0.13, Q, T, s + 2); lay(S, T, g, true); } }
-/** Drowned pines: bare trunks with stubs of boughs; the lowest metre soaked with opal and white. Returns clearance; hit.k says what was met. */
 export const snag = { h: 1 };
 export function snags(place: (x: number, y: number) => number, gap: number, s: number) { const kept = new Map<number, Float64Array | null>(), of = (i: number, j: number) => { const key = i * 65536 + j; let t = kept.get(key); if (t === undefined) { const h = hash(i, j, s), X = (i + 0.15 + 0.7 * bit(h, 0)) * gap, Y = (j + 0.15 + 0.7 * bit(h, 10)) * gap, k = hash(h, 2, 3), lean = 0.10 * (bit(k, 10) - 0.5), tw = bit(k, 20) * 6.28; t = bit(h, 20) > place(X, Y) ? null : Float64Array.of(X, Y, 3 + 9 * bit(k, 0), lean * Math.cos(tw), lean * Math.sin(tw), k & 4095); kept.set(key, t); } return t; };
   return (x: number, y: number, z: number, g: number): number => { void z; let best = g; const i0 = Math.floor(x / gap), j0 = Math.floor(y / gap); for (let q = -1; q < 2; q++) for (let p = -1; p < 2; p++) { const T = of(i0 + p, j0 + q); if (!T) continue; const H = T[2]!, px = x - T[0]! - T[3]! * g, py = y - T[1]! - T[4]! * g, l = Math.hypot(px, py); if (l > 1.6 + best) continue; const R = (0.10 + 0.010 * H) * (1 - 0.8 * sat(g / H)) + 0.10 * Math.exp(-g / 0.25);
@@ -49,7 +43,6 @@ export function snags(place: (x: number, y: number) => number, gap: number, s: n
   return best; }; }
 export const WOOD = blend({ wood: 0.93, humus: 0.05 });
 export function snagMatter(Q: Site, S: Out, h: number): void { tint(S, WOOD, 0.85 + 0.2 * n3(Q.x / 0.03, Q.y / 0.03, Q.z / 0.6, 3)); S.h += 0.004 * n3(Q.x / 0.02, Q.y / 0.02, Q.z / 0.4, 4) * smooth(0.02, 0.006, Q.fp); over(S, OPAL, smooth(1.5, 0.35, h + 0.3 * n3(Q.x / 0.2, Q.y / 0.2, Q.z / 0.5, 5)), 0.97); S.a = 1; }
-/** Steam off a warm face: rises, leans with the wind, breaks into rolls and thins as it mixes. src(x, y): strength at the foot. */
 export const steam = (src: (x: number, y: number) => number, wind: [number, number], rise: number, top: number, k: number, L = 3) => (x: number, y: number, z: number, fp: number): number => { if (z < 0 || z > top) return 0; const t = z / rise, X = x - wind[0] * t, Y = y - wind[1] * t, w = src(X + 0.35 * L * n3(x / L, y / L, z / L, 81), Y + 0.35 * L * n3(x / L, y / L, z / L + 9, 82)); if (w <= 0.003) return 0; let n = 0, a = 1; for (let l = L, i = 0; i < 5 && l > fp; i++, l *= 0.46, a *= 0.62) n += a * n3(X / l, Y / l, (z - 0.4 * rise * i) / (l * 1.35), 83 + i); return k * w * Math.exp(-2.4 * z / top) * Math.max(0, n * 0.62 + 0.02 + 0.35 * w); };
 export const SKY = { kind: 'air' as const };
 const PRISM: Pool = { v: { x: 0, y: 52, r: 38, deep: 16, seed: 11 }, level: 0, shelf: 6, hot: 79, reach: 34, slope: 0.018 }, SMALL: Pool = { v: { x: 0.5, y: 7.6, r: 4.6, deep: 5, seed: 23 }, level: 0, shelf: 1.7, hot: 80, reach: 9, slope: 0.02 };

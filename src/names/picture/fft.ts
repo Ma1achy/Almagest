@@ -1,4 +1,3 @@
-/** Complex Fourier transform of a power-of-two square, in place, on separate real and imaginary parts. No scaling either way. */
 interface Plan { n: number; cos: Float64Array; sin: Float64Array; flip: Uint32Array }
 const plans = new Map<number, Plan>();
 function plan(n: number): Plan {
@@ -12,14 +11,12 @@ function plan(n: number): Plan {
   plans.set(n, p);
   return p;
 }
-/** `sign` -1 forwards, +1 back. */
 export function fft1(re: Float64Array, im: Float64Array, sign: 1 | -1) {
   const { n, cos, sin, flip } = plan(re.length);
   for (let i = 0; i < n; i++) {
     const j = flip[i]!;
     if (j > i) { let t = re[i]!; re[i] = re[j]!; re[j] = t; t = im[i]!; im[i] = im[j]!; im[j] = t; }
   }
-  // The first two steps together: their turns are only signs.
   if (n >= 4) for (let i = 0; i < n; i += 4) {
     const a = re[i]! + re[i + 1]!, b = im[i]! + im[i + 1]!, c = re[i]! - re[i + 1]!, d = im[i]! - im[i + 1]!;
     const e = re[i + 2]! + re[i + 3]!, f = im[i + 2]! + im[i + 3]!, g = sign * (re[i + 2]! - re[i + 3]!), h = sign * (im[i + 2]! - im[i + 3]!);
@@ -36,7 +33,6 @@ export function fft1(re: Float64Array, im: Float64Array, sign: 1 | -1) {
     }
   }
 }
-/** `rows` limits the first pass to the rows that hold anything; `band` the result to waves of -band to band across. */
 export function fft2(re: Float32Array, im: Float32Array, n: number, sign: 1 | -1, rows = n, band = n) {
   const a = new Float64Array(n), b = new Float64Array(n);
   for (let y = 0; y < rows; y++) {
@@ -44,7 +40,6 @@ export function fft2(re: Float32Array, im: Float32Array, n: number, sign: 1 | -1
     fft1(a, b, sign);
     re.set(a, y * n); im.set(b, y * n);
   }
-  // Columns eight at a time, so that a line of memory is fetched once.
   const A = Array.from({ length: 8 }, () => new Float64Array(n)), B = Array.from({ length: 8 }, () => new Float64Array(n));
   const wide = Math.min(8, n);
   for (let x = 0; x < n; x += wide) {

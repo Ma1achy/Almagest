@@ -11,7 +11,6 @@ it.each([['milky_way', findScenario('milky_way')!.params], ['spiral', PRESETS.sp
     const gas = buildGalaxyStructureContext(params, true).gas!, seed = params.seed >>> 0, n = 4096;
     const r = Array.from({ length: n }, (_, i) => molecularSite(gas, i, seed).r).sort((a, b) => a - b);
     const g = gas.tables.profiles, all = g.outside('H2', 0);
-    // Kolmogorov distance between the drawn radii and the mass inside them.
     const d = Math.max(...r.map((x, i) => Math.abs((i + .5) / n - (1 - g.outside('H2', x) / all))));
     expect(d).toBeLessThan(.03);
   });

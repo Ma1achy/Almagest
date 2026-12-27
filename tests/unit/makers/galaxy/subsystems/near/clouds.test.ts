@@ -2,14 +2,13 @@
 import { expect, it } from 'vitest';
 import { findScenario } from '../../../../engine/views/measured';
 import { MILKY_WAY } from '../../../../../../src/makers/galaxy/catalogue/milky-way';
-import { buildGasMaps } from '../../../../../../src/makers/galaxy/physics/dust/gas/maps';
+import { gasMaps } from '../../physics/dust/gas/maps';
 import { mapColumn, dustSmooth, dustPhases, cloudDensity } from '../../../../../../src/makers/galaxy/physics/dust/density';
 import { buildGalaxyStructureContext } from '../../../../../../src/makers/galaxy/subsystems/galaxy-field';
 
 it('stand for the local layer: same mean column out to the seam, broken up in the plane', () => {
   const p = findScenario('milky_way')!.params as Parameters<typeof buildGalaxyStructureContext>[0];
-  const ctx = buildGalaxyStructureContext(p), k = ctx.gas!.kpcPerUnit, m = buildGasMaps(ctx.gas!, ctx, 512, 512);
-  // Face-on column by distance from the Sun: no step where the generated gas takes over.
+  const ctx = buildGalaxyStructureContext(p), k = ctx.gas!.kpcPerUnit, m = gasMaps(ctx.gas!, ctx, 512, 512);
   const ring = (d: number) => { let s = 0; const n = 72; for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; s += mapColumn(m, (MILKY_WAY.r0Kpc + d * Math.cos(a)) / k, d * Math.sin(a) / k) / n; } return s; };
   const columns = [.05, .1, .15, .2, .25, .3, .35, .4, .45, .5, .55].map(ring);
   console.log('face-on column by distance', columns.map(x => x.toFixed(3)).join(' '));

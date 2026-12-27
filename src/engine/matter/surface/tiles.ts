@@ -16,7 +16,6 @@ export const TILED = new Set(['grains', 'courses']);
 export const mayTile = (r: MaterialRow) => TILED.has(FAMILIES[r.family]!.id);
 
 const unorm = (x: number) => Math.round(Math.min(Math.max(x, 0), 1) * 255), word = (a: number, b: number, c: number, d: number) => (unorm(a) | unorm(b) << 8 | unorm(c) << 16 | unorm(d) << 24) >>> 0;
-/** `nu`, `nv`: parts of the normal along the two ways of the pattern. */
 export const packTexel = (m: Matter, nu: number, nv: number): [number, number] => [word(0.5 + 0.5 * nu, 0.5 + 0.5 * nv, m.rough, 0.5 * m.shade), word(m.share[0], m.share[1], m.share[2], m.open)];
 export function unpackTexel([a, b]: readonly [number, number]) {
   const at = (w: number, i: number) => (w >>> 8 * i & 255) / 255, share = [at(b, 0), at(b, 1), at(b, 2)];
@@ -40,7 +39,6 @@ fn texel_matter(r: MaterialRow, n: vec3f, at: Flat, w: vec2u) -> Matter {
   m.open = b.w;
   return m;
 }`;
-/** Makes one tile a layer: `ask[i]` = row, place of the tile in the store, and the address of its corner (whole tiles) and its texel size. */
 export const bakeCode = () => `${matterCode()}
 ${tilesWgsl}
 struct Ask { row: u32, slot: u32, side: u32, spare: u32, corner: vec2i, texel: f32, spare2: f32 }
@@ -62,20 +60,16 @@ struct Ask { row: u32, slot: u32, side: u32, spare: u32, corner: vec2i, texel: f
 /** Side: axis the face looks along (0 z, 1 x, 2 y). Level: texels are 2^level mm wide. x, y: whole tiles from the item's origin. */
 export interface TileAddress { row: number; side: 0 | 1 | 2; level: number; x: number; y: number }
 export const texelM = (level: number) => 2 ** level / 1000;
-/** Level whose texels are no wider than a pixel. */
 export const levelOf = (fp: number) => Math.floor(Math.log2(Math.max(fp, 1e-6) * 1000) + 1e-9);
 export const tileKey = (a: TileAddress) => `${a.row}/${a.side}/${a.level}/${a.x}/${a.y}`;
 
-/** Which tiles are kept. No device in here: the host makes what `frame` returns and nothing else, so a frame never costs more than its share. */
 export class TileStore {
   private readonly at = new Map<string, { slot: number; used: number }>();
   private readonly free: number[];
   private time = 0;
-  /** `slots` tiles kept, at most `each` made in one frame. */
   constructor(readonly slots = 256, readonly each = 8) { this.free = Array.from({ length: slots }, (_, i) => slots - 1 - i); }
   get bytes(): number { return this.slots * TILE_BYTES; }
   slot(a: TileAddress): number | undefined { return this.at.get(tileKey(a))?.slot; }
-  /** `asked`: tiles in the picture and the pixels each covers. Returns those to make now, most pixels first, ties by address. A tile in this picture is never thrown out for another. */
   frame(asked: readonly { tile: TileAddress; pixels: number }[]): { tile: TileAddress; slot: number }[] {
     this.time++;
     const want = new Map<string, { tile: TileAddress; pixels: number }>();
@@ -95,6 +89,5 @@ export class TileStore {
     this.at.delete(key);
     return slot;
   }
-  /** After a change of rows or the loss of the device. */
   clear(): void { for (const { slot } of this.at.values()) this.free.push(slot); this.at.clear(); }
 }

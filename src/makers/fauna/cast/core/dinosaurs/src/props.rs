@@ -1,7 +1,5 @@
-//! What animals leave and build: nests with eggs.
 use ::body::{m::*, mesh::{normals, Mesh}, record::Line};
 use animals_2::write::{Animal, Mat, Sheet};
-/// `nest at=x,y r= high= eggs= egg=long,wide seed=`: a bowl of earth with a raised rim, eggs in rings, rotting stalks over them for warmth.
 pub fn nest(l: &Line) -> Animal {
     let (r, high, n, seed) = (l.or("r", 1.0), l.or("high", 0.35), l.or("eggs", 18.0) as usize, l.or("seed", 1.0));
     let egg = l.list("egg").unwrap_or(vec![0.075, 0.055]);
@@ -38,7 +36,6 @@ pub fn nest(l: &Line) -> Animal {
         let k = m.t.len();
         a.sheets.push(Sheet { uv: vec![[0.0; 2]; m.p.len()], col, mat: vec![1; k], m });
     }
-    // stalks and fronds, thrown on in no order
     let mut m = Mesh { p: vec![], n: vec![], t: vec![] };
     let mut col = vec![];
     for _ in 0..(l.or("straw", 520.0) as usize) {

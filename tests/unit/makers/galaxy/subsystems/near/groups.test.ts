@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { generateProceduralSplats } from '../../../../../../src/makers/galaxy/presets/procedural/index';
 import { SCENARIO_BY_ID, withGenerator } from '../../../../../../src/makers/galaxy/presets/index';
 import { inReach, nearThreshold } from '../../../../../../src/makers/galaxy/scene/stellar/near-light';
-import { NearGroups, nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearView } from '../../../../../../src/makers/galaxy/subsystems/near/groups';
+import { NearGroups } from '../../../../../../src/makers/galaxy/subsystems/near/groups.gpu';
+import { nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearView } from '../../../../../../src/makers/galaxy/subsystems/near/stars';
 import { NEAR_ROWS } from '../../../../../../src/makers/galaxy/subsystems/stars/stellar-pattern';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../../../../../src/makers/galaxy/types';
 import { half } from '../../../../../../src/makers/galaxy/scene/regions/young-map';
@@ -13,7 +14,6 @@ import { makeDefaultObs } from '../../../../../../src/session/defaults';
 const { structureCtx: ctx, splats, count: catalogueCount } = generateProceduralSplats(withGenerator(SCENARIO_BY_ID.get('milky_way')!.params, 'measured'));
 const field = { ...nearInput(ctx, splats, catalogueCount)!, real: false };
 
-// These tests hold the thread for a minute; vitest gives up on a worker that does not answer in between.
 const breathe = () => new Promise<void>((done) => { setTimeout(done); });
 afterEach(breathe);
 
@@ -21,9 +21,7 @@ it('gives the points the light the field gives up, from any place', () => {
   const k = keep();
   const errors: number[] = [];
   let sum = [0, 0];
-  // The Sun, over it, along the ring towards an arm, inside.
   for (const eye of [[1.7346, 0, .0044], [1.7346, 0, .06], [1.7346, 0, .2], [1.7346, 0, .35], [1.5, .87, 0], [1.3, -.9, 0], [1, .5, .01], [-1.1, .3, 0], [0, -1.4, .05]]) {
-    // Real stars off: they would take the brightest near the Sun.
     const input = nearInput(ctx)!, near = new NearStars({ ...input, real: false }), t = performance.now(), first = near.list(wholeSky(eye));
     const made = performance.now() - t, r = first.records, u = performance.now();
     let points = 0;
@@ -43,7 +41,6 @@ it('gives the points the light the field gives up, from any place', () => {
     expect(first.count).toBeLessThan(.8 * NEAR_CAP);
   }
   console.log('field keeps, knots / skirt:', Array.from({ length: NEAR_ROWS }, (_, i) => `${k[4 * i + 1]!.toFixed(2)}/${k[4 * i + 2]!.toFixed(2)}`).join(' '));
-  // Stars are drawn one by one: a place has the luck of its few brightest, the mean has not.
   errors.forEach(e => expect(Math.abs(e)).toBeLessThan(.1));
   expect(Math.abs(sum[0]! / sum[1]! - 1)).toBeLessThan(.03);
 }, 60000);
@@ -57,26 +54,20 @@ it('keeps stars and glow in step while a list is on its way', () => {
     createCommandEncoder: () => ({ copyBufferToBuffer: (_a: unknown, _b: number, _t: unknown, at: number, n: number) => copies.push([at / 64, n / 64]), finish() {} }) } as unknown as GPUDevice;
   const target = {} as GPUBuffer, weights = new Float32Array(100000), near = new NearGroups(ctx), at = (eye: number[], o: Partial<NearView> = {}): NearView => ({ eye, ahead: [1, 0, 0], half: .4, limit: 11, ...o }), sun = at([1.7346, 0, .0044]);
   near.update(sun, false);
-  // Nothing yet: all of the light is glow.
   expect(near.inverseReach).toBe(0); expect(near.pending).toBe(true); expect(posted.length).toBe(2);
   near.update(sun, false); expect(posted.length).toBe(2);
   const reply = (count: number) => answer({ data: { records: new Float32Array(count * STRIDE), count, limit: 11, deep: 11, omitted: 0 } });
   reply(100); near.update(sun, false);
   expect(near.inverseReach).toBeGreaterThan(0); expect(near.pending).toBe(false);
   expect(near.upload(device, target, 10, weights)).toBe(100);
-  // Turning the camera costs nothing; another place in the frame's list costs one copy.
   near.update(sun, false); near.upload(device, target, 10, weights); expect(copies).toEqual([[10, 100]]);
   near.upload(device, target, 12, weights); expect(copies.length).toBe(2);
-  // Flying: the last list stays until the next is there.
   near.update(at([1.73, 0, .0044]), false); expect(near.inverseReach).toBeGreaterThan(0); expect(near.pending).toBe(true); expect(posted.length).toBe(3);
-  // A jump: glow alone, and a list for a place left behind is not shown.
   near.update(at([1, .5, 0]), false); expect(near.inverseReach).toBe(0);
   reply(50); near.update(at([1, .5, 0]), false); expect(near.inverseReach).toBe(0); expect(posted.length).toBe(4);
   reply(70); near.update(at([1, .5, 0]), false); expect(near.upload(device, target, 12, weights)).toBe(70);
-  // Who stands and looks about has them all round: no other list, and every star stays.
   near.update(at([1, .5, 0], { ahead: [Math.cos(.12), Math.sin(.12), 0] }), false); near.update(at([1, .5, 0], { ahead: [0, 1, 0] }), false);
   expect(near.inverseReach).toBeGreaterThan(0); expect(near.pending).toBe(false); expect(posted.length).toBe(4);
-  // Through a long lens it is a cone: a turn asks ahead of time and keeps the stars that can be in the picture; past them, glow alone.
   const far = (a: number) => at([1, .5, 0], { half: .1, ahead: [Math.cos(a), Math.sin(a), 0] });
   near.update(far(0), false); expect(posted.length).toBe(5); reply(60); near.update(far(0), false); expect(near.pending).toBe(false);
   const shown = near.key;
@@ -94,7 +85,6 @@ it('hands stars over smoothly on the way to a group', () => {
     const eye = [1.7346 - s * 2e-3 / 4.727, 0, .0044];
     const { records: r, count } = near.list(wholeSky(eye)), words = new Uint32Array(r.buffer), now = new Map<number, number>();
     for (let i = 0; i < count * STRIDE; i += STRIDE) now.set(words[i + Word.seed_id]!, Math.log1p(Math.exp(r[i + Word.log_amp]!)) / ((r[i]! - eye[0]!) ** 2 + (r[i + 1]! - eye[1]!) ** 2 + (r[i + 2]! - eye[2]!) ** 2));
-    // A star that was not there is at most this bright beside the faintest full point (r = 11).
     const full = 1e-6 * 10 ** (.4 * (4.65 - 11 + 10)) * 4.727 ** 2 * 1;
     if (s) now.forEach((f, id) => { if (!before.has(id)) worst = Math.max(worst, f / full); });
     before = now;
@@ -105,7 +95,6 @@ it('hands stars over smoothly on the way to a group', () => {
 
 it('places members in clumps of unit scatter that wash out with age', () => {
   const at: [number, number, number] = [0, 0, 0];
-  // Pairs closer than a fifth of the scatter, within a group.
   const close = (age: number) => {
     let v = 0, pairs = 0;
     for (let id = 0; id < 200; id++) {
@@ -137,7 +126,7 @@ it('has the measured starlight near the Sun', () => {
   let young = 0;
   for (const g of near.near) if (Math.hypot(g.x - sun[0], g.y) * pc < 1000 && Math.abs(g.z - sun[2]) * pc < 50) young += g.light * 1e6 * toV(g.logAge, 0) / (Math.PI * 1e6 * 100);
   console.log('V light at the Sun, Lsun / pc^3: over 1 Gyr, .1-1 Gyr, younger', older[0]!.toFixed(4), older[1]!.toFixed(4), young.toFixed(4));
-  expect(Math.abs((older[0]! + older[1]! + young) / .054 - 1)).toBeLessThan(.2);   // twice the error
+  expect(Math.abs((older[0]! + older[1]! + young) / .054 - 1)).toBeLessThan(.2);
 }, 60000);
 
 it('draws the older stars the field gives up, at three limits', async () => {
@@ -146,7 +135,6 @@ it('draws the older stars the field gives up, at three limits', async () => {
   const places = 8;
   for (let e = 0; e < places; e++) {
     await breathe();
-    // The luck of a few giants averages out over places and seeds.
     const a = 2 * Math.PI * e / places, eye = [1.7346 * Math.cos(a), 1.7346 * Math.sin(a), .01 * (e % 3)];
     const near = new NearStars({ ...none, field: { ...none.field!, seed: 100 + e } });
     const shells = Array.from({ length: 60 }, (_, k) => {
@@ -213,7 +201,6 @@ it('shows the same star from anywhere, and lets none pop', () => {
   }
   console.log(`${here.out.size} stars at limit ${here.limit.toFixed(2)}; ${count} came in, the brightest at ${worst.toFixed(3)} of full`);
   expect(worst).toBeLessThan(.5);
-  // A picture 47 degrees across its corner, and a telescope: narrow, and deeper.
   for (const limit of [9, 10, 11]) {
     const t = performance.now(), wide = near.list({ eye: sun, ahead: [-1, 0, 0], half: .58, limit });
     console.log(`limit ${limit}, held to ${wide.limit.toFixed(2)}: ${wide.count} stars, ${near.older} of them older, lost ${near.lost.toExponential(1)}, ${(performance.now() - t).toFixed(0)} ms`);
@@ -222,14 +209,12 @@ it('shows the same star from anywhere, and lets none pop', () => {
   const deep = near.list({ eye: sun, ahead: [-1, 0, 0], half: .01, limit: 18 });
   console.log(`telescope: limit ${deep.limit}, ${deep.count} stars`);
   expect(near.lost).toBe(0);
-  // A pixel ten times finer has a hundredth of the sky, so five magnitudes more, whatever the limit is.
   expect(pictureLimit(4.76 ** 2, 1e-20)).toBeCloseTo(wholeSky(sun).limit + 5, 5);
 }, 120000);
 
 it('takes from the glow what the points bring, band by band', async () => {
   const none = { ...field, rows: new Float32Array(0) }, limit = 8.5;
   const luts = ([[.36, .44, .55], [.62, .75, .88], [1.2, 1.6, 2.2]] as const).map(um => compileBandLut({ ...makeDefaultObs(), surveyPreset: 'custom_lambda', bandIds: ['custom_r', 'custom_g', 'custom_b'], bandWavelengthsUm: [...um] } as never));
-  // The rule itself; what its 16 rows make of it is tested above.
   const rows = Array.from({ length: 45 }, (_, i) => ((i + .5) / 45) ** 2 * 2);
   const points = luts.map(() => [0, 0, 0]), spread = luts.map(() => [0, 0, 0]), glow = luts.map(() => [0, 0, 0]), whole = luts.map(({ lut }) => none.field!.kinds.map(k => { const w = [0, 0, 0]; for (let i = 0; i < k.length; i += 2) bandLight(lut, k[i]!, k[i + 1]!).forEach((v, c) => { w[c]! += 2 * v / k.length; }); return w; }));
   for (let e = 0; e < 24; e++) {
@@ -251,7 +236,6 @@ it('takes from the glow what the points bring, band by band', async () => {
   }
   const ratio = points.map((v, n) => v.map((x, c) => x / glow[n]![c]!));
   console.log('points over the glow they replace, .36 .44 .55 / .62 .75 .88 / 1.2 1.6 2.2 um:', ratio.map(v => v.map(x => x.toFixed(3)).join(' ')).join(' / '));
-  // The luck of the draw: a few giants hold much of the red light.
   const luck = spread.map((v, n) => v.map((x, c) => Math.sqrt(x) / glow[n]![c]!));
   console.log('luck of that draw:', luck.map(v => v.map(x => x.toFixed(3)).join(' ')).join(' / '));
   // At .36 um near young stars outshine what their glow has to give: a bound of nothing left, .04 over all.
@@ -262,6 +246,5 @@ it('keeps a copy of its stars for a sky read by direction, and asks once also wh
   vi.stubGlobal('Worker', class { postMessage(m: { view?: unknown }) { if (m.view) asked++; } terminate() {} set onmessage(f: (e: object) => void) { answer = f; } });
   const near = new NearGroups(ctx), view: NearView = { eye: [2.5, 0, 2.9], ahead: [1, 0, 0], half: Math.PI, limit: 11 }, reply = (count: number) => { answer({ data: { records: new Float32Array(count * STRIDE + 40).fill(3), count, limit: 11 } }); near.update(view, false); };
   near.copies = true; near.update(view, false); expect(asked).toBe(1); reply(0); expect(near.copy!.length).toBe(0); expect(near.pending).toBe(false); near.update(view, false); expect(asked).toBe(1);
-  // The list is still here: it need not be asked for again.
   near.copies = false; near.update(view, false); expect(near.copy).toBeNull(); near.copies = true; near.update(view, false); expect(near.copy!.length).toBe(0); expect(asked).toBe(1);
 });

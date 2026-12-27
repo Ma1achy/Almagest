@@ -1,19 +1,10 @@
-/**
- * How the first engine laid its dots (kernels/stipple.ts, model/variation.ts dotSprite), as a mode (`dots: 'first'`): a fixed number of marks for a galaxy, dealt by chance, where the galaxy
- * has its light and not how bright the picture shows it; old stars fine, young ones large and crisp, a drawn star among every few dots, knots and sparkles on the arms. Its numbers are kept;
- * the places are this engine's anchors, so its own galaxy, with its clumps and lanes, stays out.
- */
 import { unit } from '../placement/chance';
 
-/** Its page: 9500 marks for a galaxy, pen 2.4, stars mixed in at 0.6, sparkle 0.35 (core/params.ts, with core/page-overrides.ts). */
 export const FIRST = { marks: 9500, pen: .75 + .1 * 2.4, starMix: .6, sparkle: .35 } as const;
-/** How many marks of 9500 a galaxy gets: the old pictures have about 5,400 for a plain elliptical, and more for one whose light is partly its shells', which have dots of their own. */
 export const dealtTo = (p: { bulge: number; arms: number; tidalShells?: number }) => (p.tidalShells ?? 0) > .05 ? 12000 : p.bulge >= .8 && p.arms < .5 ? 5400 : FIRST.marks;
 const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const gauss = (n: number, lane: number) => Math.sqrt(-2 * Math.log(unit(n, lane))) * Math.cos(2 * Math.PI * unit(n, lane + 1));
-/** The sheet of dots as the first engine had it: sizes in pixels of its scans, 2.9 a point (tools/drawn/intake), where ours are in points. */
 export const firstDots = (m: { src: string[]; size: number[] }) => ({ src: m.src, size: m.size.map(v => 2.9 * v) });
-/** Width of a dot's ink from the measured size of its drawing (dotSprite). A sprite was laid out for a cell of 40, and its cells are 32. */
 export const dotWidth = (measured: number, k = 1) => 40 / 32 * Math.min(3.4, Math.max(1.9, 1.9 + .045 * Math.max(4, measured))) * FIRST.pen * k;
 
 /** `part`: 0 bulge, 1 halo, 2 bar, 3 ring, 4 disc; `young`: on an arm's young stars; `r`: radius in scale lengths. Size on a page of 800. `order`: its place among all, 0 to 1. */

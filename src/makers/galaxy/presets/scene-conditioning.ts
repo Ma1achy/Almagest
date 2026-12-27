@@ -1,9 +1,6 @@
 import { CONDITIONING } from './conditioning-ranges';
 import type { ProceduralGalaxyParams } from '../types';
 
-/** Level 1 controls from a model or a manually constructed scene edit.
- * All values are absolute. The existing scene retains its seed and pose.
- */
 export interface SceneConditioningV1 {
   version: 1;
   intrinsic: Partial<Pick<ProceduralGalaxyParams,

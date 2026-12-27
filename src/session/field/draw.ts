@@ -1,4 +1,4 @@
-import { at, convert, type Frame, type Vec3 } from '../../core/camera/frames';
+import { positionAt, convert, type Frame, type Vec3 } from '../../core/camera/frames';
 import { outward } from '../../engine/worlds/system/index';
 import { groundColour } from '../../engine/debug-picture/cells';
 import { SCREEN, Shape, type FlatScene } from '../../engine/debug-picture/scene';
@@ -6,7 +6,6 @@ import type { FieldPage } from '../../search/field/page';
 import { inkAt, reading, say, type FieldScale } from './scale';
 import type { FieldPointer } from './pointer';
 
-/** Where a page is drawn: in a frame, round a place of it, and how its field stands among the chosen. */
 export interface Stand {
   scene: FlatScene;
   frame: number;
@@ -16,7 +15,6 @@ export interface Stand {
   name: string;
   unit: string;
 }
-/** Heights drawn from a second field, on the scale of that field. */
 export interface Raise { page: FieldPage; scale: FieldScale }
 
 // source: a fifth of the half width lifts the field clearly and leaves the plane's shape
@@ -29,7 +27,6 @@ const lift = (raise: Raise | undefined, i: number) => {
   return value === null || value === undefined ? 0 : raise!.scale.share(value) - .5;
 };
 
-/** Cells of a square page of values: `place` puts node `i` in the frame. */
 export function cells(stand: Stand, page: FieldPage, place: (i: number) => Vec3) {
   const { scene, frame, scale, pointer } = stand, { side } = page;
   const points = Array.from({ length: side * side }, (_, i) => place(i));
@@ -44,7 +41,6 @@ export function cells(stand: Stand, page: FieldPage, place: (i: number) => Vec3)
   }
 }
 
-/** A slice square to the frame's third axis, or across it. `metres`: of one unit of the page's positions, in the frame's. */
 export function slice(stand: Stand, page: FieldPage, unitsPerPosition: number, across: boolean, sideStep: number, raise?: Raise) {
   const { positions, side } = page, mid = (side * side - 1) / 2;
   const centre = [0, 1, 2].map(k => positions[3 * mid + k]!);
@@ -57,12 +53,11 @@ export function slice(stand: Stand, page: FieldPage, unitsPerPosition: number, a
   });
 }
 
-/** A slice of the web, whose positions are places of the universe. */
 export function webSlice(stand: Stand, page: FieldPage, universe: Frame, sceneFrame: Frame, raise?: Raise) {
   const points: Vec3[] = [];
   for (let i = 0; i < page.values.length; i++) {
     const mpc = [0, 1, 2].map(k => page.positions[3 * i + k]!), cell = mpc.map(Math.floor) as Vec3;
-    points.push(convert(at(universe, mpc.map((x, k) => (x - cell[k]!) * universe.cellSize!) as Vec3, cell), sceneFrame).offset);
+    points.push(convert(positionAt(universe, mpc.map((x, k) => (x - cell[k]!) * universe.cellSize!) as Vec3, cell), sceneFrame).offset);
   }
   const half = Math.hypot(...points[page.side - 1]!.map((x, k) => x - points[0]![k]!)) / 2;
   cells(stand, page, i => [points[i]![0], points[i]![1], points[i]![2] + lift(raise, i) * LIFT * half]);
@@ -79,7 +74,6 @@ export function spaceSlice(stand: Stand, page: FieldPage, sideStep: number, rais
   });
 }
 
-/** An orbit or the middle lines of belts, coloured along the way. */
 export function lines(stand: Stand, page: FieldPage) {
   const { scene, frame, scale, pointer } = stand, count = page.values.length;
   const each = count / Math.max(1, page.ids.length);
@@ -95,7 +89,6 @@ export function lines(stand: Stand, page: FieldPage) {
   }
 }
 
-/** Marks of the regions, at their places in the disc; `unitsPerKpc`: scene units. */
 export function marks(stand: Stand, page: FieldPage, unitsPerKpc: number, sideStep: number) {
   const { scene, frame, scale, pointer } = stand;
   for (let i = 0; i < page.values.length; i++) {
@@ -107,7 +100,6 @@ export function marks(stand: Stand, page: FieldPage, unitsPerKpc: number, sideSt
   }
 }
 
-/** One number of a whole thing, written beside it: the `line`th of those written there. */
 export function beside(stand: Stand, page: FieldPage, line: number, radiusM: number) {
   const value = page.values.length ? reading(page, 0) : null;
   if (value === null) return;
@@ -117,7 +109,6 @@ export function beside(stand: Stand, page: FieldPage, line: number, radiusM: num
   stand.pointer.see(stand.scene, stand.frame, at, told(stand, value));
 }
 
-/** One face of a ball's own field, just over the ball; several fields stand side by side. */
 export function face(stand: Stand, page: FieldPage, radiusM: number, sideStep: number, raise?: Raise) {
   const place = (i: number) => {
     const r = radiusM * (1.002 + LIFT / 3 * lift(raise, i));
@@ -141,7 +132,6 @@ function ticks({ scene, frame, scale }: Stand, page: FieldPage, place: (i: numbe
   }
 }
 
-/** A patch of ground: coloured by the field where it has come, else as the ground itself. */
 export function patch(stand: Stand | undefined, scene: FlatScene, frame: number, points: Vec3[], level: number,
   page: FieldPage | undefined, raise: Raise | undefined) {
   const side = Math.sqrt(points.length) - 1;
@@ -169,14 +159,12 @@ export function outline(scene: FlatScene, frame: number, points: Vec3[]) {
   }
 }
 
-/** What the legend is written on, as the key of the cells is (engine/debug-picture/cells.ts). */
 export function backing(scene: FlatScene, widthPx: number, heightPx: number) {
   const a = [6, 6, 0] as const, b = [6 + widthPx, 6, 0] as const, c = [6 + widthPx, 6 + heightPx, 0] as const, d = [6, 6 + heightPx, 0] as const;
   scene.triangle(SCREEN, a, b, c, 0xff000000);
   scene.triangle(SCREEN, a, c, d, 0xff000000);
 }
 
-/** A square of one colour among the legend's words. */
 export function swatch(scene: FlatScene, x: number, y: number, colour: number) {
   scene.mark(SCREEN, x, y, 0, colour, 10, 10, Shape.square);
 }

@@ -27,7 +27,7 @@ export interface StarWindow extends Neighbourhood {
   edge: number;
   fx: number; fy: number; fz: number;
   bulge: number; scale: number; primary: boolean;
-  /** Share of a star at this distance from the eye that this level shows. */ coverage(distance: number): number;
+    coverage(distance: number): number;
 }
 
 export function starCells(camera: CameraState, ctx: GalaxyStructureContext, past: number, ahead = false) {

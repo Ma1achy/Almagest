@@ -2,7 +2,6 @@ import { deflateSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
 const T = new Int32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
 const crc = (b: Uint8Array) => { let c = -1; for (const x of b) c = T[(c ^ x) & 255]! ^ (c >>> 8); return (c ^ -1) >>> 0; };
-/** 8-bit RGB. */
 export function writePng(path: string, w: number, h: number, rgb: Uint8Array): void {
   const raw = Buffer.alloc(h * (w * 3 + 1));
   for (let y = 0; y < h; y++) raw.set(rgb.subarray(y * w * 3, (y + 1) * w * 3), y * (w * 3 + 1) + 1);

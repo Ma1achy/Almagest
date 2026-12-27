@@ -1,5 +1,5 @@
-import { chipTimes } from '../../../engine/debug-picture/time';
-import { shaders } from '../../../engine/gpu/pipelines';
+import { chipTimes } from '../../../engine/debug-picture/time.gpu';
+import { shaders } from '../../../engine/gpu/pipelines.gpu';
 import { frameRing, type Column } from '../../../engine/profile/frame-ring';
 import { spanLog } from '../../../engine/profile/span-log';
 import type { BareSession } from '../../../session/index';

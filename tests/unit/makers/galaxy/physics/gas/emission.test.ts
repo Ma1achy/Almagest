@@ -13,9 +13,6 @@ vi.mock('../../../../../../src/makers/galaxy/physics/galaxy-model', async origin
   ...await original<typeof import('../../../../../../src/makers/galaxy/physics/galaxy-model')>(), USE_GAS_FIELD: true,
 }));
 
-// Isolate cascade 0 with the local camera volume outside the galaxy.
-// Reproduce the voxel convolution, stencil, q² cutoff and fixed-point
-// saturation in splat-ext-volume.wgsl. G2 rotations are about z only.
 function cascade(f: Float32Array, extent: number) {
   const u = new Uint32Array(f.buffer, f.byteOffset, f.length);
   const dx = 2 * extent / 96, dz = 3.3 / 30;
@@ -101,8 +98,6 @@ it('leaves both progenitors on the G1 path and keeps cloud positions fixed on a 
 });
 
 // The old D1 fixtures pin empirical integrals at these pool boundaries.
-// With a physical catalogue the expected area follows from the mass,
-// independently of the number of resolved ranks.
 it.each([[128, .1], [1600, .6], [4600, .6], [7200, .6]] as const)(
   'conserves the physical column and heating with %i dust slots', (count, dust) => {
     const ctx = buildGalaxyStructureContext({ ...PRESETS.spiral, dust });

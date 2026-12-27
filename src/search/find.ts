@@ -1,7 +1,3 @@
-// Finds places by number, name or question. It makes nothing that is not needed: galaxies come from the catalogue in shells outwards, star
-// systems are made one star at a time from the nearest, and every search ends at a count and at a time.
-//
-// Which stars there are only the picture's star field knows. The page hands them over (`Look.stars`); the search is among those, and says so.
 import type { Sky } from '../universe/catalogue';
 import { lawsAt, nowIn, type Now } from '../universe/time/now';
 import type { StarPlace } from '../universe/address';
@@ -14,40 +10,34 @@ import { isNumber, numberOf, readNumber } from '../names/number';
 import type { Sight } from '../names/place/sights';
 import type { ProceduralGalaxyParams } from '../makers/galaxy/types';
 import { REAL } from '../names/saving/real';
-import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, worldKind, type GalaxyAt, type StarAt, type V3, type Where } from '../names/place/where';
+import { galaxyKey, starKey, compareStars, soundStar, starKind, isAddress, worldKind, type GalaxyAt, type StarAt, type Vector3, type Where } from '../names/place/where';
 import { read, type Order, type Question } from './ask';
 export { starKind };
 
-export interface Hit { ringed?: true; moons?: number; earths?: number; kelvin?: number; name: string; full: string; /** As one reads it out; null in a built-in scene. */ number: string | null; kind: string; /** pc from the eye, or null where it is not known. */ distance: number | null; where: Where }
-/** Something the page should say beside the results. */
+export interface Hit { ringed?: true; moons?: number; earths?: number; kelvin?: number; name: string; full: string;   number: string | null; kind: string; /** pc from the eye, or null where it is not known. */ distance: number | null; where: Where }
 export interface Told { note: string }
-/** How many of each kind, and among how many stars or galaxies. */
 export interface Count { counts: number[]; of: number }
 export interface SceneEntry { id: string; label: string; seed: number }
-/** Where one is, and what is at hand. */
 export interface Look {
   now?: Now;
-  galaxy: GalaxyAt; /** Of the eye in the universe, where the scene has a place there. */ place?: Place;
-  /** Eye in the galaxy, scene units, and pc a unit. */ at: V3; unitPc: number; /** What the universe has beside its seed; none and ours when left out. */ how?: Common;
-  /** Stars of the picture's star field: any order. */ stars: StarAt[];
-  /** The star one is at. */ star?: StarAt; /** The nebulae of the galaxy one is in (names/place/sights.ts): only the page knows them. */ sights?: readonly Sight[]; /** Of a scene that is no record of the catalogue: its values, so that stars out of the picture can be found too. */ params?: ProceduralGalaxyParams;
+  galaxy: GalaxyAt;   place?: Place;
+  /** Eye in the galaxy, scene units, and pc a unit. */ at: Vector3; unitPc: number;   how?: Common;
+    stars: StarAt[];
+    star?: StarAt;   sights?: readonly Sight[];   params?: ProceduralGalaxyParams;
 }
-export interface AskOptions { /** Results. */ max?: number; /** ms in all. */ time?: number; signal?: AbortSignal }
+export interface AskOptions {   max?: number;   time?: number; signal?: AbortSignal }
 /** What one question may cost: stars whose systems are made, galaxies looked at one by one, Mpc looked out to. */
 export const LIMITS = { results: 100, systems: 2000, galaxies: 1500, reach: 64, stars: 20000, time: 10000, scenes: 2000 } as const;
 
 const len = (v: readonly number[]) => Math.hypot(...v), within = (v: number, r?: [number, number]) => !r || (v >= r[0] && v <= r[1]);
-/** `ofStar` of session/star-systems/system.ts: what a star's system is made from. */
 export const specOf = (s: StarAt) => ({ seed: s.seed, mass: 1, light: s.light, age: s.age, metals: s.metals, ...s.elements && { elements: s.elements }, ...(s.dead ? { dead: s.dead } : {}), ...(s.crowd !== undefined ? { crowd: s.crowd } : {}) });
 
-/** Stars that are not at hand, by their address (far.ts). */
 export type Far = (g: Address, p: StarPlace, how: Common, now: Now) => Promise<StarAt | null>;
 
 export class Finder {
   readonly namer: Namer;
   look: Look | null = null; private scenes: SceneEntry[] = [];
   private readonly made = new Map<string, StarSystem>();
-  /** The star asked for last that was not at hand. */
   private far: { key: string; star: StarAt | null } | null = null;
   constructor(readonly sky: Pick<Sky, 'hosts' | 'around' | 'recordNow'> | null, readonly seed = 1, private readonly farther?: Far) { this.namer = new Namer(sky, seed); }
   get now() { return this.look?.now ?? nowIn(this.look?.how ?? NONE); }
@@ -55,7 +45,6 @@ export class Finder {
   move(l: Look) {
     if (!sameLaws(l.how ?? NONE, this.look?.how ?? NONE)) this.made.clear();
     const dist = (s: StarAt) => len(s.at.map((x, i) => x - l.at[i]!));
-    // The nearest are kept, in order.
     this.look = { ...l, stars: l.stars.filter(soundStar).map(s => [dist(s), s] as const).sort((a, b) => a[0] - b[0] || compareStars(a[1], b[1])).slice(0, LIMITS.stars).map(x => x[1]) };
   }
   system(s: StarAt, galaxy = this.look?.galaxy): StarSystem {
@@ -67,7 +56,6 @@ export class Finder {
   }
   away(s: StarAt) { const l = this.look!; return len(s.at.map((x, i) => x - l.at[i]!)) * l.unitPc; }
 
-  /** What stands at an address, with its name. Null if there is nothing. */
   about(w: Where): Hit | null {
     const here = this.look, same = here && galaxyKey(here.galaxy) === galaxyKey(w.galaxy);
     if (!w.star) {
@@ -87,7 +75,6 @@ export class Finder {
 
   async *ask(text: string, o: AskOptions = {}): AsyncGenerator<Hit | Told> {
     const max = Math.min(LIMITS.results, Math.max(1, Math.floor(o.max ?? 20))), end = o.time === undefined ? Infinity : performance.now() + Math.min(LIMITS.time, Math.max(1, o.time)), seen = new Set<string>();
-    // Only a star's number asks for stars that are not at hand.
     const asked = this.farther && isNumber(text) ? readNumber(text) : null;
     if (asked && 'galaxy' in asked && asked.star && !this.atHandAs(asked.galaxy, asked.star)) this.far = { key: JSON.stringify([asked.galaxy, asked.star]), star: await this.farther!(asked.galaxy, asked.star, this.look?.how ?? NONE, this.now).catch(() => null) };
     if (o.signal?.aborted) return;
@@ -106,10 +93,6 @@ export class Finder {
     if (late) yield { note: 'Stopped after ' + Math.round((o.time ?? LIMITS.time) / 1000) + ' s' };
     else if (!sent) yield { note: 'Nothing found' };
   }
-  /**
-   * How many there are of each kind of thing asked for: worlds among the nearest stars at hand, galaxies among the nearest of the catalogue, out to where
-   * a question looks first. `of`: what was looked at, stars or galaxies. Null where nothing can be counted, or when told to stop.
-   */
   async count(texts: readonly string[], signal?: AbortSignal): Promise<Count | null> {
     const asked = texts.map(t => read(t).question), of = asked[0]?.aim.of; if (!of || asked.some(q => !q || (q.aim.of === 'galaxy') !== (of === 'galaxy'))) return null;
     const counts = asked.map(() => 0); let n = 0, rested = performance.now();
@@ -128,7 +111,6 @@ export class Finder {
     }
     return n && !signal?.aborted ? { counts, of: n } : null;
   }
-  /** The star one is at, then the others, nearest first. */
   atHand(): StarAt[] { const l = this.look; return l ? [...l.star ? [l.star] : [], ...l.stars] : []; }
   /** Galaxies round a place, the nearest first: out to `r` Mpc, of haloes from `least` Suns. */
   haloes(from: Place, r: number, least: number): { address: Address; d: number }[] {
@@ -136,7 +118,6 @@ export class Finder {
     return Array.from({ length: e.count }, (_, i) => ({ i, d: len([0, 1, 2].map(a => (v.getInt32(i * 64 + 4 * a, true) - from.cell[a]!) + e.offset[3 * i + a]! - from.offset[a]! / 1e6)) })).filter(x => x.d <= r).sort((a, b) => a.d - b.d)
       .map(({ i, d }) => ({ d, address: { level: e.address[7 * i]!, cell: [e.address[7 * i + 1]!, e.address[7 * i + 2]!, e.address[7 * i + 3]!], path: [...e.address.subarray(7 * i + 4, 7 * i + 7)].filter(x => x >= 0) } }));
   }
-  /** Results in order; null is a chance to rest. */
   private *run(text: string): Generator<Hit | Told | null> {
     const t = text.slice(0, 200).trim();
     if (!t) return;
@@ -162,24 +143,20 @@ export class Finder {
     const parts = t.split(/\s*,\s*/).map(p => p.trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 8), low = parts.map(p => p.toLowerCase().replace(/^the /, '')), l = this.look, first = low[0];
     if (!first || parts.some(p => p.length > 60)) return;
     const fits = (n: string) => { const x = n.toLowerCase(); return x === first ? 2 : first.length > 2 && x.startsWith(first) ? 1 : 0; };
-    // Scenes and real things, whole names before half ones.
     const scenes = this.scenes.map(s => ({ s, f: Math.max(fits(s.label), fits(s.id), ...(REAL.find(r => r.scene === s.id)?.names ?? []).map(n => fits(n.replace(/^the /i, '')))) })).filter(x => x.f).sort((a, b) => b.f - a.f);
     for (const { s } of scenes) { const h = this.about({ galaxy: { scene: s.id, seed: s.seed } }); if (h) yield h; }
     yield null;
     if (l) {
       const own = this.namer.name({ galaxy: l.galaxy }), tail = own?.full.toLowerCase().split(', ') ?? [], outer = low.slice(1), inside = (names: string[]) => outer.every(p => names.includes(p));
-      // The bodies of the star one is at, then the stars in view, nearest first.
       if (l.star) for (const [id, n] of this.namer.bodyNames(l.galaxy, l.star, this.system(l.star))) if (fits(n) && inside([...tail, this.namer.starWord(l.galaxy, l.star).toLowerCase()])) { const h = this.about({ galaxy: l.galaxy, star: l.star, body: id }); if (h) yield h; }
       for (const [i, s] of l.stars.entries()) {
         if (i % 200 === 0) yield null;
         const w = this.namer.starWord(l.galaxy, s);
         if (fits(w) && inside(tail)) { const h = this.about({ galaxy: l.galaxy, star: s }); if (h) yield h; }
-        // `planet, star`: only a star that is named is looked into.
         else if (outer[0] === w.toLowerCase() && outer.slice(1).every(p => tail.includes(p))) for (const [id, n] of this.namer.bodyNames(l.galaxy, s, this.system(s))) if (fits(n)) { const h = this.about({ galaxy: l.galaxy, star: s, body: id }); if (h) yield h; }
       }
     }
     yield null;
-    // A galaxy of the catalogue: `Galaxy, Region`, `Companion, Galaxy, Region`; without its region, only in the region one is in.
     if (!this.sky) return;
     const named = parts.length > 1 ? this.namer.regionOf(parts[parts.length - 1]!) : null, region = named ?? (l && isAddress(l.galaxy) ? this.namer.regionOfGalaxy(l.galaxy) : null);
     if (!region) return;
@@ -195,7 +172,6 @@ export class Finder {
     const done = new Set<string>(), all: { value: number; hit: Hit }[] = [];
     let looked = 0;
     for (let r = Math.min(near ? 2 : 16, reach); ; r = Math.min(2 * r, near ? reach : Math.min(reach, 16))) {
-      // Small haloes only near by: they are most of what there is.
       const rows = this.haloes(from, r, r <= 4 ? 1e10 : r <= 16 ? 1e11 : 1e12);
       yield null;
       for (const { address: a, d } of rows) {
@@ -209,7 +185,6 @@ export class Finder {
         const hit = this.about({ galaxy: a });
         if (!hit) continue;
         if (near) { yield hit; continue; }
-        // Bright is as seen from here, the rest by stars.
         const light = g.seen.r / Math.max(d, 1e-3) ** 2;
         all.push({ value: q.order === 'bright' ? light : q.order === 'faint' ? -light : q.order === 'small' || q.order === 'light' ? -g.stars : g.stars, hit });
       }
@@ -241,7 +216,6 @@ export class Finder {
     yield* this.ordered(all);
     yield { note: `Among the ${Math.min(n, LIMITS.systems, stars.length)} nearest stars at hand` };
   }
-  /** Worth of a body for the order asked, or null if it is not what is asked for. */
   private fits(q: Question, b: Body, s: StarSystem): number | null {
     const a = q.aim, star = a.of === 'star', mass = b.mass / (star ? SUN_KG : EARTH_KG), radius = b.radius / (star ? SUN_M : EARTH_M), kelvin = star ? b.temperature : b.warmth;
     if (a.of === 'galaxy') return null;

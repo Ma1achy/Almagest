@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultCamera } from '../../../../src/core/camera/state';
 import { DEBUG } from '../../../../src/engine/config/debug-overlay';
-import { FlatHost, FlatScene } from '../../../../src/engine/debug-picture/pass';
-import { selectView } from '../../../../src/engine/view-choice';
+import { FlatHost, FlatScene } from '../../../../src/engine/debug-picture/pass.gpu';
+import { selectView } from '../../../../src/engine/views/view-choice';
 import { BareLook } from '../../../../src/session/views/index';
-import { freshViewing } from '../../../../src/session/bare/look-words';
+import { freshViewing } from '../../../../src/session/views/words';
 import type { BareSession } from '../../../../src/session/index';
 import { flightFrames } from '../../../../src/universe/time/scene-frames';
 import { simulated } from '../device';

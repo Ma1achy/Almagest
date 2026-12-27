@@ -26,8 +26,6 @@ export class Disc {
       ({ gm: G * mass * m, a: rd * [a1, a2, a3][i]! }));
   }
 
-  // The exponential is the catalogue and pressure target. Only gravity
-  // needs the MN approximation, whose power-law tail would bias outer counts.
   surfaceDensity(r: number): number {
     return this.mass * Math.exp(-r / this.rd) / (2 * Math.PI * this.rd ** 2);
   }
@@ -59,14 +57,11 @@ export class Disc {
   }
 }
 
-// Smooth m=2 quadrupole, regular at the centre and falling as R^-3.
 export function bar(r: number, angle: number, length: number, amplitude: number): number {
   const x = r / length;
   return -amplitude * x * x * (2 / (1 + x * x)) ** 2.5 * Math.cos(2 * angle);
 }
 
-// Lin–Shu logarithmic phase. The envelope peaks at 2 Rd, so the peak
-// radial force there is exactly 'strength' times the axisymmetric force.
 export function spiral(x: number, angle: number, arms: number, tanPitch: number,
   strength: number, v2: number): number {
   if (x === 0) return 0;

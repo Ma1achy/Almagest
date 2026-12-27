@@ -2,19 +2,14 @@
  * How strong the hidden mark may be at each place. Marker and reader share this law: the reader weighs each place by what it
  * should hold there. Values are levels of 0 to 255 as stored.
  */
-/** Root mean square of the brightness mark where nothing hides it. */
 export const FLAT_Y = .4;
-/** The same for the blue-yellow mark, in Cb: the eye is nearly blind to fine blue. */
 export const FLAT_C = 1.3;
-/** Share of the picture's own fine contrast that the mark may add. */
 export const MASK_Y = .15, MASK_C = .1;
 export const MOST_Y = 5, MOST_C = 5;
-/** Dark places: less light to hide in, and screens show steps there. */
 export const dark = (level: number) => level < 48 ? .55 + .45 * level / 48 : 1;
 export const strengthY = (level: number, busy: number) => Math.min(MOST_Y, FLAT_Y * dark(level) + MASK_Y * busy);
 export const strengthC = (level: number, busy: number) => Math.min(MOST_C, FLAT_C * dark(level) + MASK_C * busy);
 
-/** Mean over a square of 2 r + 1, the edge repeated by leaving out what is outside. */
 export function box(src: Float32Array, w: number, h: number, r: number): Float32Array {
   const mid = new Float32Array(src.length), out = new Float32Array(src.length);
   for (let y = 0; y < h; y++) {
@@ -35,10 +30,6 @@ export function box(src: Float32Array, w: number, h: number, r: number): Float32
   }
   return out;
 }
-/**
- * Fine contrast (standard deviation) near each cell, taken as the least of the four sides, so that the quiet side of an edge
- * and the sky round a star count as quiet. `more`: variance inside the cells, or nothing.
- */
 export function busyness(level: Float32Array, w: number, h: number, wide: number, more?: Float32Array): Float32Array {
   const low = box(level, w, h, wide), v = new Float32Array(level.length);
   for (let i = 0; i < v.length; i++) { const d = level[i]! - low[i]!; v[i] = d * d + (more ? .5 * more[i]! : 0); }

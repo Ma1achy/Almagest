@@ -1,9 +1,3 @@
-/**
- * Ink and chalk over a finished picture of the engine's, on the processor, with a count of the marks: number, size and where they lie.
- * node tools/drawn/run.mjs tools/drawn/over.ts PICTURE.png SCENARIO OUT.png [MODE] [plain] [incl az] [scans|grown] [light|first] [slip|on] [arms|whole|envelope|-] [trail|cosmic|ghost|-] [deep field 0-1] [first]
- * The last `first`: opened as a drawing: the first engine's own page of the scene, at its framing.
- * `plain`: the light of the picture as it is, without the key the paints work from. `light`: the picture is the keyed light itself.
- */
 import { drawnScene } from '../../src/engine/drawn/placement/anchors';
 import { drawPoints, keyedLight, penOf, type Drawings } from '../../src/engine/drawn/draw';
 import { FirstSky, type FirstSheets } from '../../src/engine/drawn/lines/galaxy/scene';
@@ -18,7 +12,7 @@ import { setHand } from '../../src/engine/drawn/hand';
 import { InkPage } from '../../src/engine/drawn/page';
 import { keyed } from '../../src/engine/drawn/marks/paint';
 import { MODES, compose, toothOf, type ModeId } from '../../src/engine/drawn/marks/paper';
-import { DRAWN, drawnUniform } from '../../src/engine/drawn/paint/stage';
+import { DRAWN, drawnUniform } from '../../src/engine/drawn/records';
 import { generateProceduralSplats } from '../../src/makers/galaxy/presets/procedural/index';
 import { cameraEye, defaultCamera, projectPoint3DToScreen } from '../../src/core/camera/state';
 import { findScenario } from '../../src/makers/galaxy/presets';

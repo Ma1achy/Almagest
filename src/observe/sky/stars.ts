@@ -1,14 +1,13 @@
-/** The stars: 8785 real ones down to V 6.5 (Hipparcos, already in the engine), and fainter ones as numbers. */
-import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from '../../generated/hipparcos-data';
+import { HIPPARCOS_COUNT, HIPPARCOS_DATA } from '../../generated/hipparcos-data.gen';
 import { meanExtinctionV } from '../../makers/galaxy/scene/stellar/solar-neighbourhood';
 import { clamp, dex, log10 } from '../light';
 import { Chance, seedOf } from '../chance';
 import { fromGalactic, toGalactic, type Equatorial } from './ephemeris';
 import { starlightS10 } from './night';
 
-export interface Star extends Equatorial { v: number; bv: number; /** Not in any catalogue: made up in the right number. */ madeUp?: true }
+export interface Star extends Equatorial { v: number; bv: number;   madeUp?: true }
 let real: Star[] | undefined;
-/** Undoes tools/stars/hipparcos.py: V and B - V as seen, place of J2000. Brightest first. */
+// source: tools/stars/hipparcos.py (J2000)
 export function realStars(): readonly Star[] {
   if (real) return real;
   const bytes = Uint8Array.from(atob(HIPPARCOS_DATA), c => c.charCodeAt(0)), a = new Float32Array(bytes.buffer, 0, HIPPARCOS_COUNT * 5);
@@ -29,15 +28,13 @@ export function log10Stars(v: number) {
   const [a, lo] = COUNTS[i - 1]!, [b, hi] = COUNTS[i]!;
   return lo + (hi - lo) * (v - a) / (b - a);
 }
-/** Mean of the Pioneer map over the whole sky, S10 blue. */
+// source: Pioneer 10 all-sky mean (S10 blue)
 const MEAN_LIGHT = 86;
-/** Stars a square degree brighter than V toward a direction: the whole sky's number shared by how bright the faint sky is there. Bright
- * stars lie more evenly than faint ones. OURS. */
+// source: ESTIMATE, scaled from Pioneer 10 background
 export function starsPerDegree(v: number, lDeg: number, bDeg: number) {
   const light = Math.max(5, starlightS10(lDeg, bDeg)[0]) / MEAN_LIGHT, lean = clamp(.25 + .055 * (v - 5), .2, .85);
   return dex(log10Stars(v)) / 41253 * Math.pow(light, lean) * EVEN(lean);
 }
-/** Keeps the whole sky's number whatever the lean. */
 const even = new Map<number, number>();
 const EVEN = (lean: number) => {
   const key = Math.round(lean * 200);
@@ -49,8 +46,6 @@ const EVEN = (lean: number) => {
   }
   return k;
 };
-/** Made-up stars from V `from` to `to` in a circle on the sky: right numbers and colours, wrong places. Cells of a degree, so that a star
- * stays where it is whatever the picture's frame. */
 export function madeUpStars(centre: Equatorial, radiusDeg: number, from: number, to: number, seed = 1): Star[] {
   const out: Star[] = [], c = Math.cos(radiusDeg * Math.PI / 180), rad = Math.PI / 180;
   const cd = Math.cos(centre.decDeg * rad), sd = Math.sin(centre.decDeg * rad);

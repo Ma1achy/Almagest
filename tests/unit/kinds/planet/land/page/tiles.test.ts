@@ -6,7 +6,7 @@ import { cross, unit } from '../../../../../../src/makers/land/noise';
 import { makePage } from '../../../../../../src/kinds/planet/land/page/index';
 import { groundHeight, world } from '../../../../../../src/kinds/planet/land/ground/relief';
 import { ENTRIES, FADE, PROBES, PageTable, hashName, nameWord, type PageName } from '../../../../../../src/kinds/planet/land/page/table';
-import type { V3 } from '../../../../../../src/core/light/sunlight';
+import type { Vector3 } from '../../../../../../src/core/light/sunlight';
 import landWgsl from '../../../../../../src/kinds/planet/land/page/land.wgsl?raw';
 
 const MARS = 3389.5, dice = (seed: number) => () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
@@ -72,10 +72,10 @@ it('brings pages in and out without a step, also when they turn back half way, a
   expect(t.shown(again)).toBeCloseTo(0, 9); t.settle(); expect(t.shown(again)).toBe(1);
 });
 
-function eye(at: V3, radiusKm: number, hKm: number, below: number, fovDeg = 60, w = 3024, h = 1890): GroundView {
-  const n = unit(at), east = unit(cross(Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], n)), c = Math.cos(below), s = Math.sin(below), back = n.map((x, k) => x * s - east[k]! * c) as V3;
-  const right = unit(cross(n, back)), down = unit(cross(back, right)).map(x => -x) as V3;
-  return { eye: n.map(x => x * (radiusKm + hKm)) as V3, axes: [right, down, back], focalPx: h / 2 / Math.tan(fovDeg * Math.PI / 360), widthPx: w, heightPx: h };
+function eye(at: Vector3, radiusKm: number, hKm: number, below: number, fovDeg = 60, w = 3024, h = 1890): GroundView {
+  const n = unit(at), east = unit(cross(Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], n)), c = Math.cos(below), s = Math.sin(below), back = n.map((x, k) => x * s - east[k]! * c) as Vector3;
+  const right = unit(cross(n, back)), down = unit(cross(back, right)).map(x => -x) as Vector3;
+  return { eye: n.map(x => x * (radiusKm + hKm)) as Vector3, axes: [right, down, back], focalPx: h / 2 / Math.tan(fovDeg * Math.PI / 360), widthPx: w, heightPx: h };
 }
 const flat = (n: number) => ({ low: new Float32Array(n).fill(-0.001), high: new Float32Array(n).fill(0.001) });
 function settled(t: PageTable, ball: number, R: number, v: GroundView, picture: { n: number }, finest?: number) {
@@ -96,7 +96,7 @@ function settled(t: PageTable, ball: number, R: number, v: GroundView, picture: 
 }
 
 it('holds what a picture reads at any depth in the same store, on a world and its moon', () => {
-  const t = new PageTable(3600), picture = { n: 0 }, rows: string[] = [], at: V3 = [0.31, -0.52, 0.79];
+  const t = new PageTable(3600), picture = { n: 0 }, rows: string[] = [], at: Vector3 = [0.31, -0.52, 0.79];
   for (const [what, ball, R, h, below, fov] of [['orbit', 0, MARS, 400, 0.6, 60], ['whole globe', 0, MARS, 9000, 1.57, 60], ['10 km', 0, MARS, 10, 0.25, 60], ['1 km', 0, MARS, 1, 0.1, 60], ['10 m', 0, MARS, 0.01, 0.1, 60],
     ['2 m, down', 0, MARS, 0.002, 1.2, 60], ['1 cm', 0, MARS, 1e-5, 0.1, 60], ['moon, 2 m', 1, 1737.4, 0.002, 0.1, 60], ['telescope from orbit', 0, MARS, 400, 1.4, 0.5]] as const) {
     const v = eye(at, R, h, below, fov), { asked, px } = settled(t, ball, R, v, picture), deepest = Math.max(...asked.map(a => a.name.level));

@@ -1,4 +1,3 @@
-/** A .hot file's frame allocates nothing: each is run 1000 times after a warm start and the heap compared, in a node of its own. */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

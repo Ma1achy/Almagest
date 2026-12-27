@@ -1,6 +1,4 @@
-//! Paths of light through a small scene. Millimetres. The sun is met directly at every turn, the sky by the paths that leave.
 use crate::{bvh::*, geo::*, look::*, m::*, wing::Paint};
-/// One placed model, seen by the share a..b of the shutter's time.
 pub struct Inst { pub model: u32, pub to: M, pub inv: M, pub a: f32, pub b: f32, pub tint: V }
 #[derive(Default)] pub struct Scene { pub skins: Vec<Skin>, pub wings: Vec<Paint>, pub models: Vec<Model>, pub inst: Vec<Inst>, b: Option<Bvh>, clear: Vec<bool>, pub band: Option<Band> }
 #[derive(Clone, Copy)] pub struct Hit { pub t: f32, pub inst: u32, pub id: u32, pub rod: bool, pub u: f32, pub v: f32 }
@@ -12,7 +10,6 @@ impl Scene {
     pub fn seal(&mut self) { let bx: Vec<Box3> = self.inst.iter().map(|i| { let q = &self.models[i.model as usize].all; let mut o = Box3::NONE; if q.a.0 > q.b.0 { return Box3 { a: O, b: O }; } for k in 0..8 { o.pt(i.to.pt(V(if k & 1 > 0 { q.a.0 } else { q.b.0 }, if k & 2 > 0 { q.a.1 } else { q.b.1 }, if k & 4 > 0 { q.a.2 } else { q.b.2 }))); } o }).collect(); self.b = Some(Bvh::new(&bx, 1)); self.clear = self.skins.iter().map(|s| s.pass.v(Band::Eye).max3() > 0.0 || s.glass).collect(); }
     pub fn tris(&self) -> (usize, usize) { (self.inst.iter().map(|i| self.models[i.model as usize].f.len()).sum(), self.inst.iter().map(|i| self.models[i.model as usize].rod.len()).sum()) }
     fn thin(&self, m: u32) -> V { let s = &self.skins[m as usize]; if s.glass { V::all(0.9) } else { s.pass.v(self.band.unwrap_or(Band::Eye)) * 0.88 } }
-    /// Nearest hit; or with ANY, how much light gets through (in `veil`), None when some does.
     pub fn trace<const ANY: bool>(&self, o: V, d: V, tmin: f32, tmax: f32, xi: f32, veil: &mut V) -> Option<Hit> {
         let mut best: Option<Hit> = None; let mut far = tmax; let top = self.b.as_ref().unwrap();
         top.walk(o, d, tmin, &mut far, |ii, _, far| { let iid = top.order[ii]; let i = &self.inst[iid as usize]; if xi < i.a || xi >= i.b { return false; } let m = &self.models[i.model as usize]; let (o, d) = (i.inv.pt(o), i.inv.dir(d));
@@ -23,5 +20,5 @@ impl Scene {
 }
 /// A tapering rod seen from the side: way along the ray, place along the rod, place across it -1..1.
 #[inline(always)] fn rod(s: &Rod, o: V, d: V) -> Option<(f32, f32, f32)> { let e = s.b - s.a; let w = o - s.a; let (dd, de, ee, dw, ew) = (d.dot(d), d.dot(e), e.dot(e), d.dot(w), e.dot(w)); let q = dd * ee - de * de; let mut u = if q > 1e-12 * dd * ee { (dd * ew - de * dw) / q } else { 0.5 }; u = u.max(0.0).min(1.0); let t = (de * u - dw) / dd; let g = w + d * t - e * u; let r = s.ra + (s.rb - s.ra) * u; let l2 = g.dot(g); if l2 > r * r { return None; } let l = l2.sqrt(); let side = if g.dot(e.cross(d)) > 0.0 { 1.0 } else { -1.0 }; Some((t - (r * r - l2).sqrt() / dd.sqrt(), u, side * l / r.max(1e-12))) }
-#[derive(Clone, Debug)] pub struct View { pub eye: V, pub look: V, /** Width of the view, degrees. */ pub fov: f32, /** Radius of the lens opening, mm, and way to the sharp plane. */ pub lens: f32, pub focus: f32, pub size: [usize; 2], pub spp: usize, pub bounces: usize, pub clamp: f32, pub seed: u64, /** Share of light lost to mist a mm, and its forward lean. */ pub mist: f32, pub lean: f32, pub crop: Option<[f32; 4]>, /** One grey for all and no sun: the form alone. */ pub grey: bool, /** Flat background light instead of a sky. */ pub back: Option<V>, pub up: V, /** Blades of the opening; 0 round. */ pub blades: u32, /** Only the outline: whatever is met is black. */ pub black: bool }
+#[derive(Clone, Debug)] pub struct View { pub eye: V, pub look: V, /** Width of the view, degrees. */ pub fov: f32, /** Radius of the lens opening, mm, and way to the sharp plane. */ pub lens: f32, pub focus: f32, pub size: [usize; 2], pub spp: usize, pub bounces: usize, pub clamp: f32, pub seed: u64, /** Share of light lost to mist a mm, and its forward lean. */ pub mist: f32, pub lean: f32, pub crop: Option<[f32; 4]>,   pub grey: bool,   pub back: Option<V>, pub up: V,   pub blades: u32,   pub black: bool }
 impl Default for View { fn default() -> View { View { eye: V(0.0, -100.0, 20.0), look: O, fov: 20.0, lens: 0.0, focus: 100.0, size: [1600, 1067], spp: 64, bounces: 10, clamp: 12.0, seed: 1, mist: 0.0, lean: 0.75, crop: None, grey: false, back: None, up: Z, blades: 0, black: false } } }

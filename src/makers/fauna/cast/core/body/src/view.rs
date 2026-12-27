@@ -1,11 +1,9 @@
-//! Grey pictures of a body for checking its shape: soft light from above, one low sun, no colour, no coat.
 use crate::{bvh::*, m::*, par};
 pub struct Solid { b: Bvh, tri: Vec<[V; 3]>, nrm: Vec<[V; 3]>, tone: Vec<V> }
 impl Solid {
     pub fn new(ms: &[(&[V], &[V], &[[u32; 3]], V)]) -> Solid { let (mut tri, mut nrm, mut tone) = (vec![], vec![], vec![]); for (p, n, t, c) in ms { for k in t.iter() { tri.push([p[k[0] as usize], p[k[1] as usize], p[k[2] as usize]]); nrm.push([n[k[0] as usize], n[k[1] as usize], n[k[2] as usize]]); tone.push(*c); } } let bx: Vec<Box3> = tri.iter().map(|t| { let mut b = Box3::NONE; for &p in t { b.pt(p); } b }).collect(); let b = Bvh::new(&bx, 4); Solid { tri: b.order.iter().map(|&i| tri[i as usize]).collect(), nrm: b.order.iter().map(|&i| nrm[i as usize]).collect(), tone: b.order.iter().map(|&i| tone[i as usize]).collect(), b } }
     pub fn hit(&self, o: V, d: V, any: bool, mut far: f32) -> Option<(f32, usize, f32, f32)> { let mut best = None; self.b.walk(o, d, 1e-4, &mut far, |f, n, far| { for k in f..f + n { let t = &self.tri[k]; let (e, g) = (t[1] - t[0], t[2] - t[0]); let p = d.cross(g); let det = e.dot(p); if det == 0.0 { continue; } let iv = 1.0 / det; let s = o - t[0]; let u = s.dot(p) * iv; if !(u >= 0.0 && u <= 1.0) { continue; } let c = s.cross(e); let v = d.dot(c) * iv; if !(v >= 0.0 && u + v <= 1.0) { continue; } let q = g.dot(c) * iv; if q > 1e-4 && q < *far { *far = q; best = Some((q, k, u, v)); if any { return true; } } } false }); best }
 }
-/// Where the eye stands. `flat` pictures have no perspective: `tall` metres high.
 #[derive(Clone, Copy)] pub struct Cam { pub at: V, pub to: V, pub flat: bool, pub tall: f32, pub w: usize, pub h: usize, pub sun: V, pub ground: bool }
 pub fn draw(s: &Solid, c: &Cam, spp: usize) -> Vec<u8> {
     let f = (c.to - c.at).unit(); let r = f.cross(if f.2.abs() > 0.99 { V(1.0, 0.0, 0.0) } else { V(0.0, 0.0, 1.0) }).unit(); let u = r.cross(f); let sun = c.sun.unit(); let (w, h) = (c.w, c.h); let dist = (c.to - c.at).len(); let sky = |d: V| 0.42 + 0.38 * d.2;

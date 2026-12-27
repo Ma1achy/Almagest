@@ -1,4 +1,3 @@
-//! What a worker of the page calls: the same questions as ../../core/src/door.rs, and two more, for a piece of rock wall and for the things of the wood (things.rs). Place 0 is the valley, 1 the beech wood. One answer is held until the next question; `at` and `size` say where it lies, in words.
 use crate::{contact::*, m::*, noise::*, stone::*, things, valley::*, wood::Wood};
 use std::collections::HashMap;
 /// Shapes for each kind of rock and variants of each size, as ../../core.ts counts them; sizes by width: over 1.2 m, 0.25 m, 5 cm, and finer.
@@ -12,7 +11,6 @@ fn wood() -> &'static mut Wood { let s = unsafe { &mut *std::ptr::addr_of_mut!(W
 #[no_mangle] pub extern "C" fn at() -> *const u32 { unsafe { (*std::ptr::addr_of!(HELD)).as_ptr() } }
 #[no_mangle] pub extern "C" fn size() -> usize { unsafe { (*std::ptr::addr_of!(HELD)).len() } }
 #[no_mangle] pub extern "C" fn room(n: usize) -> *mut f32 { let r = room_(); r.resize(n, 0.0); r.as_mut_ptr() }
-/// The mountain behind a wall's face, for the pages: their shadow and horizon must know it. In plan, cells of `g` m: the lowest height that the face, or the hill behind its crest, has in a cell and those round it. So it is never before the face, which is drawn as a thing.
 struct Mass { g: f32, x0: f32, y0: f32, nx: usize, ny: usize, z: Vec<f32> }
 const NONE: f32 = -1e9;
 impl Mass {
@@ -25,22 +23,19 @@ impl Mass {
     fn at(&self, x: f32, y: f32) -> f32 { let (u, v) = ((x - self.x0) / self.g - 0.5, (y - self.y0) / self.g - 0.5); if u < 0.0 || v < 0.0 || u >= self.nx as f32 - 1.0 || v >= self.ny as f32 - 1.0 { return NONE; } let (i, j) = (u as usize, v as usize); let (a, b) = (u - i as f32, v - j as f32); let q = |i: usize, j: usize| self.z[j * self.nx + i]; let c = [q(i, j), q(i + 1, j), q(i, j + 1), q(i + 1, j + 1)]; if c.iter().any(|z| *z == NONE) { return NONE; } (c[0] * (1.0 - a) + c[1] * a) * (1.0 - b) + (c[2] * (1.0 - a) + c[3] * a) * b }
 }
 fn mass(x: f32, y: f32) -> Option<f32> { let s = site(); if s.mass.is_empty() { s.mass = s.v.wall.iter().map(Mass::new).collect(); } let z = s.mass.iter().map(|m| m.at(x, y)).fold(NONE, f32::max); if z == NONE { None } else { Some(z) } }
-/// The cameras of their pictures: 28 mm on a frame 36 mm wide, 1.65 m up, a tenth of a radian to the right of the way up the valley and 4.5 degrees up (valley.rs `view`); and 35 mm, 1.45 m up, 7 degrees down into the wood.
+/// source: valley.rs view
 #[no_mangle] pub extern "C" fn about(i: usize) { if i == 1 { let z = wood().floor(0.0, 0.0) + 1.45; let a = -7.0f32.to_radians(); hold([0.0, 0.0, 0.3, 0.27, 0.23, 0.0, 0.0, z, 0.0, 100.0 * a.cos(), z + 100.0 * a.sin(), 54.43].iter().map(|x: &f32| x.to_bits()).collect()); return; } let z = site().v.at(0.0, 0.0, 0.05).z + 1.65; let (t, a) = (0.10f32, 4.5f32.to_radians()); hold([EACH as f32, 0.0, 0.3, 0.27, 0.23, 0.0, 0.0, z, 100.0 * t.sin() * a.cos(), 100.0 * t.cos() * a.cos(), z + 100.0 * a.sin(), 65.47].iter().map(|x: &f32| x.to_bits()).collect()); }
 #[no_mangle] pub extern "C" fn base(i: usize, n: usize) { if i == 1 { let r = room_(); hold((0..n).map(|k| wood().floor(r[2 * k], r[2 * k + 1]).to_bits()).collect()); return; } let v = &site().v; let r = room_(); hold((0..n).map(|k| { let (x, y) = (r[2 * k], r[2 * k + 1]); let z = v.soft(x, y).0; mass(x, y).map_or(z, |m| m.max(z)).to_bits() }).collect()); }
-/// Soil banked against the stones, as the maker has it within 70 m of the picture's eye (valley.rs `build`): against all over 7 cm wide, on the side away from the slope.
+/// source: valley.rs build (70 m radius)
 const BANKED: f32 = 70.0;
-/// Made 2 m by 2 m as the pages ask, from every stone whose bank reaches in.
 fn bank(x: f32, y: f32) -> (f32, f32) { let s = site(); let t = ((x / 2.0).floor() as i32, (y / 2.0).floor() as i32); if !s.bank.contains_key(&t) { let mut lies = vec![]; let (a, b) = (t.0 as f32 * 2.0, t.1 as f32 * 2.0); for l in 0..8 { let e = 8.0 * 0.5f32.powi(l as i32) * 1.34; lies.extend(s.stones(l, [a - e, b - e, a + 2.0 + e, b + 2.0 + e], 0.07).iter().map(|q| q.6).filter(|q| q.x.hypot(q.y) < BANKED)); } s.bank.insert(t, Bank::new(&lies, (0.0, -1.0))); } s.bank[&t].at(x, y) }
-/// What the pages know snow by, as the core's own ground has numbers for what it is (land.rs, G); 0: bare.
 const SNOW: f32 = 1.0;
 #[no_mangle] pub extern "C" fn ground(i: usize, n: usize, fp: f32) { if i == 1 { let r = room_(); hold((0..n).flat_map(|k| { let (z, c) = wood().at(r[2 * k], r[2 * k + 1], fp.max(0.004)); [z, c.0, c.1, c.2, 0.95, 0.0, 0.0, 0.0].map(f32::to_bits) }).collect()); return; } let v = &site().v; let r = room_(); hold((0..n).flat_map(|k| { let (x, y) = (r[2 * k], r[2 * k + 1]); let mut g = v.at(x, y, fp.max(0.004)); let far = x.hypot(y); if fp < 0.12 && far < BANKED { let (up, f) = bank(x, y); let k = smooth(BANKED, 45.0, far) * smooth(0.12, 0.05, fp); g.z += up * k; let f = f * k; g.col = mix(g.col, g.col * 0.86 + V(0.03, 0.026, 0.02), f * (1.0 - g.snow)); } if let Some(m) = mass(x, y) { if m > g.z { let t = 1.0 + 0.35 * fbm(V(x / 40.0, y / 40.0, 0.5), 0.6, fp / 40.0, 12); return [m, 0.27 * t, 0.248 * t, 0.212 * t, 0.95, 0.0, 0.0, 0.0].map(f32::to_bits); } } [g.z, g.col.0, g.col.1, g.col.2, 0.95, if g.snow > 0.5 { SNOW } else { 0.0 }, g.snow, g.turf].map(f32::to_bits) }).collect()); }
 fn body(id: u32, n: usize, ways: &[V]) -> Vec<(V, f32)> { let li = (id % EACH / VARIANTS) as usize; let h = hash((id % VARIANTS) as i32, li as i32, 3, 9); stone(h, (0.55 + 0.4 * bit(h, 1), if bit(h, 4) < 0.4 { 0.14 + 0.18 * bit(h, 2) } else { 0.36 + 0.38 * bit(h, 2) }), 0.05 + 0.1 * bit(h, 3), n, EDGE[li], ways) }
 fn ball(n: usize) -> Vec<V> { (0..n).map(|i| { let z = 1.0 - (2.0 * i as f32 + 1.0) / n as f32; let a = 2.399963 * i as f32; let r = (1.0 - z * z).sqrt(); V(r * a.cos(), r * a.sin(), z) }).collect() }
 impl Site {
-    /// Half axes and mean tone of a shape, and points of its outside to rest it on.
     fn know(&mut self, id: u32) { if self.plain.contains_key(&id) { return; } let q = body(id, 14, &ball(400)); let mut h = V::default(); let mut c = 0.0; for (p, t) in &q { h = h.max(V(p.0.abs(), p.1.abs(), p.2.abs())); c += t / q.len() as f32; } self.plain.insert(id, (h, V::all(c))); self.foot.insert(id, q.into_iter().map(|x| x.0).collect()); }
-    /// The stones whose lattice place is in the box, of all the maker's sizes between the class of the engine (8 m halved `l` times) and half of it, wider than `least`. valley.rs `stones`, by box and not by eye.
+    /// source: valley.rs stones
     fn stones(&mut self, l: u32, b: [f32; 4], least: f32) -> Vec<(M, f32, u32, u32, f32, V, Lie)> {
         let top = 8.0 * 0.5f32.powi(l as i32); let mut out = vec![]; let mut dd = 6.5f32; let mut c0 = 0;
         while dd > 0.006 { if dd <= top && dd > 0.5 * top { let g = dd * 2.0; let f = |x: f32| (x / g).floor() as i32;
@@ -56,27 +51,20 @@ impl Site {
         out
     }
 }
-/// Stones of class `l` in a box, in the words of ../../core.ts, PIECE.
 #[no_mangle] pub extern "C" fn pieces(_i: usize, l: u32, x0: f32, y0: f32, x1: f32, y1: f32) { let s = site(); let all = s.stones(l, [x0, y0, x1, y1], 0.0); hold(all.iter().flat_map(|(m, d, id, h, tone, c, _)| { let (half, t) = s.plain[id]; let q = &m.0; let k = 1.0 / d; let c = V(c.0 * t.0, c.1 * t.1, c.2 * t.2) * (1.0 + tone);
     let mut o: Vec<u32> = [q[3], q[7], q[11], *d, q[0] * k, q[4] * k, q[8] * k, q[1] * k, q[5] * k, q[9] * k, q[2] * k, q[6] * k, q[10] * k].map(f32::to_bits).to_vec(); o.extend([*id, *h, 0f32.to_bits()]); o.extend([half.0, half.1, half.2, c.0, c.1, c.2].map(f32::to_bits)); o }).collect()); }
-/// Shape `id` along `n` ways, its points `across` of its width apart. Its colour is a tone alone: the piece brings the stone's.
 #[no_mangle] pub extern "C" fn skin(_i: usize, id: u32, n: usize, across: f32) { let li = (id % EACH / VARIANTS) as usize; let fine = ((0.8 / across) as usize).clamp(3, FINE[li]); let e = (0.5 * across).max(0.004); let mut w = vec![]; for k in 0..n { let d = V(room_()[3 * k], room_()[3 * k + 1], room_()[3 * k + 2]).unit(); let (a, b) = basis(d); w.extend([d, d + a * e, d + b * e, d - a * e, d - b * e]); }
     let q = body(id, fine, &w); hold(q.chunks(5).zip(w.chunks(5)).flat_map(|(q, w)| { let g = (q[1].0 - q[3].0).cross(q[2].0 - q[4].0).unit(); let g = if g.dot(w[0]) < 0.0 { -g } else { g }; let (p, t) = q[0]; [p.0, p.1, p.2, g.0, g.1, g.2, t, t, t, 0.95, 1.0, 0.0].map(f32::to_bits) }).collect()); }
-/// Of each wall: length, height of its rock, level of its foot; then of the wall its foot's place at 33 places along.
 #[no_mangle] pub extern "C" fn walls() { hold(site().v.wall.iter().flat_map(|w| { let mut o = vec![w.len, w.top, w.base]; for i in 0..33 { let (p, _) = w.place(w.len * i as f32 / 32.0); o.extend([p.0, p.1]); } o }).map(f32::to_bits).collect()); }
-/// A piece of wall `k`: `ns` by `nz` points from s0, z0 on, ds and dz apart, details down to `fp`. Place, three colours, share of snow: 7 numbers a point, rows of one height after another. Over the crest the ground goes back into the hill (valley.rs `walls`).
 #[no_mangle] pub extern "C" fn wall(k: usize, s0: f32, z0: f32, ds: f32, dz: f32, ns: usize, nz: usize, fp: f32) { let w = &site().v.wall[k]; let mut out = vec![0u32; 7 * ns * nz];
     for i in 0..ns { let s = (s0 + i as f32 * ds).clamp(0.0, w.len); let (p, n) = w.place(s); let c = w.col(s); let top = w.crest(s); let rim = w.at(&c, s, top, fp).0;
         for j in 0..nz { let z = z0 + j as f32 * dz; let (q, col, snow) = if z <= top { let (d, col, k) = w.at(&c, s, z, fp); (p + n * d + V(0.0, 0.0, w.base + z), col, k) } else { let e = z - top; let e = e * (1.0 + 0.012 * e); (p + n * (rim + e * 2.2) + V(0.0, 0.0, w.base + top - e * 0.5 + 0.35 * e.min(30.0) * fbm(V(s / 22.0, e / 16.0, 0.5), 0.6, 0.05, 3)), V(0.25, 0.232, 0.20) * (1.0 + 0.5 * fbm(V(s / 14.0, e / 10.0, 7.5), 0.7, 0.05, 4)), 0.0) };
             let o = 7 * (j * ns + i); for (a, x) in [q.0, q.1, q.2, col.0, col.1, col.2, snow].iter().enumerate() { out[o + a] = x.to_bits(); } } }
     hold(out); }
-/// All things of the wood, a row of things.rs `ROW` numbers each.
 #[no_mangle] pub extern "C" fn things() { hold(things::list(wood()).into_iter().map(f32::to_bits).collect()); }
 /// Where the bunches of sprays of a crown hang: place and reach, m, on the crown's own axes, for a crown so large.
 #[no_mangle] pub extern "C" fn bunches(what: u32, shape: usize, size: f32) { hold(things::bunches(wood(), what, shape, size).into_iter().map(f32::to_bits).collect()); }
-/// The mesh of a thing at a level from 1 to 5: how many numbers of its index, those, and its words (things.rs `made`).
 #[no_mangle] pub extern "C" fn made(what: u32, number: usize, level: usize) { hold(things::made(wood(), what, number, level)); }
-/// Tufts of old straw and new grass whose foot is in the box, one of `thin` (1, 2, 4) and each so much larger: valley.rs `tussocks`, there by its picture's eye, here by box. The engine's own distance thins them.
 /// Of each: place 3, turn, size (its height, m), how green 0..1, its tone, and a number of its own 0..1.
 #[no_mangle] pub extern "C" fn tufts(x0: f32, y0: f32, x1: f32, y1: f32, thin: f32) { let v = &site().v; let g = 0.24f32; let f = |x: f32| (x / g).floor() as i32; let mut o: Vec<u32> = vec![];
     for j in f(y0 - 2.0) - 1..=f(y1 - 2.0) { for i in f(x0) - 1..=f(x1) { let h = hash(i, j, 6, 811); let (x, y) = ((i as f32 + bit(h, 1)) * g, 2.0 + (j as f32 + bit(h, 2)) * g);

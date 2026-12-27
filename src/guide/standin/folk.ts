@@ -1,7 +1,3 @@
-/**
- * STAND-IN. A people and its past. `Folk` has the fields of the settlements branch's `People` (tools/objects/settlements/people.ts, version 1) that a
- * page can speak of, under the same names and units, so a real record can be passed as it is; the chronicle is the dated list that clock.md (class C2) asks of settlements.
- */
 import { child, uniform, type Name } from '../../universe/census/chance';
 import { exp, log } from '../../universe/det';
 import type { State } from './world';

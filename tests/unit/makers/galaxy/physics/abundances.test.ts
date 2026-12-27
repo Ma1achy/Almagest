@@ -32,7 +32,6 @@ describe('one elemental composition for gas and dust', () => {
       const ours = c.gas[el as 'C'] / c.total[el as 'C'];
       expect(Math.abs(Math.log10(ours / f)), el).toBeLessThan(0.12);
     }
-    // Noble gases and nitrogen stay in the gas.
     expect(c.solid.Ne).toBe(0);
     expect(c.solid.N).toBe(0);
   });

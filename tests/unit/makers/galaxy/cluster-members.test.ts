@@ -5,7 +5,8 @@ import { sunPose } from '../../../../src/makers/galaxy/catalogue/milky-way';
 import { defaultCamera, toUnifiedPinholeCamera } from '../../../../src/core/camera/state';
 import { populationWeights } from '../../../../src/makers/galaxy/scene/stellar/partition';
 import { Word } from '../../../../src/makers/galaxy/types';
-import { ClusterFrame, clusterLuminosityFunction, detectionLimit, memberRankStep } from '../../../../src/makers/galaxy/subsystems/stars/cluster-frame';
+import { ClusterFrame } from '../../../../src/makers/galaxy/subsystems/stars/cluster-frame.gpu';
+import { clusterLuminosityFunction, detectionLimit, memberRankStep } from '../../../../src/makers/galaxy/subsystems/stars/members';
 import { associationOffset, clusterUnresolvedEmissivity, clusterUnresolvedSources, kingTable, kingTidalPerSigma, sampleKingRadius } from '../../../../src/makers/galaxy/subsystems/stars/cluster-king';
 
 const softplus = (x: number) => (x > 20 ? x : Math.log1p(Math.exp(x)));
@@ -30,8 +31,6 @@ describe('young cluster members', () => {
     expect(frame.members.count).toBe(n);
     frame.update(cam,7,deep,4.73,4);
     expect(frame.members.buf.slice(0,n*16)).toEqual(stars);
-    // A reused rank keeps its slot, but a seed change must redraw its
-    // position. Returning to the first seed must restore even dark slots.
     frame.update(cam,8,deep,4.73,4);
     expect(frame.members.buf.slice(0,n*16)).not.toEqual(stars);
     frame.update(cam,7,deep,4.73,4);
@@ -44,7 +43,6 @@ describe('young cluster members', () => {
     co[17] = 1000; co[21] = 1; co[23] = 3; co[25] = 1; co[27] = 1;
     const base = toUnifiedPinholeCamera({...defaultCamera(1280,800), orbitDistance: 100, zoom: 8});
     const [x,y,z,w] = base.flyQuat!, c = Math.cos(.002), n = Math.sin(.002);
-    // Yaw a little about the camera's own up axis, keeping the eye fixed.
     const turned: [number,number,number,number] = [x*c+z*n, y*c+w*n, z*c-x*n, w*c-y*n];
     const fly = (q: [number,number,number,number]) => ({...base, flyQuat: q});
     const warm = new ClusterFrame(g.splats, g.structureCtx);
@@ -54,7 +52,6 @@ describe('young cluster members', () => {
     cold.update(fly(turned),7,detectionLimit(co,4),4.73,4,{co,area:1});
     expect(cold.activeCount).toBeGreaterThan(0);
     expect(warm.sources.map(s => s.lum1e6LsunR)).toEqual(cold.sources.map(s => s.lum1e6LsunR));
-    // Even a sub-percent translation changes the foreground integral.
     const step = (dx: number) => ({...fly(turned), flyPos: base.flyPos!.map((v,k) => k ? v : v+dx) as [number,number,number]});
     const near = step(.3);
     warm.update(near,7,detectionLimit(co,4),4.73,4,{co,area:1});
@@ -62,7 +59,6 @@ describe('young cluster members', () => {
     exact.update(near,7,detectionLimit(co,4),4.73,4,{co,area:1});
     expect(warm.sources.map(s => s.lum1e6LsunR)).toEqual(exact.sources.map(s => s.lum1e6LsunR));
     expect(warm.activeCount).toBe(exact.activeCount);
-    // A step beyond 1% of the range integrates a new column.
     const moved = step(3);
     warm.update(moved,7,detectionLimit(co,4),4.73,4,{co,area:1});
     const fresh = new ClusterFrame(g.splats, g.structureCtx);
@@ -106,7 +102,6 @@ describe('young cluster members', () => {
       frame.update(camera,params.seed,detectionLimit(co,4),4.95,4,{co,area:6311});
       return frame.sources.map(s => s.lum1e6LsunR);
     };
-    // An arbitrarily deep detector forces complete sightlines at this eye.
     // In a fresh frame the finite detector may reject a first draw early.
     const DEPTH = 3000;
     const cached = new ClusterFrame(g.splats, g.structureCtx);
@@ -247,7 +242,6 @@ describe('young cluster members', () => {
       }
       expect(r[n - 1]!).toBeLessThanOrEqual(1);
     }
-    // The unresolved field integrates to each record's luminosity.
     const g = generateProceduralSplats(SCENARIO_BY_ID.get('spiral')!.params);
     const sources = clusterUnresolvedSources(g.splats);
     expect(sources.length).toBeGreaterThan(0);
@@ -255,7 +249,6 @@ describe('young cluster members', () => {
     const n = 48, ext = s.tidal.map(t => t * 1.02);
     let sum = 0;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
-      // Integrate in the record frame: the quaternion only rotates.
       const lx = ((i + .5) / n * 2 - 1) * ext[0]!, ly = ((j + .5) / n * 2 - 1) * ext[1]!, lz = ((k + .5) / n * 2 - 1) * ext[2]!;
       const [qx, qy, qz, qw] = s.quat;
       const tx = 2 * (qy * lz - qz * ly), ty = 2 * (qz * lx - qx * lz), tz = 2 * (qx * ly - qy * lx);

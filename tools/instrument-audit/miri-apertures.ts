@@ -1,6 +1,5 @@
 // JDox MIRI Zero-Magnitude Flux Densities, Aperture Corrections and
 // Color Corrections, Table 2. Centred pixel radii at 70, 80 and 85% EE.
-// Share the audit integration with even-sized GPU readbacks.
 export const radii = {
   f560w:[3.87,10.78,18.39], f770w:[4.22,8.92,14.64], f1000w:[4.60,6.70,11.58],
   f1130w:[4.92,7.06,11.22], f1280w:[5.18,7.61,10.99], f1500w:[5.69,8.63,11.45],

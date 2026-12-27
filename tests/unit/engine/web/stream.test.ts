@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { universeFrame, type FramePosition } from '../../../../src/core/camera/frames';
-import { WebMarks } from '../../../../src/engine/web/marks';
+import { WebMarks } from '../../../../src/engine/web/marks.gpu';
 import { FlatScene } from '../../../../src/engine/debug-picture/scene';
-import { emptyWebSelection, webLevel } from '../../../../src/engine/level-web';
-import type { WebTile } from '../../../../src/engine/web-work';
+import { emptyWebSelection, webLevel } from '../../../../src/engine/level/web';
+import type { WebTile } from '../../../../src/engine/web/work';
 import { WebTree } from '../../../../src/engine/web/tree';
 import { cameraPlace, defaultCamera, type CameraState, type FlightFrames } from '../../../../src/core/camera/state';
-import { openAddress } from '../../../../src/session/bare/address';
+import { openAddress } from '../../../../src/session/workers/address';
 import { awayMpc, REACH, reachMpc, tileName, tilesRound, widthMpc } from '../../../../src/session/web/reach';
-import { EndlessWeb, type WebRule } from '../../../../src/session/bare/web-stream';
+import { EndlessWeb, type WebRule } from '../../../../src/session/web/stream';
 import { addressRow, keyOf, NOW, openCatalogue, webTileOf } from '../../../../src/universe/catalogue/index';
 import { LEAST } from '../../../../src/universe/catalogue/hosts';
 import { pickRows } from '../../../../src/universe/catalogue/entries';
@@ -21,7 +21,6 @@ const eye = (x: number, y = 0, z = 0): FramePosition => {
   return { frame: universeFrame(), cell, offset: [x - cell[0], y - cell[1], z - cell[2]] };
 };
 
-/** A web whose tiles are made when the test says so, the most urgent first. */
 function rig(rule: WebRule = {}) {
   const waiting: { tile: LatticeCell; urgency: () => number; done(made: WebTile): void; signal: AbortSignal }[] = [];
   let made = 0;
@@ -149,7 +148,6 @@ describe('a tree that gains and loses tiles', () => {
     expect(draw().spans).toBeUndefined();
     tree.addTile(tile(12, 0, 1), testRows(tile(12, 0, 1), 10));
     const after = draw();
-    // The root that holds the new tile is sent again, under whatever slot it has now.
     expect(after.spans!.length).toBeGreaterThanOrEqual(2);
     expect(after.anew).toBeUndefined();
     tree.noteSent(sent, 9_000_000, 20, false);
@@ -241,7 +239,6 @@ describe('the web flown through', () => {
     };
     for (let x = 4; x <= 2560; x += 4) {
       await step(eye(3 + x, 5, 7));
-      // Ahead, out to the reach of the coarsest, there is web.
       if (x % 256 === 0) expect([...web.tilesHeld].some(t => t.level === 6 && (t.cell[0] + 1) * 512 > 3 + x + 512)).toBe(true);
     }
     expect(Math.abs(web.tree.originCell[0])).toBeGreaterThan(1000);
@@ -249,11 +246,9 @@ describe('the web flown through', () => {
     for (let x = 2560; x >= 0; x -= 4) await step(eye(3 + x, 205, 7));
     for (let y = 196; y >= 0; y -= 4) await step(eye(3, 5 + y, 7));
     expect(worst).toBeLessThan(0.2);
-    // Beyond its reach a tile is held a little longer: what is within reach is the same, whatever way one came.
     const wanted = new Set(tilesRound([[3, 5, 7]], SMALL.reach).map(t => t.name));
     expect([...web.tilesHeld].map(tileName).filter(n => wanted.has(n)).sort()).toEqual(held.filter(n => wanted.has(n)));
     for (const t of [...web.tilesHeld]) if (!wanted.has(tileName(t))) web.tree.dropTile(t);
-    // Counted from where the first was counted from, bit for bit.
     web.tree.rebase([0, 0, 0]);
     expect(places(web.tree)).toEqual(start);
   }, 600_000);
@@ -282,7 +277,6 @@ describe('the web flown through', () => {
       await make(6);
       web.look(eye(x));
       web.tree.ensureBuilt();
-      // Within the coarse reach round the eye there is always something made.
       expect([...web.tilesHeld].some(t => t.level <= 8 && awayMpc(t, [x, 0, 0]) <= reachMpc(t.level, SMALL.reach))).toBe(true);
       expect(web.tree.count).toBeGreaterThan(0);
     }
@@ -317,7 +311,6 @@ describe('the web flown through', () => {
     const first = calls;
     web.look(eye(1, 1, 1));
     await new Promise(done => setTimeout(done, 0));
-    // Not at once again; the next tile meanwhile.
     expect(calls).toBeLessThanOrEqual(first + 1);
     web.destroy();
   });

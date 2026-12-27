@@ -1,4 +1,4 @@
-import type { V3 } from '../../core/light/sunlight';
+import type { Vector3 } from '../../core/light/sunlight';
 import type { Moment } from '../../universe/time/clock';
 import { eastNorthAt } from './compass';
 import type { CurrentPart, CurrentReading } from './sea/currents';
@@ -34,18 +34,18 @@ export function waterBalance(face: WatersFace, at: Moment, places: number, depth
     let boxes = 0;
     for (let i = 0; i < places; i++) {
       const z = 1 - (2 * i + 1) / places, lon = i * 2.399963229728653, r = Math.sqrt(1 - z * z);
-      const middle: V3 = [r * Math.cos(lon), r * Math.sin(lon), z];
+      const middle: Vector3 = [r * Math.cos(lon), r * Math.sin(lon), z];
       if (Math.abs(z) > 0.95) continue;
       const [east, north] = eastNorthAt(middle);
-      const beside = (way: V3, by: number): V3 => {
-        const v: V3 = [middle[0] + way[0] * by, middle[1] + way[1] * by, middle[2] + way[2] * by];
+      const beside = (way: Vector3, by: number): Vector3 => {
+        const v: Vector3 = [middle[0] + way[0] * by, middle[1] + way[1] * by, middle[2] + way[2] * by];
         const l = Math.hypot(...v);
         return [v[0] / l, v[1] / l, v[2] / l];
       };
-      const acrossAt = (d: V3) => Math.hypot(d[0], d[1]) / r;
+      const acrossAt = (d: Vector3) => Math.hypot(d[0], d[1]) / r;
       const n = beside(north, a), s = beside(north, -a);
       const sideM2 = 2 * HALF_M * 2 * halfHighM, lidM2 = (2 * HALF_M) ** 2;
-      const faces: readonly [Face, V3, number][] = [
+      const faces: readonly [Face, Vector3, number][] = [
         [{ side: 'e', out: 1, areaM2: sideM2 }, beside(east, a), depthM],
         [{ side: 'w', out: -1, areaM2: sideM2 }, beside(east, -a), depthM],
         [{ side: 'n', out: 1, areaM2: sideM2 * acrossAt(n) }, n, depthM],

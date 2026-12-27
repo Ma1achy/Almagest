@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { A, B, N, REACH, broad, globe, large, level, readAt } from '../../../../../src/kinds/planet/living/globe';
-import { WORLDS, fromBody, molar, wet, type Planet } from '../../../../../src/kinds/planet/living/record';
+import { CLIMATE_SIDE, BIN_SIDE, GLOBE_SIDE, REACH, broad, globe, large, level, readAt } from '../../../../../src/engine/worlds/living/globe';
+import { WORLDS, fromBody, molar, wet, type Planet } from '../../../../../src/engine/worlds/living/record';
 import { hold, globeOf, keyOf, livingMatter, livingSheet, type LivingMatter } from '../../../../../src/kinds/planet/living/ground/relief';
 import { world } from '../../../../../src/kinds/planet/land/ground/relief';
 import { makePage } from '../../../../../src/kinds/planet/land/page/index';
-import { landOf } from '../../../../../src/kinds/planet/living/record';
-import type { V3 } from '../../../../../src/core/light/sunlight';
+import { landOf } from '../../../../../src/engine/worlds/living/record';
+import type { Vector3 } from '../../../../../src/core/light/sunlight';
 
 const R = 6.2e6, P: Planet = WORLDS.wet, g = globeOf(P, R);
-const spread = (n: number): V3[] => Array.from({ length: n }, (_, i) => { const z = 1 - (2 * i + 1) / n, a = 2.399963 * i, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
+const spread = (n: number): Vector3[] => Array.from({ length: n }, (_, i) => { const z = 1 - (2 * i + 1) / n, a = 2.399963 * i, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; });
 
 describe('the slow map', () => {
   it('is the same for the same record, and another for another seed', () => {
@@ -22,14 +22,14 @@ describe('the slow map', () => {
   });
   it('is warmest at the equator, driest at the edge of the cells, and every number is one', () => {
     expect(level(P, 0)).toBeGreaterThan(level(P, 0.9) + 20);
-    const rain = (lat: number) => { let s = 0; for (let k = 0; k < 90; k++) for (const q of [1, -1]) { const a = k * Math.PI / 45, l = q * lat * Math.PI / 180; s += readAt(g.rain, A, [Math.cos(l) * Math.cos(a), Math.cos(l) * Math.sin(a), Math.sin(l)]) / 180; } return s; };
+    const rain = (lat: number) => { let s = 0; for (let k = 0; k < 90; k++) for (const q of [1, -1]) { const a = k * Math.PI / 45, l = q * lat * Math.PI / 180; s += readAt(g.rain, CLIMATE_SIDE, [Math.cos(l) * Math.cos(a), Math.cos(l) * Math.sin(a), Math.sin(l)]) / 180; } return s; };
     expect(rain(2)).toBeGreaterThan(1.4 * rain(27));
     for (const t of [g.warmth, g.rain, g.heaps, g.decks, g.high, g.east, g.north, g.rivers, g.lakes]) expect(t.every(Number.isFinite)).toBe(true);
   });
   it('lets every river run down, and grow on its way', () => {
     expect(g.rivers.length / REACH).toBeGreaterThan(1000);
     for (let o = 0; o < g.rivers.length; o += REACH) { expect(g.rivers[o + 7]!).toBeLessThanOrEqual(g.rivers[o + 6]!); expect(g.rivers[o + 9]!).toBeGreaterThanOrEqual(g.rivers[o + 8]! * 0.999); }
-    expect(g.start.length).toBe(6 * B * B + 1); expect(N).toBeGreaterThan(A);
+    expect(g.start.length).toBe(6 * BIN_SIDE * BIN_SIDE + 1); expect(GLOBE_SIDE).toBeGreaterThan(CLIMATE_SIDE);
   });
   it('makes nothing wet of a dry record', () => {
     expect(wet(WORLDS.dry)).toBe(false); expect(landOf(WORLDS.dry)!.planet).toBeUndefined(); expect(landOf(WORLDS.giant)).toBeUndefined();

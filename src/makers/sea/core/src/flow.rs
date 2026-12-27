@@ -1,5 +1,3 @@
-//! Slow currents: eddies of many sizes turn, and stretch whatever floats into threads. Plankton and surface film are carried by them,
-//! so slicks follow eddies and fronts instead of being noise. Made once on a worker by following water backward for some days.
 use crate::core::*;
 use planet_water::noise::{grad2, hash, unit as frac};
 pub struct Eddies { /** plankton factor (log10, 0 mean), film 0..1 */ pub page: Page<2>, pub seed: u32 }
@@ -14,7 +12,6 @@ impl Eddies {
             let c = 1.0 * grad2(x / size * 0.9, y / size * 0.9, seed + 1) + 0.6 * grad2(x / size * 2.3, y / size * 2.3, seed + 2) + 0.3 * grad2(x / size * 6.0, y / size * 6.0, seed + 3); let t = 0.8 * grad2(x / size * 2.1, y / size * 2.1, seed + 5) + 0.5 * grad2(x / size * 5.0, y / size * 5.0, seed + 6); let here = 0.6 + 0.8 * grad2(x0 / size * 0.5, y0 / size * 0.5, seed + 7); *o = [c, (0.50 * smooth(0.34, 0.0, t.abs()) * smooth(0.15, 1.0, here) + 0.10 * grad2(x0 / size * 7.0, y0 / size * 7.0, seed + 8)).clamp(0.0, 1.0)]; });
         Eddies { page: p, seed }
     }
-    /// Trains of internal waves: bands of rough and smooth water, widest in front, bowed round their source.
     pub fn trains(&mut self, src: [f32; 2], reach: f32, dir: f32, lead: f32) { let q = self.page.clone(); let s = self.seed; par(&mut self.page.d, q.n, |j, row| for (i, o) in row.iter_mut().enumerate() { let (x, y) = q.place(i, j); let (dx, dy) = (x - src[0], y - src[1]); let r = dx.hypot(dy) * (1.0 + 0.03 * grad2(x / reach * 5.0, y / reach * 5.0, s + 30)); let a = { let d = dy.atan2(dx) - dir; (d + 9.42478).rem_euclid(6.28319) - 3.14159 }; let mut f = 0.0f32; for t in 0..3 { let front = reach * (1.0 - 0.37 * t as f32); let mut at = front; let mut w = lead; for k in 0..9 { let e = (r - at) / (0.30 * w); if e.abs() < 5.0 { f += 0.9 * 0.88f32.powi(k) * e / e.cosh().powi(2) * 1.6; } at -= w; w *= 0.86; } } let k = smooth(0.75, 0.35, a.abs()) * f; o[1] = (o[1] * 0.6 + 0.35 + 0.6 * k).clamp(0.0, 1.0); }); }
 }
 #[cfg(test)]

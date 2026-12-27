@@ -12,7 +12,7 @@ it('keeps the light and the places of the associations on both maps', () => {
   const { splats } = generateProceduralSplats(PRESETS.spiral!), count = splats.length / 16;
   const rows = youngSources(splats, count, 0, 1, place);
   expect(rows.length / 5).toBeGreaterThan(100);
-  const own = [0, 0, 0, 0, 0, 0];   // light, x, y of each spectrum
+  const own = [0, 0, 0, 0, 0, 0];
   for (let i = 0; i < rows.length; i += 5) for (const c of [0, 1]) {
     own[c]! += rows[i + 3 + c]!; own[2 + c]! += rows[i + 3 + c]! * rows[i]!; own[4 + c]! += rows[i + 3 + c]! * rows[i + 1]!;
   }
@@ -38,7 +38,6 @@ it('stands the groups of young stars at their own heights, and together in the l
     const x = rows[5 * i]!, y = rows[5 * i + 1]!, r = Math.hypot(x, y), z = stand[2 * i]!;
     if (i % 97 === 0) expect(stars[2 * i + 1]).toBeCloseTo(evalYoungMidplaneZ(ctx!, r, Math.atan2(y, x), x, y) + height(r)[0] * z, 2);
     sum[0]! += 1; sum[1]! += z; sum[2]! += z * z;
-    // Neighbours in the list belong to one complex; far out the layer is thick enough to show it.
     const c = r * 4.727 > 12 ? far : near;
     if (i + 1 < n) { c[0]! += (z - stand[2 * i + 2]!) ** 2; c[1]! += 2 * z * z; }
   }

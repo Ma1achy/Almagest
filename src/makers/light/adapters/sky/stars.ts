@@ -71,7 +71,7 @@ export function starGives(
   const activity = magneticActivityShare(r.temperatureK, r.rotationDayS);
   const flare = deterministicFlareStrength(r.seed, activity, moment);
 
-  // source: Coronal temperature & power scaling from magnetic spot filling (kinds/star/index.ts hotGas; Berghoefer et al. 1997 OB wind shocks 1e-7 L_bol).
+  // source: Coronal temperature & power scaling from magnetic spot filling (kinds/star/layer.gpu.ts hotGas; Berghoefer et al. 1997 OB wind shocks 1e-7 L_bol).
   const isHotOb = r.temperatureK >= 10000;
   const xAct = Math.min(1, activity / 0.3);
   const coronaTempK = isHotOb ? 5.8e6 : 1.5e6 * (1 + 6 * Math.sqrt(xAct)) * (1 + 0.8 * flare);
@@ -132,7 +132,7 @@ export function starGives(
       watts: photo.watts,
       temperatureK: r.temperatureK,
       basis: 'theory',
-      source: 'core/light/spectrum-domain.ts planck + kinds/star/index.ts leaves + Verner et al. 1996',
+      source: 'core/light/spectrum-domain.ts planck + kinds/star/layer.gpu.ts leaves + Verner et al. 1996',
     });
   }
   if (cor.watts > 0) {
@@ -169,7 +169,7 @@ export function starGives(
         watts: ribbon.watts + nonThermal.watts,
         temperatureK: 9500,
         basis: 'measured',
-        source: 'kinds/star/index.ts flaresAt + Aschwanden 2002',
+        source: 'kinds/star/layer.gpu.ts flaresAt + Aschwanden 2002',
       });
     }
   }

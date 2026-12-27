@@ -3,26 +3,20 @@ import { edgeOf, type Blot } from '../placement/grow';
 import type { Stroke } from '../hand';
 
 export type Rgb = readonly [number, number, number];
-/** A sheet of cut-out marks: one ink value a texel, each cell with its own smaller copies. */
 export interface Sheet { cellW: number; cellH: number; count: number; levels: { w: number; h: number; data: Uint8Array }[] }
 
-/** What the paper does to a mark: ink wanted and place, giving ink left. Ink ignores it, chalk and pencil do not. */
 export type Bite = (cover: number, x: number, y: number) => number;
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
 export class InkPage {
-  /** Premultiplied colour and cover. */
   readonly ink: Float32Array;
   private readonly part: Float32Array;
   marks = 0;
-  /** What is being laid just now: lines of the arms, of the dust, the mass of a core, or the owner's drawings. Only a page that writes its marks down asks (export.ts). */
   what: 'arms' | 'dust' | 'cores' | 'drawings' = 'arms';
-  /** How hard the hand presses: every mark's strength is multiplied by it, and layers add up. */
   press = 1;
   constructor(readonly w: number, readonly h: number) { this.ink = new Float32Array(4 * w * h); this.part = new Float32Array(w * h); }
 
-  /** Its size for whoever lays marks on it; a page that only writes them down has no pixels. */
   get size() { return { w: this.w, h: this.h }; }
 
   private put(i: number, a: number, c: Rgb) {
@@ -53,7 +47,6 @@ export class InkPage {
     }
   }
 
-  /** A grown dot: its edge is known by angle. */
   blot(b: Blot, x: number, y: number, radius: number, turn: number, c: Rgb, alpha: number, bite?: Bite) {
     const m = radius * 1.9 + 1; if (x < -m || y < -m || x > this.w + m || y > this.h + m || alpha <= 0) return; this.marks++;
     for (let j = Math.max(0, Math.floor(y - m)); j <= Math.min(this.h - 1, Math.ceil(y + m)); j++) for (let i = Math.max(0, Math.floor(x - m)); i <= Math.min(this.w - 1, Math.ceil(x + m)); i++) {
@@ -84,7 +77,6 @@ export class InkPage {
     for (let j = T; j <= B; j++) for (let i = L; i <= R; i++) { const o = j * W + i; let a = part[o]!; if (!a) continue; part[o] = 0; a *= alpha; if (bite) a = bite(a, i, j); if (a > .002) this.put(o, a, c); }
   }
 
-  /** A piece of a scanned line between four corners (the start's two sides, then the end's), two triangles as the first engine cut it. */
   quad(s: Sheet, index: number, p: readonly (readonly [number, number])[], u0: number, u1: number, c: Rgb, alpha: number, edge: readonly [number, number] = [.12, .55]) {
     const xs = p.map(q => q[0]), ys = p.map(q => q[1]), x0 = Math.max(0, Math.floor(Math.min(...xs))), x1 = Math.min(this.w - 1, Math.ceil(Math.max(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(this.h - 1, Math.ceil(Math.max(...ys))); if (alpha <= 0 || x0 > x1 || y0 > y1) return; this.marks++;
     const cut = ([a, b, d]: readonly [number, number, number]) => { const [ax, ay] = p[a]!, ex = p[b]![0] - ax, ey = p[b]![1] - ay, fx = p[d]![0] - ax, fy = p[d]![1] - ay, det = ex * fy - ey * fx; return Math.abs(det) < 1e-6 ? null : (x: number, y: number): [number, number, number] | null => { const m = ((x - ax) * fy - (y - ay) * fx) / det, n = (ex * (y - ay) - ey * (x - ax)) / det; return m < 0 || n < 0 || m + n > 1 ? null : [1 - m - n, m, n]; }; }, U = [u0, u0, u1, u1], V = [.02, .98, .02, .98], parts = ([[0, 1, 2], [1, 3, 2]] as const).map(t => ({ t, of: cut(t) }));
@@ -94,7 +86,6 @@ export class InkPage {
       const a = Math.min(1, smooth(edge[0], edge[1], ((data[o]! * (1 - fx) + data[o + 1]! * fx) * (1 - fy) + (data[o + w]! * (1 - fx) + data[o + w + 1]! * fx) * fy) / 255) * alpha); if (a > .002) this.put(j * this.w + i, a, c); }
   }
 
-  /** One line of the pen. Its own crossings do not darken it: a stroke is one wet line. */
   stroke(s: Stroke, c: Rgb, alpha = 1, bite?: Bite) {
     if (s.n < 2 || alpha <= 0) return;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, m = 0;
@@ -109,7 +100,6 @@ export class InkPage {
       const a0 = Math.max(L, Math.floor(Math.min(ax, ax + dx) - r)), a1 = Math.min(R, Math.ceil(Math.max(ax, ax + dx) + r)), b0 = Math.max(T, Math.floor(Math.min(ay, ay + dy) - r)), b1 = Math.min(B, Math.ceil(Math.max(ay, ay + dy) + r));
       for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) {
         const px = i + .5 - ax, py = j + .5 - ay, t = Math.min(Math.max((px * dx + py * dy) / l2, 0), 1), half = wa + (wb - wa) * t;
-        // A line thinner than a pixel keeps its ink by being paler, not wider.
         const thin = Math.min(2 * half, 1), v = Math.min(Math.max(Math.max(half, .5) + .5 - Math.hypot(px - t * dx, py - t * dy), 0), 1) * thin;
         if (v > part[j * W + i]!) part[j * W + i] = v;
       }

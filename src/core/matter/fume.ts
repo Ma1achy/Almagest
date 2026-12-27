@@ -1,3 +1,3 @@
-import type { V3 } from './types';
+import type { Vector3 } from './types';
 
-export interface Fume { mid: V3; reachM: number; words: Uint32Array<ArrayBuffer> }
+export interface Fume { mid: Vector3; reachM: number; words: Uint32Array<ArrayBuffer> }

@@ -1,4 +1,3 @@
-/** The places of the old pictures (landforms-fire/views.ts): which landform, its look and climate, where the camera stood, and which light. */
 import { fbm, smooth } from '../planet-lava/fast.ts';
 import { AIR, type AirKind } from '../planet-surfaces/air.ts';
 import type { AshSpec } from '../planet-lava/scene-ash.ts';
@@ -16,14 +15,13 @@ import { type Throw, jets } from './gas.ts';
 const unit = (a: number[]) => { const l = Math.hypot(...a); return a.map(x => x / l); };
 export interface Shot {
   page: () => Patch; far: (x: number, y: number) => number; farSize?: number; clim: Clim; bare?: number; years?: number; look?: Partial<Look>;
-  /** Metres above the ground at that point. */ eye: number[]; at: number[]; fov: number; sun: number; az: number; ev?: number; W?: number; H?: number;
-  haze?: number; air?: AirKind; flux?: number; steam?: Vent[]; wind?: number[]; steamBox?: number; steamTop?: number; night?: number; planetR?: number; mid?: number; after?: (p: Patch) => void; black?: boolean; abs?: boolean; clear?: number; /** Stand on the highest spot within this radius of `eye`. */ perch?: number; /** ... that sees `at`. */ sees?: boolean; lamps?: number[]; /** Under water: loss per m by band, and the colour of its own faint light. */ sea?: { beta: number[]; glow: number[] };
-  /** An eruption in progress: the ash column of planet-lava, and ground-hugging flows [start azimuth in degrees, run in m, height of their cloud in m]. */ ash?: { spec: Omit<AshSpec, 'vent'>; box: [number, number, number, number, number, number]; dx: number; runs: [number, number, number][] };
+    /** Metres above the ground at that point. */ eye: number[]; at: number[]; fov: number; sun: number; az: number; ev?: number; W?: number; H?: number;
+  haze?: number; air?: AirKind; flux?: number; steam?: Vent[]; wind?: number[]; steamBox?: number; steamTop?: number; night?: number; planetR?: number; mid?: number; after?: (p: Patch) => void; black?: boolean; abs?: boolean; clear?: number;   perch?: number;   sees?: boolean; lamps?: number[];   sea?: { beta: number[]; glow: number[] };
+    /** An eruption in progress: the ash column of planet-lava, and ground-hugging flows [start azimuth in degrees, run in m, height of their cloud in m]. */ ash?: { spec: Omit<AshSpec, 'vent'>; box: [number, number, number, number, number, number]; dx: number; runs: [number, number, number][] };
   tstar?: number; add?: number; disc?: Disc; stars?: number;
-  /** Thrown gas, ice or water: a box in m around a centre, and the throws (z is added to the ground there). */ gas?: Gas | (() => Gas);
+    gas?: Gas | (() => Gas);
 }
 export interface Gas { box: [number, number, number, number, number, number]; dx: number; throws: Throw[]; g: number; o?: Parameters<typeof jets>[3]; curl: number; l: number; alb?: number[]; sunG?: number }
-// ---- the solved pages: name, version (raise it when the recipe changes), recipe
 const S1: F.Strato = { seed: 4, size: 24000, epochs: 12, ash: 230, reach: 2400, rest: 0.05, wind: [5, 2], end: 0.05, young: 5, crater: 260 };
 const pg = (_name: string, _version: number, make: () => Patch) => make;
 const strato = pg('strato', 3, () => F.strato(S1));
@@ -68,7 +66,6 @@ const smoker = pg('smoker', 2, () => J.smoker({ seed: 3, size: 26 })), spine = p
 const tuff = pg('tuff', 2, () => R.tuffCone({ seed: 9, size: 7000, r: 640 }));
 const sill = pg('sill', 1, () => R.sill({ seed: 4, size: 2400, thick: 32 }));
 const layered = pg('layered', 1, () => R.layered({ seed: 3, size: 7000, H: 950 }));
-// Country rock of dark basalt: cut faces are stacked flows and red cinder, not pale beds.
 const BASALT: Partial<Look> = { col: { ...EARTHLOOK.col, [MAT.tuff]: [0.098, 0.088, 0.078], [MAT.gravel]: [0.10, 0.092, 0.082], [MAT.soil]: [0.105, 0.078, 0.054], [MAT.rock]: [0.09, 0.08, 0.07] }, beds: [[0.082, 0.075, 0.068], [0.105, 0.094, 0.083], [0.07, 0.064, 0.058], [0.125, 0.085, 0.064], [0.092, 0.083, 0.074]], bed: 14, ropy: 0.55 };
 const DESERT: Partial<Look> = { col: { ...EARTHLOOK.col, [MAT.soil]: [0.33, 0.215, 0.125], [MAT.gravel]: [0.22, 0.155, 0.105], [MAT.dike]: [0.105, 0.078, 0.058] }, grass: [0.17, 0.155, 0.085], rocks: 0.25 };
 const STEPS: Partial<Look> = { col: { ...EARTHLOOK.col, [MAT.dike]: [0.10, 0.082, 0.066], [MAT.soil]: [0.14, 0.095, 0.06] }, red: [0.2, 0.075, 0.045], grass: [0.12, 0.115, 0.05] };
@@ -76,7 +73,6 @@ const POOL: Partial<Look> = { water: { deep: [0.012, 0.075, 0.16], clear: [0.42,
 const SILICA: Partial<Look> = { col: { ...EARTHLOOK.col, [MAT.sinter]: [0.74, 0.71, 0.65] }, red: [0.5, 0.33, 0.2], water: { deep: [0.12, 0.42, 0.50], clear: [4.5, 2.2, 2.0], rough: 0.006 } };
 const MOSS: Partial<Look> = { ...BASALT, grass: [0.125, 0.135, 0.062], ropy: 0.1 };
 const MUDDY: Partial<Look> = { col: { ...EARTHLOOK.col, [MAT.mud]: [0.36, 0.33, 0.29], [MAT.sulphur]: [0.66, 0.56, 0.13] }, red: [0.36, 0.17, 0.085], rocks: 0.2 };
-// ---- the shots
 const green: Clim = { tree: 820, snow: 1800, lush: 1 }, dry: Clim = { tree: 300, snow: 9000, lush: 0.42 }, wet: Clim = { tree: 900, snow: 9000, lush: 1 };
 export const SHOTS: Record<string, Shot> = {
   'strato-air': { page: strato, far: F.country(4), clim: green, eye: [-5200, -8200, 1500], at: [0, 0, -700], fov: 44, sun: 24, az: 4.6 },

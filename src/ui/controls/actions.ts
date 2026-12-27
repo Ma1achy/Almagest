@@ -1,23 +1,17 @@
-/**
- * What a hand can ask for: every action by name (docs/controls.md). The rest of the code knows these names and never a key or a button. A new
- * action is one line here and one in defaults.ts.
- */
-/** Where the hand is: round a thing, moving (flying or on foot), in a list. A list does not stop the flight: moving and turning go on. */
 export const CONTEXTS = ['orbit', 'fly', 'menu'] as const;
 export type Context = typeof CONTEXTS[number];
-/** press: happens once. hold: while it is down. axis: between two ends. pair: two axes at once, x to the right and y DOWN, as screens and sticks have it. */
 export type Kind = 'press' | 'hold' | 'axis' | 'pair';
 
 export interface Action {
   id: string; label: string; kind: Kind; in: readonly Context[];
-  /** Names of the ends: [-, +], or [left, right, up, down]. */ ends?: readonly string[];
+    ends?: readonly string[];
   /** How the value is given. Absent: a level, -1 to 1. Else an amount for each step: `rate` a second at full push, `pixel` for each pixel of a pointer or wheel. */
   rate?: number; pixel?: number;
-  /** Most that pointer and wheel may give in one step; the rest follows in the next ones. */ most?: number;
+    most?: number;
   /** Seconds over which the wheel's push is spread. */ glide?: number;
-  /** The level is handed on as it is: what moves has its own inertia. */ raw?: true;
-  /** Asked for again while held, as a list is walked. */ repeat?: true;
-  /** One plain sentence. */ help?: string;
+    raw?: true;
+    repeat?: true;
+    help?: string;
 }
 const ALL: readonly Context[] = CONTEXTS, HERE: readonly Context[] = ['orbit', 'fly'], EYE: readonly Context[] = ['fly'], MENU: readonly Context[] = ['menu'];
 const TABLE = [
@@ -91,9 +85,8 @@ const TABLE = [
 export type ActionId = typeof TABLE[number]['id'];
 export const ACTIONS: readonly (Action & { id: ActionId })[] = TABLE;
 
-/** What one binding drives: a whole action, or one end of it. `whole`: a stick or a pointer drives both axes. */
 export type End = '' | '-' | '+' | 'left' | 'right' | 'up' | 'down' | 'whole';
-export interface Slot { id: string; action: Action & { id: ActionId }; end: End; label: string; /** Along which axis and which way it pushes. */ axis: 0 | 1; sign: -1 | 1 }
+export interface Slot { id: string; action: Action & { id: ActionId }; end: End; label: string;   axis: 0 | 1; sign: -1 | 1 }
 const PAIR: readonly End[] = ['left', 'right', 'up', 'down'];
 export const SLOTS: readonly Slot[] = ACTIONS.flatMap((a): Slot[] => {
   const slot = (end: End, label: string, axis: 0 | 1 = 0, sign: -1 | 1 = 1): Slot => ({ id: end ? `${a.id}:${end}` : a.id, action: a, end, label, axis, sign });
@@ -106,6 +99,5 @@ export const slot = (id: string) => slotById.get(id);
 export const meet = (a: Action, b: Action) => a.in.some(c => b.in.includes(c));
 export const isAmount = (a: Action) => a.rate !== undefined;
 
-/** Headings of the page of bindings. */
 export const GROUPS: readonly { name: string; in: readonly Context[] }[] = [{ name: 'Everywhere', in: ALL }, { name: 'Moving', in: HERE }, { name: 'Flying', in: EYE }, { name: 'Orbit', in: ['orbit'] }, { name: 'In lists', in: MENU }];
 export const groupOf = (a: Action) => GROUPS.findIndex(g => g.in.length === a.in.length && g.in.every(c => a.in.includes(c)));

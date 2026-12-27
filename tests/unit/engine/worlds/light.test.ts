@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { discShare, lightAt, STRIPS, KM_PER_AU, type SkyDisc, type SkyCut, type SourceSeen, type V3 } from '../../../../src/core/light/sunlight';
+import { discShare, lightAt, STRIPS, KM_PER_AU, type SkyDisc, type SkyCut, type SourceSeen, type Vector3 } from '../../../../src/core/light/sunlight';
 
 const OPEN: SkyCut = { x: 0, y: 1, at: -9 };
-const U: V3 = [0.6, 0.6, 0.6];
-/** The share by adding up a fine grid of points. */
+const U: Vector3 = [0.6, 0.6, 0.6];
 function counted(covers: SkyDisc[], cut: SkyCut, u: number, n = 700) {
   let seen = 0, whole = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -29,7 +28,7 @@ const disc = (r: number): SkyDisc => {
   const d = random() * (1 + r), a = random() * 2 * Math.PI;
   return { x: d * Math.cos(a), y: d * Math.sin(a), r };
 };
-const star = (at: V3, over: Partial<SourceSeen> = {}): SourceSeen =>
+const star = (at: Vector3, over: Partial<SourceSeen> = {}): SourceSeen =>
   ({ at, radiusKm: 700000, flux: [3, 2, 1], limb: [0.5, 0.6, 0.7], strips: STRIPS, ...over });
 const R = 6371, MOON = 1737.4;
 
@@ -56,8 +55,8 @@ describe('the share of a disc by strips', () => {
 });
 
 describe('light at a point', () => {
-  const sun = star([0, 0, KM_PER_AU]), noon: V3 = [0, 0, 1];
-  const moonAt = (km: number, side = 0) => ({ at: [side, 0, km] as V3, radiusKm: MOON });
+  const sun = star([0, 0, KM_PER_AU]), noon: Vector3 = [0, 0, 1];
+  const moonAt = (km: number, side = 0) => ({ at: [side, 0, km] as Vector3, radiusKm: MOON });
   it('falls with the square of the distance and is flux at 1 AU there', () => {
     expect(lightAt(noon, 0, sun, []).light).toEqual([3, 2, 1]);
     expect(lightAt(noon, 0, star([0, 0, 2 * KM_PER_AU]), []).light[0]).toBeCloseTo(0.75, 12);
@@ -84,7 +83,6 @@ describe('light at a point', () => {
     const ring = share(406700);
     expect(ring).toBeGreaterThan(0.02);
     expect(ring).toBeLessThan(0.15);
-    // A moon ten times as far takes the area of its disc, brighter at the centre than the mean.
     const small = 1 - share(4067000), area = (MOON / (4067000 - R) / (700000 / (KM_PER_AU - R))) ** 2;
     expect(small / area).toBeGreaterThan(1.1);
     expect(small / area).toBeLessThan(1.35);
@@ -103,9 +101,8 @@ describe('light at a point', () => {
     }
   });
   it('is the disc behind a companion star too', () => {
-    const near = { at: [0, 0, KM_PER_AU / 2] as V3, radiusKm: 350000 };
+    const near = { at: [0, 0, KM_PER_AU / 2] as Vector3, radiusKm: 350000 };
     expect(lightAt(noon, R, sun, [near]).share[1]).toBeLessThan(0.02);
-    // A star behind the source hides nothing.
     expect(lightAt(noon, R, sun, [{ at: [0, 0, 2 * KM_PER_AU], radiusKm: 2e6 }]).share[1]).toBeCloseTo(1, 12);
   });
 });

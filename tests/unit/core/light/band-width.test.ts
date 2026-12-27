@@ -11,7 +11,6 @@ it('tells a filter on a line from a broad one at the same wavelength', () => {
   expect(onLine(at(.1), 0, HA, 2 * SOLAR)).toBe(false);
   expect(onLine(at(null), 0, HA, 2 * SOLAR)).toBe(false);
   expect(onLine({ channels: at(null).channels, z: 0 }, 0, HA, 2 * SOLAR)).toBe(false);
-  // Beside the line, and on it again when the source moves away.
   expect(onLine(at(SOLAR, HA * 1.001), 0, HA, 2 * SOLAR)).toBe(false);
   expect(onLine(at(SOLAR, HA * 1.001, .001), 0, HA, 2 * SOLAR)).toBe(true);
 });

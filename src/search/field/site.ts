@@ -1,6 +1,6 @@
 import { livingPlanet } from '../../kinds/planet/living/of-body';
-import { lapse } from '../../kinds/planet/living/globe';
-import { wet, type Planet } from '../../kinds/planet/living/record';
+import { lapse } from '../../engine/worlds/living/globe';
+import { wet, type Planet } from '../../engine/worlds/living/record';
 import { groundHeight, type World } from '../../kinds/planet/land/ground/relief';
 import { buildWorldClimate, climateRecordFromPlanet, type WorldClimate } from '../../makers/land/climate';
 import { faceOf } from '../../core/math/cube';

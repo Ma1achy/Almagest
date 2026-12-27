@@ -1,4 +1,4 @@
-import { onSite, type KindScene } from '../../engine/scene';
+import { onSite, type KindScene } from '../../engine/things/scene';
 import type { Standing } from './index';
 
 export const scenes: readonly KindScene<Standing>[] = [

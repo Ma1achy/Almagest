@@ -38,7 +38,6 @@ export interface MappedGz2Scenario {
   odd: Gz2OddFeature | null;
 }
 
-/** Deterministic Mulberry32 PRNG matching Ma1achy/Rosse src/extras/from-votes.ts. */
 export function mulberry32(seed: number): () => number {
   let a = seed | 0;
   return () => {
@@ -54,9 +53,6 @@ function clamp(x: number, lo: number, hi: number): number {
   return Math.min(Math.max(x, lo), hi);
 }
 
-/** GZ2 asks about presence, not torque. A smooth incidence gate admits
- * weak bars first. Mass and independent seed lanes broaden both priors.
- * Optional deprojected A2 and length are soft constraints in image replays. */
 export function votedBar(p: ProceduralGalaxyParams, incidence: number, a2?: number, extent?: number) {
   const budget = stellarBudget(p);
   const logMass = Math.log10(budget.stellarMass);
@@ -65,16 +61,11 @@ export function votedBar(p: ProceduralGalaxyParams, incidence: number, a2?: numb
   const support = a2 === undefined ? .5 : smoothstep01(.04, .25, a2);
   const gate = smoothstep01(.31, .51, incidence);
   const strong = smoothstep01(.51, .97, incidence);
-  // An optical oval constrains trapping independently of whether
-  // classifiers agree that the bar is visible.
   const noise = draw() - .5;
   const bar = gate * (a2 === undefined
     ? .45 + .32 * strong + .08 * mass + .09 * noise
     : .425 + .018 * strong + .03 * mass + .09 * support + .04 * noise
       + .135 * smoothstep01(.08, .38, budget.bulgeLight));
-  // Do not scale the full bar by an unusually extended outer disc.
-  // Blend the dimensionless length with a sublinear mass-size prior
-  // when a physical scale is supplied. Keep independent length scatter.
   const size = smoothstep01(9, 11.7, logMass);
   const scatter = draw() - .5;
   const relative = .49 + .14 * size + .17 * strong + .21 * scatter;
@@ -86,11 +77,7 @@ export function votedBar(p: ProceduralGalaxyParams, incidence: number, a2?: numb
   return { bar, barLen: .42 + gate * (.13 * length + .87 * observed - .42) };
 }
 
-/**
- * Map a full 30-column raw Galaxy Zoo 2 `_fraction` row (+ optional SDSS photo measurements)
- * into complete procedural galaxy parameters, camera geometry, and observation overlays.
- * Strictly rejects `_debiased` and `_flag` columns per project scientific hygiene rules.
- */
+// source: Galaxy Zoo 2 raw _fraction rows + SDSS
 export function fromVotesPhotometricFull(
   row: Record<string, number>,
   seed = 7,
@@ -219,9 +206,7 @@ export function fromVotesPhotometricFull(
       ? oddKeys.reduce((best, k) => (v[k] > v[best] ? k : best), 'ring' as Gz2OddFeature)
       : null;
 
-  // Task 01 Branch A: Star or artefact
   if (v.star > v.smooth && v.star > v.feat) {
-    // The joint vote cannot identify a detector defect. Preserve the old draw order.
     const drewStar = rr() < 0.7;
     params.subjectMode = 'star';
     params.starSubjectBright = Number((0.48 + 0.48 * rr()).toFixed(2));
@@ -236,7 +221,6 @@ export function fromVotesPhotometricFull(
     };
   }
 
-  // Task 01 Branch B: Smooth Early-Type Elliptical (Task 07: round / in-between / cigar!)
   if (v.smooth >= v.feat && v.smooth >= v.star && v.edge < 0.45 && v.spiral < 0.45) {
     const cc = extras.conc ?? 2.95;
     const rSum = Math.max(v.round + v.between + v.cigar, 1e-5);
@@ -259,7 +243,6 @@ export function fromVotesPhotometricFull(
     params.gcSwarm = 0.68;
     inclDeg = isCigar ? 86 : 68;
   } else if (v.edge > 0.5) {
-    // Task 02: Edge-on disc + Task 09 bulge shape (rounded / boxy / none)
     const bs = Math.max(v.bround + v.bboxy + v.bnone, 1e-5);
     const qe = Math.sqrt(Math.max(0, (qIn * qIn - 0.12 * 0.12) / (1 - 0.12 * 0.12)));
     inclDeg = Math.max(84.5, Math.round((Math.acos(clamp(qe, 0, 1)) * 180) / Math.PI));
@@ -276,7 +259,6 @@ export function fromVotesPhotometricFull(
     params.warpStrength = 0.28;
     zoom = 1.22;
   } else {
-    // Face-on / inclined featured disc: Task 03 Bar, Task 04 Spiral, Task 05 Bulge, Task 10 Pitch, Task 11 Arms
     const q0 = 0.15;
     const cInc = Math.sqrt(Math.max(0, (qIn * qIn - q0 * q0) / (1 - q0 * q0)));
     inclDeg = extras.q !== undefined ? Math.round((Math.acos(clamp(cInc, 0, 1)) * 180) / Math.PI) : 30;
@@ -319,7 +301,6 @@ export function fromVotesPhotometricFull(
     }
   }
 
-  // Task 08 Odd features
   if (odd === 'ring' || v.ring > 0.42) {
     params.ring = Math.max(params.ring, clamp(0.55 + 0.42 * v.ring, 0.55, 0.95));
     params.ringR = params.bar > 0.3 ? Math.max(params.barLen * 1.06, 1.25) : 1.38;
@@ -336,8 +317,6 @@ export function fromVotesPhotometricFull(
     params.mType1 = red > 0.65 ? 'elliptical' : 'spiral';
     params.mType2 = red > 0.65 ? 'elliptical' : rr() < 0.75 ? 'spiral' : 'elliptical';
     params.mArms1 = params.arms;
-    // The vote describes the host. Give an unresolved spiral secondary
-    // its own stable multiplicity without consuming the scenario RNG.
     const draw = mulberry32(seed ^ 0x79b9)();
     params.mArms2 = params.mType2 === 'spiral' ? (draw < .6 ? 2 : draw < .8 ? 3 : draw < .95 ? 4 : 1) : 0;
     params.mFriction = 0.45;
@@ -371,7 +350,6 @@ export function fromVotesPhotometricFull(
     params.dust = Math.max(params.dust, 0.92);
   }
 
-  // Winding votes constrain an absolute angle, unlike a fresh disc preset.
   if (USE_GALAXY_POTENTIAL && params.arms > 0) params.pitchOffsetDeg = absolutePitchOffset(params);
   return {
     params,
@@ -381,10 +359,7 @@ export function fromVotesPhotometricFull(
   };
 }
 
-/**
- * 10 Canonical Peak-Vote Galaxy Zoo 2 Atlas Archetypes from Ma1achy/Rosse `docs/img/manifest.json`
- * (real SDSS DR7 `objid`, `(ra, dec)`, `seed`, and consensus raw `_fraction` vote vectors).
- */
+// source: Ma1achy/Rosse docs/img/manifest.json (SDSS DR7 / GZ2)
 export interface Gz2ArchetypeRecord {
   id: string;
   label: string;

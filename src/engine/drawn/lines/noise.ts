@@ -20,30 +20,23 @@ import { Stream } from './galaxy/streams';
 
 const f = Math.fround;
 
-/** Salts: which use of the noise (the low byte of the stream word is the noise stream). */
 export const NoiseSalt = {
   flocc: 1,
   patchy: 2,
   irr: 3,
   ring: 4,
-  /** where a flocculent arm's ribbon breaks (curves, app23.js:L780) */
   floccArm: 5,
-  /** the dust lanes' patchiness: edge-on midplane, ring, arms (dustLanes, app23.js:L952–969) */
   laneEdge: 6,
   laneRing: 7,
   laneArm: 8,
-  /** the hand wobble, x and y (SM, app23.js:L163) */
   wobbleX: 9,
   wobbleY: 10,
-  /** a star's faint rings, a trail's flicker, a ghost's ragged disc (starSprites, app23.js:L414–431) */
   starRing: 11,
   starTrail: 12,
   starGhost: 13,
-  /** the stellar populations' clumping (ADR 0090) */
   pop: 14,
 } as const;
 
-/** Salts a noise field can hold, and the words of its header per salt. */
 export const NOISE_SALTS = 16;
 export const NOISE_HEADER_WORDS = 8;
 
@@ -57,7 +50,6 @@ export interface NoiseField {
   f: Float32Array<ArrayBuffer>;
 }
 
-/** One salt's table. */
 export interface NoiseTable {
   salt: number;
   x0: number;
@@ -67,7 +59,6 @@ export interface NoiseTable {
   values: ArrayLike<number>;
 }
 
-/** Packs tables into a field (no tables: the header only, every salt hashed). */
 export function packNoise(tables: readonly NoiseTable[] = []): NoiseField {
   const n = tables.reduce((a, t) => a + t.w * t.h, 0);
   const buf = new ArrayBuffer((NOISE_SALTS * NOISE_HEADER_WORDS + n) * 4);
@@ -111,7 +102,6 @@ function corner(
   return u32ToUnit(pcg4d(ix >>> 0, iy >>> 0, seed >>> 0, (Stream.noise | (salt << 8)) >>> 0)[0]);
 }
 
-/** Smooth value noise in [0, 1), f32; `field` may replace the corners of some salts. */
 export function vnoise(
   x: number,
   y: number,
@@ -131,7 +121,6 @@ export function vnoise(
   const b = corner(ix + 1, iy, seed, salt, field);
   const c = corner(ix, iy + 1, seed, salt, field);
   const d = corner(ix + 1, iy + 1, seed, salt, field);
-  // a + (b - a) u + (c - a) v + (a - b - c + d) u v, evaluated left to right as the WGSL twin
   const t1 = f(f(b - a) * u);
   const t2 = f(f(c - a) * v);
   const t3 = f(f(f(f(f(a - b) - c) + d) * u) * v);

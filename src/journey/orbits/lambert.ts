@@ -1,12 +1,10 @@
-// The conic between two places in a given time (Lambert's problem), in Izzo's variables x and lambda (2015, "Revisiting Lambert's
-// problem"), our own code. The time falls steadily with x when there is no whole turn, so a bracket with Newton steps inside it
-// cannot fail; with whole turns there is a shortest time and one answer on each side of it.
-import { atan2, asinh, cross, dot, len, PI, scale, sub, unit, add, type V3 } from './vec';
+// source: Izzo (2015), "Revisiting Lambert's problem"
+import { atan2, asinh, cross, dot, len, PI, scale, sub, unit, add, type Vector3 } from './vec';
 
 /** Time in units of sqrt(s^3 / 2 mu) for a path of shape x. */
 function time(x: number, l: number, turns: number): number {
   const w = (1 - x) * (1 + x), y = Math.sqrt(1 - l * l * w);
-  if (turns === 0 && Math.abs(x - 1) < 0.1) {                    // near a parabola: Battin's series
+  if (turns === 0 && Math.abs(x - 1) < 0.1) {                    // source: Battin's series
     const h = y - l * x, z = (1 - l - x * h) / 2; let s = 1, k = 1;
     for (let i = 0; i < 60; i++) { k *= (3 + i) * (1 + i) / ((2.5 + i) * (i + 1)) * z; s += k; if (Math.abs(k) < 1e-17) break; }
     return (h * h * h * 4 / 3 * s + 4 * l * h) / 2;
@@ -19,7 +17,6 @@ function slope(x: number, l: number, turns: number, T: number) {
   if (Math.abs(w) < 0.02) { const h = 1e-4; return (time(x + h, l, turns) - time(x - h, l, turns)) / (2 * h); }
   return (3 * T * x - 2 + 2 * l * l * l * x / Math.sqrt(1 - l * l * w)) / w;
 }
-/** x in (a, b) where the time is T; `down`: the time falls with x there. */
 function find(l: number, turns: number, T: number, a: number, b: number, down: boolean): number {
   let x = (a + b) / 2;
   for (let i = 0; i < 80; i++) {
@@ -32,12 +29,7 @@ function find(l: number, turns: number, T: number, a: number, b: number, down: b
   }
   return x;
 }
-/**
- * Speeds at r1 and r2 for a flight of `dt` seconds. `pole`: the side to go round on (the turn is right-handed about the pole of the path
- * nearest to it); it also gives the plane when the places are opposite. `turns`: whole turns first; `slow` picks the longer-axis
- * answer of the two. Null if there is no such path.
- */
-export function lambert(mu: number, r1: V3, r2: V3, dt: number, pole: V3, turns = 0, slow = false): [V3, V3] | null {
+export function lambert(mu: number, r1: Vector3, r2: Vector3, dt: number, pole: Vector3, turns = 0, slow = false): [Vector3, Vector3] | null {
   const R1 = len(r1), R2 = len(r2), c = len(sub(r2, r1)), s = (R1 + R2 + c) / 2;
   if (!(dt > 0) || !(c > 0)) return null;
   let n = cross(r1, r2);
@@ -49,7 +41,7 @@ export function lambert(mu: number, r1: V3, r2: V3, dt: number, pole: V3, turns 
     let b = 1; while (time(b, l, 0) > T) { b = 2 * b + 1; if (b > 1e9) return null; }
     x = find(l, 0, T, -1, b, true);
   } else {
-    let a = -1, b = 1;                                           // the shortest time with this many turns
+    let a = -1, b = 1;
     for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (slope(m, l, turns, time(m, l, turns)) < 0) a = m; else b = m; }
     const m = (a + b) / 2; if (time(m, l, turns) > T) return null;
     x = slow ? find(l, turns, T, m, 1, false) : find(l, turns, T, -1, m, true);
